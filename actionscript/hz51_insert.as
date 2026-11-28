@@ -179,10 +179,34 @@
          var vis:int = Math.max(1, int(Math.floor((h - 8) / HZ51_DROP_ITEM)));
          return {"x":x,"y":y,"w":w,"h":h,"vis":vis};
       }
-      // Purpose: width of one F11 header label at the live face. Size and
-      // letterSpacing match hzWT, so a bold label is not measured short of the
-      // glyphs that will be drawn. Reuses one TextField. F11 draw only, never
-      // a HUD tick or set-text path.
+      // Purpose: one resolution of the face, pixel size, letter spacing, and
+      // text scale that hzWT draws. hz51StrW measures with the same object, so
+      // a header label cannot be sized in Exo 2 and painted in the game's
+      // Japanese face, or measured one pixel smaller than the glyphs.
+      // Japanese and Chinese use hzCjkFont (JP_NB, then the Chinese game face)
+      // and letter spacing 0. Size is round(design * TextScale), TextScale
+      // clamped to 0.9-1.15, then the caller's minPx floor. hz51T passes
+      // round(fs), so TextScale 0.90 still draws an 11px header label.
+      // Inputs: the string, design size, face token, letter spacing, minPx.
+      // Outputs: {font, sz, ls}. F11 draw and its measure only.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hzWtResolve(txt:String, fs:Number, face:String, ls:Number, minPx:int) : Object
+      {
+         var ts:Number = Math.max(0.9,Math.min(1.15,this.hzTextScale));
+         var sz:int = Math.max(9,int(Math.round(fs * ts)));
+         if(minPx > sz) { sz = minPx; }
+         var use:String = face;
+         if(use == "rg" && sz <= 12) { use = "sb"; }
+         var cjk:Boolean = this.hzL10nCjk || this.hzHasCjk(txt);
+         var font:String = cjk ? this.hzCjkFont(use) : this.hzFontName(use);
+         var sp:Number = cjk ? 0 : ls;
+         return {"font":font,"sz":sz,"ls":sp};
+      }
+      // Purpose: width of one F11 header label at the face, size, spacing, and
+      // scale hzWT will draw. Uses hzWtResolve, then hzTW, so letter spacing
+      // is included exactly when the draw includes it. Reuses one TextField.
+      // F11 draw only, never a HUD tick or set-text path.
+      // Author: Moragar. Last modified: 2026-11-28.
       private function hz51StrW(s:String, fs:Number, face:String, ls:Number = 0) : Number
       {
          if(s == null || s.length == 0) { return 0; }
@@ -197,15 +221,13 @@
             t.height = 32;
             this.hz51MeasTf = t;
          }
-         var ts:Number = 1;
-         if(!isNaN(this.hzTextScale)) { ts = Math.max(0.9,Math.min(1.15,this.hzTextScale)); }
-         var sz:int = Math.max(9,int(Math.round(fs * ts)));
-         var f:TextFormat = new TextFormat(this.hzFontName(face), sz);
-         f.letterSpacing = ls;
+         var r:Object = this.hzWtResolve(s, fs, face, ls, int(Math.round(fs)));
+         var f:TextFormat = new TextFormat(String(r.font), int(r.sz));
+         f.letterSpacing = Number(r.ls);
          this.hz51MeasTf.defaultTextFormat = f;
-         this.hz51MeasTf.setTextFormat(f);
          this.hz51MeasTf.text = this.hzFontText(s);
-         return this.hz51MeasTf.textWidth;
+         this.hz51MeasTf.setTextFormat(f);
+         return this.hzTW(this.hz51MeasTf);
       }
       // Purpose: shrink then ellipsize a header button label to maxW. Last
       // resort is "...". Outputs: {t, fs, w}.
@@ -231,10 +253,13 @@
       }
       // Purpose: F11 header: title left, search centered, Compact + Arrange on
       // the right. The same boxes on every tab. Arrange is as wide as the
-      // longer of ARRANGE CARDS and ARRANGE SCANNER at the live face, plus
+      // longer of ARRANGE CARDS and ARRANGE SCANNER at the drawn face, plus
       // padding, so the full label is never clipped or ellipsized. Compact
       // uses the short bar label; the full name stays in Setting Details.
-      // Measured on F11 draw only. Outputs: pixel rects plus the full labels.
+      // Search stays centered when the full box fits. At the 1000 px floor it
+      // shrinks or shifts into the gap so it never overlaps the title,
+      // Compact, or Arrange. Measured on F11 draw only.
+      // Outputs: pixel rects plus the full labels.
       private function hz51HeadSlots() : Object
       {
          var W:Number = this.HZ_SET_W;
@@ -258,8 +283,19 @@
          var compactW:Number = Math.ceil(cmpW) + 12 + 86 + 16;
          if(compactW < 128) { compactW = 128; }
          var cx:Number = ax - gap - compactW;
+         var left:Number = titleR + gap;
+         var right:Number = cx - gap;
+         var room:Number = right - left;
          var findW:Number = HZ51_FIND_W;
+         if(room < findW) { findW = Math.floor(room); }
+         if(findW < 0) { findW = 0; }
          var fx:Number = Math.round((W - findW) / 2);
+         if(fx < left || fx + findW > right)
+         {
+            fx = Math.round(left + Math.max(0, room - findW) / 2);
+            if(fx < left) { fx = left; }
+            if(fx + findW > right) { fx = right - findW; }
+         }
          return {"titleR":titleR,"cx":cx,"cw":compactW,"fx":fx,"findW":findW,"ax":ax,"arrW":arrW,"fy":fy,"h":h,"W":W,"gap":gap,"arrLab":shown,"arrFs":fs,"cmpLab":cmpRaw,"cmpFs":fs};
       }
       // Purpose: one typed character from QueueKey. Letters arrive as the pair

@@ -64,7 +64,19 @@ function parseFont3(data) {
 	for (let i = 0; i < num; i++) {
 		codes.push(wideCodes ? data.readUInt16LE(codeOff + i * 2) : data[codeOff + i]);
 	}
-	return { id, name, flags, num, codes };
+	const hasLayout = (flags & 0x80) !== 0;
+	let ascent = 0;
+	const advances = [];
+	let p = codeOff + num * (wideCodes ? 2 : 1);
+	if (hasLayout && p + 6 + num * 2 <= data.length) {
+		ascent = data.readInt16LE(p);
+		p += 6;
+		for (let i = 0; i < num; i++) {
+			advances.push(data.readInt16LE(p));
+			p += 2;
+		}
+	}
+	return { id, name, flags, num, codes, ascent, advances };
 }
 
 function dumpSwf(swfPath) {

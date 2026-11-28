@@ -1387,7 +1387,9 @@ function asFnBody(name, next) {
 {
 	const wt = asFnBody("private function hzWT", "private function hzSetKey");
 	expect(wt.indexOf("minPx:int = 13") >= 0, "hzWT defaults to a 13 px floor");
-	expect(wt.indexOf("if(minPx > sz) { sz = minPx; }") >= 0, "hzWT applies the minPx floor");
+	expect(wt.indexOf("hzWtResolve") >= 0, "hzWT draws with the shared face and size resolver");
+	const rz = asFnBody("private function hzWtResolve", "private function hz51StrW");
+	expect(rz.indexOf("if(minPx > sz) { sz = minPx; }") >= 0, "shared resolver applies the minPx floor");
 	expect(wt.indexOf("function hzSetKey") < 0 && wt.indexOf("function hzSetBtn") < 0,
 		"the hzWT 13 px pin matches only hzWT");
 }
