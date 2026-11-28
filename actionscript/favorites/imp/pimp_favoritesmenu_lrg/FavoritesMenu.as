@@ -432,7 +432,7 @@ package
       private static const HZQ_ICBOUND:Number = 60;       // vanilla Icon_mc BoundClip_mc (FavoritesEntry timeline)
       private static const HZQ_GLYPH:String = "$Controller_Buttons";   // the game's controller glyph face (fontconfig map)
       // ---- generated font coverage (tools/build_font_coverage.js) ----
-      private static const HZ_FONT_COVER:Object = {"en":15,"de":14,"fr":15,"es":15,"es-mx":15,"pl":10,"zh-cn":15};
+      private static const HZ_FONT_COVER:Object = {"en":15,"de":15,"fr":15,"es":15,"es-mx":15,"pl":11,"zh-cn":15};
       private static const HZ_ORB_FROM:Array = [171,183,187,8222];
       private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
       // ---- end generated font coverage ----

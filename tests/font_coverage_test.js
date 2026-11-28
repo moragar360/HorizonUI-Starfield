@@ -1,9 +1,9 @@
 // Purpose: glyph coverage of SHIPPED DefineFont3 code tables vs JSON + AS
 // chrome. The committed table (font_cover.json and HZ_FONT_COVER) must match
-// a fresh compute from font_embed_codes.json. Offered pairs have zero leftover
-// glyphs after Orbitron punctuation substitution. Polish Exo 2 / Orbitron stay
-// hidden until the pack replaces FontLib ids 1-3. CJK stays the game FontLib
-// (Option A). Run:
+// a fresh compute from font_embed_codes.json, and that snapshot must match
+// Interface/HorizonUI/fonts/fonts_horizon.swf. Exo 2 covers en/de/fr/es/es-mx/pl.
+// Orbitron stays hidden for Polish. Fallback is still Saira, then Titillium Web.
+// CJK stays the game FontLib (Option A). Run:
 //   node tests/font_coverage_test.js
 // Author: Moragar. Last modified: 2026-11-28.
 "use strict";
@@ -66,23 +66,29 @@ for (const code of data.langs) {
 }
 
 const exoTtf = data.ttfRows.find((r) => r.name === "Exo2");
-expect(exoTtf.pl.n === 0, "source Exo 2 TTF covers Polish (pack embed is the gap)");
-expect(data.rows[0].pl.n > 0, "packed Exo 2 Regular is missing Polish Latin Extended-A");
+expect(exoTtf.pl.n === 0, "source Exo 2 TTF covers Polish");
+expect(exoTtf.de.n === 0, "source Exo 2 TTF covers German");
+expect(data.rows.find((r) => r.name === "Exo2").pl.n === 0, "packed Exo 2 covers Polish Latin Extended-A");
 expect(data.rows.find((r) => r.name === "Saira").pl.n === 0, "packed Saira covers Polish");
 expect(data.rows.find((r) => r.name === "Titillium").pl.n === 0, "packed Titillium Web covers Polish");
-expect(data.rows.find((r) => r.name === "Exo2").de.n > 0, "packed Exo 2 is missing German „");
+expect(data.rows.find((r) => r.name === "Exo2").de.n === 0, "packed Exo 2 covers German low-9 quote");
+expect(data.embed.Exo2.size > 209, "packed Exo 2 is larger than the old 209-glyph Latin-1 subset");
+for (const cp of [0x0141, 0x0142, 0x0104, 0x0105, 0x017B, 0x017C, 0x201E, 0x201C, 0x201D, 0x2013, 0x2014, 0x2026, 0x2022, 0x00B7]) {
+	expect(data.embed.Exo2.has(cp), "packed Exo 2 has U+" + cp.toString(16).toUpperCase());
+}
 
 const swfPath = cover.swfFont.findSwf(root);
+expect(!!swfPath && swfPath.indexOf("fonts_horizon.swf") >= 0, "coverage SWF is the repo fonts_horizon.swf or HORIZON_FONT_SWF");
 if (swfPath) {
 	const live = cover.swfFont.familySets(cover.swfFont.dumpSwf(swfPath));
 	for (const [name] of cover.FAMILIES) {
 		const a = [...data.embed[name]].sort((x, y) => x - y).join(",");
 		const b = [...live[name]].sort((x, y) => x - y).join(",");
-		expect(a === b, "font_embed_codes.json " + name + " matches " + swfPath);
+		expect(a === b, "font_embed_codes.json " + name + " matches the SWF");
 	}
-} else {
-	expect(data.embed.Exo2.size === 209, "committed Exo 2 embed snapshot has 209 glyphs");
 }
+expect(!/C:\\Users\\/.test(fs.readFileSync(path.join(root, "tests", "lib", "swf_font.js"), "utf8")),
+	"swf_font.js has no personal path");
 
 expect(data.locCp["zh-cn"].cjk.size > 0, "zh-cn.json has CJK codepoints");
 for (const [name] of cover.FAMILIES) {
@@ -91,16 +97,17 @@ for (const [name] of cover.FAMILIES) {
 }
 
 expect(data.cover.pl.hide.indexOf("Orbitron") >= 0, "Polish does not offer Orbitron");
-expect(data.cover.pl.hide.indexOf("Exo2") >= 0, "Polish does not offer packed Exo 2");
+expect(data.cover.pl.offer.indexOf("Exo2") >= 0, "Polish offers Exo 2");
 expect(data.cover.pl.offer.indexOf("Saira") >= 0 && data.cover.pl.offer.indexOf("Titillium") >= 0,
 	"Polish offers Saira and Titillium Web");
 expect(data.cover.pl.fallback === "Saira", "Polish uncovered Font= live-falls back to Saira");
-expect(data.cover.de.hide.indexOf("Exo2") >= 0, "German does not offer packed Exo 2 (missing „)");
+expect(data.cover.de.offer.indexOf("Exo2") >= 0, "German offers Exo 2");
 expect(data.fallback[0] === "Saira" && data.fallback[1] === "Titillium",
 	"fallback chain prefers Saira then Titillium, not Exo 2 blindly");
-for (const code of ["en", "de", "fr", "es", "es-mx"]) {
-	expect(data.cover[code].offer.indexOf("Orbitron") >= 0,
-		code + " offers Orbitron after punctuation substitution");
+for (const code of ["en", "de", "fr", "es", "es-mx", "pl"]) {
+	expect(data.cover[code].offer.indexOf("Exo2") >= 0, code + " offers Exo 2 as a default face");
+	expect(data.cover[code].offer.indexOf("Orbitron") >= 0 || code === "pl",
+		code + " offers Orbitron after punctuation substitution, except Polish");
 }
 
 const orbSub = data.orbSub;

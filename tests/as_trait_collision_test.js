@@ -2,7 +2,9 @@
 // same name (duplicate ABC trait). Scaleform then treats this.name as the
 // slot, so this.name(...) is "value is not a function" and HUD init can die
 // before addChild. 228f3e7 named the compass middot hzDot, colliding with the
-// status-dot painter. Run: node tests/as_trait_collision_test.js
+// status-dot painter. Scans live sources and the imp/ hosts the pack compiles.
+// The pack also runs tools/dump_abc_traits.cjs on the compiled movies.
+// Run: node tests/as_trait_collision_test.js
 // Author: Moragar. Last modified: 2026-11-28.
 "use strict";
 const fs = require("fs");
@@ -111,7 +113,6 @@ function collisionsOf(src) {
 
 function listLiveAs(dir, out) {
 	for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-		if (ent.name === "imp") continue;
 		const p = path.join(dir, ent.name);
 		if (ent.isDirectory()) { listLiveAs(p, out); continue; }
 		if (!/\.as$/i.test(ent.name)) continue;
@@ -150,6 +151,8 @@ if (require.main === module) {
 		&& files.some((p) => /hzs_block\.as$/.test(p.replace(/\\/g, "/")))
 		&& files.some((p) => /hzq_main\.as$/.test(p.replace(/\\/g, "/"))),
 		"scan includes comms, dialogue, scanner, and quick-menu hosts");
+	expect(files.some((p) => p.replace(/\\/g, "/").indexOf("/imp/") >= 0),
+		"scan includes imp/ hosts the pack compiles");
 
 	const movies = [
 		{ name: "HUD", rel: ["actionscript/horizon_block.as"] },

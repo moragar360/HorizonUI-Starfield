@@ -105,13 +105,10 @@ function snapshotFromFonts(fonts) {
 }
 
 function findSwf(root) {
-	const env = process.env.HORIZON_FONT_SWF;
+	const path = require("path");
 	const cands = [];
-	if (env) cands.push(env);
-	cands.push(
-		"C:\\Users\\rschr\\build\\l10n_g\\swf\\fonts_horizon.swf",
-		require("path").join(root, "Interface", "HorizonUI", "fonts", "fonts_horizon.swf")
-	);
+	if (process.env.HORIZON_FONT_SWF) cands.push(process.env.HORIZON_FONT_SWF);
+	cands.push(path.join(root, "Interface", "HorizonUI", "fonts", "fonts_horizon.swf"));
 	for (const p of cands) {
 		if (p && fs.existsSync(p)) return p;
 	}

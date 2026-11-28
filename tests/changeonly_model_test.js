@@ -328,7 +328,12 @@ function makeQHost(kind, env) {
 		HZ34_SEMI: "$Semi_Face",
 		hzPerfOn: true, hzPerfN: null, hzPcFmt: 0, hzPcQsSkip: 0, hzPcQsRun: 0, hzPcTxHit: 0, hzPcTxMiss: 0,
 		hzTexts: [], hzTextTf: [], hzSz: [], hzLsMode: -1, hzFont: "$MAIN_Font", hzFontFace: 1, hzFontFam: "Exo2", hzFontLive: "Exo2", hzL10nUsed: "en",
-		HZ_FONT_COVER: {"en":15,"de":14,"fr":15,"es":15,"es-mx":15,"pl":10,"zh-cn":15},
+		HZ_FONT_COVER: (function () {
+			const table = JSON.parse(fs.readFileSync(path.join(root, "Interface", "HorizonUI", "fonts", "font_cover.json"), "utf8"));
+			const bits = {};
+			for (const code of Object.keys(table.cover)) bits[code] = table.cover[code].bits;
+			return bits;
+		})(),
 		HZ_ORB_FROM: [171,183,187,8222], HZ_ORB_TO: ["\u0022","\u2022","\u0022","\u0022"],
 		hz30Mod: { font: 1 }, hzFontOk: 0,
 		hzFontOkMap: {}, hzAfRemeasure: false, hzAfRemeasureAt: 0, hzFrameN: 1, hzTextScale: 1, hzHeaderStyle: 0, hzTextShadow: false,

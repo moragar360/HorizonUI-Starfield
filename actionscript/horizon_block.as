@@ -184,7 +184,7 @@
       private static const HZ_FONT_PICK_IDS:Array = ["Game","Exo2","Saira","Orbitron","Titillium","Roboto","Semi"];
       private static const HZ_FONT_PICK_NAMES:Array = ["GAME FONT","EXO 2","SAIRA","ORBITRON","TITILLIUM WEB","ROBOTO","GAME FONT (SEMIBOLD)"];
       // ---- generated font coverage (tools/build_font_coverage.js) ----
-      private static const HZ_FONT_COVER:Object = {"en":15,"de":14,"fr":15,"es":15,"es-mx":15,"pl":10,"zh-cn":15};
+      private static const HZ_FONT_COVER:Object = {"en":15,"de":15,"fr":15,"es":15,"es-mx":15,"pl":11,"zh-cn":15};
       private static const HZ_ORB_FROM:Array = [171,183,187,8222];
       private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
       // ---- end generated font coverage ----
@@ -5823,7 +5823,7 @@
             case "CardBgOpacity": return "How see-through the card fill is, from clear at 0 to solid at 100. This is direct transparency and is separate from Card opacity, which can go above 1.00.";
             case "CardShadow": return "Strength of the shadow under HUD cards. 0 is none. 12 is the built-in look. 100 is a strong shadow.";
             case "SettingsOpacity": return "How see-through this settings window is. 30 is the lightest. 100 is solid.";
-            case "FontFace": return "Font for Horizon text. Game font is the game's own face. Exo 2 is the default. Saira, Orbitron, and Titillium Web are other Horizon faces. Families the active language cannot cover are hidden. Orbitron stays for English, German, French, and Spanish (a few punctuation marks are substituted). Polish Orbitron draws Exo 2; the saved choice is kept. Roboto and Game font (semibold) stay on this list. If a Horizon font is not installed, the game font is used and your choice is kept.";
+            case "FontFace": return "Font for Horizon text. Game font is the game's own face. Exo 2 is the default for English, German, French, Spanish, and Polish. Saira, Orbitron, and Titillium Web are other Horizon faces. Families the active language cannot cover are hidden. A saved choice this language cannot draw keeps your setting and uses Saira, then Titillium Web. Orbitron stays for English, German, French, and Spanish (a few punctuation marks are substituted). Polish does not offer Orbitron. Roboto and Game font (semibold) stay on this list. If a Horizon font is not installed, the game font is used and your choice is kept.";
             case "TextScale": return "Size of Horizon text, on top of HUD scale.";
             case "TextTone": return "Auto uses dark text on light card colors. Light and Dark force one tone.";
             case "HeaderStyle": return "Card titles in spaced capital letters, or in title case with tight spacing.";

@@ -218,8 +218,23 @@ expect(en.settings.ui.not_available_for_this_language === "Not available for thi
 	"en.json has the uncovered-family note");
 expect(en.settings.ui.using_font === "Using {font}.", "en.json names the live fallback face");
 expect(en.settings.details.FontFace && /Game font/.test(en.settings.details.FontFace)
-	&& /Saira/.test(en.settings.details.FontFace) && !en.settings.details.Font,
-	"en.json FontFace details cover the unified FONT list; Font details are gone");
+	&& /uses Saira, then Titillium Web/.test(en.settings.details.FontFace)
+	&& !/draws Exo 2/.test(en.settings.details.FontFace) && !en.settings.details.Font,
+	"en.json FontFace details name the Saira then Titillium Web fallback");
+const detailLangs = ["en", "de", "fr", "es", "es-mx", "pl", "zh-cn"];
+const oldLie = /draws Exo 2|dessine Exo 2|dibuja Exo 2|zeichnet Exo 2|rysuje Exo 2|画成 Exo 2/;
+for (const code of detailLangs) {
+	const loc = JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/" + code + ".json"));
+	const details = loc.settings && loc.settings.details && loc.settings.details.FontFace;
+	const sairaAt = String(details).indexOf("Saira");
+	const titiAt = String(details).indexOf("Titillium Web");
+	expect(!!details && sairaAt >= 0 && titiAt > sairaAt && !oldLie.test(details),
+		code + ".json Setting Details describe Saira, then Titillium Web");
+}
+expect(/uses Saira, then Titillium Web/.test(fnText(insert, "hz51Help").body)
+	&& !/draws Exo 2/.test(fnText(insert, "hz51Help").body)
+	&& /uses Saira, then Titillium Web/.test(fnText(as, "hz51Help").body),
+	"F11 Setting Details fallback matches the JSON");
 expect(en.settings.line.FontFace && !en.settings.line.Font,
 	"en.json has settings.line.FontFace and no leftover settings.line.Font");
 expect(/FONT dropdown/.test(rd("docs/localization/LOCALIZATION_PLAN.md"))

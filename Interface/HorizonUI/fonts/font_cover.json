@@ -25,15 +25,14 @@
 			"fallback": "Saira"
 		},
 		"de": {
-			"bits": 14,
+			"bits": 15,
 			"offer": [
+				"Exo2",
 				"Saira",
 				"Orbitron",
 				"Titillium"
 			],
-			"hide": [
-				"Exo2"
-			],
+			"hide": [],
 			"fallback": "Saira"
 		},
 		"fr": {
@@ -70,13 +69,13 @@
 			"fallback": "Saira"
 		},
 		"pl": {
-			"bits": 10,
+			"bits": 11,
 			"offer": [
+				"Exo2",
 				"Saira",
 				"Titillium"
 			],
 			"hide": [
-				"Exo2",
 				"Orbitron"
 			],
 			"fallback": "Saira"

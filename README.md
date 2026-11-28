@@ -17,7 +17,7 @@ This repository holds the source of **`HorizonUI.dll`**, the SFSE plugin that po
 ## Language
 Horizon labels, Settings, and the Quick Menu follow the game language, or F11 > SYSTEM > LANGUAGE. **Simplified Chinese text requires Starfield itself to be set to Simplified Chinese; otherwise CJK characters cannot render.** Horizon uses the game's Chinese face when that FontLib is loaded. It does not embed a CJK font.
 
-F11 > APPEARANCE > FONT is one dropdown: Game font, Exo 2 (default), Saira, Orbitron, Titillium Web, plus Roboto and Game font (semibold). The INI still stores `FontFace` (0 game / 1 Horizon family / 2 Roboto / 3 semibold) and `[Style] Font=` (`Exo2` / `Saira` / `Orbitron` / `Titillium`). Old files load to the same look. Faces the packed FontLib cannot cover for the active language are hidden; a saved uncovered face still shows with a short note and draws the first covering face (Saira, then Titillium Web). That covering face is chosen once after config and language load, then only when you change Language or Font in F11.
+F11 > APPEARANCE > FONT is one dropdown: Game font, Exo 2 (default for English, German, French, Spanish, and Polish), Saira, Orbitron, Titillium Web, plus Roboto and Game font (semibold). The INI still stores `FontFace` (0 game / 1 Horizon family / 2 Roboto / 3 semibold) and `[Style] Font=` (`Exo2` / `Saira` / `Orbitron` / `Titillium`). Old files load to the same look. Faces the packed FontLib cannot cover for the active language are hidden; a saved uncovered face still shows with a short note and draws the first covering face (Saira, then Titillium Web). Polish does not offer Orbitron. That covering face is chosen once after config and language load, then only when you change Language or Font in F11.
 
 ## New in 0.43.5 (TESTONLY, unreleased)
 
@@ -189,6 +189,7 @@ Plugin log file: `Documents\My Games\Starfield\SFSE\Logs\HorizonUI.log`
 
 3. The plugin is written to `build\windows\x64\releasedbg\HorizonUI.dll`.
 4. HUD movies are not produced by xmake. Splice `actionscript/horizon_block.as` into HUDMenu (`hudmenu` and `hudmenu_lrg`) and follow the **Mandatory GFX splice gate** in `docs/research/0.43.1.0_perf_investigation.md`: add `import flash.utils.getTimer;` on the host class, then export FFDec P-code and confirm the import exists and `hzPerfNow` resolves `getTimer`. Do not package gfx that fail that gate.
+5. Before a pack, run `tools/pack.ps1 -MovieDir <folder of the packed HUD and menu movies>`. It rebuilds `fonts_horizon.swf` (Exo 2 ids 1–3), fails if the committed coverage table does not match that SWF, and fails if the trait-collision test or the compiled ABC check hits. It does not zip a FOMOD.
 
 Copy it to `Data\SFSE\Plugins\` and check the log for `HorizonUI 0.43.4.0 loaded`.
 

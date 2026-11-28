@@ -1,9 +1,9 @@
 // Purpose: build-time glyph coverage of SHIPPED DefineFont3 code tables vs
 // JSON plus a few ActionScript chrome marks (compass middot / degree). Source
-// TTF cmaps are a diagnostic only: Exo 2's TTF has Polish, the packed FontLib
-// slot does not until the pack replaces ids 1-3. Used by
-// tools/build_font_coverage.js and tests/font_coverage_test.js. Never loaded
-// at HUD runtime. Author: Moragar. Last modified: 2026-11-28.
+// TTF cmaps are a diagnostic only. The pack writes fonts_horizon.swf, dumps
+// its DefineFont3 codes, and this module turns those codes into the bitmask.
+// Used by tools/build_font_coverage.js and tests/font_coverage_test.js.
+// Never loaded at HUD runtime. Author: Moragar. Last modified: 2026-11-28.
 "use strict";
 
 const fs = require("fs");
@@ -228,9 +228,11 @@ function firstCovering(bits) {
 	return "Saira";
 }
 
-function compute(root) {
+function compute(root, embedOverride) {
 	const { cmap, sizes } = loadCmaps(root);
-	const { snap, embed } = loadEmbed(root);
+	const loaded = embedOverride ? null : loadEmbed(root);
+	const embed = embedOverride || loaded.embed;
+	const snap = loaded ? loaded.snap : null;
 	const locCp = loadLangLatin(root);
 	const orbSub = pickOrbSub(embed.Orbitron);
 	const rows = [];

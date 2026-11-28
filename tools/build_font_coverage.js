@@ -1,8 +1,10 @@
-// Purpose: generate the committed font-coverage table from packed DefineFont3
-// code tables (font_embed_codes.json) vs shipped JSON. Writes
-// Interface/HorizonUI/fonts/font_cover.json and splices the AS bitmasks.
-// Source TTF cmaps are a diagnostic only. Not a pack build. Run from repo root:
-//   node tools/build_font_coverage.js
+// Purpose: generate or check the committed font-coverage table from a
+// fonts_horizon.swf the pack just wrote. --swf dumps DefineFont3 codes from
+// that file. Without --check it writes font_embed_codes.json, font_cover.json,
+// and the ActionScript bitmasks. --check fails (exit 1) when the committed
+// snapshot or bitmasks do not match that SWF. Source TTF cmaps are a
+// diagnostic only. Run from repo root:
+//   node tools/build_font_coverage.js --swf <fonts_horizon.swf> [--check]
 // Author: Moragar. Last modified: 2026-11-28.
 "use strict";
 
@@ -10,9 +12,107 @@ const fs = require("fs");
 const path = require("path");
 const ROOT = path.join(__dirname, "..");
 const cover = require(path.join(ROOT, "tests", "lib", "font_cover.js"));
+const swfFont = require(path.join(ROOT, "tests", "lib", "swf_font.js"));
+
+const argv = process.argv.slice(2);
+let swfPath = "";
+let checkOnly = false;
+for (let i = 0; i < argv.length; i++) {
+	if (argv[i] === "--swf") swfPath = argv[++i] || "";
+	else if (argv[i] === "--check") checkOnly = true;
+	else {
+		console.error("unknown arg " + argv[i]);
+		process.exit(2);
+	}
+}
+if (checkOnly && !swfPath) {
+	console.error("--check requires --swf <fonts_horizon.swf>");
+	process.exit(2);
+}
 
 const START = "// ---- generated font coverage (tools/build_font_coverage.js) ----";
 const END = "// ---- end generated font coverage ----";
+const SNAP = path.join(ROOT, "Interface", "HorizonUI", "fonts", "font_embed_codes.json");
+const LATIN = ["en", "de", "fr", "es", "es-mx", "pl"];
+
+function asCoverOf(rel) {
+	const src = fs.readFileSync(path.join(ROOT, rel), "utf8").replace(/\r\n/g, "\n");
+	const m = src.match(/private static const HZ_FONT_COVER:Object = (\{[^;]+\});/);
+	if (!m) return null;
+	return JSON.parse(m[1]);
+}
+
+if (swfPath) {
+	if (!fs.existsSync(swfPath)) {
+		console.error("SWF missing: " + swfPath);
+		process.exit(1);
+	}
+	const fonts = swfFont.dumpSwf(swfPath);
+	const snap = swfFont.snapshotFromFonts(fonts);
+	for (const meta of snap.meta) {
+		console.log("DefineFont3 id " + meta.id + " " + meta.name + " glyphs " + meta.glyphs);
+	}
+	const liveEmbed = {};
+	for (const name of Object.keys(snap.families)) liveEmbed[name] = new Set(snap.families[name]);
+	if (checkOnly) {
+		const committed = JSON.parse(fs.readFileSync(SNAP, "utf8"));
+		const live = cover.compute(ROOT, liveEmbed);
+		const table = JSON.parse(fs.readFileSync(path.join(ROOT, "Interface", "HorizonUI", "fonts", "font_cover.json"), "utf8"));
+		let stale = false;
+		for (const name of Object.keys(snap.families)) {
+			const a = snap.families[name].join(",");
+			const b = (committed.families && committed.families[name] ? committed.families[name] : []).join(",");
+			if (a !== b) {
+				console.error("stale font_embed_codes.json for " + name);
+				stale = true;
+			}
+		}
+		const asFiles = [
+			"actionscript/horizon_block.as",
+			"actionscript/comms/hzc_block.as",
+			"actionscript/comms/hzd_block.as",
+			"actionscript/scanner/hzs_block.as",
+			"actionscript/favorites/hzq_main.as"
+		];
+		for (const code of live.langs) {
+			if (!table.cover[code] || table.cover[code].bits !== live.cover[code].bits) {
+				console.error("stale font_cover.json for " + code + " (swf bits " + live.cover[code].bits + ")");
+				stale = true;
+			}
+		}
+		for (const rel of asFiles) {
+			const got = asCoverOf(rel);
+			const want = {};
+			for (const code of live.langs) want[code] = live.cover[code].bits;
+			if (!got || JSON.stringify(got) !== JSON.stringify(want)) {
+				console.error("stale HZ_FONT_COVER in " + rel);
+				stale = true;
+			}
+		}
+		for (const code of LATIN) {
+			if (live.cover[code].offer.indexOf("Exo2") < 0) {
+				console.error("Exo 2 is not offered for " + code);
+				stale = true;
+			}
+		}
+		if (live.cover.pl.hide.indexOf("Orbitron") < 0) {
+			console.error("Polish still offers Orbitron");
+			stale = true;
+		}
+		if (live.fallback[0] !== "Saira" || live.fallback[1] !== "Titillium") {
+			console.error("fallback chain is not Saira then Titillium");
+			stale = true;
+		}
+		if (stale) {
+			console.error("coverage is stale relative to the SWF just written. Re-run with -Update.");
+			process.exit(1);
+		}
+		console.log("coverage matches the SWF just written");
+		process.exit(0);
+	}
+	fs.writeFileSync(SNAP, JSON.stringify(snap) + "\n");
+	console.log("wrote " + path.relative(ROOT, SNAP) + " from SWF");
+}
 
 const data = cover.compute(ROOT);
 const orbFrom = Object.keys(data.orbSub).map((k) => Number(k)).sort((a, b) => a - b);
