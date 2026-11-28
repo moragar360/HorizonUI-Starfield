@@ -197,6 +197,8 @@ namespace HZ
 	void L10nAdoptLiveIfReady();
 	void L10nReloadIfLanguage(const std::string& a_v);
 	void PushL10n();
+	std::atomic<bool> g_qmNamesPush{false};  // extended-slot item names for F11; consumed by QmPushNames
+	void QmPushNames();
 	void PushL10nFavorites();
 	void PushL10nNamed(const char* a_menu, const char* a_fn);
 	void PushL10nModules();
@@ -1275,6 +1277,9 @@ namespace HZ
 		if (ui->IsMenuOpen("MonocleMenu")) { REX::INFO("ignored: hand scanner open (F11 opens from the main HUD only)"); return; }   // v0.42.0
 		PushDllFileVersion();   // v0.42.0.4: the header reads this on the open that follows
 		try { PushL10n(); } catch (...) {}
+		// Names already in memory, before the first F11 draw. Not a poll.
+		g_qmNamesPush.store(true, std::memory_order_release);
+		try { QmPushNames(); } catch (...) {}
 		bool ok = HudInvoke("hzToggleSettings", nullptr, nullptr, 0, true);
 		REX::INFO("hzToggleSettings invoke {}", ok ? "OK" : "FAILED (HUD lacks function or HUDMenu missing)");
 	}

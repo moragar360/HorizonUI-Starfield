@@ -155,6 +155,9 @@
 		if (now == g_qmStoreLast) return;
 		g_qmStoreLast = std::move(now);
 		g_qmStoreDirty.store(true, std::memory_order_release);
+		// F11 reads item names from a push, not from this file. One flag, consumed
+		// on the next HUD frame or when F11 opens. No inventory scan.
+		g_qmNamesPush.store(true, std::memory_order_release);
 	}
 
 	// Job thread: absorb a dirty live store into the per-character park set, write pending parks
@@ -245,6 +248,7 @@
 					if (hzqs::ShouldMergeMemorySlots(g_qmStore)) merged = hzqs::MergeMemorySlots(st, g_qmStore);
 					g_qmStore = std::move(st);
 					g_qmStoreLast = (merged || overlaid) ? hzqs::WriteStore(g_qmStore) : body;
+					g_qmNamesPush.store(true, std::memory_order_release);
 					g_qmLoadReq.store(false, std::memory_order_release);
 					if (merged && hzqs::CanWriteStore(g_qmStore.character)) {
 						g_qmParked.Park(g_qmStore);
@@ -1003,9 +1007,26 @@
 		QmLoadStoreFor(hzlog::MakeCharacter(eng.playerId, eng.name));
 	}
 
+	// Purpose: send extended-slot item names to F11. The flag is set when the
+	// character store loads or an assignment changes, and again when F11 opens.
+	// Inputs: none. Outputs: one hzQmSetAssign invoke, or nothing if the flag is clear.
+	// Dependencies: g_qmStore under g_qmMu, HudInvoke. Does not log item names.
+	void QmPushNames()
+	{
+		if (!g_qmNamesPush.exchange(false, std::memory_order_acq_rel)) return;
+		std::string payload;
+		{
+			std::lock_guard lk(g_qmMu);
+			payload = hzqs::AssignNames(g_qmStore);
+		}
+		GValue arg(payload.c_str());
+		HudInvoke("hzQmSetAssign", nullptr, &arg, 1, true);
+	}
+
 	// Called from the HUD AdvanceFrame so UseInventoryItem / UseSpell run on that path.
 	void QmHudTick()
 	{
+		QmPushNames();
 		if (g_qmHudPush.exchange(false, std::memory_order_acq_rel)) {
 			GValue arg(g_qmConflict.load(std::memory_order_acquire) ? 1.0 : 0.0);
 			HudInvoke("hzQmSetConflict", nullptr, &arg, 1, true);

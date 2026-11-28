@@ -2,7 +2,7 @@
 // pins for DLL glue, the Settings 2.0 Language page, and the 0.43.4 hot path.
 // No game, no CommonLibSF. Never writes under the system temp folder. Build (from the repo root):
 //   g++ -std=c++20 -Wall -Wextra -I src -I tests tests/l10n_test.cpp -o test_scratch/l10n_test
-// Author: Moragar. Last modified: 2026-11-27.
+// Author: Moragar. Last modified: 2026-11-28.
 
 #include "hz_l10n.h"
 #include "hz_test_scratch.h"
@@ -174,9 +174,21 @@ int main()
 	}
 
 	{
-		const auto t = Load(dir, "ja", "en");
-		Expect(t.usedCode == "en" && t.notice.find("ja missing") != std::string::npos, "missing overlay falls back to English");
-		Expect(Get(t, "hud.health", "X") == "HEALTH", "English fallback value");
+		WriteFile(dir / "ja.json", "{\"hud\":{\"health\":\"\\u4f53\\u529b\"}}\n");
+		const auto blocked = Load(dir, "ja", "en");
+		Expect(blocked.overrideCode == "ja" && blocked.usedCode == "en", "saved Japanese is kept, but an English game uses English");
+		Expect(blocked.notice.find("needs the game language") != std::string::npos, "notice says Japanese needs the game language");
+		Expect(!blocked.jaFont && !blocked.zhFont, "an English game does not mark a CJK face loaded");
+		Expect(blocked.payload.find("jaok\t0") != std::string::npos && blocked.payload.find("zhok\t0") != std::string::npos,
+			"payload tells the HUD not to probe CJK faces");
+		Expect(Get(blocked, "hud.health", "X") == "HEALTH", "Japanese file is not applied while the game font is absent");
+		const auto live = Load(dir, "ja", "ja");
+		Expect(live.jaFont && live.usedCode == "ja" && Get(live, "hud.health", "X") != "HEALTH",
+			"Japanese loads when the game language is Japanese");
+		Expect(live.payload.find("jaok\t1") != std::string::npos, "payload allows the Japanese face probe");
+		const auto zh = Load(dir, "zh-cn", "en");
+		Expect(zh.overrideCode == "zh-cn" && zh.usedCode == "en" && !zh.zhFont, "saved Chinese with an English game uses English");
+		std::filesystem::remove(dir / "ja.json");
 	}
 
 	{

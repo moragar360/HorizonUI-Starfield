@@ -5,7 +5,7 @@
 // reload), flatten nested objects to dotted keys, overlay the chosen
 // language on English, and cache. No polling, no per-frame work, no
 // UI-thread I/O. Tests: tests/l10n_test.cpp. Author: Moragar.
-// Last modified: 2026-11-27.
+// Last modified: 2026-11-28.
 //
 // Inputs: Localization folder, Horizon Language= override (auto or a
 // file code), game sLanguage as detected at init.
@@ -90,6 +90,18 @@ inline std::string MapCode(std::string_view a_raw)
 			|| s == "zh-hans" || s == "schinese")
 		return "zh-cn";
 	return s;
+}
+
+// Starfield loads the Japanese UI face only when the game language is Japanese,
+// and the Chinese face only when the game language is Simplified Chinese.
+// Horizon does not embed those faces. A Japanese or Chinese Horizon language
+// while the game is something else draws empty boxes, so that pick is not used.
+// Inputs: requested file code, detected game file code. Output: font is loaded.
+inline bool GameFontFor(std::string_view a_want, std::string_view a_game)
+{
+	if (a_want == "ja") return a_game == "ja";
+	if (a_want == "zh-cn") return a_game == "zh-cn";
+	return true;
 }
 
 // Exo 2 (Settings Language dropdown): Latin, Latin Extended, Vietnamese,
@@ -574,6 +586,8 @@ struct Table {
 	std::string gameName;      // English display name for F11
 	std::string overrideCode;  // auto or a file code as requested
 	std::string usedCode;      // overlay that actually loaded
+	bool jaFont = false;       // game language is Japanese, so JP_NB can be probed
+	bool zhFont = false;       // game language is Simplified Chinese, so DFZongYi can be probed
 	std::string filesCsv;
 	std::string payload;
 	std::string notice;        // one log token, no paths
@@ -596,6 +610,8 @@ inline void BuildPayload(Table& a_t)
 	os << "gn\t" << EscField(a_t.gameName) << "\n";
 	os << "o\t" << EscField(a_t.overrideCode) << "\n";
 	os << "used\t" << EscField(a_t.usedCode) << "\n";
+	os << "jaok\t" << (a_t.jaFont ? "1" : "0") << "\n";
+	os << "zhok\t" << (a_t.zhFont ? "1" : "0") << "\n";
 	os << "files\t" << EscField(a_t.filesCsv) << "\n";
 	std::vector<std::string> ks;
 	ks.reserve(a_t.keys.size());
@@ -620,6 +636,14 @@ inline Table Load(const std::filesystem::path& a_dir, std::string_view a_overrid
 
 	std::string want = t.overrideCode == "auto" ? t.gameCode : t.overrideCode;
 	if (want == "auto" || want.empty()) want = "en";
+	t.jaFont = t.gameCode == "ja";
+	t.zhFont = t.gameCode == "zh-cn";
+	// Saved Japanese or Chinese with the game in another language: use English.
+	// The INI value is left as the player saved it. The next launch, after the
+	// game language matches, loads that file. Resolved here only (startup or
+	// a Language reload), never on a frame.
+	const std::string asked = want;
+	if (!GameFontFor(want, t.gameCode)) want = "en";
 
 	std::string body;
 	const auto enPath = a_dir / "en.json";
@@ -656,6 +680,10 @@ inline Table Load(const std::filesystem::path& a_dir, std::string_view a_overrid
 		} else {
 			t.notice = std::string("en (") + want + " missing)";
 		}
+	}
+	if (asked != want) {
+		t.usedCode = "en";
+		t.notice = std::string("en (") + asked + " needs the game language)";
 	}
 
 	t.count = static_cast<int>(t.keys.size());

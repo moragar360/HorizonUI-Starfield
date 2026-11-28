@@ -48,6 +48,8 @@ function toJs(src, name) {
 
 const host = {
 	hzL10n: null,
+	hzJaFont: true,
+	hzZhFont: true,
 	hzL10nFiles: ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"],
 	hzL(key, fb) {
 		if (this.hzL10n && this.hzL10n[key] != null && String(this.hzL10n[key]).length > 0) return String(this.hzL10n[key]);
@@ -103,9 +105,9 @@ expect(!/\$MAIN_Font/.test(fnText(insert, "hz51LangName").body)
 	"Language dropdown path never selects $MAIN_Font");
 expect(!/when ja\/zh-cn is active/.test(insert) && !/when ja\/zh-cn is active/.test(as),
 	"Clarification wording (native CJK in the dropdown when ja/zh-cn is active) is gone");
-expect(/cjk \? this\.hzCjkFont\(face\)/.test(fnText(as, "hzWT").body)
+expect(/cjk \? this\.hzCjkFont\(slot\)/.test(fnText(as, "hzWtResolve").body)
 	&& /cjk19 \? this\.hzCjkFont\(face\)/.test(fnText(as, "hzApplyFmt19").body),
-	"translated HUD text uses the game Chinese face (DFZongYi) when that FontLib is loaded");
+	"translated HUD text uses the game CJK face when that FontLib is loaded");
 const cjkFn = fnText(as, "hzCjkFont").body;
 expect(/DFZongYi-GB Otf W5 Regular/.test(cjkFn) && !/Noto/.test(cjkFn),
 	"hzCjkFont probes the game DFZongYi face and never embeds a CJK font");
@@ -161,15 +163,32 @@ expect(mxHits === 1 && nameHits === 1, "Español (Latinoamérica) appears once")
 const uniq = new Set(opts.names);
 expect(uniq.size === opts.names.length, "every dropdown label is unique");
 expect(opts.names.indexOf("Japanese") >= 0 && opts.names.indexOf("Simplified Chinese") >= 0,
-	"list items for ja / zh-cn are the English names");
+	"list items for ja / zh-cn are the English names when the game font is loaded");
+host.hzJaFont = false;
+host.hzZhFont = false;
+const blocked = host.hz51LangOpts();
+expect(blocked.names.indexOf("Japanese (set the game to Japanese)") >= 0
+	&& blocked.names.indexOf("Simplified Chinese (set the game to Chinese)") >= 0,
+	"missing game font keeps ja / zh-cn in the list with an English note");
+expect(!/[\u3040-\u30ff\u4e00-\u9fff]/.test(blocked.names.join(" ")),
+	"the unavailable note is English, so the list never draws tofu");
+host.hzJaFont = true;
+host.hzZhFont = true;
 
 const locOne = fnText(insert, "hz51LocOne").body;
 expect(/k\) == "Language"/.test(locOne) && /hz51Exo2Arr/.test(locOne),
 	"Language row names are Exo-2 filtered and not re-slugged into CJK");
-expect(/var dlab:String = this\.hz51Exo2Text\(String\(opts\[oi\]\)\)/.test(draw),
-	"open-list option text goes through hz51Exo2Text");
-expect(/txt = this\.hz51Exo2Text\(txt\)/.test(draw) && /var maxTw:Number = this\.hzTW\(ct\)/.test(draw),
-	"closed chip and list width follow the longest Exo-2 label, not only the selected English row");
+expect(/var dlab:String = this\.hz51DropText\(r, String\(opts\[oi\]\)\)/.test(draw)
+	&& /var dlab:String = this\.hz51DropText\(r, String\(opts\[oi\]\)\)/.test(as),
+	"open-list option text keeps CJK only while that game font is in use");
+expect(/txt = this\.hz51DropText\(r, txt\)/.test(draw) && /var maxTw:Number = this\.hzTW\(ct\)/.test(draw),
+	"closed chip and list width follow the text that will actually be drawn");
+expect(/v is Array/.test(fnText(insert, "hz51Copy").body) && /v is Array/.test(fnText(as, "hz51Copy").body),
+	"F11 copies option arrays so a language switch cannot leave the previous translation");
+expect(/hz51LangBlocked/.test(fnText(insert, "hz51DropPick").body) && /hz51LangBlocked/.test(fnText(as, "hz51DropPick").body),
+	"a Japanese or Chinese pick is refused while that game font is missing");
+expect(/jaok/.test(fnText(insert, "hzSetL10n").body) && /hzL10nDropCjk/.test(fnText(as, "hzSetL10n").body),
+	"startup and Language change drop CJK strings when the face did not load");
 
 const langs = en.settings.language;
 expect(langs.fr === "Français (French)",

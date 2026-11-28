@@ -1188,6 +1188,28 @@ inline std::string PayloadSafe(std::string_view name)
 	return o;
 }
 
+// Purpose: the item name F11 should show for each extended slot. Built from the
+// character store already in memory. No file read, no inventory walk.
+// Inputs: the live store. Outputs: "13|Name;15|Other" for slots that have an item.
+// Empty slots are omitted. Called when the store changes or F11 opens.
+inline std::string AssignNames(const Store& st)
+{
+	std::string o;
+	for (int i = kExtFirst; i <= kMaxSlots; ++i) {
+		const auto* a = FindSlot(st, i);
+		if (!a || a->formId == 0 || a->name.empty()) continue;
+		if (!o.empty()) o.push_back(';');
+		o += std::to_string(i);
+		o.push_back('|');
+		std::string n = PayloadSafe(a->name);
+		for (auto& c : n) {
+			if (c == '\n' || c == '\r' || c == '\t') c = ' ';
+		}
+		o += n;
+	}
+	return o;
+}
+
 inline UseResult UseExtendedSlot(const Settings& s, const Store& st, int slot, const UseHooks& hooks)
 {
 	if (slot < kExtFirst || slot > kMaxSlots) return UseResult::BadSlot;

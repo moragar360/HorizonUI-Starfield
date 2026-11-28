@@ -4779,12 +4779,40 @@
       private var hzQmPerRow:int = 6;
       private var hzQmLayout:int = 0;   // 0 CROSS + BARS, 1 BARS
       private var hzQmKeys:Array = ["","","","","","","","","","","",""];
+      private var hzQmItem:Object = null;      // slot number -> item name, pushed when the store changes
       private var hzQmEmpty:int = 1;           // 1 = show empty extras, 0 = hide (assign mode still shows them)
       private var hzQmPanelA:Number = 92;      // extra-window fill 0-100
       private var hzQmSlotSc:Number = 1;       // extra-slot size vs vanilla 1-12
       private var hzQmConflict:Boolean = false;   // set by the DLL when another extended-favorites mod is found
       public function hzQmSetConflict(v:Number) : void { this.hzQmConflict = v >= 0.5; }
       public function hzQmSetSlotCount(v:Number) : void { this.hzQmCount = this.hzQmClampCount(v); }
+      // Purpose: cache extended-slot item names for the F11 grid. The DLL sends
+      // "13|Name;15|Other" when the character store loads, an assignment changes,
+      // or F11 opens. Empty slots are omitted and draw as Empty.
+      // Inputs: the payload. Outputs: hzQmItem, and a redraw if F11 is open.
+      public function hzQmSetAssign(s:String) : void
+      {
+         var m:Object = {};
+         if(s != null && String(s).length > 0)
+         {
+            var recs:Array = String(s).split(";");
+            var i:int = 0;
+            while(i < recs.length)
+            {
+               var rec:String = String(recs[i]);
+               var bar:int = rec.indexOf("|");
+               if(bar > 0)
+               {
+                  var slot:int = int(rec.substr(0, bar));
+                  var name:String = rec.substr(bar + 1);
+                  if(slot >= 13 && name.length > 0) { m[String(slot)] = name; }
+               }
+               i++;
+            }
+         }
+         this.hzQmItem = m;
+         if(this.hzSetIsOpen) { this.hzSetDraw(); }
+      }
       private function hzQmClampCount(n:Number) : int { return int(Math.max(12,Math.min(24,Math.round(n)))); }
       private function hzQmClampRow(n:Number) : int
       {
@@ -4975,6 +5003,8 @@
       private var hzL10nFiles:Array = null;
       private var hzL10nUsed:String = "en";
       private var hzL10nCjk:Boolean = false;
+      private var hzJaFont:Boolean = false;   // JP_NB is loaded (game language is Japanese)
+      private var hzZhFont:Boolean = false;   // DFZongYi is loaded (game language is Chinese)
       private var hzLanguage:String = "auto";
       private var hzHsWordLoc:String = "HAZARD";
       // Compact shell: old F11 was 1000x660. Height stays 726. Width 1260 gives the
@@ -5336,6 +5366,16 @@
          var i:int = 0;
          while(i < a.length) { a[i] = this.hz51Exo2Text(String(a[i])); i++; }
       }
+      // Language names and font names stay Exo 2. Other dropdowns keep their
+      // translation when the game CJK face is in use. Otherwise Exo 2 would
+      // strip Japanese down to punctuation and leave a Latin leftover visible.
+      private function hz51DropText(r:Object, s:String) : String
+      {
+         if(s == null) { return ""; }
+         if(r != null && (r.k == "Language" || r.k == "FontFace")) { return this.hz51Exo2Text(s); }
+         if(this.hzL10nCjk) { return s; }
+         return this.hz51Exo2Text(s);
+      }
       // Purpose: MapCode for dropdown stems so es-419 / esmx / latam collapse
       // to es-mx (one Español (Latinoamérica) row, not a community duplicate).
       private function hz51LangCode(raw:String) : String
@@ -5370,10 +5410,18 @@
          else if(c == "es-mx") { fb = "Español (Latinoamérica)"; }
          else if(c == "es") { fb = "Español (Spanish)"; }
          else if(c == "it") { fb = "Italiano (Italian)"; }
-         else if(c == "ja") { fb = "Japanese"; }
+         else if(c == "ja")
+         {
+            if(!this.hzJaFont) { return "Japanese (set the game to Japanese)"; }
+            fb = "Japanese";
+         }
          else if(c == "pl") { fb = "Polski (Polish)"; }
          else if(c == "pt-br") { fb = "Português (Brasil)"; }
-         else if(c == "zh-cn") { fb = "Simplified Chinese"; }
+         else if(c == "zh-cn")
+         {
+            if(!this.hzZhFont) { return "Simplified Chinese (set the game to Chinese)"; }
+            fb = "Simplified Chinese";
+         }
          else { return this.hz51Exo2Text(c.toUpperCase(), c.toUpperCase()); }
          return this.hz51Exo2Text(this.hzL("settings.language." + c, fb), fb);
       }
@@ -5399,10 +5447,19 @@
          }
          return {"vals":vals,"names":names};
       }
+      // Japanese and Chinese stay in the list so the note is visible, but a
+      // click does nothing while that game font is not loaded.
+      private function hz51LangBlocked(code:String) : Boolean
+      {
+         var c:String = this.hz51LangCode(code);
+         if(c == "ja") { return !this.hzJaFont; }
+         if(c == "zh-cn") { return !this.hzZhFont; }
+         return false;
+      }
       // Purpose: cache the localization snapshot from HorizonUI.dll. One Invoke
       // per movie load or Language reload. No file I/O. Lookups run when a menu
       // is built or the language changes, never from a HUD tick.
-      // Author: Moragar. Last modified: 2026-11-27.
+      // Author: Moragar. Last modified: 2026-11-28.
       public function hzSetL10n(s:String) : void
       {
          try
@@ -5412,6 +5469,8 @@
             if(lines.length == 0 || String(lines[0]).indexOf("#l10n1") != 0) { return; }
             var tab:Object = {};
             var files:Array = ["en"];
+            var jaok:Boolean = false;
+            var zhok:Boolean = false;
             var i:int = 1;
             while(i < lines.length)
             {
@@ -5425,6 +5484,8 @@
                   if(k == "g") { this.hzL10nGame = v; }
                   else if(k == "gn") { this.hzL10nGameName = v; }
                   else if(k == "used") { this.hzL10nUsed = v; }
+                  else if(k == "jaok") { jaok = v == "1"; }
+                  else if(k == "zhok") { zhok = v == "1"; }
                   else if(k == "files") { files = v.length > 0 ? v.split(",") : ["en"]; }
                   else if(k != "o") { tab[k] = v; }
                }
@@ -5432,7 +5493,16 @@
             }
             this.hzL10n = tab;
             this.hzL10nFiles = files;
-            this.hzL10nCjk = this.hzL10nStemCjk(this.hzL10nUsed);
+            // Probe only when the DLL says the game language loaded that face.
+            // A miss is cached for the session, so an English game must not probe.
+            this.hzJaFont = jaok && this.hzFontProbe("JP_NB Architekt Light Regular");
+            this.hzZhFont = zhok && this.hzFontProbe("DFZongYi-GB Otf W5 Regular");
+            if((this.hzL10nUsed == "ja" && !this.hzJaFont) || (this.hzL10nUsed == "zh-cn" && !this.hzZhFont))
+            {
+               this.hzL10nDropCjk();
+               this.hzL10nUsed = "en";
+            }
+            this.hzL10nCjk = (this.hzL10nUsed == "ja" && this.hzJaFont) || (this.hzL10nUsed == "zh-cn" && this.hzZhFont);
             this.hzFontApply();
             this.hzL10nApplyHud();
             if(this.hzSetIsOpen)
@@ -5465,6 +5535,16 @@
          if(s == null) { return false; }
          var c:String = s.toLowerCase();
          return c == "zh-cn" || c == "zhhans" || c == "zhcn" || c == "zh" || c == "ja" || c == "jp";
+      }
+      // Drop overlay strings the Latin face cannot draw. English literals remain
+      // the fallback. Runs once inside hzSetL10n, never from a frame.
+      private function hzL10nDropCjk() : void
+      {
+         if(this.hzL10n == null) { return; }
+         for(var k:String in this.hzL10n)
+         {
+            if(this.hzHasCjk(String(this.hzL10n[k]))) { delete this.hzL10n[k]; }
+         }
       }
       // Purpose: CJK / Hangul / kana / fullwidth. Used on set-text only so Exo 2
       // stays on Latin and the game CJK face is chosen per field, never per frame.
@@ -5695,11 +5775,27 @@
          if(gname.length > 0 && gname != lab) { return this.hzLt(t) + " > " + this.hzLt(gname) + " > " + this.hzLt(lab); }
          return this.hzLt(t) + " > " + this.hzLt(lab);
       }
+      private function hz51CopyArr(a:Array) : Array
+      {
+         var o:Array = [];
+         if(a == null) { return o; }
+         var i:int = 0;
+         while(i < a.length) { o.push(a[i]); i++; }
+         return o;
+      }
+      // Copy option lists. hz51LocArr writes translations into the array it is
+      // given. A shared static list would keep the first language forever
+      // (German "GROSS + GESPERRT" still showing after a switch to Japanese).
       private function hz51Copy(r:Object) : Object
       {
          var o:Object = {};
          if(r == null) { return o; }
-         for(var k:String in r) { o[k] = r[k]; }
+         for(var k:String in r)
+         {
+            var v:* = r[k];
+            if(v is Array) { o[k] = this.hz51CopyArr(v as Array); }
+            else { o[k] = v; }
+         }
          return o;
       }
       private function hz51ByKey(rows:Array) : Object
@@ -6955,9 +7051,10 @@
          if(r.t == "r" && r.ids != undefined) { this.hzSetPend[k] = int((r.ids as Array)[idx]); }
          else if(r.t == "r") { this.hzSetPend[k] = idx; }
          else if(r.t == "q") { this.hzSetPend[k] = int((r.ids as Array)[idx]); }
-         else if(r.t == "l")
+         else          if(r.t == "l")
          {
             if(k == "FontFace") { this.hzFontPickApply(String((r.vals as Array)[idx])); }
+            else if(k == "Language" && this.hz51LangBlocked(String((r.vals as Array)[idx]))) { return; }
             else { this.hzSetPend[k] = (r.vals as Array)[idx]; }
          }
          else if(r.t == "a") { this.hzSetPend[k] = idx; }
@@ -7774,14 +7871,14 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var optsA:Array = r.opts as Array;
             if(optsA == null) { optsA = r.names as Array; }
             if(txt.length == 0 && optsA != null && optsA.length > 0) { txt = String(optsA[0]); }
-            txt = this.hz51Exo2Text(txt);
+            txt = this.hz51DropText(r, txt);
             var ct:TextField = this.hz51T(b,txt,0,cy - 8,280,12,"bd",vcol,0.3);
             var maxTw:Number = this.hzTW(ct);
             var labs:Array = r.t == "l" && r.names != undefined ? r.names as Array : dropOpts;
             var li:int = 0;
             while(labs != null && li < labs.length)
             {
-               var lab:String = this.hz51Exo2Text(String(labs[li]));
+               var lab:String = this.hz51DropText(r, String(labs[li]));
                if(lab != txt)
                {
                   ct.text = lab;
@@ -7921,7 +8018,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             g.beginFill(uint(T.tile),0.55);
             g.drawRoundRect(xx + 8,yy + 24,14,14,3,3);
             g.endFill();
-            this.hz51T(b,this.hzLt("Empty"),xx + 26,yy + 25,tw - 34,9,"rg",uint(T.mut),0.2);
+            var item:String = "";
+            if(this.hzQmItem != null && this.hzQmItem[String(n)] != null) { item = String(this.hzQmItem[String(n)]); }
+            if(item.length == 0) { item = this.hzLt("Empty"); }
+            this.hz51T(b,item,xx + 26,yy + 25,tw - 34,9,"rg",uint(T.mut),0.2);
             var chipH:Number = 22;
             var chipY:Number = yy + th - chipH - 8;
             var chipW:Number = tw - 16;
@@ -8708,7 +8808,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(yy + HZ51_DROP_ITEM > y + h) { break; }
             var sel:Boolean = oi == this.hzSetDropHi;
             if(sel) { g.beginFill(acc,0.18); g.drawRoundRect(x + 3,yy,w - 6,HZ51_DROP_ITEM - 2,4,4); g.endFill(); }
-            var dlab:String = this.hz51Exo2Text(String(opts[oi]));
+            var dlab:String = this.hz51DropText(r, String(opts[oi]));
             if(r.t == "a" && r.pal != undefined)
             {
                var pal:Array = r.pal as Array;

@@ -622,14 +622,14 @@
             var optsA:Array = r.opts as Array;
             if(optsA == null) { optsA = r.names as Array; }
             if(txt.length == 0 && optsA != null && optsA.length > 0) { txt = String(optsA[0]); }
-            txt = this.hz51Exo2Text(txt);
+            txt = this.hz51DropText(r, txt);
             var ct:TextField = this.hz51T(b,txt,0,cy - 8,280,12,"bd",vcol,0.3);
             var maxTw:Number = this.hzTW(ct);
             var labs:Array = r.t == "l" && r.names != undefined ? r.names as Array : dropOpts;
             var li:int = 0;
             while(labs != null && li < labs.length)
             {
-               var lab:String = this.hz51Exo2Text(String(labs[li]));
+               var lab:String = this.hz51DropText(r, String(labs[li]));
                if(lab != txt)
                {
                   ct.text = lab;
@@ -769,7 +769,10 @@
             g.beginFill(uint(T.tile),0.55);
             g.drawRoundRect(xx + 8,yy + 24,14,14,3,3);
             g.endFill();
-            this.hz51T(b,this.hzLt("Empty"),xx + 26,yy + 25,tw - 34,9,"rg",uint(T.mut),0.2);
+            var item:String = "";
+            if(this.hzQmItem != null && this.hzQmItem[String(n)] != null) { item = String(this.hzQmItem[String(n)]); }
+            if(item.length == 0) { item = this.hzLt("Empty"); }
+            this.hz51T(b,item,xx + 26,yy + 25,tw - 34,9,"rg",uint(T.mut),0.2);
             var chipH:Number = 22;
             var chipY:Number = yy + th - chipH - 8;
             var chipW:Number = tw - 16;
@@ -1556,7 +1559,7 @@
             if(yy + HZ51_DROP_ITEM > y + h) { break; }
             var sel:Boolean = oi == this.hzSetDropHi;
             if(sel) { g.beginFill(acc,0.18); g.drawRoundRect(x + 3,yy,w - 6,HZ51_DROP_ITEM - 2,4,4); g.endFill(); }
-            var dlab:String = this.hz51Exo2Text(String(opts[oi]));
+            var dlab:String = this.hz51DropText(r, String(opts[oi]));
             if(r.t == "a" && r.pal != undefined)
             {
                var pal:Array = r.pal as Array;
