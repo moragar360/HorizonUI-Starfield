@@ -72,7 +72,8 @@
       private static const HZ51_SH_A:Number = 0.28;     // .sh:after acc 28%
       private static const HZ51_SEL_A:Number = 0.10;    // .row.sel acc 10%
       private static const HZ51_WIN_EA:Number = 0.28;   // .win border acc 28%
-      private static const HZ51_QM_TH:Number = 100;     // SLOT n, two name lines, clash, and the key chip
+      private static const HZ51_QM_TH2:Number = 112;    // two name lines, clash below them, key chip
+      private static const HZ51_QM_TH1:Number = 84;     // one name line plus ellipsis when the well is short
       private static const HZ51_QM_HEAD:Number = 36;    // one-line hint + CLEAR ALL KEYS
       private static const HZ51_QM_LOCK:Number = 24;
       private static const HZ51_QM_GAP:Number = 8;
@@ -350,7 +351,8 @@
          var per:int = this.hz51QmPer();
          var tw:Number = (innerW - 20 - (per - 1) * HZ51_QM_GAP) / per;
          if(tw < 72) { tw = 72; }
-         var fit:Object = this.hz51QmName(nm, tw - 34, tw - 16, 9, "rg", 0.2);
+         var nameW2:Number = this.hz51QmTileH(this.hz51QmKgDis()) >= HZ51_QM_TH2 ? tw - 16 : 0;
+         var fit:Object = this.hz51QmName(nm, tw - 34, nameW2, 9, "rg", 0.2);
          if(fit == null || !fit.cut) { return help; }
          if(help == null) { help = ""; }
          return help + "\n\n" + this.hzLt("SLOT") + " " + sn + "\n" + nm;

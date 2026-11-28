@@ -362,7 +362,13 @@
          while(li < list.length)
          {
             var r:Object = list[li];
-            if(y + this.hzSetRowH(r) - 4 > bottom) { break; }
+            // A row is drawn only when the whole row fits, so scroll starts it
+            // at this y. The extended-slot grid is the exception once it is the
+            // first row: it is clipped to the well and scrolled inside.
+            if(y + this.hzSetRowH(r) - 4 > bottom)
+            {
+               if(!(r.t == "kg" && li == this.hzSetScroll)) { break; }
+            }
             var i:int = rows.indexOf(r);
             if(r.h)
             {
@@ -514,15 +520,17 @@
             lastShown = li;
             li++;
          }
-         if(this.hzSetMaxScroll > 0)
+         var qmEx:Object = this.hz51QmScrollExtra();
+         if(this.hzSetMaxScroll > 0 || Number(qmEx.over) > 0)
          {
             var trX:Number = right + 6;
             var trT:Number = Number(box.y);
             var trH:Number = bottom - trT - 4;
             var shown:int = Math.max(1,lastShown - this.hzSetScroll + 1);
             var tot:int = list.length;
-            var thH:Number = Math.max(18,Math.round(trH * shown / tot));
-            var thY:Number = Math.round(trT + (trH - thH) * this.hzSetScroll / Math.max(1,this.hzSetMaxScroll));
+            var span:Number = Math.max(1, this.hzSetMaxScroll + Number(qmEx.steps));
+            var thH:Number = Math.max(18,Math.round(trH * shown / Math.max(tot, span)));
+            var thY:Number = Math.round(trT + (trH - thH) * Number(qmEx.pos) / span);
             gMain.beginFill(uint(T.txt),0.14); gMain.drawRoundRect(trX,trT,6,trH,3,3); gMain.endFill();
             gMain.beginFill(acc,0.9); gMain.drawRoundRect(trX,thY,6,thH,3,3); gMain.endFill();
             this.hzSetHits.push({"id":"strk","x":trX - 8,"y":trT,"w":19,"h":trH,"ty":trT,"th":trH});
@@ -685,16 +693,103 @@
          if(per != 4 && per != 6 && per != 8) { per = 6; }
          return per;
       }
-      private function hz51QmGridH(dis:Boolean) : Number
+      // Purpose: list well height. The draw starts the list at HZ_SET_TOP+64 and
+      // stops at HZ_SET_H - HZ51_FOOT - 8. Inputs: the fitted window. Outputs: pixels.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hz51QmWell() : Number
+      {
+         return (this.HZ_SET_H - HZ51_FOOT - 8) - (HZ_SET_TOP + 64);
+      }
+      // Purpose: true when the extended-slot row is grayed (Extended off, or the
+      // module is paused). The lock note is part of that row's height.
+      // Inputs: the current page. Outputs: the kg row's dis flag. Author: Moragar.
+      // Last modified: 2026-11-28.
+      private function hz51QmKgDis() : Boolean
+      {
+         var rows:Array = this.hzSetRows(this.hzSetTab);
+         var i:int = 0;
+         while(i < rows.length)
+         {
+            if(rows[i] != null && rows[i].t == "kg") { return rows[i].dis == true; }
+            i++;
+         }
+         return false;
+      }
+      // Purpose: grid body height for one tile height. Does not include the
+      // section header. Inputs: grayed flag, tile height. Outputs: pixels.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hz51QmBody(dis:Boolean, tileH:Number) : Number
       {
          var extra:int = Math.max(0, this.hz51QmCount() - 12);
          var per:int = this.hz51QmPer();
          var lines:int = extra <= 0 ? 0 : int(Math.ceil(extra / per));
-         var h:Number = HZ51_QM_HEAD + lines * (HZ51_QM_TH + HZ51_QM_GAP) + 8;
-         var qmOff:Boolean = this.hz30Mod != null && this.hz30Mod["quickmenu"] !== 1;
-         if(dis && !qmOff) { h += HZ51_QM_LOCK; }
+         var h:Number = HZ51_QM_HEAD + lines * (tileH + HZ51_QM_GAP) + 8;
+         var modOff:Boolean = this.hz30Mod != null && this.hz30Mod["quickmenu"] !== 1;
+         if(dis && !modOff) { h += HZ51_QM_LOCK; }
          if(this.hzQmCapWarn != null && String(this.hzQmCapWarn).length > 0) { h += HZ51_QM_WARN; }
          return h;
+      }
+      // Purpose: two-line tiles only when the whole extended-slot row, including
+      // its section header, fits the list well. Otherwise one line and an ellipsis.
+      // Inputs: grayed flag (lock note). Outputs: HZ51_QM_TH2 or HZ51_QM_TH1.
+      // F11 redraw only. Author: Moragar. Last modified: 2026-11-28.
+      private function hz51QmTileH(dis:Boolean) : Number
+      {
+         var row2:Number = HZ51_SEC + this.hz51QmBody(dis, HZ51_QM_TH2);
+         if(row2 - 4 <= this.hz51QmWell()) { return HZ51_QM_TH2; }
+         return HZ51_QM_TH1;
+      }
+      // Purpose: how far the grid body hangs past the well once the section
+      // header has been drawn. Four pixels match the list's fit slop, so a row
+      // the list already draws whole does not also scroll. Inputs: the kg row.
+      // Outputs: pixels, or 0. Author: Moragar. Last modified: 2026-11-28.
+      private function hz51QmOver() : Number
+      {
+         var rows:Array = this.hzSetRows(this.hzSetTab);
+         var i:int = 0;
+         var kg:Object = null;
+         while(i < rows.length)
+         {
+            if(rows[i] != null && rows[i].t == "kg" && !rows[i].pill) { kg = rows[i]; break; }
+            i++;
+         }
+         if(kg == null) { return 0; }
+         var room:Number = this.hz51QmWell() - HZ51_SEC;
+         var over:Number = this.hz51QmGridH(kg.dis == true) - room;
+         if(over <= 4) { return 0; }
+         return over;
+      }
+      // Purpose: one tile row, the wheel step inside a grid taller than the well.
+      // Inputs: the current tile height. Outputs: pixels. Author: Moragar.
+      // Last modified: 2026-11-28.
+      private function hz51QmStep() : Number
+      {
+         var step:Number = this.hz51QmTileH(this.hz51QmKgDis()) + HZ51_QM_GAP;
+         if(step < 1) { step = 1; }
+         return step;
+      }
+      // Purpose: scrollbar position when the grid adds inner steps past the last
+      // list row. Inputs: hzSetScroll, hzQmOff. Outputs: {steps, pos, over, step}.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hz51QmScrollExtra() : Object
+      {
+         var over:Number = this.hz51QmOver();
+         var step:Number = this.hz51QmStep();
+         var steps:int = 0;
+         if(over > 0) { steps = int(Math.ceil(over / step)); }
+         var pos:int = this.hzSetScroll;
+         if(steps > 0 && this.hzSetScroll >= this.hzSetMaxScroll)
+         {
+            var add:int = int(Math.round(this.hzQmOff / step));
+            if(add < 0) { add = 0; }
+            if(add > steps) { add = steps; }
+            pos += add;
+         }
+         return {"steps":steps,"pos":pos,"over":over,"step":step};
+      }
+      private function hz51QmGridH(dis:Boolean) : Number
+      {
+         return this.hz51QmBody(dis, this.hz51QmTileH(dis));
       }
       private function hz51DrawQmGrid(b:Sprite, g:*, T:Object, acc:uint, x0:Number, y:Number, R:Number, dis:Boolean, rowIdx:int = -1, boxW:Number = 0) : Number
       {
@@ -703,13 +798,47 @@
          var rs:Boolean = rowIdx >= 0 && rowIdx == this.hzSetRow && this.hzSetFocus == 0;
          var rh:Boolean = rowIdx >= 0 && this.hzSetHover == "row" + rowIdx;
          var gh:Number = this.hz51QmGridH(dis);
+         // The list starts this row at one y. When the body is taller than the
+         // leftover well, shift it by hzQmOff and clip to the well so the lower
+         // tiles can scroll into view. A grid that is not at the top of the well
+         // stays unshifted; the list gate only draws an overflowing grid once
+         // it is the first row.
+         var visTop:Number = start;
+         var visBot:Number = this.HZ_SET_H - HZ51_FOOT - 8;
+         var room:Number = visBot - visTop;
+         var overPx:Number = gh - room;
+         if(overPx <= 4) { overPx = 0; }
+         var shift:Number = this.hzQmOff;
+         if(shift < 0) { shift = 0; }
+         var atTop:Boolean = visTop <= this.hz51ListBox().y + 2;
+         if(!atTop || overPx <= 0) { shift = 0; }
+         else if(shift > overPx) { shift = overPx; }
+         if(atTop) { this.hzQmOff = shift; }
+         if(overPx > 0 && atTop)
+         {
+            var clip:Sprite = new Sprite();
+            clip.mouseEnabled = false;
+            clip.mouseChildren = false;
+            b.addChild(clip);
+            var mk:Sprite = new Sprite();
+            mk.mouseEnabled = false;
+            mk.mouseChildren = false;
+            mk.graphics.beginFill(0xFFFFFF,1);
+            mk.graphics.drawRect(x0,visTop,innerW,Math.max(1,room));
+            mk.graphics.endFill();
+            b.addChild(mk);
+            clip.mask = mk;
+            b = clip;
+            g = clip.graphics;
+         }
+         y = start - shift;
          if(rs || rh)
          {
             g.beginFill(acc,rs ? HZ51_SEL_A : 0.05);
-            g.drawRect(x0,y,innerW,gh);
+            g.drawRect(x0,visTop,innerW,overPx > 0 ? room : gh);
             g.endFill();
          }
-         if(rowIdx >= 0) { this.hzSetHits.push({"id":"row" + rowIdx,"x":x0,"y":y,"w":innerW,"h":gh}); }
+         if(rowIdx >= 0) { this.hzSetHits.push({"id":"row" + rowIdx,"x":x0,"y":visTop,"w":innerW,"h":overPx > 0 ? room : gh}); }
          var qmOff:Boolean = this.hz30Mod != null && this.hz30Mod["quickmenu"] !== 1;
          if(dis && !qmOff)
          {
@@ -739,7 +868,12 @@
          g.endFill();
          this.hz51Stroke(g,btnX,btnY,btnW,btnH,dis ? uint(T.mut) : acc,dis ? 0.35 : 0.7,6);
          this.hz51T(b,this.hzLt("CLEAR ALL KEYS"),btnX + btnW / 2,btnY + 4,btnW,9,"sb",dis ? uint(T.mut) : acc,0.8,"center");
-         if(!dis) { this.hzSetHits.push({"id":"qmclr","x":btnX,"y":btnY,"w":btnW,"h":btnH}); }
+         if(!dis && btnY + btnH > visTop && btnY < visBot)
+         {
+            var by0:Number = btnY < visTop ? visTop : btnY;
+            var bh0:Number = (btnY + btnH > visBot ? visBot : btnY + btnH) - by0;
+            if(bh0 >= 8) { this.hzSetHits.push({"id":"qmclr","x":btnX,"y":by0,"w":btnW,"h":bh0}); }
+         }
          y += HZ51_QM_HEAD;
          var count:int = this.hz51QmCount();
          var per:int = this.hz51QmPer();
@@ -748,7 +882,8 @@
          var row:int = 0;
          var tw:Number = (innerW - 20 - (per - 1) * HZ51_QM_GAP) / per;
          if(tw < 72) { tw = 72; }
-         var th:Number = HZ51_QM_TH;
+         var th:Number = this.hz51QmTileH(dis);
+         var two:Boolean = th >= HZ51_QM_TH2 - 1;
          var clashCol:uint = HZ51_QM_CLASH;
          while(n <= count)
          {
@@ -777,11 +912,16 @@
             var item:String = "";
             if(this.hzQmItem != null && this.hzQmItem[String(n)] != null) { item = String(this.hzQmItem[String(n)]); }
             if(item.length == 0) { item = this.hzLt("Empty"); }
-            // Two measured lines. The field is given the fitted string, so it
-            // cannot clip a glyph. Full name goes to Setting Details when cut.
-            var nmFit:Object = this.hz51QmName(item, tw - 34, tw - 16, 9, "rg", 0.2);
-            this.hz51T(b,String(nmFit.a),xx + 26,yy + 22,tw - 34,9,"rg",uint(T.mut),0.2);
-            if(String(nmFit.b).length > 0) { this.hz51T(b,String(nmFit.b),xx + 8,yy + 38,tw - 16,9,"rg",uint(T.mut),0.2); }
+            // Two measured lines when the tile is the tall one. The short tile
+            // keeps one line and an ellipsis. The field is given the fitted
+            // string, so it cannot clip a glyph. Full name goes to Setting
+            // Details when cut. CLASH sits below line 2 on the tall tile, and
+            // on the slot row (only when it fits) on the short tile, so it
+            // never covers the name.
+            var nmFit:Object = this.hz51QmName(item, tw - 34, two ? (tw - 16) : 0, 9, "rg", 0.2);
+            var nameY:Number = two ? 22 : 26;
+            this.hz51T(b,String(nmFit.a),xx + 26,yy + nameY,tw - 34,9,"rg",uint(T.mut),0.2);
+            if(two && String(nmFit.b).length > 0) { this.hz51T(b,String(nmFit.b),xx + 8,yy + 38,tw - 16,9,"rg",uint(T.mut),0.2); }
             var chipH:Number = 22;
             var chipY:Number = yy + th - chipH - 8;
             var chipW:Number = tw - 16;
@@ -792,22 +932,35 @@
             this.hz51Stroke(g,chipX,chipY,chipW,chipH,isClash ? clashCol : (cap ? acc : uint(T.line)),isClash || cap ? 0.9 : 0.4,6);
             var chipCol:uint = isClash ? clashCol : (raw.length == 0 || (cap && this.hzQmCapCand.length == 0) ? uint(T.mut) : uint(T.txt));
             this.hz51T(b,kn,chipX + chipW / 2,chipY + 4,chipW - 4,9,"bd",chipCol,0.4,"center");
-            if(isClash) { this.hz51T(b,this.hzLt("CLASH"),xx + 8,yy + 52,tw - 16,8,"sb",clashCol,0.8); }
-            if(!dis) { this.hzSetHits.push({"id":"qmk" + n,"x":xx,"y":yy,"w":tw,"h":th}); }
+            if(isClash && two) { this.hz51T(b,this.hzLt("CLASH"),xx + 8,yy + 64,tw - 16,8,"sb",clashCol,0.8); }
+            else if(isClash)
+            {
+               var slotLab:String = this.hzLt("SLOT") + " " + n;
+               var clashLab:String = this.hzLt("CLASH");
+               var slotW:Number = this.hz51StrW(slotLab,9,"bd",1.2);
+               var clashW:Number = this.hz51StrW(clashLab,8,"sb",0.8);
+               if(slotW + clashW + 16 <= tw) { this.hz51T(b,clashLab,xx + tw - 8,yy + 6,Math.ceil(clashW + 2),8,"sb",clashCol,0.8,"right"); }
+            }
+            if(!dis && yy + th > visTop && yy < visBot)
+            {
+               var hy:Number = yy < visTop ? visTop : yy;
+               var hh:Number = (yy + th > visBot ? visBot : yy + th) - hy;
+               if(hh >= 8) { this.hzSetHits.push({"id":"qmk" + n,"x":xx,"y":hy,"w":tw,"h":hh}); }
+            }
             col++;
             if(col >= per) { col = 0; row++; }
             n++;
          }
          var extraTiles:int = Math.max(0, count - 12);
          var lines:int = extraTiles <= 0 ? 0 : int(Math.ceil(extraTiles / per));
-         y = start + (dis && !qmOff ? HZ51_QM_LOCK : 0) + HZ51_QM_HEAD + lines * (th + HZ51_QM_GAP) + 8;
+         var tail:Number = start + (dis && !qmOff ? HZ51_QM_LOCK : 0) + HZ51_QM_HEAD + lines * (th + HZ51_QM_GAP) + 8;
          if(dimS != null) { b = bMain; g = gMain; }
          if(this.hzQmCapWarn != null && String(this.hzQmCapWarn).length > 0)
          {
-            this.hz37DrawWarn(b,g,y,R,T,this.hzQmCapWarn);
-            y += HZ51_QM_WARN;
+            this.hz37DrawWarn(b,g,tail - shift,R,T,this.hzQmCapWarn);
+            tail += HZ51_QM_WARN;
          }
-         return y - start;
+         return tail - start;
       }
       private function hz51DrawRight(b:Sprite, g:*, T:Object, acc:uint, rows:Array, H:Number) : void
       {

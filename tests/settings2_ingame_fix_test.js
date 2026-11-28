@@ -99,7 +99,7 @@ function overlap(a, b) {
 	expect(/Click a key chip to bind/.test(grid) && /btnX - x0 - 20/.test(grid), "grid hint is one line to the left of CLEAR ALL KEYS");
 	expect(/CLEAR ALL KEYS/.test(grid), "CLEAR ALL KEYS stays on the grid header");
 	expect(/tw < 72/.test(grid) && /HZ51_QM_TH/.test(grid), "tiles have a 72px min width and a taller chip row so Home/End/UNBOUND stay inside the card");
-	expect(/id\":\"qmk\" \+ n/.test(grid) && /x\":xx/.test(grid) && /h\":th/.test(grid), "the whole tile is the hit target, not a chip that sits under the next card");
+	expect(/id\":\"qmk\" \+ n/.test(grid) && /x\":xx/.test(grid) && /h\":hh/.test(grid), "the visible tile is the hit target, not a chip that sits under the next card");
 	expect(!/hz35Tip/.test(grid) && !/hz35InfoIcon/.test(grid), "the grid does not draw a second info tooltip over the tiles");
 }
 

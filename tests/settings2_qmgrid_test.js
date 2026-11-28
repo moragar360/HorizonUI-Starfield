@@ -53,9 +53,10 @@ expect(/while\(n <= 24\)/.test(clear) && /QuickMenuKey/.test(clear), "Clear all 
 expect(/var n:int = 13/.test(grid) && /while\(n <= count\)/.test(grid) && /col >= per/.test(grid), "tiles are 13..SlotCount wrapped by Slots per Row");
 expect(/hzLt\("SLOT"\) \+ " " \+ n/.test(grid) && /hzLt\("UNBOUND"\)/.test(grid) && /hzLt\("PRESS ANY KEY/.test(grid), "tiles show SLOT N, UNBOUND, and PRESS ANY KEY capture");
 expect(/hzQmItem\[String\(n\)\]/.test(grid) && /function hzQmSetAssign/.test(as), "the item line reads the name pushed from the character store, and Empty only when that slot has none");
-expect(/hz51QmName\(item, tw - 34, tw - 16/.test(grid) && /function hz51QmName/.test(as) && /hz51StrW/.test(fnText(as, "hz51QmName").body) && /hz51Ellip/.test(fnText(as, "hz51QmName").body),
-	"long item names wrap to two measured lines and ellipsize on a character boundary");
-expect(/HZ51_QM_TH:Number = 100/.test(as), "the extended-slot tile is tall enough for two name lines and the key chip");
+expect(/hz51QmName\(item, tw - 34, two \? \(tw - 16\) : 0/.test(grid) && /function hz51QmName/.test(as) && /hz51StrW/.test(fnText(as, "hz51QmName").body) && /hz51Ellip/.test(fnText(as, "hz51QmName").body),
+	"long item names wrap to two measured lines when the tile is tall, and ellipsize on a character boundary");
+expect(/HZ51_QM_TH2:Number = 112/.test(as) && /HZ51_QM_TH1:Number = 84/.test(as) && /function hz51QmTileH/.test(as),
+	"two-line tiles are used only when the row fits; otherwise the tile is one line");
 expect(/k == \"_qmkeys\"/.test(fnText(as, "hz51PvText").body) && /function hz51QmDetail/.test(as) && /fit.cut/.test(fnText(as, "hz51QmDetail").body),
 	"a cut item name is spelled out in Setting Details on the F11 redraw");
 expect(/0xF2A03A/.test(as) && /CLASH/.test(grid) && /hzQmNameKind/.test(grid), "clashing chips use the orange clash warning");
