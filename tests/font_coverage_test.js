@@ -104,7 +104,7 @@ expect(data.cover.pl.fallback === "Saira", "Polish uncovered Font= live-falls ba
 expect(data.cover.de.offer.indexOf("Exo2") >= 0, "German offers Exo 2");
 expect(data.fallback[0] === "Saira" && data.fallback[1] === "Titillium",
 	"fallback chain prefers Saira then Titillium, not Exo 2 blindly");
-for (const code of ["en", "de", "fr", "es", "es-mx", "pl"]) {
+for (const code of ["en", "de", "fr", "it", "es", "es-mx", "pl", "pt-br"]) {
 	expect(data.cover[code].offer.indexOf("Exo2") >= 0, code + " offers Exo 2 as a default face");
 	expect(data.cover[code].offer.indexOf("Orbitron") >= 0 || code === "pl",
 		code + " offers Orbitron after punctuation substitution, except Polish");

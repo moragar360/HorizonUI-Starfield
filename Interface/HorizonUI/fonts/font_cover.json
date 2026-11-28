@@ -46,6 +46,17 @@
 			"hide": [],
 			"fallback": "Saira"
 		},
+		"it": {
+			"bits": 15,
+			"offer": [
+				"Exo2",
+				"Saira",
+				"Orbitron",
+				"Titillium"
+			],
+			"hide": [],
+			"fallback": "Saira"
+		},
 		"es": {
 			"bits": 15,
 			"offer": [
@@ -68,6 +79,17 @@
 			"hide": [],
 			"fallback": "Saira"
 		},
+		"ja": {
+			"bits": 15,
+			"offer": [
+				"Exo2",
+				"Saira",
+				"Orbitron",
+				"Titillium"
+			],
+			"hide": [],
+			"fallback": "Saira"
+		},
 		"pl": {
 			"bits": 11,
 			"offer": [
@@ -78,6 +100,17 @@
 			"hide": [
 				"Orbitron"
 			],
+			"fallback": "Saira"
+		},
+		"pt-br": {
+			"bits": 15,
+			"offer": [
+				"Exo2",
+				"Saira",
+				"Orbitron",
+				"Titillium"
+			],
+			"hide": [],
 			"fallback": "Saira"
 		},
 		"zh-cn": {

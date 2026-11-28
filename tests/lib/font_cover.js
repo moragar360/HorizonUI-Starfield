@@ -16,7 +16,7 @@ const FAMILIES = [
 	["Orbitron", "Interface/HorizonUI/fonts/orbitron/Orbitron-Variable.ttf"],
 	["Titillium", "Interface/HorizonUI/fonts/titilliumweb/TitilliumWeb-Regular.ttf"]
 ];
-const LANGS = ["en", "de", "fr", "es", "es-mx", "pl", "zh-cn"];
+const LANGS = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
 const BITS = { Exo2: 1, Saira: 2, Orbitron: 4, Titillium: 8 };
 // Live fallback when the saved Font= is uncovered. Prefer Saira, then Titillium
 // Web; never Exo 2 blindly. HUD resolves this once at apply, not per glyph.
@@ -46,6 +46,8 @@ function isCjk(cp) {
 	// Same ranges hzHasCjk uses, plus supplementary ideographs. Those glyphs
 	// use the game CJK FontLib (Option A), not the OFL Latin faces.
 	return (cp >= 0x2E80 && cp <= 0x9FFF)
+		|| (cp >= 0x3040 && cp <= 0x30FF)
+		|| (cp >= 0x31F0 && cp <= 0x31FF)
 		|| (cp >= 0xAC00 && cp <= 0xD7AF)
 		|| (cp >= 0xF900 && cp <= 0xFAFF)
 		|| (cp >= 0xFF00 && cp <= 0xFFEF)

@@ -1,7 +1,6 @@
 // Horizon localization checker: missing / duplicate / obsolete keys, and
 // placeholder parity. Run from the repo root: node tests/l10n_check_test.js
-// de.json, zh-cn.json, es.json, es-mx.json, fr.json, and pl.json are required. Other
-// Steam stems (it, ja, pt-br) may be absent: that is English fallback, not a failure.
+// All ten Steam stems are required: en, de, fr, es, es-mx, it, ja, pl, pt-br, zh-cn.
 // Fixtures that must fail write under test_scratch, never the system temp folder.
 // Author: Moragar. Last modified: 2026-11-27.
 "use strict";
@@ -100,7 +99,7 @@ expect(!JSON.stringify(en).includes("$HEALTH"), "Horizon-owned strings are not w
 for (const code of langs) {
 	if (code === "en") continue;
 	const table = loadLang(locDir, code);
-	const required = code === "de" || code === "zh-cn" || code === "es" || code === "es-mx" || code === "fr" || code === "pl";
+	const required = code !== "en";
 	if (!required && !table) {
 		expect(true, code + ": optional until a translator ships it (missing is English fallback)");
 		continue;

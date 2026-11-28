@@ -26,6 +26,7 @@
       "ok": "ACEPTAR",
       "cancel": "CANCELAR",
       "compactMode": "MODO COMPACTO",
+      "compactBar": "COMPACTO",
       "restartRequired": "Se aplica después de reiniciar el juego.",
       "searchSettings": "Buscar ajustes...",
       "noSection": "No hay ajustes en esta sección.",

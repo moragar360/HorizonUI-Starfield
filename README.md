@@ -15,9 +15,13 @@ This repository holds the source of **`HorizonUI.dll`**, the SFSE plugin that po
 - **Modular:** a core HUD plus optional **Horizon Font**, the optional **Quick Menu** (the favorites cross as Horizon cards), **Comms** (subtitles, dialogue and companion reactions), the **Message Log** (a searchable history of your HUD messages), the optional **Scanner**, Horizon's own hand scanner screen, and the optional **Scope** module, a Horizon hold-breath chip for weapon scopes. Core is always installed; the modules are optional parts of the same FOMOD installer and need Core.
 
 ## Language
-Horizon labels, Settings, and the Quick Menu follow the game language, or F11 > SYSTEM > LANGUAGE. **Simplified Chinese text requires Starfield itself to be set to Simplified Chinese; otherwise CJK characters cannot render.** Horizon uses the game's Chinese face when that FontLib is loaded. It does not embed a CJK font.
+Horizon labels, Settings, and the Quick Menu follow the game language, or F11 > SYSTEM > LANGUAGE. The ten game languages are English, German, French, Italian, Spanish (Spain), Spanish (Latin America), Japanese, Polish, Brazilian Portuguese, and Simplified Chinese. **Japanese text requires Starfield itself to be set to Japanese, and Simplified Chinese text requires Starfield itself to be set to Simplified Chinese; otherwise those characters cannot render.** Horizon uses the game's face for those languages when that FontLib is loaded. It does not embed a CJK font.
 
 F11 > APPEARANCE > FONT is one dropdown: Game font, Exo 2 (default for English, German, French, Spanish, and Polish), Saira, Orbitron, Titillium Web, plus Roboto and Game font (semibold). The INI still stores `FontFace` (0 game / 1 Horizon family / 2 Roboto / 3 semibold) and `[Style] Font=` (`Exo2` / `Saira` / `Orbitron` / `Titillium`). Old files load to the same look. Faces the packed FontLib cannot cover for the active language are hidden; a saved uncovered face still shows with a short note and draws the first covering face (Saira, then Titillium Web). Polish does not offer Orbitron. That covering face is chosen once after config and language load, then only when you change Language or Font in F11.
+
+## New in 0.44.0 (unreleased)
+
+The file version, F11 header, and FOMOD read 0.44.0. The settings schema stays 0.43.5.0, so your `HorizonUI.user.ini` and saved presets carry over. The full list is in [CHANGELOG.md](CHANGELOG.md).
 
 ## New in 0.43.5 (TESTONLY, unreleased)
 

@@ -94,7 +94,7 @@ expect(/String\(row\.k\)/.test(fnText(as, "hz51IndexBuild").body), "search hayst
 const typeChar = toJs(as, "hz51TypeChar");
 expect(typeChar("ch:v") === "v" && typeChar("bind:V") === "" && typeChar("ok") === "", "ch:v yields v; bind:V is not a typed character");
 const drawBody = fnText(as, "hz51Draw").body;
-expect(/drawRoundRect\(0,12,W,H/.test(drawBody) && !/while\(i < 5\)/.test(drawBody), "window shadow is one 12px-offset fill (mockup 0 12px 48px), not a 5-layer blur");
+expect(!/drawRoundRect\(0,12,W,H/.test(drawBody) && !/DropShadowFilter/.test(drawBody) && !/while\(i < 5\)/.test(drawBody), "settings window has no offset shadow band and no new drop-shadow filter");
 expect(/HZ51_WIN_R/.test(fnText(as, "hz51Draw").body) && /HZ51_BOX_R/.test(fnText(as, "hz51FillGroup").body), "window and box still use the mockup corner radii on their fills");
 
 const drop = new Function("ctrlX", "ctrlY", "ctrlW", "ctrlH", "menuW", "menuH", "winW", "winH", "foot", "top",

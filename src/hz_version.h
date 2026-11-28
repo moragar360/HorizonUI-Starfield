@@ -4,9 +4,11 @@
 // res/HorizonUI.rc.in includes this header, and the plugin logs and sends the same
 // string (or the version resource that this header produced). Do not copy the
 // numbers into the resource script or into a log line.
-// Product version matches the file version (0.43.5.0). The settings-schema string
+// Product version matches the file version (0.44.0.0). The settings-schema string
 // in the plugin (HZF::kVersion, "0.43.5.0" since 2026-11-23 for the new [Scanner] ScanReach; "0.43.3.0" from 2026-11-19, was "0.42.0") is a separate value: preset age and the
 // update backup compare against that, not against this file version.
+// 2026-11-28: file, product, movie stamps, F11 header, FOMOD and the default.ini header read 0.44.0.0.
+// The settings schema stays 0.43.5.0 (no new INI keys), so presets and user.ini are not marked older.
 // 2026-11-25: TESTONLY 0.43.5.0 on test/0.43.5-all (Quick Menu, message card, scanner). File, product, movie stamps, F11 header, default.ini and
 // preset Version read 0.43.5.0. The settings schema is 0.43.5.0 because of SCAN REACH (presets saved before show "Made for an older version"; every
 // setting still carries over). New Quick Menu keys default with Extended Mode off.
@@ -39,10 +41,10 @@
 // They do not change the file version or the settings schema.
 
 #define HZ_FILE_VERSION_MAJOR 0
-#define HZ_FILE_VERSION_MINOR 43
-#define HZ_FILE_VERSION_PATCH 5
+#define HZ_FILE_VERSION_MINOR 44
+#define HZ_FILE_VERSION_PATCH 0
 #define HZ_FILE_VERSION_BUILD 0
-#define HZ_FILE_VERSION_STR "0.43.5.0"
+#define HZ_FILE_VERSION_STR "0.44.0.0"
 
 // 0.43.2.0: 0 is the release state. 1 writes the verbose HUD-message trace (the
 // "hud message:" line and the Comms movie queue as "comms msg:" lines). The card

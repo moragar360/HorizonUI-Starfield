@@ -33,7 +33,7 @@ if (checkOnly && !swfPath) {
 const START = "// ---- generated font coverage (tools/build_font_coverage.js) ----";
 const END = "// ---- end generated font coverage ----";
 const SNAP = path.join(ROOT, "Interface", "HorizonUI", "fonts", "font_embed_codes.json");
-const LATIN = ["en", "de", "fr", "es", "es-mx", "pl"];
+const LATIN = ["en", "de", "fr", "it", "es", "es-mx", "pl", "pt-br"];
 
 function asCoverOf(rel) {
 	const src = fs.readFileSync(path.join(ROOT, rel), "utf8").replace(/\r\n/g, "\n");

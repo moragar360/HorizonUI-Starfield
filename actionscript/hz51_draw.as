@@ -26,11 +26,8 @@
          var g:* = b.graphics;
          var win:Sprite = this.HorizonSettings_mc;
          win.graphics.clear();
-         // mockup box-shadow: 0 12px 48px #000a — one offset fill on the parent so the
-         // body mask can clip children to the rounded window without eating the shadow.
-         win.graphics.beginFill(0x000000,0.40);
-         win.graphics.drawRoundRect(0,12,W,H,HZ51_WIN_R,HZ51_WIN_R);
-         win.graphics.endFill();
+         // No offset shadow. A black round rect at y=12 with the panel's height
+         // hung about 12 px below the bottom edge. The body fill is the panel.
          g.beginFill(uint(T.fill),Number(T.fa));
          g.drawRoundRect(0,0,W,H,HZ51_WIN_R,HZ51_WIN_R);
          g.endFill();
@@ -178,14 +175,13 @@
          g.endFill();
          this.hz51Stroke(g,px0,py0,pw,ph,uint(T.txt),psel ? 0.28 : 0.16,15);
          var cfs:Number = lay.cmpFs != undefined ? Number(lay.cmpFs) : 11;
-         this.hz51T(b,lay.cmpLab != undefined ? String(lay.cmpLab) : this.hzLt("COMPACT MODE (STRIPS)"),px0 + 12,py0 + 8,pw - 86,cfs,"bd",uint(T.lab),0.8);
+         this.hz51T(b,lay.cmpLab != undefined ? String(lay.cmpLab) : this.hzL("settings.chrome.compactBar", "COMPACT"),px0 + 12,py0 + 8,pw - 86,cfs,"bd",uint(T.lab),0.8);
          this.hz51Switch(b,g,px0 + pw - 8,py0 + ph / 2,pon,T);
          this.hzSetHits.push({"id":"compact","x":px0,"y":py0,"w":pw,"h":ph});
       }
       private function hz51DrawArrangeBtn(b:Sprite, g:*, T:Object, acc:uint, W:Number) : void
       {
          var lay:Object = this.hz51HeadSlots();
-         if(Number(lay.arrW) <= 0) { return; }
          var alab:String = lay.arrLab != undefined ? String(lay.arrLab) : this.hzLt(this.hzSetTab == 2 ? "ARRANGE SCANNER" : "ARRANGE CARDS");
          var aid:String = this.hzSetTab == 2 ? "arrscan" : "arrange";
          var aw:Number = Number(lay.arrW);

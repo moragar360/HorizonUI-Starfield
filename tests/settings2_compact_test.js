@@ -112,6 +112,8 @@ function slotsHost(tab, W) {
 		HZ_SET_W: W || 1260,
 		hzSetTab: tab,
 		hzLt: function(s) { return s; },
+		hzL: function(k, fb) { return fb; },
+		hz51StrW: function(s) { return (s || "").length * 7; },
 		hz51FitHeadLab: function(s, maxW, fs) {
 			const w = Math.min(maxW, (s || "").length * 7);
 			return { t: s, fs: fs, w: w };

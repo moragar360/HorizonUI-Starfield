@@ -221,7 +221,7 @@ expect(en.settings.details.FontFace && /Game font/.test(en.settings.details.Font
 	&& /uses Saira, then Titillium Web/.test(en.settings.details.FontFace)
 	&& !/draws Exo 2/.test(en.settings.details.FontFace) && !en.settings.details.Font,
 	"en.json FontFace details name the Saira then Titillium Web fallback");
-const detailLangs = ["en", "de", "fr", "es", "es-mx", "pl", "zh-cn"];
+const detailLangs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
 const oldLie = /draws Exo 2|dessine Exo 2|dibuja Exo 2|zeichnet Exo 2|rysuje Exo 2|画成 Exo 2/;
 for (const code of detailLangs) {
 	const loc = JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/" + code + ".json"));

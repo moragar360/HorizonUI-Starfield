@@ -184,7 +184,7 @@
       private static const HZ_FONT_PICK_IDS:Array = ["Game","Exo2","Saira","Orbitron","Titillium","Roboto","Semi"];
       private static const HZ_FONT_PICK_NAMES:Array = ["GAME FONT","EXO 2","SAIRA","ORBITRON","TITILLIUM WEB","ROBOTO","GAME FONT (SEMIBOLD)"];
       // ---- generated font coverage (tools/build_font_coverage.js) ----
-      private static const HZ_FONT_COVER:Object = {"en":15,"de":15,"fr":15,"es":15,"es-mx":15,"pl":11,"zh-cn":15};
+      private static const HZ_FONT_COVER:Object = {"en":15,"de":15,"fr":15,"it":15,"es":15,"es-mx":15,"ja":15,"pl":11,"pt-br":15,"zh-cn":15};
       private static const HZ_ORB_FROM:Array = [171,183,187,8222];
       private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
       // ---- end generated font coverage ----
@@ -5120,9 +5120,11 @@
          var vis:int = Math.max(1, int(Math.floor((h - 8) / HZ51_DROP_ITEM)));
          return {"x":x,"y":y,"w":w,"h":h,"vis":vis};
       }
-      // Purpose: width of one F11 header label at the live face. Reuses one
-      // TextField. F11 draw only, never a HUD tick or set-text path.
-      private function hz51StrW(s:String, fs:Number, face:String) : Number
+      // Purpose: width of one F11 header label at the live face. Size and
+      // letterSpacing match hzWT, so a bold label is not measured short of the
+      // glyphs that will be drawn. Reuses one TextField. F11 draw only, never
+      // a HUD tick or set-text path.
+      private function hz51StrW(s:String, fs:Number, face:String, ls:Number = 0) : Number
       {
          if(s == null || s.length == 0) { return 0; }
          if(this.hz51MeasTf == null)
@@ -5136,7 +5138,11 @@
             t.height = 32;
             this.hz51MeasTf = t;
          }
-         var f:TextFormat = new TextFormat(this.hzFontName(face), fs);
+         var ts:Number = 1;
+         if(!isNaN(this.hzTextScale)) { ts = Math.max(0.9,Math.min(1.15,this.hzTextScale)); }
+         var sz:int = Math.max(9,int(Math.round(fs * ts)));
+         var f:TextFormat = new TextFormat(this.hzFontName(face), sz);
+         f.letterSpacing = ls;
          this.hz51MeasTf.defaultTextFormat = f;
          this.hz51MeasTf.setTextFormat(f);
          this.hz51MeasTf.text = this.hzFontText(s);
@@ -5165,8 +5171,11 @@
          return {"t":t,"fs":fs,"w":this.hz51StrW(t, fs, face)};
       }
       // Purpose: F11 header: title left, search centered, Compact + Arrange on
-      // the right. Button widths come from the live font/language (shrink, then
-      // ellipsis). F11 draw only. Outputs: pixel rects plus fitted labels.
+      // the right. The same boxes on every tab. Arrange is as wide as the
+      // longer of ARRANGE CARDS and ARRANGE SCANNER at the live face, plus
+      // padding, so the full label is never clipped or ellipsized. Compact
+      // uses the short bar label; the full name stays in Setting Details.
+      // Measured on F11 draw only. Outputs: pixel rects plus the full labels.
       private function hz51HeadSlots() : Object
       {
          var W:Number = this.HZ_SET_W;
@@ -5174,31 +5183,25 @@
          var h:Number = HZ51_FIND_H;
          var gap:Number = 8;
          var titleR:Number = 340;
-         var haveArr:Boolean = this.hzSetTab != 4;
-         var arrRaw:String = haveArr ? this.hzLt(this.hzSetTab == 2 ? "ARRANGE SCANNER" : "ARRANGE CARDS") : "";
-         var cmpRaw:String = this.hzLt("COMPACT MODE (STRIPS)");
-         var arrFit:Object = this.hz51FitHeadLab(arrRaw, 204, 11, "bd");
-         var arrW:Number = haveArr ? Math.max(88, Math.min(220, Number(arrFit.w) + 16)) : 0;
+         var fs:Number = 11;
+         var cards:String = this.hzLt("ARRANGE CARDS");
+         var scan:String = this.hzLt("ARRANGE SCANNER");
+         var shown:String = this.hzSetTab == 2 ? scan : cards;
+         var wCards:Number = this.hz51StrW(cards, fs, "bd", 1.2);
+         var wScan:Number = this.hz51StrW(scan, fs, "bd", 1.2);
+         var textW:Number = wCards > wScan ? wCards : wScan;
+         var arrW:Number = Math.ceil(textW) + 36;
+         if(arrW < 88) { arrW = 88; }
          var ax:Number = W - 16 - arrW;
-         var cmpFit:Object = this.hz51FitHeadLab(cmpRaw, 280, 11, "bd");
-         var compactW:Number = Math.max(128, Number(cmpFit.w) + 12 + 86);
-         var cx:Number = (arrW > 0 ? ax - gap : W - 16) - compactW;
+         var cmpRaw:String = this.hzL("settings.chrome.compactBar", "COMPACT");
+         if(cmpRaw == null || cmpRaw.length == 0) { cmpRaw = "COMPACT"; }
+         var cmpW:Number = this.hz51StrW(cmpRaw, fs, "bd", 0.8);
+         var compactW:Number = Math.ceil(cmpW) + 12 + 86 + 16;
+         if(compactW < 128) { compactW = 128; }
+         var cx:Number = ax - gap - compactW;
          var findW:Number = HZ51_FIND_W;
          var fx:Number = Math.round((W - findW) / 2);
-         if(fx < titleR + gap) { fx = titleR + gap; }
-         if(fx + findW + gap > cx)
-         {
-            fx = titleR + gap;
-            findW = Math.max(96, cx - gap - fx);
-            if(findW < 96)
-            {
-               compactW = Math.max(96, compactW - (96 - findW));
-               cx = (arrW > 0 ? ax - gap : W - 16) - compactW;
-               findW = Math.max(96, cx - gap - fx);
-            }
-         }
-         if(cx < titleR) { cx = titleR; compactW = Math.max(96, (arrW > 0 ? ax - gap : W - 16) - cx); }
-         return {"titleR":titleR,"cx":cx,"cw":compactW,"fx":fx,"findW":findW,"ax":ax,"arrW":arrW,"fy":fy,"h":h,"W":W,"gap":gap,"arrLab":arrFit.t,"arrFs":arrFit.fs,"cmpLab":cmpFit.t,"cmpFs":cmpFit.fs};
+         return {"titleR":titleR,"cx":cx,"cw":compactW,"fx":fx,"findW":findW,"ax":ax,"arrW":arrW,"fy":fy,"h":h,"W":W,"gap":gap,"arrLab":shown,"arrFs":fs,"cmpLab":cmpRaw,"cmpFs":fs};
       }
       // Purpose: one typed character from QueueKey. Letters arrive as the pair
       // ch:v then bind:V (FlushInputToHud calls hzSettingsKey for each). Find and
@@ -5437,6 +5440,8 @@
          {
             var c:int = s.charCodeAt(i);
             if(c >= 0x2E80 && c <= 0x9FFF) { return true; }
+            if(c >= 0x3040 && c <= 0x30FF) { return true; }
+            if(c >= 0x31F0 && c <= 0x31FF) { return true; }
             if(c >= 0xAC00 && c <= 0xD7AF) { return true; }
             if(c >= 0xF900 && c <= 0xFAFF) { return true; }
             if(c >= 0xFF00 && c <= 0xFFEF) { return true; }
@@ -7137,11 +7142,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var g:* = b.graphics;
          var win:Sprite = this.HorizonSettings_mc;
          win.graphics.clear();
-         // mockup box-shadow: 0 12px 48px #000a — one offset fill on the parent so the
-         // body mask can clip children to the rounded window without eating the shadow.
-         win.graphics.beginFill(0x000000,0.40);
-         win.graphics.drawRoundRect(0,12,W,H,HZ51_WIN_R,HZ51_WIN_R);
-         win.graphics.endFill();
+         // No offset shadow. A black round rect at y=12 with the panel's height
+         // hung about 12 px below the bottom edge. The body fill is the panel.
          g.beginFill(uint(T.fill),Number(T.fa));
          g.drawRoundRect(0,0,W,H,HZ51_WIN_R,HZ51_WIN_R);
          g.endFill();
@@ -7289,14 +7291,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          g.endFill();
          this.hz51Stroke(g,px0,py0,pw,ph,uint(T.txt),psel ? 0.28 : 0.16,15);
          var cfs:Number = lay.cmpFs != undefined ? Number(lay.cmpFs) : 11;
-         this.hz51T(b,lay.cmpLab != undefined ? String(lay.cmpLab) : this.hzLt("COMPACT MODE (STRIPS)"),px0 + 12,py0 + 8,pw - 86,cfs,"bd",uint(T.lab),0.8);
+         this.hz51T(b,lay.cmpLab != undefined ? String(lay.cmpLab) : this.hzL("settings.chrome.compactBar", "COMPACT"),px0 + 12,py0 + 8,pw - 86,cfs,"bd",uint(T.lab),0.8);
          this.hz51Switch(b,g,px0 + pw - 8,py0 + ph / 2,pon,T);
          this.hzSetHits.push({"id":"compact","x":px0,"y":py0,"w":pw,"h":ph});
       }
       private function hz51DrawArrangeBtn(b:Sprite, g:*, T:Object, acc:uint, W:Number) : void
       {
          var lay:Object = this.hz51HeadSlots();
-         if(Number(lay.arrW) <= 0) { return; }
          var alab:String = lay.arrLab != undefined ? String(lay.arrLab) : this.hzLt(this.hzSetTab == 2 ? "ARRANGE SCANNER" : "ARRANGE CARDS");
          var aid:String = this.hzSetTab == 2 ? "arrscan" : "arrange";
          var aw:Number = Number(lay.arrW);
@@ -11271,7 +11272,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // ---- v0.23 settings window (settings_mockup.py): Exo 2 faces, theme follows CardColor / TextTone ----
       private static const HZ_VERSION:String = "0.43.5.0";   // settings schema = HZF::kVersion (0.43.5.0 since 2026-11-23: [Scanner] ScanReach; 0.43.3.0 from 2026-11-19, 0.42.0 before)
       // v0.42.0.4: movie build id (hzBuildId, and the F11 header until the DLL sends its file version). One constant.
-      private static const HZ_BUILD:String = "0.43.5.0";   // 0.43.5.0: combined TESTONLY (Quick Menu, message card, scanner)
+      private static const HZ_BUILD:String = "0.44.0.0";   // 0.43.5.0: combined TESTONLY (Quick Menu, message card, scanner)
       private static const HZ_SET_TOP:Number = 90;      // body top (head 52 + tabs 38)
       private static const HZ_SET_TGS:Array = [0.8,0.9,1,1.067,1.1,1.125,1.2,1.25,1.333,1.4,1.5,1.6];
       private static const HZ_SET_TGS_N:Array = ["0.80","0.90","1.00","1.07","1.10","1.125","1.20","1.25","1.33","1.40","1.50","1.60"];

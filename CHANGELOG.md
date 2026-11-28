@@ -4,6 +4,15 @@ All notable changes to Horizon UI are listed here, newest first. The format foll
 
 Only published releases are listed. 0.40.0, 0.40.1 and 0.40.3 were never published; 0.41.0 replaced 0.40.3, and its entry includes the changes prepared for 0.40.3.
 
+## [0.44.0.0-alpha] - unreleased
+
+File version, F11 header, movie build labels, and the FOMOD read 0.44.0.0. The settings schema (`HZF::kVersion` and `HZ_VERSION`) stays 0.43.5.0, so existing `HorizonUI.user.ini` files and saved presets are not marked older.
+
+### Changed
+- **F11 top bar:** ARRANGE CARDS (and ARRANGE SCANNER) is as wide as the longer full label at the current font, plus padding, so the label is not clipped. The search box stays centered. The same Compact and Arrange boxes stay on every tab, including SYSTEM. The Compact control's bar label is the short word COMPACT (localized). COMPACT MODE (STRIPS) remains the setting name and Setting Details. The INI key is still `Compact`.
+- **Settings window:** the dark band under the panel is gone. It was a black rounded rect drawn 12 px below the panel.
+- **Languages:** Italian, Brazilian Portuguese, and Japanese ship beside English, German, French, Spanish (Spain), Spanish (Latin America), Polish, and Simplified Chinese. Japanese uses the game's Japanese font, the same way Simplified Chinese uses the game's Chinese font.
+
 ## [0.43.5.0-alpha] - unreleased (TESTONLY)
 
 TESTONLY build on `test/0.43.5-all`, from `release/0.43.4.0`, with the Extended Quick Menu, the new HUD message card, and the 0.43.5 scanner work. The file version, F11 header and movie build labels read 0.43.5.0. The settings schema (HZF::kVersion and the HUD's HZ_VERSION) is 0.43.5.0 because of the new SCAN REACH setting. Existing `HorizonUI.user.ini` files and saved presets carry over; on the first start the plugin makes the usual one-time `HorizonUI.user.bak.ini` update backup, and presets saved before show "Made for 0.43.3.0: new settings use defaults." New Quick Menu keys default with Extended Mode off.

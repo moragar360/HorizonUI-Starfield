@@ -364,7 +364,7 @@ expect(/this\.hzqS\.SlotCount = dc;/.test(qm) && /o \+= ";c\|" \+ std::to_string
 }
 
 // ---- S-9 ----
-expect(/<Version MachineVersion="0\.43\.5">0\.43\.5<\/Version>/.test(info), "S-9: fomod/info.xml is 0.43.5");
+expect(/<Version MachineVersion="0\.44\.0">0\.44\.0<\/Version>/.test(info), "S-9: fomod/info.xml is 0.44.0");
 
 console.log(passed + " passed, " + failed + " failed");
 if (failed) process.exit(1);

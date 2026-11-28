@@ -179,9 +179,11 @@
          var vis:int = Math.max(1, int(Math.floor((h - 8) / HZ51_DROP_ITEM)));
          return {"x":x,"y":y,"w":w,"h":h,"vis":vis};
       }
-      // Purpose: width of one F11 header label at the live face. Reuses one
-      // TextField. F11 draw only, never a HUD tick or set-text path.
-      private function hz51StrW(s:String, fs:Number, face:String) : Number
+      // Purpose: width of one F11 header label at the live face. Size and
+      // letterSpacing match hzWT, so a bold label is not measured short of the
+      // glyphs that will be drawn. Reuses one TextField. F11 draw only, never
+      // a HUD tick or set-text path.
+      private function hz51StrW(s:String, fs:Number, face:String, ls:Number = 0) : Number
       {
          if(s == null || s.length == 0) { return 0; }
          if(this.hz51MeasTf == null)
@@ -195,7 +197,11 @@
             t.height = 32;
             this.hz51MeasTf = t;
          }
-         var f:TextFormat = new TextFormat(this.hzFontName(face), fs);
+         var ts:Number = 1;
+         if(!isNaN(this.hzTextScale)) { ts = Math.max(0.9,Math.min(1.15,this.hzTextScale)); }
+         var sz:int = Math.max(9,int(Math.round(fs * ts)));
+         var f:TextFormat = new TextFormat(this.hzFontName(face), sz);
+         f.letterSpacing = ls;
          this.hz51MeasTf.defaultTextFormat = f;
          this.hz51MeasTf.setTextFormat(f);
          this.hz51MeasTf.text = this.hzFontText(s);
@@ -224,8 +230,11 @@
          return {"t":t,"fs":fs,"w":this.hz51StrW(t, fs, face)};
       }
       // Purpose: F11 header: title left, search centered, Compact + Arrange on
-      // the right. Button widths come from the live font/language (shrink, then
-      // ellipsis). F11 draw only. Outputs: pixel rects plus fitted labels.
+      // the right. The same boxes on every tab. Arrange is as wide as the
+      // longer of ARRANGE CARDS and ARRANGE SCANNER at the live face, plus
+      // padding, so the full label is never clipped or ellipsized. Compact
+      // uses the short bar label; the full name stays in Setting Details.
+      // Measured on F11 draw only. Outputs: pixel rects plus the full labels.
       private function hz51HeadSlots() : Object
       {
          var W:Number = this.HZ_SET_W;
@@ -233,31 +242,25 @@
          var h:Number = HZ51_FIND_H;
          var gap:Number = 8;
          var titleR:Number = 340;
-         var haveArr:Boolean = this.hzSetTab != 4;
-         var arrRaw:String = haveArr ? this.hzLt(this.hzSetTab == 2 ? "ARRANGE SCANNER" : "ARRANGE CARDS") : "";
-         var cmpRaw:String = this.hzLt("COMPACT MODE (STRIPS)");
-         var arrFit:Object = this.hz51FitHeadLab(arrRaw, 204, 11, "bd");
-         var arrW:Number = haveArr ? Math.max(88, Math.min(220, Number(arrFit.w) + 16)) : 0;
+         var fs:Number = 11;
+         var cards:String = this.hzLt("ARRANGE CARDS");
+         var scan:String = this.hzLt("ARRANGE SCANNER");
+         var shown:String = this.hzSetTab == 2 ? scan : cards;
+         var wCards:Number = this.hz51StrW(cards, fs, "bd", 1.2);
+         var wScan:Number = this.hz51StrW(scan, fs, "bd", 1.2);
+         var textW:Number = wCards > wScan ? wCards : wScan;
+         var arrW:Number = Math.ceil(textW) + 36;
+         if(arrW < 88) { arrW = 88; }
          var ax:Number = W - 16 - arrW;
-         var cmpFit:Object = this.hz51FitHeadLab(cmpRaw, 280, 11, "bd");
-         var compactW:Number = Math.max(128, Number(cmpFit.w) + 12 + 86);
-         var cx:Number = (arrW > 0 ? ax - gap : W - 16) - compactW;
+         var cmpRaw:String = this.hzL("settings.chrome.compactBar", "COMPACT");
+         if(cmpRaw == null || cmpRaw.length == 0) { cmpRaw = "COMPACT"; }
+         var cmpW:Number = this.hz51StrW(cmpRaw, fs, "bd", 0.8);
+         var compactW:Number = Math.ceil(cmpW) + 12 + 86 + 16;
+         if(compactW < 128) { compactW = 128; }
+         var cx:Number = ax - gap - compactW;
          var findW:Number = HZ51_FIND_W;
          var fx:Number = Math.round((W - findW) / 2);
-         if(fx < titleR + gap) { fx = titleR + gap; }
-         if(fx + findW + gap > cx)
-         {
-            fx = titleR + gap;
-            findW = Math.max(96, cx - gap - fx);
-            if(findW < 96)
-            {
-               compactW = Math.max(96, compactW - (96 - findW));
-               cx = (arrW > 0 ? ax - gap : W - 16) - compactW;
-               findW = Math.max(96, cx - gap - fx);
-            }
-         }
-         if(cx < titleR) { cx = titleR; compactW = Math.max(96, (arrW > 0 ? ax - gap : W - 16) - cx); }
-         return {"titleR":titleR,"cx":cx,"cw":compactW,"fx":fx,"findW":findW,"ax":ax,"arrW":arrW,"fy":fy,"h":h,"W":W,"gap":gap,"arrLab":arrFit.t,"arrFs":arrFit.fs,"cmpLab":cmpFit.t,"cmpFs":cmpFit.fs};
+         return {"titleR":titleR,"cx":cx,"cw":compactW,"fx":fx,"findW":findW,"ax":ax,"arrW":arrW,"fy":fy,"h":h,"W":W,"gap":gap,"arrLab":shown,"arrFs":fs,"cmpLab":cmpRaw,"cmpFs":fs};
       }
       // Purpose: one typed character from QueueKey. Letters arrive as the pair
       // ch:v then bind:V (FlushInputToHud calls hzSettingsKey for each). Find and
@@ -496,6 +499,8 @@
          {
             var c:int = s.charCodeAt(i);
             if(c >= 0x2E80 && c <= 0x9FFF) { return true; }
+            if(c >= 0x3040 && c <= 0x30FF) { return true; }
+            if(c >= 0x31F0 && c <= 0x31FF) { return true; }
             if(c >= 0xAC00 && c <= 0xD7AF) { return true; }
             if(c >= 0xF900 && c <= 0xFAFF) { return true; }
             if(c >= 0xFF00 && c <= 0xFFEF) { return true; }
