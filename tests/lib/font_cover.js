@@ -1,11 +1,14 @@
-// Purpose: build-time glyph coverage of bundled OFL faces vs shipped JSON
-// plus a few ActionScript chrome marks (compass middot / degree). Used by
+// Purpose: build-time glyph coverage of SHIPPED DefineFont3 code tables vs
+// JSON plus a few ActionScript chrome marks (compass middot / degree). Source
+// TTF cmaps are a diagnostic only: Exo 2's TTF has Polish, the packed FontLib
+// slot does not until the pack replaces ids 1-3. Used by
 // tools/build_font_coverage.js and tests/font_coverage_test.js. Never loaded
 // at HUD runtime. Author: Moragar. Last modified: 2026-11-28.
 "use strict";
 
 const fs = require("fs");
 const path = require("path");
+const swfFont = require("./swf_font");
 
 const FAMILIES = [
 	["Exo2", "Interface/HorizonUI/fonts/exo2/Exo2-Variable.ttf"],
@@ -15,6 +18,9 @@ const FAMILIES = [
 ];
 const LANGS = ["en", "de", "fr", "es", "es-mx", "pl", "zh-cn"];
 const BITS = { Exo2: 1, Saira: 2, Orbitron: 4, Titillium: 8 };
+// Live fallback when the saved Font= is uncovered. Prefer Saira, then Titillium
+// Web; never Exo 2 blindly. HUD resolves this once at apply, not per glyph.
+const FALLBACK = ["Saira", "Titillium", "Exo2", "Orbitron"];
 // Compass / F11 / scanner chrome always stamp these, even when JSON does not.
 const AS_CHROME = [0x00B7, 0x00B0];
 // Orbitron punctuation gaps. First substitute that exists in the cmap wins.
@@ -156,6 +162,18 @@ function loadCmaps(root) {
 	return { cmap, sizes };
 }
 
+function loadEmbed(root) {
+	const snapPath = path.join(root, "Interface", "HorizonUI", "fonts", "font_embed_codes.json");
+	const snap = JSON.parse(fs.readFileSync(snapPath, "utf8"));
+	const embed = {};
+	for (const [name] of FAMILIES) {
+		const codes = snap.families && snap.families[name];
+		if (!codes) throw new Error("font_embed_codes.json missing " + name);
+		embed[name] = new Set(codes);
+	}
+	return { snap, embed, snapPath };
+}
+
 function loadLangLatin(root) {
 	const locDir = path.join(root, "Data", "SFSE", "Plugins", "HorizonUI", "Localization");
 	const locCp = {};
@@ -202,21 +220,35 @@ function missingAfter(cmap, set, sub) {
 	return out;
 }
 
+function firstCovering(bits) {
+	const b = bits | 0;
+	for (const name of FALLBACK) {
+		if ((b & BITS[name]) !== 0) return name;
+	}
+	return "Saira";
+}
+
 function compute(root) {
 	const { cmap, sizes } = loadCmaps(root);
+	const { snap, embed } = loadEmbed(root);
 	const locCp = loadLangLatin(root);
-	const orbSub = pickOrbSub(cmap.Orbitron);
-	const cover = {};
+	const orbSub = pickOrbSub(embed.Orbitron);
 	const rows = [];
+	const ttfRows = [];
 	for (const [name] of FAMILIES) {
 		const row = { name };
+		const ttfRow = { name };
 		for (const code of LANGS) {
 			const sub = name === "Orbitron" ? orbSub : null;
-			const miss = missingAfter(cmap[name], locCp[code].latin, sub);
+			const miss = missingAfter(embed[name], locCp[code].latin, sub);
 			row[code] = { miss, n: miss.length };
+			const ttfMiss = missingAfter(cmap[name], locCp[code].latin, sub);
+			ttfRow[code] = { miss: ttfMiss, n: ttfMiss.length };
 		}
 		rows.push(row);
+		ttfRows.push(ttfRow);
 	}
+	const cover = {};
 	for (const code of LANGS) {
 		let bits = 0;
 		const offer = [];
@@ -226,21 +258,17 @@ function compute(root) {
 			if (n === 0) { bits |= BITS[name]; offer.push(name); }
 			else hide.push(name);
 		}
-		if ((bits & BITS.Exo2) === 0) {
-			// Exo 2 is the INI fallback even if a language has leftover Latin;
-			// the coverage test still fails that pair so the table cannot lie.
-			bits |= BITS.Exo2;
-			if (offer.indexOf("Exo2") < 0) offer.unshift("Exo2");
-			const i = hide.indexOf("Exo2");
-			if (i >= 0) hide.splice(i, 1);
-		}
-		cover[code] = { bits, offer, hide };
+		cover[code] = { bits, offer, hide, fallback: firstCovering(bits) };
 	}
-	return { cmap, sizes, locCp, orbSub, rows, cover, langs: LANGS, families: FAMILIES.map((f) => f[0]), bits: BITS };
+	return {
+		cmap, sizes, embed, snap, locCp, orbSub, rows, ttfRows, cover,
+		langs: LANGS, families: FAMILIES.map((f) => f[0]), bits: BITS, fallback: FALLBACK
+	};
 }
 
 module.exports = {
-	FAMILIES, LANGS, BITS, AS_CHROME, ORB_SUB_PREF,
+	FAMILIES, LANGS, BITS, FALLBACK, AS_CHROME, ORB_SUB_PREF,
 	flatten, isCjk, parseCmap, codepoints, show,
-	loadCmaps, loadLangLatin, pickOrbSub, missingAfter, compute
+	loadCmaps, loadEmbed, loadLangLatin, pickOrbSub, missingAfter,
+	firstCovering, compute, swfFont
 };

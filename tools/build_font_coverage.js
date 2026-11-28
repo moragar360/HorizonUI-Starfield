@@ -1,6 +1,7 @@
-// Purpose: generate the committed font-coverage table from OFL cmaps + shipped
-// JSON. Writes Interface/HorizonUI/fonts/font_cover.json and splices the AS
-// constants between the generated markers. Not a pack build. Run from repo root:
+// Purpose: generate the committed font-coverage table from packed DefineFont3
+// code tables (font_embed_codes.json) vs shipped JSON. Writes
+// Interface/HorizonUI/fonts/font_cover.json and splices the AS bitmasks.
+// Source TTF cmaps are a diagnostic only. Not a pack build. Run from repo root:
 //   node tools/build_font_coverage.js
 // Author: Moragar. Last modified: 2026-11-28.
 "use strict";
@@ -28,7 +29,7 @@ const json = {
 };
 for (const code of data.langs) {
 	const c = data.cover[code];
-	json.cover[code] = { bits: c.bits, offer: c.offer, hide: c.hide };
+	json.cover[code] = { bits: c.bits, offer: c.offer, hide: c.hide, fallback: c.fallback };
 }
 for (const from of orbFrom) json.orb_sub[String(from)] = data.orbSub[from];
 
@@ -66,6 +67,38 @@ const targets = [
 	},
 	{
 		rel: "actionscript/favorites/hzq_main.as",
+		anchor: "private static const HZQ_GLYPH:String = \"$Controller_Buttons\";"
+	},
+	{
+		rel: "actionscript/imp/imp/scripts/HUDMessagesMenu.as",
+		anchor: "private static const HZC_SEMI:String = \"$NB_Grotesk_Semibold\";"
+	},
+	{
+		rel: "actionscript/imp/imp-Lrg/scripts/HUDMessagesMenu.as",
+		anchor: "private static const HZC_SEMI:String = \"$NB_Grotesk_Semibold\";"
+	},
+	{
+		rel: "actionscript/imp/dimp/scripts/DialogueMenu.as",
+		anchor: "private static const HZD_SEMI:String = \"$NB_Grotesk_Semibold\";"
+	},
+	{
+		rel: "actionscript/imp/dimp-Lrg/scripts/DialogueMenu.as",
+		anchor: "private static const HZD_SEMI:String = \"$NB_Grotesk_Semibold\";"
+	},
+	{
+		rel: "actionscript/imp/simp_monoclemenu/MonocleMenu.as",
+		anchor: "private static const HZS_SEMI:String = \"$NB_Grotesk_Semibold\";"
+	},
+	{
+		rel: "actionscript/imp/simp_monoclemenu_lrg/MonocleMenu.as",
+		anchor: "private static const HZS_SEMI:String = \"$NB_Grotesk_Semibold\";"
+	},
+	{
+		rel: "actionscript/favorites/imp/pimp_favoritesmenu/FavoritesMenu.as",
+		anchor: "private static const HZQ_GLYPH:String = \"$Controller_Buttons\";"
+	},
+	{
+		rel: "actionscript/favorites/imp/pimp_favoritesmenu_lrg/FavoritesMenu.as",
 		anchor: "private static const HZQ_GLYPH:String = \"$Controller_Buttons\";"
 	}
 ];

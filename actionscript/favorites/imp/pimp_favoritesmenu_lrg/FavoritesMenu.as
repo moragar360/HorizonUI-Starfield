@@ -432,10 +432,12 @@ package
       private static const HZQ_ICBOUND:Number = 60;       // vanilla Icon_mc BoundClip_mc (FavoritesEntry timeline)
       private static const HZQ_GLYPH:String = "$Controller_Buttons";   // the game's controller glyph face (fontconfig map)
       // ---- generated font coverage (tools/build_font_coverage.js) ----
-      private static const HZ_FONT_COVER:Object = {"en":15,"de":15,"fr":15,"es":15,"es-mx":15,"pl":11,"zh-cn":15};
+      private static const HZ_FONT_COVER:Object = {"en":15,"de":14,"fr":15,"es":15,"es-mx":15,"pl":10,"zh-cn":15};
       private static const HZ_ORB_FROM:Array = [171,183,187,8222];
       private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
       // ---- end generated font coverage ----
+      private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","Orbitron"];
+      private var hzqFontLive:String = "Exo2";
       // controller glyph character (GlobalFunc.NameToTextMap value) -> keycap text: the HUD's table (horizon_block.as HZ_T19_PADK)
       private static const HZQ_PADK:Object = {"A":"A","B":"B","C":"X","D":"Y","E":"VIEW","O":"MENU","G":"LB","L":"RB","I":"LT","N":"RT","Y":"LT","X":"RT","F":"LS","H":"LS","K":"RS","M":"RS","1":"LB+RB","J":"LT+RT","a":"A","d":"B","c":"X","b":"Y","z":"VIEW","p":"MENU","g":"LB","m":"RB","j":"LT","o":"RT","y":"LT","x":"RT","i":"LS","f":"LS","n":"RS","l":"RS","h":"LB+RB","k":"LT+RT","T":"LEFT","U":"RIGHT","V":"DOWN","W":"UP","t":"LEFT","u":"RIGHT","v":"DOWN","w":"UP","q":"D-PAD","r":"D-PAD","s":"D-PAD"};
       private static const HZQ_INF_W:Number = 380;
@@ -488,6 +490,7 @@ package
             var st:Object = this.hzqParse(txt);
             on = st.On;
             this.hzqS = st;
+            this.hzqFontApply();
             if(!on || this.hzqErr) { this.hzqRestore(); return; }
             this.hzqOn = true;
             this.hzqFontBegin();
@@ -938,6 +941,7 @@ package
                i++;
             }
             this.hzqL10n = tab;
+            this.hzqFontApply();
             this.hzqL10nCjk = this.hzqL10nUsed == "zh-cn" || this.hzqL10nUsed == "zhhans" || this.hzqL10nUsed == "ja" || this.hzqL10nUsed == "jp";
             if(this.hzqOn)
             {
@@ -1115,16 +1119,29 @@ package
          if(f == "Titillium") { return (b & 8) != 0; }
          return (b & 1) != 0;
       }
+      // Purpose: covering family for saved Font=. Bitmask only. Called from
+      // hzqFontApply after INI / language, never per set-text.
       private function hzqFontFamLive() : String
       {
          var fam:String = this.hzqFontFamNorm(String(this.hzqS != null ? this.hzqS.Font : "Exo2"));
          if(this.hzqFontCovered(fam)) { return fam; }
-         return "Exo2";
+         var i:int = 0;
+         while(i < HZ_FONT_FALLBACK.length)
+         {
+            var alt:String = String(HZ_FONT_FALLBACK[i]);
+            if(this.hzqFontCovered(alt)) { return alt; }
+            i++;
+         }
+         return "Saira";
+      }
+      private function hzqFontApply() : void
+      {
+         this.hzqFontLive = this.hzqFontFamLive();
       }
       private function hzqFontText(s:String) : String
       {
          if(s == null || s.length == 0) { return s; }
-         if(this.hzqFontFamLive() != "Orbitron") { return s; }
+         if(this.hzqFontLive != "Orbitron") { return s; }
          var n:int = HZ_ORB_FROM.length;
          if(n <= 0) { return s; }
          var o:String = "";
@@ -1146,7 +1163,7 @@ package
       }
       private function hzqFontHorizonBase() : String
       {
-         var fam:String = this.hzqFontFamLive();
+         var fam:String = this.hzqFontLive;
          if(fam == "Saira") { return "$Horizon_Font_Saira"; }
          if(fam == "Orbitron") { return "$Horizon_Font_Orbitron"; }
          if(fam == "Titillium") { return "$Horizon_Font_Titillium"; }

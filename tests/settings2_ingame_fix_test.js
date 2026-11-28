@@ -38,7 +38,15 @@ function constN(name) {
 const slotsBody = "const HZ51_HEAD = 52; const HZ51_FIND_H = 30; const HZ51_FIND_W = 176;\n" + asJs(fnText(as, "hz51HeadSlots").body);
 const slotsFn = new Function(slotsBody);
 function slotsAt(tab, W) {
-	return slotsFn.call({ HZ_SET_W: W, hzSetTab: tab });
+	return slotsFn.call({
+		HZ_SET_W: W,
+		hzSetTab: tab,
+		hzLt: function(s) { return s; },
+		hz51FitHeadLab: function(s, maxW, fs) {
+			const w = Math.min(maxW, (s || "").length * 7);
+			return { t: s, fs: fs, w: w };
+		}
+	});
 }
 function overlap(a, b) {
 	return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -50,8 +58,9 @@ function overlap(a, b) {
 	const compact = { x: s.cx, y: s.fy, w: s.cw, h: s.h };
 	const find = { x: s.fx, y: s.fy, w: s.findW, h: s.h };
 	const arr = { x: s.ax, y: s.fy, w: s.arrW, h: s.h };
-	expect(s.cw >= 260 && s.findW === 176 && s.arrW === 132, "header slots: compact >=260, search 176, Arrange 132");
-	expect(!overlap(compact, find) && !overlap(find, arr), "header compact / search / Arrange do not overlap at 1260");
+	expect(s.findW === 176 && s.arrW >= 88 && s.cw >= 128, "header slots: search 176, Arrange and Compact sized from labels");
+	expect(!overlap(compact, find) && !overlap(find, arr) && !overlap(compact, arr), "header compact / search / Arrange do not overlap at 1260");
+	expect(Math.abs(s.fx - Math.round((1260 - s.findW) / 2)) <= 8, "search is centered in the 1260 top bar");
 	expect(compact.x >= s.titleR, "compact starts after the title cluster");
 	expect(/ax \+ aw \/ 2/.test(fnText(as, "hz51DrawArrangeBtn").body), "Arrange label is centered on the button, not on its left edge");
 	expect(!/hz51T\(b,alab,ax,ay/.test(fnText(as, "hz51DrawCompact").body), "Arrange no longer passes the left edge as a center x");

@@ -1347,10 +1347,12 @@ package
       private static const HZS_BTNS:Array = ["AButton_mc","XButton_mc","SurfaceMapButton_mc","PhotoModeButton_mc","ZoomButton_mc","BackButton_mc"];
       private static const HZS_SEMI:String = "$NB_Grotesk_Semibold";   // the game's own semibold face: run-time name only, never shown
       // ---- generated font coverage (tools/build_font_coverage.js) ----
-      private static const HZ_FONT_COVER:Object = {"en":15,"de":15,"fr":15,"es":15,"es-mx":15,"pl":11,"zh-cn":15};
+      private static const HZ_FONT_COVER:Object = {"en":15,"de":14,"fr":15,"es":15,"es-mx":15,"pl":10,"zh-cn":15};
       private static const HZ_ORB_FROM:Array = [171,183,187,8222];
       private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
       // ---- end generated font coverage ----
+      private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","Orbitron"];
+      private var hzsFontLive:String = "Exo2";
       // [Scanner] keys: name, type (b 0/1, i int, f float, z size -1 or 0.60-1.60, p position -1 / L|R|C n / T|B|C n,
       // o optional -1 or min-max, s text), default, min, max. Same table and order as HorizonUI.default.ini.
       private static const HZS_KEYS:Array = [["ScanLayoutVersion","i",1,1,99],["ScanShowPlanet","b",1,0,1],["ScanShowBioscan","b",1,0,1],["ScanShowSignals","b",1,0,1],["ScanShowTraits","b",1,0,1],["ScanShowCompass","b",1,0,1],["ScanShowMode","b",1,0,1],["ScanShowHints","b",1,0,1],["ScanShowWorldTags","b",1,0,1],["ScanWorldMarkers","b",1,0,1],["ScanShowBodyType","b",0,0,1],["ScanShowShip","b",1,0,1],["ScanPlanetX","p","-1",0,0],["ScanPlanetY","p","-1",0,0],["ScanBioscanX","p","-1",0,0],["ScanBioscanY","p","-1",0,0],["ScanSignalsX","p","-1",0,0],["ScanSignalsY","p","-1",0,0],["ScanTraitsX","p","-1",0,0],["ScanTraitsY","p","-1",0,0],["ScanSocialX","p","-1",0,0],["ScanSocialY","p","-1",0,0],["ScanCompassX","p","-1",0,0],["ScanCompassY","p","-1",0,0],["ScanModeX","p","-1",0,0],["ScanModeY","p","-1",0,0],["ScanHintsX","p","-1",0,0],["ScanHintsY","p","-1",0,0],["ScanVitalsX","p","-1",0,0],["ScanVitalsY","p","-1",0,0],["ScanPlanetScale","z",-1,0.6,1.6],["ScanBioscanScale","z",-1,0.6,1.6],["ScanSignalsScale","z",-1,0.6,1.6],["ScanTraitsScale","z",-1,0.6,1.6],["ScanSocialScale","z",-1,0.6,1.6],["ScanCompassScale","z",-1,0.6,1.6],["ScanModeScale","z",-1,0.6,1.6],["ScanHintsScale","z",-1,0.6,1.6],["ScanWorldTagScale","z",-1,0.6,1.6],["ScanPlanetCompact","i",-1,-1,1],["ScanBioscanCompact","i",-1,-1,1],["ScanSignalsCompact","i",-1,-1,1],["ScanTraitsCompact","i",-1,-1,1],["ScanCompassCompact","i",-1,-1,1],["ScanCompactAll","i",-1,-1,1],["ScanOpacity","o",-1,0.2,1.6],["ScanAccent","i",-1,-1,13],["ScanAccentHex","s","",0,0],["ScanTextCase","i",-1,-1,1],["ScanFont","i",-1,-1,3],["ScanMargin","o",-1,20,200],["ScanUnits","i",0,0,1],["ScanMaxSignals","i",5,1,8],["ScanHazardWarn","i",50,5,95],["ScanHazardCrit","i",85,10,100],["ScanCompleteFlash","b",1,0,1],["ScanLeftToFind","b",1,0,1],["ScanHideBioscanDone","b",0,0,1],["ScanMinRarity","i",0,0,4],["ScanNearestUnscanned","b",1,0,1],["HideMainHudWhileScanning","b",1,0,1],["ScanShowVitalsHealth","b",1,0,1],["ScanShowVitalsO2","b",1,0,1],["ScanShowVitalsBoost","b",1,0,1],["ScanVitalsCompact","b",0,0,1],["ScanVitalsLayout","i",0,0,1],["HideQuestPopupsWhileScanning","b",1,0,1],["DimTraitPopupDuringBioscan","b",0,0,1],["TraitPopupDim","f",0.4,0.1,0.9]];   // v0.41.0: = scanner_keys40 (the HUD has the same table)
@@ -1435,6 +1437,7 @@ package
                i++;
             }
             this.hzsL10n = tab;
+            this.hzsFontApply();
             this.hzsL10nCjk = this.hzsL10nUsed == "zh-cn" || this.hzsL10nUsed == "zhhans" || this.hzsL10nUsed == "ja" || this.hzsL10nUsed == "jp";
             this.hzsL10nC = {};
             this.hzsMNC = {};
@@ -1772,6 +1775,7 @@ package
          if(int(c.ScanHazardCrit) < int(c.ScanHazardWarn) + 5) { c.ScanHazardCrit = Math.min(100,int(c.ScanHazardWarn) + 5); }
          this.hzsC = c;
          this.hzsS = st;
+         this.hzsFontApply();
       }
       private function hzsRead() : void
       {
@@ -2046,16 +2050,29 @@ package
          if(f == "Titillium") { return (b & 8) != 0; }
          return (b & 1) != 0;
       }
+      // Purpose: covering family for saved Font=. Bitmask only. Called from
+      // hzsFontApply after INI / language, never per set-text.
       private function hzsFontFamLive() : String
       {
          var fam:String = this.hzsFontFamNorm(String(this.hzsS != null ? this.hzsS.Font : "Exo2"));
          if(this.hzsFontCovered(fam)) { return fam; }
-         return "Exo2";
+         var i:int = 0;
+         while(i < HZ_FONT_FALLBACK.length)
+         {
+            var alt:String = String(HZ_FONT_FALLBACK[i]);
+            if(this.hzsFontCovered(alt)) { return alt; }
+            i++;
+         }
+         return "Saira";
+      }
+      private function hzsFontApply() : void
+      {
+         this.hzsFontLive = this.hzsFontFamLive();
       }
       private function hzsFontText(s:String) : String
       {
          if(s == null || s.length == 0) { return s; }
-         if(this.hzsFontFamLive() != "Orbitron") { return s; }
+         if(this.hzsFontLive != "Orbitron") { return s; }
          var n:int = HZ_ORB_FROM.length;
          if(n <= 0) { return s; }
          var o:String = "";
@@ -2077,7 +2094,7 @@ package
       }
       private function hzsFontHorizonBase() : String
       {
-         var fam:String = this.hzsFontFamLive();
+         var fam:String = this.hzsFontLive;
          if(fam == "Saira") { return "$Horizon_Font_Saira"; }
          if(fam == "Orbitron") { return "$Horizon_Font_Orbitron"; }
          if(fam == "Titillium") { return "$Horizon_Font_Titillium"; }

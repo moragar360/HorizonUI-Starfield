@@ -84,7 +84,7 @@
       {
          this.hz51Hair(g,0,HZ51_HEAD - 1,W,1,uint(T.txt),0.10);
          var lay:Object = this.hz51HeadSlots();
-         var maxR:Number = Number(lay.cx) - 8;
+         var maxR:Number = Number(lay.fx) - 8;
          var title:String = this.hzLt("HORIZON UI");
          var setn:String = this.hzLt("SETTINGS");
          var t1:TextField = this.hz51T(b,title,16,14,280,16,"bd",uint(T.txt),2.4);
@@ -177,7 +177,8 @@
          g.drawRoundRect(px0,py0,pw,ph,15,15);
          g.endFill();
          this.hz51Stroke(g,px0,py0,pw,ph,uint(T.txt),psel ? 0.28 : 0.16,15);
-         this.hz51T(b,this.hzLt("COMPACT MODE (STRIPS)"),px0 + 12,py0 + 8,pw - 86,11,"bd",uint(T.lab),0.8);
+         var cfs:Number = lay.cmpFs != undefined ? Number(lay.cmpFs) : 11;
+         this.hz51T(b,lay.cmpLab != undefined ? String(lay.cmpLab) : this.hzLt("COMPACT MODE (STRIPS)"),px0 + 12,py0 + 8,pw - 86,cfs,"bd",uint(T.lab),0.8);
          this.hz51Switch(b,g,px0 + pw - 8,py0 + ph / 2,pon,T);
          this.hzSetHits.push({"id":"compact","x":px0,"y":py0,"w":pw,"h":ph});
       }
@@ -185,15 +186,16 @@
       {
          var lay:Object = this.hz51HeadSlots();
          if(Number(lay.arrW) <= 0) { return; }
-         var alab:String = this.hzLt(this.hzSetTab == 2 ? "ARRANGE SCANNER" : "ARRANGE CARDS");
+         var alab:String = lay.arrLab != undefined ? String(lay.arrLab) : this.hzLt(this.hzSetTab == 2 ? "ARRANGE SCANNER" : "ARRANGE CARDS");
          var aid:String = this.hzSetTab == 2 ? "arrscan" : "arrange";
          var aw:Number = Number(lay.arrW);
          var ax:Number = Number(lay.ax);
          var ay:Number = Number(lay.fy);
+         var afs:Number = lay.arrFs != undefined ? Number(lay.arrFs) : 11;
          var hovA:Boolean = this.hzSetHover == aid;
          g.beginFill(acc,hovA ? 1 : 0.92); g.drawRoundRect(ax,ay,aw,Number(lay.h),HZ51_BOX_R,HZ51_BOX_R); g.endFill();
          this.hz34Ring(b,ax,ay,aw,Number(lay.h),HZ51_BOX_R,acc,hovA ? 1 : 0.55,1);
-         this.hz51T(b,alab,ax + aw / 2,ay + 8,aw - 8,11,"bd",uint(T.ontxt),1.2,"center");
+         this.hz51T(b,alab,ax + aw / 2,ay + 8,aw - 8,afs,"bd",uint(T.ontxt),1.2,"center");
          this.hzSetHits.push({"id":aid,"x":ax,"y":ay,"w":aw,"h":Number(lay.h)});
       }
       private function hz51DrawSearchBox(b:Sprite, g:*, T:Object, acc:uint, bx:Number, by:Number, bw:Number) : void
@@ -476,7 +478,7 @@
                ht2.width = labW;
                ht2.height = 20;
             }
-            var v:* = r.dis ? r.dv : this.hzSetPend[r.k];
+            var v:* = r.dis ? r.dv : this.hzSetRowVal(r);
             var cy:Number = y + Math.round(HZ51_ROW / 2);
             try
             {
@@ -1355,6 +1357,13 @@
             if(fi == 2) { face = "ROBOTO"; }
             else if(fi == 0) { face = "GAME FONT"; }
             else if(fi == 3) { face = "GAME SEMIBOLD"; }
+            else if(p.Font != undefined)
+            {
+               var famPv:String = this.hzFontFamNorm(String(p.Font));
+               if(famPv == "Saira") { face = "SAIRA"; }
+               else if(famPv == "Orbitron") { face = "ORBITRON"; }
+               else if(famPv == "Titillium") { face = "TITILLIUM WEB"; }
+            }
          }
          var ts:Number = p != null && !isNaN(Number(p.TextScale)) ? Number(p.TextScale) : 1;
          var fs:Number = Math.max(9, Math.min(13, 11 * (ts > 0 ? ts : 1)));
@@ -1684,7 +1693,7 @@
          this.hzSetFocus = 3;
          if(r.t == "r") { this.hzSetDropHi = Math.max(0,this.hz29OptIdx(r,this.hzSetPend[r.k])); }
          else if(r.t == "q") { var ids:Array = r.ids as Array; this.hzSetDropHi = Math.max(0,ids.indexOf(int(this.hzSetPend[r.k]))); }
-         else if(r.t == "l") { this.hzSetDropHi = this.hzSetListIdx(r,this.hzSetPend[r.k]); }
+         else if(r.t == "l") { this.hzSetDropHi = this.hzSetListIdx(r,this.hzSetRowVal(r)); }
          else if(r.t == "a" || r.t == "c") { this.hzSetDropHi = Math.max(0,int(this.hzSetPend[r.k])); if(r.t == "c") { this.hzSetDropHi = Math.max(0,HZ_SET_KEYS.indexOf(String(this.hzSetPend[r.k]))); } }
          else if(r.t == "p") { this.hzSetDropHi = Math.max(0,this.hz37Sel); }
       }

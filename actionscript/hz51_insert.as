@@ -25,6 +25,7 @@
       private var hz51FbSeen:Object = null;       // tag:page already logged this F11 open (hz51Rows runs every draw)
       private var hz51FbDbg:String = "";          // Debug Overlay lines so a fallback never looks like success
       private var hz51OpenFolder:String = "";     // one-shot folder request for the DLL (Message Log SHOW)
+      private var hz51MeasTf:TextField = null;    // one F11 measure field for header labels; never per HUD tick
       private var hzSetWinMask:Sprite = null;     // rounded clip for the settings window body
       // Localization: filled once by hzSetL10n from the DLL. Lookups at build / language change only.
       private var hzL10n:Object = null;
@@ -178,9 +179,53 @@
          var vis:int = Math.max(1, int(Math.floor((h - 8) / HZ51_DROP_ITEM)));
          return {"x":x,"y":y,"w":w,"h":h,"vis":vis};
       }
-      // Purpose: header compact / search / arrange as three fixed slots from the
-      // right, never overlapping the title cluster. Laid out from constants (not
-      // per-frame text measurement). Outputs: pixel rects for each control.
+      // Purpose: width of one F11 header label at the live face. Reuses one
+      // TextField. F11 draw only, never a HUD tick or set-text path.
+      private function hz51StrW(s:String, fs:Number, face:String) : Number
+      {
+         if(s == null || s.length == 0) { return 0; }
+         if(this.hz51MeasTf == null)
+         {
+            var t:TextField = new TextField();
+            t.embedFonts = true;
+            t.selectable = false;
+            t.mouseEnabled = false;
+            t.visible = false;
+            t.width = 800;
+            t.height = 32;
+            this.hz51MeasTf = t;
+         }
+         var f:TextFormat = new TextFormat(this.hzFontName(face), fs);
+         this.hz51MeasTf.defaultTextFormat = f;
+         this.hz51MeasTf.setTextFormat(f);
+         this.hz51MeasTf.text = this.hzFontText(s);
+         return this.hz51MeasTf.textWidth;
+      }
+      // Purpose: shrink then ellipsize a header button label to maxW. Last
+      // resort is "...". Outputs: {t, fs, w}.
+      private function hz51FitHeadLab(s:String, maxW:Number, fs0:Number, face:String) : Object
+      {
+         if(s == null) { s = ""; }
+         var fs:Number = fs0;
+         var t:String = s;
+         while(fs > 8 && this.hz51StrW(t, fs, face) > maxW) { fs -= 1; }
+         if(this.hz51StrW(t, fs, face) > maxW && t.length > 2)
+         {
+            var lo:int = 1;
+            var hi:int = t.length;
+            while(lo < hi)
+            {
+               var mid:int = (lo + hi + 1) >> 1;
+               if(this.hz51StrW(t.substr(0,mid) + "...", fs, face) <= maxW) { lo = mid; }
+               else { hi = mid - 1; }
+            }
+            t = t.substr(0,lo).replace(/\s+$/,"") + "...";
+         }
+         return {"t":t,"fs":fs,"w":this.hz51StrW(t, fs, face)};
+      }
+      // Purpose: F11 header: title left, search centered, Compact + Arrange on
+      // the right. Button widths come from the live font/language (shrink, then
+      // ellipsis). F11 draw only. Outputs: pixel rects plus fitted labels.
       private function hz51HeadSlots() : Object
       {
          var W:Number = this.HZ_SET_W;
@@ -188,19 +233,31 @@
          var h:Number = HZ51_FIND_H;
          var gap:Number = 8;
          var titleR:Number = 340;
-         var arrW:Number = this.hzSetTab == 4 ? 0 : (this.hzSetTab == 2 ? 150 : 132);
+         var haveArr:Boolean = this.hzSetTab != 4;
+         var arrRaw:String = haveArr ? this.hzLt(this.hzSetTab == 2 ? "ARRANGE SCANNER" : "ARRANGE CARDS") : "";
+         var cmpRaw:String = this.hzLt("COMPACT MODE (STRIPS)");
+         var arrFit:Object = this.hz51FitHeadLab(arrRaw, 204, 11, "bd");
+         var arrW:Number = haveArr ? Math.max(88, Math.min(220, Number(arrFit.w) + 16)) : 0;
          var ax:Number = W - 16 - arrW;
+         var cmpFit:Object = this.hz51FitHeadLab(cmpRaw, 280, 11, "bd");
+         var compactW:Number = Math.max(128, Number(cmpFit.w) + 12 + 86);
+         var cx:Number = (arrW > 0 ? ax - gap : W - 16) - compactW;
          var findW:Number = HZ51_FIND_W;
-         var fx:Number = ax - (arrW > 0 ? gap : 0) - findW;
-         var compactW:Number = 268;         // COMPACT MODE (STRIPS) + ON/OFF word + 42px switch
-         var cx:Number = fx - gap - compactW;
-         if(cx < titleR)
+         var fx:Number = Math.round((W - findW) / 2);
+         if(fx < titleR + gap) { fx = titleR + gap; }
+         if(fx + findW + gap > cx)
          {
-            compactW = Math.max(128, fx - gap - titleR);
-            cx = fx - gap - compactW;
+            fx = titleR + gap;
+            findW = Math.max(96, cx - gap - fx);
+            if(findW < 96)
+            {
+               compactW = Math.max(96, compactW - (96 - findW));
+               cx = (arrW > 0 ? ax - gap : W - 16) - compactW;
+               findW = Math.max(96, cx - gap - fx);
+            }
          }
-         if(cx < titleR) { cx = titleR; compactW = Math.max(96, fx - gap - cx); }
-         return {"titleR":titleR,"cx":cx,"cw":compactW,"fx":fx,"findW":findW,"ax":ax,"arrW":arrW,"fy":fy,"h":h,"W":W,"gap":gap};
+         if(cx < titleR) { cx = titleR; compactW = Math.max(96, (arrW > 0 ? ax - gap : W - 16) - cx); }
+         return {"titleR":titleR,"cx":cx,"cw":compactW,"fx":fx,"findW":findW,"ax":ax,"arrW":arrW,"fy":fy,"h":h,"W":W,"gap":gap,"arrLab":arrFit.t,"arrFs":arrFit.fs,"cmpLab":cmpFit.t,"cmpFs":cmpFit.fs};
       }
       // Purpose: one typed character from QueueKey. Letters arrive as the pair
       // ch:v then bind:V (FlushInputToHud calls hzSettingsKey for each). Find and
@@ -525,8 +582,9 @@
             this.hz51Exo2Arr(r.names as Array);
             return;
          }
-         if(String(r.k) == "Font")
+         if(String(r.k) == "FontFace" || String(r.k) == "Font")
          {
+            this.hz51LocArr(r.names as Array);
             this.hz51Exo2Arr(r.names as Array);
             return;
          }
@@ -824,8 +882,7 @@
             case "CardBgOpacity": return "How see-through the card fill is, from clear at 0 to solid at 100. This is direct transparency and is separate from Card opacity, which can go above 1.00.";
             case "CardShadow": return "Strength of the shadow under HUD cards. 0 is none. 12 is the built-in look. 100 is a strong shadow.";
             case "SettingsOpacity": return "How see-through this settings window is. 30 is the lightest. 100 is solid.";
-            case "FontFace": return "Font for Horizon text. Exo 2 is the default. If a Horizon font is not installed, the game font is used and your choice is kept.";
-            case "Font": return "Horizon font family when FONT is Exo 2. Families the active language cannot cover are hidden. Orbitron stays for English, German, French, and Spanish (a few punctuation marks are substituted). Polish uses Exo 2. A missing family falls back to Exo 2, then the game font. Your saved choice is kept. Roboto stays on the FONT row.";
+            case "FontFace": return "Font for Horizon text. Game font is the game's own face. Exo 2 is the default. Saira, Orbitron, and Titillium Web are other Horizon faces. Families the active language cannot cover are hidden. Orbitron stays for English, German, French, and Spanish (a few punctuation marks are substituted). Polish Orbitron draws Exo 2; the saved choice is kept. Roboto and Game font (semibold) stay on this list. If a Horizon font is not installed, the game font is used and your choice is kept.";
             case "TextScale": return "Size of Horizon text, on top of HUD scale.";
             case "TextTone": return "Auto uses dark text on light card colors. Light and Dark force one tone.";
             case "HeaderStyle": return "Card titles in spaced capital letters, or in title case with tight spacing.";
@@ -1474,8 +1531,7 @@
          }
          if(id == "typ")
          {
-            return this.hz30FontRows([{"k":"FontFace","l":"FONT","t":"r","opts":HZ_FONT_NAMES,"ids":HZ_FONT_IDS,"h":"TYPE"},
-               {"k":"Font","l":"FONT FAMILY","t":"l","vals":HZ_FONT_FAM_IDS,"names":HZ_FONT_FAM_NAMES},
+            return this.hz30FontRows([{"k":"FontFace","l":"FONT","t":"l","vals":HZ_FONT_PICK_IDS,"names":HZ_FONT_PICK_NAMES,"h":"TYPE"},
                {"k":"TextScale","l":"TEXT SIZE","t":"n","mn":0.8,"mx":1.3,"st":0.05},
                {"k":"TextTone","l":"TEXT TONE","t":"r","opts":HZ_TONE_NAMES},
                {"k":"HeaderStyle","l":"HEADER STYLE","t":"r","opts":HZ_HDRSTYLE_NAMES},
@@ -1917,7 +1973,11 @@
          if(r.t == "r" && r.ids != undefined) { this.hzSetPend[k] = int((r.ids as Array)[idx]); }
          else if(r.t == "r") { this.hzSetPend[k] = idx; }
          else if(r.t == "q") { this.hzSetPend[k] = int((r.ids as Array)[idx]); }
-         else if(r.t == "l") { this.hzSetPend[k] = (r.vals as Array)[idx]; }
+         else if(r.t == "l")
+         {
+            if(k == "FontFace") { this.hzFontPickApply(String((r.vals as Array)[idx])); }
+            else { this.hzSetPend[k] = (r.vals as Array)[idx]; }
+         }
          else if(r.t == "a") { this.hzSetPend[k] = idx; }
          else if(r.t == "c") { this.hzSetPend[k] = HZ_SET_KEYS[idx]; }
          this.hzSetLive(this.hzSetPend);

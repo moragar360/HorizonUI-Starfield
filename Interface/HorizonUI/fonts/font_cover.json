@@ -21,17 +21,20 @@
 				"Orbitron",
 				"Titillium"
 			],
-			"hide": []
+			"hide": [],
+			"fallback": "Saira"
 		},
 		"de": {
-			"bits": 15,
+			"bits": 14,
 			"offer": [
-				"Exo2",
 				"Saira",
 				"Orbitron",
 				"Titillium"
 			],
-			"hide": []
+			"hide": [
+				"Exo2"
+			],
+			"fallback": "Saira"
 		},
 		"fr": {
 			"bits": 15,
@@ -41,7 +44,8 @@
 				"Orbitron",
 				"Titillium"
 			],
-			"hide": []
+			"hide": [],
+			"fallback": "Saira"
 		},
 		"es": {
 			"bits": 15,
@@ -51,7 +55,8 @@
 				"Orbitron",
 				"Titillium"
 			],
-			"hide": []
+			"hide": [],
+			"fallback": "Saira"
 		},
 		"es-mx": {
 			"bits": 15,
@@ -61,18 +66,20 @@
 				"Orbitron",
 				"Titillium"
 			],
-			"hide": []
+			"hide": [],
+			"fallback": "Saira"
 		},
 		"pl": {
-			"bits": 11,
+			"bits": 10,
 			"offer": [
-				"Exo2",
 				"Saira",
 				"Titillium"
 			],
 			"hide": [
+				"Exo2",
 				"Orbitron"
-			]
+			],
+			"fallback": "Saira"
 		},
 		"zh-cn": {
 			"bits": 15,
@@ -82,7 +89,8 @@
 				"Orbitron",
 				"Titillium"
 			],
-			"hide": []
+			"hide": [],
+			"fallback": "Saira"
 		}
 	},
 	"orb_sub": {

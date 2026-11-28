@@ -173,16 +173,24 @@
       // v0.29: shown in this order; the stored ini values stay 0 = game, 1 = Horizon family (unchanged meaning), 2 = Roboto (new)
       // v0.34: 3 = the game's own semibold face (run-time name only, never bundled; falls back to the game font)
       // [Style] Font= picks the Horizon family when FontFace is 1. FontFace 0/1/2/3 stay.
+      // F11 FONT is one dropdown. It still reads and writes both INI keys: FontFace and Font=.
       public var hzFontFam:String = "Exo2";
       private static const HZ_FONT_NAMES:Array = ["EXO 2","ROBOTO","GAME FONT","GAME FONT (SEMIBOLD)"];
       private static const HZ_FONT_IDS:Array = [1,2,0,3];
       private static const HZ_FONT_FAM_IDS:Array = ["Exo2","Saira","Orbitron","Titillium"];
       private static const HZ_FONT_FAM_NAMES:Array = ["EXO 2","SAIRA","ORBITRON","TITILLIUM WEB"];
+      // Unified F11 FONT tokens. Game / Exo2 / Saira / Orbitron / Titillium are the
+      // listed faces. Roboto and Semi stay so FontFace 2/3 remain selectable.
+      private static const HZ_FONT_PICK_IDS:Array = ["Game","Exo2","Saira","Orbitron","Titillium","Roboto","Semi"];
+      private static const HZ_FONT_PICK_NAMES:Array = ["GAME FONT","EXO 2","SAIRA","ORBITRON","TITILLIUM WEB","ROBOTO","GAME FONT (SEMIBOLD)"];
       // ---- generated font coverage (tools/build_font_coverage.js) ----
-      private static const HZ_FONT_COVER:Object = {"en":15,"de":15,"fr":15,"es":15,"es-mx":15,"pl":11,"zh-cn":15};
+      private static const HZ_FONT_COVER:Object = {"en":15,"de":14,"fr":15,"es":15,"es-mx":15,"pl":10,"zh-cn":15};
       private static const HZ_ORB_FROM:Array = [171,183,187,8222];
       private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
       // ---- end generated font coverage ----
+      // When Font= is uncovered, pick the first of these that the bitmask offers.
+      // Prefer Saira, then Titillium. Never Exo 2 blindly. Cached in hzFontLive.
+      private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","Orbitron"];
       private var hzFontLive:String = "Exo2"; // coverage-resolved family; INI Font= is hzFontFam
       private var hzMid:String = "\u00B7";    // compass separator; Orbitron may be U+2022. Not hzDot: that name is the status-dot painter.
       private var hzFontOk:int = -1; // -1 unknown, 0 missing, 1 available
@@ -993,8 +1001,8 @@
          return "Exo2";
       }
       // Purpose: true when the build-time coverage table offers this family for
-      // hzL10nUsed. The table is generated from font cmaps + JSON; this is a
-      // bitmask lookup, never a TTF read.
+      // hzL10nUsed. The table is packed FontLib codes vs JSON, compiled to
+      // a bitmask. This is a compare, never a glyph scan, TTF read, or SWF walk.
       private function hzFontCovered(fam:String) : Boolean
       {
          var f:String = this.hzFontFamNorm(fam);
@@ -1008,20 +1016,73 @@
          if(f == "Titillium") { return (b & 8) != 0; }
          return (b & 1) != 0;
       }
-      // Purpose: family that actually renders. Uncovered Font= (Polish Orbitron)
-      // draws Exo 2; hzFontFam / the INI value stay as saved.
+      // Purpose: covering family for the saved Font= and hzL10nUsed. Bitmask
+      // only. Called from hzFontApply, never per frame / per card / per set-text.
+      // Uncovered Font= keeps the INI value; live text uses the first covering
+      // face (Saira, then Titillium, then Exo 2, then Orbitron).
       private function hzFontFamLive() : String
       {
          var fam:String = this.hzFontFamNorm(this.hzFontFam);
          if(this.hzFontCovered(fam)) { return fam; }
-         return "Exo2";
+         var i:int = 0;
+         while(i < HZ_FONT_FALLBACK.length)
+         {
+            var alt:String = String(HZ_FONT_FALLBACK[i]);
+            if(this.hzFontCovered(alt)) { return alt; }
+            i++;
+         }
+         return "Saira";
+      }
+      // Purpose: map FontFace + Font= to one F11 FONT token. Old INIs still
+      // load: FontFace 0/2/3 are Game / Roboto / Semi; FontFace 1 uses Font=.
+      // Inputs: FontFace 0-3, Font= family string. Outputs: pick id. No I/O.
+      private function hzFontPickId(face:int, fam:String) : String
+      {
+         if(face == 0) { return "Game"; }
+         if(face == 2) { return "Roboto"; }
+         if(face == 3) { return "Semi"; }
+         return this.hzFontFamNorm(fam);
+      }
+      // Purpose: pending FONT token from the two INI keys on hzSetPend (or live).
+      // Used to paint the dropdown so a hidden saved family is not index 0.
+      private function hzFontPickCur() : String
+      {
+         var face:int = this.hzSetPend != null ? int(this.hzSetPend.FontFace) : this.hzFontFace;
+         var fam:String = this.hzSetPend != null && this.hzSetPend.Font != undefined ? String(this.hzSetPend.Font) : this.hzFontFam;
+         return this.hzFontPickId(face, fam);
+      }
+      // Purpose: write both INI keys from one FONT pick. Horizon faces set
+      // FontFace=1 and Font=. Game / Roboto / Semi set FontFace only and leave
+      // Font= as the last family so a later Horizon pick can restore it.
+      // Inputs: pick id. Outputs: hzSetPend.FontFace and hzSetPend.Font.
+      private function hzFontPickApply(id:String) : void
+      {
+         if(this.hzSetPend == null) { return; }
+         var pick:String = id != null ? id : "Exo2";
+         if(pick == "Game") { this.hzSetPend.FontFace = 0; }
+         else if(pick == "Roboto") { this.hzSetPend.FontFace = 2; }
+         else if(pick == "Semi") { this.hzSetPend.FontFace = 3; }
+         else
+         {
+            this.hzSetPend.FontFace = 1;
+            this.hzSetPend.Font = this.hzFontFamNorm(pick);
+         }
+      }
+      // Purpose: pending value the F11 painter should show for a row. FONT
+      // uses the derived pick, not FontFace as an int (that used to paint
+      // index 0 when Orbitron was hidden). Other rows use hzSetPend[k].
+      private function hzSetRowVal(r:Object) : *
+      {
+         if(r == null || this.hzSetPend == null) { return undefined; }
+         if(String(r.k) == "FontFace") { return this.hzFontPickCur(); }
+         return this.hzSetPend[r.k];
       }
       // Purpose: Orbitron punctuation substitutes at set-text time. Never from a
-      // HUD tick. Only when the live family is Orbitron.
+      // HUD tick. Reads the cached live family; does not re-resolve coverage.
       private function hzFontText(s:String) : String
       {
          if(s == null || s.length == 0) { return s; }
-         if(this.hzFontFamLive() != "Orbitron") { return s; }
+         if(this.hzFontLive != "Orbitron") { return s; }
          var n:int = HZ_ORB_FROM.length;
          if(n <= 0) { return s; }
          var o:String = "";
@@ -1041,17 +1102,20 @@
          }
          return o;
       }
-      // Purpose: cache live family + middot for compass ticks. Call when Font=
-      // or language changes, not per frame. Writes hzMid, never the hzDot painter.
+      // Purpose: resolve the covering family ONCE and cache it. Call after INI
+      // + language load, and when F11 Language or Font is applied. Never from a
+      // HUD tick, card build, set-text, or periodic check. Writes hzMid, never
+      // the hzDot painter.
       private function hzFontApply() : void
       {
          this.hzFontLive = this.hzFontFamLive();
          this.hzMid = this.hzFontLive == "Orbitron" ? this.hzFontText("\u00B7") : "\u00B7";
       }
       // Purpose: Scaleform alias prefix for FontFace 1. Extra families are fontconfig maps, not a second SWF load.
+      // Reads hzFontLive (cached). Does not call hzFontFamLive.
       private function hzFontHorizonBase() : String
       {
-         var fam:String = this.hzFontFamLive();
+         var fam:String = this.hzFontLive;
          if(fam == "Saira") { return "$Horizon_Font_Saira"; }
          if(fam == "Orbitron") { return "$Horizon_Font_Orbitron"; }
          if(fam == "Titillium") { return "$Horizon_Font_Titillium"; }
@@ -3022,7 +3086,7 @@
                case "containeropacity": if(!isNaN(nv)) { this.hzContOpacity = Math.max(0.2,Math.min(1.6,nv)); this.hzT19Sig = ""; } break;
                case "texttone": if(!isNaN(nv)) { this.hzTextTone = Math.max(0,Math.min(2,int(nv))); } break;
                case "fontface": if(!isNaN(nv)) { this.hzFontFace = Math.max(0,Math.min(3,int(nv))); } break;
-               case "font": this.hzFontFam = this.hzFontFamNorm(v); this.hzFontApply(); break;
+               case "font": this.hzFontFam = this.hzFontFamNorm(v); break;
                case "timedisplay": if(!isNaN(nv)) { this.hzTimeDisplay = Math.max(0,Math.min(3,int(nv))); } break;
                case "clockformat": if(!isNaN(nv)) { this.hzClockFmt = Math.max(0,Math.min(1,int(nv))); try { this.hzPpLayout(); } catch(eClk:Error) { } } break;
                case "tempunit": if(!isNaN(nv)) { this.hzTempUnit = Math.max(0,Math.min(1,int(nv))); } break;
@@ -3095,6 +3159,7 @@
             if(!this.hzAmmoOnlyWhenDrawn && this.hzRuleAmmo == 3) { this.hzRuleAmmo = 0; }
             this.hzRulesV2 = true;
          }
+         this.hzFontApply();
          this.hzApplyAccentLive();
          this.hzRedrawBodies();
          this.hzApplyTypo();
@@ -4901,6 +4966,7 @@
       private var hz51FbSeen:Object = null;       // tag:page already logged this F11 open (hz51Rows runs every draw)
       private var hz51FbDbg:String = "";          // Debug Overlay lines so a fallback never looks like success
       private var hz51OpenFolder:String = "";     // one-shot folder request for the DLL (Message Log SHOW)
+      private var hz51MeasTf:TextField = null;    // one F11 measure field for header labels; never per HUD tick
       private var hzSetWinMask:Sprite = null;     // rounded clip for the settings window body
       // Localization: filled once by hzSetL10n from the DLL. Lookups at build / language change only.
       private var hzL10n:Object = null;
@@ -5054,9 +5120,53 @@
          var vis:int = Math.max(1, int(Math.floor((h - 8) / HZ51_DROP_ITEM)));
          return {"x":x,"y":y,"w":w,"h":h,"vis":vis};
       }
-      // Purpose: header compact / search / arrange as three fixed slots from the
-      // right, never overlapping the title cluster. Laid out from constants (not
-      // per-frame text measurement). Outputs: pixel rects for each control.
+      // Purpose: width of one F11 header label at the live face. Reuses one
+      // TextField. F11 draw only, never a HUD tick or set-text path.
+      private function hz51StrW(s:String, fs:Number, face:String) : Number
+      {
+         if(s == null || s.length == 0) { return 0; }
+         if(this.hz51MeasTf == null)
+         {
+            var t:TextField = new TextField();
+            t.embedFonts = true;
+            t.selectable = false;
+            t.mouseEnabled = false;
+            t.visible = false;
+            t.width = 800;
+            t.height = 32;
+            this.hz51MeasTf = t;
+         }
+         var f:TextFormat = new TextFormat(this.hzFontName(face), fs);
+         this.hz51MeasTf.defaultTextFormat = f;
+         this.hz51MeasTf.setTextFormat(f);
+         this.hz51MeasTf.text = this.hzFontText(s);
+         return this.hz51MeasTf.textWidth;
+      }
+      // Purpose: shrink then ellipsize a header button label to maxW. Last
+      // resort is "...". Outputs: {t, fs, w}.
+      private function hz51FitHeadLab(s:String, maxW:Number, fs0:Number, face:String) : Object
+      {
+         if(s == null) { s = ""; }
+         var fs:Number = fs0;
+         var t:String = s;
+         while(fs > 8 && this.hz51StrW(t, fs, face) > maxW) { fs -= 1; }
+         if(this.hz51StrW(t, fs, face) > maxW && t.length > 2)
+         {
+            var lo:int = 1;
+            var hi:int = t.length;
+            while(lo < hi)
+            {
+               var mid:int = (lo + hi + 1) >> 1;
+               if(this.hz51StrW(t.substr(0,mid) + "...", fs, face) <= maxW) { lo = mid; }
+               else { hi = mid - 1; }
+            }
+            t = t.substr(0,lo).replace(/\s+$/,"") + "...";
+         }
+         return {"t":t,"fs":fs,"w":this.hz51StrW(t, fs, face)};
+      }
+      // Purpose: F11 header: title left, search centered, Compact + Arrange on
+      // the right. Button widths come from the live font/language (shrink, then
+      // ellipsis). F11 draw only. Outputs: pixel rects plus fitted labels.
       private function hz51HeadSlots() : Object
       {
          var W:Number = this.HZ_SET_W;
@@ -5064,19 +5174,31 @@
          var h:Number = HZ51_FIND_H;
          var gap:Number = 8;
          var titleR:Number = 340;
-         var arrW:Number = this.hzSetTab == 4 ? 0 : (this.hzSetTab == 2 ? 150 : 132);
+         var haveArr:Boolean = this.hzSetTab != 4;
+         var arrRaw:String = haveArr ? this.hzLt(this.hzSetTab == 2 ? "ARRANGE SCANNER" : "ARRANGE CARDS") : "";
+         var cmpRaw:String = this.hzLt("COMPACT MODE (STRIPS)");
+         var arrFit:Object = this.hz51FitHeadLab(arrRaw, 204, 11, "bd");
+         var arrW:Number = haveArr ? Math.max(88, Math.min(220, Number(arrFit.w) + 16)) : 0;
          var ax:Number = W - 16 - arrW;
+         var cmpFit:Object = this.hz51FitHeadLab(cmpRaw, 280, 11, "bd");
+         var compactW:Number = Math.max(128, Number(cmpFit.w) + 12 + 86);
+         var cx:Number = (arrW > 0 ? ax - gap : W - 16) - compactW;
          var findW:Number = HZ51_FIND_W;
-         var fx:Number = ax - (arrW > 0 ? gap : 0) - findW;
-         var compactW:Number = 268;         // COMPACT MODE (STRIPS) + ON/OFF word + 42px switch
-         var cx:Number = fx - gap - compactW;
-         if(cx < titleR)
+         var fx:Number = Math.round((W - findW) / 2);
+         if(fx < titleR + gap) { fx = titleR + gap; }
+         if(fx + findW + gap > cx)
          {
-            compactW = Math.max(128, fx - gap - titleR);
-            cx = fx - gap - compactW;
+            fx = titleR + gap;
+            findW = Math.max(96, cx - gap - fx);
+            if(findW < 96)
+            {
+               compactW = Math.max(96, compactW - (96 - findW));
+               cx = (arrW > 0 ? ax - gap : W - 16) - compactW;
+               findW = Math.max(96, cx - gap - fx);
+            }
          }
-         if(cx < titleR) { cx = titleR; compactW = Math.max(96, fx - gap - cx); }
-         return {"titleR":titleR,"cx":cx,"cw":compactW,"fx":fx,"findW":findW,"ax":ax,"arrW":arrW,"fy":fy,"h":h,"W":W,"gap":gap};
+         if(cx < titleR) { cx = titleR; compactW = Math.max(96, (arrW > 0 ? ax - gap : W - 16) - cx); }
+         return {"titleR":titleR,"cx":cx,"cw":compactW,"fx":fx,"findW":findW,"ax":ax,"arrW":arrW,"fy":fy,"h":h,"W":W,"gap":gap,"arrLab":arrFit.t,"arrFs":arrFit.fs,"cmpLab":cmpFit.t,"cmpFs":cmpFit.fs};
       }
       // Purpose: one typed character from QueueKey. Letters arrive as the pair
       // ch:v then bind:V (FlushInputToHud calls hzSettingsKey for each). Find and
@@ -5401,8 +5523,9 @@
             this.hz51Exo2Arr(r.names as Array);
             return;
          }
-         if(String(r.k) == "Font")
+         if(String(r.k) == "FontFace" || String(r.k) == "Font")
          {
+            this.hz51LocArr(r.names as Array);
             this.hz51Exo2Arr(r.names as Array);
             return;
          }
@@ -5700,8 +5823,7 @@
             case "CardBgOpacity": return "How see-through the card fill is, from clear at 0 to solid at 100. This is direct transparency and is separate from Card opacity, which can go above 1.00.";
             case "CardShadow": return "Strength of the shadow under HUD cards. 0 is none. 12 is the built-in look. 100 is a strong shadow.";
             case "SettingsOpacity": return "How see-through this settings window is. 30 is the lightest. 100 is solid.";
-            case "FontFace": return "Font for Horizon text. Exo 2 is the default. If a Horizon font is not installed, the game font is used and your choice is kept.";
-            case "Font": return "Horizon font family when FONT is Exo 2. Families the active language cannot cover are hidden. Orbitron stays for English, German, French, and Spanish (a few punctuation marks are substituted). Polish uses Exo 2. A missing family falls back to Exo 2, then the game font. Your saved choice is kept. Roboto stays on the FONT row.";
+            case "FontFace": return "Font for Horizon text. Game font is the game's own face. Exo 2 is the default. Saira, Orbitron, and Titillium Web are other Horizon faces. Families the active language cannot cover are hidden. Orbitron stays for English, German, French, and Spanish (a few punctuation marks are substituted). Polish Orbitron draws Exo 2; the saved choice is kept. Roboto and Game font (semibold) stay on this list. If a Horizon font is not installed, the game font is used and your choice is kept.";
             case "TextScale": return "Size of Horizon text, on top of HUD scale.";
             case "TextTone": return "Auto uses dark text on light card colors. Light and Dark force one tone.";
             case "HeaderStyle": return "Card titles in spaced capital letters, or in title case with tight spacing.";
@@ -6350,8 +6472,7 @@
          }
          if(id == "typ")
          {
-            return this.hz30FontRows([{"k":"FontFace","l":"FONT","t":"r","opts":HZ_FONT_NAMES,"ids":HZ_FONT_IDS,"h":"TYPE"},
-               {"k":"Font","l":"FONT FAMILY","t":"l","vals":HZ_FONT_FAM_IDS,"names":HZ_FONT_FAM_NAMES},
+            return this.hz30FontRows([{"k":"FontFace","l":"FONT","t":"l","vals":HZ_FONT_PICK_IDS,"names":HZ_FONT_PICK_NAMES,"h":"TYPE"},
                {"k":"TextScale","l":"TEXT SIZE","t":"n","mn":0.8,"mx":1.3,"st":0.05},
                {"k":"TextTone","l":"TEXT TONE","t":"r","opts":HZ_TONE_NAMES},
                {"k":"HeaderStyle","l":"HEADER STYLE","t":"r","opts":HZ_HDRSTYLE_NAMES},
@@ -6793,7 +6914,11 @@
          if(r.t == "r" && r.ids != undefined) { this.hzSetPend[k] = int((r.ids as Array)[idx]); }
          else if(r.t == "r") { this.hzSetPend[k] = idx; }
          else if(r.t == "q") { this.hzSetPend[k] = int((r.ids as Array)[idx]); }
-         else if(r.t == "l") { this.hzSetPend[k] = (r.vals as Array)[idx]; }
+         else if(r.t == "l")
+         {
+            if(k == "FontFace") { this.hzFontPickApply(String((r.vals as Array)[idx])); }
+            else { this.hzSetPend[k] = (r.vals as Array)[idx]; }
+         }
          else if(r.t == "a") { this.hzSetPend[k] = idx; }
          else if(r.t == "c") { this.hzSetPend[k] = HZ_SET_KEYS[idx]; }
          this.hzSetLive(this.hzSetPend);
@@ -7070,7 +7195,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          this.hz51Hair(g,0,HZ51_HEAD - 1,W,1,uint(T.txt),0.10);
          var lay:Object = this.hz51HeadSlots();
-         var maxR:Number = Number(lay.cx) - 8;
+         var maxR:Number = Number(lay.fx) - 8;
          var title:String = this.hzLt("HORIZON UI");
          var setn:String = this.hzLt("SETTINGS");
          var t1:TextField = this.hz51T(b,title,16,14,280,16,"bd",uint(T.txt),2.4);
@@ -7163,7 +7288,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          g.drawRoundRect(px0,py0,pw,ph,15,15);
          g.endFill();
          this.hz51Stroke(g,px0,py0,pw,ph,uint(T.txt),psel ? 0.28 : 0.16,15);
-         this.hz51T(b,this.hzLt("COMPACT MODE (STRIPS)"),px0 + 12,py0 + 8,pw - 86,11,"bd",uint(T.lab),0.8);
+         var cfs:Number = lay.cmpFs != undefined ? Number(lay.cmpFs) : 11;
+         this.hz51T(b,lay.cmpLab != undefined ? String(lay.cmpLab) : this.hzLt("COMPACT MODE (STRIPS)"),px0 + 12,py0 + 8,pw - 86,cfs,"bd",uint(T.lab),0.8);
          this.hz51Switch(b,g,px0 + pw - 8,py0 + ph / 2,pon,T);
          this.hzSetHits.push({"id":"compact","x":px0,"y":py0,"w":pw,"h":ph});
       }
@@ -7171,15 +7297,16 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          var lay:Object = this.hz51HeadSlots();
          if(Number(lay.arrW) <= 0) { return; }
-         var alab:String = this.hzLt(this.hzSetTab == 2 ? "ARRANGE SCANNER" : "ARRANGE CARDS");
+         var alab:String = lay.arrLab != undefined ? String(lay.arrLab) : this.hzLt(this.hzSetTab == 2 ? "ARRANGE SCANNER" : "ARRANGE CARDS");
          var aid:String = this.hzSetTab == 2 ? "arrscan" : "arrange";
          var aw:Number = Number(lay.arrW);
          var ax:Number = Number(lay.ax);
          var ay:Number = Number(lay.fy);
+         var afs:Number = lay.arrFs != undefined ? Number(lay.arrFs) : 11;
          var hovA:Boolean = this.hzSetHover == aid;
          g.beginFill(acc,hovA ? 1 : 0.92); g.drawRoundRect(ax,ay,aw,Number(lay.h),HZ51_BOX_R,HZ51_BOX_R); g.endFill();
          this.hz34Ring(b,ax,ay,aw,Number(lay.h),HZ51_BOX_R,acc,hovA ? 1 : 0.55,1);
-         this.hz51T(b,alab,ax + aw / 2,ay + 8,aw - 8,11,"bd",uint(T.ontxt),1.2,"center");
+         this.hz51T(b,alab,ax + aw / 2,ay + 8,aw - 8,afs,"bd",uint(T.ontxt),1.2,"center");
          this.hzSetHits.push({"id":aid,"x":ax,"y":ay,"w":aw,"h":Number(lay.h)});
       }
       private function hz51DrawSearchBox(b:Sprite, g:*, T:Object, acc:uint, bx:Number, by:Number, bw:Number) : void
@@ -7462,7 +7589,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                ht2.width = labW;
                ht2.height = 20;
             }
-            var v:* = r.dis ? r.dv : this.hzSetPend[r.k];
+            var v:* = r.dis ? r.dv : this.hzSetRowVal(r);
             var cy:Number = y + Math.round(HZ51_ROW / 2);
             try
             {
@@ -8341,6 +8468,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(fi == 2) { face = "ROBOTO"; }
             else if(fi == 0) { face = "GAME FONT"; }
             else if(fi == 3) { face = "GAME SEMIBOLD"; }
+            else if(p.Font != undefined)
+            {
+               var famPv:String = this.hzFontFamNorm(String(p.Font));
+               if(famPv == "Saira") { face = "SAIRA"; }
+               else if(famPv == "Orbitron") { face = "ORBITRON"; }
+               else if(famPv == "Titillium") { face = "TITILLIUM WEB"; }
+            }
          }
          var ts:Number = p != null && !isNaN(Number(p.TextScale)) ? Number(p.TextScale) : 1;
          var fs:Number = Math.max(9, Math.min(13, 11 * (ts > 0 ? ts : 1)));
@@ -8670,7 +8804,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzSetFocus = 3;
          if(r.t == "r") { this.hzSetDropHi = Math.max(0,this.hz29OptIdx(r,this.hzSetPend[r.k])); }
          else if(r.t == "q") { var ids:Array = r.ids as Array; this.hzSetDropHi = Math.max(0,ids.indexOf(int(this.hzSetPend[r.k]))); }
-         else if(r.t == "l") { this.hzSetDropHi = this.hzSetListIdx(r,this.hzSetPend[r.k]); }
+         else if(r.t == "l") { this.hzSetDropHi = this.hzSetListIdx(r,this.hzSetRowVal(r)); }
          else if(r.t == "a" || r.t == "c") { this.hzSetDropHi = Math.max(0,int(this.hzSetPend[r.k])); if(r.t == "c") { this.hzSetDropHi = Math.max(0,HZ_SET_KEYS.indexOf(String(this.hzSetPend[r.k]))); } }
          else if(r.t == "p") { this.hzSetDropHi = Math.max(0,this.hz37Sel); }
       }
@@ -10503,8 +10637,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          else if(r.t == "l")
          {
             var lv:Array = r.vals as Array;
-            var lx:int = this.hzSetListIdx(r,this.hzSetPend[k]);
-            this.hzSetPend[k] = lv[(lx + dir + lv.length) % lv.length];
+            var lx:int = this.hzSetListIdx(r,this.hzSetRowVal(r));
+            var next:* = lv[(lx + dir + lv.length) % lv.length];
+            if(k == "FontFace") { this.hzFontPickApply(String(next)); }
+            else { this.hzSetPend[k] = next; }
          }
          else if(r.t == "q")
          {
@@ -10742,13 +10878,19 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzCmpFollowers = p.ShowFollowers;
          var rd:Boolean = false;
          if(p.TextTone != undefined && this.hzTextTone != int(p.TextTone)) { this.hzTextTone = int(p.TextTone); rd = true; }
-         if(p.FontFace != undefined && this.hzFontFace != Math.max(0,Math.min(3,int(p.FontFace)))) { this.hzFontFace = Math.max(0,Math.min(3,int(p.FontFace))); rd = true; }
+         var fontDirty:Boolean = false;
+         if(p.FontFace != undefined && this.hzFontFace != Math.max(0,Math.min(3,int(p.FontFace)))) { this.hzFontFace = Math.max(0,Math.min(3,int(p.FontFace))); rd = true; fontDirty = true; }
          if(p.Font != undefined)
          {
             var fam:String = this.hzFontFamNorm(String(p.Font));
-            if(fam != this.hzFontFam) { this.hzFontFam = fam; rd = true; }
+            if(fam != this.hzFontFam) { this.hzFontFam = fam; rd = true; fontDirty = true; }
          }
-         this.hzFontApply();
+         if(p.Language != undefined)
+         {
+            var lang:String = String(p.Language);
+            if(lang.length > 0 && lang != this.hzLanguage) { fontDirty = true; }
+         }
+         if(fontDirty) { this.hzFontApply(); }
          if(Math.abs(this.hzCardOpacity - Number(p.CardOpacity)) > 0.001) { this.hzCardOpacity = Number(p.CardOpacity); rd = true; }
          if(p.CardBgOpacity != undefined)
          {
@@ -23017,51 +23159,63 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return this.hzFontProbe("$Horizon_Font") || this.hzFontProbe("$Horizon_Font_Alt");
       }
 
-      // TEXT tab: FONT row locked to GAME FONT when the Horizon font is missing; the saved FontFace is untouched
+      // APPEARANCE > FONT: one dropdown. Game is always offered. Horizon faces
+      // hide when the pack is missing or the language cannot cover them, except
+      // the saved pick (P2#3: do not paint index 0 while INI still holds Orbitron).
+      // Writes stay on FontFace + Font=; this only filters names/vals.
       private function hz30FontRows(rows:Array) : Array
       {
          try
          {
             var fv:int = this.hzSetPend ? int(this.hzSetPend.FontFace) : this.hzFontFace;
             var pack:Boolean = this.hz30FontAvail();
+            var savedPick:String = this.hzFontPickCur();
             for each(var r0:Object in rows)
             {
-               if(r0.k == "FontFace" && fv == 3) { r0.note = this.hz34SemiNote(); }
-               if(r0.k == "Font")
+               if(r0.k != "FontFace") { continue; }
+               var ids:Array = [];
+               var names:Array = [];
+               var i:int = 0;
+               while(i < HZ_FONT_PICK_IDS.length)
                {
-                  r0.dis = !pack || fv != 1;
-                  var ids:Array = [];
-                  var names:Array = [];
-                  var i:int = 0;
-                  while(i < HZ_FONT_FAM_IDS.length)
-                  {
-                     var id:String = String(HZ_FONT_FAM_IDS[i]);
-                     if(this.hzFontCovered(id)) { ids.push(id); names.push(HZ_FONT_FAM_NAMES[i]); }
-                     i++;
-                  }
-                  if(ids.length == 0) { ids = ["Exo2"]; names = ["EXO 2"]; }
-                  r0.vals = ids;
-                  r0.names = names;
-                  var saved:String = this.hzFontFamNorm(this.hzSetPend != null && this.hzSetPend.Font != undefined ? String(this.hzSetPend.Font) : this.hzFontFam);
-                  if(!pack) { r0.note = "Horizon font not installed: FONT FAMILY needs it, the game font is used (your choice is kept)."; }
-                  else if(fv != 1) { r0.note = "Used when FONT is Exo 2."; }
-                  else if(!this.hzFontCovered(saved)) { r0.note = this.hzLt("Not available for this language."); }
+                  var id:String = String(HZ_FONT_PICK_IDS[i]);
+                  var offer:Boolean = false;
+                  if(id == "Game" || id == "Semi") { offer = true; }
+                  else if(id == "Roboto") { offer = pack || savedPick == "Roboto"; }
+                  else { offer = (pack && this.hzFontCovered(id)) || savedPick == id; }
+                  if(offer) { ids.push(id); names.push(HZ_FONT_PICK_NAMES[i]); }
+                  i++;
                }
-            }
-            if(pack) { return rows; }
-            for each(var r:Object in rows)
-            {
-               if(r.k == "FontFace")
-               {
-                  // v0.34: the game's two faces stay selectable without the Horizon font
-                  r.opts = ["GAME FONT","GAME FONT (SEMIBOLD)"];
-                  r.ids = [0,3];
-                  r.note = fv == 3 ? this.hz34SemiNote() : "Horizon font not installed: EXO 2 / ROBOTO need it, the game font is used (your choice is kept).";
-               }
+               if(ids.length == 0) { ids = ["Game"]; names = ["GAME FONT"]; }
+               r0.t = "l";
+               r0.vals = ids;
+               r0.names = names;
+               r0.dis = false;
+               if(fv == 3) { r0.note = this.hz34SemiNote(); }
+               else if(!pack && savedPick != "Game" && savedPick != "Semi") { r0.note = this.hzLt("Horizon font not installed: the game font is used (your choice is kept)."); }
+               else if(pack && savedPick != "Game" && savedPick != "Roboto" && savedPick != "Semi" && !this.hzFontCovered(savedPick)) { r0.note = this.hz51FontUnavailNote(); }
             }
          }
          catch(err:Error) { }
          return rows;
+      }
+
+      // Purpose: F11 FONT note when the saved family cannot cover this language.
+      // Names the cached live face (hzFontLive). Does not re-resolve coverage.
+      private function hz51FontUnavailNote() : String
+      {
+         var live:String = this.hzFontLive;
+         var name:String = live;
+         var i:int = 0;
+         while(i < HZ_FONT_FAM_IDS.length)
+         {
+            if(String(HZ_FONT_FAM_IDS[i]) == live) { name = String(HZ_FONT_FAM_NAMES[i]); break; }
+            i++;
+         }
+         var n:String = this.hzLt("Using {font}.");
+         var at:int = n.indexOf("{font}");
+         if(at >= 0) { n = n.substr(0,at) + name + n.substr(at + 6); }
+         return this.hzLt("Not available for this language.") + " " + n;
       }
 
       private function hz34SemiNote() : String

@@ -32,10 +32,12 @@
       private static const HZD_ACC:Array = [0x3FD0E0,0x4FD1B8,0xF2B45F,0xB59CF2,0xA8E86F,0xE8F2F5,0xF2839F,0xF28A4F,0x6FB0F2,0xE8C547,0x9FF2D0,0x3E6478,0x1E4A8C];
       private static const HZD_SEMI:String = "$NB_Grotesk_Semibold";   // the game's own semibold face (run-time name only)
       // ---- generated font coverage (tools/build_font_coverage.js) ----
-      private static const HZ_FONT_COVER:Object = {"en":15,"de":15,"fr":15,"es":15,"es-mx":15,"pl":11,"zh-cn":15};
+      private static const HZ_FONT_COVER:Object = {"en":15,"de":14,"fr":15,"es":15,"es-mx":15,"pl":10,"zh-cn":15};
       private static const HZ_ORB_FROM:Array = [171,183,187,8222];
       private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
       // ---- end generated font coverage ----
+      private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","Orbitron"];
+      private var hzdFontLive:String = "Exo2";
       private static const HZD_AMB:uint = 0xF2B45F;
       private static const HZD_OK:uint = 0x5EE3A1;
       private static const HZD_BAD:uint = 0xFF5B5B;
@@ -98,6 +100,7 @@
             }
             this.hzdL10n = tab;
             this.hzdL10nC = {};
+            this.hzdFontApply();
             if(this.hzdOn && this.hzdOpen)
             {
                try { this.hzdDraw(); } catch(eDr:Error) { }
@@ -324,6 +327,7 @@
             var n:Number = Number(v);
             if(!isNaN(n)) { this.hzdCfg[k] = n; }
          }
+         this.hzdFontApply();
       }
       // active once the ini and both EDI probes have answered (vanilla until then); Dialogue=0 or EDI + DlgAutoPause = vanilla
       private function hzdRefresh() : void
@@ -656,16 +660,29 @@
          if(f == "Titillium") { return (b & 8) != 0; }
          return (b & 1) != 0;
       }
+      // Purpose: covering family for saved Font=. Bitmask only. Called from
+      // hzdFontApply after INI / language, never per set-text.
       private function hzdFontFamLive() : String
       {
          var fam:String = this.hzdFontFamNorm(String(this.hzdCfg.Font));
          if(this.hzdFontCovered(fam)) { return fam; }
-         return "Exo2";
+         var i:int = 0;
+         while(i < HZ_FONT_FALLBACK.length)
+         {
+            var alt:String = String(HZ_FONT_FALLBACK[i]);
+            if(this.hzdFontCovered(alt)) { return alt; }
+            i++;
+         }
+         return "Saira";
+      }
+      private function hzdFontApply() : void
+      {
+         this.hzdFontLive = this.hzdFontFamLive();
       }
       private function hzdFontText(s:String) : String
       {
          if(s == null || s.length == 0) { return s; }
-         if(this.hzdFontFamLive() != "Orbitron") { return s; }
+         if(this.hzdFontLive != "Orbitron") { return s; }
          var n:int = HZ_ORB_FROM.length;
          if(n <= 0) { return s; }
          var o:String = "";
@@ -687,7 +704,7 @@
       }
       private function hzdFontHorizonBase() : String
       {
-         var fam:String = this.hzdFontFamLive();
+         var fam:String = this.hzdFontLive;
          if(fam == "Saira") { return "$Horizon_Font_Saira"; }
          if(fam == "Orbitron") { return "$Horizon_Font_Orbitron"; }
          if(fam == "Titillium") { return "$Horizon_Font_Titillium"; }

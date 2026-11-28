@@ -55,6 +55,15 @@ expect(/var loc:String = \(s == null \|\| s.length < 2\) \? String\(s\) : this.h
 expect(hzs.indexOf("function hzsTr") >= 0 && hzs.indexOf("GlobalFunc.SetText") >= 0,
 	"scanner still resolves $ keys through hzsTr / the game table");
 expect(hzs.indexOf("function hzsGs") >= 0, "game marker names still go through hzsGs, not hzsLt");
+{
+	const info = fnText(hzs, "hzsBtnInfo").body;
+	const hints = fnText(hzs, "hzsMHints").body;
+	expect(/Horizon never names a key or a label itself/.test(hzs)
+		&& /Label_tf/.test(info) && !/hzsLt/.test(info) && !/hzsCs/.test(info),
+		"scanner Hints SOCIAL / OUTPOST / SURFACE MAP copy the game ButtonBar Label_tf ($ tokens)");
+	expect(/hzsGs\(i\.lab\)/.test(hints) && !/hzsLt\(/.test(hints) && !/hzsCs\(/.test(hints),
+		"hints panel restyles the mirrored game label, it does not look it up in Horizon JSON");
+}
 expect(hzs.indexOf('this.hzsCs("Landing zone")') >= 0 && hzs.indexOf('this.hzsCs("Companion")') >= 0,
 	"scanner Horizon subs (Landing zone / Companion) go through hzsCs");
 expect(hzs.indexOf('this.hzsCs("SURVEYED")') >= 0 && hzs.indexOf('this.hzsCs("IN THIS BIOME")') >= 0,

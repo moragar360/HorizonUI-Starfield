@@ -17,6 +17,8 @@ This repository holds the source of **`HorizonUI.dll`**, the SFSE plugin that po
 ## Language
 Horizon labels, Settings, and the Quick Menu follow the game language, or F11 > SYSTEM > LANGUAGE. **Simplified Chinese text requires Starfield itself to be set to Simplified Chinese; otherwise CJK characters cannot render.** Horizon uses the game's Chinese face when that FontLib is loaded. It does not embed a CJK font.
 
+F11 > APPEARANCE > FONT is one dropdown: Game font, Exo 2 (default), Saira, Orbitron, Titillium Web, plus Roboto and Game font (semibold). The INI still stores `FontFace` (0 game / 1 Horizon family / 2 Roboto / 3 semibold) and `[Style] Font=` (`Exo2` / `Saira` / `Orbitron` / `Titillium`). Old files load to the same look. Faces the packed FontLib cannot cover for the active language are hidden; a saved uncovered face still shows with a short note and draws the first covering face (Saira, then Titillium Web). That covering face is chosen once after config and language load, then only when you change Language or Font in F11.
+
 ## New in 0.43.5 (TESTONLY, unreleased)
 
 A private 0.43.5.0 TESTONLY build on `feature/0.43.5-quickmenu24` adds Quick Menu Extended Mode (up to 24 slots). CROSS + BARS is the default layout; BARS is an F11 alternate. The settings schema still stays 0.43.3.0, so 0.43.3 and 0.43.4 settings carry over with Extended Mode off. This is not a public release. The full list is in [CHANGELOG.md](CHANGELOG.md).

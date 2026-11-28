@@ -197,11 +197,11 @@
       "no_other_character_files": "Brak plików innych postaci.",
       "messages": "wiadomości",
       "saving": "Zapisywanie",
-      "font_family": "RODZINA CZCIONKI",
       "saira": "SAIRA",
       "orbitron": "ORBITRON",
       "titillium_web": "TITILLIUM WEB",
-      "not_available_for_this_language": "Niedostępne dla tego języka."
+      "not_available_for_this_language": "Niedostępne dla tego języka.",
+      "using_font": "Używany krój: {font}."
     },
     "details": {
       "_qmkeys": "Kliknij pole klawisza, by przypisać. Esc anuluje. Backspace lub Delete czyści. Konflikt (inny slot, klawisz ustawień albo sterowanie gry) wywołuje ostrzeżenie i jest ignorowany. Kafelki to sloty 13 do Liczby slotów, zawijane według Slotów w rzędzie. Sloty 1-12 zostają przy klawiszach ulubionych gry. Jeśli tryb rozszerzony jest wył. lub wstrzymany, siatka jest szara, a zapisane klawisze zostają.",
@@ -293,8 +293,7 @@
       "CardBgOpacity": "Jak przezroczyste jest wypełnienie karty, od czystego przy 0 do pełnego przy 100. To bezpośrednia przezroczystość, osobna od krycia karty, które może iść powyżej 1.00.",
       "CardShadow": "Siła cienia pod kartami HUD. 0 to brak. 12 to wbudowany wygląd. 100 to mocny cień.",
       "SettingsOpacity": "Jak przezroczyste jest to okno ustawień. 30 to najjaśniejsze. 100 to pełne.",
-      "FontFace": "Czcionka tekstu Horizon. Exo 2 to domyślna. Jeśli czcionka Horizon nie jest zainstalowana, używana jest czcionka gry, a twój wybór zostaje.",
-      "Font": "Rodzina czcionki Horizon, gdy CZCIONKA to Exo 2. Exo 2 jest domyślna. Saira, Orbitron i Titillium Web to twarze SIL OFL w paczce czcionek Horizon. Brakująca rodzina wraca do Exo 2, potem do czcionki gry. Twój wybór zostaje. Roboto zostaje w wierszu CZCIONKA.",
+      "FontFace": "Czcionka tekstu Horizon. Czcionka gry to czcionka samej gry. Exo 2 jest domyślna. Saira, Orbitron i Titillium Web to inne twarze Horizon. Rodziny, których aktywny język nie pokrywa, są ukrywane. Orbitron zostaje dla angielskiego, niemieckiego, francuskiego i hiszpańskiego (niektóre znaki interpunkcyjne są zastępowane). Polski Orbitron rysuje Exo 2; zapisany wybór zostaje. Roboto i Czcionka gry (półgruba) zostają na tej liście. Jeśli czcionka Horizon nie jest zainstalowana, używana jest czcionka gry, a twój wybór zostaje.",
       "TextScale": "Rozmiar tekstu Horizon, dodatkowo do skali HUD.",
       "TextTone": "Auto: ciemny tekst na jasnych kartach. Jasny i Ciemny wymuszają jeden ton.",
       "HeaderStyle": "Tytuły kart wielkimi literami z odstępami albo jak tytuł z ciasnymi odstępami.",
@@ -472,8 +471,7 @@
       "CardBgOpacity": "Jak przezroczyste jest wypełnienie karty, od czystego przy 0 do pełnego przy 100.",
       "CardShadow": "Siła cienia pod kartami HUD.",
       "SettingsOpacity": "Jak przezroczyste jest to okno ustawień.",
-      "FontFace": "Czcionka tekstu Horizon.",
-      "Font": "Rodzina tekstu Horizon, gdy CZCIONKA to Exo 2. Brakujące twarze wracają do Exo 2, potem do czcionki gry.",
+      "FontFace": "Czcionka tekstu Horizon. Exo 2 jest domyślna. Twarze, których ten język nie pokrywa, są ukrywane.",
       "TextScale": "Rozmiar tekstu Horizon, dodatkowo do skali HUD.",
       "TextTone": "Auto: ciemny tekst na jasnych kartach.",
       "HeaderStyle": "Tytuły kart wielkimi literami z odstępami albo jak tytuł z ciasnymi odstępami.",

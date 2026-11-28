@@ -107,8 +107,19 @@ expect(/beginFill\(uint\(T\.fill\),1\)/.test(fnText(as, "hz51DrawDrop").body),
 
 const slotsBody = "const HZ51_HEAD = 52; const HZ51_FIND_H = 30; const HZ51_FIND_W = 176;\n" + asJs(fnText(as, "hz51HeadSlots").body);
 const slotsFn = new Function(slotsBody);
+function slotsHost(tab, W) {
+	return {
+		HZ_SET_W: W || 1260,
+		hzSetTab: tab,
+		hzLt: function(s) { return s; },
+		hz51FitHeadLab: function(s, maxW, fs) {
+			const w = Math.min(maxW, (s || "").length * 7);
+			return { t: s, fs: fs, w: w };
+		}
+	};
+}
 function slotsAt(tab) {
-	return slotsFn.call({ HZ_SET_W: 1260, hzSetTab: tab });
+	return slotsFn.call(slotsHost(tab, 1260));
 }
 function overlap(a, b) {
 	return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -125,8 +136,10 @@ for (const tab of [0, 2, 4]) {
 		expect(!overlap(find, arr), "tab " + tab + ": search does not overlap Arrange");
 		expect(arr.x + arr.w <= 1260 - 16, "tab " + tab + ": Arrange stays inside the header");
 	}
-	expect(find.x + find.w <= (s.arrW > 0 ? arr.x : 1260 - 16), "tab " + tab + ": search stays left of Arrange / the right margin");
-	expect(compact.w >= 250 && find.w === 176, "tab " + tab + ": compact has room for COMPACT MODE (STRIPS) plus ON/OFF; search stays 176");
+	expect(find.x + find.w <= (s.arrW > 0 ? compact.x : 1260 - 16), "tab " + tab + ": search stays left of Compact / the right margin");
+	expect(Math.abs(find.x - Math.round((1260 - 176) / 2)) <= 8 || find.x >= s.titleR,
+		"tab " + tab + ": search is centered in the top bar (or shifted only to miss the title)");
+	expect(compact.w >= 128 && find.w >= 96, "tab " + tab + ": compact and search keep a usable width");
 }
 expect(/pw - 86/.test(fnText(as, "hz51DrawCompact").body),
 	"compact label leaves a gutter for ON/OFF plus the 42px switch");

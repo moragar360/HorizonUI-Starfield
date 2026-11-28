@@ -197,11 +197,11 @@
       "no_other_character_files": "Aucun autre fichier de personnage.",
       "messages": "messages",
       "saving": "Enregistrement",
-      "font_family": "FAMILLE DE POLICE",
       "saira": "SAIRA",
       "orbitron": "ORBITRON",
       "titillium_web": "TITILLIUM WEB",
-      "not_available_for_this_language": "Non disponible pour cette langue."
+      "not_available_for_this_language": "Non disponible pour cette langue.",
+      "using_font": "Police utilisée : {font}."
     },
     "details": {
       "_qmkeys": "Cliquez une pastille pour l'assigner. Échap annule. Retour arrière ou Suppr efface. Un conflit (autre case, touche des réglages ou commande du jeu) est signalé et ignoré. Les tuiles vont de la case 13 au nombre de cases, renvoyées par Cases par ligne. Les cases 1-12 gardent les touches favorites du jeu. Si le mode étendu est éteint ou en pause, la grille est grisée et les touches enregistrées sont conservées.",
@@ -293,8 +293,7 @@
       "CardBgOpacity": "Transparence du fond de carte, de transparent à 0 à opaque à 100. C'est une transparence directe, distincte de l'opacité de carte, qui peut dépasser 1,00.",
       "CardShadow": "Force de l'ombre sous les cartes du HUD. 0 = aucune. 12 = l'apparence intégrée. 100 = une ombre forte.",
       "SettingsOpacity": "Transparence de cette fenêtre de réglages. 30 est le plus léger. 100 est opaque.",
-      "FontFace": "Police du texte Horizon. Exo 2 est le défaut. Si une police Horizon n'est pas installée, la police du jeu est utilisée et votre choix est conservé.",
-      "Font": "Famille de police Horizon lorsque POLICE est Exo 2. Exo 2 est le défaut. Saira, Orbitron et Titillium Web sont des faces SIL OFL du pack de polices Horizon. Une famille absente retombe sur Exo 2, puis sur la police du jeu. Votre choix est conservé. Roboto reste sur la ligne POLICE.",
+      "FontFace": "Police du texte Horizon. Police du jeu est celle du jeu. Exo 2 est le défaut. Saira, Orbitron et Titillium Web sont d'autres polices Horizon. Les familles que la langue active ne peut pas couvrir sont masquées. Orbitron reste pour l'anglais, l'allemand, le français et l'espagnol (quelques signes de ponctuation sont remplacés). Orbitron en polonais dessine Exo 2; le choix enregistré est conservé. Roboto et Police du jeu (demi-gras) restent dans cette liste. Si une police Horizon n'est pas installée, la police du jeu est utilisée et votre choix est conservé.",
       "TextScale": "Taille du texte Horizon, en plus de l'échelle HUD.",
       "TextTone": "Auto met du texte foncé sur les fonds clairs. Clair et Foncé imposent un ton.",
       "HeaderStyle": "Titres de cartes en capitales espacées, ou en casse titre avec un espacement serré.",
@@ -472,8 +471,7 @@
       "CardBgOpacity": "Transparence du fond de carte, de transparent à 0 à opaque à 100.",
       "CardShadow": "Force de l'ombre sous les cartes du HUD.",
       "SettingsOpacity": "Transparence de cette fenêtre de réglages.",
-      "FontFace": "Police du texte Horizon.",
-      "Font": "Famille du texte Horizon lorsque POLICE est Exo 2. Les faces absentes retombent sur Exo 2, puis sur la police du jeu.",
+      "FontFace": "Police du texte Horizon. Exo 2 est le défaut. Les faces que cette langue ne peut pas couvrir sont masquées.",
       "TextScale": "Taille du texte Horizon, en plus de l'échelle HUD.",
       "TextTone": "Auto met du texte foncé sur les fonds clairs.",
       "HeaderStyle": "Titres de cartes en capitales espacées, ou en casse titre avec un espacement serré.",

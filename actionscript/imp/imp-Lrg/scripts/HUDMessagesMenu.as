@@ -566,10 +566,12 @@ package
       private static const HZC_STR:Object = {"SpeakerHex":1,"SubTextHex":1,"AccentHex":1,"SubtitleX":1,"SubtitleY":1,"SpeakerX":1,"SpeakerY":1,"MissionToastX":1,"MissionToastY":1,"HudMessagesX":1,"HudMessagesY":1,"Font":1};
       private static const HZC_SEMI:String = "$NB_Grotesk_Semibold";   // the game's own semibold face (run-time name only)
       // ---- generated font coverage (tools/build_font_coverage.js) ----
-      private static const HZ_FONT_COVER:Object = {"en":15,"de":15,"fr":15,"es":15,"es-mx":15,"pl":11,"zh-cn":15};
+      private static const HZ_FONT_COVER:Object = {"en":15,"de":14,"fr":15,"es":15,"es-mx":15,"pl":10,"zh-cn":15};
       private static const HZ_ORB_FROM:Array = [171,183,187,8222];
       private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
       // ---- end generated font coverage ----
+      private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","Orbitron"];
+      private var hzcFontLive:String = "Exo2";
       private static const HZC_EDGE:Number = 0.10;          // card edge: white @ .10, 1 px stroke
       private static const HZC_TXT:uint = 0xE8F0F5;         // default subtitle text (off-white)
       private static const HZC_GRN:uint = 0x5EE3A1;
@@ -649,6 +651,7 @@ package
             }
             this.hzcL10n = tab;
             this.hzcL10nC = {};
+            this.hzcFontApply();
             if(this.hzcSpk != null && this.hzcSpk.visible)
             {
                try { this.hzcDrawSpeaker(this.hzcWho); } catch(eSpk:Error) { }
@@ -836,6 +839,7 @@ package
                if(!isNaN(n)) { this.hzcCfg[k] = n; }
             }
             this.hzcRxRev++;   // 0.43.5: every card redraws once on the next frame (hzcRxPlace compares this number, not a string)
+            this.hzcFontApply();
             this.hzcApply();
          }
          catch(e1:Error) { }
@@ -1199,16 +1203,29 @@ package
          if(f == "Titillium") { return (b & 8) != 0; }
          return (b & 1) != 0;
       }
+      // Purpose: covering family for saved Font=. Bitmask only. Called from
+      // hzcFontApply after INI / language, never per set-text.
       private function hzcFontFamLive() : String
       {
          var fam:String = this.hzcFontFamNorm(String(this.hzcCfg.Font));
          if(this.hzcFontCovered(fam)) { return fam; }
-         return "Exo2";
+         var i:int = 0;
+         while(i < HZ_FONT_FALLBACK.length)
+         {
+            var alt:String = String(HZ_FONT_FALLBACK[i]);
+            if(this.hzcFontCovered(alt)) { return alt; }
+            i++;
+         }
+         return "Saira";
+      }
+      private function hzcFontApply() : void
+      {
+         this.hzcFontLive = this.hzcFontFamLive();
       }
       private function hzcFontText(s:String) : String
       {
          if(s == null || s.length == 0) { return s; }
-         if(this.hzcFontFamLive() != "Orbitron") { return s; }
+         if(this.hzcFontLive != "Orbitron") { return s; }
          var n:int = HZ_ORB_FROM.length;
          if(n <= 0) { return s; }
          var o:String = "";
@@ -1230,7 +1247,7 @@ package
       }
       private function hzcFontHorizonBase() : String
       {
-         var fam:String = this.hzcFontFamLive();
+         var fam:String = this.hzcFontLive;
          if(fam == "Saira") { return "$Horizon_Font_Saira"; }
          if(fam == "Orbitron") { return "$Horizon_Font_Orbitron"; }
          if(fam == "Titillium") { return "$Horizon_Font_Titillium"; }
