@@ -5136,10 +5136,10 @@
          var ts:Number = Math.max(0.9,Math.min(1.15,this.hzTextScale));
          var sz:int = Math.max(9,int(Math.round(fs * ts)));
          if(minPx > sz) { sz = minPx; }
-         var use:String = face;
-         if(use == "rg" && sz <= 12) { use = "sb"; }
+         var slot:String = face;
+         if(slot == "rg" && sz <= 12) { slot = "sb"; }
          var cjk:Boolean = this.hzL10nCjk || this.hzHasCjk(txt);
-         var font:String = cjk ? this.hzCjkFont(use) : this.hzFontName(use);
+         var font:String = cjk ? this.hzCjkFont(slot) : this.hzFontName(slot);
          var sp:Number = cjk ? 0 : ls;
          return {"font":font,"sz":sz,"ls":sp};
       }

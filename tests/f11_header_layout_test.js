@@ -68,7 +68,7 @@ const wt = fnText(block, "hzWT");
 expect(fnText(insert, "hz51HeadSlots") === fnText(block, "hz51HeadSlots"), "header slots match in both hosts");
 expect(resolve === fnText(block, "hzWtResolve"), "shared resolver matches in both hosts");
 expect(measure === fnText(block, "hz51StrW"), "header measure matches in both hosts");
-expect(/hzCjkFont\(use\)/.test(resolve) && /cjk \? 0 : ls/.test(resolve) && /if\(minPx > sz\)/.test(resolve),
+expect(/hzCjkFont\(slot\)/.test(resolve) && /cjk \? 0 : ls/.test(resolve) && /if\(minPx > sz\)/.test(resolve),
 	"resolver uses the CJK face, zero letter spacing, and the drawn minPx");
 expect(/hzWtResolve\(/.test(measure) && /return this\.hzTW\(/.test(measure) && !/hzFontName\(/.test(measure),
 	"header measure uses the resolver and hzTW, not hzFontName");
