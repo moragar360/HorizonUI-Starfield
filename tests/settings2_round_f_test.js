@@ -126,8 +126,8 @@ expect(/function hz51UnavailChip/.test(as) && /chip == "unavail"/.test(fnText(as
 
 expect(/hz51FillGroup/.test(fnText(as, "hz51DrawList").body) && /drawRoundRect\(x0,y \+ 8,3,HZ51_ROW - 16/.test(fnText(as, "hz51DrawList").body),
 	"18: section groups are rounded panels; the selected row uses the cyan left bar");
-expect(/hz34Ring\(b,0,0,W,H,HZ51_WIN_R/.test(fnText(as, "hz51Draw").body) && /b.mask = this.hzSetWinMask/.test(fnText(as, "hz51Draw").body),
-	"24: the settings window uses a rounded ring and clips its body to that shape");
+expect(/hz34Ring\(win,0,0,W,H,HZ51_WIN_R/.test(fnText(as, "hz51Draw").body) && /b.mask = this.hzSetWinMask/.test(fnText(as, "hz51Draw").body) && /hzSetWinRing/.test(fnText(as, "hz51Draw").body),
+	"24: the accent ring is on the unmasked window so the bottom edge is kept, and the body is still clipped");
 
 expect(/"id":"prs","l":"CHOICES & PERSUASION"/.test(fnText(as, "hz51Side").body),
 	"21: Comms sidebar has CHOICES & PERSUASION");
@@ -151,6 +151,12 @@ expect(/CHOICES & PERSUASION/.test(fnText(as, "hz51Side").body) && /INPUT & HINT
 
 expect(/hz51DrawArrangeBtn/.test(draw) && /hz51PvPaint/.test(draw) && /hz51WrapMod/.test(insert),
 	"source of truth is still hz51_insert.as / hz51_draw.as");
+expect(/function hzTgLineEnd/.test(as) && /ContainerLineAnchor_mc/.test(fnText(as, "hzTgLineEnd").body) && /hzTgAnchor == 2/.test(fnText(as, "hzT19Tick").body) && /hzTgLineOn\(kind\)/.test(fnText(as, "hzT19Tick").body),
+	"Line End and Vanilla leader-line mode place the card on the game's line endpoint");
+expect(/ObjectRingColor=0/.test(def) && /"ObjectRingColor":0/.test(as) && /case "objectringcolor"/.test(fnText(as, "hzOnIni").body) && /p\.ObjectRingColor != undefined/.test(as),
+	"ObjectRingColor defaults to vanilla so an old preset keeps the game's color");
+expect(/function hzRingPaint/.test(as) && !/ENTER_FRAME/.test(fnText(as, "hzRingPaint").body) && /hzRingTintKey/.test(fnText(as, "hzRingPaint").body),
+	"object ring color writes only when the color or the shape changed");
 
 if (failed) {
 	console.error(failed + " failed, " + passed + " passed");

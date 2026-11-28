@@ -31,7 +31,8 @@
          g.beginFill(uint(T.fill),Number(T.fa));
          g.drawRoundRect(0,0,W,H,HZ51_WIN_R,HZ51_WIN_R);
          g.endFill();
-         this.hz34Ring(b,0,0,W,H,HZ51_WIN_R,acc,HZ51_WIN_EA,1);
+         // The accent ring is drawn on the window after this mask. A 1px bar on
+         // y = H - 1 of the masked body is dropped, so the bottom edge vanished.
          if(this.hzSetWinMask == null) { this.hzSetWinMask = new Sprite(); this.hzSetWinMask.mouseEnabled = false; this.hzSetWinMask.mouseChildren = false; }
          this.hzSetWinMask.graphics.clear();
          this.hzSetWinMask.graphics.beginFill(0xFFFFFF,1);
@@ -71,6 +72,10 @@
          if(this.hzSetDrop >= 0) { this.hz51DrawDrop(this.hzSetOver,this.hzSetOver.graphics,T,acc,rows,W,H); }
          b.addChild(this.hzSetKeyOv);
          try { this.hz35TipDraw(b,W,H,T,acc); } catch(e35p:Error) { }
+         // Accent outline on the unmasked window, above the body, under the cursor.
+         // Same filled bars as every other ring (hz34Ring). No filter, no shadow.
+         if(this.hzSetWinRing != null && this.hzSetWinRing.parent != null) { this.hzSetWinRing.parent.removeChild(this.hzSetWinRing); }
+         this.hzSetWinRing = this.hz34Ring(win,0,0,W,H,HZ51_WIN_R,acc,HZ51_WIN_EA,1);
          this.HorizonSettings_mc.setChildIndex(this.hzSetCursor,this.HorizonSettings_mc.numChildren - 1);
          if(this.HorizonSettings_mc.parent == this && getChildIndex(this.HorizonSettings_mc) != numChildren - 1)
          {
@@ -772,7 +777,11 @@
             var item:String = "";
             if(this.hzQmItem != null && this.hzQmItem[String(n)] != null) { item = String(this.hzQmItem[String(n)]); }
             if(item.length == 0) { item = this.hzLt("Empty"); }
-            this.hz51T(b,item,xx + 26,yy + 25,tw - 34,9,"rg",uint(T.mut),0.2);
+            // Two measured lines. The field is given the fitted string, so it
+            // cannot clip a glyph. Full name goes to Setting Details when cut.
+            var nmFit:Object = this.hz51QmName(item, tw - 34, tw - 16, 9, "rg", 0.2);
+            this.hz51T(b,String(nmFit.a),xx + 26,yy + 22,tw - 34,9,"rg",uint(T.mut),0.2);
+            if(String(nmFit.b).length > 0) { this.hz51T(b,String(nmFit.b),xx + 8,yy + 38,tw - 16,9,"rg",uint(T.mut),0.2); }
             var chipH:Number = 22;
             var chipY:Number = yy + th - chipH - 8;
             var chipW:Number = tw - 16;
@@ -783,7 +792,7 @@
             this.hz51Stroke(g,chipX,chipY,chipW,chipH,isClash ? clashCol : (cap ? acc : uint(T.line)),isClash || cap ? 0.9 : 0.4,6);
             var chipCol:uint = isClash ? clashCol : (raw.length == 0 || (cap && this.hzQmCapCand.length == 0) ? uint(T.mut) : uint(T.txt));
             this.hz51T(b,kn,chipX + chipW / 2,chipY + 4,chipW - 4,9,"bd",chipCol,0.4,"center");
-            if(isClash) { this.hz51T(b,this.hzLt("CLASH"),xx + 8,yy + 42,tw - 16,8,"sb",clashCol,0.8); }
+            if(isClash) { this.hz51T(b,this.hzLt("CLASH"),xx + 8,yy + 52,tw - 16,8,"sb",clashCol,0.8); }
             if(!dis) { this.hzSetHits.push({"id":"qmk" + n,"x":xx,"y":yy,"w":tw,"h":th}); }
             col++;
             if(col >= per) { col = 0; row++; }
@@ -906,7 +915,7 @@
          if(k.indexOf("Crosshair") == 0 || k == "HitMarkers" || k == "DamageNumbers" || k == "DirectionRing" || k.indexOf("Scope") == 0) { return "crosshair"; }
          if(k == "ShowCompass" || k.indexOf("Compass") == 0 || k == "CompassMarkers" || k == "ShowFollowers" || k == "FollowerColor" || k == "ShowLocations" || k == "ShowShip" || k == "ShowEnemies" || k == "ShowPlayerMarker") { return "compass"; }
          if(k == "ShowQuests" || k.indexOf("Quests") == 0) { return "quests"; }
-         if(k == "ShowTarget" || k == "NameHover" || k == "HoverScale" || k == "TargetAnchor" || k == "TargetShowValue" || k == "ContainerScale" || k == "ContainerOpacity" || k == "ObjectRing") { return "target"; }
+         if(k == "ShowTarget" || k == "NameHover" || k == "HoverScale" || k == "TargetAnchor" || k == "TargetShowValue" || k == "ContainerScale" || k == "ContainerOpacity" || k == "ObjectRing" || k == "ObjectRingColor") { return "target"; }
          if(k == "VehicleExitPill") { return "vehicle"; }
          if(k.indexOf("QuickMenu") == 0) { return "qm"; }
          if(k.indexOf("XpToast") == 0) { return "xp"; }
@@ -922,6 +931,7 @@
       {
          var help:String = this.hz51HelpOf(k, r);
          if(help == null || help.length == 0) { help = r != null && r.note != undefined ? String(r.note) : "This setting has no separate HUD picture. The details below describe what it does."; }
+         if(k == "_qmkeys") { help = this.hz51QmDetail(help); }
          this.hz51T(b,this.hzLt("SETTING DETAILS"),x + 10,y + 10,w - 20,8,"sb",acc,0.8);
          var tf:TextField = this.hz51T(b,help,x + 10,y + 26,w - 20,10,"rg",uint(T.lab),0.1);
          tf.wordWrap = true; tf.multiline = true; tf.width = w - 20;

@@ -196,7 +196,7 @@
       private var hzFontOk:int = -1; // -1 unknown, 0 missing, 1 available
       public var hzPlanDetails:Boolean = false;
       public var hzShowTarget:Boolean = true;
-      public var hzTgAnchor:int = 0; // 0 crosshair (frames the vanilla button bar), 1 follow fScreenX/Y
+      public var hzTgAnchor:int = 0; // 0 crosshair, 1 follow fScreenX/Y, 2 vanilla leader-line end
       public var hzTgShowValue:Boolean = true;
       private var hzNameHover:int = 0;   // 0 compact pill (default), 1 the full name card. Any other value stays compact.
       public var HorizonTarget_mc:Sprite = null;
@@ -223,7 +223,7 @@
       private var hzTgH:Number = 0;
       private var hzTgFramed:Boolean = false;
       private static const HZ_TG_W:Number = 260;
-      private static const HZ_TGANCHOR_NAMES:Array = ["CROSSHAIR","FOLLOW TARGET"];
+      private static const HZ_TGANCHOR_NAMES:Array = ["CROSSHAIR","FOLLOW TARGET","LINE END"];
       private var hzIcons:Array = [];
       private var hzEqLow:Boolean = false;
       private var hzEqPulse:Number = 0;
@@ -299,6 +299,9 @@
       private var hzCrossRule:int = 0;           // CrosshairRule: 0 always, 1 weapon drawn, 2 off. Center reticle only.
       private var hzWatchStyle:int = 0;          // WatchStyle: 0 off, 1 vanilla, 2 vanilla + Horizon colors, 3 digital, 4 analog
       private var hzObjRing:int = 0;             // ObjectRing: 0 off, 1 container lists only, 2 vanilla
+      private var hzObjRingCol:int = 0;          // ObjectRingColor: 0 vanilla (default), 1 HUD accent
+      private var hzRingTintKey:int = -1;        // last tint written; -1 means the game's own color is still in place
+      private var hzRingTintMark:DisplayObject = null;
       private var hzXh:Sprite = null;
       private var hzXhSig:String = "";
       private var hzXhLs:int = -1;        // 0.43.6: the last drawn style / device-pixel unit / accent (hzXhTick)
@@ -3096,7 +3099,8 @@
                   if(this.hzShowTarget && !bv) { this.hz38GiveBackVanilla(); }
                   this.hzShowTarget = bv;
                   break;
-               case "targetanchor": if(!isNaN(nv)) { this.hzTgAnchor = Math.max(0,Math.min(1,int(nv))); } break;
+               case "targetanchor": if(!isNaN(nv)) { this.hzTgAnchor = Math.max(0,Math.min(2,int(nv))); } break;
+               case "objectringcolor": if(!isNaN(nv)) { this.hzObjRingCol = Math.max(0,Math.min(1,int(nv))); } break;
                case "targetshowvalue": this.hzTgShowValue = bv; break;
                case "compact": this.hzCompact = bv; break;
                case "debug": this.hzDebug = bv; this.hzDbgShow(); this.hzDbgEnvSub(); break;
@@ -4996,6 +5000,7 @@
       private var hz51OpenFolder:String = "";     // one-shot folder request for the DLL (Message Log SHOW)
       private var hz51MeasTf:TextField = null;    // one F11 measure field for header labels; never per HUD tick
       private var hzSetWinMask:Sprite = null;     // rounded clip for the settings window body
+      private var hzSetWinRing:Sprite = null;     // accent outline on the window, not the masked body
       // Localization: filled once by hzSetL10n from the DLL. Lookups at build / language change only.
       private var hzL10n:Object = null;
       private var hzL10nGame:String = "";
@@ -5040,7 +5045,7 @@
       private static const HZ51_SH_A:Number = 0.28;     // .sh:after acc 28%
       private static const HZ51_SEL_A:Number = 0.10;    // .row.sel acc 10%
       private static const HZ51_WIN_EA:Number = 0.28;   // .win border acc 28%
-      private static const HZ51_QM_TH:Number = 84;      // tile tall enough for SLOT n + Empty + clipped chip
+      private static const HZ51_QM_TH:Number = 100;     // SLOT n, two name lines, clash, and the key chip
       private static const HZ51_QM_HEAD:Number = 36;    // one-line hint + CLEAR ALL KEYS
       private static const HZ51_QM_LOCK:Number = 24;
       private static const HZ51_QM_GAP:Number = 8;
@@ -5221,6 +5226,107 @@
             t = t.substr(0,lo).replace(/\s+$/,"") + "...";
          }
          return {"t":t,"fs":fs,"w":this.hz51StrW(t, fs, face)};
+      }
+      // Purpose: longest prefix of s that fits maxW. Character boundary, so a
+      // glyph is never cut in half. Inputs: string, width, the same face, size,
+      // and spacing hz51T will draw. Outputs: character count. F11 redraw only.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hz51FitChars(s:String, maxW:Number, fs:Number, face:String, ls:Number) : int
+      {
+         if(s == null || s.length == 0) { return 0; }
+         if(this.hz51StrW(s, fs, face, ls) <= maxW) { return s.length; }
+         var lo:int = 1;
+         var hi:int = s.length;
+         while(lo < hi)
+         {
+            var mid:int = (lo + hi + 1) >> 1;
+            if(this.hz51StrW(s.substr(0, mid), fs, face, ls) <= maxW) { lo = mid; }
+            else { hi = mid - 1; }
+         }
+         return lo;
+      }
+      // Purpose: ellipsize s to maxW with "..." on a character boundary.
+      // Inputs: string, width, face, size, spacing. Outputs: the drawn string.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hz51Ellip(s:String, maxW:Number, fs:Number, face:String, ls:Number) : String
+      {
+         if(s == null || s.length == 0) { return ""; }
+         if(this.hz51StrW(s, fs, face, ls) <= maxW) { return s; }
+         var lo:int = 1;
+         var hi:int = s.length;
+         while(lo < hi)
+         {
+            var mid:int = (lo + hi + 1) >> 1;
+            if(this.hz51StrW(s.substr(0, mid) + "...", fs, face, ls) <= maxW) { lo = mid; }
+            else { hi = mid - 1; }
+         }
+         var t:String = s.substr(0, lo).replace(/\s+$/, "");
+         if(t.length == 0) { t = s.substr(0, 1); }
+         return t + "...";
+      }
+      // Purpose: fit an extended-slot item name on two lines without clipping a
+      // glyph. Prefer a space break. A word longer than the line splits on a
+      // character boundary. The second line ellipsizes only when it still
+      // overflows. Measure is hz51StrW (hzWtResolve) on the F11 redraw.
+      // Inputs: full name, line-1 width, line-2 width, face, size, spacing.
+      // Outputs: {a, b, cut}. cut is true when the full name is not on screen.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hz51QmName(s:String, w1:Number, w2:Number, fs:Number, face:String, ls:Number) : Object
+      {
+         if(s == null) { s = ""; }
+         if(this.hz51StrW(s, fs, face, ls) <= w1) { return {"a":s,"b":"","cut":false}; }
+         var breakAt:int = -1;
+         var i:int = 0;
+         while(i < s.length)
+         {
+            if(s.charAt(i) == " ")
+            {
+               if(this.hz51StrW(s.substr(0, i), fs, face, ls) <= w1) { breakAt = i; }
+               else { break; }
+            }
+            i++;
+         }
+         var line1:String = "";
+         var rest:String = "";
+         if(breakAt > 0)
+         {
+            line1 = s.substr(0, breakAt);
+            rest = s.substr(breakAt + 1);
+         }
+         else
+         {
+            var n1:int = this.hz51FitChars(s, w1, fs, face, ls);
+            if(n1 < 1) { n1 = 1; }
+            if(n1 >= s.length) { return {"a":s,"b":"","cut":false}; }
+            line1 = s.substr(0, n1);
+            rest = s.substr(n1);
+         }
+         if(rest.length == 0) { return {"a":line1,"b":"","cut":false}; }
+         if(this.hz51StrW(rest, fs, face, ls) <= w2) { return {"a":line1,"b":rest,"cut":false}; }
+         return {"a":line1,"b":this.hz51Ellip(rest, w2, fs, face, ls),"cut":true};
+      }
+      // Purpose: when the hovered extended-slot name was ellipsized, append the
+      // full name to Setting Details. Measured on this F11 redraw only, through
+      // hz51QmName. Inputs: the row's details text. Outputs: that text, plus
+      // the full name when the tile cut it. Author: Moragar. Last modified: 2026-11-28.
+      private function hz51QmDetail(help:String) : String
+      {
+         var hv:String = this.hzSetHover != null ? String(this.hzSetHover) : "";
+         if(hv.length < 4 || hv.substr(0, 3) != "qmk") { return help; }
+         var sn:int = int(hv.substr(3));
+         if(sn < 13 || sn > 24) { return help; }
+         var nm:String = "";
+         if(this.hzQmItem != null && this.hzQmItem[String(sn)] != null) { nm = String(this.hzQmItem[String(sn)]); }
+         if(nm.length == 0) { return help; }
+         var box:Object = this.hz51ListBox();
+         var innerW:Number = Number(box.r) - Number(box.x);
+         var per:int = this.hz51QmPer();
+         var tw:Number = (innerW - 20 - (per - 1) * HZ51_QM_GAP) / per;
+         if(tw < 72) { tw = 72; }
+         var fit:Object = this.hz51QmName(nm, tw - 34, tw - 16, 9, "rg", 0.2);
+         if(fit == null || !fit.cut) { return help; }
+         if(help == null) { help = ""; }
+         return help + "\n\n" + this.hzLt("SLOT") + " " + sn + "\n" + nm;
       }
       // Purpose: F11 header: title left, search centered, Compact + Arrange on
       // the right. The same boxes on every tab. Arrange is as wide as the
@@ -5930,11 +6036,12 @@
             case "ShowTarget": return "Horizon's card for the activate prompt and item hover (name, keys, value). Off uses the game's prompt exactly, including the game's name bar and key boxes. Turn this off if you want the original look. Turn it on for Horizon's target card.";
             case "NameHover": return "Compact is one line: icon, name, and key. Full is the taller card.";
             case "HoverScale": return "Size of activate prompts, loose-item cards, compare cards, and enemy tags.";
-            case "TargetAnchor": return "Where hover cards sit. Crosshair keeps them by the reticle. Follow target sits them next to the object on screen.";
+            case "TargetAnchor": return "Where hover cards sit. Crosshair keeps them by the reticle. Follow target sits them next to the object on screen. Line end sits them on the point where the game's leader line ends, the same place every time.";
             case "TargetShowValue": return "Shows value and weight on the item hover card and on the selected container row.";
             case "ContainerScale": return "Size of the full container item list.";
             case "ContainerOpacity": return "How solid the container list and crosshair item cards are. This is separate from HUD card opacity.";
             case "ObjectRing": return "The ring and line the game draws around the object you look at. Off never shows it. Containers only shows it on a container list. Vanilla is the game's own drawing.";
+            case "ObjectRingColor": return "Color of the game's object ring and its leader line. Vanilla keeps the game's color. Accent paints both with the HUD accent color. The color is applied when you change this, or when the ring appears. It is not repainted every frame.";
             case "VehicleExitPill": return "While you are in a vehicle, the hold-to-exit prompt is a Horizon pill. Off uses the game's prompt. Move it in Arrange Cards.";
             case "QuickMenuHorizon": return "The game's quick menu (favorites cross) as Horizon cards in your colors and font. Off is the game's look. This switch is the enable. Turn it on if you want the Horizon favorites menu. Turn it off to keep the original cross. Extended Mode stays muted until this is on.";
             case "QuickMenuExtended": return "Off is the game's 12-slot T. On is up to 24 slots. Paused if another favorites add-on is installed; saved On/Off is kept. Slots 1-12 still use the game's own favorite keys. Turn this on after Horizon Style if you want extra slots and key chips.";
@@ -6395,7 +6502,7 @@
          var keys:Array = [];
          if(id == "sta") { keys = ["ShowVitals","VitalsRule","VitalsScale","VitalsLayout","VitalsBars","AutoCenterVitals","RegenSliver","ShowJetpack","JetpackRule","JetpackScale","ShowAfflictions","AfflictionsRule","AfflictionsScale","AfflictionLayout","HazardStatus","HazardScale","HazardCompact","EdgePulse"]; }
          else if(id == "com") { keys = ["ShowAmmo","AmmoRule","EquipmentScale","EquipmentCompact","EquipmentExtras","EnemyBar","EnemyScale","StealthMeter","StealthScale"]; }
-         else if(id == "int") { keys = ["ShowTarget","NameHover","HoverScale","TargetAnchor","TargetShowValue","ContainerScale","ContainerOpacity","ObjectRing","VehicleExitPill"]; }
+         else if(id == "int") { keys = ["ShowTarget","NameHover","HoverScale","TargetAnchor","TargetShowValue","ContainerScale","ContainerOpacity","ObjectRing","ObjectRingColor","VehicleExitPill"]; }
          else { return []; }
          var picked:Array = [];
          try { picked = this.hz51Pick(this.hz34CardRows(), keys); } catch(ePick:Error) { this.hz51FbLog("ePick", id, ePick); picked = []; }
@@ -6419,6 +6526,11 @@
             picked.push({"k":"DamageNumbers","l":"DAMAGE NUMBERS","t":"b"});
             picked.push({"k":"DirectionRing","l":"DAMAGE DIRECTION RING","t":"b"});
             try { this.hz42ScRows(picked); } catch(eScFb:Error) { this.hz51FbLog("eSc", id, eScFb); }
+         }
+         if(id == "int")
+         {
+            var haveInt:Object = this.hz51ByKey(picked);
+            if(haveInt["ObjectRingColor"] == undefined) { picked.push({"k":"ObjectRingColor","l":"OBJECT RING COLOR","t":"r","opts":["VANILLA","ACCENT"],"h":"OBJECT HIGHLIGHT"}); }
          }
          return picked;
       }
@@ -6539,12 +6651,13 @@
             this.hz51AddCard(rows,"ShowTarget","TARGET CARD","TARGET & HOVER","",null,"","", [
                {"k":"NameHover","l":"NAME HOVER","t":"r","opts":["COMPACT","FULL"],"ids":[0,1],"sub":true},
                {"k":"HoverScale","l":"HOVER SIZE","t":"z","sub":true},
-               {"k":"TargetAnchor","l":"ANCHOR","t":"r","opts":["CROSSHAIR","FOLLOW TARGET"],"sub":true},
+               {"k":"TargetAnchor","l":"ANCHOR","t":"r","opts":["CROSSHAIR","FOLLOW TARGET","LINE END"],"sub":true},
                {"k":"TargetShowValue","l":"ITEM VALUE / WEIGHT","t":"b","sub":true}
             ]);
             rows.push({"k":"ContainerScale","l":"LIST SIZE","t":"z","h":"CONTAINER"});
             rows.push({"k":"ContainerOpacity","l":"CONTAINER / CROSSHAIR CARD OPACITY","t":"n","mn":0.2,"mx":1.6,"st":0.05,"sub":true});
             rows.push({"k":"ObjectRing","l":"OBJECT RING / LEADER LINE","t":"r","opts":["OFF","CONTAINERS ONLY","VANILLA"],"h":"OBJECT HIGHLIGHT"});
+            rows.push({"k":"ObjectRingColor","l":"OBJECT RING COLOR","t":"r","opts":["VANILLA","ACCENT"],"sub":true});
             rows.push({"k":"VehicleExitPill","l":"HORIZON EXIT PILL","t":"b","h":"VEHICLE"});
             return rows;
          }
@@ -7280,7 +7393,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          g.beginFill(uint(T.fill),Number(T.fa));
          g.drawRoundRect(0,0,W,H,HZ51_WIN_R,HZ51_WIN_R);
          g.endFill();
-         this.hz34Ring(b,0,0,W,H,HZ51_WIN_R,acc,HZ51_WIN_EA,1);
+         // The accent ring is drawn on the window after this mask. A 1px bar on
+         // y = H - 1 of the masked body is dropped, so the bottom edge vanished.
          if(this.hzSetWinMask == null) { this.hzSetWinMask = new Sprite(); this.hzSetWinMask.mouseEnabled = false; this.hzSetWinMask.mouseChildren = false; }
          this.hzSetWinMask.graphics.clear();
          this.hzSetWinMask.graphics.beginFill(0xFFFFFF,1);
@@ -7320,6 +7434,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzSetDrop >= 0) { this.hz51DrawDrop(this.hzSetOver,this.hzSetOver.graphics,T,acc,rows,W,H); }
          b.addChild(this.hzSetKeyOv);
          try { this.hz35TipDraw(b,W,H,T,acc); } catch(e35p:Error) { }
+         // Accent outline on the unmasked window, above the body, under the cursor.
+         // Same filled bars as every other ring (hz34Ring). No filter, no shadow.
+         if(this.hzSetWinRing != null && this.hzSetWinRing.parent != null) { this.hzSetWinRing.parent.removeChild(this.hzSetWinRing); }
+         this.hzSetWinRing = this.hz34Ring(win,0,0,W,H,HZ51_WIN_R,acc,HZ51_WIN_EA,1);
          this.HorizonSettings_mc.setChildIndex(this.hzSetCursor,this.HorizonSettings_mc.numChildren - 1);
          if(this.HorizonSettings_mc.parent == this && getChildIndex(this.HorizonSettings_mc) != numChildren - 1)
          {
@@ -8021,7 +8139,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var item:String = "";
             if(this.hzQmItem != null && this.hzQmItem[String(n)] != null) { item = String(this.hzQmItem[String(n)]); }
             if(item.length == 0) { item = this.hzLt("Empty"); }
-            this.hz51T(b,item,xx + 26,yy + 25,tw - 34,9,"rg",uint(T.mut),0.2);
+            // Two measured lines. The field is given the fitted string, so it
+            // cannot clip a glyph. Full name goes to Setting Details when cut.
+            var nmFit:Object = this.hz51QmName(item, tw - 34, tw - 16, 9, "rg", 0.2);
+            this.hz51T(b,String(nmFit.a),xx + 26,yy + 22,tw - 34,9,"rg",uint(T.mut),0.2);
+            if(String(nmFit.b).length > 0) { this.hz51T(b,String(nmFit.b),xx + 8,yy + 38,tw - 16,9,"rg",uint(T.mut),0.2); }
             var chipH:Number = 22;
             var chipY:Number = yy + th - chipH - 8;
             var chipW:Number = tw - 16;
@@ -8032,7 +8154,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hz51Stroke(g,chipX,chipY,chipW,chipH,isClash ? clashCol : (cap ? acc : uint(T.line)),isClash || cap ? 0.9 : 0.4,6);
             var chipCol:uint = isClash ? clashCol : (raw.length == 0 || (cap && this.hzQmCapCand.length == 0) ? uint(T.mut) : uint(T.txt));
             this.hz51T(b,kn,chipX + chipW / 2,chipY + 4,chipW - 4,9,"bd",chipCol,0.4,"center");
-            if(isClash) { this.hz51T(b,this.hzLt("CLASH"),xx + 8,yy + 42,tw - 16,8,"sb",clashCol,0.8); }
+            if(isClash) { this.hz51T(b,this.hzLt("CLASH"),xx + 8,yy + 52,tw - 16,8,"sb",clashCol,0.8); }
             if(!dis) { this.hzSetHits.push({"id":"qmk" + n,"x":xx,"y":yy,"w":tw,"h":th}); }
             col++;
             if(col >= per) { col = 0; row++; }
@@ -8155,7 +8277,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(k.indexOf("Crosshair") == 0 || k == "HitMarkers" || k == "DamageNumbers" || k == "DirectionRing" || k.indexOf("Scope") == 0) { return "crosshair"; }
          if(k == "ShowCompass" || k.indexOf("Compass") == 0 || k == "CompassMarkers" || k == "ShowFollowers" || k == "FollowerColor" || k == "ShowLocations" || k == "ShowShip" || k == "ShowEnemies" || k == "ShowPlayerMarker") { return "compass"; }
          if(k == "ShowQuests" || k.indexOf("Quests") == 0) { return "quests"; }
-         if(k == "ShowTarget" || k == "NameHover" || k == "HoverScale" || k == "TargetAnchor" || k == "TargetShowValue" || k == "ContainerScale" || k == "ContainerOpacity" || k == "ObjectRing") { return "target"; }
+         if(k == "ShowTarget" || k == "NameHover" || k == "HoverScale" || k == "TargetAnchor" || k == "TargetShowValue" || k == "ContainerScale" || k == "ContainerOpacity" || k == "ObjectRing" || k == "ObjectRingColor") { return "target"; }
          if(k == "VehicleExitPill") { return "vehicle"; }
          if(k.indexOf("QuickMenu") == 0) { return "qm"; }
          if(k.indexOf("XpToast") == 0) { return "xp"; }
@@ -8171,6 +8293,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          var help:String = this.hz51HelpOf(k, r);
          if(help == null || help.length == 0) { help = r != null && r.note != undefined ? String(r.note) : "This setting has no separate HUD picture. The details below describe what it does."; }
+         if(k == "_qmkeys") { help = this.hz51QmDetail(help); }
          this.hz51T(b,this.hzLt("SETTING DETAILS"),x + 10,y + 10,w - 20,8,"sb",acc,0.8);
          var tf:TextField = this.hz51T(b,help,x + 10,y + 26,w - 20,10,"rg",uint(T.lab),0.1);
          tf.wordWrap = true; tf.multiline = true; tf.width = w - 20;
@@ -8962,7 +9085,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       private function hzSetCurrent() : Object
       {
-         var cur:Object = {"ShowJetpack":this.hzShowJetpack,"JetpackAutoHide":this.hzJetpackAutoHide,"ShowVitals":this.hzShowVitals,"ShowPlanet":this.hzShowPlanet,"ShowAfflictions":this.hzShowAfflictions,"AfflictionsAutoHide":this.hzAfflAutoHide,"ShowAmmo":this.hzShowAmmo,"AmmoOnlyWhenDrawn":this.hzAmmoOnlyWhenDrawn,"ShowQuests":this.hzShowQuests,"ShowCompass":this.hzShowCompass,"VehicleExitPill":this.hzVehOn,"CompassMarkers":this.hzShowCompassMarkers,"CardOpacity":this.hzCardOpacity,"CardBgOpacity":this.hzCardBgOpacity,"CardShadow":this.hzCardShadow,"ContainerOpacity":this.hzContOpacity,"SettingsOpacity":this.hzSetWinOpacity,"AccentColor":Math.max(0,Math.min(this.hzAccPal().length - 1,this.hzAccentChoice)),"Margin":this.hzMargin,"Compact":this.hzCompact,"SmoothBars":this.hzSmoothBars,"FadeCards":this.hzFadeCards,"CombatDim":this.hzCombatDim,"DimOpacity":this.hzDimAlpha,"HazardAlert":this.hzHazardAlert,"CardColor":Math.max(0,Math.min(this.hzCardPal().length - 1,this.hzCardColor)),"HudScale":this.hzHudScale,"AutoCenterVitals":this.hzAutoCenterVitals,"JetpackRule":this.hzRuleJetpack,"VitalsRule":this.hzRuleVitals,"PlanetRule":this.hzRulePlanet,"AfflictionsRule":this.hzRuleAffl,"AmmoRule":this.hzRuleAmmo,"QuestsRule":this.hzRuleQuests,"CompassRule":this.hzRuleCompass,"SettingsKey":this.hzSettingsKeyName,"ShowFollowers":this.hzCmpFollowers,"TextTone":this.hzTextTone,"FontFace":this.hzFontFace,"Font":this.hzFontFam,"PlanetDetails":this.hzPlanDetails,"ShowTarget":this.hzShowTarget,"TargetAnchor":this.hzTgAnchor,"TargetShowValue":this.hzTgShowValue,"ShowLocations":this.hzCmpLocations,"ShowShip":this.hzCmpShip,"ShowEnemies":this.hzCmpEnemies,"ShowPlayerMarker":this.hzCmpPlayerMark,"TextScale":this.hzTextScale,"ContainerScale":this.hzTgScale,"ScreenHeight":this.hzScrH,"CrosshairStyle":this.hzXhStyle,"ObjectRing":this.hzObjRing,"HeaderStyle":this.hzHeaderStyle,"TextShadow":this.hzTextShadow,"TimeDisplay":this.hzTimeDisplay,"ClockFormat":this.hzClockFmt,"TempUnit":this.hzTempUnit,"AfflictionLayout":this.hzAfLayout};
+         var cur:Object = {"ShowJetpack":this.hzShowJetpack,"JetpackAutoHide":this.hzJetpackAutoHide,"ShowVitals":this.hzShowVitals,"ShowPlanet":this.hzShowPlanet,"ShowAfflictions":this.hzShowAfflictions,"AfflictionsAutoHide":this.hzAfflAutoHide,"ShowAmmo":this.hzShowAmmo,"AmmoOnlyWhenDrawn":this.hzAmmoOnlyWhenDrawn,"ShowQuests":this.hzShowQuests,"ShowCompass":this.hzShowCompass,"VehicleExitPill":this.hzVehOn,"CompassMarkers":this.hzShowCompassMarkers,"CardOpacity":this.hzCardOpacity,"CardBgOpacity":this.hzCardBgOpacity,"CardShadow":this.hzCardShadow,"ContainerOpacity":this.hzContOpacity,"SettingsOpacity":this.hzSetWinOpacity,"AccentColor":Math.max(0,Math.min(this.hzAccPal().length - 1,this.hzAccentChoice)),"Margin":this.hzMargin,"Compact":this.hzCompact,"SmoothBars":this.hzSmoothBars,"FadeCards":this.hzFadeCards,"CombatDim":this.hzCombatDim,"DimOpacity":this.hzDimAlpha,"HazardAlert":this.hzHazardAlert,"CardColor":Math.max(0,Math.min(this.hzCardPal().length - 1,this.hzCardColor)),"HudScale":this.hzHudScale,"AutoCenterVitals":this.hzAutoCenterVitals,"JetpackRule":this.hzRuleJetpack,"VitalsRule":this.hzRuleVitals,"PlanetRule":this.hzRulePlanet,"AfflictionsRule":this.hzRuleAffl,"AmmoRule":this.hzRuleAmmo,"QuestsRule":this.hzRuleQuests,"CompassRule":this.hzRuleCompass,"SettingsKey":this.hzSettingsKeyName,"ShowFollowers":this.hzCmpFollowers,"TextTone":this.hzTextTone,"FontFace":this.hzFontFace,"Font":this.hzFontFam,"PlanetDetails":this.hzPlanDetails,"ShowTarget":this.hzShowTarget,"TargetAnchor":this.hzTgAnchor,"TargetShowValue":this.hzTgShowValue,"ShowLocations":this.hzCmpLocations,"ShowShip":this.hzCmpShip,"ShowEnemies":this.hzCmpEnemies,"ShowPlayerMarker":this.hzCmpPlayerMark,"TextScale":this.hzTextScale,"ContainerScale":this.hzTgScale,"ScreenHeight":this.hzScrH,"CrosshairStyle":this.hzXhStyle,"ObjectRing":this.hzObjRing,"ObjectRingColor":this.hzObjRingCol,"HeaderStyle":this.hzHeaderStyle,"TextShadow":this.hzTextShadow,"TimeDisplay":this.hzTimeDisplay,"ClockFormat":this.hzClockFmt,"TempUnit":this.hzTempUnit,"AfflictionLayout":this.hzAfLayout};
          try { this.hz26SetCur(cur); } catch(err26:Error) { }
          try { this.hz31SetCur(cur); } catch(err31:Error) { }
          try { this.hz34SetCur(cur); } catch(err34:Error) { }
@@ -11050,7 +11173,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(this.hzShowTarget && !wantTg) { this.hz38GiveBackVanilla(); }   // Hover + Container off: stock card this frame
             this.hzShowTarget = wantTg;
          }
-         if(p.TargetAnchor != undefined) { this.hzTgAnchor = int(p.TargetAnchor); }
+         if(p.TargetAnchor != undefined) { this.hzTgAnchor = Math.max(0,Math.min(2,int(p.TargetAnchor))); }
+         if(p.ObjectRingColor != undefined && !isNaN(Number(p.ObjectRingColor))) { this.hzObjRingCol = Math.max(0,Math.min(1,int(p.ObjectRingColor))); }
          if(p.TargetShowValue != undefined) { this.hzTgShowValue = Boolean(p.TargetShowValue); }
          this.hzTgDirty = true;
          if(p.TimeDisplay != undefined && this.hzTimeDisplay != int(p.TimeDisplay)) { this.hzTimeDisplay = Math.max(0,Math.min(3,int(p.TimeDisplay))); this.hzPpLayout(); }
@@ -11203,7 +11327,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("PlanetDetails=" + this.hzB(p.PlanetDetails));
          a.push("; Target card (restyled activate prompt). 0 = vanilla prompt untouched. Scanner / inventory prompts always stay vanilla");
          a.push("ShowTarget=" + this.hzB(p.ShowTarget));
-         a.push("; Target anchor: 0 crosshair (frames the game's button bar), 1 follow the target on screen");
+         a.push("; Target anchor: 0 crosshair, 1 follow the target on screen, 2 the vanilla leader-line end (a fixed point)");
          a.push("TargetAnchor=" + int(p.TargetAnchor));
          a.push("TargetShowValue=" + this.hzB(p.TargetShowValue));
          a.push("; ShowAmmo = the EQUIPMENT card (always the v0.26 layout: A normally, C in compact mode)");
@@ -11277,6 +11401,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("CrosshairStyle=" + int(p.CrosshairStyle));
          a.push("; Ring + leader line around the object you look at: 0 off, 1 container lists only, 2 vanilla");
          a.push("ObjectRing=" + int(p.ObjectRing));
+         a.push("; Object ring color: 0 vanilla (the game's own color, default), 1 the HUD accent. Applied when this changes or when the ring appears");
+         a.push("ObjectRingColor=" + int(p.ObjectRingColor != undefined ? p.ObjectRingColor : this.hzObjRingCol));
          a.push("; Card titles: 0 CAPS + letter-spaced, 1 Title Case with tight spacing");
          a.push("HeaderStyle=" + int(p.HeaderStyle));
          a.push("; Hard 1px text shadow (no blur). 0 = off (sharpest, default), 1 = on (helps over bright scenery)");
@@ -11415,7 +11541,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_SET_SCRH:Array = [0,720,900,1080,1200,1440,1600,2160];
       private static const HZ_SET_SCRH_N:Array = ["OFF","720","900","1080","1200","1440","1600","2160"];
       // shipped HorizonUI.ini defaults: a value shown in the accent color = differs from the default
-      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"TextScale":1,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
+      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"TextScale":1,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
       private var hzSetScroll:int = 0;
       private var hzSetMaxScroll:int = 0;
       private var hzSetPv:Sprite = null;
@@ -16374,6 +16500,52 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          catch(e2:Error) { }
       }
 
+      // Purpose: recolor the vanilla object ring and its leader-line shapes to the
+      // HUD accent, or leave the game's color when ObjectRingColor is vanilla.
+      // Writes the transform only when the color or the shape identity changed
+      // (setting change, or the ring was recreated). A repeat show with the same
+      // color does not write. Inputs: HUDRolloverWidget. Outputs: colorTransform
+      // on Reticle_mc and the line shapes. Author: Moragar. Last modified: 2026-11-28.
+      private function hzRingPaint(rw:Object) : void
+      {
+         if(rw == null) { return; }
+         var key:int = -1;
+         if(this.hzObjRingCol == 1)
+         {
+            var col:uint = this.hzAccentOf(this.hzAccentChoice);
+            key = int(col & 0xFFFFFF);
+         }
+         var mark:DisplayObject = null;
+         try
+         {
+            var host:DisplayObjectContainer = rw as DisplayObjectContainer;
+            if(host != null && host.numChildren > 0) { mark = host.getChildAt(0); }
+         }
+         catch(eM:Error) { mark = null; }
+         if(key < 0 && this.hzRingTintKey < 0) { this.hzRingTintMark = mark; return; }
+         if(key == this.hzRingTintKey && mark == this.hzRingTintMark) { return; }
+         this.hzRingTintKey = key;
+         this.hzRingTintMark = mark;
+         var ct:ColorTransform = key < 0 ? new ColorTransform(1,1,1,1,0,0,0,0) : new ColorTransform(((key >> 16) & 255) / 255,((key >> 8) & 255) / 255,(key & 255) / 255,1,0,0,0,0);
+         try
+         {
+            var rt:DisplayObject = rw.Reticle_mc as DisplayObject;
+            if(rt != null) { rt.transform.colorTransform = ct; }
+         }
+         catch(eR:Error) { }
+         try
+         {
+            var c:DisplayObjectContainer = rw as DisplayObjectContainer;
+            var i:int = 0;
+            while(c != null && i < c.numChildren)
+            {
+               var ch:DisplayObject = c.getChildAt(i);
+               if(ch != null && !(ch is DisplayObjectContainer) && !(ch is TextField)) { ch.transform.colorTransform = ct; }
+               i++;
+            }
+         }
+         catch(eC:Error) { }
+      }
       // undo hzT19HideReticle only (the activation widget stays hidden)
       private var hzT19RetDs:Array = null;   // 0.43.6: hzT19ShowReticle's reused list
       private function hzT19ShowReticle(rw:Object) : void
@@ -16406,6 +16578,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             }
             k--;
          }
+         try { this.hzRingPaint(rw); } catch(eTint:Error) { }
          ds.length = 0;   // keep no clip references between calls
       }
 
@@ -18485,6 +18658,40 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzPerfOn && this.hzPerfN) { this.hzPerfN.fixture++; }
       }
 
+      // Purpose: the vanilla leader line is on screen for this hover. Inputs: card
+      // kind ("list" is a container). Outputs: true for Vanilla, or Containers
+      // only while a container list is open. Author: Moragar. Last modified: 2026-11-28.
+      private function hzTgLineOn(kind:String) : Boolean
+      {
+         if(this.hzObjRing == 2) { return true; }
+         return this.hzObjRing == 1 && kind == "list";
+      }
+      // Purpose: HUD-space point where the game's leader line ends. RolloverReticle
+      // draws that line in the rollover widget and aims it at ContainerLineAnchor_mc.x/y
+      // (the activate-prompt anchor), not at the object's screen point. Inputs: the
+      // rollover widget and its activation widget. Outputs: a point, or null if the
+      // anchor is missing. Author: Moragar. Last modified: 2026-11-28.
+      private function hzTgLineEnd(rw:Object, aw:Object) : Point
+      {
+         if(rw == null || aw == null) { return null; }
+         var an:DisplayObject = null;
+         try { an = aw.ContainerLineAnchor_mc as DisplayObject; } catch(eA:Error) { an = null; }
+         if(an == null) { return null; }
+         var ax:Number = an.x;
+         var ay:Number = an.y;
+         if(isNaN(ax) || isNaN(ay)) { return null; }
+         var host:DisplayObject = rw as DisplayObject;
+         if(host == null) { return null; }
+         var g:Point = null;
+         try
+         {
+            g = host.localToGlobal(new Point(ax, ay));
+            g = this.globalToLocal(g);
+         }
+         catch(eG:Error) { return null; }
+         if(g == null || isNaN(g.x) || isNaN(g.y)) { return null; }
+         return g;
+      }
       private function hzT19Tick() : void
       {
          // Hover + Container off: restore even when only hzTgOrig is nonempty
@@ -18667,13 +18874,20 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          else if(this.hzT19HoldG) { this.hzT19HoldG.graphics.clear(); this.hzT19HoldG.visible = false; }
          var W:Number = this.hzT19W;
          var H:Number = this.hzT19H;
-         // anchor: the crosshair (RolloverWidget_mc is locked to the safe-rect center); TargetAnchor=1 follows the object
+         // Crosshair is the rollover widget plus 26. Follow uses the object's screen point.
+         // Line end, and Crosshair while the vanilla leader line is showing, use the
+         // game's activate-prompt anchor: the point RolloverReticle draws the line to.
+         // The card's top-left is that point, so the line meets the card. It is a
+         // fixed screen point, the same kind of anchor as Crosshair.
+         var linePt:Point = null;
+         if(this.hzTgAnchor == 2 || (this.hzTgAnchor == 0 && this.hzTgLineOn(kind))) { linePt = this.hzTgLineEnd(rw, aw); }
          var sx:Number = rw ? Number(rw.x) : 960;
          var sy:Number = rw ? Number(rw.y) : 540;
-         if(this.hzTgAnchor == 1 && !isNaN(this.hzTgSX)) { sx = this.hzTgSX; sy = this.hzTgSY; }
+         if(linePt != null) { sx = linePt.x; sy = linePt.y; }
+         else if(this.hzTgAnchor == 1 && !isNaN(this.hzTgSX)) { sx = this.hzTgSX; sy = this.hzTgSY; }
          if(isNaN(sx) || isNaN(sy)) { sx = 960; sy = 540; }
-         var x:Number = sx + 26 * s;
-         var y:Number = sy + 26 * s;
+         var x:Number = linePt != null ? sx : sx + 26 * s;
+         var y:Number = linePt != null ? sy : sy + 26 * s;
          var vr:Rectangle = this.hzVis();
          if(vr)
          {
@@ -18682,7 +18896,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          // v0.38: keep the card clear of the game's object ring (ObjectRing CONTAINERS ONLY / VANILLA)
          var ry:Number = NaN;
-         try { ry = this.hz38RingClear(rw,kind,x,y,W * s,H * s,vr); } catch(eRc:Error) { ry = NaN; }
+         // Sitting on the line end: do not push the card off that point to clear the ring.
+         if(linePt == null) { try { ry = this.hz38RingClear(rw,kind,x,y,W * s,H * s,vr); } catch(eRc:Error) { ry = NaN; } }
          if(!isNaN(ry)) { y = ry; }
          // whole device pixels: stage units per pixel = 1080 / ScreenHeight (0.75 at 1440p)
          var pu:Number = this.hzScrH >= 360 ? 1080 / this.hzScrH : 1;
@@ -23740,7 +23955,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          "CombatDim":"Out of combat (and not at low health) the HUD cards fade toward DIM OPACITY. On the current card style the fade is softened: 0.60 shows as about 0.84.",
          "DimOpacity":"How far the cards fade out of combat (see DIM OUT OF COMBAT). Lower = fainter.",
          "FadeCards":"Cards fade and slide in / out when they appear or hide, instead of popping.",
-         "TargetAnchor":"Where the hover cards (prompt, item, container, enemy) sit. CROSSHAIR: just below and right of the crosshair. FOLLOW TARGET: next to the object on screen, using the position the game reports for it (falls back to the crosshair when there is none).",
+         "TargetAnchor":"Where the hover cards (prompt, item, container, enemy) sit. CROSSHAIR: just below and right of the crosshair. FOLLOW TARGET: next to the object on screen, using the position the game reports for it (falls back to the crosshair when there is none). LINE END: the fixed point where the game's leader line ends. While the object ring is Vanilla, or Containers only on a container list, Crosshair uses that same point so the line meets the card.",
+         "ObjectRingColor":"Color of the game's object ring and its leader line. VANILLA keeps the game's color. ACCENT paints both with the HUD accent. Applied when you change this or when the ring appears, not every frame.",
          "SmoothBars":"On: Horizon's bars (health, O2, jetpack, hazard, ammo ...) glide to a new value over a few frames, and the health bars keep a short fading 'ghost' of what you just lost. Off: every bar jumps straight to the new value, no ghost.",
          "HazardAlert":"On: while your exposure to an environmental hazard builds up (heat, cold, radiation, airborne, corrosive ...), the planet card gets a pulsing amber outline. Off: no outline; the hazard line, its exposure bar and the colored dot on the card stay.",
          "TargetShowValue":"Value in credits and weight in kg on the item hover card and for the selected entry of a container list. Off: name, rarity and tags only.",

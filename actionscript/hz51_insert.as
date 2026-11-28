@@ -27,6 +27,7 @@
       private var hz51OpenFolder:String = "";     // one-shot folder request for the DLL (Message Log SHOW)
       private var hz51MeasTf:TextField = null;    // one F11 measure field for header labels; never per HUD tick
       private var hzSetWinMask:Sprite = null;     // rounded clip for the settings window body
+      private var hzSetWinRing:Sprite = null;     // accent outline on the window, not the masked body
       // Localization: filled once by hzSetL10n from the DLL. Lookups at build / language change only.
       private var hzL10n:Object = null;
       private var hzL10nGame:String = "";
@@ -71,7 +72,7 @@
       private static const HZ51_SH_A:Number = 0.28;     // .sh:after acc 28%
       private static const HZ51_SEL_A:Number = 0.10;    // .row.sel acc 10%
       private static const HZ51_WIN_EA:Number = 0.28;   // .win border acc 28%
-      private static const HZ51_QM_TH:Number = 84;      // tile tall enough for SLOT n + Empty + clipped chip
+      private static const HZ51_QM_TH:Number = 100;     // SLOT n, two name lines, clash, and the key chip
       private static const HZ51_QM_HEAD:Number = 36;    // one-line hint + CLEAR ALL KEYS
       private static const HZ51_QM_LOCK:Number = 24;
       private static const HZ51_QM_GAP:Number = 8;
@@ -252,6 +253,107 @@
             t = t.substr(0,lo).replace(/\s+$/,"") + "...";
          }
          return {"t":t,"fs":fs,"w":this.hz51StrW(t, fs, face)};
+      }
+      // Purpose: longest prefix of s that fits maxW. Character boundary, so a
+      // glyph is never cut in half. Inputs: string, width, the same face, size,
+      // and spacing hz51T will draw. Outputs: character count. F11 redraw only.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hz51FitChars(s:String, maxW:Number, fs:Number, face:String, ls:Number) : int
+      {
+         if(s == null || s.length == 0) { return 0; }
+         if(this.hz51StrW(s, fs, face, ls) <= maxW) { return s.length; }
+         var lo:int = 1;
+         var hi:int = s.length;
+         while(lo < hi)
+         {
+            var mid:int = (lo + hi + 1) >> 1;
+            if(this.hz51StrW(s.substr(0, mid), fs, face, ls) <= maxW) { lo = mid; }
+            else { hi = mid - 1; }
+         }
+         return lo;
+      }
+      // Purpose: ellipsize s to maxW with "..." on a character boundary.
+      // Inputs: string, width, face, size, spacing. Outputs: the drawn string.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hz51Ellip(s:String, maxW:Number, fs:Number, face:String, ls:Number) : String
+      {
+         if(s == null || s.length == 0) { return ""; }
+         if(this.hz51StrW(s, fs, face, ls) <= maxW) { return s; }
+         var lo:int = 1;
+         var hi:int = s.length;
+         while(lo < hi)
+         {
+            var mid:int = (lo + hi + 1) >> 1;
+            if(this.hz51StrW(s.substr(0, mid) + "...", fs, face, ls) <= maxW) { lo = mid; }
+            else { hi = mid - 1; }
+         }
+         var t:String = s.substr(0, lo).replace(/\s+$/, "");
+         if(t.length == 0) { t = s.substr(0, 1); }
+         return t + "...";
+      }
+      // Purpose: fit an extended-slot item name on two lines without clipping a
+      // glyph. Prefer a space break. A word longer than the line splits on a
+      // character boundary. The second line ellipsizes only when it still
+      // overflows. Measure is hz51StrW (hzWtResolve) on the F11 redraw.
+      // Inputs: full name, line-1 width, line-2 width, face, size, spacing.
+      // Outputs: {a, b, cut}. cut is true when the full name is not on screen.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hz51QmName(s:String, w1:Number, w2:Number, fs:Number, face:String, ls:Number) : Object
+      {
+         if(s == null) { s = ""; }
+         if(this.hz51StrW(s, fs, face, ls) <= w1) { return {"a":s,"b":"","cut":false}; }
+         var breakAt:int = -1;
+         var i:int = 0;
+         while(i < s.length)
+         {
+            if(s.charAt(i) == " ")
+            {
+               if(this.hz51StrW(s.substr(0, i), fs, face, ls) <= w1) { breakAt = i; }
+               else { break; }
+            }
+            i++;
+         }
+         var line1:String = "";
+         var rest:String = "";
+         if(breakAt > 0)
+         {
+            line1 = s.substr(0, breakAt);
+            rest = s.substr(breakAt + 1);
+         }
+         else
+         {
+            var n1:int = this.hz51FitChars(s, w1, fs, face, ls);
+            if(n1 < 1) { n1 = 1; }
+            if(n1 >= s.length) { return {"a":s,"b":"","cut":false}; }
+            line1 = s.substr(0, n1);
+            rest = s.substr(n1);
+         }
+         if(rest.length == 0) { return {"a":line1,"b":"","cut":false}; }
+         if(this.hz51StrW(rest, fs, face, ls) <= w2) { return {"a":line1,"b":rest,"cut":false}; }
+         return {"a":line1,"b":this.hz51Ellip(rest, w2, fs, face, ls),"cut":true};
+      }
+      // Purpose: when the hovered extended-slot name was ellipsized, append the
+      // full name to Setting Details. Measured on this F11 redraw only, through
+      // hz51QmName. Inputs: the row's details text. Outputs: that text, plus
+      // the full name when the tile cut it. Author: Moragar. Last modified: 2026-11-28.
+      private function hz51QmDetail(help:String) : String
+      {
+         var hv:String = this.hzSetHover != null ? String(this.hzSetHover) : "";
+         if(hv.length < 4 || hv.substr(0, 3) != "qmk") { return help; }
+         var sn:int = int(hv.substr(3));
+         if(sn < 13 || sn > 24) { return help; }
+         var nm:String = "";
+         if(this.hzQmItem != null && this.hzQmItem[String(sn)] != null) { nm = String(this.hzQmItem[String(sn)]); }
+         if(nm.length == 0) { return help; }
+         var box:Object = this.hz51ListBox();
+         var innerW:Number = Number(box.r) - Number(box.x);
+         var per:int = this.hz51QmPer();
+         var tw:Number = (innerW - 20 - (per - 1) * HZ51_QM_GAP) / per;
+         if(tw < 72) { tw = 72; }
+         var fit:Object = this.hz51QmName(nm, tw - 34, tw - 16, 9, "rg", 0.2);
+         if(fit == null || !fit.cut) { return help; }
+         if(help == null) { help = ""; }
+         return help + "\n\n" + this.hzLt("SLOT") + " " + sn + "\n" + nm;
       }
       // Purpose: F11 header: title left, search centered, Compact + Arrange on
       // the right. The same boxes on every tab. Arrange is as wide as the
@@ -961,11 +1063,12 @@
             case "ShowTarget": return "Horizon's card for the activate prompt and item hover (name, keys, value). Off uses the game's prompt exactly, including the game's name bar and key boxes. Turn this off if you want the original look. Turn it on for Horizon's target card.";
             case "NameHover": return "Compact is one line: icon, name, and key. Full is the taller card.";
             case "HoverScale": return "Size of activate prompts, loose-item cards, compare cards, and enemy tags.";
-            case "TargetAnchor": return "Where hover cards sit. Crosshair keeps them by the reticle. Follow target sits them next to the object on screen.";
+            case "TargetAnchor": return "Where hover cards sit. Crosshair keeps them by the reticle. Follow target sits them next to the object on screen. Line end sits them on the point where the game's leader line ends, the same place every time.";
             case "TargetShowValue": return "Shows value and weight on the item hover card and on the selected container row.";
             case "ContainerScale": return "Size of the full container item list.";
             case "ContainerOpacity": return "How solid the container list and crosshair item cards are. This is separate from HUD card opacity.";
             case "ObjectRing": return "The ring and line the game draws around the object you look at. Off never shows it. Containers only shows it on a container list. Vanilla is the game's own drawing.";
+            case "ObjectRingColor": return "Color of the game's object ring and its leader line. Vanilla keeps the game's color. Accent paints both with the HUD accent color. The color is applied when you change this, or when the ring appears. It is not repainted every frame.";
             case "VehicleExitPill": return "While you are in a vehicle, the hold-to-exit prompt is a Horizon pill. Off uses the game's prompt. Move it in Arrange Cards.";
             case "QuickMenuHorizon": return "The game's quick menu (favorites cross) as Horizon cards in your colors and font. Off is the game's look. This switch is the enable. Turn it on if you want the Horizon favorites menu. Turn it off to keep the original cross. Extended Mode stays muted until this is on.";
             case "QuickMenuExtended": return "Off is the game's 12-slot T. On is up to 24 slots. Paused if another favorites add-on is installed; saved On/Off is kept. Slots 1-12 still use the game's own favorite keys. Turn this on after Horizon Style if you want extra slots and key chips.";
@@ -1426,7 +1529,7 @@
          var keys:Array = [];
          if(id == "sta") { keys = ["ShowVitals","VitalsRule","VitalsScale","VitalsLayout","VitalsBars","AutoCenterVitals","RegenSliver","ShowJetpack","JetpackRule","JetpackScale","ShowAfflictions","AfflictionsRule","AfflictionsScale","AfflictionLayout","HazardStatus","HazardScale","HazardCompact","EdgePulse"]; }
          else if(id == "com") { keys = ["ShowAmmo","AmmoRule","EquipmentScale","EquipmentCompact","EquipmentExtras","EnemyBar","EnemyScale","StealthMeter","StealthScale"]; }
-         else if(id == "int") { keys = ["ShowTarget","NameHover","HoverScale","TargetAnchor","TargetShowValue","ContainerScale","ContainerOpacity","ObjectRing","VehicleExitPill"]; }
+         else if(id == "int") { keys = ["ShowTarget","NameHover","HoverScale","TargetAnchor","TargetShowValue","ContainerScale","ContainerOpacity","ObjectRing","ObjectRingColor","VehicleExitPill"]; }
          else { return []; }
          var picked:Array = [];
          try { picked = this.hz51Pick(this.hz34CardRows(), keys); } catch(ePick:Error) { this.hz51FbLog("ePick", id, ePick); picked = []; }
@@ -1450,6 +1553,11 @@
             picked.push({"k":"DamageNumbers","l":"DAMAGE NUMBERS","t":"b"});
             picked.push({"k":"DirectionRing","l":"DAMAGE DIRECTION RING","t":"b"});
             try { this.hz42ScRows(picked); } catch(eScFb:Error) { this.hz51FbLog("eSc", id, eScFb); }
+         }
+         if(id == "int")
+         {
+            var haveInt:Object = this.hz51ByKey(picked);
+            if(haveInt["ObjectRingColor"] == undefined) { picked.push({"k":"ObjectRingColor","l":"OBJECT RING COLOR","t":"r","opts":["VANILLA","ACCENT"],"h":"OBJECT HIGHLIGHT"}); }
          }
          return picked;
       }
@@ -1570,12 +1678,13 @@
             this.hz51AddCard(rows,"ShowTarget","TARGET CARD","TARGET & HOVER","",null,"","", [
                {"k":"NameHover","l":"NAME HOVER","t":"r","opts":["COMPACT","FULL"],"ids":[0,1],"sub":true},
                {"k":"HoverScale","l":"HOVER SIZE","t":"z","sub":true},
-               {"k":"TargetAnchor","l":"ANCHOR","t":"r","opts":["CROSSHAIR","FOLLOW TARGET"],"sub":true},
+               {"k":"TargetAnchor","l":"ANCHOR","t":"r","opts":["CROSSHAIR","FOLLOW TARGET","LINE END"],"sub":true},
                {"k":"TargetShowValue","l":"ITEM VALUE / WEIGHT","t":"b","sub":true}
             ]);
             rows.push({"k":"ContainerScale","l":"LIST SIZE","t":"z","h":"CONTAINER"});
             rows.push({"k":"ContainerOpacity","l":"CONTAINER / CROSSHAIR CARD OPACITY","t":"n","mn":0.2,"mx":1.6,"st":0.05,"sub":true});
             rows.push({"k":"ObjectRing","l":"OBJECT RING / LEADER LINE","t":"r","opts":["OFF","CONTAINERS ONLY","VANILLA"],"h":"OBJECT HIGHLIGHT"});
+            rows.push({"k":"ObjectRingColor","l":"OBJECT RING COLOR","t":"r","opts":["VANILLA","ACCENT"],"sub":true});
             rows.push({"k":"VehicleExitPill","l":"HORIZON EXIT PILL","t":"b","h":"VEHICLE"});
             return rows;
          }

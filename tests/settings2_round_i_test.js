@@ -185,7 +185,7 @@ function pvKind(k) {
 	if (k.indexOf("Crosshair") == 0 || k == "HitMarkers" || k == "DamageNumbers" || k == "DirectionRing" || k.indexOf("Scope") == 0) return "crosshair";
 	if (k == "ShowCompass" || k.indexOf("Compass") == 0 || k == "CompassMarkers" || k == "ShowFollowers" || k == "FollowerColor" || k == "ShowLocations" || k == "ShowShip" || k == "ShowEnemies" || k == "ShowPlayerMarker") return "compass";
 	if (k == "ShowQuests" || k.indexOf("Quests") == 0) return "quests";
-	if (k == "ShowTarget" || k == "NameHover" || k == "HoverScale" || k == "TargetAnchor" || k == "TargetShowValue" || k == "ContainerScale" || k == "ContainerOpacity" || k == "ObjectRing") return "target";
+	if (k == "ShowTarget" || k == "NameHover" || k == "HoverScale" || k == "TargetAnchor" || k == "TargetShowValue" || k == "ContainerScale" || k == "ContainerOpacity" || k == "ObjectRing" || k == "ObjectRingColor") return "target";
 	if (k == "VehicleExitPill") return "vehicle";
 	if (k.indexOf("QuickMenu") == 0) return "qm";
 	if (k.indexOf("XpToast") == 0) return "xp";
