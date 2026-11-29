@@ -2,7 +2,7 @@
 // Run: node tests/afflictions_p0_test.js
 // The production AS bodies (hzAfSetPers, hzAfIsPos, hzAfSync, hzJoinEffects, hz27OnPersAlerts, hz27PersMerge) run
 // here as JavaScript. The same scenarios also run on the 591d340 bodies (git show), which must show each old bug.
-// Author: Moragar. Last modified: 2026-11-14 (scope pins follow the hazard card commit).
+// Author: Moragar. Last modified: 2026-11-28 (the ring-paint exclusion is by function location).
 "use strict";
 
 const fs = require("fs");
@@ -309,10 +309,32 @@ if (base) {
 	const censusWalk = (() => { const i = as.indexOf("private function hzCensusWalk("); if (i < 0) return new Set(); const j = as.indexOf("\n      }\n", i); return new Set(as.slice(i, j).split("\n")); })();
 	// 2026-11-28: hzRingPaint reads the ring clip once, when the ring is shown,
 	// to see if the vanilla shape was recreated. That is not an affliction tick.
-	// The ban still applies to every other line added since 591d340.
-	const ringPaint = fnText(as, "hzRingPaint");
-	const ringLines = new Set(ringPaint && ringPaint.body ? ringPaint.body.split("\n") : []);
-	const addedText = (() => { const A = as.split("\n"), B = new Set(base.split("\n")); return A.filter((l) => !B.has(l) && !censusWalk.has(l) && !ringLines.has(l)).join("\n"); })();
+	// Skip only lines whose start offset sits inside that function. A later
+	// added line that says getChildAt is still banned, even when its text
+	// matches a line inside the painter. The ban still applies to every other
+	// line added since 591d340.
+	const ringAt = (() => {
+		const i = as.indexOf("private function hzRingPaint(");
+		if (i < 0) return null;
+		const brace = as.indexOf("{", i);
+		let depth = 0;
+		for (let p = brace; p < as.length; p++) {
+			if (as[p] === "{") depth++;
+			else if (as[p] === "}") { depth--; if (depth === 0) return { start: i, end: p + 1 }; }
+		}
+		return null;
+	})();
+	const addedText = (() => {
+		const A = as.split("\n"), B = new Set(base.split("\n"));
+		let pos = 0;
+		const kept = [];
+		for (const l of A) {
+			const inside = ringAt && pos >= ringAt.start && pos < ringAt.end;
+			if (!B.has(l) && !censusWalk.has(l) && !inside) kept.push(l);
+			pos += l.length + 1;
+		}
+		return kept.join("\n");
+	})();
 	expect(!/addEventListener|enterFrame|ENTER_FRAME|new Timer|setInterval|setTimeout|getChildByName|getChildAt/.test(addedText), "scope: no new listeners, timers, frame handlers or tree lookups in the added lines (" + added + " chars)");
 	expect(!/hzFrameN\s*%/.test(addedText), "scope: no new frame-count polling in the added lines");
 }

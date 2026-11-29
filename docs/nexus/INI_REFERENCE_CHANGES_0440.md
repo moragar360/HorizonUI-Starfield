@@ -1,8 +1,8 @@
 # Advanced INI Configuration Reference v0.44.0.0: changes against HorizonUI.default.ini
 
-Compared the article text (the 0.44.0.0 `HorizonUI.default.ini` that still says TargetAnchor is only 0 crosshair and 1 follow the target, has no `ObjectRingColor` key, and keeps `ObjectRing=0` with the comment "0 off, 1 container lists only, 2 vanilla") with `HorizonUI.default.ini` at `2f25c4c`.
+Compared the article text (the 0.44.0.0 `HorizonUI.default.ini` that still says TargetAnchor is only 0 crosshair and 1 follow the target, has no `ObjectRingColor` key, and keeps `ObjectRing=0` with the comment "0 off, 1 container lists only, 2 vanilla") with `HorizonUI.default.ini`. The first comparison was commit `2f25c4c`. Later commits added `ObjectRingCustomColor`.
 
-Two sections differ. No key was removed, renamed, or given a new default. `HorizonUI.default.ini` already documents TargetAnchor value 2 and ObjectRingColor. No comment was added in this pass.
+`[Cards]` and `[Style]` differ from that article text. No key was removed or renamed. `TargetAnchor` and `ObjectRingColor` keep the defaults they already had (`0` and `0`). `ObjectRingCustomColor` is new, and its default is empty. Scanner name wrap and the Equipment "Weapon drawn only" reticle rule are behavior, not new keys. They are listed at the end so the article does not grow a setting for them.
 
 ## Unchanged sections
 
@@ -80,9 +80,11 @@ QuestsWrap=1
 
 ## [Style]
 
-Key added. Default `ObjectRingColor=0`. Nothing else in the section changed, including the ObjectRing comment and `ObjectRing=0`.
+`ObjectRingColor` was already in the file at `2f25c4c`, default `0`. `ObjectRingCustomColor` was added after that comparison. The ObjectRing comment and `ObjectRing=0` are unchanged.
 
 `ObjectRingColor`: 0 is vanilla (the game's own color, the default). 1 is the live HUD accent. The values after 1 are the Accent Color swatches in that same order, Custom last (2 through 15). Applied when the value changes or when the ring appears, not every frame.
+
+`ObjectRingCustomColor`: the `#RRGGBB` used only when that Custom swatch is selected. Same six-digit check as `AccentHex`. Empty after trim means none: Custom uses the built-in accent, not `AccentHex`, and a later empty re-read clears a color that was already saved. An invalid non-empty value such as `#GG0000` keeps the last good color. Applied when the value changes or when the ring appears, not every frame.
 
 Replace the article's [Style] block with:
 
@@ -153,8 +155,16 @@ CrosshairStyle=1
 ObjectRing=0
 ; Object ring color: 0 vanilla (the game's own color, default), 1 the HUD accent, then the Accent Color swatches in that same order, Custom last. Applied when this changes or when the ring appears, not every frame
 ObjectRingColor=0
+; Object ring custom color, used only when ObjectRingColor is Custom. Same six-digit check as AccentHex, e.g. ObjectRingCustomColor=#FF8800. Leave empty for none (Custom then uses the built-in accent, not AccentHex). An empty value clears a color that was already saved. A bad value such as #GG0000 keeps the last good color. Applied when this changes or when the ring appears, not every frame
+ObjectRingCustomColor=
 ; Card titles: 0 CAPS + letter-spaced, 1 Title Case with tight spacing
 HeaderStyle=0
 ; Hard 1px text shadow (no blur). 0 = off (sharpest, default), 1 = on (helps over bright scenery)
 TextShadow=0
 [/code]
+
+## Behavior that is not a new key
+
+**Scanner names wrap.** POI marker names, fauna and flora world tags, full planet names, full Signals rows, and bioscan biome lines wrap at the same size. The extra height is measured on the pooled text field (`numLines` and `textHeight`) when that card's content changes. Extra lines grow the card down. Compact strips, resource chips, social rows, and hint labels stay one line. No scratch clip and no per-frame measure.
+
+**Equipment "Weapon drawn only".** The existing rule (value 3) shows the card when a weapon reticle is up (rifle, pistol, shotgun, laser, cutter), even if the HUD crosshair is off. Unarmed and fists stay hidden. When the plugin has reported drawn or holstered, that report decides. Otherwise the last reticle type the crosshair event already delivered decides. There is no weapon poll and no new INI key.

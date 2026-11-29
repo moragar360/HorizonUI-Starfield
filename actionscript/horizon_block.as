@@ -600,6 +600,22 @@
          return isNaN(n) ? -1 : int(n);
       }
 
+      // Purpose: store ObjectRingCustomColor. Empty after trim clears to -1,
+      // so Custom uses the built-in accent. That matches an empty AccentHex
+      // and the documented "empty means none". A valid six-digit color is
+      // stored. Any other non-empty value, such as #GG0000, keeps the last
+      // good color. INI load, Apply, Restore, and Undo all call this.
+      // Inputs: the raw value. Outputs: none. Does not read AccentHex.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hzObjRingHexTake(v:String) : void
+      {
+         if(v == null) { v = ""; }
+         var t:String = v.replace(/^\s+|\s+$/g,"");
+         if(t.length == 0) { this.hzObjRingHex = -1; return; }
+         var n:int = this.hzParseHex(t);
+         if(n >= 0) { this.hzObjRingHex = n; }
+      }
+
       private function hzHex(c:int) : String
       {
          var h:String = uint(c).toString(16).toUpperCase();
@@ -3152,10 +3168,7 @@
                   break;
                case "targetanchor": if(!isNaN(nv)) { this.hzTgAnchor = Math.max(0,Math.min(2,int(nv))); } break;
                case "objectringcolor": if(!isNaN(nv)) { this.hzObjRingCol = Math.max(0,Math.min(this.hzRingMax(),int(nv))); } break;
-               case "objectringcustomcolor":
-                  var orh:int = this.hzParseHex(v);
-                  if(orh >= 0) { this.hzObjRingHex = orh; }
-                  break;
+               case "objectringcustomcolor": this.hzObjRingHexTake(v); break;
                case "targetshowvalue": this.hzTgShowValue = bv; break;
                case "compact": this.hzCompact = bv; break;
                case "debug": this.hzDebug = bv; this.hzDbgShow(); this.hzDbgEnvSub(); break;
@@ -11429,11 +11442,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          if(p.TargetAnchor != undefined) { this.hzTgAnchor = Math.max(0,Math.min(2,int(p.TargetAnchor))); }
          if(p.ObjectRingColor != undefined && !isNaN(Number(p.ObjectRingColor))) { this.hzObjRingCol = Math.max(0,Math.min(this.hzRingMax(),int(p.ObjectRingColor))); }
-         if(p.ObjectRingCustomColor != undefined)
-         {
-            var orhx:int = this.hzParseHex(String(p.ObjectRingCustomColor));
-            if(orhx >= 0) { this.hzObjRingHex = orhx; }
-         }
+         if(p.ObjectRingCustomColor != undefined) { this.hzObjRingHexTake(String(p.ObjectRingCustomColor)); }
          if(p.TargetShowValue != undefined) { this.hzTgShowValue = Boolean(p.TargetShowValue); }
          this.hzTgDirty = true;
          if(p.TimeDisplay != undefined && this.hzTimeDisplay != int(p.TimeDisplay)) { this.hzTimeDisplay = Math.max(0,Math.min(3,int(p.TimeDisplay))); this.hzPpLayout(); }
@@ -11662,7 +11671,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("ObjectRing=" + int(p.ObjectRing));
          a.push("; Object ring color: 0 vanilla (the game's own color, default), 1 the HUD accent, then the Accent Color swatches in that same order, Custom last. Applied when this changes or when the ring appears, not every frame");
          a.push("ObjectRingColor=" + int(p.ObjectRingColor != undefined ? p.ObjectRingColor : this.hzObjRingCol));
-         a.push("; Object ring custom color, used only when ObjectRingColor is Custom. Same six-digit check as AccentHex, e.g. ObjectRingCustomColor=#FF8800. Leave empty for none (Custom then uses the built-in accent, not AccentHex). Applied when this changes or when the ring appears, not every frame");
+         a.push("; Object ring custom color, used only when ObjectRingColor is Custom. Same six-digit check as AccentHex, e.g. ObjectRingCustomColor=#FF8800. Leave empty for none (Custom then uses the built-in accent, not AccentHex). An empty value clears a color that was already saved. A bad value such as #GG0000 keeps the last good color. Applied when this changes or when the ring appears, not every frame");
          a.push("ObjectRingCustomColor=" + (this.hzObjRingHex >= 0 ? this.hzHex(this.hzObjRingHex) : ""));
          a.push("; Card titles: 0 CAPS + letter-spaced, 1 Title Case with tight spacing");
          a.push("HeaderStyle=" + int(p.HeaderStyle));

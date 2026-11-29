@@ -351,6 +351,8 @@ expect(/middle of its left side/.test(plan) && /ContainerLineAnchor/.test(plan) 
 	"section 13 records the side attach, that only Line End uses it, and that the other anchors hide the line");
 expect(/Accent Color swatch/.test(plan) && /only when the color or the shape changes/.test(plan),
 	"section 13 records the ring swatches as the same change-only tint write");
+expect(/pooled text field/.test(plan) && /numLines/.test(plan) && /Weapon drawn only/.test(plan) && /no weapon poll/.test(plan) && /ObjectRingCustomColor/.test(plan) && /#GG0000/.test(plan),
+	"section 13 records the pooled scanner wrap, the reticle weapon-drawn rule, and that an empty ring hex clears while an invalid one keeps the last good color");
 
 const accentLine = (as.match(/private static const HZ_ACCENTS:Array = (\[[^\]]+\]);/) || [])[1];
 expect(!!accentLine, "the accent palette constant is present");
@@ -394,6 +396,26 @@ expect(/case "objectringcolor":[^\n]*hzRingMax\(\)/.test(as) && /ObjectRingColor
 const paint = fnText(as, "hzRingPaint").body;
 expect(/hzRingTint\(this\.hzObjRingCol\)/.test(paint) && /hzRingTintKey/.test(paint) && !/ENTER_FRAME|setInterval/.test(paint),
 	"the ring tint is still one write when the color or the shape changes");
+// 2026-11-28 review: an empty ObjectRingCustomColor must clear a color that
+// was already accepted. #GG0000 is non-empty and invalid, so it keeps it.
+// INI load and hzSetLive (Apply, Restore, Undo) both call hzObjRingHexTake.
+host.hzParseHex = compile(as, "hzParseHex");
+host.hzObjRingHexTake = compile(as, "hzObjRingHexTake");
+host.hzObjRingHex = -1;
+host.hzObjRingHexTake("#FF8800");
+expect(host.hzObjRingHex === 0xFF8800, "ObjectRingCustomColor accepts #FF8800");
+host.hzObjRingHexTake("");
+expect(host.hzObjRingHex === -1, "re-reading an empty ObjectRingCustomColor clears the accepted color");
+host.hzObjRingHexTake("#FF8800");
+host.hzObjRingHexTake("   ");
+expect(host.hzObjRingHex === -1, "whitespace-only ObjectRingCustomColor also clears");
+host.hzObjRingHexTake("#FF8800");
+host.hzObjRingHexTake("#GG0000");
+expect(host.hzObjRingHex === 0xFF8800, "#GG0000 keeps the last good ObjectRingCustomColor");
+expect(/case "objectringcustomcolor": this\.hzObjRingHexTake\(v\);/.test(as),
+	"an INI re-read of ObjectRingCustomColor uses the clear-on-empty helper");
+expect(/ObjectRingCustomColor != undefined\) \{ this\.hzObjRingHexTake\(String\(p\.ObjectRingCustomColor\)\); \}/.test(as),
+	"Apply, Restore, and Undo re-read ObjectRingCustomColor through the same helper");
 const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
 const oldOnly = "Accent paints both";
 	for (const code of langs) {

@@ -14,7 +14,8 @@
 // Crosshair and Follow Target keep their own points. When the vanilla circle is showing for those two, the leader line is hidden so it does not end away from the card. ObjectRingColor 0 is vanilla, 1 is the HUD accent.
 // Values after 1 are the Accent Color swatches in that same order, with Custom last.
 // ObjectRingCustomColor is the #RRGGBB used when that Custom swatch is selected.
-// Empty leaves the built-in accent on the Custom slot and does not read AccentHex.
+// Empty after trim clears a color that was already accepted (built-in accent, not AccentHex).
+// An invalid value such as #GG0000 keeps the last good color.
 // The ring is recolored when the choice or the hex changes, or when the ring appears, not every frame.
 // 2026-11-25: TESTONLY 0.43.5.0 on test/0.43.5-all (Quick Menu, message card, scanner). File, product, movie stamps, F11 header, default.ini and
 // preset Version read 0.43.5.0. The settings schema is 0.43.5.0 because of SCAN REACH (presets saved before show "Made for an older version"; every
