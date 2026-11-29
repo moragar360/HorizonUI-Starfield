@@ -79,6 +79,7 @@
       private static const HZ51_QM_GAP:Number = 8;
       private static const HZ51_QM_WARN:Number = 44;
       private static const HZ51_QM_CLASH:uint = 0xF2A03A;
+      private static const HZ51_QM_NMG:Number = 8;     // gap between the 14px item box and the name
       private static const HZ51_MOD_GAP:Number = 10;    // space under a module banner / between module cards
       private static const HZ51_PERF_NAMES:Array = ["BASELINE","HOVER SKIP","FIXTURE","FULL PIPELINE","SAME TARGET","RAPID TARGETS","SCANNER","BACKGROUND HUD"];
 
@@ -333,6 +334,20 @@
          if(this.hz51StrW(rest, fs, face, ls) <= w2) { return {"a":line1,"b":rest,"cut":false}; }
          return {"a":line1,"b":this.hz51Ellip(rest, w2, fs, face, ls),"cut":true};
       }
+      // Purpose: where the extended-slot name sits beside the 14px item box.
+      // The box is at the 8px tile inset. HZ51_QM_NMG is the gap before line 1.
+      // Line 2 is the full inner width under the box. Both stop 8px before the
+      // tile edge, which is also the key chip's right edge, so the wrap and
+      // the field are the same width and the name cannot overlap the chip.
+      // Inputs: tile width, two-line tile. Outputs: {x, w1, w2}. w2 is 0 on
+      // a one-line tile. Author: Moragar. Last modified: 2026-11-28.
+      private function hz51QmNameBox(tw:Number, two:Boolean) : Object
+      {
+         var x:Number = 8 + 14 + HZ51_QM_NMG;
+         var w1:Number = tw - x - 8;
+         if(w1 < 8) { w1 = 8; }
+         return {"x":x,"w1":w1,"w2":two ? tw - 16 : 0};
+      }
       // Purpose: when the hovered extended-slot name was ellipsized, append the
       // full name to Setting Details. Measured on this F11 redraw only, through
       // hz51QmName. Inputs: the row's details text. Outputs: that text, plus
@@ -351,8 +366,8 @@
          var per:int = this.hz51QmCols(innerW);
          var tw:Number = (innerW - 20 - (per - 1) * HZ51_QM_GAP) / per;
          if(tw < 72) { tw = 72; }
-         var nameW2:Number = this.hz51QmTileH(this.hz51QmKgDis()) >= HZ51_QM_TH2 ? tw - 16 : 0;
-         var fit:Object = this.hz51QmName(nm, tw - 34, nameW2, 9, "rg", 0.2);
+         var nb:Object = this.hz51QmNameBox(tw, this.hz51QmTileH(this.hz51QmKgDis()) >= HZ51_QM_TH2);
+         var fit:Object = this.hz51QmName(nm, nb.w1, nb.w2, 9, "rg", 0.2);
          if(fit == null || !fit.cut) { return help; }
          if(help == null) { help = ""; }
          return help + "\n\n" + this.hzLt("SLOT") + " " + sn + "\n" + nm;

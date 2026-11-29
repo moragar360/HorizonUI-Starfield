@@ -104,7 +104,7 @@ while ((cm = constRe.exec(as))) {
 	const raw = cm[3].trim();
 	if (/^-?\d/.test(raw) || raw.indexOf("0x") === 0) host[cm[1]] = Number(raw);
 }
-const live = ["hz51QmWell", "hz51QmCols", "hz51QmPer", "hz51QmCount", "hz51QmKgDis", "hz51QmBody", "hz51QmTileH", "hz51QmOver", "hz51QmStep", "hz51QmScrollExtra", "hz51QmGridH", "hz51ListBox", "hz51ItemH", "hz51GroupH", "hz51DrawQmGrid", "hz51DrawList", "hzSetRowH", "hzSetFollow", "hzSetWheel", "hzSetScrollBy", "hz51Quick", "hz51ModRow"];
+const live = ["hz51QmWell", "hz51QmCols", "hz51QmPer", "hz51QmCount", "hz51QmKgDis", "hz51QmBody", "hz51QmTileH", "hz51QmOver", "hz51QmStep", "hz51QmScrollExtra", "hz51QmGridH", "hz51ListBox", "hz51ItemH", "hz51GroupH", "hz51DrawQmGrid", "hz51DrawList", "hzSetRowH", "hzSetFollow", "hzSetWheel", "hzSetScrollBy", "hz51Quick", "hz51ModRow", "hz51QmNameBox"];
 for (const name of live) host[name] = compile(as, name);
 
 function field() {
@@ -266,6 +266,10 @@ const name1 = fieldBox(26, 9);
 const clash1 = fieldBox(6, 8);
 const chip1 = TH1 - 22 - 8;
 expect(clash1.bot <= name1.top && name1.bot <= chip1, "on a one-line tile, CLASH stays on the slot row and the name stays above the chip");
+const nameBox = host.hz51QmNameBox(120, true);
+const nameOne = host.hz51QmNameBox(120, false);
+expect(host.HZ51_QM_NMG === 8 && nameBox.x === 30 && nameBox.w1 === 82 && nameBox.w2 === 104, "the name starts 8px after the 14px item box");
+expect(nameBox.x + nameBox.w1 === 112 && 8 + nameBox.w2 === 112 && nameOne.w1 === nameBox.w1 && nameOne.w2 === 0, "both lines stop 8px before the tile edge, and a short tile has no second line");
 const grid = fnText(as, "hz51DrawQmGrid").body;
 expect(/yy \+ 64/.test(grid) && !/yy \+ 52/.test(grid), "the grid no longer draws CLASH on the second name line");
 expect(/tw < 72/.test(grid) && /hz51QmCols\(innerW\)/.test(grid), "tiles keep the 72px floor and use the fitted column count");

@@ -5096,6 +5096,7 @@
       private static const HZ51_QM_GAP:Number = 8;
       private static const HZ51_QM_WARN:Number = 44;
       private static const HZ51_QM_CLASH:uint = 0xF2A03A;
+      private static const HZ51_QM_NMG:Number = 8;     // gap between the 14px item box and the name
       private static const HZ51_MOD_GAP:Number = 10;    // space under a module banner / between module cards
       private static const HZ51_PERF_NAMES:Array = ["BASELINE","HOVER SKIP","FIXTURE","FULL PIPELINE","SAME TARGET","RAPID TARGETS","SCANNER","BACKGROUND HUD"];
 
@@ -5350,6 +5351,20 @@
          if(this.hz51StrW(rest, fs, face, ls) <= w2) { return {"a":line1,"b":rest,"cut":false}; }
          return {"a":line1,"b":this.hz51Ellip(rest, w2, fs, face, ls),"cut":true};
       }
+      // Purpose: where the extended-slot name sits beside the 14px item box.
+      // The box is at the 8px tile inset. HZ51_QM_NMG is the gap before line 1.
+      // Line 2 is the full inner width under the box. Both stop 8px before the
+      // tile edge, which is also the key chip's right edge, so the wrap and
+      // the field are the same width and the name cannot overlap the chip.
+      // Inputs: tile width, two-line tile. Outputs: {x, w1, w2}. w2 is 0 on
+      // a one-line tile. Author: Moragar. Last modified: 2026-11-28.
+      private function hz51QmNameBox(tw:Number, two:Boolean) : Object
+      {
+         var x:Number = 8 + 14 + HZ51_QM_NMG;
+         var w1:Number = tw - x - 8;
+         if(w1 < 8) { w1 = 8; }
+         return {"x":x,"w1":w1,"w2":two ? tw - 16 : 0};
+      }
       // Purpose: when the hovered extended-slot name was ellipsized, append the
       // full name to Setting Details. Measured on this F11 redraw only, through
       // hz51QmName. Inputs: the row's details text. Outputs: that text, plus
@@ -5368,8 +5383,8 @@
          var per:int = this.hz51QmCols(innerW);
          var tw:Number = (innerW - 20 - (per - 1) * HZ51_QM_GAP) / per;
          if(tw < 72) { tw = 72; }
-         var nameW2:Number = this.hz51QmTileH(this.hz51QmKgDis()) >= HZ51_QM_TH2 ? tw - 16 : 0;
-         var fit:Object = this.hz51QmName(nm, tw - 34, nameW2, 9, "rg", 0.2);
+         var nb:Object = this.hz51QmNameBox(tw, this.hz51QmTileH(this.hz51QmKgDis()) >= HZ51_QM_TH2);
+         var fit:Object = this.hz51QmName(nm, nb.w1, nb.w2, 9, "rg", 0.2);
          if(fit == null || !fit.cut) { return help; }
          if(help == null) { help = ""; }
          return help + "\n\n" + this.hzLt("SLOT") + " " + sn + "\n" + nm;
@@ -8350,10 +8365,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             // Details when cut. CLASH sits below line 2 on the tall tile, and
             // on the slot row (only when it fits) on the short tile, so it
             // never covers the name.
-            var nmFit:Object = this.hz51QmName(item, tw - 34, two ? (tw - 16) : 0, 9, "rg", 0.2);
+            var nb:Object = this.hz51QmNameBox(tw, two);
+            var nmFit:Object = this.hz51QmName(item, nb.w1, nb.w2, 9, "rg", 0.2);
             var nameY:Number = two ? 22 : 26;
-            this.hz51T(b,String(nmFit.a),xx + 26,yy + nameY,tw - 34,9,"rg",uint(T.mut),0.2);
-            if(two && String(nmFit.b).length > 0) { this.hz51T(b,String(nmFit.b),xx + 8,yy + 38,tw - 16,9,"rg",uint(T.mut),0.2); }
+            this.hz51T(b,String(nmFit.a),xx + nb.x,yy + nameY,nb.w1,9,"rg",uint(T.mut),0.2);
+            if(two && String(nmFit.b).length > 0) { this.hz51T(b,String(nmFit.b),xx + 8,yy + 38,nb.w2,9,"rg",uint(T.mut),0.2); }
             var chipH:Number = 22;
             var chipY:Number = yy + th - chipH - 8;
             var chipW:Number = tw - 16;

@@ -942,10 +942,11 @@
             // Details when cut. CLASH sits below line 2 on the tall tile, and
             // on the slot row (only when it fits) on the short tile, so it
             // never covers the name.
-            var nmFit:Object = this.hz51QmName(item, tw - 34, two ? (tw - 16) : 0, 9, "rg", 0.2);
+            var nb:Object = this.hz51QmNameBox(tw, two);
+            var nmFit:Object = this.hz51QmName(item, nb.w1, nb.w2, 9, "rg", 0.2);
             var nameY:Number = two ? 22 : 26;
-            this.hz51T(b,String(nmFit.a),xx + 26,yy + nameY,tw - 34,9,"rg",uint(T.mut),0.2);
-            if(two && String(nmFit.b).length > 0) { this.hz51T(b,String(nmFit.b),xx + 8,yy + 38,tw - 16,9,"rg",uint(T.mut),0.2); }
+            this.hz51T(b,String(nmFit.a),xx + nb.x,yy + nameY,nb.w1,9,"rg",uint(T.mut),0.2);
+            if(two && String(nmFit.b).length > 0) { this.hz51T(b,String(nmFit.b),xx + 8,yy + 38,nb.w2,9,"rg",uint(T.mut),0.2); }
             var chipH:Number = 22;
             var chipY:Number = yy + th - chipH - 8;
             var chipW:Number = tw - 16;
