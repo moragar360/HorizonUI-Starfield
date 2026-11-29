@@ -1,0 +1,290 @@
+[center][size=6][b][color=#FFD966]HORIZON UI[/color][/b][/size]
+[size=4]Language & Localization Guide[/size]
+[size=3]Version 0.44.0.0[/size]
+
+This guide is for Horizon UI 0.44.0.0. You do not need to edit an INI file. Open settings with [b]F11[/b] on the main HUD and pick a language.
+
+Written by Moragar.
+[/center]
+
+[size=5][color=#FFD966]Changing your language in-game[/color][/size]
+
+Press [b]F11[/b] on the main HUD (not while the scanner or a full-screen menu is open).
+
+[list]
+[*][b]SYSTEM[/b] tab, group [b]SESSION[/b], page [b]LANGUAGE / LOCALIZATION[/b] (subtitle: Detected language · Override).
+[*][b]GAME LANGUAGE[/b] is a gray button under the heading DETECTION. It shows the language Horizon read when the game started. You cannot change it here. It does not follow the override below.
+[*][b]HORIZON LANGUAGE[/b] is the dropdown under the heading OVERRIDE. That is the language Horizon uses for its own labels, Settings, and Quick Menu.
+[/list]
+
+Choose a language, then press [b]OK[/b]. The table reloads once and the menus update. You do not restart the game for a language change. [b]CANCEL[/b] drops the pick.
+
+Game item names and the game's own $ tokens stay in the game's language.
+
+The settings [i]key[/i] (F11 by default) is separate. Changing that key waits until the next launch. Language and font do not.
+
+[size=5][color=#FFD966]Supported language codes[/color][/size]
+
+These are the codes Horizon ships. [b]auto[/b] follows the game language detected at startup.
+
+[spoiler=Code, file, and native name]
+[code]
+code     file          name in the file          name in the dropdown
+auto     (follows)     -                         Auto (game)
+en       en.json       English                   English
+de       de.json       Deutsch                   Deutsch (German)
+fr       fr.json       Français                  Français (French)
+it       it.json       Italiano                  Italiano (Italian)
+es       es.json       Español (España)          Español (Spanish)
+es-mx    es-mx.json    Español (Latinoamérica)   Español (Latinoamérica)
+ja       ja.json       日本語                     Japanese
+pl       pl.json       Polski                    Polski (Polish)
+pt-br    pt-br.json    Português (Brasil)        Português (Brasil)
+zh-cn    zh-cn.json    简体中文                   Simplified Chinese
+[/code]
+[/spoiler]
+
+[b]Auto and Spanish.[/b] Starfield treats Steam "Spanish - Latin America" as Spanish ([b]es[/b]). Auto therefore loads [b]es.json[/b] (Spain). Latin American Spanish is a Horizon choice. Pick [b]Español (Latinoamérica)[/b], or set [b]Language=es-mx[/b]. There is no es-419.json. Typing [b]es-419[/b], [b]esmx[/b], [b]es_mx[/b], [b]latam[/b], [b]es-latam[/b], or [b]es_latam[/b] in the INI all mean [b]es-mx[/b].
+
+Other INI spellings Horizon accepts: [b]jp[/b] means ja, [b]ptbr[/b] means pt-br, and [b]zhhans[/b], [b]zh[/b], [b]zh-hans[/b], and [b]schinese[/b] mean zh-cn. A path, a drive letter, or [b]..[/b] in Language= is rejected and treated as [b]auto[/b].
+
+[size=5][color=#FFD966]Japanese and Simplified Chinese[/color][/size]
+
+Horizon does not ship a Japanese or Chinese font. Those faces belong to the game, and the game loads them only when Starfield itself is that language.
+
+While the game is another language:
+
+[list]
+[*]The row stays in the list so you can read the note.
+[*]It reads [b]Japanese (set the game to Japanese)[/b] or [b]Simplified Chinese (set the game to Chinese)[/b].
+[*]Clicking it does nothing.
+[*]A saved Japanese or Chinese pick still falls back to English for this session.
+[*]The INI keeps the pick you saved. It is not rewritten to English.
+[*]The font check is remembered for the whole session. Quit, set Starfield to Japanese or Simplified Chinese, and start the game again. Horizon then loads that file.
+[/list]
+
+When the game already is Japanese or Chinese, the row is a normal choice and the note is just [b]Japanese[/b] or [b]Simplified Chinese[/b].
+
+[size=5][color=#FFD966]Config and translation files[/color][/size]
+
+Settings and translations are different folders.
+
+[b]Settings[/b] (written by F11):
+
+[code]
+Data\Interface\HorizonUI\HorizonUI.user.ini
+Data\Interface\HorizonUI\HorizonUI.default.ini
+[/code]
+
+[b]HorizonUI.user.ini[/b] is yours. F11 writes only what differs from the defaults. Updates do not replace it. [b]HorizonUI.default.ini[/b] is the shipped defaults. Every update replaces it. Leave that file alone.
+
+[b]Translations[/b] (the ten language files, next to the plugin):
+
+[code]
+Data\SFSE\Plugins\HorizonUI\Localization\en.json
+Data\SFSE\Plugins\HorizonUI\Localization\de.json
+Data\SFSE\Plugins\HorizonUI\Localization\fr.json
+Data\SFSE\Plugins\HorizonUI\Localization\it.json
+Data\SFSE\Plugins\HorizonUI\Localization\es.json
+Data\SFSE\Plugins\HorizonUI\Localization\es-mx.json
+Data\SFSE\Plugins\HorizonUI\Localization\ja.json
+Data\SFSE\Plugins\HorizonUI\Localization\pl.json
+Data\SFSE\Plugins\HorizonUI\Localization\pt-br.json
+Data\SFSE\Plugins\HorizonUI\Localization\zh-cn.json
+[/code]
+
+There is no second, player-only translation folder. Edits belong in these files. An update that reinstalls the plugin replaces them. Copy a file you have edited before you update, then put it back.
+
+Vortex uses the FOMOD installer. The language files come with the required Core plugin, under [b]Data\SFSE\Plugins\HorizonUI\Localization[/b]. The optional Horizon Font module installs [b]Interface\fonts_horizon.swf[/b] and [b]Interface\fontconfig_en.txt[/b]. That module is what unlocks Exo 2, Saira, Orbitron, Titillium Web, and Roboto.
+
+[size=5][color=#FFD966]Selecting language through the INI[/color][/size]
+
+F11 writes the same keys. Use this only if you want to set them by hand. Edit [b]HorizonUI.user.ini[/b], not the default file.
+
+[code]
+[General]
+Language=auto
+
+[Style]
+FontFace=1
+Font=Exo2
+[/code]
+
+[b]Language[/b] is [b]auto[/b], or one code from the table above. [b]es[/b] is Spain. [b]es-mx[/b] is Latin America. [b]es-419[/b] is accepted and means [b]es-mx[/b].
+
+[b]FontFace[/b] and [b]Font[/b] are one dropdown in the menu, stored as two keys:
+
+[list]
+[*][b]FontFace=0[/b] is Game font. [b]Font=[/b] is left as the last Horizon family.
+[*][b]FontFace=1[/b] uses [b]Font=[/b]: [b]Exo2[/b] (default), [b]Saira[/b], [b]Orbitron[/b], or [b]Titillium[/b].
+[*][b]FontFace=2[/b] is Roboto.
+[*][b]FontFace=3[/b] is Game font (semibold).
+[/list]
+
+An unknown [b]Font=[/b] is treated as Exo 2. The default look is [b]FontFace=1[/b] and [b]Font=Exo2[/b].
+
+[size=5][color=#FFD966]Editing JSON[/color][/size]
+
+Each file is UTF-8. The [b]key[/b] (the name on the left) stays English and must match [b]en.json[/b]. You translate the [b]value[/b] (the text on the right).
+
+[code]
+"header": "Quick Menu"
+[/code]
+
+in [b]en.json[/b], under [b]qm[/b], is this in [b]es.json[/b]:
+
+[code]
+"header": "Menú rápido"
+[/code]
+
+The dotted name of that line is [b]qm.header[/b]. Keep every key. A missing key, or a value that is an empty string, shows the English text (for Latin American Spanish, the Spain line first, then English).
+
+[size=5][color=#FFD966]JSON groups[/color][/size]
+
+The shipped files use these top-level groups:
+
+[list]
+[*][b]_meta[/b] is file information for translators. Horizon does not load it.
+[*][b]settings[/b] is the F11 window: tabs, buttons, page names, and setting text.
+[*][b]hud[/b] is the HUD cards.
+[*][b]qm[/b] is the Quick Menu.
+[*][b]card[/b] is short card labels.
+[*][b]comms[/b] is subtitles and the speaker card.
+[*][b]dlg[/b] is the dialogue menu.
+[*][b]ui[/b] is shared interface lines.
+[*][b]scan[/b] is the hand scanner.
+[*][b]scope[/b] is the scope prompt.
+[*][b]dll[/b] is a few plugin messages.
+[/list]
+
+[size=5][color=#FFD966]Placeholders[/color][/size]
+
+A placeholder is a word in braces. Copy it exactly, braces included. Horizon fills these in the shipped strings:
+
+[list]
+[*][b]{n}[/b] is a count or a level.
+[*][b]{cap}[/b] is a maximum, used with {n}.
+[*][b]{font}[/b] is the font name in the "not available for this language" note.
+[/list]
+
+Example, key [b]level_up_you_are_now_level_n[/b]:
+
+[code]
+"level_up_you_are_now_level_n": "Level up! You are now level {n}."
+[/code]
+
+The translator notes also mention [b]{0}[/b], [b]{1}[/b], and [b]{name}[/b]. Those tokens are not filled in by 0.44. If a line contains them, leave them as they are.
+
+There is no character limit on a translated line. The file itself must be under 512 KB, and the JSON must not be nested more than 16 levels deep. A file over that size is skipped.
+
+[size=5][color=#FFD966]Game tokens and font refs[/color][/size]
+
+Horizon's own sentences are plain text. Do not wrap them in a $ token.
+
+A few values are the game's tokens, and the whole value must stay exactly as shipped:
+
+[list]
+[*][b]$EMPTY SLOT[/b] on [b]qm.emptySlotNative[/b]. The game fills this with its own empty-slot words. Italian and Japanese files replace it with their own phrase. The other files keep the token.
+[*][b]$MAIN_Font[/b], [b]$MAIN_Font_Bold[/b], [b]$Horizon_Font[/b], and [b]$Horizon_Font_Alt[/b] appear as whole values in a few font-name lines. Leave those values unchanged.
+[/list]
+
+$MAIN_Font is the game's interface face. $Horizon_Font is Exo 2. $Horizon_Font_Alt is Roboto. Players never type these. The F11 font list writes FontFace and Font= for you.
+
+[size=5][color=#FFD966]Keeping JSON valid[/color][/size]
+
+[list]
+[*]UTF-8. A byte-order mark at the start of the file is fine.
+[*]Quotes around every key and every text value. Commas between lines. No comma after the last line in a block.
+[*]Keep the key. Change the value.
+[*]An empty value does not count. That line stays English.
+[*]If the file is not valid JSON, that language is skipped and English stays.
+[*]If [b]en.json[/b] itself is invalid or missing, Horizon keeps the English text built into the menus.
+[/list]
+
+[size=5][color=#FFD966]Language metadata[/color][/size]
+
+[b]_meta[/b] sits in the file for people editing it. Horizon skips [b]_meta[/b] and [b]_comment[/b] when it loads. [b]gameLanguageCodes[/b] does not choose the file. The code table above does.
+
+[b]schema[/b] is 1 in every shipped file. [b]author[/b] is Moragar.
+
+English:
+
+[code]
+"_meta": {
+  "mod": "Horizon UI",
+  "author": "Moragar",
+  "language": "en",
+  "languageName": "English",
+  "gameLanguageCodes": ["en"],
+  "schema": 1
+}
+[/code]
+
+Spanish (Spain):
+
+[code]
+"_meta": {
+  "mod": "Horizon UI",
+  "author": "Moragar",
+  "language": "es",
+  "languageName": "Español (España)",
+  "gameLanguageCodes": ["es"],
+  "schema": 1
+}
+[/code]
+
+Latin American Spanish records [b]"language": "es-mx"[/b] and [b]"languageName": "Español (Latinoamérica)"[/b]. German keeps [b]_meta[/b] at the end of the file. Either position is fine.
+
+[size=5][color=#FFD966]Loading and testing[/color][/size]
+
+Horizon reads the game language once, when it starts. It reads your Language= value, then loads [b]en.json[/b] and lays the chosen file on top. Latin American Spanish lays [b]es.json[/b] on English first, then [b]es-mx.json[/b] on that. A missing line falls through that chain. A missing file leaves English in place.
+
+Pressing [b]OK[/b] after a language change reloads that table once. Horizon does not watch the folder in the background.
+
+The ten official languages always appear in the dropdown, even if a file is missing. A missing official file shows English.
+
+A new [b].json[/b] in the Localization folder is picked up the next time the table loads (the next launch, or [b]OK[/b] on HORIZON LANGUAGE). The name of the file, without .json, is the code. It is added after the official list. A file whose name starts with [b]_[/b] is ignored. Horizon does not invent a language for a file that is not there.
+
+To test an edit: save the JSON, open F11, choose that language, press OK. A bad file leaves the labels in English. Fix the JSON and press OK again.
+
+[size=5][color=#FFD966]Font coverage[/color][/size]
+
+Font is not on the language page.
+
+[b]F11[/b], [b]APPEARANCE[/b] tab, page [b]TYPOGRAPHY[/b] (subtitle: Font · Size · Tone), row [b]FONT[/b] under the heading TYPE. Press [b]OK[/b] to apply. No restart.
+
+The dropdown, when the Horizon Font module is installed:
+
+[list]
+[*][b]GAME FONT[/b] is Starfield's own interface face. It is always listed.
+[*][b]EXO 2[/b] is the Horizon default for English, German, French, Italian, Spanish, and Polish.
+[*][b]SAIRA[/b], [b]ORBITRON[/b], and [b]TITILLIUM WEB[/b] are the other Horizon faces.
+[*][b]ROBOTO[/b] is the older Horizon face. It stays on the list when the font module is installed.
+[*][b]GAME FONT (SEMIBOLD)[/b] is the game's semibold face. It is always listed.
+[/list]
+
+A face the active language cannot draw is hidden. [b]Polish hides ORBITRON.[/b] The other shipped languages offer Exo 2, Saira, Orbitron, and Titillium Web.
+
+If ORBITRON (or another family) was already saved and this language cannot draw it, the row stays so your choice is not wiped. The note says it is not available for this language, and the text uses the first face that does cover it: [b]Saira[/b], then [b]Titillium Web[/b], then [b]Exo 2[/b], then [b]Orbitron[/b]. The INI keeps the family you picked.
+
+If the Horizon Font module is not installed, the list is Game font and Game font (semibold). A saved Horizon face stays listed, the game font is used, and the choice is kept.
+
+While Horizon is actually showing Japanese or Simplified Chinese, labels use the game's Japanese or Chinese face. The FONT value stays saved and applies again when you switch back to a language Exo 2 can draw. The language dropdown itself always uses Exo 2, so the language names stay readable.
+
+[size=5][color=#FFD966]Updates, backups, and troubleshooting[/color][/size]
+
+[list]
+[*][b]HorizonUI.user.ini[/b] is kept across updates. [b]HorizonUI.user.bak.ini[/b], in the same folder, is the copy made when the settings version changes. A 0.44 update does not replace your settings.
+[*][b]HorizonUI.default.ini[/b] is replaced by the update.
+[*]Edited JSON in [b]Data\SFSE\Plugins\HorizonUI\Localization[/b] is replaced by the update. Keep your own copy outside the game folder and copy it back after the update.
+[*]Japanese or Chinese still shows English: the game is not set to that language. The row name tells you which language to set. Your saved pick is still in the INI. Restart after changing the game language. The check is cached until you quit.
+[*]One line is English inside a translated menu: that key is missing, or its value is empty. Latin American Spanish also checks the Spain file before English.
+[*]The whole language is English: the JSON is invalid, larger than 512 KB, or missing. en.json covers the gap.
+[*]A community file does not appear: it must be a .json in the Localization folder, and the name must not start with _. Then restart, or press OK on HORIZON LANGUAGE.
+[*]ORBITRON is missing in Polish: that is expected. Polish uses Saira when Orbitron was the saved face.
+[*]The font did not change: press OK. If the Horizon Font module is not installed, Game font is what you see.
+[/list]
+
+[center][size=3][color=#FFD966]Horizon UI 0.44.0.0[/color]
+Language & Localization Guide
+Moragar[/size][/center]
