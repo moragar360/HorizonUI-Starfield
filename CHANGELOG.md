@@ -13,6 +13,13 @@ File version, F11 header, movie build labels, and the FOMOD read 0.44.0.0. The s
 - **Settings window:** the dark band under the panel is gone. It was a black rounded rect drawn 12 px below the panel.
 - **Languages:** Italian, Brazilian Portuguese, and Japanese ship beside English, German, French, Spanish (Spain), Spanish (Latin America), Polish, and Simplified Chinese. Japanese uses the game's Japanese font, the same way Simplified Chinese uses the game's Chinese font.
 
+### Fixed
+- **Scanner card names wrap:** POI marker names, fauna/flora world tags, full planet names, full Signals rows and bioscan biome lines wrap onto extra lines at the same size. Those cards, pills and row highlight boxes grow down by the extra lines. The extra height is measured on the pooled text field (numLines and textHeight). Compact 44 px strips, resource chips, social rows and hint labels stay one line and use "..." when they do not fit. Horizon labels on those cards still come from the language files.
+- **Equipment "Weapon drawn only":** the card shows when a weapon reticle is up (rifle, pistol, shotgun, laser, cutter), even if the HUD crosshair is turned off. Unarmed and fists stay hidden. The plugin does not poll weapon state. ALWAYS and COMBAT ONLY are unchanged. The F11 note is localized.
+
+### Notes
+- **Scanner outline flash:** flora and fauna world outlines that flash when the scanner opens or closes are engine highlight decals, not Horizon Scaleform. Opening the scanner with nothing drifted stays read-only. A fade or falloff write on every open is not shipped.
+
 ## [0.43.5.0-alpha] - unreleased (TESTONLY)
 
 TESTONLY build on `test/0.43.5-all`, from `release/0.43.4.0`, with the Extended Quick Menu, the new HUD message card, and the 0.43.5 scanner work. The file version, F11 header and movie build labels read 0.43.5.0. The settings schema (HZF::kVersion and the HUD's HZ_VERSION) is 0.43.5.0 because of the new SCAN REACH setting. Existing `HorizonUI.user.ini` files and saved presets carry over; on the first start the plugin makes the usual one-time `HorizonUI.user.bak.ini` update backup, and presets saved before show "Made for 0.43.3.0: new settings use defaults." New Quick Menu keys default with Extended Mode off.
@@ -34,6 +41,8 @@ TESTONLY build on `test/0.43.5-all`, from `release/0.43.4.0`, with the Extended 
 - **OUTLINE THICKNESS** now also covers bounty targets.
 
 ### Fixed
+- **Scanner card names wrap:** POI marker names, fauna/flora world tags, full planet names, full Signals rows and bioscan biome lines wrap onto extra lines at the same Exo 2 size. Those cards, pills and row highlight boxes grow down by the extra lines (measured on the pooled field; no throwaway clips per row). Compact 44 px strips, resource chips, social rows and hint labels stay one line and use "..." when they do not fit. German and Spanish long names stay whole where they wrap.
+- **Equipment "Weapon drawn only":** the card shows when a weapon reticle is up (rifle, pistol, shotgun, laser, cutter), even if the HUD crosshair is turned off. Unarmed / fists stay hidden. The plugin does not poll `IsWeaponOut` (CommonLibSF has no usable weapon-state event). ALWAYS and COMBAT ONLY are unchanged.
 - **Highlight area Vanilla is a passthrough:** VANILLA writes nothing (same as Outline Thickness Vanilla). A leftover Full screen (`ScanHighlightArea=2`) in the user ini is not applied when the Scanner module is off, so getini keeps the game / StarfieldCustom.ini / other-mod values. Saved ids keep their meaning (0 Small, 1 Vanilla, 2 Full screen, 3 Max reads as 2, 4 Large, 5 Wide). Full screen is still 0.45 / 4.0 / fade 1.0. A change writes once; opening the scanner does not rewrite Vanilla.
 - **Container STEAL chip:** the STEAL tag on the full container list card (for example a first-aid kit) no longer overlaps the title or the ITEMS count. Room math uses the 140-wide ITEMS field; layout still runs only when the card content changes.
 - **Hover + Container off:** turning the setting off restores the game's stock prompt the same frame (it used to stay hidden until a save and reload). Alpha and visible of every vanilla prompt clip Horizon changed are snapshotted before the first write and restored together. An alpha-hide that ran while vanilla rollOn / Header AnimIn still had the clip at 0 restores 1 (the shown state), so the name, panel and TALK / TRADE row come back with the leader line; unused key boxes keep visible=false. When the setting is off the hover tick does not touch those clips. The restore runs on that setting edge only; the hide list is not walked every frame.
@@ -48,6 +57,7 @@ TESTONLY build on `test/0.43.5-all`, from `release/0.43.4.0`, with the Extended 
 
 ### Notes
 - This is a private TESTONLY build. It is not a public release.
+- **Scanner outline flash:** flora/fauna world outlines that flash when the scanner opens or closes are engine highlight decals, not Horizon Scaleform. Opening the scanner with nothing drifted stays read-only. A fade/falloff write on every open, or a Vanilla look change, is not shipped. Flying creatures still flash on Full screen; that path is not the ResourceVeins falloff.
 
 
 ## [0.43.4.0-alpha] - 2026-11-23
