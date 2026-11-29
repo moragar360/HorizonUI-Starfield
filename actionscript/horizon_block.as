@@ -451,9 +451,11 @@
          return a;
       }
       // Purpose: the tint ObjectRingColor should write, or -1 to leave the
-      // game's color. 0 is vanilla. 1 follows the HUD accent. 2 and up index
-      // the accent swatches, Custom last. No array is built, so a repeat call
-      // from the existing ring show does not allocate.
+      // game's color. 0 is vanilla. 1 follows the live HUD accent through
+      // hzAccentOf, which builds the accent palette. 2 through 14 index
+      // HZ_ACCENTS directly, and 15 is Custom. Those swatch reads do not
+      // build an array. hzRingPaint skips a repeat write when the tint and
+      // the shape are unchanged.
       // Inputs: the saved index. Outputs: -1 or 0xRRGGBB.
       // Author: Moragar. Last modified: 2026-11-28.
       private function hzRingTint(idx:int) : int
@@ -11640,7 +11642,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("CrosshairStyle=" + int(p.CrosshairStyle));
          a.push("; Ring + leader line around the object you look at: 0 off, 1 container lists only, 2 vanilla");
          a.push("ObjectRing=" + int(p.ObjectRing));
-         a.push("; Object ring color: 0 vanilla (the game's own color, default), 1 the HUD accent. Applied when this changes or when the ring appears");
+         a.push("; Object ring color: 0 vanilla (the game's own color, default), 1 the HUD accent, then the Accent Color swatches in that same order, Custom last. Applied when this changes or when the ring appears, not every frame");
          a.push("ObjectRingColor=" + int(p.ObjectRingColor != undefined ? p.ObjectRingColor : this.hzObjRingCol));
          a.push("; Card titles: 0 CAPS + letter-spaced, 1 Title Case with tight spacing");
          a.push("HeaderStyle=" + int(p.HeaderStyle));
