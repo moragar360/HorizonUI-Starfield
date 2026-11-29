@@ -35,6 +35,7 @@ function asToJs(body) {
 	s = s.replace(/catch\((\w+):\w+\)/g, "catch($1)");
 	s = s.replace(/var (\w+):[\w.*]+/g, "let $1");
 	s = s.replace(/(^|[^.\w])((?:HZ51|HZ_SET)_[A-Z0-9_]+)\b/g, "$1this.$2");
+	s = s.replace(/ as [A-Za-z0-9_.]+/g, "");
 	return s;
 }
 const PREAMBLE = [
@@ -50,6 +51,7 @@ const PREAMBLE = [
 	"  this.moveTo = function() {};",
 	"  this.lineTo = function() {};",
 	"}",
+	"function Point(x, y) { this.x = x; this.y = y; }",
 	"function Sprite() {",
 	"  this.graphics = new Graphics();",
 	"  this.numChildren = 0;",
@@ -268,39 +270,51 @@ const grid = fnText(as, "hz51DrawQmGrid").body;
 expect(/yy \+ 64/.test(grid) && !/yy \+ 52/.test(grid), "the grid no longer draws CLASH on the second name line");
 expect(/tw < 72/.test(grid) && /hz51QmCols\(innerW\)/.test(grid), "tiles keep the 72px floor and use the fitted column count");
 
+host.hzTgFitLine = compile(as, "hzTgFitLine");
+host.hzTgLineEnd = compile(as, "hzTgLineEnd");
 function fitLine(ax, ay, cw, ch, left, top, right, bot) {
-	const xs = [ax, ax - cw];
-	const ys = [ay, ay - ch];
-	for (let i = 0; i < 2; i++) {
-		for (let j = 0; j < 2; j++) {
-			const x = xs[i];
-			const y = ys[j];
-			if (x >= left && y >= top && x + cw <= right && y + ch <= bot) return { x: x, y: y };
-		}
-	}
-	let cx = cw < right - left ? Math.max(left, Math.min(right - cw, ax)) : left;
-	let cy = ch < bot - top ? Math.max(top, Math.min(bot - ch, ay)) : top;
-	return { x: cx, y: cy };
+	return host.hzTgFitLine(ax, ay, cw, ch, left, top, right, bot);
 }
 const mid = fitLine(400, 300, 280, 160, 8, 8, 1912, 1072);
-expect(mid.x === 400 && mid.y === 300, "a line-end card that fits keeps its top-left on the anchor");
+expect(mid.x === 400 && mid.y === 300 - 80 && mid.y + 80 === 300, "a line-end card that fits meets the anchor at the middle of its left edge");
 const right = fitLine(1800, 300, 280, 160, 8, 8, 1912, 1072);
-expect(right.x === 1800 - 280 && right.y === 300 && right.x + 280 === 1800, "a card past the right edge flips left and keeps the anchor on that edge");
+expect(right.x === 1800 - 280 && right.y === 300 - 80 && right.x + 280 === 1800 && right.y + 80 === 300, "a card past the right edge flips left and the anchor meets the middle of the right edge");
 const low = fitLine(400, 1000, 280, 160, 8, 8, 1912, 1072);
-expect(low.x === 400 && low.y === 1000 - 160 && low.y + 160 === 1000, "a card past the bottom edge flips up and keeps the anchor on that edge");
+expect(low.x === 400 && low.y + 160 === 1072 && low.y > 1000 - 160, "a card past the bottom stays on the left edge and is clamped instead of sitting on its bottom corner");
 const corner = fitLine(1800, 1000, 280, 160, 8, 8, 1912, 1072);
-expect(corner.x + 280 === 1800 && corner.y + 160 === 1000, "a card past both edges flips both ways and the anchor stays on the corner");
+expect(corner.x + 280 === 1800 && corner.y + 160 === 1072, "a card past the right and the bottom flips left and clamps vertically, and the anchor stays on the right edge");
 const huge = fitLine(400, 300, 4000, 3000, 8, 8, 1912, 1072);
 expect(huge.x === 8 && huge.y === 8, "a card larger than the safe rect is clamped, and only then");
+const high = fitLine(400, 20, 280, 160, 8, 8, 1912, 1072);
+expect(high.x === 400 && high.y === 8, "a card past the top stays on the left edge and clamps to the safe top");
+const anchor = { x: 420, y: 180, visible: false, alpha: 0 };
+const rw = {
+	x: 100,
+	y: 200,
+	Reticle_mc: { x: 50, y: 60 },
+	localToGlobal: function(p) { return { x: this.x + p.x, y: this.y + p.y }; }
+};
+host.globalToLocal = function(p) { return { x: p.x, y: p.y }; };
+const hidden = host.hzTgLineEnd(rw, { ContainerLineAnchor_mc: anchor });
+expect(hidden != null && hidden.x === 520 && hidden.y === 380, "Line End uses the anchor even when the circle and line are hidden");
+expect(hidden.x !== rw.x + rw.Reticle_mc.x && hidden.y !== rw.y + rw.Reticle_mc.y, "Line End is not the object ring position");
+expect(host.hzTgLineEnd(null, { ContainerLineAnchor_mc: anchor }) == null, "a missing rollover widget does not invent a line end");
+const endBody = fnText(as, "hzTgLineEnd").body;
+expect(/ContainerLineAnchor_mc/.test(endBody) && !/Reticle_mc/.test(endBody) && !/hzTgSX/.test(endBody) && !/\.x\s*=/.test(endBody),
+	"the line-end read uses the anchor clip and does not move it or read the ring");
 const tick = fnText(as, "hzT19Tick").body;
-expect(/linePt != null/.test(tick) && /hzTgFitLine\(sx, sy/.test(tick) && /function hzTgFitLine/.test(as),
-	"the live hover path flips around the line end before it clamps");
+expect(/hzTgAnchor == 2 \|\| \(this\.hzTgAnchor == 0 && this\.hzTgLineOn\(kind\)\)/.test(tick) && /hzTgFitLine\(sx, sy/.test(tick),
+	"Line End always uses the anchor, and Crosshair uses it only while the vanilla line is showing");
+expect(!/ContainerLineAnchor_mc\.(x|y)\s*=/.test(tick) && !/SetAnchor/.test(tick),
+	"the hover tick does not move the vanilla line");
 
 expect(/TargetAnchor value 2 is Line End/.test(ver) && /ObjectRingColor 0 is vanilla/.test(ver) && !/no new INI keys/.test(ver),
 	"the version header lists TargetAnchor=2 and ObjectRingColor and does not say there are no new INI keys");
 expect(/schema stays 0\.43\.5\.0/.test(ver) && /0\.44\.0\.0/.test(ver), "the schema stays 0.43.5.0 and the file version stays 0.44.0.0");
 expect(/same well/.test(plan) && /No HUD tick work/.test(plan) && /six across/.test(plan),
 	"section 13 records the shared well, the in-row scroll, the 8-across fit, and that none of it is a HUD tick");
+expect(/middle of its left side/.test(plan) && /ContainerLineAnchor/.test(plan) && /no new poll/.test(plan),
+	"section 13 records the side attach on the fixed line end, with no new poll");
 
 const wheel = fnText(as, "hzSetWheel").body;
 expect(/hzQmOff/.test(wheel) && /hz51QmOver/.test(wheel) && !/ENTER_FRAME/.test(wheel + grid), "inner scroll is a wheel step, not a per-frame poll");

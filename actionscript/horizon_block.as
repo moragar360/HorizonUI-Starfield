@@ -6039,7 +6039,7 @@
             case "ShowTarget": return "Horizon's card for the activate prompt and item hover (name, keys, value). Off uses the game's prompt exactly, including the game's name bar and key boxes. Turn this off if you want the original look. Turn it on for Horizon's target card.";
             case "NameHover": return "Compact is one line: icon, name, and key. Full is the taller card.";
             case "HoverScale": return "Size of activate prompts, loose-item cards, compare cards, and enemy tags.";
-            case "TargetAnchor": return "Where hover cards sit. Crosshair keeps them by the reticle. Follow target sits them next to the object on screen. Line end sits them on the point where the game's leader line ends, the same place every time.";
+            case "TargetAnchor": return "Where hover cards sit. Crosshair keeps them by the reticle. Follow target sits them next to the object on screen. Line end sits them on the fixed point where the game's leader line ends, even when that circle and line are hidden. The line meets the middle of the card's side.";
             case "TargetShowValue": return "Shows value and weight on the item hover card and on the selected container row.";
             case "ContainerScale": return "Size of the full container item list.";
             case "ContainerOpacity": return "How solid the container list and crosshair item cards are. This is separate from HUD card opacity.";
@@ -18911,10 +18911,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return this.hzObjRing == 1 && kind == "list";
       }
       // Purpose: HUD-space point where the game's leader line ends. RolloverReticle
-      // draws that line in the rollover widget and aims it at ContainerLineAnchor_mc.x/y
-      // (the activate-prompt anchor), not at the object's screen point. Inputs: the
-      // rollover widget and its activation widget. Outputs: a point, or null if the
-      // anchor is missing. Author: Moragar. Last modified: 2026-11-28.
+      // draws that line in the rollover widget from the circle (Reticle_mc, which
+      // follows the object) to ContainerLineAnchor_mc.x/y. SetAnchor is called with
+      // that clip's x/y on activation changes, not when the object moves, so the
+      // end is a fixed screen point. Hiding the circle or the line does not move
+      // the clip, and this read does not write it. Inputs: the rollover widget and
+      // its activation widget. Outputs: a point, or null if the anchor is missing.
+      // Author: Moragar. Last modified: 2026-11-28.
       private function hzTgLineEnd(rw:Object, aw:Object) : Point
       {
          if(rw == null || aw == null) { return null; }
@@ -18936,36 +18939,33 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(g == null || isNaN(g.x) || isNaN(g.y)) { return null; }
          return g;
       }
-      // Purpose: keep a card that sits on the vanilla line end touching that point.
-      // Grow right and down from the anchor when the card fits in the safe rect.
-      // Flip left and/or up when that edge would leave the rect. Clamp only when
-      // no flipped placement fits (the card is larger than the safe rect).
+      // Purpose: keep a card that sits on the vanilla line end touching that point
+      // at the middle of one side. The line is drawn by the game and is not moved.
+      // The card grows to the right so the point meets the middle of the left edge.
+      // When that card would leave the safe rect, it flips left and the point meets
+      // the middle of the right edge. Vertical overflow is clamped inside the rect.
+      // Clamp of both axes happens only when neither side fits.
       // Inputs: anchor, card size, safe rect already inset by 8. Outputs: top-left.
       // Author: Moragar. Last modified: 2026-11-28.
       private function hzTgFitLine(ax:Number, ay:Number, cw:Number, ch:Number, left:Number, top:Number, right:Number, bot:Number) : Point
       {
-         var xs:Array = [ax, ax - cw];
-         var ys:Array = [ay, ay - ch];
-         var i:int = 0;
-         while(i < 2)
-         {
-            var j:int = 0;
-            while(j < 2)
-            {
-               var x:Number = Number(xs[i]);
-               var y:Number = Number(ys[j]);
-               if(x >= left && y >= top && x + cw <= right && y + ch <= bot) { return new Point(x, y); }
-               j++;
-            }
-            i++;
-         }
-         var cx:Number = ax;
-         var cy:Number = ay;
-         if(cw < right - left) { cx = Math.max(left, Math.min(right - cw, ax)); }
-         else { cx = left; }
-         if(ch < bot - top) { cy = Math.max(top, Math.min(bot - ch, ay)); }
-         else { cy = top; }
-         return new Point(cx, cy);
+         var yMid:Number = ay - ch * 0.5;
+         var yUse:Number = yMid;
+         if(ch < bot - top) { yUse = Math.max(top, Math.min(bot - ch, yMid)); }
+         else { yUse = top; }
+         var xRight:Number = ax;
+         var xLeft:Number = ax - cw;
+         var rightOk:Boolean = xRight >= left && xRight + cw <= right;
+         var leftOk:Boolean = xLeft >= left && xLeft + cw <= right;
+         var yOk:Boolean = yMid >= top && yMid + ch <= bot;
+         if(rightOk && yOk) { return new Point(xRight, yMid); }
+         if(leftOk && yOk) { return new Point(xLeft, yMid); }
+         if(rightOk) { return new Point(xRight, yUse); }
+         if(leftOk) { return new Point(xLeft, yUse); }
+         var xUse:Number = ax > (left + right) * 0.5 ? xLeft : xRight;
+         if(cw < right - left) { xUse = Math.max(left, Math.min(right - cw, xUse)); }
+         else { xUse = left; }
+         return new Point(xUse, yUse);
       }
       private function hzT19Tick() : void
       {
@@ -19150,10 +19150,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var W:Number = this.hzT19W;
          var H:Number = this.hzT19H;
          // Crosshair is the rollover widget plus 26. Follow uses the object's screen point.
-         // Line end, and Crosshair while the vanilla leader line is showing, use the
-         // game's activate-prompt anchor: the point RolloverReticle draws the line to.
-         // The card's top-left is that point, so the line meets the card. It is a
-         // fixed screen point, the same kind of anchor as Crosshair.
+         // Line end always uses ContainerLineAnchor, including when the circle and
+         // line are hidden. Crosshair uses that same point while the vanilla leader
+         // line is showing. Follow target does not. The card meets the point at the
+         // middle of its near side. The vanilla line is not moved.
          var linePt:Point = null;
          if(this.hzTgAnchor == 2 || (this.hzTgAnchor == 0 && this.hzTgLineOn(kind))) { linePt = this.hzTgLineEnd(rw, aw); }
          var sx:Number = rw ? Number(rw.x) : 960;
@@ -24243,7 +24243,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          "CombatDim":"Out of combat (and not at low health) the HUD cards fade toward DIM OPACITY. On the current card style the fade is softened: 0.60 shows as about 0.84.",
          "DimOpacity":"How far the cards fade out of combat (see DIM OUT OF COMBAT). Lower = fainter.",
          "FadeCards":"Cards fade and slide in / out when they appear or hide, instead of popping.",
-         "TargetAnchor":"Where the hover cards (prompt, item, container, enemy) sit. CROSSHAIR: just below and right of the crosshair. FOLLOW TARGET: next to the object on screen, using the position the game reports for it (falls back to the crosshair when there is none). LINE END: the fixed point where the game's leader line ends. While the object ring is Vanilla, or Containers only on a container list, Crosshair uses that same point so the line meets the card.",
+         "TargetAnchor":"Where the hover cards (prompt, item, container, enemy) sit. CROSSHAIR: just below and right of the crosshair. FOLLOW TARGET: next to the object on screen, using the position the game reports for it (falls back to the crosshair when there is none). LINE END: the fixed far end of the game's leader line, not the circle on the object. That point stays put when the circle and line are hidden. The line meets the middle of the card's left side, or the middle of the right side when the card flips left of the point. While the object ring is Vanilla, or Containers only on a container list, Crosshair uses that same point.",
          "ObjectRingColor":"Color of the game's object ring and its leader line. VANILLA keeps the game's color. ACCENT paints both with the HUD accent. Applied when you change this or when the ring appears, not every frame.",
          "SmoothBars":"On: Horizon's bars (health, O2, jetpack, hazard, ammo ...) glide to a new value over a few frames, and the health bars keep a short fading 'ghost' of what you just lost. Off: every bar jumps straight to the new value, no ghost.",
          "HazardAlert":"On: while your exposure to an environmental hazard builds up (heat, cold, radiation, airborne, corrosive ...), the planet card gets a pulsing amber outline. Off: no outline; the hazard line, its exposure bar and the colored dot on the card stay.",
