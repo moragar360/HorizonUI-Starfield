@@ -141,11 +141,13 @@ expect(/\(r\.h \? HZ51_SEC : 0\) \+ HZ51_ROW/.test(rh), "row geometry counts the
 	const ks = /HZ51_SEC:Number = (\d+)/.exec(as); if (ks) h.HZ51_SEC = Number(ks[1]);
 	const rhBody = fnText(as, "hzSetRowH").body.replace(/var (\w+):[\w*]+/g, "let $1").replace(/([^.\w])HZ51_(ROW|SEC)\b/g, "$1this.HZ51_$2");
 	h.hzSetRowH = new Function("r", rhBody);
+	const wellBody = fnText(as, "hz51QmWell").body.replace(/var (\w+):[\w*]+/g, "let $1").replace(/([^.\w])HZ_SET_(H|TOP)\b/g, "$1this.HZ_SET_$2").replace(/([^.\w])HZ51_(FOOT|ROW|SEC)\b/g, "$1this.HZ51_$2");
+	h.hz51QmWell = new Function(wellBody);
 	const fol = fnText(as, "hzSetFollow");
 	h.hzSetFollow = new Function(fol.params.split(":")[0], fol.body.replace(/for each\(var (\w+):[\w*]+ in /g, "for (let $1 of ").replace(/var (\w+):[\w*]+/g, "let $1").replace(/([^.\w])HZ_SET_(H|TOP)\b/g, "$1this.HZ_SET_$2").replace(/([^.\w])HZ51_(FOOT|ROW|SEC)\b/g, "$1this.HZ51_$2"));
 	const L = list(withScope);
-	// same leftover as hzSetFollow (list chrome under the tabs), not the old 64px mockup header
-	const avail = h.HZ_SET_H - h.HZ51_FOOT - h.HZ_SET_TOP - 52;
+	// same well hzSetFollow uses for the scroll ceiling
+	const avail = h.hz51QmWell();
 	let ok = true;
 	for (let i = 1; i < withScope.length; i++) {
 		h.hzSetRow = i; h.hzSetFollow(withScope);

@@ -5322,7 +5322,7 @@
          if(nm.length == 0) { return help; }
          var box:Object = this.hz51ListBox();
          var innerW:Number = Number(box.r) - Number(box.x);
-         var per:int = this.hz51QmPer();
+         var per:int = this.hz51QmCols(innerW);
          var tw:Number = (innerW - 20 - (per - 1) * HZ51_QM_GAP) / per;
          if(tw < 72) { tw = 72; }
          var nameW2:Number = this.hz51QmTileH(this.hz51QmKgDis()) >= HZ51_QM_TH2 ? tw - 16 : 0;
@@ -7694,7 +7694,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var x0:Number = Number(box.x);
          var right:Number = Number(box.r);
          var R:Number = right - 16;
-         var bottom:Number = this.HZ_SET_H - HZ51_FOOT - 8;
+         // Same well the scroll ceiling uses (hz51QmWell). A second formula
+         // here was 8px shorter than that ceiling, so the two disagreed.
+         var bottom:Number = Number(box.y) + this.hz51QmWell();
          var crumbW:Number = right - x0;
          this.hz51T(b,this.hz51Crumb(this.hzSetTab, this.hz51PageClamp(this.hzSetTab)),x0,HZ_SET_TOP + 10,crumbW,10,"sb",uint(T.mut),1.2);
          var pages:Array = this.hz51Pages(this.hzSetTab);
@@ -8058,8 +8060,30 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(per != 4 && per != 6 && per != 8) { per = 6; }
          return per;
       }
-      // Purpose: list well height. The draw starts the list at HZ_SET_TOP+64 and
-      // stops at HZ_SET_H - HZ51_FOOT - 8. Inputs: the fitted window. Outputs: pixels.
+      // Purpose: columns the extended-slot grid actually draws. The saved
+      // Slots per Row stays 4, 6, or 8. Eight tiles at the 72px floor are
+      // wider than the list below about 1130px, and slots 20 and 24 then sit
+      // outside the column. Drop to 6, then 4, until a 72px tile fits.
+      // Inputs: list column width. Outputs: 4, 6, or 8. The row height and
+      // the tile draw both use this, on the F11 redraw only.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hz51QmCols(innerW:Number) : int
+      {
+         var per:int = this.hz51QmPer();
+         var tw:Number = (innerW - 20 - (per - 1) * HZ51_QM_GAP) / per;
+         if(tw < 72 && per > 6)
+         {
+            per = 6;
+            tw = (innerW - 20 - (per - 1) * HZ51_QM_GAP) / per;
+         }
+         if(tw < 72 && per > 4) { per = 4; }
+         return per;
+      }
+      // Purpose: list well height, shared by the draw and the scroll ceiling.
+      // The list starts at HZ_SET_TOP+64 and stops at HZ_SET_H - HZ51_FOOT - 8.
+      // Scroll used to use a taller H-200 ceiling, which left a 48px row on
+      // screen at max scroll while the grid was a few px too tall to draw.
+      // Inputs: the fitted window. Outputs: pixels.
       // Author: Moragar. Last modified: 2026-11-28.
       private function hz51QmWell() : Number
       {
@@ -8086,7 +8110,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hz51QmBody(dis:Boolean, tileH:Number) : Number
       {
          var extra:int = Math.max(0, this.hz51QmCount() - 12);
-         var per:int = this.hz51QmPer();
+         var per:int = this.hz51QmCols(this.hz51ListBox().w);
          var lines:int = extra <= 0 ? 0 : int(Math.ceil(extra / per));
          var h:Number = HZ51_QM_HEAD + lines * (tileH + HZ51_QM_GAP) + 8;
          var modOff:Boolean = this.hz30Mod != null && this.hz30Mod["quickmenu"] !== 1;
@@ -8169,7 +8193,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          // stays unshifted; the list gate only draws an overflowing grid once
          // it is the first row.
          var visTop:Number = start;
-         var visBot:Number = this.HZ_SET_H - HZ51_FOOT - 8;
+         var visBot:Number = this.hz51ListBox().y + this.hz51QmWell();
          var room:Number = visBot - visTop;
          var overPx:Number = gh - room;
          if(overPx <= 4) { overPx = 0; }
@@ -8241,7 +8265,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          y += HZ51_QM_HEAD;
          var count:int = this.hz51QmCount();
-         var per:int = this.hz51QmPer();
+         var per:int = this.hz51QmCols(innerW);
          var n:int = 13;
          var col:int = 0;
          var row:int = 0;
@@ -11886,12 +11910,21 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
 
 
-      // scroll so the selected row is fully visible ("selection follows"); also computes the max scroll
+      // Purpose: keep the selected row fully visible, and set the max scroll.
+      // The ceiling is hz51QmWell, the same height the list draw uses. The old
+      // ceiling was H-200, 8px taller than that well (the draw also keeps 4px
+      // of slack). Max scroll then stopped with a 48px row still above the
+      // grid, the grid a few px too tall to draw, and the in-row scroll never
+      // started because the grid was not the first row. When the last row
+      // itself is taller than the well, max scroll is that row so it can be
+      // the first visible row. Inputs: the page rows. Outputs: hzSetScroll and
+      // hzSetMaxScroll. F11 input only, not a HUD tick.
+      // Author: Moragar. Last modified: 2026-11-28.
       private function hzSetFollow(rows:Array) : void
       {
          var list:Array = [];
          for each(var r:Object in rows) { if(!r.pill) { list.push(r); } }
-         var avail:Number = HZ_SET_H - HZ51_FOOT - HZ_SET_TOP - 64;
+         var avail:Number = this.hz51QmWell();
          var ms:int = 0;
          var tot:Number = 0;
          var i:int = list.length - 1;
@@ -11901,9 +11934,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             tot += rh;
             if(tot > avail)
             {
-               // The last row is taller than the well. Starting one past it
-               // would skip it, and the list would draw nothing. Keep that row
-               // as the first visible one; the grid then scrolls inside itself.
+               // The last row is taller than the shared well. Starting one
+               // past it would skip it. Keep that row as the first visible
+               // one so the grid can scroll inside itself.
                ms = (i == list.length - 1 && rh > avail) ? i : (i + 1);
                break;
             }
@@ -11957,7 +11990,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzSetScroll < this.hzSetMaxScroll) { this.hzQmOff = 0; }
       }
 
-      // mouse wheel / scrollbar: move the view, then pull the selection into it
+      // Purpose: mouse wheel / scrollbar. Move the view by whole rows, then
+      // pull the selection into it. The visible span is hz51QmWell, the same
+      // well the list draw uses. Inputs: row delta. Outputs: hzSetScroll and
+      // hzSetRow. F11 input only, not a HUD tick.
+      // Author: Moragar. Last modified: 2026-11-28.
       private function hzSetScrollBy(d:int) : void
       {
          var rows:Array = this.hzSetRows(this.hzSetTab);
@@ -11965,7 +12002,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzSetScroll = Math.max(0,Math.min(this.hzSetMaxScroll,this.hzSetScroll + d));
          var list:Array = [];
          for each(var r:Object in rows) { if(!r.pill) { list.push(r); } }
-         var avail:Number = HZ_SET_H - HZ51_FOOT - HZ_SET_TOP - 64;
+         var avail:Number = this.hz51QmWell();
          var first:int = this.hzSetScroll;
          var last:int = first;
          var y:Number = 0;

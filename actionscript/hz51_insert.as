@@ -348,7 +348,7 @@
          if(nm.length == 0) { return help; }
          var box:Object = this.hz51ListBox();
          var innerW:Number = Number(box.r) - Number(box.x);
-         var per:int = this.hz51QmPer();
+         var per:int = this.hz51QmCols(innerW);
          var tw:Number = (innerW - 20 - (per - 1) * HZ51_QM_GAP) / per;
          if(tw < 72) { tw = 72; }
          var nameW2:Number = this.hz51QmTileH(this.hz51QmKgDis()) >= HZ51_QM_TH2 ? tw - 16 : 0;
