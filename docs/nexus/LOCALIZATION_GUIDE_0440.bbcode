@@ -247,6 +247,58 @@ A new [b].json[/b] in the Localization folder is picked up the next time the tab
 
 To test an edit: save the JSON, open F11, choose that language, press OK. A bad file leaves the labels in English. Fix the JSON and press OK again.
 
+[size=5][color=#FFD966]Fixing or improving a translation[/color][/size]
+
+Horizon reads a language file when the game starts, and again when you change HORIZON LANGUAGE and press OK. A save made while the game is running is not picked up by itself. Close the game before you edit.
+
+[list]
+[*]Find the wrong line in game, and write down the words you see.
+[*]Close the game.
+[*]Open the JSON for that language. Spanish (Spain) is [b]es.json[/b]. The folder is [b]Data\SFSE\Plugins\HorizonUI\Localization[/b].
+[*]Search that file for the visible text.
+[*]Open [b]en.json[/b] and find the same spot. The key name must match. That match is the key path.
+[*]Change only the value in the language file. Leave the key as it is.
+[*]Keep every placeholder, such as [b]{n}[/b], [b]{cap}[/b], and [b]{font}[/b].
+[*]Save as UTF-8.
+[*]Check the file: quotes around every key and every value, a comma between lines, and no comma after the last line in a block. A file that is not valid JSON is skipped, and that language stays English.
+[*]Start the game and look at the same line.
+[/list]
+
+Worked example, the Quick Menu title. In [b]en.json[/b] the path [b]qm.header[/b] is:
+
+[code]
+"header": "Quick Menu"
+[/code]
+
+In [b]es.json[/b] the same path is:
+
+[code]
+"header": "Menú rápido"
+[/code]
+
+Search [b]es.json[/b] for [b]Menú rápido[/b]. The hit sits inside [b]"qm"[/b], on the key [b]"header"[/b]. The same key in [b]en.json[/b] confirms the path [b]qm.header[/b]. To change the Spanish title, edit only the value:
+
+[code]
+"header": "Menú de acceso rápido"
+[/code]
+
+Leave [b]"header"[/b] unchanged. This line has no placeholder. On a line that does, copy the braces through as they are. Save, confirm the JSON is still valid, start the game, and open the Quick Menu.
+
+An update replaces the files in [b]Data\SFSE\Plugins\HorizonUI\Localization[/b]. There is no second folder that keeps your edit. Copy the edited JSON somewhere outside the game folder before you update, then copy it back. [b]HorizonUI.user.ini[/b] is a different file. An update does not replace it, and it does not store your translated lines.
+
+To send a correction to the author on Nexus, include:
+
+[code]
+Horizon UI version: 0.44.0.0
+Language: es (es.json)
+Key path: qm.header
+Old text: Menú rápido
+New text: Menú de acceso rápido
+Screenshot: the Quick Menu title in game
+[/code]
+
+Use the version you are running, the language code, the key path from [b]en.json[/b], the old value, the new value, and a screenshot of the line in game.
+
 [size=5][color=#FFD966]Font coverage[/color][/size]
 
 Font is not on the language page.
@@ -283,6 +335,40 @@ While Horizon is actually showing Japanese or Simplified Chinese, labels use the
 [*]A community file does not appear: it must be a .json in the Localization folder, and the name must not start with _. Then restart, or press OK on HORIZON LANGUAGE.
 [*]ORBITRON is missing in Polish: that is expected. Polish uses Saira when Orbitron was the saved face.
 [*]The font did not change: press OK. If the Horizon Font module is not installed, Game font is what you see.
+[/list]
+
+[size=5][color=#FFD966]Changing other settings[/color][/size]
+
+Press [b]F11[/b] on the main HUD. The tabs are [b]CARDS[/b], [b]APPEARANCE[/b], [b]SCANNER[/b], [b]COMMS[/b], and [b]SYSTEM[/b]. The search box reads [b]Search settings...[/b] and finds a row by its label.
+
+A row change stays pending until you press [b]OK[/b]. OK writes it to [b]HorizonUI.user.ini[/b]. [b]CANCEL[/b] drops the pending change. Language, font, and the rows in the list below apply on OK. The settings menu key itself waits until the next launch.
+
+Presets are [b]SYSTEM[/b], group [b]SETUP[/b], page [b]PRESETS[/b]. [b]APPLY SELECTED PRESET[/b] applies immediately: your settings become the defaults plus what that preset lists, and anything it does not list goes back to the default. Your settings key, screen height, and debug switches stay. [b]UNDO LAST PRESET[/b] puts the previous settings back. [b]SAVE CURRENT AS PRESET[/b] writes a file under [b]Data\Interface\HorizonUI\presets\user[/b].
+
+To edit the INI yourself, close the game first and copy [b]HorizonUI.user.ini[/b] somewhere safe. Edit that file. Leave [b]HorizonUI.default.ini[/b] alone. Every update replaces the default file. A section name sits in brackets. Each setting is [b]Key=value[/b].
+
+[code]
+[Style]
+FontFace=1
+Font=Exo2
+TextScale=1.0
+CardOpacity=1.0
+ObjectRingColor=0
+
+[Cards]
+TargetAnchor=0
+
+[Cards Extra]
+QuickMenuHorizon=1
+[/code]
+
+[list]
+[*][b]FontFace[/b] and [b]Font[/b] are the FONT row on [b]APPEARANCE[/b], [b]TYPOGRAPHY[/b]. Default [b]FontFace=1[/b] and [b]Font=Exo2[/b] (Exo 2). [b]FontFace=0[/b] is Game font, [b]2[/b] is Roboto, [b]3[/b] is Game font (semibold). With [b]FontFace=1[/b], [b]Font[/b] is [b]Exo2[/b], [b]Saira[/b], [b]Orbitron[/b], or [b]Titillium[/b].
+[*][b]TextScale[/b] is TEXT SIZE on that same page. Range [b]0.8[/b] to [b]1.3[/b]. Default [b]1.0[/b]. F11 steps by 0.05. It sizes Horizon text on top of the HUD scale.
+[*][b]CardOpacity[/b] is HUD CARD OPACITY on [b]APPEARANCE[/b], [b]LOOK[/b], [b]PANELS[/b]. Range [b]0.2[/b] to [b]1.6[/b]. Default [b]1.0[/b]. F11 steps by 0.05. Above 1.0 the card stays fully opaque, then darker on a dark card and brighter on a light card.
+[*][b]TargetAnchor[/b] is ANCHOR on [b]CARDS[/b], [b]WORLD[/b], [b]INTERACTION[/b], under TARGET & HOVER. [b]0[/b] is CROSSHAIR (default). [b]1[/b] is FOLLOW TARGET. [b]2[/b] is LINE END, the fixed end of the vanilla leader line. Only 2 sits on that point. 0 and 1 hide the vanilla line while the circle stays.
+[*][b]ObjectRingColor[/b] is OBJECT RING COLOR on that same page, under OBJECT HIGHLIGHT. [b]0[/b] is VANILLA, the game's own color (default). [b]1[/b] is the live HUD accent. [b]2[/b] through [b]15[/b] are the Accent Color swatches in that same order, CYAN first and CUSTOM last. The color is applied when you change it or when the ring appears.
+[*][b]QuickMenuHorizon[/b] is HORIZON STYLE on [b]CARDS[/b], [b]MENUS & ALERTS[/b], [b]QUICK MENU / FAVORITES MENU[/b]. [b]1[/b] uses Horizon cards (default). [b]0[/b] uses the game's own look. It is read when the quick menu opens. If that module is not installed, the row stays locked and the favorites cross stays the game's. Saved choices are kept.
 [/list]
 
 [center][size=3][color=#FFD966]Horizon UI 0.44.0.0[/color]
