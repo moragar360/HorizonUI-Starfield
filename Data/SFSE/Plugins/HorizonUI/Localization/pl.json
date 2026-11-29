@@ -264,7 +264,7 @@
       "ShowTarget": "Karta Horizon dla podpowiedzi aktywacji i podpowiedzi przedmiotu (nazwa, klawisze, wartość). Wył. używa dokładnie podpowiedzi gry, w tym paska nazwy i ramek klawiszy. Wyłącz, jeśli chcesz oryginalny wygląd. Włącz dla karty celu Horizon.",
       "NameHover": "Kompakt to jedna linia: ikona, nazwa i klawisz. Pełny to wyższa karta.",
       "HoverScale": "Rozmiar podpowiedzi aktywacji, kart luźnych przedmiotów, kart porównania i tagów wrogów.",
-      "TargetAnchor": "Gdzie stoją karty podpowiedzi. Celownik trzyma je przy siatce. Śledź cel stawia je obok obiektu na ekranie. Koniec linii stawia je w punkcie, w którym kończy się linia gry, zawsze w tym samym miejscu.",
+      "TargetAnchor": "Gdzie stoją karty podpowiedzi. Celownik trzyma je przy siatce. Śledź cel stawia je obok obiektu na ekranie. Koniec linii stawia je w stałym punkcie, w którym kończy się linia gry, nawet gdy ten okrąg i linia są ukryte. Linia styka się ze środkiem boku karty. Tylko Koniec linii używa tego punktu. Gdy pierścień obiektu jest Oryginał, Celownik i Śledź cel zostawiają okrąg i ukrywają linię, żeby nie wskazywała pustego miejsca.",
       "TargetShowValue": "Pokazuje wartość i masę na karcie podpowiedzi przedmiotu i na wybranym wierszu pojemnika.",
       "ContainerScale": "Rozmiar pełnej listy przedmiotów w pojemniku.",
       "ContainerOpacity": "Nieprzezroczystość listy pojemnika i kart przedmiotów celownika. To osobne od krycia kart HUD.",

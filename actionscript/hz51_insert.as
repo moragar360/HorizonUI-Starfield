@@ -1065,7 +1065,7 @@
             case "ShowTarget": return "Horizon's card for the activate prompt and item hover (name, keys, value). Off uses the game's prompt exactly, including the game's name bar and key boxes. Turn this off if you want the original look. Turn it on for Horizon's target card.";
             case "NameHover": return "Compact is one line: icon, name, and key. Full is the taller card.";
             case "HoverScale": return "Size of activate prompts, loose-item cards, compare cards, and enemy tags.";
-            case "TargetAnchor": return "Where hover cards sit. Crosshair keeps them by the reticle. Follow target sits them next to the object on screen. Line end sits them on the fixed point where the game's leader line ends, even when that circle and line are hidden. The line meets the middle of the card's side.";
+            case "TargetAnchor": return "Where hover cards sit. Crosshair keeps them by the reticle. Follow target sits them next to the object on screen. Line end sits them on the fixed point where the game's leader line ends, even when that circle and line are hidden. The line meets the middle of the card's side. Only Line end uses that point. When the object ring is Vanilla, Crosshair and Follow target keep the circle and hide the line, so the line does not point away from the card.";
             case "TargetShowValue": return "Shows value and weight on the item hover card and on the selected container row.";
             case "ContainerScale": return "Size of the full container item list.";
             case "ContainerOpacity": return "How solid the container list and crosshair item cards are. This is separate from HUD card opacity.";

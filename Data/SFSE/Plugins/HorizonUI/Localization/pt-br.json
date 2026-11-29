@@ -264,7 +264,7 @@
       "ShowTarget": "Cartão do Horizon para o aviso de ativar e o foco do item (nome, teclas, valor). Desligado usa o aviso do jogo exatamente, inclusive a barra de nome e as caixas de tecla do jogo. Desligue se quiser o visual original. Ligue para o cartão de alvo do Horizon.",
       "NameHover": "Compacto é uma linha: ícone, nome e tecla. Completo é o cartão mais alto.",
       "HoverScale": "Tamanho dos avisos de ativar, cartões de item solto, cartões de comparação e marcas de inimigo.",
-      "TargetAnchor": "Onde os cartões de foco ficam. Retículo os mantém junto da mira. Seguir alvo os coloca ao lado do objeto na tela. Fim da linha os põe no ponto em que a linha do jogo termina, sempre no mesmo lugar.",
+      "TargetAnchor": "Onde os cartões de foco ficam. Retículo os mantém junto da mira. Seguir alvo os coloca ao lado do objeto na tela. Fim da linha os põe no ponto fixo em que a linha do jogo termina, mesmo quando esse círculo e essa linha estão ocultos. A linha toca o meio do lado do cartão. Só Fim da linha usa esse ponto. Com o anel do objeto em Original, Retículo e Seguir alvo mantêm o círculo e escondem a linha, para ela não apontar para longe do cartão.",
       "TargetShowValue": "Mostra valor e peso no cartão de foco do item e na linha selecionada do recipiente.",
       "ContainerScale": "Tamanho da lista completa de itens do recipiente.",
       "ContainerOpacity": "O quão sólidos ficam a lista do recipiente e os cartões de item do retículo. Isto é separado da opacidade dos cartões do HUD.",

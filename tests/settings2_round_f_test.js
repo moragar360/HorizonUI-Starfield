@@ -151,8 +151,8 @@ expect(/CHOICES & PERSUASION/.test(fnText(as, "hz51Side").body) && /INPUT & HINT
 
 expect(/hz51DrawArrangeBtn/.test(draw) && /hz51PvPaint/.test(draw) && /hz51WrapMod/.test(insert),
 	"source of truth is still hz51_insert.as / hz51_draw.as");
-expect(/function hzTgLineEnd/.test(as) && /ContainerLineAnchor_mc/.test(fnText(as, "hzTgLineEnd").body) && /hzTgAnchor == 2 \|\|/.test(fnText(as, "hzT19Tick").body) && /hzTgLineOn\(kind\)/.test(fnText(as, "hzT19Tick").body),
-	"Line End always uses the game's line endpoint, and Vanilla leader-line mode does too");
+expect(/function hzTgLineEnd/.test(as) && /ContainerLineAnchor_mc/.test(fnText(as, "hzTgLineEnd").body) && /if\(this\.hzTgAnchor == 2\)/.test(fnText(as, "hzT19Tick").body) && !/hzTgLineOn/.test(as),
+	"Line End is the only anchor that uses the game's line endpoint");
 expect(/ObjectRingColor=0/.test(def) && /"ObjectRingColor":0/.test(as) && /case "objectringcolor"/.test(fnText(as, "hzOnIni").body) && /p\.ObjectRingColor != undefined/.test(as),
 	"ObjectRingColor defaults to vanilla so an old preset keeps the game's color");
 expect(/function hzRingPaint/.test(as) && !/ENTER_FRAME/.test(fnText(as, "hzRingPaint").body) && /hzRingTintKey/.test(fnText(as, "hzRingPaint").body),

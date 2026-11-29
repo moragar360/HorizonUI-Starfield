@@ -303,18 +303,48 @@ const endBody = fnText(as, "hzTgLineEnd").body;
 expect(/ContainerLineAnchor_mc/.test(endBody) && !/Reticle_mc/.test(endBody) && !/hzTgSX/.test(endBody) && !/\.x\s*=/.test(endBody),
 	"the line-end read uses the anchor clip and does not move it or read the ring");
 const tick = fnText(as, "hzT19Tick").body;
-expect(/hzTgAnchor == 2 \|\| \(this\.hzTgAnchor == 0 && this\.hzTgLineOn\(kind\)\)/.test(tick) && /hzTgFitLine\(sx, sy/.test(tick),
-	"Line End always uses the anchor, and Crosshair uses it only while the vanilla line is showing");
-expect(!/ContainerLineAnchor_mc\.(x|y)\s*=/.test(tick) && !/SetAnchor/.test(tick),
-	"the hover tick does not move the vanilla line");
+expect(/if\(this\.hzTgAnchor == 2\)/.test(tick) && /hzTgAim\(/.test(tick) && /hzTgFitLine\(sx, sy/.test(tick) && !/hzTgLineOn/.test(as),
+	"only Line End reads the vanilla line end; Crosshair and Follow Target do not");
+expect(!/ContainerLineAnchor_mc\.(x|y)\s*=/.test(tick) && !/SetAnchor/.test(tick) && !/SetAnchor/.test(fnText(as, "hzT19ShowReticle").body),
+	"the hover tick does not move the vanilla line, and the line is not retargeted");
+const showRet = fnText(as, "hzT19ShowReticle").body;
+expect(/keepLine/.test(showRet) && /!keepLine && ch != rt/.test(showRet) && /hzT19HideA\(ch\)/.test(showRet),
+	"Crosshair and Follow Target hide the leader-line shapes and keep the circle, in the existing reticle walk");
+expect(/hzT19ShowReticle\(rw, ringMode == 2\)/.test(as), "Line End is the only anchor that keeps the vanilla line");
+host.hzTgAim = new Function("anchor", "cx", "cy", "ox", "oy", "lx", "ly", "hasLine", PREAMBLE + "\n" + asToJs(fnText(as, "hzTgAim").body));
+host.hzTgRingShow = new Function("kind", PREAMBLE + "\n" + asToJs(fnText(as, "hzTgRingShow").body));
+function aimOf(anchor, cx, cy, ox, oy, lx, ly, hasLine) {
+	const r = host.hzTgAim(anchor, cx, cy, ox, oy, lx, ly, hasLine);
+	return r.x + "," + r.y + "," + r.line;
+}
+const lineOn = [400, 120];
+expect(aimOf(0, 960, 540, 200, 300, lineOn[0], lineOn[1], true) === "960,540,false", "Vanilla line, Crosshair stays on the reticle");
+expect(aimOf(1, 960, 540, 200, 300, lineOn[0], lineOn[1], true) === "200,300,false", "Vanilla line, Follow Target stays on the object");
+expect(aimOf(2, 960, 540, 200, 300, lineOn[0], lineOn[1], true) === "400,120,true", "Vanilla line, Line End uses the line end");
+expect(aimOf(0, 960, 540, 200, 300, lineOn[0], lineOn[1], false) === "960,540,false", "Horizon line hidden, Crosshair stays on the reticle");
+expect(aimOf(1, 960, 540, 200, 300, lineOn[0], lineOn[1], false) === "200,300,false", "Horizon line hidden, Follow Target stays on the object");
+expect(aimOf(2, 960, 540, 200, 300, lineOn[0], lineOn[1], false) === "960,540,false", "Horizon line hidden, Line End falls back to the reticle when the anchor clip is missing");
+expect(aimOf(1, 960, 540, NaN, NaN, lineOn[0], lineOn[1], true) === "960,540,false", "Follow Target with no object point uses the reticle, not the line end");
+host.hzObjRing = 2; host.hzTgAnchor = 0;
+expect(host.hzTgRingShow("prompt") === 1 && host.hzTgRingShow("list") === 1, "Vanilla ring, Crosshair keeps the circle and hides the line");
+host.hzTgAnchor = 1;
+expect(host.hzTgRingShow("prompt") === 1, "Vanilla ring, Follow Target keeps the circle and hides the line");
+host.hzTgAnchor = 2;
+expect(host.hzTgRingShow("prompt") === 2, "Vanilla ring, Line End keeps the circle and the line");
+host.hzObjRing = 0; host.hzTgAnchor = 2;
+expect(host.hzTgRingShow("prompt") === 0, "Horizon ring off hides the circle and the line, even for Line End");
+host.hzObjRing = 1; host.hzTgAnchor = 0;
+expect(host.hzTgRingShow("list") === 1, "Containers only, on a list, Crosshair hides the line");
+host.hzTgAnchor = 2;
+expect(host.hzTgRingShow("list") === 2 && host.hzTgRingShow("prompt") === 0, "Containers only keeps the line on a list for Line End, and hides the ring off a list");
 
 expect(/TargetAnchor value 2 is Line End/.test(ver) && /ObjectRingColor 0 is vanilla/.test(ver) && !/no new INI keys/.test(ver),
 	"the version header lists TargetAnchor=2 and ObjectRingColor and does not say there are no new INI keys");
 expect(/schema stays 0\.43\.5\.0/.test(ver) && /0\.44\.0\.0/.test(ver), "the schema stays 0.43.5.0 and the file version stays 0.44.0.0");
 expect(/same well/.test(plan) && /No HUD tick work/.test(plan) && /six across/.test(plan),
 	"section 13 records the shared well, the in-row scroll, the 8-across fit, and that none of it is a HUD tick");
-expect(/middle of its left side/.test(plan) && /ContainerLineAnchor/.test(plan) && /no new poll/.test(plan),
-	"section 13 records the side attach on the fixed line end, with no new poll");
+expect(/middle of its left side/.test(plan) && /ContainerLineAnchor/.test(plan) && /no new poll/.test(plan) && /Only Line End uses that point/.test(plan) && /leader line is hidden/.test(plan),
+	"section 13 records the side attach, that only Line End uses it, and that the other anchors hide the line");
 expect(/Accent Color swatch/.test(plan) && /only when the color or the shape changes/.test(plan),
 	"section 13 records the ring swatches as the same change-only tint write");
 
@@ -350,9 +380,13 @@ expect(/hzRingTint\(this\.hzObjRingCol\)/.test(paint) && /hzRingTintKey/.test(pa
 const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
 const oldOnly = "Accent paints both";
 for (const code of langs) {
-	const details = JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/" + code + ".json")).settings.details.ObjectRingColor;
-	expect(typeof details === "string" && details.length > 40 && details.indexOf(oldOnly) < 0, code + " ObjectRingColor details name the swatches");
+	const table = JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/" + code + ".json")).settings.details;
+	expect(typeof table.ObjectRingColor === "string" && table.ObjectRingColor.length > 40 && table.ObjectRingColor.indexOf(oldOnly) < 0, code + " ObjectRingColor details name the swatches");
+	expect(typeof table.TargetAnchor === "string" && table.TargetAnchor.length > 80 && table.TargetAnchor.indexOf("the same place every time") < 0, code + " TargetAnchor details no longer say every anchor shares one point");
+	if (code !== "en") { expect(table.TargetAnchor.indexOf("Only Line end") < 0, code + " TargetAnchor details are translated"); }
 }
+expect(JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/en.json")).settings.details.TargetAnchor.indexOf("Only Line end") >= 0,
+	"English details say only Line end uses the vanilla line point");
 expect(JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/en.json")).settings.details.ObjectRingColor.indexOf("Accent Color") >= 0,
 	"English details say the swatches are the Accent Color choices");
 expect(JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/de.json")).settings.details.ObjectRingColor.indexOf("Akzentfarbe") >= 0,

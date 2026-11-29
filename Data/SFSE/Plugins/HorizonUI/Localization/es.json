@@ -264,7 +264,7 @@
       "ShowTarget": "Tarjeta de Horizon para la indicación de activar y la información al apuntar a objetos (nombre, teclas y valor). Desactivado usa exactamente la indicación del juego, con su barra de nombre y cuadros de teclas. Desactívalo para conservar el aspecto original o actívalo para usar la tarjeta de objetivo de Horizon.",
       "NameHover": "Compacto usa una línea: icono, nombre y tecla. Completo usa una tarjeta más alta.",
       "HoverScale": "Tamaño de indicaciones de activar, tarjetas de objetos sueltos, tarjetas de comparación y etiquetas enemigas.",
-      "TargetAnchor": "Posición de las tarjetas al apuntar. Retícula las mantiene junto a ella. Seguir al objetivo las coloca junto al objeto en pantalla. Fin de línea las pone en el punto donde termina la línea del juego, siempre en el mismo lugar.",
+      "TargetAnchor": "Posición de las tarjetas al apuntar. Retícula las mantiene junto a ella. Seguir al objetivo las coloca junto al objeto en pantalla. Fin de línea las pone en el punto fijo donde termina la línea del juego, aunque ese círculo y esa línea estén ocultos. La línea toca el centro del lado de la tarjeta. Solo Fin de línea usa ese punto. Con el anillo de objeto en Original, Retícula y Seguir al objetivo conservan el círculo y ocultan la línea, para que no apunte lejos de la tarjeta.",
       "TargetShowValue": "Muestra el valor y peso en la tarjeta del objeto apuntado y en la fila seleccionada del contenedor.",
       "ContainerScale": "Tamaño de la lista completa de objetos del contenedor.",
       "ContainerOpacity": "Opacidad de la lista del contenedor y las tarjetas de objetos de la retícula. Es independiente de la opacidad de tarjetas del HUD.",

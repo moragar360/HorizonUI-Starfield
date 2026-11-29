@@ -6082,7 +6082,7 @@
             case "ShowTarget": return "Horizon's card for the activate prompt and item hover (name, keys, value). Off uses the game's prompt exactly, including the game's name bar and key boxes. Turn this off if you want the original look. Turn it on for Horizon's target card.";
             case "NameHover": return "Compact is one line: icon, name, and key. Full is the taller card.";
             case "HoverScale": return "Size of activate prompts, loose-item cards, compare cards, and enemy tags.";
-            case "TargetAnchor": return "Where hover cards sit. Crosshair keeps them by the reticle. Follow target sits them next to the object on screen. Line end sits them on the fixed point where the game's leader line ends, even when that circle and line are hidden. The line meets the middle of the card's side.";
+            case "TargetAnchor": return "Where hover cards sit. Crosshair keeps them by the reticle. Follow target sits them next to the object on screen. Line end sits them on the fixed point where the game's leader line ends, even when that circle and line are hidden. The line meets the middle of the card's side. Only Line end uses that point. When the object ring is Vanilla, Crosshair and Follow target keep the circle and hide the line, so the line does not point away from the card.";
             case "TargetShowValue": return "Shows value and weight on the item hover card and on the selected container row.";
             case "ContainerScale": return "Size of the full container item list.";
             case "ContainerOpacity": return "How solid the container list and crosshair item cards are. This is separate from HUD card opacity.";
@@ -11550,7 +11550,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("PlanetDetails=" + this.hzB(p.PlanetDetails));
          a.push("; Target card (restyled activate prompt). 0 = vanilla prompt untouched. Scanner / inventory prompts always stay vanilla");
          a.push("ShowTarget=" + this.hzB(p.ShowTarget));
-         a.push("; Target anchor: 0 crosshair, 1 follow the target on screen, 2 the vanilla leader-line end (a fixed point)");
+         a.push("; Target anchor: 0 crosshair, 1 follow the target on screen, 2 the vanilla leader-line end (a fixed point). Only 2 sits on that point");
          a.push("TargetAnchor=" + int(p.TargetAnchor));
          a.push("TargetShowValue=" + this.hzB(p.TargetShowValue));
          a.push("; ShowAmmo = the EQUIPMENT card (always the v0.26 layout: A normally, C in compact mode)");
@@ -16832,14 +16832,19 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          catch(eC:Error) { }
       }
-      // undo hzT19HideReticle only (the activation widget stays hidden)
+      // undo hzT19HideReticle only (the activation widget stays hidden).
+      // keepLine false leaves the leader-line shapes hidden: Crosshair and Follow
+      // Target are not at the line end, and the private RolloverReticle anchor
+      // cannot be retargeted from here. The circle is still restored. An already
+      // hidden line shape is not written again.
       private var hzT19RetDs:Array = null;   // 0.43.6: hzT19ShowReticle's reused list
-      private function hzT19ShowReticle(rw:Object) : void
+      private function hzT19ShowReticle(rw:Object, keepLine:Boolean = true) : void
       {
          if(this.hzT19RetDs == null) { this.hzT19RetDs = []; }
          var ds:Array = this.hzT19RetDs;   // 0.43.6 (round 3 E): emptied per call instead of a new array every frame
          ds.length = 0;
-         try { if(rw.Reticle_mc) { ds.push(rw.Reticle_mc); } } catch(e1:Error) { }
+         var rt:DisplayObject = null;
+         try { rt = rw.Reticle_mc as DisplayObject; if(rt) { ds.push(rt); } } catch(e1:Error) { }
          try
          {
             var c:DisplayObjectContainer = rw as DisplayObjectContainer;
@@ -16847,7 +16852,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             while(c && i < c.numChildren)
             {
                var ch:DisplayObject = c.getChildAt(i);
-               if(ch && !(ch is DisplayObjectContainer) && !(ch is TextField)) { ds.push(ch); }
+               if(ch && !(ch is DisplayObjectContainer) && !(ch is TextField))
+               {
+                  if(!keepLine && ch != rt) { this.hzT19HideA(ch); }
+                  else { ds.push(ch); }
+               }
                i++;
             }
          }
@@ -18944,13 +18953,39 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzPerfOn && this.hzPerfN) { this.hzPerfN.fixture++; }
       }
 
-      // Purpose: the vanilla leader line is on screen for this hover. Inputs: card
-      // kind ("list" is a container). Outputs: true for Vanilla, or Containers
-      // only while a container list is open. Author: Moragar. Last modified: 2026-11-28.
-      private function hzTgLineOn(kind:String) : Boolean
+      // Purpose: what to do with the vanilla circle and leader line for this hover.
+      // 0 hides both (Object Ring off, or Containers only away from a list).
+      // 1 keeps the circle and hides the line. 2 keeps both, and only Line End
+      // does that. The line is hidden for Crosshair and Follow Target because
+      // RolloverReticle.SetAnchor is private on the widget and the widget calls
+      // it with ContainerLineAnchor on every activation change. Moving that clip
+      // would be overwritten, and the drawn line would still end at the stored
+      // point. Hiding the line shapes leaves the circle on the object and does
+      // not write the line. Inputs: card kind. Outputs: 0, 1, or 2.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hzTgRingShow(kind:String) : int
       {
-         if(this.hzObjRing == 2) { return true; }
-         return this.hzObjRing == 1 && kind == "list";
+         if(this.hzObjRing == 0 || (this.hzObjRing == 1 && kind != "list")) { return 0; }
+         if(this.hzTgAnchor == 2) { return 2; }
+         return 1;
+      }
+      private var hzTgAimR:Object = null;
+      // Purpose: the point the hover card uses. Crosshair is the reticle.
+      // Follow is the object's screen point, or the reticle when that point is
+      // missing. Line end is the vanilla line end, and only line end uses it.
+      // A missing line end falls back to the reticle. The result object is reused
+      // so a hover tick does not allocate. Inputs: anchor, reticle x/y, object
+      // x/y, line x/y, and whether the line point exists. Outputs: x, y, line.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hzTgAim(anchor:int, cx:Number, cy:Number, ox:Number, oy:Number, lx:Number, ly:Number, hasLine:Boolean) : Object
+      {
+         if(this.hzTgAimR == null) { this.hzTgAimR = {"x":0,"y":0,"line":false}; }
+         var r:Object = this.hzTgAimR;
+         if(anchor == 2 && hasLine) { r.x = lx; r.y = ly; r.line = true; return r; }
+         r.line = false;
+         if(anchor == 1 && !isNaN(ox) && !isNaN(oy)) { r.x = ox; r.y = oy; return r; }
+         r.x = cx; r.y = cy;
+         return r;
       }
       // Purpose: HUD-space point where the game's leader line ends. RolloverReticle
       // draws that line in the rollover widget from the circle (Reticle_mc, which
@@ -19191,20 +19226,26 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          else if(this.hzT19HoldG) { this.hzT19HoldG.graphics.clear(); this.hzT19HoldG.visible = false; }
          var W:Number = this.hzT19W;
          var H:Number = this.hzT19H;
-         // Crosshair is the rollover widget plus 26. Follow uses the object's screen point.
-         // Line end always uses ContainerLineAnchor, including when the circle and
-         // line are hidden. Crosshair uses that same point while the vanilla leader
-         // line is showing. Follow target does not. The card meets the point at the
-         // middle of its near side. The vanilla line is not moved.
-         var linePt:Point = null;
-         if(this.hzTgAnchor == 2 || (this.hzTgAnchor == 0 && this.hzTgLineOn(kind))) { linePt = this.hzTgLineEnd(rw, aw); }
-         var sx:Number = rw ? Number(rw.x) : 960;
-         var sy:Number = rw ? Number(rw.y) : 540;
-         if(linePt != null) { sx = linePt.x; sy = linePt.y; }
-         else if(this.hzTgAnchor == 1 && !isNaN(this.hzTgSX)) { sx = this.hzTgSX; sy = this.hzTgSY; }
+         // Each anchor owns its point. Crosshair is the rollover widget.
+         // Follow is the object's screen point. Line end is ContainerLineAnchor,
+         // including when the circle and line are hidden. The other anchors never
+         // use that point. The card meets a line-end point at the middle of its
+         // near side. The vanilla line is not moved.
+         var hasLine:Boolean = false;
+         var lx:Number = 0;
+         var ly:Number = 0;
+         if(this.hzTgAnchor == 2)
+         {
+            var linePt:Point = this.hzTgLineEnd(rw, aw);
+            if(linePt != null) { hasLine = true; lx = linePt.x; ly = linePt.y; }
+         }
+         var aim:Object = this.hzTgAim(this.hzTgAnchor, rw ? Number(rw.x) : 960, rw ? Number(rw.y) : 540, this.hzTgSX, this.hzTgSY, lx, ly, hasLine);
+         var sx:Number = Number(aim.x);
+         var sy:Number = Number(aim.y);
+         var onLine:Boolean = aim.line == true;
          if(isNaN(sx) || isNaN(sy)) { sx = 960; sy = 540; }
-         var x:Number = linePt != null ? sx : sx + 26 * s;
-         var y:Number = linePt != null ? sy : sy + 26 * s;
+         var x:Number = onLine ? sx : sx + 26 * s;
+         var y:Number = onLine ? sy : sy + 26 * s;
          var vr:Rectangle = this.hzVis();
          if(vr)
          {
@@ -19212,7 +19253,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var safeT:Number = vr.y + 8;
             var safeR:Number = vr.x + vr.width - 8;
             var safeB:Number = vr.y + vr.height - 8;
-            if(linePt != null)
+            if(onLine)
             {
                var fitLn:Point = this.hzTgFitLine(sx, sy, W * s, H * s, safeL, safeT, safeR, safeB);
                x = fitLn.x;
@@ -19227,7 +19268,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          // v0.38: keep the card clear of the game's object ring (ObjectRing CONTAINERS ONLY / VANILLA)
          var ry:Number = NaN;
          // Sitting on the line end: do not push the card off that point to clear the ring.
-         if(linePt == null) { try { ry = this.hz38RingClear(rw,kind,x,y,W * s,H * s,vr); } catch(eRc:Error) { ry = NaN; } }
+         if(!onLine) { try { ry = this.hz38RingClear(rw,kind,x,y,W * s,H * s,vr); } catch(eRc:Error) { ry = NaN; } }
          if(!isNaN(ry)) { y = ry; }
          // whole device pixels: stage units per pixel = 1080 / ScreenHeight (0.75 at 1440p)
          var pu:Number = this.hzScrH >= 360 ? 1080 / this.hzScrH : 1;
@@ -24285,7 +24326,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          "CombatDim":"Out of combat (and not at low health) the HUD cards fade toward DIM OPACITY. On the current card style the fade is softened: 0.60 shows as about 0.84.",
          "DimOpacity":"How far the cards fade out of combat (see DIM OUT OF COMBAT). Lower = fainter.",
          "FadeCards":"Cards fade and slide in / out when they appear or hide, instead of popping.",
-         "TargetAnchor":"Where the hover cards (prompt, item, container, enemy) sit. CROSSHAIR: just below and right of the crosshair. FOLLOW TARGET: next to the object on screen, using the position the game reports for it (falls back to the crosshair when there is none). LINE END: the fixed far end of the game's leader line, not the circle on the object. That point stays put when the circle and line are hidden. The line meets the middle of the card's left side, or the middle of the right side when the card flips left of the point. While the object ring is Vanilla, or Containers only on a container list, Crosshair uses that same point.",
+         "TargetAnchor":"Where the hover cards (prompt, item, container, enemy) sit. CROSSHAIR: just below and right of the crosshair. FOLLOW TARGET: next to the object on screen, using the position the game reports for it (falls back to the crosshair when there is none). LINE END: the fixed far end of the game's leader line, not the circle on the object. That point stays put when the circle and line are hidden. The line meets the middle of the card's left side, or the middle of the right side when the card flips left of the point. Only Line end uses that point. When the object ring is Vanilla, Crosshair and Follow target keep the circle and hide the line, so the line does not point away from the card.",
          "ObjectRingColor":"Color of the game's object ring and its leader line. VANILLA keeps the game's color. ACCENT uses the HUD accent. The swatches after those are the same colors as Accent Color, including Custom. Applied when you change this or when the ring appears, not every frame.",
          "SmoothBars":"On: Horizon's bars (health, O2, jetpack, hazard, ammo ...) glide to a new value over a few frames, and the health bars keep a short fading 'ghost' of what you just lost. Off: every bar jumps straight to the new value, no ghost.",
          "HazardAlert":"On: while your exposure to an environmental hazard builds up (heat, cold, radiation, airborne, corrosive ...), the planet card gets a pulsing amber outline. Off: no outline; the hazard line, its exposure bar and the colored dot on the card stay.",
@@ -26048,9 +26089,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(hvT >= 0) { this.hzHvdLog("b",kind,hvT); }
          }
          this.hzT19KeepHold(aw);
-         // ObjectRing: 0 always hidden, 1 shown for container lists only, 2 as the game draws it
-         if(this.hzObjRing == 0 || (this.hzObjRing == 1 && kind != "list")) { this.hzT19HideReticle(rw); }
-         else { this.hzT19ShowReticle(rw); }
+         // 0 hides the circle and the line. 1 keeps the circle and hides the line.
+         // 2 keeps both, and only Line End asks for that. Same call as before.
+         var ringMode:int = this.hzTgRingShow(kind);
+         if(ringMode == 0) { this.hzT19HideReticle(rw); }
+         else { this.hzT19ShowReticle(rw, ringMode == 2); }
          this.hzT19HcArr = this.hzTgHidden;
          this.hzT19HcLen = this.hzTgHidden.length;
       }

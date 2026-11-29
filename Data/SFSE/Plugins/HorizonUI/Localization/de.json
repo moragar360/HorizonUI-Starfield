@@ -253,7 +253,7 @@
       "ShowTarget": "Horizon-Karte für Aktivierungshinweise und Gegenstandsinformationen (Name, Tasten, Wert). Aus verwendet exakt den Spielhinweis einschließlich Namensleiste und Tastenfeldern. Für die Originaldarstellung ausschalten, für die Horizon-Zielkarte einschalten.",
       "NameHover": "Kompakt zeigt Symbol, Name und Taste in einer Zeile. Vollständig nutzt die höhere Karte.",
       "HoverScale": "Größe von Aktivierungshinweisen, losen Gegenstandskarten, Vergleichskarten und Gegnermarkierungen.",
-      "TargetAnchor": "Position der Zielkarten. Fadenkreuz hält sie am Fadenkreuz. Ziel folgen platziert sie neben dem Objekt auf dem Bildschirm. Linienende setzt sie auf den Punkt, an dem die Linie des Spiels endet, immer an derselben Stelle.",
+      "TargetAnchor": "Position der Zielkarten. Fadenkreuz hält sie am Fadenkreuz. Ziel folgen platziert sie neben dem Objekt auf dem Bildschirm. Linienende setzt sie auf den festen Punkt, an dem die Linie des Spiels endet, auch wenn Kreis und Linie verborgen sind. Die Linie trifft die Mitte der Kartenseite. Nur Linienende benutzt diesen Punkt. Wenn der Objektring Original ist, behalten Fadenkreuz und Ziel folgen den Kreis und blenden die Linie aus, damit sie nicht von der Karte wegzeigt.",
       "TargetShowValue": "Zeigt Wert und Gewicht auf der Gegenstandskarte und in der gewählten Behälterzeile.",
       "ContainerScale": "Größe der vollständigen Gegenstandsliste eines Behälters.",
       "ContainerOpacity": "Deckkraft der Behälterliste und der Gegenstandskarten am Fadenkreuz. Unabhängig von der HUD-Kartendeckkraft.",

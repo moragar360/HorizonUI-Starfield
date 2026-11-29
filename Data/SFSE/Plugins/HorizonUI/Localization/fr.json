@@ -264,7 +264,7 @@
       "ShowTarget": "Carte Horizon de l'invite d'activation et du survol d'objet (nom, touches, valeur). Désactivé utilise l'invite du jeu telle quelle, y compris la barre de nom et les cases de touches. Désactivez pour l'apparence d'origine. Activez pour la carte cible Horizon.",
       "NameHover": "Compact tient en une ligne : icône, nom et touche. Complet est la carte plus haute.",
       "HoverScale": "Taille des invites d'activation, cartes d'objet, cartes de comparaison et étiquettes d'ennemi.",
-      "TargetAnchor": "Emplacement des cartes de survol. Viseur les garde près du réticule. Suivre la cible les place à côté de l'objet à l'écran. Fin de ligne les place au point où la ligne du jeu se termine, toujours au même endroit.",
+      "TargetAnchor": "Emplacement des cartes de survol. Viseur les garde près du réticule. Suivre la cible les place à côté de l'objet à l'écran. Fin de ligne les place au point fixe où la ligne du jeu se termine, même si ce cercle et cette ligne sont cachés. La ligne touche le milieu du côté de la carte. Seule Fin de ligne utilise ce point. Quand l'anneau d'objet est Vanilla, Viseur et Suivre la cible gardent le cercle et cachent la ligne, pour qu'elle ne parte pas loin de la carte.",
       "TargetShowValue": "Affiche valeur et poids sur la carte de survol d'objet et sur la ligne de conteneur choisie.",
       "ContainerScale": "Taille de la liste complète du conteneur.",
       "ContainerOpacity": "Opacité de la liste du conteneur et des cartes d'objet au viseur. C'est distinct de l'opacité des cartes HUD.",

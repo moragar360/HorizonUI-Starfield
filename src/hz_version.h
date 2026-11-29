@@ -10,7 +10,8 @@
 // 2026-11-28: file, product, movie stamps, F11 header, FOMOD and the default.ini header read 0.44.0.0.
 // The settings schema stays 0.43.5.0, so presets and user.ini are not marked older.
 // Keys added after that schema still default when they are missing: TargetAnchor value 2 is Line End
-// (0 is Crosshair, 1 is Follow target) and ObjectRingColor 0 is vanilla, 1 is the HUD accent.
+// (0 is Crosshair, 1 is Follow target). Only Line End places the card on that point.
+// Crosshair and Follow Target keep their own points. When the vanilla circle is showing for those two, the leader line is hidden so it does not end away from the card. ObjectRingColor 0 is vanilla, 1 is the HUD accent.
 // Values after 1 are the Accent Color swatches in that same order, with Custom last.
 // 2026-11-25: TESTONLY 0.43.5.0 on test/0.43.5-all (Quick Menu, message card, scanner). File, product, movie stamps, F11 header, default.ini and
 // preset Version read 0.43.5.0. The settings schema is 0.43.5.0 because of SCAN REACH (presets saved before show "Made for an older version"; every

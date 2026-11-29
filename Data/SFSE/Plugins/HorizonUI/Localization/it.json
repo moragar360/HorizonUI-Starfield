@@ -264,7 +264,7 @@
       "ShowTarget": "Scheda Horizon per la richiesta di attivazione e il passaggio sull'oggetto (nome, tasti, valore). Spento usa esattamente la richiesta del gioco, inclusa la barra del nome e le caselle dei tasti. Spegnilo se vuoi l'aspetto originale. Attivalo per la scheda bersaglio di Horizon.",
       "NameHover": "Compatto è una riga: icona, nome e tasto. Completa è la scheda più alta.",
       "HoverScale": "Dimensione delle richieste di attivazione, delle schede oggetti a terra, delle schede confronto e delle etichette nemici.",
-      "TargetAnchor": "Dove stanno le schede al passaggio. Mirino le tiene vicino al reticolo. Segui bersaglio le mette accanto all'oggetto a schermo. Fine linea le mette nel punto in cui finisce la linea del gioco, sempre nello stesso posto.",
+      "TargetAnchor": "Dove stanno le schede al passaggio. Mirino le tiene vicino al reticolo. Segui bersaglio le mette accanto all'oggetto a schermo. Fine linea le mette nel punto fisso in cui finisce la linea del gioco, anche se quel cerchio e quella linea sono nascosti. La linea tocca il centro del lato della scheda. Solo Fine linea usa quel punto. Con l'anello oggetto su Originale, Mirino e Segui bersaglio tengono il cerchio e nascondono la linea, così non punta lontano dalla scheda.",
       "TargetShowValue": "Mostra valore e peso sulla scheda al passaggio dell'oggetto e sulla riga selezionata del contenitore.",
       "ContainerScale": "Dimensione dell'elenco completo degli oggetti del contenitore.",
       "ContainerOpacity": "Quanto sono piene l'elenco del contenitore e le schede oggetto sul mirino. È separato dall'opacità delle schede HUD.",
