@@ -808,7 +808,7 @@ if (base) {
 // that same array reaches hzT19OnHoldPathA outside hz38HideVanilla.
 {
 	const FN = ["hz38HideVanilla", "hzT19HidePromptTree", "hzT19OnHoldPath", "hzT19OnHoldPathA", "hzT19AncFill", "hzT19IsHoldBtn", "hzT19HideA", "hzT19HideBtnArt", "hzT19HoldMeterName",
-		"hzT19HcOk", "hzT19HcApply", "hzT19HcBox"];   // perf round 2 Fix 5: the hide-walk record (each call here is a hover edge)
+		"hzT19HcOk", "hzT19HcApply", "hzT19HcBox", "hzTgRingShow"];   // hz38HideVanilla asks hzTgRingShow before the stubbed show/hide. The function exists; the host has to bind it or the call throws before the ancestor-set check.
 	const fix = (js) => js.replace(/p != this\b/g, "p != this.__top");
 	const r = rng(4403); let bad = "", nullBad = 0;
 	for (let t = 0; t < 200 && !bad; t++) {
@@ -817,7 +817,7 @@ if (base) {
 			const grow = (p, d) => { const n = 1 + Math.floor(rr() * 4); for (let i = 0; i < n; i++) { const c = add(p, Clip(rr() < 0.15 ? "HoldMeter_mc" : "c" + d + i, d < 4 && rr() < 0.55)); all.push(c); if (c.kids) grow(c, d + 1); } };
 			grow(top, 0); return { top: top, all: all }; };
 		const shared = new Array(4);
-		const mk = () => { const h = Object.assign({}, common, { hzTgHidden: [], hzTgHidA: [], hzT19Anc: [], hzT19AncB: null, hzObjRing: 2, __top: null,
+		const mk = () => { const h = Object.assign({}, common, { hzTgHidden: [], hzTgHidA: [], hzT19Anc: [], hzT19AncB: null, hzObjRing: 2, hzTgAnchor: 0, __top: null,
 			hzT19KeepHold: () => {}, hzT19HideReticle: () => {}, hzT19ShowReticle: () => {},
 			hzT19HcDue: true, hzT19HcRec: false, hzT19HcValid: false, hzT19HcD: [], hzT19HcP: [], hzT19HcDN: 0, hzT19HcB: [], hzT19HcBK: [], hzT19HcBP: [], hzT19HcBN: 0, hzT19HcBtn: null }); bindAll(h, as, FN, fix); return h; };
 		const B = mk();

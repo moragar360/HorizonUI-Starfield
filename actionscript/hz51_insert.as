@@ -1085,7 +1085,8 @@
             case "ContainerScale": return "Size of the full container item list.";
             case "ContainerOpacity": return "How solid the container list and crosshair item cards are. This is separate from HUD card opacity.";
             case "ObjectRing": return "The ring and line the game draws around the object you look at. Off never shows it. Containers only shows it on a container list. Vanilla is the game's own drawing.";
-            case "ObjectRingColor": return "Color of the game's object ring and its leader line. Vanilla keeps the game's color. Accent uses the HUD accent color. The swatches after those are the same colors as Accent Color, including Custom. The color is applied when you change this, or when the ring appears. It is not repainted every frame.";
+            case "ObjectRingColor": return "Color of the game's object ring and its leader line. Vanilla keeps the game's color. Accent uses the HUD accent color. The swatches after those are the same colors as Accent Color, including Custom. Type the custom color on the hex field under this row. The color is applied when you change this, or when the ring appears. It is not repainted every frame.";
+            case "ObjectRingCustomColor": return "Your own object ring color as six digits (red, green, then blue). Type them after the hash. An incomplete or invalid color keeps the last good one. This is the same entry Custom Accent uses, saved on its own, so the HUD accent does not change. The ring uses it when Object Ring Color is Custom. The color is applied when you change this, or when the ring appears. It is not repainted every frame.";
             case "VehicleExitPill": return "While you are in a vehicle, the hold-to-exit prompt is a Horizon pill. Off uses the game's prompt. Move it in Arrange Cards.";
             case "QuickMenuHorizon": return "The game's quick menu (favorites cross) as Horizon cards in your colors and font. Off is the game's look. This switch is the enable. Turn it on if you want the Horizon favorites menu. Turn it off to keep the original cross. Extended Mode stays muted until this is on.";
             case "QuickMenuExtended": return "Off is the game's 12-slot T. On is up to 24 slots. Paused if another favorites add-on is installed; saved On/Off is kept. Slots 1-12 still use the game's own favorite keys. Turn this on after Horizon Style if you want extra slots and key chips.";
@@ -1546,7 +1547,7 @@
          var keys:Array = [];
          if(id == "sta") { keys = ["ShowVitals","VitalsRule","VitalsScale","VitalsLayout","VitalsBars","AutoCenterVitals","RegenSliver","ShowJetpack","JetpackRule","JetpackScale","ShowAfflictions","AfflictionsRule","AfflictionsScale","AfflictionLayout","HazardStatus","HazardScale","HazardCompact","EdgePulse"]; }
          else if(id == "com") { keys = ["ShowAmmo","AmmoRule","EquipmentScale","EquipmentCompact","EquipmentExtras","EnemyBar","EnemyScale","StealthMeter","StealthScale"]; }
-         else if(id == "int") { keys = ["ShowTarget","NameHover","HoverScale","TargetAnchor","TargetShowValue","ContainerScale","ContainerOpacity","ObjectRing","ObjectRingColor","VehicleExitPill"]; }
+         else if(id == "int") { keys = ["ShowTarget","NameHover","HoverScale","TargetAnchor","TargetShowValue","ContainerScale","ContainerOpacity","ObjectRing","ObjectRingColor","ObjectRingCustomColor","VehicleExitPill"]; }
          else { return []; }
          var picked:Array = [];
          try { picked = this.hz51Pick(this.hz34CardRows(), keys); } catch(ePick:Error) { this.hz51FbLog("ePick", id, ePick); picked = []; }
@@ -1575,6 +1576,7 @@
          {
             var haveInt:Object = this.hz51ByKey(picked);
             if(haveInt["ObjectRingColor"] == undefined) { picked.push({"k":"ObjectRingColor","l":"OBJECT RING COLOR","t":"a","pal":this.hzRingPal(),"names":this.hzRingNames(),"h":"OBJECT HIGHLIGHT"}); }
+            if(haveInt["ObjectRingCustomColor"] == undefined) { picked.push({"k":"ObjectRingCustomColor","l":"CUSTOM RING COLOR","t":"h","hex":"ObjectRingCustomColor","sub":true}); }
          }
          return picked;
       }
@@ -1702,6 +1704,7 @@
             rows.push({"k":"ContainerOpacity","l":"CONTAINER / CROSSHAIR CARD OPACITY","t":"n","mn":0.2,"mx":1.6,"st":0.05,"sub":true});
             rows.push({"k":"ObjectRing","l":"OBJECT RING / LEADER LINE","t":"r","opts":["OFF","CONTAINERS ONLY","VANILLA"],"h":"OBJECT HIGHLIGHT"});
             rows.push({"k":"ObjectRingColor","l":"OBJECT RING COLOR","t":"a","pal":this.hzRingPal(),"names":this.hzRingNames(),"sub":true});
+            rows.push({"k":"ObjectRingCustomColor","l":"CUSTOM RING COLOR","t":"h","hex":"ObjectRingCustomColor","sub":true});
             rows.push({"k":"VehicleExitPill","l":"HORIZON EXIT PILL","t":"b","h":"VEHICLE"});
             return rows;
          }
@@ -2295,6 +2298,7 @@
          this.hzSetPend[this.hzSetHexK] = this.hzHex(n);
          if(this.hzSetHexK == "AccentHex") { this.hzAccentHex = n; this.hzSetPend.AccentColor = this.hzAccPal().length - 1; }
          else if(this.hzSetHexK == "CardHex") { this.hzCardHex = n; this.hzSetPend.CardColor = this.hzCardPal().length - 1; }
+         else if(this.hzSetHexK == "ObjectRingCustomColor") { this.hzObjRingHex = n; this.hzSetPend.ObjectRingColor = this.hzRingMax(); }
          else if(this.hzSetHexK == "ScanAccentHex") { this.hzSetPend.ScanAccIdx = this.hz40AccPal().length - 1; }
          this.hzSetLive(this.hzSetPend);
       }

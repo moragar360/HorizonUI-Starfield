@@ -16,6 +16,7 @@ File version, F11 header, movie build labels, and the FOMOD read 0.44.0.0. The s
 ### Fixed
 - **Scanner card names wrap:** POI marker names, fauna/flora world tags, full planet names, full Signals rows and bioscan biome lines wrap onto extra lines at the same size. Those cards, pills and row highlight boxes grow down by the extra lines. The extra height is measured on the pooled text field (numLines and textHeight). Compact 44 px strips, resource chips, social rows and hint labels stay one line and use "..." when they do not fit. Horizon labels on those cards still come from the language files.
 - **Equipment "Weapon drawn only":** the card shows when a weapon reticle is up (rifle, pistol, shotgun, laser, cutter), even if the HUD crosshair is turned off. Unarmed and fists stay hidden. The plugin does not poll weapon state. ALWAYS and COMBAT ONLY are unchanged. The F11 note is localized.
+- **Object ring Custom color:** F11 shows the same hex field Custom Accent uses. The color is saved as `ObjectRingCustomColor`, not as `AccentHex`, so the HUD accent stays put. An incomplete color keeps the last good one. The ring is recolored when this changes or when the ring appears, not every frame.
 
 ### Notes
 - **Scanner outline flash:** flora and fauna world outlines that flash when the scanner opens or closes are engine highlight decals, not Horizon Scaleform. Opening the scanner with nothing drifted stays read-only. A fade or falloff write on every open is not shipped.

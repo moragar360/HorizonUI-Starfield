@@ -34,8 +34,10 @@ inline const char* kVersion = "0.43.5.0";
 #include <string>
 #include <string_view>
 #include <thread>
-#include <unistd.h>
 #include <vector>
+
+// 2026-11-28: this file does not call a POSIX function. <unistd.h> stopped the
+// MSVC build and is not included. Scratch paths stay in hz_test_scratch.h.
 
 #ifndef MSGLOG_REPO_ROOT
 #define MSGLOG_REPO_ROOT ""
@@ -3218,8 +3220,41 @@ int main()
 			Expect(gate.find("(?:MenuLive|MenuMovie)") != std::string::npos
 				&& gate.find("\\w+") != std::string::npos,
 				"callgraph catches MenuLive(otherVar, ...)");
-			const auto cmd = std::string("python3 \"") + script.string() + "\"";
-			Expect(std::system(cmd.c_str()) == 0,
+			// 2026-11-28: python3 on this MSVC host is the Store alias. It exits
+			// before the script runs, so this gate was reported without being
+			// checked. HZ_PYTHON, then python3, python, and py -3. A candidate
+			// counts only when it can import sys. The script must still exit 0.
+			std::vector<std::string> py;
+			if (const char* e = std::getenv("HZ_PYTHON"); e && e[0]) py.emplace_back(e);
+			py.emplace_back("python3");
+			py.emplace_back("python");
+			py.emplace_back("py -3");
+#ifdef _WIN32
+			const char* pySink = " >nul 2>&1";
+#else
+			const char* pySink = " >/dev/null 2>&1";
+#endif
+			// cmd /c drops a leading quote, so a quoted interpreter never starts.
+			// Quote only an interpreter path that contains a space, and wrap that
+			// whole line so the quote survives.
+			auto shell = [](std::string command) {
+#ifdef _WIN32
+				if (!command.empty() && command[0] == '"')
+					command = "cmd /s /c \"" + command + "\"";
+#endif
+				return command;
+			};
+			int gateRc = 1;
+			bool gateRan = false;
+			for (const auto& exe : py) {
+				const bool quoteExe = exe.find(' ') != std::string::npos && exe.find(':') != std::string::npos;
+				const std::string q = quoteExe ? ("\"" + exe + "\"") : exe;
+				if (std::system(shell(q + " -c \"import sys\"" + pySink).c_str()) != 0) continue;
+				gateRc = std::system(shell(q + " \"" + script.string() + "\"").c_str());
+				gateRan = true;
+				break;
+			}
+			Expect(gateRan && gateRc == 0,
 				"callgraph: no Scaleform from Poll() and no file I/O on the UI path");
 		}
 		{
@@ -3502,7 +3537,13 @@ int main()
 		{
 			const auto wt = AsFnBody(as, "private function hzWT", "private function hzSetKey");
 			Expect(wt.find("minPx:int = 13") != std::string::npos, "hzWT defaults to a 13 px floor");
-			Expect(wt.find("if(minPx > sz) { sz = minPx; }") != std::string::npos,
+			// 2026-11-28: the floor line is not in hzWT anymore. hzWT passes minPx
+			// into hzWtResolve, and that function still raises sz when minPx is
+			// higher. The comparison stays exact. It is not loosened.
+			Expect(wt.find("this.hzWtResolve(txt, fs, face, ls, minPx)") != std::string::npos,
+				"hzWT passes minPx into the resolver");
+			const auto resolve = AsFnBody(as, "private function hzWtResolve", "private function hz51StrW");
+			Expect(resolve.find("if(minPx > sz) { sz = minPx; }") != std::string::npos,
 				"hzWT applies the minPx floor");
 		}
 		{

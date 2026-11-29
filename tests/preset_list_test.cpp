@@ -61,7 +61,10 @@ int main()
 	using namespace hzpreset;
 
 	Expect(std::string(HZ_FILE_VERSION_STR) == "0.44.0.0", "file version string");
-	Expect(HZ_FILE_VERSION_MAJOR == 0 && HZ_FILE_VERSION_MINOR == 43 && HZ_FILE_VERSION_PATCH == 5 && HZ_FILE_VERSION_BUILD == 0, "file version numbers");
+	// 2026-11-28: the file version is 0.44.0.0. The previous check still asked
+	// for 0.43.5, which is the settings schema (HZF::kVersion), not these macros.
+	// The schema check below stays 0.43.5.0. These four numbers must match the string.
+	Expect(HZ_FILE_VERSION_MAJOR == 0 && HZ_FILE_VERSION_MINOR == 44 && HZ_FILE_VERSION_PATCH == 0 && HZ_FILE_VERSION_BUILD == 0, "file version numbers");
 	Expect(HZ_COMMS_MSG_LOG == 0, "verbose reaction trace is off for this release");
 	Expect(HZ_HUD_MSG_CAPTURE == 0, "unfiltered HUD capture is off for this release");
 	Expect(HzFileVersionOk("0.43.1.0"), "4-part version ok");
@@ -823,7 +826,10 @@ int main()
 	}
 
 	{
-		std::ifstream in("preset/HorizonUI.moragars-choice.ini");
+		// 2026-11-28: MSVC text mode strips CR, so a CRLF file looked like LF and
+		// the \r\n checks failed without the file changing. Binary keeps the bytes.
+		// HZF::Parse already drops a trailing CR, so the same string still parses.
+		std::ifstream in("preset/HorizonUI.moragars-choice.ini", std::ios::binary);
 		Expect(static_cast<bool>(in), "preset ini opens");
 		std::string ini((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 		Expect(ini.find("\r\n") != std::string::npos, "Moragar's Choice stays CRLF");
@@ -875,7 +881,7 @@ int main()
 	}
 
 	{
-		std::ifstream in("Interface/HorizonUI/HorizonUI.default.ini");
+		std::ifstream in("Interface/HorizonUI/HorizonUI.default.ini", std::ios::binary);
 		Expect(static_cast<bool>(in), "default.ini opens");
 		std::string ini((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 		Expect(ini.find("\r\n") != std::string::npos, "default.ini stays CRLF");
@@ -1077,7 +1083,7 @@ int main()
 	// r6 item 2: [Scanner] HideWatchWhileScanning (default 0) goes through the C++ preset / user.ini path like the other
 	// scanner keys: a known default.ini key, so Diff keeps it when it differs and drops it when it is the default.
 	{
-		std::ifstream in("Interface/HorizonUI/HorizonUI.default.ini");
+		std::ifstream in("Interface/HorizonUI/HorizonUI.default.ini", std::ios::binary);
 		std::string def((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 		const auto sc = def.find("[Scanner]");
 		const auto hw = def.find("\r\nHideWatchWhileScanning=0\r\n");
@@ -1110,7 +1116,7 @@ int main()
 	// (SaveFromHud: Diff with keepUnknownKeys=false) dropped every [Debug] key that is not in default.ini, so the first
 	// save after WatchLog=1 was typed in removed it and LoadIni read WatchLog=0. This block fails on 442931a.
 	{
-		std::ifstream in("Interface/HorizonUI/HorizonUI.default.ini");
+		std::ifstream in("Interface/HorizonUI/HorizonUI.default.ini", std::ios::binary);
 		std::string def((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 		Expect(def.find("WatchLog") == std::string::npos, "r6: default.ini still has no WatchLog key (private diag)");
 		// the tester's [Debug] block (ba84a797 INI, CRLF, WatchLog=1 last)

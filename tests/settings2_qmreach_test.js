@@ -360,6 +360,7 @@ host.hzRingTint = new Function("idx", PREAMBLE + "\nconst HZ_ACCENTS = " + JSON.
 let accentReads = 0;
 host.hzAccentChoice = 4;
 host.hzAccentHex = -1;
+host.hzObjRingHex = -1;
 host.HZ_ACCENT = 0x3FD0E0;
 host.hzAccentOf = function(i) { accentReads++; return i === 4 ? 0x112233 : 0xABCDEF; };
 expect(host.hzRingTint(0) === -1 && host.hzRingTint(-3) === -1, "ObjectRingColor 0 leaves the game color");
@@ -367,12 +368,24 @@ expect(host.hzRingTint(1) === 0x112233 && accentReads === 1, "ObjectRingColor 1 
 accentReads = 0;
 expect(host.hzRingTint(2) === HZ_ACCENTS[0] && accentReads === 0, "the first swatch after Accent is the first Accent Color, and it does not follow the live accent");
 expect(host.hzRingTint(2 + HZ_ACCENTS.length - 1) === HZ_ACCENTS[HZ_ACCENTS.length - 1], "the last named swatch is the last Accent Color");
-host.hzAccentHex = 0xABCDE;
-expect(host.hzRingTint(HZ_ACCENTS.length + 2) === 0xABCDE, "Custom is the accent custom color, after the named swatches");
+// 2026-11-28: Custom used to read AccentHex because that was the only hex the
+// ring had. The ring now saves ObjectRingCustomColor and must not follow
+// AccentHex, or typing a ring color would recolor the HUD accent.
+host.hzAccentHex = 0x111111;
+expect(host.hzRingTint(HZ_ACCENTS.length + 2) === host.HZ_ACCENT, "an empty Custom color uses the built-in accent and does not read AccentHex");
+host.hzObjRingHex = 0xABCDE;
+expect(host.hzRingTint(HZ_ACCENTS.length + 2) === 0xABCDE && host.hzRingTint(2) === HZ_ACCENTS[0], "Custom is ObjectRingCustomColor, and a named swatch still ignores it");
+host.hzObjRingHex = -1;
 host.hzAccentHex = -1;
-expect(host.hzRingTint(99) === host.HZ_ACCENT, "an index past Custom clamps to the accent custom slot");
+expect(host.hzRingTint(99) === host.HZ_ACCENT, "an index past Custom clamps to the ring custom slot");
 const ringRow = '{"k":"ObjectRingColor","l":"OBJECT RING COLOR","t":"a","pal":this.hzRingPal(),"names":this.hzRingNames()';
 expect(as.indexOf(ringRow) >= 0 && ins.indexOf(ringRow) >= 0, "Object Ring Color uses the accent swatch picker, in both copies");
+const hexRow = '{"k":"ObjectRingCustomColor","l":"CUSTOM RING COLOR","t":"h","hex":"ObjectRingCustomColor"';
+expect(as.indexOf(hexRow) >= 0 && ins.indexOf(hexRow) >= 0, "Custom reuses the Accent hex entry (t h), in both copies");
+expect(/hzSetHexK == "ObjectRingCustomColor"/.test(as) && /hzSetHexK == "ObjectRingCustomColor"/.test(ins) && /ObjectRingCustomColor=/.test(rd("Interface/HorizonUI/HorizonUI.default.ini")),
+	"a valid hex selects Custom and is saved as ObjectRingCustomColor");
+expect(/function hzRingPaint/.test(as) && !/ENTER_FRAME|setInterval/.test(fnText(as, "hzRingPaint").body + fnText(as, "hzRingTint").body),
+	"the custom color is still applied on the existing show path, not a timer");
 expect(/\["VANILLA","ACCENT"\]\.concat\(this\.hzAccNames\(\)\)/.test(fnText(as, "hzRingNames").body) && /\.concat\(this\.hzAccPal\(\)\)/.test(fnText(as, "hzRingPal").body),
 	"the picker names are Vanilla, Accent, then the existing accent names, and the chips are that same palette");
 expect(/return HZ_ACCENTS\.length \+ 2/.test(fnText(as, "hzRingMax").body), "0 and 1 stay, and the new values stop at Custom");
@@ -383,11 +396,18 @@ expect(/hzRingTint\(this\.hzObjRingCol\)/.test(paint) && /hzRingTintKey/.test(pa
 	"the ring tint is still one write when the color or the shape changes");
 const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
 const oldOnly = "Accent paints both";
-for (const code of langs) {
-	const table = JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/" + code + ".json")).settings.details;
-	expect(typeof table.ObjectRingColor === "string" && table.ObjectRingColor.length > 40 && table.ObjectRingColor.indexOf(oldOnly) < 0, code + " ObjectRingColor details name the swatches");
-	expect(typeof table.TargetAnchor === "string" && table.TargetAnchor.length > 80 && table.TargetAnchor.indexOf("the same place every time") < 0, code + " TargetAnchor details no longer say every anchor shares one point");
-	if (code !== "en") { expect(table.TargetAnchor.indexOf("Only Line end") < 0, code + " TargetAnchor details are translated"); }
+	for (const code of langs) {
+	const table = JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/" + code + ".json"));
+	const details = table.settings.details;
+	expect(typeof details.ObjectRingColor === "string" && details.ObjectRingColor.length > 40 && details.ObjectRingColor.indexOf(oldOnly) < 0, code + " ObjectRingColor details name the swatches");
+	expect(typeof details.ObjectRingCustomColor === "string" && details.ObjectRingCustomColor.length > 40, code + " ObjectRingCustomColor details describe the hex field");
+	expect(typeof table.settings.line.ObjectRingCustomColor === "string" && table.settings.line.ObjectRingCustomColor.length > 8, code + " ObjectRingCustomColor has a short row line");
+	// 2026-11-28: hzLt tries settings.ui, then hud.hud_label, then hud.option.
+	// "CUSTOM ACCENT" already lives at hud.hud_label.custom_accent. The ring
+	// label was added beside that key, so the same lookup resolves it.
+	expect(typeof table.hud.hud_label.custom_ring_color === "string" && table.hud.hud_label.custom_ring_color.length > 2, code + " CUSTOM RING COLOR is localized next to CUSTOM ACCENT");
+	expect(typeof details.TargetAnchor === "string" && details.TargetAnchor.length > 80 && details.TargetAnchor.indexOf("the same place every time") < 0, code + " TargetAnchor details no longer say every anchor shares one point");
+	if (code !== "en") { expect(details.TargetAnchor.indexOf("Only Line end") < 0, code + " TargetAnchor details are translated"); }
 }
 expect(JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/en.json")).settings.details.TargetAnchor.indexOf("Only Line end") >= 0,
 	"English details say only Line end uses the vanilla line point");

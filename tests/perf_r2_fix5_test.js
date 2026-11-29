@@ -122,12 +122,17 @@ function host(src, W, isNew) {
 		isCont: (d) => !!(d && d.kids), isText: (d) => !!(d && d.isText), int: (n) => (Number(n) | 0), uint: (n) => Number(n) >>> 0,
 		DisplayObject: (d) => d, DisplayObjectContainer: (d) => d, Number: Number, String: String, Math: Math, Boolean: Boolean, Array: Array,
 		__top: null, RolloverWidget_mc: W.rw, hzTgHidden: [], hzTgHidA: [], hzT19Anc: [], hzT19AncB: null, hzT19HoldB: null, hzObjRing: 0,
+		// ff4c33f kept the leader line whenever it showed the ring. Line End is
+		// the only anchor that still does that. Anchor 2 keeps this comparison
+		// on the same clips. The ring-mode check below covers the other anchors.
+		hzTgAnchor: 2,
 		hzFrameN: 1, hzVehPad: 0, walks: 0
 	};
 	if (isNew) Object.assign(h, { hzT19Bc: null, hzT19BcAw: null, hzT19BcF: -1, hzT19EdAw: null, hzT19EdShow: false, hzT19EdM: -2, hzT19EdPad: -2, hzT19EdF: -10, hzT19EdDecF: -10,
 		hzT19EdgeN: 3, hzT19WalkSkip: 0, hzT19LblDue: true, hzT19LblC: null, hzT19HcDue: true, hzT19HcRec: false, hzT19HcValid: false, hzT19HcAw: null, hzT19HcHd: null, hzT19HcArr: null,
 		hzT19HcLen: -1, hzT19HcBtn: null, hzT19HcD: [], hzT19HcP: [], hzT19HcDN: 0, hzT19HcB: [], hzT19HcBK: [], hzT19HcBP: [], hzT19HcBN: 0 });
 	for (const f of HIDE_FN) bind(h, src, f);
+	if (src.indexOf("function hzTgRingShow(") >= 0) bind(h, src, "hzTgRingShow");
 	if (src.indexOf("function hzTgSnap(") >= 0) bind(h, src, "hzTgSnap");
 	if (isNew) for (const f of NEW_FN) bind(h, src, f);
 	const walk = h.hzT19HidePromptTree;
@@ -223,6 +228,14 @@ else {
 	}
 	expect(!worst, "hide: 30 seeds x 300 frames (alpha resets, in-place swaps, adds, removes, button swaps, restores, ObjectRing, edges): same alpha / visible and hzTgHidden as the old walk every frame" + (worst ? " -- " + worst : ""));
 	expect(walksNew * 2 < walksOld, "hide: the prompt walk ran " + walksNew + " times vs " + walksOld + " over " + frames + " frames");
+	const ringHost = host(as, buildWidget(3), true);
+	ringHost.hzObjRing = 0; ringHost.hzTgAnchor = 0;
+	const off = ringHost.hzTgRingShow("item");
+	ringHost.hzObjRing = 2; ringHost.hzTgAnchor = 0;
+	const lineHidden = ringHost.hzTgRingShow("item");
+	ringHost.hzTgAnchor = 2;
+	const lineKept = ringHost.hzTgRingShow("list");
+	expect(off === 0 && lineHidden === 1 && lineKept === 2, "ring show: off hides both, a shown ring hides the line unless the anchor is Line End");
 	// steady hover: one walk per edge window, then none
 	const [A, B] = twin(901);
 	const N = host(as, B, true);

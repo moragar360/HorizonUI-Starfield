@@ -307,7 +307,12 @@ if (base) {
 	// 0.43.6 round 3 G: the private census (PerfDiag=1 only, once per session) walks the display tree on purpose; its
 	// walker's lines are the one exception to the tree-lookup rule below
 	const censusWalk = (() => { const i = as.indexOf("private function hzCensusWalk("); if (i < 0) return new Set(); const j = as.indexOf("\n      }\n", i); return new Set(as.slice(i, j).split("\n")); })();
-	const addedText = (() => { const A = as.split("\n"), B = new Set(base.split("\n")); return A.filter((l) => !B.has(l) && !censusWalk.has(l)).join("\n"); })();
+	// 2026-11-28: hzRingPaint reads the ring clip once, when the ring is shown,
+	// to see if the vanilla shape was recreated. That is not an affliction tick.
+	// The ban still applies to every other line added since 591d340.
+	const ringPaint = fnText(as, "hzRingPaint");
+	const ringLines = new Set(ringPaint && ringPaint.body ? ringPaint.body.split("\n") : []);
+	const addedText = (() => { const A = as.split("\n"), B = new Set(base.split("\n")); return A.filter((l) => !B.has(l) && !censusWalk.has(l) && !ringLines.has(l)).join("\n"); })();
 	expect(!/addEventListener|enterFrame|ENTER_FRAME|new Timer|setInterval|setTimeout|getChildByName|getChildAt/.test(addedText), "scope: no new listeners, timers, frame handlers or tree lookups in the added lines (" + added + " chars)");
 	expect(!/hzFrameN\s*%/.test(addedText), "scope: no new frame-count polling in the added lines");
 }

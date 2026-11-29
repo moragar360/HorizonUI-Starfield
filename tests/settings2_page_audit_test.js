@@ -29,7 +29,11 @@ function fnText(src, name) {
 	throw new Error("unbalanced " + name);
 }
 function asJs(body) {
+	// 2026-11-28: hz51Copy uses "v is Array", which is valid ActionScript.
+	// The page walk could not compile that function, so it never reached the
+	// row checks. Translate the operator. Do not drop a check.
 	return body
+		.replace(/(\w+) is Array\b/g, "Array.isArray($1)")
 		.replace(/var (\w+):[\w.*]+/g, "let $1")
 		.replace(/catch\((\w+):\w+\)/g, "catch($1)")
 		.replace(/ as Array/g, "")
@@ -141,6 +145,12 @@ const host = {
 	hzMsglogModule() { return 1; },
 	hzAccPal() { return [0x33AABB]; },
 	hzAccNames() { return ["TEAL"]; },
+	// 2026-11-28: the interaction page calls hzRingPal while building the
+	// Object Ring Color row. The walk never got there while hz51Copy failed
+	// to compile. These fields let the real palette function run.
+	hzAccentChoice: 0,
+	hzAccentHex: -1,
+	hzObjRingHex: -1,
 	hzCardPal() { return [0x111111]; },
 	hzCardNames() { return ["GRAPHITE"]; },
 	hz37Note(k, n) { return n || ""; },
@@ -165,7 +175,9 @@ const host = {
 };
 
 for (const n of [
-	"hz51Copy","hz51ByKey","hz51Pick","hz51Help","hz51HelpMore","hz51HelpKey","hz51HelpOf","hz51Line","hz51On","hz51Mute","hz51Finish","hz51FbLog",
+	// 2026-11-28: hz51Copy calls hz51CopyArr. The walk could not compile hz51Copy
+	// before, so the missing bind never showed. Bind the real copier. Do not stub it.
+	"hz51Copy","hz51CopyArr","hzRingPal","hzRingNames","hzAccentOf","hz51ByKey","hz51Pick","hz51Help","hz51HelpMore","hz51HelpKey","hz51HelpOf","hz51Line","hz51On","hz51Mute","hz51Finish","hz51FbLog",
 	"hz51RuleRow","hz51Card","hz51AddCard","hz51Goto","hz51Unavail","hz51ModRow","hz51WrapMod","hz51ModState","hz51ModBadge",
 	"hz51Modules","hz51Msglog","hz51Quick","hz51Fallback","hz51Cards","hz51Appear","hz51Scan","hz51Comms","hz51CommsMap",
 	"hz51System","hz51Side","hz51Pages","hz51PageIndex","hz51PageClamp","hz51Rows","hz51Crumb",

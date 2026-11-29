@@ -300,6 +300,7 @@
       private var hzWatchStyle:int = 0;          // WatchStyle: 0 off, 1 vanilla, 2 vanilla + Horizon colors, 3 digital, 4 analog
       private var hzObjRing:int = 0;             // ObjectRing: 0 off, 1 container lists only, 2 vanilla
       private var hzObjRingCol:int = 0;          // ObjectRingColor: 0 vanilla, 1 HUD accent, then the accent swatches
+      private var hzObjRingHex:int = -1;         // ObjectRingCustomColor: #RRGGBB, or -1 when empty. Not AccentHex.
       private var hzRingTintKey:int = -1;        // last tint written; -1 means the game's own color is still in place
       private var hzRingTintMark:DisplayObject = null;
       private var hzXh:Sprite = null;
@@ -434,12 +435,15 @@
       }
       // Purpose: swatch colors for the Object Ring Color picker. Index 0 is only
       // a stand-in chip for the game's own color. Index 1 is the live accent.
-      // The rest are hzAccPal, the same chips Accent Color draws.
-      // Inputs: the current accent. Outputs: a new array for the F11 row.
-      // Author: Moragar. Last modified: 2026-11-28.
+      // The named chips are hzAccPal. The last chip is Custom and shows
+      // ObjectRingCustomColor, not AccentHex, so the ring and the HUD accent
+      // can differ. Inputs: the current accent and the ring hex.
+      // Outputs: a new array for the F11 row. Author: Moragar. Last modified: 2026-11-28.
       private function hzRingPal() : Array
       {
          var a:Array = [0xFFFFFF, this.hzAccentOf(this.hzAccentChoice)].concat(this.hzAccPal());
+         var last:int = a.length - 1;
+         if(last >= 0) { a[last] = this.hzObjRingHex >= 0 ? uint(this.hzObjRingHex) : uint(HZ_ACCENT); }
          return a;
       }
       // Purpose: names for hzRingPal, in the same order. Existing labels only.
@@ -453,9 +457,11 @@
       // Purpose: the tint ObjectRingColor should write, or -1 to leave the
       // game's color. 0 is vanilla. 1 follows the live HUD accent through
       // hzAccentOf, which builds the accent palette. 2 through 14 index
-      // HZ_ACCENTS directly, and 15 is Custom. Those swatch reads do not
-      // build an array. hzRingPaint skips a repeat write when the tint and
-      // the shape are unchanged.
+      // HZ_ACCENTS directly. 15 is Custom and reads hzObjRingHex
+      // (ObjectRingCustomColor). It does not read AccentHex, and it does not
+      // build an array. An empty custom color uses the built-in accent.
+      // hzRingPaint skips a repeat write when the tint and the shape are
+      // unchanged, so a new hex is applied on the next show, not every frame.
       // Inputs: the saved index. Outputs: -1 or 0xRRGGBB.
       // Author: Moragar. Last modified: 2026-11-28.
       private function hzRingTint(idx:int) : int
@@ -465,7 +471,7 @@
          if(idx > HZ_ACCENTS.length + 2) { idx = HZ_ACCENTS.length + 2; }
          var i:int = idx - 2;
          if(i < HZ_ACCENTS.length) { return int(uint(HZ_ACCENTS[i]) & 0xFFFFFF); }
-         if(this.hzAccentHex >= 0) { return int(uint(this.hzAccentHex) & 0xFFFFFF); }
+         if(this.hzObjRingHex >= 0) { return int(uint(this.hzObjRingHex) & 0xFFFFFF); }
          return int(this.HZ_ACCENT & 0xFFFFFF);
       }
 
@@ -3146,6 +3152,10 @@
                   break;
                case "targetanchor": if(!isNaN(nv)) { this.hzTgAnchor = Math.max(0,Math.min(2,int(nv))); } break;
                case "objectringcolor": if(!isNaN(nv)) { this.hzObjRingCol = Math.max(0,Math.min(this.hzRingMax(),int(nv))); } break;
+               case "objectringcustomcolor":
+                  var orh:int = this.hzParseHex(v);
+                  if(orh >= 0) { this.hzObjRingHex = orh; }
+                  break;
                case "targetshowvalue": this.hzTgShowValue = bv; break;
                case "compact": this.hzCompact = bv; break;
                case "debug": this.hzDebug = bv; this.hzDbgShow(); this.hzDbgEnvSub(); break;
@@ -6102,7 +6112,8 @@
             case "ContainerScale": return "Size of the full container item list.";
             case "ContainerOpacity": return "How solid the container list and crosshair item cards are. This is separate from HUD card opacity.";
             case "ObjectRing": return "The ring and line the game draws around the object you look at. Off never shows it. Containers only shows it on a container list. Vanilla is the game's own drawing.";
-            case "ObjectRingColor": return "Color of the game's object ring and its leader line. Vanilla keeps the game's color. Accent uses the HUD accent color. The swatches after those are the same colors as Accent Color, including Custom. The color is applied when you change this, or when the ring appears. It is not repainted every frame.";
+            case "ObjectRingColor": return "Color of the game's object ring and its leader line. Vanilla keeps the game's color. Accent uses the HUD accent color. The swatches after those are the same colors as Accent Color, including Custom. Type the custom color on the hex field under this row. The color is applied when you change this, or when the ring appears. It is not repainted every frame.";
+            case "ObjectRingCustomColor": return "Your own object ring color as six digits (red, green, then blue). Type them after the hash. An incomplete or invalid color keeps the last good one. This is the same entry Custom Accent uses, saved on its own, so the HUD accent does not change. The ring uses it when Object Ring Color is Custom. The color is applied when you change this, or when the ring appears. It is not repainted every frame.";
             case "VehicleExitPill": return "While you are in a vehicle, the hold-to-exit prompt is a Horizon pill. Off uses the game's prompt. Move it in Arrange Cards.";
             case "QuickMenuHorizon": return "The game's quick menu (favorites cross) as Horizon cards in your colors and font. Off is the game's look. This switch is the enable. Turn it on if you want the Horizon favorites menu. Turn it off to keep the original cross. Extended Mode stays muted until this is on.";
             case "QuickMenuExtended": return "Off is the game's 12-slot T. On is up to 24 slots. Paused if another favorites add-on is installed; saved On/Off is kept. Slots 1-12 still use the game's own favorite keys. Turn this on after Horizon Style if you want extra slots and key chips.";
@@ -6563,7 +6574,7 @@
          var keys:Array = [];
          if(id == "sta") { keys = ["ShowVitals","VitalsRule","VitalsScale","VitalsLayout","VitalsBars","AutoCenterVitals","RegenSliver","ShowJetpack","JetpackRule","JetpackScale","ShowAfflictions","AfflictionsRule","AfflictionsScale","AfflictionLayout","HazardStatus","HazardScale","HazardCompact","EdgePulse"]; }
          else if(id == "com") { keys = ["ShowAmmo","AmmoRule","EquipmentScale","EquipmentCompact","EquipmentExtras","EnemyBar","EnemyScale","StealthMeter","StealthScale"]; }
-         else if(id == "int") { keys = ["ShowTarget","NameHover","HoverScale","TargetAnchor","TargetShowValue","ContainerScale","ContainerOpacity","ObjectRing","ObjectRingColor","VehicleExitPill"]; }
+         else if(id == "int") { keys = ["ShowTarget","NameHover","HoverScale","TargetAnchor","TargetShowValue","ContainerScale","ContainerOpacity","ObjectRing","ObjectRingColor","ObjectRingCustomColor","VehicleExitPill"]; }
          else { return []; }
          var picked:Array = [];
          try { picked = this.hz51Pick(this.hz34CardRows(), keys); } catch(ePick:Error) { this.hz51FbLog("ePick", id, ePick); picked = []; }
@@ -6592,6 +6603,7 @@
          {
             var haveInt:Object = this.hz51ByKey(picked);
             if(haveInt["ObjectRingColor"] == undefined) { picked.push({"k":"ObjectRingColor","l":"OBJECT RING COLOR","t":"a","pal":this.hzRingPal(),"names":this.hzRingNames(),"h":"OBJECT HIGHLIGHT"}); }
+            if(haveInt["ObjectRingCustomColor"] == undefined) { picked.push({"k":"ObjectRingCustomColor","l":"CUSTOM RING COLOR","t":"h","hex":"ObjectRingCustomColor","sub":true}); }
          }
          return picked;
       }
@@ -6719,6 +6731,7 @@
             rows.push({"k":"ContainerOpacity","l":"CONTAINER / CROSSHAIR CARD OPACITY","t":"n","mn":0.2,"mx":1.6,"st":0.05,"sub":true});
             rows.push({"k":"ObjectRing","l":"OBJECT RING / LEADER LINE","t":"r","opts":["OFF","CONTAINERS ONLY","VANILLA"],"h":"OBJECT HIGHLIGHT"});
             rows.push({"k":"ObjectRingColor","l":"OBJECT RING COLOR","t":"a","pal":this.hzRingPal(),"names":this.hzRingNames(),"sub":true});
+            rows.push({"k":"ObjectRingCustomColor","l":"CUSTOM RING COLOR","t":"h","hex":"ObjectRingCustomColor","sub":true});
             rows.push({"k":"VehicleExitPill","l":"HORIZON EXIT PILL","t":"b","h":"VEHICLE"});
             return rows;
          }
@@ -7312,6 +7325,7 @@
          this.hzSetPend[this.hzSetHexK] = this.hzHex(n);
          if(this.hzSetHexK == "AccentHex") { this.hzAccentHex = n; this.hzSetPend.AccentColor = this.hzAccPal().length - 1; }
          else if(this.hzSetHexK == "CardHex") { this.hzCardHex = n; this.hzSetPend.CardColor = this.hzCardPal().length - 1; }
+         else if(this.hzSetHexK == "ObjectRingCustomColor") { this.hzObjRingHex = n; this.hzSetPend.ObjectRingColor = this.hzRingMax(); }
          else if(this.hzSetHexK == "ScanAccentHex") { this.hzSetPend.ScanAccIdx = this.hz40AccPal().length - 1; }
          this.hzSetLive(this.hzSetPend);
       }
@@ -8516,7 +8530,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(k.indexOf("Crosshair") == 0 || k == "HitMarkers" || k == "DamageNumbers" || k == "DirectionRing" || k.indexOf("Scope") == 0) { return "crosshair"; }
          if(k == "ShowCompass" || k.indexOf("Compass") == 0 || k == "CompassMarkers" || k == "ShowFollowers" || k == "FollowerColor" || k == "ShowLocations" || k == "ShowShip" || k == "ShowEnemies" || k == "ShowPlayerMarker") { return "compass"; }
          if(k == "ShowQuests" || k.indexOf("Quests") == 0) { return "quests"; }
-         if(k == "ShowTarget" || k == "NameHover" || k == "HoverScale" || k == "TargetAnchor" || k == "TargetShowValue" || k == "ContainerScale" || k == "ContainerOpacity" || k == "ObjectRing" || k == "ObjectRingColor") { return "target"; }
+         if(k == "ShowTarget" || k == "NameHover" || k == "HoverScale" || k == "TargetAnchor" || k == "TargetShowValue" || k == "ContainerScale" || k == "ContainerOpacity" || k == "ObjectRing" || k == "ObjectRingColor" || k == "ObjectRingCustomColor") { return "target"; }
          if(k == "VehicleExitPill") { return "vehicle"; }
          if(k.indexOf("QuickMenu") == 0) { return "qm"; }
          if(k.indexOf("XpToast") == 0) { return "xp"; }
@@ -9337,6 +9351,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          cur.PerfDump = this.hzPerfDumpIni;
          cur.AccentHex = this.hzAccentHex >= 0 ? this.hzHex(this.hzAccentHex) : "";
          cur.CardHex = this.hzCardHex >= 0 ? this.hzHex(this.hzCardHex) : "";
+         cur.ObjectRingCustomColor = this.hzObjRingHex >= 0 ? this.hzHex(this.hzObjRingHex) : "";
          cur.Record = this.hzMlRecord;
          cur.Persist = this.hzMlPersist;
          cur.HistorySize = this.hzMlHistory;
@@ -11414,6 +11429,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          if(p.TargetAnchor != undefined) { this.hzTgAnchor = Math.max(0,Math.min(2,int(p.TargetAnchor))); }
          if(p.ObjectRingColor != undefined && !isNaN(Number(p.ObjectRingColor))) { this.hzObjRingCol = Math.max(0,Math.min(this.hzRingMax(),int(p.ObjectRingColor))); }
+         if(p.ObjectRingCustomColor != undefined)
+         {
+            var orhx:int = this.hzParseHex(String(p.ObjectRingCustomColor));
+            if(orhx >= 0) { this.hzObjRingHex = orhx; }
+         }
          if(p.TargetShowValue != undefined) { this.hzTgShowValue = Boolean(p.TargetShowValue); }
          this.hzTgDirty = true;
          if(p.TimeDisplay != undefined && this.hzTimeDisplay != int(p.TimeDisplay)) { this.hzTimeDisplay = Math.max(0,Math.min(3,int(p.TimeDisplay))); this.hzPpLayout(); }
@@ -11642,6 +11662,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("ObjectRing=" + int(p.ObjectRing));
          a.push("; Object ring color: 0 vanilla (the game's own color, default), 1 the HUD accent, then the Accent Color swatches in that same order, Custom last. Applied when this changes or when the ring appears, not every frame");
          a.push("ObjectRingColor=" + int(p.ObjectRingColor != undefined ? p.ObjectRingColor : this.hzObjRingCol));
+         a.push("; Object ring custom color, used only when ObjectRingColor is Custom. Same six-digit check as AccentHex, e.g. ObjectRingCustomColor=#FF8800. Leave empty for none (Custom then uses the built-in accent, not AccentHex). Applied when this changes or when the ring appears, not every frame");
+         a.push("ObjectRingCustomColor=" + (this.hzObjRingHex >= 0 ? this.hzHex(this.hzObjRingHex) : ""));
          a.push("; Card titles: 0 CAPS + letter-spaced, 1 Title Case with tight spacing");
          a.push("HeaderStyle=" + int(p.HeaderStyle));
          a.push("; Hard 1px text shadow (no blur). 0 = off (sharpest, default), 1 = on (helps over bright scenery)");
@@ -11780,7 +11802,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_SET_SCRH:Array = [0,720,900,1080,1200,1440,1600,2160];
       private static const HZ_SET_SCRH_N:Array = ["OFF","720","900","1080","1200","1440","1600","2160"];
       // shipped HorizonUI.ini defaults: a value shown in the accent color = differs from the default
-      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"TextScale":1,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
+      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"TextScale":1,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
       private var hzSetScroll:int = 0;
       private var hzSetMaxScroll:int = 0;
       private var hzSetPv:Sprite = null;
@@ -24343,7 +24365,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          "DimOpacity":"How far the cards fade out of combat (see DIM OUT OF COMBAT). Lower = fainter.",
          "FadeCards":"Cards fade and slide in / out when they appear or hide, instead of popping.",
          "TargetAnchor":"Where the hover cards (prompt, item, container, enemy) sit. CROSSHAIR: just below and right of the crosshair. FOLLOW TARGET: next to the object on screen, using the position the game reports for it (falls back to the crosshair when there is none). LINE END: the fixed far end of the game's leader line, not the circle on the object. That point stays put when the circle and line are hidden. The line meets the middle of the card's left side, or the middle of the right side when the card flips left of the point. Only Line end uses that point. When the object ring is Vanilla, Crosshair and Follow target keep the circle and hide the line, so the line does not point away from the card.",
-         "ObjectRingColor":"Color of the game's object ring and its leader line. VANILLA keeps the game's color. ACCENT uses the HUD accent. The swatches after those are the same colors as Accent Color, including Custom. Applied when you change this or when the ring appears, not every frame.",
+         "ObjectRingColor":"Color of the game's object ring and its leader line. VANILLA keeps the game's color. ACCENT uses the HUD accent. The swatches after those are the same colors as Accent Color, including Custom. Type the custom color on CUSTOM RING COLOR. Applied when you change this or when the ring appears, not every frame.",
+         "ObjectRingCustomColor":"Your own object ring color as six digits (red, green, then blue). Type them after the hash. An incomplete or invalid color keeps the last good one. This is the same entry Custom Accent uses, saved on its own, so the HUD accent does not change. Used when Object Ring Color is Custom. Applied when you change this or when the ring appears, not every frame.",
          "SmoothBars":"On: Horizon's bars (health, O2, jetpack, hazard, ammo ...) glide to a new value over a few frames, and the health bars keep a short fading 'ghost' of what you just lost. Off: every bar jumps straight to the new value, no ghost.",
          "HazardAlert":"On: while your exposure to an environmental hazard builds up (heat, cold, radiation, airborne, corrosive ...), the planet card gets a pulsing amber outline. Off: no outline; the hazard line, its exposure bar and the colored dot on the card stay.",
          "TargetShowValue":"Value in credits and weight in kg on the item hover card and for the selected entry of a container list. Off: name, rarity and tags only.",
