@@ -299,7 +299,7 @@
       private var hzCrossRule:int = 0;           // CrosshairRule: 0 always, 1 weapon drawn, 2 off. Center reticle only.
       private var hzWatchStyle:int = 0;          // WatchStyle: 0 off, 1 vanilla, 2 vanilla + Horizon colors, 3 digital, 4 analog
       private var hzObjRing:int = 0;             // ObjectRing: 0 off, 1 container lists only, 2 vanilla
-      private var hzObjRingCol:int = 0;          // ObjectRingColor: 0 vanilla (default), 1 HUD accent
+      private var hzObjRingCol:int = 0;          // ObjectRingColor: 0 vanilla, 1 HUD accent, then the accent swatches
       private var hzRingTintKey:int = -1;        // last tint written; -1 means the game's own color is still in place
       private var hzRingTintMark:DisplayObject = null;
       private var hzXh:Sprite = null;
@@ -422,6 +422,49 @@
          var a:Array = HZ_SET_ACCNAMES.concat();
          a.push("CUSTOM");
          return a;
+      }
+
+      // Purpose: highest ObjectRingColor index. 0 is vanilla and 1 is the live
+      // HUD accent, unchanged. Each Accent Color swatch follows, Custom last.
+      // Inputs: none. Outputs: the index. No allocation.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hzRingMax() : int
+      {
+         return HZ_ACCENTS.length + 2;
+      }
+      // Purpose: swatch colors for the Object Ring Color picker. Index 0 is only
+      // a stand-in chip for the game's own color. Index 1 is the live accent.
+      // The rest are hzAccPal, the same chips Accent Color draws.
+      // Inputs: the current accent. Outputs: a new array for the F11 row.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hzRingPal() : Array
+      {
+         var a:Array = [0xFFFFFF, this.hzAccentOf(this.hzAccentChoice)].concat(this.hzAccPal());
+         return a;
+      }
+      // Purpose: names for hzRingPal, in the same order. Existing labels only.
+      // Inputs: none. Outputs: a new array for the F11 row.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hzRingNames() : Array
+      {
+         var a:Array = ["VANILLA","ACCENT"].concat(this.hzAccNames());
+         return a;
+      }
+      // Purpose: the tint ObjectRingColor should write, or -1 to leave the
+      // game's color. 0 is vanilla. 1 follows the HUD accent. 2 and up index
+      // the accent swatches, Custom last. No array is built, so a repeat call
+      // from the existing ring show does not allocate.
+      // Inputs: the saved index. Outputs: -1 or 0xRRGGBB.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hzRingTint(idx:int) : int
+      {
+         if(idx <= 0) { return -1; }
+         if(idx == 1) { return int(this.hzAccentOf(this.hzAccentChoice) & 0xFFFFFF); }
+         if(idx > HZ_ACCENTS.length + 2) { idx = HZ_ACCENTS.length + 2; }
+         var i:int = idx - 2;
+         if(i < HZ_ACCENTS.length) { return int(uint(HZ_ACCENTS[i]) & 0xFFFFFF); }
+         if(this.hzAccentHex >= 0) { return int(uint(this.hzAccentHex) & 0xFFFFFF); }
+         return int(this.HZ_ACCENT & 0xFFFFFF);
       }
 
       private function hzAccentOf(i:int) : uint
@@ -3100,7 +3143,7 @@
                   this.hzShowTarget = bv;
                   break;
                case "targetanchor": if(!isNaN(nv)) { this.hzTgAnchor = Math.max(0,Math.min(2,int(nv))); } break;
-               case "objectringcolor": if(!isNaN(nv)) { this.hzObjRingCol = Math.max(0,Math.min(1,int(nv))); } break;
+               case "objectringcolor": if(!isNaN(nv)) { this.hzObjRingCol = Math.max(0,Math.min(this.hzRingMax(),int(nv))); } break;
                case "targetshowvalue": this.hzTgShowValue = bv; break;
                case "compact": this.hzCompact = bv; break;
                case "debug": this.hzDebug = bv; this.hzDbgShow(); this.hzDbgEnvSub(); break;
@@ -6044,7 +6087,7 @@
             case "ContainerScale": return "Size of the full container item list.";
             case "ContainerOpacity": return "How solid the container list and crosshair item cards are. This is separate from HUD card opacity.";
             case "ObjectRing": return "The ring and line the game draws around the object you look at. Off never shows it. Containers only shows it on a container list. Vanilla is the game's own drawing.";
-            case "ObjectRingColor": return "Color of the game's object ring and its leader line. Vanilla keeps the game's color. Accent paints both with the HUD accent color. The color is applied when you change this, or when the ring appears. It is not repainted every frame.";
+            case "ObjectRingColor": return "Color of the game's object ring and its leader line. Vanilla keeps the game's color. Accent uses the HUD accent color. The swatches after those are the same colors as Accent Color, including Custom. The color is applied when you change this, or when the ring appears. It is not repainted every frame.";
             case "VehicleExitPill": return "While you are in a vehicle, the hold-to-exit prompt is a Horizon pill. Off uses the game's prompt. Move it in Arrange Cards.";
             case "QuickMenuHorizon": return "The game's quick menu (favorites cross) as Horizon cards in your colors and font. Off is the game's look. This switch is the enable. Turn it on if you want the Horizon favorites menu. Turn it off to keep the original cross. Extended Mode stays muted until this is on.";
             case "QuickMenuExtended": return "Off is the game's 12-slot T. On is up to 24 slots. Paused if another favorites add-on is installed; saved On/Off is kept. Slots 1-12 still use the game's own favorite keys. Turn this on after Horizon Style if you want extra slots and key chips.";
@@ -6533,7 +6576,7 @@
          if(id == "int")
          {
             var haveInt:Object = this.hz51ByKey(picked);
-            if(haveInt["ObjectRingColor"] == undefined) { picked.push({"k":"ObjectRingColor","l":"OBJECT RING COLOR","t":"r","opts":["VANILLA","ACCENT"],"h":"OBJECT HIGHLIGHT"}); }
+            if(haveInt["ObjectRingColor"] == undefined) { picked.push({"k":"ObjectRingColor","l":"OBJECT RING COLOR","t":"a","pal":this.hzRingPal(),"names":this.hzRingNames(),"h":"OBJECT HIGHLIGHT"}); }
          }
          return picked;
       }
@@ -6660,7 +6703,7 @@
             rows.push({"k":"ContainerScale","l":"LIST SIZE","t":"z","h":"CONTAINER"});
             rows.push({"k":"ContainerOpacity","l":"CONTAINER / CROSSHAIR CARD OPACITY","t":"n","mn":0.2,"mx":1.6,"st":0.05,"sub":true});
             rows.push({"k":"ObjectRing","l":"OBJECT RING / LEADER LINE","t":"r","opts":["OFF","CONTAINERS ONLY","VANILLA"],"h":"OBJECT HIGHLIGHT"});
-            rows.push({"k":"ObjectRingColor","l":"OBJECT RING COLOR","t":"r","opts":["VANILLA","ACCENT"],"sub":true});
+            rows.push({"k":"ObjectRingColor","l":"OBJECT RING COLOR","t":"a","pal":this.hzRingPal(),"names":this.hzRingNames(),"sub":true});
             rows.push({"k":"VehicleExitPill","l":"HORIZON EXIT PILL","t":"b","h":"VEHICLE"});
             return rows;
          }
@@ -11354,7 +11397,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hzShowTarget = wantTg;
          }
          if(p.TargetAnchor != undefined) { this.hzTgAnchor = Math.max(0,Math.min(2,int(p.TargetAnchor))); }
-         if(p.ObjectRingColor != undefined && !isNaN(Number(p.ObjectRingColor))) { this.hzObjRingCol = Math.max(0,Math.min(1,int(p.ObjectRingColor))); }
+         if(p.ObjectRingColor != undefined && !isNaN(Number(p.ObjectRingColor))) { this.hzObjRingCol = Math.max(0,Math.min(this.hzRingMax(),int(p.ObjectRingColor))); }
          if(p.TargetShowValue != undefined) { this.hzTgShowValue = Boolean(p.TargetShowValue); }
          this.hzTgDirty = true;
          if(p.TimeDisplay != undefined && this.hzTimeDisplay != int(p.TimeDisplay)) { this.hzTimeDisplay = Math.max(0,Math.min(3,int(p.TimeDisplay))); this.hzPpLayout(); }
@@ -12140,6 +12183,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var tsDef:Number = pvC ? 1.125 : 1;
          var xs:int = P.CrosshairStyle != undefined ? int(P.CrosshairStyle) : this.hzXhStyle;
          var orng:int = P.ObjectRing != undefined ? int(P.ObjectRing) : this.hzObjRing;
+         var ringIdx:int = P.ObjectRingColor != undefined && !isNaN(Number(P.ObjectRingColor)) ? int(P.ObjectRingColor) : this.hzObjRingCol;
+         var ringTint:int = this.hzRingTint(ringIdx);
+         var ringCol:uint = ringTint >= 0 ? uint(ringTint) : uint(T.mut);
          var sh:int = P.ScreenHeight != undefined ? int(P.ScreenHeight) : this.hzScrH;
          var ppu:Number = 1080 > 0 && sh >= 360 ? sh / 1080 * HZ_SCALE * ts : 0;
          var l1:String = (pvC ? "Container window x" : "Hover cards x") + this.hzSetNum(ts) + " (not HUD SCALE)" + (ppu > 0 ? "  =  " + this.hzSetNum(Math.round(ppu * 100) / 100) + " px per unit" : "");
@@ -12236,7 +12282,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          // object ring (vanilla-like stand-in drawn by us) when the pending ObjectRing would show it for an item
          if(orng == 2)
          {
-            sg.lineStyle(1,uint(T.mut),0.8); sg.drawCircle(cx + 2,cy - 30,9); sg.moveTo(cx + 2,cy - 21); sg.lineTo(cx,cy - 6); sg.lineStyle();
+            sg.lineStyle(1,ringCol,0.8); sg.drawCircle(cx + 2,cy - 30,9); sg.moveTo(cx + 2,cy - 21); sg.lineTo(cx,cy - 6); sg.lineStyle();
          }
          // crosshair glyph
          if(xs == 0)
@@ -16744,21 +16790,17 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          catch(e2:Error) { }
       }
 
-      // Purpose: recolor the vanilla object ring and its leader-line shapes to the
-      // HUD accent, or leave the game's color when ObjectRingColor is vanilla.
-      // Writes the transform only when the color or the shape identity changed
-      // (setting change, or the ring was recreated). A repeat show with the same
-      // color does not write. Inputs: HUDRolloverWidget. Outputs: colorTransform
-      // on Reticle_mc and the line shapes. Author: Moragar. Last modified: 2026-11-28.
+      // Purpose: recolor the vanilla object ring and its leader-line shapes.
+      // Vanilla leaves the game's color. Accent and the accent swatches use
+      // hzRingTint. Writes the transform only when the color or the shape
+      // identity changed (setting change, accent change while following it,
+      // or the ring was recreated). A repeat show with the same color does
+      // not write. Inputs: HUDRolloverWidget. Outputs: colorTransform on
+      // Reticle_mc and the line shapes. Author: Moragar. Last modified: 2026-11-28.
       private function hzRingPaint(rw:Object) : void
       {
          if(rw == null) { return; }
-         var key:int = -1;
-         if(this.hzObjRingCol == 1)
-         {
-            var col:uint = this.hzAccentOf(this.hzAccentChoice);
-            key = int(col & 0xFFFFFF);
-         }
+         var key:int = this.hzRingTint(this.hzObjRingCol);
          var mark:DisplayObject = null;
          try
          {
@@ -24244,7 +24286,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          "DimOpacity":"How far the cards fade out of combat (see DIM OUT OF COMBAT). Lower = fainter.",
          "FadeCards":"Cards fade and slide in / out when they appear or hide, instead of popping.",
          "TargetAnchor":"Where the hover cards (prompt, item, container, enemy) sit. CROSSHAIR: just below and right of the crosshair. FOLLOW TARGET: next to the object on screen, using the position the game reports for it (falls back to the crosshair when there is none). LINE END: the fixed far end of the game's leader line, not the circle on the object. That point stays put when the circle and line are hidden. The line meets the middle of the card's left side, or the middle of the right side when the card flips left of the point. While the object ring is Vanilla, or Containers only on a container list, Crosshair uses that same point.",
-         "ObjectRingColor":"Color of the game's object ring and its leader line. VANILLA keeps the game's color. ACCENT paints both with the HUD accent. Applied when you change this or when the ring appears, not every frame.",
+         "ObjectRingColor":"Color of the game's object ring and its leader line. VANILLA keeps the game's color. ACCENT uses the HUD accent. The swatches after those are the same colors as Accent Color, including Custom. Applied when you change this or when the ring appears, not every frame.",
          "SmoothBars":"On: Horizon's bars (health, O2, jetpack, hazard, ammo ...) glide to a new value over a few frames, and the health bars keep a short fading 'ghost' of what you just lost. Off: every bar jumps straight to the new value, no ghost.",
          "HazardAlert":"On: while your exposure to an environmental hazard builds up (heat, cold, radiation, airborne, corrosive ...), the planet card gets a pulsing amber outline. Off: no outline; the hazard line, its exposure bar and the colored dot on the card stay.",
          "TargetShowValue":"Value in credits and weight in kg on the item hover card and for the selected entry of a container list. Off: name, rarity and tags only.",

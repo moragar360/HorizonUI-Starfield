@@ -315,6 +315,48 @@ expect(/same well/.test(plan) && /No HUD tick work/.test(plan) && /six across/.t
 	"section 13 records the shared well, the in-row scroll, the 8-across fit, and that none of it is a HUD tick");
 expect(/middle of its left side/.test(plan) && /ContainerLineAnchor/.test(plan) && /no new poll/.test(plan),
 	"section 13 records the side attach on the fixed line end, with no new poll");
+expect(/Accent Color swatch/.test(plan) && /only when the color or the shape changes/.test(plan),
+	"section 13 records the ring swatches as the same change-only tint write");
+
+const accentLine = (as.match(/private static const HZ_ACCENTS:Array = (\[[^\]]+\]);/) || [])[1];
+expect(!!accentLine, "the accent palette constant is present");
+const HZ_ACCENTS = accentLine ? JSON.parse(accentLine.replace(/0x([0-9A-Fa-f]+)/g, (_, h) => String(parseInt(h, 16)))) : [];
+const tintFn = fnText(as, "hzRingTint");
+host.hzRingTint = new Function("idx", PREAMBLE + "\nconst HZ_ACCENTS = " + JSON.stringify(HZ_ACCENTS) + ";\n" + asToJs(tintFn.body));
+let accentReads = 0;
+host.hzAccentChoice = 4;
+host.hzAccentHex = -1;
+host.HZ_ACCENT = 0x3FD0E0;
+host.hzAccentOf = function(i) { accentReads++; return i === 4 ? 0x112233 : 0xABCDEF; };
+expect(host.hzRingTint(0) === -1 && host.hzRingTint(-3) === -1, "ObjectRingColor 0 leaves the game color");
+expect(host.hzRingTint(1) === 0x112233 && accentReads === 1, "ObjectRingColor 1 still follows the live HUD accent");
+accentReads = 0;
+expect(host.hzRingTint(2) === HZ_ACCENTS[0] && accentReads === 0, "the first swatch after Accent is the first Accent Color, and it does not follow the live accent");
+expect(host.hzRingTint(2 + HZ_ACCENTS.length - 1) === HZ_ACCENTS[HZ_ACCENTS.length - 1], "the last named swatch is the last Accent Color");
+host.hzAccentHex = 0xABCDE;
+expect(host.hzRingTint(HZ_ACCENTS.length + 2) === 0xABCDE, "Custom is the accent custom color, after the named swatches");
+host.hzAccentHex = -1;
+expect(host.hzRingTint(99) === host.HZ_ACCENT, "an index past Custom clamps to the accent custom slot");
+const ringRow = '{"k":"ObjectRingColor","l":"OBJECT RING COLOR","t":"a","pal":this.hzRingPal(),"names":this.hzRingNames()';
+expect(as.indexOf(ringRow) >= 0 && ins.indexOf(ringRow) >= 0, "Object Ring Color uses the accent swatch picker, in both copies");
+expect(/\["VANILLA","ACCENT"\]\.concat\(this\.hzAccNames\(\)\)/.test(fnText(as, "hzRingNames").body) && /\.concat\(this\.hzAccPal\(\)\)/.test(fnText(as, "hzRingPal").body),
+	"the picker names are Vanilla, Accent, then the existing accent names, and the chips are that same palette");
+expect(/return HZ_ACCENTS\.length \+ 2/.test(fnText(as, "hzRingMax").body), "0 and 1 stay, and the new values stop at Custom");
+expect(/case "objectringcolor":[^\n]*hzRingMax\(\)/.test(as) && /ObjectRingColor != undefined[\s\S]{0,220}hzRingMax\(\)/.test(as),
+	"load and apply clamp with the swatch max, so an old 0 or 1 is unchanged");
+const paint = fnText(as, "hzRingPaint").body;
+expect(/hzRingTint\(this\.hzObjRingCol\)/.test(paint) && /hzRingTintKey/.test(paint) && !/ENTER_FRAME|setInterval/.test(paint),
+	"the ring tint is still one write when the color or the shape changes");
+const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
+const oldOnly = "Accent paints both";
+for (const code of langs) {
+	const details = JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/" + code + ".json")).settings.details.ObjectRingColor;
+	expect(typeof details === "string" && details.length > 40 && details.indexOf(oldOnly) < 0, code + " ObjectRingColor details name the swatches");
+}
+expect(JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/en.json")).settings.details.ObjectRingColor.indexOf("Accent Color") >= 0,
+	"English details say the swatches are the Accent Color choices");
+expect(JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/de.json")).settings.details.ObjectRingColor.indexOf("Akzentfarbe") >= 0,
+	"German details name the accent swatches in German");
 
 const wheel = fnText(as, "hzSetWheel").body;
 expect(/hzQmOff/.test(wheel) && /hz51QmOver/.test(wheel) && !/ENTER_FRAME/.test(wheel + grid), "inner scroll is a wheel step, not a per-frame poll");

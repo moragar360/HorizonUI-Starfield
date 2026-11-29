@@ -258,7 +258,7 @@
       "ContainerScale": "Größe der vollständigen Gegenstandsliste eines Behälters.",
       "ContainerOpacity": "Deckkraft der Behälterliste und der Gegenstandskarten am Fadenkreuz. Unabhängig von der HUD-Kartendeckkraft.",
       "ObjectRing": "Ring und Linie des Spiels um das anvisierte Objekt. Aus zeigt sie nie. Nur Behälter zeigt sie nur bei einer Behälterliste. Original nutzt die Spieldarstellung.",
-      "ObjectRingColor": "Farbe des Spielrings und seiner Linie. Original behält die Farbe des Spiels. Akzent färbt beides in der Akzentfarbe des HUD. Die Farbe wird gesetzt, wenn du dies änderst oder wenn der Ring erscheint. Nicht in jedem Bild.",
+      "ObjectRingColor": "Farbe des Spielrings und seiner Linie. Original behält die Farbe des Spiels. Akzent benutzt die Akzentfarbe des HUD. Die Felder danach sind dieselben Farben wie Akzentfarbe, einschließlich Benutzerdefiniert. Die Farbe wird gesetzt, wenn du dies änderst oder wenn der Ring erscheint. Nicht in jedem Bild.",
       "VehicleExitPill": "Im Fahrzeug erscheint der Hinweis zum Gedrückthalten für den Ausstieg als Horizon-Feld. Aus nutzt den Spielhinweis. Unter Karten anordnen verschiebbar.",
       "QuickMenuHorizon": "The game's quick menu (favorites cross) as Horizon cards in your colors and font. Off is the game's look. This switch is the enable. Turn it on if you want the Horizon favorites menu. Turn it off to keep the original cross. Extended Mode stays muted until this is on.",
       "QuickMenuExtended": "Off is the game's 12-slot T. On is up to 24 slots. Paused if another favorites add-on is installed; saved On/Off is kept. Slots 1-12 still use the game's own favorite keys. Turn this on after Horizon Style if you want extra slots and key chips.",

@@ -269,7 +269,7 @@
       "ContainerScale": "Rozmiar pełnej listy przedmiotów w pojemniku.",
       "ContainerOpacity": "Nieprzezroczystość listy pojemnika i kart przedmiotów celownika. To osobne od krycia kart HUD.",
       "ObjectRing": "Pierścień i linia, które gra rysuje wokół oglądanego obiektu. Wył. nigdy go nie pokazuje. Tylko pojemniki pokazuje na liście pojemnika. Oryginał to rysunek gry.",
-      "ObjectRingColor": "Kolor pierścienia gry i jego linii. Oryginał zostawia kolor gry. Akcent maluje oba kolorem akcentu HUD. Kolor jest nakładany przy zmianie tego ustawienia albo gdy pierścień się pojawi. Nie w każdej klatce.",
+      "ObjectRingColor": "Kolor pierścienia gry i jego linii. Oryginał zostawia kolor gry. Akcent używa koloru akcentu HUD. Kolejne próbki to te same kolory co Kolor akcentu, łącznie z Własnym. Kolor jest nakładany przy zmianie tego ustawienia albo gdy pierścień się pojawi. Nie w każdej klatce.",
       "VehicleExitPill": "W pojeździe podpowiedź Przytrzymaj, by wysiąść, to znacznik Horizon. Wył. używa podpowiedzi gry. Przesuń w Rozmieść karty.",
       "QuickMenuHorizon": "Szybkie menu gry (krzyż ulubionych) jako karty Horizon w twoich kolorach i czcionce. Wył. to wygląd gry. Ten przełącznik to włączenie. Włącz, jeśli chcesz menu ulubionych Horizon. Wyłącz, by zostawić oryginalny krzyż. Tryb rozszerzony milczy, dopóki to nie jest włączone.",
       "QuickMenuExtended": "Wył. to 12-slotowe T gry. Wł. to do 24 slotów. Wstrzymane, jeśli zainstalowano inny dodatek ulubionych; zapisane Wł./Wył. zostaje. Sloty 1-12 nadal używają klawiszy ulubionych gry. Włącz to po stylu Horizon, jeśli chcesz dodatkowe sloty i pola klawiszy.",
