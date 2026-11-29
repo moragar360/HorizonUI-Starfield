@@ -341,35 +341,9 @@ While Horizon is actually showing Japanese or Simplified Chinese, labels use the
 
 Press [b]F11[/b] on the main HUD. The tabs are [b]CARDS[/b], [b]APPEARANCE[/b], [b]SCANNER[/b], [b]COMMS[/b], and [b]SYSTEM[/b]. The search box reads [b]Search settings...[/b] and finds a row by its label.
 
-A row change stays pending until you press [b]OK[/b]. OK writes it to [b]HorizonUI.user.ini[/b]. [b]CANCEL[/b] drops the pending change. Language, font, and the rows in the list below apply on OK. The settings menu key itself waits until the next launch.
+A row change stays pending until you press [b]OK[/b]. OK writes it to [b]HorizonUI.user.ini[/b]. [b]CANCEL[/b] drops that pending change. Presets are on [b]SYSTEM[/b], group [b]SETUP[/b], page [b]PRESETS[/b]. [b]APPLY SELECTED PRESET[/b] applies immediately. [b]UNDO LAST PRESET[/b] puts the previous settings back.
 
-Presets are [b]SYSTEM[/b], group [b]SETUP[/b], page [b]PRESETS[/b]. [b]APPLY SELECTED PRESET[/b] applies immediately: your settings become the defaults plus what that preset lists, and anything it does not list goes back to the default. Your settings key, screen height, and debug switches stay. [b]UNDO LAST PRESET[/b] puts the previous settings back. [b]SAVE CURRENT AS PRESET[/b] writes a file under [b]Data\Interface\HorizonUI\presets\user[/b].
-
-To edit the INI yourself, close the game first and copy [b]HorizonUI.user.ini[/b] somewhere safe. Edit that file. Leave [b]HorizonUI.default.ini[/b] alone. Every update replaces the default file. A section name sits in brackets. Each setting is [b]Key=value[/b].
-
-[code]
-[Style]
-FontFace=1
-Font=Exo2
-TextScale=1.0
-CardOpacity=1.0
-ObjectRingColor=0
-
-[Cards]
-TargetAnchor=0
-
-[Cards Extra]
-QuickMenuHorizon=1
-[/code]
-
-[list]
-[*][b]FontFace[/b] and [b]Font[/b] are the FONT row on [b]APPEARANCE[/b], [b]TYPOGRAPHY[/b]. Default [b]FontFace=1[/b] and [b]Font=Exo2[/b] (Exo 2). [b]FontFace=0[/b] is Game font, [b]2[/b] is Roboto, [b]3[/b] is Game font (semibold). With [b]FontFace=1[/b], [b]Font[/b] is [b]Exo2[/b], [b]Saira[/b], [b]Orbitron[/b], or [b]Titillium[/b].
-[*][b]TextScale[/b] is TEXT SIZE on that same page. Range [b]0.8[/b] to [b]1.3[/b]. Default [b]1.0[/b]. F11 steps by 0.05. It sizes Horizon text on top of the HUD scale.
-[*][b]CardOpacity[/b] is HUD CARD OPACITY on [b]APPEARANCE[/b], [b]LOOK[/b], [b]PANELS[/b]. Range [b]0.2[/b] to [b]1.6[/b]. Default [b]1.0[/b]. F11 steps by 0.05. Above 1.0 the card stays fully opaque, then darker on a dark card and brighter on a light card.
-[*][b]TargetAnchor[/b] is ANCHOR on [b]CARDS[/b], [b]WORLD[/b], [b]INTERACTION[/b], under TARGET & HOVER. [b]0[/b] is CROSSHAIR (default). [b]1[/b] is FOLLOW TARGET. [b]2[/b] is LINE END, the fixed end of the vanilla leader line. Only 2 sits on that point. 0 and 1 hide the vanilla line while the circle stays.
-[*][b]ObjectRingColor[/b] is OBJECT RING COLOR on that same page, under OBJECT HIGHLIGHT. [b]0[/b] is VANILLA, the game's own color (default). [b]1[/b] is the live HUD accent. [b]2[/b] through [b]15[/b] are the Accent Color swatches in that same order, CYAN first and CUSTOM last. The color is applied when you change it or when the ring appears.
-[*][b]QuickMenuHorizon[/b] is HORIZON STYLE on [b]CARDS[/b], [b]MENUS & ALERTS[/b], [b]QUICK MENU / FAVORITES MENU[/b]. [b]1[/b] uses Horizon cards (default). [b]0[/b] uses the game's own look. It is read when the quick menu opens. If that module is not installed, the row stays locked and the favorites cross stays the game's. Saved choices are kept.
-[/list]
+For every INI key, see the Advanced INI Configuration Reference article for version 0.44.0.0. Edit [b]HorizonUI.user.ini[/b] with the game closed, and keep a copy first. Leave [b]HorizonUI.default.ini[/b] alone. Every update replaces that file.
 
 [center][size=3][color=#FFD966]Horizon UI 0.44.0.0[/color]
 Language & Localization Guide
