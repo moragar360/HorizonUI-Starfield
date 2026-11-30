@@ -3161,6 +3161,8 @@
                case "clockformat": if(!isNaN(nv)) { this.hzClockFmt = Math.max(0,Math.min(1,int(nv))); try { this.hzPpLayout(); } catch(eClk:Error) { } } break;
                case "tempunit": if(!isNaN(nv)) { this.hzTempUnit = Math.max(0,Math.min(1,int(nv))); } break;
                case "afflictionlayout": if(!isNaN(nv)) { this.hzAfLayout = Math.max(0,Math.min(2,int(nv))); } break;
+               case "afflictioncolormode": if(!isNaN(nv)) { this.hzAfColMode = Math.max(0,Math.min(2,int(nv))); } break;
+               case "afflictioncolorhex": this.hzAfColHexTake(v); break;
                case "planetdetails": this.hzPlanDetails = bv; break;
                case "showtarget":
                   if(this.hzShowTarget && !bv) { this.hz38GiveBackVanilla(); }
@@ -6080,6 +6082,8 @@
             case "ShowAfflictions": return "Turns the afflictions card on or off.";
             case "AfflictionsRule": return "When the afflictions card appears. Only when afflicted shows it while you have an injury or effect.";
             case "AfflictionLayout": return "How affliction chips are arranged: a column, a row, or icons only.";
+            case "AfflictionColorMode": return "How affliction chips are colored. Dynamic: green for a benefit such as Fed or Hydrated, red for an injury, amber for a mild environmental hazard or being overweight. Single color: one color for every chip (the hex below, or the accent if the hex is empty). Vanilla red: every chip is red. The color changes when the list or this setting changes.";
+            case "AfflictionColorHex": return "The color used when Affliction color is Single color. Example: #FF8800. Empty uses the accent. An invalid value keeps the last good color.";
             case "HazardStatus": return "A small card that turns red while a hazard is hurting you and green while suit protection is restoring.";
             case "EdgePulse": return "A soft pulse at the edges of the screen when health or oxygen is very low. The center of the view stays clear.";
             case "ShowAmmo": return "Turns the equipment card (weapon, ammo, grenades, Starborn power) on or off.";
@@ -6201,6 +6205,7 @@
             case "ScanShowCompass": return "Shows a small compass while the scanner is open so you can keep your heading. Off hides it. The main HUD compass is a separate switch under Cards.";
             case "ScanCompassScale": return "Size of the scanner compass. Follow HUD uses the shared HUD scale. Custom is only for this compass.";
             case "ScanShowWorldTags": return "Shows place names on the scanner (settlements, outposts, and similar labels). Off hides those names so the view is only outlines and signals.";
+            case "ScanShowInfo": return "Shows what you have scanned on the current plant or creature: temperament, notes, and what you can harvest. Hidden until that target is scanned. Off hides the card. You can move it in Arrange Scanner.";
             case "ScanSignalsCompact": return "Internal compact form for the signal list. Kept in the settings file; not shown here because Compact-all already covers it.";
             case "ScanCompassCompact": return "Internal compact form for the scanner compass. Kept in the settings file; not shown here because Compact-all already covers it.";
             case "ScanWorldTagScale": return "Internal size for place-name tags. Kept in the settings file; move scanner panels in Arrange Scanner instead.";
@@ -6585,7 +6590,7 @@
       {
          if(tab != 0) { return []; }
          var keys:Array = [];
-         if(id == "sta") { keys = ["ShowVitals","VitalsRule","VitalsScale","VitalsLayout","VitalsBars","AutoCenterVitals","RegenSliver","ShowJetpack","JetpackRule","JetpackScale","ShowAfflictions","AfflictionsRule","AfflictionsScale","AfflictionLayout","HazardStatus","HazardScale","HazardCompact","EdgePulse"]; }
+         if(id == "sta") { keys = ["ShowVitals","VitalsRule","VitalsScale","VitalsLayout","VitalsBars","AutoCenterVitals","RegenSliver","ShowJetpack","JetpackRule","JetpackScale","ShowAfflictions","AfflictionsRule","AfflictionsScale","AfflictionLayout","AfflictionColorMode","AfflictionColorHex","HazardStatus","HazardScale","HazardCompact","EdgePulse"]; }
          else if(id == "com") { keys = ["ShowAmmo","AmmoRule","EquipmentScale","EquipmentCompact","EquipmentExtras","EnemyBar","EnemyScale","StealthMeter","StealthScale"]; }
          else if(id == "int") { keys = ["ShowTarget","NameHover","HoverScale","TargetAnchor","TargetShowValue","ContainerScale","ContainerOpacity","ObjectRing","ObjectRingColor","ObjectRingCustomColor","VehicleExitPill"]; }
          else { return []; }
@@ -6595,6 +6600,8 @@
          {
             picked.push({"k":"EdgePulse","l":"LOW HEALTH / O2 SCREEN-EDGE PULSE","t":"b","h":"WARNINGS"});
             picked.push({"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICONS ONLY"],"ids":[0,1,2],"sub":true});
+            picked.push({"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","SINGLE COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true});
+            picked.push({"k":"AfflictionColorHex","l":"CUSTOM AFFLICTION COLOR","t":"h","hex":"AfflictionColorHex","sub":true});
             picked.push({"k":"AutoCenterVitals","l":"AUTO-CENTER WHEN EQUIPMENT HIDDEN","t":"b","sub":true});
             picked.push({"k":"RegenSliver","l":"HEALING REGEN SLIVER","t":"b","sub":true});
             // SHOW WHEN lives on the old RULES tab, not hz34CardRows; pick cannot restore it.
@@ -6646,7 +6653,9 @@
             ]);
             this.hz51AddCard(rows,"ShowJetpack","JETPACK","JETPACK","JetpackRule",[0,4,1,2],"JetpackScale","", []);
             this.hz51AddCard(rows,"ShowAfflictions","AFFLICTIONS","AFFLICTIONS","AfflictionsRule",[0,6,1,2],"AfflictionsScale","", [
-               {"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICONS ONLY"],"ids":[0,1,2],"sub":true}
+               {"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICONS ONLY"],"ids":[0,1,2],"sub":true},
+               {"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","SINGLE COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true},
+               {"k":"AfflictionColorHex","l":"CUSTOM AFFLICTION COLOR","t":"h","hex":"AfflictionColorHex","sub":true}
             ]);
             this.hz51AddCard(rows,"HazardStatus","HAZARD STATUS","HAZARD STATUS","",null,"HazardScale","HazardCompact", []);
             rows.push({"k":"EdgePulse","l":"LOW HEALTH / O2 SCREEN-EDGE PULSE","t":"b","h":"WARNINGS"});
@@ -6869,7 +6878,7 @@
             }
          }
          else if(id == "tl") { keys = ["ScanShowMode","ScanModeScale","ScanShowHints","ScanHintsScale","ScanOutlineThickness"]; }
-         else if(id == "sig") { keys = ["ScanShowSignals","ScanSignalsScale","ScanMaxSignals","ScanShowShip","ScanShowCompass","ScanCompassScale","ScanShowWorldTags"]; }
+         else if(id == "sig") { keys = ["ScanShowSignals","ScanSignalsScale","ScanMaxSignals","ScanShowShip","ScanShowCompass","ScanCompassScale","ScanShowWorldTags","ScanShowInfo","ScanInfoScale"]; }
          else if(id == "sv") { keys = ["ScanShowPlanet","ScanPlanetScale","ScanPlanetCompact","ScanShowBodyType","ScanHazardWarn","ScanHazardCrit","ScanShowBioscan","ScanBioscanScale","ScanBioscanCompact","ScanHideBioscanDone","ScanCompleteFlash","ScanLeftToFind","ScanShowTraits","ScanTraitsScale","ScanTraitsCompact","ScanMinRarity"]; }
          else { keys = ["ScanOpacity","ScanAccIdx","ScanTextCase","ScanFont","ScanMargin","ScanUnits"]; }
          if(rows.length == 0)
@@ -6891,7 +6900,7 @@
          }
          if(id == "sig")
          {
-            var labs:Object = {"ScanShowSignals":"SIGNALS","ScanSignalsScale":"SIZE","ScanMaxSignals":"HOW MANY SIGNALS","ScanShowShip":"YOUR SHIP AND VEHICLE","ScanShowCompass":"SCANNER COMPASS","ScanCompassScale":"COMPASS SIZE","ScanShowWorldTags":"PLACE NAMES"};
+            var labs:Object = {"ScanShowSignals":"SIGNALS","ScanSignalsScale":"SIZE","ScanMaxSignals":"HOW MANY SIGNALS","ScanShowShip":"YOUR SHIP AND VEHICLE","ScanShowCompass":"SCANNER COMPASS","ScanCompassScale":"COMPASS SIZE","ScanShowWorldTags":"PLACE NAMES","ScanShowInfo":"SCANNED FLORA AND FAUNA"};
             var ri:int = 0;
             while(ri < rows.length)
             {
@@ -7340,6 +7349,7 @@
          else if(this.hzSetHexK == "CardHex") { this.hzCardHex = n; this.hzSetPend.CardColor = this.hzCardPal().length - 1; }
          else if(this.hzSetHexK == "ObjectRingCustomColor") { this.hzObjRingHex = n; this.hzSetPend.ObjectRingColor = this.hzRingMax(); }
          else if(this.hzSetHexK == "ScanAccentHex") { this.hzSetPend.ScanAccIdx = this.hz40AccPal().length - 1; }
+         else if(this.hzSetHexK == "AfflictionColorHex") { this.hzAfColHex = n; this.hzSetPend.AfflictionColorMode = 1; }
          this.hzSetLive(this.hzSetPend);
       }
       private function hz51QmClear() : void
@@ -9351,7 +9361,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       private function hzSetCurrent() : Object
       {
-         var cur:Object = {"ShowJetpack":this.hzShowJetpack,"JetpackAutoHide":this.hzJetpackAutoHide,"ShowVitals":this.hzShowVitals,"ShowPlanet":this.hzShowPlanet,"ShowAfflictions":this.hzShowAfflictions,"AfflictionsAutoHide":this.hzAfflAutoHide,"ShowAmmo":this.hzShowAmmo,"AmmoOnlyWhenDrawn":this.hzAmmoOnlyWhenDrawn,"ShowQuests":this.hzShowQuests,"ShowCompass":this.hzShowCompass,"VehicleExitPill":this.hzVehOn,"CompassMarkers":this.hzShowCompassMarkers,"CardOpacity":this.hzCardOpacity,"CardBgOpacity":this.hzCardBgOpacity,"CardShadow":this.hzCardShadow,"ContainerOpacity":this.hzContOpacity,"SettingsOpacity":this.hzSetWinOpacity,"AccentColor":Math.max(0,Math.min(this.hzAccPal().length - 1,this.hzAccentChoice)),"Margin":this.hzMargin,"Compact":this.hzCompact,"SmoothBars":this.hzSmoothBars,"FadeCards":this.hzFadeCards,"CombatDim":this.hzCombatDim,"DimOpacity":this.hzDimAlpha,"HazardAlert":this.hzHazardAlert,"CardColor":Math.max(0,Math.min(this.hzCardPal().length - 1,this.hzCardColor)),"HudScale":this.hzHudScale,"AutoCenterVitals":this.hzAutoCenterVitals,"JetpackRule":this.hzRuleJetpack,"VitalsRule":this.hzRuleVitals,"PlanetRule":this.hzRulePlanet,"AfflictionsRule":this.hzRuleAffl,"AmmoRule":this.hzRuleAmmo,"QuestsRule":this.hzRuleQuests,"CompassRule":this.hzRuleCompass,"SettingsKey":this.hzSettingsKeyName,"ShowFollowers":this.hzCmpFollowers,"TextTone":this.hzTextTone,"FontFace":this.hzFontFace,"Font":this.hzFontFam,"PlanetDetails":this.hzPlanDetails,"ShowTarget":this.hzShowTarget,"TargetAnchor":this.hzTgAnchor,"TargetShowValue":this.hzTgShowValue,"ShowLocations":this.hzCmpLocations,"ShowShip":this.hzCmpShip,"ShowEnemies":this.hzCmpEnemies,"ShowPlayerMarker":this.hzCmpPlayerMark,"TextScale":this.hzTextScale,"ContainerScale":this.hzTgScale,"ScreenHeight":this.hzScrH,"CrosshairStyle":this.hzXhStyle,"ObjectRing":this.hzObjRing,"ObjectRingColor":this.hzObjRingCol,"HeaderStyle":this.hzHeaderStyle,"TextShadow":this.hzTextShadow,"TimeDisplay":this.hzTimeDisplay,"ClockFormat":this.hzClockFmt,"TempUnit":this.hzTempUnit,"AfflictionLayout":this.hzAfLayout};
+         var cur:Object = {"ShowJetpack":this.hzShowJetpack,"JetpackAutoHide":this.hzJetpackAutoHide,"ShowVitals":this.hzShowVitals,"ShowPlanet":this.hzShowPlanet,"ShowAfflictions":this.hzShowAfflictions,"AfflictionsAutoHide":this.hzAfflAutoHide,"ShowAmmo":this.hzShowAmmo,"AmmoOnlyWhenDrawn":this.hzAmmoOnlyWhenDrawn,"ShowQuests":this.hzShowQuests,"ShowCompass":this.hzShowCompass,"VehicleExitPill":this.hzVehOn,"CompassMarkers":this.hzShowCompassMarkers,"CardOpacity":this.hzCardOpacity,"CardBgOpacity":this.hzCardBgOpacity,"CardShadow":this.hzCardShadow,"ContainerOpacity":this.hzContOpacity,"SettingsOpacity":this.hzSetWinOpacity,"AccentColor":Math.max(0,Math.min(this.hzAccPal().length - 1,this.hzAccentChoice)),"Margin":this.hzMargin,"Compact":this.hzCompact,"SmoothBars":this.hzSmoothBars,"FadeCards":this.hzFadeCards,"CombatDim":this.hzCombatDim,"DimOpacity":this.hzDimAlpha,"HazardAlert":this.hzHazardAlert,"CardColor":Math.max(0,Math.min(this.hzCardPal().length - 1,this.hzCardColor)),"HudScale":this.hzHudScale,"AutoCenterVitals":this.hzAutoCenterVitals,"JetpackRule":this.hzRuleJetpack,"VitalsRule":this.hzRuleVitals,"PlanetRule":this.hzRulePlanet,"AfflictionsRule":this.hzRuleAffl,"AmmoRule":this.hzRuleAmmo,"QuestsRule":this.hzRuleQuests,"CompassRule":this.hzRuleCompass,"SettingsKey":this.hzSettingsKeyName,"ShowFollowers":this.hzCmpFollowers,"TextTone":this.hzTextTone,"FontFace":this.hzFontFace,"Font":this.hzFontFam,"PlanetDetails":this.hzPlanDetails,"ShowTarget":this.hzShowTarget,"TargetAnchor":this.hzTgAnchor,"TargetShowValue":this.hzTgShowValue,"ShowLocations":this.hzCmpLocations,"ShowShip":this.hzCmpShip,"ShowEnemies":this.hzCmpEnemies,"ShowPlayerMarker":this.hzCmpPlayerMark,"TextScale":this.hzTextScale,"ContainerScale":this.hzTgScale,"ScreenHeight":this.hzScrH,"CrosshairStyle":this.hzXhStyle,"ObjectRing":this.hzObjRing,"ObjectRingColor":this.hzObjRingCol,"HeaderStyle":this.hzHeaderStyle,"TextShadow":this.hzTextShadow,"TimeDisplay":this.hzTimeDisplay,"ClockFormat":this.hzClockFmt,"TempUnit":this.hzTempUnit,"AfflictionLayout":this.hzAfLayout,"AfflictionColorMode":this.hzAfColMode,"AfflictionColorHex":this.hzAfColHex >= 0 ? this.hzHex(this.hzAfColHex) : ""};
          try { this.hz26SetCur(cur); } catch(err26:Error) { }
          try { this.hz31SetCur(cur); } catch(err31:Error) { }
          try { this.hz34SetCur(cur); } catch(err34:Error) { }
@@ -11376,9 +11386,16 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return o ? "1" : "0";
       }
 
-      // OK: values are already live (preview); save INI text and close.
+      // OK: the hex row paints from the type buffer before it is committed.
+      // Footer OK used to save the pending object and leave that buffer behind,
+      // so Object Ring Color stayed Custom while ObjectRingCustomColor never
+      // changed and the ring kept the previous tint. Commit the open field
+      // first (same path as Enter on the field), then save and close.
+      // Inputs: the pending settings and the hex buffer. Outputs: INI text.
+      // Author: Moragar. Last modified: 2026-11-30.
       private function hzSetApply() : void
       {
+         if(this.hzSetHexK.length > 0) { this.hz51HexCommit(); this.hzSetHexK = ""; }
          var p:Object = this.hzSetPend;
          if(p == null) { this.hzSetClose(); return; }
          this.hzSetLive(p);
@@ -11454,6 +11471,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hzPpLayout();
          }
          if(p.AfflictionLayout != undefined && this.hzAfLayout != int(p.AfflictionLayout)) { this.hzAfLayout = Math.max(0,Math.min(2,int(p.AfflictionLayout))); this.hzAfSync(); this.hzLaidOut = false; }
+         if(p.AfflictionColorMode != undefined && this.hzAfColMode != int(p.AfflictionColorMode)) { this.hzAfColMode = Math.max(0,Math.min(2,int(p.AfflictionColorMode))); this.hzAfSync(); }
+         if(p.AfflictionColorHex != undefined) { var afhx:int = this.hzAfColHex; this.hzAfColHexTake(String(p.AfflictionColorHex)); if(this.hzAfColHex != afhx) { this.hzAfSync(); } }
          if(p.PlanetDetails != undefined && this.hzPlanDetails != Boolean(p.PlanetDetails)) { this.hzPlanDetails = Boolean(p.PlanetDetails); this.hzPpLayout(); }
          if(rd) { this.hzRedrawBodies(); if(this.hzEqKind.length > 0) { this.hzEqDrawWeapIcon(this.hzEqKind); } this.hzEqDrawAmmoIcon(); }
          this.hzCmpLocations = p.ShowLocations;
@@ -11636,6 +11655,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("TempUnit=" + int(p.TempUnit != undefined ? p.TempUnit : this.hzTempUnit));
          a.push("; Afflictions: 0 column of chips, 1 row, 2 icons only");
          a.push("AfflictionLayout=" + int(p.AfflictionLayout));
+         a.push("; Affliction chip color: 0 dynamic (green benefit, red injury, amber mild hazard or overweight), 1 one color, 2 vanilla red");
+         a.push("AfflictionColorMode=" + int(p.AfflictionColorMode));
+         a.push("; Used when AfflictionColorMode=1. Example #FF8800. Empty uses the accent. A bad value such as #GG0000 keeps the last good color. Applied when the list or this setting changes, not every frame");
+         a.push("AfflictionColorHex=" + (this.hzAfColHex >= 0 ? this.hzHex(this.hzAfColHex) : ""));
          a.push("; 0 cyan, 1 teal, 2 amber, 3 violet, 4 lime, 5 white, 6 rose, 7 orange, 8 sky, 9 gold, 10 mint, 11 steel, 12 deep blue, 13 custom (AccentHex)");
          a.push("AccentColor=" + int(p.AccentColor));
          a.push("; Optional custom accent, e.g. AccentHex=#FF8800 (leave empty for none)");
@@ -11811,7 +11834,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_SET_SCRH:Array = [0,720,900,1080,1200,1440,1600,2160];
       private static const HZ_SET_SCRH_N:Array = ["OFF","720","900","1080","1200","1440","1600","2160"];
       // shipped HorizonUI.ini defaults: a value shown in the accent color = differs from the default
-      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"TextScale":1,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
+      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"AfflictionColorMode":0,"AfflictionColorHex":"","TextScale":1,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
       private var hzSetScroll:int = 0;
       private var hzSetMaxScroll:int = 0;
       private var hzSetPv:Sprite = null;
@@ -12463,7 +12486,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             cg.clear();
             var lt:TextField = TextField(ch.l);
             var st:TextField = TextField(ch.s);
-            var col:uint = a.env ? HZ_AMB : HZ_RED;
+            var col:uint = this.hzAfChipCol(a);
             var ic:uint = this.hzIconCol(col);
             var two:Boolean = a.env;
             var h:Number = (!icons && two) ? Math.max(48, barY + 9) : 48;
@@ -12472,7 +12495,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(!icons)
             {
                lt.text = this.hzUC(String(a.name));
-               this.hzTxtTint(lt,a.env ? null : HZ_RED);
+               this.hzTxtTint(lt,col);
                if(a.env) { st.text = "Exposure " + Math.round(soak * 100) + "%"; this.hzTxtTop(lt,7); this.hzTxtTop(st,23 + grow); }
                else { this.hzTxtTop(lt,15); }
             }
@@ -14650,6 +14673,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       public var hzClockFmt:int = 0;
       public var hzTempUnit:int = 0;
       public var hzAfLayout:int = 0;
+      public var hzAfColMode:int = 0;   // 0 dynamic, 1 one color, 2 vanilla red
+      public var hzAfColHex:int = -1;    // AfflictionColorHex; -1 = the accent when mode is 1
       private var hzSz:Array = [];
       private var hzFontOkMap:Object = {};
       private var hzFontRetry:int = 0;
@@ -16207,6 +16232,32 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
       }
 
+      // Purpose: one color for an affliction chip.
+      // Inputs: the chip (pos = icon ends in _Positive, env = environmental hazard, ow = overweight) and AfflictionColorMode.
+      // Outputs: green, red, amber, the custom hex, or the accent. No allocation.
+      // A personal effect is a benefit only when its icon ends in _Positive (Fed, Hydrated). There is no milder personal rank in the feed, so amber is only the environmental soak below 66 percent and the overweight chip.
+      // Dependencies: hzAfColMode, hzAfColHex, hzAccentOf. Called from the chip layout, which runs when the list or the setting changes.
+      // Author: Moragar. Last modified: 2026-11-30.
+      private function hzAfChipCol(a:Object) : uint
+      {
+         if(int(this.hzAfColMode) == 2) { return HZ_RED; }
+         if(int(this.hzAfColMode) == 1) { return this.hzAfColHex >= 0 ? uint(this.hzAfColHex) : uint(this.hzAccentOf(this.hzAccentChoice)); }
+         if(a != null && a.ow) { return HZ_AMB; }
+         if(a != null && a.env) { return this.hzAfSoak >= 0.66 ? HZ_RED : HZ_AMB; }
+         return (a != null && a.pos === true) ? HZ_GREEN : HZ_RED;
+      }
+      // Purpose: store AfflictionColorHex. Empty after trim clears to -1 (Single color then uses the accent).
+      // A valid six-digit color is stored. Any other non-empty value keeps the last good color.
+      // Inputs: the raw value. Outputs: none. Does not read AccentHex.
+      // Author: Moragar. Last modified: 2026-11-30.
+      private function hzAfColHexTake(v:String) : void
+      {
+         if(v == null) { v = ""; }
+         var t:String = v.replace(/^\s+|\s+$/g,"");
+         if(t.length == 0) { this.hzAfColHex = -1; return; }
+         var n:int = this.hzParseHex(t);
+         if(n >= 0) { this.hzAfColHex = n; }
+      }
       private function hzAfLayoutChips(all:Array) : void
       {
          if(!this.hzAfNew) { return; }
@@ -16257,7 +16308,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             else
             {
                var a:Object = all[i];
-               var col:uint = a.ow ? HZ_AMB : (a.env ? (this.hzAfSoak >= 0.66 ? HZ_RED : HZ_AMB) : (a.pos === true ? HZ_GREEN : HZ_RED));
+               var col:uint = this.hzAfChipCol(a);
                var ic:uint = this.hzIconCol(col);
                var hasSub:Boolean = a.sub != undefined && a.sub != null && String(a.sub).length > 0;
                var two:Boolean = a.env || a.ow || hasSub;
@@ -16274,8 +16325,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                   // v0.31: final format first (font, TextScale, tint, header case), then measure, cap + ellipsis, and size
                   // the field and the chip from that measurement in this same call (no one-frame overflow)
                   lb.text = this.hzUC(String(a.name));
-                  this.hzTxtTint(lb,(two && !hasSub) ? null : (a.pos === true ? HZ_GREEN : HZ_RED));
-                  this.hzTxtTint(sb,a.ow ? HZ_AMB : null);
+                  this.hzTxtTint(lb,col);
+                  this.hzTxtTint(sb,(a.env && !a.ow && int(this.hzAfColMode) == 0) ? null : col);
                   sb.text = two ? (a.ow ? this.hz26OwText() : (a.env ? "Exposure " + Math.round(this.hzAfSoak * 100) + "%" : String(a.sub))) : "";
                   tw31 = this.hz31AfFit(lb,sb,two);
                   if(two)
@@ -26238,8 +26289,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // The scanner movie (monoclemenu.swf / _lrg) reads the same [Scanner] keys itself; this movie writes them (F11) and
       // hides its own cards while the Horizon scanner is open. Types: b 0/1, i int, f float, z size, o -1 or a number,
       // p position (-1, L/R/C+n, T/B/C+n), s hex.
-      private static const HZ40_SCAN_KEYS:Array = [["ScanLayoutVersion","i",1,1,99],["ScanShowPlanet","b",1,0,1],["ScanShowBioscan","b",1,0,1],["ScanShowSignals","b",1,0,1],["ScanShowTraits","b",1,0,1],["ScanShowCompass","b",1,0,1],["ScanShowMode","b",1,0,1],["ScanShowHints","b",1,0,1],["ScanShowWorldTags","b",1,0,1],["ScanWorldMarkers","b",1,0,1],["ScanShowBodyType","b",0,0,1],["ScanShowShip","b",1,0,1],["ScanPlanetX","p","-1",0,0],["ScanPlanetY","p","-1",0,0],["ScanBioscanX","p","-1",0,0],["ScanBioscanY","p","-1",0,0],["ScanSignalsX","p","-1",0,0],["ScanSignalsY","p","-1",0,0],["ScanTraitsX","p","-1",0,0],["ScanTraitsY","p","-1",0,0],["ScanSocialX","p","-1",0,0],["ScanSocialY","p","-1",0,0],["ScanCompassX","p","-1",0,0],["ScanCompassY","p","-1",0,0],["ScanModeX","p","-1",0,0],["ScanModeY","p","-1",0,0],["ScanHintsX","p","-1",0,0],["ScanHintsY","p","-1",0,0],["ScanVitalsX","p","-1",0,0],["ScanVitalsY","p","-1",0,0],["ScanPlanetScale","z",-1,0.6,1.6],["ScanBioscanScale","z",-1,0.6,1.6],["ScanSignalsScale","z",-1,0.6,1.6],["ScanTraitsScale","z",-1,0.6,1.6],["ScanSocialScale","z",-1,0.6,1.6],["ScanCompassScale","z",-1,0.6,1.6],["ScanModeScale","z",-1,0.6,1.6],["ScanHintsScale","z",-1,0.6,1.6],["ScanWorldTagScale","z",-1,0.6,1.6],["ScanPlanetCompact","i",-1,-1,1],["ScanBioscanCompact","i",-1,-1,1],["ScanSignalsCompact","i",-1,-1,1],["ScanTraitsCompact","i",-1,-1,1],["ScanCompassCompact","i",-1,-1,1],["ScanCompactAll","i",-1,-1,1],["ScanOpacity","o",-1,0.2,1.6],["ScanAccent","i",-1,-1,13],["ScanAccentHex","s","",0,0],["ScanTextCase","i",-1,-1,1],["ScanFont","i",-1,-1,3],["ScanMargin","o",-1,20,200],["ScanUnits","i",0,0,1],["ScanMaxSignals","i",5,1,8],["ScanHazardWarn","i",50,5,95],["ScanHazardCrit","i",85,10,100],["ScanCompleteFlash","b",1,0,1],["ScanLeftToFind","b",1,0,1],["ScanHideBioscanDone","b",0,0,1],["ScanMinRarity","i",0,0,4],["ScanNearestUnscanned","b",1,0,1],["ScanHighlightArea","i",1,0,5],["ScanOutlineThickness","i",0,0,2],["ScanReach","i",0,0,3],["HideMainHudWhileScanning","b",1,0,1],["ScanShowVitalsHealth","b",1,0,1],["ScanShowVitalsO2","b",1,0,1],["ScanShowVitalsBoost","b",1,0,1],["ScanVitalsCompact","b",0,0,1],["ScanVitalsLayout","i",0,0,1],["HideWatchWhileScanning","b",0,0,1],["HideQuestPopupsWhileScanning","b",1,0,1],["DimTraitPopupDuringBioscan","b",0,0,1],["TraitPopupDim","f",0.4,0.1,0.9]];
-      private static const HZ40_SCAN_CM:Object = {"ScanLayoutVersion":["Layout version (written by the HUD; do not edit)"],"ScanShowPlanet":["---- panels: 1 = shown, 0 = hidden (the other panels of a stack close up) ----"],"ScanShowWorldTags":["1 = name tag next to the picked object; ScanWorldMarkers = markers on points of interest in the view (0 also hides the HUD's floating quest markers while scanning)"],"ScanShowBodyType":["1 = body type (planet, moon, ...) after the system name in the planet card"],"ScanShowShip":["1 = YOUR SHIP and YOUR VEHICLE rows in the signals list (only when the game gives the distance); 0 = your own ship and vehicle are left out of the signals list"],"ScanSocialX":["ScanSocialX / ScanSocialY / ScanSocialScale = the social strip (social skills, bounty) shown instead of the traits card while you scan someone (-1 = the traits card's spot / size)"],"ScanPlanetX":["---- positions: -1 = default spot, L/R/C+n (X) and T/B/C+n (Y) = 1080p units from that screen edge or the center, inside the edge distance ----","(set here, by a preset or with F11 > SCANNER > ARRANGE SCANNER)"],"ScanVitalsX":["ScanVitalsX / ScanVitalsY = the vitals the HUD keeps while scanning (-1 = bottom center)"],"ScanPlanetScale":["---- sizes: -1 = [Style] HudScale (GLOBAL), 0.60 - 1.60 = this panel's own size ----","(the text scales with the panel, as on the HUD cards: below 1.00 it draws under 13 px at 1080p, about 10.4 px at 0.80)"],"ScanWorldTagScale":["World tag size (-1 = GLOBAL); the tag follows the picked object, so it has no position keys"],"ScanPlanetCompact":["---- compact form: -1 = ScanCompactAll, 0 = full card, 1 = slim strip ----"],"ScanCompactAll":["Compact all panels: -1 = [Style] Compact (GLOBAL), 0 = off, 1 = on"],"ScanOpacity":["---- look ----","Panel opacity: -1 = [Style] CardOpacity, 0.20 - 1.60"],"ScanAccent":["Accent color: -1 = the HUD accent, 0 - 12 accent palette, 13 = ScanAccentHex (#RRGGBB)"],"ScanTextCase":["Text case of Horizon's own labels: -1 = [Style] HeaderStyle, 0 = CAPS, 1 = Title (game names are never re-cased to Title)"],"ScanFont":["Font: -1 = [Style] FontFace, 1 Exo 2, 2 Roboto, 0 game font, 3 game font (semibold)"],"ScanMargin":["Edge distance: -1 = [Style] Margin, 20 - 200 (1080p units)"],"ScanUnits":["Distances: 0 = auto (m / km), 1 = meters only"],"ScanMaxSignals":["---- lists and alerts ----","Signals listed (1 - 8); the quest objective row is always kept"],"ScanHazardWarn":["Hazard rows of the planet card: amber at this exposure % (5 - 95), red at ScanHazardCrit (10 - 100, at least amber + 5)"],"ScanCompleteFlash":["---- extras ----","1 = the bioscan card flashes green when a scan is complete"],"ScanLeftToFind":["1 = 'N FAUNA LEFT / N FLORA LEFT' (planet totals) under the bioscan rows"],"ScanHideBioscanDone":["1 = no bioscan card once the planet is fully scanned (every fauna, flora, resource and trait found). Default 0"],"ScanMinRarity":["Resources listed: 0 all, 1 uncommon and up, 2 rare and up, 3 exotic and up, 4 unique only"],"ScanNearestUnscanned":["1 = highlight the nearest undiscovered signal in the signals list"],"ScanHighlightArea":["Highlight area of the hand scanner (the game's own pick-up cone and outline radius, set by the DLL; not the scan distance): 0 = Small (half the game's circle),","1 = Vanilla (default: Horizon writes nothing; the game, StarfieldCustom.ini or another highlight-radius mod stays), 4 = Large, 5 = Wide, 2 = Full screen (3, the old Max, reads as 2). A change writes once; not on scanner open"],"ScanOutlineThickness":["Outline thickness of the hand scanner highlight (the game's own [Monocle] outline settings, set by the DLL): 0 = Vanilla","(default: the game's own values, nothing is changed), 1 = Thick (1.5x), 2 = Thicker (2x). Applies the next time you open the scanner"],"ScanReach":["Scan reach (changes gameplay; the game's own hand scanner range settings, set by the DLL): 0 = Vanilla (default: nothing is changed, range mods keep theirs),","1 = x2, 2 = x3, 3 = x5 of the game's highlight distance (50 m) and scan distance (10 m); the Surveying bonus still adds on top; never more than 500 m. Applies the next time you open the scanner"],"HideMainHudWhileScanning":["---- main HUD ----","1 = hide the Horizon HUD cards while the Horizon scanner is open (needs the Scanner module). The item card, container list,","activate prompt and combat feedback always stay. Whatever this is set to, the vanilla bottom-left planet name / type always","hides while scanning, and the floating quest markers hide while scanning only when ScanWorldMarkers=0 (POI MARKERS off)."],"ScanShowVitalsHealth":["Vitals kept on screen while HideMainHudWhileScanning hides the HUD: 1 = shown, 0 = hidden","(health, O2, boost; these replace ScanShowVitals: an old ScanShowVitals=0 still turns all three off)"],"ScanVitalsCompact":["Kept vitals form: 0 = full card, 1 = slim strip"],"ScanVitalsLayout":["Kept vitals layout: 0 = vertical stack (one stat per row), 1 = horizontal row"],"HideQuestPopupsWhileScanning":["---- scanner popups (done by the Comms HUD Messages file) ----","1 = hide quest popups and the mission toast for the whole scan"],"DimTraitPopupDuringBioscan":["1 = dim the trait popup while scanning; TraitPopupDim = its opacity (0.10 - 0.90)"],"HideWatchWhileScanning":["1 = the watch hides while the hand scanner is open, in every WatchStyle that shows one. With EnemyBar, StealthMeter or","EdgePulse on, the whole bottom-left watch corner hides, planet / bio alerts and the vanilla enemy ring too. With all","three off, only the watch pieces and the env / bio alert text hide (1 / 2 vanilla: the watch; 3 / 4 Horizon: the face","and its marker icons); the alert icons and the enemy ring still show. 0 = shown (default)"]};
+      private static const HZ40_SCAN_KEYS:Array = [["ScanLayoutVersion","i",1,1,99],["ScanShowPlanet","b",1,0,1],["ScanShowBioscan","b",1,0,1],["ScanShowSignals","b",1,0,1],["ScanShowTraits","b",1,0,1],["ScanShowCompass","b",1,0,1],["ScanShowMode","b",1,0,1],["ScanShowHints","b",1,0,1],["ScanShowWorldTags","b",1,0,1],["ScanShowInfo","b",1,0,1],["ScanWorldMarkers","b",1,0,1],["ScanShowBodyType","b",0,0,1],["ScanShowShip","b",1,0,1],["ScanPlanetX","p","-1",0,0],["ScanPlanetY","p","-1",0,0],["ScanBioscanX","p","-1",0,0],["ScanBioscanY","p","-1",0,0],["ScanSignalsX","p","-1",0,0],["ScanSignalsY","p","-1",0,0],["ScanTraitsX","p","-1",0,0],["ScanTraitsY","p","-1",0,0],["ScanSocialX","p","-1",0,0],["ScanSocialY","p","-1",0,0],["ScanCompassX","p","-1",0,0],["ScanCompassY","p","-1",0,0],["ScanModeX","p","-1",0,0],["ScanModeY","p","-1",0,0],["ScanHintsX","p","-1",0,0],["ScanHintsY","p","-1",0,0],["ScanInfoX","p","-1",0,0],["ScanInfoY","p","-1",0,0],["ScanVitalsX","p","-1",0,0],["ScanVitalsY","p","-1",0,0],["ScanPlanetScale","z",-1,0.6,1.6],["ScanBioscanScale","z",-1,0.6,1.6],["ScanSignalsScale","z",-1,0.6,1.6],["ScanTraitsScale","z",-1,0.6,1.6],["ScanSocialScale","z",-1,0.6,1.6],["ScanCompassScale","z",-1,0.6,1.6],["ScanModeScale","z",-1,0.6,1.6],["ScanHintsScale","z",-1,0.6,1.6],["ScanInfoScale","z",-1,0.6,1.6],["ScanWorldTagScale","z",-1,0.6,1.6],["ScanPlanetCompact","i",-1,-1,1],["ScanBioscanCompact","i",-1,-1,1],["ScanSignalsCompact","i",-1,-1,1],["ScanTraitsCompact","i",-1,-1,1],["ScanCompassCompact","i",-1,-1,1],["ScanCompactAll","i",-1,-1,1],["ScanOpacity","o",-1,0.2,1.6],["ScanAccent","i",-1,-1,13],["ScanAccentHex","s","",0,0],["ScanTextCase","i",-1,-1,1],["ScanFont","i",-1,-1,3],["ScanMargin","o",-1,20,200],["ScanUnits","i",0,0,1],["ScanMaxSignals","i",5,1,8],["ScanHazardWarn","i",50,5,95],["ScanHazardCrit","i",85,10,100],["ScanCompleteFlash","b",1,0,1],["ScanLeftToFind","b",1,0,1],["ScanHideBioscanDone","b",0,0,1],["ScanMinRarity","i",0,0,4],["ScanNearestUnscanned","b",1,0,1],["ScanHighlightArea","i",1,0,5],["ScanOutlineThickness","i",0,0,2],["ScanReach","i",0,0,3],["HideMainHudWhileScanning","b",1,0,1],["ScanShowVitalsHealth","b",1,0,1],["ScanShowVitalsO2","b",1,0,1],["ScanShowVitalsBoost","b",1,0,1],["ScanVitalsCompact","b",0,0,1],["ScanVitalsLayout","i",0,0,1],["HideWatchWhileScanning","b",0,0,1],["HideQuestPopupsWhileScanning","b",1,0,1],["DimTraitPopupDuringBioscan","b",0,0,1],["TraitPopupDim","f",0.4,0.1,0.9]];
+      private static const HZ40_SCAN_CM:Object = {"ScanLayoutVersion":["Layout version (written by the HUD; do not edit)"],"ScanShowPlanet":["---- panels: 1 = shown, 0 = hidden (the other panels of a stack close up) ----"],"ScanShowWorldTags":["1 = name tag next to the picked object; ScanWorldMarkers = markers on points of interest in the view (0 also hides the HUD's floating quest markers while scanning)"],"ScanShowInfo":["1 = scanned plant or creature notes (temperament, details, harvest) on the current target; hidden until that target is scanned. Move the card in ARRANGE SCANNER"],"ScanShowBodyType":["1 = body type (planet, moon, ...) after the system name in the planet card"],"ScanShowShip":["1 = YOUR SHIP and YOUR VEHICLE rows in the signals list (only when the game gives the distance); 0 = your own ship and vehicle are left out of the signals list"],"ScanSocialX":["ScanSocialX / ScanSocialY / ScanSocialScale = the social strip (social skills, bounty) shown instead of the traits card while you scan someone (-1 = the traits card's spot / size)"],"ScanPlanetX":["---- positions: -1 = default spot, L/R/C+n (X) and T/B/C+n (Y) = 1080p units from that screen edge or the center, inside the edge distance ----","(set here, by a preset or with F11 > SCANNER > ARRANGE SCANNER)"],"ScanVitalsX":["ScanVitalsX / ScanVitalsY = the vitals the HUD keeps while scanning (-1 = bottom center)"],"ScanPlanetScale":["---- sizes: -1 = [Style] HudScale (GLOBAL), 0.60 - 1.60 = this panel's own size ----","(the text scales with the panel, as on the HUD cards: below 1.00 it draws under 13 px at 1080p, about 10.4 px at 0.80)"],"ScanWorldTagScale":["World tag size (-1 = GLOBAL); the tag follows the picked object, so it has no position keys"],"ScanPlanetCompact":["---- compact form: -1 = ScanCompactAll, 0 = full card, 1 = slim strip ----"],"ScanCompactAll":["Compact all panels: -1 = [Style] Compact (GLOBAL), 0 = off, 1 = on"],"ScanOpacity":["---- look ----","Panel opacity: -1 = [Style] CardOpacity, 0.20 - 1.60"],"ScanAccent":["Accent color: -1 = the HUD accent, 0 - 12 accent palette, 13 = ScanAccentHex (#RRGGBB)"],"ScanTextCase":["Text case of Horizon's own labels: -1 = [Style] HeaderStyle, 0 = CAPS, 1 = Title (game names are never re-cased to Title)"],"ScanFont":["Font: -1 = [Style] FontFace, 1 Exo 2, 2 Roboto, 0 game font, 3 game font (semibold)"],"ScanMargin":["Edge distance: -1 = [Style] Margin, 20 - 200 (1080p units)"],"ScanUnits":["Distances: 0 = auto (m / km), 1 = meters only"],"ScanMaxSignals":["---- lists and alerts ----","Signals listed (1 - 8); the quest objective row is always kept"],"ScanHazardWarn":["Hazard rows of the planet card: amber at this exposure % (5 - 95), red at ScanHazardCrit (10 - 100, at least amber + 5)"],"ScanCompleteFlash":["---- extras ----","1 = the bioscan card flashes green when a scan is complete"],"ScanLeftToFind":["1 = 'N FAUNA LEFT / N FLORA LEFT' (planet totals) under the bioscan rows"],"ScanHideBioscanDone":["1 = no bioscan card once the planet is fully scanned (every fauna, flora, resource and trait found). Default 0"],"ScanMinRarity":["Resources listed: 0 all, 1 uncommon and up, 2 rare and up, 3 exotic and up, 4 unique only"],"ScanNearestUnscanned":["1 = highlight the nearest undiscovered signal in the signals list"],"ScanHighlightArea":["Highlight area of the hand scanner (the game's own pick-up cone and outline radius, set by the DLL; not the scan distance): 0 = Small (half the game's circle),","1 = Vanilla (default: Horizon writes nothing; the game, StarfieldCustom.ini or another highlight-radius mod stays), 4 = Large, 5 = Wide, 2 = Full screen (3, the old Max, reads as 2). A change writes once; not on scanner open"],"ScanOutlineThickness":["Outline thickness of the hand scanner highlight (the game's own [Monocle] outline settings, set by the DLL): 0 = Vanilla","(default: the game's own values, nothing is changed), 1 = Thick (1.5x), 2 = Thicker (2x). Applies the next time you open the scanner"],"ScanReach":["Scan reach (changes gameplay; the game's own hand scanner range settings, set by the DLL): 0 = Vanilla (default: nothing is changed, range mods keep theirs),","1 = x2, 2 = x3, 3 = x5 of the game's highlight distance (50 m) and scan distance (10 m); the Surveying bonus still adds on top; never more than 500 m. Applies the next time you open the scanner"],"HideMainHudWhileScanning":["---- main HUD ----","1 = hide the Horizon HUD cards while the Horizon scanner is open (needs the Scanner module). The item card, container list,","activate prompt and combat feedback always stay. Whatever this is set to, the vanilla bottom-left planet name / type always","hides while scanning, and the floating quest markers hide while scanning only when ScanWorldMarkers=0 (POI MARKERS off)."],"ScanShowVitalsHealth":["Vitals kept on screen while HideMainHudWhileScanning hides the HUD: 1 = shown, 0 = hidden","(health, O2, boost; these replace ScanShowVitals: an old ScanShowVitals=0 still turns all three off)"],"ScanVitalsCompact":["Kept vitals form: 0 = full card, 1 = slim strip"],"ScanVitalsLayout":["Kept vitals layout: 0 = vertical stack (one stat per row), 1 = horizontal row"],"HideQuestPopupsWhileScanning":["---- scanner popups (done by the Comms HUD Messages file) ----","1 = hide quest popups and the mission toast for the whole scan"],"DimTraitPopupDuringBioscan":["1 = dim the trait popup while scanning; TraitPopupDim = its opacity (0.10 - 0.90)"],"HideWatchWhileScanning":["1 = the watch hides while the hand scanner is open, in every WatchStyle that shows one. With EnemyBar, StealthMeter or","EdgePulse on, the whole bottom-left watch corner hides, planet / bio alerts and the vanilla enemy ring too. With all","three off, only the watch pieces and the env / bio alert text hide (1 / 2 vanilla: the watch; 3 / 4 Horizon: the face","and its marker icons); the alert icons and the enemy ring still show. 0 = shown (default)"]};
       private static const HZ40_POPUP:Array = ["HideQuestPopupsWhileScanning","DimTraitPopupDuringBioscan","TraitPopupDim"];
       private static const HZ40_OPA_V:Array = [-1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1,1.1,1.2,1.3,1.4,1.5,1.6];
       private static const HZ40_OPA_N:Array = ["FOLLOW HUD","0.20","0.30","0.40","0.50","0.60","0.70","0.80","0.90","1.00","1.10","1.20","1.30","1.40","1.50","1.60"];
@@ -26461,6 +26512,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             {"k":"ScanShowMode","l":"MODE PILL","t":"b"},this.hz34Sz("ScanMode"),
             {"k":"ScanShowHints","l":"BUTTON HINTS","t":"b","note":"The keys still work with the hints off"},this.hz34Sz("ScanHints"),
             {"k":"ScanShowWorldTags","l":"WORLD TAGS","t":"b"},
+            {"k":"ScanShowInfo","l":"SCANNED FLORA AND FAUNA","t":"b","note":"Temperament, notes, and harvest. Only after you scan that target. Move it in ARRANGE SCANNER"},this.hz34Sz("ScanInfo"),
             {"k":"ScanWorldMarkers","l":"POI MARKERS","t":"b","sub":true,"note":"Needs WORLD TAGS. Off also hides the HUD quest markers while scanning"},
             {"k":"ScanWorldTagScale","l":"WORLD TAG SIZE","t":"z","sub":true},
             {"k":"ScanCompactAll","l":"COMPACT ALL PANELS","t":"r","opts":["GLOBAL","ON","OFF"],"ids":[-1,1,0],"h":"COMPACT","note":"GLOBAL = COMPACT MODE (CARDS)"},
@@ -26661,8 +26713,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ41_VIT_KEYS:Array = ["ScanShowVitalsHealth","ScanShowVitalsO2","ScanShowVitalsBoost"];
       private static const HZ41_VIT_IDS:Array = ["hp","o2","bo"];
       private static const HZ41_VIT_LBL:Array = ["HEALTH","O2","BOOST"];
-      private static const HZ41_SA_PANELS:Array = ["Planet","Bioscan","Signals","Traits","Social","Compass","Mode","Hints","Vitals"];
-      private static const HZ41_SA_NAMES:Array = ["PLANET","BIOSCAN","SIGNALS","TRAITS + RESOURCES","PERSON","COMPASS","MODE","BUTTON HINTS","VITALS"];
+      private static const HZ41_SA_PANELS:Array = ["Planet","Bioscan","Signals","Traits","Social","Compass","Mode","Hints","Info","Vitals"];
+      private static const HZ41_SA_NAMES:Array = ["PLANET","BIOSCAN","SIGNALS","TRAITS + RESOURCES","PERSON","COMPASS","MODE","BUTTON HINTS","SCANNED INFO","VITALS"];
       private static const HZ41_SA_CMP:Array = ["Planet","Bioscan","Signals","Traits","Compass"];
       private var hz41V:Sprite = null;
       private var hz41VSig:String = "";
@@ -27212,7 +27264,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          else
          {
             var bioH:Number = Math.max(44,Math.round(44 + (Math.max(1,this.hzTextScale) - 1) * 40));
-            var sz:Object = {"Planet":[400,cmp ? 44 : 338],"Bioscan":[400,cmp ? bioH : 220],"Signals":[400,cmp ? 44 : 296],"Traits":[400,cmp ? 44 : 250],"Compass":[640,cmp ? 46 : 58],"Mode":[240,32],"Hints":[560,40]};
+            var sz:Object = {"Planet":[400,cmp ? 44 : 338],"Bioscan":[400,cmp ? bioH : 220],"Signals":[400,cmp ? 44 : 296],"Traits":[400,cmp ? 44 : 250],"Compass":[640,cmp ? 46 : 58],"Mode":[240,32],"Hints":[560,40],"Info":[340,120]};
             wh = sz[pn] as Array;
             var w:Number = Number(wh[0]);
             var h:Number = Number(wh[1]);
@@ -27258,6 +27310,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             pt = this.hz41Pos(l,p.width,p.height,vr.left + M,y,false); this.hzPlace(p,pt.x,pt.y);
             y -= 14 * p.scaleX;
          }
+         p = this.hz41SAP.Info as Sprite;
+         if(p != null) { y -= p.height; pt = this.hz41Pos("Info",p.width,p.height,vr.left + M,y,false); this.hzPlace(p,pt.x,pt.y); }
          y = vr.bottom - M;
          for each(var r:String in ["Traits","Signals"])
          {

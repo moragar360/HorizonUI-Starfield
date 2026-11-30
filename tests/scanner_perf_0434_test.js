@@ -388,9 +388,11 @@ if (OLD) {
 	const h = host(AS, ["hzsDrawAll"], { hzsDrawPanel: (n) => drawn.push(n), hzsDrawCompassIfMoved() { }, hzsPlace() { }, hzsEnvFRev: 0, hzsEnvFDrawn: -1 });
 	expect(/private var hzsEnvFRev:int = 0;/.test(AS) && /private var hzsEnvFDrawn:int = -1;/.test(AS), "poll: the planet card starts as not drawn");
 	const run = (ev) => { drawn.length = 0; h.hzsDrawAll(ev); return drawn.join(","); };
-	const all = "Planet,Bioscan,Signals,Traits,Social,Mode,Hints", polled = "Signals,Traits,Social,Mode,Hints";
+	// Info is a real card. An event walk draws it. The 6-frame poll skips it,
+	// the same way it skips Bioscan, because it changes only when the pick changes.
+	const all = "Planet,Bioscan,Signals,Traits,Social,Mode,Hints,Info", polled = "Signals,Traits,Social,Mode,Hints";
 	expect(run(true) === all, "poll: an event walk draws every card");
-	expect(run(false) === polled, "poll: the 6-frame poll without events skips planet and bioscan");
+	expect(run(false) === polled, "poll: the 6-frame poll without events skips planet, bioscan, and the scanned-info card");
 	h.hzsEnvFRev++;
 	expect(run(false) === "Planet," + polled && run(false) === polled, "poll: new frequent env data (local time) redraws the planet card once");
 	expect(run() === all, "poll: hzsDrawAll() without an argument is the full walk (other callers)");

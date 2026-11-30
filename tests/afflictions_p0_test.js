@@ -95,9 +95,14 @@ const SKIN = "PersonalEffect_Skin_Negative";
 	expect(h.hzAfflCount === 0, "(a) classic card: a buff alone does not count");
 	h.effects([W_NEG]);
 	expect(h.hzAfflCount === 1, "(a) classic card: a debuff counts");
-	// draw path: green for buffs, red for afflictions (source of hzAfLayoutChips)
+	// Draw path: green for buffs, red for afflictions. The choice moved into hzAfChipCol
+	// so F11 can pick Dynamic, Single color, or Vanilla red. Dynamic still uses this
+	// same green/red pair. The layout asks for that color once and uses it for the
+	// ring and the title, instead of repeating the pair in the layout body.
 	const lay = fnText(as, "hzAfLayoutChips").body;
-	expect(lay.indexOf("(a.pos === true ? HZ_GREEN : HZ_RED)") >= 0 && (lay.match(/a\.pos === true \? HZ_GREEN : HZ_RED/g) || []).length === 2, "(a) buff chips draw icon ring and title in green, afflictions stay red");
+	const col = fnText(as, "hzAfChipCol").body;
+	expect(col.indexOf("(a != null && a.pos === true) ? HZ_GREEN : HZ_RED") >= 0, "(a) dynamic mode paints a buff green and an affliction red");
+	expect(lay.indexOf("this.hzAfChipCol(a)") >= 0 && lay.indexOf("this.hzIconCol(col)") >= 0 && lay.indexOf("this.hzTxtTint(lb,col)") >= 0, "(a) the chip ring and the title use that one color");
 	expect(/case "buff":/.test(fnText(as, "hzGlyph").body), "(a) buff chips have their own glyph");
 }
 {

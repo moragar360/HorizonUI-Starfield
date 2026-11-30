@@ -1040,6 +1040,8 @@
             case "ShowAfflictions": return "Turns the afflictions card on or off.";
             case "AfflictionsRule": return "When the afflictions card appears. Only when afflicted shows it while you have an injury or effect.";
             case "AfflictionLayout": return "How affliction chips are arranged: a column, a row, or icons only.";
+            case "AfflictionColorMode": return "How affliction chips are colored. Dynamic: green for a benefit such as Fed or Hydrated, red for an injury, amber for a mild environmental hazard or being overweight. Single color: one color for every chip (the hex below, or the accent if the hex is empty). Vanilla red: every chip is red. The color changes when the list or this setting changes.";
+            case "AfflictionColorHex": return "The color used when Affliction color is Single color. Example: #FF8800. Empty uses the accent. An invalid value keeps the last good color.";
             case "HazardStatus": return "A small card that turns red while a hazard is hurting you and green while suit protection is restoring.";
             case "EdgePulse": return "A soft pulse at the edges of the screen when health or oxygen is very low. The center of the view stays clear.";
             case "ShowAmmo": return "Turns the equipment card (weapon, ammo, grenades, Starborn power) on or off.";
@@ -1161,6 +1163,7 @@
             case "ScanShowCompass": return "Shows a small compass while the scanner is open so you can keep your heading. Off hides it. The main HUD compass is a separate switch under Cards.";
             case "ScanCompassScale": return "Size of the scanner compass. Follow HUD uses the shared HUD scale. Custom is only for this compass.";
             case "ScanShowWorldTags": return "Shows place names on the scanner (settlements, outposts, and similar labels). Off hides those names so the view is only outlines and signals.";
+            case "ScanShowInfo": return "Shows what you have scanned on the current plant or creature: temperament, notes, and what you can harvest. Hidden until that target is scanned. Off hides the card. You can move it in Arrange Scanner.";
             case "ScanSignalsCompact": return "Internal compact form for the signal list. Kept in the settings file; not shown here because Compact-all already covers it.";
             case "ScanCompassCompact": return "Internal compact form for the scanner compass. Kept in the settings file; not shown here because Compact-all already covers it.";
             case "ScanWorldTagScale": return "Internal size for place-name tags. Kept in the settings file; move scanner panels in Arrange Scanner instead.";
@@ -1545,7 +1548,7 @@
       {
          if(tab != 0) { return []; }
          var keys:Array = [];
-         if(id == "sta") { keys = ["ShowVitals","VitalsRule","VitalsScale","VitalsLayout","VitalsBars","AutoCenterVitals","RegenSliver","ShowJetpack","JetpackRule","JetpackScale","ShowAfflictions","AfflictionsRule","AfflictionsScale","AfflictionLayout","HazardStatus","HazardScale","HazardCompact","EdgePulse"]; }
+         if(id == "sta") { keys = ["ShowVitals","VitalsRule","VitalsScale","VitalsLayout","VitalsBars","AutoCenterVitals","RegenSliver","ShowJetpack","JetpackRule","JetpackScale","ShowAfflictions","AfflictionsRule","AfflictionsScale","AfflictionLayout","AfflictionColorMode","AfflictionColorHex","HazardStatus","HazardScale","HazardCompact","EdgePulse"]; }
          else if(id == "com") { keys = ["ShowAmmo","AmmoRule","EquipmentScale","EquipmentCompact","EquipmentExtras","EnemyBar","EnemyScale","StealthMeter","StealthScale"]; }
          else if(id == "int") { keys = ["ShowTarget","NameHover","HoverScale","TargetAnchor","TargetShowValue","ContainerScale","ContainerOpacity","ObjectRing","ObjectRingColor","ObjectRingCustomColor","VehicleExitPill"]; }
          else { return []; }
@@ -1555,6 +1558,8 @@
          {
             picked.push({"k":"EdgePulse","l":"LOW HEALTH / O2 SCREEN-EDGE PULSE","t":"b","h":"WARNINGS"});
             picked.push({"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICONS ONLY"],"ids":[0,1,2],"sub":true});
+            picked.push({"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","SINGLE COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true});
+            picked.push({"k":"AfflictionColorHex","l":"CUSTOM AFFLICTION COLOR","t":"h","hex":"AfflictionColorHex","sub":true});
             picked.push({"k":"AutoCenterVitals","l":"AUTO-CENTER WHEN EQUIPMENT HIDDEN","t":"b","sub":true});
             picked.push({"k":"RegenSliver","l":"HEALING REGEN SLIVER","t":"b","sub":true});
             // SHOW WHEN lives on the old RULES tab, not hz34CardRows; pick cannot restore it.
@@ -1606,7 +1611,9 @@
             ]);
             this.hz51AddCard(rows,"ShowJetpack","JETPACK","JETPACK","JetpackRule",[0,4,1,2],"JetpackScale","", []);
             this.hz51AddCard(rows,"ShowAfflictions","AFFLICTIONS","AFFLICTIONS","AfflictionsRule",[0,6,1,2],"AfflictionsScale","", [
-               {"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICONS ONLY"],"ids":[0,1,2],"sub":true}
+               {"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICONS ONLY"],"ids":[0,1,2],"sub":true},
+               {"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","SINGLE COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true},
+               {"k":"AfflictionColorHex","l":"CUSTOM AFFLICTION COLOR","t":"h","hex":"AfflictionColorHex","sub":true}
             ]);
             this.hz51AddCard(rows,"HazardStatus","HAZARD STATUS","HAZARD STATUS","",null,"HazardScale","HazardCompact", []);
             rows.push({"k":"EdgePulse","l":"LOW HEALTH / O2 SCREEN-EDGE PULSE","t":"b","h":"WARNINGS"});
@@ -1829,7 +1836,7 @@
             }
          }
          else if(id == "tl") { keys = ["ScanShowMode","ScanModeScale","ScanShowHints","ScanHintsScale","ScanOutlineThickness"]; }
-         else if(id == "sig") { keys = ["ScanShowSignals","ScanSignalsScale","ScanMaxSignals","ScanShowShip","ScanShowCompass","ScanCompassScale","ScanShowWorldTags"]; }
+         else if(id == "sig") { keys = ["ScanShowSignals","ScanSignalsScale","ScanMaxSignals","ScanShowShip","ScanShowCompass","ScanCompassScale","ScanShowWorldTags","ScanShowInfo","ScanInfoScale"]; }
          else if(id == "sv") { keys = ["ScanShowPlanet","ScanPlanetScale","ScanPlanetCompact","ScanShowBodyType","ScanHazardWarn","ScanHazardCrit","ScanShowBioscan","ScanBioscanScale","ScanBioscanCompact","ScanHideBioscanDone","ScanCompleteFlash","ScanLeftToFind","ScanShowTraits","ScanTraitsScale","ScanTraitsCompact","ScanMinRarity"]; }
          else { keys = ["ScanOpacity","ScanAccIdx","ScanTextCase","ScanFont","ScanMargin","ScanUnits"]; }
          if(rows.length == 0)
@@ -1851,7 +1858,7 @@
          }
          if(id == "sig")
          {
-            var labs:Object = {"ScanShowSignals":"SIGNALS","ScanSignalsScale":"SIZE","ScanMaxSignals":"HOW MANY SIGNALS","ScanShowShip":"YOUR SHIP AND VEHICLE","ScanShowCompass":"SCANNER COMPASS","ScanCompassScale":"COMPASS SIZE","ScanShowWorldTags":"PLACE NAMES"};
+            var labs:Object = {"ScanShowSignals":"SIGNALS","ScanSignalsScale":"SIZE","ScanMaxSignals":"HOW MANY SIGNALS","ScanShowShip":"YOUR SHIP AND VEHICLE","ScanShowCompass":"SCANNER COMPASS","ScanCompassScale":"COMPASS SIZE","ScanShowWorldTags":"PLACE NAMES","ScanShowInfo":"SCANNED FLORA AND FAUNA"};
             var ri:int = 0;
             while(ri < rows.length)
             {
@@ -2300,6 +2307,7 @@
          else if(this.hzSetHexK == "CardHex") { this.hzCardHex = n; this.hzSetPend.CardColor = this.hzCardPal().length - 1; }
          else if(this.hzSetHexK == "ObjectRingCustomColor") { this.hzObjRingHex = n; this.hzSetPend.ObjectRingColor = this.hzRingMax(); }
          else if(this.hzSetHexK == "ScanAccentHex") { this.hzSetPend.ScanAccIdx = this.hz40AccPal().length - 1; }
+         else if(this.hzSetHexK == "AfflictionColorHex") { this.hzAfColHex = n; this.hzSetPend.AfflictionColorMode = 1; }
          this.hzSetLive(this.hzSetPend);
       }
       private function hz51QmClear() : void

@@ -2,13 +2,13 @@
 
 Compared the article text (the 0.44.0.0 `HorizonUI.default.ini` that still says TargetAnchor is only 0 crosshair and 1 follow the target, has no `ObjectRingColor` key, and keeps `ObjectRing=0` with the comment "0 off, 1 container lists only, 2 vanilla") with `HorizonUI.default.ini`. The first comparison was commit `2f25c4c`. Later commits added `ObjectRingCustomColor`.
 
-`[Cards]` and `[Style]` differ from that article text. No key was removed or renamed. `TargetAnchor` and `ObjectRingColor` keep the defaults they already had (`0` and `0`). `ObjectRingCustomColor` is new, and its default is empty. Scanner name wrap and the Equipment "Weapon drawn only" reticle rule are behavior, not new keys. They are listed at the end so the article does not grow a setting for them.
+`[Cards]`, `[Style]`, and `[Scanner]` differ from that article text. No key was removed or renamed. `TargetAnchor` and `ObjectRingColor` keep the defaults they already had (`0` and `0`). `ObjectRingCustomColor` is new, and its default is empty. `AfflictionColorMode` and `AfflictionColorHex` are new in `[Style]`. `ScanShowInfo`, `ScanInfoX`, `ScanInfoY`, and `ScanInfoScale` are new in `[Scanner]`. Scanner name wrap and the Equipment "Weapon drawn only" reticle rule are behavior, not new keys. They are listed at the end so the article does not grow a setting for them.
 
 ## Unchanged sections
 
 These match that 0.44.0.0 text, including NameHover and the Quick Menu keys:
 
-General, Hotkeys, Compass, Cards Extra, Effects, Rules, Layout, UI, Comms, Scanner, Scope, MessageLog, Debug.
+General, Hotkeys, Compass, Cards Extra, Effects, Rules, Layout, UI, Comms, Scope, MessageLog, Debug.
 
 NameHover is still in [Cards], default 0, with the same two comment lines. ObjectRing is still 0, with the same comment. QuickMenuHorizon, QuickMenuExtended, QuickMenuSlotCount, QuickMenuSlotsPerRow, QuickMenuExtendedLayout, and the empty-slot comment are unchanged in [Cards Extra].
 
@@ -168,3 +168,17 @@ TextShadow=0
 **Scanner names wrap.** POI marker names, fauna and flora world tags, full planet names, full Signals rows, and bioscan biome lines wrap at the same size. The extra height is measured on the pooled text field (`numLines` and `textHeight`) when that card's content changes. Extra lines grow the card down. Compact strips, resource chips, social rows, and hint labels stay one line. No scratch clip and no per-frame measure.
 
 **Equipment "Weapon drawn only".** The existing rule (value 3) shows the card when a weapon reticle is up (rifle, pistol, shotgun, laser, cutter), even if the HUD crosshair is off. Unarmed and fists stay hidden. When the plugin has reported drawn or holstered, that report decides. Otherwise the last reticle type the crosshair event already delivered decides. There is no weapon poll and no new INI key.
+
+## [Style] affliction color
+
+Two new keys, after `AfflictionLayout`. No existing key was removed.
+
+`AfflictionColorMode=0`. 0 is dynamic: green for a benefit whose effect icon ends in `_Positive` (Fed, Hydrated), red for an injury, amber for an environmental hazard below 66 percent soak or for being overweight. 1 is one color for every chip. 2 is vanilla red for every chip. The color is applied when the effect list or this setting changes.
+
+`AfflictionColorHex=` is used only when the mode is 1. Empty uses the accent. A bad value such as `#GG0000` keeps the last good color.
+
+## [Scanner] scanned flora and fauna
+
+Three new keys. No existing key was removed.
+
+`ScanShowInfo=1` shows temperament, scanned notes, and the harvest line for the current plant or creature. Hidden until that target is scanned. `ScanInfoX=-1` and `ScanInfoY=-1` are the ARRANGE SCANNER position (`-1` is the default spot on the left stack). `ScanInfoScale=-1` follows the HUD scale. The card updates when the pick event is dirty, and it is skipped on the 6-frame poll.

@@ -1340,7 +1340,7 @@ package
       private static const HZS_ACCENTS:Array = [0x3FD0E0,0x4FD1B8,0xF2B45F,0xB59CF2,0xA8E86F,0xE8F2F5,0xF2839F,0xF28A4F,0x6FB0F2,0xE8C547,0x9FF2D0,0x3E6478,0x1E4A8C];
       private static const HZS_RAR_N:Array = ["COMMON","UNCOMMON","RARE","EXOTIC","UNIQUE"];
       private static const HZS_RAR_K:Array = ["aCommonResources","aUncommonResources","aRareResources","aExoticResources","aUniqueResources"];
-      private static const HZS_PANELS:Array = ["Planet","Bioscan","Signals","Traits","Compass","Mode","Hints"];
+      private static const HZS_PANELS:Array = ["Planet","Bioscan","Signals","Traits","Compass","Mode","Hints","Info"];
       private static const HZS_CMP_PANELS:Array = ["Planet","Bioscan","Signals","Traits","Compass"];
       // the game's clips Horizon draws over: alpha 0 every frame (visible / position / timeline untouched, never removed)
       private static const HZS_HIDE:Array = ["RightInfoDisplay_mc","PlanetInfo_mc","range_mc","MaxScannerRange_mc","ButtonBar_mc","NearbyPOIDisplay_mc","TraitIcon_mc","ResourceArc_mc","ScanMapMarkerHolder_mc","OuterCircle_mc"];
@@ -1356,7 +1356,7 @@ package
       private var hzsFontLive:String = "Exo2";
       // [Scanner] keys: name, type (b 0/1, i int, f float, z size -1 or 0.60-1.60, p position -1 / L|R|C n / T|B|C n,
       // o optional -1 or min-max, s text), default, min, max. Same table and order as HorizonUI.default.ini.
-      private static const HZS_KEYS:Array = [["ScanLayoutVersion","i",1,1,99],["ScanShowPlanet","b",1,0,1],["ScanShowBioscan","b",1,0,1],["ScanShowSignals","b",1,0,1],["ScanShowTraits","b",1,0,1],["ScanShowCompass","b",1,0,1],["ScanShowMode","b",1,0,1],["ScanShowHints","b",1,0,1],["ScanShowWorldTags","b",1,0,1],["ScanWorldMarkers","b",1,0,1],["ScanShowBodyType","b",0,0,1],["ScanShowShip","b",1,0,1],["ScanPlanetX","p","-1",0,0],["ScanPlanetY","p","-1",0,0],["ScanBioscanX","p","-1",0,0],["ScanBioscanY","p","-1",0,0],["ScanSignalsX","p","-1",0,0],["ScanSignalsY","p","-1",0,0],["ScanTraitsX","p","-1",0,0],["ScanTraitsY","p","-1",0,0],["ScanSocialX","p","-1",0,0],["ScanSocialY","p","-1",0,0],["ScanCompassX","p","-1",0,0],["ScanCompassY","p","-1",0,0],["ScanModeX","p","-1",0,0],["ScanModeY","p","-1",0,0],["ScanHintsX","p","-1",0,0],["ScanHintsY","p","-1",0,0],["ScanVitalsX","p","-1",0,0],["ScanVitalsY","p","-1",0,0],["ScanPlanetScale","z",-1,0.6,1.6],["ScanBioscanScale","z",-1,0.6,1.6],["ScanSignalsScale","z",-1,0.6,1.6],["ScanTraitsScale","z",-1,0.6,1.6],["ScanSocialScale","z",-1,0.6,1.6],["ScanCompassScale","z",-1,0.6,1.6],["ScanModeScale","z",-1,0.6,1.6],["ScanHintsScale","z",-1,0.6,1.6],["ScanWorldTagScale","z",-1,0.6,1.6],["ScanPlanetCompact","i",-1,-1,1],["ScanBioscanCompact","i",-1,-1,1],["ScanSignalsCompact","i",-1,-1,1],["ScanTraitsCompact","i",-1,-1,1],["ScanCompassCompact","i",-1,-1,1],["ScanCompactAll","i",-1,-1,1],["ScanOpacity","o",-1,0.2,1.6],["ScanAccent","i",-1,-1,13],["ScanAccentHex","s","",0,0],["ScanTextCase","i",-1,-1,1],["ScanFont","i",-1,-1,3],["ScanMargin","o",-1,20,200],["ScanUnits","i",0,0,1],["ScanMaxSignals","i",5,1,8],["ScanHazardWarn","i",50,5,95],["ScanHazardCrit","i",85,10,100],["ScanCompleteFlash","b",1,0,1],["ScanLeftToFind","b",1,0,1],["ScanHideBioscanDone","b",0,0,1],["ScanMinRarity","i",0,0,4],["ScanNearestUnscanned","b",1,0,1],["HideMainHudWhileScanning","b",1,0,1],["ScanShowVitalsHealth","b",1,0,1],["ScanShowVitalsO2","b",1,0,1],["ScanShowVitalsBoost","b",1,0,1],["ScanVitalsCompact","b",0,0,1],["ScanVitalsLayout","i",0,0,1],["HideQuestPopupsWhileScanning","b",1,0,1],["DimTraitPopupDuringBioscan","b",0,0,1],["TraitPopupDim","f",0.4,0.1,0.9]];   // v0.41.0: = scanner_keys40 (the HUD has the same table)
+      private static const HZS_KEYS:Array = [["ScanLayoutVersion","i",1,1,99],["ScanShowPlanet","b",1,0,1],["ScanShowBioscan","b",1,0,1],["ScanShowSignals","b",1,0,1],["ScanShowTraits","b",1,0,1],["ScanShowCompass","b",1,0,1],["ScanShowMode","b",1,0,1],["ScanShowHints","b",1,0,1],["ScanShowWorldTags","b",1,0,1],["ScanShowInfo","b",1,0,1],["ScanWorldMarkers","b",1,0,1],["ScanShowBodyType","b",0,0,1],["ScanShowShip","b",1,0,1],["ScanPlanetX","p","-1",0,0],["ScanPlanetY","p","-1",0,0],["ScanBioscanX","p","-1",0,0],["ScanBioscanY","p","-1",0,0],["ScanSignalsX","p","-1",0,0],["ScanSignalsY","p","-1",0,0],["ScanTraitsX","p","-1",0,0],["ScanTraitsY","p","-1",0,0],["ScanSocialX","p","-1",0,0],["ScanSocialY","p","-1",0,0],["ScanCompassX","p","-1",0,0],["ScanCompassY","p","-1",0,0],["ScanModeX","p","-1",0,0],["ScanModeY","p","-1",0,0],["ScanHintsX","p","-1",0,0],["ScanHintsY","p","-1",0,0],["ScanInfoX","p","-1",0,0],["ScanInfoY","p","-1",0,0],["ScanVitalsX","p","-1",0,0],["ScanVitalsY","p","-1",0,0],["ScanPlanetScale","z",-1,0.6,1.6],["ScanBioscanScale","z",-1,0.6,1.6],["ScanSignalsScale","z",-1,0.6,1.6],["ScanTraitsScale","z",-1,0.6,1.6],["ScanSocialScale","z",-1,0.6,1.6],["ScanCompassScale","z",-1,0.6,1.6],["ScanModeScale","z",-1,0.6,1.6],["ScanHintsScale","z",-1,0.6,1.6],["ScanInfoScale","z",-1,0.6,1.6],["ScanWorldTagScale","z",-1,0.6,1.6],["ScanPlanetCompact","i",-1,-1,1],["ScanBioscanCompact","i",-1,-1,1],["ScanSignalsCompact","i",-1,-1,1],["ScanTraitsCompact","i",-1,-1,1],["ScanCompassCompact","i",-1,-1,1],["ScanCompactAll","i",-1,-1,1],["ScanOpacity","o",-1,0.2,1.6],["ScanAccent","i",-1,-1,13],["ScanAccentHex","s","",0,0],["ScanTextCase","i",-1,-1,1],["ScanFont","i",-1,-1,3],["ScanMargin","o",-1,20,200],["ScanUnits","i",0,0,1],["ScanMaxSignals","i",5,1,8],["ScanHazardWarn","i",50,5,95],["ScanHazardCrit","i",85,10,100],["ScanCompleteFlash","b",1,0,1],["ScanLeftToFind","b",1,0,1],["ScanHideBioscanDone","b",0,0,1],["ScanMinRarity","i",0,0,4],["ScanNearestUnscanned","b",1,0,1],["HideMainHudWhileScanning","b",1,0,1],["ScanShowVitalsHealth","b",1,0,1],["ScanShowVitalsO2","b",1,0,1],["ScanShowVitalsBoost","b",1,0,1],["ScanVitalsCompact","b",0,0,1],["ScanVitalsLayout","i",0,0,1],["HideQuestPopupsWhileScanning","b",1,0,1],["DimTraitPopupDuringBioscan","b",0,0,1],["TraitPopupDim","f",0.4,0.1,0.9]];   // v0.41.0: = scanner_keys40 (the HUD has the same table)
       private static const HZS_MAX_INI:int = 65536;    // a settings file larger than 64 KB is ignored (defaults instead)
       private var hzsC:Object = null;       // [Scanner] values
       private var hzsS:Object = null;       // the [Style] / [Debug] values the scanner follows
@@ -1575,7 +1575,7 @@ package
          this.hzsL.visible = false;
          this.hzsL.alpha = 0;
          addChild(this.hzsL);
-         for each(var n:String in ["Marks","Tag","Ret","Frame","Planet","Bioscan","Signals","Traits","Social","Compass","Head","Mode","Hints"])
+         for each(var n:String in ["Marks","Tag","Ret","Frame","Planet","Bioscan","Signals","Traits","Social","Compass","Head","Mode","Hints","Info"])
          {
             var s:Sprite = new Sprite();
             s.mouseEnabled = false;
@@ -1643,7 +1643,7 @@ package
             if(this.hzsReady && this.hzsVr != null && this.hzsL != null)
             {
                try { this.hzsDrawRet(); } catch(e1:Error) { }
-               try { this.hzsDrawPanel("Social"); this.hzsDrawPanel("Traits"); this.hzsDrawPanel("Mode"); this.hzsDrawPanel("Hints"); this.hzsPlace(); } catch(e2:Error) { }
+               try { this.hzsDrawPanel("Social"); this.hzsDrawPanel("Traits"); this.hzsDrawPanel("Mode"); this.hzsDrawPanel("Hints"); this.hzsDrawPanel("Info"); this.hzsPlace(); } catch(e2:Error) { }
             }
          }
          catch(e0:*) { }   // the hook in the game's onPickDataUpdate is a plain call: nothing may escape (any thrown value)
@@ -3240,6 +3240,85 @@ package
       // (sName for a resource, flora, fauna, object, item, container, ship, door and a person; the detail line or type name
       // for a map marker). A person (t=4) gets a name-only tag (no type, scan %, chips, crimes or bounty) alongside the
       // minimal D1 bounty / social-skill strip.
+      // A game string. A "$KEY" goes through the scanner translation memo. Plain text is returned as the game sent it, with no extra text field.
+      private function hzsInfoLine(s:String) : String
+      {
+         if(s == null) { return ""; }
+         var t:String = this.hzsTrim(String(s));
+         if(t.length == 0) { return ""; }
+         if(t.charCodeAt(0) == 36) { return this.hzsTrim(this.hzsTr(t)); }
+         return t;
+      }
+      // Purpose: notes for the flora or fauna the player has actually scanned.
+      // Inputs: the pick the game already applied (hzsPA). Outputs: temperament, detail lines, and harvest text, or null when the card stays hidden.
+      // The temperament is sTemperment when the game filled it. The notes are PickRefDetailsA, the lines the vanilla right-hand panel would show. The harvest line is sHarvestableString when bIsHarvestable is true. Planet-wide known resources stay on the traits card.
+      // Dependencies: hzsOn, hzsInfoLine. Drawn when the pick event is dirty, not on the 6-frame poll.
+      // Author: Moragar. Last modified: 2026-11-30.
+      private function hzsMInfo() : Object
+      {
+         if(!this.hzsOn("ScanShowInfo") || this.hzsPA == null) { return null; }
+         var t:uint = uint(this.CurrentPickRefType);
+         if(t != this.PICK_TYPE_FLORA && t != this.PICK_TYPE_FAUNA) { return null; }
+         var d:Object = this.hzsPA;
+         if(d.bIsDiscovered !== true) { return null; }
+         var temp:String = this.hzsInfoLine(d.sTemperment != null ? String(d.sTemperment) : "");
+         var lines:Array = [];
+         var det:Array = d.PickRefDetailsA as Array;
+         if(det != null)
+         {
+            var i:int = 0;
+            while(i < det.length && lines.length < 8)
+            {
+               var s:String = this.hzsInfoLine(det[i] != null ? String(det[i]) : "");
+               if(s.length > 0 && s != temp && lines.indexOf(s) < 0) { lines.push(s); }
+               i++;
+            }
+         }
+         var hv:String = "";
+         if(d.bIsHarvestable === true) { hv = this.hzsInfoLine(d.sHarvestableString != null ? String(d.sHarvestableString) : ""); }
+         if(temp.length == 0 && lines.length == 0 && hv.length == 0) { return null; }
+         return {"lines":lines,"hv":hv,"temp":temp};
+      }
+      // Purpose: draw the scanned-info card on the pooled text fields. The card graphic is behind the text.
+      // Inputs: the panel and the model from hzsMInfo. Outputs: width and height. Extra wrapped lines grow the card.
+      // Author: Moragar. Last modified: 2026-11-30.
+      private function hzsDInfo(p:Sprite, m:Object) : Array
+      {
+         var acc:uint = this.hzsAccent();
+         var w:Number = 340;
+         var x0:Number = 16;
+         var iw:Number = w - 32;
+         var title:TextField = this.hzsT(p,this.hzsCs("SCAN INFO"),x0,16,13,acc,"bd",0.12,"l",1,iw);
+         var y:Number = 32 + this.hzsTExtra(title,13);
+         var temp:String = m.temp != null ? String(m.temp) : "";
+         if(temp.length > 0)
+         {
+            var tt:TextField = this.hzsT(p,this.hzsCs("TEMPERAMENT"),x0,y,12,HZS_LABEL,"sb",0.1,"l",1,iw);
+            y += 16 + this.hzsTExtra(tt,12);
+            var tv:TextField = this.hzsT(p,temp,x0,y,15,HZS_WHITE,"sb",0.02,"l",1,iw,null,true);
+            y += 20 + this.hzsTExtra(tv,15);
+         }
+         var lines:Array = m.lines as Array;
+         if(lines != null)
+         {
+            var i:int = 0;
+            while(i < lines.length)
+            {
+               var lt:TextField = this.hzsT(p,String(lines[i]),x0,y,14,HZS_WHITE,"sb",0.02,"l",1,iw,null,true);
+               y += 18 + this.hzsTExtra(lt,14);
+               i++;
+            }
+         }
+         var hv:String = m.hv != null ? String(m.hv) : "";
+         if(hv.length > 0)
+         {
+            var ht:TextField = this.hzsT(p,this.hzsCs("HARVEST") + "  " + hv,x0,y,14,acc,"sb",0.04,"l",1,iw,null,true);
+            y += 18 + this.hzsTExtra(ht,14);
+         }
+         var h:Number = y + 10;
+         this.hzsCard(p.graphics,w,h,HZS_R_CARD,acc);
+         return [w,h];
+      }
       private function hzsMTag() : Object
       {
          if(!this.hzsOn("ScanShowWorldTags") || !this.hzsPickSettled() || !this.hzs51PickLive()) { return null; }   // r5: + the live pick
@@ -3346,6 +3425,7 @@ package
             else if(n == "Social") { m = this.hzsMSocial(); }
             else if(n == "Mode") { m = this.hzsMMode(); }
             else if(n == "Hints") { m = this.hzsMHints(); }
+            else if(n == "Info") { m = this.hzsMInfo(); }
          }
          catch(e0:Error) { m = null; }
          var sig:String = this.hzsSer(m) + "|" + this.hzsCfgRev;
@@ -3364,6 +3444,7 @@ package
             else if(n == "Social") { wh = this.hzsDSocial(p,m); }
             else if(n == "Mode") { wh = this.hzsDMode2(p,m); }
             else if(n == "Hints") { wh = this.hzsDHints2(p,m); }
+            else if(n == "Info") { wh = this.hzsDInfo(p,m); }
          }
          catch(e1:Error) { wh = null; }
          this.hzsTPEnd();
@@ -4247,9 +4328,9 @@ package
       private var hzsEnvFDrawn:int = -1;
       private function hzsDrawAll(ev:Boolean = true) : void
       {
-         for each(var n:String in ["Planet","Bioscan","Signals","Traits","Social","Mode","Hints"])
+         for each(var n:String in ["Planet","Bioscan","Signals","Traits","Social","Mode","Hints","Info"])
          {
-            if(!ev && n == "Bioscan") { continue; }
+            if(!ev && (n == "Bioscan" || n == "Info")) { continue; }   // Info follows the pick event (target change or scan complete), not the 6-frame poll
             if(n == "Planet")
             {
                if(!ev && this.hzsEnvFDrawn == this.hzsEnvFRev) { continue; }
@@ -4329,6 +4410,8 @@ package
             this.hzsAt(l,vr.left + M,y);
             y -= HZS_GAP * k;
          }
+         sz = this.hzsSz.Info as Array;
+         if(sz != null) { k = this.hzsK("Info"); y -= sz[1] * k; this.hzsAt("Info",vr.left + M,y); y -= HZS_GAP * k; }
          y = vr.bottom - M;
          var right:Array = [this.hzsSz.Social != null ? "Social" : "Traits","Signals"];
          for each(var r:String in right)
