@@ -10,6 +10,18 @@ Must-fix: none.
 
 The 720 / 840 overlap is gone. At 1920, scale 1, an arranged card and a compass-hidden card both stay clear of the compass, the enemy bar, and the quest card. At 1280 and HUD scale 1.3, the same two modes stay clear of the quest card. A short name is still 392 (strip 490).
 
+The card that was cutting the name (`ECS Cont...`) is this same planet card. `7b026b0` and `deb5ca5` widen only that card. Together they are a **PASS**. The warning on `7b026b0` was the 720 / 840 cap, and `deb5ca5` removes it.
+
+## Which card
+
+`HorizonEnv_mc` is the planet card. Its pill is `hzPlanPill`. The title field is `hzPpName`. `hzOnLocalEnv` copies `sBodyName` into `hzPpBodyName`, and uses `sLocationName` when the body name is empty. That string is the station, planet, or ship name. `hzFitText` is the function that appends `...` when the field is narrower than the title.
+
+The product diff from `2c876e81` to `deb5ca5` is that card's width and nothing else. It edits `hzPpLayout`, adds `hzPpNameCap` and `hzPpClear`, calls `hzPpLayout` once when ARRANGE is left and once when ARRANGE is reset, and adds one comment on the existing floor. `tests/location_name_fit_test.js` is the only other file. No other card's layout function is in the diff.
+
+A title whose measured width fits beside the clocks, under the cap, is written in full. `hzFitText` runs only when the title is still wider than that room. The cap is 1.4 times the base width, then the compass gap when that is smaller, then the screen edge and any visible card that shares this card's height (16 scale-pixels). It never goes below the old floor, so a short name stays put.
+
+The hazard strip already reads `hzPpW` as a ceiling and still draws to its own text. A hazard line that fit before stays the same width. The settings preview is a scaled copy of this same card.
+
 ## Cap
 
 `hzPpNameCap` starts at 1.4 times the base width (548.8 on the card, 686 on the strip) and keeps a smaller compass gap when `hz31PpMax` is below 9000. ARRANGE no longer skips that gap. `hzPpClear` then walks the existing size table by index. A visible card to the right that shares the location card's height pulls the cap in, leaving 16 scale-pixels. The screen's right edge does the same with no extra inset. The result is never below the old floor, so a short name does not move.
