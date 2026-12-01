@@ -1291,6 +1291,14 @@ package
       }
 
 
+
+
+
+
+
+
+
+
       // ===================== Horizon UI Scanner (monoclemenu) =====================
       // ORIGINAL CODE (Horizon UI) v0.41.0. apply_scanner_hooks.ps1 inserts this block into the game's own MonocleMenu
       // class (exported from the player's monoclemenu.swf on the PC); no game script text is stored in the kit.
@@ -1301,7 +1309,7 @@ package
       // a new movie for every open). arch-fixes Fix 2: no 2 s re-read while it is open: F11 opens from the main HUD only
       // (never while scanning), so a save always lands before the next open, which re-reads. 0.43.4: the open frame
       // (hzsOnOpened) no longer reads the files a second time right after the start read.
-      private static const HZS_VERSION:String = "0.43.4.0";   // 0.43.4.0: the scanner movie's build version (= the DLL file version); bump here only
+      private static const HZS_VERSION:String = "0.44.0.0";   // 0.43.5.0: the scanner movie's build version (= the DLL file version); bump here only
       private static const HZS_LRG:Boolean = true;
       private static const HZS_SCALE:Number = HZS_LRG ? 1.07 : 1;
       // design tokens 0.3.1 (exotic purple added in v0.40)
@@ -1311,6 +1319,7 @@ package
       private static const HZS_WHITE:uint = 0xFFFFFF;
       private static const HZS_LABEL:uint = 0xC4D2D9;
       private static const HZS_MUTED:uint = 0x96A6AE;
+      private static const HZS_POI:uint = 0xD7E3E8;    // undiscovered markers / Signals rows: brighter than muted, still Horizon cool gray
       private static const HZS_DIM:uint = 0x8E9CA4;
       private static const HZS_AMB:uint = 0xF2A93B;
       private static const HZS_RED:uint = 0xFF5B5B;
@@ -1332,16 +1341,23 @@ package
       private static const HZS_ACCENTS:Array = [0x3FD0E0,0x4FD1B8,0xF2B45F,0xB59CF2,0xA8E86F,0xE8F2F5,0xF2839F,0xF28A4F,0x6FB0F2,0xE8C547,0x9FF2D0,0x3E6478,0x1E4A8C];
       private static const HZS_RAR_N:Array = ["COMMON","UNCOMMON","RARE","EXOTIC","UNIQUE"];
       private static const HZS_RAR_K:Array = ["aCommonResources","aUncommonResources","aRareResources","aExoticResources","aUniqueResources"];
-      private static const HZS_PANELS:Array = ["Planet","Bioscan","Signals","Traits","Compass","Mode","Hints"];
+      private static const HZS_PANELS:Array = ["Planet","Bioscan","Signals","Traits","Compass","Mode","Hints","Info"];
       private static const HZS_CMP_PANELS:Array = ["Planet","Bioscan","Signals","Traits","Compass"];
       // the game's clips Horizon draws over: alpha 0 every frame (visible / position / timeline untouched, never removed)
       private static const HZS_HIDE:Array = ["RightInfoDisplay_mc","PlanetInfo_mc","range_mc","MaxScannerRange_mc","ButtonBar_mc","NearbyPOIDisplay_mc","TraitIcon_mc","ResourceArc_mc","ScanMapMarkerHolder_mc","OuterCircle_mc"];
       // the game's button bar, in its own order (hints are mirrored from these, never hard-coded)
       private static const HZS_BTNS:Array = ["AButton_mc","XButton_mc","SurfaceMapButton_mc","PhotoModeButton_mc","ZoomButton_mc","BackButton_mc"];
       private static const HZS_SEMI:String = "$NB_Grotesk_Semibold";   // the game's own semibold face: run-time name only, never shown
+      // ---- generated font coverage (tools/build_font_coverage.js) ----
+      private static const HZ_FONT_COVER:Object = {"en":15,"de":15,"fr":15,"it":15,"es":15,"es-mx":15,"ja":15,"pl":11,"pt-br":15,"zh-cn":15};
+      private static const HZ_ORB_FROM:Array = [171,183,187,8222];
+      private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
+      // ---- end generated font coverage ----
+      private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","Orbitron"];
+      private var hzsFontLive:String = "Exo2";
       // [Scanner] keys: name, type (b 0/1, i int, f float, z size -1 or 0.60-1.60, p position -1 / L|R|C n / T|B|C n,
       // o optional -1 or min-max, s text), default, min, max. Same table and order as HorizonUI.default.ini.
-      private static const HZS_KEYS:Array = [["ScanLayoutVersion","i",1,1,99],["ScanShowPlanet","b",1,0,1],["ScanShowBioscan","b",1,0,1],["ScanShowSignals","b",1,0,1],["ScanShowTraits","b",1,0,1],["ScanShowCompass","b",1,0,1],["ScanShowMode","b",1,0,1],["ScanShowHints","b",1,0,1],["ScanShowWorldTags","b",1,0,1],["ScanWorldMarkers","b",1,0,1],["ScanShowBodyType","b",0,0,1],["ScanShowShip","b",1,0,1],["ScanPlanetX","p","-1",0,0],["ScanPlanetY","p","-1",0,0],["ScanBioscanX","p","-1",0,0],["ScanBioscanY","p","-1",0,0],["ScanSignalsX","p","-1",0,0],["ScanSignalsY","p","-1",0,0],["ScanTraitsX","p","-1",0,0],["ScanTraitsY","p","-1",0,0],["ScanSocialX","p","-1",0,0],["ScanSocialY","p","-1",0,0],["ScanCompassX","p","-1",0,0],["ScanCompassY","p","-1",0,0],["ScanModeX","p","-1",0,0],["ScanModeY","p","-1",0,0],["ScanHintsX","p","-1",0,0],["ScanHintsY","p","-1",0,0],["ScanVitalsX","p","-1",0,0],["ScanVitalsY","p","-1",0,0],["ScanPlanetScale","z",-1,0.6,1.6],["ScanBioscanScale","z",-1,0.6,1.6],["ScanSignalsScale","z",-1,0.6,1.6],["ScanTraitsScale","z",-1,0.6,1.6],["ScanSocialScale","z",-1,0.6,1.6],["ScanCompassScale","z",-1,0.6,1.6],["ScanModeScale","z",-1,0.6,1.6],["ScanHintsScale","z",-1,0.6,1.6],["ScanWorldTagScale","z",-1,0.6,1.6],["ScanPlanetCompact","i",-1,-1,1],["ScanBioscanCompact","i",-1,-1,1],["ScanSignalsCompact","i",-1,-1,1],["ScanTraitsCompact","i",-1,-1,1],["ScanCompassCompact","i",-1,-1,1],["ScanCompactAll","i",-1,-1,1],["ScanOpacity","o",-1,0.2,1.6],["ScanAccent","i",-1,-1,13],["ScanAccentHex","s","",0,0],["ScanTextCase","i",-1,-1,1],["ScanFont","i",-1,-1,3],["ScanMargin","o",-1,20,200],["ScanUnits","i",0,0,1],["ScanMaxSignals","i",5,1,8],["ScanHazardWarn","i",50,5,95],["ScanHazardCrit","i",85,10,100],["ScanCompleteFlash","b",1,0,1],["ScanLeftToFind","b",1,0,1],["ScanHideBioscanDone","b",0,0,1],["ScanMinRarity","i",0,0,4],["ScanNearestUnscanned","b",1,0,1],["HideMainHudWhileScanning","b",1,0,1],["ScanShowVitalsHealth","b",1,0,1],["ScanShowVitalsO2","b",1,0,1],["ScanShowVitalsBoost","b",1,0,1],["ScanVitalsCompact","b",0,0,1],["ScanVitalsLayout","i",0,0,1],["HideQuestPopupsWhileScanning","b",1,0,1],["DimTraitPopupDuringBioscan","b",0,0,1],["TraitPopupDim","f",0.4,0.1,0.9]];   // v0.41.0: = scanner_keys40 (the HUD has the same table)
+      private static const HZS_KEYS:Array = [["ScanLayoutVersion","i",1,1,99],["ScanShowPlanet","b",1,0,1],["ScanShowBioscan","b",1,0,1],["ScanShowSignals","b",1,0,1],["ScanShowTraits","b",1,0,1],["ScanShowCompass","b",1,0,1],["ScanShowMode","b",1,0,1],["ScanShowHints","b",1,0,1],["ScanShowWorldTags","b",1,0,1],["ScanShowInfo","b",1,0,1],["ScanWorldMarkers","b",1,0,1],["ScanShowBodyType","b",0,0,1],["ScanShowShip","b",1,0,1],["ScanPlanetX","p","-1",0,0],["ScanPlanetY","p","-1",0,0],["ScanBioscanX","p","-1",0,0],["ScanBioscanY","p","-1",0,0],["ScanSignalsX","p","-1",0,0],["ScanSignalsY","p","-1",0,0],["ScanTraitsX","p","-1",0,0],["ScanTraitsY","p","-1",0,0],["ScanSocialX","p","-1",0,0],["ScanSocialY","p","-1",0,0],["ScanCompassX","p","-1",0,0],["ScanCompassY","p","-1",0,0],["ScanModeX","p","-1",0,0],["ScanModeY","p","-1",0,0],["ScanHintsX","p","-1",0,0],["ScanHintsY","p","-1",0,0],["ScanInfoX","p","-1",0,0],["ScanInfoY","p","-1",0,0],["ScanVitalsX","p","-1",0,0],["ScanVitalsY","p","-1",0,0],["ScanPlanetScale","z",-1,0.6,1.6],["ScanBioscanScale","z",-1,0.6,1.6],["ScanSignalsScale","z",-1,0.6,1.6],["ScanTraitsScale","z",-1,0.6,1.6],["ScanSocialScale","z",-1,0.6,1.6],["ScanCompassScale","z",-1,0.6,1.6],["ScanModeScale","z",-1,0.6,1.6],["ScanHintsScale","z",-1,0.6,1.6],["ScanInfoScale","z",-1,0.6,1.6],["ScanWorldTagScale","z",-1,0.6,1.6],["ScanPlanetCompact","i",-1,-1,1],["ScanBioscanCompact","i",-1,-1,1],["ScanSignalsCompact","i",-1,-1,1],["ScanTraitsCompact","i",-1,-1,1],["ScanCompassCompact","i",-1,-1,1],["ScanCompactAll","i",-1,-1,1],["ScanOpacity","o",-1,0.2,1.6],["ScanAccent","i",-1,-1,13],["ScanAccentHex","s","",0,0],["ScanTextCase","i",-1,-1,1],["ScanFont","i",-1,-1,3],["ScanMargin","o",-1,20,200],["ScanUnits","i",0,0,1],["ScanMaxSignals","i",5,1,8],["ScanHazardWarn","i",50,5,95],["ScanHazardCrit","i",85,10,100],["ScanCompleteFlash","b",1,0,1],["ScanLeftToFind","b",1,0,1],["ScanHideBioscanDone","b",0,0,1],["ScanMinRarity","i",0,0,4],["ScanNearestUnscanned","b",1,0,1],["HideMainHudWhileScanning","b",1,0,1],["ScanShowVitalsHealth","b",1,0,1],["ScanShowVitalsO2","b",1,0,1],["ScanShowVitalsBoost","b",1,0,1],["ScanVitalsCompact","b",0,0,1],["ScanVitalsLayout","i",0,0,1],["HideQuestPopupsWhileScanning","b",1,0,1],["DimTraitPopupDuringBioscan","b",0,0,1],["TraitPopupDim","f",0.4,0.1,0.9]];   // v0.41.0: = scanner_keys40 (the HUD has the same table)
       private static const HZS_MAX_INI:int = 65536;    // a settings file larger than 64 KB is ignored (defaults instead)
       private var hzsC:Object = null;       // [Scanner] values
       private var hzsS:Object = null;       // the [Style] / [Debug] values the scanner follows
@@ -1391,6 +1407,153 @@ package
       private var hzsCfgRev:int = 0;          // arch-fixes Fix 2: bumped when the settings text changed (was the serialized config)
       private var hzsCmpRev:int = 0;          // 0.43.3.2: bumped on every compass data event (hzsOnCmp)
       private var hzsTrC:Object = {};         // 0.43.3.2: "$KEY" -> translated text (one TextField per key per scanner open)
+      private var hzsL10n:Object = null;
+      private var hzsL10nUsed:String = "en";
+      private var hzsL10nCjk:Boolean = false;
+      private var hzsL10nC:Object = null;   // English chrome -> translated; filled at SetL10n / first lookup
+      // Purpose: cache the HUD localization snapshot on this movie. One Invoke
+      // per movie load / language reload. No file I/O. Lookups run at card /
+      // panel / speaker build, never on the fade tick.
+      // Author: Moragar. Last modified: 2026-11-27.
+      public function hzsSetL10n(s:String) : void
+      {
+         try
+         {
+            if(s == null) { return; }
+            var lines:Array = String(s).split("\n");
+            if(lines.length == 0 || String(lines[0]).indexOf("#l10n1") != 0) { return; }
+            var tab:Object = {};
+            var i:int = 1;
+            while(i < lines.length)
+            {
+               var ln:String = String(lines[i]);
+               if(ln.length > 0 && ln.charAt(ln.length - 1) == "\r") { ln = ln.substr(0, ln.length - 1); }
+               var tabAt:int = ln.indexOf("\t");
+               if(tabAt > 0)
+               {
+                  var k:String = ln.substr(0, tabAt);
+                  var v:String = this.hzsL10nUnesc(ln.substr(tabAt + 1));
+                  if(k == "used") { this.hzsL10nUsed = v; }
+                  else if(k != "g" && k != "gn" && k != "files" && k != "o") { tab[k] = v; }
+               }
+               i++;
+            }
+            this.hzsL10n = tab;
+            this.hzsFontApply();
+            this.hzsL10nCjk = this.hzsL10nUsed == "zh-cn" || this.hzsL10nUsed == "zhhans" || this.hzsL10nUsed == "ja" || this.hzsL10nUsed == "jp";
+            this.hzsL10nC = {};
+            this.hzsMNC = {};
+            this.hzsMNUnk = null;
+            this.hzsMNVeh = null;
+            this.hzsDirty = true;
+            if(this.hzsReady)
+            {
+               try { this.hzsDrawAll(false); } catch(eDr:Error) { }
+            }
+         }
+         catch(err:Error) { }
+      }
+      private function hzsL10nUnesc(s:String) : String
+      {
+         if(s == null) { return ""; }
+         var o:String = "";
+         var i:int = 0;
+         while(i < s.length)
+         {
+            var c:String = s.charAt(i);
+            if(c == "\\" && i + 1 < s.length)
+            {
+               var n:String = s.charAt(i + 1);
+               if(n == "n") { o += "\n"; i += 2; continue; }
+               if(n == "r") { o += "\r"; i += 2; continue; }
+               if(n == "t") { o += "\t"; i += 2; continue; }
+               if(n == "\\") { o += "\\"; i += 2; continue; }
+               o += n; i += 2; continue;
+            }
+            o += c; i++;
+         }
+         return o;
+      }
+      // Named hzsLk so it cannot share a slot with the Horizon layer sprite hzsL.
+      // A function and a var of the same name is illegal ABC and CTDs MonocleMenu on open.
+      private function hzsLk(key:String, fb:String) : String
+      {
+         if(this.hzsL10n != null)
+         {
+            var v:* = this.hzsL10n[key];
+            if(v != null)
+            {
+               var s:String = String(v);
+               if(s.length > 0) { return s; }
+            }
+         }
+         return fb != null ? fb : key;
+      }
+      private function hzsHasCjk(s:String) : Boolean
+      {
+         if(s == null) { return false; }
+         var i:int = 0;
+         while(i < s.length)
+         {
+            var c:int = s.charCodeAt(i);
+            if(c >= 0x2E80 && c <= 0x9FFF) { return true; }
+            if(c >= 0xAC00 && c <= 0xD7AF) { return true; }
+            if(c >= 0xF900 && c <= 0xFAFF) { return true; }
+            if(c >= 0xFF00 && c <= 0xFFEF) { return true; }
+            i++;
+         }
+         return false;
+      }
+      private function hzsLSlug(s:String) : String
+      {
+         if(s == null) { return ""; }
+         var o:String = "";
+         var i:int = 0;
+         var prevUs:Boolean = false;
+         while(i < s.length && o.length < 48)
+         {
+            var code:int = s.charCodeAt(i);
+            var ok:Boolean = (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+            if(ok)
+            {
+               o += s.charAt(i).toLowerCase();
+               prevUs = false;
+            }
+            else if(o.length > 0 && !prevUs)
+            {
+               o += "_";
+               prevUs = true;
+            }
+            i++;
+         }
+         if(o.length > 0 && o.charAt(o.length - 1) == "_") { o = o.substr(0, o.length - 1); }
+         return o;
+      }
+      private function hzsLt(en:String) : String
+      {
+         if(en == null || en.length == 0) { return en; }
+         if(this.hzsL10nC != null)
+         {
+            var cached:* = this.hzsL10nC[en];
+            if(cached != null) { return String(cached); }
+         }
+         var slug:String = this.hzsLSlug(en);
+         var out:String = en;
+         if(slug.length > 0)
+         {
+            var pfx:Array = ["scan.hud_label.","scan.help.","hud.hud_label.","settings.ui.","hud."];
+            var i:int = 0;
+            while(i < pfx.length)
+            {
+               var v:String = this.hzsLk(String(pfx[i]) + slug, "");
+               if(v.length > 0) { out = v; break; }
+               i++;
+            }
+         }
+         if(this.hzsL10nC == null) { this.hzsL10nC = {}; }
+         this.hzsL10nC[en] = out;
+         return out;
+      }
       private var hzsMNC:Object = {};         // 0.43.3.2: marker category -> hzsMarkName result (valid for hzsMNRev / hzsMNTi)
       private var hzsMNUnk:String = null;     // 0.43.3.2: the UNKNOWN SIGNAL / VEHICLE names, same validity
       private var hzsMNVeh:String = null;
@@ -1400,20 +1563,21 @@ package
       private var hzsCmkR:int = -1;
       private var hzsCmkC:int = -1;
       private var hzsTk:Number = 1;         // 0.42.0.4: scale of the panel being drawn (HZS_SCALE x hzsF); hzsFs keeps text >= 13 px after it
+      private var hzsTextA:Number = 1;      // cached TextOpacity multiplier, 0.20 to 1. Written when style settings are parsed. hzsT only multiplies it.
 
       // ---------------------------------------------------------------- start
       private function hzsInit() : void
       {
          this.hzsT0 = getTimer();
          this.hzsC = this.hzsDefaults();
-         this.hzsS = {"HudScale":1,"CardOpacity":1,"AccentColor":0,"AccentHex":-1,"Margin":40,"Compact":0,"TextScale":1,"FontFace":1,"HeaderStyle":0,"ClockFormat":0,"TempUnit":0};
+         this.hzsS = {"HudScale":1,"CardOpacity":1,"AccentColor":0,"AccentHex":-1,"Margin":40,"Compact":0,"TextScale":1,"TextOpacity":100,"FontFace":1,"Font":"Exo2","HeaderStyle":0,"ClockFormat":0,"TempUnit":0};
          this.hzsL = new Sprite();
          this.hzsL.mouseEnabled = false;
          this.hzsL.mouseChildren = false;
          this.hzsL.visible = false;
          this.hzsL.alpha = 0;
          addChild(this.hzsL);
-         for each(var n:String in ["Marks","Tag","Ret","Frame","Planet","Bioscan","Signals","Traits","Social","Compass","Head","Mode","Hints"])
+         for each(var n:String in ["Marks","Tag","Ret","Frame","Planet","Bioscan","Signals","Traits","Social","Compass","Head","Mode","Hints","Info"])
          {
             var s:Sprite = new Sprite();
             s.mouseEnabled = false;
@@ -1481,7 +1645,7 @@ package
             if(this.hzsReady && this.hzsVr != null && this.hzsL != null)
             {
                try { this.hzsDrawRet(); } catch(e1:Error) { }
-               try { this.hzsDrawPanel("Social"); this.hzsDrawPanel("Traits"); this.hzsDrawPanel("Mode"); this.hzsDrawPanel("Hints"); this.hzsPlace(); } catch(e2:Error) { }
+               try { this.hzsDrawPanel("Social"); this.hzsDrawPanel("Traits"); this.hzsDrawPanel("Mode"); this.hzsDrawPanel("Hints"); this.hzsDrawPanel("Info"); this.hzsPlace(); } catch(e2:Error) { }
             }
          }
          catch(e0:*) { }   // the hook in the game's onPickDataUpdate is a plain call: nothing may escape (any thrown value)
@@ -1567,7 +1731,7 @@ package
       private function hzsParse(txt:String) : void
       {
          var c:Object = this.hzsDefaults();
-         var st:Object = {"HudScale":1,"CardOpacity":1,"AccentColor":0,"AccentHex":-1,"Margin":40,"Compact":0,"TextScale":1,"FontFace":1,"HeaderStyle":0,"ClockFormat":0,"TempUnit":0};
+         var st:Object = {"HudScale":1,"CardOpacity":1,"AccentColor":0,"AccentHex":-1,"Margin":40,"Compact":0,"TextScale":1,"TextOpacity":100,"FontFace":1,"Font":"Exo2","HeaderStyle":0,"ClockFormat":0,"TempUnit":0};
          this.hzsPerfDiag = false;
          this.hzsPerfMode = 0;
          this.hzsPerfScan = true;
@@ -1597,7 +1761,9 @@ package
                   else if(k == "margin" && !isNaN(nv)) { st.Margin = Math.max(0,Math.min(400,nv)); }
                   else if(k == "compact") { st.Compact = (nv >= 0.5 || v.toLowerCase() == "true") ? 1 : 0; }
                   else if(k == "textscale" && !isNaN(nv)) { st.TextScale = Math.max(0.8,Math.min(1.3,nv)); }
+                  else if(k == "textopacity" && v.length > 0 && !isNaN(nv)) { st.TextOpacity = Math.max(20,Math.min(100,nv)); }
                   else if(k == "fontface" && !isNaN(nv)) { st.FontFace = Math.max(0,Math.min(3,int(nv))); }
+                  else if(k == "font") { st.Font = this.hzsFontFamNorm(v); }
                   else if(k == "headerstyle" && !isNaN(nv)) { st.HeaderStyle = Math.max(0,Math.min(1,int(nv))); }
                   else if(k == "clockformat" && !isNaN(nv)) { st.ClockFormat = Math.max(0,Math.min(1,int(nv))); }
                   else if(k == "tempunit" && !isNaN(nv)) { st.TempUnit = Math.max(0,Math.min(1,int(nv))); }
@@ -1613,6 +1779,10 @@ package
          if(int(c.ScanHazardCrit) < int(c.ScanHazardWarn) + 5) { c.ScanHazardCrit = Math.min(100,int(c.ScanHazardWarn) + 5); }
          this.hzsC = c;
          this.hzsS = st;
+         var opA:Number = Number(st.TextOpacity);
+         if(isNaN(opA)) { opA = 100; }
+         this.hzsTextA = Math.max(20,Math.min(100,opA)) / 100;
+         this.hzsFontApply();
       }
       private function hzsRead() : void
       {
@@ -1809,8 +1979,12 @@ package
       }
       private function hzsCs(s:String) : String
       {
-         if(!this.hzsTitle()) { return s.toUpperCase(); }
-         var w:Array = s.toLowerCase().split(" ");
+         // Unit letters stay native. Longer Horizon chrome is looked up once
+         // (hzsLt memo) then cased. Game names use hzsGs / hzsTr, not this.
+         var loc:String = (s == null || s.length < 2) ? String(s) : this.hzsLt(s);
+         if(this.hzsHasCjk(loc)) { return loc; }
+         if(!this.hzsTitle()) { return loc.toUpperCase(); }
+         var w:Array = loc.toLowerCase().split(" ");
          var i:int = 0;
          while(i < w.length) { var x:String = String(w[i]); if(x.length > 0 && !/^(of|and|in|at|to)$/.test(x)) { w[i] = x.charAt(0).toUpperCase() + x.substr(1); } i++; }
          return w.join(" ");
@@ -1853,8 +2027,89 @@ package
          this.hzsFontLib = 0;
          this.hzsFontLdr = null;
       }
+      private function hzsFontFamNorm(v:String) : String
+      {
+         if(v == null || v.length == 0) { return "Exo2"; }
+         var s:String = "";
+         var i:int = 0;
+         while(i < v.length)
+         {
+            var c:int = v.charCodeAt(i);
+            if(c != 32 && c != 9 && c != 45 && c != 95) { s += v.charAt(i); }
+            i++;
+         }
+         s = s.toLowerCase();
+         if(s == "saira") { return "Saira"; }
+         if(s == "orbitron") { return "Orbitron"; }
+         if(s == "titillium" || s == "titilliumweb") { return "Titillium"; }
+         return "Exo2";
+      }
+      private function hzsFontCovered(fam:String) : Boolean
+      {
+         var f:String = this.hzsFontFamNorm(fam);
+         var lang:String = this.hzsL10nUsed != null && this.hzsL10nUsed.length > 0 ? this.hzsL10nUsed : "en";
+         var bits:* = HZ_FONT_COVER[lang];
+         if(bits == undefined) { bits = HZ_FONT_COVER["en"]; }
+         if(bits == undefined) { return f == "Exo2"; }
+         var b:int = int(bits);
+         if(f == "Saira") { return (b & 2) != 0; }
+         if(f == "Orbitron") { return (b & 4) != 0; }
+         if(f == "Titillium") { return (b & 8) != 0; }
+         return (b & 1) != 0;
+      }
+      // Purpose: covering family for saved Font=. Bitmask only. Called from
+      // hzsFontApply after INI / language, never per set-text.
+      private function hzsFontFamLive() : String
+      {
+         var fam:String = this.hzsFontFamNorm(String(this.hzsS != null ? this.hzsS.Font : "Exo2"));
+         if(this.hzsFontCovered(fam)) { return fam; }
+         var i:int = 0;
+         while(i < HZ_FONT_FALLBACK.length)
+         {
+            var alt:String = String(HZ_FONT_FALLBACK[i]);
+            if(this.hzsFontCovered(alt)) { return alt; }
+            i++;
+         }
+         return "Saira";
+      }
+      private function hzsFontApply() : void
+      {
+         this.hzsFontLive = this.hzsFontFamLive();
+      }
+      private function hzsFontText(s:String) : String
+      {
+         if(s == null || s.length == 0) { return s; }
+         if(this.hzsFontLive != "Orbitron") { return s; }
+         var n:int = HZ_ORB_FROM.length;
+         if(n <= 0) { return s; }
+         var o:String = "";
+         var i:int = 0;
+         while(i < s.length)
+         {
+            var c:int = s.charCodeAt(i);
+            var j:int = 0;
+            var hit:Boolean = false;
+            while(j < n)
+            {
+               if(c == int(HZ_ORB_FROM[j])) { o += String(HZ_ORB_TO[j]); hit = true; break; }
+               j++;
+            }
+            if(!hit) { o += s.charAt(i); }
+            i++;
+         }
+         return o;
+      }
+      private function hzsFontHorizonBase() : String
+      {
+         var fam:String = this.hzsFontLive;
+         if(fam == "Saira") { return "$Horizon_Font_Saira"; }
+         if(fam == "Orbitron") { return "$Horizon_Font_Orbitron"; }
+         if(fam == "Titillium") { return "$Horizon_Font_Titillium"; }
+         return "$Horizon_Font";
+      }
       private function hzsFace(w:String) : String
       {
+         if(this.hzsL10nCjk && this.hzsProbe("DFZongYi-GB Otf W5 Regular")) { return "DFZongYi-GB Otf W5 Regular"; }
          var f:int = int(this.hzsC.ScanFont);
          if(f < 0 || f > 3) { f = int(this.hzsS.FontFace); }
          var game:String = this.hzsGame();
@@ -1869,10 +2124,15 @@ package
             if(want == "$Horizon_Font_Alt" || this.hzsProbe(want)) { return want; }
             return "$Horizon_Font_Alt";
          }
-         if(!this.hzsProbe("$Horizon_Font")) { return game; }
-         want = w == "rg" ? "$Horizon_Font_Regular" : (w == "bd" ? "$Horizon_Font_Bold" : "$Horizon_Font");
-         if(want == "$Horizon_Font" || this.hzsProbe(want)) { return want; }
-         return "$Horizon_Font";
+         var base:String = this.hzsFontHorizonBase();
+         if(!this.hzsProbe(base))
+         {
+            if(base != "$Horizon_Font" && this.hzsProbe("$Horizon_Font")) { base = "$Horizon_Font"; }
+            else { return game; }
+         }
+         want = w == "rg" ? base + "_Regular" : (w == "bd" ? base + "_Bold" : base);
+         if(want == base || this.hzsProbe(want)) { return want; }
+         return base;
       }
       private function hzsGame() : String
       {
@@ -1919,19 +2179,22 @@ package
          return f;
       }
       // one text field. (x, cy) = left / right / center x and the vertical middle; tr = tracking in em.
-      // maxW > 0 shortens the text with "..." to fit. Returns the field (its right edge = x + width for "l").
+      // maxW > 0 shortens the text with "..." to fit, unless wrap is true: then it wraps at maxW and the first line
+      // stays centered on cy (extra lines grow down). wrap defaults false so chips and the 0.43.4 pool stay truncated.
+      // Returns the field (its right edge = x + width for "l").
       // 0.43.4: while a text pass is open for p (hzsTPBegin), the field in p's next slot is reused instead of a new one
       // (see hzsTPBegin). A new field is made and formatted exactly as before.
-      private function hzsT(p:Sprite, s:String, x:Number, cy:Number, size:Number, col:uint, w:String = "sb", tr:Number = 0, al:String = "l", a:Number = 1, maxW:Number = 0, font:String = null) : TextField
+      private function hzsT(p:Sprite, s:String, x:Number, cy:Number, size:Number, col:uint, w:String = "sb", tr:Number = 0, al:String = "l", a:Number = 1, maxW:Number = 0, font:String = null, wrap:Boolean = false) : TextField
       {
          var fs:Number = this.hzsFs(size);
          var face:String = font != null ? font : this.hzsFace(w);
          var ls:Number = Math.round(fs * tr * 10) / 10;
          var str:String = s == null ? "" : s;
+         var wrapNow:Boolean = wrap == true && maxW > 0;
          var t:TextField = null;
          if(p != null && p === this.hzsTPc)
          {
-            var fk:String = face + "|" + fs + "|" + col + "|" + ls + "\u0001";
+            var fk:String = face + "|" + fs + "|" + col + "|" + ls + (wrapNow ? "|w" : "") + "\u0001";
             var key:String = fk + maxW + "\u0001" + str;
             var i:int = this.hzsTPi;
             this.hzsTPi = i + 1;
@@ -1941,12 +2204,12 @@ package
             {
                t = old;
                t.name = key;
-               this.hzsTSet(t,str,this.hzsTFmt(face,fs,col,ls),maxW);
+               this.hzsTSet(t,str,this.hzsTFmt(face,fs,col,ls),maxW,wrapNow);
                this.hzsTPNew++;
             }
             else
             {
-               t = this.hzsTNew(face,fs,col,ls,str,maxW);
+               t = this.hzsTNew(face,fs,col,ls,str,maxW,wrapNow);
                t.name = key;
                if(i < p.numChildren) { p.removeChildAt(i); }
                p.addChildAt(t,i);
@@ -1955,13 +2218,14 @@ package
          }
          else
          {
-            t = this.hzsTNew(face,fs,col,ls,str,maxW);
+            t = this.hzsTNew(face,fs,col,ls,str,maxW,wrapNow);
             p.addChild(t);
          }
-         t.alpha = a;
+         t.alpha = a * this.hzsTextA;
          var tw:Number = t.textWidth;
          t.x = al == "r" ? Math.round(x - tw - 2) : (al == "c" ? Math.round(x - tw / 2 - 2) : Math.round(x - 2));
-         t.y = Math.round(cy - t.height / 2);
+         // wrap grows down from the first line; trunc keeps the old vertical middle of the one-line field
+         t.y = Math.round(cy - (wrapNow ? this.hzsTOne(size) : t.height) / 2);
          return t;
       }
       private function hzsTFmt(face:String, fs:Number, col:uint, ls:Number) : TextFormat
@@ -1971,7 +2235,7 @@ package
          return f;
       }
       // a new field (the pre-0.43.4 hzsT body: same flags, same format, same order)
-      private function hzsTNew(face:String, fs:Number, col:uint, ls:Number, str:String, maxW:Number) : TextField
+      private function hzsTNew(face:String, fs:Number, col:uint, ls:Number, str:String, maxW:Number, wrap:Boolean = false) : TextField
       {
          var t:TextField = new TextField();
          t.embedFonts = true;
@@ -1980,14 +2244,46 @@ package
          t.autoSize = TextFieldAutoSize.LEFT;
          var f:TextFormat = this.hzsTFmt(face,fs,col,ls);
          t.defaultTextFormat = f;
-         this.hzsTSet(t,str,f,maxW);
+         this.hzsTSet(t,str,f,maxW,wrap);
          return t;
       }
-      private function hzsTSet(t:TextField, str:String, f:TextFormat, maxW:Number) : void
+      private function hzsTSet(t:TextField, str:String, f:TextFormat, maxW:Number, wrap:Boolean = false) : void
       {
+         // Orbitron substitution before wrap or ellipsis, so the measured lines are the text that is drawn.
+         str = this.hzsFontText(str);
+         t.wordWrap = false;
+         t.multiline = false;
          t.text = str;
          t.setTextFormat(f);
-         if(maxW > 0 && t.textWidth > maxW && str.length > 1) { this.hzsTrunc(t,str,f,maxW); }
+         if(maxW > 0 && wrap == true)
+         {
+            t.wordWrap = true;
+            t.multiline = true;
+            t.width = maxW;
+            t.autoSize = TextFieldAutoSize.LEFT;
+            t.setTextFormat(f);
+         }
+         else if(maxW > 0 && t.textWidth > maxW && str.length > 1) { this.hzsTrunc(t,str,f,maxW); }
+      }
+      // one-line field height used when wrap grows down from cy (same formula the 0.43.4 mock uses)
+      private function hzsTOne(size:Number) : Number
+      {
+         return Math.round(this.hzsFs(size) * 1.25 + 4);
+      }
+      // extra pixels a wrapped field grew below one line (0 when it fit). Uses the field's own numLines /
+      // textHeight after wrap (no throwaway clip).
+      private function hzsTExtra(t:TextField, size:Number) : Number
+      {
+         if(t == null) { return 0; }
+         var one:Number = this.hzsTOne(size);
+         var n:int = 1;
+         try { n = int(t.numLines); } catch(e0:Error) { n = 1; }
+         if(n < 1) { n = 1; }
+         if(n > 1) { return Math.round((n - 1) * one); }
+         var th:Number = 0;
+         try { th = Number(t.textHeight); } catch(e1:Error) { th = 0; }
+         if(!(th > 0)) { th = t.height; }
+         return Math.max(0,Math.round(th - one));
       }
       // 0.43.4: "..." shortening by halving instead of one character at a time. The old loop tried n = length - 1, length - 2,
       // ... 2 (each "the first n characters, trailing spaces cut, then ...") and kept the first that fit, or n = 2 when none
@@ -2573,7 +2869,7 @@ package
             {
                var d:Number = Number(o.fDistanceToPlayer);
                if(isNaN(d) || d < 0) { return null; }   // no distance for the ship: the row stays hidden
-               return {"ic":"ship","n":this.hzsCs("YOUR SHIP"),"sub":"Landing zone","d":this.hzsDist(d),"hl":false,"col":HZS_O2B,"dc":this.hzsAccent()};
+               return {"ic":"ship","n":this.hzsCs("YOUR SHIP"),"sub":this.hzsCs("Landing zone"),"d":this.hzsDist(d),"hl":false,"col":HZS_O2B,"dc":this.hzsAccent()};
             }
          }
          catch(e:Error) { }
@@ -2726,7 +3022,7 @@ package
          if(v == null) { return null; }
          var d:Number = Number(v.fDistanceToPlayer);
          if(isNaN(d) || d < 0) { return null; }
-         return {"ic":"vehicle","n":this.hzsCs("YOUR VEHICLE"),"sub":"Vehicle","d":this.hzsDist(d),"hl":false,"col":HZS_O2B,"dc":this.hzsAccent()};
+         return {"ic":"vehicle","n":this.hzsCs("YOUR VEHICLE"),"sub":this.hzsCs("Vehicle"),"d":this.hzsDist(d),"hl":false,"col":HZS_O2B,"dc":this.hzsAccent()};
       }
       // the compass follower marker (a companion; never a companion's ship), green; list row only (no world marker)
       private function hzs41FolRow() : Object
@@ -2740,7 +3036,7 @@ package
                if(isNaN(d) || d < 0) { continue; }
                var nm:String = s.strText != null ? String(s.strText) : (s.sName != null ? String(s.sName) : "");
                var named:Boolean = nm.length > 0 && nm.charAt(0) != "$";
-               return {"ic":"person","n":named ? this.hzsGs(nm) : this.hzsCs("COMPANION"),"sub":named ? "Companion" : "Follower","d":this.hzsDist(d),"hl":false,"col":HZS_GRN,"dc":this.hzsAccent()};
+               return {"ic":"person","n":named ? this.hzsGs(nm) : this.hzsCs("COMPANION"),"sub":named ? this.hzsCs("Companion") : this.hzsCs("Follower"),"d":this.hzsDist(d),"hl":false,"col":HZS_GRN,"dc":this.hzsAccent()};
             }
          }
          catch(e:Error) { }
@@ -2790,8 +3086,8 @@ package
             var hl:Boolean = near != null && o == near;
             var disc:Boolean = o.bIsDiscovered === true;
             var own:String = this.hzs41Own(o);   // v0.41.0 r2: "mine" / "other" (a companion's ship) / "" (neutral)
-            var mcol:uint = own == "mine" ? HZS_O2B : (own == "other" ? HZS_VIO : (disc || hl ? acc : HZS_MUTED));
-            var msub:String = hl ? this.hzsCs("NEAREST UNDISCOVERED") : (own == "other" ? "Companion ship" : (disc ? "Discovered" : "Undiscovered"));
+            var mcol:uint = own == "mine" ? HZS_O2B : (own == "other" ? HZS_VIO : (disc || hl ? acc : HZS_POI));
+            var msub:String = hl ? this.hzsCs("NEAREST UNDISCOVERED") : (own == "other" ? this.hzsCs("Companion ship") : (disc ? this.hzsCs("Discovered") : this.hzsCs("Undiscovered")));
             var myName:Boolean = own == "mine" && this.hzsOn("ScanShowShip");   // r2 (NIT-7): the YOUR SHIP name only with that row on
             rows.push({"ic":this.hzsMarkIcon(o),"n":myName ? this.hzsCs(this.hzs41Kind(o) == "veh" ? "YOUR VEHICLE" : "YOUR SHIP") : this.hzsMarkName(o),"sub":msub,"d":this.hzsDist(Number(o.uRangeM)),"hl":hl,"col":hl ? acc : mcol,"dc":acc});
          }
@@ -2950,6 +3246,111 @@ package
       // (sName for a resource, flora, fauna, object, item, container, ship, door and a person; the detail line or type name
       // for a map marker). A person (t=4) gets a name-only tag (no type, scan %, chips, crimes or bounty) alongside the
       // minimal D1 bounty / social-skill strip.
+      // A game string. A "$KEY" goes through the scanner translation memo. Plain text is returned as the game sent it, with no extra text field.
+      private function hzsInfoLine(s:String) : String
+      {
+         if(s == null) { return ""; }
+         var t:String = this.hzsTrim(String(s));
+         if(t.length == 0) { return ""; }
+         if(t.charCodeAt(0) == 36) { return this.hzsTrim(this.hzsTr(t)); }
+         return t;
+      }
+      // Purpose: notes for the flora or fauna the player has actually scanned.
+      // Inputs: the pick the game already applied (hzsPA). Outputs: temperament, flora rarity, detail lines, and harvest text, or null when the card stays hidden.
+      // The temperament is sTemperment when the game filled it. The notes are PickRefDetailsA, the lines the vanilla right-hand panel would show (usually the resource names).
+      // Flora rarity is uRarity, the same 0..4 frame InventoryItemUtils.GetFrameLabelFromRarity uses on the name plate (standard is omitted). Fauna does not use that frame.
+      // The harvest line is a resolved sHarvestableString: the harvest button when bIsHarvestable is true, or a plain name the game sent for a creature. A leftover "$KEY" is dropped. A name already in the detail lines is not repeated.
+      // Domesticable, abilities, and habitat are not on this payload. Planet-wide known resources stay on the traits card.
+      // Dependencies: hzsOn, hzsInfoLine. Drawn when the pick event is dirty, not on the 6-frame poll.
+      // Author: Moragar. Last modified: 2026-11-30.
+      private function hzsMInfo() : Object
+      {
+         if(!this.hzsOn("ScanShowInfo") || this.hzsPA == null) { return null; }
+         var t:uint = uint(this.CurrentPickRefType);
+         if(t != this.PICK_TYPE_FLORA && t != this.PICK_TYPE_FAUNA) { return null; }
+         var d:Object = this.hzsPA;
+         if(d.bIsDiscovered !== true) { return null; }
+         var temp:String = this.hzsInfoLine(d.sTemperment != null ? String(d.sTemperment) : "");
+         var lines:Array = [];
+         var det:Array = d.PickRefDetailsA as Array;
+         if(det != null)
+         {
+            var i:int = 0;
+            while(i < det.length && lines.length < 8)
+            {
+               var s:String = this.hzsInfoLine(det[i] != null ? String(det[i]) : "");
+               if(s.length > 0 && s.charCodeAt(0) != 36 && s != temp && lines.indexOf(s) < 0) { lines.push(s); }
+               i++;
+            }
+         }
+         var rar:String = "";
+         if(t == this.PICK_TYPE_FLORA && d.uRarity != null)
+         {
+            var ri:int = int(d.uRarity);
+            if(ri == 1) { rar = "RARE"; }
+            else if(ri == 2) { rar = "EPIC"; }
+            else if(ri == 3) { rar = "LEGENDARY"; }
+            else if(ri == 4) { rar = "EXOTIC"; }
+         }
+         var rawHv:String = d.sHarvestableString != null ? String(d.sHarvestableString) : "";
+         var hvTok:Boolean = rawHv.length > 0 && rawHv.charCodeAt(0) == 36;
+         var hv:String = "";
+         if(d.bIsHarvestable === true || (rawHv.length > 0 && !hvTok)) { hv = this.hzsInfoLine(rawHv); }
+         if(hv.length > 0 && hv.charCodeAt(0) == 36) { hv = ""; }
+         if(hv.length > 0 && (hv == temp || lines.indexOf(hv) >= 0)) { hv = ""; }
+         if(temp.length == 0 && lines.length == 0 && hv.length == 0 && rar.length == 0) { return null; }
+         return {"lines":lines,"hv":hv,"temp":temp,"rar":rar};
+      }
+      // Purpose: draw the scanned-info card on the pooled text fields. The card graphic is behind the text.
+      // Inputs: the panel and the model from hzsMInfo. Outputs: width and height. Extra wrapped lines grow the card.
+      // Author: Moragar. Last modified: 2026-11-30.
+      private function hzsDInfo(p:Sprite, m:Object) : Array
+      {
+         var acc:uint = this.hzsAccent();
+         var w:Number = 340;
+         var x0:Number = 16;
+         var iw:Number = w - 32;
+         var title:TextField = this.hzsT(p,this.hzsCs("SCAN INFO"),x0,16,13,acc,"bd",0.12,"l",1,iw);
+         var y:Number = 32 + this.hzsTExtra(title,13);
+         var temp:String = m.temp != null ? String(m.temp) : "";
+         if(temp.length > 0)
+         {
+            var tt:TextField = this.hzsT(p,this.hzsCs("TEMPERAMENT"),x0,y,12,HZS_LABEL,"sb",0.1,"l",1,iw);
+            y += 16 + this.hzsTExtra(tt,12);
+            var tv:TextField = this.hzsT(p,temp,x0,y,15,HZS_WHITE,"sb",0.02,"l",1,iw,null,true);
+            y += 20 + this.hzsTExtra(tv,15);
+         }
+         var rar:String = m.rar != null ? String(m.rar) : "";
+         if(rar.length > 0)
+         {
+            var rlab:TextField = this.hzsT(p,this.hzsCs("RARITY"),x0,y,12,HZS_LABEL,"sb",0.1,"l",1,iw);
+            y += 16 + this.hzsTExtra(rlab,12);
+            var rv:TextField = this.hzsT(p,this.hzsCs(rar),x0,y,15,HZS_WHITE,"sb",0.02,"l",1,iw,null,true);
+            y += 20 + this.hzsTExtra(rv,15);
+         }
+         var lines:Array = m.lines as Array;
+         if(lines != null && lines.length > 0)
+         {
+            var resLab:TextField = this.hzsT(p,this.hzsCs("RESOURCES"),x0,y,12,HZS_LABEL,"sb",0.1,"l",1,iw);
+            y += 16 + this.hzsTExtra(resLab,12);
+            var i:int = 0;
+            while(i < lines.length)
+            {
+               var lt:TextField = this.hzsT(p,String(lines[i]),x0,y,14,HZS_WHITE,"sb",0.02,"l",1,iw,null,true);
+               y += 18 + this.hzsTExtra(lt,14);
+               i++;
+            }
+         }
+         var hv:String = m.hv != null ? String(m.hv) : "";
+         if(hv.length > 0)
+         {
+            var ht:TextField = this.hzsT(p,this.hzsCs("HARVEST") + "  " + hv,x0,y,14,acc,"sb",0.04,"l",1,iw,null,true);
+            y += 18 + this.hzsTExtra(ht,14);
+         }
+         var h:Number = y + 10;
+         this.hzsCard(p.graphics,w,h,HZS_R_CARD,acc);
+         return [w,h];
+      }
       private function hzsMTag() : Object
       {
          if(!this.hzsOn("ScanShowWorldTags") || !this.hzsPickSettled() || !this.hzs51PickLive()) { return null; }   // r5: + the live pick
@@ -3056,6 +3457,7 @@ package
             else if(n == "Social") { m = this.hzsMSocial(); }
             else if(n == "Mode") { m = this.hzsMMode(); }
             else if(n == "Hints") { m = this.hzsMHints(); }
+            else if(n == "Info") { m = this.hzsMInfo(); }
          }
          catch(e0:Error) { m = null; }
          var sig:String = this.hzsSer(m) + "|" + this.hzsCfgRev;
@@ -3074,6 +3476,7 @@ package
             else if(n == "Social") { wh = this.hzsDSocial(p,m); }
             else if(n == "Mode") { wh = this.hzsDMode2(p,m); }
             else if(n == "Hints") { wh = this.hzsDHints2(p,m); }
+            else if(n == "Info") { wh = this.hzsDInfo(p,m); }
          }
          catch(e1:Error) { wh = null; }
          this.hzsTPEnd();
@@ -3089,28 +3492,33 @@ package
          var w:Number = HZS_CW;
          var x0:Number = HZS_PAD + 2;
          var iw:Number = w - HZS_PAD - x0;
+         var pt:TextField = this.hzsT(p,m.pct + "%",w - HZS_PAD,28,30,HZS_WHITE,"bd",0,"r");
+         this.hzsT(p,this.hzsCs("SURVEYED"),w - HZS_PAD,52,13,HZS_LABEL,"sb",0.12,"r");
+         var nmax:Number = pt.x - (x0 + 50) - 12;
+         var nt:TextField = this.hzsT(p,String(m.name),x0 + 50,26,22,HZS_WHITE,"sb",0.08,"l",1,nmax,null,true);
+         var extra:Number = this.hzsTExtra(nt,22);
+         if(String(m.sys).length > 0)
+         {
+            var st:TextField = this.hzsT(p,String(m.sys),x0 + 50,50 + extra,13,HZS_MUTED,"sb",0.08,"l",1,nmax,null,true);
+            extra += this.hzsTExtra(st,13);
+         }
          var nrow:int = int(Math.ceil(m.cond.length / 2));
-         var hy:Number = 118 + nrow * 42 + 6;
+         var hy:Number = 118 + extra + nrow * 42 + 6;
          var haz:Array = m.haz as Array;
          var h:Number = haz == null ? hy - 10 : (haz.length == 0 ? hy + 22 : hy + 24 + haz.length * 40);
          this.hzsCard(g,w,h,HZS_R_CARD,acc);
          this.hzsTile(g,x0 + 20,36,20,acc,0.55);
          this.hzsIcon(g,"planet",x0 + 20,36,acc);
-         var pt:TextField = this.hzsT(p,m.pct + "%",w - HZS_PAD,28,30,HZS_WHITE,"bd",0,"r");
-         this.hzsT(p,this.hzsCs("SURVEYED"),w - HZS_PAD,52,13,HZS_LABEL,"sb",0.12,"r");
-         var nmax:Number = pt.x - (x0 + 50) - 12;
-         this.hzsT(p,String(m.name),x0 + 50,26,22,HZS_WHITE,"sb",0.08,"l",1,nmax);
-         if(String(m.sys).length > 0) { this.hzsT(p,String(m.sys),x0 + 50,50,13,HZS_MUTED,"sb",0.08,"l",1,nmax); }
-         this.hzsBar(g,x0,68,iw,6,int(m.pct) / 100,acc);
+         this.hzsBar(g,x0,68 + extra,iw,6,int(m.pct) / 100,acc);
          if(m.cond.length > 0)
          {
-            this.hzsSection(p,x0,94,iw,"CONDITIONS",null,acc);
+            this.hzsSection(p,x0,94 + extra,iw,"CONDITIONS",null,acc);
             var cw:Number = iw / 2;
             var i:int = 0;
             while(i < m.cond.length)
             {
                var cx:Number = x0 + i % 2 * cw;
-               var cy:Number = 118 + int(i / 2) * 42;
+               var cy:Number = 118 + extra + int(i / 2) * 42;
                this.hzsT(p,this.hzsCs(String(m.cond[i][0])),cx,cy,13,HZS_LABEL,"sb",0.1,"l",1,cw - 8);
                this.hzsT(p,String(m.cond[i][1]),cx,cy + 19,17,HZS_WHITE,"sb",0.02,"l",1,cw - 8);
                i++;
@@ -3175,7 +3583,23 @@ package
          var by:Number = ly >= 0 ? yy + 38 : yy + 12;
          var bio:Boolean = m.hasFl || m.hasFa;
          var nk:int = (m.hasFl ? 1 : 0) + (m.hasFa ? 1 : 0);
-         var h:Number = bio ? by + 22 * nk + 30 : (ly >= 0 ? ly + 26 : yy + 4);
+         var extraH:Number = 0;
+         var bioRows:Array = [];
+         if(bio)
+         {
+            var bl0:Number = by + 22;
+            var kinds:Array = [[m.hasFl,"FLORA",m.bfl,int(m.flc)],[m.hasFa,"FAUNA",m.bfa,int(m.fac)]];
+            for each(var bk0:Array in kinds)
+            {
+               if(!bk0[0]) { continue; }
+               var bwt:TextField = this.hzsT(p,this.hzsBiomeWord(Boolean(bk0[2]),int(bk0[3])),x0 + 88,bl0,13,bk0[2] ? HZS_GRN : HZS_WHITE,"rg",0.02,"l",1,iw - 88,null,true);
+               var bex:Number = this.hzsTExtra(bwt,13);
+               bioRows.push([bk0,bl0,bex]);
+               extraH += bex;
+               bl0 += 22 + bex;
+            }
+         }
+         var h:Number = (bio ? by + 22 * nk + 30 : (ly >= 0 ? ly + 26 : yy + 4)) + extraH;
          var fl:Number = Number(m.fl);
          var full:Boolean = int(m.tot) >= int(m.mx);
          this.hzsCard(g,w,h,HZS_R_CARD,full ? HZS_GRN : acc,fl > 0 ? HZS_GRN : 0xFFFFFF,fl > 0 ? (90 + 150 * fl) / 255 : 0.1);
@@ -3210,16 +3634,15 @@ package
          }
          if(bio)
          {
-            // v0.40.2: "IN THIS BIOME" + one plain line per kind (planet counts stay in the rows above)
+            // v0.40.2: "IN THIS BIOME" + one plain line per kind (planet counts stay in the rows above).
+            // The biome word was placed before the card so wrap extra could grow h; only the FLORA/FAUNA label is new here.
             this.hzsT(p,this.hzsCs("IN THIS BIOME"),x0,by,13,HZS_MUTED,"sb",0.1);
-            var bl:Number = by + 22;
-            for each(var bk:Array in [[m.hasFl,"FLORA",m.bfl,int(m.flc)],[m.hasFa,"FAUNA",m.bfa,int(m.fac)]])
+            for each(var br:Array in bioRows)
             {
-               if(!bk[0]) { continue; }
+               var bk:Array = br[0];
+               var bl:Number = Number(br[1]);
                var kt:TextField = this.hzsT(p,this.hzsCs(String(bk[1])),x0,bl,13,bk[2] ? HZS_GRN : HZS_LABEL,"sb",0.1);
                if(bk[2]) { this.hzsCheck(g,x0 + 72,bl,HZS_GRN,0.8); }
-               this.hzsT(p,this.hzsBiomeWord(Boolean(bk[2]),int(bk[3])),x0 + 88,bl,13,bk[2] ? HZS_GRN : HZS_WHITE,"rg",0.02,"l",1,iw - 88);
-               bl += 22;
             }
          }
          if(fl > 0)
@@ -3283,28 +3706,47 @@ package
          var x0:Number = HZS_PAD + 2;
          var iw:Number = w - HZS_PAD - x0;
          var rows:Array = m.rows as Array;
-         var h:Number = 44 + rows.length * 48 + 12;
-         this.hzsCard(g,w,h,HZS_R_CARD,acc);
-         this.hzsSection(p,x0,18,iw,"SIGNALS",m.inr + " " + this.hzsCs("IN RANGE"),acc);
+         // pooled row fields first: wrap extra comes from each row's own TextField (numLines / textHeight), no throwaway clips
+         var boxes:Array = [];
          var yy:Number = 44;
          for each(var r:Object in rows)
          {
             var hl:Boolean = r.hl == true;
             var c:uint = uint(r.col);
-            if(hl)
-            {
-               this.hzsRR(g,x0 - 8,yy,iw + 14,46,10,acc,34 / 255);
-               this.hzsRR(g,x0 - 8,yy + 8,3,30,1.5,acc,1);
-            }
+            var undisc:Boolean = !hl && c == HZS_POI;
             var cy:Number = yy + 23;
-            this.hzsTile(g,x0 + 16,cy,16,hl ? acc : c,0.47);
-            this.hzsIcon(g,String(r.ic),x0 + 16,cy,hl ? acc : c,1);
             var dt:TextField = this.hzsT(p,String(r.d),w - HZS_PAD,cy,16,r.ic == "ship" || r.ic == "vehicle" ? acc : uint(r.dc),"sb",0.02,"r",r.ic == "ship" || r.ic == "vehicle" ? 0.67 : 1);
             var lim:Number = dt.x - (x0 + 42) - 10;
-            this.hzsT(p,String(r.n),x0 + 42,cy - 9,14,c != HZS_MUTED || hl ? HZS_WHITE : HZS_LABEL,"sb",0.1,"l",1,lim);
-            if(hl) { this.hzsT(p,String(r.sub),x0 + 42,cy + 10,13,acc,"bd",0.1,"l",1,lim); }
-            else { this.hzsT(p,String(r.sub),x0 + 42,cy + 10,13,HZS_MUTED,"rg",0,"l",1,lim); }
-            yy += 48;
+            var ntf:TextField = this.hzsT(p,String(r.n),x0 + 42,cy - 9,14,c != HZS_MUTED || hl ? HZS_WHITE : HZS_LABEL,"sb",0.1,"l",1,lim,null,true);
+            var nExtra:Number = this.hzsTExtra(ntf,14);
+            var stf:TextField = hl ? this.hzsT(p,String(r.sub),x0 + 42,cy + 10 + nExtra,13,acc,"bd",0.1,"l",1,lim,null,true) : this.hzsT(p,String(r.sub),x0 + 42,cy + 10 + nExtra,13,undisc ? HZS_LABEL : HZS_MUTED,"rg",0,"l",1,lim,null,true);
+            var rowH:Number = 48 + nExtra + this.hzsTExtra(stf,13);
+            boxes.push([yy,rowH,hl,undisc,c,String(r.ic)]);
+            yy += rowH;
+         }
+         var h:Number = yy + 12;
+         this.hzsCard(g,w,h,HZS_R_CARD,acc);
+         this.hzsSection(p,x0,18,iw,"SIGNALS",m.inr + " " + this.hzsCs("IN RANGE"),acc);
+         for each(var b:Array in boxes)
+         {
+            var y0:Number = Number(b[0]);
+            var rowH2:Number = Number(b[1]);
+            var hl2:Boolean = b[2] == true;
+            var undisc2:Boolean = b[3] == true;
+            var c2:uint = uint(b[4]);
+            var boxH:Number = rowH2 - 2;
+            if(hl2)
+            {
+               this.hzsRR(g,x0 - 8,y0,iw + 14,boxH,10,acc,34 / 255);
+               this.hzsRR(g,x0 - 8,y0 + 8,3,rowH2 - 18,1.5,acc,1);
+            }
+            else if(undisc2)
+            {
+               this.hzsRR(g,x0 - 8,y0,iw + 14,boxH,10,HZS_BG,0.55);
+            }
+            var cy2:Number = y0 + 23;
+            this.hzsTile(g,x0 + 16,cy2,16,hl2 ? acc : c2,0.47);
+            this.hzsIcon(g,String(b[5]),x0 + 16,cy2,hl2 ? acc : c2,1);
          }
          return [w,h];
       }
@@ -3755,18 +4197,26 @@ package
          this.hzsTPBegin(tp);
          this.hzsTk = tk;   // 0.42.0.4: world tag text floor after its scale
          var tg:* = tp.graphics;
-         this.hzsCard(tg,tw,52,HZS_R_STRIP,-1,tc,100 / 255);
          var tx:Number = 14;
          if(String(tag.sym).length > 0)
          {
-            tg.lineStyle(1.2,tc,180 / 255,true); tg.beginFill(tc,40 / 255); tg.drawRoundRect(12,13,34,26,12,12); tg.endFill(); tg.lineStyle();
             this.hzsT(tp,String(tag.sym),29,26,14,tc,"bd",0,"c",1,32);
             tx = 58;
          }
          var dt:TextField = String(tag.d).length > 0 ? this.hzsT(tp,String(tag.d),tw - 14,26,15,acc,"sb",0.02,"r") : null;
          var lim:Number = (dt != null ? dt.x - 8 : tw - 14) - tx;
-         this.hzsT(tp,String(tag.n),tx,String(tag.sub).length > 0 ? 17 : 26,15,HZS_WHITE,"sb",0.12,"l",1,lim);
-         if(String(tag.sub).length > 0) { this.hzsT(tp,String(tag.sub),tx,36,13,HZS_MUTED,"rg",0,"l",1,lim); }
+         var ntf:TextField = this.hzsT(tp,String(tag.n),tx,String(tag.sub).length > 0 ? 17 : 26,15,HZS_WHITE,"sb",0.12,"l",1,lim,null,true);
+         var extra:Number = this.hzsTExtra(ntf,15);
+         if(String(tag.sub).length > 0)
+         {
+            var stf:TextField = this.hzsT(tp,String(tag.sub),tx,36 + extra,13,HZS_MUTED,"rg",0,"l",1,lim,null,true);
+            extra += this.hzsTExtra(stf,13);
+         }
+         this.hzsCard(tg,tw,52 + extra,HZS_R_STRIP,-1,tc,100 / 255);
+         if(String(tag.sym).length > 0)
+         {
+            tg.lineStyle(1.2,tc,180 / 255,true); tg.beginFill(tc,40 / 255); tg.drawRoundRect(12,13,34,26,12,12); tg.endFill(); tg.lineStyle();
+         }
          if(String(tag.flg).length > 0)
          {
             var fx0:Number = 0;
@@ -3847,18 +4297,24 @@ package
             if(this.hzsMkK[i] !== key)
             {
                this.hzsMkK[i] = key;
-               var c:uint = int(m[2]) == 1 ? acc : HZS_MUTED;
+               var c:uint = int(m[2]) == 1 ? acc : HZS_POI;
                var g:* = si.graphics;
                g.clear();
                if(String(m[5]) == "ship" || String(m[5]) == "vehicle") { c = String(m[6]) == "mine" ? HZS_O2B : (String(m[6]) == "other" ? HZS_VIO : c); this.hzsIcon(g,String(m[5]),0,0,c,1.15); }   // r2: yours blue, a companion's violet, in doubt the normal color
                else { this.hzsIcon(g,"hex",0,0,c,1.15); g.beginFill(c,1); g.drawCircle(0,0,2.5); g.endFill(); }
                this.hzsTPBegin(sx);
-               this.hzsT(sx,String(m[3]),0,22,13,c,"sb",0.04,"c");
+               var dtf:TextField = this.hzsT(sx,String(m[3]),0,22,13,c,"sb",0.04,"c");
+               if(int(m[2]) != 1)
+               {
+                  var dw:Number = this.hzsTw(dtf) + 16;
+                  g.beginFill(HZS_BG,180 / 255); g.drawRoundRect(Math.round(-dw / 2),12,Math.round(dw),18,12,12); g.endFill();
+               }
                if(nm)
                {
-                  var nt:TextField = this.hzsT(sx,String(m[4]),30,0,14,HZS_WHITE,"sb",0.12,"l",1,260);   // measured on itself (was a probe copy)
+                  var nt:TextField = this.hzsT(sx,String(m[4]),30,0,14,HZS_WHITE,"sb",0.12,"l",1,260,null,true);   // wrap at 260; the pill grows down
                   var w:Number = this.hzsTw(nt) + 28;
-                  g.lineStyle(1,c,120 / 255,true); g.beginFill(HZS_BG,200 / 255); g.drawRoundRect(16,-13,w,26,26,26); g.endFill(); g.lineStyle();
+                  var ph:Number = 26 + this.hzsTExtra(nt,14);
+                  g.lineStyle(1,c,120 / 255,true); g.beginFill(HZS_BG,200 / 255); g.drawRoundRect(16,-13,w,ph,26,26); g.endFill(); g.lineStyle();
                }
                this.hzsTPEnd();
             }
@@ -3904,9 +4360,9 @@ package
       private var hzsEnvFDrawn:int = -1;
       private function hzsDrawAll(ev:Boolean = true) : void
       {
-         for each(var n:String in ["Planet","Bioscan","Signals","Traits","Social","Mode","Hints"])
+         for each(var n:String in ["Planet","Bioscan","Signals","Traits","Social","Mode","Hints","Info"])
          {
-            if(!ev && n == "Bioscan") { continue; }
+            if(!ev && (n == "Bioscan" || n == "Info")) { continue; }   // Info follows the pick event (target change or scan complete), not the 6-frame poll
             if(n == "Planet")
             {
                if(!ev && this.hzsEnvFDrawn == this.hzsEnvFRev) { continue; }
@@ -3986,6 +4442,8 @@ package
             this.hzsAt(l,vr.left + M,y);
             y -= HZS_GAP * k;
          }
+         sz = this.hzsSz.Info as Array;
+         if(sz != null) { k = this.hzsK("Info"); y -= sz[1] * k; this.hzsAt("Info",vr.left + M,y); y -= HZS_GAP * k; }
          y = vr.bottom - M;
          var right:Array = [this.hzsSz.Social != null ? "Social" : "Traits","Signals"];
          for each(var r:String in right)

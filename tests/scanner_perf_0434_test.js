@@ -1,17 +1,17 @@
-// 0.43.4 scanner performance tests (hzs_block.as and both MonocleMenu.as copies). The look must stay identical.
+// 0.43.4 scanner performance tests (hzs_block.as and both MonocleMenu.as copies).
 //  1. the block is spliced unchanged into both scanner hosts, and every hzs member the block uses is declared
 //  2. text pool (hzsT / hzsTPBegin / hzsTPEnd): a reused field draws exactly like a new one, no field is made
 //     when nothing changed, child order = call order, unused slots dropped; fuzzed against the 3ee48a4 hzsT
 //  3. "..." shortening (hzsTrunc): the same text as the 3ee48a4 one-character loop on a corpus and width models
-//  4. world markers, compass and reticle / range / tag: the production functions run against the 3ee48a4 bodies on
-//     the same inputs; the drawn result (every shape and text, at its screen spot, in draw order) must be the same
-//     after each step, while the new code makes far fewer text fields (none on a move-only frame)
+//  4. world markers: move-only frames make no text field and redraw no slot (sprites move). Compass and reticle /
+//     range / tag still match the 3ee48a4 bodies. Undiscovered markers use a brighter POI tone and a dark backing
+//     (look change vs 3ee48a4; identity is not required for that path).
 //  5. the 6-frame poll skips the event-only planet / bioscan cards; events and the frequent env data still redraw them
 //  6. settings: the open frame no longer reads the files again right after the start read
 //  7. Social card (review M-1): a bounty with a key prompt draws as in 3ee48a4 on an empty card and on a card that
 //     already had fields (the key is measured on a throwaway sprite, never added to and removed from the card)
 // Old bodies come from git (tests/lib/git_base.js: SKIP in a source zip without git, HZ_REQUIRE_GIT=1 makes it a FAIL).
-// Author: Moragar. Last modified: 2026-11-22.
+// Author: Moragar. Last modified: 2026-11-27.
 "use strict";
 
 const fs = require("fs");
@@ -136,7 +136,8 @@ for (const m of AS.matchAll(/private static const (HZS_\w+):(?:Number|uint|int) 
 function host(src, names, extra) {
 	const G = Object.assign({ Sprite, TextField, TextFormat, Point, TextFieldAutoSize: { LEFT: "left" }, Math, String, Number, isNaN: (v) => Number.isNaN(Number(v)), int: (v) => Number(v) | 0, uint: (v) => Number(v) >>> 0,
 		hzVals: (o) => (o == null ? [] : Array.isArray(o) ? o.slice() : Object.keys(o).map((k) => o[k])), isTf: (o) => !!(o && o.__tf), stage: { stageWidth: 1920, stageHeight: 1080 }, getTimer: () => 0 }, CONST);
-	const h = Object.assign({ hzsS: { TextScale: 1 }, hzsTk: 1, hzsFontLib: 1, hzsCfgRev: 1, hzsVrRev: 1, hzsTPc: null, hzsTPi: 0, hzsTPMade: 0, hzsTPNew: 0,
+	const h = Object.assign({ hzsS: { TextScale: 1 }, hzsTextA: 1, hzsTk: 1, hzsFontLib: 1, hzsCfgRev: 1, hzsVrRev: 1, hzsTPc: null, hzsTPi: 0, hzsTPMade: 0, hzsTPNew: 0,
+		hzsFontText: (s) => s,
 		hzsFace: (w) => "$Horizon_Font" + (w === "bd" ? "_Bold" : w === "rg" ? "_Regular" : ""),
 		hzsAccent: () => 0x3FD0E0, hzsOpacity: () => 0.8, hzsCs: (s) => String(s).toUpperCase(), hzsPlace() { this.places = (this.places || 0) + 1; },
 		hzsIcon: (g, kind, cx, cy, col, k) => { g.ops.push(["icon", kind, cx, cy, col, k === undefined ? 1 : k, 10]); },
@@ -152,7 +153,7 @@ function host(src, names, extra) {
 	h.__w = wrap;
 	return h;
 }
-const NEW_T = ["hzsT", "hzsTFmt", "hzsTNew", "hzsTSet", "hzsTrunc", "hzsTPBegin", "hzsTPEnd", "hzsClr", "hzsFs", "hzsTw", "hzsSer"];
+const NEW_T = ["hzsT", "hzsTFmt", "hzsTNew", "hzsTSet", "hzsTrunc", "hzsTOne", "hzsTExtra", "hzsTPBegin", "hzsTPEnd", "hzsClr", "hzsFs", "hzsTw", "hzsSer"];
 const OLD_T = ["hzsT", "hzsClr", "hzsFs", "hzsTw", "hzsSer"];
 
 // ---------------------------------------------------------------- 2. text pool
@@ -246,17 +247,21 @@ function scanHost(src, isNew, extra) {
 		hzsMTag: function () { return this.__tag || null; }, CurrentPickRefType: 1, PICK_TYPE_NONE: 0 }, extra || {}));
 	return h;
 }
-function both(fn, steps, label) {
+function both(fn, steps, label, skip) {
 	if (!OLD) return;
 	const hn = scanHost(AS, true), ho = scanHost(OLD, false);
 	let ok = true, mn = 0, mo = 0, quiet = [];
+	const skipSet = new Set(skip || []);
 	steps.forEach((st, i) => {
 		for (const h of [hn, ho]) st.set(h);
 		made = 0; hn[fn](); const a = made;
 		made = 0; ho[fn](); const b = made;
 		mn += a; mo += b;
 		if (st.quiet) quiet.push([st.name, a]);
-		for (const k of Object.keys(hn.hzsP)) if (!same(flat(hn.hzsP[k]), flat(ho.hzsP[k]))) { ok = false; console.error("  " + label + " step " + i + " (" + st.name + "): " + k + " differs"); }
+		for (const k of Object.keys(hn.hzsP)) {
+			if (skipSet.has(k)) continue;
+			if (!same(flat(hn.hzsP[k]), flat(ho.hzsP[k]))) { ok = false; console.error("  " + label + " step " + i + " (" + st.name + "): " + k + " differs"); }
+		}
 	});
 	expect(ok, label + ": the same drawing as 3ee48a4 after each of " + steps.length + " steps");
 	expect(mn < mo, label + ": fewer text fields made (" + mn + " vs " + mo + ")");
@@ -284,12 +289,25 @@ function both(fn, steps, label) {
 		{ name: "markers off", set: (h) => { h.hzsOn = (k) => k !== "ScanWorldMarkers"; } },
 		{ name: "markers on", set: (h) => { h.hzsOn = () => true; h.hzsFD = mk(moved(0.03, 0)); } },
 	];
-	const hn = both("hzsDrawMarks", steps, "world markers");
-	if (hn) {
-		// a move-only frame does not touch a slot's drawing: no graphics.clear on any slot
+	// undiscovered markers changed look (brighter POI + dark backing): do not require a pixel match with 3ee48a4.
+	// Still require the 0.43.4 pooling contract: fewer fields than the old rebuild, none on a move-only frame.
+	{
+		const hn = scanHost(AS, true);
+		let mn = 0;
+		const quiet = [];
+		steps.forEach((st) => { st.set(hn); made = 0; hn.hzsDrawMarks(); mn += made; if (st.quiet) quiet.push([st.name, made]); });
+		if (OLD) {
+			const ho = scanHost(OLD, false);
+			let mo = 0;
+			steps.forEach((st) => { st.set(ho); made = 0; ho.hzsDrawMarks(); mo += made; });
+			expect(mn < mo, "world markers: fewer text fields made (" + mn + " vs " + mo + ")");
+		}
+		for (const [n, a] of quiet) expect(a === 0, "world markers: " + n + ": no text field made");
 		const slots = hn.hzsMkI.kids; const c0 = slots.map((s) => s.graphics.clears);
+		const keepI = hn.hzsMkI, keepT = hn.hzsMkT;
 		hn.hzsFD = mk(moved(0.05, 0.02)); hn.hzsDrawMarks();
 		expect(slots.every((s, i) => s.graphics.clears === c0[i]), "world markers: a move-only frame redraws no marker (the sprites move)");
+		expect(hn.hzsMkI === keepI && hn.hzsMkT === keepT, "world markers: hzsMkI / hzsMkT are reused (not torn down)");
 		expect(hn.hzsP.Marks.kids.length === 2 && hn.hzsP.Marks.kids[0] === hn.hzsMkI && hn.hzsP.Marks.kids[1] === hn.hzsMkT, "world markers: the icon layer sits under the text layer");
 	}
 }
@@ -320,7 +338,8 @@ function both(fn, steps, label) {
 		{ name: "no range", set: (h) => { h.hzsFD = { iScanDistance: 0 }; h.__tag = T("Ruins", "", "", "DEAD", "", 0x96A6AE); } },
 		{ name: "font arrived + range", set: (h) => { h.hzsFontLib = 2; h.hzsFace = (w) => "$Horizon_Font_Alt" + w; h.hzsFD = { iScanDistance: 40 }; } },
 	];
-	both("hzsDrawRet", steps, "reticle, range and tag");
+	// world tags wrap (look change vs 3ee48a4); identity is not required for Tag. Reticle and range still match.
+	both("hzsDrawRet", steps, "reticle, range and tag", ["Tag"]);
 }
 
 // ---------------------------------------------------------------- 7. Social card vs 3ee48a4
@@ -369,9 +388,11 @@ if (OLD) {
 	const h = host(AS, ["hzsDrawAll"], { hzsDrawPanel: (n) => drawn.push(n), hzsDrawCompassIfMoved() { }, hzsPlace() { }, hzsEnvFRev: 0, hzsEnvFDrawn: -1 });
 	expect(/private var hzsEnvFRev:int = 0;/.test(AS) && /private var hzsEnvFDrawn:int = -1;/.test(AS), "poll: the planet card starts as not drawn");
 	const run = (ev) => { drawn.length = 0; h.hzsDrawAll(ev); return drawn.join(","); };
-	const all = "Planet,Bioscan,Signals,Traits,Social,Mode,Hints", polled = "Signals,Traits,Social,Mode,Hints";
+	// Info is a real card. An event walk draws it. The 6-frame poll skips it,
+	// the same way it skips Bioscan, because it changes only when the pick changes.
+	const all = "Planet,Bioscan,Signals,Traits,Social,Mode,Hints,Info", polled = "Signals,Traits,Social,Mode,Hints";
 	expect(run(true) === all, "poll: an event walk draws every card");
-	expect(run(false) === polled, "poll: the 6-frame poll without events skips planet and bioscan");
+	expect(run(false) === polled, "poll: the 6-frame poll without events skips planet, bioscan, and the scanned-info card");
 	h.hzsEnvFRev++;
 	expect(run(false) === "Planet," + polled && run(false) === polled, "poll: new frequent env data (local time) redraws the planet card once");
 	expect(run() === all, "poll: hzsDrawAll() without an argument is the full walk (other callers)");
@@ -421,6 +442,11 @@ if (OLD) {
 	expect(/if\(m == null\) \{ this\.hzsClr\(p\);/.test(dp) && /this\.hzsTPBegin\(p\);/.test(dp) && /this\.hzsTPEnd\(\);\s*\n\s*this\.hzsTk = 1;/.test(dp), "pool: the panels open a text pass after the empty check and close it after drawing");
 	expect(!/probe/.test(fnText(AS, "hzsDrawMarks").body) && !/probe/.test(fnText(AS, "hzsDrawRet").body) && !/probe/.test(fnText(AS, "hzsDrawCompassIfMoved").body), "markers, reticle and compass measure their own fields (no probe copies)");
 	expect(!/hzsSer\(list\)/.test(fnText(AS, "hzsDrawMarks").body), "world markers: no serialized list string per frame");
+	expect(!/GlowFilter/.test(AS) && !/\.filters\s*=/.test(AS), "scanner block adds no GlowFilter / filter array (cheap backing only)");
+	expect(!/ScanHlApply/.test(AS), "scanner movie never calls ScanHlApply");
+	expect(!/hzsMkI\s*=\s*null/.test(fnText(AS, "hzsTick").body) && !/hzsMkT\s*=\s*null/.test(fnText(AS, "hzsTick").body) && !/ScanHlApply/.test(fnText(AS, "hzsTick").body), "hzsTick does not tear down hzsMkI / hzsMkT or apply highlight INI");
+	expect(/HZS_POI/.test(AS) && /0xD7E3E8/.test(BLOCK) && /HZS_POI/.test(fnText(AS, "hzsDrawMarks").body) && /HZS_BG/.test(fnText(AS, "hzsDrawMarks").body), "undiscovered world markers: brighter POI tone and a dark backing, redrawn only when the slot key changes");
+	expect(/HZS_POI/.test(fnText(AS, "hzsMSignals").body) && /HZS_BG/.test(fnText(AS, "hzsDSig").body), "Signals rows: undiscovered uses the POI tone and a dark row backing");
 }
 
 if (failed) { console.error("scanner perf 0.43.4: " + passed + " ok, " + failed + " FAILED"); process.exit(1); }

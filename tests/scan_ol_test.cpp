@@ -1,6 +1,6 @@
 // Unit tests for 0.43.3.2 [Scanner] ScanOutlineThickness (src/hz_scan_ol.h) plus source pins for its main.cpp glue,
 // the HUD F11 row and the default ini. No game, no CommonLibSF. Build:
-//   zig c++ -std=c++20 -Wall -Wextra -I src tests/scan_ol_test.cpp -o /tmp/scan_ol_test   (run from the repo root)
+//   zig c++ -std=c++20 -Wall -Wextra -I src tests/scan_ol_test.cpp -o test_scratch/scan_ol_test   (run from the repo root)
 // Proves:
 //  1. Parse: "0" / "1" / "2" (spaces trimmed) map to the positions; anything else is Vanilla;
 //  2. Value: Thick 1.5x / Thicker 2x of the captured game value; 0 (a kind turned off) stays 0; capped at 12;
@@ -9,7 +9,7 @@
 //     start or a Vanilla-only run never touches the game, a setting not found is never written;
 //  4. mutants (factor of the current value, Thicker 3x, no restore on Vanilla, 0 scaled, a Vanilla start write) fail (3);
 //  5. source pins: the apply runs only from BannerPoll right after ScanHlApply (UI thread), behind the id check and
-//     SEH, steady state is one compare; LoadIni stores the key; the ten [Monocle] names; the F11 row; the HUD key
+//     SEH, steady state is one compare; LoadIni stores the key; the eleven [Monocle] names (0.43.5: + _Bounty); the F11 row; the HUD key
 //     table, the writer comment and default.ini agree; no file work.
 // Author: Moragar. Last modified: 2026-11-18.
 
@@ -45,17 +45,24 @@ std::size_t Count(const std::string& a_s, const std::string& a_n)
 	for (auto p = a_s.find(a_n); p != std::string::npos; p = a_s.find(a_n, p + 1)) ++n;
 	return n;
 }
+// Skip forward declarations (the first '{' after the signature can be a later
+// function when the file is CRLF, because a pin of "fn()\n" never matches "fn()\r\n").
 std::string FnBody(const std::string& a_s, const std::string& a_sig)
 {
-	const auto i = a_s.find(a_sig);
-	if (i == std::string::npos) return {};
-	const auto b = a_s.find('{', i);
-	int d = 0;
-	for (auto p = b; p < a_s.size(); ++p) {
-		if (a_s[p] == '{') ++d;
-		else if (a_s[p] == '}' && --d == 0) return a_s.substr(b, p - b + 1);
+	std::size_t i = 0;
+	for (;;) {
+		i = a_s.find(a_sig, i);
+		if (i == std::string::npos) return {};
+		const auto b = a_s.find_first_of(";{", i + a_sig.size());
+		if (b == std::string::npos) return {};
+		if (a_s[b] == ';') { i = b + 1; continue; }
+		int d = 0;
+		for (auto p = b; p < a_s.size(); ++p) {
+			if (a_s[p] == '{') ++d;
+			else if (a_s[p] == '}' && --d == 0) return a_s.substr(b, p - b + 1);
+		}
+		return {};
 	}
-	return {};
 }
 bool Near(float a, float b) { return std::fabs(a - b) < 1e-5f; }
 
@@ -160,9 +167,20 @@ int main()
 	const auto cpp = ReadAll("src/main.cpp");
 	const auto as = ReadAll("actionscript/horizon_block.as");
 	const auto ini = ReadAll("Interface/HorizonUI/HorizonUI.default.ini");
-	const auto apply = FnBody(cpp, "void ScanOlApply()\n");
+	const auto apply = FnBody(cpp, "void ScanOlApply()");
 	const auto poll = FnBody(cpp, "void BannerPoll(ULONGLONG a_now)");
-	Expect(Count(cpp, "ScanOlApply();") == 2 && Has(poll, "ScanHlApply();") && poll.find("ScanOlApply();") == poll.find("ScanHlApply();") + std::string("ScanHlApply();").size() + std::string("         // 0.43.3.1: scanner highlight area (one atomic load and a compare unless it changed)\n\t\t").size(), "ScanOlApply is called once, from BannerPoll right after ScanHlApply (UI thread, 100 ms gate); plus its forward declaration");
+	{
+		const auto hl = poll.find("ScanHlApply();");
+		const auto ol = poll.find("ScanOlApply();");
+		const auto between = (hl != std::string::npos && ol > hl)
+			? poll.substr(hl, ol - hl)
+			: std::string();
+		Expect(Count(cpp, "ScanOlApply();") == 2 && hl != std::string::npos && ol != std::string::npos
+				&& between.find("ScanHlApply();") == 0
+				&& between.find("scanner highlight area") != std::string::npos
+				&& between.find("ScanReachApply") == std::string::npos,
+			"ScanOlApply is called once, from BannerPoll right after ScanHlApply (UI thread, 100 ms gate); plus its forward declaration");
+	}
 	Expect(Has(apply, "if (want == g_scanOlApplied) return;") && apply.find("if (want == g_scanOlApplied) return;") < apply.find("HzAddrSlot"), "steady state returns before any game call (one atomic load and a compare)");
 	Expect(Has(apply, "HzAddrSlot(id)") && Has(apply, "AddrSlotMiss(slot)") && Has(apply, "HzScanOlSEH(&io)") && apply.find("AddrSlotMiss(slot)") < apply.find("HzScanOlSEH(&io)"), "the INISettingCollection id is checked before the singleton is touched; the calls run under SEH");
 	const auto call = FnBody(cpp, "static void HzScanOlCall(HzScanOlRaw* a_io)");
@@ -173,11 +191,11 @@ int main()
 	const auto load = FnBody(cpp, "void LoadIni(bool a_reloadMsglog = true)");
 	Expect(Has(load, "if (get(\"scanoutlinethickness\", v)) scanOl = hzscanol::Parse(v);") && Has(load, "g_scanOlWant.store(scanOl"), "LoadIni (load and every save / apply) stores the wanted position");
 	const auto hdr = ReadAll("src/hz_scan_ol.h");
-	const char* names[] = { "", "_FullyScanned", "_Generic", "_Scanned", "_Social", "_TargetFullyScanned", "_TargetGeneric", "_TargetScannable", "_TargetScanned", "_Tracked" };
+	const char* names[] = { "", "_FullyScanned", "_Generic", "_Scanned", "_Social", "_TargetFullyScanned", "_TargetGeneric", "_TargetScannable", "_TargetScanned", "_Tracked", "_Bounty" };
 	bool allNames = true;
 	for (const char* n : names) allNames = allNames && Has(hdr, std::string("\"fHighlightScannableOutlineThickness") + n + ":Monocle\"");
-	Expect(allNames && kN == 10, "the ten [Monocle] outline settings, by their game names");
-	Expect(Has(as, "[\"ScanHighlightArea\",\"i\",1,0,3],[\"ScanOutlineThickness\",\"i\",0,0,2],"), "HZ40_SCAN_KEYS: ScanOutlineThickness, int 0 - 2, default 0 (Vanilla)");
+	Expect(allNames && kN == 11, "the eleven [Monocle] outline settings, by their game names (0.43.5: + _Bounty, bounty targets)");
+	Expect(Has(as, "[\"ScanHighlightArea\",\"i\",1,0,5],[\"ScanOutlineThickness\",\"i\",0,0,2],"), "HZ40_SCAN_KEYS: ScanOutlineThickness, int 0 - 2, default 0 (Vanilla)");
 	Expect(Has(as, "{\"k\":\"ScanOutlineThickness\",\"l\":\"OUTLINE THICKNESS\",\"t\":\"r\",\"opts\":[\"VANILLA\",\"THICK\",\"THICKER\"],\"ids\":[0,1,2],\"note\":\""), "F11 SCANNER row shows labels, not numbers");
 	const auto iniKey = ini.find("\r\nScanOutlineThickness=0\r\n");
 	Expect(iniKey != std::string::npos && ini.find("\r\nScanHighlightArea=1\r\n") < iniKey && iniKey < ini.find("HideMainHudWhileScanning=1"), "default.ini: ScanOutlineThickness=0 under [Scanner], in the HZ40_SCAN_KEYS order");

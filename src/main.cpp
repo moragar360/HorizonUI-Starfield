@@ -40,6 +40,7 @@
 #include <winver.h>
 #include <Xinput.h>
 #include <ShlObj.h>
+#include <shellapi.h>
 #include <psapi.h>
 #pragma comment(lib, "version.lib")
 #pragma comment(lib, "shell32.lib")
@@ -82,6 +83,9 @@
 #include "hz_menu_bits.h"   // perf round 2: event-kept open-menu set (pure helpers, tests/menu_bits_test.cpp)
 #include "hz_scan_hl.h"     // 0.43.3.1: [Scanner] ScanHighlightArea (pure helpers, tests/scan_hl_test.cpp)
 #include "hz_scan_ol.h"     // 0.43.3.2: [Scanner] ScanOutlineThickness (pure helpers, tests/scan_ol_test.cpp)
+#include "hz_scan_reach.h"  // 0.43.5: [Scanner] ScanReach (pure helpers, tests/scan_reach_test.cpp)
+#include "hz_l10n.h"        // P0: Localization JSON, load once / Language reload, cache forever
+#include "hz_quickslots.h"  // 0.43.5: Extended Quick Menu settings / store / use dispatch
 #include "preset_dedupe.h"
 
 // v0.37: the settings-file code (HZF) replaces files through this (temp file + MoveFileExW)
@@ -173,6 +177,7 @@ namespace HZ
 	std::atomic<bool>          g_splashDefer{false};
 	std::atomic<bool>          g_splashWatch{false};
 	std::atomic<std::uint64_t> g_splashPushedGen{0};
+	std::atomic<std::uint64_t> g_f11PushedGen{0};   // last preset list pushed while F11 is open
 	std::atomic<bool>          g_splashLoadNoted{false};
 	std::atomic<int>           g_splashTries{0};
 	ULONGLONG                  g_splashWatchSince{0};
@@ -186,6 +191,21 @@ namespace HZ
 	void HzAddrLoad() noexcept;
 	void PreloadDllFileVersion();
 	void FilesJobPreload();
+	static int HzAddrSlot(std::uint64_t a_id);
+	void L10nLoadOnce();
+	void L10nApply(const std::string& a_override, bool a_forceReload);
+	void L10nAdoptLiveIfReady();
+	void L10nReloadIfLanguage(const std::string& a_v);
+	void PushL10n();
+	std::atomic<bool> g_qmNamesPush{false};  // extended-slot item names for F11; consumed by QmPushNames
+	void QmPushNames();
+	void PushL10nFavorites();
+	void PushL10nNamed(const char* a_menu, const char* a_fn);
+	void PushL10nModules();
+	void PushL10nForMenu(RE::IMenu* a_menu);
+	void PushL10nOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this);
+	void ClearL10nPendClosed(const RE::BSFixedString& a_name);
+	std::string MsglogFolderPath();   // Message Log folder for F11 Folder SHOW (defined with the log helpers)
 	void RecordUiTidOnce(std::uint32_t a_tid, const char* a_src);
 
 	std::filesystem::path IniPath()
@@ -196,7 +216,20 @@ namespace HZ
 	}
 	// v0.37: the folder (HorizonUI.ini above is the legacy file: read for migration only, never written)
 	std::filesystem::path HzDir() { return IniPath().parent_path(); }
+
+	// 0.43.5 Extended Quick Menu (defined in hz_quickslots_game.h, included later)
+	void QmLoadSettingsFromText(const std::string& a_text);
+	void QmDetectOnce();
+	void QmJobKeys(HWND a_wnd);
+	void QmFlushStore();
+	void QmHudTick();
+	void QmLoadStoreFor(const hzlog::Character& a_ch);
+	void PollFavorites(RE::Scaleform::GFx::ASMovieRootBase* a_this);
+	void QmOnFavoritesMovie(RE::IMenu* a_menu);
+	extern std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_favRoot;
+	extern std::atomic<bool> g_inFavPoll;
 }
+
 
 // ==== HZF BEGIN: v0.37 settings files (plain std + one Win32 call through HzfReplace; unit-tested on the box) ====
 // Data\Interface\HorizonUI\:
@@ -210,7 +243,7 @@ namespace HZ
 // HZF lives at file scope (not inside namespace HZ). hz_ini_diff.h is self-contained.
 namespace HZF
 {
-	inline const char* kVersion = "0.43.3.0";   // settings schema; 0.43.3.0 since 2026-11-19 (0.43.4 adds no settings, so it stays), 0.42.0 before (user request): the first start of this DLL backs up user.ini once
+	inline const char* kVersion = "0.43.5.0";   // settings schema; 0.43.5.0 since 2026-11-23 (new [Scanner] ScanReach, user approved the bump), 0.43.3.0 from 2026-11-19 (0.43.4 added no settings), 0.42.0 before: the first start of this DLL backs up user.ini once
 }
 
 #include "hz_ini_diff.h"
@@ -853,12 +886,15 @@ namespace HZ
 	std::atomic<int> g_scanHlWant{hzscanhl::kVanilla};
 	// 0.43.3.2: [Scanner] ScanOutlineThickness, the same way (LoadIni stores, ScanOlApply reads on the UI thread)
 	std::atomic<int> g_scanOlWant{hzscanol::kVanilla};
+	// 0.43.5: [Scanner] ScanReach, the same way (LoadIni stores, ScanReachApply reads on the UI thread)
+	std::atomic<int> g_scanReachWant{hzscanreach::kVanilla};
 
 	void LoadIni(bool a_reloadMsglog = true)
 	{
 		std::string key = "F11";
 		int scanHl = hzscanhl::kVanilla;
 		int scanOl = hzscanol::kVanilla;
+		int scanReach = hzscanreach::kVanilla;
 		g_iniDebug = false;
 		g_perfDiag.store(0, std::memory_order_relaxed);
 		g_perfMode.store(0, std::memory_order_relaxed);
@@ -894,14 +930,18 @@ namespace HZ
 			if (HzPerfOn())
 				REX::INFO("watchlog: {} ([Debug] WatchLog={}, needs PerfDiag=1)", g_wlOn.load(std::memory_order_relaxed) ? "on" : "off", g_wlOn.load(std::memory_order_relaxed));
 			if (get("settingskey", v) && !v.empty()) key = v;
+			if (get("language", v) && !v.empty()) L10nReloadIfLanguage(v);
 			if (get("scanhighlightarea", v)) scanHl = hzscanhl::Parse(v);
 			if (get("scanoutlinethickness", v)) scanOl = hzscanol::Parse(v);
+			if (get("scanreach", v)) scanReach = hzscanreach::Parse(v);
 			if (hzlog::IniReloadAppliesMsglog(a_reloadMsglog))
 				MsglogLoadSettings(d);
+			QmLoadSettingsFromText(text);
 		}
 		MsglogEnsureInit();
 		g_scanHlWant.store(scanHl, std::memory_order_release);   // applied on the UI thread (ScanHlApply), on a change only
 		g_scanOlWant.store(scanOl, std::memory_order_release);   // applied on the UI thread (ScanOlApply), on a change only
+		g_scanReachWant.store(scanReach, std::memory_order_release);   // 0.43.5: applied on the UI thread (ScanReachApply), on a change only
 		auto sc = KeyNameToScan(key);
 		if (!sc) { REX::WARN("unknown SettingsKey '{}', using F11", key); sc = 0x57; key = "F11"; }
 		g_scan = sc;
@@ -1082,6 +1122,8 @@ namespace HZ
 		return bits;
 	}
 
+	std::atomic<bool>          g_scanOpenEdge{false};  // 0.43.5: set by the MenuOpenCloseEvent sink when MonocleMenu opens, taken by ScanRecheck
+	std::atomic<bool>          g_scanOpen{false};      // 0.43.5: true while MonocleMenu is open (same sink; the 2 s recheck skips while this is set)
 	std::atomic<int>           g_menuSink{0};          // 0 pending, 1 registered, -1 failed: every check scans, as before
 	std::atomic<std::uint64_t> g_menuBits{0};          // open watched menus (event-kept, scan-checked)
 	std::atomic<std::uint32_t> g_menuGen{0};           // bumped by every watched open / close event (before its writes)
@@ -1156,6 +1198,18 @@ namespace HZ
 		RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent& a_event, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override
 		{
 			try {
+				{   // 0.43.5: the scanner open edge and the open flag for the scan recheck (one string compare per event)
+					static const RE::BSFixedString* const s_mon = [] { auto* n = new RE::BSFixedString{}; *n = "MonocleMenu"; return n; }();
+					if (a_event.menuName == *s_mon) {
+						if (a_event.opening) g_scanOpenEdge.store(true, std::memory_order_release);
+						g_scanOpen.store(a_event.opening, std::memory_order_release);
+					}
+				}
+				// Close drops a module l10n stamp that never Advanced, so idle
+				// AdvanceFrame stays one relaxed load. Event path, not a poll.
+				if (!a_event.opening) {
+					try { ClearL10nPendClosed(a_event.menuName); } catch (...) {}
+				}
 				const auto& t = HzMenus();
 				for (std::size_t i = 0; i < kMenuN; ++i) {
 					if (!(a_event.menuName == t.name[i])) continue;
@@ -1222,6 +1276,10 @@ namespace HZ
 		if (!HudSafe()) { REX::INFO("ignored: full-screen or loading menu open"); return; }
 		if (ui->IsMenuOpen("MonocleMenu")) { REX::INFO("ignored: hand scanner open (F11 opens from the main HUD only)"); return; }   // v0.42.0
 		PushDllFileVersion();   // v0.42.0.4: the header reads this on the open that follows
+		try { PushL10n(); } catch (...) {}
+		// Names already in memory, before the first F11 draw. Not a poll.
+		g_qmNamesPush.store(true, std::memory_order_release);
+		try { QmPushNames(); } catch (...) {}
 		bool ok = HudInvoke("hzToggleSettings", nullptr, nullptr, 0, true);
 		REX::INFO("hzToggleSettings invoke {}", ok ? "OK" : "FAILED (HUD lacks function or HUDMenu missing)");
 	}
@@ -1250,6 +1308,7 @@ namespace HZ
 		case VK_RETURN: return "ok";
 		case VK_ESCAPE: return "cancel";
 		case VK_BACK: return "bksp";   // v0.37: delete in the preset name entry (the HUD treats it as cancel elsewhere)
+		case VK_DELETE: return "del";  // extra-slot key chips: Delete clears while capturing (same as Backspace)
 		default: return nullptr;
 		}
 	}
@@ -1281,6 +1340,24 @@ namespace HZ
 		return std::string("ch:") + c;
 	}
 
+	// Names ValidKeyName / KeyNameToScan already map (A-Z, 0-9, F1-F12, Insert, Home, End,
+	// PageUp, PageDown). Queued as "bind:<Name>" on the existing F11 raw-input path only;
+	// the HUD ignores it unless a Quick Menu key row is capturing. No extra polling.
+	std::string VkToBind(UINT a_vk)
+	{
+		if (a_vk >= 'A' && a_vk <= 'Z') return std::string(1, static_cast<char>(a_vk));
+		if (a_vk >= '0' && a_vk <= '9') return std::string(1, static_cast<char>(a_vk));
+		if (a_vk >= VK_NUMPAD0 && a_vk <= VK_NUMPAD9)
+			return std::string(1, static_cast<char>('0' + (a_vk - VK_NUMPAD0)));
+		if (a_vk >= VK_F1 && a_vk <= VK_F12) return "F" + std::to_string(a_vk - VK_F1 + 1);
+		if (a_vk == VK_INSERT) return "Insert";
+		if (a_vk == VK_HOME) return "Home";
+		if (a_vk == VK_END) return "End";
+		if (a_vk == VK_PRIOR) return "PageUp";
+		if (a_vk == VK_NEXT) return "PageDown";
+		return {};
+	}
+
 	// key repeat state (window thread only)
 	bool      g_kDown[256]{};
 	ULONGLONG g_kNext[256]{};
@@ -1296,9 +1373,15 @@ namespace HZ
 		if (!g_kDown[a_vk]) { fire = true; g_kNext[a_vk] = now + 400; }
 		else if (IsArrow(a_vk) && now >= g_kNext[a_vk]) { fire = true; g_kNext[a_vk] = now + 150; }
 		g_kDown[a_vk] = true;
-		if (fire && (code || !chr.empty())) {
-			std::lock_guard l(g_qLock);
-			if (g_keyQueue.size() < 64) g_keyQueue.emplace_back(code ? std::string(code) : chr);
+		if (fire) {
+			std::string bind = VkToBind(a_vk);
+			if (code || !chr.empty() || !bind.empty()) {
+				std::lock_guard l(g_qLock);
+				if ((code || !chr.empty()) && g_keyQueue.size() < 64)
+					g_keyQueue.emplace_back(code ? std::string(code) : chr);
+				if (!bind.empty() && g_keyQueue.size() < 64)
+					g_keyQueue.emplace_back(std::string("bind:") + bind);
+			}
 		}
 	}
 
@@ -1585,35 +1668,43 @@ namespace HZ
 		return b;
 	}
 
-	// Purpose: job-thread file work for F11. Never touches Scaleform.
+	// Purpose: rescan shipped + user presets into g_fileState. Called from the
+	// job thread after a save/delete/apply so the F11 dropdown can rebuild
+	// without reopening. Never touches Scaleform.
+	// Inputs: FilesP() folders. Outputs: g_fileState, g_fileStateReady, g_fileStateGen.
+	// Author: Moragar. Last modified: 2026-11-27.
+	void FilesScanPresets()
+	{
+		try {
+			const auto P = FilesP();
+			const auto sc = HZF::ScanPresets(P, HZF::Defaults(P));
+			std::string sig;
+			for (const auto& k : sc.skipped) sig += k + "\n";
+			for (const auto& k : sc.deduped) sig += k + "\n";
+			if (sig != g_skipSig) {
+				g_skipSig = sig;
+				for (const auto& k : sc.skipped) REX::WARN("preset skipped: {}", k);
+				for (const auto& k : sc.deduped) REX::INFO("{}", k);
+				REX::INFO("presets: {} found, {} skipped, {} duplicate names hidden", sc.list.size(), sc.skipped.size(), sc.deduped.size());
+			}
+			const auto st = HZF::StateString(P, sc);
+			std::lock_guard lk(g_fileMu);
+			g_fileState = st;
+			g_fileStateReady.store(true);
+			g_fileStateGen.fetch_add(1, std::memory_order_relaxed);
+		} catch (...) {
+			REX::WARN("files: preset scan failed");
+		}
+	}
+
+	// Purpose: job-thread file work for F11. Action first, then preset rescan
+	// so a save-as-new-name is in g_fileState before the next UI push.
 	// Inputs: queued act / save-ini strings from the UI thread.
 	// Outputs: cached state string and action reply. Author: Moragar.
-	// Last modified: 2026-10-28.
+	// Last modified: 2026-11-27.
 	void FilesPollWork()
 	{
 		FilesJobPreload();
-		if (g_fileStateWant.exchange(false)) {
-			try {
-				const auto P = FilesP();
-				const auto sc = HZF::ScanPresets(P, HZF::Defaults(P));
-				std::string sig;
-				for (const auto& k : sc.skipped) sig += k + "\n";
-				for (const auto& k : sc.deduped) sig += k + "\n";
-				if (sig != g_skipSig) {
-					g_skipSig = sig;
-					for (const auto& k : sc.skipped) REX::WARN("preset skipped: {}", k);
-					for (const auto& k : sc.deduped) REX::INFO("{}", k);
-					REX::INFO("presets: {} found, {} skipped, {} duplicate names hidden", sc.list.size(), sc.skipped.size(), sc.deduped.size());
-				}
-				const auto st = HZF::StateString(P, sc);
-				std::lock_guard lk(g_fileMu);
-				g_fileState = st;
-				g_fileStateReady.store(true);
-				g_fileStateGen.fetch_add(1, std::memory_order_relaxed);
-			} catch (...) {
-				REX::WARN("files: preset scan failed");
-			}
-		}
 		std::string act;
 		{
 			std::lock_guard lk(g_fileMu);
@@ -1624,7 +1715,23 @@ namespace HZ
 			std::string kind = "?";
 			HZF::Result r;
 			try {
-				r = HZF::DoAction(FilesP(), act, Today(), kind);
+				if (act == "openfolder" || act.rfind("openfolder", 0) == 0) {
+					kind = "openfolder";
+					const auto shown = MsglogFolderPath();
+					std::filesystem::path dir = shown.empty() ? std::filesystem::path{} : std::filesystem::path(shown);
+					std::error_code ec;
+					std::filesystem::path open = dir;
+					if (!open.empty() && !std::filesystem::exists(open, ec) && open.has_parent_path())
+						open = open.parent_path();
+					if (!open.empty())
+						::ShellExecuteW(nullptr, L"open", open.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+					r.ok = true;
+					r.msg = shown.empty() ? open.generic_string() : shown;
+					if (!dir.empty() && !std::filesystem::exists(dir, ec))
+						r.msg += " (not created yet - turn on Save to disk)";
+				} else {
+					r = HZF::DoAction(FilesP(), act, Today(), kind);
+				}
 			} catch (...) {
 				r.ok = false;
 				r.msg = "error";
@@ -1635,14 +1742,21 @@ namespace HZ
 				LoadIni();
 				g_iniSavedRev.fetch_add(1, std::memory_order_acq_rel);   // arch-fixes Fix 2
 			}
+			// Scan after the write, before the UI can take the save-done reply.
+			// Publishing the reply first let PollSettings paint the old dropdown
+			// in the same tick the new file was still being indexed.
+			g_fileStateWant.store(true);
+			if (g_fileStateWant.exchange(false))
+				FilesScanPresets();
 			const std::string reply = kind + "|" + (r.ok ? "1" : "0") + "|" + HZF::CleanField(r.msg, 200);
 			{
 				std::lock_guard lk(g_fileMu);
 				g_fileReply = reply;
 				g_fileReplyReady.store(true);
 			}
-			g_fileStateWant.store(true);
 		}
+		if (g_fileStateWant.exchange(false))
+			FilesScanPresets();
 		std::string saveIni;
 		{
 			std::lock_guard lk(g_fileMu);
@@ -1693,17 +1807,21 @@ namespace HZ
 	}
 
 	// Purpose: UI-thread only. Invokes hzSetFileState with the last
-	// job-thread scan. No disk. Author: Moragar. Last modified: 2026-10-28.
-	void PushFileState()
+	// job-thread scan. No disk. Returns the generation that was copied
+	// when the invoke succeeded, else 0 (do not mark that gen pushed).
+	// Author: Moragar. Last modified: 2026-11-27.
+	std::uint64_t PushFileState()
 	{
 		std::string st;
+		std::uint64_t gen = 0;
 		{
 			std::lock_guard lk(g_fileMu);
 			if (!g_fileStateReady.load()) {
 				g_fileStateWant.store(true);
-				return;
+				return 0;
 			}
 			st = g_fileState;
+			gen = g_fileStateGen.load(std::memory_order_relaxed);
 		}
 		GValue     arg(st.c_str());
 		const bool ok = HudInvoke("hzSetFileState", nullptr, &arg, 1);
@@ -1711,11 +1829,14 @@ namespace HZ
 			REX::INFO("files: hzSetFileState {}", ok ? "OK" : "FAILED (HUD gfx older than 0.37?)");
 			g_fileStateLogged = true;
 		}
+		return ok ? gen : 0;
 	}
 
 	// Purpose: UI-thread only. Takes a file action from the HUD and
-	// returns the last job-thread reply. No disk. Author: Moragar.
-	// Last modified: 2026-10-28.
+	// returns the last job-thread reply. After save/delete, push the
+	// post-write scan this tick so the PRESET dropdown rebuilds while
+	// F11 is still open. No disk. Author: Moragar.
+	// Last modified: 2026-11-27.
 	void PollFileAction()
 	{
 		GValue a;
@@ -1734,6 +1855,11 @@ namespace HZ
 				reply = std::move(g_fileReply);
 		}
 		if (reply.empty()) return;
+		if (reply.compare(0, 5, "save|") == 0 || reply.compare(0, 7, "delete|") == 0) {
+			const auto pushed = PushFileState();
+			if (pushed)
+				g_f11PushedGen.store(pushed, std::memory_order_relaxed);
+		}
 		GValue arg(reply.c_str());
 		HudInvoke("hzFileActionDone", nullptr, &arg, 1);
 		g_fileStateWant.store(true);
@@ -1765,7 +1891,21 @@ namespace HZ
 			REX::INFO("settings {}", isOpen ? "opened" : "closed");
 			g_open.store(isOpen);
 			OnSettingsOpenChanged(isOpen);
-			if (isOpen) PushFileState();   // v0.37: presets / backup state for the F11 rows
+			if (isOpen) {
+				const auto pushed = PushFileState();   // v0.37: presets / backup state for the F11 rows
+				if (pushed)
+					g_f11PushedGen.store(pushed, std::memory_order_relaxed);
+			} else {
+				g_f11PushedGen.store(0, std::memory_order_relaxed);
+			}
+		}
+		if (isOpen) {
+			const auto gen = g_fileStateGen.load(std::memory_order_relaxed);
+			if (gen != 0 && gen != g_f11PushedGen.load(std::memory_order_relaxed)) {
+				const auto pushed = PushFileState();
+				if (pushed)
+					g_f11PushedGen.store(pushed, std::memory_order_relaxed);
+			}
 		}
 		g_swallow = isOpen;
 		if (isOpen) g_lastOpen = a_now;
@@ -1959,6 +2099,8 @@ namespace HZ
 
 	void ScanHlApply();   // 0.43.3.1, defined after HzAddrSlot
 	void ScanOlApply();   // 0.43.3.2, defined after ScanHlApply
+	void ScanReachApply();   // 0.43.5, defined after ScanOlApply
+	void ScanRecheck(RE::UI* a_ui, ULONGLONG a_now);   // 0.43.5, defined after ScanReachApply
 
 	void BannerPoll(ULONGLONG a_now)
 	{
@@ -1970,6 +2112,8 @@ namespace HZ
 		IniSavedPushMsg(ui);   // arch-fixes Fix 2: settings-saved signal (edge only)
 		ScanHlApply();         // 0.43.3.1: scanner highlight area (one atomic load and a compare unless it changed)
 		ScanOlApply();         // 0.43.3.2: scanner outline thickness (the same: one atomic load and a compare)
+		ScanReachApply();      // 0.43.5: scan reach (the same: one atomic load and a compare)
+		ScanRecheck(ui, a_now);   // 0.43.5: scanner open edge / 2 s while closed (skipped while open), only after a Horizon write
 		bool scan = g_banScanMod.load() == 1 && ui->IsMenuOpen("MonocleMenu");
 		for (auto m : { "LoadingMenu", "FaderMenu", "MainMenu", "PauseMenu" })
 			if (ui->IsMenuOpen(m)) scan = false;
@@ -2611,13 +2755,491 @@ namespace HZ
 		g_addrState.store(next, std::memory_order_release);
 	}
 
+	std::mutex                    g_l10nMu;
+	hzl10n::Table                 g_l10n;
+	std::string                   g_l10nOverrideHeld{"auto"};
+	std::string                   g_l10nGameHeld;
+	std::atomic<bool>             g_l10nReady{false};
+	std::atomic<bool>             g_l10nGameLatched{false};
+	std::atomic<bool>             g_l10nLiveCheck{false};
+	std::atomic<std::uint32_t>    g_l10nGen{0};
+	std::atomic<std::uint32_t>    g_l10nPushed{0};
+	std::atomic<bool>             g_l10nLogged{false};
+	// One-shot stamp for module movies. MenuMovieCreated only arms the
+	// root; the Invoke runs on that movie's own AdvanceFrame. Bits are
+	// 0 when idle so the hook is one relaxed load.
+	constexpr std::uint8_t        kL10nPendComms = 1;
+	constexpr std::uint8_t        kL10nPendDlg = 2;
+	constexpr std::uint8_t        kL10nPendScan = 4;
+	std::atomic<std::uint8_t>     g_l10nPendBits{0};
+	std::atomic<std::uint8_t>     g_l10nPendRetry{0};
+	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendComms{nullptr};
+	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendDlg{nullptr};
+	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendScan{nullptr};
+
+	// Purpose: Data/SFSE/Plugins next to HorizonUI.dll. No user-home path.
+	std::filesystem::path L10nDir()
+	{
+		HMODULE mod = nullptr;
+		if (!::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+		        reinterpret_cast<LPCWSTR>(&L10nDir), &mod) || !mod)
+			return {};
+		wchar_t path[MAX_PATH]{};
+		const DWORD n = ::GetModuleFileNameW(mod, path, MAX_PATH);
+		if (n == 0 || n >= MAX_PATH) return {};
+		return std::filesystem::path(path).parent_path() / L"HorizonUI" / L"Localization";
+	}
+
+	// Purpose: one in-memory read of the live sLanguage:General setting.
+	// Same INISettingCollection + versionlib + SEH pattern as the scanner
+	// highlight peek. Empty if the collection is not ready. Never retried
+	// (no polling). File-stack DetectGameLanguage is the fallback.
+	struct HzL10nLangIo
+	{
+		char buf[32];
+		int  ok;
+	};
+
+	static void HzL10nLangCall(HzL10nLangIo* a_io)
+	{
+		if (!a_io) return;
+		a_io->ok = 0;
+		a_io->buf[0] = '\0';
+		auto* col = RE::INISettingCollection::GetSingleton();
+		if (!col) return;
+		auto* s = col->GetSetting("sLanguage:General");
+		if (!s || s->GetType() != RE::Setting::Type::kString) return;
+		const auto view = s->GetString();
+		if (view.empty()) return;
+		const auto n = view.size() < 31 ? view.size() : 31;
+		std::memcpy(a_io->buf, view.data(), n);
+		a_io->buf[n] = '\0';
+		a_io->ok = 1;
+	}
+
+#if defined(_MSC_VER)
+	static int HzL10nLangSEH(HzL10nLangIo* a_io) noexcept
+	{
+		if (!a_io) return 0;
+		using Fn = void (*)(HzL10nLangIo*);
+		Fn fn = &HzL10nLangCall;
+		__try {
+			fn(a_io);
+			return 1;
+		} __except (EXCEPTION_EXECUTE_HANDLER) {
+			return 0;
+		}
+	}
+#else
+	static int HzL10nLangSEH(HzL10nLangIo* a_io) noexcept
+	{
+		if (!a_io) return 0;
+		try { HzL10nLangCall(a_io); return 1; } catch (...) { return 0; }
+	}
+#endif
+
+	static std::string L10nReadLiveSLanguage()
+	{
+		const auto id = RE::ID::INISettingCollection::Singleton.id();
+		if (id == 0) return {};
+		const int slot = HzAddrSlot(id);
+		if (hzaddr::AddrSlotRetry(slot) || hzaddr::AddrSlotMiss(slot)) return {};
+		HzL10nLangIo io{};
+		if (!HzL10nLangSEH(&io) || io.ok != 1 || io.buf[0] == '\0') return {};
+		return std::string(io.buf);
+	}
+
+	// Purpose: Starfield sLanguage once at init. Cached. Never polled.
+	// File stack only at plugin load: Starfield.ini, Starfield_<Steam lang>.ini
+	// from appmanifest_1716740.acf, Prefs, Custom last-wins. Steam ACF is the
+	// language when no INI sets sLanguage (German Steam writes Starfield_de.ini;
+	// Prefs/Custom stay empty). Live INISettingCollection sLanguage:General is
+	// NOT used here: at SFSE load it is the compile default "en", which hid
+	// Starfield_de.ini and showed ENGLISH while quest text was German.
+	// A later one-shot live read (after kPostDataLoad, on the job thread)
+	// may adopt a non-English engine value. Registry is unused. File I/O
+	// stays on the job thread. Author: Moragar. Last modified: 2026-11-27.
+	std::string L10nDetectGame()
+	{
+		if (g_l10nGameLatched.load(std::memory_order_acquire)) {
+			std::lock_guard lk(g_l10nMu);
+			return g_l10nGameHeld;
+		}
+		wchar_t exe[MAX_PATH]{};
+		GetModuleFileNameW(nullptr, exe, MAX_PATH);
+		const auto exeDir = std::filesystem::path(exe).parent_path();
+		std::string acf, gameIni, prefs, custom;
+		hzl10n::ReadUtf8File(exeDir / L"Starfield.ini", gameIni);
+		hzl10n::ReadUtf8File(exeDir.parent_path().parent_path() / L"appmanifest_1716740.acf", acf);
+		std::unordered_map<std::string, std::string> langIni;
+		const auto steam = hzl10n::MapCode(hzl10n::ParseSteamAcfLanguage(acf));
+		if (!steam.empty() && steam != "auto") {
+			const auto fn = hzl10n::LanguageIniName(steam);
+			std::string body;
+			if (hzl10n::ReadUtf8File(exeDir / fn, body)) langIni[fn] = std::move(body);
+		}
+		PWSTR docs = nullptr;
+		if (SUCCEEDED(::SHGetKnownFolderPath(FOLDERID_Documents, KF_FLAG_DONT_VERIFY, nullptr, &docs)) && docs) {
+			std::filesystem::path base(docs);
+			::CoTaskMemFree(docs);
+			base /= L"My Games";
+			base /= L"Starfield";
+			hzl10n::ReadUtf8File(base / L"StarfieldPrefs.ini", prefs);
+			hzl10n::ReadUtf8File(base / L"StarfieldCustom.ini", custom);
+		}
+		auto mapped = hzl10n::DetectGameLanguage(acf, gameIni, langIni, prefs, custom);
+		if (mapped.empty() || mapped == "auto") mapped = "en";
+		{
+			std::lock_guard lk(g_l10nMu);
+			g_l10nGameHeld = mapped;
+		}
+		g_l10nGameLatched.store(true, std::memory_order_release);
+		REX::INFO("l10n: game language {} (ini stack)", mapped);
+		return mapped;
+	}
+
+	// Purpose: one-shot after kPostDataLoad. Live sLanguage:General is trusted
+	// only when it is a non-English mapped code (the engine applied a language
+	// INI). Live "en" is the compile default and must not replace a German
+	// Steam/INI-stack result. JSON reload stays on the job thread.
+	// Inputs: flag from OnMessage. Outputs: maybe a table reload.
+	// Author: Moragar. Last modified: 2026-11-27.
+	void L10nAdoptLiveIfReady()
+	{
+		if (!g_l10nLiveCheck.exchange(false, std::memory_order_acq_rel)) return;
+		if (!g_l10nReady.load(std::memory_order_acquire)) return;
+		const auto live = L10nReadLiveSLanguage();
+		const auto mapped = hzl10n::MapCode(live);
+		if (mapped.empty() || mapped == "auto" || mapped == "en") return;
+		std::string held, ov;
+		{
+			std::lock_guard lk(g_l10nMu);
+			held = g_l10nGameHeld;
+			ov = g_l10nOverrideHeld;
+		}
+		if (mapped == held) return;
+		{
+			std::lock_guard lk(g_l10nMu);
+			g_l10nGameHeld = mapped;
+		}
+		REX::INFO("l10n: game language {} (sLanguage:General after data load; was {})", mapped, held);
+		try { L10nApply(ov == "auto" ? std::string() : ov, true); } catch (...) {}
+	}
+
+	std::string L10nReadOverride()
+	{
+		std::string text, v = "auto";
+		if (HZF::MergedText(FilesP(), text)) {
+			HZF::Doc d = HZF::Parse(text);
+			for (auto& sec : d.secs)
+				if (auto it = sec.kv.find("language"); it != sec.kv.end())
+					v = it->second.second;
+		}
+		auto m = hzl10n::MapCode(v);
+		return m.empty() ? std::string("auto") : m;
+	}
+
+	// Purpose: load or reload the Localization JSON on the job / load thread.
+	// File I/O only here. Never from PollScaleform. a_forceReload is for a
+	// Language= change after F11 OK. Inputs: optional override token.
+	// Outputs: cached table + generation bump. Author: Moragar.
+	// Last modified: 2026-11-27.
+	void L10nApply(const std::string& a_override, bool a_forceReload)
+	{
+		if (g_l10nReady.load(std::memory_order_acquire) && !a_forceReload) {
+			std::lock_guard lk(g_l10nMu);
+			if (a_override == g_l10nOverrideHeld) return;
+		}
+		const auto game = L10nDetectGame();
+		const auto dir = L10nDir();
+		auto table = hzl10n::Load(dir, a_override, game);
+		{
+			std::lock_guard lk(g_l10nMu);
+			g_l10n = std::move(table);
+			g_l10nOverrideHeld = a_override.empty() ? "auto" : a_override;
+		}
+		g_l10nReady.store(true, std::memory_order_release);
+		g_l10nGen.fetch_add(1, std::memory_order_acq_rel);
+		if (!g_l10nLogged.exchange(true, std::memory_order_acq_rel)) {
+			std::lock_guard lk(g_l10nMu);
+			REX::INFO("l10n: {}, {} keys", g_l10n.notice, g_l10n.count);
+		} else {
+			std::lock_guard lk(g_l10nMu);
+			REX::INFO("l10n reload: {}, {} keys", g_l10n.notice, g_l10n.count);
+		}
+	}
+
+	void L10nLoadOnce()
+	{
+		if (g_l10nReady.load(std::memory_order_acquire)) return;
+		L10nApply(L10nReadOverride(), false);
+	}
+
+	void L10nReloadIfLanguage(const std::string& a_v)
+	{
+		const auto ov = hzl10n::MapCode(a_v);
+		const auto want = ov.empty() ? std::string("auto") : ov;
+		if (g_l10nReady.load(std::memory_order_acquire)) {
+			std::lock_guard lk(g_l10nMu);
+			if (want == g_l10nOverrideHeld) return;
+		}
+		L10nApply(want, true);
+	}
+
+	// Purpose: one Scaleform Invoke of hzSetL10n per table generation (movie
+	// load or Language reload). Not on the 5s movie-build timer. No disk.
+	// Module movies (Favorites, HUDMessages, Dialogue, Scanner) get the same
+	// payload from PushL10nModules on reload, and from PushL10nForMenu on open.
+	// Inputs: HUD AdvanceFrame / F11 key. Outputs: one payload string.
+	// Author: Moragar. Last modified: 2026-11-27.
+	void PushL10n()
+	{
+		if (!g_l10nReady.load(std::memory_order_acquire)) return;
+		const auto gen = g_l10nGen.load(std::memory_order_acquire);
+		if (gen == 0 || gen == g_l10nPushed.load(std::memory_order_acquire)) return;
+		auto ui = RE::UI::GetSingleton();
+		if (!ui) return;
+		auto menu = MenuLive(ui, "HUDMenu", "hzSetL10n");
+		if (!menu) return;
+		if (!menu->menuObj.HasMember("hzSetL10n")) {
+			g_l10nPushed.store(gen, std::memory_order_release);
+			return;
+		}
+		std::string payload;
+		{
+			std::lock_guard lk(g_l10nMu);
+			payload = g_l10n.payload;
+		}
+		if (payload.empty()) {
+			g_l10nPushed.store(gen, std::memory_order_release);
+			return;
+		}
+		GValue arg(payload.c_str());
+		if (!menu->menuObj.Invoke("hzSetL10n", nullptr, &arg, 1)) return;
+		g_l10nPushed.store(gen, std::memory_order_release);
+		try { PushL10nModules(); } catch (...) {}
+	}
+
+	// Purpose: push the cached l10n payload to one live Scaleform menu. Called
+	// from PushL10nFavorites (Favorites AdvanceFrame already runs). Comms /
+	// Dialogue / Scanner use ArmL10nPend instead of this path. Not on a timer.
+	// Inputs: menu name and public SetL10n function. Outputs: one Invoke.
+	// Author: Moragar. Last modified: 2026-11-27.
+	void PushL10nNamed(const char* a_menu, const char* a_fn)
+	{
+		if (!a_menu || !a_fn) return;
+		if (!g_l10nReady.load(std::memory_order_acquire)) return;
+		auto ui = RE::UI::GetSingleton();
+		if (!ui) return;
+		auto menu = MenuLive(ui, a_menu, a_fn);
+		if (!menu || !menu->menuObj.HasMember(a_fn)) return;
+		std::string payload;
+		{
+			std::lock_guard lk(g_l10nMu);
+			payload = g_l10n.payload;
+		}
+		if (payload.empty()) return;
+		GValue arg(payload.c_str());
+		menu->menuObj.Invoke(a_fn, nullptr, &arg, 1);
+	}
+
+	// Purpose: push the same l10n payload to FavoritesMenu.hzqSetL10n when that
+	// movie is live. Called from PushL10n (language reload) and from
+	// QmOnFavoritesMovie (menu open). Not on a timer. No disk.
+	// Author: Moragar. Last modified: 2026-11-27.
+	void PushL10nFavorites()
+	{
+		PushL10nNamed("FavoritesMenu", "hzqSetL10n");
+	}
+
+	// Purpose: arm a one-shot l10n Invoke for a module movie. The stamp
+	// runs on that movie's own AdvanceFrame (PushL10nOnAdvance), never
+	// from MenuMovieCreated. Inputs: bit, slot, live root. Outputs: pending.
+	// Author: Moragar. Last modified: 2026-11-27.
+	void ArmL10nPend(std::uint8_t a_bit,
+		std::atomic<RE::Scaleform::GFx::ASMovieRootBase*>& a_slot,
+		RE::Scaleform::GFx::ASMovieRootBase* a_root)
+	{
+		if (!a_root || !a_bit) return;
+		a_slot.store(a_root, std::memory_order_release);
+		g_l10nPendRetry.fetch_and(static_cast<std::uint8_t>(~a_bit), std::memory_order_acq_rel);
+		g_l10nPendBits.fetch_or(a_bit, std::memory_order_acq_rel);
+	}
+
+	// Purpose: drop a pending module l10n stamp. Used on menu close and
+	// after a successful Invoke. Inputs: bit and slot. Outputs: idle bit
+	// for that movie. Author: Moragar. Last modified: 2026-11-28.
+	void ClearL10nPend(std::uint8_t a_bit,
+		std::atomic<RE::Scaleform::GFx::ASMovieRootBase*>& a_slot)
+	{
+		if (!a_bit) return;
+		a_slot.store(nullptr, std::memory_order_release);
+		g_l10nPendBits.fetch_and(static_cast<std::uint8_t>(~a_bit), std::memory_order_acq_rel);
+		g_l10nPendRetry.fetch_and(static_cast<std::uint8_t>(~a_bit), std::memory_order_acq_rel);
+	}
+
+	// Purpose: if a comms / dialogue / scanner movie closed before its
+	// first AdvanceFrame, drop the pending stamp so every other movie's
+	// AdvanceFrame is one relaxed load again. Inputs: closed menu name.
+	// Outputs: cleared bit/slot or no-op. Event-driven, not a poll.
+	// Author: Moragar. Last modified: 2026-11-28.
+	void ClearL10nPendClosed(const RE::BSFixedString& a_name)
+	{
+		if (a_name == "HUDMessagesMenu")
+			ClearL10nPend(kL10nPendComms, g_l10nPendComms);
+		else if (a_name == "DialogueMenu")
+			ClearL10nPend(kL10nPendDlg, g_l10nPendDlg);
+		else if (a_name == "MonocleMenu")
+			ClearL10nPend(kL10nPendScan, g_l10nPendScan);
+	}
+
+	// Purpose: HasMember miss / failed Invoke may retry once on the next
+	// AdvanceFrame of this movie. A second miss consumes so the bit cannot
+	// stick as a poll. Inputs: bit, slot, this root. Outputs: re-armed or idle.
+	// Author: Moragar. Last modified: 2026-11-28.
+	void L10nPendRetryOnce(std::uint8_t a_bit,
+		std::atomic<RE::Scaleform::GFx::ASMovieRootBase*>& a_slot,
+		RE::Scaleform::GFx::ASMovieRootBase* a_this)
+	{
+		const auto retried = g_l10nPendRetry.load(std::memory_order_relaxed);
+		if (retried & a_bit) {
+			ClearL10nPend(a_bit, a_slot);
+			return;
+		}
+		g_l10nPendRetry.fetch_or(a_bit, std::memory_order_acq_rel);
+		a_slot.store(a_this, std::memory_order_release);
+	}
+
+	// Purpose: if that menu is open, arm its next AdvanceFrame to stamp
+	// the cached table. Used on language reload while the movie is live.
+	// Inputs: menu name, bit, slot. Outputs: pending or no-op. No Invoke.
+	// Author: Moragar. Last modified: 2026-11-27.
+	void ArmL10nPendOpen(const char* a_menu, std::uint8_t a_bit,
+		std::atomic<RE::Scaleform::GFx::ASMovieRootBase*>& a_slot)
+	{
+		if (!a_menu) return;
+		auto ui = RE::UI::GetSingleton();
+		if (!ui || !ui->IsMenuOpen(a_menu)) return;
+		auto menu = ui->GetMenu(a_menu);
+		if (!menu || !menu->uiMovie || !menu->uiMovie->asMovieRoot) return;
+		ArmL10nPend(a_bit, a_slot, menu->uiMovie->asMovieRoot.get());
+	}
+
+	// Purpose: one Invoke of a module SetL10n on that movie's AdvanceFrame.
+	// Claims the slot first so a nested advance cannot re-enter. Consumes
+	// the bit only after a successful Invoke. A HasMember miss (function
+	// not on menuObj yet) re-arms for one more AdvanceFrame of this movie,
+	// then gives up. Closed / ABA movies consume so idle stays one load.
+	// Inputs: advancing root, slot, menu name, function.
+	// Outputs: at most one Invoke per call, at most one retry. No disk, no timer.
+	// Author: Moragar. Last modified: 2026-11-28.
+	void PushL10nPendOne(RE::Scaleform::GFx::ASMovieRootBase* a_this,
+		std::uint8_t a_bit,
+		std::atomic<RE::Scaleform::GFx::ASMovieRootBase*>& a_slot,
+		const char* a_menu, const char* a_fn)
+	{
+		auto want = a_slot.load(std::memory_order_acquire);
+		if (!a_this || a_this != want) return;
+		a_slot.store(nullptr, std::memory_order_release);
+		if (!g_l10nReady.load(std::memory_order_acquire) || !a_menu || !a_fn) {
+			ClearL10nPend(a_bit, a_slot);
+			return;
+		}
+		auto ui = RE::UI::GetSingleton();
+		if (!ui || !ui->IsMenuOpen(a_menu)) {
+			ClearL10nPend(a_bit, a_slot);
+			return;
+		}
+		auto menu = ui->GetMenu(a_menu);
+		if (!menu || !menu->uiMovie || menu->uiMovie->asMovieRoot.get() != a_this) {
+			ClearL10nPend(a_bit, a_slot);
+			return;
+		}
+		if (!menu->menuObj.IsObject() || !menu->menuObj.HasMember(a_fn)) {
+			L10nPendRetryOnce(a_bit, a_slot, a_this);
+			return;
+		}
+		std::string payload;
+		{
+			std::lock_guard lk(g_l10nMu);
+			payload = g_l10n.payload;
+		}
+		if (payload.empty()) {
+			ClearL10nPend(a_bit, a_slot);
+			return;
+		}
+		GValue arg(payload.c_str());
+		bool ok = false;
+		try {
+			ok = menu->menuObj.Invoke(a_fn, nullptr, &arg, 1);
+		} catch (...) {
+			ClearL10nPend(a_bit, a_slot);
+			return;
+		}
+		if (ok) {
+			ClearL10nPend(a_bit, a_slot);
+			return;
+		}
+		L10nPendRetryOnce(a_bit, a_slot, a_this);
+	}
+
+	// Purpose: consume a pending module l10n stamp after that movie's
+	// AdvanceFrame original has returned. One relaxed load when idle.
+	// Inputs: the advancing root. Outputs: at most one Invoke per movie.
+	// Author: Moragar. Last modified: 2026-11-27.
+	void PushL10nOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this)
+	{
+		if (!a_this) return;
+		if (g_l10nPendBits.load(std::memory_order_relaxed) == 0) return;
+		try { PushL10nPendOne(a_this, kL10nPendComms, g_l10nPendComms, "HUDMessagesMenu", "hzcSetL10n"); } catch (...) {}
+		try { PushL10nPendOne(a_this, kL10nPendDlg, g_l10nPendDlg, "DialogueMenu", "hzdSetL10n"); } catch (...) {}
+		try { PushL10nPendOne(a_this, kL10nPendScan, g_l10nPendScan, "MonocleMenu", "hzsSetL10n"); } catch (...) {}
+	}
+
+	// Purpose: push the cached table to every Horizon module movie that is
+	// live. Favorites uses MenuLive (its AdvanceFrame already runs). Comms,
+	// Dialogue, and Scanner arm a one-shot stamp on their own next
+	// AdvanceFrame. Called from PushL10n after the HUD payload lands.
+	// Movies that open later get the same arm from PushL10nForMenu.
+	// Not on a timer. No disk.
+	// Author: Moragar. Last modified: 2026-11-27.
+	void PushL10nModules()
+	{
+		try { PushL10nNamed("FavoritesMenu", "hzqSetL10n"); } catch (...) {}
+		try { ArmL10nPendOpen("HUDMessagesMenu", kL10nPendComms, g_l10nPendComms); } catch (...) {}
+		try { ArmL10nPendOpen("DialogueMenu", kL10nPendDlg, g_l10nPendDlg); } catch (...) {}
+		try { ArmL10nPendOpen("MonocleMenu", kL10nPendScan, g_l10nPendScan); } catch (...) {}
+	}
+
+	// Purpose: remember a module movie at MenuMovieCreated so its first
+	// real AdvanceFrame can stamp hzs/hzc/hzd SetL10n. Must not Invoke
+	// here: MenuMovieCreated is not inside AdvanceFrame, and a create-time
+	// Invoke of hzsSetL10n CTDs Scaleform (write to 0x7 in the game).
+	// Inputs: the created IMenu. Outputs: pending root. No Invoke, no disk.
+	// Author: Moragar. Last modified: 2026-11-27.
+	void PushL10nForMenu(RE::IMenu* a_menu)
+	{
+		if (!a_menu) return;
+		if (!g_l10nReady.load(std::memory_order_acquire)) return;
+		if (!a_menu->uiMovie || !a_menu->uiMovie->asMovieRoot) return;
+		auto* root = a_menu->uiMovie->asMovieRoot.get();
+		if (a_menu->menuName == "HUDMessagesMenu")
+			ArmL10nPend(kL10nPendComms, g_l10nPendComms, root);
+		else if (a_menu->menuName == "DialogueMenu")
+			ArmL10nPend(kL10nPendDlg, g_l10nPendDlg, root);
+		else if (a_menu->menuName == "MonocleMenu")
+			ArmL10nPend(kL10nPendScan, g_l10nPendScan, root);
+	}
+
 	// Purpose: job / load thread preload of versionlib and the DLL file
 	// version. The UI thread never calls this. Inputs: none. Outputs:
-	// ready flags. Author: Moragar. Last modified: 2026-10-28.
+	// ready flags. Author: Moragar. Last modified: 2026-11-27.
 	void FilesJobPreload()
 	{
 		HzAddrLoad();
 		PreloadDllFileVersion();
+		L10nLoadOnce();
+		try { L10nAdoptLiveIfReady(); } catch (...) {}
 	}
 
 	static int HzAddrSlot(std::uint64_t a_id)
@@ -2795,12 +3417,19 @@ namespace HZ
 	// the HUDMessagesMenu advance (100 ms gate). Steady state: one atomic load and one int compare. No Scaleform, no
 	// GFx value, no file. The INISettingCollection singleton id is checked in the versionlib table first (a missing id
 	// would end the process inside REL); the lookups are null-checked and run under SEH. The setting lookup walks the
-	// game's INI list once per change. Vanilla at start writes nothing. The game's own values are read once, right
-	// before the first write, and written back on a later Vanilla. A missing id or setting is logged once and the
-	// change is dropped (no retry until the position changes again). Author: Moragar. Last modified: 2026-11-18.
-	int             g_scanHlApplied = hzscanhl::kVanilla;   // UI thread only
-	hzscanhl::Orig  g_scanHlOrig;                           // UI thread only
+	// game's INI list once per change. Vanilla writes nothing (the game, StarfieldCustom.ini or another
+	// highlight-radius mod stays). Going back to Vanilla restores the values captured before Horizon's first write
+	// this session. Writes run only while the Scanner module is installed (modules\scanner.marker). Never on scanner
+	// open or every frame. A missing id or setting is logged once and the change is dropped (no retry until the
+	// position changes again). Author: Moragar. Last modified: 2026-11-27.
+	hzscanhl::State g_scanHl;                                // UI thread only: applied, yield/reapply guard, captured base, last write (hz_scan_hl.h)
 	bool            g_scanHlMissLogged = false;             // UI thread only
+	// 0.43.5: the load peek and the one-line logs
+	bool            g_scanHlPeeked = false;                 // UI thread only: the read-only load line was done
+	bool            g_scanHlPeekOk = false;
+	float           g_scanHlPeekDot = 0.0f, g_scanHlPeekDecal = 0.0f;
+	bool            g_scanHlReLogged = false;               // UI thread only: "reapplied" is logged once per session
+	bool            g_scanHlVanChgLogged = false;           // UI thread only: "changed after load" (Vanilla) once per session
 
 	struct HzScanHlRaw
 	{
@@ -2834,9 +3463,17 @@ namespace HZ
 		a_io->ok = -1;
 		auto* col = RE::INISettingCollection::GetSingleton();
 		if (!col) return;
-		auto* sd = HzScanHlFind(col, hzscanhl::kKeyDot);
-		auto* sr = HzScanHlFind(col, hzscanhl::kKeyDecal);
-		auto* sf = HzScanHlFind(col, hzscanhl::kKeyFall);
+		// 0.43.5: the three settings are static game objects, looked up once per session (a miss is not searched again)
+		static RE::Setting* s_sd = nullptr;
+		static RE::Setting* s_sr = nullptr;
+		static RE::Setting* s_sf = nullptr;
+		static bool s_sdLooked = false, s_srLooked = false, s_sfLooked = false;
+		if (!s_sdLooked) { s_sd = HzScanHlFind(col, hzscanhl::kKeyDot); s_sdLooked = true; }
+		if (!s_srLooked) { s_sr = HzScanHlFind(col, hzscanhl::kKeyDecal); s_srLooked = true; }
+		if (!s_sfLooked) { s_sf = HzScanHlFind(col, hzscanhl::kKeyFall); s_sfLooked = true; }
+		auto* sd = s_sd;
+		auto* sr = s_sr;
+		auto* sf = s_sf;
 		a_io->dotFound = sd ? 1 : 0;
 		a_io->decalFound = sr ? 1 : 0;
 		a_io->fallFound = sf ? 1 : 0;
@@ -2872,26 +3509,36 @@ namespace HZ
 	}
 #endif
 
+	static void ScanHlPeekOnce();   // 0.43.5, below
+
 	void ScanHlApply()
 	{
-		const int want = g_scanHlWant.load(std::memory_order_acquire);
-		if (want == g_scanHlApplied) return;
-		const auto plan = hzscanhl::Next(want, g_scanHlApplied, g_scanHlOrig);
-		if (plan.act == hzscanhl::Act::None) { g_scanHlApplied = want; return; }
+		if (!g_scanHlPeeked) ScanHlPeekOnce();   // 0.43.5: one read-only line at load (then a bool test)
+		int want = g_scanHlWant.load(std::memory_order_acquire);
+		// Scanner module off: do not write. A leftover ScanHighlightArea=2 in the user ini used to apply Full screen
+		// (0.45 / 4.0 / fade 1.0) even with the movies uninstalled. If this session already wrote, restore once.
+		if (g_banScanMod.load(std::memory_order_acquire) != 1) {
+			if (!g_scanHl.wrote.on) return;
+			want = hzscanhl::kVanilla;
+		}
+		if (hzscanhl::Settled(g_scanHl, want)) return;   // 0.43.5: a yield is cleared by any other pick, then 'no change' is decided
+		const auto plan = hzscanhl::Next(want, g_scanHl.applied, g_scanHl.orig);
+		if (plan.act == hzscanhl::Act::None) { g_scanHl.applied = want; return; }
 		const auto id = RE::ID::INISettingCollection::Singleton.id();
 		const int slot = id != 0 ? HzAddrSlot(id) : -1;
 		if (hzaddr::AddrSlotRetry(slot)) return;   // versionlib not read yet (job thread): the next poll tries again
-		g_scanHlApplied = want;                    // one attempt per change: a miss is not retried every poll
+		g_scanHl.applied = want;                    // one attempt per change: a miss is not retried every poll
 		if (hzaddr::AddrSlotMiss(slot)) {
 			if (!g_scanHlMissLogged) { REX::WARN("scanner highlight: INISettingCollection id {} missing, left to the game", id); g_scanHlMissLogged = true; }
 			return;
 		}
 		const bool restore = plan.act == hzscanhl::Act::Restore;
+		const bool vanilla = want == hzscanhl::kVanilla;
 		HzScanHlRaw io{};
-		io.capture = g_scanHlOrig.have ? 0 : 1;
-		io.writeDot = restore ? (g_scanHlOrig.dotOk ? 1 : 0) : 1;
-		io.writeDecal = restore ? (g_scanHlOrig.decalOk ? 1 : 0) : 1;
-		io.writeFall = plan.wFall ? 1 : 0;   // a restore / Horizon dot sets wFall only for a captured fade
+		io.capture = g_scanHl.orig.have ? 0 : 1;
+		io.writeDot = restore ? (g_scanHl.orig.dotOk ? 1 : 0) : 1;
+		io.writeDecal = restore ? (g_scanHl.orig.decalOk ? 1 : 0) : 1;
+		io.writeFall = plan.wFall ? 1 : 0;   // Vanilla restore writes a captured fade; Small / Large / Wide only a captured fade
 		io.dot = plan.dot;
 		io.decal = plan.decal;
 		io.fall = plan.fall;
@@ -2901,13 +3548,13 @@ namespace HZ
 			return;
 		}
 		if (io.capture) {
-			g_scanHlOrig.have = true;
-			g_scanHlOrig.dotOk = io.dotFound != 0;
-			g_scanHlOrig.decalOk = io.decalFound != 0;
-			g_scanHlOrig.fallOk = io.fallFound != 0;
-			g_scanHlOrig.dot = io.dotWas;
-			g_scanHlOrig.decal = io.decalWas;
-			g_scanHlOrig.fall = io.fallWas;
+			g_scanHl.orig.have = true;
+			g_scanHl.orig.dotOk = io.dotFound != 0;
+			g_scanHl.orig.decalOk = io.decalFound != 0;
+			g_scanHl.orig.fallOk = io.fallFound != 0;
+			g_scanHl.orig.dot = io.dotWas;
+			g_scanHl.orig.decal = io.decalWas;
+			g_scanHl.orig.fall = io.fallWas;
 		}
 		if ((!io.dotFound || !io.decalFound) && !g_scanHlMissLogged) {
 			REX::WARN("scanner highlight: {} not found, only the other setting is set", io.dotFound ? hzscanhl::kKeyDecal : hzscanhl::kKeyDot);
@@ -2917,18 +3564,114 @@ namespace HZ
 			REX::WARN("scanner highlight: {} not found, the outline fade is left to the game", hzscanhl::kKeyFall);
 			g_scanHlMissLogged = true;
 		}
+		// 0.43.5: remember what is in the game now. Vanilla is a passthrough (no recheck write; never rewritten on scanner open).
+		g_scanHl.wrote.on = !restore && !vanilla && io.dotFound != 0;
+		g_scanHl.wrote.dot = plan.dot;
+		g_scanHl.wrote.decal = plan.decal;
+		g_scanHl.wrote.wFall = plan.wFall && io.fallFound != 0;
+		g_scanHl.wrote.fall = plan.fall;
 		if (plan.wFall) REX::INFO("scanner highlight: {} ({} / {} / fade {})", hzscanhl::Name(want), plan.dot, plan.decal, plan.fall);
 		else REX::INFO("scanner highlight: {} ({} / {})", hzscanhl::Name(want), plan.dot, plan.decal);
 	}
 
+	// ---- 0.43.5: read-only peek and recheck for ScanHighlightArea ----
+	// Purpose: (1) once at load, read the game's three values and log them (no write), flagging an INI tweak or another
+	// mod that already widens the scanner, so a "Vanilla looks like Max" report can be answered from the log; (2) after
+	// a Horizon write, read the values back on the scanner open edge and every 2 s while the scanner is closed, and write
+	// them again when something else changed them (another mod's setini, a bat file, the console), logged once per
+	// session. Vanilla never writes from this path (passthrough; ScanHlApply only restores after another level).
+	// UI thread only. Same id check and SEH as ScanHlApply (HzScanHlCall with no write = a read). Author: Moragar.
+	// Last modified: 2026-11-27.
+	static bool HzScanHlRead(HzScanHlRaw& a_io)
+	{
+		const auto id = RE::ID::INISettingCollection::Singleton.id();
+		const int slot = id != 0 ? HzAddrSlot(id) : -1;
+		if (hzaddr::AddrSlotRetry(slot) || hzaddr::AddrSlotMiss(slot)) return false;
+		a_io = HzScanHlRaw{};
+		a_io.capture = 1;   // read only: every write flag stays 0
+		const int ran = HzScanHlSEH(&a_io);
+		return ran && a_io.ok == 1 && (a_io.dotFound || a_io.decalFound);
+	}
+
+	static void ScanHlPeekOnce()
+	{
+		const auto id = RE::ID::INISettingCollection::Singleton.id();
+		const int slot = id != 0 ? HzAddrSlot(id) : -1;
+		if (hzaddr::AddrSlotRetry(slot)) return;   // versionlib not read yet: the next poll tries again
+		g_scanHlPeeked = true;
+		HzScanHlRaw io{};
+		if (!HzScanHlRead(io)) return;   // a miss is logged by ScanHlApply when a level is picked
+		g_scanHlPeekOk = true;
+		g_scanHlPeekDot = io.dotWas;
+		g_scanHlPeekDecal = io.decalWas;
+		const bool wide = hzscanhl::WidenedByOther(io.dotFound != 0, io.dotWas, io.decalFound != 0, io.decalWas);
+		REX::INFO("scanner highlight: game values at load {} / {} / fade {}{}", io.dotWas, io.decalWas, io.fallWas,
+			wide ? " - your INI or another mod already widens the scanner (VANILLA leaves those values)" : "");
+	}
+
+	ULONGLONG g_scanReNext = 0;      // UI thread only: the next closed-scanner recheck
+	void ScanReachRecheck();         // 0.43.5, defined after ScanReachApply
+
+	static void ScanHlRecheck(bool a_openEdge)
+	{
+		if (!g_scanHl.wrote.on) {
+			// Vanilla (or nothing written yet): never write here; one line if the game's values changed after load
+			if (!a_openEdge || g_scanHlVanChgLogged || !g_scanHlPeekOk) return;
+			g_scanHlVanChgLogged = true;
+			HzScanHlRaw io{};
+			if (!HzScanHlRead(io)) return;
+			if (hzscanhl::Drifted(io.dotWas, g_scanHlPeekDot) || hzscanhl::Drifted(io.decalWas, g_scanHlPeekDecal))
+				REX::INFO("scanner highlight: Vanilla, the game's values changed after load (now {} / {}) - another mod or the console", io.dotWas, io.decalWas);
+			return;
+		}
+		HzScanHlRaw io{};
+		if (!HzScanHlRead(io)) return;
+		hzscanhl::Now now;
+		now.dotFound = io.dotFound != 0; now.decalFound = io.decalFound != 0; now.fallFound = io.fallFound != 0;
+		now.dot = io.dotWas; now.decal = io.decalWas; now.fall = io.fallWas;
+		const int was = g_scanHl.applied;   // Recheck on a yield updates the state; the log needs the name from before
+		const auto p = hzscanhl::Recheck(g_scanHl, now);   // None / Reapply (up to 3 per pick) / Yield; Yield bookkeeping is in the header
+		if (p.re == hzscanhl::Re::None) return;
+		HzScanHlRaw w{};
+		if (p.re == hzscanhl::Re::Reapply) {
+			w.writeDot = p.writeDot ? 1 : 0;
+			w.writeDecal = p.writeDecal ? 1 : 0;
+			w.writeFall = p.writeFall ? 1 : 0;
+			w.dot = p.dot;
+			w.decal = p.decal;
+			w.fall = p.fall;
+			const int ran = HzScanHlSEH(&w);
+			if (!ran || w.ok != 1) return;
+			if (!g_scanHlReLogged) {
+				g_scanHlReLogged = true;
+				REX::INFO("scanner highlight: reapplied {} (another mod or the console changed it to {} / {})",
+					hzscanhl::Name(was), now.dot, now.decal);
+			}
+			return;
+		}
+		// Yield: Recheck already gave back only the settings that still hold Horizon's value, forgot the base and
+		// stopped managing until the player picks another HIGHLIGHT AREA. Write exactly that plan.
+		if (p.writeDot || p.writeDecal || p.writeFall) {
+			w.writeDot = p.writeDot ? 1 : 0;
+			w.writeDecal = p.writeDecal ? 1 : 0;
+			w.writeFall = p.writeFall ? 1 : 0;
+			w.dot = p.dot;
+			w.decal = p.decal;
+			w.fall = p.fall;
+			HzScanHlSEH(&w);
+		}
+		REX::INFO("scanner highlight: {} was changed again by another mod, a startup bat, the console or a data reload (now {} / {}); Horizon put back only the values it set and leaves the highlight area alone until you pick a new HIGHLIGHT AREA",
+			hzscanhl::Name(was), now.dot, now.decal);
+	}
+
 	// ---- 0.43.3.2: [Scanner] ScanOutlineThickness (src/hz_scan_ol.h) ----
-	// Purpose: write the ten [Monocle] fHighlightScannableOutlineThickness* game settings, only when the wanted position
+	// Purpose: write the eleven [Monocle] fHighlightScannableOutlineThickness* game settings, only when the wanted position
 	// changed: at load and after a settings save / apply (LoadIni stores g_scanOlWant), exactly like ScanHlApply. UI
 	// thread only: called from BannerPoll right after ScanHlApply (100 ms gate). Steady state: one atomic load and one
 	// int compare. No Scaleform, no GFx value, no file. Same id check (INISettingCollection singleton) and SEH; each
 	// lookup is null and type (float) checked; a setting that is not found is neither read nor written. The game's own
 	// values are read once, right before the first write; Thick / Thicker scale those; Vanilla writes them back. The
-	// log line says how many of the ten were found (a missing one shows up there). Author: Moragar. Last modified: 2026-11-18.
+	// log line says how many of the eleven were found (a missing one shows up there). Author: Moragar. Last modified: 2026-11-18.
 	int             g_scanOlApplied = hzscanol::kVanilla;   // UI thread only
 	hzscanol::Orig  g_scanOlOrig;                           // UI thread only
 	bool            g_scanOlMissLogged = false;             // UI thread only
@@ -3025,6 +3768,181 @@ namespace HZ
 			return;
 		}
 		REX::INFO("scanner outline: {} (x{}, {} of {} settings found)", hzscanol::Name(want), restore ? 1.0f : hzscanol::Mul(want), nFound, hzscanol::kN);
+	}
+
+	// ---- 0.43.5: [Scanner] ScanReach (src/hz_scan_reach.h) ----
+	// Purpose: write the two hand scanner range game settings (GMSTs fHandScannerBaseRange = highlight distance,
+	// fHandScannerScanRange = scan distance) as x2 / x3 / x5 of the game's values, only when the wanted position changed:
+	// at load and after a settings save / apply (LoadIni stores g_scanReachWant), like ScanOlApply. This changes gameplay;
+	// Vanilla (the default) writes nothing. fHandScannerScanRangeSkillMult (Surveying) is never touched. The game's values
+	// (Starfield.esm, or a range mod that loaded first) are read right before the first write and multiplied; Vanilla
+	// writes them back only where the game still holds Horizon's value. If something else changes a value after Horizon
+	// wrote it, ScanReachRecheck yields: one log line, nothing is written back, and Horizon leaves the reach alone until
+	// the player picks another SCAN REACH (then the values in the game at that moment are the new base). UI thread only:
+	// BannerPoll, 100 ms gate; steady state one atomic load and an int compare. The GameSettingCollection singleton and
+	// GetSetting ids are checked in versionlib first (as the GMST text reader does), and the calls run under SEH.
+	// Author: Moragar. Last modified: 2026-11-23.
+	hzscanreach::State  g_scanReach;                                  // UI thread only: applied, yield position, base values, what Horizon wrote (hz_scan_reach.h)
+	bool                g_scanReachMissLogged = false;                // UI thread only
+
+	struct HzScanReachRaw
+	{
+		int   write[hzscanreach::kN];  // 1 = write val[i] (only for a setting found)
+		float val[hzscanreach::kN];
+		int   ok;                      // out: 1 ran, -1 no collection
+		int   found[hzscanreach::kN];  // out: the setting exists as a float
+		float was[hzscanreach::kN];    // out: the value before any write
+	};
+
+	static void HzScanReachCall(HzScanReachRaw* a_io)
+	{
+		if (!a_io) return;
+		a_io->ok = -1;
+		auto* col = RE::GameSettingCollection::GetSingleton();
+		if (!col) return;
+		static RE::Setting* s_set[hzscanreach::kN] = {};   // static game objects: looked up once per session
+		static bool s_looked[hzscanreach::kN] = {};        // a miss is not searched again
+		for (int i = 0; i < hzscanreach::kN; ++i) {
+			if (!s_looked[i]) {
+				auto* f = col->GetSetting(hzscanreach::kKeys[i]);
+				if (f && f->GetType() == RE::Setting::Type::kFloat) s_set[i] = f;
+				s_looked[i] = true;
+			}
+			auto* s = s_set[i];
+			a_io->found[i] = s ? 1 : 0;
+			if (!s) continue;
+			a_io->was[i] = s->GetFloat();
+			if (!a_io->write[i]) continue;
+			s->SetFloat(a_io->val[i]);
+		}
+		a_io->ok = 1;
+	}
+
+#if defined(_MSC_VER)
+	static int HzScanReachSEH(HzScanReachRaw* a_io) noexcept
+	{
+		if (!a_io) return 0;
+		using Fn = void (*)(HzScanReachRaw*);
+		Fn fn = &HzScanReachCall;
+		__try {
+			fn(a_io);
+			return 1;
+		} __except (EXCEPTION_EXECUTE_HANDLER) {
+			return 0;
+		}
+	}
+#else
+	static int HzScanReachSEH(HzScanReachRaw* a_io) noexcept
+	{
+		if (!a_io) return 0;
+		try { HzScanReachCall(a_io); return 1; } catch (...) { return 0; }
+	}
+#endif
+
+	// 1 ids ready, 0 versionlib not read yet (try again), -1 missing (logged once)
+	static int HzScanReachIds()
+	{
+		const auto sid = RE::ID::GameSettingCollection::Singleton.id();
+		const auto gid = RE::ID::GameSettingCollection::GetSetting.id();
+		if (sid == 0 || gid == 0) return -1;
+		const int ss = HzAddrSlot(sid);
+		const int gs = HzAddrSlot(gid);
+		if (hzaddr::AddrSlotRetry(ss) || hzaddr::AddrSlotRetry(gs)) return 0;
+		if (hzaddr::AddrSlotMiss(ss) || hzaddr::AddrSlotMiss(gs)) return -1;
+		return 1;
+	}
+
+	// read the two current values (no write); false when the call did not run
+	static bool HzScanReachRead(float a_cur[hzscanreach::kN], bool a_found[hzscanreach::kN])
+	{
+		HzScanReachRaw io{};
+		const int ran = HzScanReachSEH(&io);
+		if (!ran || io.ok != 1) return false;
+		for (int i = 0; i < hzscanreach::kN; ++i) { a_cur[i] = io.was[i]; a_found[i] = io.found[i] != 0; }
+		return true;
+	}
+
+	// write what hzscanreach::Pick / Recheck planned (exactly that, nothing else)
+	static bool HzScanReachWrite(const hzscanreach::Plan& a_p)
+	{
+		HzScanReachRaw io{};
+		bool any = false;
+		for (int i = 0; i < hzscanreach::kN; ++i) { io.write[i] = a_p.w[i] ? 1 : 0; io.val[i] = a_p.val[i]; any = any || a_p.w[i]; }
+		if (!any) return true;
+		const int ran = HzScanReachSEH(&io);
+		return ran && io.ok == 1;
+	}
+
+	void ScanReachApply()
+	{
+		const int want = g_scanReachWant.load(std::memory_order_acquire);
+		if (hzscanreach::Settled(g_scanReach, want)) return;   // steady state: one atomic load and a compare. A yield is cleared by any other pick, then 'no change' is decided
+		const int ids = HzScanReachIds();
+		if (ids == 0) return;   // versionlib not read yet (job thread): the next poll tries again
+		if (ids < 0) {
+			g_scanReach.applied = hzscanreach::Norm(want);   // one attempt per change: a miss is not retried every poll
+			if (!g_scanReachMissLogged) { REX::WARN("scan reach: GameSettingCollection id missing, left to the game"); g_scanReachMissLogged = true; }
+			return;
+		}
+		float cur[hzscanreach::kN] = {};
+		bool found[hzscanreach::kN] = {};
+		if (!HzScanReachRead(cur, found)) {
+			// keep applied as it is: a Vanilla pick must still be able to restore on the next poll
+			if (!g_scanReachMissLogged) { REX::WARN("scan reach: game settings not read, left to the game"); g_scanReachMissLogged = true; }
+			return;
+		}
+		const hzscanreach::Orig before = g_scanReach.orig;
+		const auto p = hzscanreach::Pick(g_scanReach, want, cur, found);
+		if (p.noKeys) {
+			if (!g_scanReachMissLogged) { REX::WARN("scan reach: neither hand scanner range setting found, left to the game"); g_scanReachMissLogged = true; }
+			return;
+		}
+		if (!p.act) return;
+		if (!HzScanReachWrite(p)) {
+			if (!g_scanReachMissLogged) { REX::WARN("scan reach: write failed, left to the game"); g_scanReachMissLogged = true; }
+			return;
+		}
+		if (p.restore) {
+			REX::INFO("scan reach: Vanilla (game values {} / {} m{})", before.v[hzscanreach::kBase], before.v[hzscanreach::kScan],
+				p.skipped ? ", a value another mod changed was left as it is" : "");
+		} else {
+			const auto& o = g_scanReach.orig;
+			REX::INFO("scan reach: {} (highlight {} m, scan {} m plus the Surveying bonus; game values {} / {} m)", hzscanreach::Name(hzscanreach::Norm(want)),
+				p.val[hzscanreach::kBase], p.val[hzscanreach::kScan], o.v[hzscanreach::kBase], o.v[hzscanreach::kScan]);
+		}
+	}
+
+	// 0.43.5: after a Horizon write, a value that no longer holds what Horizon wrote means another mod, a startup bat, the
+	// console or a data reload set it: yield. hzscanreach::Recheck gives back the OTHER setting if it still holds Horizon's
+	// value (never a value somebody else set), forgets the base, and manages nothing until the next pick.
+	void ScanReachRecheck()
+	{
+		if (g_scanReach.applied == hzscanreach::kVanilla) return;
+		if (HzScanReachIds() != 1) return;
+		float cur[hzscanreach::kN] = {};
+		bool found[hzscanreach::kN] = {};
+		if (!HzScanReachRead(cur, found)) return;
+		const auto p = hzscanreach::Recheck(g_scanReach, cur, found);
+		if (!p.act) return;
+		HzScanReachWrite(p);
+		REX::INFO("scan reach: {} was changed to {} by another mod, a startup bat, the console or a data reload; Horizon put back only the values it set and leaves the scan reach alone until you pick a new SCAN REACH",
+			hzscanreach::kKeys[p.driftKey], cur[p.driftKey]);
+	}
+
+	// 0.43.5: the scanner open edge comes from the existing MenuOpenCloseEvent sink (g_scanOpenEdge, set there; no
+	// IsMenuOpen polling). A 2 s read runs only after Horizon wrote a highlight area or a scan reach, and only while
+	// the scanner is closed (g_scanOpen, from the same sink). With everything on Vanilla (the default) this is one
+	// atomic exchange and one atomic load (or a time compare) per poll. The older BannerPoll IsMenuOpen("MonocleMenu")
+	// plus four menus every 100 ms (since 0.42, for the location banner) is unchanged.
+	void ScanRecheck(RE::UI*, ULONGLONG a_now)
+	{
+		if (g_scanOpenEdge.exchange(false, std::memory_order_acq_rel)) { ScanHlRecheck(true); ScanReachRecheck(); return; }
+		if (g_scanOpen.load(std::memory_order_acquire)) return;   // skip the 2 s path while the scanner is open
+		if (a_now < g_scanReNext) return;
+		g_scanReNext = a_now + 2000;
+		if (!g_scanHl.wrote.on && g_scanReach.applied == hzscanreach::kVanilla) return;
+		ScanHlRecheck(false);
+		ScanReachRecheck();
 	}
 
 	// Purpose: location, player name, currentPlayerID, and Calendar. ID-gated
@@ -4522,6 +5440,7 @@ namespace HZ
 			const auto eng = MsglogEngSnap();
 			if (eng.playerId == 0) return;
 			const auto ch = hzlog::MakeCharacter(eng.playerId, eng.name);
+			try { QmLoadStoreFor(ch); } catch (...) {}
 			const auto now = GetTickCount64();
 			bool queue = false;
 			{
@@ -4598,6 +5517,7 @@ namespace HZ
 			MsglogRefreshEngine(true);
 			const auto eng = MsglogEngSnap();
 			const auto ch = hzlog::MakeCharacter(eng.playerId, eng.name);
+			try { QmLoadStoreFor(ch); } catch (...) {}
 			const auto ts = static_cast<std::int64_t>(std::time(nullptr));
 			const auto now = GetTickCount64();
 			const bool afterLoad = g_ml.loadBusy.load();
@@ -4862,7 +5782,10 @@ namespace HZ
 		g_mlPadLast = b;
 		auto fire = [&](const char* code) {
 			std::lock_guard l(g_qLock);
-			if (g_keyQueue.size() < 64) g_keyQueue.emplace_back(code);
+			if (g_keyQueue.size() < 63) {
+				g_keyQueue.emplace_back("hzpad");  // D-pad/A/B/LB/RB: HUD switches the hint row (change-driven)
+				g_keyQueue.emplace_back(code);
+			}
 		};
 		struct Map { WORD mask; const char* code; int slot; bool repeat; };
 		const Map maps[] = {
@@ -5142,6 +6065,8 @@ namespace HZ
 	}
 
 
+#include "hz_quickslots_game.h"
+
 	// Purpose: job-thread poll. Capture, writer coordinator, file I/O,
 	// and load/quit flags. Never touches Scaleform (GetMenu / menuObj /
 	// Invoke). SFSE permanent tasks run on BSJobs in 1.16.244, not Main.
@@ -5157,14 +6082,16 @@ namespace HZ
 		HintWindowOwnerTid();
 		FilesJobPreload();
 		const auto now = GetTickCount64();
+		HWND w = GameWindow();
 		{
-			HWND w = GameWindow();
 			const bool down = w && (GetAsyncKeyState(g_vk.load()) & 0x8000) != 0;
 			if (hzlog::SettingsKeyJobEdge(down, g_wasDownJob)) {
 				g_settingsKeyAt.store(now, std::memory_order_release);
 				g_settingsKeyReq.store(true, std::memory_order_release);
 			}
 		}
+		try { QmJobKeys(w); } catch (...) {}
+		try { QmFlushStore(); } catch (...) {}
 		if (HzWlOn()) {   // watchlog: the mode hotkey (Scroll Lock), edge only. No Scaleform here.
 			HWND ww = GameWindow();
 			const bool wdown = ww && (GetAsyncKeyState(VK_SCROLL) & 0x8000) != 0;
@@ -5291,6 +6218,7 @@ namespace HZ
 		g_hudPolls.fetch_add(1, std::memory_order_relaxed);
 		if (!g_uiPollLogged.exchange(true))
 			REX::INFO("thread: ui poll tid={}", tid);
+		try { QmHudTick(); } catch (...) {}
 		if (HzWlOn()) { try { WlCtxPoll(); } catch (...) {} }   // watchlog: menu map read only, no Invoke
 		// A covering menu (the character screen is StatusMenu) can hide or
 		// pause this movie between frames. Read the menu map first and return
@@ -5395,6 +6323,7 @@ namespace HZ
 			MsglogPromoteId();
 		}
 		try { MsglogPollUi(); } catch (...) {}
+		try { PushL10n(); } catch (...) {}
 		BuildLogHud(now);
 		HWND wnd = GameWindow();
 		EnsureSubclass(wnd);
@@ -5615,6 +6544,7 @@ namespace HZ
 		adopt("HUDMenu", g_hudRoot);
 		adopt("HUDMessagesMenu", g_hudMsgRoot);
 		adopt("ScopeMenu", g_scopeRoot);
+		adopt("FavoritesMenu", g_favRoot);
 	}
 
 	void HookedAdvanceFrame(RE::Scaleform::GFx::ASMovieRootBase* a_this, bool a_next)
@@ -5627,6 +6557,7 @@ namespace HZ
 		const auto tAdv0 = timeHud ? HzQpc() : 0;
 		if (orig)
 			orig(a_this, a_next);
+		try { PushL10nOnAdvance(a_this); } catch (...) {}
 		if (tAdv0) {
 			HzPerfNoteRoot(tAdv0, a_next);
 			if (g_perfAgg.dumping.load(std::memory_order_acquire) == 0) {
@@ -5715,6 +6646,16 @@ namespace HZ
 			hzlog::g_advancingRoot = nullptr;
 			hzlog::g_advancingMovie = hzlog::PollMovie::None;
 			g_inScopePoll.store(false, std::memory_order_release);
+			return;
+		}
+		const auto fav = g_favRoot.load(std::memory_order_acquire);
+		if (a_this && fav && a_this == fav) {
+			if (hzlog::PollAlreadyIn(g_inFavPoll.exchange(true, std::memory_order_acq_rel)))
+				return;
+			hzlog::g_advancingRoot = a_this;
+			try { PollFavorites(a_this); } catch (...) {}
+			hzlog::g_advancingRoot = nullptr;
+			g_inFavPoll.store(false, std::memory_order_release);
 		}
 	}
 
@@ -5779,6 +6720,7 @@ namespace HZ
 		if (!root) return;
 		if (isHud) {
 			g_hudRoot.store(root, std::memory_order_release);
+			g_l10nPushed.store(0, std::memory_order_release);
 			if (g_perfDumpReq.load(std::memory_order_acquire)) {
 				hzperf::UnarmWindow(g_perfCtl);
 				hzperf::BeginDump(g_perfAgg);
@@ -5789,6 +6731,8 @@ namespace HZ
 			g_hudMsgRoot.store(root, std::memory_order_release);
 		else if (isScope)
 			g_scopeRoot.store(root, std::memory_order_release);
+		try { QmOnFavoritesMovie(a_menu); } catch (...) {}
+		try { PushL10nForMenu(a_menu); } catch (...) {}
 		if (!isHud && !isMsg) {
 			if (!g_menuTidHinted.exchange(true))
 				REX::INFO("thread: menu-create tid={} (hint only)", ::GetCurrentThreadId());
@@ -5809,6 +6753,8 @@ namespace HZ
 			RegisterSaveLoadSink();
 			RegisterMenuOpenCloseSink();   // perf round 2: event-kept open-menu set for the HUD menu check
 			LoadIni();
+			try { QmDetectOnce(); } catch (...) {}
+			g_l10nLiveCheck.store(true, std::memory_order_release);
 			if (auto task = SFSE::GetTaskInterface()) {
 				task->AddPermanentTask([]() { try { Poll(); } catch (...) {} });
 				REX::INFO("hotkey poller registered");

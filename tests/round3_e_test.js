@@ -157,18 +157,21 @@ function between(body, startRe, endRe) {
 {
 	const mk = (src) => {
 		const h = baseHost({ hzT19RetDs: null, hzTgHidden: [], hzTgHidA: [] });
-		h.run = mkFn(h, ["rw"], fnText(src, "hzT19ShowReticle").body);
+		// ActionScript defaults keepLine to true (keep the leader line). The
+		// harness used to call the body with one argument, so keepLine was
+		// undefined and the line-hide branch ran. Pass the default.
+		h.run = mkFn(h, ["rw", "keepLine"], fnText(src, "hzT19ShowReticle").body);
 		return h;
 	};
 	const kids = [0, 1, 2, 3, 4].map((i) => ({ name: "k" + i, alpha: 0, __doc: i === 1, __tf: i === 2 }));
 	const rw = { __doc: true, Reticle_mc: { name: "Reticle_mc", alpha: 0 }, numChildren: kids.length, getChildAt(i) { return kids[i]; } };
 	const fill = (h) => { h.hzTgHidden = [rw.Reticle_mc, kids[0], kids[1], kids[2], kids[3], { alpha: 0 }].map((d) => ({ d, a: 0.8 })); h.hzTgHidA = h.hzTgHidden.map(() => 1); };
 	const A = mk(old), B = mk(as);
-	fill(A); A.run(rw); const restoredA = A.hzTgHidden.length;
+	fill(A); A.run(rw, true); const restoredA = A.hzTgHidden.length;
 	kids.forEach((k) => (k.alpha = 0)); rw.Reticle_mc.alpha = 0;
-	fill(B); B.run(rw); const restoredB = B.hzTgHidden.length;
+	fill(B); B.run(rw, true); const restoredB = B.hzTgHidden.length;
 	expect(restoredA === restoredB && restoredB === 3, "show reticle: the same clips are given back (" + restoredB + " kept hidden)");
-	const arr = B.hzT19RetDs; fill(B); B.run(rw);
+	const arr = B.hzT19RetDs; fill(B); B.run(rw, true);
 	expect(B.hzT19RetDs === arr && arr.length === 0, "show reticle: one list for the session, left empty");
 }
 
