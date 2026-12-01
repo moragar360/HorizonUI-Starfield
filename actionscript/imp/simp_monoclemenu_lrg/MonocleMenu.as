@@ -3250,8 +3250,11 @@ package
          return t;
       }
       // Purpose: notes for the flora or fauna the player has actually scanned.
-      // Inputs: the pick the game already applied (hzsPA). Outputs: temperament, detail lines, and harvest text, or null when the card stays hidden.
-      // The temperament is sTemperment when the game filled it. The notes are PickRefDetailsA, the lines the vanilla right-hand panel would show. The harvest line is sHarvestableString when bIsHarvestable is true. Planet-wide known resources stay on the traits card.
+      // Inputs: the pick the game already applied (hzsPA). Outputs: temperament, flora rarity, detail lines, and harvest text, or null when the card stays hidden.
+      // The temperament is sTemperment when the game filled it. The notes are PickRefDetailsA, the lines the vanilla right-hand panel would show (usually the resource names).
+      // Flora rarity is uRarity, the same 0..4 frame InventoryItemUtils.GetFrameLabelFromRarity uses on the name plate (standard is omitted). Fauna does not use that frame.
+      // The harvest line is a resolved sHarvestableString: the harvest button when bIsHarvestable is true, or a plain name the game sent for a creature. A leftover "$KEY" is dropped. A name already in the detail lines is not repeated.
+      // Domesticable, abilities, and habitat are not on this payload. Planet-wide known resources stay on the traits card.
       // Dependencies: hzsOn, hzsInfoLine. Drawn when the pick event is dirty, not on the 6-frame poll.
       // Author: Moragar. Last modified: 2026-11-30.
       private function hzsMInfo() : Object
@@ -3270,14 +3273,27 @@ package
             while(i < det.length && lines.length < 8)
             {
                var s:String = this.hzsInfoLine(det[i] != null ? String(det[i]) : "");
-               if(s.length > 0 && s != temp && lines.indexOf(s) < 0) { lines.push(s); }
+               if(s.length > 0 && s.charCodeAt(0) != 36 && s != temp && lines.indexOf(s) < 0) { lines.push(s); }
                i++;
             }
          }
+         var rar:String = "";
+         if(t == this.PICK_TYPE_FLORA && d.uRarity != null)
+         {
+            var ri:int = int(d.uRarity);
+            if(ri == 1) { rar = "RARE"; }
+            else if(ri == 2) { rar = "EPIC"; }
+            else if(ri == 3) { rar = "LEGENDARY"; }
+            else if(ri == 4) { rar = "EXOTIC"; }
+         }
+         var rawHv:String = d.sHarvestableString != null ? String(d.sHarvestableString) : "";
+         var hvTok:Boolean = rawHv.length > 0 && rawHv.charCodeAt(0) == 36;
          var hv:String = "";
-         if(d.bIsHarvestable === true) { hv = this.hzsInfoLine(d.sHarvestableString != null ? String(d.sHarvestableString) : ""); }
-         if(temp.length == 0 && lines.length == 0 && hv.length == 0) { return null; }
-         return {"lines":lines,"hv":hv,"temp":temp};
+         if(d.bIsHarvestable === true || (rawHv.length > 0 && !hvTok)) { hv = this.hzsInfoLine(rawHv); }
+         if(hv.length > 0 && hv.charCodeAt(0) == 36) { hv = ""; }
+         if(hv.length > 0 && (hv == temp || lines.indexOf(hv) >= 0)) { hv = ""; }
+         if(temp.length == 0 && lines.length == 0 && hv.length == 0 && rar.length == 0) { return null; }
+         return {"lines":lines,"hv":hv,"temp":temp,"rar":rar};
       }
       // Purpose: draw the scanned-info card on the pooled text fields. The card graphic is behind the text.
       // Inputs: the panel and the model from hzsMInfo. Outputs: width and height. Extra wrapped lines grow the card.
@@ -3298,9 +3314,19 @@ package
             var tv:TextField = this.hzsT(p,temp,x0,y,15,HZS_WHITE,"sb",0.02,"l",1,iw,null,true);
             y += 20 + this.hzsTExtra(tv,15);
          }
-         var lines:Array = m.lines as Array;
-         if(lines != null)
+         var rar:String = m.rar != null ? String(m.rar) : "";
+         if(rar.length > 0)
          {
+            var rlab:TextField = this.hzsT(p,this.hzsCs("RARITY"),x0,y,12,HZS_LABEL,"sb",0.1,"l",1,iw);
+            y += 16 + this.hzsTExtra(rlab,12);
+            var rv:TextField = this.hzsT(p,this.hzsCs(rar),x0,y,15,HZS_WHITE,"sb",0.02,"l",1,iw,null,true);
+            y += 20 + this.hzsTExtra(rv,15);
+         }
+         var lines:Array = m.lines as Array;
+         if(lines != null && lines.length > 0)
+         {
+            var resLab:TextField = this.hzsT(p,this.hzsCs("RESOURCES"),x0,y,12,HZS_LABEL,"sb",0.1,"l",1,iw);
+            y += 16 + this.hzsTExtra(resLab,12);
             var i:int = 0;
             while(i < lines.length)
             {

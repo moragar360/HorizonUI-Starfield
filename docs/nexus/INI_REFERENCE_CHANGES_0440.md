@@ -173,12 +173,12 @@ TextShadow=0
 
 Two new keys, after `AfflictionLayout`. No existing key was removed.
 
-`AfflictionColorMode=0`. 0 is dynamic: green for a benefit whose effect icon ends in `_Positive` (Fed, Hydrated), red for an injury, amber for an environmental hazard below 66 percent soak or for being overweight. 1 is one color for every chip. 2 is vanilla red for every chip. The color is applied when the effect list or this setting changes.
+`AfflictionColorMode=0`. 0 is dynamic: green for a benefit whose effect icon ends in `_Positive` (Fed, Hydrated), red for an injury, amber for an environmental hazard below 66 percent soak or for being overweight. Fed and Hydrated are not base-game afflictions. The green benefit chips apply when a survival or needs mod adds those positive effects. Vanilla afflictions use red or amber. 1 is one color for every chip. 2 is vanilla red for every chip. The color is applied when the effect list or this setting changes.
 
 `AfflictionColorHex=` is used only when the mode is 1. Empty uses the accent. A bad value such as `#GG0000` keeps the last good color.
 
 ## [Scanner] scanned flora and fauna
 
-Three new keys. No existing key was removed.
+Four new keys. No existing key was removed.
 
-`ScanShowInfo=1` shows temperament, scanned notes, and the harvest line for the current plant or creature. Hidden until that target is scanned. `ScanInfoX=-1` and `ScanInfoY=-1` are the ARRANGE SCANNER position (`-1` is the default spot on the left stack). `ScanInfoScale=-1` follows the HUD scale. The card updates when the pick event is dirty, and it is skipped on the 6-frame poll.
+`ScanShowInfo=1` shows temperament, the scanned lines (usually the resource names), the harvest name when the game sent one, and the plant rarity when the name plate is not the standard frame. Hidden until that target is scanned. `ScanInfoX=-1` and `ScanInfoY=-1` are the ARRANGE SCANNER position (`-1` is the default spot on the left stack). `ScanInfoScale=-1` follows the HUD scale. The card updates when the pick event is dirty, and it is skipped on the 6-frame poll.
