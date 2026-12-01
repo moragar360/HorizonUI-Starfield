@@ -36,12 +36,35 @@ function ppWidth(cm, ppMax, moved) {
 	if (!moved && ppMax < w) w = Math.max(lo, Math.floor(ppMax));
 	return w;
 }
-function nameCap(cm, floorW, ppMax, moved) {
-	let hard = cm ? 840 : 720;
-	if (!moved && ppMax < 9000) {
+// Same rule as hzPpNameCap / hzPpClear. o.left set means also clamp to the screen edge and to visible cards.
+function nameCap(cm, floorW, ppMax, o) {
+	let hard = (cm ? 490 : 392) * 1.4;
+	if (ppMax < 9000) {
 		const lim = Math.floor(ppMax);
 		if (lim < hard) hard = lim;
 	}
+	if (o && o.left != null) {
+		const sc = o.scale > 0 ? o.scale : 1;
+		const left = o.left;
+		const top = o.top == null ? 40 : o.top;
+		const bot = top + (cm ? 36 : 84) * sc;
+		if (o.right != null) {
+			const edge = (o.right - left) / sc;
+			if (edge < hard) hard = edge;
+		}
+		const cards = o.cards || [];
+		for (let i = 0; i < cards.length; i++) {
+			const c = cards[i];
+			if (!c || c.visible === false) continue;
+			if (!(c.x > left + 0.5)) continue;
+			const sy = c.scaleY == null ? 1 : c.scaleY;
+			const ch = c.h * sy;
+			if (!(ch > 1) || !(c.y < bot && c.y + ch > top)) continue;
+			const room = (c.x - 16 * sc - left) / sc;
+			if (room < hard) hard = room;
+		}
+	}
+	if (hard > floorW) hard = Math.floor(hard);
 	if (hard < floorW) hard = floorW;
 	return hard;
 }
@@ -91,7 +114,7 @@ function layout(st, o) {
 	const shown = o.shown == null ? "ECS CONSTANT" : o.shown;
 	const nat = o.nat;
 	const room = base - nameX - pad;
-	const cap = nameCap(cm, base, ppMax, moved);
+	const cap = nameCap(cm, base, ppMax, o);
 	let want = base;
 	if (shown.length >= 2 && nat > room - 4) {
 		want = Math.ceil(nameX + nat + 4 + pad);
@@ -117,8 +140,12 @@ const capBody = fnText(as, "hzPpNameCap");
 const clockBody = fnText(as, "hzPpClock");
 expect(as.indexOf("private static const HZ_PP_W:Number = 392;") >= 0, "a short name still starts from 392");
 expect(as.indexOf("private static const HZ_PP_CW:Number = 490;") >= 0, "a short strip name still starts from 490");
-expect(capBody.indexOf("cm ? 840 : 720") >= 0, "the hard max is 720 on the card and 840 on the strip");
-expect(capBody.indexOf('this.hzLay["Planet"]') >= 0 && capBody.indexOf("this.hz31PpMax") >= 0, "the default slot stops at the compass gap; ARRANGE does not");
+expect(capBody.indexOf("(cm ? HZ_PP_CW : HZ_PP_W) * 1.4") >= 0, "compass off stops at 1.4x the base width");
+expect(capBody.indexOf("this.hz31PpMax") >= 0 && capBody.indexOf('this.hzLay["Planet"]') < 0, "ARRANGE uses the compass gap too");
+const clearBody = fnText(as, "hzPpClear");
+expect(clearBody.indexOf("this.hzLayBR") >= 0, "the cap stops at the screen edge");
+expect(clearBody.indexOf("16 * sc") >= 0 && clearBody.indexOf("c.visible") >= 0 && clearBody.indexOf("this.hzSz") >= 0, "a visible card to the right keeps a 16px gap");
+expect(capBody.indexOf("720") < 0 && capBody.indexOf("840") < 0, "the old 720 / 840 cap is gone");
 expect(layoutBody.indexOf("this.hzPpNameCap(cm,base)") >= 0, "layout asks for the cap");
 expect(layoutBody.indexOf("Math.ceil(nameX + nat + 4 + pad)") >= 0, "the grown width is the name plus the time column plus the fit slack");
 expect(layoutBody.indexOf("this.hzTW(this.hzPpName)") >= 0, "the name is measured, not given a fixed field");
@@ -189,13 +216,15 @@ for (let cm = 0; cm < 2; cm++) {
 }
 
 const arranged = layout(fresh(), { nat: 400, blockW: shipBlock, ppMax: 400, moved: true, shown: "ECS CONSTANT" });
-expect(arranged.cap === 720 && arranged.W > 400 && arranged.W <= 720 && arranged.ellipsis === false, "an ARRANGE move is not stuck on the compass gap");
+expect(arranged.cap === 400 && arranged.W === 400 && arranged.ellipsis === true, "an arranged card stops at the same compass gap");
 const parked = layout(fresh(), { nat: 400, blockW: shipBlock, ppMax: 400, moved: false, shown: "ECS CONSTANT" });
-expect(parked.cap === 400 && parked.W === 400 && parked.ellipsis === true, "the default slot still stops at the compass");
+expect(parked.cap === arranged.cap && parked.W === arranged.W, "ARRANGE does not get a wider cap than the default slot");
 const tight = layout(fresh(), { nat: 200, blockW: shipBlock, ppMax: 360, shown: "ECS CONSTANT" });
 expect(tight.base === 360 && tight.cap === 360 && tight.W === 360, "a compass gap under the old floor does not grow the card");
-const compassOff = layout(fresh(), { nat: 400, blockW: shipBlock, ppMax: 9999, shown: "ECS CONSTANT" });
-expect(compassOff.cap === 720 && compassOff.W < 720 && compassOff.ellipsis === false, "compass off uses the hard max and this name fits under it");
+const compassOff = layout(fresh(), { nat: 176, blockW: shipBlock, ppMax: 9999, shown: "ECS CONSTANT" });
+expect(compassOff.cap === Math.floor(392 * 1.4) && compassOff.W > 392 && compassOff.W < compassOff.cap && compassOff.ellipsis === false, "compass off uses 1.4x the base and this name fits under it");
+const compassOffStrip = nameCap(true, 490, 9999, {});
+expect(compassOffStrip === Math.floor(490 * 1.4), "compass off on the strip is 1.4x 490");
 
 const sticky = fresh();
 const wideClock = layout(sticky, { nat: 176, blockW: shipBlock + 12, ppMax: 640, shown: "ECS CONSTANT", key: 7 });
@@ -226,9 +255,53 @@ for (let i = 0; i < langs.length; i++) {
 }
 
 const jaWide = layout(fresh(), { nat: 8 * 28, blockW: measuredBlock(false, [{ tw: 90, lw: 96 }]), ppMax: 700, shown: "新アトランティス", lang: "ja", key: 4 });
-expect(jaWide.ellipsis === false && jaWide.W > 392 && jaWide.W <= 720, "a CJK place name is measured and kept whole");
+expect(jaWide.ellipsis === false && jaWide.W > 392 && jaWide.W <= Math.floor(392 * 1.4), "a CJK place name is measured and kept whole");
 const jaHuge = layout(fresh(), { nat: 24 * 28, blockW: 180, ppMax: 9999, shown: "これはカードの上限を超える非常に長い地名です", lang: "ja", key: 5 });
-expect(jaHuge.W === 720 && jaHuge.ellipsis === true, "a CJK name past 720 still ellipsizes");
+expect(jaHuge.W === Math.floor(392 * 1.4) && jaHuge.ellipsis === true, "a CJK name past 1.4x the base still ellipsizes");
+
+// 1920, scale 1, margin 40. A 720-wide card ends 120px past the compass and 40px into the enemy bar.
+{
+	const left = 40;
+	const compassX = 960 - 320;
+	const enemyX = 960 - 240;
+	const oldRight = left + 720;
+	expect(oldRight - compassX === 120, "the old 720 cap passes the compass by 120px at 1920 scale 1");
+	expect(oldRight - enemyX === 40, "the old 720 cap covers 40px of the enemy bar");
+	const cap = nameCap(false, 392, 544, {
+		left: left, top: 40, scale: 1, right: 1920,
+		cards: [
+			{ x: compassX, y: 28, h: 90, visible: true },
+			{ x: enemyX, y: 100, h: 62, visible: true }
+		]
+	});
+	expect(cap === 544 && left + cap <= compassX - 16 && left + cap <= enemyX - 16, "scale 1 stops at the compass gap, clear of the compass and the enemy bar");
+}
+// 1280-wide screen, HUD scale 1.3, compass hidden. The quest card is at the top-right.
+{
+	const left = 40;
+	const scale = 1.3;
+	const right = 1280 - 40;
+	const questX = right - 380 * scale;
+	const cap = nameCap(false, 392, 9999, {
+		left: left, top: 40, scale: scale, right: 1280,
+		cards: [{ x: questX, y: 40, h: 78, scaleY: scale, visible: true }]
+	});
+	const grownRight = left + cap * scale;
+	expect(grownRight <= questX - 16 * scale + 0.01, "HUD scale 1.3 on a 1280 screen stops before the quest card");
+	expect(left + 720 * scale > questX, "the old 720 cap would reach that quest card");
+	expect(cap >= 392 && cap < Math.floor(392 * 1.4), "the quest card is tighter than 1.4x the base");
+}
+{
+	const cap = nameCap(false, 392, 9999, { left: 40, top: 40, scale: 1, right: 500, cards: [] });
+	expect(cap === 460 && 40 + cap === 500, "the grown card stops at the screen edge");
+	const parkedEdge = nameCap(false, 392, 9999, { left: 1100, top: 40, scale: 1, right: 1280, cards: [] });
+	expect(parkedEdge === 392, "a short name is not shrunk to meet the screen edge");
+	const hidden = nameCap(false, 392, 9999, {
+		left: 40, top: 40, scale: 1, right: 1920,
+		cards: [{ x: 720, y: 100, h: 62, visible: false }]
+	});
+	expect(hidden === Math.floor(392 * 1.4), "a hidden card does not narrow the location card");
+}
 
 if (failed) {
 	console.error(failed + " failed, " + passed + " passed");

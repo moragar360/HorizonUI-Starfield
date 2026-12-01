@@ -23176,23 +23176,68 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
 
 
-      // Purpose: widest the location card may grow so the name and the time column both fit.
+      // Purpose: widest the location card may grow so the name and the time column both fit
+      // without covering the compass, another visible card, or the screen edge.
       // Inputs: compact strip, and the short-name width (the floor from hz31PpWidth).
-      // Output: pixel cap. A name past this still ellipsizes.
-      // The default top-left slot stops at the compass gap (hz31PpMax). An ARRANGE move
-      // (hzLay Planet) ignores that gap. Compass off leaves hz31PpMax at 9999, so only the hard max applies.
-      // Dependencies: hzLay, hz31PpMax. Author: Moragar. Last modified: 2026-11-30.
+      // Output: pixel cap. A name past this still ellipsizes. Never below the floor, so a short name is unchanged.
+      // The compass gap (hz31PpMax, about 544 at 1920 scale 1) applies in the default slot, after ARRANGE,
+      // and while the compass is shown. Compass off leaves that gap at 9999; the cap is then 1.4x the base
+      // width (the strip's stand-in for the same gap). A visible card to the right, and the screen edge, tighten it.
+      // Dependencies: hz31PpMax, hzLayBR, hzSz, HorizonEnv_mc. Called only from hzPpLayout.
+      // Author: Moragar. Last modified: 2026-11-30.
       private function hzPpNameCap(cm:Boolean, floorW:Number) : Number
       {
-         var hard:Number = cm ? 840 : 720;
-         var moved:Boolean = this.hzLay != null && this.hzLay["Planet"] != null;
-         if(!moved && this.hz31PpMax < 9000)
+         var hard:Number = (cm ? HZ_PP_CW : HZ_PP_W) * 1.4;
+         if(this.hz31PpMax < 9000)
          {
-            var lim:Number = Math.floor(this.hz31PpMax);
-            if(lim < hard) { hard = lim; }
+            var gap:Number = Math.floor(this.hz31PpMax);
+            if(gap < hard) { hard = gap; }
          }
+         hard = this.hzPpClear(cm,hard);
+         if(hard > floorW) { hard = Math.floor(hard); }
          if(hard < floorW) { hard = floorW; }
          return hard;
+      }
+
+      // Purpose: pull a location-card width in so the grown card stays on screen and off other visible cards.
+      // Inputs: compact strip (the height this layout will use), and the width cap so far.
+      // Output: the same cap, or a tighter one. Reads positions already placed by hzLayout. No new sprites.
+      // Dependencies: HorizonEnv_mc, hzLayBR, hzSz. Author: Moragar. Last modified: 2026-11-30.
+      private function hzPpClear(cm:Boolean, limit:Number) : Number
+      {
+         var env:Sprite = this.HorizonEnv_mc;
+         if(env == null) { return limit; }
+         var sc:Number = env.scaleX;
+         if(!(sc > 0.01)) { return limit; }
+         var left:Number = env.x;
+         var top:Number = env.y;
+         var bot:Number = top + (cm ? 36 : 84) * sc;
+         if(this.hzLayBR != null)
+         {
+            var edge:Number = (this.hzLayBR.x - left) / sc;
+            if(edge < limit) { limit = edge; }
+         }
+         // Index walk of the size table. No new array. A card to the left, or one that does not
+         // share this card's vertical span, cannot be covered by growing to the right.
+         var i:int = 0;
+         var n:int = this.hzSz.length;
+         while(i < n)
+         {
+            var o:Object = this.hzSz[i];
+            var c:Sprite = o != null ? o.c as Sprite : null;
+            if(c != null && c != env && c.visible && c.parent != null && c.x > left + 0.5)
+            {
+               var ch:Number = Number(o.h) * c.scaleY;
+               var cy:Number = c.y;
+               if(ch > 1 && cy < bot && cy + ch > top)
+               {
+                  var room:Number = (c.x - 16 * sc - left) / sc;
+                  if(room < limit) { limit = room; }
+               }
+            }
+            i++;
+         }
+         return limit;
       }
 
       // ===================== v0.31 =====================
