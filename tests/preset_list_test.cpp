@@ -60,8 +60,11 @@ int main()
 {
 	using namespace hzpreset;
 
-	Expect(std::string(HZ_FILE_VERSION_STR) == "0.43.5.0", "file version string");
-	Expect(HZ_FILE_VERSION_MAJOR == 0 && HZ_FILE_VERSION_MINOR == 43 && HZ_FILE_VERSION_PATCH == 5 && HZ_FILE_VERSION_BUILD == 0, "file version numbers");
+	Expect(std::string(HZ_FILE_VERSION_STR) == "0.44.0.0", "file version string");
+	// 2026-11-28: the file version is 0.44.0.0. The previous check still asked
+	// for 0.43.5, which is the settings schema (HZF::kVersion), not these macros.
+	// The schema check below stays 0.43.5.0. These four numbers must match the string.
+	Expect(HZ_FILE_VERSION_MAJOR == 0 && HZ_FILE_VERSION_MINOR == 44 && HZ_FILE_VERSION_PATCH == 0 && HZ_FILE_VERSION_BUILD == 0, "file version numbers");
 	Expect(HZ_COMMS_MSG_LOG == 0, "verbose reaction trace is off for this release");
 	Expect(HZ_HUD_MSG_CAPTURE == 0, "unfiltered HUD capture is off for this release");
 	Expect(HzFileVersionOk("0.43.1.0"), "4-part version ok");
@@ -270,23 +273,23 @@ int main()
 		std::ifstream in("actionscript/comms/hzc_block.as");
 		Expect(static_cast<bool>(in), "hzc_block.as opens");
 		std::string as((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-		Expect(as.find("if(sub == \"kid\") { return \"KID STUFF\"; }") != std::string::npos, "Kid Stuff title is KID STUFF");
+		Expect(as.find("if(sub == \"kid\") { return this.hzcLt(\"KID STUFF\"); }") != std::string::npos, "Kid Stuff title is KID STUFF");
 		Expect(as.find("SENT HOME") == std::string::npos, "SENT HOME is not a card title");
-		Expect(as.find("if(sub == \"bounty\") { return \"BOUNTY PAID\"; }") != std::string::npos, "bounty paid title is BOUNTY PAID");
-		Expect(as.find("if(sub == \"bounty-add\") { return \"BOUNTY\"; }") != std::string::npos, "bounty added title is BOUNTY");
+		Expect(as.find("if(sub == \"bounty\") { return this.hzcLt(\"BOUNTY PAID\"); }") != std::string::npos, "bounty paid title is BOUNTY PAID");
+		Expect(as.find("if(sub == \"bounty-add\") { return this.hzcLt(\"BOUNTY\"); }") != std::string::npos, "bounty added title is BOUNTY");
 		Expect(as.find("if(sub == \"gain\" || sub == \"bounty-add\")") == std::string::npos, "bounty added is not a green credits gain");
 		Expect(as.find("private function hzcCardMatch(kind:String, sub:String, name:String, value:String)") != std::string::npos, "movie matcher takes a DLL payload");
 		Expect(as.find("this.hzcCardMatch(kind,sub,name,value)") != std::string::npos, "card draw uses the live matcher");
 		Expect(as.find("if(rage >= 0 && rage < HZC_RX_PAIR) { eR.rebound = false; return \"queued\"; }") != std::string::npos, "a rebound merge is one-shot");
 		Expect(as.find("this.hzcRxReveal(e0.it)") != std::string::npos, "rebind uncovers the old clip first");
-		Expect(as.find("if(kind == \"game\") { return n.length > 0 ? n.toUpperCase() : \"GAME\"; }") != std::string::npos,
+		Expect(as.find("if(kind == \"game\") { return n.length > 0 ? n.toUpperCase() : this.hzcLt(\"GAME\"); }") != std::string::npos,
 			"unmatched game cards title GAME or ARTIFACT");
-		Expect(as.find("if(sub == \"caught\") { return \"PICKPOCKET\"; }") != std::string::npos, "pickpocket crime title is PICKPOCKET");
-		Expect(as.find("if(sub == \"takeback\" || sub == \"lock\") { return \"CAUGHT\"; }") != std::string::npos, "take-back and lock titles are CAUGHT");
-		if (as.find("if(sub == \"kid\") { return \"KID STUFF\"; }") != std::string::npos) std::cout << "ok  Kid Stuff title is KID STUFF\n";
+		Expect(as.find("if(sub == \"caught\") { return this.hzcLt(\"PICKPOCKET\"); }") != std::string::npos, "pickpocket crime title is PICKPOCKET");
+		Expect(as.find("if(sub == \"takeback\" || sub == \"lock\") { return this.hzcLt(\"CAUGHT\"); }") != std::string::npos, "take-back and lock titles are CAUGHT");
+		if (as.find("if(sub == \"kid\") { return this.hzcLt(\"KID STUFF\"); }") != std::string::npos) std::cout << "ok  Kid Stuff title is KID STUFF\n";
 		if (as.find("SENT HOME") == std::string::npos) std::cout << "ok  SENT HOME is not a card title\n";
-		if (as.find("if(sub == \"bounty\") { return \"BOUNTY PAID\"; }") != std::string::npos) std::cout << "ok  bounty paid title is BOUNTY PAID\n";
-		if (as.find("if(sub == \"bounty-add\") { return \"BOUNTY\"; }") != std::string::npos) std::cout << "ok  bounty added title is BOUNTY\n";
+		if (as.find("if(sub == \"bounty\") { return this.hzcLt(\"BOUNTY PAID\"); }") != std::string::npos) std::cout << "ok  bounty paid title is BOUNTY PAID\n";
+		if (as.find("if(sub == \"bounty-add\") { return this.hzcLt(\"BOUNTY\"); }") != std::string::npos) std::cout << "ok  bounty added title is BOUNTY\n";
 		if (as.find("if(sub == \"gain\" || sub == \"bounty-add\")") == std::string::npos) std::cout << "ok  bounty added is not a green credits gain\n";
 	}
 
@@ -823,7 +826,10 @@ int main()
 	}
 
 	{
-		std::ifstream in("preset/HorizonUI.moragars-choice.ini");
+		// 2026-11-28: MSVC text mode strips CR, so a CRLF file looked like LF and
+		// the \r\n checks failed without the file changing. Binary keeps the bytes.
+		// HZF::Parse already drops a trailing CR, so the same string still parses.
+		std::ifstream in("preset/HorizonUI.moragars-choice.ini", std::ios::binary);
 		Expect(static_cast<bool>(in), "preset ini opens");
 		std::string ini((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 		Expect(ini.find("\r\n") != std::string::npos, "Moragar's Choice stays CRLF");
@@ -875,11 +881,11 @@ int main()
 	}
 
 	{
-		std::ifstream in("Interface/HorizonUI/HorizonUI.default.ini");
+		std::ifstream in("Interface/HorizonUI/HorizonUI.default.ini", std::ios::binary);
 		Expect(static_cast<bool>(in), "default.ini opens");
 		std::string ini((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 		Expect(ini.find("\r\n") != std::string::npos, "default.ini stays CRLF");
-		Expect(ini.find("HorizonUI.default.ini (v0.43.5.0)") != std::string::npos,
+		Expect(ini.find("HorizonUI.default.ini (v0.44.0.0)") != std::string::npos,
 			"default.ini header is the file version");
 		const auto cards = ini.find("[Cards]");
 		const auto compass = ini.find("[Compass]");
@@ -1066,7 +1072,7 @@ int main()
 		std::ifstream in("xmake.lua");
 		Expect(static_cast<bool>(in), "xmake.lua opens");
 		std::string lua((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-		Expect(lua.find("set_version(\"0.43.5.0\")") != std::string::npos, "xmake version is the 4-part file version");
+		Expect(lua.find("set_version(\"0.44.0.0\")") != std::string::npos, "xmake version is the 4-part file version");
 		Expect(lua.find("set_version(\"0.42.0\")") == std::string::npos, "xmake version is not the 3-part schema");
 		std::ifstream cpp("res/horizonui-plugin.cpp.in");
 		Expect(static_cast<bool>(cpp), "plugin version template opens");
@@ -1077,7 +1083,7 @@ int main()
 	// r6 item 2: [Scanner] HideWatchWhileScanning (default 0) goes through the C++ preset / user.ini path like the other
 	// scanner keys: a known default.ini key, so Diff keeps it when it differs and drops it when it is the default.
 	{
-		std::ifstream in("Interface/HorizonUI/HorizonUI.default.ini");
+		std::ifstream in("Interface/HorizonUI/HorizonUI.default.ini", std::ios::binary);
 		std::string def((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 		const auto sc = def.find("[Scanner]");
 		const auto hw = def.find("\r\nHideWatchWhileScanning=0\r\n");
@@ -1110,7 +1116,7 @@ int main()
 	// (SaveFromHud: Diff with keepUnknownKeys=false) dropped every [Debug] key that is not in default.ini, so the first
 	// save after WatchLog=1 was typed in removed it and LoadIni read WatchLog=0. This block fails on 442931a.
 	{
-		std::ifstream in("Interface/HorizonUI/HorizonUI.default.ini");
+		std::ifstream in("Interface/HorizonUI/HorizonUI.default.ini", std::ios::binary);
 		std::string def((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 		Expect(def.find("WatchLog") == std::string::npos, "r6: default.ini still has no WatchLog key (private diag)");
 		// the tester's [Debug] block (ba84a797 INI, CRLF, WatchLog=1 last)

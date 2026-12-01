@@ -136,7 +136,8 @@ for (const m of AS.matchAll(/private static const (HZS_\w+):(?:Number|uint|int) 
 function host(src, names, extra) {
 	const G = Object.assign({ Sprite, TextField, TextFormat, Point, TextFieldAutoSize: { LEFT: "left" }, Math, String, Number, isNaN: (v) => Number.isNaN(Number(v)), int: (v) => Number(v) | 0, uint: (v) => Number(v) >>> 0,
 		hzVals: (o) => (o == null ? [] : Array.isArray(o) ? o.slice() : Object.keys(o).map((k) => o[k])), isTf: (o) => !!(o && o.__tf), stage: { stageWidth: 1920, stageHeight: 1080 }, getTimer: () => 0 }, CONST);
-	const h = Object.assign({ hzsS: { TextScale: 1 }, hzsTk: 1, hzsFontLib: 1, hzsCfgRev: 1, hzsVrRev: 1, hzsTPc: null, hzsTPi: 0, hzsTPMade: 0, hzsTPNew: 0,
+	const h = Object.assign({ hzsS: { TextScale: 1 }, hzsTextA: 1, hzsTk: 1, hzsFontLib: 1, hzsCfgRev: 1, hzsVrRev: 1, hzsTPc: null, hzsTPi: 0, hzsTPMade: 0, hzsTPNew: 0,
+		hzsFontText: (s) => s,
 		hzsFace: (w) => "$Horizon_Font" + (w === "bd" ? "_Bold" : w === "rg" ? "_Regular" : ""),
 		hzsAccent: () => 0x3FD0E0, hzsOpacity: () => 0.8, hzsCs: (s) => String(s).toUpperCase(), hzsPlace() { this.places = (this.places || 0) + 1; },
 		hzsIcon: (g, kind, cx, cy, col, k) => { g.ops.push(["icon", kind, cx, cy, col, k === undefined ? 1 : k, 10]); },
@@ -152,7 +153,7 @@ function host(src, names, extra) {
 	h.__w = wrap;
 	return h;
 }
-const NEW_T = ["hzsT", "hzsTFmt", "hzsTNew", "hzsTSet", "hzsTrunc", "hzsTPBegin", "hzsTPEnd", "hzsClr", "hzsFs", "hzsTw", "hzsSer"];
+const NEW_T = ["hzsT", "hzsTFmt", "hzsTNew", "hzsTSet", "hzsTrunc", "hzsTOne", "hzsTExtra", "hzsTPBegin", "hzsTPEnd", "hzsClr", "hzsFs", "hzsTw", "hzsSer"];
 const OLD_T = ["hzsT", "hzsClr", "hzsFs", "hzsTw", "hzsSer"];
 
 // ---------------------------------------------------------------- 2. text pool
@@ -246,17 +247,21 @@ function scanHost(src, isNew, extra) {
 		hzsMTag: function () { return this.__tag || null; }, CurrentPickRefType: 1, PICK_TYPE_NONE: 0 }, extra || {}));
 	return h;
 }
-function both(fn, steps, label) {
+function both(fn, steps, label, skip) {
 	if (!OLD) return;
 	const hn = scanHost(AS, true), ho = scanHost(OLD, false);
 	let ok = true, mn = 0, mo = 0, quiet = [];
+	const skipSet = new Set(skip || []);
 	steps.forEach((st, i) => {
 		for (const h of [hn, ho]) st.set(h);
 		made = 0; hn[fn](); const a = made;
 		made = 0; ho[fn](); const b = made;
 		mn += a; mo += b;
 		if (st.quiet) quiet.push([st.name, a]);
-		for (const k of Object.keys(hn.hzsP)) if (!same(flat(hn.hzsP[k]), flat(ho.hzsP[k]))) { ok = false; console.error("  " + label + " step " + i + " (" + st.name + "): " + k + " differs"); }
+		for (const k of Object.keys(hn.hzsP)) {
+			if (skipSet.has(k)) continue;
+			if (!same(flat(hn.hzsP[k]), flat(ho.hzsP[k]))) { ok = false; console.error("  " + label + " step " + i + " (" + st.name + "): " + k + " differs"); }
+		}
 	});
 	expect(ok, label + ": the same drawing as 3ee48a4 after each of " + steps.length + " steps");
 	expect(mn < mo, label + ": fewer text fields made (" + mn + " vs " + mo + ")");
@@ -333,7 +338,8 @@ function both(fn, steps, label) {
 		{ name: "no range", set: (h) => { h.hzsFD = { iScanDistance: 0 }; h.__tag = T("Ruins", "", "", "DEAD", "", 0x96A6AE); } },
 		{ name: "font arrived + range", set: (h) => { h.hzsFontLib = 2; h.hzsFace = (w) => "$Horizon_Font_Alt" + w; h.hzsFD = { iScanDistance: 40 }; } },
 	];
-	both("hzsDrawRet", steps, "reticle, range and tag");
+	// world tags wrap (look change vs 3ee48a4); identity is not required for Tag. Reticle and range still match.
+	both("hzsDrawRet", steps, "reticle, range and tag", ["Tag"]);
 }
 
 // ---------------------------------------------------------------- 7. Social card vs 3ee48a4
@@ -382,9 +388,11 @@ if (OLD) {
 	const h = host(AS, ["hzsDrawAll"], { hzsDrawPanel: (n) => drawn.push(n), hzsDrawCompassIfMoved() { }, hzsPlace() { }, hzsEnvFRev: 0, hzsEnvFDrawn: -1 });
 	expect(/private var hzsEnvFRev:int = 0;/.test(AS) && /private var hzsEnvFDrawn:int = -1;/.test(AS), "poll: the planet card starts as not drawn");
 	const run = (ev) => { drawn.length = 0; h.hzsDrawAll(ev); return drawn.join(","); };
-	const all = "Planet,Bioscan,Signals,Traits,Social,Mode,Hints", polled = "Signals,Traits,Social,Mode,Hints";
+	// Info is a real card. An event walk draws it. The 6-frame poll skips it,
+	// the same way it skips Bioscan, because it changes only when the pick changes.
+	const all = "Planet,Bioscan,Signals,Traits,Social,Mode,Hints,Info", polled = "Signals,Traits,Social,Mode,Hints";
 	expect(run(true) === all, "poll: an event walk draws every card");
-	expect(run(false) === polled, "poll: the 6-frame poll without events skips planet and bioscan");
+	expect(run(false) === polled, "poll: the 6-frame poll without events skips planet, bioscan, and the scanned-info card");
 	h.hzsEnvFRev++;
 	expect(run(false) === "Planet," + polled && run(false) === polled, "poll: new frequent env data (local time) redraws the planet card once");
 	expect(run() === all, "poll: hzsDrawAll() without an argument is the full walk (other callers)");

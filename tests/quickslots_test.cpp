@@ -908,6 +908,30 @@ int main()
 		}
 	}
 
+	{
+		Store st;
+		Assignment med;
+		med.index = 13;
+		med.formId = 1;
+		med.name = "Med Pack";
+		med.kind = Kind::Inventory;
+		SetSlot(st, med);
+		Assignment cutter;
+		cutter.index = 24;
+		cutter.formId = 2;
+		cutter.name = "Cutter|x";
+		cutter.kind = Kind::Power;
+		SetSlot(st, cutter);
+		Assignment blank;
+		blank.index = 14;
+		blank.formId = 0;
+		blank.name = "unused";
+		blank.kind = Kind::Inventory;
+		SetSlot(st, blank);
+		ExpectEqS(AssignNames(st), "13|Med Pack;24|Cutter/x",
+			"F11 item names come from the store, skip empty slots, and cannot break the split");
+	}
+
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";
 		return 1;

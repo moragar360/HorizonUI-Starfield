@@ -19,6 +19,7 @@
 
 #include "hz_scan_hl.h"
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -41,6 +42,12 @@ std::string ReadAll(const char* a_p)
 	ss << in.rdbuf();
 	return ss.str();
 }
+std::string ReadSrc(const char* a_p)
+{
+	std::string s = ReadAll(a_p);
+	s.erase(std::remove(s.begin(), s.end(), '\r'), s.end());
+	return s;
+}
 bool Has(const std::string& a_s, const std::string& a_n) { return a_s.find(a_n) != std::string::npos; }
 std::size_t Count(const std::string& a_s, const std::string& a_n)
 {
@@ -48,17 +55,24 @@ std::size_t Count(const std::string& a_s, const std::string& a_n)
 	for (auto p = a_s.find(a_n); p != std::string::npos; p = a_s.find(a_n, p + 1)) ++n;
 	return n;
 }
+// Skip forward declarations (the first '{' after the signature can be a later
+// function when the file is CRLF, because a pin of "fn()\n" never matches "fn()\r\n").
 std::string FnBody(const std::string& a_s, const std::string& a_sig)
 {
-	const auto i = a_s.find(a_sig);
-	if (i == std::string::npos) return {};
-	const auto b = a_s.find('{', i);
-	int d = 0;
-	for (auto p = b; p < a_s.size(); ++p) {
-		if (a_s[p] == '{') ++d;
-		else if (a_s[p] == '}' && --d == 0) return a_s.substr(b, p - b + 1);
+	std::size_t i = 0;
+	for (;;) {
+		i = a_s.find(a_sig, i);
+		if (i == std::string::npos) return {};
+		const auto b = a_s.find_first_of(";{", i + a_sig.size());
+		if (b == std::string::npos) return {};
+		if (a_s[b] == ';') { i = b + 1; continue; }
+		int d = 0;
+		for (auto p = b; p < a_s.size(); ++p) {
+			if (a_s[p] == '{') ++d;
+			else if (a_s[p] == '}' && --d == 0) return a_s.substr(b, p - b + 1);
+		}
+		return {};
 	}
-	return {};
 }
 
 }
@@ -225,11 +239,11 @@ int main()
 	}
 
 	// 4. source pins
-	const auto cpp = ReadAll("src/main.cpp");
+	const auto cpp = ReadSrc("src/main.cpp");
 	const auto as = ReadAll("actionscript/horizon_block.as");
 	const auto ini = ReadAll("Interface/HorizonUI/HorizonUI.default.ini");
 	const auto pa = ReadAll("src/hz_preset_apply.h");
-	const auto apply = FnBody(cpp, "void ScanHlApply()\n");
+	const auto apply = FnBody(cpp, "void ScanHlApply()");
 	Expect(!cpp.empty() && Count(cpp, "ScanHlApply();") == 2 && Has(FnBody(cpp, "void BannerPoll(ULONGLONG a_now)"), "ScanHlApply();"), "ScanHlApply is called once, from BannerPoll (the HUD messages advance, UI thread); plus its forward declaration");
 	Expect(Has(apply, "if (hzscanhl::Settled(g_scanHl, want)) return;") && apply.find("hzscanhl::Settled(") < apply.find("HzAddrSlot"), "steady state returns before any game call (a bool test, one atomic load and a compare)");
 	Expect(Has(apply, "if (!g_scanHlPeeked) ScanHlPeekOnce();") && apply.find("ScanHlPeekOnce();") < apply.find("int want = g_scanHlWant"), "0.43.5: the read-only load line runs once, before the first apply can write");
@@ -241,14 +255,14 @@ int main()
 	const auto load = FnBody(cpp, "void LoadIni(bool a_reloadMsglog = true)");
 	Expect(Has(load, "if (get(\"scanhighlightarea\", v)) scanHl = hzscanhl::Parse(v);") && Has(load, "g_scanHlWant.store(scanHl"), "LoadIni (load and every save / apply) stores the wanted position");
 	// 0.43.5 peek / recheck
-	const auto peek = FnBody(cpp, "static void ScanHlPeekOnce()\n");
+	const auto peek = FnBody(cpp, "static void ScanHlPeekOnce()");
 	Expect(Has(peek, "if (hzaddr::AddrSlotRetry(slot)) return;") && Has(peek, "g_scanHlPeeked = true;") && Has(peek, "HzScanHlRead(io)") && Has(peek, "WidenedByOther(") && Has(peek, "already widens the scanner") && !Has(peek, "SetFloat"), "load line: read only, after versionlib is read, once, and it flags an outside widening");
 	const auto rd = FnBody(cpp, "static bool HzScanHlRead(HzScanHlRaw& a_io)");
 	Expect(Has(rd, "a_io.capture = 1;") && !Has(rd, "writeDot = 1") && Has(rd, "AddrSlotMiss(slot)") && Has(rd, "HzScanHlSEH(&a_io)"), "HzScanHlRead reads under the id check and SEH with every write flag 0");
 	const auto re = FnBody(cpp, "static void ScanHlRecheck(bool a_openEdge)");
 	Expect(Has(re, "if (!g_scanHl.wrote.on) {") && re.find("SetFloat") == std::string::npos && Has(re, "hzscanhl::Recheck(g_scanHl, now)") && Has(re, "if (p.re == hzscanhl::Re::Reapply) {") && Has(re, "w.dot = p.dot;") && Has(re, "if (!g_scanHlReLogged) {"), "recheck: Vanilla never writes; after a Horizon write a drifted value is written back (at most 3 times per pick), logged once per session");
 	Expect(!Has(re, "g_scanHl.guard.yielded") && !Has(re, "g_scanHl.applied = hzscanhl::kVanilla") && !Has(re, "g_scanHl.wrote = hzscanhl::Wrote{}") && Has(ReadAll("src/hz_scan_hl.h"), "a_s.guard.yielded = a_s.applied;") && Has(re, "put back only the values it set"), "S-2: after 3 reapplies Horizon yields; the bookkeeping lives in hz_scan_hl.h (gives back only what still holds its value, forgets the base), one log line");
-	const auto rc = FnBody(cpp, "void ScanRecheck(RE::UI*, ULONGLONG a_now)\n");
+	const auto rc = FnBody(cpp, "void ScanRecheck(RE::UI*, ULONGLONG a_now)");
 	Expect(!Has(rc, "IsMenuOpen") && Has(rc, "g_scanOpenEdge.exchange(false") && Has(rc, "if (g_scanOpen.load(std::memory_order_acquire)) return;") && Has(rc, "if (a_now < g_scanReNext) return;") && Has(rc, "g_scanReNext = a_now + 2000;") && Has(rc, "if (!g_scanHl.wrote.on && g_scanReach.applied == hzscanreach::kVanilla) return;") && Has(FnBody(cpp, "void BannerPoll(ULONGLONG a_now)"), "ScanRecheck(ui, a_now);"), "S-1 / N-8: no IsMenuOpen polling; the open edge comes from the menu sink; the 2 s read runs only after a Horizon write and is skipped while the scanner is open");
 	Expect(Has(FnBody(cpp, "ProcessEvent(const RE::MenuOpenCloseEvent& a_event"), "g_scanOpenEdge.store(true, std::memory_order_release);") && Has(cpp, "std::atomic<bool>          g_scanOpenEdge{false};") && Has(cpp, "std::atomic<bool>          g_scanOpen{false};") && Has(FnBody(cpp, "ProcessEvent(const RE::MenuOpenCloseEvent& a_event"), "g_scanOpen.store(a_event.opening, std::memory_order_release);"), "the MenuOpenCloseEvent sink sets the scanner open edge and the open flag (one string compare per event, one lazy one-time allocation for the name)");
 	Expect(Has(apply, "g_scanHl.wrote.on = !restore && !vanilla && io.dotFound != 0;"), "a Vanilla restore turns the recheck off (never rewritten on scanner open)");
@@ -265,12 +279,42 @@ int main()
 	Expect(Has(as, "[\"ScanNearestUnscanned\",\"b\",1,0,1],[\"ScanHighlightArea\",\"i\",1,0,5],[\"ScanOutlineThickness\",\"i\",0,0,2],[\"ScanReach\",\"i\",0,0,3],[\"HideMainHudWhileScanning\""), "HZ40_SCAN_KEYS: ScanHighlightArea int 0 - 5 default 1, then ScanOutlineThickness, then ScanReach");
 	Expect(Has(as, "{\"k\":\"ScanHighlightArea\",\"l\":\"HIGHLIGHT AREA\",\"t\":\"r\",\"opts\":[\"SMALL\",\"VANILLA\",\"LARGE\",\"WIDE\",\"FULL SCREEN\"],\"ids\":[0,1,4,5,2]"), "F11 SCANNER row: five labels in size order, ids 0 / 1 / 4 / 5 / 2");
 	Expect(Has(as, "\"ids\":[0,1,4,5,2],\"note\":\"How far from the screen center the scanner picks up and outlines things. It doesn't change how far away you can scan (that's SCAN REACH). SMALL: about half the game's circle. VANILLA: leaves the game's cone (your INI or another highlight-radius mod stays). Horizon does not write it. LARGE: reaches the top and bottom of the screen. WIDE: reaches the left and right edges. FULL SCREEN: the whole screen, corners too. A change writes once; it is not rewritten when you open the scanner\"}"), "F11 HIGHLIGHT AREA note: Vanilla is a passthrough, not rewritten on scanner open");
+	Expect(Has(as, "case \"ScanHighlightArea\": return") && Has(as, "Vanilla leaves the game's cone: Horizon writes nothing, so the game or another highlight-radius mod stays"),
+		"Settings 2.0 HIGHLIGHT AREA Setting Details: Vanilla is a passthrough");
 	Expect(Has(FnBody(as, "private function hz40Fix(c:Object) : void"), "if(int(c.ScanHighlightArea) == 3) { c.ScanHighlightArea = 2; }"), "the HUD shows and saves a stored 3 (old MAX) as FULL SCREEN (2)");
 	const auto iniKey = ini.find("\r\nScanHighlightArea=1\r\n");
 	Expect(iniKey != std::string::npos && ini.find("ScanNearestUnscanned=1\r\n") < iniKey && iniKey < ini.find("HideMainHudWhileScanning=1"), "default.ini: ScanHighlightArea=1 under [Scanner], in the HZ40_SCAN_KEYS order");
 	const std::string c1 = "Highlight area of the hand scanner (the game's own pick-up cone and outline radius, set by the DLL; not the scan distance): 0 = Small (half the game's circle),";
 	const std::string c2 = "1 = Vanilla (default: Horizon writes nothing; the game, StarfieldCustom.ini or another highlight-radius mod stays), 4 = Large, 5 = Wide, 2 = Full screen (3, the old Max, reads as 2). A change writes once; not on scanner open";
 	Expect(Has(ini, "; " + c1 + "\r\n; " + c2 + "\r\nScanHighlightArea=1") && Has(as, "\"ScanHighlightArea\":[\"" + c1 + "\",\"" + c2 + "\"]"), "the default.ini comment equals the HUD writer's comment");
+
+	// Outline flash (Nexus): do not write fade/falloff on an undrifted open. Vanilla stays a passthrough.
+	{
+		const auto hzs = ReadAll("actionscript/scanner/hzs_block.as");
+		const auto hide = FnBody(hzs, "private function hzsHideVanilla() : void");
+		Expect(!hide.empty() && Has(hide, "d.alpha = 0") && !Has(hide, "SetFloat") && !Has(hide, "fScanHighlight") && !Has(hide, "fResourceDecal"),
+			"world outlines are not Horizon Scaleform: hzsHideVanilla only alphas HUD clips");
+		Expect(Has(ReadAll("src/hz_scan_hl.h"), "Not shipped: writing fade/falloff on every open"),
+			"the flash research is recorded: no open-path fade write is shipped");
+		State st; // Vanilla / nothing written
+		Now n; n.dotFound = n.decalFound = n.fallFound = true; n.dot = 0.92f; n.decal = 0.8f; n.fall = 0.25f;
+		const auto none = Recheck(st, n);
+		Expect(none.re == Re::None && !none.writeDot && !none.writeDecal && !none.writeFall,
+			"undrifted open with nothing written: Recheck is read-only (no cone/falloff write)");
+		st.wrote.on = true; st.wrote.dot = 0.82f; st.wrote.decal = 1.4f; st.wrote.wFall = false; st.wrote.fall = 0.25f;
+		Now same; same.dotFound = same.decalFound = same.fallFound = true; same.dot = 0.82f; same.decal = 1.4f; same.fall = 0.25f;
+		const auto still = Recheck(st, same);
+		Expect(still.re == Re::None && !still.writeFall, "Large undrifted open does not write fade (Small/Large/Wide are not an open-path fade write)");
+		Expect(!Has(re, "for (") && !Has(rc, "IsMenuOpen") && Has(re, "if (!g_scanHl.wrote.on)"),
+			"no polling and no write on every open: Recheck returns before a write when nothing was written");
+		Orig noOrig;
+		p = Next(kDot, kVanilla, noOrig);
+		Expect(p.act == Act::Write && !p.wFall, "Small still leaves fade to the game (lengthening it would be a look change)");
+		p = Next(kLarge, kVanilla, noOrig);
+		Expect(!p.wFall, "Large still leaves fade to the game");
+		p = Next(kWide, kVanilla, noOrig);
+		Expect(!p.wFall, "Wide still leaves fade to the game");
+	}
 
 	std::cout << (g_fail ? "FAILED " : "PASSED ") << g_ok << " ok, " << g_fail << " FAIL\n";
 	return g_fail ? 1 : 0;
