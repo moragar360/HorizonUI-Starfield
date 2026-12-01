@@ -13005,6 +13005,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          try { this.hz42ScSync(); } catch(err42p:Error) { }   // v0.42.0 r2: the scope proxy only shows in ARRANGE
          try { this.hzVehArrSync(); } catch(errVhX:Error) { }   // 0.43.3.2: hand the pill back to the vehicle tick
          try { this.hz40Apply(); } catch(err42h:Error) { }   // v0.42.0 r2: re-apply the scan hide (ARRANGE closed while the scanner opened)
+         try { this.hzPpLayout(); } catch(ePpX:Error) { }   // leaving ARRANGE: the compass cap applies only while the card is still in the default slot
       }
 
       private function hzArrReset() : void
@@ -13015,6 +13016,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hz30Mod["scope"] === 1) { try { this.hz42ScPut(0,0,1); } catch(err42z:Error) { } }
          try { this.hzVehPut(0,0); } catch(errVhZ:Error) { }   // 0.43.3.2: the vehicle exit pill back to its default bottom-right spot   // v0.42.0 r2: the scope chip back to the game's spot and size (r3: only with the Scope module)
          this.hzLaidOut = this.hzLayout();
+         try { this.hzPpLayout(); } catch(ePpR:Error) { }   // reset drops the ARRANGE cap; width follows on this edge
          this.hzArrDraw();
       }
 
@@ -14485,7 +14487,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzPpGry:Number = 51;
 
       private var hzPpC:int = -1;          // compact (strip) form applied: 1 strip, 0 full card
-      private var hzPpW:Number = 392;      // current card width (HZ_PP_W, or HZ_PP_CW as a strip)
+      private var hzPpW:Number = 392;      // current card width (short names stay at HZ_PP_W / HZ_PP_CW; a long name may grow)
+      private var hzPpGrowW:Number = 0;    // width the name last needed; a narrower clock digit does not shrink it
+      private var hzPpGrowName:String = "";
+      private var hzPpGrowKey:int = -1;    // settings that must start the width over (not the clock minute)
+      private var hzPpGrowLang:String = "";
+      private var hzPpGrowLive:String = "";
+      private var hzPpGrowFam:String = "";
       private static const HZ_PP_CW:Number = 490;   // v0.31: was 420 (+16.7 %, same ratio as the card)
 
       // v0.25 compact strip (Compact=1): 420 x 36, small disc | NAME · status ........ [glyph] LABEL time  [glyph] LABEL time
@@ -14511,8 +14519,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(!this.hzPlanPill || !this.hzPpName) { return; }
          var cm:Boolean = this.hz34C("Planet");
          this.hzPpForm(cm);
-         this.hzPpW = this.hz31PpWidth(cm);
-         var W:Number = this.hzPpW;
+         var base:Number = this.hz31PpWidth(cm);
+         var W:Number = base;
          var surf:Boolean = this.hzPpSurf();
          var td:int = this.hzTimeDisplay;
          // time block (right edge W-16)
@@ -14529,11 +14537,6 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             catch(err:Error) { realStr = null; this.hzPpRealMin = -2; }
          }
          var showReal:Boolean = realStr != null;
-         var r:Number = W - 16;
-         var gl:* = this.hzPpLocG.graphics; gl.clear();
-         var gr:* = this.hzPpRealG.graphics; gr.clear();
-         var bg:uint = this.hzPanelFill();
-         var blockW:Number = 0;
          var rows:Array = [];
          if(showLoc) { rows.push("loc"); }
          if(showReal) { rows.push("real"); }
@@ -14541,13 +14544,24 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(cm) { rows.reverse(); }   // strip: PC/REAL rightmost, LOCAL / GAME to its left
          this.hzPpLocT.visible = this.hzPpLocL.visible = showLoc;
          this.hzPpRealT.visible = this.hzPpRealL.visible = showReal;
+         // Measure the clock rows before choosing a width. At most two rows. Glyphs wait
+         // until the width is final, so this path clears each clock sprite once.
+         var loc:Boolean = false;
+         var tf:TextField = null;
+         var lb:TextField = null;
+         var y:Number = 0;
+         var tw:Number = 0;
+         var lw:Number = 0;
+         var tw0:Number = 0;
+         var lw0:Number = 0;
+         var tw1:Number = 0;
+         var lw1:Number = 0;
          var ri:int = 0;
          while(ri < rows.length)
          {
-            var loc:Boolean = rows[ri] == "loc";
-            var tf:TextField = loc ? this.hzPpLocT : this.hzPpRealT;
-            var lb:TextField = loc ? this.hzPpLocL : this.hzPpRealL;
-            var y:Number = Number(ys[ri]);
+            loc = rows[ri] == "loc";
+            tf = loc ? this.hzPpLocT : this.hzPpRealT;
+            lb = loc ? this.hzPpLocL : this.hzPpRealL;
             if(loc && showUT)
             {
                // GAME source (in ship / no local day). ClockFormat applies: 12H AM/PM, 24H "HH:MM UT".
@@ -14563,12 +14577,94 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                tf.text = this.hzFmtLocGame(H,M,false);
             }
             else { tf.text = realStr; }
+            tw = this.hzTW(tf);
+            lw = this.hzTW(lb);
+            if(ri == 0) { tw0 = tw; lw0 = lw; } else { tw1 = tw; lw1 = lw; }
+            ri++;
+         }
+         // Time-column width. For an integer card width this matches the old right-edge
+         // cursor: the card width cancels, so it is measured at width 0. hzTW already
+         // includes letter-spacing and the live face, so a longer translation (and CJK) takes
+         // the space it actually needs. A short name still uses the 392 / 490 floor.
+         var blockW:Number = 0;
+         if(rows.length > 0)
+         {
+            if(cm)
+            {
+               var rM:Number = -16;
+               var bi:int = 0;
+               while(bi < rows.length)
+               {
+                  var twM:Number = bi == 0 ? tw0 : tw1;
+                  var lwM:Number = bi == 0 ? lw0 : lw1;
+                  var gxM:Number = Math.round(rM - twM - 6 - lwM - 10);
+                  blockW = -16 - (gxM - 9) + 2;
+                  rM = gxM - 9 - 14;
+                  bi++;
+               }
+            }
+            else
+            {
+               blockW = tw0 + 6 + lw0 + 10 + 9;
+               if(rows.length > 1)
+               {
+                  var b2:Number = tw1 + 6 + lw1 + 10 + 9;
+                  if(b2 > blockW) { blockW = b2; }
+               }
+            }
+         }
+         var nameX:Number = cm ? 40 : 86;
+         var shown:String = this.hzUC(this.hzPpBodyName ? this.hzPpBodyName : "--");
+         if(this.hzPpName.text != shown) { this.hzPpName.text = shown; }
+         var nat:Number = this.hzTW(this.hzPpName);
+         var pad:Number = blockW > 0 ? blockW + 8 : 16;
+         var room:Number = base - nameX - pad;
+         var cap:Number = this.hzPpNameCap(cm,base);
+         var want:Number = base;
+         // hzFitText keeps the full string when its width is within nameW - 4.
+         if(shown.length >= 2 && nat > room - 4)
+         {
+            want = Math.ceil(nameX + nat + 4 + pad);
+            if(want < base) { want = base; }
+         }
+         // Packed so a clock minute cannot change it. Ranges do not overlap:
+         // compact 1, time display 2 bits, clock format 1, header 1, CJK flag 1, text scale 6, font face 3.
+         var tsK:int = int(Math.round(Math.max(0.8,Math.min(1.3,this.hzTextScale)) * 100)) - 80;
+         var key:int = (cm ? 1 : 0) | (this.hzTimeDisplay << 1) | (this.hzClockFmt << 3) | (this.hzHeaderStyle << 4) | (this.hzL10nCjk ? 32 : 0) | (tsK << 8) | (this.hzFontFace << 16);
+         var lang:String = this.hzL10nUsed != null ? this.hzL10nUsed : "";
+         var live:String = this.hzFontLive != null ? this.hzFontLive : "";
+         var fam:String = this.hzFontFam != null ? this.hzFontFam : "";
+         if(this.hzPpGrowKey != key || this.hzPpGrowName != shown || this.hzPpGrowLang != lang || this.hzPpGrowLive != live || this.hzPpGrowFam != fam)
+         {
+            this.hzPpGrowKey = key;
+            this.hzPpGrowName = shown;
+            this.hzPpGrowLang = lang;
+            this.hzPpGrowLive = live;
+            this.hzPpGrowFam = fam;
+            this.hzPpGrowW = want;
+         }
+         else if(want > this.hzPpGrowW) { this.hzPpGrowW = want; }
+         W = this.hzPpGrowW;
+         if(W < base) { W = base; }
+         if(W > cap) { W = cap; }
+         this.hzPpW = W;
+         var r:Number = W - 16;
+         var gl:* = this.hzPpLocG.graphics; gl.clear();
+         var gr:* = this.hzPpRealG.graphics; gr.clear();
+         var bg:uint = this.hzPanelFill();
+         ri = 0;
+         while(ri < rows.length)
+         {
+            loc = rows[ri] == "loc";
+            tf = loc ? this.hzPpLocT : this.hzPpRealT;
+            lb = loc ? this.hzPpLocL : this.hzPpRealL;
+            y = Number(ys[ri]);
+            tw = ri == 0 ? tw0 : tw1;
+            lw = ri == 0 ? lw0 : lw1;
             this.hzTxtTop(tf,loc ? y : y + 1);
             this.hzTxtTop(lb,y + 4);
             // row = [glyph] LABEL value, e.g. "LOCAL/GAME 6:55 PM" / "LOCAL/GAME 18:55 UT" / "PC/REAL 5:41 PM"
-            var tw:Number = this.hzTW(tf);
             tf.x = Math.round(r - tf.width + 2);
-            var lw:Number = this.hzTW(lb);
             lb.x = Math.round(r - tw - 6 - lb.width + 2);
             var gx:Number = Math.round(r - tw - 6 - lw - 10);
             if(loc) { this.hzPpGlx = gx; } else { this.hzPpGrx = gx; }
@@ -14578,21 +14674,15 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(loc && showUT) { this.hzGlyph(gl,"clock",gx,gy,this.hzIconCol(HZ_ACCENT),bg); }
             else if(loc) { this.hzGlyph(gl,this.hzPpDay >= 0.25 && this.hzPpDay <= 0.75 ? "sun" : "moon",gx,gy,this.hzIconCol(0xFFD678),bg); }
             else { this.hzGlyph(gr,"clock",gx,gy,gc,bg); }
-            if(cm)
-            {
-               // next item goes left of this one; the strip block is everything right of the cursor
-               blockW = W - 16 - (gx - 9) + 2;
-               r = gx - 9 - 14;
-            }
-            else { blockW = Math.max(blockW,tw + 6 + lw + 10 + 9); }
+            if(cm) { r = gx - 9 - 14; }   // next item goes left of this one
             ri++;
          }
-         var nameX:Number = cm ? 40 : 86;
-         var nameW:Number = W - nameX - (blockW > 0 ? blockW + 8 : 16);
+         var nameW:Number = W - nameX - pad;
          this.hzPpName.width = Math.max(40,Math.round(nameW + 4));   // v0.31: field as wide as the room (was a fixed 140 px)
          this.hzPpLine.width = Math.max(40,Math.round(nameW + 4));
          this.hzPpDet.width = Math.max(40,Math.round(nameW + 4));
-         this.hzFitText(this.hzPpName,this.hzUC(this.hzPpBodyName ? this.hzPpBodyName : "--"),nameW);
+         if(shown.length < 2 || nat <= nameW - 4) { if(this.hzPpName.text != shown) { this.hzPpName.text = shown; } }
+         else { this.hzFitText(this.hzPpName,shown,nameW); }
          // line 2: temp · status ; STATION / IN SHIP / IN SPACE
          var l2:String;
          if(this.hzPpKind == "ship") { l2 = this.hzLt("IN SHIP"); }
@@ -23086,9 +23176,29 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
 
 
+      // Purpose: widest the location card may grow so the name and the time column both fit.
+      // Inputs: compact strip, and the short-name width (the floor from hz31PpWidth).
+      // Output: pixel cap. A name past this still ellipsizes.
+      // The default top-left slot stops at the compass gap (hz31PpMax). An ARRANGE move
+      // (hzLay Planet) ignores that gap. Compass off leaves hz31PpMax at 9999, so only the hard max applies.
+      // Dependencies: hzLay, hz31PpMax. Author: Moragar. Last modified: 2026-11-30.
+      private function hzPpNameCap(cm:Boolean, floorW:Number) : Number
+      {
+         var hard:Number = cm ? 840 : 720;
+         var moved:Boolean = this.hzLay != null && this.hzLay["Planet"] != null;
+         if(!moved && this.hz31PpMax < 9000)
+         {
+            var lim:Number = Math.floor(this.hz31PpMax);
+            if(lim < hard) { hard = lim; }
+         }
+         if(hard < floorW) { hard = floorW; }
+         return hard;
+      }
+
       // ===================== v0.31 =====================
       // Planet card width: 392 (strip 490); at very large HudScale the default top-left spot is capped so the card
       // keeps 16 px (1080p) from the centered compass, never below the v0.30 widths (336 / 420).
+      // hzPpLayout may grow a long name above this floor, up to hzPpNameCap.
       private var hz31PpMax:Number = 9999;
 
       private function hz31PpWidth(cm:Boolean) : Number
