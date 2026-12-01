@@ -1563,6 +1563,7 @@ package
       private var hzsCmkR:int = -1;
       private var hzsCmkC:int = -1;
       private var hzsTk:Number = 1;         // 0.42.0.4: scale of the panel being drawn (HZS_SCALE x hzsF); hzsFs keeps text >= 13 px after it
+      private var hzsTextA:Number = 1;      // cached TextOpacity multiplier, 0.20 to 1. Written when style settings are parsed. hzsT only multiplies it.
 
       // ---------------------------------------------------------------- start
       private function hzsInit() : void
@@ -1778,6 +1779,9 @@ package
          if(int(c.ScanHazardCrit) < int(c.ScanHazardWarn) + 5) { c.ScanHazardCrit = Math.min(100,int(c.ScanHazardWarn) + 5); }
          this.hzsC = c;
          this.hzsS = st;
+         var opA:Number = Number(st.TextOpacity);
+         if(isNaN(opA)) { opA = 100; }
+         this.hzsTextA = Math.max(20,Math.min(100,opA)) / 100;
          this.hzsFontApply();
       }
       private function hzsRead() : void
@@ -2217,9 +2221,7 @@ package
             t = this.hzsTNew(face,fs,col,ls,str,maxW,wrapNow);
             p.addChild(t);
          }
-         var ta:Number = this.hzsS != null ? Number(this.hzsS.TextOpacity) : 100;
-         if(isNaN(ta)) { ta = 100; }
-         t.alpha = a * (Math.max(20,Math.min(100,ta)) / 100);
+         t.alpha = a * this.hzsTextA;
          var tw:Number = t.textWidth;
          t.x = al == "r" ? Math.round(x - tw - 2) : (al == "c" ? Math.round(x - tw / 2 - 2) : Math.round(x - 2));
          // wrap grows down from the first line; trunc keeps the old vertical middle of the one-line field

@@ -79,7 +79,7 @@ const CONST = { HZS_SCALE: 1, HZS_MINPX: 13, HZS_WHITE: 0xFFFFFF, HZS_LABEL: 0xC
 for (const m of AS.matchAll(/private static const (HZS_\w+):(?:Number|uint|int) = (0x[0-9A-Fa-f]+|-?[0-9.]+);/g)) if (!(m[1] in CONST)) CONST[m[1]] = Number(m[2]);
 function host(names) {
 	const G = Object.assign({ Sprite, TextField, TextFormat, TextFieldAutoSize: { LEFT: "left" }, Math, String, Number, isNaN: (v) => Number.isNaN(Number(v)), int: (v) => Number(v) | 0, uint: (v) => Number(v) >>> 0, hzVals: (o) => (o == null ? [] : Array.isArray(o) ? o.slice() : Object.keys(o).map((k) => o[k])) }, CONST);
-	const h = { hzsS: { TextScale: 1 }, hzsTk: 1, hzsTPc: null, hzsTPi: 0, hzsTPMade: 0, hzsTPNew: 0,
+	const h = { hzsS: { TextScale: 1 }, hzsTextA: 1, hzsTk: 1, hzsTPc: null, hzsTPi: 0, hzsTPMade: 0, hzsTPNew: 0,
 		hzsFontText: (s) => s,
 		hzsFace: (w) => "$Horizon_Font" + (w === "bd" ? "_Bold" : w === "rg" ? "_Regular" : ""),
 		hzsAccent: () => 0x3FD0E0 };

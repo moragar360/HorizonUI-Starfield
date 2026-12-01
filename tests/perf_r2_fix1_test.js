@@ -241,8 +241,6 @@ if (baseAs) {
 		};
 		for (let i = 0; i < 8; i++) h.hzCmpLbl19.push({ visible: false, x: 0, alpha: 0, width: 20 + i });
 		h.hzMainCol = () => (h.dark ? 0x0E151B : 0xF2F7F9);
-		// 100 percent leaves the distance fade alone, so a due draw still matches the old strip.
-		if (src.indexOf("function hzTextA(") >= 0) { h.hzTextOpacity = 100; bind(h, src, "hzTextA"); bind(h, src, "hzLetterA"); }
 		bind(h, src, "hzCmpTick19");
 		return h;
 	}

@@ -73,25 +73,29 @@ expect(as.indexOf(comment) >= 0 && as.indexOf('a.push("TextOpacity="') >= 0, "F1
 
 const fmt = fnText(as, "hzApplyFmt").body;
 const fmt19 = fnText(as, "hzApplyFmt19").body;
-expect(fmt.indexOf("tf.alpha = this.hzLetterA(o)") >= 0 && fmt.indexOf("tf.alpha = al") < 0, "old roles use the text alpha and no longer force 1");
+expect(fmt.indexOf("tf.alpha = this.hzTextA()") >= 0 && fmt.indexOf("tf.alpha = al") < 0 && fmt.indexOf("hzLetterA") < 0, "old roles use the text alpha and no longer force 1");
 expect(fmt.indexOf("hzMix") >= 0, "muted roles still mix their color toward the panel");
-expect(fmt19.indexOf("tf.alpha = this.hzLetterA(o)") >= 0, "current cards set the text alpha when they are formatted");
+expect(fmt19.indexOf("if(!o.cmpL) { tf.alpha = this.hzTextA(); }") >= 0 && fmt19.indexOf("hzLetterA") < 0, "current cards set the text alpha, and a compass letter is skipped");
 expect(fnText(as, "hzSText").body.indexOf("hzTextA") < 0, "F11 and arrange ghost text stays solid");
 
 const walk = fnText(as, "hzApplyTextAlpha").body;
 expect(walk.indexOf("ENTER_FRAME") < 0 && walk.indexOf("setInterval") < 0 && walk.indexOf("new TextField") < 0, "the walk is not a poll and creates no fields");
-expect(walk.indexOf("tf.alpha != fa") >= 0 && walk.indexOf("hzLetterA") >= 0, "a field that already has the alpha is left alone, and a compass fade is kept");
+expect(walk.indexOf("var fa:Number = this.hzTextA()") >= 0 && walk.indexOf("if(o.cmpL) { continue; }") >= 0 && walk.indexOf("tf.alpha != fa") >= 0 && walk.indexOf("hzLetterA") < 0 && walk.indexOf("HZ_CARD") < 0, "the walk reads the percent once and skips a compass letter by its flag");
 const take = fnText(as, "hzTakeTextOpacity").body;
 expect(take.indexOf("hzPctOr(v,100,20)") >= 0 && take.indexOf("0.001") >= 0 && take.indexOf("hzApplyTextAlpha") >= 0, "empty stays 100 and an unchanged value does not walk");
 const live = fnText(as, "hzSetLive").body;
 expect(live.indexOf("hzTakeTextOpacity") >= 0, "the slider and OK apply the percent");
 expect(fnText(as, "hzOnIni").body.indexOf('case "textopacity"') >= 0, "the INI reader uses the same apply");
-expect(as.indexOf("var aMul:Number = (later ? 0.45 : 1) * this.hzTextA()") >= 0, "the message log multiplies its 0.45 and 1");
+expect(as.indexOf("var mlA:Number = this.hzTextA()") >= 0 && as.indexOf("var aMul:Number = (later ? 0.45 : 1) * mlA") >= 0, "the message log reads the percent once per paint and multiplies its 0.45 and 1");
 
 expect(scan.indexOf('"TextOpacity":100') >= 0, "the scanner default is 100");
 expect(scan.indexOf('k == "textopacity" && v.length > 0 && !isNaN(nv)') >= 0, "the scanner reads TextOpacity in the existing style parse");
-expect(scan.indexOf("t.alpha = a * (Math.max(20,Math.min(100,ta)) / 100)") >= 0, "scanner words multiply the percent");
-expect(fnText(scan, "hzsTick").body.indexOf("TextOpacity") < 0, "the scanner tick does not read text opacity");
+expect(scan.indexOf("this.hzsTextA = Math.max(20,Math.min(100,opA)) / 100") >= 0 && scan.indexOf("t.alpha = a * this.hzsTextA") >= 0, "scanner words multiply a multiplier cached at parse");
+expect(fnText(scan, "hzsTick").body.indexOf("TextOpacity") < 0 && fnText(scan, "hzsTick").body.indexOf("hzsTextA") < 0, "the scanner tick does not read text opacity");
+for (const movie of ["actionscript/imp/simp_monoclemenu/MonocleMenu.as", "actionscript/imp/simp_monoclemenu_lrg/MonocleMenu.as"]) {
+	const src = rd(movie);
+	expect(src.indexOf("t.alpha = a * this.hzsTextA") >= 0 && src.indexOf("this.hzsTextA = Math.max(20,Math.min(100,opA)) / 100") >= 0, movie + " uses the cached scanner multiplier");
+}
 
 const host = { hzTextOpacity: 100, walks: 0, hzApplyTextAlpha: function () { this.walks++; } };
 host.hzPctOr = compile(as, "hzPctOr").bind(host);
@@ -107,8 +111,8 @@ expect(host.walks === 1 && host.hzTextOpacity === 50 && host.hzTextA() === 0.5, 
 host.hzTextOpacity = NaN;
 expect(host.hzTextA() === 1, "a missing number draws solid");
 
-// Compass N/E/S/W (and the in-between letters) keep the distance fade from the last compass tick.
-// A text-opacity walk multiplies that fade. At 100 the fade is the old one.
+// Compass strip letters are excluded from text opacity. The tick owns their alpha.
+// At any percent the fade matches the formula from before text opacity. The walk does not touch it.
 function GStub() {}
 GStub.prototype.clear = function () {};
 GStub.prototype.lineStyle = function () {};
@@ -124,47 +128,39 @@ function distFade(i, deg, W) {
 	return Math.pow(Math.max(0, 1 - Math.abs(lx - cx) / (cx - 16)), 0.6);
 }
 const cmp = {
-	hzTextOpacity: 50, hzCmpDeg: 12, hzCmpW19: 640, hzCmpC: 0,
+	hzTextOpacity: 20, hzCmpDeg: 12, hzCmpW19: 640, hzCmpC: 0,
 	hzCmpTicks19: { graphics: new GStub() }, hzCmpHead19: { text: "" }, hzCmpHeadIn: { text: "" },
-	hzCmpHdI: -1, hzCmpHdC: -2, hzCmpLbl19: [], hzCmpReg19: [], hzTexts: [],
+	hzCmpHdI: -1, hzCmpHdC: -2, hzCmpLbl19: [], hzTexts: [],
 	int: function (n) { return Math.trunc(Number(n)); },
 	hzMainCol: function () { return 0xF2F7F9; }
 };
 for (let i = 0; i < 8; i++) {
 	const tf = { alpha: 1, visible: true, x: 0, width: 40 };
-	const reg = { tf: tf };
 	cmp.hzCmpLbl19.push(tf);
-	cmp.hzCmpReg19.push(reg);
-	cmp.hzTexts.push(reg);
+	cmp.hzTexts.push({ tf: tf, cmpL: true });
 }
+const plain = { tf: { alpha: 1 }, cmpL: false };
+cmp.hzTexts.push(plain);
 global.int = function (n) { return Math.trunc(Number(n)); };
 cmp.hzTextA = compile(as, "hzTextA").bind(cmp);
-cmp.hzLetterA = compile(as, "hzLetterA").bind(cmp);
 cmp.hzCmpTick19 = compile(as, "hzCmpTick19").bind(cmp);
 cmp.hzApplyTextAlpha = compile(as, "hzApplyTextAlpha").bind(cmp);
 cmp.hzCmpTick19();
 let fadeOk = true;
 for (let i = 0; i < 8; i++) {
-	const want = distFade(i, 12, 640) * 0.5;
-	if (Math.abs(cmp.hzCmpLbl19[i].alpha - want) > 1e-9) fadeOk = false;
-	if (Math.abs(cmp.hzCmpReg19[i].cmpF - distFade(i, 12, 640)) > 1e-9) fadeOk = false;
+	if (Math.abs(cmp.hzCmpLbl19[i].alpha - distFade(i, 12, 640)) > 1e-9) fadeOk = false;
 }
-expect(fadeOk, "the compass tick multiplies each letter's distance fade by the text alpha");
-for (const reg of cmp.hzTexts) reg.tf.alpha = cmp.hzTextA();
+expect(fadeOk, "at 20 the compass tick still uses the old distance fade");
 cmp.hzApplyTextAlpha();
 let kept = true;
 for (let i = 0; i < 8; i++) {
-	if (Math.abs(cmp.hzCmpLbl19[i].alpha - distFade(i, 12, 640) * 0.5) > 1e-9) kept = false;
+	if (Math.abs(cmp.hzCmpLbl19[i].alpha - distFade(i, 12, 640)) > 1e-9) kept = false;
 }
-expect(kept, "the opacity walk puts the distance fade back");
-cmp.hzTextOpacity = 100;
-cmp.hzCmpTick19();
-let solid = true;
-for (let i = 0; i < 8; i++) {
-	if (Math.abs(cmp.hzCmpLbl19[i].alpha - distFade(i, 12, 640)) > 1e-9) solid = false;
-}
-expect(solid, "at 100 the compass letters match the old distance fade");
-expect(fnText(as, "hzCmpTick19").body.indexOf("ENTER_FRAME") < 0 && fnText(as, "hzLetterA").body.indexOf("hzCmpDeg") < 0, "the fade is stored on the existing tick and the apply does not read the heading");
+expect(kept && plain.tf.alpha === 0.2, "the opacity walk skips compass letters and writes the percent on other words");
+const tickBody = fnText(as, "hzCmpTick19").body;
+expect(tickBody.indexOf("ENTER_FRAME") < 0 && tickBody.indexOf("hzTextA") < 0 && tickBody.indexOf("hzLetterA") < 0, "the compass tick does not read text opacity");
+expect(fnText(as, "hzBuildCmp19").body.indexOf('0,"center",0xFFFFFF,true)') >= 0, "the eight strip letters are flagged when they are built");
+expect(as.indexOf("function hzLetterA") < 0, "letter alpha is not a second formula");
 
 const labels = {
 	en: "TEXT OPACITY", de: "TEXTDECKKRAFT", fr: "OPACITÉ TEXTE", es: "OPACIDAD DEL TEXTO",

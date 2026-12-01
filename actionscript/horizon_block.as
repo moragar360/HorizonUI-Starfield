@@ -1005,7 +1005,7 @@
          tf.setTextFormat(f);
          tf.textColor = col;
          o.cc = col;
-         tf.alpha = this.hzLetterA(o);
+         tf.alpha = this.hzTextA();
          var nl:int = (o.lines != undefined && int(o.lines) > 1) ? int(o.lines) : 1;
          tf.height = (sz + 4) * nl + 6;
          // grow/shrink around the original vertical center so rows stay aligned
@@ -1229,23 +1229,9 @@
          return Math.max(20,Math.min(100,p)) / 100;
       }
 
-      // Purpose: alpha for one registered word. Compass letters keep the distance fade stored by hzCmpTick19.
-      // Inputs: the hzTexts entry. Outputs: text alpha, times that fade when the letter has one.
-      // Does not read the heading. At 100 percent the fade is unchanged.
-      private function hzLetterA(o:Object) : Number
-      {
-         var a:Number = this.hzTextA();
-         if(o != null && o.cmpF != undefined)
-         {
-            var f:Number = Number(o.cmpF);
-            if(!isNaN(f)) { a = f * a; }
-         }
-         return a;
-      }
-
       // Purpose: store TextOpacity and, only when it changed, write alpha on fields that already exist.
       // Inputs: the INI or F11 value. Empty or non-numeric stays 100. Outputs: hzTextOpacity.
-      // New fields take the same alpha in hzApplyFmt and hzApplyFmt19. No clip is created here.
+      // New fields take the same alpha in hzApplyFmt and hzApplyFmt19. Compass strip letters are not included. No clip is created here.
       private function hzTakeTextOpacity(v:String) : void
       {
          var n:Number = this.hzPctOr(v,100,20);
@@ -1255,16 +1241,18 @@
       }
 
       // Purpose: one pass over the registered card words after TextOpacity changes.
-      // Skips a field whose alpha is already the new value. Compass letters keep their last distance fade.
-      // Does not reformat text and does not read the heading.
+      // The percent is read once. A field whose alpha is already that value is left alone.
+      // Compass strip letters (cmpL, set when they are built) are skipped. Their alpha belongs to hzCmpTick19.
+      // Does not reformat text, does not read the heading, and does not allocate.
       private function hzApplyTextAlpha() : void
       {
+         var fa:Number = this.hzTextA();
          for each(var o:Object in this.hzTexts)
          {
+            if(o.cmpL) { continue; }
             try
             {
                var tf:TextField = TextField(o.tf);
-               var fa:Number = this.hzLetterA(o);
                if(tf != null && tf.alpha != fa) { tf.alpha = fa; }
             }
             catch(err:Error) { }
@@ -10190,6 +10178,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hzWT(b,empty,ox + 28,rowTop + 40,HZ_ML_W - 56,13,"rg",uint(T.mut),0.3,"left",13);
          }
          var vis:int = 0;
+         var mlA:Number = this.hzTextA();   // one read for every row of this paint
          var li:int = this.hzMlScroll;
          var ry:Number = rowTop;
          var sel:Object = null;
@@ -10208,7 +10197,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                if(this.hzMlSelId == 0 && sel == null) { isSel = true; this.hzMlSelId = Number(it.id); }
                if(isSel) { sel = it; }
                var later:Boolean = it.later == true;
-               var aMul:Number = (later ? 0.45 : 1) * this.hzTextA();
+               var aMul:Number = (later ? 0.45 : 1) * mlA;
                if(isSel)
                {
                   g.beginFill(acc,0.13);
@@ -14871,7 +14860,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
 
       // v0.19 text: explicit size / face ("sb" SemiBold, "rg" Regular, "bd" Bold) / tone ("main","mut","dim","acc","col")
-      private function hzT(p:Sprite, txt:String, x:Number, y:Number, w:Number, fs:Number, face:String, tone:String, ls:Number = 0, align:String = "left", col:uint = 0xFFFFFF) : TextField
+      private function hzT(p:Sprite, txt:String, x:Number, y:Number, w:Number, fs:Number, face:String, tone:String, ls:Number = 0, align:String = "left", col:uint = 0xFFFFFF, cmpL:Boolean = false) : TextField
       {
          var t:TextField = new TextField();
          t.embedFonts = true;
@@ -14880,6 +14869,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          t.width = w; t.height = fs + 10; t.x = x; t.y = y;
          p.addChild(t);
          var o:Object = {"tf":t,"size":fs,"fs":fs,"face":face,"tone":tone,"col":col,"ls":ls,"right":align == "right","center":align == "center","y0":y,"raw":null,"role":null,"keep":true};
+         if(cmpL) { o.cmpL = true; }   // compass strip letter: hzCmpTick19 owns alpha, so text opacity must not write it
          this.hzTexts.push(o);
          t.text = this.hzFontText(txt);
          this.hzApplyFmt(o);
@@ -14936,7 +14926,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          catch(errAA:Error) { }
          tf.filters = this.hzTy19Filters();
-         tf.alpha = this.hzLetterA(o);
+         if(!o.cmpL) { tf.alpha = this.hzTextA(); }   // compass strip letters keep the distance fade from hzCmpTick19
          o.sh = this.hzTextShadow;   // v0.36: applied shadow state (hzTypoGuard)
       }
 
@@ -15227,7 +15217,6 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzCmpTicks19:Sprite;
       private var hzCmpMarks19:Sprite;
       private var hzCmpLbl19:Array = [];
-      private var hzCmpReg19:Array = [];   // hzTexts entry for each compass letter, so a text-opacity apply can keep that letter's distance fade
       private var hzCmpHead19:TextField;
       private var hzCmpPill19:Sprite;
       // v0.25 compact (strips) form: 420 x 40, cardinal labels only, short ticks, heading inside the strip
@@ -15272,8 +15261,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          while(i < HZ_CARD.length)
          {
             var card:Boolean = i % 2 == 0;
-            this.hzCmpLbl19.push(this.hzT(p,HZ_CARD[i],0,card ? 9 : 12,40,card ? 15 : 11,card ? "sb" : "rg",card ? "main" : "mut",0,"center"));
-            this.hzCmpReg19.push(this.hzTexts[this.hzTexts.length - 1]);
+            this.hzCmpLbl19.push(this.hzT(p,HZ_CARD[i],0,card ? 9 : 12,40,card ? 15 : 11,card ? "sb" : "rg",card ? "main" : "mut",0,"center",0xFFFFFF,true));
             i++;
          }
          this.hzCmpMarks19 = new Sprite(); p.addChild(this.hzCmpMarks19);
@@ -15350,10 +15338,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             t.visible = Math.abs(dd) <= 88 && (!cmp || i % 2 == 0);   // compact: N / E / S / W only
             var lx:Number = cx + dd * ppd;
             t.x = lx - t.width / 2;
-            var lfade:Number = Math.pow(Math.max(0,1 - Math.abs(lx - cx) / (cx - 16)),0.6);
-            var reg:Object = (this.hzCmpReg19 != null && i < this.hzCmpReg19.length) ? this.hzCmpReg19[i] : null;
-            if(reg != null) { reg.cmpF = lfade; t.alpha = this.hzLetterA(reg); }
-            else { t.alpha = lfade * this.hzTextA(); }
+            t.alpha = Math.pow(Math.max(0,1 - Math.abs(lx - cx) / (cx - 16)),0.6);
             i++;
          }
          var hdi:int = int(Math.round(deg)) % 360;

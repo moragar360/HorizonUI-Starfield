@@ -339,10 +339,9 @@ function makeQHost(kind, env) {
 		hzFontOkMap: {}, hzAfRemeasure: false, hzAfRemeasureAt: 0, hzFrameN: 1, hzTextScale: 1, hzHeaderStyle: 0, hzTextShadow: false,
 		hz30Hover: 1, hz30TgSc: 0, hzLaidOut: true, hzDark: false,
 		// TextOpacity 100 is solid, so the change-only model still sees alpha 1.
-		// Compass letters are not in this model. A stored distance fade would multiply here.
+		// Compass letters are not in this model. They are excluded from text opacity.
 		hzTextOpacity: 100,
 		hzTextA: function() { var p = this.hzTextOpacity; if (p !== p) p = 100; return Math.max(20, Math.min(100, p)) / 100; },
-		hzLetterA: function(o) { var a = this.hzTextA(); if (o != null && o.cmpF != undefined) { var f = Number(o.cmpF); if (f === f) a = f * a; } return a; },
 		hzQName: "", hzQObjStr: "", hzQDistStr: "", hz27QSubs: [], hz27QL: [], hz27QLD: [], hz27QH: 78,
 		hzQ19T: null, hzQ19D: null, hzQ19O: null, hzCQ19T: null, hzCQ19D: null, hzCQ19O: null, HorizonQuest_mc: { _mc: 1 },
 		hzQsOk: false, hzQsR: null, hzQsName: null, hzQsObj: null, hzQsDist: null, hzQsSubN: -1, hzQsSubD: null, hzQsSubT: null, hzQsSubO: null,
