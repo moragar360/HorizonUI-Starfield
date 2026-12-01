@@ -2,7 +2,7 @@
 // to fit that name plus the measured time column, and ellipsizes only past the cap.
 // A short name stays at 392 (strip 490). The clock minute does not resize the card.
 // Run: node tests/location_name_fit_test.js
-// Author: Moragar. Last modified: 2026-11-30.
+// Author: Moragar. Last modified: 2026-12-01.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -110,7 +110,7 @@ function layout(st, o) {
 	const base = ppWidth(cm, ppMax, moved);
 	const nameX = cm ? 40 : 86;
 	const blockW = o.blockW || 0;
-	const pad = blockW > 0 ? blockW + 8 : 16;
+	const pad = blockW > 0 ? blockW + 8 + 10 : 16;
 	const shown = o.shown == null ? "ECS CONSTANT" : o.shown;
 	const nat = o.nat;
 	const room = base - nameX - pad;
@@ -148,6 +148,8 @@ expect(clearBody.indexOf("16 * sc") >= 0 && clearBody.indexOf("c.visible") >= 0 
 expect(capBody.indexOf("720") < 0 && capBody.indexOf("840") < 0, "the old 720 / 840 cap is gone");
 expect(layoutBody.indexOf("this.hzPpNameCap(cm,base)") >= 0, "layout asks for the cap");
 expect(layoutBody.indexOf("Math.ceil(nameX + nat + 4 + pad)") >= 0, "the grown width is the name plus the time column plus the fit slack");
+expect(layoutBody.indexOf("private static const HZ_PP_NAME_GAP:Number = 10;") < 0 && as.indexOf("private static const HZ_PP_NAME_GAP:Number = 10;") >= 0, "the name-to-clock gap is 10 local px");
+expect(layoutBody.indexOf("blockW + 8 + HZ_PP_NAME_GAP") >= 0, "that gap is added only while a clock column is showing");
 expect(layoutBody.indexOf("this.hzTW(this.hzPpName)") >= 0, "the name is measured, not given a fixed field");
 expect(layoutBody.indexOf("this.hzUC(this.hzPpBodyName") >= 0, "the measured string is the same cased title the card shows");
 expect(/hzFitText\(this\.hzPpName,shown,nameW\)/.test(layoutBody), "a name past the cap still uses the shared ellipsis");
@@ -192,6 +194,9 @@ const mars = layout(fresh(), { nat: 90, blockW: shipBlock, ppMax: 544, shown: "M
 expect(mars.W === 392 && mars.ellipsis === false, "a short name keeps the 392 card");
 const exact = layout(fresh(), { nat: ship.room - 4, blockW: shipBlock, ppMax: 544, shown: "EXACT FIT" });
 expect(exact.W === 392 && exact.ellipsis === false, "a name that already fit is not grown");
+const oldRoom = 392 - 86 - (shipBlock + 8);
+const edge = layout(fresh(), { nat: oldRoom - 4, blockW: shipBlock, ppMax: 544, shown: "EDGE NAME" });
+expect(edge.W === 402 && edge.ellipsis === false, "a name that filled the old gap grows by the extra 10 px");
 const oneOver = layout(fresh(), { nat: ship.room - 3, blockW: shipBlock, ppMax: 544, shown: "ONE OVER" });
 expect(oneOver.W > 392 && oneOver.ellipsis === false, "one pixel past the old field grows instead of ellipsizing");
 const huge = layout(fresh(), { nat: 900, blockW: shipBlock, ppMax: 544, shown: "A VERY LONG CUSTOM SHIP NAME THAT CANNOT FIT" });

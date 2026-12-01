@@ -14495,6 +14495,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzPpGrowLive:String = "";
       private var hzPpGrowFam:String = "";
       private static const HZ_PP_CW:Number = 490;   // v0.31: was 420 (+16.7 %, same ratio as the card)
+      // Extra room between the end of the name and the LOCAL/GAME label, on top of the old 8.
+      // Local pixels: the card sprite is already scaled by HUD scale, so 10 is 10 screen px at scale 1.
+      private static const HZ_PP_NAME_GAP:Number = 10;
 
       // v0.25 compact strip (Compact=1): 420 x 36, small disc | NAME · status ........ [glyph] LABEL time  [glyph] LABEL time
       private function hzPpForm(cm:Boolean) : void
@@ -14617,7 +14620,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var shown:String = this.hzUC(this.hzPpBodyName ? this.hzPpBodyName : "--");
          if(this.hzPpName.text != shown) { this.hzPpName.text = shown; }
          var nat:Number = this.hzTW(this.hzPpName);
-         var pad:Number = blockW > 0 ? blockW + 8 : 16;
+         var pad:Number = blockW > 0 ? blockW + 8 + HZ_PP_NAME_GAP : 16;
          var room:Number = base - nameX - pad;
          var cap:Number = this.hzPpNameCap(cm,base);
          var want:Number = base;
