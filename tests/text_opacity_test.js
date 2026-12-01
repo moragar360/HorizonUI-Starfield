@@ -33,7 +33,12 @@ function fnText(src, name) {
 	throw new Error("unbalanced " + name);
 }
 function asToJs(body) {
-	return body.replace(/var (\w+):[\w.*]+/g, "let $1").replace(/ as [A-Za-z0-9_.]+/g, "");
+	return body
+		.replace(/for each\s*\(\s*var\s+(\w+)\s*:\s*[\w.*]+\s+in\s+/g, "for (let $1 of ")
+		.replace(/var (\w+):[\w.*]+/g, "let $1")
+		.replace(/catch\s*\(\s*([A-Za-z_]\w*)\s*:\s*[\w.*]+\s*\)/g, "catch($1)")
+		.replace(/ as [A-Za-z0-9_.]+/g, "")
+		.replace(/\bTextField\(/g, "(");
 }
 function compile(src, name) {
 	const f = fnText(src, name);
@@ -68,14 +73,14 @@ expect(as.indexOf(comment) >= 0 && as.indexOf('a.push("TextOpacity="') >= 0, "F1
 
 const fmt = fnText(as, "hzApplyFmt").body;
 const fmt19 = fnText(as, "hzApplyFmt19").body;
-expect(fmt.indexOf("tf.alpha = this.hzTextA()") >= 0 && fmt.indexOf("tf.alpha = al") < 0, "old roles use the text alpha and no longer force 1");
+expect(fmt.indexOf("tf.alpha = this.hzLetterA(o)") >= 0 && fmt.indexOf("tf.alpha = al") < 0, "old roles use the text alpha and no longer force 1");
 expect(fmt.indexOf("hzMix") >= 0, "muted roles still mix their color toward the panel");
-expect(fmt19.indexOf("tf.alpha = this.hzTextA()") >= 0, "current cards set the text alpha when they are formatted");
+expect(fmt19.indexOf("tf.alpha = this.hzLetterA(o)") >= 0, "current cards set the text alpha when they are formatted");
 expect(fnText(as, "hzSText").body.indexOf("hzTextA") < 0, "F11 and arrange ghost text stays solid");
 
 const walk = fnText(as, "hzApplyTextAlpha").body;
 expect(walk.indexOf("ENTER_FRAME") < 0 && walk.indexOf("setInterval") < 0 && walk.indexOf("new TextField") < 0, "the walk is not a poll and creates no fields");
-expect(walk.indexOf("tf.alpha != a") >= 0, "a field that already has the alpha is left alone");
+expect(walk.indexOf("tf.alpha != fa") >= 0 && walk.indexOf("hzLetterA") >= 0, "a field that already has the alpha is left alone, and a compass fade is kept");
 const take = fnText(as, "hzTakeTextOpacity").body;
 expect(take.indexOf("hzPctOr(v,100,20)") >= 0 && take.indexOf("0.001") >= 0 && take.indexOf("hzApplyTextAlpha") >= 0, "empty stays 100 and an unchanged value does not walk");
 const live = fnText(as, "hzSetLive").body;
@@ -101,6 +106,65 @@ host.hzTakeTextOpacity("50");
 expect(host.walks === 1 && host.hzTextOpacity === 50 && host.hzTextA() === 0.5, "a real change walks once and halves the words");
 host.hzTextOpacity = NaN;
 expect(host.hzTextA() === 1, "a missing number draws solid");
+
+// Compass N/E/S/W (and the in-between letters) keep the distance fade from the last compass tick.
+// A text-opacity walk multiplies that fade. At 100 the fade is the old one.
+function GStub() {}
+GStub.prototype.clear = function () {};
+GStub.prototype.lineStyle = function () {};
+GStub.prototype.moveTo = function () {};
+GStub.prototype.lineTo = function () {};
+function distFade(i, deg, W) {
+	let dd = i * 45 - deg;
+	while (dd > 180) dd -= 360;
+	while (dd < -180) dd += 360;
+	const cx = W / 2;
+	const ppd = (W - 40) / 180;
+	const lx = cx + dd * ppd;
+	return Math.pow(Math.max(0, 1 - Math.abs(lx - cx) / (cx - 16)), 0.6);
+}
+const cmp = {
+	hzTextOpacity: 50, hzCmpDeg: 12, hzCmpW19: 640, hzCmpC: 0,
+	hzCmpTicks19: { graphics: new GStub() }, hzCmpHead19: { text: "" }, hzCmpHeadIn: { text: "" },
+	hzCmpHdI: -1, hzCmpHdC: -2, hzCmpLbl19: [], hzCmpReg19: [], hzTexts: [],
+	int: function (n) { return Math.trunc(Number(n)); },
+	hzMainCol: function () { return 0xF2F7F9; }
+};
+for (let i = 0; i < 8; i++) {
+	const tf = { alpha: 1, visible: true, x: 0, width: 40 };
+	const reg = { tf: tf };
+	cmp.hzCmpLbl19.push(tf);
+	cmp.hzCmpReg19.push(reg);
+	cmp.hzTexts.push(reg);
+}
+global.int = function (n) { return Math.trunc(Number(n)); };
+cmp.hzTextA = compile(as, "hzTextA").bind(cmp);
+cmp.hzLetterA = compile(as, "hzLetterA").bind(cmp);
+cmp.hzCmpTick19 = compile(as, "hzCmpTick19").bind(cmp);
+cmp.hzApplyTextAlpha = compile(as, "hzApplyTextAlpha").bind(cmp);
+cmp.hzCmpTick19();
+let fadeOk = true;
+for (let i = 0; i < 8; i++) {
+	const want = distFade(i, 12, 640) * 0.5;
+	if (Math.abs(cmp.hzCmpLbl19[i].alpha - want) > 1e-9) fadeOk = false;
+	if (Math.abs(cmp.hzCmpReg19[i].cmpF - distFade(i, 12, 640)) > 1e-9) fadeOk = false;
+}
+expect(fadeOk, "the compass tick multiplies each letter's distance fade by the text alpha");
+for (const reg of cmp.hzTexts) reg.tf.alpha = cmp.hzTextA();
+cmp.hzApplyTextAlpha();
+let kept = true;
+for (let i = 0; i < 8; i++) {
+	if (Math.abs(cmp.hzCmpLbl19[i].alpha - distFade(i, 12, 640) * 0.5) > 1e-9) kept = false;
+}
+expect(kept, "the opacity walk puts the distance fade back");
+cmp.hzTextOpacity = 100;
+cmp.hzCmpTick19();
+let solid = true;
+for (let i = 0; i < 8; i++) {
+	if (Math.abs(cmp.hzCmpLbl19[i].alpha - distFade(i, 12, 640)) > 1e-9) solid = false;
+}
+expect(solid, "at 100 the compass letters match the old distance fade");
+expect(fnText(as, "hzCmpTick19").body.indexOf("ENTER_FRAME") < 0 && fnText(as, "hzLetterA").body.indexOf("hzCmpDeg") < 0, "the fade is stored on the existing tick and the apply does not read the heading");
 
 const labels = {
 	en: "TEXT OPACITY", de: "TEXTDECKKRAFT", fr: "OPACITÉ TEXTE", es: "OPACIDAD DEL TEXTO",

@@ -1005,7 +1005,7 @@
          tf.setTextFormat(f);
          tf.textColor = col;
          o.cc = col;
-         tf.alpha = this.hzTextA();
+         tf.alpha = this.hzLetterA(o);
          var nl:int = (o.lines != undefined && int(o.lines) > 1) ? int(o.lines) : 1;
          tf.height = (sz + 4) * nl + 6;
          // grow/shrink around the original vertical center so rows stay aligned
@@ -1229,6 +1229,20 @@
          return Math.max(20,Math.min(100,p)) / 100;
       }
 
+      // Purpose: alpha for one registered word. Compass letters keep the distance fade stored by hzCmpTick19.
+      // Inputs: the hzTexts entry. Outputs: text alpha, times that fade when the letter has one.
+      // Does not read the heading. At 100 percent the fade is unchanged.
+      private function hzLetterA(o:Object) : Number
+      {
+         var a:Number = this.hzTextA();
+         if(o != null && o.cmpF != undefined)
+         {
+            var f:Number = Number(o.cmpF);
+            if(!isNaN(f)) { a = f * a; }
+         }
+         return a;
+      }
+
       // Purpose: store TextOpacity and, only when it changed, write alpha on fields that already exist.
       // Inputs: the INI or F11 value. Empty or non-numeric stays 100. Outputs: hzTextOpacity.
       // New fields take the same alpha in hzApplyFmt and hzApplyFmt19. No clip is created here.
@@ -1241,16 +1255,17 @@
       }
 
       // Purpose: one pass over the registered card words after TextOpacity changes.
-      // Skips a field whose alpha is already the new value. Does not reformat text.
+      // Skips a field whose alpha is already the new value. Compass letters keep their last distance fade.
+      // Does not reformat text and does not read the heading.
       private function hzApplyTextAlpha() : void
       {
-         var a:Number = this.hzTextA();
          for each(var o:Object in this.hzTexts)
          {
             try
             {
                var tf:TextField = TextField(o.tf);
-               if(tf != null && tf.alpha != a) { tf.alpha = a; }
+               var fa:Number = this.hzLetterA(o);
+               if(tf != null && tf.alpha != fa) { tf.alpha = fa; }
             }
             catch(err:Error) { }
          }
@@ -14921,7 +14936,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          catch(errAA:Error) { }
          tf.filters = this.hzTy19Filters();
-         tf.alpha = this.hzTextA();
+         tf.alpha = this.hzLetterA(o);
          o.sh = this.hzTextShadow;   // v0.36: applied shadow state (hzTypoGuard)
       }
 
@@ -15212,6 +15227,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzCmpTicks19:Sprite;
       private var hzCmpMarks19:Sprite;
       private var hzCmpLbl19:Array = [];
+      private var hzCmpReg19:Array = [];   // hzTexts entry for each compass letter, so a text-opacity apply can keep that letter's distance fade
       private var hzCmpHead19:TextField;
       private var hzCmpPill19:Sprite;
       // v0.25 compact (strips) form: 420 x 40, cardinal labels only, short ticks, heading inside the strip
@@ -15257,6 +15273,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             var card:Boolean = i % 2 == 0;
             this.hzCmpLbl19.push(this.hzT(p,HZ_CARD[i],0,card ? 9 : 12,40,card ? 15 : 11,card ? "sb" : "rg",card ? "main" : "mut",0,"center"));
+            this.hzCmpReg19.push(this.hzTexts[this.hzTexts.length - 1]);
             i++;
          }
          this.hzCmpMarks19 = new Sprite(); p.addChild(this.hzCmpMarks19);
@@ -15333,7 +15350,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             t.visible = Math.abs(dd) <= 88 && (!cmp || i % 2 == 0);   // compact: N / E / S / W only
             var lx:Number = cx + dd * ppd;
             t.x = lx - t.width / 2;
-            t.alpha = Math.pow(Math.max(0,1 - Math.abs(lx - cx) / (cx - 16)),0.6);
+            var lfade:Number = Math.pow(Math.max(0,1 - Math.abs(lx - cx) / (cx - 16)),0.6);
+            var reg:Object = (this.hzCmpReg19 != null && i < this.hzCmpReg19.length) ? this.hzCmpReg19[i] : null;
+            if(reg != null) { reg.cmpF = lfade; t.alpha = this.hzLetterA(reg); }
+            else { t.alpha = lfade * this.hzTextA(); }
             i++;
          }
          var hdi:int = int(Math.round(deg)) % 360;
