@@ -342,6 +342,7 @@
       private static const HZ_TY_MUTED:uint = 0xE2EDF2;
       private static const HZ_HDRSTYLE_NAMES:Array = ["CAPS + SPACED","TITLE CASE"];
       public var hzTextScale:Number = 1;
+      public var hzTextOpacity:Number = 100; // percent. 100 is solid, the same as today. 20 is the lightest. Missing key stays 100.
       public var hzHeaderStyle:int = 0; // 0 caps + letter-spaced, 1 normal (title case)
       public var hzTextShadow:Boolean = false; // v0.24: default off (crisp hard 1px drop when on)
 
@@ -975,7 +976,6 @@
          var base:Number = (role != null && HZ_TY_SIZE[role] != undefined) ? Number(HZ_TY_SIZE[role]) : Number(o.size);
          var sz:int = int(Math.round(base * ts));
          var col:uint = uint(o.col);
-         var al:Number = 1;
          if(role != null)
          {
             var lt:Boolean = this.hzDarkText();
@@ -989,7 +989,6 @@
             // Mute by color, not alpha: alpha-muted text inherits the card fade and loses contrast (worst on light cards).
             var ra:Number = Number(HZ_TY_ALPHA[role]);
             if(ra < 1) { col = this.hzMix(col,this.hzPanelFill(),(1 - ra) * (lt ? 0.75 : 1)); }
-            al = 1;
          }
          if(o.tint != undefined && o.tint !== null) { col = uint(o.tint); }
          var f:TextFormat = new TextFormat(this.hzFontName(),sz,col);
@@ -1006,7 +1005,7 @@
          tf.setTextFormat(f);
          tf.textColor = col;
          o.cc = col;
-         tf.alpha = al;
+         tf.alpha = this.hzTextA();
          var nl:int = (o.lines != undefined && int(o.lines) > 1) ? int(o.lines) : 1;
          tf.height = (sz + 4) * nl + 6;
          // grow/shrink around the original vertical center so rows stay aligned
@@ -1218,6 +1217,43 @@
          if(want == base || this.hzFontProbe(want)) { this.hzFontOk = 1; return want; }
          this.hzFontOk = 1;
          return base;
+      }
+
+      // Purpose: 0.20-1 alpha for card words. 100 percent is solid. Below 20 is not allowed.
+      // Inputs: hzTextOpacity. Outputs: the multiplier for TextField.alpha.
+      // Called from formatters and the settings apply, never from a tick.
+      private function hzTextA() : Number
+      {
+         var p:Number = this.hzTextOpacity;
+         if(isNaN(p)) { p = 100; }
+         return Math.max(20,Math.min(100,p)) / 100;
+      }
+
+      // Purpose: store TextOpacity and, only when it changed, write alpha on fields that already exist.
+      // Inputs: the INI or F11 value. Empty or non-numeric stays 100. Outputs: hzTextOpacity.
+      // New fields take the same alpha in hzApplyFmt and hzApplyFmt19. No clip is created here.
+      private function hzTakeTextOpacity(v:String) : void
+      {
+         var n:Number = this.hzPctOr(v,100,20);
+         if(Math.abs(this.hzTextOpacity - n) <= 0.001) { return; }
+         this.hzTextOpacity = n;
+         this.hzApplyTextAlpha();
+      }
+
+      // Purpose: one pass over the registered card words after TextOpacity changes.
+      // Skips a field whose alpha is already the new value. Does not reformat text.
+      private function hzApplyTextAlpha() : void
+      {
+         var a:Number = this.hzTextA();
+         for each(var o:Object in this.hzTexts)
+         {
+            try
+            {
+               var tf:TextField = TextField(o.tf);
+               if(tf != null && tf.alpha != a) { tf.alpha = a; }
+            }
+            catch(err:Error) { }
+         }
       }
 
       // Live typography update (TextScale / HeaderStyle / TextShadow / card color).
@@ -3204,6 +3240,7 @@
                case "cardcolor": if(!isNaN(nv)) { this.hzCardColor = Math.max(0,Math.min(HZ_CARDCOLS.length,int(nv))); } break;
                case "hudscale": if(!isNaN(nv)) { this.hzHudScale = Math.max(0.7,Math.min(1.4,nv)); this.hzApplyScale(); } break;
                case "textscale": if(!isNaN(nv)) { this.hzTextScale = Math.max(0.8,Math.min(1.3,nv)); this.hzApplyTypo(); } break;
+               case "textopacity": this.hzTakeTextOpacity(v); break;
                case "targetscale": if(!isNaN(nv)) { this.hzTgScaleLeg = nv; } break;   // pre-v0.26 key, migrated below
                case "containerscale": if(!isNaN(nv)) { this.hzTgScale = this.hz34ScClamp(nv); this.hzTgScaleSet = true; this.hzT19Sig = ""; } break;
                case "crosshairstyle": if(!isNaN(nv)) { this.hzXhStyle = Math.max(0,Math.min(3,int(nv))); this.hzXhSig = ""; } break;
@@ -6158,6 +6195,7 @@
             case "SettingsOpacity": return "How see-through this settings window is. 30 is the lightest. 100 is solid.";
             case "FontFace": return "Font for Horizon text. Game font is the game's own face. Exo 2 is the default for English, German, French, Spanish, and Polish. Saira, Orbitron, and Titillium Web are other Horizon faces. Families the active language cannot cover are hidden. A saved choice this language cannot draw keeps your setting and uses Saira, then Titillium Web. Orbitron stays for English, German, French, and Spanish (a few punctuation marks are substituted). Polish does not offer Orbitron. Roboto and Game font (semibold) stay on this list. If a Horizon font is not installed, the game font is used and your choice is kept.";
             case "TextScale": return "Size of Horizon text, on top of HUD scale.";
+            case "TextOpacity": return "How see-through the words on Horizon cards are, from light at 20 to solid at 100. 100 is the same as today. This does not change the card fill.";
             case "TextTone": return "Auto uses dark text on light card colors. Light and Dark force one tone.";
             case "HeaderStyle": return "Card titles in spaced capital letters, or in title case with tight spacing.";
             case "TextShadow": return "A soft drop shadow under HUD text. Helps on bright scenery; off is sharpest.";
@@ -6820,6 +6858,7 @@
          {
             return this.hz30FontRows([{"k":"FontFace","l":"FONT","t":"l","vals":HZ_FONT_PICK_IDS,"names":HZ_FONT_PICK_NAMES,"h":"TYPE"},
                {"k":"TextScale","l":"TEXT SIZE","t":"n","mn":0.8,"mx":1.3,"st":0.05},
+               {"k":"TextOpacity","l":"TEXT OPACITY","t":"n","mn":20,"mx":100,"st":1,"pct":1},
                {"k":"TextTone","l":"TEXT TONE","t":"r","opts":HZ_TONE_NAMES},
                {"k":"HeaderStyle","l":"HEADER STYLE","t":"r","opts":HZ_HDRSTYLE_NAMES},
                {"k":"TextShadow","l":"TEXT SHADOW","t":"b"}]);
@@ -8562,7 +8601,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(k == "Subtitles" || k.indexOf("Sub") == 0 || k == "TxtColIdx" || k == "KeepInDialogue" || k == "FixedInDialogue") { return "subtitle"; }
          if(k == "Dialogue" || k.indexOf("Dlg") == 0) { return "dialogue"; }
          if(k.indexOf("Scan") == 0 || (k.indexOf("Hide") == 0 && k.indexOf("Scan") > 0) || k == "DimTraitPopupDuringBioscan" || k == "TraitPopupDim" || k == "HideQuestPopupsWhileScanning" || k == "HideMainHudWhileScanning" || k == "HideWatchWhileScanning") { return "scanner"; }
-         if(k == "AccentColor" || k == "AccentHex" || k == "CardColor" || k == "CardHex" || k == "CardOpacity" || k == "CardBgOpacity" || k == "CardShadow" || k == "FontFace" || k == "Font" || k == "TextScale" || k == "TextTone" || k == "HeaderStyle" || k == "TextShadow" || k == "HudScale" || k == "Margin" || k == "ScreenHeight" || k == "FadeCards" || k == "CombatDim" || k == "DimOpacity" || k == "SettingsOpacity" || k == "CompactScale" || k == "Compact") { return "theme"; }
+         if(k == "AccentColor" || k == "AccentHex" || k == "CardColor" || k == "CardHex" || k == "CardOpacity" || k == "CardBgOpacity" || k == "CardShadow" || k == "FontFace" || k == "Font" || k == "TextScale" || k == "TextOpacity" || k == "TextTone" || k == "HeaderStyle" || k == "TextShadow" || k == "HudScale" || k == "Margin" || k == "ScreenHeight" || k == "FadeCards" || k == "CombatDim" || k == "DimOpacity" || k == "SettingsOpacity" || k == "CompactScale" || k == "Compact") { return "theme"; }
          return "card";
       }
       private function hz51PvText(b:Sprite, T:Object, acc:uint, x:Number, y:Number, w:Number, h:Number, r:Object, k:String) : void
@@ -9361,7 +9400,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       private function hzSetCurrent() : Object
       {
-         var cur:Object = {"ShowJetpack":this.hzShowJetpack,"JetpackAutoHide":this.hzJetpackAutoHide,"ShowVitals":this.hzShowVitals,"ShowPlanet":this.hzShowPlanet,"ShowAfflictions":this.hzShowAfflictions,"AfflictionsAutoHide":this.hzAfflAutoHide,"ShowAmmo":this.hzShowAmmo,"AmmoOnlyWhenDrawn":this.hzAmmoOnlyWhenDrawn,"ShowQuests":this.hzShowQuests,"ShowCompass":this.hzShowCompass,"VehicleExitPill":this.hzVehOn,"CompassMarkers":this.hzShowCompassMarkers,"CardOpacity":this.hzCardOpacity,"CardBgOpacity":this.hzCardBgOpacity,"CardShadow":this.hzCardShadow,"ContainerOpacity":this.hzContOpacity,"SettingsOpacity":this.hzSetWinOpacity,"AccentColor":Math.max(0,Math.min(this.hzAccPal().length - 1,this.hzAccentChoice)),"Margin":this.hzMargin,"Compact":this.hzCompact,"SmoothBars":this.hzSmoothBars,"FadeCards":this.hzFadeCards,"CombatDim":this.hzCombatDim,"DimOpacity":this.hzDimAlpha,"HazardAlert":this.hzHazardAlert,"CardColor":Math.max(0,Math.min(this.hzCardPal().length - 1,this.hzCardColor)),"HudScale":this.hzHudScale,"AutoCenterVitals":this.hzAutoCenterVitals,"JetpackRule":this.hzRuleJetpack,"VitalsRule":this.hzRuleVitals,"PlanetRule":this.hzRulePlanet,"AfflictionsRule":this.hzRuleAffl,"AmmoRule":this.hzRuleAmmo,"QuestsRule":this.hzRuleQuests,"CompassRule":this.hzRuleCompass,"SettingsKey":this.hzSettingsKeyName,"ShowFollowers":this.hzCmpFollowers,"TextTone":this.hzTextTone,"FontFace":this.hzFontFace,"Font":this.hzFontFam,"PlanetDetails":this.hzPlanDetails,"ShowTarget":this.hzShowTarget,"TargetAnchor":this.hzTgAnchor,"TargetShowValue":this.hzTgShowValue,"ShowLocations":this.hzCmpLocations,"ShowShip":this.hzCmpShip,"ShowEnemies":this.hzCmpEnemies,"ShowPlayerMarker":this.hzCmpPlayerMark,"TextScale":this.hzTextScale,"ContainerScale":this.hzTgScale,"ScreenHeight":this.hzScrH,"CrosshairStyle":this.hzXhStyle,"ObjectRing":this.hzObjRing,"ObjectRingColor":this.hzObjRingCol,"HeaderStyle":this.hzHeaderStyle,"TextShadow":this.hzTextShadow,"TimeDisplay":this.hzTimeDisplay,"ClockFormat":this.hzClockFmt,"TempUnit":this.hzTempUnit,"AfflictionLayout":this.hzAfLayout,"AfflictionColorMode":this.hzAfColMode,"AfflictionColorHex":this.hzAfColHex >= 0 ? this.hzHex(this.hzAfColHex) : ""};
+         var cur:Object = {"ShowJetpack":this.hzShowJetpack,"JetpackAutoHide":this.hzJetpackAutoHide,"ShowVitals":this.hzShowVitals,"ShowPlanet":this.hzShowPlanet,"ShowAfflictions":this.hzShowAfflictions,"AfflictionsAutoHide":this.hzAfflAutoHide,"ShowAmmo":this.hzShowAmmo,"AmmoOnlyWhenDrawn":this.hzAmmoOnlyWhenDrawn,"ShowQuests":this.hzShowQuests,"ShowCompass":this.hzShowCompass,"VehicleExitPill":this.hzVehOn,"CompassMarkers":this.hzShowCompassMarkers,"CardOpacity":this.hzCardOpacity,"CardBgOpacity":this.hzCardBgOpacity,"CardShadow":this.hzCardShadow,"ContainerOpacity":this.hzContOpacity,"SettingsOpacity":this.hzSetWinOpacity,"AccentColor":Math.max(0,Math.min(this.hzAccPal().length - 1,this.hzAccentChoice)),"Margin":this.hzMargin,"Compact":this.hzCompact,"SmoothBars":this.hzSmoothBars,"FadeCards":this.hzFadeCards,"CombatDim":this.hzCombatDim,"DimOpacity":this.hzDimAlpha,"HazardAlert":this.hzHazardAlert,"CardColor":Math.max(0,Math.min(this.hzCardPal().length - 1,this.hzCardColor)),"HudScale":this.hzHudScale,"AutoCenterVitals":this.hzAutoCenterVitals,"JetpackRule":this.hzRuleJetpack,"VitalsRule":this.hzRuleVitals,"PlanetRule":this.hzRulePlanet,"AfflictionsRule":this.hzRuleAffl,"AmmoRule":this.hzRuleAmmo,"QuestsRule":this.hzRuleQuests,"CompassRule":this.hzRuleCompass,"SettingsKey":this.hzSettingsKeyName,"ShowFollowers":this.hzCmpFollowers,"TextTone":this.hzTextTone,"FontFace":this.hzFontFace,"Font":this.hzFontFam,"PlanetDetails":this.hzPlanDetails,"ShowTarget":this.hzShowTarget,"TargetAnchor":this.hzTgAnchor,"TargetShowValue":this.hzTgShowValue,"ShowLocations":this.hzCmpLocations,"ShowShip":this.hzCmpShip,"ShowEnemies":this.hzCmpEnemies,"ShowPlayerMarker":this.hzCmpPlayerMark,"TextScale":this.hzTextScale,"TextOpacity":this.hzTextOpacity,"ContainerScale":this.hzTgScale,"ScreenHeight":this.hzScrH,"CrosshairStyle":this.hzXhStyle,"ObjectRing":this.hzObjRing,"ObjectRingColor":this.hzObjRingCol,"HeaderStyle":this.hzHeaderStyle,"TextShadow":this.hzTextShadow,"TimeDisplay":this.hzTimeDisplay,"ClockFormat":this.hzClockFmt,"TempUnit":this.hzTempUnit,"AfflictionLayout":this.hzAfLayout,"AfflictionColorMode":this.hzAfColMode,"AfflictionColorHex":this.hzAfColHex >= 0 ? this.hzHex(this.hzAfColHex) : ""};
          try { this.hz26SetCur(cur); } catch(err26:Error) { }
          try { this.hz31SetCur(cur); } catch(err31:Error) { }
          try { this.hz34SetCur(cur); } catch(err34:Error) { }
@@ -10154,7 +10193,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                if(this.hzMlSelId == 0 && sel == null) { isSel = true; this.hzMlSelId = Number(it.id); }
                if(isSel) { sel = it; }
                var later:Boolean = it.later == true;
-               var aMul:Number = later ? 0.45 : 1;
+               var aMul:Number = (later ? 0.45 : 1) * this.hzTextA();
                if(isSel)
                {
                   g.beginFill(acc,0.13);
@@ -11529,6 +11568,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hzTextShadow = nsh;
             this.hzApplyTypo();
          }
+         if(p.TextOpacity != undefined) { this.hzTakeTextOpacity(String(p.TextOpacity)); }
          if(this.hzAccentChoice != int(p.AccentColor) || HZ_ACCENT != this.hzAccentOf(int(p.AccentColor)))
          {
             this.hzAccentChoice = int(p.AccentColor);
@@ -11682,6 +11722,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("Margin=" + int(Math.round(Number(p.Margin))));
          a.push("; Size of all Horizon text 0.8 - 1.3 (on top of HudScale)");
          a.push("TextScale=" + this.hzSetNum(Number(p.TextScale)));
+         a.push("; Text opacity 20 - 100. Linear alpha of the words on Horizon cards. 100 is solid, the same as today. 20 is the lightest. Empty or non-numeric = 100. This does not change the card fill.");
+         a.push("TextOpacity=" + int(Math.round(Number(p.TextOpacity != undefined ? p.TextOpacity : this.hzTextOpacity))));
          a.push("; Size of the container window (full item list): -1 = GLOBAL (HudScale), 0.60 - 1.60 = its own size (v0.34; set in F11 > CARDS)");
          a.push("ContainerScale=" + this.hz34ScStr(p.ContainerScale));
          a.push("; Size of the hover cards (activate prompt, loose item / take card, compare, enemy tag): -1 = GLOBAL, 0.60 - 1.60");
@@ -11834,7 +11876,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_SET_SCRH:Array = [0,720,900,1080,1200,1440,1600,2160];
       private static const HZ_SET_SCRH_N:Array = ["OFF","720","900","1080","1200","1440","1600","2160"];
       // shipped HorizonUI.ini defaults: a value shown in the accent color = differs from the default
-      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"AfflictionColorMode":0,"AfflictionColorHex":"","TextScale":1,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
+      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"AfflictionColorMode":0,"AfflictionColorHex":"","TextScale":1,"TextOpacity":100,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
       private var hzSetScroll:int = 0;
       private var hzSetMaxScroll:int = 0;
       private var hzSetPv:Sprite = null;
@@ -14879,6 +14921,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          catch(errAA:Error) { }
          tf.filters = this.hzTy19Filters();
+         tf.alpha = this.hzTextA();
          o.sh = this.hzTextShadow;   // v0.36: applied shadow state (hzTypoGuard)
       }
 

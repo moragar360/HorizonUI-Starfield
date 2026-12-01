@@ -1298,6 +1298,7 @@ package
 
 
 
+
       // ===================== Horizon UI Scanner (monoclemenu) =====================
       // ORIGINAL CODE (Horizon UI) v0.41.0. apply_scanner_hooks.ps1 inserts this block into the game's own MonocleMenu
       // class (exported from the player's monoclemenu.swf on the PC); no game script text is stored in the kit.
@@ -1568,7 +1569,7 @@ package
       {
          this.hzsT0 = getTimer();
          this.hzsC = this.hzsDefaults();
-         this.hzsS = {"HudScale":1,"CardOpacity":1,"AccentColor":0,"AccentHex":-1,"Margin":40,"Compact":0,"TextScale":1,"FontFace":1,"Font":"Exo2","HeaderStyle":0,"ClockFormat":0,"TempUnit":0};
+         this.hzsS = {"HudScale":1,"CardOpacity":1,"AccentColor":0,"AccentHex":-1,"Margin":40,"Compact":0,"TextScale":1,"TextOpacity":100,"FontFace":1,"Font":"Exo2","HeaderStyle":0,"ClockFormat":0,"TempUnit":0};
          this.hzsL = new Sprite();
          this.hzsL.mouseEnabled = false;
          this.hzsL.mouseChildren = false;
@@ -1729,7 +1730,7 @@ package
       private function hzsParse(txt:String) : void
       {
          var c:Object = this.hzsDefaults();
-         var st:Object = {"HudScale":1,"CardOpacity":1,"AccentColor":0,"AccentHex":-1,"Margin":40,"Compact":0,"TextScale":1,"FontFace":1,"Font":"Exo2","HeaderStyle":0,"ClockFormat":0,"TempUnit":0};
+         var st:Object = {"HudScale":1,"CardOpacity":1,"AccentColor":0,"AccentHex":-1,"Margin":40,"Compact":0,"TextScale":1,"TextOpacity":100,"FontFace":1,"Font":"Exo2","HeaderStyle":0,"ClockFormat":0,"TempUnit":0};
          this.hzsPerfDiag = false;
          this.hzsPerfMode = 0;
          this.hzsPerfScan = true;
@@ -1759,6 +1760,7 @@ package
                   else if(k == "margin" && !isNaN(nv)) { st.Margin = Math.max(0,Math.min(400,nv)); }
                   else if(k == "compact") { st.Compact = (nv >= 0.5 || v.toLowerCase() == "true") ? 1 : 0; }
                   else if(k == "textscale" && !isNaN(nv)) { st.TextScale = Math.max(0.8,Math.min(1.3,nv)); }
+                  else if(k == "textopacity" && v.length > 0 && !isNaN(nv)) { st.TextOpacity = Math.max(20,Math.min(100,nv)); }
                   else if(k == "fontface" && !isNaN(nv)) { st.FontFace = Math.max(0,Math.min(3,int(nv))); }
                   else if(k == "font") { st.Font = this.hzsFontFamNorm(v); }
                   else if(k == "headerstyle" && !isNaN(nv)) { st.HeaderStyle = Math.max(0,Math.min(1,int(nv))); }
@@ -2215,7 +2217,9 @@ package
             t = this.hzsTNew(face,fs,col,ls,str,maxW,wrapNow);
             p.addChild(t);
          }
-         t.alpha = a;
+         var ta:Number = this.hzsS != null ? Number(this.hzsS.TextOpacity) : 100;
+         if(isNaN(ta)) { ta = 100; }
+         t.alpha = a * (Math.max(20,Math.min(100,ta)) / 100);
          var tw:Number = t.textWidth;
          t.x = al == "r" ? Math.round(x - tw - 2) : (al == "c" ? Math.round(x - tw / 2 - 2) : Math.round(x - 2));
          // wrap grows down from the first line; trunc keeps the old vertical middle of the one-line field

@@ -1116,6 +1116,7 @@
             case "SettingsOpacity": return "How see-through this settings window is. 30 is the lightest. 100 is solid.";
             case "FontFace": return "Font for Horizon text. Game font is the game's own face. Exo 2 is the default for English, German, French, Spanish, and Polish. Saira, Orbitron, and Titillium Web are other Horizon faces. Families the active language cannot cover are hidden. A saved choice this language cannot draw keeps your setting and uses Saira, then Titillium Web. Orbitron stays for English, German, French, and Spanish (a few punctuation marks are substituted). Polish does not offer Orbitron. Roboto and Game font (semibold) stay on this list. If a Horizon font is not installed, the game font is used and your choice is kept.";
             case "TextScale": return "Size of Horizon text, on top of HUD scale.";
+            case "TextOpacity": return "How see-through the words on Horizon cards are, from light at 20 to solid at 100. 100 is the same as today. This does not change the card fill.";
             case "TextTone": return "Auto uses dark text on light card colors. Light and Dark force one tone.";
             case "HeaderStyle": return "Card titles in spaced capital letters, or in title case with tight spacing.";
             case "TextShadow": return "A soft drop shadow under HUD text. Helps on bright scenery; off is sharpest.";
@@ -1778,6 +1779,7 @@
          {
             return this.hz30FontRows([{"k":"FontFace","l":"FONT","t":"l","vals":HZ_FONT_PICK_IDS,"names":HZ_FONT_PICK_NAMES,"h":"TYPE"},
                {"k":"TextScale","l":"TEXT SIZE","t":"n","mn":0.8,"mx":1.3,"st":0.05},
+               {"k":"TextOpacity","l":"TEXT OPACITY","t":"n","mn":20,"mx":100,"st":1,"pct":1},
                {"k":"TextTone","l":"TEXT TONE","t":"r","opts":HZ_TONE_NAMES},
                {"k":"HeaderStyle","l":"HEADER STYLE","t":"r","opts":HZ_HDRSTYLE_NAMES},
                {"k":"TextShadow","l":"TEXT SHADOW","t":"b"}]);
