@@ -1,0 +1,138 @@
+{
+	"generated_by": "tools/build_font_coverage.js",
+	"families": [
+		"Exo2",
+		"Saira",
+		"Orbitron",
+		"Titillium"
+	],
+	"bits": {
+		"Exo2": 1,
+		"Saira": 2,
+		"Orbitron": 4,
+		"Titillium": 8
+	},
+	"cover": {
+		"en": {
+			"bits": 15,
+			"offer": [
+				"Exo2",
+				"Saira",
+				"Orbitron",
+				"Titillium"
+			],
+			"hide": [],
+			"fallback": "Saira"
+		},
+		"de": {
+			"bits": 15,
+			"offer": [
+				"Exo2",
+				"Saira",
+				"Orbitron",
+				"Titillium"
+			],
+			"hide": [],
+			"fallback": "Saira"
+		},
+		"fr": {
+			"bits": 15,
+			"offer": [
+				"Exo2",
+				"Saira",
+				"Orbitron",
+				"Titillium"
+			],
+			"hide": [],
+			"fallback": "Saira"
+		},
+		"it": {
+			"bits": 15,
+			"offer": [
+				"Exo2",
+				"Saira",
+				"Orbitron",
+				"Titillium"
+			],
+			"hide": [],
+			"fallback": "Saira"
+		},
+		"es": {
+			"bits": 15,
+			"offer": [
+				"Exo2",
+				"Saira",
+				"Orbitron",
+				"Titillium"
+			],
+			"hide": [],
+			"fallback": "Saira"
+		},
+		"es-mx": {
+			"bits": 15,
+			"offer": [
+				"Exo2",
+				"Saira",
+				"Orbitron",
+				"Titillium"
+			],
+			"hide": [],
+			"fallback": "Saira"
+		},
+		"ja": {
+			"bits": 15,
+			"offer": [
+				"Exo2",
+				"Saira",
+				"Orbitron",
+				"Titillium"
+			],
+			"hide": [],
+			"fallback": "Saira"
+		},
+		"pl": {
+			"bits": 11,
+			"offer": [
+				"Exo2",
+				"Saira",
+				"Titillium"
+			],
+			"hide": [
+				"Orbitron"
+			],
+			"fallback": "Saira"
+		},
+		"pt-br": {
+			"bits": 15,
+			"offer": [
+				"Exo2",
+				"Saira",
+				"Orbitron",
+				"Titillium"
+			],
+			"hide": [],
+			"fallback": "Saira"
+		},
+		"zh-cn": {
+			"bits": 15,
+			"offer": [
+				"Exo2",
+				"Saira",
+				"Orbitron",
+				"Titillium"
+			],
+			"hide": [],
+			"fallback": "Saira"
+		}
+	},
+	"orb_sub": {
+		"171": 34,
+		"183": 8226,
+		"187": 34,
+		"8222": 34
+	},
+	"chrome": [
+		183,
+		176
+	]
+}

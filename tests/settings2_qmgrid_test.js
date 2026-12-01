@@ -51,7 +51,16 @@ expect(/k == \"_qmclear\"/.test(fnText(as, "hz37Act").body) && /hz51QmClear/.tes
 expect(/while\(n <= 24\)/.test(clear) && /QuickMenuKey/.test(clear), "Clear all writes empty QuickMenuKey13-24 (hidden slots included)");
 
 expect(/var n:int = 13/.test(grid) && /while\(n <= count\)/.test(grid) && /col >= per/.test(grid), "tiles are 13..SlotCount wrapped by Slots per Row");
-expect(/SLOT \" \+ n/.test(grid) && /UNBOUND/.test(grid) && /PRESS ANY KEY/.test(grid), "tiles show SLOT N, UNBOUND, and PRESS ANY KEY capture");
+expect(/hzLt\("SLOT"\) \+ " " \+ n/.test(grid) && /hzLt\("UNBOUND"\)/.test(grid) && /hzLt\("PRESS ANY KEY/.test(grid), "tiles show SLOT N, UNBOUND, and PRESS ANY KEY capture");
+expect(/hzQmItem\[String\(n\)\]/.test(grid) && /function hzQmSetAssign/.test(as), "the item line reads the name pushed from the character store, and Empty only when that slot has none");
+expect(/hz51QmNameBox\(tw, two\)/.test(grid) && /hz51QmName\(item, nb\.w1, nb\.w2/.test(grid) && /xx \+ nb\.x/.test(grid) && /nb\.w1/.test(grid) && /function hz51QmName/.test(as) && /hz51StrW/.test(fnText(as, "hz51QmName").body) && /hz51Ellip/.test(fnText(as, "hz51QmName").body),
+	"long item names wrap to two measured lines when the tile is tall, and ellipsize on a character boundary");
+expect(/HZ51_QM_NMG:Number = 8/.test(as) && /8 \+ 14 \+ HZ51_QM_NMG/.test(fnText(as, "hz51QmNameBox").body) && /nb\.w1, nb\.w2/.test(fnText(as, "hz51QmDetail").body),
+	"the name gap is 8px, and Setting Details measures the same width the tile draws");
+expect(/HZ51_QM_TH2:Number = 112/.test(as) && /HZ51_QM_TH1:Number = 84/.test(as) && /function hz51QmTileH/.test(as),
+	"two-line tiles are used only when the row fits; otherwise the tile is one line");
+expect(/k == \"_qmkeys\"/.test(fnText(as, "hz51PvText").body) && /function hz51QmDetail/.test(as) && /fit.cut/.test(fnText(as, "hz51QmDetail").body),
+	"a cut item name is spelled out in Setting Details on the F11 redraw");
 expect(/0xF2A03A/.test(as) && /CLASH/.test(grid) && /hzQmNameKind/.test(grid), "clashing chips use the orange clash warning");
 expect(/A clash \(another slot, the settings key, or a game control\) is warned and ignored/.test(fnText(as, "hz51Help").body) && !/Enter uses a warned game key anyway/.test(grid), "clash help lives in Setting Details; the grid itself stays a one-line hint");
 expect(/\"0\" \|\| u == \"1\"/.test(kind) && /F1/.test(kind) && /return \"settings\"/.test(kind) && /return \"slot\"/.test(kind), "clash checks slots 1-12 game keys, other extra slots, and the Horizon settings key");

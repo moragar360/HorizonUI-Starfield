@@ -4,9 +4,19 @@
 // res/HorizonUI.rc.in includes this header, and the plugin logs and sends the same
 // string (or the version resource that this header produced). Do not copy the
 // numbers into the resource script or into a log line.
-// Product version matches the file version (0.43.5.0). The settings-schema string
+// Product version matches the file version (0.44.0.0). The settings-schema string
 // in the plugin (HZF::kVersion, "0.43.5.0" since 2026-11-23 for the new [Scanner] ScanReach; "0.43.3.0" from 2026-11-19, was "0.42.0") is a separate value: preset age and the
 // update backup compare against that, not against this file version.
+// 2026-11-28: file, product, movie stamps, F11 header, FOMOD and the default.ini header read 0.44.0.0.
+// The settings schema stays 0.43.5.0, so presets and user.ini are not marked older.
+// Keys added after that schema still default when they are missing: TargetAnchor value 2 is Line End
+// (0 is Crosshair, 1 is Follow target). Only Line End places the card on that point.
+// Crosshair and Follow Target keep their own points. When the vanilla circle is showing for those two, the leader line is hidden so it does not end away from the card. ObjectRingColor 0 is vanilla, 1 is the HUD accent.
+// Values after 1 are the Accent Color swatches in that same order, with Custom last.
+// ObjectRingCustomColor is the #RRGGBB used when that Custom swatch is selected.
+// Empty after trim clears a color that was already accepted (built-in accent, not AccentHex).
+// An invalid value such as #GG0000 keeps the last good color.
+// The ring is recolored when the choice or the hex changes, or when the ring appears, not every frame.
 // 2026-11-25: TESTONLY 0.43.5.0 on test/0.43.5-all (Quick Menu, message card, scanner). File, product, movie stamps, F11 header, default.ini and
 // preset Version read 0.43.5.0. The settings schema is 0.43.5.0 because of SCAN REACH (presets saved before show "Made for an older version"; every
 // setting still carries over). New Quick Menu keys default with Extended Mode off.
@@ -39,10 +49,10 @@
 // They do not change the file version or the settings schema.
 
 #define HZ_FILE_VERSION_MAJOR 0
-#define HZ_FILE_VERSION_MINOR 43
-#define HZ_FILE_VERSION_PATCH 5
+#define HZ_FILE_VERSION_MINOR 44
+#define HZ_FILE_VERSION_PATCH 0
 #define HZ_FILE_VERSION_BUILD 0
-#define HZ_FILE_VERSION_STR "0.43.5.0"
+#define HZ_FILE_VERSION_STR "0.44.0.0"
 
 // 0.43.2.0: 0 is the release state. 1 writes the verbose HUD-message trace (the
 // "hud message:" line and the Comms movie queue as "comms msg:" lines). The card

@@ -99,9 +99,13 @@ if (baseAs) {
 	const defLine = (src, re) => (src.match(re) || [""])[0];
 	// 0.43.3.2 batch e: the only HZ_SET_DEF change since the base is the two vehicle exit pill offsets (0 / 0 = the game's spot)
 	const QMDEF = '"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,';
-	const defNow = defLine(as, /private static const HZ_SET_DEF:Object = .*/).replace('"VehicleExitX":0,"VehicleExitY":0,' + QMDEF, "").replace(',"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0', "");
+	const defNow = defLine(as, /private static const HZ_SET_DEF:Object = .*/).replace('"Language":"auto",', "").replace('"Font":"Exo2",', "").replace('"VehicleExitX":0,"VehicleExitY":0,' + QMDEF, "").replace(',"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0', "").replace('"ObjectRingColor":0,', "").replace('"ObjectRingCustomColor":"",', "").replace('"AfflictionColorMode":0,"AfflictionColorHex":"",', "").replace('"TextOpacity":100,', "");
 	const defBase = defLine(baseAs, /private static const HZ_SET_DEF:Object = .*/).replace(GONE_DEF, "");
-	expect(defNow === defBase && defLine(as, /private static const HZ31_DEF:Object = .*/) === defLine(baseAs, /private static const HZ31_DEF:Object = .*/), "defaults tables (HZ_SET_DEF, HZ31_DEF) unchanged except the Quick Menu keys (schema stays 0.43.3.0)");
+	// ObjectRingCustomColor is the new hex default (empty). AfflictionColorMode (0, dynamic)
+	// and AfflictionColorHex (empty, so single color uses the accent) are new too.
+	// TextOpacity 100 is the new word alpha. 100 is solid, the same as before the key existed.
+	// They are not in the 0.43.3 base. The rest of HZ_SET_DEF is still compared, so a surprise default change still fails.
+	expect(defNow === defBase && defLine(as, /private static const HZ31_DEF:Object = .*/) === defLine(baseAs, /private static const HZ31_DEF:Object = .*/), "defaults tables (HZ_SET_DEF, HZ31_DEF) unchanged except Quick Menu keys, Language, Font, ObjectRingColor, ObjectRingCustomColor, AfflictionColorMode, AfflictionColorHex, and TextOpacity");
 	expect(fnText(as, "hz34IniLines").body === fnText(baseAs, "hz34IniLines").body && fnText(as, "hz34Ini").body === fnText(baseAs, "hz34Ini").body && fnText(as, "hz34SetCur").body === fnText(baseAs, "hz34SetCur").body, "the [Cards] reader, writer and current values unchanged (saved settings and presets behave as before)");
 } else {
 	gitBase.report(baseRes, BASE, "old-vs-new row and default checks", expect);
@@ -141,11 +145,13 @@ expect(/\(r\.h \? HZ51_SEC : 0\) \+ HZ51_ROW/.test(rh), "row geometry counts the
 	const ks = /HZ51_SEC:Number = (\d+)/.exec(as); if (ks) h.HZ51_SEC = Number(ks[1]);
 	const rhBody = fnText(as, "hzSetRowH").body.replace(/var (\w+):[\w*]+/g, "let $1").replace(/([^.\w])HZ51_(ROW|SEC)\b/g, "$1this.HZ51_$2");
 	h.hzSetRowH = new Function("r", rhBody);
+	const wellBody = fnText(as, "hz51QmWell").body.replace(/var (\w+):[\w*]+/g, "let $1").replace(/([^.\w])HZ_SET_(H|TOP)\b/g, "$1this.HZ_SET_$2").replace(/([^.\w])HZ51_(FOOT|ROW|SEC)\b/g, "$1this.HZ51_$2");
+	h.hz51QmWell = new Function(wellBody);
 	const fol = fnText(as, "hzSetFollow");
 	h.hzSetFollow = new Function(fol.params.split(":")[0], fol.body.replace(/for each\(var (\w+):[\w*]+ in /g, "for (let $1 of ").replace(/var (\w+):[\w*]+/g, "let $1").replace(/([^.\w])HZ_SET_(H|TOP)\b/g, "$1this.HZ_SET_$2").replace(/([^.\w])HZ51_(FOOT|ROW|SEC)\b/g, "$1this.HZ51_$2"));
 	const L = list(withScope);
-	// same leftover as hzSetFollow (list chrome under the tabs), not the old 64px mockup header
-	const avail = h.HZ_SET_H - h.HZ51_FOOT - h.HZ_SET_TOP - 52;
+	// same well hzSetFollow uses for the scroll ceiling
+	const avail = h.hz51QmWell();
 	let ok = true;
 	for (let i = 1; i < withScope.length; i++) {
 		h.hzSetRow = i; h.hzSetFollow(withScope);

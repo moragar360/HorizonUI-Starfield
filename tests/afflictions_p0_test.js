@@ -2,7 +2,7 @@
 // Run: node tests/afflictions_p0_test.js
 // The production AS bodies (hzAfSetPers, hzAfIsPos, hzAfSync, hzJoinEffects, hz27OnPersAlerts, hz27PersMerge) run
 // here as JavaScript. The same scenarios also run on the 591d340 bodies (git show), which must show each old bug.
-// Author: Moragar. Last modified: 2026-11-14 (scope pins follow the hazard card commit).
+// Author: Moragar. Last modified: 2026-11-28 (the ring-paint exclusion is by function location).
 "use strict";
 
 const fs = require("fs");
@@ -95,9 +95,14 @@ const SKIN = "PersonalEffect_Skin_Negative";
 	expect(h.hzAfflCount === 0, "(a) classic card: a buff alone does not count");
 	h.effects([W_NEG]);
 	expect(h.hzAfflCount === 1, "(a) classic card: a debuff counts");
-	// draw path: green for buffs, red for afflictions (source of hzAfLayoutChips)
+	// Draw path: green for buffs, red for afflictions. The choice moved into hzAfChipCol
+	// so F11 can pick Dynamic, Single color, or Vanilla red. Dynamic still uses this
+	// same green/red pair. The layout asks for that color once and uses it for the
+	// ring and the title, instead of repeating the pair in the layout body.
 	const lay = fnText(as, "hzAfLayoutChips").body;
-	expect(lay.indexOf("(a.pos === true ? HZ_GREEN : HZ_RED)") >= 0 && (lay.match(/a\.pos === true \? HZ_GREEN : HZ_RED/g) || []).length === 2, "(a) buff chips draw icon ring and title in green, afflictions stay red");
+	const col = fnText(as, "hzAfChipCol").body;
+	expect(col.indexOf("(a != null && a.pos === true) ? HZ_GREEN : HZ_RED") >= 0, "(a) dynamic mode paints a buff green and an affliction red");
+	expect(lay.indexOf("this.hzAfChipCol(a)") >= 0 && lay.indexOf("this.hzIconCol(col)") >= 0 && lay.indexOf("this.hzTxtTint(lb,col)") >= 0, "(a) the chip ring and the title use that one color");
 	expect(/case "buff":/.test(fnText(as, "hzGlyph").body), "(a) buff chips have their own glyph");
 }
 {
@@ -258,7 +263,18 @@ if (base) {
 // commits that HEAD contains (found by the field each added, so a rebase or cherry-pick still finds it), else BASE. Each afflictions commit is also checked against its own
 // parent: the affliction work never changes these lines. The old-bug checks above still run on BASE.
 const SCOPE_FNS = ["hzOnEnvEffects", "hzAfSetEnv", "hzHsSync", "hzHsCat", "hz27Tick"];
-const hs = (src) => src.split("\n").filter((l) => /hzHs|green hold/i.test(l)).join("\n");
+// hzHsDraw is allowed to call hzLt on the state-change redraw. Compare every other
+// Hazard Status line against the hazard-card reference; the language-change cache
+// (hzHsWordLoc) is also P1-only.
+const hs = (src) => {
+	const draw = fnText(src, "hzHsDraw");
+	let s = src;
+	if (draw && draw.body) {
+		const i = s.indexOf(draw.body);
+		if (i >= 0) s = s.slice(0, i) + s.slice(i + draw.body.length);
+	}
+	return s.split("\n").filter((l) => /hzHs|green hold/i.test(l) && !/hzHsWordLoc/.test(l)).join("\n");
+};
 const gitOut = (args) => { try { return cp.execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] }); } catch (e) { return null; } };
 const asAt = (rev) => { const t = gitOut(["show", rev + ":actionscript/horizon_block.as"]); return t == null ? null : t.replace(/\r\n/g, "\n"); };
 const scopeSame = (x, y) => SCOPE_FNS.every((n) => { const a = fnText(x, n), b = fnText(y, n); return (!a && !b) || (a && b && a.body === b.body); }) && hs(x) === hs(y);
@@ -274,7 +290,17 @@ if (base) {
 			if (!a && !b) continue;
 			expect(a && b && a.body === b.body, "scope: " + n + " is unchanged from " + refName);
 		}
-		expect(hs(as) === hs(ref), "scope: every Hazard Status line (hzHs*, green hold) is unchanged from " + refName);
+		expect(hs(as) === hs(ref), "scope: every Hazard Status line (hzHs*, green hold) except hzHsDraw / language-change cache is unchanged from " + refName);
+		const drawNow = fnText(as, "hzHsDraw");
+		expect(drawNow && /this\.hzLt\(/.test(drawNow.body) && /this\.hzLt\("HAZARD"\)/.test(drawNow.body)
+			&& /this\.hzLt\("RADIATION HAZARD"\)/.test(drawNow.body),
+			"scope: hzHsDraw looks up labels on the state-change redraw");
+		expect((as.match(/this\.hzHsDraw\(\)/g) || []).length === 1
+			&& /this\.hzHsDraw\(\);/.test(fnText(as, "hzHsSync").body),
+			"scope: hzHsDraw is called only from hzHsSync (state change), not from ticks");
+		const vit = fnText(as, "hzTickVitals");
+		expect(vit && !/hzLt\(/.test(vit.body) && !/this\.hzL\(/.test(vit.body) && !/hzHsDraw\(/.test(vit.body),
+			"scope: vitals tick does not look up translations");
 	}
 	const affl = (gitOut(["log", "--format=%H", "-i", "--grep=afflictions", BASE + "..HEAD", "--", "actionscript/horizon_block.as"]) || "").split("\n").filter(Boolean);
 	expect(affl.length > 0, "scope: the afflictions commits since " + BASE + " are found (" + affl.length + ")");
@@ -286,7 +312,34 @@ if (base) {
 	// 0.43.6 round 3 G: the private census (PerfDiag=1 only, once per session) walks the display tree on purpose; its
 	// walker's lines are the one exception to the tree-lookup rule below
 	const censusWalk = (() => { const i = as.indexOf("private function hzCensusWalk("); if (i < 0) return new Set(); const j = as.indexOf("\n      }\n", i); return new Set(as.slice(i, j).split("\n")); })();
-	const addedText = (() => { const A = as.split("\n"), B = new Set(base.split("\n")); return A.filter((l) => !B.has(l) && !censusWalk.has(l)).join("\n"); })();
+	// 2026-11-28: hzRingPaint reads the ring clip once, when the ring is shown,
+	// to see if the vanilla shape was recreated. That is not an affliction tick.
+	// Skip only lines whose start offset sits inside that function. A later
+	// added line that says getChildAt is still banned, even when its text
+	// matches a line inside the painter. The ban still applies to every other
+	// line added since 591d340.
+	const ringAt = (() => {
+		const i = as.indexOf("private function hzRingPaint(");
+		if (i < 0) return null;
+		const brace = as.indexOf("{", i);
+		let depth = 0;
+		for (let p = brace; p < as.length; p++) {
+			if (as[p] === "{") depth++;
+			else if (as[p] === "}") { depth--; if (depth === 0) return { start: i, end: p + 1 }; }
+		}
+		return null;
+	})();
+	const addedText = (() => {
+		const A = as.split("\n"), B = new Set(base.split("\n"));
+		let pos = 0;
+		const kept = [];
+		for (const l of A) {
+			const inside = ringAt && pos >= ringAt.start && pos < ringAt.end;
+			if (!B.has(l) && !censusWalk.has(l) && !inside) kept.push(l);
+			pos += l.length + 1;
+		}
+		return kept.join("\n");
+	})();
 	expect(!/addEventListener|enterFrame|ENTER_FRAME|new Timer|setInterval|setTimeout|getChildByName|getChildAt/.test(addedText), "scope: no new listeners, timers, frame handlers or tree lookups in the added lines (" + added + " chars)");
 	expect(!/hzFrameN\s*%/.test(addedText), "scope: no new frame-count polling in the added lines");
 }

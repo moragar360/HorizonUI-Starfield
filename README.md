@@ -14,6 +14,15 @@ This repository holds the source of **`HorizonUI.dll`**, the SFSE plugin that po
 - **Customizable:** more than 100 settings, Arrange Cards and Arrange Scanner to move anything (the scope's hold-breath chip included), a vertical or horizontal Vitals card, colors, fonts, sizes, and presets you can save and switch.
 - **Modular:** a core HUD plus optional **Horizon Font**, the optional **Quick Menu** (the favorites cross as Horizon cards), **Comms** (subtitles, dialogue and companion reactions), the **Message Log** (a searchable history of your HUD messages), the optional **Scanner**, Horizon's own hand scanner screen, and the optional **Scope** module, a Horizon hold-breath chip for weapon scopes. Core is always installed; the modules are optional parts of the same FOMOD installer and need Core.
 
+## Language
+Horizon labels, Settings, and the Quick Menu follow the game language, or F11 > SYSTEM > LANGUAGE. The ten game languages are English, German, French, Italian, Spanish (Spain), Spanish (Latin America), Japanese, Polish, Brazilian Portuguese, and Simplified Chinese. **Japanese text requires Starfield itself to be set to Japanese, and Simplified Chinese text requires Starfield itself to be set to Simplified Chinese; otherwise those characters cannot render.** Horizon uses the game's face for those languages when that FontLib is loaded. It does not embed a CJK font.
+
+F11 > APPEARANCE > FONT is one dropdown: Game font, Exo 2 (default for English, German, French, Spanish, and Polish), Saira, Orbitron, Titillium Web, plus Roboto and Game font (semibold). The INI still stores `FontFace` (0 game / 1 Horizon family / 2 Roboto / 3 semibold) and `[Style] Font=` (`Exo2` / `Saira` / `Orbitron` / `Titillium`). Old files load to the same look. Faces the packed FontLib cannot cover for the active language are hidden; a saved uncovered face still shows with a short note and draws the first covering face (Saira, then Titillium Web). Polish does not offer Orbitron. That covering face is chosen once after config and language load, then only when you change Language or Font in F11.
+
+## New in 0.44.0 (unreleased)
+
+The file version, F11 header, and FOMOD read 0.44.0. The settings schema stays 0.43.5.0, so your `HorizonUI.user.ini` and saved presets carry over. The full list is in [CHANGELOG.md](CHANGELOG.md).
+
 ## New in 0.43.5 (TESTONLY, unreleased)
 
 A private 0.43.5.0 TESTONLY build on `feature/0.43.5-quickmenu24` adds Quick Menu Extended Mode (up to 24 slots). CROSS + BARS is the default layout; BARS is an F11 alternate. The settings schema still stays 0.43.3.0, so 0.43.3 and 0.43.4 settings carry over with Extended Mode off. This is not a public release. The full list is in [CHANGELOG.md](CHANGELOG.md).
@@ -35,7 +44,7 @@ Released as v0.43.3.0-alpha. The settings schema (HZF::kVersion) is 0.43.3.0 (it
 - **Locked containers:** the full prompt with the lock level (for example "STEAL FROM [MASTER]") shows instead of being cut off.
 - **Horizon watch:** HORIZON DIGITAL / HORIZON ANALOG no longer re-write the face every frame, and the face hides in ship HUD mode.
 - **Scanner:** marker names and the compass list are cached (same output, less work per frame). New option F11 > SCANNER > BIOSCAN > HIDE WHEN FULLY SCANNED (off by default).
-- **F11 notes:** EQUIPMENT rule: "Crosshair off? Set this to ALWAYS or COMBAT ONLY." HIGHLIGHT AREA now says what it changes.
+- **F11 notes:** EQUIPMENT rule: "Drawn follows a weapon reticle (rifle, pistol, shotgun, laser, cutter). The HUD crosshair can be off." HIGHLIGHT AREA now says what it changes.
 - **Scanner highlight area:** FULL SCREEN is wider and a new MAX position was added. **Scanner outline thickness:** F11 > SCANNER > OUTLINE THICKNESS (VANILLA by default, THICK, THICKER). Both need an SFSE plugin built from this source (file version 0.43.3.0); not tested in game yet.
 - **Name hover pill:** a long name wraps onto up to three lines at the same font size instead of being cut off.
 - **Active Buffs card removed:** the card from the earlier test builds is gone from F11, ARRANGE CARDS and the HUD. Settings left over from a test build are ignored. The Afflictions and Hazard Status cards are unchanged.
@@ -52,7 +61,7 @@ This work was first labeled 0.43.3.1; it is part of 0.43.3.0.
 - **Equipment card:** long weapon names wrap onto a second line, and the card grows to fit.
 - **Scanner highlight area** (F11 > SCANNER > HIGHLIGHT AREA): Horizon dot, Vanilla (default) or Full screen. It needs an SFSE plugin built from this source (0.43.3.0); not tested in game yet.
 - **Controller:** prompt keycaps show the button you bound.
-- **Afflictions card:** buffs show as their own green Buff chips, a buff and its debuff no longer merge, and a needs alert clears once its effect ends. Not tested in game yet.
+- **Afflictions card:** buffs show as their own green Buff chips, a buff and its debuff no longer merge, and a needs alert clears once its effect ends. Fed and Hydrated are not base-game afflictions. The green benefit chips apply when a survival or needs mod adds those positive effects. Vanilla afflictions use red or amber. Not tested in game yet.
 - **Fixed:** looting a killed enemy no longer shows its red health bar on the loot card. Locked containers should show their lock level (not tested in game yet).
 - The full list is in [CHANGELOG.md](CHANGELOG.md).
 
@@ -184,6 +193,7 @@ Plugin log file: `Documents\My Games\Starfield\SFSE\Logs\HorizonUI.log`
 
 3. The plugin is written to `build\windows\x64\releasedbg\HorizonUI.dll`.
 4. HUD movies are not produced by xmake. Splice `actionscript/horizon_block.as` into HUDMenu (`hudmenu` and `hudmenu_lrg`) and follow the **Mandatory GFX splice gate** in `docs/research/0.43.1.0_perf_investigation.md`: add `import flash.utils.getTimer;` on the host class, then export FFDec P-code and confirm the import exists and `hzPerfNow` resolves `getTimer`. Do not package gfx that fail that gate.
+5. Before a pack, run `tools/pack.ps1 -MovieDir <folder of the packed HUD and menu movies>`. It rebuilds `fonts_horizon.swf` (Exo 2 ids 1–3), fails if the committed coverage table does not match that SWF, and fails if the trait-collision test or the compiled ABC check hits. It does not zip a FOMOD.
 
 Copy it to `Data\SFSE\Plugins\` and check the log for `HorizonUI 0.43.4.0 loaded`.
 

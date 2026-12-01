@@ -34,8 +34,10 @@ inline const char* kVersion = "0.43.5.0";
 #include <string>
 #include <string_view>
 #include <thread>
-#include <unistd.h>
 #include <vector>
+
+// 2026-11-28: this file does not call a POSIX function. <unistd.h> stopped the
+// MSVC build and is not included. Scratch paths stay in hz_test_scratch.h.
 
 #ifndef MSGLOG_REPO_ROOT
 #define MSGLOG_REPO_ROOT ""
@@ -844,8 +846,8 @@ int main()
 {
 	using namespace hzlog;
 
-	Expect(std::string(HZ_FILE_VERSION_STR) == "0.43.5.0", "file version is 0.43.5.0");
-	Expect(HZ_FILE_VERSION_MAJOR == 0 && HZ_FILE_VERSION_MINOR == 43 && HZ_FILE_VERSION_PATCH == 5 && HZ_FILE_VERSION_BUILD == 0, "file version numbers");
+	Expect(std::string(HZ_FILE_VERSION_STR) == "0.44.0.0", "file version is 0.44.0.0");
+	Expect(HZ_FILE_VERSION_MAJOR == 0 && HZ_FILE_VERSION_MINOR == 44 && HZ_FILE_VERSION_PATCH == 0 && HZ_FILE_VERSION_BUILD == 0, "file version numbers");
 	Expect(HZ_COMMS_MSG_LOG == 0, "probe log is off");
 	Expect(HZ_HUD_MSG_CAPTURE == 0, "hud capture probe is off");
 	ExpectEq(kOpenHint, "F11", "HUD open hint is the F11 key only");
@@ -3179,7 +3181,7 @@ int main()
 				"messages poll does not Invoke HUDMenu");
 		}
 		{
-			const auto slot = main.find("static int HzAddrSlot");
+			const auto slot = main.rfind("static int HzAddrSlot");
 			const auto next = main.find("static void HzAddrLogOnce", slot);
 			const auto body = slot != std::string::npos && next > slot ? main.substr(slot, next - slot) : std::string();
 			Expect(body.find("HzAddrLoad") == std::string::npos,
@@ -3218,8 +3220,41 @@ int main()
 			Expect(gate.find("(?:MenuLive|MenuMovie)") != std::string::npos
 				&& gate.find("\\w+") != std::string::npos,
 				"callgraph catches MenuLive(otherVar, ...)");
-			const auto cmd = std::string("python3 \"") + script.string() + "\"";
-			Expect(std::system(cmd.c_str()) == 0,
+			// 2026-11-28: python3 on this MSVC host is the Store alias. It exits
+			// before the script runs, so this gate was reported without being
+			// checked. HZ_PYTHON, then python3, python, and py -3. A candidate
+			// counts only when it can import sys. The script must still exit 0.
+			std::vector<std::string> py;
+			if (const char* e = std::getenv("HZ_PYTHON"); e && e[0]) py.emplace_back(e);
+			py.emplace_back("python3");
+			py.emplace_back("python");
+			py.emplace_back("py -3");
+#ifdef _WIN32
+			const char* pySink = " >nul 2>&1";
+#else
+			const char* pySink = " >/dev/null 2>&1";
+#endif
+			// cmd /c drops a leading quote, so a quoted interpreter never starts.
+			// Quote only an interpreter path that contains a space, and wrap that
+			// whole line so the quote survives.
+			auto shell = [](std::string command) {
+#ifdef _WIN32
+				if (!command.empty() && command[0] == '"')
+					command = "cmd /s /c \"" + command + "\"";
+#endif
+				return command;
+			};
+			int gateRc = 1;
+			bool gateRan = false;
+			for (const auto& exe : py) {
+				const bool quoteExe = exe.find(' ') != std::string::npos && exe.find(':') != std::string::npos;
+				const std::string q = quoteExe ? ("\"" + exe + "\"") : exe;
+				if (std::system(shell(q + " -c \"import sys\"" + pySink).c_str()) != 0) continue;
+				gateRc = std::system(shell(q + " \"" + script.string() + "\"").c_str());
+				gateRan = true;
+				break;
+			}
+			Expect(gateRan && gateRc == 0,
 				"callgraph: no Scaleform from Poll() and no file I/O on the UI path");
 		}
 		{
@@ -3455,7 +3490,7 @@ int main()
 			Expect(draw.find("hzMlHintSlot") != std::string::npos, "footer hints size to the label");
 			Expect(draw.find("hx += hk + 78") == std::string::npos, "footer hints do not use a fixed 70 px slot");
 			Expect(draw.find("hzMlAllTime") != std::string::npos, "ALL TIME sits clear of its switch");
-			Expect(draw.find("\"CLEAR SESSION\"") != std::string::npos, "the log page has a Clear session button");
+			Expect(draw.find("this.hzLt(\"CLEAR SESSION\")") != std::string::npos, "the log page has a Clear session button");
 			Expect(draw.find("this.hzMsglogEllip(tt,textW)") == std::string::npos,
 				"the log row does not cut the message with ...");
 			Expect(draw.find("\"h\":rh") != std::string::npos, "hit boxes use the wrapped row height");
@@ -3473,7 +3508,9 @@ int main()
 			Expect(confirm.find("Can't be undone.") != std::string::npos, "session clear says it can't be undone");
 			Expect(confirm.find("Hidden messages stay.") != std::string::npos, "session clear says hidden messages stay");
 			const auto list = AsFnBody(as, "private function hzMsglogList", "private function hzMsglogGroup");
-			Expect(list.find("PINNED \" + String(this.hzMlPinN) + \" / \" + String(this.hzMlPinCap)") != std::string::npos,
+			Expect(list.find("this.hzLt(\"PINNED {n} / {cap}\")") != std::string::npos
+				&& list.find("split(\"{n}\").join(String(this.hzMlPinN))") != std::string::npos
+				&& list.find("split(\"{cap}\").join(String(this.hzMlPinCap))") != std::string::npos,
 				"the PINNED header is the total pin count against the cap");
 		}
 		Expect(as.find("REACTIONS") != std::string::npos && as.find("ALL TIME") != std::string::npos,
@@ -3500,7 +3537,13 @@ int main()
 		{
 			const auto wt = AsFnBody(as, "private function hzWT", "private function hzSetKey");
 			Expect(wt.find("minPx:int = 13") != std::string::npos, "hzWT defaults to a 13 px floor");
-			Expect(wt.find("if(minPx > sz) { sz = minPx; }") != std::string::npos,
+			// 2026-11-28: the floor line is not in hzWT anymore. hzWT passes minPx
+			// into hzWtResolve, and that function still raises sz when minPx is
+			// higher. The comparison stays exact. It is not loosened.
+			Expect(wt.find("this.hzWtResolve(txt, fs, face, ls, minPx)") != std::string::npos,
+				"hzWT passes minPx into the resolver");
+			const auto resolve = AsFnBody(as, "private function hzWtResolve", "private function hz51StrW");
+			Expect(resolve.find("if(minPx > sz) { sz = minPx; }") != std::string::npos,
 				"hzWT applies the minPx floor");
 		}
 		{
@@ -3600,7 +3643,7 @@ int main()
 			"MissedBadge is hidden until a badge is drawn");
 		Expect(as.find("function hzMsglogNeed") != std::string::npos && as.find("function hzSetMsglogView") != std::string::npos,
 			"the movie exposes the view poll pair");
-		Expect(as.find("HZ_BUILD:String = \"0.43.5.0\"") != std::string::npos, "HUD movie build id is 0.43.5.0");
+		Expect(as.find("HZ_BUILD:String = \"0.44.0.0\"") != std::string::npos, "HUD movie build id is 0.44.0.0");
 		{
 			const auto confirm = AsFnBody(as, "private function hzMsglogDrawConfirm", "private function hzMsglogTypeOn");
 			Expect(confirm.find("hzMsglogWrap") != std::string::npos, "the clear confirm wraps its warning");
@@ -3794,9 +3837,9 @@ int main()
 		}
 		Expect(as.find("hzSetKey(b,g,ox + 22,fy + 4,\"/\",uint(T.mut),24,13,13)") != std::string::npos,
 			"the Find keycap passes minPx 13");
-		Expect(as.find("hzSetBtn(b,g,bxr,by,\"BACK\",false,false,this.hzMlHover == \"back\",T,\"mlback\",13,13)") != std::string::npos,
+		Expect(as.find("hzSetBtn(b,g,bxr,by,this.hzLt(\"BACK\"),false,false,this.hzMlHover == \"back\",T,\"mlback\",13,13)") != std::string::npos,
 			"log buttons pass minPx 13");
-		Expect(as.find("hzSetBtn(b,g,br,btnY,\"CLEAR\",true,false,this.hzMlHover == \"cfok\",T,\"cfok\",13,13)") != std::string::npos,
+		Expect(as.find("hzSetBtn(b,g,br,btnY,this.hzLt(\"CLEAR\"),true,false,this.hzMlHover == \"cfok\",T,\"cfok\",13,13)") != std::string::npos,
 			"the confirm CLEAR button passes minPx 13");
 		ExpectEqI(TextScaleFloorPx(13, 13), 13, "TextScale 0.90 on a 13 px face stays 13");
 		ExpectEqI(TextScaleFloorPx(13, 0), 12, "without minPx, TextScale 0.90 drops 13 to 12");

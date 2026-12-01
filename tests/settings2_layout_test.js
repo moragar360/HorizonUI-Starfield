@@ -94,7 +94,7 @@ expect(/String\(row\.k\)/.test(fnText(as, "hz51IndexBuild").body), "search hayst
 const typeChar = toJs(as, "hz51TypeChar");
 expect(typeChar("ch:v") === "v" && typeChar("bind:V") === "" && typeChar("ok") === "", "ch:v yields v; bind:V is not a typed character");
 const drawBody = fnText(as, "hz51Draw").body;
-expect(/drawRoundRect\(0,12,W,H/.test(drawBody) && !/while\(i < 5\)/.test(drawBody), "window shadow is one 12px-offset fill (mockup 0 12px 48px), not a 5-layer blur");
+expect(!/drawRoundRect\(0,12,W,H/.test(drawBody) && !/DropShadowFilter/.test(drawBody) && !/while\(i < 5\)/.test(drawBody), "settings window has no offset shadow band and no new drop-shadow filter");
 expect(/HZ51_WIN_R/.test(fnText(as, "hz51Draw").body) && /HZ51_BOX_R/.test(fnText(as, "hz51FillGroup").body), "window and box still use the mockup corner radii on their fills");
 
 const drop = new Function("ctrlX", "ctrlY", "ctrlW", "ctrlH", "menuW", "menuH", "winW", "winH", "foot", "top",
@@ -110,7 +110,7 @@ expect(/_empty/.test(fnText(as, "hz51Rows").body) && /NO SETTINGS IN THIS SECTIO
 const side = fnText(as, "hz51Side").body;
 const pageIds = [];
 side.replace(/\"id\":\"([a-z]+)\"/g, (_, id) => { pageIds.push(id); return ""; });
-expect(pageIds.length === 35, "five tabs expose 35 sidebar pages (found " + pageIds.length + ")");
+expect(pageIds.length === 36, "five tabs expose 36 sidebar pages including Language (found " + pageIds.length + ")");
 expect(/hz51Cards/.test(fnText(as, "hz51Rows").body) && /hz51Appear/.test(fnText(as, "hz51Rows").body) && /hz51Scan/.test(fnText(as, "hz51Rows").body) && /hz51Comms/.test(fnText(as, "hz51Rows").body) && /hz51System/.test(fnText(as, "hz51Rows").body), "every tab has a row builder");
 
 // 5. Preview inside the panel

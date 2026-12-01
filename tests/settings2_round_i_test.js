@@ -169,7 +169,7 @@ function pvKind(k) {
 	if (k.indexOf("_goto") == 0 || k == "_arrange" || k == "_empty" || k == "_diagoff" || k == "_dirinst" || k == "_cmpok" || k.indexOf("_own") == 0 || k.indexOf("_hz31") == 0 || k.indexOf("_modban") == 0) return "text";
 	if (k.indexOf("_hz37") == 0) return (k == "_hz37pick" || k == "_hz37save") ? "preset" : "text";
 	if (k.indexOf("_mod_") == 0) return "module";
-	if (k.indexOf("_ml") == 0 || k == "_msglog" || k == "Record" || k == "Persist" || k == "HistorySize" || k == "SettingsKey" || k == "StartupIntro" || k == "Debug" || k.indexOf("Perf") == 0) return "text";
+	if (k.indexOf("_ml") == 0 || k == "_msglog" || k == "Record" || k == "Persist" || k == "HistorySize" || k == "SettingsKey" || k == "Language" || k == "_l10nGame" || k == "StartupIntro" || k == "Debug" || k.indexOf("Perf") == 0) return "text";
 	if (k.indexOf("_hz40") == 0 || k.indexOf("_hz41") == 0 || k == "_hz42scrst" || k == "_qmclear" || k == "_qmkeys") return "text";
 	if (k == "SubAutoPause" || k == "DlgAutoPause" || k == "DlgInputDelay" || k == "DlgRolloverSound" || k == "DlgMarkers" || k == "MissionToastSound" || k == "DlgHoverScroll" || k == "DlgWheel" || k == "DlgNumberKeys" || k == "DlgSelectHint" || k == "DlgQuickPickHint") return "text";
 	if (k == "ShowPlanet" || k.indexOf("Planet") == 0 || k == "HazardAlert" || k == "TimeDisplay" || k == "ClockFormat" || k == "TempUnit") return "planet";
@@ -185,7 +185,7 @@ function pvKind(k) {
 	if (k.indexOf("Crosshair") == 0 || k == "HitMarkers" || k == "DamageNumbers" || k == "DirectionRing" || k.indexOf("Scope") == 0) return "crosshair";
 	if (k == "ShowCompass" || k.indexOf("Compass") == 0 || k == "CompassMarkers" || k == "ShowFollowers" || k == "FollowerColor" || k == "ShowLocations" || k == "ShowShip" || k == "ShowEnemies" || k == "ShowPlayerMarker") return "compass";
 	if (k == "ShowQuests" || k.indexOf("Quests") == 0) return "quests";
-	if (k == "ShowTarget" || k == "NameHover" || k == "HoverScale" || k == "TargetAnchor" || k == "TargetShowValue" || k == "ContainerScale" || k == "ContainerOpacity" || k == "ObjectRing") return "target";
+	if (k == "ShowTarget" || k == "NameHover" || k == "HoverScale" || k == "TargetAnchor" || k == "TargetShowValue" || k == "ContainerScale" || k == "ContainerOpacity" || k == "ObjectRing" || k == "ObjectRingColor") return "target";
 	if (k == "VehicleExitPill") return "vehicle";
 	if (k.indexOf("QuickMenu") == 0) return "qm";
 	if (k.indexOf("XpToast") == 0) return "xp";
@@ -194,13 +194,14 @@ function pvKind(k) {
 	if (k == "Subtitles" || k.indexOf("Sub") == 0 || k == "TxtColIdx" || k == "KeepInDialogue" || k == "FixedInDialogue") return "subtitle";
 	if (k == "Dialogue" || k.indexOf("Dlg") == 0) return "dialogue";
 	if (k.indexOf("Scan") == 0 || (k.indexOf("Hide") == 0 && k.indexOf("Scan") > 0) || k == "DimTraitPopupDuringBioscan" || k == "TraitPopupDim" || k == "HideQuestPopupsWhileScanning" || k == "HideMainHudWhileScanning" || k == "HideWatchWhileScanning") return "scanner";
-	if (k == "AccentColor" || k == "AccentHex" || k == "CardColor" || k == "CardHex" || k == "CardOpacity" || k == "CardBgOpacity" || k == "CardShadow" || k == "FontFace" || k == "TextScale" || k == "TextTone" || k == "HeaderStyle" || k == "TextShadow" || k == "HudScale" || k == "Margin" || k == "ScreenHeight" || k == "FadeCards" || k == "CombatDim" || k == "DimOpacity" || k == "SettingsOpacity" || k == "CompactScale" || k == "Compact") return "theme";
+	if (k == "AccentColor" || k == "AccentHex" || k == "CardColor" || k == "CardHex" || k == "CardOpacity" || k == "CardBgOpacity" || k == "CardShadow" || k == "FontFace" || k == "Font" || k == "TextScale" || k == "TextTone" || k == "HeaderStyle" || k == "TextShadow" || k == "HudScale" || k == "Margin" || k == "ScreenHeight" || k == "FadeCards" || k == "CombatDim" || k == "DimOpacity" || k == "SettingsOpacity" || k == "CompactScale" || k == "Compact") return "theme";
 	return "card";
 }
 const spots = [
 	["ShowPlanet", "planet"], ["ShowCharacter", "character"], ["ShowSpeaker", "speaker"],
 	["SpeakerCard", "speaker"], ["Subtitles", "subtitle"], ["Dialogue", "dialogue"],
 	["AfflictionLayout", "affliction"], ["CrosshairStyle", "crosshair"], ["SettingsKey", "text"],
+	["Language", "text"], ["_l10nGame", "text"],
 	["Record", "text"], ["_hz37apply", "text"], ["_hz37pick", "preset"], ["AccentColor", "theme"],
 	["ScanShowSignals", "scanner"], ["QuickMenuHorizon", "qm"], ["WatchStyle", "watch"]
 ];

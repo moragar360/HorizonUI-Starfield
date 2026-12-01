@@ -25,7 +25,20 @@
       private var hz51FbSeen:Object = null;       // tag:page already logged this F11 open (hz51Rows runs every draw)
       private var hz51FbDbg:String = "";          // Debug Overlay lines so a fallback never looks like success
       private var hz51OpenFolder:String = "";     // one-shot folder request for the DLL (Message Log SHOW)
+      private var hz51MeasTf:TextField = null;    // one F11 measure field for header labels; never per HUD tick
       private var hzSetWinMask:Sprite = null;     // rounded clip for the settings window body
+      private var hzSetWinRing:Sprite = null;     // accent outline on the window, not the masked body
+      // Localization: filled once by hzSetL10n from the DLL. Lookups at build / language change only.
+      private var hzL10n:Object = null;
+      private var hzL10nGame:String = "";
+      private var hzL10nGameName:String = "";
+      private var hzL10nFiles:Array = null;
+      private var hzL10nUsed:String = "en";
+      private var hzL10nCjk:Boolean = false;
+      private var hzJaFont:Boolean = false;   // JP_NB is loaded (game language is Japanese)
+      private var hzZhFont:Boolean = false;   // DFZongYi is loaded (game language is Chinese)
+      private var hzLanguage:String = "auto";
+      private var hzHsWordLoc:String = "HAZARD";
       // Compact shell: old F11 was 1000x660. Height stays 726. Width 1260 gives the
       // header, extended key grid, and right-aligned controls room without covering
       // HUD side cards at 1080p or 1440p (hz51Fit never grows past this cap).
@@ -42,6 +55,7 @@
       private static const HZ51_FIND_H:Number = 30;     // header control height
       private static const HZ51_DD_H:Number = 28;       // dropdown box height
       private static const HZ51_CTRL_W:Number = 148;    // dropdown / button min width; all controls share right edge R
+      private static const HZ51_Z_RESERVE:Number = 320; // z-row: GLOBAL/CUSTOM chip + slider + value; labels must end before this
       private static const HZ51_SW_W:Number = 42;       // mock toggle track
       private static const HZ51_SW_H:Number = 22;
       private static const HZ51_BTN_H:Number = 22;      // OPEN / RESET / SHOW on 48px rows
@@ -58,12 +72,14 @@
       private static const HZ51_SH_A:Number = 0.28;     // .sh:after acc 28%
       private static const HZ51_SEL_A:Number = 0.10;    // .row.sel acc 10%
       private static const HZ51_WIN_EA:Number = 0.28;   // .win border acc 28%
-      private static const HZ51_QM_TH:Number = 84;      // tile tall enough for SLOT n + Empty + clipped chip
+      private static const HZ51_QM_TH2:Number = 112;    // two name lines, clash below them, key chip
+      private static const HZ51_QM_TH1:Number = 84;     // one name line plus ellipsis when the well is short
       private static const HZ51_QM_HEAD:Number = 36;    // one-line hint + CLEAR ALL KEYS
       private static const HZ51_QM_LOCK:Number = 24;
       private static const HZ51_QM_GAP:Number = 8;
       private static const HZ51_QM_WARN:Number = 44;
       private static const HZ51_QM_CLASH:uint = 0xF2A03A;
+      private static const HZ51_QM_NMG:Number = 8;     // gap between the 14px item box and the name
       private static const HZ51_MOD_GAP:Number = 10;    // space under a module banner / between module cards
       private static const HZ51_PERF_NAMES:Array = ["BASELINE","HOVER SKIP","FIXTURE","FULL PIPELINE","SAME TARGET","RAPID TARGETS","SCANNER","BACKGROUND HUD"];
 
@@ -168,9 +184,203 @@
          var vis:int = Math.max(1, int(Math.floor((h - 8) / HZ51_DROP_ITEM)));
          return {"x":x,"y":y,"w":w,"h":h,"vis":vis};
       }
-      // Purpose: header compact / search / arrange as three fixed slots from the
-      // right, never overlapping the title cluster. Laid out from constants (not
-      // per-frame text measurement). Outputs: pixel rects for each control.
+      // Purpose: one resolution of the face, pixel size, letter spacing, and
+      // text scale that hzWT draws. hz51StrW measures with the same object, so
+      // a header label cannot be sized in Exo 2 and painted in the game's
+      // Japanese face, or measured one pixel smaller than the glyphs.
+      // Japanese and Chinese use hzCjkFont (JP_NB, then the Chinese game face)
+      // and letter spacing 0. Size is round(design * TextScale), TextScale
+      // clamped to 0.9-1.15, then the caller's minPx floor. hz51T passes
+      // round(fs), so TextScale 0.90 still draws an 11px header label.
+      // Inputs: the string, design size, face token, letter spacing, minPx.
+      // Outputs: {font, sz, ls}. F11 draw and its measure only.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hzWtResolve(txt:String, fs:Number, face:String, ls:Number, minPx:int) : Object
+      {
+         var ts:Number = Math.max(0.9,Math.min(1.15,this.hzTextScale));
+         var sz:int = Math.max(9,int(Math.round(fs * ts)));
+         if(minPx > sz) { sz = minPx; }
+         var slot:String = face;
+         if(slot == "rg" && sz <= 12) { slot = "sb"; }
+         var cjk:Boolean = this.hzL10nCjk || this.hzHasCjk(txt);
+         var font:String = cjk ? this.hzCjkFont(slot) : this.hzFontName(slot);
+         var sp:Number = cjk ? 0 : ls;
+         return {"font":font,"sz":sz,"ls":sp};
+      }
+      // Purpose: width of one F11 header label at the face, size, spacing, and
+      // scale hzWT will draw. Uses hzWtResolve, then hzTW, so letter spacing
+      // is included exactly when the draw includes it. Reuses one TextField.
+      // F11 draw only, never a HUD tick or set-text path.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hz51StrW(s:String, fs:Number, face:String, ls:Number = 0) : Number
+      {
+         if(s == null || s.length == 0) { return 0; }
+         if(this.hz51MeasTf == null)
+         {
+            var t:TextField = new TextField();
+            t.embedFonts = true;
+            t.selectable = false;
+            t.mouseEnabled = false;
+            t.visible = false;
+            t.width = 800;
+            t.height = 32;
+            this.hz51MeasTf = t;
+         }
+         var r:Object = this.hzWtResolve(s, fs, face, ls, int(Math.round(fs)));
+         var f:TextFormat = new TextFormat(String(r.font), int(r.sz));
+         f.letterSpacing = Number(r.ls);
+         this.hz51MeasTf.defaultTextFormat = f;
+         this.hz51MeasTf.text = this.hzFontText(s);
+         this.hz51MeasTf.setTextFormat(f);
+         return this.hzTW(this.hz51MeasTf);
+      }
+      // Purpose: shrink then ellipsize a header button label to maxW. Last
+      // resort is "...". Outputs: {t, fs, w}.
+      private function hz51FitHeadLab(s:String, maxW:Number, fs0:Number, face:String) : Object
+      {
+         if(s == null) { s = ""; }
+         var fs:Number = fs0;
+         var t:String = s;
+         while(fs > 8 && this.hz51StrW(t, fs, face) > maxW) { fs -= 1; }
+         if(this.hz51StrW(t, fs, face) > maxW && t.length > 2)
+         {
+            var lo:int = 1;
+            var hi:int = t.length;
+            while(lo < hi)
+            {
+               var mid:int = (lo + hi + 1) >> 1;
+               if(this.hz51StrW(t.substr(0,mid) + "...", fs, face) <= maxW) { lo = mid; }
+               else { hi = mid - 1; }
+            }
+            t = t.substr(0,lo).replace(/\s+$/,"") + "...";
+         }
+         return {"t":t,"fs":fs,"w":this.hz51StrW(t, fs, face)};
+      }
+      // Purpose: longest prefix of s that fits maxW. Character boundary, so a
+      // glyph is never cut in half. Inputs: string, width, the same face, size,
+      // and spacing hz51T will draw. Outputs: character count. F11 redraw only.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hz51FitChars(s:String, maxW:Number, fs:Number, face:String, ls:Number) : int
+      {
+         if(s == null || s.length == 0) { return 0; }
+         if(this.hz51StrW(s, fs, face, ls) <= maxW) { return s.length; }
+         var lo:int = 1;
+         var hi:int = s.length;
+         while(lo < hi)
+         {
+            var mid:int = (lo + hi + 1) >> 1;
+            if(this.hz51StrW(s.substr(0, mid), fs, face, ls) <= maxW) { lo = mid; }
+            else { hi = mid - 1; }
+         }
+         return lo;
+      }
+      // Purpose: ellipsize s to maxW with "..." on a character boundary.
+      // Inputs: string, width, face, size, spacing. Outputs: the drawn string.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hz51Ellip(s:String, maxW:Number, fs:Number, face:String, ls:Number) : String
+      {
+         if(s == null || s.length == 0) { return ""; }
+         if(this.hz51StrW(s, fs, face, ls) <= maxW) { return s; }
+         var lo:int = 1;
+         var hi:int = s.length;
+         while(lo < hi)
+         {
+            var mid:int = (lo + hi + 1) >> 1;
+            if(this.hz51StrW(s.substr(0, mid) + "...", fs, face, ls) <= maxW) { lo = mid; }
+            else { hi = mid - 1; }
+         }
+         var t:String = s.substr(0, lo).replace(/\s+$/, "");
+         if(t.length == 0) { t = s.substr(0, 1); }
+         return t + "...";
+      }
+      // Purpose: fit an extended-slot item name on two lines without clipping a
+      // glyph. Prefer a space break. A word longer than the line splits on a
+      // character boundary. The second line ellipsizes only when it still
+      // overflows. Measure is hz51StrW (hzWtResolve) on the F11 redraw.
+      // Inputs: full name, line-1 width, line-2 width, face, size, spacing.
+      // Outputs: {a, b, cut}. cut is true when the full name is not on screen.
+      // Author: Moragar. Last modified: 2026-11-28.
+      private function hz51QmName(s:String, w1:Number, w2:Number, fs:Number, face:String, ls:Number) : Object
+      {
+         if(s == null) { s = ""; }
+         if(this.hz51StrW(s, fs, face, ls) <= w1) { return {"a":s,"b":"","cut":false}; }
+         var breakAt:int = -1;
+         var i:int = 0;
+         while(i < s.length)
+         {
+            if(s.charAt(i) == " ")
+            {
+               if(this.hz51StrW(s.substr(0, i), fs, face, ls) <= w1) { breakAt = i; }
+               else { break; }
+            }
+            i++;
+         }
+         var line1:String = "";
+         var rest:String = "";
+         if(breakAt > 0)
+         {
+            line1 = s.substr(0, breakAt);
+            rest = s.substr(breakAt + 1);
+         }
+         else
+         {
+            var n1:int = this.hz51FitChars(s, w1, fs, face, ls);
+            if(n1 < 1) { n1 = 1; }
+            if(n1 >= s.length) { return {"a":s,"b":"","cut":false}; }
+            line1 = s.substr(0, n1);
+            rest = s.substr(n1);
+         }
+         if(rest.length == 0) { return {"a":line1,"b":"","cut":false}; }
+         if(this.hz51StrW(rest, fs, face, ls) <= w2) { return {"a":line1,"b":rest,"cut":false}; }
+         return {"a":line1,"b":this.hz51Ellip(rest, w2, fs, face, ls),"cut":true};
+      }
+      // Purpose: where the extended-slot name sits beside the 14px item box.
+      // The box is at the 8px tile inset. HZ51_QM_NMG is the gap before line 1.
+      // Line 2 is the full inner width under the box. Both stop 8px before the
+      // tile edge, which is also the key chip's right edge, so the wrap and
+      // the field are the same width and the name cannot overlap the chip.
+      // Inputs: tile width, two-line tile. Outputs: {x, w1, w2}. w2 is 0 on
+      // a one-line tile. Author: Moragar. Last modified: 2026-11-28.
+      private function hz51QmNameBox(tw:Number, two:Boolean) : Object
+      {
+         var x:Number = 8 + 14 + HZ51_QM_NMG;
+         var w1:Number = tw - x - 8;
+         if(w1 < 8) { w1 = 8; }
+         return {"x":x,"w1":w1,"w2":two ? tw - 16 : 0};
+      }
+      // Purpose: when the hovered extended-slot name was ellipsized, append the
+      // full name to Setting Details. Measured on this F11 redraw only, through
+      // hz51QmName. Inputs: the row's details text. Outputs: that text, plus
+      // the full name when the tile cut it. Author: Moragar. Last modified: 2026-11-28.
+      private function hz51QmDetail(help:String) : String
+      {
+         var hv:String = this.hzSetHover != null ? String(this.hzSetHover) : "";
+         if(hv.length < 4 || hv.substr(0, 3) != "qmk") { return help; }
+         var sn:int = int(hv.substr(3));
+         if(sn < 13 || sn > 24) { return help; }
+         var nm:String = "";
+         if(this.hzQmItem != null && this.hzQmItem[String(sn)] != null) { nm = String(this.hzQmItem[String(sn)]); }
+         if(nm.length == 0) { return help; }
+         var box:Object = this.hz51ListBox();
+         var innerW:Number = Number(box.r) - Number(box.x);
+         var per:int = this.hz51QmCols(innerW);
+         var tw:Number = (innerW - 20 - (per - 1) * HZ51_QM_GAP) / per;
+         if(tw < 72) { tw = 72; }
+         var nb:Object = this.hz51QmNameBox(tw, this.hz51QmTileH(this.hz51QmKgDis()) >= HZ51_QM_TH2);
+         var fit:Object = this.hz51QmName(nm, nb.w1, nb.w2, 9, "rg", 0.2);
+         if(fit == null || !fit.cut) { return help; }
+         if(help == null) { help = ""; }
+         return help + "\n\n" + this.hzLt("SLOT") + " " + sn + "\n" + nm;
+      }
+      // Purpose: F11 header: title left, search centered, Compact + Arrange on
+      // the right. The same boxes on every tab. Arrange is as wide as the
+      // longer of ARRANGE CARDS and ARRANGE SCANNER at the drawn face, plus
+      // padding, so the full label is never clipped or ellipsized. Compact
+      // uses the short bar label; the full name stays in Setting Details.
+      // Search stays centered when the full box fits. At the 1000 px floor it
+      // shrinks or shifts into the gap so it never overlaps the title,
+      // Compact, or Arrange. Measured on F11 draw only.
+      // Outputs: pixel rects plus the full labels.
       private function hz51HeadSlots() : Object
       {
          var W:Number = this.HZ_SET_W;
@@ -178,19 +388,36 @@
          var h:Number = HZ51_FIND_H;
          var gap:Number = 8;
          var titleR:Number = 340;
-         var arrW:Number = this.hzSetTab == 4 ? 0 : (this.hzSetTab == 2 ? 150 : 132);
+         var fs:Number = 11;
+         var cards:String = this.hzLt("ARRANGE CARDS");
+         var scan:String = this.hzLt("ARRANGE SCANNER");
+         var shown:String = this.hzSetTab == 2 ? scan : cards;
+         var wCards:Number = this.hz51StrW(cards, fs, "bd", 1.2);
+         var wScan:Number = this.hz51StrW(scan, fs, "bd", 1.2);
+         var textW:Number = wCards > wScan ? wCards : wScan;
+         var arrW:Number = Math.ceil(textW) + 36;
+         if(arrW < 88) { arrW = 88; }
          var ax:Number = W - 16 - arrW;
+         var cmpRaw:String = this.hzL("settings.chrome.compactBar", "COMPACT");
+         if(cmpRaw == null || cmpRaw.length == 0) { cmpRaw = "COMPACT"; }
+         var cmpW:Number = this.hz51StrW(cmpRaw, fs, "bd", 0.8);
+         var compactW:Number = Math.ceil(cmpW) + 12 + 86 + 16;
+         if(compactW < 128) { compactW = 128; }
+         var cx:Number = ax - gap - compactW;
+         var left:Number = titleR + gap;
+         var right:Number = cx - gap;
+         var room:Number = right - left;
          var findW:Number = HZ51_FIND_W;
-         var fx:Number = ax - (arrW > 0 ? gap : 0) - findW;
-         var compactW:Number = 268;         // COMPACT MODE (STRIPS) + ON/OFF word + 42px switch
-         var cx:Number = fx - gap - compactW;
-         if(cx < titleR)
+         if(room < findW) { findW = Math.floor(room); }
+         if(findW < 0) { findW = 0; }
+         var fx:Number = Math.round((W - findW) / 2);
+         if(fx < left || fx + findW > right)
          {
-            compactW = Math.max(128, fx - gap - titleR);
-            cx = fx - gap - compactW;
+            fx = Math.round(left + Math.max(0, room - findW) / 2);
+            if(fx < left) { fx = left; }
+            if(fx + findW > right) { fx = right - findW; }
          }
-         if(cx < titleR) { cx = titleR; compactW = Math.max(96, fx - gap - cx); }
-         return {"titleR":titleR,"cx":cx,"cw":compactW,"fx":fx,"findW":findW,"ax":ax,"arrW":arrW,"fy":fy,"h":h,"W":W,"gap":gap};
+         return {"titleR":titleR,"cx":cx,"cw":compactW,"fx":fx,"findW":findW,"ax":ax,"arrW":arrW,"fy":fy,"h":h,"W":W,"gap":gap,"arrLab":shown,"arrFs":fs,"cmpLab":cmpRaw,"cmpFs":fs};
       }
       // Purpose: one typed character from QueueKey. Letters arrive as the pair
       // ch:v then bind:V (FlushInputToHud calls hzSettingsKey for each). Find and
@@ -207,14 +434,435 @@
          else if(this.hzVehPad == 1 && (code == "up" || code == "down" || code == "left" || code == "right" || code == "ok" || code == "cancel")) { this.hz51Pad = true; }
          else if(this.hz51TypeChar(code).length > 0) { this.hz51Pad = false; }
       }
+      // Purpose: unescape one payload field from the DLL (#l10n1 snapshot).
+      private function hzL10nUnesc(s:String) : String
+      {
+         if(s == null) { return ""; }
+         var o:String = "";
+         var i:int = 0;
+         while(i < s.length)
+         {
+            var c:String = s.charAt(i);
+            if(c == "\\" && i + 1 < s.length)
+            {
+               var n:String = s.charAt(i + 1);
+               if(n == "n") { o += "\n"; i += 2; continue; }
+               if(n == "r") { o += "\r"; i += 2; continue; }
+               if(n == "t") { o += "\t"; i += 2; continue; }
+               if(n == "\\") { o += "\\"; i += 2; continue; }
+               o += n; i += 2; continue;
+            }
+            o += c; i++;
+         }
+         return o;
+      }
+      // Purpose: true when every character is in the HUD Exo 2 face (Latin,
+      // Latin Extended, Vietnamese, combining marks, punctuation, currency).
+      // CJK / Hangul / Arabic / Thai / Cyrillic / surrogates are false. Used
+      // by the Language dropdown so it never draws tofu and never switches
+      // that list to $MAIN_Font. Not a per-stem flag: a future script Exo 2
+      // lacks is rejected the same way. Translated HUD text still uses
+      // hzHasCjk + $MAIN_Font per string when that string has CJK. The
+      // Language dropdown never uses that path (Final rule: English name
+      // in Exo 2 when Exo 2 cannot render the native name).
+      // Inputs: a UI string. Outputs: whether Exo 2 can render it.
+      private function hzExo2Can(s:String) : Boolean
+      {
+         if(s == null) { return true; }
+         var i:int = 0;
+         while(i < s.length)
+         {
+            var c:int = s.charCodeAt(i);
+            if(c >= 0xD800 && c <= 0xDFFF) { return false; }
+            var ok:Boolean = c <= 0x024F || (c >= 0x0300 && c <= 0x036F) || (c >= 0x1E00 && c <= 0x1EFF) || (c >= 0x2000 && c <= 0x206F) || (c >= 0x20A0 && c <= 0x20CF);
+            if(!ok) { return false; }
+            i++;
+         }
+         return true;
+      }
+      // Purpose: Language dropdown label that Exo 2 can draw. Native name if
+      // Exo 2 has the glyphs; otherwise the last parenthetical (English) or fb.
+      // Never returns CJK. Call at catalog / language change, not per HUD frame.
+      private function hz51Exo2Text(s:String, fb:String = null) : String
+      {
+         if(s == null || s.length == 0) { return fb != null ? fb : ""; }
+         if(this.hzExo2Can(s)) { return s; }
+         var a:int = s.lastIndexOf("(");
+         var b:int = s.lastIndexOf(")");
+         if(a >= 0 && b > a + 1)
+         {
+            var inner:String = s.substring(a + 1, b);
+            while(inner.length > 0 && inner.charAt(0) == " ") { inner = inner.substr(1); }
+            while(inner.length > 0 && inner.charAt(inner.length - 1) == " ") { inner = inner.substr(0, inner.length - 1); }
+            if(inner.length > 0 && this.hzExo2Can(inner)) { return inner; }
+         }
+         if(fb != null && fb.length > 0 && this.hzExo2Can(fb)) { return fb; }
+         var o:String = "";
+         var i:int = 0;
+         while(i < s.length)
+         {
+            var ch:String = s.charAt(i);
+            if(this.hzExo2Can(ch)) { o += ch; }
+            i++;
+         }
+         while(o.length > 0 && o.charAt(0) == " ") { o = o.substr(1); }
+         while(o.length > 0 && o.charAt(o.length - 1) == " ") { o = o.substr(0, o.length - 1); }
+         if(o.length > 0) { return o; }
+         return fb != null && fb.length > 0 ? fb : s;
+      }
+      private function hz51Exo2Arr(a:Array) : void
+      {
+         if(a == null) { return; }
+         var i:int = 0;
+         while(i < a.length) { a[i] = this.hz51Exo2Text(String(a[i])); i++; }
+      }
+      // Language names and font names stay Exo 2. Other dropdowns keep their
+      // translation when the game CJK face is in use. Otherwise Exo 2 would
+      // strip Japanese down to punctuation and leave a Latin leftover visible.
+      private function hz51DropText(r:Object, s:String) : String
+      {
+         if(s == null) { return ""; }
+         if(r != null && (r.k == "Language" || r.k == "FontFace")) { return this.hz51Exo2Text(s); }
+         if(this.hzL10nCjk) { return s; }
+         return this.hz51Exo2Text(s);
+      }
+      // Purpose: MapCode for dropdown stems so es-419 / esmx / latam collapse
+      // to es-mx (one Español (Latinoamérica) row, not a community duplicate).
+      private function hz51LangCode(raw:String) : String
+      {
+         var c:String = raw != null ? String(raw).toLowerCase() : "";
+         while(c.length > 0 && (c.charAt(0) == " " || c.charAt(0) == "\t")) { c = c.substr(1); }
+         while(c.length > 0 && (c.charAt(c.length - 1) == " " || c.charAt(c.length - 1) == "\t")) { c = c.substr(0, c.length - 1); }
+         if(c.length == 0 || c == "auto") { return "auto"; }
+         if(c.indexOf("/") >= 0 || c.indexOf("\\") >= 0 || c.indexOf(":") >= 0 || c.indexOf("..") >= 0) { return "auto"; }
+         if(c == "en" || c == "english" || c == "en-us" || c == "en_us" || c == "enus") { return "en"; }
+         if(c == "de" || c == "german" || c == "de-de" || c == "de_de") { return "de"; }
+         if(c == "fr" || c == "french" || c == "fr-fr" || c == "fr_fr") { return "fr"; }
+         if(c == "it" || c == "italian" || c == "it-it" || c == "it_it") { return "it"; }
+         if(c == "esmx" || c == "es-mx" || c == "es_mx" || c == "esla" || c == "es-419" || c == "latam" || c == "es-latam" || c == "es_latam") { return "es-mx"; }
+         if(c == "es" || c == "spanish" || c == "es-es" || c == "es_es" || c == "eses") { return "es"; }
+         if(c == "jp" || c == "ja" || c == "japanese") { return "ja"; }
+         if(c == "pl" || c == "polish" || c == "pl-pl" || c == "pl_pl") { return "pl"; }
+         if(c == "ptbr" || c == "pt-br" || c == "pt_br" || c == "brazilian" || c == "pt-brz") { return "pt-br"; }
+         if(c == "zhhans" || c == "zh-cn" || c == "zhcn" || c == "zh_cn" || c == "zh" || c == "zh-hans" || c == "schinese") { return "zh-cn"; }
+         return c;
+      }
+      // Purpose: Settings 2.0 label for a Localization file code. Exo 2 only:
+      // native name when the face has the glyphs, English name otherwise.
+      private function hz51LangName(code:String) : String
+      {
+         var c:String = this.hz51LangCode(code);
+         var fb:String = "";
+         if(c == "auto") { fb = "Auto (game)"; }
+         else if(c == "en") { fb = "English"; }
+         else if(c == "de") { fb = "Deutsch (German)"; }
+         else if(c == "fr") { fb = "Français (French)"; }
+         else if(c == "es-mx") { fb = "Español (Latinoamérica)"; }
+         else if(c == "es") { fb = "Español (Spanish)"; }
+         else if(c == "it") { fb = "Italiano (Italian)"; }
+         else if(c == "ja")
+         {
+            if(!this.hzJaFont) { return "Japanese (set the game to Japanese)"; }
+            fb = "Japanese";
+         }
+         else if(c == "pl") { fb = "Polski (Polish)"; }
+         else if(c == "pt-br") { fb = "Português (Brasil)"; }
+         else if(c == "zh-cn")
+         {
+            if(!this.hzZhFont) { return "Simplified Chinese (set the game to Chinese)"; }
+            fb = "Simplified Chinese";
+         }
+         else { return this.hz51Exo2Text(c.toUpperCase(), c.toUpperCase()); }
+         return this.hz51Exo2Text(this.hzL("settings.language." + c, fb), fb);
+      }
+      // Purpose: Auto plus one option per unique mapped stem the DLL listed.
+      // Alias files (es-419, esmx) share es-mx so Latinoamérica is not listed twice.
+      private function hz51LangOpts() : Object
+      {
+         var vals:Array = ["auto"];
+         var names:Array = [this.hz51LangName("auto")];
+         var seen:Object = {"auto":true};
+         var files:Array = this.hzL10nFiles != null ? this.hzL10nFiles : ["en"];
+         var i:int = 0;
+         while(i < files.length)
+         {
+            var c:String = this.hz51LangCode(String(files[i]));
+            if(c.length > 0 && seen[c] != true)
+            {
+               seen[c] = true;
+               vals.push(c);
+               names.push(this.hz51LangName(c));
+            }
+            i++;
+         }
+         return {"vals":vals,"names":names};
+      }
+      // Japanese and Chinese stay in the list so the note is visible, but a
+      // click does nothing while that game font is not loaded.
+      private function hz51LangBlocked(code:String) : Boolean
+      {
+         var c:String = this.hz51LangCode(code);
+         if(c == "ja") { return !this.hzJaFont; }
+         if(c == "zh-cn") { return !this.hzZhFont; }
+         return false;
+      }
+      // Purpose: cache the localization snapshot from HorizonUI.dll. One Invoke
+      // per movie load or Language reload. No file I/O. Lookups run when a menu
+      // is built or the language changes, never from a HUD tick.
+      // Author: Moragar. Last modified: 2026-11-28.
+      public function hzSetL10n(s:String) : void
+      {
+         try
+         {
+            if(s == null) { return; }
+            var lines:Array = String(s).split("\n");
+            if(lines.length == 0 || String(lines[0]).indexOf("#l10n1") != 0) { return; }
+            var tab:Object = {};
+            var files:Array = ["en"];
+            var jaok:Boolean = false;
+            var zhok:Boolean = false;
+            var i:int = 1;
+            while(i < lines.length)
+            {
+               var ln:String = String(lines[i]);
+               if(ln.length > 0 && ln.charAt(ln.length - 1) == "\r") { ln = ln.substr(0, ln.length - 1); }
+               var tabAt:int = ln.indexOf("\t");
+               if(tabAt > 0)
+               {
+                  var k:String = ln.substr(0, tabAt);
+                  var v:String = this.hzL10nUnesc(ln.substr(tabAt + 1));
+                  if(k == "g") { this.hzL10nGame = v; }
+                  else if(k == "gn") { this.hzL10nGameName = v; }
+                  else if(k == "used") { this.hzL10nUsed = v; }
+                  else if(k == "jaok") { jaok = v == "1"; }
+                  else if(k == "zhok") { zhok = v == "1"; }
+                  else if(k == "files") { files = v.length > 0 ? v.split(",") : ["en"]; }
+                  else if(k != "o") { tab[k] = v; }
+               }
+               i++;
+            }
+            this.hzL10n = tab;
+            this.hzL10nFiles = files;
+            // Probe only when the DLL says the game language loaded that face.
+            // A miss is cached for the session, so an English game must not probe.
+            this.hzJaFont = jaok && this.hzFontProbe("JP_NB Architekt Light Regular");
+            this.hzZhFont = zhok && this.hzFontProbe("DFZongYi-GB Otf W5 Regular");
+            if((this.hzL10nUsed == "ja" && !this.hzJaFont) || (this.hzL10nUsed == "zh-cn" && !this.hzZhFont))
+            {
+               this.hzL10nDropCjk();
+               this.hzL10nUsed = "en";
+            }
+            this.hzL10nCjk = (this.hzL10nUsed == "ja" && this.hzJaFont) || (this.hzL10nUsed == "zh-cn" && this.hzZhFont);
+            this.hzFontApply();
+            this.hzL10nApplyHud();
+            if(this.hzSetIsOpen)
+            {
+               try { this.hz51IndexBuild(); } catch(eIdxL:Error) { }
+               this.hzSetDraw();
+            }
+         }
+         catch(err:Error) { }
+      }
+      // Purpose: look up a cached dotted key. Call from build / language change
+      // only. Inputs: table key and English fallback. Outputs: overlay or fallback.
+      private function hzL(key:String, fb:String) : String
+      {
+         if(this.hzL10n != null)
+         {
+            var v:* = this.hzL10n[key];
+            if(v != null)
+            {
+               var s:String = String(v);
+               if(s.length > 0) { return s; }
+            }
+         }
+         return fb != null ? fb : key;
+      }
+      // Purpose: true for shipped CJK stems. Set once in hzSetL10n so chrome
+      // uses the game CJK FontLib (fonts_zhcn) instead of Exo 2. Not a poll.
+      private function hzL10nStemCjk(s:String) : Boolean
+      {
+         if(s == null) { return false; }
+         var c:String = s.toLowerCase();
+         return c == "zh-cn" || c == "zhhans" || c == "zhcn" || c == "zh" || c == "ja" || c == "jp";
+      }
+      // Drop overlay strings the Latin face cannot draw. English literals remain
+      // the fallback. Runs once inside hzSetL10n, never from a frame.
+      private function hzL10nDropCjk() : void
+      {
+         if(this.hzL10n == null) { return; }
+         for(var k:String in this.hzL10n)
+         {
+            if(this.hzHasCjk(String(this.hzL10n[k]))) { delete this.hzL10n[k]; }
+         }
+      }
+      // Purpose: CJK / Hangul / kana / fullwidth. Used on set-text only so Exo 2
+      // stays on Latin and the game CJK face is chosen per field, never per frame.
+      private function hzHasCjk(s:String) : Boolean
+      {
+         if(s == null) { return false; }
+         var i:int = 0;
+         while(i < s.length)
+         {
+            var c:int = s.charCodeAt(i);
+            if(c >= 0x2E80 && c <= 0x9FFF) { return true; }
+            if(c >= 0x3040 && c <= 0x30FF) { return true; }
+            if(c >= 0x31F0 && c <= 0x31FF) { return true; }
+            if(c >= 0xAC00 && c <= 0xD7AF) { return true; }
+            if(c >= 0xF900 && c <= 0xFAFF) { return true; }
+            if(c >= 0xFF00 && c <= 0xFFEF) { return true; }
+            i++;
+         }
+         return false;
+      }
+      // Purpose: slug used by en.json hud.hud_label / hud.help / settings.ui keys.
+      private function hzLSlug(s:String) : String
+      {
+         if(s == null) { return ""; }
+         var o:String = "";
+         var i:int = 0;
+         var prevUs:Boolean = false;
+         while(i < s.length && o.length < 48)
+         {
+            var c:String = s.charAt(i);
+            var code:int = s.charCodeAt(i);
+            var ok:Boolean = (code >= 48 && code <= 57) || (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+            if(ok)
+            {
+               o += c.toLowerCase();
+               prevUs = false;
+            }
+            else if(o.length > 0 && !prevUs)
+            {
+               o += "_";
+               prevUs = true;
+            }
+            i++;
+         }
+         if(o.length > 0 && o.charAt(o.length - 1) == "_") { o = o.substr(0, o.length - 1); }
+         return o;
+      }
+      // Purpose: overlay-on-English lookup from a visible English literal.
+      // Tries dotted prefixes the English table already uses. Missing key = English.
+      // Settings catalog uses this (settings.ui first). HUD clock labels must
+      // not: settings.ui.local_game / pc_real are Settings strings, not planet
+      // or watch chrome. Those call sites use hud.hud_label.* via hzL.
+      private function hzLt(en:String) : String
+      {
+         if(en == null || en.length == 0) { return en; }
+         var hit:String = this.hzL(en, "");
+         if(hit.length > 0 && hit != en && this.hzL10n != null && this.hzL10n[en] != undefined) { return hit; }
+         var slug:String = this.hzLSlug(en);
+         if(slug.length == 0) { return en; }
+         var pfx:Array = ["settings.ui.","settings.chrome.","settings.language.","settings.tabs.","hud.hud_label.","hud.option.","hud.help.","hud."];
+         var i:int = 0;
+         while(i < pfx.length)
+         {
+            var k:String = String(pfx[i]) + slug;
+            var v:String = this.hzL(k, "");
+            if(v.length > 0) { return v; }
+            i++;
+         }
+         if(slug.length > 48) { slug = slug.substr(0, 48); }
+         var h:String = this.hzL("hud.help." + slug, "");
+         if(h.length > 0) { return h; }
+         return en;
+      }
+      private function hz51LocArr(a:Array) : void
+      {
+         if(a == null) { return; }
+         var i:int = 0;
+         while(i < a.length) { a[i] = this.hzLt(String(a[i])); i++; }
+      }
+      // Purpose: stamp translated labels onto a Settings row at catalog finish
+      // (F11 build / language change), not per HUD frame. note / inote are already
+      // localized by hz51Line / hz51HelpOf (by setting key). Re-slugging them
+      // would expand a short row line back into the full details paragraph.
+      private function hz51LocOne(r:Object) : void
+      {
+         if(r == null) { return; }
+         if(r.l != undefined) { r.l = this.hzLt(String(r.l)); }
+         if(r.h != undefined && String(r.h).length > 0) { r.h = this.hzLt(String(r.h)); }
+         if(r.s != undefined) { r.s = this.hzLt(String(r.s)); }
+         if(r.body != undefined) { r.body = this.hzLt(String(r.body)); }
+         if(r.badge != undefined) { r.badge = this.hzLt(String(r.badge)); }
+         if(r.btn != undefined && r.t == "x") { r.btn = this.hzLt(String(r.btn)); }
+         if(String(r.k) == "_l10nGame" && r.btn != undefined) { r.btn = this.hz51Exo2Text(String(r.btn)); }
+         if(r.t == "p" || r.t == "c") { return; }
+         if(String(r.k) == "Language")
+         {
+            this.hz51Exo2Arr(r.names as Array);
+            return;
+         }
+         if(String(r.k) == "FontFace" || String(r.k) == "Font")
+         {
+            this.hz51LocArr(r.names as Array);
+            this.hz51Exo2Arr(r.names as Array);
+            return;
+         }
+         this.hz51LocArr(r.opts as Array);
+         this.hz51LocArr(r.names as Array);
+      }
+      private function hz51LocRows(rows:Array) : Array
+      {
+         var i:int = 0;
+         while(i < rows.length) { this.hz51LocOne(rows[i]); i++; }
+         return rows;
+      }
+      // Purpose: stamp one HUD TextField from the l10n table. Optional key is the
+      // explicit dotted path (hud.hud_label.*) so planet/watch clocks do not pick
+      // up settings.ui.local_game / settings.ui.pc_real. Call from language apply
+      // only. Inputs: field, English fallback, optional table key. Outputs: text
+      // and format. Author: Moragar. Last modified: 2026-11-27.
+      private function hzL10nTf(tf:TextField, en:String, key:String = null) : void
+      {
+         if(tf == null || en == null) { return; }
+         tf.text = this.hzFontText(key != null && key.length > 0 ? this.hzL(key, en) : this.hzLt(en));
+         var o:Object = this.hzTxtObj(tf);
+         if(o != null) { this.hzApplyFmt(o); }
+      }
+      // Purpose: refresh HUD chrome that was stamped at card build. Called from
+      // hzSetL10n only. Ticks keep using the TextField text already set here.
+      // Never stamp player / planet / quest / credit / level fields: those hold
+      // live game values. MASS / POWER / RELOAD are state words; hz26CharSync
+      // and hzE19Sync pick the right one with hzLt. Target pill verbs (TRADE)
+      // live in hzT19Content: clearing hzT19Sig rebuilds them on the next tick
+      // when Hover is on. When Hover is off, restore vanilla so a language
+      // apply cannot leave Horizon's circle and leader line up.
+      private function hzL10nApplyHud() : void
+      {
+         try
+         {
+            if(this.hzVnLbl != null)
+            {
+               if(this.hzVnLbl.length > 0) { this.hzL10nTf(TextField(this.hzVnLbl[0]), "HEALTH"); }
+               if(this.hzVnLbl.length > 1) { this.hzL10nTf(TextField(this.hzVnLbl[1]), "OXYGEN"); }
+            }
+            this.hzL10nTf(this.hzJ19Title, "JETPACK");
+            this.hzL10nTf(this.hzPpLocL, "LOCAL/GAME", "hud.hud_label.local_game");
+            this.hzL10nTf(this.hzPpRealL, "PC/REAL", "hud.hud_label.pc_real");
+            this.hzL10nTf(this.hz43LocL, "LOCAL/GAME", "hud.hud_label.local_game");
+            this.hzL10nTf(this.hz43RealL, "PC/REAL", "hud.hud_label.pc_real");
+            this.hzL10nTf(this.hz43DayT, "DAY");
+            this.hzHsWordLoc = this.hzLt("HAZARD");
+            try { this.hz26CharSync(); } catch(eCh:Error) { }
+            try { this.hzE19Sync(); } catch(eEq:Error) { }
+            try { this.hzPpLayout(); } catch(ePp:Error) { }
+            this.hzT19Sig = "";
+            this.hz41VLay = "";
+            this.hz41VSig = "";
+            if(!this.hzShowTarget) { this.hzT19Off(); this.hzT19GiveRing(); }
+         }
+         catch(eApp:Error) { }
+      }
 
       private function hz51Side(tab:int) : Array
       {
-         if(tab == 0) { return [{"g":"HUD CARDS","items":[{"id":"gen","l":"GENERAL","s":"Compact strips size · HUD scale · Margin"},{"id":"sta","l":"STATUS","s":"Vitals · Jetpack · Afflictions · Hazard Status"},{"id":"com","l":"COMBAT","s":"Equipment · Enemy Health · Stealth · Scope"},{"id":"nav","l":"NAVIGATION","s":"Compass · Quest Tracker · Planet"},{"id":"chr","l":"CHARACTER & WATCH","s":"Character · Watch"}]},{"g":"WORLD","items":[{"id":"int","l":"INTERACTION","s":"Target & Hover · Container · Vehicle Exit"}]},{"g":"MENUS & ALERTS","items":[{"id":"qm","l":"QUICK MENU / FAVORITES MENU","s":"Horizon style · Extended slots"},{"id":"ntf","l":"NOTIFICATIONS","s":"XP toast"}]}]; }
+         if(tab == 0) { return [{"g":"HUD CARDS","items":[{"id":"gen","l":"GENERAL","s":"Compact strips size · HUD scale · Margin"},{"id":"sta","l":"STATUS","s":"Vitals · Jetpack · Afflictions · Hazard Status"},{"id":"com","l":"COMBAT","s":"Equipment · Enemy Health · Stealth · Scope"},{"id":"nav","l":"NAVIGATION","s":"Compass · Quest Tracker · Planet"},{"id":"chr","l":"CHARACTER & WATCH","s":"Character and Watch"}]},{"g":"WORLD","items":[{"id":"int","l":"INTERACTION","s":"Target & Hover · Container · Vehicle Exit"}]},{"g":"MENUS & ALERTS","items":[{"id":"qm","l":"QUICK MENU / FAVORITES MENU","s":"Horizon style · Extended slots"},{"id":"ntf","l":"NOTIFICATIONS","s":"XP toast"}]}]; }
          if(tab == 1) { return [{"g":"LOOK","items":[{"id":"col","l":"COLORS","s":"Accent · Card background"},{"id":"pan","l":"PANELS","s":"Opacity · Background % · Shadow"},{"id":"typ","l":"TYPOGRAPHY","s":"Font · Size · Tone"}]},{"g":"PLACE","items":[{"id":"siz","l":"SIZE & PLACEMENT","s":"HUD scale · Margin · Pixel snap"}]},{"g":"MOTION","items":[{"id":"mot","l":"MOTION & FADING","s":"Smooth bars · Fade · Combat dim"}]},{"g":"CLOCKS","items":[{"id":"clk","l":"CLOCKS & UNITS","s":"Planet time · 12/24 · Temperature"}]}]; }
          if(tab == 2) { return [{"g":"SCANNER","items":[{"id":"ov","l":"OVERVIEW","s":"Module · Layout · Reach"},{"id":"hud","l":"HUD","s":"What stays while you scan"},{"id":"tl","l":"TOOLS","s":"Mode pill · Hints · Outlines"}]},{"g":"FINDINGS","items":[{"id":"sig","l":"SIGNALS","s":"Signals · Compass · World tags"},{"id":"sv","l":"SURVEY","s":"Planet · Bioscan · Traits"}]},{"g":"LOOK","items":[{"id":"pop","l":"POPUPS","s":"Quest and trait popups"},{"id":"ap","l":"APPEARANCE","s":"Colors · Font · Distance"}]}]; }
          if(tab == 3) { return [{"g":"CONVERSATION","items":[{"id":"sub","l":"SUBTITLES","s":"Lines · Size · Card"},{"id":"spk","l":"SPEAKER","s":"Name · Color · Card"},{"id":"dly","l":"DIALOGUE LAYOUT","s":"List · Size · Offset"},{"id":"dlap","l":"DIALOGUE APPEARANCE","s":"Font · Colors · Panel"},{"id":"prs","l":"CHOICES & PERSUASION","s":"Already-said · Tags · Meter"},{"id":"inp","l":"INPUT & HINTS","s":"Keys · Wheel · Bar"}]},{"g":"ALERTS","items":[{"id":"mst","l":"MISSION TOASTS & REACTIONS","s":"Quest banner and companion lines"}]},{"g":"MODULE","items":[{"id":"cmp","l":"COMPATIBILITY","s":"Auto-pause · Conflicts · Use Horizon"}]}]; }
-         return [{"g":"SETUP","items":[{"id":"pr","l":"PRESETS","s":"Select · Apply · Save"},{"id":"mod","l":"MODULES","s":"Enabled · Paused · Missing"}]},{"g":"DATA","items":[{"id":"ml","l":"MESSAGE LOG","s":"Record · History · Open"}]},{"g":"SESSION","items":[{"id":"ctl","l":"CONTROLS & WINDOW","s":"Menu key · Opacity"},{"id":"bak","l":"BACKUP & RESET","s":"Backup · scoped resets"},{"id":"dg","l":"DIAGNOSTICS","s":"Debug overlay"}]}];
+         return [{"g":"SETUP","items":[{"id":"pr","l":"PRESETS","s":"Select · Apply · Save"},{"id":"mod","l":"MODULES","s":"Enabled · Paused · Missing"}]},{"g":"DATA","items":[{"id":"ml","l":"MESSAGE LOG","s":"Record · History · Open"}]},{"g":"SESSION","items":[{"id":"loc","l":"LANGUAGE / LOCALIZATION","s":"Detected language · Override"},{"id":"ctl","l":"CONTROLS & WINDOW","s":"Menu key · Opacity"},{"id":"bak","l":"BACKUP & RESET","s":"Backup · scoped resets"},{"id":"dg","l":"DIAGNOSTICS","s":"Debug overlay"}]}];
       }
       private function hz51Pages(tab:int) : Array
       {
@@ -273,15 +921,31 @@
             }
             g++;
          }
-         if(lab.length == 0) { return t; }
-         if(gname.length > 0 && gname != lab) { return t + " > " + gname + " > " + lab; }
-         return t + " > " + lab;
+         if(lab.length == 0) { return this.hzLt(t); }
+         if(gname.length > 0 && gname != lab) { return this.hzLt(t) + " > " + this.hzLt(gname) + " > " + this.hzLt(lab); }
+         return this.hzLt(t) + " > " + this.hzLt(lab);
       }
+      private function hz51CopyArr(a:Array) : Array
+      {
+         var o:Array = [];
+         if(a == null) { return o; }
+         var i:int = 0;
+         while(i < a.length) { o.push(a[i]); i++; }
+         return o;
+      }
+      // Copy option lists. hz51LocArr writes translations into the array it is
+      // given. A shared static list would keep the first language forever
+      // (German "GROSS + GESPERRT" still showing after a switch to Japanese).
       private function hz51Copy(r:Object) : Object
       {
          var o:Object = {};
          if(r == null) { return o; }
-         for(var k:String in r) { o[k] = r[k]; }
+         for(var k:String in r)
+         {
+            var v:* = r[k];
+            if(v is Array) { o[k] = this.hz51CopyArr(v as Array); }
+            else { o[k] = v; }
+         }
          return o;
       }
       private function hz51ByKey(rows:Array) : Object
@@ -304,26 +968,47 @@
          }
          return out;
       }
+      // Purpose: table key for Setting Details. Module banners share settings.details.modban.
+      // Inputs: catalog k. Outputs: dotted-id used by hzL. Looked up at F11 build only.
+      private function hz51HelpKey(k:String) : String
+      {
+         if(k != null && k.indexOf("_modban_") == 0) { return "modban"; }
+         return k != null ? k : "";
+      }
       private function hz51HelpOf(k:String, r:Object) : String
       {
+         var id:String = this.hz51HelpKey(k);
+         var byId:String = id.length > 0 ? this.hzL("settings.details." + id, "") : "";
+         if(byId.length > 0) { return byId; }
          var h:String = this.hz51Help(k);
-         if(h != null && h.length > 0) { return h; }
-         if(r != null && r.inote != undefined) { return String(r.inote); }
-         if(r != null && r.info != undefined) { return String(r.info); }
-         if(r != null && r.note != undefined) { return String(r.note); }
-         var lab:String = r != null && r.l != undefined ? String(r.l) : k;
-         return "Changes " + lab.toLowerCase() + " on your HUD.";
+         if(h == null || h.length == 0)
+         {
+            if(r != null && r.inote != undefined) { h = String(r.inote); }
+            else if(r != null && r.info != undefined) { h = String(r.info); }
+            else if(r != null && r.note != undefined) { h = String(r.note); }
+            else
+            {
+               var lab:String = r != null && r.l != undefined ? String(r.l) : k;
+               h = "Changes " + lab.toLowerCase() + " on your HUD.";
+            }
+         }
+         return this.hzLt(h);
       }
       // Short line under the row label. Diagnostics wording is from the live overlay / timing / dump paths.
+      // settings.line.<k> wins so a copy edit of details does not restamp the row via slug collision.
       private function hz51Line(k:String, r:Object) : String
       {
+         var lineId:String = this.hzL("settings.line." + k, "");
+         if(lineId.length > 0) { return lineId; }
          switch(k)
          {
-            case "Debug": return "Shows extra on-screen info about the scanner and compass to help track down a problem.";
-            case "PerfDiag": return "Measures how long the HUD takes to update and saves it so a problem can be found.";
-            case "PerfMode": return "Switches which HUD test runs. Ordinary play uses Baseline.";
-            case "PerfDump": return "Saves one performance report the next time you apply settings.";
-            case "_diagoff": return "These stay off while you play. Turn them on only if something needs checking.";
+            case "Language": return this.hzLt("Language for Horizon labels, Settings, and Quick Menu. Auto follows the game language.");
+            case "_l10nGame": return this.hzLt("Detected at start. Does not follow the override.");
+            case "Debug": return this.hzLt("Shows extra on-screen info about the scanner and compass to help track down a problem.");
+            case "PerfDiag": return this.hzLt("Measures how long the HUD takes to update and saves it so a problem can be found.");
+            case "PerfMode": return this.hzLt("Switches which HUD test runs. Ordinary play uses Baseline.");
+            case "PerfDump": return this.hzLt("Saves one performance report the next time you apply settings.");
+            case "_diagoff": return this.hzLt("These stay off while you play. Turn them on only if something needs checking.");
             default: break;
          }
          var h:String = this.hz51HelpOf(k, r);
@@ -355,10 +1040,12 @@
             case "ShowAfflictions": return "Turns the afflictions card on or off.";
             case "AfflictionsRule": return "When the afflictions card appears. Only when afflicted shows it while you have an injury or effect.";
             case "AfflictionLayout": return "How affliction chips are arranged: a column, a row, or icons only.";
+            case "AfflictionColorMode": return "How affliction chips are colored. Dynamic: green for a benefit such as Fed or Hydrated, red for an injury, amber for a mild environmental hazard or being overweight. Single color: one color for every chip (the hex below, or the accent if the hex is empty). Vanilla red: every chip is red. The color changes when the list or this setting changes. Fed and Hydrated are not base-game afflictions. The green benefit chips apply when a survival or needs mod adds those positive effects. Vanilla afflictions use red or amber.";
+            case "AfflictionColorHex": return "The color used when Affliction color is Single color. Example: #FF8800. Empty uses the accent. An invalid value keeps the last good color.";
             case "HazardStatus": return "A small card that turns red while a hazard is hurting you and green while suit protection is restoring.";
             case "EdgePulse": return "A soft pulse at the edges of the screen when health or oxygen is very low. The center of the view stays clear.";
             case "ShowAmmo": return "Turns the equipment card (weapon, ammo, grenades, Starborn power) on or off.";
-            case "AmmoRule": return "Crosshair off? Set this to ALWAYS or COMBAT ONLY.";
+            case "AmmoRule": return "Drawn follows a weapon reticle (rifle, pistol, shotgun, laser, cutter). The HUD crosshair can be off.";
             case "EquipmentExtras": return "Shows grenade count and the selected Starborn power on the equipment card. Off hides those extras and also hides the game's leftover grenade and power clips so no stray line stays on the HUD.";
             case "EnemyBar": return "Enemy health at the top center. Turns off the game's own enemy bar while this is on.";
             case "StealthMeter": return "A stealth pill above the crosshair while you sneak. Turns off the game's own stealth meter while this is on.";
@@ -395,11 +1082,13 @@
             case "ShowTarget": return "Horizon's card for the activate prompt and item hover (name, keys, value). Off uses the game's prompt exactly, including the game's name bar and key boxes. Turn this off if you want the original look. Turn it on for Horizon's target card.";
             case "NameHover": return "Compact is one line: icon, name, and key. Full is the taller card.";
             case "HoverScale": return "Size of activate prompts, loose-item cards, compare cards, and enemy tags.";
-            case "TargetAnchor": return "Where hover cards sit. Crosshair keeps them by the reticle. Follow target sits them next to the object on screen.";
+            case "TargetAnchor": return "Where hover cards sit. Crosshair keeps them by the reticle. Follow target sits them next to the object on screen. Line end sits them on the fixed point where the game's leader line ends, even when that circle and line are hidden. The line meets the middle of the card's side. Only Line end uses that point. When the object ring is Vanilla, Crosshair and Follow target keep the circle and hide the line, so the line does not point away from the card.";
             case "TargetShowValue": return "Shows value and weight on the item hover card and on the selected container row.";
             case "ContainerScale": return "Size of the full container item list.";
             case "ContainerOpacity": return "How solid the container list and crosshair item cards are. This is separate from HUD card opacity.";
             case "ObjectRing": return "The ring and line the game draws around the object you look at. Off never shows it. Containers only shows it on a container list. Vanilla is the game's own drawing.";
+            case "ObjectRingColor": return "Color of the game's object ring and its leader line. Vanilla keeps the game's color. Accent uses the HUD accent color. The swatches after those are the same colors as Accent Color, including Custom. Type the custom color on the hex field under this row. The color is applied when you change this, or when the ring appears. It is not repainted every frame.";
+            case "ObjectRingCustomColor": return "Your own object ring color as six digits (red, green, then blue). Type them after the hash. An incomplete or invalid color keeps the last good one. This is the same entry Custom Accent uses, saved on its own, so the HUD accent does not change. The ring uses it when Object Ring Color is Custom. The color is applied when you change this, or when the ring appears. It is not repainted every frame.";
             case "VehicleExitPill": return "While you are in a vehicle, the hold-to-exit prompt is a Horizon pill. Off uses the game's prompt. Move it in Arrange Cards.";
             case "QuickMenuHorizon": return "The game's quick menu (favorites cross) as Horizon cards in your colors and font. Off is the game's look. This switch is the enable. Turn it on if you want the Horizon favorites menu. Turn it off to keep the original cross. Extended Mode stays muted until this is on.";
             case "QuickMenuExtended": return "Off is the game's 12-slot T. On is up to 24 slots. Paused if another favorites add-on is installed; saved On/Off is kept. Slots 1-12 still use the game's own favorite keys. Turn this on after Horizon Style if you want extra slots and key chips.";
@@ -425,8 +1114,9 @@
             case "CardBgOpacity": return "How see-through the card fill is, from clear at 0 to solid at 100. This is direct transparency and is separate from Card opacity, which can go above 1.00.";
             case "CardShadow": return "Strength of the shadow under HUD cards. 0 is none. 12 is the built-in look. 100 is a strong shadow.";
             case "SettingsOpacity": return "How see-through this settings window is. 30 is the lightest. 100 is solid.";
-            case "FontFace": return "Font for Horizon text. Exo 2 is the default. If a Horizon font is not installed, the game font is used and your choice is kept.";
+            case "FontFace": return "Font for Horizon text. Game font is the game's own face. Exo 2 is the default for English, German, French, Spanish, and Polish. Saira, Orbitron, and Titillium Web are other Horizon faces. Families the active language cannot cover are hidden. A saved choice this language cannot draw keeps your setting and uses Saira, then Titillium Web. Orbitron stays for English, German, French, and Spanish (a few punctuation marks are substituted). Polish does not offer Orbitron. Roboto and Game font (semibold) stay on this list. If a Horizon font is not installed, the game font is used and your choice is kept.";
             case "TextScale": return "Size of Horizon text, on top of HUD scale.";
+            case "TextOpacity": return "How see-through the words on Horizon cards are, from light at 20 to solid at 100. 100 is the same as today. This does not change the card fill.";
             case "TextTone": return "Auto uses dark text on light card colors. Light and Dark force one tone.";
             case "HeaderStyle": return "Card titles in spaced capital letters, or in title case with tight spacing.";
             case "TextShadow": return "A soft drop shadow under HUD text. Helps on bright scenery; off is sharpest.";
@@ -442,6 +1132,8 @@
             case "TempUnit": return "Celsius or Fahrenheit on the planet card and scanner.";
             case "StartupIntro": return "Plays a short HORIZON UI welcome after you load a save. It never pauses the game and never takes input.";
             case "SettingsKey": return "The key that opens this window. A new key takes effect after you restart the game.";
+            case "Language": return "Language for Horizon labels, Settings, and Quick Menu. Auto follows the game language detected when Horizon started. Changing this and pressing OK reloads the table once. Game item names and the game's own $ tokens stay in the game language. Simplified Chinese text requires Starfield itself to be set to Simplified Chinese; otherwise CJK characters cannot render.";
+            case "_l10nGame": return "The interface language Starfield was using when Horizon started. This line is read once at init and does not change until you restart the game. It does not follow the override below.";
             case "Record": return "When on, new HUD messages are stored in the log. When off, nothing new is stored. Messages still show on screen.";
             case "Persist": return "When on, the log is saved on disk. Turning this off only stops writing; existing files are not deleted.";
             case "HistorySize": return "How many messages to keep per character.";
@@ -451,6 +1143,7 @@
             case "ScanReach": return "Changes how far the scanner can outline and scan things. Vanilla leaves the game as it is. 2x, 3x, and 5x multiply that distance, never past 500 meters. A long reach can cost frame rate in busy areas. Applies the next time you open the scanner.";
             case "ScanHighlightArea": return "How far from the screen center the scanner picks up and outlines things. This does not change how far away you can scan (that is Scan reach). Small is about half the game's circle. Vanilla leaves the game's cone: Horizon writes nothing, so the game or another highlight-radius mod stays. Large reaches the top and bottom. Wide reaches the left and right. Full screen covers the corners too. Applies the next time you open the scanner.";
             case "ScanOutlineThickness": return "How thick scanner outlines are. Vanilla keeps the game's own look. Thick is one and a half times. Thicker is twice. Applies the next time you open the scanner.";
+            case "ScanCompactAll": return "GLOBAL = COMPACT MODE (CARDS). On always uses compact scanner panels. Off always uses the full panels.";
             case "HideMainHudWhileScanning": return "Hides ordinary Horizon HUD cards while the hand scanner is open. Item cards, the container list, the activate prompt, and combat feedback always stay.";
             case "HideWatchWhileScanning": return "Hides the watch while the hand scanner is open. Shared clocks on the planet card are unchanged.";
             case "HideQuestPopupsWhileScanning": return "Hides quest popups and the mission toast while you scan. This belongs with messages and works even when the scanner add-on is not installed.";
@@ -471,6 +1164,7 @@
             case "ScanShowCompass": return "Shows a small compass while the scanner is open so you can keep your heading. Off hides it. The main HUD compass is a separate switch under Cards.";
             case "ScanCompassScale": return "Size of the scanner compass. Follow HUD uses the shared HUD scale. Custom is only for this compass.";
             case "ScanShowWorldTags": return "Shows place names on the scanner (settlements, outposts, and similar labels). Off hides those names so the view is only outlines and signals.";
+            case "ScanShowInfo": return "Shows what you have scanned on the current plant or creature: temperament, notes, and what you can harvest. A plant also shows its rarity when the scanner name plate is not the standard frame. Hidden until that target is scanned. Off hides the card. You can move it in Arrange Scanner.";
             case "ScanSignalsCompact": return "Internal compact form for the signal list. Kept in the settings file; not shown here because Compact-all already covers it.";
             case "ScanCompassCompact": return "Internal compact form for the scanner compass. Kept in the settings file; not shown here because Compact-all already covers it.";
             case "ScanWorldTagScale": return "Internal size for place-name tags. Kept in the settings file; move scanner panels in Arrange Scanner instead.";
@@ -532,12 +1226,11 @@
             var k:String = String(r.k);
             var help:String = this.hz51HelpOf(k, r);
             r.inote = help;
-            if(r.dis)
-            {
-               if(r.note == undefined || String(r.note).length == 0) { r.note = help; }
-               r.n13 = true;
-            }
-            else { r.note = this.hz51Line(k, r); }
+            // Empty notes get the short row line. Disabled rows (GAME LANGUAGE)
+            // used to copy the long details string into note, which hzFitText
+            // then chopped with '...'. Details stay in inote / SETTING DETAILS.
+            if(r.note == undefined || String(r.note).length == 0) { r.note = this.hz51Line(k, r); }
+            if(r.dis) { r.n13 = true; }
             if(this.hz37Cf == k && k.indexOf("_hz37") != 0) { r.note = this.hz37Note(k, String(r.note)); }
             if(k.length >= 7 && k.substr(k.length - 7) == "Compact" && r.opts == undefined)
             {
@@ -558,7 +1251,7 @@
             out.push(r);
             i++;
          }
-         return this.hz51Mute(out);
+         return this.hz51LocRows(this.hz51Mute(out));
       }
       private function hz51On(k:String) : Boolean
       {
@@ -856,9 +1549,9 @@
       {
          if(tab != 0) { return []; }
          var keys:Array = [];
-         if(id == "sta") { keys = ["ShowVitals","VitalsRule","VitalsScale","VitalsLayout","VitalsBars","AutoCenterVitals","RegenSliver","ShowJetpack","JetpackRule","JetpackScale","ShowAfflictions","AfflictionsRule","AfflictionsScale","AfflictionLayout","HazardStatus","HazardScale","HazardCompact","EdgePulse"]; }
+         if(id == "sta") { keys = ["ShowVitals","VitalsRule","VitalsScale","VitalsLayout","VitalsBars","AutoCenterVitals","RegenSliver","ShowJetpack","JetpackRule","JetpackScale","ShowAfflictions","AfflictionsRule","AfflictionsScale","AfflictionLayout","AfflictionColorMode","AfflictionColorHex","HazardStatus","HazardScale","HazardCompact","EdgePulse"]; }
          else if(id == "com") { keys = ["ShowAmmo","AmmoRule","EquipmentScale","EquipmentCompact","EquipmentExtras","EnemyBar","EnemyScale","StealthMeter","StealthScale"]; }
-         else if(id == "int") { keys = ["ShowTarget","NameHover","HoverScale","TargetAnchor","TargetShowValue","ContainerScale","ContainerOpacity","ObjectRing","VehicleExitPill"]; }
+         else if(id == "int") { keys = ["ShowTarget","NameHover","HoverScale","TargetAnchor","TargetShowValue","ContainerScale","ContainerOpacity","ObjectRing","ObjectRingColor","ObjectRingCustomColor","VehicleExitPill"]; }
          else { return []; }
          var picked:Array = [];
          try { picked = this.hz51Pick(this.hz34CardRows(), keys); } catch(ePick:Error) { this.hz51FbLog("ePick", id, ePick); picked = []; }
@@ -866,6 +1559,8 @@
          {
             picked.push({"k":"EdgePulse","l":"LOW HEALTH / O2 SCREEN-EDGE PULSE","t":"b","h":"WARNINGS"});
             picked.push({"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICONS ONLY"],"ids":[0,1,2],"sub":true});
+            picked.push({"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","SINGLE COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true});
+            picked.push({"k":"AfflictionColorHex","l":"CUSTOM AFFLICTION COLOR","t":"h","hex":"AfflictionColorHex","sub":true});
             picked.push({"k":"AutoCenterVitals","l":"AUTO-CENTER WHEN EQUIPMENT HIDDEN","t":"b","sub":true});
             picked.push({"k":"RegenSliver","l":"HEALING REGEN SLIVER","t":"b","sub":true});
             // SHOW WHEN lives on the old RULES tab, not hz34CardRows; pick cannot restore it.
@@ -882,6 +1577,12 @@
             picked.push({"k":"DamageNumbers","l":"DAMAGE NUMBERS","t":"b"});
             picked.push({"k":"DirectionRing","l":"DAMAGE DIRECTION RING","t":"b"});
             try { this.hz42ScRows(picked); } catch(eScFb:Error) { this.hz51FbLog("eSc", id, eScFb); }
+         }
+         if(id == "int")
+         {
+            var haveInt:Object = this.hz51ByKey(picked);
+            if(haveInt["ObjectRingColor"] == undefined) { picked.push({"k":"ObjectRingColor","l":"OBJECT RING COLOR","t":"a","pal":this.hzRingPal(),"names":this.hzRingNames(),"h":"OBJECT HIGHLIGHT"}); }
+            if(haveInt["ObjectRingCustomColor"] == undefined) { picked.push({"k":"ObjectRingCustomColor","l":"CUSTOM RING COLOR","t":"h","hex":"ObjectRingCustomColor","sub":true}); }
          }
          return picked;
       }
@@ -911,7 +1612,9 @@
             ]);
             this.hz51AddCard(rows,"ShowJetpack","JETPACK","JETPACK","JetpackRule",[0,4,1,2],"JetpackScale","", []);
             this.hz51AddCard(rows,"ShowAfflictions","AFFLICTIONS","AFFLICTIONS","AfflictionsRule",[0,6,1,2],"AfflictionsScale","", [
-               {"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICONS ONLY"],"ids":[0,1,2],"sub":true}
+               {"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICONS ONLY"],"ids":[0,1,2],"sub":true},
+               {"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","SINGLE COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true},
+               {"k":"AfflictionColorHex","l":"CUSTOM AFFLICTION COLOR","t":"h","hex":"AfflictionColorHex","sub":true}
             ]);
             this.hz51AddCard(rows,"HazardStatus","HAZARD STATUS","HAZARD STATUS","",null,"HazardScale","HazardCompact", []);
             rows.push({"k":"EdgePulse","l":"LOW HEALTH / O2 SCREEN-EDGE PULSE","t":"b","h":"WARNINGS"});
@@ -1002,12 +1705,14 @@
             this.hz51AddCard(rows,"ShowTarget","TARGET CARD","TARGET & HOVER","",null,"","", [
                {"k":"NameHover","l":"NAME HOVER","t":"r","opts":["COMPACT","FULL"],"ids":[0,1],"sub":true},
                {"k":"HoverScale","l":"HOVER SIZE","t":"z","sub":true},
-               {"k":"TargetAnchor","l":"ANCHOR","t":"r","opts":["CROSSHAIR","FOLLOW TARGET"],"sub":true},
+               {"k":"TargetAnchor","l":"ANCHOR","t":"r","opts":["CROSSHAIR","FOLLOW TARGET","LINE END"],"sub":true},
                {"k":"TargetShowValue","l":"ITEM VALUE / WEIGHT","t":"b","sub":true}
             ]);
             rows.push({"k":"ContainerScale","l":"LIST SIZE","t":"z","h":"CONTAINER"});
             rows.push({"k":"ContainerOpacity","l":"CONTAINER / CROSSHAIR CARD OPACITY","t":"n","mn":0.2,"mx":1.6,"st":0.05,"sub":true});
             rows.push({"k":"ObjectRing","l":"OBJECT RING / LEADER LINE","t":"r","opts":["OFF","CONTAINERS ONLY","VANILLA"],"h":"OBJECT HIGHLIGHT"});
+            rows.push({"k":"ObjectRingColor","l":"OBJECT RING COLOR","t":"a","pal":this.hzRingPal(),"names":this.hzRingNames(),"sub":true});
+            rows.push({"k":"ObjectRingCustomColor","l":"CUSTOM RING COLOR","t":"h","hex":"ObjectRingCustomColor","sub":true});
             rows.push({"k":"VehicleExitPill","l":"HORIZON EXIT PILL","t":"b","h":"VEHICLE"});
             return rows;
          }
@@ -1072,8 +1777,9 @@
          }
          if(id == "typ")
          {
-            return this.hz30FontRows([{"k":"FontFace","l":"FONT","t":"r","opts":HZ_FONT_NAMES,"ids":HZ_FONT_IDS,"h":"TYPE"},
+            return this.hz30FontRows([{"k":"FontFace","l":"FONT","t":"l","vals":HZ_FONT_PICK_IDS,"names":HZ_FONT_PICK_NAMES,"h":"TYPE"},
                {"k":"TextScale","l":"TEXT SIZE","t":"n","mn":0.8,"mx":1.3,"st":0.05},
+               {"k":"TextOpacity","l":"TEXT OPACITY","t":"n","mn":20,"mx":100,"st":1,"pct":1},
                {"k":"TextTone","l":"TEXT TONE","t":"r","opts":HZ_TONE_NAMES},
                {"k":"HeaderStyle","l":"HEADER STYLE","t":"r","opts":HZ_HDRSTYLE_NAMES},
                {"k":"TextShadow","l":"TEXT SHADOW","t":"b"}]);
@@ -1132,7 +1838,7 @@
             }
          }
          else if(id == "tl") { keys = ["ScanShowMode","ScanModeScale","ScanShowHints","ScanHintsScale","ScanOutlineThickness"]; }
-         else if(id == "sig") { keys = ["ScanShowSignals","ScanSignalsScale","ScanMaxSignals","ScanShowShip","ScanShowCompass","ScanCompassScale","ScanShowWorldTags"]; }
+         else if(id == "sig") { keys = ["ScanShowSignals","ScanSignalsScale","ScanMaxSignals","ScanShowShip","ScanShowCompass","ScanCompassScale","ScanShowWorldTags","ScanShowInfo","ScanInfoScale"]; }
          else if(id == "sv") { keys = ["ScanShowPlanet","ScanPlanetScale","ScanPlanetCompact","ScanShowBodyType","ScanHazardWarn","ScanHazardCrit","ScanShowBioscan","ScanBioscanScale","ScanBioscanCompact","ScanHideBioscanDone","ScanCompleteFlash","ScanLeftToFind","ScanShowTraits","ScanTraitsScale","ScanTraitsCompact","ScanMinRarity"]; }
          else { keys = ["ScanOpacity","ScanAccIdx","ScanTextCase","ScanFont","ScanMargin","ScanUnits"]; }
          if(rows.length == 0)
@@ -1154,7 +1860,7 @@
          }
          if(id == "sig")
          {
-            var labs:Object = {"ScanShowSignals":"SIGNALS","ScanSignalsScale":"SIZE","ScanMaxSignals":"HOW MANY SIGNALS","ScanShowShip":"YOUR SHIP AND VEHICLE","ScanShowCompass":"SCANNER COMPASS","ScanCompassScale":"COMPASS SIZE","ScanShowWorldTags":"PLACE NAMES"};
+            var labs:Object = {"ScanShowSignals":"SIGNALS","ScanSignalsScale":"SIZE","ScanMaxSignals":"HOW MANY SIGNALS","ScanShowShip":"YOUR SHIP AND VEHICLE","ScanShowCompass":"SCANNER COMPASS","ScanCompassScale":"COMPASS SIZE","ScanShowWorldTags":"PLACE NAMES","ScanShowInfo":"SCANNED FLORA AND FAUNA"};
             var ri:int = 0;
             while(ri < rows.length)
             {
@@ -1290,6 +1996,14 @@
          }
          if(id == "mod") { return this.hz51Modules(); }
          if(id == "ml") { return this.hz51Msglog(); }
+         if(id == "loc")
+         {
+            var detected:String = this.hz51LangName(this.hzL10nGame);
+            if(detected == this.hzL("settings.language.auto", "Auto (game)") || detected.length == 0) { detected = "—"; }
+            var opts:Object = this.hz51LangOpts();
+            return [{"k":"_l10nGame","l":"GAME LANGUAGE","t":"x","btn":detected,"h":"DETECTION","dis":true,"dv":true},
+               {"k":"Language","l":"HORIZON LANGUAGE","t":"l","vals":opts.vals,"names":opts.names,"h":"OVERRIDE"}];
+         }
          if(id == "ctl")
          {
             return [{"k":"SettingsKey","l":"SETTINGS MENU KEY","t":"c","h":"CONTROLS"},
@@ -1506,7 +2220,12 @@
          if(r.t == "r" && r.ids != undefined) { this.hzSetPend[k] = int((r.ids as Array)[idx]); }
          else if(r.t == "r") { this.hzSetPend[k] = idx; }
          else if(r.t == "q") { this.hzSetPend[k] = int((r.ids as Array)[idx]); }
-         else if(r.t == "l") { this.hzSetPend[k] = (r.vals as Array)[idx]; }
+         else          if(r.t == "l")
+         {
+            if(k == "FontFace") { this.hzFontPickApply(String((r.vals as Array)[idx])); }
+            else if(k == "Language" && this.hz51LangBlocked(String((r.vals as Array)[idx]))) { return; }
+            else { this.hzSetPend[k] = (r.vals as Array)[idx]; }
+         }
          else if(r.t == "a") { this.hzSetPend[k] = idx; }
          else if(r.t == "c") { this.hzSetPend[k] = HZ_SET_KEYS[idx]; }
          this.hzSetLive(this.hzSetPend);
@@ -1588,7 +2307,9 @@
          this.hzSetPend[this.hzSetHexK] = this.hzHex(n);
          if(this.hzSetHexK == "AccentHex") { this.hzAccentHex = n; this.hzSetPend.AccentColor = this.hzAccPal().length - 1; }
          else if(this.hzSetHexK == "CardHex") { this.hzCardHex = n; this.hzSetPend.CardColor = this.hzCardPal().length - 1; }
+         else if(this.hzSetHexK == "ObjectRingCustomColor") { this.hzObjRingHex = n; this.hzSetPend.ObjectRingColor = this.hzRingMax(); }
          else if(this.hzSetHexK == "ScanAccentHex") { this.hzSetPend.ScanAccIdx = this.hz40AccPal().length - 1; }
+         else if(this.hzSetHexK == "AfflictionColorHex") { this.hzAfColHex = n; this.hzSetPend.AfflictionColorMode = 1; }
          this.hzSetLive(this.hzSetPend);
       }
       private function hz51QmClear() : void
@@ -1669,9 +2390,9 @@
          else if(paused) { this.hz51T(b,"!",ccx,ccy - 7,16,11,"bd",warn,0,"center"); }
          else { this.hz30Lock(g,ccx,ccy + 1,10,uint(T.mut),1,uint(T.fill)); }
          var names:Object = {"scanner":"SCANNER MODULE","comms":"COMMS MODULE","comms_dialogue":"COMMS DIALOGUE","quickmenu":"QUICK MENU MODULE","scope":"SCOPE MODULE","font":"HORIZON FONT","core":"CORE HUD","msglog":"NOTIFICATIONS MODULE"};
-         var title:String = names[mod] != undefined ? String(names[mod]) : (mod.toUpperCase() + " MODULE");
-         var stx:String = on ? "INSTALLED" : (paused ? "PAUSED - CONFLICT" : (live !== 0 && live !== 1 && kind != "off" ? "CHECKING..." : "NOT INSTALLED"));
-         this.hz51T(b,"MODULE",x0 + 38,y0 + 6,70,8,"sb",uint(T.mut),1.2);
+         var title:String = this.hzLt(names[mod] != undefined ? String(names[mod]) : (mod.toUpperCase() + " MODULE"));
+         var stx:String = this.hzLt(on ? "INSTALLED" : (paused ? "PAUSED - CONFLICT" : (live !== 0 && live !== 1 && kind != "off" ? "CHECKING..." : "NOT INSTALLED")));
+         this.hz51T(b,this.hzLt("MODULE"),x0 + 38,y0 + 6,70,8,"sb",uint(T.mut),1.2);
          this.hz51T(b,title,x0 + 38,y0 + 18,Math.max(80,w * 0.55),11,"bd",uint(T.txt),1.4);
          this.hz51T(b,stx,x0 + w - 16,y0 + 16,150,11,"sb",paused ? warn : (on ? acc : uint(T.lab)),1.2,"right");
          if(body.length > 0)

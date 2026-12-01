@@ -86,6 +86,7 @@ function host(iniText) {
 	h.hzqCard = function (i) { this.calls.push("card" + i); };
 	h.hzqInfo = function () { this.calls.push("info"); };
 	h.hzqFontBegin = function () { this.calls.push("font"); };
+	h.hzqFontApply = function () {};   // covering-family cache; INI/language only, not a redraw
 	h.hzqGlyphOk = function () { return false; };
 	h.hzqInfoSet = function () { this.calls.push("infoset"); };
 	// 0.43.5 Extended Mode helpers: off (the default), so the 0.43.3 flow under test is unchanged. Checked in 3b.
