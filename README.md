@@ -227,7 +227,8 @@ The plugin source is licensed under the **GNU General Public License v3.0** (see
 ## Credits
 - **Author:** [moragar](https://www.nexusmods.com/profile/moragar)
 - **License:** GNU General Public License, version 3, or any later version, plus the additional permissions in `EXCEPTIONS`. CommonLibSF is included under GPL-3.0-or-later with its own modding exception and linking exception.
-- **Exo 2** by Natanael Gama, **Roboto** by Christian Robertson (with ParaType and Font Bureau), **Saira** by the Saira Project Authors, **Horizon Stellar** (a modified version of Orbitron, derived from Orbitron by The Orbitron Project Authors, renamed per the Reserved Font Name requirement), and **Titillium Web** by Accademia di Belle Arti di Urbino. All five are licensed under the SIL Open Font License 1.1.
+- **Exo 2** by Natanael Gama, **Roboto** by Christian Robertson (with ParaType and Font Bureau), **Saira** by the Saira Project Authors, and **Titillium Web** by Accademia di Belle Arti di Urbino. Each of these is licensed under the SIL Open Font License 1.1.
+- **Horizon Stellar:** Based on Orbitron, originally designed by Matt McInerney. Modified and adapted for Horizon UI's Scaleform interface. Distributed under the SIL Open Font License 1.1. Horizon Stellar is not endorsed by the original author. Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), with Reserved Font Name: "Orbitron". The full license is in `packaging/notices/OFL-HorizonStellar.txt`.
 - **spdlog** 1.16.0 by Gabi Melman, MIT License. This build uses the C++ standard library for formatting, so fmt is not compiled in.
 - **SFSE team**, for the Starfield Script Extender
 - **CommonLibSF** commit `9d090c4c521f4f2c1aa00bb05923c380d47ae596` and **commonlib-shared** commit `9fbb74d628134ab4ea3a3cf5c0ed3f7eeabbd01d` ([libxse/commonlibsf](https://github.com/libxse/commonlibsf), [libxse/commonlib-shared](https://github.com/libxse/commonlib-shared))

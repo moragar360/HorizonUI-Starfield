@@ -1,4 +1,4 @@
-Horizon Stellar is a Modified Version of Orbitron, derived from Orbitron by The Orbitron Project Authors, renamed per the Reserved Font Name requirement.
+Horizon Stellar: Based on Orbitron, originally designed by Matt McInerney. Modified and adapted for Horizon UI's Scaleform interface. Distributed under the SIL Open Font License 1.1. Horizon Stellar is not endorsed by the original author.
 
 Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), with Reserved Font Name: "Orbitron"
 

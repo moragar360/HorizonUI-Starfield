@@ -129,19 +129,22 @@ and the copyright line for each family are installed with Core:
     Interface/HorizonUI/OFL-Saira.txt
         Copyright 2020 The Saira Project Authors (https://github.com/Omnibus-Type/Saira)
     Interface/HorizonUI/OFL-HorizonStellar.txt
-        Horizon Stellar is a Modified Version of Orbitron, derived from
-        Orbitron by The Orbitron Project Authors, renamed per the Reserved
-        Font Name requirement. The original copyright and the full OFL 1.1
-        follow that line:
+        Horizon Stellar: Based on Orbitron, originally designed by Matt McInerney.
+        Modified and adapted for Horizon UI's Scaleform interface. Distributed
+        under the SIL Open Font License 1.1. Horizon Stellar is not endorsed
+        by the original author.
+        The original copyright notice is kept verbatim, and the complete
+        OFL 1.1 follows it in that file:
         Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), with Reserved Font Name: "Orbitron"
     Interface/HorizonUI/OFL-TitilliumWeb.txt
         Copyright (c) 2009-2011 by Accademia di Belle Arti di Urbino and students of MA course of Visual design. Some rights reserved.
 
 Exo 2, Roboto, Saira, and Titillium Web do not declare a Reserved Font Name.
 The Font module also carries OFL-Saira.txt, OFL-HorizonStellar.txt, and
-OFL-TitilliumWeb.txt next to that module's interface files. The name
-presented to players is Horizon Stellar. The word Orbitron in the notice
-is the original font this modified subset was derived from.
+OFL-TitilliumWeb.txt next to that module's interface files. F11 shows the
+name Horizon Stellar. The designer named above is the Designer field in
+the bundled Orbitron name table. The copyright holder on the OFL line is
+The Orbitron Project Authors.
 
 Other files in the download
 ---------------------------
