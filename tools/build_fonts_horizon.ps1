@@ -5,7 +5,7 @@
 # OFL TTFs, ffdec (HORIZON_FFDEC). Outputs: the SWF, and with -Update the
 # coverage snapshot plus the ActionScript bitmasks.
 # Does not zip a FOMOD, install the game, or embed CJK.
-# Author: Moragar. Last modified: 2026-11-28.
+# Author: Moragar. Last modified: 2026-12-02.
 param(
     [string]$BaseSwf = "",
     [string]$OutSwf = "",
@@ -80,6 +80,10 @@ try {
         throw ("ffdec -replace failed`n" + $ffOut.Substring(0, [Math]::Min(2000, $ffOut.Length)))
     }
     if (-not (Test-Path -LiteralPath $replaced)) { throw "ffdec did not write the SWF" }
+    # The FFDec replace updates Exo 2 only. This pass renames the modified
+    # Orbitron subset to Horizon Stellar and corrects the Saira, Horizon Stellar,
+    # and Titillium copyright lines. Glyph bytes are not rewritten.
+    Run-Native "node" @((Join-Path $PSScriptRoot "rename_horizon_stellar.js"), $replaced)
     $after = (Get-Item -LiteralPath $replaced).Length
     Write-Output ("built swf bytes " + $after + " (base " + $before + ", delta " + ($after - $before) + ")")
 

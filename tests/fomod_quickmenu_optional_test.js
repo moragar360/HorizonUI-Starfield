@@ -99,7 +99,7 @@ expect(!!mods && mods[1].indexOf('"quickmenu"') >= 0, "HZ30_MODS includes quickm
 expect(/this\.hz30Mod\["quickmenu"\] !== 1/.test(as) && /Quick Menu module not installed\. Install it from the Horizon UI installer\./.test(as), "hz34CardRows locks HORIZON STYLE when quickmenu.marker is absent, with the same install-note wording as Comms");
 
 const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
-expect(/Updating to 0\.43\.4/.test(readme) && /may untick it; re-tick Quick Menu \(Favorites\) to keep Horizon's quick menu/.test(readme), "README update section warns that a Vortex upgrade may untick Quick Menu and to re-tick it");
+expect(/Updating to 0\.44\.0\.0/.test(readme) && /may untick it; re-tick Quick Menu \(Favorites\) to keep Horizon's quick menu/.test(readme), "README update section warns that a Vortex upgrade may untick Quick Menu and to re-tick it");
 expect(/MO2 Merge/.test(readme) && /favoritesmenu\.swf/.test(readme) && /favoritesmenu_lrg\.swf/.test(readme), "README tells manual installs and MO2 Merge upgrades to remove leftover favoritesmenu files if Quick Menu is skipped");
 
 finish("fomod_quickmenu_optional_test");

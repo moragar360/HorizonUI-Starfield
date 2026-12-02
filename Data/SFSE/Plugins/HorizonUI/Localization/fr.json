@@ -200,7 +200,7 @@
       "messages": "messages",
       "saving": "Enregistrement",
       "saira": "SAIRA",
-      "orbitron": "ORBITRON",
+      "horizon_stellar": "HORIZON STELLAR",
       "titillium_web": "TITILLIUM WEB",
       "not_available_for_this_language": "Non disponible pour cette langue.",
       "using_font": "Police utilisée : {font}."
@@ -299,7 +299,7 @@
       "CardBgOpacity": "Transparence du fond de carte, de transparent à 0 à opaque à 100. C'est une transparence directe, distincte de l'opacité de carte, qui peut dépasser 1,00.",
       "CardShadow": "Force de l'ombre sous les cartes du HUD. 0 = aucune. 12 = l'apparence intégrée. 100 = une ombre forte.",
       "SettingsOpacity": "Transparence de cette fenêtre de réglages. 30 est le plus léger. 100 est opaque.",
-      "FontFace": "Police du texte Horizon. Police du jeu est celle du jeu. Exo 2 est le défaut pour l'anglais, l'allemand, le français, l'espagnol et le polonais. Saira, Orbitron et Titillium Web sont d'autres polices Horizon. Les familles que la langue active ne peut pas couvrir sont masquées. Un choix enregistré que cette langue ne peut pas dessiner est conservé et utilise Saira, puis Titillium Web. Orbitron reste pour l'anglais, l'allemand, le français et l'espagnol (quelques signes de ponctuation sont remplacés). Le polonais ne propose pas Orbitron. Roboto et Police du jeu (demi-gras) restent dans cette liste. Si une police Horizon n'est pas installée, la police du jeu est utilisée et votre choix est conservé.",
+      "FontFace": "Police du texte Horizon. Police du jeu est celle du jeu. Exo 2 est le défaut pour l'anglais, l'allemand, le français, l'espagnol et le polonais. Saira, Horizon Stellar et Titillium Web sont d'autres polices Horizon. Les familles que la langue active ne peut pas couvrir sont masquées. Un choix enregistré que cette langue ne peut pas dessiner est conservé et utilise Saira, puis Titillium Web. Horizon Stellar reste pour l'anglais, l'allemand, le français et l'espagnol (quelques signes de ponctuation sont remplacés). Le polonais ne propose pas Horizon Stellar. Roboto et Police du jeu (demi-gras) restent dans cette liste. Si une police Horizon n'est pas installée, la police du jeu est utilisée et votre choix est conservé.",
       "TextScale": "Taille du texte Horizon, en plus de l'échelle HUD.",
       "TextOpacity": "Transparence des mots des cartes Horizon, de pâle à 20 à opaque à 100. 100 est comme aujourd'hui. Cela ne change pas le fond de carte.",
       "TextTone": "Auto met du texte foncé sur les fonds clairs. Clair et Foncé imposent un ton.",

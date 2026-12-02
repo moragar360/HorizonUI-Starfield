@@ -2,7 +2,7 @@
 // chrome. The committed table (font_cover.json and HZ_FONT_COVER) must match
 // a fresh compute from font_embed_codes.json, and that snapshot must match
 // Interface/HorizonUI/fonts/fonts_horizon.swf. Exo 2 covers en/de/fr/es/es-mx/pl.
-// Orbitron stays hidden for Polish. Fallback is still Saira, then Titillium Web.
+// Horizon Stellar stays hidden for Polish. Fallback is still Saira, then Titillium Web.
 // CJK stays the game FontLib (Option A). Run:
 //   node tests/font_coverage_test.js
 // Author: Moragar. Last modified: 2026-11-28.
@@ -58,7 +58,7 @@ for (const [name] of cover.FAMILIES) {
 }
 console.log("  total  " + (total / 1024).toFixed(1) + " KiB");
 
-console.log("\nCoverage table (offered after Orbitron punctuation sub):");
+console.log("\nCoverage table (offered after Horizon Stellar punctuation sub):");
 for (const code of data.langs) {
 	const c = data.cover[code];
 	const hide = c.hide.length ? "  hide=" + c.hide.join(",") : "";
@@ -96,7 +96,7 @@ for (const [name] of cover.FAMILIES) {
 		name + " does not claim CJK (Option A: game FontLib)");
 }
 
-expect(data.cover.pl.hide.indexOf("Orbitron") >= 0, "Polish does not offer Orbitron");
+expect(data.cover.pl.hide.indexOf("HorizonStellar") >= 0, "Polish does not offer Horizon Stellar");
 expect(data.cover.pl.offer.indexOf("Exo2") >= 0, "Polish offers Exo 2");
 expect(data.cover.pl.offer.indexOf("Saira") >= 0 && data.cover.pl.offer.indexOf("Titillium") >= 0,
 	"Polish offers Saira and Titillium Web");
@@ -106,14 +106,14 @@ expect(data.fallback[0] === "Saira" && data.fallback[1] === "Titillium",
 	"fallback chain prefers Saira then Titillium, not Exo 2 blindly");
 for (const code of ["en", "de", "fr", "it", "es", "es-mx", "pl", "pt-br"]) {
 	expect(data.cover[code].offer.indexOf("Exo2") >= 0, code + " offers Exo 2 as a default face");
-	expect(data.cover[code].offer.indexOf("Orbitron") >= 0 || code === "pl",
-		code + " offers Orbitron after punctuation substitution, except Polish");
+	expect(data.cover[code].offer.indexOf("HorizonStellar") >= 0 || code === "pl",
+		code + " offers Horizon Stellar after punctuation substitution, except Polish");
 }
 
 const orbSub = data.orbSub;
-expect(orbSub[0x00B7] === 0x2022 || orbSub[0x00B7] === 0x002D, "Orbitron substitutes middot");
+expect(orbSub[0x00B7] === 0x2022 || orbSub[0x00B7] === 0x002D, "Horizon Stellar substitutes middot");
 expect(orbSub[0x201E] === 0x0022 && orbSub[0x00AB] === 0x0022 && orbSub[0x00BB] === 0x0022,
-	"Orbitron substitutes „ « » with ASCII quotes");
+	"Horizon Stellar substitutes „ « » with ASCII quotes");
 
 for (const code of data.langs) {
 	for (const fam of data.cover[code].offer) {
@@ -130,8 +130,8 @@ expect(/function hzFontCovered/.test(as) && /HZ_FONT_COVER\[lang\]/.test(as),
 	"HUD uses the build-time table, not a runtime cmap");
 expect(!/parseCmap/.test(as) && !/readUInt16BE/.test(as) && !/font_cover\.json/.test(as) && !/DefineFont3/.test(as),
 	"HUD never parses a TTF, SWF, or font_cover.json");
-expect(/HZ_FONT_FALLBACK:Array = \["Saira","Titillium","Exo2","Orbitron"\]/.test(as),
-	"HUD fallback order is Saira then Titillium then Exo2 then Orbitron");
+expect(/HZ_FONT_FALLBACK:Array = \["Saira","Titillium","Exo2","HorizonStellar"\]/.test(as),
+	"HUD fallback order is Saira then Titillium then Exo2 then Horizon Stellar");
 
 if (failed) {
 	console.error("\n" + failed + " failed, " + passed + " passed");

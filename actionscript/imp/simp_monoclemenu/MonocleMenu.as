@@ -1353,7 +1353,7 @@ package
       private static const HZ_ORB_FROM:Array = [171,183,187,8222];
       private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
       // ---- end generated font coverage ----
-      private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","Orbitron"];
+      private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","HorizonStellar"];
       private var hzsFontLive:String = "Exo2";
       // [Scanner] keys: name, type (b 0/1, i int, f float, z size -1 or 0.60-1.60, p position -1 / L|R|C n / T|B|C n,
       // o optional -1 or min-max, s text), default, min, max. Same table and order as HorizonUI.default.ini.
@@ -2040,7 +2040,7 @@ package
          }
          s = s.toLowerCase();
          if(s == "saira") { return "Saira"; }
-         if(s == "orbitron") { return "Orbitron"; }
+         if(s == "orbitron" || s == "horizonstellar") { return "HorizonStellar"; }
          if(s == "titillium" || s == "titilliumweb") { return "Titillium"; }
          return "Exo2";
       }
@@ -2053,7 +2053,7 @@ package
          if(bits == undefined) { return f == "Exo2"; }
          var b:int = int(bits);
          if(f == "Saira") { return (b & 2) != 0; }
-         if(f == "Orbitron") { return (b & 4) != 0; }
+         if(f == "HorizonStellar") { return (b & 4) != 0; }
          if(f == "Titillium") { return (b & 8) != 0; }
          return (b & 1) != 0;
       }
@@ -2079,7 +2079,7 @@ package
       private function hzsFontText(s:String) : String
       {
          if(s == null || s.length == 0) { return s; }
-         if(this.hzsFontLive != "Orbitron") { return s; }
+         if(this.hzsFontLive != "HorizonStellar") { return s; }
          var n:int = HZ_ORB_FROM.length;
          if(n <= 0) { return s; }
          var o:String = "";
@@ -2103,7 +2103,7 @@ package
       {
          var fam:String = this.hzsFontLive;
          if(fam == "Saira") { return "$Horizon_Font_Saira"; }
-         if(fam == "Orbitron") { return "$Horizon_Font_Orbitron"; }
+         if(fam == "HorizonStellar") { return "$Horizon_Font_Stellar"; }
          if(fam == "Titillium") { return "$Horizon_Font_Titillium"; }
          return "$Horizon_Font";
       }
@@ -2249,7 +2249,7 @@ package
       }
       private function hzsTSet(t:TextField, str:String, f:TextFormat, maxW:Number, wrap:Boolean = false) : void
       {
-         // Orbitron substitution before wrap or ellipsis, so the measured lines are the text that is drawn.
+         // Horizon Stellar substitution before wrap or ellipsis, so the measured lines are the text that is drawn.
          str = this.hzsFontText(str);
          t.wordWrap = false;
          t.multiline = false;

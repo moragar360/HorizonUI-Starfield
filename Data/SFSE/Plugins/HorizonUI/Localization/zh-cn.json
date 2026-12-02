@@ -202,7 +202,7 @@
       "starts_empty_messages_from_before_this_log_was_o": "开始时为空。此日志开启之前的消息无法恢复。",
       "removes_every_unpinned_message_for_this_characte": "将删除该角色的每条未固定消息。固定项会保留。无法撤销。",
       "saira": "SAIRA",
-      "orbitron": "ORBITRON",
+      "horizon_stellar": "HORIZON STELLAR",
       "titillium_web": "TITILLIUM WEB",
       "not_available_for_this_language": "此语言不可用。",
       "using_font": "改用 {font}。"
@@ -301,7 +301,7 @@
       "CardBgOpacity": "卡片填充有多透明，0 全透明到 100 实心。这是直接透明度，与可超过 1.00 的卡片不透明度分开。",
       "CardShadow": "HUD 卡片下方阴影强度。0 为无。12 是内置外观。100 是很重的阴影。",
       "SettingsOpacity": "本设置窗口有多透明。30 最淡。100 实心。",
-      "FontFace": "Horizon 文字的字体。游戏字体是游戏自带的字体。Exo 2 是英语、德语、法语、西班牙语和波兰语的默认字体。Saira、Orbitron 和 Titillium Web 是其他 Horizon 字体。当前语言无法覆盖的字体会隐藏。已保存但当前语言无法绘制的选择会保留，并使用 Saira，然后是 Titillium Web。Orbitron 仍用于英语、德语、法语和西班牙语（会替换少量标点）。波兰语不提供 Orbitron。Roboto 和游戏字体（半粗）仍在此列表。未安装 Horizon 字体时改用游戏字体，并保留你的选择。简体中文走游戏的 $MAIN_Font，Exo 2 不含汉字。",
+      "FontFace": "Horizon 文字的字体。游戏字体是游戏自带的字体。Exo 2 是英语、德语、法语、西班牙语和波兰语的默认字体。Saira、Horizon Stellar 和 Titillium Web 是其他 Horizon 字体。当前语言无法覆盖的字体会隐藏。已保存但当前语言无法绘制的选择会保留，并使用 Saira，然后是 Titillium Web。Horizon Stellar 仍用于英语、德语、法语和西班牙语（会替换少量标点）。波兰语不提供 Horizon Stellar。Roboto 和游戏字体（半粗）仍在此列表。未安装 Horizon 字体时改用游戏字体，并保留你的选择。简体中文走游戏的 $MAIN_Font，Exo 2 不含汉字。",
       "TextScale": "Horizon 文字大小，叠在 HUD 缩放之上。",
       "TextOpacity": "Horizon 卡片上的文字有多透明，20 偏淡到 100 实心。100 与现在相同。这不改变卡片填充。",
       "TextTone": "自动：浅色卡片用深色字。浅色 / 深色强制一种字色。",

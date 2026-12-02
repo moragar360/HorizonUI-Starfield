@@ -189,7 +189,7 @@
       "starts_empty_messages_from_before_this_log_was_o": "Beginnt leer. Nachrichten von vor diesem Protokoll können nicht wiederhergestellt werden.",
       "removes_every_unpinned_message_for_this_characte": "Entfernt jede nicht angeheftete Nachricht dieses Charakters. Anheftungen bleiben. Das kann nicht rückgängig gemacht werden.",
       "saira": "SAIRA",
-      "orbitron": "ORBITRON",
+      "horizon_stellar": "HORIZON STELLAR",
       "titillium_web": "TITILLIUM WEB",
       "not_available_for_this_language": "Für diese Sprache nicht verfügbar.",
       "using_font": "Es wird {font} verwendet."
@@ -288,7 +288,7 @@
       "CardBgOpacity": "Transparenz der Kartenfüllung: 0 ist durchsichtig, 100 deckend. Diese direkte Transparenz ist unabhängig von der Kartendeckkraft, die über 1.00 hinausgehen kann.",
       "CardShadow": "Stärke des Schattens unter HUD-Karten. 0 bedeutet kein Schatten, 12 ist die Standarddarstellung, 100 ein starker Schatten.",
       "SettingsOpacity": "Transparenz dieses Einstellungsfensters. 30 ist am transparentesten, 100 vollständig deckend.",
-      "FontFace": "Schrift für Horizon-Texte. Spielschrift ist die Schrift des Spiels. Exo 2 ist der Standard für Englisch, Deutsch, Französisch, Spanisch und Polnisch. Saira, Orbitron und Titillium Web sind weitere Horizon-Schriften. Schriften, die die aktive Sprache nicht abdecken kann, werden ausgeblendet. Eine gespeicherte Wahl, die diese Sprache nicht zeichnen kann, bleibt erhalten und verwendet Saira, dann Titillium Web. Orbitron bleibt für Englisch, Deutsch, Französisch und Spanisch (einige Satzzeichen werden ersetzt). Polnisch bietet Orbitron nicht an. Roboto und Spielschrift (halbfett) bleiben in dieser Liste. Ist eine Horizon-Schrift nicht installiert, wird die Spielschrift verwendet und deine Auswahl bleibt gespeichert.",
+      "FontFace": "Schrift für Horizon-Texte. Spielschrift ist die Schrift des Spiels. Exo 2 ist der Standard für Englisch, Deutsch, Französisch, Spanisch und Polnisch. Saira, Horizon Stellar und Titillium Web sind weitere Horizon-Schriften. Schriften, die die aktive Sprache nicht abdecken kann, werden ausgeblendet. Eine gespeicherte Wahl, die diese Sprache nicht zeichnen kann, bleibt erhalten und verwendet Saira, dann Titillium Web. Horizon Stellar bleibt für Englisch, Deutsch, Französisch und Spanisch (einige Satzzeichen werden ersetzt). Polnisch bietet Horizon Stellar nicht an. Roboto und Spielschrift (halbfett) bleiben in dieser Liste. Ist eine Horizon-Schrift nicht installiert, wird die Spielschrift verwendet und deine Auswahl bleibt gespeichert.",
       "TextScale": "Größe der Horizon-Texte zusätzlich zur HUD-Skalierung.",
       "TextOpacity": "Transparenz der Wörter auf Horizon-Karten: 20 ist blass, 100 ist deckend. 100 ist wie bisher. Die Kartenfüllung ändert sich nicht.",
       "TextTone": "Auto verwendet dunklen Text auf hellen Karten. Hell und Dunkel erzwingen die jeweilige Texthelligkeit.",

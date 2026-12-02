@@ -1,0 +1,14 @@
+@BANNER@Horizon UI corresponding source
+
+Repository: @REPO_URL@
+Release: @RELEASE_URL@
+Tag: @TAG@
+Commit: @COMMIT@
+CommonLibSF: https://github.com/libxse/commonlibsf
+CommonLibSF commit: @COMMONLIBSF@
+commonlib-shared: https://github.com/libxse/commonlib-shared
+commonlib-shared commit: @COMMONLIBSHARED@
+
+How to build this commit: docs/BUILD_DLL.md in the source archive.
+The source archive for a release includes these two libraries and spdlog 1.16.0.
+The automatic source download from the git host does not include the submodules.

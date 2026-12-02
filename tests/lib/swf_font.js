@@ -1,12 +1,12 @@
 // Purpose: read DefineFont3 code tables from a packed fonts_horizon.swf.
 // Used by tests/lib/font_cover.js so coverage matches SHIPPED glyphs, not
 // source TTF cmaps. Never loaded at HUD runtime.
-// Author: Moragar. Last modified: 2026-11-28.
+// Author: Moragar. Last modified: 2026-12-02.
 "use strict";
 const fs = require("fs");
 const zlib = require("zlib");
 
-const FAMILY_IDS = { Exo2: 1, Saira: 7, Orbitron: 10, Titillium: 13 };
+const FAMILY_IDS = { Exo2: 1, Saira: 7, HorizonStellar: 10, Titillium: 13 };
 
 function rectBytes(buf, off) {
 	const nBits = buf[off] >> 3;
