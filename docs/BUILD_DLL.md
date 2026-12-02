@@ -55,3 +55,7 @@ From the git bundle `perf-arch-fixes-<commit>.bundle` (needs git; the submodules
    `strings -a -u HorizonUI.dll | findstr /i "Users <PC-USER>"` must print nothing.
 7. Put the DLL in `00 Core\SFSE\Plugins\HorizonUI.dll` of the FOMOD, zip it under a new name, take the DLL back out
    of that zip and run step 6 on it again.
+
+Release packaging (license notices, the FOMOD zip, and the source archive) is `docs/RELEASE.md`.
+`tools/pack_fomod.ps1` copies the notices into `00 Core` and checks the finished zip. Run the path scan
+in step 6 on the DLL before that pack. The pack refuses a `.pdb`.
