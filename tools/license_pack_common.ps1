@@ -71,7 +71,13 @@ function Assert-SameBytes {
 function Get-PackIdentity {
     param([string]$Repo, [switch]$TestOnly)
     $por = Invoke-Git $Repo "status" "--porcelain"
-    if (-not $TestOnly -and $por) {
+    $lines = @()
+    if ($por) { $lines = @($por -split "`r?`n" | Where-Object { $_ -ne "" }) }
+    # A submodule checkout that is not the pin shows up as a dirty path.
+    # That case is reported as a submodule mismatch, not as a general dirty tree,
+    # so the message names the pin the release has to use.
+    $other = @($lines | Where-Object { $_ -notmatch 'lib/commonlibsf$' })
+    if (-not $TestOnly -and $other.Count -gt 0) {
         throw "The work tree is dirty. Commit or stash first, or pass -TestOnly for a pack that is not a release."
     }
     $commit = Invoke-Git $Repo "rev-parse" "HEAD"

@@ -1,7 +1,10 @@
 // Purpose: pack a tiny staging tree with tools/pack_fomod.ps1 and prove the notice
 // check accepts that zip and rejects a zip that drops a license, adds a .pdb, or
-// loses the commit line. Also proves a second pack into the same folder is refused,
-// and a release pack is refused while the work tree is dirty.
+// loses the Horizon Commit line. A submodule hash does not satisfy that line.
+// A font module without fonts_horizon.swf is refused, and a staging folder
+// without 01 Horizon Font does not grow that folder. Also proves a second pack
+// into the same folder is refused, a release pack is refused while the work
+// tree is dirty, and a release pack is refused when CommonLibSF is not the pin.
 // Inputs: none. Scratch files stay under build/license-pack-test (gitignored).
 // Outputs: exit 0 when every check agrees.
 // Dependencies: Node.js, PowerShell 7, git, tools/pack_fomod.ps1.
@@ -147,7 +150,81 @@ if (fs.existsSync(zipPath)) {
 	const noCommitZip = path.join(work, "no-commit.zip");
 	writeStoredZip(noCommitZip, noCommit);
 	const noCommitRun = spawnSync(process.execPath, [path.join(root, "tools", "check_fomod_notices.js"), noCommitZip], { encoding: "utf8" });
-	expect(noCommitRun.status !== 0 && /40-hex/.test(noCommitRun.stderr || ""), "SOURCE.txt without a 40-hex commit fails the notice check");
+	expect(noCommitRun.status !== 0 && /Horizon commit/.test(noCommitRun.stderr || ""), "SOURCE.txt without the Horizon Commit line fails the notice check");
+
+	const onlySub = source.replace(/^Commit: [0-9a-f]{40}\r?\n/m, "");
+	expect(/CommonLibSF commit: [0-9a-f]{40}/.test(onlySub), "the fixture still has the submodule hash");
+	expect(!/^Commit: [0-9a-f]{40}$/m.test(onlySub), "the fixture has no Horizon Commit line");
+	const subOnly = new Map(entries);
+	subOnly.set("00 Core/SFSE/Plugins/HorizonUI/SOURCE.txt", Buffer.from(onlySub));
+	const subOnlyZip = path.join(work, "submodule-sha-only.zip");
+	writeStoredZip(subOnlyZip, subOnly);
+	const subOnlyRun = spawnSync(process.execPath, [path.join(root, "tools", "check_fomod_notices.js"), subOnlyZip], { encoding: "utf8" });
+	expect(subOnlyRun.status !== 0 && /Horizon commit/.test(subOnlyRun.stderr || ""), "a 40-hex submodule hash does not satisfy the Horizon Commit line");
+
+	const noSwf = new Map(entries);
+	noSwf.delete("01 Horizon Font/Interface/fonts_horizon.swf");
+	const noSwfZip = path.join(work, "font-mod-no-swf.zip");
+	writeStoredZip(noSwfZip, noSwf);
+	const noSwfRun = spawnSync(process.execPath, [path.join(root, "tools", "check_fomod_notices.js"), noSwfZip], { encoding: "utf8" });
+	expect(noSwfRun.status !== 0 && /fonts_horizon\.swf/.test(noSwfRun.stderr || ""), "a font module without fonts_horizon.swf fails the notice check");
+}
+
+const coreStage = path.join(work, "stage-core");
+function makeCoreStage(dir) {
+	fs.mkdirSync(path.join(dir, "00 Core", "SFSE", "Plugins"), { recursive: true });
+	fs.mkdirSync(path.join(dir, "00 Core", "Interface"), { recursive: true });
+	fs.writeFileSync(path.join(dir, "00 Core", "SFSE", "Plugins", "HorizonUI.dll"), "dll-bytes");
+	fs.writeFileSync(path.join(dir, "00 Core", "Interface", "hudmenu.gfx"), "hud");
+	fs.writeFileSync(path.join(dir, "00 Core", "Interface", "hudmenu_lrg.gfx"), "hud-lrg");
+	fs.cpSync(path.join(root, "fomod"), path.join(dir, "fomod"), { recursive: true });
+}
+makeCoreStage(coreStage);
+const coreOut = path.join(work, "out-core");
+const corePacked = runPack(pwsh, ["-StagingDir", coreStage, "-OutDir", coreOut, "-TestOnly"]);
+expect(corePacked.status === 0, "a staging folder without 01 Horizon Font still packs");
+if (corePacked.status !== 0) {
+	console.error(corePacked.stdout || "");
+	console.error(corePacked.stderr || "");
+}
+const coreZip = path.join(coreOut, zipName);
+if (fs.existsSync(coreZip)) {
+	const coreEntries = readZip(fs.readFileSync(coreZip));
+	const fontPaths = [...coreEntries.keys()].filter((name) => name.startsWith("01 Horizon Font/"));
+	expect(fontPaths.length === 0, "packing does not create 01 Horizon Font when staging lacks it");
+	expect(checkEntries(coreEntries).length === 0, "a core-only zip passes the notice check");
+}
+
+const pin = "9d090c4c521f4f2c1aa00bb05923c380d47ae596";
+const sharedPin = "9fbb74d628134ab4ea3a3cf5c0ed3f7eeabbd01d";
+const clib = path.join(root, "lib", "commonlibsf");
+const previous = spawnSync("git", ["rev-parse", "HEAD"], { cwd: clib, encoding: "utf8" });
+const previousSha = (previous.stdout || "").trim();
+const parent = spawnSync("git", ["rev-parse", "HEAD~1"], { cwd: clib, encoding: "utf8" });
+const parentSha = (parent.stdout || "").trim();
+expect(/^[0-9a-f]{40}$/.test(parentSha) && parentSha !== pin, "the submodule has a parent commit other than the pin");
+const mismatchOut = path.join(work, "out-mismatch");
+let detached = false;
+try {
+	if (/^[0-9a-f]{40}$/.test(parentSha)) {
+		const moved = spawnSync("git", ["checkout", "--detach", parentSha], { cwd: clib, encoding: "utf8" });
+		detached = moved.status === 0;
+		expect(detached, "the test can check out another CommonLibSF commit");
+		const mismatch = runPack(pwsh, ["-StagingDir", stage, "-OutDir", mismatchOut, "-Tag", "v0.44.0.0"]);
+		const mismatchText = (mismatch.stdout || "") + (mismatch.stderr || "");
+		expect(mismatch.status !== 0 && /Submodule commit mismatch/.test(mismatchText), "a submodule that is not the pin is refused");
+		expect(!/work tree is dirty/i.test(mismatchText), "the submodule refusal is not reported as a dirty tree");
+		expect(!fs.existsSync(mismatchOut), "a refused submodule pack does not create the output folder");
+	}
+} finally {
+	if (detached) {
+		spawnSync("git", ["checkout", "--detach", previousSha || pin], { cwd: clib, encoding: "utf8" });
+		spawnSync("git", ["submodule", "update", "--init", "lib/commonlib-shared"], { cwd: clib, encoding: "utf8" });
+		const restored = spawnSync("git", ["rev-parse", "HEAD"], { cwd: clib, encoding: "utf8" });
+		const shared = spawnSync("git", ["rev-parse", "HEAD"], { cwd: path.join(clib, "lib", "commonlib-shared"), encoding: "utf8" });
+		expect((restored.stdout || "").trim() === pin, "CommonLibSF is restored to the pin");
+		expect((shared.stdout || "").trim() === sharedPin, "commonlib-shared is restored to the pin");
+	}
 }
 
 const dirtyPath = path.join(root, dirtyName);

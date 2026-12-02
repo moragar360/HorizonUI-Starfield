@@ -70,19 +70,28 @@ function checkEntries(entries) {
 
 	const source = entries.get(plug + "SOURCE.txt");
 	if (!source) failures.push("missing " + plug + "SOURCE.txt");
-	else if (!/[0-9a-f]{40}/.test(source.toString("utf8"))) failures.push("SOURCE.txt has no 40-hex commit");
+	else if (!/^Commit: [0-9a-f]{40}$/m.test(source.toString("utf8"))) {
+		failures.push("SOURCE.txt Commit line is not the Horizon commit");
+	}
 
 	const fonts = path.join(repoRoot, "Interface/HorizonUI/fonts");
 	const ofl = [
 		["00 Core/Interface/HorizonUI/OFL-Exo2.txt", path.join(fonts, "exo2/OFL.txt")],
 		["00 Core/Interface/HorizonUI/OFL-Roboto.txt", path.join(repoRoot, "packaging/notices/OFL-Roboto.txt")],
 		["00 Core/Interface/HorizonUI/OFL-Saira.txt", path.join(fonts, "saira/OFL.txt")],
-		["00 Core/Interface/HorizonUI/OFL-Orbitron.txt", path.join(fonts, "orbitron/OFL.txt")],
+		["00 Core/Interface/HorizonUI/OFL-HorizonStellar.txt", path.join(repoRoot, "packaging/notices/OFL-HorizonStellar.txt")],
 		["00 Core/Interface/HorizonUI/OFL-TitilliumWeb.txt", path.join(fonts, "titilliumweb/OFL.txt")],
-		["01 Horizon Font/Interface/HorizonUI/OFL-Saira.txt", path.join(fonts, "saira/OFL.txt")],
-		["01 Horizon Font/Interface/HorizonUI/OFL-Orbitron.txt", path.join(fonts, "orbitron/OFL.txt")],
-		["01 Horizon Font/Interface/HorizonUI/OFL-TitilliumWeb.txt", path.join(fonts, "titilliumweb/OFL.txt")],
 	];
+	const hasFontMod = [...entries.keys()].some((name) => name.startsWith("01 Horizon Font/"));
+	if (hasFontMod) {
+		ofl.push(
+			["01 Horizon Font/Interface/HorizonUI/OFL-Saira.txt", path.join(fonts, "saira/OFL.txt")],
+			["01 Horizon Font/Interface/HorizonUI/OFL-HorizonStellar.txt", path.join(repoRoot, "packaging/notices/OFL-HorizonStellar.txt")],
+			["01 Horizon Font/Interface/HorizonUI/OFL-TitilliumWeb.txt", path.join(fonts, "titilliumweb/OFL.txt")]
+		);
+		const swf = entries.get("01 Horizon Font/Interface/fonts_horizon.swf");
+		if (!swf || swf.length === 0) failures.push("missing 01 Horizon Font/Interface/fonts_horizon.swf");
+	}
 	for (const pair of ofl) sameFile(entries, pair[0], pair[1], failures);
 	const roboto = entries.get("00 Core/Interface/HorizonUI/OFL-Roboto.txt");
 	if (roboto) {

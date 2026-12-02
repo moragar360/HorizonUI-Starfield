@@ -85,13 +85,19 @@ try {
     Copy-Item -LiteralPath (Join-Path $fontSrc "exo2/OFL.txt") -Destination (Join-Path $coreFonts "OFL-Exo2.txt") -Force
     Copy-Item -LiteralPath (Join-Path $repo "packaging/notices/OFL-Roboto.txt") -Destination (Join-Path $coreFonts "OFL-Roboto.txt") -Force
     Copy-Item -LiteralPath (Join-Path $fontSrc "saira/OFL.txt") -Destination (Join-Path $coreFonts "OFL-Saira.txt") -Force
-    Copy-Item -LiteralPath (Join-Path $fontSrc "orbitron/OFL.txt") -Destination (Join-Path $coreFonts "OFL-Orbitron.txt") -Force
+    Copy-Item -LiteralPath (Join-Path $repo "packaging/notices/OFL-HorizonStellar.txt") -Destination (Join-Path $coreFonts "OFL-HorizonStellar.txt") -Force
     Copy-Item -LiteralPath (Join-Path $fontSrc "titilliumweb/OFL.txt") -Destination (Join-Path $coreFonts "OFL-TitilliumWeb.txt") -Force
 
-    $fontMod = Join-Path $tree "01 Horizon Font/Interface/HorizonUI"
-    New-Item -ItemType Directory -Force -Path $fontMod | Out-Null
-    foreach ($name in @("OFL-Saira.txt", "OFL-Orbitron.txt", "OFL-TitilliumWeb.txt")) {
-        Copy-Item -LiteralPath (Join-Path $coreFonts $name) -Destination (Join-Path $fontMod $name) -Force
+    # Notices for the optional font module are added only when that module is
+    # already in the staging folder. Creating an empty module would install
+    # license files without the font library.
+    $fontModRoot = Join-Path $tree "01 Horizon Font"
+    if (Test-Path -LiteralPath $fontModRoot) {
+        $fontMod = Join-Path $fontModRoot "Interface/HorizonUI"
+        New-Item -ItemType Directory -Force -Path $fontMod | Out-Null
+        foreach ($name in @("OFL-Saira.txt", "OFL-HorizonStellar.txt", "OFL-TitilliumWeb.txt")) {
+            Copy-Item -LiteralPath (Join-Path $coreFonts $name) -Destination (Join-Path $fontMod $name) -Force
+        }
     }
 
     $zipPath = Join-Path $OutDir $zipName
