@@ -1,0 +1,146 @@
+Horizon UI third-party notices
+================================
+
+This file is shipped next to HorizonUI.dll. It names the other works that
+are linked into the plugin or bundled with the mod, and where their license
+text is. It is not a substitute for those license files.
+
+Horizon UI
+----------
+The plugin and the scripts written for it are licensed under the GNU General
+Public License, version 3, or any later version. The GPL text is LICENSE in
+this folder. Additional permissions for Horizon UI's own files are in
+EXCEPTIONS in this folder. Those additional permissions are granted by the
+author of Horizon UI. They are not a substitute for the CommonLibSF
+exceptions below.
+
+"Modded Code" in those additional permissions means Starfield and its
+interface files. "Modding Libraries" include the Starfield Script Extender
+(SFSE). SFSE is not included in this download. Install it separately.
+
+CommonLibSF and commonlib-shared
+---------------------------------
+HorizonUI.dll is linked with CommonLibSF and with commonlib-shared.
+
+CommonLibSF (https://github.com/libxse/commonlibsf)
+Commit: 9d090c4c521f4f2c1aa00bb05923c380d47ae596
+
+commonlib-shared (https://github.com/libxse/commonlib-shared)
+Commit: 9fbb74d628134ab4ea3a3cf5c0ed3f7eeabbd01d
+
+CommonLibSF is licensed under GPL-3.0-or-later with a modding exception and
+a GPL-3.0 linking exception. Its license text and its exception text are
+shipped unchanged in this folder as COMMONLIBSF-COPYING and
+COMMONLIBSF-EXCEPTIONS. commonlib-shared uses the same GPL text as LICENSE
+in this folder and the same additional-permission text as EXCEPTIONS in this
+folder. The linked binary also carries this notice from commonlib-shared:
+
+    commonlib-shared (static) is licensed under GPL-3.0-or-later with
+    modding exception and linking exception:
+    github.com/libxse/commonlib-shared
+
+That embedded line does not replace the license files.
+
+Some files inside CommonLibSF were taken, with modifications, from
+CommonLibSSE. Upstream states that the GPL governs those files and that the
+MIT license below is historical. The MIT license still requires its notice
+to be included, so it is reproduced here.
+
+This applies to the files taken with modifications from CommonLibSSE and its variant CommonLibSSE-NG
+
+MIT License
+
+Copyright (c) 2018 Ryan-rsm-McKenzie
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+spdlog
+------
+HorizonUI.dll statically links spdlog 1.16.0 (https://github.com/gabime/spdlog).
+The build sets SPDLOG_USE_STD_FORMAT, so the C++ standard library does the
+formatting and the fmt library is not compiled into the DLL.
+
+The MIT License (MIT)
+
+Copyright (c) 2016 Gabi Melman.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+spdlog's own license file also says that a default spdlog build depends on
+the fmt library and that users of that build must follow fmt's license.
+This Horizon UI build does not compile fmt in, so fmt is not part of the
+plugin and fmt's source is not part of the source archive.
+
+Not compiled into this plugin
+-----------------------------
+The CommonLibSF build files can optionally fetch simpleini, glaze, toml11,
+xbyak, and xoshiro-cpp. This plugin does not compile or link those
+libraries. xmake and the C++ compiler are general-purpose build tools and
+are not part of the mod.
+
+Fonts (SIL Open Font License 1.1)
+---------------------------------
+The optional Font module's fonts_horizon.swf contains five families. Each
+family is under the SIL Open Font License, Version 1.1. The full license
+and the copyright line for each family are installed with Core:
+
+    Interface/HorizonUI/OFL-Exo2.txt
+        Copyright 2013 The Exo 2 Project Authors (https://github.com/googlefonts/Exo-2.0)
+    Interface/HorizonUI/OFL-Roboto.txt
+        Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)
+    Interface/HorizonUI/OFL-Saira.txt
+        Copyright 2020 The Saira Project Authors (https://github.com/Omnibus-Type/Saira)
+    Interface/HorizonUI/OFL-Orbitron.txt
+        Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), with Reserved Font Name: "Orbitron"
+    Interface/HorizonUI/OFL-TitilliumWeb.txt
+        Copyright (c) 2009-2011 by Accademia di Belle Arti di Urbino and students of MA course of Visual design. Some rights reserved.
+
+The Font module also carries OFL-Saira.txt, OFL-Orbitron.txt, and
+OFL-TitilliumWeb.txt next to that module's interface files. Orbitron's
+copyright line reserves the font name "Orbitron".
+
+Other files in the download
+---------------------------
+The interface movies are modified Starfield interface files. Weapon and
+power icons are loaded from the game at runtime and are not bundled.
+SFSE and the Address Library are separate programs. They are not in this
+download.
+
+Corresponding source
+--------------------
+SOURCE.txt in this folder names the commit this binary was built from and
+where to get the source, including CommonLibSF, commonlib-shared, and
+spdlog. The automatic source download offered by the git host does not
+contain the submodules. Use the source archive named in SOURCE.txt.
