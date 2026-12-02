@@ -44,7 +44,7 @@
       private static const HZ_ORB_FROM:Array = [171,183,187,8222];
       private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
       // ---- end generated font coverage ----
-      private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","Orbitron"];
+      private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","HorizonStellar"];
       private var hzcFontLive:String = "Exo2";
       private static const HZC_EDGE:Number = 0.10;          // card edge: white @ .10, 1 px stroke
       private static const HZC_TXT:uint = 0xE8F0F5;         // default subtitle text (off-white)
@@ -660,7 +660,7 @@
          }
          s = s.toLowerCase();
          if(s == "saira") { return "Saira"; }
-         if(s == "orbitron") { return "Orbitron"; }
+         if(s == "orbitron" || s == "horizonstellar") { return "HorizonStellar"; }
          if(s == "titillium" || s == "titilliumweb") { return "Titillium"; }
          return "Exo2";
       }
@@ -673,7 +673,7 @@
          if(bits == undefined) { return f == "Exo2"; }
          var b:int = int(bits);
          if(f == "Saira") { return (b & 2) != 0; }
-         if(f == "Orbitron") { return (b & 4) != 0; }
+         if(f == "HorizonStellar") { return (b & 4) != 0; }
          if(f == "Titillium") { return (b & 8) != 0; }
          return (b & 1) != 0;
       }
@@ -699,7 +699,7 @@
       private function hzcFontText(s:String) : String
       {
          if(s == null || s.length == 0) { return s; }
-         if(this.hzcFontLive != "Orbitron") { return s; }
+         if(this.hzcFontLive != "HorizonStellar") { return s; }
          var n:int = HZ_ORB_FROM.length;
          if(n <= 0) { return s; }
          var o:String = "";
@@ -723,7 +723,7 @@
       {
          var fam:String = this.hzcFontLive;
          if(fam == "Saira") { return "$Horizon_Font_Saira"; }
-         if(fam == "Orbitron") { return "$Horizon_Font_Orbitron"; }
+         if(fam == "HorizonStellar") { return "$Horizon_Font_Stellar"; }
          if(fam == "Titillium") { return "$Horizon_Font_Titillium"; }
          return "$Horizon_Font";
       }

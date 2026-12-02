@@ -1548,7 +1548,7 @@
             {
                var famPv:String = this.hzFontFamNorm(String(p.Font));
                if(famPv == "Saira") { face = "SAIRA"; }
-               else if(famPv == "Orbitron") { face = "ORBITRON"; }
+               else if(famPv == "HorizonStellar") { face = "HORIZON STELLAR"; }
                else if(famPv == "Titillium") { face = "TITILLIUM WEB"; }
             }
          }

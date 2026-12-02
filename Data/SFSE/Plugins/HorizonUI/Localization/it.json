@@ -200,7 +200,7 @@
       "messages": "messaggi",
       "saving": "Salvataggio",
       "saira": "SAIRA",
-      "orbitron": "ORBITRON",
+      "horizon_stellar": "HORIZON STELLAR",
       "titillium_web": "TITILLIUM WEB",
       "not_available_for_this_language": "Non disponibile per questa lingua.",
       "using_font": "In uso: {font}."
@@ -299,7 +299,7 @@
       "CardBgOpacity": "Quanto si vede attraverso il riempimento della scheda, da trasparente a 0 a pieno a 100. È una trasparenza diretta, separata da Opacità scheda, che può superare 1,00.",
       "CardShadow": "Forza dell'ombra sotto le schede HUD. 0 è nessuna. 12 è l'aspetto integrato. 100 è un'ombra forte.",
       "SettingsOpacity": "Quanto si vede attraverso questa finestra delle impostazioni. 30 è la più leggera. 100 è piena.",
-      "FontFace": "Carattere del testo Horizon. Carattere del gioco è quello del gioco. Exo 2 è il predefinito per inglese, tedesco, francese, spagnolo e polacco. Saira, Orbitron e Titillium Web sono altri caratteri Horizon. Le famiglie che la lingua attiva non copre sono nascoste. Una scelta salvata che questa lingua non può disegnare conserva l'impostazione e usa Saira, poi Titillium Web. Orbitron resta per inglese, tedesco, francese e spagnolo (alcuni segni di punteggiatura sono sostituiti). Il polacco non offre Orbitron. Roboto e Carattere del gioco (semigrassetto) restano in questo elenco. Se un carattere Horizon non è installato, si usa il carattere del gioco e la tua scelta è conservata.",
+      "FontFace": "Carattere del testo Horizon. Carattere del gioco è quello del gioco. Exo 2 è il predefinito per inglese, tedesco, francese, spagnolo e polacco. Saira, Horizon Stellar e Titillium Web sono altri caratteri Horizon. Le famiglie che la lingua attiva non copre sono nascoste. Una scelta salvata che questa lingua non può disegnare conserva l'impostazione e usa Saira, poi Titillium Web. Horizon Stellar resta per inglese, tedesco, francese e spagnolo (alcuni segni di punteggiatura sono sostituiti). Il polacco non offre Horizon Stellar. Roboto e Carattere del gioco (semigrassetto) restano in questo elenco. Se un carattere Horizon non è installato, si usa il carattere del gioco e la tua scelta è conservata.",
       "TextScale": "Dimensione del testo Horizon, oltre alla scala HUD.",
       "TextOpacity": "Quanto sono trasparenti le parole sulle schede Horizon, da tenui a 20 a piene a 100. 100 è come oggi. Il riempimento della scheda non cambia.",
       "TextTone": "Auto usa testo scuro sui colori chiari delle schede. Chiaro e Scuro impongono un tono.",

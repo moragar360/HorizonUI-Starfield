@@ -18,7 +18,7 @@ function expect(cond, msg) {
 	console.error("FAIL " + msg);
 }
 
-const BOLD = { Exo2: 3, Saira: 9, Orbitron: 12, Titillium: 15 };
+const BOLD = { Exo2: 3, Saira: 9, HorizonStellar: 12, Titillium: 15 };
 const LATIN = ["en", "de", "fr", "it", "es", "es-mx", "pl", "pt-br"];
 const SCALES = [];
 for (let i = 0; i <= 10; i++) SCALES.push(Math.round((0.8 + i * 0.05) * 100) / 100);
@@ -171,7 +171,7 @@ for (const code of LATIN) {
 	const lab = labelsOf(code);
 	expect(lab.compact && lab.compact !== lab.full && lab.cards && lab.scan, code + " has a short compact label and full arrange labels");
 	for (const [fam, face] of Object.entries(bold)) {
-		if (code === "pl" && fam === "Orbitron") continue;
+		if (code === "pl" && fam === "HorizonStellar") continue;
 		for (const ch of lab.cards + lab.scan + lab.compact) {
 			expect(face.map.has(ch.codePointAt(0)), code + "/" + face.name + " has U+" + ch.codePointAt(0).toString(16));
 		}

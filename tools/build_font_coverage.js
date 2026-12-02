@@ -95,8 +95,8 @@ if (swfPath) {
 				stale = true;
 			}
 		}
-		if (live.cover.pl.hide.indexOf("Orbitron") < 0) {
-			console.error("Polish still offers Orbitron");
+		if (live.cover.pl.hide.indexOf("HorizonStellar") < 0) {
+			console.error("Polish still offers Horizon Stellar");
 			stale = true;
 		}
 		if (live.fallback[0] !== "Saira" || live.fallback[1] !== "Titillium") {
@@ -151,7 +151,7 @@ const asBlock = [
 const targets = [
 	{
 		rel: "actionscript/horizon_block.as",
-		anchor: "private static const HZ_FONT_FAM_NAMES:Array = [\"EXO 2\",\"SAIRA\",\"ORBITRON\",\"TITILLIUM WEB\"];"
+		anchor: "private static const HZ_FONT_FAM_NAMES:Array = [\"EXO 2\",\"SAIRA\",\"HORIZON STELLAR\",\"TITILLIUM WEB\"];"
 	},
 	{
 		rel: "actionscript/comms/hzc_block.as",
@@ -229,19 +229,19 @@ function patch(rel, anchor) {
 
 for (const t of targets) patch(t.rel, t.anchor);
 
-console.log("\nOffered after Orbitron punctuation sub (non-CJK JSON + AS chrome):");
+console.log("\nOffered after Horizon Stellar punctuation sub (non-CJK JSON + AS chrome):");
 for (const code of data.langs) {
 	const c = data.cover[code];
 	const hide = c.hide.length ? " hide=" + c.hide.join(",") : "";
 	console.log("  " + code + "  offer=" + c.offer.join(",") + hide + "  bits=" + c.bits);
 }
-console.log("Orbitron sub: " + orbFrom.map((c) => {
+console.log("Horizon Stellar sub: " + orbFrom.map((c) => {
 	const to = data.orbSub[c];
 	return "U+" + c.toString(16).toUpperCase().padStart(4, "0") + "->" + "U+" + to.toString(16).toUpperCase().padStart(4, "0");
 }).join(" "));
 for (const row of data.rows) {
-	if (row.name !== "Orbitron") continue;
+	if (row.name !== "HorizonStellar") continue;
 	for (const code of data.langs) {
-		if (row[code].n) console.log("  Orbitron leftover " + code + ": " + cover.show(row[code].miss));
+		if (row[code].n) console.log("  Horizon Stellar leftover " + code + ": " + cover.show(row[code].miss));
 	}
 }

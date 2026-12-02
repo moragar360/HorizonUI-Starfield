@@ -12,9 +12,9 @@
 ; map "$Horizon_Font_Saira" = "Saira SemiBold" Normal
 ; map "$Horizon_Font_Saira_Regular" = "Saira Regular" Normal
 ; map "$Horizon_Font_Saira_Bold" = "Saira Bold" Normal
-; map "$Horizon_Font_Orbitron" = "Orbitron SemiBold" Normal
-; map "$Horizon_Font_Orbitron_Regular" = "Orbitron Regular" Normal
-; map "$Horizon_Font_Orbitron_Bold" = "Orbitron Bold" Normal
+; map "$Horizon_Font_Stellar" = "Horizon Stellar SemiBold" Normal
+; map "$Horizon_Font_Stellar_Regular" = "Horizon Stellar Regular" Normal
+; map "$Horizon_Font_Stellar_Bold" = "Horizon Stellar Bold" Normal
 ; map "$Horizon_Font_Titillium" = "Titillium Web SemiBold" Normal
 ; map "$Horizon_Font_Titillium_Regular" = "Titillium Web Regular" Normal
 ; map "$Horizon_Font_Titillium_Bold" = "Titillium Web Bold" Normal
@@ -22,7 +22,7 @@
 ; Source OFL files (SIL Open Font License 1.1) live next to this file:
 ;   exo2/     Exo 2 (already the FontFace 1 default)
 ;   saira/    Saira
-;   orbitron/ Orbitron
+;   orbitron/  upstream Orbitron outlines, registered as Horizon Stellar
 ;   titilliumweb/ Titillium Web
 ;
 ; Simplified Chinese text requires Starfield itself to be set to Simplified Chinese; otherwise CJK characters cannot render.

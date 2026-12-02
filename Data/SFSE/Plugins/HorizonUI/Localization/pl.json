@@ -200,7 +200,7 @@
       "messages": "wiadomości",
       "saving": "Zapisywanie",
       "saira": "SAIRA",
-      "orbitron": "ORBITRON",
+      "horizon_stellar": "HORIZON STELLAR",
       "titillium_web": "TITILLIUM WEB",
       "not_available_for_this_language": "Niedostępne dla tego języka.",
       "using_font": "Używany krój: {font}."
@@ -299,7 +299,7 @@
       "CardBgOpacity": "Jak przezroczyste jest wypełnienie karty, od czystego przy 0 do pełnego przy 100. To bezpośrednia przezroczystość, osobna od krycia karty, które może iść powyżej 1.00.",
       "CardShadow": "Siła cienia pod kartami HUD. 0 to brak. 12 to wbudowany wygląd. 100 to mocny cień.",
       "SettingsOpacity": "Jak przezroczyste jest to okno ustawień. 30 to najjaśniejsze. 100 to pełne.",
-      "FontFace": "Czcionka tekstu Horizon. Czcionka gry to czcionka samej gry. Exo 2 jest domyślna dla angielskiego, niemieckiego, francuskiego, hiszpańskiego i polskiego. Saira, Orbitron i Titillium Web to inne twarze Horizon. Rodziny, których aktywny język nie pokrywa, są ukrywane. Zapisany wybór, którego ten język nie może narysować, zostaje i używa Saira, potem Titillium Web. Orbitron zostaje dla angielskiego, niemieckiego, francuskiego i hiszpańskiego (niektóre znaki interpunkcyjne są zastępowane). Polski nie oferuje Orbitron. Roboto i Czcionka gry (półgruba) zostają na tej liście. Jeśli czcionka Horizon nie jest zainstalowana, używana jest czcionka gry, a twój wybór zostaje.",
+      "FontFace": "Czcionka tekstu Horizon. Czcionka gry to czcionka samej gry. Exo 2 jest domyślna dla angielskiego, niemieckiego, francuskiego, hiszpańskiego i polskiego. Saira, Horizon Stellar i Titillium Web to inne twarze Horizon. Rodziny, których aktywny język nie pokrywa, są ukrywane. Zapisany wybór, którego ten język nie może narysować, zostaje i używa Saira, potem Titillium Web. Horizon Stellar zostaje dla angielskiego, niemieckiego, francuskiego i hiszpańskiego (niektóre znaki interpunkcyjne są zastępowane). Polski nie oferuje Horizon Stellar. Roboto i Czcionka gry (półgruba) zostają na tej liście. Jeśli czcionka Horizon nie jest zainstalowana, używana jest czcionka gry, a twój wybór zostaje.",
       "TextScale": "Rozmiar tekstu Horizon, dodatkowo do skali HUD.",
       "TextOpacity": "Jak przezroczyste są słowa na kartach Horizon, od bladych przy 20 do pełnych przy 100. 100 jest jak dziś. Wypełnienie karty się nie zmienia.",
       "TextTone": "Auto: ciemny tekst na jasnych kartach. Jasny i Ciemny wymuszają jeden ton.",

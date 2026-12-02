@@ -1,6 +1,6 @@
 // Purpose: F11 APPEARANCE FONT is one dropdown. FontFace 0/1/2/3 and [Style]
 // Font= still load and save; the row maps both keys to Game / Exo2 / Saira /
-// Orbitron / Titillium / Roboto / Semi. Aliases are fontconfig maps, not a
+// Horizon Stellar / Titillium / Roboto / Semi. Aliases are fontconfig maps, not a
 // second SWF load. Pins section 13 (no new poll / timer / UI-thread font I/O).
 // Run: node tests/font_family_test.js
 // Author: Moragar. Last modified: 2026-11-28.
@@ -43,13 +43,13 @@ const fomod = rd("fomod/ModuleConfig.xml");
 const cfg = rd("Interface/HorizonUI/fonts/fontconfig_horizon_families.txt");
 const en = JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/en.json"));
 
-expect(/HZ_FONT_FAM_IDS:Array = \["Exo2","Saira","Orbitron","Titillium"\]/.test(as),
-	"Font family ids are Exo2 / Saira / Orbitron / Titillium");
-expect(/HZ_FONT_FAM_NAMES:Array = \["EXO 2","SAIRA","ORBITRON","TITILLIUM WEB"\]/.test(as),
+expect(/HZ_FONT_FAM_IDS:Array = \["Exo2","Saira","HorizonStellar","Titillium"\]/.test(as),
+	"Font family ids are Exo2 / Saira / Horizon Stellar / Titillium");
+expect(/HZ_FONT_FAM_NAMES:Array = \["EXO 2","SAIRA","HORIZON STELLAR","TITILLIUM WEB"\]/.test(as),
 	"Font family labels keep the SIL names");
 expect(/HZ_FONT_IDS:Array = \[1,2,0,3\]/.test(as),
 	"FontFace 0/1/2/3 stay (game / Horizon family / Roboto / game semibold)");
-expect(/HZ_FONT_PICK_IDS:Array = \["Game","Exo2","Saira","Orbitron","Titillium","Roboto","Semi"\]/.test(as),
+expect(/HZ_FONT_PICK_IDS:Array = \["Game","Exo2","Saira","HorizonStellar","Titillium","Roboto","Semi"\]/.test(as),
 	"unified FONT tokens cover Game, the four Horizon families, Roboto, and Semi");
 expect(/public var hzFontFam:String = "Exo2"/.test(as), "HUD default family is Exo2");
 expect(/Font=Exo2/.test(ini), "default.ini [Style] Font=Exo2");
@@ -61,12 +61,14 @@ expect(!/"l":"FONT FAMILY"/.test(insert) && !/"l":"FONT FAMILY"/.test(as),
 	"FONT FAMILY is not a separate F11 row");
 
 const fam = fnText(as, "hzFontFamNorm").body;
-expect(/saira/.test(fam) && /orbitron/.test(fam) && /titillium/.test(fam) && /return "Exo2"/.test(fam),
+expect(/saira/.test(fam) && /orbitron/.test(fam) && /horizonstellar/.test(fam) && /titillium/.test(fam) && /return "Exo2"/.test(fam),
 	"unknown Font= tokens keep Exo 2");
+expect(/s == "orbitron" \|\| s == "horizonstellar"/.test(fam) && /return "HorizonStellar"/.test(fam),
+	"Font=Orbitron and Font=HorizonStellar both load as Horizon Stellar; a save writes HorizonStellar");
 const base = fnText(as, "hzFontHorizonBase").body;
-expect(/\$Horizon_Font_Saira/.test(base) && /\$Horizon_Font_Orbitron/.test(base)
+expect(/\$Horizon_Font_Saira/.test(base) && /\$Horizon_Font_Stellar/.test(base)
 	&& /\$Horizon_Font_Titillium/.test(base) && /return "\$Horizon_Font"/.test(base),
-	"FontFace 1 aliases are $Horizon_Font plus Saira / Orbitron / Titillium");
+	"FontFace 1 aliases are $Horizon_Font plus Saira / Horizon Stellar / Titillium");
 const name = fnText(as, "hzFontName").body;
 expect(/hzFontHorizonBase/.test(name) && /base != "\$Horizon_Font" && this\.hzFontProbe\("\$Horizon_Font"\)/.test(name),
 	"a missing family falls back to Exo 2 then the game font");
@@ -93,7 +95,7 @@ expect(/function hzSetRowVal/.test(as) && /k\) == "FontFace"/.test(fnText(as, "h
 expect(/hzSetListIdx\(r,this\.hzSetRowVal\(r\)\)/.test(fnText(as, "hzSetChange").body)
 	&& /hzSetListIdx\(r,this\.hzSetRowVal\(r\)\)/.test(fnText(draw, "hz51OpenDrop").body)
 	&& /r\.dis \? r\.dv : this\.hzSetRowVal\(r\)/.test(fnText(draw, "hz51DrawList").body),
-	"list paint / cycle / open-drop use hzSetRowVal so a hidden saved Orbitron is not index 0");
+	"list paint / cycle / open-drop use hzSetRowVal so a hidden saved Horizon Stellar is not index 0");
 expect(/k == "FontFace"/.test(fnText(insert, "hz51DropPick").body)
 	&& /hzFontPickApply/.test(fnText(insert, "hz51DropPick").body),
 	"dropdown pick writes both INI keys through hzFontPickApply");
@@ -101,13 +103,13 @@ expect(/function hzFontFamLive/.test(as) && /HZ_FONT_FALLBACK/.test(fnText(as, "
 	&& /return "Saira"/.test(fnText(as, "hzFontFamLive").body)
 	&& !/return "Exo2"/.test(fnText(as, "hzFontFamLive").body),
 	"uncovered Font= live-falls back to Saira then Titillium, not Exo 2 blindly");
-expect(/function hzFontText/.test(as) && /hzFontLive != "Orbitron"/.test(fnText(as, "hzFontText").body)
+expect(/function hzFontText/.test(as) && /hzFontLive != "HorizonStellar"/.test(fnText(as, "hzFontText").body)
 	&& !/hzFontFamLive\(\)/.test(fnText(as, "hzFontText").body),
 	"punctuation substitution reads the cached live family, not a coverage resolve");
 expect(/t\.text = this\.hzFontText\(txt\)/.test(fnText(as, "hzT").body)
 	&& /full = this\.hzFontText\(full\)/.test(fnText(as, "hzFitText").body)
 	&& /t\.text = this\.hzFontText\(txt\)/.test(fnText(as, "hzWT").body),
-	"Orbitron substitution is at set-text time (hzT / hzWT / hzFitText)");
+	"Horizon Stellar substitution is at set-text time (hzT / hzWT / hzFitText)");
 expect(/hzCmpCenter\.text = HZ_CARD\[idx\] \+ " " \+ this\.hzMid/.test(as),
 	"compass ticks use a cached hzMid, not hzFontText");
 {
@@ -136,12 +138,12 @@ expect(/HZ_FONT_COVER:Object/.test(as) && /HZ_ORB_FROM:Array/.test(as),
 expect(/function hzcFontFamLive/.test(hzc) && /function hzdFontFamLive/.test(hzd)
 	&& /function hzsFontFamLive/.test(hzs) && /function hzqFontFamLive/.test(hzq),
 	"modules live-resolve Font= from the same table");
-expect(/function hzcFontApply/.test(hzc) && /hzcFontLive != "Orbitron"/.test(fnText(hzc, "hzcFontText").body)
-	&& /function hzsFontApply/.test(hzs) && /hzsFontLive != "Orbitron"/.test(fnText(hzs, "hzsFontText").body)
+expect(/function hzcFontApply/.test(hzc) && /hzcFontLive != "HorizonStellar"/.test(fnText(hzc, "hzcFontText").body)
+	&& /function hzsFontApply/.test(hzs) && /hzsFontLive != "HorizonStellar"/.test(fnText(hzs, "hzsFontText").body)
 	&& /function hzdFontApply/.test(hzd) && /function hzqFontApply/.test(hzq),
 	"modules cache the covering family on INI/language apply, not per set-text");
 expect(/k == "used"/.test(fnText(hzc, "hzcSetL10n").body) && /k == "used"/.test(fnText(hzd, "hzdSetL10n").body),
-	"comms and dialogue store used so coverage can hide Orbitron for Polish");
+	"comms and dialogue store used so coverage can hide Horizon Stellar for Polish");
 
 expect(/case "font": this\.hzFontFam = this\.hzFontFamNorm\(v\); break;/.test(as),
 	"INI reader stores Font=");
@@ -154,7 +156,7 @@ expect(/Font=" \+ this\.hzFontFamNorm/.test(fnText(as, "hzBuildIniText").body),
 expect(/"Font":"Exo2"/.test(as), "HZ_SET_DEF Font=Exo2");
 
 expect(/String\(r\.k\) == "FontFace" \|\| String\(r\.k\) == "Font"/.test(fnText(insert, "hz51LocOne").body),
-	"FONT option names stay Exo 2 / Saira / Orbitron / Titillium Web (not slugged into details)");
+	"FONT option names stay Exo 2 / Saira / Horizon Stellar / Titillium Web (not slugged into details)");
 expect(/case "FontFace": return "Font for Horizon text\. Game font is the game/.test(fnText(insert, "hz51Help").body),
 	"Setting Details for FONT cover Game font and the Horizon faces");
 expect(!/case "Font":/.test(fnText(insert, "hz51Help").body),
@@ -185,13 +187,13 @@ for (const [rel, fn] of hosts) {
 	expect(rd(rel).indexOf("function " + fn) >= 0, path.basename(path.dirname(rel)) + "/" + path.basename(rel) + " carries " + fn);
 }
 
-expect(/\$Horizon_Font_Saira/.test(cfg) && /\$Horizon_Font_Orbitron/.test(cfg)
+expect(/\$Horizon_Font_Saira/.test(cfg) && /\$Horizon_Font_Stellar/.test(cfg)
 	&& /\$Horizon_Font_Titillium/.test(cfg),
 	"pack-time fontconfig maps the extra family aliases");
 expect(/Do not load extra/.test(cfg) && /FontLibs at runtime/.test(cfg),
 	"fontconfig note: no runtime FontLib load");
-expect(/Saira, Orbitron, and Titillium Web/.test(fomod),
-	"FOMOD Font plugin lists Saira / Orbitron / Titillium Web");
+expect(/Saira, Horizon Stellar, and Titillium Web/.test(fomod),
+	"FOMOD Font plugin lists Saira / Horizon Stellar / Titillium Web");
 expect(/Enables FONT in the F11 settings window/.test(fomod) && !/FONT FAMILY/.test(fomod),
 	"FOMOD Font plugin describes one FONT dropdown");
 
@@ -207,7 +209,7 @@ for (const rel of ofl) {
 expect(fs.existsSync(path.join(root, "Interface/HorizonUI/fonts/saira/Saira-Variable.ttf")),
 	"Saira TTF is bundled");
 expect(fs.existsSync(path.join(root, "Interface/HorizonUI/fonts/orbitron/Orbitron-Variable.ttf")),
-	"Orbitron TTF is bundled");
+	"the upstream Orbitron TTF is bundled; the registered family is Horizon Stellar");
 expect(fs.existsSync(path.join(root, "Interface/HorizonUI/fonts/titilliumweb/TitilliumWeb-Regular.ttf")),
 	"Titillium Web Regular TTF is bundled");
 expect(fs.existsSync(path.join(root, "Interface/HorizonUI/fonts/exo2/Exo2-Variable.ttf")),

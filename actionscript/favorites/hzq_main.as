@@ -59,7 +59,7 @@
       private static const HZ_ORB_FROM:Array = [171,183,187,8222];
       private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
       // ---- end generated font coverage ----
-      private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","Orbitron"];
+      private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","HorizonStellar"];
       private var hzqFontLive:String = "Exo2";
       // controller glyph character (GlobalFunc.NameToTextMap value) -> keycap text: the HUD's table (horizon_block.as HZ_T19_PADK)
       private static const HZQ_PADK:Object = {"A":"A","B":"B","C":"X","D":"Y","E":"VIEW","O":"MENU","G":"LB","L":"RB","I":"LT","N":"RT","Y":"LT","X":"RT","F":"LS","H":"LS","K":"RS","M":"RS","1":"LB+RB","J":"LT+RT","a":"A","d":"B","c":"X","b":"Y","z":"VIEW","p":"MENU","g":"LB","m":"RB","j":"LT","o":"RT","y":"LT","x":"RT","i":"LS","f":"LS","n":"RS","l":"RS","h":"LB+RB","k":"LT+RT","T":"LEFT","U":"RIGHT","V":"DOWN","W":"UP","t":"LEFT","u":"RIGHT","v":"DOWN","w":"UP","q":"D-PAD","r":"D-PAD","s":"D-PAD"};
@@ -725,7 +725,7 @@
          }
          s = s.toLowerCase();
          if(s == "saira") { return "Saira"; }
-         if(s == "orbitron") { return "Orbitron"; }
+         if(s == "orbitron" || s == "horizonstellar") { return "HorizonStellar"; }
          if(s == "titillium" || s == "titilliumweb") { return "Titillium"; }
          return "Exo2";
       }
@@ -738,7 +738,7 @@
          if(bits == undefined) { return f == "Exo2"; }
          var b:int = int(bits);
          if(f == "Saira") { return (b & 2) != 0; }
-         if(f == "Orbitron") { return (b & 4) != 0; }
+         if(f == "HorizonStellar") { return (b & 4) != 0; }
          if(f == "Titillium") { return (b & 8) != 0; }
          return (b & 1) != 0;
       }
@@ -764,7 +764,7 @@
       private function hzqFontText(s:String) : String
       {
          if(s == null || s.length == 0) { return s; }
-         if(this.hzqFontLive != "Orbitron") { return s; }
+         if(this.hzqFontLive != "HorizonStellar") { return s; }
          var n:int = HZ_ORB_FROM.length;
          if(n <= 0) { return s; }
          var o:String = "";
@@ -788,7 +788,7 @@
       {
          var fam:String = this.hzqFontLive;
          if(fam == "Saira") { return "$Horizon_Font_Saira"; }
-         if(fam == "Orbitron") { return "$Horizon_Font_Orbitron"; }
+         if(fam == "HorizonStellar") { return "$Horizon_Font_Stellar"; }
          if(fam == "Titillium") { return "$Horizon_Font_Titillium"; }
          return "$Horizon_Font";
       }

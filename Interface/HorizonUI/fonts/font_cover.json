@@ -3,13 +3,13 @@
 	"families": [
 		"Exo2",
 		"Saira",
-		"Orbitron",
+		"HorizonStellar",
 		"Titillium"
 	],
 	"bits": {
 		"Exo2": 1,
 		"Saira": 2,
-		"Orbitron": 4,
+		"HorizonStellar": 4,
 		"Titillium": 8
 	},
 	"cover": {
@@ -18,7 +18,7 @@
 			"offer": [
 				"Exo2",
 				"Saira",
-				"Orbitron",
+				"HorizonStellar",
 				"Titillium"
 			],
 			"hide": [],
@@ -29,7 +29,7 @@
 			"offer": [
 				"Exo2",
 				"Saira",
-				"Orbitron",
+				"HorizonStellar",
 				"Titillium"
 			],
 			"hide": [],
@@ -40,7 +40,7 @@
 			"offer": [
 				"Exo2",
 				"Saira",
-				"Orbitron",
+				"HorizonStellar",
 				"Titillium"
 			],
 			"hide": [],
@@ -51,7 +51,7 @@
 			"offer": [
 				"Exo2",
 				"Saira",
-				"Orbitron",
+				"HorizonStellar",
 				"Titillium"
 			],
 			"hide": [],
@@ -62,7 +62,7 @@
 			"offer": [
 				"Exo2",
 				"Saira",
-				"Orbitron",
+				"HorizonStellar",
 				"Titillium"
 			],
 			"hide": [],
@@ -73,7 +73,7 @@
 			"offer": [
 				"Exo2",
 				"Saira",
-				"Orbitron",
+				"HorizonStellar",
 				"Titillium"
 			],
 			"hide": [],
@@ -84,7 +84,7 @@
 			"offer": [
 				"Exo2",
 				"Saira",
-				"Orbitron",
+				"HorizonStellar",
 				"Titillium"
 			],
 			"hide": [],
@@ -98,7 +98,7 @@
 				"Titillium"
 			],
 			"hide": [
-				"Orbitron"
+				"HorizonStellar"
 			],
 			"fallback": "Saira"
 		},
@@ -107,7 +107,7 @@
 			"offer": [
 				"Exo2",
 				"Saira",
-				"Orbitron",
+				"HorizonStellar",
 				"Titillium"
 			],
 			"hide": [],
@@ -118,7 +118,7 @@
 			"offer": [
 				"Exo2",
 				"Saira",
-				"Orbitron",
+				"HorizonStellar",
 				"Titillium"
 			],
 			"hide": [],

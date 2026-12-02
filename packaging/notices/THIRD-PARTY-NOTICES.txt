@@ -98,10 +98,16 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-spdlog's own license file also says that a default spdlog build depends on
-the fmt library and that users of that build must follow fmt's license.
-This Horizon UI build does not compile fmt in, so fmt is not part of the
-plugin and fmt's source is not part of the source archive.
+spdlog's own license file includes this note:
+
+    -- NOTE: Third party dependency used by this software --
+    This software depends on the fmt lib (MIT License),
+    and users must comply to its license: https://raw.githubusercontent.com/fmtlib/fmt/master/LICENSE
+
+This Horizon UI build sets SPDLOG_USE_STD_FORMAT and does not compile fmt
+into the DLL. fmt is not part of the plugin, and fmt's source is not part
+of the source archive. The note is included because it is part of spdlog's
+license file.
 
 Not compiled into this plugin
 -----------------------------
@@ -122,14 +128,20 @@ and the copyright line for each family are installed with Core:
         Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)
     Interface/HorizonUI/OFL-Saira.txt
         Copyright 2020 The Saira Project Authors (https://github.com/Omnibus-Type/Saira)
-    Interface/HorizonUI/OFL-Orbitron.txt
+    Interface/HorizonUI/OFL-HorizonStellar.txt
+        Horizon Stellar is a Modified Version of Orbitron, derived from
+        Orbitron by The Orbitron Project Authors, renamed per the Reserved
+        Font Name requirement. The original copyright and the full OFL 1.1
+        follow that line:
         Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), with Reserved Font Name: "Orbitron"
     Interface/HorizonUI/OFL-TitilliumWeb.txt
         Copyright (c) 2009-2011 by Accademia di Belle Arti di Urbino and students of MA course of Visual design. Some rights reserved.
 
-The Font module also carries OFL-Saira.txt, OFL-Orbitron.txt, and
-OFL-TitilliumWeb.txt next to that module's interface files. Orbitron's
-copyright line reserves the font name "Orbitron".
+Exo 2, Roboto, Saira, and Titillium Web do not declare a Reserved Font Name.
+The Font module also carries OFL-Saira.txt, OFL-HorizonStellar.txt, and
+OFL-TitilliumWeb.txt next to that module's interface files. The name
+presented to players is Horizon Stellar. The word Orbitron in the notice
+is the original font this modified subset was derived from.
 
 Other files in the download
 ---------------------------

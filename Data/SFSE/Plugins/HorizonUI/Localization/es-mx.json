@@ -202,7 +202,7 @@
       "starts_empty_messages_from_before_this_log_was_o": "Empieza vacío. Los mensajes de antes de este registro no se pueden recuperar.",
       "removes_every_unpinned_message_for_this_characte": "Quita todos los mensajes no fijados de este personaje. Los fijados se quedan. No se puede deshacer.",
       "saira": "SAIRA",
-      "orbitron": "ORBITRON",
+      "horizon_stellar": "HORIZON STELLAR",
       "titillium_web": "TITILLIUM WEB",
       "not_available_for_this_language": "No disponible para este idioma.",
       "using_font": "Se usa {font}."
@@ -301,7 +301,7 @@
       "CardBgOpacity": "Transparencia del relleno de las tarjetas: 0 es transparente y 100 es opaco. Es transparencia directa e independiente de la opacidad de tarjetas, que puede superar 1.00.",
       "CardShadow": "Intensidad de la sombra bajo las tarjetas del HUD. 0 la elimina, 12 es el aspecto predeterminado y 100 es una sombra intensa.",
       "SettingsOpacity": "Transparencia de esta ventana de ajustes. 30 es el valor más transparente y 100 es opaco.",
-      "FontFace": "Fuente del texto de Horizon. Fuente del juego es la cara del juego. Exo 2 es la predeterminada para inglés, alemán, francés, español y polaco. Saira, Orbitron y Titillium Web son otras caras Horizon. Las familias que el idioma activo no puede cubrir se ocultan. Una elección guardada que este idioma no puede dibujar se conserva y usa Saira, luego Titillium Web. Orbitron se queda para inglés, alemán, francés y español (se sustituyen algunos signos de puntuación). El polaco no ofrece Orbitron. Roboto y Fuente del juego (seminegrita) se quedan en esta lista. Si una fuente de Horizon no está instalada, se usa la del juego y se conserva tu elección.",
+      "FontFace": "Fuente del texto de Horizon. Fuente del juego es la cara del juego. Exo 2 es la predeterminada para inglés, alemán, francés, español y polaco. Saira, Horizon Stellar y Titillium Web son otras caras Horizon. Las familias que el idioma activo no puede cubrir se ocultan. Una elección guardada que este idioma no puede dibujar se conserva y usa Saira, luego Titillium Web. Horizon Stellar se queda para inglés, alemán, francés y español (se sustituyen algunos signos de puntuación). El polaco no ofrece Horizon Stellar. Roboto y Fuente del juego (seminegrita) se quedan en esta lista. Si una fuente de Horizon no está instalada, se usa la del juego y se conserva tu elección.",
       "TextScale": "Tamaño del texto de Horizon, adicional a la escala del HUD.",
       "TextOpacity": "Transparencia de las palabras en las tarjetas de Horizon: 20 es tenue y 100 es opaco. 100 es igual que ahora. Esto no cambia el relleno de la tarjeta.",
       "TextTone": "Auto usa texto oscuro sobre tarjetas claras. Claro y Oscuro fuerzan el tono correspondiente.",

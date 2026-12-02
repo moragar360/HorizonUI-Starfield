@@ -95,7 +95,7 @@ Data\SFSE\Plugins\HorizonUI\Localization\zh-cn.json
 
 There is no second, player-only translation folder. Edits belong in these files. An update that reinstalls the plugin replaces them. Copy a file you have edited before you update, then put it back.
 
-Vortex uses the FOMOD installer. The language files come with the required Core plugin, under [b]Data\SFSE\Plugins\HorizonUI\Localization[/b]. The optional Horizon Font module installs [b]Interface\fonts_horizon.swf[/b] and [b]Interface\fontconfig_en.txt[/b]. That module is what unlocks Exo 2, Saira, Orbitron, Titillium Web, and Roboto.
+Vortex uses the FOMOD installer. The language files come with the required Core plugin, under [b]Data\SFSE\Plugins\HorizonUI\Localization[/b]. The optional Horizon Font module installs [b]Interface\fonts_horizon.swf[/b] and [b]Interface\fontconfig_en.txt[/b]. That module is what unlocks Exo 2, Saira, Horizon Stellar, Titillium Web, and Roboto.
 
 [size=5][color=#FFD966]Selecting language through the INI[/color][/size]
 
@@ -116,7 +116,7 @@ Font=Exo2
 
 [list]
 [*][b]FontFace=0[/b] is Game font. [b]Font=[/b] is left as the last Horizon family.
-[*][b]FontFace=1[/b] uses [b]Font=[/b]: [b]Exo2[/b] (default), [b]Saira[/b], [b]Orbitron[/b], or [b]Titillium[/b].
+[*][b]FontFace=1[/b] uses [b]Font=[/b]: [b]Exo2[/b] (default), [b]Saira[/b], [b]HorizonStellar[/b] (shown as Horizon Stellar), or [b]Titillium[/b]. An older [b]Font=Orbitron[/b] value loads as Horizon Stellar.
 [*][b]FontFace=2[/b] is Roboto.
 [*][b]FontFace=3[/b] is Game font (semibold).
 [/list]
@@ -310,14 +310,14 @@ The dropdown, when the Horizon Font module is installed:
 [list]
 [*][b]GAME FONT[/b] is Starfield's own interface face. It is always listed.
 [*][b]EXO 2[/b] is the Horizon default for English, German, French, Italian, Spanish, and Polish.
-[*][b]SAIRA[/b], [b]ORBITRON[/b], and [b]TITILLIUM WEB[/b] are the other Horizon faces.
+[*][b]SAIRA[/b], [b]HORIZON STELLAR[/b], and [b]TITILLIUM WEB[/b] are the other Horizon faces.
 [*][b]ROBOTO[/b] is the older Horizon face. It stays on the list when the font module is installed.
 [*][b]GAME FONT (SEMIBOLD)[/b] is the game's semibold face. It is always listed.
 [/list]
 
-A face the active language cannot draw is hidden. [b]Polish hides ORBITRON.[/b] The other shipped languages offer Exo 2, Saira, Orbitron, and Titillium Web.
+A face the active language cannot draw is hidden. [b]Polish hides HORIZON STELLAR.[/b] The other shipped languages offer Exo 2, Saira, Horizon Stellar, and Titillium Web.
 
-If ORBITRON (or another family) was already saved and this language cannot draw it, the row stays so your choice is not wiped. The note says it is not available for this language, and the text uses the first face that does cover it: [b]Saira[/b], then [b]Titillium Web[/b], then [b]Exo 2[/b], then [b]Orbitron[/b]. The INI keeps the family you picked.
+If HORIZON STELLAR (or another family) was already saved and this language cannot draw it, the row stays so your choice is not wiped. The note says it is not available for this language, and the text uses the first face that does cover it: [b]Saira[/b], then [b]Titillium Web[/b], then [b]Exo 2[/b], then [b]Horizon Stellar[/b]. The INI keeps the family you picked.
 
 If the Horizon Font module is not installed, the list is Game font and Game font (semibold). A saved Horizon face stays listed, the game font is used, and the choice is kept.
 
@@ -333,7 +333,7 @@ While Horizon is actually showing Japanese or Simplified Chinese, labels use the
 [*]One line is English inside a translated menu: that key is missing, or its value is empty. Latin American Spanish also checks the Spain file before English.
 [*]The whole language is English: the JSON is invalid, larger than 512 KB, or missing. en.json covers the gap.
 [*]A community file does not appear: it must be a .json in the Localization folder, and the name must not start with _. Then restart, or press OK on HORIZON LANGUAGE.
-[*]ORBITRON is missing in Polish: that is expected. Polish uses Saira when Orbitron was the saved face.
+[*]HORIZON STELLAR is missing in Polish: that is expected. Polish uses Saira when Horizon Stellar was the saved face.
 [*]The font did not change: press OK. If the Horizon Font module is not installed, Game font is what you see.
 [/list]
 
