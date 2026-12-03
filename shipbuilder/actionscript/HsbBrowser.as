@@ -96,6 +96,10 @@ package
       private var makerChip:String = "";
       private var dirty:Boolean = true;
       private var fedSig:String = "";
+      private var fedCount:int = -1;
+      private var fedHead:Number = 0;
+      private var fedTail:Number = 0;
+      private var nativeSelNum:Number = 0;
       private var fedEmpty:Boolean = false;
       private var hoverId:String = "";
       private var hoverAt:int = 0;
@@ -144,6 +148,7 @@ package
          {
             this.previewId = "";
             this.nativeSel = "";
+            this.nativeSelNum = 0;
             this.invalidate();
             return;
          }
@@ -196,7 +201,9 @@ package
          this.previewId = startRow != null && startRow.uFormID != null ? String(startRow.uFormID) : "";
          this.selId = this.previewId;
          this.nativeSel = this.previewId;
+         this.nativeSelNum = Number(this.previewId);
          this.fedSig = "";
+         this.fedCount = -1;
          this.scroll = 0;
          this.rebuild();
          this.refeed();
@@ -952,6 +959,9 @@ package
                list.disableInput = true;
                this.fedEmpty = true;
                this.fedSig = "empty";
+               this.fedCount = 0;
+               this.fedHead = 0;
+               this.fedTail = 0;
                return;
             }
             if(this.fedEmpty) { list.disableInput = false; this.fedEmpty = false; }
@@ -965,9 +975,13 @@ package
             list.InitializeEntries(entries);
             list.selectedIndex = j;
             list.visible = was;
-            this.fedSig = this.sigOf(ids);
+            this.fedSig = "fed";
+            this.fedCount = ids.length;
+            this.fedHead = ids.length > 0 ? Number(ids[0]) : 0;
+            this.fedTail = ids.length > 0 ? Number(ids[ids.length - 1]) : 0;
             this.selId = want;
             this.nativeSel = want;
+            this.nativeSelNum = Number(want);
             if(want != this.previewId && was && this.data != null && Boolean(this.data.bShowWidget))
             {
                this.previewId = want;
@@ -980,26 +994,25 @@ package
          }
       }
 
-      private function sigOf(param1:Array):String
+      // Compares the game list to the last feed by count and the two endpoint form ids.
+      // Numbers, not a new signature string. The vanilla menu does not send an event when
+      // it rewrites the list in place, so this check stays. It runs every 15 frames, and
+      // only while a feed is in effect.
+      private function listMoved(param1:Object):Boolean
       {
-         if(param1.length == 0) { return "empty"; }
-         return param1.length + ":" + param1[0] + ":" + param1[param1.length - 1];
-      }
-
-      private function nativeSig():String
-      {
-         var list:Object = this.nativeList();
-         if(list == null) { return ""; }
          try
          {
-            var n:int = int(list.entryCount);
-            if(n == 0) { return "empty"; }
-            return n + ":" + String(list.GetDataForEntry(0).uFormID) + ":" + String(list.GetDataForEntry(n - 1).uFormID);
+            var n:int = int(param1.entryCount);
+            if(n != this.fedCount) { return true; }
+            if(n <= 0) { return false; }
+            var head:Number = Number(param1.GetDataForEntry(0).uFormID);
+            var tail:Number = Number(param1.GetDataForEntry(n - 1).uFormID);
+            return head != this.fedHead || tail != this.fedTail;
          }
          catch(err:Error)
          {
+            return false;
          }
-         return "";
       }
 
       // Hover and click both go through the game's list, so the preview, the sound and the
@@ -1021,6 +1034,7 @@ package
             if(int(list.selectedIndex) != j) { list.selectedIndex = j; }
             this.selId = param1;
             this.nativeSel = param1;
+            this.nativeSelNum = Number(param1);
             this.previewId = param1;
          }
          catch(err:Error)
@@ -1051,9 +1065,12 @@ package
             try
             {
                var se:Object = list.selectedEntry;
-               var id:String = se != null && se.uFormID != null ? String(se.uFormID) : "";
-               if(id.length > 0 && id != this.nativeSel)
+               var raw:* = se != null ? se.uFormID : null;
+               var idNum:Number = raw != null ? Number(raw) : 0;
+               if(idNum > 0 && idNum != this.nativeSelNum)
                {
+                  var id:String = String(idNum);
+                  this.nativeSelNum = idNum;
                   this.nativeSel = id;
                   this.selId = id;
                   this.previewId = id;
@@ -1064,11 +1081,7 @@ package
             catch(err:Error)
             {
             }
-            if(this.hsb.frame() % 15 == 0 && this.fedSig.length > 0 && this.fedSig != "empty")
-            {
-               var now:String = this.nativeSig();
-               if(now.length > 0 && now != this.fedSig) { this.refeed(); }
-            }
+            if((this.hsb.frame() % 15) == 0 && this.fedSig == "fed" && this.listMoved(list)) { this.refeed(); }
          }
          // Under a popup, a name field or Arrange a hover never picks a part (only Find leaves
          // the list live).

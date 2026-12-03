@@ -1119,16 +1119,30 @@ static_assert(sizeof(RE::BGSEditorID) == 0x10);
 static_assert(offsetof(RE::BGSGenericBaseForm, formEditorID) == sizeof(RE::TESBoundObject) + sizeof(RE::BGSNavmeshableObject));
 static_assert(offsetof(RE::BGSGenericBaseForm, formEditorID) == 0xF0);
 
-std::string EditorIdOf(RE::TESForm* form)
+// via, when set: v the virtual returned text, m the embedded editor-id field did, - neither.
+// Keyword evidence: BGSKeyword::formEditorID is the field HasKeywordString compares
+// (CommonLibSF BGSKeywordForm.cpp). Its offset is the first member after TESForm.
+// Ship-part evidence: BGSGenericBaseForm declares that field and asserts the object
+// size. The field follows the navmesh base. The header comment repeats the base
+// offset, so that comment is not used. No public plugin was found that reads a
+// ship-part editor id on 1.16.244; the Probe=1 sample line is the in-game proof.
+std::string EditorIdOf(RE::TESForm* form, char* via)
 {
+	if (via) *via = '-';
 	if (!form) return {};
-	if (auto copied = CopyEditor(form->GetFormEditorID()); !copied.empty()) return copied;
-	if (form->GetFormType() == RE::FormType::kKYWD) {
-		if (auto* keyword = form->As<RE::BGSKeyword>()) return CopyEditor(keyword->formEditorID.c_str());
-	} else if (form->GetFormType() == RE::FormType::kGBFM) {
-		if (auto* part = form->As<RE::BGSGenericBaseForm>()) return CopyEditor(part->formEditorID.c_str());
+	if (auto copied = CopyEditor(form->GetFormEditorID()); !copied.empty()) {
+		if (via) *via = 'v';
+		return copied;
 	}
-	return {};
+	const char* member = nullptr;
+	if (form->GetFormType() == RE::FormType::kKYWD) {
+		if (auto* keyword = form->As<RE::BGSKeyword>()) member = keyword->formEditorID.c_str();
+	} else if (form->GetFormType() == RE::FormType::kGBFM) {
+		if (auto* part = form->As<RE::BGSGenericBaseForm>()) member = part->formEditorID.c_str();
+	}
+	auto copied = CopyEditor(member);
+	if (!copied.empty() && via) *via = 'm';
+	return copied;
 }
 
 struct IndexResult
@@ -1140,7 +1154,27 @@ struct IndexResult
 	int partsCap;
 	int childCap;
 	int nested;
+	int sampleKwSeen;
+	int sampleKw;
+	char sampleKwVia;
+	int samplePartSeen;
+	int samplePart;
+	char samplePartVia;
+	int sampleWaitMaker;
+	char sampleMaker[48];
 };
+
+void CopySampleMaker(char* dest, std::size_t cap, std::string_view maker)
+{
+	if (!dest || cap == 0) return;
+	std::size_t n = 0;
+	for (char ch : maker) {
+		if (n + 1 >= cap) break;
+		if (ch < 32 || ch == 127) continue;
+		dest[n++] = ch;
+	}
+	dest[n] = '\0';
+}
 
 // Copies constructible-object pointers while the form-array read lock is held.
 // Unlock is in __finally so an access violation cannot leave that lock taken.
@@ -1194,6 +1228,14 @@ bool BuildShipIndex(IndexResult* result)
 	result->partsCap = 0;
 	result->childCap = 0;
 	result->nested = 0;
+	result->sampleKwSeen = 0;
+	result->sampleKw = 0;
+	result->sampleKwVia = '-';
+	result->samplePartSeen = 0;
+	result->samplePart = 0;
+	result->samplePartVia = '-';
+	result->sampleWaitMaker = 0;
+	result->sampleMaker[0] = '\0';
 	if (RE::ID::TESForm::LookupByEditorID.offset() == 0) return false;
 	if (RE::ID::TESDataHandler::Singleton.offset() == 0) return false;
 	auto* data = RE::TESDataHandler::GetSingleton();
@@ -1212,7 +1254,14 @@ bool BuildShipIndex(IndexResult* result)
 	for (std::uint32_t i = 0; i < listed && cats.size() < hsb::kIndexCatCap; ++i) {
 		auto* form = list->arrayOfForms[i];
 		if (!form || form->GetFormType() != RE::FormType::kKYWD) continue;
-		auto editor = EditorIdOf(form);
+		char via = '-';
+		auto editor = EditorIdOf(form, &via);
+		// The first category keyword, including one whose editor id is empty.
+		if (result->sampleKwSeen == 0) {
+			result->sampleKwSeen = 1;
+			result->sampleKw = editor.empty() ? 0 : 1;
+			result->sampleKwVia = via;
+		}
 		if (editor.empty()) continue;
 		hsb::IndexCategory cat;
 		cat.formId = form->GetFormID();
@@ -1273,13 +1322,22 @@ bool BuildShipIndex(IndexResult* result)
 		if (slot < 0) continue;
 		if (cats[slot].count < 1000000) ++cats[slot].count;
 
-		const auto recipeEditor = EditorIdOf(form);
+		const auto recipeEditor = EditorIdOf(form, nullptr);
 		const auto categoryEditor = cats[slot].editorId;
 		RE::TESForm* created = recipe->createdObject;
 		std::string createdEditor;
 		std::vector<std::pair<std::uint32_t, std::string>> children;
 		if (created) {
-			createdEditor = EditorIdOf(created);
+			char via = '-';
+			createdEditor = EditorIdOf(created, &via);
+			// The first ship part, including one whose editor id is empty.
+			// A form list is not the part; its first generic-base child is.
+			if (result->samplePartSeen == 0 && created->GetFormType() == RE::FormType::kGBFM) {
+				result->samplePartSeen = 1;
+				result->samplePart = createdEditor.empty() ? 0 : 1;
+				result->samplePartVia = via;
+				result->sampleWaitMaker = 1;
+			}
 			// Vanilla ship recipes expand one level (a part, or a list of parts).
 			// A list whose child is another list is noted and not expanded.
 			if (created->GetFormType() == RE::FormType::kFLST) {
@@ -1290,7 +1348,15 @@ bool BuildShipIndex(IndexResult* result)
 						auto* child = variants->arrayOfForms[i];
 						if (!child) continue;
 						if (child->GetFormType() == RE::FormType::kFLST) result->nested = 1;
-						children.emplace_back(child->GetFormID(), EditorIdOf(child));
+						char childVia = '-';
+						auto childEditor = EditorIdOf(child, &childVia);
+						if (result->samplePartSeen == 0 && child->GetFormType() == RE::FormType::kGBFM) {
+							result->samplePartSeen = 1;
+							result->samplePart = childEditor.empty() ? 0 : 1;
+							result->samplePartVia = childVia;
+							result->sampleWaitMaker = 1;
+						}
+						children.emplace_back(child->GetFormID(), std::move(childEditor));
 					}
 				}
 			}
@@ -1301,6 +1367,20 @@ bool BuildShipIndex(IndexResult* result)
 				maker = hsb::MakerOf(child.second);
 				if (!maker.empty()) break;
 			}
+		}
+		// A generic base form has no keyword component. The recipe's undocumented
+		// keyword member is not read. A recipe-filter keyword whose editor id names
+		// a maker is the second signal. The card logo still names one previewed part.
+		if (maker.empty()) {
+			for (auto* keyword : recipe->recipeFilters) {
+				if (!keyword) continue;
+				maker = hsb::MakerOf(EditorIdOf(keyword, nullptr));
+				if (!maker.empty()) break;
+			}
+		}
+		if (result->sampleWaitMaker == 1) {
+			CopySampleMaker(result->sampleMaker, sizeof(result->sampleMaker), maker);
+			result->sampleWaitMaker = 0;
 		}
 		const auto categoryId = cats[slot].formId;
 		addPart(form->GetFormID(), maker, categoryId, false);
@@ -1338,6 +1418,20 @@ int CallBuildIndex(IndexResult* result)
 	}
 }
 
+// One Probe=1 line per open. It names whether the first category keyword and the
+// first ship part returned an editor id, which read produced it, and that part's maker.
+// It does not log the editor id itself. Probe=0 writes nothing here.
+void LogIndexSample(const IndexResult& result)
+{
+	if (!g_probeDebug.load()) return;
+	char buf[160];
+	snprintf(buf, sizeof(buf), "sample kw=%d kwVia=%c part=%d partVia=%c maker=%s",
+		result.sampleKw, result.sampleKwVia ? result.sampleKwVia : '-',
+		result.samplePart, result.samplePartVia ? result.samplePartVia : '-',
+		result.sampleMaker[0] ? result.sampleMaker : "-");
+	Fact("index", buf);
+}
+
 void EnsureIndex()
 {
 	if (g_indexBuilt.exchange(true)) return;
@@ -1351,6 +1445,7 @@ void EnsureIndex()
 		if (code != 1 || !g_menuOpen.load()) {
 			DropIndex();
 			Fact("index", code < 0 ? "fault" : "unavailable");
+			if (code >= 0) LogIndexSample(result);
 			return;
 		}
 		g_indexPending.store(true);
@@ -1358,6 +1453,7 @@ void EnsureIndex()
 		snprintf(buf, sizeof(buf), "cats=%d parts=%d makers=%d scanCap=%d partsCap=%d childCap=%d nested=%d",
 			result.cats, result.parts, result.makers, result.scanCap, result.partsCap, result.childCap, result.nested);
 		Fact("index", buf);
+		LogIndexSample(result);
 	} catch (const std::exception& err) {
 		DropIndex();
 		NoteFault("index", err.what());

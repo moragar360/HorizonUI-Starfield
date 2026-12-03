@@ -216,6 +216,7 @@ package
       private var arrange:HsbArrange;
 
       private var vis:Object;
+      private var wantVis:Object;
       private var covered:Object;
       private var dirty:Object;
       private var hot:String = "";
@@ -274,6 +275,7 @@ package
          this.lay = {};
          this.collapsed = {};
          this.vis = {};
+         this.wantVis = {"Power":false,"Module":false,"Credits":false,"Browser":false,"Stats":false,"Hints":false,"Cluster":false,"Colors":false,"Flight":false};
          this.covered = {};
          this.dirty = {};
          this.pops = [];
@@ -2047,6 +2049,8 @@ package
 
       // Purpose: once per frame, mirror which vanilla panels the game shows, keep the matching
       //    vanilla clips alive but unseen (alpha 0, children off the mouse), and redraw what changed.
+      //    The visibility object is created once. Vanilla does not send an event when a panel
+      //    appears or hides, so this walk stays.
       // Why alpha and not visible=false: vanilla gates its own work on .visible (the palette's
       //    preview event and controller routing), so hiding with visible would stop the game.
       private function adapt():void
@@ -2060,7 +2064,7 @@ package
          var builder:Boolean = this.nativeOn("PowerAllocation_mc");
          var colorOn:Boolean = this.nativeOn("ColorPicker_mc");
          var flightOn:Boolean = this.nativeOn("FlightCheck_mc");
-         var want:Object = {};
+         var want:Object = this.wantVis;
          want.Power = builder && !hangar;
          want.Module = this.nativeOn("ModuleInfoCard_mc") && !hangar && !flightOn;
          want.Credits = this.nativeOn("CostSummary_mc") && !hangar;

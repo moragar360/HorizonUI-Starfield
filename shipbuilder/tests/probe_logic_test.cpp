@@ -2717,8 +2717,19 @@ static void CheckV7Makers(const fs::path& root)
 			Has(CppBody(plugin, "RecipeCopy CopyConstructibleForms"), "__finally") &&
 			Has(CppBody(plugin, "RecipeCopy CopyConstructibleForms"), "slot.lock.UnlockRead()") &&
 			Has(plugin, "scanCap=%d partsCap=%d childCap=%d nested=%d") &&
-			!Has(CppBody(plugin, "std::string EditorIdOf"), "0xE8"),
-		"editor ids fall back to the asserted keyword and ship-part fields, and a fault releases the form-array lock");
+			!Has(CppBody(plugin, "std::string EditorIdOf"), "0xE8") &&
+			Has(plugin, "sample kw=%d kwVia=%c part=%d partVia=%c maker=%s") &&
+			Has(plugin, "if (!g_probeDebug.load()) return;") &&
+			Has(plugin, "A recipe-filter keyword whose editor id names"),
+		"editor ids fall back to the asserted keyword and ship-part fields, a fault releases the form-array lock, and Probe=1 logs one sample");
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	Expect(Has(FunctionBody(hub, "adapt"), "var want:Object = this.wantVis;") &&
+			!Has(FunctionBody(hub, "adapt"), "var want:Object = {};"),
+		"adapt reuses one visibility object instead of allocating one each frame");
+	Expect(Has(FunctionBody(browser, "tick", "internal"), "this.listMoved(list)") &&
+			!Has(FunctionBody(browser, "tick", "internal"), "nativeSig") &&
+			Has(FunctionBody(browser, "listMoved"), "var head:Number = Number(param1.GetDataForEntry(0).uFormID);"),
+		"the open-list check compares endpoint form ids and does not build a signature string");
 }
 
 // v7 item 3: the stats bar's titles and values are larger and both centered.
