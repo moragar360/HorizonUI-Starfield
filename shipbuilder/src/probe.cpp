@@ -7,20 +7,25 @@
 // Why the plugin feeds input: in-game logs (p5) showed the window procedure saw every click
 //    over Horizon panels while Scaleform raised no mouse event for them, so no Horizon
 //    control could be clicked. The movie now hit-tests the fed pointer itself.
-// Threads: the window procedure runs on the window thread; Scaleform calls run from the
-//    movie's AdvanceFrame hook on the thread that advanced that movie; the permanent task is
-//    a BSJobs worker that flushes the log, writes files and keeps the hook installed.
+// Threads: the window procedure runs on the window thread. Scaleform calls run only when
+//    the movie calls hsbDll, or when a coalesced drive message is delivered on that same
+//    thread. There is no per-frame movie poll. The permanent task is a BSJobs worker that
+//    flushes the log, writes files and keeps the window hook installed. It never calls
+//    Scaleform and never opens a file itself.
 // Logging: counts, ids and tokens only. No key names, typed characters, file contents or
 //    pill names are logged.
 // Inputs: SFSE load, SpaceshipEditorMenu open and close events, the game window's messages,
-//    and what the movie hands over (log, STATE, HOT and SET lines; file requests).
+//    and what the movie hands over (log, STATE, HOT and SET lines; file requests; the
+//    ready ping). The module index is read once per visit from the game's forms and freed
+//    on close. It never writes a form.
 // Outputs: the movie calls listed at DriveMovie, the user ini, the builder's pill and scheme
 //    files, and the log. Dependencies: CommonLibSF (SFSE), Win32, and the hsb_*.h headers.
-// Author: Moragar. Last modified: 2026-11-08.
+// Author: Moragar. Last modified: 2026-12-02.
 
 #include "hsb_guard.h"
 #include "hsb_arrange.h"
 #include "hsb_files.h"
+#include "hsb_index.h"
 #include "hsb_input.h"
 #include "hsb_profile.h"
 #include "hsb_settings.h"
@@ -41,6 +46,7 @@
 #include <exception>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -68,21 +74,22 @@ std::atomic<bool> g_hooked{ false };
 std::atomic<std::uintptr_t> g_prev{ 0 };
 std::atomic<HWND> g_hwnd{ nullptr };
 std::atomic<bool> g_hudTried{ false };
-std::atomic<bool> g_hudPending{ false };
 std::atomic<bool> g_sinkReady{ false };
 std::atomic<int> g_winOp{ 0 };
-std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_shipRoot{ nullptr };
-std::atomic<bool> g_advanceHooked{ false };
-std::atomic<std::uint64_t> g_lastPoll{ 0 };
 std::atomic<bool> g_resetForms{ false };
-std::atomic<bool> g_pingDone{ false };
-std::atomic<int> g_pingTries{ 0 };
-std::atomic<bool> g_inShipPoll{ false };
+std::atomic<bool> g_inDrive{ false };
+std::atomic<std::uint32_t> g_movieTid{ 0 };
+std::atomic<bool> g_drivePosted{ false };
+std::atomic<bool> g_crossLogged{ false };
+std::atomic<bool> g_indexPending{ false };
+std::atomic<bool> g_indexBuilt{ false };
+std::atomic<bool> g_callbackNoted{ false };
+std::atomic<bool> g_callbackFailed{ false };
 // One native file write at a time (NativeWrite), and one job tick at a time.
 std::atomic<bool> g_inNativeWrite{ false };
 std::atomic<bool> g_inJobTick{ false };
-// Set when a frame's feed or the movie asked for a synchronous log write (FeedWantsSync,
-// SYNC lines); PollShipOnAdvance writes the log once that frame's lines are in.
+// Set when a feed or the movie asked for a synchronous log write (FeedWantsSync,
+// SYNC lines). OnMovieCall writes the log once those lines are in.
 std::atomic<bool> g_syncAfter{ false };
 std::mutex g_flushMu;
 std::atomic<bool> g_mapped{ false };
@@ -94,6 +101,8 @@ std::atomic<bool> g_writeIni{ false };
 std::atomic<bool> g_needApply{ false };
 std::atomic<bool> g_debugSent{ false };
 std::atomic<unsigned> g_invokeMiss{ 0 };
+std::mutex g_indexMu;
+std::string g_index;
 
 // The movie generation that speaks protocol 0.2 (hsbFeed, hsbFiles, STATE, HOT, SET).
 constexpr int kMovieGen = 2;
@@ -103,7 +112,7 @@ std::mutex g_inMu;
 hsb::InputState g_in;
 hsb::HotArea g_hot;
 
-// Tokens for hsbFeed. Window thread pushes, movie thread drains every advance.
+// Tokens for hsbFeed. The window thread pushes. The movie thread drains when it is driven.
 constexpr std::size_t kFeedCap = 256;
 std::mutex g_feedMu;
 std::deque<std::string> g_feed;
@@ -146,12 +155,10 @@ std::mutex g_fileMu;
 std::deque<std::string> g_fileReq;
 std::deque<std::string> g_fileRep;
 
-using AdvanceFn = void (*)(RE::Scaleform::GFx::ASMovieRootBase*, bool);
-std::atomic<AdvanceFn> g_origAdvance{ nullptr };
-
 int g_formCount = 0;
 bool g_formCapped = false;
 UINT g_pingMsg = 0;
+UINT g_driveMsg = 0;
 constexpr int kWinInstall = 1;
 constexpr int kWinRemove = 2;
 constexpr int kWinConfirm = 3;
@@ -161,7 +168,6 @@ std::atomic<std::uint32_t> g_pingSerial{ 0 };
 std::atomic<std::uint32_t> g_pingPosted{ 0 };
 std::atomic<std::uint32_t> g_pingSeen{ 0 };
 std::atomic<std::uintptr_t> g_msgHook{ 0 };
-std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_hudRoot{ nullptr };
 
 constexpr const char* kHudText =
 	"Horizon Ship Builder probe: this line is only a test. Nothing was changed.";
@@ -286,19 +292,35 @@ void ToStage(HWND hwnd, int cx, int cy, const hsb::InputState& in, int& sx, int&
 	hsb::ClientToStage(cx, cy, cw, ch, in.view, sx, sy);
 }
 
+// Purpose: wake the window thread once so it can deliver queued input, file replies
+//    and settings. One posted message covers every change until it runs. Nothing is
+//    posted before the movie has called in, and this is not a frame poll.
+void AskDrive()
+{
+	if (g_movieTid.load() == 0) return;
+	HWND hwnd = g_hwnd.load();
+	if (!hwnd || g_driveMsg == 0) return;
+	if (g_drivePosted.exchange(true)) return;
+	if (!PostMessageW(hwnd, g_driveMsg, 0, 0)) g_drivePosted.store(false);
+}
+
 // Consecutive moves collapse into the newest one, so a fast mouse never fills the queue.
 void Feed(std::string token, bool move)
 {
-	std::lock_guard lock(g_feedMu);
-	if (move && !g_feed.empty() && g_feed.back().rfind("M M ", 0) == 0) {
-		g_feed.back() = std::move(token);
-		return;
+	bool changed = false;
+	{
+		std::lock_guard lock(g_feedMu);
+		if (move && !g_feed.empty() && g_feed.back().rfind("M M ", 0) == 0) {
+			g_feed.back() = std::move(token);
+			changed = true;
+		} else if (g_feed.size() >= kFeedCap) {
+			g_cDropped.fetch_add(1);
+		} else {
+			g_feed.push_back(std::move(token));
+			changed = true;
+		}
 	}
-	if (g_feed.size() >= kFeedCap) {
-		g_cDropped.fetch_add(1);
-		return;
-	}
-	g_feed.push_back(std::move(token));
+	if (changed) AskDrive();
 }
 
 std::string TakeFeed()
@@ -551,6 +573,8 @@ bool HandleBuilderInput(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 	}
 }
 
+void DriveFromInput();
+
 LRESULT CALLBACK ProbeWnd(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
 	auto chain = reinterpret_cast<WNDPROC>(g_prev.load());
@@ -562,6 +586,7 @@ LRESULT CALLBACK ProbeWnd(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 		g_pingHits.fetch_add(1);
 		g_pingSeen.store(static_cast<std::uint32_t>(wp));
 	}
+	if (g_driveMsg != 0 && msg == g_driveMsg) DriveFromInput();
 	const unsigned rawGen = g_rawResetGen.load();
 	if (rawGen != g_rawSeenGen) {
 		g_rawSeenGen = rawGen;
@@ -906,7 +931,7 @@ void NoteWindowMap(RE::IMenu* menu)
 	Fact("map", buf);
 }
 
-// A splice that lacks a method would fail every frame, so each method's failure is logged
+// A splice that lacks a method fails the drive that uses it, so each method's failure is logged
 // once per visit (missBit is that method's bit in g_invokeMiss).
 void InvokeText(RE::IMenu* menu, const char* name, unsigned missBit, const std::string& text)
 {
@@ -932,12 +957,27 @@ std::string TakeReplies()
 	return out;
 }
 
-// Purpose: hand the movie what the plugin collected since the last frame.
-// Inputs: the open menu. Outputs: hsbApply (settings), hsbSetDebug, hsbFeed (input tokens),
-//    hsbSaved (ini write result), hsbFiles (file replies). Runs on the movie's thread.
+// Purpose: hand the movie what the plugin collected since the last drive.
+// Inputs: the open menu. Outputs: hsbIndex (once per visit), hsbApply (settings),
+//    hsbSetDebug, hsbFeed (input tokens), hsbSaved (ini write result), hsbFiles (file replies).
+//    Runs on the thread that asked for the drive. A nested call, from the movie calling
+//    back into hsbDll while one of these invokes is running, does nothing.
 void DriveMovie(RE::IMenu* menu)
 {
 	if (!menu) return;
+	if (g_inDrive.exchange(true)) return;
+	struct Clear
+	{
+		~Clear() { g_inDrive.store(false); }
+	} clear;
+	if (g_indexPending.exchange(false)) {
+		std::string blob;
+		{
+			std::lock_guard lock(g_indexMu);
+			blob = g_index;
+		}
+		InvokeText(menu, "hsbIndex", 8u, blob);
+	}
 	if (g_applyPending.exchange(false)) {
 		std::string blob;
 		{
@@ -993,86 +1033,6 @@ void QueueFileRequests(const std::string& blob)
 	if (refused > 0) Fact("files", "queue full refused=" + std::to_string(refused));
 }
 
-// Purpose: one poll of the builder movie. HsbAdvance runs it from the movie's AdvanceFrame,
-//    so every Scaleform call happens on the thread that advances the movie.
-// Inputs: none; reads the open SpaceshipEditorMenu. Outputs: until the movie answers, the
-//    hsbProbePing handshake (only a 0.2 movie gets fed input); then DriveMovie's calls, the
-//    movie's log lines (NoteMovieLine) and its file requests (QueueFileRequests).
-// Dependencies: RE::UI, DriveMovie, NoteMovieLine, QueueFileRequests. g_inShipPoll refuses
-//    re-entry.
-void PollShipOnAdvance()
-{
-	if (g_inShipPoll.exchange(true)) return;
-	struct Clear
-	{
-		~Clear() { g_inShipPoll.store(false); }
-	} clear;
-	if (g_resetForms.exchange(false)) {
-		g_formCount = 0;
-		g_formCapped = false;
-	}
-	auto* ui = RE::UI::GetSingleton();
-	if (!ui) return;
-	auto menu = ui->GetMenu(hsb::kMenuName);
-	const bool open = ui->IsMenuOpen(hsb::kMenuName);
-	if (!g_pingDone.load()) {
-		char head[192];
-		snprintf(head, sizeof(head), "menu=%s isOpen=%d menuPtr=%d menuObj=%d movie=%d",
-			hsb::kMenuName, open ? 1 : 0, static_cast<bool>(menu) ? 1 : 0,
-			menu && menu->menuObj.IsObject() ? 1 : 0,
-			menu && menu->uiMovie ? 1 : 0);
-		Fact("F19", head);
-	}
-	if (!menu) return;
-	if (!g_pingDone.load()) {
-		bool invoked = false;
-		std::string ping;
-		if (menu->menuObj.IsObject()) {
-			RE::Scaleform::GFx::Value result;
-			invoked = menu->menuObj.Invoke("hsbProbePing", &result);
-			ping = InvokeString(result);
-		}
-		if (!invoked && menu->uiMovie && menu->uiMovie->asMovieRoot) {
-			RE::Scaleform::GFx::Value result;
-			invoked = menu->uiMovie->asMovieRoot->Invoke("root.hsbProbePing", &result, nullptr, 0);
-			ping = InvokeString(result);
-		}
-		Fact("F19", std::string(invoked ? "invoke=1" : "invoke=0") + " ping=" + hsb::SanitizeFact(ping));
-		// Only a 0.2 movie takes fed input. Any other movie keeps the game's own input.
-		if (invoked && ping.rfind("0.2", 0) == 0) g_movieGen.store(kMovieGen);
-		if (invoked && !ping.empty()) g_pingDone.store(true);
-		else if (g_pingTries.fetch_add(1) > 40) {
-			g_pingDone.store(true);
-			Fact("F19", "invoke still false after retries");
-		}
-	}
-	if (!menu->menuObj.IsObject()) return;
-	if (!g_mapped.exchange(true)) NoteWindowMap(menu.get());
-	if (g_movieGen.load() == kMovieGen) DriveMovie(menu.get());
-	RE::Scaleform::GFx::Value lines;
-	if (menu->menuObj.Invoke("hsbTakeLines", &lines)) {
-		const std::string blob = InvokeString(lines);
-		std::size_t at = 0;
-		while (at < blob.size()) {
-			const auto next = blob.find('\n', at);
-			std::string raw = blob.substr(at, next == std::string::npos ? std::string::npos : next - at);
-			at = next == std::string::npos ? blob.size() : next + 1;
-			if (!raw.empty() && raw.back() == '\r') raw.pop_back();
-			const std::string clean = hsb::SanitizeFact(raw);
-			if (!clean.empty()) NoteMovieLine(raw, clean);
-		}
-	}
-	// A sync point this frame: the lines the movie wrote for it reach the disk now, not on the
-	// next job tick.
-	if (g_syncAfter.exchange(false)) FlushLog();
-	if (g_movieGen.load() != kMovieGen) return;
-	RE::Scaleform::GFx::Value files;
-	if (menu->menuObj.Invoke("hsbTakeFiles", &files)) {
-		const std::string blob = InvokeString(files);
-		if (!blob.empty()) QueueFileRequests(blob);
-	}
-}
-
 RE::BSTEventSource<RE::ShowHUDMessageEvent>* HudSource(int* fault)
 {
 	__try {
@@ -1116,91 +1076,370 @@ void TryHudOnce(const char* which)
 	Fact("F31", buf);
 }
 
-void NoteHudRoot()
+void DropIndex()
 {
-	if (g_hudRoot.load()) return;
+	std::lock_guard lock(g_indexMu);
+	g_index.clear();
+	g_index.shrink_to_fit();
+	g_indexPending.store(false);
+}
+
+void ClearIndex()
+{
+	DropIndex();
+	g_indexBuilt.store(false);
+	g_movieTid.store(0);
+	g_crossLogged.store(false);
+	g_callbackNoted.store(false);
+	g_callbackFailed.store(false);
+	g_drivePosted.store(false);
+}
+
+std::string EditorIdOf(RE::TESForm* form)
+{
+	if (!form) return {};
+	const char* text = form->GetFormEditorID();
+	if (!text || !text[0]) return {};
+	std::string out;
+	out.reserve(64);
+	for (std::size_t i = 0; text[i] != '\0' && i < 128; ++i) out.push_back(text[i]);
+	return out;
+}
+
+struct IndexResult
+{
+	int cats;
+	int parts;
+	int makers;
+};
+
+// Purpose: build the read-only module index once per visit.
+// Inputs: the game's loaded forms. ShipModuleRecipeCategories supplies category
+//    keywords in menu order. WorkbenchShipBuildingKeyword selects ship recipes.
+//    Each recipe's filter keyword that is also on that list is its category.
+//    The manufacturer comes from the created object's editor id, then the
+//    recipe's, then the category keyword's.
+// Outputs: a cached payload in g_index, and counts in result. False when the
+//    lookup cannot be done; the movie then keeps its previous category walk.
+// Dependencies: CommonLibSF. This function only reads. It never adds a keyword
+//    and never changes a form list, so another mod's categories pass through.
+bool BuildShipIndex(IndexResult* result)
+{
+	result->cats = 0;
+	result->parts = 0;
+	result->makers = 0;
+	if (RE::ID::TESForm::LookupByEditorID.offset() == 0) return false;
+	if (RE::ID::TESDataHandler::Singleton.offset() == 0) return false;
+	auto* data = RE::TESDataHandler::GetSingleton();
+	if (!data) return false;
+
+	const RE::BSFixedString listName(hsb::kRecipeListEditorId);
+	const RE::BSFixedString benchName(hsb::kWorkbenchEditorId);
+	auto* list = RE::TESForm::LookupByEditorID<RE::BGSListForm>(listName);
+	auto* bench = RE::TESForm::LookupByEditorID<RE::BGSKeyword>(benchName);
+	if (!list || !bench) return false;
+	const auto benchId = bench->GetFormID();
+
+	std::vector<hsb::IndexCategory> cats;
+	const auto listed = list->arrayOfForms.size();
+	cats.reserve(listed < hsb::kIndexCatCap ? listed : hsb::kIndexCatCap);
+	for (std::uint32_t i = 0; i < listed && cats.size() < hsb::kIndexCatCap; ++i) {
+		auto* form = list->arrayOfForms[i];
+		if (!form || form->GetFormType() != RE::FormType::kKYWD) continue;
+		auto editor = EditorIdOf(form);
+		if (editor.empty()) continue;
+		hsb::IndexCategory cat;
+		cat.formId = form->GetFormID();
+		cat.editorId = std::move(editor);
+		cat.name = hsb::CategoryLabel(cat.editorId);
+		cat.count = 0;
+		cats.push_back(std::move(cat));
+	}
+	if (cats.empty()) return false;
+
+	std::vector<RE::TESForm*> recipes;
+	{
+		auto& slot = data->formArrays[static_cast<std::size_t>(RE::FormType::kCOBJ)];
+		RE::BSAutoReadLock guard(slot.lock);
+		const auto n = slot.formArray.size();
+		const std::size_t cap = n < 32768 ? static_cast<std::size_t>(n) : 32768;
+		recipes.reserve(cap);
+		for (std::uint32_t i = 0; i < n && recipes.size() < cap; ++i) {
+			if (auto* form = slot.formArray[i].get()) recipes.push_back(form);
+		}
+	}
+
+	std::vector<hsb::IndexPart> parts;
+	std::unordered_map<std::uint32_t, std::size_t> partAt;
+	std::vector<std::string> makers;
+	auto addPart = [&](std::uint32_t formId, const std::string& maker, std::uint32_t categoryId, bool overwrite) {
+		if (formId == 0 || maker.empty()) return;
+		const auto found = partAt.find(formId);
+		if (found != partAt.end()) {
+			if (overwrite) parts[found->second].maker = maker;
+			return;
+		}
+		if (parts.size() >= hsb::kIndexPartCap) return;
+		partAt.emplace(formId, parts.size());
+		parts.push_back(hsb::IndexPart{ formId, maker, categoryId });
+		bool seen = false;
+		for (const auto& have : makers) {
+			if (have == maker) {
+				seen = true;
+				break;
+			}
+		}
+		if (!seen && makers.size() < 64) makers.push_back(maker);
+	};
+
+	for (auto* form : recipes) {
+		if (!form || form->GetFormType() != RE::FormType::kCOBJ) continue;
+		auto* recipe = form->As<RE::BGSConstructibleObject>();
+		if (!recipe || !recipe->benchKeyword || recipe->benchKeyword->GetFormID() != benchId) continue;
+		int slot = -1;
+		for (auto* keyword : recipe->recipeFilters) {
+			if (!keyword) continue;
+			const auto id = keyword->GetFormID();
+			for (int i = 0; i < static_cast<int>(cats.size()); ++i) {
+				if (cats[i].formId == id) {
+					slot = i;
+					break;
+				}
+			}
+			if (slot >= 0) break;
+		}
+		if (slot < 0) continue;
+		if (cats[slot].count < 1000000) ++cats[slot].count;
+
+		const auto recipeEditor = EditorIdOf(form);
+		const auto categoryEditor = cats[slot].editorId;
+		RE::TESForm* created = recipe->createdObject;
+		std::string createdEditor;
+		std::vector<std::pair<std::uint32_t, std::string>> children;
+		if (created) {
+			createdEditor = EditorIdOf(created);
+			if (created->GetFormType() == RE::FormType::kFLST) {
+				if (auto* variants = created->As<RE::BGSListForm>()) {
+					const auto n = variants->arrayOfForms.size();
+					for (std::uint32_t i = 0; i < n && children.size() < 64; ++i) {
+						auto* child = variants->arrayOfForms[i];
+						if (!child) continue;
+						children.emplace_back(child->GetFormID(), EditorIdOf(child));
+					}
+				}
+			}
+		}
+		auto maker = hsb::MakerFromEditors({ createdEditor, recipeEditor, categoryEditor });
+		if (maker.empty()) {
+			for (const auto& child : children) {
+				maker = hsb::MakerOf(child.second);
+				if (!maker.empty()) break;
+			}
+		}
+		const auto categoryId = cats[slot].formId;
+		addPart(form->GetFormID(), maker, categoryId, false);
+		if (created) addPart(created->GetFormID(), maker, categoryId, true);
+		for (const auto& child : children) {
+			auto childMaker = hsb::MakerOf(child.second);
+			if (childMaker.empty()) childMaker = maker;
+			addPart(child.first, childMaker, categoryId, true);
+		}
+	}
+
+	std::vector<hsb::IndexCategory> kept;
+	kept.reserve(cats.size());
+	for (auto& cat : cats) {
+		if (cat.count > 0) kept.push_back(std::move(cat));
+	}
+	const std::string payload = hsb::FormatIndex(kept, parts);
+	if (payload.empty()) return false;
+	{
+		std::lock_guard lock(g_indexMu);
+		g_index = payload;
+	}
+	result->cats = static_cast<int>(kept.size());
+	result->parts = static_cast<int>(parts.size());
+	result->makers = static_cast<int>(makers.size());
+	return true;
+}
+
+int CallBuildIndex(IndexResult* result)
+{
+	__try {
+		return BuildShipIndex(result) ? 1 : 0;
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		return -1;
+	}
+}
+
+void EnsureIndex()
+{
+	if (g_indexBuilt.exchange(true)) return;
+	if (!g_menuOpen.load()) {
+		g_indexBuilt.store(false);
+		return;
+	}
+	try {
+		IndexResult result{};
+		const int code = CallBuildIndex(&result);
+		if (code != 1 || !g_menuOpen.load()) {
+			DropIndex();
+			Fact("index", code < 0 ? "fault" : "unavailable");
+			return;
+		}
+		g_indexPending.store(true);
+		char buf[96];
+		snprintf(buf, sizeof(buf), "cats=%d parts=%d makers=%d", result.cats, result.parts, result.makers);
+		Fact("index", buf);
+	} catch (const std::exception& err) {
+		DropIndex();
+		NoteFault("index", err.what());
+	} catch (...) {
+		DropIndex();
+		NoteFault("index", nullptr);
+	}
+}
+
+void DriveFromMovie()
+{
+	auto* ui = RE::UI::GetSingleton();
+	if (!ui || !ui->IsMenuOpen(hsb::kMenuName)) return;
+	auto menu = ui->GetMenu(hsb::kMenuName);
+	if (!menu) return;
+	if (!g_mapped.exchange(true)) NoteWindowMap(menu.get());
+	DriveMovie(menu.get());
+}
+
+// Purpose: the movie's hsbDll callback. lines and files are taken from the
+//    arguments. ready and drive then hand back settings, input and file replies.
+// Inputs: kind (lines, files, ready, drive) and the movie's text. Outputs: the
+//    log, the file queue, and DriveMovie's calls. A ready or drive body that
+//    starts with 0.2 is the only movie that gets fed input.
+void OnMovieCall(const std::string& kind, const std::string& body)
+{
+	if (kind == "lines") {
+		std::size_t at = 0;
+		while (at < body.size()) {
+			const auto next = body.find('\n', at);
+			std::string raw = body.substr(at, next == std::string::npos ? std::string::npos : next - at);
+			at = next == std::string::npos ? body.size() : next + 1;
+			if (!raw.empty() && raw.back() == '\r') raw.pop_back();
+			const std::string clean = hsb::SanitizeFact(raw);
+			if (!clean.empty()) NoteMovieLine(raw, clean);
+		}
+		if (g_syncAfter.exchange(false)) FlushLog();
+		return;
+	}
+	if (kind == "files") {
+		QueueFileRequests(body);
+		return;
+	}
+	if (kind != "ready" && kind != "drive") return;
+	if (g_movieGen.load() != kMovieGen) {
+		const bool invoked = kind == "ready" || kind == "drive";
+		const std::string& ping = body;
+		if (invoked && ping.rfind("0.2", 0) == 0) g_movieGen.store(kMovieGen);
+		if (g_movieGen.load() == kMovieGen)
+			Fact("F19", std::string("invoke=1 ping=") + hsb::SanitizeFact(ping));
+	}
+	if (g_movieGen.load() == kMovieGen) EnsureIndex();
+	DriveFromMovie();
+}
+
+class MovieCall : public RE::Scaleform::GFx::FunctionHandler
+{
+public:
+	void Call(const Params& params) override
+	{
+		if (g_movieTid.load() == 0) g_movieTid.store(GetCurrentThreadId());
+		try {
+			std::string kind;
+			std::string text;
+			if (params.argCount > 0 && params.args && params.args[0].IsString() && params.args[0].GetString())
+				kind = params.args[0].GetString();
+			if (params.argCount > 1 && params.args && params.args[1].IsString() && params.args[1].GetString())
+				text = params.args[1].GetString();
+			OnMovieCall(kind, text);
+		} catch (const std::exception& err) {
+			NoteFault("movie", err.what());
+		} catch (...) {
+			NoteFault("movie", nullptr);
+		}
+	}
+};
+
+RE::Scaleform::GFx::FunctionHandler* MovieHandler()
+{
+	static MovieCall* handler = nullptr;
+	if (!handler) {
+		handler = new MovieCall();
+		handler->AddRef();
+	}
+	return handler;
+}
+
+bool InstallDllCallback(RE::IMenu* menu)
+{
+	if (!menu || !menu->menuObj.IsObject() || !menu->uiMovie || !menu->uiMovie->asMovieRoot) return false;
+	auto* root = menu->uiMovie->asMovieRoot.get();
+	if (!root) return false;
+	RE::Scaleform::GFx::Value fn;
+	root->CreateFunction(&fn, MovieHandler(), nullptr);
+	if (fn.IsUndefined()) return false;
+	return menu->menuObj.SetMember("hsbDll", fn);
+}
+
+int CallInstall(RE::IMenu* menu)
+{
+	__try {
+		return InstallDllCallback(menu) ? 1 : 0;
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		return -1;
+	}
+}
+
+void TryInstallCallback()
+{
 	auto* ui = RE::UI::GetSingleton();
 	if (!ui) return;
-	auto menu = ui->GetMenu("HUDMenu");
-	if (menu && menu->uiMovie && menu->uiMovie->asMovieRoot)
-		g_hudRoot.store(menu->uiMovie->asMovieRoot.get());
-}
-
-// The one test line posts from the ship builder movie's AdvanceFrame when
-// that movie advances after it closes. HUDMenu's AdvanceFrame is the
-// fallback when the ship movie is not the one advancing.
-void MaybeHudOnThisAdvance(RE::Scaleform::GFx::ASMovieRootBase* self)
-{
-	if (!g_hudPending.load() || !self) return;
-	NoteHudRoot();
-	const bool onShip = self == g_shipRoot.load() && !g_menuOpen.load();
-	const bool onHud = g_hudRoot.load() && self == g_hudRoot.load();
-	if (!onShip && !onHud) return;
-	if (!g_probeDebug.load()) {
-		g_hudPending.store(false);
+	auto menu = ui->GetMenu(hsb::kMenuName);
+	if (!menu) return;
+	const int ok = CallInstall(menu.get());
+	if (ok != 1) {
+		if (!g_callbackFailed.exchange(true)) Fact("movie", "callback failed");
 		return;
 	}
-	if (!g_hudPending.exchange(false)) return;
-	TryHudOnce(onShip ? "ship-advance" : "hud-advance");
+	if (!g_callbackNoted.exchange(true)) Fact("movie", "callback installed");
 }
 
-// Purpose: the AdvanceFrame hook. Runs the game's original first, then, while the builder
-//    is open and this is its movie, polls it: every frame for a 0.2 movie, otherwise at the
-//    probe's poll interval. MaybeHudOnThisAdvance posts the debug HUD line ([Debug] Probe=1).
-// Inputs: the advancing movie root and the game's flag. Outputs: none.
-// Dependencies: g_origAdvance (InstallAdvanceHook), PollShipOnAdvance. A C++ exception from
-//    the poll is logged (F19) and dropped so the game's frame always completes.
-void HsbAdvance(RE::Scaleform::GFx::ASMovieRootBase* self, bool next)
+void DriveFromInput()
 {
-	const auto orig = g_origAdvance.load();
-	if (orig && orig != &HsbAdvance) orig(self, next);
-	MaybeHudOnThisAdvance(self);
-	auto* ship = g_shipRoot.load();
-	if (!self || !ship || self != ship || !g_menuOpen.load()) return;
-	const auto now = GetTickCount64();
-	const auto last = g_lastPoll.load();
-	if (g_movieGen.load() != kMovieGen && !hsb::ProbePollDue(now, last)) return;
-	g_lastPoll.store(now);
-	try { PollShipOnAdvance(); } catch (...) {
-		Fact("F19", "movie poll faulted");
-	}
-}
-
-// Purpose: chain HsbAdvance into the movie root's AdvanceFrame (vtable slot 2), once.
-// Inputs: the builder movie's root. Outputs: g_shipRoot always; g_origAdvance and
-//    g_advanceHooked when the slot is written. A slot that already holds HsbAdvance counts as
-//    hooked. Dependencies: REL::WriteSafeData. Every movie root of that class shares the
-//    vtable, so HsbAdvance checks which root is advancing before it polls.
-void InstallAdvanceHook(RE::Scaleform::GFx::ASMovieRootBase* root)
-{
-	if (!root) return;
-	g_shipRoot.store(root);
-	if (g_advanceHooked.load()) return;
-	void** vtbl = *reinterpret_cast<void***>(root);
-	if (!vtbl) return;
-	auto* orig = reinterpret_cast<AdvanceFn>(vtbl[2]);
-	if (!orig || orig == &HsbAdvance) {
-		g_advanceHooked.store(orig == &HsbAdvance);
+	g_drivePosted.store(false);
+	const auto tid = g_movieTid.load();
+	if (tid == 0 || !g_menuOpen.load()) return;
+	if (tid != GetCurrentThreadId()) {
+		if (!g_crossLogged.exchange(true)) Fact("drive", "thread match=0");
 		return;
 	}
-	g_origAdvance.store(orig);
-	const auto addr = reinterpret_cast<std::uintptr_t>(&vtbl[2]);
-	if (!REL::WriteSafeData(addr, reinterpret_cast<std::uintptr_t>(&HsbAdvance))) {
-		Fact("F19", "AdvanceFrame hook failed");
-		return;
+	if (!g_crossLogged.exchange(true)) Fact("drive", "thread match=1");
+	try {
+		DriveFromMovie();
+	} catch (const std::exception& err) {
+		NoteFault("drive", err.what());
+	} catch (...) {
+		NoteFault("drive", nullptr);
 	}
-	g_advanceHooked.store(true);
-	Fact("F19", "AdvanceFrame hook chained");
 }
 
 class MenuSink : public RE::BSTEventSink<RE::MenuOpenCloseEvent>
 {
 public:
 	// Purpose: track SpaceshipEditorMenu opening and closing. Inputs: the menu event.
-	// Outputs: on open, a fresh visit: input, file queues, handshake and poll state reset, and
+	// Outputs: on open, a fresh visit: input, file queues and the module index reset, and
 	//    the settings rebuilt on the next job tick (g_needApply). On close, the visit's input
-	//    counts are logged and the debug HUD line is armed. Other sinks always see the event.
-	// Dependencies: ResetInput, CountsNow, g_fileMu.
+	//    counts are logged, the index is freed, and the debug HUD line posts when Probe=1.
+	//    Other sinks always see the event.
+	// Dependencies: ResetInput, ClearIndex, CountsNow, TryHudOnce, g_fileMu.
 	RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent& event, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override
 	{
 		if (event.menuName == hsb::kMenuName) {
@@ -1215,9 +1454,7 @@ public:
 					g_fileReq.clear();
 					g_fileRep.clear();
 				}
-				g_pingDone.store(false);
-				g_pingTries.store(0);
-				g_lastPoll.store(0);
+				ClearIndex();
 				g_resetForms.store(true);
 				g_removeSettled.store(false);
 				g_mapped.store(false);
@@ -1227,9 +1464,11 @@ public:
 				Fact("F19", "builder opened");
 				Fact("F37", GetModuleHandleA("HorizonUI.dll") ? "HorizonUI.dll is loaded" : "HorizonUI.dll is not loaded");
 				LogCursor("open");
+				TryInstallCallback();
 			} else {
 				Fact("F19", "builder closed");
-				g_hudPending.store(true);
+				ClearIndex();
+				if (g_probeDebug.load()) TryHudOnce("menu-close");
 			}
 			Fact("F19", event.opening ? "closeEvent opening=1" : "closeEvent opening=0");
 		}
@@ -1252,8 +1491,6 @@ void OnMenuMovie(RE::IMenu* menu)
 {
 	if (!menu) return;
 	EnsureSink();
-	if (menu->menuName == "HUDMenu" && menu->uiMovie && menu->uiMovie->asMovieRoot)
-		g_hudRoot.store(menu->uiMovie->asMovieRoot.get());
 	const char* raw = menu->menuName.c_str();
 	const std::string name = raw ? raw : "";
 	if (name.find("Ship") == std::string::npos && name.find("Space") == std::string::npos &&
@@ -1261,8 +1498,7 @@ void OnMenuMovie(RE::IMenu* menu)
 		return;
 	}
 	Fact("F19", "movie created " + name);
-	if (menu->menuName == hsb::kMenuName && menu->uiMovie && menu->uiMovie->asMovieRoot)
-		InstallAdvanceHook(menu->uiMovie->asMovieRoot.get());
+	if (menu->menuName == hsb::kMenuName) TryInstallCallback();
 }
 
 void PostProbePing(HWND hwnd)
@@ -1520,14 +1756,15 @@ std::string RunFileRequest(const std::string& line)
 // Purpose: run up to kFileJobsPerTick queued file requests on the job thread.
 // Inputs: g_fileReq (QueueFileRequests). Outputs: reply lines in g_fileRep, which DriveMovie
 //    hands to the movie through hsbFiles. Dependencies: RunFileRequest; g_fileMu guards both
-//    queues.
+//    queues. A reply asks the window thread to deliver it. This function does not call Scaleform.
 void RunFileJobs()
 {
+	bool queued = false;
 	for (int i = 0; i < kFileJobsPerTick; ++i) {
 		std::string line;
 		{
 			std::lock_guard lock(g_fileMu);
-			if (g_fileReq.empty()) return;
+			if (g_fileReq.empty()) break;
 			line = std::move(g_fileReq.front());
 			g_fileReq.pop_front();
 		}
@@ -1535,7 +1772,9 @@ void RunFileJobs()
 		if (reply.empty()) continue;
 		std::lock_guard lock(g_fileMu);
 		g_fileRep.push_back(std::move(reply));
+		queued = true;
 	}
+	if (queued) AskDrive();
 }
 
 std::wstring GameDataBuilderDir()
@@ -1651,6 +1890,7 @@ void BuildApply()
 		g_apply = blob;
 	}
 	g_applyPending.store(true);
+	AskDrive();
 }
 
 // Settings that could not be written go back in the queue for the next SET END.
@@ -1679,6 +1919,11 @@ void IniFaultCleanup(std::vector<hsb::Setting>& updates) noexcept
 //    NativeWrite (one write at a time; a refused merge waits for the next tick).
 void WriteIniNow()
 {
+	// The movie hears the result on the next drive, including every early return.
+	struct DriveAfter
+	{
+		~DriveAfter() { AskDrive(); }
+	} driveAfter;
 	// Declared outside the try, so a throw after the swap puts the batch back in the queue.
 	std::vector<hsb::Setting> updates;
 	try {
@@ -1736,7 +1981,7 @@ void WriteIniNow()
 //    rebuilds the settings when a visit starts, merges a pending ini save and runs file jobs.
 //    While the builder is open it keeps the window hook installed: a posted ping that never
 //    reaches the hook makes the window thread confirm or reinstall it. After close it removes
-//    the hook. Inputs: the flags the menu sink and the movie poll set. Outputs: none.
+//    the hook. Inputs: the flags the menu sink and the movie callback set. Outputs: none.
 // Dependencies: FlushLog, BuildApply, WriteIniNow, RunFileJobs, RunOnWindowThread. The tick
 //    makes no Scaleform call and opens no file itself (the logic test checks its body), and
 //    a tick that starts while another still runs returns at once.
@@ -1791,6 +2036,7 @@ void JobTick()
 bool Boot()
 {
 	g_pingMsg = RegisterWindowMessageW(L"HorizonShipBuilder.ProbePing");
+	g_driveMsg = RegisterWindowMessageW(L"HorizonShipBuilder.Drive");
 	PrepareLog();
 	REX::INFO("HorizonShipBuilder {}", HSB_FILE_VERSION_STR);
 	EnsureSink();

@@ -4,5 +4,5 @@
   <Author>Moragar</Author>
   <Version>0.2.0.0</Version>
   <Website>https://github.com/moragar360/HorizonUI-Starfield</Website>
-  <Description>Replaces the ship builder panels. Installs the builder plugin, both editor movies, and the default settings file. It does not install any HUD files.</Description>
+  <Description>Standalone ship builder module. Installs the builder plugin, both editor movies, and the default settings file into the game folder, and removes those files on uninstall. It does not install any HUD files.</Description>
 </fomod>

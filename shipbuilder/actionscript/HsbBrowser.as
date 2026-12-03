@@ -16,10 +16,12 @@ package
    //    places it through ModulePalette.onListEntrySelected (ShipEditor_SelectedShipPart).
    // Dependencies: the vanilla ModulePalette_mc and its BSScrollingContainer ModuleEntries_mc;
    //    HsbPillModel; HsbKit.
-   // Backend limits shown in the interface: maker and size come from part names; value, mass,
-   //    class and card stats are known only after a part was previewed; categories are learned
-   //    by stepping through them; "on ship" and "hidden by level" have no game data.
-   // Author: Moragar. Last modified: 2026-11-10.
+   // Backend limits shown in the interface: size comes from part names; value, mass,
+   //    class and card stats are known only after a part was previewed. Maker and category
+   //    names come from the plugin's read-only index when that index is available, and fall
+   //    back to the card logo, the bracketed category name and a name prefix otherwise.
+   //    "on ship" and "hidden by level" have no game data.
+   // Author: Moragar. Last modified: 2026-12-02.
    public class HsbBrowser extends HsbBox
    {
       private static const KNOWN_MAKERS:Array = [["Nova Galactic","Nova Galactic"],["Taiyo Astroneering","Taiyo Astroneering"],["Taiyo","Taiyo Astroneering"],["Stroud-Eklund","Stroud-Eklund"],["Stroud","Stroud-Eklund"],["HopeTech","HopeTech"],["Deimos","Deimos"],["Amun Dunn","Amun Dunn"],["Slayton Aerospace","Slayton Aerospace"],["White Dwarf","White Dwarf"],["Protectorate Systems","Protectorate Systems"],["Light Scan","Light Scan"]];
@@ -69,6 +71,8 @@ package
       private var cats:Object;
       private var catIndex:int = -1;
       private var catTotal:int = -1;
+      private var indexOn:Boolean = false;
+      private var makerByForm:Object = {};
       private var seen:Object;
       private var statLabels:Object;
       // Stat ids the game marks bPercentage: cached and compared in percent, shown with "%".
@@ -111,6 +115,8 @@ package
          this.hsb = param2;
          this.rows = [];
          this.cats = {};
+         this.makerByForm = {};
+         this.indexOn = false;
          this.seen = {};
          this.statLabels = {};
          this.statPct = {};
@@ -170,6 +176,17 @@ package
          if(!this.upgrade)
          {
             this.catIndex = int(param1.iCategoryIndex);
+            if(this.indexOn && this.cats[this.catIndex] != null)
+            {
+               var indexedName:String = String(this.cats[this.catIndex].name);
+               if(indexedName.length > 0 && !namesAgree(indexedName, this.tabName))
+               {
+                  this.indexOn = false;
+                  this.cats = {};
+                  this.catTotal = 0;
+                  this.hsb.note("CATEGORIES index mismatch");
+               }
+            }
             var lockedHere:int = 0;
             var q:int = 0;
             while(q < built.length) { if(Boolean(built[q].disabled)) { lockedHere++; } q++; }
@@ -443,6 +460,8 @@ package
       // name (while no two makers share it); the category's bracketed maker ("Bays [DerreTech]",
       // the Ship Builder Categories naming); a known brand prefix; the first word when two or
       // more parts on this tab start with it and it is not a kind of part. Else "Other".
+      // The index names a form before any of those. The learned logo still replaces it for
+      // the one part whose card is open.
       private function assignMakers():void
       {
          var counts:Object = {};
@@ -462,7 +481,8 @@ package
             var r:Object = this.rows[i];
             var name:String = String(r.name);
             var clean:String = this.cleanText(name);
-            var maker:String = this.tabMaker.length > 0 ? this.tabMaker : makerOf(clean);
+            var fromIndex:String = this.makerFromIndex(String(r.id));
+            var maker:String = fromIndex.length > 0 ? fromIndex : (this.tabMaker.length > 0 ? this.tabMaker : makerOf(clean));
             var prefix:String = makerPrefix(clean);
             // The bracketed category maker came first above (the category says so outright),
             // then a known brand prefix; next a repeated first word that is not a kind of part.
@@ -1168,10 +1188,98 @@ package
          this.changeCategory(dir);
       }
 
-      // The game sends one category at a time. Opening the grid steps once around the ring so
-      // every name and count is known; the ring ends where it started.
+      // "Bays" agrees with "Bay", and "Grav Drives" with "Grav Drive". A real disagreement
+      // drops the indexed categories so the grid can learn them from the menu.
+      private static function namesAgree(param1:String, param2:String):Boolean
+      {
+         var x:String = param1 == null ? "" : param1.toLowerCase();
+         var y:String = param2 == null ? "" : param2.toLowerCase();
+         if(x.length == 0 || y.length == 0) { return true; }
+         if(x == y || x.indexOf(y) >= 0 || y.indexOf(x) >= 0) { return true; }
+         var xs:String = x.charAt(x.length - 1) == "s" ? x.substr(0, x.length - 1) : x;
+         var ys:String = y.charAt(y.length - 1) == "s" ? y.substr(0, y.length - 1) : y;
+         return xs == ys;
+      }
+
+      private function makerFromIndex(param1:String):String
+      {
+         if(this.makerByForm == null) { return ""; }
+         var got:* = this.makerByForm[param1];
+         return got != null ? String(got) : "";
+      }
+
+      // Purpose: take the plugin's once-per-open index.
+      // Inputs: C rows (category order and names) and P rows (form id, maker).
+      // Outputs: cats and makerByForm. Categories are used only when the current
+      //    tab name agrees. Makers stay even when the category order does not.
+      // Dependencies: FormatIndex in the plugin. Does not change the category tiles.
+      internal function applyIndex(param1:String):void
+      {
+         if(param1 == null || param1.length == 0) { return; }
+         var makers:Object = {};
+         var built:Object = {};
+         var count:int = 0;
+         var partCount:int = 0;
+         var rows:Array = param1.split("\n");
+         var i:int = 0;
+         while(i < rows.length)
+         {
+            var bits:Array = String(rows[i]).split("\t");
+            if(bits.length >= 6 && String(bits[0]) == "C")
+            {
+               var idx:int = int(bits[1]);
+               if(idx >= 0 && idx < 256)
+               {
+                  built[idx] = {"name":String(bits[4]),"count":int(bits[5]),"raw":String(bits[4]),"locked":-1};
+                  if(idx + 1 > count) { count = idx + 1; }
+               }
+            }
+            else if(bits.length >= 3 && String(bits[0]) == "P")
+            {
+               var id:String = String(bits[1]);
+               var maker:String = String(bits[2]);
+               if(id.length > 0 && maker.length > 0)
+               {
+                  makers[id] = maker;
+                  partCount++;
+               }
+            }
+            i++;
+         }
+         if(count == 0 && partCount == 0) { return; }
+         this.makerByForm = makers;
+         if(count > 0)
+         {
+            this.cats = built;
+            this.catTotal = count;
+            this.indexOn = true;
+            if(this.tabName.length > 0 && this.cats[this.catIndex] != null && !namesAgree(String(this.cats[this.catIndex].name), this.tabName))
+            {
+               this.indexOn = false;
+               this.cats = {};
+               this.catTotal = 0;
+               this.hsb.note("CATEGORIES index mismatch");
+            }
+            else { this.hsb.note("CATEGORIES index total=" + count); }
+         }
+         if(this.rows != null && this.rows.length > 0)
+         {
+            this.assignMakers();
+            this.rebuild();
+            this.invalidate();
+         }
+      }
+
+      // The game sends one category at a time. When the plugin's index matches, the grid
+      // already has every name and does not step. Otherwise opening the grid steps once
+      // around the ring so every name and count is known; the ring ends where it started.
       private function startDiscovery():void
       {
+         if(this.indexOn && this.catTotal > 0)
+         {
+            this.hsb.note("CATEGORIES index total=" + this.catTotal);
+            return;
+         }
          if(this.upgrade || this.discover != null || this.catTotal > 0 || this.catIndex < 0) { return; }
          this.discover = {"start":this.catIndex,"startName":this.tabName,"steps":0};
          this.hsb.note("CATEGORIES read start");

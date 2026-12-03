@@ -85,6 +85,16 @@ package
       //       if(this.hsb != null) { this.hsb.files(param1); }
       //    }
       //
+      //    public function hsbIndex(param1:String):void
+      //    {
+      //       if(this.hsb != null) { this.hsb.index(param1); }
+      //    }
+      //
+      //    The movie calls hsbDll("ready", "lines", "files" or "drive", text) on the
+      //    document. The plugin does not poll the movie. Add this member by the plugin's
+      //    SetMember; do not declare it here. An older movie that never calls hsbDll
+      //    keeps the game's own input.
+      //
       // 4b. Private font test only (clone cell c5). Add this method on SpaceshipEditorMenu.
       //    It makes one TextField inside the document class, the way the HUD's own text
       //    code does. Without it, c5 logs skip reason=nomethod and nothing else changes.

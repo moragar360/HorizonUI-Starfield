@@ -27,7 +27,9 @@ package
    //    wheel, key and character tokens fed by HorizonShipBuilder.dll (feed); settings from the
    //    DLL (apply); file replies (files); controller events through wantsEvent.
    // Outputs: game events (BSUIDataManager.dispatchEvent); log, state, hot-rectangle and
-   //    setting lines for the DLL (takeLines); file requests (takeFiles).
+   //    setting lines for the DLL (takeLines); file requests (takeFiles). The movie calls
+   //    hsbDll when a panel is drawn, a file is requested, or the log must be written.
+   //    It does not call the plugin on an idle frame.
    // Dependencies: the vanilla SpaceshipEditorMenu document class (spliced, see
    //    document_splice.as), HsbKit, HsbBox, HsbBrowser, HsbSettings, HsbPillModel, HsbPillEditor,
    //    HsbPillImport, HsbDialog, HsbColors, HsbFlight, HsbArrange, HsbJson,
@@ -35,7 +37,7 @@ package
    // Why the pointer comes from the DLL: in-game logs (p5) showed presses over the ship view go
    //    to the editor before Scaleform, so Scaleform CLICK never fired on Horizon controls. The
    //    DLL feeds every pointer event and swallows the ones over the rectangles we publish.
-   // Author: Moragar. Last modified: 2026-11-10.
+   // Author: Moragar. Last modified: 2026-12-02.
    public class HorizonShipBuilder extends Sprite
    {
       internal static const VERSION:String = "0.2.0.0";
@@ -113,6 +115,9 @@ package
       private var host:Object;
       internal var kit:HsbKit;
       private var lines:Array;
+      private var dllReady:Boolean = false;
+      private var exchanging:Boolean = false;
+      private var exchangeAgain:Boolean = false;
       private var fileOut:Array;
       private var fileWait:Object;
       private var fileSeq:int;
@@ -297,10 +302,11 @@ package
          return "stage=" + stage.stageWidth + "x" + stage.stageHeight + " view=" + this.viewText();
       }
 
-      // Purpose: hand queued lines to the DLL once per frame. The first line is always STATE;
+      // Purpose: hand queued lines to the plugin. The first line is always STATE;
       //    HOT follows when the swallowed rectangles changed. A throw while publishing that
       //    state is logged once; the lines already queued still go out.
-      // Inputs: none. Outputs: newline-joined lines. Dependencies: the DLL's AdvanceFrame poll.
+      // Inputs: none. Outputs: newline-joined lines. Dependencies: exchange, which calls this
+      //    only after a panel draws, a file request, or a log sync.
       public function takeLines():String
       {
          try { this.pushState(); }
@@ -326,6 +332,45 @@ package
          var text:String = this.fileOut.join("\n");
          this.fileOut = [];
          return text;
+      }
+
+      // Purpose: hand the plugin what changed, then let it hand settings, input and
+      //    file replies back. Idle frames do not call this.
+      // Inputs: none. Outputs: hsbDll calls. A nested call, from a reply that queues
+      //    another file, runs once the outer call returns, and at most three times.
+      private function exchange():void
+      {
+         if(this.exchanging)
+         {
+            this.exchangeAgain = true;
+            return;
+         }
+         this.exchanging = true;
+         var spins:int = 0;
+         while(spins < 3)
+         {
+            this.exchangeAgain = false;
+            try { this.exchangeOnce(); }
+            catch(err:Error) { this.note("DLL exchange " + err.errorID); }
+            if(!this.exchangeAgain) { break; }
+            spins++;
+         }
+         this.exchanging = false;
+      }
+
+      private function exchangeOnce():void
+      {
+         if(this.host == null) { return; }
+         var lines:String = this.takeLines();
+         var files:String = this.takeFiles();
+         if(lines.length > 0) { this.host.hsbDll("lines", lines); }
+         if(files.length > 0) { this.host.hsbDll("files", files); }
+         if(!this.dllReady)
+         {
+            this.host.hsbDll("ready", this.ping());
+            this.dllReady = true;
+         }
+         else { this.host.hsbDll("drive", this.ping()); }
       }
 
       // Purpose: receive file replies. Each line is "id<TAB>ok<TAB>payload".
@@ -435,6 +480,14 @@ package
          if(top is HsbSettings) { (top as HsbSettings).setSaveNote(this.saveNote); }
       }
 
+      // Purpose: take the module index the plugin read when the builder opened.
+      // Inputs: the tab-separated payload. Outputs: categories and makers on the browser.
+      // Dependencies: HsbBrowser.applyIndex. An empty payload leaves the old category walk.
+      public function index(param1:String):void
+      {
+         if(this.browser != null) { this.browser.applyIndex(param1); }
+      }
+
       // Purpose: the front of the vanilla ProcessUserEvent chain. While a Horizon popup, dialog,
       //    text field or Arrange is open, every controller or key event is ours, so Esc inside a
       //    dialog never exits the builder. A release whose press we took stays ours after close.
@@ -493,6 +546,7 @@ package
          {
             this.note("INIT err=kit " + this.errText(err));
             this.note("BUILDER " + VERSION + " gold lrg=0 built=0");
+            this.exchange();
             return;
          }
          // The font proof is not allowed to stop the builder. A verify failure is thrown
@@ -552,6 +606,7 @@ package
          }
          catch(err:Error) { this.note("FONT err=probe " + this.errText(err)); }
          this.note("INIT stage end");
+         this.exchange();
       }
 
       private function onFrame(param1:Event):void
@@ -2117,6 +2172,7 @@ package
          }
          this.dirty = {};
          if(painted > 0 && !this.fieldsNoted && this.fontStripOn) { this.noteFieldsLate(); }
+         if(painted > 0) { this.exchange(); }
       }
 
       private function shown(param1:String):Boolean
@@ -3708,7 +3764,7 @@ package
             i++;
          }
          this.fileOut.push(clean.join("\t") + "\t" + escapeText(param3));
-         // The DLL drains this every frame, so a full queue means the DLL is not answering.
+         // The plugin drains this on the next exchange, so a full queue means it is not answering.
          // The oldest request fails at once rather than waiting for a reply that cannot come.
          if(this.fileOut.length > FILE_QUEUE_MAX)
          {
@@ -3723,6 +3779,7 @@ package
                catch(err:Error) { this.note("FILE reply failed " + err.errorID); }
             }
          }
+         this.exchange();
       }
 
       // Purpose: write a shared pill or scheme file to its user folder without replacing one.
@@ -4012,6 +4069,7 @@ package
       internal function syncLog(param1:String):void
       {
          this.note("SYNC " + param1);
+         this.exchange();
       }
 
       internal function note(param1:String):void

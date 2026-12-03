@@ -5,13 +5,14 @@
 // Inputs: the repo tree (HSB_REPO_ROOT, else this file's location).
 // Outputs: one FAIL line per broken check; exit code 0 only when every check passes.
 // Dependencies: shipbuilder/src headers; std::filesystem (this test only).
-// Author: Moragar. Last modified: 2026-11-10.
+// Author: Moragar. Last modified: 2026-12-02.
 
 #include "hsb_arrange.h"
 #include "hsb_card.h"
 #include "hsb_face.h"
 #include "hsb_files.h"
 #include "hsb_guard.h"
+#include "hsb_index.h"
 #include "hsb_input.h"
 #include "hsb_profile.h"
 #include "hsb_settings.h"
@@ -1703,7 +1704,7 @@ static void CheckMovie(const fs::path& root)
 		Has(resolve, "if(edge == \"C\") { return param4 + (param5 - param3) / 2 + off; }"), "anchors resolve as the twin resolves them");
 
 	// Splice notes name every method the plugin invokes.
-	for (const char* method : {"hsbProbePing", "hsbTakeLines", "hsbProbeStage", "hsbSetDebug", "hsbApply", "hsbFeed", "hsbSaved", "hsbTakeFiles", "hsbFiles"}) {
+	for (const char* method : {"hsbProbePing", "hsbTakeLines", "hsbProbeStage", "hsbSetDebug", "hsbApply", "hsbFeed", "hsbSaved", "hsbTakeFiles", "hsbFiles", "hsbIndex"}) {
 		Expect(Has(splice, std::string("public function ") + method + "("), std::string("the splice adds ") + method);
 	}
 	Expect(Has(splice, "public function hsbNewText(param1:String, param2:Number, param3:uint, param4:String):TextField"),
@@ -2073,8 +2074,9 @@ static void CheckPlugin(const fs::path& root)
 {
 	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
 	Expect(!plugin.empty(), "plugin source read");
-	Expect(Has(plugin, "ProbeMayAppend") && Has(plugin, "ShouldRestoreWndProc") && Has(plugin, "DllMain") && Has(plugin, "AdvanceFrame"),
-		"the plugin keeps its log guard, unhook rule and movie hook");
+	Expect(Has(plugin, "ProbeMayAppend") && Has(plugin, "ShouldRestoreWndProc") && Has(plugin, "DllMain") && Has(plugin, "hsbDll") &&
+			!Has(plugin, "AdvanceFrame") && !Has(plugin, "WriteSafeData"),
+		"the plugin keeps its log guard and unhook rule and does not hook the movie frame");
 	Expect(!Has(plugin, "SendMessage") && Has(plugin, "PostMessageW"), "the job side never waits on the window");
 	Expect(Has(plugin, "if (invoked && ping.rfind(\"0.2\", 0) == 0) g_movieGen.store(kMovieGen);"), "only a 0.2 movie gets fed input");
 	Expect(Has(plugin, "constexpr std::size_t kFileQueueCap = 64;"), "the plugin's file queue matches the movie's cap");
@@ -2115,6 +2117,9 @@ static void CheckPlugin(const fs::path& root)
 	Expect(Has(typed, "ToUnicodeEx(vk, scan, state, buf, 4, 4, GetKeyboardLayout(0));") && Has(typed, "if (!hsb::CharForText(code, in)) continue;"),
 		"typed characters keep the dead-key state and pass CharForText");
 	Expect(Has(plugin, "Fact(\"input\", CountsNow());"), "the close line holds counts only");
+	Expect(Has(plugin, "if (tid != GetCurrentThreadId())") && Has(plugin, "SetMember(\"hsbDll\", fn)") &&
+			Has(plugin, "void DriveFromInput()"),
+		"a drive runs on the movie thread, through the callback the movie calls");
 
 	// The Win32 file code lives in hsb_win32_files.h, so tests/profile_disk_test.cpp runs the
 	// same code on a real disk; probe.cpp keeps no copy of its own.
@@ -2247,7 +2252,7 @@ static void CheckDocs(const fs::path& repo, const fs::path& root)
 	const std::string defaults = ReadFile(root / "Interface" / "HorizonUI" / "shipbuilder" / "HorizonShipBuilder.default.ini");
 
 	Expect(std::string(HSB_FILE_VERSION_STR) == "0.2.0.0", "plugin version is 0.2.0.0");
-	Expect(Has(lua, "set_version(\"0.2.0\")") && Has(lua, "set_version(\"0.43.0.33\")"), "the builder target is 0.2.0 and the core version stays");
+	Expect(Has(lua, "set_version(\"0.2.0\")") && Has(lua, "set_version(\"0.44.0.0\")"), "the builder target is 0.2.0 and the core version stays");
 	Expect(Has(lua, "target(\"HorizonShipBuilder\")") && Has(lua, "target(\"probe_logic_test\")") && Has(lua, "set_default(false)") &&
 			InOrder(lua, {"target(\"profile_disk_test\")", "set_default(false)", "add_files(\"shipbuilder/tests/profile_disk_test.cpp\")"}) &&
 			Has(readme, "xmake build profile_disk_test"),
@@ -2269,7 +2274,7 @@ static void CheckDocs(const fs::path& repo, const fs::path& root)
 	Expect(Has(readme, "## Why the 0.1 buttons were dead (p5)") && Has(readme, "23 left-button press and release pairs") && Has(readme, "MouseEvent.CLICK"),
 		"the readme explains the dead-button mechanism");
 	Expect(Has(readme, "`FACT input | presses=N eaten=M ... raw=R`") && Has(readme, "`CATEGORIES read total=`") && Has(readme, "FONT try=") &&
-		Has(readme, "ping=0.2.0.0") && Has(readme, "thread=hud-advance"), "the readme names the log lines the gates read");
+		Has(readme, "ping=0.2.0.0") && Has(readme, "thread=menu-close"), "the readme names the log lines the gates read");
 	Expect(Has(readme, "## Backend gaps, shown in the UI") && Has(readme, "No game data") && Has(readme, "No game signal") &&
 		Has(readme, "Not in the game: colors go to the parts you selected before Colors"), "the readme lists the marked backend gaps");
 	Expect(Has(readme, "## Unknowns") && Has(readme, "Every stock language config maps all three") && Has(readme, "needs no other Horizon mod"),
@@ -2511,6 +2516,11 @@ static void CheckV6f(const fs::path& root)
 			InOrder(FunctionBody(editor, "stopEditing"), {"this.hsb.note(\"PILLS name commit len=\"", "this.hsb.syncLog(\"pill name\");"}) &&
 			InOrder(FunctionBody(editor, "save"), {"this.hsb.note(\"PILLS edit saved n=\"", "this.hsb.syncLog(\"pill save\");", "this.hsb.closePop(this,true);"}),
 		"Enter and the pill-name commits ask for the log on disk at once");
+	Expect(!Has(FunctionBody(hub, "onFrame"), "this.exchange(") &&
+			Has(FunctionBody(hub, "paintDirty"), "if(painted > 0) { this.exchange(); }") &&
+			Has(FunctionBody(hub, "fileOp", "internal"), "this.exchange();") &&
+			Has(FunctionBody(hub, "syncLog", "internal"), "this.exchange();"),
+		"the movie calls the plugin when a panel draws, a file is requested, or the log must be written");
 	Expect(hsb::FeedWantsSync("K ok\n", false) && hsb::FeedWantsSync("C 97\nK ok\n", true) && !hsb::FeedWantsSync("C 97\nC 98\n", true) &&
 			!hsb::FeedWantsSync("K bksp\n", true) && hsb::FeedWantsSync("K tab\n", true) && !hsb::FeedWantsSync("K tab\n", false) &&
 			hsb::FeedWantsSync("M D 10 20 1\n", true) && !hsb::FeedWantsSync("M D 10 20 1\n", false) && !hsb::FeedWantsSync("M U 10 20 1\n", true) &&
@@ -2524,10 +2534,10 @@ static void CheckV6f(const fs::path& root)
 	Expect(InOrder(drive, {"const std::string feed = TakeFeed();", "textActive = g_in.text;", "if (hsb::FeedWantsSync(feed, textActive)) {", "FlushLog();",
 				   "g_syncAfter.store(true);", "InvokeText(menu, \"hsbFeed\", 2u, feed);"}),
 		"the log reaches the disk before an Enter or a commit press goes to the movie");
-	Expect(InOrder(CppBody(plugin, "void NoteMovieLine("), {"if (hsb::SyncLine(clean, syncTag)) {", "Fact(\"sync\", syncTag);", "g_syncAfter.store(true);", "return;",
+	Expect(			InOrder(CppBody(plugin, "void NoteMovieLine("), {"if (hsb::SyncLine(clean, syncTag)) {", "Fact(\"sync\", syncTag);", "g_syncAfter.store(true);", "return;",
 				   "if (raw.rfind(\"STATE \", 0) == 0) {"}) &&
-			InOrder(CppBody(plugin, "void PollShipOnAdvance("), {"NoteMovieLine(raw, clean);", "if (g_syncAfter.exchange(false)) FlushLog();", "hsbTakeFiles"}),
-		"after a sync point the frame's movie lines reach the disk on the movie thread");
+			InOrder(CppBody(plugin, "void OnMovieCall("), {"NoteMovieLine(raw, clean);", "if (g_syncAfter.exchange(false)) FlushLog();", "QueueFileRequests(body)"}),
+		"after a sync point the movie's lines reach the disk on the movie thread");
 	// S2
 	const std::string flush = CppBody(plugin, "void FlushLog() noexcept");
 	Expect(InOrder(flush, {"try {", "std::lock_guard flush(g_flushMu);", "batch.swap(g_queue);", "WriteBatch(batch);", "} catch (...) {"}),
@@ -2669,11 +2679,16 @@ static void CheckV7Makers(const fs::path& root)
 	Expect(InOrder(FunctionBody(browser, "sameOrVariant", "internal static"), {"if(param1 == param2) { return true; }", "return b.indexOf(a) == 0 && b.charAt(a.length) == \" \";"}),
 		"a variant name that extends the row name still names the row");
 	const std::string assign = FunctionBody(browser, "assignMakers");
-	Expect(InOrder(assign, {"var clean:String = this.cleanText(name);", "var maker:String = this.tabMaker.length > 0 ? this.tabMaker : makerOf(clean);",
+	Expect(InOrder(assign, {"var clean:String = this.cleanText(name);", "var fromIndex:String = this.makerFromIndex(String(r.id));",
+				   "var maker:String = fromIndex.length > 0 ? fromIndex : (this.tabMaker.length > 0 ? this.tabMaker : makerOf(clean));",
 				   "&& !this.kindWord(w)) { maker = w; prefix = w; }", "var learned:* = this.makerById[String(r.id)];", "if(learned == null) { learned = this.makerByName[String(r.key)]; }",
 				   "r.guess = maker.length > 0 ? maker : \"Other\";", "r.maker = learned != null ? String(learned) : String(r.guess);"}) &&
 			Has(assign, "var first:String = this.cleanText(String(this.rows[i].name)).split(\" \")[0];") && Has(assign, "r.size = sizeOf(clean);"),
-		"makers: logo by id, logo by name, bracketed category, brand prefix, then a first word that is not a kind of part");
+		"makers: the index, then the logo, the bracketed category, a brand prefix, then a first word that is not a kind of part");
+	Expect(Has(FunctionBody(browser, "startDiscovery"), "if(this.indexOn && this.catTotal > 0)") &&
+			Has(FunctionBody(browser, "applyIndex", "internal"), "this.makerByForm = makers;") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "CATEGORIES index mismatch"),
+		"a matching index fills categories without stepping, and a mismatch falls back");
 	Expect(InOrder(FunctionBody(browser, "makerFromCategory", "internal static"), {"var open:int = s.lastIndexOf(\"[\");", "if(open < 0 || close < open + 2 || close != s.length - 1) { return \"\"; }"}) &&
 			InOrder(FunctionBody(browser, "baseCategory", "internal static"), {"var p:int = s.indexOf(\" (\");", "var q:int = s.indexOf(\" [\");", "return s.substring(0,cut);"}),
 		"\"Bays [DerreTech]\" names DerreTech, and \"Weapons (Laser) [VTI]\" belongs to Weapons");
@@ -2893,9 +2908,45 @@ static void CheckV7Stats(const fs::path& root)
 		"a value too wide for a narrow column steps down, and a long title ends in an ellipsis");
 }
 
+static void CheckIndex()
+{
+	Expect(hsb::MakerOf("SMS_Cockpit_Deimos_DS101_Phobos") == "Deimos", "a Deimos editor id names Deimos");
+	Expect(hsb::MakerOf("SMS_Hab_Nova_Science_2L") == "Nova Galactic", "a Nova token uses the card's Nova Galactic name");
+	Expect(hsb::MakerOf("SMS_Hab_NovaGalactic_A") == "Nova Galactic", "NovaGalactic is the same maker as Nova");
+	Expect(hsb::MakerOf("SMS_Hab_HopeTech_Control_2L2W") == "HopeTech", "HopeTech stays one word");
+	Expect(hsb::MakerOf("SMS_Engine_Stroud_A") == "Stroud-Eklund", "a Stroud token uses the Stroud-Eklund name");
+	Expect(hsb::MakerOf("ShipModuleManufacturerStroudEklund") == "Stroud-Eklund", "a logo frame names its maker");
+	Expect(hsb::MakerOf("SBC_Category_ShipMod_Hab_Mfr_VTI") == "VTI", "an unknown _Mfr_ token is kept whole");
+	Expect(hsb::MakerOf("Category_ShipMod_Bay").empty() && hsb::MakerOf("SMS_Cargo_Bay_Large").empty(), "a category word is not a maker");
+	Expect(hsb::MakerFromEditors({ "SMS_Hab_Generic", "co_SMS_Cockpit_Deimos_DS101" }) == "Deimos", "the first editor id that names a maker wins");
+	Expect(hsb::CategoryLabel("Category_ShipMod_Bay") == "Bays", "Bay is Bays");
+	Expect(hsb::CategoryLabel("Category_ShipMod_FuelTank") == "Fuel Tanks", "FuelTank is Fuel Tanks");
+	Expect(hsb::CategoryLabel("Category_ShipMod_GravDrive") == "Grav Drives", "GravDrive is Grav Drives");
+	Expect(hsb::CategoryLabel("Category_ShipMod_Structure") == "Structural", "Structure is Structural");
+	Expect(hsb::CategoryLabel("Category_ShipMod_Weapon") == "Weapons", "Weapon is Weapons");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Hab_Mfr_Deimos") == "Habs [Deimos]", "an _Mfr_ category names the type and the maker");
+	Expect(hsb::CategoryLabel("Category_ShipMod_Hab_Deimos") == "Habs [Deimos]", "a trailing maker token is kept");
+	hsb::IndexCategory cat;
+	cat.formId = 0x29C470;
+	cat.editorId = "Category_ShipMod_Bay";
+	cat.name = "Bays";
+	cat.count = 3;
+	hsb::IndexPart part;
+	part.formId = 4660;
+	part.maker = "Deimos";
+	part.categoryFormId = cat.formId;
+	const auto text = hsb::FormatIndex({ cat }, { part });
+	Expect(text.find("C\t0\t" + std::to_string(cat.formId) + "\tCategory_ShipMod_Bay\tBays\t3\n") != std::string::npos, "a category row is tab separated and decimal");
+	Expect(text.find("P\t4660\tDeimos\t" + std::to_string(cat.formId) + "\n") != std::string::npos, "a part row carries the form id and the maker");
+	Expect(hsb::SanitizeIndex("a\tb\nc").find('\t') == std::string::npos && hsb::SanitizeIndex("HopeTech") == "HopeTech", "index text keeps HopeTech and drops tabs");
+	Expect(std::string_view(hsb::kRecipeListEditorId) == "ShipModuleRecipeCategories" && std::string_view(hsb::kWorkbenchEditorId) == "WorkbenchShipBuildingKeyword",
+		"the index reads the vanilla list and the ship workbench keyword");
+}
+
 int main()
 {
 	CheckGuard();
+	CheckIndex();
 	CheckFace();
 	CheckNumbers();
 	CheckInput();
