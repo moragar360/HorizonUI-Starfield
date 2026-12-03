@@ -5,7 +5,10 @@
 # It does not install HUD files. There is no component picker.
 #
 # Usage:
-#   shipbuilder/package_vortex.sh <dll> <spaceshipeditormenu.swf> <spaceshipeditormenu_lrg.swf> <out.zip>
+#   shipbuilder/package_vortex.sh [--private-test] <dll> <spaceshipeditormenu.swf> <spaceshipeditormenu_lrg.swf> <out.zip>
+#
+# The public command leaves FontStrip=0 in the installed default. --private-test is the
+# only switch that rewrites that staged copy to FontStrip=1. The repo file stays 0.
 #
 # The two movies must already be the spliced movies from the desktop builder.
 # This script refuses a stock hash. The splice marker is read from the inflated
@@ -14,8 +17,13 @@
 
 set -eu
 
+private=0
+if [ "${1-}" = "--private-test" ]; then
+	private=1
+	shift
+fi
 if [ "$#" -ne 4 ]; then
-	echo "usage: shipbuilder/package_vortex.sh <dll> <normal.swf> <large.swf> <out.zip>" >&2
+	echo "usage: shipbuilder/package_vortex.sh [--private-test] <dll> <normal.swf> <large.swf> <out.zip>" >&2
 	exit 2
 fi
 
@@ -117,9 +125,10 @@ cp "$dll" "$payload/SFSE/Plugins/HorizonShipBuilder.dll"
 cp "$normal" "$payload/Interface/spaceshipeditormenu.swf"
 cp "$large" "$payload/Interface/spaceshipeditormenu_lrg.swf"
 cp "$ini" "$payload/Interface/HorizonUI/shipbuilder/HorizonShipBuilder.default.ini"
-# Private test package: the installed default turns the font strip on.
-# The repo file stays FontStrip=0. A public package omits this rewrite.
-python3 - "$payload/Interface/HorizonUI/shipbuilder/HorizonShipBuilder.default.ini" << 'PY'
+staged_ini="$payload/Interface/HorizonUI/shipbuilder/HorizonShipBuilder.default.ini"
+if [ "$private" -eq 1 ]; then
+	# Private test only. A public package leaves FontStrip=0.
+	python3 - "$staged_ini" << 'PY'
 import sys
 path = sys.argv[1]
 text = open(path, encoding="utf-8").read()
@@ -128,10 +137,16 @@ if old not in text:
     sys.exit("private test ini is missing FontStrip=0")
 open(path, "w", encoding="utf-8", newline="\n").write(text.replace(old, "FontStrip=1", 1))
 PY
-staged_ini="$payload/Interface/HorizonUI/shipbuilder/HorizonShipBuilder.default.ini"
-if grep -F -q 'FontStrip=0' "$staged_ini" || ! grep -F -q 'FontStrip=1' "$staged_ini"; then
-	echo "private test package did not enable FontStrip" >&2
-	exit 1
+	if grep -E -q '^FontStrip=0([[:space:]]|$)' "$staged_ini" || ! grep -E -q '^FontStrip=1([[:space:]]|$)' "$staged_ini"; then
+		echo "private test package did not enable FontStrip" >&2
+		exit 1
+	fi
+else
+	# Match the setting line. A comment may mention FontStrip=1 without turning it on.
+	if ! grep -E -q '^FontStrip=0([[:space:]]|$)' "$staged_ini" || grep -E -q '^FontStrip=1([[:space:]]|$)' "$staged_ini"; then
+		echo "public package must leave FontStrip=0" >&2
+		exit 1
+	fi
 fi
 cp "$info" "$stage/fomod/info.xml"
 cp "$module" "$stage/fomod/ModuleConfig.xml"

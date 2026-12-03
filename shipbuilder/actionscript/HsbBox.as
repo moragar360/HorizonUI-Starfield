@@ -19,7 +19,7 @@ package
       internal var hits:Array;
       internal var boxW:Number = 0;
       internal var boxH:Number = 0;
-      // Popups: a press outside closes a light-dismiss popup; anchor -1 centres it on screen; a
+      // Popups: a press outside closes a light-dismiss popup; anchor -1 centers it on screen; a
       // modal popup dims everything below it.
       internal var lightDismiss:Boolean = false;
       internal var modal:Boolean = false;

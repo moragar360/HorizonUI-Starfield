@@ -72,6 +72,8 @@ package
       private var catIndex:int = -1;
       private var catTotal:int = -1;
       private var indexOn:Boolean = false;
+      private var inParts:Boolean = false;
+      private var indexRejected:Boolean = false;
       private var makerByForm:Object = {};
       private var seen:Object;
       private var statLabels:Object;
@@ -146,6 +148,7 @@ package
             return;
          }
          this.upgrade = Boolean(param1.bIsUpgradeMode);
+         this.inParts = true;
          var raw:String = String(param1.sCategoryName);
          var t:TextField = this.kit.text(13,0);
          this.kit.put(t,raw);
@@ -176,16 +179,9 @@ package
          if(!this.upgrade)
          {
             this.catIndex = int(param1.iCategoryIndex);
-            if(this.indexOn && this.cats[this.catIndex] != null)
+            if(this.indexOn && !this.knownTabsAgree(this.tabName, this.menuTab(param1.sPrevCategoryName), this.menuTab(param1.sNextCategoryName)))
             {
-               var indexedName:String = String(this.cats[this.catIndex].name);
-               if(indexedName.length > 0 && !namesAgree(indexedName, this.tabName))
-               {
-                  this.indexOn = false;
-                  this.cats = {};
-                  this.catTotal = 0;
-                  this.hsb.note("CATEGORIES index mismatch");
-               }
+               this.rejectIndex();
             }
             var lockedHere:int = 0;
             var q:int = 0;
@@ -208,6 +204,12 @@ package
          this.invalidate();
          this.stepDiscovery();
          this.stepPending();
+         this.inParts = false;
+         if(this.indexRejected)
+         {
+            this.indexRejected = false;
+            if(this.grid && this.discover == null) { this.startDiscovery(); }
+         }
       }
 
       private function cleanText(param1:*):String
@@ -1188,17 +1190,83 @@ package
          this.changeCategory(dir);
       }
 
-      // "Bays" agrees with "Bay", and "Grav Drives" with "Grav Drive". A real disagreement
-      // drops the indexed categories so the grid can learn them from the menu.
+      // "Bays" agrees with "Bay", and "Grav Drives" with "Grav Drive", because each word
+      // is compared whole and a trailing s is only a plural. "Habs" does not agree with
+      // "Habs [Deimos]": the bracket is its own token. A substring is never enough.
+      private static function typeTokens(param1:String):Array
+      {
+         var s:String = param1 == null ? "" : param1.toLowerCase();
+         var out:Array = [];
+         var word:String = "";
+         var i:int = 0;
+         while(i <= s.length)
+         {
+            var ch:String = i < s.length ? s.charAt(i) : " ";
+            var letter:Boolean = (ch >= "a" && ch <= "z") || (ch >= "0" && ch <= "9");
+            if(letter) { word += ch; }
+            else if(word.length > 0)
+            {
+               if(word.length > 3 && word.charAt(word.length - 1) == "s") { word = word.substr(0, word.length - 1); }
+               out.push(word);
+               word = "";
+            }
+            i++;
+         }
+         return out;
+      }
+
       private static function namesAgree(param1:String, param2:String):Boolean
       {
-         var x:String = param1 == null ? "" : param1.toLowerCase();
-         var y:String = param2 == null ? "" : param2.toLowerCase();
+         var x:Array = typeTokens(param1);
+         var y:Array = typeTokens(param2);
          if(x.length == 0 || y.length == 0) { return true; }
-         if(x == y || x.indexOf(y) >= 0 || y.indexOf(x) >= 0) { return true; }
-         var xs:String = x.charAt(x.length - 1) == "s" ? x.substr(0, x.length - 1) : x;
-         var ys:String = y.charAt(y.length - 1) == "s" ? y.substr(0, y.length - 1) : y;
-         return xs == ys;
+         if(x.length != y.length) { return false; }
+         var i:int = 0;
+         while(i < x.length)
+         {
+            if(String(x[i]) != String(y[i])) { return false; }
+            i++;
+         }
+         return true;
+      }
+
+      private function menuTab(param1:*):String
+      {
+         if(param1 == null) { return ""; }
+         var raw:String = String(param1);
+         if(raw.length == 0) { return ""; }
+         return this.cleanText(param1);
+      }
+
+      // The current tab and the previous and next tabs the menu already named.
+      // An empty side is unknown and does not fail the index. A missing indexed
+      // slot, or a different token list, does.
+      private function indexedAgrees(param1:int, param2:String):Boolean
+      {
+         if(param2 == null || param2.length == 0 || this.catTotal <= 0) { return true; }
+         var idx:int = (param1 % this.catTotal + this.catTotal) % this.catTotal;
+         var cat:Object = this.cats[idx];
+         if(cat == null) { return false; }
+         return namesAgree(String(cat.name), param2);
+      }
+
+      private function knownTabsAgree(param1:String, param2:String, param3:String):Boolean
+      {
+         return this.indexedAgrees(this.catIndex, param1) && this.indexedAgrees(this.catIndex - 1, param2) && this.indexedAgrees(this.catIndex + 1, param3);
+      }
+
+      private function rejectIndex():void
+      {
+         this.indexOn = false;
+         this.cats = {};
+         this.catTotal = 0;
+         this.indexRejected = true;
+         this.hsb.note("CATEGORIES index mismatch");
+         if(!this.inParts && this.grid && this.discover == null)
+         {
+            this.indexRejected = false;
+            this.startDiscovery();
+         }
       }
 
       private function makerFromIndex(param1:String):String
@@ -1253,13 +1321,9 @@ package
             this.cats = built;
             this.catTotal = count;
             this.indexOn = true;
-            if(this.tabName.length > 0 && this.cats[this.catIndex] != null && !namesAgree(String(this.cats[this.catIndex].name), this.tabName))
-            {
-               this.indexOn = false;
-               this.cats = {};
-               this.catTotal = 0;
-               this.hsb.note("CATEGORIES index mismatch");
-            }
+            var prev:String = this.data != null ? this.menuTab(this.data.sPrevCategoryName) : "";
+            var next:String = this.data != null ? this.menuTab(this.data.sNextCategoryName) : "";
+            if(!this.knownTabsAgree(this.tabName, prev, next)) { this.rejectIndex(); }
             else { this.hsb.note("CATEGORIES index total=" + count); }
          }
          if(this.rows != null && this.rows.length > 0)

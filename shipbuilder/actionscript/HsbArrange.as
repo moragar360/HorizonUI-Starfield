@@ -5,7 +5,7 @@ package
 
    // Purpose: Arrange mode from gold mockup 17: every Horizon panel gets an accent outline and
    //    a name tag; drag a panel (or nudge it with the arrows) and it snaps to a 10 px grid and
-   //    to the edges and centres of the other panels and the screen. Overlaps are tagged.
+   //    to the edges and centers of the other panels and the screen. Overlaps are tagged.
    // Inputs: the panel boxes from HorizonShipBuilder.arrangeBoxes; pointer points (stage
    //    space) and key tokens routed by the builder while Arrange is open (the DLL swallows all
    //    pointer input then, so the ship view never moves under a drag).
@@ -229,7 +229,7 @@ package
 
       // ---- moving --------------------------------------------------------------------------
 
-      // Snap one axis: to another panel's edge or centre, the screen centre, or the margin
+      // Snap one axis: to another panel's edge or center, the screen center, or the margin
       // lines within SNAP px; otherwise to the 10 px grid.
       private function snapAxis(param1:Number, param2:Number, param3:Array, param4:Array, param5:Number):Number
       {

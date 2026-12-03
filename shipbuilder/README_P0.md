@@ -63,7 +63,7 @@ The movie shows these paths relative to `Documents\My Games\Starfield`, for exam
 
 The log holds counts, ids and tokens only. It never holds key names, typed characters, pill or scheme names, or file contents.
 
-When the builder opens, the plugin reads the ship module recipes once and frees that copy when the builder closes. It reads the category list `ShipModuleRecipeCategories`, the workbench keyword `WorkbenchShipBuildingKeyword`, and the recipes that use that keyword. It does not write a form, a keyword, or that list. A manufacturer is taken from the part's editor id (`_Mfr_<token>`, a `ShipModuleManufacturer` logo name, or a known token such as Deimos or Nova). The parts list the game sends has no manufacturer field, and a part's display name is its model name, so grouping by that name left nearly every part under Other until its card had been opened. The index groups those parts immediately. If the read fails, the browser keeps learning categories by stepping through the menu and makers from the card, the bracketed category name, and the name prefix.
+When the builder opens, the plugin reads the ship module recipes once and frees that copy when the builder closes. It reads the category list `ShipModuleRecipeCategories`, the workbench keyword `WorkbenchShipBuildingKeyword`, and the recipes that use that keyword. It does not write a form, a keyword, or that list. An editor id is taken from the form virtual first. A keyword then uses its own editor-id field, and a ship part uses the generic-base editor-id field that follows the navmesh base. A constructible object and a form list have no editor-id field. Confirm one category keyword and one ship part in game 1.16.244 before relying on grouping. A manufacturer is taken from the part's editor id (`_Mfr_<token>`, a `ShipModuleManufacturer` logo name, or a known token such as Deimos or Nova). The parts list the game sends has no manufacturer field, and a part's display name is its model name, so grouping by that name left nearly every part under Other until its card had been opened. The index groups those parts immediately. If the read fails, the browser keeps learning categories by stepping through the menu and makers from the card, the bracketed category name, and the name prefix.
 
 ## Build the plugin
 
@@ -244,6 +244,8 @@ From the repo root, after the desktop builder has produced the DLL and both movi
 ```
 sh shipbuilder/package_vortex.sh build\windows\x64\releasedbg\HorizonShipBuilder.dll shipbuilder\Interface\spaceshipeditormenu.swf shipbuilder\Interface\spaceshipeditormenu_lrg.swf HorizonShipBuilder-0.2.0.0.zip
 ```
+
+That command is the public package. The installed default keeps `FontStrip=0`. `--private-test` before the DLL path is the only switch that rewrites the staged default to `FontStrip=1`.
 
 The script writes `fomod/info.xml` and `fomod/ModuleConfig.xml` into the zip. The author in `fomod/info.xml` is Moragar. The version is the plugin version. The script refuses to write the zip if those two files are missing, if the author or version does not match, or if the staged tree is anything other than the four install files plus those two FOMOD files.
 

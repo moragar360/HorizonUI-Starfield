@@ -27,6 +27,7 @@ namespace hsb {
 inline constexpr const char* kRecipeListEditorId = "ShipModuleRecipeCategories";
 inline constexpr const char* kWorkbenchEditorId = "WorkbenchShipBuildingKeyword";
 inline constexpr std::size_t kIndexCatCap = 256;
+// Parts past this cap are omitted. The plugin logs partsCap=1 when that happens.
 inline constexpr std::size_t kIndexPartCap = 4096;
 
 struct MakerName

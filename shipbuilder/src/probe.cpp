@@ -1,7 +1,7 @@
 // Purpose: SFSE plugin for Horizon Ship Builder 0.2 (SpaceshipEditorMenu).
 //    It feeds the pointer, wheel and keys to the builder movie, swallows presses over the
 //    rectangles the movie publishes, merges the movie's settings into the user ini, runs the
-//    movie's pill and colour scheme file requests in the builder's own folders, and keeps a
+//    movie's pill and color scheme file requests in the builder's own folders, and keeps a
 //    counts-only log. It never changes the ship or a save: ship actions are game events the
 //    movie sends through the game's own data manager.
 // Why the plugin feeds input: in-game logs (p5) showed the window procedure saw every click
@@ -20,7 +20,7 @@
 //    on close. It never writes a form.
 // Outputs: the movie calls listed at DriveMovie, the user ini, the builder's pill and scheme
 //    files, and the log. Dependencies: CommonLibSF (SFSE), Win32, and the hsb_*.h headers.
-// Author: Moragar. Last modified: 2026-12-02.
+// Author: Moragar. Last modified: 2026-12-03.
 
 #include "hsb_guard.h"
 #include "hsb_arrange.h"
@@ -40,6 +40,7 @@
 
 #include <array>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <deque>
@@ -1095,10 +1096,8 @@ void ClearIndex()
 	g_drivePosted.store(false);
 }
 
-std::string EditorIdOf(RE::TESForm* form)
+std::string CopyEditor(const char* text)
 {
-	if (!form) return {};
-	const char* text = form->GetFormEditorID();
 	if (!text || !text[0]) return {};
 	std::string out;
 	out.reserve(64);
@@ -1106,12 +1105,75 @@ std::string EditorIdOf(RE::TESForm* form)
 	return out;
 }
 
+// Keyword editor ids sit in BGSKeyword::formEditorID, the field HasKeywordString
+// compares. A ship part is a BGSGenericBaseForm. Its editor id follows the
+// navmesh base. The header comment repeats that base's offset on the field, so
+// the asserts below are the offset this code uses. A constructible object and a
+// form list have no editor-id member, so those strings stay empty. Confirm one
+// category keyword and one ship part in game 1.16.244 before relying on grouping.
+static_assert(sizeof(RE::TESForm) == 0x38);
+static_assert(offsetof(RE::BGSKeyword, formEditorID) == 0x38);
+static_assert(sizeof(RE::TESBoundObject) == 0xE8);
+static_assert(sizeof(RE::BGSNavmeshableObject) == 0x8);
+static_assert(sizeof(RE::BGSEditorID) == 0x10);
+static_assert(offsetof(RE::BGSGenericBaseForm, formEditorID) == sizeof(RE::TESBoundObject) + sizeof(RE::BGSNavmeshableObject));
+static_assert(offsetof(RE::BGSGenericBaseForm, formEditorID) == 0xF0);
+
+std::string EditorIdOf(RE::TESForm* form)
+{
+	if (!form) return {};
+	if (auto copied = CopyEditor(form->GetFormEditorID()); !copied.empty()) return copied;
+	if (form->GetFormType() == RE::FormType::kKYWD) {
+		if (auto* keyword = form->As<RE::BGSKeyword>()) return CopyEditor(keyword->formEditorID.c_str());
+	} else if (form->GetFormType() == RE::FormType::kGBFM) {
+		if (auto* part = form->As<RE::BGSGenericBaseForm>()) return CopyEditor(part->formEditorID.c_str());
+	}
+	return {};
+}
+
 struct IndexResult
 {
 	int cats;
 	int parts;
 	int makers;
+	int scanCap;
+	int partsCap;
+	int childCap;
+	int nested;
 };
+
+// Copies constructible-object pointers while the form-array read lock is held.
+// Unlock is in __finally so an access violation cannot leave that lock taken.
+// No object with a destructor lives across that boundary.
+struct RecipeCopy
+{
+	std::uint32_t count;
+	int capped;
+};
+
+constexpr std::uint32_t kCobjScanCap = 32768;
+
+RecipeCopy CopyConstructibleForms(RE::TESForm** dest, std::uint32_t cap)
+{
+	RecipeCopy out{};
+	if (!dest || cap == 0) return out;
+	auto* data = RE::TESDataHandler::GetSingleton();
+	if (!data) return out;
+	auto& slot = data->formArrays[static_cast<std::size_t>(RE::FormType::kCOBJ)];
+	slot.lock.LockRead();
+	__try {
+		const auto n = slot.formArray.size();
+		out.capped = n > cap ? 1 : 0;
+		const std::uint32_t limit = out.capped ? cap : static_cast<std::uint32_t>(n);
+		for (std::uint32_t i = 0; i < limit; ++i) {
+			RE::TESForm* form = slot.formArray[i].get();
+			if (form != nullptr && out.count < cap) dest[out.count++] = form;
+		}
+	} __finally {
+		slot.lock.UnlockRead();
+	}
+	return out;
+}
 
 // Purpose: build the read-only module index once per visit.
 // Inputs: the game's loaded forms. ShipModuleRecipeCategories supplies category
@@ -1128,6 +1190,10 @@ bool BuildShipIndex(IndexResult* result)
 	result->cats = 0;
 	result->parts = 0;
 	result->makers = 0;
+	result->scanCap = 0;
+	result->partsCap = 0;
+	result->childCap = 0;
+	result->nested = 0;
 	if (RE::ID::TESForm::LookupByEditorID.offset() == 0) return false;
 	if (RE::ID::TESDataHandler::Singleton.offset() == 0) return false;
 	auto* data = RE::TESDataHandler::GetSingleton();
@@ -1157,17 +1223,10 @@ bool BuildShipIndex(IndexResult* result)
 	}
 	if (cats.empty()) return false;
 
-	std::vector<RE::TESForm*> recipes;
-	{
-		auto& slot = data->formArrays[static_cast<std::size_t>(RE::FormType::kCOBJ)];
-		RE::BSAutoReadLock guard(slot.lock);
-		const auto n = slot.formArray.size();
-		const std::size_t cap = n < 32768 ? static_cast<std::size_t>(n) : 32768;
-		recipes.reserve(cap);
-		for (std::uint32_t i = 0; i < n && recipes.size() < cap; ++i) {
-			if (auto* form = slot.formArray[i].get()) recipes.push_back(form);
-		}
-	}
+	std::vector<RE::TESForm*> recipes(kCobjScanCap);
+	const RecipeCopy copied = CopyConstructibleForms(recipes.data(), kCobjScanCap);
+	recipes.resize(copied.count);
+	result->scanCap = copied.capped;
 
 	std::vector<hsb::IndexPart> parts;
 	std::unordered_map<std::uint32_t, std::size_t> partAt;
@@ -1179,7 +1238,10 @@ bool BuildShipIndex(IndexResult* result)
 			if (overwrite) parts[found->second].maker = maker;
 			return;
 		}
-		if (parts.size() >= hsb::kIndexPartCap) return;
+		if (parts.size() >= hsb::kIndexPartCap) {
+			result->partsCap = 1;
+			return;
+		}
 		partAt.emplace(formId, parts.size());
 		parts.push_back(hsb::IndexPart{ formId, maker, categoryId });
 		bool seen = false;
@@ -1218,12 +1280,16 @@ bool BuildShipIndex(IndexResult* result)
 		std::vector<std::pair<std::uint32_t, std::string>> children;
 		if (created) {
 			createdEditor = EditorIdOf(created);
+			// Vanilla ship recipes expand one level (a part, or a list of parts).
+			// A list whose child is another list is noted and not expanded.
 			if (created->GetFormType() == RE::FormType::kFLST) {
 				if (auto* variants = created->As<RE::BGSListForm>()) {
 					const auto n = variants->arrayOfForms.size();
+					if (n > 64) result->childCap = 1;
 					for (std::uint32_t i = 0; i < n && children.size() < 64; ++i) {
 						auto* child = variants->arrayOfForms[i];
 						if (!child) continue;
+						if (child->GetFormType() == RE::FormType::kFLST) result->nested = 1;
 						children.emplace_back(child->GetFormID(), EditorIdOf(child));
 					}
 				}
@@ -1288,8 +1354,9 @@ void EnsureIndex()
 			return;
 		}
 		g_indexPending.store(true);
-		char buf[96];
-		snprintf(buf, sizeof(buf), "cats=%d parts=%d makers=%d", result.cats, result.parts, result.makers);
+		char buf[160];
+		snprintf(buf, sizeof(buf), "cats=%d parts=%d makers=%d scanCap=%d partsCap=%d childCap=%d nested=%d",
+			result.cats, result.parts, result.makers, result.scanCap, result.partsCap, result.childCap, result.nested);
 		Fact("index", buf);
 	} catch (const std::exception& err) {
 		DropIndex();

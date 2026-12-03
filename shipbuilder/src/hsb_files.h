@@ -1,7 +1,7 @@
 #pragma once
 
 // Purpose: pure rules for the builder's own files: the pill profile, shared pill files and
-//    colour scheme files. probe.cpp opens files only after these rules accept the request.
+//    color scheme files. probe.cpp opens files only after these rules accept the request.
 // Inputs: request lines from the movie ("id<TAB>KIND<TAB>VERB<TAB>args...<TAB>body").
 // Outputs: parsed requests, accepted file names, escaped reply payloads.
 // Rules: kinds PROFILE, PILLS, SCHEMES only; folders "packs" and "user" only; writes go to

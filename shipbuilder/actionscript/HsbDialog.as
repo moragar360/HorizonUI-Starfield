@@ -41,7 +41,7 @@ package
          this.body = [];
       }
 
-      // Purpose: open a pick menu. The caller sets anchorX/anchorY (or leaves it centred).
+      // Purpose: open a pick menu. The caller sets anchorX/anchorY (or leaves it centered).
       // Inputs: kit, builder, title, item rows, callback(id, data). Outputs: the open menu.
       // Dependencies: HorizonShipBuilder.openPop.
       internal static function menu(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:Array, param5:Function):HsbDialog

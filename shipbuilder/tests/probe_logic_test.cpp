@@ -123,7 +123,15 @@ static bool InOrder(const std::string& text, const std::vector<std::string>& par
 static std::string ReadFile(const fs::path& path)
 {
 	std::ifstream in(path, std::ios::binary);
-	return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+	std::string loaded{ std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
+	// Pins are written with LF. A Windows checkout may store CR LF. Drop CR so a
+	// pin matches the source either way. A loop avoids the C remove name.
+	std::string kept;
+	kept.reserve(loaded.size());
+	for (char ch : loaded) {
+		if (ch != '\r') kept.push_back(ch);
+	}
+	return kept;
 }
 
 static bool HasNul(const std::string& text)
@@ -285,7 +293,7 @@ static void CheckNumbers()
 	Expect(hsb::StoreAnchor(true, 34, 350, 0, 1920, margin) == "L0" && hsb::ResolveAnchor(true, "L0", 0, 350, 0, 1920, margin) == 34,
 		"a panel at the left margin stores L0");
 	Expect(hsb::StoreAnchor(true, 785, 350, 0, 1920, margin) == "C0" && hsb::ResolveAnchor(true, "C0", 0, 350, 0, 1920, margin) == 785,
-		"a centred panel stores C0");
+		"a centered panel stores C0");
 	Expect(hsb::StoreAnchor(true, 1386, 500, 0, 1920, margin) == "R0" && hsb::ResolveAnchor(true, "R0", 0, 500, 0, 1920, margin) == 1386,
 		"a panel at the right margin stores R0");
 	Expect(hsb::StoreAnchor(false, 900, 96, 0, 1080, margin) == "B50" && hsb::ResolveAnchor(false, "B50", 0, 96, 0, 1080, margin) == 900,
@@ -2329,8 +2337,9 @@ static void CheckDocs(const fs::path& repo, const fs::path& root)
 	Expect(keys >= 35, "the default ini lists every setting");
 	Expect(Has(defaults, "AccentColor=9") && Has(defaults, "Probe=0") && Has(defaults, "FontStrip=0") && Has(defaults, "HideAll=H") && Has(defaults, "Find=/"),
 		"default accent, probe, font strip and keys");
-	Expect(Has(vortex, "text.replace(old, \"FontStrip=1\", 1)") && Has(vortex, "A public package omits this rewrite"),
-		"the private test package turns FontStrip on, and the public package does not");
+	Expect(Has(vortex, "--private-test") && Has(vortex, "text.replace(old, \"FontStrip=1\", 1)") &&
+			Has(vortex, "public package must leave FontStrip=0") && Has(vortex, "if [ \"$private\" -eq 1 ]; then"),
+		"the public package leaves FontStrip off, and only --private-test turns it on");
 }
 
 // v6a: Enter, Esc and the button beside Find end the field without reaching the vanilla menu;
@@ -2687,8 +2696,14 @@ static void CheckV7Makers(const fs::path& root)
 		"makers: the index, then the logo, the bracketed category, a brand prefix, then a first word that is not a kind of part");
 	Expect(Has(FunctionBody(browser, "startDiscovery"), "if(this.indexOn && this.catTotal > 0)") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "this.makerByForm = makers;") &&
-			Has(FunctionBody(browser, "onParts", "internal"), "CATEGORIES index mismatch"),
-		"a matching index fills categories without stepping, and a mismatch falls back");
+			Has(FunctionBody(browser, "applyIndex", "internal"), "knownTabsAgree(") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "knownTabsAgree(") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "sPrevCategoryName") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "sNextCategoryName") &&
+			!Has(FunctionBody(browser, "namesAgree", "private static"), ".indexOf(") &&
+			Has(FunctionBody(browser, "typeTokens", "private static"), "word.length > 3 && word.charAt(word.length - 1) == \"s\"") &&
+			Has(FunctionBody(browser, "rejectIndex"), "CATEGORIES index mismatch"),
+		"a matching index fills categories without stepping, and a mismatched known tab falls back");
 	Expect(InOrder(FunctionBody(browser, "makerFromCategory", "internal static"), {"var open:int = s.lastIndexOf(\"[\");", "if(open < 0 || close < open + 2 || close != s.length - 1) { return \"\"; }"}) &&
 			InOrder(FunctionBody(browser, "baseCategory", "internal static"), {"var p:int = s.indexOf(\" (\");", "var q:int = s.indexOf(\" [\");", "return s.substring(0,cut);"}),
 		"\"Bays [DerreTech]\" names DerreTech, and \"Weapons (Laser) [VTI]\" belongs to Weapons");
@@ -2696,6 +2711,14 @@ static void CheckV7Makers(const fs::path& root)
 			Has(FunctionBody(browser, "kindWord"), "return words.indexOf(w) >= 0 || words.indexOf(w + \"s\") >= 0;"),
 		"\"Cargo Hold\" and \"Landing Gear\" never make Cargo or Landing a maker");
 	Expect(Has(FunctionBody(browser, "makerFromLogo", "internal static"), "id == \"Empty\""), "the card's empty logo frame names no maker");
+	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
+	Expect(Has(plugin, "offsetof(RE::BGSKeyword, formEditorID) == 0x38") &&
+			Has(plugin, "offsetof(RE::BGSGenericBaseForm, formEditorID) == 0xF0") &&
+			Has(CppBody(plugin, "RecipeCopy CopyConstructibleForms"), "__finally") &&
+			Has(CppBody(plugin, "RecipeCopy CopyConstructibleForms"), "slot.lock.UnlockRead()") &&
+			Has(plugin, "scanCap=%d partsCap=%d childCap=%d nested=%d") &&
+			!Has(CppBody(plugin, "std::string EditorIdOf"), "0xE8"),
+		"editor ids fall back to the asserted keyword and ship-part fields, and a fault releases the form-array lock");
 }
 
 // v7 item 3: the stats bar's titles and values are larger and both centered.
