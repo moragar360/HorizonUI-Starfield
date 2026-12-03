@@ -90,10 +90,32 @@ package
       //       if(this.hsb != null) { this.hsb.index(param1); }
       //    }
       //
+      //    The document class is not dynamic, so the plugin cannot add hsbDll onto it.
+      //    The plugin puts the native function on BGSCodeObj, the object GameMenuBase
+      //    uses for native calls. This method forwards to that function. If it is not
+      //    there yet, Horizon steps aside and the vanilla clips stay clickable.
+      //    public function hsbDll(param1:String, param2:String):void
+      //    {
+      //       var code:Object = null;
+      //       try { code = this["BGSCodeObj"]; } catch(err:Error) { code = null; }
+      //       var native:Object = code != null ? code["hsbDll"] : null;
+      //       if(native is Function)
+      //       {
+      //          if(this.hsb != null) { this.hsb.callbackUp(); }
+      //          (native as Function).call(code, param1, param2);
+      //          return;
+      //       }
+      //       if(this.hsb != null) { this.hsb.callbackDown(); }
+      //    }
+      //
+      //    public function hsbWake():void
+      //    {
+      //       if(this.hsb != null) { this.hsb.wake(); }
+      //    }
+      //
       //    The movie calls hsbDll("ready", "lines", "files" or "drive", text) on the
-      //    document. The plugin does not poll the movie. Add this member by the plugin's
-      //    SetMember; do not declare it here. An older movie that never calls hsbDll
-      //    keeps the game's own input.
+      //    document. The plugin does not poll the movie. An older movie that never
+      //    calls hsbDll keeps the game's own input.
       //
       // 4b. Private font test only (clone cell c5). Add this method on SpaceshipEditorMenu.
       //    It makes one TextField inside the document class, the way the HUD's own text

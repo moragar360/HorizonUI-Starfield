@@ -8,10 +8,10 @@
 //    over Horizon panels while Scaleform raised no mouse event for them, so no Horizon
 //    control could be clicked. The movie now hit-tests the fed pointer itself.
 // Threads: the window procedure runs on the window thread. Scaleform calls run only when
-//    the movie calls hsbDll, or when a coalesced drive message is delivered on that same
-//    thread. There is no per-frame movie poll. The permanent task is a BSJobs worker that
-//    flushes the log, writes files and keeps the window hook installed. It never calls
-//    Scaleform and never opens a file itself.
+//    the movie calls hsbDll, when the callback is installed on that same thread, or when a
+//    coalesced drive message is delivered there. There is no per-frame movie poll. The
+//    permanent task is a BSJobs worker that flushes the log, writes files and keeps the
+//    window hook installed. It never calls Scaleform and never opens a file itself.
 // Logging: counts, ids and tokens only. No key names, typed characters, file contents or
 //    pill names are logged.
 // Inputs: SFSE load, SpaceshipEditorMenu open and close events, the game window's messages,
@@ -86,6 +86,7 @@ std::atomic<bool> g_indexPending{ false };
 std::atomic<bool> g_indexBuilt{ false };
 std::atomic<bool> g_callbackNoted{ false };
 std::atomic<bool> g_callbackFailed{ false };
+std::atomic<unsigned> g_cbLogged{ 0 };
 // One native file write at a time (NativeWrite), and one job tick at a time.
 std::atomic<bool> g_inNativeWrite{ false };
 std::atomic<bool> g_inJobTick{ false };
@@ -575,6 +576,7 @@ bool HandleBuilderInput(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 }
 
 void DriveFromInput();
+void TryInstallCallback();
 
 LRESULT CALLBACK ProbeWnd(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -586,6 +588,8 @@ LRESULT CALLBACK ProbeWnd(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 	if (g_pingMsg != 0 && msg == g_pingMsg) {
 		g_pingHits.fetch_add(1);
 		g_pingSeen.store(static_cast<std::uint32_t>(wp));
+		// The hook's existing ping, not a frame poll. Retry until the code object exists.
+		if (g_menuOpen.load() && !g_callbackNoted.load()) TryInstallCallback();
 	}
 	if (g_driveMsg != 0 && msg == g_driveMsg) DriveFromInput();
 	const unsigned rawGen = g_rawResetGen.load();
@@ -679,6 +683,7 @@ void InstallOnWindowThread(HWND hwnd)
 		static_cast<void*>(hwnd), static_cast<void*>(prev),
 		GetModuleHandleA("HorizonUI.dll") ? 1 : 0);
 	Fact("F37", buf);
+	TryInstallCallback();
 }
 
 void RemoveOnWindowThread(HWND hwnd)
@@ -1093,6 +1098,7 @@ void ClearIndex()
 	g_crossLogged.store(false);
 	g_callbackNoted.store(false);
 	g_callbackFailed.store(false);
+	g_cbLogged.store(0);
 	g_drivePosted.store(false);
 }
 
@@ -1541,38 +1547,82 @@ RE::Scaleform::GFx::FunctionHandler* MovieHandler()
 	return handler;
 }
 
-bool InstallDllCallback(RE::IMenu* menu)
+// Purpose: put hsbDll on the menu's code object, the only object that accepts a new
+//    function. The document class is not dynamic (the decompiled class has no dynamic
+//    keyword), so SetMember on menuObj returns false and the movie's call never arrives.
+//    GameMenuBase registers native functions the same way, on BGSCodeObj.
+// Inputs: the open menu. Outputs: 1 installed, 2..7 not ready or refused, as noted below.
+//    The function value is a local. SetMember copies it onto the code object before the
+//    local is destroyed. The handler is reference-counted for the process.
+// Dependencies: MovieHandler, BGSCodeObj created by the menu's own load.
+int InstallDllCallback(RE::IMenu* menu)
 {
-	if (!menu || !menu->menuObj.IsObject() || !menu->uiMovie || !menu->uiMovie->asMovieRoot) return false;
+	if (!menu || !menu->uiMovie) return 2;
+	if (!menu->uiMovie->asMovieRoot) return 3;
 	auto* root = menu->uiMovie->asMovieRoot.get();
-	if (!root) return false;
+	if (!root) return 3;
+	if (!menu->menuObj.IsObject()) return 4;
+	RE::Scaleform::GFx::Value code;
+	if (!menu->menuObj.GetMember("BGSCodeObj", &code) || !code.IsObject()) return 5;
 	RE::Scaleform::GFx::Value fn;
 	root->CreateFunction(&fn, MovieHandler(), nullptr);
-	if (fn.IsUndefined()) return false;
-	return menu->menuObj.SetMember("hsbDll", fn);
+	const auto type = fn.GetType();
+	if (type == RE::Scaleform::GFx::Value::ValueType::kUndefined || type == RE::Scaleform::GFx::Value::ValueType::kNull) return 6;
+	// The copy on the code object outlives this local.
+	if (!code.SetMember("hsbDll", fn)) return 7;
+	return 1;
 }
 
 int CallInstall(RE::IMenu* menu)
 {
 	__try {
-		return InstallDllCallback(menu) ? 1 : 0;
+		return InstallDllCallback(menu);
 	} __except (EXCEPTION_EXECUTE_HANDLER) {
 		return -1;
 	}
 }
 
+void NoteCallback(unsigned bit, const char* text)
+{
+	if ((g_cbLogged.fetch_or(bit) & bit) != 0) return;
+	Fact("movie", text);
+}
+
+void WakeMovie(RE::IMenu* menu)
+{
+	if (!menu || !menu->menuObj.IsObject()) return;
+	if (menu->menuObj.Invoke("hsbWake", nullptr, nullptr, 0)) return;
+	if ((g_invokeMiss.fetch_or(16u) & 16u) == 0) Fact("movie", "invoke failed hsbWake");
+}
+
 void TryInstallCallback()
 {
+	if (g_callbackNoted.load()) return;
 	auto* ui = RE::UI::GetSingleton();
 	if (!ui) return;
 	auto menu = ui->GetMenu(hsb::kMenuName);
-	if (!menu) return;
+	if (!menu) {
+		NoteCallback(1u, "callback wait no-menu");
+		return;
+	}
 	const int ok = CallInstall(menu.get());
+	if (ok < 0) {
+		NoteCallback(128u, "callback fault");
+		g_callbackFailed.store(true);
+		return;
+	}
+	if (ok == 2) { NoteCallback(2u, "callback wait no-movie"); return; }
+	if (ok == 3) { NoteCallback(4u, "callback wait no-root"); return; }
+	if (ok == 4) { NoteCallback(8u, "callback wait no-object"); return; }
+	if (ok == 5) { NoteCallback(16u, "callback wait no-code"); return; }
+	if (ok == 6) { NoteCallback(32u, "callback wait no-fn"); return; }
 	if (ok != 1) {
-		if (!g_callbackFailed.exchange(true)) Fact("movie", "callback failed");
+		NoteCallback(64u, "callback wait set");
+		g_callbackFailed.store(true);
 		return;
 	}
 	if (!g_callbackNoted.exchange(true)) Fact("movie", "callback installed");
+	WakeMovie(menu.get());
 }
 
 void DriveFromInput()

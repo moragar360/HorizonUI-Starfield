@@ -2128,6 +2128,19 @@ static void CheckPlugin(const fs::path& root)
 	Expect(Has(plugin, "if (tid != GetCurrentThreadId())") && Has(plugin, "SetMember(\"hsbDll\", fn)") &&
 			Has(plugin, "void DriveFromInput()"),
 		"a drive runs on the movie thread, through the callback the movie calls");
+	Expect(Has(plugin, "GetMember(\"BGSCodeObj\", &code)") && Has(plugin, "code.SetMember(\"hsbDll\", fn)") &&
+			!Has(plugin, "menu->menuObj.SetMember(\"hsbDll\"") &&
+			Has(plugin, "callback installed") && Has(plugin, "callback wait no-code") &&
+			Has(plugin, "if (g_menuOpen.load() && !g_callbackNoted.load()) TryInstallCallback();"),
+		"the native function is registered on the code object, and a missing one is retried without a frame poll");
+	const std::string splice = ReadFile(root / "actionscript" / "document_splice.as");
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	Expect(Has(splice, "var native:Object = code != null ? code[\"hsbDll\"] : null;") &&
+			Has(splice, "this.hsb.callbackDown();") && Has(splice, "public function hsbWake():void") &&
+			Has(FunctionBody(hub, "adapt"), "if(this.callbackHeld) { return; }") &&
+			Has(FunctionBody(hub, "exchangeOnce"), "if(this.callbackLive) { this.dllReady = true; }") &&
+			Has(hub, "public function callbackDown():void") && Has(hub, "public function wake():void"),
+		"a missing native callback hides Horizon and leaves the vanilla clips clickable");
 
 	// The Win32 file code lives in hsb_win32_files.h, so tests/profile_disk_test.cpp runs the
 	// same code on a real disk; probe.cpp keeps no copy of its own.

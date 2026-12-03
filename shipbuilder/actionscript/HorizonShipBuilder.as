@@ -116,6 +116,8 @@ package
       internal var kit:HsbKit;
       private var lines:Array;
       private var dllReady:Boolean = false;
+      private var callbackLive:Boolean = false;
+      private var callbackHeld:Boolean = false;
       private var exchanging:Boolean = false;
       private var exchangeAgain:Boolean = false;
       private var fileOut:Array;
@@ -370,7 +372,8 @@ package
          if(!this.dllReady)
          {
             this.host.hsbDll("ready", this.ping());
-            this.dllReady = true;
+            // A missing native function must not count as ready, or the next try never sends it.
+            if(this.callbackLive) { this.dllReady = true; }
          }
          else { this.host.hsbDll("drive", this.ping()); }
       }
@@ -2053,6 +2056,42 @@ package
       //    appears or hides, so this walk stays.
       // Why alpha and not visible=false: vanilla gates its own work on .visible (the palette's
       //    preview event and controller routing), so hiding with visible would stop the game.
+      // The native callback is not on the document yet. Keep the vanilla clips clickable and
+      // the Horizon layer off the mouse. The next successful hsbDll brings the layer back.
+      public function callbackDown():void
+      {
+         this.callbackLive = false;
+         if(this.callbackHeld) { return; }
+         this.callbackHeld = true;
+         var key:String;
+         for(key in COVERS)
+         {
+            var names:Array = COVERS[key] as Array;
+            var i:int = 0;
+            while(i < names.length) { this.cover(String(names[i]),false); i++; }
+         }
+         this.layer.visible = false;
+         this.layer.mouseChildren = false;
+         this.note("CALLBACK down");
+      }
+
+      public function callbackUp():void
+      {
+         if(!this.callbackHeld && this.callbackLive) { return; }
+         this.callbackLive = true;
+         this.callbackHeld = false;
+         this.layer.visible = true;
+         this.layer.mouseChildren = true;
+         this.note("CALLBACK up");
+      }
+
+      // The plugin calls this once the native function is in place, so a late install
+      // still delivers the ready ping. It is not called on an idle frame.
+      public function wake():void
+      {
+         this.exchange();
+      }
+
       private function adapt():void
       {
          if(this.conflict)
@@ -2060,6 +2099,7 @@ package
             this.standDown();
             return;
          }
+         if(this.callbackHeld) { return; }
          var hangar:Boolean = this.nativeOn("HangarInfoPanel_mc");
          var builder:Boolean = this.nativeOn("PowerAllocation_mc");
          var colorOn:Boolean = this.nativeOn("ColorPicker_mc");
