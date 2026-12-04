@@ -97,7 +97,9 @@ const ev = (d) => ({ data: d });
 	h.hzOnCrosshair(ev({ bEnabled: false, uType: 9 }));
 	expect(h.hzWpnRet === true, "the none-reticle crosshair event stores drawn before any interact prompt");
 	h.hzOnCrosshair(ev({ bEnabled: false, uType: 7 }));
-	expect(h.hzWeaponOut() === true, "looking at a door keeps that stored bit");
+	expect(h.hzWeaponOut() === true && h.hzCrossType === 7, "type 9 then 7 stays drawn");
+	h.hzOnCrosshair(ev({ bEnabled: false, uType: 8 }));
+	expect(h.hzWeaponOut() === true && h.hzCrossType === 8, "type 9 then 7 then 8 stays drawn");
 	h.hzOnCrosshair(ev({ bEnabled: false, uType: 9 }));
 	h.hzAmmoDrawn = false;
 	expect(h.hzWeaponOut() === false, "the ammo counter dropping while the reticle stays none hides the card");
@@ -129,8 +131,8 @@ const ev = (d) => ({ data: d });
 
 {
 	const wo = codeOnly(fnText(as, "hzWeaponOut").body);
-	expect(wo.indexOf("hzCrossOn") < 0 && wo.indexOf("this.hzCrossType == 9 ? this.hzAmmoDrawn : this.hzWpnRet") >= 0, "while the live type is still none, the ammo counter decides; interact and command use the latch");
-	expect(wo.indexOf("this.hzPlugActive ? this.hzPlugDrawn : (this.hzCrossType == 9 ? this.hzAmmoDrawn : this.hzWpnRet)") >= 0, "plugin feed first, and it does not fall through to the ammo counter");
+	expect(wo.indexOf("hzCrossOn") < 0 && wo.indexOf("(this.hzCrossType == 9) ? this.hzAmmoDrawn : this.hzWpnRet") >= 0, "while the live type is still none, the ammo counter decides; interact and command use the latch");
+	expect(wo.indexOf("(this.hzPlugActive ? this.hzPlugDrawn : ((this.hzCrossType == 9) ? this.hzAmmoDrawn : this.hzWpnRet))") >= 0, "plugin feed is parenthesized and does not fall through to the ammo counter");
 	expect(wo.indexOf("(this.hzPlugActive ? this.hzPlugDrawn : this.hzWpnRet)") < 0, "the plugin term is not grouped so the ammo check can fall through");
 	const wr = codeOnly(fnText(as, "hzWpnReticle").body);
 	expect(wr.indexOf("if(ct == 9) { return this.hzAmmoDrawn; }") >= 0, "type 9 latches the ammo counter the same way a weapon reticle latches");

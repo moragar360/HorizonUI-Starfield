@@ -116,6 +116,8 @@ const near = compile(hzs, "hzsAimNear").bind({ stage: { stageWidth: 1920, stageH
 expect(near(960, 540) === true, "a target under the crosshair is inside the fixed angle");
 expect(near(960 + 1920 * 0.2, 540) === false, "a target well off center is outside the fixed angle at the same distance");
 expect(near(0.5, 0.5) === true && near(0.5 + 0.2, 0.5) === false, "a 0..1 screen position uses the same fixed fraction");
+expect(near(0, 0) === true, "a zeroed rollover position is not read as off-angle");
+expect(/sx == 0 && sy == 0/.test(fnText(hzs, "hzsOnRoll").body) && /px == 0 && py == 0/.test(fnText(hzs, "hzsAimFromPick").body), "a (0, 0) rollover or pick is ignored before the angle check");
 expect(fnText(hzs, "hzsMInfo").body.indexOf("hzAccentHex") < 0, "the card does not read the HUD accent");
 
 const drawAll = fnText(hzs, "hzsDrawAll").body;

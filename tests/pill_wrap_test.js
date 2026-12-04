@@ -54,15 +54,21 @@ function mkTf() {
 	const t = { _t: "", x: 0, y: 0, width: 100, height: 20, visible: true, wordWrap: false, multiline: false, sets: 0 };
 	Object.defineProperty(t, "text", { get() { return this._t; }, set(v) { this._t = String(v); this.sets++; } });
 	Object.defineProperty(t, "numLines", { get() {
-		if (!this.wordWrap) return 1;
-		const words = this._t.split(" ");
-		let lines = 1, cur = 0;
-		for (const w of words) {
-			const ww = w.length * CW;
-			if (cur === 0) { cur = ww; continue; }
-			if (cur + CW + ww <= this.width - 4) cur += CW + ww; else { lines++; cur = ww; }
+		const parts = this._t.split("\n");
+		let lines = 0;
+		for (const part of parts) {
+			if (!this.wordWrap) { lines += 1; continue; }
+			const words = part.split(" ");
+			let n = 1, cur = 0;
+			for (const w of words) {
+				if (w.length === 0) continue;
+				const ww = w.length * CW;
+				if (cur === 0) { cur = ww; continue; }
+				if (cur + CW + ww <= this.width - 4) cur += CW + ww; else { n++; cur = ww; }
+			}
+			lines += n;
 		}
-		return lines;
+		return Math.max(1, lines);
 	} });
 	t.getLineMetrics = () => ({ ascent: 13, descent: 4, leading: 2 });
 	return t;
@@ -71,7 +77,8 @@ function host() {
 	const h = {
 		HZ_ACCENT: 0x3FD0E0, HZ_RED: 0xFF5B5B, HZ_T19_NMLINES: Number((/HZ_T19_NMLINES:int = (\d+);/.exec(as) || [])[1]),
 		HZ_T19_NAME_MIN: Number((/HZ_T19_NAME_MIN:int = (\d+);/.exec(as) || [])[1]),
-		hzTextScale: 1, hzFontFace: 1, hzHeaderStyle: 0, twN: 0, panels: [], fmts: 0,
+		hzTextScale: 1, hzFontFace: 1, hzHeaderStyle: 0, hzFontLive: "Exo2", hzL10nUsed: "en", hzLanguage: "auto", twN: 0, panels: [], fmts: 0,
+		hzFontName() { return this.hzFontLive + ":" + this.hzFontFace; },
 		hzT19PillCap() { return 22; },
 		hzApplyFmt(o) { this.fmts++; o.tf.height = (o.fs + 4) * (o.lines > 1 ? o.lines : 1) + 6; },
 		hzUC(s) { return s; },
@@ -83,7 +90,7 @@ function host() {
 		hzTxtTopU(tf, top) { tf.y = top; },
 		hzFontText(s) { return s; },
 	};
-	for (const n of ["hzT19PromptPill", "hzT19WrapN", "hzT19LineAdv", "hzFitText"]) h[n] = toJs(n);
+	for (const n of ["hzT19PromptPill", "hzT19WrapN", "hzT19LineAdv", "hzT19Unbroken", "hzFitText"]) h[n] = toJs(n);
 	return h;
 }
 function pill(name) {
@@ -134,12 +141,44 @@ expect(/HZ_T19_NAME_MIN:int = 180;/.test(as) && !/room < 36/.test(as), "the name
 	expect(h.twN === n1 && metricsN === 0 && tf.numLines === 2, "the same name is not measured again");
 	h.hzT19PromptPill({}, { bStealing: false }, {}, o, tf, "IRON", true, 120);
 	expect(h.twN === n1 + 1, "a different name is measured once");
+	const nIron = h.twN;
+	h.hzFontLive = "Saira";
+	h.hzT19PromptPill({}, { bStealing: false }, {}, o, tf, "IRON", true, 120);
+	expect(h.twN === nIron + 1, "the same name is measured again when the resolved font face changes");
+	h.hzL10nUsed = "de";
+	h.hzT19PromptPill({}, { bStealing: false }, {}, o, tf, "IRON", true, 120);
+	expect(h.twN === nIron + 2, "the same name is measured again when the language changes");
+}
+{
+	const h = host();
+	h.hzFontLive = "HorizonStellar";
+	h.hzFontText = (s) => String(s).replace(/\u00B7/g, "*");
+	const tf = mkTf();
+	const o = { tf, fs: 14, size: 14, lines: 1 };
+	h.hzT19PromptPill({}, { bStealing: false }, {}, o, tf, "A\u00B7B", false, 0);
+	expect(tf.text === "A*B" && !tf.wordWrap, "a name that fits still gets Horizon Stellar punctuation");
+}
+{
+	const compound = "DONAUDAMPFSCHIFFAHRTSGESELLSCHAFTSKAPITÄNSMÜTZEUNDWERFTANLAGE";
+	const C = pill(compound);
+	expect(C.tf.numLines === 2 && C.tf.text.indexOf("\n") >= 0 && /\.\.\.$/.test(C.tf.text), "a name the font never breaks uses two lines and an ellipsis (" + C.tf.text + ")");
+	expect(C.o.lines === 2 && C.r.H === H1 + 19, "the unbreakable name stays inside the two-line cap");
+	const cjk = "这是一个非常非常非常非常非常非常非常非常非常非常长的储物箱名字不会在这一行里断开所以必须换成两行并且以省略号结束才算合格的名字";
+	const K = pill(cjk);
+	expect(K.tf.numLines === 2 && /\.\.\.$/.test(K.tf.text) && K.tf.text !== cjk, "CJK that never wraps is capped at two lines with an ellipsis");
+	const h = host();
+	const tf = mkTf();
+	const o = { tf, fs: 14, size: 14, lines: 1 };
+	h.hzT19PromptPill({}, { bStealing: false }, {}, o, tf, compound, true, 120);
+	const n1 = h.twN;
+	h.hzT19PromptPill({}, { bStealing: false }, {}, o, tf, compound, true, 120);
+	expect(h.twN === n1, "an unbreakable name is not measured again");
 }
 // ---- 4. edge only ----
 const pillSrc = codeOnly(fnText(as, "hzT19PromptPill").body) + codeOnly(fnText(as, "hzT19WrapN").body) + codeOnly(fnText(as, "hzT19LineAdv").body);
 expect(!/addEventListener|ENTER_FRAME|enterFrame|setInterval|setTimeout|new Timer|getTimer|hzFrameN|% \d|hzFindByName|getChildByName|getChildAt/.test(pillSrc), "no timer, listener, frame term or tree search in the pill layout");
 expect(count(as, "this.hzT19PromptPill(") === 1 && fnText(as, "hzT19Content").body.indexOf("this.hzT19PromptPill(") >= 0, "the pill is laid out only from hzT19Content");
-expect(count(as, "this.hzT19WrapN(") === 1 && count(as, "this.hzT19LineAdv(") === 1, "the wrap helpers are called only from the pill");
+expect(count(as, "this.hzT19WrapN(") === 1 && count(as, "this.hzT19LineAdv(") === 1 && count(as, "this.hzT19Unbroken(") === 1, "the wrap helpers are called only from the pill");
 const tick = fnText(as, "hzT19Tick").body;
 const ci = tick.indexOf("this.hzT19Content(");
 const hi = tick.indexOf("this.hzHvdContent(");   // 0.43.4: the private HoverDiag wrapper, on the same edge

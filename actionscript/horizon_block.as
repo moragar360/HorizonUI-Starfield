@@ -3943,13 +3943,20 @@
       // none, and then it uses the ammo counter (that counter can change without a new crosshair event).
       // hzOnWeapon refreshes the latch on that same weapon update, so the next interact or command matches it.
       // Unarmed, tool, unknown, and a none reticle with the ammo counter off stay hidden.
-      // The second ?: is the false branch of the first, so a plugin result is returned as-is.
-      // Parentheses of the form (plug ? drawn : ret) || ammo would let a plugin holster fall through. Do not add them.
+      // Operator precedence: && and || bind tighter than ?:. The parentheses put the plugin result in its own
+      // branch, so a plugin holster (hzPlugActive true, hzPlugDrawn false) returns false. This is not
+      // (plug ? drawn : ret) || (type == 9 && ammo): that grouping lets the holster fall through to the ammo flag.
+      // Holster limit: WeaponData.bDisplayAmmo is the only drawn-versus-holstered bit this HUD already receives.
+      // The vanilla ammo readout shows and hides on that flag, and hzOnWeapon applies it when the flag changes.
+      // DataInventoryProvider.EquippedWeapon is the equipped gun (name, ammo type, magazine), still present while
+      // holstered, so it cannot separate a holster from a drawn barrel-laser gun. No other subscribed payload can.
+      // The plugin does not poll IsWeaponOut. Until a weapon update clears bDisplayAmmo, a holster whose reticle
+      // has already become none still counts as drawn.
       // Called from hzRuleOk on the weapon and crosshair events, and from hz43Reticle when that rule is Weapon drawn.
       // The frame tick does not start an extra call.
       private function hzWeaponOut() : Boolean
       {
-         return this.hzPlugActive ? this.hzPlugDrawn : (this.hzCrossType == 9 ? this.hzAmmoDrawn : this.hzWpnRet);
+         return (this.hzPlugActive ? this.hzPlugDrawn : ((this.hzCrossType == 9) ? this.hzAmmoDrawn : this.hzWpnRet));
       }
       // HCT (HudCrosshairData.uType): 0 pistol, 1 cutter, 2 unarmed, 3 shotgun, 4 rifle, 5 laser, 6 tool, 7 interact,
       // 8 command, 9 none. Called from hzOnCrosshair, and from hzOnWeapon only while the live type is still none.
@@ -19778,10 +19785,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // The pill grows with the line up to 640 px. Past that the name keeps at least HZ_T19_NAME_MIN, so a long verb
       // (a modded unlock line, any language) cannot squeeze the name into a one-word column. The pill may pass 640.
       // A name that would be cut wraps at the same size, at most two lines; the second line ends in "..." when it
-      // does not fit. The text width is cached per shown name and the font metrics that change that width. The wrap
-      // (numLines / getLineMetrics) is cached for that name at that width. A later content edge with the same name
-      // reapplies the cache and does not measure. The frame tick never calls this.
-      // Name width cache. hzT19NmKey is the shown name plus the font metrics. hzT19NmWrapKey adds the assigned width.
+      // does not fit. A string the font never breaks (a long compound, or CJK on a build that does not break it)
+      // is still capped at those two lines and ends in "...", instead of clipping on one line. Horizon Stellar
+      // punctuation is applied on that same content edge, including a name that fits on one line.
+      // The text width is cached per shown name, the resolved font face (hzFontName / hzFontLive), and the language.
+      // The wrap (numLines / getLineMetrics) is cached for that name at that width. A later content edge with the
+      // same name, face, and language reapplies the cache and does not measure. The frame tick never calls this.
+      // Name width cache. hzT19NmKey is that identity. hzT19NmWrapKey adds the assigned width.
       private var hzT19NmKey:String = "";
       private var hzT19NmMeas:Number = 0;
       private var hzT19NmWrapKey:String = "";
@@ -19811,10 +19821,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(stealName) { o.tone = "main"; o.tint = HZ_RED; }
          else { o.tone = "acc"; o.tint = null; }
          this.hzApplyFmt(o);
-         var shown:String = this.hzUC(hdrTxt);
+         var shown:String = this.hzFontText(this.hzUC(hdrTxt));
          var nmCap:Number = 220;
          var nmSlack:Number = 8;
-         var measKey:String = shown + "\n" + String(this.hzFontFace) + "\n" + String(this.hzTextScale) + "\n" + String(this.hzHeaderStyle) + "\n" + lineFs;
+         var measKey:String = shown + "\n" + this.hzFontName() + "\n" + this.hzFontLive + "\n" + this.hzL10nUsed + "\n" + this.hzLanguage + "\n" + String(this.hzFontFace) + "\n" + String(this.hzTextScale) + "\n" + String(this.hzHeaderStyle) + "\n" + lineFs;
          var measured:Number = 0;
          if(measKey == this.hzT19NmKey) { measured = this.hzT19NmMeas; }
          else
@@ -19912,23 +19922,86 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
 
       // The pill name in at most mx wrapped lines (the field already wraps at its width); a longer name keeps
-      // whole words on the first lines and ends the last one in "...". Content edge only, and only when the
-      // cached name and width do not already have a result (hzT19PromptPill).
+      // whole words on the first lines and ends the last one in "...". A string that never raises numLines is
+      // split to the same cap and ellipsized (hzT19Unbroken). Content edge only, and only when the cached name
+      // and width do not already have a result (hzT19PromptPill). The one width read below is that cache miss.
       private static const HZ_T19_NMLINES:int = 2;
       private static const HZ_T19_NAME_MIN:int = 180;
       private function hzT19WrapN(tf:TextField, full:String, mx:int) : void
       {
          tf.text = full;
-         if(tf.numLines <= mx || full.length < 2) { return; }
-         var lo:int = 1;
-         var hi:int = full.length;
-         while(lo < hi)
+         if(full.length < 2) { return; }
+         if(tf.numLines > mx)
          {
-            var mid:int = (lo + hi + 1) >> 1;
-            tf.text = full.substr(0,mid) + "...";
-            if(tf.numLines <= mx) { lo = mid; } else { hi = mid - 1; }
+            var lo:int = 1;
+            var hi:int = full.length;
+            while(lo < hi)
+            {
+               var mid:int = (lo + hi + 1) >> 1;
+               tf.text = full.substr(0,mid) + "...";
+               if(tf.numLines <= mx) { lo = mid; } else { hi = mid - 1; }
+            }
+            tf.text = full.substr(0,lo).replace(/\s+$/,"") + "...";
+            return;
          }
-         tf.text = full.substr(0,lo).replace(/\s+$/,"") + "...";
+         if(tf.numLines > 1) { return; }
+         tf.wordWrap = false;
+         tf.multiline = false;
+         var wide:Boolean = this.hzTW(tf) > tf.width - 4;
+         tf.wordWrap = true;
+         tf.multiline = true;
+         if(wide) { this.hzT19Unbroken(tf,full,mx); }
+      }
+      // A name the font will not break (no spaces, or CJK that stays one line). Fits at most mx lines of the
+      // field width and ends the last line in "...". Called only from hzT19WrapN on a cache miss.
+      private function hzT19Unbroken(tf:TextField, full:String, mx:int) : void
+      {
+         var room:Number = tf.width - 4;
+         if(!(room > 8) || mx < 1) { this.hzFitText(tf,full,tf.width); return; }
+         var lines:Array = [];
+         var rest:String = full;
+         var i:int = 0;
+         tf.wordWrap = false;
+         tf.multiline = false;
+         while(i < mx && rest.length > 0)
+         {
+            tf.text = rest;
+            if(i == mx - 1 || this.hzTW(tf) <= room)
+            {
+               if(this.hzTW(tf) <= room) { lines.push(rest); rest = ""; }
+               else
+               {
+                  var lo:int = 1;
+                  var hi:int = rest.length;
+                  while(lo < hi)
+                  {
+                     var mid:int = (lo + hi + 1) >> 1;
+                     tf.text = rest.substr(0,mid) + "...";
+                     if(this.hzTW(tf) <= room) { lo = mid; } else { hi = mid - 1; }
+                  }
+                  lines.push(rest.substr(0,lo).replace(/\s+$/,"") + "...");
+                  rest = "";
+               }
+            }
+            else
+            {
+               var lo2:int = 1;
+               var hi2:int = rest.length - 1;
+               while(lo2 < hi2)
+               {
+                  var mid2:int = (lo2 + hi2 + 1) >> 1;
+                  tf.text = rest.substr(0,mid2);
+                  if(this.hzTW(tf) <= room) { lo2 = mid2; } else { hi2 = mid2 - 1; }
+               }
+               if(lo2 < 1) { lo2 = 1; }
+               lines.push(rest.substr(0,lo2));
+               rest = rest.substr(lo2);
+            }
+            i++;
+         }
+         tf.wordWrap = true;
+         tf.multiline = true;
+         tf.text = lines.join("\n");
       }
 
       // one line advance of a wrapped field (its own metrics; the size-based guess if Scaleform gives none)

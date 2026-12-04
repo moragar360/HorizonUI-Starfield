@@ -7,6 +7,9 @@
 //   A check of == 1 misses a drawn gun (that is the Community Patch dialog bug). The HUD card does not poll
 //   IsWeaponOut. A weapon reticle counts as out. A none reticle with the ammo counter showing also counts, and
 //   that decision is latched so interact and command keep it. Unarmed / fists (Papyrus 1) are not out.
+//   bDisplayAmmo is the only holster bit the HUD already receives. It is applied on the weapon update. The
+//   equipped-weapon feed does not say drawn versus holstered. Until that ammo flag clears, a holster whose
+//   reticle is already none still counts as drawn. The plugin does not poll.
 //   OutFromPapyrus matches the console values: only 2 (a weapon in hand) is out. The HUD does not call it.
 //   TES WEAPON_STATE (CommonLibSSE ActorState / CommonLibF4 ActorState):
 //     0 sheathed, 1 want-to-draw, 2 drawing, 3 drawn, 4 want-to-sheathe, 5 sheathing.

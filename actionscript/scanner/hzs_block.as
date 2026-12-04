@@ -347,6 +347,7 @@
             if(e.data == null || e.data.fScreenX == undefined) { return; }
             var sx:Number = Number(e.data.fScreenX);
             var sy:Number = Number(e.data.fScreenY);
+            if(isNaN(sx) || isNaN(sy) || (sx == 0 && sy == 0)) { return; }
             if(this.hzsRollHave && sx == this.hzsRollX && sy == this.hzsRollY) { return; }
             this.hzsRollX = sx;
             this.hzsRollY = sy;
@@ -375,16 +376,22 @@
       private function hzsAimFromPick(d:Object) : void
       {
          if(d == null) { return; }
-         if(d.fScreenX != undefined) { this.hzsRollX = Number(d.fScreenX); this.hzsRollY = Number(d.fScreenY); this.hzsRollHave = true; }
-         else if(d.fScreenXPct != undefined) { this.hzsRollX = Number(d.fScreenXPct); this.hzsRollY = Number(d.fScreenYPct); this.hzsRollHave = true; }
+         var px:Number = NaN;
+         var py:Number = NaN;
+         if(d.fScreenX != undefined) { px = Number(d.fScreenX); py = Number(d.fScreenY); }
+         else if(d.fScreenXPct != undefined) { px = Number(d.fScreenXPct); py = Number(d.fScreenYPct); }
          else { return; }
+         if(isNaN(px) || isNaN(py) || (px == 0 && py == 0)) { return; }
+         this.hzsRollX = px;
+         this.hzsRollY = py;
+         this.hzsRollHave = true;
          this.hzsAimApply();
       }
       // On when the hover ray is on the object, or the last screen position is inside the fixed angle.
       // With no sample yet the card stays on the pick the game already applied (hzsAim starts true).
       private function hzsAimNear(sx:Number, sy:Number) : Boolean
       {
-         if(isNaN(sx) || isNaN(sy)) { return true; }
+         if(isNaN(sx) || isNaN(sy) || (sx == 0 && sy == 0)) { return true; }
          var frac:Boolean = Math.abs(sx) <= 1.5 && Math.abs(sy) <= 1.5;
          var sw:Number = 1920;
          var sh:Number = 1080;

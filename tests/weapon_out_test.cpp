@@ -63,7 +63,7 @@ int main()
 	Expect(!Has(cpp, "REL::ID(138719)") && !Has(cpp, "ID(138719)"),
 		"Address Library slot 138719 is not called (v5 remaps; that slot is not GetEventSource)");
 	Expect(!Has(cpp, "IsWeaponOut"), "the plugin does not poll Papyrus IsWeaponOut");
-	Expect(Has(as, "this.hzPlugActive ? this.hzPlugDrawn : (this.hzCrossType == 9 ? this.hzAmmoDrawn : this.hzWpnRet)"),
+	Expect(Has(as, "(this.hzPlugActive ? this.hzPlugDrawn : ((this.hzCrossType == 9) ? this.hzAmmoDrawn : this.hzWpnRet))"),
 		"plugin feed first; a none reticle uses the ammo counter; every other type uses the latched reticle");
 	Expect(!Has(as, "this.hzAmmoDrawn && this.hzCrossOn && this.hzWpnRet"),
 		"the old fallback that required the HUD crosshair on is gone");

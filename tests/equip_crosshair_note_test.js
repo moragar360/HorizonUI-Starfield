@@ -93,7 +93,7 @@ const AMMO_LINE = 'case "AmmoRule": return "' + NOTE + '";';
 const mutants = [
 	["note removed", (s) => s.replace(AMMO_LINE, 'case "AmmoRule": return "";')],
 	["note on the wrong row", (s) => s.replace(AMMO_LINE, 'case "AmmoRule": return "";').replace('case "CompassRule":', 'case "CompassRule": return "' + NOTE + '"; case "_hzAmmoNoteMoved":')],
-	["fallback requires the HUD crosshair on again", (s) => s.replace("this.hzPlugActive ? this.hzPlugDrawn : (this.hzCrossType == 9 ? this.hzAmmoDrawn : this.hzWpnRet)", "this.hzPlugActive ? this.hzPlugDrawn : (this.hzAmmoDrawn && this.hzCrossOn && this.hzWpnRet)")],
+	["fallback requires the HUD crosshair on again", (s) => s.replace("(this.hzPlugActive ? this.hzPlugDrawn : ((this.hzCrossType == 9) ? this.hzAmmoDrawn : this.hzWpnRet))", "this.hzPlugActive ? this.hzPlugDrawn : (this.hzAmmoDrawn && this.hzCrossOn && this.hzWpnRet)")],
 ];
 for (const [name, fn] of mutants) {
 	const m = fn(AS0);
