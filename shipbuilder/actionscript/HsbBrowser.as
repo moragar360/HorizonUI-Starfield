@@ -17,11 +17,12 @@ package
    // Dependencies: the vanilla ModulePalette_mc and its BSScrollingContainer ModuleEntries_mc;
    //    HsbPillModel; HsbKit.
    // Backend limits shown in the interface: size comes from part names; value, mass,
-   //    class and card stats are known only after a part was previewed. A manufacturer
-   //    keyword from the plugin wins. The part list does not carry the selected card's
-   //    logo id, so a row with no keyword uses the same leading brand as the Selected
-   //    Module line under the name. A bracketed category is the other fallback. A module
-   //    with none of those is Other. "on ship" and "hidden by level" have no game data.
+   //    class and card stats are known only after a part was previewed. The maker list
+   //    that ships with the mod wins, then a manufacturer keyword from the plugin.
+   //    The part list does not carry the selected card's logo id, so a row with neither
+   //    uses the same leading brand as the Selected Module line under the name. A
+   //    bracketed category is the other fallback. A module with none of those is Other.
+   //    "on ship" and "hidden by level" have no game data.
    // Author: Moragar. Last modified: 2026-12-04.
    public class HsbBrowser extends HsbBox
    {
@@ -201,7 +202,12 @@ package
             if(id.length > 0 && seen[id] == null && this.makerByForm[id] == null)
             {
                seen[id] = true;
-               ask.push(id);
+               // The form id is the load-order-safe key. The cleaned name is the
+               // exact-name key, and only for this row. A nested id has no name of its own.
+               var clean:String = this.cleanText(String(this.rows[i].name));
+               clean = clean.split("\n").join(" ").split("\r").join(" ").split("\t").join(" ");
+               if(clean.length > 96) { clean = clean.substring(0, 96); }
+               ask.push(clean.length > 0 ? id + "\t" + clean : id);
             }
             this.collectFormIds(this.rows[i].raw, ask, seen, 0);
             i++;
@@ -260,8 +266,8 @@ package
             {
                var name:String = String(e.text);
                // Search and pills match on the cleaned name. The list's raw text can be a $ key
-               // or carry markup. The keyword read uses the form id. A leading brand on
-               // this name is only the fallback when that read and the tab bracket are empty.
+               // or carry markup. The maker list and the keyword read use the form id.
+               // A leading brand on this name is only the fallback when both are empty.
                built.push({"id":String(e.uFormID),"name":name,"key":this.cleanText(name).toLowerCase(),"raw":e,"stat1":Number(e.iStat1),"variants":int(e.iVariants),"disabled":Boolean(e.bDisabled),"order":i});
             }
             i++;

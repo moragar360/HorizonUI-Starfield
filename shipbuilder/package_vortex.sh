@@ -1,8 +1,9 @@
 #!/bin/sh
 # Stage a Vortex FOMOD for Horizon Ship Builder alone.
 # The installer places one folder into the Data folder of the game root.
-# It installs the builder DLL, both editor movies, and the default ini.
-# It does not install HUD files. There is no component picker.
+# It installs the builder DLL, both editor movies, the default ini, and the
+# shipped maker list. It does not install makers_user.json, and it never
+# writes that file. It does not install HUD files. There is no component picker.
 #
 # Usage:
 #   shipbuilder/package_vortex.sh [--private-test] <dll> <spaceshipeditormenu.swf> <spaceshipeditormenu_lrg.swf> <out.zip>
@@ -100,9 +101,14 @@ root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 ini="$root/shipbuilder/Interface/HorizonUI/shipbuilder/HorizonShipBuilder.default.ini"
 info="$root/shipbuilder/fomod/info.xml"
 module="$root/shipbuilder/fomod/ModuleConfig.xml"
+makers="$root/shipbuilder/SFSE/Plugins/HorizonShipBuilder/makers.json"
 ver=$(sed -n 's/^#define HSB_FILE_VERSION_STR "\([^"]*\)".*/\1/p' "$root/shipbuilder/src/hsb_version.h")
 if [ ! -f "$ini" ]; then
 	echo "missing default ini: $ini" >&2
+	exit 1
+fi
+if [ ! -f "$makers" ]; then
+	echo "missing maker list: $makers" >&2
 	exit 1
 fi
 if [ ! -f "$info" ] || [ ! -f "$module" ]; then
@@ -118,10 +124,11 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 
 payload="$stage/00 Ship Builder"
-mkdir -p "$payload/SFSE/Plugins" \
+mkdir -p "$payload/SFSE/Plugins/HorizonShipBuilder" \
 	"$payload/Interface/HorizonUI/shipbuilder" \
 	"$stage/fomod"
 cp "$dll" "$payload/SFSE/Plugins/HorizonShipBuilder.dll"
+cp "$makers" "$payload/SFSE/Plugins/HorizonShipBuilder/makers.json"
 cp "$normal" "$payload/Interface/spaceshipeditormenu.swf"
 cp "$large" "$payload/Interface/spaceshipeditormenu_lrg.swf"
 cp "$ini" "$payload/Interface/HorizonUI/shipbuilder/HorizonShipBuilder.default.ini"
@@ -153,6 +160,7 @@ cp "$module" "$stage/fomod/ModuleConfig.xml"
 
 # Installed paths, relative to the Data folder of the game root:
 # 00 Ship Builder/SFSE/Plugins/HorizonShipBuilder.dll
+# 00 Ship Builder/SFSE/Plugins/HorizonShipBuilder/makers.json
 # 00 Ship Builder/Interface/spaceshipeditormenu.swf
 # 00 Ship Builder/Interface/spaceshipeditormenu_lrg.swf
 # 00 Ship Builder/Interface/HorizonUI/shipbuilder/HorizonShipBuilder.default.ini
@@ -162,12 +170,19 @@ expected="00 Ship Builder/Interface/HorizonUI/shipbuilder/HorizonShipBuilder.def
 00 Ship Builder/Interface/spaceshipeditormenu.swf
 00 Ship Builder/Interface/spaceshipeditormenu_lrg.swf
 00 Ship Builder/SFSE/Plugins/HorizonShipBuilder.dll
+00 Ship Builder/SFSE/Plugins/HorizonShipBuilder/makers.json
 fomod/ModuleConfig.xml
 fomod/info.xml"
 files=$(find "$stage" -type f | sed "s|^$stage/||" | LC_ALL=C sort)
 if [ "$files" != "$expected" ]; then
 	echo "FOMOD file list does not match the builder-only package" >&2
 	printf '%s\n' "$files" >&2
+	exit 1
+fi
+# makers_user.json is the player's override. An install must not ship it,
+# replace it, or remove it. The exact list above already excludes it.
+if printf '%s\n' "$files" | grep -F -q 'makers_user.json'; then
+	echo "makers_user.json must not be packaged" >&2
 	exit 1
 fi
 

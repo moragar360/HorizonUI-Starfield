@@ -5,7 +5,7 @@
 // Inputs: the repo tree (HSB_REPO_ROOT, else this file's location).
 // Outputs: one FAIL line per broken check; exit code 0 only when every check passes.
 // Dependencies: shipbuilder/src headers; std::filesystem (this test only).
-// Author: Moragar. Last modified: 2026-12-03.
+// Author: Moragar. Last modified: 2026-12-04.
 
 #include "hsb_arrange.h"
 #include "hsb_card.h"
@@ -13,6 +13,7 @@
 #include "hsb_files.h"
 #include "hsb_guard.h"
 #include "hsb_index.h"
+#include "hsb_makers.h"
 #include "hsb_input.h"
 #include "hsb_profile.h"
 #include "hsb_settings.h"
@@ -2097,6 +2098,7 @@ static void CheckPlugin(const fs::path& root)
 		const std::string job = plugin.substr(jobA, jobB - jobA);
 		Expect(!Has(job, "Invoke") && !Has(job, "SetWindowLongPtr") && !Has(job, "_wfopen"), "the job tick neither calls Scaleform nor opens files itself");
 		Expect(Has(job, "RunFileJobs()"), "file requests run on the job tick");
+		Expect(Has(job, "EnsureMakerFiles()"), "the maker list is loaded on the job tick");
 	}
 
 	const std::string wnd = CppBody(plugin, "LRESULT CALLBACK ProbeWnd(");
@@ -2327,9 +2329,11 @@ static void CheckDocs(const fs::path& repo, const fs::path& root)
 
 	Expect(Has(vortex, "00 Ship Builder/SFSE/Plugins/HorizonShipBuilder.dll") && Has(vortex, "00 Ship Builder/Interface/spaceshipeditormenu.swf") &&
 		Has(vortex, "00 Ship Builder/Interface/spaceshipeditormenu_lrg.swf") && Has(vortex, "HorizonShipBuilder.default.ini") &&
+		Has(vortex, "00 Ship Builder/SFSE/Plugins/HorizonShipBuilder/makers.json") &&
+		Has(vortex, "makers_user.json must not be packaged") &&
 		Has(vortex, "fomod/info.xml") && Has(vortex, "fomod/ModuleConfig.xml") && Has(vortex, "<Author>Moragar</Author>") &&
 		Has(vortex, "game root") && !Has(vortex, "Data/Data"),
-		"the package is a FOMOD of the plugin, both movies and the default ini");
+		"the package is a FOMOD of the plugin, the maker list, both movies and the default ini");
 	Expect(Has(readme, "fomod/info.xml") && Has(readme, "fomod/ModuleConfig.xml") && Has(readme, "font_marker_gate.py") &&
 		!Has(readme, "font_export_gate.py") && Has(readme, "00 Ship Builder"),
 		"the readme tells the Windows build to produce the FOMOD and to run the font marker gate");
@@ -2692,6 +2696,48 @@ static void CheckV7Pills(const fs::path& root)
 		"with Probe=1 an empty list logs which pill or filter emptied it");
 }
 
+// The maker list is data, not a model table in the code. A user entry replaces a
+// shipped one, the form key wins over the name, and a name used by two makers is not used.
+static void CheckMakerList(const fs::path& root)
+{
+	Expect(hsb::LocalFormId(0x00076F0Du) == 0x00076F0Du && hsb::LocalFormId(0xFE000ABCu) == 0xABCu &&
+			hsb::LocalFormId(0xFD001234u) == 0x1234u,
+		"a full master keeps 24 bits, a light plugin 12 and a medium plugin 16");
+	hsb::MakerTable table;
+	const auto shipped = hsb::MergeMakerText(
+		R"({"version":1,"parts":[{"plugin":"Starfield.esm","form":"00076F0D","maker":"Other","name":"KE-20 Cannon"},{"plugin":"../nope.esm","form":"00000001","maker":"Deimos","name":"Hidden"}]})",
+		table);
+	const auto user = hsb::MergeMakerText(
+		R"({"parts":[{"plugin":"Starfield.esm","form":"00076F0D","maker":"Ballistic Solutions","group":"Ballistic"}]})",
+		table);
+	Expect(shipped.parsed && user.parsed &&
+			hsb::LookupMaker(table, "Starfield.esm", 0x00076F0Du, "KE-20 Cannon") == "Ballistic" &&
+			hsb::LookupMaker(table, "", 0, "Hidden").empty(),
+		"the user file replaces the shipped form, the group label is used, and a path is not a plugin name");
+	hsb::MakerTable clash;
+	Expect(hsb::MergeMakerText(
+			R"({"parts":[{"plugin":"A.esm","form":"00000001","maker":"Deimos","name":"Thruster"},{"plugin":"A.esm","form":"00000002","maker":"Nova Galactic","name":"Thruster"}]})",
+			clash).parsed &&
+			hsb::LookupMaker(clash, "", 0, "Thruster").empty() &&
+			hsb::LookupMaker(clash, "A.esm", 1, "Thruster") == "Deimos",
+		"a name shared by two makers is not a key, and each form id still is");
+	const auto broken = hsb::MergeMakerText("{", table);
+	Expect(!broken.parsed && hsb::LookupMaker(table, "Starfield.esm", 0x00076F0Du, "") == "Ballistic",
+		"a file that is not a maker list does not clear the ones already read");
+	const std::string text = ReadFile(root / "SFSE" / "Plugins" / "HorizonShipBuilder" / "makers.json");
+	hsb::MakerTable vanilla;
+	const auto parsed = hsb::MergeMakerText(text, vanilla);
+	Expect(parsed.parsed && parsed.kept >= 1400 &&
+			hsb::LookupMaker(vanilla, "Starfield.esm", 0x00076F0Du, "") == "Ballistic Solutions" &&
+			hsb::LookupMaker(vanilla, "", 0, "KE-20 Cannon") == "Ballistic Solutions" &&
+			hsb::LookupMaker(vanilla, "", 0, "Flare 15MW IR Laser") == "Light Scythe" &&
+			hsb::LookupMaker(vanilla, "Starfield.esm", 0x0032B410u, "Deimos Cowling - Aft") == "Deimos",
+		"the shipped list names the vanilla parts from their form ids and their names");
+	const std::string readme = ReadFile(root / "README_P0.md");
+	Expect(Has(readme, "makers.json") && Has(readme, "makers_user.json") && Has(readme, "The plugin never writes either file."),
+		"the readme says the user maker file is never shipped and never written");
+}
+
 // v7 item 5: makers. Rows match cards on the cleaned name, a card for the previewed part
 // teaches that part by id, a bracketed category maker counts, and kind words never pass for
 // makers.
@@ -2704,7 +2750,9 @@ static void CheckV7Makers(const fs::path& root)
 		"every row carries its cleaned name, and makers are assigned when the list arrives");
 	const std::string ask = FunctionBody(browser, "askMakers");
 	Expect(InOrder(ask, {"host[\"BGSCodeObj\"]", "code[\"hsbDll\"] as Function", "fn.call(code, \"makers\", ask.join(\"\\n\"))", "this.makerByForm[String(bits[0])] = String(bits[1]);"}) &&
+			Has(ask, "id + \"\\t\" + clean") &&
 			Has(ask, "ask.length < 512") &&
+			Has(ask, "clean.length > 96") &&
 			Has(ask, "this.collectFormIds(this.rows[i].raw, ask, seen, 0);") &&
 			Has(FunctionBody(browser, "collectFormIds"), "param1.uFormID") &&
 			Has(FunctionBody(browser, "collectFormIds"), "child is Array") &&
@@ -2758,22 +2806,19 @@ static void CheckV7Makers(const fs::path& root)
 	const std::string makers = CppBody(plugin, "std::string ResolveMakers(");
 	Expect(!makers.empty() && !Has(makers, "DriveMovie") && !Has(makers, "g_makerLogged") && Has(makers, "ReadModuleKeywords") &&
 			Has(makers, "makers ids=%d found=%d named=%d comp=%d fault=%d cached=%d sample=%s") &&
-			Has(makers, "ProbeListedForms") &&
+			Has(makers, "kMakerBodyCap = 65536") &&
+			InOrder(makers, {"MakerFromTable", "ReadModuleKeywords"}) &&
+			!Has(makers, "ProbeListedForms") && !Has(makers, "_wfopen") &&
 			Has(plugin, "kwprobe path=%d ptr=%d n=%d a=%s b=%s c=%s") &&
 			Has(plugin, "BGSKeywordForm::VTABLE[0].address()") &&
-			!Has(makers, "0x002C2E94"),
-		"every part list logs its maker read, and one module logs its keyword editor ids");
-	const std::string probeDump = CppBody(plugin, "void ProbeListedForms");
-	const std::string readKw = CppBody(plugin, "ModuleKeywords ReadModuleKeywords");
-	const std::string fromList = CppBody(plugin, "int KeywordsFromTemplateList");
-	Expect(Has(probeDump, "if (!g_probeDebug.load()) return;") && Has(probeDump, "g_compProbed.exchange(1)") &&
-			Has(probeDump, "kProbeSamples") && Has(plugin, "constexpr int kProbeSamples = 3;") &&
-			Has(plugin, "compdump id=%u via=%s type=%u slot=6 comps=%d path=%d ptr=%d n=%d fault=%d") &&
-			Has(CppBody(plugin, "void FillProbeForm"), "__try") && Has(CppBody(plugin, "void FillProbeForm"), "kCOBJ") &&
-			Has(CppBody(plugin, "void NoteInlineTemplate"), "kOMOD") && Has(plugin, "via=%s i=%d name=%s rva=%X rtti=%s") &&
-			Has(readKw, "kCOBJ") && Has(readKw, "createdObject") && Has(readKw, "CopyRecipeFilters") &&
-			Has(fromList, "components[i]") && Has(fromList, "__try") && Has(plugin, "func(form, out, 6, key);"),
-		"Probe=1 dumps three forms once, and a recipe id follows its created module");
+			!Has(makers, "0x002C2E94") && !Has(plugin, "compdump"),
+		"every part list checks the maker file, then the keyword read, and logs that read");
+	Expect(Has(CppBody(plugin, "void EnsureMakerFiles"), "makers.json") &&
+			Has(CppBody(plugin, "void EnsureMakerFiles"), "makers_user.json") &&
+			Has(CppBody(plugin, "void EnsureMakerFiles"), "g_makerFileState.store(1)") &&
+			!Has(CppBody(plugin, "void EnsureMakerFiles"), "WriteFlushed") &&
+			!Has(CppBody(plugin, "void EnsureMakerFiles"), "WriteReplace"),
+		"the maker list is read once, and neither file is written");
 	const std::string fromKeywords = CppBody(plugin, "std::string MakerFromKeywords");
 	Expect(Has(fromKeywords, "IsManufacturerId") && Has(fromKeywords, "\"_Mfr_\"") && !Has(fromKeywords, "arrayOfForms"),
 		"a module keyword names a maker from ShipModuleManufacturer or an _Mfr_ mark, not from a form list");
@@ -3086,6 +3131,7 @@ int main()
 	CheckV6f(root);
 	CheckV7Input(root);
 	CheckV7Pills(root);
+	CheckMakerList(root);
 	CheckV7Makers(root);
 	CheckV7Stats(root);
 	CheckV7Categories(root);

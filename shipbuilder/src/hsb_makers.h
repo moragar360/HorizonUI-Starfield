@@ -1,0 +1,427 @@
+#pragma once
+
+// Purpose: the hand-edited maker list. One file ships with the mod and an optional
+//    file beside it replaces entries. This header only parses text. It does not open
+//    a file, and it does not read a game form. The plugin loads both files once.
+// Inputs: the JSON text. Outputs: a form map and a name map.
+// Dependencies: none. Author: Moragar. Last modified: 2026-12-04.
+
+#include <cctype>
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+
+namespace hsb {
+
+// A hand edit larger than this is ignored. The shipped list is far smaller.
+inline constexpr std::size_t kMakerFileCap = 1024 * 1024;
+inline constexpr std::size_t kMakerNameCap = 96;
+inline constexpr std::size_t kMakerLabelCap = 64;
+
+struct MakerRecord
+{
+	std::string maker;
+	std::string group;
+};
+
+struct MakerTable
+{
+	// Lowercase plugin name, a bar, and eight uppercase hex digits of the local id.
+	std::unordered_map<std::string, MakerRecord> byForm;
+	// Exact part name. A name shared by two makers in one file is left out.
+	std::unordered_map<std::string, MakerRecord> byName;
+};
+
+struct MakerMerge
+{
+	bool parsed = false;
+	int kept = 0;
+	int skipped = 0;
+};
+
+// The id with the load-order byte cleared. A light plugin (high byte 0xFE) keeps
+// 12 bits. A medium plugin (0xFD) keeps 16. A full master keeps 24.
+inline std::uint32_t LocalFormId(std::uint32_t formId)
+{
+	const std::uint32_t hi = formId >> 24;
+	if (hi == 0xFEu) return formId & 0xFFFu;
+	if (hi == 0xFDu) return formId & 0xFFFFu;
+	return formId & 0x00FFFFFFu;
+}
+
+inline std::string FormKey(std::string_view plugin, std::uint32_t localId)
+{
+	std::string key;
+	key.reserve(plugin.size() + 9);
+	for (unsigned char ch : plugin) {
+		if (ch >= 'A' && ch <= 'Z') ch = static_cast<unsigned char>(ch - 'A' + 'a');
+		key.push_back(static_cast<char>(ch));
+	}
+	key.push_back('|');
+	char hex[9];
+	std::snprintf(hex, sizeof(hex), "%08X", localId);
+	key.append(hex);
+	return key;
+}
+
+inline std::string LabelOf(const MakerRecord& row)
+{
+	return row.group.empty() ? row.maker : row.group;
+}
+
+// Form key first, then the exact name. An empty plugin skips the form key.
+inline std::string LookupMaker(const MakerTable& table, std::string_view plugin, std::uint32_t formId, std::string_view name)
+{
+	if (!plugin.empty()) {
+		const auto key = FormKey(plugin, LocalFormId(formId));
+		const auto it = table.byForm.find(key);
+		if (it != table.byForm.end()) return LabelOf(it->second);
+	}
+	if (!name.empty()) {
+		const auto it = table.byName.find(std::string(name));
+		if (it != table.byName.end()) return LabelOf(it->second);
+	}
+	return {};
+}
+
+namespace maker_detail {
+
+struct Cur
+{
+	std::string_view s;
+	std::size_t i = 0;
+
+	void Skip()
+	{
+		while (i < s.size()) {
+			const unsigned char ch = static_cast<unsigned char>(s[i]);
+			if (ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r') break;
+			++i;
+		}
+	}
+
+	bool Eat(char want)
+	{
+		Skip();
+		if (i < s.size() && s[i] == want) {
+			++i;
+			return true;
+		}
+		return false;
+	}
+};
+
+inline void Trim(std::string& text)
+{
+	std::size_t begin = 0;
+	while (begin < text.size() && (text[begin] == ' ' || text[begin] == '\t')) ++begin;
+	std::size_t end = text.size();
+	while (end > begin && (text[end - 1] == ' ' || text[end - 1] == '\t')) --end;
+	if (begin == 0 && end == text.size()) return;
+	text = text.substr(begin, end - begin);
+}
+
+inline bool PlainPlugin(std::string_view name)
+{
+	if (name.empty() || name.size() > 80) return false;
+	if (name == "." || name == "..") return false;
+	for (unsigned char ch : name) {
+		const bool ok = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
+			(ch >= '0' && ch <= '9') || ch == '_' || ch == '.' || ch == '-' || ch == ' ';
+		if (!ok) return false;
+	}
+	return true;
+}
+
+inline bool ParseHex(std::string_view text, std::uint32_t& out)
+{
+	if (text.empty() || text.size() > 8) return false;
+	out = 0;
+	for (unsigned char ch : text) {
+		unsigned digit = 0;
+		if (ch >= '0' && ch <= '9') digit = ch - '0';
+		else if (ch >= 'a' && ch <= 'f') digit = ch - 'a' + 10;
+		else if (ch >= 'A' && ch <= 'F') digit = ch - 'A' + 10;
+		else return false;
+		out = (out << 4) | digit;
+	}
+	return true;
+}
+
+// A string longer than cap is consumed and returned empty, so one long name
+// does not reject the rest of the file. The form id on that object still counts.
+inline bool ParseString(Cur& cur, std::string& out, std::size_t cap)
+{
+	cur.Skip();
+	if (cur.i >= cur.s.size() || cur.s[cur.i] != '"') return false;
+	++cur.i;
+	out.clear();
+	bool over = false;
+	while (cur.i < cur.s.size()) {
+		const unsigned char ch = static_cast<unsigned char>(cur.s[cur.i]);
+		++cur.i;
+		if (ch == '"') {
+			if (over) out.clear();
+			return true;
+		}
+		if (ch == '\\') {
+			if (cur.i >= cur.s.size()) return false;
+			const char esc = cur.s[cur.i];
+			++cur.i;
+			char put = 0;
+			if (esc == '"' || esc == '\\' || esc == '/') put = esc;
+			else if (esc == 'n') put = '\n';
+			else if (esc == 'r') put = '\r';
+			else if (esc == 't') put = '\t';
+			else if (esc == 'u') {
+				if (cur.i + 4 > cur.s.size()) return false;
+				unsigned code = 0;
+				for (int n = 0; n < 4; ++n) {
+					const unsigned char h = static_cast<unsigned char>(cur.s[cur.i + static_cast<std::size_t>(n)]);
+					unsigned digit = 0;
+					if (h >= '0' && h <= '9') digit = h - '0';
+					else if (h >= 'a' && h <= 'f') digit = h - 'a' + 10;
+					else if (h >= 'A' && h <= 'F') digit = h - 'A' + 10;
+					else return false;
+					code = (code << 4) | digit;
+				}
+				cur.i += 4;
+				if (code >= 0x80) {
+					over = true;
+					continue;
+				}
+				put = static_cast<char>(code);
+			} else {
+				return false;
+			}
+			if (out.size() >= cap) over = true;
+			else out.push_back(put);
+			continue;
+		}
+		if (ch < 0x20) return false;
+		if (out.size() >= cap) over = true;
+		else out.push_back(static_cast<char>(ch));
+	}
+	return false;
+}
+
+inline bool SkipValue(Cur& cur, int depth);
+
+inline bool SkipObject(Cur& cur, int depth)
+{
+	if (!cur.Eat('{')) return false;
+	cur.Skip();
+	if (cur.Eat('}')) return true;
+	while (cur.i < cur.s.size()) {
+		std::string key;
+		if (!ParseString(cur, key, 64)) return false;
+		if (!cur.Eat(':')) return false;
+		if (!SkipValue(cur, depth + 1)) return false;
+		cur.Skip();
+		if (cur.Eat('}')) return true;
+		if (!cur.Eat(',')) return false;
+		cur.Skip();
+		if (cur.Eat('}')) return true;
+	}
+	return false;
+}
+
+inline bool SkipArray(Cur& cur, int depth)
+{
+	if (!cur.Eat('[')) return false;
+	cur.Skip();
+	if (cur.Eat(']')) return true;
+	while (cur.i < cur.s.size()) {
+		if (!SkipValue(cur, depth + 1)) return false;
+		cur.Skip();
+		if (cur.Eat(']')) return true;
+		if (!cur.Eat(',')) return false;
+		cur.Skip();
+		if (cur.Eat(']')) return true;
+	}
+	return false;
+}
+
+inline bool SkipValue(Cur& cur, int depth)
+{
+	cur.Skip();
+	if (cur.i >= cur.s.size() || depth > 8) return false;
+	const char ch = cur.s[cur.i];
+	if (ch == '"') {
+		std::string ignored;
+		return ParseString(cur, ignored, 4096);
+	}
+	if (ch == '{') return SkipObject(cur, depth);
+	if (ch == '[') return SkipArray(cur, depth);
+	if (ch == 't' || ch == 'f' || ch == 'n') {
+		while (cur.i < cur.s.size() && std::isalpha(static_cast<unsigned char>(cur.s[cur.i])) != 0) ++cur.i;
+		return true;
+	}
+	if (ch == '-' || (ch >= '0' && ch <= '9')) {
+		++cur.i;
+		while (cur.i < cur.s.size()) {
+			const char d = cur.s[cur.i];
+			if ((d >= '0' && d <= '9') || d == '.' || d == 'e' || d == 'E' || d == '+' || d == '-') ++cur.i;
+			else break;
+		}
+		return true;
+	}
+	return false;
+}
+
+inline void KeepName(MakerTable& table, std::unordered_map<std::string, std::string>& seen,
+	std::unordered_set<std::string>& ambiguous, const std::string& name, const MakerRecord& row)
+{
+	if (name.empty() || ambiguous.find(name) != ambiguous.end()) return;
+	const auto it = seen.find(name);
+	if (it != seen.end() && it->second != row.maker) {
+		ambiguous.insert(name);
+		seen.erase(name);
+		table.byName.erase(name);
+		return;
+	}
+	seen[name] = row.maker;
+	table.byName[name] = row;
+}
+
+inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::string, std::string>& seen,
+	std::unordered_set<std::string>& ambiguous, int& kept, int& skipped)
+{
+	if (!cur.Eat('{')) return false;
+	std::string plugin;
+	std::string formText;
+	std::string name;
+	std::string maker;
+	std::string group;
+	cur.Skip();
+	if (!cur.Eat('}')) {
+		while (cur.i < cur.s.size()) {
+			std::string key;
+			if (!ParseString(cur, key, 32)) return false;
+			if (!cur.Eat(':')) return false;
+			cur.Skip();
+			if (cur.i < cur.s.size() && cur.s[cur.i] == '"') {
+				std::string value;
+				const std::size_t cap = key == "name" ? kMakerNameCap : (key == "plugin" ? 80 : kMakerLabelCap);
+				if (!ParseString(cur, value, cap)) return false;
+				if (key == "plugin") plugin = std::move(value);
+				else if (key == "form") formText = std::move(value);
+				else if (key == "name") name = std::move(value);
+				else if (key == "maker") maker = std::move(value);
+				else if (key == "group") group = std::move(value);
+			} else if (!SkipValue(cur, 1)) {
+				return false;
+			}
+			cur.Skip();
+			if (cur.Eat('}')) break;
+			if (!cur.Eat(',')) return false;
+			cur.Skip();
+			if (cur.Eat('}')) break;
+		}
+	}
+	Trim(plugin);
+	Trim(formText);
+	Trim(name);
+	Trim(maker);
+	Trim(group);
+	if (maker.empty() || maker.size() > kMakerLabelCap) {
+		++skipped;
+		return true;
+	}
+	// A plugin name is a file name. A path is refused, and that object adds nothing.
+	if (!plugin.empty() && !PlainPlugin(plugin)) {
+		++skipped;
+		return true;
+	}
+	for (unsigned char ch : name) {
+		if (ch < 0x20) {
+			name.clear();
+			break;
+		}
+	}
+	MakerRecord row;
+	row.maker = maker;
+	if (!group.empty() && group != maker && group.size() <= kMakerLabelCap) row.group = group;
+	bool stored = false;
+	std::uint32_t form = 0;
+	if (PlainPlugin(plugin) && ParseHex(formText, form)) {
+		table.byForm[FormKey(plugin, LocalFormId(form))] = row;
+		stored = true;
+	}
+	if (!name.empty() && name.size() <= kMakerNameCap) {
+		KeepName(table, seen, ambiguous, name, row);
+		stored = true;
+	}
+	if (stored) ++kept;
+	else ++skipped;
+	return true;
+}
+
+inline bool ParseParts(Cur& cur, MakerTable& table, int& kept, int& skipped)
+{
+	if (!cur.Eat('[')) return false;
+	std::unordered_map<std::string, std::string> seen;
+	std::unordered_set<std::string> ambiguous;
+	cur.Skip();
+	if (cur.Eat(']')) return true;
+	while (cur.i < cur.s.size()) {
+		if (!ParsePart(cur, table, seen, ambiguous, kept, skipped)) return false;
+		cur.Skip();
+		if (cur.Eat(']')) return true;
+		if (!cur.Eat(',')) return false;
+		cur.Skip();
+		if (cur.Eat(']')) return true;
+	}
+	return false;
+}
+
+inline bool ParseDocument(Cur& cur, MakerTable& table, int& kept, int& skipped)
+{
+	if (cur.s.size() >= 3 && static_cast<unsigned char>(cur.s[0]) == 0xEF) cur.i = 3;
+	if (!cur.Eat('{')) return false;
+	cur.Skip();
+	if (cur.Eat('}')) return true;
+	while (cur.i < cur.s.size()) {
+		std::string key;
+		if (!ParseString(cur, key, 32)) return false;
+		if (!cur.Eat(':')) return false;
+		if (key == "parts") {
+			if (!ParseParts(cur, table, kept, skipped)) return false;
+		} else if (!SkipValue(cur, 1)) {
+			return false;
+		}
+		cur.Skip();
+		if (cur.Eat('}')) return true;
+		if (!cur.Eat(',')) return false;
+		cur.Skip();
+		if (cur.Eat('}')) return true;
+	}
+	return false;
+}
+
+}  // namespace maker_detail
+
+// Fold one document into the table. A form key replaces the same key. A name
+// replaces the same name. A document that gives one name two makers drops that
+// name and leaves whatever was already stored. False leaves the table unchanged.
+inline MakerMerge MergeMakerText(std::string_view text, MakerTable& table)
+{
+	MakerMerge result;
+	MakerTable added;
+	int kept = 0;
+	int skipped = 0;
+	maker_detail::Cur cur{ text, 0 };
+	if (!maker_detail::ParseDocument(cur, added, kept, skipped)) return result;
+	for (auto& item : added.byForm) table.byForm[item.first] = std::move(item.second);
+	for (auto& item : added.byName) table.byName[item.first] = std::move(item.second);
+	result.parsed = true;
+	result.kept = kept;
+	result.skipped = skipped;
+	return result;
+}
+
+}  // namespace hsb

@@ -247,7 +247,7 @@ sh shipbuilder/package_vortex.sh build\windows\x64\releasedbg\HorizonShipBuilder
 
 That command is the public package. The installed default keeps `FontStrip=0`. `--private-test` before the DLL path is the only switch that rewrites the staged default to `FontStrip=1`.
 
-The script writes `fomod/info.xml` and `fomod/ModuleConfig.xml` into the zip. The author in `fomod/info.xml` is Moragar. The version is the plugin version. The script refuses to write the zip if those two files are missing, if the author or version does not match, or if the staged tree is anything other than the four install files plus those two FOMOD files.
+The script writes `fomod/info.xml` and `fomod/ModuleConfig.xml` into the zip. The author in `fomod/info.xml` is Moragar. The version is the plugin version. The script refuses to write the zip if those two files are missing, if the author or version does not match, or if the staged tree is anything other than the install files plus those two FOMOD files.
 
 The zip contains only:
 
@@ -255,9 +255,14 @@ The zip contains only:
 fomod/info.xml
 fomod/ModuleConfig.xml
 00 Ship Builder/SFSE/Plugins/HorizonShipBuilder.dll
+00 Ship Builder/SFSE/Plugins/HorizonShipBuilder/makers.json
 00 Ship Builder/Interface/spaceshipeditormenu.swf
 00 Ship Builder/Interface/spaceshipeditormenu_lrg.swf
 00 Ship Builder/Interface/HorizonUI/shipbuilder/HorizonShipBuilder.default.ini
 ```
 
-`ModuleConfig.xml` installs the `00 Ship Builder` folder into the Data folder of the game root. That is the builder DLL, both editor movies, and the default ini. There is no HUD plugin and no HUD movie. In Vortex, install that zip from file. Do not merge this zip with the HUD package.
+`ModuleConfig.xml` installs the `00 Ship Builder` folder into the Data folder of the game root. That is the builder DLL, the maker list, both editor movies, and the default ini. There is no HUD plugin and no HUD movie. In Vortex, install that zip from file. Do not merge this zip with the HUD package.
+
+`makers.json` maps a part to a manufacturer. `plugin` plus `form` is the load-order-safe key: `form` is eight hex digits with the load-order byte cleared. `name` is optional and matches the part name exactly. `maker` is the group. `group` is optional and defaults to `maker`. `tab` is optional and is only there so the list can be sorted. You can reorder the `parts` array and edit any value. The plugin reads this file once, on a background task, the first time it runs. It does not read it again per click.
+
+`makers_user.json` in the same folder, `Data\SFSE\Plugins\HorizonShipBuilder\`, is your override. The same keys replace the shipped ones. The zip does not contain it, the installer does not write it, and removing the mod does not delete it, because it was never one of the installed files. The plugin never writes either file.
