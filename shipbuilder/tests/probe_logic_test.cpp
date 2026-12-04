@@ -2755,8 +2755,12 @@ static void CheckV7Makers(const fs::path& root)
 	Expect(!makers.empty() && !Has(makers, "DriveMovie") && !Has(makers, "g_makerLogged") && Has(makers, "ReadModuleKeywords") &&
 			Has(makers, "makers ids=%d found=%d named=%d comp=%d fault=%d cached=%d sample=%s") &&
 			Has(plugin, "kwprobe path=%d ptr=%d n=%d a=%s b=%s c=%s") &&
-			Has(plugin, "BGSKeywordForm::VTABLE[0].address()"),
+			Has(plugin, "BGSKeywordForm::VTABLE[0].address()") &&
+			!Has(makers, "0x002C2E94"),
 		"every part list logs its maker read, and one module logs its keyword editor ids");
+	const std::string fromKeywords = CppBody(plugin, "std::string MakerFromKeywords");
+	Expect(Has(fromKeywords, "IsManufacturerId") && Has(fromKeywords, "\"_Mfr_\"") && !Has(fromKeywords, "arrayOfForms"),
+		"a module keyword names a maker from ShipModuleManufacturer or an _Mfr_ mark, not from a form list");
 	Expect(InOrder(plugin, {"if (kind == \"makers\")", "held = ResolveMakers(text);", "if (params.ret) *params.ret = held.c_str();", "OnMovieCall(kind, text);"}),
 		"a makers call returns its lines and does not take the drive path");
 	Expect(InOrder(CppBody(plugin, "std::string RunFileRequest("), {"EnsureDocs();", "if (g_docsBuilder.empty()) {", "failReason = \"waiting\";", "hsb::ProfileResult result = hsb::ProfileRead(disk, g_profileState);"}),

@@ -1605,19 +1605,30 @@ ModuleKeywords ReadModuleKeywords(RE::TESForm* form, const RE::BSFixedString* lo
 	return out;
 }
 
-// The manufacturer keyword on a module, named from its editor id (ShipModuleManufacturerDeimos
-// becomes Deimos, including a DM_KYWD_ editor id). Empty when this form has no such keyword.
+// Purpose: the maker named by keywords already read from one module.
+// Inputs: up to eight keyword forms. A ShipModuleManufacturer editor id is the
+//    logo keyword and wins. An editor id containing _Mfr_ is the other mark, the
+//    same token a category keyword uses when a mod splits a tab by maker.
+// Outputs: the display name, or empty. A category form list is not read here.
+//    That list names tabs, not parts, and parts that share a tab have no _Mfr_ mark.
+// Dependencies: EditorIdOf and MakerOf. Read only.
 std::string MakerFromKeywords(const ModuleKeywords& read)
 {
 	if (read.count <= 0) return {};
+	std::string marked;
 	for (int i = 0; i < read.count && i < 8; ++i) {
 		if (!read.kw[i]) continue;
 		const auto editor = EditorIdOf(read.kw[i], nullptr);
-		if (!IsManufacturerId(editor)) continue;
-		auto maker = hsb::MakerOf(editor);
-		if (!maker.empty()) return maker;
+		if (editor.empty()) continue;
+		if (IsManufacturerId(editor)) {
+			auto maker = hsb::MakerOf(editor);
+			if (!maker.empty()) return maker;
+		}
+		if (marked.empty() && editor.find("_Mfr_") != std::string_view::npos) {
+			marked = hsb::MakerOf(editor);
+		}
 	}
-	return {};
+	return marked;
 }
 
 std::string MakerFromModule(RE::TESForm* form, const RE::BSFixedString* key, IndexResult* result)
@@ -1840,7 +1851,8 @@ bool BuildShipIndex(IndexResult* result)
 			}
 		}
 		// The module's own keyword is the manufacturer. A recipe-filter keyword whose editor id names
-		// a maker is the next signal. A click does not fill a name the scan missed.
+		// a maker is the next signal, including an _Mfr_ token on a category keyword. The category
+		// form list only names tabs, so it is not a list of parts. A click does not fill a name the scan missed.
 		if (maker.empty()) {
 			for (auto* keyword : recipe->recipeFilters) {
 				if (!keyword) continue;
