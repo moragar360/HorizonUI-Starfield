@@ -2713,9 +2713,10 @@ static void CheckV7Makers(const fs::path& root)
 	const std::string assign = FunctionBody(browser, "assignMakers");
 	Expect(InOrder(assign, {"var clean:String = this.cleanText(String(r.name));", "var fromIndex:String = this.makerFromIndex(String(r.id));",
 				   "var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;",
+				   "if(maker.length == 0) { maker = makerOf(clean); }",
 				   "if(maker.length == 0) { maker = \"Other\"; other++; }", "r.maker = maker;"}) &&
-			!Has(assign, "makerById") && !Has(assign, "kindWord") && Has(assign, "r.size = sizeOf(clean);"),
-		"makers: the scan, then a bracketed category, otherwise Other; a click does not override");
+			!Has(assign, "makerById") && !Has(assign, "kindWord") && !Has(assign, "sLogoID") && Has(assign, "r.size = sizeOf(clean);"),
+		"makers: the scan, then a bracketed category, then the leading brand on the row name; a click does not override");
 	Expect(Has(FunctionBody(browser, "startDiscovery"), "if(this.indexOn && this.catTotal > 0)") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "this.makerByForm = makers;") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "knownTabsAgree(") &&
@@ -2867,10 +2868,11 @@ static void CheckV7f(const fs::path& root)
 				   "key = w + \"x\" + h + \"@\" + Math.round(a.x) + \",\" + Math.round(a.y) + \",\" + Math.round(b.x) + \",\" + Math.round(b.y);", "if(key == this.scrimKey) { return; }",
 				   "g.drawRect(a.x,a.y,b.x - a.x,b.y - a.y);"}),
 		"S-8: the cover sheet is redrawn over the mapped stage when the UI scale or stage size changes");
-	Expect(!Has(browser, "learnMaker") && !Has(browser, "makerByName") && Has(FunctionBody(browser, "assignMakers"), "var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;"),
+	Expect(!Has(browser, "learnMaker") && !Has(browser, "makerByName") && !Has(FunctionBody(browser, "learn", "internal"), "makerOf(") &&
+			Has(FunctionBody(browser, "assignMakers"), "var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;"),
 		"S-5: a card logo does not teach a maker, and a shared name does not regroup the list");
-	Expect(Has(browser, "// Maker order: the once-per-open scan") && Has(FunctionBody(browser, "assignMakers"), "var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;"),
-		"S-4: the scan names the part, and a bracketed category maker is the only fallback before Other");
+	Expect(Has(browser, "// Maker order: the plugin's keyword read") && Has(FunctionBody(browser, "assignMakers"), "maker = makerOf(clean);"),
+		"S-4: the scan names the part, then a bracketed category, then the leading brand on the row name");
 	Expect(InOrder(FunctionBody(browser, "gridTiles", "internal"), {"if(int(cat.count) > 0 && int(have.pickN) <= 0) { have.index = int(keys[i]); have.pickN = int(cat.count); }",
 				   "\"pickN\":int(cat.count)"}),
 		"S-6: a grouped tile opens its first category with parts");

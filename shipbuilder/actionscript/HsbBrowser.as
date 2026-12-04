@@ -17,11 +17,12 @@ package
    // Dependencies: the vanilla ModulePalette_mc and its BSScrollingContainer ModuleEntries_mc;
    //    HsbPillModel; HsbKit.
    // Backend limits shown in the interface: size comes from part names; value, mass,
-   //    class and card stats are known only after a part was previewed. Maker names come
-   //    from the plugin's read of each listed module's manufacturer keyword. A bracketed
-   //    category name is the fallback, and a module with neither is Other.
-   //    "on ship" and "hidden by level" have no game data.
-   // Author: Moragar. Last modified: 2026-12-03.
+   //    class and card stats are known only after a part was previewed. A manufacturer
+   //    keyword from the plugin wins. The part list does not carry the selected card's
+   //    logo id, so a row with no keyword uses the same leading brand as the Selected
+   //    Module line under the name. A bracketed category is the other fallback. A module
+   //    with none of those is Other. "on ship" and "hidden by level" have no game data.
+   // Author: Moragar. Last modified: 2026-12-04.
    public class HsbBrowser extends HsbBox
    {
       private static const KNOWN_MAKERS:Array = [["Nova Galactic","Nova Galactic"],["Taiyo Astroneering","Taiyo Astroneering"],["Taiyo","Taiyo Astroneering"],["Stroud-Eklund","Stroud-Eklund"],["Stroud","Stroud-Eklund"],["HopeTech","HopeTech"],["Deimos","Deimos"],["Amun Dunn","Amun Dunn"],["Slayton Aerospace","Slayton Aerospace"],["White Dwarf","White Dwarf"],["Protectorate Systems","Protectorate Systems"],["Light Scan","Light Scan"]];
@@ -497,10 +498,12 @@ package
          return String(m[0]).split(" ").join("");
       }
 
-      // Maker order: the once-per-open scan (form id to manufacturer), then the category's
-      // own bracketed maker ("Bays [DerreTech]"). A part the scan did not name is Other.
-      // A click or a hover does not change this. A leading brand word is removed from the
-      // row label only when it is the maker the scan named.
+      // Maker order: the plugin's keyword read, then the category's bracketed maker
+      // ("Bays [DerreTech]"), then the leading brand on the row name. That brand is the
+      // line under the name on the Selected Module card, and every part row already
+      // carries the name. The card's logo id arrives for the selected module only, so it
+      // is not read here. A click or a hover does not change this. A leading brand word
+      // is removed from the row label only when it is the maker named here.
       private function assignMakers():void
       {
          var sized:int = 0;
@@ -513,6 +516,7 @@ package
             var clean:String = this.cleanText(String(r.name));
             var fromIndex:String = this.makerFromIndex(String(r.id));
             var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;
+            if(maker.length == 0) { maker = makerOf(clean); }
             if(maker.length == 0) { maker = "Other"; other++; }
             else if(fromIndex.length > 0) { scanned++; }
             r.guess = maker;
