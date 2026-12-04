@@ -1,0 +1,37 @@
+# Horizon Survival Framework mockups
+
+These are display mockups only. Horizon Survival Framework (HSF) shows survival needs from a mod that is already running. It does not apply hunger, thirst, rest, or any other need, and it does not change the game. Cards use the same panel, radius, gold accent, and Exo 2 type as the vitals, character, and target cards. The settings tab uses the Settings 2.0 shell (cyan accent, sidebar, live preview, keyboard and controller footer). The needs card is 440 wide, against the 330 vitals card, so longer German and French labels still clear the value. The same gap is left on settings rows. The ten Horizon languages are English, German, French, Italian, Spanish (Spain), Spanish (Latin America), Polish, Brazilian Portuguese, Japanese, and Simplified Chinese. Japanese and Simplified Chinese keep the game font.
+
+Regenerate with `python3 mockups/hsf_1203/generate_hsf_mockups.py`. Exo 2 is the variable font in `fonts/`, under the SIL Open Font License (`fonts/OFL.txt`). The script downloads it from Google Fonts if that file is missing.
+
+## needs_card_peak_performance.png
+
+Peak Performance 2.5, normal, warning, and critical, at 2× the 1440p card. Hunger, thirst, and sleep run 0 to 256. The bar fills as the need gets worse, with ticks at 64, 128, and 192. Green is under 128, amber is 128 to 191, and red is 192 and above. Intoxication runs 0 to 16 with ticks at 4, 8, and 12. Sleep on the normal card stays on Waiting for first rest, because the mod reads 0 until the first rest and that 0 must not look like an empty or critical bar. Cleanliness has no published 0–256 range in the research notes, so it is a stage word: Clean, Dusty, or Filthy.
+
+## needs_card_oishii.png
+
+oishii 5, the same three states, at 2×. Hunger, thirst, and rest run 0 to 100 and the bar is how much is left. Warning and critical are floors: hunger 70 and 30, thirst 75 and 45, rest 45 and 25. Anything at 15 or under is marked Deadly. Caffeine is only an indicator, Off or Active, not a fourth meter.
+
+## needs_card_vanilla.png
+
+Starfield with no survival mod. There is no hunger, thirst, or sleep meter. The card lists active food and drink buffs with the time remaining, then injuries and infections. Two empty behaviors are shown as alternatives, not as two cards on screen at once: a one-line collapsed card, or nothing drawn at all.
+
+## needs_compact_variants.png
+
+The bar-only strip and the icons-only row, then three placements beside the existing vitals cluster: below the vitals, to the right of the vitals, and a compact strip in the vitals row. The frames are a 1440p corner. The large strip and the icon row are 2× crops.
+
+## in_context_1440.png
+
+The full 2560×1440 HUD. Health and oxygen stay at the lower left. The needs card sits to their right, bottom-aligned with oxygen, which is the default placement. The sample is a mixed Peak Performance reading: hunger in the warning band, thirst still fine, sleep waiting for the first rest.
+
+## settings_hsf_tab.png
+
+The F11 Settings 2.0 tab, with a survival mod detected. Show survival needs defaults to off. Provider is Auto, Peak Performance, oishii, or Vanilla only, and Detected is a read-only line (here, Peak Performance). Each need has its own switch. Style is Bars, Icons, or Compact. The card can limit itself to warning or critical, and the critical edge can flash. Placement and scale sit with the other card layout controls. Opacity runs from clear to solid in steps of 10%, and each block on the track is visibly more solid than the one before it. Color thresholds use the Horizon green, amber, and red. Reset puts the layout back, or clears every survival setting without touching other tabs.
+
+## settings_hsf_not_detected.png
+
+The same tab when no survival mod is found, in the same shape as the scanner module-not-installed page. Hunger, thirst, rest, intoxication, cleanliness, caffeine, the warning-only switch, and the warning flash are unavailable. Food and drink buffs and afflictions can still show, and placement, scale, and opacity still apply to that card.
+
+## Performance
+
+HSF reads values on the existing frame hook with a 1-second gate, updates the HUD only on change, adds no new polling, and does no UI-thread I/O. The gate skips work on the frames in between. A draw happens only when a shown value, a buff, or an affliction actually changes. Opening this settings tab builds its rows then, the same way the other F11 pages do, and does not tick with the HUD.
