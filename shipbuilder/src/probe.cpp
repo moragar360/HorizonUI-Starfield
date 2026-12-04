@@ -1447,8 +1447,15 @@ void LogIndexSample(const IndexResult& result)
 	Fact("index", buf);
 }
 
+// Purpose: build the module index once per open, after the player ini has been read.
+//    The movie's ready call can arrive on the first open, before the job tick loads
+//    Probe. Returning first leaves the once-per-open flag clear, so the existing ping
+//    still logs the sample with that setting. Inputs: none. Outputs: the cats line and,
+//    when Probe=1, the sample line. A failed read also sets the flag, so a visit does
+//    not walk the forms again. Dependencies: BuildShipIndex, g_settingsRead, g_menuOpen.
 void EnsureIndex()
 {
+	if (!g_settingsRead.load()) return;
 	if (g_indexBuilt.exchange(true)) return;
 	if (!g_menuOpen.load()) {
 		g_indexBuilt.store(false);

@@ -20,11 +20,14 @@ package
       //
       //    The stock document does not declare a code object, and this menu never
       //    receives one. Menus that call native functions declare the object and
-      //    create it in the constructor, after super(), while the movie is created:
+      //    create it in the constructor, after super(), while the movie is created.
+      //    The decompile prints the RepairButtonHintData assignment above super().
+      //    Keep that vanilla line after super(), then create the code object. A
+      //    this. line before super() does not construct:
       //    public function SpaceshipEditorMenu()
       //    {
-      //       // the vanilla line that builds RepairButtonHintData stays first
       //       super();
+      //       this.RepairButtonHintData = new ButtonBaseData("$REPAIR",[new UserEventData("Repair",this.SendRepairEvent)]);
       //       this.BGSCodeObj = new Object();
       //       // the rest of the vanilla constructor stays here
       //    }

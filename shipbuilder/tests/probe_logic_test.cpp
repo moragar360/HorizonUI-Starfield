@@ -2134,11 +2134,13 @@ static void CheckPlugin(const fs::path& root)
 			Has(plugin, "callback installed") && Has(plugin, "callback wait no-code") &&
 			Has(plugin, "if (g_menuOpen.load() && !g_callbackNoted.load()) TryInstallCallback();") &&
 			Has(plugin, "if (!g_menuOpen.load() || g_indexBuilt.load() || !g_settingsRead.load()) return;") &&
+			InOrder(CppBody(plugin, "void EnsureIndex("), {"if (!g_settingsRead.load()) return;", "if (g_indexBuilt.exchange(true)) return;"}) &&
 			Has(wnd, "TryIndex();"),
-		"the native function is registered on the code object, a missing one is retried without a frame poll, and the index is read once even when that function never attaches");
+		"the native function is registered on the code object, a missing one is retried without a frame poll, and the index waits for Probe before the once-per-open flag");
 	const std::string splice = ReadFile(root / "actionscript" / "document_splice.as");
 	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
-	Expect(Has(splice, "public var BGSCodeObj:Object;") && Has(splice, "this.BGSCodeObj = new Object();") &&
+	Expect(Has(splice, "public var BGSCodeObj:Object;") &&
+			InOrder(splice, {"super();", "this.RepairButtonHintData = new ButtonBaseData(\"$REPAIR\",[new UserEventData(\"Repair\",this.SendRepairEvent)]);", "this.BGSCodeObj = new Object();"}) &&
 			Has(splice, "var native:Object = code != null ? code[\"hsbDll\"] : null;") &&
 			Has(splice, "this.hsb.callbackDown();") && Has(splice, "public function hsbWake():void") &&
 			Has(FunctionBody(hub, "adapt"), "if(this.callbackHeld) { return; }") &&
