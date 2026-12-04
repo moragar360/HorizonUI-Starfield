@@ -22,7 +22,7 @@ package
    //    That list also carries the part type and, for a hab or a weapon, the subtype.
    //    The part list does not carry the selected card's logo id, so a row with neither
    //    uses the same leading brand as the Selected Module line under the name. A
-   //    bracketed category is the other fallback. A module with none of those is Other.
+   //    bracketed category comes before that brand. A module with none of those is Unsorted.
    //    Grouping by maker, by type, or by maker then type runs when the list rebuilds.
    //    "on ship" and "hidden by level" have no game data.
    // Author: Moragar. Last modified: 2026-12-04.
@@ -156,8 +156,9 @@ package
 
       // Purpose: name the rows whose form ids the once-per-open index did not already name.
       // Inputs: this.rows, each with a decimal form id. Outputs: makerByForm entries
-      //    "id -> maker" for modules that have a manufacturer keyword. A row with none
-      //    stays unnamed and assignMakers files it under Other.
+      //    "id -> maker" for a map hit or a manufacturer keyword. An empty reply is
+      //    not stored. assignMakers then tries the tab bracket, the leading brand,
+      //    and only then Unsorted.
       // Dependencies: the native hsbDll on the menu's BGSCodeObj. The document forwarder
       //    is void, so this calls the native function and keeps its return. Every part
       //    list asks, including a later tab and a list that grew. A nested form id, such
@@ -237,6 +238,8 @@ package
          while(n < lines.length)
          {
             var bits:Array = String(lines[n]).split("\t");
+            // An empty maker, or a line with no maker field, is a miss. It is not stored,
+            // so the bracket and the leading brand still get a turn.
             if(bits.length >= 2 && String(bits[0]).length > 0 && String(bits[1]).length > 0)
             {
                this.makerByForm[String(bits[0])] = String(bits[1]);
@@ -522,12 +525,14 @@ package
          return String(m[0]).split(" ").join("");
       }
 
-      // Maker order: the plugin's keyword read, then the category's bracketed maker
-      // ("Bays [DerreTech]"), then the leading brand on the row name. That brand is the
-      // line under the name on the Selected Module card, and every part row already
-      // carries the name. The card's logo id arrives for the selected module only, so it
-      // is not read here. A click or a hover does not change this. A leading brand word
-      // is removed from the row label only when it is the maker named here.
+      // Maker order: the plugin reply (user override, then makers.json, then the
+      // keyword read), then the category's bracketed maker ("Bays [DerreTech]"), then
+      // the leading brand on the row name. That brand is the line under the name on
+      // the Selected Module card, and every part row already carries the name. The
+      // card's logo id arrives for the selected module only, so it is not read here.
+      // A click or a hover does not change this. Unsorted is only this last step.
+      // A leading brand word is removed from the row label only when it is the maker
+      // named here.
       private function assignMakers():void
       {
          var sized:int = 0;
@@ -541,7 +546,7 @@ package
             var fromIndex:String = this.makerFromIndex(String(r.id));
             var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;
             if(maker.length == 0) { maker = makerOf(clean); }
-            if(maker.length == 0) { maker = "Other"; other++; }
+            if(maker.length == 0) { maker = "Unsorted"; other++; }
             else if(fromIndex.length > 0) { scanned++; }
             r.guess = maker;
             r.maker = maker;

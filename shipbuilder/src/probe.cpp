@@ -2233,8 +2233,6 @@ std::string ResolveMakers(const std::string& body)
 					partType = hit.type;
 					partSubtype = hit.subtype;
 					partCategory = hit.category;
-				} else {
-					maker = "Unsorted";
 				}
 			}
 		} else {
@@ -2247,12 +2245,11 @@ std::string ResolveMakers(const std::string& body)
 					partType = hit.type;
 					partSubtype = hit.subtype;
 					partCategory = hit.category;
-				} else {
-					// Not in either JSON file. A new mod's parts collect here.
-					maker = "Unsorted";
 				}
 			}
-			if (maker.empty() && !fileReady) {
+			// A map miss is not a maker. The keyword read still runs, and the movie
+			// tries the tab bracket and the leading brand before it calls the part Unsorted.
+			if (maker.empty()) {
 				ModuleKeywords keywords{};
 				if (read.form) {
 					keywords = ReadModuleKeywords(read.form, &keywordKey);
@@ -2429,7 +2426,11 @@ std::string StoreAssignments(const std::string& body)
 			if (merged != g_makerTable.byForm.end()) row = merged->second;
 			const auto user = g_makerUser.byForm.find(key);
 			if (user != g_makerUser.byForm.end()) row = user->second;
-			if (row.maker.empty()) row.maker = item.edit.setMaker ? item.edit.maker : std::string("Unsorted");
+			if (row.maker.empty()) {
+				if (item.edit.setMaker) row.maker = item.edit.maker;
+				else if (!item.edit.maker.empty() && item.edit.maker != "Unsorted") row.maker = item.edit.maker;
+				else row.maker = "Unsorted";
+			}
 			ApplyUserEdit(row, item.edit);
 			if (row.maker.empty() || row.maker.size() > hsb::kMakerLabelCap) continue;
 			g_makerTable.byForm[key] = row;

@@ -412,7 +412,13 @@ package
             {
                var name:String = String(r.name).split("\t").join(" ").split("\n").join(" ");
                if(name.length > 96) { name = name.substring(0,96); }
-               lines.push(String(r.id) + "\t" + maker + "\t" + type + "\t" + sub + "\t" + cat + "\t" + name + "\t" + flags);
+               var sentMaker:String = maker;
+               if(flags.indexOf("M") < 0)
+               {
+                  var current:String = String(r.maker);
+                  sentMaker = current == "Unsorted" ? "" : current;
+               }
+               lines.push(String(r.id) + "\t" + sentMaker + "\t" + type + "\t" + sub + "\t" + cat + "\t" + name + "\t" + flags);
             }
             i++;
          }

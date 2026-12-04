@@ -2802,7 +2802,7 @@ static void CheckV7Makers(const fs::path& root)
 			InOrder(FunctionBody(browser, "onParts", "internal"), {"this.rows = built;", "this.askMakers();", "this.tabMaker = makerFromCategory(this.tabName);", "this.assignMakers();"}),
 		"every row carries its cleaned name, and makers are assigned when the list arrives");
 	const std::string ask = FunctionBody(browser, "askMakers");
-	Expect(InOrder(ask, {"host[\"BGSCodeObj\"]", "code[\"hsbDll\"] as Function", "fn.call(code, \"makers\", ask.join(\"\\n\"))", "this.makerByForm[String(bits[0])] = String(bits[1]);"}) &&
+	Expect(InOrder(ask, {"host[\"BGSCodeObj\"]", "code[\"hsbDll\"] as Function", "fn.call(code, \"makers\", ask.join(\"\\n\"))", "String(bits[1]).length > 0", "this.makerByForm[String(bits[0])] = String(bits[1]);"}) &&
 			Has(ask, "this.typeByForm[String(bits[0])]") &&
 			Has(ask, "this.subByForm[String(bits[0])]") &&
 			Has(ask, "this.catByForm[String(bits[0])]") &&
@@ -2829,12 +2829,12 @@ static void CheckV7Makers(const fs::path& root)
 	Expect(InOrder(assign, {"var clean:String = this.cleanText(String(r.name));", "var fromIndex:String = this.makerFromIndex(String(r.id));",
 				   "var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;",
 				   "if(maker.length == 0) { maker = makerOf(clean); }",
-				   "if(maker.length == 0) { maker = \"Other\"; other++; }", "r.maker = maker;"}) &&
+				   "if(maker.length == 0) { maker = \"Unsorted\"; other++; }", "r.maker = maker;"}) &&
 			!Has(assign, "makerById") && !Has(assign, "kindWord") && !Has(assign, "sLogoID") && Has(assign, "r.size = sizeOf(clean);") &&
 			Has(browser, "[\"Ballistic Solutions\",\"Ballistic Solutions\"]") &&
 			Has(browser, "[\"Light Scythe\",\"Light Scythe\"]") &&
 			!Has(browser, "Light Scan"),
-		"makers: the scan, then a bracketed category, then the leading brand on the row name; a click does not override");
+		"makers: the file or keyword reply, then a bracketed category, then the leading brand, and only then Unsorted");
 	Expect(Has(FunctionBody(browser, "startDiscovery"), "if(this.indexOn && this.catTotal > 0)") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "if(this.makerByForm[mk] == null) { this.makerByForm[mk] = makers[mk]; }") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "knownTabsAgree(") &&
@@ -2874,20 +2874,20 @@ static void CheckV7Makers(const fs::path& root)
 	Expect(!makers.empty() && !Has(makers, "DriveMovie") && !Has(makers, "g_makerLogged") && Has(makers, "ReadModuleKeywords") &&
 			Has(makers, "makers ids=%d found=%d named=%d comp=%d fault=%d cached=%d sample=%s") &&
 			Has(makers, "kMakerBodyCap = 65536") &&
-			InOrder(makers, {"MakerFromTable", "ReadModuleKeywords"}) &&
+			InOrder(makers, {"MakerFromTable", "if (maker.empty())", "ReadModuleKeywords", "if (maker.empty()) continue;"}) &&
 			Has(makers, "partType") && Has(makers, "partSubtype") && Has(makers, "partCategory") &&
-			Has(makers, "maker = \"Unsorted\"") &&
+			!Has(makers, "maker = \"Unsorted\"") &&
+			!Has(makers, "maker.empty() && !fileReady") &&
 			!Has(makers, "ProbeListedForms") && !Has(makers, "_wfopen") &&
 			Has(plugin, "kwprobe path=%d ptr=%d n=%d a=%s b=%s c=%s") &&
 			Has(plugin, "BGSKeywordForm::VTABLE[0].address()") &&
 			!Has(makers, "0x002C2E94") && !Has(plugin, "compdump"),
-		"every part list checks the maker file, then the keyword read, and logs that read");
-	Expect(Has(CppBody(plugin, "void EnsureMakerFiles"), "makers.json") &&
-			Has(CppBody(plugin, "void EnsureMakerFiles"), "makers_user.json") &&
+		"a map miss returns nothing, and the keyword read still runs after the file has loaded");
+	Expect(InOrder(CppBody(plugin, "void EnsureMakerFiles"), {"makers.json", "makers_user.json", "OverlayRecord"}) &&
 			Has(CppBody(plugin, "void EnsureMakerFiles"), "g_makerFileState.store(1)") &&
 			!Has(CppBody(plugin, "void EnsureMakerFiles"), "WriteFlushed") &&
 			!Has(CppBody(plugin, "void EnsureMakerFiles"), "WriteReplace"),
-		"the maker list is read once, and that read does not write either file");
+		"the user file overlays the shipped list, and that read does not write either file");
 	const std::string flush = CppBody(plugin, "void FlushMakerUser(");
 	Expect(Has(flush, "WriteReplace") && Has(flush, "makers user write failed") &&
 			Has(flush, "makers user wrote n=") && !Has(flush, "makers.json") &&
@@ -3006,8 +3006,9 @@ static void CheckV7f(const fs::path& root)
 	Expect(!Has(browser, "learnMaker") && !Has(browser, "makerByName") && !Has(FunctionBody(browser, "learn", "internal"), "makerOf(") &&
 			Has(FunctionBody(browser, "assignMakers"), "var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;"),
 		"S-5: a card logo does not teach a maker, and a shared name does not regroup the list");
-	Expect(Has(browser, "// Maker order: the plugin's keyword read") && Has(FunctionBody(browser, "assignMakers"), "maker = makerOf(clean);"),
-		"S-4: the scan names the part, then a bracketed category, then the leading brand on the row name");
+	Expect(Has(browser, "// Maker order: the plugin reply") &&
+			InOrder(FunctionBody(browser, "assignMakers"), {"fromIndex.length > 0 ? fromIndex : this.tabMaker", "maker = makerOf(clean);", "maker = \"Unsorted\";"}),
+		"S-4: the file or keyword reply, then a bracketed category, then the leading brand, and only then Unsorted");
 	Expect(InOrder(FunctionBody(browser, "gridTiles", "internal"), {"if(int(cat.count) > 0 && int(have.pickN) <= 0) { have.index = int(keys[i]); have.pickN = int(cat.count); }",
 				   "\"pickN\":int(cat.count)"}),
 		"S-6: a grouped tile opens its first category with parts");
