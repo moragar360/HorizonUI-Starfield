@@ -1,8 +1,9 @@
 #pragma once
 
 // Purpose: the hand-edited maker list. One file ships with the mod and an optional
-//    file beside it replaces entries. This header only parses text. It does not open
-//    a file, and it does not read a game form. The plugin loads both files once.
+//    file beside it replaces entries. Each entry has a manufacturer and may have a
+//    part type and a subtype. This header only parses text. It does not open a file,
+//    and it does not read a game form. The plugin loads both files once.
 // Inputs: the JSON text. Outputs: a form map and a name map.
 // Dependencies: none. Author: Moragar. Last modified: 2026-12-04.
 
@@ -26,6 +27,20 @@ struct MakerRecord
 {
 	std::string maker;
 	std::string group;
+	std::string type;
+	std::string subtype;
+	// True when that field was in the object, including an empty value that clears it.
+	bool hasGroup = false;
+	bool hasType = false;
+	bool hasSubtype = false;
+};
+
+struct MakerHit
+{
+	std::string label;
+	std::string type;
+	std::string subtype;
+	bool found = false;
 };
 
 struct MakerTable
@@ -74,18 +89,35 @@ inline std::string LabelOf(const MakerRecord& row)
 }
 
 // Form key first, then the exact name. An empty plugin skips the form key.
-inline std::string LookupMaker(const MakerTable& table, std::string_view plugin, std::uint32_t formId, std::string_view name)
+inline const MakerRecord* FindRecord(const MakerTable& table, std::string_view plugin, std::uint32_t formId, std::string_view name)
 {
 	if (!plugin.empty()) {
 		const auto key = FormKey(plugin, LocalFormId(formId));
 		const auto it = table.byForm.find(key);
-		if (it != table.byForm.end()) return LabelOf(it->second);
+		if (it != table.byForm.end()) return &it->second;
 	}
 	if (!name.empty()) {
 		const auto it = table.byName.find(std::string(name));
-		if (it != table.byName.end()) return LabelOf(it->second);
+		if (it != table.byName.end()) return &it->second;
 	}
-	return {};
+	return nullptr;
+}
+
+inline MakerHit FindMaker(const MakerTable& table, std::string_view plugin, std::uint32_t formId, std::string_view name)
+{
+	MakerHit hit;
+	const MakerRecord* row = FindRecord(table, plugin, formId, name);
+	if (!row) return hit;
+	hit.found = true;
+	hit.label = LabelOf(*row);
+	hit.type = row->type;
+	hit.subtype = row->subtype;
+	return hit;
+}
+
+inline std::string LookupMaker(const MakerTable& table, std::string_view plugin, std::uint32_t formId, std::string_view name)
+{
+	return FindMaker(table, plugin, formId, name).label;
 }
 
 namespace maker_detail {
@@ -297,6 +329,11 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 	std::string name;
 	std::string maker;
 	std::string group;
+	std::string type;
+	std::string subtype;
+	bool hasGroup = false;
+	bool hasType = false;
+	bool hasSubtype = false;
 	cur.Skip();
 	if (!cur.Eat('}')) {
 		while (cur.i < cur.s.size()) {
@@ -312,7 +349,9 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 				else if (key == "form") formText = std::move(value);
 				else if (key == "name") name = std::move(value);
 				else if (key == "maker") maker = std::move(value);
-				else if (key == "group") group = std::move(value);
+				else if (key == "group") { group = std::move(value); hasGroup = true; }
+				else if (key == "type") { type = std::move(value); hasType = true; }
+				else if (key == "subtype") { subtype = std::move(value); hasSubtype = true; }
 			} else if (!SkipValue(cur, 1)) {
 				return false;
 			}
@@ -328,10 +367,24 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 	Trim(name);
 	Trim(maker);
 	Trim(group);
+	Trim(type);
+	Trim(subtype);
 	if (maker.empty() || maker.size() > kMakerLabelCap) {
 		++skipped;
 		return true;
 	}
+	// A label with a control character, or one past the cap, is ignored. The
+	// rest of the object still counts, so one bad type does not drop the maker.
+	auto usable = [](const std::string& text) {
+		if (text.size() > kMakerLabelCap) return false;
+		for (unsigned char ch : text) {
+			if (ch < 0x20) return false;
+		}
+		return true;
+	};
+	if (!usable(group)) hasGroup = false;
+	if (!usable(type)) hasType = false;
+	if (!usable(subtype)) hasSubtype = false;
 	// A plugin name is a file name. A path is refused, and that object adds nothing.
 	if (!plugin.empty() && !PlainPlugin(plugin)) {
 		++skipped;
@@ -345,7 +398,18 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 	}
 	MakerRecord row;
 	row.maker = maker;
-	if (!group.empty() && group != maker && group.size() <= kMakerLabelCap) row.group = group;
+	if (hasGroup) {
+		row.group = group;
+		row.hasGroup = true;
+	}
+	if (hasType) {
+		row.type = std::move(type);
+		row.hasType = true;
+	}
+	if (hasSubtype) {
+		row.subtype = std::move(subtype);
+		row.hasSubtype = true;
+	}
 	bool stored = false;
 	std::uint32_t form = 0;
 	if (PlainPlugin(plugin) && ParseHex(formText, form)) {
@@ -405,8 +469,26 @@ inline bool ParseDocument(Cur& cur, MakerTable& table, int& kept, int& skipped)
 
 }  // namespace maker_detail
 
-// Fold one document into the table. A form key replaces the same key. A name
-// replaces the same name. A document that gives one name two makers drops that
+// A later file replaces maker. group, type and subtype replace only when that
+// object includes the field, so a hand edit of the maker keeps the shipped type.
+// A field set equal to the maker is not a separate group label.
+inline void OverlayRecord(MakerRecord& dest, const MakerRecord& src, bool existed)
+{
+	dest.maker = src.maker;
+	if (src.hasGroup) dest.group = src.group;
+	else if (!existed) dest.group.clear();
+	if (src.hasType) dest.type = src.type;
+	else if (!existed) dest.type.clear();
+	if (src.hasSubtype) dest.subtype = src.subtype;
+	else if (!existed) dest.subtype.clear();
+	if (dest.group == dest.maker) dest.group.clear();
+	dest.hasGroup = src.hasGroup || (existed && dest.hasGroup);
+	dest.hasType = src.hasType || (existed && dest.hasType);
+	dest.hasSubtype = src.hasSubtype || (existed && dest.hasSubtype);
+}
+
+// Fold one document into the table. A form key overlays the same key. A name
+// overlays the same name. A document that gives one name two makers drops that
 // name and leaves whatever was already stored. False leaves the table unchanged.
 inline MakerMerge MergeMakerText(std::string_view text, MakerTable& table)
 {
@@ -416,8 +498,26 @@ inline MakerMerge MergeMakerText(std::string_view text, MakerTable& table)
 	int skipped = 0;
 	maker_detail::Cur cur{ text, 0 };
 	if (!maker_detail::ParseDocument(cur, added, kept, skipped)) return result;
-	for (auto& item : added.byForm) table.byForm[item.first] = std::move(item.second);
-	for (auto& item : added.byName) table.byName[item.first] = std::move(item.second);
+	for (auto& item : added.byForm) {
+		const auto it = table.byForm.find(item.first);
+		if (it == table.byForm.end()) {
+			MakerRecord row;
+			OverlayRecord(row, item.second, false);
+			table.byForm.emplace(item.first, std::move(row));
+		} else {
+			OverlayRecord(it->second, item.second, true);
+		}
+	}
+	for (auto& item : added.byName) {
+		const auto it = table.byName.find(item.first);
+		if (it == table.byName.end()) {
+			MakerRecord row;
+			OverlayRecord(row, item.second, false);
+			table.byName.emplace(item.first, std::move(row));
+		} else {
+			OverlayRecord(it->second, item.second, true);
+		}
+	}
 	result.parsed = true;
 	result.kept = kept;
 	result.skipped = skipped;

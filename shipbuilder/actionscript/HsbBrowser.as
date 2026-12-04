@@ -6,7 +6,7 @@ package
    import flash.text.TextField;
 
    // Purpose: the Parts Browser from gold mockups 1, 4, 5, 8, 11, 12, 13 and 14: category tabs
-   //    and the category grid, find, pills, sort, columns, group by maker, density, collapse.
+   //    and the category grid, find, pills, sort, columns, group by maker or type, density, collapse.
    // Inputs: PartEntries / UpgradeEntries rows (name, iStat1 named by sStatName1, iVariants,
    //    bDisabled, uFormID); ModuleInfo for the previewed part (value, mass, class and card
    //    stats, cached per part); pointer and keys routed by HorizonShipBuilder.
@@ -19,9 +19,11 @@ package
    // Backend limits shown in the interface: size comes from part names; value, mass,
    //    class and card stats are known only after a part was previewed. The maker list
    //    that ships with the mod wins, then a manufacturer keyword from the plugin.
+   //    That list also carries the part type and, for a hab or a weapon, the subtype.
    //    The part list does not carry the selected card's logo id, so a row with neither
    //    uses the same leading brand as the Selected Module line under the name. A
    //    bracketed category is the other fallback. A module with none of those is Other.
+   //    Grouping by maker, by type, or by maker then type runs when the list rebuilds.
    //    "on ship" and "hidden by level" have no game data.
    // Author: Moragar. Last modified: 2026-12-04.
    public class HsbBrowser extends HsbBox
@@ -80,6 +82,8 @@ package
       private var inParts:Boolean = false;
       private var indexRejected:Boolean = false;
       private var makerByForm:Object = {};
+      private var typeByForm:Object = {};
+      private var subByForm:Object = {};
       private var seen:Object;
       private var statLabels:Object;
       // Stat ids the game marks bPercentage: cached and compared in percent, shown with "%".
@@ -127,6 +131,8 @@ package
          this.rows = [];
          this.cats = {};
          this.makerByForm = {};
+         this.typeByForm = {};
+         this.subByForm = {};
          this.indexOn = false;
          this.seen = {};
          this.statLabels = {};
@@ -163,7 +169,7 @@ package
             if(param1.uFormID != null)
             {
                var id:String = String(param1.uFormID);
-               if(id.length > 0 && param3[id] == null && this.makerByForm[id] == null)
+               if(id.length > 0 && param3[id] == null && (this.makerByForm[id] == null || this.typeByForm[id] == null))
                {
                   param3[id] = true;
                   param2.push(id);
@@ -193,13 +199,15 @@ package
       {
          if(this.rows == null || this.rows.length == 0) { return; }
          if(this.makerByForm == null) { this.makerByForm = {}; }
+         if(this.typeByForm == null) { this.typeByForm = {}; }
+         if(this.subByForm == null) { this.subByForm = {}; }
          var ask:Array = [];
          var seen:Object = {};
          var i:int = 0;
          while(i < this.rows.length && ask.length < 512)
          {
             var id:String = String(this.rows[i].id);
-            if(id.length > 0 && seen[id] == null && this.makerByForm[id] == null)
+            if(id.length > 0 && seen[id] == null && (this.makerByForm[id] == null || this.typeByForm[id] == null))
             {
                seen[id] = true;
                // The form id is the load-order-safe key. The cleaned name is the
@@ -229,6 +237,8 @@ package
             if(bits.length >= 2 && String(bits[0]).length > 0 && String(bits[1]).length > 0)
             {
                this.makerByForm[String(bits[0])] = String(bits[1]);
+               this.typeByForm[String(bits[0])] = bits.length >= 3 ? String(bits[2]) : "";
+               this.subByForm[String(bits[0])] = bits.length >= 4 ? String(bits[3]) : "";
             }
             n++;
          }
@@ -531,6 +541,9 @@ package
             else if(fromIndex.length > 0) { scanned++; }
             r.guess = maker;
             r.maker = maker;
+            var typed:String = this.typeFromIndex(String(r.id));
+            r.partType = typed.length > 0 ? typed : this.typeFromTab();
+            r.subtype = this.subFromIndex(String(r.id));
             var brand:String = makerPrefix(clean);
             r.prefix = brand.length > 0 && maker.indexOf(brand) == 0 ? brand : "";
             r.size = sizeOf(clean);
@@ -825,14 +838,15 @@ package
          this.shownRows = shown;
          var out:Array = [];
          var order:Array = [];
-         if(this.hsb.byMaker && !this.grid && !this.readOnly)
+         var mode:String = this.hsb.groupMode;
+         if(mode != "off" && !this.grid && !this.readOnly)
          {
             var makers:Array = [];
             var groups:Object = {};
             i = 0;
             while(i < shown.length)
             {
-               var m:String = String(shown[i].maker);
+               var m:String = mode == "type" ? this.kindOf(shown[i]) : String(shown[i].maker);
                if(groups[m] == null) { groups[m] = []; makers.push(m); }
                (groups[m] as Array).push(shown[i]);
                i++;
@@ -850,16 +864,18 @@ package
                var parts:Array = groups[maker] as Array;
                var openG:Boolean = this.open["m:" + maker] == true;
                out.push({"type":"group","key":"m:" + maker,"label":maker,"rows":parts,"open":openG,"depth":0});
-               var subs:Array = this.subGroups(parts);
+               var subs:Array = mode == "both" ? this.kindGroups(parts) : this.subGroups(parts);
                var s:int = 0;
                while(s < subs.length)
                {
                   var sg:Object = subs[s];
-                  if(sg.rows.length >= 2 && this.sizesOnTab)
+                  var nest:Boolean = mode == "maker" ? (sg.rows.length >= 2 && this.sizesOnTab) : (mode == "both" && subs.length >= 2);
+                  if(nest)
                   {
-                     var key:String = "s:" + maker + "|" + sg.size;
+                     var key:String = (mode == "maker" ? "s:" : "k:") + maker + "|" + sg.size;
                      var openS:Boolean = this.open[key] == true;
-                     if(openG) { out.push({"type":"sub","key":key,"label":this.subLabel(sg.size),"rows":sg.rows,"open":openS,"depth":1}); }
+                     var subName:String = mode == "maker" ? this.subLabel(sg.size) : String(sg.size);
+                     if(openG) { out.push({"type":"sub","key":key,"label":subName,"rows":sg.rows,"open":openS,"depth":1}); }
                      var r:int = 0;
                      while(r < sg.rows.length)
                      {
@@ -895,6 +911,25 @@ package
          }
          this.flat = out;
          this.leaves = order;
+      }
+
+      private function kindGroups(param1:Array):Array
+      {
+         var out:Array = [];
+         var by:Object = {};
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            var kind:String = this.kindOf(param1[i]);
+            if(by[kind] == null)
+            {
+               by[kind] = {"size":kind,"rows":[]};
+               out.push(by[kind]);
+            }
+            by[kind].rows.push(param1[i]);
+            i++;
+         }
+         return out;
       }
 
       private function subGroups(param1:Array):Array
@@ -1123,12 +1158,22 @@ package
             var r:Object = this.leaves[i];
             if(String(r.id) == param1)
             {
-               if(this.hsb.byMaker && !this.grid)
+               var mode:String = this.hsb.groupMode;
+               if(mode != "off" && !this.grid)
                {
-                  var key:String = "m:" + String(r.maker);
+                  var gname:String = mode == "type" ? this.kindOf(r) : String(r.maker);
+                  var key:String = "m:" + gname;
                   if(this.open[key] != true) { this.open[key] = true; this.rebuild(); }
-                  var sk:String = "s:" + String(r.maker) + "|" + String(r.size);
-                  if(this.open[sk] != true && this.sizesOnTab) { this.open[sk] = true; this.rebuild(); }
+                  if(mode == "maker" && this.sizesOnTab)
+                  {
+                     var sk:String = "s:" + String(r.maker) + "|" + String(r.size);
+                     if(this.open[sk] != true) { this.open[sk] = true; this.rebuild(); }
+                  }
+                  else if(mode == "both")
+                  {
+                     var kk:String = "k:" + String(r.maker) + "|" + this.kindOf(r);
+                     if(this.open[kk] != true) { this.open[kk] = true; this.rebuild(); }
+                  }
                }
                break;
             }
@@ -1315,6 +1360,51 @@ package
          return got != null ? String(got) : "";
       }
 
+      private function typeFromIndex(param1:String):String
+      {
+         if(this.typeByForm == null) { return ""; }
+         var got:* = this.typeByForm[param1];
+         return got != null ? String(got) : "";
+      }
+
+      private function subFromIndex(param1:String):String
+      {
+         if(this.subByForm == null) { return ""; }
+         var got:* = this.subByForm[param1];
+         return got != null ? String(got) : "";
+      }
+
+      // The list's own category, used when the maker file did not name a type.
+      private function typeFromTab():String
+      {
+         var base:String = baseCategory(this.tabName);
+         if(base == "Habs") { return "Hab"; }
+         if(base == "Weapons") { return "Weapon"; }
+         if(base == "Structural") { return "Structural"; }
+         if(base == "Engines") { return "Engine"; }
+         if(base == "Shields") { return "Shield"; }
+         if(base == "Reactors") { return "Reactor"; }
+         if(base == "Cargo") { return "Cargo"; }
+         if(base == "Grav Drives") { return "Grav Drive"; }
+         if(base == "Cockpits") { return "Cockpit"; }
+         if(base == "Fuel Tanks") { return "Fuel Tank"; }
+         if(base == "Gear" || base == "Landing Gear") { return "Landing Gear"; }
+         if(base == "Equipment") { return "Equipment"; }
+         if(base == "Dockers") { return "Docker"; }
+         if(base == "Bays") { return "Bay"; }
+         return "";
+      }
+
+      // A hab or weapon uses its room or weapon class. Anything else uses the type.
+      private function kindOf(param1:Object):String
+      {
+         var sub:String = param1 != null && param1.subtype != null ? String(param1.subtype) : "";
+         if(sub.length > 0) { return sub; }
+         var kind:String = param1 != null && param1.partType != null ? String(param1.partType) : "";
+         if(kind.length > 0) { return kind; }
+         return "Other";
+      }
+
       // Purpose: take the plugin's once-per-open index.
       // Inputs: C rows (category order and names) and P rows (form id, maker).
       // Outputs: cats and makerByForm. Categories are used only when the current
@@ -1354,7 +1444,16 @@ package
             i++;
          }
          if(count == 0 && partCount == 0) { return; }
-         this.makerByForm = makers;
+         // Fill makers the file has not already named. Do not drop the file's entries.
+         if(this.makerByForm == null) { this.makerByForm = {}; }
+         if(partCount > 0)
+         {
+            var mk:String;
+            for(mk in makers)
+            {
+               if(this.makerByForm[mk] == null) { this.makerByForm[mk] = makers[mk]; }
+            }
+         }
          if(count > 0)
          {
             this.cats = built;
@@ -1625,8 +1724,7 @@ package
             case "head": this.sortBy(String(param2)); break;
             case "columns": this.openColumns(); break;
             case "bymaker":
-               this.hsb.byMaker = !this.hsb.byMaker;
-               this.hsb.setSetting("Layout","GroupByMaker",this.hsb.byMaker ? "1" : "0");
+               this.hsb.nextGroup(1);
                this.hsb.saveSettings();
                this.afterFilter();
                this.ensureVisible(this.selId);
@@ -2025,7 +2123,7 @@ package
          var footText:String = "Group rows show ranges \u00B7 open one for single values";
          if(this.grid) { footText = "The parts list returns when you pick a category"; }
          else if(this.unchecked > 0 && !this.readOnly) { footText = this.unchecked + " parts not checked yet \u00B7 preview a part to check it"; }
-         else if(this.grid || this.readOnly || !this.hsb.byMaker) { footText = this.shownCount() + " of " + this.rows.length + " shown" + (this.flat.length > this.perPage() ? " \u00B7 scroll for more" : ""); }
+         else if(this.grid || this.readOnly || !this.hsb.groupsBy()) { footText = this.shownCount() + " of " + this.rows.length + " shown" + (this.flat.length > this.perPage() ? " \u00B7 scroll for more" : ""); }
          k.put(foot,footText);
          k.fit(foot,w - pad * 2);
          this.add(foot,pad,h - footH);
@@ -2331,9 +2429,9 @@ package
             dd++;
          }
          var tgx:Number = dx - 16 - k.u(38);
-         k.toggle(g,tgx,y + (rh - k.u(18)) / 2,this.hsb.byMaker);
+         k.toggle(g,tgx,y + (rh - k.u(18)) / 2,this.hsb.groupsBy());
          var bm:TextField = k.text(13,HsbKit.LABEL,false,1);
-         k.put(bm,"BY MAKER");
+         k.put(bm,this.hsb.groupLabel());
          k.fit(bm);
          var bmx:Number = tgx - 7 - bm.width;
          this.add(bm,bmx,y + (rh - bm.height) / 2);

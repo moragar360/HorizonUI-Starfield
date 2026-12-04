@@ -479,8 +479,11 @@ static void CheckSettings()
 	Expect(!Accepts("Layout", "UiScale", "1.31") && !Accepts("Layout", "UiScale", "0.79"), "UiScale refuses others");
 	Expect(Accepts("Layout", "Density", "compact", "compact", 1) && Accepts("Layout", "Density", "Detailed", "detailed", 0) && !Accepts("Layout", "Density", "big"),
 		"Density is compact or detailed");
-	Expect(Accepts("Layout", "GroupByMaker", "0", "0", 1) && Accepts("Layout", "GroupByMaker", "1", "1", 0) && !Accepts("Layout", "GroupByMaker", "2") &&
-		Accepts("Layout", "RememberLayout", "1", "1", 1) && Accepts("Layout", "RememberLayout", "0", "0", 0), "flags are 0 or 1");
+	Expect(Accepts("Layout", "GroupByMaker", "0", "off", 1) && Accepts("Layout", "GroupByMaker", "1", "maker", 0) &&
+			Accepts("Layout", "GroupByMaker", "type", "type", 0) && Accepts("Layout", "GroupByMaker", "Both", "both", 0) &&
+			!Accepts("Layout", "GroupByMaker", "2"),
+		"GroupByMaker is off, maker, type, or both, and 0 and 1 still mean off and maker");
+	Expect(Accepts("Layout", "RememberLayout", "1", "1", 1) && Accepts("Layout", "RememberLayout", "0", "0", 0), "RememberLayout is 0 or 1");
 	Expect(Accepts("Panels", "power", "0", "0", 0) && Accepts("Panels", "Cluster", "1", "1", 1) && !Accepts("Panels", "Colors", "0") && !Accepts("Panels", "Power", "yes"),
 		"Panels holds the seven panel ids as 0 or 1");
 	{
@@ -2724,18 +2727,43 @@ static void CheckMakerList(const fs::path& root)
 	const auto broken = hsb::MergeMakerText("{", table);
 	Expect(!broken.parsed && hsb::LookupMaker(table, "Starfield.esm", 0x00076F0Du, "") == "Ballistic",
 		"a file that is not a maker list does not clear the ones already read");
+	hsb::MakerTable typed;
+	Expect(hsb::MergeMakerText(
+			R"({"parts":[{"plugin":"Starfield.esm","form":"00076F0D","maker":"Ballistic Solutions","name":"KE-20 Cannon","type":"Weapon","subtype":"Ballistic"}]})",
+			typed).parsed &&
+			hsb::MergeMakerText(R"({"parts":[{"plugin":"Starfield.esm","form":"00076F0D","maker":"Edited"}]})", typed).parsed,
+		"a later maker object parses");
+	{
+		const hsb::MakerHit kept = hsb::FindMaker(typed, "Starfield.esm", 0x00076F0Du, "");
+		Expect(kept.found && kept.label == "Edited" && kept.type == "Weapon" && kept.subtype == "Ballistic",
+			"a user object that sets only the maker keeps the shipped type and subtype");
+	}
+	Expect(hsb::MergeMakerText(
+			R"({"parts":[{"plugin":"Starfield.esm","form":"00076F0D","maker":"Edited","type":"Hab","subtype":"Armory"}]})",
+			typed).parsed,
+		"a user object can replace type and subtype");
+	{
+		const hsb::MakerHit replaced = hsb::FindMaker(typed, "Starfield.esm", 0x00076F0Du, "");
+		Expect(replaced.type == "Hab" && replaced.subtype == "Armory",
+			"type and subtype change when the user object includes them");
+	}
 	const std::string text = ReadFile(root / "SFSE" / "Plugins" / "HorizonShipBuilder" / "makers.json");
 	hsb::MakerTable vanilla;
 	const auto parsed = hsb::MergeMakerText(text, vanilla);
+	const hsb::MakerHit cannon = hsb::FindMaker(vanilla, "Starfield.esm", 0x00076F0Du, "");
+	const hsb::MakerHit armory = hsb::FindMaker(vanilla, "Starfield.esm", 0x00011AF6u, "Deimos Armory 2x1");
 	Expect(parsed.parsed && parsed.kept >= 1400 &&
 			hsb::LookupMaker(vanilla, "Starfield.esm", 0x00076F0Du, "") == "Ballistic Solutions" &&
 			hsb::LookupMaker(vanilla, "", 0, "KE-20 Cannon") == "Ballistic Solutions" &&
 			hsb::LookupMaker(vanilla, "", 0, "Flare 15MW IR Laser") == "Light Scythe" &&
-			hsb::LookupMaker(vanilla, "Starfield.esm", 0x0032B410u, "Deimos Cowling - Aft") == "Deimos",
-		"the shipped list names the vanilla parts from their form ids and their names");
+			hsb::LookupMaker(vanilla, "Starfield.esm", 0x0032B410u, "Deimos Cowling - Aft") == "Deimos" &&
+			cannon.type == "Weapon" && cannon.subtype == "Ballistic" &&
+			armory.type == "Hab" && armory.subtype == "Armory",
+		"the shipped list names the vanilla parts, their types, and a hab room");
 	const std::string readme = ReadFile(root / "README_P0.md");
-	Expect(Has(readme, "makers.json") && Has(readme, "makers_user.json") && Has(readme, "The plugin never writes either file."),
-		"the readme says the user maker file is never shipped and never written");
+	Expect(Has(readme, "makers.json") && Has(readme, "makers_user.json") && Has(readme, "The plugin never writes either file.") &&
+			Has(readme, "subtype") && Has(readme, "GroupByMaker") && Has(text, "subtype comes from the editor id"),
+		"the readme and the file header document type, subtype, and that the user file is never written");
 }
 
 // v7 item 5: makers. Rows match cards on the cleaned name, a card for the previewed part
@@ -2750,6 +2778,10 @@ static void CheckV7Makers(const fs::path& root)
 		"every row carries its cleaned name, and makers are assigned when the list arrives");
 	const std::string ask = FunctionBody(browser, "askMakers");
 	Expect(InOrder(ask, {"host[\"BGSCodeObj\"]", "code[\"hsbDll\"] as Function", "fn.call(code, \"makers\", ask.join(\"\\n\"))", "this.makerByForm[String(bits[0])] = String(bits[1]);"}) &&
+			Has(ask, "this.typeByForm[String(bits[0])]") &&
+			Has(ask, "this.subByForm[String(bits[0])]") &&
+			Has(FunctionBody(browser, "rebuild"), "this.hsb.groupMode") &&
+			!Has(FunctionBody(browser, "tick", "internal"), "groupMode") &&
 			Has(ask, "id + \"\\t\" + clean") &&
 			Has(ask, "ask.length < 512") &&
 			Has(ask, "clean.length > 96") &&
@@ -2769,7 +2801,7 @@ static void CheckV7Makers(const fs::path& root)
 			!Has(browser, "Light Scan"),
 		"makers: the scan, then a bracketed category, then the leading brand on the row name; a click does not override");
 	Expect(Has(FunctionBody(browser, "startDiscovery"), "if(this.indexOn && this.catTotal > 0)") &&
-			Has(FunctionBody(browser, "applyIndex", "internal"), "this.makerByForm = makers;") &&
+			Has(FunctionBody(browser, "applyIndex", "internal"), "if(this.makerByForm[mk] == null) { this.makerByForm[mk] = makers[mk]; }") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "knownTabsAgree(") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "knownTabsAgree(") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "sPrevCategoryName") &&
@@ -2808,6 +2840,7 @@ static void CheckV7Makers(const fs::path& root)
 			Has(makers, "makers ids=%d found=%d named=%d comp=%d fault=%d cached=%d sample=%s") &&
 			Has(makers, "kMakerBodyCap = 65536") &&
 			InOrder(makers, {"MakerFromTable", "ReadModuleKeywords"}) &&
+			Has(makers, "partType") && Has(makers, "partSubtype") &&
 			!Has(makers, "ProbeListedForms") && !Has(makers, "_wfopen") &&
 			Has(plugin, "kwprobe path=%d ptr=%d n=%d a=%s b=%s c=%s") &&
 			Has(plugin, "BGSKeywordForm::VTABLE[0].address()") &&

@@ -142,7 +142,8 @@ package
       internal var margin:int = 34;
       internal var uiScale:Number = 1;
       internal var density:String = "compact";
-      internal var byMaker:Boolean = false;
+      // off, maker, type, or both. Saved as Layout/GroupByMaker. 0 and 1 still mean off and maker.
+      internal var groupMode:String = "off";
       // Why pill changes cannot be saved this session ("" when they can); see onProfile.
       internal var pillsLock:String = "loading";
       // The menu open clears a profile reply that arrived before the folder was known.
@@ -473,7 +474,7 @@ package
                if(this.startOpen[id] === false) { this.collapsed[id] = true; }
                k++;
             }
-            this.note("SETTINGS applied scale=" + this.uiScale + " density=" + this.density + " maker=" + (this.byMaker ? 1 : 0));
+            this.note("SETTINGS applied scale=" + this.uiScale + " density=" + this.density + " maker=" + this.groupMode);
          }
          this.restyle();
          if(this.pillsLock == "loading" && !this.profileRetried)
@@ -1738,6 +1739,57 @@ package
          return String(fmt.font);
       }
 
+      // off, maker, type, or both. 0 and 1 are the older off and maker values.
+      internal static function groupWord(param1:String):String
+      {
+         if(param1 == "1" || param1 == "maker") { return "maker"; }
+         if(param1 == "type") { return "type"; }
+         if(param1 == "both") { return "both"; }
+         return "off";
+      }
+
+      internal function groupsBy():Boolean
+      {
+         return this.groupMode == "maker" || this.groupMode == "type" || this.groupMode == "both";
+      }
+
+      internal function groupLabel():String
+      {
+         if(this.groupMode == "maker") { return "BY MAKER"; }
+         if(this.groupMode == "type") { return "BY TYPE"; }
+         if(this.groupMode == "both") { return "MAKER + TYPE"; }
+         return "GROUP";
+      }
+
+      internal function groupCaption():String
+      {
+         if(this.groupMode == "maker") { return "Maker"; }
+         if(this.groupMode == "type") { return "Type"; }
+         if(this.groupMode == "both") { return "Maker, then type"; }
+         return "Off";
+      }
+
+      // Purpose: cycle how the parts list groups, and save that choice.
+      // Inputs: param1, 1 for the next mode and -1 for the previous. 0 leaves it.
+      // Outputs: groupMode, and Layout/GroupByMaker in the player settings.
+      // Dependencies: setSetting. The caller rebuilds the list. This is not per frame.
+      internal function nextGroup(param1:int):void
+      {
+         var order:Array = ["off","maker","type","both"];
+         var at:int = 0;
+         var i:int = 0;
+         while(i < order.length)
+         {
+            if(String(order[i]) == this.groupMode) { at = i; }
+            i++;
+         }
+         var n:int = at + param1;
+         while(n < 0) { n += 4; }
+         while(n >= 4) { n -= 4; }
+         this.groupMode = String(order[n]);
+         this.setSetting("Layout","GroupByMaker",this.groupMode);
+      }
+
       private function applyKey(param1:String, param2:String):void
       {
          var v:String = param2;
@@ -1766,7 +1818,7 @@ package
             case "opacity": this.opacity = clampNum(Number(v),0.4,1,1); break;
             case "scale": this.uiScale = clampNum(Number(v),0.8,1.3,1); break;
             case "density": this.density = v == "detailed" ? "detailed" : "compact"; break;
-            case "bymaker": this.byMaker = v == "1"; break;
+            case "bymaker": this.groupMode = groupWord(v); break;
             case "remember": this.rememberLayout = v != "0"; break;
             case "autoflight": this.autoFlight = v != "0"; break;
             case "notice": this.showConflict = v != "0"; break;

@@ -2128,23 +2128,26 @@ std::string OwningPlugin(RE::TESForm* form)
 	return name;
 }
 
-// The maker list, if it has this form or this exact name. Empty when the list
-// has not been read yet, or has neither key. Does not open a file.
-std::string MakerFromTable(std::uint32_t formId, const char* plugin, std::string_view name)
+// The maker list, if it has this form or this exact name. found is false when
+// the list has not been read yet, or has neither key. Does not open a file.
+// The type and subtype travel with the maker so the part list can group on them.
+hsb::MakerHit MakerFromTable(std::uint32_t formId, const char* plugin, std::string_view name)
 {
 	if (g_makerFileState.load() == 0) return {};
 	std::lock_guard lock(g_makerFileMu);
 	const std::string_view pluginName = plugin ? std::string_view(plugin) : std::string_view();
-	return hsb::LookupMaker(g_makerTable, pluginName, formId, name);
+	return hsb::FindMaker(g_makerTable, pluginName, formId, name);
 }
 
 // Purpose: name the modules whose form ids the part list already has.
 // Inputs: one part per line, "id" or "id<tab>name", at most 512 lines and
 //    65536 characters. The name is the cleaned part name and is matched exactly.
 //    Every list arrival calls this, including a later tab and variant rows.
-// Outputs: "id<tab>maker" lines. The maker list is first, then the manufacturer
-//    keyword, and a miss is omitted so the movie can use the tab bracket, the
-//    leading brand, then Other.
+// Outputs: "id<tab>maker<tab>type<tab>subtype" lines. The maker list is first,
+//    then the manufacturer keyword, and a miss is omitted so the movie can use
+//    the tab bracket, the leading brand, then Other. Type and subtype are empty
+//    when the keyword path named the maker. The movie stores an empty type so
+//    it does not ask again.
 // Dependencies: the map from EnsureMakerFiles, LookupByID and ReadModuleKeywords.
 //    Read only. No file. This does not call DriveMovie. The keyword cache lasts
 //    one visit, and only after the maker list has been read, so an early miss
@@ -2209,17 +2212,31 @@ std::string ResolveMakers(const std::string& body)
 		if (!g_menuOpen.load()) break;
 		const auto id = part.id;
 		std::string maker;
+		std::string partType;
+		std::string partSubtype;
 		bool cached = false;
 		const FormRead read = ReadForm(id);
 		if (read.fault) {
 			++fault;
 			// The form could not be read. The exact name can still match the list.
-			if (fileReady) maker = MakerFromTable(id, nullptr, part.name);
+			if (fileReady) {
+				const hsb::MakerHit hit = MakerFromTable(id, nullptr, part.name);
+				if (hit.found) {
+					maker = hit.label;
+					partType = hit.type;
+					partSubtype = hit.subtype;
+				}
+			}
 		} else {
 			if (read.form) ++found;
 			if (fileReady) {
 				const std::string plugin = OwningPlugin(read.form);
-				maker = MakerFromTable(id, plugin.empty() ? nullptr : plugin.c_str(), part.name);
+				const hsb::MakerHit hit = MakerFromTable(id, plugin.empty() ? nullptr : plugin.c_str(), part.name);
+				if (hit.found) {
+					maker = hit.label;
+					partType = hit.type;
+					partSubtype = hit.subtype;
+				}
 			}
 			if (maker.empty() && fileReady) {
 				std::lock_guard lock(g_indexMu);
@@ -2269,12 +2286,19 @@ std::string ResolveMakers(const std::string& body)
 		if (sample[0] == '\0') CopySampleMaker(sample, sizeof(sample), maker);
 		char idText[16];
 		snprintf(idText, sizeof(idText), "%u", id);
+		auto appendField = [&](const std::string& field) {
+			for (const char ch : field) {
+				if (ch == '\t' || ch == '\n' || ch == '\r') continue;
+				reply.push_back(ch);
+			}
+		};
 		reply.append(idText);
 		reply.push_back('\t');
-		for (const char ch : maker) {
-			if (ch == '\t' || ch == '\n' || ch == '\r') continue;
-			reply.push_back(ch);
-		}
+		appendField(maker);
+		reply.push_back('\t');
+		appendField(partType);
+		reply.push_back('\t');
+		appendField(partSubtype);
 		reply.push_back('\n');
 	}
 	char buf[180];

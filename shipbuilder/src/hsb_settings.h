@@ -205,10 +205,25 @@ inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std
 			out.isDefault = out.value == "compact";
 			return true;
 		}
-		if (EqualsFold(key, "GroupByMaker") || EqualsFold(key, "RememberLayout")) {
+		if (EqualsFold(key, "GroupByMaker")) {
+			// 0 and 1 stay valid so an older player file still loads. The movie
+			// cycles off, maker, type, and both. Grouping is applied when the
+			// list rebuilds, not on a timer.
+			std::string mode;
+			if (value == "0" || EqualsFold(value, "off")) mode = "off";
+			else if (value == "1" || EqualsFold(value, "maker")) mode = "maker";
+			else if (EqualsFold(value, "type")) mode = "type";
+			else if (EqualsFold(value, "both")) mode = "both";
+			else return false;
+			out.key = "GroupByMaker";
+			out.value = std::move(mode);
+			out.isDefault = out.value == "off";
+			return true;
+		}
+		if (EqualsFold(key, "RememberLayout")) {
 			if (!ParseFlag(value, out.value)) return false;
-			out.key = EqualsFold(key, "GroupByMaker") ? "GroupByMaker" : "RememberLayout";
-			out.isDefault = out.value == (out.key == "GroupByMaker" ? "0" : "1");
+			out.key = "RememberLayout";
+			out.isDefault = out.value == "1";
 			return true;
 		}
 		return false;

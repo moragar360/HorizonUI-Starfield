@@ -61,7 +61,7 @@ package
             open[id] = h.collapsed[id] != true;
             i++;
          }
-         return {"accent":h.accent,"hex":h.accentHex,"follow":h.follow,"opacity":h.opacity,"margin":h.margin,"scale":h.uiScale,"density":h.density,"bymaker":h.byMaker,"remember":h.rememberLayout,"notice":h.showConflict,"keyhide":h.keyHide,"keyfind":h.keyFind,"open":open};
+         return {"accent":h.accent,"hex":h.accentHex,"follow":h.follow,"opacity":h.opacity,"margin":h.margin,"scale":h.uiScale,"density":h.density,"bymaker":h.groupMode,"remember":h.rememberLayout,"notice":h.showConflict,"keyhide":h.keyHide,"keyfind":h.keyFind,"open":open};
       }
 
       // Purpose: show whether the last write reached the ini. Inputs: "" or a message.
@@ -153,7 +153,7 @@ package
          {
             y = this.head(x0,y,"LIST",bodyTop,limit);
             y = this.valueRow(rowX,right,y,"Density",h.density == "detailed" ? "Detailed" : "Compact","density",bodyTop,limit);
-            y = this.toggleRow(rowX,right,y,"Group by maker","bymaker",h.byMaker,true,"",bodyTop,limit);
+            y = this.valueRow(rowX,right,y,"Group by",h.groupCaption(),"bymaker",bodyTop,limit);
             y = this.head(x0,y,"COLUMNS",bodyTop,limit);
             y = this.text1(rowX,y,"Per-tab sets are edited in the builder.",HsbKit.LABEL,bodyTop,limit);
             var b:HsbBrowser = h.browser;
@@ -477,6 +477,11 @@ package
             h.density = h.density == "detailed" ? "compact" : "detailed";
             h.setSetting("Layout","Density",h.density);
          }
+         else if(param1 == "bymaker")
+         {
+            h.nextGroup(param2);
+            if(h.browser != null) { h.browser.afterPills(); }
+         }
          h.restyle();
          h.place();
       }
@@ -492,8 +497,7 @@ package
          }
          else if(param1 == "bymaker")
          {
-            h.byMaker = !h.byMaker;
-            h.setSetting("Layout","GroupByMaker",h.byMaker ? "1" : "0");
+            h.nextGroup(1);
             h.browser.afterPills();
          }
          else if(param1 == "remember")
@@ -549,7 +553,7 @@ package
          if(b.margin != h.margin) { h.margin = int(b.margin); h.setSetting("Layout","ScreenMargin",String(h.margin)); }
          if(b.scale != h.uiScale) { h.uiScale = Number(b.scale); h.setSetting("Layout","UiScale",h.uiScale.toFixed(2)); }
          if(b.density != h.density) { h.density = String(b.density); h.setSetting("Layout","Density",h.density); }
-         if(b.bymaker != h.byMaker) { h.byMaker = b.bymaker == true; h.setSetting("Layout","GroupByMaker",h.byMaker ? "1" : "0"); }
+         if(String(b.bymaker) != h.groupMode) { h.groupMode = HorizonShipBuilder.groupWord(String(b.bymaker)); h.setSetting("Layout","GroupByMaker",h.groupMode); }
          if(b.remember != h.rememberLayout) { h.rememberLayout = b.remember == true; h.setSetting("Layout","RememberLayout",h.rememberLayout ? "1" : "0"); }
          if(b.notice != h.showConflict) { h.showConflict = b.notice == true; h.setSetting("Notices","ShowConflictNotice",h.showConflict ? "1" : "0"); }
          if(b.keyhide != h.keyHide) { h.keyHide = String(b.keyhide); h.setSetting("Keys","HideAll",h.keyHide); }
@@ -585,12 +589,12 @@ package
          h.margin = 34;
          h.uiScale = 1;
          h.density = "compact";
-         h.byMaker = false;
+         h.groupMode = "off";
          h.rememberLayout = true;
          h.showConflict = true;
          h.keyHide = "H";
          h.keyFind = "/";
-         var pairs:Array = [["Style","AccentColor","9"],["Style","AccentHex",""],["Style","CardOpacity","1.00"],["Layout","ScreenMargin","34"],["Layout","UiScale","1.00"],["Layout","Density","compact"],["Layout","GroupByMaker","0"],["Layout","RememberLayout","1"],["Notices","ShowConflictNotice","1"],["Keys","HideAll","H"],["Keys","Find","/"]];
+         var pairs:Array = [["Style","AccentColor","9"],["Style","AccentHex",""],["Style","CardOpacity","1.00"],["Layout","ScreenMargin","34"],["Layout","UiScale","1.00"],["Layout","Density","compact"],["Layout","GroupByMaker","off"],["Layout","RememberLayout","1"],["Notices","ShowConflictNotice","1"],["Keys","HideAll","H"],["Keys","Find","/"]];
          var i:int = 0;
          while(i < pairs.length)
          {
