@@ -12,13 +12,17 @@ Peak Performance 2.5, normal, warning, and critical, at 2× the 1440p card. Hung
 
 oishii 5, the same three states, at 2×. Hunger, thirst, and rest run 0 to 100 and the bar is how much is left. Warning and critical are floors: hunger 70 and 30, thirst 75 and 45, rest 45 and 25. Anything at 15 or under is marked Deadly. Caffeine is only an indicator, Off or Active, not a fourth meter.
 
+## needs_style_icons_text.png
+
+Icons + text, for Peak Performance and oishii, each in normal, warning, and critical, at 2×. Each need is an icon, a short label, and a value or state. There are no bars. The value uses green, amber, or red so the state still reads. Sleep on the normal Peak card stays on Waiting for first rest. oishii still marks Deadly at 15 and under, and caffeine stays an Off or Active pill. The row is wide enough that a long German or French label and a long value can sit on the same line with a gap between them.
+
 ## needs_card_vanilla.png
 
 Starfield with no survival mod. There is no hunger, thirst, or sleep meter. The card lists active food and drink buffs with the time remaining, then injuries and infections. Two empty behaviors are shown as alternatives, not as two cards on screen at once: a one-line collapsed card, or nothing drawn at all.
 
 ## needs_compact_variants.png
 
-The bar-only strip and the icons-only row, then three placements beside the existing vitals cluster: below the vitals, to the right of the vitals, and a compact strip in the vitals row. The frames are a 1440p corner. The large strip and the icon row are 2× crops.
+The four display styles side by side, labeled Full card, Icons + text, Icons only, and Compact bar. All four use the same Peak Performance reading so only the style changes. Full card is the default. Icons only is color alone. Compact bar is one row of short meters. Sleep on that reading is still waiting for the first rest, so its icon stays muted and its compact bar stays empty.
 
 ## in_context_1440.png
 
@@ -26,7 +30,7 @@ The full 2560×1440 HUD. Health and oxygen stay at the lower left. The needs car
 
 ## settings_hsf_tab.png
 
-The F11 Settings 2.0 tab, with a survival mod detected. Show survival needs defaults to off. Provider is Auto, Peak Performance, oishii, or Vanilla only, and Detected is a read-only line (here, Peak Performance). Each need has its own switch. Style is Bars, Icons, or Compact. The card can limit itself to warning or critical, and the critical edge can flash. Placement and scale sit with the other card layout controls. Opacity runs from clear to solid in steps of 10%, and each block on the track is visibly more solid than the one before it. Color thresholds use the Horizon green, amber, and red. Reset puts the layout back, or clears every survival setting without touching other tabs.
+The F11 Settings 2.0 tab, with a survival mod detected. Show survival needs defaults to off. Provider is Auto, Peak Performance, oishii, or Vanilla only, and Detected is a read-only line (here, Peak Performance). Each need has its own switch. Display style is open on Full card, and the list is Full card, Icons + text, Icons only, and Compact bar. The menu is wide enough for the longer German and French names. The card can limit itself to warning or critical, and the critical edge can flash. Placement and scale sit with the other card layout controls. Opacity runs from clear to solid in steps of 10%, and each block on the track is visibly more solid than the one before it. Color thresholds use the Horizon green, amber, and red. Reset puts the layout back, or clears every survival setting without touching other tabs.
 
 ## settings_hsf_not_detected.png
 

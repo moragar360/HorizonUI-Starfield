@@ -672,8 +672,92 @@ def oishii_rows(levels: dict) -> list[dict]:
         "label": "CAFFEINE",
         "value": "ACTIVE" if caffeine == "on" else "OFF",
         "indicator": True,
+        "tone": "amber" if caffeine == "on" else "muted",
     })
     return rows
+
+
+# Icons + text is wider than a one-line English label needs. The extra width
+# is the German and French room: a long label and a long value can share a row.
+ICONS_TEXT_W = 480
+
+
+def draw_icons_text(base, x, y, scale: float, spec: dict) -> tuple[float, float]:
+    """Icon, short label, and value or state. No bars.
+
+    Same panel, stripe, and type as the full card. The value takes the state
+    color so warning and critical still read without a meter.
+    """
+    rows = spec["rows"]
+    s = scale
+    width = ICONS_TEXT_W * s
+    pad = 16 * s
+    header = 46 * s
+    row_h = 40 * s
+    radius = 16 * s
+    height = header + row_h * len(rows) + 14 * s
+    stripe_col = state_color(spec.get("stripe", "gold"))
+    panel(base, (x, y, x + width, y + height), radius)
+    stripe(base, x, y, height, stripe_col, s)
+    if spec.get("flash"):
+        round_rect(
+            base,
+            (x - 3 * s, y - 3 * s, x + width + 3 * s, y + height + 3 * s),
+            radius + 3 * s,
+            outline=rgba(RED, 170),
+            width=max(2, int(2 * s)),
+        )
+    draw_text(base, x + 18 * s, y + 10 * s, spec.get("title", "NEEDS"), font(13 * s, 600), GOLD, 1.6 * s)
+    draw_text(base, x + 18 * s, y + 26 * s, spec.get("provider", ""), font(11 * s, 500), MUT, 0.8 * s)
+    pill_text = spec.get("pill", "")
+    if pill_text:
+        pill_f = font(10 * s, 700)
+        pw = text_width(pill_text, pill_f, 0.7 * s) + 16 * s
+        px = x + width - pad - pw
+        py = y + 12 * s
+        pcol = state_color(spec.get("pill_color", "green"))
+        round_rect(base, (px, py, px + pw, py + 18 * s), 9 * s, fill=rgba(pcol, 36), outline=rgba(pcol, 200), width=1)
+        top, ih = ink_height(pill_f, pill_text)
+        draw_text(base, px + 8 * s, py + (18 * s - ih) / 2 - top, pill_text, pill_f, pcol, 0.7 * s)
+
+    label_f = font(13 * s, 600)
+    value_f = font(14 * s, 600)
+    cy = y + header
+    for row in rows:
+        waiting = row.get("waiting")
+        tone = "muted" if waiting else row.get("tone", "green")
+        icon_col = MUT if waiting else state_color(tone)
+        isize = 22 * s
+        paste_icon(base, row["icon"], x + 16 * s, cy + (row_h - isize) / 2 - 2 * s, isize, icon_col)
+        label_top, label_h = ink_height(label_f, row["label"])
+        label_y = cy + (row_h - label_h) / 2 - label_top - 2 * s
+        draw_text(base, x + 46 * s, label_y, row["label"], label_f, GOLD if not waiting else MUT, 0.8 * s)
+        right = x + width - pad
+        if row.get("indicator"):
+            on = row.get("value") == "ACTIVE"
+            pcol = AMBER if on else MUT
+            pf = font(11 * s, 700)
+            word = row["value"]
+            pw = text_width(word, pf, 0.5 * s) + 16 * s
+            py = cy + (row_h - 20 * s) / 2
+            round_rect(base, (right - pw, py, right, py + 20 * s), 10 * s, fill=rgba(pcol, 36), outline=rgba(pcol, 200), width=1)
+            top, ih = ink_height(pf, word)
+            draw_text(base, right - pw + 8 * s, py + (20 * s - ih) / 2 - top, word, pf, pcol, 0.5 * s)
+        else:
+            if row.get("tag"):
+                tag_f = font(10 * s, 700)
+                tag = row["tag"]
+                tw = text_width(tag, tag_f, 0.4 * s) + 12 * s
+                py = cy + (row_h - 16 * s) / 2
+                round_rect(base, (right - tw, py, right, py + 16 * s), 8 * s, fill=rgba(RED, 40), outline=rgba(RED, 210), width=1)
+                top, ih = ink_height(tag_f, tag)
+                draw_text(base, right - tw + 6 * s, py + (16 * s - ih) / 2 - top, tag, tag_f, RED, 0.4 * s)
+                right -= tw + 8 * s
+            val_col = LAB if waiting else state_color(tone)
+            val_top, val_h = ink_height(value_f, row["value"])
+            draw_text(base, right, cy + (row_h - val_h) / 2 - val_top - 2 * s, row["value"], value_f, val_col, 0.25 * s, align="right")
+        cy += row_h
+    return width, height
 
 
 def make_peak() -> Image.Image:
@@ -728,6 +812,55 @@ def make_oishii() -> Image.Image:
     caption(im, 48, 848, "Warning / critical: hunger 70 / 30, thirst 75 / 45, rest 45 / 25. Deadly is 15 and under. Caffeine is an indicator, not a need.", 15, LAB, 500, 0.15)
     credit(im, 48, 874, 16)
     return im
+
+
+def _style_spec(provider: str, tone: str, levels: dict, waiting: bool, pill_name: str, flash: bool, kind: str) -> dict:
+    rows = peak_rows(levels, waiting) if kind == "peak" else oishii_rows(levels)
+    return {
+        "provider": provider,
+        "pill": pill_name,
+        "pill_color": tone,
+        "stripe": "gold" if tone == "green" else tone,
+        "flash": flash,
+        "rows": rows,
+    }
+
+
+def make_icons_text() -> Image.Image:
+    """Peak Performance and oishii, each in normal, warning, and critical. No bars."""
+    w, h = 3000, 1560
+    im = board_background(w, h)
+    caption(im, 48, 28, "ICONS + TEXT", 22, TXT, 700, 1.6)
+    caption(im, 48, 58, "Icon, short label, and value or state. No bars. The row is wide enough for a longer German or French label.", 16, LAB, 500, 0.2)
+    groups = [
+        ("PEAK PERFORMANCE", "peak", [
+            ("NORMAL", "green", {"hunger": 48, "thirst": 36, "sleep": 0, "intox": 2, "clean": "CLEAN"}, True, "STABLE", False),
+            ("WARNING", "amber", {"hunger": 164, "thirst": 40, "sleep": 176, "intox": 9, "clean": "DUSTY"}, False, "WARNING", False),
+            ("CRITICAL", "red", {"hunger": 236, "thirst": 214, "sleep": 208, "intox": 14, "clean": "FILTHY"}, False, "CRITICAL", True),
+        ]),
+        ("oishii", "oishii", [
+            ("NORMAL", "green", {"hunger": 88, "thirst": 84, "sleep": 72, "caffeine": "off"}, False, "STABLE", False),
+            ("WARNING", "amber", {"hunger": 52, "thirst": 58, "sleep": 34, "caffeine": "on"}, False, "WARNING", False),
+            ("CRITICAL", "red", {"hunger": 12, "thirst": 22, "sleep": 16, "caffeine": "on"}, False, "CRITICAL", True),
+        ]),
+    ]
+    y = 108
+    for title, kind, cards in groups:
+        caption(im, 48, y, title, 15, CYAN, 700, 1.3)
+        y += 32
+        x = 48
+        card_h = 0
+        for name, tone, levels, waiting, pill_name, flash in cards:
+            caption(im, x, y, name, 14, state_color(tone), 700, 1.3)
+            _cw, ch = draw_icons_text(im, x, y + 26, 2, _style_spec(
+                "PEAK PERFORMANCE" if kind == "peak" else "oishii", tone, levels, waiting, pill_name, flash, kind,
+            ))
+            card_h = max(card_h, ch)
+            x += ICONS_TEXT_W * 2 + 32
+        y += 26 + card_h + 28
+    caption(im, 48, y, "Sleep still says Waiting for first rest. oishii marks Deadly at 15 and under. Caffeine stays an Off or Active pill.", 15, LAB, 500, 0.15)
+    credit(im, 48, y + 26, 16)
+    return im.crop((0, 0, w, int(y + 64)))
 
 
 def make_vanilla() -> Image.Image:
@@ -818,45 +951,47 @@ def cluster(base, ox, oy, scale, mode: str) -> None:
 
 
 def make_compact() -> Image.Image:
-    w, h = 2560, 1440
-    im = Image.new("RGBA", (w, h), (7, 14, 20, 255))
-    # Soft documentary ground, same family as the v0.42 vitals layout sheet.
-    grad = ImageDraw.Draw(im)
-    for y in range(h):
-        col = lerp((6, 12, 18), (10, 22, 30), y / h)
-        grad.line([(0, y), (w, y)], fill=col + (255,))
-    caption(im, 48, 36, "NEEDS  ·  COMPACT AND PLACEMENT", 26, TXT, 700, 1.4)
-    caption(im, 48, 76, "Bar-only and icons-only, then three spots beside the vitals cluster. Frames are a 1440p corner, cards at game size.", 16, LAB, 500, 0.2)
-
-    caption(im, 48, 130, "BAR ONLY", 14, CYAN, 700, 1.4)
-    compact_strip(im, 48, 160, 2, [("H", 164 / 256, "amber"), ("T", 40 / 256, "green"), ("S", 0, "muted"), ("I", 2 / 16, "green"), ("C", 0.92, "green")])
-    caption(im, 48, 256, "One row. S is waiting for first rest, so that bar stays empty instead of red.", 15, MUT, 500, 0.15)
-
-    caption(im, 48, 320, "ICONS ONLY", 14, CYAN, 700, 1.4)
-    icon_row(im, 48, 350, 2, [("hunger", "amber"), ("thirst", "green"), ("sleep", "muted"), ("intox", "green"), ("clean", "green")])
-    caption(im, 48, 470, "Color only. Same order: hunger, thirst, sleep, intoxication, cleanliness.", 15, MUT, 500, 0.15)
-
-    caption(im, 48, 530, "The needs card is 440 wide (vitals stay 330) so longer German and French labels clear the value.", 15, LAB, 500, 0.15)
-
-    frames = [
-        (1180, 140, "BELOW VITALS", "below"),
-        (1180, 560, "RIGHT OF VITALS", "right"),
-        (1180, 980, "IN THE VITALS ROW", "inline"),
+    """The four display styles, side by side, on one Peak Performance reading."""
+    scale = 1.32
+    levels = {"hunger": 164, "thirst": 40, "sleep": 0, "intox": 2, "clean": "CLEAN"}
+    spec = _style_spec("PEAK PERFORMANCE", "amber", levels, True, "WARNING", False, "peak")
+    parts_bar = [("H", 164 / 256, "amber"), ("T", 40 / 256, "green"), ("S", 0, "muted"), ("I", 2 / 16, "green"), ("C", 0.92, "green")]
+    parts_icons = [("hunger", "amber"), ("thirst", "green"), ("sleep", "muted"), ("intox", "green"), ("clean", "green")]
+    scratch = Image.new("RGBA", (1400, 900), (0, 0, 0, 0))
+    sizes = [
+        draw_needs_card(scratch, 0, 0, scale, spec),
+        draw_icons_text(scratch, 0, 0, scale, spec),
+        icon_row(scratch, 0, 0, scale, parts_icons),
+        compact_strip(scratch, 0, 0, scale, parts_bar),
     ]
-    for fx, fy, title, mode in frames:
-        caption(im, fx, fy, title, 14, CYAN, 700, 1.3)
-        fw, fh = 1320, 390
-        # Mini landscape inside a rounded frame. Scale 0.72 keeps a full
-        # needs card inside the frame when it sits under the vitals.
-        shot = paint_world(fw - 8, fh - 8, blur=2.4)
-        mask = Image.new("L", shot.size, 0)
-        ImageDraw.Draw(mask).rounded_rectangle((0, 0, shot.width - 1, shot.height - 1), 18, fill=255)
-        frame = Image.new("RGBA", (fw, fh), (0, 0, 0, 0))
-        frame.paste(shot, (4, 4), mask)
-        round_rect(frame, (2, 2, fw - 2, fh - 2), 20, outline=rgba(CYAN, 80), width=1)
-        cluster(frame, 24, 16 if mode == "below" else 70, 0.72, mode)
-        blit(im, frame, (fx, fy + 26))
-    credit(im, 48, 1396, 16)
+    labels = ["FULL CARD", "ICONS + TEXT", "ICONS ONLY", "COMPACT BAR"]
+    gap = 28
+    margin = 40
+    content_w = sum(w for w, _h in sizes) + gap * (len(sizes) - 1)
+    canvas_w = max(2560, int(content_w + margin * 2))
+    top = 118
+    canvas_h = int(top + 28 + max(h for _w, h in sizes) + 78)
+    im = Image.new("RGBA", (canvas_w, canvas_h), (7, 14, 20, 255))
+    grad = ImageDraw.Draw(im)
+    for y in range(canvas_h):
+        col = lerp((6, 12, 18), (10, 22, 30), y / canvas_h)
+        grad.line([(0, y), (canvas_w, y)], fill=col + (255,))
+    caption(im, margin, 32, "NEEDS  ·  FOUR DISPLAY STYLES", 26, TXT, 700, 1.4)
+    caption(im, margin, 72, "Same Peak Performance reading in each style. Full card is the default.", 16, LAB, 500, 0.2)
+    x = (canvas_w - content_w) / 2
+    for label, (sw, sh) in zip(labels, sizes):
+        caption(im, x, top, label, 14, CYAN, 700, 1.2)
+        if label == "FULL CARD":
+            draw_needs_card(im, x, top + 26, scale, spec)
+        elif label == "ICONS + TEXT":
+            draw_icons_text(im, x, top + 26, scale, spec)
+        elif label == "ICONS ONLY":
+            icon_row(im, x, top + 26, scale, parts_icons)
+        else:
+            compact_strip(im, x, top + 26, scale, parts_bar)
+        x += sw + gap
+    caption(im, margin, canvas_h - 52, "Icons + text keeps a wide value column so longer German and French labels still fit. S is waiting for first rest.", 15, LAB, 500, 0.15)
+    credit(im, margin, canvas_h - 28, 16)
     return im
 
 
@@ -941,6 +1076,43 @@ def toggle(base, right, cy, on: bool, enabled: bool = True) -> None:
     face = font(12, 700)
     col = CYAN if on else MUT
     draw_text(base, x - 8, y + 3, word, face, col, 0.8, align="right")
+
+
+# English labels on the mock. The box is sized for the longer German and French
+# names as well (Symbole und Text, Icônes et texte, Kompakter Balken).
+STYLE_OPTIONS = ["FULL CARD", "ICONS + TEXT", "ICONS ONLY", "COMPACT BAR"]
+STYLE_OPTION_ROOM = ["SYMBOLE UND TEXT", "ICÔNES ET TEXTE", "KOMPAKTER BALKEN", "CARTE COMPLÈTE", "NUR SYMBOLE"]
+
+
+def style_menu_width() -> int:
+    face = font(12, 600)
+    widest = max(text_width(name, face, 0.4) for name in STYLE_OPTIONS + STYLE_OPTION_ROOM)
+    return int(max(188, widest + 36))
+
+
+def _style_dropdown(base, right, cy, open_menu: bool = False) -> None:
+    """Closed style box. The open list is drawn later so rows underneath do not cover it."""
+    dropdown(base, right, cy, "FULL CARD", style_menu_width(), True)
+
+
+def draw_style_menu(base, right, cy) -> None:
+    """Open Display Style list: Full card, Icons + text, Icons only, Compact bar."""
+    width = style_menu_width()
+    face = font(12, 600)
+    item_h = 28
+    x = right - width
+    top = cy + 20
+    menu_h = 8 + item_h * len(STYLE_OPTIONS)
+    for i, alpha in enumerate((36, 24, 16)):
+        round_rect(base, (x - i, top + 3 + i, x + width + i, top + menu_h + 6 + i * 2), 8, fill=(0, 0, 0, alpha))
+    round_rect(base, (x, top, x + width, top + menu_h), 6, fill=(8, 14, 18, 250), outline=rgba(CYAN, 200), width=1)
+    for i, name in enumerate(STYLE_OPTIONS):
+        iy = top + 4 + i * item_h
+        selected = name == "FULL CARD"
+        if selected:
+            round_rect(base, (x + 4, iy, x + width - 4, iy + item_h - 2), 4, fill=rgba(CYAN, 36))
+        top_ink, ih = ink_height(face, name)
+        draw_text(base, x + 12, iy + (item_h - 2 - ih) / 2 - top_ink, name, face, CYAN if selected else TXT, 0.4)
 
 
 def dropdown(base, right, cy, text, width=176, enabled=True) -> None:
@@ -1143,6 +1315,7 @@ def details_block(base, x, y, w, title, body) -> None:
 
 
 def draw_settings(detected: bool) -> Image.Image:
+    style_anchor = []
     width = 1920
     side_w = 250
     prev_w = 300
@@ -1292,9 +1465,9 @@ def draw_settings(detected: bool) -> Image.Image:
     y += setting_row(
         im, main_x, y, main_w,
         "DISPLAY STYLE",
-        "Bars, icons, or compact.",
+        "Full card, icons and text, icons only, or compact bar.",
         enabled=True,
-        control=lambda cy: dropdown(im, right, cy, "BARS", 168, True),
+        control=lambda cy: (_style_dropdown(im, right, cy), style_anchor.append(cy) if detected else None),
     )
     y += setting_row(
         im, main_x, y, main_w,
@@ -1414,6 +1587,9 @@ def draw_settings(detected: bool) -> Image.Image:
             "No survival mod was found, so hunger, thirst, rest, intoxication, cleanliness, and caffeine stay unavailable. Food and drink buffs and afflictions can still show. Horizon only displays them.",
         )
 
+    if detected and style_anchor:
+        draw_style_menu(im, right, style_anchor[0])
+
     # Footer.
     foot = y + 18
     round_rect(im, (win_x + 12, foot, win_x + win_w - 12, foot + 1), 0, fill=(255, 255, 255, 20))
@@ -1483,6 +1659,26 @@ def assert_label_room() -> None:
         ("NAHRUNG UND GETRÄNKE", grid, grid_max, 0.4),
         ("NOURRITURE ET BOISSONS", grid, grid_max, 0.4),
     ]
+    # Icons + text: a long label and a long value share one row, with a gap.
+    icon_label = font(26, 600)  # 13px at 2x
+    icon_value = font(28, 600)  # 14px at 2x
+    icon_inner = ICONS_TEXT_W * 2 - 16 * 2 - 46 * 2
+    long_label = text_width("BETRUNKENHEIT", icon_label, 1.6)
+    long_value = text_width("EN ATTENTE DU PREMIER REPOS", icon_value, 0.5)
+    gap_need = 36 * 2
+    if long_label + gap_need + long_value > icon_inner:
+        raise SystemExit(
+            f"Icons + text row is short by {long_label + gap_need + long_value - icon_inner:.0f}px"
+        )
+    checks.extend([
+        ("BETRUNKENHEIT", icon_label, icon_inner - gap_need - long_value, 1.6),
+        ("SAUBERKEIT", icon_label, icon_inner - gap_need - long_value, 1.6),
+        ("PROPRETÉ", icon_label, icon_inner - gap_need - long_value, 1.6),
+        ("EN ATTENTE DU PREMIER REPOS", icon_value, icon_inner - gap_need - long_label, 0.5),
+        ("WARTET AUF ERSTE RUHE", icon_value, icon_inner - gap_need - long_label, 0.5),
+        ("SYMBOLE UND TEXT", font(12, 600), style_menu_width() - 28, 0.4),
+        ("ICÔNES ET TEXTE", font(12, 600), style_menu_width() - 28, 0.4),
+    ])
     print("Label room (width vs column):")
     for text, face, limit, tracking in checks:
         width = text_width(text, face, tracking)
@@ -1503,6 +1699,7 @@ def main() -> None:
     assert_label_room()
     save(make_peak(), "needs_card_peak_performance.png")
     save(make_oishii(), "needs_card_oishii.png")
+    save(make_icons_text(), "needs_style_icons_text.png")
     save(make_vanilla(), "needs_card_vanilla.png")
     save(make_compact(), "needs_compact_variants.png")
     save(make_context(), "in_context_1440.png")
