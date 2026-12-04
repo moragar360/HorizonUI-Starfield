@@ -181,12 +181,16 @@ def pill(base, x, y, text, face, fg, bg, pad_x: float = 10, h: float = 22) -> fl
     return w
 
 
-def icon_image(kind: str, size: int, color) -> Image.Image:
-    """Line icons in the accent color. Drawn large and scaled so the stroke stays even."""
+def icon_image(kind: str, size: int, color, stroke_scale: float = 1.0) -> Image.Image:
+    """Line icons in the accent color. Drawn large and scaled so the stroke stays even.
+
+    stroke_scale thickens the same glyph for the compact bar, where the icon
+    is about 18px and a hairline fork or flask would disappear.
+    """
     big = max(64, size * 4)
     im = Image.new("RGBA", (big, big), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
-    stroke = max(3, big // 14)
+    stroke = max(3, int(big / 14 * stroke_scale))
     col = rgba(color)
     cx = big / 2
 
@@ -277,8 +281,8 @@ def icon_image(kind: str, size: int, color) -> Image.Image:
     return im.resize((size, size), Image.Resampling.LANCZOS)
 
 
-def paste_icon(base, kind, x, y, size, color) -> None:
-    blit(base, icon_image(kind, int(size), color), (x, y))
+def paste_icon(base, kind, x, y, size, color, stroke_scale: float = 1.0) -> None:
+    blit(base, icon_image(kind, int(round(size)), color, stroke_scale), (x, y))
 
 
 def bar(base, box, fill_amt, color, ticks=(), empty: bool = False, ghost: float | None = None) -> None:
@@ -894,19 +898,92 @@ def make_vanilla() -> Image.Image:
     return im
 
 
-def compact_strip(base, x, y, scale, parts) -> tuple[float, float]:
-    """Bar-only strip. Same 40px family as a compact vitals row, wider for five needs."""
+# Compact bar stays in the 40px vitals-row family. The icon is the same glyph
+# as the ring, drawn large enough that the fork, flask, and cup still read.
+COMPACT_ICON = 18
+COMPACT_LETTERS = {
+    "HUNGER": "H",
+    "THIRST": "T",
+    "SLEEP": "S",
+    "REST": "R",
+    "INTOXICATION": "I",
+    "CLEANLINESS": "C",
+    "CAFFEINE": "C",
+}
+
+
+def compact_parts(rows: list[dict]) -> list[dict]:
+    """One segment per need. Fill uses the same fraction as the card bar."""
+    parts = []
+    for row in rows:
+        waiting = bool(row.get("waiting"))
+        if waiting:
+            fill, empty = 0.0, True
+            muted = True
+            tone = "muted"
+        elif row.get("indicator"):
+            active = row.get("value") == "ACTIVE"
+            fill, empty = (1.0 if active else 0.0), False
+            muted = not active
+            tone = "amber" if active else "muted"
+        else:
+            fill, empty = float(row.get("fill", 0)), False
+            muted = False
+            tone = row.get("tone", "green")
+        parts.append({
+            "icon": row["icon"],
+            "letter": COMPACT_LETTERS[row["label"]],
+            "fill": fill,
+            "tone": tone,
+            "empty": empty,
+            "muted": muted,
+        })
+    return parts
+
+
+def compact_strip(base, x, y, scale, parts, variant: str = "icon") -> tuple[float, float]:
+    """Compact bar. The icon leads each segment.
+
+    variant "icon" is A: the icon replaces the letter.
+    variant "letter" is B: the icon plus the English initial.
+    The bar stays under that mark, in the state color. A waiting sleep is hatched.
+    """
     s = scale
-    w, h = 520 * s, 40 * s
-    panel(base, (x, y, x + w, y + h), 14 * s)
-    cursor = x + 12 * s
-    lab_f = font(10 * s, 700)
-    for short, fill_amt, tone in parts:
-        draw_text(base, cursor, y + 6 * s, short, lab_f, GOLD, 0.6 * s)
-        lw = text_width(short, lab_f, 0.6 * s)
-        bar(base, (cursor, y + 24 * s, cursor + max(lw, 36 * s), y + 30 * s), fill_amt, state_color(tone))
-        cursor += max(lw, 36 * s) + 16 * s
-    return w, h
+    icon_px = max(14, round(COMPACT_ICON * s))
+    bar_h = max(6, round(7 * s))
+    gap = 4 * s
+    seg_gap = 12 * s
+    pad_x = 12 * s
+    pad_y = 6 * s
+    lab_f = font(max(9, round(11 * s)), 700)
+    letter_track = 0.35 * s
+    widths = []
+    for part in parts:
+        mark = icon_px
+        if variant == "letter":
+            mark += gap + text_width(part["letter"], lab_f, letter_track)
+        widths.append(max(mark, 40 * s))
+    height = pad_y * 2 + icon_px + gap + bar_h
+    width = pad_x * 2 + sum(widths) + seg_gap * (len(parts) - 1)
+    panel(base, (x, y, x + width, y + height), 14 * s)
+    cursor = x + pad_x
+    for part, seg_w in zip(parts, widths):
+        col = MUT if part["muted"] else GOLD
+        paste_icon(base, part["icon"], cursor, y + pad_y, icon_px, col, stroke_scale=1.45)
+        if variant == "letter":
+            top, ih = ink_height(lab_f, part["letter"])
+            letter_x = cursor + icon_px + gap
+            letter_y = y + pad_y + (icon_px - ih) / 2 - top
+            draw_text(base, letter_x, letter_y, part["letter"], lab_f, col, letter_track)
+        bar(
+            base,
+            (cursor, y + pad_y + icon_px + gap, cursor + seg_w, y + pad_y + icon_px + gap + bar_h),
+            part["fill"],
+            state_color(part["tone"]),
+            empty=part["empty"],
+        )
+        cursor += seg_w + seg_gap
+    return width, height
 
 
 # Ring diameter at 1x HUD size. Icons only and Icons + text share this disc.
@@ -1111,7 +1188,8 @@ def cluster(base, ox, oy, scale, mode: str) -> None:
             ox + vw + 12 * s,
             oy + (58 + 8) * s,
             s,
-            [("H", 164 / 256, "amber"), ("T", 40 / 256, "green"), ("S", 0, "muted"), ("I", 2 / 16, "green"), ("C", 0.92, "green")],
+            compact_parts(spec["rows"]),
+            variant="icon",
         )
 
 
@@ -1183,14 +1261,14 @@ def make_compact() -> Image.Image:
     levels = {"hunger": 164, "thirst": 40, "sleep": 0, "intox": 2, "clean": "CLEAN"}
     spec = _style_spec("PEAK PERFORMANCE", "amber", levels, True, "WARNING", False, "peak")
     rows = spec["rows"]
-    parts_bar = [("H", 164 / 256, "amber"), ("T", 40 / 256, "green"), ("S", 0, "muted"), ("I", 2 / 16, "green"), ("C", 0.92, "green")]
+    parts_bar = compact_parts(rows)
     scratch = Image.new("RGBA", (2200, 1000), (0, 0, 0, 0))
     drawers = [
         ("FULL CARD", lambda b, x, y: draw_needs_card(b, x, y, scale, spec)),
         ("LIST", lambda b, x, y: draw_icons_text(b, x, y, scale, spec)),
         ("ICONS + TEXT", lambda b, x, y: draw_ring_strip(b, x, y, scale, rows, True)),
         ("ICONS ONLY", lambda b, x, y: draw_ring_strip(b, x, y, scale, rows, False)),
-        ("COMPACT BAR", lambda b, x, y: compact_strip(b, x, y, scale, parts_bar)),
+        ("COMPACT BAR", lambda b, x, y: compact_strip(b, x, y, scale, parts_bar, variant="icon")),
     ]
     sizes = [draw(scratch, 0, 0) for _label, draw in drawers]
     gap = 24
@@ -1212,9 +1290,59 @@ def make_compact() -> Image.Image:
         draw(im, x, top + 26)
         x += sw + gap
     caption(im, margin, canvas_h - 58, "List is the card with no bars. Icons + text uses the same rings as Icons only, with the label and value under each icon.", 15, LAB, 500, 0.15)
-    caption(im, margin, canvas_h - 36, "Sleep is waiting for the first rest, so that ring is dashed and its compact bar stays empty.", 15, LAB, 500, 0.15)
+    caption(im, margin, canvas_h - 36, "Sleep is waiting for the first rest, so that ring is dashed and its compact bar stays empty. Compact bar uses the icon, with no letter.", 15, LAB, 500, 0.15)
     credit(im, canvas_w - 180, canvas_h - 28, 16)
     return im
+
+
+def make_compact_icons() -> Image.Image:
+    """Icon-led compact bars at HUD size and at 2x, for both providers and all three states."""
+    states = _sample_states()
+    margin = 48
+    # Measure both scales so the two variants can sit side by side without overlap.
+    scratch = Image.new("RGBA", (1600, 400), (0, 0, 0, 0))
+    measured = {1: [0.0, 0.0], 2: [0.0, 0.0]}
+    for kind in ("peak", "oishii"):
+        for _name, _tone, levels, waiting in states[kind]:
+            rows = peak_rows(levels, waiting) if kind == "peak" else oishii_rows(levels)
+            parts = compact_parts(rows)
+            for scale in (1, 2):
+                for index, variant in enumerate(("icon", "letter")):
+                    measured[scale][index] = max(measured[scale][index], compact_strip(scratch, 0, 0, scale, parts, variant)[0])
+    label_w = 168
+    gap = 36
+    canvas_w = int(margin * 2 + label_w + gap + measured[2][0] + gap + measured[2][1])
+    im = Image.new("RGBA", (canvas_w, 1600), (7, 14, 20, 255))
+    grad = ImageDraw.Draw(im)
+    for y in range(im.height):
+        col = lerp((6, 12, 18), (10, 22, 30), y / im.height)
+        grad.line([(0, y), (im.width, y)], fill=col + (255,))
+    caption(im, margin, 28, "COMPACT BAR", 22, TXT, 700, 1.4)
+    caption(im, margin, 58, "A need icon leads each segment. A replaces the letter. B keeps the letter beside the icon. A is the compact bar used with the other styles.", 16, LAB, 500, 0.15)
+    y = 104
+    for scale_name, scale in (("HUD SIZE", 1), ("2×", 2)):
+        caption(im, margin, y, scale_name, 16, CYAN, 700, 1.2)
+        y += 28
+        ax = margin + label_w
+        bx = ax + measured[scale][0] + gap
+        caption(im, ax, y, "A  ·  ICON ONLY", 13, GOLD, 700, 0.8)
+        caption(im, bx, y, "B  ·  ICON + LETTER", 13, GOLD, 700, 0.8)
+        y += 24
+        for provider, kind in (("PEAK PERFORMANCE", "peak"), ("oishii", "oishii")):
+            caption(im, margin, y, provider, 13, LAB, 700, 0.8)
+            y += 22
+            for name, tone, levels, waiting in states[kind]:
+                rows = peak_rows(levels, waiting) if kind == "peak" else oishii_rows(levels)
+                parts = compact_parts(rows)
+                caption(im, margin, y + 8 * scale, name, 12, state_color(tone), 700, 0.8)
+                _wa, ha = compact_strip(im, ax, y, scale, parts, "icon")
+                _wb, hb = compact_strip(im, bx, y, scale, parts, "letter")
+                y += max(ha, hb) + (14 if scale == 1 else 18)
+            y += 8
+        y += 10
+    caption(im, margin, y, "Sleep waiting for the first rest keeps a muted icon and an empty bar. oishii caffeine is a full bar when active and an empty bar when off.", 15, LAB, 500, 0.12)
+    credit(im, margin, y + 26, 16)
+    return im.crop((0, 0, im.width, int(y + 64)))
 
 
 def make_context() -> Image.Image:
@@ -1782,8 +1910,9 @@ def draw_settings(detected: bool) -> Image.Image:
     if detected:
         draw_vital(im, prev_x + 14, body_top + 40, 0.62, "heart", "HEALTH", "482", 0.83, GREEN, None, False)
         draw_vital(im, prev_x + 14, body_top + 82, 0.62, "o2", "OXYGEN", "100%", 1, BLUE)
-        # A compact strip stands in for the card inside the small well.
-        compact_strip(im, prev_x + 14, body_top + 140, 0.5, [("H", 0.64, "amber"), ("T", 0.16, "green"), ("S", 0, "muted"), ("I", 0.12, "green"), ("C", 0.92, "green")])
+        # Icon-only compact bar, the same variant as the five-style sheet.
+        preview_rows = peak_rows({"hunger": 164, "thirst": 40, "sleep": 0, "intox": 2, "clean": "CLEAN"}, True)
+        compact_strip(im, prev_x + 14, body_top + 140, 0.62, compact_parts(preview_rows), variant="icon")
         draw_text(im, prev_x + 14, body_top + 200, "Card hidden in game while", font(12, 500), MUT, 0.1)
         draw_text(im, prev_x + 14, body_top + 218, "Show survival needs is off.", font(12, 500), MUT, 0.1)
     else:
@@ -1931,6 +2060,7 @@ def main() -> None:
     save(make_rings(), "needs_style_rings.png")
     save(make_vanilla(), "needs_card_vanilla.png")
     save(make_compact(), "needs_compact_variants.png")
+    save(make_compact_icons(), "needs_compact_icons.png")
     save(make_context(), "in_context_1440.png")
     save(draw_settings(True), "settings_hsf_tab.png")
     save(draw_settings(False), "settings_hsf_not_detected.png")

@@ -24,9 +24,13 @@ Icons only and Icons + text, for Peak Performance and oishii, each in normal, wa
 
 Starfield with no survival mod. There is no hunger, thirst, or sleep meter. The card lists active food and drink buffs with the time remaining, then injuries and infections. Two empty behaviors are shown as alternatives, not as two cards on screen at once: a one-line collapsed card, or nothing drawn at all.
 
+## needs_compact_icons.png
+
+The compact bar with a need icon at the start of each segment, for Peak Performance and oishii, in normal, warning, and critical. Each block is shown at HUD size and again at 2×. A is the icon alone, which replaces the letter and does not depend on language. B is the same icon plus the English initial. The glyphs are the fork, drop, moon, flask, sparkle, and cup used on the rings, drawn heavy enough to stay readable at HUD size. Sleep waiting for the first rest keeps a muted icon and an empty bar. Caffeine is a full bar when active and an empty bar when off.
+
 ## needs_compact_variants.png
 
-The five display styles side by side, labeled Full card, List, Icons + text, Icons only, and Compact bar. All five use the same Peak Performance reading so only the style changes. Full card is the default. List is the card with no bars. Icons only and Icons + text share the ring icons. Compact bar is one row of short meters. Sleep on that reading is still waiting for the first rest, so its ring is dashed and its compact bar stays empty.
+The five display styles side by side, labeled Full card, List, Icons + text, Icons only, and Compact bar. All five use the same Peak Performance reading so only the style changes. Full card is the default. List is the card with no bars. Icons only and Icons + text share the ring icons. Compact bar is variant A: the need icon leads each segment, with no letter. Sleep on that reading is still waiting for the first rest, so its ring is dashed and its compact bar stays empty.
 
 ## in_context_1440.png
 
