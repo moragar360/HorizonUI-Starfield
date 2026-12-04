@@ -146,18 +146,60 @@ package
       //    "id -> maker" for modules that have a manufacturer keyword. A row with none
       //    stays unnamed and assignMakers files it under Other.
       // Dependencies: the native hsbDll on the menu's BGSCodeObj. The document forwarder
-      //    is void, so this calls the native function and keeps its return. One call per
-      //    part list, not per frame, and a click does not ask again. At most 512 new ids.
+      //    is void, so this calls the native function and keeps its return. Every part
+      //    list asks, including a later tab and a list that grew. A nested form id, such
+      //    as a variant row carried inside the entry, is asked too. Not per frame, and a
+      //    click does not ask again. At most 512 new ids.
+      private function collectFormIds(param1:Object, param2:Array, param3:Object, param4:int):void
+      {
+         if(param1 == null || param4 > 2 || param2.length >= 512) { return; }
+         try
+         {
+            if(param1.uFormID != null)
+            {
+               var id:String = String(param1.uFormID);
+               if(id.length > 0 && param3[id] == null && this.makerByForm[id] == null)
+               {
+                  param3[id] = true;
+                  param2.push(id);
+               }
+            }
+            var key:String;
+            for(key in param1)
+            {
+               var child:* = param1[key];
+               if(child is Array)
+               {
+                  var i:int = 0;
+                  while(i < int(child.length) && param2.length < 512)
+                  {
+                     this.collectFormIds(child[i], param2, param3, param4 + 1);
+                     i++;
+                  }
+               }
+            }
+         }
+         catch(err:Error)
+         {
+         }
+      }
+
       private function askMakers():void
       {
          if(this.rows == null || this.rows.length == 0) { return; }
          if(this.makerByForm == null) { this.makerByForm = {}; }
          var ask:Array = [];
+         var seen:Object = {};
          var i:int = 0;
          while(i < this.rows.length && ask.length < 512)
          {
             var id:String = String(this.rows[i].id);
-            if(id.length > 0 && this.makerByForm[id] == null) { ask.push(id); }
+            if(id.length > 0 && seen[id] == null && this.makerByForm[id] == null)
+            {
+               seen[id] = true;
+               ask.push(id);
+            }
+            this.collectFormIds(this.rows[i].raw, ask, seen, 0);
             i++;
          }
          if(ask.length == 0) { return; }

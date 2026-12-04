@@ -111,7 +111,8 @@ std::string g_index;
 // Maker names for the form ids the part list already showed. Empty means the module was
 // read and had no manufacturer keyword. Cleared with the index on close.
 std::unordered_map<std::uint32_t, std::string> g_makerCache;
-std::atomic<int> g_makerLogged{ 0 };
+// One keyword dump per visit, so the next open shows which read found them.
+std::atomic<int> g_kwProbed{ 0 };
 
 // The movie generation that speaks protocol 0.2 (hsbFeed, hsbFiles, STATE, HOT, SET).
 constexpr int kMovieGen = 2;
@@ -1133,7 +1134,7 @@ void DropIndex()
 	g_index.shrink_to_fit();
 	g_indexPending.store(false);
 	g_makerCache.clear();
-	g_makerLogged.store(0);
+	g_kwProbed.store(0);
 }
 
 void ClearIndex()
@@ -1361,6 +1362,52 @@ constexpr std::uint32_t kShipBenchFormId = 0x0029C480;
 // A generic base form does not inherit BGSKeywordForm; its keywords live in that registry.
 constexpr const char* kKeywordComponent = "BGSKeywordForm_Component";
 
+bool SameText(const char* left, const char* right)
+{
+	if (!left || !right) return false;
+	while (*left && *left == *right) {
+		++left;
+		++right;
+	}
+	return *left == *right;
+}
+
+// A vtable slot is executable code in the game. A data pointer is not.
+bool LooksLikeCode(std::uintptr_t address)
+{
+	if (address < 0x10000) return false;
+	MEMORY_BASIC_INFORMATION info{};
+	if (VirtualQuery(reinterpret_cast<void*>(address), &info, sizeof(info)) != sizeof(info)) return false;
+	if (info.State != MEM_COMMIT) return false;
+	const DWORD executable = PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+	return (info.Protect & executable) != 0;
+}
+
+// Purpose: the engine's own component-type string, not a temporary we built.
+// Inputs: none. Outputs: the static "BGSKeywordForm_Component" string, or null.
+//    GetFormComponentType does not read its object; a null receiver is enough.
+//    A local BSFixedString can miss the registry when the lookup compares the
+//    string object itself. Dependencies: the BGSKeywordForm vtable. Read only.
+const RE::BSFixedString* EngineKeywordKey()
+{
+	static const RE::BSFixedString* held = nullptr;
+	static int tried = 0;
+	if (tried) return held;
+	tried = 1;
+	const auto address = RE::BGSKeywordForm::VTABLE[0].address();
+	if (!address) return nullptr;
+	using getter_t = const RE::BSFixedString& (*)(const void*);
+	auto* slots = reinterpret_cast<getter_t*>(address);
+	__try {
+		const auto& name = slots[1](nullptr);
+		const char* text = name.c_str();
+		if (text && SameText(text, kKeywordComponent)) held = &name;
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		held = nullptr;
+	}
+	return held;
+}
+
 // Purpose: find the keyword component for one form.
 // Inputs: the form and the registry key. Outputs: the component, or null.
 // Dependencies: FormComponentLookup::GetForForm (CommonLibSF id 47393). Read only.
@@ -1373,53 +1420,215 @@ RE::BGSKeywordForm* LookupKeywordComponent(const RE::TESForm* form, const RE::BS
 	return static_cast<RE::BGSKeywordForm*>(out[0]);
 }
 
-// Purpose: copy one form's keyword pointers out of its keyword component.
-// Inputs: a generic base form, the component key, and a pointer buffer.
-// Outputs: how many pointers were copied, 0 when the form has no component, or -1
-//    when the read faults. The fault stays with this form; the rest of the scan continues.
-// Dependencies: LookupKeywordComponent. No lock. Read only.
-int TryModuleKeywords(RE::TESForm* form, const RE::BSFixedString* key, RE::BGSKeyword** dest, int cap)
+// Purpose: copy keyword pointers out of one component.
+// Inputs: a component and a pointer buffer. Outputs: how many keyword forms were
+//    copied, 0 when the array is empty, or -1 when the read faults or a pointer
+//    is not a keyword. A ship module has a handful of keywords; more than 64 is
+//    not trusted. Dependencies: none. Read only.
+int CopyKeywordPointers(RE::BGSKeywordForm* component, RE::BGSKeyword** dest, int cap)
 {
-	if (!form || !key || !dest || cap <= 0) return 0;
-	if (form->GetFormType() != RE::FormType::kGBFM) return 0;
-	if (RE::ID::FormComponentLookup::GetForForm.offset() == 0) return 0;
-	RE::BGSKeywordForm* component = nullptr;
-	__try {
-		component = LookupKeywordComponent(form, key);
-	} __except (EXCEPTION_EXECUTE_HANDLER) {
-		return -1;
-	}
-	if (!component) return 0;
+	if (!component || !dest || cap <= 0) return 0;
 	int count = 0;
 	__try {
 		const auto n = component->keywords.size();
+		if (n == 0) return 0;
+		if (n > 64) return -1;
 		const int limit = n > static_cast<std::uint32_t>(cap) ? cap : static_cast<int>(n);
-		for (int i = 0; i < limit; ++i) dest[count++] = component->keywords[static_cast<std::uint32_t>(i)];
+		for (int i = 0; i < limit; ++i) {
+			auto* keyword = component->keywords[static_cast<std::uint32_t>(i)];
+			if (!keyword) continue;
+			if (keyword->GetFormType() != RE::FormType::kKYWD) return -1;
+			dest[count++] = keyword;
+		}
 	} __except (EXCEPTION_EXECUTE_HANDLER) {
 		return -1;
 	}
 	return count;
 }
 
-// The manufacturer keyword on a module, named from its editor id (ShipModuleManufacturerDeimos
-// becomes Deimos). Empty when this form has no such keyword.
-std::string MakerFromModule(RE::TESForm* form, const RE::BSFixedString* key, IndexResult* result)
+// Purpose: accept an object only when its component type is the keyword component.
+// Inputs: a candidate pointer. Outputs: copied keywords, 0 when it is some other
+//    object, or -1 on a fault. Dependencies: CopyKeywordPointers. Read only.
+int AcceptKeywordComponent(void* component, RE::BGSKeyword** dest, int cap)
 {
-	RE::BGSKeyword* keywords[32] = {};
-	const int n = TryModuleKeywords(form, key, keywords, 32);
-	if (n < 0) {
-		if (result) ++result->compFault;
-		return {};
+	if (!component || !dest || cap <= 0) return 0;
+	const auto primary = RE::BGSKeywordForm::VTABLE[0].address();
+	const auto second = RE::BGSKeywordForm::VTABLE[1].address();
+	__try {
+		using getter_t = const RE::BSFixedString& (*)(const void*);
+		auto* slots = *reinterpret_cast<getter_t**>(component);
+		const auto vt = reinterpret_cast<std::uintptr_t>(slots);
+		if (vt != primary && vt != second) return 0;
+		if (!slots || !LooksLikeCode(reinterpret_cast<std::uintptr_t>(slots[1]))) return 0;
+		const auto& name = slots[1](component);
+		const char* text = name.c_str();
+		if (!text || !SameText(text, kKeywordComponent)) return 0;
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		return -1;
 	}
-	if (n > 0 && result) ++result->compHits;
-	for (int i = 0; i < n; ++i) {
-		if (!keywords[i]) continue;
-		const auto editor = EditorIdOf(keywords[i], nullptr);
+	return CopyKeywordPointers(static_cast<RE::BGSKeywordForm*>(component), dest, cap);
+}
+
+bool PointerExecutable(void* object)
+{
+	if (!object) return false;
+	std::uintptr_t slot = 0;
+	__try {
+		slot = *reinterpret_cast<std::uintptr_t*>(object);
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		return false;
+	}
+	return LooksLikeCode(slot);
+}
+
+// Purpose: find a keyword component stored on the object when the registry misses.
+// Inputs: an object and how many bytes of it to walk. Outputs: copied keywords, or 0.
+//    Each aligned pointer is used only when it has an executable vtable and its
+//    component type names BGSKeywordForm_Component. A short pointer array on the
+//    object is walked the same way. Dependencies: AcceptKeywordComponent. Read only.
+int ScanObjectKeywords(const void* object, int bytes, RE::BGSKeyword** dest, int cap)
+{
+	if (!object || bytes < 0x40 || !dest || cap <= 0) return 0;
+	auto* raw = reinterpret_cast<const unsigned char*>(object);
+	for (int off = 0x38; off + static_cast<int>(sizeof(void*)) <= bytes; off += 8) {
+		void* slot = nullptr;
+		__try {
+			slot = *reinterpret_cast<void* const*>(raw + off);
+		} __except (EXCEPTION_EXECUTE_HANDLER) {
+			continue;
+		}
+		if (PointerExecutable(slot)) {
+			const int direct = AcceptKeywordComponent(slot, dest, cap);
+			if (direct > 0) return direct;
+		}
+		struct RawArray
+		{
+			std::uint32_t count;
+			std::uint32_t capacity;
+			void** data;
+		};
+		RawArray array{};
+		__try {
+			array = *reinterpret_cast<const RawArray*>(raw + off);
+		} __except (EXCEPTION_EXECUTE_HANDLER) {
+			continue;
+		}
+		if (array.count < 1 || array.count > 16 || array.capacity < array.count || array.capacity > 32 || !array.data) continue;
+		for (std::uint32_t i = 0; i < array.count; ++i) {
+			void* item = nullptr;
+			__try {
+				item = array.data[i];
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				break;
+			}
+			if (!PointerExecutable(item)) continue;
+			const int nested = AcceptKeywordComponent(item, dest, cap);
+			if (nested > 0) return nested;
+		}
+	}
+	return 0;
+}
+
+// The template is a separate form. Its keyword component is not the module's
+// unless the module itself has none. A bad offset stays a null.
+RE::TESForm* TemplateOf(RE::TESForm* form)
+{
+	if (!form || form->GetFormType() != RE::FormType::kGBFM) return nullptr;
+	auto* part = form->As<RE::BGSGenericBaseForm>();
+	if (!part) return nullptr;
+	RE::TESForm* tmpl = nullptr;
+	__try {
+		tmpl = part->genericBaseFormTemplate;
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		return nullptr;
+	}
+	if (!tmpl || tmpl->GetFormType() != RE::FormType::kGBFT) return nullptr;
+	return tmpl;
+}
+
+// path: 0 none, 1 the component registry, 2 a pointer on the module, 3 its template.
+// ptr: the registry returned an object. count: keywords copied, or -1 on a fault.
+struct ModuleKeywords
+{
+	int path;
+	int ptr;
+	int count;
+	RE::BGSKeyword* kw[8];
+};
+
+// Purpose: the keywords on one module.
+// Inputs: the form and a local registry key used when the engine key is missing.
+// Outputs: ModuleKeywords. A generic base form does not inherit BGSKeywordForm,
+//    so As<BGSKeywordForm> is not a possible cast. The registry is tried first.
+//    When it returns no keywords, the module and then its template are walked.
+// Dependencies: LookupKeywordComponent, ScanObjectKeywords. Read only.
+ModuleKeywords ReadModuleKeywords(RE::TESForm* form, const RE::BSFixedString* localKey)
+{
+	ModuleKeywords out{};
+	if (!form || form->GetFormType() != RE::FormType::kGBFM) return out;
+	const auto* engine = EngineKeywordKey();
+	const auto* key = engine ? engine : localKey;
+	RE::BGSKeywordForm* component = nullptr;
+	if (key && RE::ID::FormComponentLookup::GetForForm.offset() != 0) {
+		__try {
+			component = LookupKeywordComponent(form, key);
+		} __except (EXCEPTION_EXECUTE_HANDLER) {
+			component = nullptr;
+		}
+	}
+	if (component) {
+		out.ptr = 1;
+		const int copied = CopyKeywordPointers(component, out.kw, 8);
+		if (copied > 0) {
+			out.path = 1;
+			out.count = copied;
+			return out;
+		}
+		if (copied < 0) out.count = -1;
+	}
+	const int scanned = ScanObjectKeywords(form, static_cast<int>(sizeof(RE::BGSGenericBaseForm)), out.kw, 8);
+	if (scanned > 0) {
+		out.path = 2;
+		out.ptr = 1;
+		out.count = scanned;
+		return out;
+	}
+	if (auto* tmpl = TemplateOf(form)) {
+		const int onTemplate = ScanObjectKeywords(tmpl, static_cast<int>(sizeof(RE::BGSGenericBaseFormTemplate)), out.kw, 8);
+		if (onTemplate > 0) {
+			out.path = 3;
+			out.ptr = 1;
+			out.count = onTemplate;
+			return out;
+		}
+	}
+	return out;
+}
+
+// The manufacturer keyword on a module, named from its editor id (ShipModuleManufacturerDeimos
+// becomes Deimos, including a DM_KYWD_ editor id). Empty when this form has no such keyword.
+std::string MakerFromKeywords(const ModuleKeywords& read)
+{
+	if (read.count <= 0) return {};
+	for (int i = 0; i < read.count && i < 8; ++i) {
+		if (!read.kw[i]) continue;
+		const auto editor = EditorIdOf(read.kw[i], nullptr);
 		if (!IsManufacturerId(editor)) continue;
 		auto maker = hsb::MakerOf(editor);
 		if (!maker.empty()) return maker;
 	}
 	return {};
+}
+
+std::string MakerFromModule(RE::TESForm* form, const RE::BSFixedString* key, IndexResult* result)
+{
+	const auto read = ReadModuleKeywords(form, key);
+	if (read.count < 0) {
+		if (result) ++result->compFault;
+		return {};
+	}
+	if (read.count > 0 && result) ++result->compHits;
+	return MakerFromKeywords(read);
 }
 
 // Purpose: build the read-only module index once per visit.
@@ -1844,14 +2053,25 @@ void OnMovieCall(const std::string& kind, const std::string& body)
 	DriveFromMovie();
 }
 
+void CopyProbeId(char* dest, int cap, RE::BGSKeyword* keyword)
+{
+	if (!dest || cap <= 0) return;
+	dest[0] = '\0';
+	if (!keyword) return;
+	CopySampleMaker(dest, static_cast<std::size_t>(cap), EditorIdOf(keyword, nullptr));
+	if (!dest[0]) CopySampleMaker(dest, static_cast<std::size_t>(cap), "-");
+}
+
 // Purpose: name the modules whose form ids the part list already has.
 // Inputs: decimal form ids, one per line, from the movie. At most 512 ids, and
-//    only digits. Outputs: "id<tab>maker" lines for modules that have a
-//    ShipModuleManufacturer keyword, including a DM_KYWD_ editor id. A module
-//    with none is omitted and the movie files it under Other.
-// Dependencies: LookupByID and MakerFromModule. Read only. No file, no editor
-//    id in the log, and this does not call DriveMovie. The cache lasts one visit.
-//    The first call of a visit logs counts and one maker name.
+//    only digits. Every list arrival calls this, including a later tab and a
+//    list that grew to include variant rows. Outputs: "id<tab>maker" lines for
+//    modules that have a ShipModuleManufacturer keyword. A module with none is
+//    omitted and the movie files it under Other.
+// Dependencies: LookupByID and ReadModuleKeywords. Read only. No file. This
+//    does not call DriveMovie. The cache lasts one visit. Each call logs its
+//    counts. The first module of a visit also logs how many keywords it has
+//    and the first editor ids, so the read can be checked in game.
 std::string ResolveMakers(const std::string& body)
 {
 	if (!g_menuOpen.load()) return {};
@@ -1880,13 +2100,13 @@ std::string ResolveMakers(const std::string& body)
 	if (ids.empty()) return {};
 
 	RE::BSFixedString keywordKey(kKeywordComponent);
-	IndexResult tally{};
 	std::string reply;
 	reply.reserve(ids.size() * 24);
 	int found = 0;
 	int named = 0;
 	int comp = 0;
 	int fault = 0;
+	int cachedCount = 0;
 	char sample[48] = {};
 	for (const auto id : ids) {
 		if (!g_menuOpen.load()) break;
@@ -1898,6 +2118,7 @@ std::string ResolveMakers(const std::string& body)
 			if (have != g_makerCache.end()) {
 				maker = have->second;
 				cached = true;
+				++cachedCount;
 			}
 		}
 		if (!cached) {
@@ -1906,17 +2127,32 @@ std::string ResolveMakers(const std::string& body)
 				++fault;
 				continue;
 			}
+			ModuleKeywords keywords{};
 			if (read.form) {
 				++found;
-				const int hitsBefore = tally.compHits;
-				const int faultsBefore = tally.compFault;
-				maker = MakerFromModule(read.form, &keywordKey, &tally);
-				if (tally.compFault > faultsBefore) {
+				keywords = ReadModuleKeywords(read.form, &keywordKey);
+				if (keywords.count < 0) {
 					++fault;
 					continue;
 				}
-				if (tally.compHits > hitsBefore) ++comp;
+				if (keywords.count > 0) ++comp;
+				maker = MakerFromKeywords(keywords);
+				if (g_kwProbed.exchange(1) == 0) {
+					char first[48] = {};
+					char second[48] = {};
+					char third[48] = {};
+					CopyProbeId(first, sizeof(first), keywords.count > 0 ? keywords.kw[0] : nullptr);
+					CopyProbeId(second, sizeof(second), keywords.count > 1 ? keywords.kw[1] : nullptr);
+					CopyProbeId(third, sizeof(third), keywords.count > 2 ? keywords.kw[2] : nullptr);
+					char probe[220];
+					snprintf(probe, sizeof(probe), "kwprobe path=%d ptr=%d n=%d a=%s b=%s c=%s",
+						keywords.path, keywords.ptr, keywords.count < 0 ? 0 : keywords.count,
+						first[0] ? first : "-", second[0] ? second : "-", third[0] ? third : "-");
+					Fact("index", probe);
+				}
 			}
+			// A fault was not cached, so the next list can try that form again.
+			// An empty name is cached: the keywords were read and none named a maker.
 			std::lock_guard lock(g_indexMu);
 			if (g_makerCache.size() < hsb::kIndexPartCap) g_makerCache.emplace(id, maker);
 		}
@@ -1933,12 +2169,10 @@ std::string ResolveMakers(const std::string& body)
 		}
 		reply.push_back('\n');
 	}
-	if (g_makerLogged.exchange(1) == 0) {
-		char buf[160];
-		snprintf(buf, sizeof(buf), "makers ids=%d found=%d named=%d comp=%d fault=%d sample=%s",
-			static_cast<int>(ids.size()), found, named, comp, fault, sample[0] ? sample : "-");
-		Fact("index", buf);
-	}
+	char buf[180];
+	snprintf(buf, sizeof(buf), "makers ids=%d found=%d named=%d comp=%d fault=%d cached=%d sample=%s",
+		static_cast<int>(ids.size()), found, named, comp, fault, cachedCount, sample[0] ? sample : "-");
+	Fact("index", buf);
 	return reply;
 }
 

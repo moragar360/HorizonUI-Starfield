@@ -2705,8 +2705,11 @@ static void CheckV7Makers(const fs::path& root)
 	const std::string ask = FunctionBody(browser, "askMakers");
 	Expect(InOrder(ask, {"host[\"BGSCodeObj\"]", "code[\"hsbDll\"] as Function", "fn.call(code, \"makers\", ask.join(\"\\n\"))", "this.makerByForm[String(bits[0])] = String(bits[1]);"}) &&
 			Has(ask, "ask.length < 512") &&
+			Has(ask, "this.collectFormIds(this.rows[i].raw, ask, seen, 0);") &&
+			Has(FunctionBody(browser, "collectFormIds"), "param1.uFormID") &&
+			Has(FunctionBody(browser, "collectFormIds"), "child is Array") &&
 			!Has(ask, "learnMaker"),
-		"the part list asks the native function for makers before the rows are grouped");
+		"every part list asks for its rows and any nested form ids before the rows are grouped");
 	const std::string assign = FunctionBody(browser, "assignMakers");
 	Expect(InOrder(assign, {"var clean:String = this.cleanText(String(r.name));", "var fromIndex:String = this.makerFromIndex(String(r.id));",
 				   "var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;",
@@ -2749,9 +2752,11 @@ static void CheckV7Makers(const fs::path& root)
 			Has(plugin, "SetWhy(result, \"arrays\")"),
 		"editor ids fall back to the asserted keyword and ship-part fields, a fault releases the form-array lock, and Probe=1 logs one sample");
 	const std::string makers = CppBody(plugin, "std::string ResolveMakers(");
-	Expect(!makers.empty() && !Has(makers, "DriveMovie") && Has(makers, "MakerFromModule") &&
-			Has(makers, "makers ids=%d found=%d named=%d comp=%d fault=%d sample=%s"),
-		"the part-list maker read uses the keyword component and does not drive the movie");
+	Expect(!makers.empty() && !Has(makers, "DriveMovie") && !Has(makers, "g_makerLogged") && Has(makers, "ReadModuleKeywords") &&
+			Has(makers, "makers ids=%d found=%d named=%d comp=%d fault=%d cached=%d sample=%s") &&
+			Has(plugin, "kwprobe path=%d ptr=%d n=%d a=%s b=%s c=%s") &&
+			Has(plugin, "BGSKeywordForm::VTABLE[0].address()"),
+		"every part list logs its maker read, and one module logs its keyword editor ids");
 	Expect(InOrder(plugin, {"if (kind == \"makers\")", "held = ResolveMakers(text);", "if (params.ret) *params.ret = held.c_str();", "OnMovieCall(kind, text);"}),
 		"a makers call returns its lines and does not take the drive path");
 	Expect(InOrder(CppBody(plugin, "std::string RunFileRequest("), {"EnsureDocs();", "if (g_docsBuilder.empty()) {", "failReason = \"waiting\";", "hsb::ProfileResult result = hsb::ProfileRead(disk, g_profileState);"}),
