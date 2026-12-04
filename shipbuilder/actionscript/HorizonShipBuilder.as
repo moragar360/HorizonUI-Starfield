@@ -366,9 +366,25 @@ package
       {
          if(this.host == null) { return; }
          var lines:String = this.takeLines();
+         // Hold the file requests until the native function accepts them. onStage asks
+         // for the pill profile before that function is installed; dropping the request
+         // there left saving locked on "loading" for the whole visit.
+         var heldFiles:Array = this.fileOut.slice();
          var files:String = this.takeFiles();
          if(lines.length > 0) { this.host.hsbDll("lines", lines); }
-         if(files.length > 0) { this.host.hsbDll("files", files); }
+         if(files.length > 0)
+         {
+            this.host.hsbDll("files", files);
+            if(!this.callbackLive)
+            {
+               var back:int = heldFiles.length - 1;
+               while(back >= 0)
+               {
+                  this.fileOut.unshift(heldFiles[back]);
+                  back--;
+               }
+            }
+         }
          if(!this.dllReady)
          {
             this.host.hsbDll("ready", this.ping());
@@ -3189,7 +3205,8 @@ package
       // Purpose: while a popup or text field holds every press, a clear sheet over the whole
       //    stage answers the engine's under-the-pointer test, so the 3D scene behind it gets no
       //    hover highlight and no part pick. Popups draw above it; input still comes from the
-      //    DLL feed. Inputs: none. Outputs: none. Dependencies: pushState (every frame).
+      //    DLL feed. Inputs: none. Outputs: none. Dependencies: pushState, which runs when the
+      //    plugin takes the movie's lines, including at the end of the drive that opened the popup.
       private function updateScrim():void
       {
          if(this.scrim == null) { return; }
@@ -4028,15 +4045,16 @@ package
          return "";
       }
 
-      // Purpose: write the pill profile. Inputs: the pill model. Outputs: one PROFILE WRITE, or
-      //    none while saving is locked; a failed reply to the latest save shows pillsWarning's
+      // Purpose: write the pill profile. Inputs: the pill model. Outputs: true when one PROFILE
+      //    WRITE was queued, false when saving is locked or the text cannot be kept; a failed
+      //    reply to the latest save shows pillsWarning's
       //    "could not be written" line until a later save succeeds. Rule: the movie never
       //    writes what its own reader would refuse (longer than HsbJson.MAX_CHARS, or text
       //    HsbJson.parse rejects), so a saved profile always loads again. "full" and
       //    "unsavable" clear on the next save that passes, so removing the pills that caused
       //    them unlocks saving. A save refused while the profile loads, or while the damaged
       //    profile is being set aside, waits for that (runWaitingSave).
-      internal function savePills():void
+      internal function savePills():Boolean
       {
          var retry:Boolean = this.pillsLock == "full" || this.pillsLock == "unsavable";
          if(this.pillsLock.length > 0 && !retry)
@@ -4047,7 +4065,7 @@ package
                if(this.browser != null) { this.browser.invalidate(); }
             }
             this.note("PILLS save refused " + this.pillsLock);
-            return;
+            return false;
          }
          var text:String = null;
          try { text = this.pills.save(); }
@@ -4056,19 +4074,19 @@ package
          {
             this.lockPills("unsavable");
             this.note("PILLS save refused unreadable");
-            return;
+            return false;
          }
          if(text.length > HsbJson.MAX_CHARS)
          {
             this.lockPills("full");
             this.note("PILLS save refused toolong");
-            return;
+            return false;
          }
          if(HsbJson.parse(text) == null)
          {
             this.lockPills("unsavable");
             this.note("PILLS save refused unreadable");
-            return;
+            return false;
          }
          if(retry) { this.lockPills(""); }
          var seq:int = ++this.pillsSaveSeq;
@@ -4081,6 +4099,7 @@ package
             if(param1) { pillsDropped = false; }
             if(browser != null && pillsWarning() != was) { browser.invalidate(); }
          });
+         return true;
       }
 
       // ---- helpers -------------------------------------------------------------------------

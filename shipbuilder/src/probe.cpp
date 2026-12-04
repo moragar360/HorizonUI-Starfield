@@ -973,6 +973,30 @@ std::string TakeReplies()
 	return out;
 }
 
+// Purpose: read the lines the movie queued during this drive, including the capture
+//    state a popup open just changed. Inputs: the open menu. Outputs: NoteMovieLine
+//    for each line (STATE, HOT, settings, log). Dependencies: hsbTakeLines. A missing
+//    method is logged once per visit. An empty return is normal.
+void PullMovieLines(RE::IMenu* menu)
+{
+	if (!menu || !menu->menuObj.IsObject()) return;
+	RE::Scaleform::GFx::Value result;
+	if (!menu->menuObj.Invoke("hsbTakeLines", &result)) {
+		if ((g_invokeMiss.fetch_or(32u) & 32u) == 0) Fact("movie", "invoke failed hsbTakeLines");
+		return;
+	}
+	const std::string body = InvokeString(result);
+	std::size_t at = 0;
+	while (at < body.size()) {
+		const auto next = body.find('\n', at);
+		std::string raw = body.substr(at, next == std::string::npos ? std::string::npos : next - at);
+		at = next == std::string::npos ? body.size() : next + 1;
+		if (!raw.empty() && raw.back() == '\r') raw.pop_back();
+		const std::string clean = hsb::SanitizeFact(raw);
+		if (!clean.empty()) NoteMovieLine(raw, clean);
+	}
+}
+
 // Purpose: hand the movie what the plugin collected since the last drive.
 // Inputs: the open menu. Outputs: hsbIndex (once per visit), hsbApply (settings),
 //    hsbSetDebug, hsbFeed (input tokens), hsbSaved (ini write result), hsbFiles (file replies).
@@ -1025,6 +1049,10 @@ void DriveMovie(RE::IMenu* menu)
 		menu->menuObj.Invoke("hsbSaved", nullptr, &arg, 1);
 	}
 	InvokeText(menu, "hsbFiles", 4u, TakeReplies());
+	// A click handled above can open a popup. The nested hsbDll that would publish the new
+	// capture is ignored while this drive is running, so read the lines once more now.
+	// The next message then swallows the whole screen and feeds the popup. Not a frame poll.
+	PullMovieLines(menu);
 }
 
 // Requests beyond the queue cap fail at once, so the movie never waits on a lost request.
@@ -1177,6 +1205,8 @@ struct IndexResult
 	char samplePartVia;
 	int sampleWaitMaker;
 	char sampleMaker[48];
+	int unknown;
+	char why[16];
 };
 
 void CopySampleMaker(char* dest, std::size_t cap, std::string_view maker)
@@ -1224,14 +1254,77 @@ RecipeCopy CopyConstructibleForms(RE::TESForm** dest, std::uint32_t cap)
 	return out;
 }
 
+void SetWhy(IndexResult* result, const char* why)
+{
+	if (!result || !why) return;
+	snprintf(result->why, sizeof(result->why), "%s", why);
+}
+
+// Copies one form array's pointers while its read lock is held. Unlock is in
+// __finally so an access violation cannot leave that lock taken.
+RecipeCopy CopyTypedForms(RE::FormType type, RE::TESForm** dest, std::uint32_t cap)
+{
+	RecipeCopy out{};
+	if (!dest || cap == 0) return out;
+	auto* data = RE::TESDataHandler::GetSingleton();
+	if (!data) return out;
+	auto& slot = data->formArrays[static_cast<std::size_t>(type)];
+	slot.lock.LockRead();
+	__try {
+		const auto n = slot.formArray.size();
+		out.capped = n > cap ? 1 : 0;
+		const std::uint32_t limit = out.capped ? cap : static_cast<std::uint32_t>(n);
+		for (std::uint32_t i = 0; i < limit; ++i) {
+			RE::TESForm* form = slot.formArray[i].get();
+			if (form != nullptr && out.count < cap) dest[out.count++] = form;
+		}
+	} __finally {
+		slot.lock.UnlockRead();
+	}
+	return out;
+}
+
+// The first keyword examined is the Probe sample, so a missed list still says
+// whether editor ids can be read. A match returns that form.
+RE::TESForm* FindEditor(RE::TESForm* const* forms, std::uint32_t count, const char* want, IndexResult* sampleKeyword)
+{
+	if (!forms || !want) return nullptr;
+	for (std::uint32_t i = 0; i < count; ++i) {
+		auto* form = forms[i];
+		if (!form) continue;
+		char via = '-';
+		auto editor = EditorIdOf(form, &via);
+		if (sampleKeyword && sampleKeyword->sampleKwSeen == 0 && form->GetFormType() == RE::FormType::kKYWD) {
+			sampleKeyword->sampleKwSeen = 1;
+			sampleKeyword->sampleKw = editor.empty() ? 0 : 1;
+			sampleKeyword->sampleKwVia = via;
+		}
+		if (!editor.empty() && editor == want) return form;
+	}
+	return nullptr;
+}
+
+// A manufacturer keyword is the same id the card logo shows, including a mod
+// keyword such as DM_KYWD_ShipModuleManufacturerAntares.
+bool IsManufacturerId(std::string_view editor)
+{
+	return editor.find("ShipModuleManufacturer") != std::string_view::npos;
+}
+
 // Purpose: build the read-only module index once per visit.
-// Inputs: the game's loaded forms. ShipModuleRecipeCategories supplies category
-//    keywords in menu order. WorkbenchShipBuildingKeyword selects ship recipes.
-//    Each recipe's filter keyword that is also on that list is its category.
-//    The manufacturer comes from the created object's editor id, then the
-//    recipe's, then the category keyword's.
+// Inputs: the game's loaded forms. The keyword and form-list arrays are scanned
+//    for ShipModuleRecipeCategories and WorkbenchShipBuildingKeyword. This does
+//    not use LookupByEditorID: that lookup returned before any keyword was read
+//    on the first in-game open. Each recipe's filter keyword that is also on
+//    the category list is its category. The manufacturer is the recipe-filter
+//    keyword whose editor id is a ShipModuleManufacturer logo, then the created
+//    object's editor id, then the recipe's, then the category keyword's.
+//    A part with none of those is counted and left unnamed; the movie files it
+//    under Other. Form reads stay on the game thread. The job thread does not
+//    touch forms.
 // Outputs: a cached payload in g_index, and counts in result. False when the
-//    lookup cannot be done; the movie then keeps its previous category walk.
+//    lists cannot be found; result->why says which. The movie then keeps its
+//    category walk, and unnamed parts stay under Other.
 // Dependencies: CommonLibSF. This function only reads. It never adds a keyword
 //    and never changes a form list, so another mod's categories pass through.
 bool BuildShipIndex(IndexResult* result)
@@ -1251,16 +1344,38 @@ bool BuildShipIndex(IndexResult* result)
 	result->samplePartVia = '-';
 	result->sampleWaitMaker = 0;
 	result->sampleMaker[0] = '\0';
-	if (RE::ID::TESForm::LookupByEditorID.offset() == 0) return false;
-	if (RE::ID::TESDataHandler::Singleton.offset() == 0) return false;
+	result->unknown = 0;
+	result->why[0] = '\0';
+	if (RE::ID::TESDataHandler::Singleton.offset() == 0) {
+		SetWhy(result, "data");
+		return false;
+	}
 	auto* data = RE::TESDataHandler::GetSingleton();
-	if (!data) return false;
+	if (!data) {
+		SetWhy(result, "data");
+		return false;
+	}
 
-	const RE::BSFixedString listName(hsb::kRecipeListEditorId);
-	const RE::BSFixedString benchName(hsb::kWorkbenchEditorId);
-	auto* list = RE::TESForm::LookupByEditorID<RE::BGSListForm>(listName);
-	auto* bench = RE::TESForm::LookupByEditorID<RE::BGSKeyword>(benchName);
-	if (!list || !bench) return false;
+	constexpr std::uint32_t kKeywordScanCap = 65536;
+	constexpr std::uint32_t kListScanCap = 32768;
+	std::vector<RE::TESForm*> keywords(kKeywordScanCap);
+	std::vector<RE::TESForm*> lists(kListScanCap);
+	const RecipeCopy keywordCopy = CopyTypedForms(RE::FormType::kKYWD, keywords.data(), kKeywordScanCap);
+	const RecipeCopy listCopy = CopyTypedForms(RE::FormType::kFLST, lists.data(), kListScanCap);
+	keywords.resize(keywordCopy.count);
+	lists.resize(listCopy.count);
+	auto* benchForm = FindEditor(keywords.data(), keywordCopy.count, hsb::kWorkbenchEditorId, result);
+	auto* listForm = FindEditor(lists.data(), listCopy.count, hsb::kRecipeListEditorId, nullptr);
+	auto* bench = benchForm ? benchForm->As<RE::BGSKeyword>() : nullptr;
+	auto* list = listForm ? listForm->As<RE::BGSListForm>() : nullptr;
+	if (!bench) {
+		SetWhy(result, keywordCopy.capped ? "benchcap" : "bench");
+		return false;
+	}
+	if (!list) {
+		SetWhy(result, listCopy.capped ? "listcap" : "list");
+		return false;
+	}
 	const auto benchId = bench->GetFormID();
 
 	std::vector<hsb::IndexCategory> cats;
@@ -1285,7 +1400,10 @@ bool BuildShipIndex(IndexResult* result)
 		cat.count = 0;
 		cats.push_back(std::move(cat));
 	}
-	if (cats.empty()) return false;
+	if (cats.empty()) {
+		SetWhy(result, "cats");
+		return false;
+	}
 
 	std::vector<RE::TESForm*> recipes(kCobjScanCap);
 	const RecipeCopy copied = CopyConstructibleForms(recipes.data(), kCobjScanCap);
@@ -1376,16 +1494,23 @@ bool BuildShipIndex(IndexResult* result)
 				}
 			}
 		}
-		auto maker = hsb::MakerFromEditors({ createdEditor, recipeEditor, categoryEditor });
+		std::string maker;
+		for (auto* keyword : recipe->recipeFilters) {
+			if (!keyword) continue;
+			const auto editor = EditorIdOf(keyword, nullptr);
+			if (!IsManufacturerId(editor)) continue;
+			maker = hsb::MakerOf(editor);
+			if (!maker.empty()) break;
+		}
+		if (maker.empty()) maker = hsb::MakerFromEditors({ createdEditor, recipeEditor, categoryEditor });
 		if (maker.empty()) {
 			for (const auto& child : children) {
 				maker = hsb::MakerOf(child.second);
 				if (!maker.empty()) break;
 			}
 		}
-		// A generic base form has no keyword component. The recipe's undocumented
-		// keyword member is not read. A recipe-filter keyword whose editor id names
-		// a maker is the second signal. The card logo still names one previewed part.
+		// A generic base form has no keyword component. A recipe-filter keyword whose editor id names
+		// a maker is the next signal. A click does not fill a name the scan missed.
 		if (maker.empty()) {
 			for (auto* keyword : recipe->recipeFilters) {
 				if (!keyword) continue;
@@ -1396,6 +1521,17 @@ bool BuildShipIndex(IndexResult* result)
 		if (result->sampleWaitMaker == 1) {
 			CopySampleMaker(result->sampleMaker, sizeof(result->sampleMaker), maker);
 			result->sampleWaitMaker = 0;
+		}
+		if (maker.empty()) {
+			int unnamed = 0;
+			if (created && created->GetFormType() == RE::FormType::kGBFM) unnamed = 1;
+			else if (!children.empty()) {
+				for (const auto& child : children) {
+					if (hsb::MakerOf(child.second).empty()) ++unnamed;
+				}
+			} else if (created) unnamed = 1;
+			else unnamed = 1;
+			result->unknown += unnamed;
 		}
 		const auto categoryId = cats[slot].formId;
 		addPart(form->GetFormID(), maker, categoryId, false);
@@ -1413,7 +1549,10 @@ bool BuildShipIndex(IndexResult* result)
 		if (cat.count > 0) kept.push_back(std::move(cat));
 	}
 	const std::string payload = hsb::FormatIndex(kept, parts);
-	if (payload.empty()) return false;
+	if (payload.empty()) {
+		SetWhy(result, "empty");
+		return false;
+	}
 	{
 		std::lock_guard lock(g_indexMu);
 		g_index = payload;
@@ -1466,14 +1605,17 @@ void EnsureIndex()
 		const int code = CallBuildIndex(&result);
 		if (code != 1 || !g_menuOpen.load()) {
 			DropIndex();
-			Fact("index", code < 0 ? "fault" : "unavailable");
+			char why[48];
+			if (code < 0) snprintf(why, sizeof(why), "fault");
+			else snprintf(why, sizeof(why), "unavailable reason=%s", result.why[0] ? result.why : "unknown");
+			Fact("index", why);
 			if (code >= 0) LogIndexSample(result);
 			return;
 		}
 		g_indexPending.store(true);
 		char buf[160];
-		snprintf(buf, sizeof(buf), "cats=%d parts=%d makers=%d scanCap=%d partsCap=%d childCap=%d nested=%d",
-			result.cats, result.parts, result.makers, result.scanCap, result.partsCap, result.childCap, result.nested);
+		snprintf(buf, sizeof(buf), "cats=%d parts=%d makers=%d unknown=%d scanCap=%d partsCap=%d childCap=%d nested=%d",
+			result.cats, result.parts, result.makers, result.unknown, result.scanCap, result.partsCap, result.childCap, result.nested);
 		Fact("index", buf);
 		LogIndexSample(result);
 	} catch (const std::exception& err) {

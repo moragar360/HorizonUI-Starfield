@@ -590,10 +590,12 @@ package
             if(at >= 0) { model.pills[at] = clean; }
             else { model.pills.push(clean); }
          }
-         this.hsb.savePills();
+         if(this.hsb.savePills())
+         {
+            this.hsb.note("PILLS edit saved n=" + model.pills.length);
+            this.hsb.syncLog("pill save");
+         }
          this.browser.afterPills();
-         this.hsb.note("PILLS edit saved n=" + model.pills.length);
-         this.hsb.syncLog("pill save");
          this.hsb.closePop(this,true);
       }
 

@@ -251,14 +251,12 @@ package
       internal function learn(param1:Object):void
       {
          if(param1 == null) { return; }
-         // The maker comes from the card's logo, for any module the card describes (a preview
-         // or a module picked on the ship); the part list itself carries no maker.
-         var taught:Boolean = this.learnMaker(param1);
+         // The card still supplies value, mass and stats. It does not choose a maker:
+         // the once-per-open scan already named every part, and a click must not regroup the list.
          var id:String = this.previewId.length > 0 ? this.previewId : this.nativeSel;
          var r:Object = id.length > 0 ? this.rowById(id) : null;
          if(!Boolean(param1.bShowWidget) || this.data == null || !Boolean(this.data.bShowWidget) || r == null || this.cleanText(param1.sModuleName).toLowerCase() != this.cleanText(r.name).toLowerCase())
          {
-            if(taught) { this.rebuild(); this.invalidate(); }
             return;
          }
          var row:Object = this.seen[id];
@@ -291,96 +289,47 @@ package
          this.invalidate();
       }
 
-      // Makers learned from card logos, by lower-case part name, for this session.
-      private var makerByName:Object = {};
-      // Cleaned names whose cards named two makers: the name no longer decides a maker.
-      private var nameClash:Object = {};
-
-      // Logo ids are "ShipModuleManufacturer" + a maker key (the vanilla card's logo frames).
-      private static const LOGO_PREFIX:String = "ShipModuleManufacturer";
+      // Logo ids are "ShipModuleManufacturer" plus a maker key, or a mod keyword that
+      // contains that text (DM_KYWD_ShipModuleManufacturerAntares). Scaleform does not
+      // turn $1 and $2 in a replace string into the captured letters, so capitals are
+      // split by walking the characters.
+      private static const LOGO_MARK:String = "ShipModuleManufacturer";
       private static const LOGO_MAKERS:Object = {"AmunDunn":"Amun Dunn","Ballistic":"Ballistic Solutions","DeepCore":"Deep Core","Deimos":"Deimos","Dogstar":"Dogstar","Hopetech":"HopeTech","HorizonDefense":"Horizon Defense","LightScythe":"Light Scythe","Nautilus":"Nautilus","NovaGalactic":"Nova Galactic","Panoptes":"Panoptes","Protectorate":"Protectorate Systems","Reladyne":"Reladyne","Sextant":"Sextant","Shinigami":"Shinigami","Slayton":"Slayton Aerospace","StroudEklund":"Stroud-Eklund","Taiyo":"Taiyo Astroneering","Trident":"Trident","Xiang":"Xiang","Starborn":"Starborn"};
 
-      // Purpose: the maker's display name for a card logo id; "" when there is none.
-      // Inputs: sLogoID, for example "ShipModuleManufacturerDeimos". An unknown key is split
-      //    at its capitals ("NewMaker" reads "New Maker").
+      // Purpose: the maker's display name for a logo keyword id; "" when there is none.
+      // Inputs: an editor id such as "ShipModuleManufacturerDeimos" or
+      //    "DM_KYWD_ShipModuleManufacturerAntares". Outputs: the display name.
+      //    An unknown key is split at a lower-case letter followed by a capital.
       internal static function makerFromLogo(param1:*):String
       {
          var id:String = param1 == null ? "" : String(param1);
-         if(id.indexOf(LOGO_PREFIX) == 0) { id = id.substring(LOGO_PREFIX.length); }
+         var at:int = id.indexOf(LOGO_MARK);
+         if(at >= 0) { id = id.substring(at + LOGO_MARK.length); }
          if(id.length == 0 || id == "None" || id == "Empty" || id == "undefined" || id == "null") { return ""; }
          if(LOGO_MAKERS[id] != null) { return String(LOGO_MAKERS[id]); }
-         return id.replace(/([a-z])([A-Z])/g,"$1 $2");
+         return splitCapitals(id);
       }
 
-      // Purpose: remember the maker a card names and put it on the rows it describes.
-      // Rules: a card for the previewed row (same cleaned name, or a variant that extends it)
-      //    teaches that part by id, which no other part shares. A card for a module picked on
-      //    the ship teaches its cleaned name, and only rows with exactly that name and no maker
-      //    learned by id follow it. When cards name two makers for one cleaned name, the name
-      //    stops deciding (nameClash): those rows keep their own guess until each is previewed.
-      // Outputs: true when a row's maker changed. Diagnostics only with probe=1.
-      private function learnMaker(param1:Object):Boolean
+      // Purpose: put a space before each capital that follows a lower-case letter.
+      // Inputs: a maker key. Outputs: the spaced name. Does not use String.replace,
+      //    because a replacement of $1 and $2 is copied literally in this player.
+      internal static function splitCapitals(param1:String):String
       {
-         var maker:String = makerFromLogo(param1.sLogoID);
-         var key:String = this.cleanText(param1.sModuleName).toLowerCase();
-         var id:String = this.previewId.length > 0 ? this.previewId : this.nativeSel;
-         var r0:Object = id.length > 0 ? this.rowById(id) : null;
-         var mine:Boolean = r0 != null && Boolean(param1.bShowWidget) && this.data != null && Boolean(this.data.bShowWidget) && sameOrVariant(String(r0.key),key) && (String(r0.key) == key || this.rowByKey(key) == null);
-         if(this.hsb.debugging) { this.hsb.note("MAKER learn logo=" + String(param1.sLogoID) + " maker=" + (maker.length > 0 ? maker : "-") + " name=" + key + " row=" + (mine ? id : "-")); }
-         if(maker.length == 0 || key.length == 0) { return false; }
-         var changed:Boolean = false;
-         if(mine && this.makerById[id] != maker)
+         var text:String = param1 == null ? "" : param1;
+         var out:String = "";
+         var i:int = 0;
+         while(i < text.length)
          {
-            this.makerById[id] = maker;
-            if(String(r0.maker) != maker) { r0.maker = maker; changed = true; }
-         }
-         var had:* = this.makerByName[key];
-         if(had == maker) { return changed; }
-         if(had != null || this.nameClash[key] == true)
-         {
-            this.nameClash[key] = true;
-            delete this.makerByName[key];
-            var j:int = 0;
-            while(j < this.rows.length)
+            var ch:String = text.charAt(i);
+            if(i > 0 && ch >= "A" && ch <= "Z")
             {
-               var rc:Object = this.rows[j];
-               if(String(rc.key) == key && this.makerById[String(rc.id)] == null && rc.guess != null && String(rc.maker) != String(rc.guess)) { rc.maker = String(rc.guess); changed = true; }
-               j++;
+               var prev:String = text.charAt(i - 1);
+               if(prev >= "a" && prev <= "z") { out += " "; }
             }
-            if(this.hsb.debugging) { this.hsb.note("MAKER name clash name=" + key); }
-            return changed;
-         }
-         this.makerByName[key] = maker;
-         var i:int = 0;
-         while(i < this.rows.length)
-         {
-            var r:Object = this.rows[i];
-            if(String(r.key) == key && this.makerById[String(r.id)] == null && String(r.maker) != maker) { r.maker = maker; changed = true; }
+            out += ch;
             i++;
          }
-         return changed;
-      }
-
-      // A row whose cleaned name is exactly this one: a late card for another listed part.
-      private function rowByKey(param1:String):Object
-      {
-         var i:int = 0;
-         while(i < this.rows.length)
-         {
-            if(String(this.rows[i].key) == param1) { return this.rows[i]; }
-            i++;
-         }
-         return null;
-      }
-
-      // A card name equal to the row's, or the row's name plus a variant suffix (and back).
-      internal static function sameOrVariant(param1:String, param2:String):Boolean
-      {
-         if(param1.length == 0 || param2.length == 0) { return false; }
-         if(param1 == param2) { return true; }
-         var a:String = param1.length < param2.length ? param1 : param2;
-         var b:String = param1.length < param2.length ? param2 : param1;
-         return b.indexOf(a) == 0 && b.charAt(a.length) == " ";
+         return out;
       }
 
       // Categories that carry a maker in brackets, "Bays [DerreTech]", name it for every part
@@ -411,7 +360,6 @@ package
       private static const NOT_MAKERS:Array = ["bay","bays","cargo","cockpit","cockpits","docker","dockers","engine","engines","equipment","fuel","gear","grav","hab","habs","landing","reactor","reactors","shield","shields","structural","structure","tank","weapon","weapons","class","small","medium","large","all","the","a"];
 
       private var tabMaker:String = "";
-      private var makerById:Object = {};
 
       private function fill(param1:Object):void
       {
@@ -465,48 +413,28 @@ package
          return String(m[0]).split(" ").join("");
       }
 
-      // Maker order: the card's logo learned for this part (by id), then for its exact cleaned
-      // name (while no two makers share it); the category's bracketed maker ("Bays [DerreTech]",
-      // the Ship Builder Categories naming); a known brand prefix; the first word when two or
-      // more parts on this tab start with it and it is not a kind of part. Else "Other".
-      // The index names a form before any of those. The learned logo still replaces it for
-      // the one part whose card is open.
+      // Maker order: the once-per-open scan (form id to manufacturer), then the category's
+      // own bracketed maker ("Bays [DerreTech]"). A part the scan did not name is Other.
+      // A click or a hover does not change this. A leading brand word is removed from the
+      // row label only when it is the maker the scan named.
       private function assignMakers():void
       {
-         var counts:Object = {};
+         var sized:int = 0;
+         var scanned:int = 0;
+         var other:int = 0;
          var i:int = 0;
          while(i < this.rows.length)
          {
-            var first:String = this.cleanText(String(this.rows[i].name)).split(" ")[0];
-            counts[first] = int(counts[first]) + 1;
-            i++;
-         }
-         var sized:int = 0;
-         var known:int = 0;
-         var named:int = 0;
-         i = 0;
-         while(i < this.rows.length)
-         {
             var r:Object = this.rows[i];
-            var name:String = String(r.name);
-            var clean:String = this.cleanText(name);
+            var clean:String = this.cleanText(String(r.name));
             var fromIndex:String = this.makerFromIndex(String(r.id));
-            var maker:String = fromIndex.length > 0 ? fromIndex : (this.tabMaker.length > 0 ? this.tabMaker : makerOf(clean));
-            var prefix:String = makerPrefix(clean);
-            // The bracketed category maker came first above (the category says so outright),
-            // then a known brand prefix; next a repeated first word that is not a kind of part.
-            if(maker.length == 0)
-            {
-               var w:String = clean.split(" ")[0];
-               if(int(counts[w]) >= 2 && w.length > 1 && w.charAt(0) == w.charAt(0).toUpperCase() && sizeOf(w).length == 0 && !this.kindWord(w)) { maker = w; prefix = w; }
-            }
-            var learned:* = this.makerById[String(r.id)];
-            if(learned == null) { learned = this.makerByName[String(r.key)]; }
-            r.guess = maker.length > 0 ? maker : "Other";
-            r.maker = learned != null ? String(learned) : String(r.guess);
-            if(learned != null) { known++; }
-            else if(maker.length > 0) { named++; }
-            r.prefix = prefix;
+            var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;
+            if(maker.length == 0) { maker = "Other"; other++; }
+            else if(fromIndex.length > 0) { scanned++; }
+            r.guess = maker;
+            r.maker = maker;
+            var brand:String = makerPrefix(clean);
+            r.prefix = brand.length > 0 && maker.indexOf(brand) == 0 ? brand : "";
             r.size = sizeOf(clean);
             if(String(r.size).length > 0) { sized++; }
             this.fill(r);
@@ -514,7 +442,7 @@ package
          }
          this.sizesOnTab = sized * 2 >= this.rows.length && this.rows.length > 0;
          var icon:String = this.rows.length > 0 && this.rows[0].raw != null ? String(this.rows[0].raw.iconImage) : "-";
-         if(this.hsb.debugging) { this.hsb.note("MAKER tab=" + this.tabName + " rows=" + this.rows.length + " logo=" + known + " name=" + named + " other=" + (this.rows.length - known - named) + " cat=" + (this.tabMaker.length > 0 ? this.tabMaker : "-") + " icon=" + icon.substr(0,60) + " makers=" + this.makerNames().join("|")); }
+         if(this.hsb.debugging) { this.hsb.note("MAKER tab=" + this.tabName + " rows=" + this.rows.length + " scan=" + scanned + " other=" + other + " cat=" + (this.tabMaker.length > 0 ? this.tabMaker : "-") + " icon=" + icon.substr(0,60) + " makers=" + this.makerNames().join("|")); }
       }
 
       // A first word that names the kind of part or a word of this category's name.

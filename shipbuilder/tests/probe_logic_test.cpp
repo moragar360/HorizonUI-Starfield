@@ -1566,12 +1566,13 @@ static void CheckMovie(const fs::path& root)
 	}
 	// v5 item 2: makers come from the card logo (sLogoID) of any described module, are kept by
 	// part name for the session and win over the name guess; the MAKER lines need probe=1.
-	Expect(Has(browser, "\"Deimos\":\"Deimos\"") && Has(browser, "private static const LOGO_PREFIX:String = \"ShipModuleManufacturer\";") &&
-			Has(FunctionBody(browser, "learnMaker"), "var maker:String = makerFromLogo(param1.sLogoID);") &&
-			Has(FunctionBody(browser, "assignMakers"), "r.maker = learned != null ? String(learned) : String(r.guess);") &&
-			CountOf(browser, "this.hsb.note(\"MAKER ") == 3 && CountOf(browser, "if(this.hsb.debugging) { this.hsb.note(\"MAKER ") == 3 &&
+	Expect(Has(browser, "\"Deimos\":\"Deimos\"") && Has(browser, "private static const LOGO_MARK:String = \"ShipModuleManufacturer\";") &&
+			Has(FunctionBody(browser, "makerFromLogo", "internal static"), "var at:int = id.indexOf(LOGO_MARK);") &&
+			Has(FunctionBody(browser, "assignMakers"), "r.maker = maker;") &&
+			!Has(browser, "learnMaker") && !Has(browser, "$1 $2") &&
+			CountOf(browser, "this.hsb.note(\"MAKER ") == 1 &&
 			Has(hub, "internal function get debugging():Boolean { return this.debugOn; }"),
-		"makers are read from card logos and the maker diagnostics stay behind probe=1");
+		"makers come from the scan, a logo name is cleaned without a replacement code, and the tab line stays behind probe=1");
 	// v5 item 3: values, labels and names each stay inside their own column box.
 	Expect(Has(FunctionBody(browser, "paintCells"), "k.fit(tf,Math.max(12,boxR - boxL + 2));") &&
 			Has(FunctionBody(browser, "paintCells"), "this.add(tf,boxR + 2 - tf.width,param5 + (param6 - tf.height) / 2);") &&
@@ -1922,8 +1923,8 @@ static void CheckMovie(const fs::path& root)
 				Has(FunctionBody(hub, "applyKey"), "if(HsbJson.safeKey(param1.substring(4))) { this.columnSets[param1.substring(4)] = v; }"),
 			"a settings line that fails is skipped, and a column key never names an Object member");
 		Expect(InOrder(save, {"var retry:Boolean = this.pillsLock == \"full\" || this.pillsLock == \"unsavable\";", "if(this.pillsLock.length > 0 && !retry)",
-				   "return;", "if(text.length > HsbJson.MAX_CHARS)", "this.lockPills(\"full\");", "return;", "if(HsbJson.parse(text) == null)",
-				   "this.lockPills(\"unsavable\");", "return;", "if(retry) { this.lockPills(\"\"); }", "this.fileOp(\"PROFILE\",[\"WRITE\"],text,"}),
+				   "return false;", "if(text.length > HsbJson.MAX_CHARS)", "this.lockPills(\"full\");", "return false;", "if(HsbJson.parse(text) == null)",
+				   "this.lockPills(\"unsavable\");", "return false;", "if(retry) { this.lockPills(\"\"); }", "this.fileOp(\"PROFILE\",[\"WRITE\"],text,"}),
 			"the movie never writes a profile it could not read back");
 		Expect(Has(FunctionBody(hub, "pillsWarning", "internal"), "case \"unsavable\": return \"Pill changes are not saved: a pill holds data the file cannot keep\";"),
 			"a profile the reader would refuse is explained on screen");
@@ -1949,10 +1950,10 @@ static void CheckMovie(const fs::path& root)
 	{
 		const std::string learn = FunctionBody(browser, "learn", "internal");
 		// v5: the maker is read from every card first; the numbers keep the same guard.
-		Expect(InOrder(learn, {"if(param1 == null) { return; }", "var taught:Boolean = this.learnMaker(param1);",
+		Expect(InOrder(learn, {"if(param1 == null) { return; }",
 				   "if(!Boolean(param1.bShowWidget) || this.data == null || !Boolean(this.data.bShowWidget) || r == null || this.cleanText(param1.sModuleName).toLowerCase() != this.cleanText(r.name).toLowerCase())",
-				   "if(taught) { this.rebuild(); this.invalidate(); }", "return;", "row.stats = {};"}),
-			"ModuleInfo for another module never lands on the previewed row");
+				   "return;", "row.stats = {};"}) && !Has(learn, "learnMaker"),
+			"ModuleInfo for another module never lands on the previewed row, and a card does not regroup makers");
 		Expect(InOrder(FunctionBody(browser, "onParts", "internal"), {"if(!Boolean(param1.bShowWidget))", "this.previewId = \"\";", "this.nativeSel = \"\";"}),
 			"a closed palette forgets its preview");
 		Expect(Has(browser, "private var pending:int = -1;"), "a category jump starts with nothing pending");
@@ -2145,6 +2146,7 @@ static void CheckPlugin(const fs::path& root)
 			Has(splice, "this.hsb.callbackDown();") && Has(splice, "public function hsbWake():void") &&
 			Has(FunctionBody(hub, "adapt"), "if(this.callbackHeld) { return; }") &&
 			Has(FunctionBody(hub, "exchangeOnce"), "if(this.callbackLive) { this.dllReady = true; }") &&
+			InOrder(FunctionBody(hub, "exchangeOnce"), {"var heldFiles:Array = this.fileOut.slice();", "var files:String = this.takeFiles();", "if(!this.callbackLive)", "this.fileOut.unshift(heldFiles[back]);"}) &&
 			Has(hub, "public function callbackDown():void") && Has(hub, "public function wake():void"),
 		"a missing native callback hides Horizon and leaves the vanilla clips clickable");
 
@@ -2514,8 +2516,10 @@ static void CheckV6Pins(const fs::path& root)
 		"Settings: a tab switch starts at the top with no focused control");
 	Expect(CountOf(browser, "if(lockN > 0)") == 1 && Has(browser, "var lockN:int = cat.locked != null ? int(cat.locked) : -1;"),
 		"the category grid shows +N locked only for a known, positive count");
-	Expect(Has(FunctionBody(browser, "makerFromLogo", "internal static"), "return id.replace(/([a-z])([A-Z])/g,\"$1 $2\");"),
-		"an unknown logo key still reads as a maker name, split at its capitals");
+	Expect(Has(FunctionBody(browser, "splitCapitals", "internal static"), "if(prev >= \"a\" && prev <= \"z\") { out += \" \"; }") &&
+			!Has(FunctionBody(browser, "makerFromLogo", "internal static"), "$1") &&
+			Has(FunctionBody(browser, "makerFromLogo", "internal static"), "return splitCapitals(id);"),
+		"an unknown logo key is split at its capitals without a replacement code");
 }
 
 // v6f: the late Esc in a popup, native catch-alls, the held slider value, the export recheck
@@ -2542,8 +2546,8 @@ static void CheckV6f(const fs::path& root)
 	Expect(Has(FunctionBody(hub, "syncLog", "internal"), "this.note(\"SYNC \" + param1);") &&
 			InOrder(FunctionBody(hub, "onKey"), {"if(this.capturing())", "this.acceptTop(\"key\");", "this.syncLog(\"enter\");"}) &&
 			InOrder(FunctionBody(editor, "stopEditing"), {"this.hsb.note(\"PILLS name commit len=\"", "this.hsb.syncLog(\"pill name\");"}) &&
-			InOrder(FunctionBody(editor, "save"), {"this.hsb.note(\"PILLS edit saved n=\"", "this.hsb.syncLog(\"pill save\");", "this.hsb.closePop(this,true);"}),
-		"Enter and the pill-name commits ask for the log on disk at once");
+			InOrder(FunctionBody(editor, "save"), {"if(this.hsb.savePills())", "this.hsb.note(\"PILLS edit saved n=\"", "this.hsb.syncLog(\"pill save\");", "this.hsb.closePop(this,true);"}),
+		"Enter and the pill-name commits ask for the log on disk at once, and a refused save is not called saved");
 	Expect(!Has(FunctionBody(hub, "onFrame"), "this.exchange(") &&
 			Has(FunctionBody(hub, "paintDirty"), "if(painted > 0) { this.exchange(); }") &&
 			Has(FunctionBody(hub, "fileOp", "internal"), "this.exchange();") &&
@@ -2560,8 +2564,8 @@ static void CheckV6f(const fs::path& root)
 		"a SYNC line carries a short tag");
 	const std::string drive = CppBody(plugin, "void DriveMovie(");
 	Expect(InOrder(drive, {"const std::string feed = TakeFeed();", "textActive = g_in.text;", "if (hsb::FeedWantsSync(feed, textActive)) {", "FlushLog();",
-				   "g_syncAfter.store(true);", "InvokeText(menu, \"hsbFeed\", 2u, feed);"}),
-		"the log reaches the disk before an Enter or a commit press goes to the movie");
+				   "g_syncAfter.store(true);", "InvokeText(menu, \"hsbFeed\", 2u, feed);", "InvokeText(menu, \"hsbFiles\", 4u, TakeReplies());", "PullMovieLines(menu);"}),
+		"the log reaches the disk before an Enter or a commit press goes to the movie, and a popup opened by that press publishes its capture before the drive ends");
 	Expect(			InOrder(CppBody(plugin, "void NoteMovieLine("), {"if (hsb::SyncLine(clean, syncTag)) {", "Fact(\"sync\", syncTag);", "g_syncAfter.store(true);", "return;",
 				   "if (raw.rfind(\"STATE \", 0) == 0) {"}) &&
 			InOrder(CppBody(plugin, "void OnMovieCall("), {"NoteMovieLine(raw, clean);", "if (g_syncAfter.exchange(false)) FlushLog();", "QueueFileRequests(body)"}),
@@ -2697,22 +2701,13 @@ static void CheckV7Makers(const fs::path& root)
 	Expect(!browser.empty(), "v7 maker source read");
 	Expect(Has(FunctionBody(browser, "onParts", "internal"), "\"key\":this.cleanText(name).toLowerCase()") &&
 			InOrder(FunctionBody(browser, "onParts", "internal"), {"this.rows = built;", "this.tabMaker = makerFromCategory(this.tabName);", "this.assignMakers();"}),
-		"every row carries its cleaned name, the key cards are matched on");
-	const std::string learn = FunctionBody(browser, "learnMaker");
-	Expect(InOrder(learn, {"var key:String = this.cleanText(param1.sModuleName).toLowerCase();",
-				   "sameOrVariant(String(r0.key),key) && (String(r0.key) == key || this.rowByKey(key) == null);", "this.makerById[id] = maker;",
-				   "this.makerByName[key] = maker;", "if(String(r.key) == key && this.makerById[String(r.id)] == null && String(r.maker) != maker)"}) &&
-			!Has(learn, "String(r.name).toLowerCase() == key"),
-		"a card teaches the previewed part by id and other rows only by exact cleaned name");
-	Expect(InOrder(FunctionBody(browser, "sameOrVariant", "internal static"), {"if(param1 == param2) { return true; }", "return b.indexOf(a) == 0 && b.charAt(a.length) == \" \";"}),
-		"a variant name that extends the row name still names the row");
+		"every row carries its cleaned name, and makers are assigned when the list arrives");
 	const std::string assign = FunctionBody(browser, "assignMakers");
-	Expect(InOrder(assign, {"var clean:String = this.cleanText(name);", "var fromIndex:String = this.makerFromIndex(String(r.id));",
-				   "var maker:String = fromIndex.length > 0 ? fromIndex : (this.tabMaker.length > 0 ? this.tabMaker : makerOf(clean));",
-				   "&& !this.kindWord(w)) { maker = w; prefix = w; }", "var learned:* = this.makerById[String(r.id)];", "if(learned == null) { learned = this.makerByName[String(r.key)]; }",
-				   "r.guess = maker.length > 0 ? maker : \"Other\";", "r.maker = learned != null ? String(learned) : String(r.guess);"}) &&
-			Has(assign, "var first:String = this.cleanText(String(this.rows[i].name)).split(\" \")[0];") && Has(assign, "r.size = sizeOf(clean);"),
-		"makers: the index, then the logo, the bracketed category, a brand prefix, then a first word that is not a kind of part");
+	Expect(InOrder(assign, {"var clean:String = this.cleanText(String(r.name));", "var fromIndex:String = this.makerFromIndex(String(r.id));",
+				   "var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;",
+				   "if(maker.length == 0) { maker = \"Other\"; other++; }", "r.maker = maker;"}) &&
+			!Has(assign, "makerById") && !Has(assign, "kindWord") && Has(assign, "r.size = sizeOf(clean);"),
+		"makers: the scan, then a bracketed category, otherwise Other; a click does not override");
 	Expect(Has(FunctionBody(browser, "startDiscovery"), "if(this.indexOn && this.catTotal > 0)") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "this.makerByForm = makers;") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "knownTabsAgree(") &&
@@ -2735,7 +2730,7 @@ static void CheckV7Makers(const fs::path& root)
 			Has(plugin, "offsetof(RE::BGSGenericBaseForm, formEditorID) == 0xF0") &&
 			Has(CppBody(plugin, "RecipeCopy CopyConstructibleForms"), "__finally") &&
 			Has(CppBody(plugin, "RecipeCopy CopyConstructibleForms"), "slot.lock.UnlockRead()") &&
-			Has(plugin, "scanCap=%d partsCap=%d childCap=%d nested=%d") &&
+			Has(plugin, "cats=%d parts=%d makers=%d unknown=%d scanCap=%d partsCap=%d childCap=%d nested=%d") &&
 			!Has(CppBody(plugin, "std::string EditorIdOf"), "0xE8") &&
 			Has(plugin, "sample kw=%d kwVia=%c part=%d partVia=%c maker=%s") &&
 			Has(plugin, "if (!g_probeDebug.load()) return;") &&
@@ -2826,12 +2821,10 @@ static void CheckV7f(const fs::path& root)
 				   "key = w + \"x\" + h + \"@\" + Math.round(a.x) + \",\" + Math.round(a.y) + \",\" + Math.round(b.x) + \",\" + Math.round(b.y);", "if(key == this.scrimKey) { return; }",
 				   "g.drawRect(a.x,a.y,b.x - a.x,b.y - a.y);"}),
 		"S-8: the cover sheet is redrawn over the mapped stage when the UI scale or stage size changes");
-	const std::string learn = FunctionBody(browser, "learnMaker");
-	Expect(InOrder(learn, {"var had:* = this.makerByName[key];", "if(had != null || this.nameClash[key] == true)", "this.nameClash[key] = true;", "delete this.makerByName[key];",
-				   "rc.maker = String(rc.guess);", "return changed;", "this.makerByName[key] = maker;"}),
-		"S-5: when two makers share a cleaned name, the name stops deciding and those rows keep their own guess");
-	Expect(Has(browser, "// Maker order: the card's logo learned for this part (by id), then for its exact cleaned") && !Has(FunctionBody(browser, "assignMakers"), "if(maker.length == 0 && this.tabMaker.length > 0)"),
-		"S-4: the bracketed category maker wins over a brand prefix, as the comment says");
+	Expect(!Has(browser, "learnMaker") && !Has(browser, "makerByName") && Has(FunctionBody(browser, "assignMakers"), "var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;"),
+		"S-5: a card logo does not teach a maker, and a shared name does not regroup the list");
+	Expect(Has(browser, "// Maker order: the once-per-open scan") && Has(FunctionBody(browser, "assignMakers"), "var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;"),
+		"S-4: the scan names the part, and a bracketed category maker is the only fallback before Other");
 	Expect(InOrder(FunctionBody(browser, "gridTiles", "internal"), {"if(int(cat.count) > 0 && int(have.pickN) <= 0) { have.index = int(keys[i]); have.pickN = int(cat.count); }",
 				   "\"pickN\":int(cat.count)"}),
 		"S-6: a grouped tile opens its first category with parts");
@@ -2969,6 +2962,9 @@ static void CheckIndex()
 	Expect(hsb::MakerOf("SMS_Hab_HopeTech_Control_2L2W") == "HopeTech", "HopeTech stays one word");
 	Expect(hsb::MakerOf("SMS_Engine_Stroud_A") == "Stroud-Eklund", "a Stroud token uses the Stroud-Eklund name");
 	Expect(hsb::MakerOf("ShipModuleManufacturerStroudEklund") == "Stroud-Eklund", "a logo frame names its maker");
+	Expect(hsb::MakerOf("DM_KYWD_ShipModuleManufacturerAntares") == "Antares", "a mod logo keyword drops DM_KYWD_ and ShipModuleManufacturer");
+	Expect(hsb::MakerOf("DM_KYWD_ShipModuleManufacturerLightScythe") == "Light Scythe", "a known maker keeps its display name after the prefixes");
+	Expect(hsb::SplitCapitals("LightScythe") == "Light Scythe" && hsb::SplitCapitals("Antares") == "Antares", "capitals are split by walking letters, not by a replacement code");
 	Expect(hsb::MakerOf("SBC_Category_ShipMod_Hab_Mfr_VTI") == "VTI", "an unknown _Mfr_ token is kept whole");
 	Expect(hsb::MakerOf("Category_ShipMod_Bay").empty() && hsb::MakerOf("SMS_Cargo_Bay_Large").empty(), "a category word is not a maker");
 	Expect(hsb::MakerFromEditors({ "SMS_Hab_Generic", "co_SMS_Cockpit_Deimos_DS101" }) == "Deimos", "the first editor id that names a maker wins");
