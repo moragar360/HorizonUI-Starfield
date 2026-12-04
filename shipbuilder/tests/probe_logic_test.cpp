@@ -2102,6 +2102,7 @@ static void CheckPlugin(const fs::path& root)
 		Expect(!Has(job, "Invoke") && !Has(job, "SetWindowLongPtr") && !Has(job, "_wfopen"), "the job tick neither calls Scaleform nor opens files itself");
 		Expect(Has(job, "RunFileJobs()"), "file requests run on the job tick");
 		Expect(Has(job, "EnsureMakerFiles()"), "the maker list is loaded on the job tick");
+		Expect(Has(job, "FlushMakerUser()"), "a player assignment is saved on the job tick");
 	}
 
 	const std::string wnd = CppBody(plugin, "LRESULT CALLBACK ProbeWnd(");
@@ -2761,9 +2762,33 @@ static void CheckMakerList(const fs::path& root)
 			armory.type == "Hab" && armory.subtype == "Armory",
 		"the shipped list names the vanilla parts, their types, and a hab room");
 	const std::string readme = ReadFile(root / "README_P0.md");
-	Expect(Has(readme, "makers.json") && Has(readme, "makers_user.json") && Has(readme, "The plugin never writes either file.") &&
-			Has(readme, "subtype") && Has(readme, "GroupByMaker") && Has(text, "subtype comes from the editor id"),
-		"the readme and the file header document type, subtype, and that the user file is never written");
+	Expect(Has(readme, "makers.json") && Has(readme, "makers_user.json") &&
+			Has(readme, "The plugin never writes `makers.json`.") &&
+			Has(readme, "Saving an assignment writes `makers_user.json` only") &&
+			Has(readme, "category") && Has(readme, "import_makers.ps1") &&
+			Has(readme, "subtype") && Has(readme, "GroupByMaker") && Has(text, "subtype comes from the editor id") &&
+			Has(text, "category is Horizon's own group name"),
+		"the readme and the file header document type, subtype, category, and which file a save writes");
+	hsb::MakerTable moved;
+	Expect(hsb::MergeMakerText(
+			R"({"parts":[{"plugin":"Starfield.esm","form":"00011AF6","maker":"Deimos","type":"Hab","subtype":"Armory","category":"Workshop"}]})",
+			moved).parsed,
+		"a category object parses");
+	{
+		const hsb::MakerHit hit = hsb::FindMaker(moved, "Starfield.esm", 0x00011AF6u, "");
+		Expect(hit.found && hit.category == "Workshop" && hit.type == "Hab" && hit.subtype == "Armory",
+			"a category is stored with the type and the subtype");
+	}
+	Expect(hsb::MergeMakerText(
+			R"({"parts":[{"plugin":"Starfield.esm","form":"00011AF6","maker":"Deimos"}]})",
+			moved).parsed &&
+			hsb::FindMaker(moved, "Starfield.esm", 0x00011AF6u, "").category == "Workshop",
+		"a later object that leaves category out keeps the category");
+	const std::string written = hsb::WriteMakerText(moved);
+	hsb::MakerTable round;
+	Expect(hsb::MergeMakerText(written, round).parsed &&
+			hsb::FindMaker(round, "Starfield.esm", 0x00011AF6u, "").category == "Workshop",
+		"the user file text round-trips a category");
 }
 
 // v7 item 5: makers. Rows match cards on the cleaned name, a card for the previewed part
@@ -2780,6 +2805,10 @@ static void CheckV7Makers(const fs::path& root)
 	Expect(InOrder(ask, {"host[\"BGSCodeObj\"]", "code[\"hsbDll\"] as Function", "fn.call(code, \"makers\", ask.join(\"\\n\"))", "this.makerByForm[String(bits[0])] = String(bits[1]);"}) &&
 			Has(ask, "this.typeByForm[String(bits[0])]") &&
 			Has(ask, "this.subByForm[String(bits[0])]") &&
+			Has(ask, "this.catByForm[String(bits[0])]") &&
+			Has(FunctionBody(browser, "kindOf"), "param1.category") &&
+			Has(FunctionBody(browser, "kindOf"), "Unsorted") &&
+			Has(FunctionBody(browser, "rebuild"), "this.appendBucket(out,order,moved,\"c:\")") &&
 			Has(FunctionBody(browser, "rebuild"), "this.hsb.groupMode") &&
 			!Has(FunctionBody(browser, "tick", "internal"), "groupMode") &&
 			Has(ask, "id + \"\\t\" + clean") &&
@@ -2790,6 +2819,12 @@ static void CheckV7Makers(const fs::path& root)
 			Has(FunctionBody(browser, "collectFormIds"), "child is Array") &&
 			!Has(ask, "learnMaker"),
 		"every part list asks for its rows and any nested form ids before the rows are grouped");
+	const std::string bulk = ReadFile(root / "actionscript" / "HsbBulk.as");
+	const std::string bulkPaint = FunctionBody(bulk, "paint", "override internal");
+	Expect(!bulk.empty() && !bulkPaint.empty() && !Has(bulkPaint, "wipe") && Has(bulk, "private static const POOL:int = 12;") &&
+			Has(bulk, "Move to category") && Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "Move to category") &&
+			!Has(bulkPaint, "function tick"),
+		"the bulk list reuses its rows and both panels can move a part to a Horizon category");
 	const std::string assign = FunctionBody(browser, "assignMakers");
 	Expect(InOrder(assign, {"var clean:String = this.cleanText(String(r.name));", "var fromIndex:String = this.makerFromIndex(String(r.id));",
 				   "var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;",
@@ -2840,7 +2875,8 @@ static void CheckV7Makers(const fs::path& root)
 			Has(makers, "makers ids=%d found=%d named=%d comp=%d fault=%d cached=%d sample=%s") &&
 			Has(makers, "kMakerBodyCap = 65536") &&
 			InOrder(makers, {"MakerFromTable", "ReadModuleKeywords"}) &&
-			Has(makers, "partType") && Has(makers, "partSubtype") &&
+			Has(makers, "partType") && Has(makers, "partSubtype") && Has(makers, "partCategory") &&
+			Has(makers, "maker = \"Unsorted\"") &&
 			!Has(makers, "ProbeListedForms") && !Has(makers, "_wfopen") &&
 			Has(plugin, "kwprobe path=%d ptr=%d n=%d a=%s b=%s c=%s") &&
 			Has(plugin, "BGSKeywordForm::VTABLE[0].address()") &&
@@ -2851,7 +2887,13 @@ static void CheckV7Makers(const fs::path& root)
 			Has(CppBody(plugin, "void EnsureMakerFiles"), "g_makerFileState.store(1)") &&
 			!Has(CppBody(plugin, "void EnsureMakerFiles"), "WriteFlushed") &&
 			!Has(CppBody(plugin, "void EnsureMakerFiles"), "WriteReplace"),
-		"the maker list is read once, and neither file is written");
+		"the maker list is read once, and that read does not write either file");
+	const std::string flush = CppBody(plugin, "void FlushMakerUser(");
+	Expect(Has(flush, "WriteReplace") && Has(flush, "makers user write failed") &&
+			Has(flush, "makers user wrote n=") && !Has(flush, "makers.json") &&
+			Has(CppBody(plugin, "std::string StoreAssignments("), "OwningPlugin") &&
+			InOrder(plugin, {"if (kind == \"assign\")", "heldAssign = StoreAssignments(text);", "if (params.ret) *params.ret = heldAssign.c_str();"}),
+		"an assignment updates memory and the user file is replaced later, on the job thread");
 	const std::string fromKeywords = CppBody(plugin, "std::string MakerFromKeywords");
 	Expect(Has(fromKeywords, "IsManufacturerId") && Has(fromKeywords, "\"_Mfr_\"") && !Has(fromKeywords, "arrayOfForms"),
 		"a module keyword names a maker from ShipModuleManufacturer or an _Mfr_ mark, not from a form list");

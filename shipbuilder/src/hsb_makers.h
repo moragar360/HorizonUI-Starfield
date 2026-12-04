@@ -7,6 +7,7 @@
 // Inputs: the JSON text. Outputs: a form map and a name map.
 // Dependencies: none. Author: Moragar. Last modified: 2026-12-04.
 
+#include <algorithm>
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
@@ -15,6 +16,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
+#include <vector>
 
 namespace hsb {
 
@@ -29,10 +31,15 @@ struct MakerRecord
 	std::string group;
 	std::string type;
 	std::string subtype;
+	// Horizon's own group name. It does not move the part to another game tab.
+	std::string category;
+	// The English name, kept so a rewritten user file does not drop it.
+	std::string partName;
 	// True when that field was in the object, including an empty value that clears it.
 	bool hasGroup = false;
 	bool hasType = false;
 	bool hasSubtype = false;
+	bool hasCategory = false;
 };
 
 struct MakerHit
@@ -40,6 +47,7 @@ struct MakerHit
 	std::string label;
 	std::string type;
 	std::string subtype;
+	std::string category;
 	bool found = false;
 };
 
@@ -112,6 +120,7 @@ inline MakerHit FindMaker(const MakerTable& table, std::string_view plugin, std:
 	hit.label = LabelOf(*row);
 	hit.type = row->type;
 	hit.subtype = row->subtype;
+	hit.category = row->category;
 	return hit;
 }
 
@@ -331,9 +340,11 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 	std::string group;
 	std::string type;
 	std::string subtype;
+	std::string category;
 	bool hasGroup = false;
 	bool hasType = false;
 	bool hasSubtype = false;
+	bool hasCategory = false;
 	cur.Skip();
 	if (!cur.Eat('}')) {
 		while (cur.i < cur.s.size()) {
@@ -352,6 +363,7 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 				else if (key == "group") { group = std::move(value); hasGroup = true; }
 				else if (key == "type") { type = std::move(value); hasType = true; }
 				else if (key == "subtype") { subtype = std::move(value); hasSubtype = true; }
+				else if (key == "category") { category = std::move(value); hasCategory = true; }
 			} else if (!SkipValue(cur, 1)) {
 				return false;
 			}
@@ -369,6 +381,7 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 	Trim(group);
 	Trim(type);
 	Trim(subtype);
+	Trim(category);
 	if (maker.empty() || maker.size() > kMakerLabelCap) {
 		++skipped;
 		return true;
@@ -385,6 +398,7 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 	if (!usable(group)) hasGroup = false;
 	if (!usable(type)) hasType = false;
 	if (!usable(subtype)) hasSubtype = false;
+	if (!usable(category)) hasCategory = false;
 	// A plugin name is a file name. A path is refused, and that object adds nothing.
 	if (!plugin.empty() && !PlainPlugin(plugin)) {
 		++skipped;
@@ -410,6 +424,11 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 		row.subtype = std::move(subtype);
 		row.hasSubtype = true;
 	}
+	if (hasCategory) {
+		row.category = std::move(category);
+		row.hasCategory = true;
+	}
+	if (!name.empty() && name.size() <= kMakerNameCap) row.partName = name;
 	bool stored = false;
 	std::uint32_t form = 0;
 	if (PlainPlugin(plugin) && ParseHex(formText, form)) {
@@ -481,10 +500,15 @@ inline void OverlayRecord(MakerRecord& dest, const MakerRecord& src, bool existe
 	else if (!existed) dest.type.clear();
 	if (src.hasSubtype) dest.subtype = src.subtype;
 	else if (!existed) dest.subtype.clear();
+	if (src.hasCategory) dest.category = src.category;
+	else if (!existed) dest.category.clear();
+	if (!src.partName.empty()) dest.partName = src.partName;
+	else if (!existed) dest.partName.clear();
 	if (dest.group == dest.maker) dest.group.clear();
 	dest.hasGroup = src.hasGroup || (existed && dest.hasGroup);
 	dest.hasType = src.hasType || (existed && dest.hasType);
 	dest.hasSubtype = src.hasSubtype || (existed && dest.hasSubtype);
+	dest.hasCategory = src.hasCategory || (existed && dest.hasCategory);
 }
 
 // Fold one document into the table. A form key overlays the same key. A name
@@ -522,6 +546,67 @@ inline MakerMerge MergeMakerText(std::string_view text, MakerTable& table)
 	result.kept = kept;
 	result.skipped = skipped;
 	return result;
+}
+
+inline void AppendJson(std::string& out, std::string_view text)
+{
+	out.push_back('"');
+	for (unsigned char ch : text) {
+		if (ch == '\\' || ch == '"') {
+			out.push_back('\\');
+			out.push_back(static_cast<char>(ch));
+		} else if (ch >= 0x20) {
+			out.push_back(static_cast<char>(ch));
+		}
+	}
+	out.push_back('"');
+}
+
+inline void AppendField(std::string& out, bool& comma, const char* key, std::string_view value, bool force)
+{
+	if (!force && value.empty()) return;
+	if (comma) out += ",\n";
+	comma = true;
+	out += "      \"";
+	out += key;
+	out += "\": ";
+	AppendJson(out, value);
+}
+
+// Purpose: write the user override as JSON. Inputs: the user table, not the merged
+//    shipped list. Outputs: UTF-8 JSON. A field that was set, even to empty, is written
+//    so a cleared category stays cleared. Dependencies: none. Does not open a file.
+inline std::string WriteMakerText(const MakerTable& table)
+{
+	std::vector<std::string> keys;
+	keys.reserve(table.byForm.size());
+	for (const auto& item : table.byForm) keys.push_back(item.first);
+	std::sort(keys.begin(), keys.end());
+	std::string out;
+	out += "{\n  \"version\": 2,\n  \"parts\": [";
+	bool any = false;
+	for (const std::string& key : keys) {
+		const auto it = table.byForm.find(key);
+		if (it == table.byForm.end() || it->second.maker.empty()) continue;
+		const auto bar = key.rfind('|');
+		if (bar == std::string::npos || bar + 9 != key.size()) continue;
+		if (any) out += ",";
+		any = true;
+		out += "\n    {\n";
+		bool comma = false;
+		const MakerRecord& row = it->second;
+		AppendField(out, comma, "plugin", key.substr(0, bar), true);
+		AppendField(out, comma, "form", key.substr(bar + 1), true);
+		AppendField(out, comma, "maker", row.maker, true);
+		AppendField(out, comma, "name", row.partName, false);
+		AppendField(out, comma, "type", row.type, row.hasType);
+		AppendField(out, comma, "subtype", row.subtype, row.hasSubtype);
+		AppendField(out, comma, "category", row.category, row.hasCategory);
+		AppendField(out, comma, "group", row.group, row.hasGroup);
+		out += "\n    }";
+	}
+	out += "\n  ]\n}\n";
+	return out;
 }
 
 }  // namespace hsb

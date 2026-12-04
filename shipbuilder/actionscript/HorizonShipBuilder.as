@@ -2040,6 +2040,35 @@ package
          return this.host;
       }
 
+      // Purpose: a synchronous plugin call, the same path the maker list uses.
+      // Inputs: the call name and the body. Outputs: the plugin's reply, or "".
+      internal function callDll(param1:String, param2:String):String
+      {
+         var back:String = "";
+         try
+         {
+            var code:Object = this.host != null ? this.host["BGSCodeObj"] : null;
+            var fn:Function = code != null ? code["hsbDll"] as Function : null;
+            if(fn != null)
+            {
+               var got:* = fn.call(code,param1,param2);
+               if(got != null) { back = String(got); }
+            }
+         }
+         catch(err:Error)
+         {
+         }
+         return back;
+      }
+
+      internal function openAssign():void
+      {
+         if(this.browser == null) { return; }
+         var row:Object = this.browser.selectedRow();
+         if(row == null) { this.note("ASSIGN none"); return; }
+         HsbAssign.open(this.kit,this,row);
+      }
+
       // Purpose: tell whether a Horizon key is also mapped by the game in this menu.
       // Inputs: a one-character key label. Outputs: the game's event name, or "" when free.
       // Dependencies: ControlMapData (dControls); keyboard names only.
@@ -2717,6 +2746,12 @@ package
             b.add(subT,pad + 11,y);
             y += subT.height + 4;
          }
+         var assignT:TextField = k.text(13,k.accent,false,1);
+         k.putCaps(assignT,"$HSB Assign","ASSIGN");
+         k.fit(assignT);
+         b.add(assignT,pad,y);
+         b.hit(pad - 4,y - 2,assignT.width + 16,assignT.height + 6,"assign");
+         y += assignT.height + 6;
          y += 8;
          k.hline(g,pad,y,inner);
          y += 8;
@@ -3602,6 +3637,7 @@ package
          switch(param2)
          {
             case "gear": this.openSettings(); break;
+            case "assign": this.openAssign(); break;
             case "hide": this.toggleHide(); break;
             case "hint": this.sendHint(String(param3)); break;
             default:

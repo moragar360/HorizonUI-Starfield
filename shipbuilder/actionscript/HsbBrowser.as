@@ -84,6 +84,7 @@ package
       private var makerByForm:Object = {};
       private var typeByForm:Object = {};
       private var subByForm:Object = {};
+      private var catByForm:Object = {};
       private var seen:Object;
       private var statLabels:Object;
       // Stat ids the game marks bPercentage: cached and compared in percent, shown with "%".
@@ -133,6 +134,7 @@ package
          this.makerByForm = {};
          this.typeByForm = {};
          this.subByForm = {};
+         this.catByForm = {};
          this.indexOn = false;
          this.seen = {};
          this.statLabels = {};
@@ -169,7 +171,7 @@ package
             if(param1.uFormID != null)
             {
                var id:String = String(param1.uFormID);
-               if(id.length > 0 && param3[id] == null && (this.makerByForm[id] == null || this.typeByForm[id] == null))
+               if(id.length > 0 && param3[id] == null && (this.makerByForm[id] == null || this.typeByForm[id] == null || this.catByForm[id] == null))
                {
                   param3[id] = true;
                   param2.push(id);
@@ -201,13 +203,14 @@ package
          if(this.makerByForm == null) { this.makerByForm = {}; }
          if(this.typeByForm == null) { this.typeByForm = {}; }
          if(this.subByForm == null) { this.subByForm = {}; }
+         if(this.catByForm == null) { this.catByForm = {}; }
          var ask:Array = [];
          var seen:Object = {};
          var i:int = 0;
          while(i < this.rows.length && ask.length < 512)
          {
             var id:String = String(this.rows[i].id);
-            if(id.length > 0 && seen[id] == null && (this.makerByForm[id] == null || this.typeByForm[id] == null))
+            if(id.length > 0 && seen[id] == null && (this.makerByForm[id] == null || this.typeByForm[id] == null || this.catByForm[id] == null))
             {
                seen[id] = true;
                // The form id is the load-order-safe key. The cleaned name is the
@@ -239,6 +242,7 @@ package
                this.makerByForm[String(bits[0])] = String(bits[1]);
                this.typeByForm[String(bits[0])] = bits.length >= 3 ? String(bits[2]) : "";
                this.subByForm[String(bits[0])] = bits.length >= 4 ? String(bits[3]) : "";
+               this.catByForm[String(bits[0])] = bits.length >= 5 ? String(bits[4]) : "";
             }
             n++;
          }
@@ -544,6 +548,7 @@ package
             var typed:String = this.typeFromIndex(String(r.id));
             r.partType = typed.length > 0 ? typed : this.typeFromTab();
             r.subtype = this.subFromIndex(String(r.id));
+            r.category = this.catFromIndex(String(r.id));
             var brand:String = makerPrefix(clean);
             r.prefix = brand.length > 0 && maker.indexOf(brand) == 0 ? brand : "";
             r.size = sizeOf(clean);
@@ -838,21 +843,38 @@ package
          this.shownRows = shown;
          var out:Array = [];
          var order:Array = [];
+         // A Category override and parts missing from both JSON files leave the normal
+         // list, so a move and a new mod stay visible. The game's tab does not change.
+         var rest:Array = [];
+         var moved:Array = [];
+         var loose:Array = [];
+         i = 0;
+         while(i < shown.length)
+         {
+            var movedRow:Object = shown[i];
+            var movedCat:String = movedRow.category != null ? String(movedRow.category) : "";
+            if(movedCat.length > 0) { moved.push(movedRow); }
+            else if(String(movedRow.maker) == "Unsorted") { loose.push(movedRow); }
+            else { rest.push(movedRow); }
+            i++;
+         }
          var mode:String = this.hsb.groupMode;
          if(mode != "off" && !this.grid && !this.readOnly)
          {
             var makers:Array = [];
             var groups:Object = {};
             i = 0;
-            while(i < shown.length)
+            while(i < rest.length)
             {
-               var m:String = mode == "type" ? this.kindOf(shown[i]) : String(shown[i].maker);
+               var m:String = mode == "type" ? this.kindOf(rest[i]) : String(rest[i].maker);
                if(groups[m] == null) { groups[m] = []; makers.push(m); }
-               (groups[m] as Array).push(shown[i]);
+               (groups[m] as Array).push(rest[i]);
                i++;
             }
             makers.sort(function(a:String, b:String):int
             {
+               if(a == "Unsorted") { return 1; }
+               if(b == "Unsorted") { return -1; }
                if(a == "Other") { return 1; }
                if(b == "Other") { return -1; }
                return a.toLowerCase() < b.toLowerCase() ? -1 : (a.toLowerCase() > b.toLowerCase() ? 1 : 0);
@@ -902,15 +924,51 @@ package
          else
          {
             i = 0;
-            while(i < shown.length)
+            while(i < rest.length)
             {
-               out.push({"type":"leaf","row":shown[i],"depth":0,"short":String(shown[i].name)});
-               order.push(shown[i]);
+               out.push({"type":"leaf","row":rest[i],"depth":0,"short":String(rest[i].name)});
+               order.push(rest[i]);
                i++;
             }
          }
+         this.appendBucket(out,order,moved,"c:");
+         this.appendBucket(out,order,loose,"u:");
          this.flat = out;
          this.leaves = order;
+      }
+
+      // Purpose: add one group per category, or the Unsorted group. Default closed,
+      //    like the maker groups. The header's count is the number of parts.
+      private function appendBucket(param1:Array, param2:Array, param3:Array, param4:String):void
+      {
+         if(param3 == null || param3.length == 0) { return; }
+         var names:Array = [];
+         var by:Object = {};
+         var i:int = 0;
+         while(i < param3.length)
+         {
+            var label:String = param4 == "u:" ? "Unsorted" : String(param3[i].category);
+            if(by[label] == null) { by[label] = []; names.push(label); }
+            (by[label] as Array).push(param3[i]);
+            i++;
+         }
+         var g:int = 0;
+         while(g < names.length)
+         {
+            var name:String = String(names[g]);
+            var parts:Array = by[name] as Array;
+            var key:String = param4 + name;
+            var openG:Boolean = this.open[key] == true;
+            param1.push({"type":"group","key":key,"label":name,"rows":parts,"open":openG,"depth":0});
+            var r:int = 0;
+            while(r < parts.length)
+            {
+               param2.push(parts[r]);
+               if(openG) { param1.push({"type":"leaf","row":parts[r],"depth":1,"short":this.shortName(parts[r],false)}); }
+               r++;
+            }
+            g++;
+         }
       }
 
       private function kindGroups(param1:Array):Array
@@ -1158,8 +1216,18 @@ package
             var r:Object = this.leaves[i];
             if(String(r.id) == param1)
             {
+               var movedName:String = r.category != null ? String(r.category) : "";
+               if(movedName.length > 0)
+               {
+                  var ck:String = "c:" + movedName;
+                  if(this.open[ck] != true) { this.open[ck] = true; this.rebuild(); }
+               }
+               else if(String(r.maker) == "Unsorted")
+               {
+                  if(this.open["u:Unsorted"] != true) { this.open["u:Unsorted"] = true; this.rebuild(); }
+               }
                var mode:String = this.hsb.groupMode;
-               if(mode != "off" && !this.grid)
+               if(movedName.length == 0 && String(r.maker) != "Unsorted" && mode != "off" && !this.grid)
                {
                   var gname:String = mode == "type" ? this.kindOf(r) : String(r.maker);
                   var key:String = "m:" + gname;
@@ -1374,6 +1442,13 @@ package
          return got != null ? String(got) : "";
       }
 
+      private function catFromIndex(param1:String):String
+      {
+         if(this.catByForm == null) { return ""; }
+         var got:* = this.catByForm[param1];
+         return got != null ? String(got) : "";
+      }
+
       // The list's own category, used when the maker file did not name a type.
       private function typeFromTab():String
       {
@@ -1398,6 +1473,9 @@ package
       // A hab or weapon uses its room or weapon class. Anything else uses the type.
       private function kindOf(param1:Object):String
       {
+         var cat:String = param1 != null && param1.category != null ? String(param1.category) : "";
+         if(cat.length > 0) { return cat; }
+         if(param1 != null && String(param1.maker) == "Unsorted") { return "Unsorted"; }
          var sub:String = param1 != null && param1.subtype != null ? String(param1.subtype) : "";
          if(sub.length > 0) { return sub; }
          var kind:String = param1 != null && param1.partType != null ? String(param1.partType) : "";
@@ -1729,6 +1807,9 @@ package
                this.afterFilter();
                this.ensureVisible(this.selId);
                break;
+            case "nextunsorted":
+               this.nextUnsorted();
+               break;
             case "density":
                this.hsb.density = String(param2);
                this.hsb.setSetting("Layout","Density",this.hsb.density);
@@ -1795,6 +1876,104 @@ package
          this.gridFocus = -1;
          this.makerChip = "";
          this.afterFilter();
+      }
+
+      // Purpose: parts on this tab, for the bulk assign list. The private row array
+      //    stays private. Outputs: a copy of the current rows.
+      internal function partRows():Array
+      {
+         var out:Array = [];
+         var i:int = 0;
+         while(i < this.rows.length) { out.push(this.rows[i]); i++; }
+         return out;
+      }
+
+      internal function selectedRow():Object
+      {
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            if(String(this.rows[i].id) == this.selId) { return this.rows[i]; }
+            i++;
+         }
+         return null;
+      }
+
+      private function unsortedCount():int
+      {
+         var n:int = 0;
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            var cat:String = this.rows[i].category != null ? String(this.rows[i].category) : "";
+            if(String(this.rows[i].maker) == "Unsorted" && cat.length == 0) { n++; }
+            i++;
+         }
+         return n;
+      }
+
+      private function nextUnsorted():void
+      {
+         if(this.leaves.length == 0) { return; }
+         var start:int = 0;
+         var i:int = 0;
+         while(i < this.leaves.length)
+         {
+            if(String(this.leaves[i].id) == this.selId) { start = i + 1; break; }
+            i++;
+         }
+         var step:int = 0;
+         while(step < this.leaves.length)
+         {
+            var r:Object = this.leaves[(start + step) % this.leaves.length];
+            var cat:String = r.category != null ? String(r.category) : "";
+            if(String(r.maker) == "Unsorted" && cat.length == 0)
+            {
+               this.selectPart(String(r.id));
+               return;
+            }
+            step++;
+         }
+      }
+
+      // Purpose: save one batch of assignments and regroup once.
+      // Inputs: lines the movie built, "id maker type subtype category name flags".
+      // Outputs: true when the plugin stored at least one. The file write happens later,
+      //    on the job thread. Only the form ids the plugin returns are updated here.
+      internal function saveAssign(param1:Array):Boolean
+      {
+         if(param1 == null || param1.length == 0) { return false; }
+         var back:String = this.hsb.callDll("assign", param1.join("\n"));
+         if(back == null || back.indexOf("ok") != 0) { return false; }
+         var stored:Object = {};
+         var lines:Array = back.split("\n");
+         var i:int = 1;
+         while(i < lines.length)
+         {
+            if(String(lines[i]).length > 0) { stored[String(lines[i])] = true; }
+            i++;
+         }
+         if(this.catByForm == null) { this.catByForm = {}; }
+         i = 0;
+         while(i < param1.length)
+         {
+            var bits:Array = String(param1[i]).split("\t");
+            if(bits.length >= 7 && stored[String(bits[0])] == true)
+            {
+               var id:String = String(bits[0]);
+               var flags:String = String(bits[6]);
+               if(flags.indexOf("M") >= 0) { this.makerByForm[id] = String(bits[1]); }
+               if(flags.indexOf("T") >= 0) { this.typeByForm[id] = String(bits[2]); }
+               if(flags.indexOf("S") >= 0) { this.subByForm[id] = String(bits[3]); }
+               if(flags.indexOf("C") >= 0) { this.catByForm[id] = String(bits[4]); }
+            }
+            i++;
+         }
+         this.assignMakers();
+         this.rebuild();
+         this.invalidate();
+         if(this.selId.length > 0) { this.ensureVisible(this.selId); }
+         return true;
       }
 
       private function sortBy(param1:String):void
@@ -2124,6 +2303,8 @@ package
          if(this.grid) { footText = "The parts list returns when you pick a category"; }
          else if(this.unchecked > 0 && !this.readOnly) { footText = this.unchecked + " parts not checked yet \u00B7 preview a part to check it"; }
          else if(this.grid || this.readOnly || !this.hsb.groupsBy()) { footText = this.shownCount() + " of " + this.rows.length + " shown" + (this.flat.length > this.perPage() ? " \u00B7 scroll for more" : ""); }
+         var unsortedN:int = this.unsortedCount();
+         if(unsortedN > 0) { footText += " \u00B7 " + unsortedN + " unsorted"; }
          k.put(foot,footText);
          k.fit(foot,w - pad * 2);
          this.add(foot,pad,h - footH);
@@ -2436,6 +2617,16 @@ package
          var bmx:Number = tgx - 7 - bm.width;
          this.add(bm,bmx,y + (rh - bm.height) / 2);
          this.hit(bmx - 4,y,tgx + k.u(38) - bmx + 4,rh,"bymaker");
+         if(this.unsortedCount() > 0)
+         {
+            var nx:TextField = k.text(13,HsbKit.LABEL,false,1);
+            k.putCaps(nx,"$HSB Next","NEXT");
+            k.fit(nx);
+            var nxX:Number = bmx - 12 - nx.width;
+            this.add(nx,nxX,y + (rh - nx.height) / 2);
+            this.hit(nxX - 4,y,nx.width + 8,rh,"nextunsorted");
+            bmx = nxX;
+         }
          // Mockup 8: the button stays lit while its chooser is open.
          var colsOpen:Boolean = this.colsPop != null && this.colsPop.parent != null;
          var colT:TextField = k.text(13,colsOpen ? k.accent : HsbKit.TEXT,true,1);

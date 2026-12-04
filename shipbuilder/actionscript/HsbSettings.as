@@ -154,6 +154,18 @@ package
             y = this.head(x0,y,"LIST",bodyTop,limit);
             y = this.valueRow(rowX,right,y,"Density",h.density == "detailed" ? "Detailed" : "Compact","density",bodyTop,limit);
             y = this.valueRow(rowX,right,y,"Group by",h.groupCaption(),"bymaker",bodyTop,limit);
+            if(this.inside(y + 2,k.u(30),bodyTop,limit))
+            {
+               var aw:Number = right - rowX + 4;
+               k.fill(g,rowX,y + 2,aw,k.u(28),k.u(14),0x14191E,1);
+               k.outline(g,rowX,y + 2,aw,k.u(28),k.u(14),k.accent,1);
+               var assignLabel:TextField = k.text(14,HsbKit.TEXT,true,0.5,"center");
+               k.putCaps(assignLabel,"$HSB Assign parts","Assign parts on this tab");
+               assignLabel.width = aw;
+               this.add(assignLabel,rowX,y + 2 + (k.u(28) - assignLabel.textHeight - 6) / 2);
+               this.hit(rowX,y + 2,aw,k.u(28),"assignparts");
+            }
+            y += k.u(36);
             y = this.head(x0,y,"COLUMNS",bodyTop,limit);
             y = this.text1(rowX,y,"Per-tab sets are edited in the builder.",HsbKit.LABEL,bodyTop,limit);
             var b:HsbBrowser = h.browser;
@@ -802,6 +814,9 @@ package
                h.saveSettings();
                h.closePop(this,true);
                h.openArrange();
+               return;
+            case "assignparts":
+               HsbBulk.open(this.kit,h);
                return;
             case "undo": this.undo(); break;
             case "settab": this.showTab(int(param2)); break;

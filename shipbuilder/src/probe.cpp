@@ -117,7 +117,14 @@ std::unordered_map<std::uint32_t, std::string> g_makerCache;
 // thread. The movie thread only looks up. 0 until that read has finished.
 std::mutex g_makerFileMu;
 hsb::MakerTable g_makerTable;
+// The user override alone, so a save rewrites that file and not the shipped list.
+hsb::MakerTable g_makerUser;
+std::wstring g_makerUserPath;
 std::atomic<int> g_makerFileState{ 0 };
+// A player assignment is written once, on the job thread, after a short quiet period.
+std::atomic<bool> g_makerUserDirty{ false };
+std::atomic<std::uint64_t> g_makerUserDue{ 0 };
+std::atomic<std::uint64_t> g_makerUserGen{ 0 };
 // One keyword dump per visit, so the next open shows which read found them.
 std::atomic<int> g_kwProbed{ 0 };
 
@@ -2214,7 +2221,7 @@ std::string ResolveMakers(const std::string& body)
 		std::string maker;
 		std::string partType;
 		std::string partSubtype;
-		bool cached = false;
+		std::string partCategory;
 		const FormRead read = ReadForm(id);
 		if (read.fault) {
 			++fault;
@@ -2225,6 +2232,9 @@ std::string ResolveMakers(const std::string& body)
 					maker = hit.label;
 					partType = hit.type;
 					partSubtype = hit.subtype;
+					partCategory = hit.category;
+				} else {
+					maker = "Unsorted";
 				}
 			}
 		} else {
@@ -2236,18 +2246,13 @@ std::string ResolveMakers(const std::string& body)
 					maker = hit.label;
 					partType = hit.type;
 					partSubtype = hit.subtype;
+					partCategory = hit.category;
+				} else {
+					// Not in either JSON file. A new mod's parts collect here.
+					maker = "Unsorted";
 				}
 			}
-			if (maker.empty() && fileReady) {
-				std::lock_guard lock(g_indexMu);
-				const auto have = g_makerCache.find(id);
-				if (have != g_makerCache.end()) {
-					maker = have->second;
-					cached = true;
-					++cachedCount;
-				}
-			}
-			if (maker.empty() && !cached) {
+			if (maker.empty() && !fileReady) {
 				ModuleKeywords keywords{};
 				if (read.form) {
 					keywords = ReadModuleKeywords(read.form, &keywordKey);
@@ -2271,14 +2276,6 @@ std::string ResolveMakers(const std::string& body)
 						Fact("index", probe);
 					}
 				}
-				// A fault was not cached, so the next list can try that form again.
-				// An empty name is cached only after the maker list exists: the keywords
-				// were read and none named a maker. Caching before that read would hide
-				// the list from the rest of the visit.
-				if (fileReady) {
-					std::lock_guard lock(g_indexMu);
-					if (g_makerCache.size() < hsb::kIndexPartCap) g_makerCache.emplace(id, maker);
-				}
 			}
 		}
 		if (maker.empty()) continue;
@@ -2299,6 +2296,8 @@ std::string ResolveMakers(const std::string& body)
 		appendField(partType);
 		reply.push_back('\t');
 		appendField(partSubtype);
+		reply.push_back('\t');
+		appendField(partCategory);
 		reply.push_back('\n');
 	}
 	char buf[180];
@@ -2306,6 +2305,187 @@ std::string ResolveMakers(const std::string& body)
 		static_cast<int>(asked.size()), found, named, comp, fault, cachedCount, sample[0] ? sample : "-");
 	Fact("index", buf);
 	return reply;
+}
+
+struct UserEdit
+{
+	std::uint32_t id = 0;
+	std::string maker;
+	std::string type;
+	std::string subtype;
+	std::string category;
+	std::string name;
+	bool setMaker = false;
+	bool setType = false;
+	bool setSubtype = false;
+	bool setCategory = false;
+};
+
+std::string CleanAssignField(std::string_view text, std::size_t cap)
+{
+	std::string out;
+	for (unsigned char ch : text) {
+		if (ch < 0x20) continue;
+		if (out.size() >= cap) break;
+		out.push_back(static_cast<char>(ch));
+	}
+	while (!out.empty() && out.back() == ' ') out.pop_back();
+	return out;
+}
+
+void ApplyUserEdit(hsb::MakerRecord& row, const UserEdit& edit)
+{
+	if (edit.setMaker) row.maker = edit.maker;
+	if (edit.setType) {
+		row.type = edit.type;
+		row.hasType = true;
+	}
+	if (edit.setSubtype) {
+		row.subtype = edit.subtype;
+		row.hasSubtype = true;
+	}
+	if (edit.setCategory) {
+		row.category = edit.category;
+		row.hasCategory = true;
+	}
+	if (!edit.name.empty()) row.partName = edit.name;
+	if (row.group == row.maker) row.group.clear();
+}
+
+// Purpose: remember a batch of player assignments in the maker maps.
+// Inputs: one part per line, "id<tab>maker<tab>type<tab>subtype<tab>category<tab>name<tab>flags".
+//    flags contains M, T, S, or C for each field this line sets. At most 512 lines.
+// Outputs: "ok" and the form ids that were stored, or "fail". The file is not opened.
+//    One dirty flag covers the whole batch, so a bulk apply is one later write.
+// Dependencies: OwningPlugin and the maker tables. The plugin name comes from the
+//    form, not from the movie. A path is never accepted as a plugin name.
+std::string StoreAssignments(const std::string& body)
+{
+	if (!g_menuOpen.load() || g_makerFileState.load() == 0) return "fail";
+	constexpr std::size_t kAssignCap = 512;
+	constexpr std::size_t kAssignBodyCap = 256 * 1024;
+	const std::size_t limit = body.size() < kAssignBodyCap ? body.size() : kAssignBodyCap;
+	std::vector<UserEdit> edits;
+	std::size_t at = 0;
+	while (at < limit && edits.size() < kAssignCap) {
+		while (at < limit && (body[at] == '\n' || body[at] == '\r')) ++at;
+		if (at >= limit) break;
+		std::string fields[7];
+		int n = 0;
+		while (at < limit && body[at] != '\n' && body[at] != '\r' && n < 7) {
+			const std::size_t start = at;
+			while (at < limit && body[at] != '\t' && body[at] != '\n' && body[at] != '\r') ++at;
+			fields[n++] = body.substr(start, at - start);
+			if (at < limit && body[at] == '\t') ++at;
+		}
+		while (at < limit && body[at] != '\n') ++at;
+		if (n < 7) continue;
+		UserEdit edit;
+		bool overflow = false;
+		for (char ch : fields[0]) {
+			if (ch < '0' || ch > '9') { overflow = true; break; }
+			const auto digit = static_cast<std::uint32_t>(ch - '0');
+			if (edit.id > (0xFFFFFFFFu - digit) / 10u) overflow = true;
+			else edit.id = edit.id * 10u + digit;
+		}
+		if (overflow || edit.id == 0) continue;
+		const std::string flags = fields[6];
+		edit.setMaker = flags.find('M') != std::string::npos;
+		edit.setType = flags.find('T') != std::string::npos;
+		edit.setSubtype = flags.find('S') != std::string::npos;
+		edit.setCategory = flags.find('C') != std::string::npos;
+		if (!edit.setMaker && !edit.setType && !edit.setSubtype && !edit.setCategory) continue;
+		edit.maker = CleanAssignField(fields[1], hsb::kMakerLabelCap);
+		edit.type = CleanAssignField(fields[2], hsb::kMakerLabelCap);
+		edit.subtype = CleanAssignField(fields[3], hsb::kMakerLabelCap);
+		edit.category = CleanAssignField(fields[4], hsb::kMakerLabelCap);
+		edit.name = CleanAssignField(fields[5], hsb::kMakerNameCap);
+		if (edit.setMaker && edit.maker.empty()) continue;
+		edits.push_back(std::move(edit));
+	}
+	if (edits.empty()) return "fail";
+	struct Ready
+	{
+		UserEdit edit;
+		std::string plugin;
+	};
+	std::vector<Ready> ready;
+	for (const UserEdit& edit : edits) {
+		const FormRead read = ReadForm(edit.id);
+		if (read.fault || !read.form) continue;
+		std::string plugin = OwningPlugin(read.form);
+		if (plugin.empty() || !hsb::maker_detail::PlainPlugin(plugin)) continue;
+		ready.push_back(Ready{ edit, std::move(plugin) });
+	}
+	if (ready.empty()) return "fail";
+	std::string reply = "ok";
+	int stored = 0;
+	{
+		std::lock_guard lock(g_makerFileMu);
+		for (const Ready& item : ready) {
+			const std::string key = hsb::FormKey(item.plugin, hsb::LocalFormId(item.edit.id));
+			hsb::MakerRecord row;
+			const auto merged = g_makerTable.byForm.find(key);
+			if (merged != g_makerTable.byForm.end()) row = merged->second;
+			const auto user = g_makerUser.byForm.find(key);
+			if (user != g_makerUser.byForm.end()) row = user->second;
+			if (row.maker.empty()) row.maker = item.edit.setMaker ? item.edit.maker : std::string("Unsorted");
+			ApplyUserEdit(row, item.edit);
+			if (row.maker.empty() || row.maker.size() > hsb::kMakerLabelCap) continue;
+			g_makerTable.byForm[key] = row;
+			g_makerUser.byForm[key] = row;
+			if (!row.partName.empty()) {
+				g_makerTable.byName[row.partName] = row;
+				g_makerUser.byName[row.partName] = row;
+			}
+			char idText[16];
+			snprintf(idText, sizeof(idText), "%u", item.edit.id);
+			reply.push_back('\n');
+			reply += idText;
+			++stored;
+		}
+	}
+	if (stored == 0) return "fail";
+	g_makerUserGen.fetch_add(1);
+	g_makerUserDue.store(GetTickCount64() + 400);
+	g_makerUserDirty.store(true);
+	return reply;
+}
+
+// Purpose: write makers_user.json once the assignments have sat for a moment.
+// Inputs: the dirty flag and the user table. Outputs: the user file, replaced
+//    by a flushed temporary file. A failed write leaves the previous file in place
+//    and keeps the dirty flag. This never writes makers.json and never deletes
+//    the user file. Dependencies: WriteReplace. Called from the job tick only.
+void FlushMakerUser()
+{
+	if (!g_makerUserDirty.load()) return;
+	const auto due = g_makerUserDue.load();
+	if (due != 0 && GetTickCount64() < due) return;
+	const auto gen = g_makerUserGen.load();
+	std::string text;
+	std::wstring path;
+	int count = 0;
+	{
+		std::lock_guard lock(g_makerFileMu);
+		if (g_makerUser.byForm.empty() || g_makerUserPath.empty()) {
+			if (g_makerUserGen.load() == gen) g_makerUserDirty.store(false);
+			return;
+		}
+		text = hsb::WriteMakerText(g_makerUser);
+		path = g_makerUserPath;
+		count = static_cast<int>(g_makerUser.byForm.size());
+	}
+	if (text.empty()) return;
+	hsb::w32::EnsureDirsFor(path);
+	if (!WriteReplace(path, text)) {
+		g_makerUserDirty.store(true);
+		g_makerUserDue.store(GetTickCount64() + 2000);
+		Fact("index", "makers user write failed");
+		return;
+	}
+	if (g_makerUserGen.load() == gen) g_makerUserDirty.store(false);
+	Fact("index", "makers user wrote n=" + std::to_string(count));
 }
 
 class MovieCall : public RE::Scaleform::GFx::FunctionHandler
@@ -2327,6 +2507,12 @@ public:
 				static std::string held;
 				held = ResolveMakers(text);
 				if (params.ret) *params.ret = held.c_str();
+				return;
+			}
+			if (kind == "assign") {
+				static std::string heldAssign;
+				heldAssign = StoreAssignments(text);
+				if (params.ret) *params.ret = heldAssign.c_str();
 				return;
 			}
 			OnMovieCall(kind, text);
@@ -2473,6 +2659,7 @@ public:
 		if (event.menuName == hsb::kMenuName) {
 			if (!event.opening && g_movieGen.load() == kMovieGen) Fact("input", CountsNow());
 			g_menuOpen.store(event.opening);
+			if (!event.opening) g_makerUserDue.store(0);
 			g_wantHook.store(event.opening);
 			g_movieGen.store(0);
 			if (event.opening) {
@@ -3065,11 +3252,34 @@ void EnsureMakerFiles()
 	dir.resize(slash);
 	dir += L"\\Data\\SFSE\\Plugins\\HorizonShipBuilder\\";
 	hsb::MakerTable table;
+	hsb::MakerTable userOnly;
 	int failed = 0;
 	const int shipped = ReadMakerFile(dir + L"makers.json", table, failed);
-	const int user = ReadMakerFile(dir + L"makers_user.json", table, failed);
+	const int user = ReadMakerFile(dir + L"makers_user.json", userOnly, failed);
+	for (auto& item : userOnly.byForm) {
+		const auto it = table.byForm.find(item.first);
+		if (it == table.byForm.end()) {
+			hsb::MakerRecord row;
+			hsb::OverlayRecord(row, item.second, false);
+			table.byForm.emplace(item.first, std::move(row));
+		} else {
+			hsb::OverlayRecord(it->second, item.second, true);
+		}
+	}
+	for (auto& item : userOnly.byName) {
+		const auto it = table.byName.find(item.first);
+		if (it == table.byName.end()) {
+			hsb::MakerRecord row;
+			hsb::OverlayRecord(row, item.second, false);
+			table.byName.emplace(item.first, std::move(row));
+		} else {
+			hsb::OverlayRecord(it->second, item.second, true);
+		}
+	}
 	{
 		std::lock_guard lock(g_makerFileMu);
+		g_makerUserPath = dir + L"makers_user.json";
+		g_makerUser = std::move(userOnly);
 		g_makerTable = std::move(table);
 	}
 	g_makerFileState.store(1);
@@ -3099,6 +3309,7 @@ void JobTick()
 		FlushLog();
 		EnsureDocs();
 		EnsureMakerFiles();
+		FlushMakerUser();
 		if (g_needApply.exchange(false)) {
 			BuildApply();
 			// The window thread may now log the index sample. A failed documents lookup
