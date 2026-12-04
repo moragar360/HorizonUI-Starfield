@@ -2715,7 +2715,10 @@ static void CheckV7Makers(const fs::path& root)
 				   "var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;",
 				   "if(maker.length == 0) { maker = makerOf(clean); }",
 				   "if(maker.length == 0) { maker = \"Other\"; other++; }", "r.maker = maker;"}) &&
-			!Has(assign, "makerById") && !Has(assign, "kindWord") && !Has(assign, "sLogoID") && Has(assign, "r.size = sizeOf(clean);"),
+			!Has(assign, "makerById") && !Has(assign, "kindWord") && !Has(assign, "sLogoID") && Has(assign, "r.size = sizeOf(clean);") &&
+			Has(browser, "[\"Ballistic Solutions\",\"Ballistic Solutions\"]") &&
+			Has(browser, "[\"Light Scythe\",\"Light Scythe\"]") &&
+			!Has(browser, "Light Scan"),
 		"makers: the scan, then a bracketed category, then the leading brand on the row name; a click does not override");
 	Expect(Has(FunctionBody(browser, "startDiscovery"), "if(this.indexOn && this.catTotal > 0)") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "this.makerByForm = makers;") &&
@@ -2755,10 +2758,22 @@ static void CheckV7Makers(const fs::path& root)
 	const std::string makers = CppBody(plugin, "std::string ResolveMakers(");
 	Expect(!makers.empty() && !Has(makers, "DriveMovie") && !Has(makers, "g_makerLogged") && Has(makers, "ReadModuleKeywords") &&
 			Has(makers, "makers ids=%d found=%d named=%d comp=%d fault=%d cached=%d sample=%s") &&
+			Has(makers, "ProbeListedForms") &&
 			Has(plugin, "kwprobe path=%d ptr=%d n=%d a=%s b=%s c=%s") &&
 			Has(plugin, "BGSKeywordForm::VTABLE[0].address()") &&
 			!Has(makers, "0x002C2E94"),
 		"every part list logs its maker read, and one module logs its keyword editor ids");
+	const std::string probeDump = CppBody(plugin, "void ProbeListedForms");
+	const std::string readKw = CppBody(plugin, "ModuleKeywords ReadModuleKeywords");
+	const std::string fromList = CppBody(plugin, "int KeywordsFromTemplateList");
+	Expect(Has(probeDump, "if (!g_probeDebug.load()) return;") && Has(probeDump, "g_compProbed.exchange(1)") &&
+			Has(probeDump, "kProbeSamples") && Has(plugin, "constexpr int kProbeSamples = 3;") &&
+			Has(plugin, "compdump id=%u via=%s type=%u slot=6 comps=%d path=%d ptr=%d n=%d fault=%d") &&
+			Has(CppBody(plugin, "void FillProbeForm"), "__try") && Has(CppBody(plugin, "void FillProbeForm"), "kCOBJ") &&
+			Has(CppBody(plugin, "void NoteInlineTemplate"), "kOMOD") && Has(plugin, "via=%s i=%d name=%s rva=%X rtti=%s") &&
+			Has(readKw, "kCOBJ") && Has(readKw, "createdObject") && Has(readKw, "CopyRecipeFilters") &&
+			Has(fromList, "components[i]") && Has(fromList, "__try") && Has(plugin, "func(form, out, 6, key);"),
+		"Probe=1 dumps three forms once, and a recipe id follows its created module");
 	const std::string fromKeywords = CppBody(plugin, "std::string MakerFromKeywords");
 	Expect(Has(fromKeywords, "IsManufacturerId") && Has(fromKeywords, "\"_Mfr_\"") && !Has(fromKeywords, "arrayOfForms"),
 		"a module keyword names a maker from ShipModuleManufacturer or an _Mfr_ mark, not from a form list");

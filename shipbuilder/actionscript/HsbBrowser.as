@@ -25,7 +25,10 @@ package
    // Author: Moragar. Last modified: 2026-12-04.
    public class HsbBrowser extends HsbBox
    {
-      private static const KNOWN_MAKERS:Array = [["Nova Galactic","Nova Galactic"],["Taiyo Astroneering","Taiyo Astroneering"],["Taiyo","Taiyo Astroneering"],["Stroud-Eklund","Stroud-Eklund"],["Stroud","Stroud-Eklund"],["HopeTech","HopeTech"],["Deimos","Deimos"],["Amun Dunn","Amun Dunn"],["Slayton Aerospace","Slayton Aerospace"],["White Dwarf","White Dwarf"],["Protectorate Systems","Protectorate Systems"],["Light Scan","Light Scan"]];
+      // Leading brand on the part name, used only after the keyword read and a bracketed
+      // tab are both empty. The display names match the logo map. This is not a table
+      // from a model name to a maker.
+      private static const KNOWN_MAKERS:Array = [["Nova Galactic","Nova Galactic"],["Taiyo Astroneering","Taiyo Astroneering"],["Taiyo","Taiyo Astroneering"],["Stroud-Eklund","Stroud-Eklund"],["Stroud","Stroud-Eklund"],["HopeTech","HopeTech"],["Deimos","Deimos"],["Ballistic Solutions","Ballistic Solutions"],["Amun Dunn","Amun Dunn"],["Slayton Aerospace","Slayton Aerospace"],["White Dwarf","White Dwarf"],["Protectorate Systems","Protectorate Systems"],["Light Scythe","Light Scythe"]];
       private static const DWELL_FRAMES:int = 5;
       // Mockup 1: the controls sit 16 in from the card edge, the list rows only 10.
       private static const LIST_PAD:Number = 10;
@@ -257,7 +260,8 @@ package
             {
                var name:String = String(e.text);
                // Search and pills match on the cleaned name. The list's raw text can be a $ key
-               // or carry markup. The maker comes from the form id, not from this name.
+               // or carry markup. The keyword read uses the form id. A leading brand on
+               // this name is only the fallback when that read and the tab bracket are empty.
                built.push({"id":String(e.uFormID),"name":name,"key":this.cleanText(name).toLowerCase(),"raw":e,"stat1":Number(e.iStat1),"variants":int(e.iVariants),"disabled":Boolean(e.bDisabled),"order":i});
             }
             i++;

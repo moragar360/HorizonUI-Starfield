@@ -113,6 +113,8 @@ std::string g_index;
 std::unordered_map<std::uint32_t, std::string> g_makerCache;
 // One keyword dump per visit, so the next open shows which read found them.
 std::atomic<int> g_kwProbed{ 0 };
+// One component dump per visit. Probe=0 does not write it. Cleared with the index.
+std::atomic<int> g_compProbed{ 0 };
 
 // The movie generation that speaks protocol 0.2 (hsbFeed, hsbFiles, STATE, HOT, SET).
 constexpr int kMovieGen = 2;
@@ -1135,6 +1137,7 @@ void DropIndex()
 	g_indexPending.store(false);
 	g_makerCache.clear();
 	g_kwProbed.store(0);
+	g_compProbed.store(0);
 }
 
 void ClearIndex()
@@ -1170,6 +1173,9 @@ static_assert(sizeof(RE::BGSNavmeshableObject) == 0x8);
 static_assert(sizeof(RE::BGSEditorID) == 0x10);
 static_assert(offsetof(RE::BGSGenericBaseForm, formEditorID) == sizeof(RE::TESBoundObject) + sizeof(RE::BGSNavmeshableObject));
 static_assert(offsetof(RE::BGSGenericBaseForm, formEditorID) == 0xF0);
+// The template header comment puts this array at 0x40. That repeats a stale base.
+// TESForm is 0x38 and BGSEditorID is 0x10, so the compiled member is 0x48.
+static_assert(offsetof(RE::BGSGenericBaseFormTemplate, components) == 0x48);
 
 // via, when set: v the virtual returned text, m the embedded editor-id field did, - neither.
 // Keyword evidence: BGSKeyword::formEditorID is the field HasKeywordString compares
@@ -1410,16 +1416,29 @@ const RE::BSFixedString* EngineKeywordKey()
 	return held;
 }
 
-// Purpose: find the keyword component for one form.
-// Inputs: the form and the registry key. Outputs: the component, or null.
+// Purpose: the component registry lookup this tree demonstrates.
+// Inputs: the form and that component's own type string. Outputs: the component
+//    object, or null. The only caller in CommonLibSF is the quality-upgrade
+//    lookup, and it passes 6 with the component's own string. Nothing in the
+//    headers shows a different slot number, so 6 stays. A copied string can miss
+//    a registry that compares the string object, so callers pass the game's string.
 // Dependencies: FormComponentLookup::GetForForm (CommonLibSF id 47393). Read only.
-RE::BGSKeywordForm* LookupKeywordComponent(const RE::TESForm* form, const RE::BSFixedString* key)
+void* LookupComponent(const RE::TESForm* form, const RE::BSFixedString* key)
 {
+	if (!form || !key || RE::ID::FormComponentLookup::GetForForm.offset() == 0) return nullptr;
 	using func_t = void (*)(const RE::TESForm*, void**, std::uint32_t, const RE::BSFixedString*);
 	REL::Relocation<func_t> func{ RE::ID::FormComponentLookup::GetForForm };
 	void* out[2]{};
 	func(form, out, 6, key);
-	return static_cast<RE::BGSKeywordForm*>(out[0]);
+	return out[0];
+}
+
+// Purpose: find the keyword component for one form.
+// Inputs: the form and the registry key. Outputs: the component, or null.
+// Dependencies: LookupComponent. Read only.
+RE::BGSKeywordForm* LookupKeywordComponent(const RE::TESForm* form, const RE::BSFixedString* key)
+{
+	return static_cast<RE::BGSKeywordForm*>(LookupComponent(form, key));
 }
 
 // Purpose: copy keyword pointers out of one component.
@@ -1556,8 +1575,9 @@ RE::TESForm* TemplateOf(RE::TESForm* form)
 	return tmpl;
 }
 
-// path: 0 none, 1 the component registry, 2 a pointer on the module, 3 its template.
-// ptr: the registry returned an object. count: keywords copied, or -1 on a fault.
+// path: 0 none, 1 the component registry, 2 a pointer on the module, 3 its template
+// object, 4 the type string stored on the template, 5 the recipe's filter keywords.
+// ptr: a keyword component object was returned. count: keywords copied, or -1 on a fault.
 struct ModuleKeywords
 {
 	int path;
@@ -1566,13 +1586,71 @@ struct ModuleKeywords
 	RE::BGSKeyword* kw[8];
 };
 
-// Purpose: the keywords on one module.
+// Purpose: look up the keyword component with the type string the template stores.
+// Inputs: the form that owns the component, and its generic-base template. The
+//    template's components array is BSTArray<BSFixedString>, the game's list of
+//    component type names. GetForForm is passed the array element itself, with
+//    the same 6 the quality-upgrade lookup uses. Outputs: copied keywords, 0 when
+//    the list has no keyword name or the lookup returns nothing, or -1 on a fault.
+//    A fault is not treated as a named miss by the caller. Dependencies:
+//    LookupKeywordComponent. Read only.
+int KeywordsFromTemplateList(RE::TESForm* owner, RE::BGSGenericBaseFormTemplate* tmpl, RE::BGSKeyword** dest, int cap)
+{
+	if (!owner || !tmpl || !dest || cap <= 0) return 0;
+	int copied = 0;
+	__try {
+		const auto n = tmpl->components.size();
+		if (n == 0 || n > 32 || tmpl->components.data() == nullptr) return 0;
+		for (std::uint32_t i = 0; i < n; ++i) {
+			const RE::BSFixedString* key = &tmpl->components[i];
+			const char* text = key->c_str();
+			if (!text || !SameText(text, kKeywordComponent)) continue;
+			auto* component = LookupKeywordComponent(owner, key);
+			if (!component) continue;
+			copied = CopyKeywordPointers(component, dest, cap);
+			if (copied > 0) return copied;
+		}
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		return -1;
+	}
+	return copied;
+}
+
+// Purpose: copy recipe-filter keywords off a constructible object.
+// Inputs: the recipe and a pointer buffer. Outputs: how many keyword forms were
+//    copied, 0 when the list is empty, or -1 when the read faults or a pointer
+//    is not a keyword. More than 64 is not trusted. These are the category
+//    filters the recipe stores; a manufacturer keyword is kept only when its
+//    editor id says so. Dependencies: none. Read only.
+int CopyRecipeFilters(RE::BGSConstructibleObject* recipe, RE::BGSKeyword** dest, int cap)
+{
+	if (!recipe || !dest || cap <= 0) return 0;
+	int copied = 0;
+	__try {
+		const auto n = recipe->recipeFilters.size();
+		if (n == 0) return 0;
+		if (n > 64) return -1;
+		const int limit = n > static_cast<std::size_t>(cap) ? cap : static_cast<int>(n);
+		for (int i = 0; i < limit; ++i) {
+			auto* keyword = recipe->recipeFilters[static_cast<std::size_t>(i)];
+			if (!keyword) continue;
+			if (keyword->GetFormType() != RE::FormType::kKYWD) return -1;
+			dest[copied++] = keyword;
+		}
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		return -1;
+	}
+	return copied;
+}
+
+// Purpose: the keywords on one generic base form.
 // Inputs: the form and a local registry key used when the engine key is missing.
 // Outputs: ModuleKeywords. A generic base form does not inherit BGSKeywordForm,
-//    so As<BGSKeywordForm> is not a possible cast. The registry is tried first.
-//    When it returns no keywords, the module and then its template are walked.
-// Dependencies: LookupKeywordComponent, ScanObjectKeywords. Read only.
-ModuleKeywords ReadModuleKeywords(RE::TESForm* form, const RE::BSFixedString* localKey)
+//    so As<BGSKeywordForm> is not a possible cast. The registry is tried first,
+//    then the type string stored on the template, then a pointer walk.
+// Dependencies: LookupKeywordComponent, KeywordsFromTemplateList, ScanObjectKeywords.
+//    Read only.
+ModuleKeywords ReadGenericKeywords(RE::TESForm* form, const RE::BSFixedString* localKey)
 {
 	ModuleKeywords out{};
 	if (!form || form->GetFormType() != RE::FormType::kGBFM) return out;
@@ -1596,6 +1674,30 @@ ModuleKeywords ReadModuleKeywords(RE::TESForm* form, const RE::BSFixedString* lo
 		}
 		if (copied < 0) out.count = -1;
 	}
+	if (auto* tmpl = TemplateOf(form)) {
+		auto* listed = static_cast<RE::BGSGenericBaseFormTemplate*>(tmpl);
+		const int onModule = KeywordsFromTemplateList(form, listed, out.kw, 8);
+		if (onModule > 0) {
+			out.path = 4;
+			out.ptr = 1;
+			out.count = onModule;
+			return out;
+		}
+		const int onTemplate = KeywordsFromTemplateList(tmpl, listed, out.kw, 8);
+		if (onTemplate > 0) {
+			out.path = 4;
+			out.ptr = 1;
+			out.count = onTemplate;
+			return out;
+		}
+		const int scannedTemplate = ScanObjectKeywords(tmpl, static_cast<int>(sizeof(RE::BGSGenericBaseFormTemplate)), out.kw, 8);
+		if (scannedTemplate > 0) {
+			out.path = 3;
+			out.ptr = 1;
+			out.count = scannedTemplate;
+			return out;
+		}
+	}
 	const int scanned = ScanObjectKeywords(form, static_cast<int>(sizeof(RE::BGSGenericBaseForm)), out.kw, 8);
 	if (scanned > 0) {
 		out.path = 2;
@@ -1603,16 +1705,41 @@ ModuleKeywords ReadModuleKeywords(RE::TESForm* form, const RE::BSFixedString* lo
 		out.count = scanned;
 		return out;
 	}
-	if (auto* tmpl = TemplateOf(form)) {
-		const int onTemplate = ScanObjectKeywords(tmpl, static_cast<int>(sizeof(RE::BGSGenericBaseFormTemplate)), out.kw, 8);
-		if (onTemplate > 0) {
-			out.path = 3;
-			out.ptr = 1;
-			out.count = onTemplate;
-			return out;
-		}
-	}
 	return out;
+}
+
+// Purpose: the keywords for one part-list form.
+// Inputs: the form and a local registry key. A constructible object is not skipped:
+//    its created object is the module, and its recipe filters are keywords. A
+//    generic base form is read directly. Any other type has no keyword list here.
+// Outputs: ModuleKeywords. Dependencies: ReadGenericKeywords, CopyRecipeFilters.
+//    Read only.
+ModuleKeywords ReadModuleKeywords(RE::TESForm* form, const RE::BSFixedString* localKey)
+{
+	ModuleKeywords out{};
+	if (!form) return out;
+	if (form->GetFormType() == RE::FormType::kCOBJ) {
+		auto* recipe = form->As<RE::BGSConstructibleObject>();
+		if (!recipe) return out;
+		RE::TESForm* created = nullptr;
+		__try {
+			created = recipe->createdObject;
+		} __except (EXCEPTION_EXECUTE_HANDLER) {
+			created = nullptr;
+		}
+		if (created && created != form && created->GetFormType() == RE::FormType::kGBFM) {
+			out = ReadGenericKeywords(created, localKey);
+			if (out.count > 0) return out;
+		}
+		const int filters = CopyRecipeFilters(recipe, out.kw, 8);
+		if (filters > 0) {
+			out.path = 5;
+			out.ptr = 1;
+			out.count = filters;
+		}
+		return out;
+	}
+	return ReadGenericKeywords(form, localKey);
 }
 
 // Purpose: the maker named by keywords already read from one module.
@@ -2084,6 +2211,353 @@ void CopyProbeId(char* dest, int cap, RE::BGSKeyword* keyword)
 	if (!dest[0]) CopySampleMaker(dest, static_cast<std::size_t>(cap), "-");
 }
 
+// A short printable copy. The source is read by the caller inside __try.
+void CopyVisible(char* dest, int cap, const char* src)
+{
+	if (!dest || cap <= 0) return;
+	int n = 0;
+	if (src) {
+		for (; src[n] && n + 1 < cap && n < 40; ++n) {
+			const unsigned char c = static_cast<unsigned char>(src[n]);
+			if (c < 32 || c > 126) break;
+			dest[n] = static_cast<char>(c);
+		}
+	}
+	dest[n] = '\0';
+}
+
+// RTTI name from an x64 complete-object locator, or empty when the locator is absent.
+// The vtable RVA is the address relative to the game image. Read only.
+void NoteRtti(void* obj, char* name, int nameCap, unsigned* rva)
+{
+	if (name && nameCap > 0) name[0] = '\0';
+	if (rva) *rva = 0;
+	if (!obj) return;
+	__try {
+		const auto vt = *reinterpret_cast<std::uintptr_t*>(obj);
+		const auto base = reinterpret_cast<std::uintptr_t>(GetModuleHandleW(nullptr));
+		if (rva && vt > base && vt - base < 0x8000000u) *rva = static_cast<unsigned>(vt - base);
+		if (!name || nameCap <= 0 || !LooksLikeCode(vt)) return;
+		const auto col = *reinterpret_cast<std::uintptr_t*>(vt - sizeof(void*));
+		if (!col) return;
+		const auto signature = *reinterpret_cast<const std::uint32_t*>(col);
+		if (signature != 1) return;
+		const auto tdRva = *reinterpret_cast<const std::uint32_t*>(col + 12);
+		const char* raw = reinterpret_cast<const char*>(base + tdRva + 0x10);
+		if (raw[0] == '.' && raw[1] == '?' && raw[2] == 'A' && raw[3] == 'V') raw += 4;
+		int n = 0;
+		for (; raw[n] && raw[n] != '@' && n + 1 < nameCap && n < 31; ++n) {
+			const unsigned char c = static_cast<unsigned char>(raw[n]);
+			if (c < 32 || c > 126) break;
+			name[n] = static_cast<char>(c);
+		}
+		name[n] = '\0';
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		if (name && nameCap > 0) name[0] = '\0';
+	}
+}
+
+struct ProbeKw
+{
+	unsigned id;
+	char editor[40];
+};
+
+struct ProbeComp
+{
+	unsigned rva;
+	int present;
+	int kwCount;
+	char rtti[32];
+	char typeName[40];
+	ProbeKw kw[3];
+};
+
+struct ProbeForm
+{
+	unsigned id;
+	unsigned type;
+	unsigned templateId;
+	unsigned createdId;
+	unsigned createdType;
+	unsigned omodId;
+	int comps;
+	int path;
+	int ptr;
+	int n;
+	int fault;
+	int shown;
+	ProbeComp comp[8];
+	ProbeComp inlineComp;
+	int filterCount;
+	ProbeKw filters[3];
+};
+
+constexpr int kProbeSamples = 3;
+constexpr int kProbeComps = 8;
+
+void NoteKeywordBits(RE::BGSKeyword* const* keywords, int count, ProbeKw* dest, int cap)
+{
+	if (!dest || cap <= 0) return;
+	const int limit = count < cap ? count : cap;
+	for (int i = 0; i < limit; ++i) {
+		dest[i].id = 0;
+		dest[i].editor[0] = '\0';
+		if (!keywords || !keywords[i]) continue;
+		__try {
+			dest[i].id = keywords[i]->GetFormID();
+			const char* text = keywords[i]->GetFormEditorID();
+			if (!text || !text[0]) text = keywords[i]->formEditorID.c_str();
+			CopyVisible(dest[i].editor, static_cast<int>(sizeof(dest[i].editor)), text);
+		} __except (EXCEPTION_EXECUTE_HANDLER) {
+			dest[i].editor[0] = '\0';
+		}
+	}
+}
+
+// One component object: vtable RVA, RTTI name, component-type string, and the
+// first keywords when the object is a keyword form. A fault leaves the slot empty.
+void NoteComponentObject(void* obj, ProbeComp* bit)
+{
+	if (!obj || !bit) return;
+	bit->present = 1;
+	NoteRtti(obj, bit->rtti, static_cast<int>(sizeof(bit->rtti)), &bit->rva);
+	__try {
+		using getter_t = const RE::BSFixedString& (*)(const void*);
+		auto* slots = *reinterpret_cast<getter_t**>(obj);
+		if (slots && LooksLikeCode(reinterpret_cast<std::uintptr_t>(slots[1]))) {
+			const char* text = slots[1](obj).c_str();
+			CopyVisible(bit->typeName, static_cast<int>(sizeof(bit->typeName)), text);
+		}
+		const auto primary = RE::BGSKeywordForm::VTABLE[0].address();
+		const auto vt = *reinterpret_cast<std::uintptr_t*>(obj);
+		if (vt == primary || SameText(bit->typeName, kKeywordComponent)) {
+			RE::BGSKeyword* keywords[3]{};
+			bit->kwCount = CopyKeywordPointers(static_cast<RE::BGSKeywordForm*>(obj), keywords, 3);
+			if (bit->kwCount > 0) NoteKeywordBits(keywords, bit->kwCount < 3 ? bit->kwCount : 3, bit->kw, 3);
+		}
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		bit->kwCount = -1;
+	}
+}
+
+// The template's component-name array, then one registry lookup per name.
+// comps is the array size, -1 when that read faults, and -2 when this form
+// type has no such array. At most 8 names are described.
+void ListTemplateComponents(RE::TESForm* owner, RE::BGSGenericBaseFormTemplate* tmpl, ProbeForm* bit)
+{
+	if (!owner || !tmpl || !bit) return;
+	const auto n = tmpl->components.size();
+	if (n > 32 || (n > 0 && tmpl->components.data() == nullptr)) {
+		bit->comps = -1;
+		bit->fault = 1;
+		return;
+	}
+	bit->comps = static_cast<int>(n);
+	const int limit = n > static_cast<std::uint32_t>(kProbeComps) ? kProbeComps : static_cast<int>(n);
+	bit->shown = limit;
+	for (int i = 0; i < limit; ++i) {
+		const RE::BSFixedString* key = &tmpl->components[static_cast<std::uint32_t>(i)];
+		CopyVisible(bit->comp[i].typeName, static_cast<int>(sizeof(bit->comp[i].typeName)), key->c_str());
+		void* obj = LookupComponent(owner, key);
+		if (obj) NoteComponentObject(obj, &bit->comp[i]);
+	}
+}
+
+// The inline mod-template component on a bound object, and one object mod when
+// a pointer in its item list has the object-mod vtable. Read only.
+void NoteInlineTemplate(RE::TESForm* form, ProbeForm* bit)
+{
+	if (!form || !bit || form->GetFormType() != RE::FormType::kGBFM) return;
+	auto* bound = static_cast<RE::TESBoundObject*>(form);
+	__try {
+	NoteComponentObject(&bound->templateItems, &bit->inlineComp);
+	const auto want = RE::BGSMod::Attachment::Mod::VTABLE[0].address();
+	if (!want) return;
+	const auto n = bound->templateItems.items.size();
+	if (n == 0 || n > 16 || bound->templateItems.items.data() == nullptr) return;
+	for (std::uint32_t i = 0; i < n && bit->omodId == 0; ++i) {
+		auto* item = bound->templateItems.items[i];
+		if (!item) continue;
+		auto* raw = reinterpret_cast<unsigned char*>(item);
+		for (int off = 0; off + static_cast<int>(sizeof(void*)) <= 0x40; off += 8) {
+			void* pointed = *reinterpret_cast<void**>(raw + off);
+			if (!pointed) continue;
+			const auto vt = *reinterpret_cast<std::uintptr_t*>(pointed);
+			if (vt != want) continue;
+			auto* mod = static_cast<RE::TESForm*>(pointed);
+			if (mod->GetFormType() != RE::FormType::kOMOD) continue;
+			bit->omodId = mod->GetFormID();
+			break;
+		}
+	}
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+	}
+}
+
+void FillProbeForm(RE::TESForm* form, ProbeForm* bit)
+{
+	if (!form || !bit) return;
+	__try {
+		bit->id = form->GetFormID();
+		bit->type = static_cast<unsigned>(form->GetFormType());
+		if (bit->type == static_cast<unsigned>(RE::FormType::kGBFM)) {
+			auto* part = form->As<RE::BGSGenericBaseForm>();
+			auto* tmpl = part ? part->genericBaseFormTemplate : nullptr;
+			if (tmpl && tmpl->GetFormType() == RE::FormType::kGBFT) {
+				bit->templateId = tmpl->GetFormID();
+				ListTemplateComponents(form, static_cast<RE::BGSGenericBaseFormTemplate*>(tmpl), bit);
+			} else {
+				bit->comps = -2;
+			}
+			NoteInlineTemplate(form, bit);
+		} else if (bit->type == static_cast<unsigned>(RE::FormType::kGBFT)) {
+			ListTemplateComponents(form, static_cast<RE::BGSGenericBaseFormTemplate*>(form), bit);
+		} else if (bit->type == static_cast<unsigned>(RE::FormType::kCOBJ)) {
+			auto* recipe = form->As<RE::BGSConstructibleObject>();
+			if (recipe) {
+				auto* created = recipe->createdObject;
+				if (created) {
+					bit->createdId = created->GetFormID();
+					bit->createdType = static_cast<unsigned>(created->GetFormType());
+				}
+				RE::BGSKeyword* filters[3]{};
+				bit->filterCount = CopyRecipeFilters(recipe, filters, 3);
+				if (bit->filterCount > 0) NoteKeywordBits(filters, bit->filterCount < 3 ? bit->filterCount : 3, bit->filters, 3);
+			}
+			bit->comps = -2;
+		} else {
+			bit->comps = -2;
+		}
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		bit->fault = 1;
+		if (bit->comps == 0) bit->comps = -1;
+	}
+}
+
+void AppendKw(char* dest, int cap, const ProbeKw& kw)
+{
+	char piece[64];
+	snprintf(piece, sizeof(piece), "%08X:%s", kw.id, kw.editor[0] ? kw.editor : "-");
+	const int have = static_cast<int>(std::char_traits<char>::length(dest));
+	if (have + 1 >= cap) return;
+	if (have > 0) {
+		dest[have] = ',';
+		dest[have + 1] = '\0';
+	}
+	const int at = static_cast<int>(std::char_traits<char>::length(dest));
+	snprintf(dest + at, static_cast<std::size_t>(cap - at), "%s", piece);
+}
+
+void EmitProbeForm(const char* via, const ProbeForm& bit, const ModuleKeywords& read)
+{
+	char first[48] = {};
+	char second[48] = {};
+	char third[48] = {};
+	CopyProbeId(first, sizeof(first), read.count > 0 ? read.kw[0] : nullptr);
+	CopyProbeId(second, sizeof(second), read.count > 1 ? read.kw[1] : nullptr);
+	CopyProbeId(third, sizeof(third), read.count > 2 ? read.kw[2] : nullptr);
+	char line[480];
+	snprintf(line, sizeof(line),
+		"compdump id=%u via=%s type=%u slot=6 comps=%d path=%d ptr=%d n=%d fault=%d tmpl=%u created=%u createdType=%u omod=%u a=%s b=%s c=%s",
+		bit.id, via ? via : "form", bit.type, bit.comps, read.path, read.ptr, read.count, bit.fault,
+		bit.templateId, bit.createdId, bit.createdType, bit.omodId,
+		first[0] ? first : "-", second[0] ? second : "-", third[0] ? third : "-");
+	Fact("index", line);
+	for (int i = 0; i < bit.shown && i < kProbeComps; ++i) {
+		const ProbeComp& comp = bit.comp[i];
+		char kws[160] = {};
+		if (comp.kwCount > 0) {
+			const int limit = comp.kwCount < 3 ? comp.kwCount : 3;
+			for (int k = 0; k < limit; ++k) AppendKw(kws, static_cast<int>(sizeof(kws)), comp.kw[k]);
+		}
+		snprintf(line, sizeof(line),
+			"compdump id=%u via=%s i=%d name=%s rva=%X rtti=%s present=%d kw=%d kws=%s",
+			bit.id, via ? via : "form", i, comp.typeName[0] ? comp.typeName : "-", comp.rva,
+			comp.rtti[0] ? comp.rtti : "-", comp.present, comp.kwCount, kws[0] ? kws : "-");
+		Fact("index", line);
+	}
+	if (bit.inlineComp.present) {
+		snprintf(line, sizeof(line),
+			"compdump id=%u via=%s i=inline name=%s rva=%X rtti=%s present=1 kw=%d",
+			bit.id, via ? via : "form", bit.inlineComp.typeName[0] ? bit.inlineComp.typeName : "-",
+			bit.inlineComp.rva, bit.inlineComp.rtti[0] ? bit.inlineComp.rtti : "-", bit.inlineComp.kwCount);
+		Fact("index", line);
+	}
+	if (bit.filterCount != 0) {
+		char kws[160] = {};
+		if (bit.filterCount > 0) {
+			const int limit = bit.filterCount < 3 ? bit.filterCount : 3;
+			for (int k = 0; k < limit; ++k) AppendKw(kws, static_cast<int>(sizeof(kws)), bit.filters[k]);
+		}
+		snprintf(line, sizeof(line), "compdump id=%u via=%s filters=%d kws=%s",
+			bit.id, via ? via : "form", bit.filterCount, kws[0] ? kws : "-");
+		Fact("index", line);
+	}
+}
+
+// Purpose: one Probe=1 dump of the first part list, at most three forms.
+// Inputs: the ids the list already asked for. Outputs: compdump lines. Each form
+//    logs its type, the template component-name count, and each name's registry
+//    result (vtable RVA or RTTI, the component-type string, and the first keywords).
+//    The template, the recipe's created object, and one object mod are dumped the
+//    same way when the form reaches them. Probe=0 returns before any read.
+//    Dependencies: FillProbeForm and ReadModuleKeywords. Read only. Once per visit.
+void ProbeListedForms(const std::vector<std::uint32_t>& ids, const RE::BSFixedString* key)
+{
+	if (!g_probeDebug.load()) return;
+	if (g_compProbed.exchange(1) != 0) return;
+	const int samples = static_cast<int>(ids.size()) < kProbeSamples ? static_cast<int>(ids.size()) : kProbeSamples;
+	for (int i = 0; i < samples; ++i) {
+		const FormRead read = ReadForm(ids[static_cast<std::size_t>(i)]);
+		ProbeForm bit{};
+		bit.id = ids[static_cast<std::size_t>(i)];
+		bit.comps = -2;
+		if (read.fault || !read.form) {
+			bit.fault = 1;
+			ModuleKeywords none{};
+			EmitProbeForm("form", bit, none);
+			continue;
+		}
+		FillProbeForm(read.form, &bit);
+		const ModuleKeywords keywords = ReadModuleKeywords(read.form, key);
+		EmitProbeForm("form", bit, keywords);
+		if (bit.templateId != 0) {
+			const FormRead tmpl = ReadForm(bit.templateId);
+			if (tmpl.form) {
+				ProbeForm child{};
+				FillProbeForm(tmpl.form, &child);
+				EmitProbeForm("template", child, ReadModuleKeywords(tmpl.form, key));
+			}
+		}
+		if (bit.createdId != 0) {
+			const FormRead created = ReadForm(bit.createdId);
+			if (created.form) {
+				ProbeForm child{};
+				FillProbeForm(created.form, &child);
+				const ModuleKeywords createdRead = ReadModuleKeywords(created.form, key);
+				EmitProbeForm("created", child, createdRead);
+				if (child.templateId != 0) {
+					const FormRead tmpl = ReadForm(child.templateId);
+					if (tmpl.form) {
+						ProbeForm grand{};
+						FillProbeForm(tmpl.form, &grand);
+						EmitProbeForm("template", grand, ReadModuleKeywords(tmpl.form, key));
+					}
+				}
+			}
+		}
+		if (bit.omodId != 0) {
+			const FormRead omod = ReadForm(bit.omodId);
+			if (omod.form) {
+				ProbeForm child{};
+				FillProbeForm(omod.form, &child);
+				EmitProbeForm("omod", child, ReadModuleKeywords(omod.form, key));
+			}
+		}
+	}
+}
+
 // Purpose: name the modules whose form ids the part list already has.
 // Inputs: decimal form ids, one per line, from the movie. At most 512 ids, and
 //    only digits. Every list arrival calls this, including a later tab and a
@@ -2122,6 +2596,7 @@ std::string ResolveMakers(const std::string& body)
 	if (ids.empty()) return {};
 
 	RE::BSFixedString keywordKey(kKeywordComponent);
+	ProbeListedForms(ids, &keywordKey);
 	std::string reply;
 	reply.reserve(ids.size() * 24);
 	int found = 0;
@@ -2168,7 +2643,7 @@ std::string ResolveMakers(const std::string& body)
 					CopyProbeId(third, sizeof(third), keywords.count > 2 ? keywords.kw[2] : nullptr);
 					char probe[220];
 					snprintf(probe, sizeof(probe), "kwprobe path=%d ptr=%d n=%d a=%s b=%s c=%s",
-						keywords.path, keywords.ptr, keywords.count < 0 ? 0 : keywords.count,
+						keywords.path, keywords.ptr, keywords.count,
 						first[0] ? first : "-", second[0] ? second : "-", third[0] ? third : "-");
 					Fact("index", probe);
 				}
