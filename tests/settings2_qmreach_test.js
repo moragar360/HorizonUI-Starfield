@@ -344,7 +344,7 @@ expect(host.hzTgRingShow("list") === 2 && host.hzTgRingShow("prompt") === 0, "Co
 
 expect(/TargetAnchor value 2 is Line End/.test(ver) && /ObjectRingColor 0 is vanilla/.test(ver) && !/no new INI keys/.test(ver),
 	"the version header lists TargetAnchor=2 and ObjectRingColor and does not say there are no new INI keys");
-expect(/schema stays 0\.43\.5\.0/.test(ver) && /0\.44\.0\.0/.test(ver), "the schema stays 0.43.5.0 and the file version stays 0.44.0.0");
+expect(/schema stays 0\.43\.5\.0/.test(ver) && /#define HZ_FILE_VERSION_STR "0\.44\.1\.0"/.test(ver), "the schema stays 0.43.5.0 and the file version is 0.44.1.0");
 expect(/same well/.test(plan) && /No HUD tick work/.test(plan) && /six across/.test(plan),
 	"section 13 records the shared well, the in-row scroll, the 8-across fit, and that none of it is a HUD tick");
 expect(/middle of its left side/.test(plan) && /ContainerLineAnchor/.test(plan) && /no new poll/.test(plan) && /Only Line End uses that point/.test(plan) && /leader line is hidden/.test(plan),

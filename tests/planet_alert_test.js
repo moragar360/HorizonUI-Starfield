@@ -36,7 +36,7 @@ function pin(snippet, msg) {
 }
 
 pin('private static const HZ_VERSION:String = "0.43.5.0";', "schema version is 0.43.5.0 (0.43.5 adds [Scanner] ScanReach) (= HZF::kVersion)");
-pin('private static const HZ_BUILD:String = "0.44.0.0";', "HUD build id is 0.44.0.0");
+pin('private static const HZ_BUILD:String = "0.44.1.0";', "HUD build id is 0.44.1.0");
 pin('this.hzPpLocL.text = this.hzL("hud.hud_label.local_game","LOCAL/GAME");', "planet local row label is always LOCAL/GAME");
 pin("tf.text = this.hzFmtLocGame(uh,um,true);", "GAME Local/Game value honors ClockFormat");
 pin("tf.text = this.hzFmtLocGame(H,M,false);", "LOCAL Local/Game value honors ClockFormat");
@@ -593,7 +593,7 @@ for (let i = 0; i < scopeFiles.length; i++) {
 	const loneCr = stripped.includes("\r");
 	if (wantCrlf) expect(hasCrlf && !loneLf && !loneCr, rel + " stays CRLF");
 	else expect((!hasCrlf && !loneCr && loneLf) || (hasCrlf && !loneLf && !loneCr), rel + " stays LF or a CRLF checkout");
-	expect(body.indexOf('private static const HZP_BUILD:String = "0.44.0.0";') >= 0, rel + " build is 0.44.0.0");
+	expect(body.indexOf('private static const HZP_BUILD:String = "0.44.1.0";') >= 0, rel + " build is 0.44.1.0");
 	expect(body.indexOf("private static const HZP_KEX:Number = 16;") >= 0, rel + " key cap adds 16");
 	expect(body.indexOf("ktw = this.hzpKeyW(kt,HZP_KEX);") >= 0, rel + " only the key field gets that extra");
 	expect(body.indexOf("var w:Number = this.hzpKeyW(t);") >= 0, rel + " the label slot does not get the key extra");
@@ -1585,8 +1585,9 @@ function hzPillLayout(namePx, btnPx) {
 	let w = nameX + nameRoom + gapUse + fitBw + padR;
 	if (w > pillMax) {
 		let room = pillMax - nameX - padR - gapUse - fitBw;
-		if (room < 36) room = 36;
+		if (room < 180) room = 180;
 		if (nameRoom > room) nameRoom = room;
+		if (nameRoom > nameWant) nameRoom = nameWant;
 		w = nameX + nameRoom + gapUse + fitBw + padR;
 	}
 	if (w < 196) w = 196;
@@ -1666,14 +1667,14 @@ expect("VASCO\r\n".replace(/\r\n/g, "\n").indexOf("VASCO\n") === 0, "a CRLF sour
 			const who = verbNames[i] + " + " + verbNames[j];
 			expect(lay.verbsCut === false && lay.fitBw === row, who + " keeps both verbs whole");
 			expect(lay.btnX >= lay.nameX + lay.nameRoom, who + " keeps the verbs clear of the name");
-			expect(lay.w <= 640 || lay.nameRoom <= 36, who + " grows only until the name is at its floor");
+			expect(lay.nameRoom >= 180, who + " keeps the name at least 180 px wide");
 		}
 	}
 	const workbench = hzPillLayout(280, hzTwoVerbs("Use", "Recycle"));
 	expect(workbench.fitBw === hzTwoVerbs("Use", "Recycle") && workbench.ellipsis === true, "a long workbench name shortens and Use plus Recycle stay whole");
 	expect(workbench.w > 520 && workbench.w <= 640, "Use plus Recycle on a long name grows the pill within 640");
 	const crowded = hzPillLayout(360, 450);
-	expect(crowded.fitBw === 450 && crowded.verbsCut === false && crowded.ellipsis === true && crowded.nameRoom < 224, "past 640 only the name shortens");
+	expect(crowded.fitBw === 450 && crowded.verbsCut === false && crowded.ellipsis === true && crowded.nameRoom === 180 && crowded.w > 640, "past 640 the name stays 180 px and the pill grows so the verb stays whole");
 }
 expect(src.indexOf("this.hzTxtTop(this.hz26RegenT,this.hzVitalsBars == 1 ? 6 : 9);") >= 0, "compact regen text uses the CO2 offset and full stays at 9");
 expect(src.indexOf("var merged:Boolean = this.hzCompact || this.hzVitalsBars == 1;") >= 0, "either COMPACT MODE or VitalsBars compact uses the merged strips");

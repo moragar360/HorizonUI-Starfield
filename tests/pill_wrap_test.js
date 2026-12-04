@@ -1,11 +1,11 @@
-// Compact name hover pill: a long name wraps to a second and third line (0.43.3.2). Run: node tests/pill_wrap_test.js
+// Compact name hover pill: a long name wraps to a second line, then an ellipsis. Run: node tests/pill_wrap_test.js
 // Runs the production hzT19PromptPill / hzT19WrapN / hzT19LineAdv (types stripped) on a small host with a fake
 // TextField (8 px per character, greedy word wrap) and checks:
 //  1. a name that fits stays one line, the pill keeps its height, no wrap state is set;
 //  2. a name that would be cut wraps to two lines at the same font size (never smaller), whole, with no "...";
 //     the pill grows by exactly one line and keeps the one-line corner radius;
-//  3. a name too long for two lines takes a third (batch e) and the pill grows by one more line; a name too long for
-//     three lines ends line three in "..." (never a fourth line);
+//  3. a name too long for two lines ends line two in "..." (never a third line) and stays at least 180 px wide;
+//     the same name is not measured again;
 //  4. the layout runs only on the content edge: hzT19PromptPill is called only from hzT19Content, which is called
 //     only behind the content-signature change; no timer, listener, frame term or tree search in the new code;
 //     hzT19Content clears the wrap state for every other card kind.
@@ -69,11 +69,13 @@ function mkTf() {
 }
 function host() {
 	const h = {
-		HZ_ACCENT: 0x3FD0E0, HZ_RED: 0xFF5B5B, HZ_T19_NMLINES: Number((/HZ_T19_NMLINES:int = (\d+);/.exec(as) || [])[1]), hzTextScale: 1, panels: [], fmts: 0,
+		HZ_ACCENT: 0x3FD0E0, HZ_RED: 0xFF5B5B, HZ_T19_NMLINES: Number((/HZ_T19_NMLINES:int = (\d+);/.exec(as) || [])[1]),
+		HZ_T19_NAME_MIN: Number((/HZ_T19_NAME_MIN:int = (\d+);/.exec(as) || [])[1]),
+		hzTextScale: 1, hzFontFace: 1, hzHeaderStyle: 0, twN: 0, panels: [], fmts: 0,
 		hzT19PillCap() { return 22; },
 		hzApplyFmt(o) { this.fmts++; o.tf.height = (o.fs + 4) * (o.lines > 1 ? o.lines : 1) + 6; },
 		hzUC(s) { return s; },
-		hzTW(tf) { return tf.text.length * CW; },
+		hzTW(tf) { this.twN++; return tf.text.length * CW; },
 		hzT19Buttons(g, a, aw, x, y) { return 120; },
 		hzPanel(g, W, H, r) { this.panels.push({ W, H, r }); },
 		hzT19Tile() {}, hzT19U() { return 1; }, hzSnapU(v) { return Math.round(v); },
@@ -100,23 +102,39 @@ expect(H1 === 52 && s.panel.H === 52 && s.panel.r === 26, "one-line pill height 
 // ---- 2. long name wraps whole at the same size ----
 const longName = "HUNTING STONEWALL TAILWHIP ALPHA";   // 32 chars = 256 px, past the 220 px name cap
 const L = pill(longName);
-expect(L.tf.wordWrap && L.tf.multiline && L.tf.numLines === 2 && L.o.lines === 3, "a name that would be cut wraps to two lines (the field allows three)");
+expect(L.tf.wordWrap && L.tf.multiline && L.tf.numLines === 2 && L.o.lines === 2, "a name that would be cut wraps to two lines");
 expect(L.tf.text === longName && L.tf.text.indexOf("...") < 0, "the wrapped name is whole (no ...)");
 expect(L.o.fs === 14 && L.o.size === 14, "same font size as one line (never shrunk)");
 expect(L.r.H === H1 + 19 && L.panel.H === H1 + 19, "the pill grows by exactly one line (" + L.r.H + " = " + H1 + " + 19)");
 expect(L.panel.r === 26, "the corner radius stays the one-line radius");
 expect(L.r.W === s.r.W || L.r.W > s.r.W, "the width rule is unchanged (name room capped as before)");
-// ---- 3. three lines, then ... ----
-const three = "HUNTING STONEWALKER STALKER ALPHA MALE OF THE NORTHERN RIDGE";   // like the in-game case: line two was cut with ...
+// ---- 3. two lines, then ... (never a third, never a one-character column) ----
+const three = "HUNTING STONEWALKER STALKER ALPHA MALE OF THE NORTHERN RIDGE";
 const T = pill(three);
-expect(T.tf.numLines === 3 && T.tf.text === three, "a name too long for two lines is whole on three lines (" + T.tf.text + ")");
-expect(T.r.H === H1 + 38 && T.panel.H === H1 + 38 && T.panel.r === 26, "the pill grows by exactly two lines, only because the name needs them");
-expect(T.o.fs === 14, "same font size on three lines");
+expect(T.tf.numLines === 2 && /\.\.\.$/.test(T.tf.text) && T.tf.text.length < three.length, "a name too long for two lines ends line two in ... (" + T.tf.text + ")");
+expect(T.r.H === H1 + 19 && T.panel.H === H1 + 19 && T.panel.r === 26, "the pill grows by one line and no more");
+expect(T.o.fs === 14, "same font size on two lines");
+expect(T.tf.width >= 180, "the name field stays at a readable width (" + T.tf.width + ")");
 const huge = "VERY LONG NAME OF A CONTAINER THAT GOES ON AND ON AND ON AND ON AND ON AND ON PAST THREE LINES OF TEXT";
 const X = pill(huge);
-expect(X.tf.numLines === 3 && /\.\.\.$/.test(X.tf.text) && X.tf.text.length < huge.length, "past three lines: line three ends in ... (" + X.tf.text + ")");
-expect(X.r.H === H1 + 38, "never more than two extra lines");
-expect(/private static const HZ_T19_NMLINES:int = 3;/.test(as), "the line cap is 3");
+expect(X.tf.numLines === 2 && /\.\.\.$/.test(X.tf.text) && X.tf.text.length < huge.length, "past two lines: line two ends in ... (" + X.tf.text + ")");
+expect(X.r.H === H1 + 19, "never a third line");
+expect(/private static const HZ_T19_NMLINES:int = 2;/.test(as), "the line cap is 2");
+expect(/HZ_T19_NAME_MIN:int = 180;/.test(as) && !/room < 36/.test(as), "the name is never squeezed to a 36 px column");
+{
+	const h = host();
+	const tf = mkTf();
+	const o = { tf, fs: 14, size: 14, lines: 1 };
+	h.hzT19PromptPill({}, { bStealing: false }, {}, o, tf, huge, true, 120);
+	const n1 = h.twN;
+	const metrics = tf.getLineMetrics;
+	let metricsN = 0;
+	tf.getLineMetrics = function () { metricsN++; return metrics.call(tf); };
+	h.hzT19PromptPill({}, { bStealing: false }, {}, o, tf, huge, true, 120);
+	expect(h.twN === n1 && metricsN === 0 && tf.numLines === 2, "the same name is not measured again");
+	h.hzT19PromptPill({}, { bStealing: false }, {}, o, tf, "IRON", true, 120);
+	expect(h.twN === n1 + 1, "a different name is measured once");
+}
 // ---- 4. edge only ----
 const pillSrc = codeOnly(fnText(as, "hzT19PromptPill").body) + codeOnly(fnText(as, "hzT19WrapN").body) + codeOnly(fnText(as, "hzT19LineAdv").body);
 expect(!/addEventListener|ENTER_FRAME|enterFrame|setInterval|setTimeout|new Timer|getTimer|hzFrameN|% \d|hzFindByName|getChildByName|getChildAt/.test(pillSrc), "no timer, listener, frame term or tree search in the pill layout");

@@ -5,8 +5,9 @@
 //   Papyrus / console player.IsWeaponOut (Creation Kit wiki; Starfield Community Patch issue 866):
 //     0 = holstered, 1 = fists only, 2 = a weapon in either hand. Spells do not count.
 //   A check of == 1 misses a drawn gun (that is the Community Patch dialog bug). The HUD card does not poll
-//   IsWeaponOut: Equipment "Weapon drawn only" follows a weapon reticle, so unarmed / fists (Papyrus 1) are not out.
-//   OutFromPapyrus matches that path: only 2 (a weapon in hand) is out.
+//   IsWeaponOut. A weapon reticle counts as out. A none reticle with the ammo counter showing also counts, so a
+//   gun that never sets a HUD reticle is still drawn. Unarmed / fists (Papyrus 1) are not out.
+//   OutFromPapyrus matches the console values: only 2 (a weapon in hand) is out. The HUD does not call it.
 //   TES WEAPON_STATE (CommonLibSSE ActorState / CommonLibF4 ActorState):
 //     0 sheathed, 1 want-to-draw, 2 drawing, 3 drawn, 4 want-to-sheathe, 5 sheathing.
 //   Papyrus 2 is NOT WEAPON_STATE::kDrawing. Mixing the two enums is how a "drawn == 2" check can fail.
@@ -34,9 +35,9 @@ enum class WeaponState : int
 	kSheathing = 5
 };
 
-// Shipping HUD path: Equipment "Weapon drawn only" follows a weapon reticle (pistol / cutter / shotgun /
-// rifle / laser). Unarmed is not out, so Papyrus fists (1) is not out either. Only 2 (a weapon in hand) is out.
-// Never `== 1` only: a drawn gun returns 2, and 1 is fists, not a gun.
+// Console / Papyrus IsWeaponOut. Unarmed is not out, so fists (1) are not out either. Only 2 (a weapon in
+// hand) is out. Never `== 1` only: a drawn gun returns 2, and 1 is fists, not a gun. The HUD does not call this.
+// Last modified: 2026-12-04.
 inline bool OutFromPapyrus(int a_v)
 {
 	return a_v == kWeapon;

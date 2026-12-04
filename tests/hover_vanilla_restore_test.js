@@ -71,8 +71,8 @@ function toJs(src, name) {
 
 {
 	const snap = fnText(SRC, "hzTgSnap").body;
-	expect(/hzTgOrigD\.indexOf\(d\)/.test(snap) && /if\(hideA\)/.test(snap) && /vis = true/.test(snap) && /\.push\(\{"d":d,"v":vis,"a":a\}\)/.test(snap),
-		"hzTgSnap records alpha and visible once per clip; HideA of mid-AnimIn art stores shown alpha 1 and visible true");
+	expect(/hzTgOrigD\.indexOf\(d\)/.test(snap) && /if\(hideA\)/.test(snap) && /vis = true/.test(snap) && /\.push\(\{"d":d,"v":vis,"a":a,"sx":sx,"sy":sy\}\)/.test(snap),
+		"hzTgSnap records alpha, visible, and scale once per clip; HideA of mid-AnimIn art stores shown alpha 1 and visible true");
 	expect(/hideA:Boolean = false/.test(fnText(SRC, "hzTgSnap").params), "hzTgSnap hideA defaults false so KeepHold / Hide keep the real visible flag");
 	expect(!/ENTER_FRAME|getTimer|addEventListener/.test(snap), "hzTgSnap adds no per-frame work");
 	const hideA = fnText(SRC, "hzT19HideA").body;
@@ -118,7 +118,7 @@ function makeHost() {
 		hzShowTarget: true,
 		hzT19BtnClip: function(_aw, t) { return t === 0 ? used : (t === 1 ? unused : null); },
 	};
-	for (const n of ["hzTgSnap", "hzTgRestore", "hzT19HideA", "hzT19KeepHold", "hzT19ResetPay", "hzT19Off", "hzT19ShowClip", "hzT19GiveRing", "hz38GiveBackVanilla"]) h[n] = toJs(SRC, n).bind(h);
+	for (const n of ["hzTgSnap", "hzTgRestore", "hzT19HideA", "hzT19KeepHold", "hzT19ResetPay", "hzT19Off", "hzT19ShowClip", "hzT19GiveRing", "hz38StockKids", "hz38StockLive", "hz38GiveBackVanilla"]) h[n] = toJs(SRC, n).bind(h);
 	return { h, holder, header, used, unused, glyph };
 }
 
@@ -272,6 +272,37 @@ function makeHost() {
 	const give = fnText(SRC, "hzT19GiveRing").body;
 	expect(!/ENTER_FRAME|getTimer|addEventListener/.test(give), "GiveRing adds no per-frame work");
 	expect(!/RolloverActivation/.test(give), "GiveRing does not touch the activation widget");
+}
+
+{
+	const { h, unused } = makeHost();
+	const box = clip("Background_mc", true, 0);
+	box.scaleX = 0;
+	box.scaleY = 0;
+	const panel = {
+		name: "RolloverActivation_mc",
+		visible: true,
+		alpha: 1,
+		scaleX: 1,
+		scaleY: 1,
+		numChildren: 2,
+		getChildAt: function (i) { return i === 0 ? box : unused; }
+	};
+	unused.alpha = 1;
+	unused.visible = false;
+	unused.scaleX = 1;
+	unused.scaleY = 1;
+	h.RolloverWidget_mc = { RolloverActivation_mc: panel, RolloverActivationHolder_mc: panel };
+	h.hz38GiveBackVanilla();
+	expect(box.alpha === 1 && box.visible === true && box.scaleX === 1 && box.scaleY === 1, "toggle-off shows a live background box that the snapshot missed");
+	expect(unused.visible === false && unused.alpha === 1, "an unused key box that is already hidden stays hidden");
+	const live = fnText(SRC, "hz38StockLive").body + fnText(SRC, "hz38StockKids").body;
+	expect(!/ENTER_FRAME|getTimer|addEventListener|GSN|getLineMetrics/.test(live), "the stock-card pass is not a frame loop and does not look for a mod");
+	const tick = fnText(SRC, "hzT19Tick").body;
+	const off = tick.indexOf("if(!this.hzShowTarget)");
+	const ret = tick.indexOf("return;", off);
+	expect(off >= 0 && ret > off && tick.slice(off, ret).indexOf("hz38StockLive") >= 0, "the off tick restores the stock box only on the edge that still has a card or a snapshot");
+	expect(tick.indexOf("hz38StockLive", ret) < 0, "later frames of the hover tick do not restore the stock box");
 }
 
 console.log("hover vanilla restore: " + passed + " ok, " + (failed ? failed + " FAILED" : "all passed"));

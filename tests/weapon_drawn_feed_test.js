@@ -78,7 +78,14 @@ const ev = (d) => ({ data: d });
 	h.hzOnCrosshair(ev({ bEnabled: false, uType: 7 }));
 	expect(h.hzWeaponOut() === true, "interact keeps the last weapon decision");
 	h.hzOnCrosshair(ev({ bEnabled: false, uType: 9 }));
-	expect(h.hzWeaponOut() === false, "none reticle: not out");
+	expect(h.hzWeaponOut() === false, "none reticle with the ammo counter off: not out");
+	h.hzAmmoDrawn = true;
+	expect(h.hzWeaponOut() === true, "none reticle and the ammo counter on: a gun with no HUD reticle is out");
+	h.hzOnCrosshair(ev({ bEnabled: false, uType: 6 }));
+	expect(h.hzWeaponOut() === false, "a tool is not out even when the ammo counter is on");
+	h.hzOnCrosshair(ev({ bEnabled: false, uType: 2 }));
+	expect(h.hzWeaponOut() === false, "unarmed is not out even when the ammo counter is on");
+	h.hzAmmoDrawn = false;
 	h.hzSetWeaponDrawn(false);
 	h.hzOnCrosshair(ev({ bEnabled: false, uType: 4 }));
 	expect(h.hzWeaponOut() === false, "hzSetWeaponDrawn(false) decides over the reticle (holstered, IsWeaponOut 0)");
@@ -89,7 +96,7 @@ const ev = (d) => ({ data: d });
 
 {
 	const wo = codeOnly(fnText(as, "hzWeaponOut").body);
-	expect(wo.indexOf("hzCrossOn") < 0 && wo.indexOf("hzAmmoDrawn") < 0, "the fallback does not require the HUD crosshair or the ammo counter");
+	expect(wo.indexOf("hzCrossOn") < 0 && wo.indexOf("this.hzCrossType == 9 && this.hzAmmoDrawn") >= 0, "a none reticle uses the ammo counter already stored by hzOnWeapon; the HUD crosshair flag is not required");
 	expect(wo.indexOf("this.hzPlugActive ? this.hzPlugDrawn : this.hzWpnRet") >= 0, "plugin feed first, else the weapon reticle");
 	const oc = codeOnly(fnText(as, "hzOnCrosshair").body);
 	expect(oc.indexOf("hzWpnReticle") >= 0 && oc.indexOf("bEnabled") >= 0, "uType is applied even when bEnabled is false");

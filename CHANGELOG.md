@@ -4,6 +4,16 @@ All notable changes to Horizon UI are listed here, newest first. The format foll
 
 Only published releases are listed. 0.40.0, 0.40.1 and 0.40.3 were never published; 0.41.0 replaced 0.40.3, and its entry includes the changes prepared for 0.40.3.
 
+## [0.44.1.0-alpha] - unreleased
+
+File version, F11 header, movie build labels, and the FOMOD read 0.44.1.0. The settings schema (`HZF::kVersion` and `HZ_VERSION`) stays 0.43.5.0, so existing `HorizonUI.user.ini` files and saved presets are not marked older.
+
+### Fixed
+- **Equipment "Weapon drawn only":** a gun that never shows a HUD reticle still counts as drawn while its ammo counter is on. Magpulse and Magstorm are that case (the barrel laser leaves the reticle on none, and `IsWeaponOut` is 2). A rifle, pistol, shotgun, laser, or cutter reticle still counts, including when the HUD crosshair is off. Unarmed, fists, and a tool stay hidden. The check runs on the weapon and crosshair updates that already refresh the card. The plugin still does not poll weapon state.
+- **Long target names:** the compact prompt keeps the name at least 180 px wide and at most two lines, then an ellipsis. A long verb no longer squeezes the name into a one- or two-character column. The width and the wrap are cached for that name. They are measured again only when the name, the font metrics, or the assigned width changes. Idle frames do not measure text.
+- **Target card off:** turning the target card off in F11 restores the game's prompt on that change, including a background box the snapshot missed (alpha, visibility, and a collapsed scale). Unused key boxes stay as they were. The frame tick does not walk the prompt again after that.
+- **Scanner info card:** the center scanned card (world tag, scanned plant or creature, and the person strip) stays up only while the hover ray is on the object, or the object's last screen position is inside a small fixed angle. That angle does not grow when you stand close. It is decided on the hover card's existing position and activation events, and on a pick that already includes a screen position. Idle frames only read the cached flag.
+
 ## [0.44.0.0-alpha] - unreleased
 
 File version, F11 header, movie build labels, and the FOMOD read 0.44.0.0. The settings schema (`HZF::kVersion` and `HZ_VERSION`) stays 0.43.5.0, so existing `HorizonUI.user.ini` files and saved presets are not marked older.

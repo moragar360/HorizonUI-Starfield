@@ -1309,7 +1309,7 @@ package
       // a new movie for every open). arch-fixes Fix 2: no 2 s re-read while it is open: F11 opens from the main HUD only
       // (never while scanning), so a save always lands before the next open, which re-reads. 0.43.4: the open frame
       // (hzsOnOpened) no longer reads the files a second time right after the start read.
-      private static const HZS_VERSION:String = "0.44.0.0";   // 0.43.5.0: the scanner movie's build version (= the DLL file version); bump here only
+      private static const HZS_VERSION:String = "0.44.1.0";   // 0.43.5.0: the scanner movie's build version (= the DLL file version); bump here only
       private static const HZS_LRG:Boolean = true;
       private static const HZS_SCALE:Number = HZS_LRG ? 1.07 : 1;
       // design tokens 0.3.1 (exotic purple added in v0.40)
@@ -1564,6 +1564,16 @@ package
       private var hzsCmkC:int = -1;
       private var hzsTk:Number = 1;         // 0.42.0.4: scale of the panel being drawn (HZS_SCALE x hzsF); hzsFs keeps text >= 13 px after it
       private var hzsTextA:Number = 1;      // cached TextOpacity multiplier, 0.20 to 1. Written when style settings are parsed. hzsT only multiplies it.
+      // Scanner aim. The game's scan pick is a wide cone that gets wider, in angle, as you get closer (a world-space
+      // radius). The center card (world tag, scanned flora/fauna, person strip) used to stay up for that whole cone.
+      // hzsAim is the last decision. It is written only from HUDRolloverData / HUDRolloverActivationData (the hover
+      // card's existing events) and from a pick that already carries a screen position. The frame tick only reads it.
+      private var hzsAim:Boolean = true;
+      private var hzsRollHave:Boolean = false;
+      private var hzsRollShow:Boolean = false;
+      private var hzsRollX:Number = 0;
+      private var hzsRollY:Number = 0;
+      private static const HZS_AIM_FRAC:Number = 0.08;   // about 7 degrees at the game's 85 degree FOV, the same at every distance
 
       // ---------------------------------------------------------------- start
       private function hzsInit() : void
@@ -1596,6 +1606,8 @@ package
          this.hzsSub("HUDLocationData",this.hzsOnLoc);
          this.hzsSub("LocalEnvData_Frequent",this.hzsOnEnvF);
          this.hzsSub("HudCompassData",this.hzsOnCmp);
+         this.hzsSub("HUDRolloverData",this.hzsOnRoll);
+         this.hzsSub("HUDRolloverActivationData",this.hzsOnActAim);
          addEventListener(Event.ENTER_FRAME,this.hzsTick);
          try { this.hzsFontBegin(); } catch(eFont:Error) { this.hzsFontLib = 0; }
          this.hzsRead();
@@ -1623,6 +1635,84 @@ package
       }
       private function hzsOnMD(e:FromClientDataEvent) : void { try { this.hzsMD = e.data; this.hzsGot.md = 1; this.hzsDirty = true; } catch(x:Error) { } }
       private function hzsOnFD(e:FromClientDataEvent) : void { try { this.hzsFD = e.data; this.hzsGot.fd = 1; } catch(x:Error) { } }
+      // Purpose: reuse the hover card's screen position. HUDRolloverData already fires when that position changes.
+      // A small fixed fraction of the stage is the acceptance angle, so a close object at the screen edge is out
+      // and a medium-range object under the crosshair is in. No marker walk, no frame tick.
+      // Inputs: the hover roll payload. Outputs: hzsAim, and one redraw when that flag changes.
+      // Dependencies: hzsAimApply. Author: Moragar. Last modified: 2026-12-04.
+      private function hzsOnRoll(e:FromClientDataEvent) : void
+      {
+         try
+         {
+            if(e.data == null || e.data.fScreenX == undefined) { return; }
+            var x:Number = Number(e.data.fScreenX);
+            var y:Number = Number(e.data.fScreenY);
+            if(this.hzsRollHave && x == this.hzsRollX && y == this.hzsRollY) { return; }
+            this.hzsRollX = x;
+            this.hzsRollY = y;
+            this.hzsRollHave = true;
+            this.hzsAimApply();
+         }
+         catch(x:Error) { }
+      }
+      // Purpose: reuse the hover card's "crosshair is on the object" flag. The vanilla scanner already listens to
+      // this provider for container buttons. This listener only stores the flag. It does not draw unless the aim
+      // decision changed.
+      // Inputs: HUDRolloverActivationData. Outputs: hzsRollShow, then hzsAimApply.
+      // Dependencies: hzsAimApply. Author: Moragar. Last modified: 2026-12-04.
+      private function hzsOnActAim(e:FromClientDataEvent) : void
+      {
+         try
+         {
+            var show:Boolean = e.data != null && e.data.bShowRolloverActivation === true;
+            if(show == this.hzsRollShow) { return; }
+            this.hzsRollShow = show;
+            this.hzsAimApply();
+         }
+         catch(x:Error) { }
+      }
+      // A pick that already includes a screen position uses the same angle. No search when the field is absent.
+      private function hzsAimFromPick(d:Object) : void
+      {
+         if(d == null) { return; }
+         if(d.fScreenX != undefined) { this.hzsRollX = Number(d.fScreenX); this.hzsRollY = Number(d.fScreenY); this.hzsRollHave = true; }
+         else if(d.fScreenXPct != undefined) { this.hzsRollX = Number(d.fScreenXPct); this.hzsRollY = Number(d.fScreenYPct); this.hzsRollHave = true; }
+         else { return; }
+         this.hzsAimApply();
+      }
+      // On when the hover ray is on the object, or the last screen position is inside the fixed angle.
+      // With no sample yet the card stays on the pick the game already applied (hzsAim starts true).
+      private function hzsAimNear(sx:Number, sy:Number) : Boolean
+      {
+         if(isNaN(sx) || isNaN(sy)) { return true; }
+         var frac:Boolean = Math.abs(sx) <= 1.5 && Math.abs(sy) <= 1.5;
+         var sw:Number = 1920;
+         var sh:Number = 1080;
+         try { if(this.stage != null) { sw = this.stage.stageWidth; sh = this.stage.stageHeight; } } catch(eSt:Error) { }
+         if(!(sw > 0)) { sw = 1920; }
+         if(!(sh > 0)) { sh = 1080; }
+         var cx:Number = frac ? 0.5 : sw * 0.5;
+         var cy:Number = frac ? 0.5 : sh * 0.5;
+         var limX:Number = frac ? HZS_AIM_FRAC : sw * HZS_AIM_FRAC;
+         var limY:Number = frac ? HZS_AIM_FRAC : sh * HZS_AIM_FRAC;
+         return Math.abs(sx - cx) <= limX && Math.abs(sy - cy) <= limY;
+      }
+      private function hzsAimApply() : void
+      {
+         var on:Boolean = true;
+         if(this.hzsRollShow) { on = true; }
+         else if(this.hzsRollHave) { on = this.hzsAimNear(this.hzsRollX,this.hzsRollY); }
+         else { return; }
+         if(on == this.hzsAim) { return; }
+         this.hzsAim = on;
+         this.hzsRetSig = null;
+         this.hzsDirty = true;
+         if(this.hzsReady && this.hzsVr != null && this.hzsL != null)
+         {
+            try { this.hzsDrawRet(); } catch(e1:Error) { }
+            try { this.hzsDrawPanel("Info"); this.hzsDrawPanel("Social"); this.hzsPlace(); } catch(e2:Error) { }
+         }
+      }
       private function hzsOnPD(e:FromClientDataEvent) : void { try { this.hzsPD = e.data; this.hzsGot.pd = 1; } catch(x:Error) { } }
       // v0.40.2: called by the hook at the very end of the game's onPickDataUpdate, i.e. only when the game has applied a pick
       // (its own 5-frame pick delay returns before that line). The provider object is reused for every update, so the
@@ -1637,6 +1727,7 @@ package
             if(c.uPickRefType === undefined) { c = d; }   // v0.40.3: a copy with nothing in it never blanks the pick panels
             this.hzsPA = c;
             this.hzsDirty = true;
+            this.hzsAimFromPick(c);
             // v0.40.3: drawn at once only when the pick itself changes (form, handle, type, bounty); progress updates of the
             // same pick (bioscan %) are drawn by the regular tick
             var key:String = uint(c.uFormID) + "|" + uint(c.uHandle) + "|" + uint(c.uPickRefType) + "|" + (c.bHasBounty === true ? 1 : 0) + (c.bBountyAccepted === true ? 1 : 0);
@@ -3149,6 +3240,7 @@ package
       }
       private function hzsMSocial() : Object
       {
+         if(this.hzsAim === false) { return null; }
          if(!this.hzsSocialOn()) { return null; }
          var rows:Array = [];
          var selIdx:int = -1;
@@ -3265,6 +3357,7 @@ package
       // Author: Moragar. Last modified: 2026-11-30.
       private function hzsMInfo() : Object
       {
+         if(this.hzsAim === false) { return null; }
          if(!this.hzsOn("ScanShowInfo") || this.hzsPA == null) { return null; }
          var t:uint = uint(this.CurrentPickRefType);
          if(t != this.PICK_TYPE_FLORA && t != this.PICK_TYPE_FAUNA) { return null; }
@@ -3353,6 +3446,7 @@ package
       }
       private function hzsMTag() : Object
       {
+         if(this.hzsAim === false) { return null; }
          if(!this.hzsOn("ScanShowWorldTags") || !this.hzsPickSettled() || !this.hzs51PickLive()) { return null; }   // r5: + the live pick
          var t:uint = uint(this.CurrentPickRefType);
          if(t == this.PICK_TYPE_NONE) { return null; }
