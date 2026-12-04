@@ -2761,6 +2761,11 @@ static void CheckV7Makers(const fs::path& root)
 	const std::string fromKeywords = CppBody(plugin, "std::string MakerFromKeywords");
 	Expect(Has(fromKeywords, "IsManufacturerId") && Has(fromKeywords, "\"_Mfr_\"") && !Has(fromKeywords, "arrayOfForms"),
 		"a module keyword names a maker from ShipModuleManufacturer or an _Mfr_ mark, not from a form list");
+	const std::string engineKey = CppBody(plugin, "const RE::BSFixedString* EngineKeywordKey");
+	const std::string acceptKw = CppBody(plugin, "int AcceptKeywordComponent");
+	Expect(InOrder(engineKey, {"BGSKeywordForm::VTABLE[0].address()", "slots[1](nullptr)"}) && !Has(engineKey, "VTABLE[1]") &&
+			InOrder(acceptKw, {"if (vt == second)", "if (vt != primary) return 0;", "slots[1](component)"}),
+		"the registry key calls GetFormComponentType on VTABLE[0], and the object scan does not call HasKeyword");
 	Expect(InOrder(plugin, {"if (kind == \"makers\")", "held = ResolveMakers(text);", "if (params.ret) *params.ret = held.c_str();", "OnMovieCall(kind, text);"}),
 		"a makers call returns its lines and does not take the drive path");
 	Expect(InOrder(CppBody(plugin, "std::string RunFileRequest("), {"EnsureDocs();", "if (g_docsBuilder.empty()) {", "failReason = \"waiting\";", "hsb::ProfileResult result = hsb::ProfileRead(disk, g_profileState);"}),

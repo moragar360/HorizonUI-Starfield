@@ -1385,7 +1385,9 @@ bool LooksLikeCode(std::uintptr_t address)
 
 // Purpose: the engine's own component-type string, not a temporary we built.
 // Inputs: none. Outputs: the static "BGSKeywordForm_Component" string, or null.
-//    GetFormComponentType does not read its object; a null receiver is enough.
+//    VTABLE[0] is the component vtable. Its slot 1 is GetFormComponentType, and
+//    that getter does not read its object, so a null receiver is enough.
+//    VTABLE[1] slot 1 is IKeywordFormBase::HasKeyword and is not called.
 //    A local BSFixedString can miss the registry when the lookup compares the
 //    string object itself. Dependencies: the BGSKeywordForm vtable. Read only.
 const RE::BSFixedString* EngineKeywordKey()
@@ -1448,7 +1450,10 @@ int CopyKeywordPointers(RE::BGSKeywordForm* component, RE::BGSKeyword** dest, in
 
 // Purpose: accept an object only when its component type is the keyword component.
 // Inputs: a candidate pointer. Outputs: copied keywords, 0 when it is some other
-//    object, or -1 on a fault. Dependencies: CopyKeywordPointers. Read only.
+//    object, or -1 on a fault. A pointer at the IKeywordFormBase subobject has
+//    VTABLE[1], whose slot 1 is HasKeyword, so that pointer is stepped back to
+//    the component and only VTABLE[0] slot 1 is called. Dependencies:
+//    CopyKeywordPointers. Read only.
 int AcceptKeywordComponent(void* component, RE::BGSKeyword** dest, int cap)
 {
 	if (!component || !dest || cap <= 0) return 0;
@@ -1457,8 +1462,13 @@ int AcceptKeywordComponent(void* component, RE::BGSKeyword** dest, int cap)
 	__try {
 		using getter_t = const RE::BSFixedString& (*)(const void*);
 		auto* slots = *reinterpret_cast<getter_t**>(component);
-		const auto vt = reinterpret_cast<std::uintptr_t>(slots);
-		if (vt != primary && vt != second) return 0;
+		auto vt = reinterpret_cast<std::uintptr_t>(slots);
+		if (vt == second) {
+			component = static_cast<unsigned char*>(component) - sizeof(void*);
+			slots = *reinterpret_cast<getter_t**>(component);
+			vt = reinterpret_cast<std::uintptr_t>(slots);
+		}
+		if (vt != primary) return 0;
 		if (!slots || !LooksLikeCode(reinterpret_cast<std::uintptr_t>(slots[1]))) return 0;
 		const auto& name = slots[1](component);
 		const char* text = name.c_str();
