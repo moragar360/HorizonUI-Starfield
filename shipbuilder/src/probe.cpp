@@ -16,8 +16,8 @@
 //    pill names are logged.
 // Inputs: SFSE load, SpaceshipEditorMenu open and close events, the game window's messages,
 //    and what the movie hands over (log, STATE, HOT and SET lines; file requests; the
-//    ready ping). The module index is read once per visit from the game's forms and freed
-//    on close. It never writes a form.
+//    ready ping). The module index is read once per visit from the game's forms, including
+//    when hsbDll never attaches, and freed on close. It never writes a form.
 // Outputs: the movie calls listed at DriveMovie, the user ini, the builder's pill and scheme
 //    files, and the log. Dependencies: CommonLibSF (SFSE), Win32, and the hsb_*.h headers.
 // Author: Moragar. Last modified: 2026-12-03.
@@ -85,8 +85,10 @@ std::atomic<bool> g_crossLogged{ false };
 std::atomic<bool> g_indexPending{ false };
 std::atomic<bool> g_indexBuilt{ false };
 std::atomic<bool> g_callbackNoted{ false };
-std::atomic<bool> g_callbackFailed{ false };
 std::atomic<unsigned> g_cbLogged{ 0 };
+// Set after the job has read the player ini once this process, so the index sample
+// sees Probe before it logs. The open event itself is too early for that read.
+std::atomic<bool> g_settingsRead{ false };
 // One native file write at a time (NativeWrite), and one job tick at a time.
 std::atomic<bool> g_inNativeWrite{ false };
 std::atomic<bool> g_inJobTick{ false };
@@ -577,6 +579,7 @@ bool HandleBuilderInput(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 
 void DriveFromInput();
 void TryInstallCallback();
+void TryIndex();
 
 LRESULT CALLBACK ProbeWnd(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -588,8 +591,10 @@ LRESULT CALLBACK ProbeWnd(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 	if (g_pingMsg != 0 && msg == g_pingMsg) {
 		g_pingHits.fetch_add(1);
 		g_pingSeen.store(static_cast<std::uint32_t>(wp));
-		// The hook's existing ping, not a frame poll. Retry until the code object exists.
+		// The hook's existing ping, not a frame poll. Retry the callback only until it
+		// attaches, and build the index once even when the callback never attaches.
 		if (g_menuOpen.load() && !g_callbackNoted.load()) TryInstallCallback();
+		TryIndex();
 	}
 	if (g_driveMsg != 0 && msg == g_driveMsg) DriveFromInput();
 	const unsigned rawGen = g_rawResetGen.load();
@@ -650,6 +655,8 @@ void InstallOnWindowThread(HWND hwnd)
 	if (g_hooked.load() && g_hwnd.load() == hwnd &&
 		hsb::ChainIsLive(reinterpret_cast<void*>(g_prev.load()))) {
 		Fact("F37", "hook already in the chain");
+		if (!g_callbackNoted.load()) TryInstallCallback();
+		TryIndex();
 		return;
 	}
 	auto* current = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(hwnd, GWLP_WNDPROC));
@@ -666,6 +673,8 @@ void InstallOnWindowThread(HWND hwnd)
 		g_hwnd.store(hwnd);
 		g_hooked.store(true);
 		Fact("F37", "probe procedure already installed");
+		if (!g_callbackNoted.load()) TryInstallCallback();
+		TryIndex();
 		return;
 	}
 	auto* prev = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(ProbeWnd)));
@@ -683,7 +692,8 @@ void InstallOnWindowThread(HWND hwnd)
 		static_cast<void*>(hwnd), static_cast<void*>(prev),
 		GetModuleHandleA("HorizonUI.dll") ? 1 : 0);
 	Fact("F37", buf);
-	TryInstallCallback();
+	if (!g_callbackNoted.load()) TryInstallCallback();
+	TryIndex();
 }
 
 void RemoveOnWindowThread(HWND hwnd)
@@ -1097,7 +1107,6 @@ void ClearIndex()
 	g_movieTid.store(0);
 	g_crossLogged.store(false);
 	g_callbackNoted.store(false);
-	g_callbackFailed.store(false);
 	g_cbLogged.store(0);
 	g_drivePosted.store(false);
 }
@@ -1550,11 +1559,14 @@ RE::Scaleform::GFx::FunctionHandler* MovieHandler()
 // Purpose: put hsbDll on the menu's code object, the only object that accepts a new
 //    function. The document class is not dynamic (the decompiled class has no dynamic
 //    keyword), so SetMember on menuObj returns false and the movie's call never arrives.
-//    GameMenuBase registers native functions the same way, on BGSCodeObj.
+//    SpaceshipEditorMenu does not declare BGSCodeObj, and the game does not assign one.
+//    The splice creates it in the document constructor, after super(), the way FaderMenu
+//    creates the object its native calls use. That runs while the movie is created, so
+//    the first look on open finds it. A plain Object accepts the new function.
 // Inputs: the open menu. Outputs: 1 installed, 2..7 not ready or refused, as noted below.
 //    The function value is a local. SetMember copies it onto the code object before the
 //    local is destroyed. The handler is reference-counted for the process.
-// Dependencies: MovieHandler, BGSCodeObj created by the menu's own load.
+// Dependencies: MovieHandler, and the BGSCodeObj the spliced constructor creates.
 int InstallDllCallback(RE::IMenu* menu)
 {
 	if (!menu || !menu->uiMovie) return 2;
@@ -1608,7 +1620,6 @@ void TryInstallCallback()
 	const int ok = CallInstall(menu.get());
 	if (ok < 0) {
 		NoteCallback(128u, "callback fault");
-		g_callbackFailed.store(true);
 		return;
 	}
 	if (ok == 2) { NoteCallback(2u, "callback wait no-movie"); return; }
@@ -1618,11 +1629,23 @@ void TryInstallCallback()
 	if (ok == 6) { NoteCallback(32u, "callback wait no-fn"); return; }
 	if (ok != 1) {
 		NoteCallback(64u, "callback wait set");
-		g_callbackFailed.store(true);
 		return;
 	}
 	if (!g_callbackNoted.exchange(true)) Fact("movie", "callback installed");
 	WakeMovie(menu.get());
+}
+
+// Purpose: read the module index once per open even when hsbDll never attaches, so one
+//    visit still logs the category counts and, with Probe=1, the editor-id sample.
+// Inputs: none. Outputs: EnsureIndex's log lines, or nothing until the job has read the
+//    player ini (the sample line needs that Probe flag) and the builder is open.
+//    A later ping tries again. After a successful or failed read, g_indexBuilt stops
+//    further reads for this visit. This is not a frame poll.
+// Dependencies: EnsureIndex, g_settingsRead, g_menuOpen.
+void TryIndex()
+{
+	if (!g_menuOpen.load() || g_indexBuilt.load() || !g_settingsRead.load()) return;
+	EnsureIndex();
 }
 
 void DriveFromInput()
@@ -1678,6 +1701,7 @@ public:
 				Fact("F37", GetModuleHandleA("HorizonUI.dll") ? "HorizonUI.dll is loaded" : "HorizonUI.dll is not loaded");
 				LogCursor("open");
 				TryInstallCallback();
+				TryIndex();
 			} else {
 				Fact("F19", "builder closed");
 				ClearIndex();
@@ -2210,7 +2234,12 @@ void JobTick()
 	// runs as usual.
 	try {
 		FlushLog();
-		if (g_needApply.exchange(false)) BuildApply();
+		if (g_needApply.exchange(false)) {
+			BuildApply();
+			// The window thread may now log the index sample. A failed documents lookup
+			// leaves Probe off and still unblocks the one index read.
+			g_settingsRead.store(true);
+		}
 		if (g_writeIni.exchange(false)) WriteIniNow();
 		RunFileJobs();
 		HWND hwnd = g_hooked.load() ? g_hwnd.load() : nullptr;

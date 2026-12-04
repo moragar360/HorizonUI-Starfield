@@ -5,7 +5,7 @@
 // Inputs: the repo tree (HSB_REPO_ROOT, else this file's location).
 // Outputs: one FAIL line per broken check; exit code 0 only when every check passes.
 // Dependencies: shipbuilder/src headers; std::filesystem (this test only).
-// Author: Moragar. Last modified: 2026-12-02.
+// Author: Moragar. Last modified: 2026-12-03.
 
 #include "hsb_arrange.h"
 #include "hsb_card.h"
@@ -2130,12 +2130,16 @@ static void CheckPlugin(const fs::path& root)
 		"a drive runs on the movie thread, through the callback the movie calls");
 	Expect(Has(plugin, "GetMember(\"BGSCodeObj\", &code)") && Has(plugin, "code.SetMember(\"hsbDll\", fn)") &&
 			!Has(plugin, "menu->menuObj.SetMember(\"hsbDll\"") &&
+			!Has(plugin, "g_callbackFailed") &&
 			Has(plugin, "callback installed") && Has(plugin, "callback wait no-code") &&
-			Has(plugin, "if (g_menuOpen.load() && !g_callbackNoted.load()) TryInstallCallback();"),
-		"the native function is registered on the code object, and a missing one is retried without a frame poll");
+			Has(plugin, "if (g_menuOpen.load() && !g_callbackNoted.load()) TryInstallCallback();") &&
+			Has(plugin, "if (!g_menuOpen.load() || g_indexBuilt.load() || !g_settingsRead.load()) return;") &&
+			Has(wnd, "TryIndex();"),
+		"the native function is registered on the code object, a missing one is retried without a frame poll, and the index is read once even when that function never attaches");
 	const std::string splice = ReadFile(root / "actionscript" / "document_splice.as");
 	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
-	Expect(Has(splice, "var native:Object = code != null ? code[\"hsbDll\"] : null;") &&
+	Expect(Has(splice, "public var BGSCodeObj:Object;") && Has(splice, "this.BGSCodeObj = new Object();") &&
+			Has(splice, "var native:Object = code != null ? code[\"hsbDll\"] : null;") &&
 			Has(splice, "this.hsb.callbackDown();") && Has(splice, "public function hsbWake():void") &&
 			Has(FunctionBody(hub, "adapt"), "if(this.callbackHeld) { return; }") &&
 			Has(FunctionBody(hub, "exchangeOnce"), "if(this.callbackLive) { this.dllReady = true; }") &&

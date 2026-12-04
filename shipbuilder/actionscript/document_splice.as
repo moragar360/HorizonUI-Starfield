@@ -14,8 +14,23 @@ package
       //    import HorizonShipBuilder;
       //    import HorizonShipBuilderProbe;
       //
-      // 2. Add this member on SpaceshipEditorMenu:
+      // 2. Add these members on SpaceshipEditorMenu:
       //    public var hsb:HorizonShipBuilder;
+      //    public var BGSCodeObj:Object;
+      //
+      //    The stock document does not declare a code object, and this menu never
+      //    receives one. Menus that call native functions declare the object and
+      //    create it in the constructor, after super(), while the movie is created:
+      //    public function SpaceshipEditorMenu()
+      //    {
+      //       // the vanilla line that builds RepairButtonHintData stays first
+      //       super();
+      //       this.BGSCodeObj = new Object();
+      //       // the rest of the vanilla constructor stays here
+      //    }
+      //    A plain Object accepts a new function. The document class still does not,
+      //    so hsbDll is not added to the document. The constructor runs before the
+      //    movie-created notice, so the object is present the first time the plugin looks.
       //
       // 3. If the class already overrides onAddedToStage, add these lines at the
       //    end of that function, after super.onAddedToStage() and the vanilla
@@ -91,9 +106,9 @@ package
       //    }
       //
       //    The document class is not dynamic, so the plugin cannot add hsbDll onto it.
-      //    The plugin puts the native function on BGSCodeObj, the object GameMenuBase
-      //    uses for native calls. This method forwards to that function. If it is not
-      //    there yet, Horizon steps aside and the vanilla clips stay clickable.
+      //    The plugin puts the native function on the BGSCodeObj this constructor
+      //    created. This method forwards to that function. If it is not there yet,
+      //    Horizon steps aside and the vanilla clips stay clickable.
       //    public function hsbDll(param1:String, param2:String):void
       //    {
       //       var code:Object = null;
