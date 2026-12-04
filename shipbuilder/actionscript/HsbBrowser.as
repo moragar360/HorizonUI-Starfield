@@ -17,11 +17,11 @@ package
    // Dependencies: the vanilla ModulePalette_mc and its BSScrollingContainer ModuleEntries_mc;
    //    HsbPillModel; HsbKit.
    // Backend limits shown in the interface: size comes from part names; value, mass,
-   //    class and card stats are known only after a part was previewed. Maker and category
-   //    names come from the plugin's read-only index when that index is available, and fall
-   //    back to the card logo, the bracketed category name and a name prefix otherwise.
+   //    class and card stats are known only after a part was previewed. Maker names come
+   //    from the plugin's read of each listed module's manufacturer keyword. A bracketed
+   //    category name is the fallback, and a module with neither is Other.
    //    "on ship" and "hidden by level" have no game data.
-   // Author: Moragar. Last modified: 2026-12-02.
+   // Author: Moragar. Last modified: 2026-12-03.
    public class HsbBrowser extends HsbBox
    {
       private static const KNOWN_MAKERS:Array = [["Nova Galactic","Nova Galactic"],["Taiyo Astroneering","Taiyo Astroneering"],["Taiyo","Taiyo Astroneering"],["Stroud-Eklund","Stroud-Eklund"],["Stroud","Stroud-Eklund"],["HopeTech","HopeTech"],["Deimos","Deimos"],["Amun Dunn","Amun Dunn"],["Slayton Aerospace","Slayton Aerospace"],["White Dwarf","White Dwarf"],["Protectorate Systems","Protectorate Systems"],["Light Scan","Light Scan"]];
@@ -141,6 +141,47 @@ package
 
       // ---- data ----------------------------------------------------------------------------
 
+      // Purpose: name the rows whose form ids the once-per-open index did not already name.
+      // Inputs: this.rows, each with a decimal form id. Outputs: makerByForm entries
+      //    "id -> maker" for modules that have a manufacturer keyword. A row with none
+      //    stays unnamed and assignMakers files it under Other.
+      // Dependencies: the native hsbDll on the menu's BGSCodeObj. The document forwarder
+      //    is void, so this calls the native function and keeps its return. One call per
+      //    part list, not per frame, and a click does not ask again. At most 512 new ids.
+      private function askMakers():void
+      {
+         if(this.rows == null || this.rows.length == 0) { return; }
+         if(this.makerByForm == null) { this.makerByForm = {}; }
+         var ask:Array = [];
+         var i:int = 0;
+         while(i < this.rows.length && ask.length < 512)
+         {
+            var id:String = String(this.rows[i].id);
+            if(id.length > 0 && this.makerByForm[id] == null) { ask.push(id); }
+            i++;
+         }
+         if(ask.length == 0) { return; }
+         var host:Object = this.hostObj();
+         var code:Object = null;
+         try { code = host != null ? host["BGSCodeObj"] : null; } catch(err:Error) { code = null; }
+         var fn:Function = code != null ? code["hsbDll"] as Function : null;
+         if(fn == null) { return; }
+         var back:* = null;
+         try { back = fn.call(code, "makers", ask.join("\n")); } catch(err:Error) { back = null; }
+         if(back == null) { return; }
+         var lines:Array = String(back).split("\n");
+         var n:int = 0;
+         while(n < lines.length)
+         {
+            var bits:Array = String(lines[n]).split("\t");
+            if(bits.length >= 2 && String(bits[0]).length > 0 && String(bits[1]).length > 0)
+            {
+               this.makerByForm[String(bits[0])] = String(bits[1]);
+            }
+            n++;
+         }
+      }
+
       internal function onParts(param1:Object):void
       {
          this.data = param1;
@@ -172,13 +213,14 @@ package
             if(e != null && e.uFormID != null)
             {
                var name:String = String(e.text);
-               // The card names a part as displayed text (cleanText of sModuleName); the list's raw
-               // text can be a $ key or carry markup, so makers match on the cleaned name.
+               // Search and pills match on the cleaned name. The list's raw text can be a $ key
+               // or carry markup. The maker comes from the form id, not from this name.
                built.push({"id":String(e.uFormID),"name":name,"key":this.cleanText(name).toLowerCase(),"raw":e,"stat1":Number(e.iStat1),"variants":int(e.iVariants),"disabled":Boolean(e.bDisabled),"order":i});
             }
             i++;
          }
          this.rows = built;
+         this.askMakers();
          this.tabMaker = makerFromCategory(this.tabName);
          this.assignMakers();
          if(!this.upgrade)

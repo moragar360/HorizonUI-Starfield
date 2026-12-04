@@ -2700,8 +2700,13 @@ static void CheckV7Makers(const fs::path& root)
 	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
 	Expect(!browser.empty(), "v7 maker source read");
 	Expect(Has(FunctionBody(browser, "onParts", "internal"), "\"key\":this.cleanText(name).toLowerCase()") &&
-			InOrder(FunctionBody(browser, "onParts", "internal"), {"this.rows = built;", "this.tabMaker = makerFromCategory(this.tabName);", "this.assignMakers();"}),
+			InOrder(FunctionBody(browser, "onParts", "internal"), {"this.rows = built;", "this.askMakers();", "this.tabMaker = makerFromCategory(this.tabName);", "this.assignMakers();"}),
 		"every row carries its cleaned name, and makers are assigned when the list arrives");
+	const std::string ask = FunctionBody(browser, "askMakers");
+	Expect(InOrder(ask, {"host[\"BGSCodeObj\"]", "code[\"hsbDll\"] as Function", "fn.call(code, \"makers\", ask.join(\"\\n\"))", "this.makerByForm[String(bits[0])] = String(bits[1]);"}) &&
+			Has(ask, "ask.length < 512") &&
+			!Has(ask, "learnMaker"),
+		"the part list asks the native function for makers before the rows are grouped");
 	const std::string assign = FunctionBody(browser, "assignMakers");
 	Expect(InOrder(assign, {"var clean:String = this.cleanText(String(r.name));", "var fromIndex:String = this.makerFromIndex(String(r.id));",
 				   "var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;",
@@ -2738,8 +2743,17 @@ static void CheckV7Makers(const fs::path& root)
 			Has(plugin, "constexpr std::uint32_t kShipBenchFormId = 0x0029C480;") &&
 			Has(plugin, "BGSKeywordForm_Component") &&
 			Has(plugin, "unavailable reason=%s kw=%d kwId=%d cobj=%d bench=%d comp=%d fault=%d") &&
-			Has(plugin, "bench=%d kw=%d kwId=%d cobj=%d comp=%d fault=%d"),
+			Has(plugin, "bench=%d kw=%d kwId=%d cobj=%d comp=%d fault=%d") &&
+			Has(plugin, "gbfm=%d") &&
+			Has(plugin, "if (result->kwCopied == 0 && result->cobjCopied == 0 && result->gbfmCopied == 0)") &&
+			Has(plugin, "SetWhy(result, \"arrays\")"),
 		"editor ids fall back to the asserted keyword and ship-part fields, a fault releases the form-array lock, and Probe=1 logs one sample");
+	const std::string makers = CppBody(plugin, "std::string ResolveMakers(");
+	Expect(!makers.empty() && !Has(makers, "DriveMovie") && Has(makers, "MakerFromModule") &&
+			Has(makers, "makers ids=%d found=%d named=%d comp=%d fault=%d sample=%s"),
+		"the part-list maker read uses the keyword component and does not drive the movie");
+	Expect(InOrder(plugin, {"if (kind == \"makers\")", "held = ResolveMakers(text);", "if (params.ret) *params.ret = held.c_str();", "OnMovieCall(kind, text);"}),
+		"a makers call returns its lines and does not take the drive path");
 	Expect(InOrder(CppBody(plugin, "std::string RunFileRequest("), {"EnsureDocs();", "if (g_docsBuilder.empty()) {", "failReason = \"waiting\";", "hsb::ProfileResult result = hsb::ProfileRead(disk, g_profileState);"}),
 		"a profile read before the Documents folder is known waits and does not open the file");
 	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");

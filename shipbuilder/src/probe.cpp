@@ -16,8 +16,9 @@
 //    pill names are logged.
 // Inputs: SFSE load, SpaceshipEditorMenu open and close events, the game window's messages,
 //    and what the movie hands over (log, STATE, HOT and SET lines; file requests; the
-//    ready ping). The module index is read once per visit from the game's forms, including
-//    when hsbDll never attaches, and freed on close. It never writes a form.
+//    ready ping). The module index is read once per visit. On 1.16.244 the handler form
+//    arrays are empty, so that read logs the empty arrays and the movie then asks for the
+//    makers of the form ids in the part list. The cache is freed on close. It never writes a form.
 // Outputs: the movie calls listed at DriveMovie, the user ini, the builder's pill and scheme
 //    files, and the log. Dependencies: CommonLibSF (SFSE), Win32, and the hsb_*.h headers.
 // Author: Moragar. Last modified: 2026-12-03.
@@ -107,6 +108,10 @@ std::atomic<bool> g_debugSent{ false };
 std::atomic<unsigned> g_invokeMiss{ 0 };
 std::mutex g_indexMu;
 std::string g_index;
+// Maker names for the form ids the part list already showed. Empty means the module was
+// read and had no manufacturer keyword. Cleared with the index on close.
+std::unordered_map<std::uint32_t, std::string> g_makerCache;
+std::atomic<int> g_makerLogged{ 0 };
 
 // The movie generation that speaks protocol 0.2 (hsbFeed, hsbFiles, STATE, HOT, SET).
 constexpr int kMovieGen = 2;
@@ -1127,6 +1132,8 @@ void DropIndex()
 	g_index.clear();
 	g_index.shrink_to_fit();
 	g_indexPending.store(false);
+	g_makerCache.clear();
+	g_makerLogged.store(0);
 }
 
 void ClearIndex()
@@ -1210,6 +1217,7 @@ struct IndexResult
 	int kwCopied;
 	int kwIds;
 	int cobjCopied;
+	int gbfmCopied;
 	int benchVia;
 	int compHits;
 	int compFault;
@@ -1259,6 +1267,32 @@ RecipeCopy CopyConstructibleForms(RE::TESForm** dest, std::uint32_t cap)
 		slot.lock.UnlockRead();
 	}
 	return out;
+}
+
+// Purpose: the number of forms in one handler array, capped, without copying pointers.
+// Inputs: the form type and the cap. Outputs: the capped count, and whether the array
+//    was longer than the cap. On 1.16.244 every type returns 0; a zero size is not a fault.
+// Dependencies: TESDataHandler::formArrays. Read only. The lock is released on every path.
+std::uint32_t TypedFormCount(RE::FormType type, int* capped, std::uint32_t cap)
+{
+	if (capped) *capped = 0;
+	auto* data = RE::TESDataHandler::GetSingleton();
+	if (!data || cap == 0) return 0;
+	auto& slot = data->formArrays[static_cast<std::size_t>(type)];
+	slot.lock.LockRead();
+	std::uint32_t n = 0;
+	__try {
+		const auto size = slot.formArray.size();
+		if (size > cap) {
+			if (capped) *capped = 1;
+			n = cap;
+		} else {
+			n = static_cast<std::uint32_t>(size);
+		}
+	} __finally {
+		slot.lock.UnlockRead();
+	}
+	return n;
 }
 
 void SetWhy(IndexResult* result, const char* why)
@@ -1319,8 +1353,8 @@ bool IsManufacturerId(std::string_view editor)
 }
 
 // Starfield.esm WorkbenchShipBuildingKeyword. The ship-module record notes publish this
-// id (0x0029C480). Looking the keyword up by editor id missed it in game, so the index
-// does not depend on that scan. A confirmed editor id still has to say this name.
+// id (0x0029C480). On 1.16.244 the handler form arrays are empty, so an editor-id scan
+// never sees this keyword. LookupByID still confirms it, and the editor id must say this name.
 constexpr std::uint32_t kShipBenchFormId = 0x0029C480;
 
 // The component registry key. BGSKeywordForm::GetFormComponentType returns this string.
@@ -1396,8 +1430,10 @@ std::string MakerFromModule(RE::TESForm* form, const RE::BSFixedString* key, Ind
 //    editor id. A part with none of those is counted and left unnamed; the movie
 //    files it under Other. Form reads stay on the game thread. The job thread
 //    does not touch forms.
-// Outputs: a cached payload in g_index, and counts in result. False only when no
-//    part can be named; result->why says why, and the counts say what was seen.
+// Outputs: a cached payload in g_index, and counts in result. False when no part
+//    can be named. why is "arrays" when the keyword, recipe and module arrays are
+//    all empty: that layout is stale on 1.16.244, and the part list then asks for
+//    makers by the form ids it already has. The counts say what was seen.
 // Dependencies: CommonLibSF. This function only reads. It never adds a keyword
 //    and never changes a form list, so another mod's categories pass through.
 bool BuildShipIndex(IndexResult* result)
@@ -1421,6 +1457,7 @@ bool BuildShipIndex(IndexResult* result)
 	result->kwCopied = 0;
 	result->kwIds = 0;
 	result->cobjCopied = 0;
+	result->gbfmCopied = 0;
 	result->benchVia = 0;
 	result->compHits = 0;
 	result->compFault = 0;
@@ -1648,6 +1685,27 @@ bool BuildShipIndex(IndexResult* result)
 		}
 	}
 
+	// The type-65 array is the direct module list. On 1.16.244 its size is 0, the same
+	// stale slot as the keyword and recipe arrays, so this walk does not run. A later
+	// game whose array is filled still names those modules here.
+	const auto gbfmCount = TypedFormCount(RE::FormType::kGBFM, nullptr, kCobjScanCap);
+	result->gbfmCopied = static_cast<int>(gbfmCount);
+	if (gbfmCount > 0) {
+		std::vector<RE::TESForm*> modules(gbfmCount);
+		const RecipeCopy moduleCopy = CopyTypedForms(RE::FormType::kGBFM, modules.data(), gbfmCount);
+		modules.resize(moduleCopy.count);
+		result->gbfmCopied = static_cast<int>(moduleCopy.count);
+		for (auto* form : modules) {
+			if (!form || form->GetFormType() != RE::FormType::kGBFM) continue;
+			const auto maker = MakerFromModule(form, &keywordKey, result);
+			if (maker.empty()) {
+				++result->unknown;
+				continue;
+			}
+			addPart(form->GetFormID(), maker, 0, true);
+		}
+	}
+
 	std::vector<hsb::IndexCategory> kept;
 	kept.reserve(cats.size());
 	for (auto& cat : cats) {
@@ -1655,7 +1713,12 @@ bool BuildShipIndex(IndexResult* result)
 	}
 	const std::string payload = hsb::FormatIndex(kept, parts);
 	if (payload.empty()) {
-		SetWhy(result, filterBench ? "empty" : "bench");
+		// A zero count is an empty array, not a filter that rejected every recipe.
+		// The part list names modules from their own keywords when all three are empty.
+		if (result->kwCopied == 0 && result->cobjCopied == 0 && result->gbfmCopied == 0)
+			SetWhy(result, "arrays");
+		else
+			SetWhy(result, filterBench ? "empty" : "bench");
 		return false;
 	}
 	{
@@ -1712,18 +1775,18 @@ void EnsureIndex()
 			DropIndex();
 			char why[160];
 			if (code < 0) snprintf(why, sizeof(why), "fault");
-			else snprintf(why, sizeof(why), "unavailable reason=%s kw=%d kwId=%d cobj=%d bench=%d comp=%d fault=%d",
+			else snprintf(why, sizeof(why), "unavailable reason=%s kw=%d kwId=%d cobj=%d bench=%d comp=%d fault=%d gbfm=%d",
 				result.why[0] ? result.why : "unknown", result.kwCopied, result.kwIds, result.cobjCopied,
-				result.benchVia, result.compHits, result.compFault);
+				result.benchVia, result.compHits, result.compFault, result.gbfmCopied);
 			Fact("index", why);
 			if (code >= 0) LogIndexSample(result);
 			return;
 		}
 		g_indexPending.store(true);
-		char buf[240];
-		snprintf(buf, sizeof(buf), "cats=%d parts=%d makers=%d unknown=%d scanCap=%d partsCap=%d childCap=%d nested=%d bench=%d kw=%d kwId=%d cobj=%d comp=%d fault=%d",
+		char buf[280];
+		snprintf(buf, sizeof(buf), "cats=%d parts=%d makers=%d unknown=%d scanCap=%d partsCap=%d childCap=%d nested=%d bench=%d kw=%d kwId=%d cobj=%d comp=%d fault=%d gbfm=%d",
 			result.cats, result.parts, result.makers, result.unknown, result.scanCap, result.partsCap, result.childCap, result.nested,
-			result.benchVia, result.kwCopied, result.kwIds, result.cobjCopied, result.compHits, result.compFault);
+			result.benchVia, result.kwCopied, result.kwIds, result.cobjCopied, result.compHits, result.compFault, result.gbfmCopied);
 		Fact("index", buf);
 		LogIndexSample(result);
 	} catch (const std::exception& err) {
@@ -1781,6 +1844,104 @@ void OnMovieCall(const std::string& kind, const std::string& body)
 	DriveFromMovie();
 }
 
+// Purpose: name the modules whose form ids the part list already has.
+// Inputs: decimal form ids, one per line, from the movie. At most 512 ids, and
+//    only digits. Outputs: "id<tab>maker" lines for modules that have a
+//    ShipModuleManufacturer keyword, including a DM_KYWD_ editor id. A module
+//    with none is omitted and the movie files it under Other.
+// Dependencies: LookupByID and MakerFromModule. Read only. No file, no editor
+//    id in the log, and this does not call DriveMovie. The cache lasts one visit.
+//    The first call of a visit logs counts and one maker name.
+std::string ResolveMakers(const std::string& body)
+{
+	if (!g_menuOpen.load()) return {};
+	constexpr std::size_t kMakerAskCap = 512;
+	constexpr std::size_t kMakerBodyCap = 8192;
+	const std::size_t limit = body.size() < kMakerBodyCap ? body.size() : kMakerBodyCap;
+	std::vector<std::uint32_t> ids;
+	ids.reserve(64);
+	std::size_t at = 0;
+	while (at < limit && ids.size() < kMakerAskCap) {
+		while (at < limit && (body[at] == '\n' || body[at] == '\r' || body[at] == ' ')) ++at;
+		if (at >= limit) break;
+		if (body[at] < '0' || body[at] > '9') break;
+		std::uint32_t id = 0;
+		bool overflow = false;
+		while (at < limit && body[at] >= '0' && body[at] <= '9') {
+			const auto digit = static_cast<std::uint32_t>(body[at] - '0');
+			if (id > (0xFFFFFFFFu - digit) / 10u) overflow = true;
+			else id = id * 10u + digit;
+			++at;
+		}
+		if (!overflow && id != 0) ids.push_back(id);
+		while (at < limit && body[at] != '\n') ++at;
+		if (at < limit && body[at] == '\n') ++at;
+	}
+	if (ids.empty()) return {};
+
+	RE::BSFixedString keywordKey(kKeywordComponent);
+	IndexResult tally{};
+	std::string reply;
+	reply.reserve(ids.size() * 24);
+	int found = 0;
+	int named = 0;
+	int comp = 0;
+	int fault = 0;
+	char sample[48] = {};
+	for (const auto id : ids) {
+		if (!g_menuOpen.load()) break;
+		std::string maker;
+		bool cached = false;
+		{
+			std::lock_guard lock(g_indexMu);
+			const auto have = g_makerCache.find(id);
+			if (have != g_makerCache.end()) {
+				maker = have->second;
+				cached = true;
+			}
+		}
+		if (!cached) {
+			const FormRead read = ReadForm(id);
+			if (read.fault) {
+				++fault;
+				continue;
+			}
+			if (read.form) {
+				++found;
+				const int hitsBefore = tally.compHits;
+				const int faultsBefore = tally.compFault;
+				maker = MakerFromModule(read.form, &keywordKey, &tally);
+				if (tally.compFault > faultsBefore) {
+					++fault;
+					continue;
+				}
+				if (tally.compHits > hitsBefore) ++comp;
+			}
+			std::lock_guard lock(g_indexMu);
+			if (g_makerCache.size() < hsb::kIndexPartCap) g_makerCache.emplace(id, maker);
+		}
+		if (maker.empty()) continue;
+		++named;
+		if (sample[0] == '\0') CopySampleMaker(sample, sizeof(sample), maker);
+		char idText[16];
+		snprintf(idText, sizeof(idText), "%u", id);
+		reply.append(idText);
+		reply.push_back('\t');
+		for (const char ch : maker) {
+			if (ch == '\t' || ch == '\n' || ch == '\r') continue;
+			reply.push_back(ch);
+		}
+		reply.push_back('\n');
+	}
+	if (g_makerLogged.exchange(1) == 0) {
+		char buf[160];
+		snprintf(buf, sizeof(buf), "makers ids=%d found=%d named=%d comp=%d fault=%d sample=%s",
+			static_cast<int>(ids.size()), found, named, comp, fault, sample[0] ? sample : "-");
+		Fact("index", buf);
+	}
+	return reply;
+}
+
 class MovieCall : public RE::Scaleform::GFx::FunctionHandler
 {
 public:
@@ -1794,6 +1955,14 @@ public:
 				kind = params.args[0].GetString();
 			if (params.argCount > 1 && params.args && params.args[1].IsString() && params.args[1].GetString())
 				text = params.args[1].GetString();
+			// The part list needs the maker lines back in this call. ready, drive, lines
+			// and files keep the old path, which feeds the movie and does not set a return.
+			if (kind == "makers") {
+				static std::string held;
+				held = ResolveMakers(text);
+				if (params.ret) *params.ret = held.c_str();
+				return;
+			}
 			OnMovieCall(kind, text);
 		} catch (const std::exception& err) {
 			NoteFault("movie", err.what());

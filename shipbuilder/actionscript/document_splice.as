@@ -126,6 +126,9 @@ package
       //       if(this.hsb != null) { this.hsb.callbackDown(); }
       //    }
       //
+      //    This forwarder is void. The parts list calls the native function on
+      //    BGSCodeObj itself when it needs the maker lines that function returns.
+      //
       //    public function hsbWake():void
       //    {
       //       if(this.hsb != null) { this.hsb.wake(); }
