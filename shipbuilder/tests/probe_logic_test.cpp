@@ -2734,9 +2734,27 @@ static void CheckV7Makers(const fs::path& root)
 			!Has(CppBody(plugin, "std::string EditorIdOf"), "0xE8") &&
 			Has(plugin, "sample kw=%d kwVia=%c part=%d partVia=%c maker=%s") &&
 			Has(plugin, "if (!g_probeDebug.load()) return;") &&
-			Has(plugin, "A recipe-filter keyword whose editor id names"),
+			Has(plugin, "A recipe-filter keyword whose editor id names") &&
+			Has(plugin, "constexpr std::uint32_t kShipBenchFormId = 0x0029C480;") &&
+			Has(plugin, "BGSKeywordForm_Component") &&
+			Has(plugin, "unavailable reason=%s kw=%d kwId=%d cobj=%d bench=%d comp=%d fault=%d") &&
+			Has(plugin, "bench=%d kw=%d kwId=%d cobj=%d comp=%d fault=%d"),
 		"editor ids fall back to the asserted keyword and ship-part fields, a fault releases the form-array lock, and Probe=1 logs one sample");
+	Expect(InOrder(CppBody(plugin, "std::string RunFileRequest("), {"EnsureDocs();", "if (g_docsBuilder.empty()) {", "failReason = \"waiting\";", "hsb::ProfileResult result = hsb::ProfileRead(disk, g_profileState);"}),
+		"a profile read before the Documents folder is known waits and does not open the file");
 	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	const std::string probe = ReadFile(root / "actionscript" / "HorizonShipBuilderProbe.as");
+	Expect(InOrder(FunctionBody(hub, "paintPower", "private"), {"var english:Array = [\"W1\",\"W2\",\"W3\",\"ENG\",\"SHD\",\"GRV\"];", "k.put(lab,english[i]);"}) &&
+			!Has(FunctionBody(hub, "paintPower", "private"), "$ENG") &&
+			!Has(FunctionBody(hub, "paintPower", "private"), "$SHD") &&
+			!Has(FunctionBody(hub, "paintPower", "private"), "$GRV"),
+		"power meter labels are the words ENG, SHD and GRV, not the icon-font keys");
+	Expect(InOrder(FunctionBody(probe, "labelFormat", "private"), {"this.host.hsb.kit.face", "face = \"$Horizon_Font\";", "this.useEmbed = true;"}) &&
+			!Has(FunctionBody(probe, "labelFormat", "private"), "findVanillaField"),
+		"the probe overlay uses the panel face, not the first vanilla icon field");
+	Expect(InOrder(FunctionBody(hub, "onProfile", "private"), {"else if(param2 == \"waiting\")", "this.note(\"PILLS profile waiting\");"}) &&
+			InOrder(FunctionBody(hub, "apply", "public"), {"this.restyle();", "if(this.pillsLock == \"loading\" && !this.profileRetried)", "this.fileOp(\"PROFILE\",[\"READ\"],\"\",this.onProfile);"}),
+		"the movie keeps loading while the folder is unknown and asks for the profile once more");
 	Expect(Has(FunctionBody(hub, "adapt"), "var want:Object = this.wantVis;") &&
 			!Has(FunctionBody(hub, "adapt"), "var want:Object = {};"),
 		"adapt reuses one visibility object instead of allocating one each frame");

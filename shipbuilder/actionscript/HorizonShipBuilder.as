@@ -145,6 +145,9 @@ package
       internal var byMaker:Boolean = false;
       // Why pill changes cannot be saved this session ("" when they can); see onProfile.
       internal var pillsLock:String = "loading";
+      // The menu open clears a profile reply that arrived before the folder was known.
+      // apply() asks once more while the lock is still "loading".
+      private var profileRetried:Boolean = false;
       // The plugin answered the latest pill save with a failure (no backup copy, or the file
       // could not be written). Saving stays open: every save writes every pill, so the next
       // change tries again and a save that succeeds clears this.
@@ -441,7 +444,8 @@ package
       //    supply only whether the HUD is installed and its accent (core=, coreaccent=, corehex=).
       // Inputs: key=value lines (see BuildApply in probe.cpp). Unknown keys are kept as layout.
       // Outputs: redraws with the new settings. A line that fails is noted and skipped, so it
-      //    never stops the lines after it. Dependencies: none.
+      //    never stops the lines after it. If the profile reply was cleared before it arrived,
+      //    one PROFILE READ is sent while pills are still loading. Dependencies: onProfile.
       public function apply(param1:String):void
       {
          if(param1 == null) { return; }
@@ -472,6 +476,11 @@ package
             this.note("SETTINGS applied scale=" + this.uiScale + " density=" + this.density + " maker=" + (this.byMaker ? 1 : 0));
          }
          this.restyle();
+         if(this.pillsLock == "loading" && !this.profileRetried)
+         {
+            this.profileRetried = true;
+            this.fileOp("PROFILE",["READ"],"",this.onProfile);
+         }
       }
 
       // Purpose: receive the DLL's input tokens for this frame.
@@ -2501,7 +2510,6 @@ package
          k.put(aside,assigned + " of " + total + " assigned");
          aside.width = 200;
          b.add(aside,w - 20 - k.u(22) - 8 - 200,14);
-         var labels:Array = ["W1","W2","W3","$ENG","$SHD","$GRV"];
          var english:Array = ["W1","W2","W3","ENG","SHD","GRV"];
          var mx:Number = 27;
          var step:Number = (w - 54 - 34) / 5;
@@ -2520,8 +2528,7 @@ package
                k.hline(b.gfx,x + 12,my + meterH / 2,10,HsbKit.DIM,1);
             }
             var lab:TextField = k.text(13,value > 0 ? HsbKit.TEXT : HsbKit.MUTED,value > 0,1.5,"center");
-            if(i < 3) { k.put(lab,english[i]); }
-            else { k.putCaps(lab,String(labels[i]),String(english[i])); }
+            k.put(lab,english[i]);
             lab.width = 60;
             b.add(lab,x + 17 - 30,my + meterH + 6);
             i++;
@@ -3914,7 +3921,9 @@ package
       }
 
       // Purpose: take the pill profile the DLL read at open. Inputs: the reply (ok, text); on a
-      //    failed read the text is "missing", "damaged" or "unreadable". Outputs: the loaded
+      //    failed read the text is "missing", "damaged", "unreadable" or "waiting". "waiting"
+      //    means the Documents folder was not known yet: saving stays on "loading" and nothing
+      //    is treated as a bad file. Outputs: the loaded
       //    pills, or the defaults with saving locked when a profile exists that the movie cannot
       //    use. Saving stays locked ("loading") until this reply, so an early edit never
       //    replaces the file.
@@ -3931,6 +3940,10 @@ package
          if(!param1)
          {
             if(param2 == "damaged") { this.setAsideProfile(); }
+            else if(param2 == "waiting")
+            {
+               this.note("PILLS profile waiting");
+            }
             else
             {
                this.pillsBakKept = param2 == "missing";

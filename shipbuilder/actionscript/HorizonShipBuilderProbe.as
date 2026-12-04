@@ -235,40 +235,24 @@ package
          return box;
       }
       
-      // Copy the face a vanilla text field in this movie already uses. The name stays off the panel.
+      // The probe sits on the power meters. The first vanilla text field in this movie is an
+      // icon face ($ENG, $SHD, $GRV), so copying it draws those icon glyphs as boxes.
+      // Use the same face the gold panels already chose. $Horizon_Font is that face's
+      // mapped name when the kit has not chosen one yet.
       private function labelFormat():TextFormat
       {
          var fmt:TextFormat = new TextFormat();
          fmt.size = 13;
          fmt.color = 0xF2E6C8;
-         var sample:TextField = this.findVanillaField();
-         if(sample != null)
+         var face:String = "";
+         if(this.host != null && this.host.hsb != null && this.host.hsb.kit != null && this.host.hsb.kit.face != null)
          {
-            var src:TextFormat = sample.getTextFormat();
-            if(src == null || src.font == null || String(src.font).length == 0) { src = sample.defaultTextFormat; }
-            if(src != null && src.font != null && String(src.font).length > 0)
-            {
-               fmt.font = src.font;
-               this.useEmbed = sample.embedFonts && this.faceExported(String(src.font));
-               var from:String = "field";
-               if(sample.parent != null && sample.parent.name != null && String(sample.parent.name).length > 0) { from = String(sample.parent.name); }
-               this.note("FONT copied=1 fieldEmbed=" + (sample.embedFonts ? 1 : 0) + " drawEmbed=" + (this.useEmbed ? 1 : 0) + " from=" + from);
-               return fmt;
-            }
+            face = String(this.host.hsb.kit.face);
          }
-         var embedded:Array = Font.enumerateFonts(false);
-         if(embedded != null && embedded.length > 0)
-         {
-            var face:Font = embedded[0] as Font;
-            if(face != null && face.fontName != null && face.fontName.length > 0)
-            {
-               fmt.font = face.fontName;
-               this.useEmbed = true;
-               this.note("FONT copied=0 embedded=1 count=" + embedded.length);
-               return fmt;
-            }
-         }
-         this.note("FONT copied=0 embedded=0");
+         if(face.length == 0) { face = "$Horizon_Font"; }
+         fmt.font = face;
+         this.useEmbed = true;
+         this.note("FONT hub=1");
          return fmt;
       }
 
