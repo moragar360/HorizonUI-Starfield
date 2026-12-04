@@ -40,7 +40,7 @@ if (packed.status !== 0) {
 	console.error(packed.stderr || "");
 }
 
-const zipPath = path.join(out, "HorizonUI-0.44.0.0-TESTONLY-source.zip");
+const zipPath = path.join(out, "HorizonUI-0.44.1.0-TESTONLY-source.zip");
 expect(fs.existsSync(zipPath), "the source zip uses the file version and the TESTONLY marker");
 if (fs.existsSync(zipPath)) {
 	const entries = readZip(fs.readFileSync(zipPath));

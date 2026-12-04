@@ -14,7 +14,7 @@ const ver = read("src/hz_version.h");
 const game = read("src/hz_quickslots_game.h");
 
 expect(/private static const HZ_VERSION:String = "0\.43\.5\.0"/.test(as), "settings schema HZ_VERSION is 0.43.5.0 (SCAN REACH)");
-expect(/#define HZ_FILE_VERSION_STR "0\.44\.0\.0"/.test(ver), "file version is 0.44.0.0");
+expect(/#define HZ_FILE_VERSION_STR "0\.44\.1\.0"/.test(ver), "file version is 0.44.1.0");
 expect(/QuickMenuExtended=0/.test(ini) && /QuickMenuSlotCount=24/.test(ini) && /QuickMenuSlotsPerRow=6/.test(ini) && /QuickMenuExtendedLayout=0/.test(ini) && /QuickMenuExtEmptySlots=1/.test(ini) && /QuickMenuExtPanelOpacity=92/.test(ini) && /QuickMenuExtSlotScale=1/.test(ini), "default.ini has Extended Mode off, 24 slots, 6 per row, CROSS+BARS, empty extras shown, panel 92, scale 1.0");
 expect(/QuickMenuKey13=\r?\n/.test(ini) && /QuickMenuKey24=\r?\n/.test(ini), "default.ini leaves keys 13-24 empty");
 

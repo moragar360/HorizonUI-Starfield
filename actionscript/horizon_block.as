@@ -2090,6 +2090,9 @@
          var d:Object = e.data;
          this.hzFixFonts();
          this.hzAmmoDrawn = d.bDisplayAmmo === true;
+         // A none reticle's drawn bit is the ammo counter. Refresh the latch here so a later interact or command
+         // prompt keeps the decision from this weapon update. Runs on WeaponData only, not on the frame tick.
+         if(this.hzCrossType == 9) { this.hzWpnRet = this.hzWpnReticle(9,this.hzWpnRet); }
          if(this.hzDebug) { this.hzDbgWeap = this.hzDump(d); }   // 0.43.5: no debug string on a normal weapon update
          this.hzDbgShow();
          var clip:Number = Number(d.uClipAmmo);
@@ -3456,7 +3459,7 @@
 
       private var hzPlugActive:Boolean = false;
       private var hzPlugDrawn:Boolean = false;
-      private var hzWpnRet:Boolean = false;     // arch-fixes Fix 3: the last crosshair type was a weapon reticle (see hzWpnReticle)
+      private var hzWpnRet:Boolean = false;     // last weapon-reticle decision, including a none reticle whose ammo counter is on (see hzWpnReticle)
       private var hzCombatPd:Boolean = false;   // arch-fixes Fix 3: last PlayerData.bIsInCombat
       private var hzCombatSt:Boolean = false;   // arch-fixes Fix 3: last HUDStealthData.bIsInCombat
       private var hzCombatSn:Boolean = false;   // arch-fixes N-3: last HUDStealthData.bSneaking (for the sneak-exit edge)
@@ -3932,19 +3935,35 @@
 
       // Weapon drawn only: hzSetWeaponDrawn decides when the plugin calls it (Papyrus IsWeaponOut 1 fists / 2 weapon).
       // CommonLibSF's PlayerSetWeaponStateEvent has GetEventSource id 0 (calling it hard-exits), so the plugin does not
-      // register that sink. Without a feed, a gun counts as out while the last reticle type was a weapon one. The HUD
-      // crosshair (HudCrosshairData.bEnabled) can be off: uType still arrives, so a drawn rifle is not hidden. Unknown
-      // (before the first crosshair update), unarmed, tool and none are not out; interact / command keep the last
-      // decision, so the card does not flicker while aiming past objects.
+      // register that sink and does not poll IsWeaponOut. Without a feed, a gun counts as out while the last reticle
+      // type was a weapon one. The HUD crosshair (HudCrosshairData.bEnabled) can be off: uType still arrives, so a
+      // drawn rifle is not hidden. A ranged gun with no HUD reticle (uType none, the barrel-laser Mag line and any
+      // other gun the game leaves on none) latches drawn while WeaponData.bDisplayAmmo is true. hzWpnReticle stores
+      // that bit, so interact and command keep it. This function reads type 9 only while the live type is still
+      // none, and then it uses the ammo counter (that counter can change without a new crosshair event).
+      // hzOnWeapon refreshes the latch on that same weapon update, so the next interact or command matches it.
+      // Unarmed, tool, unknown, and a none reticle with the ammo counter off stay hidden.
+      // Operator precedence: && and || bind tighter than ?:. The parentheses put the plugin result in its own
+      // branch, so a plugin holster (hzPlugActive true, hzPlugDrawn false) returns false. This is not
+      // (plug ? drawn : ret) || (type == 9 && ammo): that grouping lets the holster fall through to the ammo flag.
+      // Holster limit: WeaponData.bDisplayAmmo is the only drawn-versus-holstered bit this HUD already receives.
+      // The vanilla ammo readout shows and hides on that flag, and hzOnWeapon applies it when the flag changes.
+      // DataInventoryProvider.EquippedWeapon is the equipped gun (name, ammo type, magazine), still present while
+      // holstered, so it cannot separate a holster from a drawn barrel-laser gun. No other subscribed payload can.
+      // The plugin does not poll IsWeaponOut. Until a weapon update clears bDisplayAmmo, a holster whose reticle
+      // has already become none still counts as drawn.
+      // Called from hzRuleOk on the weapon and crosshair events, and from hz43Reticle when that rule is Weapon drawn.
+      // The frame tick does not start an extra call.
       private function hzWeaponOut() : Boolean
       {
-         return this.hzPlugActive ? this.hzPlugDrawn : this.hzWpnRet;
+         return (this.hzPlugActive ? this.hzPlugDrawn : ((this.hzCrossType == 9) ? this.hzAmmoDrawn : this.hzWpnRet));
       }
       // HCT (HudCrosshairData.uType): 0 pistol, 1 cutter, 2 unarmed, 3 shotgun, 4 rifle, 5 laser, 6 tool, 7 interact,
-      // 8 command, 9 none. Edge only: called from hzOnCrosshair.
+      // 8 command, 9 none. Called from hzOnCrosshair, and from hzOnWeapon only while the live type is still none.
       private function hzWpnReticle(ct:Number, was:Boolean) : Boolean
       {
          if(ct == 0 || ct == 1 || ct == 3 || ct == 4 || ct == 5) { return true; }
+         if(ct == 9) { return this.hzAmmoDrawn; }
          if(ct == HZ_HCT_INTERACT || ct == HZ_HCT_COMMAND) { return was; }
          return false;
       }
@@ -5934,7 +5953,7 @@
             this.hzT19Sig = "";
             this.hz41VLay = "";
             this.hz41VSig = "";
-            if(!this.hzShowTarget) { this.hzT19Off(); this.hzT19GiveRing(); }
+            if(!this.hzShowTarget) { this.hzT19Off(); this.hzT19GiveRing(); this.hz38StockLive(); }
          }
          catch(eApp:Error) { }
       }
@@ -11874,7 +11893,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // ---- v0.23 settings window (settings_mockup.py): Exo 2 faces, theme follows CardColor / TextTone ----
       private static const HZ_VERSION:String = "0.43.5.0";   // settings schema = HZF::kVersion (0.43.5.0 since 2026-11-23: [Scanner] ScanReach; 0.43.3.0 from 2026-11-19, 0.42.0 before)
       // v0.42.0.4: movie build id (hzBuildId, and the F11 header until the DLL sends its file version). One constant.
-      private static const HZ_BUILD:String = "0.44.0.0";   // 0.43.5.0: combined TESTONLY (Quick Menu, message card, scanner)
+      private static const HZ_BUILD:String = "0.44.1.0";   // 0.43.5.0: combined TESTONLY (Quick Menu, message card, scanner)
       private static const HZ_SET_TOP:Number = 90;      // body top (head 52 + tabs 38)
       private static const HZ_SET_TGS:Array = [0.8,0.9,1,1.067,1.1,1.125,1.2,1.25,1.333,1.4,1.5,1.6];
       private static const HZ_SET_TGS_N:Array = ["0.80","0.90","1.00","1.07","1.10","1.125","1.20","1.25","1.33","1.40","1.50","1.60"];
@@ -13998,8 +14017,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // glyphs / background). Outputs: one hzTgOrig entry per clip (later writes are ignored).
       // HideA of art that is still at alpha 0 (vanilla holder rollOn / Header AnimIn not finished) stores 1,
       // the shown state, so Hover+Container off does not restore a mid-roll-on 0 (that left only the leader
-      // line, which ObjectRing VANILLA never hides). KeepHold / Hide pass hideA false so unused key boxes
-      // keep their real visible flag. Author: Moragar. Last modified: 2026-11-27.
+      // line, which ObjectRing VANILLA never hides). Scale is stored with alpha and visible so a box Horizon
+      // or the roll-on left collapsed comes back with the clip. KeepHold / Hide pass hideA false so unused
+      // key boxes keep their real visible flag. Author: Moragar. Last modified: 2026-12-04.
       private function hzTgSnap(d:DisplayObject, hideA:Boolean = false) : void
       {
          if(!d) { return; }
@@ -14018,7 +14038,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(a < 0.05) { a = 1; }
             vis = true;
          }
-         this.hzTgOrig.push({"d":d,"v":vis,"a":a});
+         var sx:Number = 1;
+         var sy:Number = 1;
+         try { sx = d.scaleX; sy = d.scaleY; } catch(errS:Error) { sx = 1; sy = 1; }
+         this.hzTgOrig.push({"d":d,"v":vis,"a":a,"sx":sx,"sy":sy});
       }
 
       private function hzTgRestore() : void
@@ -14036,6 +14059,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                   var dd:DisplayObject = s.d as DisplayObject;
                   dd.alpha = Number(s.a);
                   dd.visible = Boolean(s.v);
+                  if(s.sx != undefined && s.sy != undefined) { dd.scaleX = Number(s.sx); dd.scaleY = Number(s.sy); }
                }
                catch(errO:Error) { }
             }
@@ -19296,6 +19320,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             {
                this.hzT19Off();
                this.hzT19GiveRing();
+               this.hz38StockLive();
             }
             return;
          }
@@ -19574,21 +19599,63 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
 
       // Purpose: Hover + Container off, on that setting edge only. Restore every snapshotted vanilla
-      // prompt property (alpha and visible) and hide Horizon's card. HideA of art that was still at
+      // prompt property (alpha, visible, and scale) and hide Horizon's card. HideA of art that was still at
       // alpha 0 (holder rollOn / Header AnimIn) restores 1 so the name, panel and TALK/TRADE row
       // come back; unused key boxes keep their snapshotted visible=false. Does not hard-code
       // holder/activation to 1. Then force-shows the live ObjectRing clips (circle + leader)
-      // because orig can point at Shape children that RolloverReticle already replaced.
+      // because orig can point at Shape children that RolloverReticle already replaced, and brings
+      // back a live background / box the timeline replaced after the snapshot (hz38StockLive).
       // The per-frame hide walk does not run.
-      // Inputs: none. Outputs: vanilla prompt shown (leader line plus name and button row); Horizon card off.
-      // Dependencies: hzT19Off, hzTgRestore, hzTgSnap, hzT19GiveRing. Author: Moragar. Last modified: 2026-11-27.
+      // Inputs: none. Outputs: vanilla prompt shown (leader line plus name, box, and button row); Horizon card off.
+      // Dependencies: hzT19Off, hzTgRestore, hzTgSnap, hzT19GiveRing, hz38StockLive. Author: Moragar. Last modified: 2026-12-04.
       private function hz38GiveBackVanilla() : void
       {
          this.hzT19Off();
          this.hzT19GiveRing();
+         this.hz38StockLive();
          this.hzT19HcValid = false;
          this.hzT19HcDue = true;
          this.hz38VanShown = true;
+      }
+
+      // Purpose: on the ShowTarget-off edge only, show a live activation child the snapshot missed.
+      // RolloverActivation recreates the name panel and its box while Horizon owns the prompt, so the
+      // snapshot can point at a dead clip and the new box stays at alpha 0 or scale 0 (leader line only,
+      // or $STAT / $000 text with no panel) until a reload. A child still at alpha 0, or collapsed on
+      // both axes, is the shown state. A clip at alpha 1 and visible false (an unused key box restore
+      // already put back) is left alone. Two levels, this edge only. Not the frame tick.
+      // Inputs: HUDRolloverWidget. Outputs: alpha, visible, and scale on those live children.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-04.
+      private function hz38StockLive() : void
+      {
+         var rw:Object = null;
+         try { rw = this.RolloverWidget_mc; } catch(e0:Error) { rw = null; }
+         if(rw == null) { return; }
+         var aw:DisplayObjectContainer = null;
+         var hd:DisplayObjectContainer = null;
+         try { aw = rw.RolloverActivation_mc as DisplayObjectContainer; } catch(e1:Error) { aw = null; }
+         try { hd = rw.RolloverActivationHolder_mc as DisplayObjectContainer; } catch(e2:Error) { hd = null; }
+         this.hz38StockKids(aw,0);
+         if(hd != null && hd != aw) { this.hz38StockKids(hd,0); }
+      }
+      private function hz38StockKids(box:DisplayObjectContainer, depth:int) : void
+      {
+         if(box == null || depth > 1) { return; }
+         var n:int = 0;
+         try { n = box.numChildren; } catch(e0:Error) { return; }
+         var i:int = 0;
+         while(i < n)
+         {
+            var ch:DisplayObject = null;
+            try { ch = box.getChildAt(i); } catch(e1:Error) { ch = null; }
+            if(ch != null)
+            {
+               if(ch.alpha < 0.05) { ch.alpha = 1; ch.visible = true; }
+               if(ch.scaleX == 0 && ch.scaleY == 0) { ch.scaleX = 1; ch.scaleY = 1; if(!ch.visible) { ch.visible = true; } }
+               if(depth < 1 && ch is DisplayObjectContainer) { this.hz38StockKids(ch as DisplayObjectContainer,depth + 1); }
+            }
+            i++;
+         }
       }
 
       // round icon tile with a neutral activation glyph (the prompt card for people and objects)
@@ -19715,11 +19782,23 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // Compact name hover: one line of the existing prompt card. Icon, name, then the same key chip and verb.
       // Colors, fill, shadow, and accent come from the live STYLE settings (hzPanel / HZ_ACCENT). Full is the block below.
       // Verbs are measured in full and never shortened. The name keeps up to 220 px, plus 8 px when it fits that cap.
-      // The pill grows with the line up to 640 px. Past that, only the name gives up space. A verb row wider than
-      // that still draws whole, so the pill may pass 640. Name, key letter, and verb share one size and one cap-center.
-      // 0.43.3.2: a name that would be cut wraps at the same size (never smaller), up to three lines, and the pill grows
-      // by one line advance per extra line, only as many as the name needs; past three lines the third ends in "...".
-      // Runs only from hzT19Content, i.e. on a content-signature change (a new name, keys or style), never per frame.
+      // The pill grows with the line up to 640 px. Past that the name keeps at least HZ_T19_NAME_MIN, so a long verb
+      // (a modded unlock line, any language) cannot squeeze the name into a one-word column. The pill may pass 640.
+      // A name that would be cut wraps at the same size, at most two lines; the second line ends in "..." when it
+      // does not fit. A string the font never breaks (a long compound, or CJK on a build that does not break it)
+      // is still capped at those two lines and ends in "...", instead of clipping on one line. Horizon Stellar
+      // punctuation is applied on that same content edge, including a name that fits on one line.
+      // The text width is cached per shown name, the resolved font face (hzFontName / hzFontLive), and the language.
+      // The wrap (numLines / getLineMetrics) is cached for that name at that width. A later content edge with the
+      // same name, face, and language reapplies the cache and does not measure. The frame tick never calls this.
+      // Name width cache. hzT19NmKey is that identity. hzT19NmWrapKey adds the assigned width.
+      private var hzT19NmKey:String = "";
+      private var hzT19NmMeas:Number = 0;
+      private var hzT19NmWrapKey:String = "";
+      private var hzT19NmTxt:String = "";
+      private var hzT19NmWrap:Boolean = false;
+      private var hzT19NmAdv:Number = 0;
+      private var hzT19NmLines:int = 1;
       private function hzT19PromptPill(g:*, a:Object, aw:Object, o:Object, nmTf:TextField, hdrTxt:String, hasBtn:Boolean, bw:Number) : Object
       {
          var lineFs:Number = 14;
@@ -19742,11 +19821,20 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(stealName) { o.tone = "main"; o.tint = HZ_RED; }
          else { o.tone = "acc"; o.tint = null; }
          this.hzApplyFmt(o);
-         var shown:String = this.hzUC(hdrTxt);
-         nmTf.text = shown;
+         var shown:String = this.hzFontText(this.hzUC(hdrTxt));
          var nmCap:Number = 220;
          var nmSlack:Number = 8;
-         var measured:Number = shown.length > 0 ? this.hzTW(nmTf) : 0;
+         var measKey:String = shown + "\n" + this.hzFontName() + "\n" + this.hzFontLive + "\n" + this.hzL10nUsed + "\n" + this.hzLanguage + "\n" + String(this.hzFontFace) + "\n" + String(this.hzTextScale) + "\n" + String(this.hzHeaderStyle) + "\n" + lineFs;
+         var measured:Number = 0;
+         if(measKey == this.hzT19NmKey) { measured = this.hzT19NmMeas; }
+         else
+         {
+            nmTf.text = shown;
+            measured = shown.length > 0 ? this.hzTW(nmTf) : 0;
+            this.hzT19NmKey = measKey;
+            this.hzT19NmMeas = measured;
+            this.hzT19NmWrapKey = "";
+         }
          var nameWant:Number = 0;
          if(measured > 0) { nameWant = measured <= nmCap ? measured + nmSlack : nmCap + 4; }
          var nameX:Number = padL + rad * 2 + 12;
@@ -19761,8 +19849,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(W > pillMax)
          {
             var room:Number = pillMax - nameX - padR - gapUse - fitBw;
-            if(room < 36) { room = 36; }
+            if(room < HZ_T19_NAME_MIN) { room = HZ_T19_NAME_MIN; }
             if(nameRoom > room) { nameRoom = room; }
+            if(nameRoom > nameWant) { nameRoom = nameWant; }
             W = nameX + nameRoom + gapUse + fitBw + padR;
          }
          if(W < 196) { W = 196; }
@@ -19771,9 +19860,20 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          nmTf.visible = shown.length > 0;
          nmTf.x = nameX;
          nmTf.width = Math.round(nameRoom);
-         if(nmTf.visible && measured > nameRoom - 4)
+         var wrapKey:String = measKey + "\n" + String(Math.round(nameRoom));
+         if(wrapKey == this.hzT19NmWrapKey)
          {
-            // would be cut: wrap at the same size (hzApplyFmt sizes the field for o.lines)
+            nmTf.text = this.hzT19NmTxt;
+            nmTf.wordWrap = this.hzT19NmWrap;
+            nmTf.multiline = this.hzT19NmWrap;
+            o.lines = this.hzT19NmLines;
+            lineAdv = this.hzT19NmAdv;
+            this.hzApplyFmt(o);
+            if(lineAdv > 0) { H = H1 + lineAdv; }
+         }
+         else if(nmTf.visible && measured > nameRoom - 4)
+         {
+            // would be cut: wrap at the same size (hzApplyFmt sizes the field for o.lines). Once per name and width.
             o.lines = HZ_T19_NMLINES;
             nmTf.wordWrap = true;
             nmTf.multiline = true;
@@ -19783,15 +19883,28 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(nl >= 2)
             {
                lineAdv = this.hzT19LineAdv(nmTf,lineFs);
-               H = H1 + lineAdv * (nl - 1);
-               lineAdv = lineAdv * (nl - 1);   // from here: the whole extra height (the name block is centered on it)
+               lineAdv = lineAdv * (nl - 1);   // the whole extra height (the name block is centered on it)
+               H = H1 + lineAdv;
             }
-            else { o.lines = 1; nmTf.wordWrap = false; nmTf.multiline = false; this.hzApplyFmt(o); this.hzFitText(nmTf,shown,nameRoom); }
+            else { o.lines = 1; nmTf.wordWrap = false; nmTf.multiline = false; this.hzApplyFmt(o); this.hzFitText(nmTf,shown,nameRoom); nl = 1; }
+            this.hzT19NmWrapKey = wrapKey;
+            this.hzT19NmTxt = nmTf.text;
+            this.hzT19NmWrap = nmTf.wordWrap;
+            this.hzT19NmAdv = lineAdv;
+            this.hzT19NmLines = nl >= 2 ? nl : 1;
          }
          else
          {
+            nmTf.text = shown;
+            nmTf.wordWrap = false;
+            nmTf.multiline = false;
+            o.lines = 1;
             this.hzApplyFmt(o);
-            if(nmTf.visible) { this.hzFitText(nmTf,shown,nameRoom); }
+            this.hzT19NmWrapKey = wrapKey;
+            this.hzT19NmTxt = shown;
+            this.hzT19NmWrap = false;
+            this.hzT19NmAdv = 0;
+            this.hzT19NmLines = 1;
          }
          // 0.43.4: more than one keycap row (a long steal / lock line on its own row): the pill grows to fit them all
          if(pRowsH > cap) { H = Math.max(H,pRowsH + (H1 - cap)); }
@@ -19808,22 +19921,87 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return {"W":W,"H":H};
       }
 
-      // 0.43.3.2: the pill name in at most mx wrapped lines (the field already wraps at its width); a longer name keeps
-      // whole words on the first lines and ends the last one in "...". Content edge only (hzT19PromptPill).
-      private static const HZ_T19_NMLINES:int = 3;
+      // The pill name in at most mx wrapped lines (the field already wraps at its width); a longer name keeps
+      // whole words on the first lines and ends the last one in "...". A string that never raises numLines is
+      // split to the same cap and ellipsized (hzT19Unbroken). Content edge only, and only when the cached name
+      // and width do not already have a result (hzT19PromptPill). The one width read below is that cache miss.
+      private static const HZ_T19_NMLINES:int = 2;
+      private static const HZ_T19_NAME_MIN:int = 180;
       private function hzT19WrapN(tf:TextField, full:String, mx:int) : void
       {
          tf.text = full;
-         if(tf.numLines <= mx || full.length < 2) { return; }
-         var lo:int = 1;
-         var hi:int = full.length;
-         while(lo < hi)
+         if(full.length < 2) { return; }
+         if(tf.numLines > mx)
          {
-            var mid:int = (lo + hi + 1) >> 1;
-            tf.text = full.substr(0,mid) + "...";
-            if(tf.numLines <= mx) { lo = mid; } else { hi = mid - 1; }
+            var lo:int = 1;
+            var hi:int = full.length;
+            while(lo < hi)
+            {
+               var mid:int = (lo + hi + 1) >> 1;
+               tf.text = full.substr(0,mid) + "...";
+               if(tf.numLines <= mx) { lo = mid; } else { hi = mid - 1; }
+            }
+            tf.text = full.substr(0,lo).replace(/\s+$/,"") + "...";
+            return;
          }
-         tf.text = full.substr(0,lo).replace(/\s+$/,"") + "...";
+         if(tf.numLines > 1) { return; }
+         tf.wordWrap = false;
+         tf.multiline = false;
+         var wide:Boolean = this.hzTW(tf) > tf.width - 4;
+         tf.wordWrap = true;
+         tf.multiline = true;
+         if(wide) { this.hzT19Unbroken(tf,full,mx); }
+      }
+      // A name the font will not break (no spaces, or CJK that stays one line). Fits at most mx lines of the
+      // field width and ends the last line in "...". Called only from hzT19WrapN on a cache miss.
+      private function hzT19Unbroken(tf:TextField, full:String, mx:int) : void
+      {
+         var room:Number = tf.width - 4;
+         if(!(room > 8) || mx < 1) { this.hzFitText(tf,full,tf.width); return; }
+         var lines:Array = [];
+         var rest:String = full;
+         var i:int = 0;
+         tf.wordWrap = false;
+         tf.multiline = false;
+         while(i < mx && rest.length > 0)
+         {
+            tf.text = rest;
+            if(i == mx - 1 || this.hzTW(tf) <= room)
+            {
+               if(this.hzTW(tf) <= room) { lines.push(rest); rest = ""; }
+               else
+               {
+                  var lo:int = 1;
+                  var hi:int = rest.length;
+                  while(lo < hi)
+                  {
+                     var mid:int = (lo + hi + 1) >> 1;
+                     tf.text = rest.substr(0,mid) + "...";
+                     if(this.hzTW(tf) <= room) { lo = mid; } else { hi = mid - 1; }
+                  }
+                  lines.push(rest.substr(0,lo).replace(/\s+$/,"") + "...");
+                  rest = "";
+               }
+            }
+            else
+            {
+               var lo2:int = 1;
+               var hi2:int = rest.length - 1;
+               while(lo2 < hi2)
+               {
+                  var mid2:int = (lo2 + hi2 + 1) >> 1;
+                  tf.text = rest.substr(0,mid2);
+                  if(this.hzTW(tf) <= room) { lo2 = mid2; } else { hi2 = mid2 - 1; }
+               }
+               if(lo2 < 1) { lo2 = 1; }
+               lines.push(rest.substr(0,lo2));
+               rest = rest.substr(lo2);
+            }
+            i++;
+         }
+         tf.wordWrap = true;
+         tf.multiline = true;
+         tf.text = lines.join("\n");
       }
 
       // one line advance of a wrapped field (its own metrics; the size-based guess if Scaleform gives none)
