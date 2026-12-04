@@ -847,7 +847,7 @@ int main()
 	using namespace hzlog;
 
 	Expect(std::string(HZ_FILE_VERSION_STR) == "0.44.1.0", "file version is 0.44.1.0");
-	Expect(HZ_FILE_VERSION_MAJOR == 0 && HZ_FILE_VERSION_MINOR == 44 && HZ_FILE_VERSION_PATCH == 0 && HZ_FILE_VERSION_BUILD == 0, "file version numbers");
+	Expect(HZ_FILE_VERSION_MAJOR == 0 && HZ_FILE_VERSION_MINOR == 44 && HZ_FILE_VERSION_PATCH == 1 && HZ_FILE_VERSION_BUILD == 0, "file version numbers");
 	Expect(HZ_COMMS_MSG_LOG == 0, "probe log is off");
 	Expect(HZ_HUD_MSG_CAPTURE == 0, "hud capture probe is off");
 	ExpectEq(kOpenHint, "F11", "HUD open hint is the F11 key only");

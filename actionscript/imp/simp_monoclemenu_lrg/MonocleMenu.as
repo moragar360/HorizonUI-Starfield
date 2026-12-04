@@ -1645,11 +1645,11 @@ package
          try
          {
             if(e.data == null || e.data.fScreenX == undefined) { return; }
-            var x:Number = Number(e.data.fScreenX);
-            var y:Number = Number(e.data.fScreenY);
-            if(this.hzsRollHave && x == this.hzsRollX && y == this.hzsRollY) { return; }
-            this.hzsRollX = x;
-            this.hzsRollY = y;
+            var sx:Number = Number(e.data.fScreenX);
+            var sy:Number = Number(e.data.fScreenY);
+            if(this.hzsRollHave && sx == this.hzsRollX && sy == this.hzsRollY) { return; }
+            this.hzsRollX = sx;
+            this.hzsRollY = sy;
             this.hzsRollHave = true;
             this.hzsAimApply();
          }

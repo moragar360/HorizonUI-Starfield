@@ -64,7 +64,7 @@ int main()
 	// 2026-11-28: the file version is 0.44.1.0. The previous check still asked
 	// for 0.43.5, which is the settings schema (HZF::kVersion), not these macros.
 	// The schema check below stays 0.43.5.0. These four numbers must match the string.
-	Expect(HZ_FILE_VERSION_MAJOR == 0 && HZ_FILE_VERSION_MINOR == 44 && HZ_FILE_VERSION_PATCH == 0 && HZ_FILE_VERSION_BUILD == 0, "file version numbers");
+	Expect(HZ_FILE_VERSION_MAJOR == 0 && HZ_FILE_VERSION_MINOR == 44 && HZ_FILE_VERSION_PATCH == 1 && HZ_FILE_VERSION_BUILD == 0, "file version numbers");
 	Expect(HZ_COMMS_MSG_LOG == 0, "verbose reaction trace is off for this release");
 	Expect(HZ_HUD_MSG_CAPTURE == 0, "unfiltered HUD capture is off for this release");
 	Expect(HzFileVersionOk("0.43.1.0"), "4-part version ok");

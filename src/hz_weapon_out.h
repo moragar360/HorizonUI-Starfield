@@ -5,8 +5,8 @@
 //   Papyrus / console player.IsWeaponOut (Creation Kit wiki; Starfield Community Patch issue 866):
 //     0 = holstered, 1 = fists only, 2 = a weapon in either hand. Spells do not count.
 //   A check of == 1 misses a drawn gun (that is the Community Patch dialog bug). The HUD card does not poll
-//   IsWeaponOut. A weapon reticle counts as out. A none reticle with the ammo counter showing also counts, so a
-//   gun that never sets a HUD reticle is still drawn. Unarmed / fists (Papyrus 1) are not out.
+//   IsWeaponOut. A weapon reticle counts as out. A none reticle with the ammo counter showing also counts, and
+//   that decision is latched so interact and command keep it. Unarmed / fists (Papyrus 1) are not out.
 //   OutFromPapyrus matches the console values: only 2 (a weapon in hand) is out. The HUD does not call it.
 //   TES WEAPON_STATE (CommonLibSSE ActorState / CommonLibF4 ActorState):
 //     0 sheathed, 1 want-to-draw, 2 drawing, 3 drawn, 4 want-to-sheathe, 5 sheathing.
@@ -17,7 +17,7 @@
 // FO4 packs weaponState as 3 bits at actorState2 bit 1; Skyrim used bit 5. Starfield's ActorState in
 // CommonLibSF is two opaque uint32s, so this header does not read live actor memory. The HUD fallback
 // (hzWeaponOut) uses the weapon-reticle feed until a published GetEventSource id exists.
-// Pure logic: no game, no CommonLibSF (tests/weapon_out_test.cpp). Author: Moragar. Last modified: 2026-11-27.
+// Pure logic: no game, no CommonLibSF (tests/weapon_out_test.cpp). Author: Moragar. Last modified: 2026-12-04.
 
 namespace hzwpnout {
 

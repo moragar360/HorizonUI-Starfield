@@ -108,6 +108,7 @@ host.hzsAim = true;
 expect(host.hzsMInfo() != null, "the card shows again when the cached aim flag is on");
 const aimSrc = ["hzsOnRoll", "hzsOnActAim", "hzsAimFromPick", "hzsAimNear", "hzsAimApply"].map((n) => fnText(hzs, n).body).join("\n");
 expect(!/ENTER_FRAME|setInterval|aScannableMarkers|getLineMetrics/.test(aimSrc), "the aim check is not a frame loop, a marker search, or a text measure");
+expect(!/\bvar x\s*:/.test(fnText(hzs, "hzsOnRoll").body), "hzsOnRoll does not declare x (AS3 function scope would collide with catch)");
 expect(fnText(hzs, "hzsTick").body.indexOf("hzsAim") < 0, "the frame tick does not run the aim check");
 expect(hzs.indexOf('this.hzsSub("HUDRolloverData",this.hzsOnRoll)') >= 0 && hzs.indexOf('this.hzsSub("HUDRolloverActivationData",this.hzsOnActAim)') >= 0, "the aim check listens to the hover card's existing providers");
 global.HZS_AIM_FRAC = 0.08;

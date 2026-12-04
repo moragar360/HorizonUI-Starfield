@@ -2090,6 +2090,9 @@
          var d:Object = e.data;
          this.hzFixFonts();
          this.hzAmmoDrawn = d.bDisplayAmmo === true;
+         // A none reticle's drawn bit is the ammo counter. Refresh the latch here so a later interact or command
+         // prompt keeps the decision from this weapon update. Runs on WeaponData only, not on the frame tick.
+         if(this.hzCrossType == 9) { this.hzWpnRet = this.hzWpnReticle(9,this.hzWpnRet); }
          if(this.hzDebug) { this.hzDbgWeap = this.hzDump(d); }   // 0.43.5: no debug string on a normal weapon update
          this.hzDbgShow();
          var clip:Number = Number(d.uClipAmmo);
@@ -3456,7 +3459,7 @@
 
       private var hzPlugActive:Boolean = false;
       private var hzPlugDrawn:Boolean = false;
-      private var hzWpnRet:Boolean = false;     // arch-fixes Fix 3: the last crosshair type was a weapon reticle (see hzWpnReticle)
+      private var hzWpnRet:Boolean = false;     // last weapon-reticle decision, including a none reticle whose ammo counter is on (see hzWpnReticle)
       private var hzCombatPd:Boolean = false;   // arch-fixes Fix 3: last PlayerData.bIsInCombat
       private var hzCombatSt:Boolean = false;   // arch-fixes Fix 3: last HUDStealthData.bIsInCombat
       private var hzCombatSn:Boolean = false;   // arch-fixes N-3: last HUDStealthData.bSneaking (for the sneak-exit edge)
@@ -3935,19 +3938,25 @@
       // register that sink and does not poll IsWeaponOut. Without a feed, a gun counts as out while the last reticle
       // type was a weapon one. The HUD crosshair (HudCrosshairData.bEnabled) can be off: uType still arrives, so a
       // drawn rifle is not hidden. A ranged gun with no HUD reticle (uType none, the barrel-laser Mag line and any
-      // other gun the game leaves on none) still counts while WeaponData.bDisplayAmmo is true. That flag is already
-      // stored by hzOnWeapon. Unarmed, tool, unknown, and a none reticle with the ammo counter off stay hidden.
-      // Interact / command keep the last reticle decision. The ?: is tighter than ||, so a plugin feed does not fall
-      // through to the ammo check. Called from hzRuleOk on the weapon and crosshair events, not from the frame tick.
+      // other gun the game leaves on none) latches drawn while WeaponData.bDisplayAmmo is true. hzWpnReticle stores
+      // that bit, so interact and command keep it. This function reads type 9 only while the live type is still
+      // none, and then it uses the ammo counter (that counter can change without a new crosshair event).
+      // hzOnWeapon refreshes the latch on that same weapon update, so the next interact or command matches it.
+      // Unarmed, tool, unknown, and a none reticle with the ammo counter off stay hidden.
+      // The second ?: is the false branch of the first, so a plugin result is returned as-is.
+      // Parentheses of the form (plug ? drawn : ret) || ammo would let a plugin holster fall through. Do not add them.
+      // Called from hzRuleOk on the weapon and crosshair events, and from hz43Reticle when that rule is Weapon drawn.
+      // The frame tick does not start an extra call.
       private function hzWeaponOut() : Boolean
       {
-         return this.hzPlugActive ? this.hzPlugDrawn : this.hzWpnRet || this.hzCrossType == 9 && this.hzAmmoDrawn;
+         return this.hzPlugActive ? this.hzPlugDrawn : (this.hzCrossType == 9 ? this.hzAmmoDrawn : this.hzWpnRet);
       }
       // HCT (HudCrosshairData.uType): 0 pistol, 1 cutter, 2 unarmed, 3 shotgun, 4 rifle, 5 laser, 6 tool, 7 interact,
-      // 8 command, 9 none. Edge only: called from hzOnCrosshair.
+      // 8 command, 9 none. Called from hzOnCrosshair, and from hzOnWeapon only while the live type is still none.
       private function hzWpnReticle(ct:Number, was:Boolean) : Boolean
       {
          if(ct == 0 || ct == 1 || ct == 3 || ct == 4 || ct == 5) { return true; }
+         if(ct == 9) { return this.hzAmmoDrawn; }
          if(ct == HZ_HCT_INTERACT || ct == HZ_HCT_COMMAND) { return was; }
          return false;
       }

@@ -110,7 +110,12 @@ const ev = (d) => ({ data: d });
 	for (const t of [6, -1, NaN]) { h.hzOnCrosshair(ev({ bEnabled: true, uType: 3 })); h.hzOnCrosshair(ev({ bEnabled: true, uType: t })); if (h.hzWeaponOut()) expect(false, "type " + t + " must not count"); }
 	expect(true, "tool and unknown reticle types do not count");
 	h.hzOnCrosshair(ev({ bEnabled: true, uType: 9 }));
-	expect(h.hzWeaponOut() === true, "none reticle with the ammo counter on counts (a gun with no HUD reticle)");
+	expect(h.hzWeaponOut() === true && h.hzWpnRet === true, "none reticle with the ammo counter on counts (a gun with no HUD reticle)");
+	h.hzOnCrosshair(ev({ bEnabled: true, uType: 7 }));
+	expect(h.hzWeaponOut() === true, "interact keeps the none-reticle latch");
+	h.hzOnCrosshair(ev({ bEnabled: true, uType: 8 }));
+	expect(h.hzWeaponOut() === true, "command keeps the none-reticle latch");
+	h.hzOnCrosshair(ev({ bEnabled: true, uType: 9 }));
 	h.hzAmmoDrawn = false;
 	expect(h.hzWeaponOut() === false, "none reticle with the ammo counter off does not count");
 	h.hzAmmoDrawn = true;
