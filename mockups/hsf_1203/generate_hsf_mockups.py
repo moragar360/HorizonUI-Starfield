@@ -827,11 +827,11 @@ def _style_spec(provider: str, tone: str, levels: dict, waiting: bool, pill_name
 
 
 def make_icons_text() -> Image.Image:
-    """Peak Performance and oishii, each in normal, warning, and critical. No bars."""
+    """List style: the card rows with an icon, label, and value, and no bars."""
     w, h = 3000, 1560
     im = board_background(w, h)
-    caption(im, 48, 28, "ICONS + TEXT", 22, TXT, 700, 1.6)
-    caption(im, 48, 58, "Icon, short label, and value or state. No bars. The row is wide enough for a longer German or French label.", 16, LAB, 500, 0.2)
+    caption(im, 48, 28, "LIST", 22, TXT, 700, 1.6)
+    caption(im, 48, 58, "Optional card style. Icon, short label, and value or state, with no bars and no rings.", 16, LAB, 500, 0.2)
     groups = [
         ("PEAK PERFORMANCE", "peak", [
             ("NORMAL", "green", {"hunger": 48, "thirst": 36, "sleep": 0, "intox": 2, "clean": "CLEAN"}, True, "STABLE", False),
@@ -909,18 +909,183 @@ def compact_strip(base, x, y, scale, parts) -> tuple[float, float]:
     return w, h
 
 
-def icon_row(base, x, y, scale, parts) -> tuple[float, float]:
+# Ring diameter at 1x HUD size. Icons only and Icons + text share this disc.
+RING_D = 46
+
+# Column width uses these so a longer German or French label still fits under the ring.
+RING_LABEL_ROOM = {
+    "HUNGER": ("HUNGER", "FAIM"),
+    "THIRST": ("THIRST", "DURST", "SOIF"),
+    "SLEEP": ("SLEEP", "SCHLAF", "SOMMEIL"),
+    "REST": ("REST", "ERHOLUNG", "REPOS"),
+    "INTOXICATION": ("INTOXICATION", "INTOXIKATION", "BETRUNKENHEIT"),
+    "CLEANLINESS": ("CLEANLINESS", "SAUBERKEIT", "PROPRETÉ"),
+    "CAFFEINE": ("CAFFEINE", "KOFFEIN", "CAFÉINE"),
+}
+
+
+def _polar(cx: float, cy: float, radius: float, deg: float) -> tuple[float, float]:
+    """PIL arc angle: 0 is 3 o'clock, clockwise, on a y-down canvas."""
+    rad = math.radians(deg)
+    return cx + math.cos(rad) * radius, cy + math.sin(rad) * radius
+
+
+def _ring_fill(row: dict) -> float | None:
+    """Fraction of the ring, or None when the mod has no reading yet.
+
+    Peak Performance hunger, thirst, and sleep use 0..256. Intoxication uses
+    0..16. oishii uses 0..100 and the ring is how much is left. Cleanliness
+    and caffeine are states, so the ring is empty or complete rather than a
+    fake percentage.
+    """
+    if row.get("waiting"):
+        return None
+    if row.get("indicator"):
+        return 1.0 if row.get("value") == "ACTIVE" else 0.0
+    if row.get("label") == "CLEANLINESS":
+        return 1.0
+    return float(row.get("fill", 0))
+
+
+def compose_ring(diameter: float, row: dict) -> Image.Image:
+    """Circular need icon. The ring is the meter and fills clockwise from the top.
+
+    The empty part of the ring stays dim. A waiting sleep is a dashed ring so
+    a 0 from the mod is not drawn as an empty need. Deadly adds a red pip.
+    """
+    ss = 4
+    size = max(8, int(round(diameter)))
+    canvas = size * ss
+    im = Image.new("RGBA", (canvas, canvas), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(im)
+    stroke = max(ss * 3, int(round(diameter * 0.13 * ss)))
+    margin = stroke / 2 + ss
+    box = (margin, margin, canvas - margin, canvas - margin)
+    track = (150, 166, 174, 115)
+    waiting = bool(row.get("waiting"))
+    fill = _ring_fill(row)
+    tone = "muted" if waiting else row.get("tone", "green")
+    color = state_color(tone)
+    if waiting:
+        for start in range(0, 360, 24):
+            draw.arc(box, start - 90, start - 80, fill=track, width=stroke)
+    else:
+        draw.ellipse(box, outline=track, width=stroke)
+        amount = 0.0 if fill is None else max(0.0, min(1.0, fill))
+        if amount > 0.004:
+            sweep = 360.0 if amount >= 0.995 else max(10.0, amount * 360.0)
+            start = -90.0
+            end = start + sweep
+            draw.arc(box, start, end, fill=color, width=stroke)
+            if sweep < 350:
+                radius = (box[2] - box[0]) / 2
+                cap = stroke / 2 - 0.5
+                for ang in (start, end):
+                    px, py = _polar(canvas / 2, canvas / 2, radius, ang)
+                    draw.ellipse((px - cap, py - cap, px + cap, py + cap), fill=color)
+    inner = margin + stroke / 2 + ss * 0.8
+    draw.ellipse((inner, inner, canvas - inner, canvas - inner), fill=(6, 10, 14, 238))
+    out = im.resize((size, size), Image.Resampling.LANCZOS)
+    icon_px = max(8, int(round(diameter * 0.40)))
+    icon_col = MUT if waiting or (row.get("indicator") and fill == 0) else GOLD
+    paste_icon(out, row["icon"], (size - icon_px) / 2, (size - icon_px) / 2 - diameter * 0.02, icon_px, icon_col)
+    if row.get("tag") == "DEADLY":
+        pip = max(7, int(round(diameter * 0.24)))
+        badge = Image.new("RGBA", (pip, pip), (0, 0, 0, 0))
+        ImageDraw.Draw(badge).ellipse((1, 1, pip - 2, pip - 2), fill=RED)
+        blit(out, badge, (size - pip + 1, size - pip + 1))
+    return out
+
+
+def _wrap_words(text: str, face, max_w: float, tracking: float) -> list[str]:
+    words = text.split()
+    if not words:
+        return [text]
+    lines: list[str] = []
+    current = words[0]
+    for word in words[1:]:
+        trial = current + " " + word
+        if text_width(trial, face, tracking) <= max_w:
+            current = trial
+        else:
+            lines.append(current)
+            current = word
+    lines.append(current)
+    return lines
+
+
+def _ring_col_width(row: dict, scale: float) -> float:
+    """Wide enough for the ring, the value, and a longer German or French label."""
     s = scale
-    size = 36 * s
-    gap = 12 * s
-    w = len(parts) * (size + gap) - gap + 24 * s
-    h = size + 20 * s
-    panel(base, (x, y, x + w, y + h), 16 * s)
-    for i, (kind, tone) in enumerate(parts):
-        ix = x + 12 * s + i * (size + gap)
-        round_rect(base, (ix, y + 10 * s, ix + size, y + 10 * s + size), size / 2, fill=(6, 10, 14, 230), outline=rgba(state_color(tone), 220), width=max(1, int(1.4 * s)))
-        paste_icon(base, kind, ix + 7 * s, y + 17 * s, size - 14 * s, state_color(tone))
-    return w, h
+    label_f = font(max(8, round(11 * s)), 600)
+    value_f = font(max(8, round(12 * s)), 600)
+    label_track = 0.3 * s
+    value_track = 0.12 * s
+    names = RING_LABEL_ROOM.get(row["label"], (row["label"],))
+    width = max(text_width(name, label_f, label_track) for name in names)
+    if row.get("waiting"):
+        chunks = ("WAITING", "FOR FIRST", "WARTET AUF", "ERSTE RUHE", "EN ATTENTE", "DU PREMIER", "REPOS")
+        width = max(width, max(text_width(chunk, value_f, value_track) for chunk in chunks))
+    else:
+        width = max(width, text_width(str(row.get("value", "")), value_f, value_track))
+        if row.get("tag"):
+            width = max(width, text_width(row["tag"], font(max(8, round(10 * s)), 700), 0.25 * s))
+    return max(RING_D * s, width)
+
+
+def draw_ring_strip(base, x, y, scale: float, rows: list[dict], with_text: bool) -> tuple[float, float]:
+    """Icons only, or the same rings with a short label and value under each one.
+
+    Text sits under the icon. A row of five beside-labels is wider than the
+    vitals cluster at HUD size, and the label still has room to wrap.
+    """
+    s = scale
+    cols = [_ring_col_width(row, s) for row in rows] if with_text else [RING_D * s for _ in rows]
+    gap = (14 if with_text else 12) * s
+    pad_x = 14 * s
+    pad_y = 12 * s
+    diameter = RING_D * s
+    label_f = font(max(8, round(11 * s)), 600)
+    value_f = font(max(8, round(12 * s)), 600)
+    tag_f = font(max(8, round(10 * s)), 700)
+    label_track = 0.3 * s
+    value_track = 0.12 * s
+    _, label_h = ink_height(label_f, "Hg")
+    _, value_h = ink_height(value_f, "Hg")
+    wrapped: list[list[str]] = []
+    text_h = 0.0
+    if with_text:
+        deepest = 1
+        for row, col_w in zip(rows, cols):
+            lines = _wrap_words(str(row.get("value", "")), value_f, col_w, value_track)
+            if row.get("tag"):
+                lines.append(row["tag"])
+            wrapped.append(lines)
+            deepest = max(deepest, len(lines))
+        text_h = 8 * s + label_h + 4 * s + deepest * (value_h + 2 * s)
+    width = pad_x * 2 + sum(cols) + gap * (len(rows) - 1)
+    height = pad_y * 2 + diameter + text_h
+    panel(base, (x, y, x + width, y + height), 16 * s)
+    cursor = x + pad_x
+    for index, row in enumerate(rows):
+        col_w = cols[index]
+        glyph = compose_ring(diameter, row)
+        blit(base, glyph, (cursor + (col_w - diameter) / 2, y + pad_y))
+        if with_text:
+            tone = "muted" if row.get("waiting") else row.get("tone", "green")
+            label_col = MUT if row.get("waiting") else GOLD
+            cx = cursor + col_w / 2
+            label_y = y + pad_y + diameter + 8 * s
+            draw_text(base, cx, label_y, row["label"], label_f, label_col, label_track, align="center")
+            line_y = label_y + label_h + 4 * s
+            for line_index, line in enumerate(wrapped[index]):
+                is_tag = bool(row.get("tag")) and line_index == len(wrapped[index]) - 1
+                face = tag_f if is_tag else value_f
+                col = RED if is_tag else (LAB if row.get("waiting") else state_color(tone))
+                draw_text(base, cx, line_y, line, face, col, 0.25 * s if is_tag else value_track, align="center")
+                line_y += value_h + 2 * s
+        cursor += col_w + gap
+    return width, height
 
 
 def cluster(base, ox, oy, scale, mode: str) -> None:
@@ -950,48 +1115,105 @@ def cluster(base, ox, oy, scale, mode: str) -> None:
         )
 
 
+def _sample_states():
+    """Normal, warning, and critical readings used by the ring sheet."""
+    return {
+        "peak": [
+            ("NORMAL", "green", {"hunger": 48, "thirst": 36, "sleep": 0, "intox": 2, "clean": "CLEAN"}, True),
+            ("WARNING", "amber", {"hunger": 164, "thirst": 40, "sleep": 176, "intox": 9, "clean": "DUSTY"}, False),
+            ("CRITICAL", "red", {"hunger": 236, "thirst": 214, "sleep": 208, "intox": 14, "clean": "FILTHY"}, False),
+        ],
+        "oishii": [
+            ("NORMAL", "green", {"hunger": 88, "thirst": 84, "sleep": 72, "caffeine": "off"}, False),
+            ("WARNING", "amber", {"hunger": 52, "thirst": 58, "sleep": 34, "caffeine": "on"}, False),
+            ("CRITICAL", "red", {"hunger": 12, "thirst": 22, "sleep": 16, "caffeine": "on"}, False),
+        ],
+    }
+
+
+def make_rings() -> Image.Image:
+    """Icons only and Icons + text, for both providers and all three states."""
+    scale = 2
+    states = _sample_states()
+    scratch = Image.new("RGBA", (2400, 800), (0, 0, 0, 0))
+    measured = []
+    for kind in ("peak", "oishii"):
+        for name, _tone, levels, waiting in states[kind]:
+            rows = peak_rows(levels, waiting) if kind == "peak" else oishii_rows(levels)
+            measured.append(draw_ring_strip(scratch, 0, 0, scale, rows, False)[0])
+            measured.append(draw_ring_strip(scratch, 0, 0, scale, rows, True)[0])
+    gap = 28
+    margin = 48
+    # Three states side by side. Icons + text is the wider of the two.
+    block = max(measured) 
+    canvas_w = int(margin * 2 + block * 3 + gap * 2)
+    # Two providers x two styles, plus captions. Height is filled after layout.
+    im = board_background(max(canvas_w, 2800), 2200)
+    caption(im, margin, 28, "RING ICONS", 22, TXT, 700, 1.6)
+    caption(im, margin, 58, "The ring is the meter. It fills clockwise from the top, in the state color. The rest of the ring stays dim.", 16, LAB, 500, 0.2)
+    y = 104
+    for style_name, with_text, blurb in (
+        ("ICONS ONLY", False, "Each need is the ring icon. No label."),
+        ("ICONS + TEXT", True, "The same rings, with a short label and the value under each icon."),
+    ):
+        caption(im, margin, y, style_name, 16, CYAN, 700, 1.2)
+        caption(im, margin + 220, y + 2, blurb, 14, MUT, 500, 0.15)
+        y += 32
+        for provider, kind in (("PEAK PERFORMANCE", "peak"), ("oishii", "oishii")):
+            caption(im, margin, y, provider, 14, LAB, 700, 1.0)
+            y += 26
+            x = margin
+            row_h = 0
+            for name, tone, levels, waiting in states[kind]:
+                rows = peak_rows(levels, waiting) if kind == "peak" else oishii_rows(levels)
+                caption(im, x, y, name, 13, state_color(tone), 700, 1.1)
+                _w, h = draw_ring_strip(im, x, y + 22, scale, rows, with_text)
+                row_h = max(row_h, h)
+                x += block + gap
+            y += 22 + row_h + 22
+        y += 8
+    caption(im, margin, y, "Peak Performance fills by 256 (intoxication by 16). oishii fills by 100, and that ring is how much is left. Sleep waiting is the dashed ring. Deadly is 15 and under. Caffeine and cleanliness are full or empty, because they are states.", 15, LAB, 500, 0.12)
+    credit(im, margin, y + 26, 16)
+    return im.crop((0, 0, im.width, int(y + 64)))
+
+
 def make_compact() -> Image.Image:
-    """The four display styles, side by side, on one Peak Performance reading."""
-    scale = 1.32
+    """The five display styles, side by side, on one Peak Performance reading."""
+    scale = 1.12
     levels = {"hunger": 164, "thirst": 40, "sleep": 0, "intox": 2, "clean": "CLEAN"}
     spec = _style_spec("PEAK PERFORMANCE", "amber", levels, True, "WARNING", False, "peak")
+    rows = spec["rows"]
     parts_bar = [("H", 164 / 256, "amber"), ("T", 40 / 256, "green"), ("S", 0, "muted"), ("I", 2 / 16, "green"), ("C", 0.92, "green")]
-    parts_icons = [("hunger", "amber"), ("thirst", "green"), ("sleep", "muted"), ("intox", "green"), ("clean", "green")]
-    scratch = Image.new("RGBA", (1400, 900), (0, 0, 0, 0))
-    sizes = [
-        draw_needs_card(scratch, 0, 0, scale, spec),
-        draw_icons_text(scratch, 0, 0, scale, spec),
-        icon_row(scratch, 0, 0, scale, parts_icons),
-        compact_strip(scratch, 0, 0, scale, parts_bar),
+    scratch = Image.new("RGBA", (2200, 1000), (0, 0, 0, 0))
+    drawers = [
+        ("FULL CARD", lambda b, x, y: draw_needs_card(b, x, y, scale, spec)),
+        ("LIST", lambda b, x, y: draw_icons_text(b, x, y, scale, spec)),
+        ("ICONS + TEXT", lambda b, x, y: draw_ring_strip(b, x, y, scale, rows, True)),
+        ("ICONS ONLY", lambda b, x, y: draw_ring_strip(b, x, y, scale, rows, False)),
+        ("COMPACT BAR", lambda b, x, y: compact_strip(b, x, y, scale, parts_bar)),
     ]
-    labels = ["FULL CARD", "ICONS + TEXT", "ICONS ONLY", "COMPACT BAR"]
-    gap = 28
+    sizes = [draw(scratch, 0, 0) for _label, draw in drawers]
+    gap = 24
     margin = 40
     content_w = sum(w for w, _h in sizes) + gap * (len(sizes) - 1)
     canvas_w = max(2560, int(content_w + margin * 2))
     top = 118
-    canvas_h = int(top + 28 + max(h for _w, h in sizes) + 78)
+    canvas_h = int(top + 28 + max(h for _w, h in sizes) + 86)
     im = Image.new("RGBA", (canvas_w, canvas_h), (7, 14, 20, 255))
     grad = ImageDraw.Draw(im)
     for y in range(canvas_h):
         col = lerp((6, 12, 18), (10, 22, 30), y / canvas_h)
         grad.line([(0, y), (canvas_w, y)], fill=col + (255,))
-    caption(im, margin, 32, "NEEDS  ·  FOUR DISPLAY STYLES", 26, TXT, 700, 1.4)
+    caption(im, margin, 32, "NEEDS  ·  FIVE DISPLAY STYLES", 26, TXT, 700, 1.4)
     caption(im, margin, 72, "Same Peak Performance reading in each style. Full card is the default.", 16, LAB, 500, 0.2)
     x = (canvas_w - content_w) / 2
-    for label, (sw, sh) in zip(labels, sizes):
+    for (label, draw), (sw, _sh) in zip(drawers, sizes):
         caption(im, x, top, label, 14, CYAN, 700, 1.2)
-        if label == "FULL CARD":
-            draw_needs_card(im, x, top + 26, scale, spec)
-        elif label == "ICONS + TEXT":
-            draw_icons_text(im, x, top + 26, scale, spec)
-        elif label == "ICONS ONLY":
-            icon_row(im, x, top + 26, scale, parts_icons)
-        else:
-            compact_strip(im, x, top + 26, scale, parts_bar)
+        draw(im, x, top + 26)
         x += sw + gap
-    caption(im, margin, canvas_h - 52, "Icons + text keeps a wide value column so longer German and French labels still fit. S is waiting for first rest.", 15, LAB, 500, 0.15)
-    credit(im, margin, canvas_h - 28, 16)
+    caption(im, margin, canvas_h - 58, "List is the card with no bars. Icons + text uses the same rings as Icons only, with the label and value under each icon.", 15, LAB, 500, 0.15)
+    caption(im, margin, canvas_h - 36, "Sleep is waiting for the first rest, so that ring is dashed and its compact bar stays empty.", 15, LAB, 500, 0.15)
+    credit(im, canvas_w - 180, canvas_h - 28, 16)
     return im
 
 
@@ -1080,8 +1302,8 @@ def toggle(base, right, cy, on: bool, enabled: bool = True) -> None:
 
 # English labels on the mock. The box is sized for the longer German and French
 # names as well (Symbole und Text, Icônes et texte, Kompakter Balken).
-STYLE_OPTIONS = ["FULL CARD", "ICONS + TEXT", "ICONS ONLY", "COMPACT BAR"]
-STYLE_OPTION_ROOM = ["SYMBOLE UND TEXT", "ICÔNES ET TEXTE", "KOMPAKTER BALKEN", "CARTE COMPLÈTE", "NUR SYMBOLE"]
+STYLE_OPTIONS = ["FULL CARD", "LIST", "ICONS + TEXT", "ICONS ONLY", "COMPACT BAR"]
+STYLE_OPTION_ROOM = ["SYMBOLE UND TEXT", "ICÔNES ET TEXTE", "KOMPAKTER BALKEN", "CARTE COMPLÈTE", "NUR SYMBOLE", "LISTE"]
 
 
 def style_menu_width() -> int:
@@ -1096,7 +1318,7 @@ def _style_dropdown(base, right, cy, open_menu: bool = False) -> None:
 
 
 def draw_style_menu(base, right, cy) -> None:
-    """Open Display Style list: Full card, Icons + text, Icons only, Compact bar."""
+    """Open Display Style list: Full card, List, Icons + text, Icons only, Compact bar."""
     width = style_menu_width()
     face = font(12, 600)
     item_h = 28
@@ -1465,7 +1687,7 @@ def draw_settings(detected: bool) -> Image.Image:
     y += setting_row(
         im, main_x, y, main_w,
         "DISPLAY STYLE",
-        "Full card, icons and text, icons only, or compact bar.",
+        "Full card, list, icons and text, icons only, or compact bar.",
         enabled=True,
         control=lambda cy: (_style_dropdown(im, right, cy), style_anchor.append(cy) if detected else None),
     )
@@ -1679,6 +1901,12 @@ def assert_label_room() -> None:
         ("SYMBOLE UND TEXT", font(12, 600), style_menu_width() - 28, 0.4),
         ("ICÔNES ET TEXTE", font(12, 600), style_menu_width() - 28, 0.4),
     ])
+    ring_row = {"label": "INTOXICATION", "value": "14 / 16", "fill": 14 / 16, "tone": "red", "icon": "intox"}
+    ring_col = _ring_col_width(ring_row, 2)
+    betrunken = text_width("BETRUNKENHEIT", font(22, 600), 0.6)
+    if betrunken > ring_col:
+        raise SystemExit(f"Ring column is short for BETRUNKENHEIT by {betrunken - ring_col:.0f}px")
+    checks.append(("BETRUNKENHEIT", font(22, 600), ring_col, 0.6))
     print("Label room (width vs column):")
     for text, face, limit, tracking in checks:
         width = text_width(text, face, tracking)
@@ -1699,7 +1927,8 @@ def main() -> None:
     assert_label_room()
     save(make_peak(), "needs_card_peak_performance.png")
     save(make_oishii(), "needs_card_oishii.png")
-    save(make_icons_text(), "needs_style_icons_text.png")
+    save(make_icons_text(), "needs_style_list.png")
+    save(make_rings(), "needs_style_rings.png")
     save(make_vanilla(), "needs_card_vanilla.png")
     save(make_compact(), "needs_compact_variants.png")
     save(make_context(), "in_context_1440.png")
