@@ -106,7 +106,9 @@ package
       private var jumpTab:String = "";
       private var jumpName:String = "";
       private var jumpFrom:String = "";
+      private var jumpSeen:String = "";
       private var jumpTries:int = 0;
+      private var jumpDir:int = 1;
       private var landName:String = "";
       private var colsPop:HsbColumns;
       private var sortCol:String = "";
@@ -143,10 +145,12 @@ package
       private var columnPreview:Array = null;
       private var makerRest:Array = [];
       // Menu category names, in the order PartEntries first reported them.
-      // One next-category lap is only the ring that is active, so a later ring is added
-      // and an earlier ring is kept. The keyword list is not this set.
+      // Each ring keeps its own next link. A filtered ring and the full ring share
+      // names, and a name is not what was walked. The keyword list is not this set.
       private var menuNames:Array = [];
       private var menuByName:Object = {};
+      private var menuRings:Array = [];
+      private var liveRing:Object = null;
 
       public function HsbBrowser(param1:HsbKit, param2:HorizonShipBuilder)
       {
@@ -155,6 +159,8 @@ package
          this.rows = [];
          this.menuNames = [];
          this.menuByName = {};
+         this.menuRings = [];
+         this.liveRing = null;
          this.makerByForm = {};
          this.typeByForm = {};
          this.subByForm = {};
@@ -1392,15 +1398,29 @@ package
          if(this.jumpTab.length > 0)
          {
             if(this.discover != null) { return; }
+            // A tile click has no part name. Stop when the open tab is the one that was
+            // chosen, before another step. The same check lands the wrapped neighbor:
+            // the previous tab of the first tile, and the next tab of the last.
+            if(this.tabsMatch(this.tabName, this.jumpTab))
+            {
+               this.jumpTab = "";
+               this.jumpName = "";
+               this.jumpSeen = "";
+               this.jumpTries = 0;
+               return;
+            }
+            if(this.tabName == this.jumpSeen) { return; }
             if(this.jumpTries > 64 || (this.jumpTries > 0 && this.tabName == this.jumpFrom))
             {
                this.jumpTab = "";
                this.jumpName = "";
+               this.jumpSeen = "";
                this.jumpTries = 0;
                return;
             }
+            this.jumpSeen = this.tabName;
             this.jumpTries++;
-            this.changeCategory(1);
+            this.changeCategory(this.jumpDir);
             return;
          }
          if(this.pending < 0 || this.discover != null) { return; }
@@ -1637,18 +1657,17 @@ package
       }
 
       // PartEntries names only the open tab and its two neighbors. Opening the grid
-      // walks the active ring once so those names are known. A later ring, or a shorter
-      // one while a snap filter is on, is added. It does not replace names already learned.
+      // walks the active ring once so those names are known. A new neighbor on the
+      // open tab is a different ring, so a finished short ring does not block the long one.
       private function startDiscovery():void
       {
-         var here:Object = this.menuByName[this.tabName];
-         if(here != null && here.walked == true)
+         if(this.liveRing != null && this.liveRing.walked == true)
          {
             this.hsb.note("CATEGORIES menu total=" + this.menuNames.length);
             return;
          }
          if(this.upgrade || this.discover != null || this.tabName.length == 0 || this.catIndex < 0) { return; }
-         this.discover = {"startName":this.tabName,"steps":0};
+         this.discover = {"startName":this.tabName,"steps":0,"seen":"","left":false};
          this.hsb.note("CATEGORIES read start");
          this.changeCategory(1);
       }
@@ -1663,12 +1682,15 @@ package
          if(this.tabName == start)
          {
             if(this.discover.left != true) { return; }
-            this.markRing(start);
+            if(this.liveRing != null) { this.liveRing.walked = true; }
             this.hsb.note("CATEGORIES read total=" + this.menuNames.length + " ring=" + int(this.discover.steps));
             this.discover = null;
             this.invalidate();
             return;
          }
+         // A second list for the tab we just stepped to is not another category.
+         if(this.tabName == String(this.discover.seen)) { return; }
+         this.discover.seen = this.tabName;
          this.discover.left = true;
          this.discover.steps = int(this.discover.steps) + 1;
          if(int(this.discover.steps) > 64)
@@ -1684,55 +1706,82 @@ package
       // Purpose: remember one menu tab and the neighbor the provider named.
       // Inputs: the display name, the part count when this tab is open (-1 for a
       //    neighbor), the next name, the previous name, and how many rows are locked.
-      // Outputs: menuNames and menuByName. A name already stored is not duplicated.
-      //    Another ring's names stay. Dependencies: PartEntries. No file and no form.
+      // Outputs: menuNames, menuByName, and one ring for this neighbor pair. A name
+      //    already stored is not duplicated. A different next link is a new ring, so
+      //    the filtered ring does not overwrite the full ring. Dependencies: PartEntries.
+      //    No file and no form.
       private function learnMenu(param1:String, param2:int, param3:String, param4:String, param5:int):void
       {
          if(param1 == null || param1.length == 0) { return; }
          var node:Object = this.ensureMenu(param1);
          if(param2 >= 0) { node.count = param2; }
          if(param5 >= 0) { node.locked = param5; }
-         if(param3 != null && param3.length > 0 && param3 != param1)
+         var nextName:String = param3 != null ? param3 : "";
+         var prevName:String = param4 != null ? param4 : "";
+         if(param2 >= 0)
          {
-            var nxt:Object = this.ensureMenu(param3);
-            node.next = param3;
-            nxt.prev = param1;
+            node.liveNext = nextName;
+            node.livePrev = prevName;
          }
-         if(param4 != null && param4.length > 0 && param4 != param1)
+         if(nextName.length == 0 && prevName.length == 0)
          {
-            var prv:Object = this.ensureMenu(param4);
-            node.prev = param4;
-            prv.next = param1;
+            this.catTotal = this.menuNames.length;
+            return;
          }
+         if(nextName.length > 0) { this.ensureMenu(nextName); }
+         if(prevName.length > 0) { this.ensureMenu(prevName); }
+         var ring:Object = this.ringFor(param1, nextName, prevName);
+         if(nextName.length > 0 && nextName != param1)
+         {
+            if(ring.nexts[param1] == null || String(ring.nexts[param1]) == nextName) { ring.nexts[param1] = nextName; }
+            if(ring.prevs[nextName] == null) { ring.prevs[nextName] = param1; }
+         }
+         if(prevName.length > 0 && prevName != param1)
+         {
+            if(ring.prevs[param1] == null || String(ring.prevs[param1]) == prevName) { ring.prevs[param1] = prevName; }
+            if(ring.nexts[prevName] == null) { ring.nexts[prevName] = param1; }
+         }
+         if(param2 >= 0) { this.liveRing = ring; }
          this.catTotal = this.menuNames.length;
+      }
+
+      // The ring is the neighbor pair, not the tab name. A ring that already has this
+      // name keeps it when the next link agrees. A different next link is a new ring.
+      // A name the ring does not have yet joins the ring that already points at it.
+      private function ringFor(param1:String, param2:String, param3:String):Object
+      {
+         var i:int = 0;
+         while(i < this.menuRings.length)
+         {
+            var ring:Object = this.menuRings[i];
+            var knownNext:String = ring.nexts[param1] != null ? String(ring.nexts[param1]) : "";
+            var knownPrev:String = ring.prevs[param1] != null ? String(ring.prevs[param1]) : "";
+            var has:Boolean = ring.nexts[param1] != null || ring.prevs[param1] != null;
+            if(has)
+            {
+               if(param2.length > 0 && knownNext.length > 0 && knownNext != param2) { i++; continue; }
+               if(param3.length > 0 && knownPrev.length > 0 && knownPrev != param3) { i++; continue; }
+               // A finished ring does not grow a new neighbor. That neighbor is another ring.
+               if(ring.walked == true && ((param2.length > 0 && knownNext.length == 0) || (param3.length > 0 && knownPrev.length == 0))) { i++; continue; }
+               return ring;
+            }
+            if(param3.length > 0 && ring.nexts[param3] != null && String(ring.nexts[param3]) == param1) { return ring; }
+            if(param2.length > 0 && ring.prevs[param2] != null && String(ring.prevs[param2]) == param1) { return ring; }
+            i++;
+         }
+         var fresh:Object = {"walked":false,"nexts":{},"prevs":{}};
+         this.menuRings.push(fresh);
+         return fresh;
       }
 
       private function ensureMenu(param1:String):Object
       {
          var node:Object = this.menuByName[param1];
          if(node != null) { return node; }
-         node = {"name":param1,"count":-1,"next":"","prev":"","walked":false,"locked":-1};
+         node = {"name":param1,"count":-1,"liveNext":"","livePrev":"","locked":-1};
          this.menuByName[param1] = node;
          this.menuNames.push(param1);
          return node;
-      }
-
-      // The ring that just closed is complete. A name shared with an older ring
-      // does not stop the walk; only returning to the start does. Names that were
-      // never on this ring stay unmarked, so that other ring can still be learned.
-      private function markRing(param1:String):void
-      {
-         var name:String = param1;
-         var guard:int = 0;
-         while(name != null && name.length > 0 && guard < 64)
-         {
-            var node:Object = this.menuByName[name];
-            if(node == null) { return; }
-            node.walked = true;
-            name = String(node.next);
-            guard++;
-            if(name == param1) { return; }
-         }
       }
 
       private function catIcon(param1:String):String
@@ -1887,7 +1936,9 @@ package
          this.jumpTab = param1;
          this.jumpName = param2 != null ? param2 : "";
          this.jumpFrom = this.tabName;
+         this.jumpSeen = this.tabName;
          this.jumpTries = 0;
+         this.jumpDir = 1;
          this.findText = "";
          this.findShown = "";
          this.findWait = 0;
@@ -2169,11 +2220,22 @@ package
          this.grid = false;
          this.gridFocus = -1;
          this.makerChip = "";
-         this.jumpTab = param1;
          this.jumpName = "";
          this.jumpFrom = this.tabName;
          this.jumpTries = 0;
-         if(!this.tabsMatch(this.tabName, param1)) { this.changeCategory(1); }
+         this.jumpDir = 1;
+         if(this.tabsMatch(this.tabName, param1))
+         {
+            this.jumpTab = "";
+            this.afterFilter();
+            return;
+         }
+         this.jumpTab = param1;
+         var node:Object = this.menuByName[this.tabName];
+         var prevName:String = node != null && node.livePrev != null ? String(node.livePrev) : "";
+         if(prevName.length > 0 && this.tabsMatch(prevName, param1)) { this.jumpDir = -1; }
+         this.jumpSeen = this.tabName;
+         this.changeCategory(this.jumpDir);
          this.afterFilter();
       }
 
@@ -3514,23 +3576,26 @@ package
       }
 
       // Purpose: the tiles of the ALL CATEGORIES overlay.
-      // Rules: the active ring comes first, in the order the menu's next name walks.
-      //    Names the menu reported on another ring follow, in the order they were first
-      //    seen. A tile's name is the provider's string. The click walks by that name.
+      // Rules: the active ring comes first, following that ring's own next link.
+      //    A shared name does not pull in the other ring's neighbor. Names already
+      //    learned on another ring follow, in the order they were first seen.
+      //    A tile's name is the provider's string. The click walks by that name.
       // Outputs: [{name, index, count, locked, active}].
       internal function gridTiles():Array
       {
          var out:Array = [];
          var seen:Object = {};
+         var ring:Object = this.liveRing;
          var name:String = this.tabName;
          var guard:int = 0;
-         while(name != null && name.length > 0 && seen[name] == null && guard < 64)
+         while(ring != null && name != null && name.length > 0 && seen[name] == null && guard < 64)
          {
             var node:Object = this.menuByName[name];
             if(node == null) { break; }
             seen[name] = true;
             out.push({"name":name,"index":out.length,"count":int(node.count),"locked":node.locked,"active":name == this.tabName});
-            name = String(node.next);
+            var nxt:* = ring.nexts[name];
+            name = nxt != null ? String(nxt) : "";
             guard++;
          }
          var i:int = 0;

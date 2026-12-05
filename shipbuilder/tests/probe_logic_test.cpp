@@ -5,7 +5,7 @@
 // Inputs: the repo tree (HSB_REPO_ROOT, else this file's location).
 // Outputs: one FAIL line per broken check; exit code 0 only when every check passes.
 // Dependencies: shipbuilder/src headers; std::filesystem (this test only).
-// Author: Moragar. Last modified: 2026-12-04.
+// Author: Moragar. Last modified: 2026-12-05.
 
 #include "hsb_arrange.h"
 #include "hsb_card.h"
@@ -2837,7 +2837,8 @@ static void CheckV7Makers(const fs::path& root)
 			Has(browser, "[\"Light Scythe\",\"Light Scythe\"]") &&
 			!Has(browser, "Light Scan"),
 		"makers: the file or keyword reply, then a bracketed category, then the leading brand, and only then Unsorted");
-	Expect(Has(FunctionBody(browser, "startDiscovery"), "here.walked == true") &&
+	Expect(Has(FunctionBody(browser, "startDiscovery"), "this.liveRing.walked == true") &&
+			!Has(FunctionBody(browser, "startDiscovery"), "here.walked") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "if(this.makerByForm[mk] == null) { this.makerByForm[mk] = makers[mk]; }") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "CATEGORIES index ignored n=") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "idx < CAT_CAP") &&
@@ -3019,10 +3020,11 @@ static void CheckV7f(const fs::path& root)
 	Expect(Has(browser, "// Maker order: the plugin reply") &&
 			InOrder(FunctionBody(browser, "assignMakers"), {"fromIndex.length > 0 ? fromIndex : this.tabMaker", "maker = makerOf(clean);", "maker = \"Unsorted\";"}),
 		"S-4: the file or keyword reply, then a bracketed category, then the leading brand, and only then Unsorted");
-	Expect(InOrder(FunctionBody(browser, "gridTiles", "internal"), {"seen[name] == null", "\"index\":out.length", "while(i < this.menuNames.length)"}) &&
+	Expect(InOrder(FunctionBody(browser, "gridTiles", "internal"), {"var ring:Object = this.liveRing;", "seen[name] == null", "ring.nexts[name]", "while(i < this.menuNames.length)"}) &&
+			!Has(FunctionBody(browser, "gridTiles", "internal"), "node.next") &&
 			!Has(FunctionBody(browser, "gridTiles", "internal"), "pickN") &&
 			!Has(FunctionBody(browser, "gridTiles", "internal"), "cat.game"),
-		"S-6: every menu category is its own tile, and a click walks by that menu name");
+		"S-6: the active ring is drawn from its own links, and a click walks by that menu name");
 	Expect(InOrder(FunctionBody(browser, "countShown", "internal"), {"if(!HsbPillModel.onTab(param1,this.tabId)) { return -1; }", "var on:Array = this.hsb.pills.onFor(this.tabId);"}) &&
 			Has(FunctionBody(model, "onTab", "internal static"), "return tabs == null || tabs.indexOf(\"*\") >= 0 || tabs.indexOf(param2) >= 0;") &&
 			Has(FunctionBody(model, "forTab", "internal"), "if(onTab(p,param1)) { out.push(p); }") &&
@@ -3130,12 +3132,18 @@ static void CheckV7Categories(const fs::path& root)
 	Expect(InOrder(paint, {"this.parkGrid();", "this.wipe();"}) && Has(FunctionBody(browser, "gridSlot"), "while(this.gridPool.length <= param1 && this.gridPool.length < 96)") &&
 			Has(FunctionBody(browser, "ensureGridChrome"), "if(this.gridHold != null) { return; }"),
 		"category tiles are created once and parked before the wipe, so a repaint does not allocate them again");
-	Expect(Has(FunctionBody(browser, "learnMenu"), "if(param3 != null && param3.length > 0 && param3 != param1)") &&
+	Expect(Has(FunctionBody(browser, "learnMenu"), "var ring:Object = this.ringFor(param1, nextName, prevName);") &&
+			Has(FunctionBody(browser, "learnMenu"), "node.liveNext = nextName;") &&
+			Has(FunctionBody(browser, "learnMenu"), "node.livePrev = prevName;") &&
+			!Has(FunctionBody(browser, "learnMenu"), "node.next") &&
+			Has(FunctionBody(browser, "ringFor"), "if(param2.length > 0 && knownNext.length > 0 && knownNext != param2) { i++; continue; }") &&
+			Has(FunctionBody(browser, "ringFor"), "if(ring.walked == true && ((param2.length > 0 && knownNext.length == 0) || (param3.length > 0 && knownPrev.length == 0))) { i++; continue; }") &&
+			Has(FunctionBody(browser, "ringFor"), "this.menuRings.push(fresh);") &&
 			Has(FunctionBody(browser, "ensureMenu"), "this.menuNames.push(param1);") &&
 			Has(FunctionBody(browser, "ensureMenu"), "if(node != null) { return node; }") &&
-			Has(FunctionBody(browser, "markRing"), "if(name == param1) { return; }") &&
+			InOrder(FunctionBody(browser, "stepDiscovery"), {"if(this.tabName == String(this.discover.seen)) { return; }", "if(int(this.discover.steps) > 64)"}) &&
 			!Has(FunctionBody(browser, "stepDiscovery"), "this.cats = fixed"),
-		"a menu name is stored once, linked to the neighbor the provider named, and a finished ring does not erase another ring");
+		"a menu name is stored once, each neighbor pair is its own ring, and a repeated list does not take another step");
 	Expect(Has(FunctionBody(browser, "typeFromTab"), "if(key == \"ballistic\" || key == \"energy\" || key == \"electromagnetic\" || key == \"particle\" || key == \"missiles\" || key == \"missile\") { return \"Weapon\"; }") &&
 			Has(FunctionBody(browser, "typeFromTab"), "if(key == \"fuel tanks\" || key == \"fuel tank\") { return \"Fuel Tank\"; }") &&
 			Has(FunctionBody(browser, "typeFromTab"), "if(key == \"reactors\" || key == \"reactor\") { return \"Reactor\"; }") &&
@@ -3146,8 +3154,8 @@ static void CheckV7Categories(const fs::path& root)
 			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"missiles\" || key == \"missile\") { return \"Missile\"; }") &&
 			Has(FunctionBody(browser, "assignMakers"), "if(sub.length == 0 && String(r.partType) == \"Weapon\") { sub = this.subtypeFromTab(); }"),
 		"Ballistic, Energy, Electromagnetic, Particle and Missiles are weapons, and Fuel Tanks (Booster) and Reactors (Supplemental) keep their base type");
-	Expect(InOrder(FunctionBody(browser, "pickName"), {"this.grid = false;", "this.jumpTab = param1;", "this.changeCategory(1);", "this.afterFilter();"}) &&
-			Has(FunctionBody(browser, "stepPending"), "this.jumpTries > 0 && this.tabName == this.jumpFrom") &&
+	Expect(InOrder(FunctionBody(browser, "pickName"), {"this.grid = false;", "this.jumpDir = 1;", "this.tabsMatch(prevName, param1)", "this.jumpDir = -1;", "this.changeCategory(this.jumpDir);", "this.afterFilter();"}) &&
+			InOrder(FunctionBody(browser, "stepPending"), {"this.tabsMatch(this.tabName, this.jumpTab)", "this.jumpTab = \"\";", "if(this.tabName == this.jumpSeen) { return; }", "this.jumpTries > 64 || (this.jumpTries > 0 && this.tabName == this.jumpFrom)", "this.changeCategory(this.jumpDir);"}) &&
 			Has(FunctionBody(browser, "scheduleFind"), "this.findWait = now == 0 ? 1 : now;") &&
 			Has(FunctionBody(browser, "refeed"), "if(this.findShown.length > 0) { return; }") &&
 			Has(FunctionBody(browser, "askCatalog"), "fn.call(code, \"catalog\", \"\");"),
@@ -3239,6 +3247,214 @@ static void CheckIndex()
 		"the index reads the vanilla list and the ship workbench keyword");
 }
 
+// The movie's ring and tile-click rules, run here without the game. A ring is the
+// neighbor pair PartEntries reports. A different next link is a new ring. A tile
+// click stops when the open tab is the chosen name, before another step.
+struct MenuRing
+{
+	bool walked = false;
+	std::map<std::string, std::string> nexts;
+	std::map<std::string, std::string> prevs;
+	bool has(const std::string& name) const { return nexts.find(name) != nexts.end() || prevs.find(name) != prevs.end(); }
+};
+
+struct MenuBook
+{
+	std::vector<std::string> order;
+	std::map<std::string, bool> known;
+	std::vector<MenuRing> rings;
+	int live = -1;
+
+	void remember(const std::string& name)
+	{
+		if (known.find(name) != known.end()) return;
+		known[name] = true;
+		order.push_back(name);
+	}
+
+	int ringFor(const std::string& name, const std::string& next, const std::string& prev)
+	{
+		for (int i = 0; i < static_cast<int>(rings.size()); ++i) {
+			MenuRing& ring = rings[static_cast<std::size_t>(i)];
+			if (ring.has(name)) {
+				const std::string knownNext = ring.nexts.find(name) != ring.nexts.end() ? ring.nexts[name] : "";
+				const std::string knownPrev = ring.prevs.find(name) != ring.prevs.end() ? ring.prevs[name] : "";
+				if (!next.empty() && !knownNext.empty() && knownNext != next) continue;
+				if (!prev.empty() && !knownPrev.empty() && knownPrev != prev) continue;
+				if (ring.walked && ((!next.empty() && knownNext.empty()) || (!prev.empty() && knownPrev.empty()))) continue;
+				return i;
+			}
+			const auto prevNext = ring.nexts.find(prev);
+			if (!prev.empty() && prevNext != ring.nexts.end() && prevNext->second == name) return i;
+			const auto nextPrev = ring.prevs.find(next);
+			if (!next.empty() && nextPrev != ring.prevs.end() && nextPrev->second == name) return i;
+		}
+		rings.push_back(MenuRing{});
+		return static_cast<int>(rings.size()) - 1;
+	}
+
+	void learn(const std::string& name, const std::string& next, const std::string& prev)
+	{
+		remember(name);
+		if (!next.empty()) remember(next);
+		if (!prev.empty()) remember(prev);
+		if (next.empty() && prev.empty()) return;
+		const int id = ringFor(name, next, prev);
+		MenuRing& ring = rings[static_cast<std::size_t>(id)];
+		if (!next.empty() && next != name) {
+			if (ring.nexts.find(name) == ring.nexts.end() || ring.nexts[name] == next) ring.nexts[name] = next;
+			if (ring.prevs.find(next) == ring.prevs.end()) ring.prevs[next] = name;
+		}
+		if (!prev.empty() && prev != name) {
+			if (ring.prevs.find(name) == ring.prevs.end() || ring.prevs[name] == prev) ring.prevs[name] = prev;
+			if (ring.nexts.find(prev) == ring.nexts.end()) ring.nexts[prev] = name;
+		}
+		live = id;
+	}
+
+	std::vector<std::string> tiles(const std::string& start) const
+	{
+		std::vector<std::string> out;
+		std::set<std::string> seen;
+		if (live >= 0) {
+			std::string name = start;
+			int guard = 0;
+			const MenuRing& ring = rings[static_cast<std::size_t>(live)];
+			while (!name.empty() && seen.find(name) == seen.end() && guard < 64) {
+				seen.insert(name);
+				out.push_back(name);
+				const auto nxt = ring.nexts.find(name);
+				name = nxt == ring.nexts.end() ? "" : nxt->second;
+				++guard;
+			}
+		}
+		for (const std::string& extra : order) {
+			if (seen.find(extra) != seen.end()) continue;
+			seen.insert(extra);
+			out.push_back(extra);
+		}
+		return out;
+	}
+};
+
+struct TileJump
+{
+	std::string target;
+	std::string from;
+	std::string seen;
+	std::string here;
+	int dir = 1;
+	int tries = 0;
+	int sent = 0;
+	bool going = false;
+
+	void pick(const std::string& current, const std::string& livePrev, const std::string& want)
+	{
+		target = want;
+		from = current;
+		here = current;
+		dir = 1;
+		tries = 0;
+		sent = 0;
+		going = false;
+		if (current == want) return;
+		if (!livePrev.empty() && livePrev == want) dir = -1;
+		seen = current;
+		going = true;
+		sent = 1;
+	}
+
+	// One part list. A matching name stops before another step. A repeated list
+	// does not step. A lap that returns to the start, or 64 steps, stops.
+	bool arrive(const std::string& tab)
+	{
+		if (!going) return false;
+		here = tab;
+		if (tab == target) {
+			going = false;
+			return false;
+		}
+		if (tab == seen) return false;
+		if (tries > 64 || (tries > 0 && tab == from)) {
+			going = false;
+			return false;
+		}
+		seen = tab;
+		++tries;
+		++sent;
+		return true;
+	}
+};
+
+static void CheckMenuNodes()
+{
+	{
+		TileJump jump;
+		jump.pick("Structural", "Shields", "Missiles");
+		Expect(jump.dir == 1 && jump.sent == 1, "a middle tile steps forward from the open tab");
+		Expect(jump.arrive("Weapons"), "the walk leaves the start toward the middle tile");
+		Expect(!jump.arrive("Missiles") && jump.here == "Missiles" && !jump.going && jump.sent == 2,
+			"a middle tile stops when the open tab matches, before another step");
+	}
+	{
+		TileJump jump;
+		jump.pick("Habs (Misc)", "Grav Drives", "Grav Drives");
+		Expect(jump.dir == -1 && jump.sent == 1, "the first tile's previous neighbor is one step backward");
+		Expect(!jump.arrive("Grav Drives") && jump.here == "Grav Drives" && !jump.going,
+			"the wrapped neighbor of the first tile stops on arrival");
+	}
+	{
+		TileJump jump;
+		jump.pick("Grav Drives", "Gear", "Habs (Misc)");
+		Expect(jump.dir == 1 && jump.sent == 1, "the last tile's next neighbor is one step forward");
+		Expect(!jump.arrive("Habs (Misc)") && jump.here == "Habs (Misc)" && !jump.going,
+			"the wrapped neighbor of the last tile stops on arrival");
+	}
+	{
+		TileJump jump;
+		jump.pick("Weapons", "Structural", "Nowhere");
+		Expect(jump.arrive("Fuel Tanks (Booster)"), "the first step of a miss leaves the start");
+		Expect(!jump.arrive("Fuel Tanks (Booster)") && jump.sent == 2, "a repeated part list does not send another step");
+		Expect(jump.arrive("Reactors (Supplemental)"), "the next real tab still steps");
+		bool walked = true;
+		for (int i = 0; i < 80 && jump.going; ++i) walked = jump.arrive("tab" + std::to_string(i));
+		Expect(!jump.going && !walked && jump.sent <= 66, "a walk that never matches stops, and does not run without a bound");
+	}
+	{
+		MenuBook book;
+		const char* filtered[][3] = {
+			{"Weapons", "Fuel Tanks (Booster)", "Structural"},
+			{"Fuel Tanks (Booster)", "Structural", "Weapons"},
+			{"Structural", "Weapons", "Fuel Tanks (Booster)"},
+		};
+		for (const auto& row : filtered) book.learn(row[0], row[1], row[2]);
+		Expect(book.rings.size() == 1, "one neighbor pair is one ring");
+		book.rings[0].walked = true;
+		const char* full[][3] = {
+			{"Weapons", "Cockpits (Supplemental)", "Structural"},
+			{"Cockpits (Supplemental)", "Habs (Misc)", "Weapons"},
+			{"Habs (Misc)", "Structural", "Cockpits (Supplemental)"},
+			{"Structural", "Weapons", "Habs (Misc)"},
+		};
+		for (const auto& row : full) book.learn(row[0], row[1], row[2]);
+		Expect(book.rings.size() == 2 && book.live == 1 && !book.rings[1].walked, "a new neighbor on a shared tab is an unwalked ring");
+		Expect(book.rings[0].nexts["Weapons"] == "Fuel Tanks (Booster)" && book.rings[1].nexts["Weapons"] == "Cockpits (Supplemental)",
+			"the filtered next link stays when the full ring is learned");
+		const std::vector<std::string> fullTiles = book.tiles("Weapons");
+		Expect(fullTiles.size() >= 4 && fullTiles[0] == "Weapons" && fullTiles[1] == "Cockpits (Supplemental)" && fullTiles[2] == "Habs (Misc)",
+			"the grid follows the active ring, not the other ring's next link");
+		Expect(std::find(fullTiles.begin(), fullTiles.end(), "Fuel Tanks (Booster)") != fullTiles.end(),
+			"a name learned on the filtered ring stays on the grid");
+		book.learn("Weapons", "Fuel Tanks (Booster)", "Structural");
+		Expect(book.live == 0 && book.rings[0].walked, "returning to the filtered neighbor uses the ring that was already walked");
+		const std::vector<std::string> shortTiles = book.tiles("Weapons");
+		Expect(shortTiles.size() >= 3 && shortTiles[0] == "Weapons" && shortTiles[1] == "Fuel Tanks (Booster)" && shortTiles[2] == "Structural",
+			"the grid follows the filtered ring again");
+		Expect(std::find(shortTiles.begin(), shortTiles.end(), "Habs (Misc)") != shortTiles.end(),
+			"a name learned on the full ring stays when the filter comes back");
+	}
+}
+
 int main()
 {
 	CheckGuard();
@@ -3275,6 +3491,7 @@ int main()
 	CheckV7Stats(root);
 	CheckV7Categories(root);
 	CheckV7f(root);
+	CheckMenuNodes();
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";
