@@ -124,6 +124,13 @@ package
       // How many category rows fit in the card. Set while the grid is painted.
       private var gridVis:int = 4;
       private var pendingFrom:int = -1;
+      // Category-grid labels, created once and reused. The holder is taken off the
+      // card before a wipe so the wipe does not throw the fields away.
+      private var gridHold:Sprite = null;
+      private var gridPool:Array = null;
+      private var gridTitle:TextField = null;
+      private var gridCount:TextField = null;
+      private var gridHint:TextField = null;
       private var lastPaint:int = -1;
       private var columnPreview:Array = null;
       private var makerRest:Array = [];
@@ -365,19 +372,32 @@ package
          if(param5 >= 0) { have.locked = param5; }
       }
 
+      // Purpose: the menu index a click can land on.
+      // Inputs: a raw category index. The neighbor of the first tab is -1 and the
+      //    neighbor of the last tab is catTotal. Outputs: an index in 0..catTotal-1,
+      //    or -1 when the ring length is not known. Dependencies: catTotal.
+      private function menuIndex(param1:int):int
+      {
+         if(this.catTotal <= 0) { return -1; }
+         if(param1 >= 0 && param1 < this.catTotal) { return param1; }
+         return (param1 % this.catTotal + this.catTotal) % this.catTotal;
+      }
+
       // The recipe list already named the tabs. A menu name updates the matching
-      // tile's live index. A name the list does not have is added, not used to
-      // replace another tab.
+      // tile's live index. A plural-only difference matches the same tile. A name
+      // the list does not have is added. A new tile stores a click index only when
+      // that index is already inside the ring; -1 and catTotal would never land.
       private function keepMenuCat(param1:int, param2:String, param3:int, param4:String, param5:int = -1):void
       {
          if(param2 == null || param2.length == 0) { return; }
+         var at:int = this.menuIndex(param1);
          var key:String;
          for(key in this.cats)
          {
             var have:Object = this.cats[key];
-            if(have != null && String(have.name) == param2)
+            if(have != null && namesAgree(String(have.name), param2))
             {
-               have.game = param1;
+               if(at >= 0) { have.game = at; }
                if(param3 >= 0) { have.count = param3; }
                if(param5 >= 0) { have.locked = param5; }
                return;
@@ -386,7 +406,9 @@ package
          var n:int = this.catTotal > 0 ? this.catTotal : 0;
          while(this.cats[n] != null && n < CAT_CAP) { n++; }
          if(n >= CAT_CAP) { return; }
-         this.cats[n] = {"name":param2,"count":param3,"raw":param4,"locked":param5,"game":param1};
+         var fresh:Object = {"name":param2,"count":param3,"raw":param4,"locked":param5};
+         if(param1 >= 0 && param1 < this.catTotal) { fresh.game = param1; }
+         this.cats[n] = fresh;
          if(n + 1 > this.catTotal) { this.catTotal = n + 1; }
       }
 
@@ -589,7 +611,9 @@ package
             r.maker = maker;
             var typed:String = this.typeFromIndex(String(r.id));
             r.partType = typed.length > 0 ? typed : this.typeFromTab();
-            r.subtype = this.subFromIndex(String(r.id));
+            var sub:String = this.subFromIndex(String(r.id));
+            if(sub.length == 0 && String(r.partType) == "Weapon") { sub = this.subtypeFromTab(); }
+            r.subtype = sub;
             r.category = this.catFromIndex(String(r.id));
             var brand:String = makerPrefix(clean);
             r.prefix = brand.length > 0 && maker.indexOf(brand) == 0 ? brand : "";
@@ -1511,23 +1535,53 @@ package
       }
 
       // The list's own category, used when the maker file did not name a type.
+      // Weapon classes are their own tabs (Ballistic, Energy, Electromagnetic,
+      // Particle, Missiles). A parenthetical or a maker bracket does not change
+      // the base: "Fuel Tanks (Booster)" is a fuel tank, "Reactors (Supplemental)"
+      // is a reactor, "Habs [Deimos]" is a hab.
       private function typeFromTab():String
       {
-         var base:String = baseCategory(this.tabName);
-         if(base == "Habs") { return "Hab"; }
-         if(base == "Weapons") { return "Weapon"; }
-         if(base == "Structural") { return "Structural"; }
-         if(base == "Engines") { return "Engine"; }
-         if(base == "Shields") { return "Shield"; }
-         if(base == "Reactors") { return "Reactor"; }
-         if(base == "Cargo") { return "Cargo"; }
-         if(base == "Grav Drives") { return "Grav Drive"; }
-         if(base == "Cockpits") { return "Cockpit"; }
-         if(base == "Fuel Tanks") { return "Fuel Tank"; }
-         if(base == "Gear" || base == "Landing Gear") { return "Landing Gear"; }
-         if(base == "Equipment") { return "Equipment"; }
-         if(base == "Dockers") { return "Docker"; }
-         if(base == "Bays") { return "Bay"; }
+         var key:String = baseCategory(this.tabName).toLowerCase();
+         if(key == "ballistic" || key == "energy" || key == "electromagnetic" || key == "particle" || key == "missiles" || key == "missile") { return "Weapon"; }
+         if(key == "habs" || key == "hab") { return "Hab"; }
+         if(key == "weapons" || key == "weapon") { return "Weapon"; }
+         if(key == "structural" || key == "structure") { return "Structural"; }
+         if(key == "engines" || key == "engine") { return "Engine"; }
+         if(key == "shields" || key == "shield") { return "Shield"; }
+         if(key == "reactors" || key == "reactor") { return "Reactor"; }
+         if(key == "cargo") { return "Cargo"; }
+         if(key == "grav drives" || key == "grav drive") { return "Grav Drive"; }
+         if(key == "cockpits" || key == "cockpit") { return "Cockpit"; }
+         if(key == "fuel tanks" || key == "fuel tank") { return "Fuel Tank"; }
+         if(key == "gear" || key == "landing gear") { return "Landing Gear"; }
+         if(key == "equipment") { return "Equipment"; }
+         if(key == "dockers" || key == "docker") { return "Docker"; }
+         if(key == "bays" || key == "bay") { return "Bay"; }
+         return "";
+      }
+
+      // The weapon class of the current tab, in the same words the maker file uses.
+      // Energy is the laser tab. Electromagnetic is EM. Empty for every other tab,
+      // so a fuel-tank subtype such as Booster does not become its own group.
+      private function subtypeFromTab():String
+      {
+         var key:String = baseCategory(this.tabName).toLowerCase();
+         if(key == "ballistic") { return "Ballistic"; }
+         if(key == "energy") { return "Laser"; }
+         if(key == "electromagnetic") { return "EM"; }
+         if(key == "particle") { return "Particle"; }
+         if(key == "missiles" || key == "missile") { return "Missile"; }
+         var open:int = this.tabName.indexOf(" (");
+         var close:int = this.tabName.indexOf(")");
+         if(open > 0 && close > open + 2)
+         {
+            var word:String = this.tabName.substring(open + 2,close).toLowerCase();
+            if(word == "ballistic") { return "Ballistic"; }
+            if(word == "laser" || word == "energy") { return "Laser"; }
+            if(word == "em" || word == "electromagnetic") { return "EM"; }
+            if(word == "particle") { return "Particle"; }
+            if(word == "missile" || word == "missiles") { return "Missile"; }
+         }
          return "";
       }
 
@@ -2328,6 +2382,7 @@ package
       internal function paint():void
       {
          this.dirty = false;
+         this.parkGrid();
          this.wipe();
          if(!this.visible) { return; }
          var k:HsbKit = this.kit;
@@ -3248,7 +3303,12 @@ package
             var cat:Object = this.cats[keys[i]];
             if(cat == null) { i++; continue; }
             var name:String = String(cat.name);
-            var at:int = cat.game != null ? int(cat.game) : int(keys[i]);
+            var at:int = int(keys[i]);
+            if(cat.game != null)
+            {
+               var live:int = int(cat.game);
+               if(live >= 0 && live < this.catTotal) { at = live; }
+            }
             out.push({"name":name,"index":at,"count":int(cat.count),"locked":cat.locked,"active":name == this.tabName});
             i++;
          }
@@ -3265,20 +3325,70 @@ package
          return out;
       }
 
+      // Purpose: take the category-grid labels off the card before a wipe.
+      // Inputs: none. Outputs: the holder is parented nowhere, so forget keeps its
+      //    fields. Dependencies: wipe. Called once per paint, not per frame.
+      private function parkGrid():void
+      {
+         if(this.gridHold != null && this.gridHold.parent != null) { this.gridHold.parent.removeChild(this.gridHold); }
+      }
+
+      // Purpose: create the category-grid labels once.
+      // Inputs: none. Outputs: gridHold, the header fields, and an empty tile pool.
+      // Dependencies: HsbKit.text. A later paint reuses these fields.
+      private function ensureGridChrome():void
+      {
+         if(this.gridHold != null) { return; }
+         var k:HsbKit = this.kit;
+         this.gridHold = new Sprite();
+         this.gridHold.mouseEnabled = false;
+         this.gridHold.mouseChildren = false;
+         this.gridTitle = k.text(14,HsbKit.TEXT,true,1.5);
+         this.gridCount = k.text(13,HsbKit.MUTED);
+         this.gridHint = k.text(13,HsbKit.MUTED);
+         this.gridHold.addChild(this.gridTitle);
+         this.gridHold.addChild(this.gridCount);
+         this.gridHold.addChild(this.gridHint);
+         this.gridPool = [];
+      }
+
+      // Purpose: the text fields for one visible category tile.
+      // Inputs: the slot in the visible window. Outputs: {label, lock}, or null
+      //    past the cap. A slot is created the first time that position is drawn.
+      // Dependencies: ensureGridChrome. The cap is more tiles than the card can show.
+      private function gridSlot(param1:int):Object
+      {
+         this.ensureGridChrome();
+         while(this.gridPool.length <= param1 && this.gridPool.length < 96)
+         {
+            var label:TextField = this.kit.text(13,HsbKit.LABEL,false,0.5);
+            var lock:TextField = this.kit.text(13,HsbKit.LABEL,true);
+            this.gridHold.addChild(label);
+            this.gridHold.addChild(lock);
+            this.gridPool.push({"label":label,"lock":lock});
+         }
+         if(param1 < 0 || param1 >= this.gridPool.length) { return null; }
+         return this.gridPool[param1];
+      }
+
       // Purpose: the ALL CATEGORIES overlay inside the browser.
       //    A header, then small icon tiles, four to a row. Rows past the card scroll
-      //    on the wheel and on arrow keys. A tile opens its category.
+      //    on the wheel and on arrow keys. A tile opens its category. The tile
+      //    labels are reused across paints.
       // Inputs: width, pad, top, and the y the footer starts at.
       private function paintGridTop(param1:Number, param2:Number, param3:Number, param4:Number):Number
       {
          var k:HsbKit = this.kit;
          var g:Graphics = this.gfx;
+         this.ensureGridChrome();
+         if(this.gridHold.parent != this) { this.addChild(this.gridHold); }
          var y:Number = param3;
          var headH:Number = k.u(GRID_HEAD_H);
-         var title:TextField = k.text(14,HsbKit.TEXT,true,1.5);
+         var title:TextField = this.gridTitle;
          k.put(title,"ALL CATEGORIES");
          k.fit(title);
-         this.add(title,param2,y + (headH - title.height) / 2);
+         title.x = param2;
+         title.y = y + (headH - title.height) / 2;
          var gb:Number = k.u(NAV_H);
          var gx:Number = param1 - param2 - gb;
          var gy:Number = y + (headH - gb) / 2;
@@ -3287,10 +3397,11 @@ package
          k.icon(g,"grid4",gx + 3,gy + 3,gb - 6,CAT_TEAL,1);
          this.hit(gx - 3,y,gb + 6,headH,"grid");
          var tiles:Array = this.gridTiles();
-         var count:TextField = k.text(13,HsbKit.MUTED);
+         var count:TextField = this.gridCount;
          k.put(count,this.discover != null ? "reading categories\u2026 " + tiles.length : (this.catTotal > 0 ? this.catTotal : tiles.length) + " categories");
          k.fit(count);
-         this.add(count,gx - 10 - count.width,y + (headH - count.height) / 2);
+         count.x = gx - 10 - count.width;
+         count.y = y + (headH - count.height) / 2;
          y += headH + 10;
          var tileH:Number = k.u(GRID_TILE_H);
          var tileW:Number = (param1 - param2 * 2 - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS;
@@ -3328,33 +3439,49 @@ package
             var ink:uint = active ? HsbKit.TEXT : (empty ? HsbKit.DIM : HsbKit.LABEL);
             var iconS:Number = 18;
             k.icon(g,this.catIcon(String(cat.name)),tx + (tileW - iconS) / 2,ty + 5,iconS,active ? CAT_TEAL : ink,1);
-            var t:TextField = k.text(13,ink,active,0.5);
-            k.put(t,String(cat.name));
+            var slot:Object = this.gridSlot(n);
+            if(slot == null) { break; }
+            var t:TextField = slot.label as TextField;
+            t.visible = true;
+            k.put(t,String(cat.name),ink);
             k.fit(t,tileW - 8);
-            this.add(t,tx + (tileW - t.width) / 2,ty + tileH - t.height - 2);
+            t.x = tx + (tileW - t.width) / 2;
+            t.y = ty + tileH - t.height - 2;
             // Parts the game sends as unavailable: a lock and "+N" in the tile's corner.
+            var lt:TextField = slot.lock as TextField;
             var lockN:int = cat.locked != null ? int(cat.locked) : -1;
             if(lockN > 0)
             {
-               var lt:TextField = k.text(13,HsbKit.LABEL,true);
+               lt.visible = true;
                k.put(lt,"+" + lockN);
                k.fit(lt);
                var lockInk:uint = active ? HsbKit.TEXT : HsbKit.LABEL;
                var lx:Number = tx + tileW - 4 - lt.width - 12;
-               this.add(lt,lx + 12,ty + 2);
+               lt.x = lx + 12;
+               lt.y = ty + 2;
                k.icon(g,"lock",lx,k.iconY(lt,14),14,lockInk,1);
             }
+            else { lt.visible = false; }
             if(!empty) { this.hit(tx,ty,tileW,tileH,"cat",int(cat.index)); }
             i++;
             n++;
          }
+         var hide:int = n;
+         while(hide < this.gridPool.length)
+         {
+            var spare:Object = this.gridPool[hide];
+            (spare.label as TextField).visible = false;
+            (spare.lock as TextField).visible = false;
+            hide++;
+         }
          y = viewTop + vis * pitch + 4;
-         var hint:TextField = k.text(13,HsbKit.MUTED);
+         var hint:TextField = this.gridHint;
          var lb:String = this.hsb.keyName("PrevCategory");
          var rb:String = this.hsb.keyName("NextCategory");
          k.put(hint,"Pick a category \u00B7 " + (lb.length > 0 ? lb : "LB") + " / " + (rb.length > 0 ? rb : "RB") + " step \u00B7 Esc returns to the parts");
          k.fit(hint,param1 - param2 * 2);
-         this.add(hint,param2,y);
+         hint.x = param2;
+         hint.y = y;
          y += hint.height + 8;
          return y;
       }

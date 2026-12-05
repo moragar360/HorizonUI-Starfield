@@ -3014,9 +3014,9 @@ static void CheckV7f(const fs::path& root)
 	Expect(Has(browser, "// Maker order: the plugin reply") &&
 			InOrder(FunctionBody(browser, "assignMakers"), {"fromIndex.length > 0 ? fromIndex : this.tabMaker", "maker = makerOf(clean);", "maker = \"Unsorted\";"}),
 		"S-4: the file or keyword reply, then a bracketed category, then the leading brand, and only then Unsorted");
-	Expect(InOrder(FunctionBody(browser, "gridTiles", "internal"), {"while(i < keys.length)", "var at:int = cat.game != null ? int(cat.game) : int(keys[i]);", "\"index\":at"}) &&
+	Expect(InOrder(FunctionBody(browser, "gridTiles", "internal"), {"while(i < keys.length)", "if(live >= 0 && live < this.catTotal) { at = live; }", "\"index\":at"}) &&
 			!Has(FunctionBody(browser, "gridTiles", "internal"), "pickN"),
-		"S-6: every category is its own tile, and a click uses the menu index when that tab was shown");
+		"S-6: every category is its own tile, and a click uses a menu index only when it is inside the ring");
 	Expect(InOrder(FunctionBody(browser, "countShown", "internal"), {"if(!HsbPillModel.onTab(param1,this.tabId)) { return -1; }", "var on:Array = this.hsb.pills.onFor(this.tabId);"}) &&
 			Has(FunctionBody(model, "onTab", "internal static"), "return tabs == null || tabs.indexOf(\"*\") >= 0 || tabs.indexOf(param2) >= 0;") &&
 			Has(FunctionBody(model, "forTab", "internal"), "if(onTab(p,param1)) { out.push(p); }") &&
@@ -3107,9 +3107,9 @@ static void CheckV7Categories(const fs::path& root)
 	const std::string grid = FunctionBody(browser, "paintGridTop");
 	Expect(InOrder(grid, {"k.put(title,\"ALL CATEGORIES\");", "this.hit(gx - 3,y,gb + 6,headH,\"grid\");", "var tiles:Array = this.gridTiles();",
 				   "var tileW:Number = (param1 - param2 * 2 - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS;", "k.fill(g,tx,ty,tileW,tileH,8,CAT_TEAL,TEAL_FILL_ALPHA);",
-				   "var t:TextField = k.text(13,ink,active,0.5);", "if(!empty) { this.hit(tx,ty,tileW,tileH,\"cat\",int(cat.index)); }"}) &&
-			!Has(grid, "this.findBox") && !Has(grid, "\"maker\""),
-		"the overlay is a header and small tiles only; a tile opens its category");
+				   "var slot:Object = this.gridSlot(n);", "if(!empty) { this.hit(tx,ty,tileW,tileH,\"cat\",int(cat.index)); }"}) &&
+			!Has(grid, "k.text(") && !Has(grid, "this.findBox") && !Has(grid, "\"maker\""),
+		"the overlay reuses its tile labels; a tile opens its category");
 	Expect(Has(FunctionBody(browser, "gridTiles", "internal"), "while(i < keys.length)") &&
 			!Has(FunctionBody(browser, "gridTiles", "internal"), "GRID_TILES_MAX") &&
 			!Has(FunctionBody(browser, "gridTiles", "internal"), "baseCategory(name)"),
@@ -3117,6 +3117,27 @@ static void CheckV7Categories(const fs::path& root)
 	const std::string paint = FunctionBody(browser, "paint", "internal");
 	Expect(Has(paint, "if(!this.grid && this.readOnly) { this.paintSimpleList(w,LIST_PAD,y); }") && Has(paint, "else if(!this.grid) { this.paintList(w,LIST_PAD,y); }"),
 		"the overlay stands in for the parts list");
+	Expect(InOrder(paint, {"this.parkGrid();", "this.wipe();"}) && Has(FunctionBody(browser, "gridSlot"), "while(this.gridPool.length <= param1 && this.gridPool.length < 96)") &&
+			Has(FunctionBody(browser, "ensureGridChrome"), "if(this.gridHold != null) { return; }"),
+		"category tiles are created once and parked before the wipe, so a repaint does not allocate them again");
+	Expect(InOrder(FunctionBody(browser, "menuIndex"), {"if(this.catTotal <= 0) { return -1; }", "if(param1 >= 0 && param1 < this.catTotal) { return param1; }",
+				   "return (param1 % this.catTotal + this.catTotal) % this.catTotal;"}) &&
+			Has(FunctionBody(browser, "keepMenuCat"), "namesAgree(String(have.name), param2)") &&
+			Has(FunctionBody(browser, "keepMenuCat"), "if(at >= 0) { have.game = at; }") &&
+			Has(FunctionBody(browser, "keepMenuCat"), "if(param1 >= 0 && param1 < this.catTotal) { fresh.game = param1; }") &&
+			!Has(FunctionBody(browser, "keepMenuCat"), "String(have.name) == param2") &&
+			!Has(FunctionBody(browser, "keepMenuCat"), "\"game\":param1"),
+		"the first tab's previous category and the last tab's next category wrap onto the ring, and a plural does not add a second tile");
+	Expect(Has(FunctionBody(browser, "typeFromTab"), "if(key == \"ballistic\" || key == \"energy\" || key == \"electromagnetic\" || key == \"particle\" || key == \"missiles\" || key == \"missile\") { return \"Weapon\"; }") &&
+			Has(FunctionBody(browser, "typeFromTab"), "if(key == \"fuel tanks\" || key == \"fuel tank\") { return \"Fuel Tank\"; }") &&
+			Has(FunctionBody(browser, "typeFromTab"), "if(key == \"reactors\" || key == \"reactor\") { return \"Reactor\"; }") &&
+			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"energy\") { return \"Laser\"; }") &&
+			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"electromagnetic\") { return \"EM\"; }") &&
+			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"ballistic\") { return \"Ballistic\"; }") &&
+			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"particle\") { return \"Particle\"; }") &&
+			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"missiles\" || key == \"missile\") { return \"Missile\"; }") &&
+			Has(FunctionBody(browser, "assignMakers"), "if(sub.length == 0 && String(r.partType) == \"Weapon\") { sub = this.subtypeFromTab(); }"),
+		"Ballistic, Energy, Electromagnetic, Particle and Missiles are weapons, and Fuel Tanks (Booster) and Reactors (Supplemental) keep their base type");
 	Expect(InOrder(FunctionBody(browser, "pick"), {"this.grid = false;", "this.afterFilter();"}),
 		"picking a tile closes the overlay and rebuilds the parts list");
 	const std::string keys = FunctionBody(browser, "gridKey");
