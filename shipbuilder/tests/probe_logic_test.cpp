@@ -479,10 +479,10 @@ static void CheckSettings()
 	Expect(!Accepts("Layout", "UiScale", "1.31") && !Accepts("Layout", "UiScale", "0.79"), "UiScale refuses others");
 	Expect(Accepts("Layout", "Density", "compact", "compact", 1) && Accepts("Layout", "Density", "Detailed", "detailed", 0) && !Accepts("Layout", "Density", "big"),
 		"Density is compact or detailed");
-	Expect(Accepts("Layout", "GroupByMaker", "0", "off", 1) && Accepts("Layout", "GroupByMaker", "1", "maker", 0) &&
-			Accepts("Layout", "GroupByMaker", "type", "type", 0) && Accepts("Layout", "GroupByMaker", "Both", "both", 0) &&
+	Expect(Accepts("Layout", "GroupByMaker", "0", "off", 0) && Accepts("Layout", "GroupByMaker", "1", "maker", 0) &&
+			Accepts("Layout", "GroupByMaker", "type", "type", 0) && Accepts("Layout", "GroupByMaker", "Both", "both", 1) &&
 			!Accepts("Layout", "GroupByMaker", "2"),
-		"GroupByMaker is off, maker, type, or both, and 0 and 1 still mean off and maker");
+		"GroupByMaker is off, maker, type, or both; both (type, then maker) is the default, and 0 and 1 still mean off and maker");
 	Expect(Accepts("Layout", "RememberLayout", "1", "1", 1) && Accepts("Layout", "RememberLayout", "0", "0", 0), "RememberLayout is 0 or 1");
 	Expect(Accepts("Panels", "power", "0", "0", 0) && Accepts("Panels", "Cluster", "1", "1", 1) && !Accepts("Panels", "Colors", "0") && !Accepts("Panels", "Power", "yes"),
 		"Panels holds the seven panel ids as 0 or 1");
@@ -2835,16 +2835,19 @@ static void CheckV7Makers(const fs::path& root)
 			Has(browser, "[\"Light Scythe\",\"Light Scythe\"]") &&
 			!Has(browser, "Light Scan"),
 		"makers: the file or keyword reply, then a bracketed category, then the leading brand, and only then Unsorted");
-	Expect(Has(FunctionBody(browser, "startDiscovery"), "if(this.indexOn && this.catTotal > 0)") &&
+	Expect(Has(FunctionBody(browser, "startDiscovery"), "if(this.catTotal > 0)") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "if(this.makerByForm[mk] == null) { this.makerByForm[mk] = makers[mk]; }") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "knownTabsAgree(") &&
+			Has(FunctionBody(browser, "applyIndex", "internal"), "idx < CAT_CAP") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "knownTabsAgree(") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "keepMenuCat(") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "sPrevCategoryName") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "sNextCategoryName") &&
 			!Has(FunctionBody(browser, "namesAgree", "private static"), ".indexOf(") &&
 			Has(FunctionBody(browser, "typeTokens", "private static"), "word.length > 3 && word.charAt(word.length - 1) == \"s\"") &&
-			Has(FunctionBody(browser, "rejectIndex"), "CATEGORIES index mismatch"),
-		"a matching index fills categories without stepping, and a mismatched known tab falls back");
+			Has(FunctionBody(browser, "rejectIndex"), "CATEGORIES index names differ") &&
+			!Has(FunctionBody(browser, "rejectIndex"), "this.cats = {}"),
+		"a loaded category list is kept, and a menu tab the list missed is added instead of clearing it");
 	Expect(InOrder(FunctionBody(browser, "makerFromCategory", "internal static"), {"var open:int = s.lastIndexOf(\"[\");", "if(open < 0 || close < open + 2 || close != s.length - 1) { return \"\"; }"}) &&
 			InOrder(FunctionBody(browser, "baseCategory", "internal static"), {"var p:int = s.indexOf(\" (\");", "var q:int = s.indexOf(\" [\");", "return s.substring(0,cut);"}),
 		"\"Bays [DerreTech]\" names DerreTech, and \"Weapons (Laser) [VTI]\" belongs to Weapons");
@@ -2881,7 +2884,9 @@ static void CheckV7Makers(const fs::path& root)
 			!Has(makers, "ProbeListedForms") && !Has(makers, "_wfopen") &&
 			Has(plugin, "kwprobe path=%d ptr=%d n=%d a=%s b=%s c=%s") &&
 			Has(plugin, "BGSKeywordForm::VTABLE[0].address()") &&
-			!Has(makers, "0x002C2E94") && !Has(plugin, "compdump"),
+			!Has(makers, "0x002C2E94") && !Has(plugin, "compdump") &&
+			Has(plugin, "AppendCategoryKeywords") && Has(plugin, "hsb::kRecipeListFormId") &&
+			Has(plugin, "FormType::kFLST") && !Has(plugin, "if (cat.count > 0)"),
 		"a map miss returns nothing, and the keyword read still runs after the file has loaded");
 	Expect(InOrder(CppBody(plugin, "void EnsureMakerFiles"), {"makers.json", "makers_user.json", "OverlayRecord"}) &&
 			Has(CppBody(plugin, "void EnsureMakerFiles"), "g_makerFileState.store(1)") &&
@@ -2933,7 +2938,7 @@ static void CheckV7Makers(const fs::path& root)
 // dots, and the ALL CATEGORIES overlay whose small tiles all fit without scrolling.
 // v7f (review of 0ee028b): a key held through the menu open keeps its release (MF-1); the
 // raw ledger resets on the window thread (S-2) and on focus loss (S-3); the palette line is
-// Probe-only (S-1); maker order and name clashes (S-4, S-5); grouped tiles (S-6); the draft's
+// Probe-only (S-1); maker order and name clashes (S-4, S-5); one tile per category (S-6); the draft's
 // tabs (S-7); the cover sheet after a rescale (S-8).
 static void CheckV7f(const fs::path& root)
 {
@@ -3009,9 +3014,9 @@ static void CheckV7f(const fs::path& root)
 	Expect(Has(browser, "// Maker order: the plugin reply") &&
 			InOrder(FunctionBody(browser, "assignMakers"), {"fromIndex.length > 0 ? fromIndex : this.tabMaker", "maker = makerOf(clean);", "maker = \"Unsorted\";"}),
 		"S-4: the file or keyword reply, then a bracketed category, then the leading brand, and only then Unsorted");
-	Expect(InOrder(FunctionBody(browser, "gridTiles", "internal"), {"if(int(cat.count) > 0 && int(have.pickN) <= 0) { have.index = int(keys[i]); have.pickN = int(cat.count); }",
-				   "\"pickN\":int(cat.count)"}),
-		"S-6: a grouped tile opens its first category with parts");
+	Expect(InOrder(FunctionBody(browser, "gridTiles", "internal"), {"while(i < keys.length)", "var at:int = cat.game != null ? int(cat.game) : int(keys[i]);", "\"index\":at"}) &&
+			!Has(FunctionBody(browser, "gridTiles", "internal"), "pickN"),
+		"S-6: every category is its own tile, and a click uses the menu index when that tab was shown");
 	Expect(InOrder(FunctionBody(browser, "countShown", "internal"), {"if(!HsbPillModel.onTab(param1,this.tabId)) { return -1; }", "var on:Array = this.hsb.pills.onFor(this.tabId);"}) &&
 			Has(FunctionBody(model, "onTab", "internal static"), "return tabs == null || tabs.indexOf(\"*\") >= 0 || tabs.indexOf(param2) >= 0;") &&
 			Has(FunctionBody(model, "forTab", "internal"), "if(onTab(p,param1)) { out.push(p); }") &&
@@ -3105,8 +3110,10 @@ static void CheckV7Categories(const fs::path& root)
 				   "var t:TextField = k.text(13,ink,active,0.5);", "if(!empty) { this.hit(tx,ty,tileW,tileH,\"cat\",int(cat.index)); }"}) &&
 			!Has(grid, "this.findBox") && !Has(grid, "\"maker\""),
 		"the overlay is a header and small tiles only; a tile opens its category");
-	Expect(InOrder(FunctionBody(browser, "gridTiles", "internal"), {"var group:Boolean = keys.length > GRID_MAX;", "while(i < keys.length && out.length < GRID_TILES_MAX)", "var base:String = baseCategory(name);"}),
-		"over GRID_MAX categories the overlay groups by base category and never grows past GRID_TILES_MAX");
+	Expect(Has(FunctionBody(browser, "gridTiles", "internal"), "while(i < keys.length)") &&
+			!Has(FunctionBody(browser, "gridTiles", "internal"), "GRID_TILES_MAX") &&
+			!Has(FunctionBody(browser, "gridTiles", "internal"), "baseCategory(name)"),
+		"every category is a tile; the overlay scrolls");
 	const std::string paint = FunctionBody(browser, "paint", "internal");
 	Expect(Has(paint, "if(!this.grid && this.readOnly) { this.paintSimpleList(w,LIST_PAD,y); }") && Has(paint, "else if(!this.grid) { this.paintList(w,LIST_PAD,y); }"),
 		"the overlay stands in for the parts list");
@@ -3136,6 +3143,8 @@ static void CheckV7Stats(const fs::path& root)
 	Expect(InOrder(FunctionBody(hub, "statValue"), {"var size:int = STAT_VALUE_SIZE;", "while(size > STAT_VALUE_MIN && t.width > param2)", "size -= 2;"}) &&
 			Has(FunctionBody(hub, "statTitle"), "this.kit.fit(t,param3 - 6);"),
 		"a value too wide for a narrow column steps down, and a long title ends in an ellipsis");
+	Expect(Has(FunctionBody(hub, "paintCard"), "k.button(b,pad,y,\"ASSIGN\",\"accentOutline\",\"assign\")"),
+		"the selected module's assign control is a Horizon button");
 }
 
 static void CheckIndex()
@@ -3159,6 +3168,15 @@ static void CheckIndex()
 	Expect(hsb::CategoryLabel("Category_ShipMod_Weapon") == "Weapons", "Weapon is Weapons");
 	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Hab_Mfr_Deimos") == "Habs [Deimos]", "an _Mfr_ category names the type and the maker");
 	Expect(hsb::CategoryLabel("Category_ShipMod_Hab_Deimos") == "Habs [Deimos]", "a trailing maker token is kept");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_FuelTank_Typ_Booster") == "Fuel Tanks (Booster)", "a fuel subtype keeps the menu name");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Reactor_Typ_Supplemental") == "Reactors (Supplemental)", "a reactor subtype keeps the menu name");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Weapon_Typ_Ballistic") == "Ballistic", "a ballistic weapon class is its own tab");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Weapon_Typ_Laser") == "Energy", "a laser weapon class is Energy");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Weapon_Typ_EM") == "Electromagnetic", "an EM weapon class is Electromagnetic");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Weapon_Typ_Particle") == "Particle", "a particle weapon class is Particle");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Weapon_Typ_Missile") == "Missiles", "a missile weapon class is Missiles");
+	Expect(hsb::CategoryLabel("Category_ShipMod_Gear") == "Landing Gear", "Gear is Landing Gear");
+	Expect(hsb::kIndexCatCap >= 512 && hsb::kRecipeListFormId == 0x002C2E94u, "the category cap holds a mod list and the recipe list has its published id");
 	hsb::IndexCategory cat;
 	cat.formId = 0x29C470;
 	cat.editorId = "Category_ShipMod_Bay";

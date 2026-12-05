@@ -34,22 +34,26 @@
     {
       "plugin": "SFBGS050.esm",
       "form": "00083333",
-      "maker": "Dogstar"
+      "maker": "Dogstar",
+      "type": "Cargo"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "00083334",
-      "maker": "Dogstar"
+      "maker": "Dogstar",
+      "type": "Cargo"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "00083335",
-      "maker": "Dogstar"
+      "maker": "Dogstar",
+      "type": "Cargo"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "00083336",
-      "maker": "Dogstar"
+      "maker": "Dogstar",
+      "type": "Cargo"
     },
     {
       "plugin": "SFBGS004.esm",
@@ -59,7 +63,8 @@
     {
       "plugin": "SFBGS050.esm",
       "form": "0003B641",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Hab"
     },
     {
       "plugin": "SFBGS050.esm",
@@ -69,32 +74,38 @@
     {
       "plugin": "SFBGS050.esm",
       "form": "00044599",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "0004459A",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "0004459B",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "0004459C",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "0004459D",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "0004459E",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
@@ -119,42 +130,50 @@
     {
       "plugin": "SFBGS050.esm",
       "form": "00063083",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "00063084",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "0006309E",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "0006309F",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "000630A0",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "000630A1",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "000630AD",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "000630AE",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
@@ -194,42 +213,50 @@
     {
       "plugin": "SFBGS050.esm",
       "form": "00065BD5",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "00065BD6",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "0007AE0C",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "00081796",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "00081797",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "00081798",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "00081799",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "0008179A",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Structural"
     },
     {
       "plugin": "SFBGS050.esm",
@@ -274,37 +301,44 @@
     {
       "plugin": "SFBGS050.esm",
       "form": "000A7A57",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Hab"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "000A8784",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Hab"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "000A90A9",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Hab"
     },
     {
       "plugin": "sfbgs00b.esm",
       "form": "000061AF",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Hab"
     },
     {
       "plugin": "sfbgs00b.esm",
       "form": "000061B0",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Hab"
     },
     {
       "plugin": "sfbgs00b.esm",
       "form": "000061B1",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Hab"
     },
     {
       "plugin": "sfbgs00b.esm",
       "form": "000061B2",
-      "maker": "Nova Galactic"
+      "maker": "Nova Galactic",
+      "type": "Cockpit"
     },
     {
       "plugin": "Starfield.esm",
@@ -333,22 +367,26 @@
     {
       "plugin": "SFBGS050.esm",
       "form": "00063075",
-      "maker": "Panoptes"
+      "maker": "Panoptes",
+      "type": "Engine"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "00063076",
-      "maker": "Panoptes"
+      "maker": "Panoptes",
+      "type": "Engine"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "0006AF74",
-      "maker": "Panoptes"
+      "maker": "Panoptes",
+      "type": "Engine"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "0006AF75",
-      "maker": "Panoptes"
+      "maker": "Panoptes",
+      "type": "Engine"
     },
     {
       "plugin": "SFBGS050.esm",
@@ -363,12 +401,14 @@
     {
       "plugin": "SFBGS050.esm",
       "form": "0006AF79",
-      "maker": "Panoptes"
+      "maker": "Panoptes",
+      "type": "Engine"
     },
     {
       "plugin": "SFBGS050.esm",
       "form": "0006AF7A",
-      "maker": "Panoptes"
+      "maker": "Panoptes",
+      "type": "Engine"
     },
     {
       "plugin": "sfta03.esm",
@@ -379,7 +419,8 @@
       "plugin": "Starfield.esm",
       "form": "001F6791",
       "maker": "Reladyne",
-      "name": "DY-1501 Mu Grav Drive"
+      "name": "DY-1501 Mu Grav Drive",
+      "type": "Grav Drive"
     },
     {
       "plugin": "Starfield.esm",

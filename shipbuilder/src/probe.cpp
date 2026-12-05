@@ -1666,6 +1666,47 @@ std::string MakerFromModule(RE::TESForm* form, const RE::BSFixedString* key, Ind
 	return MakerFromKeywords(read);
 }
 
+// Purpose: copy category keywords from the recipe list, including one nested list.
+// Inputs: the list, the depth (0 is the list itself), and the index result for the
+//    nested flag. Outputs: categories appended until the cap. A keyword already
+//    copied is skipped. This only reads. It does not add a form or edit the list.
+// Dependencies: EditorIdOf, CategoryLabel. Called from BuildShipIndex, which is
+//    inside the existing fault handler.
+void AppendCategoryKeywords(RE::BGSListForm* list, std::vector<hsb::IndexCategory>& cats, int depth, IndexResult* result)
+{
+	if (!list || depth > 1) return;
+	const auto listed = list->arrayOfForms.size();
+	for (std::uint32_t i = 0; i < listed && cats.size() < hsb::kIndexCatCap; ++i) {
+		auto* form = list->arrayOfForms[i];
+		if (!form) continue;
+		if (form->GetFormType() == RE::FormType::kFLST) {
+			if (result) result->nested = 1;
+			if (auto* child = form->As<RE::BGSListForm>())
+				AppendCategoryKeywords(child, cats, depth + 1, result);
+			continue;
+		}
+		if (form->GetFormType() != RE::FormType::kKYWD) continue;
+		const auto id = form->GetFormID();
+		bool seen = false;
+		for (const auto& have : cats) {
+			if (have.formId == id) {
+				seen = true;
+				break;
+			}
+		}
+		if (seen) continue;
+		auto editor = EditorIdOf(form, nullptr);
+		if (editor.empty()) continue;
+		hsb::IndexCategory cat;
+		cat.formId = id;
+		cat.name = hsb::CategoryLabel(editor);
+		if (cat.name.empty()) continue;
+		cat.editorId = std::move(editor);
+		cat.count = 0;
+		cats.push_back(std::move(cat));
+	}
+}
+
 // Purpose: build the read-only module index once per visit.
 // Inputs: the game's loaded forms. The ship bench keyword is read by its published
 //    form id, not by scanning editor ids. Each module's manufacturer is the
@@ -1753,26 +1794,17 @@ bool BuildShipIndex(IndexResult* result)
 	const bool filterBench = bench != nullptr;
 	const auto benchId = bench ? bench->GetFormID() : 0;
 	auto* listForm = FindEditor(lists.data(), listCopy.count, hsb::kRecipeListEditorId, nullptr);
+	if (!listForm) {
+		// The typed form arrays are empty on this game, so the scan above misses
+		// the list. The published id is the record the menu builds its tabs from.
+		const FormRead listRead = ReadForm(hsb::kRecipeListFormId);
+		if (!listRead.fault && listRead.form && listRead.form->GetFormType() == RE::FormType::kFLST)
+			listForm = listRead.form;
+	}
 	auto* list = listForm ? listForm->As<RE::BGSListForm>() : nullptr;
 
 	std::vector<hsb::IndexCategory> cats;
-	if (list) {
-		const auto listed = list->arrayOfForms.size();
-		cats.reserve(listed < hsb::kIndexCatCap ? listed : hsb::kIndexCatCap);
-		for (std::uint32_t i = 0; i < listed && cats.size() < hsb::kIndexCatCap; ++i) {
-			auto* form = list->arrayOfForms[i];
-			if (!form || form->GetFormType() != RE::FormType::kKYWD) continue;
-			char via = '-';
-			auto editor = EditorIdOf(form, &via);
-			if (editor.empty()) continue;
-			hsb::IndexCategory cat;
-			cat.formId = form->GetFormID();
-			cat.editorId = std::move(editor);
-			cat.name = hsb::CategoryLabel(cat.editorId);
-			cat.count = 0;
-			cats.push_back(std::move(cat));
-		}
-	}
+	if (list) AppendCategoryKeywords(list, cats, 0, result);
 
 	std::vector<RE::TESForm*> recipes(kCobjScanCap);
 	const RecipeCopy copied = CopyConstructibleForms(recipes.data(), kCobjScanCap);
@@ -1951,12 +1983,9 @@ bool BuildShipIndex(IndexResult* result)
 		}
 	}
 
-	std::vector<hsb::IndexCategory> kept;
-	kept.reserve(cats.size());
-	for (auto& cat : cats) {
-		if (cat.count > 0) kept.push_back(std::move(cat));
-	}
-	const std::string payload = hsb::FormatIndex(kept, parts);
+	// A category with no counted recipe still belongs on the grid. Dropping those
+	// left only the tabs the menu happened to step through.
+	const std::string payload = hsb::FormatIndex(cats, parts);
 	if (payload.empty()) {
 		// A zero count is an empty array, not a filter that rejected every recipe.
 		// The part list names modules from their own keywords when all three are empty.
@@ -1970,7 +1999,7 @@ bool BuildShipIndex(IndexResult* result)
 		std::lock_guard lock(g_indexMu);
 		g_index = payload;
 	}
-	result->cats = static_cast<int>(kept.size());
+	result->cats = static_cast<int>(cats.size());
 	result->parts = static_cast<int>(parts.size());
 	result->makers = static_cast<int>(makers.size());
 	return true;
@@ -3113,7 +3142,7 @@ void BuildApply()
 	blob += "opacity=" + hsb::SettingOr(ini, "Style", "CardOpacity", "1.00") + "\n";
 	blob += "scale=" + hsb::SettingOr(ini, "Layout", "UiScale", "1.00") + "\n";
 	blob += "density=" + hsb::SettingOr(ini, "Layout", "Density", "compact") + "\n";
-	blob += "bymaker=" + hsb::SettingOr(ini, "Layout", "GroupByMaker", "0") + "\n";
+	blob += "bymaker=" + hsb::SettingOr(ini, "Layout", "GroupByMaker", hsb::SettingOr(shipped, "Layout", "GroupByMaker", "both")) + "\n";
 	blob += "remember=" + hsb::SettingOr(ini, "Layout", "RememberLayout", "1") + "\n";
 	blob += "notice=" + hsb::SettingOr(ini, "Notices", "ShowConflictNotice", "1") + "\n";
 	blob += "keyhide=" + hsb::SettingOr(ini, "Keys", "HideAll", "H") + "\n";

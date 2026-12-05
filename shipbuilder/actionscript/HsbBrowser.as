@@ -53,14 +53,14 @@ package
       // The design's teal for the active category (a fill at low alpha and a fine edge).
       internal static const CAT_TEAL:uint = 0x4FD1BE;
       internal static const TEAL_FILL_ALPHA:Number = 0.14;
-      // ALL CATEGORIES overlay: four small tiles to a row. Above GRID_MAX categories (added
-      // by mods) one tile stands for each base category; at most GRID_TILES_MAX tiles.
+      // ALL CATEGORIES overlay: four small tiles to a row. Every category is its own
+      // tile, in list order. The rows scroll; they are not collapsed or cut off.
       internal static const GRID_HEAD_H:Number = 26;
       internal static const GRID_TILE_H:Number = 48;
       internal static const GRID_GAP:Number = 6;
       internal static const GRID_COLS:int = 4;
       internal static const GRID_MAX:int = 16;
-      internal static const GRID_TILES_MAX:int = 24;
+      internal static const CAT_CAP:int = 512;
       private static const PILL_ON:int = 0;
       private static const PILL_OFF:int = 1;
       private static const PILL_BUTTON:int = 2;
@@ -121,6 +121,9 @@ package
       // The category a jump is heading for; -1 when no jump is under way.
       private var pending:int = -1;
       private var gridFocus:int = -1;
+      // How many category rows fit in the card. Set while the grid is painted.
+      private var gridVis:int = 4;
+      private var pendingFrom:int = -1;
       private var lastPaint:int = -1;
       private var columnPreview:Array = null;
       private var makerRest:Array = [];
@@ -303,9 +306,18 @@ package
             var lockedHere:int = 0;
             var q:int = 0;
             while(q < built.length) { if(Boolean(built[q].disabled)) { lockedHere++; } q++; }
-            this.learnCat(this.catIndex,this.tabName,built.length,raw,lockedHere);
-            this.learnCat(this.catIndex - 1,this.cleanText(param1.sPrevCategoryName),-1,String(param1.sPrevCategoryName));
-            this.learnCat(this.catIndex + 1,this.cleanText(param1.sNextCategoryName),-1,String(param1.sNextCategoryName));
+            if(this.indexOn)
+            {
+               this.keepMenuCat(this.catIndex,this.tabName,built.length,raw,lockedHere);
+               this.keepMenuCat(this.catIndex - 1,this.cleanText(param1.sPrevCategoryName),-1,String(param1.sPrevCategoryName));
+               this.keepMenuCat(this.catIndex + 1,this.cleanText(param1.sNextCategoryName),-1,String(param1.sNextCategoryName));
+            }
+            else
+            {
+               this.learnCat(this.catIndex,this.tabName,built.length,raw,lockedHere);
+               this.learnCat(this.catIndex - 1,this.cleanText(param1.sPrevCategoryName),-1,String(param1.sPrevCategoryName));
+               this.learnCat(this.catIndex + 1,this.cleanText(param1.sNextCategoryName),-1,String(param1.sNextCategoryName));
+            }
          }
          this.applyColumnDefaults();
          var start:int = int(param1.iStartingIndex);
@@ -351,6 +363,31 @@ package
          have.raw = param4;
          if(param3 >= 0) { have.count = param3; }
          if(param5 >= 0) { have.locked = param5; }
+      }
+
+      // The recipe list already named the tabs. A menu name updates the matching
+      // tile's live index. A name the list does not have is added, not used to
+      // replace another tab.
+      private function keepMenuCat(param1:int, param2:String, param3:int, param4:String, param5:int = -1):void
+      {
+         if(param2 == null || param2.length == 0) { return; }
+         var key:String;
+         for(key in this.cats)
+         {
+            var have:Object = this.cats[key];
+            if(have != null && String(have.name) == param2)
+            {
+               have.game = param1;
+               if(param3 >= 0) { have.count = param3; }
+               if(param5 >= 0) { have.locked = param5; }
+               return;
+            }
+         }
+         var n:int = this.catTotal > 0 ? this.catTotal : 0;
+         while(this.cats[n] != null && n < CAT_CAP) { n++; }
+         if(n >= CAT_CAP) { return; }
+         this.cats[n] = {"name":param2,"count":param3,"raw":param4,"locked":param5,"game":param1};
+         if(n + 1 > this.catTotal) { this.catTotal = n + 1; }
       }
 
       // ModuleInfo describes the part the game previews; cache its numbers for columns and pills.
@@ -871,7 +908,7 @@ package
             i = 0;
             while(i < rest.length)
             {
-               var m:String = mode == "type" ? this.kindOf(rest[i]) : String(rest[i].maker);
+               var m:String = mode == "type" || mode == "both" ? this.kindOf(rest[i]) : String(rest[i].maker);
                if(groups[m] == null) { groups[m] = []; makers.push(m); }
                (groups[m] as Array).push(rest[i]);
                i++;
@@ -891,7 +928,7 @@ package
                var parts:Array = groups[maker] as Array;
                var openG:Boolean = this.open["m:" + maker] == true;
                out.push({"type":"group","key":"m:" + maker,"label":maker,"rows":parts,"open":openG,"depth":0});
-               var subs:Array = mode == "both" ? this.kindGroups(parts) : this.subGroups(parts);
+               var subs:Array = mode == "both" ? this.makerGroups(parts) : this.subGroups(parts);
                var s:int = 0;
                while(s < subs.length)
                {
@@ -974,6 +1011,27 @@ package
             }
             g++;
          }
+      }
+
+      // Makers inside one type. The size field is the maker name, which the group
+      // loop already prints.
+      private function makerGroups(param1:Array):Array
+      {
+         var out:Array = [];
+         var by:Object = {};
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            var maker:String = String(param1[i].maker);
+            if(by[maker] == null)
+            {
+               by[maker] = {"size":maker,"rows":[]};
+               out.push(by[maker]);
+            }
+            by[maker].rows.push(param1[i]);
+            i++;
+         }
+         return out;
       }
 
       private function kindGroups(param1:Array):Array
@@ -1323,6 +1381,7 @@ package
             offset = fwd <= this.catTotal / 2 ? fwd : fwd - this.catTotal;
          }
          this.pending = param1;
+         this.pendingFrom = this.catIndex;
          this.pendingTries = 0;
          this.changeCategory(offset > 0 ? 1 : -1);
       }
@@ -1332,9 +1391,12 @@ package
       private function stepPending():void
       {
          if(this.pending < 0 || this.discover != null) { return; }
-         if(this.catIndex == this.pending || this.pendingTries > 64)
+         // A category the menu never lands on stops after one lap. The cap is the
+         // list size, so a long list can still be opened when the index matches.
+         if(this.catIndex == this.pending || this.pendingTries > CAT_CAP || (this.pendingTries > 0 && this.catIndex == this.pendingFrom))
          {
             this.pending = -1;
+            this.pendingFrom = -1;
             return;
          }
          this.pendingTries++;
@@ -1412,18 +1474,12 @@ package
          return this.indexedAgrees(this.catIndex, param1) && this.indexedAgrees(this.catIndex - 1, param2) && this.indexedAgrees(this.catIndex + 1, param3);
       }
 
+      // A name that does not match the current tab used to clear the recipe list.
+      // The grid then kept only the short ring the menu steps through. The list stays,
+      // and keepMenuCat adds a menu tab the list did not already name.
       private function rejectIndex():void
       {
-         this.indexOn = false;
-         this.cats = {};
-         this.catTotal = 0;
-         this.indexRejected = true;
-         this.hsb.note("CATEGORIES index mismatch");
-         if(!this.inParts && this.grid && this.discover == null)
-         {
-            this.indexRejected = false;
-            this.startDiscovery();
-         }
+         this.hsb.note("CATEGORIES index names differ");
       }
 
       private function makerFromIndex(param1:String):String
@@ -1508,7 +1564,7 @@ package
             if(bits.length >= 6 && String(bits[0]) == "C")
             {
                var idx:int = int(bits[1]);
-               if(idx >= 0 && idx < 256)
+               if(idx >= 0 && idx < CAT_CAP)
                {
                   built[idx] = {"name":String(bits[4]),"count":int(bits[5]),"raw":String(bits[4]),"locked":-1};
                   if(idx + 1 > count) { count = idx + 1; }
@@ -1545,7 +1601,7 @@ package
             var prev:String = this.data != null ? this.menuTab(this.data.sPrevCategoryName) : "";
             var next:String = this.data != null ? this.menuTab(this.data.sNextCategoryName) : "";
             if(!this.knownTabsAgree(this.tabName, prev, next)) { this.rejectIndex(); }
-            else { this.hsb.note("CATEGORIES index total=" + count); }
+            this.hsb.note("CATEGORIES index total=" + count);
          }
          if(this.rows != null && this.rows.length > 0)
          {
@@ -1560,7 +1616,7 @@ package
       // around the ring so every name and count is known; the ring ends where it started.
       private function startDiscovery():void
       {
-         if(this.indexOn && this.catTotal > 0)
+         if(this.catTotal > 0)
          {
             this.hsb.note("CATEGORIES index total=" + this.catTotal);
             return;
@@ -1706,6 +1762,9 @@ package
          if(step != 0)
          {
             this.gridFocus = HorizonShipBuilder.clampInt(this.gridFocus + step,0,keys.length - 1);
+            var row:int = int(this.gridFocus / GRID_COLS);
+            if(row < this.scroll) { this.scroll = row; }
+            else if(this.gridVis > 0 && row >= this.scroll + this.gridVis) { this.scroll = row - this.gridVis + 1; }
             this.invalidate();
             return true;
          }
@@ -1763,7 +1822,14 @@ package
 
       override internal function onWheel(param1:Number, param2:Number, param3:Number):void
       {
-         this.scroll = HorizonShipBuilder.clampInt(this.scroll - int(param1) * 3,0,this.lastStart());
+         if(this.grid)
+         {
+            var tiles:Array = this.gridTiles();
+            var rows:int = int(Math.ceil(tiles.length / GRID_COLS));
+            var maxScroll:int = rows > this.gridVis ? rows - this.gridVis : 0;
+            this.scroll = HorizonShipBuilder.clampInt(this.scroll - int(param1),0,maxScroll);
+         }
+         else { this.scroll = HorizonShipBuilder.clampInt(this.scroll - int(param1) * 3,0,this.lastStart()); }
          this.invalidate();
       }
 
@@ -2276,7 +2342,7 @@ package
          k.card(this.graphics,0,0,w,h);
          var pad:Number = 16;
          var y:Number = 14;
-         if(this.grid) { y = this.paintGridTop(w,pad,y); }
+         if(this.grid) { y = this.paintGridTop(w,pad,y,h - k.u(30) - 8); }
          else
          {
             // The notice stands in for the category tabs only: the title and the Find field stay
@@ -3168,41 +3234,22 @@ package
          return out;
       }
 
-      // Purpose: the tiles of the ALL CATEGORIES overlay, in ring order.
-      // Rules: one tile per category the ring has shown; with more than GRID_MAX (categories
-      //    added by mods, named "Base (Type)" or "Base [Maker]") one tile per base category,
-      //    which opens the first of them. At most GRID_TILES_MAX, so the overlay never scrolls.
+      // Purpose: the tiles of the ALL CATEGORIES overlay, in list order.
+      // Rules: one tile per category. A live menu index (game) is the one a click
+      //    walks to; otherwise the list index is used. The card scrolls; nothing is grouped away.
       // Outputs: [{name, index, count, locked, active}].
       internal function gridTiles():Array
       {
          var keys:Array = this.catKeys();
          var out:Array = [];
-         var group:Boolean = keys.length > GRID_MAX;
-         var byBase:Object = {};
-         var hereBase:String = baseCategory(this.tabName).toLowerCase();
          var i:int = 0;
-         while(i < keys.length && out.length < GRID_TILES_MAX)
+         while(i < keys.length)
          {
             var cat:Object = this.cats[keys[i]];
+            if(cat == null) { i++; continue; }
             var name:String = String(cat.name);
-            if(group)
-            {
-               var base:String = baseCategory(name);
-               var bk:String = "b:" + base.toLowerCase();
-               var have:Object = byBase[bk];
-               if(have != null)
-               {
-                  if(int(cat.count) > 0) { have.count = Math.max(0,int(have.count)) + int(cat.count); }
-                  // The tile opens the group's first category that has parts, never an empty one.
-                  if(int(cat.count) > 0 && int(have.pickN) <= 0) { have.index = int(keys[i]); have.pickN = int(cat.count); }
-                  i++;
-                  continue;
-               }
-               have = {"name":base,"index":int(keys[i]),"pickN":int(cat.count),"count":int(cat.count),"locked":cat.locked,"active":base.toLowerCase() == hereBase};
-               byBase[bk] = have;
-               out.push(have);
-            }
-            else { out.push({"name":name,"index":int(keys[i]),"count":int(cat.count),"locked":cat.locked,"active":int(keys[i]) == this.catIndex}); }
+            var at:int = cat.game != null ? int(cat.game) : int(keys[i]);
+            out.push({"name":name,"index":at,"count":int(cat.count),"locked":cat.locked,"active":name == this.tabName});
             i++;
          }
          return out;
@@ -3218,10 +3265,11 @@ package
          return out;
       }
 
-      // Purpose: the ALL CATEGORIES overlay inside the browser (v7, the approved slim design):
-      //    a header with the count and the grid button, then small icon tiles, four to a row,
-      //    all on screen at once. A tile opens its category and returns to the parts list.
-      private function paintGridTop(param1:Number, param2:Number, param3:Number):Number
+      // Purpose: the ALL CATEGORIES overlay inside the browser.
+      //    A header, then small icon tiles, four to a row. Rows past the card scroll
+      //    on the wheel and on arrow keys. A tile opens its category.
+      // Inputs: width, pad, top, and the y the footer starts at.
+      private function paintGridTop(param1:Number, param2:Number, param3:Number, param4:Number):Number
       {
          var k:HsbKit = this.kit;
          var g:Graphics = this.gfx;
@@ -3246,14 +3294,26 @@ package
          y += headH + 10;
          var tileH:Number = k.u(GRID_TILE_H);
          var tileW:Number = (param1 - param2 * 2 - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS;
-         var i:int = 0;
-         while(i < tiles.length)
+         var pitch:Number = tileH + GRID_GAP;
+         var viewTop:Number = y;
+         var viewH:Number = param4 - viewTop - 28;
+         if(viewH < tileH) { viewH = tileH; }
+         var vis:int = int(viewH / pitch);
+         if(vis < 1) { vis = 1; }
+         this.gridVis = vis;
+         var rows:int = int(Math.ceil(tiles.length / GRID_COLS));
+         var maxScroll:int = rows > vis ? rows - vis : 0;
+         if(this.scroll > maxScroll) { this.scroll = maxScroll; }
+         if(this.scroll < 0) { this.scroll = 0; }
+         var i:int = this.scroll * GRID_COLS;
+         var n:int = 0;
+         while(i < tiles.length && n < vis * GRID_COLS)
          {
             var cat:Object = tiles[i];
-            var tx:Number = param2 + (i % GRID_COLS) * (tileW + GRID_GAP);
-            var ty:Number = y + int(i / GRID_COLS) * (tileH + GRID_GAP);
+            var tx:Number = param2 + (n % GRID_COLS) * (tileW + GRID_GAP);
+            var ty:Number = viewTop + int(n / GRID_COLS) * pitch;
             var active:Boolean = cat.active == true;
-            var empty:Boolean = int(cat.count) == 0;
+            var empty:Boolean = int(cat.count) < 0;
             var focus:Boolean = i == this.gridFocus;
             if(active)
             {
@@ -3286,10 +3346,9 @@ package
             }
             if(!empty) { this.hit(tx,ty,tileW,tileH,"cat",int(cat.index)); }
             i++;
+            n++;
          }
-         var rows:int = int(Math.ceil(tiles.length / GRID_COLS));
-         y += rows > 0 ? rows * tileH + (rows - 1) * GRID_GAP : 0;
-         y += 12;
+         y = viewTop + vis * pitch + 4;
          var hint:TextField = k.text(13,HsbKit.MUTED);
          var lb:String = this.hsb.keyName("PrevCategory");
          var rb:String = this.hsb.keyName("NextCategory");

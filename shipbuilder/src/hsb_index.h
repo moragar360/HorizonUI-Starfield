@@ -13,7 +13,7 @@
 // vanilla keyword. A trailing maker token, or _Mfr_<token>, is the Ship
 // Builder Categories pattern. An unknown maker token is kept whole so
 // HopeTech is not split into two words.
-// Author: Moragar. Last modified: 2026-12-02.
+// Author: Moragar. Last modified: 2026-12-05.
 
 #include <cctype>
 #include <cstdint>
@@ -26,7 +26,12 @@ namespace hsb {
 
 inline constexpr const char* kRecipeListEditorId = "ShipModuleRecipeCategories";
 inline constexpr const char* kWorkbenchEditorId = "WorkbenchShipBuildingKeyword";
-inline constexpr std::size_t kIndexCatCap = 256;
+// Published id of ShipModuleRecipeCategories. The form-type arrays are empty on
+// 1.16.244, so an editor-id scan misses the list. LookupByID still returns it,
+// including another mod's override of the same record.
+inline constexpr std::uint32_t kRecipeListFormId = 0x002C2E94;
+// Ship Builder Categories puts about 300 keywords on that list. 256 dropped the tail.
+inline constexpr std::size_t kIndexCatCap = 512;
 // Parts past this cap are omitted. The plugin logs partsCap=1 when that happens.
 inline constexpr std::size_t kIndexPartCap = 4096;
 
@@ -95,7 +100,8 @@ inline constexpr TypeName kTypes[] = {
 	{ "Engine", "Engines" },
 	{ "Equipment", "Equipment" },
 	{ "FuelTank", "Fuel Tanks" },
-	{ "Gear", "Gear" },
+	{ "Gear", "Landing Gear" },
+	{ "LandingGear", "Landing Gear" },
 	{ "GravDrive", "Grav Drives" },
 	{ "Hab", "Habs" },
 	{ "NoPlayer", "Not Player Facing Misc" },
@@ -207,12 +213,62 @@ inline std::string MakerFromEditors(std::initializer_list<std::string_view> edit
 	return {};
 }
 
+// A weapon class is its own tab ("Ballistic", "Energy"), not "Weapons (Laser)".
+inline std::string WeaponClassLabel(std::string_view token)
+{
+	if (EqFold(token, "Ballistic")) return "Ballistic";
+	if (EqFold(token, "Laser")) return "Energy";
+	if (EqFold(token, "EM")) return "Electromagnetic";
+	if (EqFold(token, "Particle")) return "Particle";
+	if (EqFold(token, "Missile")) return "Missiles";
+	return {};
+}
+
 // Purpose: the category name reconstructed from a keyword editor id.
-// Inputs: Category_ShipMod_* or a mod keyword that ends in a type and a maker.
-// Outputs: the menu-style name ("Bays", "Habs [Deimos]"). Empty when the id is empty.
+// Inputs: Category_ShipMod_*, or a mod keyword with _Typ_ and _Mfr_ tokens.
+// Outputs: the menu-style name ("Bays", "Habs [Deimos]", "Fuel Tanks (Booster)",
+//    "Ballistic"). Empty when the id is empty.
 inline std::string CategoryLabel(std::string_view editor)
 {
 	if (editor.empty()) return {};
+	const auto shipMod = editor.find("ShipMod_");
+	if (shipMod != std::string_view::npos) {
+		std::vector<std::string_view> tokens;
+		auto rest = editor.substr(shipMod + 8);
+		std::size_t i = 0;
+		while (i < rest.size()) {
+			const auto j = rest.find('_', i);
+			tokens.push_back(rest.substr(i, j == std::string_view::npos ? std::string_view::npos : j - i));
+			if (j == std::string_view::npos) break;
+			i = j + 1;
+		}
+		std::string typeTok;
+		std::string subTok;
+		std::string maker;
+		for (std::size_t t = 0; t < tokens.size(); ++t) {
+			if (EqFold(tokens[t], "Typ") && t + 1 < tokens.size()) {
+				subTok = std::string(tokens[++t]);
+				continue;
+			}
+			if (EqFold(tokens[t], "Mfr") && t + 1 < tokens.size()) {
+				maker = MakerToken(tokens[++t], true);
+				continue;
+			}
+			if (typeTok.empty()) typeTok = std::string(tokens[t]);
+			else if (maker.empty()) {
+				if (auto known = KnownMaker(tokens[t]); !known.empty()) maker = std::move(known);
+			}
+		}
+		const auto weapon = EqFold(typeTok, "Weapon") ? WeaponClassLabel(subTok) : std::string();
+		if (!weapon.empty()) return maker.empty() ? weapon : weapon + " [" + maker + "]";
+		auto name = TypeDisplay(typeTok);
+		if (!subTok.empty() && weapon.empty()) name += " (" + SplitCapitals(subTok) + ")";
+		if (!maker.empty()) {
+			if (name.empty()) return maker;
+			name += " [" + maker + "]";
+		}
+		if (!name.empty()) return name;
+	}
 	const auto marked = editor.find("_Mfr_");
 	if (marked != std::string_view::npos) {
 		const auto maker = MakerToken(AfterMark(editor, "_Mfr_"), true);

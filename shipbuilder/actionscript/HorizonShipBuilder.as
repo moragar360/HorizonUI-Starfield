@@ -143,7 +143,7 @@ package
       internal var uiScale:Number = 1;
       internal var density:String = "compact";
       // off, maker, type, or both. Saved as Layout/GroupByMaker. 0 and 1 still mean off and maker.
-      internal var groupMode:String = "off";
+      internal var groupMode:String = "both";
       // Why pill changes cannot be saved this session ("" when they can); see onProfile.
       internal var pillsLock:String = "loading";
       // The menu open clears a profile reply that arrived before the folder was known.
@@ -1757,7 +1757,7 @@ package
       {
          if(this.groupMode == "maker") { return "BY MAKER"; }
          if(this.groupMode == "type") { return "BY TYPE"; }
-         if(this.groupMode == "both") { return "MAKER + TYPE"; }
+         if(this.groupMode == "both") { return "TYPE + MAKER"; }
          return "GROUP";
       }
 
@@ -1765,7 +1765,7 @@ package
       {
          if(this.groupMode == "maker") { return "Maker"; }
          if(this.groupMode == "type") { return "Type"; }
-         if(this.groupMode == "both") { return "Maker, then type"; }
+         if(this.groupMode == "both") { return "Type, then maker"; }
          return "Off";
       }
 
@@ -2746,12 +2746,8 @@ package
             b.add(subT,pad + 11,y);
             y += subT.height + 4;
          }
-         var assignT:TextField = k.text(13,k.accent,false,1);
-         k.putCaps(assignT,"$HSB Assign","ASSIGN");
-         k.fit(assignT);
-         b.add(assignT,pad,y);
-         b.hit(pad - 4,y - 2,assignT.width + 16,assignT.height + 6,"assign");
-         y += assignT.height + 6;
+         k.button(b,pad,y,"ASSIGN","accentOutline","assign");
+         y += k.u(28) + 6;
          y += 8;
          k.hline(g,pad,y,inner);
          y += 8;

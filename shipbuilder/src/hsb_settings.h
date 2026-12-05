@@ -217,7 +217,7 @@ inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std
 			else return false;
 			out.key = "GroupByMaker";
 			out.value = std::move(mode);
-			out.isDefault = out.value == "off";
+			out.isDefault = out.value == "both";
 			return true;
 		}
 		if (EqualsFold(key, "RememberLayout")) {

@@ -601,12 +601,12 @@ package
          h.margin = 34;
          h.uiScale = 1;
          h.density = "compact";
-         h.groupMode = "off";
+         h.groupMode = "both";
          h.rememberLayout = true;
          h.showConflict = true;
          h.keyHide = "H";
          h.keyFind = "/";
-         var pairs:Array = [["Style","AccentColor","9"],["Style","AccentHex",""],["Style","CardOpacity","1.00"],["Layout","ScreenMargin","34"],["Layout","UiScale","1.00"],["Layout","Density","compact"],["Layout","GroupByMaker","off"],["Layout","RememberLayout","1"],["Notices","ShowConflictNotice","1"],["Keys","HideAll","H"],["Keys","Find","/"]];
+         var pairs:Array = [["Style","AccentColor","9"],["Style","AccentHex",""],["Style","CardOpacity","1.00"],["Layout","ScreenMargin","34"],["Layout","UiScale","1.00"],["Layout","Density","compact"],["Layout","GroupByMaker","both"],["Layout","RememberLayout","1"],["Notices","ShowConflictNotice","1"],["Keys","HideAll","H"],["Keys","Find","/"]];
          var i:int = 0;
          while(i < pairs.length)
          {
