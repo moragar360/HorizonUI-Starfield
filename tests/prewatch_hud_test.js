@@ -84,6 +84,7 @@ expect(!/Timer|setInterval|ENTER_FRAME|getTimer/.test(mode + fnText(as, "hzSessi
 
 const clear = fnText(as, "hzSessionClear");
 expect(/this\.hz26CharOk = false/.test(clear) && /this\.hzTgAct = null/.test(clear) && /this\.hzHudSaw = false/.test(clear), "a new game drops character payloads and arms one later prime");
+expect(/this\.hzQTracked = false/.test(clear) && /hz27QClearSteps/.test(clear) && /hz27QCache\.length = 0/.test(clear), "a new game drops the tracked quest and its saved steps");
 expect(!/File|write|loadIni|trace\(/.test(clear), "the movie clear does no file I/O");
 
 const rx = /BSUIDataManager\.Subscribe\("HudModeData"[\s\S]{0,1600}hzGroupVisible = BottomLeftGroup_mc\.visible; hzRefreshVisibility\(\);/;
