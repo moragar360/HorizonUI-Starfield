@@ -3641,26 +3641,48 @@
          }
          else { this.hzQSync(); }
       }
-      // The first tracked quest (aQuests.bActive) is still the one the card shows. A payload that
-      // tracks nothing drops a title left by an earlier payload, so a new game cannot keep the previous character's quest.
+      // The first tracked quest (aQuests.bActive) is still the one the card shows. A ready, non-empty
+      // list with nothing tracked drops a leftover title. A null payload, a missing or empty list,
+      // or a provider that is not ready leaves the current title, the same as before this clear existed.
       private function hzOnQuestData(e:FromClientDataEvent) : *
       {
-         if(e.data) { this.hzGotQ = true; }
-         var qs:Array = e.data ? e.data.aQuests as Array : null;
+         if(e != null && e.data) { this.hzGotQ = true; }
+         var data:Object = (e != null) ? e.data : null;
+         var qs:Array = (data != null) ? data.aQuests as Array : null;
          var name:String = "";
+         var anyActive:Boolean = false;
          if(qs)
          {
-            for(var i:int = 0; i < qs.length; i++)
+            var i:int = 0;
+            while(i < qs.length)
             {
-               if(qs[i] && qs[i].bActive === true && qs[i].sName)
+               var q:Object = qs[i];
+               i++;
+               if(q && q.bActive === true)
                {
-                  name = String(qs[i].sName);
-                  break;
+                  anyActive = true;
+                  if(q.sName)
+                  {
+                     name = String(q.sName);
+                     break;
+                  }
                }
             }
          }
          if(name.length > 0) { this.hzSetQuestTitle(name); }
-         else if(this.hzQName != null && String(this.hzQName).length > 0) { this.hzSetQuestTitle(""); }
+         else if(!anyActive && this.hzQListReady(e,qs) && this.hzQName != null && String(this.hzQName).length > 0) { this.hzSetQuestTitle(""); }
+      }
+
+      // Purpose: allow the "nothing tracked" clear only for a real quest list.
+      // Inputs: the QuestData event and its aQuests array.
+      // Outputs: true when e.data is present, aQuests is a non-empty array, and dataReady is true if the provider exposes it.
+      // Dependencies: FromClientDataEvent.fromClient. Author: Moragar. Last modified: 2026-12-05.
+      private function hzQListReady(e:FromClientDataEvent, qs:Array) : Boolean
+      {
+         if(e == null || e.data == null || qs == null || qs.length == 0) { return false; }
+         var host:Object = e.fromClient;
+         if(host != null && host.dataReady !== undefined && host.dataReady !== true) { return false; }
+         return true;
       }
       private var hzWeapName:String = "";
       private var hzInvItems:Array = null;
@@ -4215,7 +4237,7 @@
          try { this.hz27QCache.length = 0; this.hz27QBuf.length = 0; this.hz27QClearSteps(); } catch(eC:Error) { }
          this.hzQName = "";
          this.hzQObjStr = "";
-         if(this.hzQTitle) { this.hzQTitle.text = ""; }
+         if(this.hzQTitle) { this.hzQTitle.text = "ACTIVE OBJECTIVE"; }
          try { this.hzQSync(); } catch(e0:Error) { }
          try { this.hzRefreshVisibility(); } catch(e1:Error) { }
       }
