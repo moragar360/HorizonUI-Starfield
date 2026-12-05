@@ -28,7 +28,10 @@ expect(hint.indexOf("dispatchEvent") < 0 && hint.indexOf("Quest.SetActive") < 0,
 expect(hint.indexOf("One Small Step") < 0 && eligible.indexOf("One Small Step") < 0, "the hold is not limited to One Small Step");
 expect(eligible.indexOf("QUEST_ADDED") >= 0 && eligible.indexOf("OBJECTIVE_ADDED") >= 0 && eligible.indexOf("bIsMiscQuest") >= 0 && eligible.indexOf("bActiveQuest") >= 0, "a new quest or a new miscellaneous objective can grow the hint, unless it is already active");
 expect(from.indexOf("hzcHoldHint") >= 0 && from.indexOf("hzcHoldTaken") >= 0 && draw.indexOf("e.hint") >= 0, "the toast stores the hint and draws it");
-expect(frame.indexOf("holdN) < 8") >= 0 && frame.indexOf("hzcHoldTaken") >= 0 && frame.indexOf("addEventListener") < 0, "a missing key is retried on the existing toast frame, and it stops once a button is showing");
+expect(frame.indexOf("holdN) < 8") >= 0 && frame.indexOf("hzcHoldTaken") >= 0 && frame.indexOf("addEventListener") < 0, "a missing key is retried on the existing toast frame, and another quest's button stops the look");
+expect(frame.indexOf("holdKey.length > 0 || int(e.holdN) >= 8") >= 0, "an empty key keeps the retry until the key arrives or the 8 frames end");
+expect(frame.indexOf("holdKey.length > 0 || this.hzcHoldTaken()") < 0, "a showing button with an empty key does not end the retry");
+expect(from.indexOf("hintKey.length == 0") >= 0, "a toast does not commit the hold line while the key text is empty");
 expect(frame.indexOf("drawRoundRect") < 0 && frame.indexOf("hzcHoldRow") < 0, "the toast frame does not draw the hold line");
 expect(alpha.indexOf("c is QuestUpdate && this.hzcToastOn()) { return 0; }") >= 0, "the vanilla banner stays hidden while the hold input keeps running");
 

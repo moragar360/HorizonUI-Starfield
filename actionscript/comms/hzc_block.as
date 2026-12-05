@@ -1218,9 +1218,14 @@
                if(title.length > 0) { e.title = title; }
                if(d.uQuestID != undefined) { e.qid = d.uQuestID; }
                var partsM:Object = this.hzcHoldHint(e.qid);
-               e.hint = partsM != null ? String(partsM.label) : "";
-               e.hintKey = partsM != null ? String(partsM.key) : "";
-               e.holdN = (String(e.hint).length == 0 && this.hzcHoldEligible(d) && !this.hzcHoldTaken()) ? 0 : -1;
+               var labM:String = partsM != null ? String(partsM.label) : "";
+               var keyM:String = partsM != null ? String(partsM.key) : "";
+               // An empty key is not finished. Keep looking for up to 8 frames, and do not paint a line that would hide a later key.
+               if(keyM.length == 0 && this.hzcHoldEligible(d) && !(labM.length == 0 && this.hzcHoldTaken()))
+               {
+                  if(String(e.hintKey).length == 0) { e.hint = ""; e.hintKey = ""; e.holdN = 0; }
+               }
+               else { e.hint = labM; e.hintKey = keyM; e.holdN = -1; }
                e.t0 = now;
                this.hzcToastDraw(e);
                this.hzcToastLayout();
@@ -1232,7 +1237,9 @@
          var partsN:Object = this.hzcHoldHint(qid);
          var hint:String = partsN != null ? String(partsN.label) : "";
          var hintKey:String = partsN != null ? String(partsN.key) : "";
-         var holdN:int = (hint.length == 0 && this.hzcHoldEligible(d) && !this.hzcHoldTaken()) ? 0 : -1;
+         var holdN:int = -1;
+         // Same wait as a merged toast: a label with no key stays unpainted until the key arrives or the 8 frames end.
+         if(hintKey.length == 0 && this.hzcHoldEligible(d) && !(hint.length == 0 && this.hzcHoldTaken())) { hint = ""; hintKey = ""; holdN = 0; }
          var n:Object = {"s":s,"q":q,"qid":qid,"st":st,"title":title,"line":main,"sub":opt,"hint":hint,"hintKey":hintKey,"holdN":holdN,"t0":now,"h":0,"bar":null,"w":0};
          this.hzcTsts.unshift(n);   // newest on top
          this.hzcTstLayer.addChild(s);
@@ -1465,7 +1472,8 @@
                   var s:Sprite = Sprite(e.s);
                   s.alpha = age < 150 ? age / 150 : (dur - age < 300 ? (dur - age) / 300 : 1);
                   this.hzcToastBar(e,1 - age / dur);
-                  // The key text can arrive a few frames after the toast. Stop once it is copied, or after 8 frames.
+                  // The key text can arrive a few frames after the label. Keep looking until it is non-empty, or 8 frames pass.
+                  // A showing button with an empty key is not done. Another quest's button, with no label here, stops the look.
                   if(int(e.holdN) >= 0 && int(e.holdN) < 8)
                   {
                      e.holdN = int(e.holdN) + 1;
@@ -1474,7 +1482,7 @@
                      var holdLine:String = partsF != null ? String(partsF.label) : "";
                      var holdKey:String = partsF != null ? String(partsF.key) : "";
                      // Paint once, when the key is ready or the short wait is over. Frames in between do not draw.
-                     if(holdLine.length > 0 && (holdKey.length > 0 || this.hzcHoldTaken() || int(e.holdN) >= 8))
+                     if(holdLine.length > 0 && (holdKey.length > 0 || int(e.holdN) >= 8))
                      {
                         e.hint = holdLine;
                         e.hintKey = holdKey;
