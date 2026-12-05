@@ -8,7 +8,7 @@
 // Inputs: window message facts (button, wheel, key, client size) and the movie's STATE and HOT
 //    lines. Outputs: eat/feed decisions, stage coordinates, token text.
 // Dependencies: none (no game or Windows calls), so the logic test can run them.
-// Author: Moragar. Last modified: 2026-11-07.
+// Author: Moragar. Last modified: 2026-12-05.
 
 #include <cstddef>
 #include <cstdint>
@@ -280,7 +280,8 @@ struct KeyCall {
 // Rules: Alt combinations, the Windows keys and Print Screen always reach the game and
 //    Windows, so Alt+F4 and Alt+Tab keep working. While a popup, text field, the category grid
 //    or Arrange is open every other key is swallowed and navigation keys become tokens (a text
-//    field gets its letters as characters, not here). Otherwise only Horizon's own keys are
+//    field gets its letters as characters, not here). Slash while a popup is open and no field
+//    is typing becomes "find" so Settings search can open. Otherwise only Horizon's own keys are
 //    taken: Ctrl+L for Arrange (when enabled), and the hide and find keys the movie names in
 //    STATE (0 when off or when the game maps the same key).
 inline KeyCall KeyPress(unsigned vk, int ch, bool ctrl, bool alt, bool shift, bool repeat, const InputState& s)
@@ -293,6 +294,10 @@ inline KeyCall KeyPress(unsigned vk, int ch, bool ctrl, bool alt, bool shift, bo
 	if (s.capture || s.text || s.arrange) {
 		call.eat = true;
 		call.token = NavToken(vk, shift);
+		// Slash opens Settings search. A text field still receives the character, so a
+		// name being typed is not stolen. The settings page is a popup (capture, no text
+		// until search itself is open).
+		if (!s.text && ch == '/' && (call.token == nullptr || call.token[0] == '\0')) call.token = "find";
 		if (repeat && (vk == kVkEscKey || vk == kVkReturnKey)) call.token = "";
 		return call;
 	}

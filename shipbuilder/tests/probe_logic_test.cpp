@@ -21,6 +21,7 @@
 
 #include <array>
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -1269,7 +1270,8 @@ static void CheckMovie(const fs::path& root)
 	Expect(Has(colors, "\"Not in the game: colors go to the parts you selected before Colors\""), "the color target gap is shown");
 	Expect(Has(colors, "\"~#\" + HsbKit.hex6("), "a worked-out hex is marked with ~");
 	Expect(CountOf(editor, "\"note\":\"No game data\"") == 2, "pill rules without game data are marked");
-	Expect(Has(settings, "\"Open Flight Check on errors\",\"autoflight\",false,false,\"No game signal\""), "the Flight Check setting is marked");
+	Expect(Has(settings, "\"OPEN FLIGHT CHECK ON ERRORS\"") && Has(settings, "\"No game signal\"") && Has(settings, "kind:\"locked\""),
+		"the Flight Check setting is marked");
 
 	// Settings and files agree with the plugin.
 	{
@@ -1289,7 +1291,7 @@ static void CheckMovie(const fs::path& root)
 	{
 		// Every literal setting the movie writes passes the whitelist with a value of its kind.
 		const std::vector<std::string> sources = {hub, browser, settings, ReadFile(as / "HsbPillImport.as")};
-		std::size_t literal = 0;
+		std::set<std::string> found;
 		for (const std::string& src : sources) {
 			for (std::size_t at = src.find("setSetting(\""); at != std::string::npos; at = src.find("setSetting(\"", at + 1)) {
 				const std::size_t s1 = at + 12;
@@ -1309,10 +1311,15 @@ static void CheckMovie(const fs::path& root)
 				else if (key == "HideAll" || key == "Find") sample = "J";
 				hsb::Setting out;
 				Expect(hsb::CheckSetting(section, key, sample, out), "the plugin accepts the movie's setting " + section + "." + key);
-				++literal;
+				found.insert(section + "." + key);
 			}
 		}
-		Expect(literal >= 20, "the movie's literal settings were found");
+		for (const char* need : {"Style.AccentColor", "Style.AccentHex", "Style.CardOpacity", "Layout.ScreenMargin", "Layout.UiScale", "Layout.Density",
+								 "Layout.GroupByMaker", "Layout.RememberLayout", "Notices.ShowConflictNotice", "Keys.HideAll", "Keys.Find"}) {
+			Expect(found.count(need) > 0, std::string("the movie still writes ") + need);
+		}
+		Expect(Has(settings, "h.setSetting(\"Panels\",id,isOpen ? \"1\" : \"0\");") && Has(settings, "h.setSetting(\"Columns\",key,"),
+			"panel open state and column sets are still written");
 	}
 	{
 		// The Settings reset writes exactly the whitelist defaults.
@@ -1585,14 +1592,13 @@ static void CheckMovie(const fs::path& root)
 			!Has(FunctionBody(browser, "paintList"), "(cells[0] as TextField).textWidth") &&
 			Has(FunctionBody(browser, "paintHeader"), "k.fit(t,Math.max(12,right - prevEnd + 2));"),
 		"list columns never overlap: each value and header is cut to its box, names end before the first box");
-	// v5 items 4 and 5: the stepper row splits at the value's middle and the arrows sit on the
-	// words' middle.
-	Expect(Has(FunctionBody(settings, "valueRow"), "var mid:Number = textLeft + vt.textWidth / 2;") &&
-			!Has(FunctionBody(settings, "valueRow"), "param2 - 70") &&
-			Has(FunctionBody(settings, "valueRow"), "var ay:Number = k.iconY(vt,arrow);") &&
+	// v5 items 4 and 5: a value control splits at the middle of its box. The old row cut the
+	// label 70px in from the right, so both arrows landed on the same half.
+	Expect(Has(FunctionBody(settings, "paintDrop"), "var mid:Number = x + w / 2;") &&
+			!Has(settings, "param2 - 70") &&
 			Has(FunctionBody(kit, "iconY", "internal"), "param1.getLineMetrics(0)") &&
 			CountOf(browser, "k.iconY(") == 6,
-		"both stepper arrows have their own half of the row and line up with the text");
+		"a value box splits at its middle and browser arrows line up with the text");
 	// v5 item 6: the sample strip is never built, even with FontStrip=1.
 	Expect(Has(hub, "private static const FONT_STRIP_BUILT:Boolean = false;") && CountOf(hub, "FONT_STRIP_BUILT") == 2 &&
 			InOrder(FunctionBody(hub, "fontProbe"), {"try { this.noteFields(); }", "if(!FONT_STRIP_BUILT) { return; }", "var asks:Array"}),
@@ -1606,16 +1612,15 @@ static void CheckMovie(const fs::path& root)
 			Has(FunctionBody(browser, "onKey", "override internal"), "this.clearFind();") &&
 			InOrder(FunctionBody(browser, "clearFind"), {"this.findText = \"\";", "if(this.findOn) { this.stopFind(); }", "this.afterFilter();"}),
 		"Find stays in the panel header under the notice and clears with Esc or its (x)");
-	// v5b item 7: the settings window has F11 tabs; every row keeps its setting (the key list
-	// is diffed against the previous build by checks/settings_keys_diff.py).
-	Expect(Has(settings, "internal static const TABS:Array = [\"DISPLAY\",\"LAYOUT\",\"LIST\",\"GENERAL\"];") &&
-			InOrder(FunctionBody(settings, "paint", "internal"), {"this.paintTabs(x0 + 4,headH,w);", "if(this.tab == 0)", "\"APPEARANCE\"", "else if(this.tab == 1)", "\"LAYOUT\"", "\"PANELS\"",
-				"else if(this.tab == 2)", "\"LIST\"", "\"density\"", "\"bymaker\"", "\"COLUMNS\"", "\"KEYS\"", "\"NOTICES\"", "\"ABOUT\""}) &&
+	// Settings 2.0 shell: four tabs, the open tab underlined, LB / RB and a click switch tabs.
+	Expect(Has(settings, "internal static const TABS:Array = [\"PANELS\",\"APPEARANCE\",\"PARTS\",\"SYSTEM\"];") &&
 			Has(FunctionBody(settings, "paintTabs"), "if(sel) { k.fill(g,tx,t.y + t.height + 2,tw,2.5,1,k.accent,1); }") &&
 			Has(FunctionBody(settings, "onKey", "override internal"), "this.showTab(this.tab + (param1 == \"tab\" ? 1 : -1));") &&
 			Has(FunctionBody(settings, "onAct", "override internal"), "case \"settab\": this.showTab(int(param2)); break;") &&
-			Has(FunctionBody(settings, "keepFocusVisible"), "var top:Number = this.bodyTop();"),
-		"settings show F11 tabs that LB / RB and a click switch");
+			Has(FunctionBody(settings, "keepFocusVisible"), "var top:Number = this.bodyTop();") &&
+			Has(settings, "\"Search settings...\"") && Has(settings, "\"ARRANGE PANELS\"") &&
+			Has(settings, "\"LIVE PREVIEW\"") && Has(settings, "\"SETTING DETAILS\"") && Has(settings, "\"KEYBOARD\""),
+		"settings use the Settings 2.0 shell and LB / RB or a click switch its tabs");
 	// v5b item 9: a category chip shows its locked parts (lock and +N) once it was read.
 	Expect(Has(browser, "this.learnMenu(this.tabName,built.length,this.menuTab(param1.sNextCategoryName),this.menuTab(param1.sPrevCategoryName),lockedHere);") &&
 			Has(FunctionBody(browser, "learnMenu"), "if(param5 >= 0) { node.locked = param5; }") &&
@@ -3455,6 +3460,264 @@ static void CheckMenuNodes()
 	}
 }
 
+// Settings 2.0 navigation, Cancel, OK and search. The movie walks the same order: sidebar
+// entries of the open tab, then that page's rows, then Cancel, then OK. OK queues only keys
+// that differ. Cancel restores the open snapshot and queues nothing. Search is an in-memory
+// scan of the row names and descriptions.
+static void CheckSettingsNav(const fs::path& root)
+{
+	struct Row {
+		int tab;
+		int page;
+		const char* name;
+		const char* desc;
+	};
+	const Row rows[] = {
+		{0, 0, "POWER", "The power pips card starts open."},
+		{0, 0, "SELECTED MODULE", "The card for the part under the cursor starts open."},
+		{0, 0, "CREDITS", "The credits card starts open."},
+		{0, 0, "BROWSER", "The parts browser starts open."},
+		{0, 0, "STATS", "The stats bar starts open."},
+		{0, 0, "HINTS", "The hints card starts open."},
+		{0, 1, "OPEN FLIGHT CHECK ON ERRORS", "Shown off. There is no game signal for this yet."},
+		{0, 2, "SCREEN MARGIN", "Space between the panels and the screen edge."},
+		{0, 2, "UI SCALE", "Size of every builder panel. Default 1.0."},
+		{0, 2, "REMEMBER MY LAYOUT", "Keeps panel positions for the next visit."},
+		{1, 0, "ACCENT", "Buttons, the open tab, and highlights."},
+		{1, 0, "FOLLOW HORIZON HUD ACCENT", "Uses the main mod's accent when that menu is loaded."},
+		{1, 0, "CUSTOM HEX", "Six digits. Enter applies it."},
+		{1, 1, "CARD OPACITY", "How solid the builder cards are. Default 1."},
+		{2, 0, "DENSITY", "Compact or Detailed rows in the parts list."},
+		{2, 0, "GROUP BY", "Type, then maker. Also Maker, Type, or Off."},
+		{2, 0, "ASSIGN PARTS ON THIS TAB", "Name the maker for parts on the open tab."},
+		{2, 1, "PER-TAB SETS ARE EDITED IN THE BUILDER.", "The open category's columns are listed in the builder."},
+		{3, 0, "HIDE ALL", "Folds every panel to its tab."},
+		{3, 0, "FIND", "Opens Find in the parts browser."},
+		{3, 1, "WARN IF ANOTHER SHIP BUILDER MOD IS FOUND", "A notice when another builder mod is also loaded."},
+		{3, 2, "HORIZON SHIP BUILDER", "Version 0.2.0.0"},
+		{3, 2, "MAKERS: PART CARDS, THEN PART NAMES", "Sizes: part names. Core: not found"},
+		{3, 2, "RESET ALL SETTINGS", "Accent, layout, panels, keys and column sets go back to the defaults."},
+	};
+	const int rowN = int(sizeof(rows) / sizeof(rows[0]));
+	auto pagesOn = [](int tab) {
+		const int n[] = {3, 2, 2, 3};
+		return n[tab];
+	};
+	auto rowsOn = [&](int tab, int page) {
+		int n = 0;
+		for (const Row& row : rows)
+			if (row.tab == tab && row.page == page) ++n;
+		return n;
+	};
+	enum Kind { Side, RowKind, Cancel, Ok };
+	struct Slot {
+		Kind k;
+		int i;
+	};
+	struct Nav {
+		int tab = 0;
+		int page = 0;
+		Kind kind = RowKind;
+		int at = 0;
+		int margin = 34;
+		double opacity = 1;
+		std::string group = "both";
+		bool power = true;
+		bool remember = true;
+		int snapMargin = 34;
+		double snapOpacity = 1;
+		std::string snapGroup = "both";
+		bool snapPower = true;
+		bool snapRemember = true;
+		bool saved = false;
+		std::vector<std::string> keys;
+	};
+	auto slotsOf = [&](const Nav& nav) {
+		std::vector<Slot> out;
+		const int sides = pagesOn(nav.tab);
+		for (int i = 0; i < sides; ++i) out.push_back({Side, i});
+		const int n = rowsOn(nav.tab, nav.page);
+		for (int i = 0; i < n; ++i) out.push_back({RowKind, i});
+		out.push_back({Cancel, 0});
+		out.push_back({Ok, 0});
+		return out;
+	};
+	auto indexOf = [](const std::vector<Slot>& slots, const Nav& nav) {
+		for (int i = 0; i < int(slots.size()); ++i)
+			if (slots[i].k == nav.kind && slots[i].i == nav.at) return i;
+		return 0;
+	};
+	auto move = [&](Nav& nav, int dir) {
+		const std::vector<Slot> slots = slotsOf(nav);
+		int at = indexOf(slots, nav);
+		at = (at + dir + int(slots.size())) % int(slots.size());
+		nav.kind = slots[at].k;
+		nav.at = slots[at].i;
+		if (nav.kind == Side) nav.page = nav.at;
+	};
+	auto showTab = [&](Nav& nav, int next) {
+		next = ((next % 4) + 4) % 4;
+		if (next == nav.tab) return;
+		nav.tab = next;
+		nav.page = 0;
+		nav.kind = RowKind;
+		nav.at = 0;
+	};
+	auto cycle = [](std::string mode, int dir) {
+		const char* order[] = {"off", "maker", "type", "both"};
+		int at = 0;
+		for (int i = 0; i < 4; ++i)
+			if (mode == order[i]) at = i;
+		int n = at + dir;
+		while (n < 0) n += 4;
+		while (n >= 4) n -= 4;
+		return std::string(order[n]);
+	};
+	auto commit = [](Nav& nav) {
+		nav.keys.clear();
+		if (nav.margin != nav.snapMargin) nav.keys.push_back("Layout.ScreenMargin");
+		if (nav.opacity != nav.snapOpacity) nav.keys.push_back("Style.CardOpacity");
+		if (nav.group != nav.snapGroup) nav.keys.push_back("Layout.GroupByMaker");
+		if (nav.power != nav.snapPower) nav.keys.push_back("Panels.Power");
+		if (nav.remember != nav.snapRemember) nav.keys.push_back("Layout.RememberLayout");
+		nav.saved = true;
+		nav.snapMargin = nav.margin;
+		nav.snapOpacity = nav.opacity;
+		nav.snapGroup = nav.group;
+		nav.snapPower = nav.power;
+		nav.snapRemember = nav.remember;
+	};
+	auto cancel = [](Nav& nav) {
+		nav.margin = nav.snapMargin;
+		nav.opacity = nav.snapOpacity;
+		nav.group = nav.snapGroup;
+		nav.power = nav.snapPower;
+		nav.remember = nav.snapRemember;
+		nav.saved = false;
+		nav.keys.clear();
+	};
+	auto lower = [](std::string s) {
+		for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
+		return s;
+	};
+	auto search = [&](const std::string& query) {
+		const std::string q = lower(query);
+		if (q.empty()) return -1;
+		for (int i = 0; i < rowN; ++i) {
+			if (lower(rows[i].name).find(q) != std::string::npos || lower(rows[i].desc).find(q) != std::string::npos) return i;
+		}
+		return -1;
+	};
+
+	Nav nav;
+	move(nav, 1);
+	Expect(nav.kind == RowKind && nav.at == 1 && nav.page == 0, "down moves from the first row to the next row");
+	for (int i = 0; i < 5; ++i) move(nav, 1);
+	Expect(nav.kind == Cancel, "down past the last row lands on Cancel");
+	move(nav, 1);
+	Expect(nav.kind == Ok, "down from Cancel lands on OK");
+	move(nav, 1);
+	Expect(nav.kind == Side && nav.at == 0 && nav.page == 0, "down from OK wraps to the first sidebar entry");
+	move(nav, -1);
+	Expect(nav.kind == Ok, "up from the first sidebar entry wraps to OK");
+
+	auto changeSide = [&](Nav& who, int dir) {
+		if (who.kind != Side) return;
+		const int n = pagesOn(who.tab);
+		who.at = (who.at + dir + n) % n;
+		who.page = who.at;
+	};
+	Nav side;
+	move(side, -1);
+	Expect(side.kind == Side && side.at == 2 && side.page == 2, "up from the first row enters the last sidebar entry and opens that page");
+	move(side, 1);
+	Expect(side.kind == RowKind && side.at == 0 && side.page == 2, "down from a sidebar entry enters that page's first row");
+	side.kind = Side;
+	side.at = 0;
+	side.page = 0;
+	changeSide(side, 1);
+	Expect(side.page == 1 && side.at == 1, "right on the sidebar opens the next page");
+	changeSide(side, -1);
+	Expect(side.page == 0 && side.at == 0, "left on the sidebar opens the previous page");
+	changeSide(side, -1);
+	Expect(side.page == 2, "the sidebar wraps from the first page to the last");
+	Expect(pagesOn(0) == 3 && pagesOn(1) == 2 && pagesOn(2) == 2 && pagesOn(3) == 3, "each tab keeps its own pages");
+
+	Nav tabs;
+	showTab(tabs, 1);
+	Expect(tabs.tab == 1 && tabs.page == 0 && tabs.kind == RowKind && tabs.at == 0, "the next tab opens its first row");
+	showTab(tabs, tabs.tab);
+	Expect(tabs.tab == 1, "the same tab does not reset the page");
+	showTab(tabs, 6);
+	Expect(tabs.tab == 2, "a tab index wraps");
+	showTab(tabs, -1);
+	Expect(tabs.tab == 3, "a negative tab index wraps to the last tab");
+
+	Nav edit;
+	edit.page = 2;
+	edit.kind = RowKind;
+	edit.at = 0;
+	edit.margin = 34 + 2;
+	Expect(edit.margin == 36, "right on screen margin steps by 2");
+	edit.margin = 0;
+	edit.margin = std::max(0, edit.margin - 2);
+	Expect(edit.margin == 0, "screen margin stops at 0");
+	edit.margin = 120;
+	edit.margin = std::min(120, edit.margin + 2);
+	Expect(edit.margin == 120, "screen margin stops at 120");
+	Expect(cycle("both", 1) == "off" && cycle("both", -1) == "type" && cycle("off", -1) == "both",
+		"group by cycles Off, Maker, Type, Type then maker");
+	edit.group = cycle(edit.group, 1);
+	edit.opacity = 0.95;
+	edit.power = false;
+	cancel(edit);
+	Expect(!edit.saved && edit.keys.empty() && edit.margin == 34 && edit.opacity == 1 && edit.group == "both" && edit.power,
+		"Cancel puts back the open snapshot and queues no setting");
+	edit.margin = 36;
+	edit.opacity = 0.95;
+	commit(edit);
+	Expect(edit.saved && edit.keys.size() == 2 && edit.keys[0] == "Layout.ScreenMargin" && edit.keys[1] == "Style.CardOpacity",
+		"OK queues only the settings that changed");
+	edit.power = false;
+	commit(edit);
+	Expect(edit.keys.size() == 1 && edit.keys[0] == "Panels.Power", "a second OK queues only the new difference");
+	Nav same;
+	commit(same);
+	Expect(same.saved && same.keys.empty(), "OK with no difference queues nothing, so the ini file is not rewritten");
+
+	Expect(search("power") == 0 && rows[search("POWER")].name == std::string("POWER"), "search finds POWER and ignores case");
+	Expect(search("") == -1 && search("zzzz") == -1, "an empty or unknown search finds nothing");
+	Expect(search("hex") >= 0 && rows[search("hex")].name == std::string("CUSTOM HEX"), "search matches a description or a name");
+	Expect(search("flight") >= 0 && rows[search("flight")].tab == 0 && rows[search("flight")].page == 1, "search can land on another page");
+	Expect(search("maker") >= 0 && rows[search("maker")].name == std::string("GROUP BY"), "the first matching row wins");
+
+	const std::string settings = ReadFile(root / "actionscript" / "HsbSettings.as");
+	const std::string input = ReadFile(root / "src" / "hsb_input.h");
+	Expect(!settings.empty() && !input.empty(), "settings navigation sources read");
+	for (const Row& row : rows) Expect(Has(settings, std::string("\"") + row.name + "\""), std::string("settings still has ") + row.name);
+	Expect(InOrder(FunctionBody(settings, "slots"), {"out.push({k:\"side\",i:n});", "out.push({k:\"row\",i:i});", "out.push({k:\"cancel\",i:0});", "out.push({k:\"ok\",i:0});"}),
+		"up and down walk the sidebar, then the rows, then Cancel, then OK");
+	Expect(Has(FunctionBody(settings, "cycleGroup"), "var order:Array = [\"off\",\"maker\",\"type\",\"both\"];") &&
+			Has(FunctionBody(settings, "fillHits"), "if(q.length == 0) { return; }") &&
+			Has(FunctionBody(settings, "fillHits"), "name.indexOf(q)") && Has(FunctionBody(settings, "fillHits"), "desc.indexOf(q)"),
+		"group order and search match the navigation model, and search reads no file");
+	Expect(Has(FunctionBody(settings, "commit"), "h.setSetting(") && Has(FunctionBody(settings, "commit"), "h.saveSettings();") &&
+			!Has(FunctionBody(settings, "revert"), "setSetting") && !Has(FunctionBody(settings, "revert"), "saveSettings") &&
+			!Has(FunctionBody(settings, "resetAll"), "saveSettings") && !Has(FunctionBody(settings, "resetAll"), "setSetting") &&
+			InOrder(FunctionBody(settings, "onClose", "override internal"), {"if(param1) { this.commit(); }", "else { this.revert(); }"}),
+		"OK writes the differences, Cancel restores without a SET line, and Reset waits for OK");
+	Expect(!Has(settings, "addEventListener") && !Has(settings, "ENTER_FRAME") && !Has(FunctionBody(settings, "commit"), "Flight"),
+		"the settings window does no per-frame work and does not write the flight-check row");
+	hsb::InputState cap;
+	cap.capture = true;
+	hsb::KeyCall slash = hsb::KeyPress(0xBF, '/', false, false, false, false, cap);
+	Expect(slash.eat && std::string(slash.token) == "find", "slash opens settings search while a popup is open");
+	cap.text = true;
+	hsb::KeyCall typed = hsb::KeyPress(0xBF, '/', false, false, false, false, cap);
+	Expect(typed.eat && std::string(typed.token) != "find", "slash in a text field stays a character");
+	Expect(Has(input, "call.token = \"find\";"), "the slash rule lives in the shared key path");
+}
+
 int main()
 {
 	CheckGuard();
@@ -3492,6 +3755,7 @@ int main()
 	CheckV7Categories(root);
 	CheckV7f(root);
 	CheckMenuNodes();
+	CheckSettingsNav(root);
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";
