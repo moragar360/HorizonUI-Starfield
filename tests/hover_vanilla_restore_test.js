@@ -7,7 +7,7 @@
 // that case (the shown state). Restore applies orig only (no second hidden-list write). When the feature
 // is off the tick never touches those clips.
 // Run: node tests/hover_vanilla_restore_test.js
-// Author: Moragar. Last modified: 2026-11-27.
+// Author: Moragar. Last modified: 2026-12-05.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -77,7 +77,7 @@ function toJs(src, name) {
 	expect(!/ENTER_FRAME|getTimer|addEventListener/.test(snap), "hzTgSnap adds no per-frame work");
 	const hideA = fnText(SRC, "hzT19HideA").body;
 	expect(hideA.indexOf("this.hzTgSnap(d, true)") >= 0 && hideA.indexOf("this.hzTgSnap(d, true)") < hideA.indexOf("d.alpha = 0"), "HideA snapshots as prompt art before it writes alpha");
-	expect(/d\.alpha < 0\.05 \? 1 : d\.alpha/.test(hideA), "HideA's hide-walk entry also stores 1 when the clip was already 0");
+	expect(/\(!real && d\.alpha < 0\.05\) \? 1 : d\.alpha/.test(hideA), "HideA's hide-walk entry stores 1 for prompt art that was already at 0, and the game's own alpha for a panel the game owns");
 	const hide = fnText(SRC, "hzTgHide").body;
 	expect(hide.indexOf("this.hzTgSnap(d)") >= 0 && hide.indexOf("this.hzTgSnap(d)") < hide.indexOf("d.visible = false"), "Hide snapshots before it writes visible");
 	const kh = fnText(SRC, "hzT19KeepHold").body;
@@ -118,7 +118,7 @@ function makeHost() {
 		hzShowTarget: true,
 		hzT19BtnClip: function(_aw, t) { return t === 0 ? used : (t === 1 ? unused : null); },
 	};
-	for (const n of ["hzTgSnap", "hzTgRestore", "hzT19HideA", "hzT19KeepHold", "hzT19ResetPay", "hzT19Off", "hzT19ShowClip", "hzT19GiveRing", "hz38StockKids", "hz38StockLive", "hz38GiveBackVanilla"]) h[n] = toJs(SRC, n).bind(h);
+	for (const n of ["hzTgSnap", "hzTgRestore", "hzT19HideA", "hzT19KeepHold", "hzT19ResetPay", "hzT19Off", "hzT19ShowClip", "hzT19GiveRing", "hz38GameOwns", "hz38SnapGame", "hz38StockKids", "hz38StockLive", "hz38GiveBackVanilla"]) h[n] = toJs(SRC, n).bind(h);
 	return { h, holder, header, used, unused, glyph };
 }
 
@@ -303,6 +303,103 @@ function makeHost() {
 	const ret = tick.indexOf("return;", off);
 	expect(off >= 0 && ret > off && tick.slice(off, ret).indexOf("hz38StockLive") >= 0, "the off tick restores the stock box only on the edge that still has a card or a snapshot");
 	expect(tick.indexOf("hz38StockLive", ret) < 0, "later frames of the hover tick do not restore the stock box");
+	const tree = fnText(SRC, "hzT19HidePromptTree").body;
+	expect(/hz38GameOwns\(ch\)/.test(tree) && /hzT19HideA\(ch, true\)/.test(tree), "the hide walk alpha-hides the game's item card without treating it as prompt art");
+	expect(/!this\.hz38GameOwns\(ch\)/.test(fnText(SRC, "hz38StockKids").body), "the off-edge stock pass does not force a game-owned panel visible");
+}
+
+function panelChild(name, vis, alpha, text) {
+	const c = clip(name, vis, alpha);
+	c.scaleX = 1;
+	c.scaleY = 1;
+	c.text = text;
+	c.numChildren = 0;
+	c.getChildAt = function () { return null; };
+	return c;
+}
+
+function activation(parts) {
+	return {
+		name: "RolloverActivation_mc",
+		visible: true,
+		alpha: 1,
+		scaleX: 1,
+		scaleY: 1,
+		numChildren: parts.length,
+		getChildAt: function (i) { return parts[i]; }
+	};
+}
+
+function stockHost(parts) {
+	const { h } = makeHost();
+	const aw = activation(parts);
+	h.RolloverWidget_mc = { RolloverActivation_mc: aw, RolloverActivationHolder_mc: aw, visible: true };
+	h.hzT19HoldMeterName = function () { return false; };
+	h.hzT19IsHoldBtn = function () { return false; };
+	h.hzT19OnHoldPathA = function () { return false; };
+	h.hzT19HcBox = function () {};
+	h.hzT19HidePromptTree = toJs(SRC, "hzT19HidePromptTree").bind(h);
+	return { h, aw };
+}
+
+{
+	const nameLine = panelChild("NameLine1_tf", true, 1, "$NAME_LINE1");
+	const stat = panelChild("Stat1_tf", true, 0, "$STAT $000");
+	const dmg = panelChild("Dmg_tf", true, 1, "$DMG $000");
+	const card = panelChild("RolloverItemCard_mc", false, 1, "");
+	card.numChildren = 3;
+	card.getChildAt = function (i) { return [nameLine, stat, dmg][i]; };
+	const header = panelChild("Header_mc", true, 1, "Sarah Morgan");
+	const talk = panelChild("Button2_mc", true, 1, "TALK");
+	const { h, aw } = stockHost([header, card, talk]);
+	h.hzShowTarget = true;
+	h.hzT19HidePromptTree(aw, []);
+	expect(card.alpha === 0 && card.visible === false, "while the Horizon card is up, the NPC item card is alpha-hidden and stays not visible");
+	expect(stat.alpha === 0 && stat.text === "$STAT $000", "the stat grid is not rewritten and is not forced shown while the card is up");
+	h.hzShowTarget = false;
+	h.hz38GiveBackVanilla();
+	expect(card.visible === false && card.alpha === 1, "Target card off restores the NPC item card to the hidden state the game had");
+	expect(nameLine.text === "$NAME_LINE1" && stat.alpha === 0 && dmg.text === "$DMG $000", "placeholder lines stay unbound and the faded stat cell stays faded");
+	expect(header.alpha === 1 && header.visible === true && talk.visible === true, "the NPC name row and TALK button come back");
+	aw.visible = false;
+	h.hz38StockKids(aw, 0);
+	expect(card.visible === false, "after the target goes away, the stock pass does not show the item card");
+	aw.visible = true;
+	card.visible = false;
+	card.alpha = 1;
+	h.hz38StockKids(aw, 0);
+	expect(card.visible === false && stat.alpha === 0, "a later NPC prompt does not gain the placeholder panel");
+}
+
+{
+	const dmg = panelChild("Dmg_tf", true, 1, "12");
+	const card = panelChild("RolloverItemCard_mc", true, 1, "");
+	card.numChildren = 1;
+	card.getChildAt = function () { return dmg; };
+	const list = panelChild("ContainerList_mc", true, 1, "");
+	const value = panelChild("ItemValueWeight_mc", true, 1, "10");
+	const header = panelChild("Header_mc", true, 0, "");
+	const { h, aw } = stockHost([header, card, list, value]);
+	h.hzT19HidePromptTree(aw, []);
+	expect(card.alpha === 0 && list.alpha === 0 && value.alpha === 0, "a weapon and a container panel are alpha-hidden while Horizon's card is up");
+	expect(dmg.alpha === 1 && dmg.text === "12", "the weapon's filled damage line is not walked or cleared");
+	h.hz38GiveBackVanilla();
+	expect(card.visible === true && card.alpha === 1, "Target card off puts the weapon stats panel back the way the game was showing it");
+	expect(list.visible === true && list.alpha === 1, "Target card off puts the container list back the way the game was showing it");
+	expect(value.visible === true && value.alpha === 1 && value.text === "10", "the value line comes back with the game's text");
+	expect(header.visible === true && header.alpha === 1, "the name header still comes back from a mid-rollOn alpha of 0");
+	expect(dmg.text === "12" && dmg.alpha === 1, "the filled weapon stat stays filled");
+}
+
+{
+	const card = panelChild("RolloverItemCard_mc", false, 1, "");
+	const { h, aw } = stockHost([card]);
+	h.hzT19HidePromptTree(aw, []);
+	card.visible = true;
+	card.alpha = 1;
+	h.hzT19HidePromptTree(aw, []);
+	h.hz38GiveBackVanilla();
+	expect(card.visible === true && card.alpha === 1, "a weapon looked at after a person restores the panel the game is now showing");
 }
 
 console.log("hover vanilla restore: " + passed + " ok, " + (failed ? failed + " FAILED" : "all passed"));

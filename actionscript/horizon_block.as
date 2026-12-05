@@ -17015,11 +17015,19 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
 
       // alpha-only hide (visible / input untouched); re-applied every frame because vanilla timelines reset clips.
-      // Snapshot uses hideA so a mid-rollOn 0 is stored as 1 (vanilla shown), not as the restore target.
-      private function hzT19HideA(d:DisplayObject) : void
+      // Purpose: alpha-hide one vanilla prompt clip and remember it for the off-edge restore.
+      // real = false (prompt art: header, name, button glyphs): a mid-rollOn alpha of 0 is stored as shown,
+      // because that timeline does not replay when Hover comes back. real = true (a panel the game shows
+      // and hides itself: item card, container list, value line): store the live visible flag, and store
+      // alpha only while it is still the game's (not the 0 this function writes). A later target that
+      // changes visible is recorded on the next hide edge. Inputs: the clip, and whether the game owns it.
+      // Outputs: alpha 0 on the clip, one snapshot. Dependencies: hzTgSnap, hz38SnapGame.
+      // Author: Moragar. Last modified: 2026-12-05.
+      private function hzT19HideA(d:DisplayObject, real:Boolean = false) : void
       {
          if(!d) { return; }
-         this.hzTgSnap(d, true);
+         if(real) { this.hz38SnapGame(d); }
+         else { this.hzTgSnap(d, true); }
          if(this.hzT19HcRec) { this.hzT19HcD[this.hzT19HcDN] = d; this.hzT19HcP[this.hzT19HcDN] = d.parent; this.hzT19HcDN++; }   // perf round 2 Fix 5
          var ix:Array = this.hzTgHidA;
          if(ix.length == this.hzTgHidden.length)   // H1: native indexOf over the alpha entries' objects (same first match)
@@ -17030,7 +17038,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             for each(var o:Object in this.hzTgHidden) { if(o.d == d && o.a != undefined) { if(d.alpha != 0) { d.alpha = 0; } return; } }
          }
-         var ra:Number = d.alpha < 0.05 ? 1 : d.alpha;
+         var ra:Number = (!real && d.alpha < 0.05) ? 1 : d.alpha;
          this.hzTgHidden.push({"d":d,"v":d.visible,"a":ra});
          if(ix.length == this.hzTgHidden.length - 1) { ix.push(d); }
          d.alpha = 0;
@@ -17504,6 +17512,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             else if(ch && this.hzT19OnHoldPathA(ch,buttons) && ch is DisplayObjectContainer)
             {
                this.hzT19HidePromptTree(DisplayObjectContainer(ch),buttons);
+            }
+            else if(ch && this.hz38GameOwns(ch))
+            {
+               // The item card, the container list, and the value line. Alpha-hide the panel only.
+               // Its children keep the game's visible flag, so a person does not gain the stat grid.
+               this.hzT19HideA(ch, true);
             }
             else if(ch)
             {
@@ -19618,14 +19632,52 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hz38VanShown = true;
       }
 
+      // Purpose: true for a vanilla sub-panel the game shows and hides per target. Horizon may alpha-hide it
+      // while the Horizon card is up, and must put back the game's own visible flag when that card turns off.
+      // Inputs: a clip already visited by the hide walk or the off-edge stock pass. Outputs: true for the
+      // item card, the container list, and the value/weight line. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-05.
+      private function hz38GameOwns(d:DisplayObject) : Boolean
+      {
+         if(d == null) { return false; }
+         var n:String = d.name;
+         return n == "RolloverItemCard_mc" || n == "ContainerList_mc" || n == "ItemValueWeight_mc";
+      }
+      // Purpose: remember the game's visible flag for a panel hz38GameOwns. Alpha is recorded only when it
+      // is still the game's (0.05 or more). A later 0 is the value this hide wrote, so it must not replace
+      // a shown alpha. Visible is always the game's, because the hide writes alpha only.
+      // Inputs: the panel, on a hide edge, before alpha is cleared. Outputs: one hzTgOrig entry, updated
+      // when the target type changes. Dependencies: none. Author: Moragar. Last modified: 2026-12-05.
+      private function hz38SnapGame(d:DisplayObject) : void
+      {
+         if(d == null) { return; }
+         if(this.hzTgOrigD == null) { this.hzTgOrigD = []; this.hzTgOrig = []; }
+         var liveA:Number = d.alpha;
+         var liveV:Boolean = d.visible;
+         var sx:Number = 1;
+         var sy:Number = 1;
+         try { sx = d.scaleX; sy = d.scaleY; } catch(errS:Error) { sx = 1; sy = 1; }
+         var ix:int = this.hzTgOrigD.indexOf(d);
+         if(ix >= 0)
+         {
+            var s:Object = this.hzTgOrig[ix];
+            s.v = liveV;
+            if(liveA >= 0.05) { s.a = liveA; s.sx = sx; s.sy = sy; }
+            return;
+         }
+         this.hzTgOrigD.push(d);
+         this.hzTgOrig.push({"d":d,"v":liveV,"a":liveA,"sx":sx,"sy":sy});
+      }
       // Purpose: on the ShowTarget-off edge only, show a live activation child the snapshot missed.
       // RolloverActivation recreates the name panel and its box while Horizon owns the prompt, so the
-      // snapshot can point at a dead clip and the new box stays at alpha 0 or scale 0 (leader line only,
-      // or $STAT / $000 text with no panel) until a reload. A child still at alpha 0, or collapsed on
-      // both axes, is the shown state. A clip at alpha 1 and visible false (an unused key box restore
-      // already put back) is left alone. Two levels, this edge only. Not the frame tick.
-      // Inputs: HUDRolloverWidget. Outputs: alpha, visible, and scale on those live children.
-      // Dependencies: none. Author: Moragar. Last modified: 2026-12-04.
+      // snapshot can point at a dead clip and the new box stays at alpha 0 or scale 0 (leader line only)
+      // until a reload. A prompt child still at alpha 0, or collapsed on both axes, is the shown state.
+      // A clip at alpha 1 and visible false (an unused key box restore already put back) is left alone.
+      // The item card, the container list, and the value line are the game's: this pass does not show
+      // them and does not walk into them, so an NPC does not gain the unbound $NAME / $STAT / $DMG panel.
+      // Two levels, this edge only. Not the frame tick.
+      // Inputs: HUDRolloverWidget. Outputs: alpha, visible, and scale on the prompt children only.
+      // Dependencies: hz38GameOwns. Author: Moragar. Last modified: 2026-12-05.
       private function hz38StockLive() : void
       {
          var rw:Object = null;
@@ -19648,7 +19700,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             var ch:DisplayObject = null;
             try { ch = box.getChildAt(i); } catch(e1:Error) { ch = null; }
-            if(ch != null)
+            if(ch != null && !this.hz38GameOwns(ch))
             {
                if(ch.alpha < 0.05) { ch.alpha = 1; ch.visible = true; }
                if(ch.scaleX == 0 && ch.scaleY == 0) { ch.scaleX = 1; ch.scaleY = 1; if(!ch.visible) { ch.visible = true; } }

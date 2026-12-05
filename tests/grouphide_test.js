@@ -66,6 +66,16 @@ function bindAll(h, src, names, thisFix) {
 		if (thisFix) js = thisFix(js);
 		h.hzTgSnap = Function.apply(null, argNames(f.sig).concat(["with(this){\n" + js + "\n}"])).bind(wrap);
 	}
+	// The hide walk asks these by name. Random trees never hit a game-owned panel; the functions still have to exist.
+	if (src.indexOf("function hz38GameOwns(") >= 0 && (names.indexOf("hzT19HideA") >= 0 || names.indexOf("hzT19HidePromptTree") >= 0)) {
+		for (const extra of ["hz38GameOwns", "hz38SnapGame"]) {
+			if (names.indexOf(extra) >= 0 || h[extra]) continue;
+			const f = fnText(src, extra);
+			let js = toJs(f.body);
+			if (thisFix) js = thisFix(js);
+			h[extra] = Function.apply(null, argNames(f.sig).concat(["with(this){\n" + js + "\n}"])).bind(wrap);
+		}
+	}
 	return h;
 }
 function rng(seed) { let s = seed >>> 0; return function() { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
