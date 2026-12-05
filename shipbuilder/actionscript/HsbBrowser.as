@@ -25,7 +25,7 @@ package
    //    bracketed category comes before that brand. A module with none of those is Unsorted.
    //    Grouping by maker, by type, or by maker then type runs when the list rebuilds.
    //    "on ship" and "hidden by level" have no game data.
-   // Author: Moragar. Last modified: 2026-12-04.
+   // Author: Moragar. Last modified: 2026-12-05.
    public class HsbBrowser extends HsbBox
    {
       // Leading brand on the part name, used only after the keyword read and a bracketed
@@ -100,6 +100,17 @@ package
       private var grid:Boolean = false;
       private var findText:String = "";
       private var findOn:Boolean = false;
+      // The text the list was filtered for. Keystrokes update findText at once and
+      // this a few frames later, so a search does not rebuild on every character.
+      private var findShown:String = "";
+      private var findWait:int = 0;
+      // Name, game tab and maker from the maker list. Asked once per visit.
+      private var catalog:Array = null;
+      private var jumpTab:String = "";
+      private var jumpName:String = "";
+      private var jumpFrom:String = "";
+      private var jumpTries:int = 0;
+      private var landName:String = "";
       private var colsPop:HsbColumns;
       private var sortCol:String = "";
       private var sortDesc:Boolean = false;
@@ -336,9 +347,30 @@ package
          this.fedSig = "";
          this.fedCount = -1;
          this.scroll = 0;
+         if(this.jumpName.length > 0)
+         {
+            var here:Boolean = false;
+            var want:String = this.cleanText(this.jumpName).toLowerCase();
+            var j:int = 0;
+            while(j < built.length)
+            {
+               if(String(built[j].key) == want) { here = true; break; }
+               j++;
+            }
+            if(here && (this.tabsMatch(this.tabName, this.jumpTab) || namesAgree(baseCategory(this.tabName), this.jumpTab)))
+            {
+               this.landName = this.jumpName;
+               this.findText = "";
+               this.findShown = "";
+               this.findWait = 0;
+               this.jumpTab = "";
+               this.jumpName = "";
+            }
+         }
          this.rebuild();
          this.refeed();
          this.ensureVisible(this.selId);
+         this.selectLanded();
          this.invalidate();
          this.stepDiscovery();
          this.stepPending();
@@ -395,7 +427,7 @@ package
          for(key in this.cats)
          {
             var have:Object = this.cats[key];
-            if(have != null && namesAgree(String(have.name), param2))
+            if(have != null && this.tabsMatch(String(have.name), param2))
             {
                if(at >= 0) { have.game = at; }
                if(param3 >= 0) { have.count = param3; }
@@ -403,6 +435,9 @@ package
                return;
             }
          }
+         // A manufacturer bracket, a station piece, or a not-player name is not a
+         // tile. The bracket is that part's maker. The base keyword is the tile.
+         if(!this.keepAsTile(param2)) { return; }
          var n:int = this.catTotal > 0 ? this.catTotal : 0;
          while(this.cats[n] != null && n < CAT_CAP) { n++; }
          if(n >= CAT_CAP) { return; }
@@ -895,6 +930,11 @@ package
       private function rebuild():void
       {
          this.unchecked = 0;
+         if(this.findShown.length > 0 && this.catalog != null)
+         {
+            this.rebuildFind();
+            return;
+         }
          var c:Object = this.ctx();
          var shown:Array = [];
          var i:int = 0;
@@ -1147,6 +1187,8 @@ package
       // the next shown PartEntries previews as usual.
       private function refeed():void
       {
+         // Search rows are not game entries. Feeding them would replace the tab's parts.
+         if(this.findShown.length > 0) { return; }
          var list:Object = this.nativeList();
          if(list == null || this.readOnly) { return; }
          var ids:Array = [];
@@ -1291,7 +1333,12 @@ package
          }
          // Under a popup, a name field or Arrange a hover never picks a part (only Find leaves
          // the list live).
-         if(this.hoverId.length > 0 && this.hsb.frame() - this.hoverAt == DWELL_FRAMES && this.hoverId != this.selId && !this.hsb.holdsPointer()) { this.selectPart(this.hoverId); }
+         if(this.findWait > 0 && this.hsb.frame() - this.findWait >= 9)
+         {
+            this.findWait = 0;
+            this.applyFind();
+         }
+         if(this.hoverId.length > 0 && this.hoverId.indexOf("find:") != 0 && this.hsb.frame() - this.hoverAt == DWELL_FRAMES && this.hoverId != this.selId && !this.hsb.holdsPointer()) { this.selectPart(this.hoverId); }
          if(this.dirty) { this.paint(); }
       }
 
@@ -1414,6 +1461,20 @@ package
 
       private function stepPending():void
       {
+         if(this.jumpTab.length > 0)
+         {
+            if(this.discover != null) { return; }
+            if(this.jumpTries > 64 || (this.jumpTries > 0 && this.tabName == this.jumpFrom))
+            {
+               this.jumpTab = "";
+               this.jumpName = "";
+               this.jumpTries = 0;
+               return;
+            }
+            this.jumpTries++;
+            this.changeCategory(1);
+            return;
+         }
          if(this.pending < 0 || this.discover != null) { return; }
          // A category the menu never lands on stops after one lap. The cap is the
          // list size, so a long list can still be opened when the index matches.
@@ -1471,6 +1532,26 @@ package
             i++;
          }
          return true;
+      }
+
+      // "Gear" and "Landing Gear" are the same tab. The menu says Gear. The grid
+      // says Landing Gear. A manufacturer bracket does not match the base.
+      private function tabsMatch(param1:String, param2:String):Boolean
+      {
+         if(namesAgree(param1, param2)) { return true; }
+         var x:String = param1 == null ? "" : param1.toLowerCase();
+         var y:String = param2 == null ? "" : param2.toLowerCase();
+         return (x == "gear" && y == "landing gear") || (x == "landing gear" && y == "gear");
+      }
+
+      // Station, outpost, not-player and "Base [Maker]" names are not grid tiles.
+      private function keepAsTile(param1:String):Boolean
+      {
+         if(param1 == null || param1.length == 0) { return false; }
+         if(param1.indexOf(" [") >= 0) { return false; }
+         var low:String = param1.toLowerCase();
+         if(low.indexOf("not player") == 0 || low.indexOf("non modular") == 0 || low.indexOf("station ") == 0) { return false; }
+         return low != "pipe" && low != "sign" && low != "struct" && low != "truss" && low != "wall" && low != "outpost" && low != "vehicle";
       }
 
       private function menuTab(param1:*):String
@@ -1731,8 +1812,190 @@ package
       internal function findMissText():String
       {
          var shown:String = this.findText.length > 24 ? this.findText.substring(0,23) + "\u2026" : this.findText;
+         if(this.catalog != null && this.catalog.length > 0)
+         {
+            return "No matches for \u201C" + shown + "\u201D in any category";
+         }
          var cat:String = this.tabName.length > 0 ? this.tabName.toUpperCase() : "this category";
          return "No matches for \u201C" + shown + "\u201D in " + cat;
+      }
+
+      // Purpose: ask once for the maker list's names and game tabs.
+      // Inputs: none. Outputs: catalog, or null when the plugin has no rows.
+      // Dependencies: hsbDll "catalog". No file is opened here. Not per keystroke.
+      private function askCatalog():void
+      {
+         if(this.catalog != null) { return; }
+         var host:Object = this.hostObj();
+         var code:Object = null;
+         try { code = host != null ? host["BGSCodeObj"] : null; } catch(err:Error) { code = null; }
+         var fn:Function = code != null ? code["hsbDll"] as Function : null;
+         if(fn == null) { this.catalog = []; return; }
+         var back:* = null;
+         try { back = fn.call(code, "catalog", ""); } catch(err:Error) { back = null; }
+         // An empty reply means the maker file is not in memory yet. Leave catalog
+         // unset so the next pause asks again. A reply with rows is kept for the visit.
+         if(back == null || String(back).length == 0) { return; }
+         var rows:Array = [];
+         if(back != null)
+         {
+            var lines:Array = String(back).split("\n");
+            var i:int = 0;
+            while(i < lines.length)
+            {
+               var bits:Array = String(lines[i]).split("\t");
+               if(bits.length >= 2 && String(bits[0]).length > 0 && String(bits[1]).length > 0)
+               {
+                  rows.push({"name":String(bits[0]),"tab":String(bits[1]),"maker":bits.length >= 3 ? String(bits[2]) : ""});
+               }
+               i++;
+            }
+         }
+         this.catalog = rows;
+      }
+
+      // The typed text stays in the field. The list waits until typing pauses.
+      private function scheduleFind():void
+      {
+         var now:int = this.hsb.frame();
+         this.findWait = now == 0 ? 1 : now;
+         this.invalidate();
+      }
+
+      private function applyFind():void
+      {
+         var text:String = this.findText;
+         while(text.length > 0 && (text.charAt(0) == " " || text.charAt(0) == "\t")) { text = text.substr(1); }
+         while(text.length > 0 && (text.charAt(text.length - 1) == " " || text.charAt(text.length - 1) == "\t")) { text = text.substr(0,text.length - 1); }
+         this.findShown = text;
+         this.askCatalog();
+         this.rebuild();
+         this.scroll = 0;
+         this.invalidate();
+      }
+
+      // Purpose: matches from every category in the maker list, grouped by tab.
+      // Inputs: findShown and catalog. Outputs: flat and leaves. At most 48 hits.
+      //    These rows are not fed to the game. A click jumps with the category event.
+      private function rebuildFind():void
+      {
+         var needle:String = this.findShown.toLowerCase();
+         var hits:Array = [];
+         var i:int = 0;
+         while(this.catalog != null && i < this.catalog.length && hits.length < 48)
+         {
+            var src:Object = this.catalog[i];
+            var name:String = String(src.name);
+            var maker:String = String(src.maker);
+            if(name.toLowerCase().indexOf(needle) >= 0 || maker.toLowerCase().indexOf(needle) >= 0)
+            {
+               hits.push({"id":"find:" + i,"name":name,"maker":maker,"category":String(src.tab),"findTab":String(src.tab),"findName":name,"order":i,"size":"","partType":"","subtype":"","stat1":NaN,"variants":0,"disabled":false,"key":name.toLowerCase()});
+            }
+            i++;
+         }
+         var out:Array = [];
+         var order:Array = [];
+         var names:Array = [];
+         var by:Object = {};
+         i = 0;
+         while(i < hits.length)
+         {
+            var label:String = String(hits[i].category);
+            if(by[label] == null) { by[label] = []; names.push(label); }
+            (by[label] as Array).push(hits[i]);
+            i++;
+         }
+         var g:int = 0;
+         while(g < names.length)
+         {
+            var catName:String = String(names[g]);
+            var parts:Array = by[catName] as Array;
+            out.push({"type":"group","key":"f:" + catName,"label":catName,"rows":parts,"open":true,"depth":0});
+            var r:int = 0;
+            while(r < parts.length)
+            {
+               order.push(parts[r]);
+               out.push({"type":"leaf","row":parts[r],"depth":1,"short":String(parts[r].name)});
+               r++;
+            }
+            g++;
+         }
+         this.shownRows = hits;
+         this.flat = out;
+         this.leaves = order;
+      }
+
+      private function jumpFind(param1:String):void
+      {
+         var i:int = 0;
+         while(i < this.leaves.length)
+         {
+            if(String(this.leaves[i].id) == param1)
+            {
+               this.beginJump(String(this.leaves[i].findTab), String(this.leaves[i].findName));
+               return;
+            }
+            i++;
+         }
+      }
+
+      private function beginJump(param1:String, param2:String):void
+      {
+         if(param1 == null || param1.length == 0) { return; }
+         this.jumpTab = param1;
+         this.jumpName = param2 != null ? param2 : "";
+         this.jumpFrom = this.tabName;
+         this.jumpTries = 0;
+         this.findText = "";
+         this.findShown = "";
+         this.findWait = 0;
+         this.findOn = false;
+         this.hsb.endText(this);
+         // Land only when this tab is the one named and the part is already in it.
+         // "Habs" agrees with "Habs (Misc)", but the part may be on "Habs (Shells)".
+         var sameTab:Boolean = this.tabsMatch(this.tabName, param1) || namesAgree(baseCategory(this.tabName), param1);
+         if(sameTab && (param2 == null || param2.length == 0 || this.partHere(param2)))
+         {
+            this.landName = this.jumpName;
+            this.jumpTab = "";
+            this.jumpName = "";
+            this.rebuild();
+            this.selectLanded();
+            return;
+         }
+         this.rebuild();
+         this.changeCategory(1);
+      }
+
+      private function partHere(param1:String):Boolean
+      {
+         var want:String = this.cleanText(param1).toLowerCase();
+         if(want.length == 0) { return false; }
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            if(String(this.rows[i].key) == want) { return true; }
+            i++;
+         }
+         return false;
+      }
+
+      private function selectLanded():void
+      {
+         if(this.landName.length == 0) { return; }
+         var want:String = this.cleanText(this.landName).toLowerCase();
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            if(String(this.rows[i].key) == want)
+            {
+               this.selectPart(String(this.rows[i].id));
+               this.ensureVisible(String(this.rows[i].id));
+               break;
+            }
+            i++;
+         }
+         this.landName = "";
       }
 
       internal function startFind():void
@@ -1747,6 +2010,8 @@ package
       private function clearFind():void
       {
          this.findText = "";
+         this.findShown = "";
+         this.findWait = 0;
          if(this.findOn) { this.stopFind(); }
          this.afterFilter();
       }
@@ -1789,10 +2054,10 @@ package
          if(param1 == "bksp" && this.findText.length > 0)
          {
             this.findText = this.findText.substring(0,this.findText.length - 1);
-            this.afterFilter();
+            this.scheduleFind();
             return true;
          }
-         if(param1 == "del") { this.findText = ""; this.afterFilter(); return true; }
+         if(param1 == "del") { this.findText = ""; this.findShown = ""; this.findWait = 0; this.afterFilter(); return true; }
          return true;
       }
 
@@ -1800,13 +2065,13 @@ package
       {
          if(!this.findOn || param1 < 32 || this.findText.length >= 32) { return; }
          this.findText += String.fromCharCode(param1);
-         this.afterFilter();
+         this.scheduleFind();
       }
 
       private function gridKey(param1:String):Boolean
       {
-         var keys:Array = this.gridIndexes();
-         if(keys.length == 0) { return false; }
+         var tiles:Array = this.gridTiles();
+         if(tiles.length == 0) { return false; }
          if(this.gridFocus < 0) { this.gridFocus = Math.max(0,this.gridActive()); }
          var step:int = 0;
          if(param1 == "left" || param1 == "tabprev") { step = -1; }
@@ -1815,7 +2080,7 @@ package
          else if(param1 == "down") { step = GRID_COLS; }
          if(step != 0)
          {
-            this.gridFocus = HorizonShipBuilder.clampInt(this.gridFocus + step,0,keys.length - 1);
+            this.gridFocus = HorizonShipBuilder.clampInt(this.gridFocus + step,0,tiles.length - 1);
             var row:int = int(this.gridFocus / GRID_COLS);
             if(row < this.scroll) { this.scroll = row; }
             else if(this.gridVis > 0 && row >= this.scroll + this.gridVis) { this.scroll = row - this.gridVis + 1; }
@@ -1824,7 +2089,7 @@ package
          }
          if(param1 == "ok" && this.gridFocus >= 0)
          {
-            if(this.discover == null) { this.pick(int(keys[this.gridFocus])); }
+            if(this.discover == null && this.gridFocus < tiles.length) { this.pickName(String(tiles[this.gridFocus].name)); }
             return true;
          }
          return false;
@@ -1902,7 +2167,7 @@ package
                if(this.grid) { this.startDiscovery(); }
                this.afterFilter();
                break;
-            case "cat": this.pick(int(param2)); break;
+            case "cat": this.pickName(String(param2)); break;
             case "maker":
                this.makerChip = String(param2);
                this.afterFilter();
@@ -1921,6 +2186,8 @@ package
             case "clear":
                this.hsb.pills.clearTab(this.tabId);
                this.findText = "";
+               this.findShown = "";
+               this.findWait = 0;
                this.afterPills();
                break;
             case "sort": this.openSort(); break;
@@ -1946,10 +2213,26 @@ package
                this.rebuild();
                this.invalidate();
                break;
-            case "leaf": this.placePart(String(param2)); break;
+            case "leaf":
+               if(String(param2).indexOf("find:") == 0) { this.jumpFind(String(param2)); }
+               else { this.placePart(String(param2)); }
+               break;
             case "banner.dismiss": this.hsb.dismissBanner(false); break;
             case "banner.never": this.hsb.dismissBanner(true); break;
          }
+      }
+
+      private function pickName(param1:String):void
+      {
+         this.grid = false;
+         this.gridFocus = -1;
+         this.makerChip = "";
+         this.jumpTab = param1;
+         this.jumpName = "";
+         this.jumpFrom = this.tabName;
+         this.jumpTries = 0;
+         if(!this.tabsMatch(this.tabName, param1)) { this.changeCategory(1); }
+         this.afterFilter();
       }
 
       private function pick(param1:int):void
@@ -2653,12 +2936,7 @@ package
             k.icon(g,"chevL",param2,y + (navH - 12) / 2,12,capInk,1);
             this.add(qT,param2 + 14,y + (navH - qT.height) / 2);
             if(live) { this.hit(param2 - 4,y - 2,14 + qT.width + 8,navH + 4,"tab",-1); }
-            var gb:Number = navH;
-            var gx:Number = param1 - param2 - gb;
-            k.fill(g,gx,y,gb,gb,5,0x1A2128,1);
-            k.outline(g,gx,y,gb,gb,5,HsbKit.EDGE_HI,1);
-            k.icon(g,"grid4",gx + 3,y + 3,gb - 6,capInk,1);
-            if(live) { this.hit(gx - 3,y - 2,gb + 6,navH + 4,"grid"); }
+            var gx:Number = param1 - param2;
             var tT:TextField = k.text(13,capInk,true);
             k.put(tT,rb.length > 0 ? rb : "RB");
             k.fit(tT);
@@ -2674,12 +2952,15 @@ package
             this.paintDots(param2 + 14 + qT.width + 12,clx - 12,y + navH / 2);
             y += navH + NAV_GAP;
          }
+         var allW:Number = 0;
+         if(!this.upgrade && live) { allW = k.button(this,param2,y + (k.u(32) - k.u(28)) / 2,"All categories","accentOutline","grid",null,k.u(28)); }
          var title:TextField = k.text(20,HsbKit.TEXT,true,3);
          k.put(title,this.tabName.toUpperCase());
-         k.fit(title,k.u(150));
-         this.add(title,param2 + 2,y + (k.u(32) - title.height) / 2);
-         if(!this.upgrade && live) { this.hit(param2,y,title.width + 6,k.u(32),"grid"); }
-         var fx:Number = param2 + Math.max(k.u(70),title.width + 8);
+         k.fit(title,k.u(120));
+         var titleX:Number = param2 + (allW > 0 ? allW + 8 : 2);
+         this.add(title,titleX,y + (k.u(32) - title.height) / 2);
+         if(!this.upgrade && live) { this.hit(titleX,y,title.width + 6,k.u(32),"grid"); }
+         var fx:Number = titleX + Math.max(k.u(70),title.width + 8);
          var collapseW:Number = k.u(30);
          var fw:Number = param1 - param2 - fx - collapseW - 6;
          this.findBox(fx,y,fw,k.u(32),this.tabName.length > 0 ? "Find " + this.tabName.toLowerCase() : "Find parts");
@@ -2692,7 +2973,9 @@ package
          k.outline(g,param1 - param2 - cb,y + (k.u(32) - cb) / 2,cb,cb,5,applies ? k.accent : HsbKit.EDGE_HI,1);
          k.icon(g,applies ? "check" : "dockR",param1 - param2 - cb + 3,y + (k.u(32) - cb) / 2 + 3,cb - 6,applies ? HsbKit.INK_ON_ACCENT : HsbKit.LABEL,1);
          this.hit(param1 - param2 - cb - 4,y,cb + 8,k.u(32),applies ? "findapply" : "collapse");
-         return y + k.u(32) + TITLE_ROW_GAP;
+         var lineY:Number = y + k.u(32) + 4;
+         k.hline(g,param2,lineY,param1 - param2 * 2,HsbKit.EDGE,1);
+         return lineY + 6 + TITLE_ROW_GAP;
       }
 
       // Mockup 1, below the title: pills; status; sort, columns, by maker, density; column
@@ -3083,17 +3366,25 @@ package
          if(this.flat.length == 0)
          {
             var none:TextField = k.text(14,HsbKit.LABEL);
-            var findMiss:Boolean = this.rows.length > 0 && this.findText.length > 0;
-            k.put(none,this.rows.length == 0 ? "No parts in this tab" : (findMiss ? this.findMissText() : "No parts match \u00B7 CLEAR ALL shows every part"));
+            var searching:Boolean = this.findShown.length > 0 && this.catalog != null && this.catalog.length > 0;
+            var findMiss:Boolean = this.findText.length > 0 && (this.rows.length > 0 || searching);
+            k.put(none,!searching && this.rows.length == 0 ? "No parts in this tab" : (findMiss ? this.findMissText() : "No parts match \u00B7 CLEAR ALL shows every part"));
             k.fit(none,param1 - param2 * 2);
             this.add(none,param2 + 14,y + 12);
             if(findMiss)
             {
-               // Find looks in the open category only (the game lists one category at a time).
-               var lb:String = this.hsb.keyName("PrevCategory");
-               var rb:String = this.hsb.keyName("NextCategory");
                var how:TextField = k.text(13,HsbKit.MUTED);
-               k.put(how,"Find looks in this category only \u00B7 " + (lb.length > 0 ? lb : "LB") + " / " + (rb.length > 0 ? rb : "RB") + " for the others, or clear the text");
+               if(searching)
+               {
+                  k.put(how,"Searched every category in the maker list");
+               }
+               else
+               {
+                  // The maker list has no names yet, so this pass is the open category only.
+                  var lb:String = this.hsb.keyName("PrevCategory");
+                  var rb:String = this.hsb.keyName("NextCategory");
+                  k.put(how,"Find looks in this category only \u00B7 " + (lb.length > 0 ? lb : "LB") + " / " + (rb.length > 0 ? rb : "RB") + " for the others, or clear the text");
+               }
                k.fit(how,param1 - param2 * 2);
                this.add(how,param2 + 14,y + 12 + none.height + 4);
             }
@@ -3389,18 +3680,13 @@ package
          k.fit(title);
          title.x = param2;
          title.y = y + (headH - title.height) / 2;
-         var gb:Number = k.u(NAV_H);
-         var gx:Number = param1 - param2 - gb;
-         var gy:Number = y + (headH - gb) / 2;
-         k.fill(g,gx,gy,gb,gb,5,CAT_TEAL,TEAL_FILL_ALPHA);
-         k.outline(g,gx,gy,gb,gb,5,CAT_TEAL,0.8);
-         k.icon(g,"grid4",gx + 3,gy + 3,gb - 6,CAT_TEAL,1);
-         this.hit(gx - 3,y,gb + 6,headH,"grid");
+         var allW:Number = k.buttonWidth("Close");
+         k.button(this,param1 - param2 - allW,y + (headH - k.u(28)) / 2,"Close","accentOutline","grid",null,k.u(28));
          var tiles:Array = this.gridTiles();
          var count:TextField = this.gridCount;
          k.put(count,this.discover != null ? "reading categories\u2026 " + tiles.length : (this.catTotal > 0 ? this.catTotal : tiles.length) + " categories");
          k.fit(count);
-         count.x = gx - 10 - count.width;
+         count.x = param1 - param2 - allW - 10 - count.width;
          count.y = y + (headH - count.height) / 2;
          y += headH + 10;
          var tileH:Number = k.u(GRID_TILE_H);
@@ -3462,7 +3748,7 @@ package
                k.icon(g,"lock",lx,k.iconY(lt,14),14,lockInk,1);
             }
             else { lt.visible = false; }
-            if(!empty) { this.hit(tx,ty,tileW,tileH,"cat",int(cat.index)); }
+            if(!empty) { this.hit(tx,ty,tileW,tileH,"cat",String(cat.name)); }
             i++;
             n++;
          }

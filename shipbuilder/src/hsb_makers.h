@@ -5,7 +5,7 @@
 //    part type and a subtype. This header only parses text. It does not open a file,
 //    and it does not read a game form. The plugin loads both files once.
 // Inputs: the JSON text. Outputs: a form map and a name map.
-// Dependencies: none. Author: Moragar. Last modified: 2026-12-04.
+// Dependencies: none. Author: Moragar. Last modified: 2026-12-05.
 
 #include <algorithm>
 #include <cctype>
@@ -33,6 +33,8 @@ struct MakerRecord
 	std::string subtype;
 	// Horizon's own group name. It does not move the part to another game tab.
 	std::string category;
+	// The game tab this part is filed under. Search uses it. It is not a move.
+	std::string tab;
 	// The English name, kept so a rewritten user file does not drop it.
 	std::string partName;
 	// True when that field was in the object, including an empty value that clears it.
@@ -40,6 +42,7 @@ struct MakerRecord
 	bool hasType = false;
 	bool hasSubtype = false;
 	bool hasCategory = false;
+	bool hasTab = false;
 };
 
 struct MakerHit
@@ -341,10 +344,12 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 	std::string type;
 	std::string subtype;
 	std::string category;
+	std::string tab;
 	bool hasGroup = false;
 	bool hasType = false;
 	bool hasSubtype = false;
 	bool hasCategory = false;
+	bool hasTab = false;
 	cur.Skip();
 	if (!cur.Eat('}')) {
 		while (cur.i < cur.s.size()) {
@@ -364,6 +369,7 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 				else if (key == "type") { type = std::move(value); hasType = true; }
 				else if (key == "subtype") { subtype = std::move(value); hasSubtype = true; }
 				else if (key == "category") { category = std::move(value); hasCategory = true; }
+				else if (key == "tab") { tab = std::move(value); hasTab = true; }
 			} else if (!SkipValue(cur, 1)) {
 				return false;
 			}
@@ -382,6 +388,7 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 	Trim(type);
 	Trim(subtype);
 	Trim(category);
+	Trim(tab);
 	if (maker.empty() || maker.size() > kMakerLabelCap) {
 		++skipped;
 		return true;
@@ -399,6 +406,7 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 	if (!usable(type)) hasType = false;
 	if (!usable(subtype)) hasSubtype = false;
 	if (!usable(category)) hasCategory = false;
+	if (!usable(tab)) hasTab = false;
 	// A plugin name is a file name. A path is refused, and that object adds nothing.
 	if (!plugin.empty() && !PlainPlugin(plugin)) {
 		++skipped;
@@ -427,6 +435,10 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 	if (hasCategory) {
 		row.category = std::move(category);
 		row.hasCategory = true;
+	}
+	if (hasTab) {
+		row.tab = std::move(tab);
+		row.hasTab = true;
 	}
 	if (!name.empty() && name.size() <= kMakerNameCap) row.partName = name;
 	bool stored = false;
@@ -502,6 +514,8 @@ inline void OverlayRecord(MakerRecord& dest, const MakerRecord& src, bool existe
 	else if (!existed) dest.subtype.clear();
 	if (src.hasCategory) dest.category = src.category;
 	else if (!existed) dest.category.clear();
+	if (src.hasTab) dest.tab = src.tab;
+	else if (!existed) dest.tab.clear();
 	if (!src.partName.empty()) dest.partName = src.partName;
 	else if (!existed) dest.partName.clear();
 	if (dest.group == dest.maker) dest.group.clear();
@@ -509,6 +523,7 @@ inline void OverlayRecord(MakerRecord& dest, const MakerRecord& src, bool existe
 	dest.hasType = src.hasType || (existed && dest.hasType);
 	dest.hasSubtype = src.hasSubtype || (existed && dest.hasSubtype);
 	dest.hasCategory = src.hasCategory || (existed && dest.hasCategory);
+	dest.hasTab = src.hasTab || (existed && dest.hasTab);
 }
 
 // Fold one document into the table. A form key overlays the same key. A name
@@ -602,6 +617,7 @@ inline std::string WriteMakerText(const MakerTable& table)
 		AppendField(out, comma, "type", row.type, row.hasType);
 		AppendField(out, comma, "subtype", row.subtype, row.hasSubtype);
 		AppendField(out, comma, "category", row.category, row.hasCategory);
+		AppendField(out, comma, "tab", row.tab, row.hasTab);
 		AppendField(out, comma, "group", row.group, row.hasGroup);
 		out += "\n    }";
 	}

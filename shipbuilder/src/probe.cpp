@@ -1214,6 +1214,7 @@ std::string EditorIdOf(RE::TESForm* form, char* via)
 struct IndexResult
 {
 	int cats;
+	int dropped;
 	int parts;
 	int makers;
 	int scanCap;
@@ -1697,10 +1698,29 @@ void AppendCategoryKeywords(RE::BGSListForm* list, std::vector<hsb::IndexCategor
 		if (seen) continue;
 		auto editor = EditorIdOf(form, nullptr);
 		if (editor.empty()) continue;
+		// The list holds every keyword a mod might file a module under, including
+		// station pieces and "Base [Maker]" splits. The menu only tabs the player
+		// categories. A manufacturer split is not a tile; its bracket is the maker.
+		if (!hsb::ShowOnGrid(editor)) {
+			if (result) ++result->dropped;
+			continue;
+		}
+		auto name = hsb::CategoryLabel(editor);
+		if (name.empty()) continue;
+		bool dup = false;
+		for (const auto& have : cats) {
+			if (hsb::EqFold(have.name, name)) {
+				dup = true;
+				break;
+			}
+		}
+		if (dup) {
+			if (result) ++result->dropped;
+			continue;
+		}
 		hsb::IndexCategory cat;
 		cat.formId = id;
-		cat.name = hsb::CategoryLabel(editor);
-		if (cat.name.empty()) continue;
+		cat.name = std::move(name);
 		cat.editorId = std::move(editor);
 		cat.count = 0;
 		cats.push_back(std::move(cat));
@@ -1724,6 +1744,7 @@ void AppendCategoryKeywords(RE::BGSListForm* list, std::vector<hsb::IndexCategor
 bool BuildShipIndex(IndexResult* result)
 {
 	result->cats = 0;
+	result->dropped = 0;
 	result->parts = 0;
 	result->makers = 0;
 	result->scanCap = 0;
@@ -1983,8 +2004,9 @@ bool BuildShipIndex(IndexResult* result)
 		}
 	}
 
-	// A category with no counted recipe still belongs on the grid. Dropping those
-	// left only the tabs the menu happened to step through.
+	// A zero recipe count is not a reason to drop a tile. On this game the
+	// constructible array is empty, so every count stays 0. Station keywords,
+	// not-player keywords and manufacturer splits were already left out.
 	const std::string payload = hsb::FormatIndex(cats, parts);
 	if (payload.empty()) {
 		// A zero count is an empty array, not a filter that rejected every recipe.
@@ -2058,8 +2080,8 @@ void EnsureIndex()
 		}
 		g_indexPending.store(true);
 		char buf[280];
-		snprintf(buf, sizeof(buf), "cats=%d parts=%d makers=%d unknown=%d scanCap=%d partsCap=%d childCap=%d nested=%d bench=%d kw=%d kwId=%d cobj=%d comp=%d fault=%d gbfm=%d",
-			result.cats, result.parts, result.makers, result.unknown, result.scanCap, result.partsCap, result.childCap, result.nested,
+		snprintf(buf, sizeof(buf), "cats=%d dropped=%d parts=%d makers=%d unknown=%d scanCap=%d partsCap=%d childCap=%d nested=%d bench=%d kw=%d kwId=%d cobj=%d comp=%d fault=%d gbfm=%d",
+		result.cats, result.dropped, result.parts, result.makers, result.unknown, result.scanCap, result.partsCap, result.childCap, result.nested,
 			result.benchVia, result.kwCopied, result.kwIds, result.cobjCopied, result.compHits, result.compFault, result.gbfmCopied);
 		Fact("index", buf);
 		LogIndexSample(result);
@@ -2518,6 +2540,48 @@ void FlushMakerUser()
 	Fact("index", "makers user wrote n=" + std::to_string(count));
 }
 
+// Purpose: the shipped and user maker rows, for Find across categories.
+// Inputs: the table already loaded for this visit. Outputs: one line per part
+//    that has a name and a game tab, "name<tab>tab<tab>maker", at most 2048 lines.
+//    A control character is dropped. This does not open a file and does not read
+//    a form. The movie asks once, then filters in memory.
+// Dependencies: g_makerTable under g_makerFileMu.
+std::string MakerCatalog()
+{
+	if (!g_menuOpen.load() || g_makerFileState.load() == 0) return {};
+	std::lock_guard lock(g_makerFileMu);
+	std::string out;
+	out.reserve(64 * 1024);
+	int lines = 0;
+	for (const auto& item : g_makerTable.byForm) {
+		if (lines >= 2048) break;
+		const auto& row = item.second;
+		if (row.partName.empty() || row.tab.empty()) continue;
+		auto clean = [](std::string_view text) {
+			std::string value;
+			value.reserve(text.size());
+			for (unsigned char ch : text) {
+				if (ch < 0x20 || ch == 0x7F) continue;
+				value.push_back(static_cast<char>(ch));
+				if (value.size() >= hsb::kMakerNameCap) break;
+			}
+			return value;
+		};
+		const auto name = clean(row.partName);
+		const auto tab = clean(row.tab);
+		const auto maker = clean(row.maker);
+		if (name.empty() || tab.empty()) continue;
+		if (!out.empty()) out.push_back('\n');
+		out += name;
+		out.push_back('\t');
+		out += tab;
+		out.push_back('\t');
+		out += maker;
+		++lines;
+	}
+	return out;
+}
+
 class MovieCall : public RE::Scaleform::GFx::FunctionHandler
 {
 public:
@@ -2533,6 +2597,12 @@ public:
 				text = params.args[1].GetString();
 			// The part list needs the maker lines back in this call. ready, drive, lines
 			// and files keep the old path, which feeds the movie and does not set a return.
+			if (kind == "catalog") {
+				static std::string heldCatalog;
+				heldCatalog = MakerCatalog();
+				if (params.ret) *params.ret = heldCatalog.c_str();
+				return;
+			}
 			if (kind == "makers") {
 				static std::string held;
 				held = ResolveMakers(text);

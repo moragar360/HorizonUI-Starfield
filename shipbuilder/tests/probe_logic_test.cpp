@@ -1963,7 +1963,7 @@ static void CheckMovie(const fs::path& root)
 		Expect(Has(browser, "private var pending:int = -1;"), "a category jump starts with nothing pending");
 		Expect(Has(FunctionBody(browser, "goCategory"), "this.changeCategory(offset > 0 ? 1 : -1);") &&
 			Has(FunctionBody(browser, "stepPending"), "this.changeCategory(dir);"), "category jumps move one step per event, as LB and RB do");
-		Expect(Has(FunctionBody(browser, "gridKey"), "if(this.discover == null) { this.pick(int(keys[this.gridFocus])); }"),
+		Expect(Has(FunctionBody(browser, "gridKey"), "if(this.discover == null && this.gridFocus < tiles.length) { this.pickName(String(tiles[this.gridFocus].name)); }"),
 			"the category grid takes no pick while it is still reading the ring");
 		Expect(Has(learn, "row.stats[sid] = pct ? Number(s.fValue) * 100 : Number(s.fValue);") &&
 			Has(FunctionBody(browser, "unitOf"), "return param1 != this.statId && this.statPct[param1] === true ? \"%\" : \"\";"),
@@ -2061,7 +2061,7 @@ static void CheckMovie(const fs::path& root)
 		Expect(InOrder(readOnly, {"if(param1)", "else", "this.rebuild();", "this.refeed();", "this.ensureVisible(this.selId);", "this.invalidate();"}),
 			"leaving Flight Check rebuilds the grouped rows and feeds the hidden list again");
 		Expect(Has(FunctionBody(browser, "paint", "internal"), "if(!this.readOnly) { y = this.paintStrip(w,pad,y); }") &&
-				Has(FunctionBody(browser, "paintStripTop"), "if(!this.upgrade && live) { this.hit(param2,y,title.width + 6,k.u(32),\"grid\"); }") &&
+				Has(FunctionBody(browser, "paintStripTop"), "if(!this.upgrade && live) { this.hit(titleX,y,title.width + 6,k.u(32),\"grid\"); }") &&
 				Has(FunctionBody(browser, "findBox"), "if(live) { this.hit(param1,param2,param3,param4,\"find\"); }"),
 			"the read-only list offers no pills, sort, columns, category steps or Find");
 	}
@@ -2408,9 +2408,11 @@ static void CheckV6Keys(const fs::path& root)
 
 	// Bug 4: a Find with no match names the category it looked in.
 	Expect(Has(FunctionBody(browser, "findMissText", "internal"), "return \"No matches for \\u201C\" + shown + \"\\u201D in \" + cat;") &&
-			InOrder(FunctionBody(browser, "paintList"), {"var findMiss:Boolean = this.rows.length > 0 && this.findText.length > 0;", "this.findMissText()",
+			Has(FunctionBody(browser, "findMissText", "internal"), "return \"No matches for \\u201C\" + shown + \"\\u201D in any category\";") &&
+			InOrder(FunctionBody(browser, "paintList"), {"var searching:Boolean = this.findShown.length > 0 && this.catalog != null && this.catalog.length > 0;",
+					   "this.findMissText()", "Searched every category in the maker list",
 					   "Find looks in this category only \\u00B7 "}),
-		"an empty Find result says it looked in this category only and how to reach the others");
+		"an empty Find result says it searched every category, and falls back to this category when the maker list has no names");
 
 }
 
@@ -2860,7 +2862,7 @@ static void CheckV7Makers(const fs::path& root)
 			Has(plugin, "offsetof(RE::BGSGenericBaseForm, formEditorID) == 0xF0") &&
 			Has(CppBody(plugin, "RecipeCopy CopyConstructibleForms"), "__finally") &&
 			Has(CppBody(plugin, "RecipeCopy CopyConstructibleForms"), "slot.lock.UnlockRead()") &&
-			Has(plugin, "cats=%d parts=%d makers=%d unknown=%d scanCap=%d partsCap=%d childCap=%d nested=%d") &&
+			Has(plugin, "cats=%d dropped=%d parts=%d makers=%d unknown=%d scanCap=%d partsCap=%d childCap=%d nested=%d") &&
 			!Has(CppBody(plugin, "std::string EditorIdOf"), "0xE8") &&
 			Has(plugin, "sample kw=%d kwVia=%c part=%d partVia=%c maker=%s") &&
 			Has(plugin, "if (!g_probeDebug.load()) return;") &&
@@ -2886,7 +2888,9 @@ static void CheckV7Makers(const fs::path& root)
 			Has(plugin, "BGSKeywordForm::VTABLE[0].address()") &&
 			!Has(makers, "0x002C2E94") && !Has(plugin, "compdump") &&
 			Has(plugin, "AppendCategoryKeywords") && Has(plugin, "hsb::kRecipeListFormId") &&
-			Has(plugin, "FormType::kFLST") && !Has(plugin, "if (cat.count > 0)"),
+			Has(plugin, "ShowOnGrid") &&
+			Has(plugin, "FormType::kFLST") && !Has(plugin, "if (cat.count > 0)") &&
+			InOrder(plugin, {"if (kind == \"catalog\")", "heldCatalog = MakerCatalog();", "if (params.ret) *params.ret = heldCatalog.c_str();"}),
 		"a map miss returns nothing, and the keyword read still runs after the file has loaded");
 	Expect(InOrder(CppBody(plugin, "void EnsureMakerFiles"), {"makers.json", "makers_user.json", "OverlayRecord"}) &&
 			Has(CppBody(plugin, "void EnsureMakerFiles"), "g_makerFileState.store(1)") &&
@@ -3098,18 +3102,21 @@ static void CheckV7Categories(const fs::path& root)
 		"a carousel tile puts the icon left of the label in one row; the current one is teal");
 	const std::string top = FunctionBody(browser, "paintStripTop");
 	Expect(InOrder(top, {"this.catTile(param2 + t * (tileW + TILE_GAP),y,tileW,tileH,String(names[t]),t == 1,live && t != 1,\"tab\",t - 1);",
-				   "this.hit(param2 - 4,y - 2,14 + qT.width + 8,navH + 4,\"tab\",-1);", "k.icon(g,\"grid4\",gx + 3,y + 3,gb - 6,capInk,1);",
-				   "this.hit(gx - 3,y - 2,gb + 6,navH + 4,\"grid\");", "this.hit(tx - 4,y - 2,tT.width + 14 + 8,navH + 4,\"tab\",1);",
-				   "k.put(cl,this.catLabel());", "this.paintDots("}),
-		"carousel side tiles and the Q/T keys step categories; a grid button; Category X of N and dots");
+				   "this.hit(param2 - 4,y - 2,14 + qT.width + 8,navH + 4,\"tab\",-1);",
+				   "this.hit(tx - 4,y - 2,tT.width + 14 + 8,navH + 4,\"tab\",1);",
+				   "k.put(cl,this.catLabel());", "this.paintDots(",
+				   "k.button(this,param2,y + (k.u(32) - k.u(28)) / 2,\"All categories\",\"accentOutline\",\"grid\",null,k.u(28));",
+				   "k.hline(g,param2,lineY,param1 - param2 * 2,HsbKit.EDGE,1);"}) &&
+			!Has(top, "grid4"),
+		"carousel side tiles and the Q/T keys step categories; All categories is a labeled button; a line sits under Find");
 	Expect(Has(FunctionBody(browser, "catLabel", "internal"), "return \"Category \" + Math.min(at,this.catTotal) + \" of \" + this.catTotal;"),
 		"the label reads Category X of N once the ring was read");
 	const std::string grid = FunctionBody(browser, "paintGridTop");
-	Expect(InOrder(grid, {"k.put(title,\"ALL CATEGORIES\");", "this.hit(gx - 3,y,gb + 6,headH,\"grid\");", "var tiles:Array = this.gridTiles();",
+	Expect(InOrder(grid, {"k.put(title,\"ALL CATEGORIES\");", "k.button(this,param1 - param2 - allW,y + (headH - k.u(28)) / 2,\"Close\",\"accentOutline\",\"grid\",null,k.u(28));", "var tiles:Array = this.gridTiles();",
 				   "var tileW:Number = (param1 - param2 * 2 - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS;", "k.fill(g,tx,ty,tileW,tileH,8,CAT_TEAL,TEAL_FILL_ALPHA);",
-				   "var slot:Object = this.gridSlot(n);", "if(!empty) { this.hit(tx,ty,tileW,tileH,\"cat\",int(cat.index)); }"}) &&
+				   "var slot:Object = this.gridSlot(n);", "if(!empty) { this.hit(tx,ty,tileW,tileH,\"cat\",String(cat.name)); }"}) &&
 			!Has(grid, "k.text(") && !Has(grid, "this.findBox") && !Has(grid, "\"maker\""),
-		"the overlay reuses its tile labels; a tile opens its category");
+		"the overlay reuses its tile labels; a tile opens its category by name");
 	Expect(Has(FunctionBody(browser, "gridTiles", "internal"), "while(i < keys.length)") &&
 			!Has(FunctionBody(browser, "gridTiles", "internal"), "GRID_TILES_MAX") &&
 			!Has(FunctionBody(browser, "gridTiles", "internal"), "baseCategory(name)"),
@@ -3122,7 +3129,7 @@ static void CheckV7Categories(const fs::path& root)
 		"category tiles are created once and parked before the wipe, so a repaint does not allocate them again");
 	Expect(InOrder(FunctionBody(browser, "menuIndex"), {"if(this.catTotal <= 0) { return -1; }", "if(param1 >= 0 && param1 < this.catTotal) { return param1; }",
 				   "return (param1 % this.catTotal + this.catTotal) % this.catTotal;"}) &&
-			Has(FunctionBody(browser, "keepMenuCat"), "namesAgree(String(have.name), param2)") &&
+			Has(FunctionBody(browser, "keepMenuCat"), "this.tabsMatch(String(have.name), param2)") &&
 			Has(FunctionBody(browser, "keepMenuCat"), "if(at >= 0) { have.game = at; }") &&
 			Has(FunctionBody(browser, "keepMenuCat"), "if(param1 >= 0 && param1 < this.catTotal) { fresh.game = param1; }") &&
 			!Has(FunctionBody(browser, "keepMenuCat"), "String(have.name) == param2") &&
@@ -3138,8 +3145,12 @@ static void CheckV7Categories(const fs::path& root)
 			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"missiles\" || key == \"missile\") { return \"Missile\"; }") &&
 			Has(FunctionBody(browser, "assignMakers"), "if(sub.length == 0 && String(r.partType) == \"Weapon\") { sub = this.subtypeFromTab(); }"),
 		"Ballistic, Energy, Electromagnetic, Particle and Missiles are weapons, and Fuel Tanks (Booster) and Reactors (Supplemental) keep their base type");
-	Expect(InOrder(FunctionBody(browser, "pick"), {"this.grid = false;", "this.afterFilter();"}),
-		"picking a tile closes the overlay and rebuilds the parts list");
+	Expect(InOrder(FunctionBody(browser, "pickName"), {"this.grid = false;", "this.jumpTab = param1;", "this.changeCategory(1);", "this.afterFilter();"}) &&
+			Has(FunctionBody(browser, "keepMenuCat"), "if(!this.keepAsTile(param2)) { return; }") &&
+			Has(FunctionBody(browser, "scheduleFind"), "this.findWait = now == 0 ? 1 : now;") &&
+			Has(FunctionBody(browser, "refeed"), "if(this.findShown.length > 0) { return; }") &&
+			Has(FunctionBody(browser, "askCatalog"), "fn.call(code, \"catalog\", \"\");"),
+		"picking a tile closes the overlay and walks to that name; Find waits, then searches the catalog without feeding those rows to the game");
 	const std::string keys = FunctionBody(browser, "gridKey");
 	Expect(Has(keys, "if(param1 == \"left\" || param1 == \"tabprev\") { step = -1; }") && Has(keys, "else if(param1 == \"up\") { step = -GRID_COLS; }"),
 		"overlay focus moves with arrows and Q/T, up and down by a row");
@@ -3197,6 +3208,18 @@ static void CheckIndex()
 	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Weapon_Typ_Particle") == "Particle", "a particle weapon class is Particle");
 	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Weapon_Typ_Missile") == "Missiles", "a missile weapon class is Missiles");
 	Expect(hsb::CategoryLabel("Category_ShipMod_Gear") == "Landing Gear", "Gear is Landing Gear");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Hab_Typ_Shell") == "Habs (Shells)", "a hab shell subtype uses the menu plural");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Thruster") == "Thrusters", "Thruster is Thrusters");
+	Expect(hsb::ShowOnGrid("Category_ShipMod_Bay") && hsb::ShowOnGrid("Category_ShipMod_Hab") && hsb::ShowOnGrid("SBC_Category_ShipMod_FuelTank_Typ_Booster"),
+		"a ship-module keyword, including a subtype, stays on the grid");
+	Expect(!hsb::ShowOnGrid("SBC_Category_ShipMod_Bay_Mfr_Antares") && !hsb::ShowOnGrid("SBC_Category_ShipMod_Hab_Mfr_Deimos"),
+		"a Base [Maker] keyword is not its own tile");
+	Expect(!hsb::ShowOnGrid("Category_ShipMod_NoPlayer") && !hsb::ShowOnGrid("Category_ShipMod_NonModular"),
+		"not-player and non-modular keywords are not tiles");
+	Expect(!hsb::ShowOnGrid("Category_StnMod_Hab") && !hsb::ShowOnGrid("Category_StnMod_Docker") && !hsb::ShowOnGrid("Category_StnMod_Pipe") &&
+			!hsb::ShowOnGrid("Category_StnMod_Sign") && !hsb::ShowOnGrid("Category_StnMod_Struct") && !hsb::ShowOnGrid("Category_StnMod_Truss") &&
+			!hsb::ShowOnGrid("Category_StnMod_Wall") && !hsb::ShowOnGrid("Category_StnMod_Outpost"),
+		"station and outpost keywords are not ship-builder tiles");
 	Expect(hsb::kIndexCatCap >= 512 && hsb::kRecipeListFormId == 0x002C2E94u, "the category cap holds a mod list and the recipe list has its published id");
 	hsb::IndexCategory cat;
 	cat.formId = 0x29C470;

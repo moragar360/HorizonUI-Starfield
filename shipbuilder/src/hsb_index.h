@@ -110,6 +110,7 @@ inline constexpr TypeName kTypes[] = {
 	{ "Shield", "Shields" },
 	{ "Shields", "Shields" },
 	{ "Structure", "Structural" },
+	{ "Thruster", "Thrusters" },
 	{ "Weapon", "Weapons" },
 	{ "Weapons", "Weapons" },
 };
@@ -262,6 +263,8 @@ inline std::string CategoryLabel(std::string_view editor)
 		const auto weapon = EqFold(typeTok, "Weapon") ? WeaponClassLabel(subTok) : std::string();
 		if (!weapon.empty()) return maker.empty() ? weapon : weapon + " [" + maker + "]";
 		auto name = TypeDisplay(typeTok);
+		// The menu and Ship Builder Categories both name Typ_Shell as "Habs (Shells)".
+		if (EqFold(subTok, "Shell")) subTok = "Shells";
 		if (!subTok.empty() && weapon.empty()) name += " (" + SplitCapitals(subTok) + ")";
 		if (!maker.empty()) {
 			if (name.empty()) return maker;
@@ -294,6 +297,41 @@ inline std::string CategoryLabel(std::string_view editor)
 			return TypeDisplay(tokens[tokens.size() - 2]) + " [" + maker + "]";
 	}
 	return TypeDisplay(tokens.back());
+}
+
+// Purpose: whether one recipe-list keyword is a tile in the category grid.
+// The ship builder menu does not tab every keyword on ShipModuleRecipeCategories.
+// A module is filed under the first recipe-filter keyword (Ship Builder Categories
+// HOWTO). The menu's own carousel, read by stepping ChangeModuleCategory once
+// around, stopped at 28 names and never showed a station piece, "Not Player
+// Facing", "Non Modular", or a "Base [Maker]" split. The unfiltered read of the
+// same list logged cats=336 and the grid drew 338, because those keywords are
+// on the list so another mod can use them. This build's constructible array is
+// empty, so a recipe count cannot be the filter. The rule is the menu's:
+// a ship-module keyword, not a station or outpost keyword, not a not-player
+// or non-modular keyword, and not a manufacturer split. A "Base [Maker]" label
+// is the maker, and the base keyword is the tile. Duplicate labels collapse
+// in the caller.
+// Inputs: a keyword editor id. Outputs: true when the grid should show it.
+// Dependencies: CategoryLabel. Does not read a form.
+inline bool ShowOnGrid(std::string_view editor)
+{
+	if (editor.empty()) return false;
+	if (editor.find("StnMod_") != std::string_view::npos) return false;
+	if (editor.find("NoPlayer") != std::string_view::npos) return false;
+	if (editor.find("NonModular") != std::string_view::npos) return false;
+	if (editor.find("Outpost") != std::string_view::npos) return false;
+	if (editor.find("Vehicle") != std::string_view::npos) return false;
+	if (editor.find("_Mfr_") != std::string_view::npos) return false;
+	const auto name = CategoryLabel(editor);
+	if (name.empty() || name.find(" [") != std::string::npos) return false;
+	if (EqFold(name, "Pipe") || EqFold(name, "Sign") || EqFold(name, "Struct") || EqFold(name, "Truss") ||
+		EqFold(name, "Wall") || EqFold(name, "Outpost") || EqFold(name, "Vehicle"))
+		return false;
+	if (name.size() >= 11 && EqFold(name.substr(0, 11), "Not Player ")) return false;
+	if (name.size() >= 12 && EqFold(name.substr(0, 12), "Non Modular ")) return false;
+	if (name.size() >= 8 && EqFold(name.substr(0, 8), "Station ")) return false;
+	return true;
 }
 
 inline std::string SanitizeIndex(std::string_view text)
