@@ -1564,23 +1564,22 @@ package
       private var hzsCmkC:int = -1;
       private var hzsTk:Number = 1;         // 0.42.0.4: scale of the panel being drawn (HZS_SCALE x hzsF); hzsFs keeps text >= 13 px after it
       private var hzsTextA:Number = 1;      // cached TextOpacity multiplier, 0.20 to 1. Written when style settings are parsed. hzsT only multiplies it.
-      // Scanner aim. The game's scan pick, and the activate prompt that follows it, use a world-space radius around
-      // the ref bounds. On a person that volume is the whole body, so at close range the prompt stays up across a
-      // wide angle while the crosshair is on empty space. The center card (world tag, scanned flora/fauna, person
-      // strip) stays up only while the crosshair is inside a small fixed angle of the aim point. hzsAim is that
-      // decision. It is written only from HUDRolloverData / HUDRolloverActivationData and from a pick that already
-      // carries a screen position. The frame tick only reads it.
+      // Scanner aim. The activate prompt stays true across a person's bounds, so it does not decide the card.
+      // hzsAim is on while the crosshair is inside the fixed angle of the hover point or, for a person, inside
+      // the vertical span from that root up to head height. The span keeps the same horizontal angle. It does
+      // not grow with the body. hzsAim is written from the hover position event, from an activate-flag change
+      // (a retest of the stored point), and from a pick (the pick's own screen position when it has one,
+      // otherwise the stored point). The frame tick only reads it.
       private var hzsAim:Boolean = true;
       private var hzsRollHave:Boolean = false;
       private var hzsRollShow:Boolean = false;
       private var hzsRollX:Number = 0;
       private var hzsRollY:Number = 0;
       private static const HZS_AIM_FRAC:Number = 0.08;   // about 7 degrees at the game's 85 degree FOV, the same at every distance
-      // Meters from an actor's root (feet) to the upper chest. The hover reticle on a person is that root.
-      // The lift moves the test point. It is not added to HZS_AIM_FRAC, so a large body does not widen the cone.
-      private static const HZS_AIM_BODY:Number = 1.4;
-      private static const HZS_AIM_VFOV:Number = 0.951;  // vertical FOV, radians, at 85 degree horizontal and 16:9
-      private static const HZS_AIM_LIFT_CAP:Number = 1;  // the lift cannot move the point by more than one screen height
+      private static const HZS_AIM_TAN_HH:Number = 0.916331177; // tan(85 deg / 2). Vertical FOV comes from this and the stage aspect.
+      private static const HZS_AIM_CHEST:Number = 1.4;   // meters, actor root to upper chest
+      private static const HZS_AIM_HEAD:Number = 1.7;    // meters, actor root to head
+      private static const HZS_AIM_LIFT_NEAR:Number = 1; // the lift is capped at the head's projection at this distance (meters)
 
       // ---------------------------------------------------------------- start
       private function hzsInit() : void
@@ -1711,43 +1710,70 @@ package
          var limY:Number = frac ? HZS_AIM_FRAC : sh * HZS_AIM_FRAC;
          return Math.abs(sx - cx) <= limX && Math.abs(sy - cy) <= limY;
       }
-      // Purpose: screen Y of an actor's upper chest when the stored point is the ref root.
-      // A plant, a crate, or any other pick keeps the game's own point, which is already the aim point.
-      // Inputs: stored screen Y, CurrentPickRefType, hzsFD.iScanDistance (meters, already on the freq payload).
-      // Outputs: a screen Y. The shift is atan(body / distance) / vertical FOV, and it cannot exceed one screen.
-      // Runs only from hzsAimApply (a rollover, an activate-flag edge, or a pick), never from the frame tick.
-      // Author: Moragar. Last modified: 2026-12-05.
-      private function hzsAimBodyY(sy:Number) : Number
+      // Purpose: perspective screen shift of a point `meters` above the actor root.
+      // Offset = 0.5 * tan(angle) / tan(vfov/2). vfov comes from an 85 degree horizontal FOV and the stage aspect.
+      // The shift is capped at the head's own projection at 1 m, so a chest at 1 m is not clipped and a nearer
+      // body cannot grow past that. Inputs: height and distance in meters, fraction-or-pixel, stage size.
+      // Outputs: a shift in the same units as the stored point. Up is subtracted by the caller.
+      // Runs only from hzsAimBody. Author: Moragar. Last modified: 2026-12-05.
+      private function hzsAimLift(meters:Number, dist:Number, frac:Boolean, sw:Number, sh:Number) : Number
       {
-         if(uint(this.CurrentPickRefType) != this.PICK_TYPE_NPC) { return sy; }
+         var aspect:Number = sw / sh;
+         if(!(aspect > 0.2)) { aspect = 16.0 / 9.0; }
+         var tanHalfV:Number = HZS_AIM_TAN_HH / aspect;
+         if(!(tanHalfV > 0) || !(dist > 0)) { return 0; }
+         var ang:Number = Math.atan(meters / dist);
+         var shift:Number = 0.5 * Math.tan(ang) / tanHalfV;
+         var capAng:Number = Math.atan(HZS_AIM_HEAD / HZS_AIM_LIFT_NEAR);
+         var cap:Number = 0.5 * Math.tan(capAng) / tanHalfV;
+         if(shift > cap) { shift = cap; }
+         if(!(shift > 0)) { return 0; }
+         if(frac) { return shift; }
+         return shift * sh;
+      }
+      // Purpose: true when the crosshair is on a person, from the feet to the head, inside the same horizontal angle.
+      // The stored point is the root. The head is that point lifted by the perspective shift of 1.7 m. The chest
+      // (1.4 m) sits in the span, so both count. X stays the 0.08 box. Each end keeps the same 0.08 vertical margin.
+      // A lifted sample of exactly (0, 0) is the empty-position sentinel, not a hit. A plant or a crate returns false
+      // and keeps the game's own point. Inputs: stored screen point, pick type, scan distance already on hzsFD.
+      // Outputs: aimed or not. Runs only from hzsAimApply. Author: Moragar. Last modified: 2026-12-05.
+      private function hzsAimBody(sx:Number, sy:Number) : Boolean
+      {
+         if(uint(this.CurrentPickRefType) != this.PICK_TYPE_NPC) { return false; }
          var dist:Number = NaN;
          try { if(this.hzsFD != null) { dist = Number(this.hzsFD.iScanDistance); } } catch(eDist:Error) { dist = NaN; }
-         if(!(dist >= 0.5)) { return sy; }
-         var ang:Number = Math.atan(HZS_AIM_BODY / dist);
-         var shift:Number = ang / HZS_AIM_VFOV;
-         if(shift > HZS_AIM_LIFT_CAP) { shift = HZS_AIM_LIFT_CAP; }
-         if(!(shift > 0)) { return sy; }
-         var frac:Boolean = Math.abs(this.hzsRollX) <= 1.5 && Math.abs(sy) <= 1.5;
-         if(frac) { return sy - shift; }
+         if(!(dist >= 0.5)) { return false; }
+         var frac:Boolean = Math.abs(sx) <= 1.5 && Math.abs(sy) <= 1.5;
+         var sw:Number = 1920;
          var sh:Number = 1080;
-         try { if(this.stage != null && this.stage.stageHeight > 0) { sh = this.stage.stageHeight; } } catch(eSt2:Error) { }
-         return sy - shift * sh;
+         try { if(this.stage != null) { sw = this.stage.stageWidth; sh = this.stage.stageHeight; } } catch(eStB:Error) { }
+         if(!(sw > 0)) { sw = 1920; }
+         if(!(sh > 0)) { sh = 1080; }
+         var lift:Number = this.hzsAimLift(HZS_AIM_HEAD,dist,frac,sw,sh);
+         if(!(lift > 0)) { return false; }
+         var headY:Number = sy - lift;
+         if(sx == 0 && headY == 0) { return false; }
+         var chest:Number = this.hzsAimLift(HZS_AIM_CHEST,dist,frac,sw,sh);
+         if(sx == 0 && sy - chest == 0) { return false; }
+         var cx:Number = frac ? 0.5 : sw * 0.5;
+         var cy:Number = frac ? 0.5 : sh * 0.5;
+         var limX:Number = frac ? HZS_AIM_FRAC : sw * HZS_AIM_FRAC;
+         var limY:Number = frac ? HZS_AIM_FRAC : sh * HZS_AIM_FRAC;
+         if(Math.abs(sx - cx) > limX) { return false; }
+         if(cy > sy + limY) { return false; }
+         if(cy < headY - limY) { return false; }
+         return true;
       }
-      // Purpose: keep the center card only while the crosshair is inside the fixed angle of the aim point.
-      // The game's screen point is tested first (the hover reticle). If that point is an actor's root and it
-      // misses, the same angle is tried at torso height. The activate flag cannot force the card on, and the
-      // angle is never grown to cover a bounding box. No sample yet leaves the previous decision.
+      // Purpose: keep the center card only while the crosshair is on the aim point, or on a person's root-to-head span.
+      // The game's screen point is tested first. The activate flag cannot force the card on. The horizontal angle
+      // is never grown to cover a bounding box. No sample yet leaves the previous decision.
       // Inputs: the stored screen point, the pick type, and the scan distance. Outputs: hzsAim, and one redraw
-      // when that flag changes. Dependencies: hzsAimNear, hzsAimBodyY. Author: Moragar. Last modified: 2026-12-05.
+      // when that flag changes. Dependencies: hzsAimNear, hzsAimBody. Author: Moragar. Last modified: 2026-12-05.
       private function hzsAimApply() : void
       {
          if(!this.hzsRollHave) { return; }
          var on:Boolean = this.hzsAimNear(this.hzsRollX,this.hzsRollY);
-         if(!on)
-         {
-            var by:Number = this.hzsAimBodyY(this.hzsRollY);
-            if(by != this.hzsRollY) { on = this.hzsAimNear(this.hzsRollX,by); }
-         }
+         if(!on) { on = this.hzsAimBody(this.hzsRollX,this.hzsRollY); }
          if(on == this.hzsAim) { return; }
          this.hzsAim = on;
          this.hzsRetSig = null;
@@ -1774,7 +1800,7 @@ package
             this.hzsDirty = true;
             this.hzsAimFromPick(c);
             // A person pick has no screen point of its own. Retest the hover point we already have, so the
-            // torso lift follows the pick type. Same call the rollover event makes. Not a frame tick.
+            // root-to-head span follows the pick type. Same call the rollover event makes. Not a frame tick.
             if(this.hzsRollHave) { this.hzsAimApply(); }
             // v0.40.3: drawn at once only when the pick itself changes (form, handle, type, bounty); progress updates of the
             // same pick (bioscan %) are drawn by the regular tick
