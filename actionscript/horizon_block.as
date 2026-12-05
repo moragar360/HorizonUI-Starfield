@@ -3642,8 +3642,9 @@
          else { this.hzQSync(); }
       }
       // The first tracked quest (aQuests.bActive) is still the one the card shows. A ready, non-empty
-      // list with nothing tracked drops a leftover title. A null payload, a missing or empty list,
-      // or a provider that is not ready leaves the current title, the same as before this clear existed.
+      // list with nothing tracked drops a leftover title, unless a mission-start update has named one:
+      // that started quest stays on the card. A null payload, a missing or empty list, or a provider
+      // that is not ready leaves the current title.
       private function hzOnQuestData(e:FromClientDataEvent) : *
       {
          if(e != null && e.data) { this.hzGotQ = true; }
@@ -3669,8 +3670,18 @@
                }
             }
          }
-         if(name.length > 0) { this.hzSetQuestTitle(name); }
-         else if(!anyActive && this.hzQListReady(e,qs) && this.hzQName != null && String(this.hzQName).length > 0) { this.hzSetQuestTitle(""); }
+         if(name.length > 0)
+         {
+            this.hzQTracked = true;
+            this.hzSetQuestTitle(name);
+         }
+         else if(!anyActive && this.hzQListReady(e,qs))
+         {
+            this.hzQTracked = false;
+            var started:String = this.hzQStart != null ? this.hzQStart : "";
+            if(started.length > 0) { this.hzSetQuestTitle(started); }
+            else if(this.hzQName != null && String(this.hzQName).length > 0) { this.hzSetQuestTitle(""); }
+         }
       }
 
       // Purpose: allow the "nothing tracked" clear only for a real quest list.
@@ -3699,7 +3710,9 @@
             // Selected quest only: uQuestID or uDisplayedQuestID when both sides have an id, otherwise the name.
             // A name-only update still matches after an id is stored. Prose is not a step.
             // An update for another quest is buffered by name so a later title can use it, and it is not drawn.
+            // A mission start, or an update the game marks active, can set the title first so its steps match.
             if(this.hz27QIsProse(q)) { continue; }
+            this.hz27QNoteStart(q);
             if(this.hz27QIsSelected(q) && this.hz27QCarriesSteps(q))
             {
                try { this.hz27QSetObjs(q); } catch(errO:Error) { this.hz27QObjs = []; }
@@ -4235,6 +4248,8 @@
          this.hzTgItems = null;
          this.hzTgPressLive = false;
          try { this.hz27QCache.length = 0; this.hz27QBuf.length = 0; this.hz27QClearSteps(); } catch(eC:Error) { }
+         this.hzQStart = "";
+         this.hzQTracked = false;
          this.hzQName = "";
          this.hzQObjStr = "";
          if(this.hzQTitle) { this.hzQTitle.text = "ACTIVE OBJECTIVE"; }
@@ -15753,6 +15768,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzCQ19O:TextField;
       private var hzCQ19D:TextField;
       private var hzQName:String = "";
+      private var hzQStart:String = "";   // most recent QUEST_ADDED name, used when QuestData has nothing tracked
+      private var hzQTracked:Boolean = false;   // QuestData.bActive, or a QuestUpdate the game marks active
       private var hzQObjStr:String = "";
       private var hzQDistStr:String = "";
       // ---- 0.43.3.0 quest log: width, max height, text wrap (questlog mockup) ----
@@ -17222,18 +17239,21 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       // alpha-only hide (visible / input untouched); re-applied every frame because vanilla timelines reset clips.
       // Purpose: alpha-hide one vanilla prompt clip and remember it for the off-edge restore.
-      // real = false (prompt art: header, name, button glyphs): a mid-rollOn alpha of 0 is stored as shown,
-      // because that timeline does not replay when Hover comes back. real = true (a panel the game shows
-      // and hides itself: item card, container list, value line): store the live visible flag, and store
-      // alpha only while it is still the game's (not the 0 this function writes). A later target that
-      // changes visible is recorded on the next hide edge. Inputs: the clip, and whether the game owns it.
-      // Outputs: alpha 0 on the clip, one snapshot. Dependencies: hzTgSnap, hz38SnapGame.
-      // Author: Moragar. Last modified: 2026-12-05.
+      // The name row (Header_mc) is the one clip whose mid-rollOn alpha of 0 is stored as shown,
+      // because that timeline does not replay when Hover comes back. Every other clip, including a
+      // button plate, a rarity bar, a second name string, and an unused key box, stores the live
+      // visible flag and the live alpha. Forcing those to shown drew a white name bar, a second
+      // copy of the first word, a plate behind TALK/TRADE, and an empty box under TRADE.
+      // real = true (item card, container list, value line) uses the same live snapshot.
+      // A later target that changes visible is recorded on the next hide edge.
+      // Inputs: the clip, and whether the game owns the panel. Outputs: alpha 0 on the clip, one snapshot.
+      // Dependencies: hzTgSnap, hz38SnapGame, hz38NameRow. Author: Moragar. Last modified: 2026-12-05.
       private function hzT19HideA(d:DisplayObject, real:Boolean = false) : void
       {
          if(!d) { return; }
-         if(real) { this.hz38SnapGame(d); }
-         else { this.hzTgSnap(d, true); }
+         var nameRow:Boolean = !real && this.hz38NameRow(d);
+         if(nameRow) { this.hzTgSnap(d, true); }
+         else { this.hz38SnapGame(d); }
          if(this.hzT19HcRec) { this.hzT19HcD[this.hzT19HcDN] = d; this.hzT19HcP[this.hzT19HcDN] = d.parent; this.hzT19HcDN++; }   // perf round 2 Fix 5
          var ix:Array = this.hzTgHidA;
          if(ix.length == this.hzTgHidden.length)   // H1: native indexOf over the alpha entries' objects (same first match)
@@ -17244,10 +17264,19 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             for each(var o:Object in this.hzTgHidden) { if(o.d == d && o.a != undefined) { if(d.alpha != 0) { d.alpha = 0; } return; } }
          }
-         var ra:Number = (!real && d.alpha < 0.05) ? 1 : d.alpha;
+         var ra:Number = (nameRow && d.alpha < 0.05) ? 1 : d.alpha;
          this.hzTgHidden.push({"d":d,"v":d.visible,"a":ra});
          if(ix.length == this.hzTgHidden.length - 1) { ix.push(d); }
          d.alpha = 0;
+      }
+
+      // Purpose: the vanilla name row is Header_mc. Its AnimIn can still be at alpha 0 on the first hide.
+      // A rarity plate, a button back, or a second text field is not this clip.
+      // Inputs: the clip. Outputs: true only for Header_mc. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-05.
+      private function hz38NameRow(d:DisplayObject) : Boolean
+      {
+         return d != null && d.name == "Header_mc";
       }
 
       // vanilla targeting ring: HUDRolloverWidget.Reticle_mc + the two leader-line Shapes RolloverReticle adds at index 0
@@ -19819,20 +19848,19 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
 
       // Purpose: Hover + Container off, on that setting edge only. Restore every snapshotted vanilla
-      // prompt property (alpha, visible, and scale) and hide Horizon's card. HideA of art that was still at
-      // alpha 0 (holder rollOn / Header AnimIn) restores 1 so the name, panel and TALK/TRADE row
-      // come back; unused key boxes keep their snapshotted visible=false. Does not hard-code
-      // holder/activation to 1. Then force-shows the live ObjectRing clips (circle + leader)
-      // because orig can point at Shape children that RolloverReticle already replaced, and brings
-      // back a live background / box the timeline replaced after the snapshot (hz38StockLive).
-      // The per-frame hide walk does not run.
-      // Inputs: none. Outputs: vanilla prompt shown (leader line plus name, box, and button row); Horizon card off.
-      // Dependencies: hzT19Off, hzTgRestore, hzTgSnap, hzT19GiveRing, hz38StockLive. Author: Moragar. Last modified: 2026-12-04.
+      // prompt property (alpha, visible, and scale) and hide Horizon's card. The name row (Header_mc)
+      // that was still at alpha 0 (Header AnimIn) restores shown. Every other clip restores the alpha
+      // and visible the game had, so a rarity plate, a second name string, a button plate, and an
+      // unused key box stay as vanilla left them. Does not hard-code holder/activation to 1.
+      // Then force-shows the live ObjectRing clips (circle + leader) because orig can point at Shape
+      // children that RolloverReticle already replaced. The per-frame hide walk does not run.
+      // Inputs: none. Outputs: vanilla prompt (name plus TALK/TRADE, and the item, container, or door
+      // panel the game was showing); Horizon card off.
+      // Dependencies: hzT19Off, hzTgRestore, hzT19GiveRing. Author: Moragar. Last modified: 2026-12-05.
       private function hz38GiveBackVanilla() : void
       {
          this.hzT19Off();
          this.hzT19GiveRing();
-         this.hz38StockLive();
          this.hzT19HcValid = false;
          this.hzT19HcDue = true;
          this.hz38VanShown = true;
@@ -19874,46 +19902,16 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzTgOrigD.push(d);
          this.hzTgOrig.push({"d":d,"v":liveV,"a":liveA,"sx":sx,"sy":sy});
       }
-      // Purpose: on the ShowTarget-off edge only, show a live activation child the snapshot missed.
-      // RolloverActivation recreates the name panel and its box while Horizon owns the prompt, so the
-      // snapshot can point at a dead clip and the new box stays at alpha 0 or scale 0 (leader line only)
-      // until a reload. A prompt child still at alpha 0, or collapsed on both axes, is the shown state.
-      // A clip at alpha 1 and visible false (an unused key box restore already put back) is left alone.
-      // The item card, the container list, and the value line are the game's: this pass does not show
-      // them and does not walk into them, so an NPC does not gain the unbound $NAME / $STAT / $DMG panel.
-      // Two levels, this edge only. Not the frame tick.
-      // Inputs: HUDRolloverWidget. Outputs: alpha, visible, and scale on the prompt children only.
-      // Dependencies: hz38GameOwns. Author: Moragar. Last modified: 2026-12-05.
+      // Purpose: kept so an older call site still resolves. It does not walk or write.
+      // Forcing every faded activation child to alpha 1 showed the header's rarity plate (a white
+      // name bar), a second name string the plate was holding at alpha 0, a plate behind TALK/TRADE,
+      // and an empty outlined box. The snapshot already restores Header_mc and the live buttons.
+      // Inputs: none. Outputs: none. Dependencies: none. Author: Moragar. Last modified: 2026-12-05.
       private function hz38StockLive() : void
       {
-         var rw:Object = null;
-         try { rw = this.RolloverWidget_mc; } catch(e0:Error) { rw = null; }
-         if(rw == null) { return; }
-         var aw:DisplayObjectContainer = null;
-         var hd:DisplayObjectContainer = null;
-         try { aw = rw.RolloverActivation_mc as DisplayObjectContainer; } catch(e1:Error) { aw = null; }
-         try { hd = rw.RolloverActivationHolder_mc as DisplayObjectContainer; } catch(e2:Error) { hd = null; }
-         this.hz38StockKids(aw,0);
-         if(hd != null && hd != aw) { this.hz38StockKids(hd,0); }
       }
       private function hz38StockKids(box:DisplayObjectContainer, depth:int) : void
       {
-         if(box == null || depth > 1) { return; }
-         var n:int = 0;
-         try { n = box.numChildren; } catch(e0:Error) { return; }
-         var i:int = 0;
-         while(i < n)
-         {
-            var ch:DisplayObject = null;
-            try { ch = box.getChildAt(i); } catch(e1:Error) { ch = null; }
-            if(ch != null && !this.hz38GameOwns(ch))
-            {
-               if(ch.alpha < 0.05) { ch.alpha = 1; ch.visible = true; }
-               if(ch.scaleX == 0 && ch.scaleY == 0) { ch.scaleX = 1; ch.scaleY = 1; if(!ch.visible) { ch.visible = true; } }
-               if(depth < 1 && ch is DisplayObjectContainer) { this.hz38StockKids(ch as DisplayObjectContainer,depth + 1); }
-            }
-            i++;
-         }
       }
 
       // round icon tile with a neutral activation glyph (the prompt card for people and objects)
@@ -22622,6 +22620,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hz27Alerts:Array = [];
       // quest tracker: open steps of the selected quest, up to 3 sub-lines. Compass markers only supply distance.
       private static const HZ27_UT_QUEST_TEXT:uint = 11; // QuestMessage.HDT_QUEST_TEXT_UPDATED, including the summary body
+      // QuestMessage.as (Creation-Hub Interface) numbers from GetEnum(0): QUEST_SET_ACTIVE is 1, QUEST_ADDED is 3.
+      // QUEST_ADDED is the "$MissionNew" toast ("Mission started"). The measured prose type in this file is 11,
+      // which is not 6, so these two stay the decompile's order and the prose type stays the measured 11.
+      private static const HZ27_UT_QUEST_ACTIVE:uint = 1;
+      private static const HZ27_UT_QUEST_ADDED:uint = 3;
       private var hz27QMain:String = "";
       private var hz27QObjs:Array = [];
       private var hz27QBuf:Array = [];
@@ -22763,6 +22766,32 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var nm:String = q.strQuestName != null ? String(q.strQuestName) : "";
          var cur:String = this.hzQName != null ? this.hzQName : "";
          return cur.length > 0 && nm.toLowerCase() == cur.toLowerCase();
+      }
+
+      // Purpose: remember a mission the game just started, and a quest the game marks active.
+      // Vanilla's "Mission started" toast is QUEST_ADDED. When that quest is not already tracked, the
+      // same toast shows a hold button labeled "$SET MISSION ACTIVE". Holding it dispatches
+      // HUDNotification_SetMissionActive with questID and instanceID. That is the game's path.
+      // This function does not dispatch it and does not call Quest.SetActive.
+      // When nothing is tracked, the most recent start becomes the card title so its steps can match.
+      // A tracked quest (QuestData.bActive, or this update's bActiveQuest / QUEST_SET_ACTIVE) is not replaced.
+      // Inputs: one QuestUpdatesA entry. Outputs: hzQStart, hzQTracked, and maybe the card title.
+      // Dependencies: hzSetQuestTitle. Author: Moragar. Last modified: 2026-12-05.
+      private function hz27QNoteStart(q:Object) : void
+      {
+         if(!q) { return; }
+         var nm:String = q.strQuestName != null ? String(q.strQuestName) : "";
+         var started:Boolean = q.uType != undefined && q.uType != null && uint(q.uType) == HZ27_UT_QUEST_ADDED;
+         var gameActive:Boolean = q.bActiveQuest === true || (q.uType != undefined && q.uType != null && uint(q.uType) == HZ27_UT_QUEST_ACTIVE);
+         if(started && nm.length > 0) { this.hzQStart = nm; }
+         if(gameActive)
+         {
+            this.hzQTracked = true;
+            if(nm.length > 0) { this.hzSetQuestTitle(nm); }
+            return;
+         }
+         if(!started || nm.length == 0 || this.hzQTracked) { return; }
+         this.hzSetQuestTitle(nm);
       }
 
       // Quest-text and summary updates are prose, not steps. HDT_QUEST_TEXT_UPDATED is 11. A summary entry is bSummary.

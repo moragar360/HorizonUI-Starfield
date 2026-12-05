@@ -68,7 +68,7 @@ function bindAll(h, src, names, thisFix) {
 	}
 	// The hide walk asks these by name. Random trees never hit a game-owned panel; the functions still have to exist.
 	if (src.indexOf("function hz38GameOwns(") >= 0 && (names.indexOf("hzT19HideA") >= 0 || names.indexOf("hzT19HidePromptTree") >= 0)) {
-		for (const extra of ["hz38GameOwns", "hz38SnapGame"]) {
+		for (const extra of ["hz38GameOwns", "hz38SnapGame", "hz38NameRow"]) {
 			if (names.indexOf(extra) >= 0 || h[extra]) continue;
 			const f = fnText(src, extra);
 			let js = toJs(f.body);

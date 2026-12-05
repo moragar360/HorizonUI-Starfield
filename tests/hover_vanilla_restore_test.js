@@ -76,8 +76,9 @@ function toJs(src, name) {
 	expect(/hideA:Boolean = false/.test(fnText(SRC, "hzTgSnap").params), "hzTgSnap hideA defaults false so KeepHold / Hide keep the real visible flag");
 	expect(!/ENTER_FRAME|getTimer|addEventListener/.test(snap), "hzTgSnap adds no per-frame work");
 	const hideA = fnText(SRC, "hzT19HideA").body;
-	expect(hideA.indexOf("this.hzTgSnap(d, true)") >= 0 && hideA.indexOf("this.hzTgSnap(d, true)") < hideA.indexOf("d.alpha = 0"), "HideA snapshots as prompt art before it writes alpha");
-	expect(/\(!real && d\.alpha < 0\.05\) \? 1 : d\.alpha/.test(hideA), "HideA's hide-walk entry stores 1 for prompt art that was already at 0, and the game's own alpha for a panel the game owns");
+	expect(hideA.indexOf("this.hzTgSnap(d, true)") >= 0 && hideA.indexOf("this.hzTgSnap(d, true)") < hideA.indexOf("d.alpha = 0"), "HideA snapshots the name row before it writes alpha");
+	expect(/nameRow && d\.alpha < 0\.05\) \? 1 : d\.alpha/.test(hideA), "only the name row stores 1 when it was already at 0; every other clip stores the game's alpha");
+	expect(/hz38NameRow/.test(hideA) && /d\.name == "Header_mc"/.test(fnText(SRC, "hz38NameRow").body), "the forced shown snapshot is Header_mc only");
 	const hide = fnText(SRC, "hzTgHide").body;
 	expect(hide.indexOf("this.hzTgSnap(d)") >= 0 && hide.indexOf("this.hzTgSnap(d)") < hide.indexOf("d.visible = false"), "Hide snapshots before it writes visible");
 	const kh = fnText(SRC, "hzT19KeepHold").body;
@@ -118,7 +119,7 @@ function makeHost() {
 		hzShowTarget: true,
 		hzT19BtnClip: function(_aw, t) { return t === 0 ? used : (t === 1 ? unused : null); },
 	};
-	for (const n of ["hzTgSnap", "hzTgRestore", "hzT19HideA", "hzT19KeepHold", "hzT19ResetPay", "hzT19Off", "hzT19ShowClip", "hzT19GiveRing", "hz38GameOwns", "hz38SnapGame", "hz38StockKids", "hz38StockLive", "hz38GiveBackVanilla"]) h[n] = toJs(SRC, n).bind(h);
+	for (const n of ["hzTgSnap", "hzTgRestore", "hzT19HideA", "hzT19KeepHold", "hzT19ResetPay", "hzT19Off", "hzT19ShowClip", "hzT19GiveRing", "hz38GameOwns", "hz38SnapGame", "hz38NameRow", "hz38StockKids", "hz38StockLive", "hz38GiveBackVanilla"]) h[n] = toJs(SRC, n).bind(h);
 	return { h, holder, header, used, unused, glyph };
 }
 
@@ -181,16 +182,19 @@ function makeHost() {
 	const { h, header, unused, glyph } = makeHost();
 	header.alpha = 0;
 	glyph.alpha = 0;
+	const nameRow = clip("Header_mc", true, 0);
 	h.hzT19HideA(header);
 	h.hzT19HideA(glyph);
+	h.hzT19HideA(nameRow);
 	h.hzT19KeepHold(null);
 	const origHeader = h.hzTgOrig.filter((o) => o.d === header)[0];
 	const origGlyph = h.hzTgOrig.filter((o) => o.d === glyph)[0];
-	expect(origHeader && origHeader.a === 1 && origGlyph && origGlyph.a === 1, "HideA during vanilla rollOn (art still at 0) stores 1, the shown state");
-	h.hzTgHidden.push({ d: header, v: true, a: 0 });
+	const origName = h.hzTgOrig.filter((o) => o.d === nameRow)[0];
+	expect(origHeader && origHeader.a === 0 && origGlyph && origGlyph.a === 0, "a faded plate and a faded glyph keep the game's alpha 0");
+	expect(origName && origName.a === 1 && origName.v === true, "Header_mc during rollOn (still at 0) stores 1, the shown name");
 	h.hz38GiveBackVanilla();
-	expect(header.alpha === 1 && header.visible === true, "name / panel come back (not left at the captured rollOn 0)");
-	expect(glyph.alpha === 1 && glyph.visible === true, "TALK / TRADE glyph and label come back");
+	expect(header.alpha === 0 && glyph.alpha === 0, "the plate and the glyph stay faded, the way vanilla left them");
+	expect(nameRow.alpha === 1 && nameRow.visible === true, "the name row comes back (not left at the captured rollOn 0)");
 	expect(unused.visible === false, "unused key box stays hidden");
 }
 
@@ -240,18 +244,21 @@ function makeHost() {
 	header.alpha = 0;
 	glyph.visible = false;
 	glyph.alpha = 0;
+	const nameRow = clip("Header_mc", false, 0);
 	h.hzT19HideA(header);
 	h.hzT19HideA(glyph);
+	h.hzT19HideA(nameRow);
 	const origHeader = h.hzTgOrig.filter((o) => o.d === header)[0];
 	const origGlyph = h.hzTgOrig.filter((o) => o.d === glyph)[0];
-	expect(origHeader && origHeader.v === true && origHeader.a === 1, "HideA during AnimIn stores visible true (not the still-hidden flag)");
-	expect(origGlyph && origGlyph.v === true && origGlyph.a === 1, "HideA during AnimIn stores TALK glyph visible true");
+	const origName = h.hzTgOrig.filter((o) => o.d === nameRow)[0];
+	expect(origHeader && origHeader.v === false && origGlyph && origGlyph.v === false, "a hidden plate and a hidden glyph keep visible false");
+	expect(origName && origName.v === true && origName.a === 1, "HideA during AnimIn stores the name row visible");
 	h.hzShowTarget = false;
 	h.HorizonTarget_mc.visible = false;
 	h.hzTg19.visible = false;
 	h.hzT19Off();
-	expect(header.visible === true && header.alpha === 1, "Hover-off restores the vanilla name, not only the ObjectRing circle/leader");
-	expect(glyph.visible === true && glyph.alpha === 1, "Hover-off restores the vanilla TALK/TRADE verb row");
+	expect(header.visible === false && glyph.visible === false, "the plate and the extra glyph stay hidden");
+	expect(nameRow.visible === true && nameRow.alpha === 1, "Hover-off restores the vanilla name, not only the ObjectRing circle/leader");
 }
 
 {
@@ -294,18 +301,18 @@ function makeHost() {
 	unused.scaleY = 1;
 	h.RolloverWidget_mc = { RolloverActivation_mc: panel, RolloverActivationHolder_mc: panel };
 	h.hz38GiveBackVanilla();
-	expect(box.alpha === 1 && box.visible === true && box.scaleX === 1 && box.scaleY === 1, "toggle-off shows a live background box that the snapshot missed");
+	expect(box.alpha === 0 && box.visible === true && box.scaleX === 0 && box.scaleY === 0, "a faded collapsed box the snapshot missed stays faded");
 	expect(unused.visible === false && unused.alpha === 1, "an unused key box that is already hidden stays hidden");
 	const live = fnText(SRC, "hz38StockLive").body + fnText(SRC, "hz38StockKids").body;
+	expect(!/alpha = 1|visible = true|scaleX = 1/.test(live), "the stock pass does not force a faded child shown");
 	expect(!/ENTER_FRAME|getTimer|addEventListener|GSN|getLineMetrics/.test(live), "the stock-card pass is not a frame loop and does not look for a mod");
 	const tick = fnText(SRC, "hzT19Tick").body;
 	const off = tick.indexOf("if(!this.hzShowTarget)");
 	const ret = tick.indexOf("return;", off);
-	expect(off >= 0 && ret > off && tick.slice(off, ret).indexOf("hz38StockLive") >= 0, "the off tick restores the stock box only on the edge that still has a card or a snapshot");
-	expect(tick.indexOf("hz38StockLive", ret) < 0, "later frames of the hover tick do not restore the stock box");
+	expect(off >= 0 && ret > off && tick.slice(off, ret).indexOf("hzT19Off") >= 0, "the off tick restores snapshots only on the edge that still has a card or a snapshot");
+	expect(tick.indexOf("hz38StockKids", ret) < 0, "later frames of the hover tick do not walk the prompt");
 	const tree = fnText(SRC, "hzT19HidePromptTree").body;
 	expect(/hz38GameOwns\(ch\)/.test(tree) && /hzT19HideA\(ch, true\)/.test(tree), "the hide walk alpha-hides the game's item card without treating it as prompt art");
-	expect(/!this\.hz38GameOwns\(ch\)/.test(fnText(SRC, "hz38StockKids").body), "the off-edge stock pass does not force a game-owned panel visible");
 }
 
 function panelChild(name, vis, alpha, text) {
@@ -389,6 +396,32 @@ function stockHost(parts) {
 	expect(value.visible === true && value.alpha === 1 && value.text === "10", "the value line comes back with the game's text");
 	expect(header.visible === true && header.alpha === 1, "the name header still comes back from a mid-rollOn alpha of 0");
 	expect(dmg.text === "12" && dmg.alpha === 1, "the filled weapon stat stays filled");
+}
+
+{
+	const bar = panelChild("BGAnim1_mc", true, 0, "");
+	const shadow = panelChild("Shadow_tf", false, 0, "SARAH");
+	const header = panelChild("Header_mc", true, 1, "SARAH MORGAN");
+	header.numChildren = 2;
+	header.getChildAt = function (i) { return i === 0 ? bar : shadow; };
+	const backer = panelChild("Background_mc", true, 0, "");
+	const talk = panelChild("Button2_mc", true, 1, "TALK");
+	talk.numChildren = 1;
+	talk.getChildAt = function () { return backer; };
+	const empty = panelChild("DirectionButton_mc", false, 0, "");
+	const door = panelChild("DoorIcon_mc", true, 1, "");
+	const { h, aw } = stockHost([header, talk, empty, door]);
+	h.hzT19IsHoldBtn = function (d) { return d === talk; };
+	h.hzT19HideBtnArt = toJs(SRC, "hzT19HideBtnArt").bind(h);
+	h.hzT19HidePromptTree(aw, [talk]);
+	expect(backer.alpha === 0 && empty.visible === false, "while the card is up, the TALK plate and the empty box are not forced on");
+	h.hz38GiveBackVanilla();
+	expect(header.alpha === 1 && header.visible === true && header.text === "SARAH MORGAN", "an NPC name comes back as one string");
+	expect(bar.alpha === 0 && bar.visible === true && shadow.visible === false && shadow.alpha === 0, "the white name bar and the second copy of the first word stay as vanilla left them");
+	expect(backer.alpha === 0 && backer.visible === true, "TALK has no extra plate behind it");
+	expect(talk.visible === true && talk.alpha === 1, "TALK stays shown");
+	expect(empty.visible === false && empty.alpha === 0, "the empty outlined box under TRADE stays hidden");
+	expect(door.visible === true && door.alpha === 1, "a door icon the game was showing stays showing");
 }
 
 {
