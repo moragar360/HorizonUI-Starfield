@@ -380,9 +380,9 @@ expect(funcBody(as, "hz27QIsSelected").indexOf("strQuestName") >= 0, "a name can
 const title = funcBody(as, "hzSetQuestTitle");
 expect(title.indexOf("hz27QClearSteps") >= 0 && title.indexOf("hz27QApplyCache") >= 0 && title.indexOf("hzUpdateQuests") >= 0, "a new title clears, restores that quest's steps, and reruns the marker lookup");
 const qdata = funcBody(as, "hzOnQuestData");
-expect(qdata.indexOf("bActive === true") >= 0 && qdata.indexOf('hzSetQuestTitle("")') >= 0, "a log with no tracked quest clears the title");
-expect(qdata.indexOf("aQuests") >= 0 && qdata.indexOf("break") >= 0, "the card uses the first tracked quest only");
-expect(funcBody(as, "hzRefreshVisibility").indexOf("this.hzQTracked") >= 0, "the quest card hides when no quest is tracked");
+expect(qdata.indexOf("bActive === true") >= 0 && qdata.indexOf("break") >= 0, "the card still takes the first tracked quest");
+expect(qdata.indexOf('hzSetQuestTitle("")') >= 0 && qdata.indexOf("hzRefreshVisibility") < 0, "a payload that tracks nothing clears a leftover title and does not change visibility");
+expect(funcBody(as, "hzRefreshVisibility").indexOf("hzQTracked") < 0, "quest visibility stays on the existing settings and the quest-marker bit");
 const build = funcBody(as, "hz27QBuild");
 expect(build.indexOf(',13,"rg","mut"') >= 0 && build.indexOf(",11,") < 0, "quest sub-lines are 13 px");
 

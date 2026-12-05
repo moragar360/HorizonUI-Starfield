@@ -110,7 +110,6 @@
       private var hzQPlanetHdr:TextField = null;
       private var hzQFooter:TextField = null;
       private var hzQHasAny:Boolean = false;
-      private var hzQTracked:Boolean = false;   // QuestData has a tracked quest (aQuests.bActive). The card stays hidden until one does.
       private var hzPlanTitle:TextField = null;
       private var hzCmpMarks:Sprite = null;
       private var hzCmpDeg:Number = 0;
@@ -3642,10 +3641,8 @@
          }
          else { this.hzQSync(); }
       }
-      // QuestData.aQuests is the mission log. bActive is the tracked flag (the mission menu's track
-      // indicator and MissionMenu_ToggleTrackingQuest), not "this quest is in the log". The log is not
-      // ordered by a primary quest, and a new game often has none tracked yet. An earlier payload, including
-      // the one-shot peek, must not keep its title once this payload has no tracked quest.
+      // The first tracked quest (aQuests.bActive) is still the one the card shows. A payload that
+      // tracks nothing drops a title left by an earlier payload, so a new game cannot keep the previous character's quest.
       private function hzOnQuestData(e:FromClientDataEvent) : *
       {
          if(e.data) { this.hzGotQ = true; }
@@ -3662,14 +3659,8 @@
                }
             }
          }
-         var tracked:Boolean = name.length > 0;
-         if(tracked) { this.hzSetQuestTitle(name); }
+         if(name.length > 0) { this.hzSetQuestTitle(name); }
          else if(this.hzQName != null && String(this.hzQName).length > 0) { this.hzSetQuestTitle(""); }
-         if(tracked != this.hzQTracked)
-         {
-            this.hzQTracked = tracked;
-            this.hzRefreshVisibility();
-         }
       }
       private var hzWeapName:String = "";
       private var hzInvItems:Array = null;
@@ -4187,7 +4178,7 @@
 
       // Purpose: drop the previous character's HUD payloads when a new game starts.
       // Settings, layout, fonts, and the watch style stay. No file I/O.
-      // Inputs: none. Outputs: empty character caches, including the tracked quest and its steps; the next HudModeData primes them.
+      // Inputs: none. Outputs: empty character caches, including the quest title, its steps, and its saved ids; the next HudModeData primes them.
       // Dependencies: the payload fields already on this movie. Author: Moragar. Last modified: 2026-12-05.
       public function hzSessionClear() : void
       {
@@ -4221,7 +4212,6 @@
          this.hzTgAct = null;
          this.hzTgItems = null;
          this.hzTgPressLive = false;
-         this.hzQTracked = false;
          try { this.hz27QCache.length = 0; this.hz27QBuf.length = 0; this.hz27QClearSteps(); } catch(eC:Error) { }
          this.hzQName = "";
          this.hzQObjStr = "";
@@ -4254,8 +4244,8 @@
          // planet pill is compact-friendly: also shown in compact mode
          if(this.HorizonEnv_mc) { this.hzShow(this.HorizonEnv_mc,(this.hzPillOn() ? cardBase : full) && this.hzShowPlanet && this.hzRuleOk(this.hzRulePlanet)); }
          if(this.HorizonAffl_mc) { this.hzShow(this.HorizonAffl_mc,full && this.hzShowAfflictions && this.hzRuleOk(this.hzRuleAffl)); }
-         if(this.HorizonQuest_mc) { this.hzShow(this.HorizonQuest_mc,!this.hz34C("Quests") && questBase && this.hzShowQuests && this.hzQTracked && this.hzRuleOk(this.hzRuleQuests)); }
-         if(this.HorizonCompactQuest_mc) { this.hzShow(this.HorizonCompactQuest_mc,this.hz34C("Quests") && questBase && this.hzShowQuests && this.hzQTracked && this.hzRuleOk(this.hzRuleQuests)); }
+         if(this.HorizonQuest_mc) { this.hzShow(this.HorizonQuest_mc,!this.hz34C("Quests") && questBase && this.hzShowQuests && this.hzRuleOk(this.hzRuleQuests)); }
+         if(this.HorizonCompactQuest_mc) { this.hzShow(this.HorizonCompactQuest_mc,this.hz34C("Quests") && questBase && this.hzShowQuests && this.hzRuleOk(this.hzRuleQuests)); }
          // the Equipment card also shows in compact mode (layout C); the old compact ammo strip stays hidden
          if(this.HorizonAmmo_mc) { this.hzShow(this.HorizonAmmo_mc,ammoBase && this.hzShowAmmo && this.hzRuleOk(this.hzRuleAmmo)); }
          for each(var cr:DisplayObject in this.hzCAmmoRow) { cr.visible = false; }
