@@ -406,6 +406,9 @@ expect(qdata.indexOf('hzSetQuestTitle("")') >= 0 && qdata.indexOf("hzQListReady"
 const noteAt = as.indexOf("function hz27QNoteStart");
 const noteAround = as.slice(Math.max(0, noteAt - 900), noteAt) + funcBody(as, "hz27QNoteStart");
 expect(noteAround.indexOf("HZ27_UT_QUEST_ADDED") >= 0 && noteAround.indexOf("HUDNotification_SetMissionActive") >= 0 && funcBody(as, "hz27QNoteStart").indexOf("dispatchEvent") < 0 && funcBody(as, "hz27QNoteStart").indexOf("SetActive") < 0, "a mission start is shown from the toast, and the card does not set the game's active quest");
+expect(as.indexOf("HZ27_UT_QUEST_ACTIVE:uint = 1") >= 0 && as.indexOf("HZ27_UT_QUEST_ADDED:uint = 3") >= 0, "quest-added is 3 and set-active is 1");
+expect(as.indexOf("HUDMessagesMenu.as") >= 0 && as.indexOf("QUEST_ADDED 3") >= 0, "the numbers cite the messages-menu enum");
+expect(funcBody(as, "hz27QNoteStart").indexOf("== 1") < 0 && funcBody(as, "hz27QNoteStart").indexOf("== 3") < 0, "the start check uses the named quest-update constants");
 expect(funcBody(as, "hzSessionClear").indexOf('this.hzQStart = ""') >= 0, "a new game drops the previous character's started quest");
 expect(funcBody(as, "hzQListReady").indexOf("dataReady") >= 0 && funcBody(as, "hzQListReady").indexOf("qs.length == 0") >= 0, "a clear requires a ready, non-empty quest list");
 expect(funcBody(as, "hzRefreshVisibility").indexOf("hzQTracked") < 0, "quest visibility stays on the existing settings and the quest-marker bit");

@@ -22677,11 +22677,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hz27Alerts:Array = [];
       // quest tracker: open steps of the selected quest, up to 3 sub-lines. Compass markers only supply distance.
       private static const HZ27_UT_QUEST_TEXT:uint = 11; // QuestMessage.HDT_QUEST_TEXT_UPDATED, including the summary body
-      // QuestMessage.as (Creation-Hub Interface) numbers from GetEnum(0): QUEST_SET_ACTIVE is 1, QUEST_ADDED is 3.
-      // QUEST_ADDED is the "$MissionNew" toast ("Mission started"). The measured prose type in this file is 11,
-      // which is not 6, so these two stay the decompile's order and the prose type stays the measured 11.
-      private static const HZ27_UT_QUEST_ACTIVE:uint = 1;
-      private static const HZ27_UT_QUEST_ADDED:uint = 3;
+      // QuestMessage.as (Creation-Hub Interface, HUD/QuestUpdateStates/QuestMessage.as) is the enum imported by
+      // actionscript/imp/imp/scripts/HUDMessagesMenu.as. EnumHelper.GetEnum(0) returns 0, then each GetEnum() is the
+      // next integer: INVALID 0, QUEST_SET_ACTIVE 1, QUEST_SET_INACTIVE 2, QUEST_ADDED 3. CanShowMissionActiveWidget
+      // in that decompile shows the hold for QUEST_ADDED (and a miscellaneous OBJECTIVE_ADDED). HDT_QUEST_TEXT_UPDATED
+      // is 6 there. Prose updates measured on this HUD are 11, so that value stays 11.
+      private static const HZ27_UT_QUEST_ACTIVE:uint = 1; // QuestMessage.QUEST_SET_ACTIVE
+      private static const HZ27_UT_QUEST_ADDED:uint = 3; // QuestMessage.QUEST_ADDED, the mission-started toast
       private var hz27QMain:String = "";
       private var hz27QObjs:Array = [];
       private var hz27QBuf:Array = [];
