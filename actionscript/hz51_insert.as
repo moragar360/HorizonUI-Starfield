@@ -1127,7 +1127,7 @@
             case "FadeCards": return "Cards fade and slide when they appear or hide, instead of popping.";
             case "CombatDim": return "Out of combat (and not at low health) HUD cards fade toward Dim opacity.";
             case "DimOpacity": return "How far cards fade out of combat. Lower is fainter.";
-            case "TimeDisplay": return "Time on the planet card: off, local planet time, your PC clock, both, universal time (UT), or local time plus universal time. Universal time is the game's 24-hour clock.";
+            case "TimeDisplay": return "Time on the planet card: off, local planet time, your PC clock, both, UT only, UT plus local time, or UT plus the PC clock. UT is the game's 24-hour universal time.";
             case "ClockFormat": return "12-hour or 24-hour clock for local, game, and PC time.";
             case "TempUnit": return "Celsius or Fahrenheit on the planet card and scanner.";
             case "StartupIntro": return "Plays a short HORIZON UI welcome after you load a save. It never pauses the game and never takes input.";
