@@ -1617,8 +1617,8 @@ static void CheckMovie(const fs::path& root)
 			Has(FunctionBody(settings, "keepFocusVisible"), "var top:Number = this.bodyTop();"),
 		"settings show F11 tabs that LB / RB and a click switch");
 	// v5b item 9: a category chip shows its locked parts (lock and +N) once it was read.
-	Expect(Has(browser, "this.learnCat(this.catIndex,this.tabName,built.length,raw,lockedHere);") &&
-			Has(FunctionBody(browser, "learnCat"), "if(param5 >= 0) { have.locked = param5; }") &&
+	Expect(Has(browser, "this.learnMenu(this.tabName,built.length,this.menuTab(param1.sNextCategoryName),this.menuTab(param1.sPrevCategoryName),lockedHere);") &&
+			Has(FunctionBody(browser, "learnMenu"), "if(param5 >= 0) { node.locked = param5; }") &&
 			Has(FunctionBody(browser, "paintGridTop"), "k.icon(g,\"lock\",lx,k.iconY(lt,14),14,lockInk,1);"),
 		"category chips show their locked parts");
 	// v5b item 11: every card has a stacked soft shadow under a translucent body; no glow.
@@ -2831,25 +2831,26 @@ static void CheckV7Makers(const fs::path& root)
 	Expect(InOrder(assign, {"var clean:String = this.cleanText(String(r.name));", "var fromIndex:String = this.makerFromIndex(String(r.id));",
 				   "var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;",
 				   "if(maker.length == 0) { maker = makerOf(clean); }",
-				   "if(maker.length == 0) { maker = \"Unsorted\"; other++; }", "r.maker = maker;"}) &&
+				   "if(maker.length == 0) { maker = \"Unsorted\"; other++; if(missed.length < 6 && clean.length > 0) { missed.push(clean.length > 24 ? clean.substring(0,23) + \"\\u2026\" : clean); } }", "r.maker = maker;"}) &&
 			!Has(assign, "makerById") && !Has(assign, "kindWord") && !Has(assign, "sLogoID") && Has(assign, "r.size = sizeOf(clean);") &&
 			Has(browser, "[\"Ballistic Solutions\",\"Ballistic Solutions\"]") &&
 			Has(browser, "[\"Light Scythe\",\"Light Scythe\"]") &&
 			!Has(browser, "Light Scan"),
 		"makers: the file or keyword reply, then a bracketed category, then the leading brand, and only then Unsorted");
-	Expect(Has(FunctionBody(browser, "startDiscovery"), "if(this.catTotal > 0)") &&
+	Expect(Has(FunctionBody(browser, "startDiscovery"), "here.walked == true") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "if(this.makerByForm[mk] == null) { this.makerByForm[mk] = makers[mk]; }") &&
-			Has(FunctionBody(browser, "applyIndex", "internal"), "knownTabsAgree(") &&
+			Has(FunctionBody(browser, "applyIndex", "internal"), "CATEGORIES index ignored n=") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "idx < CAT_CAP") &&
-			Has(FunctionBody(browser, "onParts", "internal"), "knownTabsAgree(") &&
-			Has(FunctionBody(browser, "onParts", "internal"), "keepMenuCat(") &&
+			!Has(FunctionBody(browser, "applyIndex", "internal"), "this.cats = built") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "learnMenu(") &&
+			!Has(FunctionBody(browser, "onParts", "internal"), "keepMenuCat(") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "sPrevCategoryName") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "sNextCategoryName") &&
+			Has(FunctionBody(browser, "stepDiscovery"), "this.discover.left != true") &&
+			!Has(FunctionBody(browser, "stepDiscovery"), "this.cats = fixed") &&
 			!Has(FunctionBody(browser, "namesAgree", "private static"), ".indexOf(") &&
-			Has(FunctionBody(browser, "typeTokens", "private static"), "word.length > 3 && word.charAt(word.length - 1) == \"s\"") &&
-			Has(FunctionBody(browser, "rejectIndex"), "CATEGORIES index names differ") &&
-			!Has(FunctionBody(browser, "rejectIndex"), "this.cats = {}"),
-		"a loaded category list is kept, and a menu tab the list missed is added instead of clearing it");
+			Has(FunctionBody(browser, "typeTokens", "private static"), "word.length > 3 && word.charAt(word.length - 1) == \"s\""),
+		"the grid uses the menu's own tab names, and the keyword list is not drawn");
 	Expect(InOrder(FunctionBody(browser, "makerFromCategory", "internal static"), {"var open:int = s.lastIndexOf(\"[\");", "if(open < 0 || close < open + 2 || close != s.length - 1) { return \"\"; }"}) &&
 			InOrder(FunctionBody(browser, "baseCategory", "internal static"), {"var p:int = s.indexOf(\" (\");", "var q:int = s.indexOf(\" [\");", "return s.substring(0,cut);"}),
 		"\"Bays [DerreTech]\" names DerreTech, and \"Weapons (Laser) [VTI]\" belongs to Weapons");
@@ -3018,9 +3019,10 @@ static void CheckV7f(const fs::path& root)
 	Expect(Has(browser, "// Maker order: the plugin reply") &&
 			InOrder(FunctionBody(browser, "assignMakers"), {"fromIndex.length > 0 ? fromIndex : this.tabMaker", "maker = makerOf(clean);", "maker = \"Unsorted\";"}),
 		"S-4: the file or keyword reply, then a bracketed category, then the leading brand, and only then Unsorted");
-	Expect(InOrder(FunctionBody(browser, "gridTiles", "internal"), {"while(i < keys.length)", "if(live >= 0 && live < this.catTotal) { at = live; }", "\"index\":at"}) &&
-			!Has(FunctionBody(browser, "gridTiles", "internal"), "pickN"),
-		"S-6: every category is its own tile, and a click uses a menu index only when it is inside the ring");
+	Expect(InOrder(FunctionBody(browser, "gridTiles", "internal"), {"seen[name] == null", "\"index\":out.length", "while(i < this.menuNames.length)"}) &&
+			!Has(FunctionBody(browser, "gridTiles", "internal"), "pickN") &&
+			!Has(FunctionBody(browser, "gridTiles", "internal"), "cat.game"),
+		"S-6: every menu category is its own tile, and a click walks by that menu name");
 	Expect(InOrder(FunctionBody(browser, "countShown", "internal"), {"if(!HsbPillModel.onTab(param1,this.tabId)) { return -1; }", "var on:Array = this.hsb.pills.onFor(this.tabId);"}) &&
 			Has(FunctionBody(model, "onTab", "internal static"), "return tabs == null || tabs.indexOf(\"*\") >= 0 || tabs.indexOf(param2) >= 0;") &&
 			Has(FunctionBody(model, "forTab", "internal"), "if(onTab(p,param1)) { out.push(p); }") &&
@@ -3117,24 +3119,23 @@ static void CheckV7Categories(const fs::path& root)
 				   "var slot:Object = this.gridSlot(n);", "if(!empty) { this.hit(tx,ty,tileW,tileH,\"cat\",String(cat.name)); }"}) &&
 			!Has(grid, "k.text(") && !Has(grid, "this.findBox") && !Has(grid, "\"maker\""),
 		"the overlay reuses its tile labels; a tile opens its category by name");
-	Expect(Has(FunctionBody(browser, "gridTiles", "internal"), "while(i < keys.length)") &&
+	Expect(Has(FunctionBody(browser, "gridTiles", "internal"), "while(i < this.menuNames.length)") &&
+			Has(FunctionBody(browser, "gridTiles", "internal"), "seen[name] == null") &&
 			!Has(FunctionBody(browser, "gridTiles", "internal"), "GRID_TILES_MAX") &&
 			!Has(FunctionBody(browser, "gridTiles", "internal"), "baseCategory(name)"),
-		"every category is a tile; the overlay scrolls");
+		"every menu category is a tile, including names from another ring; the overlay scrolls");
 	const std::string paint = FunctionBody(browser, "paint", "internal");
 	Expect(Has(paint, "if(!this.grid && this.readOnly) { this.paintSimpleList(w,LIST_PAD,y); }") && Has(paint, "else if(!this.grid) { this.paintList(w,LIST_PAD,y); }"),
 		"the overlay stands in for the parts list");
 	Expect(InOrder(paint, {"this.parkGrid();", "this.wipe();"}) && Has(FunctionBody(browser, "gridSlot"), "while(this.gridPool.length <= param1 && this.gridPool.length < 96)") &&
 			Has(FunctionBody(browser, "ensureGridChrome"), "if(this.gridHold != null) { return; }"),
 		"category tiles are created once and parked before the wipe, so a repaint does not allocate them again");
-	Expect(InOrder(FunctionBody(browser, "menuIndex"), {"if(this.catTotal <= 0) { return -1; }", "if(param1 >= 0 && param1 < this.catTotal) { return param1; }",
-				   "return (param1 % this.catTotal + this.catTotal) % this.catTotal;"}) &&
-			Has(FunctionBody(browser, "keepMenuCat"), "this.tabsMatch(String(have.name), param2)") &&
-			Has(FunctionBody(browser, "keepMenuCat"), "if(at >= 0) { have.game = at; }") &&
-			Has(FunctionBody(browser, "keepMenuCat"), "if(param1 >= 0 && param1 < this.catTotal) { fresh.game = param1; }") &&
-			!Has(FunctionBody(browser, "keepMenuCat"), "String(have.name) == param2") &&
-			!Has(FunctionBody(browser, "keepMenuCat"), "\"game\":param1"),
-		"the first tab's previous category and the last tab's next category wrap onto the ring, and a plural does not add a second tile");
+	Expect(Has(FunctionBody(browser, "learnMenu"), "if(param3 != null && param3.length > 0 && param3 != param1)") &&
+			Has(FunctionBody(browser, "ensureMenu"), "this.menuNames.push(param1);") &&
+			Has(FunctionBody(browser, "ensureMenu"), "if(node != null) { return node; }") &&
+			Has(FunctionBody(browser, "markRing"), "if(name == param1) { return; }") &&
+			!Has(FunctionBody(browser, "stepDiscovery"), "this.cats = fixed"),
+		"a menu name is stored once, linked to the neighbor the provider named, and a finished ring does not erase another ring");
 	Expect(Has(FunctionBody(browser, "typeFromTab"), "if(key == \"ballistic\" || key == \"energy\" || key == \"electromagnetic\" || key == \"particle\" || key == \"missiles\" || key == \"missile\") { return \"Weapon\"; }") &&
 			Has(FunctionBody(browser, "typeFromTab"), "if(key == \"fuel tanks\" || key == \"fuel tank\") { return \"Fuel Tank\"; }") &&
 			Has(FunctionBody(browser, "typeFromTab"), "if(key == \"reactors\" || key == \"reactor\") { return \"Reactor\"; }") &&
@@ -3146,7 +3147,7 @@ static void CheckV7Categories(const fs::path& root)
 			Has(FunctionBody(browser, "assignMakers"), "if(sub.length == 0 && String(r.partType) == \"Weapon\") { sub = this.subtypeFromTab(); }"),
 		"Ballistic, Energy, Electromagnetic, Particle and Missiles are weapons, and Fuel Tanks (Booster) and Reactors (Supplemental) keep their base type");
 	Expect(InOrder(FunctionBody(browser, "pickName"), {"this.grid = false;", "this.jumpTab = param1;", "this.changeCategory(1);", "this.afterFilter();"}) &&
-			Has(FunctionBody(browser, "keepMenuCat"), "if(!this.keepAsTile(param2)) { return; }") &&
+			Has(FunctionBody(browser, "stepPending"), "this.jumpTries > 0 && this.tabName == this.jumpFrom") &&
 			Has(FunctionBody(browser, "scheduleFind"), "this.findWait = now == 0 ? 1 : now;") &&
 			Has(FunctionBody(browser, "refeed"), "if(this.findShown.length > 0) { return; }") &&
 			Has(FunctionBody(browser, "askCatalog"), "fn.call(code, \"catalog\", \"\");"),

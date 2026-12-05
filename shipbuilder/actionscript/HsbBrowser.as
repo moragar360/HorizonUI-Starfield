@@ -75,12 +75,9 @@ package
       private var statName:String = "";
       private var statId:String = "stat1";
       private var upgrade:Boolean = false;
-      private var cats:Object;
       private var catIndex:int = -1;
       private var catTotal:int = -1;
-      private var indexOn:Boolean = false;
       private var inParts:Boolean = false;
-      private var indexRejected:Boolean = false;
       private var makerByForm:Object = {};
       private var typeByForm:Object = {};
       private var subByForm:Object = {};
@@ -145,18 +142,23 @@ package
       private var lastPaint:int = -1;
       private var columnPreview:Array = null;
       private var makerRest:Array = [];
+      // Menu category names, in the order PartEntries first reported them.
+      // One next-category lap is only the ring that is active, so a later ring is added
+      // and an earlier ring is kept. The keyword list is not this set.
+      private var menuNames:Array = [];
+      private var menuByName:Object = {};
 
       public function HsbBrowser(param1:HsbKit, param2:HorizonShipBuilder)
       {
          super(param1,"HsbBrowser");
          this.hsb = param2;
          this.rows = [];
-         this.cats = {};
+         this.menuNames = [];
+         this.menuByName = {};
          this.makerByForm = {};
          this.typeByForm = {};
          this.subByForm = {};
          this.catByForm = {};
-         this.indexOn = false;
          this.seen = {};
          this.statLabels = {};
          this.statPct = {};
@@ -317,25 +319,12 @@ package
          if(!this.upgrade)
          {
             this.catIndex = int(param1.iCategoryIndex);
-            if(this.indexOn && !this.knownTabsAgree(this.tabName, this.menuTab(param1.sPrevCategoryName), this.menuTab(param1.sNextCategoryName)))
-            {
-               this.rejectIndex();
-            }
             var lockedHere:int = 0;
             var q:int = 0;
             while(q < built.length) { if(Boolean(built[q].disabled)) { lockedHere++; } q++; }
-            if(this.indexOn)
-            {
-               this.keepMenuCat(this.catIndex,this.tabName,built.length,raw,lockedHere);
-               this.keepMenuCat(this.catIndex - 1,this.cleanText(param1.sPrevCategoryName),-1,String(param1.sPrevCategoryName));
-               this.keepMenuCat(this.catIndex + 1,this.cleanText(param1.sNextCategoryName),-1,String(param1.sNextCategoryName));
-            }
-            else
-            {
-               this.learnCat(this.catIndex,this.tabName,built.length,raw,lockedHere);
-               this.learnCat(this.catIndex - 1,this.cleanText(param1.sPrevCategoryName),-1,String(param1.sPrevCategoryName));
-               this.learnCat(this.catIndex + 1,this.cleanText(param1.sNextCategoryName),-1,String(param1.sNextCategoryName));
-            }
+            // PartEntries is the category provider. It names the open tab and the two
+            // beside it. Those strings are the tiles. The recipe-keyword list is not.
+            this.learnMenu(this.tabName,built.length,this.menuTab(param1.sNextCategoryName),this.menuTab(param1.sPrevCategoryName),lockedHere);
          }
          this.applyColumnDefaults();
          var start:int = int(param1.iStartingIndex);
@@ -375,11 +364,6 @@ package
          this.stepDiscovery();
          this.stepPending();
          this.inParts = false;
-         if(this.indexRejected)
-         {
-            this.indexRejected = false;
-            if(this.grid && this.discover == null) { this.startDiscovery(); }
-         }
       }
 
       private function cleanText(param1:*):String
@@ -387,64 +371,6 @@ package
          var t:TextField = this.kit.text(13,0);
          this.kit.put(t,param1);
          return t.text;
-      }
-
-      // param5: how many of the category's parts the game sends as unavailable (-1 unknown).
-      private function learnCat(param1:int, param2:String, param3:int, param4:String, param5:int = -1):void
-      {
-         if(param2 == null || param2.length == 0) { return; }
-         var idx:int = param1;
-         if(this.catTotal > 0) { idx = (idx % this.catTotal + this.catTotal) % this.catTotal; }
-         if(idx < 0) { return; }
-         var have:Object = this.cats[idx];
-         if(have == null) { have = {"name":param2,"count":-1,"raw":param4,"locked":-1}; this.cats[idx] = have; }
-         have.name = param2;
-         have.raw = param4;
-         if(param3 >= 0) { have.count = param3; }
-         if(param5 >= 0) { have.locked = param5; }
-      }
-
-      // Purpose: the menu index a click can land on.
-      // Inputs: a raw category index. The neighbor of the first tab is -1 and the
-      //    neighbor of the last tab is catTotal. Outputs: an index in 0..catTotal-1,
-      //    or -1 when the ring length is not known. Dependencies: catTotal.
-      private function menuIndex(param1:int):int
-      {
-         if(this.catTotal <= 0) { return -1; }
-         if(param1 >= 0 && param1 < this.catTotal) { return param1; }
-         return (param1 % this.catTotal + this.catTotal) % this.catTotal;
-      }
-
-      // The recipe list already named the tabs. A menu name updates the matching
-      // tile's live index. A plural-only difference matches the same tile. A name
-      // the list does not have is added. A new tile stores a click index only when
-      // that index is already inside the ring; -1 and catTotal would never land.
-      private function keepMenuCat(param1:int, param2:String, param3:int, param4:String, param5:int = -1):void
-      {
-         if(param2 == null || param2.length == 0) { return; }
-         var at:int = this.menuIndex(param1);
-         var key:String;
-         for(key in this.cats)
-         {
-            var have:Object = this.cats[key];
-            if(have != null && this.tabsMatch(String(have.name), param2))
-            {
-               if(at >= 0) { have.game = at; }
-               if(param3 >= 0) { have.count = param3; }
-               if(param5 >= 0) { have.locked = param5; }
-               return;
-            }
-         }
-         // A manufacturer bracket, a station piece, or a not-player name is not a
-         // tile. The bracket is that part's maker. The base keyword is the tile.
-         if(!this.keepAsTile(param2)) { return; }
-         var n:int = this.catTotal > 0 ? this.catTotal : 0;
-         while(this.cats[n] != null && n < CAT_CAP) { n++; }
-         if(n >= CAT_CAP) { return; }
-         var fresh:Object = {"name":param2,"count":param3,"raw":param4,"locked":param5};
-         if(param1 >= 0 && param1 < this.catTotal) { fresh.game = param1; }
-         this.cats[n] = fresh;
-         if(n + 1 > this.catTotal) { this.catTotal = n + 1; }
       }
 
       // ModuleInfo describes the part the game previews; cache its numbers for columns and pills.
@@ -632,6 +558,7 @@ package
          var sized:int = 0;
          var scanned:int = 0;
          var other:int = 0;
+         var missed:Array = [];
          var i:int = 0;
          while(i < this.rows.length)
          {
@@ -640,7 +567,7 @@ package
             var fromIndex:String = this.makerFromIndex(String(r.id));
             var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;
             if(maker.length == 0) { maker = makerOf(clean); }
-            if(maker.length == 0) { maker = "Unsorted"; other++; }
+            if(maker.length == 0) { maker = "Unsorted"; other++; if(missed.length < 6 && clean.length > 0) { missed.push(clean.length > 24 ? clean.substring(0,23) + "\u2026" : clean); } }
             else if(fromIndex.length > 0) { scanned++; }
             r.guess = maker;
             r.maker = maker;
@@ -659,7 +586,7 @@ package
          }
          this.sizesOnTab = sized * 2 >= this.rows.length && this.rows.length > 0;
          var icon:String = this.rows.length > 0 && this.rows[0].raw != null ? String(this.rows[0].raw.iconImage) : "-";
-         if(this.hsb.debugging) { this.hsb.note("MAKER tab=" + this.tabName + " rows=" + this.rows.length + " scan=" + scanned + " other=" + other + " cat=" + (this.tabMaker.length > 0 ? this.tabMaker : "-") + " icon=" + icon.substr(0,60) + " makers=" + this.makerNames().join("|")); }
+         if(this.hsb.debugging) { this.hsb.note("MAKER tab=" + this.tabName + " rows=" + this.rows.length + " scan=" + scanned + " other=" + other + " cat=" + (this.tabMaker.length > 0 ? this.tabMaker : "-") + " icon=" + icon.substr(0,60) + " makers=" + this.makerNames().join("|") + (missed.length > 0 ? " miss=" + missed.join("|") : "")); }
       }
 
       // A first word that names the kind of part or a word of this category's name.
@@ -729,14 +656,15 @@ package
          return {"col":this.sortCol,"desc":this.sortDesc};
       }
 
-      // Display name of a tab key, from the categories learned so far.
+      // Display name of a tab key, from the menu names learned so far.
       internal function tabNameFor(param1:String):String
       {
-         var key:String;
-         for(key in this.cats)
+         var i:int = 0;
+         while(i < this.menuNames.length)
          {
-            var cat:Object = this.cats[key];
-            if(cat != null && HsbPillModel.tabKey(String(cat.raw)) == param1) { return String(cat.name); }
+            var name:String = String(this.menuNames[i]);
+            if(HsbPillModel.tabKey(name) == param1) { return name; }
+            i++;
          }
          // A tab the builder has not visited yet reads from its key: "GravDrives" as "Grav Drives".
          return param1 == "*" ? "All tabs" : HsbPillModel.words(param1,true);
@@ -1544,47 +1472,12 @@ package
          return (x == "gear" && y == "landing gear") || (x == "landing gear" && y == "gear");
       }
 
-      // Station, outpost, not-player and "Base [Maker]" names are not grid tiles.
-      private function keepAsTile(param1:String):Boolean
-      {
-         if(param1 == null || param1.length == 0) { return false; }
-         if(param1.indexOf(" [") >= 0) { return false; }
-         var low:String = param1.toLowerCase();
-         if(low.indexOf("not player") == 0 || low.indexOf("non modular") == 0 || low.indexOf("station ") == 0) { return false; }
-         return low != "pipe" && low != "sign" && low != "struct" && low != "truss" && low != "wall" && low != "outpost" && low != "vehicle";
-      }
-
       private function menuTab(param1:*):String
       {
          if(param1 == null) { return ""; }
          var raw:String = String(param1);
          if(raw.length == 0) { return ""; }
          return this.cleanText(param1);
-      }
-
-      // The current tab and the previous and next tabs the menu already named.
-      // An empty side is unknown and does not fail the index. A missing indexed
-      // slot, or a different token list, does.
-      private function indexedAgrees(param1:int, param2:String):Boolean
-      {
-         if(param2 == null || param2.length == 0 || this.catTotal <= 0) { return true; }
-         var idx:int = (param1 % this.catTotal + this.catTotal) % this.catTotal;
-         var cat:Object = this.cats[idx];
-         if(cat == null) { return false; }
-         return namesAgree(String(cat.name), param2);
-      }
-
-      private function knownTabsAgree(param1:String, param2:String, param3:String):Boolean
-      {
-         return this.indexedAgrees(this.catIndex, param1) && this.indexedAgrees(this.catIndex - 1, param2) && this.indexedAgrees(this.catIndex + 1, param3);
-      }
-
-      // A name that does not match the current tab used to clear the recipe list.
-      // The grid then kept only the short ring the menu steps through. The list stays,
-      // and keepMenuCat adds a menu tab the list did not already name.
-      private function rejectIndex():void
-      {
-         this.hsb.note("CATEGORIES index names differ");
       }
 
       private function makerFromIndex(param1:String):String
@@ -1730,13 +1623,10 @@ package
          }
          if(count > 0)
          {
-            this.cats = built;
-            this.catTotal = count;
-            this.indexOn = true;
-            var prev:String = this.data != null ? this.menuTab(this.data.sPrevCategoryName) : "";
-            var next:String = this.data != null ? this.menuTab(this.data.sNextCategoryName) : "";
-            if(!this.knownTabsAgree(this.tabName, prev, next)) { this.rejectIndex(); }
-            this.hsb.note("CATEGORIES index total=" + count);
+            // The recipe-keyword names are not the menu's tab names. Habs (Misc) does not
+            // match a reconstructed keyword label, and iCategoryIndex is not that list's index.
+            // PartEntries is the category provider. This count is logged and not drawn.
+            this.hsb.note("CATEGORIES index ignored n=" + count);
          }
          if(this.rows != null && this.rows.length > 0)
          {
@@ -1746,18 +1636,19 @@ package
          }
       }
 
-      // The game sends one category at a time. When the plugin's index matches, the grid
-      // already has every name and does not step. Otherwise opening the grid steps once
-      // around the ring so every name and count is known; the ring ends where it started.
+      // PartEntries names only the open tab and its two neighbors. Opening the grid
+      // walks the active ring once so those names are known. A later ring, or a shorter
+      // one while a snap filter is on, is added. It does not replace names already learned.
       private function startDiscovery():void
       {
-         if(this.catTotal > 0)
+         var here:Object = this.menuByName[this.tabName];
+         if(here != null && here.walked == true)
          {
-            this.hsb.note("CATEGORIES index total=" + this.catTotal);
+            this.hsb.note("CATEGORIES menu total=" + this.menuNames.length);
             return;
          }
-         if(this.upgrade || this.discover != null || this.catTotal > 0 || this.catIndex < 0) { return; }
-         this.discover = {"start":this.catIndex,"startName":this.tabName,"steps":0};
+         if(this.upgrade || this.discover != null || this.tabName.length == 0 || this.catIndex < 0) { return; }
+         this.discover = {"startName":this.tabName,"steps":0};
          this.hsb.note("CATEGORIES read start");
          this.changeCategory(1);
       }
@@ -1765,32 +1656,83 @@ package
       private function stepDiscovery():void
       {
          if(this.discover == null) { return; }
-         this.discover.steps = int(this.discover.steps) + 1;
-         var back:Boolean = this.catIndex == int(this.discover.start) && this.tabName == String(this.discover.startName);
-         if(back || int(this.discover.steps) > 64)
+         var start:String = String(this.discover.startName);
+         // PartEntries can arrive again before the category event lands. That echo is
+         // still the start tab. Count a step only after the name has changed, and stop
+         // when the name comes back. Stopping on the first echo would record a one-tab ring.
+         if(this.tabName == start)
          {
-            this.catTotal = back ? int(this.discover.steps) : -1;
-            if(back)
-            {
-               var fixed:Object = {};
-               var key:String;
-               for(key in this.cats)
-               {
-                  var n:int = int(key);
-                  if(n >= 0 && n < this.catTotal) { fixed[n] = this.cats[key]; }
-               }
-               this.cats = fixed;
-            }
-            this.hsb.note("CATEGORIES read total=" + this.catTotal);
+            if(this.discover.left != true) { return; }
+            this.markRing(start);
+            this.hsb.note("CATEGORIES read total=" + this.menuNames.length + " ring=" + int(this.discover.steps));
             this.discover = null;
             this.invalidate();
             return;
          }
-         if(this.catIndex == 0 && int(this.discover.steps) > 1 && this.cats[this.discover.steps] == null)
+         this.discover.left = true;
+         this.discover.steps = int(this.discover.steps) + 1;
+         if(int(this.discover.steps) > 64)
          {
-            this.catTotal = -1;
+            this.hsb.note("CATEGORIES read total=" + this.menuNames.length + " ring=-1");
+            this.discover = null;
+            this.invalidate();
+            return;
          }
          this.changeCategory(1);
+      }
+
+      // Purpose: remember one menu tab and the neighbor the provider named.
+      // Inputs: the display name, the part count when this tab is open (-1 for a
+      //    neighbor), the next name, the previous name, and how many rows are locked.
+      // Outputs: menuNames and menuByName. A name already stored is not duplicated.
+      //    Another ring's names stay. Dependencies: PartEntries. No file and no form.
+      private function learnMenu(param1:String, param2:int, param3:String, param4:String, param5:int):void
+      {
+         if(param1 == null || param1.length == 0) { return; }
+         var node:Object = this.ensureMenu(param1);
+         if(param2 >= 0) { node.count = param2; }
+         if(param5 >= 0) { node.locked = param5; }
+         if(param3 != null && param3.length > 0 && param3 != param1)
+         {
+            var nxt:Object = this.ensureMenu(param3);
+            node.next = param3;
+            nxt.prev = param1;
+         }
+         if(param4 != null && param4.length > 0 && param4 != param1)
+         {
+            var prv:Object = this.ensureMenu(param4);
+            node.prev = param4;
+            prv.next = param1;
+         }
+         this.catTotal = this.menuNames.length;
+      }
+
+      private function ensureMenu(param1:String):Object
+      {
+         var node:Object = this.menuByName[param1];
+         if(node != null) { return node; }
+         node = {"name":param1,"count":-1,"next":"","prev":"","walked":false,"locked":-1};
+         this.menuByName[param1] = node;
+         this.menuNames.push(param1);
+         return node;
+      }
+
+      // The ring that just closed is complete. A name shared with an older ring
+      // does not stop the walk; only returning to the start does. Names that were
+      // never on this ring stay unmarked, so that other ring can still be learned.
+      private function markRing(param1:String):void
+      {
+         var name:String = param1;
+         var guard:int = 0;
+         while(name != null && name.length > 0 && guard < 64)
+         {
+            var node:Object = this.menuByName[name];
+            if(node == null) { return; }
+            node.walked = true;
+            name = String(node.next);
+            guard++;
+            if(name == param1) { return; }
+         }
       }
 
       private function catIcon(param1:String):String
@@ -3571,48 +3513,38 @@ package
          }
       }
 
-      private function catKeys():Array
-      {
-         var out:Array = [];
-         var key:String;
-         for(key in this.cats) { out.push(int(key)); }
-         out.sort(Array.NUMERIC);
-         return out;
-      }
-
-      // Purpose: the tiles of the ALL CATEGORIES overlay, in list order.
-      // Rules: one tile per category. A live menu index (game) is the one a click
-      //    walks to; otherwise the list index is used. The card scrolls; nothing is grouped away.
+      // Purpose: the tiles of the ALL CATEGORIES overlay.
+      // Rules: the active ring comes first, in the order the menu's next name walks.
+      //    Names the menu reported on another ring follow, in the order they were first
+      //    seen. A tile's name is the provider's string. The click walks by that name.
       // Outputs: [{name, index, count, locked, active}].
       internal function gridTiles():Array
       {
-         var keys:Array = this.catKeys();
          var out:Array = [];
-         var i:int = 0;
-         while(i < keys.length)
+         var seen:Object = {};
+         var name:String = this.tabName;
+         var guard:int = 0;
+         while(name != null && name.length > 0 && seen[name] == null && guard < 64)
          {
-            var cat:Object = this.cats[keys[i]];
-            if(cat == null) { i++; continue; }
-            var name:String = String(cat.name);
-            var at:int = int(keys[i]);
-            if(cat.game != null)
+            var node:Object = this.menuByName[name];
+            if(node == null) { break; }
+            seen[name] = true;
+            out.push({"name":name,"index":out.length,"count":int(node.count),"locked":node.locked,"active":name == this.tabName});
+            name = String(node.next);
+            guard++;
+         }
+         var i:int = 0;
+         while(i < this.menuNames.length)
+         {
+            var extra:String = String(this.menuNames[i]);
+            if(seen[extra] == null)
             {
-               var live:int = int(cat.game);
-               if(live >= 0 && live < this.catTotal) { at = live; }
+               var other:Object = this.menuByName[extra];
+               seen[extra] = true;
+               if(other != null) { out.push({"name":extra,"index":out.length,"count":int(other.count),"locked":other.locked,"active":false}); }
             }
-            out.push({"name":name,"index":at,"count":int(cat.count),"locked":cat.locked,"active":name == this.tabName});
             i++;
          }
-         return out;
-      }
-
-      // The ring index each tile opens, for keyboard and controller focus.
-      private function gridIndexes():Array
-      {
-         var tiles:Array = this.gridTiles();
-         var out:Array = [];
-         var i:int = 0;
-         while(i < tiles.length) { out.push(int(tiles[i].index)); i++; }
          return out;
       }
 
