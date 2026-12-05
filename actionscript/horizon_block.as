@@ -3227,7 +3227,7 @@
                case "texttone": if(!isNaN(nv)) { this.hzTextTone = Math.max(0,Math.min(2,int(nv))); } break;
                case "fontface": if(!isNaN(nv)) { this.hzFontFace = Math.max(0,Math.min(3,int(nv))); } break;
                case "font": this.hzFontFam = this.hzFontFamNorm(v); break;
-               case "timedisplay": if(!isNaN(nv)) { this.hzTimeDisplay = Math.max(0,Math.min(3,int(nv))); } break;
+               case "timedisplay": if(!isNaN(nv)) { this.hzTimeDisplay = Math.max(0,Math.min(5,int(nv))); } break;
                case "clockformat": if(!isNaN(nv)) { this.hzClockFmt = Math.max(0,Math.min(1,int(nv))); try { this.hzPpLayout(); } catch(eClk:Error) { } } break;
                case "tempunit": if(!isNaN(nv)) { this.hzTempUnit = Math.max(0,Math.min(1,int(nv))); } break;
                case "afflictionlayout": if(!isNaN(nv)) { this.hzAfLayout = Math.max(0,Math.min(2,int(nv))); } break;
@@ -6163,6 +6163,7 @@
             this.hzL10nTf(this.hzJ19Title, "JETPACK");
             this.hzL10nTf(this.hzPpLocL, "LOCAL/GAME", "hud.hud_label.local_game");
             this.hzL10nTf(this.hzPpRealL, "PC/REAL", "hud.hud_label.pc_real");
+            this.hzPpUtWord = "";
             this.hzL10nTf(this.hz43LocL, "LOCAL/GAME", "hud.hud_label.local_game");
             this.hzL10nTf(this.hz43RealL, "PC/REAL", "hud.hud_label.pc_real");
             this.hzL10nTf(this.hz43DayT, "DAY");
@@ -6449,7 +6450,7 @@
             case "FadeCards": return "Cards fade and slide when they appear or hide, instead of popping.";
             case "CombatDim": return "Out of combat (and not at low health) HUD cards fade toward Dim opacity.";
             case "DimOpacity": return "How far cards fade out of combat. Lower is fainter.";
-            case "TimeDisplay": return "Time on the planet card: off, local planet time, your PC clock, or both.";
+            case "TimeDisplay": return "Time on the planet card: off, local planet time, your PC clock, both, universal time (UT), or local time plus universal time. Universal time is the game's 24-hour clock.";
             case "ClockFormat": return "12-hour or 24-hour clock for local, game, and PC time.";
             case "TempUnit": return "Celsius or Fahrenheit on the planet card and scanner.";
             case "StartupIntro": return "Plays a short HORIZON UI welcome after you load a save. It never pauses the game and never takes input.";
@@ -11745,7 +11746,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(p.ObjectRingCustomColor != undefined) { this.hzObjRingHexTake(String(p.ObjectRingCustomColor)); }
          if(p.TargetShowValue != undefined) { this.hzTgShowValue = Boolean(p.TargetShowValue); }
          this.hzTgDirty = true;
-         if(p.TimeDisplay != undefined && this.hzTimeDisplay != int(p.TimeDisplay)) { this.hzTimeDisplay = Math.max(0,Math.min(3,int(p.TimeDisplay))); this.hzPpLayout(); }
+         if(p.TimeDisplay != undefined && this.hzTimeDisplay != int(p.TimeDisplay)) { this.hzTimeDisplay = Math.max(0,Math.min(5,int(p.TimeDisplay))); this.hzPpLayout(); }
          if(p.ClockFormat != undefined && this.hzClockFmt != int(p.ClockFormat)) { this.hzClockFmt = Math.max(0,Math.min(1,int(p.ClockFormat))); this.hzPpLayout(); }
          if(p.TempUnit != undefined && this.hzTempUnit != int(p.TempUnit))
          {
@@ -11931,7 +11932,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("FontFace=" + int(p.FontFace));
          a.push("; Horizon family when FontFace=1: Exo2 (default), Saira, HorizonStellar, Titillium. SIL OFL. An older Font=Orbitron value loads as HorizonStellar. Missing faces fall back to Exo 2, then the game font.");
          a.push("Font=" + this.hzFontFamNorm(p.Font != undefined ? String(p.Font) : this.hzFontFam));
-         a.push("; Planet card time: 0 off, 1 LOCAL planet time (GAME hh:mm UT where there is no local day), 2 PC/REAL clock, 3 both");
+         a.push("; Planet card time: 0 off, 1 LOCAL planet time (GAME hh:mm UT where there is no local day), 2 PC/REAL clock, 3 both, 4 UNIVERSAL (UT only), 5 LOCAL + UNIVERSAL. Saved 0-3 keep that meaning.");
          a.push("TimeDisplay=" + int(p.TimeDisplay));
          a.push("; Clock format for LOCAL, GAME, and PC: 0 12-hour (AM/PM), 1 24-hour");
          a.push("ClockFormat=" + int(p.ClockFormat));
@@ -12501,6 +12502,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var gy:Number = isLoc ? this.hzPpGly : this.hzPpGry;
             if(isLoc && this.hzPpShowUT) { this.hzGlyph(gg,"clock",gx,gy,this.hzIconCol(HZ_ACCENT),bgc); }
             else if(isLoc) { this.hzGlyph(gg,this.hzPpDay >= 0.25 && this.hzPpDay <= 0.75 ? "sun" : "moon",gx,gy,this.hzIconCol(0xFFD678),bgc); }
+            else if(this.hzPpShowUniv) { this.hzGlyph(gg,"clock",gx,gy,this.hzIconCol(HZ_ACCENT),bgc); }
             else { this.hzGlyph(gg,"clock",gx,gy,this.hzIconCol(0x96A6AE),bgc); }
             ri++;
          }
@@ -14513,6 +14515,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzPpDay:Number = -1;
       private var hzPpUT:Number = -1;   // LocalEnvData_Frequent.fGalacticStandardTime, hours (DataMenu ClockWidget prints it as "HH:MM UT")
       private var hzPpShowUT:Boolean = false;   // true when the local row is showing GAME time; do not read the label text
+      private var hzPpShowUniv:Boolean = false; // true when the second clock row is Universal time, not the PC clock
+      private var hzPpUtWord:String = "";       // cached game $$UT suffix; empty until the first Universal row
       private var hzPpBodyType:int = -1;
       private var hzPpRealMin:int = -1;
       private var hzPpDrawnDay:Number = -2;
@@ -14587,7 +14591,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hzPpClock() : void
       {
          if(this.hzHsHoldT >= 0) { try { this.hzHsHoldTick(); } catch(eHsT:Error) { } }   // 0.43.3.2: hazard green hold end
-         if(!this.hzPlanPill || !this.hzPlanPill.visible || this.hzTimeDisplay < 2) { return; }
+         // PC/REAL is modes 2 and 3 only. Universal time (4 and 5) comes from hzOnEnvFreq, not Date().
+         if(!this.hzPlanPill || !this.hzPlanPill.visible || (this.hzTimeDisplay != 2 && this.hzTimeDisplay != 3)) { return; }
          var m:int = -2;
          try { var dt:Date = new Date(); m = dt.getHours() * 60 + dt.getMinutes(); } catch(err:Error) { m = -2; }
          if(m != this.hzPpRealMin) { this.hzPpLayout(); }
@@ -14625,7 +14630,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var tile:uint = dk ? this.hzMix(this.hzPanelFill(),0x000000,0.14) : 0x080D12;
          g.beginFill(tile,0.92); g.drawCircle(0,0,30); g.endFill();
          var day:Number = this.hzPpDay;
-         var showDay:Boolean = day >= 0 && this.hzPpKind != "ship" && (this.hzTimeDisplay == 1 || this.hzTimeDisplay == 3);
+         var showDay:Boolean = day >= 0 && this.hzPpKind != "ship" && (this.hzTimeDisplay == 1 || this.hzTimeDisplay == 3 || this.hzTimeDisplay == 5);
          if(showDay)
          {
             g.lineStyle(1.6,ac,0.24); g.drawCircle(0,0,26);
@@ -14776,11 +14781,20 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          // local clock when valid (planet / landed ship / station with real data); vanilla hides it in a flying ship
          var locOk:Boolean = this.hzPpDay >= 0 && this.hzPpKind != "ship";
          var showUT:Boolean = !locOk && this.hzPpUT >= 0 && (td == 1 || td == 3);
-         var showLoc:Boolean = (locOk && (td == 1 || td == 3)) || showUT;
+         var showLoc:Boolean = (locOk && (td == 1 || td == 3 || td == 5)) || showUT;
+         var showUniv:Boolean = this.hzPpUT >= 0 && (td == 4 || td == 5);
          this.hzPpShowUT = showUT;
+         this.hzPpShowUniv = showUniv;
          this.hzPpLocL.text = this.hzL("hud.hud_label.local_game","LOCAL/GAME");
+         var uh:int = 0;
+         var um:int = 0;
+         if(showUT || showUniv)
+         {
+            uh = int(Math.floor(this.hzPpUT)) % 24;
+            um = int(Math.floor((this.hzPpUT - Math.floor(this.hzPpUT)) * 60));
+         }
          var realStr:String = null;
-         if(td >= 2)
+         if(td == 2 || td == 3)
          {
             try { var dt:Date = new Date(); realStr = this.hzFmtClock(dt.getHours(),dt.getMinutes()); this.hzPpRealMin = dt.getHours() * 60 + dt.getMinutes(); }
             catch(err:Error) { realStr = null; this.hzPpRealMin = -2; }
@@ -14788,11 +14802,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var showReal:Boolean = realStr != null;
          var rows:Array = [];
          if(showLoc) { rows.push("loc"); }
+         if(showUniv) { rows.push("ut"); }
          if(showReal) { rows.push("real"); }
          var ys:Array = cm ? [9,9] : (rows.length == 2 ? [17,42] : [29]);
-         if(cm) { rows.reverse(); }   // strip: PC/REAL rightmost, LOCAL / GAME to its left
+         if(cm) { rows.reverse(); }   // strip: second clock rightmost (PC/REAL or UNIVERSAL/UT), LOCAL / GAME to its left
          this.hzPpLocT.visible = this.hzPpLocL.visible = showLoc;
-         this.hzPpRealT.visible = this.hzPpRealL.visible = showReal;
+         this.hzPpRealT.visible = this.hzPpRealL.visible = showReal || showUniv;
          // Measure the clock rows before choosing a width. At most two rows. Glyphs wait
          // until the width is final, so this path clears each clock sprite once.
          var loc:Boolean = false;
@@ -14814,8 +14829,6 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(loc && showUT)
             {
                // GAME source (in ship / no local day). ClockFormat applies: 12H AM/PM, 24H "HH:MM UT".
-               var uh:int = int(Math.floor(this.hzPpUT)) % 24;
-               var um:int = int(Math.floor((this.hzPpUT - Math.floor(this.hzPpUT)) * 60));
                tf.text = this.hzFmtLocGame(uh,um,true);
             }
             else if(loc)
@@ -14825,7 +14838,22 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                var M:int = int(Math.floor((hh - H) * 60));
                tf.text = this.hzFmtLocGame(H,M,false);
             }
-            else { tf.text = realStr; }
+            else if(rows[ri] == "ut")
+            {
+               lb.text = this.hzL("hud.hud_label.universal_ut","UNIVERSAL/UT");
+               // 13 px semibold. The shared field is 12 px regular for PC/REAL, which the
+               // formatter draws as semibold. Leave that size in place for the PC row.
+               var uo:Object = this.hzTxtObj(tf);
+               if(uo != null && (Number(uo.fs) != 13 || String(uo.face) != "sb")) { uo.fs = 13; uo.size = 13; uo.face = "sb"; this.hzApplyFmt(uo); }
+               tf.text = this.hzFmtUT(uh,um);
+            }
+            else
+            {
+               lb.text = this.hzL("hud.hud_label.pc_real","PC/REAL");
+               var po:Object = this.hzTxtObj(tf);
+               if(po != null && (Number(po.fs) != 12 || String(po.face) != "rg")) { po.fs = 12; po.size = 12; po.face = "rg"; this.hzApplyFmt(po); }
+               tf.text = realStr;
+            }
             tw = this.hzTW(tf);
             lw = this.hzTW(lb);
             if(ri == 0) { tw0 = tw; lw0 = lw; } else { tw1 = tw; lw1 = lw; }
@@ -14877,9 +14905,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(want < base) { want = base; }
          }
          // Packed so a clock minute cannot change it. Ranges do not overlap:
-         // compact 1, time display 2 bits, clock format 1, header 1, CJK flag 1, text scale 6, font face 3.
+         // compact 1 bit, time display 3 bits (modes 0-5), clock format 1, header 1, CJK flag 1, text scale 6, font face 3.
+         // Modes 4 and 5 need the third time bit. Clock format moved off bit 3 so it does not collide with them.
          var tsK:int = int(Math.round(Math.max(0.8,Math.min(1.3,this.hzTextScale)) * 100)) - 80;
-         var key:int = (cm ? 1 : 0) | (this.hzTimeDisplay << 1) | (this.hzClockFmt << 3) | (this.hzHeaderStyle << 4) | (this.hzL10nCjk ? 32 : 0) | (tsK << 8) | (this.hzFontFace << 16);
+         var key:int = (cm ? 1 : 0) | (this.hzTimeDisplay << 1) | (this.hzClockFmt << 4) | (this.hzHeaderStyle << 5) | (this.hzL10nCjk ? 64 : 0) | (tsK << 8) | (this.hzFontFace << 16);
          var lang:String = this.hzL10nUsed != null ? this.hzL10nUsed : "";
          var live:String = this.hzFontLive != null ? this.hzFontLive : "";
          var fam:String = this.hzFontFam != null ? this.hzFontFam : "";
@@ -14912,6 +14941,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             lw = ri == 0 ? lw0 : lw1;
             this.hzTxtTop(tf,loc ? y : y + 1);
             this.hzTxtTop(lb,y + 4);
+            if(lw + 4 > lb.width) { lb.width = Math.ceil(lw + 4); }
+            if(tw + 4 > tf.width) { tf.width = Math.ceil(tw + 4); }
             // row = [glyph] LABEL value, e.g. "LOCAL/GAME 6:55 PM" / "LOCAL/GAME 18:55 UT" / "PC/REAL 5:41 PM"
             tf.x = Math.round(r - tf.width + 2);
             lb.x = Math.round(r - tw - 6 - lb.width + 2);
@@ -14922,6 +14953,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var gc:uint = this.hzIconCol(loc ? HZ_ACCENT : 0x96A6AE);
             if(loc && showUT) { this.hzGlyph(gl,"clock",gx,gy,this.hzIconCol(HZ_ACCENT),bg); }
             else if(loc) { this.hzGlyph(gl,this.hzPpDay >= 0.25 && this.hzPpDay <= 0.75 ? "sun" : "moon",gx,gy,this.hzIconCol(0xFFD678),bg); }
+            else if(rows[ri] == "ut") { this.hzGlyph(gr,"clock",gx,gy,this.hzIconCol(HZ_ACCENT),bg); }
             else { this.hzGlyph(gr,"clock",gx,gy,gc,bg); }
             if(cm) { r = gx - 9 - 14; }   // next item goes left of this one
             ri++;
@@ -15050,7 +15082,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // Rare #73CCDF, Epic #9A7BFF, Legendary #EEC162. Exotic has no vanilla frame here -> legendary gold.
       private static const HZ_RAR:Array = [0xF2F7F9,0x73CCDF,0x9A7BFF,0xEEC162,0xEEC162];
       private static const HZ_RARN:Array = ["","RARE","EPIC","LEGENDARY","EXOTIC"];
-      private static const HZ_TIME_NAMES:Array = ["OFF","LOCAL / GAME","PC/REAL","LOCAL / GAME + PC/REAL"];
+      private static const HZ_TIME_NAMES:Array = ["OFF","LOCAL / GAME","PC/REAL","LOCAL / GAME + PC/REAL","UNIVERSAL/UT","LOCAL / GAME + UNIVERSAL/UT"];
       private static const HZ_CLOCK_NAMES:Array = ["12 H","24 H"];
       private static const HZ_TEMP_NAMES:Array = ["°C","°F"];
       private static const HZ_AFLAY_NAMES:Array = ["COLUMN","ROW","ICONS ONLY"];
@@ -15419,6 +15451,31 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          if(game && this.hzClockFmt == 1) { return this.hzPad2(h) + ":" + this.hzPad2(m) + " UT"; }
          return this.hzFmtClock(h,m);
+      }
+
+      // Purpose: the game's UT word, the same $$UT token DataMenu ClockWidget appends.
+      // Resolved once on the layout that first shows Universal time, then cached.
+      // A language apply clears the cache. Fallback is the English acronym.
+      // Inputs: none. Outputs: a short suffix with no leading space.
+      // Dependencies: hzT19Xl. Author: Moragar. Last modified: 2026-12-05.
+      private function hzUtSuffix() : String
+      {
+         if(this.hzPpUtWord != null && this.hzPpUtWord.length > 0) { return this.hzPpUtWord; }
+         var w:String = "";
+         try { w = this.hzT19Xl("$$UT"); } catch(eUt:Error) { w = ""; }
+         if(w == null || w.length == 0) { w = "UT"; }
+         this.hzPpUtWord = w;
+         return w;
+      }
+
+      // Purpose: Starfield universal time, the same shape as DataMenu ClockWidget.
+      // Zero-padded 24-hour HH:MM plus the game's UT word. ClockFormat does not apply.
+      // Inputs: hour 0-23 and minute 0-59, already taken from fGalacticStandardTime.
+      // Outputs: for example "14:30 UT". Dependencies: hzPad2, hzUtSuffix.
+      // Author: Moragar. Last modified: 2026-12-05.
+      private function hzFmtUT(h:int, m:int) : String
+      {
+         return this.hzPad2(h) + ":" + this.hzPad2(m) + " " + this.hzUtSuffix();
       }
 
       private function hzFmtInt(v:Number) : String
