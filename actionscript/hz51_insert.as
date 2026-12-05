@@ -1127,7 +1127,9 @@
             case "FadeCards": return "Cards fade and slide when they appear or hide, instead of popping.";
             case "CombatDim": return "Out of combat (and not at low health) HUD cards fade toward Dim opacity.";
             case "DimOpacity": return "How far cards fade out of combat. Lower is fainter.";
-            case "TimeDisplay": return "Time on the planet card: off, local planet time, your PC clock, both, UT only, UT plus local time, or UT plus the PC clock. UT is the game's 24-hour universal time.";
+            case "TimeLine1": return "Time Line 1 is the first clock on the planet card. Off hides that line. Local is planet time. UT is the game's 24-hour universal time. PC is your computer's clock. Time Line 2 can show a second clock. Both Off hides the time area. The same choice on both lines shows once.";
+            case "TimeLine2": return "Time Line 2 is the second clock on the planet card. Off, Local, UT, or PC, the same choices as Time Line 1. It sits under the first clock, or to its right when the card is compact. Both Off hides the time area. The same choice on both lines shows once.";
+            case "TimeDisplay": return "Older planet-card time value. It loads as Time Line 1 and Time Line 2 when those two are still Local and PC.";
             case "ClockFormat": return "12-hour or 24-hour clock for local, game, and PC time.";
             case "TempUnit": return "Celsius or Fahrenheit on the planet card and scanner.";
             case "StartupIntro": return "Plays a short HORIZON UI welcome after you load a save. It never pauses the game and never takes input.";
@@ -1696,7 +1698,7 @@
             ]));
             rows.push({"k":"WatchStyle","l":"WATCH","t":"r","h":"WATCH","opts":["OFF","VANILLA","VANILLA + HORIZON","HORIZON DIGITAL","HORIZON ANALOG"],"ids":[0,1,2,3,4]});
             rows.push({"k":"WatchScale","l":"SIZE","t":"z","sub":true});
-            rows.push(this.hz51Goto("_goto_clocks","CLOCKS & UNITS",1,5,"TimeDisplay","LINKS"));
+            rows.push(this.hz51Goto("_goto_clocks","CLOCKS & UNITS",1,5,"TimeLine1","LINKS"));
             rows.push(this.hz51Goto("_goto_scanwatch","HIDE WATCH WHILE SCANNING",2,1,"HideWatchWhileScanning",""));
             return rows;
          }
@@ -1797,7 +1799,8 @@
                {"k":"CombatDim","l":"DIM OUT OF COMBAT","t":"b"},
                {"k":"DimOpacity","l":"DIM OPACITY","t":"n","mn":0.2,"mx":1,"st":0.05}];
          }
-         return [{"k":"TimeDisplay","l":"PLANET TIME","t":"r","opts":HZ_TIME_NAMES,"h":"CLOCKS"},
+         return [{"k":"TimeLine1","l":"TIME LINE 1","t":"r","opts":HZ_TIME_LINE_NAMES,"h":"CLOCKS"},
+            {"k":"TimeLine2","l":"TIME LINE 2","t":"r","opts":HZ_TIME_LINE_NAMES},
             {"k":"ClockFormat","l":"CLOCK FORMAT","t":"r","opts":HZ_CLOCK_NAMES},
             {"k":"TempUnit","l":"TEMPERATURE UNITS","t":"r","opts":HZ_TEMP_NAMES}];
       }

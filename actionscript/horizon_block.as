@@ -3186,6 +3186,10 @@
          if(src37 == null) { return; }
          this.hz30IniRaw = src37;
          var lines:Array = src37.split("\r").join("").split("\n");
+         this.hzTimeLine1 = 1;
+         this.hzTimeLine2 = 3;
+         this.hzTimeLegacy = 3;
+         this.hzTimeLegacySeen = false;
          try { lines = this.hz31OldFirst(lines); } catch(err31o:Error) { }
          try { this.hz31ParseIni(lines); } catch(err31p:Error) { }
          try { this.hz40ParseIni(lines); } catch(err40p:Error) { }
@@ -3227,7 +3231,9 @@
                case "texttone": if(!isNaN(nv)) { this.hzTextTone = Math.max(0,Math.min(2,int(nv))); } break;
                case "fontface": if(!isNaN(nv)) { this.hzFontFace = Math.max(0,Math.min(3,int(nv))); } break;
                case "font": this.hzFontFam = this.hzFontFamNorm(v); break;
-               case "timedisplay": if(!isNaN(nv)) { this.hzTimeDisplay = Math.max(0,Math.min(6,int(nv))); } break;
+               case "timedisplay": if(!isNaN(nv)) { this.hzTimeLegacy = Math.max(0,Math.min(6,int(nv))); this.hzTimeLegacySeen = true; } break;
+               case "timeline1": if(!isNaN(nv)) { this.hzTimeLine1 = this.hzTimeClampLine(int(nv)); } break;
+               case "timeline2": if(!isNaN(nv)) { this.hzTimeLine2 = this.hzTimeClampLine(int(nv)); } break;
                case "clockformat": if(!isNaN(nv)) { this.hzClockFmt = Math.max(0,Math.min(1,int(nv))); try { this.hzPpLayout(); } catch(eClk:Error) { } } break;
                case "tempunit": if(!isNaN(nv)) { this.hzTempUnit = Math.max(0,Math.min(1,int(nv))); } break;
                case "afflictionlayout": if(!isNaN(nv)) { this.hzAfLayout = Math.max(0,Math.min(2,int(nv))); } break;
@@ -3291,6 +3297,7 @@
                default: if(!this.hz34Ini(k,nv) && !this.hz26Ini(k,bv,nv)) { this.hzIniLayoutKey(k,nv); } break;
             }
          }
+         this.hzTimeResolveIni();
          // v0.26 migration: TargetScale multiplied HudScale; ContainerScale is absolute -> keep the on-screen size
          if(!this.hzTgScaleSet && !isNaN(this.hzTgScaleLeg)) { this.hzTgScale = this.hz26SnapTgs(this.hzTgScaleLeg * this.hzHudScale); this.hzT19Sig = ""; }
          // v0.15 migration: old auto-hide toggles become the card's visibility rule (only for pre-v0.15 ini files)
@@ -6450,7 +6457,9 @@
             case "FadeCards": return "Cards fade and slide when they appear or hide, instead of popping.";
             case "CombatDim": return "Out of combat (and not at low health) HUD cards fade toward Dim opacity.";
             case "DimOpacity": return "How far cards fade out of combat. Lower is fainter.";
-            case "TimeDisplay": return "Time on the planet card: off, local planet time, your PC clock, both, UT only, UT plus local time, or UT plus the PC clock. UT is the game's 24-hour universal time.";
+            case "TimeLine1": return "Time Line 1 is the first clock on the planet card. Off hides that line. Local is planet time. UT is the game's 24-hour universal time. PC is your computer's clock. Time Line 2 can show a second clock. Both Off hides the time area. The same choice on both lines shows once.";
+            case "TimeLine2": return "Time Line 2 is the second clock on the planet card. Off, Local, UT, or PC, the same choices as Time Line 1. It sits under the first clock, or to its right when the card is compact. Both Off hides the time area. The same choice on both lines shows once.";
+            case "TimeDisplay": return "Older planet-card time value. It loads as Time Line 1 and Time Line 2 when those two are still Local and PC.";
             case "ClockFormat": return "12-hour or 24-hour clock for local, game, and PC time.";
             case "TempUnit": return "Celsius or Fahrenheit on the planet card and scanner.";
             case "StartupIntro": return "Plays a short HORIZON UI welcome after you load a save. It never pauses the game and never takes input.";
@@ -7019,7 +7028,7 @@
             ]));
             rows.push({"k":"WatchStyle","l":"WATCH","t":"r","h":"WATCH","opts":["OFF","VANILLA","VANILLA + HORIZON","HORIZON DIGITAL","HORIZON ANALOG"],"ids":[0,1,2,3,4]});
             rows.push({"k":"WatchScale","l":"SIZE","t":"z","sub":true});
-            rows.push(this.hz51Goto("_goto_clocks","CLOCKS & UNITS",1,5,"TimeDisplay","LINKS"));
+            rows.push(this.hz51Goto("_goto_clocks","CLOCKS & UNITS",1,5,"TimeLine1","LINKS"));
             rows.push(this.hz51Goto("_goto_scanwatch","HIDE WATCH WHILE SCANNING",2,1,"HideWatchWhileScanning",""));
             return rows;
          }
@@ -7120,7 +7129,8 @@
                {"k":"CombatDim","l":"DIM OUT OF COMBAT","t":"b"},
                {"k":"DimOpacity","l":"DIM OPACITY","t":"n","mn":0.2,"mx":1,"st":0.05}];
          }
-         return [{"k":"TimeDisplay","l":"PLANET TIME","t":"r","opts":HZ_TIME_NAMES,"h":"CLOCKS"},
+         return [{"k":"TimeLine1","l":"TIME LINE 1","t":"r","opts":HZ_TIME_LINE_NAMES,"h":"CLOCKS"},
+            {"k":"TimeLine2","l":"TIME LINE 2","t":"r","opts":HZ_TIME_LINE_NAMES},
             {"k":"ClockFormat","l":"CLOCK FORMAT","t":"r","opts":HZ_CLOCK_NAMES},
             {"k":"TempUnit","l":"TEMPERATURE UNITS","t":"r","opts":HZ_TEMP_NAMES}];
       }
@@ -8823,7 +8833,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(k.indexOf("_ml") == 0 || k == "_msglog" || k == "Record" || k == "Persist" || k == "HistorySize" || k == "SettingsKey" || k == "Language" || k == "_l10nGame" || k == "StartupIntro" || k == "Debug" || k.indexOf("Perf") == 0) { return "text"; }
          if(k.indexOf("_hz40") == 0 || k.indexOf("_hz41") == 0 || k == "_hz42scrst" || k == "_qmclear" || k == "_qmkeys") { return "text"; }
          if(k == "SubAutoPause" || k == "DlgAutoPause" || k == "DlgInputDelay" || k == "DlgRolloverSound" || k == "DlgMarkers" || k == "MissionToastSound" || k == "DlgHoverScroll" || k == "DlgWheel" || k == "DlgNumberKeys" || k == "DlgSelectHint" || k == "DlgQuickPickHint") { return "text"; }
-         if(k == "ShowPlanet" || k.indexOf("Planet") == 0 || k == "HazardAlert" || k == "TimeDisplay" || k == "ClockFormat" || k == "TempUnit") { return "planet"; }
+         if(k == "ShowPlanet" || k.indexOf("Planet") == 0 || k == "HazardAlert" || k == "TimeLine1" || k == "TimeLine2" || k == "ClockFormat" || k == "TempUnit") { return "planet"; }
          if(k == "ShowCharacter" || k.indexOf("Character") == 0) { return "character"; }
          if(k.indexOf("Watch") == 0) { return "watch"; }
          if(k == "ShowVitals" || k.indexOf("Vitals") == 0 || k == "AutoCenterVitals" || k == "RegenSliver" || k == "SmoothBars" || k == "EdgePulse") { return "vitals"; }
@@ -8895,7 +8905,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(!compact && detOn) { this.hz51T(b,"Temperate  ·  1.0 G",cx + 48,cy + 26,cw - 56,8,"rg",uint(T.mut),0.2); }
          var hazOn:Boolean = this.hz51On("HazardAlert");
          if(hazOn) { this.hz51T(b,"HAZARD",cx + cw - 52,cy + 8,48,8,"sb",acc,0.8); }
-         if(k == "TimeDisplay" || k == "ClockFormat") { this.hz51T(b,k == "ClockFormat" ? "14:32" : "PLANET TIME",cx + 48,cy + ch - 16,cw - 56,8,"sb",acc,0.6); }
+         if(k == "ClockFormat") { this.hz51T(b,"14:32",cx + 48,cy + ch - 16,cw - 56,8,"sb",acc,0.6); }
          if(k == "TempUnit") { this.hz51T(b,p != null && int(p.TempUnit) == 1 ? "68 F" : "20 C",cx + 48,cy + ch - 16,cw - 56,8,"sb",acc,0.6); }
       }
       // Purpose: character-card Live Preview from the live character fields
@@ -9644,7 +9654,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       private function hzSetCurrent() : Object
       {
-         var cur:Object = {"ShowJetpack":this.hzShowJetpack,"JetpackAutoHide":this.hzJetpackAutoHide,"ShowVitals":this.hzShowVitals,"ShowPlanet":this.hzShowPlanet,"ShowAfflictions":this.hzShowAfflictions,"AfflictionsAutoHide":this.hzAfflAutoHide,"ShowAmmo":this.hzShowAmmo,"AmmoOnlyWhenDrawn":this.hzAmmoOnlyWhenDrawn,"ShowQuests":this.hzShowQuests,"ShowCompass":this.hzShowCompass,"VehicleExitPill":this.hzVehOn,"CompassMarkers":this.hzShowCompassMarkers,"CardOpacity":this.hzCardOpacity,"CardBgOpacity":this.hzCardBgOpacity,"CardShadow":this.hzCardShadow,"ContainerOpacity":this.hzContOpacity,"SettingsOpacity":this.hzSetWinOpacity,"AccentColor":Math.max(0,Math.min(this.hzAccPal().length - 1,this.hzAccentChoice)),"Margin":this.hzMargin,"Compact":this.hzCompact,"SmoothBars":this.hzSmoothBars,"FadeCards":this.hzFadeCards,"CombatDim":this.hzCombatDim,"DimOpacity":this.hzDimAlpha,"HazardAlert":this.hzHazardAlert,"CardColor":Math.max(0,Math.min(this.hzCardPal().length - 1,this.hzCardColor)),"HudScale":this.hzHudScale,"AutoCenterVitals":this.hzAutoCenterVitals,"JetpackRule":this.hzRuleJetpack,"VitalsRule":this.hzRuleVitals,"PlanetRule":this.hzRulePlanet,"AfflictionsRule":this.hzRuleAffl,"AmmoRule":this.hzRuleAmmo,"QuestsRule":this.hzRuleQuests,"CompassRule":this.hzRuleCompass,"SettingsKey":this.hzSettingsKeyName,"ShowFollowers":this.hzCmpFollowers,"TextTone":this.hzTextTone,"FontFace":this.hzFontFace,"Font":this.hzFontFam,"PlanetDetails":this.hzPlanDetails,"ShowTarget":this.hzShowTarget,"TargetAnchor":this.hzTgAnchor,"TargetShowValue":this.hzTgShowValue,"ShowLocations":this.hzCmpLocations,"ShowShip":this.hzCmpShip,"ShowEnemies":this.hzCmpEnemies,"ShowPlayerMarker":this.hzCmpPlayerMark,"TextScale":this.hzTextScale,"TextOpacity":this.hzTextOpacity,"ContainerScale":this.hzTgScale,"ScreenHeight":this.hzScrH,"CrosshairStyle":this.hzXhStyle,"ObjectRing":this.hzObjRing,"ObjectRingColor":this.hzObjRingCol,"HeaderStyle":this.hzHeaderStyle,"TextShadow":this.hzTextShadow,"TimeDisplay":this.hzTimeDisplay,"ClockFormat":this.hzClockFmt,"TempUnit":this.hzTempUnit,"AfflictionLayout":this.hzAfLayout,"AfflictionColorMode":this.hzAfColMode,"AfflictionColorHex":this.hzAfColHex >= 0 ? this.hzHex(this.hzAfColHex) : ""};
+         var cur:Object = {"ShowJetpack":this.hzShowJetpack,"JetpackAutoHide":this.hzJetpackAutoHide,"ShowVitals":this.hzShowVitals,"ShowPlanet":this.hzShowPlanet,"ShowAfflictions":this.hzShowAfflictions,"AfflictionsAutoHide":this.hzAfflAutoHide,"ShowAmmo":this.hzShowAmmo,"AmmoOnlyWhenDrawn":this.hzAmmoOnlyWhenDrawn,"ShowQuests":this.hzShowQuests,"ShowCompass":this.hzShowCompass,"VehicleExitPill":this.hzVehOn,"CompassMarkers":this.hzShowCompassMarkers,"CardOpacity":this.hzCardOpacity,"CardBgOpacity":this.hzCardBgOpacity,"CardShadow":this.hzCardShadow,"ContainerOpacity":this.hzContOpacity,"SettingsOpacity":this.hzSetWinOpacity,"AccentColor":Math.max(0,Math.min(this.hzAccPal().length - 1,this.hzAccentChoice)),"Margin":this.hzMargin,"Compact":this.hzCompact,"SmoothBars":this.hzSmoothBars,"FadeCards":this.hzFadeCards,"CombatDim":this.hzCombatDim,"DimOpacity":this.hzDimAlpha,"HazardAlert":this.hzHazardAlert,"CardColor":Math.max(0,Math.min(this.hzCardPal().length - 1,this.hzCardColor)),"HudScale":this.hzHudScale,"AutoCenterVitals":this.hzAutoCenterVitals,"JetpackRule":this.hzRuleJetpack,"VitalsRule":this.hzRuleVitals,"PlanetRule":this.hzRulePlanet,"AfflictionsRule":this.hzRuleAffl,"AmmoRule":this.hzRuleAmmo,"QuestsRule":this.hzRuleQuests,"CompassRule":this.hzRuleCompass,"SettingsKey":this.hzSettingsKeyName,"ShowFollowers":this.hzCmpFollowers,"TextTone":this.hzTextTone,"FontFace":this.hzFontFace,"Font":this.hzFontFam,"PlanetDetails":this.hzPlanDetails,"ShowTarget":this.hzShowTarget,"TargetAnchor":this.hzTgAnchor,"TargetShowValue":this.hzTgShowValue,"ShowLocations":this.hzCmpLocations,"ShowShip":this.hzCmpShip,"ShowEnemies":this.hzCmpEnemies,"ShowPlayerMarker":this.hzCmpPlayerMark,"TextScale":this.hzTextScale,"TextOpacity":this.hzTextOpacity,"ContainerScale":this.hzTgScale,"ScreenHeight":this.hzScrH,"CrosshairStyle":this.hzXhStyle,"ObjectRing":this.hzObjRing,"ObjectRingColor":this.hzObjRingCol,"HeaderStyle":this.hzHeaderStyle,"TextShadow":this.hzTextShadow,"TimeLine1":this.hzTimeLine1,"TimeLine2":this.hzTimeLine2,"TimeDisplay":this.hzTimeLegacyOf(this.hzTimeLine1,this.hzTimeLine2),"ClockFormat":this.hzClockFmt,"TempUnit":this.hzTempUnit,"AfflictionLayout":this.hzAfLayout,"AfflictionColorMode":this.hzAfColMode,"AfflictionColorHex":this.hzAfColHex >= 0 ? this.hzHex(this.hzAfColHex) : ""};
          try { this.hz26SetCur(cur); } catch(err26:Error) { }
          try { this.hz31SetCur(cur); } catch(err31:Error) { }
          try { this.hz34SetCur(cur); } catch(err34:Error) { }
@@ -11746,7 +11756,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(p.ObjectRingCustomColor != undefined) { this.hzObjRingHexTake(String(p.ObjectRingCustomColor)); }
          if(p.TargetShowValue != undefined) { this.hzTgShowValue = Boolean(p.TargetShowValue); }
          this.hzTgDirty = true;
-         if(p.TimeDisplay != undefined && this.hzTimeDisplay != int(p.TimeDisplay)) { this.hzTimeDisplay = Math.max(0,Math.min(6,int(p.TimeDisplay))); this.hzPpLayout(); }
+         if(p.TimeLine1 != undefined || p.TimeLine2 != undefined)
+         {
+            var n1:int = p.TimeLine1 != undefined ? this.hzTimeClampLine(int(p.TimeLine1)) : this.hzTimeLine1;
+            var n2:int = p.TimeLine2 != undefined ? this.hzTimeClampLine(int(p.TimeLine2)) : this.hzTimeLine2;
+            if(n1 != this.hzTimeLine1 || n2 != this.hzTimeLine2) { this.hzTimeLine1 = n1; this.hzTimeLine2 = n2; this.hzPpLayout(); }
+         }
+         else if(p.TimeDisplay != undefined) { this.hzTimeFromLegacy(int(p.TimeDisplay)); this.hzPpLayout(); }
          if(p.ClockFormat != undefined && this.hzClockFmt != int(p.ClockFormat)) { this.hzClockFmt = Math.max(0,Math.min(1,int(p.ClockFormat))); this.hzPpLayout(); }
          if(p.TempUnit != undefined && this.hzTempUnit != int(p.TempUnit))
          {
@@ -11932,8 +11948,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("FontFace=" + int(p.FontFace));
          a.push("; Horizon family when FontFace=1: Exo2 (default), Saira, HorizonStellar, Titillium. SIL OFL. An older Font=Orbitron value loads as HorizonStellar. Missing faces fall back to Exo 2, then the game font.");
          a.push("Font=" + this.hzFontFamNorm(p.Font != undefined ? String(p.Font) : this.hzFontFam));
-         a.push("; Planet card time: 0 off, 1 LOCAL planet time (GAME hh:mm UT where there is no local day), 2 PC/REAL clock, 3 both, 4 UNIVERSAL (UT only), 5 LOCAL + UNIVERSAL. Saved 0-3 keep that meaning.");
-         a.push("TimeDisplay=" + int(p.TimeDisplay));
+         a.push("; Planet card clocks. TimeLine1 and TimeLine2: 0 Off, 1 Local, 2 UT, 3 PC.");
+         a.push("; Time Line 1 is the first clock. Time Line 2 is the second. Both Off hides the time. The same choice on both lines shows once.");
+         a.push("TimeLine1=" + int(p.TimeLine1 != undefined ? p.TimeLine1 : this.hzTimeLine1));
+         a.push("TimeLine2=" + int(p.TimeLine2 != undefined ? p.TimeLine2 : this.hzTimeLine2));
+         a.push("; Older single value. Read when Time Line 1 and 2 are still Local + PC and this is not 3.");
+         a.push("; 0 off, 1 Local, 2 PC, 3 Local then PC, 4 UT, 5 Local then UT, 6 UT then PC.");
+         a.push("TimeDisplay=" + this.hzTimeLegacyOf(int(p.TimeLine1 != undefined ? p.TimeLine1 : this.hzTimeLine1),int(p.TimeLine2 != undefined ? p.TimeLine2 : this.hzTimeLine2)));
          a.push("; Clock format for LOCAL, GAME, and PC: 0 12-hour (AM/PM), 1 24-hour");
          a.push("ClockFormat=" + int(p.ClockFormat));
          a.push("; Temperature units on the planet card and scanner: 0 Celsius, 1 Fahrenheit (default Celsius)");
@@ -12121,7 +12142,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_SET_SCRH:Array = [0,720,900,1080,1200,1440,1600,2160];
       private static const HZ_SET_SCRH_N:Array = ["OFF","720","900","1080","1200","1440","1600","2160"];
       // shipped HorizonUI.ini defaults: a value shown in the accent color = differs from the default
-      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"AfflictionColorMode":0,"AfflictionColorHex":"","TextScale":1,"TextOpacity":100,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
+      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeLine1":1,"TimeLine2":3,"TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"AfflictionColorMode":0,"AfflictionColorHex":"","TextScale":1,"TextOpacity":100,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
       private var hzSetScroll:int = 0;
       private var hzSetMaxScroll:int = 0;
       private var hzSetPv:Sprite = null;
@@ -12500,10 +12521,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var gtf:TextField = isLoc ? this.hzPpLocT : this.hzPpRealT;
             var gx:Number = isLoc ? this.hzPpGlx : this.hzPpGrx;
             var gy:Number = isLoc ? this.hzPpGly : this.hzPpGry;
-            if(isLoc && (this.hzPpShowUT || this.hzPpShowUtLoc)) { this.hzGlyph(gg,"clock",gx,gy,this.hzIconCol(HZ_ACCENT),bgc); }
-            else if(isLoc) { this.hzGlyph(gg,this.hzPpDay >= 0.25 && this.hzPpDay <= 0.75 ? "sun" : "moon",gx,gy,this.hzIconCol(0xFFD678),bgc); }
-            else if(this.hzPpShowUniv) { this.hzGlyph(gg,"clock",gx,gy,this.hzIconCol(HZ_ACCENT),bgc); }
-            else { this.hzGlyph(gg,"clock",gx,gy,this.hzIconCol(0x96A6AE),bgc); }
+            var kind:String = isLoc ? this.hzPpLocKind : this.hzPpRealKind;
+            if(kind == "loc") { this.hzGlyph(gg,this.hzPpDay >= 0.25 && this.hzPpDay <= 0.75 ? "sun" : "moon",gx,gy,this.hzIconCol(0xFFD678),bgc); }
+            else if(kind == "pc") { this.hzGlyph(gg,"clock",gx,gy,this.hzIconCol(0x96A6AE),bgc); }
+            else { this.hzGlyph(gg,"clock",gx,gy,this.hzIconCol(HZ_ACCENT),bgc); }
             ri++;
          }
          var sc:Number = 206 / this.hzPpW;
@@ -14514,9 +14535,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzPpRealG:Sprite;
       private var hzPpDay:Number = -1;
       private var hzPpUT:Number = -1;   // LocalEnvData_Frequent.fGalacticStandardTime, hours (DataMenu ClockWidget prints it as "HH:MM UT")
-      private var hzPpShowUT:Boolean = false;   // true when the local row is showing GAME time; do not read the label text
-      private var hzPpShowUniv:Boolean = false; // true when the second clock row is UT, not the PC clock
-      private var hzPpShowUtLoc:Boolean = false; // true when the first clock row is UT (UT/REAL), not planet time
+      private var hzPpLocKind:String = "";    // loc, game, ut, or pc on the first clock field
+      private var hzPpRealKind:String = "";   // the same tags on the second clock field
       private var hzPpUtWord:String = "";       // cached game $$UT suffix; empty until the first Universal row
       private var hzPpBodyType:int = -1;
       private var hzPpRealMin:int = -1;
@@ -14592,8 +14612,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hzPpClock() : void
       {
          if(this.hzHsHoldT >= 0) { try { this.hzHsHoldTick(); } catch(eHsT:Error) { } }   // 0.43.3.2: hazard green hold end
-         // PC/REAL is modes 2, 3, and 6 (UT/REAL). UT itself comes from hzOnEnvFreq, not Date().
-         if(!this.hzPlanPill || !this.hzPlanPill.visible || (this.hzTimeDisplay != 2 && this.hzTimeDisplay != 3 && this.hzTimeDisplay != 6)) { return; }
+         // PC/REAL is read only when a time line chose PC. UT comes from hzOnEnvFreq, not Date().
+         if(!this.hzPlanPill || !this.hzPlanPill.visible || (this.hzTimeLine1 != 3 && this.hzTimeLine2 != 3)) { return; }
          var m:int = -2;
          try { var dt:Date = new Date(); m = dt.getHours() * 60 + dt.getMinutes(); } catch(err:Error) { m = -2; }
          if(m != this.hzPpRealMin) { this.hzPpLayout(); }
@@ -14631,7 +14651,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var tile:uint = dk ? this.hzMix(this.hzPanelFill(),0x000000,0.14) : 0x080D12;
          g.beginFill(tile,0.92); g.drawCircle(0,0,30); g.endFill();
          var day:Number = this.hzPpDay;
-         var showDay:Boolean = day >= 0 && this.hzPpKind != "ship" && (this.hzTimeDisplay == 1 || this.hzTimeDisplay == 3 || this.hzTimeDisplay == 5);
+         var showDay:Boolean = day >= 0 && this.hzPpKind != "ship" && (this.hzTimeLine1 == 1 || this.hzTimeLine2 == 1);
          if(showDay)
          {
             g.lineStyle(1.6,ac,0.24); g.drawCircle(0,0,26);
@@ -14777,41 +14797,49 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var base:Number = this.hz31PpWidth(cm);
          var W:Number = base;
          var surf:Boolean = this.hzPpSurf();
-         var td:int = this.hzTimeDisplay;
-         // time block (right edge W-16)
-         // local clock when valid (planet / landed ship / station with real data); vanilla hides it in a flying ship
+         // time block (right edge W-16). Line 1, then line 2. Off is skipped.
+         // The same clock on both lines is one row. Both Off leaves the fields hidden and adds no width.
          var locOk:Boolean = this.hzPpDay >= 0 && this.hzPpKind != "ship";
-         var showUT:Boolean = !locOk && this.hzPpUT >= 0 && (td == 1 || td == 3);
-         var showLoc:Boolean = (locOk && (td == 1 || td == 3 || td == 5)) || showUT;
-         var showUniv:Boolean = this.hzPpUT >= 0 && (td == 4 || td == 5);
-         var showUtLoc:Boolean = this.hzPpUT >= 0 && td == 6;
-         this.hzPpShowUT = showUT;
-         this.hzPpShowUniv = showUniv;
-         this.hzPpShowUtLoc = showUtLoc;
-         this.hzPpLocL.text = this.hzL("hud.hud_label.local_game","LOCAL");
+         var wantPc:Boolean = this.hzTimeLine1 == 3 || this.hzTimeLine2 == 3;
+         var picks:Array = [];
+         var pi:int = 0;
+         var lineVals:Array = [this.hzTimeLine1,this.hzTimeLine2];
+         while(pi < 2)
+         {
+            var choice:int = int(lineVals[pi]);
+            if(choice != 0 && picks.indexOf(choice) < 0) { picks.push(choice); }
+            pi++;
+         }
          var uh:int = 0;
          var um:int = 0;
-         if(showUT || showUniv || showUtLoc)
+         var needUt:Boolean = picks.indexOf(2) >= 0 || (picks.indexOf(1) >= 0 && !locOk);
+         if(needUt && this.hzPpUT >= 0)
          {
             uh = int(Math.floor(this.hzPpUT)) % 24;
             um = int(Math.floor((this.hzPpUT - Math.floor(this.hzPpUT)) * 60));
          }
          var realStr:String = null;
-         if(td == 2 || td == 3 || td == 6)
+         if(wantPc)
          {
             try { var dt:Date = new Date(); realStr = this.hzFmtClock(dt.getHours(),dt.getMinutes()); this.hzPpRealMin = dt.getHours() * 60 + dt.getMinutes(); }
             catch(err:Error) { realStr = null; this.hzPpRealMin = -2; }
          }
-         var showReal:Boolean = realStr != null;
          var rows:Array = [];
-         if(showUtLoc) { rows.push("utL"); }
-         else if(showLoc) { rows.push("loc"); }
-         if(showUniv) { rows.push("ut"); }
-         if(showReal) { rows.push("real"); }
+         pi = 0;
+         while(pi < picks.length)
+         {
+            var pk:int = int(picks[pi]);
+            if(pk == 1) { if(locOk) { rows.push("loc"); } else if(this.hzPpUT >= 0) { rows.push("game"); } }
+            else if(pk == 2) { if(this.hzPpUT >= 0) { rows.push("ut"); } }
+            else if(pk == 3 && realStr != null) { rows.push("pc"); }
+            pi++;
+         }
          var ys:Array = cm ? [9,9] : (rows.length == 2 ? [17,42] : [29]);
-         if(cm) { rows.reverse(); }   // strip: second clock rightmost (PC/REAL or UT), LOCAL to its left
-         this.hzPpLocT.visible = this.hzPpLocL.visible = showLoc || showUtLoc;
-         this.hzPpRealT.visible = this.hzPpRealL.visible = showReal || showUniv;
+         if(cm && rows.length == 2) { rows.reverse(); }   // strip: Time Line 2 rightmost
+         this.hzPpLocT.visible = this.hzPpLocL.visible = rows.length > 0;
+         this.hzPpRealT.visible = this.hzPpRealL.visible = rows.length > 1;
+         this.hzPpLocKind = rows.length > 0 ? String(rows[0]) : "";
+         this.hzPpRealKind = rows.length > 1 ? String(rows[1]) : "";
          // Measure the clock rows before choosing a width. At most two rows. Glyphs wait
          // until the width is final, so this path clears each clock sprite once.
          var loc:Boolean = false;
@@ -14827,39 +14855,41 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var ri:int = 0;
          while(ri < rows.length)
          {
-            loc = rows[ri] == "loc" || rows[ri] == "utL";
+            loc = ri == 0;
             tf = loc ? this.hzPpLocT : this.hzPpRealT;
             lb = loc ? this.hzPpLocL : this.hzPpRealL;
-            if(rows[ri] == "ut" || rows[ri] == "utL")
-            {
-               lb.text = this.hzL("hud.hud_label.ut","UT");
-               // The real-row field is 12 px for PC/REAL. UT on that row is 13 px semibold.
-               // UT/REAL draws UT on the local row, which is already 13 px.
-               if(rows[ri] == "ut")
-               {
-                  var uo:Object = this.hzTxtObj(tf);
-                  if(uo != null && (Number(uo.fs) != 13 || String(uo.face) != "sb")) { uo.fs = 13; uo.size = 13; uo.face = "sb"; this.hzApplyFmt(uo); }
-               }
-               tf.text = this.hzFmtUT(uh,um);
-            }
-            else if(loc && showUT)
-            {
-               // GAME source (in ship / no local day). ClockFormat applies: 12H AM/PM, 24H "HH:MM UT".
-               tf.text = this.hzFmtLocGame(uh,um,true);
-            }
-            else if(loc)
-            {
-               var hh:Number = (this.hzPpDay * 24) % 24;
-               var H:int = int(Math.floor(hh));
-               var M:int = int(Math.floor((hh - H) * 60));
-               tf.text = this.hzFmtLocGame(H,M,false);
-            }
-            else
+            var tag:String = String(rows[ri]);
+            if(tag == "pc")
             {
                lb.text = this.hzL("hud.hud_label.pc_real","PC/REAL");
                var po:Object = this.hzTxtObj(tf);
                if(po != null && (Number(po.fs) != 12 || String(po.face) != "rg")) { po.fs = 12; po.size = 12; po.face = "rg"; this.hzApplyFmt(po); }
                tf.text = realStr;
+            }
+            else if(tag == "ut")
+            {
+               lb.text = this.hzL("hud.hud_label.ut","UT");
+               var uo:Object = this.hzTxtObj(tf);
+               if(uo != null && (Number(uo.fs) != 13 || String(uo.face) != "sb")) { uo.fs = 13; uo.size = 13; uo.face = "sb"; this.hzApplyFmt(uo); }
+               tf.text = this.hzFmtUT(uh,um);
+            }
+            else if(tag == "game")
+            {
+               // No local day. ClockFormat applies: 12H AM/PM, 24H "HH:MM UT". The label stays LOCAL.
+               lb.text = this.hzL("hud.hud_label.local_game","LOCAL");
+               var go:Object = this.hzTxtObj(tf);
+               if(go != null && (Number(go.fs) != 13 || String(go.face) != "sb")) { go.fs = 13; go.size = 13; go.face = "sb"; this.hzApplyFmt(go); }
+               tf.text = this.hzFmtLocGame(uh,um,true);
+            }
+            else
+            {
+               lb.text = this.hzL("hud.hud_label.local_game","LOCAL");
+               var lo2:Object = this.hzTxtObj(tf);
+               if(lo2 != null && (Number(lo2.fs) != 13 || String(lo2.face) != "sb")) { lo2.fs = 13; lo2.size = 13; lo2.face = "sb"; this.hzApplyFmt(lo2); }
+               var hh:Number = (this.hzPpDay * 24) % 24;
+               var H:int = int(Math.floor(hh));
+               var M:int = int(Math.floor((hh - H) * 60));
+               tf.text = this.hzFmtLocGame(H,M,false);
             }
             tw = this.hzTW(tf);
             lw = this.hzTW(lb);
@@ -14912,10 +14942,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(want < base) { want = base; }
          }
          // Packed so a clock minute cannot change it. Ranges do not overlap:
-         // compact 1 bit, time display 3 bits (modes 0-6), clock format 1, header 1, CJK flag 1, text scale 6, font face 3.
-         // Modes 4, 5, and 6 need the third time bit. Clock format stays off bit 3 so it does not collide.
+         // compact 1 bit, Time Line 1 in 2 bits, Time Line 2 in 2 bits, clock format 1, header 1, CJK 1, text scale 6, font face 3.
          var tsK:int = int(Math.round(Math.max(0.8,Math.min(1.3,this.hzTextScale)) * 100)) - 80;
-         var key:int = (cm ? 1 : 0) | (this.hzTimeDisplay << 1) | (this.hzClockFmt << 4) | (this.hzHeaderStyle << 5) | (this.hzL10nCjk ? 64 : 0) | (tsK << 8) | (this.hzFontFace << 16);
+         var key:int = (cm ? 1 : 0) | (this.hzTimeLine1 << 1) | (this.hzTimeLine2 << 3) | (this.hzClockFmt << 5) | (this.hzHeaderStyle << 6) | (this.hzL10nCjk ? 128 : 0) | (tsK << 8) | (this.hzFontFace << 16);
          var lang:String = this.hzL10nUsed != null ? this.hzL10nUsed : "";
          var live:String = this.hzFontLive != null ? this.hzFontLive : "";
          var fam:String = this.hzFontFam != null ? this.hzFontFam : "";
@@ -14940,7 +14969,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          ri = 0;
          while(ri < rows.length)
          {
-            loc = rows[ri] == "loc" || rows[ri] == "utL";
+            loc = ri == 0;
             tf = loc ? this.hzPpLocT : this.hzPpRealT;
             lb = loc ? this.hzPpLocL : this.hzPpRealL;
             y = Number(ys[ri]);
@@ -14957,12 +14986,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(loc) { this.hzPpGlx = gx; } else { this.hzPpGrx = gx; }
             if(loc) { this.hzPpGly = y + 9; } else { this.hzPpGry = y + 9; }
             var gy:Number = y + 9;
-            var gc:uint = this.hzIconCol(loc ? HZ_ACCENT : 0x96A6AE);
-            if(rows[ri] == "utL") { this.hzGlyph(gl,"clock",gx,gy,this.hzIconCol(HZ_ACCENT),bg); }
-            else if(loc && showUT) { this.hzGlyph(gl,"clock",gx,gy,this.hzIconCol(HZ_ACCENT),bg); }
-            else if(loc) { this.hzGlyph(gl,this.hzPpDay >= 0.25 && this.hzPpDay <= 0.75 ? "sun" : "moon",gx,gy,this.hzIconCol(0xFFD678),bg); }
-            else if(rows[ri] == "ut") { this.hzGlyph(gr,"clock",gx,gy,this.hzIconCol(HZ_ACCENT),bg); }
-            else { this.hzGlyph(gr,"clock",gx,gy,gc,bg); }
+            var gtag:String = String(rows[ri]);
+            var gs:* = loc ? gl : gr;
+            if(gtag == "loc") { this.hzGlyph(gs,this.hzPpDay >= 0.25 && this.hzPpDay <= 0.75 ? "sun" : "moon",gx,gy,this.hzIconCol(0xFFD678),bg); }
+            else if(gtag == "pc") { this.hzGlyph(gs,"clock",gx,gy,this.hzIconCol(0x96A6AE),bg); }
+            else { this.hzGlyph(gs,"clock",gx,gy,this.hzIconCol(HZ_ACCENT),bg); }
             if(cm) { r = gx - 9 - 14; }   // next item goes left of this one
             ri++;
          }
@@ -15090,11 +15118,68 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // Rare #73CCDF, Epic #9A7BFF, Legendary #EEC162. Exotic has no vanilla frame here -> legendary gold.
       private static const HZ_RAR:Array = [0xF2F7F9,0x73CCDF,0x9A7BFF,0xEEC162,0xEEC162];
       private static const HZ_RARN:Array = ["","RARE","EPIC","LEGENDARY","EXOTIC"];
-      private static const HZ_TIME_NAMES:Array = ["OFF","LOCAL / GAME","PC/REAL","LOCAL / GAME + PC/REAL","UT","UT/LOCAL","UT/REAL"];
+      private static const HZ_TIME_LINE_NAMES:Array = ["TIME OFF","TIME LOCAL","TIME UT","TIME PC"];
       private static const HZ_CLOCK_NAMES:Array = ["12 H","24 H"];
       private static const HZ_TEMP_NAMES:Array = ["°C","°F"];
       private static const HZ_AFLAY_NAMES:Array = ["COLUMN","ROW","ICONS ONLY"];
-      public var hzTimeDisplay:int = 3;
+      public var hzTimeLine1:int = 1;   // 0 Off, 1 Local, 2 UT, 3 PC. Default Local.
+      public var hzTimeLine2:int = 3;   // Default PC, so a new file matches the old TimeDisplay=3 pair.
+      private var hzTimeLegacy:int = 3;
+      private var hzTimeLegacySeen:Boolean = false;
+
+      // Purpose: keep one time line inside Off, Local, UT, PC.
+      // Inputs: the raw INI or settings value. Outputs: 0 through 3.
+      // Author: Moragar. Last modified: 2026-12-05.
+      private function hzTimeClampLine(v:int) : int
+      {
+         if(v < 0) { return 0; }
+         if(v > 3) { return 3; }
+         return v;
+      }
+
+      // Purpose: map a saved TimeDisplay value onto Time Line 1 and Time Line 2
+      // so an older file shows the same clocks. Inputs: 0 off, 1 local, 2 PC,
+      // 3 local then PC, 4 UT, 5 local then UT, 6 UT then PC. Outputs: the two lines.
+      // Author: Moragar. Last modified: 2026-12-05.
+      private function hzTimeFromLegacy(v:int) : void
+      {
+         if(v < 0) { v = 0; }
+         if(v > 6) { v = 6; }
+         if(v == 0) { this.hzTimeLine1 = 0; this.hzTimeLine2 = 0; }
+         else if(v == 1) { this.hzTimeLine1 = 1; this.hzTimeLine2 = 0; }
+         else if(v == 2) { this.hzTimeLine1 = 3; this.hzTimeLine2 = 0; }
+         else if(v == 4) { this.hzTimeLine1 = 2; this.hzTimeLine2 = 0; }
+         else if(v == 5) { this.hzTimeLine1 = 1; this.hzTimeLine2 = 2; }
+         else if(v == 6) { this.hzTimeLine1 = 2; this.hzTimeLine2 = 3; }
+         else { this.hzTimeLine1 = 1; this.hzTimeLine2 = 3; }
+      }
+
+      // Purpose: write the old TimeDisplay number for a pair the old key can store.
+      // Any other pair writes 3 so a later return to Local + PC is not read as the old override.
+      // Inputs: line values 0-3. Outputs: 0-6. Author: Moragar. Last modified: 2026-12-05.
+      private function hzTimeLegacyOf(a:int, b:int) : int
+      {
+         if(a == 0 && b == 0) { return 0; }
+         if(a == 1 && b == 0) { return 1; }
+         if(a == 3 && b == 0) { return 2; }
+         if(a == 1 && b == 3) { return 3; }
+         if(a == 2 && b == 0) { return 4; }
+         if(a == 1 && b == 2) { return 5; }
+         if(a == 2 && b == 3) { return 6; }
+         return 3;
+      }
+
+      // Purpose: apply TimeDisplay only when both new keys are still the shipped Local + PC pair
+      // and the old value is something else. The shipped default.ini always contains the new keys,
+      // so a user.ini that only set TimeDisplay still looks like that pair until this runs.
+      // Inputs: the lines and hzTimeLegacy from this parse. Outputs: the two lines.
+      // Author: Moragar. Last modified: 2026-12-05.
+      private function hzTimeResolveIni() : void
+      {
+         if(this.hzTimeLine1 != 1 || this.hzTimeLine2 != 3) { return; }
+         if(!this.hzTimeLegacySeen || this.hzTimeLegacy == 3) { return; }
+         this.hzTimeFromLegacy(this.hzTimeLegacy);
+      }
       public var hzClockFmt:int = 0;
       public var hzTempUnit:int = 0;
       public var hzAfLayout:int = 0;

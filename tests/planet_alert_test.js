@@ -37,14 +37,14 @@ function pin(snippet, msg) {
 
 pin('private static const HZ_VERSION:String = "0.43.5.0";', "schema version is 0.43.5.0 (0.43.5 adds [Scanner] ScanReach) (= HZF::kVersion)");
 pin('private static const HZ_BUILD:String = "0.44.1.0";', "HUD build id is 0.44.1.0");
-pin('this.hzPpLocL.text = this.hzL("hud.hud_label.local_game","LOCAL");', "planet local row label is LOCAL");
+pin('lb.text = this.hzL("hud.hud_label.local_game","LOCAL");', "planet local row label is LOCAL");
 pin("tf.text = this.hzFmtLocGame(uh,um,true);", "GAME Local/Game value honors ClockFormat");
 pin("tf.text = this.hzFmtLocGame(H,M,false);", "LOCAL Local/Game value honors ClockFormat");
 expect(src.indexOf("GAME UT is always 24-hour") < 0, "planet card no longer hardcodes GAME as 24-hour");
 expect(src.indexOf("private function hzFmtLocGame") >= 0, "shared LOCAL/GAME clock helper exists");
 pin('this.hzPpRealL = this.hzT(p,this.hzL("hud.hud_label.pc_real","PC/REAL"),r - 62,45,64,8,"sb","dim",0.8,"right");', "planet PC row label is PC/REAL");
-pin("private var hzPpShowUT:Boolean = false;", "clock glyph uses an explicit UT flag");
-pin("if(isLoc && this.hzPpShowUT)", "preview clock glyph does not read the label text");
+pin("private var hzPpLocKind:String = \"\";", "clock glyph uses the row kind, not the label text");
+pin("var kind:String = isLoc ? this.hzPpLocKind : this.hzPpRealKind;", "preview clock glyph does not read the label text");
 pin('this.hzPpLocL = this.hzT(p,this.hzL("hud.hud_label.local_game","LOCAL"),r - 80,21,80,8,"sb","dim",0.8,"right");', "LOCAL label field stays 80 by 8");
 expect(src.indexOf('this.hzPpLocL.text = showUT ? "GAME" : "LOCAL"') < 0, "planet label no longer switches LOCAL vs GAME");
 expect(src.indexOf('this.hzPpLocL.text == "GAME"') < 0, "clock glyph no longer compares the label text");

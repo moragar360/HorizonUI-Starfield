@@ -1,5 +1,5 @@
-// Planet-card universal time (TimeDisplay 4 and 5).
-// Pins the dropdown, the saved INI numbers, the row choice, and the game's UT format.
+// Planet-card clocks: Time Line 1 and Time Line 2.
+// Pins every pair, Off/Off, duplicates, the TimeDisplay migration, and the UT format.
 // Run: node tests/planet_ut_test.js
 // Author: Moragar. Last modified: 2026-12-05.
 "use strict";
@@ -35,27 +35,52 @@ function fnText(src, name) {
 	throw new Error("unbalanced " + name);
 }
 
-const names = '["OFF","LOCAL / GAME","PC/REAL","LOCAL / GAME + PC/REAL","UT","UT/LOCAL","UT/REAL"]';
-expect(as.indexOf("private static const HZ_TIME_NAMES:Array = " + names + ";") >= 0,
-	"dropdown keeps 0-3 and adds UT, UT/LOCAL, and UT/REAL");
-expect((as.match(/hzTimeDisplay = Math\.max\(0,Math\.min\(6,int\(/g) || []).length === 2,
-	"INI load and settings apply both accept 0-6");
-expect(as.indexOf('case "timedisplay": if(!isNaN(nv)) { this.hzTimeDisplay = Math.max(0,Math.min(5,int(nv))); }') < 0,
-	"the INI reader no longer stops at 5");
-expect(as.indexOf("public var hzTimeDisplay:int = 3;") >= 0, "the default is still local plus PC");
-expect(ini.indexOf("TimeDisplay=3") >= 0, "the shipped INI default is still 3");
-expect(ini.indexOf("4 UT") >= 0 && ini.indexOf("5 UT/LOCAL") >= 0 && ini.indexOf("6 UT/REAL") >= 0, "the INI comment names 4, 5, and 6");
+const names = '["TIME OFF","TIME LOCAL","TIME UT","TIME PC"]';
+expect(as.indexOf("private static const HZ_TIME_LINE_NAMES:Array = " + names + ";") >= 0,
+	"each time line offers Off, Local, UT, and PC");
+expect(as.indexOf('{"k":"TimeLine1","l":"TIME LINE 1","t":"r","opts":HZ_TIME_LINE_NAMES,"h":"CLOCKS"}') >= 0,
+	"Time Line 1 replaces the planet-time dropdown");
+expect(as.indexOf('{"k":"TimeLine2","l":"TIME LINE 2","t":"r","opts":HZ_TIME_LINE_NAMES}') >= 0,
+	"Time Line 2 sits on the same clocks page");
+expect(insert.indexOf('{"k":"TimeLine1","l":"TIME LINE 1"') >= 0 && insert.indexOf('{"k":"TimeLine2","l":"TIME LINE 2"') >= 0,
+	"the settings splice has both dropdowns");
+expect(as.indexOf("public var hzTimeLine1:int = 1;") >= 0 && as.indexOf("public var hzTimeLine2:int = 3;") >= 0,
+	"the default pair is still local then PC");
+expect(ini.indexOf("TimeLine1=1") >= 0 && ini.indexOf("TimeLine2=3") >= 0 && ini.indexOf("TimeDisplay=3") >= 0,
+	"the shipped INI writes both new keys and keeps the old key");
+expect(as.indexOf('case "timeline1"') >= 0 && as.indexOf('case "timeline2"') >= 0 && as.indexOf('case "timedisplay"') >= 0,
+	"the loader reads the new keys and still reads TimeDisplay");
 
-function clampTime(n) {
-	const v = n < 0 ? Math.ceil(n) : Math.floor(n);
-	return Math.max(0, Math.min(6, v));
+const legacy = {
+	0: [0, 0], 1: [1, 0], 2: [3, 0], 3: [1, 3], 4: [2, 0], 5: [1, 2], 6: [2, 3]
+};
+function migrate(v) {
+	if (v < 0) v = 0;
+	if (v > 6) v = 6;
+	return legacy[v];
 }
-expect([0, 1, 2, 3, 4, 5, 6].every((n) => clampTime(n) === n), "saved 0 through 6 load as themselves");
-expect(clampTime(7) === 6 && clampTime(-1) === 0 && clampTime(3.9) === 3, "out of range clamps, and 3 still means both");
+function resolve(line1, line2, legacySeen, legacyValue) {
+	if (line1 !== 1 || line2 !== 3) return [line1, line2];
+	if (!legacySeen || legacyValue === 3) return [1, 3];
+	return migrate(legacyValue);
+}
+expect([0, 1, 2, 3, 4, 5, 6].every((n) => {
+	const pair = migrate(n);
+	return pair[0] === legacy[n][0] && pair[1] === legacy[n][1];
+}), "each old TimeDisplay value maps to one pair");
+expect(migrate(7)[0] === 2 && migrate(7)[1] === 3 && migrate(-1)[0] === 0, "out of range TimeDisplay clamps before it maps");
+expect(resolve(1, 3, true, 2).join() === "3,0", "TimeDisplay=2 still means PC only when the new keys are missing");
+expect(resolve(1, 3, true, 0).join() === "0,0", "TimeDisplay=0 still means both lines off");
+expect(resolve(1, 3, true, 1).join() === "1,0", "TimeDisplay=1 still means local only");
+expect(resolve(1, 3, true, 5).join() === "1,2", "TimeDisplay=5 still means local then UT");
+expect(resolve(1, 3, false, 2).join() === "1,3", "no TimeDisplay leaves the shipped Local + PC pair");
+expect(resolve(2, 3, true, 1).join() === "2,3", "saved Time Line values win over an old TimeDisplay");
+expect(resolve(0, 0, true, 3).join() === "0,0", "both lines Off stays off");
 
-const help = "Time on the planet card: off, local planet time, your PC clock, both, UT only, UT plus local time, or UT plus the PC clock. UT is the game's 24-hour universal time.";
-expect(as.indexOf(help) >= 0 && insert.indexOf(help) >= 0, "F11 help names universal time and the 24-hour clock");
-expect(as.indexOf("Time on the planet card: off, local planet time, your PC clock, or both.") < 0, "the old help sentence is gone from the HUD");
+const help1 = "Time Line 1 is the first clock on the planet card. Off hides that line. Local is planet time. UT is the game's 24-hour universal time. PC is your computer's clock. Time Line 2 can show a second clock. Both Off hides the time area. The same choice on both lines shows once.";
+const help2 = "Time Line 2 is the second clock on the planet card. Off, Local, UT, or PC, the same choices as Time Line 1. It sits under the first clock, or to its right when the card is compact. Both Off hides the time area. The same choice on both lines shows once.";
+expect(as.indexOf(help1) >= 0 && insert.indexOf(help1) >= 0, "Time Line 1 help explains both lines");
+expect(as.indexOf(help2) >= 0 && insert.indexOf(help2) >= 0, "Time Line 2 help explains the second clock");
 
 function slug(s) {
 	let o = "";
@@ -69,9 +94,11 @@ function slug(s) {
 	if (o.endsWith("_")) o = o.slice(0, -1);
 	return o;
 }
-expect(slug("UT") === "ut", "UT slugs to settings.ui.ut");
-expect(slug("UT/LOCAL") === "ut_local", "UT/LOCAL slugs to settings.ui.ut_local");
-expect(slug("UT/REAL") === "ut_real", "UT/REAL slugs to settings.ui.ut_real");
+expect(slug("TIME OFF") === "time_off", "Off slugs to settings.ui.time_off");
+expect(slug("TIME LOCAL") === "time_local", "Local slugs to settings.ui.time_local");
+expect(slug("TIME UT") === "time_ut", "UT slugs to settings.ui.time_ut");
+expect(slug("TIME PC") === "time_pc", "PC slugs to settings.ui.time_pc");
+expect(slug("TIME LINE 1") === "time_line_1" && slug("TIME LINE 2") === "time_line_2", "the row names slug to time_line_1 and time_line_2");
 
 function flatten(obj, prefix, out) {
 	for (const k of Object.keys(obj)) {
@@ -84,35 +111,36 @@ function flatten(obj, prefix, out) {
 	return out;
 }
 const langs = ["en", "de", "fr", "es", "es-mx", "pl", "ja", "it", "zh-cn", "pt-br"];
-// Local option, UT, UT/LOCAL, UT/REAL, card local label, card UT label.
+// Row name, Off, Local, UT, PC, card LOCAL, card UT.
 const want = {
-	en: ["LOCAL", "UT", "UT/LOCAL", "UT/REAL", "LOCAL", "UT"],
-	de: ["LOKAL", "UT", "UT/LOKAL", "UT/ECHT", "LOKAL", "UT"],
-	fr: ["LOCAL", "UT", "UT/LOCAL", "UT/RÉEL", "LOCAL", "UT"],
-	es: ["LOCAL", "UT", "UT/LOCAL", "UT/REAL", "LOCAL", "UT"],
-	"es-mx": ["LOCAL", "UT", "UT/LOCAL", "UT/REAL", "LOCAL", "UT"],
-	pl: ["LOKAL", "UT", "UT/LOKAL", "UT/REALNY", "LOKAL", "UT"],
-	ja: ["現地", "UT", "UT/現地", "UT/現実", "現地", "UT"],
-	it: ["LOCALE", "UT", "UT/LOCALE", "UT/REALE", "LOCALE", "UT"],
-	"zh-cn": ["本地", "UT", "UT/本地", "UT/现实", "本地", "UT"],
-	"pt-br": ["LOCAL", "UT", "UT/LOCAL", "UT/REAL", "LOCAL", "UT"]
+	en: ["Time Line 1", "Time Line 2", "Off", "Local", "UT", "PC", "LOCAL", "UT"],
+	de: ["Zeitzeile 1", "Zeitzeile 2", "Aus", "Lokal", "UT", "PC", "LOKAL", "UT"],
+	fr: ["Ligne d'heure 1", "Ligne d'heure 2", "Désactivé", "Local", "UT", "PC", "LOCAL", "UT"],
+	es: ["Línea de hora 1", "Línea de hora 2", "Desactivada", "Local", "UT", "PC", "LOCAL", "UT"],
+	"es-mx": ["Línea de hora 1", "Línea de hora 2", "Desactivada", "Local", "UT", "PC", "LOCAL", "UT"],
+	pl: ["Linia czasu 1", "Linia czasu 2", "Wył.", "Lokal", "UT", "PC", "LOKAL", "UT"],
+	ja: ["時刻行 1", "時刻行 2", "オフ", "現地", "UT", "PC", "現地", "UT"],
+	it: ["Riga orario 1", "Riga orario 2", "Spento", "Locale", "UT", "PC", "LOCALE", "UT"],
+	"zh-cn": ["时间行 1", "时间行 2", "关", "本地", "UT", "PC", "本地", "UT"],
+	"pt-br": ["Linha de hora 1", "Linha de hora 2", "Desligado", "Local", "UT", "PC", "LOCAL", "UT"]
 };
 for (const code of langs) {
 	const raw = readText(path.join(root, "Data/SFSE/Plugins/HorizonUI/Localization", code + ".json"));
 	const flat = flatten(JSON.parse(raw), "", {});
 	const w = want[code];
-	expect(flat["settings.ui.local_game"] === w[0] && flat["hud.option.local_game"] === w[0], code + " local option is " + w[0]);
-	expect(flat["settings.ui.ut"] === w[1] && flat["hud.option.ut"] === w[1], code + " UT option is " + w[1]);
-	expect(flat["settings.ui.ut_local"] === w[2] && flat["hud.option.ut_local"] === w[2], code + " UT/LOCAL is " + w[2]);
-	expect(flat["settings.ui.ut_real"] === w[3] && flat["hud.option.ut_real"] === w[3], code + " UT/REAL is " + w[3]);
-	expect(flat["hud.hud_label.local_game"] === w[4], code + " card local label is " + w[4]);
-	expect(flat["hud.hud_label.ut"] === w[5], code + " card UT label is " + w[5]);
-	expect(flat["settings.ui.pc_real"] && flat["hud.option.pc_real"] && flat["hud.hud_label.pc_real"], code + " PC/REAL strings stay");
-	expect(String(flat["settings.details.TimeDisplay"] || "").indexOf("UT") >= 0
-		&& flat["settings.line.TimeDisplay"] === flat["settings.details.TimeDisplay"]
-		&& String(flat["hud.help.time_on_the_planet_card_off_local_planet_time_yo"] || "").indexOf("UT") >= 0,
-		code + " help mentions UT");
-	expect((raw.match(/"universal_ut"/g) || []).length === 3, code + " has the dropdown, option, and card keys");
+	expect(flat["settings.ui.time_line_1"] === w[0] && flat["hud.option.time_line_1"] === w[0], code + " Time Line 1 is " + w[0]);
+	expect(flat["settings.ui.time_line_2"] === w[1] && flat["hud.option.time_line_2"] === w[1], code + " Time Line 2 is " + w[1]);
+	expect(flat["settings.ui.time_off"] === w[2] && flat["hud.option.time_off"] === w[2], code + " Off is " + w[2]);
+	expect(flat["settings.ui.time_local"] === w[3] && flat["hud.option.time_local"] === w[3], code + " Local is " + w[3]);
+	expect(flat["settings.ui.time_ut"] === w[4] && flat["hud.option.time_ut"] === w[4], code + " UT is " + w[4]);
+	expect(flat["settings.ui.time_pc"] === w[5] && flat["hud.option.time_pc"] === w[5], code + " PC is " + w[5]);
+	expect(flat["hud.hud_label.local_game"] === w[6], code + " card local label is " + w[6]);
+	expect(flat["hud.hud_label.ut"] === w[7], code + " card UT label is " + w[7]);
+	expect(flat["settings.ui.pc_real"] && flat["hud.hud_label.pc_real"], code + " PC/REAL card label stays");
+	expect(flat["settings.details.TimeLine1"] === flat["settings.line.TimeLine1"] && String(flat["settings.details.TimeLine1"]).indexOf("UT") >= 0,
+		code + " Time Line 1 help mentions UT");
+	expect(flat["settings.details.TimeLine2"] === flat["settings.line.TimeLine2"] && String(flat["settings.details.TimeLine2"]).length > 20,
+		code + " Time Line 2 help is present");
 }
 const de = flatten(JSON.parse(readText(path.join(root, "Data/SFSE/Plugins/HorizonUI/Localization/de.json"))), "", {});
 const fr = flatten(JSON.parse(readText(path.join(root, "Data/SFSE/Plugins/HorizonUI/Localization/fr.json"))), "", {});
@@ -121,32 +149,38 @@ expect(de["settings.ui.local_game"] === "LOKAL" && de["hud.hud_label.local_game"
 expect(fr["settings.ui.local_game"] === "LOCAL" && fr["hud.hud_label.local_game"] === "LOCAL", "French local labels say LOCAL");
 expect(pl["settings.ui.local_game"] === "LOKAL" && pl["hud.hud_label.local_game"] === "LOKAL", "Polish local labels say LOKAL");
 
-function rowsFor(td, locOk, utOk) {
-	const showUT = !locOk && utOk && (td === 1 || td === 3);
-	const showLoc = (locOk && (td === 1 || td === 3 || td === 5)) || showUT;
-	const showUniv = utOk && (td === 4 || td === 5);
-	const showUtLoc = utOk && td === 6;
-	const showReal = td === 2 || td === 3 || (td === 6 && true);
+const words = ["off", "loc", "ut", "pc"];
+function rowsFor(l1, l2, locOk, utOk, pcOk) {
+	const picks = [];
+	for (const choice of [l1, l2]) {
+		if (choice !== 0 && picks.indexOf(choice) < 0) picks.push(choice);
+	}
 	const rows = [];
-	if (showUtLoc) rows.push("utL");
-	else if (showLoc) rows.push(showUT ? "game" : "loc");
-	if (showUniv) rows.push("ut");
-	if (showReal) rows.push("real");
+	for (const pk of picks) {
+		if (pk === 1) { if (locOk) rows.push("loc"); else if (utOk) rows.push("game"); }
+		else if (pk === 2) { if (utOk) rows.push("ut"); }
+		else if (pk === 3 && pcOk) rows.push("pc");
+	}
 	return rows.join("+");
 }
-expect(rowsFor(0, true, true) === "", "off shows no clock");
-expect(rowsFor(1, true, true) === "loc", "local planet time stays the local row");
-expect(rowsFor(1, false, true) === "game", "no local day still falls back to GAME on the local row");
-expect(rowsFor(2, true, true) === "real", "PC only stays the PC clock");
-expect(rowsFor(3, true, true) === "loc+real", "local plus PC stays two rows");
-expect(rowsFor(3, false, true) === "game+real", "local plus PC still falls back to GAME plus PC");
-expect(rowsFor(4, true, true) === "ut" && rowsFor(4, false, true) === "ut", "UT is universal time only");
-expect(rowsFor(4, true, false) === "", "UT hides when the game sent no UT");
-expect(rowsFor(5, true, true) === "loc+ut", "UT/LOCAL is local plus UT on the two-clock rows");
-expect(rowsFor(5, false, true) === "ut", "UT/LOCAL shows only UT when there is no local day");
-expect(rowsFor(5, true, false) === "loc", "UT/LOCAL keeps local time when UT is missing");
-expect(rowsFor(6, true, true) === "utL+real" && rowsFor(6, false, true) === "utL+real", "UT/REAL is UT plus the PC clock");
-expect(rowsFor(6, true, false) === "real", "UT/REAL keeps the PC clock when UT is missing");
+const labels = { loc: "LOCAL", game: "LOCAL", ut: "UT", pc: "PC/REAL" };
+for (let l1 = 0; l1 < 4; l1++) {
+	for (let l2 = 0; l2 < 4; l2++) {
+		const rows = rowsFor(l1, l2, true, true, true);
+		const once = l1 !== 0 && l1 === l2 ? words[l1] : rows;
+		expect(l1 === 0 && l2 === 0 ? rows === "" : rows.length > 0, "pair " + words[l1] + "/" + words[l2] + " is " + (rows || "hidden"));
+		if (l1 !== 0 && l1 === l2) expect(rows.split("+").length === 1 && rows === (l1 === 1 ? "loc" : words[l1]), "duplicate " + words[l1] + " shows once");
+		if (l1 !== 0 && l2 !== 0 && l1 !== l2) expect(rows.split("+").length === 2, words[l1] + " then " + words[l2] + " is two clocks");
+		rows.split("+").filter(Boolean).forEach((tag) => expect(labels[tag] != null, tag + " keeps its card label"));
+	}
+}
+expect(rowsFor(0, 0, true, true, true) === "", "Off/Off hides the time area");
+expect(rowsFor(1, 0, true, true, true) === "loc" && rowsFor(0, 1, true, true, true) === "loc", "one Off leaves a single local clock");
+expect(rowsFor(1, 1, false, true, true) === "game", "local with no planet day falls back to GAME time");
+expect(rowsFor(2, 2, true, false, true) === "", "UT with no universal time hides that line");
+expect(rowsFor(3, 1, true, true, false) === "loc", "a failed PC clock leaves the other line");
+expect(rowsFor(1, 2, false, true, true) === "game+ut", "local then UT stays two rows when the day is missing");
+expect(rowsFor(2, 3, true, true, true) === "ut+pc", "UT then PC uses the two-clock rows");
 
 function pad2(n) { return n < 10 ? "0" + n : String(n); }
 function fmtUT(hours, suffix) {
@@ -169,25 +203,23 @@ expect(env.indexOf("setInterval") < 0 && env.indexOf("ENTER_FRAME") < 0 && env.i
 	"the environment update adds no timer and does not read the PC clock");
 
 const clock = fnText(as, "hzPpClock");
-const guardAt = clock.indexOf("this.hzTimeDisplay != 2 && this.hzTimeDisplay != 3 && this.hzTimeDisplay != 6");
+const guardAt = clock.indexOf("this.hzTimeLine1 != 3 && this.hzTimeLine2 != 3");
 const dateAt = clock.indexOf("new Date");
-expect(guardAt >= 0 && dateAt > guardAt, "the PC clock is read only for modes 2, 3, and 6");
+expect(guardAt >= 0 && dateAt > guardAt, "the PC clock is read only when a line chose PC");
 expect(clock.indexOf("if(m != this.hzPpRealMin) { this.hzPpLayout(); }") >= 0, "the PC clock still lays out only when its minute changes");
 expect(clock.indexOf("hzHsHoldTick") >= 0 && clock.indexOf("hzHsHoldTick") < guardAt, "the hazard hold still runs before the clock return");
 
 const layout = fnText(as, "hzPpLayout");
-expect(layout.indexOf("var showUT:Boolean = !locOk && this.hzPpUT >= 0 && (td == 1 || td == 3);") >= 0,
-	"modes 1 and 3 still fall back to GAME on the local row");
-expect(layout.indexOf("var showUniv:Boolean = this.hzPpUT >= 0 && (td == 4 || td == 5);") >= 0,
-	"UT and UT/LOCAL draw UT on the second clock row");
-expect(layout.indexOf("var showUtLoc:Boolean = this.hzPpUT >= 0 && td == 6;") >= 0,
-	"UT/REAL draws UT on the first clock row");
-expect(layout.indexOf("td == 2 || td == 3 || td == 6") >= 0, "UT/REAL reads the PC clock in the same layout pass");
+expect(layout.indexOf('rows.push("game")') >= 0, "local with no planet day still falls back to GAME time");
+expect(layout.indexOf("picks.indexOf(choice) < 0") >= 0, "the same clock on both lines is kept once");
+expect(layout.indexOf("rows.length > 0") >= 0 && layout.indexOf("rows.length > 1") >= 0, "Off/Off hides both clock fields");
+expect(layout.indexOf("var wantPc:Boolean = this.hzTimeLine1 == 3 || this.hzTimeLine2 == 3;") >= 0,
+	"layout reads the PC clock only when a line chose PC");
 expect(layout.indexOf("tf.text = this.hzFmtLocGame(uh,um,true);") >= 0, "that fallback still uses ClockFormat");
 expect(layout.indexOf("tf.text = this.hzFmtLocGame(H,M,false);") >= 0, "local planet time still uses ClockFormat");
-expect(layout.indexOf('this.hzPpLocL.text = this.hzL("hud.hud_label.local_game","LOCAL");') >= 0,
-	"the local row label is LOCAL");
+expect(layout.indexOf('lb.text = this.hzL("hud.hud_label.local_game","LOCAL");') >= 0, "the local row label is LOCAL");
 expect(layout.indexOf('lb.text = this.hzL("hud.hud_label.ut","UT");') >= 0, "the UT row is labeled UT");
+expect(layout.indexOf('lb.text = this.hzL("hud.hud_label.pc_real","PC/REAL");') >= 0, "the PC row label is PC/REAL");
 expect(as.indexOf('r - 80,21,80,8,"sb","dim",0.8,"right"') >= 0, "the local label keeps its 80 by 8 field");
 expect(layout.indexOf("tf.text = this.hzFmtUT(uh,um);") >= 0, "the UT row uses the game format");
 expect(layout.indexOf('uo.fs = 13; uo.size = 13; uo.face = "sb";') >= 0, "universal time is 13 px semibold");
@@ -204,31 +236,32 @@ expect(fnText(as, "hzUtSuffix").indexOf('this.hzT19Xl("$$UT")') >= 0, "the suffi
 expect((as.match(/hzFmtUT\(/g) || []).length === 2, "UT text is built from the layout only");
 
 const draw = fnText(as, "hzPpDrawIcon");
-expect(draw.indexOf("this.hzTimeDisplay == 1 || this.hzTimeDisplay == 3 || this.hzTimeDisplay == 5") >= 0,
-	"the day arc follows local time, including local plus Universal");
-expect(draw.indexOf("hzTimeDisplay == 4") < 0 && draw.indexOf("hzTimeDisplay == 6") < 0, "UT alone and UT/REAL do not add a day arc");
+expect(draw.indexOf("this.hzTimeLine1 == 1 || this.hzTimeLine2 == 1") >= 0, "the day arc follows a Local line");
+expect(draw.indexOf("hzTimeDisplay") < 0, "the day arc no longer reads the old single value");
 
-function pack(cm, td, clk, hdr, cjk) {
-	return ((cm ? 1 : 0) | (td << 1) | (clk << 4) | (hdr << 5) | (cjk ? 64 : 0)) >>> 0;
+function pack(cm, l1, l2, clk, hdr, cjk) {
+	return ((cm ? 1 : 0) | (l1 << 1) | (l2 << 3) | (clk << 5) | (hdr << 6) | (cjk ? 128 : 0)) >>> 0;
 }
 const seen = new Set();
 let clash = false;
 for (let cm = 0; cm < 2; cm++) {
-	for (let td = 0; td < 7; td++) {
-		for (let clk = 0; clk < 2; clk++) {
-			for (let hdr = 0; hdr < 2; hdr++) {
-				for (let cjk = 0; cjk < 2; cjk++) {
-					const k = pack(cm, td, clk, hdr, cjk);
-					if (seen.has(k)) clash = true;
-					seen.add(k);
+	for (let l1 = 0; l1 < 4; l1++) {
+		for (let l2 = 0; l2 < 4; l2++) {
+			for (let clk = 0; clk < 2; clk++) {
+				for (let hdr = 0; hdr < 2; hdr++) {
+					for (let cjk = 0; cjk < 2; cjk++) {
+						const k = pack(cm, l1, l2, clk, hdr, cjk);
+						if (seen.has(k)) clash = true;
+						seen.add(k);
+					}
 				}
 			}
 		}
 	}
 }
-expect(!clash && seen.size === 2 * 7 * 2 * 2 * 2, "modes 4, 5, and 6 do not share a width key with clock format");
-expect(layout.indexOf("this.hzClockFmt << 4") >= 0 && layout.indexOf("this.hzL10nCjk ? 64 : 0") >= 0,
-	"the width key gives time display three bits");
+expect(!clash && seen.size === 2 * 4 * 4 * 2 * 2 * 2, "every line pair has its own width key");
+expect(layout.indexOf("this.hzTimeLine1 << 1") >= 0 && layout.indexOf("this.hzTimeLine2 << 3") >= 0 && layout.indexOf("this.hzClockFmt << 5") >= 0,
+	"the width key packs both lines beside the clock format");
 
 console.log(failed ? failed + " failed" : "all " + passed + " passed");
 process.exit(failed ? 1 : 0);
