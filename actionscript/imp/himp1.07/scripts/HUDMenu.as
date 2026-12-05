@@ -204,6 +204,7 @@ package
                EnemyHealthHolder_mc.visible = param1.data.ModeVisibilityA[HUDUtils.ENEMY_HEALTH_METER].bVisible;
                FloatingQuestMarkerBase.visible = param1.data.ModeVisibilityA[HUDUtils.FLOATING_QUEST_MARKERS].bVisible;
                SocialCommandIcons_mc.visible = param1.data.ModeVisibilityA[HUDUtils.SOCIAL_COMMAND_ICONS].bVisible;
+               try { hzHudMode(BottomLeftGroup_mc.visible,RightMeters_mc.visible,CenterGroup_mc.visible,EnemyHealthHolder_mc.visible,param1.data.ModeVisibilityA[HUDUtils.QUICK_CONTAINER].bVisible,FloatingQuestMarkerBase.visible,HitAndKillIndicator_mc.visible); } catch(hzModeErr:Error) { }
                hzGroupVisible = BottomLeftGroup_mc.visible; hzRefreshVisibility();
             }
          });
@@ -249,7 +250,31 @@ package
       private var hzVitO2Lbl:TextField = null;
       private var hzVitHpBar:Sprite = null;
       private var hzVitO2Bar:Sprite = null;
-      private var hzGroupVisible:Boolean = true;
+      private var hzGroupVisible:Boolean = true;   // watch / bottom-left only
+      private var hzHudRight:Boolean = true;
+      private var hzHudCenter:Boolean = true;
+      private var hzHudEnemy:Boolean = true;
+      private var hzHudQuick:Boolean = true;
+      private var hzHudQuest:Boolean = true;
+      private var hzHudHit:Boolean = true;
+      private var hzHudSaw:Boolean = false;
+      private var hzBitBl:Boolean = true;
+      private var hzBitCt:Boolean = true;
+      private var hzBitRt:Boolean = true;
+      private var hzBitEn:Boolean = true;
+      private var hzBitQk:Boolean = true;
+      private var hzBitQs:Boolean = true;
+      private var hzBitHit:Boolean = true;
+      private var hzGotFreq:Boolean = false;
+      private var hzGotJet:Boolean = false;
+      private var hzGotWep:Boolean = false;
+      private var hzGotEn:Boolean = false;
+      private var hzGotSt:Boolean = false;
+      private var hzGotQ:Boolean = false;
+      private var hzGotCmp:Boolean = false;
+      private var hzGotEnv:Boolean = false;
+      private var hzGotPly:Boolean = false;
+      private var hzTgPressLive:Boolean = false;
       private var hzHideCache:Array = null;
       private var hzHideTries:int = 0;
       public var hzShowCompass:Boolean = true;
@@ -2437,6 +2462,153 @@ package
          }
          this.hzRefreshVisibility();
       }
+      // Purpose: an on-foot card may show when its own group bit is on.
+      // Ship HUD hides the watch and must keep hiding these cards with it.
+      // A cutscene that clears the bit hides the card. Never writes a group's visible flag.
+      // Inputs: that group's bVisible. Outputs: true when the card may show.
+      // Dependencies: hzUserHidden, hzInShip, hzGroupVisible. Author: Moragar. Last modified: 2026-12-05.
+      private function hzFootOk(bit:Boolean) : Boolean
+      {
+         if(this.hzUserHidden) { return false; }
+         if(this.hzInShip && !this.hzGroupVisible) { return false; }
+         return bit;
+      }
+
+      // Purpose: the same one-shot handoff as hzSubPrime, without a second Subscribe.
+      // Inputs: provider name, the listener already subscribed, a payload field that
+      // means the payload is filled, and whether this movie already has that payload.
+      // Outputs: one listener call when the provider just became allowed and was empty.
+      // Dependencies: BSUIDataManager.GetDataFromClient. Author: Moragar. Last modified: 2026-12-05.
+      private function hzHudPeek(name:String, fn:Function, key:String, have:Boolean) : void
+      {
+         if(have) { return; }
+         var p:* = null;
+         try { p = BSUIDataManager.GetDataFromClient(name,false); } catch(e0:Error) { return; }
+         if(p == null || !Boolean(p.dataReady) || p.data == null || p.data[key] == undefined) { return; }
+         try { fn(new FromClientDataEvent(p)); } catch(e1:Error) { }
+      }
+
+      // Purpose: store each HudModeData group bit. Once, on the edge where a group
+      // becomes allowed and its payload is still empty, hand the current payload to
+      // the listener this movie already subscribed. Does not write a group's visible
+      // flag and does not open a container.
+      // Inputs: bVisible for the watch, right meters, center, enemy health, quick
+      // container (the data bit, not the widget after SetVisibility), quest markers, hit indicators.
+      // Outputs: the bit fields, and at most one GetDataFromClient per empty provider.
+      // Dependencies: hzHudPeek and the existing data handlers. Author: Moragar. Last modified: 2026-12-05.
+      public function hzHudMode(bl:Boolean, right:Boolean, center:Boolean, enemy:Boolean, quick:Boolean, quest:Boolean, hit:Boolean) : void
+      {
+         var first:Boolean = !this.hzHudSaw;
+         var riseBl:Boolean = bl && (first || !this.hzBitBl);
+         var riseRt:Boolean = right && (first || !this.hzBitRt);
+         var riseCt:Boolean = center && (first || !this.hzBitCt);
+         var riseEn:Boolean = enemy && (first || !this.hzBitEn);
+         var riseQk:Boolean = quick && (first || !this.hzBitQk);
+         var riseQs:Boolean = quest && (first || !this.hzBitQs);
+         this.hzHudSaw = true;
+         this.hzBitBl = bl;
+         this.hzBitRt = right;
+         this.hzBitCt = center;
+         this.hzBitEn = enemy;
+         this.hzBitQk = quick;
+         this.hzBitQs = quest;
+         this.hzBitHit = hit;
+         this.hzGroupVisible = bl;
+         this.hzHudRight = right;
+         this.hzHudCenter = center;
+         this.hzHudEnemy = enemy;
+         this.hzHudQuick = quick;
+         this.hzHudQuest = quest;
+         this.hzHudHit = hit;
+         if(riseBl)
+         {
+            this.hzHudPeek("HudCompassData",this.hzOnCompass,"fDirection",this.hzGotCmp);
+            this.hzHudPeek("LocalEnvironmentData",this.hzOnLocalEnv,"bInSpaceship",this.hzGotEnv);
+         }
+         if(riseRt)
+         {
+            this.hzHudPeek("HudJetpackData",this.hzOnJetpack,"fJetpackCharge",this.hzGotJet);
+            this.hzHudPeek("PlayerFrequentData",this.hzOnPlayerFrequent,"fHealth",this.hzGotFreq);
+         }
+         if(riseCt)
+         {
+            this.hzHudPeek("PlayerData",this.hz26OnPlayer,"uLevel",this.hzGotPly);
+            this.hzHudPeek("WeaponData",this.hzOnWeapon,"bDisplayAmmo",this.hzGotWep);
+            this.hzHudPeek("HUDStealthData",this.hz26OnStealth,"bSneaking",this.hzGotSt);
+         }
+         if(riseEn)
+         {
+            this.hzHudPeek("HudEnemyData",this.hz26OnEnemy,"EnemiesA",false);
+            this.hzHudPeek("HudEnemyData",this.hzOnTgEnemy,"EnemiesA",false);
+         }
+         if(riseQs) { this.hzHudPeek("QuestData",this.hzOnQuestData,"aQuests",this.hzGotQ); }
+         if(riseQk && this.hzTgAct == null) { this.hzHudPeek("HUDRolloverActivationData",this.hzOnTgAct,"bShowRolloverActivation",false); }
+      }
+
+      // Purpose: true when the activation payload has a button the game left enabled.
+      // A payload with no button list is not a disabled press. Disabled buttons are
+      // not drawn as a live Horizon action, and this plugin never sends the press.
+      // Inputs: HUDRolloverActivationData. Outputs: true when a press is the game's.
+      // Dependencies: aButtons.bEnabled. Author: Moragar. Last modified: 2026-12-05.
+      private function hzTgPressOk(a:Object) : Boolean
+      {
+         if(a == null) { return false; }
+         var btns:Array = null;
+         try { btns = a.aButtons as Array; } catch(e0:Error) { return true; }
+         if(btns == null || btns.length == 0) { return true; }
+         var i:int = 0;
+         while(i < btns.length)
+         {
+            var b:Object = btns[i];
+            if(b != null && b.bEnabled !== false) { return true; }
+            i++;
+         }
+         return false;
+      }
+
+      // Purpose: drop the previous character's HUD payloads when a new game starts.
+      // Settings, layout, fonts, and the watch style stay. No file I/O.
+      // Inputs: none. Outputs: empty character caches; the next HudModeData primes them.
+      // Dependencies: the payload fields already on this movie. Author: Moragar. Last modified: 2026-12-05.
+      public function hzSessionClear() : void
+      {
+         this.hzGotFreq = false;
+         this.hzGotJet = false;
+         this.hzGotWep = false;
+         this.hzGotEn = false;
+         this.hzGotSt = false;
+         this.hzGotQ = false;
+         this.hzGotCmp = false;
+         this.hzGotEnv = false;
+         this.hzGotPly = false;
+         this.hzHudSaw = false;
+         this.hzVitHpF = 1;
+         this.hzVitO2F = 1;
+         this.hzJetCharge = 1;
+         this.hz26CharOk = false;
+         this.hz26Name = "";
+         this.hz26Lv = -1;
+         this.hz26Xp = NaN;
+         this.hz26XpN = NaN;
+         this.hz26Cr = NaN;
+         this.hz26Enc = NaN;
+         this.hz26EncMax = NaN;
+         this.hzInvItems = null;
+         this.hzAmmoDrawn = false;
+         this.hz26En = null;
+         this.hz26EnOn = false;
+         this.hz26St = null;
+         this.hz26StOn = false;
+         this.hzTgAct = null;
+         this.hzTgItems = null;
+         this.hzTgPressLive = false;
+         this.hzQName = "";
+         this.hzQObjStr = "";
+         if(this.hzQTitle) { this.hzQTitle.text = ""; }
+         try { this.hzQSync(); } catch(e0:Error) { }
+         try { this.hzRefreshVisibility(); } catch(e1:Error) { }
+      }
+
       public function hzRefreshVisibility() : void
       {
          try { this.hzCmpApplyCompact(); } catch(errCc:Error) { }
@@ -2445,7 +2617,9 @@ package
          var base:Boolean = this.hzGroupVisible && !this.hzUserHidden;
          var cardBase:Boolean = base && !this.hz40Hide;   // v0.40: the cards only; combat feedback keeps base
          var full:Boolean = !this.hzCompact && cardBase;
-         var vitBase:Boolean = base && !this.hz40Hide;   // v0.41.0: the HUD vitals cards hide too; hz41V draws the kept vitals
+         var vitBase:Boolean = this.hzFootOk(this.hzHudRight) && !this.hz40Hide;   // RIGHT_METERS: jetpack and vitals
+         var questBase:Boolean = this.hzFootOk(this.hzHudQuest) && !this.hz40Hide;
+         var ammoBase:Boolean = this.hzFootOk(this.hzHudCenter) && !this.hz40Hide;
          var vitFull:Boolean = !this.hzCompact && vitBase;
          if(this.hzArrange) { this.hzArrShowAll(); return; }
          if(this.HorizonCard_mc) { this.hzShow(this.HorizonCard_mc,vitFull && this.hzShowJetpack && this.hzRuleOk(this.hzRuleJetpack)); }
@@ -2453,10 +2627,10 @@ package
          // planet pill is compact-friendly: also shown in compact mode
          if(this.HorizonEnv_mc) { this.hzShow(this.HorizonEnv_mc,(this.hzPillOn() ? cardBase : full) && this.hzShowPlanet && this.hzRuleOk(this.hzRulePlanet)); }
          if(this.HorizonAffl_mc) { this.hzShow(this.HorizonAffl_mc,full && this.hzShowAfflictions && this.hzRuleOk(this.hzRuleAffl)); }
-         if(this.HorizonQuest_mc) { this.hzShow(this.HorizonQuest_mc,!this.hz34C("Quests") && cardBase && this.hzShowQuests && this.hzRuleOk(this.hzRuleQuests)); }
-         if(this.HorizonCompactQuest_mc) { this.hzShow(this.HorizonCompactQuest_mc,this.hz34C("Quests") && cardBase && this.hzShowQuests && this.hzRuleOk(this.hzRuleQuests)); }
+         if(this.HorizonQuest_mc) { this.hzShow(this.HorizonQuest_mc,!this.hz34C("Quests") && questBase && this.hzShowQuests && this.hzRuleOk(this.hzRuleQuests)); }
+         if(this.HorizonCompactQuest_mc) { this.hzShow(this.HorizonCompactQuest_mc,this.hz34C("Quests") && questBase && this.hzShowQuests && this.hzRuleOk(this.hzRuleQuests)); }
          // the Equipment card also shows in compact mode (layout C); the old compact ammo strip stays hidden
-         if(this.HorizonAmmo_mc) { this.hzShow(this.HorizonAmmo_mc,cardBase && this.hzShowAmmo && this.hzRuleOk(this.hzRuleAmmo)); }
+         if(this.HorizonAmmo_mc) { this.hzShow(this.HorizonAmmo_mc,ammoBase && this.hzShowAmmo && this.hzRuleOk(this.hzRuleAmmo)); }
          for each(var cr:DisplayObject in this.hzCAmmoRow) { cr.visible = false; }
          if(this.HorizonCompact_mc) { this.hzShow(this.HorizonCompact_mc,this.hzCompact && vitBase); }
          if(this.HorizonCompass_mc) { this.hzShow(this.HorizonCompass_mc,cardBase && this.hzShowCompass && this.hzRuleOk(this.hzRuleCompass)); }
@@ -5080,6 +5254,7 @@ package
       private function hzOnTgAct(e:FromClientDataEvent) : *
       {
          try { this.hzTgAct = e.data; } catch(err:Error) { this.hzTgAct = null; }
+         this.hzTgPressLive = this.hzTgPressOk(this.hzTgAct);
          this.hzTgDirty = true;
          this.hzT19Ver++;
       }
@@ -5165,7 +5340,7 @@ package
          var rw:Object = null;
          try { rw = this.RolloverWidget_mc; aw = rw ? rw.RolloverActivation_mc : null; } catch(err:Error) { aw = null; }
          var m:int = this.hzTgMode();
-         var on:Boolean = this.hzShowTarget && aw != null && m >= 0 && rw.visible && this.hzGroupVisible && !this.hzUserHidden && !this.hzArrange;
+         var on:Boolean = this.hzShowTarget && aw != null && m >= 0 && rw.visible && this.hzFootOk(this.hzHudQuick) && !this.hzArrange && this.hzTgPressLive;
          if(!on)
          {
             if(this.hzTgHidden.length > 0) { this.hzTgRestore(); }
@@ -7668,7 +7843,7 @@ package
          var a:Object = this.hzTgAct;
          var show:Boolean = a != null && Boolean(a.bShowRolloverActivation) && aw != null && rw != null && Boolean(rw.visible);
          var m:int = show ? int(a.uMode) : -1;
-         var base:Boolean = this.hzShowTarget && this.hzGroupVisible && !this.hzUserHidden && !this.hzArrange;
+         var base:Boolean = this.hzShowTarget && this.hzFootOk(this.hzHudQuick) && !this.hzArrange;
          // hostile = the crosshair target is in HudEnemyData.EnemiesA with fHealth and bOnScreen (same rule as v0.20),
          // except while the crosshair is HCT_COMMAND (giving an order is never a hostile tag)
          var foe:Boolean = this.hzTgHpV >= 0 && this.hzTgOnScr && this.hzCrossType != HZ_HCT_COMMAND;
@@ -7680,14 +7855,14 @@ package
             try { cl = aw.ContainerList_mc; } catch(e5:Error) { cl = null; }
          }
          var kind:String = "";
-         if(base && show && hdr != null && aw is DisplayObject)
+         if(base && show && this.hzTgPressLive && hdr != null && aw is DisplayObject)
          {
             if(m == 4) { kind = (cl != null && this.hzTgItems != null && this.hzTgItems.length > 0) ? "list" : "prompt"; }
             else if(m == 2) { kind = a.ItemData != null ? "cmp" : "item"; }
             else if(m == 1) { kind = "item"; }
             else if(m == 0) { kind = foe ? "foe" : "prompt"; }   // v0.39: a person gets the plain prompt card like any object
          }
-         else if(base && !show && foe && !this.hz26EnemyTakes()) { kind = "foe"; }   // v0.26: the top enemy bar replaces the plain foe tag
+         else if(this.hzShowTarget && this.hzFootOk(this.hzHudEnemy) && !this.hzArrange && !show && foe && !this.hz26EnemyTakes()) { kind = "foe"; }   // v0.26: the top enemy bar replaces the plain foe tag
          // v0.38: the vanilla rollover (holder + activation widget + ring + leader line) is hidden ONLY while Horizon's
          // card is on screen (drawn this frame without an error, or still fading out). v0.37 hid it whenever ShowTarget
          // was on, so any prompt Horizon did not draw (kind "", a draw error, an unexpected uMode) left the player with
@@ -9786,7 +9961,7 @@ package
       {
          if(!this.hz26Built) { return; }
          var now:Number = this.hz26Now();
-         var base:Boolean = this.hzGroupVisible && !this.hzUserHidden;
+         var base:Boolean = this.hzFootOk(this.hzHudHit);   // hit marks follow HIT_AND_KILL, not the watch
          try { this.hz26Vanilla(); } catch(e0:Error) { }
          // enemy: shown while targeted (+0.4 s hold)
          this.hz26EnOn = this.hz26En != null && now - this.hz26EnT < 400;
@@ -9826,10 +10001,10 @@ package
       private function hz26Vis(base:Boolean) : void
       {
          var now:Number = this.hz26Now();
-         if(this.HorizonChar_mc) { this.hzShow(this.HorizonChar_mc,base && !this.hz40Hide && this.hzShowChar && this.hz26CharOk && this.hz27CharRuleOk()); }
-         if(this.HorizonEnemy_mc) { this.hzShow(this.HorizonEnemy_mc,base && this.hzEnemyBarOn && this.hz26EnOn); }
-         if(this.HorizonStealth_mc) { this.hzShow(this.HorizonStealth_mc,base && this.hzStealthOn && this.hz26StOn); }
-         if(this.HorizonXp_mc) { this.hzShow(this.HorizonXp_mc,base && !this.hz40Hide && this.hzXpToastOn && now < this.hz26XpUntil); }
+         if(this.HorizonChar_mc) { this.hzShow(this.HorizonChar_mc,this.hzFootOk(this.hzHudCenter) && !this.hz40Hide && this.hzShowChar && this.hz26CharOk && this.hz27CharRuleOk()); }
+         if(this.HorizonEnemy_mc) { this.hzShow(this.HorizonEnemy_mc,this.hzFootOk(this.hzHudEnemy) && this.hzEnemyBarOn && this.hz26EnOn); }
+         if(this.HorizonStealth_mc) { this.hzShow(this.HorizonStealth_mc,this.hzFootOk(this.hzHudCenter) && this.hzStealthOn && this.hz26StOn); }
+         if(this.HorizonXp_mc) { this.hzShow(this.HorizonXp_mc,this.hzFootOk(this.hzHudCenter) && !this.hz40Hide && this.hzXpToastOn && now < this.hz26XpUntil); }
          this.hz26OwCheck();
       }
 
@@ -13849,7 +14024,7 @@ package
       private function hz41VitTick() : void
       {
          if(!this.hz41OpSub) { this.hz41OpSub = true; try { BSUIDataManager.Subscribe("HUDOpacityData",this.hz41OnOp); } catch(e0:Error) { } }
-         var on:Boolean = this.hz40Hide && this.hzGroupVisible && !this.hzUserHidden && !this.hzArrange && !this.hzSetIsOpen;   // r2: + the HUD's own visibility
+         var on:Boolean = this.hz40Hide && this.hzFootOk(this.hzHudRight) && !this.hzArrange && !this.hzSetIsOpen;   // scanner strip follows the vitals bit (right meters)
          var st:Array = on ? this.hz41VitSt(true) : [];
          if(st.length == 0) { if(this.hz41V != null && this.hz41V.visible) { this.hz41V.visible = false; } return; }
          if(this.hz41V == null) { this.hz41V = new Sprite(); this.hz41V.name = "hz41Vitals"; this.hz41V.mouseEnabled = false; this.hz41V.mouseChildren = false; }
