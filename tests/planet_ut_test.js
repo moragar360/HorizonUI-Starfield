@@ -83,25 +83,31 @@ function flatten(obj, prefix, out) {
 	return out;
 }
 const langs = ["en", "de", "fr", "es", "es-mx", "pl", "ja", "it", "zh-cn", "pt-br"];
+// Dropdown names, then the planet-card local label, then the planet-card UT label.
 const want = {
-	en: ["UNIVERSAL/UT", "LOCAL/GAME + UNIVERSAL/UT", "UNIVERSAL/UT"],
-	de: ["UNIVERSAL/UT", "ORT/SPIEL + UNIVERSAL/UT", "UNIVERSAL/UT"],
-	fr: ["UNIVERSEL/UT", "LOCAL/JEU + UNIVERSEL/UT", "UNIV./UT"],
-	es: ["UNIVERSAL/UT", "LOCAL/JUEGO + UNIVERSAL/UT", "UNIVERSAL/UT"],
-	"es-mx": ["UNIVERSAL/UT", "LOCAL/JUEGO + UNIVERSAL/UT", "UNIVERSAL/UT"],
-	pl: ["UNIWERSALNY/UT", "LOKAL/GRA + UNIWERSALNY/UT", "UNIW./UT"],
-	ja: ["世界時/UT", "現地/ゲーム + 世界時/UT", "世界時/UT"],
-	it: ["UNIVERSALE/UT", "LOCALE/GIOCO + UNIVERSALE/UT", "UNIVERSALE/UT"],
-	"zh-cn": ["世界时/UT", "本地/游戏 + 世界时/UT", "世界时/UT"],
-	"pt-br": ["UNIVERSAL/UT", "LOCAL/JOGO + UNIVERSAL/UT", "UNIVERSAL/UT"]
+	en: ["LOCAL", "UNIVERSAL", "LOCAL + PC", "LOCAL + UNIVERSAL", "LOCAL", "UNIVERSAL/UT"],
+	de: ["LOKAL", "UNIVERSAL", "LOKAL + PC", "LOKAL + UNIVERSAL", "LOKAL", "UNIVERSAL/UT"],
+	fr: ["LOCAL", "UNIVERSEL", "LOCAL + PC", "LOCAL + UNIVERSEL", "LOCAL", "UNIV./UT"],
+	es: ["LOCAL", "UNIVERSAL", "LOCAL + PC", "LOCAL + UNIVERSAL", "LOCAL", "UNIVERSAL/UT"],
+	"es-mx": ["LOCAL", "UNIVERSAL", "LOCAL + PC", "LOCAL + UNIVERSAL", "LOCAL", "UNIVERSAL/UT"],
+	pl: ["LOKAL", "UNIWERSALNY", "LOKAL + PC", "LOKAL + UNIWERSALNY", "LOKAL", "UNIW./UT"],
+	ja: ["現地", "世界時", "現地 + PC", "現地 + 世界時", "現地", "世界時/UT"],
+	it: ["LOCALE", "UNIVERSALE", "LOCALE + PC", "LOCALE + UNIVERSALE", "LOCALE", "UNIVERSALE/UT"],
+	"zh-cn": ["本地", "世界时", "本地 + PC", "本地 + 世界时", "本地", "世界时/UT"],
+	"pt-br": ["LOCAL", "UNIVERSAL", "LOCAL + PC", "LOCAL + UNIVERSAL", "LOCAL", "UNIVERSAL/UT"]
 };
 for (const code of langs) {
 	const raw = readText(path.join(root, "Data/SFSE/Plugins/HorizonUI/Localization", code + ".json"));
 	const flat = flatten(JSON.parse(raw), "", {});
 	const w = want[code];
-	expect(flat["settings.ui.universal_ut"] === w[0] && flat["settings.ui.local_game_universal_ut"] === w[1],
-		code + " dropdown: " + w[0] + " / " + w[1]);
-	expect(flat["hud.hud_label.universal_ut"] === w[2], code + " card label: " + w[2]);
+	expect(flat["settings.ui.local_game"] === w[0] && flat["hud.option.local_game"] === w[0], code + " local option is " + w[0]);
+	expect(flat["settings.ui.universal_ut"] === w[1] && flat["hud.option.universal_ut"] === w[1], code + " universal option is " + w[1]);
+	expect(flat["hud.option.local_game_pc_real"] === w[2], code + " local plus PC is " + w[2]);
+	expect(flat["settings.ui.local_game_universal_ut"] === w[3] && flat["hud.option.local_game_universal_ut"] === w[3],
+		code + " local plus universal is " + w[3]);
+	expect(flat["hud.hud_label.local_game"] === w[4], code + " card local label is " + w[4]);
+	expect(flat["hud.hud_label.universal_ut"] === w[5], code + " card UT label stays " + w[5]);
+	expect(flat["settings.ui.pc_real"] && flat["hud.option.pc_real"] && flat["hud.hud_label.pc_real"], code + " PC/REAL strings stay");
 	expect(String(flat["settings.details.TimeDisplay"] || "").indexOf("UT") >= 0
 		&& flat["settings.line.TimeDisplay"] === flat["settings.details.TimeDisplay"]
 		&& String(flat["hud.help.time_on_the_planet_card_off_local_planet_time_yo"] || "").indexOf("UT") >= 0,
@@ -111,9 +117,9 @@ for (const code of langs) {
 const de = flatten(JSON.parse(readText(path.join(root, "Data/SFSE/Plugins/HorizonUI/Localization/de.json"))), "", {});
 const fr = flatten(JSON.parse(readText(path.join(root, "Data/SFSE/Plugins/HorizonUI/Localization/fr.json"))), "", {});
 const pl = flatten(JSON.parse(readText(path.join(root, "Data/SFSE/Plugins/HorizonUI/Localization/pl.json"))), "", {});
-expect(de["settings.ui.local_game"] === "ORT/SPIEL" && de["hud.hud_label.local_game"] === "LOKAL/SPIEL", "German local labels are unchanged");
-expect(fr["settings.ui.local_game"] === "LOCAL/JEU" && fr["hud.hud_label.local_game"] === "LOC./JEU", "French local labels are unchanged");
-expect(pl["settings.ui.local_game"] === "LOKAL/GRA" && pl["hud.hud_label.local_game"] === "LOK./GRA", "Polish local labels are unchanged");
+expect(de["settings.ui.local_game"] === "LOKAL" && de["hud.hud_label.local_game"] === "LOKAL", "German local labels say LOKAL");
+expect(fr["settings.ui.local_game"] === "LOCAL" && fr["hud.hud_label.local_game"] === "LOCAL", "French local labels say LOCAL");
+expect(pl["settings.ui.local_game"] === "LOKAL" && pl["hud.hud_label.local_game"] === "LOKAL", "Polish local labels say LOKAL");
 
 function rowsFor(td, locOk, utOk) {
 	const showUT = !locOk && utOk && (td === 1 || td === 3);
@@ -170,9 +176,10 @@ expect(layout.indexOf("var showUT:Boolean = !locOk && this.hzPpUT >= 0 && (td ==
 	"modes 1 and 3 still fall back to GAME on the local row");
 expect(layout.indexOf("tf.text = this.hzFmtLocGame(uh,um,true);") >= 0, "that fallback still uses ClockFormat");
 expect(layout.indexOf("tf.text = this.hzFmtLocGame(H,M,false);") >= 0, "local planet time still uses ClockFormat");
-expect(layout.indexOf('this.hzPpLocL.text = this.hzL("hud.hud_label.local_game","LOCAL/GAME");') >= 0,
-	"the local row label stays LOCAL/GAME");
+expect(layout.indexOf('this.hzPpLocL.text = this.hzL("hud.hud_label.local_game","LOCAL");') >= 0,
+	"the local row label is LOCAL");
 expect(layout.indexOf('lb.text = this.hzL("hud.hud_label.universal_ut","UNIVERSAL/UT");') >= 0, "the UT row is labeled UNIVERSAL/UT");
+expect(as.indexOf('r - 80,21,80,8,"sb","dim",0.8,"right"') >= 0, "the local label keeps its 80 by 8 field");
 expect(layout.indexOf("tf.text = this.hzFmtUT(uh,um);") >= 0, "the UT row uses the game format");
 expect(layout.indexOf('uo.fs = 13; uo.size = 13; uo.face = "sb";') >= 0, "universal time is 13 px semibold");
 expect(layout.indexOf('po.fs = 12; po.size = 12; po.face = "rg";') >= 0, "the PC clock returns to its 12 px field");

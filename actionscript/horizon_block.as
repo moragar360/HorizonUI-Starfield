@@ -6161,10 +6161,10 @@
                if(this.hzVnLbl.length > 1) { this.hzL10nTf(TextField(this.hzVnLbl[1]), "OXYGEN"); }
             }
             this.hzL10nTf(this.hzJ19Title, "JETPACK");
-            this.hzL10nTf(this.hzPpLocL, "LOCAL/GAME", "hud.hud_label.local_game");
+            this.hzL10nTf(this.hzPpLocL, "LOCAL", "hud.hud_label.local_game");
             this.hzL10nTf(this.hzPpRealL, "PC/REAL", "hud.hud_label.pc_real");
             this.hzPpUtWord = "";
-            this.hzL10nTf(this.hz43LocL, "LOCAL/GAME", "hud.hud_label.local_game");
+            this.hzL10nTf(this.hz43LocL, "LOCAL", "hud.hud_label.local_game");
             this.hzL10nTf(this.hz43RealL, "PC/REAL", "hud.hud_label.pc_real");
             this.hzL10nTf(this.hz43DayT, "DAY");
             this.hzHsWordLoc = this.hzLt("HAZARD");
@@ -14540,7 +14540,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzPpDet = this.hzT(p,"",86,60,180,10,"rg","dim",1);
          var r:Number = HZ_PP_W - 16;
          this.hzPpLocT = this.hzT(p,"",r - 34 - 90,17,90,13,"sb","mut",0.6,"right");
-         this.hzPpLocL = this.hzT(p,this.hzL("hud.hud_label.local_game","LOCAL/GAME"),r - 80,21,80,8,"sb","dim",0.8,"right");
+         this.hzPpLocL = this.hzT(p,this.hzL("hud.hud_label.local_game","LOCAL"),r - 80,21,80,8,"sb","dim",0.8,"right");
          this.hzPpRealT = this.hzT(p,"",r - 34 - 90,42,90,12,"rg","dim",0.4,"right");
          this.hzPpRealL = this.hzT(p,this.hzL("hud.hud_label.pc_real","PC/REAL"),r - 62,45,64,8,"sb","dim",0.8,"right");
          this.hzPpLocG = new Sprite(); p.addChild(this.hzPpLocG);
@@ -14746,7 +14746,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzPpGrowLive:String = "";
       private var hzPpGrowFam:String = "";
       private static const HZ_PP_CW:Number = 490;   // v0.31: was 420 (+16.7 %, same ratio as the card)
-      // Extra room between the end of the name and the LOCAL/GAME label, on top of the old 8.
+      // Extra room between the end of the name and the LOCAL label, on top of the old 8.
       // Local pixels: the card sprite is already scaled by HUD scale, so 10 is 10 screen px at scale 1.
       private static const HZ_PP_NAME_GAP:Number = 10;
 
@@ -14785,7 +14785,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var showUniv:Boolean = this.hzPpUT >= 0 && (td == 4 || td == 5);
          this.hzPpShowUT = showUT;
          this.hzPpShowUniv = showUniv;
-         this.hzPpLocL.text = this.hzL("hud.hud_label.local_game","LOCAL/GAME");
+         this.hzPpLocL.text = this.hzL("hud.hud_label.local_game","LOCAL");
          var uh:int = 0;
          var um:int = 0;
          if(showUT || showUniv)
@@ -14943,7 +14943,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hzTxtTop(lb,y + 4);
             if(lw + 4 > lb.width) { lb.width = Math.ceil(lw + 4); }
             if(tw + 4 > tf.width) { tf.width = Math.ceil(tw + 4); }
-            // row = [glyph] LABEL value, e.g. "LOCAL/GAME 6:55 PM" / "LOCAL/GAME 18:55 UT" / "PC/REAL 5:41 PM"
+            // row = [glyph] LABEL value, e.g. "LOCAL 6:55 PM" / "LOCAL 18:55 UT" / "PC/REAL 5:41 PM"
             tf.x = Math.round(r - tf.width + 2);
             lb.x = Math.round(r - tw - 6 - lb.width + 2);
             var gx:Number = Math.round(r - tw - 6 - lw - 10);
@@ -15445,7 +15445,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return h12 + ":" + this.hzPad2(m) + " " + (h < 12 ? "AM" : "PM");
       }
 
-      // LOCAL/GAME value on the planet card, F11 STYLE preview (copies those fields), and digital watch.
+      // LOCAL value on the planet card, F11 STYLE preview (copies those fields), and digital watch.
       // game=true is the GAME UT source. 24H keeps "HH:MM UT"; 12H uses AM/PM and does not force 24-hour digits.
       private function hzFmtLocGame(h:int, m:int, game:Boolean) : String
       {
@@ -30029,7 +30029,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hz43O2L = this.hzT(this.hz43Face,"O2",-HZ43_R + 8,-8,40,13,"sb","main",1);
          this.hz43CO2L = this.hzT(this.hz43Face,"CO2",HZ43_R - 52,-8,48,13,"sb","main",1,"right");
          this.hz43LocT = this.hzT(this.hz43Face,"12:00",-90,-6,180,16,"sb","main",0,"center");
-         this.hz43LocL = this.hzT(this.hz43Face,this.hzL("hud.hud_label.local_game","LOCAL/GAME"),-90,22,180,13,"sb","dim",0.6,"center");
+         this.hz43LocL = this.hzT(this.hz43Face,this.hzL("hud.hud_label.local_game","LOCAL"),-90,22,180,13,"sb","dim",0.6,"center");
          this.hz43RealT = this.hzT(this.hz43Face,"12:00",-80,40,160,13,"rg","mut",0,"center");
          this.hz43RealL = this.hzT(this.hz43Face,this.hzL("hud.hud_label.pc_real","PC/REAL"),-70,60,140,13,"sb","dim",0.6,"center");
          this.hz43BodyT = this.hzT(this.hz43Face,"--",-100,84,200,14,"sb","main",1.2,"center");
@@ -30114,7 +30114,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             tg.lineTo(-84,ay + 6);
             tg.endFill();
          }
-         this.hz43SetTx(this.hz43LocL,this.hzL("hud.hud_label.local_game","LOCAL/GAME"));
+         this.hz43SetTx(this.hz43LocL,this.hzL("hud.hud_label.local_game","LOCAL"));
          this.hz43SetTx(this.hz43RealL,this.hzL("hud.hud_label.pc_real","PC/REAL"));
          this.hz43SetTx(this.hz43O2L,"O2");
          this.hz43SetTx(this.hz43CO2L,"CO2");

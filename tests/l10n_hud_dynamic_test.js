@@ -62,18 +62,18 @@ expect(/hzLt\("RELOAD"\)/.test(rel), "RELOAD is looked up on equipment sync");
 const planet = fnText(as, "hzPpLayout").body;
 expect(/hzFitText\(this\.hzPpName/.test(planet) || /hzPpBodyName/.test(planet),
 	"planet layout still writes the game body name");
-expect(/hzL\("hud\.hud_label\.local_game","LOCAL\/GAME"\)/.test(planet), "LOCAL/GAME is a static HUD label on layout");
+expect(/hzL\("hud\.hud_label\.local_game","LOCAL"\)/.test(planet), "LOCAL is a static HUD label on layout");
 expect(!/hzLt\(this\.hzPpBodyName/.test(planet), "planet name is not passed through hzLt");
 expect(/hzLt\(this\.hzPpStatus\)/.test(planet), "planet SAFE / hazard word is looked up at layout, not stored translated");
 expect(/hzLt\("AIR"\)/.test(planet), "AIR prefix is looked up at layout");
 expect(/hzLt\("IN SHIP"\)/.test(planet) && /hzLt\("STATION"\)/.test(planet) && /hzLt\("IN SPACE"\)/.test(planet),
 	"off-surface planet status words are looked up");
-expect(/hz43SetTx\(this\.hz43LocL,this\.hzL\("hud\.hud_label\.local_game","LOCAL\/GAME"\)\)/.test(as)
+expect(/hz43SetTx\(this\.hz43LocL,this\.hzL\("hud\.hud_label\.local_game","LOCAL"\)\)/.test(as)
 	&& /hz43SetTx\(this\.hz43RealL,this\.hzL\("hud\.hud_label\.pc_real","PC\/REAL"\)\)/.test(as),
 	"watch clock labels use hud.hud_label when the face is written");
-expect(/hzL10nTf\(this\.hzPpLocL, "LOCAL\/GAME", "hud\.hud_label\.local_game"\)/.test(apply)
+expect(/hzL10nTf\(this\.hzPpLocL, "LOCAL", "hud\.hud_label\.local_game"\)/.test(apply)
 	&& /hzL10nTf\(this\.hzPpRealL, "PC\/REAL", "hud\.hud_label\.pc_real"\)/.test(apply)
-	&& /hzL10nTf\(this\.hz43LocL, "LOCAL\/GAME", "hud\.hud_label\.local_game"\)/.test(apply)
+	&& /hzL10nTf\(this\.hz43LocL, "LOCAL", "hud\.hud_label\.local_game"\)/.test(apply)
 	&& /hzL10nTf\(this\.hz43RealL, "PC\/REAL", "hud\.hud_label\.pc_real"\)/.test(apply),
 	"language apply stamps planet/watch clocks from hud.hud_label, not settings.ui");
 expect(/hzPpLayout\(\)/.test(apply), "language apply re-lays the planet card so SAFE / AIR / clocks refresh");
@@ -129,33 +129,30 @@ function hzLt(table, en) {
 const locDir = path.join(__dirname, "..", "Data", "SFSE", "Plugins", "HorizonUI", "Localization");
 const de = {};
 flatten(JSON.parse(fs.readFileSync(path.join(locDir, "de.json"), "utf8")), "", de);
-expect(de["settings.ui.local_game"] === "ORT/SPIEL" && de["settings.ui.pc_real"] === "PC/ECHT",
-	"Settings German LOCAL/GAME and PC/REAL strings are unchanged");
-expect(de["hud.hud_label.local_game"] === "LOKAL/SPIEL" && de["hud.hud_label.pc_real"] === "PC/ECHTZEIT",
-	"HUD German clock labels are LOKAL/SPIEL and PC/ECHTZEIT");
-expect(hzLt(de, "LOCAL/GAME") === "ORT/SPIEL" && hzLt(de, "PC/REAL") === "PC/ECHT",
-	"hzLt still resolves those English labels to the Settings strings");
-expect(de["hud.hud_label.local_game"] !== de["settings.ui.local_game"]
-	&& de["hud.hud_label.pc_real"] !== de["settings.ui.pc_real"],
-	"HUD clock keys differ from Settings so the explicit hud.hud_label lookup is required");
+expect(de["settings.ui.local_game"] === "LOKAL" && de["settings.ui.pc_real"] === "PC/ECHT",
+	"Settings German local option is LOKAL and PC/REAL stays PC/ECHT");
+expect(de["hud.hud_label.local_game"] === "LOKAL" && de["hud.hud_label.pc_real"] === "PC/ECHTZEIT",
+	"HUD German clock labels are LOKAL and PC/ECHTZEIT");
+expect(hzLt(de, "LOCAL / GAME") === "LOKAL" && hzLt(de, "PC/REAL") === "PC/ECHT",
+	"hzLt still resolves the time options from settings.ui");
+expect(de["hud.hud_label.pc_real"] !== de["settings.ui.pc_real"],
+	"the PC clock label stays on hud.hud_label, apart from the Settings string");
 const fr = {};
 flatten(JSON.parse(fs.readFileSync(path.join(locDir, "fr.json"), "utf8")), "", fr);
-expect(fr["settings.ui.local_game"] === "LOCAL/JEU" && fr["settings.ui.pc_real"] === "PC/RÉEL",
-	"Settings French LOCAL/GAME and PC/REAL strings are short HUD labels");
-expect(fr["hud.hud_label.local_game"] === "LOC./JEU" && fr["hud.hud_label.pc_real"] === "PC/HEURE",
-	"HUD French clock labels are LOC./JEU and PC/HEURE");
-expect(fr["hud.hud_label.local_game"] !== fr["settings.ui.local_game"]
-	&& fr["hud.hud_label.pc_real"] !== fr["settings.ui.pc_real"],
-	"French HUD clock keys differ from Settings so the explicit hud.hud_label lookup is required");
+expect(fr["settings.ui.local_game"] === "LOCAL" && fr["settings.ui.pc_real"] === "PC/RÉEL",
+	"Settings French local option is LOCAL and PC/REAL stays PC/RÉEL");
+expect(fr["hud.hud_label.local_game"] === "LOCAL" && fr["hud.hud_label.pc_real"] === "PC/HEURE",
+	"HUD French clock labels are LOCAL and PC/HEURE");
+expect(fr["hud.hud_label.pc_real"] !== fr["settings.ui.pc_real"],
+	"French PC clock label stays on hud.hud_label");
 const pl = {};
 flatten(JSON.parse(fs.readFileSync(path.join(locDir, "pl.json"), "utf8")), "", pl);
-expect(pl["settings.ui.local_game"] === "LOKAL/GRA" && pl["settings.ui.pc_real"] === "PC/REALNY",
-	"Settings Polish LOCAL/GAME and PC/REAL strings are short HUD labels");
-expect(pl["hud.hud_label.local_game"] === "LOK./GRA" && pl["hud.hud_label.pc_real"] === "PC/CZAS",
-	"HUD Polish clock labels are LOK./GRA and PC/CZAS");
-expect(pl["hud.hud_label.local_game"] !== pl["settings.ui.local_game"]
-	&& pl["hud.hud_label.pc_real"] !== pl["settings.ui.pc_real"],
-	"Polish HUD clock keys differ from Settings so the explicit hud.hud_label lookup is required");
+expect(pl["settings.ui.local_game"] === "LOKAL" && pl["settings.ui.pc_real"] === "PC/REALNY",
+	"Settings Polish local option is LOKAL and PC/REAL stays PC/REALNY");
+expect(pl["hud.hud_label.local_game"] === "LOKAL" && pl["hud.hud_label.pc_real"] === "PC/CZAS",
+	"HUD Polish clock labels are LOKAL and PC/CZAS");
+expect(pl["hud.hud_label.pc_real"] !== pl["settings.ui.pc_real"],
+	"Polish PC clock label stays on hud.hud_label");
 
 if (failed) {
 	console.error("\n" + failed + " failed, " + passed + " passed");
