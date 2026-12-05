@@ -479,6 +479,34 @@ expect(fresh.name === "One Small Step", "a mission start does not replace a trac
 const marked = tracker();
 onUpdate(marked, [{ strQuestName: "One Small Step", uType: QUEST_ACTIVE, bActiveQuest: true, ObjectiveDataA: [{ strObjectiveText: "Talk to Sarah" }] }]);
 expect(marked.name === "One Small Step" && marked.text === "Talk to Sarah" && marked.tracked === true, "an update the game marks active shows that quest");
+
+// A new game logged these as k:'quest', in this order, with nothing tracked.
+// The first quest was logged twice (the start and its objective). The last start is the card.
+const vigilance = { strQuestName: "VIGILANCE: The Signal", uQuestID: 101, uType: QUEST_ADDED, ObjectiveDataA: [{ strObjectiveText: "Investigate the SOS signal." }] };
+const vigilanceStep = { strQuestName: "VIGILANCE: The Signal", uQuestID: 101, uType: 8, ObjectiveDataA: [{ strObjectiveText: "Investigate the SOS signal." }] };
+const salvage = { strQuestName: "Salvage Runner Resupply Contracts", uQuestID: 202, uType: QUEST_ADDED, ObjectiveDataA: [{ strObjectiveText: "Deliver Salvage Crates to Hopetown" }] };
+const oneSmall = { strQuestName: "One Small Step", uQuestID: 3448, uType: QUEST_ADDED, ObjectiveDataA: [{ strObjectiveText: "Follow Supervisor Lin" }] };
+const burst = tracker();
+onUpdate(burst, [vigilance, vigilanceStep, salvage, oneSmall]);
+expect(burst.name === "One Small Step" && burst.text === "Follow Supervisor Lin" && burst.tracked === false && burst.start === "One Small Step", "several starts in one list, with nothing active, show the last quest");
+const seq = tracker();
+onUpdate(seq, [vigilance]);
+onUpdate(seq, [vigilanceStep]);
+expect(seq.name === "VIGILANCE: The Signal" && seq.text === "Investigate the SOS signal.", "the first start shows until a later one arrives");
+onUpdate(seq, [salvage]);
+expect(seq.name === "Salvage Runner Resupply Contracts" && seq.text === "Deliver Salvage Crates to Hopetown", "the second start replaces the first while nothing is tracked");
+onUpdate(seq, [oneSmall]);
+expect(seq.name === "One Small Step" && seq.text === "Follow Supervisor Lin" && seq.tracked === false, "separate events in log order still end on the last start");
+const lockedFirst = tracker();
+onUpdate(lockedFirst, [Object.assign({}, vigilance, { bActiveQuest: true })]);
+onUpdate(lockedFirst, [salvage]);
+onUpdate(lockedFirst, [oneSmall]);
+expect(lockedFirst.name === "VIGILANCE: The Signal" && lockedFirst.tracked === true && lockedFirst.text === "Investigate the SOS signal.", "an earlier quest the game marks active is not replaced by later starts");
+const afterHold = tracker();
+onUpdate(afterHold, [vigilance, vigilanceStep, salvage, oneSmall]);
+expect(afterHold.name === "One Small Step", "before the hold, the card is still the last start");
+onUpdate(afterHold, [{ strQuestName: "VIGILANCE: The Signal", uQuestID: 101, uType: QUEST_ACTIVE, bActiveQuest: true, ObjectiveDataA: [{ strObjectiveText: "Investigate the SOS signal." }] }]);
+expect(afterHold.name === "VIGILANCE: The Signal" && afterHold.tracked === true && afterHold.text === "Investigate the SOS signal.", "the quest the hold sets active replaces the last start");
 const build = funcBody(as, "hz27QBuild");
 expect(build.indexOf(',13,"rg","mut"') >= 0 && build.indexOf(",11,") < 0, "quest sub-lines are 13 px");
 

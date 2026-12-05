@@ -22773,7 +22773,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // same toast shows a hold button labeled "$SET MISSION ACTIVE". Holding it dispatches
       // HUDNotification_SetMissionActive with questID and instanceID. That is the game's path.
       // This function does not dispatch it and does not call Quest.SetActive.
-      // When nothing is tracked, the most recent start becomes the card title so its steps can match.
+      // When nothing is tracked, each start replaces the card, so the last one in the list (or the last event) is the title.
       // A tracked quest (QuestData.bActive, or this update's bActiveQuest / QUEST_SET_ACTIVE) is not replaced.
       // Inputs: one QuestUpdatesA entry. Outputs: hzQStart, hzQTracked, and maybe the card title.
       // Dependencies: hzSetQuestTitle. Author: Moragar. Last modified: 2026-12-05.

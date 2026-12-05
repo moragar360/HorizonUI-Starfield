@@ -1496,6 +1496,8 @@ package
       // ---------- v0.32 mission toast (mockup v032/mockups/mission_toast_v032.png) ----------
       // Reads the same QuestUpdateData the vanilla banner reads (subscribed after it). The vanilla QuestUpdate clips keep
       // running (sounds, the SET MISSION ACTIVE hold input, timers); only their alpha is 0 while MissionToast=1.
+      // That alpha hides the hold hint. hzcHoldHint copies it onto the Horizon card for the quest the game's button is
+      // offering. The hold still belongs to that button: it dispatches HUDNotification_SetMissionActive. This movie does not.
       private function hzcToastOn() : Boolean
       {
          return this.hzcIniState != 0 && int(this.hzcCfg.MissionToast) == 1;
@@ -1545,6 +1547,106 @@ package
          var t:String = s.replace(lead,"").replace(mid," ").replace(/^\s+|\s+$/g,"");
          return "Optional: " + t;
       }
+      // Purpose: a new quest, or a new miscellaneous objective, may show the hold when that quest is not already active.
+      // The game still shows only one button at a time. hzcHoldHint copies it for the quest that button is on.
+      // One Small Step is not special.
+      // Inputs: one QuestUpdatesA entry. Outputs: true when this entry is allowed to grow the hint.
+      // Dependencies: QuestMessage. Author: Moragar. Last modified: 2026-12-05.
+      private function hzcHoldEligible(d:Object) : Boolean
+      {
+         if(d == null || d.bActiveQuest === true) { return false; }
+         var t:uint = uint(d.uType);
+         if(t == QuestMessage.QUEST_ADDED) { return true; }
+         return t == QuestMessage.OBJECTIVE_ADDED && d.bIsMiscQuest === true;
+      }
+      // Purpose: read one text field along a clip path. A "$..." token is still the untranslated source string.
+      // Inputs: a button clip and a child path. Outputs: trimmed text, or "".
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-05.
+      private function hzcBtnText(d:Object, path:Array) : String
+      {
+         var o:Object = d;
+         var i:int = 0;
+         while(o != null && i < path.length)
+         {
+            try { o = o[path[i]]; } catch(ePath:Error) { return ""; }
+            i++;
+         }
+         if(o == null) { return ""; }
+         var t:String = "";
+         try { t = o.text != null ? String(o.text) : ""; } catch(eTxt:Error) { return ""; }
+         t = t.replace(/^\s+|\s+$/g,"");
+         if(t.length == 0 || t.charAt(0) == "$") { return ""; }
+         return t;
+      }
+      // Purpose: the key glyph is a short string on the PC button. The label is a longer field, so a long string is not a key.
+      // Inputs: the PC button clip. Outputs: the key text, or "".
+      // Dependencies: hzcBtnText. Author: Moragar. Last modified: 2026-12-05.
+      private function hzcKeyText(d:Object, depth:int) : String
+      {
+         if(d == null || depth < 0) { return ""; }
+         var direct:String = this.hzcBtnText(d, []);
+         if(direct.length > 0 && direct.length <= 16) { return direct; }
+         var n:int = 0;
+         try { n = int(d.numChildren); } catch(eN:Error) { return ""; }
+         if(n > 6) { n = 6; }
+         var i:int = 0;
+         while(i < n)
+         {
+            var c:Object = null;
+            try { c = d.getChildAt(i); } catch(eC:Error) { c = null; }
+            var s:String = this.hzcKeyText(c, depth - 1);
+            if(s.length > 0) { return s; }
+            i++;
+         }
+         return "";
+      }
+      // Purpose: the hold hint for the quest the game's SetMissionActive button is showing.
+      // The key is the player's binding for the user event SetMissionActive. It is not a fixed letter.
+      // Holding that key runs the button's hold callback, which dispatches HUDNotification_SetMissionActive
+      // with questID and instanceID. The tap is hidden and opens the mission menu (keyboard) or the data menu (controller).
+      // Inputs: the quest id on the Horizon toast. Outputs: "HOLD <key>  <label>", or "" when this quest has no button.
+      // Dependencies: the live QuestUpdate. This function does not dispatch the event and does not call Quest.SetActive.
+      // Author: Moragar. Last modified: 2026-12-05.
+      private function hzcHoldHint(qid:*) : String
+      {
+         if(qid == undefined || qid == null) { return ""; }
+         var i:int = 0;
+         while(i < numChildren)
+         {
+            var c:DisplayObject = getChildAt(i);
+            i++;
+            var qUp:QuestUpdate = c as QuestUpdate;
+            if(qUp == null || !qUp.IsShowingInputButton() || !qUp.IsShowingThisQuest({"uQuestID":qid})) { continue; }
+            var btn:Object = null;
+            try { btn = qUp.SetMissionActiveButton_mc.HoldButton_mc; } catch(eBtn:Error) { btn = null; }
+            if(btn == null) { return ""; }
+            var label:String = this.hzcBtnText(btn, ["LabelInstance_mc","Label_tf"]);
+            if(label.length == 0) { label = this.hzcLt("SET MISSION ACTIVE"); }
+            var key:String = this.hzcBtnText(btn, ["PCButtonInstance_mc","PCButton_tf"]);
+            if(key.length == 0) { key = this.hzcBtnText(btn, ["PCButtonInstance_mc","Text_tf"]); }
+            if(key.length == 0) { key = this.hzcBtnText(btn, ["PCButton_mc","ButtonInstance_mc","PCButton_tf"]); }
+            if(key.length == 0) { key = this.hzcBtnText(btn, ["PCButton_mc","PCButton_tf"]); }
+            if(key.length == 0) { try { key = this.hzcKeyText(btn.PCButtonInstance_mc, 2); } catch(eKey:Error) { key = ""; } }
+            var line:String = this.hzcLt("HOLD");
+            if(key.length > 0) { line += " " + key; }
+            return line + "  " + label;
+         }
+         return "";
+      }
+      // Purpose: the game shows one hold button at a time. A toast that is not that quest should not keep looking.
+      // Inputs: none. Outputs: true when any quest update is showing the button.
+      // Dependencies: QuestUpdate.IsShowingInputButton. Author: Moragar. Last modified: 2026-12-05.
+      private function hzcHoldTaken() : Boolean
+      {
+         var i:int = 0;
+         while(i < numChildren)
+         {
+            var qUp:QuestUpdate = getChildAt(i) as QuestUpdate;
+            i++;
+            if(qUp != null && qUp.IsShowingInputButton()) { return true; }
+         }
+         return false;
+      }
       private function hzcToastFrom(d:Object) : void
       {
          if(d == null) { return; }
@@ -1588,6 +1690,9 @@ package
                else if(String(e.line).length == 0) { e.line = main; }
                if(String(e.sub).length == 0) { e.sub = opt; }
                if(title.length > 0) { e.title = title; }
+               if(d.uQuestID != undefined) { e.qid = d.uQuestID; }
+               e.hint = this.hzcHoldHint(e.qid);
+               e.holdN = (String(e.hint).length == 0 && this.hzcHoldEligible(d) && !this.hzcHoldTaken()) ? 0 : -1;
                e.t0 = now;
                this.hzcToastDraw(e);
                this.hzcToastLayout();
@@ -1595,7 +1700,10 @@ package
             }
          }
          var s:Sprite = new Sprite();
-         var n:Object = {"s":s,"q":q,"st":st,"title":title,"line":main,"sub":opt,"t0":now,"h":0,"bar":null,"w":0};
+         var qid:* = d.uQuestID != undefined ? d.uQuestID : null;
+         var hint:String = this.hzcHoldHint(qid);
+         var holdN:int = (hint.length == 0 && this.hzcHoldEligible(d) && !this.hzcHoldTaken()) ? 0 : -1;
+         var n:Object = {"s":s,"q":q,"qid":qid,"st":st,"title":title,"line":main,"sub":opt,"hint":hint,"holdN":holdN,"t0":now,"h":0,"bar":null,"w":0};
          this.hzcTsts.unshift(n);   // newest on top
          this.hzcTstLayer.addChild(s);
          var mx:int = Math.max(1,Math.min(5,int(this.hzcCfg.MissionToastMax)));
@@ -1651,7 +1759,8 @@ package
          var W:Number = Math.round(460 * z);
          var hasLine:Boolean = String(e.line).length > 0;
          var hasSub:Boolean = String(e.sub).length > 0;
-         var H:Number = Math.round((hasLine ? 88 : 66) * z + (hasSub ? 22 * z : 0));
+         var hasHint:Boolean = String(e.hint).length > 0;
+         var H:Number = Math.round((hasLine ? 88 : 66) * z + (hasSub ? 22 * z : 0) + (hasHint ? 18 * z : 0));
          var bg:Shape = new Shape();
          s.addChild(bg);
          var g:* = bg.graphics;
@@ -1692,6 +1801,15 @@ package
             g.lineStyle(1.2,0x6E7C84,1,true);
             g.moveTo(tx + 4 * z,dy - 3.5 * z); g.lineTo(tx + 7.5 * z,dy); g.lineTo(tx + 4 * z,dy + 3.5 * z); g.lineTo(tx + 0.5 * z,dy); g.lineTo(tx + 4 * z,dy - 3.5 * z);
             g.lineStyle();
+         }
+         if(hasHint)
+         {
+            var ht:TextField = this.hzcField(false);
+            this.hzcSet(ht,String(e.hint),"rg",14 * z,0xC9D7DE,0,"left");
+            this.hzcFit(ht,maxW);
+            ht.x = tx;
+            ht.y = hasSub ? Math.round(93 * z) : (hasLine ? Math.round(73 * z) : Math.round(48 * z));
+            s.addChild(ht);
          }
          var bar:Shape = new Shape();
          bar.x = tx; bar.y = H - Math.round(10 * z);
@@ -1764,6 +1882,21 @@ package
                   var s:Sprite = Sprite(e.s);
                   s.alpha = age < 150 ? age / 150 : (dur - age < 300 ? (dur - age) / 300 : 1);
                   this.hzcToastBar(e,1 - age / dur);
+                  // The key text can arrive a few frames after the toast. Stop once it is copied, or after 8 frames.
+                  if(int(e.holdN) >= 0 && int(e.holdN) < 8)
+                  {
+                     e.holdN = int(e.holdN) + 1;
+                     var holdLine:String = "";
+                     try { holdLine = this.hzcHoldHint(e.qid); } catch(eHold:Error) { holdLine = ""; }
+                     if(holdLine.length > 0)
+                     {
+                        e.hint = holdLine;
+                        e.holdN = -1;
+                        this.hzcToastDraw(e);
+                        this.hzcToastLayout();
+                     }
+                     else if(this.hzcHoldTaken() || int(e.holdN) >= 8) { e.holdN = -1; }
+                  }
                }
                i--;
             }
