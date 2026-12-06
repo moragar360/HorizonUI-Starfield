@@ -828,6 +828,7 @@
          var g:* = s.graphics;
          g.clear();
          col = this.hzIconCol(col);
+         if(kind.indexOf("ctx") == 0) { this.hzTgCtxArt(g,kind,col); return; }
          g.lineStyle(1.3,col,1);
          if(kind == "vnheart")
          {
@@ -3243,6 +3244,7 @@
                case "showtarget":
                   if(this.hzShowTarget && !bv) { this.hz38GiveBackVanilla(); }
                   this.hzShowTarget = bv;
+                  this.hzTgCtxApply();
                   break;
                case "targetanchor": if(!isNaN(nv)) { this.hzTgAnchor = Math.max(0,Math.min(2,int(nv))); } break;
                case "objectringcolor": if(!isNaN(nv)) { this.hzObjRingCol = Math.max(0,Math.min(this.hzRingMax(),int(nv))); } break;
@@ -3286,7 +3288,7 @@
                case "crosshairstyle": if(!isNaN(nv)) { this.hzXhStyle = Math.max(0,Math.min(3,int(nv))); this.hzXhSig = ""; } break;
                case "crosshairrule": if(!isNaN(nv)) { this.hzCrossRule = Math.max(0,Math.min(2,int(nv))); } break;
                case "watchstyle": if(!isNaN(nv)) { this.hzWatchStyle = Math.max(0,Math.min(4,int(nv))); this.hz43Force = true; this.hzHideCache = null; this.hz43VanShown = 0; this.hz43VanTries = 0; } break;
-               case "objectring": if(!isNaN(nv)) { this.hzObjRing = Math.max(0,Math.min(2,int(nv))); } break;
+               case "objectring": if(!isNaN(nv)) { this.hzObjRing = Math.max(0,Math.min(2,int(nv))); this.hzTgCtxApply(); } break;
                case "screenheight": if(!isNaN(nv)) { this.hzScrH = nv >= 360 && nv <= 4320 ? int(nv) : 0; this.hzT19Sig = ""; } break;
                case "headerstyle": if(!isNaN(nv)) { this.hzHeaderStyle = Math.max(0,Math.min(1,int(nv))); this.hzApplyTypo(); } break;
                case "textshadow": this.hzTextShadow = bv; this.hzApplyTypo(); break;
@@ -4113,6 +4115,7 @@
          }
          try { this.hz49Sync(); } catch(e49t:Error) { }   // r9e (N-2): hide-all on / off mid-scan re-syncs the scan group hide (key event; a no-op when unchanged)
          this.hzRefreshVisibility();
+         this.hzTgCtxApply();
       }
       // Purpose: an on-foot card may show when its own group bit is on.
       // Ship HUD hides the watch and must keep hiding these cards with it.
@@ -11815,7 +11818,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                this.hz43VanTries = 0;
             }
          }
-         if(p.ObjectRing != undefined && !isNaN(Number(p.ObjectRing))) { this.hzObjRing = Math.max(0,Math.min(2,int(p.ObjectRing))); }
+         if(p.ObjectRing != undefined && !isNaN(Number(p.ObjectRing))) { this.hzObjRing = Math.max(0,Math.min(2,int(p.ObjectRing))); this.hzTgCtxApply(); }
          if(p.ContainerScale != undefined && !isNaN(Number(p.ContainerScale))) { this.hzTgScale = this.hz34ScClamp(p.ContainerScale); this.hzT19Sig = ""; }
          if(p.ScreenHeight != undefined && !isNaN(Number(p.ScreenHeight))) { var nsh0:Number = Number(p.ScreenHeight); this.hzScrH = nsh0 >= 360 && nsh0 <= 4320 ? int(nsh0) : 0; }
          var nts:Number = Math.max(0.8,Math.min(1.3,Number(p.TextScale)));
@@ -13195,6 +13198,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hz42ScOrig = {"x":this.hz42ScX,"y":this.hz42ScY,"s":this.hz42ScS};   // v0.42.0 r2: CANCEL restores the scope chip
          this.hzVehOrig = {"x":this.hzVehX,"y":this.hzVehY};   // 0.43.3.2: CANCEL restores the vehicle exit pill
          this.hzArrange = true;
+         this.hzTgCtxApply();
          try { this.hz43ScanHideSync(); } catch(e43s:Error) { }   // r7 (S-5): ARRANGE ends HideWatchWhileScanning (event edge)
          this.hzArrDrag = null;
          this.hzArrTbDrag = false;
@@ -13231,6 +13235,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          if(!this.hzArrange) { return; }
          this.hzArrange = false;
+         this.hzTgCtxApply();
          try { this.hz43ScanHideSync(); } catch(e43s:Error) { }   // r7 (S-5): back from ARRANGE (event edge)
          if(this.hz41SA) { this.hz41SAEnd(save); }   // v0.41.0: keep or restore the pending [Scanner] positions
          this.hzArrDrag = null;
@@ -14171,6 +14176,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          try { BSUIDataManager.Subscribe("HUDRolloverData",this.hzPbRoll); } catch(e2:Error) { }
          // HudEnemyData: subscribed once, in hz26Build (hzPbEnemyBoth), see hz44EnSub
          try { BSUIDataManager.Subscribe("HUDRolloverItemData",this.hzPbItems); } catch(e4:Error) { }
+         this.hzTgCtxEnsure();
       }
 
       private function hzOnTgAct(e:FromClientDataEvent) : *
@@ -14190,6 +14196,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(this.hzPerfOn) { this.hzRgPush(1,this.hzPerfNow(),0); }
             if(this.hzWlOn) { this.hzWlTgT = this.hzPerfNow(); this.hzWlTgN++; }
          }
+         this.hzTgCtxOnAct();
       }
 
       // HUDRolloverItemData.aItems (the container list the game feeds ContainerList_mc.InitializeEntries)
@@ -14210,7 +14217,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          try
          {
-            if(e.data && e.data.fScreenX != undefined) { this.hzTgSX = Number(e.data.fScreenX); this.hzTgSY = Number(e.data.fScreenY); }
+            if(e.data && e.data.fScreenX != undefined) { this.hzTgSX = Number(e.data.fScreenX); this.hzTgSY = Number(e.data.fScreenY); this.hzTgCtxPlace(this.hzTgSX,this.hzTgSY); }
          }
          catch(err:Error) { }
       }
@@ -14236,7 +14243,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var enm:String = found && found.sName != null ? String(found.sName) : "";
          var rk:int = found && found.uLegendaryRank != undefined ? int(found.uLegendaryRank) : 0;
          var ons:Boolean = found != null && found.bOnScreen !== false;
-         if(enm != this.hzTgEnName || rk != this.hzTgRank || ons != this.hzTgOnScr) { this.hzTgEnName = enm; this.hzTgRank = rk; this.hzTgOnScr = ons; this.hzT19Ver++; }
+         var idCh:Boolean = enm != this.hzTgEnName || rk != this.hzTgRank || ons != this.hzTgOnScr;
+         var foe0:int = this.hzTgCtxFoeNow();
+         if(idCh) { this.hzTgEnName = enm; this.hzTgRank = rk; this.hzTgOnScr = ons; this.hzT19Ver++; }
          if(hp != this.hzTgHpV || leg != this.hzTgLeg)
          {
             var legCh:Boolean = leg != this.hzTgLeg;
@@ -14245,6 +14254,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hzTgDirty = true;
             if(legCh) { this.hzT19Ver++; }
          }
+         if(idCh || foe0 != this.hzTgCtxFoeNow()) { this.hzTgCtxOnAct(); }
       }
 
       // vanilla modes: 0 BASIC, 1 SINGLE_ITEM, 2 SINGLE_ITEM_WITH_CARD (styled); 3-5 scanner / inventory stay vanilla
@@ -17311,6 +17321,17 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzVisF:Rectangle = null;
       private var hzVisK:Array = null;
       private var hzT19Sig:String = "";
+      // Hover-ring context icon. The type is stored here. Idle frames do not recompute it.
+      private var hzTgCtx:Sprite = null;
+      private var hzTgCtxRing:Sprite = null;
+      private var hzTgCtxIc:Object = null;
+      private var hzTgCtxScanR:Object = null;
+      private var hzTgCtxKind:String = "";
+      private var hzTgCtxShown:String = "";
+      private var hzTgCtxLive:Boolean = false;
+      private var hzTgCtxPay:String = null;
+      private var hzTgCtxDoor:int = -999;
+      private var hzTgCtxFoe:int = -1;
       private var hzT19Ver:int = 0;
       private var hzTgItems:Array = null;
       private var hzTgEnName:String = "";
@@ -19653,6 +19674,369 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzObjRing == 0 || (this.hzObjRing == 1 && kind != "list")) { return 0; }
          if(this.hzTgAnchor == 2) { return 2; }
          return 1;
+      }
+
+      // ---- Hover-ring context icon (target card on) ----
+      // Purpose: a Horizon line-art icon in the accent color, centered on the hover ring,
+      // while the target card is on. One sprite per type, drawn once and reused. The type
+      // is chosen only when the activation payload, the door icon, or the foe bit changes.
+      // Idle frames do not walk buttons, draw, or move the sprite. The sprite is a child of
+      // the rollover widget, so it moves when the game moves that widget. Its local position
+      // is copied on the rollover-position event the HUD already receives.
+      // Flora and fauna are not icons here. Harvest is the scanner's own button
+      // (MonocleMenu HarvestButtonData, event MonocleMenu_Harvest). Living flora and fauna
+      // are scanner pick types (PICK_TYPE_FLORA / PICK_TYPE_FAUNA). The HUD rollover
+      // listeners are corpse, display case, door, fallback, loot, NPC, outpost, quick
+      // container, ship container, teammate, and terminal. There is no flora or fauna
+      // listener. Scanner modes (uMode 3 and 5) do not take the target card. A dead
+      // lootable creature is the corpse / loot listener, so it is a container. The
+      // scanner card is not changed.
+      // Signals, all already on HUDRolloverActivationData or HudEnemyData:
+      //   uDoorIcon 1 load door, 2 cell door (HUDRolloverHeader.HDT_*)
+      //   uMode 1 or 2 item, 4 container list, 0 basic, 3 and 5 scanner
+      //   a button line break with text after it is the lock level (the same break
+      //   hzT19Label keeps). That flag turns a container into the locked container
+      //   and a door into the locked door. It does not depend on the language of the word.
+      //   basic verbs: $KEY or the English word the game sends (TALK, BOARD, OPEN, TAKE).
+      //   A word this list does not know leaves the plain ring.
+      //   foe bit: crosshair enemy with health, not while giving an order. It is a person
+      //   only when the prompt itself did not already name another type.
+      // Unknown types show the plain ring (Horizon's ring when Object Ring is off, the
+      // game's ring when Object Ring is showing it). No new listener.
+      // Inputs: the activation payload the HUD already stored. Outputs: hzTgCtxKind.
+      // Dependencies: hzIconDraw, HUDRolloverActivationData, HudEnemyData.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private static const HZ_TG_CTX_PERSON:String = "|TALK|TRADE|BARTER|SPEAK|GREET|FOLLOW|WAIT|DISMISS|RECRUIT|";
+      private static const HZ_TG_CTX_SHIP:String = "|BOARD|DOCK|HAIL|UNDOCK|GRAVJUMP|GRAV JUMP|LAUNCH|";
+      private static const HZ_TG_CTX_BOX:String = "|OPEN|SEARCH|LOOT|TRANSFER|TAKE ALL|RUMMAGE|";
+      private static const HZ_TG_CTX_KINDS:Array = ["ctxPerson","ctxItem","ctxContainer","ctxContainerLock","ctxDoor","ctxDoorLock","ctxShip"];
+      private static const HZ_TG_CTX_KEYS:Array = ["person","item","container","containerLock","door","doorLock","ship"];
+
+      // Purpose: true when the crosshair enemy is a person for the icon. Not a listener.
+      // Inputs: stored enemy health, on-screen flag, and crosshair type. Outputs: 1 or 0.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgCtxFoeNow() : int
+      {
+         if(this.hzTgHpV >= 0 && this.hzTgOnScr && this.hzCrossType != HZ_HCT_COMMAND) { return 1; }
+         return 0;
+      }
+
+      // Purpose: the activation payload is one the target card owns. Scanner modes are not.
+      // Inputs: HUDRolloverActivationData. Outputs: true when a hover ring may show.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgCtxLiveOf(a:Object) : Boolean
+      {
+         if(a == null || !Boolean(a.bShowRolloverActivation)) { return false; }
+         var m:int = a.uMode != undefined ? int(a.uMode) : -1;
+         if(m == 3 || m == 5) { return false; }
+         return m >= 0 && m <= 4;
+      }
+
+      // Purpose: the game's lock level is the text after a line break on the activate button.
+      // Inputs: sTextPressAndRelease or sTextHold. Outputs: true when a level follows the break.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgCtxLockText(raw:*) : Boolean
+      {
+         if(raw == undefined || raw === null) { return false; }
+         var s:String = String(raw);
+         var n:int = s.length;
+         var i:int = 0;
+         var cut:int = -1;
+         while(i < n)
+         {
+            var ch:String = s.charAt(i);
+            if(ch == "\n" || ch == "\r") { cut = i; break; }
+            i++;
+         }
+         if(cut < 0) { return false; }
+         i = cut + 1;
+         while(i < n)
+         {
+            var c2:String = s.charAt(i);
+            if(c2 != "\n" && c2 != "\r" && c2 != " " && c2 != "\t") { return true; }
+            i++;
+         }
+         return false;
+      }
+
+      // Purpose: the first line of a button label, without a leading $ key mark.
+      // Inputs: raw button text. Outputs: uppercased verb, or "".
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgCtxVerb(raw:*) : String
+      {
+         if(raw == undefined || raw === null) { return ""; }
+         var s:String = String(raw);
+         var n:int = s.length;
+         var i:int = 0;
+         var cut:int = n;
+         while(i < n)
+         {
+            var ch:String = s.charAt(i);
+            if(ch == "\n" || ch == "\r") { cut = i; break; }
+            i++;
+         }
+         if(cut < n) { s = s.substr(0,cut); }
+         i = 0;
+         while(i < s.length && (s.charAt(i) == " " || s.charAt(i) == "\t")) { i++; }
+         if(i > 0) { s = s.substr(i); }
+         if(s.length > 0 && s.charAt(0) == "$") { s = s.substr(1); }
+         return s.toUpperCase();
+      }
+
+      // Purpose: fold one button verb into the reused scan record.
+      // Inputs: the record and one raw label. Outputs: flags on the record.
+      // Dependencies: hzTgCtxVerb. Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgCtxVerbFlag(r:Object, raw:*) : void
+      {
+         var v:String = this.hzTgCtxVerb(raw);
+         if(v.length == 0) { return; }
+         if(HZ_TG_CTX_SHIP.indexOf("|" + v + "|") >= 0) { r.ship = true; return; }
+         if(HZ_TG_CTX_PERSON.indexOf("|" + v + "|") >= 0) { r.person = true; return; }
+         if(HZ_TG_CTX_BOX.indexOf("|" + v + "|") >= 0) { r.box = true; return; }
+         if(v == "TAKE" || v == "PICK UP") { r.item = true; return; }
+         r.other = true;
+      }
+
+      // Purpose: read the buttons once on a target change. The record is reused.
+      // Inputs: HUDRolloverActivationData. Outputs: ship, person, box, item, other, locked.
+      // Dependencies: hzTgCtxLockText, hzTgCtxVerbFlag. Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgCtxScan(a:Object) : Object
+      {
+         var r:Object = this.hzTgCtxScanR;
+         if(r == null) { r = this.hzTgCtxScanR = {"ship":false,"person":false,"box":false,"item":false,"other":false,"locked":false}; }
+         r.ship = false; r.person = false; r.box = false; r.item = false; r.other = false; r.locked = false;
+         var list:Array = (a != null && a.aButtons is Array) ? a.aButtons as Array : null;
+         if(list == null) { return r; }
+         var i:int = 0;
+         while(i < list.length)
+         {
+            var b:Object = list[i];
+            i++;
+            if(b == null || b.bVisible === false) { continue; }
+            if(this.hzTgCtxLockText(b.sTextPressAndRelease) || this.hzTgCtxLockText(b.sTextHold)) { r.locked = true; }
+            this.hzTgCtxVerbFlag(r,b.sTextPressAndRelease);
+            this.hzTgCtxVerbFlag(r,b.sTextHold);
+         }
+         return r;
+      }
+
+      // Purpose: the icon type for this activation. "" is the plain ring.
+      // Inputs: activation data, and whether the crosshair enemy counts as a person.
+      // Outputs: person, item, container, containerLock, door, doorLock, ship, or "".
+      // Dependencies: hzTgCtxLiveOf, hzTgCtxScan. Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgCtxPick(a:Object, foe:Boolean) : String
+      {
+         if(!this.hzTgCtxLiveOf(a)) { return ""; }
+         var m:int = int(a.uMode);
+         var door:int = (a.uDoorIcon != undefined && a.uDoorIcon !== null) ? int(a.uDoorIcon) : 0;
+         var sc:Object = this.hzTgCtxScan(a);
+         if(door != 0) { return sc.locked ? "doorLock" : "door"; }
+         if(m == 1 || m == 2) { return "item"; }
+         if(m == 4) { return sc.locked ? "containerLock" : "container"; }
+         if(sc.ship) { return "ship"; }
+         if(sc.person) { return "person"; }
+         if(sc.item && !sc.box) { return "item"; }
+         if(sc.box || sc.locked) { return sc.locked ? "containerLock" : "container"; }
+         if(foe && !sc.other) { return "person"; }
+         return "";
+      }
+
+      // Purpose: choose the type when the target changed. A repeat of the same payload,
+      // door icon, and foe bit returns before any button walk.
+      // Inputs: stored activation, enemy, and crosshair state. Outputs: hzTgCtxKind / hzTgCtxLive.
+      // Dependencies: hzTgCtxPick, hzTgCtxSet. Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgCtxOnAct() : void
+      {
+         var a:Object = this.hzTgAct;
+         var door:int = 0;
+         if(a != null && a.uDoorIcon != undefined && a.uDoorIcon !== null) { door = int(a.uDoorIcon); }
+         var foe:int = this.hzTgCtxFoeNow();
+         if(this.hzT19ActCached == this.hzTgCtxPay && door == this.hzTgCtxDoor && foe == this.hzTgCtxFoe) { return; }
+         this.hzTgCtxPay = this.hzT19ActCached;
+         this.hzTgCtxDoor = door;
+         this.hzTgCtxFoe = foe;
+         var live:Boolean = this.hzTgCtxLiveOf(a);
+         this.hzTgCtxSet(live ? this.hzTgCtxPick(a,foe == 1) : "",live);
+      }
+
+      // Purpose: Horizon draws its own ring when the game's ring is hidden. Containers-only
+      // still uses the game's ring on a container. Vanilla uses the game's ring.
+      // Inputs: stored icon type and ObjectRing. Outputs: true to draw Horizon's circle.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgCtxOwnRing(kind:String) : Boolean
+      {
+         if(this.hzObjRing == 0) { return true; }
+         if(this.hzObjRing == 1 && kind != "container" && kind != "containerLock") { return true; }
+         return false;
+      }
+
+      // Purpose: whether the icon host should be on screen. Unknown types still show
+      // Horizon's ring when the game's ring is hidden.
+      // Inputs: live, Show Target, hide-all, arrange, and the stored type.
+      // Outputs: true to show the host. Dependencies: hzTgCtxOwnRing.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgCtxWant(live:Boolean, show:Boolean, hidden:Boolean, arrange:Boolean, kind:String) : Boolean
+      {
+         if(!live || !show || hidden || arrange) { return false; }
+         if(kind != null && kind.length > 0) { return true; }
+         return this.hzTgCtxOwnRing(kind);
+      }
+
+      // Purpose: build the ring and one sprite per type. Called once from the target
+      // builder. Accent changes redraw these through the existing icon list.
+      // Inputs: none. Outputs: hzTgCtx attached to the rollover widget.
+      // Dependencies: hzIcon, hzIconDraw. Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgCtxEnsure() : void
+      {
+         if(this.hzTgCtx != null) { return; }
+         var rw:DisplayObjectContainer = null;
+         try { rw = this.RolloverWidget_mc as DisplayObjectContainer; } catch(e0:Error) { rw = null; }
+         if(rw == null) { return; }
+         var host:Sprite = new Sprite();
+         host.mouseEnabled = false;
+         host.mouseChildren = false;
+         host.visible = false;
+         rw.addChild(host);
+         this.hzTgCtx = host;
+         this.hzTgCtxIc = {};
+         this.hzIcon(host,"ctxRing",0,0,HZ_ACCENT);
+         this.hzIcons[this.hzIcons.length - 1].acc = true;
+         this.hzTgCtxRing = host.getChildAt(host.numChildren - 1) as Sprite;
+         var i:int = 0;
+         while(i < HZ_TG_CTX_KINDS.length)
+         {
+            this.hzIcon(host,String(HZ_TG_CTX_KINDS[i]),0,0,HZ_ACCENT);
+            this.hzIcons[this.hzIcons.length - 1].acc = true;
+            var sp:Sprite = host.getChildAt(host.numChildren - 1) as Sprite;
+            sp.visible = false;
+            this.hzTgCtxIc[String(HZ_TG_CTX_KEYS[i])] = sp;
+            i++;
+         }
+      }
+
+      // Purpose: show the stored type. Writes visibility only when it changed.
+      // Inputs: stored kind, live flag, and the settings those depend on.
+      // Outputs: host, ring, and one icon visible or not.
+      // Dependencies: hzTgCtxEnsure, hzTgCtxWant, hzTgCtxOwnRing, hzTgCtxPlace.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgCtxApply() : void
+      {
+         if(this.hzTgCtx == null) { this.hzTgCtxEnsure(); }
+         if(this.hzTgCtx == null) { return; }
+         var on:Boolean = this.hzTgCtxWant(this.hzTgCtxLive,this.hzShowTarget,this.hzUserHidden,this.hzArrange,this.hzTgCtxKind);
+         if(this.hzTgCtx.visible != on) { this.hzTgCtx.visible = on; }
+         if(!on) { return; }
+         var own:Boolean = this.hzTgCtxOwnRing(this.hzTgCtxKind);
+         if(this.hzTgCtxRing != null && this.hzTgCtxRing.visible != own) { this.hzTgCtxRing.visible = own; }
+         var want:String = this.hzTgCtxKind;
+         if(want != this.hzTgCtxShown)
+         {
+            if(this.hzTgCtxShown.length > 0)
+            {
+               var prev:Sprite = this.hzTgCtxIc[this.hzTgCtxShown] as Sprite;
+               if(prev != null) { prev.visible = false; }
+            }
+            if(want.length > 0)
+            {
+               var next:Sprite = this.hzTgCtxIc[want] as Sprite;
+               if(next != null) { next.visible = true; }
+            }
+            this.hzTgCtxShown = want;
+         }
+         if(!isNaN(this.hzTgSX)) { this.hzTgCtxPlace(this.hzTgSX,this.hzTgSY); }
+      }
+
+      // Purpose: store a new type and show it. Same type does no work.
+      // Inputs: icon key and whether a target is live. Outputs: hzTgCtxKind, then hzTgCtxApply.
+      // Dependencies: hzTgCtxApply. Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgCtxSet(kind:String, live:Boolean) : void
+      {
+         if(kind == this.hzTgCtxKind && live == this.hzTgCtxLive) { return; }
+         this.hzTgCtxKind = kind;
+         this.hzTgCtxLive = live;
+         this.hzTgCtxApply();
+      }
+
+      // Purpose: put the icon on the reticle. The rollover widget stores the object
+      // point as Reticle_mc.x = fScreenX - widget.x. This uses that same difference
+      // on the position event, and writes only when the local point changed.
+      // Inputs: screen x/y from HUDRolloverData. Outputs: hzTgCtx.x / y.
+      // Dependencies: RolloverWidget_mc. Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgCtxPlace(sx:Number, sy:Number) : void
+      {
+         if(this.hzTgCtx == null || isNaN(sx) || isNaN(sy)) { return; }
+         var rw:DisplayObject = null;
+         try { rw = this.RolloverWidget_mc as DisplayObject; } catch(e0:Error) { rw = null; }
+         if(rw == null) { return; }
+         var nx:Number = sx - rw.x;
+         var ny:Number = sy - rw.y;
+         if(this.hzTgCtx.x != nx) { this.hzTgCtx.x = nx; }
+         if(this.hzTgCtx.y != ny) { this.hzTgCtx.y = ny; }
+      }
+
+      // Purpose: small padlock, drawn into a locked container or locked door sprite once.
+      // Inputs: graphics and the lock's center. Outputs: line art. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgCtxPad(g:*, x:Number, y:Number) : void
+      {
+         g.moveTo(x - 1.7,y);
+         g.curveTo(x - 1.7,y - 2.8,x,y - 2.8);
+         g.curveTo(x + 1.7,y - 2.8,x + 1.7,y);
+         g.moveTo(x - 2.4,y);
+         g.lineTo(x + 2.4,y);
+         g.lineTo(x + 2.4,y + 3.2);
+         g.lineTo(x - 2.4,y + 3.2);
+         g.lineTo(x - 2.4,y);
+      }
+
+      // Purpose: accent line art for one context sprite. Called from hzIconDraw, which
+      // runs when the sprite is created and when the accent already redraws icons.
+      // Inputs: graphics, kind (ctxRing / ctxPerson / ...), color. Outputs: the drawing.
+      // Dependencies: hzTgCtxPad. Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgCtxArt(g:*, kind:String, col:uint) : void
+      {
+         g.lineStyle(1.5,col,1,true);
+         if(kind == "ctxRing")
+         {
+            g.drawCircle(0,0,14);
+            g.lineStyle();
+            return;
+         }
+         if(kind == "ctxPerson")
+         {
+            g.drawCircle(0,-4.2,3.1);
+            g.moveTo(-6.2,6.2);
+            g.curveTo(-6.2,0.2,0,0.2);
+            g.curveTo(6.2,0.2,6.2,6.2);
+         }
+         else if(kind == "ctxItem")
+         {
+            g.moveTo(-5,-1); g.lineTo(4,-1); g.lineTo(4,6); g.lineTo(-5,6); g.lineTo(-5,-1);
+            g.moveTo(-5,-1); g.lineTo(-2,-4); g.lineTo(7,-4); g.lineTo(4,-1);
+            g.moveTo(4,-1); g.lineTo(7,-4); g.lineTo(7,3); g.lineTo(4,6);
+         }
+         else if(kind == "ctxContainer" || kind == "ctxContainerLock")
+         {
+            g.moveTo(-7,-5); g.lineTo(7,-5); g.lineTo(7,5); g.lineTo(-7,5); g.lineTo(-7,-5);
+            g.moveTo(-3,-5); g.lineTo(-3,5);
+            g.moveTo(1,-5); g.lineTo(1,5);
+            g.moveTo(5,-5); g.lineTo(5,5);
+            if(kind == "ctxContainerLock") { this.hzTgCtxPad(g,8,2); }
+         }
+         else if(kind == "ctxDoor" || kind == "ctxDoorLock")
+         {
+            g.moveTo(-6,7); g.lineTo(-6,-7); g.lineTo(6,-7); g.lineTo(6,7);
+            g.moveTo(-4,5.5); g.lineTo(-4,-5); g.lineTo(3,-4); g.lineTo(3,6.2); g.lineTo(-4,5.5);
+            g.drawCircle(1.3,0.6,0.7);
+            if(kind == "ctxDoorLock") { this.hzTgCtxPad(g,8,3); }
+         }
+         else if(kind == "ctxShip")
+         {
+            g.moveTo(0,-7);
+            g.lineTo(6,3); g.lineTo(2,1.6); g.lineTo(1.4,6); g.lineTo(-1.4,6); g.lineTo(-2,1.6); g.lineTo(-6,3);
+            g.lineTo(0,-7);
+         }
+         g.lineStyle();
       }
       private var hzTgAimR:Object = null;
       // Purpose: the point the hover card uses. Crosshair is the reticle.
