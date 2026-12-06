@@ -239,7 +239,7 @@ if (OLD) {
 
 // ---------------------------------------------------------------- 4. markers, compass, reticle / range / tag vs 3ee48a4
 function scanHost(src, isNew, extra) {
-	const names = (isNew ? NEW_T : OLD_T).concat(["hzsDrawMarks", "hzsDrawCompassIfMoved", "hzsDrawRet", "hzsCenter", "hzsDist"]).concat(isNew ? ["hzsMkSlot", "hzsMkSame"] : []);
+	const names = (isNew ? NEW_T : OLD_T).concat(["hzsDrawMarks", "hzsDrawCompassIfMoved", "hzsDrawRet", "hzsCenter", "hzsDist"]).concat(isNew ? ["hzsMkSlot", "hzsMkSame", "hzsBlock"] : []);
 	const P = {}; for (const n of ["Marks", "Tag", "Ret", "Frame", "Compass", "Head"]) P[n] = new Sprite();
 	const h = host(src, names, Object.assign({ hzsP: P, hzsC: { ScanUnits: 0 }, hzsOn: () => true, hzsFD: null, hzsL: { globalToLocal: (q) => new Point(q.x, q.y) }, ScanMapMarkerHolder_mc: null,
 		hzsVr: { x: 0, y: 0, left: 0, top: 0, right: 1920, bottom: 1080, width: 1920, height: 1080 }, hzsMarkSig: "", hzsCmpSig: "", hzsRetSig: "", hzsHead: 0, hzsGot: { cmp: 1 },

@@ -1150,6 +1150,24 @@
          if(!(th > 0)) { th = t.height; }
          return Math.max(0,Math.round(th - one));
       }
+      // Purpose: how tall a wrapped name actually is, in pixels, from the top of the field.
+      // hzsTExtra is the growth past one line. This is the whole block, so a following row
+      // can start under the measured text even when numLines has not updated yet.
+      // Inputs: the field hzsT already placed, and the size passed to hzsT.
+      // Outputs: pixels. 0 when there is no field. Dependencies: hzsTOne, hzsTExtra.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function hzsBlock(t:TextField, size:Number) : Number
+      {
+         if(t == null) { return 0; }
+         var one:Number = this.hzsTOne(size);
+         var h:Number = one;
+         var th:Number = 0;
+         try { th = Number(t.height); } catch(e0:Error) { th = 0; }
+         if(th > h) { h = th; }
+         var grown:Number = one + this.hzsTExtra(t,size);
+         if(grown > h) { h = grown; }
+         return h;
+      }
       // 0.43.4: "..." shortening by halving instead of one character at a time. The old loop tried n = length - 1, length - 2,
       // ... 2 (each "the first n characters, trailing spaces cut, then ...") and kept the first that fit, or n = 2 when none
       // did; that is the longest fitting n. This finds the same n in about log2(length) layouts, given that a longer
@@ -2012,10 +2030,25 @@
       {
          return this.bDoingSocialScan || this.CurrentPickRefType == this.PICK_TYPE_NPC;
       }
+      private var hzsSocNm:String = "";   // name now drawn on the person card (so the world tag does not draw it again)
+      private var hzsSocId:uint = 0;       // uFormID of that person
+      // Purpose: remember which person's name is on the social card.
+      // The world tag reads this on its existing redraw and skips that name. No spell walk.
+      // Inputs: the display name, or empty to clear. Outputs: hzsSocNm, hzsSocId.
+      // Dependencies: hzsPA. Author: Moragar. Last modified: 2026-12-06.
+      private function hzsSocRemember(n:String) : void
+      {
+         this.hzsSocNm = n != null ? n : "";
+         var id:uint = 0;
+         try { if(this.hzsSocNm.length > 0 && this.hzsPA != null) { id = uint(this.hzsPA.uFormID); } } catch(e:Error) { id = 0; }
+         this.hzsSocId = id;
+      }
       private function hzsMSocial() : Object
       {
-         if(this.hzsAim === false) { return null; }
-         if(!this.hzsSocialOn()) { return null; }
+         if(this.hzsAim === false) { this.hzsSocRemember(""); return null; }
+         if(!this.hzsSocialOn()) { this.hzsSocRemember(""); return null; }
+         var who:String = "";
+         try { if(this.hzsPA != null && this.hzsPA.sName != null) { who = this.hzsGs(String(this.hzsPA.sName)); } } catch(eWho:Error) { who = ""; }
          var rows:Array = [];
          var selIdx:int = -1;
          try { if(this.bDoingSocialScan && this.socialSpellList.selectedEntry != null) { selIdx = int(this.socialSpellList.selectedEntry.uSpellIndex); } } catch(e0:Error) { }
@@ -2038,10 +2071,12 @@
          if(rows.length == 0 && b == null)
          {
             // v0.40.2: a scanned person with nothing to act on says so (the game shows no skill list then)
-            if(uint(this.CurrentPickRefType) == this.PICK_TYPE_NPC && this.hzsPickSettled() && this.hzsPA.bIsAlive !== false) { return {"rows":[],"b":null,"note":this.hzsCs("No bounty") + "  " + String.fromCharCode(0xB7) + "  " + this.hzsCs("no social skill to use")}; }
+            if(uint(this.CurrentPickRefType) == this.PICK_TYPE_NPC && this.hzsPickSettled() && this.hzsPA.bIsAlive !== false) { this.hzsSocRemember(who); return {"rows":[],"b":null,"n":who,"note":this.hzsCs("No bounty") + "  " + String.fromCharCode(0xB7) + "  " + this.hzsCs("no social skill to use")}; }
+            this.hzsSocRemember("");
             return null;
          }
-         return {"rows":rows,"b":b};
+         this.hzsSocRemember(who);
+         return {"rows":rows,"b":b,"n":who};
       }
       // r5: the provider's current pick (MonoclePickRefData, the object the game updates in place) is still the pick the game
       // applied (same type, form and handle). When the crosshair leaves a target the provider changes at once, but the game
@@ -2166,7 +2201,9 @@
          if(hv.length > 0 && hv.charCodeAt(0) == 36) { hv = ""; }
          if(hv.length > 0 && (hv == temp || lines.indexOf(hv) >= 0)) { hv = ""; }
          if(temp.length == 0 && lines.length == 0 && hv.length == 0 && rar.length == 0) { return null; }
-         return {"lines":lines,"hv":hv,"temp":temp,"rar":rar};
+         var who:String = "";
+         try { if(d.sName != null) { who = this.hzsGs(String(d.sName)); } } catch(eWho:Error) { who = ""; }
+         return {"lines":lines,"hv":hv,"temp":temp,"rar":rar,"n":who};
       }
       // Purpose: draw the scanned-info card on the pooled text fields. The card graphic is behind the text.
       // Inputs: the panel and the model from hzsMInfo. Outputs: width and height. Extra wrapped lines grow the card.
@@ -2177,8 +2214,17 @@
          var w:Number = 340;
          var x0:Number = 16;
          var iw:Number = w - 32;
-         var title:TextField = this.hzsT(p,this.hzsCs("SCAN INFO"),x0,16,13,acc,"bd",0.12,"l",1,iw);
-         var y:Number = 32 + this.hzsTExtra(title,13);
+         var titleCy:Number = 16;
+         var nm:String = m.n != null ? String(m.n) : "";
+         if(nm.length > 0)
+         {
+            var oneN:Number = this.hzsTOne(16);
+            var nf:TextField = this.hzsT(p,nm,x0,10 + oneN / 2,16,HZS_WHITE,"sb",0.08,"l",1,iw,null,true);
+            var under:Number = nf.y + this.hzsBlock(nf,16) + 6 + this.hzsTOne(13) / 2;
+            if(under > titleCy) { titleCy = under; }
+         }
+         var title:TextField = this.hzsT(p,this.hzsCs("SCAN INFO"),x0,titleCy,13,acc,"bd",0.12,"l",1,iw);
+         var y:Number = titleCy + 16 + this.hzsTExtra(title,13);
          var temp:String = m.temp != null ? String(m.temp) : "";
          if(temp.length > 0)
          {
@@ -2229,6 +2275,9 @@
          var np:Boolean = t == this.PICK_TYPE_NPC;   // a person: the name only
          var nm:String = mk ? this.hzsPickMarkName(d) : (d.sName != null ? String(d.sName) : "");
          if(nm.length == 0) { return null; }
+         // The person card draws this name and the PERSON / skills / bounty rows under it.
+         // A second copy on the world tag is what a 2-line name was overlapping.
+         if(np && this.hzsSocNm.length > 0 && this.hzsSocId != 0 && d != null && uint(d.uFormID) == this.hzsSocId) { return null; }
          var col:uint = this.hzsAccent();
          var sym:String = "";
          var sub:String = "";
@@ -2737,21 +2786,33 @@
          var iw:Number = w - HZS_PAD - x0;
          var rows:Array = m.rows as Array;
          var b:Object = m.b;
+         var nm:String = m.n != null ? String(m.n) : "";
+         var shift:Number = 0;
+         if(nm.length > 0)
+         {
+            var oneN:Number = this.hzsTOne(15);
+            var nf:TextField = this.hzsT(p,nm,x0,10 + oneN / 2,15,HZS_WHITE,"sb",0.12,"l",1,iw,null,true);
+            var oneR:Number = this.hzsTOne(13);
+            var rowCy:Number = nf.y + this.hzsBlock(nf,15) + 8 + oneR / 2;
+            shift = rowCy - 26;
+         }
          if(m.note != null)
          {
-            this.hzsCard(g,w,52,HZS_R_STRIP,-1,acc,100 / 255);
-            this.hzsT(p,this.hzsCs("PERSON"),x0,26,13,acc,"sb",0.1);
-            this.hzsT(p,String(m.note),w - HZS_PAD,26,13,HZS_LABEL,"rg",0.02,"r",1,iw - 70);
-            return [w,52];
+            var noteCy:Number = 26 + shift;
+            var noteH:Number = Math.max(52,Math.round(noteCy + this.hzsTOne(13) / 2 + 10));
+            this.hzsCard(g,w,noteH,HZS_R_STRIP,-1,acc,100 / 255);
+            this.hzsT(p,this.hzsCs("PERSON"),x0,noteCy,13,acc,"sb",0.1);
+            this.hzsT(p,String(m.note),w - HZS_PAD,noteCy,13,HZS_LABEL,"rg",0.02,"r",1,iw - 70);
+            return [w,noteH];
          }
-         var yy:Number = 46 + rows.length * 32;
-         var by:Number = rows.length > 0 ? yy + 14 : 26;
+         var yy:Number = 46 + shift + rows.length * 32;
+         var by:Number = rows.length > 0 ? yy + 14 : 26 + shift;
          var h:Number = b != null ? by + 44 - (rows.length > 0 ? 0 : 18) : yy - 6;
          this.hzsCard(g,w,h,HZS_R_CARD,b != null ? HZS_AMB : acc);
          if(rows.length > 0)
          {
-            this.hzsSection(p,x0,18,iw,"SOCIAL SKILLS",String(rows.length),acc);
-            var y:Number = 46;
+            this.hzsSection(p,x0,18 + shift,iw,"SOCIAL SKILLS",String(rows.length),acc);
+            var y:Number = 46 + shift;
             for each(var r:Array in rows)
             {
                var sel:Boolean = int(r[3]) == 1;
@@ -3075,12 +3136,17 @@
          var lim:Number = (dt != null ? dt.x - 8 : tw - 14) - tx;
          var ntf:TextField = this.hzsT(tp,String(tag.n),tx,String(tag.sub).length > 0 ? 17 : 26,15,HZS_WHITE,"sb",0.12,"l",1,lim,null,true);
          var extra:Number = this.hzsTExtra(ntf,15);
+         var cardH:Number = Math.max(52 + extra,ntf.y + this.hzsBlock(ntf,15) + 12);
          if(String(tag.sub).length > 0)
          {
-            var stf:TextField = this.hzsT(tp,String(tag.sub),tx,36 + extra,13,HZS_MUTED,"rg",0,"l",1,lim,null,true);
+            var oneS:Number = this.hzsTOne(13);
+            var subCy:Number = Math.max(36 + extra,ntf.y + this.hzsBlock(ntf,15) + 4 + oneS / 2);
+            var stf:TextField = this.hzsT(tp,String(tag.sub),tx,subCy,13,HZS_MUTED,"rg",0,"l",1,lim,null,true);
             extra += this.hzsTExtra(stf,13);
+            var subBottom:Number = stf.y + this.hzsBlock(stf,13) + 10;
+            if(subBottom > cardH) { cardH = subBottom; }
          }
-         this.hzsCard(tg,tw,52 + extra,HZS_R_STRIP,-1,tc,100 / 255);
+         this.hzsCard(tg,tw,cardH,HZS_R_STRIP,-1,tc,100 / 255);
          if(String(tag.sym).length > 0)
          {
             tg.lineStyle(1.2,tc,180 / 255,true); tg.beginFill(tc,40 / 255); tg.drawRoundRect(12,13,34,26,12,12); tg.endFill(); tg.lineStyle();
