@@ -30,6 +30,10 @@ package
       private var yesLabel:String = "Yes";
       private var state:String = "";
       private var fileName:String = "";
+      // First row drawn when a menu is longer than one page. Wheel and arrows move it.
+      private var menuAt:int = 0;
+      private var menuPlaced:Boolean = false;
+      private static const MENU_VIS:int = 12;
 
       public function HsbDialog(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:String)
       {
@@ -142,7 +146,8 @@ package
       }
 
       // Mockup 14: caps title, white rows, accent action rows below a rule, a check on the
-      // chosen row, a muted note on a row that cannot be used.
+      // chosen row, a muted note on a row that cannot be used. A long menu shows one
+      // page. The wheel and the arrows move the page. Nothing here runs per frame.
       private function paintMenu():void
       {
          var k:HsbKit = this.kit;
@@ -162,21 +167,37 @@ package
          }
          var w:Number = Math.min(k.u(380),widest + pad * 2 + 12);
          var titleH:Number = this.title.length > 0 ? k.u(34) : 8;
-         var ruleAt:int = -1;
-         i = 0;
-         while(i < this.items.length)
+         var vis:int = this.items.length < MENU_VIS ? this.items.length : MENU_VIS;
+         if(!this.menuPlaced)
          {
-            if(this.items[i].accent == true && i > 0 && this.items[i - 1].accent != true) { ruleAt = i; }
+            this.menuPlaced = true;
+            var onAt:int = 0;
+            var n:int = 0;
+            while(n < this.items.length)
+            {
+               if(this.items[n].on == true) { onAt = n; break; }
+               n++;
+            }
+            this.menuAt = onAt - int(vis / 2);
+         }
+         if(vis == 0) { this.menuAt = 0; }
+         else if(this.menuAt > this.items.length - vis) { this.menuAt = this.items.length - vis; }
+         if(this.menuAt < 0) { this.menuAt = 0; }
+         var ruleAt:int = -1;
+         i = this.menuAt;
+         while(i < this.menuAt + vis && i < this.items.length)
+         {
+            if(this.items[i].accent == true && i > 0 && this.items[i - 1].accent != true) { ruleAt = i; break; }
             i++;
          }
-         var h:Number = titleH + this.items.length * rowH + (ruleAt >= 0 ? 9 : 0) + 8;
-         if(this.items.length == 0) { h += rowH; }
+         var h:Number = titleH + (vis > 0 ? vis : 1) * rowH + (ruleAt >= 0 ? 9 : 0) + 8;
          k.card(this.graphics,0,0,w,h,10);
          if(this.title.length > 0) { k.label(this,pad,12,this.title.toUpperCase(),12,k.accent,true,2); }
          var y:Number = titleH;
          if(this.items.length == 0) { k.label(this,pad,y + 6,"Nothing here yet",13,HsbKit.MUTED); }
-         i = 0;
-         while(i < this.items.length)
+         i = this.menuAt;
+         var shown:int = 0;
+         while(i < this.items.length && shown < vis)
          {
             var row:Object = this.items[i];
             if(i == ruleAt)
@@ -206,7 +227,9 @@ package
             if(!dim) { this.hit(6,y,w - 12,rowH,"row",i); }
             y += rowH;
             i++;
+            shown++;
          }
+         if(this.focusAt >= this.hits.length) { this.focusAt = this.hits.length - 1; }
          this.boxW = w;
          this.boxH = h;
       }
@@ -339,6 +362,51 @@ package
          }
       }
 
+      // Purpose: move a long menu by one row or one page.
+      // Inputs: a key token. Outputs: true when the page moved. A short menu
+      //    returns false so the usual arrow walk still wraps. Not per frame.
+      // Dependencies: menuAt. Author: Moragar. Last modified: 2026-12-06.
+      private function scrollMenu(param1:String):Boolean
+      {
+         if(this.kind != "menu" || this.items.length <= MENU_VIS) { return false; }
+         var maxAt:int = this.items.length - MENU_VIS;
+         if(param1 == "pgdn" || param1 == "pgup")
+         {
+            this.menuAt += param1 == "pgdn" ? MENU_VIS : -MENU_VIS;
+            if(this.menuAt > maxAt) { this.menuAt = maxAt; }
+            if(this.menuAt < 0) { this.menuAt = 0; }
+            this.paint();
+            return true;
+         }
+         if((param1 == "down" || param1 == "right") && this.focusAt >= 0 && this.focusAt >= this.hits.length - 1 && this.menuAt < maxAt)
+         {
+            this.menuAt++;
+            this.focusAt = 999;
+            this.paint();
+            return true;
+         }
+         if((param1 == "up" || param1 == "left") && this.focusAt <= 0 && this.menuAt > 0)
+         {
+            this.menuAt--;
+            this.focusAt = 0;
+            this.paint();
+            return true;
+         }
+         return false;
+      }
+
+      override internal function onWheel(param1:Number, param2:Number, param3:Number):void
+      {
+         if(this.kind != "menu" || this.items.length <= MENU_VIS) { return; }
+         var maxAt:int = this.items.length - MENU_VIS;
+         var next:int = this.menuAt - int(param1);
+         if(next < 0) { next = 0; }
+         if(next > maxAt) { next = maxAt; }
+         if(next == this.menuAt) { return; }
+         this.menuAt = next;
+         this.paint();
+      }
+
       override internal function onKey(param1:String):Boolean
       {
          if(param1 == "cancel")
@@ -346,6 +414,7 @@ package
             if(this.kind == "confirm") { this.answer("no"); return true; }
             return false;
          }
+         if(this.scrollMenu(param1)) { return true; }
          return this.navKey(param1);
       }
 

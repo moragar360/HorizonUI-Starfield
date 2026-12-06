@@ -117,6 +117,8 @@ std::unordered_map<std::uint32_t, std::string> g_makerCache;
 // thread. The movie thread only looks up. 0 until that read has finished.
 std::mutex g_makerFileMu;
 hsb::MakerTable g_makerTable;
+// The shipped list before the user file is applied, so Reset can restore it.
+hsb::MakerTable g_makerBase;
 // The user override alone, so a save rewrites that file and not the shipped list.
 hsb::MakerTable g_makerUser;
 std::wstring g_makerUserPath;
@@ -2375,6 +2377,8 @@ struct UserEdit
 	bool setType = false;
 	bool setSubtype = false;
 	bool setCategory = false;
+	// Drop the user override and show the shipped maker, type, subtype and category.
+	bool reset = false;
 };
 
 std::string CleanAssignField(std::string_view text, std::size_t cap)
@@ -2450,12 +2454,17 @@ std::string StoreAssignments(const std::string& body)
 		edit.setType = flags.find('T') != std::string::npos;
 		edit.setSubtype = flags.find('S') != std::string::npos;
 		edit.setCategory = flags.find('C') != std::string::npos;
-		if (!edit.setMaker && !edit.setType && !edit.setSubtype && !edit.setCategory) continue;
+		edit.reset = flags.find('R') != std::string::npos;
+		if (!edit.reset && !edit.setMaker && !edit.setType && !edit.setSubtype && !edit.setCategory) continue;
 		edit.maker = CleanAssignField(fields[1], hsb::kMakerLabelCap);
 		edit.type = CleanAssignField(fields[2], hsb::kMakerLabelCap);
 		edit.subtype = CleanAssignField(fields[3], hsb::kMakerLabelCap);
 		edit.category = CleanAssignField(fields[4], hsb::kMakerLabelCap);
 		edit.name = CleanAssignField(fields[5], hsb::kMakerNameCap);
+		if (edit.reset) {
+			edits.push_back(std::move(edit));
+			continue;
+		}
 		if (edit.setMaker && edit.maker.empty()) continue;
 		edits.push_back(std::move(edit));
 	}
@@ -2485,6 +2494,31 @@ std::string StoreAssignments(const std::string& body)
 			if (merged != g_makerTable.byForm.end()) row = merged->second;
 			const auto user = g_makerUser.byForm.find(key);
 			if (user != g_makerUser.byForm.end()) row = user->second;
+			char idText[16];
+			snprintf(idText, sizeof(idText), "%u", item.edit.id);
+			if (item.edit.reset) {
+				const hsb::MakerRecord shown = hsb::ClearUserOverride(g_makerUser, g_makerTable, g_makerBase, key, item.edit.name);
+				auto plain = [](const std::string& text) {
+					std::string out;
+					for (const char ch : text) {
+						if (ch == '\t' || ch == '\n' || ch == '\r') continue;
+						out.push_back(ch);
+					}
+					return out;
+				};
+				reply.push_back('\n');
+				reply += idText;
+				reply.push_back('\t');
+				reply += plain(hsb::LabelOf(shown));
+				reply.push_back('\t');
+				reply += plain(shown.type);
+				reply.push_back('\t');
+				reply += plain(shown.subtype);
+				reply.push_back('\t');
+				reply += plain(shown.category);
+				++stored;
+				continue;
+			}
 			if (row.maker.empty()) {
 				if (item.edit.setMaker) row.maker = item.edit.maker;
 				else if (!item.edit.maker.empty() && item.edit.maker != "Unsorted") row.maker = item.edit.maker;
@@ -2498,8 +2532,6 @@ std::string StoreAssignments(const std::string& body)
 				g_makerTable.byName[row.partName] = row;
 				g_makerUser.byName[row.partName] = row;
 			}
-			char idText[16];
-			snprintf(idText, sizeof(idText), "%u", item.edit.id);
 			reply.push_back('\n');
 			reply += idText;
 			++stored;
@@ -2528,10 +2560,12 @@ void FlushMakerUser()
 	int count = 0;
 	{
 		std::lock_guard lock(g_makerFileMu);
-		if (g_makerUser.byForm.empty() || g_makerUserPath.empty()) {
+		if (g_makerUserPath.empty()) {
 			if (g_makerUserGen.load() == gen) g_makerUserDirty.store(false);
 			return;
 		}
+		// An empty table is written too, so Reset of the last part does not
+		// leave the old override on disk. The shipped file is not touched.
 		text = hsb::WriteMakerText(g_makerUser);
 		path = g_makerUserPath;
 		count = static_cast<int>(g_makerUser.byForm.size());
@@ -3449,6 +3483,7 @@ void EnsureMakerFiles()
 	int failed = 0;
 	const int shipped = ReadMakerFile(dir + L"makers.json", table, failed);
 	const int user = ReadMakerFile(dir + L"makers_user.json", userOnly, failed);
+	hsb::MakerTable shippedOnly = table;
 	for (auto& item : userOnly.byForm) {
 		const auto it = table.byForm.find(item.first);
 		if (it == table.byForm.end()) {
@@ -3478,6 +3513,7 @@ void EnsureMakerFiles()
 		std::string catClean;
 		if (!hsb::AcceptCategoryText(catRaw, catClean)) catClean.clear();
 		g_catText = std::move(catClean);
+		g_makerBase = std::move(shippedOnly);
 		g_makerUser = std::move(userOnly);
 		g_makerTable = std::move(table);
 	}

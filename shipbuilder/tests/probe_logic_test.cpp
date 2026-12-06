@@ -2797,6 +2797,32 @@ static void CheckMakerList(const fs::path& root)
 	Expect(hsb::MergeMakerText(written, round).parsed &&
 			hsb::FindMaker(round, "Starfield.esm", 0x00011AF6u, "").category == "Workshop",
 		"the user file text round-trips a category");
+	hsb::MakerTable base;
+	hsb::MakerTable userTable;
+	hsb::MakerTable merged;
+	hsb::MakerRecord shippedRow;
+	shippedRow.maker = "Deimos";
+	shippedRow.type = "Hab";
+	shippedRow.subtype = "Living Quarters";
+	shippedRow.hasType = true;
+	shippedRow.hasSubtype = true;
+	const std::string key = "starfield.esm|00000001";
+	base.byForm[key] = shippedRow;
+	merged.byForm[key] = shippedRow;
+	hsb::MakerRecord edited = shippedRow;
+	edited.maker = "Mine";
+	edited.type = "Weapon";
+	edited.subtype.clear();
+	edited.hasSubtype = true;
+	edited.category = "Ops";
+	edited.hasCategory = true;
+	userTable.byForm[key] = edited;
+	merged.byForm[key] = edited;
+	const hsb::MakerRecord shown = hsb::ClearUserOverride(userTable, merged, base, key, "Nova Hall");
+	Expect(shown.maker == "Deimos" && shown.type == "Hab" && shown.subtype == "Living Quarters" && shown.category.empty() &&
+			userTable.byForm.find(key) == userTable.byForm.end() &&
+			merged.byForm[key].subtype == "Living Quarters",
+		"reset removes the user override and restores the shipped hab subtype");
 }
 
 // v7 item 5: makers. Rows match cards on the cleaned name, a card for the previewed part
@@ -3544,6 +3570,21 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "Move to category") &&
 			Has(ReadFile(root / "actionscript" / "HsbBulk.as"), "Move to category"),
 		"Move to category opens a menu of game tabs and custom categories and saves");
+	const std::string dialog = ReadFile(root / "actionscript" / "HsbDialog.as");
+	Expect(!Has(FunctionBody(ReadFile(root / "actionscript" / "HsbAssign.as"), "openCategoryMenu"), "items.length < 24") &&
+			!Has(FunctionBody(ReadFile(root / "actionscript" / "HsbBulk.as"), "openCategoryMenu"), "items.length < 24") &&
+			!Has(FunctionBody(ReadFile(root / "actionscript" / "HsbAssign.as"), "categories"), "out.length < 80") &&
+			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbAssign.as"), "menuRows", "internal static"), "CUSTOM CATEGORIES") &&
+			Has(FunctionBody(dialog, "paintMenu"), "this.menuAt") &&
+			Has(FunctionBody(dialog, "onWheel", "override internal"), "this.menuAt"),
+		"the category menu pages every game tab and custom category");
+	Expect(Has(FunctionBody(ReadFile(root / "actionscript" / "HsbAssign.as"), "clearPart"), "\"\\tR\"") &&
+			Has(FunctionBody(browser, "saveAssign", "internal"), "flags.indexOf(\"R\")") &&
+			Has(plugin, "ClearUserOverride") &&
+			Has(plugin, "g_makerBase"),
+		"reset drops the user override for maker, type, subtype and category");
+	Expect(Has(FunctionBody(browser, "statChoices", "internal"), "id != \"category\""),
+		"Category is a pill rule once, not also a stat");
 	Expect(Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "openFieldMenu") &&
 			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "clearPart") &&
 			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "\"MAKER\"") &&

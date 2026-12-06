@@ -32,24 +32,7 @@ package
       {
          super(param1,"HsbAssign");
          this.hsb = param2;
-         this.row = param3;
-         this.makerAt = HsbAssign.indexOf(MAKERS,String(param3.maker));
-         if(this.makerAt < 0)
-         {
-            this.makerAt = MAKERS.length;
-            var current:String = String(param3.maker);
-            this.customMaker = current == "Unsorted" ? "" : current;
-         }
-         // An unknown or empty type stays empty. Saving must not invent Hab.
-         this.typeAt = HsbAssign.indexOf(TYPES,String(param3.partType));
-         this.subAt = HsbAssign.indexOf(ROOMS,String(param3.subtype));
-         var cat:String = param3.category != null ? String(param3.category) : "";
-         this.catAt = cat.length == 0 ? -1 : HsbAssign.indexOf(HsbAssign.catList(),cat);
-         if(cat.length > 0 && this.catAt < 0)
-         {
-            this.catAt = HsbAssign.catList().length;
-            this.customCat = cat;
-         }
+         this.applyRow(param3);
          this.lightDismiss = false;
          this.modal = true;
       }
@@ -89,7 +72,7 @@ package
          var browser:HsbBrowser = this.hsb.browser;
          var names:Array = browser != null ? browser.categoryChoices() : HsbAssign.catList();
          var i:int = 0;
-         while(i < names.length && out.length < 80)
+         while(i < names.length)
          {
             var name:String = String(names[i]);
             if(name.length > 0 && out.indexOf(name) < 0) { out.push(name); }
@@ -97,6 +80,31 @@ package
          }
          out.push("Custom");
          return out;
+      }
+
+      // Purpose: menu rows for every game tab and every custom category.
+      // Inputs: the choice list, the custom names, and the selected index.
+      // Outputs: rows for HsbDialog. A group label sits in front of the custom
+      //    names. The dialog pages the rows; this does not stop at 24.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      internal static function menuRows(param1:Array, param2:Array, param3:int):Array
+      {
+         var items:Array = [];
+         var marked:Boolean = false;
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            var name:String = String(param1[i]);
+            var custom:Boolean = name == "Custom" || (param2 != null && param2.indexOf(name) >= 0);
+            if(custom && !marked)
+            {
+               items.push({"label":"CUSTOM CATEGORIES","id":"label","dim":true});
+               marked = true;
+            }
+            items.push({"label":name,"id":"cat","data":i,"on":i == param3});
+            i++;
+         }
+         return items;
       }
 
       private function makerText():String
@@ -162,7 +170,7 @@ package
          this.add(note,pad,y);
          y += note.height + 8;
          var clearT:TextField = k.text(13,HsbKit.LABEL,true);
-         k.putCaps(clearT,"$HSB Clear","CLEAR");
+         k.putCaps(clearT,"$HSB Reset","RESET");
          k.fit(clearT);
          this.add(clearT,w - pad - clearT.width,y);
          this.hit(w - pad - clearT.width - 4,y - 2,clearT.width + 8,clearT.height + 6,"clear");
@@ -216,7 +224,7 @@ package
 
       // Purpose: a menu for maker, type, or hab subtype.
       // Inputs: which field. Outputs: the choice, saved on the user file.
-      //    Maker can be a typed custom name. Clear empties type, subtype and category.
+      //    Maker can be a typed custom name. Reset restores the shipped values.
       // Dependencies: HsbDialog.menu. Author: Moragar. Last modified: 2026-12-06.
       private function openFieldMenu(param1:String):void
       {
@@ -251,17 +259,23 @@ package
          this.hsb.openPop(menu);
       }
 
-      // Purpose: drop the type, hab subtype and category for this part.
-      // Inputs: the selected part. Outputs: an override with those fields empty.
-      //    The maker stays, because the user file needs one. Dependencies: write.
+      // Purpose: put maker, type, hab subtype and category back to the shipped part.
+      // Inputs: the selected part. Outputs: one reset line. The user override for
+      //    all four fields is removed. The list then shows the shipped values,
+      //    or the open tab when the shipped list did not name the part.
+      // Dependencies: saveAssign. The file write waits for the job tick.
       // Author: Moragar. Last modified: 2026-12-06.
       private function clearPart():void
       {
-         this.typeAt = -1;
-         this.subAt = -1;
-         this.catAt = -1;
-         this.customCat = "";
-         this.write(false);
+         var name:String = String(this.row.name).split("\t").join(" ").split("\n").join(" ");
+         if(name.length > 96) { name = name.substring(0,96); }
+         var line:String = String(this.row.id) + "\t\t\t\t\t" + name + "\tR";
+         if(this.hsb.browser != null && this.hsb.browser.saveAssign([line]))
+         {
+            this.applyRow(this.row);
+            this.paint();
+         }
+         else { this.hsb.note("ASSIGN reset failed"); }
       }
 
       // Purpose: a category menu of game tabs and custom categories.
@@ -272,13 +286,9 @@ package
       private function openCategoryMenu():void
       {
          var list:Array = this.categories();
-         var items:Array = [];
-         var i:int = 0;
-         while(i < list.length && items.length < 24)
-         {
-            items.push({"label":String(list[i]),"id":"cat","data":i,"on":i == this.catAt});
-            i++;
-         }
+         var browser:HsbBrowser = this.hsb.browser;
+         var customs:Array = browser != null ? browser.customCategoryNames() : [];
+         var items:Array = HsbAssign.menuRows(list,customs,this.catAt);
          var self:HsbAssign = this;
          var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,"MOVE TO CATEGORY",items,function(param1:String, param2:*):void
          {
@@ -399,6 +409,25 @@ package
       // Purpose: send this one part. Every field is written, so a cleared category
       //    stays cleared. Changing the type off Hab clears the subtype.
       // The row's category may be a game tab, which is not in the old type list.
+      // Purpose: show the row's current maker, type, subtype and category.
+      // Inputs: the part row after a save or a reset. Outputs: the field indexes.
+      // Dependencies: syncCategory. Author: Moragar. Last modified: 2026-12-06.
+      private function applyRow(param1:Object):void
+      {
+         this.row = param1;
+         var maker:String = param1.maker != null ? String(param1.maker) : "";
+         this.makerAt = HsbAssign.indexOf(MAKERS,maker);
+         if(this.makerAt < 0)
+         {
+            this.makerAt = MAKERS.length;
+            this.customMaker = maker;
+         }
+         else { this.customMaker = ""; }
+         this.typeAt = HsbAssign.indexOf(TYPES,param1.partType != null ? String(param1.partType) : "");
+         this.subAt = HsbAssign.indexOf(ROOMS,param1.subtype != null ? String(param1.subtype) : "");
+         this.syncCategory();
+      }
+
       private function syncCategory():void
       {
          var cat:String = this.row.category != null ? String(this.row.category) : "";

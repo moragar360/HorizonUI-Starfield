@@ -232,7 +232,7 @@ package
          var browser:HsbBrowser = this.hsb.browser;
          var names:Array = browser != null ? browser.categoryChoices() : HsbAssign.TYPES.concat(HsbAssign.ROOMS);
          var i:int = 0;
-         while(i < names.length && out.length < 80)
+         while(i < names.length)
          {
             if(out.indexOf(String(names[i])) < 0) { out.push(String(names[i])); }
             i++;
@@ -256,13 +256,12 @@ package
       private function openCategoryMenu():void
       {
          var list:Array = this.categoryNames();
+         var browser:HsbBrowser = this.hsb.browser;
+         var customs:Array = browser != null ? browser.customCategoryNames() : [];
          var items:Array = [{"label":"(no change)","id":"cat","data":-1,"on":this.catAt < 0}];
+         var rows:Array = HsbAssign.menuRows(list,customs,this.catAt);
          var i:int = 0;
-         while(i < list.length && items.length < 24)
-         {
-            items.push({"label":String(list[i]),"id":"cat","data":i,"on":i == this.catAt});
-            i++;
-         }
+         while(i < rows.length) { items.push(rows[i]); i++; }
          var self:HsbBulk = this;
          var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,"MOVE TO CATEGORY",items,function(param1:String, param2:*):void
          {
@@ -394,11 +393,15 @@ package
          else if(this.barAt == 2) { this.subAt = this.step(this.subAt,HsbAssign.ROOMS.length,param1); }
          else
          {
-            var n:int = 1 + HsbAssign.TYPES.length + HsbAssign.ROOMS.length + 1;
-            this.catAt = this.step(this.catAt,n,param1);
+            var names:Array = this.categoryNames();
+            this.catAt = this.step(this.catAt,names.length,param1);
          }
          if(this.makerAt >= HsbAssign.MAKERS.length) { this.typing = "maker"; this.hsb.beginText(this); }
-         else if(this.catAt >= 1 + HsbAssign.TYPES.length + HsbAssign.ROOMS.length) { this.typing = "category"; this.hsb.beginText(this); }
+         else if(this.catAt >= 0)
+         {
+            var picked:Array = this.categoryNames();
+            if(this.catAt < picked.length && String(picked[this.catAt]) == "Custom") { this.typing = "category"; this.hsb.beginText(this); }
+         }
          this.paint();
       }
 

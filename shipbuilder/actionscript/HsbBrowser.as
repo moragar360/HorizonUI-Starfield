@@ -596,6 +596,9 @@ package
             var typed:String = this.typeFromIndex(String(r.id));
             r.partType = typed.length > 0 ? typed : this.typeFromTab();
             var sub:String = this.subFromIndex(String(r.id));
+            // A shipped subtype is already in the index, including a hab room.
+            // An empty one falls back on a weapon tab. A hab with no shipped
+            // room stays empty, the same as a hab that was never edited.
             if(sub.length == 0 && String(r.partType) == "Weapon") { sub = this.subtypeFromTab(); }
             r.subtype = sub;
             r.category = this.catFromIndex(String(r.id));
@@ -2620,7 +2623,12 @@ package
          var i:int = 1;
          while(i < lines.length)
          {
-            if(String(lines[i]).length > 0) { stored[String(lines[i])] = true; }
+            var line:String = String(lines[i]);
+            if(line.length > 0)
+            {
+               var cut:int = line.indexOf("\t");
+               stored[cut < 0 ? line : line.substring(0,cut)] = line;
+            }
             i++;
          }
          if(this.catByForm == null) { this.catByForm = {}; }
@@ -2628,14 +2636,25 @@ package
          while(i < param1.length)
          {
             var bits:Array = String(param1[i]).split("\t");
-            if(bits.length >= 7 && stored[String(bits[0])] == true)
+            if(bits.length >= 7 && stored[String(bits[0])] != null)
             {
                var id:String = String(bits[0]);
                var flags:String = String(bits[6]);
-               if(flags.indexOf("M") >= 0) { this.makerByForm[id] = String(bits[1]); }
-               if(flags.indexOf("T") >= 0) { this.typeByForm[id] = String(bits[2]); }
-               if(flags.indexOf("S") >= 0) { this.subByForm[id] = String(bits[3]); }
-               if(flags.indexOf("C") >= 0) { this.catByForm[id] = String(bits[4]); }
+               if(flags.indexOf("R") >= 0)
+               {
+                  var got:Array = String(stored[id]).split("\t");
+                  this.keepOrDrop(this.makerByForm,id,got.length > 1 ? String(got[1]) : "");
+                  this.keepOrDrop(this.typeByForm,id,got.length > 2 ? String(got[2]) : "");
+                  this.keepOrDrop(this.subByForm,id,got.length > 3 ? String(got[3]) : "");
+                  this.keepOrDrop(this.catByForm,id,got.length > 4 ? String(got[4]) : "");
+               }
+               else
+               {
+                  if(flags.indexOf("M") >= 0) { this.makerByForm[id] = String(bits[1]); }
+                  if(flags.indexOf("T") >= 0) { this.typeByForm[id] = String(bits[2]); }
+                  if(flags.indexOf("S") >= 0) { this.subByForm[id] = String(bits[3]); }
+                  if(flags.indexOf("C") >= 0) { this.catByForm[id] = String(bits[4]); }
+               }
             }
             i++;
          }
@@ -2644,6 +2663,16 @@ package
          this.invalidate();
          if(this.selId.length > 0) { this.ensureVisible(this.selId); }
          return true;
+      }
+
+      // Purpose: keep a restored field, or drop it so the tab fallback can run.
+      // Inputs: the map, the form id, and the shipped text. Outputs: the map entry.
+      //    An empty text removes the override. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function keepOrDrop(param1:Object, param2:String, param3:String):void
+      {
+         if(param3.length > 0) { param1[param2] = param3; }
+         else { delete param1[param2]; }
       }
 
       private function sortBy(param1:String):void
@@ -2904,7 +2933,7 @@ package
          while(i < cols.length)
          {
             var id:String = String(cols[i]);
-            if(id != "value" && id != "mass" && id != "variants" && id != "maker" && id != "size" && id != "class") { out.push({"id":"stat:" + id,"label":this.columnLabel(id)}); }
+            if(id != "value" && id != "mass" && id != "variants" && id != "maker" && id != "size" && id != "class" && id != "category") { out.push({"id":"stat:" + id,"label":this.columnLabel(id)}); }
             i++;
          }
          return out;
@@ -3992,6 +4021,17 @@ package
       // Purpose: game tabs plus the player's categories, for Assign and Settings.
       // Inputs: none. Outputs: names, game tabs first. At most 88. Dependencies: menuNames.
       // Author: Moragar. Last modified: 2026-12-06.
+      // Purpose: the player's own category names, for the assign menu label.
+      // Inputs: none. Outputs: at most 24 names. Dependencies: customNames.
+      // Author: Moragar. Last modified: 2026-12-06.
+      internal function customCategoryNames():Array
+      {
+         var out:Array = [];
+         var i:int = 0;
+         while(i < this.customNames.length && i < 24) { out.push(String(this.customNames[i])); i++; }
+         return out;
+      }
+
       internal function categoryChoices():Array
       {
          var out:Array = [];

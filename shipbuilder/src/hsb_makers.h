@@ -526,6 +526,34 @@ inline void OverlayRecord(MakerRecord& dest, const MakerRecord& src, bool existe
 	dest.hasTab = src.hasTab || (existed && dest.hasTab);
 }
 
+// Purpose: drop one part's user overrides so the shipped record shows again.
+// Inputs: the user table, the merged table, the shipped table, the form key,
+//    and the part name. Outputs: the shipped record. A part the shipped list
+//    does not name comes back empty, and the list then uses the open tab.
+//    Maker, type, hab subtype and category are all removed together.
+// Dependencies: none. Does not open a file.
+// Author: Moragar. Last modified: 2026-12-06.
+inline MakerRecord ClearUserOverride(MakerTable& user, MakerTable& merged, const MakerTable& base,
+	const std::string& key, const std::string& name)
+{
+	user.byForm.erase(key);
+	if (!name.empty()) user.byName.erase(name);
+	MakerRecord shown;
+	const auto form = base.byForm.find(key);
+	if (form != base.byForm.end()) {
+		shown = form->second;
+		merged.byForm[key] = shown;
+	} else {
+		merged.byForm.erase(key);
+	}
+	if (!name.empty()) {
+		const auto named = base.byName.find(name);
+		if (named != base.byName.end()) merged.byName[name] = named->second;
+		else merged.byName.erase(name);
+	}
+	return shown;
+}
+
 // Fold one document into the table. A form key overlays the same key. A name
 // overlays the same name. A document that gives one name two makers drops that
 // name and leaves whatever was already stored. False leaves the table unchanged.
