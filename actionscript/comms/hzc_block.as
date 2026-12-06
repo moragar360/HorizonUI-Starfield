@@ -1219,9 +1219,69 @@
          }
          return false;
       }
+      // Purpose: true when a text field is on screen through its parents.
+      // Inputs: the field and the button that owns it. Outputs: true only when every clip up to the button is visible.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      private function hzcShownIn(d:DisplayObject, top:*) : Boolean
+      {
+         try { var c:DisplayObject = d; while(c != null && c != top) { if(c.visible === false) { return false; } c = c.parent; } return d != null; } catch(e:Error) { }
+         return false;
+      }
+      // Purpose: the key the game's hold button is actually showing.
+      // The controller glyph "A" / "a" is Accept (HZC_PADK). On a keyboard that letter is StrafeLeft,
+      // so holding it moves the player and never reaches this button. The PC text field is the binding
+      // ControlMap resolved for this machine. It wins whenever it is shown, including when the console
+      // clip is also flagged visible. The console glyph is used only when its field is shown and the
+      // PC field is not. An unknown glyph is not a key, and no letter is invented.
+      // The movie does not dispatch HUDNotification_SetMissionActive. HUDMessagesMenu.ProcessUserEvent
+      // forwards the user-event name to QuestUpdate while IsShowingInputButton is true, and the hold
+      // button stays at alpha 1 (hzcMuteBanner) so Scaleform does not drop the hold.
+      // Inputs: HoldButton_mc. Outputs: the key text, or "".
+      // Dependencies: hzcBtnText, hzcKeyText, hzcPadKey, hzcShownIn. Author: Moragar. Last modified: 2026-12-06.
+      private function hzcHoldKey(btn:Object) : String
+      {
+         if(btn == null) { return ""; }
+         var pc:String = this.hzcBtnText(btn, ["PCButtonInstance_mc","PCButton_tf"]);
+         var pcField:DisplayObject = null;
+         try { pcField = btn.PCButtonInstance_mc.PCButton_tf as DisplayObject; } catch(ePf:Error) { pcField = null; }
+         if(pc.length == 0) { pc = this.hzcBtnText(btn, ["PCButtonInstance_mc","Text_tf"]); }
+         if(pc.length == 0)
+         {
+            pc = this.hzcBtnText(btn, ["PCButton_mc","ButtonInstance_mc","PCButton_tf"]);
+            try { if(pcField == null) { pcField = btn.PCButton_mc.ButtonInstance_mc.PCButton_tf as DisplayObject; } } catch(ePf2:Error) { }
+         }
+         if(pc.length == 0)
+         {
+            pc = this.hzcBtnText(btn, ["PCButton_mc","PCButton_tf"]);
+            try { if(pcField == null) { pcField = btn.PCButton_mc.PCButton_tf as DisplayObject; } } catch(ePf3:Error) { }
+         }
+         if(pc.length == 0) { try { pc = this.hzcKeyText(btn.PCButtonInstance_mc, 2); pcField = btn.PCButtonInstance_mc as DisplayObject; } catch(eKey:Error) { pc = ""; } }
+         var pcOn:Boolean = pc.length > 0 && (pcField == null || this.hzcShownIn(pcField, btn));
+         var cs:String = this.hzcBtnText(btn, ["ConsoleButtonInstance_mc","ConsoleButton_tf"]);
+         var csField:DisplayObject = null;
+         try { csField = btn.ConsoleButtonInstance_mc.ConsoleButton_tf as DisplayObject; } catch(eCf:Error) { csField = null; }
+         if(cs.length == 0) { cs = this.hzcBtnText(btn, ["ConsoleButtonInstance_mc","Text_tf"]); }
+         if(cs.length == 0)
+         {
+            cs = this.hzcBtnText(btn, ["ConsoleButton_mc","ButtonInstance_mc","ConsoleButton_tf"]);
+            try { if(csField == null) { csField = btn.ConsoleButton_mc.ButtonInstance_mc.ConsoleButton_tf as DisplayObject; } } catch(eCf2:Error) { }
+         }
+         if(cs.length == 0)
+         {
+            cs = this.hzcBtnText(btn, ["ConsoleButton_mc","ConsoleButton_tf"]);
+            try { if(csField == null) { csField = btn.ConsoleButton_mc.ConsoleButton_tf as DisplayObject; } } catch(eCf3:Error) { }
+         }
+         var csOn:Boolean = cs.length > 0 && csField != null && this.hzcShownIn(csField, btn);
+         if(pcOn) { return pc; }
+         if(!csOn) { return ""; }
+         var mapped:String = this.hzcPadKey(cs);
+         if(mapped.length > 0) { return mapped; }
+         if(cs.length <= 1) { return ""; }
+         return "";
+      }
       // Purpose: the hold hint for the quest the game's SetMissionActive button is showing.
-      // The key is the text on that button. Keyboard text is used as written. A visible controller
-      // button uses the game's glyph text. An unknown glyph is not a key, and no letter is invented.
+      // The key is hzcHoldKey. Keyboard text is used as written. A controller glyph is used only
+      // when that field is the one on screen. An unknown glyph is not a key, and no letter is invented.
       // Holding that key runs the button's hold callback, which dispatches HUDNotification_SetMissionActive
       // with questID and instanceID. The tap is hidden and opens the mission menu (keyboard) or the data menu (controller).
       // Inputs: the quest id on the Horizon toast. Outputs: {key, label}, or null when this quest has no button.
@@ -1242,25 +1302,7 @@
             if(btn == null) { return null; }
             var label:String = this.hzcBtnText(btn, ["LabelInstance_mc","Label_tf"]);
             if(label.length == 0) { label = this.hzcLt("SET MISSION ACTIVE"); }
-            var key:String = "";
-            if(this.hzcConsoleOn(btn))
-            {
-               key = this.hzcBtnText(btn, ["ConsoleButtonInstance_mc","ConsoleButton_tf"]);
-               if(key.length == 0) { key = this.hzcBtnText(btn, ["ConsoleButtonInstance_mc","Text_tf"]); }
-               if(key.length == 0) { key = this.hzcBtnText(btn, ["ConsoleButton_mc","ButtonInstance_mc","ConsoleButton_tf"]); }
-               if(key.length == 0) { key = this.hzcBtnText(btn, ["ConsoleButton_mc","ConsoleButton_tf"]); }
-               var mapped:String = this.hzcPadKey(key);
-               if(mapped.length > 0) { key = mapped; }
-               else if(key.length <= 1) { key = ""; }
-            }
-            else
-            {
-               key = this.hzcBtnText(btn, ["PCButtonInstance_mc","PCButton_tf"]);
-               if(key.length == 0) { key = this.hzcBtnText(btn, ["PCButtonInstance_mc","Text_tf"]); }
-               if(key.length == 0) { key = this.hzcBtnText(btn, ["PCButton_mc","ButtonInstance_mc","PCButton_tf"]); }
-               if(key.length == 0) { key = this.hzcBtnText(btn, ["PCButton_mc","PCButton_tf"]); }
-               if(key.length == 0) { try { key = this.hzcKeyText(btn.PCButtonInstance_mc, 2); } catch(eKey:Error) { key = ""; } }
-            }
+            var key:String = this.hzcHoldKey(btn);
             return {"key":key,"label":label};
          }
          return null;
@@ -1404,8 +1446,10 @@
          var th:Number = Math.ceil(t.textHeight);
          if(!(tw > 0)) { tw = hs; }
          if(th < hs) { th = hs; }
-         var ph:Number = Math.max(22,th + 8);
-         var pw:Number = Math.max(ph,tw + 16);
+         var padX:Number = Math.max(10,Math.round(hs * 0.85));
+         var padY:Number = Math.max(6,Math.round(hs * 0.5));
+         var ph:Number = th + padY * 2;
+         var pw:Number = Math.max(ph,tw + padX * 2);
          return {"w":pw,"h":ph,"tw":tw,"th":th};
       }
       // Purpose: the hold line, drawn once from hzcToastDraw. HOLD, a key-cap pill, and the action label.
@@ -1420,8 +1464,8 @@
       // Author: Moragar. Last modified: 2026-12-06.
       private function hzcHoldRow(s:Sprite, g:*, x:Number, y:Number, maxW:Number, z:Number, key:String, label:String) : void
       {
-         var hs:Number = Math.max(13,Math.round(14 * z));
-         var pillH:Number = Math.max(22,hs + 8);
+         var hs:Number = Math.max(13,Math.round(13 * z));
+         var pillH:Number = hs + Math.max(6,Math.round(hs * 0.5)) * 2;
          var word:uint = 0xC9D7DE;
          var hold:TextField = this.hzcField(false);
          this.hzcSet(hold,this.hzcLt("HOLD"),"rg",hs,word,0,"left");
@@ -1449,10 +1493,18 @@
             g.endFill();
             g.lineStyle();
             kt.autoSize = flash.text.TextFieldAutoSize.NONE;
-            kt.width = Math.max(tw,kw - 8);
+            kt.embedFonts = true;
+            kt.width = Math.max(tw + 4,kw - 8);
             kt.height = pillH - 4;
-            kt.x = Math.round(hx + (kw - tw) / 2 - 2);
-            kt.y = Math.round(y + (pillH - Number(box.th)) / 2);
+            this.hzcSet(kt,key,"nm",hs,0xF4F8FA,0,"center");
+            try
+            {
+               var face:String = kt.getTextFormat().font;
+               if(face == null || face.length == 0) { this.hzcSet(kt,key,"nm",hs,0xF4F8FA,0,"center"); }
+            }
+            catch(eFace:Error) { }
+            kt.x = Math.round(hx + (kw - kt.textWidth) / 2 - 2);
+            kt.y = Math.round(y + (pillH - kt.textHeight) / 2);
             s.addChild(kt);
             hx += kw + Math.round(6 * z);
          }
@@ -1481,8 +1533,8 @@
          var H:Number = Math.round((hasLine ? 88 : 66) * z + (hasSub ? 22 * z : 0));
          if(hasHint)
          {
-            var hsH:Number = Math.max(13,Math.round(14 * z));
-            var hintH:Number = Math.max(22,hsH + 8);
+            var hsH:Number = Math.max(13,Math.round(13 * z));
+            var hintH:Number = hsH + Math.max(6,Math.round(hsH * 0.5)) * 2;
             var hintKey:String = String(e.hintKey);
             if(hintKey.length > 0)
             {

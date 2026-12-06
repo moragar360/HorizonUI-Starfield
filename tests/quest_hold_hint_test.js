@@ -23,11 +23,13 @@ const from = body("hzcToastFrom");
 const alpha = body("hzcAlphaFor");
 
 expect(hint.indexOf("IsShowingThisQuest") >= 0 && hint.indexOf("IsShowingInputButton") >= 0, "the hint is the quest the game's button is showing");
-expect(hint.indexOf("PCButtonInstance_mc") >= 0 && hint.indexOf("Label_tf") >= 0, "the key and the label come from the game's button");
+expect(body("hzcHoldKey").indexOf("PCButtonInstance_mc") >= 0 && hint.indexOf("hzcHoldKey") >= 0 && hint.indexOf("Label_tf") >= 0, "the key and the label come from the game's button, and a shown PC key wins");
 expect(hint.indexOf("dispatchEvent") < 0 && hint.indexOf("Quest.SetActive") < 0, "the toast does not send the event and does not call Quest.SetActive");
 expect(hint.indexOf("One Small Step") < 0 && eligible.indexOf("One Small Step") < 0, "the hold is not limited to One Small Step");
 expect(eligible.indexOf("QUEST_ADDED") >= 0 && eligible.indexOf("OBJECTIVE_ADDED") >= 0 && eligible.indexOf("bIsMiscQuest") >= 0 && eligible.indexOf("bActiveQuest") >= 0, "a new quest or a new miscellaneous objective can grow the hint, unless it is already active");
 expect(from.indexOf("hzcHoldHint") >= 0 && from.indexOf("hzcHoldTaken") >= 0 && draw.indexOf("e.hint") >= 0, "the toast stores the hint and draws it");
+expect(from.indexOf("QUEST_SET_ACTIVE") >= 0 && from.indexOf("HDT_QUEST_TEXT_UPDATED") >= 0 && from.indexOf("st = 0") >= 0, "a quest marked active and a quest-text update use the mission toast");
+expect(body("hzcOnLoc").indexOf('hzcCardPush("game","place","LOCATION","LOCATION"') >= 0 && body("hzcLocCover").indexOf("b.alpha = 0") >= 0, "a planet location becomes a Horizon card and the vanilla banner is hidden while it is up");
 expect(frame.indexOf("holdN) < 8") >= 0 && frame.indexOf("hzcHoldTaken") >= 0 && frame.indexOf("addEventListener") < 0, "a missing key is retried on the existing toast frame, and another quest's button stops the look");
 expect(frame.indexOf("holdKey.length > 0 || int(e.holdN) >= 8") >= 0, "an empty key keeps the retry until the key arrives or the 8 frames end");
 expect(frame.indexOf("holdKey.length > 0 || this.hzcHoldTaken()") < 0, "a showing button with an empty key does not end the retry");
@@ -43,21 +45,22 @@ expect(draw.indexOf("Math.round((hasLine ? 88 : 66) * z + (hasSub ? 22 * z : 0))
 expect(draw.indexOf('this.hzcSet(hd,this.hzcLt(String(HZC_TST_HEAD[st])),"nm",13 * z') >= 0, "the header stays 13 px before scale");
 expect(draw.indexOf('this.hzcSet(tt,String(e.title).toUpperCase(),"nm",19 * z') >= 0, "the title stays 19 px before scale");
 expect(draw.indexOf('this.hzcSet(ln,String(e.line),"rg",16 * z') >= 0, "the objective line stays 16 px before scale");
-expect(row.indexOf("Math.max(13,Math.round(14 * z))") >= 0 && row.indexOf("drawRoundRect") >= 0, "the hold line stays 14 px and never drops under 13, and the key is a rounded cap");
+expect(row.indexOf("Math.max(13,Math.round(13 * z))") >= 0 && row.indexOf("drawRoundRect") >= 0 && row.indexOf("embedFonts = true") >= 0 && row.indexOf('this.hzcSet(kt,key,"nm",hs') >= 0, "the hold key is 13 px before scale, re-applies hzcSet after the field is sized, and is a rounded cap");
 expect(row.indexOf('this.hzcSet(hold,this.hzcLt("HOLD"),"rg"') >= 0 && row.indexOf("if(key != null && key.length > 0)") >= 0, "HOLD and the label stay, and the cap is skipped when the game gave no key");
 expect(hint.indexOf('["A","X","Y","B"]') < 0 && row.indexOf('["A","X","Y","B"]') < 0, "the toast does not invent a controller letter");
 
 function toastH(z, hasLine, hasSub, hasHint) {
 	let h = Math.round((hasLine ? 88 : 66) * z + (hasSub ? 22 * z : 0));
 	if (hasHint) {
-		const hs = Math.max(13, Math.round(14 * z));
-		h += Math.round(Math.max(22, hs + 8) + 12 * z);
+		const hs = Math.max(13, Math.round(13 * z));
+		const hintH = hs + Math.max(6, Math.round(hs * 0.5)) * 2;
+		h += Math.round(hintH + 12 * z);
 	}
 	return h;
 }
 expect(toastH(1, true, false, false) === 88 && toastH(1, false, false, false) === 66, "no hold line leaves the 88 and 66 heights");
 expect(toastH(1, true, true, false) === 110, "an optional line still adds 22 and no more");
-expect(toastH(1, true, false, true) === 88 + Math.round(Math.max(22, 14 + 8) + 12), "the hold line grows the toast by the divider and the row");
+expect(toastH(1, true, false, true) === 88 + Math.round((13 + Math.max(6, Math.round(13 * 0.5)) * 2) + 12), "the hold line grows the toast by the divider and the row");
 expect(toastH(0.6, true, false, true) > toastH(0.6, true, false, false), "a small scale still grows only the toast that has a hold line");
 
 function menu(children) {
@@ -75,7 +78,7 @@ function menu(children) {
 		i: "LS", f: "LS", n: "RS", l: "RS", h: "LB+RB", k: "LT+RT",
 		T: "LEFT", U: "RIGHT", V: "DOWN", W: "UP", t: "LEFT", u: "RIGHT", v: "DOWN", w: "UP", q: "D-PAD", r: "D-PAD", s: "D-PAD",
 	};
-	for (const n of ["hzcBtnText", "hzcKeyText", "hzcPadKey", "hzcConsoleOn", "hzcHoldEligible", "hzcHoldHint", "hzcHoldTaken"]) bind(h, src, n);
+	for (const n of ["hzcBtnText", "hzcKeyText", "hzcPadKey", "hzcConsoleOn", "hzcShownIn", "hzcHoldKey", "hzcHoldEligible", "hzcHoldHint", "hzcHoldTaken"]) bind(h, src, n);
 	return h;
 }
 
@@ -153,7 +156,35 @@ const pad = menu([{
 	},
 }]);
 const padHit = pad.hzcHoldHint(9);
-expect(padHit && padHit.key === "A" && padHit.label === "SET MISSION ACTIVE", "a visible controller button uses the game's glyph, not the keyboard letter");
+expect(padHit && padHit.key === "J" && padHit.label === "SET MISSION ACTIVE", "a shown keyboard key wins over a console clip that is also flagged visible");
+
+const padOnly = menu([{
+	IsShowingInputButton: () => true,
+	IsShowingThisQuest: (p) => p && p.uQuestID === 9,
+	SetMissionActiveButton_mc: {
+		HoldButton_mc: {
+			LabelInstance_mc: { Label_tf: { text: "SET MISSION ACTIVE" } },
+			ConsoleButton_mc: { visible: true, ButtonInstance_mc: { ConsoleButton_tf: { text: "a" } } },
+		},
+	},
+}]);
+expect(padOnly.hzcHoldHint(9).key === "A", "a controller Accept glyph is used only when the keyboard field is not showing");
+
+const pcTf = { text: "J" };
+const pcInst = { visible: false, PCButton_tf: pcTf };
+pcTf.parent = pcInst;
+const pcHiddenBtn = {
+	LabelInstance_mc: { Label_tf: { text: "SET MISSION ACTIVE" } },
+	PCButtonInstance_mc: pcInst,
+	ConsoleButton_mc: { visible: true, ButtonInstance_mc: { ConsoleButton_tf: { text: "a" } } },
+};
+pcInst.parent = pcHiddenBtn;
+const pcHidden = menu([{
+	IsShowingInputButton: () => true,
+	IsShowingThisQuest: (p) => p && p.uQuestID === 9,
+	SetMissionActiveButton_mc: { HoldButton_mc: pcHiddenBtn },
+}]);
+expect(pcHidden.hzcHoldHint(9).key === "A", "a keyboard field the game has hidden does not replace the controller glyph");
 
 const unknown = menu([{
 	IsShowingInputButton: () => true,
@@ -181,7 +212,12 @@ function drawHold(advance, lineH, key) {
 	const h = baseHost({
 		hzcLt(v) { return v; },
 		hzcField() { return { text: "", textWidth: 0, textHeight: 12, width: 0, height: 0, autoSize: "left", x: 0, y: 0 }; },
-		hzcSet(t, str, role, size) { t.text = str; t.role = role; t.size = size; t.textWidth = String(str).length * advance; t.textHeight = lineH; },
+		hzcSet(t, str, role, size, col, spacing, align) {
+			t.text = str; t.role = role; t.size = size; t.align = align; t.spacing = spacing;
+			t.sets = (t.sets || 0) + 1;
+			t.getTextFormat = () => ({ font: "Exo 2" });
+			t.textWidth = String(str).length * advance; t.textHeight = lineH;
+		},
 		hzcFit() {},
 	});
 	bind(h, src, "hzcKeyBox");
@@ -204,8 +240,11 @@ for (const face of faces) {
 	const holdField = drawn.kids.filter((k) => k.text === "HOLD")[0];
 	const pill = drawn.gops[0];
 	expect(!!keyField && keyField.role === "nm" && holdField && holdField.role === "rg", face[0] + ": the key and HOLD go through hzcSet");
+	expect(keyField.sets >= 2 && keyField.align === "center" && keyField.spacing === 0 && keyField.embedFonts === true, face[0] + ": after the field is sized, hzcSet is applied again, centered, with embedFonts");
 	expect(keyField.size >= 13, face[0] + ": the key is at least 13 px");
-	expect(pill && pill[2] >= keyField.textWidth + 16 && pill[3] >= keyField.textHeight + 8, face[0] + ": the pill is the measured text plus padding");
+	const padX = Math.max(10, Math.round(keyField.size * 0.85));
+	const padY = Math.max(6, Math.round(keyField.size * 0.5));
+	expect(pill && pill[2] >= keyField.textWidth + padX * 2 && pill[3] >= keyField.textHeight + padY * 2, face[0] + ": the pill is the measured text plus horizontal and vertical padding");
 	expect(keyField.width >= keyField.textWidth && keyField.height + 4 >= pill[3], face[0] + ": the text field is at least as large as the glyph");
 }
 
