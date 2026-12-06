@@ -3087,7 +3087,7 @@ package
          var capInk:uint = live ? HsbKit.LABEL : HsbKit.DIM;
          if(!this.upgrade && !param4)
          {
-            if(this.discover != null)
+            if(this.stepping())
             {
                var scan:TextField = k.text(14,HsbKit.TEXT,true);
                k.put(scan,this.scanLine());
@@ -3137,7 +3137,7 @@ package
          var allW:Number = 0;
          if(!this.upgrade && live) { allW = k.button(this,param2,y + (k.u(32) - k.u(28)) / 2,"All categories","accentOutline","grid",null,k.u(28)); }
          var title:TextField = k.text(20,HsbKit.TEXT,true,3);
-         k.put(title,this.discover != null ? this.scanLine() : this.tabName.toUpperCase());
+         k.put(title,this.stepping() ? this.scanLine() : this.tabName.toUpperCase());
          k.fit(title,k.u(120));
          var titleX:Number = param2 + (allW > 0 ? allW + 8 : 2);
          this.add(title,titleX,y + (k.u(32) - title.height) / 2);

@@ -3510,6 +3510,11 @@ static void CheckCategoryCache(const fs::path& root)
 		"the first part list starts the scan, and a finished scan is cached");
 	Expect(Has(hub, "this.browser.scanLine()") && Has(hub, "this.browser.stepping()"),
 		"the module preview is covered while categories are scanning");
+	Expect(Has(FunctionBody(browser, "paintStripTop"), "if(this.stepping())") &&
+			Has(FunctionBody(browser, "paintStripTop"), "this.stepping() ? this.scanLine() : this.tabName.toUpperCase()") &&
+			Has(FunctionBody(browser, "scanLine", "internal"), "Opening ") &&
+			Has(FunctionBody(browser, "goCategory"), "this.changeCategory(offset > 0 ? 1 : -1);"),
+		"a category jump covers the carousel and still steps one tab at a time");
 	const auto jobA = plugin.find("JOBTICK-BEGIN");
 	const auto jobB = plugin.find("JOBTICK-END");
 	Expect(jobA != std::string::npos && jobB != std::string::npos && Has(plugin.substr(jobA, jobB - jobA), "FlushCats()"),
