@@ -169,4 +169,23 @@ expect(unknownHit && unknownHit.key === "" && unknownHit.label === "SET MISSION 
 const none = menu([quest(101, false, "SET MISSION ACTIVE", "R")]);
 expect(none.hzcHoldHint(101) == null && none.hzcHoldTaken() === false, "a hidden button has no hint yet");
 
+// The two HUDMessagesMenu movies are splice copies of hzc_block.as. A missed
+// tools/splice_module_blocks.js run leaves the old string hold line in the game.
+function normAs(rel) {
+	return fs.readFileSync(path.join(root, rel), "utf8").replace(/\r\n/g, "\n");
+}
+const commsBlock = normAs("actionscript/comms/hzc_block.as").replace(/\s+$/, "");
+const menus = [
+	["actionscript/imp/imp/scripts/HUDMessagesMenu.as", "false"],
+	["actionscript/imp/imp-Lrg/scripts/HUDMessagesMenu.as", "true"],
+];
+for (const pair of menus) {
+	const rel = pair[0];
+	const host = normAs(rel);
+	const want = commsBlock.split("__HZC_LRG__").join(pair[1]);
+	expect(host.indexOf(want) >= 0, rel + " matches hzc_block.as");
+	expect(host.indexOf("private function hzcHoldHint(qid:*) : String") < 0, rel + " does not keep the old string hold line");
+	expect(host.indexOf("function hzcHoldRow(") >= 0, rel + " draws the key cap");
+}
+
 finish("quest_hold_hint_test");
