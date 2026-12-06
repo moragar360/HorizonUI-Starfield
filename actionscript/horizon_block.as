@@ -15297,19 +15297,29 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return w;
       }
 
-      // Panel: soft drop shadow, translucent fill (CardOpacity / CardColor), 1px edge. r = corner radius in px.
-      private function hzPanel(g:*, w:Number, h:Number, r:Number, tint:int = -1, edge:int = -1) : void
+      // Purpose: one card panel. Soft drop shadow, translucent fill, 1px edge.
+      // The equipment card passes sh false. That skips the stacked black rects and
+      // keeps the fill, the edge, and the size. Every other caller leaves sh at its
+      // default, so those cards keep the shadow. Drawn by the caller that already
+      // paints the card. This function adds no frame work.
+      // Inputs: graphics, width, height, corner radius, optional tint and edge, shadow on by default.
+      // Outputs: the drawing. Dependencies: hzLight, hzCardShA, hzPanelFill, hzPanelA.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function hzPanel(g:*, w:Number, h:Number, r:Number, tint:int = -1, edge:int = -1, sh:Boolean = true) : void
       {
          var lt:Boolean = this.hzLight();
          var rr:Number = Math.min(r,h / 2);
-         var sa:Number = this.hzCardShA(0.055 * (lt ? 0.55 : 1));
-         var i:int = 0;
-         while(i < 4)
+         if(sh)
          {
-            g.beginFill(0x000000,sa);
-            g.drawRoundRect(-1 - i,2 - i * 0.5,w + 2 + i * 2,h + 1 + i * 2,(rr + i) * 2,(rr + i) * 2);
-            g.endFill();
-            i++;
+            var sa:Number = this.hzCardShA(0.055 * (lt ? 0.55 : 1));
+            var i:int = 0;
+            while(i < 4)
+            {
+               g.beginFill(0x000000,sa);
+               g.drawRoundRect(-1 - i,2 - i * 0.5,w + 2 + i * 2,h + 1 + i * 2,(rr + i) * 2,(rr + i) * 2);
+               g.endFill();
+               i++;
+            }
          }
          var f:uint = tint >= 0 ? uint(tint) : this.hzPanelFill();
          // "none" scale mode: the edge stays one device pixel whatever the HUD / stage scale
@@ -16979,7 +16989,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          g.clear();
          var W:Number = this.hzE19Wd;
          var H:Number = this.hzE19H;
-         this.hzPanel(g,W,H,this.hzE19Cm ? 14 : 18);
+         this.hzPanel(g,W,H,this.hzE19Cm ? 14 : 18,-1,-1,false);
          this.hzAccStripe(g,H,this.hzEqLow ? HZ_AMB : HZ_ACCENT);
          if(!this.hzE19Cm)
          {
