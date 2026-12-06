@@ -11752,7 +11752,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             var wantTg:Boolean = Boolean(p.ShowTarget);
             if(this.hzShowTarget && !wantTg) { this.hz38GiveBackVanilla(); }   // Hover + Container off: stock card this frame
+            var tgCh:Boolean = wantTg != this.hzShowTarget;
             this.hzShowTarget = wantTg;
+            if(tgCh) { this.hzTgCtxApply(); }   // F11 live and OK: hide or show the stored icon. No button walk.
          }
          if(p.TargetAnchor != undefined) { this.hzTgAnchor = Math.max(0,Math.min(2,int(p.TargetAnchor))); }
          if(p.ObjectRingColor != undefined && !isNaN(Number(p.ObjectRingColor))) { this.hzObjRingCol = Math.max(0,Math.min(this.hzRingMax(),int(p.ObjectRingColor))); }
