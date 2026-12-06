@@ -945,9 +945,35 @@ inline bool GameNoticeAllowed(bool)
 	return true;
 }
 
+// Purpose: one line for the card matcher. CR, LF, and tab become a space.
+// The Message Log keeps the original text. A multi-line HUD notice used to
+// miss GameNotice (it rejects a raw newline) and stay the vanilla line.
+// Inputs: the queued text. Outputs: a single line, ends trimmed.
+// Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+inline std::string FoldHudBreaks(std::string_view a_s)
+{
+	std::string o;
+	o.reserve(a_s.size());
+	bool sp = false;
+	for (unsigned char c : a_s) {
+		if (c == '\n' || c == '\r' || c == '\t') {
+			if (!o.empty() && !sp) {
+				o.push_back(' ');
+				sp = true;
+			}
+		} else {
+			o.push_back(static_cast<char>(c));
+			sp = c == ' ';
+		}
+	}
+	while (!o.empty() && (o.back() == ' ' || o.back() == '\t')) o.pop_back();
+	return o;
+}
+
 // Purpose: generic Horizon game card for an unmatched HUD notice.
 // Empty, over-256, and newline lines stay Miss. artifact=true titles
 // ARTIFACT from the full source when the queued copy was cut.
+// The poll folds breaks with FoldHudBreaks before this call.
 inline Hit GameNotice(std::string_view text, bool artifact = false)
 {
 	const auto line = Trim(text);

@@ -1816,6 +1816,7 @@ package
          else if(t == QuestMessage.QUEST_FAILED) { st = 4; }
          else if(t == QuestMessage.OBJECTIVE_ADDED || t == QuestMessage.OBJECTIVE_FAILED) { st = 0; }
          else if(t == QuestMessage.OBJECTIVE_COMPLETED) { st = 2; }
+         else if(t == QuestMessage.QUEST_SET_ACTIVE || t == QuestMessage.HDT_QUEST_TEXT_UPDATED) { st = 0; }
          if(st < 0) { return; }
          var title:String = d.strQuestName != null ? String(d.strQuestName) : "";
          var want:String = st == 2 ? "bCompleted" : (t == QuestMessage.OBJECTIVE_FAILED ? "bFailed" : (st == 0 ? "bAdded" : ""));
@@ -2716,6 +2717,46 @@ package
       private var hzcLogQ:Array = [];
       private var hzcLogDropped:int = 0;
       private var hzcLogLastLoc:String = "";
+      private var hzcLocA:Number = NaN;
+      // Purpose: hide or restore the vanilla planet-location banner while a Horizon location card is up.
+      // The banner is Location_mc.PlanetLocationTextAnim_mc. It is not a HUD-message line, so the
+      // message card never covered it and a new game showed the vanilla plate. Alpha only.
+      // Inputs: true to hide, false to put the saved alpha back. Outputs: the clip's alpha.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      private function hzcLocCover(on:Boolean) : void
+      {
+         try
+         {
+            var b:DisplayObject = this.Location_mc.PlanetLocationTextAnim_mc as DisplayObject;
+            if(b == null) { return; }
+            if(on)
+            {
+               if(isNaN(this.hzcLocA)) { this.hzcLocA = b.alpha; }
+               if(b.alpha != 0) { b.alpha = 0; }
+            }
+            else if(!isNaN(this.hzcLocA))
+            {
+               b.alpha = this.hzcLocA;
+               this.hzcLocA = NaN;
+            }
+         }
+         catch(e:Error) { }
+      }
+      // Purpose: put the vanilla location banner back when its Horizon card ends.
+      // Inputs: the card that just ended. Outputs: banner alpha, only for a location card.
+      // Dependencies: hzcLocCover. Author: Moragar. Last modified: 2026-12-06.
+      private function hzcLocEnded(e:Object) : void
+      {
+         if(e == null || String(e.sub) != "place") { return; }
+         var i:int = 0;
+         while(i < this.hzcRx.length)
+         {
+            var o:Object = this.hzcRx[i];
+            i++;
+            if(o != null && o !== e && o.st == 1 && String(o.sub) == "place") { return; }
+         }
+         this.hzcLocCover(false);
+      }
       private function hzcLogPipe(s:String) : String
       {
          if(s == null) { return ""; }
@@ -2784,6 +2825,9 @@ package
             if(nm.length == 0 || nm == this.hzcLogLastLoc) { return; }
             this.hzcLogLastLoc = nm;
             this.hzcLogPush("location",this.hzcLt("LOCATION"),nm);
+            var pushed:String = "";
+            try { pushed = this.hzcCardPush("game","place","LOCATION","LOCATION",nm); } catch(eCard:Error) { pushed = ""; }
+            if(pushed != null && (pushed.indexOf("queued") == 0 || pushed.indexOf("merged") == 0)) { this.hzcLocCover(true); }
          }
          catch(e:Error) { }
       }
@@ -3371,13 +3415,13 @@ package
                      e0.rebound = true;
                      e0.reboundAt = now;
                   }
-                  else { this.hzcRxShow(e0); this.hzcRxRemember(e0); this.hzcRxEnd(e0); this.hzcRxDrop(e0); continue; }
+                  else { this.hzcRxShow(e0); this.hzcRxRemember(e0); this.hzcRxEnd(e0); this.hzcRxDrop(e0); this.hzcLocEnded(e0); continue; }
                }
             }
             else
             {
                if(slot) { e0.vis = int(e0.vis) + dt; }
-               if(int(e0.vis) >= HZC_RX_VIS) { this.hzcRxShow(e0); this.hzcRxEnd(e0); this.hzcRxDrop(e0); continue; }
+               if(int(e0.vis) >= HZC_RX_VIS) { this.hzcRxShow(e0); this.hzcRxEnd(e0); this.hzcRxDrop(e0); this.hzcLocEnded(e0); continue; }
             }
             keep.push(e0);
          }

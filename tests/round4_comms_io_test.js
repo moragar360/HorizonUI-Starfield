@@ -130,7 +130,7 @@ expect(rlBodies.every((b) => b === rlBodies[0]) && duBodies.every((b) => b === d
 	expect(sw > 0 && er > sw, "DLL: CommsRxPoll returns on an empty batch right after taking it");
 	expect(er < body.indexOf("IsMenuOpen(\"DialogueMenu\")") && er < body.indexOf("HzRxMessagesVisible(ui)") && er < body.indexOf("MsgPhrasesSnap()"),
 		"DLL: the empty-batch return comes before the dialogue check, the Messages_mc reads and the phrase-table copy");
-	expect(body.indexOf("hzcCardPush") > 0 && body.indexOf("hzmsg::Match(n.text, phrases)") > er, "DLL: a queued message is still matched and pushed as before");
+	expect(body.indexOf("hzcCardPush") > 0 && body.indexOf("FoldHudBreaks(n.text)") > er && body.indexOf("hzmsg::Match(folded, phrases)") > body.indexOf("FoldHudBreaks"), "DLL: a queued message is folded, then matched and pushed");
 }
 
 finish("round4_comms_io_test");

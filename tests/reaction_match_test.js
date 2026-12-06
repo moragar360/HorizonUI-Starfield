@@ -395,7 +395,7 @@ expect(src.indexOf('if(age >= 0 && age < HZC_RX_PAIR) { e0.paired = true; e0.src
 expect(src.indexOf('try { return this.hzcRxOffer(text == null ? "" : String(text),true); }') >= 0, "the DLL path offers through the same queue");
 expect(src.indexOf("if(e0.linked == true)") >= 0, "a linked card follows its line");
 expect(src.indexOf("var nxt:* = this.hzcRxClaim(arr,e0.key);") >= 0, "a later clip with the same text can keep the card");
-expect(src.indexOf("else { this.hzcRxShow(e0); this.hzcRxRemember(e0); this.hzcRxEnd(e0); this.hzcRxDrop(e0); continue; }") >= 0, "a linked card ends when its line leaves (r6: hzcRxEnd gives its held lines back)");
+expect(src.indexOf("else { this.hzcRxShow(e0); this.hzcRxRemember(e0); this.hzcRxEnd(e0); this.hzcRxDrop(e0); this.hzcLocEnded(e0); continue; }") >= 0, "a linked card ends when its line leaves (r6: hzcRxEnd gives its held lines back)");
 expect(src.indexOf("e0.it = null") < 0, "a finished line does not fall back to a standalone card");
 expect(src.indexOf("if(e.linked == true) { this.hzcRxShow(e); return; }") >= 0, "a linked card that cannot sit restores only a covered line");
 expect(src.indexOf("private function hzcRxRearm() : void") >= 0, "a settings reload rearms the card");
@@ -425,6 +425,26 @@ expect(src.indexOf("loves|likes") < 0, "the sentence match is not a regex");
 	const invoke = cpp.indexOf('Invoke("hzcRxSelfTest"', poll);
 	const gate = cpp.indexOf("#if HZ_COMMS_MSG_LOG", poll);
 	expect(poll >= 0 && invoke > poll && cpp.indexOf("comms reaction selftest:", poll) > poll, "the DLL logs the reaction self-test");
+	const pollEnd = cpp.indexOf("void CommsDbgPoll", poll);
+	const pollBody = pollEnd > poll ? cpp.slice(poll, pollEnd) : "";
+	expect(pollBody.indexOf("FoldHudBreaks") >= 0 && pollBody.indexOf("FoldHudBreaks") < pollBody.indexOf("GameNotice"), "a multi-line HUD notice is folded into one line before the card match, so it does not stay a vanilla message");
+	function foldHudBreaks(s) {
+		let o = "";
+		let sp = false;
+		for (const ch of s) {
+			if (ch === "\n" || ch === "\r" || ch === "\t") {
+				if (o.length && !sp) { o += " "; sp = true; }
+			} else {
+				o += ch;
+				sp = ch === " ";
+			}
+		}
+		while (o.endsWith(" ") || o.endsWith("\t")) o = o.slice(0, -1);
+		return o;
+	}
+	expect(foldHudBreaks("Artifact\nETA") === "Artifact ETA" && foldHudBreaks("A\r\nB\tC") === "A B C", "a line break or a tab in a HUD notice becomes one space");
+	const notice = fs.readFileSync(path.join(__dirname, "..", "src", "hz_msg_match.h"), "utf8");
+	expect(notice.indexOf("if (line.find('\\n')") >= 0 && notice.indexOf("FoldHudBreaks") >= 0, "GameNotice still rejects a raw newline; the poll folds first");
 	expect(gate > invoke, "the self-test call sits before the verbose-trace ifdef");
 	const clipFn = cpp.indexOf("void ScopeClipPoll");
 	const clipEnd = cpp.indexOf("void Poll()", clipFn);
@@ -1929,6 +1949,7 @@ function makeHzcHost(now) {
 		hzcRxShow: function (e) { this.shown.push(e); },
 		hzcRxDrop: function (e) { this.dropped.push(e); },
 		hzcRxRemember: function () {},
+		hzcLocEnded: function () {},
 		hzcRxWhyText: function () { return "cards off: cards are off"; }
 	};
 	host.Messages_mc.parent = host.Messages_mc;
