@@ -60,6 +60,7 @@ package
       internal static function open(param1:HsbKit, param2:HorizonShipBuilder, param3:Object):HsbAssign
       {
          var box:HsbAssign = new HsbAssign(param1,param2,param3);
+         box.syncCategory();
          box.paint();
          param2.openPop(box);
          return box;
@@ -81,6 +82,24 @@ package
          return TYPES.concat(ROOMS);
       }
 
+      // Game tabs and custom categories. The old type and room names remain
+      // when the menu has not been learned yet.
+      private function categories():Array
+      {
+         var out:Array = ["(none)"];
+         var browser:HsbBrowser = this.hsb.browser;
+         var names:Array = browser != null ? browser.categoryChoices() : HsbAssign.catList();
+         var i:int = 0;
+         while(i < names.length && out.length < 80)
+         {
+            var name:String = String(names[i]);
+            if(name.length > 0 && out.indexOf(name) < 0) { out.push(name); }
+            i++;
+         }
+         out.push("Custom");
+         return out;
+      }
+
       private function makerText():String
       {
          if(this.makerAt >= MAKERS.length) { return this.customMaker.length > 0 ? this.customMaker : "Custom"; }
@@ -89,9 +108,9 @@ package
 
       private function catText():String
       {
-         if(this.catAt < 0) { return "(none)"; }
-         var list:Array = HsbAssign.catList();
-         if(this.catAt >= list.length) { return this.customCat.length > 0 ? this.customCat : "Custom"; }
+         var list:Array = this.categories();
+         if(this.catAt < 0 || this.catAt >= list.length) { return "(none)"; }
+         if(String(list[this.catAt]) == "Custom") { return this.customCat.length > 0 ? this.customCat : "Custom"; }
          return String(list[this.catAt]);
       }
 
@@ -100,7 +119,8 @@ package
          var out:Array = ["maker","type"];
          if(String(TYPES[this.typeAt]) == "Hab") { out.push("subtype"); }
          out.push("category");
-         if(this.makerAt >= MAKERS.length || this.catAt >= HsbAssign.catList().length) { out.push("custom"); }
+         var cats:Array = this.categories();
+         if(this.makerAt >= MAKERS.length || (this.catAt >= 0 && this.catAt < cats.length && String(cats[this.catAt]) == "Custom")) { out.push("custom"); }
          out.push("save");
          out.push("cancel");
          return out;
@@ -181,8 +201,37 @@ package
          if(param1 == "save") { this.save(); return; }
          if(param1 == "cancel") { this.hsb.closePop(this,false); return; }
          this.focusId = param1;
+         if(param1 == "category") { this.openCategoryMenu(); return; }
          if(param1 == "custom") { this.beginCustom(); }
          this.paint();
+      }
+
+      // Purpose: a category menu of game tabs and custom categories.
+      // Inputs: the learned names. Outputs: the chosen category, saved to the
+      //    user file. The shipped maker list is not written.
+      // Dependencies: HsbDialog.menu, HsbBrowser.categoryChoices.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function openCategoryMenu():void
+      {
+         var list:Array = this.categories();
+         var items:Array = [];
+         var i:int = 0;
+         while(i < list.length && items.length < 24)
+         {
+            items.push({"label":String(list[i]),"id":"cat","data":i,"on":i == this.catAt});
+            i++;
+         }
+         var self:HsbAssign = this;
+         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,"MOVE TO CATEGORY",items,function(param1:String, param2:*):void
+         {
+            var at:int = int(param2);
+            self.catAt = at <= 0 ? -1 : at;
+            if(at >= 0 && String(list[at]) == "Custom") { self.focusId = "custom"; self.beginCustom(); self.paint(); return; }
+            self.write(false);
+         });
+         menu.anchorX = this.x;
+         menu.anchorY = this.y + 80;
+         this.hsb.openPop(menu);
       }
 
       override internal function onKey(param1:String):Boolean
@@ -267,32 +316,67 @@ package
          }
          else if(this.focusId == "category")
          {
-            n = HsbAssign.catList().length + 2;
-            var at:int = this.catAt + 1;
+            var list:Array = this.categories();
+            n = list.length;
+            var at:int = this.catAt < 0 ? 0 : this.catAt;
             at = (at + param1 + n) % n;
-            this.catAt = at - 1;
-            if(this.catAt >= HsbAssign.catList().length) { this.focusId = "custom"; this.beginCustom(); }
+            this.catAt = String(list[at]) == "(none)" ? -1 : at;
+            if(at >= 0 && String(list[at]) == "Custom") { this.focusId = "custom"; this.beginCustom(); }
          }
          this.paint();
       }
 
       // Purpose: send this one part. Every field is written, so a cleared category
       //    stays cleared. Changing the type off Hab clears the subtype.
-      private function save():void
+      // The row's category may be a game tab, which is not in the old type list.
+      private function syncCategory():void
+      {
+         var cat:String = this.row.category != null ? String(this.row.category) : "";
+         if(cat.length == 0) { this.catAt = -1; this.customCat = ""; return; }
+         var list:Array = this.categories();
+         var at:int = HsbAssign.indexOf(list,cat);
+         if(at < 0)
+         {
+            this.customCat = cat;
+            at = HsbAssign.indexOf(list,"Custom");
+         }
+         this.catAt = at;
+      }
+
+      private function chosenCategory():String
+      {
+         var list:Array = this.categories();
+         if(this.catAt < 0 || this.catAt >= list.length) { return ""; }
+         if(String(list[this.catAt]) == "(none)") { return ""; }
+         if(String(list[this.catAt]) == "Custom") { return this.customCat; }
+         return String(list[this.catAt]);
+      }
+
+      // Purpose: write this part's maker, type, subtype and category.
+      // Inputs: closeAfter, true from Save. Outputs: the user override.
+      //    An empty category stays cleared. Dependencies: saveAssign.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function write(param1:Boolean):void
       {
          var maker:String = this.makerAt >= MAKERS.length ? this.customMaker : String(MAKERS[this.makerAt]);
          if(maker.length == 0 || maker == "Unsorted") { this.hsb.note("ASSIGN needs a maker"); return; }
-         var type:String = String(TYPES[this.typeAt]);
-         var sub:String = type == "Hab" ? String(ROOMS[this.subAt]) : "";
-         var list:Array = HsbAssign.catList();
-         var cat:String = "";
-         if(this.catAt >= 0 && this.catAt < list.length) { cat = String(list[this.catAt]); }
-         else if(this.catAt >= list.length) { cat = this.customCat; }
+         var type:String = this.typeAt >= 0 && this.typeAt < TYPES.length ? String(TYPES[this.typeAt]) : "";
+         var sub:String = type == "Hab" && this.subAt >= 0 && this.subAt < ROOMS.length ? String(ROOMS[this.subAt]) : "";
+         var cat:String = this.chosenCategory();
          var name:String = String(this.row.name).split("\t").join(" ").split("\n").join(" ");
          if(name.length > 96) { name = name.substring(0,96); }
          var line:String = String(this.row.id) + "\t" + maker + "\t" + type + "\t" + sub + "\t" + cat + "\t" + name + "\tMTSC";
-         if(this.hsb.browser != null && this.hsb.browser.saveAssign([line])) { this.hsb.closePop(this,true); }
+         if(this.hsb.browser != null && this.hsb.browser.saveAssign([line]))
+         {
+            if(param1) { this.hsb.closePop(this,true); }
+            else { this.paint(); }
+         }
          else { this.hsb.note("ASSIGN failed"); }
+      }
+
+      private function save():void
+      {
+         this.write(true);
       }
    }
 }

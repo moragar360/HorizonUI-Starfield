@@ -3533,6 +3533,12 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(ReadFile(root / "actionscript" / "HsbSettings.as"), "kind:\"newcat\"") &&
 			!Has(FunctionBody(browser, "saveCategories"), "makers.json"),
 		"a custom category is stored in the user file and shown as a Horizon grouping");
+	Expect(Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "openCategoryMenu") &&
+			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "categoryChoices") &&
+			Has(ReadFile(root / "actionscript" / "HsbBulk.as"), "openCategoryMenu") &&
+			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "Move to category") &&
+			Has(ReadFile(root / "actionscript" / "HsbBulk.as"), "Move to category"),
+		"Move to category opens a menu of game tabs and custom categories and saves");
 	const auto jobA = plugin.find("JOBTICK-BEGIN");
 	const auto jobB = plugin.find("JOBTICK-END");
 	Expect(jobA != std::string::npos && jobB != std::string::npos && Has(plugin.substr(jobA, jobB - jobA), "FlushCats()"),

@@ -226,12 +226,54 @@ package
          return String(param2[param1]);
       }
 
+      private function categoryNames():Array
+      {
+         var out:Array = ["(none)"];
+         var browser:HsbBrowser = this.hsb.browser;
+         var names:Array = browser != null ? browser.categoryChoices() : HsbAssign.TYPES.concat(HsbAssign.ROOMS);
+         var i:int = 0;
+         while(i < names.length && out.length < 80)
+         {
+            if(out.indexOf(String(names[i])) < 0) { out.push(String(names[i])); }
+            i++;
+         }
+         out.push("Custom");
+         return out;
+      }
+
       private function catChoice():String
       {
          if(this.catAt < 0) { return "(no change)"; }
-         var list:Array = ["(none)"].concat(HsbAssign.TYPES).concat(HsbAssign.ROOMS);
+         var list:Array = this.categoryNames();
          if(this.catAt >= list.length) { return this.customCat.length > 0 ? this.customCat : "Custom"; }
+         if(String(list[this.catAt]) == "Custom") { return this.customCat.length > 0 ? this.customCat : "Custom"; }
          return String(list[this.catAt]);
+      }
+
+      // Purpose: pick a game tab or a custom category for the ticked parts.
+      // Inputs: categoryChoices. Outputs: catAt. Apply writes it.
+      // Dependencies: HsbDialog.menu. Author: Moragar. Last modified: 2026-12-06.
+      private function openCategoryMenu():void
+      {
+         var list:Array = this.categoryNames();
+         var items:Array = [{"label":"(no change)","id":"cat","data":-1,"on":this.catAt < 0}];
+         var i:int = 0;
+         while(i < list.length && items.length < 24)
+         {
+            items.push({"label":String(list[i]),"id":"cat","data":i,"on":i == this.catAt});
+            i++;
+         }
+         var self:HsbBulk = this;
+         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,"MOVE TO CATEGORY",items,function(param1:String, param2:*):void
+         {
+            var at:int = int(param2);
+            self.catAt = at;
+            if(at >= 0 && at < list.length && String(list[at]) == "Custom") { self.typing = "category"; self.hsb.beginText(self); }
+            self.paint();
+         });
+         menu.anchorX = this.x;
+         menu.anchorY = this.y + 80;
+         this.hsb.openPop(menu);
       }
 
       override internal function onAct(param1:String, param2:*):void
@@ -242,9 +284,10 @@ package
          if(param1 == "unsorted") { this.unsortedOnly = !this.unsortedOnly; this.scroll = 0; this.rowAt = 0; this.paint(); return; }
          if(param1 == "search") { this.searchOn = true; this.typing = "search"; this.hsb.beginText(this); this.paint(); return; }
          if(param1 == "apply") { this.apply(); return; }
-         if(param1 == "setmaker" || param1 == "settype" || param1 == "setsub" || param1 == "setcat")
+         if(param1 == "setcat") { this.openCategoryMenu(); return; }
+         if(param1 == "setmaker" || param1 == "settype" || param1 == "setsub")
          {
-            this.barAt = param1 == "setmaker" ? 0 : (param1 == "settype" ? 1 : (param1 == "setsub" ? 2 : 3));
+            this.barAt = param1 == "setmaker" ? 0 : (param1 == "settype" ? 1 : 2);
             this.cycle(1);
          }
       }
@@ -397,8 +440,9 @@ package
          }
          if(this.catAt >= 0)
          {
-            var list:Array = ["(none)"].concat(HsbAssign.TYPES).concat(HsbAssign.ROOMS);
-            cat = this.catAt < list.length ? (this.catAt == 0 ? "" : String(list[this.catAt])) : this.customCat;
+            var list:Array = this.categoryNames();
+            var picked:String = this.catAt < list.length ? String(list[this.catAt]) : "Custom";
+            cat = picked == "(none)" ? "" : (picked == "Custom" ? this.customCat : picked);
             flags += "C";
          }
          if(flags.length == 0) { this.hsb.note("ASSIGN no change"); return; }
