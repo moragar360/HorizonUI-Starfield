@@ -2694,6 +2694,21 @@ package
          b.wipe();
          var data:Object = this.dModule;
          b.visible = this.shown("Module") && data != null;
+         if(this.browser != null && this.browser.stepping())
+         {
+            var kScan:HsbKit = this.kit;
+            var sw:Number = kScan.lrg ? 390 : 350;
+            var sh:Number = kScan.u(96);
+            kScan.card(b.gfx,0,0,sw,sh,9);
+            var scan:TextField = kScan.text(14,HsbKit.TEXT,true);
+            kScan.put(scan,this.browser.scanLine());
+            kScan.fit(scan,sw - 40);
+            b.add(scan,20,(sh - scan.height) / 2);
+            b.boxW = sw;
+            b.boxH = sh;
+            b.visible = this.shown("Module");
+            return;
+         }
          if(!b.visible) { return; }
          var k:HsbKit = this.kit;
          var w:Number = k.lrg ? 390 : 350;

@@ -125,6 +125,14 @@ std::atomic<int> g_makerFileState{ 0 };
 std::atomic<bool> g_makerUserDirty{ false };
 std::atomic<std::uint64_t> g_makerUserDue{ 0 };
 std::atomic<std::uint64_t> g_makerUserGen{ 0 };
+// Learned tabs and custom categories. Loaded once with the maker files.
+// The movie thread only reads or queues a replace. The job thread writes
+// categories_user.txt. makers.json is never opened for this.
+std::wstring g_catPath;
+std::string g_catText;
+std::atomic<bool> g_catDirty{ false };
+std::atomic<std::uint64_t> g_catDue{ 0 };
+std::atomic<std::uint64_t> g_catGen{ 0 };
 // One keyword dump per visit, so the next open shows which read found them.
 std::atomic<int> g_kwProbed{ 0 };
 
@@ -2540,6 +2548,78 @@ void FlushMakerUser()
 	Fact("index", "makers user wrote n=" + std::to_string(count));
 }
 
+// Purpose: the learned tab list and custom categories already in memory.
+// Inputs: none. Outputs: "-" when the file has been read and is empty, the
+//    canonical text when it has lines, or "" when the read has not finished.
+//    The movie treats "" as "ask again" and does not start a second walk.
+// Dependencies: g_makerFileMu. Does not open a file.
+std::string CatsText()
+{
+	if (!g_menuOpen.load() || g_makerFileState.load() == 0) return {};
+	std::lock_guard lock(g_makerFileMu);
+	if (g_catText.empty()) return "-";
+	return g_catText;
+}
+
+// Purpose: queue a replace of the category cache. The write waits for a
+//    short quiet period on the job thread.
+// Inputs: the whole file text from the movie. Outputs: "ok" or "fail".
+//    A bad line is refused. The shipped maker file is not touched.
+// Dependencies: AcceptCategoryText. Does not open a file.
+std::string QueueCats(const std::string& body)
+{
+	if (!g_menuOpen.load() || g_makerFileState.load() == 0) return "fail";
+	std::string clean;
+	if (!hsb::AcceptCategoryText(body, clean)) return "fail";
+	{
+		std::lock_guard lock(g_makerFileMu);
+		if (g_catPath.empty()) return "fail";
+		g_catText = std::move(clean);
+	}
+	g_catGen.fetch_add(1);
+	g_catDue.store(GetTickCount64() + 400);
+	g_catDirty.store(true);
+	return "ok";
+}
+
+// Purpose: write categories_user.txt once the movie has stopped sending it.
+// Inputs: the dirty flag and the text already checked. Outputs: that file,
+//    replaced by a flushed temporary file. A failed write leaves the previous
+//    file and keeps the dirty flag. This never writes makers.json.
+// Dependencies: WriteReplace. Called from the job tick only.
+void FlushCats()
+{
+	if (!g_catDirty.load()) return;
+	const auto due = g_catDue.load();
+	if (due != 0 && GetTickCount64() < due) return;
+	const auto gen = g_catGen.load();
+	std::string text;
+	std::wstring path;
+	{
+		std::lock_guard lock(g_makerFileMu);
+		if (g_catPath.empty()) {
+			if (g_catGen.load() == gen) g_catDirty.store(false);
+			return;
+		}
+		text = g_catText;
+		path = g_catPath;
+	}
+	if (!text.empty() && text.back() != '\n') text.push_back('\n');
+	hsb::w32::EnsureDirsFor(path);
+	if (!WriteReplace(path, text)) {
+		g_catDirty.store(true);
+		g_catDue.store(GetTickCount64() + 2000);
+		Fact("index", "categories user write failed");
+		return;
+	}
+	if (g_catGen.load() == gen) g_catDirty.store(false);
+	int lines = 0;
+	for (char ch : text) {
+		if (ch == '\n') ++lines;
+	}
+	Fact("index", "categories user wrote n=" + std::to_string(lines));
+}
+
 // Purpose: the shipped and user maker rows, for Find across categories.
 // Inputs: the table already loaded for this visit. Outputs: one line per part
 //    that has a name and a game tab, "name<tab>tab<tab>maker", at most 2048 lines.
@@ -2613,6 +2693,18 @@ public:
 				static std::string heldAssign;
 				heldAssign = StoreAssignments(text);
 				if (params.ret) *params.ret = heldAssign.c_str();
+				return;
+			}
+			if (kind == "cats") {
+				static std::string heldCats;
+				heldCats = CatsText();
+				if (params.ret) *params.ret = heldCats.c_str();
+				return;
+			}
+			if (kind == "catsave") {
+				static std::string heldCatSave;
+				heldCatSave = QueueCats(text);
+				if (params.ret) *params.ret = heldCatSave.c_str();
 				return;
 			}
 			OnMovieCall(kind, text);
@@ -3379,6 +3471,12 @@ void EnsureMakerFiles()
 	{
 		std::lock_guard lock(g_makerFileMu);
 		g_makerUserPath = dir + L"makers_user.json";
+		g_catPath = dir + L"categories_user.txt";
+		std::string catRaw;
+		if (FileExists(g_catPath)) ReadCapped(g_catPath, hsb::kCategoryTextCap, catRaw);
+		std::string catClean;
+		if (!hsb::AcceptCategoryText(catRaw, catClean)) catClean.clear();
+		g_catText = std::move(catClean);
 		g_makerUser = std::move(userOnly);
 		g_makerTable = std::move(table);
 	}
@@ -3410,6 +3508,7 @@ void JobTick()
 		EnsureDocs();
 		EnsureMakerFiles();
 		FlushMakerUser();
+		FlushCats();
 		if (g_needApply.exchange(false)) {
 			BuildApply();
 			// The window thread may now log the index sample. A failed documents lookup

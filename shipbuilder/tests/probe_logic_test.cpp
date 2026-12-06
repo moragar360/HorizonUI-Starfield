@@ -3466,6 +3466,83 @@ static void CheckMenuNodes()
 // A changed AccentHex is queued even when empty, which removes the key. Cancel restores the
 // open snapshot and queues nothing. Search is an in-memory scan of the row names and
 // descriptions, and a slash is a character in that query.
+// Purpose: the first category open uses a cached tab list when the live neighbor
+//    still matches, and otherwise walks once with the list covered.
+// Inputs: the shipbuilder tree. Outputs: failed checks. Dependencies: hsb_makers.h.
+// Author: Moragar. Last modified: 2026-12-06.
+static void CheckCategoryCache(const fs::path& root)
+{
+	std::string out;
+	Expect(hsb::AcceptCategoryText("", out) && out.empty(), "an empty category cache is valid");
+	Expect(hsb::AcceptCategoryText("T\tWeapons\nT\tEngines\nC\tMine\n", out) && out == "T\tWeapons\nT\tEngines\nC\tMine",
+		"tabs and one custom category round-trip");
+	Expect(!hsb::AcceptCategoryText("T\tWeapons\nX\tNope\n", out), "a bad category line is refused");
+	Expect(hsb::AcceptCategoryText("T\t  Weapons \n", out) && out == "T\tWeapons", "a category name is trimmed");
+	Expect(!hsb::AcceptCategoryText("T\t\n", out), "an empty category name is refused");
+	Expect(hsb::CleanCategoryName("Weap\tons") == "Weapons", "a control in a category name is dropped");
+	std::string many;
+	for (int i = 0; i < 65; ++i) many += "T\tTab" + std::to_string(i) + "\n";
+	Expect(!hsb::AcceptCategoryText(many, out), "more than 64 tabs is refused");
+	many.clear();
+	for (int i = 0; i < 64; ++i) many += "T\tTab" + std::to_string(i) + "\n";
+	Expect(hsb::AcceptCategoryText(many, out), "64 tabs are accepted");
+	std::string customs;
+	for (int i = 0; i < 25; ++i) customs += "C\tMine" + std::to_string(i) + "\n";
+	Expect(!hsb::AcceptCategoryText(customs, out), "more than 24 custom categories is refused");
+
+	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
+	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	Expect(Has(FunctionBody(browser, "seedCategories"), "this.hsb.callDll(\"cats\",\"\")") &&
+			Has(FunctionBody(browser, "seedCategories"), "\"walked\":true") &&
+			Has(FunctionBody(browser, "seedCategories"), "if(liveNext.length > 0 && !this.tabsMatch(liveNext, nextName)) { return; }"),
+		"a cached tab list is used only when the live neighbor still matches");
+	Expect(Has(FunctionBody(browser, "saveCategories"), "this.hsb.callDll(\"catsave\",lines)") &&
+			!Has(FunctionBody(browser, "saveCategories"), "makers.json"),
+		"the learned tabs are saved through the plugin, not into the shipped maker list");
+	Expect(Has(FunctionBody(browser, "scanLine", "internal"), "Scanning parts... ") &&
+			Has(FunctionBody(browser, "scanLine", "internal"), "reopen the ship builder to see every category") &&
+			Has(FunctionBody(browser, "paintList"), "if(this.stepping()) { this.paintScan(param1,param2,param3); return; }"),
+		"the part list is covered while categories are scanning");
+	Expect(Has(FunctionBody(browser, "onParts", "internal"), "this.seedCategories();") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "this.startDiscovery();") &&
+			Has(FunctionBody(browser, "stepDiscovery"), "this.saveCategories();"),
+		"the first part list starts the scan, and a finished scan is cached");
+	Expect(Has(hub, "this.browser.scanLine()") && Has(hub, "this.browser.stepping()"),
+		"the module preview is covered while categories are scanning");
+	const auto jobA = plugin.find("JOBTICK-BEGIN");
+	const auto jobB = plugin.find("JOBTICK-END");
+	Expect(jobA != std::string::npos && jobB != std::string::npos && Has(plugin.substr(jobA, jobB - jobA), "FlushCats()"),
+		"the category cache is written on the job tick");
+	Expect(Has(plugin, "g_catPath = dir + L\"categories_user.txt\";") && Has(plugin, "kind == \"cats\"") && Has(plugin, "kind == \"catsave\"") &&
+			!Has(CppBody(plugin, "void FlushCats("), "makers.json"),
+		"the category file is a sibling of the user maker file");
+	// A matching cache does not walk. A mismatch does, and the walk stays bounded.
+	struct Cache
+	{
+		bool walked = false;
+		int steps = 0;
+		bool begin(bool liveMatches)
+		{
+			if (liveMatches) { walked = true; return false; }
+			return true;
+		}
+		bool step()
+		{
+			if (!walked && steps < 64) { ++steps; return true; }
+			walked = true;
+			return false;
+		}
+	};
+	Cache hit;
+	Expect(!hit.begin(true) && hit.walked && hit.steps == 0, "a cache whose neighbor matches does not walk");
+	Cache miss;
+	Expect(miss.begin(false) && !miss.walked, "a stale cache still walks");
+	int spins = 0;
+	while (miss.step() && spins < 80) ++spins;
+	Expect(miss.walked && miss.steps == 64 && spins == 64, "a scan stops at 64 steps");
+}
+
 static void CheckSettingsNav(const fs::path& root)
 {
 	struct Row {
@@ -3833,6 +3910,7 @@ int main()
 	CheckV7f(root);
 	CheckMenuNodes();
 	CheckSettingsNav(root);
+	CheckCategoryCache(root);
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";

@@ -5,7 +5,7 @@
 //    part type and a subtype. This header only parses text. It does not open a file,
 //    and it does not read a game form. The plugin loads both files once.
 // Inputs: the JSON text. Outputs: a form map and a name map.
-// Dependencies: none. Author: Moragar. Last modified: 2026-12-05.
+// Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
 
 #include <algorithm>
 #include <cctype>
@@ -623,6 +623,72 @@ inline std::string WriteMakerText(const MakerTable& table)
 	}
 	out += "\n  ]\n}\n";
 	return out;
+}
+
+// Learned game tabs and the player's own categories. This is a sibling of the
+// maker user file. It is never written into the shipped maker list.
+// A line is "T<tab>name" (a game tab) or "C<tab>name" (a custom category).
+// At most 64 tabs and 24 custom names. A name is 1 to 96 characters and has
+// no control characters. Inputs: the file text. Outputs: canonical text.
+// An empty input is valid. A bad line rejects the whole text.
+inline constexpr int kCategoryTabCap = 64;
+inline constexpr int kCategoryCustomCap = 24;
+inline constexpr std::size_t kCategoryTextCap = 16 * 1024;
+
+// Purpose: drop controls and extra spaces from a category name.
+// Inputs: raw text. Outputs: a name of at most kMakerNameCap, or empty.
+// Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+inline std::string CleanCategoryName(std::string_view text)
+{
+	std::string out;
+	for (unsigned char ch : text) {
+		if (ch < 0x20 || ch == 0x7F) continue;
+		if (out.size() >= kMakerNameCap) break;
+		out.push_back(static_cast<char>(ch));
+	}
+	std::size_t start = 0;
+	while (start < out.size() && out[start] == ' ') ++start;
+	while (!out.empty() && out.back() == ' ') out.pop_back();
+	if (start > 0 && start <= out.size()) out.erase(0, start);
+	return out;
+}
+
+// Purpose: accept a category cache or reject it.
+// Inputs: the file text. Outputs: canonical lines in out, true when every
+//    line is a tab or a custom category inside the caps. Dependencies: none.
+// Author: Moragar. Last modified: 2026-12-06.
+inline bool AcceptCategoryText(std::string_view text, std::string& out)
+{
+	out.clear();
+	if (text.size() > kCategoryTextCap) return false;
+	int tabs = 0;
+	int customs = 0;
+	std::size_t at = 0;
+	while (at < text.size()) {
+		while (at < text.size() && (text[at] == '\n' || text[at] == '\r')) ++at;
+		if (at >= text.size()) break;
+		const std::size_t start = at;
+		while (at < text.size() && text[at] != '\n' && text[at] != '\r') ++at;
+		const std::string_view line = text.substr(start, at - start);
+		if (line.empty()) continue;
+		if (line.size() < 3 || line[1] != '\t') return false;
+		const char kind = static_cast<char>(line[0]);
+		if (kind != 'T' && kind != 'C') return false;
+		const std::string name = CleanCategoryName(line.substr(2));
+		if (name.empty()) return false;
+		if (kind == 'T') {
+			if (tabs >= kCategoryTabCap) return false;
+			++tabs;
+		} else {
+			if (customs >= kCategoryCustomCap) return false;
+			++customs;
+		}
+		if (!out.empty()) out.push_back('\n');
+		out.push_back(kind);
+		out.push_back('\t');
+		out += name;
+	}
+	return true;
 }
 
 }  // namespace hsb
