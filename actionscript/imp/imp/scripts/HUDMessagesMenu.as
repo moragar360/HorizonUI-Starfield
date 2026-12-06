@@ -10,6 +10,7 @@ package
    import flash.geom.Point;
    import scaleform.gfx.Extensions;
    import flash.display.DisplayObject;
+   import flash.display.DisplayObjectContainer;
    import flash.display.Shape;
    import flash.display.Sprite;
    import flash.events.IOErrorEvent;
