@@ -33,9 +33,11 @@ expect(frame.indexOf("holdKey.length > 0 || int(e.holdN) >= 8") >= 0, "an empty 
 expect(frame.indexOf("holdKey.length > 0 || this.hzcHoldTaken()") < 0, "a showing button with an empty key does not end the retry");
 expect(from.indexOf("hintKey.length == 0") >= 0, "a toast does not commit the hold line while the key text is empty");
 expect(frame.indexOf("drawRoundRect") < 0 && frame.indexOf("hzcHoldRow") < 0, "the toast frame does not draw the hold line");
-expect(alpha.indexOf("c is QuestUpdate && this.hzcToastOn()) { return 0; }") >= 0, "the vanilla banner stays hidden while the hold input keeps running");
+expect(alpha.indexOf("hzcToastOn") < 0 && alpha.indexOf("HideQuestPopupsWhileScanning) == 1) { return 0; }") >= 0, "a mission toast does not zero the banner; scanning can still hide it");
+expect(body("hzcMuteBanner").indexOf("SetMissionActiveButton_mc") >= 0 && body("hzcMuteBanner").indexOf("ch.alpha = 1") >= 0, "the set-active button stays at alpha 1 so the game's hold still arrives");
 
 const row = body("hzcHoldRow");
+expect(row.indexOf("hzcKeyBox") >= 0 && row.indexOf('this.hzcSet(kt,key,"nm"') >= 0 && row.indexOf("textWidth") >= 0 && row.indexOf("textHeight") >= 0 && row.indexOf('font = "Exo') < 0 && row.indexOf('"$Horizon') < 0, "the key cap uses hzcSet and the measured text, not a hardcoded face");
 expect(draw.indexOf("if(hasHint)") >= 0 && draw.indexOf("HZC_EDGE") >= 0 && draw.indexOf("g.moveTo(tx,divY)") >= 0, "the divider is the edge color and only the hold branch draws it");
 expect(draw.indexOf("Math.round((hasLine ? 88 : 66) * z + (hasSub ? 22 * z : 0))") >= 0, "a toast with no hold line keeps its height");
 expect(draw.indexOf('this.hzcSet(hd,this.hzcLt(String(HZC_TST_HEAD[st])),"nm",13 * z') >= 0, "the header stays 13 px before scale");
@@ -168,6 +170,70 @@ expect(unknownHit && unknownHit.key === "" && unknownHit.label === "SET MISSION 
 
 const none = menu([quest(101, false, "SET MISSION ACTIVE", "R")]);
 expect(none.hzcHoldHint(101) == null && none.hzcHoldTaken() === false, "a hidden button has no hint yet");
+
+// The cap is sized from whatever hzcSet measured. Each entry is one Font setting's
+// advance and line height, plus a CJK face that is taller than the Latin ones.
+function drawHold(advance, lineH, key) {
+	const gops = [];
+	const kids = [];
+	const g = { lineStyle() {}, beginFill() {}, endFill() {}, drawRoundRect() { gops.push([].slice.call(arguments)); } };
+	const s = { addChild(c) { kids.push(c); return c; } };
+	const h = baseHost({
+		hzcLt(v) { return v; },
+		hzcField() { return { text: "", textWidth: 0, textHeight: 12, width: 0, height: 0, autoSize: "left", x: 0, y: 0 }; },
+		hzcSet(t, str, role, size) { t.text = str; t.role = role; t.size = size; t.textWidth = String(str).length * advance; t.textHeight = lineH; },
+		hzcFit() {},
+	});
+	bind(h, src, "hzcKeyBox");
+	bind(h, src, "hzcHoldRow");
+	h.hzcHoldRow(s, g, 0, 0, 400, 1, key, "SET MISSION ACTIVE");
+	return { gops, kids };
+}
+global.flash = { text: { TextFieldAutoSize: { NONE: "none" } } };
+const faces = [
+	["Game font", 7, 14],
+	["Exo 2", 8, 16],
+	["Saira", 8.5, 17],
+	["Horizon Stellar", 9, 18],
+	["Titillium Web", 7.5, 15],
+	["CJK", 16, 24],
+];
+for (const face of faces) {
+	const drawn = drawHold(face[1], face[2], face[0] === "CJK" ? "決定" : "A");
+	const keyField = drawn.kids.filter((k) => k.role === "nm")[0];
+	const holdField = drawn.kids.filter((k) => k.text === "HOLD")[0];
+	const pill = drawn.gops[0];
+	expect(!!keyField && keyField.role === "nm" && holdField && holdField.role === "rg", face[0] + ": the key and HOLD go through hzcSet");
+	expect(keyField.size >= 13, face[0] + ": the key is at least 13 px");
+	expect(pill && pill[2] >= keyField.textWidth + 16 && pill[3] >= keyField.textHeight + 8, face[0] + ": the pill is the measured text plus padding");
+	expect(keyField.width >= keyField.textWidth && keyField.height + 4 >= pill[3], face[0] + ": the text field is at least as large as the glyph");
+}
+
+function clipNode(alpha) {
+	const n = { alpha: alpha, visible: true, kids: [] };
+	Object.defineProperty(n, "numChildren", { get() { return n.kids.length; } });
+	n.getChildAt = (i) => n.kids[i];
+	return n;
+}
+const glyph = clipNode(1);
+const holdBtn = clipNode(1);
+holdBtn.kids.push(glyph);
+const setBtn = clipNode(0.6);
+const otherArt = clipNode(0.8);
+setBtn.kids.push(holdBtn, otherArt);
+setBtn.HoldButton_mc = holdBtn;
+const banner = clipNode(1);
+const questUp = clipNode(1);
+questUp.kids.push(banner, setBtn);
+questUp.SetMissionActiveButton_mc = setBtn;
+const muteHost = baseHost({ hzcArt: null });
+for (const n of ["hzcMuteBanner", "hzcMuteBtn", "hzcMuteKids", "hzcArtSave", "hzcArtBack"]) bind(muteHost, src, n);
+muteHost.hzcMuteBanner(questUp);
+expect(questUp.alpha === 1, "the quest banner itself is not forced to alpha 0");
+expect(banner.alpha === 0 && otherArt.alpha === 0 && glyph.alpha === 0, "banner art and the key graphic are hidden");
+expect(setBtn.alpha === 1 && setBtn.visible === true && holdBtn.alpha === 1 && holdBtn.visible === true, "the hold button stays live so the game's hold can set the quest active");
+muteHost.hzcArtBack();
+expect(banner.alpha === 1 && glyph.alpha === 1 && otherArt.alpha === 0.8 && setBtn.alpha === 0.6, "turning the toast off puts the banner art back");
 
 // The two HUDMessagesMenu movies are splice copies of hzc_block.as. A missed
 // tools/splice_module_blocks.js run leaves the old string hold line in the game.

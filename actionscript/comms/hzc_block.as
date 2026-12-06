@@ -70,6 +70,7 @@
       private var hzcSpkH:Number = 0;
       private var hzcTstLayer:Sprite = null;
       private var hzcTsts:Array = [];        // live toasts, newest first
+      private var hzcArt:Array = null;       // banner child alphas saved while a toast hides the art
       private var hzcTstPend:Array = [];     // updates that arrived before the ini was read
       private var hzcTstTick:Boolean = false;
       private var hzcRev:String = null;
@@ -571,7 +572,6 @@
       private function hzcAlphaFor(c:DisplayObject) : Number
       {
          var a:Number = this.hzcOpacity;
-         if(c is QuestUpdate && this.hzcToastOn()) { return 0; }   // v0.32: the Horizon toast replaces the banner (alpha only)
          if(!this.hzcScan) { return a; }
          if(c is QuestUpdate && int(this.hzcCfg.HideQuestPopupsWhileScanning) == 1) { return 0; }
          if(c == this.Location_mc && int(this.hzcCfg.DimTraitPopupDuringBioscan) == 1) { return a * Math.max(0.1,Math.min(0.9,Number(this.hzcCfg.TraitPopupDim))); }
@@ -586,12 +586,118 @@
             {
                var c:DisplayObject = getChildAt(i);
                if(c is QuestUpdate || c == this.Location_mc) { c.alpha = this.hzcAlphaFor(c); }
+               if(c is QuestUpdate && this.hzcToastOn() && !(this.hzcScan && int(this.hzcCfg.HideQuestPopupsWhileScanning) == 1)) { this.hzcMuteBanner(c as QuestUpdate); }
                i++;
             }
          }
          catch(e:Error) { }
+         if(!this.hzcToastOn() || (this.hzcScan && int(this.hzcCfg.HideQuestPopupsWhileScanning) == 1)) { this.hzcArtBack(); }
          this.hzcXp();
          this.hzcBanner();
+      }
+      // Purpose: hide the vanilla quest banner's art without putting the hold button
+      // behind an alpha-0 ancestor. Scaleform drops a controller hold through alpha 0,
+      // so the banner used to swallow the press and the button (often A) fell through
+      // to jump. The button and its parents stay at alpha 1. Their drawn children are
+      // stored once and set to 0, and put back when the toast is off.
+      // Inputs: one QuestUpdate. Outputs: child alphas. Dependencies: hzcArtSave.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function hzcMuteBanner(q:QuestUpdate) : void
+      {
+         if(q == null) { return; }
+         var btn:DisplayObject = null;
+         try { btn = q.SetMissionActiveButton_mc as DisplayObject; } catch(eBtn:Error) { btn = null; }
+         var hold:DisplayObject = null;
+         try { if(btn != null) { hold = btn["HoldButton_mc"] as DisplayObject; } } catch(eHold:Error) { hold = null; }
+         var i:int = 0;
+         while(i < q.numChildren)
+         {
+            var ch:DisplayObject = q.getChildAt(i);
+            if(ch == btn)
+            {
+               this.hzcArtSave(ch);
+               ch.alpha = 1;
+               ch.visible = true;
+               this.hzcMuteBtn(btn,hold);
+            }
+            else
+            {
+               this.hzcArtSave(ch);
+               if(ch.alpha != 0) { ch.alpha = 0; }
+            }
+            i++;
+         }
+      }
+      // Purpose: keep HoldButton_mc live and hide the other art on the set-active button.
+      // Inputs: the button clip and its hold child. Outputs: child alphas.
+      // Dependencies: hzcArtSave. Author: Moragar. Last modified: 2026-12-06.
+      private function hzcMuteBtn(btn:DisplayObject, hold:DisplayObject) : void
+      {
+         var box:DisplayObjectContainer = btn as DisplayObjectContainer;
+         if(box == null) { return; }
+         var i:int = 0;
+         while(i < box.numChildren)
+         {
+            var ch:DisplayObject = box.getChildAt(i);
+            if(ch == hold)
+            {
+               this.hzcArtSave(ch);
+               ch.alpha = 1;
+               ch.visible = true;
+               this.hzcMuteKids(ch as DisplayObjectContainer);
+            }
+            else
+            {
+               this.hzcArtSave(ch);
+               if(ch.alpha != 0) { ch.alpha = 0; }
+            }
+            i++;
+         }
+      }
+      // Purpose: hide the drawn children of the hold button. The button itself stays at alpha 1
+      // so the game's hold still reaches it. Inputs: the hold button. Outputs: child alphas.
+      // Dependencies: hzcArtSave. Author: Moragar. Last modified: 2026-12-06.
+      private function hzcMuteKids(box:DisplayObjectContainer) : void
+      {
+         if(box == null) { return; }
+         var i:int = 0;
+         while(i < box.numChildren)
+         {
+            var ch:DisplayObject = box.getChildAt(i);
+            this.hzcArtSave(ch);
+            if(ch.alpha != 0) { ch.alpha = 0; }
+            i++;
+         }
+      }
+      // Purpose: remember a clip's alpha the first time a toast hides it.
+      // Inputs: the clip. Outputs: one hzcArt entry. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function hzcArtSave(d:DisplayObject) : void
+      {
+         if(d == null) { return; }
+         if(this.hzcArt == null) { this.hzcArt = []; }
+         var i:int = 0;
+         while(i < this.hzcArt.length)
+         {
+            if(this.hzcArt[i].d == d) { return; }
+            i++;
+         }
+         this.hzcArt.push({"d":d,"a":d.alpha});
+      }
+      // Purpose: put the vanilla banner art back when the toast is gone.
+      // Inputs: none. Outputs: the saved alphas, then an empty list.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      private function hzcArtBack() : void
+      {
+         if(this.hzcArt == null) { return; }
+         var i:int = 0;
+         while(i < this.hzcArt.length)
+         {
+            var d:DisplayObject = this.hzcArt[i].d as DisplayObject;
+            if(d != null) { d.alpha = Number(this.hzcArt[i].a); }
+            i++;
+         }
+         this.hzcArt = null;
       }
       // v0.40.3: the game's planet location banner (Location_mc > PlanetLocationTextAnim_mc: the body name and its system /
       // type line) shows through the Horizon scanner's cards. While the Horizon scanner is open (scanner.marker found) it is
@@ -1286,13 +1392,31 @@
             if(tf.textWidth <= maxW) { return; }
          }
       }
+      // Purpose: width and height of the key cap from the field hzcSet just filled.
+      // The face is whatever hzcSet chose (the player's Font, then the language fallback).
+      // Padding is added to the measured text so the glyph is not clipped.
+      // Inputs: the key field and the row's font size. Outputs: w, h, tw, th.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      private function hzcKeyBox(t:TextField, hs:Number) : Object
+      {
+         var tw:Number = Math.ceil(t.textWidth);
+         var th:Number = Math.ceil(t.textHeight);
+         if(!(tw > 0)) { tw = hs; }
+         if(th < hs) { th = hs; }
+         var ph:Number = Math.max(22,th + 8);
+         var pw:Number = Math.max(ph,tw + 16);
+         return {"w":pw,"h":ph,"tw":tw,"th":th};
+      }
       // Purpose: the hold line, drawn once from hzcToastDraw. HOLD, a key-cap pill, and the action label.
       // The pill matches the Settings footer key cap: a rounded box, a light fill, and a 1 px ring.
-      // No key means the words only. Exo 2 through hzcSet, at least 13 px.
+      // No key means the words only. The face is the player's Font setting through hzcSet
+      // (Game font, Exo 2, Saira, Horizon Stellar, or Titillium Web, then the per-language
+      // fallback, and the game font for Japanese and Chinese). The pill is sized from the
+      // measured text in that face. At least 13 px.
       // Inputs: the toast sprite and its card graphics, the text column, the row top, the column width,
       // the toast scale, the game's key text, and the action label.
-      // Outputs: the fields and the pill on that sprite. Dependencies: hzcField, hzcSet, hzcFit, hzcLt.
-      // Author: Moragar. Last modified: 2026-12-05.
+      // Outputs: the fields and the pill on that sprite. Dependencies: hzcField, hzcSet, hzcKeyBox, hzcFit, hzcLt.
+      // Author: Moragar. Last modified: 2026-12-06.
       private function hzcHoldRow(s:Sprite, g:*, x:Number, y:Number, maxW:Number, z:Number, key:String, label:String) : void
       {
          var hs:Number = Math.max(13,Math.round(14 * z));
@@ -1300,24 +1424,34 @@
          var word:uint = 0xC9D7DE;
          var hold:TextField = this.hzcField(false);
          this.hzcSet(hold,this.hzcLt("HOLD"),"rg",hs,word,0,"left");
-         hold.x = x;
-         hold.y = Math.round(y + (pillH - hs) / 2);
-         s.addChild(hold);
-         var hx:Number = x + hold.textWidth + Math.round(6 * z);
+         var kt:TextField = null;
+         var box:Object = null;
          if(key != null && key.length > 0)
          {
-            var kt:TextField = this.hzcField(false);
+            kt = this.hzcField(false);
             this.hzcSet(kt,key,"nm",hs,0xF4F8FA,0.4,"left");
-            var tw:Number = kt.textWidth;
-            var kw:Number = Math.max(pillH,Math.round(tw + 14));
+            box = this.hzcKeyBox(kt,hs);
+            pillH = Number(box.h);
+         }
+         hold.x = x;
+         hold.y = Math.round(y + (pillH - hold.textHeight) / 2);
+         s.addChild(hold);
+         var hx:Number = x + hold.textWidth + Math.round(6 * z);
+         if(kt != null && box != null)
+         {
+            var kw:Number = Number(box.w);
+            var tw:Number = Number(box.tw);
             var r:Number = Math.min(pillH,12) / 2;
             g.lineStyle(1,word,0.9,true);
             g.beginFill(word,0.12);
             g.drawRoundRect(hx,y,kw,pillH,r * 2,r * 2);
             g.endFill();
             g.lineStyle();
+            kt.autoSize = flash.text.TextFieldAutoSize.NONE;
+            kt.width = Math.max(tw,kw - 8);
+            kt.height = pillH - 4;
             kt.x = Math.round(hx + (kw - tw) / 2 - 2);
-            kt.y = Math.round(y + (pillH - kt.textHeight) / 2);
+            kt.y = Math.round(y + (pillH - Number(box.th)) / 2);
             s.addChild(kt);
             hx += kw + Math.round(6 * z);
          }
@@ -1327,7 +1461,7 @@
          if(room < 40) { room = 40; }
          this.hzcFit(lab,room);
          lab.x = hx;
-         lab.y = Math.round(y + (pillH - hs) / 2);
+         lab.y = Math.round(y + (pillH - lab.textHeight) / 2);
          s.addChild(lab);
       }
       private function hzcToastDraw(e:Object) : void
@@ -1347,7 +1481,15 @@
          if(hasHint)
          {
             var hsH:Number = Math.max(13,Math.round(14 * z));
-            H += Math.round(Math.max(22,hsH + 8) + 12 * z);
+            var hintH:Number = Math.max(22,hsH + 8);
+            var hintKey:String = String(e.hintKey);
+            if(hintKey.length > 0)
+            {
+               var probe:TextField = this.hzcField(false);
+               this.hzcSet(probe,hintKey,"nm",hsH,0xF4F8FA,0.4,"left");
+               hintH = Number(this.hzcKeyBox(probe,hsH).h);
+            }
+            H += Math.round(hintH + 12 * z);
          }
          var bg:Shape = new Shape();
          s.addChild(bg);
