@@ -455,7 +455,7 @@ package
       private function fieldItems(param1:String):Array
       {
          var items:Array = [];
-         var base:Array = [["maker","Maker"],["size","Size"],["class","Class"],["value","Value"],["canAfford","Can afford"]];
+         var base:Array = [["maker","Maker"],["size","Size"],["class","Class"],["value","Value"],["category","Category"],["canAfford","Can afford"]];
          var i:int = 0;
          while(i < base.length)
          {
@@ -526,7 +526,7 @@ package
          var rule:Object = this.rules()[param1];
          if(rule == null) { return; }
          var field:String = String(rule.field);
-         var choices:Array = field == "maker" ? this.browser.makerNames() : (field == "size" ? this.browser.sizeNames() : CLASSES.slice());
+         var choices:Array = field == "maker" ? this.browser.makerNames() : (field == "category" ? this.browser.categoryChoices() : (field == "size" ? this.browser.sizeNames() : CLASSES.slice()));
          var values:Array = rule.values as Array;
          if(values == null)
          {

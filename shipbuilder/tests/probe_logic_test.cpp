@@ -3555,6 +3555,12 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintRowText"), "k.text(11,HsbKit.MUTED,false,0.1)") &&
 			Has(ReadFile(root / "actionscript" / "HsbKit.as"), "var floor:Number = this.lrg ? 15 : 13;"),
 		"settings text uses the main Settings 2.0 sizes, and nothing draws under 13");
+	Expect(Has(ReadFile(root / "actionscript" / "HsbPillModel.as"), "\"category\"") &&
+			Has(ReadFile(root / "actionscript" / "HsbPillEditor.as"), "[\"category\",\"Category\"]") &&
+			Has(FunctionBody(browser, "availableColumns", "internal"), "\"category\"") &&
+			Has(FunctionBody(browser, "columnLabel", "internal"), "\"category\":\"Category\"") &&
+			Has(FunctionBody(browser, "cellValue", "internal"), "param2 == \"category\""),
+		"Category is a column and a pill rule");
 	const auto jobA = plugin.find("JOBTICK-BEGIN");
 	const auto jobB = plugin.find("JOBTICK-END");
 	Expect(jobA != std::string::npos && jobB != std::string::npos && Has(plugin.substr(jobA, jobB - jobA), "FlushCats()"),

@@ -24,7 +24,7 @@ package
       internal static const PILL_TYPE:String = "horizon.pill";
       internal static const PACK_TYPE:String = "horizon.pillpack";
       internal static const VERSION:int = 2;
-      internal static const FIELDS:Array = ["maker","size","class","value","stat","canAfford","fitsReactor","onMyShip"];
+      internal static const FIELDS:Array = ["maker","size","class","value","stat","category","canAfford","fitsReactor","onMyShip"];
       internal static const NO_BACKEND:Array = ["fitsReactor","onMyShip"];
       // load() results below zero. Only LOAD_BAD is a damaged file the DLL may set aside as
       // .bad.json; a file too long to parse, from a newer version or that the model failed to
@@ -66,13 +66,13 @@ package
             var sid:String = param1.substring(5);
             return param2 != null && param2[sid] != null ? String(param2[sid]) : spokenName(sid);
          }
-         var map:Object = {"maker":"Maker","size":"Size","class":"Class","value":"Value","canAfford":"Can afford","fitsReactor":"Fits reactor","onMyShip":"On my ship"};
+         var map:Object = {"maker":"Maker","size":"Size","class":"Class","value":"Value","category":"Category","canAfford":"Can afford","fitsReactor":"Fits reactor","onMyShip":"On my ship"};
          return map[param1] != null ? String(map[param1]) : param1;
       }
 
       internal static function opsFor(param1:String):Array
       {
-         if(param1 == "maker" || param1 == "size" || param1 == "class") { return ["anyOf"]; }
+         if(param1 == "maker" || param1 == "size" || param1 == "class" || param1 == "category") { return ["anyOf"]; }
          if(param1 == "value" || param1.indexOf("stat:") == 0) { return ["atLeast","atMost"]; }
          return ["is"];
       }
@@ -211,6 +211,7 @@ package
          var values:Array = param1.values as Array;
          var have:* = null;
          if(field == "maker") { have = param2.maker; }
+         else if(field == "category") { have = param2.category != null && String(param2.category).length > 0 ? param2.category : null; }
          else if(field == "size")
          {
             if(param3.sizes != true) { return "skip"; }
