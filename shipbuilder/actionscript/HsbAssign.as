@@ -10,7 +10,7 @@ package
    //    Horizon's list. It does not move the part to another game tab.
    // Dependencies: HsbBox, HsbKit, HorizonShipBuilder, HsbBrowser.saveAssign.
    // The maker, type and room names are the English game names and are not translated.
-   // Author: Moragar. Last modified: 2026-12-04.
+   // Author: Moragar. Last modified: 2026-12-06.
    public class HsbAssign extends HsbBox
    {
       internal static const MAKERS:Array = ["Amun Dunn","Ballistic Solutions","Crimson Fleet","Deep Core","Deimos","Dogstar","HopeTech","Horizon Defense","Light Scythe","Nautilus","Nova Galactic","Panoptes","Protectorate Systems","Reladyne","Sextant","Shinigami","Slayton Aerospace","Starborn","Stroud-Eklund","Taiyo Astroneering","Trident","Vanguard","Xiang"];
@@ -40,10 +40,9 @@ package
             var current:String = String(param3.maker);
             this.customMaker = current == "Unsorted" ? "" : current;
          }
+         // An unknown or empty type stays empty. Saving must not invent Hab.
          this.typeAt = HsbAssign.indexOf(TYPES,String(param3.partType));
-         if(this.typeAt < 0) { this.typeAt = 0; }
          this.subAt = HsbAssign.indexOf(ROOMS,String(param3.subtype));
-         if(this.subAt < 0) { this.subAt = 0; }
          var cat:String = param3.category != null ? String(param3.category) : "";
          this.catAt = cat.length == 0 ? -1 : HsbAssign.indexOf(HsbAssign.catList(),cat);
          if(cat.length > 0 && this.catAt < 0)
@@ -117,10 +116,11 @@ package
       private function fields():Array
       {
          var out:Array = ["maker","type"];
-         if(String(TYPES[this.typeAt]) == "Hab") { out.push("subtype"); }
+         if(this.typeAt >= 0 && this.typeAt < TYPES.length && String(TYPES[this.typeAt]) == "Hab") { out.push("subtype"); }
          out.push("category");
          var cats:Array = this.categories();
          if(this.makerAt >= MAKERS.length || (this.catAt >= 0 && this.catAt < cats.length && String(cats[this.catAt]) == "Custom")) { out.push("custom"); }
+         out.push("clear");
          out.push("save");
          out.push("cancel");
          return out;
@@ -145,15 +145,15 @@ package
          this.add(name,pad,y);
          y += 24;
          y = this.rowOf(g,w,pad,y,"maker","$HSB Maker","Maker",this.makerText());
-         y = this.rowOf(g,w,pad,y,"type","$HSB Type","Type",String(TYPES[this.typeAt]));
-         if(String(TYPES[this.typeAt]) == "Hab") { y = this.rowOf(g,w,pad,y,"subtype","$HSB Hab subtype","Hab subtype",String(ROOMS[this.subAt])); }
+         y = this.rowOf(g,w,pad,y,"type","$HSB Type","Type",this.typeAt >= 0 && this.typeAt < TYPES.length ? String(TYPES[this.typeAt]) : "(none)");
+         if(this.typeAt >= 0 && String(TYPES[this.typeAt]) == "Hab") { y = this.rowOf(g,w,pad,y,"subtype","$HSB Hab subtype","Hab subtype",this.subAt >= 0 && this.subAt < ROOMS.length ? String(ROOMS[this.subAt]) : "(none)"); }
          y = this.rowOf(g,w,pad,y,"category","$HSB Move to category","Move to category",this.catText());
-         if(this.makerAt >= MAKERS.length || this.catAt >= HsbAssign.catList().length)
+         if(this.makerAt >= MAKERS.length || this.customCategory())
          {
             var custom:String = this.typing == "category" ? this.customCat : this.customMaker;
             y = this.rowOf(g,w,pad,y,"custom","$HSB Custom","Custom",custom.length > 0 ? custom : "...");
          }
-         var note:TextField = k.text(12,HsbKit.MUTED);
+         var note:TextField = k.text(13,HsbKit.MUTED);
          note.multiline = true;
          note.wordWrap = true;
          note.width = w - pad * 2;
@@ -161,6 +161,12 @@ package
          note.height = note.textHeight + 6;
          this.add(note,pad,y);
          y += note.height + 8;
+         var clearT:TextField = k.text(13,HsbKit.LABEL,true);
+         k.putCaps(clearT,"$HSB Clear","CLEAR");
+         k.fit(clearT);
+         this.add(clearT,w - pad - clearT.width,y);
+         this.hit(w - pad - clearT.width - 4,y - 2,clearT.width + 8,clearT.height + 6,"clear");
+         y += clearT.height + 6;
          var saveT:TextField = k.text(14,HsbKit.TEXT,true);
          k.putCaps(saveT,"$HSB Save","SAVE");
          k.fit(saveT);
@@ -202,8 +208,60 @@ package
          if(param1 == "cancel") { this.hsb.closePop(this,false); return; }
          this.focusId = param1;
          if(param1 == "category") { this.openCategoryMenu(); return; }
+         if(param1 == "maker" || param1 == "type" || param1 == "subtype") { this.openFieldMenu(param1); return; }
+         if(param1 == "clear") { this.clearPart(); return; }
          if(param1 == "custom") { this.beginCustom(); }
          this.paint();
+      }
+
+      // Purpose: a menu for maker, type, or hab subtype.
+      // Inputs: which field. Outputs: the choice, saved on the user file.
+      //    Maker can be a typed custom name. Clear empties type, subtype and category.
+      // Dependencies: HsbDialog.menu. Author: Moragar. Last modified: 2026-12-06.
+      private function openFieldMenu(param1:String):void
+      {
+         var list:Array = param1 == "maker" ? MAKERS.concat(["Custom"]) : (param1 == "type" ? ["(none)"].concat(TYPES) : ["(none)"].concat(ROOMS));
+         var current:int = param1 == "maker" ? this.makerAt : (param1 == "type" ? this.typeAt + 1 : this.subAt + 1);
+         var items:Array = [];
+         var i:int = 0;
+         while(i < list.length && items.length < 24)
+         {
+            items.push({"label":String(list[i]),"id":param1,"data":i,"on":i == current});
+            i++;
+         }
+         var self:HsbAssign = this;
+         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,param1 == "maker" ? "MAKER" : (param1 == "type" ? "TYPE" : "HAB SUBTYPE"),items,function(param2:String, param3:*):void
+         {
+            var at:int = int(param3);
+            if(param1 == "maker")
+            {
+               self.makerAt = at;
+               if(at >= MAKERS.length) { self.focusId = "custom"; self.typing = "maker"; self.beginCustom(); self.paint(); return; }
+            }
+            else if(param1 == "type")
+            {
+               self.typeAt = at - 1;
+               if(self.typeAt < 0 || String(TYPES[self.typeAt]) != "Hab") { self.subAt = -1; }
+            }
+            else { self.subAt = at - 1; }
+            self.write(false);
+         });
+         menu.anchorX = this.x;
+         menu.anchorY = this.y + 80;
+         this.hsb.openPop(menu);
+      }
+
+      // Purpose: drop the type, hab subtype and category for this part.
+      // Inputs: the selected part. Outputs: an override with those fields empty.
+      //    The maker stays, because the user file needs one. Dependencies: write.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function clearPart():void
+      {
+         this.typeAt = -1;
+         this.subAt = -1;
+         this.catAt = -1;
+         this.customCat = "";
+         this.write(false);
       }
 
       // Purpose: a category menu of game tabs and custom categories.
@@ -226,7 +284,7 @@ package
          {
             var at:int = int(param2);
             self.catAt = at <= 0 ? -1 : at;
-            if(at >= 0 && String(list[at]) == "Custom") { self.focusId = "custom"; self.beginCustom(); self.paint(); return; }
+            if(at >= 0 && String(list[at]) == "Custom") { self.focusId = "custom"; self.typing = "category"; self.beginCustom(); self.paint(); return; }
             self.write(false);
          });
          menu.anchorX = this.x;
@@ -288,9 +346,18 @@ package
          this.paint();
       }
 
+      private function customCategory():Boolean
+      {
+         var list:Array = this.categories();
+         return this.catAt >= 0 && this.catAt < list.length && String(list[this.catAt]) == "Custom";
+      }
+
       private function beginCustom():void
       {
-         this.typing = this.catAt >= HsbAssign.catList().length && this.focusId == "custom" && this.makerAt < MAKERS.length ? "category" : (this.makerAt >= MAKERS.length ? "maker" : "category");
+         if(this.typing != "maker" && this.typing != "category")
+         {
+            this.typing = this.customCategory() && this.makerAt < MAKERS.length ? "category" : "maker";
+         }
          this.hsb.beginText(this);
       }
 
@@ -305,14 +372,17 @@ package
          }
          else if(this.focusId == "type")
          {
-            n = TYPES.length;
-            this.typeAt = (this.typeAt + param1 + n) % n;
-            if(String(TYPES[this.typeAt]) != "Hab") { this.subAt = 0; }
+            // Index 0 is (none). The menu and the keys share that choice.
+            n = TYPES.length + 1;
+            var typePick:int = (this.typeAt + 1 + param1 + n) % n;
+            this.typeAt = typePick - 1;
+            if(this.typeAt < 0 || String(TYPES[this.typeAt]) != "Hab") { this.subAt = -1; }
          }
          else if(this.focusId == "subtype")
          {
-            n = ROOMS.length;
-            this.subAt = (this.subAt + param1 + n) % n;
+            n = ROOMS.length + 1;
+            var subPick:int = (this.subAt + 1 + param1 + n) % n;
+            this.subAt = subPick - 1;
          }
          else if(this.focusId == "category")
          {
