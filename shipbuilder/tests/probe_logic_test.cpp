@@ -3510,6 +3510,10 @@ static void CheckCategoryCache(const fs::path& root)
 		"the first part list starts the scan, and a finished scan is cached");
 	Expect(Has(hub, "this.browser.scanLine()") && Has(hub, "this.browser.stepping()"),
 		"the module preview is covered while categories are scanning");
+	Expect(InOrder(FunctionBody(browser, "paintStripTop"), {"Pick a category", " unsorted", "k.hline(g,param2,y,param1 - param2 * 2,HsbKit.EDGE,1);", "this.findBox("}) &&
+			InOrder(FunctionBody(browser, "paintGridTop"), {"Pick a category", " unsorted", "k.hline(g,param2,y,param1 - param2 * 2,HsbKit.EDGE,1);"}) &&
+			!Has(FunctionBody(browser, "paintGridTop"), "this.findBox"),
+		"a divider sits under the category hint and the unsorted line, above search");
 	Expect(Has(FunctionBody(browser, "paintStripTop"), "if(this.stepping())") &&
 			Has(FunctionBody(browser, "paintStripTop"), "this.stepping() ? this.scanLine() : this.tabName.toUpperCase()") &&
 			Has(FunctionBody(browser, "scanLine", "internal"), "Opening ") &&

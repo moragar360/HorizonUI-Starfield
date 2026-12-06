@@ -145,6 +145,7 @@ package
       private var gridTitle:TextField = null;
       private var gridCount:TextField = null;
       private var gridHint:TextField = null;
+      private var gridUnsorted:TextField = null;
       private var lastPaint:int = -1;
       private var columnPreview:Array = null;
       private var makerRest:Array = [];
@@ -3134,6 +3135,24 @@ package
             y += navH + NAV_GAP;
             }
          }
+         var stepLb:String = this.hsb.keyName("PrevCategory");
+         var stepRb:String = this.hsb.keyName("NextCategory");
+         var hint:TextField = k.text(13,HsbKit.MUTED);
+         k.put(hint,"Pick a category \u00B7 " + (stepLb.length > 0 ? stepLb : "LB") + " / " + (stepRb.length > 0 ? stepRb : "RB") + " step \u00B7 Esc returns to the parts");
+         k.fit(hint,param1 - param2 * 2);
+         this.add(hint,param2,y);
+         y += hint.height + 2;
+         var unsortedN:int = this.unsortedCount();
+         if(unsortedN > 0)
+         {
+            var un:TextField = k.text(13,HsbKit.MUTED);
+            k.put(un,unsortedN + " unsorted");
+            k.fit(un,param1 - param2 * 2);
+            this.add(un,param2,y);
+            y += un.height + 2;
+         }
+         k.hline(g,param2,y,param1 - param2 * 2,HsbKit.EDGE,1);
+         y += 6;
          var allW:Number = 0;
          if(!this.upgrade && live) { allW = k.button(this,param2,y + (k.u(32) - k.u(28)) / 2,"All categories","accentOutline","grid",null,k.u(28)); }
          var title:TextField = k.text(20,HsbKit.TEXT,true,3);
@@ -3813,9 +3832,11 @@ package
          this.gridTitle = k.text(14,HsbKit.TEXT,true,1.5);
          this.gridCount = k.text(13,HsbKit.MUTED);
          this.gridHint = k.text(13,HsbKit.MUTED);
+         this.gridUnsorted = k.text(13,HsbKit.MUTED);
          this.gridHold.addChild(this.gridTitle);
          this.gridHold.addChild(this.gridCount);
          this.gridHold.addChild(this.gridHint);
+         this.gridHold.addChild(this.gridUnsorted);
          this.gridPool = [];
       }
 
@@ -3944,7 +3965,19 @@ package
          k.fit(hint,param1 - param2 * 2);
          hint.x = param2;
          hint.y = y;
-         y += hint.height + 8;
+         y += hint.height + 4;
+         var unsortedHere:int = this.unsortedCount();
+         this.gridUnsorted.visible = unsortedHere > 0;
+         if(unsortedHere > 0)
+         {
+            k.put(this.gridUnsorted,unsortedHere + " unsorted");
+            k.fit(this.gridUnsorted,param1 - param2 * 2);
+            this.gridUnsorted.x = param2;
+            this.gridUnsorted.y = y;
+            y += this.gridUnsorted.height + 4;
+         }
+         k.hline(g,param2,y,param1 - param2 * 2,HsbKit.EDGE,1);
+         y += 8;
          return y;
       }
 
