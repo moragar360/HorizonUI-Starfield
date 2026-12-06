@@ -3774,8 +3774,9 @@ package
       {
          if(this.colors.previewing) { return; }
          var s:HsbSettings = new HsbSettings(this.kit,this);
-         s.anchorX = this.cluster.x - 107 * this.uiScale;
-         s.anchorY = this.cluster.y + (this.cluster.boxH + 11) * this.uiScale;
+         // A negative anchor centers the window on both axes.
+         s.anchorX = -1;
+         s.anchorY = -1;
          this.openPop(s);
          s.paint();
          this.place();

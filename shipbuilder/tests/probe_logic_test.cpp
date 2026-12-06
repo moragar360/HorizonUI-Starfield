@@ -3539,6 +3539,16 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "Move to category") &&
 			Has(ReadFile(root / "actionscript" / "HsbBulk.as"), "Move to category"),
 		"Move to category opens a menu of game tabs and custom categories and saves");
+	Expect(Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "openFieldMenu") &&
+			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "clearPart") &&
+			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "\"MAKER\"") &&
+			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "\"TYPE\"") &&
+			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "\"HAB SUBTYPE\""),
+		"Assign edits maker, type and hab subtype from menus, and Clear resets the part");
+	Expect(Has(FunctionBody(hub, "openSettings", "internal"), "s.anchorX = -1;") &&
+			Has(FunctionBody(hub, "openSettings", "internal"), "s.anchorY = -1;") &&
+			Has(FunctionBody(hub, "placePops"), "if(p.anchorX < 0)"),
+		"the settings window is centered on the screen");
 	const auto jobA = plugin.find("JOBTICK-BEGIN");
 	const auto jobB = plugin.find("JOBTICK-END");
 	Expect(jobA != std::string::npos && jobB != std::string::npos && Has(plugin.substr(jobA, jobB - jobA), "FlushCats()"),
