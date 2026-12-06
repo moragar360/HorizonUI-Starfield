@@ -100,6 +100,8 @@ package
       // The text the list was filtered for. Keystrokes update findText at once and
       // this a few frames later, so a search does not rebuild on every character.
       private var findShown:String = "";
+      // True searches every category. False stays on the open tab.
+      private var findAll:Boolean = true;
       private var findWait:int = 0;
       // Name, game tab and maker from the maker list. Asked once per visit.
       private var catalog:Array = null;
@@ -132,6 +134,9 @@ package
       private var catsAsked:Boolean = false;
       private var scanGaveUp:Boolean = false;
       private var customNames:Array = [];
+      private var horizonCat:String = "";
+      private var naming:String = "";
+      private var nameText:String = "";
       // The category a jump is heading for; -1 when no jump is under way.
       private var pending:int = -1;
       private var gridFocus:int = -1;
@@ -827,6 +832,7 @@ package
             if(String(param1.name).toLowerCase().indexOf(needle) < 0 && String(param1.maker).toLowerCase().indexOf(needle) < 0) { return false; }
          }
          if(this.grid && this.makerChip.length > 0 && String(param1.maker) != this.makerChip) { return false; }
+         if(this.horizonCat.length > 0 && String(param1.category) != this.horizonCat) { return false; }
          if(unknown) { this.unchecked++; }
          return true;
       }
@@ -874,7 +880,7 @@ package
       private function rebuild():void
       {
          this.unchecked = 0;
-         if(this.findShown.length > 0 && this.catalog != null)
+         if(this.findShown.length > 0 && this.findAll && this.catalog != null)
          {
             this.rebuildFind();
             return;
@@ -1970,7 +1976,7 @@ package
       internal function findMissText():String
       {
          var shown:String = this.findText.length > 24 ? this.findText.substring(0,23) + "\u2026" : this.findText;
-         if(this.catalog != null && this.catalog.length > 0)
+         if(this.findAll && this.catalog != null && this.catalog.length > 0)
          {
             return "No matches for \u201C" + shown + "\u201D in any category";
          }
@@ -2194,6 +2200,25 @@ package
 
       override internal function onKey(param1:String):Boolean
       {
+         if(this.naming.length > 0)
+         {
+            if(param1 == "cancel")
+            {
+               this.naming = "";
+               this.nameText = "";
+               this.hsb.endText(this);
+               this.invalidate();
+               return true;
+            }
+            if(param1 == "ok") { this.commitName(); return true; }
+            if(param1 == "bksp" && this.nameText.length > 0)
+            {
+               this.nameText = this.nameText.substring(0,this.nameText.length - 1);
+               this.invalidate();
+               return true;
+            }
+            return true;
+         }
          if(!this.findOn)
          {
             if(this.grid) { return this.gridKey(param1); }
@@ -2223,6 +2248,15 @@ package
 
       override internal function onChar(param1:int):void
       {
+         if(this.naming.length > 0)
+         {
+            if(param1 < 32 || this.nameText.length >= 24) { return; }
+            var ch:String = String.fromCharCode(param1);
+            if(ch == "\t") { return; }
+            this.nameText += ch;
+            this.invalidate();
+            return;
+         }
          if(!this.findOn || param1 < 32 || this.findText.length >= 32) { return; }
          this.findText += String.fromCharCode(param1);
          this.scheduleFind();
@@ -2320,14 +2354,44 @@ package
             case "expand": this.hsb.setCollapsed("Browser",false); break;
             case "collapse": this.hsb.setCollapsed("Browser",true); break;
             case "tab": this.changeCategory(int(param2)); break;
+            case "scope":
+               this.findAll = false;
+               this.rebuild();
+               this.invalidate();
+               break;
             case "grid":
+               this.findAll = true;
                this.grid = !this.grid;
                this.makerChip = "";
                this.gridFocus = -1;
                if(this.grid) { this.startDiscovery(); }
                this.afterFilter();
                break;
-            case "cat": this.pickName(String(param2)); break;
+            case "cat":
+               if(this.isCustom(String(param2)))
+               {
+                  this.horizonCat = this.horizonCat == String(param2) ? "" : String(param2);
+                  this.grid = false;
+                  this.afterFilter();
+                  break;
+               }
+               this.horizonCat = "";
+               this.pickName(String(param2));
+               break;
+            case "newcat":
+               this.naming = "new";
+               this.nameText = "";
+               this.hsb.beginText(this);
+               this.invalidate();
+               break;
+            case "renamecat":
+               if(!this.isCustom(this.horizonCat)) { break; }
+               this.naming = "rename";
+               this.nameText = this.horizonCat;
+               this.hsb.beginText(this);
+               this.invalidate();
+               break;
+            case "deletecat": this.askDeleteCategory(); break;
             case "maker":
                this.makerChip = String(param2);
                this.afterFilter();
@@ -2380,6 +2444,29 @@ package
             case "banner.dismiss": this.hsb.dismissBanner(false); break;
             case "banner.never": this.hsb.dismissBanner(true); break;
          }
+      }
+
+      private function commitName():void
+      {
+         var was:String = this.naming;
+         var old:String = this.horizonCat;
+         var text:String = this.nameText;
+         this.naming = "";
+         this.nameText = "";
+         this.hsb.endText(this);
+         if(was == "rename") { this.renameCustom(old,text); }
+         else { this.addCustom(text); }
+      }
+
+      private function askDeleteCategory():void
+      {
+         if(!this.isCustom(this.horizonCat)) { return; }
+         var name:String = this.horizonCat;
+         var self:HsbBrowser = this;
+         HsbDialog.confirm(this.kit,this.hsb,"Delete category?",name,["Parts stay on the game's tab.","This only removes the Horizon grouping."],"Delete",function(param1:Boolean):void
+         {
+            if(param1) { self.deleteCustom(name); }
+         });
       }
 
       private function pickName(param1:String):void
@@ -3142,6 +3229,12 @@ package
          k.fit(hint,param1 - param2 * 2);
          this.add(hint,param2,y);
          y += hint.height + 2;
+         if(this.isCustom(this.horizonCat))
+         {
+            var rw:Number = k.button(this,param2,y,"Rename","outline","renamecat",null,k.u(28));
+            k.button(this,param2 + rw + 8,y,"Delete","outline","deletecat",null,k.u(28));
+            y += k.u(28) + 4;
+         }
          var unsortedN:int = this.unsortedCount();
          if(unsortedN > 0)
          {
@@ -3155,16 +3248,18 @@ package
          y += 6;
          var allW:Number = 0;
          if(!this.upgrade && live) { allW = k.button(this,param2,y + (k.u(32) - k.u(28)) / 2,"All categories","accentOutline","grid",null,k.u(28)); }
-         var title:TextField = k.text(20,HsbKit.TEXT,true,3);
+         var title:TextField = k.text(20,this.findAll ? HsbKit.TEXT : k.accent,true,3);
          k.put(title,this.stepping() ? this.scanLine() : this.tabName.toUpperCase());
          k.fit(title,k.u(120));
          var titleX:Number = param2 + (allW > 0 ? allW + 8 : 2);
          this.add(title,titleX,y + (k.u(32) - title.height) / 2);
-         if(!this.upgrade && live) { this.hit(titleX,y,title.width + 6,k.u(32),"grid"); }
+         if(!this.upgrade && live) { this.hit(titleX,y,title.width + 6,k.u(32),"scope"); }
+         if(this.findAll) { k.fill(g,param2,y + k.u(32) - 2,allW,2,0,k.accent,1); }
+         else { k.fill(g,titleX,y + k.u(32) - 2,title.width,2,0,k.accent,1); }
          var fx:Number = titleX + Math.max(k.u(70),title.width + 8);
          var collapseW:Number = k.u(30);
          var fw:Number = param1 - param2 - fx - collapseW - 6;
-         this.findBox(fx,y,fw,k.u(32),this.tabName.length > 0 ? "Find " + this.tabName.toLowerCase() : "Find parts");
+         this.findBox(fx,y,fw,k.u(32),this.findAll ? "Find every category" : (this.tabName.length > 0 ? "Find " + this.tabName.toLowerCase() : "Find parts"));
          var cb:Number = k.u(22);
          // While the player types in Find, the button beside the field applies the text (as
          // ENTER does) instead of folding the browser away: players read it as the field's
@@ -3576,9 +3671,13 @@ package
             if(findMiss)
             {
                var how:TextField = k.text(13,HsbKit.MUTED);
-               if(searching)
+               if(searching && this.findAll)
                {
                   k.put(how,"Searched every category in the maker list");
+               }
+               else if(searching)
+               {
+                  k.put(how,"Searched this category only");
                }
                else
                {
@@ -3808,7 +3907,127 @@ package
             }
             i++;
          }
+         var c:int = 0;
+         while(c < this.customNames.length && out.length < 64)
+         {
+            var custom:String = String(this.customNames[c]);
+            if(seen[custom] == null && custom.length > 0)
+            {
+               seen[custom] = true;
+               out.push({"name":custom,"index":out.length,"count":this.countCategory(custom),"locked":-1,"active":custom == this.horizonCat,"custom":true});
+            }
+            c++;
+         }
          return out;
+      }
+
+      // Purpose: how many parts on the open tab are in one Horizon category.
+      // Inputs: the category name. Outputs: a count. Dependencies: rows.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function countCategory(param1:String):int
+      {
+         var n:int = 0;
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            if(String(this.rows[i].category) == param1) { n++; }
+            i++;
+         }
+         return n;
+      }
+
+      private function isCustom(param1:String):Boolean
+      {
+         var i:int = 0;
+         while(i < this.customNames.length)
+         {
+            if(String(this.customNames[i]) == param1) { return true; }
+            i++;
+         }
+         return false;
+      }
+
+      // Purpose: game tabs plus the player's categories, for Assign and Settings.
+      // Inputs: none. Outputs: names, game tabs first. At most 88. Dependencies: menuNames.
+      // Author: Moragar. Last modified: 2026-12-06.
+      internal function categoryChoices():Array
+      {
+         var out:Array = [];
+         var i:int = 0;
+         while(i < this.menuNames.length && out.length < 64)
+         {
+            var name:String = String(this.menuNames[i]);
+            if(name.length > 0 && out.indexOf(name) < 0) { out.push(name); }
+            i++;
+         }
+         i = 0;
+         while(i < this.customNames.length && out.length < 88)
+         {
+            var custom:String = String(this.customNames[i]);
+            if(custom.length > 0 && out.indexOf(custom) < 0) { out.push(custom); }
+            i++;
+         }
+         return out;
+      }
+
+      // Purpose: add a custom category to the user file.
+      // Inputs: the name the player typed. Outputs: true when it was stored.
+      //    The shipped maker list is not written. Dependencies: saveCategories.
+      // Author: Moragar. Last modified: 2026-12-06.
+      internal function addCustom(param1:String):Boolean
+      {
+         var name:String = this.cleanCatName(param1);
+         if(name.length == 0 || this.customNames.length >= 24 || this.isCustom(name)) { return false; }
+         this.customNames.push(name);
+         this.saveCategories();
+         this.invalidate();
+         return true;
+      }
+
+      internal function customLabel():String
+      {
+         if(this.customNames.length == 0) { return "None yet"; }
+         var out:String = "";
+         var i:int = 0;
+         while(i < this.customNames.length && out.length < 80)
+         {
+            if(out.length > 0) { out += ", "; }
+            out += String(this.customNames[i]);
+            i++;
+         }
+         return out;
+      }
+
+      internal function renameCustom(param1:String, param2:String):Boolean
+      {
+         var next:String = this.cleanCatName(param2);
+         if(next.length == 0 || !this.isCustom(param1) || (next != param1 && this.isCustom(next))) { return false; }
+         var i:int = 0;
+         while(i < this.customNames.length)
+         {
+            if(String(this.customNames[i]) == param1) { this.customNames[i] = next; }
+            i++;
+         }
+         if(this.horizonCat == param1) { this.horizonCat = next; }
+         this.saveCategories();
+         this.invalidate();
+         return true;
+      }
+
+      internal function deleteCustom(param1:String):void
+      {
+         var kept:Array = [];
+         var i:int = 0;
+         while(i < this.customNames.length)
+         {
+            if(String(this.customNames[i]) != param1) { kept.push(this.customNames[i]); }
+            i++;
+         }
+         this.customNames = kept;
+         if(this.horizonCat == param1) { this.horizonCat = ""; }
+         this.saveCategories();
+         this.rebuild();
+         this.invalidate();
       }
 
       // Purpose: take the category-grid labels off the card before a wipe.
@@ -3881,10 +4100,13 @@ package
          k.button(this,param1 - param2 - allW,y + (headH - k.u(28)) / 2,"Close","accentOutline","grid",null,k.u(28));
          var tiles:Array = this.gridTiles();
          var count:TextField = this.gridCount;
-         k.put(count,this.discover != null ? this.scanLine() : (this.scanGaveUp ? "Scanning parts... reopen the ship builder to see every category" : (this.catTotal > 0 ? this.catTotal : tiles.length) + " categories"));
+         k.put(count,this.naming.length > 0 ? (this.naming == "rename" ? "Rename: " : "Name: ") + this.nameText : (this.discover != null ? this.scanLine() : (this.scanGaveUp ? "Scanning parts... reopen the ship builder to see every category" : (this.catTotal > 0 ? this.catTotal : tiles.length) + " categories")));
          k.fit(count);
          count.x = param1 - param2 - allW - 10 - count.width;
          count.y = y + (headH - count.height) / 2;
+         var newW:Number = k.buttonWidth("New category");
+         var newX:Number = param2 + title.width + 8;
+         if(newX + newW < count.x - 6) { k.button(this,newX,y + (headH - k.u(28)) / 2,"New category","outline","newcat",null,k.u(28)); }
          y += headH + 10;
          var tileH:Number = k.u(GRID_TILE_H);
          var tileW:Number = (param1 - param2 * 2 - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS;

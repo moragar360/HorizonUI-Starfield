@@ -2066,7 +2066,7 @@ static void CheckMovie(const fs::path& root)
 		Expect(InOrder(readOnly, {"if(param1)", "else", "this.rebuild();", "this.refeed();", "this.ensureVisible(this.selId);", "this.invalidate();"}),
 			"leaving Flight Check rebuilds the grouped rows and feeds the hidden list again");
 		Expect(Has(FunctionBody(browser, "paint", "internal"), "if(!this.readOnly) { y = this.paintStrip(w,pad,y); }") &&
-				Has(FunctionBody(browser, "paintStripTop"), "if(!this.upgrade && live) { this.hit(titleX,y,title.width + 6,k.u(32),\"grid\"); }") &&
+				Has(FunctionBody(browser, "paintStripTop"), "if(!this.upgrade && live) { this.hit(titleX,y,title.width + 6,k.u(32),\"scope\"); }") &&
 				Has(FunctionBody(browser, "findBox"), "if(live) { this.hit(param1,param2,param3,param4,\"find\"); }"),
 			"the read-only list offers no pills, sort, columns, category steps or Find");
 	}
@@ -3519,6 +3519,20 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(browser, "scanLine", "internal"), "Opening ") &&
 			Has(FunctionBody(browser, "goCategory"), "this.changeCategory(offset > 0 ? 1 : -1);"),
 		"a category jump covers the carousel and still steps one tab at a time");
+	Expect(Has(FunctionBody(browser, "rebuild"), "this.findShown.length > 0 && this.findAll && this.catalog != null") &&
+			Has(FunctionBody(browser, "onAct", "override internal"), "case \"scope\":") &&
+			Has(FunctionBody(browser, "onAct", "override internal"), "this.findAll = false;") &&
+			Has(FunctionBody(browser, "onAct", "override internal"), "this.findAll = true;") &&
+			Has(FunctionBody(browser, "paintStripTop"), "\"scope\"") &&
+			Has(FunctionBody(browser, "findMissText", "internal"), "this.findAll && this.catalog"),
+		"Find searches every category or only the open one, and the choice is shown");
+	Expect(Has(FunctionBody(browser, "gridTiles", "internal"), "\"custom\":true") &&
+			Has(FunctionBody(browser, "addCustom", "internal"), "this.saveCategories();") &&
+			Has(FunctionBody(browser, "askDeleteCategory"), "HsbDialog.confirm(") &&
+			Has(FunctionBody(browser, "onAct", "override internal"), "case \"newcat\":") &&
+			Has(ReadFile(root / "actionscript" / "HsbSettings.as"), "kind:\"newcat\"") &&
+			!Has(FunctionBody(browser, "saveCategories"), "makers.json"),
+		"a custom category is stored in the user file and shown as a Horizon grouping");
 	const auto jobA = plugin.find("JOBTICK-BEGIN");
 	const auto jobB = plugin.find("JOBTICK-END");
 	Expect(jobA != std::string::npos && jobB != std::string::npos && Has(plugin.substr(jobA, jobB - jobA), "FlushCats()"),

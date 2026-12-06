@@ -97,6 +97,7 @@ package
             {p:"list",k:"density",n:"DENSITY",d:"Compact or Detailed rows in the parts list.",more:"Compact or Detailed rows in the parts list.",kind:"drop"},
             {p:"list",k:"bymaker",n:"GROUP BY",d:"Type, then maker. Also Maker, Type, or Off.",more:"Type, then maker. Also Maker, Type, or Off.",kind:"drop"},
             {p:"list",k:"assign",n:"ASSIGN PARTS ON THIS TAB",d:"Name the maker for parts on the open tab.",more:"Name the maker for parts on the open tab.",kind:"assign"},
+            {p:"list",k:"newcat",n:"NEW CATEGORY",d:"A Horizon grouping. It does not change the game's tabs.",more:"A Horizon grouping. It does not change the game's tabs.",kind:"newcat"},
             {p:"columns",k:"columns",n:"PER-TAB SETS ARE EDITED IN THE BUILDER.",d:"The open category's columns are listed in the builder.",more:"Column sets are edited in the builder, one category at a time.",kind:"text"},
             {p:"keys",k:"keyhide",n:"HIDE ALL",d:"Folds every panel to its tab.",more:"Folds every panel to its tab.",kind:"key"},
             {p:"keys",k:"keyfind",n:"FIND",d:"Opens Find in the parts browser.",more:"Opens Find in the parts browser.",kind:"key"},
@@ -433,6 +434,11 @@ package
 
       private function rowDesc(param1:Object):String
       {
+         if(String(param1.k) == "newcat")
+         {
+            if(this.editing == "newcat") { return this.editText.length > 0 ? this.editText : "Type a name, then Enter"; }
+            return this.hsb.browser != null ? this.hsb.browser.customLabel() : "None yet";
+         }
          if(String(param1.k) == "sources") { return "Makers: part cards, then part names. Sizes: part names."; }
          if(String(param1.k) == "about") { return "Version " + HorizonShipBuilder.VERSION; }
          return String(param1.d);
@@ -455,6 +461,12 @@ package
          else if(kind == "slider") { this.paintSlider(param2 + 16,param4,cy); }
          else if(kind == "step" || kind == "drop") { this.paintDrop(param4,cy,this.valueText(key),key); }
          else if(kind == "key") { this.paintKey(param4,cy,key); }
+         else if(kind == "newcat")
+         {
+            word = this.editing == "newcat" ? "TYPE" : "NEW";
+            bw = this.kit.buttonWidth(word,52);
+            this.kit.button(this,param4 - bw,cy - 11,word,"outline","newcat");
+         }
          else if(kind == "assign" || kind == "reset")
          {
             var word:String = kind == "assign" ? "OPEN" : "RESET";
@@ -1051,6 +1063,12 @@ package
             this.hsb.beginText(this);
          }
          else if(kind == "assign") { HsbBulk.open(this.kit,this.hsb); }
+         else if(kind == "newcat")
+         {
+            this.editing = "newcat";
+            this.editText = "";
+            this.hsb.beginText(this);
+         }
          else if(kind == "reset") { this.askReset(); }
       }
 
@@ -1329,6 +1347,15 @@ package
             this.paint();
             return;
          }
+         if(this.editing == "newcat")
+         {
+            if(this.editText.length >= 24) { return; }
+            var catCh:String = String.fromCharCode(param1);
+            if(catCh == "\t") { return; }
+            this.editText += catCh;
+            this.paint();
+            return;
+         }
          var c:String = String.fromCharCode(param1).toUpperCase();
          if(this.editing == "hex")
          {
@@ -1365,6 +1392,18 @@ package
             if(param1 == "cancel")
             {
                this.stopEditing();
+               this.paint();
+               return true;
+            }
+            if(this.editing == "newcat")
+            {
+               if(param1 == "bksp") { this.editText = this.editText.substring(0,Math.max(0,this.editText.length - 1)); }
+               else if(param1 == "ok")
+               {
+                  var typed:String = this.editText;
+                  this.stopEditing();
+                  if(this.hsb.browser != null) { this.hsb.browser.addCustom(typed); }
+               }
                this.paint();
                return true;
             }
@@ -1470,6 +1509,11 @@ package
             case "assignparts":
                HsbBulk.open(this.kit,h);
                return;
+            case "newcat":
+               this.editing = "newcat";
+               this.editText = "";
+               h.beginText(this);
+               break;
             case "reset":
                this.askReset();
                return;
