@@ -140,6 +140,8 @@ package
       internal var coreHex:String = "";
       internal var opacity:Number = 1;
       internal var margin:int = 34;
+      // 0 uses the built-in parts-browser width. A saved width is in card pixels.
+      internal var browserWidth:int = 0;
       internal var uiScale:Number = 1;
       internal var density:String = "compact";
       // off, maker, type, or both. Saved as Layout/GroupByMaker. 0 and 1 still mean off and maker.
@@ -1812,6 +1814,7 @@ package
                else { this.clearFontProbe(); }
                break;
             case "margin": this.margin = clampInt(int(v),0,200); break;
+            case "browserw": this.browserWidth = int(v) == 0 ? 0 : clampInt(int(v),420,1400); break;
             case "conflict": if(v == "1") { this.conflict = true; } break;
             case "starfiles": this.starFiles = v == "1"; break;
             case "keys": if(v == "0") { this.keyArrange = "0"; } break;
@@ -3768,6 +3771,20 @@ package
             }
             i++;
          }
+      }
+
+      // Purpose: tell a live drag that Settings still owns the ini write.
+      // Inputs: none. Outputs: true while the settings window is open.
+      // Dependencies: the popup list. Author: Moragar. Last modified: 2026-12-06.
+      internal function settingsHeld():Boolean
+      {
+         var i:int = 0;
+         while(i < this.pops.length)
+         {
+            if(this.pops[i] is HsbSettings) { return true; }
+            i++;
+         }
+         return false;
       }
 
       internal function openSettings():void

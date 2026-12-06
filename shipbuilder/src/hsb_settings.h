@@ -19,6 +19,8 @@
 namespace hsb {
 
 inline constexpr int kMarginMax = 120;
+inline constexpr int kBrowserWidthMin = 420;
+inline constexpr int kBrowserWidthMax = 1400;
 inline constexpr int kOpacityMinHundredths = 40;
 inline constexpr int kScaleMinHundredths = 80;
 inline constexpr int kScaleMaxHundredths = 130;
@@ -218,6 +220,16 @@ inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std
 			out.key = "GroupByMaker";
 			out.value = std::move(mode);
 			out.isDefault = out.value == "both";
+			return true;
+		}
+		if (EqualsFold(key, "BrowserWidth")) {
+			// 0 means the built-in width. A dragged width is kept. The movie
+			// also clamps it to the screen when it paints.
+			n = ParseInt(value, ok);
+			if (!ok || (n != 0 && (n < kBrowserWidthMin || n > kBrowserWidthMax))) return false;
+			out.key = "BrowserWidth";
+			out.value = std::to_string(n);
+			out.isDefault = n == 0;
 			return true;
 		}
 		if (EqualsFold(key, "RememberLayout")) {

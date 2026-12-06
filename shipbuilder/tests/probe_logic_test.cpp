@@ -1306,6 +1306,7 @@ static void CheckMovie(const fs::path& root)
 				else if (key == "AccentHex") sample = "A1B2C3";
 				else if (key == "CardOpacity") sample = "0.85";
 				else if (key == "ScreenMargin") sample = "40";
+				else if (key == "BrowserWidth") sample = "640";
 				else if (key == "UiScale") sample = "1.10";
 				else if (key == "Density") sample = "detailed";
 				else if (key == "HideAll" || key == "Find") sample = "J";
@@ -1349,7 +1350,7 @@ static void CheckMovie(const fs::path& root)
 				++pairs;
 			}
 		}
-		Expect(pairs == 11, "Settings reset covers every fixed setting");
+		Expect(pairs == 12, "Settings reset covers every fixed setting");
 	}
 	Expect(Has(hub, "private static const FILE_QUEUE_MAX:int = 64;"), "the movie's file queue matches the plugin's cap");
 	Expect(Has(FunctionBody(hub, "applyKey"), "case \"keyhide\": this.keyHide = v; break;") && Has(FunctionBody(hub, "applyKey"), "case \"starfiles\":") &&
@@ -3561,6 +3562,15 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(browser, "columnLabel", "internal"), "\"category\":\"Category\"") &&
 			Has(FunctionBody(browser, "cellValue", "internal"), "param2 == \"category\""),
 		"Category is a column and a pill rule");
+	hsb::Setting widthDefault;
+	Expect(hsb::CheckSetting("Layout", "BrowserWidth", "0", widthDefault) && widthDefault.isDefault, "a default parts width is not stored");
+	hsb::Setting wide;
+	Expect(hsb::CheckSetting("Layout", "BrowserWidth", "640", wide) && !wide.isDefault && wide.value == "640", "a parts width in range is kept");
+	Expect(!hsb::CheckSetting("Layout", "BrowserWidth", "10", wide) && !hsb::CheckSetting("Layout", "BrowserWidth", "2000", wide), "a parts width outside 420 to 1400 is refused");
+	Expect(Has(FunctionBody(browser, "clampWidth"), "if(w > maxW) { w = maxW; }") &&
+			Has(FunctionBody(browser, "onRelease", "override internal"), "\"BrowserWidth\"") &&
+			Has(FunctionBody(hub, "settingsHeld", "internal"), "is HsbSettings"),
+		"the parts browser width is dragged, remembered, and clamped to the screen");
 	const auto jobA = plugin.find("JOBTICK-BEGIN");
 	const auto jobB = plugin.find("JOBTICK-END");
 	Expect(jobA != std::string::npos && jobB != std::string::npos && Has(plugin.substr(jobA, jobB - jobA), "FlushCats()"),

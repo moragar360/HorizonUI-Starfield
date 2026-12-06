@@ -3306,6 +3306,7 @@ void BuildApply()
 	blob += "density=" + hsb::SettingOr(ini, "Layout", "Density", "compact") + "\n";
 	blob += "bymaker=" + hsb::SettingOr(ini, "Layout", "GroupByMaker", hsb::SettingOr(shipped, "Layout", "GroupByMaker", "both")) + "\n";
 	blob += "remember=" + hsb::SettingOr(ini, "Layout", "RememberLayout", "1") + "\n";
+	blob += "browserw=" + hsb::SettingOr(ini, "Layout", "BrowserWidth", "0") + "\n";
 	blob += "notice=" + hsb::SettingOr(ini, "Notices", "ShowConflictNotice", "1") + "\n";
 	blob += "keyhide=" + hsb::SettingOr(ini, "Keys", "HideAll", "H") + "\n";
 	blob += "keyfind=" + hsb::SettingOr(ini, "Keys", "Find", "/") + "\n";

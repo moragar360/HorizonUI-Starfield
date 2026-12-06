@@ -90,6 +90,7 @@ package
             {p:"place",k:"margin",n:"SCREEN MARGIN",d:"Space between the panels and the screen edge.",more:"Space between the panels and the screen edge.",kind:"step"},
             {p:"place",k:"scale",n:"UI SCALE",d:"Size of every builder panel. Default 1.0.",more:"Size of every builder panel. Default 1.0.",kind:"step"},
             {p:"place",k:"remember",n:"REMEMBER MY LAYOUT",d:"Keeps panel positions for the next visit.",more:"Keeps panel positions for the next visit.",kind:"toggle"},
+            {p:"place",k:"browserw",n:"PARTS WIDTH",d:"How wide the parts browser is. Drag its right edge, or set it here.",more:"How wide the parts browser is. Drag its right edge, or set it here.",kind:"step"},
             {p:"accent",k:"accent",n:"ACCENT",d:"Buttons, the open tab, and highlights.",more:"Buttons, the open tab, and highlights. The gold swatch is the default.",kind:"swatch"},
             {p:"accent",k:"follow",n:"FOLLOW HORIZON HUD ACCENT",d:"Uses the main mod's accent when that menu is loaded.",more:"Uses the main mod's accent when that menu is loaded.",kind:"toggle"},
             {p:"accent",k:"hex",n:"CUSTOM HEX",d:"Six digits. Enter applies it.",more:"Six digits. Enter applies it. Shown from the selected swatch.",kind:"hex"},
@@ -121,7 +122,7 @@ package
             start[id] = h.startOpen[id] != false;
             i++;
          }
-         return {"accent":h.accent,"hex":h.accentHex,"follow":h.follow,"opacity":h.opacity,"margin":h.margin,"scale":h.uiScale,"density":h.density,"bymaker":h.groupMode,"remember":h.rememberLayout,"notice":h.showConflict,"keyhide":h.keyHide,"keyfind":h.keyFind,"open":open,"start":start,"cols":this.copyFields(h.columnSets),"lay":this.copyFields(h.lay),"barDx":h.barDx,"barDy":h.barDy};
+         return {"accent":h.accent,"hex":h.accentHex,"follow":h.follow,"opacity":h.opacity,"margin":h.margin,"browserw":h.browserWidth,"scale":h.uiScale,"density":h.density,"bymaker":h.groupMode,"remember":h.rememberLayout,"notice":h.showConflict,"keyhide":h.keyHide,"keyfind":h.keyFind,"open":open,"start":start,"cols":this.copyFields(h.columnSets),"lay":this.copyFields(h.lay),"barDx":h.barDx,"barDy":h.barDy};
       }
 
       private function copyFields(param1:Object):Object
@@ -906,6 +907,7 @@ package
       {
          var h:HorizonShipBuilder = this.hsb;
          if(param1 == "margin") { return String(h.margin); }
+         if(param1 == "browserw") { return h.browserWidth > 0 ? String(h.browserWidth) : "Default"; }
          if(param1 == "scale") { return h.uiScale.toFixed(2).replace(/0$/,""); }
          if(param1 == "density") { return h.density == "detailed" ? "Detailed" : "Compact"; }
          if(param1 == "bymaker") { return h.groupCaption(); }
@@ -966,6 +968,12 @@ package
       {
          var h:HorizonShipBuilder = this.hsb;
          if(param1 == "margin") { h.margin = HorizonShipBuilder.clampInt(h.margin + param2 * MARGIN_STEP,0,MARGIN_MAX); }
+         else if(param1 == "browserw")
+         {
+            var cur:int = h.browserWidth > 0 ? h.browserWidth : 501;
+            h.browserWidth = HorizonShipBuilder.clampInt(cur + param2 * 20,420,1400);
+            if(h.browser != null) { h.browser.invalidate(); }
+         }
          else if(param1 == "scale")
          {
             var s:Number = Math.round((h.uiScale + param2 * STEP) * 100) / 100;
@@ -1084,6 +1092,7 @@ package
          if(b.follow != h.follow || int(b.accent) != h.accent) { h.setSetting("Style","AccentColor",h.follow ? "-1" : String(h.accent)); }
          if(Number(b.opacity) != h.opacity) { h.setSetting("Style","CardOpacity",h.opacity.toFixed(2)); }
          if(int(b.margin) != h.margin) { h.setSetting("Layout","ScreenMargin",String(h.margin)); }
+         if(int(b.browserw) != h.browserWidth) { h.setSetting("Layout","BrowserWidth",h.browserWidth > 0 ? String(h.browserWidth) : "0"); }
          if(Number(b.scale) != h.uiScale) { h.setSetting("Layout","UiScale",h.uiScale.toFixed(2)); }
          if(String(b.density) != h.density) { h.setSetting("Layout","Density",h.density); }
          if(String(b.bymaker) != h.groupMode) { h.setSetting("Layout","GroupByMaker",h.groupMode); }
@@ -1136,6 +1145,7 @@ package
          h.follow = b.follow == true;
          h.opacity = Number(b.opacity);
          h.margin = int(b.margin);
+         h.browserWidth = int(b.browserw);
          h.uiScale = Number(b.scale);
          h.density = String(b.density);
          h.groupMode = String(b.bymaker);
@@ -1173,6 +1183,7 @@ package
          else if(param2 == "AccentHex") { h.accentHex = param3; }
          else if(param2 == "CardOpacity") { h.opacity = Number(param3); }
          else if(param2 == "ScreenMargin") { h.margin = int(param3); }
+         else if(param2 == "BrowserWidth") { h.browserWidth = int(param3); }
          else if(param2 == "UiScale")
          {
             h.uiScale = Number(param3);
@@ -1200,7 +1211,7 @@ package
       // The pairs are the whitelist defaults; applyDefault only changes memory.
       private function resetAll():void
       {
-         var pairs:Array = [["Style","AccentColor","9"],["Style","AccentHex",""],["Style","CardOpacity","1.00"],["Layout","ScreenMargin","34"],["Layout","UiScale","1.00"],["Layout","Density","compact"],["Layout","GroupByMaker","both"],["Layout","RememberLayout","1"],["Notices","ShowConflictNotice","1"],["Keys","HideAll","H"],["Keys","Find","/"]];
+         var pairs:Array = [["Style","AccentColor","9"],["Style","AccentHex",""],["Style","CardOpacity","1.00"],["Layout","ScreenMargin","34"],["Layout","BrowserWidth","0"],["Layout","UiScale","1.00"],["Layout","Density","compact"],["Layout","GroupByMaker","both"],["Layout","RememberLayout","1"],["Notices","ShowConflictNotice","1"],["Keys","HideAll","H"],["Keys","Find","/"]];
          var h:HorizonShipBuilder = this.hsb;
          var p:int = 0;
          while(p < pairs.length)
