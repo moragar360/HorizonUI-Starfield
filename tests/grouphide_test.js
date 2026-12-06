@@ -68,7 +68,7 @@ function bindAll(h, src, names, thisFix) {
 	}
 	// The hide walk asks these by name. Random trees never hit a game-owned panel; the functions still have to exist.
 	if (src.indexOf("function hz38GameOwns(") >= 0 && (names.indexOf("hzT19HideA") >= 0 || names.indexOf("hzT19HidePromptTree") >= 0)) {
-		for (const extra of ["hz38GameOwns", "hz38SnapGame", "hz38NameRow"]) {
+		for (const extra of ["hz38GameOwns", "hz38SnapGame", "hz38NameRow", "hz38PromptShell"]) {
 			if (names.indexOf(extra) >= 0 || h[extra]) continue;
 			const f = fnText(src, extra);
 			let js = toJs(f.body);
@@ -537,7 +537,12 @@ function kidsState(h) { return h.blg.kids.map((k) => k.name + ":" + k.visible + 
 // ---- 3. H1: hzTgHidden alpha index ----
 if (base) {
 	const FN = ["hzT19HideA", "hzTgHide", "hzTgRestore", "hzT19ShowReticle"];
-	function mkH(src) { const h = Object.assign({}, common, { hzTgHidden: [], hzTgHidA: [] }); return bindAll(h, src, FN); }
+	function mkH(src) {
+		const h = Object.assign({}, common, { hzTgHidden: [], hzTgHidA: [] });
+		const names = FN.slice();
+		if (src.indexOf("function hz38NameRow(") >= 0) names.push("hz38NameRow", "hz38PromptShell", "hz38SnapGame", "hzTgSnap");
+		return bindAll(h, src, names);
+	}
 	const r = rng(11);
 	let bad = "";
 	for (let t = 0; t < 200 && !bad; t++) {

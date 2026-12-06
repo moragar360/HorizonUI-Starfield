@@ -135,6 +135,7 @@ function host(src, W, isNew) {
 	if (src.indexOf("function hzTgRingShow(") >= 0) bind(h, src, "hzTgRingShow");
 	if (src.indexOf("function hzTgSnap(") >= 0) bind(h, src, "hzTgSnap");
 	if (src.indexOf("function hz38GameOwns(") >= 0) { bind(h, src, "hz38GameOwns"); bind(h, src, "hz38SnapGame"); bind(h, src, "hz38NameRow"); }
+	if (src.indexOf("function hz38PromptShell(") >= 0) bind(h, src, "hz38PromptShell");
 	if (isNew) for (const f of NEW_FN) bind(h, src, f);
 	const walk = h.hzT19HidePromptTree;
 	h.hzT19HidePromptTree = function(box, b) { if (box === W.hd) h.walks++; return walk(box, b); };   // one count per hz38HideVanilla walk (the holder pass)

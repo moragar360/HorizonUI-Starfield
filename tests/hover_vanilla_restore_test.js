@@ -71,14 +71,15 @@ function toJs(src, name) {
 
 {
 	const snap = fnText(SRC, "hzTgSnap").body;
-	expect(/hzTgOrigD\.indexOf\(d\)/.test(snap) && /if\(hideA\)/.test(snap) && /vis = true/.test(snap) && /\.push\(\{"d":d,"v":vis,"a":a,"sx":sx,"sy":sy\}\)/.test(snap),
-		"hzTgSnap records alpha, visible, and scale once per clip; HideA of mid-AnimIn art stores shown alpha 1 and visible true");
+	expect(/hzTgOrigD\.indexOf\(d\)/.test(snap) && !/vis = true/.test(snap) && /\.push\(\{"d":d,"v":vis,"a":a,"sx":sx,"sy":sy\}\)/.test(snap),
+		"hzTgSnap records the game's alpha, visible, and scale once per clip and does not pin a shown state");
 	expect(/hideA:Boolean = false/.test(fnText(SRC, "hzTgSnap").params), "hzTgSnap hideA defaults false so KeepHold / Hide keep the real visible flag");
 	expect(!/ENTER_FRAME|getTimer|addEventListener/.test(snap), "hzTgSnap adds no per-frame work");
 	const hideA = fnText(SRC, "hzT19HideA").body;
 	expect(hideA.indexOf("this.hzTgSnap(d, true)") >= 0 && hideA.indexOf("this.hzTgSnap(d, true)") < hideA.indexOf("d.alpha = 0"), "HideA snapshots the name row before it writes alpha");
-	expect(/\(nameRow \|\| shell\) && d\.alpha < 0\.05\) \? 1 : d\.alpha/.test(hideA), "the name row and the activation holder store 1 when they were already at 0; every other clip stores the game's alpha");
-	expect(/hz38NameRow/.test(hideA) && /hz38PromptShell/.test(hideA) && /d\.name == "Header_mc"/.test(fnText(SRC, "hz38NameRow").body) && /d\.name == "RolloverActivationHolder_mc"/.test(fnText(SRC, "hz38PromptShell").body), "the forced shown snapshot is Header_mc and the activation holder");
+	expect(!/\(nameRow \|\| shell\) && d\.alpha < 0\.05\) \? 1 : d\.alpha/.test(hideA), "HideA does not upgrade a roll-on alpha of 0 into a stored shown alpha");
+	expect(/hz38PromptShell\(dd\) \|\| this\.hz38NameRow\(dd\)/.test(fnText(SRC, "hzTgRestore").body) && /dd\.visible && dd\.alpha < 0\.05/.test(fnText(SRC, "hzTgRestore").body) && !/dd\.visible = true/.test(fnText(SRC, "hzTgRestore").body.match(/hz38PromptShell[\s\S]*?continue/)[0]), "restore does not write visible on the name row or the activation holder");
+	expect(/hz38NameRow/.test(hideA) && /hz38PromptShell/.test(hideA) && /d\.name == "Header_mc"/.test(fnText(SRC, "hz38NameRow").body) && /d\.name == "RolloverActivationHolder_mc"/.test(fnText(SRC, "hz38PromptShell").body), "the timeline-owned clips are Header_mc and the activation holder");
 	const hide = fnText(SRC, "hzTgHide").body;
 	expect(hide.indexOf("this.hzTgSnap(d)") >= 0 && hide.indexOf("this.hzTgSnap(d)") < hide.indexOf("d.visible = false"), "Hide snapshots before it writes visible");
 	const kh = fnText(SRC, "hzT19KeepHold").body;
@@ -191,10 +192,10 @@ function makeHost() {
 	const origGlyph = h.hzTgOrig.filter((o) => o.d === glyph)[0];
 	const origName = h.hzTgOrig.filter((o) => o.d === nameRow)[0];
 	expect(origHeader && origHeader.a === 0 && origGlyph && origGlyph.a === 0, "a faded plate and a faded glyph keep the game's alpha 0");
-	expect(origName && origName.a === 1 && origName.v === true, "Header_mc during rollOn (still at 0) stores 1, the shown name");
+	expect(origName && origName.a === 0 && origName.v === true, "Header_mc during rollOn stores the game's alpha 0, not a pinned shown alpha");
 	h.hz38GiveBackVanilla();
 	expect(header.alpha === 0 && glyph.alpha === 0, "the plate and the glyph stay faded, the way vanilla left them");
-	expect(nameRow.alpha === 1 && nameRow.visible === true, "the name row comes back (not left at the captured rollOn 0)");
+	expect(nameRow.alpha === 1 && nameRow.visible === true, "a name row Horizon zeroed while the game still has it showing comes back at full alpha");
 	expect(unused.visible === false, "unused key box stays hidden");
 }
 
@@ -252,13 +253,13 @@ function makeHost() {
 	const origGlyph = h.hzTgOrig.filter((o) => o.d === glyph)[0];
 	const origName = h.hzTgOrig.filter((o) => o.d === nameRow)[0];
 	expect(origHeader && origHeader.v === false && origGlyph && origGlyph.v === false, "a hidden plate and a hidden glyph keep visible false");
-	expect(origName && origName.v === true && origName.a === 1, "HideA during AnimIn stores the name row visible");
+	expect(origName && origName.v === false && origName.a === 0, "HideA during AnimIn stores the name row hidden when the game has not shown it");
 	h.hzShowTarget = false;
 	h.HorizonTarget_mc.visible = false;
 	h.hzTg19.visible = false;
 	h.hzT19Off();
 	expect(header.visible === false && glyph.visible === false, "the plate and the extra glyph stay hidden");
-	expect(nameRow.visible === true && nameRow.alpha === 1, "Hover-off restores the vanilla name, not only the ObjectRing circle/leader");
+	expect(nameRow.visible === false, "Hover-off does not pin a name row the game had already hidden");
 }
 
 {
@@ -464,7 +465,7 @@ function stockHost(parts) {
 	const origHolder = h.hzTgOrig.filter((o) => o.d === holder)[0];
 	const origBar = h.hzTgOrig.filter((o) => o.d === bar)[0];
 	const origEmpty = h.hzTgOrig.filter((o) => o.d === empty)[0];
-	expect(origHolder && origHolder.a === 1 && origHolder.v === true, "the activation holder snapshotted at roll-on 0 stores shown");
+	expect(origHolder && origHolder.a === 0 && origHolder.v === true, "the activation holder stores the roll-on alpha the game had");
 	expect(origBar && origBar.a === 0, "the white name bar keeps the game's alpha 0");
 	expect(origEmpty && origEmpty.v === false, "the unused box stays hidden in the snapshot");
 	h.hz38GiveBackVanilla();
@@ -487,9 +488,14 @@ function stockHost(parts) {
 	h.hzTgSnap(holder);
 	holder.alpha = 1;
 	const orig = h.hzTgOrig.filter((o) => o.d === holder)[0];
-	expect(orig && orig.a === 1 && orig.v === true, "KeepHold's snapshot of the holder stores shown even when roll-on alpha is still 0");
+	expect(orig && orig.a === 0 && orig.v === true, "a direct snap of the holder stores the roll-on alpha, not a pinned 1");
 	h.hz38GiveBackVanilla();
-	expect(holder.alpha === 1 && holder.visible === true, "giving the prompt back does not restore the holder's roll-on 0");
+	expect(holder.alpha === 1 && holder.visible === true, "giving the prompt back does not write the holder's roll-on 0 over an alpha the game already raised");
+	holder.visible = false;
+	holder.alpha = 0.2;
+	h.hzTgSnap(holder);
+	h.hz38GiveBackVanilla();
+	expect(holder.visible === false && holder.alpha === 0.2, "after roll-off, restore does not pin the holder visible or repaint its fade");
 }
 
 console.log("hover vanilla restore: " + passed + " ok, " + (failed ? failed + " FAILED" : "all passed"));
