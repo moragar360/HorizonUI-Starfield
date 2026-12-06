@@ -1,0 +1,3806 @@
+package
+{
+   import flash.display.DisplayObjectContainer;
+   import flash.display.Graphics;
+   import flash.display.Sprite;
+   import flash.text.TextField;
+
+   // Purpose: the Parts Browser from gold mockups 1, 4, 5, 8, 11, 12, 13 and 14: category tabs
+   //    and the category grid, find, pills, sort, columns, group by maker or type, density, collapse.
+   // Inputs: PartEntries / UpgradeEntries rows (name, iStat1 named by sStatName1, iVariants,
+   //    bDisabled, uFormID); ModuleInfo for the previewed part (value, mass, class and card
+   //    stats, cached per part); pointer and keys routed by HorizonShipBuilder.
+   // Outputs: the game's own list is re-fed in Horizon's filtered and sorted order, so arrow
+   //    keys, the controller and Enter move and place exactly what is shown. Hover previews a
+   //    part through the list's selection (vanilla's ShipEditor_PreviewShipPart path); a click
+   //    places it through ModulePalette.onListEntrySelected (ShipEditor_SelectedShipPart).
+   // Dependencies: the vanilla ModulePalette_mc and its BSScrollingContainer ModuleEntries_mc;
+   //    HsbPillModel; HsbKit.
+   // Backend limits shown in the interface: size comes from part names; value, mass,
+   //    class and card stats are known only after a part was previewed. The maker list
+   //    that ships with the mod wins, then a manufacturer keyword from the plugin.
+   //    That list also carries the part type and, for a hab or a weapon, the subtype.
+   //    The part list does not carry the selected card's logo id, so a row with neither
+   //    uses the same leading brand as the Selected Module line under the name. A
+   //    bracketed category comes before that brand. A module with none of those is Unsorted.
+   //    Grouping by maker, by type, or by maker then type runs when the list rebuilds.
+   //    "on ship" and "hidden by level" have no game data.
+   // Author: Moragar. Last modified: 2026-12-05.
+   public class HsbBrowser extends HsbBox
+   {
+      // Leading brand on the part name, used only after the keyword read and a bracketed
+      // tab are both empty. The display names match the logo map. This is not a table
+      // from a model name to a maker.
+      private static const KNOWN_MAKERS:Array = [["Nova Galactic","Nova Galactic"],["Taiyo Astroneering","Taiyo Astroneering"],["Taiyo","Taiyo Astroneering"],["Stroud-Eklund","Stroud-Eklund"],["Stroud","Stroud-Eklund"],["HopeTech","HopeTech"],["Deimos","Deimos"],["Ballistic Solutions","Ballistic Solutions"],["Amun Dunn","Amun Dunn"],["Slayton Aerospace","Slayton Aerospace"],["White Dwarf","White Dwarf"],["Protectorate Systems","Protectorate Systems"],["Light Scythe","Light Scythe"]];
+      private static const DWELL_FRAMES:int = 5;
+      // Mockup 1: the controls sit 16 in from the card edge, the list rows only 10.
+      private static const LIST_PAD:Number = 10;
+      // Space between the name area and the first column, and between two columns.
+      private static const COL_GAP:Number = 10;
+      // Maker rows are taller than part rows in the compact list (41 against 37 in mockup 1).
+      private static const GROUP_EXTRA:Number = 4;
+      // Gap under the title row (mockup 1).
+      private static const TITLE_ROW_GAP:Number = 14;
+      // v7 category carousel (the approved slim design): three tiles half the mockup's height,
+      // icon left of the label, then the row with Q / T, the page dots, "Category X of N" and
+      // the grid button.
+      internal static const TILE_H:Number = 30;
+      internal static const TILE_GAP:Number = 8;
+      internal static const CAROUSEL_GAP:Number = 6;
+      internal static const NAV_H:Number = 20;
+      internal static const NAV_GAP:Number = 8;
+      internal static const MAX_DOTS:int = 20;
+      // The design's teal for the active category (a fill at low alpha and a fine edge).
+      internal static const CAT_TEAL:uint = 0x4FD1BE;
+      internal static const TEAL_FILL_ALPHA:Number = 0.14;
+      // ALL CATEGORIES overlay: four small tiles to a row. Every category is its own
+      // tile, in list order. The rows scroll; they are not collapsed or cut off.
+      internal static const GRID_HEAD_H:Number = 26;
+      internal static const GRID_TILE_H:Number = 48;
+      internal static const GRID_GAP:Number = 6;
+      internal static const GRID_COLS:int = 4;
+      internal static const GRID_MAX:int = 16;
+      internal static const CAT_CAP:int = 512;
+      private static const PILL_ON:int = 0;
+      private static const PILL_OFF:int = 1;
+      private static const PILL_BUTTON:int = 2;
+
+      private var hsb:HorizonShipBuilder;
+      internal var collapsed:Boolean = false;
+      internal var readOnly:Boolean = false;
+      private var data:Object;
+      private var rows:Array;
+      private var tabName:String = "";
+      private var tabId:String = "Tab";
+      private var statName:String = "";
+      private var statId:String = "stat1";
+      private var upgrade:Boolean = false;
+      private var catIndex:int = -1;
+      private var catTotal:int = -1;
+      private var inParts:Boolean = false;
+      private var makerByForm:Object = {};
+      private var typeByForm:Object = {};
+      private var subByForm:Object = {};
+      private var catByForm:Object = {};
+      private var seen:Object;
+      private var statLabels:Object;
+      // Stat ids the game marks bPercentage: cached and compared in percent, shown with "%".
+      private var statPct:Object;
+      private var previewId:String = "";
+      private var selId:String = "";
+      private var nativeSel:String = "";
+      private var flat:Array;
+      private var shownRows:Array;
+      private var leaves:Array;
+      private var scroll:int = 0;
+      private var open:Object;
+      private var grid:Boolean = false;
+      private var findText:String = "";
+      private var findOn:Boolean = false;
+      // The text the list was filtered for. Keystrokes update findText at once and
+      // this a few frames later, so a search does not rebuild on every character.
+      private var findShown:String = "";
+      private var findWait:int = 0;
+      // Name, game tab and maker from the maker list. Asked once per visit.
+      private var catalog:Array = null;
+      private var jumpTab:String = "";
+      private var jumpName:String = "";
+      private var jumpFrom:String = "";
+      private var jumpSeen:String = "";
+      private var jumpTries:int = 0;
+      private var jumpDir:int = 1;
+      private var landName:String = "";
+      private var colsPop:HsbColumns;
+      private var sortCol:String = "";
+      private var sortDesc:Boolean = false;
+      private var makerChip:String = "";
+      private var dirty:Boolean = true;
+      private var fedSig:String = "";
+      private var fedCount:int = -1;
+      private var fedHead:Number = 0;
+      private var fedTail:Number = 0;
+      private var nativeSelNum:Number = 0;
+      private var fedEmpty:Boolean = false;
+      private var hoverId:String = "";
+      private var hoverAt:int = 0;
+      private var listTop:Number = 0;
+      private var listH:Number = 0;
+      private var pitch:Number = 37;
+      private var unchecked:int = 0;
+      private var discover:Object;
+      // The category a jump is heading for; -1 when no jump is under way.
+      private var pending:int = -1;
+      private var gridFocus:int = -1;
+      // How many category rows fit in the card. Set while the grid is painted.
+      private var gridVis:int = 4;
+      private var pendingFrom:int = -1;
+      // Category-grid labels, created once and reused. The holder is taken off the
+      // card before a wipe so the wipe does not throw the fields away.
+      private var gridHold:Sprite = null;
+      private var gridPool:Array = null;
+      private var gridTitle:TextField = null;
+      private var gridCount:TextField = null;
+      private var gridHint:TextField = null;
+      private var lastPaint:int = -1;
+      private var columnPreview:Array = null;
+      private var makerRest:Array = [];
+      // Menu category names, in the order PartEntries first reported them.
+      // Each ring keeps its own next link. A filtered ring and the full ring share
+      // names, and a name is not what was walked. The keyword list is not this set.
+      private var menuNames:Array = [];
+      private var menuByName:Object = {};
+      private var menuRings:Array = [];
+      private var liveRing:Object = null;
+
+      public function HsbBrowser(param1:HsbKit, param2:HorizonShipBuilder)
+      {
+         super(param1,"HsbBrowser");
+         this.hsb = param2;
+         this.rows = [];
+         this.menuNames = [];
+         this.menuByName = {};
+         this.menuRings = [];
+         this.liveRing = null;
+         this.makerByForm = {};
+         this.typeByForm = {};
+         this.subByForm = {};
+         this.catByForm = {};
+         this.seen = {};
+         this.statLabels = {};
+         this.statPct = {};
+         this.flat = [];
+         this.shownRows = [];
+         this.leaves = [];
+         this.open = {};
+         this.boxW = param1.lrg ? 560 : 501;
+         this.boxH = 846;
+      }
+
+      internal function invalidate():void
+      {
+         this.dirty = true;
+      }
+
+      // ---- data ----------------------------------------------------------------------------
+
+      // Purpose: name the rows whose form ids the once-per-open index did not already name.
+      // Inputs: this.rows, each with a decimal form id. Outputs: makerByForm entries
+      //    "id -> maker" for a map hit or a manufacturer keyword. An empty reply is
+      //    not stored. assignMakers then tries the tab bracket, the leading brand,
+      //    and only then Unsorted.
+      // Dependencies: the native hsbDll on the menu's BGSCodeObj. The document forwarder
+      //    is void, so this calls the native function and keeps its return. Every part
+      //    list asks, including a later tab and a list that grew. A nested form id, such
+      //    as a variant row carried inside the entry, is asked too. Not per frame, and a
+      //    click does not ask again. At most 512 new ids.
+      private function collectFormIds(param1:Object, param2:Array, param3:Object, param4:int):void
+      {
+         if(param1 == null || param4 > 2 || param2.length >= 512) { return; }
+         try
+         {
+            if(param1.uFormID != null)
+            {
+               var id:String = String(param1.uFormID);
+               if(id.length > 0 && param3[id] == null && (this.makerByForm[id] == null || this.typeByForm[id] == null || this.catByForm[id] == null))
+               {
+                  param3[id] = true;
+                  param2.push(id);
+               }
+            }
+            var key:String;
+            for(key in param1)
+            {
+               var child:* = param1[key];
+               if(child is Array)
+               {
+                  var i:int = 0;
+                  while(i < int(child.length) && param2.length < 512)
+                  {
+                     this.collectFormIds(child[i], param2, param3, param4 + 1);
+                     i++;
+                  }
+               }
+            }
+         }
+         catch(err:Error)
+         {
+         }
+      }
+
+      private function askMakers():void
+      {
+         if(this.rows == null || this.rows.length == 0) { return; }
+         if(this.makerByForm == null) { this.makerByForm = {}; }
+         if(this.typeByForm == null) { this.typeByForm = {}; }
+         if(this.subByForm == null) { this.subByForm = {}; }
+         if(this.catByForm == null) { this.catByForm = {}; }
+         var ask:Array = [];
+         var seen:Object = {};
+         var i:int = 0;
+         while(i < this.rows.length && ask.length < 512)
+         {
+            var id:String = String(this.rows[i].id);
+            if(id.length > 0 && seen[id] == null && (this.makerByForm[id] == null || this.typeByForm[id] == null || this.catByForm[id] == null))
+            {
+               seen[id] = true;
+               // The form id is the load-order-safe key. The cleaned name is the
+               // exact-name key, and only for this row. A nested id has no name of its own.
+               var clean:String = this.cleanText(String(this.rows[i].name));
+               clean = clean.split("\n").join(" ").split("\r").join(" ").split("\t").join(" ");
+               if(clean.length > 96) { clean = clean.substring(0, 96); }
+               ask.push(clean.length > 0 ? id + "\t" + clean : id);
+            }
+            this.collectFormIds(this.rows[i].raw, ask, seen, 0);
+            i++;
+         }
+         if(ask.length == 0) { return; }
+         var host:Object = this.hostObj();
+         var code:Object = null;
+         try { code = host != null ? host["BGSCodeObj"] : null; } catch(err:Error) { code = null; }
+         var fn:Function = code != null ? code["hsbDll"] as Function : null;
+         if(fn == null) { return; }
+         var back:* = null;
+         try { back = fn.call(code, "makers", ask.join("\n")); } catch(err:Error) { back = null; }
+         if(back == null) { return; }
+         var lines:Array = String(back).split("\n");
+         var n:int = 0;
+         while(n < lines.length)
+         {
+            var bits:Array = String(lines[n]).split("\t");
+            // An empty maker, or a line with no maker field, is a miss. It is not stored,
+            // so the bracket and the leading brand still get a turn.
+            if(bits.length >= 2 && String(bits[0]).length > 0 && String(bits[1]).length > 0)
+            {
+               this.makerByForm[String(bits[0])] = String(bits[1]);
+               this.typeByForm[String(bits[0])] = bits.length >= 3 ? String(bits[2]) : "";
+               this.subByForm[String(bits[0])] = bits.length >= 4 ? String(bits[3]) : "";
+               this.catByForm[String(bits[0])] = bits.length >= 5 ? String(bits[4]) : "";
+            }
+            n++;
+         }
+      }
+
+      internal function onParts(param1:Object):void
+      {
+         this.data = param1;
+         if(!Boolean(param1.bShowWidget))
+         {
+            this.previewId = "";
+            this.nativeSel = "";
+            this.nativeSelNum = 0;
+            this.invalidate();
+            return;
+         }
+         this.upgrade = Boolean(param1.bIsUpgradeMode);
+         this.inParts = true;
+         var raw:String = String(param1.sCategoryName);
+         var t:TextField = this.kit.text(13,0);
+         this.kit.put(t,raw);
+         this.tabName = t.text;
+         this.tabId = HsbPillModel.tabKey(raw);
+         this.kit.put(t,param1.sStatName1);
+         this.statName = t.text;
+         this.statId = HsbPillModel.columnId(String(param1.sStatName1)).toLowerCase();
+         if(this.statId.length == 0) { this.statId = "stat1"; }
+         var list:Array = param1.aPartList as Array;
+         var built:Array = [];
+         var i:int = 0;
+         while(list != null && i < list.length)
+         {
+            var e:Object = list[i];
+            if(e != null && e.uFormID != null)
+            {
+               var name:String = String(e.text);
+               // Search and pills match on the cleaned name. The list's raw text can be a $ key
+               // or carry markup. The maker list and the keyword read use the form id.
+               // A leading brand on this name is only the fallback when both are empty.
+               built.push({"id":String(e.uFormID),"name":name,"key":this.cleanText(name).toLowerCase(),"raw":e,"stat1":Number(e.iStat1),"variants":int(e.iVariants),"disabled":Boolean(e.bDisabled),"order":i});
+            }
+            i++;
+         }
+         this.rows = built;
+         this.askMakers();
+         this.tabMaker = makerFromCategory(this.tabName);
+         this.assignMakers();
+         if(!this.upgrade)
+         {
+            this.catIndex = int(param1.iCategoryIndex);
+            var lockedHere:int = 0;
+            var q:int = 0;
+            while(q < built.length) { if(Boolean(built[q].disabled)) { lockedHere++; } q++; }
+            // PartEntries is the category provider. It names the open tab and the two
+            // beside it. Those strings are the tiles. The recipe-keyword list is not.
+            this.learnMenu(this.tabName,built.length,this.menuTab(param1.sNextCategoryName),this.menuTab(param1.sPrevCategoryName),lockedHere);
+         }
+         this.applyColumnDefaults();
+         var start:int = int(param1.iStartingIndex);
+         var startRow:Object = list != null && start >= 0 && start < list.length ? list[start] : null;
+         this.previewId = startRow != null && startRow.uFormID != null ? String(startRow.uFormID) : "";
+         this.selId = this.previewId;
+         this.nativeSel = this.previewId;
+         this.nativeSelNum = Number(this.previewId);
+         this.fedSig = "";
+         this.fedCount = -1;
+         this.scroll = 0;
+         if(this.jumpName.length > 0)
+         {
+            var here:Boolean = false;
+            var want:String = this.cleanText(this.jumpName).toLowerCase();
+            var j:int = 0;
+            while(j < built.length)
+            {
+               if(String(built[j].key) == want) { here = true; break; }
+               j++;
+            }
+            if(here && (this.tabsMatch(this.tabName, this.jumpTab) || namesAgree(baseCategory(this.tabName), this.jumpTab)))
+            {
+               this.landName = this.jumpName;
+               this.findText = "";
+               this.findShown = "";
+               this.findWait = 0;
+               this.jumpTab = "";
+               this.jumpName = "";
+            }
+         }
+         this.rebuild();
+         this.refeed();
+         this.ensureVisible(this.selId);
+         this.selectLanded();
+         this.invalidate();
+         this.stepDiscovery();
+         this.stepPending();
+         this.inParts = false;
+      }
+
+      private function cleanText(param1:*):String
+      {
+         var t:TextField = this.kit.text(13,0);
+         this.kit.put(t,param1);
+         return t.text;
+      }
+
+      // ModuleInfo describes the part the game previews; cache its numbers for columns and pills.
+      // Purpose: cache the numbers the game's card shows (ModuleInfo) under the previewed row,
+      //    so the list can show and sort Value, Mass and stat columns for parts already seen.
+      // Rules: ModuleInfo also arrives for modules picked on the ship while the palette is closed,
+      //    and a late one can describe the previous preview, so it is kept only while the palette
+      //    and the card are shown and only when its name is the previewed row's name. A part
+      //    with no match keeps a dash rather than another part's numbers.
+      internal function learn(param1:Object):void
+      {
+         if(param1 == null) { return; }
+         // The card still supplies value, mass and stats. It does not choose a maker:
+         // the once-per-open scan already named every part, and a click must not regroup the list.
+         var id:String = this.previewId.length > 0 ? this.previewId : this.nativeSel;
+         var r:Object = id.length > 0 ? this.rowById(id) : null;
+         if(!Boolean(param1.bShowWidget) || this.data == null || !Boolean(this.data.bShowWidget) || r == null || this.cleanText(param1.sModuleName).toLowerCase() != this.cleanText(r.name).toLowerCase())
+         {
+            return;
+         }
+         var row:Object = this.seen[id];
+         if(row == null) { row = {}; this.seen[id] = row; }
+         row.stats = {};
+         row.value = param1.iModuleCost != null ? Number(param1.iModuleCost) : null;
+         row.mass = param1.iModuleMass != null ? Number(param1.iModuleMass) : null;
+         var stats:Array = param1.aStats as Array;
+         var i:int = 0;
+         while(stats != null && i < stats.length)
+         {
+            var s:Object = stats[i];
+            var raw:String = String(s.text);
+            if(raw == "$CLASS") { row.cls = String.fromCharCode(s.fValue); }
+            else
+            {
+               var sid:String = HsbPillModel.columnId(raw).toLowerCase();
+               if(sid.length > 0)
+               {
+                  var pct:Boolean = Boolean(s.bPercentage);
+                  row.stats[sid] = pct ? Number(s.fValue) * 100 : Number(s.fValue);
+                  if(pct) { this.statPct[sid] = true; }
+                  if(this.statLabels[sid] == null) { this.statLabels[sid] = this.cleanText(raw); }
+               }
+            }
+            i++;
+         }
+         this.fill(r);
+         this.rebuild();
+         this.invalidate();
+      }
+
+      // Logo ids are "ShipModuleManufacturer" plus a maker key, or a mod keyword that
+      // contains that text (DM_KYWD_ShipModuleManufacturerAntares). Scaleform does not
+      // turn $1 and $2 in a replace string into the captured letters, so capitals are
+      // split by walking the characters.
+      private static const LOGO_MARK:String = "ShipModuleManufacturer";
+      private static const LOGO_MAKERS:Object = {"AmunDunn":"Amun Dunn","Ballistic":"Ballistic Solutions","DeepCore":"Deep Core","Deimos":"Deimos","Dogstar":"Dogstar","Hopetech":"HopeTech","HorizonDefense":"Horizon Defense","LightScythe":"Light Scythe","Nautilus":"Nautilus","NovaGalactic":"Nova Galactic","Panoptes":"Panoptes","Protectorate":"Protectorate Systems","Reladyne":"Reladyne","Sextant":"Sextant","Shinigami":"Shinigami","Slayton":"Slayton Aerospace","StroudEklund":"Stroud-Eklund","Taiyo":"Taiyo Astroneering","Trident":"Trident","Xiang":"Xiang","Starborn":"Starborn"};
+
+      // Purpose: the maker's display name for a logo keyword id; "" when there is none.
+      // Inputs: an editor id such as "ShipModuleManufacturerDeimos" or
+      //    "DM_KYWD_ShipModuleManufacturerAntares". Outputs: the display name.
+      //    An unknown key is split at a lower-case letter followed by a capital.
+      internal static function makerFromLogo(param1:*):String
+      {
+         var id:String = param1 == null ? "" : String(param1);
+         var at:int = id.indexOf(LOGO_MARK);
+         if(at >= 0) { id = id.substring(at + LOGO_MARK.length); }
+         if(id.length == 0 || id == "None" || id == "Empty" || id == "undefined" || id == "null") { return ""; }
+         if(LOGO_MAKERS[id] != null) { return String(LOGO_MAKERS[id]); }
+         return splitCapitals(id);
+      }
+
+      // Purpose: put a space before each capital that follows a lower-case letter.
+      // Inputs: a maker key. Outputs: the spaced name. Does not use String.replace,
+      //    because a replacement of $1 and $2 is copied literally in this player.
+      internal static function splitCapitals(param1:String):String
+      {
+         var text:String = param1 == null ? "" : param1;
+         var out:String = "";
+         var i:int = 0;
+         while(i < text.length)
+         {
+            var ch:String = text.charAt(i);
+            if(i > 0 && ch >= "A" && ch <= "Z")
+            {
+               var prev:String = text.charAt(i - 1);
+               if(prev >= "a" && prev <= "z") { out += " "; }
+            }
+            out += ch;
+            i++;
+         }
+         return out;
+      }
+
+      // Categories that carry a maker in brackets, "Bays [DerreTech]", name it for every part
+      // in them (the naming used by the community category resource for modded makers).
+      internal static function makerFromCategory(param1:String):String
+      {
+         var s:String = param1 == null ? "" : param1;
+         var open:int = s.lastIndexOf("[");
+         var close:int = s.lastIndexOf("]");
+         if(open < 0 || close < open + 2 || close != s.length - 1) { return ""; }
+         var m:String = s.substring(open + 1,close);
+         return m.replace(/^\s+|\s+$/g,"");
+      }
+
+      // The base category of a name: "Weapons (Laser) [VTI]" is "Weapons".
+      internal static function baseCategory(param1:String):String
+      {
+         var s:String = param1 == null ? "" : param1;
+         var cut:int = s.length;
+         var p:int = s.indexOf(" (");
+         if(p > 0 && p < cut) { cut = p; }
+         var q:int = s.indexOf(" [");
+         if(q > 0 && q < cut) { cut = q; }
+         return s.substring(0,cut);
+      }
+
+      // First words that name the kind of part, never its maker ("Cargo Hold", "Landing Gear").
+      private static const NOT_MAKERS:Array = ["bay","bays","cargo","cockpit","cockpits","docker","dockers","engine","engines","equipment","fuel","gear","grav","hab","habs","landing","reactor","reactors","shield","shields","structural","structure","tank","weapon","weapons","class","small","medium","large","all","the","a"];
+
+      private var tabMaker:String = "";
+
+      private function fill(param1:Object):void
+      {
+         var c:Object = this.seen[param1.id];
+         if(c == null) { return; }
+         param1.value = c.value;
+         param1.mass = c.mass;
+         param1.cls = c.cls;
+         param1.stats = c.stats;
+      }
+
+      private function rowById(param1:String):Object
+      {
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            if(String(this.rows[i].id) == param1) { return this.rows[i]; }
+            i++;
+         }
+         return null;
+      }
+
+      internal static function makerOf(param1:String):String
+      {
+         var i:int = 0;
+         while(i < KNOWN_MAKERS.length)
+         {
+            var p:String = String(KNOWN_MAKERS[i][0]);
+            if(param1.indexOf(p) == 0 && (param1.length == p.length || param1.charAt(p.length) == " ")) { return String(KNOWN_MAKERS[i][1]); }
+            i++;
+         }
+         return "";
+      }
+
+      private static function makerPrefix(param1:String):String
+      {
+         var i:int = 0;
+         while(i < KNOWN_MAKERS.length)
+         {
+            var p:String = String(KNOWN_MAKERS[i][0]);
+            if(param1.indexOf(p) == 0 && (param1.length == p.length || param1.charAt(p.length) == " ")) { return p; }
+            i++;
+         }
+         return "";
+      }
+
+      internal static function sizeOf(param1:String):String
+      {
+         var m:Array = param1.match(/(\d+)\s*x\s*(\d+)(\s*x\s*(\d+))?/);
+         if(m == null) { return ""; }
+         return String(m[0]).split(" ").join("");
+      }
+
+      // Maker order: the plugin reply (user override, then makers.json, then the
+      // keyword read), then the category's bracketed maker ("Bays [DerreTech]"), then
+      // the leading brand on the row name. That brand is the line under the name on
+      // the Selected Module card, and every part row already carries the name. The
+      // card's logo id arrives for the selected module only, so it is not read here.
+      // A click or a hover does not change this. Unsorted is only this last step.
+      // A leading brand word is removed from the row label only when it is the maker
+      // named here.
+      private function assignMakers():void
+      {
+         var sized:int = 0;
+         var scanned:int = 0;
+         var other:int = 0;
+         var missed:Array = [];
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            var r:Object = this.rows[i];
+            var clean:String = this.cleanText(String(r.name));
+            var fromIndex:String = this.makerFromIndex(String(r.id));
+            var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;
+            if(maker.length == 0) { maker = makerOf(clean); }
+            if(maker.length == 0) { maker = "Unsorted"; other++; if(missed.length < 6 && clean.length > 0) { missed.push(clean.length > 24 ? clean.substring(0,23) + "\u2026" : clean); } }
+            else if(fromIndex.length > 0) { scanned++; }
+            r.guess = maker;
+            r.maker = maker;
+            var typed:String = this.typeFromIndex(String(r.id));
+            r.partType = typed.length > 0 ? typed : this.typeFromTab();
+            var sub:String = this.subFromIndex(String(r.id));
+            if(sub.length == 0 && String(r.partType) == "Weapon") { sub = this.subtypeFromTab(); }
+            r.subtype = sub;
+            r.category = this.catFromIndex(String(r.id));
+            var brand:String = makerPrefix(clean);
+            r.prefix = brand.length > 0 && maker.indexOf(brand) == 0 ? brand : "";
+            r.size = sizeOf(clean);
+            if(String(r.size).length > 0) { sized++; }
+            this.fill(r);
+            i++;
+         }
+         this.sizesOnTab = sized * 2 >= this.rows.length && this.rows.length > 0;
+         var icon:String = this.rows.length > 0 && this.rows[0].raw != null ? String(this.rows[0].raw.iconImage) : "-";
+         if(this.hsb.debugging) { this.hsb.note("MAKER tab=" + this.tabName + " rows=" + this.rows.length + " scan=" + scanned + " other=" + other + " cat=" + (this.tabMaker.length > 0 ? this.tabMaker : "-") + " icon=" + icon.substr(0,60) + " makers=" + this.makerNames().join("|") + (missed.length > 0 ? " miss=" + missed.join("|") : "")); }
+      }
+
+      // A first word that names the kind of part or a word of this category's name.
+      private function kindWord(param1:String):Boolean
+      {
+         var w:String = param1.toLowerCase();
+         if(NOT_MAKERS.indexOf(w) >= 0) { return true; }
+         var words:Array = baseCategory(this.tabName).toLowerCase().split(" ");
+         return words.indexOf(w) >= 0 || words.indexOf(w + "s") >= 0;
+      }
+
+      private var sizesOnTab:Boolean = false;
+
+      internal function makerFor(param1:String):String
+      {
+         var r:Object = this.rowByName(param1);
+         if(r != null && String(r.maker) != "Other") { return String(r.maker); }
+         return makerOf(param1);
+      }
+
+      private function rowByName(param1:String):Object
+      {
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            if(String(this.rows[i].name) == param1) { return this.rows[i]; }
+            i++;
+         }
+         return null;
+      }
+
+      internal function variantLine():String
+      {
+         var r:Object = this.rowById(this.selId);
+         if(r == null || int(r.variants) <= 1) { return ""; }
+         var v:Object = this.hsb.dVariant;
+         var at:int = v != null ? int(v.iVariantDirection) : -1;
+         if(at >= 0 && at < int(r.variants)) { return "variant " + (at + 1) + " of " + int(r.variants); }
+         return int(r.variants) + " variants";
+      }
+
+      // ---- columns -------------------------------------------------------------------------
+
+      // A pill that is on and brings columns wins; otherwise the tab's own set.
+      internal function columns():Array
+      {
+         var pill:Object = this.pillColumns();
+         if(pill != null) { return (pill.columns as Array).slice(0,HsbPillModel.MAX_COLUMNS); }
+         return this.tabColumns();
+      }
+
+      // The column chooser shows its changes live; null ends the preview.
+      internal function previewColumns(param1:Array):void
+      {
+         this.columnPreview = param1;
+         this.rebuild();
+         this.invalidate();
+      }
+
+      internal function defaultColumns():Array
+      {
+         return [this.statId,"mass","value"];
+      }
+
+      internal function sortInfo():Object
+      {
+         return {"col":this.sortCol,"desc":this.sortDesc};
+      }
+
+      // Display name of a tab key, from the menu names learned so far.
+      internal function tabNameFor(param1:String):String
+      {
+         var i:int = 0;
+         while(i < this.menuNames.length)
+         {
+            var name:String = String(this.menuNames[i]);
+            if(HsbPillModel.tabKey(name) == param1) { return name; }
+            i++;
+         }
+         // A tab the builder has not visited yet reads from its key: "GravDrives" as "Grav Drives".
+         return param1 == "*" ? "All tabs" : HsbPillModel.words(param1,true);
+      }
+
+      internal function tabColumns():Array
+      {
+         if(this.columnPreview != null) { return this.columnPreview.slice(); }
+         var raw:String = this.hsb.columnSets[this.tabId] != null ? String(this.hsb.columnSets[this.tabId]) : "";
+         if(raw.length > 0)
+         {
+            var out:Array = [];
+            var bits:Array = raw.split(",");
+            var k:int = 0;
+            while(k < bits.length && out.length < HsbPillModel.MAX_COLUMNS)
+            {
+               var id:String = HsbPillModel.columnId(String(bits[k]));
+               if(id.length > 0 && id != "name") { out.push(id); }
+               k++;
+            }
+            if(out.length > 0) { return out; }
+         }
+         return this.defaultColumns();
+      }
+
+      internal function pillColumns():Object
+      {
+         var on:Array = this.hsb.pills.onFor(this.tabId);
+         var i:int = 0;
+         while(i < on.length)
+         {
+            if(on[i].columns is Array && (on[i].columns as Array).length > 0) { return on[i]; }
+            i++;
+         }
+         return null;
+      }
+
+      internal function availableColumns():Array
+      {
+         var out:Array = [this.statId,"value","mass","variants","maker"];
+         if(this.sizesOnTab) { out.push("size"); }
+         out.push("class");
+         var sid:String;
+         for(sid in this.statLabels)
+         {
+            if(out.indexOf(sid) < 0 && sid != this.statId) { out.push(sid); }
+         }
+         return out;
+      }
+
+      internal function columnLabel(param1:String):String
+      {
+         if(param1 == this.statId) { return this.statName.length > 0 ? this.statName : "Stat"; }
+         var map:Object = {"name":"Name","value":"Value","mass":"Mass","variants":"Variants","maker":"Maker","size":"Size","class":"Class"};
+         if(map[param1] != null) { return String(map[param1]); }
+         if(this.statLabels[param1] != null)
+         {
+            var s:String = String(this.statLabels[param1]);
+            return s.charAt(0).toUpperCase() + s.substring(1).toLowerCase();
+         }
+         return HsbPillModel.spokenName(param1);
+      }
+
+      internal function cellValue(param1:Object, param2:String):*
+      {
+         if(param2 == "name") { return String(param1.name); }
+         if(param2 == this.statId) { return isNaN(Number(param1.stat1)) ? null : Number(param1.stat1); }
+         if(param2 == "value") { return param1.value; }
+         if(param2 == "mass") { return param1.mass; }
+         if(param2 == "variants") { return int(param1.variants); }
+         if(param2 == "maker") { return param1.maker; }
+         if(param2 == "size") { return String(param1.size).length > 0 ? param1.size : null; }
+         if(param2 == "class") { return param1.cls; }
+         return param1.stats != null ? param1.stats[param2] : null;
+      }
+
+      internal function tabKeyNow():String
+      {
+         return this.tabId;
+      }
+
+      internal function tabLabel():String
+      {
+         return this.tabName;
+      }
+
+      internal function saveColumns(param1:Array):void
+      {
+         this.hsb.columnSets[this.tabId] = param1.join(",");
+         this.hsb.setSetting("Columns",this.tabId,param1.join(","));
+         this.hsb.saveSettings();
+         this.rebuild();
+         this.invalidate();
+      }
+
+      internal function resetColumns():void
+      {
+         delete this.hsb.columnSets[this.tabId];
+         this.hsb.setSetting("Columns",this.tabId,"");
+         this.hsb.saveSettings();
+         this.rebuild();
+         this.invalidate();
+      }
+
+      // Each tab keeps its own sort. "Game order" is saved as an empty value, the same as no
+      // saved sort, so both show the game's order rather than the last tab's sort.
+      private function applyColumnDefaults():void
+      {
+         var raw:String = this.hsb.columnSets[this.tabId + "Sort"] != null ? String(this.hsb.columnSets[this.tabId + "Sort"]) : "";
+         if(raw.length > 0)
+         {
+            this.sortDesc = raw.charAt(raw.length - 1) == "-";
+            this.sortCol = HsbPillModel.columnId(raw);
+         }
+         else
+         {
+            this.sortCol = "";
+            this.sortDesc = false;
+         }
+      }
+
+      // ---- model ---------------------------------------------------------------------------
+
+      private function ctx():Object
+      {
+         return {"credits":this.hsb.partCredits(),"sizes":this.sizesOnTab,"statIds":this.availableColumns(),"statId":this.statId};
+      }
+
+      private function passes(param1:Object, param2:Object):Boolean
+      {
+         var on:Array = this.hsb.pills.onFor(this.tabId);
+         var i:int = 0;
+         var unknown:Boolean = false;
+         while(i < on.length)
+         {
+            var t:int = HsbPillModel.test(on[i],param1,param2);
+            if(t == 0) { return false; }
+            if(t == 2) { unknown = true; }
+            i++;
+         }
+         if(this.findText.length > 0)
+         {
+            var needle:String = this.findText.toLowerCase();
+            if(String(param1.name).toLowerCase().indexOf(needle) < 0 && String(param1.maker).toLowerCase().indexOf(needle) < 0) { return false; }
+         }
+         if(this.grid && this.makerChip.length > 0 && String(param1.maker) != this.makerChip) { return false; }
+         if(unknown) { this.unchecked++; }
+         return true;
+      }
+
+      // Probe=1: which filter emptied the list (pill ids and how many rows each keeps alone).
+      private function notePillsEmpty(param1:Object):void
+      {
+         var on:Array = this.hsb.pills.onFor(this.tabId);
+         var bits:Array = [];
+         var i:int = 0;
+         while(i < on.length)
+         {
+            var keep:int = 0;
+            var r:int = 0;
+            while(r < this.rows.length) { if(HsbPillModel.test(on[i],this.rows[r],param1) != 0) { keep++; } r++; }
+            var tabs:Array = on[i].tabs as Array;
+            bits.push(String(on[i].id) + (tabs != null && tabs.indexOf("*") >= 0 ? "*" : "") + "=" + keep);
+            i++;
+         }
+         this.hsb.note("PILLS empty tab=" + this.tabId + " rows=" + this.rows.length + " on=" + bits.join(",") + " find=" + this.findText.length + " chip=" + (this.grid && this.makerChip.length > 0 ? 1 : 0));
+      }
+
+      private function compare(param1:Object, param2:Object):int
+      {
+         if(this.sortCol.length == 0) { return int(param1.order) - int(param2.order); }
+         var a:* = this.cellValue(param1,this.sortCol);
+         var b:* = this.cellValue(param2,this.sortCol);
+         if(a == null && b == null) { return int(param1.order) - int(param2.order); }
+         if(a == null) { return 1; }
+         if(b == null) { return -1; }
+         var out:int = 0;
+         if(a is String || b is String)
+         {
+            var sa:String = String(a).toLowerCase();
+            var sb:String = String(b).toLowerCase();
+            out = sa < sb ? -1 : (sa > sb ? 1 : 0);
+         }
+         else { out = Number(a) < Number(b) ? -1 : (Number(a) > Number(b) ? 1 : 0); }
+         if(out == 0) { return int(param1.order) - int(param2.order); }
+         return this.sortDesc ? -out : out;
+      }
+
+      // Builds the display list (groups, size sub-groups, parts) and the order the game's list
+      // is fed in (every matching part, even inside closed groups, so arrows reach them).
+      private function rebuild():void
+      {
+         this.unchecked = 0;
+         if(this.findShown.length > 0 && this.catalog != null)
+         {
+            this.rebuildFind();
+            return;
+         }
+         var c:Object = this.ctx();
+         var shown:Array = [];
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            if(this.passes(this.rows[i],c)) { shown.push(this.rows[i]); }
+            i++;
+         }
+         if(shown.length == 0 && this.rows.length > 0 && this.hsb.debugging) { this.notePillsEmpty(c); }
+         var self:HsbBrowser = this;
+         shown.sort(function(a:Object, b:Object):int { return self.compare(a,b); });
+         this.shownRows = shown;
+         var out:Array = [];
+         var order:Array = [];
+         // A Category override and parts missing from both JSON files leave the normal
+         // list, so a move and a new mod stay visible. The game's tab does not change.
+         var rest:Array = [];
+         var moved:Array = [];
+         var loose:Array = [];
+         i = 0;
+         while(i < shown.length)
+         {
+            var movedRow:Object = shown[i];
+            var movedCat:String = movedRow.category != null ? String(movedRow.category) : "";
+            if(movedCat.length > 0) { moved.push(movedRow); }
+            else if(String(movedRow.maker) == "Unsorted") { loose.push(movedRow); }
+            else { rest.push(movedRow); }
+            i++;
+         }
+         var mode:String = this.hsb.groupMode;
+         if(mode != "off" && !this.grid && !this.readOnly)
+         {
+            var makers:Array = [];
+            var groups:Object = {};
+            i = 0;
+            while(i < rest.length)
+            {
+               var m:String = mode == "type" || mode == "both" ? this.kindOf(rest[i]) : String(rest[i].maker);
+               if(groups[m] == null) { groups[m] = []; makers.push(m); }
+               (groups[m] as Array).push(rest[i]);
+               i++;
+            }
+            makers.sort(function(a:String, b:String):int
+            {
+               if(a == "Unsorted") { return 1; }
+               if(b == "Unsorted") { return -1; }
+               if(a == "Other") { return 1; }
+               if(b == "Other") { return -1; }
+               return a.toLowerCase() < b.toLowerCase() ? -1 : (a.toLowerCase() > b.toLowerCase() ? 1 : 0);
+            });
+            var g:int = 0;
+            while(g < makers.length)
+            {
+               var maker:String = String(makers[g]);
+               var parts:Array = groups[maker] as Array;
+               var openG:Boolean = this.open["m:" + maker] == true;
+               out.push({"type":"group","key":"m:" + maker,"label":maker,"rows":parts,"open":openG,"depth":0});
+               var subs:Array = mode == "both" ? this.makerGroups(parts) : this.subGroups(parts);
+               var s:int = 0;
+               while(s < subs.length)
+               {
+                  var sg:Object = subs[s];
+                  var nest:Boolean = mode == "maker" ? (sg.rows.length >= 2 && this.sizesOnTab) : (mode == "both" && subs.length >= 2);
+                  if(nest)
+                  {
+                     var key:String = (mode == "maker" ? "s:" : "k:") + maker + "|" + sg.size;
+                     var openS:Boolean = this.open[key] == true;
+                     var subName:String = mode == "maker" ? this.subLabel(sg.size) : String(sg.size);
+                     if(openG) { out.push({"type":"sub","key":key,"label":subName,"rows":sg.rows,"open":openS,"depth":1}); }
+                     var r:int = 0;
+                     while(r < sg.rows.length)
+                     {
+                        order.push(sg.rows[r]);
+                        if(openG && openS) { out.push({"type":"leaf","row":sg.rows[r],"depth":2,"short":this.shortName(sg.rows[r],true)}); }
+                        r++;
+                     }
+                  }
+                  else
+                  {
+                     var q:int = 0;
+                     while(q < sg.rows.length)
+                     {
+                        order.push(sg.rows[q]);
+                        if(openG) { out.push({"type":"leaf","row":sg.rows[q],"depth":1,"short":this.shortName(sg.rows[q],false)}); }
+                        q++;
+                     }
+                  }
+                  s++;
+               }
+               g++;
+            }
+         }
+         else
+         {
+            i = 0;
+            while(i < rest.length)
+            {
+               out.push({"type":"leaf","row":rest[i],"depth":0,"short":String(rest[i].name)});
+               order.push(rest[i]);
+               i++;
+            }
+         }
+         this.appendBucket(out,order,moved,"c:");
+         this.appendBucket(out,order,loose,"u:");
+         this.flat = out;
+         this.leaves = order;
+      }
+
+      // Purpose: add one group per category, or the Unsorted group. Default closed,
+      //    like the maker groups. The header's count is the number of parts.
+      private function appendBucket(param1:Array, param2:Array, param3:Array, param4:String):void
+      {
+         if(param3 == null || param3.length == 0) { return; }
+         var names:Array = [];
+         var by:Object = {};
+         var i:int = 0;
+         while(i < param3.length)
+         {
+            var label:String = param4 == "u:" ? "Unsorted" : String(param3[i].category);
+            if(by[label] == null) { by[label] = []; names.push(label); }
+            (by[label] as Array).push(param3[i]);
+            i++;
+         }
+         var g:int = 0;
+         while(g < names.length)
+         {
+            var name:String = String(names[g]);
+            var parts:Array = by[name] as Array;
+            var key:String = param4 + name;
+            var openG:Boolean = this.open[key] == true;
+            param1.push({"type":"group","key":key,"label":name,"rows":parts,"open":openG,"depth":0});
+            var r:int = 0;
+            while(r < parts.length)
+            {
+               param2.push(parts[r]);
+               if(openG) { param1.push({"type":"leaf","row":parts[r],"depth":1,"short":this.shortName(parts[r],false)}); }
+               r++;
+            }
+            g++;
+         }
+      }
+
+      // Makers inside one type. The size field is the maker name, which the group
+      // loop already prints.
+      private function makerGroups(param1:Array):Array
+      {
+         var out:Array = [];
+         var by:Object = {};
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            var maker:String = String(param1[i].maker);
+            if(by[maker] == null)
+            {
+               by[maker] = {"size":maker,"rows":[]};
+               out.push(by[maker]);
+            }
+            by[maker].rows.push(param1[i]);
+            i++;
+         }
+         return out;
+      }
+
+      private function kindGroups(param1:Array):Array
+      {
+         var out:Array = [];
+         var by:Object = {};
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            var kind:String = this.kindOf(param1[i]);
+            if(by[kind] == null)
+            {
+               by[kind] = {"size":kind,"rows":[]};
+               out.push(by[kind]);
+            }
+            by[kind].rows.push(param1[i]);
+            i++;
+         }
+         return out;
+      }
+
+      private function subGroups(param1:Array):Array
+      {
+         var out:Array = [];
+         var by:Object = {};
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            var size:String = String(param1[i].size);
+            var key:String = size.length > 0 ? size : "-";
+            if(by[key] == null)
+            {
+               by[key] = {"size":size,"rows":[]};
+               out.push(by[key]);
+            }
+            by[key].rows.push(param1[i]);
+            i++;
+         }
+         return out;
+      }
+
+      private function subLabel(param1:String):String
+      {
+         var word:String = this.tabName;
+         if(word.length > 3 && word.charAt(word.length - 1).toLowerCase() == "s") { word = word.substring(0,word.length - 1); }
+         word = word.charAt(0).toUpperCase() + word.substring(1).toLowerCase();
+         return word + " " + param1;
+      }
+
+      private function shortName(param1:Object, param2:Boolean):String
+      {
+         var name:String = String(param1.name);
+         var prefix:String = String(param1.prefix);
+         if(prefix.length > 0 && name.indexOf(prefix) == 0) { name = name.substring(prefix.length); }
+         if(param2 && String(param1.size).length > 0) { name = name.split(String(param1.size)).join(""); }
+         name = HsbPillModel.trim(name.split("  ").join(" "));
+         return name.length > 0 ? name : String(param1.name);
+      }
+
+      // ---- the game's list -----------------------------------------------------------------
+
+      private function palette():Object
+      {
+         var p:Object = null;
+         try { p = this.hsb.kit != null ? this.hostObj()["ModulePalette_mc"] : null; } catch(err:Error) { p = null; }
+         return p;
+      }
+
+      private function hostObj():Object
+      {
+         return this.hsb.hostClip();
+      }
+
+      private function nativeList():Object
+      {
+         var p:Object = this.palette();
+         if(p == null) { return null; }
+         var l:Object = null;
+         try { l = p["ModuleEntries_mc"]; } catch(err:Error) { l = null; }
+         return l;
+      }
+
+      // Feeds the game's list in Horizon's order. The list's own visible flag is false for the
+      // duration: vanilla's onListSelectionChanged returns early then, so the re-feed sends no
+      // preview of its own. Never feeds an empty list (vanilla's handlers dereference the
+      // selected entry); input is paused instead while nothing matches. While the game hides
+      // the palette (PartEntries bShowWidget false) no preview is sent either: vanilla hides
+      // only the palette clip, so the list would still send one. previewId stays empty, and
+      // the next shown PartEntries previews as usual.
+      private function refeed():void
+      {
+         // Search rows are not game entries. Feeding them would replace the tab's parts.
+         if(this.findShown.length > 0) { return; }
+         var list:Object = this.nativeList();
+         if(list == null || this.readOnly) { return; }
+         var ids:Array = [];
+         var entries:Array = [];
+         var i:int = 0;
+         while(i < this.leaves.length)
+         {
+            ids.push(String(this.leaves[i].id));
+            entries.push(this.leaves[i].raw);
+            i++;
+         }
+         try
+         {
+            if(entries.length == 0)
+            {
+               list.disableInput = true;
+               this.fedEmpty = true;
+               this.fedSig = "empty";
+               this.fedCount = 0;
+               this.fedHead = 0;
+               this.fedTail = 0;
+               return;
+            }
+            if(this.fedEmpty) { list.disableInput = false; this.fedEmpty = false; }
+            var current:String = "";
+            var se:Object = list.selectedEntry;
+            if(se != null && se.uFormID != null) { current = String(se.uFormID); }
+            var want:String = ids.indexOf(this.selId) >= 0 ? this.selId : (ids.indexOf(current) >= 0 ? current : String(ids[0]));
+            var j:int = ids.indexOf(want);
+            var was:Boolean = Boolean(list.visible);
+            list.visible = false;
+            list.InitializeEntries(entries);
+            list.selectedIndex = j;
+            list.visible = was;
+            this.fedSig = "fed";
+            this.fedCount = ids.length;
+            this.fedHead = ids.length > 0 ? Number(ids[0]) : 0;
+            this.fedTail = ids.length > 0 ? Number(ids[ids.length - 1]) : 0;
+            this.selId = want;
+            this.nativeSel = want;
+            this.nativeSelNum = Number(want);
+            if(want != this.previewId && was && this.data != null && Boolean(this.data.bShowWidget))
+            {
+               this.previewId = want;
+               this.palette().onListSelectionChanged();
+            }
+         }
+         catch(err:Error)
+         {
+            this.hsb.note("REFEED fault " + err.errorID);
+         }
+      }
+
+      // Compares the game list to the last feed by count and the two endpoint form ids.
+      // Numbers, not a new signature string. The vanilla menu does not send an event when
+      // it rewrites the list in place, so this check stays. It runs every 15 frames, and
+      // only while a feed is in effect.
+      private function listMoved(param1:Object):Boolean
+      {
+         try
+         {
+            var n:int = int(param1.entryCount);
+            if(n != this.fedCount) { return true; }
+            if(n <= 0) { return false; }
+            var head:Number = Number(param1.GetDataForEntry(0).uFormID);
+            var tail:Number = Number(param1.GetDataForEntry(n - 1).uFormID);
+            return head != this.fedHead || tail != this.fedTail;
+         }
+         catch(err:Error)
+         {
+            return false;
+         }
+      }
+
+      // Hover and click both go through the game's list, so the preview, the sound and the
+      // controller state are the game's own.
+      private function selectPart(param1:String):void
+      {
+         var list:Object = this.nativeList();
+         if(list == null || this.readOnly) { return; }
+         var j:int = -1;
+         var i:int = 0;
+         while(i < this.leaves.length)
+         {
+            if(String(this.leaves[i].id) == param1) { j = i; break; }
+            i++;
+         }
+         if(j < 0) { return; }
+         try
+         {
+            if(int(list.selectedIndex) != j) { list.selectedIndex = j; }
+            this.selId = param1;
+            this.nativeSel = param1;
+            this.nativeSelNum = Number(param1);
+            this.previewId = param1;
+         }
+         catch(err:Error)
+         {
+            this.hsb.note("SELECT fault " + err.errorID);
+         }
+         this.invalidate();
+      }
+
+      private function placePart(param1:String):void
+      {
+         if(this.readOnly) { return; }
+         this.selectPart(param1);
+         try { this.palette().onListEntrySelected(); }
+         catch(err:Error) { this.hsb.note("PLACE fault " + err.errorID); }
+      }
+
+      internal function tick():void
+      {
+         if(!this.visible || this.data == null)
+         {
+            if(this.dirty && this.visible) { this.paint(); }
+            return;
+         }
+         var list:Object = this.nativeList();
+         if(list != null && !this.readOnly)
+         {
+            try
+            {
+               var se:Object = list.selectedEntry;
+               var raw:* = se != null ? se.uFormID : null;
+               var idNum:Number = raw != null ? Number(raw) : 0;
+               if(idNum > 0 && idNum != this.nativeSelNum)
+               {
+                  var id:String = String(idNum);
+                  this.nativeSelNum = idNum;
+                  this.nativeSel = id;
+                  this.selId = id;
+                  this.previewId = id;
+                  this.ensureVisible(id);
+                  this.invalidate();
+               }
+            }
+            catch(err:Error)
+            {
+            }
+            if((this.hsb.frame() % 15) == 0 && this.fedSig == "fed" && this.listMoved(list)) { this.refeed(); }
+         }
+         // Under a popup, a name field or Arrange a hover never picks a part (only Find leaves
+         // the list live).
+         if(this.findWait > 0 && this.hsb.frame() - this.findWait >= 9)
+         {
+            this.findWait = 0;
+            this.applyFind();
+         }
+         if(this.hoverId.length > 0 && this.hoverId.indexOf("find:") != 0 && this.hsb.frame() - this.hoverAt == DWELL_FRAMES && this.hoverId != this.selId && !this.hsb.holdsPointer()) { this.selectPart(this.hoverId); }
+         if(this.dirty) { this.paint(); }
+      }
+
+      private function ensureVisible(param1:String):void
+      {
+         var i:int = 0;
+         while(i < this.leaves.length)
+         {
+            var r:Object = this.leaves[i];
+            if(String(r.id) == param1)
+            {
+               var movedName:String = r.category != null ? String(r.category) : "";
+               if(movedName.length > 0)
+               {
+                  var ck:String = "c:" + movedName;
+                  if(this.open[ck] != true) { this.open[ck] = true; this.rebuild(); }
+               }
+               else if(String(r.maker) == "Unsorted")
+               {
+                  if(this.open["u:Unsorted"] != true) { this.open["u:Unsorted"] = true; this.rebuild(); }
+               }
+               var mode:String = this.hsb.groupMode;
+               if(movedName.length == 0 && String(r.maker) != "Unsorted" && mode != "off" && !this.grid)
+               {
+                  var gname:String = mode == "type" ? this.kindOf(r) : String(r.maker);
+                  var key:String = "m:" + gname;
+                  if(this.open[key] != true) { this.open[key] = true; this.rebuild(); }
+                  if(mode == "maker" && this.sizesOnTab)
+                  {
+                     var sk:String = "s:" + String(r.maker) + "|" + String(r.size);
+                     if(this.open[sk] != true) { this.open[sk] = true; this.rebuild(); }
+                  }
+                  else if(mode == "both")
+                  {
+                     var kk:String = "k:" + String(r.maker) + "|" + this.kindOf(r);
+                     if(this.open[kk] != true) { this.open[kk] = true; this.rebuild(); }
+                  }
+               }
+               break;
+            }
+            i++;
+         }
+         var at:int = -1;
+         var f:int = 0;
+         while(f < this.flat.length)
+         {
+            if(this.flat[f].type == "leaf" && String(this.flat[f].row.id) == param1) { at = f; break; }
+            f++;
+         }
+         if(at < 0) { return; }
+         if(at < this.scroll) { this.scroll = at; }
+         else { while(this.scroll < at && !this.fits(this.scroll,at)) { this.scroll++; } }
+      }
+
+      private function perPage():int
+      {
+         return Math.max(1,int(this.listH / this.pitch));
+      }
+
+      private function rowPitch(param1:Object):Number
+      {
+         var tall:Boolean = param1 != null && param1.type == "group" && this.hsb.density != "detailed" && !this.grid && !this.readOnly;
+         return tall ? this.pitch + this.kit.u(GROUP_EXTRA) : this.pitch;
+      }
+
+      // True when rows from..to of the tree all show at once.
+      private function fits(param1:int, param2:int):Boolean
+      {
+         var used:Number = 0;
+         var i:int = param1;
+         while(i <= param2 && i < this.flat.length)
+         {
+            used += this.rowPitch(this.flat[i]);
+            i++;
+         }
+         return used <= this.listH;
+      }
+
+      // The highest scroll position that still fills the list: the last row shows at the bottom.
+      private function lastStart():int
+      {
+         var room:Number = this.listH;
+         var i:int = this.flat.length - 1;
+         while(i >= 0)
+         {
+            room -= this.rowPitch(this.flat[i]);
+            if(room < 0) { break; }
+            i--;
+         }
+         return Math.max(0,i + 1);
+      }
+
+      // ---- categories ----------------------------------------------------------------------
+
+      private function changeCategory(param1:int):void
+      {
+         if(param1 == 0 || this.upgrade) { return; }
+         this.hsb.send("ShipEditor_ChangeModuleCategory",{"iCategoryOffset":param1});
+      }
+
+      // Jumps to a category one step at a time, the way the vanilla LB and RB move (offset -1 or
+      // +1; the game's handling of larger offsets is not known). stepPending sends the next
+      // step as each new category arrives, the short way round the ring.
+      private function goCategory(param1:int):void
+      {
+         if(param1 == this.catIndex) { return; }
+         var offset:int = param1 - this.catIndex;
+         if(this.catTotal > 0)
+         {
+            var fwd:int = ((param1 - this.catIndex) % this.catTotal + this.catTotal) % this.catTotal;
+            offset = fwd <= this.catTotal / 2 ? fwd : fwd - this.catTotal;
+         }
+         this.pending = param1;
+         this.pendingFrom = this.catIndex;
+         this.pendingTries = 0;
+         this.changeCategory(offset > 0 ? 1 : -1);
+      }
+
+      private var pendingTries:int = 0;
+
+      private function stepPending():void
+      {
+         if(this.jumpTab.length > 0)
+         {
+            if(this.discover != null) { return; }
+            // A tile click has no part name. Stop when the open tab is the one that was
+            // chosen, before another step. The same check lands the wrapped neighbor:
+            // the previous tab of the first tile, and the next tab of the last.
+            if(this.tabsMatch(this.tabName, this.jumpTab))
+            {
+               this.jumpTab = "";
+               this.jumpName = "";
+               this.jumpSeen = "";
+               this.jumpTries = 0;
+               return;
+            }
+            if(this.tabName == this.jumpSeen) { return; }
+            if(this.jumpTries > 64 || (this.jumpTries > 0 && this.tabName == this.jumpFrom))
+            {
+               this.jumpTab = "";
+               this.jumpName = "";
+               this.jumpSeen = "";
+               this.jumpTries = 0;
+               return;
+            }
+            this.jumpSeen = this.tabName;
+            this.jumpTries++;
+            this.changeCategory(this.jumpDir);
+            return;
+         }
+         if(this.pending < 0 || this.discover != null) { return; }
+         // A category the menu never lands on stops after one lap. The cap is the
+         // list size, so a long list can still be opened when the index matches.
+         if(this.catIndex == this.pending || this.pendingTries > CAT_CAP || (this.pendingTries > 0 && this.catIndex == this.pendingFrom))
+         {
+            this.pending = -1;
+            this.pendingFrom = -1;
+            return;
+         }
+         this.pendingTries++;
+         var dir:int = this.pending > this.catIndex ? 1 : -1;
+         if(this.catTotal > 0)
+         {
+            var fwd:int = ((this.pending - this.catIndex) % this.catTotal + this.catTotal) % this.catTotal;
+            dir = fwd <= this.catTotal / 2 ? 1 : -1;
+         }
+         this.changeCategory(dir);
+      }
+
+      // "Bays" agrees with "Bay", and "Grav Drives" with "Grav Drive", because each word
+      // is compared whole and a trailing s is only a plural. "Habs" does not agree with
+      // "Habs [Deimos]": the bracket is its own token. A substring is never enough.
+      private static function typeTokens(param1:String):Array
+      {
+         var s:String = param1 == null ? "" : param1.toLowerCase();
+         var out:Array = [];
+         var word:String = "";
+         var i:int = 0;
+         while(i <= s.length)
+         {
+            var ch:String = i < s.length ? s.charAt(i) : " ";
+            var letter:Boolean = (ch >= "a" && ch <= "z") || (ch >= "0" && ch <= "9");
+            if(letter) { word += ch; }
+            else if(word.length > 0)
+            {
+               if(word.length > 3 && word.charAt(word.length - 1) == "s") { word = word.substr(0, word.length - 1); }
+               out.push(word);
+               word = "";
+            }
+            i++;
+         }
+         return out;
+      }
+
+      private static function namesAgree(param1:String, param2:String):Boolean
+      {
+         var x:Array = typeTokens(param1);
+         var y:Array = typeTokens(param2);
+         if(x.length == 0 || y.length == 0) { return true; }
+         if(x.length != y.length) { return false; }
+         var i:int = 0;
+         while(i < x.length)
+         {
+            if(String(x[i]) != String(y[i])) { return false; }
+            i++;
+         }
+         return true;
+      }
+
+      // "Gear" and "Landing Gear" are the same tab. The menu says Gear. The grid
+      // says Landing Gear. A manufacturer bracket does not match the base.
+      private function tabsMatch(param1:String, param2:String):Boolean
+      {
+         if(namesAgree(param1, param2)) { return true; }
+         var x:String = param1 == null ? "" : param1.toLowerCase();
+         var y:String = param2 == null ? "" : param2.toLowerCase();
+         return (x == "gear" && y == "landing gear") || (x == "landing gear" && y == "gear");
+      }
+
+      private function menuTab(param1:*):String
+      {
+         if(param1 == null) { return ""; }
+         var raw:String = String(param1);
+         if(raw.length == 0) { return ""; }
+         return this.cleanText(param1);
+      }
+
+      private function makerFromIndex(param1:String):String
+      {
+         if(this.makerByForm == null) { return ""; }
+         var got:* = this.makerByForm[param1];
+         return got != null ? String(got) : "";
+      }
+
+      private function typeFromIndex(param1:String):String
+      {
+         if(this.typeByForm == null) { return ""; }
+         var got:* = this.typeByForm[param1];
+         return got != null ? String(got) : "";
+      }
+
+      private function subFromIndex(param1:String):String
+      {
+         if(this.subByForm == null) { return ""; }
+         var got:* = this.subByForm[param1];
+         return got != null ? String(got) : "";
+      }
+
+      private function catFromIndex(param1:String):String
+      {
+         if(this.catByForm == null) { return ""; }
+         var got:* = this.catByForm[param1];
+         return got != null ? String(got) : "";
+      }
+
+      // The list's own category, used when the maker file did not name a type.
+      // Weapon classes are their own tabs (Ballistic, Energy, Electromagnetic,
+      // Particle, Missiles). A parenthetical or a maker bracket does not change
+      // the base: "Fuel Tanks (Booster)" is a fuel tank, "Reactors (Supplemental)"
+      // is a reactor, "Habs [Deimos]" is a hab.
+      private function typeFromTab():String
+      {
+         var key:String = baseCategory(this.tabName).toLowerCase();
+         if(key == "ballistic" || key == "energy" || key == "electromagnetic" || key == "particle" || key == "missiles" || key == "missile") { return "Weapon"; }
+         if(key == "habs" || key == "hab") { return "Hab"; }
+         if(key == "weapons" || key == "weapon") { return "Weapon"; }
+         if(key == "structural" || key == "structure") { return "Structural"; }
+         if(key == "engines" || key == "engine") { return "Engine"; }
+         if(key == "shields" || key == "shield") { return "Shield"; }
+         if(key == "reactors" || key == "reactor") { return "Reactor"; }
+         if(key == "cargo") { return "Cargo"; }
+         if(key == "grav drives" || key == "grav drive") { return "Grav Drive"; }
+         if(key == "cockpits" || key == "cockpit") { return "Cockpit"; }
+         if(key == "fuel tanks" || key == "fuel tank") { return "Fuel Tank"; }
+         if(key == "gear" || key == "landing gear") { return "Landing Gear"; }
+         if(key == "equipment") { return "Equipment"; }
+         if(key == "dockers" || key == "docker") { return "Docker"; }
+         if(key == "bays" || key == "bay") { return "Bay"; }
+         return "";
+      }
+
+      // The weapon class of the current tab, in the same words the maker file uses.
+      // Energy is the laser tab. Electromagnetic is EM. Empty for every other tab,
+      // so a fuel-tank subtype such as Booster does not become its own group.
+      private function subtypeFromTab():String
+      {
+         var key:String = baseCategory(this.tabName).toLowerCase();
+         if(key == "ballistic") { return "Ballistic"; }
+         if(key == "energy") { return "Laser"; }
+         if(key == "electromagnetic") { return "EM"; }
+         if(key == "particle") { return "Particle"; }
+         if(key == "missiles" || key == "missile") { return "Missile"; }
+         var open:int = this.tabName.indexOf(" (");
+         var close:int = this.tabName.indexOf(")");
+         if(open > 0 && close > open + 2)
+         {
+            var word:String = this.tabName.substring(open + 2,close).toLowerCase();
+            if(word == "ballistic") { return "Ballistic"; }
+            if(word == "laser" || word == "energy") { return "Laser"; }
+            if(word == "em" || word == "electromagnetic") { return "EM"; }
+            if(word == "particle") { return "Particle"; }
+            if(word == "missile" || word == "missiles") { return "Missile"; }
+         }
+         return "";
+      }
+
+      // A hab or weapon uses its room or weapon class. Anything else uses the type.
+      private function kindOf(param1:Object):String
+      {
+         var cat:String = param1 != null && param1.category != null ? String(param1.category) : "";
+         if(cat.length > 0) { return cat; }
+         if(param1 != null && String(param1.maker) == "Unsorted") { return "Unsorted"; }
+         var sub:String = param1 != null && param1.subtype != null ? String(param1.subtype) : "";
+         if(sub.length > 0) { return sub; }
+         var kind:String = param1 != null && param1.partType != null ? String(param1.partType) : "";
+         if(kind.length > 0) { return kind; }
+         return "Other";
+      }
+
+      // Purpose: take the plugin's once-per-open index.
+      // Inputs: C rows (category order and names) and P rows (form id, maker).
+      // Outputs: cats and makerByForm. Categories are used only when the current
+      //    tab name agrees. Makers stay even when the category order does not.
+      // Dependencies: FormatIndex in the plugin. Does not change the category tiles.
+      internal function applyIndex(param1:String):void
+      {
+         if(param1 == null || param1.length == 0) { return; }
+         var makers:Object = {};
+         var built:Object = {};
+         var count:int = 0;
+         var partCount:int = 0;
+         var rows:Array = param1.split("\n");
+         var i:int = 0;
+         while(i < rows.length)
+         {
+            var bits:Array = String(rows[i]).split("\t");
+            if(bits.length >= 6 && String(bits[0]) == "C")
+            {
+               var idx:int = int(bits[1]);
+               if(idx >= 0 && idx < CAT_CAP)
+               {
+                  built[idx] = {"name":String(bits[4]),"count":int(bits[5]),"raw":String(bits[4]),"locked":-1};
+                  if(idx + 1 > count) { count = idx + 1; }
+               }
+            }
+            else if(bits.length >= 3 && String(bits[0]) == "P")
+            {
+               var id:String = String(bits[1]);
+               var maker:String = String(bits[2]);
+               if(id.length > 0 && maker.length > 0)
+               {
+                  makers[id] = maker;
+                  partCount++;
+               }
+            }
+            i++;
+         }
+         if(count == 0 && partCount == 0) { return; }
+         // Fill makers the file has not already named. Do not drop the file's entries.
+         if(this.makerByForm == null) { this.makerByForm = {}; }
+         if(partCount > 0)
+         {
+            var mk:String;
+            for(mk in makers)
+            {
+               if(this.makerByForm[mk] == null) { this.makerByForm[mk] = makers[mk]; }
+            }
+         }
+         if(count > 0)
+         {
+            // The recipe-keyword names are not the menu's tab names. Habs (Misc) does not
+            // match a reconstructed keyword label, and iCategoryIndex is not that list's index.
+            // PartEntries is the category provider. This count is logged and not drawn.
+            this.hsb.note("CATEGORIES index ignored n=" + count);
+         }
+         if(this.rows != null && this.rows.length > 0)
+         {
+            this.assignMakers();
+            this.rebuild();
+            this.invalidate();
+         }
+      }
+
+      // PartEntries names only the open tab and its two neighbors. Opening the grid
+      // walks the active ring once so those names are known. A new neighbor on the
+      // open tab is a different ring, so a finished short ring does not block the long one.
+      private function startDiscovery():void
+      {
+         if(this.liveRing != null && this.liveRing.walked == true)
+         {
+            this.hsb.note("CATEGORIES menu total=" + this.menuNames.length);
+            return;
+         }
+         if(this.upgrade || this.discover != null || this.tabName.length == 0 || this.catIndex < 0) { return; }
+         this.discover = {"startName":this.tabName,"steps":0,"seen":"","left":false};
+         this.hsb.note("CATEGORIES read start");
+         this.changeCategory(1);
+      }
+
+      private function stepDiscovery():void
+      {
+         if(this.discover == null) { return; }
+         var start:String = String(this.discover.startName);
+         // PartEntries can arrive again before the category event lands. That echo is
+         // still the start tab. Count a step only after the name has changed, and stop
+         // when the name comes back. Stopping on the first echo would record a one-tab ring.
+         if(this.tabName == start)
+         {
+            if(this.discover.left != true) { return; }
+            if(this.liveRing != null) { this.liveRing.walked = true; }
+            this.hsb.note("CATEGORIES read total=" + this.menuNames.length + " ring=" + int(this.discover.steps));
+            this.discover = null;
+            this.invalidate();
+            return;
+         }
+         // A second list for the tab we just stepped to is not another category.
+         if(this.tabName == String(this.discover.seen)) { return; }
+         this.discover.seen = this.tabName;
+         this.discover.left = true;
+         this.discover.steps = int(this.discover.steps) + 1;
+         if(int(this.discover.steps) > 64)
+         {
+            this.hsb.note("CATEGORIES read total=" + this.menuNames.length + " ring=-1");
+            this.discover = null;
+            this.invalidate();
+            return;
+         }
+         this.changeCategory(1);
+      }
+
+      // Purpose: remember one menu tab and the neighbor the provider named.
+      // Inputs: the display name, the part count when this tab is open (-1 for a
+      //    neighbor), the next name, the previous name, and how many rows are locked.
+      // Outputs: menuNames, menuByName, and one ring for this neighbor pair. A name
+      //    already stored is not duplicated. A different next link is a new ring, so
+      //    the filtered ring does not overwrite the full ring. Dependencies: PartEntries.
+      //    No file and no form.
+      private function learnMenu(param1:String, param2:int, param3:String, param4:String, param5:int):void
+      {
+         if(param1 == null || param1.length == 0) { return; }
+         var node:Object = this.ensureMenu(param1);
+         if(param2 >= 0) { node.count = param2; }
+         if(param5 >= 0) { node.locked = param5; }
+         var nextName:String = param3 != null ? param3 : "";
+         var prevName:String = param4 != null ? param4 : "";
+         if(param2 >= 0)
+         {
+            node.liveNext = nextName;
+            node.livePrev = prevName;
+         }
+         if(nextName.length == 0 && prevName.length == 0)
+         {
+            this.catTotal = this.menuNames.length;
+            return;
+         }
+         if(nextName.length > 0) { this.ensureMenu(nextName); }
+         if(prevName.length > 0) { this.ensureMenu(prevName); }
+         var ring:Object = this.ringFor(param1, nextName, prevName);
+         if(nextName.length > 0 && nextName != param1)
+         {
+            if(ring.nexts[param1] == null || String(ring.nexts[param1]) == nextName) { ring.nexts[param1] = nextName; }
+            if(ring.prevs[nextName] == null) { ring.prevs[nextName] = param1; }
+         }
+         if(prevName.length > 0 && prevName != param1)
+         {
+            if(ring.prevs[param1] == null || String(ring.prevs[param1]) == prevName) { ring.prevs[param1] = prevName; }
+            if(ring.nexts[prevName] == null) { ring.nexts[prevName] = param1; }
+         }
+         if(param2 >= 0) { this.liveRing = ring; }
+         this.catTotal = this.menuNames.length;
+      }
+
+      // The ring is the neighbor pair, not the tab name. A ring that already has this
+      // name keeps it when the next link agrees. A different next link is a new ring.
+      // A name the ring does not have yet joins the ring that already points at it.
+      private function ringFor(param1:String, param2:String, param3:String):Object
+      {
+         var i:int = 0;
+         while(i < this.menuRings.length)
+         {
+            var ring:Object = this.menuRings[i];
+            var knownNext:String = ring.nexts[param1] != null ? String(ring.nexts[param1]) : "";
+            var knownPrev:String = ring.prevs[param1] != null ? String(ring.prevs[param1]) : "";
+            var has:Boolean = ring.nexts[param1] != null || ring.prevs[param1] != null;
+            if(has)
+            {
+               if(param2.length > 0 && knownNext.length > 0 && knownNext != param2) { i++; continue; }
+               if(param3.length > 0 && knownPrev.length > 0 && knownPrev != param3) { i++; continue; }
+               // A finished ring does not grow a new neighbor. That neighbor is another ring.
+               if(ring.walked == true && ((param2.length > 0 && knownNext.length == 0) || (param3.length > 0 && knownPrev.length == 0))) { i++; continue; }
+               return ring;
+            }
+            if(param3.length > 0 && ring.nexts[param3] != null && String(ring.nexts[param3]) == param1) { return ring; }
+            if(param2.length > 0 && ring.prevs[param2] != null && String(ring.prevs[param2]) == param1) { return ring; }
+            i++;
+         }
+         var fresh:Object = {"walked":false,"nexts":{},"prevs":{}};
+         this.menuRings.push(fresh);
+         return fresh;
+      }
+
+      private function ensureMenu(param1:String):Object
+      {
+         var node:Object = this.menuByName[param1];
+         if(node != null) { return node; }
+         node = {"name":param1,"count":-1,"liveNext":"","livePrev":"","locked":-1};
+         this.menuByName[param1] = node;
+         this.menuNames.push(param1);
+         return node;
+      }
+
+      private function catIcon(param1:String):String
+      {
+         var n:String = param1.toLowerCase();
+         var map:Array = [["weapon","cat:weapons"],["engine","cat:engines"],["reactor","cat:reactors"],["grav","cat:gravdrives"],["shield","cat:shields"],["fuel","cat:fueltanks"],["cargo","cat:cargo"],["cockpit","cat:cockpits"],["hab","cat:habs"],["bay","cat:bays"],["dock","cat:dockers"],["gear","cat:gear"],["struct","cat:structural"],["equip","cat:equipment"]];
+         var i:int = 0;
+         while(i < map.length)
+         {
+            if(n.indexOf(String(map[i][0])) >= 0) { return String(map[i][1]); }
+            i++;
+         }
+         return "cat:other";
+      }
+
+      // ---- find ----------------------------------------------------------------------------
+
+      // The list's empty-state line when the Find text matches nothing in this category.
+      internal function findMissText():String
+      {
+         var shown:String = this.findText.length > 24 ? this.findText.substring(0,23) + "\u2026" : this.findText;
+         if(this.catalog != null && this.catalog.length > 0)
+         {
+            return "No matches for \u201C" + shown + "\u201D in any category";
+         }
+         var cat:String = this.tabName.length > 0 ? this.tabName.toUpperCase() : "this category";
+         return "No matches for \u201C" + shown + "\u201D in " + cat;
+      }
+
+      // Purpose: ask once for the maker list's names and game tabs.
+      // Inputs: none. Outputs: catalog, or null when the plugin has no rows.
+      // Dependencies: hsbDll "catalog". No file is opened here. Not per keystroke.
+      private function askCatalog():void
+      {
+         if(this.catalog != null) { return; }
+         var host:Object = this.hostObj();
+         var code:Object = null;
+         try { code = host != null ? host["BGSCodeObj"] : null; } catch(err:Error) { code = null; }
+         var fn:Function = code != null ? code["hsbDll"] as Function : null;
+         if(fn == null) { this.catalog = []; return; }
+         var back:* = null;
+         try { back = fn.call(code, "catalog", ""); } catch(err:Error) { back = null; }
+         // An empty reply means the maker file is not in memory yet. Leave catalog
+         // unset so the next pause asks again. A reply with rows is kept for the visit.
+         if(back == null || String(back).length == 0) { return; }
+         var rows:Array = [];
+         if(back != null)
+         {
+            var lines:Array = String(back).split("\n");
+            var i:int = 0;
+            while(i < lines.length)
+            {
+               var bits:Array = String(lines[i]).split("\t");
+               if(bits.length >= 2 && String(bits[0]).length > 0 && String(bits[1]).length > 0)
+               {
+                  rows.push({"name":String(bits[0]),"tab":String(bits[1]),"maker":bits.length >= 3 ? String(bits[2]) : ""});
+               }
+               i++;
+            }
+         }
+         this.catalog = rows;
+      }
+
+      // The typed text stays in the field. The list waits until typing pauses.
+      private function scheduleFind():void
+      {
+         var now:int = this.hsb.frame();
+         this.findWait = now == 0 ? 1 : now;
+         this.invalidate();
+      }
+
+      private function applyFind():void
+      {
+         var text:String = this.findText;
+         while(text.length > 0 && (text.charAt(0) == " " || text.charAt(0) == "\t")) { text = text.substr(1); }
+         while(text.length > 0 && (text.charAt(text.length - 1) == " " || text.charAt(text.length - 1) == "\t")) { text = text.substr(0,text.length - 1); }
+         this.findShown = text;
+         this.askCatalog();
+         this.rebuild();
+         this.scroll = 0;
+         this.invalidate();
+      }
+
+      // Purpose: matches from every category in the maker list, grouped by tab.
+      // Inputs: findShown and catalog. Outputs: flat and leaves. At most 48 hits.
+      //    These rows are not fed to the game. A click jumps with the category event.
+      private function rebuildFind():void
+      {
+         var needle:String = this.findShown.toLowerCase();
+         var hits:Array = [];
+         var i:int = 0;
+         while(this.catalog != null && i < this.catalog.length && hits.length < 48)
+         {
+            var src:Object = this.catalog[i];
+            var name:String = String(src.name);
+            var maker:String = String(src.maker);
+            if(name.toLowerCase().indexOf(needle) >= 0 || maker.toLowerCase().indexOf(needle) >= 0)
+            {
+               hits.push({"id":"find:" + i,"name":name,"maker":maker,"category":String(src.tab),"findTab":String(src.tab),"findName":name,"order":i,"size":"","partType":"","subtype":"","stat1":NaN,"variants":0,"disabled":false,"key":name.toLowerCase()});
+            }
+            i++;
+         }
+         var out:Array = [];
+         var order:Array = [];
+         var names:Array = [];
+         var by:Object = {};
+         i = 0;
+         while(i < hits.length)
+         {
+            var label:String = String(hits[i].category);
+            if(by[label] == null) { by[label] = []; names.push(label); }
+            (by[label] as Array).push(hits[i]);
+            i++;
+         }
+         var g:int = 0;
+         while(g < names.length)
+         {
+            var catName:String = String(names[g]);
+            var parts:Array = by[catName] as Array;
+            out.push({"type":"group","key":"f:" + catName,"label":catName,"rows":parts,"open":true,"depth":0});
+            var r:int = 0;
+            while(r < parts.length)
+            {
+               order.push(parts[r]);
+               out.push({"type":"leaf","row":parts[r],"depth":1,"short":String(parts[r].name)});
+               r++;
+            }
+            g++;
+         }
+         this.shownRows = hits;
+         this.flat = out;
+         this.leaves = order;
+      }
+
+      private function jumpFind(param1:String):void
+      {
+         var i:int = 0;
+         while(i < this.leaves.length)
+         {
+            if(String(this.leaves[i].id) == param1)
+            {
+               this.beginJump(String(this.leaves[i].findTab), String(this.leaves[i].findName));
+               return;
+            }
+            i++;
+         }
+      }
+
+      private function beginJump(param1:String, param2:String):void
+      {
+         if(param1 == null || param1.length == 0) { return; }
+         this.jumpTab = param1;
+         this.jumpName = param2 != null ? param2 : "";
+         this.jumpFrom = this.tabName;
+         this.jumpSeen = this.tabName;
+         this.jumpTries = 0;
+         this.jumpDir = 1;
+         this.findText = "";
+         this.findShown = "";
+         this.findWait = 0;
+         this.findOn = false;
+         this.hsb.endText(this);
+         // Land only when this tab is the one named and the part is already in it.
+         // "Habs" agrees with "Habs (Misc)", but the part may be on "Habs (Shells)".
+         var sameTab:Boolean = this.tabsMatch(this.tabName, param1) || namesAgree(baseCategory(this.tabName), param1);
+         if(sameTab && (param2 == null || param2.length == 0 || this.partHere(param2)))
+         {
+            this.landName = this.jumpName;
+            this.jumpTab = "";
+            this.jumpName = "";
+            this.rebuild();
+            this.selectLanded();
+            return;
+         }
+         this.rebuild();
+         this.changeCategory(1);
+      }
+
+      private function partHere(param1:String):Boolean
+      {
+         var want:String = this.cleanText(param1).toLowerCase();
+         if(want.length == 0) { return false; }
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            if(String(this.rows[i].key) == want) { return true; }
+            i++;
+         }
+         return false;
+      }
+
+      private function selectLanded():void
+      {
+         if(this.landName.length == 0) { return; }
+         var want:String = this.cleanText(this.landName).toLowerCase();
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            if(String(this.rows[i].key) == want)
+            {
+               this.selectPart(String(this.rows[i].id));
+               this.ensureVisible(String(this.rows[i].id));
+               break;
+            }
+            i++;
+         }
+         this.landName = "";
+      }
+
+      internal function startFind():void
+      {
+         if(this.readOnly) { return; }
+         this.findOn = true;
+         this.hsb.beginText(this);
+         this.invalidate();
+      }
+
+      // The field's clear (x): empties the text and the filter and ends typing, as Esc does.
+      private function clearFind():void
+      {
+         this.findText = "";
+         this.findShown = "";
+         this.findWait = 0;
+         if(this.findOn) { this.stopFind(); }
+         this.afterFilter();
+      }
+
+      private function stopFind():void
+      {
+         this.findOn = false;
+         this.hsb.endText(this);
+         this.invalidate();
+      }
+
+      // Ends typing and keeps the text as a filter, as ENTER does. Find holds the keyboard and,
+      // through capture, every press on screen, so the hub ends it whenever the field leaves the
+      // screen, a popup opens or the player presses outside the browser.
+      internal function endFind(param1:String = ""):void
+      {
+         if(this.findOn && this.hsb.debugging) { this.hsb.note("FIND end why=" + param1); }
+         if(this.findOn) { this.stopFind(); }
+      }
+
+      override internal function onKey(param1:String):Boolean
+      {
+         if(!this.findOn)
+         {
+            if(this.grid) { return this.gridKey(param1); }
+            return false;
+         }
+         if(param1 == "cancel")
+         {
+            if(this.hsb.debugging) { this.hsb.note("FIND end why=key cancel"); }
+            this.clearFind();
+            return true;
+         }
+         if(param1 == "ok" || param1 == "tab")
+         {
+            if(this.hsb.debugging) { this.hsb.note("FIND end why=key " + param1); }
+            this.stopFind();
+            return true;
+         }
+         if(param1 == "bksp" && this.findText.length > 0)
+         {
+            this.findText = this.findText.substring(0,this.findText.length - 1);
+            this.scheduleFind();
+            return true;
+         }
+         if(param1 == "del") { this.findText = ""; this.findShown = ""; this.findWait = 0; this.afterFilter(); return true; }
+         return true;
+      }
+
+      override internal function onChar(param1:int):void
+      {
+         if(!this.findOn || param1 < 32 || this.findText.length >= 32) { return; }
+         this.findText += String.fromCharCode(param1);
+         this.scheduleFind();
+      }
+
+      private function gridKey(param1:String):Boolean
+      {
+         var tiles:Array = this.gridTiles();
+         if(tiles.length == 0) { return false; }
+         if(this.gridFocus < 0) { this.gridFocus = Math.max(0,this.gridActive()); }
+         var step:int = 0;
+         if(param1 == "left" || param1 == "tabprev") { step = -1; }
+         else if(param1 == "right" || param1 == "tab") { step = 1; }
+         else if(param1 == "up") { step = -GRID_COLS; }
+         else if(param1 == "down") { step = GRID_COLS; }
+         if(step != 0)
+         {
+            this.gridFocus = HorizonShipBuilder.clampInt(this.gridFocus + step,0,tiles.length - 1);
+            var row:int = int(this.gridFocus / GRID_COLS);
+            if(row < this.scroll) { this.scroll = row; }
+            else if(this.gridVis > 0 && row >= this.scroll + this.gridVis) { this.scroll = row - this.gridVis + 1; }
+            this.invalidate();
+            return true;
+         }
+         if(param1 == "ok" && this.gridFocus >= 0)
+         {
+            if(this.discover == null && this.gridFocus < tiles.length) { this.pickName(String(tiles[this.gridFocus].name)); }
+            return true;
+         }
+         return false;
+      }
+
+      // The tile of the open category, -1 when the ring has not shown it yet.
+      private function gridActive():int
+      {
+         var tiles:Array = this.gridTiles();
+         var i:int = 0;
+         while(i < tiles.length)
+         {
+            if(tiles[i].active == true) { return i; }
+            i++;
+         }
+         return -1;
+      }
+
+      private function afterFilter():void
+      {
+         this.rebuild();
+         this.scroll = 0;
+         this.refeed();
+         this.invalidate();
+      }
+
+      internal function afterPills():void
+      {
+         this.afterFilter();
+      }
+
+      // ---- input ---------------------------------------------------------------------------
+
+      override internal function onHover(param1:Number, param2:Number):void
+      {
+         if(param1 < 0)
+         {
+            this.hoverId = "";
+            return;
+         }
+         var hit:Object = this.hitAt(param1,param2);
+         var id:String = hit != null && String(hit.id) == "leaf" ? String(hit.data) : "";
+         if(id != this.hoverId)
+         {
+            this.hoverId = id;
+            this.hoverAt = this.hsb.frame();
+         }
+      }
+
+      override internal function onWheel(param1:Number, param2:Number, param3:Number):void
+      {
+         if(this.grid)
+         {
+            var tiles:Array = this.gridTiles();
+            var rows:int = int(Math.ceil(tiles.length / GRID_COLS));
+            var maxScroll:int = rows > this.gridVis ? rows - this.gridVis : 0;
+            this.scroll = HorizonShipBuilder.clampInt(this.scroll - int(param1),0,maxScroll);
+         }
+         else { this.scroll = HorizonShipBuilder.clampInt(this.scroll - int(param1) * 3,0,this.lastStart()); }
+         this.invalidate();
+      }
+
+      override internal function onAct(param1:String, param2:*):void
+      {
+         if(this.discover != null && param1 != "collapse") { return; }
+         switch(param1)
+         {
+            case "expand": this.hsb.setCollapsed("Browser",false); break;
+            case "collapse": this.hsb.setCollapsed("Browser",true); break;
+            case "tab": this.changeCategory(int(param2)); break;
+            case "grid":
+               this.grid = !this.grid;
+               this.makerChip = "";
+               this.gridFocus = -1;
+               if(this.grid) { this.startDiscovery(); }
+               this.afterFilter();
+               break;
+            case "cat": this.pickName(String(param2)); break;
+            case "maker":
+               this.makerChip = String(param2);
+               this.afterFilter();
+               break;
+            case "makermore": this.openMakers(); break;
+            case "find": this.startFind(); break;
+            case "findclear": this.clearFind(); break;
+            case "findapply": this.endFind("apply"); break;
+            case "pill":
+               this.hsb.pills.toggle(String(param2));
+               this.afterPills();
+               break;
+            case "more": this.openMore(); break;
+            case "pillgear": this.openPillTools(); break;
+            case "newpill": this.openEditor(null); break;
+            case "clear":
+               this.hsb.pills.clearTab(this.tabId);
+               this.findText = "";
+               this.findShown = "";
+               this.findWait = 0;
+               this.afterPills();
+               break;
+            case "sort": this.openSort(); break;
+            case "head": this.sortBy(String(param2)); break;
+            case "columns": this.openColumns(); break;
+            case "bymaker":
+               this.hsb.nextGroup(1);
+               this.hsb.saveSettings();
+               this.afterFilter();
+               this.ensureVisible(this.selId);
+               break;
+            case "nextunsorted":
+               this.nextUnsorted();
+               break;
+            case "density":
+               this.hsb.density = String(param2);
+               this.hsb.setSetting("Layout","Density",this.hsb.density);
+               this.hsb.saveSettings();
+               this.invalidate();
+               break;
+            case "group":
+               this.open[String(param2)] = this.open[String(param2)] != true;
+               this.rebuild();
+               this.invalidate();
+               break;
+            case "leaf":
+               if(String(param2).indexOf("find:") == 0) { this.jumpFind(String(param2)); }
+               else { this.placePart(String(param2)); }
+               break;
+            case "banner.dismiss": this.hsb.dismissBanner(false); break;
+            case "banner.never": this.hsb.dismissBanner(true); break;
+         }
+      }
+
+      private function pickName(param1:String):void
+      {
+         this.grid = false;
+         this.gridFocus = -1;
+         this.makerChip = "";
+         this.jumpName = "";
+         this.jumpFrom = this.tabName;
+         this.jumpTries = 0;
+         this.jumpDir = 1;
+         if(this.tabsMatch(this.tabName, param1))
+         {
+            this.jumpTab = "";
+            this.afterFilter();
+            return;
+         }
+         this.jumpTab = param1;
+         var node:Object = this.menuByName[this.tabName];
+         var prevName:String = node != null && node.livePrev != null ? String(node.livePrev) : "";
+         if(prevName.length > 0 && this.tabsMatch(prevName, param1)) { this.jumpDir = -1; }
+         this.jumpSeen = this.tabName;
+         this.changeCategory(this.jumpDir);
+         this.afterFilter();
+      }
+
+      private function pick(param1:int):void
+      {
+         this.goCategory(param1);
+         this.grid = false;
+         this.gridFocus = -1;
+         this.makerChip = "";
+         // Back to the parts list in its own grouping (the overlay showed no rows).
+         this.afterFilter();
+      }
+
+      // Purpose: switch the list to Flight Check's read-only view (mockup 13) or back.
+      // Inputs: param1, true while Flight Check is open. Outputs: none; repaints on a change.
+      // Dependencies: endFind, closeGrid, rebuild, refeed. Typing and the category grid end,
+      //    since neither may change the list while Flight Check is reading it. On the way out the
+      //    game has already refilled its hidden list in game order (PartEntries, then the
+      //    palette's Update) while this list was still read-only, so the rows are rebuilt with
+      //    their groups and fed again: a hover or click picks parts by Horizon's order.
+      internal function setReadOnly(param1:Boolean):void
+      {
+         if(this.readOnly == param1) { return; }
+         this.readOnly = param1;
+         if(param1)
+         {
+            this.endFind("read only");
+            this.closeGrid();
+         }
+         else
+         {
+            this.rebuild();
+            this.refeed();
+            this.ensureVisible(this.selId);
+         }
+         this.invalidate();
+      }
+
+      // The hub treats the open category grid like a popup: it captures keys and the pad, and
+      // ESC, B or a press outside the browser closes it without picking a category.
+      internal function get gridOpen():Boolean
+      {
+         return this.grid;
+      }
+
+      internal function closeGrid():void
+      {
+         if(!this.grid) { return; }
+         this.grid = false;
+         this.gridFocus = -1;
+         this.makerChip = "";
+         this.afterFilter();
+      }
+
+      // Purpose: parts on this tab, for the bulk assign list. The private row array
+      //    stays private. Outputs: a copy of the current rows.
+      internal function partRows():Array
+      {
+         var out:Array = [];
+         var i:int = 0;
+         while(i < this.rows.length) { out.push(this.rows[i]); i++; }
+         return out;
+      }
+
+      internal function selectedRow():Object
+      {
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            if(String(this.rows[i].id) == this.selId) { return this.rows[i]; }
+            i++;
+         }
+         return null;
+      }
+
+      private function unsortedCount():int
+      {
+         var n:int = 0;
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            var cat:String = this.rows[i].category != null ? String(this.rows[i].category) : "";
+            if(String(this.rows[i].maker) == "Unsorted" && cat.length == 0) { n++; }
+            i++;
+         }
+         return n;
+      }
+
+      private function nextUnsorted():void
+      {
+         if(this.leaves.length == 0) { return; }
+         var start:int = 0;
+         var i:int = 0;
+         while(i < this.leaves.length)
+         {
+            if(String(this.leaves[i].id) == this.selId) { start = i + 1; break; }
+            i++;
+         }
+         var step:int = 0;
+         while(step < this.leaves.length)
+         {
+            var r:Object = this.leaves[(start + step) % this.leaves.length];
+            var cat:String = r.category != null ? String(r.category) : "";
+            if(String(r.maker) == "Unsorted" && cat.length == 0)
+            {
+               this.selectPart(String(r.id));
+               return;
+            }
+            step++;
+         }
+      }
+
+      // Purpose: save one batch of assignments and regroup once.
+      // Inputs: lines the movie built, "id maker type subtype category name flags".
+      // Outputs: true when the plugin stored at least one. The file write happens later,
+      //    on the job thread. Only the form ids the plugin returns are updated here.
+      internal function saveAssign(param1:Array):Boolean
+      {
+         if(param1 == null || param1.length == 0) { return false; }
+         var back:String = this.hsb.callDll("assign", param1.join("\n"));
+         if(back == null || back.indexOf("ok") != 0) { return false; }
+         var stored:Object = {};
+         var lines:Array = back.split("\n");
+         var i:int = 1;
+         while(i < lines.length)
+         {
+            if(String(lines[i]).length > 0) { stored[String(lines[i])] = true; }
+            i++;
+         }
+         if(this.catByForm == null) { this.catByForm = {}; }
+         i = 0;
+         while(i < param1.length)
+         {
+            var bits:Array = String(param1[i]).split("\t");
+            if(bits.length >= 7 && stored[String(bits[0])] == true)
+            {
+               var id:String = String(bits[0]);
+               var flags:String = String(bits[6]);
+               if(flags.indexOf("M") >= 0) { this.makerByForm[id] = String(bits[1]); }
+               if(flags.indexOf("T") >= 0) { this.typeByForm[id] = String(bits[2]); }
+               if(flags.indexOf("S") >= 0) { this.subByForm[id] = String(bits[3]); }
+               if(flags.indexOf("C") >= 0) { this.catByForm[id] = String(bits[4]); }
+            }
+            i++;
+         }
+         this.assignMakers();
+         this.rebuild();
+         this.invalidate();
+         if(this.selId.length > 0) { this.ensureVisible(this.selId); }
+         return true;
+      }
+
+      private function sortBy(param1:String):void
+      {
+         if(this.sortCol == param1) { this.setSort(param1,!this.sortDesc); }
+         else { this.setSort(param1,param1 == "value" || param1 == "mass" || param1 == this.statId); }
+      }
+
+      // Purpose: set the tab's sort and remember it. Inputs: param1, a column id, "name", or ""
+      //    for game order; param2, high to low. Outputs: none; the list re-sorts.
+      // Every way to sort comes through here: each PartEntries re-applies the saved sort, so an
+      // unsaved choice would flip back on the game's next update.
+      private function setSort(param1:String, param2:Boolean):void
+      {
+         this.sortCol = param1;
+         this.sortDesc = param1.length > 0 && param2;
+         this.hsb.columnSets[this.tabId + "Sort"] = this.sortCol + (this.sortDesc ? "-" : "");
+         this.hsb.setSetting("Columns",this.tabId + "Sort",this.sortCol.length > 0 ? this.sortCol + (this.sortDesc ? "-" : "") : "");
+         this.hsb.saveSettings();
+         this.afterFilter();
+      }
+
+      private function openSort():void
+      {
+         var items:Array = [{"label":"Game order","id":"sort","data":"","on":this.sortCol.length == 0}];
+         var cols:Array = this.columns();
+         var i:int = 0;
+         while(i < cols.length)
+         {
+            items.push({"label":this.columnLabel(String(cols[i])),"id":"sort","data":String(cols[i]),"on":this.sortCol == String(cols[i])});
+            i++;
+         }
+         items.push({"label":"Name","id":"sort","data":"name","on":this.sortCol == "name"});
+         var self:HsbBrowser = this;
+         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,"SORT",items,function(param1:String, param2:*):void
+         {
+            if(String(param2) == "" || String(param2) == "name") { self.setSort(String(param2),false); }
+            else { self.sortBy(String(param2)); }
+         });
+         this.popBelow(menu,"sort");
+      }
+
+      // The makers that did not fit on the grid's maker row (mockup 4 shows three).
+      private function openMakers():void
+      {
+         var items:Array = [];
+         var i:int = 0;
+         while(i < this.makerRest.length)
+         {
+            var mname:String = String(this.makerRest[i]);
+            items.push({"label":mname,"id":"maker","data":mname,"on":this.makerChip == mname,"right":String(this.countMaker(mname))});
+            i++;
+         }
+         var self:HsbBrowser = this;
+         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,"MAKER",items,function(param1:String, param2:*):void
+         {
+            self.makerChip = String(param2);
+            self.afterFilter();
+         });
+         this.popBelow(menu,"makermore");
+      }
+
+      private function openMore():void
+      {
+         var items:Array = [];
+         var list:Array = this.hsb.pills.forTab(this.tabId);
+         var i:int = 0;
+         while(i < list.length)
+         {
+            var p:Object = list[i];
+            if(p.inRow != true || this.overflow.indexOf(String(p.id)) >= 0)
+            {
+               var ok:Boolean = HsbPillModel.usable(p);
+               items.push({"label":String(p.name),"id":"pill","data":String(p.id),"on":this.hsb.pills.isOn(String(p.id)),"dim":!ok,"note":ok ? "" : "Not available"});
+            }
+            i++;
+         }
+         var self:HsbBrowser = this;
+         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,"MORE",items,function(param1:String, param2:*):void
+         {
+            if(param1 == "pill") { self.hsb.pills.toggle(String(param2)); self.afterPills(); }
+         });
+         this.popBelow(menu,"more");
+      }
+
+      // Purpose: the pills gear: Import, Export / Share and Manage in one menu, so the More
+      //    chip only lists pills that did not fit the row. Dependencies: HsbPillImport,
+      //    openManage (which anchors under the same gear).
+      private function openPillTools():void
+      {
+         var items:Array = [];
+         items.push({"label":"Import pills\u2026","id":"import"});
+         items.push({"label":"Export / Share\u2026","id":"export"});
+         items.push({"label":"Manage pills\u2026","id":"manage"});
+         var self:HsbBrowser = this;
+         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,"PILLS",items,function(param1:String, param2:*):void
+         {
+            if(param1 == "import") { HsbPillImport.openFor(self.kit,self.hsb,self); }
+            else if(param1 == "export" || param1 == "manage") { self.openManage(param1 == "export"); }
+         });
+         this.popBelow(menu,"pillgear");
+      }
+
+      internal function openManage(param1:Boolean):void
+      {
+         var items:Array = [];
+         var list:Array = this.hsb.pills.pills;
+         var i:int = 0;
+         while(i < list.length)
+         {
+            items.push({"label":String(list[i].name),"id":param1 ? "export" : "edit","data":String(list[i].id),"right":param1 ? "EXPORT" : "EDIT"});
+            i++;
+         }
+         var self:HsbBrowser = this;
+         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,param1 ? "EXPORT / SHARE" : "MANAGE PILLS",items,function(param2:String, param3:*):void
+         {
+            var p:Object = self.hsb.pills.byId(String(param3));
+            if(p == null) { return; }
+            if(param2 == "export") { HsbDialog.exportPill(self.kit,self.hsb,p); }
+            else { self.openEditor(p); }
+         });
+         this.popBelow(menu,"pillgear");
+      }
+
+      internal function openEditor(param1:Object):void
+      {
+         var ed:HsbPillEditor = new HsbPillEditor(this.kit,this.hsb,this,param1);
+         // Mockup 2: the editor overlaps the browser, 23 px in from its right edge.
+         ed.anchorX = this.x + (this.boxW - 23 - ed.boxW) * this.scaleX;
+         ed.anchorY = this.y + 96 * this.scaleY;
+         this.hsb.openPop(ed);
+      }
+
+      private function openColumns():void
+      {
+         var pop:HsbColumns = new HsbColumns(this.kit,this.hsb,this);
+         // Mockup 8: the chooser hangs left of the browser, its top just under the sort row.
+         pop.anchorX = this.x + (226 - pop.boxW) * this.scaleX;
+         pop.anchorY = this.y + (this.ctrlY + this.kit.u(28) + 4) * this.scaleY;
+         this.colsPop = pop;
+         this.hsb.openPop(pop);
+         this.invalidate();
+      }
+
+      private function popBelow(param1:HsbBox, param2:String):void
+      {
+         var at:Object = null;
+         var i:int = 0;
+         while(i < this.hits.length)
+         {
+            if(String(this.hits[i].id) == param2) { at = this.hits[i]; }
+            i++;
+         }
+         if(at != null)
+         {
+            // Mockup 14: the menu hangs under its button but stays inside the browser card.
+            // Popups take the panels' scale when they open, so the browser's scale applies.
+            var left:Number = this.x + Number(at.x) * this.scaleX;
+            var right:Number = this.x + (this.boxW - 8 - param1.boxW) * this.scaleX;
+            param1.anchorX = Math.max(this.x + 8 * this.scaleX,Math.min(left,right));
+            param1.anchorY = this.y + (Number(at.y) + Number(at.h) + 6) * this.scaleY;
+         }
+         this.hsb.openPop(param1);
+      }
+
+      // Counts for the editor's "Matches N parts" line. A pill whose every rule is skipped on
+      // this tab (-1) filters nothing in the list, so it matches every part here too.
+      internal function countMatches(param1:Object):int
+      {
+         var c:Object = this.ctx();
+         var n:int = 0;
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            var t:int = HsbPillModel.test(param1,this.rows[i],c);
+            if(t != 0) { n++; }
+            i++;
+         }
+         return n;
+      }
+
+      // Purpose: how many parts the list will show with this pill on. The list keeps a part
+      //    only when it passes every pill on in this tab (an "All tabs" pill included), Find's
+      //    text and the grid's maker chip, so a pill that matches parts alone can still leave
+      //    the list empty; the editor says so instead of promising parts the list won't show.
+      // Inputs: the draft and the id it replaces ("" for a new pill, which the save turns on).
+      // Parts the list would show with this draft and the other filters; -1 when the draft's
+      // tabs leave this tab out, so it would not filter here at all.
+      internal function countShown(param1:Object, param2:String):int
+      {
+         if(!HsbPillModel.onTab(param1,this.tabId)) { return -1; }
+         var c:Object = this.ctx();
+         var on:Array = this.hsb.pills.onFor(this.tabId);
+         var n:int = 0;
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            var row:Object = this.rows[i];
+            var ok:Boolean = HsbPillModel.test(param1,row,c) != 0 && this.otherFilters(row);
+            var p:int = 0;
+            while(ok && p < on.length)
+            {
+               if(String(on[p].id) != param2 && HsbPillModel.test(on[p],row,c) == 0) { ok = false; }
+               p++;
+            }
+            if(ok) { n++; }
+            i++;
+         }
+         return n;
+      }
+
+      // Find's text and the grid's maker chip, as passes applies them.
+      private function otherFilters(param1:Object):Boolean
+      {
+         if(this.findText.length > 0)
+         {
+            var needle:String = this.findText.toLowerCase();
+            if(String(param1.name).toLowerCase().indexOf(needle) < 0 && String(param1.maker).toLowerCase().indexOf(needle) < 0) { return false; }
+         }
+         if(this.grid && this.makerChip.length > 0 && String(param1.maker) != this.makerChip) { return false; }
+         return true;
+      }
+
+      internal function makerNames():Array
+      {
+         var out:Array = [];
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            var m:String = String(this.rows[i].maker);
+            if(out.indexOf(m) < 0) { out.push(m); }
+            i++;
+         }
+         out.sort();
+         return out;
+      }
+
+      internal function sizeNames():Array
+      {
+         var out:Array = [];
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            var s:String = String(this.rows[i].size);
+            if(s.length > 0 && out.indexOf(s) < 0) { out.push(s); }
+            i++;
+         }
+         out.sort();
+         out.push("Unsized");
+         return out;
+      }
+
+      internal function statChoices():Array
+      {
+         var out:Array = [];
+         var cols:Array = this.availableColumns();
+         var i:int = 0;
+         while(i < cols.length)
+         {
+            var id:String = String(cols[i]);
+            if(id != "value" && id != "mass" && id != "variants" && id != "maker" && id != "size" && id != "class") { out.push({"id":"stat:" + id,"label":this.columnLabel(id)}); }
+            i++;
+         }
+         return out;
+      }
+
+      internal function statNames():Object
+      {
+         var out:Object = {};
+         out[this.statId] = this.statName;
+         var sid:String;
+         for(sid in this.statLabels) { out[sid] = this.columnLabel(sid); }
+         return out;
+      }
+
+      // ---- paint ---------------------------------------------------------------------------
+
+      private var overflow:Array = [];
+      private var ctrlY:Number = 0;
+
+      internal function paint():void
+      {
+         this.dirty = false;
+         this.parkGrid();
+         this.wipe();
+         if(!this.visible) { return; }
+         var k:HsbKit = this.kit;
+         var w:Number = k.lrg ? 560 : 501;
+         if(this.collapsed)
+         {
+            this.paintTab(w);
+            return;
+         }
+         var g:Graphics = this.gfx;
+         var h:Number = this.fitHeight();
+         k.card(this.graphics,0,0,w,h);
+         var pad:Number = 16;
+         var y:Number = 14;
+         if(this.grid) { y = this.paintGridTop(w,pad,y,h - k.u(30) - 8); }
+         else
+         {
+            // The notice stands in for the category tabs only: the title and the Find field stay
+            // in the panel header under it (it used to cover them too). It still yields while Find
+            // is typing.
+            var banner:Boolean = this.hsb.bannerWanted() && !this.findOn;
+            if(banner) { y = this.paintBanner(w,pad,y,this.stripTopHeight()); }
+            y = this.paintStripTop(w,pad,y,banner);
+            // Mockup 13: while Flight Check reads the list there are no pills, sort or columns.
+            if(!this.readOnly) { y = this.paintStrip(w,pad,y); }
+         }
+         if(this.readOnly) { y = this.paintNoteLine(w,pad,y,"Read-only while Flight Check is open",HsbKit.MUTED); }
+         var pillsWarn:String = this.hsb.pillsWarning();
+         if(pillsWarn.length > 0 && !this.grid && !this.readOnly)
+         {
+            var warnLines:Array = pillsWarn.split("\n");
+            var wl:int = 0;
+            while(wl < warnLines.length) { y = this.paintNoteLine(w,pad,y,String(warnLines[wl]),HsbKit.ORANGE); wl++; }
+         }
+         this.pitch = this.hsb.density == "detailed" || this.grid || this.readOnly ? k.u(50) : k.u(37);
+         var footH:Number = k.u(30);
+         this.listTop = y;
+         this.listH = h - y - footH - 8;
+         // The ALL CATEGORIES overlay stands in for the list until a tile is picked.
+         if(!this.grid && this.readOnly) { this.paintSimpleList(w,LIST_PAD,y); }
+         else if(!this.grid) { this.paintList(w,LIST_PAD,y); }
+         var foot:TextField = k.text(13,HsbKit.MUTED);
+         var footText:String = "Group rows show ranges \u00B7 open one for single values";
+         if(this.grid) { footText = "The parts list returns when you pick a category"; }
+         else if(this.unchecked > 0 && !this.readOnly) { footText = this.unchecked + " parts not checked yet \u00B7 preview a part to check it"; }
+         else if(this.grid || this.readOnly || !this.hsb.groupsBy()) { footText = this.shownCount() + " of " + this.rows.length + " shown" + (this.flat.length > this.perPage() ? " \u00B7 scroll for more" : ""); }
+         var unsortedN:int = this.unsortedCount();
+         if(unsortedN > 0) { footText += " \u00B7 " + unsortedN + " unsorted"; }
+         k.put(foot,footText);
+         k.fit(foot,w - pad * 2);
+         this.add(foot,pad,h - footH);
+         this.sized(w,h);
+         this.lastPaint = this.hsb.frame();
+      }
+
+      // The builder places panels by their painted size; a new size needs a new spot.
+      private function sized(param1:Number, param2:Number):void
+      {
+         var moved:Boolean = param1 != this.boxW || param2 != this.boxH;
+         this.boxW = param1;
+         this.boxH = param2;
+         if(moved) { this.hsb.place(); }
+      }
+
+      // Purpose: the browser's height, which the Colors card shares. Outputs: 846 (mockup 1) at
+      //    most and 420 at least; in between the browser ends 10 px above the hints bar. The
+      //    bars' heights come from the hub, so the large movie's taller bars, a wider screen
+      //    margin and the UI scale keep that room.
+      internal function fitHeight():Number
+      {
+         var r:Object = this.hsb.viewRect();
+         var edge:Number = this.hsb.margin + 3;
+         var sc:Number = this.hsb.uiScale > 0 ? this.hsb.uiScale : 1;
+         var bars:Number = this.kit.u(HorizonShipBuilder.STATS_HEIGHT) + this.kit.u(HorizonShipBuilder.HINTS_HEIGHT);
+         var room:Number = (r.height - edge * 2 - HorizonShipBuilder.BAR_GAP - 10) / sc - bars;
+         return Math.max(420,Math.min(846,room));
+      }
+
+      private function shownCount():int
+      {
+         return this.shownRows.length;
+      }
+
+      // Mockup 12: the collapsed browser is a slim tab on the right edge.
+      private function paintTab(param1:Number):void
+      {
+         var k:HsbKit = this.kit;
+         var tw:Number = k.u(36);
+         var label:TextField = k.text(13,HsbKit.TEXT,true,2);
+         k.put(label,this.tabName.toUpperCase());
+         k.fit(label);
+         var count:TextField = k.text(13,HsbKit.LABEL);
+         k.put(count," \u00B7 " + this.shownCount() + " of " + this.rows.length);
+         k.fit(count);
+         var len:Number = label.width + count.width;
+         var th:Number = len + k.u(80);
+         k.card(this.graphics,0,0,tw,th,10);
+         var s:Number = k.u(22);
+         k.fill(this.gfx,(tw - s) / 2,10,s,s,5,0x1A2128,1);
+         k.outline(this.gfx,(tw - s) / 2,10,s,s,5,HsbKit.EDGE_HI,1);
+         k.icon(this.gfx,"chevL",(tw - s) / 2 + 3,13,s - 6,HsbKit.LABEL,1);
+         // Measured before turning: a field turned -90 degrees reads upward from its origin, so
+         // it spans its line height across and its text width up.
+         var lw:Number = label.width;
+         var lh:Number = label.height;
+         var ch:Number = count.height;
+         this.add(k.turnUp(label),(tw - lh) / 2,th - 30);
+         this.add(k.turnUp(count),(tw - ch) / 2,th - 30 - lw);
+         if(this.hsb.pills.onFor(this.tabId).length > 0) { k.icon(this.gfx,"diamond",(tw - 10) / 2,th - 20,10,k.accent,1); }
+         this.hit(0,0,tw,th,"expand");
+         this.sized(tw,th);
+      }
+
+      // Mockup 11: the notice takes the place of the category tabs and the title row while it
+      // is up, so the pills and the list keep their mockup 1 places. param4 is the height of
+      // the rows it covers; a longer message grows the notice instead of clipping it.
+      private function paintBanner(param1:Number, param2:Number, param3:Number, param4:Number):Number
+      {
+         var k:HsbKit = this.kit;
+         var w:Number = param1 - param2 * 2;
+         var textX:Number = param2 + 38;
+         var btnH:Number = k.u(28);
+         var neverW:Number = k.buttonWidth("Don't show");
+         var dismissW:Number = k.buttonWidth("Dismiss");
+         var neverX:Number = param2 + w - 12 - neverW;
+         var dismissX:Number = neverX - 8 - dismissW;
+         var tag:TextField = k.text(12,HsbKit.ORANGE,true,1.5);
+         k.put(tag,"WARNING");
+         k.fit(tag);
+         this.add(tag,textX,param3 + 10);
+         var t1:TextField = k.text(14,HsbKit.TEXT,true);
+         k.put(t1,"StarUI Ship Builder files found");
+         k.fit(t1,w - 50);
+         this.add(t1,textX,tag.y + tag.height + 2);
+         var t2:TextField = k.text(13,HsbKit.LABEL);
+         t2.multiline = true;
+         t2.wordWrap = true;
+         t2.width = dismissX - 12 - textX;
+         k.put(t2,"Horizon is active. If the builder looks wrong, disable one mod and restart.");
+         t2.height = t2.textHeight + 6;
+         this.add(t2,textX,t1.y + t1.height);
+         var h:Number = Math.max(param4 - 10,t2.y + t2.height + 8 - param3);
+         k.fill(this.gfx,param2,param3,w,h,8,HsbKit.ORANGE_BG,1);
+         k.outline(this.gfx,param2,param3,w,h,8,HsbKit.ORANGE,1);
+         k.icon(this.gfx,"alert",param2 + 12,param3 + 10,18,HsbKit.ORANGE,1);
+         var by:Number = param3 + h - btnH - 10;
+         k.button(this,dismissX,by,"Dismiss","outline","banner.dismiss");
+         k.button(this,neverX,by,"Don't show","orange","banner.never");
+         return param3 + h + 10;
+      }
+
+      private function button(param1:Number, param2:Number, param3:String, param4:String, param5:Boolean, param6:* = null):Number
+      {
+         return this.kit.button(this,param1,param2,param3,param5 ? "accent" : "outline",param4,param6);
+      }
+
+      private function paintNoteLine(param1:Number, param2:Number, param3:Number, param4:String, param5:uint):Number
+      {
+         var t:TextField = this.kit.text(13,param5);
+         this.kit.put(t,param4);
+         this.kit.fit(t,param1 - param2 * 2);
+         this.add(t,param2,param3);
+         return param3 + t.height + 6;
+      }
+
+      // Height of paintStripTop()'s tab and pager rows, which the conflict notice stands in for.
+      private function stripTopHeight():Number
+      {
+         var k:HsbKit = this.kit;
+         return this.upgrade ? 0 : k.u(TILE_H) + CAROUSEL_GAP + k.u(NAV_H) + NAV_GAP;
+      }
+
+      // "Category X of N" (N once the ring was read; mods can add categories), else "Category X".
+      internal function catLabel():String
+      {
+         var at:int = this.catIndex + 1;
+         if(this.catTotal > 0) { return "Category " + Math.min(at,this.catTotal) + " of " + this.catTotal; }
+         return at > 0 ? "Category " + at : "Category";
+      }
+
+      // Page dots between param1 and param2, centered on param3: one per category (or MAX_DOTS
+      // standing for them all), the current one a wide teal bar.
+      private function paintDots(param1:Number, param2:Number, param3:Number):void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var total:int = this.catTotal > 0 ? this.catTotal : 14;
+         var n:int = Math.min(total,MAX_DOTS);
+         var at:int = this.catIndex < 0 ? -1 : Math.min(n - 1,int(Math.floor(this.catIndex * n / total)));
+         var dot:Number = 5;
+         var wide:Number = 16;
+         var gap:Number = 4;
+         var room:Number = param2 - param1;
+         var need:Number = (n - 1) * (dot + gap) + wide;
+         if(need > room && n > 1) { gap = Math.max(1,(room - wide - (n - 1) * dot) / (n - 1)); need = (n - 1) * (dot + gap) + wide; }
+         var x:Number = param1 + Math.max(0,(room - need) / 2);
+         var i:int = 0;
+         while(i < n)
+         {
+            var w:Number = i == at ? wide : dot;
+            k.fill(g,x,param3 - dot / 2,w,dot,dot / 2,i == at ? CAT_TEAL : 0x3A4248,1);
+            x += w + gap;
+            i++;
+         }
+      }
+
+      // One category tile: icon left of the label in one row, centered; the current category
+      // has the design's subtle teal fill and edge. An empty name draws a dash and no hit.
+      private function catTile(param1:Number, param2:Number, param3:Number, param4:Number, param5:String, param6:Boolean, param7:Boolean, param8:String, param9:*):void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var empty:Boolean = param5 == null || param5.length == 0;
+         if(param6)
+         {
+            k.fill(g,param1,param2,param3,param4,8,CAT_TEAL,TEAL_FILL_ALPHA);
+            k.outline(g,param1,param2,param3,param4,8,CAT_TEAL,0.8);
+         }
+         else
+         {
+            k.fill(g,param1,param2,param3,param4,8,0x1A2128,1);
+            k.outline(g,param1,param2,param3,param4,8,HsbKit.EDGE_HI,1);
+         }
+         var ink:uint = param6 ? HsbKit.TEXT : (empty ? HsbKit.DIM : HsbKit.LABEL);
+         var iconS:Number = 16;
+         var tab:TextField = k.text(13,ink,param6,1);
+         k.retag(tab,"tab");
+         k.put(tab,empty ? "\u2014" : param5.toUpperCase());
+         k.fit(tab,param3 - iconS - 22);
+         var gw:Number = (empty ? 0 : iconS + 6) + tab.width;
+         var gx:Number = param1 + (param3 - gw) / 2;
+         if(!empty) { k.icon(g,this.catIcon(param5),gx,param2 + (param4 - iconS) / 2,iconS,param6 ? CAT_TEAL : ink,1); }
+         this.add(tab,gx + (empty ? 0 : iconS + 6),param2 + (param4 - tab.height) / 2);
+         if(param7 && !empty) { this.hit(param1,param2,param3,param4,param8,param9); }
+      }
+
+      // Mockup 1, top rows: LB, previous / current / next, RB; pager; title and find.
+      // param4: the conflict notice took the tab and pager rows, so only the title row is drawn.
+      private function paintStripTop(param1:Number, param2:Number, param3:Number, param4:Boolean = false):Number
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var y:Number = param3;
+         var d:Object = this.data != null ? this.data : {};
+         // Flight Check takes the category keys while it is open (they switch its tabs), so the
+         // read-only list shows its categories without live keys or hits.
+         var live:Boolean = !this.readOnly;
+         var capInk:uint = live ? HsbKit.LABEL : HsbKit.DIM;
+         if(!this.upgrade && !param4)
+         {
+            var lb:String = this.hsb.keyName("PrevCategory");
+            var rb:String = this.hsb.keyName("NextCategory");
+            // Carousel: previous, current and next category; a press on a side tile steps there.
+            var names:Array = [this.cleanText(d.sPrevCategoryName),this.tabName,this.cleanText(d.sNextCategoryName)];
+            var tileH:Number = k.u(TILE_H);
+            var tileW:Number = (param1 - param2 * 2 - TILE_GAP * 2) / 3;
+            var t:int = 0;
+            while(t < 3)
+            {
+               this.catTile(param2 + t * (tileW + TILE_GAP),y,tileW,tileH,String(names[t]),t == 1,live && t != 1,"tab",t - 1);
+               t++;
+            }
+            y += tileH + CAROUSEL_GAP;
+            var navH:Number = k.u(NAV_H);
+            var qT:TextField = k.text(13,capInk,true);
+            k.put(qT,lb.length > 0 ? lb : "LB");
+            k.fit(qT);
+            k.icon(g,"chevL",param2,y + (navH - 12) / 2,12,capInk,1);
+            this.add(qT,param2 + 14,y + (navH - qT.height) / 2);
+            if(live) { this.hit(param2 - 4,y - 2,14 + qT.width + 8,navH + 4,"tab",-1); }
+            var gx:Number = param1 - param2;
+            var tT:TextField = k.text(13,capInk,true);
+            k.put(tT,rb.length > 0 ? rb : "RB");
+            k.fit(tT);
+            var tx:Number = gx - 10 - 14 - tT.width;
+            this.add(tT,tx,y + (navH - tT.height) / 2);
+            k.icon(g,"chevR",tx + tT.width,y + (navH - 12) / 2,12,capInk,1);
+            if(live) { this.hit(tx - 4,y - 2,tT.width + 14 + 8,navH + 4,"tab",1); }
+            var cl:TextField = k.text(13,HsbKit.MUTED);
+            k.put(cl,this.catLabel());
+            k.fit(cl);
+            var clx:Number = tx - 12 - cl.width;
+            this.add(cl,clx,y + (navH - cl.height) / 2);
+            this.paintDots(param2 + 14 + qT.width + 12,clx - 12,y + navH / 2);
+            y += navH + NAV_GAP;
+         }
+         var allW:Number = 0;
+         if(!this.upgrade && live) { allW = k.button(this,param2,y + (k.u(32) - k.u(28)) / 2,"All categories","accentOutline","grid",null,k.u(28)); }
+         var title:TextField = k.text(20,HsbKit.TEXT,true,3);
+         k.put(title,this.tabName.toUpperCase());
+         k.fit(title,k.u(120));
+         var titleX:Number = param2 + (allW > 0 ? allW + 8 : 2);
+         this.add(title,titleX,y + (k.u(32) - title.height) / 2);
+         if(!this.upgrade && live) { this.hit(titleX,y,title.width + 6,k.u(32),"grid"); }
+         var fx:Number = titleX + Math.max(k.u(70),title.width + 8);
+         var collapseW:Number = k.u(30);
+         var fw:Number = param1 - param2 - fx - collapseW - 6;
+         this.findBox(fx,y,fw,k.u(32),this.tabName.length > 0 ? "Find " + this.tabName.toLowerCase() : "Find parts");
+         var cb:Number = k.u(22);
+         // While the player types in Find, the button beside the field applies the text (as
+         // ENTER does) instead of folding the browser away: players read it as the field's
+         // search button, and a press there closed the parts window.
+         var applies:Boolean = this.findOn;
+         k.fill(g,param1 - param2 - cb,y + (k.u(32) - cb) / 2,cb,cb,5,applies ? k.accent : 0x1A2128,1);
+         k.outline(g,param1 - param2 - cb,y + (k.u(32) - cb) / 2,cb,cb,5,applies ? k.accent : HsbKit.EDGE_HI,1);
+         k.icon(g,applies ? "check" : "dockR",param1 - param2 - cb + 3,y + (k.u(32) - cb) / 2 + 3,cb - 6,applies ? HsbKit.INK_ON_ACCENT : HsbKit.LABEL,1);
+         this.hit(param1 - param2 - cb - 4,y,cb + 8,k.u(32),applies ? "findapply" : "collapse");
+         var lineY:Number = y + k.u(32) + 4;
+         k.hline(g,param2,lineY,param1 - param2 * 2,HsbKit.EDGE,1);
+         return lineY + 6 + TITLE_ROW_GAP;
+      }
+
+      // Mockup 1, below the title: pills; status; sort, columns, by maker, density; column
+      // headers.
+      private function paintStrip(param1:Number, param2:Number, param3:Number):Number
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var y:Number = this.paintPills(param1,param2,param3);
+         var showing:TextField = k.text(14,HsbKit.TEXT);
+         k.put(showing,"Showing " + this.shownCount() + " of " + this.rows.length);
+         k.fit(showing);
+         this.add(showing,param2,y + 2);
+         var on:Array = this.hsb.pills.onFor(this.tabId);
+         if(on.length > 0 || this.findText.length > 0)
+         {
+            var clearW:Number = this.clearButton(param1 - param2,y);
+            var what:TextField = k.text(13,k.accent);
+            k.put(what,on.length == 1 ? String(on[0].name) + " is on" : (on.length > 1 ? on.length + " pills are on" : "Find is on"));
+            k.fit(what,param1 - param2 * 2 - showing.width - clearW - 20);
+            this.add(what,param1 - param2 - clearW - 10 - what.width,y + 3);
+         }
+         y += k.u(35);
+         this.ctrlY = y;
+         var rh:Number = k.u(28);
+         // Laid out from the right edge first (density pair, BY MAKER switch, its label) so the
+         // sort and columns boxes take only the room left and can never run into it.
+         var dw:Number = k.u(58);
+         var dx:Number = param1 - param2 - dw;
+         k.outline(g,dx,y,dw,rh,6,HsbKit.EDGE_HI,1);
+         var bs:Number = (dw - 6) / 2;
+         var dens:Array = ["compact","detailed"];
+         var dd:int = 0;
+         while(dd < 2)
+         {
+            var on2:Boolean = this.hsb.density == String(dens[dd]);
+            var bx:Number = dx + 2 + dd * (bs + 2);
+            if(on2) { k.fill(g,bx,y + 2,bs,rh - 4,5,k.accent,1); }
+            k.icon(g,dd == 0 ? "rows" : "compact",bx + (bs - 18) / 2,y + (rh - 18) / 2,18,on2 ? HsbKit.INK_ON_ACCENT : HsbKit.TEXT,1);
+            this.hit(bx,y,bs,rh,"density",String(dens[dd]));
+            dd++;
+         }
+         var tgx:Number = dx - 16 - k.u(38);
+         k.toggle(g,tgx,y + (rh - k.u(18)) / 2,this.hsb.groupsBy());
+         var bm:TextField = k.text(13,HsbKit.LABEL,false,1);
+         k.put(bm,this.hsb.groupLabel());
+         k.fit(bm);
+         var bmx:Number = tgx - 7 - bm.width;
+         this.add(bm,bmx,y + (rh - bm.height) / 2);
+         this.hit(bmx - 4,y,tgx + k.u(38) - bmx + 4,rh,"bymaker");
+         if(this.unsortedCount() > 0)
+         {
+            var nx:TextField = k.text(13,HsbKit.LABEL,false,1);
+            k.putCaps(nx,"$HSB Next","NEXT");
+            k.fit(nx);
+            var nxX:Number = bmx - 12 - nx.width;
+            this.add(nx,nxX,y + (rh - nx.height) / 2);
+            this.hit(nxX - 4,y,nx.width + 8,rh,"nextunsorted");
+            bmx = nxX;
+         }
+         // Mockup 8: the button stays lit while its chooser is open.
+         var colsOpen:Boolean = this.colsPop != null && this.colsPop.parent != null;
+         var colT:TextField = k.text(13,colsOpen ? k.accent : HsbKit.TEXT,true,1);
+         k.put(colT,"COLUMNS");
+         k.fit(colT);
+         var colN:TextField = k.text(13,k.accent,true);
+         k.put(colN,String(this.columns().length));
+         k.fit(colN);
+         var cw:Number = k.u(22) + colT.textWidth + 7 + colN.textWidth + 8;
+         var sorted:Boolean = this.sortCol.length > 0;
+         // Box chrome around the label: 11 in, the direction arrow when sorted, the chevron.
+         var chrome:Number = sorted ? k.u(46) : k.u(37);
+         var sortT:TextField = k.text(13,HsbKit.TEXT);
+         k.put(sortT,sorted ? this.columnLabel(this.sortCol) : "Game order");
+         k.fit(sortT);
+         var sl:TextField = k.text(13,HsbKit.LABEL,false,1);
+         k.put(sl,"SORT");
+         k.fit(sl);
+         var sx:Number = param2 + sl.textWidth + 7;
+         var room:Number = bmx - 9 - cw - 10 - chrome + 6;
+         // The SORT caption gives way before the chosen sort is cut short.
+         if(sortT.width > room - sx) { sx = param2; }
+         else { this.add(sl,param2,y + (rh - sl.height) / 2); }
+         k.fit(sortT,Math.max(k.u(30),room - sx));
+         var sw:Number = Math.min(sortT.width - 6,sortT.textWidth) + chrome;
+         this.fieldBox(sx,y,sw,rh);
+         this.add(sortT,sx + 9,y + (rh - sortT.height) / 2);
+         // Arrows meet the middle of the words beside them (k.iconY), not the field's middle.
+         if(sorted) { k.icon(g,this.sortDesc ? "sortDown" : "sortUp",sx + 11 + Math.min(sortT.width - 6,sortT.textWidth),k.iconY(sortT,14),14,k.accent,1); }
+         k.icon(g,"chevD",sx + sw - 21,k.iconY(sortT,14),14,HsbKit.LABEL,1);
+         this.hit(sx,y,sw,rh,"sort");
+         var cx:Number = sx + sw + 10;
+         this.fieldBox(cx,y,cw,rh);
+         if(colsOpen) { k.outline(g,cx,y,cw,rh,6,k.accent,1); }
+         k.icon(g,"columns",cx + 4,y + (rh - 18) / 2,18,colsOpen ? k.accent : HsbKit.TEXT,1);
+         this.add(colT,cx + k.u(22) - 2,y + (rh - colT.height) / 2);
+         this.add(colN,cx + k.u(22) + colT.textWidth + 7 - 2,y + (rh - colN.height) / 2);
+         this.hit(cx,y,cw,rh,"columns");
+         y += rh + 13;
+         k.hline(g,LIST_PAD,y,param1 - LIST_PAD * 2,0x1D2328,1);
+         y += 12;
+         return this.paintHeader(param1,LIST_PAD,y);
+      }
+
+      private function fieldBox(param1:Number, param2:Number, param3:Number, param4:Number):void
+      {
+         this.kit.fill(this.gfx,param1,param2,param3,param4,6,HsbKit.FIELD,1);
+         this.kit.outline(this.gfx,param1,param2,param3,param4,6,HsbKit.EDGE_HI,1);
+      }
+
+      private function findBox(param1:Number, param2:Number, param3:Number, param4:Number, param5:String):void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         // startFind refuses while Flight Check reads the list, so the field is drawn inert then.
+         var live:Boolean = !this.readOnly;
+         k.fill(g,param1,param2,param3,param4,8,HsbKit.FIELD,1);
+         k.outline(g,param1,param2,param3,param4,8,this.findOn ? k.accent : (live ? HsbKit.EDGE_HI : HsbKit.EDGE),1);
+         k.icon(g,"search",param1 + 10,param2 + (param4 - 16) / 2,16,live ? HsbKit.LABEL : HsbKit.DIM,1);
+         var t:TextField = k.text(14,this.findText.length > 0 ? HsbKit.TEXT : (live ? HsbKit.MUTED : HsbKit.DIM));
+         k.put(t,this.findText.length > 0 ? this.findText + (this.findOn ? "|" : "") : (this.findOn ? "|" : param5));
+         var hasText:Boolean = this.findText.length > 0 && live;
+         var clearS:Number = k.u(22);
+         k.fit(t,param3 - 80 - (hasText ? clearS + 6 : 0));
+         this.add(t,param1 + 34,param2 + (param4 - t.height) / 2);
+         var key:String = this.hsb.keyFind.length > 0 && this.hsb.keyFind != "0" ? this.hsb.keyFind : "";
+         var capX:Number = param1 + param3 - 10 - k.u(26);
+         if(key.length > 0 && live) { k.keycap(this,capX,param2 + (param4 - k.u(22)) / 2,key,HsbKit.LABEL); }
+         if(live) { this.hit(param1,param2,param3,param4,"find"); }
+         // A clear (x) inside the field while it holds text; it empties the field like Esc.
+         if(hasText)
+         {
+            var clx:Number = (key.length > 0 ? capX - 6 : param1 + param3 - 8) - clearS;
+            var cly:Number = param2 + (param4 - clearS) / 2;
+            k.fill(g,clx,cly,clearS,clearS,clearS / 2,0x1A2128,1);
+            k.outline(g,clx,cly,clearS,clearS,clearS / 2,HsbKit.EDGE_HI,1);
+            k.icon(g,"x",clx + (clearS - 12) / 2,cly + (clearS - 12) / 2,12,HsbKit.TEXT,1);
+            this.hit(clx - 2,param2,clearS + 4,param4,"findclear");
+         }
+      }
+
+      private function clearButton(param1:Number, param2:Number):Number
+      {
+         var k:HsbKit = this.kit;
+         var t:TextField = k.text(12,HsbKit.TEXT,true,1.5);
+         k.put(t,"CLEAR ALL");
+         k.fit(t);
+         var bh:Number = k.u(24);
+         var bw:Number = 10 + 10 + 6 + t.width + 10;
+         var x:Number = param1 - bw;
+         k.outline(this.gfx,x,param2,bw,bh,bh / 2,HsbKit.EDGE_HI,1);
+         k.icon(this.gfx,"x",x + 8,param2 + (bh - 12) / 2,12,HsbKit.TEXT,1);
+         this.add(t,x + 24,param2 + (bh - t.height) / 2);
+         this.hit(x,param2,bw,bh,"clear");
+         return bw;
+      }
+
+      // Pills in the row: on pills solid, off pills dashed, then "+ N More" and "+ New pill".
+      // The More chip is always there, as "+ More" when no pill is hidden: Import, Export and
+      // Manage (mocks 3, 14, 15 and 16) open only from its menu.
+      private function paintPills(param1:Number, param2:Number, param3:Number):Number
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var ph:Number = k.u(28);
+         var list:Array = this.hsb.pills.forTab(this.tabId);
+         var row:Array = [];
+         var more:int = 0;
+         var i:int = 0;
+         while(i < list.length)
+         {
+            if(list[i].inRow == true) { row.push(list[i]); }
+            else { more++; }
+            i++;
+         }
+         var x:Number = param2;
+         var limit:Number = param1 - param2;
+         var gap:Number = 7;
+         var newW:Number = this.pillWidth("New pill",PILL_BUTTON);
+         // The pills gear (Import, Export / Share, Manage) is a round button after New pill.
+         var gearW:Number = ph;
+         this.overflow = [];
+         i = 0;
+         while(i < row.length)
+         {
+            var p:Object = row[i];
+            var on:Boolean = this.hsb.pills.isOn(String(p.id));
+            var pw:Number = this.pillWidth(String(p.name),on ? PILL_ON : PILL_OFF);
+            var last:Boolean = i == row.length - 1 && more == 0;
+            // The More chip shows only while pills are left out of the row.
+            var moreW:Number = last ? 0 : this.pillWidth((more + row.length - i) + " More",PILL_BUTTON) + gap;
+            if(x + pw + gap + moreW + newW + gap + gearW > limit)
+            {
+               var r:int = i;
+               while(r < row.length) { this.overflow.push(String(row[r].id)); r++; }
+               more += row.length - i;
+               break;
+            }
+            var ok:Boolean = HsbPillModel.usable(p);
+            if(on) { k.fill(g,x,param3,pw,ph,ph / 2,k.accent,1); }
+            else { k.dashed(g,x,param3,pw,ph,ph / 2,ok ? k.accent : HsbKit.DIM,1); }
+            // Glyph boxes are wider than the glyphs: the check starts 2 px and the diamond
+            // 2 px inside their boxes, so the boxes sit 2 px left of where the shapes show.
+            var lx:Number = x + 10;
+            if(on)
+            {
+               k.icon(g,"check",lx,param3 + (ph - 12) / 2,12,HsbKit.INK_ON_ACCENT,1);
+               lx += 15;
+            }
+            k.icon(g,"diamond",lx,param3 + (ph - 10) / 2,10,on ? HsbKit.INK_ON_ACCENT : (ok ? k.accent : HsbKit.DIM),1);
+            lx += 13;
+            var t:TextField = k.text(13,on ? HsbKit.INK_ON_ACCENT : (ok ? HsbKit.TEXT : HsbKit.DIM));
+            k.put(t,String(p.name));
+            k.fit(t);
+            this.add(t,lx,param3 + (ph - t.height) / 2);
+            if(ok) { this.hit(x,param3,pw,ph,"pill",String(p.id)); }
+            x += pw + gap;
+            i++;
+         }
+         if(more > 0)
+         {
+            var moreText:String = more + " More";
+            var mw:Number = this.pillWidth(moreText,PILL_BUTTON);
+            k.fill(g,x,param3,mw,ph,ph / 2,0x1A2128,1);
+            k.outline(g,x,param3,mw,ph,ph / 2,HsbKit.EDGE_HI,1);
+            k.icon(g,"plus",x + 8,param3 + (ph - 12) / 2,12,HsbKit.TEXT,1);
+            var mt:TextField = k.text(13,HsbKit.TEXT);
+            k.put(mt,moreText);
+            k.fit(mt);
+            this.add(mt,x + 24,param3 + (ph - mt.height) / 2);
+            this.hit(x,param3,mw,ph,"more");
+            x += mw + gap;
+         }
+         // A closed outline like "+ More" (the dashed edge read as a broken border); off pills
+         // keep their dashes, which mark them as off.
+         k.outline(g,x,param3,newW,ph,ph / 2,HsbKit.MUTED,1);
+         k.icon(g,"plus",x + 8,param3 + (ph - 12) / 2,12,HsbKit.TEXT,1);
+         var nt:TextField = k.text(13,HsbKit.TEXT);
+         k.put(nt,"New pill");
+         k.fit(nt);
+         this.add(nt,x + 24,param3 + (ph - nt.height) / 2);
+         this.hit(x,param3,newW,ph,"newpill");
+         x += newW + gap;
+         k.fill(g,x,param3,gearW,ph,ph / 2,0x1A2128,1);
+         k.outline(g,x,param3,gearW,ph,ph / 2,HsbKit.EDGE_HI,1);
+         k.icon(g,"gear",x + (gearW - 14) / 2,param3 + (ph - 14) / 2,14,HsbKit.TEXT,1);
+         this.hit(x,param3,gearW,ph,"pillgear");
+         return param3 + ph + 10;
+      }
+
+      // Mockup 1 pill sizes around the name: on pills hold a check and a diamond, off pills a
+      // diamond, the More and New pill buttons a plus.
+      private function pillWidth(param1:String, param2:int):Number
+      {
+         var t:TextField = this.kit.text(13,0);
+         this.kit.put(t,param1);
+         if(param2 == PILL_ON) { return t.textWidth + 52; }
+         if(param2 == PILL_OFF) { return t.textWidth + 36; }
+         return t.textWidth + 37;
+      }
+
+      // Right edge of column param3 (-1: the end of the name area). Mockup 1 sets columns from
+      // the right, leaving room for the sort arrow: Value holds credit ranges and is 110 wide,
+      // the others 75. When they would leave the name under 40% of the row they shrink evenly.
+      private function colX(param1:Number, param2:Number, param3:int, param4:int):Number
+      {
+         var cols:Array = this.columns();
+         var k:HsbKit = this.kit;
+         var right:Number = param1 - param2 - k.u(26);
+         var sum:Number = 0;
+         var i:int = 0;
+         while(i < cols.length)
+         {
+            sum += k.u(String(cols[i]) == "value" ? 110 : 75);
+            i++;
+         }
+         var room:Number = (param1 - param2 * 2) * 0.6 - k.u(26);
+         var scale:Number = sum > room && sum > 0 ? room / sum : 1;
+         var x:Number = right;
+         i = cols.length - 1;
+         while(i > param3 && i >= 0)
+         {
+            x -= k.u(String(cols[i]) == "value" ? 110 : 75) * scale;
+            i--;
+         }
+         return x;
+      }
+
+      private function paintHeader(param1:Number, param2:Number, param3:Number):Number
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var hh:Number = k.u(32);
+         k.fill(g,param2,param3,param1 - param2 * 2,hh,6,HsbKit.HEAD,1);
+         var byName:Boolean = this.sortCol == "name";
+         var nt:TextField = k.text(13,byName ? k.accent : HsbKit.LABEL,byName);
+         k.put(nt,"Name");
+         k.fit(nt);
+         this.add(nt,param2 + 14,param3 + (hh - nt.height) / 2);
+         if(byName)
+         {
+            k.icon(g,this.sortDesc ? "sortDown" : "sortUp",nt.x + nt.textWidth + 4,k.iconY(nt,14),14,k.accent,1);
+            k.fill(g,nt.x + 2,param3 + hh - 5,nt.textWidth,2,0,k.accent,1);
+         }
+         this.hit(param2,param3,nt.width + 30,hh,"head","name");
+         var cols:Array = this.columns();
+         var i:int = 0;
+         while(i < cols.length)
+         {
+            var id:String = String(cols[i]);
+            var right:Number = this.colX(param1,param2,i,cols.length);
+            var left:Number = this.colX(param1,param2,i - 1,cols.length);
+            var sorted:Boolean = this.sortCol == id;
+            var t:TextField = k.text(13,sorted ? k.accent : HsbKit.LABEL,sorted,0,"right");
+            k.put(t,this.columnLabel(id));
+            // A label stays inside its column box like the values under it.
+            var prevEnd:Number = i == 0 ? Math.max(left,nt.x + nt.width + (byName ? 26 : 12)) : left + (this.sortCol == String(cols[i - 1]) ? 18 : COL_GAP);
+            k.fit(t,Math.max(12,right - prevEnd + 2));
+            this.add(t,right + 2 - t.width,param3 + (hh - t.height) / 2);
+            if(sorted)
+            {
+               var tw:Number = Math.min(t.width - 6,t.textWidth);
+               k.icon(g,this.sortDesc ? "sortDown" : "sortUp",right + 2,k.iconY(t,14),14,k.accent,1);
+               k.fill(g,right - tw,param3 + hh - 5,tw,2,0,k.accent,1);
+            }
+            this.hit(left,param3,right - left + (i == cols.length - 1 ? k.u(26) : 0),hh,"head",id);
+            i++;
+         }
+         return param3 + hh + 8;
+      }
+
+      private function cellText(param1:*, param2:String):String
+      {
+         if(param1 == null) { return "\u2014"; }
+         if(param1 is String) { return String(param1); }
+         return HsbKit.num(param1,this.placesOf(param2)) + this.unitOf(param2);
+      }
+
+      private function unitOf(param1:String):String
+      {
+         return param1 != this.statId && this.statPct[param1] === true ? "%" : "";
+      }
+
+      // Decimal places for a column, as the part card shows them (statText): up to 2 for a part
+      // stat, none for a percentage or for the game's whole numbers (value, mass, variants and
+      // the tab's own stat).
+      private function placesOf(param1:String):uint
+      {
+         if(param1 == this.statId || param1 == "value" || param1 == "mass" || param1 == "variants") { return 0; }
+         return this.statPct[param1] === true ? 0 : 2;
+      }
+
+      private function rangeText(param1:Array, param2:String):String
+      {
+         var lo:Number = NaN;
+         var hi:Number = NaN;
+         var text:String = "";
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            var v:* = this.cellValue(param1[i],param2);
+            if(v != null)
+            {
+               if(v is String) { text = text.length == 0 ? String(v) : (text == String(v) ? text : "mixed"); }
+               else
+               {
+                  var n:Number = Number(v);
+                  if(isNaN(lo) || n < lo) { lo = n; }
+                  if(isNaN(hi) || n > hi) { hi = n; }
+               }
+            }
+            i++;
+         }
+         if(text.length > 0) { return text; }
+         return isNaN(lo) ? HsbKit.range(lo,hi) : HsbKit.range(lo,hi,this.placesOf(param2)) + this.unitOf(param2);
+      }
+
+      private function paintList(param1:Number, param2:Number, param3:Number):void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var cols:Array = this.columns();
+         var max:int = this.lastStart();
+         if(this.scroll > max) { this.scroll = max; }
+         var y:Number = param3;
+         var bottom:Number = param3 + this.listH;
+         var detailed:Boolean = this.hsb.density == "detailed";
+         if(this.flat.length == 0)
+         {
+            var none:TextField = k.text(14,HsbKit.LABEL);
+            var searching:Boolean = this.findShown.length > 0 && this.catalog != null && this.catalog.length > 0;
+            var findMiss:Boolean = this.findText.length > 0 && (this.rows.length > 0 || searching);
+            k.put(none,!searching && this.rows.length == 0 ? "No parts in this tab" : (findMiss ? this.findMissText() : "No parts match \u00B7 CLEAR ALL shows every part"));
+            k.fit(none,param1 - param2 * 2);
+            this.add(none,param2 + 14,y + 12);
+            if(findMiss)
+            {
+               var how:TextField = k.text(13,HsbKit.MUTED);
+               if(searching)
+               {
+                  k.put(how,"Searched every category in the maker list");
+               }
+               else
+               {
+                  // The maker list has no names yet, so this pass is the open category only.
+                  var lb:String = this.hsb.keyName("PrevCategory");
+                  var rb:String = this.hsb.keyName("NextCategory");
+                  k.put(how,"Find looks in this category only \u00B7 " + (lb.length > 0 ? lb : "LB") + " / " + (rb.length > 0 ? rb : "RB") + " for the others, or clear the text");
+               }
+               k.fit(how,param1 - param2 * 2);
+               this.add(how,param2 + 14,y + 12 + none.height + 4);
+            }
+            return;
+         }
+         var x0:Number = param2;
+         var wRow:Number = param1 - param2 * 2;
+         var shown:int = 0;
+         var i:int = this.scroll;
+         while(i < this.flat.length)
+         {
+            var item:Object = this.flat[i];
+            var rp:Number = this.rowPitch(item);
+            if(shown > 0 && y + rp > bottom) { break; }
+            var rowH:Number = rp - 3;
+            var depth:int = int(item.depth);
+            var indent:Number = depth * k.u(20);
+            // Tree guides (mockup 1): one line per open level, running through its children.
+            var lv:int = 0;
+            while(lv < depth)
+            {
+               k.vline(g,x0 + 18 + lv * 24,y,rp,0x2A3238,1);
+               lv++;
+            }
+            var cells:Array = this.paintCells(item,cols,param1,param2,y,rowH);
+            // Names end before the first column's box, so a long name is cut with an ellipsis
+            // instead of running into the values (it used to reach to the first value's text).
+            var nameEnd:Number = (cells.length > 0 ? this.colX(param1,param2,-1,cols.length) - COL_GAP : x0 + wRow - 14);
+            if(item.type == "group" || item.type == "sub")
+            {
+               var isGroup:Boolean = item.type == "group";
+               if(isGroup) { k.fill(g,x0,y,wRow,rowH,6,item.open ? HsbKit.ROW_OPEN : HsbKit.ROW,1); }
+               var chevAt:Number = x0 + 12 + indent;
+               var chipText:String = isGroup ? String((item.rows as Array).length) : (item.rows as Array).length + " variants";
+               var chipT:TextField = k.text(12,0,true);
+               k.put(chipT,chipText);
+               var chipW:Number = Math.max(k.u(20),chipT.textWidth + k.u(12));
+               var gl:TextField = k.text(isGroup ? 13 : 14,HsbKit.TEXT,true,isGroup ? 2 : 0);
+               k.put(gl,isGroup ? String(item.label).toUpperCase() : String(item.label));
+               k.fit(gl,Math.max(k.u(40),nameEnd - (x0 + 32 + indent) - 6 - chipW));
+               this.add(gl,x0 + 32 + indent,y + (rowH - gl.height) / 2);
+               k.icon(g,item.open ? "chevD" : "chevR",chevAt,k.iconY(gl,14),14,item.open && isGroup ? k.accent : HsbKit.TEXT,1);
+               k.countChip(this,x0 + 32 + indent + gl.width + 4,y + (rowH - k.u(20)) / 2,chipText,isGroup && item.open);
+               this.hit(x0,y,wRow,rowH,"group",item.key);
+            }
+            else
+            {
+               var row:Object = item.row;
+               var sel:Boolean = String(row.id) == this.selId;
+               // Part names under a size row line up past its chevron; under a maker they start
+               // where the size rows' chevrons do.
+               var nx:Number = x0 + 14 + indent + (depth >= 2 ? 6 : 0);
+               if(sel)
+               {
+                  var hx:Number = depth > 0 ? nx - 11 : x0;
+                  k.fill(g,hx,y,x0 + wRow - hx,rowH,6,HsbKit.SELECT,1);
+                  k.fill(g,hx + 2,y + 8,3,rowH - 16,0,k.accent,1);
+               }
+               var color:uint = Boolean(row.disabled) ? HsbKit.DIM : HsbKit.TEXT;
+               var nl:TextField = k.text(14,color,sel);
+               k.put(nl,String(item.short));
+               k.fit(nl,Math.max(k.u(40),nameEnd - nx));
+               var ny:Number = detailed ? y + 4 : y + (rowH - nl.height) / 2;
+               this.add(nl,nx,ny);
+               if(detailed)
+               {
+                  var sub:TextField = k.text(12,HsbKit.MUTED);
+                  var line:Array = [String(row.maker)];
+                  if(String(row.size).length > 0) { line.push(String(row.size)); }
+                  if(sel && this.variantLine().length > 0) { line.push(this.variantLine()); }
+                  else if(int(row.variants) > 1) { line.push(int(row.variants) + " variants"); }
+                  k.put(sub,line.join(" \u00B7 "));
+                  k.fit(sub,Math.max(k.u(40),nameEnd - nx));
+                  this.add(sub,nx,ny + nl.height - 2);
+               }
+               this.hit(x0,y,wRow,rowH,"leaf",String(row.id));
+            }
+            y += rp;
+            shown++;
+            i++;
+         }
+         this.scrollBar(param1,param2,param3,shown);
+      }
+
+      // The column cells of one tree row, right-aligned to the header labels: ranges on maker
+      // and size rows, values on part rows (bold when selected or in the sorted column).
+      private function paintCells(param1:Object, param2:Array, param3:Number, param4:Number, param5:Number, param6:Number):Array
+      {
+         var k:HsbKit = this.kit;
+         var out:Array = [];
+         var leaf:Boolean = param1.type == "leaf";
+         var sel:Boolean = leaf && String(param1.row.id) == this.selId;
+         var color:uint = leaf && Boolean(param1.row.disabled) ? HsbKit.DIM : HsbKit.TEXT;
+         var c:int = 0;
+         while(c < param2.length)
+         {
+            var id:String = String(param2[c]);
+            var tf:TextField;
+            if(leaf)
+            {
+               var v:* = this.cellValue(param1.row,id);
+               tf = k.text(14,v == null ? HsbKit.DIM : color,sel || id == this.sortCol,0,"right");
+               k.put(tf,this.cellText(v,id));
+            }
+            else
+            {
+               tf = k.text(13,0xB8BEC2,false,0,"right");
+               k.put(tf,this.rangeText(param1.rows as Array,id));
+            }
+            // Each value stays inside its own column box: cut with an ellipsis to the box, then
+            // set against the box's right edge by its fitted width.
+            var boxR:Number = this.colX(param3,param4,c,param2.length);
+            var boxL:Number = this.colX(param3,param4,c - 1,param2.length) + (c == 0 ? 0 : COL_GAP);
+            k.fit(tf,Math.max(12,boxR - boxL + 2));
+            this.add(tf,boxR + 2 - tf.width,param5 + (param6 - tf.height) / 2);
+            out.push(tf);
+            c++;
+         }
+         return out;
+      }
+
+      private function scrollBar(param1:Number, param2:Number, param3:Number, param4:int):void
+      {
+         if(this.flat.length <= param4) { return; }
+         var k:HsbKit = this.kit;
+         var trackH:Number = this.listH;
+         var x:Number = param1 - 8;
+         k.fill(this.gfx,x,param3,3,trackH,1.5,0x1D2328,1);
+         var thumb:Number = Math.max(24,trackH * param4 / this.flat.length);
+         var at:Number = (trackH - thumb) * this.scroll / Math.max(1,this.flat.length - param4);
+         k.fill(this.gfx,x,param3 + at,3,thumb,1.5,0x59626A,1);
+      }
+
+      // Mockup 4 (grid) and mockup 13 (read-only) use two-line rows: name, then maker and the
+      // headline stat; value on the right.
+      private function paintSimpleList(param1:Number, param2:Number, param3:Number):void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var y:Number = param3;
+         var hn:TextField = k.text(12,HsbKit.MUTED,false,1.5);
+         k.put(hn,"NAME");
+         k.fit(hn);
+         this.add(hn,param2 + 10,y);
+         var hv:TextField = k.text(12,HsbKit.MUTED,false,1.5,"right");
+         k.put(hv,"VALUE");
+         hv.width = 100;
+         this.add(hv,param1 - param2 - 110,y);
+         y += hn.height + 8;
+         this.listTop = y;
+         this.listH = Math.max(40,this.listH - hn.height - 8);
+         var per:int = this.perPage();
+         var max:int = Math.max(0,this.shownRows.length - per);
+         if(this.scroll > max) { this.scroll = max; }
+         var rowH:Number = this.pitch - 4;
+         var i:int = this.scroll;
+         while(i < this.shownRows.length && i < this.scroll + per)
+         {
+            var row:Object = this.shownRows[i];
+            var sel:Boolean = String(row.id) == this.selId;
+            if(sel)
+            {
+               k.fill(g,param2,y,param1 - param2 * 2,rowH,6,HsbKit.SELECT,1);
+               k.fill(g,param2,y + 8,3,rowH - 16,0,k.accent,1);
+            }
+            var nl:TextField = k.text(14,Boolean(row.disabled) ? HsbKit.DIM : HsbKit.TEXT,sel);
+            k.put(nl,String(row.name));
+            k.fit(nl,param1 - param2 * 2 - 140);
+            this.add(nl,param2 + 14,y + 5);
+            var sub:TextField = k.text(12,HsbKit.MUTED);
+            var bits:Array = [String(row.maker)];
+            if(!isNaN(Number(row.stat1)) && this.statName.length > 0) { bits.push(this.statName.toLowerCase() + " " + HsbKit.num(row.stat1)); }
+            else if(int(row.variants) > 1) { bits.push(int(row.variants) + " variants"); }
+            k.put(sub,bits.join(" \u00B7 "));
+            k.fit(sub,param1 - param2 * 2 - 140);
+            this.add(sub,param2 + 14,y + 5 + nl.height - 2);
+            var vt:TextField = k.text(14,row.value == null ? HsbKit.DIM : HsbKit.TEXT,true,0,"right");
+            k.put(vt,row.value == null ? "\u2014" : HsbKit.num(row.value));
+            vt.width = 100;
+            this.add(vt,param1 - param2 - 110,y + (rowH - vt.height) / 2);
+            if(!this.readOnly) { this.hit(param2,y,param1 - param2 * 2,rowH,"leaf",String(row.id)); }
+            y += this.pitch;
+            i++;
+         }
+      }
+
+      // Purpose: the tiles of the ALL CATEGORIES overlay.
+      // Rules: the active ring comes first, following that ring's own next link.
+      //    A shared name does not pull in the other ring's neighbor. Names already
+      //    learned on another ring follow, in the order they were first seen.
+      //    A tile's name is the provider's string. The click walks by that name.
+      // Outputs: [{name, index, count, locked, active}].
+      internal function gridTiles():Array
+      {
+         var out:Array = [];
+         var seen:Object = {};
+         var ring:Object = this.liveRing;
+         var name:String = this.tabName;
+         var guard:int = 0;
+         while(ring != null && name != null && name.length > 0 && seen[name] == null && guard < 64)
+         {
+            var node:Object = this.menuByName[name];
+            if(node == null) { break; }
+            seen[name] = true;
+            out.push({"name":name,"index":out.length,"count":int(node.count),"locked":node.locked,"active":name == this.tabName});
+            var nxt:* = ring.nexts[name];
+            name = nxt != null ? String(nxt) : "";
+            guard++;
+         }
+         var i:int = 0;
+         while(i < this.menuNames.length)
+         {
+            var extra:String = String(this.menuNames[i]);
+            if(seen[extra] == null)
+            {
+               var other:Object = this.menuByName[extra];
+               seen[extra] = true;
+               if(other != null) { out.push({"name":extra,"index":out.length,"count":int(other.count),"locked":other.locked,"active":false}); }
+            }
+            i++;
+         }
+         return out;
+      }
+
+      // Purpose: take the category-grid labels off the card before a wipe.
+      // Inputs: none. Outputs: the holder is parented nowhere, so forget keeps its
+      //    fields. Dependencies: wipe. Called once per paint, not per frame.
+      private function parkGrid():void
+      {
+         if(this.gridHold != null && this.gridHold.parent != null) { this.gridHold.parent.removeChild(this.gridHold); }
+      }
+
+      // Purpose: create the category-grid labels once.
+      // Inputs: none. Outputs: gridHold, the header fields, and an empty tile pool.
+      // Dependencies: HsbKit.text. A later paint reuses these fields.
+      private function ensureGridChrome():void
+      {
+         if(this.gridHold != null) { return; }
+         var k:HsbKit = this.kit;
+         this.gridHold = new Sprite();
+         this.gridHold.mouseEnabled = false;
+         this.gridHold.mouseChildren = false;
+         this.gridTitle = k.text(14,HsbKit.TEXT,true,1.5);
+         this.gridCount = k.text(13,HsbKit.MUTED);
+         this.gridHint = k.text(13,HsbKit.MUTED);
+         this.gridHold.addChild(this.gridTitle);
+         this.gridHold.addChild(this.gridCount);
+         this.gridHold.addChild(this.gridHint);
+         this.gridPool = [];
+      }
+
+      // Purpose: the text fields for one visible category tile.
+      // Inputs: the slot in the visible window. Outputs: {label, lock}, or null
+      //    past the cap. A slot is created the first time that position is drawn.
+      // Dependencies: ensureGridChrome. The cap is more tiles than the card can show.
+      private function gridSlot(param1:int):Object
+      {
+         this.ensureGridChrome();
+         while(this.gridPool.length <= param1 && this.gridPool.length < 96)
+         {
+            var label:TextField = this.kit.text(13,HsbKit.LABEL,false,0.5);
+            var lock:TextField = this.kit.text(13,HsbKit.LABEL,true);
+            this.gridHold.addChild(label);
+            this.gridHold.addChild(lock);
+            this.gridPool.push({"label":label,"lock":lock});
+         }
+         if(param1 < 0 || param1 >= this.gridPool.length) { return null; }
+         return this.gridPool[param1];
+      }
+
+      // Purpose: the ALL CATEGORIES overlay inside the browser.
+      //    A header, then small icon tiles, four to a row. Rows past the card scroll
+      //    on the wheel and on arrow keys. A tile opens its category. The tile
+      //    labels are reused across paints.
+      // Inputs: width, pad, top, and the y the footer starts at.
+      private function paintGridTop(param1:Number, param2:Number, param3:Number, param4:Number):Number
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         this.ensureGridChrome();
+         if(this.gridHold.parent != this) { this.addChild(this.gridHold); }
+         var y:Number = param3;
+         var headH:Number = k.u(GRID_HEAD_H);
+         var title:TextField = this.gridTitle;
+         k.put(title,"ALL CATEGORIES");
+         k.fit(title);
+         title.x = param2;
+         title.y = y + (headH - title.height) / 2;
+         var allW:Number = k.buttonWidth("Close");
+         k.button(this,param1 - param2 - allW,y + (headH - k.u(28)) / 2,"Close","accentOutline","grid",null,k.u(28));
+         var tiles:Array = this.gridTiles();
+         var count:TextField = this.gridCount;
+         k.put(count,this.discover != null ? "reading categories\u2026 " + tiles.length : (this.catTotal > 0 ? this.catTotal : tiles.length) + " categories");
+         k.fit(count);
+         count.x = param1 - param2 - allW - 10 - count.width;
+         count.y = y + (headH - count.height) / 2;
+         y += headH + 10;
+         var tileH:Number = k.u(GRID_TILE_H);
+         var tileW:Number = (param1 - param2 * 2 - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS;
+         var pitch:Number = tileH + GRID_GAP;
+         var viewTop:Number = y;
+         var viewH:Number = param4 - viewTop - 28;
+         if(viewH < tileH) { viewH = tileH; }
+         var vis:int = int(viewH / pitch);
+         if(vis < 1) { vis = 1; }
+         this.gridVis = vis;
+         var rows:int = int(Math.ceil(tiles.length / GRID_COLS));
+         var maxScroll:int = rows > vis ? rows - vis : 0;
+         if(this.scroll > maxScroll) { this.scroll = maxScroll; }
+         if(this.scroll < 0) { this.scroll = 0; }
+         var i:int = this.scroll * GRID_COLS;
+         var n:int = 0;
+         while(i < tiles.length && n < vis * GRID_COLS)
+         {
+            var cat:Object = tiles[i];
+            var tx:Number = param2 + (n % GRID_COLS) * (tileW + GRID_GAP);
+            var ty:Number = viewTop + int(n / GRID_COLS) * pitch;
+            var active:Boolean = cat.active == true;
+            var empty:Boolean = int(cat.count) < 0;
+            var focus:Boolean = i == this.gridFocus;
+            if(active)
+            {
+               k.fill(g,tx,ty,tileW,tileH,8,CAT_TEAL,TEAL_FILL_ALPHA);
+               k.outline(g,tx,ty,tileW,tileH,8,CAT_TEAL,0.8);
+            }
+            else
+            {
+               k.fill(g,tx,ty,tileW,tileH,8,0x1A2128,empty ? 0.6 : 1);
+               k.outline(g,tx,ty,tileW,tileH,8,focus ? HsbKit.TEXT : HsbKit.EDGE_HI,1,focus ? 2 : 1);
+            }
+            var ink:uint = active ? HsbKit.TEXT : (empty ? HsbKit.DIM : HsbKit.LABEL);
+            var iconS:Number = 18;
+            k.icon(g,this.catIcon(String(cat.name)),tx + (tileW - iconS) / 2,ty + 5,iconS,active ? CAT_TEAL : ink,1);
+            var slot:Object = this.gridSlot(n);
+            if(slot == null) { break; }
+            var t:TextField = slot.label as TextField;
+            t.visible = true;
+            k.put(t,String(cat.name),ink);
+            k.fit(t,tileW - 8);
+            t.x = tx + (tileW - t.width) / 2;
+            t.y = ty + tileH - t.height - 2;
+            // Parts the game sends as unavailable: a lock and "+N" in the tile's corner.
+            var lt:TextField = slot.lock as TextField;
+            var lockN:int = cat.locked != null ? int(cat.locked) : -1;
+            if(lockN > 0)
+            {
+               lt.visible = true;
+               k.put(lt,"+" + lockN);
+               k.fit(lt);
+               var lockInk:uint = active ? HsbKit.TEXT : HsbKit.LABEL;
+               var lx:Number = tx + tileW - 4 - lt.width - 12;
+               lt.x = lx + 12;
+               lt.y = ty + 2;
+               k.icon(g,"lock",lx,k.iconY(lt,14),14,lockInk,1);
+            }
+            else { lt.visible = false; }
+            if(!empty) { this.hit(tx,ty,tileW,tileH,"cat",String(cat.name)); }
+            i++;
+            n++;
+         }
+         var hide:int = n;
+         while(hide < this.gridPool.length)
+         {
+            var spare:Object = this.gridPool[hide];
+            (spare.label as TextField).visible = false;
+            (spare.lock as TextField).visible = false;
+            hide++;
+         }
+         y = viewTop + vis * pitch + 4;
+         var hint:TextField = this.gridHint;
+         var lb:String = this.hsb.keyName("PrevCategory");
+         var rb:String = this.hsb.keyName("NextCategory");
+         k.put(hint,"Pick a category \u00B7 " + (lb.length > 0 ? lb : "LB") + " / " + (rb.length > 0 ? rb : "RB") + " step \u00B7 Esc returns to the parts");
+         k.fit(hint,param1 - param2 * 2);
+         hint.x = param2;
+         hint.y = y;
+         y += hint.height + 8;
+         return y;
+      }
+
+      private function countMaker(param1:String):int
+      {
+         var n:int = 0;
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            if(String(this.rows[i].maker) == param1) { n++; }
+            i++;
+         }
+         return n;
+      }
+
+      private function availableCount():int
+      {
+         var n:int = 0;
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            if(!Boolean(this.rows[i].disabled)) { n++; }
+            i++;
+         }
+         return n;
+      }
+
+      internal function frameOf():int
+      {
+         return this.lastPaint;
+      }
+
+      internal function asContainer():DisplayObjectContainer
+      {
+         return this;
+      }
+   }
+}

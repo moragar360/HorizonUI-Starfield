@@ -1,0 +1,3843 @@
+// Purpose: host checks for Horizon Ship Builder 0.2 without the game. Part one runs the
+//    plugin's pure rules (input, files, settings, log guard, face proof, number twins). Part two
+//    pins the movie, the plugin, the splice notes, the README and the package to each other, so
+//    a change on one side that the other side does not follow fails here.
+// Inputs: the repo tree (HSB_REPO_ROOT, else this file's location).
+// Outputs: one FAIL line per broken check; exit code 0 only when every check passes.
+// Dependencies: shipbuilder/src headers; std::filesystem (this test only).
+// Author: Moragar. Last modified: 2026-12-05.
+
+#include "hsb_arrange.h"
+#include "hsb_card.h"
+#include "hsb_face.h"
+#include "hsb_files.h"
+#include "hsb_guard.h"
+#include "hsb_index.h"
+#include "hsb_makers.h"
+#include "hsb_input.h"
+#include "hsb_profile.h"
+#include "hsb_settings.h"
+#include "hsb_version.h"
+
+#include <array>
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <limits>
+#include <map>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+static int g_fails = 0;
+
+static void Expect(bool ok, const std::string& text)
+{
+	if (ok) return;
+	std::cerr << "FAIL: " << text << "\n";
+	++g_fails;
+}
+
+// Path checks are string checks. The prefix is the process temp directory, so the fixture
+// is not a real profile path.
+static std::string DocsTail(char sep)
+{
+	std::string out = fs::temp_directory_path().string();
+	if (out.empty() || (out.back() != '/' && out.back() != '\\')) out.push_back(sep);
+	out += "My Games";
+	out.push_back(sep);
+	out += "Starfield";
+	out.push_back(sep);
+	return out;
+}
+
+static std::size_t CountOf(const std::string& text, const std::string& needle)
+{
+	std::size_t n = 0;
+	for (std::size_t at = text.find(needle); at != std::string::npos; at = text.find(needle, at + needle.size())) ++n;
+	return n;
+}
+
+static bool Has(const std::string& text, const std::string& needle)
+{
+	return text.find(needle) != std::string::npos;
+}
+
+// One movie function, through its closing brace at member indent.
+static std::string FunctionBody(const std::string& source, const std::string& name, const std::string& access = "private")
+{
+	const std::string head = access + " function " + name + "(";
+	const std::size_t at = source.find(head);
+	if (at == std::string::npos) return {};
+	const std::string close = "\n      }\n";
+	const std::size_t end = source.find(close, at + head.size());
+	return source.substr(at, end == std::string::npos ? std::string::npos : end + close.size() - at);
+}
+
+// One plugin function, from its head through the first closing brace at column 0.
+static std::string CppBody(const std::string& source, const std::string& head)
+{
+	const std::size_t at = source.find(head);
+	if (at == std::string::npos) return {};
+	const std::size_t end = source.find("\n}\n", at);
+	return source.substr(at, end == std::string::npos ? std::string::npos : end + 3 - at);
+}
+
+// True when a body writes no bold or italic flag in any form (dot or bracket), which the
+// label recipe must never do (a flag on a mapped face reads back as the fallback font).
+static bool NoFlagWrites(const std::string& body)
+{
+	for(const char* bad : {".bold =", ".bold=", ".italic =", ".italic=", "[\"bold\"]", "[\"italic\"]", "['bold']", "['italic']"})
+	{
+		if(body.find(bad) != std::string::npos) { return false; }
+	}
+	return true;
+}
+
+// True when a label body never forces a black or empty color onto a format (v4: the labels
+// drew black when the color reached the format only through the constructor).
+static bool NoBlackInk(const std::string& body)
+{
+	for(const char* bad : {"color = 0;", "color = 0x0;", "color = 0x000000", "color = null", "color:uint = 0;", "color:uint = 0x000000;", "[\"color\"]", "['color']", "delete this.inks"})
+	{
+		if(body.find(bad) != std::string::npos) { return false; }
+	}
+	return true;
+}
+
+static bool InOrder(const std::string& text, const std::vector<std::string>& parts)
+{
+	std::size_t at = 0;
+	for (const std::string& part : parts) {
+		const std::size_t hit = text.find(part, at);
+		if (hit == std::string::npos) return false;
+		at = hit + part.size();
+	}
+	return true;
+}
+
+static std::string ReadFile(const fs::path& path)
+{
+	std::ifstream in(path, std::ios::binary);
+	std::string loaded{ std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
+	// Pins are written with LF. A Windows checkout may store CR LF. Drop CR so a
+	// pin matches the source either way. A loop avoids the C remove name.
+	std::string kept;
+	kept.reserve(loaded.size());
+	for (char ch : loaded) {
+		if (ch != '\r') kept.push_back(ch);
+	}
+	return kept;
+}
+
+static bool HasNul(const std::string& text)
+{
+	return text.find('\0') != std::string::npos;
+}
+
+// ---- log guard -------------------------------------------------------------------------
+
+static void CheckGuard()
+{
+	const std::string docs = DocsTail('\\');
+	const std::string docsSlash = DocsTail('/');
+	Expect(hsb::ProbeMayAppend(docs + "SFSE\\Logs\\" + hsb::kProbeFile), "documents log is allowed");
+	Expect(hsb::ProbeMayAppend(docsSlash + "SFSE/Logs/" + hsb::kProbeFile), "forward-slash log is allowed");
+	Expect(!hsb::ProbeMayAppend(std::string("D:\\Steam\\steamapps\\common\\Starfield\\Data\\") + hsb::kProbeFile), "game data is refused");
+	Expect(!hsb::ProbeMayAppend(docs + "Saves\\" + hsb::kProbeFile), "saves are refused");
+	Expect(!hsb::ProbeMayAppend(docs + "SFSE\\Logs\\other.log"), "other names are refused");
+	Expect(!hsb::ProbeMayAppend(docs + "SFSE\\Logs\\..\\" + hsb::kProbeFile), "dot-dot is refused");
+
+	Expect(hsb::ShouldRestoreWndProc(reinterpret_cast<void*>(1), reinterpret_cast<void*>(1)), "restore when we still own the hook");
+	Expect(!hsb::ShouldRestoreWndProc(reinterpret_cast<void*>(2), reinterpret_cast<void*>(1)), "leave a newer procedure");
+	Expect(!hsb::ShouldRestoreWndProc(nullptr, reinterpret_cast<void*>(1)), "do not restore a null procedure");
+
+	std::uint32_t id = 0;
+	Expect(hsb::ParseFormLine("FORM 00000014", id) && id == 0x14u, "form line parses");
+	Expect(hsb::ParseFormLine("FORM 0000abcd", id) && id == 0xABCDu, "form hex folds");
+	Expect(!hsb::ParseFormLine("FORM 000000014", id), "nine digits are refused");
+	Expect(!hsb::ParseFormLine("FORM note", id), "words are not form ids");
+	Expect(hsb::NextFormSlot(0) == 1 && hsb::NextFormSlot(39) == 40 && hsb::NextFormSlot(40) == -1, "form lookups are capped at 40");
+	Expect(hsb::ProbePollDue(1000, 0) && !hsb::ProbePollDue(100, 100), "first poll is due, the same stamp is not");
+	Expect(hsb::ProbePollDue(1000, 1000 - hsb::kProbePollMs) && !hsb::ProbePollDue(1000, 999), "polls wait the modest interval");
+	Expect(hsb::HookWasRipped(true, false) && !hsb::HookWasRipped(true, true) && !hsb::HookWasRipped(false, false), "a missed ping clears the hook");
+	Expect(hsb::ChainIsLive(reinterpret_cast<const void*>(1)) && !hsb::ChainIsLive(nullptr), "an empty chain is not live");
+	const std::string dirty = hsb::FactLine("F16", "line\r\nnext");
+	Expect(!Has(dirty, "\n") && !Has(dirty, "\r"), "facts stay on one line");
+	Expect(hsb::kMenuName == std::string("SpaceshipEditorMenu"), "menu name");
+
+	const std::string iniPath = docs + "Data\\Interface\\HorizonUI\\shipbuilder\\HorizonShipBuilder.user.ini";
+	Expect(hsb::IniMayWrite(iniPath), "the user ini path is allowed");
+	Expect(!hsb::IniMayWrite(std::string("D:\\Steam\\steamapps\\common\\Starfield\\Data\\Interface\\HorizonUI\\shipbuilder\\") + "HorizonShipBuilder.user.ini"),
+		"the game folder ini is refused");
+	Expect(!hsb::IniMayWrite(docs + "Data\\Interface\\HorizonUI\\shipbuilder\\other.ini"), "another ini name is refused");
+}
+
+// ---- face proof and text size twins -----------------------------------------------------
+
+static void CheckFace()
+{
+	const hsb::FaceMeasure boxes{96, 96, 24};
+	const hsb::FaceMeasure grotesk{152, 43, 24};
+	const hsb::FaceMeasure none{};
+	Expect(!hsb::FaceProven(boxes, none), "box glyphs with one advance are not a face");
+	Expect(hsb::FaceProven(grotesk, boxes), "proportional letters prove a face");
+	Expect(!hsb::FaceProven(grotesk, grotesk), "a face that measures like a missing name is not proven");
+	Expect(!hsb::FaceProven(none, boxes), "an empty measure is not proven");
+	Expect(!hsb::FaceProven({std::numeric_limits<float>::quiet_NaN(), 43, 24}, boxes), "a bad measure is not proven");
+	Expect(!hsb::FaceProven({152, 43, 3}, boxes), "a field with no height is not proven");
+	Expect(!hsb::FaceProven({60, 40, 24}, boxes), "a narrow W is not proven");
+
+	hsb::FaceCandidate order[7] = {
+		{boxes, hsb::FaceKind::Embed, true, 1, 0},
+		{grotesk, hsb::FaceKind::Embed, true, 1, 0},
+		{{148, 40, 24}, hsb::FaceKind::Embed, true, 0, 0},
+		{{}, hsb::FaceKind::Native, false, 0, 0},
+		{grotesk, hsb::FaceKind::Device, true, 0, 0},
+		{grotesk, hsb::FaceKind::Device, true, 0, 0},
+		{grotesk, hsb::FaceKind::Device, true, 0, 0},
+	};
+	Expect(hsb::PickFace(order, 7, boxes, boxes) == 0, "hasGlyphs picks an embedded face even when W and i share an advance");
+	order[0].glyphs = 0;
+	order[1].glyphs = 0;
+	Expect(hsb::PickFace(order, 7, boxes, boxes) == 4, "device text is tried only after embedded faces lack the probe glyphs");
+	order[3] = {boxes, hsb::FaceKind::Native, true, 0, 1};
+	Expect(hsb::PickFace(order, 7, boxes, boxes) == 4, "a native face with missing glyphs is refused even when it has ink");
+	order[3].glyphs = -1;
+	Expect(hsb::PickFace(order, 7, boxes, boxes) == 3, "an unlisted native face with real ink is kept");
+	order[3].draw = 0;
+	Expect(hsb::PickFace(order, 7, boxes, boxes) == 4, "an unlisted native face with no ink is skipped");
+	order[3].draw = -1;
+	Expect(hsb::PickFace(order, 7, boxes, boxes) == 4, "a zero-size native field is not ink");
+	order[3].draw = -2;
+	Expect(hsb::PickFace(order, 7, boxes, boxes) == 4, "a native sample that throws is not ink");
+	order[3].glyphs = 1;
+	order[3].draw = 0;
+	Expect(hsb::PickFace(order, 7, boxes, boxes) == 3, "a native face that covers the probe is kept without ink");
+	order[3].draw = -2;
+	Expect(hsb::PickFace(order, 7, boxes, boxes) == 3, "a native face that covers the probe is kept when the sample throws");
+	order[3].glyphs = 0;
+	order[3].draw = 1;
+	for (auto& c : order) c.measure = boxes;
+	Expect(hsb::PickFace(order, 7, boxes, boxes) == -1, "no proof leaves the default text path");
+	Expect(hsb::PickFace(nullptr, 7, boxes, boxes) == -1, "no list is no proof");
+
+	Expect(hsb::TextPx(13, false) == 13 && hsb::TextPx(13, true) == 16, "body text is 13 px, 16 px in the large movie");
+	Expect(hsb::TextPx(12, false) == 13 && hsb::TextPx(12, true) == 15, "captions asked at 12 px draw at 13 px, 15 px in the large movie");
+	Expect(hsb::TextPx(10, false) == 13 && hsb::TextPx(10, true) == 15, "nothing drops below 13 px");
+	Expect(hsb::TextPx(14, true) == 17 && hsb::TextPx(21, false) == 21, "larger text scales by 1.2 with Math.round");
+}
+
+// ---- number, chip and anchor twins -------------------------------------------------------
+
+static void CheckNumbers()
+{
+	Expect(hsb::FormatNumber(13, 2) == "13", "a whole stat has no decimals");
+	Expect(hsb::FormatNumber(0.5, 2) == "0.5", "a half keeps one place");
+	Expect(hsb::FormatNumber(1.23456, 2) == "1.23", "two places are kept");
+	Expect(hsb::FormatNumber(2.675, 2) == "2.67", "the game cuts and does not round");
+	Expect(hsb::FormatNumber(0.1 + 0.2, 2) == "0.30", "float noise is cut away");
+	Expect(hsb::FormatNumber(-0.75, 2) == "-0.75", "a negative keeps its sign");
+	Expect(hsb::FormatNumber(1560) == "1560", "the value has no group marks, as on the game card");
+	Expect(hsb::FormatNumber(12.9) == "12", "no places cuts to the whole number");
+	Expect(hsb::FormatNumber(std::numeric_limits<double>::quiet_NaN()) == "NaN", "a bad number reads as the game would show it");
+	Expect(hsb::CardNumberText(true, 10) == "10" && hsb::CardNumberText(false, 10).empty(), "a missing cost or mass stays blank");
+	Expect(hsb::NumberText(1.1920928955078125e-07) == "1.1920928955078125e-7" && hsb::NumberText(1e-7) == "1e-7",
+		"toString writes an exponent below 1e-6");
+	Expect(hsb::NumberText(0.000001) == "0.000001" && hsb::NumberText(1.5e-6) == "0.0000015", "toString keeps 1e-6 in plain digits");
+	Expect(hsb::NumberText(1e21) == "1e+21" && hsb::NumberText(123456789012345680000.0) == "123456789012345680000",
+		"toString writes an exponent from 1e21 up");
+	Expect(hsb::NumberText(1152921504606846976.0) == "1152921504606847000" && hsb::NumberText(-0.0) == "0" && hsb::NumberText(-2.5) == "-2.5",
+		"toString keeps the shortest digits");
+	Expect(hsb::FormatNumber(1.1920928955078125e-07, 2) == "1.19", "a tiny stat is cut as the game card cuts it");
+	Expect(hsb::FormatNumber(1e-7, 2) == "1e-7" && hsb::FormatNumber(1e21) == "1e+21", "text without a point is kept as the game keeps it");
+	Expect(hsb::ChipNumber(1.1920928955078125e-07, 2) == "0" && hsb::ChipNumber(5e-9 * 100, 0) == "0", "chip float noise reads 0");
+	Expect(hsb::ChipNumber(0.1 + 0.2, 2) == "0.3" && hsb::ChipNumber(0.336, 2) == "0.33" && hsb::ChipNumber(6, 2) == "6",
+		"a chip cuts to the value's places and drops trailing zeros");
+	Expect(hsb::ChipNumber(0.07 * 100, 0) == "7" && hsb::ChipNumber(0.29 * 100, 0) == "29", "a percent chip reads a whole percent");
+	Expect(hsb::ChipNumber(1.5e21, 2) == "1.5e+21" && hsb::ChipNumber(std::numeric_limits<double>::infinity(), 2) == "Infinity",
+		"a chip keeps toFixed's exponent text whole");
+
+	const hsb::CardStat hab[] = {{"$HULL", 5, 0, false}, {"$PASSENGER_SLOTS", 0, 0, false}, {"$CREW_STATIONS", 6, 6, false}};
+	Expect(hsb::StatValueText(hab[0]) == "5" && hsb::StatValueText(hab[1]) == "0" && hsb::StatValueText(hab[2]) == "6", "hab stats read as the game card");
+	Expect(hsb::DiffChipText(hab[0]).empty() && hsb::DiffChipText(hab[2]) == "+6", "only a changed hab stat gets a chip");
+	Expect(hsb::ToneOf(hab[2].diff) == hsb::DiffTone::Higher, "a higher stat uses the higher tone");
+	const hsb::CardStat weapon[] = {{"$HULL_DMG", 13, 0, false}, {"$MAX_POWER", 4, 1, false}, {"Hull", 1, -2, false}, {"$FIRE_RATE", 0.83333, -0.25, false}};
+	Expect(hsb::StatValueText(weapon[0]) == "13" && hsb::StatValueText(weapon[3]) == "0.83", "weapon stats read as the game card");
+	Expect(hsb::DiffChipText(weapon[1]) == "+1" && hsb::DiffChipText(weapon[2]) == "-2" && hsb::DiffChipText(weapon[3]) == "-0.25",
+		"weapon diffs keep the value's places");
+	Expect(hsb::ToneOf(weapon[2].diff) == hsb::DiffTone::Lower, "a lower stat uses the lower tone");
+	const hsb::CardStat reactor[] = {{"$CLASS", 66, 1, false}, {"$REPAIR", 0.125, 0.05, true}, {"$SHIELD_REGEN", 0.07, 0, true}};
+	Expect(hsb::StatValueText(reactor[0]) == "B" && hsb::DiffChipText(reactor[0]) == "+", "the class stat is a letter and its chip a sign");
+	Expect(hsb::StatValueText(reactor[1]) == "12%" && hsb::DiffChipText(reactor[1]) == "+5%", "a percent stat is cut to a whole percent");
+	Expect(hsb::StatValueText(reactor[2]) == "7%", "a percent with float noise reads as a whole percent");
+	Expect(hsb::CharCodeText(77) == "M" && hsb::CharCodeText(65.9) == "A", "class letters come from the char code");
+	Expect(hsb::ToneOf(std::numeric_limits<double>::quiet_NaN()) == hsb::DiffTone::Same && hsb::ToneOf(-0.0) == hsb::DiffTone::Same,
+		"a missing diff is the default frame");
+	Expect(hsb::DiffChipText({"$HULL", 5, 1.1920928955078125e-07, false}).empty() && hsb::DiffChipText({"$REPAIR", 0.125, 5e-9, true}).empty(),
+		"float noise in a diff gets no chip");
+	Expect(hsb::DiffChipText({"$MASS_LIMIT", 1, -0.004, false}).empty(), "a diff below two places gets no chip");
+	Expect(hsb::DiffChipText({"$HULL", 5, 0.1 + 0.2, false}) == "+0.3", "a chip has no float tail");
+	Expect(hsb::ShortChip("+1234.56") == "+1234" && hsb::ShortChip("+9.5") == "+9", "a chip too wide drops its places");
+	Expect(hsb::ShortChip("-0.25") == "-" && hsb::ShortChip("+12345%") == "+" && hsb::ShortChip("+Infinity") == "+" && hsb::ShortChip("+1.5e+21") == "+",
+		"a short chip never reads as no change or a wrong number");
+	Expect(hsb::CardStatRows(11) == 10 && hsb::CardStatRows(-1) == 0 && hsb::CardSkillRows(3) == 2, "the card shows up to ten stats and two skills");
+	Expect(hsb::Substitute("Rank {0}", {"2"}) == "Rank 2" && hsb::Substitute("$(Rank #)", {"2"}) == "$(Rank #)", "substitutions follow DoSubstitutions");
+
+	// Anchors round-trip at 1080p and on a wide screen.
+	const int margin = hsb::kMarginDefault;
+	Expect(hsb::StoreAnchor(true, 34, 350, 0, 1920, margin) == "L0" && hsb::ResolveAnchor(true, "L0", 0, 350, 0, 1920, margin) == 34,
+		"a panel at the left margin stores L0");
+	Expect(hsb::StoreAnchor(true, 785, 350, 0, 1920, margin) == "C0" && hsb::ResolveAnchor(true, "C0", 0, 350, 0, 1920, margin) == 785,
+		"a centered panel stores C0");
+	Expect(hsb::StoreAnchor(true, 1386, 500, 0, 1920, margin) == "R0" && hsb::ResolveAnchor(true, "R0", 0, 500, 0, 1920, margin) == 1386,
+		"a panel at the right margin stores R0");
+	Expect(hsb::StoreAnchor(false, 900, 96, 0, 1080, margin) == "B50" && hsb::ResolveAnchor(false, "B50", 0, 96, 0, 1080, margin) == 900,
+		"a footer stores its distance from the bottom");
+	Expect(hsb::ResolveAnchor(true, "-1", 77, 350, 0, 1920, margin) == 77 && hsb::ResolveAnchor(true, "Q5", 77, 350, 0, 1920, margin) == 77 &&
+		hsb::ResolveAnchor(true, "Lx", 77, 350, 0, 1920, margin) == 77, "a default or unreadable anchor keeps the current spot");
+	for (int x : {0, 120, 700, 1200, 2100}) {
+		const std::string a = hsb::StoreAnchor(true, x, 420, 0, 2560, margin);
+		Expect(hsb::ResolveAnchor(true, a, -999, 420, 0, 2560, margin) == x, "a wide-screen anchor round-trips at x=" + std::to_string(x));
+	}
+}
+
+// ---- window input rules (hsb_input.h) -------------------------------------------------------
+
+static void CheckInput()
+{
+	hsb::HotArea area = hsb::ParseHot("all");
+	Expect(area.all && hsb::HotContains(area, -5000, 9000), "HOT all swallows everywhere");
+	area = hsb::ParseHot("none");
+	Expect(!area.all && area.rects.empty() && !hsb::HotContains(area, 10, 10), "HOT none swallows nothing");
+	Expect(hsb::ParseHot("").rects.empty(), "an empty HOT body swallows nothing");
+	area = hsb::ParseHot("10,20,300,400;5,5,0,10;1,2,3;a,b,c,d;-5,-6,7,8;1,2,30000,4;");
+	Expect(area.rects.size() == 2 && area.rects[1].x == -5 && area.rects[1].y == -6, "bad rectangles are skipped and good ones kept");
+	Expect(hsb::HotContains(area, 10, 20) && hsb::HotContains(area, 309, 419), "a rectangle includes its top-left and last pixel");
+	Expect(!hsb::HotContains(area, 310, 20) && !hsb::HotContains(area, 9, 20) && !hsb::HotContains(area, 10, 420), "a rectangle excludes its far edges");
+	{
+		std::string many;
+		for (int i = 0; i < 40; ++i) many += (i ? ";" : "") + std::to_string(i * 10) + ",0,5,5";
+		Expect(static_cast<int>(hsb::ParseHot(many).rects.size()) == hsb::kMaxHotRects, "at most 32 rectangles are kept");
+	}
+
+	int sx = 0;
+	int sy = 0;
+	hsb::ClientToStage(1280, 720, 2560, 1440, hsb::StageView{}, sx, sy);
+	Expect(sx == 960 && sy == 540, "1440p client maps to the 1080p stage");
+	hsb::ClientToStage(2559, 1439, 2560, 1440, hsb::StageView{}, sx, sy);
+	Expect(sx == 1919 && sy == 1079, "the last client pixel maps inside the stage");
+	hsb::ClientToStage(0, 0, 3440, 1440, hsb::StageView{-330, 0, 2580, 1080}, sx, sy);
+	Expect(sx == -330 && sy == 0, "a wide view starts left of the stage");
+	hsb::ClientToStage(5, 5, 0, 0, hsb::StageView{}, sx, sy);
+	Expect(sx == 9600 && sy == 5400, "a zero client size does not divide by zero");
+
+	hsb::InputState prev;
+	hsb::InputState s = hsb::ParseState("STATE capture=1 text=0 arrange=0 stage=2560x1440 view=0,0,1920,1080 keys=1 hide=72 find=47", prev);
+	Expect(s.capture && !s.text && !s.arrange && s.arrangeKey && s.hideChar == 72 && s.findChar == 47, "STATE flags and keys parse");
+	Expect(s.stageW == 2560 && s.stageH == 1440 && s.view.w == 1920 && s.view.h == 1080, "STATE stage and view parse");
+	hsb::InputState t = hsb::ParseState("STATE text=1 hide=999 find=x view=0,0,50,50", s);
+	Expect(t.capture && t.text && t.hideChar == 0 && t.findChar == 47 && t.view.w == 1920, "a missing or bad field keeps or clears safely");
+	Expect(!hsb::ParseState("STATE keys=0", s).arrangeKey, "keys=0 turns Ctrl+L off");
+
+	hsb::PointerCall c = hsb::PointerEdge(true, false, false, true, false);
+	Expect(c.eat && c.feed, "a press inside a Horizon panel is swallowed and fed");
+	c = hsb::PointerEdge(true, false, false, false, false);
+	Expect(!c.eat && c.feed, "a press outside is fed and reaches the game");
+	c = hsb::PointerEdge(false, true, false, false, true);
+	Expect(c.eat && c.feed, "a release follows its swallowed press, wherever it lands");
+	c = hsb::PointerEdge(false, true, false, true, false);
+	Expect(!c.eat && c.feed, "a release whose press the game saw reaches the game, even over a panel");
+	c = hsb::PointerEdge(false, false, true, true, false);
+	Expect(c.eat && c.feed, "the wheel over a panel is swallowed");
+	c = hsb::PointerEdge(false, false, true, false, false);
+	Expect(!c.eat && c.feed, "the wheel over the ship reaches the game");
+	Expect(!hsb::PointerEdge(false, false, false, true, true).feed, "nothing else is fed");
+	Expect(hsb::MoveEdge().feed && !hsb::MoveEdge().eat, "moves are fed and never swallowed");
+
+	const struct {
+		unsigned vk;
+		bool shift;
+		const char* token;
+	} nav[] = {
+		{hsb::kVkEscKey, false, "cancel"}, {hsb::kVkReturnKey, false, "ok"}, {hsb::kVkLeftKey, false, "left"}, {hsb::kVkLeftKey, true, "left40"},
+		{hsb::kVkRightKey, true, "right40"}, {hsb::kVkUpKey, false, "up"}, {hsb::kVkDownKey, true, "down40"}, {hsb::kVkTabKey, false, "tab"},
+		{hsb::kVkTabKey, true, "tabprev"}, {hsb::kVkPriorKey, false, "pgup"}, {hsb::kVkNextKey, false, "pgdn"}, {hsb::kVkBackKey, false, "bksp"},
+		{hsb::kVkDeleteKey, false, "del"}, {'G', false, ""}, {0x70, false, ""},
+	};
+	for (const auto& n : nav) Expect(std::string(hsb::NavToken(n.vk, n.shift)) == n.token, std::string("nav token ") + n.token);
+
+	hsb::InputState idle;
+	idle.hideChar = 'H';
+	idle.findChar = '/';
+	auto press = [](unsigned vk, int ch, bool ctrl, bool alt, bool shift, bool repeat, const hsb::InputState& st) {
+		return hsb::KeyPress(vk, ch, ctrl, alt, shift, repeat, st);
+	};
+	hsb::KeyCall k = press('H', 'H', false, false, false, false, idle);
+	Expect(k.eat && std::string(k.token) == "hide", "the hide key is taken when nothing is open");
+	k = press(0xBF, '/', false, false, false, false, idle);
+	Expect(k.eat && std::string(k.token) == "find", "the find key is taken when nothing is open");
+	k = press('G', 'G', false, false, false, false, idle);
+	Expect(!k.eat && std::string(k.token).empty(), "a builder key reaches the game when nothing is open");
+	k = press(hsb::kVkEscKey, 27, false, false, false, false, idle);
+	Expect(!k.eat, "Esc reaches the game when nothing is open");
+	k = press('L', 'L', true, false, false, false, idle);
+	Expect(k.eat && std::string(k.token) == "open", "Ctrl+L opens Arrange");
+	hsb::InputState noArrange = idle;
+	noArrange.arrangeKey = false;
+	Expect(!press('L', 'L', true, false, false, false, noArrange).eat, "Ctrl+L reaches the game when Settings turned it off");
+	Expect(!press('H', 'H', true, false, false, false, idle).eat, "Ctrl+H is not the hide key");
+	Expect(!press('H', 'H', false, false, false, true, idle).eat, "a held hide key does not repeat");
+	Expect(!press('H', 'H', false, true, false, false, idle).eat, "Alt+H reaches the game");
+	hsb::InputState off = idle;
+	off.hideChar = 0;
+	Expect(!press('H', 'H', false, false, false, false, off).eat, "a hide key the game uses (sent as 0) reaches the game");
+
+	hsb::InputState cap;
+	cap.capture = true;
+	k = press(hsb::kVkEscKey, 27, false, false, false, false, cap);
+	Expect(k.eat && std::string(k.token) == "cancel", "Esc in a popup is swallowed and cancels");
+	k = press(hsb::kVkEscKey, 27, false, false, false, true, cap);
+	Expect(k.eat && std::string(k.token).empty(), "a held Esc is swallowed without cancelling twice");
+	k = press('G', 'G', false, false, false, false, cap);
+	Expect(k.eat && std::string(k.token).empty(), "a builder key is swallowed while a popup is open");
+	k = press(hsb::kVkLeftKey, 0, false, false, true, true, cap);
+	Expect(k.eat && std::string(k.token) == "left40", "held arrows repeat in a popup");
+	Expect(!press(0x73, 0, false, true, false, false, cap).eat, "Alt+F4 reaches Windows with a popup open");
+	Expect(!press(hsb::kVkLWinKey, 0, false, false, false, false, cap).eat && !press(hsb::kVkRWinKey, 0, false, false, false, false, cap).eat,
+		"the Windows keys reach Windows");
+	Expect(!press(hsb::kVkSnapshotKey, 0, false, false, false, false, cap).eat, "Print Screen reaches Windows");
+	Expect(!press('Q', 'Q', true, true, false, false, cap).eat, "Ctrl+Alt outside a text field is an Alt combination");
+	hsb::InputState text;
+	text.text = true;
+	Expect(press('Q', 'Q', true, true, false, false, text).eat, "AltGr in a text field types, so it is swallowed");
+	Expect(!press(0x09, 9, false, true, false, false, text).eat, "Alt+Tab reaches Windows from a text field");
+	hsb::InputState arrange;
+	arrange.arrange = true;
+	Expect(press(hsb::kVkUpKey, 0, false, false, false, false, arrange).eat, "Arrange swallows its keys");
+
+	Expect(hsb::CharForText('a', text) && hsb::CharForText(0xE9, text) && !hsb::CharForText(31, text) && !hsb::CharForText(127, text) &&
+		!hsb::CharForText(0xD800, text), "a text field gets printable characters only");
+	Expect(!hsb::CharForText('a', cap), "characters go nowhere without a text field");
+
+	int rest = 0;
+	Expect(hsb::WheelSteps(120, rest) == 1 && rest == 0, "one notch is one step");
+	Expect(hsb::WheelSteps(60, rest) == 0 && rest == 60 && hsb::WheelSteps(60, rest) == 1 && rest == 0, "half notches add up");
+	Expect(hsb::WheelSteps(-240, rest) == -2 && rest == 0, "two notches down are two steps");
+	Expect(hsb::WheelSteps(-60, rest) == 0 && hsb::WheelSteps(-60, rest) == -1 && rest == 0, "half notches down add up");
+	rest = 60;
+	Expect(hsb::WheelSteps(-120, rest) == 0 && rest == -60, "a reversed wheel keeps its remainder");
+
+	hsb::InputCounts counts{1, 2, 3, 4, 5, 6, 7};
+	Expect(hsb::CountsLine(counts) == "presses=1 eaten=2 wheel=3 keys=4 chars=5 dropped=6 raw=7 rawEaten=0", "the close line is counts only");
+
+	hsb::PressLedger ledger;
+	ledger.Set(hsb::kVkEscKey, true);
+	ledger.Set(300, true);
+	Expect(ledger.Held(hsb::kVkEscKey) && !ledger.Held(hsb::kVkReturnKey) && !ledger.Held(300), "the ledger keeps key codes only");
+	ledger.Set(hsb::kVkEscKey, false);
+	Expect(!ledger.Held(hsb::kVkEscKey), "a release clears its key");
+	ledger.Set(hsb::kVkLeftKey, true);
+	ledger.Clear();
+	Expect(!ledger.Held(hsb::kVkLeftKey), "clearing forgets every key");
+	Expect(!hsb::IsProbeHotkey(false, hsb::kVkF6) && hsb::IsProbeHotkey(true, hsb::kVkF7) && !hsb::IsProbeHotkey(true, 0x78),
+		"probe keys exist only with Probe=1, and F9 is never one");
+}
+
+// ---- user ini whitelist and merge (hsb_settings.h) ---------------------------------------
+
+static bool Accepts(const char* section, const char* key, const char* value, const char* canon = nullptr, int isDefault = -1)
+{
+	hsb::Setting s;
+	if (!hsb::CheckSetting(section, key, value, s)) return false;
+	if (canon && s.value != canon) return false;
+	if (isDefault >= 0 && s.isDefault != (isDefault == 1)) return false;
+	return true;
+}
+
+static void CheckSettings()
+{
+	Expect(Accepts("Style", "AccentColor", "9", "9", 1) && Accepts("style", "accentcolor", " 3 ", "3", 0) && Accepts("Style", "AccentColor", "-1", "-1", 0),
+		"AccentColor takes -1 to 13, 9 is the default");
+	Expect(!Accepts("Style", "AccentColor", "14") && !Accepts("Style", "AccentColor", "-2") && !Accepts("Style", "AccentColor", "x"), "AccentColor refuses others");
+	Expect(Accepts("Style", "AccentHex", "", "", 1) && Accepts("Style", "AccentHex", "#a1b2c3", "A1B2C3", 0), "AccentHex is empty or six hex digits");
+	Expect(!Accepts("Style", "AccentHex", "zzzzzz") && !Accepts("Style", "AccentHex", "12345"), "AccentHex refuses others");
+	Expect(Accepts("Style", "CardOpacity", "1", "1.00", 1) && Accepts("Style", "CardOpacity", "0.85", "0.85", 0) && Accepts("Style", "CardOpacity", "0.4", "0.40", 0),
+		"CardOpacity is 0.40 to 1.00 with two places");
+	Expect(!Accepts("Style", "CardOpacity", "0.39") && !Accepts("Style", "CardOpacity", "1.01") && !Accepts("Style", "CardOpacity", "0.855") &&
+		!Accepts("Style", "CardOpacity", "-1") && !Accepts("Style", "CardOpacity", "."), "CardOpacity refuses others");
+	Expect(Accepts("Layout", "ScreenMargin", "34", "34", 1) && Accepts("Layout", "ScreenMargin", "0") && Accepts("Layout", "ScreenMargin", "120"),
+		"ScreenMargin is 0 to 120");
+	Expect(!Accepts("Layout", "ScreenMargin", "121") && !Accepts("Layout", "ScreenMargin", "-1"), "ScreenMargin refuses others");
+	Expect(Accepts("Layout", "UiScale", "1.00", "1.00", 1) && Accepts("Layout", "UiScale", "0.8", "0.80", 0) && Accepts("Layout", "UiScale", "1.3", "1.30", 0),
+		"UiScale is 0.80 to 1.30");
+	Expect(!Accepts("Layout", "UiScale", "1.31") && !Accepts("Layout", "UiScale", "0.79"), "UiScale refuses others");
+	Expect(Accepts("Layout", "Density", "compact", "compact", 1) && Accepts("Layout", "Density", "Detailed", "detailed", 0) && !Accepts("Layout", "Density", "big"),
+		"Density is compact or detailed");
+	Expect(Accepts("Layout", "GroupByMaker", "0", "off", 0) && Accepts("Layout", "GroupByMaker", "1", "maker", 0) &&
+			Accepts("Layout", "GroupByMaker", "type", "type", 0) && Accepts("Layout", "GroupByMaker", "Both", "both", 1) &&
+			!Accepts("Layout", "GroupByMaker", "2"),
+		"GroupByMaker is off, maker, type, or both; both (type, then maker) is the default, and 0 and 1 still mean off and maker");
+	Expect(Accepts("Layout", "RememberLayout", "1", "1", 1) && Accepts("Layout", "RememberLayout", "0", "0", 0), "RememberLayout is 0 or 1");
+	Expect(Accepts("Panels", "power", "0", "0", 0) && Accepts("Panels", "Cluster", "1", "1", 1) && !Accepts("Panels", "Colors", "0") && !Accepts("Panels", "Power", "yes"),
+		"Panels holds the seven panel ids as 0 or 1");
+	{
+		hsb::Setting p;
+		Expect(hsb::CheckSetting("Panels", "power", "0", p) && p.key == "Power", "panel ids are written in canonical case");
+	}
+	Expect(Accepts("Notices", "ShowConflictNotice", "1", "1", 1) && Accepts("Notices", "ShowConflictNotice", "0", "0", 0) && !Accepts("Notices", "Other", "0"),
+		"Notices holds the StarUI notice only");
+	Expect(Accepts("Keys", "Arrange", "l", "L", 1) && Accepts("Keys", "Arrange", "0", "0", 0) && !Accepts("Keys", "Arrange", "K"), "Arrange is L or 0");
+	Expect(Accepts("Keys", "HideAll", "h", "H", 1) && Accepts("Keys", "HideAll", "J", "J", 0) && Accepts("Keys", "HideAll", "0", "0", 0) &&
+		Accepts("Keys", "Find", "/", "/", 1) && Accepts("Keys", "Find", "\\", "\\", 0) && Accepts("Keys", "Find", "=", "=", 0), "hotkeys are one bindable key or 0");
+	Expect(!Accepts("Keys", "HideAll", ";") && !Accepts("Keys", "HideAll", "#") && !Accepts("Keys", "HideAll", "HH") && !Accepts("Keys", "Other", "J"),
+		"hotkeys refuse ini comment characters, words and other names");
+	Expect(Accepts("Columns", "Habs", "", "", 1) && Accepts("Columns", "Habs", "Value,Mass", "Value,Mass", 0) && Accepts("Columns", "HabsSort", "Value-", "Value-", 0),
+		"Columns holds column lists and sorts");
+	Expect(!Accepts("Columns", "Habs", "Value,,Mass") && !Accepts("Columns", "Habs", "a,b,c,d,e,f,g,h,i") && !Accepts("Columns", "HabsSort", "Value--") &&
+		!Accepts("Columns", "Grav Drives", "Value") && !Accepts("Columns", std::string(37, 'a').c_str(), "Value"), "Columns refuses bad ids and keys");
+	Expect(!Accepts("Columns", "hasOwnProperty", "Value") && !Accepts("Columns", "toString", "Value") && !Accepts("Columns", "valueOf", "") &&
+			!Accepts("Columns", "constructor", "Value") && Accepts("Columns", "HasOwnProperty", "Value", "Value", 0) && Accepts("Columns", "Tostring", "", "", 1),
+		"Columns refuses the names AS3's Object defines, which the movie cannot use as keys");
+	Expect(Accepts("Debug", "Probe", "0", "0", 1) && Accepts("Debug", "Probe", "1", "1", 0) &&
+		Accepts("Debug", "FontStrip", "0", "0", 1) && Accepts("Debug", "FontStrip", "1", "1", 0) && !Accepts("Debug", "Other", "1"),
+		"Debug holds Probe and FontStrip");
+	Expect(Accepts("Arrange", "PowerX", "l10", "L10", 0) && Accepts("Arrange", "PowerY", "T-5", "T-5", 0) && Accepts("Arrange", "PowerX", "-1", "-1", 1) &&
+		Accepts("Arrange", "ArrangeBarX", "0", "0", 1) && Accepts("Arrange", "ArrangeBarY", "-12", "-12", 0), "Arrange holds anchors and the bar offset");
+	Expect(!Accepts("Arrange", "PowerX", "X10") && !Accepts("Arrange", "PowerY", "B4001") && !Accepts("Arrange", "ColorsX", "L0") && !Accepts("Foo", "Bar", "1"),
+		"Arrange and unknown sections refuse the rest");
+
+	hsb::Setting s;
+	Expect(hsb::ParseSetBody("Style.AccentColor=3", s) && s.section == "Style" && s.key == "AccentColor" && s.value == "3", "a SET body parses");
+	Expect(hsb::ParseSetBody("Style.CardOpacity=0.85", s) && s.value == "0.85", "a SET value may hold a dot");
+	Expect(hsb::ParseSetBody("Keys.HideAll==", s) && s.value == "=" && hsb::ParseSetBody("Keys.Find=.", s) && s.value == ".", "a key binding may be = or .");
+	Expect(hsb::ParseSetBody("Style.AccentHex=", s) && s.isDefault, "an empty SET value is the default");
+	Expect(!hsb::ParseSetBody("StyleAccentColor=3", s) && !hsb::ParseSetBody(".AccentColor=3", s) && !hsb::ParseSetBody("Style.=3", s) &&
+		!hsb::ParseSetBody("Columns.Habs.x=Value", s), "malformed SET bodies are refused");
+	Expect(hsb::ParseArrangeBody("PowerX=L10", s) && s.section == "Arrange" && hsb::ParseArrangeBody("ArrangeBarY=-12", s), "ARRANGE bodies parse");
+	Expect(!hsb::ParseArrangeBody("=L10", s) && !hsb::ParseArrangeBody("PowerX", s), "malformed ARRANGE bodies are refused");
+
+	auto set = [](const char* section, const char* key, const char* value) {
+		hsb::Setting out;
+		hsb::CheckSetting(section, key, value, out);
+		return out;
+	};
+	Expect(hsb::MergeSettings("", {set("Style", "AccentColor", "3")}) == "[Style]\nAccentColor=3\n", "a new file gets the section and key");
+	Expect(hsb::MergeSettings("", {set("Style", "AccentColor", "9")}).empty(), "a default never creates a line");
+	Expect(hsb::MergeSettings("", {set("Style", "AccentColor", "3"), set("Style", "AccentColor", "4")}) == "[Style]\nAccentColor=4\n", "a later update wins");
+	const std::string notes = "; my notes\n[Style]\nAccentColor=3 ; old\nCardOpacity=0.85\n\n[Layout]\nScreenMargin=50\n";
+	Expect(hsb::MergeSettings(notes, {set("Style", "AccentColor", "5")}) == "; my notes\n[Style]\nAccentColor=5\nCardOpacity=0.85\n\n[Layout]\nScreenMargin=50\n",
+		"a key is edited in place and comments elsewhere stay");
+	Expect(hsb::MergeSettings(notes, {set("Style", "AccentColor", "9")}) == "; my notes\n[Style]\nCardOpacity=0.85\n\n[Layout]\nScreenMargin=50\n",
+		"a default removes the key");
+	Expect(hsb::MergeSettings("[Style]\nAccentColor=3\n\n[Layout]\nScreenMargin=50\n", {set("Style", "CardOpacity", "0.85")}) ==
+		"[Style]\nAccentColor=3\nCardOpacity=0.85\n\n[Layout]\nScreenMargin=50\n", "a missing key goes after its section's last entry");
+	Expect(hsb::MergeSettings("[Style]\nAccentColor=3\nAccentColor=4\n", {set("Style", "AccentColor", "5")}) == "[Style]\nAccentColor=5\n",
+		"a key listed twice is kept once");
+	Expect(hsb::MergeSettings("[Style]\nAccentColor=3\n[Layout]\nScreenMargin=50\n[Style]\nAccentColor=4\n", {set("Style", "AccentColor", "6")}) ==
+		"[Style]\nAccentColor=6\n[Layout]\nScreenMargin=50\n[Style]\n", "a key in a repeated section is kept once, at its first spot");
+	Expect(hsb::MergeSettings("[Style]\nFoo=bar\n", {set("Style", "AccentColor", "3")}) == "[Style]\nFoo=bar\nAccentColor=3\n", "unknown lines stay");
+	Expect(hsb::MergeSettings("[Style]\r\nAccentColor=3\r\n", {set("Style", "CardOpacity", "0.85")}) == "[Style]\nAccentColor=3\nCardOpacity=0.85\n",
+		"CRLF files are rewritten with plain line ends");
+	Expect(hsb::MergeSettings("[Style]\nAccentColor=3\n", {set("Layout", "ScreenMargin", "50")}) == "[Style]\nAccentColor=3\n\n[Layout]\nScreenMargin=50\n",
+		"a missing section is added at the end");
+	Expect(hsb::MergeSettings("[style]\naccentcolor=3\n", {set("Style", "AccentColor", "4")}) == "[style]\nAccentColor=4\n", "keys and sections match without case");
+	Expect(hsb::MergeSettings("[Style]\n;AccentColor=3\n", {set("Style", "AccentColor", "4")}) == "[Style]\n;AccentColor=3\nAccentColor=4\n",
+		"a commented-out key is not edited");
+
+	// A save never merges over a user file it could not read, and a skipped save is retried.
+	Expect(hsb::UserReadAllowsWrite(false, false) && hsb::UserReadAllowsWrite(true, true) && !hsb::UserReadAllowsWrite(true, false),
+		"an existing user ini that could not be read is never merged over");
+	{
+		std::vector<hsb::Setting> queue = {set("Style", "AccentColor", "5")};
+		hsb::RequeueSettings(queue, {set("Style", "AccentColor", "3"), set("Layout", "ScreenMargin", "50")});
+		Expect(queue.size() == 2 && queue[0].key == "ScreenMargin" && queue[1].key == "AccentColor" && queue[1].value == "5",
+			"a failed batch goes back in front, and a newer value for the same key wins");
+		std::vector<hsb::Setting> full(hsb::kMaxSettingUpdates, set("Layout", "ScreenMargin", "40"));
+		hsb::RequeueSettings(full, {set("Style", "AccentColor", "3")});
+		Expect(full.size() == hsb::kMaxSettingUpdates && full.front().key == "AccentColor", "the requeued queue stays within its cap");
+	}
+
+	// The HUD accent is read as the HUD reads it: its own folder, user over default, default 0.
+	{
+		const hsb::HudAccent none = hsb::LayerHudAccent("", "");
+		Expect(hsb::kHudAccentDefault == 0 && none.color == 0 && none.hex.empty(), "with no HUD ini values the HUD's own default accent applies");
+		const hsb::HudAccent def = hsb::LayerHudAccent("", "[Style]\nAccentColor=4\nAccentHex=#a1b2c3\n");
+		Expect(def.color == 4 && def.hex == "A1B2C3", "the HUD default file is read");
+		const hsb::HudAccent user = hsb::LayerHudAccent("[Style]\nAccentColor=7\n", "[Style]\nAccentColor=4\nAccentHex=A1B2C3\n");
+		Expect(user.color == 7 && user.hex == "A1B2C3", "the HUD user file wins key by key");
+		const hsb::HudAccent other = hsb::LayerHudAccent("[Style]\nAccentHex=zz\n[Layout]\nAccentColor=3\n", "");
+		Expect(other.color == 0 && other.hex.empty(), "only [Style] counts and a bad hex is dropped");
+		const std::string hud = "D:\\Games\\Starfield\\Data\\Interface\\HorizonUI\\";
+		Expect(hsb::HudIniMayRead(hud + "HorizonUI.user.ini", hud) && hsb::HudIniMayRead(hud + "horizonui.DEFAULT.ini", hud), "the HUD's two ini files may be read");
+		Expect(!hsb::HudIniMayRead(hud + "HorizonUI.ini", hud) && !hsb::HudIniMayRead(hud + "shipbuilder\\HorizonUI.user.ini", hud) &&
+			!hsb::HudIniMayRead(hud + "..\\HorizonUI.user.ini", hud) && !hsb::HudIniMayRead("D:\\Other\\HorizonUI.user.ini", hud) &&
+			!hsb::HudIniMayRead(hud + "HorizonUI.user.ini", "D:\\Games\\Starfield\\Data\\") && !hsb::HudIniMayRead("", hud),
+			"nothing else outside the builder's folders is read");
+	}
+
+	bool found = false;
+	const std::string ini = "[Style]\nAccentColor=3 ; note\n[Layout]\nScreenMargin=500\nUiScale=1.2\n[Panels]\nPower=0\nStats=1\nBogus=0\nCredits=0\n"
+		"[Columns]\nHabs=Value,Mass\nHabsSort=Value-\nBad Key=Value\n";
+	Expect(hsb::IniValue(ini, "Style", "AccentColor", found) == "3" && found, "IniValue reads a value without its comment");
+	hsb::IniValue(ini, "Layout", "AccentColor", found);
+	Expect(!found, "IniValue reads only the named section");
+	Expect(hsb::SectionSettings(ini, "Panels").size() == 2 && hsb::SectionSettings(ini, "Columns").size() == 2, "SectionSettings keeps valid changed keys only");
+	Expect(hsb::SettingOr(ini, "Layout", "ScreenMargin", "34") == "34" && hsb::SettingOr(ini, "Layout", "UiScale", "1.00") == "1.20" &&
+		hsb::SettingOr(ini, "Layout", "Density", "compact") == "compact", "SettingOr falls back on bad or missing values");
+	Expect(hsb::SettingOr("[Style]\nAccentHex=\n", "Style", "AccentHex", "-") == "-", "an empty hex falls back");
+}
+
+// ---- builder files (hsb_files.h) --------------------------------------------------------------
+
+static void CheckFiles()
+{
+	const std::string raw = "line one\nline\ttwo \\ end\r\n";
+	Expect(hsb::EscapeText(raw) == "line one\\nline\\ttwo \\\\ end\\n", "escaping keeps one line and drops CR");
+	Expect(hsb::UnescapeText(hsb::EscapeText(raw)) == "line one\nline\ttwo \\ end\n", "unescaping restores the text");
+
+	hsb::FileRequest r;
+	Expect(hsb::ParseFileRequest("a1\tPILLS\tREAD\tpacks\tExplorer pack.json\t", r) && r.id == "a1" && r.kind == "PILLS" && r.verb == "READ" &&
+		r.args.size() == 2 && r.args[1] == "Explorer pack.json" && r.body.empty(), "a read request parses");
+	Expect(hsb::ParseFileRequest("7\tPROFILE\tWRITE\t{\\n}", r) && r.args.empty() && r.body == "{\\n}", "the body is the last field");
+	Expect(!hsb::ParseFileRequest("A1\tPILLS\tLIST\t", r) && !hsb::ParseFileRequest("1\tPILLS", r) && !hsb::ParseFileRequest("", r) &&
+		!hsb::ParseFileRequest("1234567890123\tPILLS\tLIST\t", r), "ids are short lowercase tokens and requests have four fields");
+
+	Expect(hsb::SafeShareName("My crew habs.json", "PILLS") && hsb::SafeShareName("gold_scheme-2.ini", "SCHEMES"), "plain names are allowed");
+	Expect(!hsb::SafeShareName("..\\x.json", "PILLS") && !hsb::SafeShareName("a/b.json", "PILLS") && !hsb::SafeShareName("x.ini", "PILLS") &&
+		!hsb::SafeShareName(" x.json", "PILLS") && !hsb::SafeShareName(".json", "PILLS") && !hsb::SafeShareName(std::string(41, 'a') + ".json", "PILLS") &&
+		!hsb::SafeShareName("x.json", "PROFILE") && !hsb::SafeShareName("c\xC3\xA9.json", "PILLS"), "names cannot leave their folder or kind");
+
+	auto verb = [](const std::string& line) {
+		hsb::FileRequest q;
+		if (!hsb::ParseFileRequest(line, q)) return hsb::FileVerb::kBad;
+		return hsb::CheckRequest(q);
+	};
+	Expect(verb("1\tPROFILE\tREAD\t") == hsb::FileVerb::kProfileRead && verb("2\tPROFILE\tWRITE\t{}") == hsb::FileVerb::kProfileWrite &&
+		verb("3\tPROFILE\tBAD\t") == hsb::FileVerb::kProfileBad, "profile verbs");
+	Expect(verb("4\tPROFILE\tREAD\tuser\t") == hsb::FileVerb::kBad && verb("5\tPROFILE\tDELETE\t") == hsb::FileVerb::kBad, "the profile takes no names and no delete");
+	Expect(verb("6\tPILLS\tLIST\t") == hsb::FileVerb::kList && verb("7\tSCHEMES\tLIST\t") == hsb::FileVerb::kList && verb("8\tPILLS\tLIST\tuser\t") == hsb::FileVerb::kBad,
+		"LIST takes no arguments");
+	Expect(verb("9\tPILLS\tREAD\tpacks\ta.json\t") == hsb::FileVerb::kRead && verb("10\tSCHEMES\tREAD\tuser\tb.ini\t") == hsb::FileVerb::kRead, "reads use either folder");
+	Expect(verb("11\tPILLS\tWRITE\tuser\ta.json\t{}") == hsb::FileVerb::kWrite && verb("12\tPILLS\tWRITE\tpacks\ta.json\t{}") == hsb::FileVerb::kBad,
+		"writes go to user only");
+	Expect(verb("13\tPILLS\tREAD\tsaves\ta.json\t") == hsb::FileVerb::kBad && verb("14\tOTHER\tREAD\tuser\ta.json\t") == hsb::FileVerb::kBad &&
+		verb("15\tPILLS\tDELETE\tuser\ta.json\t") == hsb::FileVerb::kBad, "other folders, kinds and verbs are refused");
+	Expect(verb("16\tPILLS\tWRITE\tuser\ta.json\t" + std::string(hsb::kMaxShareBytes * 2 + 1, 'x')) == hsb::FileVerb::kBad, "share writes are capped");
+	{
+		hsb::FileRequest big;
+		big.id = "17";
+		big.kind = "PROFILE";
+		big.verb = "WRITE";
+		big.body = std::string(hsb::kMaxProfileBytes * 2 + 1, 'x');
+		const bool over = hsb::CheckRequest(big) == hsb::FileVerb::kBad;
+		big.body.pop_back();
+		Expect(over && hsb::CheckRequest(big) == hsb::FileVerb::kProfileWrite && verb("18\tPROFILE\tWRITE\t" + std::string(hsb::kMaxRequestBytes, 'x')) == hsb::FileVerb::kBad,
+			"an escaped profile body is capped at twice the profile cap, and a request line at the request cap");
+	}
+	Expect(hsb::FileReply("a1", true, "x\ny") == "a1\t1\tx\\ny" && hsb::FileReply("a2", false, "") == "a2\t0\t", "replies escape their payload");
+	Expect(hsb::RequestId("a1\tPILLS") == "a1" && hsb::RequestId("123456789012\tX") == "123456789012" && hsb::RequestId("a1").empty() &&
+		hsb::RequestId("A1\tX").empty() && hsb::RequestId("\tX").empty() && hsb::RequestId("1234567890123\tX").empty(),
+		"a request that does not parse still gets a failure reply when its id is valid");
+	Expect(hsb::kReadMissing == "missing" && hsb::kReadUnreadable == "unreadable" && hsb::kReadDamaged == "damaged", "a failed profile read says why");
+	Expect(hsb::FileReply("a3", true, std::string("{\"a\":1}\0junk", 12)) == "a3\t0\t" && hsb::FileReply("a4", false, std::string(3, '\0')) == "a4\t0\t" &&
+			hsb::HasNul(std::string(1, '\0')) && !hsb::HasNul("{}"),
+		"a payload with a NUL byte becomes a failure with no payload, so it cannot cut off the replies after it");
+	Expect(!hsb::SafeShareName("Con.json", "PILLS") && !hsb::SafeShareName("nul.ini", "SCHEMES") && !hsb::SafeShareName("COM1.json", "PILLS") &&
+		!hsb::SafeShareName("lpt9.json", "PILLS") && !hsb::SafeShareName("AUX.json", "PILLS") && hsb::SafeShareName("Cone.json", "PILLS") &&
+		hsb::SafeShareName("COM.json", "PILLS") && hsb::SafeShareName("com10.json", "PILLS"), "Windows device names are refused");
+	Expect(hsb::ListRow("user", "a.json", 12) == "user\ta.json\t12", "list rows are folder, name, bytes");
+
+	const std::string docs = DocsTail('\\') + "Data\\Interface\\HorizonUI\\shipbuilder\\";
+	const std::string game = "D:\\Steam\\steamapps\\common\\Starfield\\Data\\Interface\\HorizonUI\\shipbuilder\\";
+	Expect(hsb::BuilderFileMayTouch(docs + "ShipBuilderPills.json", true) && hsb::BuilderFileMayTouch(docs + "ShipBuilderPills.json.tmp", true) &&
+		hsb::BuilderFileMayTouch(docs + "ShipBuilderPills.bak", true) && hsb::BuilderFileMayTouch(docs + "ShipBuilderPills.bad.json", true),
+		"the profile, its temp, backup and bad copy may be written in Documents");
+	Expect(hsb::BuilderFileMayTouch(docs + "pills\\user\\a.json", true) && hsb::BuilderFileMayTouch(docs + "schemes\\user\\b.ini", true),
+		"user shares may be written in Documents");
+	Expect(!hsb::BuilderFileMayTouch(docs + "pills\\packs\\a.json", true) && hsb::BuilderFileMayTouch(docs + "pills\\packs\\a.json", false),
+		"packs are read only");
+	Expect(!hsb::BuilderFileMayTouch(game + "pills\\user\\a.json", true) && hsb::BuilderFileMayTouch(game + "pills\\packs\\a.json", false),
+		"the game folder is never written and its packs may be read");
+	Expect(!hsb::BuilderFileMayTouch(docs + "pills\\user\\..\\..\\x.json", true) && !hsb::BuilderFileMayTouch(docs + "pills\\user\\a.ini", true) &&
+		!hsb::BuilderFileMayTouch(docs + "schemes\\user\\a.json", false) && !hsb::BuilderFileMayTouch(docs + "pills\\ShipBuilderPills.json", true) &&
+		!hsb::BuilderFileMayTouch(DocsTail('\\') + "Saves\\Interface\\HorizonUI\\shipbuilder\\ShipBuilderPills.json", true) &&
+		!hsb::BuilderFileMayTouch(docs + "HorizonShipBuilder.user.ini", true) && !hsb::BuilderFileMayTouch("", false),
+		"anything else is refused");
+	Expect(std::string(hsb::KindFolder("PILLS")) == "pills" && std::string(hsb::KindFolder("SCHEMES")) == "schemes" && std::string(hsb::KindFolder("X")).empty(),
+		"each kind has its own folder");
+}
+
+// ---- pill profile rules on a failing disk (hsb_profile.h) ----------------------------------
+
+// A disk whose every step can fail on purpose. A missing key in files is a missing file.
+struct FakeDisk final : hsb::ProfileDisk {
+	std::map<hsb::ProfileFile, std::string> files;
+	std::set<hsb::ProfileFile> gated;       // MayTouch refuses
+	std::set<hsb::ProfileFile> unreadable;  // present, but a read fails (locked, I/O error)
+	std::set<hsb::ProfileFile> unwritable;  // the write or its rename fails; the file is unchanged
+	std::set<hsb::ProfileFile> unknown;     // the system cannot say whether it is there
+	bool moveFails = false;                 // the rename fails for another reason (locked, read only)
+	bool noDir = false;                     // the folder is not there until EnsureDir makes it
+	int writes = 0;
+	int moves = 0;
+
+	bool MayTouch(hsb::ProfileFile file, bool) override { return gated.count(file) == 0; }
+	bool Exists(hsb::ProfileFile file) override { return files.count(file) > 0 || unknown.count(file) > 0; }
+	bool Read(hsb::ProfileFile file, std::size_t cap, std::string& out) override
+	{
+		out.clear();
+		const auto at = files.find(file);
+		if (at == files.end() || unreadable.count(file) > 0 || at->second.size() > cap) return false;
+		out = at->second;
+		return true;
+	}
+	bool WriteReplace(hsb::ProfileFile file, std::string_view text) override
+	{
+		if (unwritable.count(file) > 0 || noDir) return false;
+		files[file] = std::string(text);
+		++writes;
+		return true;
+	}
+	hsb::MoveResult MoveNoReplace(hsb::ProfileFile from, hsb::ProfileFile to) override
+	{
+		if (files.count(to) > 0) return hsb::MoveResult::kExists;
+		if (moveFails || files.count(from) == 0) return hsb::MoveResult::kFailed;
+		files[to] = files[from];
+		files.erase(from);
+		++moves;
+		return hsb::MoveResult::kOk;
+	}
+	void EnsureDir() override { noDir = false; }
+
+	std::string At(hsb::ProfileFile file) const
+	{
+		const auto at = files.find(file);
+		return at == files.end() ? std::string("<none>") : at->second;
+	}
+};
+
+static void CheckProfile()
+{
+	using hsb::ProfileFile;
+	const ProfileFile P = ProfileFile::kProfile, B = ProfileFile::kBackup, X = ProfileFile::kBad;
+	const std::string good = "{\"type\":\"HorizonShipBuilderPills\",\"version\":1,\"pills\":[]}";
+	const std::string damaged = "{\"type\":\"HorizonShipBuilderPills\",\"version\":1,\"pills\":[";
+	const std::string zeros(4096, '\0');
+	const std::string embedded = std::string("{\"type\":\"Horizon") + '\0' + "ShipBuilderPills\"}";
+
+	Expect(hsb::ProfileFileName(P) == "ShipBuilderPills.json" && hsb::ProfileFileName(B) == "ShipBuilderPills.bak" &&
+			hsb::ProfileFileName(X) == "ShipBuilderPills.bad.json",
+		"names: the profile, its backup and its bad copy each have their own file");
+
+	// PROFILE READ
+	{
+		FakeDisk d;
+		hsb::ProfileState s;
+		auto r = hsb::ProfileRead(d, s);
+		Expect(!r.ok && r.payload == hsb::kReadMissing, "READ: no profile is missing, so the movie may start fresh");
+		d.files[P] = good;
+		r = hsb::ProfileRead(d, s);
+		Expect(r.ok && r.payload == good, "READ: a profile is returned whole");
+		d.unreadable.insert(P);
+		r = hsb::ProfileRead(d, s);
+		Expect(!r.ok && r.payload == hsb::kReadUnreadable && d.At(P) == good, "READ: a profile that cannot be read is unreadable and left alone");
+		d.unreadable.clear();
+		d.gated.insert(P);
+		r = hsb::ProfileRead(d, s);
+		Expect(!r.ok && r.payload == hsb::kReadUnreadable, "READ: a profile the gate refuses is unreadable, never missing");
+		d.gated.clear();
+		d.files.erase(P);
+		d.unknown.insert(P);
+		r = hsb::ProfileRead(d, s);
+		Expect(!r.ok && r.payload == hsb::kReadUnreadable, "READ: a profile the system cannot confirm missing is unreadable");
+		d.unknown.clear();
+		d.files[P] = std::string(hsb::kMaxProfileBytes + 1, ' ');
+		r = hsb::ProfileRead(d, s);
+		Expect(!r.ok && r.payload == hsb::kReadUnreadable, "READ: a profile over the cap is unreadable");
+		d.files[P] = std::string(hsb::kMaxProfileBytes, ' ');
+		r = hsb::ProfileRead(d, s);
+		Expect(r.ok && r.payload.size() == hsb::kMaxProfileBytes && hsb::kMaxProfileBytes > hsb::kMaxShareBytes,
+			"READ: a profile at the profile cap reads whole, larger than any share file");
+		for (const std::string* nul : {&zeros, &embedded}) {
+			d.files[P] = *nul;
+			r = hsb::ProfileRead(d, s);
+			Expect(!r.ok && r.payload == hsb::kReadDamaged && d.At(P) == *nul && d.writes == 0 && d.moves == 0,
+				"READ: a profile with a NUL byte (zero-filled, or one inside) is damaged, not empty, and left alone");
+		}
+		s.held = true;
+		d.files[P] = good;
+		r = hsb::ProfileRead(d, s);
+		Expect(r.ok && !s.held, "READ: a new visit clears the hold");
+		s.held = true;
+		d.files.erase(P);
+		r = hsb::ProfileRead(d, s);
+		Expect(!r.ok && r.payload == hsb::kReadMissing && !s.held, "READ: a new visit with no profile clears an earlier visit's hold, so it can start fresh");
+	}
+
+	// PROFILE WRITE
+	{
+		FakeDisk d;
+		hsb::ProfileState s;
+		d.noDir = true;
+		auto r = hsb::ProfileWrite(d, s, good);
+		Expect(r.ok && d.At(P) == good && d.files.count(B) == 0, "WRITE: the folder is made first, and a first profile needs no backup");
+		r = hsb::ProfileWrite(d, s, "second");
+		Expect(r.ok && d.At(P) == "second" && d.At(B) == good, "WRITE: the old profile goes to the backup first");
+
+		d.unwritable.insert(B);
+		r = hsb::ProfileWrite(d, s, "third");
+		Expect(!r.ok && r.payload == hsb::kProfileBackupFailed && d.At(P) == "second" && d.At(B) == good,
+			"WRITE: when the backup fails, nothing is written");
+		d.unwritable = {P};
+		r = hsb::ProfileWrite(d, s, "third");
+		Expect(!r.ok && r.payload == hsb::kProfileFailed && d.At(P) == "second" && d.At(B) == "second",
+			"WRITE: when the profile write fails, the profile is as it was and the backup holds it too");
+		d.unwritable.clear();
+
+		const int before = d.writes;
+		d.files[P] = "second";
+		d.files[B] = good;
+		d.unreadable.insert(P);
+		r = hsb::ProfileWrite(d, s, "third");
+		Expect(!r.ok && r.payload == hsb::kReadUnreadable && d.At(P) == "second" && d.At(B) == good && d.writes == before,
+			"WRITE: a profile that cannot be read whole is never backed up or replaced");
+		d.unreadable.clear();
+		d.unknown.insert(P);
+		d.files.erase(P);
+		r = hsb::ProfileWrite(d, s, "third");
+		Expect(!r.ok && r.payload == hsb::kReadUnreadable && d.files.count(P) == 0 && d.At(B) == good && d.writes == before,
+			"WRITE: a profile the system cannot confirm missing is never written over");
+		d.unknown.clear();
+		for (const std::string* nul : {&zeros, &embedded}) {
+			d.files[P] = *nul;
+			r = hsb::ProfileWrite(d, s, "third");
+			Expect(!r.ok && r.payload == hsb::kReadDamaged && d.At(P) == *nul && d.At(B) == good && d.writes == before,
+				"WRITE: a profile with a NUL byte is never copied over the good backup or saved over");
+		}
+		d.files[P] = good;
+		for (const ProfileFile gate : {P, B}) {
+			d.gated = {gate};
+			r = hsb::ProfileWrite(d, s, "third");
+			Expect(!r.ok && d.At(P) == good && d.writes == before, "WRITE: a file the gate refuses is never written");
+		}
+		d.gated.clear();
+		r = hsb::ProfileWrite(d, s, std::string(hsb::kMaxProfileBytes + 1, ' '));
+		Expect(!r.ok && d.At(P) == good && d.writes == before, "WRITE: a profile over the cap is refused");
+		{
+			FakeDisk c;
+			hsb::ProfileState cs;
+			const std::string full(hsb::kMaxProfileBytes, 'a');
+			c.files[P] = full;
+			r = hsb::ProfileWrite(c, cs, std::string(hsb::kMaxProfileBytes, 'b'));
+			Expect(r.ok && c.At(B) == full && c.At(P) == std::string(hsb::kMaxProfileBytes, 'b'),
+				"WRITE: a profile at the cap is written, and an old one at the cap is backed up");
+		}
+		s.held = true;
+		r = hsb::ProfileWrite(d, s, "third");
+		Expect(!r.ok && r.payload == hsb::kProfileHeld && d.At(P) == good && d.At(B) == good && d.writes == before,
+			"WRITE: after a failed set-aside nothing is written");
+	}
+
+	// PROFILE BAD
+	{
+		FakeDisk d;
+		hsb::ProfileState s;
+		auto r = hsb::ProfileSetAside(d, s);
+		Expect(r.ok && !s.held && d.moves == 0, "BAD: with no profile there is nothing to set aside");
+		d.files[P] = damaged;
+		r = hsb::ProfileSetAside(d, s);
+		Expect(r.ok && !s.held && d.files.count(P) == 0 && d.At(X) == damaged, "BAD: the damaged profile becomes the bad copy");
+
+		d.files[P] = "damaged again";
+		r = hsb::ProfileSetAside(d, s);
+		Expect(!r.ok && r.payload == hsb::kProfileBadExists && s.held && d.At(X) == damaged && d.At(P) == "damaged again",
+			"BAD: an earlier bad copy is never replaced, and the new damaged profile stays where it is");
+
+		FakeDisk f;
+		hsb::ProfileState t;
+		f.files[P] = damaged;
+		f.moveFails = true;
+		r = hsb::ProfileSetAside(f, t);
+		Expect(!r.ok && r.payload == hsb::kProfileFailed && t.held && f.At(P) == damaged && f.files.count(X) == 0,
+			"BAD: a rename that fails leaves the profile in place and holds writes");
+		f.moveFails = false;
+		r = hsb::ProfileSetAside(f, t);
+		Expect(r.ok && !t.held && f.At(X) == damaged, "BAD: a set-aside that works clears the hold");
+
+		for (const ProfileFile gate : {P, X}) {
+			FakeDisk g;
+			hsb::ProfileState u;
+			g.files[P] = damaged;
+			g.gated = {gate};
+			r = hsb::ProfileSetAside(g, u);
+			Expect(!r.ok && r.payload == hsb::kProfileFailed && u.held && g.At(P) == damaged && g.moves == 0, "BAD: a file the gate refuses is never moved");
+		}
+		FakeDisk h;
+		hsb::ProfileState v;
+		h.unknown.insert(P);
+		h.moveFails = true;
+		r = hsb::ProfileSetAside(h, v);
+		Expect(!r.ok && v.held, "BAD: a profile the system cannot confirm missing must move before writes go on");
+	}
+
+	// Review A3's case: a damaged profile, a good backup, and a set-aside that fails because a
+	// bad copy is already there or the rename fails. No save may touch any of the three files.
+	for (const bool exists : {true, false}) {
+		FakeDisk d;
+		hsb::ProfileState s;
+		d.files[P] = damaged;
+		d.files[B] = good;
+		if (exists) d.files[X] = "older damaged";
+		else d.moveFails = true;
+		auto r = hsb::ProfileRead(d, s);
+		Expect(r.ok && r.payload == damaged, "A3: the damaged profile reads (the movie finds it does not parse)");
+		r = hsb::ProfileSetAside(d, s);
+		Expect(!r.ok && r.payload == (exists ? hsb::kProfileBadExists : hsb::kProfileFailed), "A3: the set-aside fails and says why");
+		for (int save = 0; save < 2; ++save) {
+			r = hsb::ProfileWrite(d, s, "starter pills plus one change");
+			Expect(!r.ok && r.payload == hsb::kProfileHeld, "A3: every save in that visit is refused");
+		}
+		Expect(d.At(P) == damaged && d.At(B) == good && d.At(X) == (exists ? "older damaged" : "<none>") && d.writes == 0,
+			"A3: the damaged profile, the good backup and the earlier bad copy are all unchanged");
+		r = hsb::ProfileRead(d, s);
+		Expect(r.ok && r.payload == damaged && !s.held, "A3: the next visit reads the same damaged profile and tries again");
+		d.files.erase(X);
+		d.moveFails = false;
+		r = hsb::ProfileSetAside(d, s);
+		Expect(r.ok && d.At(X) == damaged && d.files.count(P) == 0, "A3: once the way is clear, the damaged profile is set aside");
+		r = hsb::ProfileWrite(d, s, "fresh");
+		Expect(r.ok && d.At(P) == "fresh" && d.At(B) == good && d.At(X) == damaged, "A3: then saving starts fresh and the good backup is still there");
+	}
+
+	// A zero-filled profile after a power loss: it is damaged, set aside, and the good backup stays.
+	{
+		FakeDisk d;
+		hsb::ProfileState s;
+		d.files[P] = zeros;
+		d.files[B] = good;
+		auto r = hsb::ProfileRead(d, s);
+		Expect(!r.ok && r.payload == hsb::kReadDamaged, "zeros: the profile reads as damaged, not as no profile");
+		r = hsb::ProfileWrite(d, s, "fresh");
+		Expect(!r.ok && d.At(P) == zeros && d.At(B) == good, "zeros: a save before the set-aside is refused and the backup stays");
+		r = hsb::ProfileSetAside(d, s);
+		Expect(r.ok && d.At(X) == zeros, "zeros: the zero-filled file is kept as the bad copy");
+		r = hsb::ProfileWrite(d, s, "fresh");
+		Expect(r.ok && d.At(P) == "fresh" && d.At(B) == good, "zeros: the first save after it needs no backup and keeps the good one");
+		r = hsb::ProfileWrite(d, s, "fresh again");
+		Expect(r.ok && d.At(P) == "fresh again" && d.At(B) == good && d.At(X) == zeros, "zeros: so does every later save in that visit");
+	}
+
+	// Review A4: an empty or blank profile (a crash between truncate and write, a sync conflict,
+	// a hand edit) is a fresh start. It is never copied over the backup, and no save in that
+	// visit rotates the last good copy out of it.
+	Expect(hsb::ProfileBlank("") && hsb::ProfileBlank(" \t\r\n") && !hsb::ProfileBlank(" {") && !hsb::ProfileBlank("\v") && !hsb::ProfileBlank(zeros),
+		"blank: only JSON whitespace is blank, and a NUL byte is not");
+	for (const std::string& blank : {std::string(), std::string(" \t\r\n \r\n")}) {
+		FakeDisk d;
+		hsb::ProfileState s;
+		d.files[P] = blank;
+		d.files[B] = good;
+		auto r = hsb::ProfileRead(d, s);
+		Expect(r.ok && r.payload == blank && s.keepBackup && !s.held, "blank: the profile reads, and the visit keeps the backup");
+		for (const char* save : {"first", "second", "third"}) {
+			r = hsb::ProfileWrite(d, s, save);
+			Expect(r.ok && d.At(P) == save && d.At(B) == good && d.files.count(X) == 0, "blank: every save in that visit keeps the good backup");
+		}
+		r = hsb::ProfileRead(d, s);
+		Expect(r.ok && r.payload == "third" && !s.keepBackup, "blank: the next visit loads the saved pills");
+		r = hsb::ProfileWrite(d, s, "fourth");
+		Expect(r.ok && d.At(P) == "fourth" && d.At(B) == "third", "blank: and backs them up as usual");
+	}
+	{
+		FakeDisk d;
+		hsb::ProfileState s;
+		d.files[P] = "";
+		auto r = hsb::ProfileWrite(d, s, "first");
+		Expect(r.ok && d.At(P) == "first" && d.files.count(B) == 0, "blank: an empty old profile is never copied to the backup");
+		d.files[P] = " \r\n";
+		d.files[B] = good;
+		r = hsb::ProfileWrite(d, s, "second");
+		Expect(r.ok && d.At(P) == "second" && d.At(B) == good, "blank: a blank old profile never replaces a good backup");
+	}
+
+	// A missing profile with a backup there (removed by hand or by a tool): the backup stays for
+	// the visit. A first visit has none, so its second save makes one as before.
+	{
+		FakeDisk d;
+		hsb::ProfileState s;
+		d.files[B] = good;
+		auto r = hsb::ProfileRead(d, s);
+		Expect(!r.ok && r.payload == hsb::kReadMissing && s.keepBackup, "missing: a visit with no profile and a backup keeps it");
+		for (const char* save : {"first", "second"}) {
+			r = hsb::ProfileWrite(d, s, save);
+			Expect(r.ok && d.At(P) == save && d.At(B) == good, "missing: each save in that visit keeps the good backup");
+		}
+		FakeDisk e;
+		hsb::ProfileState t;
+		r = hsb::ProfileRead(e, t);
+		Expect(!r.ok && r.payload == hsb::kReadMissing && !t.keepBackup, "missing: a first visit has no backup to keep");
+		r = hsb::ProfileWrite(e, t, "first");
+		Expect(r.ok && e.files.count(B) == 0, "missing: its first save needs no backup");
+		r = hsb::ProfileWrite(e, t, "second");
+		Expect(r.ok && e.At(P) == "second" && e.At(B) == "first", "missing: its second save backs up the first");
+		FakeDisk f;
+		hsb::ProfileState u;
+		f.unknown.insert(B);
+		r = hsb::ProfileRead(f, u);
+		r = hsb::ProfileWrite(f, u, "first");
+		r = hsb::ProfileWrite(f, u, "second");
+		Expect(r.ok && u.keepBackup && f.files.count(B) == 0 && f.At(P) == "second",
+			"missing: a backup the system cannot confirm missing is kept, never written over");
+	}
+
+	// After a set-aside the backup may hold the player's last good pills: the visit keeps it,
+	// whether the damaged profile had a NUL byte or did not parse.
+	for (const std::string* bad : {&damaged, &zeros}) {
+		FakeDisk d;
+		hsb::ProfileState s;
+		d.files[P] = *bad;
+		d.files[B] = good;
+		auto r = hsb::ProfileRead(d, s);
+		r = hsb::ProfileSetAside(d, s);
+		Expect(r.ok && s.keepBackup && !s.held && d.At(X) == *bad, "set aside: the visit keeps the backup");
+		for (const char* save : {"first", "second", "third"}) {
+			r = hsb::ProfileWrite(d, s, save);
+			Expect(r.ok && d.At(P) == save && d.At(B) == good && d.At(X) == *bad, "set aside: each save keeps the good backup and the bad copy");
+		}
+		FakeDisk e;
+		hsb::ProfileState t;
+		e.files[P] = *bad;
+		r = hsb::ProfileRead(e, t);
+		r = hsb::ProfileSetAside(e, t);
+		Expect(r.ok && !t.keepBackup, "set aside: with no backup there is none to keep");
+		r = hsb::ProfileWrite(e, t, "first");
+		r = hsb::ProfileWrite(e, t, "second");
+		Expect(r.ok && e.At(B) == "first" && e.At(X) == *bad, "set aside: so the second save backs up the first");
+	}
+
+	// The plugin holds writes on its own after a read that failed or found a NUL byte, so a
+	// save the movie should never send still changes nothing.
+	for (int how = 0; how < 3; ++how) {
+		FakeDisk d;
+		hsb::ProfileState s;
+		const std::string old = how == 2 ? zeros : good;
+		d.files[P] = old;
+		d.files[B] = good;
+		if (how == 0) d.unreadable.insert(P);
+		if (how == 1) d.gated.insert(P);
+		auto r = hsb::ProfileRead(d, s);
+		Expect(!r.ok && s.held && !s.keepBackup, "held: a read that fails, is gated or finds a NUL byte holds writes");
+		d.unreadable.clear();
+		d.gated.clear();
+		r = hsb::ProfileWrite(d, s, "starter pills");
+		Expect(!r.ok && r.payload == hsb::kProfileHeld && d.At(P) == old && d.At(B) == good && d.writes == 0 && d.moves == 0,
+			"held: a save after it changes nothing, even once the profile could be read");
+	}
+}
+
+// ---- tree scan ----------------------------------------------------------------------------
+
+static const std::set<std::string>& VanillaEvents()
+{
+	// Every name is sent by the vanilla spaceship editor scripts with the same parameters.
+	static const std::set<std::string> names = {
+		"ShipEditor_ChangeModuleCategory", "ShipEditor_OnColorPickerControlChanged", "ShipEditor_OnColorPickerTabChanged",
+		"ShipEditor_OnColorSliderMouseInput", "ShipEditor_OnFlightCheckTabChanged", "ShipEditor_OnHintButtonActivated",
+		"ShipEditor_OnRecentColorSwatchClicked", "ShipEditor_PreviewShipPart", "ShipEditor_SelectedShipPart",
+	};
+	return names;
+}
+
+static void ScanTree(const fs::path& root)
+{
+	const std::string retiredA = std::string("HU") + "SD";
+	const std::string retiredB = std::string("rs") + "chr";
+	const std::string userDir = std::string("C:") + "\\Users";
+	const std::string timer = std::string("get") + "Timer";
+	const std::string glow = std::string("Glow") + "Filter";
+	const std::string shipEdit = std::string("Ship") + "Editor_";
+	const std::string shipBuild = std::string("Ship") + "Builder_";
+	const std::string dispatch = std::string("dispatch") + "Event";
+	const std::string del = std::string("Delete") + "File";
+	const std::string move = std::string("Move") + "File";
+	const std::string copy = std::string("Copy") + "File";
+	const std::string rmdir = std::string("Remove") + "Directory";
+	const std::string files = std::string("std::") + "filesystem";
+	const std::string wideOpen = std::string("_wf") + "open_s";
+	const std::string stream = std::string("of") + "stream";
+	const std::string mouseListen = std::string("addEventListener(") + "MouseEvent";
+	const std::string mojibake = std::string("\xC3\xA2\xE2\x82\xAC");
+	std::error_code err;
+	if (!fs::exists(root, err)) {
+		Expect(false, "scan root exists");
+		return;
+	}
+	std::size_t scanned = 0;
+	for (auto it = fs::recursive_directory_iterator(root, fs::directory_options::skip_permission_denied, err);
+		it != fs::recursive_directory_iterator(); it.increment(err)) {
+		if (err) break;
+		if (!it->is_regular_file()) continue;
+		const std::string body = ReadFile(it->path());
+		if (HasNul(body)) continue;
+		++scanned;
+		const std::string rel = it->path().lexically_normal().generic_string();
+		const std::string name = it->path().filename().string();
+		const bool test = Has(rel, "/tests/");
+		const bool plugin = name == "probe.cpp" || name == "hsb_win32_files.h";
+		// Its setup writes and clears files in its own temp folder (checked in CheckPlugin).
+		const bool diskTest = test && name == "profile_disk_test.cpp";
+		const bool horizonMovie = name.size() > 3 && name.substr(name.size() - 3) == ".as" && name != "document_splice.as" &&
+			name != "HorizonShipBuilderProbe.as";
+		auto fail = [&](const std::string& why) { Expect(false, rel + ": " + why); };
+		if (Has(body, retiredA) || Has(body, retiredB)) fail("retired name");
+		if (Has(body, userDir)) fail("a private user folder path");
+		if (Has(body, mojibake)) fail("mojibake");
+		if (body.size() >= 3 && body.compare(0, 3, "\xEF\xBB\xBF") == 0) fail("a UTF-8 byte order mark");
+		if (Has(body, timer)) fail("a timer call");
+		if (Has(body, glow)) fail("a glow filter");
+		for (std::size_t at = body.find(shipEdit); at != std::string::npos; at = body.find(shipEdit, at + 1)) {
+			std::size_t end = at + shipEdit.size();
+			while (end < body.size() && ((body[end] >= 'A' && body[end] <= 'Z') || (body[end] >= 'a' && body[end] <= 'z'))) ++end;
+			const std::string event = body.substr(at, end - at);
+			if (!horizonMovie && !test && name != "README_P0.md") fail("an editor event name outside the movie");
+			else if (!test && !VanillaEvents().count(event)) fail("an editor event the vanilla menu does not send: " + event);
+		}
+		for (std::size_t at = body.find(shipBuild); at != std::string::npos; at = body.find(shipBuild, at + shipBuild.size())) {
+			const bool logName = at >= 7 && body.compare(at - 7, 7, "Horizon") == 0;
+			if (!logName && !test) fail("a builder event name");
+		}
+		if (Has(body, dispatch) && name != "HorizonShipBuilder.as" && !test) fail("an event dispatch outside the hub");
+		if ((Has(body, del) || Has(body, rmdir)) && !diskTest) fail("a delete call");
+		if ((Has(body, move) || Has(body, copy)) && !plugin && !test) fail("a file move or copy outside the plugin");
+		if (Has(body, files) && !test) fail("std::filesystem outside the test");
+		if ((Has(body, wideOpen) || Has(body, stream)) && !plugin && !diskTest) fail("a file writer outside the plugin");
+		if (horizonMovie && Has(body, mouseListen)) fail("a Scaleform mouse listener on a Horizon control");
+	}
+	Expect(scanned > 30, "the scan reads the tree");
+}
+
+// True when the line uses the field itself, not a longer name such as this.faceTries.
+static bool UsesField(const std::string& line, const std::string& field)
+{
+	for (std::size_t at = line.find(field); at != std::string::npos; at = line.find(field, at + 1)) {
+		const std::size_t next = at + field.size();
+		const char c = next < line.size() ? line[next] : ' ';
+		const bool ident = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+		if (!ident) return true;
+	}
+	return false;
+}
+
+// Lines that build log text may carry candidate tags and metrics, never a face name.
+// Exception: font readbacks (FONT clone, FONT field, FONT face read=/fbRead=) are built away
+// from the note line and log only with FontStrip=1 (pinned in CheckMovie); the FONT face line
+// names the asked faces by index only.
+static bool NotesHideFaces(const std::string& source)
+{
+	std::istringstream in(source);
+	std::string line;
+	while (std::getline(in, line)) {
+		const bool logs = Has(line, "note(") || Has(line, "report +=") || Has(line, "var report") || Has(line, "lines.push(");
+		if (!logs) continue;
+		if (Has(line, "FACES") || Has(line, "names[") || Has(line, "labelFace") || Has(line, "fieldFace(") || Has(line, ".font") ||
+			UsesField(line, "kit.face") || UsesField(line, "this.face") || UsesField(line, "kit.boldFace"))
+			return false;
+	}
+	return true;
+}
+
+// ---- movie pins ---------------------------------------------------------------------------------
+
+static void CheckMovie(const fs::path& root)
+{
+	const fs::path as = root / "actionscript";
+	const std::string hub = ReadFile(as / "HorizonShipBuilder.as");
+	const std::string box = ReadFile(as / "HsbBox.as");
+	const std::string browser = ReadFile(as / "HsbBrowser.as");
+	const std::string settings = ReadFile(as / "HsbSettings.as");
+	const std::string colors = ReadFile(as / "HsbColors.as");
+	const std::string editor = ReadFile(as / "HsbPillEditor.as");
+	const std::string kit = ReadFile(as / "HsbKit.as");
+	const std::string splice = ReadFile(as / "document_splice.as");
+	Expect(!hub.empty() && !box.empty() && !browser.empty() && !settings.empty() && !colors.empty() && !kit.empty() && !splice.empty(), "movie sources read");
+
+	Expect(Has(hub, "internal static const VERSION:String = \"0.2.0.0\";") && Has(hub, "this.note(\"BUILDER \" + VERSION"), "the movie is 0.2.0.0");
+	Expect(!Has(hub, "\"0.1.1.0\"") && !Has(hub, "\"0.1.0.0\""), "no stale movie version");
+
+	// The p5 fix: no Horizon control waits for a Scaleform mouse event. Boxes take Scaleform hit
+	// tests (so the engine sees UI under the cursor) and the hub hit-tests fed points itself.
+	Expect(InOrder(box, {"this.mouseEnabled = true;", "this.mouseChildren = false;"}), "a Horizon box is one hit target");
+	Expect(InOrder(hub, {"this.mouseEnabled = false;", "this.mouseChildren = true;"}), "the hub itself takes no hits");
+	Expect(Has(FunctionBody(hub, "onToken"), "if(kind == \"M\" && bits.length >= 4)") && Has(FunctionBody(hub, "onToken"), "if(kind == \"W\" && bits.length >= 4)") &&
+		Has(FunctionBody(hub, "onToken"), "if(kind == \"K\") { this.onKey(param1.substring(2)); return; }") &&
+		Has(FunctionBody(hub, "onToken"), "if(kind == \"C\" && bits.length >= 2) { this.onChar(int(bits[1])); return; }"),
+		"the movie reads every feed token the plugin writes");
+	Expect(Has(FunctionBody(hub, "pushState"),
+			R"AS("STATE capture=" + (this.capturing() ? 1 : 0) + " text=" + (this.textOwner != null ? 1 : 0) + " arrange=" + (arranging ? 1 : 0) + " stage=" + w + "x" + h + " view=" + this.viewText() + " keys=" + (hotkeys && this.keyArrange != "0" ? 1 : 0) + " hide=" + (hotkeys ? this.keyCode(this.keyHide) : 0) + " find=" + (hotkeys ? this.keyCode(this.keyFind) : 0))AS"),
+		"STATE carries every field the plugin reads");
+	{
+		// Horizon's hotkeys stand aside while the player types a ship name or Horizon is not drawn.
+		Expect(Has(FunctionBody(hub, "pushState"), "var hotkeys:Boolean = this.hotkeysAllowed();") &&
+			FunctionBody(hub, "hotkeysAllowed") == R"AS(private function hotkeysAllowed():Boolean
+      {
+         if(this.conflict || this.kit == null) { return false; }
+         if(this.nativeOn("ShipRename_mc") || this.nativeOn("HangarInfoPanel_mc")) { return false; }
+         var focus:InteractiveObject = stage != null ? stage.focus : null;
+         var field:TextField = focus as TextField;
+         if(field != null && field.type == TextFieldType.INPUT && !this.contains(field)) { return false; }
+         return true;
+      }
+)AS",
+			"hide, find and Arrange keys reach the game while a vanilla text field or the rename screen is up");
+		Expect(InOrder(FunctionBody(hub, "onKey"), {"if(!this.hotkeysAllowed()) { return; }", "if(param1 == \"open\")", "if(param1 == \"hide\")", "if(param1 == \"find\""}),
+			"a hotkey token that arrives late is ignored when hotkeys stand aside");
+	}
+	Expect(FunctionBody(hub, "wantsStick", "public") == R"AS(public function wantsStick():Boolean
+      {
+         return this.capturing();
+      }
+)AS", "the stick is consumed only while Horizon captures");
+	{
+		hsb::InputState st = hsb::ParseState("STATE capture=0 text=1 arrange=1 stage=1920x1080 view=0,0,1920,1080 keys=0 hide=72 find=0", hsb::InputState{});
+		Expect(!st.capture && st.text && st.arrange && !st.arrangeKey && st.hideChar == 72 && st.findChar == 0, "the plugin reads the movie's STATE format");
+	}
+	const std::string hot = FunctionBody(hub, "hotText");
+	Expect(Has(hot, "if(this.conflict || this.kit == null) { return \"none\"; }") && Has(hot, "if(this.capturing()) { return \"all\"; }") &&
+		Has(hot, "out.join(\";\")"), "HOT is none when stood down, all while capturing, else the shown boxes");
+	Expect(Has(FunctionBody(hub, "capturing", "internal"), "this.gridOpen()") && Has(FunctionBody(hub, "gridOpen"), "this.browser.gridOpen && this.shown(\"Browser\")"),
+		"the category grid captures input");
+	Expect(FunctionBody(hub, "wantsEvent", "public") == R"AS(public function wantsEvent(param1:String, param2:Boolean):Boolean
+      {
+         var capture:Boolean = this.capturing();
+         if(this.debugOn) { this.note("INPUT ev=" + param1 + " down=" + (param2 ? 1 : 0) + " cap=" + (capture ? 1 : 0) + " text=" + (this.textOwner != null ? 1 : 0) + " sinceText=" + (this.frameN - this.lastTextEnd)); }
+         // Just after a text field ended, its Enter or Esc is still the field's (TEXT_GRACE).
+         var open:Boolean = capture || this.textGrace(param1);
+         if(param2)
+         {
+            this.heldEvents[param1] = open ? this.frameN : -1;
+            if(capture) { this.padEvent(param1); }
+            return open;
+         }
+         var pressed:int = this.heldEvents[param1] != null ? int(this.heldEvents[param1]) : -1;
+         delete this.heldEvents[param1];
+         var held:Boolean = pressed >= 0;
+         if(!capture) { return held || open; }
+         if(!held) { return true; }
+         // The same key press may also have arrived as a DLL key token (cancelTop/acceptTop
+         // stamp the frame), so a release acts only when nothing acted since its press.
+         // A press in the text grace belongs to the field that just ended (inside a popup the
+         // capture stays on), so it must not also cancel or accept the popup and drop a draft.
+         var late:Boolean = pressed - this.lastTextEnd <= TEXT_GRACE;
+         if(param1 == "Escape" || param1 == "Cancel") { if(this.lastCancel < pressed && !late) { this.cancelTop("pad"); } return true; }
+         if(param1 == "Accept" || param1 == "Enter") { if(this.lastOk < pressed && !late) { this.acceptTop("pad"); } return true; }
+         return true;
+      }
+)AS", "controller events are consumed only while Horizon captures (or in the text grace after a field ends), Accept and Cancel act once on release");
+	Expect(Has(FunctionBody(hub, "cancelTop", "internal"), "if(this.frameN - this.lastCancel < DOUBLE_FRAMES) { return; }") &&
+		Has(FunctionBody(hub, "acceptTop", "internal"), "if(this.frameN - this.lastOk < DOUBLE_FRAMES) { return; }"), "a cancel or accept acts once per press");
+	Expect(Has(FunctionBody(hub, "cancelTop", "internal"), "if(this.gridOpen()) { this.browser.closeGrid(); }"), "Esc closes the category grid");
+	// Find makes the movie capture every press and key, so it may never outlive its field on
+	// screen: folding or hiding the browser, opening a popup or pressing elsewhere ends it.
+	Expect(Has(FunctionBody(browser, "endFind", "internal"), "if(this.findOn) { this.stopFind(); }") &&
+			Has(FunctionBody(hub, "paint"), "if(!this.browser.visible || this.browser.collapsed) { this.browser.endFind(\"hidden\"); }") &&
+			InOrder(FunctionBody(hub, "openPop", "internal"), {"if(this.browser != null) { this.browser.endFind(\"popup\"); }", "this.pops.push(param1);"}) &&
+			InOrder(FunctionBody(hub, "onPointer"), {"this.browser.closeGrid();",
+				"if(top == null && this.textOwner == this.browser && !this.browser.contains2(param2,param3)) { this.browser.endFind(\"press outside\"); }",
+				"var target:HsbBox = this.boxAt(param2,param3);"}),
+		"Find ends when the browser folds or hides, a popup opens or a press lands outside the browser");
+
+	// Vanilla panels stay alive: alpha 0 and no mouse, never invisible, moved or reparented.
+	const std::string cover = FunctionBody(hub, "cover");
+	Expect(Has(cover, "if(c.alpha != 0) { c.alpha = 0; }") && Has(cover, "(c as DisplayObjectContainer).mouseChildren = false;") &&
+		Has(cover, "c.alpha = Number(row.alpha);") && !Has(cover, "visible") && !Has(cover, "removeChild") && !Has(cover, "addChild") &&
+		!Has(cover, ".x =") && !Has(cover, ".y ="), "game panels are hidden by alpha only and restored as found");
+	for (const char* clip : {"ModulePalette_mc", "ModuleInfoCard_mc", "CostSummary_mc", "PowerAllocation_mc", "ColorPicker_mc", "FlightCheck_mc"}) {
+		Expect(!Has(hub, std::string(clip) + "\"].visible") && !Has(hub, std::string(clip) + ".visible"), std::string("the movie never hides ") + clip);
+	}
+	Expect(!Has(hub, "aPartList") && !Has(browser, "aPartList = "), "the movie never writes the parts array");
+	Expect(CountOf(hub, "BSUIDataManager.dispatchEvent(") == 1 && Has(FunctionBody(hub, "send", "internal"), "BSUIDataManager.dispatchEvent(new CustomEvent(param1,param2));"),
+		"every game action goes through one send");
+	Expect(Has(FunctionBody(hub, "send", "internal"), "if(this.debugOn) { this.note(\"SEND \" + param1); }"), "sent events are logged only with Probe=1");
+
+	// Backend gaps are marked in the UI.
+	Expect(Has(colors, "\"Not in the game: colors go to the parts you selected before Colors\""), "the color target gap is shown");
+	Expect(Has(colors, "\"~#\" + HsbKit.hex6("), "a worked-out hex is marked with ~");
+	Expect(CountOf(editor, "\"note\":\"No game data\"") == 2, "pill rules without game data are marked");
+	Expect(Has(settings, "\"OPEN FLIGHT CHECK ON ERRORS\"") && Has(settings, "\"No game signal\"") && Has(settings, "kind:\"locked\""),
+		"the Flight Check setting is marked");
+
+	// Settings and files agree with the plugin.
+	{
+		const std::string head = "private static const BINDABLE:String = \"";
+		const std::size_t at = settings.find(head);
+		std::string bindable;
+		if (at != std::string::npos) {
+			for (std::size_t i = at + head.size(); i < settings.size() && settings[i] != '"'; ++i) {
+				if (settings[i] == '\\' && i + 1 < settings.size()) ++i;
+				bindable.push_back(settings[i]);
+			}
+		}
+		Expect(bindable == hsb::kBindableKeys, "the movie's key picker binds exactly the keys the plugin accepts");
+	}
+	Expect(Has(hub, "internal static const PANELS:Array = [\"Power\",\"Module\",\"Credits\",\"Browser\",\"Stats\",\"Hints\",\"Cluster\"];"),
+		"the movie's panel ids are the plugin's");
+	{
+		// Every literal setting the movie writes passes the whitelist with a value of its kind.
+		const std::vector<std::string> sources = {hub, browser, settings, ReadFile(as / "HsbPillImport.as")};
+		std::set<std::string> found;
+		for (const std::string& src : sources) {
+			for (std::size_t at = src.find("setSetting(\""); at != std::string::npos; at = src.find("setSetting(\"", at + 1)) {
+				const std::size_t s1 = at + 12;
+				const std::size_t e1 = src.find('"', s1);
+				if (e1 == std::string::npos || src.compare(e1, 3, "\",\"") != 0) continue;
+				const std::size_t e2 = src.find('"', e1 + 3);
+				if (e2 == std::string::npos) continue;
+				const std::string section = src.substr(s1, e1 - s1);
+				const std::string key = src.substr(e1 + 3, e2 - e1 - 3);
+				std::string sample = "1";
+				if (key == "AccentColor") sample = "3";
+				else if (key == "AccentHex") sample = "A1B2C3";
+				else if (key == "CardOpacity") sample = "0.85";
+				else if (key == "ScreenMargin") sample = "40";
+				else if (key == "UiScale") sample = "1.10";
+				else if (key == "Density") sample = "detailed";
+				else if (key == "HideAll" || key == "Find") sample = "J";
+				hsb::Setting out;
+				Expect(hsb::CheckSetting(section, key, sample, out), "the plugin accepts the movie's setting " + section + "." + key);
+				found.insert(section + "." + key);
+			}
+		}
+		for (const char* need : {"Style.AccentColor", "Style.AccentHex", "Style.CardOpacity", "Layout.ScreenMargin", "Layout.UiScale", "Layout.Density",
+								 "Layout.GroupByMaker", "Layout.RememberLayout", "Notices.ShowConflictNotice", "Keys.HideAll", "Keys.Find"}) {
+			Expect(found.count(need) > 0, std::string("the movie still writes ") + need);
+		}
+		Expect(Has(settings, "h.setSetting(\"Panels\",id,isOpen ? \"1\" : \"0\");") && Has(settings, "h.setSetting(\"Columns\",key,"),
+			"panel open state and column sets are still written");
+	}
+	{
+		// The Settings reset writes exactly the whitelist defaults.
+		const std::string reset = FunctionBody(settings, "resetAll");
+		const std::size_t at = reset.find("var pairs:Array = [");
+		std::size_t pairs = 0;
+		if (at != std::string::npos) {
+			const std::string list = reset.substr(at, reset.find(";\n", at) - at);
+			for (std::size_t p = list.find("[\""); p != std::string::npos; p = list.find("[\"", p + 1)) {
+				const std::size_t end = list.find("\"]", p);
+				if (end == std::string::npos) break;
+				std::vector<std::string> parts;
+				std::string cell;
+				for (std::size_t i = p + 2; i < end; ++i) {
+					if (list.compare(i, 3, "\",\"") == 0) {
+						parts.push_back(cell);
+						cell.clear();
+						i += 2;
+						continue;
+					}
+					cell.push_back(list[i]);
+				}
+				parts.push_back(cell);
+				hsb::Setting out;
+				Expect(parts.size() == 3 && hsb::CheckSetting(parts[0], parts[1], parts[2], out) && out.isDefault,
+					"Settings reset writes the default for " + (parts.size() > 1 ? parts[0] + "." + parts[1] : std::string("?")));
+				++pairs;
+			}
+		}
+		Expect(pairs == 11, "Settings reset covers every fixed setting");
+	}
+	Expect(Has(hub, "private static const FILE_QUEUE_MAX:int = 64;"), "the movie's file queue matches the plugin's cap");
+	Expect(Has(FunctionBody(hub, "applyKey"), "case \"keyhide\": this.keyHide = v; break;") && Has(FunctionBody(hub, "applyKey"), "case \"starfiles\":") &&
+		Has(FunctionBody(hub, "applyKey"), "if(param1.indexOf(\"panel.\") == 0)") && Has(FunctionBody(hub, "applyKey"), "else if(param1.indexOf(\"col.\") == 0)"),
+		"the movie reads the keys the plugin applies");
+
+	// Face proof: mapped names first, measured against a name that cannot exist.
+	Expect(Has(hub, "FACES:Array = [\"$NB_Grotesk_Semibold\",\"$MAIN_Font_Bold\",\"$MAIN_Font\"];") &&
+		Has(hub, "NO_FACE:String = \"$Horizon_NoSuchFace_x\";") && CountOf(hub, "$Horizon_") == 1, "face candidates are the stock mapped names");
+	Expect(Has(hub, "meter.text = \"WWWWWWWW\";") && Has(hub, "meter.text = \"iiiiiiii\";") && Has(hub, "if(wide < narrow * 1.6) { return false; }") &&
+		Has(hub, "Math.abs(wide - missWide) < 0.5"), "the movie's face rule matches the twin");
+	Expect(Has(hub, "this.pathField([\"ModuleInfoCard_mc\",\"ModuleLabel_mc\",\"text_tf\"])"), "the fallback face is the module name field");
+	Expect(Has(FunctionBody(hub, "glyphsOf"), "font.hasGlyphs(GLYPH_PROBE)") && Has(FunctionBody(hub, "embeddedFonts"), "Font.enumerateFonts(false)") &&
+		!Has(FunctionBody(hub, "glyphsOf"), "enumerateFonts(true)") &&
+		!Has(FunctionBody(hub, "proveFace"), "if(drew)") &&
+		Has(FunctionBody(hub, "proveFace"), "this.kit.nativeDraws(label)") &&
+		Has(FunctionBody(hub, "proveFace"), "draw = err.errorID == 2077 ? -4 : -2;") &&
+		Has(FunctionBody(hub, "chooseListed"), "return {name:name,why:\"glyphs\"};") &&
+		Has(FunctionBody(hub, "chooseListed"), "return {name:listed,why:\"glyphs\"};") &&
+		Has(FunctionBody(hub, "chooseListed"), "return {name:wide,why:\"width\"};") &&
+		!Has(FunctionBody(hub, "chooseListed"), "why:\"listed\"") &&
+		Has(FunctionBody(hub, "chooseBold"), "this.styleIsBold(this.styleOfListed(name,param1))") &&
+		Has(FunctionBody(hub, "chooseBold"), "this.styleIsBold(style)") &&
+		Has(FunctionBody(hub, "styleIsBold"), "param1.toLowerCase().indexOf(\"bold\") >= 0") &&
+		Has(FunctionBody(kit, "nativeDraws", "internal"), "return -1;") &&
+		Has(FunctionBody(kit, "nativeDraws", "internal"), "if(this.drawBlocked) { return -4; }") &&
+		Has(FunctionBody(kit, "nativeDraws", "internal"), "result = this.drawFault(err);") &&
+		Has(FunctionBody(kit, "nativeDraws", "internal"), "this.dropPixels(pixels);") &&
+		!Has(FunctionBody(kit, "nativeDraws", "internal"), "catch(err:Error)") &&
+		Has(FunctionBody(kit, "drawFault", "internal"), "this.drawBlocked = true;") &&
+		Has(FunctionBody(kit, "drawFault", "internal"), "return -2;") &&
+		Has(FunctionBody(kit, "turnUp", "internal"), "if(this.drawBlocked)") &&
+		Has(FunctionBody(hub, "proveFace"), "if(err.errorID == 2077 && this.kit != null) { this.kit.drawBlocked = true; }") &&
+		!Has(FunctionBody(kit, "nativeDraws", "internal"), "return true;"),
+		"a listed face is ranked by hasGlyphs or width, and draw error 2077 does not count");
+	Expect(Has(FunctionBody(kit, "turnUp", "internal"), "if(this.embed)") && Has(FunctionBody(kit, "turnUp", "internal"), "param1.rotation = -90;") &&
+		Has(FunctionBody(kit, "turnUp", "internal"), "new BitmapData(") && Has(FunctionBody(kit, "turnUp", "internal"), "this.inked(pixels,INK_COUNT,INK_ALPHA)") &&
+		Has(FunctionBody(kit, "turnUp", "internal"), "param1.rotation = 0;") &&
+		Has(FunctionBody(kit, "inked", "internal"), "param1.getPixel32(x,y)") &&
+		Has(browser, "k.turnUp(label)") && Has(browser, "k.turnUp(count)") &&
+		!Has(browser, "label.rotation") && !Has(browser, "count.rotation"),
+		"a blank turned-tab picture falls back to an upright label");
+	Expect(Has(hub, "this.note(\"FONT try=\" + this.faceTries + \" pick=\" + pick + \" bold=\" + boldOk + \" fallback=\" + fallback + \" list=\" + list + \" body=\" + bodyName + \" why=\" + bodyWhy + \" head=\" + headName + \" headWhy=\" + headWhy + \" draw=\" + this.drawMark(draw));") &&
+		Has(FunctionBody(hub, "noteFontList"), "this.note(line);") &&
+		Has(FunctionBody(hub, "noteFontList"), "\"FONT list[\" + n + \"]=\" + name + \" type=\" + kind + \" style=\" + style + \" copy=\" + copy") &&
+		Has(FunctionBody(hub, "proveFace"), "if(this.faceTries == 1) { listed = this.noteFontList(fonts); }") &&
+		Has(FunctionBody(hub, "fontFor"), "kind.toLowerCase() == \"embedded\"") &&
+		Has(FunctionBody(hub, "faceBanned"), "param1.indexOf(\"Genesis Controller\") == 0") &&
+		Has(FunctionBody(hub, "faceBanned"), "param1 == \"Consolas\" || param1 == \"Handwritten_Institute\"") &&
+		Has(FunctionBody(hub, "faceBanned"), "param1.indexOf(\"Univers LT Std 93\") == 0") &&
+		Has(FunctionBody(hub, "chooseListed"), "if(this.keepFace(font,param2))") &&
+		Has(FunctionBody(hub, "noteFontList"), "if(line.length > 400)") &&
+		Has(FunctionBody(hub, "drawMark"), "return \"empty\";") && Has(FunctionBody(hub, "drawMark"), "return \"err\";") &&
+		Has(FunctionBody(hub, "drawMark"), "return \"skip\";"),
+		"the FONT lines name every embedded face and the chosen body and bold");
+	Expect(Has(FunctionBody(hub, "onStage"), "this.note(\"INIT kit begin\");") && Has(FunctionBody(hub, "onStage"), "this.note(\"INIT kit end\");") &&
+		Has(FunctionBody(hub, "onStage"), "this.note(\"INIT face begin\");") && Has(FunctionBody(hub, "onStage"), "this.note(\"INIT face end\");") &&
+		Has(FunctionBody(hub, "onStage"), "this.note(\"INIT build begin\");") && Has(FunctionBody(hub, "onStage"), "this.note(\"INIT build end\");") &&
+		Has(FunctionBody(hub, "onStage"), "this.note(\"FONT err=\" + this.errText(err));") &&
+		Has(FunctionBody(hub, "proveFace"), "this.note(\"FONT phase=list begin\");") &&
+		Has(FunctionBody(hub, "proveFace"), "this.note(\"FONT phase=glyphs begin\");") &&
+		Has(FunctionBody(hub, "proveFace"), "this.note(\"FONT phase=width begin\");") &&
+		Has(FunctionBody(hub, "proveFace"), "this.note(\"FONT phase=draw begin\");") &&
+		Has(FunctionBody(hub, "proveFace"), "this.note(\"FONT phase=pick begin\");") &&
+		Has(FunctionBody(hub, "proveFace"), "this.note(\"FONT err=\" + fault);") &&
+		Has(FunctionBody(hub, "proveFaceWidth"), "embeds.push(true);") &&
+		Has(FunctionBody(hub, "proveFaceWidth"), "if(candidate.charAt(0) == \"$\") { k++; continue; }") &&
+		Has(FunctionBody(hub, "proveFaceWidth"), "boldPick.charAt(0) != \"$\"") &&
+		!Has(FunctionBody(hub, "proveFaceWidth"), "nativeDraws") &&
+		!Has(FunctionBody(hub, "proveFaceWidth"), "enumerateFonts") &&
+		!Has(FunctionBody(hub, "proveFaceWidth"), "hasGlyphs") &&
+		Has(hub, "BODY_FACES:Array = [\"NB Grotesk R Semibold\",\"NB Architekt\",\"NB Architekt Light\",\"Roboto Regular\",\"Exo 2 Regular\"];") &&
+		Has(hub, "BOLD_FACES:Array = [\"NB Grotesk R Bold\",\"Roboto Bold\",\"Exo 2 Bold\"];") &&
+		Has(FunctionBody(hub, "proveFace"), "if(fault.length > 0 && listed == 0)") &&
+		Has(FunctionBody(hub, "proveFace"), "this.kit.embed = true;") &&
+		Has(FunctionBody(hub, "proveFace"), "var head:Object = this.chooseBold(fonts,noneEmbed);") &&
+		Has(FunctionBody(kit, "text", "internal"), "tf.embedFonts = this.face.length > 0 || this.boldFace.length > 0 || this.embed;") &&
+		Has(FunctionBody(kit, "refreshFaces", "internal"), "tf.embedFonts = this.face.length > 0 || this.boldFace.length > 0 || this.embed;") &&
+		Has(kit, "internal static const FACE:String = \"$Horizon_Font\";") &&
+		Has(kit, "internal static const FACE_FALLBACK:String = \"$NB_Grotesk_Semibold\";") &&
+		InOrder(FunctionBody(kit, "faceCheck", "internal"), {"tf.embedFonts = true;", "var fmt:TextFormat = new TextFormat(param1,13,TEXT);", "tf.defaultTextFormat = fmt;", "tf.text = \"Ab12 exo\";", "tf.setTextFormat(fmt);"}) &&
+		Has(FunctionBody(kit, "faceCheck", "internal"), "shown != \"Times New Roman\"") &&
+		Has(FunctionBody(kit, "faceCheck", "internal"), "Math.abs(per - TOFU_PER) >= 0.05") &&
+		Has(FunctionBody(kit, "useFace", "internal"), "this.face = ok ? FACE : FACE_FALLBACK;") &&
+		Has(FunctionBody(kit, "useFace", "internal"), "this.boldFace = \"\";") &&
+		Has(FunctionBody(hub, "onStage"), "try { this.kit.useFace(); }") &&
+		Has(FunctionBody(hub, "cloneProbe"), "if(this.kit != null && this.kit.faceNote.length > 0) { this.note(this.kit.faceNote); }") &&
+		Has(FunctionBody(hub, "cloneExo"), "new TextFormat(HsbKit.FACE,13,0xF2F4F5)") &&
+		Has(kit, "private static const TOFU_PER:Number = 6;") &&
+		Has(FunctionBody(kit, "retryFace", "internal"), "if(!this.faceFallback) { return false; }") &&
+		Has(FunctionBody(kit, "retryFace", "internal"), "if(want[2] != 1) { return false; }") &&
+		Has(FunctionBody(kit, "retryFace", "internal"), "this.face = FACE;") && Has(FunctionBody(kit, "retryFace", "internal"), "this.faceFallback = false;") &&
+		!Has(FunctionBody(kit, "retryFace", "internal"), "FACE_FALLBACK") &&
+		Has(FunctionBody(kit, "useFace", "internal"), "var spare:Array = this.faceCheck(FACE_FALLBACK);") &&
+		Has(FunctionBody(kit, "useFace", "internal"), "\" fbOk=\" + spare[2]") &&
+		!Has(FunctionBody(kit, "useFace", "internal"), "\"FONT face want=\" + FACE") &&
+		Has(FunctionBody(hub, "onFrame"), "if(this.kit.faceFallback && (this.frameN == 30 || this.frameN == 120))") &&
+		CountOf(FunctionBody(hub, "onFrame"), "this.kit.retryFace()") == 1 &&
+		Has(FunctionBody(hub, "onFrame"), "if(stripOn) { this.note(this.kit.faceNote); }") &&
+		Has(FunctionBody(hub, "onFrame"), "if(stripOn2) { this.note(\"FONT face err=\" + this.errText(err2)); }") &&
+		CountOf(hub, "this.note(this.kit.faceNote);") == 2 && CountOf(hub, "{ this.note(this.kit.faceNote); }") == 2 &&
+		Has(FunctionBody(hub, "cloneProbe"), "if(!this.fontStripOn || param1 == null) { return; }") &&
+		Has(FunctionBody(hub, "onStage"), "this.kit.face = HsbKit.FACE_FALLBACK;") && Has(FunctionBody(hub, "onStage"), "this.kit.faceFallback = true;") &&
+		!Has(FunctionBody(hub, "onStage"), "this.noteFields();") && Has(FunctionBody(hub, "fontProbe"), "try { this.noteFields(); }") && CountOf(hub, "this.noteFields();") == 1 &&
+		Has(FunctionBody(kit, "fieldReport", "internal"), "\"FONT field kind=\" + kind + \" font=\" + shown + \" embed=\"") &&
+		Has(FunctionBody(hub, "noteFields"), "this.note(\"FONT vanilla font=\" + shown + \" embed=\" + embedBit + \" w=\" + wide + \" n=\" + count);") &&
+		InOrder(FunctionBody(hub, "fontProbe"), {"tf.embedFonts = embedOn;", "fmt.size = 13;", "fmt.bold = wantBold;", "fmt.italic = wantBold;", "tf.defaultTextFormat = fmt;", "tf.text = \"Ab12 \" + String(tags[n]);"}) &&
+		Has(FunctionBody(hub, "fontProbe"), "this.note(\"FONT probe ask=\" + asked + \" embed=\" + bit + \" bold=\" + boldBit + \" italic=\" + boldBit + \" font=\" + shown + \" w=\" + int(tf.textWidth) + \" n=\" + tf.text.length);") &&
+		Has(FunctionBody(hub, "fontProbe"), "if(!this.fontStripOn || this.fontStrip != null) { return; }") &&
+		Has(FunctionBody(hub, "fontProbe"), "var span:Number = Number(r.width);") &&
+		Has(FunctionBody(hub, "fontProbe"), "try { this.cloneProbe(strip,span); }") &&
+		Has(FunctionBody(hub, "cloneProbe"), "if(!this.fontStripOn || param1 == null) { return; }") &&
+		Has(FunctionBody(hub, "noteClone"), "\"FONT clone kind=\" + param1 + \" stage=\" + onBit + \" font=\" + this.readFont(param2) + \" w=\" + int(w) + \" n=\" + n + \" per=\" + per") &&
+		Has(FunctionBody(hub, "noteClone"), "if(line.length > 440)") &&
+		Has(FunctionBody(hub, "cloneC4"), "kind=c4 skip reason=") &&
+		Has(FunctionBody(hub, "cloneC4"), "var found:TextField = this.labelIn(inst,\"ModuleLabel_mc\");") &&
+		Has(FunctionBody(hub, "cloneC4"), "\" pick=\" + pick + \" field=\" + where") &&
+		Has(FunctionBody(hub, "cloneC4"), "this.stopClip(inst);") &&
+		Has(FunctionBody(hub, "stopClip"), "if(param1 is MovieClip) { MovieClip(param1).stop(); }") &&
+		Has(FunctionBody(hub, "cloneC5"), "kind=c5 skip reason=nomethod") &&
+		Has(FunctionBody(hub, "paintDirty"), "if(painted > 0 && !this.fieldsNoted && this.fontStripOn) { this.noteFieldsLate(); }") &&
+		Has(FunctionBody(hub, "noteFieldsLate"), "this.fieldsNoted = true;") &&
+		Has(FunctionBody(hub, "noteFieldsLate"), "if(!this.fontStripOn || this.cloneCells == null) { return; }") &&
+		Has(FunctionBody(hub, "onStage"), "if(this.fontStripOn) { this.fontProbe(); }") &&
+		Has(FunctionBody(hub, "onStage"), "var savedDraw:String = err.errorID == 2077 ? \"skip\" : \"na\";") &&
+		Has(FunctionBody(hub, "applyKey"), "case \"fontstrip\":") &&
+		Has(FunctionBody(hub, "note", "internal"), "this.lines.unshift(\"FONT drop n=\" + this.linesDropped);") &&
+		Has(FunctionBody(hub, "takeLines", "public"), "this.linesDropped = 0;") &&
+		Has(FunctionBody(hub, "place", "internal"), "var extra:Number = this.fontStripH > band ? this.fontStripH - band + 4 : 0;") &&
+		Has(FunctionBody(kit, "button", "internal"), "this.retag(t,\"button\");") &&
+		Has(browser, "k.retag(tab,\"tab\");") &&
+		Has(FunctionBody(hub, "proveFace"), "if(pick != \"0\") { fallback = 1; }") &&
+		InOrder(FunctionBody(hub, "proveFace"), {"this.note(\"FONT err=width \" + this.errText(err));", "pick = \"0\";", "this.kit.face = \"\";", "this.kit.boldFace = \"\";", "this.kit.embed = false;"}) &&
+		InOrder(FunctionBody(hub, "onStage"), {"this.note(\"FONT err=width \" + this.errText(err2));", "saved = \"0\";", "this.kit.face = \"\";", "this.kit.boldFace = \"\";", "this.kit.embed = false;"}) &&
+		Has(FunctionBody(hub, "onStage"), "var savedFallback:int = saved != \"0\" ? 1 : 0;") &&
+		Has(FunctionBody(hub, "onStage"), "this.note(\"BUILDER \" + VERSION + \" gold lrg=0 built=0\");") &&
+		Has(FunctionBody(hub, "onStage"), "built = 1;") &&
+		Has(FunctionBody(hub, "onStage"), "\" built=\" + built"),
+		"a font-proof failure is logged and the builder still starts from the width check");
+	// The label path builds its format the way the drawing cells do (c3, exo): one
+	// new TextFormat(face,size,color), spacing and alignment, never bold or italic, and no
+	// field's own defaultTextFormat copy is ever re-applied (put, refreshFaces or anywhere in the kit).
+	Expect(Has(FunctionBody(kit, "labelFormat", "internal"), "var fmt:TextFormat = new TextFormat(param1 != null && param1.length > 0 ? param1 : null,param2,param3);") &&
+		Has(FunctionBody(kit, "format", "internal"), "return this.labelFormat(pick,this.size(param1),param2,param4,param5);") &&
+		Has(FunctionBody(kit, "freshFormat", "internal"), "return this.labelFormat(this.face,size,color,spacing,align);") &&
+		InOrder(FunctionBody(kit, "text", "internal"), {"tf.embedFonts = this.face.length > 0", "var fmt:TextFormat = this.format(param1,param2,param3,param4,param5);", "tf.defaultTextFormat = fmt;", "tf.text = \"\";"}) &&
+		InOrder(FunctionBody(kit, "put", "internal"), {"var fmt:TextFormat = this.freshFormat(param1,param3);", "param1.defaultTextFormat = fmt;", "param1.text = ", "param1.setTextFormat(fmt);"}) &&
+		!Has(FunctionBody(kit, "put", "internal"), "= param1.defaultTextFormat;") &&
+		CountOf(FunctionBody(kit, "put", "internal"), "setTextFormat(") == 1 && CountOf(FunctionBody(kit, "put", "internal"), "defaultTextFormat = ") == 1 &&
+		Has(FunctionBody(kit, "refreshFaces", "internal"), "var fmt:TextFormat = this.freshFormat(tf,-1);") &&
+		!Has(FunctionBody(kit, "format", "internal"), ".bold =") && !Has(FunctionBody(kit, "format", "internal"), ".italic =") &&
+		!Has(FunctionBody(kit, "labelFormat", "internal"), ".bold =") && !Has(FunctionBody(kit, "labelFormat", "internal"), ".italic =") &&
+		!Has(FunctionBody(kit, "freshFormat", "internal"), ".bold =") && !Has(FunctionBody(kit, "freshFormat", "internal"), ".italic =") &&
+		!Has(FunctionBody(kit, "put", "internal"), ".bold =") && !Has(FunctionBody(kit, "refreshFaces", "internal"), ".bold =") &&
+		!Has(FunctionBody(kit, "refreshFaces", "internal"), ".italic =") && !Has(FunctionBody(kit, "text", "internal"), ".bold =") &&
+		NoFlagWrites(FunctionBody(kit, "format", "internal")) && NoFlagWrites(FunctionBody(kit, "labelFormat", "internal")) &&
+		NoFlagWrites(FunctionBody(kit, "freshFormat", "internal")) && NoFlagWrites(FunctionBody(kit, "put", "internal")) &&
+		NoFlagWrites(FunctionBody(kit, "refreshFaces", "internal")) && NoFlagWrites(FunctionBody(kit, "text", "internal")) &&
+		NoFlagWrites(FunctionBody(kit, "fit", "internal")) && NoFlagWrites(FunctionBody(kit, "putCaps", "internal")) &&
+		InOrder(FunctionBody(kit, "refreshFaces", "internal"), {"var fmt:TextFormat = this.freshFormat(tf,-1);", "tf.embedFonts = ", "tf.defaultTextFormat = fmt;", "tf.setTextFormat(fmt);"}) &&
+		!Has(FunctionBody(kit, "refreshFaces", "internal"), "defaultTextFormat)") && !Has(FunctionBody(kit, "refreshFaces", "internal"), "= tf.defaultTextFormat;") &&
+		CountOf(kit, "setTextFormat(") == CountOf(kit, "setTextFormat(fmt);") && CountOf(kit, ".defaultTextFormat)") == 0 &&
+		CountOf(kit, "= tf.defaultTextFormat;") == 0 && CountOf(kit, "= param1.defaultTextFormat;") == 1 &&
+		Has(FunctionBody(kit, "freshFormat", "internal"), "var old:TextFormat = param1.defaultTextFormat;"),
+		"labels use the drawing-cell recipe: one new TextFormat(face,size,color), no bold/italic writes, no getter copy re-applied");
+	// FontStrip=1 diagnostics: the lbl cell (the real kit path), the c3n/c3g A/B cells and the
+	// one-label step trace, all behind the strip gate.
+	Expect(Has(FunctionBody(kit, "text", "internal"), "if(this.traceArmed) { this.traceArmed = false; this.traceTf = tf; }") &&
+		Has(FunctionBody(kit, "step", "private"), "if(this.traceTf == null || param1 != this.traceTf") &&
+		CountOf(hub, "this.kit.armTrace();") == 1 && Has(FunctionBody(hub, "fontProbe"), "if(this.kit != null) { this.kit.armTrace(); }") &&
+		CountOf(hub, "this.kit.traceLine()") == 1 &&
+		InOrder(FunctionBody(hub, "noteFieldsLate"), {"if(!this.fontStripOn || this.cloneCells == null) { return; }", "var traced:String = this.kit.traceLine();", "if(traced.length > 0) { this.note(traced); }"}) &&
+		InOrder(FunctionBody(hub, "cloneLabel"), {"var tf:TextField = this.kit.text(13,HsbKit.TEXT);", "this.kit.retag(tf,\"lbl\");", "this.kit.put(tf,\"Ab12 lbl\");"}) &&
+		Has(hub, "CLONE_KINDS:Array = [\"c1\",\"c2\",\"c3\",\"c3n\",\"c3g\",\"c4\",\"c5\",\"exo\",\"lbl\"];") &&
+		Has(FunctionBody(hub, "cloneProbe"), "else if(kind == \"c5\") { tf = this.cloneC5(); }") && Has(FunctionBody(hub, "cloneProbe"), "else if(kind == \"exo\") { tf = this.cloneExo(); }") && Has(FunctionBody(hub, "cloneProbe"), "else { tf = this.cloneLabel(); }") &&
+		InOrder(FunctionBody(hub, "cloneC3n"), {"var f:TextFormat = new TextFormat(String(FACES[0]),13,0xF2F4F5);", "f.bold = null;", "f.italic = null;", "tf.defaultTextFormat = f;", "tf.text = \"Ab12 c3n\";", "tf.setTextFormat(f);"}) &&
+		InOrder(FunctionBody(hub, "cloneC3g"), {"tf.embedFonts = true;", "var f:TextFormat = new TextFormat(String(FACES[0]),13,0xF2F4F5);", "tf.defaultTextFormat = f;", "tf.text = \"Ab12 c3g\";", "tf.setTextFormat(f);", "var copy:TextFormat = tf.defaultTextFormat;", "tf.setTextFormat(copy);"}) &&
+		NoFlagWrites(FunctionBody(hub, "cloneC3g")) && !Has(FunctionBody(hub, "cloneC3n"), "copy") &&
+		Has(FunctionBody(hub, "cloneProbe"), "else if(kind == \"c3n\") { tf = this.cloneC3n(); }") && Has(FunctionBody(hub, "cloneProbe"), "else if(kind == \"c3g\") { tf = this.cloneC3g(); }") &&
+		CountOf(hub, "this.cloneC3n()") == 1 && CountOf(hub, "this.cloneC3g()") == 1 && CountOf(hub, "this.cloneLabel()") == 1,
+		"the lbl, c3n and c3g strip cells and the label step trace exist only behind FontStrip=1");
+	// SF-1: the strip's lbl cell is a kit field too, but it never counts as a panel field, so the
+	// one-shot field report (kind=head/body and the trace) waits until the real panels are on stage.
+	Expect(Has(hub, "private static const STRIP_FIELD_ROW:String = \"FONT field kind=lbl \";") &&
+		Has(FunctionBody(hub, "noteFieldsLate"), "if(String(rows[r]).indexOf(STRIP_FIELD_ROW) != 0) { panels++; }") &&
+		InOrder(FunctionBody(hub, "noteFieldsLate"), {"var panels:int = 0;", "if(panels == 0 && this.fieldTries < FIELD_TRIES) { return; }", "this.fieldsNoted = true;", "if(panels == 0) { this.note(\"FONT field none paints=\" + this.fieldTries); }"}) &&
+		!Has(FunctionBody(hub, "noteFieldsLate"), "rows.length == 0") &&
+		Has(FunctionBody(kit, "fieldReport", "internal"), "out.push(\"FONT field kind=\" + kind + \" font=\""),
+		"the one-shot field report ignores the strip's lbl cell and waits for real panel fields");
+	// v4: every label carries its intended color as a format property. text() records the
+	// caller's color per field; freshFormat (put, refreshFaces) takes that record first, then
+	// put()'s override, and only then the getter's value; labelFormat sets fmt.color after the
+	// constructor, the way the white strip cells (c1, c2, c4) and 1fc690c set it.
+	Expect(Has(kit, "import flash.utils.Dictionary;") && Has(kit, "private var inks:Dictionary = new Dictionary(true);") &&
+		InOrder(FunctionBody(kit, "labelFormat", "internal"), {"var fmt:TextFormat = new TextFormat(", "fmt.color = param3;", "fmt.letterSpacing = param4;", "return fmt;"}) &&
+		InOrder(FunctionBody(kit, "text", "internal"), {"this.inks[tf] = param2;", "var fmt:TextFormat = this.format(param1,param2,param3,param4,param5);", "tf.defaultTextFormat = fmt;"}) &&
+		InOrder(FunctionBody(kit, "freshFormat", "internal"), {"var color:uint = TEXT;", "if(old.color != null && this.inks[param1] == undefined) { color = uint(old.color); }",
+			"if(this.inks[param1] != undefined) { color = uint(this.inks[param1]); }", "if(param2 >= 0) { color = uint(param2); this.inks[param1] = color; }",
+			"return this.labelFormat(this.face,size,color,spacing,align);"}) &&
+		Has(FunctionBody(kit, "put", "internal"), "var fmt:TextFormat = this.freshFormat(param1,param3);") &&
+		Has(FunctionBody(kit, "refreshFaces", "internal"), "var fmt:TextFormat = this.freshFormat(tf,-1);") &&
+		CountOf(kit, "this.labelFormat(") == 2 && CountOf(kit, "this.inks[") == 7 &&
+		NoBlackInk(FunctionBody(kit, "labelFormat", "internal")) && NoBlackInk(FunctionBody(kit, "freshFormat", "internal")) &&
+		NoBlackInk(FunctionBody(kit, "format", "internal")) && NoBlackInk(FunctionBody(kit, "text", "internal")) &&
+		NoBlackInk(FunctionBody(kit, "put", "internal")) && NoBlackInk(FunctionBody(kit, "refreshFaces", "internal")) &&
+		NoBlackInk(FunctionBody(kit, "fit", "internal")) && NoBlackInk(FunctionBody(kit, "putCaps", "internal")) &&
+		Has(FunctionBody(kit, "traceLine", "internal"), "\" color=\" + HsbKit.colorOf(t) + \" ink=\" + HsbKit.hex6(t.textColor)") &&
+		Has(FunctionBody(kit, "traceLine", "internal"), "if(head.length + tail.length > 440)"),
+		"every label carries its intended color: text() records it, freshFormat keeps it, labelFormat sets fmt.color");
+	// v5 item 1: outlines are eight closed filled pieces (4 snapped bars, 4 quarter rings), as
+	// the HUD draws them, with the radius held to half the box: no stroke, no two-path fill.
+	{
+		const std::string outline = FunctionBody(kit, "outline", "internal");
+		const std::string quarter = FunctionBody(kit, "quarterRing");
+		Expect(InOrder(outline, {"var x:Number = Math.round(param2);", "var r:Number = Math.max(t,Math.min(param6,w / 2,h / 2));", "param1.lineStyle();",
+				   "param1.drawRect(x + r,y,w - 2 * r,t);", "param1.drawRect(x + r,y + h - t,w - 2 * r,t);", "param1.drawRect(x,y + r,t,h - 2 * r);",
+				   "param1.drawRect(x + w - t,y + r,t,h - 2 * r);", "this.quarterRing(param1,x + r,y + r,r,t,180,param7,a);", "this.quarterRing(param1,x + w - r,y + r,r,t,270,param7,a);",
+				   "this.quarterRing(param1,x + w - r,y + h - r,r,t,0,param7,a);", "this.quarterRing(param1,x + r,y + h - r,r,t,90,param7,a);"}) &&
+				CountOf(outline, "param1.beginFill(") == 4 && CountOf(outline, "param1.endFill();") == 4 &&
+				!Has(outline, "drawRoundRect") && !Has(outline, "lineStyle(param9") &&
+				InOrder(quarter, {"param1.beginFill(param7,param8);", "param1.moveTo(", "i = n;", "param1.lineTo(param2 + Math.cos(param6 * Math.PI / 180) * param4,", "param1.endFill();"}) &&
+				Has(FunctionBody(kit, "card", "internal"), "this.outline(param1,param2,param3,param4,param5,param6,0xFFFFFF,CARD_EDGE_ALPHA,1);") &&
+				Has(FunctionBody(browser, "paintPills"), "k.outline(g,x,param3,newW,ph,ph / 2,HsbKit.MUTED,1);") && !Has(browser, "k.dashed(g,x,param3,newW"),
+			"every outline is a closed ring and the New pill has a solid edge");
+	}
+	// v5 item 2: makers come from the card logo (sLogoID) of any described module, are kept by
+	// part name for the session and win over the name guess; the MAKER lines need probe=1.
+	Expect(Has(browser, "\"Deimos\":\"Deimos\"") && Has(browser, "private static const LOGO_MARK:String = \"ShipModuleManufacturer\";") &&
+			Has(FunctionBody(browser, "makerFromLogo", "internal static"), "var at:int = id.indexOf(LOGO_MARK);") &&
+			Has(FunctionBody(browser, "assignMakers"), "r.maker = maker;") &&
+			!Has(browser, "learnMaker") && !Has(browser, "$1 $2") &&
+			CountOf(browser, "this.hsb.note(\"MAKER ") == 1 &&
+			Has(hub, "internal function get debugging():Boolean { return this.debugOn; }"),
+		"makers come from the scan, a logo name is cleaned without a replacement code, and the tab line stays behind probe=1");
+	// v5 item 3: values, labels and names each stay inside their own column box.
+	Expect(Has(FunctionBody(browser, "paintCells"), "k.fit(tf,Math.max(12,boxR - boxL + 2));") &&
+			Has(FunctionBody(browser, "paintCells"), "this.add(tf,boxR + 2 - tf.width,param5 + (param6 - tf.height) / 2);") &&
+			!Has(FunctionBody(browser, "paintCells"), "tf.width = 120;") &&
+			Has(FunctionBody(browser, "paintList"), "this.colX(param1,param2,-1,cols.length) - COL_GAP") &&
+			!Has(FunctionBody(browser, "paintList"), "(cells[0] as TextField).textWidth") &&
+			Has(FunctionBody(browser, "paintHeader"), "k.fit(t,Math.max(12,right - prevEnd + 2));"),
+		"list columns never overlap: each value and header is cut to its box, names end before the first box");
+	// v5 items 4 and 5: a value control splits at the middle of its box. The old row cut the
+	// label 70px in from the right, so both arrows landed on the same half.
+	Expect(Has(FunctionBody(settings, "paintDrop"), "var mid:Number = x + w / 2;") &&
+			!Has(settings, "param2 - 70") &&
+			Has(FunctionBody(kit, "iconY", "internal"), "param1.getLineMetrics(0)") &&
+			CountOf(browser, "k.iconY(") == 6,
+		"a value box splits at its middle and browser arrows line up with the text");
+	// v5 item 6: the sample strip is never built, even with FontStrip=1.
+	Expect(Has(hub, "private static const FONT_STRIP_BUILT:Boolean = false;") && CountOf(hub, "FONT_STRIP_BUILT") == 2 &&
+			InOrder(FunctionBody(hub, "fontProbe"), {"try { this.noteFields(); }", "if(!FONT_STRIP_BUILT) { return; }", "var asks:Array"}),
+		"the font sample strip is off for good");
+	// v5 item 8: the conflict notice leaves the title and Find row in place; the field has a
+	// clear (x) that empties it like Esc.
+	Expect(InOrder(FunctionBody(browser, "paint", "internal"), {"if(banner) { y = this.paintBanner(w,pad,y,this.stripTopHeight()); }", "y = this.paintStripTop(w,pad,y,banner);"}) &&
+			Has(FunctionBody(browser, "paintStripTop"), "if(!this.upgrade && !param4)") &&
+			InOrder(FunctionBody(browser, "findBox"), {"this.hit(param1,param2,param3,param4,\"find\");", "this.hit(clx - 2,param2,clearS + 4,param4,\"findclear\");"}) &&
+			Has(FunctionBody(browser, "onAct", "override internal"), "case \"findclear\": this.clearFind(); break;") &&
+			Has(FunctionBody(browser, "onKey", "override internal"), "this.clearFind();") &&
+			InOrder(FunctionBody(browser, "clearFind"), {"this.findText = \"\";", "if(this.findOn) { this.stopFind(); }", "this.afterFilter();"}),
+		"Find stays in the panel header under the notice and clears with Esc or its (x)");
+	// Settings 2.0 shell: four tabs, the open tab underlined, LB / RB and a click switch tabs.
+	Expect(Has(settings, "internal static const TABS:Array = [\"PANELS\",\"APPEARANCE\",\"PARTS\",\"SYSTEM\"];") &&
+			Has(FunctionBody(settings, "paintTabs"), "if(sel) { k.fill(g,tx,t.y + t.height + 2,tw,2.5,1,k.accent,1); }") &&
+			Has(FunctionBody(settings, "onKey", "override internal"), "this.showTab(this.tab + (param1 == \"tab\" ? 1 : -1));") &&
+			Has(FunctionBody(settings, "onAct", "override internal"), "case \"settab\": this.showTab(int(param2)); break;") &&
+			Has(FunctionBody(settings, "keepFocusVisible"), "var top:Number = this.bodyTop();") &&
+			Has(settings, "\"Search settings...\"") && Has(settings, "\"ARRANGE PANELS\"") &&
+			Has(settings, "\"LIVE PREVIEW\"") && Has(settings, "\"SETTING DETAILS\"") && Has(settings, "\"KEYBOARD\""),
+		"settings use the Settings 2.0 shell and LB / RB or a click switch its tabs");
+	// v5b item 9: a category chip shows its locked parts (lock and +N) once it was read.
+	Expect(Has(browser, "this.learnMenu(this.tabName,built.length,this.menuTab(param1.sNextCategoryName),this.menuTab(param1.sPrevCategoryName),lockedHere);") &&
+			Has(FunctionBody(browser, "learnMenu"), "if(param5 >= 0) { node.locked = param5; }") &&
+			Has(FunctionBody(browser, "paintGridTop"), "k.icon(g,\"lock\",lx,k.iconY(lt,14),14,lockInk,1);"),
+		"category chips show their locked parts");
+	// v5b item 11: every card has a stacked soft shadow under a translucent body; no glow.
+	Expect(InOrder(FunctionBody(kit, "card", "internal"), {"while(i < SHADOW_STEPS)", "param1.beginFill(0x000000,SHADOW_ALPHA);", "param1.beginFill(FILL,this.opacity * BODY_ALPHA);",
+				"this.outline(param1,param2,param3,param4,param5,param6,0xFFFFFF,CARD_EDGE_ALPHA,1);"}) &&
+			Has(kit, "private static const SHADOW_ALPHA:Number = 0.07;") && !Has(kit, std::string("Glow") + "Filter") && !Has(hub, std::string("Glow") + "Filter") && !Has(browser, std::string("Glow") + "Filter"),
+		"cards have a soft bottom shadow and no glow");
+	Expect(Has(FunctionBody(hub, "hotText"), "if(b == null) { i++; continue; }") &&
+		Has(FunctionBody(hub, "takeLines", "public"), "try { this.pushState(); }") &&
+		Has(FunctionBody(hub, "takeLines", "public"), "if(!this.stateNoted)") &&
+		Has(FunctionBody(hub, "takeLines", "public"), "this.note(\"INIT err=state \" + err.errorID);") &&
+		Has(FunctionBody(hub, "takeLines", "public"), "this.lines.join(\"\\n\")") &&
+		Has(hub, "private var stateNoted:Boolean = false;"),
+		"a missing panel or a failed state push still flushes the queued lines");
+	for (const auto& entry : fs::directory_iterator(as)) {
+		if (entry.path().extension() != ".as") continue;
+		Expect(NotesHideFaces(ReadFile(entry.path())), entry.path().filename().string() + ": log lines name faces by index only");
+	}
+	Expect(!NotesHideFaces("         this.note(\"FONT face=\" + this.kit.face);") && !NotesHideFaces("         this.note(\"FONT list=\" + FACES.join(\",\"));") &&
+		NotesHideFaces("         this.note(\"FONT try=\" + this.faceTries);"), "the face scan catches a face name in a log line");
+	Expect(Has(kit, "var n:Number = this.lrg ? Math.round(param1 * 1.2) : param1;") && Has(kit, "var floor:Number = this.lrg ? 15 : 13;"),
+		"the movie's text sizes match the twin");
+	// The labels ask for Exo 2 by the HUD's mapped name only; the movie loads no font file itself.
+	Expect(!Has(hub, "fonts_horizon") && !Has(kit, "fonts_horizon") && !Has(kit, "Roboto") && CountOf(kit, "\"$Horizon_") == 1,
+		"the movie asks for the HUD's Exo 2 by one mapped name and loads no font file");
+
+	// Number twins: the movie code that runs in game.
+	Expect(FunctionBody(hub, "statText", "internal static") == R"AS(internal static function statText(param1:Object):String
+      {
+         if(String(param1.text) == "$CLASS") { return String.fromCharCode(param1.fValue); }
+         if(param1.bPercentage) { return GlobalFunc.FormatNumberToString(Number(param1.fValue) * 100) + "%"; }
+         return GlobalFunc.FormatNumberToString(Number(param1.fValue),2);
+      }
+)AS", "stat text follows the game card, as the twin does");
+	// The list prints a part stat as the card does, so a fire rate of 0.67 does not read "0" in
+	// its column: up to 2 places, none for percentages and the game's whole numbers.
+	Expect(Has(FunctionBody(browser, "cellText"), "return HsbKit.num(param1,this.placesOf(param2)) + this.unitOf(param2);") &&
+			Has(FunctionBody(browser, "rangeText"), "HsbKit.range(lo,hi,this.placesOf(param2)) + this.unitOf(param2)") &&
+			Has(FunctionBody(browser, "placesOf"), "if(param1 == this.statId || param1 == \"value\" || param1 == \"mass\" || param1 == \"variants\") { return 0; }") &&
+			Has(FunctionBody(browser, "placesOf"), "return this.statPct[param1] === true ? 0 : 2;") &&
+			Has(FunctionBody(kit, "num", "internal static"), "return GlobalFunc.FormatNumberToString(n,param2);") &&
+			Has(FunctionBody(kit, "range", "internal static"), "return lo == hi ? lo : lo + \"\\u2013\" + hi;") &&
+			Has(editor, "HsbKit.num(rule.value,2)"),
+		"list cells, group ranges and rule values show part stats to the card's places");
+	Expect(Has(FunctionBody(browser, "cellValue", "internal"), "if(param2 == \"name\") { return String(param1.name); }") &&
+			Has(FunctionBody(browser, "columnLabel", "internal"), "{\"name\":\"Name\",") &&
+			Has(FunctionBody(browser, "openSort"), "self.setSort(String(param2),false);") && !Has(FunctionBody(browser, "openSort"), "self.sortCol =") &&
+			InOrder(FunctionBody(browser, "setSort"), {"this.sortCol = param1;", "this.hsb.setSetting(\"Columns\",this.tabId + \"Sort\",", "this.hsb.saveSettings();", "this.afterFilter();"}),
+		"sorting by name orders the rows by name, and every sort choice is saved so the next PartEntries keeps it");
+	Expect(Has(colors, "var wrap:Boolean = ax + aw > w - pad;") && Has(colors, "if(wrap) { ax = pad; y += k.u(26) + 8; }"),
+		"the Colors APPLY TAKEN button moves to the next row rather than cross the card's edge");
+	// The plugin refuses a profile write it cannot back up; the player must see that, and the
+	// next change must still be allowed to save.
+	Expect(InOrder(FunctionBody(hub, "savePills", "internal"), {"note(\"PILLS save \" + (param1 ? \"ok\" : \"failed\")",
+				"pillsSaveFailed = !param1;", "if(browser != null && pillsWarning() != was) { browser.invalidate(); }"}) &&
+			Has(FunctionBody(hub, "pillsWarning", "internal"), "if(this.pillsSaveFailed) { return \"Pill changes are not saved: the pills file could not be written\"; }") &&
+			[&] {
+				const std::string body = FunctionBody(hub, "savePills", "internal");
+				const std::size_t write = body.find("this.fileOp(\"PROFILE\",[\"WRITE\"]");
+				return write != std::string::npos && !Has(body.substr(write), "lockPills(");
+			}(),
+		"a failed pill save is shown on screen and clears on the next save that succeeds");
+	// The browser (and the Colors card, which shares its height) ends 10 px above the hints bar
+	// on both movies: the large movie's bars are taller than the normal movie's.
+	const std::string fit = FunctionBody(browser, "fitHeight", "internal");
+	Expect(Has(fit, "var bars:Number = this.kit.u(HorizonShipBuilder.STATS_HEIGHT) + this.kit.u(HorizonShipBuilder.HINTS_HEIGHT);") &&
+			Has(fit, "var room:Number = (r.height - edge * 2 - HorizonShipBuilder.BAR_GAP - 10) / sc - bars;") &&
+			Has(hub, "var h:Number = k.u(STATS_HEIGHT);") && Has(hub, "var h:Number = k.u(HINTS_HEIGHT);") &&
+			Has(FunctionBody(hub, "place", "internal"), "this.stats.y - BAR_GAP - this.hints.boxH * sc"),
+		"the browser keeps clear of the hints and stats bars on both movies");
+	Expect(Has(FunctionBody(ReadFile(as / "HsbArrange.as"), "paintBar"), "var w:Number = Math.max(k.u(680),30 + how.width + 6 + bw * 3 + 16 + 14);"),
+		"the Arrange bar grows so its how-to line never runs under RESET");
+	Expect(Has(FunctionBody(hub, "diffText", "internal static"), "var size:String = param1.bPercentage ? chipNumber(Math.abs(diff) * 100,0) : chipNumber(Math.abs(diff),2);") &&
+		Has(FunctionBody(hub, "diffText", "internal static"), "if(size == \"0\") { return \"\"; }"), "chips follow the twin");
+	{
+		const auto dragRow = FunctionBody(ReadFile(as / "HsbColumns.as"), "paint", "internal");
+		Expect(InOrder(dragRow, {"if(dragging)", "k.fill(g,inset,ry,w - inset * 2,rowH,7,HsbKit.SELECT,1);",
+					"k.fill(g,inset + 1,ry + 9,3,rowH - 18,1.5,k.accent,1);"}) &&
+				!Has(dragRow, "k.accentDim(0.6)"),
+			"the dragged column row is a filled row with its accent stripe inside, without an outline");
+	}
+	Expect(InOrder(FunctionBody(browser, "applyColumnDefaults"), {"if(raw.length > 0)", "this.sortCol = HsbPillModel.columnId(raw);",
+				"else", "this.sortCol = \"\";", "this.sortDesc = false;"}),
+		"a tab with no saved sort, or Game order saved, shows the game's order rather than the last tab's sort");
+	Expect(Has(FunctionBody(hub, "shortChip", "internal static"), "if(dot < 0 || param1.indexOf(\"e\") >= 0) { return param1.charAt(0); }") &&
+		Has(FunctionBody(hub, "shortChip", "internal static"), "return whole.length == 2 && whole.charAt(1) == \"0\" ? param1.charAt(0) : whole;"),
+		"short chips follow the twin");
+	Expect(Has(FunctionBody(hub, "chipNumber", "internal static"), "var text:String = param1.toFixed(6);") &&
+		Has(FunctionBody(hub, "chipNumber", "internal static"), "if(dot < 0 || text.indexOf(\"e\") >= 0) { return text; }"), "chip numbers follow the twin");
+	const std::string anchor = FunctionBody(hub, "storeAnchor", "internal");
+	Expect(Has(anchor, "if(Math.abs(midX - cx) >= r.width / 6)") && Has(anchor, "dx = Math.round(param2 - (r.x + this.margin));") &&
+		Has(anchor, "dx = Math.round(r.x + r.width - this.margin - param4 - param2);") && Has(anchor, "var dx:Number = Math.round(param2 - (cx - param4 / 2));"),
+		"anchors are stored as the twin stores them");
+	const std::string resolve = FunctionBody(hub, "resolve");
+	Expect(Has(resolve, "if(edge == param6) { return param4 + this.margin + off; }") && Has(resolve, "if(edge == param7) { return param4 + param5 - this.margin - param3 - off; }") &&
+		Has(resolve, "if(edge == \"C\") { return param4 + (param5 - param3) / 2 + off; }"), "anchors resolve as the twin resolves them");
+
+	// Splice notes name every method the plugin invokes.
+	for (const char* method : {"hsbProbePing", "hsbTakeLines", "hsbProbeStage", "hsbSetDebug", "hsbApply", "hsbFeed", "hsbSaved", "hsbTakeFiles", "hsbFiles", "hsbIndex"}) {
+		Expect(Has(splice, std::string("public function ") + method + "("), std::string("the splice adds ") + method);
+	}
+	Expect(Has(splice, "public function hsbNewText(param1:String, param2:Number, param3:uint, param4:String):TextField"),
+		"the splice notes the private c5 text factory");
+	Expect(Has(splice, "if(this.hsb != null && this.hsb.wantsEvent(param1, param2))") && Has(splice, "Do not return early") &&
+		Has(splice, "the category grid or Arrange is open"), "the splice consumes controller events only while Horizon captures");
+	Expect(Has(splice, "has no onAddedToStage") && Has(splice, "import HorizonShipBuilder;") && Has(splice, "Do not construct HorizonShipBuilderProbe here."),
+		"the splice builds the hub and leaves the probe to Probe=1");
+	Expect(Has(splice, "public function OnLeftStickInput(param1:Number, param2:Number, param3:Number, param4:Boolean, param5:Boolean, param6:uint):Boolean") &&
+		Has(splice, "if(this.hsb != null && this.hsb.wantsStick())"), "the splice keeps the stick off the hidden lists while Horizon captures");
+
+	// Pill profile safety: never save over a file the movie could not use, never write what it
+	// could not read back, and never save before the profile reply.
+	{
+		const std::string profile = FunctionBody(hub, "onProfile");
+		const std::string save = FunctionBody(hub, "savePills", "internal");
+		const std::string json = ReadFile(as / "HsbJson.as");
+		const std::string model = ReadFile(as / "HsbPillModel.as");
+		Expect(Has(hub, "internal var pillsLock:String = \"loading\";"), "pill saves wait for the profile reply");
+		Expect(Has(profile, "this.lockPills(param2 == \"missing\" ? \"\" : \"unreadable\");") &&
+			Has(profile, "this.lockPills(count == HsbPillModel.LOAD_NEWER ? \"newer\" : \"toolong\");") &&
+			InOrder(profile, {"if(param2 == \"damaged\") { this.setAsideProfile(); }", "else if(count == HsbPillModel.LOAD_BAD) { this.setAsideProfile(); }",
+				"else if(count == HsbPillModel.LOAD_FAILED)", "this.lockPills(\"loadfailed\");"}) &&
+			!Has(hub, "this.fileOp(\"PROFILE\",[\"BAD\"],\"\",null);"),
+			"only a missing or damaged profile may be replaced, and a profile the model fails to take in is left alone");
+		// Review A3: a set-aside that fails must not let the next save replace the damaged profile.
+		Expect(InOrder(FunctionBody(hub, "setAsideProfile"), {"this.lockPills(\"setaside\");", "this.fileOp(\"PROFILE\",[\"BAD\"],\"\",this.onSetAside);"}),
+			"saving stays locked until the plugin answers the set-aside");
+		const std::string aside = FunctionBody(hub, "onSetAside");
+		Expect(InOrder(aside, {"if(!param1)", "this.lockPills(param2 == \"exists\" ? \"badexists\" : \"badfailed\");", "return;",
+				   "this.pillsSetAside = true;", "this.pillsBakKept = true;", "this.lockPills(\"\");", "this.runWaitingSave();"}) &&
+				InOrder(FunctionBody(hub, "runWaitingSave"), {"if(!this.pillsWaiting) { return; }", "this.pillsWaiting = false;", "this.savePills();"}),
+			"a failed set-aside keeps saving locked; one that works opens it and runs the save that waited");
+		// Review A4: an empty or blank profile starts fresh with a line on screen, and a visit that
+		// starts without a loaded profile never claims the backup holds the list just replaced.
+		Expect(InOrder(profile, {"this.pillsBakKept = param2 == \"missing\";", "this.lockPills(param2 == \"missing\" ? \"\" : \"unreadable\");",
+				   "if(param2 == \"missing\") { this.runWaitingSave(); }", "return;", "if(isBlank(param2))", "this.pillsEmpty = true;", "this.pillsBakKept = true;",
+				   "this.lockPills(\"\");", "this.note(\"PILLS profile empty\");", "this.runWaitingSave();", "return;", "var count:int = this.pills.load(param2);"}) &&
+				!Has(profile, "param2.length == 0"),
+			"an empty or blank profile is a fresh start that says so, and the visit keeps the backup");
+		// Review A4 NIT 3 and Review B4 NIT 1: a change made before the profile reply is saved once
+		// saving opens on the pills on screen, or dropped with a line when a profile loads over it.
+		Expect(InOrder(profile, {"if(count >= 0)", "this.pillsLock = \"\";", "this.pillsDropped = this.pillsWaiting;", "this.pillsWaiting = false;"}) &&
+				CountOf(profile, "this.runWaitingSave();") == 2 && CountOf(hub, "this.runWaitingSave();") == 3,
+			"a save refused while loading runs when saving opens on the pills shown, and is dropped with a line when a profile loads");
+		Expect(Has(FunctionBody(hub, "isBlank", "internal static"), "return param1 == null || /^[ \\t\\r\\n]*$/.test(param1);") &&
+				Has(ReadFile(root / "src" / "hsb_profile.h"), "return text.find_first_not_of(\" \\t\\r\\n\") == std::string_view::npos;"),
+			"the movie and the plugin agree on what a blank profile is");
+		Expect(InOrder(FunctionBody(ReadFile(as / "HsbPillEditor.as"), "askDelete"),
+				   {"var bakLine:String = this.hsb.pillsBakKept ? \"An earlier list may be kept as a .bak backup.\" : \"Your previous list is kept as a .bak backup.\";",
+					   "[\"This removes the pill from your list.\",bakLine,\"Horizon never deletes pill files you exported or imported.\"]"}),
+			"the remove dialog promises the previous list only when the backup holds it");
+		Expect(InOrder(save, {"if(this.pillsLock.length > 0 && !retry)", "if((this.pillsLock == \"loading\" || this.pillsLock == \"setaside\") && !this.pillsWaiting)",
+				   "this.pillsWaiting = true;", "return;"}),
+			"a save refused while the profile loads or is set aside waits for it");
+		// Review A4 NIT 4: the plugin answers a request refused by its full queue ahead of older
+		// queued ones, so an older save's reply never decides whether the pills shown are on disk.
+		Expect(InOrder(save, {"var seq:int = ++this.pillsSaveSeq;", "this.fileOp(\"PROFILE\",[\"WRITE\"],text,function(param1:Boolean, param2:String):void",
+				   "if(seq != pillsSaveSeq) { return; }", "var was:String = pillsWarning();", "pillsSaveFailed = !param1;", "if(param1) { pillsDropped = false; }",
+				   "if(browser != null && pillsWarning() != was) { browser.invalidate(); }"}) &&
+				CountOf(hub, "pillsSaveFailed = ") == 1 && CountOf(hub, "++this.pillsSaveSeq") == 1,
+			"only the latest pill save's reply sets or clears the could-not-be-written line");
+		const std::string warn = FunctionBody(hub, "pillsWarning", "internal");
+		Expect(Has(warn, "case \"setaside\": return \"Pill changes wait: the damaged pills file is being set aside\";") &&
+				Has(warn, "case \"badexists\": return \"Pill changes are not saved: the pills file is damaged\\nMove ShipBuilderPills.bad.json away, then reopen the builder"
+						  "\\nIt is in Data\\\\Interface\\\\HorizonUI\\\\shipbuilder\\\\\";") &&
+				Has(warn, "case \"badfailed\": return \"Pill changes are not saved: the pills file is damaged\\nIt could not be renamed to ShipBuilderPills.bad.json"
+						  "\\nClose programs using the pills file, then reopen the builder\";") &&
+				Has(warn, "case \"loading\": return this.pillsWaiting ? \"Pill changes wait: the pills file is still loading\" : \"\";") &&
+				Has(warn, "case \"loadfailed\": return \"Pill changes are not saved: the pills file could not be loaded\";") &&
+				InOrder(warn, {"if(this.pillsSaveFailed) { return \"Pill changes are not saved: the pills file could not be written\"; }",
+								  "if(this.pillsDropped) { return \"Pill changes made while the pills file loaded were not kept\"; }",
+								  "if(this.pillsSetAside) { return \"The damaged pills file is kept as ShipBuilderPills.bad.json\\nAn older copy may be in ShipBuilderPills.bak\"; }",
+								  "if(this.pillsEmpty) { return \"The pills file was empty, so the starter pills are shown\\nAn older copy may be in ShipBuilderPills.bak\"; }"}),
+			"every set-aside outcome, an empty profile and an early save are explained on screen");
+		{
+			// Every lock the movie sets has its own line, so saving never stops without one.
+			std::set<std::string> locks;
+			for (std::size_t at = hub.find("lockPills("); at != std::string::npos; at = hub.find("lockPills(", at + 1)) {
+				const std::size_t end = hub.find(')', at);
+				const std::string call = hub.substr(at, end == std::string::npos ? std::string::npos : end - at);
+				for (const char* lead : {"lockPills(\"", "? \"", ": \""}) {
+					for (std::size_t q = call.find(lead); q != std::string::npos; q = call.find(lead, q + 1)) {
+						const std::size_t from = q + std::string(lead).size();
+						const std::size_t close = call.find('"', from);
+						if (close != std::string::npos && close > from) locks.insert(call.substr(from, close - from));
+					}
+				}
+			}
+			bool lined = locks.size() >= 9;
+			for (const auto& lock : locks) lined = lined && Has(warn, "case \"" + lock + "\": return \"");
+			Expect(lined, "every pill lock the movie sets has its own line on screen");
+		}
+		Expect(InOrder(browser, {"var pillsWarn:String = this.hsb.pillsWarning();", "var warnLines:Array = pillsWarn.split(\"\\n\");",
+				   "y = this.paintNoteLine(w,pad,y,String(warnLines[wl]),HsbKit.ORANGE);"}),
+			"each warning line gets its own row");
+		// v7 item 6: Import, Export and Manage moved from the More menu to the pills gear, which
+		// is always in the row; More shows only while pills are left out of it.
+		{
+			const std::string pillRow = FunctionBody(browser, "paintPills");
+			Expect(InOrder(pillRow, {"var gearW:Number = ph;", "var moreW:Number = last ? 0 : this.pillWidth((more + row.length - i) + \" More\",PILL_BUTTON) + gap;",
+					   "if(x + pw + gap + moreW + newW + gap + gearW > limit)", "if(more > 0)", "this.hit(x,param3,mw,ph,\"more\");",
+					   "this.hit(x,param3,newW,ph,\"newpill\");", "k.icon(g,\"gear\",", "this.hit(x,param3,gearW,ph,\"pillgear\");"}) &&
+					CountOf(pillRow, "\"more\")") == 1 && CountOf(pillRow, "\"pillgear\")") == 1 &&
+					!Has(FunctionBody(browser, "openMore"), "Import pills") && !Has(FunctionBody(browser, "openMore"), "Manage pills") &&
+					InOrder(FunctionBody(browser, "openPillTools"), {"items.push({\"label\":\"Import pills\\u2026\",\"id\":\"import\"});",
+								     "items.push({\"label\":\"Export / Share\\u2026\",\"id\":\"export\"});",
+								     "items.push({\"label\":\"Manage pills\\u2026\",\"id\":\"manage\"});", "HsbPillImport.openFor(self.kit,self.hsb,self);",
+								     "self.openManage(param1 == \"export\");", "this.popBelow(menu,\"pillgear\");"}) &&
+					Has(FunctionBody(browser, "onAct", "override internal"), "case \"pillgear\": this.openPillTools(); break;"),
+				"the pills gear holds Import, Export and Manage, and More lists only pills that did not fit");
+		}
+		// Review B3 SHOULD-FIX 1: vanilla hides only the palette clip, so a re-feed while the game
+		// hides it must not call the list's selection handler, which would send a part preview.
+		Expect(InOrder(FunctionBody(browser, "refeed"), {"var was:Boolean = Boolean(list.visible);", "list.visible = false;", "list.InitializeEntries(entries);",
+				   "list.visible = was;", "if(want != this.previewId && was && this.data != null && Boolean(this.data.bShowWidget))",
+				   "this.previewId = want;", "this.palette().onListSelectionChanged();"}) &&
+				CountOf(browser, "onListSelectionChanged()") == 1 &&
+				InOrder(FunctionBody(browser, "onParts", "internal"), {"this.data = param1;", "if(!Boolean(param1.bShowWidget))", "this.previewId = \"\";", "return;"}),
+			"a re-feed while the game hides the palette sends no part preview");
+		// Review B4 NIT 4: a pack with many column sets keeps its list and switch inside the dialog.
+		{
+			const std::string importBox = ReadFile(as / "HsbPillImport.as");
+			const std::string right = FunctionBody(importBox, "paintRight");
+			Expect(Has(importBox, "private static const MAX_SET_LINES:int = 6;") &&
+					InOrder(right, {"var colsH:Number = setCount > 0 ? k.u(26) + Math.min(setCount,MAX_SET_LINES) * k.u(19) + k.u(34) : 0;",
+							   "var limit:Number = bottom - colsH;", "var setLines:int = 0;", "for(key in e.columnSets)",
+							   "if(setCount > MAX_SET_LINES && setLines == MAX_SET_LINES - 1)",
+							   "k.label(this,param1,y,\"+\" + (setCount - setLines) + \" more column sets\",13,HsbKit.MUTED,false,0,param3);", "break;",
+							   "setLines++;", "k.toggle(g,param1,y + 2,this.useColumns);"}),
+				"the Import preview lists at most six column-set lines, so its switch stays inside the dialog");
+		}
+		// Review A4 SHOULD-FIX 2: the lines that keep a damaged, newer or unreadable profile from
+		// being saved over, each pinned so a one-character slip fails here.
+		Expect(InOrder(profile, {"var count:int = this.pills.load(param2);", "if(count >= 0)", "this.pillsLock = \"\";",
+				   "else if(count == HsbPillModel.LOAD_BAD) { this.setAsideProfile(); }", "else if(count == HsbPillModel.LOAD_FAILED)", "else",
+				   "this.lockPills(count == HsbPillModel.LOAD_NEWER ? \"newer\" : \"toolong\");"}) &&
+				CountOf(profile, "if(count >= 0)") == 1 && CountOf(profile, "this.pillsLock = \"\";") == 1,
+			"only a profile that loads opens saving; a damaged one is set aside and every other result stays locked");
+		const std::string loadBody = FunctionBody(model, "load", "internal");
+		Expect(InOrder(loadBody, {"if(param1.length > HsbJson.MAX_CHARS) { return LOAD_TOO_BIG; }", "var data:* = HsbJson.parse(param1);",
+				   "if(data == null || typeof data != \"object\" || String(data.type) != PROFILE_TYPE) { return LOAD_BAD; }",
+				   "if(Number(data.version) > VERSION) { return LOAD_NEWER; }", "if(!(data.pills is Array)) { return LOAD_BAD; }", "var next:Array = [];"}) &&
+				CountOf(loadBody, "return LOAD_BAD;") == 2,
+			"load calls a file of the wrong type or without a pills array damaged, and a newer one newer");
+		{
+			std::map<std::string, long> codes;
+			for (const char* name : {"LOAD_BAD", "LOAD_TOO_BIG", "LOAD_NEWER", "LOAD_FAILED"}) {
+				const std::string head = std::string("internal static const ") + name + ":int = ";
+				const std::size_t at = model.find(head);
+				codes[name] = at == std::string::npos ? 0 : std::strtol(model.c_str() + at + head.size(), nullptr, 10);
+			}
+			std::set<long> distinct;
+			bool negative = true;
+			for (const auto& code : codes) {
+				distinct.insert(code.second);
+				negative = negative && code.second < 0;
+			}
+			Expect(negative && distinct.size() == 4, "load's four failure results are below zero and distinct, so none reads as a pill count or as another");
+		}
+		Expect(Has(warn, "case \"unreadable\": return \"Pill changes are not saved: the pills file could not be read\";") &&
+				Has(warn, "case \"newer\": return \"Pill changes are not saved: the pills file is from a newer version\";") &&
+				Has(warn, "case \"toolong\": return \"Pill changes are not saved: the pills file is too long to read\";"),
+			"an unreadable, newer or too long profile is explained on screen");
+		Expect(InOrder(FunctionBody(hub, "fileOp", "internal"), {"if(this.fileOut.length > FILE_QUEUE_MAX)", "var dropped:String = String(this.fileOut.shift());",
+				   "var dropCb:Function = this.fileWait[dropId] as Function;", "delete this.fileWait[dropId];", "try { dropCb(false,\"\"); }",
+				   "catch(err:Error) { this.note(\"FILE reply failed \" + err.errorID); }"}),
+			"a request dropped from a full queue answers its caller with a failure, so a dropped READ never leaves saving waiting");
+		Expect(InOrder(FunctionBody(hub, "files", "public"), {"var cb:Function = this.fileWait[id] as Function;", "delete this.fileWait[id];",
+				   "try { cb(String(parts[1]) == \"1\",parts.length > 2 ? unescapeText(String(parts.slice(2).join(\"\\t\"))) : \"\"); }",
+				   "catch(err:Error) { this.note(\"FILE reply failed \" + err.errorID); }"}),
+			"a file reply whose callback throws is noted, and the replies after it still run");
+		{
+			const std::string import = ReadFile(as / "HsbPillImport.as");
+			Expect(Has(import, "var usable:Boolean = e.loading != true && e.bad != true && list != null && list.length > 0;") &&
+					Has(FunctionBody(import, "readOne"), "if(data != null && data.pills is Array && (data.pills as Array).length > 0)"),
+				"an import entry with no pills is never usable or taken in");
+		}
+		// Review A3: crafted JSON never throws. Object's own member names are never keys, and the
+		// parser, the model and the readers each end in a catch.
+		Expect(InOrder(json, {"private static const RESERVED:Array = [\"constructor\",\"hasOwnProperty\",\"isPrototypeOf\",\"propertyIsEnumerable\","
+				   "\"setPropertyIsEnumerable\",\"toLocaleString\",\"toString\",\"valueOf\"];"}) &&
+				Has(FunctionBody(json, "safeKey", "internal static"), "return RESERVED.indexOf(param1) < 0;"),
+			"the reserved names are Object's own members");
+		for (const char* name : {"constructor", "hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "setPropertyIsEnumerable", "toLocaleString", "toString",
+				 "valueOf"}) {
+			Expect(hsb::ObjectMemberName(name) && Has(json, std::string("\"") + name + "\""), std::string("the movie and the plugin both refuse ") + name);
+		}
+		Expect(InOrder(FunctionBody(json, "parse", "internal static"), {"try", "var p:HsbJson = new HsbJson();", "return out;", "catch(err:Error) { }", "return null;"}),
+			"parse returns null instead of throwing");
+		Expect(Has(FunctionBody(json, "object"), "if(this.bad || !safeKey(key)) { this.bad = true; return null; }"), "a JSON key naming an Object member makes the file invalid");
+		const std::string load = FunctionBody(model, "load", "internal");
+		Expect(InOrder(load, {"try", "var kept:Object = {};", "this.pills = next;", "this.keep = kept;", "return next.length;", "catch(err:Error) { }",
+				   "return LOAD_FAILED;"}) && CountOf(load, "this.pills = ") == 1 && CountOf(load, "this.keep") == 1,
+			"load takes a file in whole or not at all, and never throws");
+		Expect(InOrder(FunctionBody(model, "readShared", "internal static"), {"try { return readSharedText(param1); }", "catch(err:Error) { }", "return null;"}),
+			"readShared returns null instead of throwing");
+		Expect(Has(FunctionBody(model, "tabKey", "internal static"), "return out.length > 0 && HsbJson.safeKey(out) ? out : \"Tab\";") &&
+				InOrder(FunctionBody(model, "columnId", "internal static"), {"if(!HsbJson.safeKey(id)) { return \"\"; }", "spoken"}) &&
+				Has(FunctionBody(model, "clean", "internal static"), "var out:Object = {\"id\":HsbJson.safeKey(id) ? id : \"\",\"name\":name};"),
+			"tab keys, column ids and pill ids from files never name an Object member");
+		const std::string readOne = FunctionBody(ReadFile(as / "HsbPillImport.as"), "readOne");
+		Expect(InOrder(readOne, {"entry.loading = false;", "entry.bad = true;", "HsbPillModel.readShared(param4)", "entry.pills = data.pills;", "entry.bad = false;"}),
+			"an import entry is bad until its file is taken in");
+		Expect(InOrder(FunctionBody(hub, "apply", "public"), {"try { this.applyKey(line.substring(0,eq),line.substring(eq + 1)); }",
+				   "catch(err:Error) { this.note(\"SETTINGS fault \" + err.errorID); }"}) &&
+				Has(FunctionBody(hub, "applyKey"), "if(HsbJson.safeKey(param1.substring(4))) { this.columnSets[param1.substring(4)] = v; }"),
+			"a settings line that fails is skipped, and a column key never names an Object member");
+		Expect(InOrder(save, {"var retry:Boolean = this.pillsLock == \"full\" || this.pillsLock == \"unsavable\";", "if(this.pillsLock.length > 0 && !retry)",
+				   "return false;", "if(text.length > HsbJson.MAX_CHARS)", "this.lockPills(\"full\");", "return false;", "if(HsbJson.parse(text) == null)",
+				   "this.lockPills(\"unsavable\");", "return false;", "if(retry) { this.lockPills(\"\"); }", "this.fileOp(\"PROFILE\",[\"WRITE\"],text,"}),
+			"the movie never writes a profile it could not read back");
+		Expect(Has(FunctionBody(hub, "pillsWarning", "internal"), "case \"unsavable\": return \"Pill changes are not saved: a pill holds data the file cannot keep\";"),
+			"a profile the reader would refuse is explained on screen");
+		const std::string clean = FunctionBody(model, "clean", "internal static");
+		Expect(InOrder(clean, {"var extra:* = param1[key];", "var plain:Boolean = extra == null || extra is String || extra is Number || extra is Boolean;",
+				   "if(plain && out[key] === undefined && "}),
+			"a pill keeps only plain unknown values, so a single-pill import cannot nest the profile past the reader's depth");
+		Expect(InOrder(FunctionBody(json, "parse", "internal static"), {"if(param1.length > 0 && param1.charCodeAt(0) == 0xFEFF) { param1 = param1.substring(1); }",
+				   "if(param1.length > MAX_CHARS) { return null; }"}),
+			"a file saved with a byte-order mark still reads");
+		Expect(Has(model, "if(param1.length > HsbJson.MAX_CHARS) { return LOAD_TOO_BIG; }"), "a profile too long to parse is reported as such");
+		Expect(Has(browser, "var pillsWarn:String = this.hsb.pillsWarning();"), "the browser says when pill changes are not saved");
+		// Scaleform may count a character outside the Basic Multilingual Plane as one character,
+		// and UTF-8 stores it in 4 bytes.
+		const std::string head = "internal static const MAX_CHARS:int = ";
+		const std::size_t at = json.find(head);
+		const long maxChars = at == std::string::npos ? -1 : std::strtol(json.c_str() + at + head.size(), nullptr, 10);
+		Expect(maxChars > 0 && static_cast<std::size_t>(maxChars) * 4 <= hsb::kMaxProfileBytes &&
+			static_cast<std::size_t>(maxChars) * 4 + 64 <= hsb::kMaxRequestBytes, "the movie's largest profile fits the plugin's read and request caps");
+	}
+
+	// Card numbers are cached only for the previewed part while the palette and card are shown.
+	{
+		const std::string learn = FunctionBody(browser, "learn", "internal");
+		// v5: the maker is read from every card first; the numbers keep the same guard.
+		Expect(InOrder(learn, {"if(param1 == null) { return; }",
+				   "if(!Boolean(param1.bShowWidget) || this.data == null || !Boolean(this.data.bShowWidget) || r == null || this.cleanText(param1.sModuleName).toLowerCase() != this.cleanText(r.name).toLowerCase())",
+				   "return;", "row.stats = {};"}) && !Has(learn, "learnMaker"),
+			"ModuleInfo for another module never lands on the previewed row, and a card does not regroup makers");
+		Expect(InOrder(FunctionBody(browser, "onParts", "internal"), {"if(!Boolean(param1.bShowWidget))", "this.previewId = \"\";", "this.nativeSel = \"\";"}),
+			"a closed palette forgets its preview");
+		Expect(Has(browser, "private var pending:int = -1;"), "a category jump starts with nothing pending");
+		Expect(Has(FunctionBody(browser, "goCategory"), "this.changeCategory(offset > 0 ? 1 : -1);") &&
+			Has(FunctionBody(browser, "stepPending"), "this.changeCategory(dir);"), "category jumps move one step per event, as LB and RB do");
+		Expect(Has(FunctionBody(browser, "gridKey"), "if(this.discover == null && this.gridFocus < tiles.length) { this.pickName(String(tiles[this.gridFocus].name)); }"),
+			"the category grid takes no pick while it is still reading the ring");
+		Expect(Has(learn, "row.stats[sid] = pct ? Number(s.fValue) * 100 : Number(s.fValue);") &&
+			Has(FunctionBody(browser, "unitOf"), "return param1 != this.statId && this.statPct[param1] === true ? \"%\" : \"\";"),
+			"percentage stats are cached, compared and shown in percent, as the game card shows them");
+	}
+
+	Expect(Has(colors, "if(!isNaN(hsbNow[0]) && !isNaN(hsbNow[1]) && !isNaN(hsbNow[2])) { this.slots[tab] = hsbNow; }") &&
+		Has(FunctionBody(colors, "clamp01", "private static"), "if(isNaN(param1)) { return 0; }"), "a slot color is never NaN");
+	// While a scheme walk runs, sel is the slot the walk is on: a walk started then (another
+	// preview, or Export ending the preview) must still return to the player's slot and control.
+	Expect(Has(FunctionBody(colors, "walking"), "return this.steps.length > 0 || this.waitTab >= 0;") &&
+			InOrder(FunctionBody(colors, "applySlots"), {"if(!this.walking())", "this.walkHome = this.sel != null ? int(this.sel.iSelectedTab) : 0;",
+				"this.walkCtl = this.sel != null ? int(this.sel.iSelectedControl) : HUE;", "var home:int = this.walkHome;", "var ctl:int = this.walkCtl;",
+				"this.steps.push({\"kind\":\"tab\",\"v\":home});", "this.steps.push({\"kind\":\"ctl\",\"v\":ctl});"}) &&
+			InOrder(FunctionBody(colors, "discover"), {"if(!this.walking()) { this.walkHome =", "var home:int = this.walkHome;"}) &&
+			InOrder(FunctionBody(colors, "onAct", "override internal"), {"case \"slot\":", "this.walkHome = at;", "this.steps.push({\"kind\":\"tab\",\"v\":at});"}) &&
+			Has(FunctionBody(colors, "onPress", "override internal"), "this.walkCtl = this.sliderKind;"),
+		"a color walk started while another runs returns to the player's slot and control, not the walk's");
+	Expect(Has(FunctionBody(ReadFile(as / "HsbDialog.as"), "safeFileName", "internal static"), "return device ? out + \"_\" : out;"),
+		"an exported name is never a Windows device name");
+	// Review B3: an export or a saved scheme never replaces a player's file of the same name.
+	{
+		const std::string dialog = ReadFile(as / "HsbDialog.as");
+		std::size_t writes = 0;
+		std::size_t shareWrites = 0;
+		for (const auto& entry : fs::directory_iterator(as)) {
+			if (entry.path().extension() != ".as") continue;
+			const std::string text = ReadFile(entry.path());
+			writes += CountOf(text, "\"WRITE\"");
+			shareWrites += CountOf(text, "[\"WRITE\",\"user\",");
+		}
+		const std::string share = FunctionBody(hub, "writeShare", "internal");
+		Expect(writes == 2 && shareWrites == 1 &&
+				Has(share, "self.fileOp(param1,[\"WRITE\",\"user\",file],String(param5(n)),function(param7:Boolean, param8:String):void") &&
+				Has(FunctionBody(hub, "savePills", "internal"), "this.fileOp(\"PROFILE\",[\"WRITE\"],text,"),
+			"the movie writes in two places only: the pills profile, and new shared files through writeShare");
+		Expect(InOrder(share, {"var n:int = param3;", "var file:String = String(param4(n)) + param2;", "self.fileOp(param1,[\"WRITE\",\"user\",file],String(param5(n)),",
+					   "if(!param7 && param8 == \"exists\" && n < SHARE_TRIES)", "n++;", "attempt();", "return;",
+					   "param6(param7,param7 && param8.length > 0 ? param8 : file,param7 ? n : (param8 == \"exists\" ? -1 : 0));"}) &&
+				Has(hub, "internal static const SHARE_TRIES:int = 9;"),
+			"a shared file whose name is taken goes to the next free number, up to nine tries, and the caller learns the name written");
+		Expect(InOrder(FunctionBody(hub, "numberedName", "internal static"), {"if(param2 <= 1) { return param1.substring(0,param3); }",
+					   "var tail:String = \" \" + param2;", "return HsbPillModel.trim(param1.substring(0,param3 - tail.length)) + tail;"}),
+			"a numbered name keeps its number within the length cap");
+		const std::string exportPill = FunctionBody(dialog, "exportPill", "internal static");
+		Expect(InOrder(exportPill, {"var stem:String = safeFileName(String(param3.name));", "var text:String = HsbPillModel.pillFile(param3);",
+					   "param2.writeShare(\"PILLS\",\".json\",1,function(param4:int):String { return HorizonShipBuilder.numberedName(stem,param4,MAX_STEM); },",
+					   "function(param4:int):String { return text; }", "d.state = param4 ? \"ok\" : (param6 < 0 ? \"taken\" : \"fail\");",
+					   "if(param4) { d.fileName = param5; }"}) &&
+				!Has(exportPill, "fileOp(") && Has(dialog, "internal static const MAX_STEM:int = 40;") && hsb::kMaxFileStem == 40 &&
+				Has(FunctionBody(dialog, "safeFileName", "internal static"), "out.length < MAX_STEM") &&
+				InOrder(FunctionBody(dialog, "paintExport"), {"var failed:Boolean = this.state == \"fail\" || this.state == \"taken\";",
+							"k.label(this,pad,y,failed ? \"Not saved to\" : \"Saved to\",12,HsbKit.MUTED);",
+							"msg = this.state == \"taken\" ? \"Not saved: \" + HorizonShipBuilder.SHARE_TRIES + \" files already use this name\" : \"Could not save the file\";"}),
+			"a pill export never replaces an earlier file: it takes the next free name and shows it, or says every name is taken");
+		const std::string writeScheme = FunctionBody(colors, "writeScheme");
+		Expect(InOrder(writeScheme, {"var nameFor:Function = function(param3:int):String { return HorizonShipBuilder.numberedName(base,param3,NAME_MAX); };",
+					   "while(param2 && first < HorizonShipBuilder.SHARE_TRIES && this.schemeByName(nameFor(first)) >= 0) { first++; }",
+					   "this.hsb.writeShare(\"SCHEMES\",\".ini\",first,function(param3:int):String { return HsbDialog.safeFileName(nameFor(param3)); },",
+					   "return schemeText({\"name\":nameFor(param3),\"author\":param1.author,\"slots\":param1.slots});",
+					   "self.note1 = param5 < 0 ? \"Not saved: \" + HorizonShipBuilder.SHARE_TRIES + \" scheme files already use this name\" : \"Could not save the scheme file\";",
+					   "var written:String = nameFor(param5);", "if(param2)", "param1.name = written;", "param1.file = param4;",
+					   "self.exported = {\"name\":written,\"file\":param4};"}) &&
+				!Has(writeScheme, "fileOp(") && Has(colors, "private static const NAME_MAX:int = 32;") &&
+				Has(FunctionBody(colors, "parseScheme", "internal static"), "if(key == \"name\") { out.name = HsbPillModel.safeName(val,NAME_MAX,false); }") &&
+				Has(FunctionBody(colors, "saveScheme"), "\"file\":\"\""),
+			"a saved or exported scheme never replaces a file: the file and the scheme take the next free name together");
+		Expect(InOrder(FunctionBody(colors, "onAct", "override internal"), {"case \"export\":", "this.startExport();"}) &&
+				InOrder(FunctionBody(colors, "startExport"), {"this.naming = true;", "this.nameMode = \"export\";", "this.hsb.beginText(this);"}) &&
+				InOrder(FunctionBody(colors, "exportAs"), {"var name:String = HsbPillModel.safeName(param1,NAME_MAX);",
+					   "if(s != null && String(s.source) == \"user\" && String(s.file).length > 0 && String(s.name) == name)",
+					   "this.exported = {\"name\":String(s.name),\"file\":String(s.file)};", "return;",
+					   "this.writeScheme({\"name\":name,\"source\":\"user\",\"author\":s != null ? s.author : \"\",\"file\":\"\",\"slots\":slots},false);"}),
+			"exporting asks for a name first; the player's own scheme under its own name names its file and writes nothing");
+	}
+	// Flight Check tabs click the game's own tab bar, which selects and reports the tab itself.
+	{
+		const std::string flight = ReadFile(as / "HsbFlight.as");
+		const std::string act = FunctionBody(flight, "onAct", "override internal");
+		Expect(InOrder(act, {"entry = bar != null ? bar.GetClipByIndex(index) as EventDispatcher : null;",
+				   "if(!this.hsb.clickNative(entry) && index >= 0 && index < this.tabTypes.length)",
+				   "this.hsb.send(\"ShipEditor_OnFlightCheckTabChanged\",{\"tabType\":int(this.tabTypes[index])});"}),
+			"a Flight Check tab click goes through the game's tab bar");
+		Expect(Has(FunctionBody(hub, "clickNative", "internal"), "param1.dispatchEvent(new MouseEvent(MouseEvent.CLICK));"),
+			"the hub presses the vanilla control with a plain click");
+		Expect(Has(FunctionBody(flight, "nativeTabs"), "return host.FlightCheck_mc.FlightCheckCategories_mc;") &&
+			Has(FunctionBody(flight, "selectedTab"), "var n:int = int(bar.selectedIndex);"), "the highlighted tab is the game's selected tab");
+		const std::string readOnly = FunctionBody(browser, "setReadOnly", "internal");
+		Expect(Has(hub, "this.browser.setReadOnly(flightOn);") && !Has(hub, "this.browser.readOnly =") &&
+				InOrder(readOnly, {"if(this.readOnly == param1) { return; }", "this.endFind(\"read only\");", "this.closeGrid();", "this.invalidate();"}),
+			"opening or closing Flight Check repaints the list in its read-only view");
+		// Leaving Flight Check, the game refills its hidden list in game order (PartEntries, then the
+		// palette's Update) while Horizon's list is still read-only; without a fresh feed a hover or
+		// click would pick the part at that row of the game's order.
+		Expect(InOrder(readOnly, {"if(param1)", "else", "this.rebuild();", "this.refeed();", "this.ensureVisible(this.selId);", "this.invalidate();"}),
+			"leaving Flight Check rebuilds the grouped rows and feeds the hidden list again");
+		Expect(Has(FunctionBody(browser, "paint", "internal"), "if(!this.readOnly) { y = this.paintStrip(w,pad,y); }") &&
+				Has(FunctionBody(browser, "paintStripTop"), "if(!this.upgrade && live) { this.hit(titleX,y,title.width + 6,k.u(32),\"grid\"); }") &&
+				Has(FunctionBody(browser, "findBox"), "if(live) { this.hit(param1,param2,param3,param4,\"find\"); }"),
+			"the read-only list offers no pills, sort, columns, category steps or Find");
+	}
+
+	// Hide all folds the tabbed panels to their tabs (mockup 12), and opening any tab shows all.
+	{
+		Expect(Has(FunctionBody(hub, "shown"), "return !this.hideAll || TABBED[param1] == true;") &&
+				Has(FunctionBody(hub, "folded"), "return this.collapsed[param1] == true || this.hideAll;") &&
+				!Has(hub, "this.collapsed[\"Browser\"] == true") && Has(hub, "this.browser.collapsed = this.folded(\"Browser\");"),
+			"Hide all leaves each panel's tab on screen");
+		Expect(InOrder(FunctionBody(hub, "setCollapsed", "internal"), {"if(!param2 && this.hideAll) { this.toggleHide(); }", "if(param2) { this.collapsed[param1] = true; }"}),
+			"opening a tab while everything is folded brings every panel back");
+	}
+
+	const std::string probe = ReadFile(as / "HorizonShipBuilderProbe.as");
+	Expect(Has(probe, "captureOn = false") && Has(probe, "enumerateFonts(false)") && !Has(probe, "enumerateFonts(true)") && !Has(probe, "stopPropagation") &&
+		!Has(probe, "Keyboard.F9") && Has(probe, "PROBE off"), "the debug probe stays quiet and swallows nothing");
+}
+
+// ---- plugin pins --------------------------------------------------------------------------------
+
+static void CheckPlugin(const fs::path& root)
+{
+	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
+	Expect(!plugin.empty(), "plugin source read");
+	Expect(Has(plugin, "ProbeMayAppend") && Has(plugin, "ShouldRestoreWndProc") && Has(plugin, "DllMain") && Has(plugin, "hsbDll") &&
+			!Has(plugin, "AdvanceFrame") && !Has(plugin, "WriteSafeData"),
+		"the plugin keeps its log guard and unhook rule and does not hook the movie frame");
+	Expect(!Has(plugin, "SendMessage") && Has(plugin, "PostMessageW"), "the job side never waits on the window");
+	Expect(Has(plugin, "if (invoked && ping.rfind(\"0.2\", 0) == 0) g_movieGen.store(kMovieGen);"), "only a 0.2 movie gets fed input");
+	Expect(Has(plugin, "constexpr std::size_t kFileQueueCap = 64;"), "the plugin's file queue matches the movie's cap");
+
+	const auto jobA = plugin.find("JOBTICK-BEGIN");
+	const auto jobB = plugin.find("JOBTICK-END");
+	Expect(jobA != std::string::npos && jobB != std::string::npos && jobB > jobA, "job tick is marked");
+	if (jobA != std::string::npos && jobB != std::string::npos && jobB > jobA) {
+		const std::string job = plugin.substr(jobA, jobB - jobA);
+		Expect(!Has(job, "Invoke") && !Has(job, "SetWindowLongPtr") && !Has(job, "_wfopen"), "the job tick neither calls Scaleform nor opens files itself");
+		Expect(Has(job, "RunFileJobs()"), "file requests run on the job tick");
+		Expect(Has(job, "EnsureMakerFiles()"), "the maker list is loaded on the job tick");
+		Expect(Has(job, "FlushMakerUser()"), "a player assignment is saved on the job tick");
+	}
+
+	const std::string wnd = CppBody(plugin, "LRESULT CALLBACK ProbeWnd(");
+	const std::string input = CppBody(plugin, "bool HandleBuilderInput(");
+	const std::string typed = CppBody(plugin, "void FeedTypedChars(");
+	Expect(!wnd.empty() && !input.empty() && !typed.empty(), "the window procedure and input path are present");
+	Expect(Has(wnd, "if (g_menuOpen.load() && g_movieGen.load() == kMovieGen) {\n\t\t// A raw record kept from the game still goes to DefWindowProc, which frees it.\n\t\tif (HandleBuilderInput(hwnd, msg, wp, lp)) return msg == WM_INPUT ? DefWindowProcW(hwnd, msg, wp, lp) : 0;"),
+		"input is handled only while a 0.2 builder is open");
+	for (const std::string* body : {&wnd, &input, &typed}) {
+		Expect(!Has(*body, "Fact(") && !Has(*body, "_wfopen") && !Has(*body, "Invoke") && !Has(*body, "SetWindowLongPtr"),
+			"the window thread logs nothing per message, opens no file and never calls Scaleform");
+	}
+	Expect(Has(input, "hsb::PointerEdge(!release, release, false, hsb::HotContains(hot, sx, sy), g_buttonsEaten.Held(button));") &&
+		Has(input, "g_buttonsEaten.Set(button, !release && call.eat);"), "buttons follow PointerEdge, and a release follows its press");
+	Expect(Has(input, "hsb::PointerEdge(false, false, true, hsb::HotContains(hot, sx, sy), false);") && Has(input, "hsb::WheelSteps(GET_WHEEL_DELTA_WPARAM(wp), g_wheelRest);"),
+		"the wheel follows PointerEdge and keeps fine-wheel remainders");
+	Expect(Has(input, "const hsb::KeyCall call = hsb::KeyPress(vk, KeyChar(vk), ctrl, alt, shift, repeat, in);") && Has(input, "if (!repeat) g_keysEaten.Set(vk, call.eat);") &&
+		Has(input, "g_eatChar = eat;"), "keys follow KeyPress, and a character goes with its key");
+	Expect(InOrder(input, {"if (!repeat) g_keysEaten.Set(vk, call.eat);", "const bool eat = call.eat || (repeat && g_keysEaten.Held(vk));", "return eat;"}),
+		"the repeats of a key Horizon took stay Horizon's until its release");
+	Expect(Has(input, "case WM_INPUT: {\n\t\tg_cRaw.fetch_add(1);\n\t\tconst bool eat = RawInputEaten(hwnd, lp, in, hot);"), "raw input is counted and follows the raw rules");
+	Expect(Has(input, "case WM_MOUSEMOVE:") && Has(input, "if (hsb::MoveEdge().feed) Feed(\"M M \"") && Has(input, "return false;\n\t}\n\tcase WM_LBUTTONDOWN:"),
+		"moves are fed and never swallowed");
+	Expect(Has(plugin, "// Window thread only.\nhsb::PressLedger g_keysEaten;\nhsb::PressLedger g_buttonsEaten;\n") &&
+		CountOf(plugin, "g_keysEaten.") == CountOf(input, "g_keysEaten.") + CountOf(wnd, "g_keysEaten.") &&
+		CountOf(plugin, "g_buttonsEaten.") == CountOf(input, "g_buttonsEaten.") + CountOf(wnd, "g_buttonsEaten."), "only the window thread touches the press ledgers");
+	Expect(Has(typed, "ToUnicodeEx(vk, scan, state, buf, 4, 4, GetKeyboardLayout(0));") && Has(typed, "if (!hsb::CharForText(code, in)) continue;"),
+		"typed characters keep the dead-key state and pass CharForText");
+	Expect(Has(plugin, "Fact(\"input\", CountsNow());"), "the close line holds counts only");
+	Expect(Has(plugin, "if (tid != GetCurrentThreadId())") && Has(plugin, "SetMember(\"hsbDll\", fn)") &&
+			Has(plugin, "void DriveFromInput()"),
+		"a drive runs on the movie thread, through the callback the movie calls");
+	Expect(Has(plugin, "GetMember(\"BGSCodeObj\", &code)") && Has(plugin, "code.SetMember(\"hsbDll\", fn)") &&
+			!Has(plugin, "menu->menuObj.SetMember(\"hsbDll\"") &&
+			!Has(plugin, "g_callbackFailed") &&
+			Has(plugin, "callback installed") && Has(plugin, "callback wait no-code") &&
+			Has(plugin, "if (g_menuOpen.load() && !g_callbackNoted.load()) TryInstallCallback();") &&
+			Has(plugin, "if (!g_menuOpen.load() || g_indexBuilt.load() || !g_settingsRead.load()) return;") &&
+			InOrder(CppBody(plugin, "void EnsureIndex("), {"if (!g_settingsRead.load()) return;", "if (g_indexBuilt.exchange(true)) return;"}) &&
+			Has(wnd, "TryIndex();"),
+		"the native function is registered on the code object, a missing one is retried without a frame poll, and the index waits for Probe before the once-per-open flag");
+	const std::string splice = ReadFile(root / "actionscript" / "document_splice.as");
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	Expect(Has(splice, "public var BGSCodeObj:Object;") &&
+			InOrder(splice, {"super();", "this.RepairButtonHintData = new ButtonBaseData(\"$REPAIR\",[new UserEventData(\"Repair\",this.SendRepairEvent)]);", "this.BGSCodeObj = new Object();"}) &&
+			Has(splice, "var native:Object = code != null ? code[\"hsbDll\"] : null;") &&
+			Has(splice, "this.hsb.callbackDown();") && Has(splice, "public function hsbWake():void") &&
+			Has(FunctionBody(hub, "adapt"), "if(this.callbackHeld) { return; }") &&
+			Has(FunctionBody(hub, "exchangeOnce"), "if(this.callbackLive) { this.dllReady = true; }") &&
+			InOrder(FunctionBody(hub, "exchangeOnce"), {"var heldFiles:Array = this.fileOut.slice();", "var files:String = this.takeFiles();", "if(!this.callbackLive)", "this.fileOut.unshift(heldFiles[back]);"}) &&
+			Has(hub, "public function callbackDown():void") && Has(hub, "public function wake():void"),
+		"a missing native callback hides Horizon and leaves the vanilla clips clickable");
+
+	// The Win32 file code lives in hsb_win32_files.h, so tests/profile_disk_test.cpp runs the
+	// same code on a real disk; probe.cpp keeps no copy of its own.
+	const std::string w32 = ReadFile(root / "src" / "hsb_win32_files.h");
+	Expect(Has(plugin, "#include \"hsb_win32_files.h\"") && Has(plugin, "using hsb::w32::Win32ProfileDisk;") && Has(plugin, "using hsb::w32::ReadCapped;") &&
+			Has(plugin, "using hsb::w32::WriteReplace;") && !Has(plugin, "bool ReadCapped(") && !Has(plugin, "bool WriteReplace(") &&
+			!Has(plugin, "class Win32ProfileDisk") && !Has(plugin, "std::string NarrowPath("),
+		"the plugin uses the shared Win32 file code");
+	{
+		const std::string diskTest = ReadFile(root / "tests" / "profile_disk_test.cpp");
+		Expect(Has(diskTest, "#include \"hsb_win32_files.h\""), "the Windows disk test runs the plugin's own file code");
+		std::size_t calls = 0;
+		std::size_t inFolder = 0;
+		for (const std::string& call : {std::string("Delete") + "FileW(", std::string("Remove") + "DirectoryW("}) {
+			for (std::size_t at = diskTest.find(call); at != std::string::npos; at = diskTest.find(call, at + call.size())) {
+				++calls;
+				const std::string arg = diskTest.substr(at + call.size(), 12);
+				if (arg.rfind("PathOf(", 0) == 0 || arg.rfind("dir.c_str()", 0) == 0 || arg.rfind("base.c_str()", 0) == 0) ++inFolder;
+			}
+		}
+		Expect(calls > 0 && calls == inFolder && Has(diskTest, "const std::wstring base = std::wstring(tmp) + L\"hsb-profile-test-\" + std::to_wstring(GetCurrentProcessId()) + L\"\\\\\";") &&
+				Has(diskTest, "g_folder = base + L\"My Games\\\\Starfield\\\\Data\\\\Interface\\\\HorizonUI\\\\shipbuilder\\\\\";"),
+			"the Windows disk test clears files only in its own temp folder");
+	}
+	const std::string runFile = CppBody(plugin, "std::string RunFileRequest(");
+	const auto diskAt = w32.find("class Win32ProfileDisk final : public ProfileDisk {");
+	const auto diskEnd = diskAt == std::string::npos ? std::string::npos : w32.find("\n};\n", diskAt);
+	const std::string disk = diskEnd == std::string::npos ? std::string() : w32.substr(diskAt, diskEnd - diskAt);
+	Expect(!runFile.empty() && CountOf(runFile, "BuilderFileMayTouch(") >= 2 &&
+			Has(disk, "bool MayTouch(ProfileFile file, bool write) override { return BuilderFileMayTouch(NarrowPath(PathOf(file)), write); }"),
+		"every builder file goes through BuilderFileMayTouch");
+	Expect(Has(runFile, "Win32ProfileDisk disk(g_docsBuilder);") && Has(runFile, "hsb::ProfileResult result = hsb::ProfileRead(disk, g_profileState);") &&
+			Has(runFile, "hsb::ProfileResult result = hsb::ProfileWrite(disk, g_profileState, body);") &&
+			Has(runFile, "hsb::ProfileResult result = hsb::ProfileSetAside(disk, g_profileState);") && !Has(plugin, "CopyFileW(") && !Has(w32, "CopyFileW("),
+		"the profile's read, write and set-aside follow hsb_profile.h in the Documents shipbuilder folder");
+	Expect(Has(plugin, "// Job thread only.\nhsb::ProfileState g_profileState;\n") && CountOf(plugin, "g_profileState") == CountOf(runFile, "g_profileState") + 1,
+		"only the file jobs touch the profile hold");
+	// Review A4: each line of the profile disk, so a slip in one is not passed by every check.
+	Expect(Has(disk, "std::wstring PathOf(ProfileFile file) const { return folder_ + WidenAscii(ProfileFileName(file)); }"),
+		"each profile file has its own path (names checked in CheckProfile)");
+	Expect(InOrder(disk, {"bool Exists(ProfileFile file) override", "if (GetFileAttributesW(PathOf(file).c_str()) != INVALID_FILE_ATTRIBUTES) return true;",
+				   "const DWORD err = GetLastError();", "return err != ERROR_FILE_NOT_FOUND && err != ERROR_PATH_NOT_FOUND;"}),
+		"a profile file counts as missing only when the system says so");
+	Expect(Has(disk, "bool Read(ProfileFile file, std::size_t cap, std::string& out) override { return ReadCapped(PathOf(file), cap, out); }") &&
+			Has(disk, "bool WriteReplace(ProfileFile file, std::string_view text) override { return w32::WriteReplace(PathOf(file), std::string(text)); }") &&
+			Has(disk, "void EnsureDir() override { EnsureDirsFor(PathOf(ProfileFile::kProfile)); }"),
+		"the profile disk reads with the cap it is given, writes the file it is given, and makes the profile's folder");
+	const std::string renameNew = CppBody(w32, "inline MoveResult RenameNew(");
+	Expect(Has(disk, "MoveResult MoveNoReplace(ProfileFile from, ProfileFile to) override { return RenameNew(PathOf(from), PathOf(to)); }") &&
+			InOrder(renameNew, {"if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_WRITE_THROUGH)) return MoveResult::kOk;", "const DWORD err = GetLastError();",
+						   "return err == ERROR_ALREADY_EXISTS || err == ERROR_FILE_EXISTS ? MoveResult::kExists : MoveResult::kFailed;"}) &&
+			!Has(disk, "MOVEFILE_REPLACE_EXISTING") && !Has(renameNew, "MOVEFILE_REPLACE_EXISTING") && CountOf(w32, "MOVEFILE_REPLACE_EXISTING") == 1 &&
+			!Has(plugin, "MOVEFILE_REPLACE_EXISTING") && !Has(plugin, "MoveFileExW("),
+		"a set-aside never replaces an earlier bad copy");
+	Expect(InOrder(runFile, {"if (ok) payload = std::move(result.payload);", "else failReason = std::move(result.payload);"}) &&
+			Has(runFile, "if (!ok) payload = failReason;"),
+		"a failed profile request tells the movie why");
+	Expect(Has(runFile, "ok = ReadCapped(path, hsb::kMaxShareBytes, payload) && !hsb::HasNul(payload);") &&
+			Has(runFile, "if (dirs.empty() || body.size() > hsb::kMaxShareBytes) break;"),
+		"a share file with a NUL byte is refused, and share files are read and written within their cap");
+	Expect(InOrder(CppBody(w32, "inline bool WriteFlushed("), {std::string("_wf") + "open_s(&file, path.c_str(), L\"wb\")",
+				   "const bool wrote = fwrite(text.data(), 1, text.size(), file) == text.size();",
+				   "const bool flushed = wrote && fflush(file) == 0 && _commit(_fileno(file)) == 0;", "const bool closed = fclose(file) == 0;",
+				   "return flushed && closed;"}),
+		"a file is written whole and flushed to disk, or the write fails");
+	const std::string writeReplace = CppBody(w32, "inline bool WriteReplace(");
+	Expect(InOrder(writeReplace, {"const std::wstring temp = path + L\".tmp\";", "if (!WriteFlushed(temp, text)) return false;",
+				   "MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)"}),
+		"a write goes to a .tmp twin, is flushed to disk, then renamed over the file");
+	// Review B3: an export or a saved scheme never replaces a player's file of the same name.
+	const std::string writeNew = CppBody(w32, "inline MoveResult WriteNew(");
+	Expect(InOrder(writeNew, {"if (GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES) return MoveResult::kExists;",
+				   "const std::wstring temp = path + L\".tmp\";", "if (!WriteFlushed(temp, text)) return MoveResult::kFailed;", "return RenameNew(temp, path);"}) &&
+			!Has(writeNew, "MOVEFILE_REPLACE_EXISTING") && !Has(writeNew, "MoveFileExW("),
+		"a new file goes to a .tmp twin, flushed, and is renamed only to a name no file or folder holds");
+	Expect(InOrder(runFile, {"if (dirs.empty() || body.size() > hsb::kMaxShareBytes) break;", "EnsureDirsFor(path);",
+				   "const hsb::MoveResult wrote = WriteNew(path, body);", "ok = wrote == hsb::MoveResult::kOk;", "if (ok) payload = r.args[1];",
+				   "else if (wrote == hsb::MoveResult::kExists) failReason = std::string(hsb::kShareExists);"}) &&
+			!Has(runFile, "WriteReplace(") && Has(plugin, "using hsb::w32::WriteNew;") && hsb::kShareExists == "exists",
+		"a share write makes a new file and never replaces one; a name already taken fails with exists");
+	Expect(InOrder(CppBody(w32, "inline bool ReadCapped("), {"if (out.size() + n > cap) {", "fits = false;", "out.append(buf, n);",
+				   "const bool failed = ferror(file) != 0;", "fclose(file);", "if (!fits || failed) out.clear();", "return fits && !failed;"}),
+		"a read over its cap, or one that fails partway, never passes for the whole file");
+	Expect(InOrder(CppBody(w32, "inline void EnsureDirsFor("), {"for (wchar_t c : dir) {", "built.push_back(c);",
+				   "if (c == L'\\\\' || c == L'/') CreateDirectoryW(built.c_str(), nullptr);", "CreateDirectoryW(dir.c_str(), nullptr);"}),
+		"a write first makes every folder on its way");
+	Expect(InOrder(runFile, {"if (!hsb::ParseFileRequest(line, r)) {", "const std::string id = hsb::RequestId(line);",
+			   "return id.empty() ? std::string() : hsb::FileReply(id, false, \"\");"}), "a request that does not parse is answered");
+	const std::string writeIni = CppBody(plugin, "void WriteIniNow(");
+	Expect(InOrder(writeIni, {"const bool exists = FileExists(g_iniPath);", "const bool readOk = exists && ReadCapped(g_iniPath, kUserIniCap, existing);",
+			   "if (!hsb::UserReadAllowsWrite(exists, readOk)) {",
+			   "RequeueUpdates(updates);", "hsb::MergeSettings(existing, updates);", "if (!WriteReplace(g_iniPath, merged)) {", "RequeueUpdates(updates);"}),
+		"the user ini is merged only after a full read, and a skipped or failed save is retried");
+	Expect(Has(CppBody(plugin, "bool CoreIniMayRead("), "return hsb::HudIniMayRead(NarrowPath(path), NarrowPath(HudIniDir()));") &&
+		Has(CppBody(plugin, "std::wstring HudIniDir("), R"CPP(return dir + L"\\Data\\Interface\\HorizonUI\\";)CPP"),
+		"the HUD ini is read from the HUD's own folder only");
+	for (const std::string* code : {&plugin, &w32}) {
+		Expect(!Has(*code, std::string("Delete") + "File") && !Has(*code, "_wremove") && !Has(*code, "_wunlink") && !Has(*code, std::string("Remove") + "Directory"),
+			"a bad profile is renamed, never deleted");
+	}
+	Expect(Has(plugin, "Fact(\"files\""), "file jobs are logged");
+	const std::string apply = CppBody(plugin, "void BuildApply(");
+	Expect(Has(apply, "const std::wstring hudDir = HudIniDir();") && Has(apply, "FileExists(hudDir + L\"HorizonUI.user.ini\")") &&
+		Has(apply, "FileExists(hudDir + L\"HorizonUI.default.ini\")"), "the HUD ini files are looked up in the HUD's folder");
+	Expect(InOrder(CppBody(plugin, "void NoteMovieLine("), {"if (!set && (body == \"open\" || body == \"saved\" || body == \"cancel\")) {",
+			   "Fact(\"movie\", clean);", "return;", "++g_setRejected;"}),
+		"Arrange open, saved and cancel notes are logged, not counted as refused settings");
+	Expect(Has(apply, "const hsb::HudAccent hud = hsb::LayerHudAccent(coreUser, coreDefault);") &&
+		Has(apply, "const int coreAccent = coreFound ? hsb::ResolveAccent(hud.color, coreHex, false, 0, \"\") : -1;"),
+		"the HUD accent is layered as the HUD layers it");
+	Expect(Has(apply, "HorizonShipBuilder.default.ini") && Has(apply, "Debug\", \"FontStrip\", \"0\"") &&
+		Has(apply, "hsb::SettingOr(ini, \"Debug\", \"FontStrip\""),
+		"FontStrip comes from the player ini, then the installed default, then off");
+	for (const char* key : {"accent=", "hex=", "core=", "coreaccent=", "corehex=", "probe=", "fontstrip=", "margin=", "conflict=", "starfiles=", "keys=", "opacity=", "scale=",
+			 "density=", "bymaker=", "remember=", "notice=", "keyhide=", "keyfind=", "panel.", "col.", "ArrangeBarX=", "ArrangeBarY="}) {
+		Expect(Has(apply, std::string("\"") + key), std::string("the plugin applies ") + key);
+	}
+	Expect(Has(plugin, "hsb::MergeSettings(") && Has(plugin, "Fact(\"ini\", \"user file merged n=\""), "the user ini is merged through the whitelist");
+	Expect(!Has(plugin, "VK_F9"), "F9 is never a plugin key");
+}
+
+// ---- docs, package and versions ---------------------------------------------------------------
+
+static void CheckDocs(const fs::path& repo, const fs::path& root)
+{
+	const std::string readme = ReadFile(root / "README_P0.md");
+	const std::string lua = ReadFile(repo / "xmake.lua");
+	const std::string rc = ReadFile(root / "res" / "HorizonShipBuilder.rc.in");
+	const std::string vortex = ReadFile(root / "package_vortex.sh");
+	const std::string defaults = ReadFile(root / "Interface" / "HorizonUI" / "shipbuilder" / "HorizonShipBuilder.default.ini");
+
+	Expect(std::string(HSB_FILE_VERSION_STR) == "0.2.0.0", "plugin version is 0.2.0.0");
+	Expect(Has(lua, "set_version(\"0.2.0\")") && Has(lua, "set_version(\"0.44.0.0\")"), "the builder target is 0.2.0 and the core version stays");
+	Expect(Has(lua, "target(\"HorizonShipBuilder\")") && Has(lua, "target(\"probe_logic_test\")") && Has(lua, "set_default(false)") &&
+			InOrder(lua, {"target(\"profile_disk_test\")", "set_default(false)", "add_files(\"shipbuilder/tests/profile_disk_test.cpp\")"}) &&
+			Has(readme, "xmake build profile_disk_test"),
+		"xmake targets, and the readme says how to run the Windows disk test");
+	Expect(Has(rc, "Horizon Ship Builder") && !Has(rc, "0.43"), "the resource names the builder and not the HUD version");
+
+	Expect(Has(readme, "# Horizon Ship Builder 0.2.0.0") && Has(readme, "HorizonShipBuilder-0.2.0.0.zip"), "the readme names 0.2.0.0");
+	Expect(Has(readme, "xmake build -y HorizonShipBuilder") && Has(readme, "Data\\Interface\\spaceshipeditormenu.swf") &&
+		Has(readme, "Data\\Interface\\spaceshipeditormenu_lrg.swf") && Has(readme, "Starfield - Interface.ba2") && Has(readme, "spaceshipeditormenu*.swf") &&
+		Has(readme, "HorizonShipBuilder_vanilla_backup") && Has(readme, "throwaway save") && Has(readme, "game root"), "the readme keeps build, install and restore");
+	Expect(Has(readme, "copy /Y shipbuilder\\actionscript\\Hsb*.as shipbuilder\\work\\normal\\") && Has(readme, "copy /Y shipbuilder\\actionscript\\Hsb*.as shipbuilder\\work\\lrg\\"),
+		"the readme copies every Horizon class into both movies");
+	Expect(Has(readme, "\n- `spaceshipeditormenu.swf`, 260994 bytes: `6A66089EE9410ECB126B4BEDE8BED81551E5661555AA1F50FA217C495404C2EC`\n") &&
+		Has(readme, "\n- `spaceshipeditormenu_lrg.swf`, 260965 bytes: `3457A49CF9B79A346C4B3FCFA7EF360B10CCC86D41899B6D8004DF12E90F2C67`\n") &&
+		Has(readme, "\n- `spaceshipeditormenu_assetlibrary2.swf`, 151358 bytes: `2B6D854C3C66973C2948246D1D1DA21A3ADA314B5FDD1899DA375FBCCB8052BC`\n") &&
+		Has(readme, "Stop and report it rather than splicing."), "the readme checks the splice source against the stock movies");
+	Expect(Has(readme, "interface/spaceshipeditormenu_lrg.swf") && Has(readme, "Creations included") && Has(readme, "another mod adds") &&
+		Has(readme, "Do not enable StarUI Ship Builder with this mod."), "the readme keeps the conflict checks");
+	Expect(Has(readme, "## Why the 0.1 buttons were dead (p5)") && Has(readme, "23 left-button press and release pairs") && Has(readme, "MouseEvent.CLICK"),
+		"the readme explains the dead-button mechanism");
+	Expect(Has(readme, "`FACT input | presses=N eaten=M ... raw=R`") && Has(readme, "`CATEGORIES read total=`") && Has(readme, "FONT try=") &&
+		Has(readme, "ping=0.2.0.0") && Has(readme, "thread=menu-close"), "the readme names the log lines the gates read");
+	Expect(Has(readme, "## Backend gaps, shown in the UI") && Has(readme, "No game data") && Has(readme, "No game signal") &&
+		Has(readme, "Not in the game: colors go to the parts you selected before Colors"), "the readme lists the marked backend gaps");
+	Expect(Has(readme, "## Unknowns") && Has(readme, "Every stock language config maps all three") && Has(readme, "needs no other Horizon mod"),
+		"the readme lists the unknowns and stands alone");
+	for (const auto& event : VanillaEvents()) Expect(Has(readme, "`" + event + "`"), "the readme lists " + event);
+	Expect(!Has(readme, "Data folder as the mod root"), "the readme does not call Data the mod root");
+	Expect(Has(readme, "The rename never replaces an existing `ShipBuilderPills.bad.json`") && Has(readme, "is never replaced") &&
+		Has(readme, "flushed to disk") && Has(readme, "holds a NUL byte, or cannot be copied to `.bak`") &&
+		Has(readme, "`Move ShipBuilderPills.bad.json away, then reopen the builder`") && !Has(readme, "renamed to `ShipBuilderPills.bad.json`, so it is kept"),
+		"the readme says how a damaged profile is set aside and when a profile save is skipped");
+	Expect(Has(readme, "unless the old profile is empty or blank") && Has(readme, "A profile that is not valid pill JSON, or holds NUL bytes, is renamed") &&
+			Has(readme, "keeps `ShipBuilderPills.bak` as it was until the builder closes") && Has(readme, "then copy `ShipBuilderPills.bak` over it") &&
+			Has(readme, "`The pills file was empty, so the starter pills are shown`") && !Has(readme, "the second save replaces it") &&
+			!Has(readme, "A profile the movie cannot read, including one holding NUL bytes, is renamed"),
+		"the readme says which profiles are renamed, when the backup is kept, and how to restore it");
+	Expect(Has(readme, "exported pills and color schemes. A file already there is never replaced.") &&
+			Has(readme, "gets the next free number, up to 9 (`Desert 2.ini`, holding `Name=Desert 2`)") &&
+			Has(readme, "never over any file for an export or a scheme") && Has(readme, "the second export is `<name> 2.json`, and the first file is unchanged") &&
+			!Has(readme, "renamed over the old one."),
+		"the readme says an export or a saved scheme never replaces a file, and the gates check it");
+
+	Expect(Has(vortex, "00 Ship Builder/SFSE/Plugins/HorizonShipBuilder.dll") && Has(vortex, "00 Ship Builder/Interface/spaceshipeditormenu.swf") &&
+		Has(vortex, "00 Ship Builder/Interface/spaceshipeditormenu_lrg.swf") && Has(vortex, "HorizonShipBuilder.default.ini") &&
+		Has(vortex, "00 Ship Builder/SFSE/Plugins/HorizonShipBuilder/makers.json") &&
+		Has(vortex, "makers_user.json must not be packaged") &&
+		Has(vortex, "fomod/info.xml") && Has(vortex, "fomod/ModuleConfig.xml") && Has(vortex, "<Author>Moragar</Author>") &&
+		Has(vortex, "game root") && !Has(vortex, "Data/Data"),
+		"the package is a FOMOD of the plugin, the maker list, both movies and the default ini");
+	Expect(Has(readme, "fomod/info.xml") && Has(readme, "fomod/ModuleConfig.xml") && Has(readme, "font_marker_gate.py") &&
+		!Has(readme, "font_export_gate.py") && Has(readme, "00 Ship Builder"),
+		"the readme tells the Windows build to produce the FOMOD and to run the font marker gate");
+	Expect(Has(vortex, "6A66089EE9410ECB126B4BEDE8BED81551E5661555AA1F50FA217C495404C2EC") &&
+		Has(vortex, "3457A49CF9B79A346C4B3FCFA7EF360B10CCC86D41899B6D8004DF12E90F2C67") &&
+		Has(vortex, "grep -a -q -F 'HorizonShipBuilder'"),
+		"the packager rejects a stock movie and a movie with no splice marker");
+
+	// Every key in the shipped defaults is whitelisted and is its own default.
+	std::string section;
+	std::size_t keys = 0;
+	std::istringstream in(defaults);
+	std::string line;
+	while (std::getline(in, line)) {
+		const std::string name = hsb::SectionName(line);
+		if (!name.empty()) {
+			section = name;
+			continue;
+		}
+		std::string k, v;
+		if (!hsb::SplitKey(line, k, v)) continue;
+		hsb::Setting out;
+		Expect(hsb::CheckSetting(section, k, v, out) && out.isDefault, "default ini " + section + "." + k + " is a whitelisted default");
+		++keys;
+	}
+	Expect(keys >= 35, "the default ini lists every setting");
+	Expect(Has(defaults, "AccentColor=9") && Has(defaults, "Probe=0") && Has(defaults, "FontStrip=0") && Has(defaults, "HideAll=H") && Has(defaults, "Find=/"),
+		"default accent, probe, font strip and keys");
+	Expect(Has(vortex, "--private-test") && Has(vortex, "text.replace(old, \"FontStrip=1\", 1)") &&
+			Has(vortex, "public package must leave FontStrip=0") && Has(vortex, "if [ \"$private\" -eq 1 ]; then"),
+		"the public package leaves FontStrip off, and only --private-test turns it on");
+}
+
+// v6a: Enter, Esc and the button beside Find end the field without reaching the vanilla menu;
+// an empty Find names its category.
+static void CheckV6Keys(const fs::path& root)
+{
+	const fs::path as = root / "actionscript";
+	const std::string hub = ReadFile(as / "HorizonShipBuilder.as");
+	const std::string browser = ReadFile(as / "HsbBrowser.as");
+	Expect(!hub.empty() && !browser.empty(), "v6a sources read");
+
+	// Bug 1: Enter or Esc that ends a text field never reaches the vanilla menu.
+	Expect(Has(hub, "internal static const TEXT_GRACE:int = 20;") &&
+			InOrder(FunctionBody(hub, "endText", "internal"), {"if(this.textOwner == param1)", "this.textOwner = null;", "this.lastTextEnd = this.frameN;"}),
+		"ending a text field stamps the frame");
+	const std::string grace = FunctionBody(hub, "textGrace", "internal");
+	Expect(Has(grace, "if(param1 != \"Accept\" && param1 != \"Enter\" && param1 != \"Cancel\" && param1 != \"Escape\") { return false; }") &&
+			Has(grace, "return this.frameN - this.lastTextEnd <= TEXT_GRACE;"),
+		"the text grace covers Accept, Enter, Cancel and Escape for TEXT_GRACE frames");
+	const std::string wants = FunctionBody(hub, "wantsEvent", "public");
+	Expect(InOrder(wants, {"var capture:Boolean = this.capturing();", "var open:Boolean = capture || this.textGrace(param1);", "if(param2)",
+				   "this.heldEvents[param1] = open ? this.frameN : -1;", "if(capture) { this.padEvent(param1); }", "return open;",
+				   "if(!capture) { return held || open; }", "if(!held) { return true; }"}),
+		"a press in the text grace is consumed (and so is its release), and only a capture acts on it");
+	Expect(InOrder(FunctionBody(browser, "stopFind"), {"this.findOn = false;", "this.hsb.endText(this);"}) &&
+			InOrder(FunctionBody(browser, "clearFind"), {"this.findText = \"\";", "if(this.findOn) { this.stopFind(); }", "this.afterFilter();"}) &&
+			InOrder(FunctionBody(browser, "endFind", "internal"), {"if(this.findOn) { this.stopFind(); }"}),
+		"every way out of Find goes through stopFind, which ends the text field (and starts the grace)");
+	const std::string strip = FunctionBody(browser, "paintStripTop");
+	Expect(Has(strip, "var applies:Boolean = this.findOn;") &&
+			Has(strip, "this.hit(param1 - param2 - cb - 4,y,cb + 8,k.u(32),applies ? \"findapply\" : \"collapse\");") &&
+			Has(strip, "k.icon(g,applies ? \"check\" : \"dockR\","),
+		"while typing in Find the button beside the field applies the text instead of folding the browser");
+	Expect(Has(FunctionBody(browser, "onAct", "override internal"), "case \"findapply\": this.endFind(\"apply\"); break;") &&
+			!Has(FunctionBody(browser, "endFind", "internal"), "setCollapsed"),
+		"the apply button keeps the filter and never folds the browser");
+
+	// Bug 4: a Find with no match names the category it looked in.
+	Expect(Has(FunctionBody(browser, "findMissText", "internal"), "return \"No matches for \\u201C\" + shown + \"\\u201D in \" + cat;") &&
+			Has(FunctionBody(browser, "findMissText", "internal"), "return \"No matches for \\u201C\" + shown + \"\\u201D in any category\";") &&
+			InOrder(FunctionBody(browser, "paintList"), {"var searching:Boolean = this.findShown.length > 0 && this.catalog != null && this.catalog.length > 0;",
+					   "this.findMissText()", "Searched every category in the maker list",
+					   "Find looks in this category only \\u00B7 "}),
+		"an empty Find result says it searched every category, and falls back to this category when the maker list has no names");
+
+}
+
+// v6b: typed names are cleaned and capped, typing faults are caught, native writes are single
+// and logged on both sides.
+static void CheckV6Names(const fs::path& root)
+{
+	const fs::path as = root / "actionscript";
+	const std::string hub = ReadFile(as / "HorizonShipBuilder.as");
+	const std::string colors = ReadFile(as / "HsbColors.as");
+	const std::string editor = ReadFile(as / "HsbPillEditor.as");
+	const std::string model = ReadFile(as / "HsbPillModel.as");
+	const std::string kit = ReadFile(as / "HsbKit.as");
+	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
+	Expect(!hub.empty() && !colors.empty() && !editor.empty() && !model.empty() && !kit.empty() && !plugin.empty(), "v6b sources read");
+	const std::string nameChar = FunctionBody(model, "nameChar", "internal static");
+	Expect(Has(model, "internal static const NAME_REFUSED:String = \"\\\"\\\\|;=[]#\";") &&
+			Has(nameChar, "if(param1 < 32 || param1 == 127 || (param1 >= 0x80 && param1 < 0xA0)) { return false; }") &&
+			Has(nameChar, "if(param1 >= 0xD800 && param1 <= 0xDFFF) { return false; }") && Has(nameChar, "if(param1 >= 0xFFFE) { return false; }") &&
+			Has(nameChar, "return NAME_REFUSED.indexOf(String.fromCharCode(param1)) < 0;"),
+		"a typed name refuses control characters, surrogate halves and the line-breaking marks");
+	const std::string safe = FunctionBody(model, "safeName", "internal static");
+	Expect(Has(safe, "while(i < param1.length && out.length < param2)") && Has(safe, "return out.substring(0,param2);") &&
+			Has(safe, "var keep:Boolean = param3 ? nameChar(code) :"),
+		"safeName caps the length and drops what nameChar refuses");
+	Expect(Has(FunctionBody(editor, "typeChar"), "if(param1 != 32 && !HsbPillModel.nameChar(param1)) { return; }") &&
+			Has(FunctionBody(colors, "typeChar"), "if(param1 != 32 && !HsbPillModel.nameChar(param1)) { return; }") &&
+			Has(FunctionBody(editor, "stopEditing"), "HsbPillModel.safeName(this.editText,HsbPillModel.MAX_NAME)") &&
+			Has(FunctionBody(editor, "save"), "var name:String = HsbPillModel.safeName(String(this.draft.name),HsbPillModel.MAX_NAME);") &&
+			Has(FunctionBody(colors, "saveScheme"), "var name:String = HsbPillModel.safeName(param1,NAME_MAX);") &&
+			Has(FunctionBody(colors, "schemeText", "internal static"), "\"[Scheme]\\nName=\" + HsbPillModel.safeName(String(param1.name),NAME_MAX)") &&
+			Has(FunctionBody(model, "clean", "internal static"), "safeName(String(param1.name),MAX_NAME,false)"),
+		"pill and scheme names are cleaned when typed, when kept and when written");
+	Expect(Has(FunctionBody(editor, "onChar", "override internal"), "catch(err:*) { this.hsb.note(\"PILLS type fault \" + HorizonShipBuilder.faultId(err)); }") &&
+			Has(FunctionBody(colors, "onChar", "override internal"), "catch(err:*) { this.hsb.note(\"COLORS type fault \" + HorizonShipBuilder.faultId(err)); }") &&
+			Has(FunctionBody(hub, "feed", "public"), "catch(err:*) { this.note(\"FEED fault \" + faultId(err)") &&
+			InOrder(FunctionBody(hub, "savePills", "internal"), {"try { text = this.pills.save(); }", "catch(err:*)", "if(text == null)", "this.lockPills(\"unsavable\");"}),
+		"a throw of any kind while typing or saving pills is caught and logged");
+	Expect(Has(FunctionBody(kit, "outline", "internal"), "if(!(param8 > 0) || !(w > t * 2) || !(h > t * 2) || isNaN(x) || isNaN(y)) { return; }") &&
+			Has(FunctionBody(kit, "fill", "internal"), "if(!(param4 > 0) || !(param5 > 0) || isNaN(param2) || isNaN(param3)) { return; }"),
+		"a NaN size or position draws nothing");
+	Expect(hsb::BodyPrintable("[Scheme]\nName=Desert 2\r\nSlot1=0.1,0.2,0.3\t\n") && !hsb::BodyPrintable(std::string("a\0b", 3)) &&
+			!hsb::BodyPrintable("a\x01" "b") && !hsb::BodyPrintable("a\x7f") && hsb::BodyPrintable("caf\xc3\xa9"),
+		"a written body keeps tab, CR, LF and UTF-8 and refuses NUL, other control bytes and DEL");
+	const std::string runFile = CppBody(plugin, "std::string RunFileRequest(");
+	Expect(InOrder(runFile, {"const bool writes = verb == hsb::FileVerb::kProfileWrite || verb == hsb::FileVerb::kProfileBad || verb == hsb::FileVerb::kWrite;",
+				   "NativeWrite guard(\"file\", writes);", "if (!guard.ok()) return hsb::FileReply(r.id, false, \"busy\");"}) &&
+			CountOf(runFile, "if (!hsb::BodyPrintable(body)) {") == 2,
+		"every file write holds the write slot and refuses an unprintable body");
+	const std::string ini = CppBody(plugin, "void WriteIniNow(");
+	Expect(InOrder(ini, {"NativeWrite guard(\"ini\", true);", "if (!guard.ok()) {", "g_writeIni.store(true);", "return;", "if (g_iniPath.empty()) BuildApply();"}),
+		"an ini merge holds the write slot, and a refused merge waits for the next tick");
+	const auto nwA = plugin.find("class NativeWrite");
+	const auto nwB = nwA == std::string::npos ? std::string::npos : plugin.find("\n};\n", nwA);
+	const std::string nw = nwB == std::string::npos ? std::string() : plugin.substr(nwA, nwB - nwA);
+	Expect(InOrder(nw, {"ok_(!active || !g_inNativeWrite.exchange(true))", "if (ok_) FlushLog();", "else Fact(\"write\", std::string(\"reentry refused \") + what);",
+				   "~NativeWrite()", "if (!active_ || !ok_) return;", "FlushLog();", "g_inNativeWrite.store(false);"}),
+		"a native write flushes the log before it starts and after its outcome line, one write at a time");
+	Expect(InOrder(CppBody(plugin, "void JobTick("), {"if (g_inJobTick.exchange(true)) return;", "~Leave() { g_inJobTick.store(false); }", "FlushLog();"}),
+		"a job tick never runs inside another");
+
+}
+
+// v6c: the Colors panel.
+static void CheckV6Colors(const fs::path& root)
+{
+	const fs::path as = root / "actionscript";
+	const std::string hub = ReadFile(as / "HorizonShipBuilder.as");
+	const std::string colors = ReadFile(as / "HsbColors.as");
+	const std::string kit = ReadFile(as / "HsbKit.as");
+	Expect(!hub.empty() && !colors.empty() && !kit.empty(), "v6c sources read");
+	Expect(Has(FunctionBody(colors, "onInit", "internal"), "if(Boolean(param1.bVisible) && this.visible) { this.discover(); }") &&
+			InOrder(FunctionBody(colors, "tick", "internal"), {"if(!on && this.wasOn) { this.closed(); }", "if(on && !this.wasOn) { this.discover(); }",
+					   "this.wasOn = on;", "if(!on) { return; }", "COLORS slot wait timeout"}),
+		"the slot walk runs only while the color picker is up, so a hidden picker never times out");
+	Expect(!Has(colors, "\"applyto\"") && Has(colors, "\"THE PARTS YOU SELECTED\"") && Has(colors, "\"APPLIES TO\""),
+		"the Apply to row states the target instead of offering buttons the game cannot act on");
+	Expect(Has(colors, "this.iconButton(bx,y,\"dropper\",\"TAKE FROM PART\",known ? \"take\" : \"\");") &&
+			Has(FunctionBody(colors, "onAct", "override internal"), "case \"take\": this.takeColors(); break;") &&
+			Has(FunctionBody(colors, "onAct", "override internal"), "case \"applytaken\": this.applyTaken(); break;") &&
+			Has(FunctionBody(colors, "takeColors"), "this.taken = this.currentSlots();") &&
+			Has(FunctionBody(colors, "applyTaken"), "this.previewSlots(this.taken);") &&
+			!Has(FunctionBody(colors, "closed"), "this.taken"),
+		"TAKE FROM PART is live once the colors are read and keeps them for APPLY TAKEN on other parts");
+	Expect(InOrder(FunctionBody(colors, "onAct", "override internal"), {"case \"namesave\":", "var forExport:Boolean = this.nameMode == \"export\";",
+				   "if(forExport) { this.exportAs(name); }", "else { this.saveScheme(name); }"}) &&
+			Has(FunctionBody(colors, "paintBox"), "if(this.previewing)\n         {"),
+		"the name field's SAVE writes the export under the typed name, and a taken-colors preview shows its box");
+	Expect(Has(FunctionBody(kit, "drawFault", "internal"), "this.drawErr = id;") &&
+			Has(FunctionBody(hub, "proveFace"), "if(draw == -2) { this.note(\"FONT draw fault id=\" + this.kit.drawErr); }"),
+		"a draw sample that throws something other than 2077 logs its id");
+}
+
+// v6d: pins for paths that mutants showed unguarded (the v5 review's SF-T list and the v6 Find
+// empty-state line).
+static void CheckV6Pins(const fs::path& root)
+{
+	const fs::path as = root / "actionscript";
+	const std::string browser = ReadFile(as / "HsbBrowser.as");
+	const std::string settings = ReadFile(as / "HsbSettings.as");
+	Expect(!browser.empty() && !settings.empty(), "v6d sources read");
+	Expect(Has(FunctionBody(browser, "paintList"), "(findMiss ? this.findMissText() : \"No parts match"),
+		"a Find with no match shows the line that names its category");
+	const std::string settingsKey = FunctionBody(settings, "onKey", "override internal");
+	const auto editAt = settingsKey.find("if(this.editing.length > 0)");
+	const auto tabAt = settingsKey.find("showTab(");
+	Expect(editAt != std::string::npos && tabAt != std::string::npos && editAt < tabAt &&
+			InOrder(settingsKey, {"if(this.editing.length > 0)", "return true;\n         }", "this.showTab(this.tab + (param1 == \"tab\" ? 1 : -1));"}),
+		"Settings: a key edit or hex entry takes Tab before the tabs switch (no tab switch comes first)");
+	Expect(InOrder(FunctionBody(settings, "showTab"), {"if(next == this.tab) { return; }", "this.tab = next;", "this.scroll = 0;", "this.focusAt = -1;", "this.paint();"}),
+		"Settings: a tab switch starts at the top with no focused control");
+	Expect(CountOf(browser, "if(lockN > 0)") == 1 && Has(browser, "var lockN:int = cat.locked != null ? int(cat.locked) : -1;"),
+		"the category grid shows +N locked only for a known, positive count");
+	Expect(Has(FunctionBody(browser, "splitCapitals", "internal static"), "if(prev >= \"a\" && prev <= \"z\") { out += \" \"; }") &&
+			!Has(FunctionBody(browser, "makerFromLogo", "internal static"), "$1") &&
+			Has(FunctionBody(browser, "makerFromLogo", "internal static"), "return splitCapitals(id);"),
+		"an unknown logo key is split at its capitals without a replacement code");
+}
+
+// v6f: the late Esc in a popup, native catch-alls, the held slider value, the export recheck
+// and the synchronous log writes at Enter and pill-name commits.
+static void CheckV6f(const fs::path& root)
+{
+	const fs::path as = root / "actionscript";
+	const std::string hub = ReadFile(as / "HorizonShipBuilder.as");
+	const std::string colors = ReadFile(as / "HsbColors.as");
+	const std::string editor = ReadFile(as / "HsbPillEditor.as");
+	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
+	Expect(!hub.empty() && !colors.empty() && !editor.empty() && !plugin.empty(), "v6f sources read");
+
+	// S1
+	const std::string wants = FunctionBody(hub, "wantsEvent", "public");
+	Expect(InOrder(wants, {"if(!held) { return true; }", "var late:Boolean = pressed - this.lastTextEnd <= TEXT_GRACE;",
+				   "if(this.lastCancel < pressed && !late) { this.cancelTop(\"pad\"); }", "if(this.lastOk < pressed && !late) { this.acceptTop(\"pad\"); }"}),
+		"a release whose press came in the text grace never cancels or accepts the popup that holds the field");
+	// S3 and N4
+	Expect(Has(FunctionBody(colors, "closed"), "this.pendingValue = -1;"), "closing Colors drops a slider value held for the next tick");
+	Expect(InOrder(FunctionBody(colors, "exportAs"), {"if(s == null && !this.allKnown())", "return;", "this.writeScheme("}),
+		"an export of the current colors checks again at confirm that every slot is known");
+	// Synchronous log writes.
+	Expect(Has(FunctionBody(hub, "syncLog", "internal"), "this.note(\"SYNC \" + param1);") &&
+			InOrder(FunctionBody(hub, "onKey"), {"if(this.capturing())", "this.acceptTop(\"key\");", "this.syncLog(\"enter\");"}) &&
+			InOrder(FunctionBody(editor, "stopEditing"), {"this.hsb.note(\"PILLS name commit len=\"", "this.hsb.syncLog(\"pill name\");"}) &&
+			InOrder(FunctionBody(editor, "save"), {"if(this.hsb.savePills())", "this.hsb.note(\"PILLS edit saved n=\"", "this.hsb.syncLog(\"pill save\");", "this.hsb.closePop(this,true);"}),
+		"Enter and the pill-name commits ask for the log on disk at once, and a refused save is not called saved");
+	Expect(!Has(FunctionBody(hub, "onFrame"), "this.exchange(") &&
+			Has(FunctionBody(hub, "paintDirty"), "if(painted > 0) { this.exchange(); }") &&
+			Has(FunctionBody(hub, "fileOp", "internal"), "this.exchange();") &&
+			Has(FunctionBody(hub, "syncLog", "internal"), "this.exchange();"),
+		"the movie calls the plugin when a panel draws, a file is requested, or the log must be written");
+	Expect(hsb::FeedWantsSync("K ok\n", false) && hsb::FeedWantsSync("C 97\nK ok\n", true) && !hsb::FeedWantsSync("C 97\nC 98\n", true) &&
+			!hsb::FeedWantsSync("K bksp\n", true) && hsb::FeedWantsSync("K tab\n", true) && !hsb::FeedWantsSync("K tab\n", false) &&
+			hsb::FeedWantsSync("M D 10 20 1\n", true) && !hsb::FeedWantsSync("M D 10 20 1\n", false) && !hsb::FeedWantsSync("M U 10 20 1\n", true) &&
+			!hsb::FeedWantsSync("", true),
+		"only Enter, or Tab and a press while a field is active, write the log before the feed; typed characters never do");
+	std::string tag;
+	Expect(hsb::SyncLine("SYNC pill name", tag) && tag == "pill name" && !hsb::SyncLine("PILLS edit saved n=1", tag) &&
+			hsb::SyncLine("SYNC " + std::string(40, 'x'), tag) && tag.size() == 24,
+		"a SYNC line carries a short tag");
+	const std::string drive = CppBody(plugin, "void DriveMovie(");
+	Expect(InOrder(drive, {"const std::string feed = TakeFeed();", "textActive = g_in.text;", "if (hsb::FeedWantsSync(feed, textActive)) {", "FlushLog();",
+				   "g_syncAfter.store(true);", "InvokeText(menu, \"hsbFeed\", 2u, feed);", "InvokeText(menu, \"hsbFiles\", 4u, TakeReplies());", "PullMovieLines(menu);"}),
+		"the log reaches the disk before an Enter or a commit press goes to the movie, and a popup opened by that press publishes its capture before the drive ends");
+	Expect(			InOrder(CppBody(plugin, "void NoteMovieLine("), {"if (hsb::SyncLine(clean, syncTag)) {", "Fact(\"sync\", syncTag);", "g_syncAfter.store(true);", "return;",
+				   "if (raw.rfind(\"STATE \", 0) == 0) {"}) &&
+			InOrder(CppBody(plugin, "void OnMovieCall("), {"NoteMovieLine(raw, clean);", "if (g_syncAfter.exchange(false)) FlushLog();", "QueueFileRequests(body)"}),
+		"after a sync point the movie's lines reach the disk on the movie thread");
+	// S2
+	const std::string flush = CppBody(plugin, "void FlushLog() noexcept");
+	Expect(InOrder(flush, {"try {", "std::lock_guard flush(g_flushMu);", "batch.swap(g_queue);", "WriteBatch(batch);", "} catch (...) {"}),
+		"writing the log never throws, and two writers keep their order");
+	Expect(Has(plugin, "~NativeWrite() noexcept") && Has(plugin, "void NoteFault(const char* where, const char* what) noexcept") &&
+			Has(plugin, "std::string FaultReply(const std::string& line) noexcept") && Has(plugin, "void IniFaultCleanup(std::vector<hsb::Setting>& updates) noexcept"),
+		"the write slot's release and the fault paths cannot throw");
+	Expect(InOrder(CppBody(plugin, "void JobTick("), {"} leave;", "try {", "FlushLog();", "RunFileJobs();", "} catch (const std::exception& err) {",
+				   "NoteFault(\"tick\", err.what());", "} catch (...) {", "NoteFault(\"tick\", nullptr);"}),
+		"a throw in the job tick is logged and never leaves the SFSE task");
+	Expect(InOrder(CppBody(plugin, "std::string RunFileRequest("), {"try {", "NativeWrite guard(\"file\", writes);", "return hsb::FileReply(r.id, ok, payload);",
+				   "} catch (const std::exception& err) {", "NoteFault(\"files\", err.what());", "} catch (...) {", "return FaultReply(line);"}),
+		"a throw in a file request releases the write slot and replies as a failure");
+	Expect(InOrder(CppBody(plugin, "void WriteIniNow("), {"std::vector<hsb::Setting> updates;", "try {", "NativeWrite guard(\"ini\", true);", "updates.swap(g_updates);",
+				   "} catch (const std::exception& err) {", "IniFaultCleanup(updates);", "} catch (...) {", "IniFaultCleanup(updates);"}),
+		"a throw in an ini merge releases the write slot, requeues the batch and reports not saved");
+}
+
+// v7 item 1 and 2: the game reads keys and buttons from raw input, so raw records follow the
+// same rules as the messages the hook swallows; a sheet behind popups and fields keeps the
+// 3D scene from hover and picks; a hover under a popup never picks a part.
+static void CheckV7Input(const fs::path& root)
+{
+	const fs::path as = root / "actionscript";
+	const std::string hub = ReadFile(as / "HorizonShipBuilder.as");
+	const std::string browser = ReadFile(as / "HsbBrowser.as");
+	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
+	Expect(!hub.empty() && !browser.empty() && !plugin.empty(), "v7 input sources read");
+
+	hsb::RawHeld k = hsb::RawHeld::none;
+	Expect(hsb::RawKeyEdge(false, k, true) && k == hsb::RawHeld::eaten && hsb::RawKeyEdge(false, k, false) && hsb::RawKeyEdge(true, k, false) &&
+			k == hsb::RawHeld::none,
+		"a raw key the movie took keeps its repeats and its release from the game, even after capture ends");
+	Expect(!hsb::RawKeyEdge(false, k, false) && k == hsb::RawHeld::passed && !hsb::RawKeyEdge(false, k, true) && !hsb::RawKeyEdge(true, k, true) &&
+			k == hsb::RawHeld::none,
+		"a raw key the game saw go down keeps going to the game when capture starts mid-press");
+	Expect(hsb::RawKeyPasses(0x10) && hsb::RawKeyPasses(0x11) && hsb::RawKeyPasses(0x12) && hsb::RawKeyPasses(0xA4) && hsb::RawKeyPasses(0x14) &&
+			!hsb::RawKeyPasses(0x0D) && !hsb::RawKeyPasses(0x1B) && !hsb::RawKeyPasses('A'),
+		"modifiers reach the game raw; Enter, Esc and letters follow the key rules");
+	hsb::InputState text;
+	text.text = true;
+	text.capture = true;
+	Expect(hsb::KeyPress(0x0D, 0, false, false, false, false, text).eat && hsb::KeyPress('Q', 'Q', false, false, false, false, text).eat &&
+			!hsb::KeyPress(0x5B, 0, false, false, false, false, text).eat,
+		"while a field is active every raw key but the system keys is kept from the game");
+	hsb::RawMouseCall m = hsb::RawMouseEdge(0x0001, true, true, 0);
+	Expect(m.eat && m.held == 1u, "a raw press while a popup or field holds the pointer is kept from the game");
+	m = hsb::RawMouseEdge(0x0002, false, false, m.held);
+	Expect(m.eat && m.held == 0u, "its release follows it after capture ends");
+	m = hsb::RawMouseEdge(0x0001, false, true, 0);
+	Expect(!m.eat && m.held == 0u, "outside capture raw presses still reach the game");
+	m = hsb::RawMouseEdge(0x0002, true, true, 0);
+	Expect(!m.eat, "a release whose press the game saw goes to the game");
+	m = hsb::RawMouseEdge(0x0004 | 0x0002, true, true, 0);
+	Expect(!m.eat && m.held == 0u, "a record that mixes kept and passed edges goes to the game whole");
+	Expect(hsb::RawMouseEdge(0x0400, true, true, 0).eat && !hsb::RawMouseEdge(0x0400, true, false, 0).eat && !hsb::RawMouseEdge(0x0400, false, true, 0).eat,
+		"a raw wheel step is kept only while Horizon holds the pointer in its area");
+	Expect(hsb::CountsLine(hsb::InputCounts{}) == "presses=0 eaten=0 wheel=0 keys=0 chars=0 dropped=0 raw=0 rawEaten=0", "the close line counts kept raw records");
+
+	const std::string raw = CppBody(plugin, "bool RawInputEaten(");
+	Expect(InOrder(raw, {"GetRawInputData(reinterpret_cast<HRAWINPUT>(lp), RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER))", "if (raw.header.dwType == RIM_TYPEKEYBOARD) {",
+				   "const bool release = (raw.data.keyboard.Flags & RI_KEY_BREAK) != 0;", "!hsb::RawKeyPasses(vk)",
+				   "eats = hsb::KeyPress(vk, KeyChar(vk), ctrl, alt, shift, false, in).eat;", "return hsb::RawKeyEdge(release, g_rawKeys[vk], eats);",
+				   "if (raw.header.dwType == RIM_TYPEMOUSE) {", "const bool modal = in.capture || in.text || in.arrange;",
+				   "hsb::RawMouseEdge(flags, modal, hsb::HotContains(hot, sx, sy), g_rawButtons);", "g_rawButtons = call.held;", "return call.eat;"}),
+		"raw keyboard and mouse records go through the raw rules");
+	const std::string handle = CppBody(plugin, "bool HandleBuilderInput(");
+	Expect(InOrder(handle, {"case WM_INPUT: {", "g_cRaw.fetch_add(1);", "const bool eat = RawInputEaten(hwnd, lp, in, hot);", "if (eat) g_cRawEaten.fetch_add(1);", "return eat;"}),
+		"WM_INPUT is no longer passed on unread");
+	Expect(Has(CppBody(plugin, "LRESULT CALLBACK ProbeWnd("), "if (HandleBuilderInput(hwnd, msg, wp, lp)) return msg == WM_INPUT ? DefWindowProcW(hwnd, msg, wp, lp) : 0;") &&
+			InOrder(CppBody(plugin, "LRESULT CALLBACK ProbeWnd("), {"g_eatChar = false;", "hsb::RawLedgerOpen(g_rawKeys.data(), g_rawKeys.size(), nullptr);", "g_rawButtons = 0;"}) &&
+			InOrder(CppBody(plugin, "void ResetInput("), {"g_cRawEaten.store(0);", "g_rawResetGen.fetch_add(1);"}),
+		"a kept raw record is still freed by DefWindowProc, and the raw ledgers reset with the menu");
+
+	const std::string scrim = FunctionBody(hub, "updateScrim");
+	Expect(InOrder(scrim, {"var on:Boolean = this.pops.length > 0 || this.textOwner != null;", "g.beginFill(0x000000,SCRIM_ALPHA);", "this.scrim.visible = key.length > 0;"}) &&
+			Has(hub, "internal static const SCRIM_ALPHA:Number = 0.01;") && InOrder(FunctionBody(hub, "pushState"), {"this.updateScrim();", "var line:String = \"STATE capture=\""}) &&
+			InOrder(FunctionBody(hub, "build"), {"addChild(this.popLayer);", "this.scrim.mouseEnabled = true;", "this.popLayer.addChild(this.scrim);"}),
+		"a clear sheet under the popups covers the stage while a popup or field is open");
+	Expect(InOrder(FunctionBody(hub, "openPop", "internal"), {"this.browser.endFind(\"popup\");", "if(this.hoverBox != null) { this.hoverBox.onHover(-1,-1); this.hoverBox = null; }", "this.pops.push(param1);"}) &&
+			Has(FunctionBody(browser, "tick", "internal"), "this.hoverId != this.selId && !this.hsb.holdsPointer()) { this.selectPart(this.hoverId); }") &&
+			Has(FunctionBody(hub, "holdsPointer", "internal"), "return this.pops.length > 0 || (this.textOwner != null && this.textOwner != this.browser) || (this.arrange != null && this.arrange.visible);"),
+		"a hover dwell never picks a part under a popup or a name field");
+	Expect(InOrder(FunctionBody(hub, "adapt"), {"if(this.vis.Browser == true && want.Browser != true) { this.notePaletteLost(); }", "for(key in want)"}) &&
+			InOrder(FunctionBody(hub, "notePaletteLost"), {"if(!this.debugOn) { return; }", "this.note(\"FIND palette closed by game text=\"", "this.syncLog(\"palette\");"}) &&
+			Has(FunctionBody(hub, "wantsEvent", "public"), "if(this.debugOn) { this.note(\"INPUT ev=\"") &&
+			Has(FunctionBody(browser, "endFind", "internal"), "if(this.findOn && this.hsb.debugging) { this.hsb.note(\"FIND end why=\" + param1); }"),
+		"the next test logs why a palette closed and how Find ended");
+}
+
+// v7 item 4: an "All tabs" pill. The editor's count now says what the list will show with the
+// other pills, Find and the maker chip, and a rule on the tab's list stat checks every row.
+static void CheckV7Pills(const fs::path& root)
+{
+	const fs::path as = root / "actionscript";
+	const std::string browser = ReadFile(as / "HsbBrowser.as");
+	const std::string editor = ReadFile(as / "HsbPillEditor.as");
+	const std::string model = ReadFile(as / "HsbPillModel.as");
+	Expect(!browser.empty() && !editor.empty() && !model.empty(), "v7 pill sources read");
+	const std::string shown = FunctionBody(browser, "countShown", "internal");
+	Expect(InOrder(shown, {"var on:Array = this.hsb.pills.onFor(this.tabId);", "HsbPillModel.test(param1,row,c) != 0 && this.otherFilters(row);",
+				   "if(String(on[p].id) != param2 && HsbPillModel.test(on[p],row,c) == 0) { ok = false; }", "if(ok) { n++; }"}),
+		"the shown count applies every other pill on in this tab, the draft replacing its original");
+	const std::string other = FunctionBody(browser, "otherFilters");
+	const std::string passes = FunctionBody(browser, "passes");
+	Expect(Has(other, "if(String(param1.name).toLowerCase().indexOf(needle) < 0 && String(param1.maker).toLowerCase().indexOf(needle) < 0) { return false; }") &&
+			Has(passes, "if(String(param1.name).toLowerCase().indexOf(needle) < 0 && String(param1.maker).toLowerCase().indexOf(needle) < 0) { return false; }") &&
+			Has(other, "if(this.grid && this.makerChip.length > 0 && String(param1.maker) != this.makerChip) { return false; }") &&
+			Has(passes, "if(this.grid && this.makerChip.length > 0 && String(param1.maker) != this.makerChip) { return false; }"),
+		"the editor's count uses the list's own Find and maker-chip tests");
+	Expect(Has(FunctionBody(browser, "countMatches", "internal"), "if(t != 0) { n++; }"), "a pill whose rules all skip here matches every part, as the list shows");
+	Expect(InOrder(FunctionBody(editor, "paint", "internal"), {"var shownN:int = this.browser.countShown(this.draft,this.orig != null ? String(this.orig.id) : \"\");",
+				   "(shownN != n ? \" \\u00B7 \" + shownN + \" with your other filters\" : \"\")"}),
+		"the editor says when the other filters leave fewer parts than the pill matches");
+	Expect(Has(FunctionBody(browser, "ctx"), "\"statId\":this.statId") &&
+			Has(FunctionBody(model, "ruleState", "internal static"), "if(have == null && param3.statId != null && id == String(param3.statId) && !isNaN(Number(param2.stat1))) { have = Number(param2.stat1); }"),
+		"a rule on the tab's list stat reads the list value every row carries");
+	Expect(InOrder(FunctionBody(browser, "rebuild"), {"if(shown.length == 0 && this.rows.length > 0 && this.hsb.debugging) { this.notePillsEmpty(c); }", "shown.sort("}) &&
+			Has(FunctionBody(browser, "notePillsEmpty"), "this.hsb.note(\"PILLS empty tab=\""),
+		"with Probe=1 an empty list logs which pill or filter emptied it");
+}
+
+// The maker list is data, not a model table in the code. A user entry replaces a
+// shipped one, the form key wins over the name, and a name used by two makers is not used.
+static void CheckMakerList(const fs::path& root)
+{
+	Expect(hsb::LocalFormId(0x00076F0Du) == 0x00076F0Du && hsb::LocalFormId(0xFE000ABCu) == 0xABCu &&
+			hsb::LocalFormId(0xFD001234u) == 0x1234u,
+		"a full master keeps 24 bits, a light plugin 12 and a medium plugin 16");
+	hsb::MakerTable table;
+	const auto shipped = hsb::MergeMakerText(
+		R"({"version":1,"parts":[{"plugin":"Starfield.esm","form":"00076F0D","maker":"Other","name":"KE-20 Cannon"},{"plugin":"../nope.esm","form":"00000001","maker":"Deimos","name":"Hidden"}]})",
+		table);
+	const auto user = hsb::MergeMakerText(
+		R"({"parts":[{"plugin":"Starfield.esm","form":"00076F0D","maker":"Ballistic Solutions","group":"Ballistic"}]})",
+		table);
+	Expect(shipped.parsed && user.parsed &&
+			hsb::LookupMaker(table, "Starfield.esm", 0x00076F0Du, "KE-20 Cannon") == "Ballistic" &&
+			hsb::LookupMaker(table, "", 0, "Hidden").empty(),
+		"the user file replaces the shipped form, the group label is used, and a path is not a plugin name");
+	hsb::MakerTable clash;
+	Expect(hsb::MergeMakerText(
+			R"({"parts":[{"plugin":"A.esm","form":"00000001","maker":"Deimos","name":"Thruster"},{"plugin":"A.esm","form":"00000002","maker":"Nova Galactic","name":"Thruster"}]})",
+			clash).parsed &&
+			hsb::LookupMaker(clash, "", 0, "Thruster").empty() &&
+			hsb::LookupMaker(clash, "A.esm", 1, "Thruster") == "Deimos",
+		"a name shared by two makers is not a key, and each form id still is");
+	const auto broken = hsb::MergeMakerText("{", table);
+	Expect(!broken.parsed && hsb::LookupMaker(table, "Starfield.esm", 0x00076F0Du, "") == "Ballistic",
+		"a file that is not a maker list does not clear the ones already read");
+	hsb::MakerTable typed;
+	Expect(hsb::MergeMakerText(
+			R"({"parts":[{"plugin":"Starfield.esm","form":"00076F0D","maker":"Ballistic Solutions","name":"KE-20 Cannon","type":"Weapon","subtype":"Ballistic"}]})",
+			typed).parsed &&
+			hsb::MergeMakerText(R"({"parts":[{"plugin":"Starfield.esm","form":"00076F0D","maker":"Edited"}]})", typed).parsed,
+		"a later maker object parses");
+	{
+		const hsb::MakerHit kept = hsb::FindMaker(typed, "Starfield.esm", 0x00076F0Du, "");
+		Expect(kept.found && kept.label == "Edited" && kept.type == "Weapon" && kept.subtype == "Ballistic",
+			"a user object that sets only the maker keeps the shipped type and subtype");
+	}
+	Expect(hsb::MergeMakerText(
+			R"({"parts":[{"plugin":"Starfield.esm","form":"00076F0D","maker":"Edited","type":"Hab","subtype":"Armory"}]})",
+			typed).parsed,
+		"a user object can replace type and subtype");
+	{
+		const hsb::MakerHit replaced = hsb::FindMaker(typed, "Starfield.esm", 0x00076F0Du, "");
+		Expect(replaced.type == "Hab" && replaced.subtype == "Armory",
+			"type and subtype change when the user object includes them");
+	}
+	const std::string text = ReadFile(root / "SFSE" / "Plugins" / "HorizonShipBuilder" / "makers.json");
+	hsb::MakerTable vanilla;
+	const auto parsed = hsb::MergeMakerText(text, vanilla);
+	const hsb::MakerHit cannon = hsb::FindMaker(vanilla, "Starfield.esm", 0x00076F0Du, "");
+	const hsb::MakerHit armory = hsb::FindMaker(vanilla, "Starfield.esm", 0x00011AF6u, "Deimos Armory 2x1");
+	Expect(parsed.parsed && parsed.kept >= 1400 &&
+			hsb::LookupMaker(vanilla, "Starfield.esm", 0x00076F0Du, "") == "Ballistic Solutions" &&
+			hsb::LookupMaker(vanilla, "", 0, "KE-20 Cannon") == "Ballistic Solutions" &&
+			hsb::LookupMaker(vanilla, "", 0, "Flare 15MW IR Laser") == "Light Scythe" &&
+			hsb::LookupMaker(vanilla, "Starfield.esm", 0x0032B410u, "Deimos Cowling - Aft") == "Deimos" &&
+			cannon.type == "Weapon" && cannon.subtype == "Ballistic" &&
+			armory.type == "Hab" && armory.subtype == "Armory",
+		"the shipped list names the vanilla parts, their types, and a hab room");
+	const std::string readme = ReadFile(root / "README_P0.md");
+	Expect(Has(readme, "makers.json") && Has(readme, "makers_user.json") &&
+			Has(readme, "The plugin never writes `makers.json`.") &&
+			Has(readme, "Saving an assignment writes `makers_user.json` only") &&
+			Has(readme, "category") && Has(readme, "import_makers.ps1") &&
+			Has(readme, "subtype") && Has(readme, "GroupByMaker") && Has(text, "subtype comes from the editor id") &&
+			Has(text, "category is Horizon's own group name"),
+		"the readme and the file header document type, subtype, category, and which file a save writes");
+	hsb::MakerTable moved;
+	Expect(hsb::MergeMakerText(
+			R"({"parts":[{"plugin":"Starfield.esm","form":"00011AF6","maker":"Deimos","type":"Hab","subtype":"Armory","category":"Workshop"}]})",
+			moved).parsed,
+		"a category object parses");
+	{
+		const hsb::MakerHit hit = hsb::FindMaker(moved, "Starfield.esm", 0x00011AF6u, "");
+		Expect(hit.found && hit.category == "Workshop" && hit.type == "Hab" && hit.subtype == "Armory",
+			"a category is stored with the type and the subtype");
+	}
+	Expect(hsb::MergeMakerText(
+			R"({"parts":[{"plugin":"Starfield.esm","form":"00011AF6","maker":"Deimos"}]})",
+			moved).parsed &&
+			hsb::FindMaker(moved, "Starfield.esm", 0x00011AF6u, "").category == "Workshop",
+		"a later object that leaves category out keeps the category");
+	const std::string written = hsb::WriteMakerText(moved);
+	hsb::MakerTable round;
+	Expect(hsb::MergeMakerText(written, round).parsed &&
+			hsb::FindMaker(round, "Starfield.esm", 0x00011AF6u, "").category == "Workshop",
+		"the user file text round-trips a category");
+}
+
+// v7 item 5: makers. Rows match cards on the cleaned name, a card for the previewed part
+// teaches that part by id, a bracketed category maker counts, and kind words never pass for
+// makers.
+static void CheckV7Makers(const fs::path& root)
+{
+	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
+	Expect(!browser.empty(), "v7 maker source read");
+	Expect(Has(FunctionBody(browser, "onParts", "internal"), "\"key\":this.cleanText(name).toLowerCase()") &&
+			InOrder(FunctionBody(browser, "onParts", "internal"), {"this.rows = built;", "this.askMakers();", "this.tabMaker = makerFromCategory(this.tabName);", "this.assignMakers();"}),
+		"every row carries its cleaned name, and makers are assigned when the list arrives");
+	const std::string ask = FunctionBody(browser, "askMakers");
+	Expect(InOrder(ask, {"host[\"BGSCodeObj\"]", "code[\"hsbDll\"] as Function", "fn.call(code, \"makers\", ask.join(\"\\n\"))", "String(bits[1]).length > 0", "this.makerByForm[String(bits[0])] = String(bits[1]);"}) &&
+			Has(ask, "this.typeByForm[String(bits[0])]") &&
+			Has(ask, "this.subByForm[String(bits[0])]") &&
+			Has(ask, "this.catByForm[String(bits[0])]") &&
+			Has(FunctionBody(browser, "kindOf"), "param1.category") &&
+			Has(FunctionBody(browser, "kindOf"), "Unsorted") &&
+			Has(FunctionBody(browser, "rebuild"), "this.appendBucket(out,order,moved,\"c:\")") &&
+			Has(FunctionBody(browser, "rebuild"), "this.hsb.groupMode") &&
+			!Has(FunctionBody(browser, "tick", "internal"), "groupMode") &&
+			Has(ask, "id + \"\\t\" + clean") &&
+			Has(ask, "ask.length < 512") &&
+			Has(ask, "clean.length > 96") &&
+			Has(ask, "this.collectFormIds(this.rows[i].raw, ask, seen, 0);") &&
+			Has(FunctionBody(browser, "collectFormIds"), "param1.uFormID") &&
+			Has(FunctionBody(browser, "collectFormIds"), "child is Array") &&
+			!Has(ask, "learnMaker"),
+		"every part list asks for its rows and any nested form ids before the rows are grouped");
+	const std::string bulk = ReadFile(root / "actionscript" / "HsbBulk.as");
+	const std::string bulkPaint = FunctionBody(bulk, "paint", "override internal");
+	Expect(!bulk.empty() && !bulkPaint.empty() && !Has(bulkPaint, "wipe") && Has(bulk, "private static const POOL:int = 12;") &&
+			Has(bulk, "Move to category") && Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "Move to category") &&
+			!Has(bulkPaint, "function tick"),
+		"the bulk list reuses its rows and both panels can move a part to a Horizon category");
+	const std::string assign = FunctionBody(browser, "assignMakers");
+	Expect(InOrder(assign, {"var clean:String = this.cleanText(String(r.name));", "var fromIndex:String = this.makerFromIndex(String(r.id));",
+				   "var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;",
+				   "if(maker.length == 0) { maker = makerOf(clean); }",
+				   "if(maker.length == 0) { maker = \"Unsorted\"; other++; if(missed.length < 6 && clean.length > 0) { missed.push(clean.length > 24 ? clean.substring(0,23) + \"\\u2026\" : clean); } }", "r.maker = maker;"}) &&
+			!Has(assign, "makerById") && !Has(assign, "kindWord") && !Has(assign, "sLogoID") && Has(assign, "r.size = sizeOf(clean);") &&
+			Has(browser, "[\"Ballistic Solutions\",\"Ballistic Solutions\"]") &&
+			Has(browser, "[\"Light Scythe\",\"Light Scythe\"]") &&
+			!Has(browser, "Light Scan"),
+		"makers: the file or keyword reply, then a bracketed category, then the leading brand, and only then Unsorted");
+	Expect(Has(FunctionBody(browser, "startDiscovery"), "this.liveRing.walked == true") &&
+			!Has(FunctionBody(browser, "startDiscovery"), "here.walked") &&
+			Has(FunctionBody(browser, "applyIndex", "internal"), "if(this.makerByForm[mk] == null) { this.makerByForm[mk] = makers[mk]; }") &&
+			Has(FunctionBody(browser, "applyIndex", "internal"), "CATEGORIES index ignored n=") &&
+			Has(FunctionBody(browser, "applyIndex", "internal"), "idx < CAT_CAP") &&
+			!Has(FunctionBody(browser, "applyIndex", "internal"), "this.cats = built") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "learnMenu(") &&
+			!Has(FunctionBody(browser, "onParts", "internal"), "keepMenuCat(") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "sPrevCategoryName") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "sNextCategoryName") &&
+			Has(FunctionBody(browser, "stepDiscovery"), "this.discover.left != true") &&
+			!Has(FunctionBody(browser, "stepDiscovery"), "this.cats = fixed") &&
+			!Has(FunctionBody(browser, "namesAgree", "private static"), ".indexOf(") &&
+			Has(FunctionBody(browser, "typeTokens", "private static"), "word.length > 3 && word.charAt(word.length - 1) == \"s\""),
+		"the grid uses the menu's own tab names, and the keyword list is not drawn");
+	Expect(InOrder(FunctionBody(browser, "makerFromCategory", "internal static"), {"var open:int = s.lastIndexOf(\"[\");", "if(open < 0 || close < open + 2 || close != s.length - 1) { return \"\"; }"}) &&
+			InOrder(FunctionBody(browser, "baseCategory", "internal static"), {"var p:int = s.indexOf(\" (\");", "var q:int = s.indexOf(\" [\");", "return s.substring(0,cut);"}),
+		"\"Bays [DerreTech]\" names DerreTech, and \"Weapons (Laser) [VTI]\" belongs to Weapons");
+	Expect(Has(FunctionBody(browser, "kindWord"), "if(NOT_MAKERS.indexOf(w) >= 0) { return true; }") && Has(browser, "\"cargo\",") && Has(browser, "\"landing\",") &&
+			Has(FunctionBody(browser, "kindWord"), "return words.indexOf(w) >= 0 || words.indexOf(w + \"s\") >= 0;"),
+		"\"Cargo Hold\" and \"Landing Gear\" never make Cargo or Landing a maker");
+	Expect(Has(FunctionBody(browser, "makerFromLogo", "internal static"), "id == \"Empty\""), "the card's empty logo frame names no maker");
+	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
+	Expect(Has(plugin, "offsetof(RE::BGSKeyword, formEditorID) == 0x38") &&
+			Has(plugin, "offsetof(RE::BGSGenericBaseForm, formEditorID) == 0xF0") &&
+			Has(CppBody(plugin, "RecipeCopy CopyConstructibleForms"), "__finally") &&
+			Has(CppBody(plugin, "RecipeCopy CopyConstructibleForms"), "slot.lock.UnlockRead()") &&
+			Has(plugin, "cats=%d dropped=%d parts=%d makers=%d unknown=%d scanCap=%d partsCap=%d childCap=%d nested=%d") &&
+			!Has(CppBody(plugin, "std::string EditorIdOf"), "0xE8") &&
+			Has(plugin, "sample kw=%d kwVia=%c part=%d partVia=%c maker=%s") &&
+			Has(plugin, "if (!g_probeDebug.load()) return;") &&
+			Has(plugin, "A recipe-filter keyword whose editor id names") &&
+			Has(plugin, "constexpr std::uint32_t kShipBenchFormId = 0x0029C480;") &&
+			Has(plugin, "BGSKeywordForm_Component") &&
+			Has(plugin, "unavailable reason=%s kw=%d kwId=%d cobj=%d bench=%d comp=%d fault=%d") &&
+			Has(plugin, "bench=%d kw=%d kwId=%d cobj=%d comp=%d fault=%d") &&
+			Has(plugin, "gbfm=%d") &&
+			Has(plugin, "if (result->kwCopied == 0 && result->cobjCopied == 0 && result->gbfmCopied == 0)") &&
+			Has(plugin, "SetWhy(result, \"arrays\")"),
+		"editor ids fall back to the asserted keyword and ship-part fields, a fault releases the form-array lock, and Probe=1 logs one sample");
+	const std::string makers = CppBody(plugin, "std::string ResolveMakers(");
+	Expect(!makers.empty() && !Has(makers, "DriveMovie") && !Has(makers, "g_makerLogged") && Has(makers, "ReadModuleKeywords") &&
+			Has(makers, "makers ids=%d found=%d named=%d comp=%d fault=%d cached=%d sample=%s") &&
+			Has(makers, "kMakerBodyCap = 65536") &&
+			InOrder(makers, {"MakerFromTable", "if (maker.empty())", "ReadModuleKeywords", "if (maker.empty()) continue;"}) &&
+			Has(makers, "partType") && Has(makers, "partSubtype") && Has(makers, "partCategory") &&
+			!Has(makers, "maker = \"Unsorted\"") &&
+			!Has(makers, "maker.empty() && !fileReady") &&
+			!Has(makers, "ProbeListedForms") && !Has(makers, "_wfopen") &&
+			Has(plugin, "kwprobe path=%d ptr=%d n=%d a=%s b=%s c=%s") &&
+			Has(plugin, "BGSKeywordForm::VTABLE[0].address()") &&
+			!Has(makers, "0x002C2E94") && !Has(plugin, "compdump") &&
+			Has(plugin, "AppendCategoryKeywords") && Has(plugin, "hsb::kRecipeListFormId") &&
+			Has(plugin, "ShowOnGrid") &&
+			Has(plugin, "FormType::kFLST") && !Has(plugin, "if (cat.count > 0)") &&
+			InOrder(plugin, {"if (kind == \"catalog\")", "heldCatalog = MakerCatalog();", "if (params.ret) *params.ret = heldCatalog.c_str();"}),
+		"a map miss returns nothing, and the keyword read still runs after the file has loaded");
+	Expect(InOrder(CppBody(plugin, "void EnsureMakerFiles"), {"makers.json", "makers_user.json", "OverlayRecord"}) &&
+			Has(CppBody(plugin, "void EnsureMakerFiles"), "g_makerFileState.store(1)") &&
+			!Has(CppBody(plugin, "void EnsureMakerFiles"), "WriteFlushed") &&
+			!Has(CppBody(plugin, "void EnsureMakerFiles"), "WriteReplace"),
+		"the user file overlays the shipped list, and that read does not write either file");
+	const std::string flush = CppBody(plugin, "void FlushMakerUser(");
+	Expect(Has(flush, "WriteReplace") && Has(flush, "makers user write failed") &&
+			Has(flush, "makers user wrote n=") && !Has(flush, "makers.json") &&
+			Has(CppBody(plugin, "std::string StoreAssignments("), "OwningPlugin") &&
+			InOrder(plugin, {"if (kind == \"assign\")", "heldAssign = StoreAssignments(text);", "if (params.ret) *params.ret = heldAssign.c_str();"}),
+		"an assignment updates memory and the user file is replaced later, on the job thread");
+	const std::string fromKeywords = CppBody(plugin, "std::string MakerFromKeywords");
+	Expect(Has(fromKeywords, "IsManufacturerId") && Has(fromKeywords, "\"_Mfr_\"") && !Has(fromKeywords, "arrayOfForms"),
+		"a module keyword names a maker from ShipModuleManufacturer or an _Mfr_ mark, not from a form list");
+	const std::string engineKey = CppBody(plugin, "const RE::BSFixedString* EngineKeywordKey");
+	const std::string acceptKw = CppBody(plugin, "int AcceptKeywordComponent");
+	Expect(InOrder(engineKey, {"BGSKeywordForm::VTABLE[0].address()", "slots[1](nullptr)"}) && !Has(engineKey, "VTABLE[1]") &&
+			InOrder(acceptKw, {"if (vt == second)", "if (vt != primary) return 0;", "slots[1](component)"}),
+		"the registry key calls GetFormComponentType on VTABLE[0], and the object scan does not call HasKeyword");
+	Expect(InOrder(plugin, {"if (kind == \"makers\")", "held = ResolveMakers(text);", "if (params.ret) *params.ret = held.c_str();", "OnMovieCall(kind, text);"}),
+		"a makers call returns its lines and does not take the drive path");
+	Expect(InOrder(CppBody(plugin, "std::string RunFileRequest("), {"EnsureDocs();", "if (g_docsBuilder.empty()) {", "failReason = \"waiting\";", "hsb::ProfileResult result = hsb::ProfileRead(disk, g_profileState);"}),
+		"a profile read before the Documents folder is known waits and does not open the file");
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	const std::string probe = ReadFile(root / "actionscript" / "HorizonShipBuilderProbe.as");
+	Expect(InOrder(FunctionBody(hub, "paintPower", "private"), {"var english:Array = [\"W1\",\"W2\",\"W3\",\"ENG\",\"SHD\",\"GRV\"];", "k.put(lab,english[i]);"}) &&
+			!Has(FunctionBody(hub, "paintPower", "private"), "$ENG") &&
+			!Has(FunctionBody(hub, "paintPower", "private"), "$SHD") &&
+			!Has(FunctionBody(hub, "paintPower", "private"), "$GRV"),
+		"power meter labels are the words ENG, SHD and GRV, not the icon-font keys");
+	Expect(InOrder(FunctionBody(probe, "labelFormat", "private"), {"this.host.hsb.kit.face", "face = \"$Horizon_Font\";", "this.useEmbed = true;"}) &&
+			!Has(FunctionBody(probe, "labelFormat", "private"), "findVanillaField"),
+		"the probe overlay uses the panel face, not the first vanilla icon field");
+	Expect(InOrder(FunctionBody(hub, "onProfile", "private"), {"else if(param2 == \"waiting\")", "this.note(\"PILLS profile waiting\");"}) &&
+			InOrder(FunctionBody(hub, "apply", "public"), {"this.restyle();", "if(this.pillsLock == \"loading\" && !this.profileRetried)", "this.fileOp(\"PROFILE\",[\"READ\"],\"\",this.onProfile);"}),
+		"the movie keeps loading while the folder is unknown and asks for the profile once more");
+	Expect(Has(FunctionBody(hub, "adapt"), "var want:Object = this.wantVis;") &&
+			!Has(FunctionBody(hub, "adapt"), "var want:Object = {};"),
+		"adapt reuses one visibility object instead of allocating one each frame");
+	Expect(Has(FunctionBody(browser, "tick", "internal"), "this.listMoved(list)") &&
+			!Has(FunctionBody(browser, "tick", "internal"), "nativeSig") &&
+			Has(FunctionBody(browser, "listMoved"), "var head:Number = Number(param1.GetDataForEntry(0).uFormID);"),
+		"the open-list check compares endpoint form ids and does not build a signature string");
+}
+
+// v7 item 3: the stats bar's titles and values are larger and both centered.
+// v7e: the category carousel (slim tiles, icon left of the label), "Category X of N", page
+// dots, and the ALL CATEGORIES overlay whose small tiles all fit without scrolling.
+// v7f (review of 0ee028b): a key held through the menu open keeps its release (MF-1); the
+// raw ledger resets on the window thread (S-2) and on focus loss (S-3); the palette line is
+// Probe-only (S-1); maker order and name clashes (S-4, S-5); one tile per category (S-6); the draft's
+// tabs (S-7); the cover sheet after a rescale (S-8).
+static void CheckV7f(const fs::path& root)
+{
+	const fs::path as = root / "actionscript";
+	const std::string hub = ReadFile(as / "HorizonShipBuilder.as");
+	const std::string browser = ReadFile(as / "HsbBrowser.as");
+	const std::string editor = ReadFile(as / "HsbPillEditor.as");
+	const std::string model = ReadFile(as / "HsbPillModel.as");
+	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
+	Expect(!hub.empty() && !browser.empty() && !editor.empty() && !model.empty() && !plugin.empty(), "v7f sources read");
+
+	// Bot 3's repro: W goes down before the open (or before the handshake), a field holds the
+	// keyboard at the first record Horizon judges, then W auto-repeats and is released.
+	hsb::InputState text;
+	text.text = true;
+	text.capture = true;
+	{
+		std::array<hsb::RawHeld, 256> keys{};
+		hsb::RawKeySeen(false, keys['W']);                       // the game saw the press (menu closed or no handshake yet)
+		hsb::RawLedgerOpen(keys.data(), keys.size(), nullptr);   // the open reset
+		const bool pressEats = keys['W'] == hsb::RawHeld::none && hsb::KeyPress('W', 'W', false, false, false, false, text).eat;
+		const bool repeat = hsb::RawKeyEdge(false, keys['W'], pressEats);
+		const bool release = hsb::RawKeyEdge(true, keys['W'], false);
+		Expect(hsb::KeyPress('W', 'W', false, false, false, false, text).eat && !pressEats && !repeat && !release && keys['W'] == hsb::RawHeld::none,
+			"MF-1: a key held through the open keeps its auto-repeat and its release going to the game");
+	}
+	{
+		std::array<hsb::RawHeld, 256> keys{};
+		bool down[256] = {};
+		down['W'] = true;                                        // pressed before the window was watched at all
+		hsb::RawLedgerOpen(keys.data(), keys.size(), down);
+		const bool repeat = hsb::RawKeyEdge(false, keys['W'], keys['W'] == hsb::RawHeld::none);
+		Expect(!repeat && !hsb::RawKeyEdge(true, keys['W'], false), "MF-1: a key already down at the open is the game's, though no record of it was seen");
+	}
+	{
+		std::array<hsb::RawHeld, 256> keys{};
+		keys['Q'] = hsb::RawHeld::eaten;
+		keys['E'] = hsb::RawHeld::passed;
+		hsb::RawLedgerOpen(keys.data(), keys.size(), nullptr);
+		Expect(keys['Q'] == hsb::RawHeld::none && keys['E'] == hsb::RawHeld::passed, "the open forgets only keys Horizon ate");
+		hsb::RawKeySeen(true, keys['E']);
+		Expect(keys['E'] == hsb::RawHeld::none, "a release while Horizon handles no input clears the key");
+		keys['Q'] = hsb::RawHeld::eaten;
+		keys['E'] = hsb::RawHeld::passed;
+		hsb::RawLedgerFocusLost(keys.data(), keys.size());
+		Expect(keys['Q'] == hsb::RawHeld::none && keys['E'] == hsb::RawHeld::none && !hsb::RawKeyEdge(true, keys['Q'], false),
+			"S-3: focus loss clears the ledger and leaves no release waiting to be eaten");
+		Expect(hsb::RawKeyEdge(false, keys['Q'], true) && keys['Q'] == hsb::RawHeld::eaten, "a fresh press during the visit is still kept from the game");
+	}
+	const std::string wnd = CppBody(plugin, "LRESULT CALLBACK ProbeWnd(");
+	Expect(InOrder(wnd, {"const unsigned rawGen = g_rawResetGen.load();", "if (rawGen != g_rawSeenGen) {", "RawLedgerRefresh();",
+				   "if ((msg == WM_ACTIVATEAPP && wp == FALSE) || msg == WM_KILLFOCUS || (msg == WM_ACTIVATE && LOWORD(wp) == WA_INACTIVE)) {",
+				   "hsb::RawLedgerFocusLost(g_rawKeys.data(), g_rawKeys.size());", "} else if ((msg == WM_ACTIVATEAPP && wp != FALSE) || msg == WM_SETFOCUS) {", "RawLedgerRefresh();",
+				   "if (g_menuOpen.load() && g_movieGen.load() == kMovieGen) {", "} else if (msg == WM_INPUT) {", "RawKeyOutside(lp);"}) &&
+			!Has(wnd, "g_rawKeys.fill("),
+		"the window thread applies the open reset, clears on focus loss, and keeps the ledger before the handshake");
+	Expect(InOrder(CppBody(plugin, "void RawKeyOutside("), {"RID_HEADER", "if (head.dwType != RIM_TYPEKEYBOARD) return;", "RID_INPUT",
+				   "hsb::RawKeySeen((raw.data.keyboard.Flags & RI_KEY_BREAK) != 0, g_rawKeys[vk]);"}) &&
+			InOrder(CppBody(plugin, "void RawLedgerRefresh("), {"GetAsyncKeyState", "hsb::RawLedgerOpen(g_rawKeys.data(), g_rawKeys.size(), down);", "g_rawButtons = 0;"}) &&
+			!Has(CppBody(plugin, "void ResetInput("), "g_rawKeys") && !Has(CppBody(plugin, "void ResetInput("), "g_rawButtons"),
+		"S-2: only the window thread writes the raw ledgers; outside Horizon's input only keyboard records are read");
+
+	Expect(InOrder(FunctionBody(hub, "notePaletteLost"), {"if(!this.debugOn) { return; }", " recent=\" + (typing || since <= PALETTE_WATCH ? 1 : 0)"}),
+		"S-1: the palette line is written only with Probe=1");
+	const std::string scrim = FunctionBody(hub, "updateScrim");
+	Expect(InOrder(scrim, {"a = this.popLayer.globalToLocal(new Point(0,0));", "b = this.popLayer.globalToLocal(new Point(w,h));",
+				   "key = w + \"x\" + h + \"@\" + Math.round(a.x) + \",\" + Math.round(a.y) + \",\" + Math.round(b.x) + \",\" + Math.round(b.y);", "if(key == this.scrimKey) { return; }",
+				   "g.drawRect(a.x,a.y,b.x - a.x,b.y - a.y);"}),
+		"S-8: the cover sheet is redrawn over the mapped stage when the UI scale or stage size changes");
+	Expect(!Has(browser, "learnMaker") && !Has(browser, "makerByName") && !Has(FunctionBody(browser, "learn", "internal"), "makerOf(") &&
+			Has(FunctionBody(browser, "assignMakers"), "var maker:String = fromIndex.length > 0 ? fromIndex : this.tabMaker;"),
+		"S-5: a card logo does not teach a maker, and a shared name does not regroup the list");
+	Expect(Has(browser, "// Maker order: the plugin reply") &&
+			InOrder(FunctionBody(browser, "assignMakers"), {"fromIndex.length > 0 ? fromIndex : this.tabMaker", "maker = makerOf(clean);", "maker = \"Unsorted\";"}),
+		"S-4: the file or keyword reply, then a bracketed category, then the leading brand, and only then Unsorted");
+	Expect(InOrder(FunctionBody(browser, "gridTiles", "internal"), {"var ring:Object = this.liveRing;", "seen[name] == null", "ring.nexts[name]", "while(i < this.menuNames.length)"}) &&
+			!Has(FunctionBody(browser, "gridTiles", "internal"), "node.next") &&
+			!Has(FunctionBody(browser, "gridTiles", "internal"), "pickN") &&
+			!Has(FunctionBody(browser, "gridTiles", "internal"), "cat.game"),
+		"S-6: the active ring is drawn from its own links, and a click walks by that menu name");
+	Expect(InOrder(FunctionBody(browser, "countShown", "internal"), {"if(!HsbPillModel.onTab(param1,this.tabId)) { return -1; }", "var on:Array = this.hsb.pills.onFor(this.tabId);"}) &&
+			Has(FunctionBody(model, "onTab", "internal static"), "return tabs == null || tabs.indexOf(\"*\") >= 0 || tabs.indexOf(param2) >= 0;") &&
+			Has(FunctionBody(model, "forTab", "internal"), "if(onTab(p,param1)) { out.push(p); }") &&
+			Has(FunctionBody(editor, "paint", "internal"), "shownN < 0 ? \" \\u00B7 not used on this tab\""),
+		"S-7: the shown count follows the draft's tabs, and says when the pill is not used here");
+	Expect(Has(browser, "internal static const CAT_TEAL:uint = 0x4FD1BE;"), "the teal accent stays");
+
+	// v7g MF-2, Bot 3's stale.cpp: Esc passes in visit 1 (no field) and closes the builder; the
+	// subclass is gone before its release. At the next open nothing is down, and Esc pressed
+	// while typing in Find must be kept from the game.
+	{
+		std::array<hsb::RawHeld, 256> keys{};
+		bool down[256] = {};
+		const unsigned esc = 0x1B;
+		hsb::InputState idle;
+		const bool e1 = hsb::RawKeyEdge(false, keys[esc], hsb::KeyPress(esc, 0, false, false, false, false, idle).eat);
+		Expect(!e1 && keys[esc] == hsb::RawHeld::passed, "MF-2 setup: visit 1's Esc goes to the game");
+		hsb::RawLedgerOpen(keys.data(), keys.size(), down);
+		Expect(keys[esc] == hsb::RawHeld::none, "MF-2: the open forgets a key left passed by the last visit once it is up");
+		hsb::InputState typing;
+		typing.text = true;
+		const bool e2 = hsb::RawKeyEdge(false, keys[esc], keys[esc] == hsb::RawHeld::none && hsb::KeyPress(esc, 0, false, false, false, false, typing).eat);
+		Expect(e2 && hsb::RawKeyEdge(true, keys[esc], false), "MF-2: Esc while typing in the next visit is kept from the game, and so is its release");
+	}
+	{
+		// The same staleness through the focus path: lost focus, then back with nothing down.
+		std::array<hsb::RawHeld, 256> keys{};
+		bool down[256] = {};
+		keys['W'] = hsb::RawHeld::passed;
+		keys['Q'] = hsb::RawHeld::eaten;
+		hsb::RawLedgerFocusLost(keys.data(), keys.size());
+		down['E'] = true;
+		keys['T'] = hsb::RawHeld::passed;                         // a stale entry the focus loss did not see
+		hsb::RawLedgerOpen(keys.data(), keys.size(), down);
+		bool clean = true;
+		for (unsigned vk = 0; vk < 256; ++vk) clean = clean && keys[vk] == (vk == 'E' ? hsb::RawHeld::passed : hsb::RawHeld::none);
+		Expect(clean, "MF-2: a refresh with the down keys rebuilds every entry from them (open and focus regain)");
+		keys['Q'] = hsb::RawHeld::eaten;
+		keys['W'] = hsb::RawHeld::passed;
+		hsb::RawLedgerOpen(keys.data(), keys.size(), nullptr);
+		Expect(keys['Q'] == hsb::RawHeld::none && keys['W'] == hsb::RawHeld::passed && keys['E'] == hsb::RawHeld::passed,
+			"without the down keys (a press while closed) only eaten entries are forgotten");
+	}
+	{
+		// S-12: the refresh asks about every key a raw record can carry, 1 to 254.
+		bool asked[256] = {};
+		unsigned calls = 0;
+		bool down[256] = {};
+		hsb::RawPollDown(down, [&](unsigned vk) { if (vk < 256) asked[vk] = true; ++calls; return vk == 1 || vk == 0x1B || vk == 254; });
+		bool all = true;
+		for (unsigned vk = 1; vk <= 254; ++vk) all = all && asked[vk];
+		Expect(all && calls == 254 && !asked[0] && !asked[255] && down[1] && down[0x1B] && down[254] && !down['A'],
+			"S-12: the down-key poll covers vk 1 to 254 and copies each answer");
+		Expect(Has(CppBody(plugin, "void RawLedgerRefresh("), "hsb::RawPollDown(down, [](unsigned vk) { return (GetAsyncKeyState(static_cast<int>(vk)) & 0x8000) != 0; });"),
+			"the plugin's refresh uses that poll");
+	}
+	{
+		// S-11: the cover sheet's per-frame test reads plain numbers; corners only on a change.
+		const std::string sheet = FunctionBody(hub, "updateScrim");
+		Expect(InOrder(sheet, {"var live:Boolean = on && w > 0 && h > 0;",
+					   "if(live == this.scrimOn && (!live || (w == this.scrimW && h == this.scrimH && this.uiScale == this.scrimScale))) { return; }",
+					   "this.scrimScale = this.uiScale;", "a = this.popLayer.globalToLocal(new Point(0,0));"}),
+			"S-11: the cover sheet is recomputed only when it opens, the stage resizes or the UI scale changes");
+	}
+}
+
+static void CheckV7Categories(const fs::path& root)
+{
+	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
+	const std::string kit = ReadFile(root / "actionscript" / "HsbKit.as");
+	Expect(!browser.empty() && !kit.empty(), "v7 category sources read");
+	Expect(Has(browser, "internal static const TILE_H:Number = 30;") && Has(browser, "internal static const CAT_TEAL:uint = 0x4FD1BE;") &&
+			Has(browser, "internal static const GRID_TILE_H:Number = 48;") && Has(browser, "internal static const GRID_COLS:int = 4;") &&
+			Has(browser, "return this.upgrade ? 0 : k.u(TILE_H) + CAROUSEL_GAP + k.u(NAV_H) + NAV_GAP;"),
+		"slim 30 px carousel tiles, teal accent, 48 px overlay tiles four to a row");
+	const std::string tile = FunctionBody(browser, "catTile");
+	Expect(InOrder(tile, {"if(param6)", "k.fill(g,param1,param2,param3,param4,8,CAT_TEAL,TEAL_FILL_ALPHA);", "var tab:TextField = k.text(13,ink,param6,1);",
+				   "k.icon(g,this.catIcon(param5),gx,param2 + (param4 - iconS) / 2,iconS", "this.add(tab,gx + (empty ? 0 : iconS + 6),param2 + (param4 - tab.height) / 2);"}),
+		"a carousel tile puts the icon left of the label in one row; the current one is teal");
+	const std::string top = FunctionBody(browser, "paintStripTop");
+	Expect(InOrder(top, {"this.catTile(param2 + t * (tileW + TILE_GAP),y,tileW,tileH,String(names[t]),t == 1,live && t != 1,\"tab\",t - 1);",
+				   "this.hit(param2 - 4,y - 2,14 + qT.width + 8,navH + 4,\"tab\",-1);",
+				   "this.hit(tx - 4,y - 2,tT.width + 14 + 8,navH + 4,\"tab\",1);",
+				   "k.put(cl,this.catLabel());", "this.paintDots(",
+				   "k.button(this,param2,y + (k.u(32) - k.u(28)) / 2,\"All categories\",\"accentOutline\",\"grid\",null,k.u(28));",
+				   "k.hline(g,param2,lineY,param1 - param2 * 2,HsbKit.EDGE,1);"}) &&
+			!Has(top, "grid4"),
+		"carousel side tiles and the Q/T keys step categories; All categories is a labeled button; a line sits under Find");
+	Expect(Has(FunctionBody(browser, "catLabel", "internal"), "return \"Category \" + Math.min(at,this.catTotal) + \" of \" + this.catTotal;"),
+		"the label reads Category X of N once the ring was read");
+	const std::string grid = FunctionBody(browser, "paintGridTop");
+	Expect(InOrder(grid, {"k.put(title,\"ALL CATEGORIES\");", "k.button(this,param1 - param2 - allW,y + (headH - k.u(28)) / 2,\"Close\",\"accentOutline\",\"grid\",null,k.u(28));", "var tiles:Array = this.gridTiles();",
+				   "var tileW:Number = (param1 - param2 * 2 - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS;", "k.fill(g,tx,ty,tileW,tileH,8,CAT_TEAL,TEAL_FILL_ALPHA);",
+				   "var slot:Object = this.gridSlot(n);", "if(!empty) { this.hit(tx,ty,tileW,tileH,\"cat\",String(cat.name)); }"}) &&
+			!Has(grid, "k.text(") && !Has(grid, "this.findBox") && !Has(grid, "\"maker\""),
+		"the overlay reuses its tile labels; a tile opens its category by name");
+	Expect(Has(FunctionBody(browser, "gridTiles", "internal"), "while(i < this.menuNames.length)") &&
+			Has(FunctionBody(browser, "gridTiles", "internal"), "seen[name] == null") &&
+			!Has(FunctionBody(browser, "gridTiles", "internal"), "GRID_TILES_MAX") &&
+			!Has(FunctionBody(browser, "gridTiles", "internal"), "baseCategory(name)"),
+		"every menu category is a tile, including names from another ring; the overlay scrolls");
+	const std::string paint = FunctionBody(browser, "paint", "internal");
+	Expect(Has(paint, "if(!this.grid && this.readOnly) { this.paintSimpleList(w,LIST_PAD,y); }") && Has(paint, "else if(!this.grid) { this.paintList(w,LIST_PAD,y); }"),
+		"the overlay stands in for the parts list");
+	Expect(InOrder(paint, {"this.parkGrid();", "this.wipe();"}) && Has(FunctionBody(browser, "gridSlot"), "while(this.gridPool.length <= param1 && this.gridPool.length < 96)") &&
+			Has(FunctionBody(browser, "ensureGridChrome"), "if(this.gridHold != null) { return; }"),
+		"category tiles are created once and parked before the wipe, so a repaint does not allocate them again");
+	Expect(Has(FunctionBody(browser, "learnMenu"), "var ring:Object = this.ringFor(param1, nextName, prevName);") &&
+			Has(FunctionBody(browser, "learnMenu"), "node.liveNext = nextName;") &&
+			Has(FunctionBody(browser, "learnMenu"), "node.livePrev = prevName;") &&
+			!Has(FunctionBody(browser, "learnMenu"), "node.next") &&
+			Has(FunctionBody(browser, "ringFor"), "if(param2.length > 0 && knownNext.length > 0 && knownNext != param2) { i++; continue; }") &&
+			Has(FunctionBody(browser, "ringFor"), "if(ring.walked == true && ((param2.length > 0 && knownNext.length == 0) || (param3.length > 0 && knownPrev.length == 0))) { i++; continue; }") &&
+			Has(FunctionBody(browser, "ringFor"), "this.menuRings.push(fresh);") &&
+			Has(FunctionBody(browser, "ensureMenu"), "this.menuNames.push(param1);") &&
+			Has(FunctionBody(browser, "ensureMenu"), "if(node != null) { return node; }") &&
+			InOrder(FunctionBody(browser, "stepDiscovery"), {"if(this.tabName == String(this.discover.seen)) { return; }", "if(int(this.discover.steps) > 64)"}) &&
+			!Has(FunctionBody(browser, "stepDiscovery"), "this.cats = fixed"),
+		"a menu name is stored once, each neighbor pair is its own ring, and a repeated list does not take another step");
+	Expect(Has(FunctionBody(browser, "typeFromTab"), "if(key == \"ballistic\" || key == \"energy\" || key == \"electromagnetic\" || key == \"particle\" || key == \"missiles\" || key == \"missile\") { return \"Weapon\"; }") &&
+			Has(FunctionBody(browser, "typeFromTab"), "if(key == \"fuel tanks\" || key == \"fuel tank\") { return \"Fuel Tank\"; }") &&
+			Has(FunctionBody(browser, "typeFromTab"), "if(key == \"reactors\" || key == \"reactor\") { return \"Reactor\"; }") &&
+			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"energy\") { return \"Laser\"; }") &&
+			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"electromagnetic\") { return \"EM\"; }") &&
+			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"ballistic\") { return \"Ballistic\"; }") &&
+			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"particle\") { return \"Particle\"; }") &&
+			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"missiles\" || key == \"missile\") { return \"Missile\"; }") &&
+			Has(FunctionBody(browser, "assignMakers"), "if(sub.length == 0 && String(r.partType) == \"Weapon\") { sub = this.subtypeFromTab(); }"),
+		"Ballistic, Energy, Electromagnetic, Particle and Missiles are weapons, and Fuel Tanks (Booster) and Reactors (Supplemental) keep their base type");
+	Expect(InOrder(FunctionBody(browser, "pickName"), {"this.grid = false;", "this.jumpDir = 1;", "this.tabsMatch(prevName, param1)", "this.jumpDir = -1;", "this.changeCategory(this.jumpDir);", "this.afterFilter();"}) &&
+			InOrder(FunctionBody(browser, "stepPending"), {"this.tabsMatch(this.tabName, this.jumpTab)", "this.jumpTab = \"\";", "if(this.tabName == this.jumpSeen) { return; }", "this.jumpTries > 64 || (this.jumpTries > 0 && this.tabName == this.jumpFrom)", "this.changeCategory(this.jumpDir);"}) &&
+			Has(FunctionBody(browser, "scheduleFind"), "this.findWait = now == 0 ? 1 : now;") &&
+			Has(FunctionBody(browser, "refeed"), "if(this.findShown.length > 0) { return; }") &&
+			Has(FunctionBody(browser, "askCatalog"), "fn.call(code, \"catalog\", \"\");"),
+		"picking a tile closes the overlay and walks to that name; Find waits, then searches the catalog without feeding those rows to the game");
+	const std::string keys = FunctionBody(browser, "gridKey");
+	Expect(Has(keys, "if(param1 == \"left\" || param1 == \"tabprev\") { step = -1; }") && Has(keys, "else if(param1 == \"up\") { step = -GRID_COLS; }"),
+		"overlay focus moves with arrows and Q/T, up and down by a row");
+	Expect(Has(FunctionBody(kit, "icon", "internal"), "case \"grid4\":"), "the grid button has its own four-square icon");
+	Expect(Has(browser, "? \"Find \" + this.tabName.toLowerCase() : \"Find parts\""), "the search placeholder follows the category");
+}
+
+static void CheckV7Stats(const fs::path& root)
+{
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	Expect(!hub.empty(), "v7 stats source read");
+	Expect(Has(hub, "internal static const STAT_TITLE_SIZE:int = 14;") && Has(hub, "internal static const STAT_VALUE_SIZE:int = 24;") &&
+			Has(hub, "internal static const STAT_VALUE_MIN:int = 16;") && Has(hub, "internal static const STATS_HEIGHT:Number = 96;"),
+		"stats titles 14 px and values 24 px (never below 16) in the same 96 px bar");
+	const std::string stats = FunctionBody(hub, "paintStats");
+	Expect(InOrder(stats, {"var wl:TextField = this.statTitle(\"$WEAPON GROUPS\",\"WEAPON GROUPS\",cw);", "var vh:Number = this.statValueHeight();",
+				   "var top:Number = Math.round((h - (wl.height + 2 + vh)) / 2);", "b.add(wl,20 + (cw - wl.width) / 2,top);",
+				   "var lab:TextField = this.statTitle(String(defs[i][0]),String(defs[i][1]),cw);", "b.add(lab,x + (cw - lab.width) / 2,top);",
+				   "var val:TextField = this.statValue(", "var vx:Number = x + (cw - val.width - chipW) / 2;", "b.add(val,vx,valY + (vh - val.height) / 2);"}) &&
+			!Has(stats, "k.text(12,"),
+		"each title and value is centered in its column, as one block in the middle of the bar, with no 12 px text");
+	Expect(InOrder(FunctionBody(hub, "statValue"), {"var size:int = STAT_VALUE_SIZE;", "while(size > STAT_VALUE_MIN && t.width > param2)", "size -= 2;"}) &&
+			Has(FunctionBody(hub, "statTitle"), "this.kit.fit(t,param3 - 6);"),
+		"a value too wide for a narrow column steps down, and a long title ends in an ellipsis");
+	Expect(Has(FunctionBody(hub, "paintCard"), "k.button(b,pad,y,\"ASSIGN\",\"accentOutline\",\"assign\")"),
+		"the selected module's assign control is a Horizon button");
+}
+
+static void CheckIndex()
+{
+	Expect(hsb::MakerOf("SMS_Cockpit_Deimos_DS101_Phobos") == "Deimos", "a Deimos editor id names Deimos");
+	Expect(hsb::MakerOf("SMS_Hab_Nova_Science_2L") == "Nova Galactic", "a Nova token uses the card's Nova Galactic name");
+	Expect(hsb::MakerOf("SMS_Hab_NovaGalactic_A") == "Nova Galactic", "NovaGalactic is the same maker as Nova");
+	Expect(hsb::MakerOf("SMS_Hab_HopeTech_Control_2L2W") == "HopeTech", "HopeTech stays one word");
+	Expect(hsb::MakerOf("SMS_Engine_Stroud_A") == "Stroud-Eklund", "a Stroud token uses the Stroud-Eklund name");
+	Expect(hsb::MakerOf("ShipModuleManufacturerStroudEklund") == "Stroud-Eklund", "a logo frame names its maker");
+	Expect(hsb::MakerOf("DM_KYWD_ShipModuleManufacturerAntares") == "Antares", "a mod logo keyword drops DM_KYWD_ and ShipModuleManufacturer");
+	Expect(hsb::MakerOf("DM_KYWD_ShipModuleManufacturerLightScythe") == "Light Scythe", "a known maker keeps its display name after the prefixes");
+	Expect(hsb::SplitCapitals("LightScythe") == "Light Scythe" && hsb::SplitCapitals("Antares") == "Antares", "capitals are split by walking letters, not by a replacement code");
+	Expect(hsb::MakerOf("SBC_Category_ShipMod_Hab_Mfr_VTI") == "VTI", "an unknown _Mfr_ token is kept whole");
+	Expect(hsb::MakerOf("Category_ShipMod_Bay").empty() && hsb::MakerOf("SMS_Cargo_Bay_Large").empty(), "a category word is not a maker");
+	Expect(hsb::MakerFromEditors({ "SMS_Hab_Generic", "co_SMS_Cockpit_Deimos_DS101" }) == "Deimos", "the first editor id that names a maker wins");
+	Expect(hsb::CategoryLabel("Category_ShipMod_Bay") == "Bays", "Bay is Bays");
+	Expect(hsb::CategoryLabel("Category_ShipMod_FuelTank") == "Fuel Tanks", "FuelTank is Fuel Tanks");
+	Expect(hsb::CategoryLabel("Category_ShipMod_GravDrive") == "Grav Drives", "GravDrive is Grav Drives");
+	Expect(hsb::CategoryLabel("Category_ShipMod_Structure") == "Structural", "Structure is Structural");
+	Expect(hsb::CategoryLabel("Category_ShipMod_Weapon") == "Weapons", "Weapon is Weapons");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Hab_Mfr_Deimos") == "Habs [Deimos]", "an _Mfr_ category names the type and the maker");
+	Expect(hsb::CategoryLabel("Category_ShipMod_Hab_Deimos") == "Habs [Deimos]", "a trailing maker token is kept");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_FuelTank_Typ_Booster") == "Fuel Tanks (Booster)", "a fuel subtype keeps the menu name");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Reactor_Typ_Supplemental") == "Reactors (Supplemental)", "a reactor subtype keeps the menu name");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Weapon_Typ_Ballistic") == "Ballistic", "a ballistic weapon class is its own tab");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Weapon_Typ_Laser") == "Energy", "a laser weapon class is Energy");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Weapon_Typ_EM") == "Electromagnetic", "an EM weapon class is Electromagnetic");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Weapon_Typ_Particle") == "Particle", "a particle weapon class is Particle");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Weapon_Typ_Missile") == "Missiles", "a missile weapon class is Missiles");
+	Expect(hsb::CategoryLabel("Category_ShipMod_Gear") == "Landing Gear", "Gear is Landing Gear");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Hab_Typ_Shell") == "Habs (Shells)", "a hab shell subtype uses the menu plural");
+	Expect(hsb::CategoryLabel("SBC_Category_ShipMod_Thruster") == "Thrusters", "Thruster is Thrusters");
+	Expect(hsb::ShowOnGrid("Category_ShipMod_Bay") && hsb::ShowOnGrid("Category_ShipMod_Hab") && hsb::ShowOnGrid("SBC_Category_ShipMod_FuelTank_Typ_Booster"),
+		"a ship-module keyword, including a subtype, stays on the grid");
+	Expect(!hsb::ShowOnGrid("SBC_Category_ShipMod_Bay_Mfr_Antares") && !hsb::ShowOnGrid("SBC_Category_ShipMod_Hab_Mfr_Deimos"),
+		"a Base [Maker] keyword is not its own tile");
+	Expect(!hsb::ShowOnGrid("Category_ShipMod_NoPlayer") && !hsb::ShowOnGrid("Category_ShipMod_NonModular"),
+		"not-player and non-modular keywords are not tiles");
+	Expect(!hsb::ShowOnGrid("Category_StnMod_Hab") && !hsb::ShowOnGrid("Category_StnMod_Docker") && !hsb::ShowOnGrid("Category_StnMod_Pipe") &&
+			!hsb::ShowOnGrid("Category_StnMod_Sign") && !hsb::ShowOnGrid("Category_StnMod_Struct") && !hsb::ShowOnGrid("Category_StnMod_Truss") &&
+			!hsb::ShowOnGrid("Category_StnMod_Wall") && !hsb::ShowOnGrid("Category_StnMod_Outpost"),
+		"station and outpost keywords are not ship-builder tiles");
+	Expect(hsb::kIndexCatCap >= 512 && hsb::kRecipeListFormId == 0x002C2E94u, "the category cap holds a mod list and the recipe list has its published id");
+	hsb::IndexCategory cat;
+	cat.formId = 0x29C470;
+	cat.editorId = "Category_ShipMod_Bay";
+	cat.name = "Bays";
+	cat.count = 3;
+	hsb::IndexPart part;
+	part.formId = 4660;
+	part.maker = "Deimos";
+	part.categoryFormId = cat.formId;
+	const auto text = hsb::FormatIndex({ cat }, { part });
+	Expect(text.find("C\t0\t" + std::to_string(cat.formId) + "\tCategory_ShipMod_Bay\tBays\t3\n") != std::string::npos, "a category row is tab separated and decimal");
+	Expect(text.find("P\t4660\tDeimos\t" + std::to_string(cat.formId) + "\n") != std::string::npos, "a part row carries the form id and the maker");
+	Expect(hsb::SanitizeIndex("a\tb\nc").find('\t') == std::string::npos && hsb::SanitizeIndex("HopeTech") == "HopeTech", "index text keeps HopeTech and drops tabs");
+	Expect(std::string_view(hsb::kRecipeListEditorId) == "ShipModuleRecipeCategories" && std::string_view(hsb::kWorkbenchEditorId) == "WorkbenchShipBuildingKeyword",
+		"the index reads the vanilla list and the ship workbench keyword");
+}
+
+// The movie's ring and tile-click rules, run here without the game. A ring is the
+// neighbor pair PartEntries reports. A different next link is a new ring. A tile
+// click stops when the open tab is the chosen name, before another step.
+struct MenuRing
+{
+	bool walked = false;
+	std::map<std::string, std::string> nexts;
+	std::map<std::string, std::string> prevs;
+	bool has(const std::string& name) const { return nexts.find(name) != nexts.end() || prevs.find(name) != prevs.end(); }
+};
+
+struct MenuBook
+{
+	std::vector<std::string> order;
+	std::map<std::string, bool> known;
+	std::vector<MenuRing> rings;
+	int live = -1;
+
+	void remember(const std::string& name)
+	{
+		if (known.find(name) != known.end()) return;
+		known[name] = true;
+		order.push_back(name);
+	}
+
+	int ringFor(const std::string& name, const std::string& next, const std::string& prev)
+	{
+		for (int i = 0; i < static_cast<int>(rings.size()); ++i) {
+			MenuRing& ring = rings[static_cast<std::size_t>(i)];
+			if (ring.has(name)) {
+				const std::string knownNext = ring.nexts.find(name) != ring.nexts.end() ? ring.nexts[name] : "";
+				const std::string knownPrev = ring.prevs.find(name) != ring.prevs.end() ? ring.prevs[name] : "";
+				if (!next.empty() && !knownNext.empty() && knownNext != next) continue;
+				if (!prev.empty() && !knownPrev.empty() && knownPrev != prev) continue;
+				if (ring.walked && ((!next.empty() && knownNext.empty()) || (!prev.empty() && knownPrev.empty()))) continue;
+				return i;
+			}
+			const auto prevNext = ring.nexts.find(prev);
+			if (!prev.empty() && prevNext != ring.nexts.end() && prevNext->second == name) return i;
+			const auto nextPrev = ring.prevs.find(next);
+			if (!next.empty() && nextPrev != ring.prevs.end() && nextPrev->second == name) return i;
+		}
+		rings.push_back(MenuRing{});
+		return static_cast<int>(rings.size()) - 1;
+	}
+
+	void learn(const std::string& name, const std::string& next, const std::string& prev)
+	{
+		remember(name);
+		if (!next.empty()) remember(next);
+		if (!prev.empty()) remember(prev);
+		if (next.empty() && prev.empty()) return;
+		const int id = ringFor(name, next, prev);
+		MenuRing& ring = rings[static_cast<std::size_t>(id)];
+		if (!next.empty() && next != name) {
+			if (ring.nexts.find(name) == ring.nexts.end() || ring.nexts[name] == next) ring.nexts[name] = next;
+			if (ring.prevs.find(next) == ring.prevs.end()) ring.prevs[next] = name;
+		}
+		if (!prev.empty() && prev != name) {
+			if (ring.prevs.find(name) == ring.prevs.end() || ring.prevs[name] == prev) ring.prevs[name] = prev;
+			if (ring.nexts.find(prev) == ring.nexts.end()) ring.nexts[prev] = name;
+		}
+		live = id;
+	}
+
+	std::vector<std::string> tiles(const std::string& start) const
+	{
+		std::vector<std::string> out;
+		std::set<std::string> seen;
+		if (live >= 0) {
+			std::string name = start;
+			int guard = 0;
+			const MenuRing& ring = rings[static_cast<std::size_t>(live)];
+			while (!name.empty() && seen.find(name) == seen.end() && guard < 64) {
+				seen.insert(name);
+				out.push_back(name);
+				const auto nxt = ring.nexts.find(name);
+				name = nxt == ring.nexts.end() ? "" : nxt->second;
+				++guard;
+			}
+		}
+		for (const std::string& extra : order) {
+			if (seen.find(extra) != seen.end()) continue;
+			seen.insert(extra);
+			out.push_back(extra);
+		}
+		return out;
+	}
+};
+
+struct TileJump
+{
+	std::string target;
+	std::string from;
+	std::string seen;
+	std::string here;
+	int dir = 1;
+	int tries = 0;
+	int sent = 0;
+	bool going = false;
+
+	void pick(const std::string& current, const std::string& livePrev, const std::string& want)
+	{
+		target = want;
+		from = current;
+		here = current;
+		dir = 1;
+		tries = 0;
+		sent = 0;
+		going = false;
+		if (current == want) return;
+		if (!livePrev.empty() && livePrev == want) dir = -1;
+		seen = current;
+		going = true;
+		sent = 1;
+	}
+
+	// One part list. A matching name stops before another step. A repeated list
+	// does not step. A lap that returns to the start, or 64 steps, stops.
+	bool arrive(const std::string& tab)
+	{
+		if (!going) return false;
+		here = tab;
+		if (tab == target) {
+			going = false;
+			return false;
+		}
+		if (tab == seen) return false;
+		if (tries > 64 || (tries > 0 && tab == from)) {
+			going = false;
+			return false;
+		}
+		seen = tab;
+		++tries;
+		++sent;
+		return true;
+	}
+};
+
+static void CheckMenuNodes()
+{
+	{
+		TileJump jump;
+		jump.pick("Structural", "Shields", "Missiles");
+		Expect(jump.dir == 1 && jump.sent == 1, "a middle tile steps forward from the open tab");
+		Expect(jump.arrive("Weapons"), "the walk leaves the start toward the middle tile");
+		Expect(!jump.arrive("Missiles") && jump.here == "Missiles" && !jump.going && jump.sent == 2,
+			"a middle tile stops when the open tab matches, before another step");
+	}
+	{
+		TileJump jump;
+		jump.pick("Habs (Misc)", "Grav Drives", "Grav Drives");
+		Expect(jump.dir == -1 && jump.sent == 1, "the first tile's previous neighbor is one step backward");
+		Expect(!jump.arrive("Grav Drives") && jump.here == "Grav Drives" && !jump.going,
+			"the wrapped neighbor of the first tile stops on arrival");
+	}
+	{
+		TileJump jump;
+		jump.pick("Grav Drives", "Gear", "Habs (Misc)");
+		Expect(jump.dir == 1 && jump.sent == 1, "the last tile's next neighbor is one step forward");
+		Expect(!jump.arrive("Habs (Misc)") && jump.here == "Habs (Misc)" && !jump.going,
+			"the wrapped neighbor of the last tile stops on arrival");
+	}
+	{
+		TileJump jump;
+		jump.pick("Weapons", "Structural", "Nowhere");
+		Expect(jump.arrive("Fuel Tanks (Booster)"), "the first step of a miss leaves the start");
+		Expect(!jump.arrive("Fuel Tanks (Booster)") && jump.sent == 2, "a repeated part list does not send another step");
+		Expect(jump.arrive("Reactors (Supplemental)"), "the next real tab still steps");
+		bool walked = true;
+		for (int i = 0; i < 80 && jump.going; ++i) walked = jump.arrive("tab" + std::to_string(i));
+		Expect(!jump.going && !walked && jump.sent <= 66, "a walk that never matches stops, and does not run without a bound");
+	}
+	{
+		MenuBook book;
+		const char* filtered[][3] = {
+			{"Weapons", "Fuel Tanks (Booster)", "Structural"},
+			{"Fuel Tanks (Booster)", "Structural", "Weapons"},
+			{"Structural", "Weapons", "Fuel Tanks (Booster)"},
+		};
+		for (const auto& row : filtered) book.learn(row[0], row[1], row[2]);
+		Expect(book.rings.size() == 1, "one neighbor pair is one ring");
+		book.rings[0].walked = true;
+		const char* full[][3] = {
+			{"Weapons", "Cockpits (Supplemental)", "Structural"},
+			{"Cockpits (Supplemental)", "Habs (Misc)", "Weapons"},
+			{"Habs (Misc)", "Structural", "Cockpits (Supplemental)"},
+			{"Structural", "Weapons", "Habs (Misc)"},
+		};
+		for (const auto& row : full) book.learn(row[0], row[1], row[2]);
+		Expect(book.rings.size() == 2 && book.live == 1 && !book.rings[1].walked, "a new neighbor on a shared tab is an unwalked ring");
+		Expect(book.rings[0].nexts["Weapons"] == "Fuel Tanks (Booster)" && book.rings[1].nexts["Weapons"] == "Cockpits (Supplemental)",
+			"the filtered next link stays when the full ring is learned");
+		const std::vector<std::string> fullTiles = book.tiles("Weapons");
+		Expect(fullTiles.size() >= 4 && fullTiles[0] == "Weapons" && fullTiles[1] == "Cockpits (Supplemental)" && fullTiles[2] == "Habs (Misc)",
+			"the grid follows the active ring, not the other ring's next link");
+		Expect(std::find(fullTiles.begin(), fullTiles.end(), "Fuel Tanks (Booster)") != fullTiles.end(),
+			"a name learned on the filtered ring stays on the grid");
+		book.learn("Weapons", "Fuel Tanks (Booster)", "Structural");
+		Expect(book.live == 0 && book.rings[0].walked, "returning to the filtered neighbor uses the ring that was already walked");
+		const std::vector<std::string> shortTiles = book.tiles("Weapons");
+		Expect(shortTiles.size() >= 3 && shortTiles[0] == "Weapons" && shortTiles[1] == "Fuel Tanks (Booster)" && shortTiles[2] == "Structural",
+			"the grid follows the filtered ring again");
+		Expect(std::find(shortTiles.begin(), shortTiles.end(), "Habs (Misc)") != shortTiles.end(),
+			"a name learned on the full ring stays when the filter comes back");
+	}
+}
+
+// Settings 2.0 navigation, Cancel, OK and search. The movie walks the same order: sidebar
+// entries of the open tab, then that page's rows, then Cancel, then OK. OK queues only keys
+// that differ. Enter on Cancel closes through the same revert path as the Cancel button.
+// A changed AccentHex is queued even when empty, which removes the key. Cancel restores the
+// open snapshot and queues nothing. Search is an in-memory scan of the row names and
+// descriptions, and a slash is a character in that query.
+static void CheckSettingsNav(const fs::path& root)
+{
+	struct Row {
+		int tab;
+		int page;
+		const char* name;
+		const char* desc;
+	};
+	const Row rows[] = {
+		{0, 0, "POWER", "The power pips card starts open."},
+		{0, 0, "SELECTED MODULE", "The card for the part under the cursor starts open."},
+		{0, 0, "CREDITS", "The credits card starts open."},
+		{0, 0, "BROWSER", "The parts browser starts open."},
+		{0, 0, "STATS", "The stats bar starts open."},
+		{0, 0, "HINTS", "The hints card starts open."},
+		{0, 1, "OPEN FLIGHT CHECK ON ERRORS", "Shown off. There is no game signal for this yet."},
+		{0, 2, "SCREEN MARGIN", "Space between the panels and the screen edge."},
+		{0, 2, "UI SCALE", "Size of every builder panel. Default 1.0."},
+		{0, 2, "REMEMBER MY LAYOUT", "Keeps panel positions for the next visit."},
+		{1, 0, "ACCENT", "Buttons, the open tab, and highlights."},
+		{1, 0, "FOLLOW HORIZON HUD ACCENT", "Uses the main mod's accent when that menu is loaded."},
+		{1, 0, "CUSTOM HEX", "Six digits. Enter applies it."},
+		{1, 1, "CARD OPACITY", "How solid the builder cards are. Default 1."},
+		{2, 0, "DENSITY", "Compact or Detailed rows in the parts list."},
+		{2, 0, "GROUP BY", "Type, then maker. Also Maker, Type, or Off."},
+		{2, 0, "ASSIGN PARTS ON THIS TAB", "Name the maker for parts on the open tab."},
+		{2, 1, "PER-TAB SETS ARE EDITED IN THE BUILDER.", "The open category's columns are listed in the builder."},
+		{3, 0, "HIDE ALL", "Folds every panel to its tab."},
+		{3, 0, "FIND", "Opens Find in the parts browser."},
+		{3, 1, "WARN IF ANOTHER SHIP BUILDER MOD IS FOUND", "A notice when another builder mod is also loaded."},
+		{3, 2, "HORIZON SHIP BUILDER", "Version 0.2.0.0"},
+		{3, 2, "MAKERS: PART CARDS, THEN PART NAMES", "Sizes: part names. Core: not found"},
+		{3, 2, "RESET ALL SETTINGS", "Accent, layout, panels, keys and column sets go back to the defaults."},
+	};
+	const int rowN = int(sizeof(rows) / sizeof(rows[0]));
+	auto pagesOn = [](int tab) {
+		const int n[] = {3, 2, 2, 3};
+		return n[tab];
+	};
+	auto rowsOn = [&](int tab, int page) {
+		int n = 0;
+		for (const Row& row : rows)
+			if (row.tab == tab && row.page == page) ++n;
+		return n;
+	};
+	enum Kind { Side, RowKind, Cancel, Ok };
+	struct Slot {
+		Kind k;
+		int i;
+	};
+	struct Nav {
+		int tab = 0;
+		int page = 0;
+		Kind kind = RowKind;
+		int at = 0;
+		int margin = 34;
+		double opacity = 1;
+		std::string group = "both";
+		bool power = true;
+		bool remember = true;
+		int snapMargin = 34;
+		double snapOpacity = 1;
+		std::string snapGroup = "both";
+		bool snapPower = true;
+		bool snapRemember = true;
+		bool saved = false;
+		bool closed = false;
+		std::vector<std::string> keys;
+	};
+	auto slotsOf = [&](const Nav& nav) {
+		std::vector<Slot> out;
+		const int sides = pagesOn(nav.tab);
+		for (int i = 0; i < sides; ++i) out.push_back({Side, i});
+		const int n = rowsOn(nav.tab, nav.page);
+		for (int i = 0; i < n; ++i) out.push_back({RowKind, i});
+		out.push_back({Cancel, 0});
+		out.push_back({Ok, 0});
+		return out;
+	};
+	auto indexOf = [](const std::vector<Slot>& slots, const Nav& nav) {
+		for (int i = 0; i < int(slots.size()); ++i)
+			if (slots[i].k == nav.kind && slots[i].i == nav.at) return i;
+		return 0;
+	};
+	auto move = [&](Nav& nav, int dir) {
+		const std::vector<Slot> slots = slotsOf(nav);
+		int at = indexOf(slots, nav);
+		at = (at + dir + int(slots.size())) % int(slots.size());
+		nav.kind = slots[at].k;
+		nav.at = slots[at].i;
+		if (nav.kind == Side) nav.page = nav.at;
+	};
+	auto showTab = [&](Nav& nav, int next) {
+		next = ((next % 4) + 4) % 4;
+		if (next == nav.tab) return;
+		nav.tab = next;
+		nav.page = 0;
+		nav.kind = RowKind;
+		nav.at = 0;
+	};
+	auto cycle = [](std::string mode, int dir) {
+		const char* order[] = {"off", "maker", "type", "both"};
+		int at = 0;
+		for (int i = 0; i < 4; ++i)
+			if (mode == order[i]) at = i;
+		int n = at + dir;
+		while (n < 0) n += 4;
+		while (n >= 4) n -= 4;
+		return std::string(order[n]);
+	};
+	auto commit = [](Nav& nav) {
+		nav.keys.clear();
+		if (nav.margin != nav.snapMargin) nav.keys.push_back("Layout.ScreenMargin");
+		if (nav.opacity != nav.snapOpacity) nav.keys.push_back("Style.CardOpacity");
+		if (nav.group != nav.snapGroup) nav.keys.push_back("Layout.GroupByMaker");
+		if (nav.power != nav.snapPower) nav.keys.push_back("Panels.Power");
+		if (nav.remember != nav.snapRemember) nav.keys.push_back("Layout.RememberLayout");
+		nav.saved = true;
+		nav.snapMargin = nav.margin;
+		nav.snapOpacity = nav.opacity;
+		nav.snapGroup = nav.group;
+		nav.snapPower = nav.power;
+		nav.snapRemember = nav.remember;
+	};
+	auto cancel = [](Nav& nav) {
+		nav.margin = nav.snapMargin;
+		nav.opacity = nav.snapOpacity;
+		nav.group = nav.snapGroup;
+		nav.power = nav.snapPower;
+		nav.remember = nav.snapRemember;
+		nav.saved = false;
+		nav.keys.clear();
+	};
+	auto lower = [](std::string s) {
+		for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
+		return s;
+	};
+	auto search = [&](const std::string& query) {
+		const std::string q = lower(query);
+		if (q.empty()) return -1;
+		for (int i = 0; i < rowN; ++i) {
+			if (lower(rows[i].name).find(q) != std::string::npos || lower(rows[i].desc).find(q) != std::string::npos) return i;
+		}
+		return -1;
+	};
+
+	Nav nav;
+	move(nav, 1);
+	Expect(nav.kind == RowKind && nav.at == 1 && nav.page == 0, "down moves from the first row to the next row");
+	for (int i = 0; i < 5; ++i) move(nav, 1);
+	Expect(nav.kind == Cancel, "down past the last row lands on Cancel");
+	move(nav, 1);
+	Expect(nav.kind == Ok, "down from Cancel lands on OK");
+	move(nav, 1);
+	Expect(nav.kind == Side && nav.at == 0 && nav.page == 0, "down from OK wraps to the first sidebar entry");
+	move(nav, -1);
+	Expect(nav.kind == Ok, "up from the first sidebar entry wraps to OK");
+
+	auto changeSide = [&](Nav& who, int dir) {
+		if (who.kind != Side) return;
+		const int n = pagesOn(who.tab);
+		who.at = (who.at + dir + n) % n;
+		who.page = who.at;
+	};
+	Nav side;
+	move(side, -1);
+	Expect(side.kind == Side && side.at == 2 && side.page == 2, "up from the first row enters the last sidebar entry and opens that page");
+	move(side, 1);
+	Expect(side.kind == RowKind && side.at == 0 && side.page == 2, "down from a sidebar entry enters that page's first row");
+	side.kind = Side;
+	side.at = 0;
+	side.page = 0;
+	changeSide(side, 1);
+	Expect(side.page == 1 && side.at == 1, "right on the sidebar opens the next page");
+	changeSide(side, -1);
+	Expect(side.page == 0 && side.at == 0, "left on the sidebar opens the previous page");
+	changeSide(side, -1);
+	Expect(side.page == 2, "the sidebar wraps from the first page to the last");
+	Expect(pagesOn(0) == 3 && pagesOn(1) == 2 && pagesOn(2) == 2 && pagesOn(3) == 3, "each tab keeps its own pages");
+
+	Nav tabs;
+	showTab(tabs, 1);
+	Expect(tabs.tab == 1 && tabs.page == 0 && tabs.kind == RowKind && tabs.at == 0, "the next tab opens its first row");
+	showTab(tabs, tabs.tab);
+	Expect(tabs.tab == 1, "the same tab does not reset the page");
+	showTab(tabs, 6);
+	Expect(tabs.tab == 2, "a tab index wraps");
+	showTab(tabs, -1);
+	Expect(tabs.tab == 3, "a negative tab index wraps to the last tab");
+
+	Nav edit;
+	edit.page = 2;
+	edit.kind = RowKind;
+	edit.at = 0;
+	edit.margin = 34 + 2;
+	Expect(edit.margin == 36, "right on screen margin steps by 2");
+	edit.margin = 0;
+	edit.margin = std::max(0, edit.margin - 2);
+	Expect(edit.margin == 0, "screen margin stops at 0");
+	edit.margin = 120;
+	edit.margin = std::min(120, edit.margin + 2);
+	Expect(edit.margin == 120, "screen margin stops at 120");
+	Expect(cycle("both", 1) == "off" && cycle("both", -1) == "type" && cycle("off", -1) == "both",
+		"group by cycles Off, Maker, Type, Type then maker");
+	edit.group = cycle(edit.group, 1);
+	edit.opacity = 0.95;
+	edit.power = false;
+	cancel(edit);
+	Expect(!edit.saved && edit.keys.empty() && edit.margin == 34 && edit.opacity == 1 && edit.group == "both" && edit.power,
+		"Cancel puts back the open snapshot and queues no setting");
+	edit.margin = 36;
+	edit.opacity = 0.95;
+	commit(edit);
+	Expect(edit.saved && edit.keys.size() == 2 && edit.keys[0] == "Layout.ScreenMargin" && edit.keys[1] == "Style.CardOpacity",
+		"OK queues only the settings that changed");
+	edit.power = false;
+	commit(edit);
+	Expect(edit.keys.size() == 1 && edit.keys[0] == "Panels.Power", "a second OK queues only the new difference");
+	Nav same;
+	commit(same);
+	Expect(same.saved && same.keys.empty(), "OK with no difference queues nothing, so the ini file is not rewritten");
+
+	Expect(search("power") == 0 && rows[search("POWER")].name == std::string("POWER"), "search finds POWER and ignores case");
+	Expect(search("") == -1 && search("zzzz") == -1, "an empty or unknown search finds nothing");
+	Expect(search("hex") >= 0 && rows[search("hex")].name == std::string("CUSTOM HEX"), "search matches a description or a name");
+	Expect(search("flight") >= 0 && rows[search("flight")].tab == 0 && rows[search("flight")].page == 1, "search can land on another page");
+	Expect(search("maker") >= 0 && rows[search("maker")].name == std::string("GROUP BY"), "the first matching row wins");
+
+	auto accept = [&](Nav& who) {
+		if (who.kind == Cancel) {
+			cancel(who);
+			who.closed = true;
+			return;
+		}
+		if (who.kind == Ok) {
+			commit(who);
+			who.closed = true;
+		}
+	};
+	Nav cancelFocus;
+	for (int i = 0; i < 20 && cancelFocus.kind != Cancel; ++i) move(cancelFocus, 1);
+	cancelFocus.margin = 40;
+	cancelFocus.opacity = 0.8;
+	accept(cancelFocus);
+	Expect(cancelFocus.kind == Cancel && cancelFocus.closed && !cancelFocus.saved && cancelFocus.keys.empty() &&
+			cancelFocus.margin == 34 && cancelFocus.opacity == 1,
+		"Enter on Cancel closes with revert and queues nothing");
+
+	struct Accent {
+		int accent = 13;
+		std::string hex = "A1B2C3";
+		bool follow = false;
+		int snapAccent = 13;
+		std::string snapHex = "A1B2C3";
+		bool snapFollow = false;
+		std::vector<std::string> lines;
+	};
+	auto commitAccent = [](Accent& a) {
+		a.lines.clear();
+		if (a.hex != a.snapHex) a.lines.push_back("Style.AccentHex=" + a.hex);
+		if (a.follow != a.snapFollow || a.accent != a.snapAccent)
+			a.lines.push_back(std::string("Style.AccentColor=") + (a.follow ? "-1" : std::to_string(a.accent)));
+	};
+	Accent resetHex;
+	resetHex.accent = 9;
+	resetHex.hex = "";
+	commitAccent(resetHex);
+	Expect(resetHex.lines.size() == 2 && resetHex.lines[0] == "Style.AccentHex=" && resetHex.lines[1] == "Style.AccentColor=9",
+		"Reset then OK writes the empty hex and the default accent");
+	Accent hexOnly;
+	hexOnly.hex = "00FF00";
+	commitAccent(hexOnly);
+	Expect(hexOnly.lines.size() == 1 && hexOnly.lines[0] == "Style.AccentHex=00FF00", "a new custom hex is written without rewriting the accent");
+	Accent sameHex;
+	commitAccent(sameHex);
+	Expect(sameHex.lines.empty(), "an unchanged hex queues nothing");
+	hsb::Setting cleared;
+	Expect(hsb::CheckSetting("Style", "AccentHex", "", cleared) && cleared.isDefault && cleared.value.empty(), "an empty AccentHex is the default");
+	Expect(hsb::MergeSettings("[Style]\nAccentColor=13\nAccentHex=A1B2C3\n", {cleared}) == "[Style]\nAccentColor=13\n",
+		"an empty AccentHex removes the key");
+
+	auto typeFind = [](std::string& text, int ch) {
+		if (ch < 32 || ch > 126 || text.size() >= 24) return false;
+		text.push_back(static_cast<char>(ch));
+		return true;
+	};
+	std::string query;
+	Expect(typeFind(query, '/') && query == "/", "a slash typed while search is open stays in the query");
+	for (int i = 0; i < 23; ++i) Expect(typeFind(query, '/'), "search keeps accepting slash up to the length cap");
+	Expect(query.size() == 24 && query.find_first_not_of('/') == std::string::npos && !typeFind(query, 'a'),
+		"search stops at 24 characters, slash included");
+
+	const std::string settings = ReadFile(root / "actionscript" / "HsbSettings.as");
+	const std::string input = ReadFile(root / "src" / "hsb_input.h");
+	Expect(!settings.empty() && !input.empty(), "settings navigation sources read");
+	for (const Row& row : rows) Expect(Has(settings, std::string("\"") + row.name + "\""), std::string("settings still has ") + row.name);
+	Expect(InOrder(FunctionBody(settings, "slots"), {"out.push({k:\"side\",i:n});", "out.push({k:\"row\",i:i});", "out.push({k:\"cancel\",i:0});", "out.push({k:\"ok\",i:0});"}),
+		"up and down walk the sidebar, then the rows, then Cancel, then OK");
+	Expect(Has(FunctionBody(settings, "cycleGroup"), "var order:Array = [\"off\",\"maker\",\"type\",\"both\"];") &&
+			Has(FunctionBody(settings, "fillHits"), "if(q.length == 0) { return; }") &&
+			Has(FunctionBody(settings, "fillHits"), "name.indexOf(q)") && Has(FunctionBody(settings, "fillHits"), "desc.indexOf(q)"),
+		"group order and search match the navigation model, and search reads no file");
+	const std::string commitBody = FunctionBody(settings, "commit");
+	const std::string keyBody = FunctionBody(settings, "onKey", "override internal");
+	const std::string charBody = FunctionBody(settings, "onChar", "override internal");
+	Expect(Has(commitBody, "h.setSetting(") && Has(commitBody, "h.saveSettings();") &&
+			Has(commitBody, "if(String(b.hex) != h.accentHex) { h.setSetting(\"Style\",\"AccentHex\",h.accentHex); }") &&
+			!Has(commitBody, "h.accent == 13") &&
+			!Has(FunctionBody(settings, "revert"), "setSetting") && !Has(FunctionBody(settings, "revert"), "saveSettings") &&
+			!Has(FunctionBody(settings, "resetAll"), "saveSettings") && !Has(FunctionBody(settings, "resetAll"), "setSetting") &&
+			InOrder(FunctionBody(settings, "onClose", "override internal"), {"if(param1) { this.commit(); }", "else { this.revert(); }"}),
+		"OK writes a changed hex, including empty, Cancel restores without a SET line, and Reset waits for OK");
+	Expect(Has(keyBody, "if(this.selKind == \"cancel\") { this.hsb.closePop(this,false); return true; }") &&
+			Has(keyBody, "if(this.selKind == \"ok\") { this.hsb.closePop(this,true); return true; }"),
+		"Enter, A and X on Cancel close with revert, the same path as the Cancel button");
+	Expect(Has(charBody, "this.findText += String.fromCharCode(param1);") && !Has(charBody, "param1 == 47"),
+		"search keeps a typed slash in the query");
+	Expect(!Has(settings, "addEventListener") && !Has(settings, "ENTER_FRAME") && !Has(FunctionBody(settings, "commit"), "Flight"),
+		"the settings window does no per-frame work and does not write the flight-check row");
+	hsb::InputState cap;
+	cap.capture = true;
+	hsb::KeyCall slash = hsb::KeyPress(0xBF, '/', false, false, false, false, cap);
+	Expect(slash.eat && std::string(slash.token) == "find", "slash opens settings search while a popup is open");
+	cap.text = true;
+	hsb::KeyCall typed = hsb::KeyPress(0xBF, '/', false, false, false, false, cap);
+	Expect(typed.eat && std::string(typed.token) != "find", "slash in a text field stays a character");
+	Expect(Has(input, "call.token = \"find\";"), "the slash rule lives in the shared key path");
+}
+
+int main()
+{
+	CheckGuard();
+	CheckIndex();
+	CheckFace();
+	CheckNumbers();
+	CheckInput();
+	CheckSettings();
+	CheckFiles();
+	CheckProfile();
+	Expect(hsb::kAccentGold == 0xE8C547, "default accent is gold");
+	Expect(hsb::ResolveAccent(-1, "", false, 3, "") == hsb::kAccentDefault && hsb::ResolveAccent(-1, "", true, 3, "") == 3,
+		"follow uses the HUD accent only when the HUD ini is found");
+	Expect(hsb::ResolveAccent(13, "E8C547", false, 3, "") == 13 && hsb::ResolveAccent(13, "zz", false, 3, "") == hsb::kAccentDefault, "a bad custom hex falls back to gold");
+
+	fs::path repo = fs::path(__FILE__).parent_path().parent_path().parent_path();
+#ifdef HSB_REPO_ROOT
+	if (std::string(HSB_REPO_ROOT).size() > 0) repo = fs::path(HSB_REPO_ROOT);
+#endif
+	const fs::path root = repo / "shipbuilder";
+	ScanTree(root);
+	CheckMovie(root);
+	CheckPlugin(root);
+	CheckDocs(repo, root);
+	CheckV6Keys(root);
+	CheckV6Names(root);
+	CheckV6Colors(root);
+	CheckV6Pins(root);
+	CheckV6f(root);
+	CheckV7Input(root);
+	CheckV7Pills(root);
+	CheckMakerList(root);
+	CheckV7Makers(root);
+	CheckV7Stats(root);
+	CheckV7Categories(root);
+	CheckV7f(root);
+	CheckMenuNodes();
+	CheckSettingsNav(root);
+
+	if (g_fails) {
+		std::cerr << g_fails << " failed\n";
+		return 1;
+	}
+	std::cout << "probe_logic_test passed\n";
+	return 0;
+}

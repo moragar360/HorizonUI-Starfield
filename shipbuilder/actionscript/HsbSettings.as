@@ -1,0 +1,1488 @@
+package
+{
+   import flash.display.Graphics;
+   import flash.text.TextField;
+
+   // Purpose: Ship Builder settings in the Horizon Settings 2.0 shell. Top bar, tabs, a left
+   //    section list, the open section's rows, a live preview, setting details, and a keyboard
+   //    footer. The metrics match the HUD window (header 52, tabs 38, sidebar 248, preview 196,
+   //    footer 46). This movie cannot call the HUD's drawer, so the shell is drawn with HsbKit,
+   //    whose outline is the same ring the HUD uses.
+   // Inputs: the builder's current settings; pointer, wheel, keys, and typed characters.
+   // Outputs: edits show at once. The ini is written only when OK is pressed (SET lines, then
+   //    SET END). Cancel puts back the values from when the window opened and writes nothing.
+   // Dependencies: HorizonShipBuilder (fields, setSetting, saveSettings, restyle, place),
+   //    HsbKit, HsbDialog, HsbBulk. No per-frame work. The page list is built once.
+   // Author: Moragar. Last modified: 2026-12-05.
+   public class HsbSettings extends HsbBox
+   {
+      private static const PANEL_ROWS:Array = [["Power","Power"],["Module","Selected module"],["Credits","Credits"],["Browser","Browser"],["Stats","Stats"],["Hints","Hints"]];
+      private static const OPACITY_MIN:Number = 0.4;
+      private static const MARGIN_MAX:int = 120;
+      private static const MARGIN_STEP:int = 2;
+      private static const SCALE_MIN:Number = 0.8;
+      private static const SCALE_MAX:Number = 1.3;
+      private static const STEP:Number = 0.05;
+      internal static const TABS:Array = ["PANELS","APPEARANCE","PARTS","SYSTEM"];
+      private static const BINDABLE:String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/\\.,-=[]'`";
+      private static var PAGES:Array;
+      private static var ROWS:Array;
+
+      private var hsb:HorizonShipBuilder;
+      private var before:Object;
+      private var saveNote:String = "";
+      private var editing:String = "";
+      private var editText:String = "";
+      private var hoverRow:String = "";
+      private var scroll:Number = 0;
+      private var fullH:Number = 0;
+      private var trackX:Number = 0;
+      private var trackW:Number = 0;
+      private var dragging:Boolean = false;
+      private var tab:int = 0;
+      private var page:int = 0;
+      private var selKind:String = "row";
+      private var selAt:int = 0;
+      private var findOn:Boolean = false;
+      private var findText:String = "";
+      private var findHi:int = 0;
+      private var findHits:Array;
+      private var rowYs:Array;
+      private var resetPending:Boolean = false;
+      private var winW:Number = 1260;
+      private var winH:Number = 726;
+
+      public function HsbSettings(param1:HsbKit, param2:HorizonShipBuilder)
+      {
+         super(param1,"HsbSettings");
+         this.hsb = param2;
+         this.findHits = [];
+         this.rowYs = [];
+         HsbSettings.catalog();
+         this.before = this.snapshot();
+         this.paint();
+      }
+
+      // Built once for the session. Search and the sidebar read this; paint does not rebuild it.
+      private static function catalog():void
+      {
+         if(PAGES != null) { return; }
+         PAGES = [
+            {tab:0,g:"BUILDER",id:"panels",l:"PANELS",s:"Power \u00B7 Selected module \u00B7 Credits \u00B7 Browser \u00B7 Stats \u00B7 Hints",pv:"power"},
+            {tab:0,g:"BUILDER",id:"checks",l:"CHECKS",s:"Open Flight Check on errors",pv:"power"},
+            {tab:0,g:"LAYOUT",id:"place",l:"PLACE",s:"Screen margin \u00B7 UI scale \u00B7 Remember my layout \u00B7 Arrange panels",pv:"place"},
+            {tab:1,g:"LOOK",id:"accent",l:"ACCENT",s:"Accent \u00B7 Follow Horizon HUD accent \u00B7 Custom hex",pv:"accent"},
+            {tab:1,g:"LOOK",id:"cards",l:"CARDS",s:"Card opacity",pv:"accent"},
+            {tab:2,g:"BROWSER",id:"list",l:"LIST",s:"Density \u00B7 Group by \u00B7 Assign parts on this tab",pv:"list"},
+            {tab:2,g:"BROWSER",id:"columns",l:"COLUMNS",s:"Per-tab sets are edited in the builder.",pv:"list"},
+            {tab:3,g:"GENERAL",id:"keys",l:"KEYS",s:"Hide all \u00B7 Find",pv:"keys"},
+            {tab:3,g:"GENERAL",id:"notices",l:"NOTICES",s:"Warn if another ship builder mod is found",pv:"keys"},
+            {tab:3,g:"GENERAL",id:"about",l:"ABOUT",s:"Horizon Ship Builder \u00B7 0.2.0.0 \u00B7 Makers: part cards, then part names \u00B7 Sizes: part names \u00B7 Core: not found",pv:"about"}
+         ];
+         ROWS = [
+            {p:"panels",k:"Power",n:"POWER",d:"The power pips card starts open.",more:"The power pips card starts open when you enter the ship builder.",kind:"panel"},
+            {p:"panels",k:"Module",n:"SELECTED MODULE",d:"The card for the part under the cursor starts open.",more:"The card for the part under the cursor starts open.",kind:"panel"},
+            {p:"panels",k:"Credits",n:"CREDITS",d:"The credits card starts open.",more:"The credits card starts open.",kind:"panel"},
+            {p:"panels",k:"Browser",n:"BROWSER",d:"The parts browser starts open.",more:"The parts browser starts open.",kind:"panel"},
+            {p:"panels",k:"Stats",n:"STATS",d:"The stats bar starts open.",more:"The stats bar starts open.",kind:"panel"},
+            {p:"panels",k:"Hints",n:"HINTS",d:"The hints card starts open.",more:"The hints card starts open.",kind:"panel"},
+            {p:"checks",k:"flight",n:"OPEN FLIGHT CHECK ON ERRORS",d:"Shown off. There is no game signal for this yet.",more:"Shown off. There is no game signal for this yet.",kind:"locked"},
+            {p:"place",k:"margin",n:"SCREEN MARGIN",d:"Space between the panels and the screen edge.",more:"Space between the panels and the screen edge.",kind:"step"},
+            {p:"place",k:"scale",n:"UI SCALE",d:"Size of every builder panel. Default 1.0.",more:"Size of every builder panel. Default 1.0.",kind:"step"},
+            {p:"place",k:"remember",n:"REMEMBER MY LAYOUT",d:"Keeps panel positions for the next visit.",more:"Keeps panel positions for the next visit.",kind:"toggle"},
+            {p:"accent",k:"accent",n:"ACCENT",d:"Buttons, the open tab, and highlights.",more:"Buttons, the open tab, and highlights. The gold swatch is the default.",kind:"swatch"},
+            {p:"accent",k:"follow",n:"FOLLOW HORIZON HUD ACCENT",d:"Uses the main mod's accent when that menu is loaded.",more:"Uses the main mod's accent when that menu is loaded.",kind:"toggle"},
+            {p:"accent",k:"hex",n:"CUSTOM HEX",d:"Six digits. Enter applies it.",more:"Six digits. Enter applies it. Shown from the selected swatch.",kind:"hex"},
+            {p:"cards",k:"opacity",n:"CARD OPACITY",d:"How solid the builder cards are. Default 1.",more:"How solid the builder cards are. Default 1.",kind:"slider"},
+            {p:"list",k:"density",n:"DENSITY",d:"Compact or Detailed rows in the parts list.",more:"Compact or Detailed rows in the parts list.",kind:"drop"},
+            {p:"list",k:"bymaker",n:"GROUP BY",d:"Type, then maker. Also Maker, Type, or Off.",more:"Type, then maker. Also Maker, Type, or Off.",kind:"drop"},
+            {p:"list",k:"assign",n:"ASSIGN PARTS ON THIS TAB",d:"Name the maker for parts on the open tab.",more:"Name the maker for parts on the open tab.",kind:"assign"},
+            {p:"columns",k:"columns",n:"PER-TAB SETS ARE EDITED IN THE BUILDER.",d:"The open category's columns are listed in the builder.",more:"Column sets are edited in the builder, one category at a time.",kind:"text"},
+            {p:"keys",k:"keyhide",n:"HIDE ALL",d:"Folds every panel to its tab.",more:"Folds every panel to its tab.",kind:"key"},
+            {p:"keys",k:"keyfind",n:"FIND",d:"Opens Find in the parts browser.",more:"Opens Find in the parts browser.",kind:"key"},
+            {p:"notices",k:"notice",n:"WARN IF ANOTHER SHIP BUILDER MOD IS FOUND",d:"A notice when another builder mod is also loaded.",more:"A notice when another builder mod is also loaded.",kind:"toggle"},
+            {p:"about",k:"about",n:"HORIZON SHIP BUILDER",d:"Version 0.2.0.0",more:"Horizon Ship Builder.",kind:"about"},
+            {p:"about",k:"sources",n:"MAKERS: PART CARDS, THEN PART NAMES",d:"Sizes: part names. Core: not found",more:"Makers come from part cards, then part names. Sizes come from part names.",kind:"about"},
+            {p:"about",k:"reset",n:"RESET ALL SETTINGS",d:"Accent, layout, panels, keys and column sets go back to the defaults.",more:"Your pills are kept. OK writes the defaults.",kind:"reset"}
+         ];
+      }
+
+      private function snapshot():Object
+      {
+         var h:HorizonShipBuilder = this.hsb;
+         var open:Object = {};
+         var start:Object = {};
+         var i:int = 0;
+         while(i < PANEL_ROWS.length)
+         {
+            var id:String = String(PANEL_ROWS[i][0]);
+            open[id] = h.collapsed[id] != true;
+            start[id] = h.startOpen[id] != false;
+            i++;
+         }
+         return {"accent":h.accent,"hex":h.accentHex,"follow":h.follow,"opacity":h.opacity,"margin":h.margin,"scale":h.uiScale,"density":h.density,"bymaker":h.groupMode,"remember":h.rememberLayout,"notice":h.showConflict,"keyhide":h.keyHide,"keyfind":h.keyFind,"open":open,"start":start,"cols":this.copyFields(h.columnSets),"lay":this.copyFields(h.lay),"barDx":h.barDx,"barDy":h.barDy};
+      }
+
+      private function copyFields(param1:Object):Object
+      {
+         var out:Object = {};
+         if(param1 == null) { return out; }
+         var key:String;
+         for(key in param1) { out[key] = param1[key]; }
+         return out;
+      }
+
+      private function restoreFields(param1:Object, param2:Object):void
+      {
+         if(param1 == null) { return; }
+         var drop:Array = [];
+         var key:String;
+         for(key in param1) { drop.push(key); }
+         var i:int = 0;
+         while(i < drop.length) { delete param1[String(drop[i])]; i++; }
+         if(param2 == null) { return; }
+         for(key in param2) { param1[key] = param2[key]; }
+      }
+
+      internal function setSaveNote(param1:String):void
+      {
+         this.saveNote = param1 != null ? param1 : "";
+         if(this.parent != null) { this.paint(); }
+      }
+
+      private function px(param1:Number):Number
+      {
+         return this.kit.u(param1);
+      }
+
+      private function fitWindow():void
+      {
+         var view:Object = this.hsb.viewRect();
+         var sx:Number = this.scaleX != 0 ? Math.abs(this.scaleX) : 1;
+         var sy:Number = this.scaleY != 0 ? Math.abs(this.scaleY) : 1;
+         var maxW:Number = Number(view.width) / sx - 32;
+         var maxH:Number = Number(view.height) / sy - 32;
+         if(!(maxW > 400)) { maxW = 1260; }
+         if(!(maxH > 300)) { maxH = 726; }
+         this.winW = Math.min(1260,maxW);
+         this.winH = Math.min(726,maxH);
+      }
+
+      internal function paint():void
+      {
+         this.wipe();
+         HsbSettings.catalog();
+         this.fitWindow();
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var w:Number = this.winW;
+         var h:Number = this.winH;
+         k.fill(g,0,0,w,h,10,HsbKit.FILL,0.96);
+         k.outline(g,0,0,w,h,10,k.accent,0.45,1);
+         this.paintHead(w);
+         this.paintTabs(16,this.px(52) + 8,w);
+         k.hline(g,0,this.px(52) + this.px(38) - 1,w,HsbKit.TEXT,0.1);
+         this.paintSide();
+         this.paintBody();
+         this.paintPreview();
+         this.paintFoot(w,h);
+         if(this.findOn) { this.paintFind(); }
+         if(this.saveNote.length > 0) { k.label(this,16,h - this.px(46) - 18,this.saveNote,13,HsbKit.RED,false,0,w - 32); }
+         this.boxW = w;
+         this.boxH = h;
+         this.syncFocus();
+         this.drawFocus();
+      }
+
+      private function paintHead(param1:Number):void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var y:Number = 14;
+         k.hline(g,0,this.px(52) - 1,param1,HsbKit.TEXT,0.1);
+         var title:TextField = k.text(16,HsbKit.TEXT,true,2.2);
+         k.put(title,"HORIZON UI");
+         k.fit(title);
+         this.add(title,16,y);
+         var sub:TextField = k.text(13,HsbKit.LABEL,true,2);
+         k.put(sub,"SETTINGS");
+         k.fit(sub);
+         this.add(sub,title.x + title.width + 10,y + 4);
+         var ver:TextField = k.text(13,HsbKit.LABEL,false,0.4);
+         k.put(ver,"v" + HorizonShipBuilder.VERSION);
+         k.fit(ver);
+         var pillX:Number = sub.x + sub.width + 12;
+         var pillW:Number = ver.width + 28;
+         k.fill(g,pillX,y - 2,pillW,24,12,HsbKit.TEXT,0.06);
+         k.outline(g,pillX,y - 2,pillW,24,12,HsbKit.TEXT,0.16,1);
+         k.fill(g,pillX + 8,y + 6,6,6,3,k.accent,1);
+         this.add(ver,pillX + 18,y + 2);
+         var arr:TextField = k.text(13,HsbKit.INK_ON_ACCENT,true,1.2);
+         k.put(arr,"ARRANGE PANELS");
+         k.fit(arr);
+         var aw:Number = arr.width + 28;
+         var ax:Number = param1 - 16 - aw;
+         k.fill(g,ax,11,aw,30,6,k.accent,1);
+         this.add(arr,ax + 14,18);
+         this.hit(ax,11,aw,30,"arrange");
+         var cw:Number = 156;
+         var cx:Number = ax - 8 - cw;
+         k.fill(g,cx,11,cw,30,15,HsbKit.TEXT,0.04);
+         k.outline(g,cx,11,cw,30,15,HsbKit.TEXT,0.16,1);
+         k.label(this,cx + 12,18,"COMPACT",13,HsbKit.LABEL,true,0.8);
+         this.switchAt(cx + cw - 8,26,this.hsb.density != "detailed",true);
+         this.hit(cx,11,cw,30,"compact");
+         var fw:Number = Math.min(220,Math.max(120,cx - pillX - pillW - 24));
+         var fx:Number = pillX + pillW + 16;
+         if(fx + fw > cx - 8) { fw = Math.max(80,cx - 8 - fx); }
+         k.fill(g,fx,11,fw,30,6,HsbKit.FIELD,1);
+         k.outline(g,fx,11,fw,30,6,this.findOn ? k.accent : HsbKit.TEXT,this.findOn ? 0.7 : 0.28,1);
+         var shown:String = this.findOn && this.findText.length > 0 ? this.findText : "Search settings...";
+         k.label(this,fx + 12,18,shown,13,this.findText.length > 0 ? HsbKit.TEXT : HsbKit.LABEL,false,0.2,fw - 20);
+         this.hit(fx,11,fw,30,"findbox");
+      }
+
+      // The tab row. LB / RB and a click switch tabs. The open tab is gold with a bar under it.
+      private function paintTabs(param1:Number, param2:Number, param3:Number):void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var tx:Number = param1;
+         var i:int = 0;
+         while(i < TABS.length)
+         {
+            var sel:Boolean = i == this.tab;
+            var t:TextField = k.text(13,sel ? k.accent : HsbKit.MUTED,true,1.6);
+            k.put(t,String(TABS[i]));
+            k.fit(t);
+            this.add(t,tx,param2);
+            var tw:Number = Math.round(t.textWidth);
+            if(sel) { k.fill(g,tx,t.y + t.height + 2,tw,2.5,1,k.accent,1); }
+            this.hit(tx - 6,param2 - 4,tw + 16,this.px(30),"settab",i);
+            tx += tw + 28;
+            i++;
+         }
+      }
+
+      private function paintSide():void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var top:Number = this.px(52) + this.px(38);
+         var bot:Number = this.winH - this.px(46);
+         k.vline(g,this.px(248),top,bot - top,HsbKit.TEXT,0.08);
+         var y:Number = top + 10;
+         var last:String = "";
+         var sideN:int = 0;
+         var i:int = 0;
+         while(i < PAGES.length)
+         {
+            var p:Object = PAGES[i];
+            if(int(p.tab) != this.tab) { i++; continue; }
+            if(String(p.g) != last)
+            {
+               last = String(p.g);
+               var lab:TextField = k.text(13,k.accent,true,1.4);
+               k.put(lab,last);
+               k.fit(lab);
+               this.add(lab,16,y);
+               k.hline(g,16 + lab.width + 10,y + 8,this.px(248) - 36 - lab.width,k.accent,0.28);
+               y += 22;
+            }
+            var on:Boolean = i == this.page;
+            var ih:Number = String(p.s).length > 42 ? this.px(64) : this.px(48);
+            if(on)
+            {
+               k.fill(g,6,y - 2,this.px(248) - 12,ih - 4,6,k.accent,0.12);
+               k.fill(g,0,y + 6,3,ih - 16,1,k.accent,1);
+               k.outline(g,6,y - 2,this.px(248) - 12,ih - 4,6,k.accent,0.55,1);
+            }
+            k.label(this,16,y,String(p.l),13,on ? k.accent : HsbKit.LABEL,true,0.6,this.px(248) - 32);
+            var sub:TextField = k.text(13,HsbKit.MUTED,false,0);
+            k.put(sub,String(p.s));
+            sub.wordWrap = true;
+            sub.multiline = true;
+            sub.width = this.px(248) - 32;
+            sub.height = ih - 18;
+            this.add(sub,16,y + 16);
+            this.hit(0,y - 2,this.px(248),ih,"side",sideN);
+            y += ih;
+            sideN++;
+            i++;
+         }
+      }
+
+      private function paintBody():void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var x0:Number = this.px(248) + 20;
+         var right:Number = this.winW - this.px(196) - 14;
+         var w:Number = right - x0;
+         var top:Number = this.px(52) + this.px(38);
+         var p:Object = PAGES[this.page];
+         var crumb:String = String(TABS[this.tab]) + "  >  " + String(p.g) + "  >  " + String(p.l);
+         k.label(this,x0,top + 8,crumb,13,HsbKit.MUTED,false,1,w);
+         var title:TextField = k.text(16,HsbKit.TEXT,true,1.6);
+         k.put(title,String(p.l));
+         k.fit(title);
+         this.add(title,x0,top + 26);
+         var listY:Number = this.bodyTop();
+         var bottom:Number = this.winH - this.px(46) - 8;
+         var well:Number = bottom - listY;
+         var content:Number = this.contentH();
+         var maxScroll:Number = Math.max(0,content - well);
+         if(this.scroll > maxScroll) { this.scroll = maxScroll; }
+         if(this.scroll < 0) { this.scroll = 0; }
+         this.fullH = content;
+         var y:Number = listY - this.scroll;
+         var head:TextField = k.text(13,k.accent,true,1.4);
+         k.put(head,String(p.l));
+         k.fit(head);
+         if(y + 28 > listY && y < bottom)
+         {
+            this.add(head,x0,y + 8);
+            k.hline(g,x0 + head.width + 12,y + 16,Math.max(16,w - head.width - 12),k.accent,0.28);
+         }
+         y += this.px(36);
+         var n:int = this.rowCount();
+         var boxY:Number = y;
+         var boxH:Number = 0;
+         var ri:int = 0;
+         while(ri < n) { boxH += this.rowH(this.rowAt(ri)); ri++; }
+         var boxTop:Number = Math.max(boxY,listY);
+         var boxBot:Number = Math.min(boxY + boxH,bottom);
+         if(boxBot - boxTop > 2) { k.fill(g,x0,boxTop,w,boxBot - boxTop,6,0x060A0E,0.55); k.outline(g,x0,boxTop,w,boxBot - boxTop,6,k.accent,0.18,1); }
+         this.rowYs.length = 0;
+         ri = 0;
+         while(ri < n)
+         {
+            var row:Object = this.rowAt(ri);
+            var rh:Number = this.rowH(row);
+            this.rowYs.push(y + this.scroll);
+            var focus:Boolean = this.selKind == "row" && this.selAt == ri;
+            if(y >= listY && y + rh <= bottom)
+            {
+               if(focus)
+               {
+                  k.fill(g,x0 + 1,y,w - 2,rh,0,k.accent,0.1);
+                  k.fill(g,x0,y + 8,3,rh - 16,1,k.accent,1);
+               }
+               this.paintRowText(row,x0 + 16,y,w - 280,focus);
+               this.hit(x0,y,w,rh,"row",ri);
+               this.paintControl(row,x0,y,right - 16,rh);
+               if(ri < n - 1) { k.hline(g,x0,y + rh - 1,w,HsbKit.TEXT,0.08); }
+            }
+            y += rh;
+            ri++;
+         }
+         if(String(p.id) == "columns") { y = this.paintColumnLine(x0,y,w,listY,bottom); }
+         if(maxScroll > 0 && well > 20)
+         {
+            var thumb:Number = Math.max(18,well * well / content);
+            var ty:Number = listY + (well - thumb) * (this.scroll / maxScroll);
+            k.fill(g,right + 6,listY,4,well,2,HsbKit.TEXT,0.14);
+            k.fill(g,right + 6,ty,4,thumb,2,k.accent,0.9);
+         }
+      }
+
+      private function paintColumnLine(param1:Number, param2:Number, param3:Number, param4:Number, param5:Number):Number
+      {
+         var b:HsbBrowser = this.hsb.browser;
+         if(b == null || b.tabLabel().length == 0) { return param2; }
+         var names:Array = [];
+         var cols:Array = b.columns();
+         var c:int = 0;
+         while(c < cols.length) { names.push(b.columnLabel(String(cols[c]))); c++; }
+         if(param2 > param4 && param2 < param5)
+         {
+            this.kit.label(this,param1,param2 + 8,b.tabLabel() + ": " + names.join(", "),13,HsbKit.TEXT,false,0,param3);
+         }
+         return param2 + this.px(24);
+      }
+
+      private function paintRowText(param1:Object, param2:Number, param3:Number, param4:Number, param5:Boolean):void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var ink:uint = String(param1.kind) == "locked" ? HsbKit.MUTED : HsbKit.TEXT;
+         var lab:TextField = k.label(this,param2,param3 + 6,this.rowName(param1),13,ink,true,0.6,param4);
+         var ix:Number = lab.x + Math.min(lab.textWidth,param4 - 20) + 8;
+         k.outline(g,ix,param3 + 8,12,12,6,k.accent,1,1);
+         var mark:TextField = k.text(13,k.accent,true,0,"center");
+         k.put(mark,"i");
+         mark.width = 12;
+         this.add(mark,ix,param3 + 6);
+         var desc:TextField = k.text(13,HsbKit.MUTED,false,0);
+         k.put(desc,this.rowDesc(param1));
+         desc.wordWrap = true;
+         desc.width = param4;
+         desc.height = 20;
+         this.add(desc,param2,param3 + 26);
+      }
+
+      private function rowName(param1:Object):String
+      {
+         if(String(param1.k) == "about") { return "HORIZON SHIP BUILDER  \u00B7  " + HorizonShipBuilder.VERSION; }
+         if(String(param1.k) == "sources")
+         {
+            return "MAKERS: PART CARDS, THEN PART NAMES  \u00B7  SIZES: PART NAMES  \u00B7  CORE: " + (this.hsb.coreFound ? "FOUND" : "NOT FOUND");
+         }
+         return String(param1.n);
+      }
+
+      private function rowDesc(param1:Object):String
+      {
+         if(String(param1.k) == "sources") { return "Makers: part cards, then part names. Sizes: part names."; }
+         if(String(param1.k) == "about") { return "Version " + HorizonShipBuilder.VERSION; }
+         return String(param1.d);
+      }
+
+      private function paintControl(param1:Object, param2:Number, param3:Number, param4:Number, param5:Number):void
+      {
+         var kind:String = String(param1.kind);
+         var cy:Number = param3 + param5 / 2;
+         var key:String = String(param1.k);
+         if(kind == "panel") { this.switchAt(param4,cy,this.hsb.collapsed[key] != true,true); }
+         else if(kind == "toggle") { this.switchAt(param4,cy,this.toggleOn(key),key != "follow" || this.hsb.coreFound); }
+         else if(kind == "locked")
+         {
+            this.noteAt(param4 - 96,cy,"No game signal");
+            this.switchAt(param4,cy,false,false);
+         }
+         else if(kind == "swatch") { this.paintSwatches(param4,param3); }
+         else if(kind == "hex") { this.paintHex(param4,cy); }
+         else if(kind == "slider") { this.paintSlider(param2 + 16,param4,cy); }
+         else if(kind == "step" || kind == "drop") { this.paintDrop(param4,cy,this.valueText(key),key); }
+         else if(kind == "key") { this.paintKey(param4,cy,key); }
+         else if(kind == "assign" || kind == "reset")
+         {
+            var word:String = kind == "assign" ? "OPEN" : "RESET";
+            var bw:Number = this.kit.buttonWidth(word,52);
+            this.kit.button(this,param4 - bw,cy - 11,word,"outline",kind == "assign" ? "assignparts" : "reset");
+         }
+         if(kind == "toggle" && key == "follow" && !this.hsb.coreFound) { this.noteAt(param4 - 150,cy,"HUD not found"); }
+      }
+
+      private function noteAt(param1:Number, param2:Number, param3:String):void
+      {
+         var t:TextField = this.kit.text(13,HsbKit.ORANGE,false,0.4,"right");
+         this.kit.put(t,param3);
+         t.width = 140;
+         this.add(t,param1 - 140,param2 - 8);
+      }
+
+      private function switchAt(param1:Number, param2:Number, param3:Boolean, param4:Boolean):void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var word:String = param3 ? "ON" : "OFF";
+         var lab:TextField = k.text(13,param3 && param4 ? k.accent : HsbKit.MUTED,false,1.2,"right");
+         k.put(lab,word);
+         lab.width = 36;
+         this.add(lab,param1 - 42 - 40,param2 - 8);
+         var col:uint = param3 && param4 ? k.accent : 0x46545E;
+         k.fill(g,param1 - 42,param2 - 11,42,22,11,col,1);
+         var kx:Number = param3 ? param1 - 42 + 42 - 19 : param1 - 42 + 3;
+         k.fill(g,kx,param2 - 8,16,16,8,param3 ? HsbKit.INK_ON_ACCENT : 0xE6ECF0,1);
+      }
+
+      private function paintSwatches(param1:Number, param2:Number):void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var i:int = 0;
+         while(i < HorizonShipBuilder.ACCENTS.length)
+         {
+            var colN:int = i < 7 ? i : i - 7;
+            var rowN:int = i < 7 ? 0 : 1;
+            var sx:Number = param1 - 7 * 18 + colN * 18;
+            var sy:Number = param2 + 8 + rowN * 22;
+            k.fill(g,sx,sy,14,14,3,uint(HorizonShipBuilder.ACCENTS[i]),1);
+            if(!this.hsb.follow && this.hsb.accent == i) { k.outline(g,sx - 2,sy - 2,18,18,4,HsbKit.TEXT,1,1); }
+            this.hit(sx - 2,sy - 2,18,18,"swatch",i);
+            i++;
+         }
+      }
+
+      private function paintHex(param1:Number, param2:Number):void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var x:Number = param1 - 118;
+         var on:Boolean = this.editing == "hex";
+         k.fill(g,x,param2 - 14,118,28,4,HsbKit.FIELD,1);
+         k.outline(g,x,param2 - 14,118,28,4,on ? k.accent : HsbKit.EDGE_HI,1,1);
+         var shown:String = on ? "#" + this.editText + "|" : "#" + HsbKit.hex6(this.hsb.accentColor());
+         k.label(this,x + 8,param2 - 8,shown,13,k.accent,false,0.4,100);
+         k.fill(g,x - 28,param2 - 11,22,22,4,this.hsb.accentColor(),1);
+         this.hit(x,param2 - 14,118,28,"hex");
+      }
+
+      private function paintSlider(param1:Number, param2:Number, param3:Number):void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         this.trackX = param1 + 170;
+         this.trackW = Math.max(40,param2 - 56 - this.trackX);
+         var frac:Number = (this.hsb.opacity - OPACITY_MIN) / (1 - OPACITY_MIN);
+         k.fill(g,this.trackX,param3 - 2,this.trackW,4,2,HsbKit.TEXT,0.14);
+         k.fill(g,this.trackX,param3 - 2,Math.max(4,this.trackW * frac),4,2,k.accent,1);
+         k.fill(g,this.trackX + this.trackW * frac - 6,param3 - 6,12,12,6,k.accent,1);
+         var vt:TextField = k.text(13,k.accent,true,0.3,"right");
+         k.put(vt,this.hsb.opacity.toFixed(2).replace(/0$/,""));
+         vt.width = 48;
+         this.add(vt,param2 - 48,param3 - 8);
+         this.hit(this.trackX - 8,param3 - 12,this.trackW + 16,24,"opacity");
+      }
+
+      private function paintDrop(param1:Number, param2:Number, param3:String, param4:String):void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var t:TextField = k.text(13,HsbKit.TEXT,true,0.3);
+         k.put(t,param3);
+         k.fit(t,180);
+         var w:Number = Math.max(148,t.width + 36);
+         var x:Number = param1 - w;
+         k.fill(g,x,param2 - 14,w,28,6,0x060A0E,0.92);
+         k.outline(g,x,param2 - 14,w,28,6,HsbKit.TEXT,0.22,1);
+         this.add(t,x + 10,param2 - 8);
+         k.fill(g,x + w - 16,param2 - 2,8,5,1,HsbKit.LABEL,0.9);
+         var mid:Number = x + w / 2;
+         this.hit(x,param2 - 14,mid - x,28,"less",param4);
+         this.hit(mid,param2 - 14,x + w - mid,28,"more",param4);
+      }
+
+      private function paintKey(param1:Number, param2:Number, param3:String):void
+      {
+         var on:Boolean = this.editing == param3;
+         var shown:String = on ? "Press a key" : this.keyText(param3);
+         var t:TextField = this.kit.text(13,on ? this.kit.accent : HsbKit.TEXT,true,0.4,"right");
+         this.kit.put(t,shown);
+         t.width = 120;
+         this.add(t,param1 - 120,param2 - 8);
+         this.hit(param1 - 120,param2 - 14,120,28,"key",param3);
+         if(!on)
+         {
+            var raw:String = param3 == "keyhide" ? this.hsb.keyHide : this.hsb.keyFind;
+            if(this.hsb.keyClash(raw).length > 0) { this.noteAt(param1 - 130,param2,"Game also uses this key"); }
+         }
+      }
+
+      private function paintPreview():void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var x:Number = this.winW - this.px(196);
+         var top:Number = this.px(52) + this.px(38);
+         var bot:Number = this.winH - this.px(46);
+         k.vline(g,x,top,bot - top,HsbKit.TEXT,0.08);
+         k.label(this,x + 12,top + 12,"LIVE PREVIEW",13,k.accent,true,1.4,this.px(196) - 24);
+         var row:Object = this.selKind == "row" ? this.rowAt(this.selAt) : null;
+         var cap:String = row != null ? this.rowName(row) : String(PAGES[this.page].l);
+         this.paintMini(x + 12,top + 32,this.px(196) - 24,120,String(PAGES[this.page].pv));
+         k.label(this,x + 12,top + 156,cap,13,HsbKit.MUTED,false,0,this.px(196) - 24);
+         var dy:Number = top + 180;
+         var dh:Number = bot - dy - 8;
+         k.fill(g,x + 8,dy,this.px(196) - 16,dh,6,HsbKit.FILL,0.7);
+         k.outline(g,x + 8,dy,this.px(196) - 16,dh,6,HsbKit.TEXT,0.14,1);
+         var hd:TextField = k.text(13,k.accent,true,1.4);
+         k.put(hd,"SETTING DETAILS");
+         k.fit(hd);
+         this.add(hd,x + 14,dy + 8);
+         k.hline(g,x + 14 + hd.width + 8,dy + 16,Math.max(8,this.px(196) - 36 - hd.width),k.accent,0.28);
+         var name:String = row != null ? this.rowName(row) : String(PAGES[this.page].l);
+         k.label(this,x + 14,dy + 28,name,13,HsbKit.TEXT,true,0.6,this.px(196) - 36);
+         var more:String = row != null ? String(row.more) : String(PAGES[this.page].s);
+         if(this.selKind == "ok") { more = "OK writes the changes into your settings."; }
+         if(this.selKind == "cancel") { more = "Cancel puts back the settings from when this window opened."; }
+         var body:TextField = k.text(13,HsbKit.LABEL,false,0);
+         k.put(body,more);
+         body.wordWrap = true;
+         body.multiline = true;
+         body.width = this.px(196) - 36;
+         body.height = Math.max(40,dh - 70);
+         this.add(body,x + 14,dy + 48);
+      }
+
+      private function paintMini(param1:Number, param2:Number, param3:Number, param4:Number, param5:String):void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         k.fill(g,param1,param2,param3,param4,6,HsbKit.FIELD,1);
+         k.outline(g,param1,param2,param3,param4,6,HsbKit.TEXT,0.14,1);
+         if(param5 == "accent")
+         {
+            k.fill(g,param1 + 10,param2 + 28,param3 - 20,48,6,0x060A0E,1);
+            k.fill(g,param1 + 10,param2 + 28,param3 - 20,3,0,k.accent,1);
+            k.label(this,param1 + 18,param2 + 36,"HAB 2X1",13,HsbKit.TEXT,true,0.6,param3 - 36);
+            k.label(this,param1 + 18,param2 + 54,"Stroud",13,HsbKit.MUTED,false,0,param3 - 36);
+            return;
+         }
+         if(param5 == "list")
+         {
+            k.label(this,param1 + 10,param2 + 8,"TYPE + MAKER",13,k.accent,true,0.8,param3 - 20);
+            k.label(this,param1 + 10,param2 + 32,"HAB",13,HsbKit.MUTED,false,0.6,param3 - 20);
+            k.label(this,param1 + 10,param2 + 50,"Stroud 2x1",13,HsbKit.TEXT,false,0,param3 - 20);
+            k.label(this,param1 + 10,param2 + 72,"WEAPON",13,HsbKit.MUTED,false,0.6,param3 - 20);
+            k.label(this,param1 + 10,param2 + 90,"Ballistic",13,HsbKit.TEXT,false,0,param3 - 20);
+            return;
+         }
+         k.label(this,param1 + 12,param2 + 16,"POWER",13,HsbKit.TEXT,true,0.8,param3 - 24);
+         var i:int = 0;
+         while(i < 6) { k.fill(g,param1 + 14 + i * 16,param2 + 48,10,10,2,k.accent,1); i++; }
+      }
+
+      private function paintFoot(param1:Number, param2:Number):void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var fy:Number = param2 - this.px(46);
+         k.hline(g,0,fy,param1,HsbKit.TEXT,0.1);
+         k.label(this,16,fy + 14,"KEYBOARD",13,HsbKit.MUTED,true,1,90);
+         var x:Number = 108;
+         var pairs:Array = [["UP/DN","SELECT"],["L/R","CHANGE"],["ENTER","OK"],["ESC","CANCEL"],["/","SEARCH"]];
+         var i:int = 0;
+         while(i < pairs.length && x < param1 - 220)
+         {
+            var cap:String = String(pairs[i][0]);
+            var t:TextField = k.text(13,HsbKit.MUTED,true,0.4);
+            k.put(t,cap);
+            k.fit(t);
+            var cw:Number = Math.max(28,t.width + 14);
+            k.fill(g,x,fy + 12,cw,22,4,HsbKit.MUTED,0.16);
+            k.outline(g,x,fy + 12,cw,22,4,HsbKit.MUTED,0.9,1);
+            this.add(t,x + (cw - t.width) / 2,fy + 16);
+            x += cw + 4;
+            var lab:TextField = k.text(13,HsbKit.LABEL,false,0.4);
+            k.put(lab,String(pairs[i][1]));
+            k.fit(lab);
+            this.add(lab,x,fy + 16);
+            x += lab.width + 10;
+            i++;
+         }
+         var okW:Number = k.buttonWidth("OK",44);
+         var canW:Number = k.buttonWidth("CANCEL",44);
+         k.button(this,param1 - 16 - okW,fy + 9,"OK","accent","ok",null,28,okW);
+         k.button(this,param1 - 16 - okW - 8 - canW,fy + 9,"CANCEL","outline","cancel",null,28,canW);
+      }
+
+      private function paintFind():void
+      {
+         this.fillHits();
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var n:int = Math.min(6,this.findHits.length);
+         var h:Number = n == 0 ? 40 : 8 + n * 28;
+         var w:Number = 320;
+         var x:Number = Math.max(16,(this.winW - w) / 2);
+         var y:Number = 46;
+         k.fill(g,x,y,w,h,6,HsbKit.FILL,1);
+         k.outline(g,x,y,w,h,6,k.accent,0.4,1);
+         if(n == 0)
+         {
+            k.label(this,x + 12,y + 12,this.findText.length == 0 ? "Type to search settings" : "No settings match",13,HsbKit.MUTED,false,0,w - 24);
+            return;
+         }
+         var i:int = 0;
+         while(i < n)
+         {
+            var row:Object = this.findHits[i];
+            if(i == this.findHi) { k.fill(g,x + 4,y + 4 + i * 28,w - 8,26,0,k.accent,0.18); }
+            k.label(this,x + 12,y + 8 + i * 28,String(row.n),13,i == this.findHi ? k.accent : HsbKit.TEXT,false,0,w - 24);
+            this.hit(x + 4,y + 4 + i * 28,w - 8,26,"fhit",i);
+            i++;
+         }
+      }
+
+      private function bodyTop():Number
+      {
+         return this.px(52) + this.px(38) + this.px(64);
+      }
+
+      private function contentH():Number
+      {
+         var h:Number = this.px(36);
+         var i:int = 0;
+         var n:int = this.rowCount();
+         while(i < n) { h += this.rowH(this.rowAt(i)); i++; }
+         if(String(PAGES[this.page].id) == "columns" && this.hsb.browser != null && this.hsb.browser.tabLabel().length > 0) { h += this.px(24); }
+         return h;
+      }
+
+      private function rowH(param1:Object):Number
+      {
+         if(param1 != null && String(param1.kind) == "swatch") { return this.px(78); }
+         return this.px(52);
+      }
+
+      private function pageId():String
+      {
+         if(this.page < 0 || this.page >= PAGES.length) { return "panels"; }
+         return String(PAGES[this.page].id);
+      }
+
+      private function rowCount():int
+      {
+         var id:String = this.pageId();
+         var n:int = 0;
+         var i:int = 0;
+         while(i < ROWS.length)
+         {
+            if(String(ROWS[i].p) == id) { n++; }
+            i++;
+         }
+         return n;
+      }
+
+      private function rowAt(param1:int):Object
+      {
+         var id:String = this.pageId();
+         var n:int = 0;
+         var i:int = 0;
+         while(i < ROWS.length)
+         {
+            if(String(ROWS[i].p) == id)
+            {
+               if(n == param1) { return ROWS[i]; }
+               n++;
+            }
+            i++;
+         }
+         return null;
+      }
+
+      private function firstPage(param1:int):int
+      {
+         var i:int = 0;
+         while(i < PAGES.length)
+         {
+            if(int(PAGES[i].tab) == param1) { return i; }
+            i++;
+         }
+         return 0;
+      }
+
+      private function sidePage(param1:int):int
+      {
+         var n:int = 0;
+         var i:int = 0;
+         while(i < PAGES.length)
+         {
+            if(int(PAGES[i].tab) == this.tab)
+            {
+               if(n == param1) { return i; }
+               n++;
+            }
+            i++;
+         }
+         return this.firstPage(this.tab);
+      }
+
+      private function sideCount():int
+      {
+         var n:int = 0;
+         var i:int = 0;
+         while(i < PAGES.length)
+         {
+            if(int(PAGES[i].tab) == this.tab) { n++; }
+            i++;
+         }
+         return n;
+      }
+
+      // Purpose: the up/down list. Sidebar entries, then rows, then Cancel, then OK.
+      // Inputs: the open tab and page. Outputs: a short list of {k, i}. Not called per frame.
+      private function slots():Array
+      {
+         var out:Array = [];
+         var n:int = 0;
+         var i:int = 0;
+         while(i < this.sideCount()) { out.push({k:"side",i:n}); n++; i++; }
+         n = this.rowCount();
+         i = 0;
+         while(i < n) { out.push({k:"row",i:i}); i++; }
+         out.push({k:"cancel",i:0});
+         out.push({k:"ok",i:0});
+         return out;
+      }
+
+      private function slotIndex(param1:Array):int
+      {
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            if(String(param1[i].k) == this.selKind && int(param1[i].i) == this.selAt) { return i; }
+            i++;
+         }
+         return 0;
+      }
+
+      private function moveSel(param1:int):void
+      {
+         var list:Array = this.slots();
+         if(list.length == 0) { return; }
+         var at:int = this.slotIndex(list);
+         at = (at + param1 + list.length) % list.length;
+         this.selKind = String(list[at].k);
+         this.selAt = int(list[at].i);
+         if(this.selKind == "side")
+         {
+            this.page = this.sidePage(this.selAt);
+            this.scroll = 0;
+         }
+         this.keepFocusVisible();
+      }
+
+      private function keepFocusVisible():void
+      {
+         var top:Number = this.bodyTop();
+         if(this.selKind != "row") { return; }
+         if(this.selAt < 0 || this.selAt >= this.rowYs.length) { return; }
+         var y:Number = Number(this.rowYs[this.selAt]) - this.scroll;
+         var bottom:Number = this.winH - this.px(46) - 8;
+         var rh:Number = this.rowH(this.rowAt(this.selAt));
+         if(y < top) { this.scroll = Math.max(0,Number(this.rowYs[this.selAt]) - top); }
+         else if(y + rh > bottom) { this.scroll += y + rh - bottom; }
+      }
+
+      private function syncFocus():void
+      {
+         var want:String = this.selKind == "row" ? "row" : (this.selKind == "side" ? "side" : this.selKind);
+         var data:* = this.selKind == "ok" || this.selKind == "cancel" ? null : this.selAt;
+         var i:int = 0;
+         while(i < this.hits.length)
+         {
+            var hit:Object = this.hits[i];
+            if(String(hit.id) == want && (data == null || int(hit.data) == int(data)))
+            {
+               this.focusAt = i;
+               return;
+            }
+            i++;
+         }
+         this.focusAt = -1;
+      }
+
+      private function showTab(param1:int):void
+      {
+         var n:int = TABS.length;
+         var next:int = ((param1 % n) + n) % n;
+         if(next == this.tab) { return; }
+         this.tab = next;
+         this.scroll = 0;
+         this.page = this.firstPage(next);
+         this.selKind = "row";
+         this.selAt = 0;
+         this.hoverRow = "";
+         this.focusAt = -1;
+         this.paint();
+      }
+
+      private function toggleOn(param1:String):Boolean
+      {
+         var h:HorizonShipBuilder = this.hsb;
+         if(param1 == "follow") { return h.follow && h.coreFound; }
+         if(param1 == "remember") { return h.rememberLayout; }
+         if(param1 == "notice") { return h.showConflict; }
+         return false;
+      }
+
+      private function valueText(param1:String):String
+      {
+         var h:HorizonShipBuilder = this.hsb;
+         if(param1 == "margin") { return String(h.margin); }
+         if(param1 == "scale") { return h.uiScale.toFixed(2).replace(/0$/,""); }
+         if(param1 == "density") { return h.density == "detailed" ? "Detailed" : "Compact"; }
+         if(param1 == "bymaker") { return h.groupCaption(); }
+         return "";
+      }
+
+      private function keyText(param1:String):String
+      {
+         var raw:String = param1 == "keyhide" ? this.hsb.keyHide : this.hsb.keyFind;
+         if(raw == null || raw.length == 0 || raw == "0") { return "Off"; }
+         return raw;
+      }
+
+      private function setAccent(param1:int, param2:String):void
+      {
+         var h:HorizonShipBuilder = this.hsb;
+         h.follow = false;
+         h.accent = param1;
+         if(param1 == 13) { h.accentHex = param2; }
+         h.restyle();
+      }
+
+      private function setOpacity(param1:Number):void
+      {
+         var v:Number = Math.round(HorizonShipBuilder.clampNum(param1,OPACITY_MIN,1,1) / STEP) * STEP;
+         this.hsb.opacity = Number(v.toFixed(2));
+         this.hsb.restyle();
+      }
+
+      private function setPanel(param1:String, param2:Boolean):void
+      {
+         var h:HorizonShipBuilder = this.hsb;
+         if(param2) { delete h.collapsed[param1]; }
+         else { h.collapsed[param1] = true; }
+         h.startOpen[param1] = param2;
+         h.mark(param1);
+      }
+
+      private function cycleGroup(param1:int):void
+      {
+         var h:HorizonShipBuilder = this.hsb;
+         var order:Array = ["off","maker","type","both"];
+         var at:int = 0;
+         var i:int = 0;
+         while(i < order.length)
+         {
+            if(String(order[i]) == h.groupMode) { at = i; }
+            i++;
+         }
+         var n:int = at + param1;
+         while(n < 0) { n += 4; }
+         while(n >= 4) { n -= 4; }
+         h.groupMode = String(order[n]);
+         if(h.browser != null) { h.browser.afterPills(); }
+      }
+
+      private function step(param1:String, param2:int):void
+      {
+         var h:HorizonShipBuilder = this.hsb;
+         if(param1 == "margin") { h.margin = HorizonShipBuilder.clampInt(h.margin + param2 * MARGIN_STEP,0,MARGIN_MAX); }
+         else if(param1 == "scale")
+         {
+            var s:Number = Math.round((h.uiScale + param2 * STEP) * 100) / 100;
+            h.uiScale = HorizonShipBuilder.clampNum(s,SCALE_MIN,SCALE_MAX,1);
+            this.scaleX = h.uiScale;
+            this.scaleY = h.uiScale;
+         }
+         else if(param1 == "density")
+         {
+            h.density = h.density == "detailed" ? "compact" : "detailed";
+            h.mark("Browser");
+         }
+         else if(param1 == "bymaker") { this.cycleGroup(param2); }
+         h.restyle();
+         h.place();
+      }
+
+      private function flip(param1:String):void
+      {
+         var h:HorizonShipBuilder = this.hsb;
+         if(param1 == "follow")
+         {
+            if(!h.coreFound) { return; }
+            h.follow = !h.follow;
+            h.restyle();
+         }
+         else if(param1 == "remember") { h.rememberLayout = !h.rememberLayout; }
+         else if(param1 == "notice")
+         {
+            h.showConflict = !h.showConflict;
+            if(h.browser != null) { h.browser.invalidate(); }
+         }
+         else if(param1 == "compact") { this.step("density",1); }
+      }
+
+      private function setKey(param1:String, param2:String):void
+      {
+         if(param1 == "keyhide") { this.hsb.keyHide = param2; }
+         else { this.hsb.keyFind = param2; }
+         this.hsb.markAll();
+      }
+
+      private function shiftAccent(param1:int):void
+      {
+         var i:int = this.hsb.accent;
+         if(i < 0 || i > 12) { i = param1 > 0 ? -1 : 13; }
+         i += param1;
+         if(i < 0) { i = 12; }
+         if(i > 12) { i = 0; }
+         this.setAccent(i,"");
+      }
+
+      private function changeRow(param1:int):void
+      {
+         if(this.selKind == "side")
+         {
+            var n:int = this.sideCount();
+            if(n == 0) { return; }
+            var at:int = (this.selAt + param1 + n) % n;
+            this.selAt = at;
+            this.page = this.sidePage(at);
+            this.scroll = 0;
+            return;
+         }
+         if(this.selKind != "row") { return; }
+         var row:Object = this.rowAt(this.selAt);
+         if(row == null) { return; }
+         var kind:String = String(row.kind);
+         var key:String = String(row.k);
+         if(kind == "panel") { this.setPanel(key,this.hsb.collapsed[key] == true); }
+         else if(kind == "toggle") { this.flip(key); }
+         else if(kind == "swatch") { this.shiftAccent(param1); }
+         else if(kind == "step" || kind == "drop") { this.step(key,param1); }
+         else if(kind == "slider") { this.setOpacity(this.hsb.opacity + param1 * STEP); }
+      }
+
+      private function activate():void
+      {
+         var row:Object = this.rowAt(this.selAt);
+         if(row == null || this.selKind != "row") { return; }
+         var kind:String = String(row.kind);
+         var key:String = String(row.k);
+         if(kind == "panel") { this.setPanel(key,this.hsb.collapsed[key] == true); }
+         else if(kind == "toggle") { this.flip(key); }
+         else if(kind == "step" || kind == "drop") { this.step(key,1); }
+         else if(kind == "hex")
+         {
+            this.editing = "hex";
+            this.editText = "";
+            this.hsb.beginText(this);
+         }
+         else if(kind == "key")
+         {
+            this.editing = key;
+            this.editText = "";
+            this.hsb.beginText(this);
+         }
+         else if(kind == "assign") { HsbBulk.open(this.kit,this.hsb); }
+         else if(kind == "reset") { this.askReset(); }
+      }
+
+      // Purpose: write only the settings that differ from when the window opened.
+      // An empty AccentHex is written when it changed, so Reset removes that key from the ini.
+      // Inputs: the open snapshot. Outputs: SET lines and SET END. Cancel does not call this.
+      private function commit():void
+      {
+         var b:Object = this.before;
+         var h:HorizonShipBuilder = this.hsb;
+         if(String(b.hex) != h.accentHex) { h.setSetting("Style","AccentHex",h.accentHex); }
+         if(b.follow != h.follow || int(b.accent) != h.accent) { h.setSetting("Style","AccentColor",h.follow ? "-1" : String(h.accent)); }
+         if(Number(b.opacity) != h.opacity) { h.setSetting("Style","CardOpacity",h.opacity.toFixed(2)); }
+         if(int(b.margin) != h.margin) { h.setSetting("Layout","ScreenMargin",String(h.margin)); }
+         if(Number(b.scale) != h.uiScale) { h.setSetting("Layout","UiScale",h.uiScale.toFixed(2)); }
+         if(String(b.density) != h.density) { h.setSetting("Layout","Density",h.density); }
+         if(String(b.bymaker) != h.groupMode) { h.setSetting("Layout","GroupByMaker",h.groupMode); }
+         if((b.remember == true) != h.rememberLayout) { h.setSetting("Layout","RememberLayout",h.rememberLayout ? "1" : "0"); }
+         if((b.notice == true) != h.showConflict) { h.setSetting("Notices","ShowConflictNotice",h.showConflict ? "1" : "0"); }
+         if(String(b.keyhide) != h.keyHide) { h.setSetting("Keys","HideAll",h.keyHide); }
+         if(String(b.keyfind) != h.keyFind) { h.setSetting("Keys","Find",h.keyFind); }
+         var i:int = 0;
+         while(i < PANEL_ROWS.length)
+         {
+            var id:String = String(PANEL_ROWS[i][0]);
+            var wasOpen:Boolean = b.open[id] == true;
+            var isOpen:Boolean = h.collapsed[id] != true;
+            if(wasOpen != isOpen) { h.setSetting("Panels",id,isOpen ? "1" : "0"); }
+            i++;
+         }
+         this.commitColumns(b);
+         if(this.resetPending) { h.clearLayoutSaved(); }
+         h.saveSettings();
+         this.before = this.snapshot();
+         this.resetPending = false;
+         h.note("SETTINGS save");
+      }
+
+      private function commitColumns(param1:Object):void
+      {
+         var h:HorizonShipBuilder = this.hsb;
+         var seen:Object = {};
+         var key:String;
+         for(key in param1.cols)
+         {
+            seen[key] = true;
+            var now:String = h.columnSets[key] == null ? "" : String(h.columnSets[key]);
+            if(now != String(param1.cols[key])) { h.setSetting("Columns",key,now); }
+         }
+         for(key in h.columnSets)
+         {
+            if(seen[key] == true) { continue; }
+            h.setSetting("Columns",key,String(h.columnSets[key]));
+         }
+      }
+
+      // Purpose: put back the open snapshot. No SET line is queued.
+      private function revert():void
+      {
+         var b:Object = this.before;
+         var h:HorizonShipBuilder = this.hsb;
+         h.accent = int(b.accent);
+         h.accentHex = String(b.hex);
+         h.follow = b.follow == true;
+         h.opacity = Number(b.opacity);
+         h.margin = int(b.margin);
+         h.uiScale = Number(b.scale);
+         h.density = String(b.density);
+         h.groupMode = String(b.bymaker);
+         h.rememberLayout = b.remember == true;
+         h.showConflict = b.notice == true;
+         h.keyHide = String(b.keyhide);
+         h.keyFind = String(b.keyfind);
+         var i:int = 0;
+         while(i < PANEL_ROWS.length)
+         {
+            var id:String = String(PANEL_ROWS[i][0]);
+            this.setPanel(id,b.open[id] == true);
+            h.startOpen[id] = b.start[id] != false;
+            i++;
+         }
+         this.restoreFields(h.columnSets,b.cols);
+         this.restoreFields(h.lay,b.lay);
+         h.barDx = Number(b.barDx);
+         h.barDy = Number(b.barDy);
+         this.resetPending = false;
+         this.scaleX = h.uiScale;
+         this.scaleY = h.uiScale;
+         h.restyle();
+         if(h.browser != null) { h.browser.afterPills(); }
+         h.place();
+         h.note("SETTINGS undo");
+      }
+
+      // Purpose: put one default into memory. OK is what writes the ini.
+      // Inputs: section, key, default text from the reset list. Outputs: the matching field.
+      private function applyDefault(param1:String, param2:String, param3:String):void
+      {
+         var h:HorizonShipBuilder = this.hsb;
+         if(param2 == "AccentColor") { h.accent = int(param3); h.follow = false; }
+         else if(param2 == "AccentHex") { h.accentHex = param3; }
+         else if(param2 == "CardOpacity") { h.opacity = Number(param3); }
+         else if(param2 == "ScreenMargin") { h.margin = int(param3); }
+         else if(param2 == "UiScale")
+         {
+            h.uiScale = Number(param3);
+            this.scaleX = h.uiScale;
+            this.scaleY = h.uiScale;
+         }
+         else if(param2 == "Density") { h.density = param3; }
+         else if(param2 == "GroupByMaker") { h.groupMode = param3; }
+         else if(param2 == "RememberLayout") { h.rememberLayout = param3 != "0"; }
+         else if(param2 == "ShowConflictNotice") { h.showConflict = param3 != "0"; }
+         else if(param2 == "HideAll") { h.keyHide = param3; }
+         else if(param2 == "Find") { h.keyFind = param3; }
+      }
+
+      private function askReset():void
+      {
+         var self:HsbSettings = this;
+         HsbDialog.confirm(this.kit,this.hsb,"Reset all settings?","",["Accent, layout, panels, keys and column sets go back to the defaults.","Your pills are kept."],"Reset",function(param1:Boolean):void
+         {
+            if(param1) { self.resetAll(); self.paint(); }
+         });
+      }
+
+      // Defaults match HorizonShipBuilder.default.ini. The file is written on OK, not here.
+      // The pairs are the whitelist defaults; applyDefault only changes memory.
+      private function resetAll():void
+      {
+         var pairs:Array = [["Style","AccentColor","9"],["Style","AccentHex",""],["Style","CardOpacity","1.00"],["Layout","ScreenMargin","34"],["Layout","UiScale","1.00"],["Layout","Density","compact"],["Layout","GroupByMaker","both"],["Layout","RememberLayout","1"],["Notices","ShowConflictNotice","1"],["Keys","HideAll","H"],["Keys","Find","/"]];
+         var h:HorizonShipBuilder = this.hsb;
+         var p:int = 0;
+         while(p < pairs.length)
+         {
+            this.applyDefault(String(pairs[p][0]),String(pairs[p][1]),String(pairs[p][2]));
+            p++;
+         }
+         var i:int = 0;
+         while(i < PANEL_ROWS.length)
+         {
+            var id:String = String(PANEL_ROWS[i][0]);
+            if(h.collapsed[id] == true) { delete h.collapsed[id]; }
+            h.startOpen[id] = true;
+            i++;
+         }
+         this.restoreFields(h.columnSets,{});
+         this.restoreFields(h.lay,{});
+         h.barDx = 0;
+         h.barDy = 0;
+         this.resetPending = true;
+         this.scaleX = 1;
+         this.scaleY = 1;
+         h.restyle();
+         if(h.browser != null) { h.browser.afterPills(); }
+         h.place();
+         h.note("SETTINGS reset");
+      }
+
+      // Purpose: rows whose name or description contains the query. Empty finds nothing.
+      // Inputs: the typed text. Outputs: findHits, reused. No file is opened.
+      private function fillHits():void
+      {
+         this.findHits.length = 0;
+         var q:String = this.findText.toLowerCase();
+         if(q.length == 0) { return; }
+         var i:int = 0;
+         while(i < ROWS.length)
+         {
+            var name:String = String(ROWS[i].n).toLowerCase();
+            var desc:String = String(ROWS[i].d).toLowerCase();
+            if(name.indexOf(q) >= 0 || desc.indexOf(q) >= 0) { this.findHits.push(ROWS[i]); }
+            i++;
+         }
+      }
+
+      private function goRow(param1:Object):void
+      {
+         var i:int = 0;
+         while(i < PAGES.length)
+         {
+            if(String(PAGES[i].id) == String(param1.p))
+            {
+               this.tab = int(PAGES[i].tab);
+               this.page = i;
+            }
+            i++;
+         }
+         var n:int = 0;
+         i = 0;
+         while(i < ROWS.length)
+         {
+            if(String(ROWS[i].p) == String(param1.p))
+            {
+               if(ROWS[i] == param1) { this.selKind = "row"; this.selAt = n; break; }
+               n++;
+            }
+            i++;
+         }
+         this.scroll = 0;
+      }
+
+      private function startFind():void
+      {
+         if(this.editing.length > 0 && this.editing != "find") { return; }
+         this.findOn = true;
+         this.findText = "";
+         this.findHi = 0;
+         this.editing = "find";
+         this.hsb.beginText(this);
+      }
+
+      private function stopFind():void
+      {
+         this.findOn = false;
+         this.findText = "";
+         if(this.editing == "find") { this.stopEditing(); }
+      }
+
+      private function jumpFind():void
+      {
+         this.fillHits();
+         if(this.findHits.length == 0) { return; }
+         if(this.findHi < 0 || this.findHi >= this.findHits.length) { this.findHi = 0; }
+         this.goRow(this.findHits[this.findHi]);
+         this.stopFind();
+      }
+
+      private function stopEditing():void
+      {
+         this.editing = "";
+         this.editText = "";
+         this.hsb.endText(this);
+      }
+
+      override internal function onWheel(param1:Number, param2:Number, param3:Number):void
+      {
+         var well:Number = this.winH - this.px(46) - 8 - this.bodyTop();
+         var max:Number = Math.max(0,this.contentH() - well);
+         var next:Number = HorizonShipBuilder.clampNum(this.scroll - param1 * this.px(42),0,max,0);
+         if(next == this.scroll) { return; }
+         this.scroll = next;
+         this.paint();
+      }
+
+      override internal function onPress(param1:Object, param2:Number, param3:Number):Boolean
+      {
+         if(param1 == null || String(param1.id) != "opacity") { return false; }
+         this.dragging = true;
+         this.onMove(param2,param3);
+         return true;
+      }
+
+      override internal function onMove(param1:Number, param2:Number):void
+      {
+         if(!this.dragging || this.trackW <= 0) { return; }
+         var frac:Number = HorizonShipBuilder.clampNum((this.localX(param1) - this.trackX) / this.trackW,0,1,1);
+         this.setOpacity(OPACITY_MIN + frac * (1 - OPACITY_MIN));
+         this.paint();
+      }
+
+      override internal function onRelease(param1:Number, param2:Number):void
+      {
+         this.dragging = false;
+      }
+
+      override internal function onChar(param1:int):void
+      {
+         if(this.editing.length == 0 || param1 < 32 || param1 > 126) { return; }
+         if(this.editing == "find")
+         {
+            // Slash is part of the query. It opens search only while this field is closed.
+            if(this.findText.length >= 24) { return; }
+            this.findText += String.fromCharCode(param1);
+            this.findHi = 0;
+            this.paint();
+            return;
+         }
+         var c:String = String.fromCharCode(param1).toUpperCase();
+         if(this.editing == "hex")
+         {
+            if(this.editText.length >= 6 || "0123456789ABCDEF".indexOf(c) < 0) { return; }
+            this.editText += c;
+            this.paint();
+            return;
+         }
+         if(BINDABLE.indexOf(c) < 0) { return; }
+         var key:String = this.editing;
+         this.stopEditing();
+         this.setKey(key,c);
+         this.paint();
+      }
+
+      override internal function onKey(param1:String):Boolean
+      {
+         if(this.editing.length > 0)
+         {
+            if(this.editing == "find")
+            {
+               if(param1 == "cancel") { this.stopFind(); this.paint(); return true; }
+               if(param1 == "up" || param1 == "down")
+               {
+                  this.fillHits();
+                  var n:int = this.findHits.length;
+                  if(n > 0) { this.findHi = (this.findHi + (param1 == "down" ? 1 : -1) + n) % n; }
+                  this.paint();
+                  return true;
+               }
+               if(param1 == "ok") { this.jumpFind(); this.paint(); return true; }
+               return true;
+            }
+            if(param1 == "cancel")
+            {
+               this.stopEditing();
+               this.paint();
+               return true;
+            }
+            if(this.editing == "hex")
+            {
+               if(param1 == "bksp") { this.editText = this.editText.substring(0,Math.max(0,this.editText.length - 1)); }
+               else if(param1 == "ok")
+               {
+                  var text:String = this.editText;
+                  this.stopEditing();
+                  if(HsbKit.parseHex(text) >= 0) { this.setAccent(13,text); }
+               }
+               this.paint();
+               return true;
+            }
+            if(param1 == "del" || param1 == "bksp")
+            {
+               var key:String = this.editing;
+               this.stopEditing();
+               this.setKey(key,"0");
+               this.paint();
+            }
+            return true;
+         }
+         if(param1 == "find" || param1 == "y") { this.startFind(); this.paint(); return true; }
+         if(param1 == "cancel") { return false; }
+         if(param1 == "ok" || param1 == "x")
+         {
+            // Enter, A and X run the focused button. The parent does not act on a false return.
+            if(this.selKind == "cancel") { this.hsb.closePop(this,false); return true; }
+            if(this.selKind == "ok") { this.hsb.closePop(this,true); return true; }
+            this.activate();
+            this.paint();
+            return true;
+         }
+         if(param1 == "tab" || param1 == "tabprev")
+         {
+            this.showTab(this.tab + (param1 == "tab" ? 1 : -1));
+            return true;
+         }
+         if(param1 == "up" || param1 == "down")
+         {
+            this.moveSel(param1 == "down" ? 1 : -1);
+            this.paint();
+            return true;
+         }
+         if(param1 == "left" || param1 == "right")
+         {
+            this.changeRow(param1 == "right" ? 1 : -1);
+            this.paint();
+            return true;
+         }
+         return false;
+      }
+
+      override internal function onAct(param1:String, param2:*):void
+      {
+         var h:HorizonShipBuilder = this.hsb;
+         switch(param1)
+         {
+            case "ok":
+               h.closePop(this,true);
+               return;
+            case "cancel":
+               h.closePop(this,false);
+               return;
+            case "settab": this.showTab(int(param2)); break;
+            case "side":
+               this.selKind = "side";
+               this.selAt = int(param2);
+               this.page = this.sidePage(this.selAt);
+               this.scroll = 0;
+               break;
+            case "row":
+               this.selKind = "row";
+               this.selAt = int(param2);
+               this.activate();
+               break;
+            case "swatch": this.setAccent(int(param2),""); break;
+            case "less": this.step(String(param2),-1); break;
+            case "more": this.step(String(param2),1); break;
+            case "compact": this.flip("compact"); break;
+            case "findbox": this.startFind(); break;
+            case "fhit":
+               this.findHi = int(param2);
+               this.jumpFind();
+               break;
+            case "hex":
+               this.editing = "hex";
+               this.editText = "";
+               h.beginText(this);
+               break;
+            case "key":
+               this.editing = String(param2);
+               this.editText = "";
+               h.beginText(this);
+               break;
+            case "opacity": break;
+            case "arrange":
+               h.closePop(this,true);
+               h.openArrange();
+               return;
+            case "assignparts":
+               HsbBulk.open(this.kit,h);
+               return;
+            case "reset":
+               this.askReset();
+               return;
+         }
+         this.paint();
+      }
+
+      override internal function onClose(param1:Boolean):void
+      {
+         if(this.editing.length > 0) { this.stopEditing(); }
+         if(param1) { this.commit(); }
+         else { this.revert(); }
+         this.hsb.note("SETTINGS closed");
+      }
+   }
+}
