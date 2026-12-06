@@ -38,7 +38,8 @@ function pin(snippet, msg) {
 pin('private static const HZ_VERSION:String = "0.43.5.0";', "schema version is 0.43.5.0 (0.43.5 adds [Scanner] ScanReach) (= HZF::kVersion)");
 pin('private static const HZ_BUILD:String = "0.44.1.0";', "HUD build id is 0.44.1.0");
 pin('lb.text = this.hzL("hud.hud_label.local_game","LOCAL");', "planet local row label is LOCAL");
-pin("tf.text = this.hzFmtLocGame(uh,um,true);", "GAME Local/Game value honors ClockFormat");
+expect(src.indexOf("tf.text = this.hzFmtLocGame(uh,um,true);") < 0, "a missing local day is not drawn as LOCAL");
+pin("tf.text = this.hzFmtUT(uh,um);", "a missing local day uses the UT clock");
 pin("tf.text = this.hzFmtLocGame(H,M,false);", "LOCAL Local/Game value honors ClockFormat");
 expect(src.indexOf("GAME UT is always 24-hour") < 0, "planet card no longer hardcodes GAME as 24-hour");
 expect(src.indexOf("private function hzFmtLocGame") >= 0, "shared LOCAL/GAME clock helper exists");

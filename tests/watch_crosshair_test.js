@@ -111,7 +111,7 @@ expect(drawBody.indexOf("hz43Cards[hi]).visible = false") < 0, "analog does not 
 expect(drawBody.indexOf("hz43Ticks(g)") >= 0 && drawBody.indexOf("hz43Hands(tg)") >= 0, "analog still draws ticks and hands");
 expect(drawBody.indexOf("hz43BodyT.y = -22") >= 0 && drawBody.indexOf("hz43TempT.y = -4") >= 0, "analog planet name and temperature stay below the compass");
 expect(drawBody.indexOf("hzFmtLocGame(this.hz43H,this.hz43M,this.hz43Ut != 0)") >= 0, "digital LOCAL/GAME uses ClockFormat for both sources");
-expect(funcBody(as, "hzPpLayout").indexOf("hzFmtLocGame(uh,um,true)") >= 0 && funcBody(as, "hzPpLayout").indexOf("hzFmtLocGame(H,M,false)") >= 0, "planet LOCAL and GAME values both go through ClockFormat");
+expect(funcBody(as, "hzPpLayout").indexOf("hzFmtLocGame(uh,um,true)") < 0 && funcBody(as, "hzPpLayout").indexOf("hzFmtLocGame(H,M,false)") >= 0, "planet local time uses ClockFormat, and a missing day does not");
 expect(funcBody(as, "hzPpLayout").indexOf('hzPad2(uh) + ":" + this.hzPad2(um) + " UT"') < 0, "planet GAME no longer hardcodes 24-hour UT");
 expect(funcBody(as, "hzSetLive").indexOf("p.ClockFormat") >= 0 && funcBody(as, "hzSetLive").indexOf("this.hzPpLayout()") >= 0, "F11 live ClockFormat rebuilds the planet Local/Game row");
 expect(funcBody(as, "hzSetPvDraw").indexOf("this.hzPpLocT") >= 0 && funcBody(as, "hzSetPvDraw").indexOf("c1.text = a0.text") >= 0, "F11 STYLE live preview copies the planet Local/Game text");

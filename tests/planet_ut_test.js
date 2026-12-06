@@ -1,7 +1,7 @@
 // Planet-card clocks: Time Line 1 and Time Line 2.
 // Pins every pair, Off/Off, duplicates, the TimeDisplay migration, and the UT format.
 // Run: node tests/planet_ut_test.js
-// Author: Moragar. Last modified: 2026-12-05.
+// Author: Moragar. Last modified: 2026-12-06.
 "use strict";
 
 const fs = require("fs");
@@ -157,13 +157,16 @@ function rowsFor(l1, l2, locOk, utOk, pcOk) {
 	}
 	const rows = [];
 	for (const pk of picks) {
-		if (pk === 1) { if (locOk) rows.push("loc"); else if (utOk) rows.push("game"); }
+		if (pk === 1) {
+			if (locOk) rows.push("loc");
+			else if (picks.indexOf(2) < 0 && utOk) rows.push("ut");
+		}
 		else if (pk === 2) { if (utOk) rows.push("ut"); }
 		else if (pk === 3 && pcOk) rows.push("pc");
 	}
 	return rows.join("+");
 }
-const labels = { loc: "LOCAL", game: "LOCAL", ut: "UT", pc: "PC/REAL" };
+const labels = { loc: "LOCAL", ut: "UT", pc: "PC/REAL" };
 for (let l1 = 0; l1 < 4; l1++) {
 	for (let l2 = 0; l2 < 4; l2++) {
 		const rows = rowsFor(l1, l2, true, true, true);
@@ -176,11 +179,52 @@ for (let l1 = 0; l1 < 4; l1++) {
 }
 expect(rowsFor(0, 0, true, true, true) === "", "Off/Off hides the time area");
 expect(rowsFor(1, 0, true, true, true) === "loc" && rowsFor(0, 1, true, true, true) === "loc", "one Off leaves a single local clock");
-expect(rowsFor(1, 1, false, true, true) === "game", "local with no planet day falls back to GAME time");
+expect(rowsFor(1, 0, false, true, true) === "ut", "Local only with no planet day falls back to UT");
+expect(rowsFor(1, 2, false, true, true) === "ut", "Local + UT with no planet day draws UT once");
+expect(rowsFor(2, 1, false, true, true) === "ut", "UT + Local with no planet day draws UT once");
+expect(rowsFor(1, 3, false, true, true) === "ut+pc", "Local + PC with no planet day is UT beside PC");
+expect(rowsFor(1, 1, false, true, true) === "ut", "Local on both lines with no planet day is still one UT clock");
+expect(rowsFor(1, 0, false, false, true) === "", "Local with no day and no UT hides that line");
+expect(rowsFor(1, 0, true, true, true) === "loc", "a real local day stays the LOCAL clock");
 expect(rowsFor(2, 2, true, false, true) === "", "UT with no universal time hides that line");
 expect(rowsFor(3, 1, true, true, false) === "loc", "a failed PC clock leaves the other line");
-expect(rowsFor(1, 2, false, true, true) === "game+ut", "local then UT stays two rows when the day is missing");
 expect(rowsFor(2, 3, true, true, true) === "ut+pc", "UT then PC uses the two-clock rows");
+
+function clockText(h, m, fmt) {
+	if (fmt === 1) return pad2(h) + ":" + pad2(m);
+	let h12 = h % 12;
+	if (h12 === 0) h12 = 12;
+	return h12 + ":" + pad2(m) + " " + (h < 12 ? "AM" : "PM");
+}
+function shown(l1, l2, locOk, utHours, pcHours, fmt) {
+	const tags = rowsFor(l1, l2, locOk, utHours != null, pcHours != null).split("+").filter(Boolean);
+	return tags.map((tag) => {
+		if (tag === "ut") return "UT " + fmtUT(utHours, "UT");
+		if (tag === "pc") {
+			const whole = Math.floor(pcHours);
+			const m = Math.floor((pcHours - whole) * 60);
+			return "PC/REAL " + clockText(whole % 24, m, fmt);
+		}
+		return tag;
+	}).join(" | ");
+}
+const noDay = [
+	[1, 0, "Local only"],
+	[1, 2, "Local + UT"],
+	[2, 1, "UT + Local"]
+];
+for (const fmt of [0, 1]) {
+	const mode = fmt === 1 ? "24-hour" : "12-hour";
+	for (const row of noDay) {
+		expect(shown(row[0], row[1], false, 14.5, 14.5, fmt) === "UT 14:30 UT",
+			row[2] + " with no local day is UT 14:30 UT in " + mode);
+	}
+	const pc = fmt === 1 ? "14:30" : "2:30 PM";
+	expect(shown(1, 3, false, 14.5, 14.5, fmt) === "UT 14:30 UT | PC/REAL " + pc,
+		"Local + PC with no local day is UT plus the PC clock in " + mode);
+}
+expect(shown(1, 0, true, 14.5, null, 0) === "loc", "a real local day does not take the UT fallback");
+expect(clockText(14, 30, 0) === "2:30 PM" && clockText(14, 30, 1) === "14:30", "local planet time still follows 12-hour and 24-hour");
 
 function pad2(n) { return n < 10 ? "0" + n : String(n); }
 function fmtUT(hours, suffix) {
@@ -210,12 +254,14 @@ expect(clock.indexOf("if(m != this.hzPpRealMin) { this.hzPpLayout(); }") >= 0, "
 expect(clock.indexOf("hzHsHoldTick") >= 0 && clock.indexOf("hzHsHoldTick") < guardAt, "the hazard hold still runs before the clock return");
 
 const layout = fnText(as, "hzPpLayout");
-expect(layout.indexOf('rows.push("game")') >= 0, "local with no planet day still falls back to GAME time");
+expect(layout.indexOf('rows.push("game")') < 0 && layout.indexOf("picks.indexOf(2) < 0 && this.hzPpUT >= 0") >= 0,
+	"local with no planet day falls back to UT, and drops that row when UT is already shown");
+expect(layout.indexOf('this.hzPpKind != "ship"') >= 0, "a ship counts as no local day");
 expect(layout.indexOf("picks.indexOf(choice) < 0") >= 0, "the same clock on both lines is kept once");
 expect(layout.indexOf("rows.length > 0") >= 0 && layout.indexOf("rows.length > 1") >= 0, "Off/Off hides both clock fields");
 expect(layout.indexOf("var wantPc:Boolean = this.hzTimeLine1 == 3 || this.hzTimeLine2 == 3;") >= 0,
 	"layout reads the PC clock only when a line chose PC");
-expect(layout.indexOf("tf.text = this.hzFmtLocGame(uh,um,true);") >= 0, "that fallback still uses ClockFormat");
+expect(layout.indexOf("tf.text = this.hzFmtLocGame(uh,um,true);") < 0, "the fallback does not print UT hours under the LOCAL label");
 expect(layout.indexOf("tf.text = this.hzFmtLocGame(H,M,false);") >= 0, "local planet time still uses ClockFormat");
 expect(layout.indexOf('lb.text = this.hzL("hud.hud_label.local_game","LOCAL");') >= 0, "the local row label is LOCAL");
 expect(layout.indexOf('lb.text = this.hzL("hud.hud_label.ut","UT");') >= 0, "the UT row is labeled UT");

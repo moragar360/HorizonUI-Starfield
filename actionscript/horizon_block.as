@@ -14535,7 +14535,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzPpRealG:Sprite;
       private var hzPpDay:Number = -1;
       private var hzPpUT:Number = -1;   // LocalEnvData_Frequent.fGalacticStandardTime, hours (DataMenu ClockWidget prints it as "HH:MM UT")
-      private var hzPpLocKind:String = "";    // loc, game, ut, or pc on the first clock field
+      private var hzPpLocKind:String = "";    // loc, ut, or pc on the first clock field
       private var hzPpRealKind:String = "";   // the same tags on the second clock field
       private var hzPpUtWord:String = "";       // cached game $$UT suffix; empty until the first Universal row
       private var hzPpBodyType:int = -1;
@@ -14579,7 +14579,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // LocalEnvData_Frequent (verified: DataMenu/ClockWidget.as, SleepWaitMenu.as, BottomLeftGroup.as):
       //   fLocalPlanetTime 0-1 of the local day, fLocalPlanetHoursPerDay, fGalacticStandardTime (hours, shown as "UT").
       // Vanilla blanks the local clock when fLocalPlanetHoursPerDay <= 0 (or in a flying ship); an exact 0 is treated as
-      // "no data" too (stations sent 0 -> 12:00 AM). Then the UT clock takes the LOCAL row.
+      // "no data" too (stations sent 0 -> 12:00 AM). The Local line then shows this UT value, labeled UT.
       private function hzOnEnvFreq(e:FromClientDataEvent) : *
       {
          var d:Object = e.data;
@@ -14799,6 +14799,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var surf:Boolean = this.hzPpSurf();
          // time block (right edge W-16). Line 1, then line 2. Off is skipped.
          // The same clock on both lines is one row. Both Off leaves the fields hidden and adds no width.
+         // No local day (hzPpDay -1, a ship, or hours-per-day <= 0): Local shows the UT value
+         // labeled UT, so a ship still has a clock. If the other line is already UT, skip that fallback.
          var locOk:Boolean = this.hzPpDay >= 0 && this.hzPpKind != "ship";
          var wantPc:Boolean = this.hzTimeLine1 == 3 || this.hzTimeLine2 == 3;
          var picks:Array = [];
@@ -14829,7 +14831,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          while(pi < picks.length)
          {
             var pk:int = int(picks[pi]);
-            if(pk == 1) { if(locOk) { rows.push("loc"); } else if(this.hzPpUT >= 0) { rows.push("game"); } }
+            if(pk == 1)
+            {
+               if(locOk) { rows.push("loc"); }
+               else if(picks.indexOf(2) < 0 && this.hzPpUT >= 0) { rows.push("ut"); }
+            }
             else if(pk == 2) { if(this.hzPpUT >= 0) { rows.push("ut"); } }
             else if(pk == 3 && realStr != null) { rows.push("pc"); }
             pi++;
@@ -14872,14 +14878,6 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                var uo:Object = this.hzTxtObj(tf);
                if(uo != null && (Number(uo.fs) != 13 || String(uo.face) != "sb")) { uo.fs = 13; uo.size = 13; uo.face = "sb"; this.hzApplyFmt(uo); }
                tf.text = this.hzFmtUT(uh,um);
-            }
-            else if(tag == "game")
-            {
-               // No local day. ClockFormat applies: 12H AM/PM, 24H "HH:MM UT". The label stays LOCAL.
-               lb.text = this.hzL("hud.hud_label.local_game","LOCAL");
-               var go:Object = this.hzTxtObj(tf);
-               if(go != null && (Number(go.fs) != 13 || String(go.face) != "sb")) { go.fs = 13; go.size = 13; go.face = "sb"; this.hzApplyFmt(go); }
-               tf.text = this.hzFmtLocGame(uh,um,true);
             }
             else
             {
@@ -14979,7 +14977,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hzTxtTop(lb,y + 4);
             if(lw + 4 > lb.width) { lb.width = Math.ceil(lw + 4); }
             if(tw + 4 > tf.width) { tf.width = Math.ceil(tw + 4); }
-            // row = [glyph] LABEL value, e.g. "LOCAL 6:55 PM" / "LOCAL 18:55 UT" / "PC/REAL 5:41 PM"
+            // row = [glyph] LABEL value, e.g. "LOCAL 6:55 PM" / "UT 18:55 UT" / "PC/REAL 5:41 PM"
             tf.x = Math.round(r - tf.width + 2);
             lb.x = Math.round(r - tw - 6 - lb.width + 2);
             var gx:Number = Math.round(r - tw - 6 - lw - 10);
