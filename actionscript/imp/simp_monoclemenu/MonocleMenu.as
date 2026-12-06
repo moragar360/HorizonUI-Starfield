@@ -3332,7 +3332,7 @@ package
       {
          return this.bDoingSocialScan || this.CurrentPickRefType == this.PICK_TYPE_NPC;
       }
-      private var hzsSocNm:String = "";   // name now drawn on the person card (so the world tag does not draw it again)
+      private var hzsSocNm:String = "";   // name on the person card; the world tag still draws it too
       private var hzsSocId:uint = 0;       // uFormID of that person
       // Purpose: remember which person's name is on the social card.
       // The world tag reads this on its existing redraw and skips that name. No spell walk.
