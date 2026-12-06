@@ -70,7 +70,7 @@ package
          PAGES = [
             {tab:0,g:"BUILDER",id:"panels",l:"PANELS",s:"Power \u00B7 Selected module \u00B7 Credits \u00B7 Browser \u00B7 Stats \u00B7 Hints",pv:"power"},
             {tab:0,g:"BUILDER",id:"checks",l:"CHECKS",s:"Open Flight Check on errors",pv:"power"},
-            {tab:0,g:"LAYOUT",id:"place",l:"PLACE",s:"Screen margin \u00B7 UI scale \u00B7 Remember my layout \u00B7 Arrange panels",pv:"place"},
+            {tab:0,g:"LAYOUT",id:"place",l:"PLACE",s:"Screen margin \u00B7 UI scale \u00B7 Parts window width \u00B7 Remember my layout",pv:"place"},
             {tab:1,g:"LOOK",id:"accent",l:"ACCENT",s:"Accent \u00B7 Follow Horizon HUD accent \u00B7 Custom hex",pv:"accent"},
             {tab:1,g:"LOOK",id:"cards",l:"CARDS",s:"Card opacity",pv:"accent"},
             {tab:2,g:"BROWSER",id:"list",l:"LIST",s:"Density \u00B7 Group by \u00B7 Assign parts on this tab",pv:"list"},
@@ -90,7 +90,7 @@ package
             {p:"place",k:"margin",n:"SCREEN MARGIN",d:"Space between the panels and the screen edge.",more:"Space between the panels and the screen edge.",kind:"step"},
             {p:"place",k:"scale",n:"UI SCALE",d:"Size of every builder panel. Default 1.0.",more:"Size of every builder panel. Default 1.0.",kind:"step"},
             {p:"place",k:"remember",n:"REMEMBER MY LAYOUT",d:"Keeps panel positions for the next visit.",more:"Keeps panel positions for the next visit.",kind:"toggle"},
-            {p:"place",k:"browserw",n:"PARTS WIDTH",d:"How wide the parts browser is. Drag its right edge, or set it here.",more:"How wide the parts browser is. Drag its right edge, or set it here.",kind:"step"},
+            {p:"place",k:"browserw",n:"PARTS WINDOW WIDTH",d:"How wide the parts window is. Default is the current width.",more:"How wide the parts window is. Each step adds about one column. Default is the current width. It stays on the screen.",kind:"step"},
             {p:"accent",k:"accent",n:"ACCENT",d:"Buttons, the open tab, and highlights.",more:"Buttons, the open tab, and highlights. The gold swatch is the default.",kind:"swatch"},
             {p:"accent",k:"follow",n:"FOLLOW HORIZON HUD ACCENT",d:"Uses the main mod's accent when that menu is loaded.",more:"Uses the main mod's accent when that menu is loaded.",kind:"toggle"},
             {p:"accent",k:"hex",n:"CUSTOM HEX",d:"Six digits. Enter applies it.",more:"Six digits. Enter applies it. Shown from the selected swatch.",kind:"hex"},
@@ -970,8 +970,13 @@ package
          if(param1 == "margin") { h.margin = HorizonShipBuilder.clampInt(h.margin + param2 * MARGIN_STEP,0,MARGIN_MAX); }
          else if(param1 == "browserw")
          {
-            var cur:int = h.browserWidth > 0 ? h.browserWidth : 501;
-            h.browserWidth = HorizonShipBuilder.clampInt(cur + param2 * 20,420,1400);
+            // 0 is the built-in width. Steps of 80 are about one extra column,
+            // and the window never goes narrower than that built-in width.
+            var built:int = this.kit.lrg ? 560 : 501;
+            var cur:int = h.browserWidth > 0 ? h.browserWidth : built;
+            if(cur < built) { cur = built; }
+            var next:int = cur + param2 * 80;
+            h.browserWidth = next <= built ? 0 : HorizonShipBuilder.clampInt(next,built,980);
             if(h.browser != null) { h.browser.invalidate(); }
          }
          else if(param1 == "scale")

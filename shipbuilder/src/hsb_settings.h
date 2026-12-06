@@ -19,8 +19,11 @@
 namespace hsb {
 
 inline constexpr int kMarginMax = 120;
-inline constexpr int kBrowserWidthMin = 420;
-inline constexpr int kBrowserWidthMax = 1400;
+// 0 keeps the built-in parts width. A chosen width starts at the compact
+// default and stops once several extra columns fit. The movie also keeps
+// it on the screen.
+inline constexpr int kBrowserWidthMin = 501;
+inline constexpr int kBrowserWidthMax = 980;
 inline constexpr int kOpacityMinHundredths = 40;
 inline constexpr int kScaleMinHundredths = 80;
 inline constexpr int kScaleMaxHundredths = 130;
@@ -223,7 +226,7 @@ inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std
 			return true;
 		}
 		if (EqualsFold(key, "BrowserWidth")) {
-			// 0 means the built-in width. A dragged width is kept. The movie
+			// 0 means the built-in width. A wider choice is kept. The movie
 			// also clamps it to the screen when it paints.
 			n = ParseInt(value, ok);
 			if (!ok || (n != 0 && (n < kBrowserWidthMin || n > kBrowserWidthMax))) return false;

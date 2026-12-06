@@ -138,9 +138,6 @@ package
       private var horizonCat:String = "";
       private var naming:String = "";
       private var nameText:String = "";
-      private var dragW:Boolean = false;
-      private var dragX:Number = 0;
-      private var dragBase:Number = 0;
       // The category a jump is heading for; -1 when no jump is under way.
       private var pending:int = -1;
       private var gridFocus:int = -1;
@@ -2943,8 +2940,6 @@ package
          var g:Graphics = this.gfx;
          var h:Number = this.fitHeight();
          k.card(this.graphics,0,0,w,h);
-         k.fill(this.graphics,w - 5,14,2,h - 28,1,HsbKit.EDGE_HI,1);
-         this.hit(w - 12,0,12,h,"resize");
          var pad:Number = 16;
          var y:Number = 14;
          if(this.grid) { y = this.paintGridTop(w,pad,y,h - k.u(30) - 8); }
@@ -2989,56 +2984,24 @@ package
          this.lastPaint = this.hsb.frame();
       }
 
-      // Purpose: the parts-browser width, remembered and kept on the screen.
-      // Inputs: the built-in width when the player has not chosen one.
-      // Outputs: a width from 420 to 1400, and no wider than the view.
-      // Dependencies: browserWidth, viewRect. Not called per frame.
+      // Purpose: the parts-browser width from Settings, kept on the screen.
+      // Inputs: the built-in width (501, or 560 in the large movie). A saved
+      //    width of 0 uses that. Outputs: never narrower than the built-in
+      //    width unless the view is smaller, and never wider than the view
+      //    or 980. Dependencies: browserWidth, viewRect. Not called per frame.
       // Author: Moragar. Last modified: 2026-12-06.
       private function clampWidth(param1:Number):Number
       {
          var w:Number = this.hsb.browserWidth > 0 ? this.hsb.browserWidth : param1;
+         if(w < param1) { w = param1; }
+         if(w > 980) { w = 980; }
          var r:Object = this.hsb.viewRect();
          var sc:Number = this.hsb.uiScale > 0 ? this.hsb.uiScale : 1;
          var maxW:Number = (r.width - this.hsb.margin * 2) / sc - 40;
-         if(maxW > 1400) { maxW = 1400; }
+         if(maxW > 980) { maxW = 980; }
          if(maxW < 280) { maxW = 280; }
          if(w > maxW) { w = maxW; }
-         if(w < 420 && maxW >= 420) { w = 420; }
          return Math.round(w);
-      }
-
-      override internal function onPress(param1:Object, param2:Number, param3:Number):Boolean
-      {
-         if(param1 == null || String(param1.id) != "resize") { return false; }
-         this.dragW = true;
-         this.dragX = this.localX(param2);
-         this.dragBase = this.boxW;
-         return true;
-      }
-
-      override internal function onMove(param1:Number, param2:Number):void
-      {
-         if(!this.dragW) { return; }
-         var next:Number = this.dragBase + (this.localX(param1) - this.dragX);
-         if(next < 420) { next = 420; }
-         if(next > 1400) { next = 1400; }
-         this.hsb.browserWidth = int(this.clampWidth(next));
-         this.invalidate();
-      }
-
-      override internal function onRelease(param1:Number, param2:Number):void
-      {
-         if(!this.dragW) { return; }
-         this.dragW = false;
-         var built:int = this.kit.lrg ? 560 : 501;
-         if(Math.abs(this.hsb.browserWidth - built) < 8) { this.hsb.browserWidth = 0; }
-         // While Settings is open, OK and Cancel own the write.
-         if(!this.hsb.settingsHeld())
-         {
-            this.hsb.setSetting("Layout","BrowserWidth",this.hsb.browserWidth > 0 ? String(this.hsb.browserWidth) : "0");
-            this.hsb.saveSettings();
-         }
-         this.invalidate();
       }
 
       // The builder places panels by their painted size; a new size needs a new spot.

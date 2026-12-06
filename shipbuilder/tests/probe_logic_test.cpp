@@ -3570,11 +3570,14 @@ static void CheckCategoryCache(const fs::path& root)
 	Expect(hsb::CheckSetting("Layout", "BrowserWidth", "0", widthDefault) && widthDefault.isDefault, "a default parts width is not stored");
 	hsb::Setting wide;
 	Expect(hsb::CheckSetting("Layout", "BrowserWidth", "640", wide) && !wide.isDefault && wide.value == "640", "a parts width in range is kept");
-	Expect(!hsb::CheckSetting("Layout", "BrowserWidth", "10", wide) && !hsb::CheckSetting("Layout", "BrowserWidth", "2000", wide), "a parts width outside 420 to 1400 is refused");
+	Expect(hsb::CheckSetting("Layout", "BrowserWidth", "980", wide) && wide.value == "980", "the widest parts window is kept");
+	Expect(!hsb::CheckSetting("Layout", "BrowserWidth", "500", wide) && !hsb::CheckSetting("Layout", "BrowserWidth", "981", wide), "a parts width outside the default-to-wide range is refused");
 	Expect(Has(FunctionBody(browser, "clampWidth"), "if(w > maxW) { w = maxW; }") &&
-			Has(FunctionBody(browser, "onRelease", "override internal"), "\"BrowserWidth\"") &&
-			Has(FunctionBody(hub, "settingsHeld", "internal"), "is HsbSettings"),
-		"the parts browser width is dragged, remembered, and clamped to the screen");
+			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "step"), "param2 * 80") &&
+			Has(ReadFile(root / "actionscript" / "HsbSettings.as"), "PARTS WINDOW WIDTH") &&
+			!Has(FunctionBody(browser, "paint"), "\"resize\"") &&
+			!Has(browser, "settingsHeld"),
+		"parts window width is a setting, in steps, from the current width, and clamped to the screen");
 	const auto jobA = plugin.find("JOBTICK-BEGIN");
 	const auto jobB = plugin.find("JOBTICK-END");
 	Expect(jobA != std::string::npos && jobB != std::string::npos && Has(plugin.substr(jobA, jobB - jobA), "FlushCats()"),
