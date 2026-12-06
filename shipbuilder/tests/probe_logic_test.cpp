@@ -3462,8 +3462,10 @@ static void CheckMenuNodes()
 
 // Settings 2.0 navigation, Cancel, OK and search. The movie walks the same order: sidebar
 // entries of the open tab, then that page's rows, then Cancel, then OK. OK queues only keys
-// that differ. Cancel restores the open snapshot and queues nothing. Search is an in-memory
-// scan of the row names and descriptions.
+// that differ. Enter on Cancel closes through the same revert path as the Cancel button.
+// A changed AccentHex is queued even when empty, which removes the key. Cancel restores the
+// open snapshot and queues nothing. Search is an in-memory scan of the row names and
+// descriptions, and a slash is a character in that query.
 static void CheckSettingsNav(const fs::path& root)
 {
 	struct Row {
@@ -3530,6 +3532,7 @@ static void CheckSettingsNav(const fs::path& root)
 		bool snapPower = true;
 		bool snapRemember = true;
 		bool saved = false;
+		bool closed = false;
 		std::vector<std::string> keys;
 	};
 	auto slotsOf = [&](const Nav& nav) {
@@ -3691,6 +3694,70 @@ static void CheckSettingsNav(const fs::path& root)
 	Expect(search("flight") >= 0 && rows[search("flight")].tab == 0 && rows[search("flight")].page == 1, "search can land on another page");
 	Expect(search("maker") >= 0 && rows[search("maker")].name == std::string("GROUP BY"), "the first matching row wins");
 
+	auto accept = [&](Nav& who) {
+		if (who.kind == Cancel) {
+			cancel(who);
+			who.closed = true;
+			return;
+		}
+		if (who.kind == Ok) {
+			commit(who);
+			who.closed = true;
+		}
+	};
+	Nav cancelFocus;
+	for (int i = 0; i < 20 && cancelFocus.kind != Cancel; ++i) move(cancelFocus, 1);
+	cancelFocus.margin = 40;
+	cancelFocus.opacity = 0.8;
+	accept(cancelFocus);
+	Expect(cancelFocus.kind == Cancel && cancelFocus.closed && !cancelFocus.saved && cancelFocus.keys.empty() &&
+			cancelFocus.margin == 34 && cancelFocus.opacity == 1,
+		"Enter on Cancel closes with revert and queues nothing");
+
+	struct Accent {
+		int accent = 13;
+		std::string hex = "A1B2C3";
+		bool follow = false;
+		int snapAccent = 13;
+		std::string snapHex = "A1B2C3";
+		bool snapFollow = false;
+		std::vector<std::string> lines;
+	};
+	auto commitAccent = [](Accent& a) {
+		a.lines.clear();
+		if (a.hex != a.snapHex) a.lines.push_back("Style.AccentHex=" + a.hex);
+		if (a.follow != a.snapFollow || a.accent != a.snapAccent)
+			a.lines.push_back(std::string("Style.AccentColor=") + (a.follow ? "-1" : std::to_string(a.accent)));
+	};
+	Accent resetHex;
+	resetHex.accent = 9;
+	resetHex.hex = "";
+	commitAccent(resetHex);
+	Expect(resetHex.lines.size() == 2 && resetHex.lines[0] == "Style.AccentHex=" && resetHex.lines[1] == "Style.AccentColor=9",
+		"Reset then OK writes the empty hex and the default accent");
+	Accent hexOnly;
+	hexOnly.hex = "00FF00";
+	commitAccent(hexOnly);
+	Expect(hexOnly.lines.size() == 1 && hexOnly.lines[0] == "Style.AccentHex=00FF00", "a new custom hex is written without rewriting the accent");
+	Accent sameHex;
+	commitAccent(sameHex);
+	Expect(sameHex.lines.empty(), "an unchanged hex queues nothing");
+	hsb::Setting cleared;
+	Expect(hsb::CheckSetting("Style", "AccentHex", "", cleared) && cleared.isDefault && cleared.value.empty(), "an empty AccentHex is the default");
+	Expect(hsb::MergeSettings("[Style]\nAccentColor=13\nAccentHex=A1B2C3\n", {cleared}) == "[Style]\nAccentColor=13\n",
+		"an empty AccentHex removes the key");
+
+	auto typeFind = [](std::string& text, int ch) {
+		if (ch < 32 || ch > 126 || text.size() >= 24) return false;
+		text.push_back(static_cast<char>(ch));
+		return true;
+	};
+	std::string query;
+	Expect(typeFind(query, '/') && query == "/", "a slash typed while search is open stays in the query");
+	for (int i = 0; i < 23; ++i) Expect(typeFind(query, '/'), "search keeps accepting slash up to the length cap");
+	Expect(query.size() == 24 && query.find_first_not_of('/') == std::string::npos && !typeFind(query, 'a'),
+		"search stops at 24 characters, slash included");
+
 	const std::string settings = ReadFile(root / "actionscript" / "HsbSettings.as");
 	const std::string input = ReadFile(root / "src" / "hsb_input.h");
 	Expect(!settings.empty() && !input.empty(), "settings navigation sources read");
@@ -3701,11 +3768,21 @@ static void CheckSettingsNav(const fs::path& root)
 			Has(FunctionBody(settings, "fillHits"), "if(q.length == 0) { return; }") &&
 			Has(FunctionBody(settings, "fillHits"), "name.indexOf(q)") && Has(FunctionBody(settings, "fillHits"), "desc.indexOf(q)"),
 		"group order and search match the navigation model, and search reads no file");
-	Expect(Has(FunctionBody(settings, "commit"), "h.setSetting(") && Has(FunctionBody(settings, "commit"), "h.saveSettings();") &&
+	const std::string commitBody = FunctionBody(settings, "commit");
+	const std::string keyBody = FunctionBody(settings, "onKey", "override internal");
+	const std::string charBody = FunctionBody(settings, "onChar", "override internal");
+	Expect(Has(commitBody, "h.setSetting(") && Has(commitBody, "h.saveSettings();") &&
+			Has(commitBody, "if(String(b.hex) != h.accentHex) { h.setSetting(\"Style\",\"AccentHex\",h.accentHex); }") &&
+			!Has(commitBody, "h.accent == 13") &&
 			!Has(FunctionBody(settings, "revert"), "setSetting") && !Has(FunctionBody(settings, "revert"), "saveSettings") &&
 			!Has(FunctionBody(settings, "resetAll"), "saveSettings") && !Has(FunctionBody(settings, "resetAll"), "setSetting") &&
 			InOrder(FunctionBody(settings, "onClose", "override internal"), {"if(param1) { this.commit(); }", "else { this.revert(); }"}),
-		"OK writes the differences, Cancel restores without a SET line, and Reset waits for OK");
+		"OK writes a changed hex, including empty, Cancel restores without a SET line, and Reset waits for OK");
+	Expect(Has(keyBody, "if(this.selKind == \"cancel\") { this.hsb.closePop(this,false); return true; }") &&
+			Has(keyBody, "if(this.selKind == \"ok\") { this.hsb.closePop(this,true); return true; }"),
+		"Enter, A and X on Cancel close with revert, the same path as the Cancel button");
+	Expect(Has(charBody, "this.findText += String.fromCharCode(param1);") && !Has(charBody, "param1 == 47"),
+		"search keeps a typed slash in the query");
 	Expect(!Has(settings, "addEventListener") && !Has(settings, "ENTER_FRAME") && !Has(FunctionBody(settings, "commit"), "Flight"),
 		"the settings window does no per-frame work and does not write the flight-check row");
 	hsb::InputState cap;

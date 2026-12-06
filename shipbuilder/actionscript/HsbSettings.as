@@ -1055,16 +1055,14 @@ package
       }
 
       // Purpose: write only the settings that differ from when the window opened.
+      // An empty AccentHex is written when it changed, so Reset removes that key from the ini.
       // Inputs: the open snapshot. Outputs: SET lines and SET END. Cancel does not call this.
       private function commit():void
       {
          var b:Object = this.before;
          var h:HorizonShipBuilder = this.hsb;
-         if(b.follow != h.follow || int(b.accent) != h.accent || String(b.hex) != h.accentHex)
-         {
-            if(h.accent == 13) { h.setSetting("Style","AccentHex",h.accentHex); }
-            h.setSetting("Style","AccentColor",h.follow ? "-1" : String(h.accent));
-         }
+         if(String(b.hex) != h.accentHex) { h.setSetting("Style","AccentHex",h.accentHex); }
+         if(b.follow != h.follow || int(b.accent) != h.accent) { h.setSetting("Style","AccentColor",h.follow ? "-1" : String(h.accent)); }
          if(Number(b.opacity) != h.opacity) { h.setSetting("Style","CardOpacity",h.opacity.toFixed(2)); }
          if(int(b.margin) != h.margin) { h.setSetting("Layout","ScreenMargin",String(h.margin)); }
          if(Number(b.scale) != h.uiScale) { h.setSetting("Layout","UiScale",h.uiScale.toFixed(2)); }
@@ -1324,7 +1322,8 @@ package
          if(this.editing.length == 0 || param1 < 32 || param1 > 126) { return; }
          if(this.editing == "find")
          {
-            if(param1 == 47 || this.findText.length >= 24) { return; }
+            // Slash is part of the query. It opens search only while this field is closed.
+            if(this.findText.length >= 24) { return; }
             this.findText += String.fromCharCode(param1);
             this.findHi = 0;
             this.paint();
@@ -1394,7 +1393,8 @@ package
          if(param1 == "cancel") { return false; }
          if(param1 == "ok" || param1 == "x")
          {
-            if(this.selKind == "cancel") { return false; }
+            // Enter, A and X run the focused button. The parent does not act on a false return.
+            if(this.selKind == "cancel") { this.hsb.closePop(this,false); return true; }
             if(this.selKind == "ok") { this.hsb.closePop(this,true); return true; }
             this.activate();
             this.paint();
