@@ -19941,11 +19941,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzTgCtxApply();
       }
 
-      // Purpose: put the icon on the reticle. The rollover widget stores the object
-      // point as Reticle_mc.x = fScreenX - widget.x. This uses that same difference
-      // on the position event, and writes only when the local point changed.
-      // Inputs: screen x/y from HUDRolloverData. Outputs: hzTgCtx.x / y.
-      // Dependencies: RolloverWidget_mc. Author: Moragar. Last modified: 2026-12-06.
+      // Purpose: the chest icon is gone. The prompt pill draws the type, so a rollover
+      // position no longer moves a sprite. The parameters stay so older call sites compile.
+      // Inputs: screen x/y from HUDRolloverData. Outputs: none.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
       private function hzTgCtxPlace(sx:Number, sy:Number) : void
       {
       }
