@@ -181,7 +181,7 @@ package
          k.fill(g,0,0,w,h,10,HsbKit.FILL,0.96);
          k.outline(g,0,0,w,h,10,k.accent,0.45,1);
          this.paintHead(w);
-         this.paintTabs(16,this.px(52) + 8,w);
+         this.paintTabs(16,this.px(52) + 10,w);
          k.hline(g,0,this.px(52) + this.px(38) - 1,w,HsbKit.TEXT,0.1);
          this.paintSide();
          this.paintBody();
@@ -201,24 +201,25 @@ package
          var g:Graphics = this.gfx;
          var y:Number = 14;
          k.hline(g,0,this.px(52) - 1,param1,HsbKit.TEXT,0.1);
-         var title:TextField = k.text(16,HsbKit.TEXT,true,2.2);
+         var title:TextField = k.text(16,HsbKit.TEXT,true,2.4);
          k.put(title,"HORIZON UI");
          k.fit(title);
          this.add(title,16,y);
-         var sub:TextField = k.text(13,HsbKit.LABEL,true,2);
+         var sub:TextField = k.text(11,HsbKit.LABEL,true,2);
          k.put(sub,"SETTINGS");
          k.fit(sub);
-         this.add(sub,title.x + title.width + 10,y + 4);
-         var ver:TextField = k.text(13,HsbKit.LABEL,false,0.4);
+         this.add(sub,title.x + title.width + 10,y + (title.height - sub.height) / 2);
+         var ver:TextField = k.text(11,HsbKit.LABEL,false,0.4);
          k.put(ver,"v" + HorizonShipBuilder.VERSION);
          k.fit(ver);
          var pillX:Number = sub.x + sub.width + 12;
          var pillW:Number = ver.width + 28;
-         k.fill(g,pillX,y - 2,pillW,24,12,HsbKit.TEXT,0.06);
-         k.outline(g,pillX,y - 2,pillW,24,12,HsbKit.TEXT,0.16,1);
-         k.fill(g,pillX + 8,y + 6,6,6,3,k.accent,1);
-         this.add(ver,pillX + 18,y + 2);
-         var arr:TextField = k.text(13,HsbKit.INK_ON_ACCENT,true,1.2);
+         var pillY:Number = 12;
+         k.fill(g,pillX,pillY,pillW,24,12,HsbKit.TEXT,0.06);
+         k.outline(g,pillX,pillY,pillW,24,12,HsbKit.TEXT,0.16,1);
+         k.fill(g,pillX + 8,pillY + 9,6,6,3,k.accent,1);
+         this.add(ver,pillX + 18,pillY + (24 - ver.height) / 2);
+         var arr:TextField = k.text(11,HsbKit.INK_ON_ACCENT,true,1.2);
          k.put(arr,"ARRANGE PANELS");
          k.fit(arr);
          var aw:Number = arr.width + 28;
@@ -230,7 +231,7 @@ package
          var cx:Number = ax - 8 - cw;
          k.fill(g,cx,11,cw,30,15,HsbKit.TEXT,0.04);
          k.outline(g,cx,11,cw,30,15,HsbKit.TEXT,0.16,1);
-         k.label(this,cx + 12,18,"COMPACT",13,HsbKit.LABEL,true,0.8);
+         k.label(this,cx + 12,18,"COMPACT",11,HsbKit.LABEL,true,0.8);
          this.switchAt(cx + cw - 8,26,this.hsb.density != "detailed",true);
          this.hit(cx,11,cw,30,"compact");
          var fw:Number = Math.min(220,Math.max(120,cx - pillX - pillW - 24));
@@ -239,7 +240,7 @@ package
          k.fill(g,fx,11,fw,30,6,HsbKit.FIELD,1);
          k.outline(g,fx,11,fw,30,6,this.findOn ? k.accent : HsbKit.TEXT,this.findOn ? 0.7 : 0.28,1);
          var shown:String = this.findOn && this.findText.length > 0 ? this.findText : "Search settings...";
-         k.label(this,fx + 12,18,shown,13,this.findText.length > 0 ? HsbKit.TEXT : HsbKit.LABEL,false,0.2,fw - 20);
+         k.label(this,fx + 12,18,shown,12,this.findText.length > 0 ? HsbKit.TEXT : HsbKit.LABEL,false,0.2,fw - 20);
          this.hit(fx,11,fw,30,"findbox");
       }
 
@@ -253,7 +254,7 @@ package
          while(i < TABS.length)
          {
             var sel:Boolean = i == this.tab;
-            var t:TextField = k.text(13,sel ? k.accent : HsbKit.MUTED,true,1.6);
+            var t:TextField = k.text(12,sel ? k.accent : HsbKit.MUTED,true,1.6);
             k.put(t,String(TABS[i]));
             k.fit(t);
             this.add(t,tx,param2);
@@ -283,7 +284,7 @@ package
             if(String(p.g) != last)
             {
                last = String(p.g);
-               var lab:TextField = k.text(13,k.accent,true,1.4);
+               var lab:TextField = k.text(10,k.accent,true,1.4);
                k.put(lab,last);
                k.fit(lab);
                this.add(lab,16,y);
@@ -298,14 +299,14 @@ package
                k.fill(g,0,y + 6,3,ih - 16,1,k.accent,1);
                k.outline(g,6,y - 2,this.px(248) - 12,ih - 4,6,k.accent,0.55,1);
             }
-            k.label(this,16,y,String(p.l),13,on ? k.accent : HsbKit.LABEL,true,0.6,this.px(248) - 32);
-            var sub:TextField = k.text(13,HsbKit.MUTED,false,0);
+            k.label(this,16,y,String(p.l),11,on ? k.accent : HsbKit.LABEL,true,0.8,this.px(248) - 32);
+            var sub:TextField = k.text(10,HsbKit.MUTED,false,0.1);
             k.put(sub,String(p.s));
             sub.wordWrap = true;
             sub.multiline = true;
             sub.width = this.px(248) - 32;
-            sub.height = ih - 18;
-            this.add(sub,16,y + 16);
+            sub.height = Math.max(16,ih - 28);
+            this.add(sub,16,y + 22);
             this.hit(0,y - 2,this.px(248),ih,"side",sideN);
             y += ih;
             sideN++;
@@ -323,8 +324,8 @@ package
          var top:Number = this.px(52) + this.px(38);
          var p:Object = PAGES[this.page];
          var crumb:String = String(TABS[this.tab]) + "  >  " + String(p.g) + "  >  " + String(p.l);
-         k.label(this,x0,top + 8,crumb,13,HsbKit.MUTED,false,1,w);
-         var title:TextField = k.text(16,HsbKit.TEXT,true,1.6);
+         k.label(this,x0,top + 8,crumb,10,HsbKit.MUTED,false,1.2,w);
+         var title:TextField = k.text(16,HsbKit.TEXT,true,1.8);
          k.put(title,String(p.l));
          k.fit(title);
          this.add(title,x0,top + 26);
@@ -337,7 +338,7 @@ package
          if(this.scroll < 0) { this.scroll = 0; }
          this.fullH = content;
          var y:Number = listY - this.scroll;
-         var head:TextField = k.text(13,k.accent,true,1.4);
+         var head:TextField = k.text(10,k.accent,true,1.4);
          k.put(head,String(p.l));
          k.fit(head);
          if(y + 28 > listY && y < bottom)
@@ -407,19 +408,19 @@ package
          var k:HsbKit = this.kit;
          var g:Graphics = this.gfx;
          var ink:uint = String(param1.kind) == "locked" ? HsbKit.MUTED : HsbKit.TEXT;
-         var lab:TextField = k.label(this,param2,param3 + 6,this.rowName(param1),13,ink,true,0.6,param4);
+         var lab:TextField = k.label(this,param2,param3 + 6,this.rowName(param1),12,ink,true,0.8,param4);
          var ix:Number = lab.x + Math.min(lab.textWidth,param4 - 20) + 8;
          k.outline(g,ix,param3 + 8,12,12,6,k.accent,1,1);
          var mark:TextField = k.text(13,k.accent,true,0,"center");
          k.put(mark,"i");
          mark.width = 12;
          this.add(mark,ix,param3 + 6);
-         var desc:TextField = k.text(13,HsbKit.MUTED,false,0);
+         var desc:TextField = k.text(11,HsbKit.MUTED,false,0.1);
          k.put(desc,this.rowDesc(param1));
          desc.wordWrap = true;
          desc.width = param4;
          desc.height = 20;
-         this.add(desc,param2,param3 + 26);
+         this.add(desc,param2,param3 + 24);
       }
 
       private function rowName(param1:Object):String
@@ -652,25 +653,25 @@ package
          var g:Graphics = this.gfx;
          var fy:Number = param2 - this.px(46);
          k.hline(g,0,fy,param1,HsbKit.TEXT,0.1);
-         k.label(this,16,fy + 14,"KEYBOARD",13,HsbKit.MUTED,true,1,90);
+         k.label(this,16,fy + 16,"KEYBOARD",9,HsbKit.MUTED,true,1,90);
          var x:Number = 108;
          var pairs:Array = [["UP/DN","SELECT"],["L/R","CHANGE"],["ENTER","OK"],["ESC","CANCEL"],["/","SEARCH"]];
          var i:int = 0;
          while(i < pairs.length && x < param1 - 220)
          {
             var cap:String = String(pairs[i][0]);
-            var t:TextField = k.text(13,HsbKit.MUTED,true,0.4);
+            var t:TextField = k.text(10,HsbKit.MUTED,true,0.4);
             k.put(t,cap);
             k.fit(t);
             var cw:Number = Math.max(28,t.width + 14);
             k.fill(g,x,fy + 12,cw,22,4,HsbKit.MUTED,0.16);
             k.outline(g,x,fy + 12,cw,22,4,HsbKit.MUTED,0.9,1);
-            this.add(t,x + (cw - t.width) / 2,fy + 16);
+            this.add(t,x + (cw - t.width) / 2,fy + 12 + (22 - t.height) / 2);
             x += cw + 4;
-            var lab:TextField = k.text(13,HsbKit.LABEL,false,0.4);
+            var lab:TextField = k.text(10,HsbKit.LABEL,false,0.4);
             k.put(lab,String(pairs[i][1]));
             k.fit(lab);
-            this.add(lab,x,fy + 16);
+            this.add(lab,x,fy + 12 + (22 - lab.height) / 2);
             x += lab.width + 10;
             i++;
          }

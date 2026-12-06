@@ -3549,6 +3549,12 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(hub, "openSettings", "internal"), "s.anchorY = -1;") &&
 			Has(FunctionBody(hub, "placePops"), "if(p.anchorX < 0)"),
 		"the settings window is centered on the screen");
+	Expect(Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintHead"), "k.text(16,HsbKit.TEXT,true,2.4)") &&
+			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintHead"), "k.text(11,HsbKit.LABEL,true,2)") &&
+			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintTabs"), "k.text(12,sel ? k.accent : HsbKit.MUTED,true,1.6)") &&
+			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintRowText"), "k.text(11,HsbKit.MUTED,false,0.1)") &&
+			Has(ReadFile(root / "actionscript" / "HsbKit.as"), "var floor:Number = this.lrg ? 15 : 13;"),
+		"settings text uses the main Settings 2.0 sizes, and nothing draws under 13");
 	const auto jobA = plugin.find("JOBTICK-BEGIN");
 	const auto jobB = plugin.find("JOBTICK-END");
 	Expect(jobA != std::string::npos && jobB != std::string::npos && Has(plugin.substr(jobA, jobB - jobA), "FlushCats()"),
