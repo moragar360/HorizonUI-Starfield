@@ -1623,7 +1623,7 @@ static void CheckMovie(const fs::path& root)
 			Has(settings, "\"LIVE PREVIEW\"") && Has(settings, "\"SETTING DETAILS\"") && Has(settings, "\"KEYBOARD\""),
 		"settings use the Settings 2.0 shell and LB / RB or a click switch its tabs");
 	// v5b item 9: a category chip shows its locked parts (lock and +N) once it was read.
-	Expect(Has(browser, "this.learnMenu(this.tabName,built.length,this.menuTab(param1.sNextCategoryName),this.menuTab(param1.sPrevCategoryName),lockedHere);") &&
+	Expect(Has(browser, "this.learnMenu(this.tabName,list != null ? list.length : 0,this.menuTab(param1.sNextCategoryName),this.menuTab(param1.sPrevCategoryName),lockedHere);") &&
 			Has(FunctionBody(browser, "learnMenu"), "if(param5 >= 0) { node.locked = param5; }") &&
 			Has(FunctionBody(browser, "paintGridTop"), "k.icon(g,\"lock\",lx,k.iconY(lt,14),14,lockInk,1);"),
 		"category chips show their locked parts");
@@ -3188,7 +3188,11 @@ static void CheckV7Categories(const fs::path& root)
 			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"missiles\" || key == \"missile\") { return \"Missile\"; }") &&
 			Has(FunctionBody(browser, "assignMakers"), "if(sub.length == 0 && String(r.partType) == \"Weapon\") { sub = this.subtypeFromTab(); }"),
 		"Ballistic, Energy, Electromagnetic, Particle and Missiles are weapons, and Fuel Tanks (Booster) and Reactors (Supplemental) keep their base type");
-	Expect(InOrder(FunctionBody(browser, "pickName"), {"this.grid = false;", "this.categoryOffset(param1)", "this.changeCategory(offset);", "this.afterFilter();"}) &&
+	Expect(InOrder(FunctionBody(browser, "pickName"), {"this.grid = false;", "this.categoryOffset(param1)", "this.sendCategory(offset);"}) &&
+			Has(FunctionBody(browser, "sendCategory"), "this.jumpBurst = true;") &&
+			!Has(FunctionBody(browser, "sendCategory"), "this.rebuild();") &&
+			!Has(FunctionBody(browser, "sendCategory"), "this.afterFilter();") &&
+			InOrder(FunctionBody(browser, "onParts", "internal"), {"if(this.jumpBurst)", "if(this.discover != null) { this.inParts = false; return; }", "while(list != null && i < list.length)", "this.askMakers();", "this.rebuild();", "this.invalidate();"}) &&
 			Has(FunctionBody(browser, "stepPending"), "this.tabsMatch(this.tabName, this.jumpTab)") &&
 			!Has(FunctionBody(browser, "stepPending"), "this.jumpTries > 64") &&
 			!Has(FunctionBody(browser, "stepPending"), "this.changeCategory(") &&
@@ -3580,7 +3584,8 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(browser, "scanLine", "internal"), "Opening ") &&
 			Has(FunctionBody(browser, "goCategory"), "this.changeCategory(offset);") &&
 			Has(FunctionBody(browser, "categoryOffset"), "return fwd <= n / 2 ? fwd : fwd - n;") &&
-			Has(FunctionBody(browser, "onParts", "internal"), "this.discover != null || this.jumpTab.length > 0") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "if(this.jumpBurst)") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "if(this.discover != null) { this.inParts = false; return; }") &&
 			InOrder(FunctionBody(browser, "learnMenu"), {"this.liveRing.walked == true", "var ring:Object = this.ringFor(param1, nextName, prevName);"}) &&
 			Has(FunctionBody(browser, "stepDiscovery"), "this.discover.firstNext"),
 		"a category click sends one cached offset, and a finished ring is not scanned again");

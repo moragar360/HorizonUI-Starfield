@@ -106,6 +106,10 @@ package
       // Name, game tab and maker from the maker list. Asked once per visit.
       private var catalog:Array = null;
       private var jumpTab:String = "";
+      // True only while sendCategory's one offset is inside the game call. PartEntries
+      // that arrive before it returns are the same jump, and only the last is built.
+      private var jumpBurst:Boolean = false;
+      private var jumpHeld:Object = null;
       private var jumpName:String = "";
       private var jumpFrom:String = "";
       private var jumpSeen:String = "";
@@ -293,6 +297,13 @@ package
 
       internal function onParts(param1:Object):void
       {
+         // Several PartEntries can arrive inside one category offset. Keep the last
+         // and build it once, after the game call returns.
+         if(this.jumpBurst)
+         {
+            this.jumpHeld = param1;
+            return;
+         }
          this.data = param1;
          if(!Boolean(param1.bShowWidget))
          {
@@ -314,6 +325,26 @@ package
          this.statId = HsbPillModel.columnId(String(param1.sStatName1)).toLowerCase();
          if(this.statId.length == 0) { this.statId = "stat1"; }
          var list:Array = param1.aPartList as Array;
+         if(!this.upgrade)
+         {
+            this.catIndex = int(param1.iCategoryIndex);
+            var lockedHere:int = 0;
+            var q:int = 0;
+            while(list != null && q < list.length) { if(list[q] != null && Boolean(list[q].bDisabled)) { lockedHere++; } q++; }
+            // PartEntries is the category provider. It names the open tab and the two
+            // beside it. Those strings are the tiles. The recipe-keyword list is not.
+            this.learnMenu(this.tabName,list != null ? list.length : 0,this.menuTab(param1.sNextCategoryName),this.menuTab(param1.sPrevCategoryName),lockedHere);
+         }
+         this.seedCategories();
+         if(!this.upgrade && this.discover == null && !this.scanDone && this.jumpTab.length == 0 && this.pending < 0)
+         {
+            if(this.liveRing == null || this.liveRing.walked != true) { this.startDiscovery(); }
+         }
+         this.stepDiscovery();
+         this.stepPending();
+         // A scan is still moving. The rows, the maker read, the grouping and the
+         // paint wait for the tab it stops on. One step used to do all of that.
+         if(this.discover != null) { this.inParts = false; return; }
          var built:Array = [];
          var i:int = 0;
          while(list != null && i < list.length)
@@ -330,22 +361,9 @@ package
             i++;
          }
          this.rows = built;
-         // A scan or a jump is still moving. Reading every form on each tab is the
-         // rescan a click showed. The landed tab is read once, after the move stops.
-         var holdMakers:Boolean = this.discover != null || this.jumpTab.length > 0;
-         if(!holdMakers) { this.askMakers(); }
+         this.askMakers();
          this.tabMaker = makerFromCategory(this.tabName);
          this.assignMakers();
-         if(!this.upgrade)
-         {
-            this.catIndex = int(param1.iCategoryIndex);
-            var lockedHere:int = 0;
-            var q:int = 0;
-            while(q < built.length) { if(Boolean(built[q].disabled)) { lockedHere++; } q++; }
-            // PartEntries is the category provider. It names the open tab and the two
-            // beside it. Those strings are the tiles. The recipe-keyword list is not.
-            this.learnMenu(this.tabName,built.length,this.menuTab(param1.sNextCategoryName),this.menuTab(param1.sPrevCategoryName),lockedHere);
-         }
          this.applyColumnDefaults();
          var start:int = int(param1.iStartingIndex);
          var startRow:Object = list != null && start >= 0 && start < list.length ? list[start] : null;
@@ -381,21 +399,23 @@ package
          this.ensureVisible(this.selId);
          this.selectLanded();
          this.invalidate();
-         this.seedCategories();
-         if(!this.upgrade && this.discover == null && !this.scanDone && this.jumpTab.length == 0 && this.pending < 0)
-         {
-            if(this.liveRing == null || this.liveRing.walked != true) { this.startDiscovery(); }
-         }
-         this.stepDiscovery();
-         this.stepPending();
-         if(holdMakers && this.discover == null && this.jumpTab.length == 0)
-         {
-            this.askMakers();
-            this.assignMakers();
-            this.rebuild();
-            this.invalidate();
-         }
          this.inParts = false;
+      }
+
+      // Purpose: move the game to another category with one offset.
+      // Inputs: the signed offset. Outputs: one ChangeModuleCategory. Part lists
+      //    that arrive inside the call are kept, and the last one is built once
+      //    after the call. Dependencies: changeCategory, onParts.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function sendCategory(param1:int):void
+      {
+         this.jumpBurst = true;
+         this.jumpHeld = null;
+         this.changeCategory(param1);
+         this.jumpBurst = false;
+         var held:Object = this.jumpHeld;
+         this.jumpHeld = null;
+         if(held != null) { this.onParts(held); }
       }
 
       private function cleanText(param1:*):String
@@ -2183,8 +2203,7 @@ package
             this.selectLanded();
             return;
          }
-         this.rebuild();
-         this.changeCategory(this.categoryOffset(param1));
+         this.sendCategory(this.categoryOffset(param1));
       }
 
       private function partHere(param1:String):Boolean
@@ -2538,8 +2557,7 @@ package
          this.jumpTab = param1;
          var offset:int = this.categoryOffset(param1);
          this.jumpSeen = this.tabName;
-         this.changeCategory(offset);
-         this.afterFilter();
+         this.sendCategory(offset);
       }
 
       // Purpose: how far the cached ring is from the open tab to the clicked name.
