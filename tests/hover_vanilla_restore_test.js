@@ -77,8 +77,8 @@ function toJs(src, name) {
 	expect(!/ENTER_FRAME|getTimer|addEventListener/.test(snap), "hzTgSnap adds no per-frame work");
 	const hideA = fnText(SRC, "hzT19HideA").body;
 	expect(hideA.indexOf("this.hzTgSnap(d, true)") >= 0 && hideA.indexOf("this.hzTgSnap(d, true)") < hideA.indexOf("d.alpha = 0"), "HideA snapshots the name row before it writes alpha");
-	expect(/nameRow && d\.alpha < 0\.05\) \? 1 : d\.alpha/.test(hideA), "only the name row stores 1 when it was already at 0; every other clip stores the game's alpha");
-	expect(/hz38NameRow/.test(hideA) && /d\.name == "Header_mc"/.test(fnText(SRC, "hz38NameRow").body), "the forced shown snapshot is Header_mc only");
+	expect(/\(nameRow \|\| shell\) && d\.alpha < 0\.05\) \? 1 : d\.alpha/.test(hideA), "the name row and the activation holder store 1 when they were already at 0; every other clip stores the game's alpha");
+	expect(/hz38NameRow/.test(hideA) && /hz38PromptShell/.test(hideA) && /d\.name == "Header_mc"/.test(fnText(SRC, "hz38NameRow").body) && /d\.name == "RolloverActivationHolder_mc"/.test(fnText(SRC, "hz38PromptShell").body), "the forced shown snapshot is Header_mc and the activation holder");
 	const hide = fnText(SRC, "hzTgHide").body;
 	expect(hide.indexOf("this.hzTgSnap(d)") >= 0 && hide.indexOf("this.hzTgSnap(d)") < hide.indexOf("d.visible = false"), "Hide snapshots before it writes visible");
 	const kh = fnText(SRC, "hzT19KeepHold").body;
@@ -119,7 +119,7 @@ function makeHost() {
 		hzShowTarget: true,
 		hzT19BtnClip: function(_aw, t) { return t === 0 ? used : (t === 1 ? unused : null); },
 	};
-	for (const n of ["hzTgSnap", "hzTgRestore", "hzT19HideA", "hzT19KeepHold", "hzT19ResetPay", "hzT19Off", "hzT19ShowClip", "hzT19GiveRing", "hz38GameOwns", "hz38SnapGame", "hz38NameRow", "hz38StockKids", "hz38StockLive", "hz38GiveBackVanilla"]) h[n] = toJs(SRC, n).bind(h);
+	for (const n of ["hzTgSnap", "hzTgRestore", "hzT19HideA", "hzT19KeepHold", "hzT19ResetPay", "hzT19Off", "hzT19ShowClip", "hzT19GiveRing", "hz38GameOwns", "hz38SnapGame", "hz38NameRow", "hz38PromptShell", "hz38StockKids", "hz38StockLive", "hz38GiveBackVanilla"]) h[n] = toJs(SRC, n).bind(h);
 	return { h, holder, header, used, unused, glyph };
 }
 
@@ -433,6 +433,63 @@ function stockHost(parts) {
 	h.hzT19HidePromptTree(aw, []);
 	h.hz38GiveBackVanilla();
 	expect(card.visible === true && card.alpha === 1, "a weapon looked at after a person restores the panel the game is now showing");
+}
+
+{
+	// New Atlantis, looking at a person with the target card off: the holder was snapshotted
+	// at roll-on alpha 0, so only the leader line (outside the holder) came back.
+	const holder = panelChild("RolloverActivationHolder_mc", true, 0, "");
+	const header = panelChild("Header_mc", true, 1, "Sarah Morgan");
+	const talk = panelChild("Button2_mc", true, 1, "TALK");
+	const trade = panelChild("Button1_mc", true, 1, "TRADE");
+	const bar = panelChild("BGAnim1_mc", true, 0, "");
+	const shadow = panelChild("Shadow_tf", false, 0, "SARAH");
+	const backer = panelChild("Background_mc", true, 0, "");
+	const empty = panelChild("DirectionButton_mc", false, 1, "");
+	const door = panelChild("DoorIcon_mc", true, 1, "");
+	const list = panelChild("ContainerList_mc", true, 1, "");
+	const item = panelChild("ItemValueWeight_mc", true, 1, "10");
+	const { h } = makeHost();
+	h.hzT19HideA(holder);
+	h.hzT19HideA(header);
+	h.hzT19HideA(bar);
+	h.hzT19HideA(shadow);
+	h.hzT19HideA(backer);
+	h.hzT19HideA(talk);
+	h.hzT19HideA(trade);
+	h.hzT19HideA(empty);
+	h.hzT19HideA(door);
+	h.hzT19HideA(list);
+	h.hzT19HideA(item);
+	const origHolder = h.hzTgOrig.filter((o) => o.d === holder)[0];
+	const origBar = h.hzTgOrig.filter((o) => o.d === bar)[0];
+	const origEmpty = h.hzTgOrig.filter((o) => o.d === empty)[0];
+	expect(origHolder && origHolder.a === 1 && origHolder.v === true, "the activation holder snapshotted at roll-on 0 stores shown");
+	expect(origBar && origBar.a === 0, "the white name bar keeps the game's alpha 0");
+	expect(origEmpty && origEmpty.v === false, "the unused box stays hidden in the snapshot");
+	h.hz38GiveBackVanilla();
+	expect(holder.alpha === 1 && holder.visible === true, "Target card off shows the holder, so the name and the prompts are not left behind the leader line");
+	expect(header.alpha === 1 && header.visible === true && header.text === "Sarah Morgan", "the NPC name is visible");
+	expect(talk.alpha === 1 && talk.visible === true && talk.text === "TALK", "TALK is visible");
+	expect(trade.alpha === 1 && trade.visible === true && trade.text === "TRADE", "TRADE is visible");
+	expect(bar.alpha === 0, "the white name bar stays faded");
+	expect(shadow.visible === false && shadow.alpha === 0, "the second name stays hidden");
+	expect(backer.alpha === 0, "the plate behind the prompts stays faded");
+	expect(empty.visible === false, "the empty box stays hidden");
+	expect(door.alpha === 1 && door.visible === true, "a door icon the game was showing comes back");
+	expect(list.alpha === 1 && list.visible === true, "a container list the game was showing comes back");
+	expect(item.alpha === 1 && item.visible === true && item.text === "10", "an item value line the game was showing comes back");
+}
+
+{
+	const holder = panelChild("RolloverActivationHolder_mc", true, 0, "");
+	const { h } = makeHost();
+	h.hzTgSnap(holder);
+	holder.alpha = 1;
+	const orig = h.hzTgOrig.filter((o) => o.d === holder)[0];
+	expect(orig && orig.a === 1 && orig.v === true, "KeepHold's snapshot of the holder stores shown even when roll-on alpha is still 0");
+	h.hz38GiveBackVanilla();
+	expect(holder.alpha === 1 && holder.visible === true, "giving the prompt back does not restore the holder's roll-on 0");
 }
 
 console.log("hover vanilla restore: " + passed + " ok, " + (failed ? failed + " FAILED" : "all passed"));

@@ -14272,12 +14272,22 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzTgOrigD.push(d);
          var a:Number = d.alpha;
          var vis:Boolean = d.visible;
-         // Prompt art (Header / name / TALK glyphs): vanilla rollOn / AnimIn can
-         // still have visible=false and alpha 0. Restore must bring those back
-         // (ObjectRing VANILLA keeps the circle and leader even when the name
-         // row stays hidden). Unused key boxes use hideA false and keep the
-         // real visible flag.
-         if(hideA)
+         // The activation holder (RolloverActivationHolder_mc) is the parent of the
+         // name and the TALK/TRADE buttons. Vanilla rollOn leaves it at alpha 0, and
+         // that timeline does not replay, so a snapshot of 0 restored only the leader
+         // line (those shapes sit outside the holder). KeepHold then sets the live
+         // alpha to 1, but the first snapshot is the one restore writes back.
+         // Decorative children (rarity plate, second name, button back, unused box)
+         // are not this clip and keep the alpha the game had.
+         // Prompt art (Header / name): the same rollOn / AnimIn can still be at 0.
+         // Unused key boxes use hideA false and are not the holder, so they keep
+         // the real visible flag.
+         if(this.hz38PromptShell(d))
+         {
+            a = 1;
+            vis = true;
+         }
+         else if(hideA)
          {
             if(a < 0.05) { a = 1; }
             vis = true;
@@ -17387,20 +17397,23 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       // alpha-only hide (visible / input untouched); re-applied every frame because vanilla timelines reset clips.
       // Purpose: alpha-hide one vanilla prompt clip and remember it for the off-edge restore.
-      // The name row (Header_mc) is the one clip whose mid-rollOn alpha of 0 is stored as shown,
-      // because that timeline does not replay when Hover comes back. Every other clip, including a
-      // button plate, a rarity bar, a second name string, and an unused key box, stores the live
-      // visible flag and the live alpha. Forcing those to shown drew a white name bar, a second
-      // copy of the first word, a plate behind TALK/TRADE, and an empty box under TRADE.
+      // The name row (Header_mc) and the activation holder (RolloverActivationHolder_mc) are the
+      // clips whose mid-rollOn alpha of 0 is stored as shown, because that timeline does not replay
+      // when Hover comes back. The holder is the parent of the name and the TALK/TRADE buttons.
+      // Restoring it at 0 left only the leader line. Every other clip, including a button plate, a
+      // rarity bar, a second name string, and an unused key box, stores the live visible flag and
+      // the live alpha. Forcing those to shown drew a white name bar, a second copy of the first
+      // word, a plate behind TALK/TRADE, and an empty box under TRADE.
       // real = true (item card, container list, value line) uses the same live snapshot.
       // A later target that changes visible is recorded on the next hide edge.
       // Inputs: the clip, and whether the game owns the panel. Outputs: alpha 0 on the clip, one snapshot.
-      // Dependencies: hzTgSnap, hz38SnapGame, hz38NameRow. Author: Moragar. Last modified: 2026-12-05.
+      // Dependencies: hzTgSnap, hz38SnapGame, hz38NameRow, hz38PromptShell. Author: Moragar. Last modified: 2026-12-06.
       private function hzT19HideA(d:DisplayObject, real:Boolean = false) : void
       {
          if(!d) { return; }
          var nameRow:Boolean = !real && this.hz38NameRow(d);
-         if(nameRow) { this.hzTgSnap(d, true); }
+         var shell:Boolean = !real && this.hz38PromptShell(d);
+         if(nameRow || shell) { this.hzTgSnap(d, true); }
          else { this.hz38SnapGame(d); }
          if(this.hzT19HcRec) { this.hzT19HcD[this.hzT19HcDN] = d; this.hzT19HcP[this.hzT19HcDN] = d.parent; this.hzT19HcDN++; }   // perf round 2 Fix 5
          var ix:Array = this.hzTgHidA;
@@ -17412,7 +17425,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             for each(var o:Object in this.hzTgHidden) { if(o.d == d && o.a != undefined) { if(d.alpha != 0) { d.alpha = 0; } return; } }
          }
-         var ra:Number = (nameRow && d.alpha < 0.05) ? 1 : d.alpha;
+         var ra:Number = ((nameRow || shell) && d.alpha < 0.05) ? 1 : d.alpha;
          this.hzTgHidden.push({"d":d,"v":d.visible,"a":ra});
          if(ix.length == this.hzTgHidden.length - 1) { ix.push(d); }
          d.alpha = 0;
@@ -17425,6 +17438,17 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hz38NameRow(d:DisplayObject) : Boolean
       {
          return d != null && d.name == "Header_mc";
+      }
+
+      // Purpose: the vanilla prompt shell. It holds the name and the TALK/TRADE buttons.
+      // RollOn can leave it at alpha 0. That timeline does not replay, so the snapshot
+      // must store the shown state or Target card off restores only the leader line.
+      // A rarity plate, a button back, a second text field, or an unused key box is not this clip.
+      // Inputs: the clip. Outputs: true only for RolloverActivationHolder_mc.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      private function hz38PromptShell(d:DisplayObject) : Boolean
+      {
+         return d != null && d.name == "RolloverActivationHolder_mc";
       }
 
       // vanilla targeting ring: HUDRolloverWidget.Reticle_mc + the two leader-line Shapes RolloverReticle adds at index 0
