@@ -301,7 +301,8 @@ function cardH(p) { const c = p.graphics.ops.find((o) => o[0] === "card"); retur
 	const floraName = tfs(floraB).find((t) => t._text === longName);
 	expect(floraName && floraName.numLines > 1 && scanB && scanA && scanB.y > scanA.y, "a wrapped flora or fauna name pushes SCAN INFO and the rows under it");
 	expect(/this\.hzsBlock\(ntf,15\)/.test(fnText(AS, "hzsDrawRet").body) && /subCy:Number = Math\.max\(36 \+ extra/.test(fnText(AS, "hzsDrawRet").body), "an object, plant, or creature type line starts under the measured name");
-	expect(/this\.hzsSocNm\.length > 0/.test(fnText(AS, "hzsMTag").body), "a person whose name is on the person card does not also get a world-tag name");
+	expect(!/if\(np && this\.hzsSocNm\.length > 0/.test(fnText(AS, "hzsMTag").body), "the hand-scanner world tag still draws the person's name");
+	expect(/hzsBlock\(ntf,15\)/.test(fnText(AS, "hzsDrawRet").body), "a wrapped name still uses the measured block so the type line starts under it");
 }
 
 {

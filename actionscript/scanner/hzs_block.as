@@ -2275,9 +2275,10 @@
          var np:Boolean = t == this.PICK_TYPE_NPC;   // a person: the name only
          var nm:String = mk ? this.hzsPickMarkName(d) : (d.sName != null ? String(d.sName) : "");
          if(nm.length == 0) { return null; }
-         // The person card draws this name and the PERSON / skills / bounty rows under it.
-         // A second copy on the world tag is what a 2-line name was overlapping.
-         if(np && this.hzsSocNm.length > 0 && this.hzsSocId != 0 && d != null && uint(d.uFormID) == this.hzsSocId) { return null; }
+         // The person card also draws this name. The world tag still draws it: the hand
+         // scanner's PERSON SCAN row is this tag, and skipping it removed the only name
+         // next to the reticle. The measured block (hzsBlock) keeps a second line from
+         // covering the type row. Do not drop the tag because the card remembered the name.
          var col:uint = this.hzsAccent();
          var sym:String = "";
          var sub:String = "";
