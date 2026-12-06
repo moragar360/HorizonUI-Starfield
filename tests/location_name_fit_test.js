@@ -161,7 +161,7 @@ expect(capBody.indexOf("setInterval") < 0 && capBody.indexOf("ENTER_FRAME") < 0,
 const decide = layoutBody.slice(layoutBody.indexOf("var want:Number = base;"), layoutBody.indexOf("this.hzPpW = W;"));
 expect(decide.indexOf("hzPpRealMin") < 0 && decide.indexOf("hzFrameN") < 0, "the width decision does not read the clock minute or the frame");
 expect(decide.indexOf("this.hzTextScale") >= 0 && decide.indexOf("this.hzHeaderStyle") >= 0 && decide.indexOf("this.hzFontFace") >= 0, "text size, header style, and font face start the width over");
-expect(decide.indexOf("this.hzTimeDisplay") >= 0 && decide.indexOf("this.hzClockFmt") >= 0 && decide.indexOf("this.hzL10nCjk") >= 0, "time mode, clock format, and CJK start the width over");
+expect(decide.indexOf("this.hzTimeLine1") >= 0 && decide.indexOf("this.hzTimeLine2") >= 0 && decide.indexOf("this.hzClockFmt") >= 0 && decide.indexOf("this.hzL10nCjk") >= 0, "time lines, clock format, and CJK start the width over");
 expect(decide.indexOf("this.hzL10nUsed") >= 0 && decide.indexOf("this.hzFontLive") >= 0 && decide.indexOf("this.hzFontFam") >= 0, "language and the live font start the width over");
 expect(decide.indexOf("else if(want > this.hzPpGrowW)") >= 0, "a narrower clock digit does not shrink the card");
 expect(clockBody.indexOf("if(m != this.hzPpRealMin) { this.hzPpLayout(); }") >= 0, "the half-second clock still lays out only when the minute changes");

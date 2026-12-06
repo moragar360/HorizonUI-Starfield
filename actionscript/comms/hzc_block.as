@@ -47,6 +47,14 @@
       private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","HorizonStellar"];
       private var hzcFontLive:String = "Exo2";
       private static const HZC_EDGE:Number = 0.10;          // card edge: white @ .10, 1 px stroke
+      // Same glyph map as the HUD's HZ_T19_PADK (GlobalFunc.NameToTextMap). An unknown glyph is not a key.
+      private static const HZC_PADK:Object = {
+         "A":"A","B":"B","C":"X","D":"Y","E":"VIEW","O":"MENU","G":"LB","L":"RB","I":"LT","N":"RT","Y":"LT","X":"RT",
+         "F":"LS","H":"LS","K":"RS","M":"RS","1":"LB+RB","J":"LT+RT",
+         "a":"A","d":"B","c":"X","b":"Y","z":"VIEW","p":"MENU","g":"LB","m":"RB","j":"LT","o":"RT","y":"LT","x":"RT",
+         "i":"LS","f":"LS","n":"RS","l":"RS","h":"LB+RB","k":"LT+RT",
+         "T":"LEFT","U":"RIGHT","V":"DOWN","W":"UP","t":"LEFT","u":"RIGHT","v":"DOWN","w":"UP","q":"D-PAD","r":"D-PAD","s":"D-PAD"
+      };
       private static const HZC_TXT:uint = 0xE8F0F5;         // default subtitle text (off-white)
       private static const HZC_GRN:uint = 0x5EE3A1;
       private static const HZC_RED:uint = 0xFF5B5B;
@@ -970,6 +978,8 @@
       // ---------- v0.32 mission toast (mockup v032/mockups/mission_toast_v032.png) ----------
       // Reads the same QuestUpdateData the vanilla banner reads (subscribed after it). The vanilla QuestUpdate clips keep
       // running (sounds, the SET MISSION ACTIVE hold input, timers); only their alpha is 0 while MissionToast=1.
+      // That alpha hides the hold hint. hzcHoldHint copies it onto the Horizon card for the quest the game's button is
+      // offering. The hold still belongs to that button: it dispatches HUDNotification_SetMissionActive. This movie does not.
       private function hzcToastOn() : Boolean
       {
          return this.hzcIniState != 0 && int(this.hzcCfg.MissionToast) == 1;
@@ -1019,6 +1029,150 @@
          var t:String = s.replace(lead,"").replace(mid," ").replace(/^\s+|\s+$/g,"");
          return "Optional: " + t;
       }
+      // Purpose: a new quest, or a new miscellaneous objective, may show the hold when that quest is not already active.
+      // The game still shows only one button at a time. hzcHoldHint copies it for the quest that button is on.
+      // One Small Step is not special.
+      // Inputs: one QuestUpdatesA entry. Outputs: true when this entry is allowed to grow the hint.
+      // Dependencies: QuestMessage. Author: Moragar. Last modified: 2026-12-05.
+      private function hzcHoldEligible(d:Object) : Boolean
+      {
+         if(d == null || d.bActiveQuest === true) { return false; }
+         var t:uint = uint(d.uType);
+         if(t == QuestMessage.QUEST_ADDED) { return true; }
+         return t == QuestMessage.OBJECTIVE_ADDED && d.bIsMiscQuest === true;
+      }
+      // Purpose: read one text field along a clip path. A "$..." token is still the untranslated source string.
+      // Inputs: a button clip and a child path. Outputs: trimmed text, or "".
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-05.
+      private function hzcBtnText(d:Object, path:Array) : String
+      {
+         var o:Object = d;
+         var i:int = 0;
+         while(o != null && i < path.length)
+         {
+            try { o = o[path[i]]; } catch(ePath:Error) { return ""; }
+            i++;
+         }
+         if(o == null) { return ""; }
+         var t:String = "";
+         try { t = o.text != null ? String(o.text) : ""; } catch(eTxt:Error) { return ""; }
+         t = t.replace(/^\s+|\s+$/g,"");
+         if(t.length == 0 || t.charAt(0) == "$") { return ""; }
+         return t;
+      }
+      // Purpose: the key glyph is a short string on the PC button. The label is a longer field, so a long string is not a key.
+      // Inputs: the PC button clip. Outputs: the key text, or "".
+      // Dependencies: hzcBtnText. Author: Moragar. Last modified: 2026-12-05.
+      private function hzcKeyText(d:Object, depth:int) : String
+      {
+         if(d == null || depth < 0) { return ""; }
+         var direct:String = this.hzcBtnText(d, []);
+         if(direct.length > 0 && direct.length <= 16) { return direct; }
+         var n:int = 0;
+         try { n = int(d.numChildren); } catch(eN:Error) { return ""; }
+         if(n > 6) { n = 6; }
+         var i:int = 0;
+         while(i < n)
+         {
+            var c:Object = null;
+            try { c = d.getChildAt(i); } catch(eC:Error) { c = null; }
+            var s:String = this.hzcKeyText(c, depth - 1);
+            if(s.length > 0) { return s; }
+            i++;
+         }
+         return "";
+      }
+      // Purpose: a controller glyph character from the game's button, as a readable key name.
+      // Inputs: ConsoleButton text. Outputs: the mapped name, or "" when the glyph is unknown.
+      // Dependencies: HZC_PADK. Does not substitute a guessed letter. Author: Moragar. Last modified: 2026-12-05.
+      private function hzcPadKey(raw:String) : String
+      {
+         if(raw == null || raw.length == 0) { return ""; }
+         if(raw.length == 1) { var k1:* = HZC_PADK[raw]; return k1 != undefined ? String(k1) : ""; }
+         var sep:String = raw.length == 3 && raw.charAt(1) == "/" ? "/" : (raw.length == 5 && raw.substr(1,3) == " + " ? "+" : "");
+         if(sep.length == 0) { return ""; }
+         var ka:* = HZC_PADK[raw.charAt(0)];
+         var kb:* = HZC_PADK[raw.charAt(raw.length - 1)];
+         if(ka == undefined || kb == undefined) { return ""; }
+         return String(ka) + sep + String(kb);
+      }
+      // Purpose: true when the game is showing the controller button rather than the keyboard key.
+      // Inputs: the hold button clip. Outputs: true only when a console clip is visible.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-05.
+      private function hzcConsoleOn(btn:Object) : Boolean
+      {
+         if(btn == null) { return false; }
+         var names:Array = ["ConsoleButtonInstance_mc","ConsoleButton_mc"];
+         var i:int = 0;
+         while(i < names.length)
+         {
+            var c:Object = null;
+            try { c = btn[names[i]]; } catch(eC:Error) { c = null; }
+            if(c != null && c.visible == true) { return true; }
+            i++;
+         }
+         return false;
+      }
+      // Purpose: the hold hint for the quest the game's SetMissionActive button is showing.
+      // The key is the text on that button. Keyboard text is used as written. A visible controller
+      // button uses the game's glyph text. An unknown glyph is not a key, and no letter is invented.
+      // Holding that key runs the button's hold callback, which dispatches HUDNotification_SetMissionActive
+      // with questID and instanceID. The tap is hidden and opens the mission menu (keyboard) or the data menu (controller).
+      // Inputs: the quest id on the Horizon toast. Outputs: {key, label}, or null when this quest has no button.
+      // Dependencies: the live QuestUpdate. This function does not dispatch the event and does not call Quest.SetActive.
+      // Author: Moragar. Last modified: 2026-12-05.
+      private function hzcHoldHint(qid:*) : Object
+      {
+         if(qid == undefined || qid == null) { return null; }
+         var i:int = 0;
+         while(i < numChildren)
+         {
+            var c:DisplayObject = getChildAt(i);
+            i++;
+            var qUp:QuestUpdate = c as QuestUpdate;
+            if(qUp == null || !qUp.IsShowingInputButton() || !qUp.IsShowingThisQuest({"uQuestID":qid})) { continue; }
+            var btn:Object = null;
+            try { btn = qUp.SetMissionActiveButton_mc.HoldButton_mc; } catch(eBtn:Error) { btn = null; }
+            if(btn == null) { return null; }
+            var label:String = this.hzcBtnText(btn, ["LabelInstance_mc","Label_tf"]);
+            if(label.length == 0) { label = this.hzcLt("SET MISSION ACTIVE"); }
+            var key:String = "";
+            if(this.hzcConsoleOn(btn))
+            {
+               key = this.hzcBtnText(btn, ["ConsoleButtonInstance_mc","ConsoleButton_tf"]);
+               if(key.length == 0) { key = this.hzcBtnText(btn, ["ConsoleButtonInstance_mc","Text_tf"]); }
+               if(key.length == 0) { key = this.hzcBtnText(btn, ["ConsoleButton_mc","ButtonInstance_mc","ConsoleButton_tf"]); }
+               if(key.length == 0) { key = this.hzcBtnText(btn, ["ConsoleButton_mc","ConsoleButton_tf"]); }
+               var mapped:String = this.hzcPadKey(key);
+               if(mapped.length > 0) { key = mapped; }
+               else if(key.length <= 1) { key = ""; }
+            }
+            else
+            {
+               key = this.hzcBtnText(btn, ["PCButtonInstance_mc","PCButton_tf"]);
+               if(key.length == 0) { key = this.hzcBtnText(btn, ["PCButtonInstance_mc","Text_tf"]); }
+               if(key.length == 0) { key = this.hzcBtnText(btn, ["PCButton_mc","ButtonInstance_mc","PCButton_tf"]); }
+               if(key.length == 0) { key = this.hzcBtnText(btn, ["PCButton_mc","PCButton_tf"]); }
+               if(key.length == 0) { try { key = this.hzcKeyText(btn.PCButtonInstance_mc, 2); } catch(eKey:Error) { key = ""; } }
+            }
+            return {"key":key,"label":label};
+         }
+         return null;
+      }
+      // Purpose: the game shows one hold button at a time. A toast that is not that quest should not keep looking.
+      // Inputs: none. Outputs: true when any quest update is showing the button.
+      // Dependencies: QuestUpdate.IsShowingInputButton. Author: Moragar. Last modified: 2026-12-05.
+      private function hzcHoldTaken() : Boolean
+      {
+         var i:int = 0;
+         while(i < numChildren)
+         {
+            var qUp:QuestUpdate = getChildAt(i) as QuestUpdate;
+            i++;
+            if(qUp != null && qUp.IsShowingInputButton()) { return true; }
+         }
+         return false;
+      }
       private function hzcToastFrom(d:Object) : void
       {
          if(d == null) { return; }
@@ -1062,6 +1216,16 @@
                else if(String(e.line).length == 0) { e.line = main; }
                if(String(e.sub).length == 0) { e.sub = opt; }
                if(title.length > 0) { e.title = title; }
+               if(d.uQuestID != undefined) { e.qid = d.uQuestID; }
+               var partsM:Object = this.hzcHoldHint(e.qid);
+               var labM:String = partsM != null ? String(partsM.label) : "";
+               var keyM:String = partsM != null ? String(partsM.key) : "";
+               // An empty key is not finished. Keep looking for up to 8 frames, and do not paint a line that would hide a later key.
+               if(keyM.length == 0 && this.hzcHoldEligible(d) && !(labM.length == 0 && this.hzcHoldTaken()))
+               {
+                  if(String(e.hintKey).length == 0) { e.hint = ""; e.hintKey = ""; e.holdN = 0; }
+               }
+               else { e.hint = labM; e.hintKey = keyM; e.holdN = -1; }
                e.t0 = now;
                this.hzcToastDraw(e);
                this.hzcToastLayout();
@@ -1069,7 +1233,14 @@
             }
          }
          var s:Sprite = new Sprite();
-         var n:Object = {"s":s,"q":q,"st":st,"title":title,"line":main,"sub":opt,"t0":now,"h":0,"bar":null,"w":0};
+         var qid:* = d.uQuestID != undefined ? d.uQuestID : null;
+         var partsN:Object = this.hzcHoldHint(qid);
+         var hint:String = partsN != null ? String(partsN.label) : "";
+         var hintKey:String = partsN != null ? String(partsN.key) : "";
+         var holdN:int = -1;
+         // Same wait as a merged toast: a label with no key stays unpainted until the key arrives or the 8 frames end.
+         if(hintKey.length == 0 && this.hzcHoldEligible(d) && !(hint.length == 0 && this.hzcHoldTaken())) { hint = ""; hintKey = ""; holdN = 0; }
+         var n:Object = {"s":s,"q":q,"qid":qid,"st":st,"title":title,"line":main,"sub":opt,"hint":hint,"hintKey":hintKey,"holdN":holdN,"t0":now,"h":0,"bar":null,"w":0};
          this.hzcTsts.unshift(n);   // newest on top
          this.hzcTstLayer.addChild(s);
          var mx:int = Math.max(1,Math.min(5,int(this.hzcCfg.MissionToastMax)));
@@ -1115,6 +1286,50 @@
             if(tf.textWidth <= maxW) { return; }
          }
       }
+      // Purpose: the hold line, drawn once from hzcToastDraw. HOLD, a key-cap pill, and the action label.
+      // The pill matches the Settings footer key cap: a rounded box, a light fill, and a 1 px ring.
+      // No key means the words only. Exo 2 through hzcSet, at least 13 px.
+      // Inputs: the toast sprite and its card graphics, the text column, the row top, the column width,
+      // the toast scale, the game's key text, and the action label.
+      // Outputs: the fields and the pill on that sprite. Dependencies: hzcField, hzcSet, hzcFit, hzcLt.
+      // Author: Moragar. Last modified: 2026-12-05.
+      private function hzcHoldRow(s:Sprite, g:*, x:Number, y:Number, maxW:Number, z:Number, key:String, label:String) : void
+      {
+         var hs:Number = Math.max(13,Math.round(14 * z));
+         var pillH:Number = Math.max(22,hs + 8);
+         var word:uint = 0xC9D7DE;
+         var hold:TextField = this.hzcField(false);
+         this.hzcSet(hold,this.hzcLt("HOLD"),"rg",hs,word,0,"left");
+         hold.x = x;
+         hold.y = Math.round(y + (pillH - hs) / 2);
+         s.addChild(hold);
+         var hx:Number = x + hold.textWidth + Math.round(6 * z);
+         if(key != null && key.length > 0)
+         {
+            var kt:TextField = this.hzcField(false);
+            this.hzcSet(kt,key,"nm",hs,0xF4F8FA,0.4,"left");
+            var tw:Number = kt.textWidth;
+            var kw:Number = Math.max(pillH,Math.round(tw + 14));
+            var r:Number = Math.min(pillH,12) / 2;
+            g.lineStyle(1,word,0.9,true);
+            g.beginFill(word,0.12);
+            g.drawRoundRect(hx,y,kw,pillH,r * 2,r * 2);
+            g.endFill();
+            g.lineStyle();
+            kt.x = Math.round(hx + (kw - tw) / 2 - 2);
+            kt.y = Math.round(y + (pillH - kt.textHeight) / 2);
+            s.addChild(kt);
+            hx += kw + Math.round(6 * z);
+         }
+         var lab:TextField = this.hzcField(false);
+         this.hzcSet(lab,label,"rg",hs,word,0,"left");
+         var room:Number = maxW - (hx - x);
+         if(room < 40) { room = 40; }
+         this.hzcFit(lab,room);
+         lab.x = hx;
+         lab.y = Math.round(y + (pillH - hs) / 2);
+         s.addChild(lab);
+      }
       private function hzcToastDraw(e:Object) : void
       {
          var s:Sprite = Sprite(e.s);
@@ -1125,7 +1340,15 @@
          var W:Number = Math.round(460 * z);
          var hasLine:Boolean = String(e.line).length > 0;
          var hasSub:Boolean = String(e.sub).length > 0;
+         var hasHint:Boolean = String(e.hint).length > 0;
+         // A toast with no hold line keeps the 66 / 88 height. The extra is the divider plus the hold row.
+         // The row stays at least 13 px, so the added height follows that floor when the toast is scaled down.
          var H:Number = Math.round((hasLine ? 88 : 66) * z + (hasSub ? 22 * z : 0));
+         if(hasHint)
+         {
+            var hsH:Number = Math.max(13,Math.round(14 * z));
+            H += Math.round(Math.max(22,hsH + 8) + 12 * z);
+         }
          var bg:Shape = new Shape();
          s.addChild(bg);
          var g:* = bg.graphics;
@@ -1166,6 +1389,17 @@
             g.lineStyle(1.2,0x6E7C84,1,true);
             g.moveTo(tx + 4 * z,dy - 3.5 * z); g.lineTo(tx + 7.5 * z,dy); g.lineTo(tx + 4 * z,dy + 3.5 * z); g.lineTo(tx + 0.5 * z,dy); g.lineTo(tx + 4 * z,dy - 3.5 * z);
             g.lineStyle();
+         }
+         if(hasHint)
+         {
+            var rowY:Number = hasSub ? Math.round(93 * z) : (hasLine ? Math.round(73 * z) : Math.round(48 * z));
+            rowY += Math.round(8 * z);
+            var divY:Number = rowY - Math.round(6 * z);
+            g.lineStyle(1,0xFFFFFF,HZC_EDGE,true);
+            g.moveTo(tx,divY);
+            g.lineTo(tx + maxW,divY);
+            g.lineStyle();
+            this.hzcHoldRow(s,g,tx,rowY,maxW,z,String(e.hintKey),String(e.hint));
          }
          var bar:Shape = new Shape();
          bar.x = tx; bar.y = H - Math.round(10 * z);
@@ -1238,6 +1472,26 @@
                   var s:Sprite = Sprite(e.s);
                   s.alpha = age < 150 ? age / 150 : (dur - age < 300 ? (dur - age) / 300 : 1);
                   this.hzcToastBar(e,1 - age / dur);
+                  // The key text can arrive a few frames after the label. Keep looking until it is non-empty, or 8 frames pass.
+                  // A showing button with an empty key is not done. Another quest's button, with no label here, stops the look.
+                  if(int(e.holdN) >= 0 && int(e.holdN) < 8)
+                  {
+                     e.holdN = int(e.holdN) + 1;
+                     var partsF:Object = null;
+                     try { partsF = this.hzcHoldHint(e.qid); } catch(eHold:Error) { partsF = null; }
+                     var holdLine:String = partsF != null ? String(partsF.label) : "";
+                     var holdKey:String = partsF != null ? String(partsF.key) : "";
+                     // Paint once, when the key is ready or the short wait is over. Frames in between do not draw.
+                     if(holdLine.length > 0 && (holdKey.length > 0 || int(e.holdN) >= 8))
+                     {
+                        e.hint = holdLine;
+                        e.hintKey = holdKey;
+                        e.holdN = -1;
+                        this.hzcToastDraw(e);
+                        this.hzcToastLayout();
+                     }
+                     else if(holdLine.length == 0 && (this.hzcHoldTaken() || int(e.holdN) >= 8)) { e.holdN = -1; }
+                  }
                }
                i--;
             }
@@ -1677,7 +1931,7 @@
       // ---------- 0.42.0.6: message log. HZC_MSG_LOG is the switch (false on this release). ----------
       // The DLL still writes the one-line status. Debug=0 in the ini also stops the queue.
       private static const HZC_MSG_LOG:Boolean = false;
-      private static const HZC_BUILD:String = "0.44.0.0";
+      private static const HZC_BUILD:String = "0.44.1.0";
       private var hzcRxDbgOn:Boolean = false;   // 0.42.0.14: off for release. hzcRxDbgIni still follows Debug=0.
       private var hzcRxDbgQ:Array = [];
       private var hzcRxDbgSeen:Array = [];   // {it, f}

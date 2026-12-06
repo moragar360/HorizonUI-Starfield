@@ -4,7 +4,7 @@
 // Evidence (public): Creation Kit wiki / Starfield Community Patch issue 866: IsWeaponOut 0 holstered, 1 fists, 2 weapon.
 // CommonLibSF PlayerSetWeaponStateEvent::GetEventSource is REL::ID{0}; calling it hard-exits IDDB.
 // Address Library v5 remaps; slot 138719 is not this function.
-// Author: Moragar. Last modified: 2026-11-27.
+// Author: Moragar. Last modified: 2026-12-04.
 #include "hz_weapon_out.h"
 
 #include <fstream>
@@ -63,8 +63,8 @@ int main()
 	Expect(!Has(cpp, "REL::ID(138719)") && !Has(cpp, "ID(138719)"),
 		"Address Library slot 138719 is not called (v5 remaps; that slot is not GetEventSource)");
 	Expect(!Has(cpp, "IsWeaponOut"), "the plugin does not poll Papyrus IsWeaponOut");
-	Expect(Has(as, "this.hzPlugActive ? this.hzPlugDrawn : this.hzWpnRet"),
-		"without a plugin feed, Equipment uses the weapon reticle (not the HUD crosshair on flag)");
+	Expect(Has(as, "(this.hzPlugActive ? this.hzPlugDrawn : ((this.hzCrossType == 9) ? this.hzAmmoDrawn : this.hzWpnRet))"),
+		"plugin feed first; a none reticle uses the ammo counter; every other type uses the latched reticle");
 	Expect(!Has(as, "this.hzAmmoDrawn && this.hzCrossOn && this.hzWpnRet"),
 		"the old fallback that required the HUD crosshair on is gone");
 	Expect(Has(as, "hzSetWeaponDrawn") && Has(as, "hzPlugActive"),

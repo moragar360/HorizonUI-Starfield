@@ -185,6 +185,9 @@ namespace HZ
 	std::atomic<std::uint64_t> g_introResolvedMs{0};
 	std::atomic<int>           g_introKind{hzperf::kArmNoarm};
 	std::atomic<bool>          g_uiMainMenu{false};
+	std::atomic<bool>          g_hzSessionClear{false};   // one HUD invoke after a new-game load edge
+	bool                       g_ngFromMenu = false;      // job thread only: main menu was up before this load
+	bool                       g_ngWasLoad = false;       // job thread only: previous poll's loading flag
 	std::atomic<std::uint32_t> g_advTids[8]{};
 	std::atomic<int>           g_advTidN{0};
 
@@ -6067,6 +6070,42 @@ namespace HZ
 
 #include "hz_quickslots_game.h"
 
+	// Purpose: park the previous character when a new game leaves the main menu.
+	// The quick-slot store uses the same unknown-id path an unbound player already uses.
+	// The HUD movie drops its character caches on the next safe advance. The startup
+	// splash stays load-only. No file I/O on this thread.
+	// Inputs: none. Outputs: a parked store and one movie-clear request.
+	// Dependencies: QmLoadStoreFor, g_hzSessionClear. Author: Moragar. Last modified: 2026-12-05.
+	void HzNewGameSession()
+	{
+		try {
+			QmLoadStoreFor(hzlog::MakeCharacter(0, ""));
+		} catch (...) {
+		}
+		g_hzSessionClear.store(true, std::memory_order_release);
+		REX::INFO("new game: parked the previous character quick slots");
+	}
+
+	// Purpose: tell a new game from fast travel and from a save load, on the
+	// loading flag this poll already reads. A save load has already armed the
+	// splash. Fast travel does not start from the main menu. Work runs once
+	// on that edge.
+	// Inputs: loading and main-menu flags from this poll. Outputs: HzNewGameSession
+	// at most once per loading screen. Dependencies: g_splashArmed. Author: Moragar.
+	// Last modified: 2026-12-05.
+	void HzNoteLoadEdge(bool a_loading, bool a_menu)
+	{
+		if (a_loading && !g_ngWasLoad) {
+			if (g_splashArmed.load(std::memory_order_relaxed))
+				g_ngFromMenu = false;
+			else if (g_ngFromMenu || a_menu)
+				HzNewGameSession();
+		}
+		if (!a_loading)
+			g_ngFromMenu = a_menu;
+		g_ngWasLoad = a_loading;
+	}
+
 	// Purpose: job-thread poll. Capture, writer coordinator, file I/O,
 	// and load/quit flags. Never touches Scaleform (GetMenu / menuObj /
 	// Invoke). SFSE permanent tasks run on BSJobs in 1.16.244, not Main.
@@ -6105,6 +6144,7 @@ namespace HZ
 		const bool menu = g_uiMainMenu.load();
 		if (loading || (menu && g_mlCapture.load()))
 			g_mlLoadReq.store(true);
+		try { HzNoteLoadEdge(loading, menu); } catch (...) {}
 		if (menu && !loading && g_mlHadSession.exchange(false))
 			g_mlQuitReq.store(true);
 	}
@@ -6270,6 +6310,9 @@ namespace HZ
 
 		const bool hudSafe = HudSafe();
 		g_hudSafeHint.store(hudSafe, std::memory_order_relaxed);
+		if (hudSafe && g_hzSessionClear.exchange(false, std::memory_order_acq_rel)) {
+			try { HudInvoke("hzSessionClear"); } catch (...) {}
+		}
 		if (!hudSafe) {
 			if (HudSafe(false)) {   // v0.42.0 r3: only a scope is up: F11 stays blocked, the HUD-ready time is kept
 				if (g_open.load()) ResetSettingsState();

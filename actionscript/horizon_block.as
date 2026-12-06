@@ -25,7 +25,31 @@
       private var hzVitO2Lbl:TextField = null;
       private var hzVitHpBar:Sprite = null;
       private var hzVitO2Bar:Sprite = null;
-      private var hzGroupVisible:Boolean = true;
+      private var hzGroupVisible:Boolean = true;   // watch / bottom-left only
+      private var hzHudRight:Boolean = true;       // RIGHT_METERS: jetpack and vitals
+      private var hzHudCenter:Boolean = true;      // CENTER_GROUP: credits, ammo, stealth
+      private var hzHudEnemy:Boolean = true;       // ENEMY_HEALTH_METER
+      private var hzHudQuick:Boolean = true;       // QUICK_CONTAINER data bit (not the widget after SetVisibility)
+      private var hzHudQuest:Boolean = true;       // FLOATING_QUEST_MARKERS
+      private var hzHudHit:Boolean = true;         // HIT_AND_KILL_INDICATORS
+      private var hzHudSaw:Boolean = false;
+      private var hzBitBl:Boolean = true;
+      private var hzBitRt:Boolean = true;
+      private var hzBitCt:Boolean = true;
+      private var hzBitEn:Boolean = true;
+      private var hzBitQk:Boolean = true;
+      private var hzBitQs:Boolean = true;
+      private var hzBitHit:Boolean = true;
+      private var hzGotFreq:Boolean = false;
+      private var hzGotJet:Boolean = false;
+      private var hzGotWep:Boolean = false;
+      private var hzGotEn:Boolean = false;
+      private var hzGotSt:Boolean = false;
+      private var hzGotQ:Boolean = false;
+      private var hzGotCmp:Boolean = false;
+      private var hzGotEnv:Boolean = false;
+      private var hzGotPly:Boolean = false;
+      private var hzTgPressLive:Boolean = false;
       private var hzHideCache:Array = null;
       private var hzHideTries:int = 0;
       public var hzShowCompass:Boolean = true;
@@ -1466,6 +1490,7 @@
          if(this.hzPerfOn) { this.hzPsMark(40); }
          var r:Number = Number(e.data.fDirection);
          if(isNaN(r)) { return; }
+         this.hzGotCmp = true;
          this.hzFixFonts();
          var deg:Number = (r * 180 / Math.PI) % 360;
          if(deg < 0) { deg += 360; }
@@ -2088,8 +2113,12 @@
       private function hzOnWeapon(e:FromClientDataEvent) : *
       {
          var d:Object = e.data;
+         if(d) { this.hzGotWep = true; }
          this.hzFixFonts();
          this.hzAmmoDrawn = d.bDisplayAmmo === true;
+         // A none reticle's drawn bit is the ammo counter. Refresh the latch here so a later interact or command
+         // prompt keeps the decision from this weapon update. Runs on WeaponData only, not on the frame tick.
+         if(this.hzCrossType == 9) { this.hzWpnRet = this.hzWpnReticle(9,this.hzWpnRet); }
          if(this.hzDebug) { this.hzDbgWeap = this.hzDump(d); }   // 0.43.5: no debug string on a normal weapon update
          this.hzDbgShow();
          var clip:Number = Number(d.uClipAmmo);
@@ -2198,6 +2227,7 @@
       private function hzOnLocalEnv(e:FromClientDataEvent) : *
       {
          var d:Object = e.data;
+         if(d) { this.hzGotEnv = true; }
          this.hzFixFonts();
          var body:String = d.sBodyName ? String(d.sBodyName) : (d.sLocationName ? String(d.sLocationName) : "--");
          var sys:String = this.hzPick(d,["sSystemName","sStarSystemName","sSystem","sStarName"]);
@@ -3156,6 +3186,10 @@
          if(src37 == null) { return; }
          this.hz30IniRaw = src37;
          var lines:Array = src37.split("\r").join("").split("\n");
+         this.hzTimeLine1 = 1;
+         this.hzTimeLine2 = 3;
+         this.hzTimeLegacy = 3;
+         this.hzTimeLegacySeen = false;
          try { lines = this.hz31OldFirst(lines); } catch(err31o:Error) { }
          try { this.hz31ParseIni(lines); } catch(err31p:Error) { }
          try { this.hz40ParseIni(lines); } catch(err40p:Error) { }
@@ -3197,7 +3231,9 @@
                case "texttone": if(!isNaN(nv)) { this.hzTextTone = Math.max(0,Math.min(2,int(nv))); } break;
                case "fontface": if(!isNaN(nv)) { this.hzFontFace = Math.max(0,Math.min(3,int(nv))); } break;
                case "font": this.hzFontFam = this.hzFontFamNorm(v); break;
-               case "timedisplay": if(!isNaN(nv)) { this.hzTimeDisplay = Math.max(0,Math.min(3,int(nv))); } break;
+               case "timedisplay": if(!isNaN(nv)) { this.hzTimeLegacy = Math.max(0,Math.min(6,int(nv))); this.hzTimeLegacySeen = true; } break;
+               case "timeline1": if(!isNaN(nv)) { this.hzTimeLine1 = this.hzTimeClampLine(int(nv)); } break;
+               case "timeline2": if(!isNaN(nv)) { this.hzTimeLine2 = this.hzTimeClampLine(int(nv)); } break;
                case "clockformat": if(!isNaN(nv)) { this.hzClockFmt = Math.max(0,Math.min(1,int(nv))); try { this.hzPpLayout(); } catch(eClk:Error) { } } break;
                case "tempunit": if(!isNaN(nv)) { this.hzTempUnit = Math.max(0,Math.min(1,int(nv))); } break;
                case "afflictionlayout": if(!isNaN(nv)) { this.hzAfLayout = Math.max(0,Math.min(2,int(nv))); } break;
@@ -3261,6 +3297,7 @@
                default: if(!this.hz34Ini(k,nv) && !this.hz26Ini(k,bv,nv)) { this.hzIniLayoutKey(k,nv); } break;
             }
          }
+         this.hzTimeResolveIni();
          // v0.26 migration: TargetScale multiplied HudScale; ContainerScale is absolute -> keep the on-screen size
          if(!this.hzTgScaleSet && !isNaN(this.hzTgScaleLeg)) { this.hzTgScale = this.hz26SnapTgs(this.hzTgScaleLeg * this.hzHudScale); this.hzT19Sig = ""; }
          // v0.15 migration: old auto-hide toggles become the card's visibility rule (only for pre-v0.15 ini files)
@@ -3388,6 +3425,7 @@
       {
          var c:Number = Number(e.data.fJetpackCharge);
          if(isNaN(c)) { return; }
+         this.hzGotJet = true;
          this.hzFixFonts();
          this.hzJetCharge = c;
          var f:Number = c < 0 ? 1 : Math.max(0,Math.min(1,c));
@@ -3415,6 +3453,7 @@
          var mhp:Number = Number(d.fMaxHealth);
          if(!isNaN(hp) && mhp > 0)
          {
+            this.hzGotFreq = true;
             // 0.43.5: one string per whole-number change, shared by every health text (was three per update)
             var hpR:int = Math.round(hp);
             var mhpR:int = Math.round(mhp);
@@ -3456,7 +3495,7 @@
 
       private var hzPlugActive:Boolean = false;
       private var hzPlugDrawn:Boolean = false;
-      private var hzWpnRet:Boolean = false;     // arch-fixes Fix 3: the last crosshair type was a weapon reticle (see hzWpnReticle)
+      private var hzWpnRet:Boolean = false;     // last weapon-reticle decision, including a none reticle whose ammo counter is on (see hzWpnReticle)
       private var hzCombatPd:Boolean = false;   // arch-fixes Fix 3: last PlayerData.bIsInCombat
       private var hzCombatSt:Boolean = false;   // arch-fixes Fix 3: last HUDStealthData.bIsInCombat
       private var hzCombatSn:Boolean = false;   // arch-fixes N-3: last HUDStealthData.bSneaking (for the sneak-exit edge)
@@ -3609,22 +3648,59 @@
          }
          else { this.hzQSync(); }
       }
+      // The first tracked quest (aQuests.bActive) is still the one the card shows. A ready, non-empty
+      // list with nothing tracked drops a leftover title, unless a mission-start update has named one:
+      // that started quest stays on the card. A null payload, a missing or empty list, or a provider
+      // that is not ready leaves the current title.
       private function hzOnQuestData(e:FromClientDataEvent) : *
       {
-         var qs:Array = e.data ? e.data.aQuests as Array : null;
+         if(e != null && e.data) { this.hzGotQ = true; }
+         var data:Object = (e != null) ? e.data : null;
+         var qs:Array = (data != null) ? data.aQuests as Array : null;
          var name:String = "";
+         var anyActive:Boolean = false;
          if(qs)
          {
-            for(var i:int = 0; i < qs.length; i++)
+            var i:int = 0;
+            while(i < qs.length)
             {
-               if(qs[i] && qs[i].bActive === true && qs[i].sName)
+               var q:Object = qs[i];
+               i++;
+               if(q && q.bActive === true)
                {
-                  name = String(qs[i].sName);
-                  break;
+                  anyActive = true;
+                  if(q.sName)
+                  {
+                     name = String(q.sName);
+                     break;
+                  }
                }
             }
          }
-         if(name.length > 0) { this.hzSetQuestTitle(name); }
+         if(name.length > 0)
+         {
+            this.hzQTracked = true;
+            this.hzSetQuestTitle(name);
+         }
+         else if(!anyActive && this.hzQListReady(e,qs))
+         {
+            this.hzQTracked = false;
+            var started:String = this.hzQStart != null ? this.hzQStart : "";
+            if(started.length > 0) { this.hzSetQuestTitle(started); }
+            else if(this.hzQName != null && String(this.hzQName).length > 0) { this.hzSetQuestTitle(""); }
+         }
+      }
+
+      // Purpose: allow the "nothing tracked" clear only for a real quest list.
+      // Inputs: the QuestData event and its aQuests array.
+      // Outputs: true when e.data is present, aQuests is a non-empty array, and dataReady is true if the provider exposes it.
+      // Dependencies: FromClientDataEvent.fromClient. Author: Moragar. Last modified: 2026-12-05.
+      private function hzQListReady(e:FromClientDataEvent, qs:Array) : Boolean
+      {
+         if(e == null || e.data == null || qs == null || qs.length == 0) { return false; }
+         var host:Object = e.fromClient;
+         if(host != null && host.dataReady !== undefined && host.dataReady !== true) { return false; }
+         return true;
       }
       private var hzWeapName:String = "";
       private var hzInvItems:Array = null;
@@ -3641,7 +3717,9 @@
             // Selected quest only: uQuestID or uDisplayedQuestID when both sides have an id, otherwise the name.
             // A name-only update still matches after an id is stored. Prose is not a step.
             // An update for another quest is buffered by name so a later title can use it, and it is not drawn.
+            // A mission start, or an update the game marks active, can set the title first so its steps match.
             if(this.hz27QIsProse(q)) { continue; }
+            this.hz27QNoteStart(q);
             if(this.hz27QIsSelected(q) && this.hz27QCarriesSteps(q))
             {
                try { this.hz27QSetObjs(q); } catch(errO:Error) { this.hz27QObjs = []; }
@@ -3932,19 +4010,35 @@
 
       // Weapon drawn only: hzSetWeaponDrawn decides when the plugin calls it (Papyrus IsWeaponOut 1 fists / 2 weapon).
       // CommonLibSF's PlayerSetWeaponStateEvent has GetEventSource id 0 (calling it hard-exits), so the plugin does not
-      // register that sink. Without a feed, a gun counts as out while the last reticle type was a weapon one. The HUD
-      // crosshair (HudCrosshairData.bEnabled) can be off: uType still arrives, so a drawn rifle is not hidden. Unknown
-      // (before the first crosshair update), unarmed, tool and none are not out; interact / command keep the last
-      // decision, so the card does not flicker while aiming past objects.
+      // register that sink and does not poll IsWeaponOut. Without a feed, a gun counts as out while the last reticle
+      // type was a weapon one. The HUD crosshair (HudCrosshairData.bEnabled) can be off: uType still arrives, so a
+      // drawn rifle is not hidden. A ranged gun with no HUD reticle (uType none, the barrel-laser Mag line and any
+      // other gun the game leaves on none) latches drawn while WeaponData.bDisplayAmmo is true. hzWpnReticle stores
+      // that bit, so interact and command keep it. This function reads type 9 only while the live type is still
+      // none, and then it uses the ammo counter (that counter can change without a new crosshair event).
+      // hzOnWeapon refreshes the latch on that same weapon update, so the next interact or command matches it.
+      // Unarmed, tool, unknown, and a none reticle with the ammo counter off stay hidden.
+      // Operator precedence: && and || bind tighter than ?:. The parentheses put the plugin result in its own
+      // branch, so a plugin holster (hzPlugActive true, hzPlugDrawn false) returns false. This is not
+      // (plug ? drawn : ret) || (type == 9 && ammo): that grouping lets the holster fall through to the ammo flag.
+      // Holster limit: WeaponData.bDisplayAmmo is the only drawn-versus-holstered bit this HUD already receives.
+      // The vanilla ammo readout shows and hides on that flag, and hzOnWeapon applies it when the flag changes.
+      // DataInventoryProvider.EquippedWeapon is the equipped gun (name, ammo type, magazine), still present while
+      // holstered, so it cannot separate a holster from a drawn barrel-laser gun. No other subscribed payload can.
+      // The plugin does not poll IsWeaponOut. Until a weapon update clears bDisplayAmmo, a holster whose reticle
+      // has already become none still counts as drawn.
+      // Called from hzRuleOk on the weapon and crosshair events, and from hz43Reticle when that rule is Weapon drawn.
+      // The frame tick does not start an extra call.
       private function hzWeaponOut() : Boolean
       {
-         return this.hzPlugActive ? this.hzPlugDrawn : this.hzWpnRet;
+         return (this.hzPlugActive ? this.hzPlugDrawn : ((this.hzCrossType == 9) ? this.hzAmmoDrawn : this.hzWpnRet));
       }
       // HCT (HudCrosshairData.uType): 0 pistol, 1 cutter, 2 unarmed, 3 shotgun, 4 rifle, 5 laser, 6 tool, 7 interact,
-      // 8 command, 9 none. Edge only: called from hzOnCrosshair.
+      // 8 command, 9 none. Called from hzOnCrosshair, and from hzOnWeapon only while the live type is still none.
       private function hzWpnReticle(ct:Number, was:Boolean) : Boolean
       {
          if(ct == 0 || ct == 1 || ct == 3 || ct == 4 || ct == 5) { return true; }
+         if(ct == 9) { return this.hzAmmoDrawn; }
          if(ct == HZ_HCT_INTERACT || ct == HZ_HCT_COMMAND) { return was; }
          return false;
       }
@@ -4020,6 +4114,156 @@
          try { this.hz49Sync(); } catch(e49t:Error) { }   // r9e (N-2): hide-all on / off mid-scan re-syncs the scan group hide (key event; a no-op when unchanged)
          this.hzRefreshVisibility();
       }
+      // Purpose: an on-foot card may show when its own group bit is on.
+      // Ship HUD hides the watch and must keep hiding these cards with it.
+      // A cutscene that clears the bit hides the card. Never writes a group's visible flag.
+      // Inputs: that group's bVisible. Outputs: true when the card may show.
+      // Dependencies: hzUserHidden, hzInShip, hzGroupVisible. Author: Moragar. Last modified: 2026-12-05.
+      private function hzFootOk(bit:Boolean) : Boolean
+      {
+         if(this.hzUserHidden) { return false; }
+         if(this.hzInShip && !this.hzGroupVisible) { return false; }
+         return bit;
+      }
+
+      // Purpose: the same one-shot handoff as hzSubPrime, without a second Subscribe.
+      // Inputs: provider name, the listener already subscribed, a payload field that
+      // means the payload is filled, and whether this movie already has that payload.
+      // Outputs: one listener call when the provider just became allowed and was empty.
+      // Dependencies: BSUIDataManager.GetDataFromClient. Author: Moragar. Last modified: 2026-12-05.
+      private function hzHudPeek(name:String, fn:Function, key:String, have:Boolean) : void
+      {
+         if(have) { return; }
+         var p:* = null;
+         try { p = BSUIDataManager.GetDataFromClient(name,false); } catch(e0:Error) { return; }
+         if(p == null || !Boolean(p.dataReady) || p.data == null || p.data[key] == undefined) { return; }
+         try { fn(new FromClientDataEvent(p)); } catch(e1:Error) { }
+      }
+
+      // Purpose: store each HudModeData group bit. Once, on the edge where a group
+      // becomes allowed and its payload is still empty, hand the current payload to
+      // the listener this movie already subscribed. Does not write a group's visible
+      // flag and does not open a container.
+      // Inputs: bVisible for the watch, right meters, center, enemy health, quick
+      // container (the data bit, not the widget after SetVisibility), quest markers, hit indicators.
+      // Outputs: the bit fields, and at most one GetDataFromClient per empty provider.
+      // Dependencies: hzHudPeek and the existing data handlers. Author: Moragar. Last modified: 2026-12-05.
+      public function hzHudMode(bl:Boolean, right:Boolean, center:Boolean, enemy:Boolean, quick:Boolean, quest:Boolean, hit:Boolean) : void
+      {
+         var first:Boolean = !this.hzHudSaw;
+         var riseBl:Boolean = bl && (first || !this.hzBitBl);
+         var riseRt:Boolean = right && (first || !this.hzBitRt);
+         var riseCt:Boolean = center && (first || !this.hzBitCt);
+         var riseEn:Boolean = enemy && (first || !this.hzBitEn);
+         var riseQk:Boolean = quick && (first || !this.hzBitQk);
+         var riseQs:Boolean = quest && (first || !this.hzBitQs);
+         this.hzHudSaw = true;
+         this.hzBitBl = bl;
+         this.hzBitRt = right;
+         this.hzBitCt = center;
+         this.hzBitEn = enemy;
+         this.hzBitQk = quick;
+         this.hzBitQs = quest;
+         this.hzBitHit = hit;
+         this.hzGroupVisible = bl;
+         this.hzHudRight = right;
+         this.hzHudCenter = center;
+         this.hzHudEnemy = enemy;
+         this.hzHudQuick = quick;
+         this.hzHudQuest = quest;
+         this.hzHudHit = hit;
+         if(riseBl)
+         {
+            this.hzHudPeek("HudCompassData",this.hzOnCompass,"fDirection",this.hzGotCmp);
+            this.hzHudPeek("LocalEnvironmentData",this.hzOnLocalEnv,"bInSpaceship",this.hzGotEnv);
+         }
+         if(riseRt)
+         {
+            this.hzHudPeek("HudJetpackData",this.hzOnJetpack,"fJetpackCharge",this.hzGotJet);
+            this.hzHudPeek("PlayerFrequentData",this.hzOnPlayerFrequent,"fHealth",this.hzGotFreq);
+         }
+         if(riseCt)
+         {
+            this.hzHudPeek("PlayerData",this.hz26OnPlayer,"uLevel",this.hzGotPly);
+            this.hzHudPeek("WeaponData",this.hzOnWeapon,"bDisplayAmmo",this.hzGotWep);
+            this.hzHudPeek("HUDStealthData",this.hz26OnStealth,"bSneaking",this.hzGotSt);
+         }
+         if(riseEn)
+         {
+            this.hzHudPeek("HudEnemyData",this.hz26OnEnemy,"EnemiesA",false);
+            this.hzHudPeek("HudEnemyData",this.hzOnTgEnemy,"EnemiesA",false);
+         }
+         if(riseQs) { this.hzHudPeek("QuestData",this.hzOnQuestData,"aQuests",this.hzGotQ); }
+         if(riseQk && this.hzTgAct == null) { this.hzHudPeek("HUDRolloverActivationData",this.hzOnTgAct,"bShowRolloverActivation",false); }
+      }
+
+      // Purpose: true when the activation payload has a button the game left enabled.
+      // A payload with no button list is not a disabled press. Disabled buttons are
+      // not drawn as a live Horizon action, and this plugin never sends the press.
+      // Inputs: HUDRolloverActivationData. Outputs: true when a press is the game's.
+      // Dependencies: aButtons.bEnabled. Author: Moragar. Last modified: 2026-12-05.
+      private function hzTgPressOk(a:Object) : Boolean
+      {
+         if(a == null) { return false; }
+         var btns:Array = null;
+         try { btns = a.aButtons as Array; } catch(e0:Error) { return true; }
+         if(btns == null || btns.length == 0) { return true; }
+         var i:int = 0;
+         while(i < btns.length)
+         {
+            var b:Object = btns[i];
+            if(b != null && b.bEnabled !== false) { return true; }
+            i++;
+         }
+         return false;
+      }
+
+      // Purpose: drop the previous character's HUD payloads when a new game starts.
+      // Settings, layout, fonts, and the watch style stay. No file I/O.
+      // Inputs: none. Outputs: empty character caches, including the quest title, its steps, and its saved ids; the next HudModeData primes them.
+      // Dependencies: the payload fields already on this movie. Author: Moragar. Last modified: 2026-12-05.
+      public function hzSessionClear() : void
+      {
+         this.hzGotFreq = false;
+         this.hzGotJet = false;
+         this.hzGotWep = false;
+         this.hzGotEn = false;
+         this.hzGotSt = false;
+         this.hzGotQ = false;
+         this.hzGotCmp = false;
+         this.hzGotEnv = false;
+         this.hzGotPly = false;
+         this.hzHudSaw = false;
+         this.hzVitHpF = 1;
+         this.hzVitO2F = 1;
+         this.hzJetCharge = 1;
+         this.hz26CharOk = false;
+         this.hz26Name = "";
+         this.hz26Lv = -1;
+         this.hz26Xp = NaN;
+         this.hz26XpN = NaN;
+         this.hz26Cr = NaN;
+         this.hz26Enc = NaN;
+         this.hz26EncMax = NaN;
+         this.hzInvItems = null;
+         this.hzAmmoDrawn = false;
+         this.hz26En = null;
+         this.hz26EnOn = false;
+         this.hz26St = null;
+         this.hz26StOn = false;
+         this.hzTgAct = null;
+         this.hzTgItems = null;
+         this.hzTgPressLive = false;
+         try { this.hz27QCache.length = 0; this.hz27QBuf.length = 0; this.hz27QClearSteps(); } catch(eC:Error) { }
+         this.hzQStart = "";
+         this.hzQTracked = false;
+         this.hzQName = "";
+         this.hzQObjStr = "";
+         if(this.hzQTitle) { this.hzQTitle.text = "ACTIVE OBJECTIVE"; }
+         try { this.hzQSync(); } catch(e0:Error) { }
+         try { this.hzRefreshVisibility(); } catch(e1:Error) { }
+      }
+
       public function hzRefreshVisibility() : void
       {
          try { this.hz44GrpTick(false); } catch(e44r:Error) { }   // right after the game's HudModeData BLG write: re-hide in the same handler
@@ -4032,7 +4276,9 @@
          // show target is given again like every card, so a scanner force-hide (hz40ForceHide) is restored here too
          try { this.hzHsCard(cardBase); this.hzHsSync(); if(this.HorizonHazard_mc && !this.hzArrange) { this.hzShow(this.HorizonHazard_mc,this.hzHsShown); } } catch(eHsR:Error) { }
          var full:Boolean = !this.hzCompact && cardBase;
-         var vitBase:Boolean = base && !this.hz40Hide;   // v0.41.0: the HUD vitals cards hide too; hz41V draws the kept vitals
+         var vitBase:Boolean = this.hzFootOk(this.hzHudRight) && !this.hz40Hide;   // RIGHT_METERS: jetpack and vitals. Watch bit stays on compass, planet, hazard, afflictions
+         var questBase:Boolean = this.hzFootOk(this.hzHudQuest) && !this.hz40Hide;
+         var ammoBase:Boolean = this.hzFootOk(this.hzHudCenter) && !this.hz40Hide;
          // VitalsBars compact reuses the COMPACT MODE strips. If either is on, that one card shows and the full cards stay hidden.
          var merged:Boolean = this.hzCompact || this.hzVitalsBars == 1;
          var vitFull:Boolean = !merged && vitBase;
@@ -4042,10 +4288,10 @@
          // planet pill is compact-friendly: also shown in compact mode
          if(this.HorizonEnv_mc) { this.hzShow(this.HorizonEnv_mc,(this.hzPillOn() ? cardBase : full) && this.hzShowPlanet && this.hzRuleOk(this.hzRulePlanet)); }
          if(this.HorizonAffl_mc) { this.hzShow(this.HorizonAffl_mc,full && this.hzShowAfflictions && this.hzRuleOk(this.hzRuleAffl)); }
-         if(this.HorizonQuest_mc) { this.hzShow(this.HorizonQuest_mc,!this.hz34C("Quests") && cardBase && this.hzShowQuests && this.hzRuleOk(this.hzRuleQuests)); }
-         if(this.HorizonCompactQuest_mc) { this.hzShow(this.HorizonCompactQuest_mc,this.hz34C("Quests") && cardBase && this.hzShowQuests && this.hzRuleOk(this.hzRuleQuests)); }
+         if(this.HorizonQuest_mc) { this.hzShow(this.HorizonQuest_mc,!this.hz34C("Quests") && questBase && this.hzShowQuests && this.hzRuleOk(this.hzRuleQuests)); }
+         if(this.HorizonCompactQuest_mc) { this.hzShow(this.HorizonCompactQuest_mc,this.hz34C("Quests") && questBase && this.hzShowQuests && this.hzRuleOk(this.hzRuleQuests)); }
          // the Equipment card also shows in compact mode (layout C); the old compact ammo strip stays hidden
-         if(this.HorizonAmmo_mc) { this.hzShow(this.HorizonAmmo_mc,cardBase && this.hzShowAmmo && this.hzRuleOk(this.hzRuleAmmo)); }
+         if(this.HorizonAmmo_mc) { this.hzShow(this.HorizonAmmo_mc,ammoBase && this.hzShowAmmo && this.hzRuleOk(this.hzRuleAmmo)); }
          for each(var cr:DisplayObject in this.hzCAmmoRow) { cr.visible = false; }
          // Same rules as the separate cards. JetpackAutoHide is JetpackRule 4. The card shows when either strip would.
          var jetWant:Boolean = (this.hzCompact || this.hzShowJetpack) && this.hzRuleOk(this.hzRuleJetpack);
@@ -5922,9 +6168,10 @@
                if(this.hzVnLbl.length > 1) { this.hzL10nTf(TextField(this.hzVnLbl[1]), "OXYGEN"); }
             }
             this.hzL10nTf(this.hzJ19Title, "JETPACK");
-            this.hzL10nTf(this.hzPpLocL, "LOCAL/GAME", "hud.hud_label.local_game");
+            this.hzL10nTf(this.hzPpLocL, "LOCAL", "hud.hud_label.local_game");
             this.hzL10nTf(this.hzPpRealL, "PC/REAL", "hud.hud_label.pc_real");
-            this.hzL10nTf(this.hz43LocL, "LOCAL/GAME", "hud.hud_label.local_game");
+            this.hzPpUtWord = "";
+            this.hzL10nTf(this.hz43LocL, "LOCAL", "hud.hud_label.local_game");
             this.hzL10nTf(this.hz43RealL, "PC/REAL", "hud.hud_label.pc_real");
             this.hzL10nTf(this.hz43DayT, "DAY");
             this.hzHsWordLoc = this.hzLt("HAZARD");
@@ -5934,7 +6181,7 @@
             this.hzT19Sig = "";
             this.hz41VLay = "";
             this.hz41VSig = "";
-            if(!this.hzShowTarget) { this.hzT19Off(); this.hzT19GiveRing(); }
+            if(!this.hzShowTarget) { this.hzT19Off(); this.hzT19GiveRing(); this.hz38StockLive(); }
          }
          catch(eApp:Error) { }
       }
@@ -6210,7 +6457,9 @@
             case "FadeCards": return "Cards fade and slide when they appear or hide, instead of popping.";
             case "CombatDim": return "Out of combat (and not at low health) HUD cards fade toward Dim opacity.";
             case "DimOpacity": return "How far cards fade out of combat. Lower is fainter.";
-            case "TimeDisplay": return "Time on the planet card: off, local planet time, your PC clock, or both.";
+            case "TimeLine1": return "Time Line 1 is the first clock on the planet card. Off hides that line. Local is planet time. UT is the game's 24-hour universal time. PC is your computer's clock. Time Line 2 can show a second clock. Both Off hides the time area. The same choice on both lines shows once.";
+            case "TimeLine2": return "Time Line 2 is the second clock on the planet card. Off, Local, UT, or PC, the same choices as Time Line 1. It sits under the first clock, or to its right when the card is compact. Both Off hides the time area. The same choice on both lines shows once.";
+            case "TimeDisplay": return "Older planet-card time value. It loads as Time Line 1 and Time Line 2 when those two are still Local and PC.";
             case "ClockFormat": return "12-hour or 24-hour clock for local, game, and PC time.";
             case "TempUnit": return "Celsius or Fahrenheit on the planet card and scanner.";
             case "StartupIntro": return "Plays a short HORIZON UI welcome after you load a save. It never pauses the game and never takes input.";
@@ -6779,7 +7028,7 @@
             ]));
             rows.push({"k":"WatchStyle","l":"WATCH","t":"r","h":"WATCH","opts":["OFF","VANILLA","VANILLA + HORIZON","HORIZON DIGITAL","HORIZON ANALOG"],"ids":[0,1,2,3,4]});
             rows.push({"k":"WatchScale","l":"SIZE","t":"z","sub":true});
-            rows.push(this.hz51Goto("_goto_clocks","CLOCKS & UNITS",1,5,"TimeDisplay","LINKS"));
+            rows.push(this.hz51Goto("_goto_clocks","CLOCKS & UNITS",1,5,"TimeLine1","LINKS"));
             rows.push(this.hz51Goto("_goto_scanwatch","HIDE WATCH WHILE SCANNING",2,1,"HideWatchWhileScanning",""));
             return rows;
          }
@@ -6880,7 +7129,8 @@
                {"k":"CombatDim","l":"DIM OUT OF COMBAT","t":"b"},
                {"k":"DimOpacity","l":"DIM OPACITY","t":"n","mn":0.2,"mx":1,"st":0.05}];
          }
-         return [{"k":"TimeDisplay","l":"PLANET TIME","t":"r","opts":HZ_TIME_NAMES,"h":"CLOCKS"},
+         return [{"k":"TimeLine1","l":"TIME LINE 1","t":"r","opts":HZ_TIME_LINE_NAMES,"h":"CLOCKS"},
+            {"k":"TimeLine2","l":"TIME LINE 2","t":"r","opts":HZ_TIME_LINE_NAMES},
             {"k":"ClockFormat","l":"CLOCK FORMAT","t":"r","opts":HZ_CLOCK_NAMES},
             {"k":"TempUnit","l":"TEMPERATURE UNITS","t":"r","opts":HZ_TEMP_NAMES}];
       }
@@ -8583,7 +8833,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(k.indexOf("_ml") == 0 || k == "_msglog" || k == "Record" || k == "Persist" || k == "HistorySize" || k == "SettingsKey" || k == "Language" || k == "_l10nGame" || k == "StartupIntro" || k == "Debug" || k.indexOf("Perf") == 0) { return "text"; }
          if(k.indexOf("_hz40") == 0 || k.indexOf("_hz41") == 0 || k == "_hz42scrst" || k == "_qmclear" || k == "_qmkeys") { return "text"; }
          if(k == "SubAutoPause" || k == "DlgAutoPause" || k == "DlgInputDelay" || k == "DlgRolloverSound" || k == "DlgMarkers" || k == "MissionToastSound" || k == "DlgHoverScroll" || k == "DlgWheel" || k == "DlgNumberKeys" || k == "DlgSelectHint" || k == "DlgQuickPickHint") { return "text"; }
-         if(k == "ShowPlanet" || k.indexOf("Planet") == 0 || k == "HazardAlert" || k == "TimeDisplay" || k == "ClockFormat" || k == "TempUnit") { return "planet"; }
+         if(k == "ShowPlanet" || k.indexOf("Planet") == 0 || k == "HazardAlert" || k == "TimeLine1" || k == "TimeLine2" || k == "ClockFormat" || k == "TempUnit") { return "planet"; }
          if(k == "ShowCharacter" || k.indexOf("Character") == 0) { return "character"; }
          if(k.indexOf("Watch") == 0) { return "watch"; }
          if(k == "ShowVitals" || k.indexOf("Vitals") == 0 || k == "AutoCenterVitals" || k == "RegenSliver" || k == "SmoothBars" || k == "EdgePulse") { return "vitals"; }
@@ -8655,7 +8905,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(!compact && detOn) { this.hz51T(b,"Temperate  ·  1.0 G",cx + 48,cy + 26,cw - 56,8,"rg",uint(T.mut),0.2); }
          var hazOn:Boolean = this.hz51On("HazardAlert");
          if(hazOn) { this.hz51T(b,"HAZARD",cx + cw - 52,cy + 8,48,8,"sb",acc,0.8); }
-         if(k == "TimeDisplay" || k == "ClockFormat") { this.hz51T(b,k == "ClockFormat" ? "14:32" : "PLANET TIME",cx + 48,cy + ch - 16,cw - 56,8,"sb",acc,0.6); }
+         if(k == "ClockFormat") { this.hz51T(b,"14:32",cx + 48,cy + ch - 16,cw - 56,8,"sb",acc,0.6); }
          if(k == "TempUnit") { this.hz51T(b,p != null && int(p.TempUnit) == 1 ? "68 F" : "20 C",cx + 48,cy + ch - 16,cw - 56,8,"sb",acc,0.6); }
       }
       // Purpose: character-card Live Preview from the live character fields
@@ -9404,7 +9654,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       private function hzSetCurrent() : Object
       {
-         var cur:Object = {"ShowJetpack":this.hzShowJetpack,"JetpackAutoHide":this.hzJetpackAutoHide,"ShowVitals":this.hzShowVitals,"ShowPlanet":this.hzShowPlanet,"ShowAfflictions":this.hzShowAfflictions,"AfflictionsAutoHide":this.hzAfflAutoHide,"ShowAmmo":this.hzShowAmmo,"AmmoOnlyWhenDrawn":this.hzAmmoOnlyWhenDrawn,"ShowQuests":this.hzShowQuests,"ShowCompass":this.hzShowCompass,"VehicleExitPill":this.hzVehOn,"CompassMarkers":this.hzShowCompassMarkers,"CardOpacity":this.hzCardOpacity,"CardBgOpacity":this.hzCardBgOpacity,"CardShadow":this.hzCardShadow,"ContainerOpacity":this.hzContOpacity,"SettingsOpacity":this.hzSetWinOpacity,"AccentColor":Math.max(0,Math.min(this.hzAccPal().length - 1,this.hzAccentChoice)),"Margin":this.hzMargin,"Compact":this.hzCompact,"SmoothBars":this.hzSmoothBars,"FadeCards":this.hzFadeCards,"CombatDim":this.hzCombatDim,"DimOpacity":this.hzDimAlpha,"HazardAlert":this.hzHazardAlert,"CardColor":Math.max(0,Math.min(this.hzCardPal().length - 1,this.hzCardColor)),"HudScale":this.hzHudScale,"AutoCenterVitals":this.hzAutoCenterVitals,"JetpackRule":this.hzRuleJetpack,"VitalsRule":this.hzRuleVitals,"PlanetRule":this.hzRulePlanet,"AfflictionsRule":this.hzRuleAffl,"AmmoRule":this.hzRuleAmmo,"QuestsRule":this.hzRuleQuests,"CompassRule":this.hzRuleCompass,"SettingsKey":this.hzSettingsKeyName,"ShowFollowers":this.hzCmpFollowers,"TextTone":this.hzTextTone,"FontFace":this.hzFontFace,"Font":this.hzFontFam,"PlanetDetails":this.hzPlanDetails,"ShowTarget":this.hzShowTarget,"TargetAnchor":this.hzTgAnchor,"TargetShowValue":this.hzTgShowValue,"ShowLocations":this.hzCmpLocations,"ShowShip":this.hzCmpShip,"ShowEnemies":this.hzCmpEnemies,"ShowPlayerMarker":this.hzCmpPlayerMark,"TextScale":this.hzTextScale,"TextOpacity":this.hzTextOpacity,"ContainerScale":this.hzTgScale,"ScreenHeight":this.hzScrH,"CrosshairStyle":this.hzXhStyle,"ObjectRing":this.hzObjRing,"ObjectRingColor":this.hzObjRingCol,"HeaderStyle":this.hzHeaderStyle,"TextShadow":this.hzTextShadow,"TimeDisplay":this.hzTimeDisplay,"ClockFormat":this.hzClockFmt,"TempUnit":this.hzTempUnit,"AfflictionLayout":this.hzAfLayout,"AfflictionColorMode":this.hzAfColMode,"AfflictionColorHex":this.hzAfColHex >= 0 ? this.hzHex(this.hzAfColHex) : ""};
+         var cur:Object = {"ShowJetpack":this.hzShowJetpack,"JetpackAutoHide":this.hzJetpackAutoHide,"ShowVitals":this.hzShowVitals,"ShowPlanet":this.hzShowPlanet,"ShowAfflictions":this.hzShowAfflictions,"AfflictionsAutoHide":this.hzAfflAutoHide,"ShowAmmo":this.hzShowAmmo,"AmmoOnlyWhenDrawn":this.hzAmmoOnlyWhenDrawn,"ShowQuests":this.hzShowQuests,"ShowCompass":this.hzShowCompass,"VehicleExitPill":this.hzVehOn,"CompassMarkers":this.hzShowCompassMarkers,"CardOpacity":this.hzCardOpacity,"CardBgOpacity":this.hzCardBgOpacity,"CardShadow":this.hzCardShadow,"ContainerOpacity":this.hzContOpacity,"SettingsOpacity":this.hzSetWinOpacity,"AccentColor":Math.max(0,Math.min(this.hzAccPal().length - 1,this.hzAccentChoice)),"Margin":this.hzMargin,"Compact":this.hzCompact,"SmoothBars":this.hzSmoothBars,"FadeCards":this.hzFadeCards,"CombatDim":this.hzCombatDim,"DimOpacity":this.hzDimAlpha,"HazardAlert":this.hzHazardAlert,"CardColor":Math.max(0,Math.min(this.hzCardPal().length - 1,this.hzCardColor)),"HudScale":this.hzHudScale,"AutoCenterVitals":this.hzAutoCenterVitals,"JetpackRule":this.hzRuleJetpack,"VitalsRule":this.hzRuleVitals,"PlanetRule":this.hzRulePlanet,"AfflictionsRule":this.hzRuleAffl,"AmmoRule":this.hzRuleAmmo,"QuestsRule":this.hzRuleQuests,"CompassRule":this.hzRuleCompass,"SettingsKey":this.hzSettingsKeyName,"ShowFollowers":this.hzCmpFollowers,"TextTone":this.hzTextTone,"FontFace":this.hzFontFace,"Font":this.hzFontFam,"PlanetDetails":this.hzPlanDetails,"ShowTarget":this.hzShowTarget,"TargetAnchor":this.hzTgAnchor,"TargetShowValue":this.hzTgShowValue,"ShowLocations":this.hzCmpLocations,"ShowShip":this.hzCmpShip,"ShowEnemies":this.hzCmpEnemies,"ShowPlayerMarker":this.hzCmpPlayerMark,"TextScale":this.hzTextScale,"TextOpacity":this.hzTextOpacity,"ContainerScale":this.hzTgScale,"ScreenHeight":this.hzScrH,"CrosshairStyle":this.hzXhStyle,"ObjectRing":this.hzObjRing,"ObjectRingColor":this.hzObjRingCol,"HeaderStyle":this.hzHeaderStyle,"TextShadow":this.hzTextShadow,"TimeLine1":this.hzTimeLine1,"TimeLine2":this.hzTimeLine2,"TimeDisplay":this.hzTimeLegacyOf(this.hzTimeLine1,this.hzTimeLine2),"ClockFormat":this.hzClockFmt,"TempUnit":this.hzTempUnit,"AfflictionLayout":this.hzAfLayout,"AfflictionColorMode":this.hzAfColMode,"AfflictionColorHex":this.hzAfColHex >= 0 ? this.hzHex(this.hzAfColHex) : ""};
          try { this.hz26SetCur(cur); } catch(err26:Error) { }
          try { this.hz31SetCur(cur); } catch(err31:Error) { }
          try { this.hz34SetCur(cur); } catch(err34:Error) { }
@@ -11506,7 +11756,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(p.ObjectRingCustomColor != undefined) { this.hzObjRingHexTake(String(p.ObjectRingCustomColor)); }
          if(p.TargetShowValue != undefined) { this.hzTgShowValue = Boolean(p.TargetShowValue); }
          this.hzTgDirty = true;
-         if(p.TimeDisplay != undefined && this.hzTimeDisplay != int(p.TimeDisplay)) { this.hzTimeDisplay = Math.max(0,Math.min(3,int(p.TimeDisplay))); this.hzPpLayout(); }
+         if(p.TimeLine1 != undefined || p.TimeLine2 != undefined)
+         {
+            var n1:int = p.TimeLine1 != undefined ? this.hzTimeClampLine(int(p.TimeLine1)) : this.hzTimeLine1;
+            var n2:int = p.TimeLine2 != undefined ? this.hzTimeClampLine(int(p.TimeLine2)) : this.hzTimeLine2;
+            if(n1 != this.hzTimeLine1 || n2 != this.hzTimeLine2) { this.hzTimeLine1 = n1; this.hzTimeLine2 = n2; this.hzPpLayout(); }
+         }
+         else if(p.TimeDisplay != undefined) { this.hzTimeFromLegacy(int(p.TimeDisplay)); this.hzPpLayout(); }
          if(p.ClockFormat != undefined && this.hzClockFmt != int(p.ClockFormat)) { this.hzClockFmt = Math.max(0,Math.min(1,int(p.ClockFormat))); this.hzPpLayout(); }
          if(p.TempUnit != undefined && this.hzTempUnit != int(p.TempUnit))
          {
@@ -11692,8 +11948,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("FontFace=" + int(p.FontFace));
          a.push("; Horizon family when FontFace=1: Exo2 (default), Saira, HorizonStellar, Titillium. SIL OFL. An older Font=Orbitron value loads as HorizonStellar. Missing faces fall back to Exo 2, then the game font.");
          a.push("Font=" + this.hzFontFamNorm(p.Font != undefined ? String(p.Font) : this.hzFontFam));
-         a.push("; Planet card time: 0 off, 1 LOCAL planet time (GAME hh:mm UT where there is no local day), 2 PC/REAL clock, 3 both");
-         a.push("TimeDisplay=" + int(p.TimeDisplay));
+         a.push("; Planet card clocks. TimeLine1 and TimeLine2: 0 Off, 1 Local, 2 UT, 3 PC.");
+         a.push("; Time Line 1 is the first clock. Time Line 2 is the second. Both Off hides the time. The same choice on both lines shows once.");
+         a.push("TimeLine1=" + int(p.TimeLine1 != undefined ? p.TimeLine1 : this.hzTimeLine1));
+         a.push("TimeLine2=" + int(p.TimeLine2 != undefined ? p.TimeLine2 : this.hzTimeLine2));
+         a.push("; Older single value. Read when Time Line 1 and 2 are still Local + PC and this is not 3.");
+         a.push("; 0 off, 1 Local, 2 PC, 3 Local then PC, 4 UT, 5 Local then UT, 6 UT then PC.");
+         a.push("TimeDisplay=" + this.hzTimeLegacyOf(int(p.TimeLine1 != undefined ? p.TimeLine1 : this.hzTimeLine1),int(p.TimeLine2 != undefined ? p.TimeLine2 : this.hzTimeLine2)));
          a.push("; Clock format for LOCAL, GAME, and PC: 0 12-hour (AM/PM), 1 24-hour");
          a.push("ClockFormat=" + int(p.ClockFormat));
          a.push("; Temperature units on the planet card and scanner: 0 Celsius, 1 Fahrenheit (default Celsius)");
@@ -11874,14 +12135,14 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // ---- v0.23 settings window (settings_mockup.py): Exo 2 faces, theme follows CardColor / TextTone ----
       private static const HZ_VERSION:String = "0.43.5.0";   // settings schema = HZF::kVersion (0.43.5.0 since 2026-11-23: [Scanner] ScanReach; 0.43.3.0 from 2026-11-19, 0.42.0 before)
       // v0.42.0.4: movie build id (hzBuildId, and the F11 header until the DLL sends its file version). One constant.
-      private static const HZ_BUILD:String = "0.44.0.0";   // 0.43.5.0: combined TESTONLY (Quick Menu, message card, scanner)
+      private static const HZ_BUILD:String = "0.44.1.0";   // 0.43.5.0: combined TESTONLY (Quick Menu, message card, scanner)
       private static const HZ_SET_TOP:Number = 90;      // body top (head 52 + tabs 38)
       private static const HZ_SET_TGS:Array = [0.8,0.9,1,1.067,1.1,1.125,1.2,1.25,1.333,1.4,1.5,1.6];
       private static const HZ_SET_TGS_N:Array = ["0.80","0.90","1.00","1.07","1.10","1.125","1.20","1.25","1.33","1.40","1.50","1.60"];
       private static const HZ_SET_SCRH:Array = [0,720,900,1080,1200,1440,1600,2160];
       private static const HZ_SET_SCRH_N:Array = ["OFF","720","900","1080","1200","1440","1600","2160"];
       // shipped HorizonUI.ini defaults: a value shown in the accent color = differs from the default
-      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"AfflictionColorMode":0,"AfflictionColorHex":"","TextScale":1,"TextOpacity":100,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
+      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeLine1":1,"TimeLine2":3,"TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"AfflictionColorMode":0,"AfflictionColorHex":"","TextScale":1,"TextOpacity":100,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
       private var hzSetScroll:int = 0;
       private var hzSetMaxScroll:int = 0;
       private var hzSetPv:Sprite = null;
@@ -12260,9 +12521,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var gtf:TextField = isLoc ? this.hzPpLocT : this.hzPpRealT;
             var gx:Number = isLoc ? this.hzPpGlx : this.hzPpGrx;
             var gy:Number = isLoc ? this.hzPpGly : this.hzPpGry;
-            if(isLoc && this.hzPpShowUT) { this.hzGlyph(gg,"clock",gx,gy,this.hzIconCol(HZ_ACCENT),bgc); }
-            else if(isLoc) { this.hzGlyph(gg,this.hzPpDay >= 0.25 && this.hzPpDay <= 0.75 ? "sun" : "moon",gx,gy,this.hzIconCol(0xFFD678),bgc); }
-            else { this.hzGlyph(gg,"clock",gx,gy,this.hzIconCol(0x96A6AE),bgc); }
+            var kind:String = isLoc ? this.hzPpLocKind : this.hzPpRealKind;
+            if(kind == "loc") { this.hzGlyph(gg,this.hzPpDay >= 0.25 && this.hzPpDay <= 0.75 ? "sun" : "moon",gx,gy,this.hzIconCol(0xFFD678),bgc); }
+            else if(kind == "pc") { this.hzGlyph(gg,"clock",gx,gy,this.hzIconCol(0x96A6AE),bgc); }
+            else { this.hzGlyph(gg,"clock",gx,gy,this.hzIconCol(HZ_ACCENT),bgc); }
             ri++;
          }
          var sc:Number = 206 / this.hzPpW;
@@ -13915,6 +14177,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          if(this.hzPerfSkipLive()) { return; }
          try { this.hzTgAct = e.data; } catch(err:Error) { this.hzTgAct = null; }
+         this.hzTgPressLive = this.hzTgPressOk(this.hzTgAct);
          this.hzTgDirty = true;
          try { this.hzAmHover(this.hzTgAct); } catch(eAmH:Error) { }   // 0.43.5: a hovered weapon teaches its ammo type
          var pay:String = this.hzT19ActPay(this.hzTgAct);
@@ -13998,8 +14261,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // glyphs / background). Outputs: one hzTgOrig entry per clip (later writes are ignored).
       // HideA of art that is still at alpha 0 (vanilla holder rollOn / Header AnimIn not finished) stores 1,
       // the shown state, so Hover+Container off does not restore a mid-roll-on 0 (that left only the leader
-      // line, which ObjectRing VANILLA never hides). KeepHold / Hide pass hideA false so unused key boxes
-      // keep their real visible flag. Author: Moragar. Last modified: 2026-11-27.
+      // line, which ObjectRing VANILLA never hides). Scale is stored with alpha and visible so a box Horizon
+      // or the roll-on left collapsed comes back with the clip. KeepHold / Hide pass hideA false so unused
+      // key boxes keep their real visible flag. Author: Moragar. Last modified: 2026-12-04.
       private function hzTgSnap(d:DisplayObject, hideA:Boolean = false) : void
       {
          if(!d) { return; }
@@ -14018,7 +14282,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(a < 0.05) { a = 1; }
             vis = true;
          }
-         this.hzTgOrig.push({"d":d,"v":vis,"a":a});
+         var sx:Number = 1;
+         var sy:Number = 1;
+         try { sx = d.scaleX; sy = d.scaleY; } catch(errS:Error) { sx = 1; sy = 1; }
+         this.hzTgOrig.push({"d":d,"v":vis,"a":a,"sx":sx,"sy":sy});
       }
 
       private function hzTgRestore() : void
@@ -14036,6 +14303,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                   var dd:DisplayObject = s.d as DisplayObject;
                   dd.alpha = Number(s.a);
                   dd.visible = Boolean(s.v);
+                  if(s.sx != undefined && s.sy != undefined) { dd.scaleX = Number(s.sx); dd.scaleY = Number(s.sy); }
                }
                catch(errO:Error) { }
             }
@@ -14080,7 +14348,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var rw:Object = null;
          try { rw = this.RolloverWidget_mc; aw = rw ? rw.RolloverActivation_mc : null; } catch(err:Error) { aw = null; }
          var m:int = this.hzTgMode();
-         var on:Boolean = this.hzShowTarget && aw != null && m >= 0 && rw.visible && this.hzGroupVisible && !this.hzUserHidden && !this.hzArrange;
+         var on:Boolean = this.hzShowTarget && aw != null && m >= 0 && rw.visible && this.hzFootOk(this.hzHudQuick) && !this.hzArrange && this.hzTgPressLive;
          if(!on)
          {
             if(this.hzTgHidden.length > 0 || (this.hzTgOrig != null && this.hzTgOrig.length > 0)) { this.hzTgRestore(); }
@@ -14267,7 +14535,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzPpRealG:Sprite;
       private var hzPpDay:Number = -1;
       private var hzPpUT:Number = -1;   // LocalEnvData_Frequent.fGalacticStandardTime, hours (DataMenu ClockWidget prints it as "HH:MM UT")
-      private var hzPpShowUT:Boolean = false;   // true when the local row is showing GAME time; do not read the label text
+      private var hzPpLocKind:String = "";    // loc, ut, or pc on the first clock field
+      private var hzPpRealKind:String = "";   // the same tags on the second clock field
+      private var hzPpUtWord:String = "";       // cached game $$UT suffix; empty until the first Universal row
       private var hzPpBodyType:int = -1;
       private var hzPpRealMin:int = -1;
       private var hzPpDrawnDay:Number = -2;
@@ -14291,7 +14561,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzPpDet = this.hzT(p,"",86,60,180,10,"rg","dim",1);
          var r:Number = HZ_PP_W - 16;
          this.hzPpLocT = this.hzT(p,"",r - 34 - 90,17,90,13,"sb","mut",0.6,"right");
-         this.hzPpLocL = this.hzT(p,this.hzL("hud.hud_label.local_game","LOCAL/GAME"),r - 80,21,80,8,"sb","dim",0.8,"right");
+         this.hzPpLocL = this.hzT(p,this.hzL("hud.hud_label.local_game","LOCAL"),r - 80,21,80,8,"sb","dim",0.8,"right");
          this.hzPpRealT = this.hzT(p,"",r - 34 - 90,42,90,12,"rg","dim",0.4,"right");
          this.hzPpRealL = this.hzT(p,this.hzL("hud.hud_label.pc_real","PC/REAL"),r - 62,45,64,8,"sb","dim",0.8,"right");
          this.hzPpLocG = new Sprite(); p.addChild(this.hzPpLocG);
@@ -14309,7 +14579,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // LocalEnvData_Frequent (verified: DataMenu/ClockWidget.as, SleepWaitMenu.as, BottomLeftGroup.as):
       //   fLocalPlanetTime 0-1 of the local day, fLocalPlanetHoursPerDay, fGalacticStandardTime (hours, shown as "UT").
       // Vanilla blanks the local clock when fLocalPlanetHoursPerDay <= 0 (or in a flying ship); an exact 0 is treated as
-      // "no data" too (stations sent 0 -> 12:00 AM). Then the UT clock takes the LOCAL row.
+      // "no data" too (stations sent 0 -> 12:00 AM). The Local line then shows this UT value, labeled UT.
       private function hzOnEnvFreq(e:FromClientDataEvent) : *
       {
          var d:Object = e.data;
@@ -14342,7 +14612,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hzPpClock() : void
       {
          if(this.hzHsHoldT >= 0) { try { this.hzHsHoldTick(); } catch(eHsT:Error) { } }   // 0.43.3.2: hazard green hold end
-         if(!this.hzPlanPill || !this.hzPlanPill.visible || this.hzTimeDisplay < 2) { return; }
+         // PC/REAL is read only when a time line chose PC. UT comes from hzOnEnvFreq, not Date().
+         if(!this.hzPlanPill || !this.hzPlanPill.visible || (this.hzTimeLine1 != 3 && this.hzTimeLine2 != 3)) { return; }
          var m:int = -2;
          try { var dt:Date = new Date(); m = dt.getHours() * 60 + dt.getMinutes(); } catch(err:Error) { m = -2; }
          if(m != this.hzPpRealMin) { this.hzPpLayout(); }
@@ -14380,7 +14651,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var tile:uint = dk ? this.hzMix(this.hzPanelFill(),0x000000,0.14) : 0x080D12;
          g.beginFill(tile,0.92); g.drawCircle(0,0,30); g.endFill();
          var day:Number = this.hzPpDay;
-         var showDay:Boolean = day >= 0 && this.hzPpKind != "ship" && (this.hzTimeDisplay == 1 || this.hzTimeDisplay == 3);
+         var showDay:Boolean = day >= 0 && this.hzPpKind != "ship" && (this.hzTimeLine1 == 1 || this.hzTimeLine2 == 1);
          if(showDay)
          {
             g.lineStyle(1.6,ac,0.24); g.drawCircle(0,0,26);
@@ -14496,7 +14767,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzPpGrowLive:String = "";
       private var hzPpGrowFam:String = "";
       private static const HZ_PP_CW:Number = 490;   // v0.31: was 420 (+16.7 %, same ratio as the card)
-      // Extra room between the end of the name and the LOCAL/GAME label, on top of the old 8.
+      // Extra room between the end of the name and the LOCAL label, on top of the old 8.
       // Local pixels: the card sprite is already scaled by HUD scale, so 10 is 10 screen px at scale 1.
       private static const HZ_PP_NAME_GAP:Number = 10;
 
@@ -14526,28 +14797,55 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var base:Number = this.hz31PpWidth(cm);
          var W:Number = base;
          var surf:Boolean = this.hzPpSurf();
-         var td:int = this.hzTimeDisplay;
-         // time block (right edge W-16)
-         // local clock when valid (planet / landed ship / station with real data); vanilla hides it in a flying ship
+         // time block (right edge W-16). Line 1, then line 2. Off is skipped.
+         // The same clock on both lines is one row. Both Off leaves the fields hidden and adds no width.
+         // No local day (hzPpDay -1, a ship, or hours-per-day <= 0): Local shows the UT value
+         // labeled UT, so a ship still has a clock. If the other line is already UT, skip that fallback.
          var locOk:Boolean = this.hzPpDay >= 0 && this.hzPpKind != "ship";
-         var showUT:Boolean = !locOk && this.hzPpUT >= 0 && (td == 1 || td == 3);
-         var showLoc:Boolean = (locOk && (td == 1 || td == 3)) || showUT;
-         this.hzPpShowUT = showUT;
-         this.hzPpLocL.text = this.hzL("hud.hud_label.local_game","LOCAL/GAME");
+         var wantPc:Boolean = this.hzTimeLine1 == 3 || this.hzTimeLine2 == 3;
+         var picks:Array = [];
+         var pi:int = 0;
+         var lineVals:Array = [this.hzTimeLine1,this.hzTimeLine2];
+         while(pi < 2)
+         {
+            var choice:int = int(lineVals[pi]);
+            if(choice != 0 && picks.indexOf(choice) < 0) { picks.push(choice); }
+            pi++;
+         }
+         var uh:int = 0;
+         var um:int = 0;
+         var needUt:Boolean = picks.indexOf(2) >= 0 || (picks.indexOf(1) >= 0 && !locOk);
+         if(needUt && this.hzPpUT >= 0)
+         {
+            uh = int(Math.floor(this.hzPpUT)) % 24;
+            um = int(Math.floor((this.hzPpUT - Math.floor(this.hzPpUT)) * 60));
+         }
          var realStr:String = null;
-         if(td >= 2)
+         if(wantPc)
          {
             try { var dt:Date = new Date(); realStr = this.hzFmtClock(dt.getHours(),dt.getMinutes()); this.hzPpRealMin = dt.getHours() * 60 + dt.getMinutes(); }
             catch(err:Error) { realStr = null; this.hzPpRealMin = -2; }
          }
-         var showReal:Boolean = realStr != null;
          var rows:Array = [];
-         if(showLoc) { rows.push("loc"); }
-         if(showReal) { rows.push("real"); }
+         pi = 0;
+         while(pi < picks.length)
+         {
+            var pk:int = int(picks[pi]);
+            if(pk == 1)
+            {
+               if(locOk) { rows.push("loc"); }
+               else if(picks.indexOf(2) < 0 && this.hzPpUT >= 0) { rows.push("ut"); }
+            }
+            else if(pk == 2) { if(this.hzPpUT >= 0) { rows.push("ut"); } }
+            else if(pk == 3 && realStr != null) { rows.push("pc"); }
+            pi++;
+         }
          var ys:Array = cm ? [9,9] : (rows.length == 2 ? [17,42] : [29]);
-         if(cm) { rows.reverse(); }   // strip: PC/REAL rightmost, LOCAL / GAME to its left
-         this.hzPpLocT.visible = this.hzPpLocL.visible = showLoc;
-         this.hzPpRealT.visible = this.hzPpRealL.visible = showReal;
+         if(cm && rows.length == 2) { rows.reverse(); }   // strip: Time Line 2 rightmost
+         this.hzPpLocT.visible = this.hzPpLocL.visible = rows.length > 0;
+         this.hzPpRealT.visible = this.hzPpRealL.visible = rows.length > 1;
+         this.hzPpLocKind = rows.length > 0 ? String(rows[0]) : "";
+         this.hzPpRealKind = rows.length > 1 ? String(rows[1]) : "";
          // Measure the clock rows before choosing a width. At most two rows. Glyphs wait
          // until the width is final, so this path clears each clock sprite once.
          var loc:Boolean = false;
@@ -14563,24 +14861,34 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var ri:int = 0;
          while(ri < rows.length)
          {
-            loc = rows[ri] == "loc";
+            loc = ri == 0;
             tf = loc ? this.hzPpLocT : this.hzPpRealT;
             lb = loc ? this.hzPpLocL : this.hzPpRealL;
-            if(loc && showUT)
+            var tag:String = String(rows[ri]);
+            if(tag == "pc")
             {
-               // GAME source (in ship / no local day). ClockFormat applies: 12H AM/PM, 24H "HH:MM UT".
-               var uh:int = int(Math.floor(this.hzPpUT)) % 24;
-               var um:int = int(Math.floor((this.hzPpUT - Math.floor(this.hzPpUT)) * 60));
-               tf.text = this.hzFmtLocGame(uh,um,true);
+               lb.text = this.hzL("hud.hud_label.pc_real","PC/REAL");
+               var po:Object = this.hzTxtObj(tf);
+               if(po != null && (Number(po.fs) != 12 || String(po.face) != "rg")) { po.fs = 12; po.size = 12; po.face = "rg"; this.hzApplyFmt(po); }
+               tf.text = realStr;
             }
-            else if(loc)
+            else if(tag == "ut")
             {
+               lb.text = this.hzL("hud.hud_label.ut","UT");
+               var uo:Object = this.hzTxtObj(tf);
+               if(uo != null && (Number(uo.fs) != 13 || String(uo.face) != "sb")) { uo.fs = 13; uo.size = 13; uo.face = "sb"; this.hzApplyFmt(uo); }
+               tf.text = this.hzFmtUT(uh,um);
+            }
+            else
+            {
+               lb.text = this.hzL("hud.hud_label.local_game","LOCAL");
+               var lo2:Object = this.hzTxtObj(tf);
+               if(lo2 != null && (Number(lo2.fs) != 13 || String(lo2.face) != "sb")) { lo2.fs = 13; lo2.size = 13; lo2.face = "sb"; this.hzApplyFmt(lo2); }
                var hh:Number = (this.hzPpDay * 24) % 24;
                var H:int = int(Math.floor(hh));
                var M:int = int(Math.floor((hh - H) * 60));
                tf.text = this.hzFmtLocGame(H,M,false);
             }
-            else { tf.text = realStr; }
             tw = this.hzTW(tf);
             lw = this.hzTW(lb);
             if(ri == 0) { tw0 = tw; lw0 = lw; } else { tw1 = tw; lw1 = lw; }
@@ -14632,9 +14940,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(want < base) { want = base; }
          }
          // Packed so a clock minute cannot change it. Ranges do not overlap:
-         // compact 1, time display 2 bits, clock format 1, header 1, CJK flag 1, text scale 6, font face 3.
+         // compact 1 bit, Time Line 1 in 2 bits, Time Line 2 in 2 bits, clock format 1, header 1, CJK 1, text scale 6, font face 3.
          var tsK:int = int(Math.round(Math.max(0.8,Math.min(1.3,this.hzTextScale)) * 100)) - 80;
-         var key:int = (cm ? 1 : 0) | (this.hzTimeDisplay << 1) | (this.hzClockFmt << 3) | (this.hzHeaderStyle << 4) | (this.hzL10nCjk ? 32 : 0) | (tsK << 8) | (this.hzFontFace << 16);
+         var key:int = (cm ? 1 : 0) | (this.hzTimeLine1 << 1) | (this.hzTimeLine2 << 3) | (this.hzClockFmt << 5) | (this.hzHeaderStyle << 6) | (this.hzL10nCjk ? 128 : 0) | (tsK << 8) | (this.hzFontFace << 16);
          var lang:String = this.hzL10nUsed != null ? this.hzL10nUsed : "";
          var live:String = this.hzFontLive != null ? this.hzFontLive : "";
          var fam:String = this.hzFontFam != null ? this.hzFontFam : "";
@@ -14659,7 +14967,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          ri = 0;
          while(ri < rows.length)
          {
-            loc = rows[ri] == "loc";
+            loc = ri == 0;
             tf = loc ? this.hzPpLocT : this.hzPpRealT;
             lb = loc ? this.hzPpLocL : this.hzPpRealL;
             y = Number(ys[ri]);
@@ -14667,17 +14975,20 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             lw = ri == 0 ? lw0 : lw1;
             this.hzTxtTop(tf,loc ? y : y + 1);
             this.hzTxtTop(lb,y + 4);
-            // row = [glyph] LABEL value, e.g. "LOCAL/GAME 6:55 PM" / "LOCAL/GAME 18:55 UT" / "PC/REAL 5:41 PM"
+            if(lw + 4 > lb.width) { lb.width = Math.ceil(lw + 4); }
+            if(tw + 4 > tf.width) { tf.width = Math.ceil(tw + 4); }
+            // row = [glyph] LABEL value, e.g. "LOCAL 6:55 PM" / "UT 18:55 UT" / "PC/REAL 5:41 PM"
             tf.x = Math.round(r - tf.width + 2);
             lb.x = Math.round(r - tw - 6 - lb.width + 2);
             var gx:Number = Math.round(r - tw - 6 - lw - 10);
             if(loc) { this.hzPpGlx = gx; } else { this.hzPpGrx = gx; }
             if(loc) { this.hzPpGly = y + 9; } else { this.hzPpGry = y + 9; }
             var gy:Number = y + 9;
-            var gc:uint = this.hzIconCol(loc ? HZ_ACCENT : 0x96A6AE);
-            if(loc && showUT) { this.hzGlyph(gl,"clock",gx,gy,this.hzIconCol(HZ_ACCENT),bg); }
-            else if(loc) { this.hzGlyph(gl,this.hzPpDay >= 0.25 && this.hzPpDay <= 0.75 ? "sun" : "moon",gx,gy,this.hzIconCol(0xFFD678),bg); }
-            else { this.hzGlyph(gr,"clock",gx,gy,gc,bg); }
+            var gtag:String = String(rows[ri]);
+            var gs:* = loc ? gl : gr;
+            if(gtag == "loc") { this.hzGlyph(gs,this.hzPpDay >= 0.25 && this.hzPpDay <= 0.75 ? "sun" : "moon",gx,gy,this.hzIconCol(0xFFD678),bg); }
+            else if(gtag == "pc") { this.hzGlyph(gs,"clock",gx,gy,this.hzIconCol(0x96A6AE),bg); }
+            else { this.hzGlyph(gs,"clock",gx,gy,this.hzIconCol(HZ_ACCENT),bg); }
             if(cm) { r = gx - 9 - 14; }   // next item goes left of this one
             ri++;
          }
@@ -14805,11 +15116,68 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // Rare #73CCDF, Epic #9A7BFF, Legendary #EEC162. Exotic has no vanilla frame here -> legendary gold.
       private static const HZ_RAR:Array = [0xF2F7F9,0x73CCDF,0x9A7BFF,0xEEC162,0xEEC162];
       private static const HZ_RARN:Array = ["","RARE","EPIC","LEGENDARY","EXOTIC"];
-      private static const HZ_TIME_NAMES:Array = ["OFF","LOCAL / GAME","PC/REAL","LOCAL / GAME + PC/REAL"];
+      private static const HZ_TIME_LINE_NAMES:Array = ["TIME OFF","TIME LOCAL","TIME UT","TIME PC"];
       private static const HZ_CLOCK_NAMES:Array = ["12 H","24 H"];
       private static const HZ_TEMP_NAMES:Array = ["°C","°F"];
       private static const HZ_AFLAY_NAMES:Array = ["COLUMN","ROW","ICONS ONLY"];
-      public var hzTimeDisplay:int = 3;
+      public var hzTimeLine1:int = 1;   // 0 Off, 1 Local, 2 UT, 3 PC. Default Local.
+      public var hzTimeLine2:int = 3;   // Default PC, so a new file matches the old TimeDisplay=3 pair.
+      private var hzTimeLegacy:int = 3;
+      private var hzTimeLegacySeen:Boolean = false;
+
+      // Purpose: keep one time line inside Off, Local, UT, PC.
+      // Inputs: the raw INI or settings value. Outputs: 0 through 3.
+      // Author: Moragar. Last modified: 2026-12-05.
+      private function hzTimeClampLine(v:int) : int
+      {
+         if(v < 0) { return 0; }
+         if(v > 3) { return 3; }
+         return v;
+      }
+
+      // Purpose: map a saved TimeDisplay value onto Time Line 1 and Time Line 2
+      // so an older file shows the same clocks. Inputs: 0 off, 1 local, 2 PC,
+      // 3 local then PC, 4 UT, 5 local then UT, 6 UT then PC. Outputs: the two lines.
+      // Author: Moragar. Last modified: 2026-12-05.
+      private function hzTimeFromLegacy(v:int) : void
+      {
+         if(v < 0) { v = 0; }
+         if(v > 6) { v = 6; }
+         if(v == 0) { this.hzTimeLine1 = 0; this.hzTimeLine2 = 0; }
+         else if(v == 1) { this.hzTimeLine1 = 1; this.hzTimeLine2 = 0; }
+         else if(v == 2) { this.hzTimeLine1 = 3; this.hzTimeLine2 = 0; }
+         else if(v == 4) { this.hzTimeLine1 = 2; this.hzTimeLine2 = 0; }
+         else if(v == 5) { this.hzTimeLine1 = 1; this.hzTimeLine2 = 2; }
+         else if(v == 6) { this.hzTimeLine1 = 2; this.hzTimeLine2 = 3; }
+         else { this.hzTimeLine1 = 1; this.hzTimeLine2 = 3; }
+      }
+
+      // Purpose: write the old TimeDisplay number for a pair the old key can store.
+      // Any other pair writes 3 so a later return to Local + PC is not read as the old override.
+      // Inputs: line values 0-3. Outputs: 0-6. Author: Moragar. Last modified: 2026-12-05.
+      private function hzTimeLegacyOf(a:int, b:int) : int
+      {
+         if(a == 0 && b == 0) { return 0; }
+         if(a == 1 && b == 0) { return 1; }
+         if(a == 3 && b == 0) { return 2; }
+         if(a == 1 && b == 3) { return 3; }
+         if(a == 2 && b == 0) { return 4; }
+         if(a == 1 && b == 2) { return 5; }
+         if(a == 2 && b == 3) { return 6; }
+         return 3;
+      }
+
+      // Purpose: apply TimeDisplay only when both new keys are still the shipped Local + PC pair
+      // and the old value is something else. The shipped default.ini always contains the new keys,
+      // so a user.ini that only set TimeDisplay still looks like that pair until this runs.
+      // Inputs: the lines and hzTimeLegacy from this parse. Outputs: the two lines.
+      // Author: Moragar. Last modified: 2026-12-05.
+      private function hzTimeResolveIni() : void
+      {
+         if(this.hzTimeLine1 != 1 || this.hzTimeLine2 != 3) { return; }
+         if(!this.hzTimeLegacySeen || this.hzTimeLegacy == 3) { return; }
+         this.hzTimeFromLegacy(this.hzTimeLegacy);
+      }
       public var hzClockFmt:int = 0;
       public var hzTempUnit:int = 0;
       public var hzAfLayout:int = 0;
@@ -15168,12 +15536,37 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return h12 + ":" + this.hzPad2(m) + " " + (h < 12 ? "AM" : "PM");
       }
 
-      // LOCAL/GAME value on the planet card, F11 STYLE preview (copies those fields), and digital watch.
+      // LOCAL value on the planet card, F11 STYLE preview (copies those fields), and digital watch.
       // game=true is the GAME UT source. 24H keeps "HH:MM UT"; 12H uses AM/PM and does not force 24-hour digits.
       private function hzFmtLocGame(h:int, m:int, game:Boolean) : String
       {
          if(game && this.hzClockFmt == 1) { return this.hzPad2(h) + ":" + this.hzPad2(m) + " UT"; }
          return this.hzFmtClock(h,m);
+      }
+
+      // Purpose: the game's UT word, the same $$UT token DataMenu ClockWidget appends.
+      // Resolved once on the layout that first shows Universal time, then cached.
+      // A language apply clears the cache. Fallback is the English acronym.
+      // Inputs: none. Outputs: a short suffix with no leading space.
+      // Dependencies: hzT19Xl. Author: Moragar. Last modified: 2026-12-05.
+      private function hzUtSuffix() : String
+      {
+         if(this.hzPpUtWord != null && this.hzPpUtWord.length > 0) { return this.hzPpUtWord; }
+         var w:String = "";
+         try { w = this.hzT19Xl("$$UT"); } catch(eUt:Error) { w = ""; }
+         if(w == null || w.length == 0) { w = "UT"; }
+         this.hzPpUtWord = w;
+         return w;
+      }
+
+      // Purpose: Starfield universal time, the same shape as DataMenu ClockWidget.
+      // Zero-padded 24-hour HH:MM plus the game's UT word. ClockFormat does not apply.
+      // Inputs: hour 0-23 and minute 0-59, already taken from fGalacticStandardTime.
+      // Outputs: for example "14:30 UT". Dependencies: hzPad2, hzUtSuffix.
+      // Author: Moragar. Last modified: 2026-12-05.
+      private function hzFmtUT(h:int, m:int) : String
+      {
+         return this.hzPad2(h) + ":" + this.hzPad2(m) + " " + this.hzUtSuffix();
       }
 
       private function hzFmtInt(v:Number) : String
@@ -15523,6 +15916,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzCQ19O:TextField;
       private var hzCQ19D:TextField;
       private var hzQName:String = "";
+      private var hzQStart:String = "";   // most recent QUEST_ADDED name, used when QuestData has nothing tracked
+      private var hzQTracked:Boolean = false;   // QuestData.bActive, or a QuestUpdate the game marks active
       private var hzQObjStr:String = "";
       private var hzQDistStr:String = "";
       // ---- 0.43.3.0 quest log: width, max height, text wrap (questlog mockup) ----
@@ -16991,11 +17386,22 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
 
       // alpha-only hide (visible / input untouched); re-applied every frame because vanilla timelines reset clips.
-      // Snapshot uses hideA so a mid-rollOn 0 is stored as 1 (vanilla shown), not as the restore target.
-      private function hzT19HideA(d:DisplayObject) : void
+      // Purpose: alpha-hide one vanilla prompt clip and remember it for the off-edge restore.
+      // The name row (Header_mc) is the one clip whose mid-rollOn alpha of 0 is stored as shown,
+      // because that timeline does not replay when Hover comes back. Every other clip, including a
+      // button plate, a rarity bar, a second name string, and an unused key box, stores the live
+      // visible flag and the live alpha. Forcing those to shown drew a white name bar, a second
+      // copy of the first word, a plate behind TALK/TRADE, and an empty box under TRADE.
+      // real = true (item card, container list, value line) uses the same live snapshot.
+      // A later target that changes visible is recorded on the next hide edge.
+      // Inputs: the clip, and whether the game owns the panel. Outputs: alpha 0 on the clip, one snapshot.
+      // Dependencies: hzTgSnap, hz38SnapGame, hz38NameRow. Author: Moragar. Last modified: 2026-12-05.
+      private function hzT19HideA(d:DisplayObject, real:Boolean = false) : void
       {
          if(!d) { return; }
-         this.hzTgSnap(d, true);
+         var nameRow:Boolean = !real && this.hz38NameRow(d);
+         if(nameRow) { this.hzTgSnap(d, true); }
+         else { this.hz38SnapGame(d); }
          if(this.hzT19HcRec) { this.hzT19HcD[this.hzT19HcDN] = d; this.hzT19HcP[this.hzT19HcDN] = d.parent; this.hzT19HcDN++; }   // perf round 2 Fix 5
          var ix:Array = this.hzTgHidA;
          if(ix.length == this.hzTgHidden.length)   // H1: native indexOf over the alpha entries' objects (same first match)
@@ -17006,10 +17412,19 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             for each(var o:Object in this.hzTgHidden) { if(o.d == d && o.a != undefined) { if(d.alpha != 0) { d.alpha = 0; } return; } }
          }
-         var ra:Number = d.alpha < 0.05 ? 1 : d.alpha;
+         var ra:Number = (nameRow && d.alpha < 0.05) ? 1 : d.alpha;
          this.hzTgHidden.push({"d":d,"v":d.visible,"a":ra});
          if(ix.length == this.hzTgHidden.length - 1) { ix.push(d); }
          d.alpha = 0;
+      }
+
+      // Purpose: the vanilla name row is Header_mc. Its AnimIn can still be at alpha 0 on the first hide.
+      // A rarity plate, a button back, or a second text field is not this clip.
+      // Inputs: the clip. Outputs: true only for Header_mc. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-05.
+      private function hz38NameRow(d:DisplayObject) : Boolean
+      {
+         return d != null && d.name == "Header_mc";
       }
 
       // vanilla targeting ring: HUDRolloverWidget.Reticle_mc + the two leader-line Shapes RolloverReticle adds at index 0
@@ -17480,6 +17895,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             else if(ch && this.hzT19OnHoldPathA(ch,buttons) && ch is DisplayObjectContainer)
             {
                this.hzT19HidePromptTree(DisplayObjectContainer(ch),buttons);
+            }
+            else if(ch && this.hz38GameOwns(ch))
+            {
+               // The item card, the container list, and the value line. Alpha-hide the panel only.
+               // Its children keep the game's visible flag, so a person does not gain the stat grid.
+               this.hzT19HideA(ch, true);
             }
             else if(ch)
             {
@@ -19296,6 +19717,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             {
                this.hzT19Off();
                this.hzT19GiveRing();
+               this.hz38StockLive();
             }
             return;
          }
@@ -19330,7 +19752,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var m:int = show ? int(a.uMode) : -1;
          var rb:Boolean = aw != null && this.hzT19BtnSync(aw);   // perf round 2 Fix 5: the 4 button clips, once per tick
          this.hzT19Edge(aw,show,m,rb);
-         var base:Boolean = this.hzShowTarget && this.hzGroupVisible && !this.hzUserHidden && !this.hzArrange;
+         var base:Boolean = this.hzShowTarget && this.hzFootOk(this.hzHudQuick) && !this.hzArrange;
          // hostile = the crosshair target is in HudEnemyData.EnemiesA with fHealth and bOnScreen (same rule as v0.20),
          // except while the crosshair is HCT_COMMAND (giving an order is never a hostile tag)
          var foe:Boolean = this.hzTgHpV >= 0 && this.hzTgOnScr && this.hzCrossType != HZ_HCT_COMMAND;
@@ -19342,14 +19764,14 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             try { cl = aw.ContainerList_mc; } catch(e5:Error) { cl = null; }
          }
          var kind:String = "";
-         if(base && show && hdr != null && aw is DisplayObject)
+         if(base && show && this.hzTgPressLive && hdr != null && aw is DisplayObject)
          {
             if(m == 4) { kind = (cl != null && this.hzTgItems != null && this.hzTgItems.length > 0) ? "list" : "prompt"; }
             else if(m == 2) { kind = a.ItemData != null ? "cmp" : "item"; }
             else if(m == 1) { kind = "item"; }
             else if(m == 0) { kind = foe ? "foe" : "prompt"; }   // v0.39: a person gets the plain prompt card like any object
          }
-         else if(base && !show && foe && !this.hz26EnemyTakes()) { kind = "foe"; }   // v0.26: the top enemy bar replaces the plain foe tag
+         else if(this.hzShowTarget && this.hzFootOk(this.hzHudEnemy) && !this.hzArrange && !show && foe && !this.hz26EnemyTakes()) { kind = "foe"; }   // v0.26: the top enemy bar replaces the plain foe tag
          // v0.38: the vanilla rollover (holder + activation widget + ring + leader line) is hidden ONLY while Horizon's
          // card is on screen (drawn this frame without an error, or still fading out). v0.37 hid it whenever ShowTarget
          // was on, so any prompt Horizon did not draw (kind "", a draw error, an unexpected uMode) left the player with
@@ -19574,14 +19996,15 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
 
       // Purpose: Hover + Container off, on that setting edge only. Restore every snapshotted vanilla
-      // prompt property (alpha and visible) and hide Horizon's card. HideA of art that was still at
-      // alpha 0 (holder rollOn / Header AnimIn) restores 1 so the name, panel and TALK/TRADE row
-      // come back; unused key boxes keep their snapshotted visible=false. Does not hard-code
-      // holder/activation to 1. Then force-shows the live ObjectRing clips (circle + leader)
-      // because orig can point at Shape children that RolloverReticle already replaced.
-      // The per-frame hide walk does not run.
-      // Inputs: none. Outputs: vanilla prompt shown (leader line plus name and button row); Horizon card off.
-      // Dependencies: hzT19Off, hzTgRestore, hzTgSnap, hzT19GiveRing. Author: Moragar. Last modified: 2026-11-27.
+      // prompt property (alpha, visible, and scale) and hide Horizon's card. The name row (Header_mc)
+      // that was still at alpha 0 (Header AnimIn) restores shown. Every other clip restores the alpha
+      // and visible the game had, so a rarity plate, a second name string, a button plate, and an
+      // unused key box stay as vanilla left them. Does not hard-code holder/activation to 1.
+      // Then force-shows the live ObjectRing clips (circle + leader) because orig can point at Shape
+      // children that RolloverReticle already replaced. The per-frame hide walk does not run.
+      // Inputs: none. Outputs: vanilla prompt (name plus TALK/TRADE, and the item, container, or door
+      // panel the game was showing); Horizon card off.
+      // Dependencies: hzT19Off, hzTgRestore, hzT19GiveRing. Author: Moragar. Last modified: 2026-12-05.
       private function hz38GiveBackVanilla() : void
       {
          this.hzT19Off();
@@ -19589,6 +20012,54 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzT19HcValid = false;
          this.hzT19HcDue = true;
          this.hz38VanShown = true;
+      }
+
+      // Purpose: true for a vanilla sub-panel the game shows and hides per target. Horizon may alpha-hide it
+      // while the Horizon card is up, and must put back the game's own visible flag when that card turns off.
+      // Inputs: a clip already visited by the hide walk or the off-edge stock pass. Outputs: true for the
+      // item card, the container list, and the value/weight line. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-05.
+      private function hz38GameOwns(d:DisplayObject) : Boolean
+      {
+         if(d == null) { return false; }
+         var n:String = d.name;
+         return n == "RolloverItemCard_mc" || n == "ContainerList_mc" || n == "ItemValueWeight_mc";
+      }
+      // Purpose: remember the game's visible flag for a panel hz38GameOwns. Alpha is recorded only when it
+      // is still the game's (0.05 or more). A later 0 is the value this hide wrote, so it must not replace
+      // a shown alpha. Visible is always the game's, because the hide writes alpha only.
+      // Inputs: the panel, on a hide edge, before alpha is cleared. Outputs: one hzTgOrig entry, updated
+      // when the target type changes. Dependencies: none. Author: Moragar. Last modified: 2026-12-05.
+      private function hz38SnapGame(d:DisplayObject) : void
+      {
+         if(d == null) { return; }
+         if(this.hzTgOrigD == null) { this.hzTgOrigD = []; this.hzTgOrig = []; }
+         var liveA:Number = d.alpha;
+         var liveV:Boolean = d.visible;
+         var sx:Number = 1;
+         var sy:Number = 1;
+         try { sx = d.scaleX; sy = d.scaleY; } catch(errS:Error) { sx = 1; sy = 1; }
+         var ix:int = this.hzTgOrigD.indexOf(d);
+         if(ix >= 0)
+         {
+            var s:Object = this.hzTgOrig[ix];
+            s.v = liveV;
+            if(liveA >= 0.05) { s.a = liveA; s.sx = sx; s.sy = sy; }
+            return;
+         }
+         this.hzTgOrigD.push(d);
+         this.hzTgOrig.push({"d":d,"v":liveV,"a":liveA,"sx":sx,"sy":sy});
+      }
+      // Purpose: kept so an older call site still resolves. It does not walk or write.
+      // Forcing every faded activation child to alpha 1 showed the header's rarity plate (a white
+      // name bar), a second name string the plate was holding at alpha 0, a plate behind TALK/TRADE,
+      // and an empty outlined box. The snapshot already restores Header_mc and the live buttons.
+      // Inputs: none. Outputs: none. Dependencies: none. Author: Moragar. Last modified: 2026-12-05.
+      private function hz38StockLive() : void
+      {
+      }
+      private function hz38StockKids(box:DisplayObjectContainer, depth:int) : void
+      {
       }
 
       // round icon tile with a neutral activation glyph (the prompt card for people and objects)
@@ -19715,11 +20186,23 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // Compact name hover: one line of the existing prompt card. Icon, name, then the same key chip and verb.
       // Colors, fill, shadow, and accent come from the live STYLE settings (hzPanel / HZ_ACCENT). Full is the block below.
       // Verbs are measured in full and never shortened. The name keeps up to 220 px, plus 8 px when it fits that cap.
-      // The pill grows with the line up to 640 px. Past that, only the name gives up space. A verb row wider than
-      // that still draws whole, so the pill may pass 640. Name, key letter, and verb share one size and one cap-center.
-      // 0.43.3.2: a name that would be cut wraps at the same size (never smaller), up to three lines, and the pill grows
-      // by one line advance per extra line, only as many as the name needs; past three lines the third ends in "...".
-      // Runs only from hzT19Content, i.e. on a content-signature change (a new name, keys or style), never per frame.
+      // The pill grows with the line up to 640 px. Past that the name keeps at least HZ_T19_NAME_MIN, so a long verb
+      // (a modded unlock line, any language) cannot squeeze the name into a one-word column. The pill may pass 640.
+      // A name that would be cut wraps at the same size, at most two lines; the second line ends in "..." when it
+      // does not fit. A string the font never breaks (a long compound, or CJK on a build that does not break it)
+      // is still capped at those two lines and ends in "...", instead of clipping on one line. Horizon Stellar
+      // punctuation is applied on that same content edge, including a name that fits on one line.
+      // The text width is cached per shown name, the resolved font face (hzFontName / hzFontLive), and the language.
+      // The wrap (numLines / getLineMetrics) is cached for that name at that width. A later content edge with the
+      // same name, face, and language reapplies the cache and does not measure. The frame tick never calls this.
+      // Name width cache. hzT19NmKey is that identity. hzT19NmWrapKey adds the assigned width.
+      private var hzT19NmKey:String = "";
+      private var hzT19NmMeas:Number = 0;
+      private var hzT19NmWrapKey:String = "";
+      private var hzT19NmTxt:String = "";
+      private var hzT19NmWrap:Boolean = false;
+      private var hzT19NmAdv:Number = 0;
+      private var hzT19NmLines:int = 1;
       private function hzT19PromptPill(g:*, a:Object, aw:Object, o:Object, nmTf:TextField, hdrTxt:String, hasBtn:Boolean, bw:Number) : Object
       {
          var lineFs:Number = 14;
@@ -19742,11 +20225,20 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(stealName) { o.tone = "main"; o.tint = HZ_RED; }
          else { o.tone = "acc"; o.tint = null; }
          this.hzApplyFmt(o);
-         var shown:String = this.hzUC(hdrTxt);
-         nmTf.text = shown;
+         var shown:String = this.hzFontText(this.hzUC(hdrTxt));
          var nmCap:Number = 220;
          var nmSlack:Number = 8;
-         var measured:Number = shown.length > 0 ? this.hzTW(nmTf) : 0;
+         var measKey:String = shown + "\n" + this.hzFontName() + "\n" + this.hzFontLive + "\n" + this.hzL10nUsed + "\n" + this.hzLanguage + "\n" + String(this.hzFontFace) + "\n" + String(this.hzTextScale) + "\n" + String(this.hzHeaderStyle) + "\n" + lineFs;
+         var measured:Number = 0;
+         if(measKey == this.hzT19NmKey) { measured = this.hzT19NmMeas; }
+         else
+         {
+            nmTf.text = shown;
+            measured = shown.length > 0 ? this.hzTW(nmTf) : 0;
+            this.hzT19NmKey = measKey;
+            this.hzT19NmMeas = measured;
+            this.hzT19NmWrapKey = "";
+         }
          var nameWant:Number = 0;
          if(measured > 0) { nameWant = measured <= nmCap ? measured + nmSlack : nmCap + 4; }
          var nameX:Number = padL + rad * 2 + 12;
@@ -19761,8 +20253,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(W > pillMax)
          {
             var room:Number = pillMax - nameX - padR - gapUse - fitBw;
-            if(room < 36) { room = 36; }
+            if(room < HZ_T19_NAME_MIN) { room = HZ_T19_NAME_MIN; }
             if(nameRoom > room) { nameRoom = room; }
+            if(nameRoom > nameWant) { nameRoom = nameWant; }
             W = nameX + nameRoom + gapUse + fitBw + padR;
          }
          if(W < 196) { W = 196; }
@@ -19771,9 +20264,20 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          nmTf.visible = shown.length > 0;
          nmTf.x = nameX;
          nmTf.width = Math.round(nameRoom);
-         if(nmTf.visible && measured > nameRoom - 4)
+         var wrapKey:String = measKey + "\n" + String(Math.round(nameRoom));
+         if(wrapKey == this.hzT19NmWrapKey)
          {
-            // would be cut: wrap at the same size (hzApplyFmt sizes the field for o.lines)
+            nmTf.text = this.hzT19NmTxt;
+            nmTf.wordWrap = this.hzT19NmWrap;
+            nmTf.multiline = this.hzT19NmWrap;
+            o.lines = this.hzT19NmLines;
+            lineAdv = this.hzT19NmAdv;
+            this.hzApplyFmt(o);
+            if(lineAdv > 0) { H = H1 + lineAdv; }
+         }
+         else if(nmTf.visible && measured > nameRoom - 4)
+         {
+            // would be cut: wrap at the same size (hzApplyFmt sizes the field for o.lines). Once per name and width.
             o.lines = HZ_T19_NMLINES;
             nmTf.wordWrap = true;
             nmTf.multiline = true;
@@ -19783,15 +20287,28 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(nl >= 2)
             {
                lineAdv = this.hzT19LineAdv(nmTf,lineFs);
-               H = H1 + lineAdv * (nl - 1);
-               lineAdv = lineAdv * (nl - 1);   // from here: the whole extra height (the name block is centered on it)
+               lineAdv = lineAdv * (nl - 1);   // the whole extra height (the name block is centered on it)
+               H = H1 + lineAdv;
             }
-            else { o.lines = 1; nmTf.wordWrap = false; nmTf.multiline = false; this.hzApplyFmt(o); this.hzFitText(nmTf,shown,nameRoom); }
+            else { o.lines = 1; nmTf.wordWrap = false; nmTf.multiline = false; this.hzApplyFmt(o); this.hzFitText(nmTf,shown,nameRoom); nl = 1; }
+            this.hzT19NmWrapKey = wrapKey;
+            this.hzT19NmTxt = nmTf.text;
+            this.hzT19NmWrap = nmTf.wordWrap;
+            this.hzT19NmAdv = lineAdv;
+            this.hzT19NmLines = nl >= 2 ? nl : 1;
          }
          else
          {
+            nmTf.text = shown;
+            nmTf.wordWrap = false;
+            nmTf.multiline = false;
+            o.lines = 1;
             this.hzApplyFmt(o);
-            if(nmTf.visible) { this.hzFitText(nmTf,shown,nameRoom); }
+            this.hzT19NmWrapKey = wrapKey;
+            this.hzT19NmTxt = shown;
+            this.hzT19NmWrap = false;
+            this.hzT19NmAdv = 0;
+            this.hzT19NmLines = 1;
          }
          // 0.43.4: more than one keycap row (a long steal / lock line on its own row): the pill grows to fit them all
          if(pRowsH > cap) { H = Math.max(H,pRowsH + (H1 - cap)); }
@@ -19808,22 +20325,87 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return {"W":W,"H":H};
       }
 
-      // 0.43.3.2: the pill name in at most mx wrapped lines (the field already wraps at its width); a longer name keeps
-      // whole words on the first lines and ends the last one in "...". Content edge only (hzT19PromptPill).
-      private static const HZ_T19_NMLINES:int = 3;
+      // The pill name in at most mx wrapped lines (the field already wraps at its width); a longer name keeps
+      // whole words on the first lines and ends the last one in "...". A string that never raises numLines is
+      // split to the same cap and ellipsized (hzT19Unbroken). Content edge only, and only when the cached name
+      // and width do not already have a result (hzT19PromptPill). The one width read below is that cache miss.
+      private static const HZ_T19_NMLINES:int = 2;
+      private static const HZ_T19_NAME_MIN:int = 180;
       private function hzT19WrapN(tf:TextField, full:String, mx:int) : void
       {
          tf.text = full;
-         if(tf.numLines <= mx || full.length < 2) { return; }
-         var lo:int = 1;
-         var hi:int = full.length;
-         while(lo < hi)
+         if(full.length < 2) { return; }
+         if(tf.numLines > mx)
          {
-            var mid:int = (lo + hi + 1) >> 1;
-            tf.text = full.substr(0,mid) + "...";
-            if(tf.numLines <= mx) { lo = mid; } else { hi = mid - 1; }
+            var lo:int = 1;
+            var hi:int = full.length;
+            while(lo < hi)
+            {
+               var mid:int = (lo + hi + 1) >> 1;
+               tf.text = full.substr(0,mid) + "...";
+               if(tf.numLines <= mx) { lo = mid; } else { hi = mid - 1; }
+            }
+            tf.text = full.substr(0,lo).replace(/\s+$/,"") + "...";
+            return;
          }
-         tf.text = full.substr(0,lo).replace(/\s+$/,"") + "...";
+         if(tf.numLines > 1) { return; }
+         tf.wordWrap = false;
+         tf.multiline = false;
+         var wide:Boolean = this.hzTW(tf) > tf.width - 4;
+         tf.wordWrap = true;
+         tf.multiline = true;
+         if(wide) { this.hzT19Unbroken(tf,full,mx); }
+      }
+      // A name the font will not break (no spaces, or CJK that stays one line). Fits at most mx lines of the
+      // field width and ends the last line in "...". Called only from hzT19WrapN on a cache miss.
+      private function hzT19Unbroken(tf:TextField, full:String, mx:int) : void
+      {
+         var room:Number = tf.width - 4;
+         if(!(room > 8) || mx < 1) { this.hzFitText(tf,full,tf.width); return; }
+         var lines:Array = [];
+         var rest:String = full;
+         var i:int = 0;
+         tf.wordWrap = false;
+         tf.multiline = false;
+         while(i < mx && rest.length > 0)
+         {
+            tf.text = rest;
+            if(i == mx - 1 || this.hzTW(tf) <= room)
+            {
+               if(this.hzTW(tf) <= room) { lines.push(rest); rest = ""; }
+               else
+               {
+                  var lo:int = 1;
+                  var hi:int = rest.length;
+                  while(lo < hi)
+                  {
+                     var mid:int = (lo + hi + 1) >> 1;
+                     tf.text = rest.substr(0,mid) + "...";
+                     if(this.hzTW(tf) <= room) { lo = mid; } else { hi = mid - 1; }
+                  }
+                  lines.push(rest.substr(0,lo).replace(/\s+$/,"") + "...");
+                  rest = "";
+               }
+            }
+            else
+            {
+               var lo2:int = 1;
+               var hi2:int = rest.length - 1;
+               while(lo2 < hi2)
+               {
+                  var mid2:int = (lo2 + hi2 + 1) >> 1;
+                  tf.text = rest.substr(0,mid2);
+                  if(this.hzTW(tf) <= room) { lo2 = mid2; } else { hi2 = mid2 - 1; }
+               }
+               if(lo2 < 1) { lo2 = 1; }
+               lines.push(rest.substr(0,lo2));
+               rest = rest.substr(lo2);
+            }
+            i++;
+         }
+         tf.wordWrap = true;
+         tf.multiline = true;
+         tf.text = lines.join("\n");
       }
 
       // one line advance of a wrapped field (its own metrics; the size-based guess if Scaleform gives none)
@@ -20480,6 +21062,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             var d:Object = e.data;
             if(!d) { return; }
+            this.hzGotPly = true;
             this.hz26Log("PlayerData",d);
             if(d.sName != undefined && d.sName != null) { this.hz26Name = String(d.sName); }
             var lv:Number = Number(d.uLevel);
@@ -20631,6 +21214,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       private function hz26OnStealth(e:FromClientDataEvent) : *
       {
+         if(e.data) { this.hzGotSt = true; }
          try { this.hz26St = e.data; this.hz26Log("HUDStealthData",e.data); } catch(err:Error) { this.hz26St = null; }
          try { this.hzOnStealthCombat(e.data); } catch(errC:Error) { }   // arch-fixes Fix 3: the fast combat provider
       }
@@ -21944,7 +22528,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          if(!this.hz26Built) { return; }
          var now:Number = now0 >= 0 ? now0 : this.hz26Now();   // now0: the frame's clock from hzOnFrame
-         var base:Boolean = this.hzGroupVisible && !this.hzUserHidden;
+         var base:Boolean = this.hzFootOk(this.hzHudHit);   // hit marks follow HIT_AND_KILL, not the watch
          try { this.hz26VEdge(now); } catch(e0e:Error) { }   // round 3 SF-1: load / child-count edges restart the hz26V miss counts
          // stealth: vanilla rule (sneaking and the meter is on)
          var sd:Object = this.hz26St;
@@ -22000,10 +22584,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hz26Vis(base:Boolean, now0:Number = -1) : void
       {
          var now:Number = now0 >= 0 ? now0 : this.hz26Now();
-         if(this.HorizonChar_mc) { this.hzShow(this.HorizonChar_mc,base && !this.hz40Hide && this.hzShowChar && this.hz26CharOk && this.hz27CharRuleOk()); }
-         if(this.HorizonEnemy_mc) { this.hzShow(this.HorizonEnemy_mc,base && this.hzEnemyBarOn && this.hz26EnOn); }
-         if(this.HorizonStealth_mc) { this.hzShow(this.HorizonStealth_mc,base && this.hzStealthOn && this.hz26StOn); }
-         if(this.HorizonXp_mc) { this.hzShow(this.HorizonXp_mc,base && !this.hz40Hide && this.hzXpToastOn && now < this.hz26XpUntil); }
+         if(this.HorizonChar_mc) { this.hzShow(this.HorizonChar_mc,this.hzFootOk(this.hzHudCenter) && !this.hz40Hide && this.hzShowChar && this.hz26CharOk && this.hz27CharRuleOk()); }
+         if(this.HorizonEnemy_mc) { this.hzShow(this.HorizonEnemy_mc,this.hzFootOk(this.hzHudEnemy) && this.hzEnemyBarOn && this.hz26EnOn); }
+         if(this.HorizonStealth_mc) { this.hzShow(this.HorizonStealth_mc,this.hzFootOk(this.hzHudCenter) && this.hzStealthOn && this.hz26StOn); }
+         if(this.HorizonXp_mc) { this.hzShow(this.HorizonXp_mc,this.hzFootOk(this.hzHudCenter) && !this.hz40Hide && this.hzXpToastOn && now < this.hz26XpUntil); }
          this.hz26OwCheck();
       }
 
@@ -22184,6 +22768,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hz27Alerts:Array = [];
       // quest tracker: open steps of the selected quest, up to 3 sub-lines. Compass markers only supply distance.
       private static const HZ27_UT_QUEST_TEXT:uint = 11; // QuestMessage.HDT_QUEST_TEXT_UPDATED, including the summary body
+      // QuestMessage.as (Creation-Hub Interface, HUD/QuestUpdateStates/QuestMessage.as) is the enum imported by
+      // actionscript/imp/imp/scripts/HUDMessagesMenu.as. EnumHelper.GetEnum(0) returns 0, then each GetEnum() is the
+      // next integer: INVALID 0, QUEST_SET_ACTIVE 1, QUEST_SET_INACTIVE 2, QUEST_ADDED 3. CanShowMissionActiveWidget
+      // in that decompile shows the hold for QUEST_ADDED (and a miscellaneous OBJECTIVE_ADDED). HDT_QUEST_TEXT_UPDATED
+      // is 6 there. Prose updates measured on this HUD are 11, so that value stays 11.
+      private static const HZ27_UT_QUEST_ACTIVE:uint = 1; // QuestMessage.QUEST_SET_ACTIVE
+      private static const HZ27_UT_QUEST_ADDED:uint = 3; // QuestMessage.QUEST_ADDED, the mission-started toast
       private var hz27QMain:String = "";
       private var hz27QObjs:Array = [];
       private var hz27QBuf:Array = [];
@@ -22325,6 +22916,32 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var nm:String = q.strQuestName != null ? String(q.strQuestName) : "";
          var cur:String = this.hzQName != null ? this.hzQName : "";
          return cur.length > 0 && nm.toLowerCase() == cur.toLowerCase();
+      }
+
+      // Purpose: remember a mission the game just started, and a quest the game marks active.
+      // Vanilla's "Mission started" toast is QUEST_ADDED. When that quest is not already tracked, the
+      // same toast shows a hold button labeled "$SET MISSION ACTIVE". Holding it dispatches
+      // HUDNotification_SetMissionActive with questID and instanceID. That is the game's path.
+      // This function does not dispatch it and does not call Quest.SetActive.
+      // When nothing is tracked, each start replaces the card, so the last one in the list (or the last event) is the title.
+      // A tracked quest (QuestData.bActive, or this update's bActiveQuest / QUEST_SET_ACTIVE) is not replaced.
+      // Inputs: one QuestUpdatesA entry. Outputs: hzQStart, hzQTracked, and maybe the card title.
+      // Dependencies: hzSetQuestTitle. Author: Moragar. Last modified: 2026-12-05.
+      private function hz27QNoteStart(q:Object) : void
+      {
+         if(!q) { return; }
+         var nm:String = q.strQuestName != null ? String(q.strQuestName) : "";
+         var started:Boolean = q.uType != undefined && q.uType != null && uint(q.uType) == HZ27_UT_QUEST_ADDED;
+         var gameActive:Boolean = q.bActiveQuest === true || (q.uType != undefined && q.uType != null && uint(q.uType) == HZ27_UT_QUEST_ACTIVE);
+         if(started && nm.length > 0) { this.hzQStart = nm; }
+         if(gameActive)
+         {
+            this.hzQTracked = true;
+            if(nm.length > 0) { this.hzSetQuestTitle(nm); }
+            return;
+         }
+         if(!started || nm.length == 0 || this.hzQTracked) { return; }
+         this.hzSetQuestTitle(nm);
       }
 
       // Quest-text and summary updates are prose, not steps. HDT_QUEST_TEXT_UPDATED is 11. A summary entry is bSummary.
@@ -27324,7 +27941,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hz41VitTick() : void
       {
          if(!this.hz41OpSub) { this.hz41OpSub = true; try { BSUIDataManager.Subscribe("HUDOpacityData",this.hz41OnOp); } catch(e0:Error) { } }
-         var on:Boolean = this.hz40Hide && this.hzGroupVisible && !this.hzUserHidden && !this.hzArrange && !this.hzSetIsOpen;   // r2: + the HUD's own visibility
+         var on:Boolean = this.hz40Hide && this.hzFootOk(this.hzHudRight) && !this.hzArrange && !this.hzSetIsOpen;   // scanner strip follows the vitals bit (right meters)
          var st:Array = on ? this.hz41VitSt(true) : [];
          if(st.length == 0) { if(this.hz41V != null && this.hz41V.visible) { this.hz41V.visible = false; } return; }
          if(this.hz41V == null) { this.hz41V = new Sprite(); this.hz41V.name = "hz41Vitals"; this.hz41V.mouseEnabled = false; this.hz41V.mouseChildren = false; }
@@ -29503,7 +30120,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hz43O2L = this.hzT(this.hz43Face,"O2",-HZ43_R + 8,-8,40,13,"sb","main",1);
          this.hz43CO2L = this.hzT(this.hz43Face,"CO2",HZ43_R - 52,-8,48,13,"sb","main",1,"right");
          this.hz43LocT = this.hzT(this.hz43Face,"12:00",-90,-6,180,16,"sb","main",0,"center");
-         this.hz43LocL = this.hzT(this.hz43Face,this.hzL("hud.hud_label.local_game","LOCAL/GAME"),-90,22,180,13,"sb","dim",0.6,"center");
+         this.hz43LocL = this.hzT(this.hz43Face,this.hzL("hud.hud_label.local_game","LOCAL"),-90,22,180,13,"sb","dim",0.6,"center");
          this.hz43RealT = this.hzT(this.hz43Face,"12:00",-80,40,160,13,"rg","mut",0,"center");
          this.hz43RealL = this.hzT(this.hz43Face,this.hzL("hud.hud_label.pc_real","PC/REAL"),-70,60,140,13,"sb","dim",0.6,"center");
          this.hz43BodyT = this.hzT(this.hz43Face,"--",-100,84,200,14,"sb","main",1.2,"center");
@@ -29588,7 +30205,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             tg.lineTo(-84,ay + 6);
             tg.endFill();
          }
-         this.hz43SetTx(this.hz43LocL,this.hzL("hud.hud_label.local_game","LOCAL/GAME"));
+         this.hz43SetTx(this.hz43LocL,this.hzL("hud.hud_label.local_game","LOCAL"));
          this.hz43SetTx(this.hz43RealL,this.hzL("hud.hud_label.pc_real","PC/REAL"));
          this.hz43SetTx(this.hz43O2L,"O2");
          this.hz43SetTx(this.hz43CO2L,"CO2");
