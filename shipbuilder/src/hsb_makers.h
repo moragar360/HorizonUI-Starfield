@@ -719,4 +719,146 @@ inline bool AcceptCategoryText(std::string_view text, std::string& out)
 	return true;
 }
 
+// Purpose: keep a longer learned tab list when a later walk only saw a nested
+//    group. Ship Builder Categories returns to Weapons after the weapon group,
+//    and that short list must not replace the full ring.
+// Inputs: the text already stored, and the text just walked. Both are
+//    canonical. Outputs: the stored tabs when every new tab is already in
+//    them and there are fewer new tabs; otherwise the new text. Custom lines
+//    stay as stored when the new text has none, and otherwise come from the
+//    new text, so a renamed category is kept.
+// Dependencies: none. Does not open a file.
+// Author: Moragar. Last modified: 2026-12-06.
+inline std::string PreferCategoryCache(std::string_view current, std::string_view incoming)
+{
+	auto countTabs = [](std::string_view text) {
+		int n = 0;
+		std::size_t at = 0;
+		while (at + 1 < text.size()) {
+			if ((at == 0 || text[at - 1] == '\n') && text[at] == 'T' && text[at + 1] == '\t') ++n;
+			++at;
+		}
+		return n;
+	};
+	auto hasTab = [](std::string_view text, std::string_view name) {
+		const std::string line = std::string("T\t") + std::string(name);
+		std::size_t at = 0;
+		while (at < text.size()) {
+			const auto end = text.find('\n', at);
+			const auto row = text.substr(at, end == std::string_view::npos ? text.size() - at : end - at);
+			if (row == line) return true;
+			if (end == std::string_view::npos) break;
+			at = end + 1;
+		}
+		return false;
+	};
+	const int curN = countTabs(current);
+	const int newN = countTabs(incoming);
+	if (curN == 0 || newN >= curN) return std::string(incoming);
+	std::size_t at = 0;
+	while (at < incoming.size()) {
+		const auto end = incoming.find('\n', at);
+		const auto row = incoming.substr(at, end == std::string_view::npos ? incoming.size() - at : end - at);
+		if (row.size() >= 2 && row[0] == 'T' && row[1] == '\t' && !hasTab(current, row.substr(2)))
+			return std::string(incoming);
+		if (end == std::string_view::npos) break;
+		at = end + 1;
+	}
+	std::string out(current);
+	while (!out.empty() && out.back() == '\n') out.pop_back();
+	// A nested walk that only repeated tabs must not drop a custom category.
+	// A walk that names customs replaces the stored ones.
+	bool incomingCustom = false;
+	at = 0;
+	while (at < incoming.size()) {
+		const auto end = incoming.find('\n', at);
+		const auto row = incoming.substr(at, end == std::string_view::npos ? incoming.size() - at : end - at);
+		if (row.size() >= 2 && row[0] == 'C') incomingCustom = true;
+		if (end == std::string_view::npos) break;
+		at = end + 1;
+	}
+	if (!incomingCustom) return out;
+	std::string tabs;
+	at = 0;
+	while (at < out.size()) {
+		const auto end = out.find('\n', at);
+		const auto row = out.substr(at, end == std::string::npos ? out.size() - at : end - at);
+		if (row.size() < 2 || row[0] != 'C') {
+			if (!tabs.empty()) tabs.push_back('\n');
+			tabs += row;
+		}
+		if (end == std::string::npos) break;
+		at = end + 1;
+	}
+	at = 0;
+	while (at < incoming.size()) {
+		const auto end = incoming.find('\n', at);
+		const auto row = incoming.substr(at, end == std::string_view::npos ? incoming.size() - at : end - at);
+		if (row.size() >= 2 && row[0] == 'C') {
+			if (!tabs.empty()) tabs.push_back('\n');
+			tabs.append(row);
+		}
+		if (end == std::string_view::npos) break;
+		at = end + 1;
+	}
+	return tabs;
+}
+
+// Purpose: whether two category labels are the same tab.
+// Inputs: menu text such as "Habs", "Habs [Deimos]", "Habs (Misc)", or "Hab".
+// Outputs: true when the base name agrees, including a trailing plural s.
+//    "Habs" does not agree with "Weapons". An empty name agrees with nothing.
+//    "Gear" agrees with "Landing Gear".
+// Dependencies: none.
+// Author: Moragar. Last modified: 2026-12-06.
+inline bool SameCategory(std::string_view left, std::string_view right)
+{
+	auto base = [](std::string_view name) {
+		const auto paren = name.find(" (");
+		const auto bracket = name.find(" [");
+		auto cut = name.size();
+		if (paren != std::string_view::npos && paren > 0 && paren < cut) cut = paren;
+		if (bracket != std::string_view::npos && bracket > 0 && bracket < cut) cut = bracket;
+		return name.substr(0, cut);
+	};
+	auto tokens = [](std::string_view text) {
+		std::vector<std::string> out;
+		std::string word;
+		for (std::size_t i = 0; i <= text.size(); ++i) {
+			const unsigned char ch = i < text.size() ? static_cast<unsigned char>(text[i]) : ' ';
+			const bool letter = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9');
+			if (letter) {
+				word.push_back(ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : static_cast<char>(ch));
+			} else if (!word.empty()) {
+				if (word.size() > 3 && word.back() == 's') word.pop_back();
+				out.push_back(word);
+				word.clear();
+			}
+		}
+		return out;
+	};
+	const auto a = base(left);
+	const auto b = base(right);
+	if (a.empty() || b.empty()) return false;
+	const auto x = tokens(a);
+	const auto y = tokens(b);
+	if (!x.empty() && x.size() == y.size()) {
+		bool same = true;
+		for (std::size_t i = 0; i < x.size(); ++i) {
+			if (x[i] != y[i]) same = false;
+		}
+		if (same) return true;
+	}
+	auto lower = [](std::string_view text) {
+		std::string out;
+		for (unsigned char ch : text) {
+			out.push_back(ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : static_cast<char>(ch));
+		}
+		return out;
+	};
+	const auto ls = lower(a);
+	const auto rs = lower(b);
+	return (ls == "gear" && rs == "landing gear") || (ls == "landing gear" && rs == "gear");
+}
+
 }  // namespace hsb

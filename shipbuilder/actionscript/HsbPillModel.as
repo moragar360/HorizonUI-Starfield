@@ -211,7 +211,23 @@ package
          var values:Array = param1.values as Array;
          var have:* = null;
          if(field == "maker") { have = param2.maker; }
-         else if(field == "category") { have = param2.category != null && String(param2.category).length > 0 ? param2.category : null; }
+         else if(field == "category")
+         {
+            // The stored category and the game tab are both labels. "Habs" matches
+            // "Habs [Deimos]" and "Hab". An empty label does not pass, so a Habs
+            // rule does not keep every weapon row.
+            if(values == null || values.length == 0) { return "pass"; }
+            var catText:String = param2.category != null ? String(param2.category) : "";
+            var tabText:String = param2.tab != null ? String(param2.tab) : "";
+            var c:int = 0;
+            while(c < values.length)
+            {
+               var wantCat:String = String(values[c]);
+               if(HsbBrowser.sameCategory(catText, wantCat) || HsbBrowser.sameCategory(tabText, wantCat)) { return "pass"; }
+               c++;
+            }
+            return "fail";
+         }
          else if(field == "size")
          {
             if(param3.sizes != true) { return "skip"; }

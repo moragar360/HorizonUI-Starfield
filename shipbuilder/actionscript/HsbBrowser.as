@@ -330,7 +330,10 @@ package
             i++;
          }
          this.rows = built;
-         this.askMakers();
+         // A scan or a jump is still moving. Reading every form on each tab is the
+         // rescan a click showed. The landed tab is read once, after the move stops.
+         var holdMakers:Boolean = this.discover != null || this.jumpTab.length > 0;
+         if(!holdMakers) { this.askMakers(); }
          this.tabMaker = makerFromCategory(this.tabName);
          this.assignMakers();
          if(!this.upgrade)
@@ -385,6 +388,13 @@ package
          }
          this.stepDiscovery();
          this.stepPending();
+         if(holdMakers && this.discover == null && this.jumpTab.length == 0)
+         {
+            this.askMakers();
+            this.assignMakers();
+            this.rebuild();
+            this.invalidate();
+         }
          this.inParts = false;
       }
 
@@ -510,6 +520,22 @@ package
          return s.substring(0,cut);
       }
 
+      // Purpose: one category label matches another, including a maker bracket,
+      //    a parenthetical, and a plural. "Habs" matches "Habs [Deimos]",
+      //    "Habs (Misc)" and "Hab". It does not match "Weapons".
+      // Inputs: two labels. Outputs: false when either base name is empty.
+      // Dependencies: baseCategory, namesAgree. Author: Moragar. Last modified: 2026-12-06.
+      internal static function sameCategory(param1:String, param2:String):Boolean
+      {
+         var a:String = HsbBrowser.baseCategory(param1);
+         var b:String = HsbBrowser.baseCategory(param2);
+         if(a.length == 0 || b.length == 0) { return false; }
+         if(HsbBrowser.namesAgree(a,b)) { return true; }
+         var x:String = a.toLowerCase();
+         var y:String = b.toLowerCase();
+         return (x == "gear" && y == "landing gear") || (x == "landing gear" && y == "gear");
+      }
+
       // First words that name the kind of part, never its maker ("Cargo Hold", "Landing Gear").
       private static const NOT_MAKERS:Array = ["bay","bays","cargo","cockpit","cockpits","docker","dockers","engine","engines","equipment","fuel","gear","grav","hab","habs","landing","reactor","reactors","shield","shields","structural","structure","tank","weapon","weapons","class","small","medium","large","all","the","a"];
 
@@ -602,6 +628,7 @@ package
             if(sub.length == 0 && String(r.partType) == "Weapon") { sub = this.subtypeFromTab(); }
             r.subtype = sub;
             r.category = this.catFromIndex(String(r.id));
+            r.tab = this.tabName;
             var brand:String = makerPrefix(clean);
             r.prefix = brand.length > 0 && maker.indexOf(brand) == 0 ? brand : "";
             r.size = sizeOf(clean);
@@ -1394,9 +1421,8 @@ package
          this.hsb.send("ShipEditor_ChangeModuleCategory",{"iCategoryOffset":param1});
       }
 
-      // Jumps to a category one step at a time, the way the vanilla LB and RB move (offset -1 or
-      // +1; the game's handling of larger offsets is not known). stepPending sends the next
-      // step as each new category arrives, the short way round the ring.
+      // One signed offset. The game applies it to the category index. Stepping one
+      // tab per PartEntries made a click walk the ring and read every maker list.
       private function goCategory(param1:int):void
       {
          if(param1 == this.catIndex) { return; }
@@ -1406,10 +1432,11 @@ package
             var fwd:int = ((param1 - this.catIndex) % this.catTotal + this.catTotal) % this.catTotal;
             offset = fwd <= this.catTotal / 2 ? fwd : fwd - this.catTotal;
          }
+         if(offset == 0) { return; }
          this.pending = param1;
          this.pendingFrom = this.catIndex;
-         this.pendingTries = 0;
-         this.changeCategory(offset > 0 ? 1 : -1);
+         this.pendingTries = 1;
+         this.changeCategory(offset);
       }
 
       private var pendingTries:int = 0;
@@ -1419,9 +1446,8 @@ package
          if(this.jumpTab.length > 0)
          {
             if(this.discover != null) { return; }
-            // A tile click has no part name. Stop when the open tab is the one that was
-            // chosen, before another step. The same check lands the wrapped neighbor:
-            // the previous tab of the first tile, and the next tab of the last.
+            // One offset was already sent. Land when the open tab agrees, including
+            // "Habs" with "Habs [Deimos]". Do not walk the rest of the ring.
             if(this.tabsMatch(this.tabName, this.jumpTab))
             {
                this.jumpTab = "";
@@ -1430,37 +1456,15 @@ package
                this.jumpTries = 0;
                return;
             }
-            if(this.tabName == this.jumpSeen) { return; }
-            if(this.jumpTries > 64 || (this.jumpTries > 0 && this.tabName == this.jumpFrom))
-            {
-               this.jumpTab = "";
-               this.jumpName = "";
-               this.jumpSeen = "";
-               this.jumpTries = 0;
-               return;
-            }
-            this.jumpSeen = this.tabName;
-            this.jumpTries++;
-            this.changeCategory(this.jumpDir);
+            this.jumpTab = "";
+            this.jumpName = "";
+            this.jumpSeen = "";
+            this.jumpTries = 0;
             return;
          }
          if(this.pending < 0 || this.discover != null) { return; }
-         // A category the menu never lands on stops after one lap. The cap is the
-         // list size, so a long list can still be opened when the index matches.
-         if(this.catIndex == this.pending || this.pendingTries > CAT_CAP || (this.pendingTries > 0 && this.catIndex == this.pendingFrom))
-         {
-            this.pending = -1;
-            this.pendingFrom = -1;
-            return;
-         }
-         this.pendingTries++;
-         var dir:int = this.pending > this.catIndex ? 1 : -1;
-         if(this.catTotal > 0)
-         {
-            var fwd:int = ((this.pending - this.catIndex) % this.catTotal + this.catTotal) % this.catTotal;
-            dir = fwd <= this.catTotal / 2 ? 1 : -1;
-         }
-         this.changeCategory(dir);
+         this.pending = -1;
+         this.pendingFrom = -1;
       }
 
       // "Bays" agrees with "Bay", and "Grav Drives" with "Grav Drive", because each word
@@ -1507,10 +1511,7 @@ package
       // says Landing Gear. A manufacturer bracket does not match the base.
       private function tabsMatch(param1:String, param2:String):Boolean
       {
-         if(namesAgree(param1, param2)) { return true; }
-         var x:String = param1 == null ? "" : param1.toLowerCase();
-         var y:String = param2 == null ? "" : param2.toLowerCase();
-         return (x == "gear" && y == "landing gear") || (x == "landing gear" && y == "gear");
+         return HsbBrowser.sameCategory(param1, param2);
       }
 
       private function menuTab(param1:*):String
@@ -1691,9 +1692,12 @@ package
          // This visit owns the list. A later cache read must not replace a walk
          // that is already going or that just finished.
          this.catsAsked = true;
-         this.discover = {"startName":this.tabName,"steps":0,"seen":"","left":false};
+         this.discover = {"startName":this.tabName,"steps":0,"seen":"","left":false,"armed":false};
          this.hsb.note("CATEGORIES read start");
-         this.changeCategory(1);
+         // The first step waits for the banner paint, so "Scanning parts..." is on
+         // screen before the walk. A walk that finishes inside one callback never
+         // had a paint of its own, which is why the first open showed nothing.
+         this.invalidate();
       }
 
       // Purpose: the words shown while categories are stepping, and after a scan.
@@ -1722,17 +1726,42 @@ package
       //    bounce through every tab. Inputs: width, pad, top. Outputs: one status
       //    line. Dependencies: scanLine. Not per frame; paint runs on a change.
       // Author: Moragar. Last modified: 2026-12-06.
-      private function paintScan(param1:Number, param2:Number, param3:Number):void
+      // Purpose: the scan sentence in a small banner above the parts selector.
+      // Inputs: the selector width. Outputs: nothing inside the list or the
+      //    module card. Shown on the open that walks, including the finished
+      //    sentence, and not on an open that used the cache.
+      // Dependencies: scanLine. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function paintScanBanner(param1:Number):void
       {
+         if(this.discover == null && !this.scanDone) { return; }
          var k:HsbKit = this.kit;
-         var msg:TextField = k.text(14,HsbKit.TEXT,true);
-         k.put(msg,this.scanLine());
-         k.fit(msg,param1 - param2 * 2);
-         this.add(msg,param2,param3 + 16);
-         var sub:TextField = k.text(13,HsbKit.MUTED);
-         k.put(sub,"The parts list returns when the scan finishes.");
-         k.fit(sub,param1 - param2 * 2);
-         this.add(sub,param2,param3 + 16 + msg.height + 4);
+         var t:TextField = k.text(13,HsbKit.TEXT,true);
+         t.multiline = true;
+         t.wordWrap = true;
+         var w:Number = param1 < 420 ? param1 : 420;
+         t.width = w - 24;
+         k.put(t,this.scanLine());
+         t.height = t.textHeight + 6;
+         var h:Number = t.height + 16;
+         var y:Number = -h - 8;
+         k.card(this.graphics,0,y,w,h,8);
+         this.add(t,12,y + 8);
+         if(this.discover != null && this.discover.armed != true)
+         {
+            this.discover.armed = true;
+            this.changeCategory(1);
+         }
+      }
+
+      // Purpose: drop the finished-scan sentence when the parts selector hides.
+      // Inputs: none. Outputs: a later open that uses the cache draws no banner.
+      //    A walk still in progress is left alone. Dependencies: scanDone.
+      // Author: Moragar. Last modified: 2026-12-06.
+      internal function dismissScan():void
+      {
+         if(this.discover != null) { return; }
+         this.scanDone = false;
       }
 
       // Purpose: a category name safe to store. Inputs: raw text. Outputs: at most
@@ -1754,9 +1783,11 @@ package
       }
 
       // Purpose: load the learned tabs once, so a later open does not walk again.
-      // Inputs: the plugin reply from "cats". Outputs: a walked ring when the
-      //    cached neighbor of this tab still matches the game. An empty reply
-      //    means the file is not in memory yet, and the next part list asks again.
+      // Inputs: the plugin reply from "cats". Outputs: a walked ring when this
+      //    tab is in that list. The live neighbor is not required to match: a
+      //    settled Weapons tab says Ballistic while the stored ring says Antares.
+      //    An empty reply means the file is not in memory yet, and the next part
+      //    list asks again.
       // Dependencies: callDll. One call per visit, not per frame, and no file here.
       // Author: Moragar. Last modified: 2026-12-06.
       private function seedCategories():void
@@ -1793,9 +1824,6 @@ package
             i++;
          }
          if(at < 0) { return; }
-         var liveNext:String = this.data != null ? this.cleanText(this.data.sNextCategoryName) : "";
-         var nextName:String = String(tabs[(at + 1) % tabs.length]);
-         if(liveNext.length > 0 && !this.tabsMatch(liveNext, nextName)) { return; }
          var ring:Object = {"walked":true,"nexts":{},"prevs":{}};
          i = 0;
          while(i < tabs.length)
@@ -1855,9 +1883,24 @@ package
          // PartEntries can arrive again before the category event lands. That echo is
          // still the start tab. Count a step only after the name has changed, and stop
          // when the name comes back. Stopping on the first echo would record a one-tab ring.
+         var liveNext:String = this.data != null ? this.cleanText(this.data.sNextCategoryName) : "";
          if(this.tabName == start)
          {
-            if(this.discover.left != true) { return; }
+            if(this.discover.left != true)
+            {
+               this.discover.firstNext = liveNext;
+               return;
+            }
+            // Weapons' own next is Ballistic, then the group returns to Weapons.
+            // The parent ring's next is a different name. Only the same next
+            // closes the walk. A different next is the parent ring, so keep going.
+            var firstNext:String = String(this.discover.firstNext);
+            if(firstNext.length > 0 && liveNext.length > 0 && !this.tabsMatch(liveNext, firstNext))
+            {
+               this.discover.seen = "";
+            }
+            else
+            {
             if(this.liveRing != null) { this.liveRing.walked = true; }
             this.hsb.note("CATEGORIES read total=" + this.menuNames.length + " ring=" + int(this.discover.steps));
             this.discover = null;
@@ -1865,6 +1908,7 @@ package
             this.saveCategories();
             this.invalidate();
             return;
+            }
          }
          // A second list for the tab we just stepped to is not another category.
          if(this.tabName == String(this.discover.seen)) { return; }
@@ -1903,6 +1947,9 @@ package
             node.liveNext = nextName;
             node.livePrev = prevName;
          }
+         // A finished walk owns the ring. A later neighbor, such as the weapon
+         // group that follows Weapons, must not start another walk.
+         if(this.liveRing != null && this.liveRing.walked == true) { return; }
          if(nextName.length == 0 && prevName.length == 0)
          {
             this.catTotal = this.menuNames.length;
@@ -2137,7 +2184,7 @@ package
             return;
          }
          this.rebuild();
-         this.changeCategory(1);
+         this.changeCategory(this.categoryOffset(param1));
       }
 
       private function partHere(param1:String):Boolean
@@ -2386,10 +2433,7 @@ package
                this.pickName(String(param2));
                break;
             case "newcat":
-               this.naming = "new";
-               this.nameText = "";
-               this.hsb.beginText(this);
-               this.invalidate();
+               this.promptCategory();
                break;
             case "renamecat":
                if(!this.isCustom(this.horizonCat)) { break; }
@@ -2492,12 +2536,66 @@ package
             return;
          }
          this.jumpTab = param1;
-         var node:Object = this.menuByName[this.tabName];
-         var prevName:String = node != null && node.livePrev != null ? String(node.livePrev) : "";
-         if(prevName.length > 0 && this.tabsMatch(prevName, param1)) { this.jumpDir = -1; }
+         var offset:int = this.categoryOffset(param1);
          this.jumpSeen = this.tabName;
-         this.changeCategory(this.jumpDir);
+         this.changeCategory(offset);
          this.afterFilter();
+      }
+
+      // Purpose: how far the cached ring is from the open tab to the clicked name.
+      // Inputs: the tile name. Outputs: one signed offset. The neighbor the game
+      //    is showing wins when it is the target, so a nested group still moves
+      //    one step. The cached order is used otherwise, as a single offset.
+      // Dependencies: liveRing, sameCategory. Does not send an event.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function categoryOffset(param1:String):int
+      {
+         var liveNext:String = this.data != null ? this.cleanText(this.data.sNextCategoryName) : "";
+         var livePrev:String = this.data != null ? this.cleanText(this.data.sPrevCategoryName) : "";
+         if(liveNext.length > 0 && this.tabsMatch(liveNext, param1)) { return 1; }
+         if(livePrev.length > 0 && this.tabsMatch(livePrev, param1)) { return -1; }
+         var order:Array = this.ringOrder(this.liveRing);
+         var from:int = this.ringAt(order, this.tabName);
+         var to:int = this.ringAt(order, param1);
+         if(from < 0 || to < 0 || order.length == 0) { return 1; }
+         var n:int = order.length;
+         var fwd:int = (to - from + n) % n;
+         if(fwd == 0) { return 1; }
+         return fwd <= n / 2 ? fwd : fwd - n;
+      }
+
+      private function ringOrder(param1:Object):Array
+      {
+         var out:Array = [];
+         if(param1 == null) { return out; }
+         var start:String = param1.nexts[this.tabName] != null ? this.tabName : "";
+         if(start.length == 0)
+         {
+            var key:String;
+            for(key in param1.nexts) { start = key; break; }
+         }
+         var name:String = start;
+         var guard:int = 0;
+         while(name.length > 0 && guard < 64)
+         {
+            out.push(name);
+            var nxt:* = param1.nexts[name];
+            name = nxt != null ? String(nxt) : "";
+            guard++;
+            if(name == start) { break; }
+         }
+         return out;
+      }
+
+      private function ringAt(param1:Array, param2:String):int
+      {
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            if(this.tabsMatch(String(param1[i]), param2)) { return i; }
+            i++;
+         }
+         return -1;
       }
 
       private function pick(param1:int):void
@@ -2991,7 +3089,7 @@ package
             var wl:int = 0;
             while(wl < warnLines.length) { y = this.paintNoteLine(w,pad,y,String(warnLines[wl]),HsbKit.ORANGE); wl++; }
          }
-         if(!this.grid) { y = this.paintScanNote(w,pad,y); }
+         this.paintScanBanner(w);
          this.pitch = this.hsb.density == "detailed" || this.grid || this.readOnly ? k.u(50) : k.u(37);
          var footH:Number = k.u(30);
          this.listTop = y;
@@ -3134,24 +3232,6 @@ package
          return this.kit.button(this,param1,param2,param3,param5 ? "accent" : "outline",param4,param6);
       }
 
-      // Purpose: the line shown after this visit's category scan.
-      // Inputs: width, pad, top. Outputs: the next y. The sentence wraps, so a
-      //    narrow card does not cut off "every category". Not drawn on a later
-      //    open that already has the cache, and not while a jump is covered.
-      // Dependencies: scanLine. Author: Moragar. Last modified: 2026-12-06.
-      private function paintScanNote(param1:Number, param2:Number, param3:Number):Number
-      {
-         if(!this.scanDone || this.stepping()) { return param3; }
-         var t:TextField = this.kit.text(13,HsbKit.TEXT);
-         t.multiline = true;
-         t.wordWrap = true;
-         t.width = param1 - param2 * 2;
-         this.kit.put(t,this.scanLine());
-         t.height = t.textHeight + 6;
-         this.add(t,param2,param3);
-         return param3 + t.height + 6;
-      }
-
       private function paintNoteLine(param1:Number, param2:Number, param3:Number, param4:String, param5:uint):Number
       {
          var t:TextField = this.kit.text(13,param5);
@@ -3246,16 +3326,6 @@ package
          var capInk:uint = live ? HsbKit.LABEL : HsbKit.DIM;
          if(!this.upgrade && !param4)
          {
-            if(this.stepping())
-            {
-               var scan:TextField = k.text(14,HsbKit.TEXT,true);
-               k.put(scan,this.scanLine());
-               k.fit(scan,param1 - param2 * 2);
-               this.add(scan,param2,y);
-               y += scan.height + 8;
-            }
-            else
-            {
             var lb:String = this.hsb.keyName("PrevCategory");
             var rb:String = this.hsb.keyName("NextCategory");
             // Carousel: previous, current and next category; a press on a side tile steps there.
@@ -3291,7 +3361,6 @@ package
             this.add(cl,clx,y + (navH - cl.height) / 2);
             this.paintDots(param2 + 14 + qT.width + 12,clx - 12,y + navH / 2);
             y += navH + NAV_GAP;
-            }
          }
          var stepLb:String = this.hsb.keyName("PrevCategory");
          var stepRb:String = this.hsb.keyName("NextCategory");
@@ -3320,7 +3389,7 @@ package
          var allW:Number = 0;
          if(!this.upgrade && live) { allW = k.button(this,param2,y + (k.u(32) - k.u(28)) / 2,"All categories","accentOutline","grid",null,k.u(28)); }
          var title:TextField = k.text(20,this.findAll ? HsbKit.TEXT : k.accent,true,3);
-         k.put(title,this.stepping() ? this.scanLine() : this.tabName.toUpperCase());
+         k.put(title,this.tabName.toUpperCase());
          k.fit(title,k.u(120));
          var titleX:Number = param2 + (allW > 0 ? allW + 8 : 2);
          this.add(title,titleX,y + (k.u(32) - title.height) / 2);
@@ -3722,7 +3791,7 @@ package
 
       private function paintList(param1:Number, param2:Number, param3:Number):void
       {
-         if(this.stepping()) { this.paintScan(param1,param2,param3); return; }
+         if(this.discover != null) { return; }
          var k:HsbKit = this.kit;
          var g:Graphics = this.gfx;
          var cols:Array = this.columns();
@@ -4052,6 +4121,19 @@ package
          return out;
       }
 
+      // Purpose: ask for a custom category in a centered dialog.
+      // Inputs: none. Outputs: the dialog. Enter stores the name. Esc closes it.
+      // Dependencies: HsbDialog.askName, addCustom. The name is not typed into the grid header.
+      // Author: Moragar. Last modified: 2026-12-06.
+      internal function promptCategory():void
+      {
+         var self:HsbBrowser = this;
+         HsbDialog.askName(this.kit,this.hsb,"New category",function(param1:String):void
+         {
+            self.addCustom(param1);
+         });
+      }
+
       // Purpose: add a custom category to the user file.
       // Inputs: the name the player typed. Outputs: true when it was stored.
       //    The shipped maker list is not written. Dependencies: saveCategories.
@@ -4182,7 +4264,7 @@ package
          k.button(this,param1 - param2 - allW,y + (headH - k.u(28)) / 2,"Close","accentOutline","grid",null,k.u(28));
          var tiles:Array = this.gridTiles();
          var count:TextField = this.gridCount;
-         k.put(count,this.naming.length > 0 ? (this.naming == "rename" ? "Rename: " : "Name: ") + this.nameText : (this.discover != null ? this.scanLine() : (this.catTotal > 0 ? this.catTotal : tiles.length) + " categories"));
+         k.put(count,this.naming.length > 0 ? (this.naming == "rename" ? "Rename: " : "Name: ") + this.nameText : (this.catTotal > 0 ? this.catTotal : tiles.length) + " categories");
          k.fit(count);
          count.x = param1 - param2 - allW - 10 - count.width;
          count.y = y + (headH - count.height) / 2;
@@ -4190,7 +4272,6 @@ package
          var newX:Number = param2 + title.width + 8;
          if(newX + newW < count.x - 6) { k.button(this,newX,y + (headH - k.u(28)) / 2,"New category","outline","newcat",null,k.u(28)); }
          y += headH + 10;
-         y = this.paintScanNote(param1,param2,y);
          var tileH:Number = k.u(GRID_TILE_H);
          var tileW:Number = (param1 - param2 * 2 - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS;
          var pitch:Number = tileH + GRID_GAP;

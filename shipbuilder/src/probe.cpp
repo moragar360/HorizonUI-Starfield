@@ -2608,7 +2608,9 @@ std::string QueueCats(const std::string& body)
 	{
 		std::lock_guard lock(g_makerFileMu);
 		if (g_catPath.empty()) return "fail";
-		g_catText = std::move(clean);
+		// A nested weapon-group walk is shorter than the ring already stored.
+		// Keep that ring. The write still waits for the job tick.
+		g_catText = hsb::PreferCategoryCache(g_catText, clean);
 	}
 	g_catGen.fetch_add(1);
 	g_catDue.store(GetTickCount64() + 400);

@@ -1967,8 +1967,10 @@ static void CheckMovie(const fs::path& root)
 		Expect(InOrder(FunctionBody(browser, "onParts", "internal"), {"if(!Boolean(param1.bShowWidget))", "this.previewId = \"\";", "this.nativeSel = \"\";"}),
 			"a closed palette forgets its preview");
 		Expect(Has(browser, "private var pending:int = -1;"), "a category jump starts with nothing pending");
-		Expect(Has(FunctionBody(browser, "goCategory"), "this.changeCategory(offset > 0 ? 1 : -1);") &&
-			Has(FunctionBody(browser, "stepPending"), "this.changeCategory(dir);"), "category jumps move one step per event, as LB and RB do");
+		Expect(Has(FunctionBody(browser, "goCategory"), "this.changeCategory(offset);") &&
+			!Has(FunctionBody(browser, "goCategory"), "offset > 0 ? 1 : -1") &&
+			!Has(FunctionBody(browser, "stepPending"), "this.changeCategory("),
+			"a category jump sends one offset and does not walk a step per event");
 		Expect(Has(FunctionBody(browser, "gridKey"), "if(this.discover == null && this.gridFocus < tiles.length) { this.pickName(String(tiles[this.gridFocus].name)); }"),
 			"the category grid takes no pick while it is still reading the ring");
 		Expect(Has(learn, "row.stats[sid] = pct ? Number(s.fValue) * 100 : Number(s.fValue);") &&
@@ -3186,8 +3188,10 @@ static void CheckV7Categories(const fs::path& root)
 			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"missiles\" || key == \"missile\") { return \"Missile\"; }") &&
 			Has(FunctionBody(browser, "assignMakers"), "if(sub.length == 0 && String(r.partType) == \"Weapon\") { sub = this.subtypeFromTab(); }"),
 		"Ballistic, Energy, Electromagnetic, Particle and Missiles are weapons, and Fuel Tanks (Booster) and Reactors (Supplemental) keep their base type");
-	Expect(InOrder(FunctionBody(browser, "pickName"), {"this.grid = false;", "this.jumpDir = 1;", "this.tabsMatch(prevName, param1)", "this.jumpDir = -1;", "this.changeCategory(this.jumpDir);", "this.afterFilter();"}) &&
-			InOrder(FunctionBody(browser, "stepPending"), {"this.tabsMatch(this.tabName, this.jumpTab)", "this.jumpTab = \"\";", "if(this.tabName == this.jumpSeen) { return; }", "this.jumpTries > 64 || (this.jumpTries > 0 && this.tabName == this.jumpFrom)", "this.changeCategory(this.jumpDir);"}) &&
+	Expect(InOrder(FunctionBody(browser, "pickName"), {"this.grid = false;", "this.categoryOffset(param1)", "this.changeCategory(offset);", "this.afterFilter();"}) &&
+			Has(FunctionBody(browser, "stepPending"), "this.tabsMatch(this.tabName, this.jumpTab)") &&
+			!Has(FunctionBody(browser, "stepPending"), "this.jumpTries > 64") &&
+			!Has(FunctionBody(browser, "stepPending"), "this.changeCategory(") &&
 			Has(FunctionBody(browser, "scheduleFind"), "this.findWait = now == 0 ? 1 : now;") &&
 			Has(FunctionBody(browser, "refeed"), "if(this.findShown.length > 0) { return; }") &&
 			Has(FunctionBody(browser, "askCatalog"), "fn.call(code, \"catalog\", \"\");"),
@@ -3516,14 +3520,34 @@ static void CheckCategoryCache(const fs::path& root)
 	std::string customs;
 	for (int i = 0; i < 25; ++i) customs += "C\tMine" + std::to_string(i) + "\n";
 	Expect(!hsb::AcceptCategoryText(customs, out), "more than 24 custom categories is refused");
+	const std::string parent =
+		"T\tGrav Drives\nT\tHabs\nT\tReactors\nT\tShields\nT\tStructural\nT\tWeapons\nT\tAntares Fulcrum Components\n"
+		"T\tBallistic\nT\tEnergy\nT\tElectromagnetic\nT\tParticle\nT\tMissiles\nT\tBays\nT\tCARGO\nT\tCockpits\n"
+		"T\tDockers\nT\tEngines\nT\tEquipment\nT\tFuel Tanks\nT\tGear\nC\tMine";
+	const std::string weaponGroup = "T\tWeapons\nT\tBallistic\nT\tEnergy";
+	Expect(hsb::PreferCategoryCache(parent, weaponGroup) == parent,
+		"a three-name weapon group does not replace the longer cached ring");
+	Expect(hsb::PreferCategoryCache(weaponGroup, parent) == parent,
+		"a longer walked ring replaces a shorter one");
+	Expect(hsb::PreferCategoryCache("", weaponGroup) == weaponGroup,
+		"an empty cache accepts the first walk");
+	Expect(hsb::PreferCategoryCache(parent, weaponGroup + "\nC\tYard") ==
+		std::string(parent).substr(0, parent.rfind('\n')) + "\nC\tYard",
+		"a short walk keeps the stored tabs and takes the new custom category");
+	Expect(hsb::SameCategory("Habs", "Habs [Deimos]") && hsb::SameCategory("Habs", "Habs (Misc)") &&
+			hsb::SameCategory("Hab", "Habs") && hsb::SameCategory("Weapons", "Weapons (Laser)") &&
+			hsb::SameCategory("Gear", "Landing Gear"),
+		"a category pill matches a bracket, a parenthetical, a plural and Landing Gear");
+	Expect(!hsb::SameCategory("Habs", "Weapons") && !hsb::SameCategory("", "Habs") && !hsb::SameCategory("Habs", ""),
+		"Habs does not match Weapons, and an empty label matches nothing");
 
 	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
 	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
 	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
 	Expect(Has(FunctionBody(browser, "seedCategories"), "this.hsb.callDll(\"cats\",\"\")") &&
 			Has(FunctionBody(browser, "seedCategories"), "\"walked\":true") &&
-			Has(FunctionBody(browser, "seedCategories"), "if(liveNext.length > 0 && !this.tabsMatch(liveNext, nextName)) { return; }"),
-		"a cached tab list is used only when the live neighbor still matches");
+			!Has(FunctionBody(browser, "seedCategories"), "liveNext"),
+		"a cached tab list is used when it contains the open tab, even if the live neighbor differs");
 	Expect(Has(FunctionBody(browser, "saveCategories"), "this.hsb.callDll(\"catsave\",lines)") &&
 			!Has(FunctionBody(browser, "saveCategories"), "makers.json"),
 		"the learned tabs are saved through the plugin, not into the shipped maker list");
@@ -3532,24 +3556,34 @@ static void CheckCategoryCache(const fs::path& root)
 			!Has(FunctionBody(browser, "scanLine", "internal"), "discover.steps") &&
 			Has(FunctionBody(browser, "stepDiscovery"), "this.scanDone = true;") &&
 			!Has(FunctionBody(browser, "seedCategories"), "scanDone") &&
-			Has(FunctionBody(browser, "paintScanNote"), "t.wordWrap = true;") &&
-			Has(FunctionBody(browser, "paintList"), "if(this.stepping()) { this.paintScan(param1,param2,param3); return; }"),
-		"a scan says Scanning parts, then tells the player to reopen, and a cached open stays quiet");
+			Has(FunctionBody(browser, "paint", "internal"), "this.paintScanBanner(w);") &&
+			Has(FunctionBody(browser, "paintScanBanner"), "var y:Number = -h - 8;") &&
+			Has(FunctionBody(browser, "paintScanBanner"), "this.changeCategory(1);") &&
+			!Has(FunctionBody(browser, "startDiscovery"), "this.changeCategory(") &&
+			Has(FunctionBody(browser, "paintList"), "if(this.discover != null) { return; }") &&
+			!Has(FunctionBody(browser, "paintList"), "paintScan(") &&
+			!Has(FunctionBody(browser, "paintGridTop"), "paintScanNote") &&
+			!Has(FunctionBody(browser, "paintGridTop"), "scanLine()"),
+		"the scan banner sits above the selector on the open that walks, and the list does not carry the sentence");
 	Expect(Has(FunctionBody(browser, "onParts", "internal"), "this.seedCategories();") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "this.startDiscovery();") &&
 			Has(FunctionBody(browser, "stepDiscovery"), "this.saveCategories();"),
 		"the first part list starts the scan, and a finished scan is cached");
-	Expect(Has(hub, "this.browser.scanLine()") && Has(hub, "this.browser.stepping()"),
-		"the module preview is covered while categories are scanning");
+	Expect(!Has(FunctionBody(hub, "paintCard"), "scanLine()") &&
+			Has(hub, "this.browser.dismissScan();"),
+		"the module card does not carry the scan sentence, and hiding the selector clears it");
 	Expect(InOrder(FunctionBody(browser, "paintStripTop"), {"Pick a category", " unsorted", "k.hline(g,param2,y,param1 - param2 * 2,HsbKit.EDGE,1);", "this.findBox("}) &&
 			InOrder(FunctionBody(browser, "paintGridTop"), {"Pick a category", " unsorted", "k.hline(g,param2,y,param1 - param2 * 2,HsbKit.EDGE,1);"}) &&
 			!Has(FunctionBody(browser, "paintGridTop"), "this.findBox"),
 		"a divider sits under the category hint and the unsorted line, above search");
-	Expect(Has(FunctionBody(browser, "paintStripTop"), "if(this.stepping())") &&
-			Has(FunctionBody(browser, "paintStripTop"), "this.stepping() ? this.scanLine() : this.tabName.toUpperCase()") &&
+	Expect(!Has(FunctionBody(browser, "paintStripTop"), "scanLine()") &&
 			Has(FunctionBody(browser, "scanLine", "internal"), "Opening ") &&
-			Has(FunctionBody(browser, "goCategory"), "this.changeCategory(offset > 0 ? 1 : -1);"),
-		"a category jump covers the carousel and still steps one tab at a time");
+			Has(FunctionBody(browser, "goCategory"), "this.changeCategory(offset);") &&
+			Has(FunctionBody(browser, "categoryOffset"), "return fwd <= n / 2 ? fwd : fwd - n;") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "this.discover != null || this.jumpTab.length > 0") &&
+			InOrder(FunctionBody(browser, "learnMenu"), {"this.liveRing.walked == true", "var ring:Object = this.ringFor(param1, nextName, prevName);"}) &&
+			Has(FunctionBody(browser, "stepDiscovery"), "this.discover.firstNext"),
+		"a category click sends one cached offset, and a finished ring is not scanned again");
 	Expect(Has(FunctionBody(browser, "rebuild"), "this.findShown.length > 0 && this.findAll && this.catalog != null") &&
 			Has(FunctionBody(browser, "onAct", "override internal"), "case \"scope\":") &&
 			Has(FunctionBody(browser, "onAct", "override internal"), "this.findAll = false;") &&
@@ -3585,6 +3619,26 @@ static void CheckCategoryCache(const fs::path& root)
 		"reset drops the user override for maker, type, subtype and category");
 	Expect(Has(FunctionBody(browser, "statChoices", "internal"), "id != \"category\""),
 		"Category is a pill rule once, not also a stat");
+	const std::string pills = ReadFile(root / "actionscript" / "HsbPillModel.as");
+	Expect(Has(FunctionBody(pills, "ruleState", "internal static"), "HsbBrowser.sameCategory(catText, wantCat)") &&
+			Has(FunctionBody(pills, "ruleState", "internal static"), "HsbBrowser.sameCategory(tabText, wantCat)") &&
+			Has(FunctionBody(pills, "ruleState", "internal static"), "return \"fail\";") &&
+			Has(FunctionBody(browser, "sameCategory", "internal static"), "HsbBrowser.baseCategory(param1)") &&
+			Has(FunctionBody(browser, "sameCategory", "internal static"), "if(a.length == 0 || b.length == 0) { return false; }") &&
+			Has(FunctionBody(browser, "assignMakers"), "r.tab = this.tabName;"),
+		"a Habs pill matches Habs [Deimos] and the open tab, and does not keep a weapon row");
+	Expect(Has(FunctionBody(dialog, "askName", "internal static"), "d.anchorX = -1;") &&
+			Has(FunctionBody(dialog, "askName", "internal static"), "param2.beginText(d);") &&
+			Has(FunctionBody(dialog, "paintPrompt"), "\"OK\"") &&
+			Has(FunctionBody(dialog, "paintPrompt"), "\"Cancel\"") &&
+			Has(FunctionBody(dialog, "paintPrompt"), "this.promptText + \"|\"") &&
+			Has(FunctionBody(dialog, "onKey", "override internal"), "this.answer(\"ok\")") &&
+			Has(FunctionBody(dialog, "onKey", "override internal"), "this.answer(\"cancel\")") &&
+			Has(FunctionBody(browser, "onAct", "override internal"), "this.promptCategory();") &&
+			Has(ReadFile(root / "actionscript" / "HsbSettings.as"), "browser.promptCategory()"),
+		"New category opens a centered dialog with a caret, OK and Cancel");
+	Expect(Has(CppBody(plugin, "std::string QueueCats("), "PreferCategoryCache"),
+		"a shorter nested walk cannot replace the stored category cache");
 	Expect(Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "openFieldMenu") &&
 			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "clearPart") &&
 			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "\"MAKER\"") &&
@@ -3626,14 +3680,15 @@ static void CheckCategoryCache(const fs::path& root)
 	Expect(Has(plugin, "g_catPath = dir + L\"categories_user.txt\";") && Has(plugin, "kind == \"cats\"") && Has(plugin, "kind == \"catsave\"") &&
 			!Has(CppBody(plugin, "void FlushCats("), "makers.json"),
 		"the category file is a sibling of the user maker file");
-	// A matching cache does not walk. A mismatch does, and the walk stays bounded.
+	// The open tab is already in the cache, so this open does not walk. A missing tab
+	// still walks, and that walk stops at 64. The live neighbor is not the test.
 	struct Cache
 	{
 		bool walked = false;
 		int steps = 0;
-		bool begin(bool liveMatches)
+		bool begin(bool tabInCache)
 		{
-			if (liveMatches) { walked = true; return false; }
+			if (tabInCache) { walked = true; return false; }
 			return true;
 		}
 		bool step()
@@ -3644,9 +3699,11 @@ static void CheckCategoryCache(const fs::path& root)
 		}
 	};
 	Cache hit;
-	Expect(!hit.begin(true) && hit.walked && hit.steps == 0, "a cache whose neighbor matches does not walk");
+	Expect(!hit.begin(true) && hit.walked && hit.steps == 0, "an open tab that is already cached does not walk");
+	Cache nested;
+	Expect(!nested.begin(true) && nested.steps == 0, "a nested weapon neighbor does not walk when Weapons is cached");
 	Cache miss;
-	Expect(miss.begin(false) && !miss.walked, "a stale cache still walks");
+	Expect(miss.begin(false) && !miss.walked, "a tab missing from the cache still walks");
 	int spins = 0;
 	while (miss.step() && spins < 80) ++spins;
 	Expect(miss.walked && miss.steps == 64 && spins == 64, "a scan stops at 64 steps");

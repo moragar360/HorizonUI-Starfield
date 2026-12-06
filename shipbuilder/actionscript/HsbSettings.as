@@ -1079,9 +1079,7 @@ package
          else if(kind == "assign") { HsbBulk.open(this.kit,this.hsb); }
          else if(kind == "newcat")
          {
-            this.editing = "newcat";
-            this.editText = "";
-            this.hsb.beginText(this);
+            if(this.hsb.browser != null) { this.hsb.browser.promptCategory(); }
          }
          else if(kind == "reset") { this.askReset(); }
       }
@@ -1527,10 +1525,8 @@ package
                HsbBulk.open(this.kit,h);
                return;
             case "newcat":
-               this.editing = "newcat";
-               this.editText = "";
-               h.beginText(this);
-               break;
+               if(h.browser != null) { h.browser.promptCategory(); }
+               return;
             case "reset":
                this.askReset();
                return;

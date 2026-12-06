@@ -28,6 +28,7 @@ package
       private var subject:String = "";
       private var body:Array;
       private var yesLabel:String = "Yes";
+      private var promptText:String = "";
       private var state:String = "";
       private var fileName:String = "";
       // First row drawn when a menu is longer than one page. Wheel and arrows move it.
@@ -113,6 +114,27 @@ package
          return d;
       }
 
+      // Purpose: a centered name dialog in the settings style.
+      // Inputs: kit, builder, title, callback(name) on OK. Outputs: the open
+      //    dialog. The field shows a caret. Enter confirms. Esc cancels.
+      //    Nothing blinks, so this is not per-frame work.
+      // Dependencies: openPop, beginText. Author: Moragar. Last modified: 2026-12-06.
+      internal static function askName(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:Function):HsbDialog
+      {
+         var d:HsbDialog = new HsbDialog(param1,param2,"prompt",param3);
+         d.modal = true;
+         d.anchorX = -1;
+         d.anchorY = -1;
+         d.pick = function(param5:String, param6:*):void
+         {
+            if(param5 == "ok" && param4 != null) { param4(d.promptText); }
+         };
+         d.paint();
+         param2.openPop(d);
+         param2.beginText(d);
+         return d;
+      }
+
       // File names keep letters, digits, space, dash and underscore; the DLL checks again.
       internal static function safeFileName(param1:String):String
       {
@@ -141,6 +163,7 @@ package
          this.wipe();
          if(this.kind == "menu") { this.paintMenu(); }
          else if(this.kind == "export") { this.paintExport(); }
+         else if(this.kind == "prompt") { this.paintPrompt(); }
          else { this.paintConfirm(); }
          this.drawFocus();
       }
@@ -289,6 +312,41 @@ package
          this.boxH = y;
       }
 
+      // Purpose: the new-category dialog. A title, a text field with a caret, OK and Cancel.
+      // Inputs: none. Outputs: the dialog size. The caret is a character, not a blink.
+      // Dependencies: HsbKit. Author: Moragar. Last modified: 2026-12-06.
+      private function paintPrompt():void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var pad:Number = 24;
+         var w:Number = k.u(420);
+         var title:TextField = k.text(16,HsbKit.TEXT,true);
+         k.put(title,this.title);
+         k.fit(title,w - pad * 2);
+         var field:TextField = k.text(14,HsbKit.TEXT);
+         k.put(field,this.promptText + "|");
+         k.fit(field,w - pad * 2 - 24);
+         var fieldH:Number = k.u(36);
+         var bh:Number = k.u(32);
+         var y:Number = 22 + title.height + 14 + fieldH + 16 + bh + 22;
+         k.card(g,0,0,w,y,12);
+         var ty:Number = 22;
+         this.add(title,pad,ty);
+         var fieldY:Number = ty + title.height + 14;
+         k.fill(g,pad,fieldY,w - pad * 2,fieldH,8,0x12181E,1);
+         k.outline(g,pad,fieldY,w - pad * 2,fieldH,8,k.accent,1);
+         this.add(field,pad + 12,fieldY + (fieldH - field.height) / 2);
+         var by:Number = fieldY + fieldH + 16;
+         var cancelW:Number = k.u(88);
+         var okW:Number = k.u(88);
+         var okX:Number = w - pad - okW;
+         k.button(this,okX - 10 - cancelW,by,"Cancel","outline","cancel",null,bh,cancelW);
+         k.button(this,okX,by,"OK","accent","ok",null,bh,okW);
+         this.boxW = w;
+         this.boxH = y;
+      }
+
       // Mockup 16: orange CONFIRM tag, the question, the subject in the accent, the body.
       private function paintConfirm():void
       {
@@ -407,8 +465,29 @@ package
          this.paint();
       }
 
+      override internal function onChar(param1:int):void
+      {
+         if(this.kind != "prompt") { return; }
+         if(param1 < 32 || param1 > 126 || this.promptText.length >= 24) { return; }
+         var ch:String = String.fromCharCode(param1);
+         if(ch == "\t") { return; }
+         this.promptText += ch;
+         this.paint();
+      }
+
       override internal function onKey(param1:String):Boolean
       {
+         if(this.kind == "prompt")
+         {
+            if(param1 == "cancel") { this.answer("cancel"); return true; }
+            if(param1 == "ok") { this.answer("ok"); return true; }
+            if(param1 == "bksp")
+            {
+               this.promptText = this.promptText.substring(0,Math.max(0,this.promptText.length - 1));
+               this.paint();
+            }
+            return true;
+         }
          if(param1 == "cancel")
          {
             if(this.kind == "confirm") { this.answer("no"); return true; }
@@ -428,6 +507,11 @@ package
          if(this.kind == "confirm")
          {
             this.answer(param1);
+            return;
+         }
+         if(this.kind == "prompt")
+         {
+            if(param1 == "ok" || param1 == "cancel") { this.answer(param1); }
             return;
          }
          if(param1 != "row") { return; }
