@@ -3501,10 +3501,14 @@ static void CheckCategoryCache(const fs::path& root)
 	Expect(Has(FunctionBody(browser, "saveCategories"), "this.hsb.callDll(\"catsave\",lines)") &&
 			!Has(FunctionBody(browser, "saveCategories"), "makers.json"),
 		"the learned tabs are saved through the plugin, not into the shipped maker list");
-	Expect(Has(FunctionBody(browser, "scanLine", "internal"), "Scanning parts... ") &&
-			Has(FunctionBody(browser, "scanLine", "internal"), "reopen the ship builder to see every category") &&
+	Expect(Has(FunctionBody(browser, "scanLine", "internal"), "\"Scanning parts...\"") &&
+			Has(FunctionBody(browser, "scanLine", "internal"), "\"Scan complete. Close and reopen the ship builder to see every category.\"") &&
+			!Has(FunctionBody(browser, "scanLine", "internal"), "discover.steps") &&
+			Has(FunctionBody(browser, "stepDiscovery"), "this.scanDone = true;") &&
+			!Has(FunctionBody(browser, "seedCategories"), "scanDone") &&
+			Has(FunctionBody(browser, "paintScanNote"), "t.wordWrap = true;") &&
 			Has(FunctionBody(browser, "paintList"), "if(this.stepping()) { this.paintScan(param1,param2,param3); return; }"),
-		"the part list is covered while categories are scanning");
+		"a scan says Scanning parts, then tells the player to reopen, and a cached open stays quiet");
 	Expect(Has(FunctionBody(browser, "onParts", "internal"), "this.seedCategories();") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "this.startDiscovery();") &&
 			Has(FunctionBody(browser, "stepDiscovery"), "this.saveCategories();"),

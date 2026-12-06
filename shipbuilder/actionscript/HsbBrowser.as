@@ -130,9 +130,10 @@ package
       private var pitch:Number = 37;
       private var unchecked:int = 0;
       private var discover:Object;
-      // The learned tab list is asked for once. A walk that hits the cap does not start again.
+      // The learned tab list is asked for once. A finished walk does not start again.
       private var catsAsked:Boolean = false;
-      private var scanGaveUp:Boolean = false;
+      // True after this visit's scan. The next open reads the cache and shows no message.
+      private var scanDone:Boolean = false;
       private var customNames:Array = [];
       private var horizonCat:String = "";
       private var naming:String = "";
@@ -381,7 +382,7 @@ package
          this.selectLanded();
          this.invalidate();
          this.seedCategories();
-         if(!this.upgrade && this.discover == null && !this.scanGaveUp && this.jumpTab.length == 0 && this.pending < 0)
+         if(!this.upgrade && this.discover == null && !this.scanDone && this.jumpTab.length == 0 && this.pending < 0)
          {
             if(this.liveRing == null || this.liveRing.walked != true) { this.startDiscovery(); }
          }
@@ -1695,14 +1696,16 @@ package
          this.changeCategory(1);
       }
 
-      // Purpose: the words shown while categories are stepping.
-      // Inputs: none. Outputs: a short status line. Dependencies: discover.
+      // Purpose: the words shown while categories are stepping, and after a scan.
+      // Inputs: none. Outputs: "Scanning parts..." while the walk runs. After it
+      //    finishes, the player is told to close and reopen. A later open that
+      //    uses the cache does not call this for a scan. Dependencies: discover.
       // Author: Moragar. Last modified: 2026-12-06.
       internal function scanLine():String
       {
-         if(this.discover != null) { return "Scanning parts... " + int(this.discover.steps); }
-         if(this.scanGaveUp) { return "Scanning parts... reopen the ship builder to see every category"; }
+         if(this.discover != null) { return "Scanning parts..."; }
          if(this.jumpTab.length > 0) { return "Opening " + this.jumpTab; }
+         if(this.scanDone) { return "Scan complete. Close and reopen the ship builder to see every category."; }
          return "Opening category...";
       }
 
@@ -1727,7 +1730,7 @@ package
          k.fit(msg,param1 - param2 * 2);
          this.add(msg,param2,param3 + 16);
          var sub:TextField = k.text(13,HsbKit.MUTED);
-         k.put(sub,this.scanGaveUp ? "The categories found so far stay in this list." : "The parts list returns when the scan finishes.");
+         k.put(sub,"The parts list returns when the scan finishes.");
          k.fit(sub,param1 - param2 * 2);
          this.add(sub,param2,param3 + 16 + msg.height + 4);
       }
@@ -1858,7 +1861,7 @@ package
             if(this.liveRing != null) { this.liveRing.walked = true; }
             this.hsb.note("CATEGORIES read total=" + this.menuNames.length + " ring=" + int(this.discover.steps));
             this.discover = null;
-            this.scanGaveUp = false;
+            this.scanDone = true;
             this.saveCategories();
             this.invalidate();
             return;
@@ -1872,7 +1875,7 @@ package
          {
             this.hsb.note("CATEGORIES read total=" + this.menuNames.length + " ring=-1");
             this.discover = null;
-            this.scanGaveUp = true;
+            this.scanDone = true;
             this.saveCategories();
             this.invalidate();
             return;
@@ -2964,6 +2967,7 @@ package
             var wl:int = 0;
             while(wl < warnLines.length) { y = this.paintNoteLine(w,pad,y,String(warnLines[wl]),HsbKit.ORANGE); wl++; }
          }
+         if(!this.grid) { y = this.paintScanNote(w,pad,y); }
          this.pitch = this.hsb.density == "detailed" || this.grid || this.readOnly ? k.u(50) : k.u(37);
          var footH:Number = k.u(30);
          this.listTop = y;
@@ -2978,7 +2982,6 @@ package
          else if(this.grid || this.readOnly || !this.hsb.groupsBy()) { footText = this.shownCount() + " of " + this.rows.length + " shown" + (this.flat.length > this.perPage() ? " \u00B7 scroll for more" : ""); }
          var unsortedN:int = this.unsortedCount();
          if(unsortedN > 0) { footText += " \u00B7 " + unsortedN + " unsorted"; }
-         if(this.scanGaveUp && this.discover == null) { footText = "Scanning parts... reopen the ship builder to see every category"; }
          k.put(foot,footText);
          k.fit(foot,w - pad * 2);
          this.add(foot,pad,h - footH);
@@ -3137,6 +3140,24 @@ package
       private function button(param1:Number, param2:Number, param3:String, param4:String, param5:Boolean, param6:* = null):Number
       {
          return this.kit.button(this,param1,param2,param3,param5 ? "accent" : "outline",param4,param6);
+      }
+
+      // Purpose: the line shown after this visit's category scan.
+      // Inputs: width, pad, top. Outputs: the next y. The sentence wraps, so a
+      //    narrow card does not cut off "every category". Not drawn on a later
+      //    open that already has the cache, and not while a jump is covered.
+      // Dependencies: scanLine. Author: Moragar. Last modified: 2026-12-06.
+      private function paintScanNote(param1:Number, param2:Number, param3:Number):Number
+      {
+         if(!this.scanDone || this.stepping()) { return param3; }
+         var t:TextField = this.kit.text(13,HsbKit.TEXT);
+         t.multiline = true;
+         t.wordWrap = true;
+         t.width = param1 - param2 * 2;
+         this.kit.put(t,this.scanLine());
+         t.height = t.textHeight + 6;
+         this.add(t,param2,param3);
+         return param3 + t.height + 6;
       }
 
       private function paintNoteLine(param1:Number, param2:Number, param3:Number, param4:String, param5:uint):Number
@@ -4158,7 +4179,7 @@ package
          k.button(this,param1 - param2 - allW,y + (headH - k.u(28)) / 2,"Close","accentOutline","grid",null,k.u(28));
          var tiles:Array = this.gridTiles();
          var count:TextField = this.gridCount;
-         k.put(count,this.naming.length > 0 ? (this.naming == "rename" ? "Rename: " : "Name: ") + this.nameText : (this.discover != null ? this.scanLine() : (this.scanGaveUp ? "Scanning parts... reopen the ship builder to see every category" : (this.catTotal > 0 ? this.catTotal : tiles.length) + " categories")));
+         k.put(count,this.naming.length > 0 ? (this.naming == "rename" ? "Rename: " : "Name: ") + this.nameText : (this.discover != null ? this.scanLine() : (this.catTotal > 0 ? this.catTotal : tiles.length) + " categories"));
          k.fit(count);
          count.x = param1 - param2 - allW - 10 - count.width;
          count.y = y + (headH - count.height) / 2;
@@ -4166,6 +4187,7 @@ package
          var newX:Number = param2 + title.width + 8;
          if(newX + newW < count.x - 6) { k.button(this,newX,y + (headH - k.u(28)) / 2,"New category","outline","newcat",null,k.u(28)); }
          y += headH + 10;
+         y = this.paintScanNote(param1,param2,y);
          var tileH:Number = k.u(GRID_TILE_H);
          var tileW:Number = (param1 - param2 * 2 - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS;
          var pitch:Number = tileH + GRID_GAP;
