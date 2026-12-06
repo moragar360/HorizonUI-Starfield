@@ -14219,7 +14219,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          try
          {
-            if(e.data && e.data.fScreenX != undefined) { this.hzTgSX = Number(e.data.fScreenX); this.hzTgSY = Number(e.data.fScreenY); this.hzTgCtxPlace(this.hzTgSX,this.hzTgSY); }
+            if(e.data && e.data.fScreenX != undefined) { this.hzTgSX = Number(e.data.fScreenX); this.hzTgSY = Number(e.data.fScreenY); }
          }
          catch(err:Error) { }
       }
@@ -19676,13 +19676,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return 1;
       }
 
-      // ---- Hover-ring context icon (target card on) ----
-      // Purpose: a Horizon line-art icon in the accent color, centered on the hover ring,
-      // while the target card is on. One sprite per type, drawn once and reused. The type
-      // is chosen only when the activation payload, the door icon, or the foe bit changes.
-      // Idle frames do not walk buttons, draw, or move the sprite. The sprite is a child of
-      // the rollover widget, so it moves when the game moves that widget. Its local position
-      // is copied on the rollover-position event the HUD already receives.
+      // ---- Hover-card context icon (target card on) ----
+      // Purpose: a filled accent icon the height of the name, drawn in the compact prompt
+      // in place of the circle that sat before the name. The type is chosen only when the
+      // activation payload, the door icon, or the foe bit changes. The prompt redraws on
+      // that edge (hzTgCtxSet clears the content signature). Idle frames do not walk
+      // buttons or draw. The old ring host is kept hidden: the icon is not on the chest.
       // Flora and fauna are not icons here. Harvest is the scanner's own button
       // (MonocleMenu HarvestButtonData, event MonocleMenu_Harvest). Living flora and fauna
       // are scanner pick types (PICK_TYPE_FLORA / PICK_TYPE_FAUNA). The HUD rollover
@@ -19914,36 +19913,20 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
       }
 
-      // Purpose: show the stored type. Writes visibility only when it changed.
-      // Inputs: stored kind, live flag, and the settings those depend on.
-      // Outputs: host, ring, and one icon visible or not.
-      // Dependencies: hzTgCtxEnsure, hzTgCtxWant, hzTgCtxOwnRing, hzTgCtxPlace.
-      // Author: Moragar. Last modified: 2026-12-06.
+      // Purpose: keep the old chest-ring host hidden. The icon is drawn in the prompt pill.
+      // Inputs: none. Outputs: hzTgCtx.visible false when the host exists.
+      // Dependencies: hzTgCtxEnsure. Author: Moragar. Last modified: 2026-12-06.
       private function hzTgCtxApply() : void
       {
-         if(this.hzTgCtx == null) { this.hzTgCtxEnsure(); }
          if(this.hzTgCtx == null) { return; }
-         var on:Boolean = this.hzTgCtxWant(this.hzTgCtxLive,this.hzShowTarget,this.hzUserHidden,this.hzArrange,this.hzTgCtxKind);
-         if(this.hzTgCtx.visible != on) { this.hzTgCtx.visible = on; }
-         if(!on) { return; }
-         var own:Boolean = this.hzTgCtxOwnRing(this.hzTgCtxKind);
-         if(this.hzTgCtxRing != null && this.hzTgCtxRing.visible != own) { this.hzTgCtxRing.visible = own; }
-         var want:String = this.hzTgCtxKind;
-         if(want != this.hzTgCtxShown)
+         if(this.hzTgCtx.visible) { this.hzTgCtx.visible = false; }
+         if(this.hzTgCtxRing != null && this.hzTgCtxRing.visible) { this.hzTgCtxRing.visible = false; }
+         if(this.hzTgCtxShown != null && this.hzTgCtxShown.length > 0 && this.hzTgCtxIc != null)
          {
-            if(this.hzTgCtxShown.length > 0)
-            {
-               var prev:Sprite = this.hzTgCtxIc[this.hzTgCtxShown] as Sprite;
-               if(prev != null) { prev.visible = false; }
-            }
-            if(want.length > 0)
-            {
-               var next:Sprite = this.hzTgCtxIc[want] as Sprite;
-               if(next != null) { next.visible = true; }
-            }
-            this.hzTgCtxShown = want;
+            var prev:Sprite = this.hzTgCtxIc[this.hzTgCtxShown] as Sprite;
+            if(prev != null && prev.visible) { prev.visible = false; }
          }
-         if(!isNaN(this.hzTgSX)) { this.hzTgCtxPlace(this.hzTgSX,this.hzTgSY); }
+         this.hzTgCtxShown = "";
       }
 
       // Purpose: store a new type and show it. Same type does no work.
@@ -19954,6 +19937,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(kind == this.hzTgCtxKind && live == this.hzTgCtxLive) { return; }
          this.hzTgCtxKind = kind;
          this.hzTgCtxLive = live;
+         this.hzT19Sig = "";
          this.hzTgCtxApply();
       }
 
@@ -19964,14 +19948,6 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // Dependencies: RolloverWidget_mc. Author: Moragar. Last modified: 2026-12-06.
       private function hzTgCtxPlace(sx:Number, sy:Number) : void
       {
-         if(this.hzTgCtx == null || isNaN(sx) || isNaN(sy)) { return; }
-         var rw:DisplayObject = null;
-         try { rw = this.RolloverWidget_mc as DisplayObject; } catch(e0:Error) { rw = null; }
-         if(rw == null) { return; }
-         var nx:Number = sx - rw.x;
-         var ny:Number = sy - rw.y;
-         if(this.hzTgCtx.x != nx) { this.hzTgCtx.x = nx; }
-         if(this.hzTgCtx.y != ny) { this.hzTgCtx.y = ny; }
       }
 
       // Purpose: small padlock, drawn into a locked container or locked door sprite once.
@@ -20470,6 +20446,57 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
       }
 
+      // Purpose: filled accent icon in the compact prompt, the same height as the name.
+      // Drawn on the content edge only, in place of the circle, for a known target type.
+      // Inputs: graphics, type key, center, height in pixels, accent color.
+      // Outputs: solid shapes. An unknown key draws nothing (the caller keeps the circle).
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      private function hzT19CtxFill(g:*, kind:String, cx:Number, cy:Number, s:Number, col:uint) : void
+      {
+         if(kind == null || kind.length == 0 || !(s > 0)) { return; }
+         var u:Number = s / 14;
+         g.beginFill(col,1);
+         if(kind == "person")
+         {
+            g.drawCircle(cx,cy - 3.2 * u,2.6 * u);
+            g.moveTo(cx - 5.2 * u,cy + 5.4 * u);
+            g.curveTo(cx - 5.2 * u,cy - 0.2 * u,cx,cy - 0.2 * u);
+            g.curveTo(cx + 5.2 * u,cy - 0.2 * u,cx + 5.2 * u,cy + 5.4 * u);
+            g.lineTo(cx - 5.2 * u,cy + 5.4 * u);
+         }
+         else if(kind == "item")
+         {
+            g.drawRoundRect(cx - 4.2 * u,cy - 3.2 * u,8.4 * u,7.2 * u,2 * u,2 * u);
+            g.drawRect(cx - 1.6 * u,cy - 5.4 * u,3.2 * u,2.2 * u);
+         }
+         else if(kind == "container" || kind == "containerLock")
+         {
+            g.drawRoundRect(cx - 5.4 * u,cy - 4.2 * u,10.8 * u,8.6 * u,1.6 * u,1.6 * u);
+            if(kind == "containerLock")
+            {
+               g.drawCircle(cx + 6.2 * u,cy - 1.6 * u,1.5 * u);
+               g.drawRoundRect(cx + 4.6 * u,cy - 0.4 * u,3.2 * u,2.8 * u,0.6 * u,0.6 * u);
+            }
+         }
+         else if(kind == "door" || kind == "doorLock")
+         {
+            g.drawRoundRect(cx - 3.6 * u,cy - 6.2 * u,7.2 * u,12.4 * u,1.2 * u,1.2 * u);
+            if(kind == "doorLock")
+            {
+               g.drawCircle(cx + 5.6 * u,cy - 1.2 * u,1.4 * u);
+               g.drawRoundRect(cx + 4.2 * u,cy - 0.2 * u,2.8 * u,2.6 * u,0.5 * u,0.5 * u);
+            }
+         }
+         else if(kind == "ship")
+         {
+            g.moveTo(cx,cy - 6.4 * u);
+            g.lineTo(cx + 5.6 * u,cy + 4.2 * u);
+            g.lineTo(cx - 5.6 * u,cy + 4.2 * u);
+            g.lineTo(cx,cy - 6.4 * u);
+         }
+         g.endFill();
+      }
+
       // round icon tile with a neutral activation glyph (the prompt card for people and objects)
       private function hzT19Tile(g:*, cx:Number, cy:Number, col:uint, rad:Number = 23) : void
       {
@@ -20649,7 +20676,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          var nameWant:Number = 0;
          if(measured > 0) { nameWant = measured <= nmCap ? measured + nmSlack : nmCap + 4; }
-         var nameX:Number = padL + rad * 2 + 12;
+         var ctxKind:String = this.hzTgCtxKind != null ? String(this.hzTgCtxKind) : "";
+         var iconS:Number = lineFs;
+         var nameX:Number = ctxKind.length > 0 ? padL + iconS + 10 : padL + rad * 2 + 12;
          var pillMax:Number = 640;
          var fullBw:Number = 0;
          var pRowsH:Number = cap;
@@ -20721,7 +20750,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          // 0.43.4: more than one keycap row (a long steal / lock line on its own row): the pill grows to fit them all
          if(pRowsH > cap) { H = Math.max(H,pRowsH + (H1 - cap)); }
          this.hzPanel(g,W,H,Math.round(H1 / 2));
-         this.hzT19Tile(g,padL + rad,Math.round(H / 2),HZ_ACCENT,rad);
+         if(ctxKind.length > 0) { this.hzT19CtxFill(g,ctxKind,padL + iconS / 2,Math.round(H / 2),iconS,HZ_ACCENT); }
+         else { this.hzT19Tile(g,padL + rad,Math.round(H / 2),HZ_ACCENT,rad); }
          var u:Number = this.hzT19U();
          var yBtn:Number = this.hzSnapU((H - pRowsH) / 2,u);
          var cy:Number = pRowsH > cap ? H / 2 : yBtn + cap / 2;

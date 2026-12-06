@@ -231,13 +231,15 @@ expect(H.hzShowTarget === false && H.hzTgCtx.visible === false && H.applyN === 1
 H.hzSetLive({ ShowTarget: false, CardOpacity: 1, AccentColor: 0, CardColor: 0, HudScale: 1, TextScale: 1, HeaderStyle: 0, TextShadow: false });
 expect(H.applyN === 1 && H.hzTgCtx.visible === false, "a live edit that leaves Show Target off does not paint the icon again");
 H.hzSetLive({ ShowTarget: true, CardOpacity: 1, AccentColor: 0, CardColor: 0, HudScale: 1, TextScale: 1, HeaderStyle: 0, TextShadow: false });
-expect(H.hzShowTarget === true && H.hzTgCtx.visible === true && H.hzTgCtxIc.ship.visible === true && H.applyN === 2 && H.giveN === 1 && H.pickN === 0 && H.hzTgCtxKind === "ship", "F11 live on shows the stored type again");
+expect(H.hzShowTarget === true && H.hzTgCtx.visible === false && H.hzTgCtxIc.ship.visible === false && H.applyN === 2 && H.giveN === 1 && H.pickN === 0 && H.hzTgCtxKind === "ship", "F11 live on keeps the chest icon hidden; the pill draws the stored type");
 H.hzSetPend = { ShowTarget: false, CardOpacity: 1, AccentColor: 0, CardColor: 0, HudScale: 1, TextScale: 1, HeaderStyle: 0, TextShadow: false };
 H.hzSetApply();
 expect(H.hzShowTarget === false && H.hzTgCtx.visible === false && H.applyN === 3 && H.pickN === 0 && H.closed === 1, "OK off hides the icon through the same live apply");
 H.hzSetPend = { ShowTarget: true, CardOpacity: 1, AccentColor: 0, CardColor: 0, HudScale: 1, TextScale: 1, HeaderStyle: 0, TextShadow: false };
 H.hzSetApply();
-expect(H.hzShowTarget === true && H.hzTgCtx.visible === true && H.applyN === 4 && H.pickN === 0 && H.hzTgCtxKind === "ship" && H.closed === 2, "OK on shows the stored icon and does not walk the buttons");
+expect(H.hzShowTarget === true && H.hzTgCtx.visible === false && H.applyN === 4 && H.pickN === 0 && H.hzTgCtxKind === "ship" && H.closed === 2, "OK on keeps the chest icon hidden and does not walk the buttons");
+expect(/hzT19CtxFill\(g,ctxKind/.test(fnText(as, "hzT19PromptPill").body) && /beginFill\(col,1\)/.test(fnText(as, "hzT19CtxFill").body), "the compact prompt draws a filled icon the height of the name");
+expect(fnText(as, "hzOnTgRoll").body.indexOf("hzTgCtxPlace") < 0, "a rollover position event does not move a chest icon");
 
 console.log((failed ? "FAILED " : "PASSED ") + passed + " ok, " + failed + " FAIL");
 process.exit(failed ? 1 : 0);
