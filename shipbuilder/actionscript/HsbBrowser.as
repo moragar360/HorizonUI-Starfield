@@ -149,6 +149,13 @@ package
       // The tab each part was listed on this visit, by its cleaned name. A search
       // jump uses it before the maker list's base tab.
       private var tabByPart:Object = {};
+      // Every part a part list has shown: lowercase name -> {name, tab}. Find with
+      // every category searches this as well as the maker list, so parts the maker
+      // list has no name or tab for (other plugins' parts) are found too.
+      private var seenParts:Object = {};
+      private var seenCount:int = 0;
+      // The player's own makers (makers_user.json). null until the plugin has them.
+      private var userMakers:Array = null;
       // The plugin said the recipe read failed for this visit ("F"). The one-time
       // walk is the fallback, and only when no saved ring was read.
       private var indexFailed:Boolean = false;
@@ -196,10 +203,27 @@ package
       // How many category rows fit in the card. Set while the grid is painted.
       private var gridVis:int = 4;
       private var pendingFrom:int = -1;
+      private static const CLEAN_MEMO_CAP:int = 4096;
       // Category-grid labels, created once and reused. The holder is taken off the
       // card before a wipe so the wipe does not throw the fields away.
       private var gridHold:Sprite = null;
       private var gridPool:Array = null;
+      // Parts-list labels, reused across paints. One pool per role, so a row
+      // only gets new text and color. The holder is taken off the card before
+      // a wipe, as gridHold is.
+      private var rowHold:Sprite = null;
+      private var rowPool:Object = {};
+      private var rowUsed:Object = {};
+      // One field that only measures chip text. Never added to the card.
+      private var measureTf:TextField = null;
+      private var pillMeasure:TextField = null;
+      // cleanText reads the game's text through one field and keeps the result.
+      private var cleanTf:TextField = null;
+      private var cleanMemo:Object = {};
+      private var cleanMemoN:int = 0;
+      // The category a click is waiting on. Set when the offset is sent, cleared
+      // when the list for the new category is built or the click is given up.
+      private var loadingTab:String = "";
       private var gridTitle:TextField = null;
       private var gridCount:TextField = null;
       private var gridHint:TextField = null;
@@ -367,18 +391,16 @@ package
             this.idxChild = {};
             this.idxLanded = {};
             this.jumpHint = "";
+            this.loadingTab = "";
             this.invalidate();
             return;
          }
          this.upgrade = Boolean(param1.bIsUpgradeMode);
          this.inParts = true;
          var raw:String = String(param1.sCategoryName);
-         var t:TextField = this.kit.text(13,0);
-         this.kit.put(t,raw);
-         this.tabName = t.text;
+         this.tabName = this.cleanText(raw);
          this.tabId = HsbPillModel.tabKey(raw);
-         this.kit.put(t,param1.sStatName1);
-         this.statName = t.text;
+         this.statName = this.cleanText(param1.sStatName1);
          this.statId = HsbPillModel.columnId(String(param1.sStatName1)).toLowerCase();
          if(this.statId.length == 0) { this.statId = "stat1"; }
          var list:Array = param1.aPartList as Array;
@@ -419,6 +441,8 @@ package
          // so a click builds once. The nested landing, when it came inside the call,
          // has already been built.
          if(this.stepPending()) { this.inParts = false; this.invalidate(); return; }
+         // This list is the one that gets built, so the click is no longer waiting.
+         this.loadingTab = "";
          // The hint belongs to the tab the click stopped on. Moving on drops it.
          if(this.jumpHint.length > 0 && this.jumpTab.length == 0 && this.tabName != this.jumpHintAt) { this.jumpHint = ""; }
          // A scan is still moving. The rows, the maker read, the grouping and the
@@ -437,7 +461,12 @@ package
                // A leading brand on this name is only the fallback when both are empty.
                var partKey:String = this.cleanText(name).toLowerCase();
                built.push({"id":String(e.uFormID),"name":name,"key":partKey,"raw":e,"stat1":Number(e.iStat1),"variants":int(e.iVariants),"disabled":Boolean(e.bDisabled),"order":i});
-               if(!this.upgrade && partKey.length > 0) { this.tabByPart[partKey] = this.tabName; }
+               if(!this.upgrade && partKey.length > 0)
+               {
+                  this.tabByPart[partKey] = this.tabName;
+                  if(!this.seenParts.hasOwnProperty(partKey)) { this.seenCount++; }
+                  this.seenParts[partKey] = {"name":this.cleanText(name),"tab":this.tabName,"maker":""};
+               }
             }
             i++;
          }
@@ -447,6 +476,7 @@ package
          this.askMakers();
          this.tabMaker = makerFromCategory(this.tabName);
          this.assignMakers();
+         this.noteSeenMakers();
          this.applyColumnDefaults();
          var start:int = int(param1.iStartingIndex);
          var startRow:Object = list != null && start >= 0 && start < list.length ? list[start] : null;
@@ -503,11 +533,26 @@ package
          if(held != null) { this.onParts(held); }
       }
 
+      // Purpose: the game's text as a field shows it ($ keys translated, markup
+      //    dropped). Inputs: any value. Outputs: the plain text. One field is
+      //    reused and each result is kept, so a part list of N rows makes no new
+      //    field (it made one per call: three per row on every landing).
+      // Dependencies: HsbKit.text, HsbKit.put. The memo is capped and then
+      //    started over. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-07.
       private function cleanText(param1:*):String
       {
-         var t:TextField = this.kit.text(13,0);
-         this.kit.put(t,param1);
-         return t.text;
+         if(param1 == null) { return ""; }
+         var raw:String = String(param1);
+         var known:* = this.cleanMemo[raw];
+         if(known is String) { return String(known); }
+         if(this.cleanTf == null) { this.cleanTf = this.kit.text(13,0); }
+         this.kit.put(this.cleanTf,raw);
+         var out:String = this.cleanTf.text;
+         if(this.cleanMemoN >= CLEAN_MEMO_CAP) { this.cleanMemo = {}; this.cleanMemoN = 0; }
+         this.cleanMemo[raw] = out;
+         this.cleanMemoN++;
+         return out;
       }
 
       // ModuleInfo describes the part the game previews; cache its numbers for columns and pills.
@@ -1020,7 +1065,7 @@ package
       private function rebuild():void
       {
          this.unchecked = 0;
-         if(this.findShown.length > 0 && this.findAll && this.catalog != null)
+         if(this.findShown.length > 0 && this.findAll && this.findPool() > 0)
          {
             this.rebuildFind();
             return;
@@ -1309,9 +1354,13 @@ package
             var want:String = ids.indexOf(this.selId) >= 0 ? this.selId : (ids.indexOf(current) >= 0 ? current : String(ids[0]));
             var j:int = ids.indexOf(want);
             var was:Boolean = Boolean(list.visible);
+            // The game just filled the list in its own order. When Horizon's order is the
+            // same (no grouping or sort moved a row), a second fill only redraws the same
+            // rows and icons, so only the selection is set.
+            var same:Boolean = this.listHolds(list,ids);
             list.visible = false;
-            list.InitializeEntries(entries);
-            list.selectedIndex = j;
+            if(!same) { list.InitializeEntries(entries); }
+            if(!same || int(list.selectedIndex) != j) { list.selectedIndex = j; }
             list.visible = was;
             this.fedSig = "fed";
             this.fedCount = ids.length;
@@ -1330,6 +1379,30 @@ package
          {
             this.hsb.note("REFEED fault " + err.errorID);
          }
+      }
+
+      // Purpose: true when the game list already holds these form ids in this order.
+      // Inputs: the game list and Horizon's ids. Outputs: a Boolean; a read fault
+      //    is false, so the list is fed as before. Dependencies: entryCount,
+      //    GetDataForEntry. One pass of N reads, no allocation. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function listHolds(param1:Object, param2:Array):Boolean
+      {
+         try
+         {
+            var n:int = int(param1.entryCount);
+            if(n != param2.length || n == 0) { return false; }
+            var i:int = 0;
+            while(i < n)
+            {
+               var d:Object = param1.GetDataForEntry(i);
+               if(d == null || d.uFormID == null || String(d.uFormID) != String(param2[i])) { return false; }
+               i++;
+            }
+            return true;
+         }
+         catch(err:Error) { }
+         return false;
       }
 
       // Compares the game list to the last feed by count and the two endpoint form ids.
@@ -1624,6 +1697,7 @@ package
       // Author: Moragar. Last modified: 2026-12-06.
       private function clearJump():void
       {
+         this.loadingTab = "";
          this.jumpTab = "";
          this.jumpName = "";
          this.jumpSeen = "";
@@ -1683,8 +1757,22 @@ package
          this.jumpSeen = this.tabName;
          this.jumpSeenIdx = this.catIndex;
          this.jumpEchoes = 0;
+         // The game builds the new list on its next update, not inside this call. The
+         // card shows Loading now, so that wait reads as the game working.
+         if(this.jumpSends == 1) { this.showLoading(target); }
          this.sendCategory(offset);
          return true;
+      }
+
+      // Purpose: mark the list as waiting for a category and draw that now.
+      // Inputs: the target tab. Outputs: loadingTab set and one paint, so the
+      //    frame drawn before the game's rebuild already shows it. Cleared by
+      //    onParts on landing and by clearJump. Dependencies: paint. No timer.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function showLoading(param1:String):void
+      {
+         this.loadingTab = param1;
+         if(this.visible && !this.collapsed) { this.paint(); }
       }
 
       // Purpose: end a click that cannot reach its exact tab without leaving the
@@ -2531,11 +2619,37 @@ package
 
       // ---- find ----------------------------------------------------------------------------
 
+      // Purpose: keep each listed part's maker for Find with every category.
+      // Inputs: rows after assignMakers. Outputs: seenParts makers. One pass of
+      //    the open tab's rows per landing. Dependencies: seenParts.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function noteSeenMakers():void
+      {
+         if(this.upgrade) { return; }
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            var seen:Object = this.seenParts[String(this.rows[i].key)];
+            if(seen != null && this.rows[i].maker != null) { seen.maker = String(this.rows[i].maker); }
+            i++;
+         }
+      }
+
+      // Purpose: how many names Find with every category can search.
+      // Inputs: none. Outputs: the maker list rows plus the parts seen this
+      //    session. Zero means only the open tab's list can be searched.
+      // Dependencies: catalog, seenCount.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function findPool():int
+      {
+         return (this.catalog != null ? this.catalog.length : 0) + this.seenCount;
+      }
+
       // The list's empty-state line when the Find text matches nothing in this category.
       internal function findMissText():String
       {
          var shown:String = this.findText.length > 24 ? this.findText.substring(0,23) + "\u2026" : this.findText;
-         if(this.findAll && this.catalog != null && this.catalog.length > 0)
+         if(this.findAll && this.findPool() > 0)
          {
             return "No matches for \u201C" + shown + "\u201D in any category";
          }
@@ -2606,18 +2720,33 @@ package
       {
          var needle:String = this.findShown.toLowerCase();
          var hits:Array = [];
+         var named:Object = {};
          var i:int = 0;
-         while(this.catalog != null && i < this.catalog.length && hits.length < 48)
+         while(this.catalog != null && i < this.catalog.length)
          {
             var src:Object = this.catalog[i];
             var name:String = String(src.name);
             var maker:String = String(src.maker);
-            if(name.toLowerCase().indexOf(needle) >= 0 || maker.toLowerCase().indexOf(needle) >= 0)
+            named[name.toLowerCase()] = true;
+            if(hits.length < 48 && (name.toLowerCase().indexOf(needle) >= 0 || maker.toLowerCase().indexOf(needle) >= 0))
             {
                hits.push({"id":"find:" + i,"name":name,"maker":maker,"category":String(src.tab),"findTab":String(src.tab),"findName":name,"order":i,"size":"","partType":"","subtype":"","stat1":NaN,"variants":0,"disabled":false,"key":name.toLowerCase()});
             }
             i++;
          }
+         // Parts a part list showed that the maker list does not name. Their tab is
+         // the exact tab they were listed on.
+         var s:int = 0;
+         for(var seenKey:String in this.seenParts)
+         {
+            if(hits.length >= 48) { break; }
+            var seen:Object = this.seenParts[seenKey];
+            if(seen == null || named[seenKey] == true || seenKey.indexOf(needle) < 0) { continue; }
+            var seenMaker:String = seen.maker != null ? String(seen.maker) : "";
+            hits.push({"id":"find:s" + s,"name":String(seen.name),"maker":seenMaker,"category":String(seen.tab),"findTab":String(seen.tab),"findName":String(seen.name),"order":100000 + s,"size":"","partType":"","subtype":"","stat1":NaN,"variants":0,"disabled":false,"key":seenKey});
+            s++;
+         }
+         this.hsb.note("FIND every category list=" + (this.catalog != null ? this.catalog.length : 0) + " seen=" + this.seenCount + " hits=" + hits.length);
          var out:Array = [];
          var order:Array = [];
          var names:Array = [];
@@ -2770,6 +2899,14 @@ package
       internal function startFind():void
       {
          if(this.readOnly) { return; }
+         // The overlay covers the Find field and its results. Typing from it searches
+         // every category, so it closes and the scope is every category.
+         if(this.grid)
+         {
+            this.grid = false;
+            this.gridFocus = -1;
+            this.findAll = true;
+         }
          this.findOn = true;
          this.hsb.beginText(this);
          this.invalidate();
@@ -2960,12 +3097,12 @@ package
             case "collapse": this.hsb.setCollapsed("Browser",true); break;
             case "tab": this.changeCategory(int(param2)); break;
             case "scope":
-               this.findAll = false;
+               // The category title switches Find between this tab and every category.
+               this.findAll = !this.findAll;
                this.rebuild();
                this.invalidate();
                break;
             case "grid":
-               this.findAll = true;
                this.grid = !this.grid;
                this.makerChip = "";
                this.gridFocus = -1;
@@ -3926,6 +4063,7 @@ package
       {
          this.dirty = false;
          this.parkGrid();
+         this.parkRows();
          this.wipe();
          if(!this.visible) { return; }
          var k:HsbKit = this.kit;
@@ -3970,6 +4108,7 @@ package
          this.listH = h - y - footH - 8;
          // The ALL CATEGORIES overlay stands in for the list until a tile is picked.
          if(!this.grid && this.readOnly) { this.paintSimpleList(w,LIST_PAD,y); }
+         else if(!this.grid && this.loadingTab.length > 0) { this.paintLoading(w,LIST_PAD,y); }
          else if(!this.grid) { this.paintList(w,LIST_PAD,y); }
          var foot:TextField = k.text(13,HsbKit.MUTED);
          var footText:String = "Group rows show ranges \u00B7 open one for single values";
@@ -4113,6 +4252,17 @@ package
          this.kit.fit(t,param1 - param2 * 2);
          this.add(t,param2,param3);
          return param3 + t.height + 6;
+      }
+
+      // Purpose: the list area while a category click waits for the game.
+      // Inputs: width, pad, top. Outputs: one accent line and one muted line.
+      //    The old tab's rows are not drawn, so they are not mistaken for the
+      //    new tab's. Dependencies: paintNoteLine.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function paintLoading(param1:Number, param2:Number, param3:Number):void
+      {
+         var y:Number = this.paintNoteLine(param1,param2 + 14,param3 + 12,"Loading " + this.loadingTab + "\u2026",this.kit.accent);
+         this.paintNoteLine(param1,param2 + 14,y,"The game is building this category's list",HsbKit.MUTED);
       }
 
       // Height of paintStripTop()'s tab and pager rows, which the conflict notice stands in for.
@@ -4540,7 +4690,9 @@ package
       // diamond, the More and New pill buttons a plus.
       private function pillWidth(param1:String, param2:int):Number
       {
-         var t:TextField = this.kit.text(13,0);
+         // One measuring field for every pill, not a new one per pill per paint.
+         if(this.pillMeasure == null) { this.pillMeasure = this.kit.text(13,0); }
+         var t:TextField = this.pillMeasure;
          this.kit.put(t,param1);
          if(param2 == PILL_ON) { return t.textWidth + 52; }
          if(param2 == PILL_OFF) { return t.textWidth + 36; }
@@ -4674,10 +4826,12 @@ package
          var y:Number = param3;
          var bottom:Number = param3 + this.listH;
          var detailed:Boolean = this.hsb.density == "detailed";
+         this.beginRows();
          if(this.flat.length == 0)
          {
+            this.endRows();
             var none:TextField = k.text(14,HsbKit.LABEL);
-            var searching:Boolean = this.findShown.length > 0 && this.catalog != null && this.catalog.length > 0;
+            var searching:Boolean = this.findShown.length > 0 && this.findPool() > 0;
             var findMiss:Boolean = this.findText.length > 0 && (this.rows.length > 0 || searching);
             k.put(none,!searching && this.rows.length == 0 ? "No parts in this tab" : (findMiss ? this.findMissText() : "No parts match \u00B7 CLEAR ALL shows every part"));
             k.fit(none,param1 - param2 * 2);
@@ -4687,7 +4841,7 @@ package
                var how:TextField = k.text(13,HsbKit.MUTED);
                if(searching && this.findAll)
                {
-                  k.put(how,"Searched every category in the maker list");
+                  k.put(how,"Searched every category: the maker list and every tab opened");
                }
                else if(searching)
                {
@@ -4734,13 +4888,15 @@ package
                if(isGroup) { k.fill(g,x0,y,wRow,rowH,6,item.open ? HsbKit.ROW_OPEN : HsbKit.ROW,1); }
                var chevAt:Number = x0 + 12 + indent;
                var chipText:String = isGroup ? String((item.rows as Array).length) : (item.rows as Array).length + " variants";
-               var chipT:TextField = k.text(12,0,true);
+               if(this.measureTf == null) { this.measureTf = k.text(12,0,true); }
+               var chipT:TextField = this.measureTf;
                k.put(chipT,chipText);
                var chipW:Number = Math.max(k.u(20),chipT.textWidth + k.u(12));
-               var gl:TextField = k.text(isGroup ? 13 : 14,HsbKit.TEXT,true,isGroup ? 2 : 0);
-               k.put(gl,isGroup ? String(item.label).toUpperCase() : String(item.label));
+               var gl:TextField = isGroup ? this.rowField("group",13,HsbKit.TEXT,true,2) : this.rowField("sub",14,HsbKit.TEXT,true);
+               k.put(gl,isGroup ? String(item.label).toUpperCase() : String(item.label),HsbKit.TEXT);
                k.fit(gl,Math.max(k.u(40),nameEnd - (x0 + 32 + indent) - 6 - chipW));
-               this.add(gl,x0 + 32 + indent,y + (rowH - gl.height) / 2);
+               gl.x = x0 + 32 + indent;
+               gl.y = y + (rowH - gl.height) / 2;
                k.icon(g,item.open ? "chevD" : "chevR",chevAt,k.iconY(gl,14),14,item.open && isGroup ? k.accent : HsbKit.TEXT,1);
                k.countChip(this,x0 + 32 + indent + gl.width + 4,y + (rowH - k.u(20)) / 2,chipText,isGroup && item.open);
                this.hit(x0,y,wRow,rowH,"group",item.key);
@@ -4759,21 +4915,23 @@ package
                   k.fill(g,hx + 2,y + 8,3,rowH - 16,0,k.accent,1);
                }
                var color:uint = Boolean(row.disabled) ? HsbKit.DIM : HsbKit.TEXT;
-               var nl:TextField = k.text(14,color,sel);
-               k.put(nl,String(item.short));
+               var nl:TextField = this.rowField(sel ? "nameSel" : "name",14,color,sel);
+               k.put(nl,String(item.short),color);
                k.fit(nl,Math.max(k.u(40),nameEnd - nx));
                var ny:Number = detailed ? y + 4 : y + (rowH - nl.height) / 2;
-               this.add(nl,nx,ny);
+               nl.x = nx;
+               nl.y = ny;
                if(detailed)
                {
-                  var sub:TextField = k.text(12,HsbKit.MUTED);
+                  var sub:TextField = this.rowField("line",12,HsbKit.MUTED);
                   var line:Array = [String(row.maker)];
                   if(String(row.size).length > 0) { line.push(String(row.size)); }
                   if(sel && this.variantLine().length > 0) { line.push(this.variantLine()); }
                   else if(int(row.variants) > 1) { line.push(int(row.variants) + " variants"); }
-                  k.put(sub,line.join(" \u00B7 "));
+                  k.put(sub,line.join(" \u00B7 "),HsbKit.MUTED);
                   k.fit(sub,Math.max(k.u(40),nameEnd - nx));
-                  this.add(sub,nx,ny + nl.height - 2);
+                  sub.x = nx;
+                  sub.y = ny + nl.height - 2;
                }
                this.hit(x0,y,wRow,rowH,"leaf",String(row.id));
             }
@@ -4781,6 +4939,7 @@ package
             shown++;
             i++;
          }
+         this.endRows();
          this.scrollBar(param1,param2,param3,shown);
       }
 
@@ -4801,20 +4960,23 @@ package
             if(leaf)
             {
                var v:* = this.cellValue(param1.row,id);
-               tf = k.text(14,v == null ? HsbKit.DIM : color,sel || id == this.sortCol,0,"right");
-               k.put(tf,this.cellText(v,id));
+               var ink:uint = v == null ? HsbKit.DIM : color;
+               var strong:Boolean = sel || id == this.sortCol;
+               tf = this.rowField(strong ? "cellStrong" : "cell",14,ink,strong,0,"right");
+               k.put(tf,this.cellText(v,id),ink);
             }
             else
             {
-               tf = k.text(13,0xB8BEC2,false,0,"right");
-               k.put(tf,this.rangeText(param1.rows as Array,id));
+               tf = this.rowField("range",13,0xB8BEC2,false,0,"right");
+               k.put(tf,this.rangeText(param1.rows as Array,id),0xB8BEC2);
             }
             // Each value stays inside its own column box: cut with an ellipsis to the box, then
             // set against the box's right edge by its fitted width.
             var boxR:Number = this.colX(param3,param4,c,param2.length);
             var boxL:Number = this.colX(param3,param4,c - 1,param2.length) + (c == 0 ? 0 : COL_GAP);
             k.fit(tf,Math.max(12,boxR - boxL + 2));
-            this.add(tf,boxR + 2 - tf.width,param5 + (param6 - tf.height) / 2);
+            tf.x = boxR + 2 - tf.width;
+            tf.y = param5 + (param6 - tf.height) / 2;
             out.push(tf);
             c++;
          }
@@ -4997,6 +5159,153 @@ package
       // Purpose: the player's own category names, for the assign menu label.
       // Inputs: none. Outputs: every name, no cap. Dependencies: customNames.
       // Author: Moragar. Last modified: 2026-12-06.
+      // Purpose: the player's own makers. Inputs: none. Outputs: a copy of the
+      //    list, read once from the plugin ("makerlist"). An empty reply means
+      //    the maker files are not read yet, so the next call asks again.
+      // Dependencies: callDll. No file is opened here.
+      // Author: Moragar. Last modified: 2026-12-07.
+      internal function customMakerNames():Array
+      {
+         if(this.userMakers == null)
+         {
+            var back:String = this.hsb.callDll("makerlist","");
+            if(back == null || back.length == 0) { return []; }
+            var got:Array = [];
+            if(back != "-")
+            {
+               var lines:Array = back.split("\n");
+               var i:int = 0;
+               while(i < lines.length)
+               {
+                  var line:String = this.cleanMakerName(String(lines[i]));
+                  if(line.length > 0) { got.push(line); }
+                  i++;
+               }
+            }
+            this.userMakers = got;
+         }
+         return this.userMakers.concat();
+      }
+
+      // Purpose: a typed maker name as stored. Inputs: raw text. Outputs: no
+      //    tabs or controls, no outer spaces, at most 64 characters.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function cleanMakerName(param1:String):String
+      {
+         var out:String = "";
+         var i:int = 0;
+         while(param1 != null && i < param1.length && out.length < 64)
+         {
+            if(param1.charCodeAt(i) >= 32 && param1.charCodeAt(i) != 127) { out += param1.charAt(i); }
+            i++;
+         }
+         while(out.length > 0 && out.charAt(0) == " ") { out = out.substr(1); }
+         while(out.length > 0 && out.charAt(out.length - 1) == " ") { out = out.substr(0,out.length - 1); }
+         return out;
+      }
+
+      // Purpose: true when a maker name is already on either list (any case).
+      // Inputs: the name and one name to ignore (a rename's old name).
+      // Dependencies: HsbAssign.MAKERS, userMakers.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function makerTaken(param1:String, param2:String):Boolean
+      {
+         var low:String = param1.toLowerCase();
+         if(low == "unsorted") { return true; }
+         var all:Array = HsbAssign.MAKERS.concat(this.userMakers != null ? this.userMakers : []);
+         var i:int = 0;
+         while(i < all.length)
+         {
+            var have:String = String(all[i]);
+            if(have != param2 && have.toLowerCase() == low) { return true; }
+            i++;
+         }
+         return false;
+      }
+
+      // Purpose: add one of the player's makers. Inputs: the typed name.
+      // Outputs: the stored name, or "" (empty, taken, or not saved). No count
+      //    cap. Dependencies: saveMakers. The file write is on the job tick.
+      // Author: Moragar. Last modified: 2026-12-07.
+      internal function addMaker(param1:String):String
+      {
+         this.customMakerNames();
+         if(this.userMakers == null) { return ""; }
+         var name:String = this.cleanMakerName(param1);
+         if(name.length == 0 || this.makerTaken(name,"")) { return ""; }
+         this.userMakers.push(name);
+         if(!this.saveMakers("","")) { this.userMakers.pop(); return ""; }
+         return name;
+      }
+
+      // Purpose: rename one of the player's makers. Inputs: old and typed name.
+      // Outputs: the stored name, or "". Every part saved with the old maker
+      //    moves to the new one, here and in the plugin's user table.
+      // Dependencies: saveMakers, assignMakers.
+      // Author: Moragar. Last modified: 2026-12-07.
+      internal function renameMaker(param1:String, param2:String):String
+      {
+         this.customMakerNames();
+         if(this.userMakers == null) { return ""; }
+         var at:int = this.userMakers.indexOf(param1);
+         var name:String = this.cleanMakerName(param2);
+         if(at < 0 || name.length == 0 || this.makerTaken(name,param1)) { return ""; }
+         if(name == param1) { return name; }
+         this.userMakers[at] = name;
+         if(!this.saveMakers(param1,name)) { this.userMakers[at] = param1; return ""; }
+         if(this.makerByForm != null)
+         {
+            for(var id:String in this.makerByForm)
+            {
+               if(String(this.makerByForm[id]) == param1) { this.makerByForm[id] = name; }
+            }
+         }
+         this.assignMakers();
+         this.rebuild();
+         this.invalidate();
+         return name;
+      }
+
+      // Purpose: take one of the player's makers off the list. Inputs: the name.
+      // Outputs: true when the shorter list was stored. This removes the entry
+      //    from the data only; parts keep the maker text they were saved with.
+      // Dependencies: saveMakers.
+      // Author: Moragar. Last modified: 2026-12-07.
+      internal function deleteMaker(param1:String):Boolean
+      {
+         this.customMakerNames();
+         if(this.userMakers == null) { return false; }
+         var at:int = this.userMakers.indexOf(param1);
+         if(at < 0) { return false; }
+         var kept:Array = this.userMakers.concat();
+         kept.splice(at,1);
+         var was:Array = this.userMakers;
+         this.userMakers = kept;
+         if(!this.saveMakers("","")) { this.userMakers = was; return false; }
+         this.invalidate();
+         return true;
+      }
+
+      // Purpose: send the whole maker list, and a rename, to the plugin.
+      // Inputs: the old and new name of a rename, or two empty strings.
+      // Outputs: true on "ok". The plugin keeps it in memory and writes
+      //    makers_user.json on the job tick. Dependencies: callDll "makersave".
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function saveMakers(param1:String, param2:String):Boolean
+      {
+         var lines:String = param1.length > 0 ? "R\t" + param1 + "\t" + param2 + "\n" : "";
+         var i:int = 0;
+         while(i < this.userMakers.length)
+         {
+            lines += "M\t" + String(this.userMakers[i]) + "\n";
+            i++;
+         }
+         var back:String = this.hsb.callDll("makersave",lines);
+         var ok:Boolean = back != null && back.indexOf("ok") == 0;
+         this.hsb.note("MAKERS save " + (ok ? "ok" : "failed") + " n=" + this.userMakers.length);
+         return ok;
+      }
+
       internal function customCategoryNames():Array
       {
          var out:Array = [];
@@ -5100,6 +5409,75 @@ package
          this.saveCategories();
          this.rebuild();
          this.invalidate();
+      }
+
+      // Purpose: take the parts-list labels off the card before a wipe.
+      // Inputs: none. Outputs: the holder is parented nowhere, so forget keeps
+      //    its fields. Dependencies: wipe. Called once per paint.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function parkRows():void
+      {
+         if(this.rowHold != null && this.rowHold.parent != null) { this.rowHold.parent.removeChild(this.rowHold); }
+      }
+
+      // Purpose: start a list paint. Inputs: none. Outputs: every pooled label
+      //    free again and the holder on the card. Dependencies: rowField.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function beginRows():void
+      {
+         if(this.rowHold == null)
+         {
+            this.rowHold = new Sprite();
+            this.rowHold.mouseEnabled = false;
+            this.rowHold.mouseChildren = false;
+         }
+         this.rowUsed = {};
+         this.addChild(this.rowHold);
+      }
+
+      // Purpose: end a list paint. Inputs: none. Outputs: labels the visible
+      //    rows did not use are hidden, not thrown away. Dependencies: rowPool.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function endRows():void
+      {
+         for(var role:String in this.rowPool)
+         {
+            var pool:Array = this.rowPool[role] as Array;
+            var i:int = int(this.rowUsed[role]);
+            while(pool != null && i < pool.length)
+            {
+               (pool[i] as TextField).visible = false;
+               i++;
+            }
+         }
+      }
+
+      // Purpose: the next free list label of one role. Inputs: role key, size,
+      //    color, bold, spacing, alignment (fixed per role). Outputs: a visible
+      //    field on rowHold. A field is made only the first time a role needs
+      //    one more than before; later paints only set its text and color.
+      // Dependencies: HsbKit.text, HsbKit.reuse. The caller places it.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function rowField(param1:String, param2:Number, param3:uint, param4:Boolean = false, param5:Number = 0, param6:String = "left"):TextField
+      {
+         var pool:Array = this.rowPool[param1] as Array;
+         if(pool == null) { pool = []; this.rowPool[param1] = pool; }
+         var n:int = int(this.rowUsed[param1]);
+         this.rowUsed[param1] = n + 1;
+         var tf:TextField;
+         if(n < pool.length)
+         {
+            tf = pool[n] as TextField;
+            this.kit.reuse(tf);
+         }
+         else
+         {
+            tf = this.kit.text(param2,param3,param4,param5,param6);
+            pool.push(tf);
+            this.rowHold.addChild(tf);
+         }
+         tf.visible = true;
+         return tf;
       }
 
       // Purpose: take the category-grid labels off the card before a wipe.

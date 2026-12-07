@@ -23,6 +23,10 @@ package
       private static const SCALE_MIN:Number = 0.8;
       private static const SCALE_MAX:Number = 1.3;
       private static const STEP:Number = 0.05;
+      // HUD Settings metrics (horizon_block.as): list row 48 (HZ51_ROW), sidebar row 44.
+      private static const ROW_H:Number = 48;
+      private static const SIDE_ROW:Number = 44;
+      private static const SWATCH_ROW:Number = 72;
       internal static const TABS:Array = ["PANELS","APPEARANCE","PARTS","SYSTEM"];
       private static const BINDABLE:String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/\\.,-=[]'`";
       private static var PAGES:Array;
@@ -37,6 +41,8 @@ package
       private var scroll:Number = 0;
       private var fullH:Number = 0;
       private var trackX:Number = 0;
+      // Where each value box was drawn on the last paint, so its menu opens under it.
+      private var dropBox:Object = {};
       private var trackW:Number = 0;
       private var dragging:Boolean = false;
       private var tab:int = 0;
@@ -152,11 +158,20 @@ package
          if(this.parent != null) { this.paint(); }
       }
 
+      // Purpose: one Settings length. Inputs: a HUD Settings length.
+      // Outputs: the same number. The HUD window (horizon_block.as HZ51_*) does
+      //    not grow in the large movie, so this window does not either (it grew
+      //    by 1.15 through HsbKit.u). Text keeps its 13 px floor (HsbKit.flat).
+      // Author: Moragar. Last modified: 2026-12-07.
       private function px(param1:Number):Number
       {
-         return this.kit.u(param1);
+         return param1;
       }
 
+      // Purpose: the window size, as the HUD's hz51Fit sizes its Settings window.
+      // Inputs: the view. Outputs: winW 1000..1260 and winH 560..726, 80 px
+      //    inside the view (40 per side), and never wider than the view allows.
+      // Author: Moragar. Last modified: 2026-12-07.
       private function fitWindow():void
       {
          var view:Object = this.hsb.viewRect();
@@ -166,8 +181,8 @@ package
          var maxH:Number = Number(view.height) / sy - 32;
          if(!(maxW > 400)) { maxW = 1260; }
          if(!(maxH > 300)) { maxH = 726; }
-         this.winW = Math.min(1260,maxW);
-         this.winH = Math.min(726,maxH);
+         this.winW = Math.round(Math.min(maxW,Math.max(1000,Math.min(1260,maxW - 48))));
+         this.winH = Math.round(Math.min(maxH,Math.max(560,Math.min(726,maxH - 48))));
       }
 
       // Settings text is drawn at the HUD Settings scale: 13 px body and labels in both
@@ -302,28 +317,21 @@ package
                k.hline(g,16 + lab.width + 10,y + 8,this.px(248) - 36 - lab.width,HsbKit.TEXT,0.1);
                y += 22;
             }
-            // One selected row: the open page. Its box is drawn only while the keyboard is on
-            // the sidebar; with a body row focused the page keeps just its bar and gold name,
-            // so the sidebar and the body never both show a selected box.
+            // One selected style: the open page's name is gold, and while the keyboard is on
+            // the sidebar its row also has the soft accent fill. No bar, no outline, and no
+            // focus ring (drawFocus), so the row never shows two highlights at once.
+            // Rows are the HUD's 44 px with a one-line subtitle.
             var on:Boolean = i == this.page;
-            var ih:Number = String(p.s).length > 42 ? this.px(64) : this.px(48);
-            if(on)
+            var ih:Number = this.px(SIDE_ROW);
+            if(on && this.selKind == "side")
             {
-               k.fill(g,0,y + 6,3,ih - 16,1,k.accent,1);
-               if(this.selKind == "side")
-               {
-                  k.fill(g,6,y - 2,this.px(248) - 12,ih - 4,6,k.accent,0.12);
-                  k.outline(g,6,y - 2,this.px(248) - 12,ih - 4,6,k.accent,0.55,1);
-               }
+               k.fill(g,4,y,this.px(248) - 8,ih - 4,6,k.accent,0.12);
             }
-            k.label(this,16,y,String(p.l),11,on ? k.accent : HsbKit.LABEL,true,0.8,this.px(248) - 32);
+            k.label(this,16,y + 3,String(p.l),11,on ? k.accent : HsbKit.LABEL,true,0.8,this.px(248) - 32);
             var sub:TextField = k.text(10,HsbKit.MUTED,false,0.1);
             k.put(sub,String(p.s));
-            sub.wordWrap = true;
-            sub.multiline = true;
-            sub.width = this.px(248) - 32;
-            sub.height = Math.max(16,ih - 28);
-            this.add(sub,16,y + 22);
+            k.fit(sub,this.px(248) - 32);
+            this.add(sub,16,y + 20);
             this.hit(0,y - 2,this.px(248),ih,"side",sideN);
             y += ih;
             sideN++;
@@ -382,11 +390,8 @@ package
             var focus:Boolean = this.selKind == "row" && this.selAt == ri;
             if(y >= listY && y + rh <= bottom)
             {
-               if(focus)
-               {
-                  k.fill(g,x0 + 1,y,w - 2,rh,0,k.accent,0.1);
-                  k.fill(g,x0,y + 8,3,rh - 16,1,k.accent,1);
-               }
+               // One style for the focused row: the HUD's 10% accent fill (no bar, no ring).
+               if(focus) { k.fill(g,x0 + 1,y,w - 2,rh,0,k.accent,0.1); }
                this.paintRowText(row,x0 + 16,y,w - 280,focus,rh);
                this.hit(x0,y,w,rh,"row",ri);
                this.paintControl(row,x0,y,right - 16,rh);
@@ -592,10 +597,11 @@ package
          k.fill(g,x,param2 - 14,w,28,6,0x060A0E,0.92);
          k.outline(g,x,param2 - 14,w,28,6,HsbKit.TEXT,0.22,1);
          this.add(t,x + 10,param2 - 8);
-         k.fill(g,x + w - 16,param2 - 2,8,5,1,HsbKit.LABEL,0.9);
-         var mid:Number = x + w / 2;
-         this.hit(x,param2 - 14,mid - x,28,"less",param4);
-         this.hit(mid,param2 - 14,x + w - mid,28,"more",param4);
+         // A real dropdown: the whole box opens the option menu under it. L/R on the
+         // row still steps through the same options.
+         k.icon(g,"chevD",x + w - 22,param2 - 7,14,HsbKit.LABEL,1);
+         this.dropBox[param4] = {"x":x,"y":param2 + 16};
+         this.hit(x,param2 - 14,w,28,"drop",param4);
       }
 
       private function paintKey(param1:Number, param2:Number, param3:String):void
@@ -757,8 +763,8 @@ package
 
       private function rowH(param1:Object):Number
       {
-         if(param1 != null && String(param1.kind) == "swatch") { return this.px(78); }
-         return this.px(52);
+         if(param1 != null && String(param1.kind) == "swatch") { return this.px(SWATCH_ROW); }
+         return this.px(ROW_H);
       }
 
       private function pageId():String
@@ -994,36 +1000,211 @@ package
          if(h.browser != null) { h.browser.afterPills(); }
       }
 
+      // Purpose: step a value row to the next or previous option (L/R).
+      // Inputs: the row key and +1 or -1. Outputs: the same options the menu
+      //    lists, so each step is a visible change. Density and Group by wrap;
+      //    the number rows stop at their ends. A saved value between options
+      //    steps to the nearest option on that side.
+      // Dependencies: dropOptions, dropIndex, setDrop.
+      // Author: Moragar. Last modified: 2026-12-07.
       private function step(param1:String, param2:int):void
       {
+         var opts:Array = this.dropOptions(param1);
+         if(opts.length == 0) { return; }
+         var at:int = this.dropIndex(param1,opts);
+         var wrap:Boolean = param1 == "density" || param1 == "bymaker";
+         var next:int;
+         if(at >= 0) { next = at + param2; }
+         else
+         {
+            var cur:Number = Number(this.dropValue(param1));
+            next = param2 > 0 ? opts.length : -1;
+            var i:int = 0;
+            while(i < opts.length)
+            {
+               var v:Number = Number(opts[i].value);
+               if(param2 > 0 && v > cur) { next = i; break; }
+               if(param2 < 0 && v < cur) { next = i; }
+               i++;
+            }
+         }
+         if(wrap) { next = (next % opts.length + opts.length) % opts.length; }
+         else if(next < 0 || next >= opts.length) { return; }
+         this.setDrop(param1,opts[next].value);
+      }
+
+      // Purpose: the options of one value row. Inputs: the row key.
+      // Outputs: {label, value} rows, in order. Each width is about one more list
+      //    column; margins and scales are steps you can see.
+      // Dependencies: HsbKit.lrg for the built-in browser width.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function dropOptions(param1:String):Array
+      {
+         var out:Array = [];
+         var i:int;
+         if(param1 == "browserw")
+         {
+            var built:int = this.kit.lrg ? 560 : 501;
+            out.push({"label":"Default (" + built + ")","value":0});
+            var add:int = 1;
+            while(built + add * 80 <= 980)
+            {
+               out.push({"label":(built + add * 80) + "  \u00B7  +" + add + (add == 1 ? " column" : " columns"),"value":built + add * 80});
+               add++;
+            }
+         }
+         else if(param1 == "margin")
+         {
+            var margins:Array = [0,8,16,24,34,48,64,80,100,120];
+            i = 0;
+            while(i < margins.length)
+            {
+               out.push({"label":int(margins[i]) == 34 ? "34 (default)" : String(margins[i]),"value":int(margins[i])});
+               i++;
+            }
+         }
+         else if(param1 == "scale")
+         {
+            var n:int = Math.round((SCALE_MAX - SCALE_MIN) / STEP);
+            i = 0;
+            while(i <= n)
+            {
+               var sv:Number = Math.round((SCALE_MIN + i * STEP) * 100) / 100;
+               out.push({"label":sv.toFixed(2) + (sv == 1 ? " (default)" : ""),"value":sv});
+               i++;
+            }
+         }
+         else if(param1 == "density")
+         {
+            out.push({"label":"Compact","value":"compact"});
+            out.push({"label":"Detailed","value":"detailed"});
+         }
+         else if(param1 == "bymaker")
+         {
+            out.push({"label":"Off","value":"off"});
+            out.push({"label":"Maker","value":"maker"});
+            out.push({"label":"Type","value":"type"});
+            out.push({"label":"Type, then maker","value":"both"});
+         }
+         return out;
+      }
+
+      private function dropValue(param1:String):*
+      {
          var h:HorizonShipBuilder = this.hsb;
-         if(param1 == "margin") { h.margin = HorizonShipBuilder.clampInt(h.margin + param2 * MARGIN_STEP,0,MARGIN_MAX); }
+         if(param1 == "browserw") { return h.browserWidth; }
+         if(param1 == "margin") { return h.margin; }
+         if(param1 == "scale") { return h.uiScale; }
+         if(param1 == "density") { return h.density == "detailed" ? "detailed" : "compact"; }
+         if(param1 == "bymaker") { return h.groupMode; }
+         return null;
+      }
+
+      // Purpose: which option the row holds now, or -1 when it is between two.
+      private function dropIndex(param1:String, param2:Array):int
+      {
+         var cur:* = this.dropValue(param1);
+         var i:int = 0;
+         while(i < param2.length)
+         {
+            var v:* = param2[i].value;
+            if(v is String ? String(v) == String(cur) : Math.abs(Number(v) - Number(cur)) < 0.001) { return i; }
+            i++;
+         }
+         return -1;
+      }
+
+      // Purpose: apply one option. Inputs: the row key and the option value.
+      // Outputs: the live setting; OK saves it and Cancel puts it back, as before.
+      // Dependencies: restyle, place, browser.invalidate, afterPills.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function setDrop(param1:String, param2:*):void
+      {
+         var h:HorizonShipBuilder = this.hsb;
+         if(param1 == "margin") { h.margin = HorizonShipBuilder.clampInt(int(param2),0,MARGIN_MAX); }
          else if(param1 == "browserw")
          {
-            // 0 is the built-in width. Steps of 80 are about one extra column,
-            // and the window never goes narrower than that built-in width.
+            // 0 is the built-in width; the window never goes narrower than that.
             var built:int = this.kit.lrg ? 560 : 501;
-            var cur:int = h.browserWidth > 0 ? h.browserWidth : built;
-            if(cur < built) { cur = built; }
-            var next:int = cur + param2 * 80;
-            h.browserWidth = next <= built ? 0 : HorizonShipBuilder.clampInt(next,built,980);
+            h.browserWidth = int(param2) <= built ? 0 : HorizonShipBuilder.clampInt(int(param2),built,980);
             if(h.browser != null) { h.browser.invalidate(); }
          }
          else if(param1 == "scale")
          {
-            var s:Number = Math.round((h.uiScale + param2 * STEP) * 100) / 100;
-            h.uiScale = HorizonShipBuilder.clampNum(s,SCALE_MIN,SCALE_MAX,1);
+            h.uiScale = HorizonShipBuilder.clampNum(Number(param2),SCALE_MIN,SCALE_MAX,1);
             this.scaleX = h.uiScale;
             this.scaleY = h.uiScale;
          }
          else if(param1 == "density")
          {
-            h.density = h.density == "detailed" ? "compact" : "detailed";
+            h.density = String(param2) == "detailed" ? "detailed" : "compact";
             h.mark("Browser");
          }
-         else if(param1 == "bymaker") { this.cycleGroup(param2); }
+         else if(param1 == "bymaker")
+         {
+            h.groupMode = String(param2);
+            if(h.browser != null) { h.browser.afterPills(); }
+         }
          h.restyle();
          h.place();
+      }
+
+      // Purpose: open a value row's option menu under its box.
+      // Inputs: the row key. Outputs: an open menu; a pick applies it and
+      //    repaints. Esc or a click outside closes it with no change.
+      // Dependencies: HsbDialog.menu, dropOptions, setDrop.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function openDrop(param1:String):void
+      {
+         var opts:Array = this.dropOptions(param1);
+         if(opts.length == 0) { return; }
+         var cur:int = this.dropIndex(param1,opts);
+         var items:Array = [];
+         var i:int = 0;
+         while(i < opts.length)
+         {
+            items.push({"label":String(opts[i].label),"id":"pick","data":i,"on":i == cur});
+            i++;
+         }
+         var self:HsbSettings = this;
+         var row:Object = this.rowFor(param1);
+         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,row != null ? String(row.n) : "",items,function(param2:String, param3:*):void
+         {
+            var at:int = int(param3);
+            if(at >= 0 && at < opts.length) { self.setDrop(param1,opts[at].value); }
+            self.paint();
+         });
+         var box:Object = this.dropBox[param1];
+         if(box != null)
+         {
+            menu.anchorX = this.x + Number(box.x) * this.scaleX;
+            menu.anchorY = this.y + Number(box.y) * this.scaleY;
+         }
+         this.hsb.openPop(menu);
+      }
+
+      private function rowFor(param1:String):Object
+      {
+         var i:int = 0;
+         while(i < ROWS.length)
+         {
+            if(String(ROWS[i].k) == param1) { return ROWS[i]; }
+            i++;
+         }
+         return null;
+      }
+
+      // Purpose: focus the row a clicked value box belongs to.
+      private function selectRowFor(param1:String):void
+      {
+         var n:int = this.rowCount();
+         var i:int = 0;
+         while(i < n)
+         {
+            var row:Object = this.rowAt(i);
+            if(row != null && String(row.k) == param1) { this.selKind = "row"; this.selAt = i; return; }
+            i++;
+         }
       }
 
       private function flip(param1:String):void
@@ -1093,7 +1274,7 @@ package
          var key:String = String(row.k);
          if(kind == "panel") { this.setPanel(key,this.hsb.collapsed[key] == true); }
          else if(kind == "toggle") { this.flip(key); }
-         else if(kind == "step" || kind == "drop") { this.step(key,1); }
+         else if(kind == "step" || kind == "drop") { this.openDrop(key); }
          else if(kind == "hex")
          {
             this.editing = "hex";
@@ -1528,8 +1709,10 @@ package
                this.activate();
                break;
             case "swatch": this.setAccent(int(param2),""); break;
-            case "less": this.step(String(param2),-1); break;
-            case "more": this.step(String(param2),1); break;
+            case "drop":
+               this.selectRowFor(String(param2));
+               this.openDrop(String(param2));
+               break;
             case "compact": this.flip("compact"); break;
             case "findbox": this.startFind(); break;
             case "fhit":
@@ -1562,6 +1745,20 @@ package
                return;
          }
          this.paint();
+      }
+
+      // Purpose: the keyboard ring for buttons and fields only. Sidebar and list
+      //    rows show focus with their own fill, so a ring there was a second
+      //    highlight. Dependencies: HsbBox.drawFocus.
+      // Author: Moragar. Last modified: 2026-12-07.
+      override internal function drawFocus():void
+      {
+         if(this.selKind == "side" || this.selKind == "row")
+         {
+            this.clearRing();
+            return;
+         }
+         super.drawFocus();
       }
 
       override internal function onClose(param1:Boolean):void

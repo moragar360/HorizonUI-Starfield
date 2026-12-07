@@ -2600,6 +2600,56 @@ void FlushMakerUser()
 	Fact("index", "makers user wrote n=" + std::to_string(count));
 }
 
+// Purpose: the player's own maker names already in memory.
+// Inputs: none. Outputs: "" while the maker files are not read (the movie asks
+//    again later), "-" when there are none, else one name per line.
+// Dependencies: g_makerFileMu. Does not open a file.
+// Author: Moragar. Last modified: 2026-12-07.
+std::string MakerListText()
+{
+	if (!g_menuOpen.load() || g_makerFileState.load() == 0) return {};
+	std::lock_guard lock(g_makerFileMu);
+	if (g_makerUser.makers.empty()) return "-";
+	std::string out;
+	for (const std::string& name : g_makerUser.makers) {
+		if (!out.empty()) out.push_back('\n');
+		out += name;
+	}
+	return out;
+}
+
+// Purpose: store the player's maker list, and a rename, in the user table.
+// Inputs: ParseMakerListText lines. Outputs: "ok" and the stored count, or
+//    "fail". A rename moves every part stored with the old name, in the user
+//    table and the merged one. A name left out of the list is gone from it;
+//    parts keep the maker text they were saved with. No file is opened: the
+//    job tick writes makers_user.json (FlushMakerUser).
+// Dependencies: hsb::ParseMakerListText, hsb::RenameMakerRows.
+// Author: Moragar. Last modified: 2026-12-07.
+std::string StoreMakerList(const std::string& body)
+{
+	if (!g_menuOpen.load() || g_makerFileState.load() == 0) return "fail";
+	hsb::MakerListEdit edit = hsb::ParseMakerListText(body);
+	if (!edit.ok) return "fail";
+	int moved = 0;
+	std::size_t count = 0;
+	{
+		std::lock_guard lock(g_makerFileMu);
+		if (g_makerUserPath.empty()) return "fail";
+		if (!edit.renameFrom.empty()) {
+			moved += hsb::RenameMakerRows(g_makerUser, edit.renameFrom, edit.renameTo);
+			hsb::RenameMakerRows(g_makerTable, edit.renameFrom, edit.renameTo);
+		}
+		g_makerUser.makers = std::move(edit.names);
+		count = g_makerUser.makers.size();
+	}
+	g_makerUserGen.fetch_add(1);
+	g_makerUserDue.store(GetTickCount64() + 400);
+	g_makerUserDirty.store(true);
+	Fact("index", "makers list n=" + std::to_string(count) + " moved=" + std::to_string(moved));
+	return "ok\n" + std::to_string(count);
+}
+
 // Purpose: the learned tab list and custom categories already in memory.
 // Inputs: none. Outputs: "-" when the file has been read and is empty, the
 //    canonical text when it has lines, or "" when the read has not finished.
@@ -2759,6 +2809,18 @@ public:
 				static std::string heldCatSave;
 				heldCatSave = QueueCats(text);
 				if (params.ret) *params.ret = heldCatSave.c_str();
+				return;
+			}
+			if (kind == "makerlist") {
+				static std::string heldMakerList;
+				heldMakerList = MakerListText();
+				if (params.ret) *params.ret = heldMakerList.c_str();
+				return;
+			}
+			if (kind == "makersave") {
+				static std::string heldMakerSave;
+				heldMakerSave = StoreMakerList(text);
+				if (params.ret) *params.ret = heldMakerSave.c_str();
 				return;
 			}
 			OnMovieCall(kind, text);

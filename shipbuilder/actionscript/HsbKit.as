@@ -110,7 +110,8 @@ package
       // Layout lengths that follow text height in the large movie.
       internal function u(param1:Number):Number
       {
-         return this.lrg ? Math.round(param1 * 1.15) : param1;
+         // Settings (flat) uses the HUD Settings lengths in both movies.
+         return this.lrg && !this.flat ? Math.round(param1 * 1.15) : param1;
       }
 
       internal function accentDim(param1:Number):uint
@@ -434,6 +435,15 @@ package
          }
          catch(e:Error) { }
          return Math.round(param1.y + 2 + asc - size * 0.36 - param2 / 2);
+      }
+
+      // Purpose: ready a pooled field for new text. Inputs: the field.
+      // Outputs: the embed flag text() sets, for the face chosen now. put()
+      //    then sets the format. Dependencies: face, boldFace, embed.
+      // Author: Moragar. Last modified: 2026-12-07.
+      internal function reuse(param1:TextField):void
+      {
+         param1.embedFonts = this.face.length > 0 || this.boldFace.length > 0 || this.embed;
       }
 
       internal function fit(param1:TextField, param2:Number = 0):Number

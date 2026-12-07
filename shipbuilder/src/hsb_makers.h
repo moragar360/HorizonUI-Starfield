@@ -60,7 +60,56 @@ struct MakerTable
 	std::unordered_map<std::string, MakerRecord> byForm;
 	// Exact part name. A name shared by two makers in one file is left out.
 	std::unordered_map<std::string, MakerRecord> byName;
+	// The player's own maker names, in the order they were made. Only the user
+	// file carries them ("makers": [...]). No count cap; the file cap holds them.
+	std::vector<std::string> makers;
 };
+
+// Purpose: one maker name as the player may store it.
+// Inputs: raw text. Outputs: no control characters, no outer spaces, at most
+//    kMakerLabelCap bytes, or empty. Dependencies: none.
+// Author: Moragar. Last modified: 2026-12-07.
+inline std::string CleanMakerLabel(std::string_view text)
+{
+	std::string out;
+	for (unsigned char ch : text) {
+		if (ch < 0x20 || ch == 0x7F) continue;
+		if (out.size() >= kMakerLabelCap) break;
+		out.push_back(static_cast<char>(ch));
+	}
+	std::size_t start = 0;
+	while (start < out.size() && out[start] == ' ') ++start;
+	while (!out.empty() && out.back() == ' ') out.pop_back();
+	if (start > 0 && start <= out.size()) out = out.substr(start);
+	return out;
+}
+
+// Purpose: true when two maker names differ only in ASCII case.
+// Inputs: two names. Outputs: a Boolean. Dependencies: none.
+// Author: Moragar. Last modified: 2026-12-07.
+inline bool SameMakerName(std::string_view a, std::string_view b)
+{
+	if (a.size() != b.size()) return false;
+	for (std::size_t i = 0; i < a.size(); ++i) {
+		if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i]))) return false;
+	}
+	return true;
+}
+
+// Purpose: add a maker name once. Inputs: the list and a raw name.
+// Outputs: true when the cleaned name was new and was appended.
+// Dependencies: CleanMakerLabel, SameMakerName.
+// Author: Moragar. Last modified: 2026-12-07.
+inline bool AddMakerName(std::vector<std::string>& list, std::string_view raw)
+{
+	const std::string name = CleanMakerLabel(raw);
+	if (name.empty() || name == "Unsorted") return false;
+	for (const std::string& have : list) {
+		if (SameMakerName(have, name)) return false;
+	}
+	list.push_back(name);
+	return true;
+}
 
 struct MakerMerge
 {
@@ -474,6 +523,28 @@ inline bool ParseParts(Cur& cur, MakerTable& table, int& kept, int& skipped)
 	return false;
 }
 
+// Purpose: the user file's "makers" array. Inputs: the cursor at '['.
+// Outputs: each string added once to names. A non-string entry rejects the
+//    file, as a bad part does. Dependencies: ParseString, AddMakerName.
+// Author: Moragar. Last modified: 2026-12-07.
+inline bool ParseMakerNames(Cur& cur, std::vector<std::string>& names)
+{
+	if (!cur.Eat('[')) return false;
+	cur.Skip();
+	if (cur.Eat(']')) return true;
+	while (cur.i < cur.s.size()) {
+		std::string name;
+		if (!ParseString(cur, name, kMakerLabelCap)) return false;
+		AddMakerName(names, name);
+		cur.Skip();
+		if (cur.Eat(']')) return true;
+		if (!cur.Eat(',')) return false;
+		cur.Skip();
+		if (cur.Eat(']')) return true;
+	}
+	return false;
+}
+
 inline bool ParseDocument(Cur& cur, MakerTable& table, int& kept, int& skipped)
 {
 	if (cur.s.size() >= 3 && static_cast<unsigned char>(cur.s[0]) == 0xEF) cur.i = 3;
@@ -486,6 +557,8 @@ inline bool ParseDocument(Cur& cur, MakerTable& table, int& kept, int& skipped)
 		if (!cur.Eat(':')) return false;
 		if (key == "parts") {
 			if (!ParseParts(cur, table, kept, skipped)) return false;
+		} else if (key == "makers") {
+			if (!ParseMakerNames(cur, table.makers)) return false;
 		} else if (!SkipValue(cur, 1)) {
 			return false;
 		}
@@ -565,6 +638,7 @@ inline MakerMerge MergeMakerText(std::string_view text, MakerTable& table)
 	int skipped = 0;
 	maker_detail::Cur cur{ text, 0 };
 	if (!maker_detail::ParseDocument(cur, added, kept, skipped)) return result;
+	for (const std::string& name : added.makers) AddMakerName(table.makers, name);
 	for (auto& item : added.byForm) {
 		const auto it = table.byForm.find(item.first);
 		if (it == table.byForm.end()) {
@@ -649,8 +723,76 @@ inline std::string WriteMakerText(const MakerTable& table)
 		AppendField(out, comma, "group", row.group, row.hasGroup);
 		out += "\n    }";
 	}
-	out += "\n  ]\n}\n";
+	out += "\n  ]";
+	if (!table.makers.empty()) {
+		out += ",\n  \"makers\": [";
+		for (std::size_t i = 0; i < table.makers.size(); ++i) {
+			out += i == 0 ? "\n    " : ",\n    ";
+			AppendJson(out, table.makers[i]);
+		}
+		out += "\n  ]";
+	}
+	out += "\n}\n";
 	return out;
+}
+
+// Purpose: read one maker-list save from the movie.
+// Inputs: lines "M<tab>name" (the whole list, in order) and at most one
+//    "R<tab>old<tab>new" (a rename). Outputs: ok, the cleaned names, and the
+//    rename. Any other line rejects the text. Dependencies: AddMakerName.
+// Author: Moragar. Last modified: 2026-12-07.
+struct MakerListEdit
+{
+	bool ok = false;
+	std::vector<std::string> names;
+	std::string renameFrom;
+	std::string renameTo;
+};
+
+inline MakerListEdit ParseMakerListText(std::string_view text)
+{
+	MakerListEdit edit;
+	if (text.size() > kMakerFileCap) return edit;
+	std::size_t at = 0;
+	while (at < text.size()) {
+		while (at < text.size() && (text[at] == '\n' || text[at] == '\r')) ++at;
+		if (at >= text.size()) break;
+		const std::size_t start = at;
+		while (at < text.size() && text[at] != '\n' && text[at] != '\r') ++at;
+		const std::string_view line = text.substr(start, at - start);
+		if (line.size() < 2 || line[1] != '\t') return edit;
+		const std::string_view rest = line.substr(2);
+		if (line[0] == 'M') {
+			AddMakerName(edit.names, rest);
+		} else if (line[0] == 'R' && edit.renameFrom.empty()) {
+			const auto tab = rest.find('\t');
+			if (tab == std::string_view::npos) return edit;
+			edit.renameFrom = CleanMakerLabel(rest.substr(0, tab));
+			edit.renameTo = CleanMakerLabel(rest.substr(tab + 1));
+			if (edit.renameFrom.empty() || edit.renameTo.empty()) return edit;
+		} else {
+			return edit;
+		}
+	}
+	edit.ok = true;
+	return edit;
+}
+
+// Purpose: move every part stored with one maker to another maker name.
+// Inputs: a table, the old and new names. Outputs: the number of rows changed
+//    in the form map and the name map. Dependencies: none. No file.
+// Author: Moragar. Last modified: 2026-12-07.
+inline int RenameMakerRows(MakerTable& table, const std::string& from, const std::string& to)
+{
+	if (from.empty() || to.empty() || from == to) return 0;
+	int changed = 0;
+	for (auto& item : table.byForm) {
+		if (item.second.maker == from) { item.second.maker = to; ++changed; }
+	}
+	for (auto& item : table.byName) {
+		if (item.second.maker == from) { item.second.maker = to; ++changed; }
+	}
+	return changed;
 }
 
 // Learned game tabs and the player's own categories. This is a sibling of the

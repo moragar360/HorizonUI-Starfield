@@ -1599,7 +1599,8 @@ static void CheckMovie(const fs::path& root)
 		"makers come from the scan, a logo name is cleaned without a replacement code, and the tab line stays behind probe=1");
 	// v5 item 3: values, labels and names each stay inside their own column box.
 	Expect(Has(FunctionBody(browser, "paintCells"), "k.fit(tf,Math.max(12,boxR - boxL + 2));") &&
-			Has(FunctionBody(browser, "paintCells"), "this.add(tf,boxR + 2 - tf.width,param5 + (param6 - tf.height) / 2);") &&
+			Has(FunctionBody(browser, "paintCells"), "tf.x = boxR + 2 - tf.width;") &&
+			Has(FunctionBody(browser, "paintCells"), "tf.y = param5 + (param6 - tf.height) / 2;") &&
 			!Has(FunctionBody(browser, "paintCells"), "tf.width = 120;") &&
 			Has(FunctionBody(browser, "paintList"), "this.colX(param1,param2,-1,cols.length) - COL_GAP") &&
 			!Has(FunctionBody(browser, "paintList"), "(cells[0] as TextField).textWidth") &&
@@ -1607,7 +1608,8 @@ static void CheckMovie(const fs::path& root)
 		"list columns never overlap: each value and header is cut to its box, names end before the first box");
 	// v5 items 4 and 5: a value control splits at the middle of its box. The old row cut the
 	// label 70px in from the right, so both arrows landed on the same half.
-	Expect(Has(FunctionBody(settings, "paintDrop"), "var mid:Number = x + w / 2;") &&
+	Expect(Has(FunctionBody(settings, "paintDrop"), "this.hit(x,param2 - 14,w,28,\"drop\",param4);") &&
+			!Has(FunctionBody(settings, "paintDrop"), "\"less\"") &&
 			!Has(settings, "param2 - 70") &&
 			Has(FunctionBody(kit, "iconY", "internal"), "param1.getLineMetrics(0)") &&
 			CountOf(browser, "k.iconY(") == 6,
@@ -2434,8 +2436,8 @@ static void CheckV6Keys(const fs::path& root)
 	// Bug 4: a Find with no match names the category it looked in.
 	Expect(Has(FunctionBody(browser, "findMissText", "internal"), "return \"No matches for \\u201C\" + shown + \"\\u201D in \" + cat;") &&
 			Has(FunctionBody(browser, "findMissText", "internal"), "return \"No matches for \\u201C\" + shown + \"\\u201D in any category\";") &&
-			InOrder(FunctionBody(browser, "paintList"), {"var searching:Boolean = this.findShown.length > 0 && this.catalog != null && this.catalog.length > 0;",
-					   "this.findMissText()", "Searched every category in the maker list",
+			InOrder(FunctionBody(browser, "paintList"), {"var searching:Boolean = this.findShown.length > 0 && this.findPool() > 0;",
+					   "this.findMissText()", "Searched every category: the maker list and every tab opened",
 					   "Find looks in this category only \\u00B7 "}),
 		"an empty Find result says it searched every category, and falls back to this category when the maker list has no names");
 
@@ -3248,7 +3250,7 @@ static void CheckV7Categories(const fs::path& root)
 			Has(FunctionBody(browser, "jumpStep"), "return this.giveBack(target,\"ring\");") &&
 			Has(FunctionBody(browser, "giveBack"), "this.jumpStage = \"back\";") &&
 			Has(FunctionBody(browser, "giveBack"), "this.sendCategory(back);") &&
-			Has(FunctionBody(browser, "holdJump"), "this.jumpHint = param1 + ") &&
+			Has(FunctionBody(browser, "holdJump"), "this.jumpHint = param2 == \"ring\" ? param1 + ") &&
 			Has(FunctionBody(browser, "paintScanBanner"), "this.jumpHint;") &&
 			!Has(FunctionBody(browser, "jumpStep"), "\"toWeapons\"") &&
 			!Has(FunctionBody(browser, "jumpStep"), "\"exit\"") &&
@@ -3835,12 +3837,12 @@ static void CheckCategoryCache(const fs::path& root)
 			InOrder(FunctionBody(browser, "learnMenu"), {"this.liveRing.walked == true", "var ring:Object = this.ringFor(param1, nextName, prevName);"}) &&
 			Has(FunctionBody(browser, "stepDiscovery"), "this.discover.firstNext"),
 		"a category click sends one cached offset, and a finished ring is not scanned again");
-	Expect(Has(FunctionBody(browser, "rebuild"), "this.findShown.length > 0 && this.findAll && this.catalog != null") &&
+	Expect(Has(FunctionBody(browser, "rebuild"), "this.findShown.length > 0 && this.findAll && this.findPool() > 0") &&
 			Has(FunctionBody(browser, "onAct", "override internal"), "case \"scope\":") &&
-			Has(FunctionBody(browser, "onAct", "override internal"), "this.findAll = false;") &&
-			Has(FunctionBody(browser, "onAct", "override internal"), "this.findAll = true;") &&
+			Has(FunctionBody(browser, "onAct", "override internal"), "this.findAll = !this.findAll;") &&
+			!Has(FunctionBody(browser, "onAct", "override internal"), "this.findAll = true;") &&
 			Has(FunctionBody(browser, "paintStripTop"), "\"scope\"") &&
-			Has(FunctionBody(browser, "findMissText", "internal"), "this.findAll && this.catalog"),
+			Has(FunctionBody(browser, "findMissText", "internal"), "this.findAll && this.findPool() > 0"),
 		"Find searches every category or only the open one, and the choice is shown");
 	Expect(Has(FunctionBody(browser, "buildGridTiles"), "\"custom\":true") &&
 			Has(FunctionBody(browser, "buildGridTiles"), "while(c < this.customNames.length)") &&
@@ -3916,7 +3918,7 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(ReadFile(root / "actionscript" / "HsbKit.as"), "if(this.flat) { floor = 13; }") &&
 			InOrder(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paint", "internal"), {"this.kit.flat = true;", "this.paintAll();", "this.kit.flat = false;"}),
 		"settings text uses the main Settings 2.0 sizes at 13 px in both movies, and nothing draws under 13");
-	Expect(Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintSide"), "if(this.selKind == \"side\")") &&
+	Expect(Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintSide"), "if(on && this.selKind == \"side\")") &&
 			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintSide"), "k.text(10,HsbKit.MUTED,true,1.4)") &&
 			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintRowText"), "var top:Number = Math.round(param3 + (rh - block) / 2) - 2;") &&
 			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintDrop"), "var w:Number = 148;"),
@@ -3934,7 +3936,7 @@ static void CheckCategoryCache(const fs::path& root)
 	Expect(hsb::CheckSetting("Layout", "BrowserWidth", "980", wide) && wide.value == "980", "the widest parts window is kept");
 	Expect(!hsb::CheckSetting("Layout", "BrowserWidth", "500", wide) && !hsb::CheckSetting("Layout", "BrowserWidth", "981", wide), "a parts width outside the default-to-wide range is refused");
 	Expect(Has(FunctionBody(browser, "clampWidth"), "if(w > maxW) { w = maxW; }") &&
-			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "step"), "param2 * 80") &&
+			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "dropOptions"), "while(built + add * 80 <= 980)") &&
 			Has(ReadFile(root / "actionscript" / "HsbSettings.as"), "PARTS WINDOW WIDTH") &&
 			!Has(FunctionBody(browser, "paint"), "\"resize\"") &&
 			!Has(browser, "settingsHeld"),
@@ -4304,6 +4306,120 @@ static void CheckSettingsNav(const fs::path& root)
 	Expect(Has(input, "call.token = \"find\";"), "the slash rule lives in the shared key path");
 }
 
+// Round 4: a category click builds once and reuses its labels, Find covers every category,
+// the player's makers are a list in the user file, and Settings uses the HUD metrics with
+// one highlight and real dropdowns.
+static void CheckRound4(const fs::path& root)
+{
+	const fs::path as = root / "actionscript";
+	const std::string browser = ReadFile(as / "HsbBrowser.as");
+	const std::string assign = ReadFile(as / "HsbAssign.as");
+	const std::string settings = ReadFile(as / "HsbSettings.as");
+	const std::string kit = ReadFile(as / "HsbKit.as");
+	const std::string dialog = ReadFile(as / "HsbDialog.as");
+	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
+
+	// Item 1: no new field per cleaned name, no second fill of an unchanged list, pooled rows,
+	// and a Loading state set on the first offset and cleared on landing.
+	const std::string clean = FunctionBody(browser, "cleanText");
+	Expect(Has(clean, "if(known is String) { return String(known); }") &&
+			Has(clean, "if(this.cleanTf == null) { this.cleanTf = this.kit.text(13,0); }") &&
+			CountOf(clean, "this.kit.text(") == 1 &&
+			Has(clean, "if(this.cleanMemoN >= CLEAN_MEMO_CAP)") &&
+			!Has(FunctionBody(browser, "onParts", "internal"), "var t:TextField = this.kit.text(13,0);"),
+		"a cleaned name reuses one field and a capped memo");
+	Expect(InOrder(FunctionBody(browser, "refeed"), {"var same:Boolean = this.listHolds(list,ids);", "list.visible = false;",
+				   "if(!same) { list.InitializeEntries(entries); }", "list.visible = was;"}) &&
+			Has(FunctionBody(browser, "listHolds"), "if(n != param2.length || n == 0) { return false; }") &&
+			Has(FunctionBody(browser, "listHolds"), "String(d.uFormID) != String(param2[i])"),
+		"the game list is filled again only when Horizon's order differs");
+	Expect(Has(FunctionBody(browser, "rowField"), "if(n < pool.length)") &&
+			Has(FunctionBody(browser, "rowField"), "this.kit.reuse(tf);") &&
+			Has(FunctionBody(browser, "paintCells"), "tf = this.rowField(strong ? \"cellStrong\" : \"cell\",14,ink,strong,0,\"right\");") &&
+			!Has(FunctionBody(browser, "paintCells"), "k.text(") &&
+			Has(FunctionBody(browser, "paintList"), "this.rowField(sel ? \"nameSel\" : \"name\",14,color,sel);") &&
+			Has(FunctionBody(browser, "paintList"), "this.beginRows();") &&
+			Has(FunctionBody(browser, "paintList"), "this.endRows();") &&
+			InOrder(FunctionBody(browser, "paint", "internal"), {"this.parkGrid();", "this.parkRows();", "this.wipe();"}) &&
+			Has(FunctionBody(kit, "reuse", "internal"), "param1.embedFonts = "),
+		"list rows reuse their labels across paints and only take new text and color");
+	Expect(InOrder(FunctionBody(browser, "jumpStep"), {"if(this.jumpSends == 1) { this.showLoading(target); }", "this.sendCategory(offset);"}) &&
+			Has(FunctionBody(browser, "showLoading"), "this.paint();") &&
+			Has(FunctionBody(browser, "clearJump"), "this.loadingTab = \"\";") &&
+			InOrder(FunctionBody(browser, "onParts", "internal"), {"if(this.stepPending())", "this.loadingTab = \"\";", "this.rebuild();"}) &&
+			Has(FunctionBody(browser, "paint", "internal"), "else if(!this.grid && this.loadingTab.length > 0) { this.paintLoading(w,LIST_PAD,y); }") &&
+			Has(FunctionBody(browser, "paintLoading"), "\"Loading \" + this.loadingTab + \"\\u2026\""),
+		"a click shows Loading at once and the landing build clears it, with no timer");
+
+	// Item 2: Find with every category searches the maker list and every listed part.
+	Expect(Has(FunctionBody(browser, "onParts", "internal"), "this.seenParts[partKey] = {\"name\":this.cleanText(name),\"tab\":this.tabName,\"maker\":\"\"};") &&
+			Has(FunctionBody(browser, "rebuildFind"), "for(var seenKey:String in this.seenParts)") &&
+			Has(FunctionBody(browser, "rebuildFind"), "named[seenKey] == true") &&
+			Has(FunctionBody(browser, "findPool"), "this.seenCount") &&
+			InOrder(FunctionBody(browser, "startFind", "internal"), {"if(this.grid)", "this.grid = false;", "this.findAll = true;", "this.findOn = true;"}),
+		"Find with every category covers parts the maker list does not name, and typing over the overlay shows the results");
+
+	// Item 3: the player's makers.
+	Expect(Has(FunctionBody(assign, "makerRows", "internal static"), "\"New maker\\u2026\",\"id\":\"newmaker\"") &&
+			Has(FunctionBody(assign, "makerRows", "internal static"), "\"id\":\"renamemaker\"") &&
+			Has(FunctionBody(assign, "makerRows", "internal static"), "\"id\":\"deletemaker\"") &&
+			!Has(assign, "MAKERS.concat([\"Custom\"])") &&
+			!Has(FunctionBody(assign, "openFieldMenu"), "items.length < 24") &&
+			Has(FunctionBody(assign, "askMaker"), "HsbDialog.askName(") &&
+			Has(FunctionBody(dialog, "askName", "internal static"), "d.promptText = param5 != null ? param5.substring(0,24) : \"\";") &&
+			Has(FunctionBody(browser, "customMakerNames", "internal"), "this.hsb.callDll(\"makerlist\",\"\")") &&
+			Has(FunctionBody(browser, "saveMakers"), "this.hsb.callDll(\"makersave\",lines)") &&
+			Has(FunctionBody(browser, "renameMaker", "internal"), "if(String(this.makerByForm[id]) == param1) { this.makerByForm[id] = name; }") &&
+			Has(plugin, "if (kind == \"makerlist\")") && Has(plugin, "if (kind == \"makersave\")") &&
+			Has(CppBody(plugin, "std::string StoreMakerList("), "g_makerUserDirty.store(true);") &&
+			!Has(CppBody(plugin, "std::string StoreMakerList("), "WriteReplace"),
+		"New maker opens a centered name dialog, the list has rename and delete, and the plugin saves it on the job tick");
+	{
+		hsb::MakerTable user;
+		const auto read = hsb::MergeMakerText(R"({"version":2,"parts":[],"makers":["Kepler Works","kepler works"," Orion  ","Unsorted"]})", user);
+		Expect(read.parsed && user.makers.size() == 2 && user.makers[0] == "Kepler Works" && user.makers[1] == "Orion",
+			"the user file's makers are read once each, trimmed, and Unsorted is not a maker");
+		const std::string text = hsb::WriteMakerText(user);
+		hsb::MakerTable again;
+		Expect(hsb::MergeMakerText(text, again).parsed && again.makers == user.makers && Has(text, "\"makers\": ["),
+			"the makers list is written and read back the same");
+		hsb::MakerTable plain;
+		Expect(!Has(hsb::WriteMakerText(plain), "makers"), "a file with no makers of the player's own has no makers key");
+		const hsb::MakerListEdit edit = hsb::ParseMakerListText("R\tKepler Works\tKepler Yards\nM\tKepler Yards\nM\tOrion\n");
+		Expect(edit.ok && edit.names.size() == 2 && edit.renameFrom == "Kepler Works" && edit.renameTo == "Kepler Yards",
+			"a maker save carries the whole list and one rename");
+		Expect(!hsb::ParseMakerListText("X\tbad\n").ok && !hsb::ParseMakerListText("R\tonly\n").ok && hsb::ParseMakerListText("").ok,
+			"a bad maker save line is refused, and an empty list is allowed");
+		hsb::MakerTable rows;
+		hsb::MakerRecord row;
+		row.maker = "Kepler Works";
+		rows.byForm["a.esm|00000001"] = row;
+		rows.byName["Hull"] = row;
+		Expect(hsb::RenameMakerRows(rows, "Kepler Works", "Kepler Yards") == 2 && rows.byForm["a.esm|00000001"].maker == "Kepler Yards",
+			"a rename moves every part stored with the old maker");
+	}
+
+	// Item 4: one highlight, HUD metrics, real dropdowns.
+	Expect(!Has(FunctionBody(settings, "paintSide"), "k.outline(") &&
+			!Has(FunctionBody(settings, "paintSide"), "k.fill(g,0,y + 6,3,") &&
+			Has(FunctionBody(settings, "paintSide"), "var ih:Number = this.px(SIDE_ROW);") &&
+			Has(FunctionBody(settings, "drawFocus", "override internal"), "this.clearRing();") &&
+			!Has(FunctionBody(settings, "paintBody"), "k.fill(g,x0,y + 8,3,rh - 16,1,k.accent,1);"),
+		"a selected sidebar or list row shows one highlight: a soft fill, no bar, outline or ring");
+	Expect(Has(settings, "private static const ROW_H:Number = 48;") && Has(settings, "private static const SIDE_ROW:Number = 44;") &&
+			Has(FunctionBody(settings, "px"), "return param1;") &&
+			Has(FunctionBody(settings, "fitWindow"), "Math.max(1000,Math.min(1260,maxW - 48))") &&
+			Has(FunctionBody(kit, "u", "internal"), "this.lrg && !this.flat"),
+		"Settings uses the HUD Settings lengths and window fit in both movies");
+	Expect(Has(FunctionBody(settings, "openDrop"), "HsbDialog.menu(") &&
+			Has(FunctionBody(settings, "activate"), "else if(kind == \"step\" || kind == \"drop\") { this.openDrop(key); }") &&
+			Has(FunctionBody(settings, "onAct", "override internal"), "case \"drop\":") &&
+			Has(FunctionBody(settings, "step"), "var opts:Array = this.dropOptions(param1);") &&
+			Has(FunctionBody(settings, "dropOptions"), "[0,8,16,24,34,48,64,80,100,120]") &&
+			Has(FunctionBody(settings, "paintDrop"), "k.icon(g,\"chevD\","),
+		"every value box opens a menu of options, and L/R steps through the same options");
+}
+
 int main()
 {
 	CheckGuard();
@@ -4343,6 +4459,7 @@ int main()
 	CheckMenuNodes();
 	CheckSettingsNav(root);
 	CheckCategoryCache(root);
+	CheckRound4(root);
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";

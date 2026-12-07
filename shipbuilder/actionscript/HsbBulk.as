@@ -194,7 +194,7 @@ package
          }
          var by:Number = top + POOL * ROW + 8;
          this.place(this.barF[3] as TextField,pad,by,360);
-         k.put(this.barF[3] as TextField,"Set Maker  " + this.choice(this.makerAt,HsbAssign.MAKERS,this.customMaker));
+         k.put(this.barF[3] as TextField,"Set Maker  " + this.choice(this.makerAt,HsbAssign.allMakers(this.hsb),this.customMaker));
          this.hit(pad,by - 2,360,24,"setmaker");
          this.place(this.barF[4] as TextField,390,by,340);
          k.put(this.barF[4] as TextField,"Set Type  " + this.choice(this.typeAt,HsbAssign.TYPES,""));
@@ -388,7 +388,8 @@ package
       private function cycle(param1:int):void
       {
          if(this.barAt == 4) { this.apply(); return; }
-         if(this.barAt == 0) { this.makerAt = this.step(this.makerAt,HsbAssign.MAKERS.length + 1,param1); }
+         var makers:Array = HsbAssign.allMakers(this.hsb);
+         if(this.barAt == 0) { this.makerAt = this.step(this.makerAt,makers.length + 1,param1); }
          else if(this.barAt == 1) { this.typeAt = this.step(this.typeAt,HsbAssign.TYPES.length,param1); }
          else if(this.barAt == 2) { this.subAt = this.step(this.subAt,HsbAssign.ROOMS.length,param1); }
          else
@@ -396,7 +397,7 @@ package
             var names:Array = this.categoryNames();
             this.catAt = this.step(this.catAt,names.length,param1);
          }
-         if(this.makerAt >= HsbAssign.MAKERS.length) { this.typing = "maker"; this.hsb.beginText(this); }
+         if(this.makerAt >= makers.length) { this.typing = "maker"; this.hsb.beginText(this); }
          else if(this.catAt >= 0)
          {
             var picked:Array = this.categoryNames();
@@ -426,7 +427,8 @@ package
          var cat:String = "";
          if(this.makerAt >= 0)
          {
-            maker = this.makerAt < HsbAssign.MAKERS.length ? String(HsbAssign.MAKERS[this.makerAt]) : this.customMaker;
+            var makers:Array = HsbAssign.allMakers(this.hsb);
+            maker = this.makerAt < makers.length ? String(makers[this.makerAt]) : this.customMaker;
             if(maker.length == 0) { this.hsb.note("ASSIGN needs a maker"); return; }
             flags += "M";
          }

@@ -131,6 +131,15 @@ package
          this.addChild(this.ring);
       }
 
+      // Purpose: take the keyboard ring off without drawing one. For a box whose
+      //    rows draw their own focus style. Author: Moragar. Last modified: 2026-12-07.
+      internal function clearRing():void
+      {
+         if(this.ring == null) { return; }
+         this.ring.graphics.clear();
+         if(this.ring.parent == this) { this.removeChild(this.ring); }
+      }
+
       // The recorded control with this id (and data, when given), or null.
       internal function hitFor(param1:String, param2:* = null):Object
       {

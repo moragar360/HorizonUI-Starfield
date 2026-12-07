@@ -119,10 +119,12 @@ package
       //    dialog. The field shows a caret. Enter confirms. Esc cancels.
       //    Nothing blinks, so this is not per-frame work.
       // Dependencies: openPop, beginText. Author: Moragar. Last modified: 2026-12-06.
-      internal static function askName(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:Function):HsbDialog
+      internal static function askName(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:Function, param5:String = ""):HsbDialog
       {
          var d:HsbDialog = new HsbDialog(param1,param2,"prompt",param3);
          d.modal = true;
+         // A rename starts from the old name, cut to the field's 24 characters.
+         d.promptText = param5 != null ? param5.substring(0,24) : "";
          d.anchorX = -1;
          d.anchorY = -1;
          d.pick = function(param5:String, param6:*):void
