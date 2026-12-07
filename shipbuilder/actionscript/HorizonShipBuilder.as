@@ -9,6 +9,7 @@ package
    import flash.display.InteractiveObject;
    import flash.display.Graphics;
    import flash.display.Sprite;
+   import flash.display.Stage;
    import flash.events.Event;
    import flash.events.EventDispatcher;
    import flash.events.MouseEvent;
@@ -18,6 +19,7 @@ package
    import flash.text.TextFieldType;
    import flash.text.TextFormat;
    import flash.utils.getDefinitionByName;
+   import flash.utils.getTimer;
    import flash.utils.getQualifiedClassName;
 
    // Purpose: Horizon Ship Builder 0.2. Draws the whole builder interface from the approved gold
@@ -85,6 +87,15 @@ package
       private static const FIELD_TRIES:int = 20;
       // A cancel or accept can arrive both as a DLL key token and as the game's own event.
       private static const DOUBLE_FRAMES:int = 6;
+      // Event-driven refresh. After a game feed, a plugin call or input, adapt() and the panel
+      // ticks run for SETTLE_FRAMES frames, then the ENTER_FRAME listener is removed. A deadline
+      // (hover dwell, typing pause, color tab wait, font retry) keeps it until that time, never
+      // longer than SETTLE_CAP_MS after it was armed. With the menu idle no listener is attached.
+      private static const SETTLE_FRAMES:int = 3;
+      private static const SETTLE_CAP_MS:int = 4000;
+      // The two font retries, by time since the builder opened (were frames 30 and 120 at 60 fps).
+      private static const FACE_RETRY_A_MS:int = 500;
+      private static const FACE_RETRY_B_MS:int = 2000;
       // Frames after a Horizon text field lets go of the keyboard in which the game's own
       // Accept, Enter, Cancel or Escape still belongs to that field: Enter or Esc arrives both
       // as a DLL key token (which ends typing) and as the game's event, in either order, and the
@@ -124,7 +135,18 @@ package
       private var fileWait:Object;
       private var fileSeq:int;
       private var probe:HorizonShipBuilderProbe;
-      private var frameN:int;
+      // Settle state: whether the ENTER_FRAME listener is attached, frames left, the deadline in
+      // getTimer() milliseconds, when it was attached, and the stage it was attached to.
+      private var settleOn:Boolean = false;
+      private var settleLeft:int = 0;
+      private var holdUntil:int = 0;
+      private var settleStart:int = 0;
+      private var settleStage:Stage = null;
+      private var pumps:int = 0;
+      private var openAt:int = 0;
+      private var faceRetryA:Boolean = false;
+      private var faceRetryB:Boolean = false;
+      private var adaptNoted:Boolean = false;
       private var faceTries:int;
       private var facePick:String;
       private var debugOn:Boolean;
@@ -267,7 +289,6 @@ package
          this.fileOut = [];
          this.fileWait = {};
          this.fileSeq = 0;
-         this.frameN = 0;
          this.faceTries = 0;
          this.facePick = "0";
          this.linesDropped = 0;
@@ -405,6 +426,7 @@ package
       // Dependencies: requests queued by fileOp.
       public function files(param1:String):void
       {
+         this.settle();
          if(param1 == null || param1.length == 0) { return; }
          var rows:Array = param1.split("\n");
          var i:int = 0;
@@ -430,6 +452,7 @@ package
       // Inputs: 1 to enable. Outputs: none. Dependencies: HorizonShipBuilderProbe.
       public function setDebug(param1:Number):void
       {
+         this.settle();
          if(int(param1) != 1) { return; }
          this.debugOn = true;
          if(this.probe == null)
@@ -451,6 +474,7 @@ package
       //    one PROFILE READ is sent while pills are still loading. Dependencies: onProfile.
       public function apply(param1:String):void
       {
+         this.settle();
          if(param1 == null) { return; }
          var rows:Array = param1.split("\n");
          var i:int = 0;
@@ -491,6 +515,7 @@ package
       // Outputs: drives Horizon controls. Dependencies: HOT rectangles published by pushState.
       public function feed(param1:String):void
       {
+         this.settle();
          if(param1 == null || param1.length == 0) { return; }
          var rows:Array = param1.split("\n");
          var i:int = 0;
@@ -507,6 +532,7 @@ package
       // Inputs: 1 saved, 0 failed. Outputs: a note in the open popup. Dependencies: WriteIniNow.
       public function saved(param1:Number):void
       {
+         this.settle();
          this.saveNote = int(param1) == 1 ? "" : "Could not save. Changes last until you close the game.";
          if(int(param1) != 1) { this.note("SAVE failed"); }
          var top:HsbBox = this.topPop();
@@ -519,6 +545,7 @@ package
       //    the browser then walks the categories once, unless a saved ring was read.
       public function index(param1:String):void
       {
+         this.settle();
          if(this.browser != null) { this.browser.applyIndex(param1); }
       }
 
@@ -529,13 +556,14 @@ package
       // Dependencies: the splice calls this before the vanilla chain.
       public function wantsEvent(param1:String, param2:Boolean):Boolean
       {
+         this.settle();
          var capture:Boolean = this.capturing();
-         if(this.debugOn) { this.note("INPUT ev=" + param1 + " down=" + (param2 ? 1 : 0) + " cap=" + (capture ? 1 : 0) + " text=" + (this.textOwner != null ? 1 : 0) + " sinceText=" + (this.frameN - this.lastTextEnd)); }
+         if(this.debugOn) { this.note("INPUT ev=" + param1 + " down=" + (param2 ? 1 : 0) + " cap=" + (capture ? 1 : 0) + " text=" + (this.textOwner != null ? 1 : 0) + " sinceText=" + (this.frame() - this.lastTextEnd)); }
          // Just after a text field ended, its Enter or Esc is still the field's (TEXT_GRACE).
          var open:Boolean = capture || this.textGrace(param1);
          if(param2)
          {
-            this.heldEvents[param1] = open ? this.frameN : -1;
+            this.heldEvents[param1] = open ? this.frame() : -1;
             if(capture) { this.padEvent(param1); }
             return open;
          }
@@ -566,6 +594,8 @@ package
       private function onStage(param1:Event):void
       {
          removeEventListener(Event.ADDED_TO_STAGE,this.onStage);
+         // The font retries count from here, even when a feed arms a settle during build().
+         this.openAt = getTimer();
          this.note("INIT stage begin");
          var url:String = "";
          try { url = String(root.loaderInfo.url); } catch(err:Error) { url = ""; }
@@ -628,7 +658,10 @@ package
             this.build();
             this.listen();
             this.fileOp("PROFILE",["READ"],"",this.onProfile);
-            stage.addEventListener(Event.ENTER_FRAME,this.onFrame);
+            // Menu open: one short settle. While a font retry may still be due, the
+            // settle is held until the second retry time, then the listener is removed.
+            if(this.kit.face.length == 0 || this.kit.faceFallback) { this.holdFor(FACE_RETRY_B_MS + 50); }
+            this.settle();
             this.note("INIT build end");
             built = 1;
          }
@@ -643,10 +676,84 @@ package
          this.exchange();
       }
 
+      // Purpose: arm a short settle after an event. Inputs: none. Outputs: the
+      //    ENTER_FRAME listener attached once, with SETTLE_FRAMES frames to run.
+      //    Callers: menu open (onStage), every game feed (sub), every plugin call
+      //    (apply, feed, files, index, saved, setDebug, callbackUp/Down, wake),
+      //    the vanilla input splice (wantsEvent), mark, markAll and the browser's
+      //    invalidate. Dependencies: onFrame, unsettle. Not per frame by itself.
+      // Author: Moragar. Last modified: 2026-12-06.
+      internal function settle():void
+      {
+         if(this.settleLeft < SETTLE_FRAMES) { this.settleLeft = SETTLE_FRAMES; }
+         if(this.settleOn) { return; }
+         var st:Stage = this.stage;
+         if(st == null) { return; }
+         this.settleOn = true;
+         this.settleStart = getTimer();
+         this.settleStage = st;
+         st.addEventListener(Event.ENTER_FRAME,this.onFrame);
+      }
+
+      // Purpose: keep the settle until a deadline. Inputs: milliseconds from now.
+      //    Outputs: holdUntil moved later, capped at SETTLE_CAP_MS; a settle armed.
+      // Dependencies: settle.
+      // Author: Moragar. Last modified: 2026-12-06.
+      internal function holdFor(param1:int):void
+      {
+         var ms:int = param1 < SETTLE_CAP_MS ? param1 : SETTLE_CAP_MS;
+         var until:int = getTimer() + ms;
+         if(until > this.holdUntil) { this.holdUntil = until; }
+         this.settle();
+      }
+
+      // Purpose: remove the ENTER_FRAME listener. Inputs: none. Outputs: no frame work
+      //    until the next event. Arrange is refreshed once, at the end of the settle.
+      // Dependencies: arrange.tick.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function unsettle():void
+      {
+         this.settleLeft = 0;
+         if(!this.settleOn) { return; }
+         this.settleOn = false;
+         if(this.settleStage != null) { this.settleStage.removeEventListener(Event.ENTER_FRAME,this.onFrame); }
+         this.settleStage = null;
+         try { if(this.arrange != null && this.arrange.visible) { this.arrange.tick(); } }
+         catch(err:Error) { this.note("ARRANGE fault " + err.errorID); }
+      }
+
+      // Purpose: one frame of a settle. Inputs: none. Outputs: the font retries
+      //    when due, adapt() (vanilla panel mirror, covers, dirty paints, panel
+      //    ticks), then the listener removed once the frames ran out and no
+      //    deadline is pending, or SETTLE_CAP_MS after it was armed.
+      // Dependencies: retryFaces, adapt, unsettle.
+      // Author: Moragar. Last modified: 2026-12-06.
       private function onFrame(param1:Event):void
       {
-         this.frameN++;
-         if(this.kit.face.length == 0 && this.faceTries < 3 && (this.frameN == 30 || this.frameN == 120))
+         var now:int = getTimer();
+         this.pumps++;
+         this.retryFaces(now);
+         if(this.pumps >= 2)
+         {
+            try { this.adapt(); }
+            catch(err:Error) { if(!this.adaptNoted) { this.adaptNoted = true; this.note("ADAPT fault " + err.errorID); } }
+         }
+         if(this.settleLeft > 0) { this.settleLeft--; }
+         if((this.settleLeft <= 0 && now >= this.holdUntil) || now - this.settleStart > SETTLE_CAP_MS) { this.unsettle(); }
+      }
+
+      // Purpose: the two font retries, once each, by time since open.
+      // Inputs: getTimer() now. Outputs: proveFace or retryFace, then a restyle.
+      // Dependencies: proveFace, HsbKit.retryFace.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function retryFaces(param1:int):void
+      {
+         var age:int = param1 - this.openAt;
+         var due:Boolean = false;
+         if(!this.faceRetryA && age >= FACE_RETRY_A_MS) { this.faceRetryA = true; due = true; }
+         else if(this.faceRetryA && !this.faceRetryB && age >= FACE_RETRY_B_MS) { this.faceRetryB = true; due = true; }
+         if(!due) { return; }
+         if(this.kit.face.length == 0 && this.faceTries < 3)
          {
             try
             {
@@ -655,7 +762,7 @@ package
             }
             catch(err:Error) { this.note("FONT err=" + this.errText(err)); }
          }
-         if(this.kit.faceFallback && (this.frameN == 30 || this.frameN == 120))
+         if(this.kit.faceFallback)
          {
             try
             {
@@ -673,9 +780,6 @@ package
                if(stripOn2) { this.note("FONT face err=" + this.errText(err2)); }
             }
          }
-         if(this.frameN < 2) { return; }
-         try { this.adapt(); }
-         catch(err:Error) { if(this.frameN % 120 == 0) { this.note("ADAPT fault " + err.errorID); } }
       }
 
       // The face is a fontName from enumerateFonts(false). Body takes the first
@@ -1872,11 +1976,13 @@ package
       {
          this.dirty = {"Power":true,"Module":true,"Credits":true,"Browser":true,"Stats":true,"Hints":true,"Cluster":true,"Colors":true,"Flight":true,"Notice":true};
          if(this.browser != null) { this.browser.invalidate(); }
+         this.settle();
       }
 
       internal function mark(param1:String):void
       {
          this.dirty[param1] = true;
+         this.settle();
       }
 
       // Purpose: queue one setting for the DLL to merge into HorizonShipBuilder.user.ini.
@@ -1951,6 +2057,8 @@ package
          this.sub("ColorSwatchesBrightness",function(param1:Object):void { colors.onGradient(2,param1.aSwatches as Array); mark("Colors"); });
          this.sub("StaticData",function(param1:Object):void { dStatic = param1; });
          this.sub("HangarData",function(param1:Object):void { dHangar = param1; });
+         // Vanilla hides ButtonBar_mc here. The feed only arms a settle, so the Hints mirror follows.
+         this.sub("ExitConfirmationData",function(param1:Object):void { });
          this.sub("PartEntries",function(param1:Object):void { browser.onParts(param1); });
          this.sub("UpgradeEntries",function(param1:Object):void { browser.onParts(param1); });
       }
@@ -1966,6 +2074,7 @@ package
                var data:Object = null;
                try { data = param3.data; } catch(err:Error) { data = null; }
                if(data == null) { return; }
+               self.settle();
                try { param2(data); }
                catch(err2:Error) { self.note("FEED " + param1 + " fault " + err2.errorID); }
             });
@@ -2160,16 +2269,21 @@ package
          return true;
       }
 
-      // Purpose: once per frame, mirror which vanilla panels the game shows, keep the matching
-      //    vanilla clips alive but unseen (alpha 0, children off the mouse), and redraw what changed.
-      //    The visibility object is created once. Vanilla does not send an event when a panel
-      //    appears or hides, so this walk stays.
+      // Purpose: on each settle frame, mirror which vanilla panels the game shows, keep the
+      //    matching vanilla clips alive but unseen (alpha 0, children off the mouse), and redraw
+      //    what changed. The visibility object is created once. In the vanilla menu every
+      //    .visible write on these clips runs inside a BSUIDataManager feed handler (HangarData,
+      //    PartEntries, UpgradeEntries, FlightCheckData, ColorInitializationData, StaticData,
+      //    ModuleInfo, ExitConfirmationData) or its constructor and onAddedToStage. The movie
+      //    subscribes to the same feeds, and each one arms a settle, so the mirror runs after the
+      //    vanilla handler without a per-frame poll.
       // Why alpha and not visible=false: vanilla gates its own work on .visible (the palette's
       //    preview event and controller routing), so hiding with visible would stop the game.
       // The native callback is not on the document yet. Keep the vanilla clips clickable and
       // the Horizon layer off the mouse. The next successful hsbDll brings the layer back.
       public function callbackDown():void
       {
+         this.settle();
          this.callbackLive = false;
          if(this.callbackHeld) { return; }
          this.callbackHeld = true;
@@ -2187,6 +2301,7 @@ package
 
       public function callbackUp():void
       {
+         this.settle();
          if(!this.callbackHeld && this.callbackLive) { return; }
          this.callbackLive = true;
          this.callbackHeld = false;
@@ -2199,6 +2314,7 @@ package
       // still delivers the ready ping. It is not called on an idle frame.
       public function wake():void
       {
+         this.settle();
          this.exchange();
       }
 
@@ -2242,7 +2358,6 @@ package
          this.paintDirty();
          this.browser.tick();
          this.colors.tick();
-         if(this.arrange != null && this.arrange.visible) { this.arrange.tick(); }
       }
 
       private function coverAll(param1:Boolean):void
@@ -2318,13 +2433,16 @@ package
       {
          var key:String;
          var painted:int = 0;
+         var seen:int = 0;
          for(key in this.dirty)
          {
+            seen++;
             if(this.dirty[key] != true) { continue; }
             try { this.paint(key); painted++; }
             catch(err:Error) { this.note("PAINT " + key + " fault " + err.errorID); }
          }
-         this.dirty = {};
+         // A new map only when something was marked; an idle pass allocates nothing.
+         if(seen > 0) { this.dirty = {}; }
          if(painted > 0 && !this.fieldsNoted && this.fontStripOn) { this.noteFieldsLate(); }
          if(painted > 0) { this.exchange(); }
       }
@@ -3350,12 +3468,12 @@ package
       //    use. Logged always in that window (rare), and on every close with Probe=1.
       private function notePaletteLost():void
       {
-         var since:int = this.frameN - this.lastTextEnd;
+         var since:int = this.frame() - this.lastTextEnd;
          var typing:Boolean = this.textOwner != null;
          // Probe=1 only (diagnostics stay off by default); recent=1 marks a close while a field
          // was typing or within PALETTE_WATCH frames of one ending.
          if(!this.debugOn) { return; }
-         this.note("FIND palette closed by game text=" + (typing ? this.textOwner.name : "-") + " sinceText=" + since + " recent=" + (typing || since <= PALETTE_WATCH ? 1 : 0) + " key=" + this.lastKey + " sinceKey=" + (this.frameN - this.lastKeyAt) + " sincePress=" + (this.frameN - this.lastPressAt) + " pops=" + this.pops.length);
+         this.note("FIND palette closed by game text=" + (typing ? this.textOwner.name : "-") + " sinceText=" + since + " recent=" + (typing || since <= PALETTE_WATCH ? 1 : 0) + " key=" + this.lastKey + " sinceKey=" + (this.frame() - this.lastKeyAt) + " sincePress=" + (this.frame() - this.lastPressAt) + " pops=" + this.pops.length);
          this.syncLog("palette");
       }
 
@@ -3470,7 +3588,7 @@ package
             return;
          }
          if(param1 != "D" || !param4) { return; }
-         this.lastPressAt = this.frameN;
+         this.lastPressAt = this.frame();
          var top:HsbBox = this.topPop();
          if(top != null && !top.contains2(param2,param3))
          {
@@ -3524,7 +3642,7 @@ package
       private function onKey(param1:String):void
       {
          this.lastKey = param1;
-         this.lastKeyAt = this.frameN;
+         this.lastKeyAt = this.frame();
          if(this.capturing())
          {
             if(param1 == "cancel") { this.cancelTop("key"); return; }
@@ -3603,8 +3721,8 @@ package
 
       internal function cancelTop(param1:String):void
       {
-         if(this.frameN - this.lastCancel < DOUBLE_FRAMES) { return; }
-         this.lastCancel = this.frameN;
+         if(this.frame() - this.lastCancel < DOUBLE_FRAMES) { return; }
+         this.lastCancel = this.frame();
          if(this.textOwner != null && this.textOwner.onKey("cancel")) { return; }
          if(this.arrange != null && this.arrange.visible) { this.arrange.cancel(); return; }
          var top:HsbBox = this.topPop();
@@ -3618,8 +3736,8 @@ package
 
       internal function acceptTop(param1:String):void
       {
-         if(this.frameN - this.lastOk < DOUBLE_FRAMES) { return; }
-         this.lastOk = this.frameN;
+         if(this.frame() - this.lastOk < DOUBLE_FRAMES) { return; }
+         this.lastOk = this.frame();
          if(this.textOwner != null && this.textOwner.onKey("ok")) { return; }
          if(this.arrange != null && this.arrange.visible) { this.arrange.ok(); return; }
          var top:HsbBox = this.topPop();
@@ -3685,7 +3803,7 @@ package
          if(this.textOwner == param1)
          {
             this.textOwner = null;
-            this.lastTextEnd = this.frameN;
+            this.lastTextEnd = this.frame();
          }
       }
 
@@ -3694,7 +3812,7 @@ package
       internal function textGrace(param1:String):Boolean
       {
          if(param1 != "Accept" && param1 != "Enter" && param1 != "Cancel" && param1 != "Escape") { return false; }
-         return this.frameN - this.lastTextEnd <= TEXT_GRACE;
+         return this.frame() - this.lastTextEnd <= TEXT_GRACE;
       }
 
       internal function textActive(param1:HsbBox):Boolean
@@ -4219,9 +4337,11 @@ package
          return param1 < param2 ? param2 : (param1 > param3 ? param3 : param1);
       }
 
+      // Time in 1/60 s steps from getTimer(), so the frame-count constants keep their
+      // meaning without a per-frame counter.
       internal function frame():int
       {
-         return this.frameN;
+         return int(getTimer() * 0.06);
       }
 
       internal function partCredits():Number

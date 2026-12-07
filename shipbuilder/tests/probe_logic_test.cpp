@@ -1215,13 +1215,14 @@ static void CheckMovie(const fs::path& root)
 		"the category grid captures input");
 	Expect(FunctionBody(hub, "wantsEvent", "public") == R"AS(public function wantsEvent(param1:String, param2:Boolean):Boolean
       {
+         this.settle();
          var capture:Boolean = this.capturing();
-         if(this.debugOn) { this.note("INPUT ev=" + param1 + " down=" + (param2 ? 1 : 0) + " cap=" + (capture ? 1 : 0) + " text=" + (this.textOwner != null ? 1 : 0) + " sinceText=" + (this.frameN - this.lastTextEnd)); }
+         if(this.debugOn) { this.note("INPUT ev=" + param1 + " down=" + (param2 ? 1 : 0) + " cap=" + (capture ? 1 : 0) + " text=" + (this.textOwner != null ? 1 : 0) + " sinceText=" + (this.frame() - this.lastTextEnd)); }
          // Just after a text field ended, its Enter or Esc is still the field's (TEXT_GRACE).
          var open:Boolean = capture || this.textGrace(param1);
          if(param2)
          {
-            this.heldEvents[param1] = open ? this.frameN : -1;
+            this.heldEvents[param1] = open ? this.frame() : -1;
             if(capture) { this.padEvent(param1); }
             return open;
          }
@@ -1240,8 +1241,8 @@ static void CheckMovie(const fs::path& root)
          return true;
       }
 )AS", "controller events are consumed only while Horizon captures (or in the text grace after a field ends), Accept and Cancel act once on release");
-	Expect(Has(FunctionBody(hub, "cancelTop", "internal"), "if(this.frameN - this.lastCancel < DOUBLE_FRAMES) { return; }") &&
-		Has(FunctionBody(hub, "acceptTop", "internal"), "if(this.frameN - this.lastOk < DOUBLE_FRAMES) { return; }"), "a cancel or accept acts once per press");
+	Expect(Has(FunctionBody(hub, "cancelTop", "internal"), "if(this.frame() - this.lastCancel < DOUBLE_FRAMES) { return; }") &&
+		Has(FunctionBody(hub, "acceptTop", "internal"), "if(this.frame() - this.lastOk < DOUBLE_FRAMES) { return; }"), "a cancel or accept acts once per press");
 	Expect(Has(FunctionBody(hub, "cancelTop", "internal"), "if(this.gridOpen()) { this.browser.closeGrid(); }"), "Esc closes the category grid");
 	// Find makes the movie capture every press and key, so it may never outlive its field on
 	// screen: folding or hiding the browser, opening a popup or pressing elsewhere ends it.
@@ -1447,10 +1448,11 @@ static void CheckMovie(const fs::path& root)
 		Has(FunctionBody(kit, "useFace", "internal"), "var spare:Array = this.faceCheck(FACE_FALLBACK);") &&
 		Has(FunctionBody(kit, "useFace", "internal"), "\" fbOk=\" + spare[2]") &&
 		!Has(FunctionBody(kit, "useFace", "internal"), "\"FONT face want=\" + FACE") &&
-		Has(FunctionBody(hub, "onFrame"), "if(this.kit.faceFallback && (this.frameN == 30 || this.frameN == 120))") &&
-		CountOf(FunctionBody(hub, "onFrame"), "this.kit.retryFace()") == 1 &&
-		Has(FunctionBody(hub, "onFrame"), "if(stripOn) { this.note(this.kit.faceNote); }") &&
-		Has(FunctionBody(hub, "onFrame"), "if(stripOn2) { this.note(\"FONT face err=\" + this.errText(err2)); }") &&
+		Has(FunctionBody(hub, "retryFaces"), "if(this.kit.faceFallback)") &&
+		Has(FunctionBody(hub, "retryFaces"), "age >= FACE_RETRY_B_MS") &&
+		CountOf(FunctionBody(hub, "retryFaces"), "this.kit.retryFace()") == 1 &&
+		Has(FunctionBody(hub, "retryFaces"), "if(stripOn) { this.note(this.kit.faceNote); }") &&
+		Has(FunctionBody(hub, "retryFaces"), "if(stripOn2) { this.note(\"FONT face err=\" + this.errText(err2)); }") &&
 		CountOf(hub, "this.note(this.kit.faceNote);") == 2 && CountOf(hub, "{ this.note(this.kit.faceNote); }") == 2 &&
 		Has(FunctionBody(hub, "cloneProbe"), "if(!this.fontStripOn || param1 == null) { return; }") &&
 		Has(FunctionBody(hub, "onStage"), "this.kit.face = HsbKit.FACE_FALLBACK;") && Has(FunctionBody(hub, "onStage"), "this.kit.faceFallback = true;") &&
@@ -2390,15 +2392,15 @@ static void CheckV6Keys(const fs::path& root)
 
 	// Bug 1: Enter or Esc that ends a text field never reaches the vanilla menu.
 	Expect(Has(hub, "internal static const TEXT_GRACE:int = 20;") &&
-			InOrder(FunctionBody(hub, "endText", "internal"), {"if(this.textOwner == param1)", "this.textOwner = null;", "this.lastTextEnd = this.frameN;"}),
+			InOrder(FunctionBody(hub, "endText", "internal"), {"if(this.textOwner == param1)", "this.textOwner = null;", "this.lastTextEnd = this.frame();"}),
 		"ending a text field stamps the frame");
 	const std::string grace = FunctionBody(hub, "textGrace", "internal");
 	Expect(Has(grace, "if(param1 != \"Accept\" && param1 != \"Enter\" && param1 != \"Cancel\" && param1 != \"Escape\") { return false; }") &&
-			Has(grace, "return this.frameN - this.lastTextEnd <= TEXT_GRACE;"),
+			Has(grace, "return this.frame() - this.lastTextEnd <= TEXT_GRACE;"),
 		"the text grace covers Accept, Enter, Cancel and Escape for TEXT_GRACE frames");
 	const std::string wants = FunctionBody(hub, "wantsEvent", "public");
 	Expect(InOrder(wants, {"var capture:Boolean = this.capturing();", "var open:Boolean = capture || this.textGrace(param1);", "if(param2)",
-				   "this.heldEvents[param1] = open ? this.frameN : -1;", "if(capture) { this.padEvent(param1); }", "return open;",
+				   "this.heldEvents[param1] = open ? this.frame() : -1;", "if(capture) { this.padEvent(param1); }", "return open;",
 				   "if(!capture) { return held || open; }", "if(!held) { return true; }"}),
 		"a press in the text grace is consumed (and so is its release), and only a capture acts on it");
 	Expect(InOrder(FunctionBody(browser, "stopFind"), {"this.findOn = false;", "this.hsb.endText(this);"}) &&
@@ -2566,6 +2568,29 @@ static void CheckV6f(const fs::path& root)
 			InOrder(FunctionBody(editor, "stopEditing"), {"this.hsb.note(\"PILLS name commit len=\"", "this.hsb.syncLog(\"pill name\");"}) &&
 			InOrder(FunctionBody(editor, "save"), {"if(this.hsb.savePills())", "this.hsb.note(\"PILLS edit saved n=\"", "this.hsb.syncLog(\"pill save\");", "this.hsb.closePop(this,true);"}),
 		"Enter and the pill-name commits ask for the log on disk at once, and a refused save is not called saved");
+	// No permanent ENTER_FRAME: the hub attaches its listener only in settle() and removes
+	// it in unsettle(); the probe only in arm() and unwatch(). Every feed, plugin call and
+	// input arms a short settle, and an idle pass allocates nothing.
+	const std::string probeSrc = ReadFile(as / "HorizonShipBuilderProbe.as");
+	const std::string browserSrc = ReadFile(as / "HsbBrowser.as");
+	Expect(CountOf(hub, "addEventListener(Event.ENTER_FRAME") == 1 && CountOf(hub, "removeEventListener(Event.ENTER_FRAME") == 1 &&
+			Has(FunctionBody(hub, "settle", "internal"), "st.addEventListener(Event.ENTER_FRAME,this.onFrame);") &&
+			Has(FunctionBody(hub, "unsettle"), "this.settleStage.removeEventListener(Event.ENTER_FRAME,this.onFrame);") &&
+			Has(FunctionBody(hub, "onFrame"), "now - this.settleStart > SETTLE_CAP_MS) { this.unsettle(); }") &&
+			!Has(FunctionBody(hub, "onStage"), "stage.addEventListener(Event.ENTER_FRAME") &&
+			Has(FunctionBody(hub, "sub"), "self.settle();") &&
+			Has(FunctionBody(hub, "mark", "internal"), "this.settle();") &&
+			Has(FunctionBody(hub, "feed", "public"), "this.settle();") &&
+			Has(FunctionBody(hub, "listen"), "this.sub(\"ExitConfirmationData\"") &&
+			Has(FunctionBody(hub, "paintDirty"), "if(seen > 0) { this.dirty = {}; }") &&
+			Has(FunctionBody(hub, "frame", "internal"), "return int(getTimer() * 0.06);") &&
+			Has(FunctionBody(browserSrc, "invalidate", "internal"), "this.hsb.settle();") &&
+			Has(FunctionBody(browserSrc, "tick", "internal"), "this.hsb.frame() - this.hoverAt >= DWELL_FRAMES") &&
+			CountOf(probeSrc, "addEventListener(Event.ENTER_FRAME") == 1 && CountOf(probeSrc, "removeEventListener(Event.ENTER_FRAME") == 1 &&
+			Has(FunctionBody(probeSrc, "arm"), "stage.addEventListener(Event.ENTER_FRAME,this.onFrame);") &&
+			Has(FunctionBody(probeSrc, "onFrame"), "this.unwatch();") &&
+			!Has(FunctionBody(probeSrc, "startProbe"), "ENTER_FRAME"),
+		"the per-frame listeners exist only during a bounded settle or a probe arm");
 	Expect(!Has(FunctionBody(hub, "onFrame"), "this.exchange(") &&
 			Has(FunctionBody(hub, "paintDirty"), "if(painted > 0) { this.exchange(); }") &&
 			Has(FunctionBody(hub, "fileOp", "internal"), "this.exchange();") &&
@@ -2997,7 +3022,7 @@ static void CheckV7f(const fs::path& root)
 	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
 	Expect(!hub.empty() && !browser.empty() && !editor.empty() && !model.empty() && !plugin.empty(), "v7f sources read");
 
-	// Bot 3's repro: W goes down before the open (or before the handshake), a field holds the
+	// A review repro: W goes down before the open (or before the handshake), a field holds the
 	// keyboard at the first record Horizon judges, then W auto-repeats and is released.
 	hsb::InputState text;
 	text.text = true;
@@ -3073,7 +3098,7 @@ static void CheckV7f(const fs::path& root)
 		"S-7: the shown count follows the draft's tabs, and says when the pill is not used here");
 	Expect(Has(browser, "internal static const CAT_TEAL:uint = 0x4FD1BE;"), "the teal accent stays");
 
-	// v7g MF-2, Bot 3's stale.cpp: Esc passes in visit 1 (no field) and closes the builder; the
+	// v7g MF-2, a review's stale.cpp: Esc passes in visit 1 (no field) and closes the builder; the
 	// subclass is gone before its release. At the next open nothing is down, and Esc pressed
 	// while typing in Find must be kept from the game.
 	{
@@ -3204,8 +3229,14 @@ static void CheckV7Categories(const fs::path& root)
 			Has(FunctionBody(browser, "stepPending"), "this.tabName == this.jumpTab") &&
 			Has(FunctionBody(browser, "stepPending"), "return this.jumpStep();") &&
 			Has(FunctionBody(browser, "jumpStep"), "this.jumpTries >= 2") &&
-			Has(FunctionBody(browser, "jumpStep"), "if(this.jumpSends >= (this.jumpViaGroup ? 4 : 3))") &&
-			Has(FunctionBody(browser, "jumpStep"), "stage = \"toGroup\";") &&
+			Has(FunctionBody(browser, "jumpStep"), "if(this.jumpSends >= 3)") &&
+			Has(FunctionBody(browser, "jumpStep"), "return this.giveBack(target,\"ring\");") &&
+			Has(FunctionBody(browser, "giveBack"), "this.jumpStage = \"back\";") &&
+			Has(FunctionBody(browser, "giveBack"), "this.sendCategory(back);") &&
+			Has(FunctionBody(browser, "holdJump"), "this.jumpHint = param1 + ") &&
+			Has(FunctionBody(browser, "paintScanBanner"), "this.jumpHint;") &&
+			!Has(FunctionBody(browser, "jumpStep"), "\"toWeapons\"") &&
+			!Has(FunctionBody(browser, "jumpStep"), "\"exit\"") &&
 			Has(FunctionBody(browser, "jumpStep"), "this.activeLevel(this.tabName,liveNext,livePrev)") &&
 			Has(FunctionBody(browser, "activeLevel"), "this.stillInGroup(param1,param2,param3) ? \"child\" : \"parent\"") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "if(this.stepPending()) { this.inParts = false; this.invalidate(); return; }") &&
@@ -3544,15 +3575,15 @@ static void CheckCategoryCache(const fs::path& root)
 		"T\tBallistic\nT\tEnergy\nT\tElectromagnetic\nT\tParticle\nT\tMissiles\nT\tBays\nT\tCARGO\nT\tCockpits\n"
 		"T\tDockers\nT\tEngines\nT\tEquipment\nT\tFuel Tanks\nT\tGear\nC\tMine";
 	const std::string weaponGroup = "T\tWeapons\nT\tBallistic\nT\tEnergy";
-	Expect(hsb::PreferCategoryCache(parent, weaponGroup) == parent,
-		"a three-name weapon group does not replace the longer cached ring");
 	Expect(hsb::PreferCategoryCache(weaponGroup, parent) == parent,
 		"a longer walked ring replaces a shorter one");
 	Expect(hsb::PreferCategoryCache("", weaponGroup) == weaponGroup,
 		"an empty cache accepts the first walk");
+	// The shorter walk keeps the stored tab ring. Custom lines come from the
+	// new save, even when it has none, so a deleted category stays deleted.
 	Expect(hsb::PreferCategoryCache(parent, weaponGroup) ==
 		std::string(parent).substr(0, parent.rfind('\n')),
-		"a short walk with no custom lines drops the stored custom category");
+		"a three-name weapon group keeps the longer cached ring and drops stored custom lines");
 	Expect(hsb::PreferCategoryCache(parent, weaponGroup + "\nC\tYard") ==
 		std::string(parent).substr(0, parent.rfind('\n')) + "\nC\tYard",
 		"a short walk keeps the stored tabs and takes the new custom category");
@@ -3578,7 +3609,7 @@ static void CheckCategoryCache(const fs::path& root)
 		"Grav Drives", "Habs", "Reactors", "Shields", "Structural", "Weapons", "Antares Fulcrum Components",
 		"Ballistic", "Energy", "Electromagnetic", "Particle", "Missiles", "Bays", "CARGO", "Cockpits",
 		"Dockers", "Engines", "Equipment", "Fuel Tanks", "Gear"};
-	const std::vector<std::string> sbcRing = {
+	const std::vector<std::string> keywordRing = {
 		"Grav Drives", "Habs [Deimos]", "Reactors", "Shields", "Structural", "Weapons", "Cockpits (Supplemental)",
 		"Habs (Misc)", "Ballistic", "Energy", "Electromagnetic", "Particle", "Missiles", "Bays", "CARGO", "Cockpits",
 		"Dockers", "Engines", "Equipment", "Fuel Tanks", "Gear"};
@@ -3586,9 +3617,9 @@ static void CheckCategoryCache(const fs::path& root)
 	hsb::CategoryLevels menu;
 	menu.parent = parentRing;
 	menu.child = groupRing;
-	hsb::CategoryLevels sbc;
-	sbc.parent = sbcRing;
-	sbc.child = groupRing;
+	hsb::CategoryLevels keywordMenu;
+	keywordMenu.parent = keywordRing;
+	keywordMenu.child = groupRing;
 	auto apply = [](const std::vector<std::string>& ring, const std::string& from, int offset) {
 		const int n = static_cast<int>(ring.size());
 		int at = -1;
@@ -3624,42 +3655,23 @@ static void CheckCategoryCache(const fs::path& root)
 	const auto wrapped = apply(groupRing, "Weapons", hsb::ExactCategoryOffset(parentRing, "Weapons", "Habs"));
 	Expect(wrapped == "Particle" && wrapped != "Habs",
 		"the parent offset from Weapons wraps onto Particle inside the weapon group");
+	// The weapon group is the ring the game builds while a weapon is selected.
+	// -1 from its Weapons wraps to its own Structural (the playtest), so a tab
+	// that is not on the live ring is held, not sent.
+	Expect(apply(groupRing, "Weapons", -1) == "Structural",
+		"-1 from the group's Weapons wraps to the group's Structural");
 	const auto held = hsb::PlanCategoryJump(menu, "Weapons", "Ballistic", "Habs", "");
-	Expect(held.send && held.offset == -1 && held.stage == "exit" && held.level == "child",
-		"a Weapons tab whose next is Ballistic leaves the group with -1 instead of a parent offset");
+	Expect(!held.send && held.offset == 0 && held.stage == "hold" && held.level == "child",
+		"a Weapons tab whose next is Ballistic holds a parent target instead of sending");
 	const auto subHeld = hsb::PlanCategoryJump(menu, "Ballistic", "Energy", "Habs", "child");
-	Expect(subHeld.send && subHeld.stage == "toWeapons" && subHeld.offset == -1,
-		"a weapon sub-tab inside the group steps to Weapons first, not a parent offset");
-	// The game: the child offset moves on the 8-name group, and -1 from the
-	// group's Weapons lands on the parent array at Weapons' previous tab.
-	auto exitTo = [&](const std::string& start, const std::string& target) {
-		std::string at = start;
-		std::string session = "child";
-		bool inGroup = true;
-		int sends = 0;
-		while (sends < 4) {
-			const auto& ring = inGroup ? groupRing : parentRing;
-			const auto plan = hsb::PlanCategoryJump(menu, at, hsb::CategoryRingNext(ring, at), target, session, apply(ring, at, -1));
-			if (!plan.send) break;
-			++sends;
-			if (inGroup && plan.stage == "exit") {
-				at = apply(parentRing, "Weapons", -1);
-				inGroup = false;
-				session = "parent";
-			} else {
-				at = apply(ring, at, plan.offset);
-			}
-			if (at == target) break;
-		}
-		return std::make_pair(at, sends);
-	};
-	const auto fromBallistic = exitTo("Ballistic", "Habs");
-	const auto fromMissiles = exitTo("Missiles", "Engines");
-	const auto fromGroupWeapons = exitTo("Weapons", "Grav Drives");
-	Expect(fromBallistic.first == "Habs" && fromBallistic.second == 3 &&
-			fromMissiles.first == "Engines" && fromMissiles.second <= 3 &&
-			fromGroupWeapons.first == "Grav Drives" && fromGroupWeapons.second <= 2,
-		"a parent tile clicked inside the weapon group exits the group and lands in 3 sends, with the 4th kept for one correction");
+	Expect(!subHeld.send && subHeld.stage == "hold",
+		"a weapon sub-tab inside the group holds a parent target");
+	// A probe log's ring: iCategoryIndex is the position on the live ring, and it wraps.
+	const std::vector<std::string> loggedRing = {"Equipment", "Structural", "Weapons", "Fuel Tanks (Booster)",
+		"Reactors (Supplemental)", "Ballistic", "Energy", "Electromagnetic", "Particle", "Missiles"};
+	Expect(apply(loggedRing, "Missiles", 1) == "Equipment" &&
+			hsb::ExactCategoryOffset(loggedRing, "Weapons", "Ballistic") == 5 - 2,
+		"the offset on the live ring is the difference of the reported indexes");
 	// The group's -1 lands on the main list's Structural, whose next is Weapons.
 	// The previous name says it is not the group's Structural.
 	Expect(hsb::StillInWeaponGroup(groupRing, "Structural", "Weapons", "Equipment") &&
@@ -3669,8 +3681,7 @@ static void CheckCategoryCache(const fs::path& root)
 			hsb::ActiveCategoryLevel("Weapons", "Ballistic", parentRing, groupRing, "parent", "Structural") == "child" &&
 			hsb::ActiveCategoryLevel("Weapons", "Antares Fulcrum Components", parentRing, groupRing, "child", "Structural") == "parent",
 		"Weapons, Equipment and Structural are told apart by their previous name, so Habs from Ballistic does not land on Weapons");
-	// A weapon class clicked from the main list goes to Weapons first.
-	// The movie's main list leaves the five weapon classes out; the game keeps them in the group.
+	// A weapon class that is not on the known main ring is held, not walked to Weapons.
 	const std::vector<std::string> mainRing = {
 		"Grav Drives", "Habs", "Reactors", "Shields", "Structural", "Weapons", "Antares Fulcrum Components",
 		"Bays", "CARGO", "Cockpits", "Dockers", "Engines", "Equipment", "Fuel Tanks", "Gear"};
@@ -3678,23 +3689,22 @@ static void CheckCategoryCache(const fs::path& root)
 	mainMenu.parent = mainRing;
 	mainMenu.child = groupRing;
 	const auto toGroup = hsb::PlanCategoryJump(mainMenu, "Shields", "Structural", "Ballistic", "parent", "Reactors");
-	Expect(toGroup.send && toGroup.stage == "toGroup" && toGroup.level == "parent" &&
-			apply(mainRing, "Shields", toGroup.offset) == "Weapons",
-		"a weapon class tile clicked from the main list steps to Weapons first");
+	Expect(!toGroup.send && toGroup.stage == "hold",
+		"a weapon class not on the main ring is held, so the click never ends on Weapons");
+	const auto onMain = hsb::PlanCategoryJump(menu, "Shields", "Structural", "Ballistic", "parent", "Reactors");
+	Expect(onMain.send && apply(parentRing, "Shields", onMain.offset) == "Ballistic",
+		"a weapon class on the main ring is one offset there");
 	const auto inGroupStep = hsb::PlanCategoryJump(mainMenu, "Weapons", "Ballistic", "Missiles", "parent", "Structural");
 	Expect(inGroupStep.send && inGroupStep.level == "child" &&
 			apply(groupRing, "Weapons", inGroupStep.offset) == "Missiles",
 		"on Weapons with Ballistic next, the weapon class is one in-group offset");
-	const auto stopOnWeapons = hsb::PlanCategoryJump(mainMenu, "Weapons", "Antares Fulcrum Components", "Ballistic", "parent", "Structural");
-	Expect(!stopOnWeapons.send,
-		"when the group is not live, the click stops on Weapons and sends nothing more");
 	Expect(hsb::ExactCategoryOffset(groupRing, "Ballistic", "Missiles") == 4 &&
 			apply(groupRing, "Ballistic", hsb::ExactCategoryOffset(groupRing, "Ballistic", "Missiles")) == "Missiles" &&
 			apply(groupRing, "Missiles", hsb::ExactCategoryOffset(groupRing, "Missiles", "Weapons")) == "Weapons",
 		"weapon-group offsets are taken on the 8-name group");
-	Expect(land(sbc, "Shields", "Structural", "Habs [Deimos]", "") == "Habs [Deimos]" &&
-			land(sbc, "Shields", "Structural", "Habs (Misc)", "") == "Habs (Misc)" &&
-			land(sbc, "Shields", "Structural", "Habs [Deimos]", "") != land(sbc, "Shields", "Structural", "Habs (Misc)", ""),
+	Expect(land(keywordMenu, "Shields", "Structural", "Habs [Deimos]", "") == "Habs [Deimos]" &&
+			land(keywordMenu, "Shields", "Structural", "Habs (Misc)", "") == "Habs (Misc)" &&
+			land(keywordMenu, "Shields", "Structural", "Habs [Deimos]", "") != land(keywordMenu, "Shields", "Structural", "Habs (Misc)", ""),
 		"Habs [Deimos] and Habs (Misc) are different targets");
 	Expect(hsb::IsWeaponGroupOnly(groupRing) && !hsb::IsWeaponGroupOnly(parentRing),
 		"the 8-name weapon group is not a complete category list");
@@ -3767,7 +3777,7 @@ static void CheckCategoryCache(const fs::path& root)
 			!Has(FunctionBody(browser, "categoryOffset"), "this.tabsMatch(") &&
 			Has(FunctionBody(browser, "buildGridTiles"), "\"id\":modelId") &&
 			Has(FunctionBody(browser, "childNames"), "\"Missiles\",\"Equipment\",\"Structural\"") &&
-			Has(FunctionBody(browser, "parentNames"), "!this.weaponChildName(name)") &&
+			!Has(FunctionBody(browser, "parentNames"), "!this.weaponChildName(name)") &&
 			Has(FunctionBody(browser, "parentNames"), "this.mergeLearned(out);") &&
 			Has(FunctionBody(browser, "levelOffset"), "return int(there) - this.catIndex;") &&
 			Has(FunctionBody(browser, "beginJump"), "var tab:String = this.resolveTab(param1, param2);") &&
@@ -3789,7 +3799,7 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(browser, "goCategory"), "this.changeCategory(offset);") &&
 			Has(FunctionBody(browser, "exactOffset"), "return fwd <= n / 2 ? fwd : fwd - n;") &&
 			Has(FunctionBody(browser, "jumpStep"), "this.sendCategory(offset);") &&
-			Has(FunctionBody(browser, "jumpStep"), "this.clearJump();") &&
+			Has(FunctionBody(browser, "holdJump"), "this.clearJump();") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "if(this.jumpBurst)") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "if(this.discover != null) { this.inParts = false; return; }") &&
 			InOrder(FunctionBody(browser, "learnMenu"), {"this.liveRing.walked == true", "var ring:Object = this.ringFor(param1, nextName, prevName);"}) &&
@@ -3872,8 +3882,15 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintHead"), "k.text(11,HsbKit.LABEL,true,2)") &&
 			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintTabs"), "k.text(12,sel ? k.accent : HsbKit.MUTED,true,1.6)") &&
 			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintRowText"), "k.text(11,HsbKit.MUTED,false,0.1)") &&
-			Has(ReadFile(root / "actionscript" / "HsbKit.as"), "var floor:Number = this.lrg ? 15 : 13;"),
-		"settings text uses the main Settings 2.0 sizes, and nothing draws under 13");
+			Has(ReadFile(root / "actionscript" / "HsbKit.as"), "var floor:Number = this.lrg ? 15 : 13;") &&
+			Has(ReadFile(root / "actionscript" / "HsbKit.as"), "if(this.flat) { floor = 13; }") &&
+			InOrder(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paint", "internal"), {"this.kit.flat = true;", "this.paintAll();", "this.kit.flat = false;"}),
+		"settings text uses the main Settings 2.0 sizes at 13 px in both movies, and nothing draws under 13");
+	Expect(Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintSide"), "if(this.selKind == \"side\")") &&
+			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintSide"), "k.text(10,HsbKit.MUTED,true,1.4)") &&
+			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintRowText"), "var top:Number = Math.round(param3 + (rh - block) / 2) - 2;") &&
+			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintDrop"), "var w:Number = 148;"),
+		"one selected sidebar row, row text centered on its control, and one control column");
 	Expect(Has(ReadFile(root / "actionscript" / "HsbPillModel.as"), "\"category\"") &&
 			Has(ReadFile(root / "actionscript" / "HsbPillEditor.as"), "[\"category\",\"Category\"]") &&
 			Has(FunctionBody(browser, "availableColumns", "internal"), "\"category\"") &&

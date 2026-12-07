@@ -31,7 +31,7 @@ What a log cannot prove yet: whether a swallowed window message is enough to kee
 | Colors (mocks 6, 7) | `ColorInitializationData`, `ColorSelectionData`, `ColorSwatchesHue`, `ColorSwatchesSaturation`, `ColorSwatchesBrightness`, `ColorSwatchesRecentUI` | `ShipEditor_OnColorPickerTabChanged`, `ShipEditor_OnColorPickerControlChanged`, `ShipEditor_OnColorSliderMouseInput`, `ShipEditor_OnRecentColorSwatchClicked`, and the hint event for accept |
 | Flight Check (mock 13) | `FlightCheckData` | `ShipEditor_OnFlightCheckTabChanged` |
 
-Every event name is one the vanilla menu sends, with the same parameters. The movie never writes the parts array or category data, so categories another mod adds, such as ShipBuilderCategories (ESM only), come from the game as before.
+Every event name is one the vanilla menu sends, with the same parameters. The movie never writes the parts array or category data, so categories another mod adds, such as a shared category plugin (ESM only), come from the game as before.
 
 The game panels the Horizon panels stand in for are hidden with alpha 0 and `mouseChildren = false`, never with `visible = false` and never moved or reparented. No plate is drawn behind a game panel. Arrow keys still move the game's hidden parts list; the browser re-feeds it in Horizon's filtered and sorted order. Flight Check's Weapons tab shows the game's own weapon groups panel, because Horizon has no data for it.
 

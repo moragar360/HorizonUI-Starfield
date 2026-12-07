@@ -158,7 +158,8 @@ package
          return this.steps.length > 0 || this.waitTab >= 0;
       }
 
-      // One queued step per frame; a slot switch waits for the game's confirmation.
+      // One queued step per settle frame; a slot switch waits for the game's confirmation.
+      // Runs only inside the hub's settle; it re-arms the settle while work remains.
       internal function tick():void
       {
          var on:Boolean = this.visible;
@@ -173,7 +174,7 @@ package
          }
          if(this.waitTab >= 0)
          {
-            if(this.hsb.frame() < this.waitUntil) { return; }
+            if(this.hsb.frame() < this.waitUntil) { this.hsb.settle(); return; }
             this.hsb.note("COLORS slot wait timeout");
             this.waitTab = -1;
          }
@@ -186,11 +187,14 @@ package
             {
                this.waitTab = int(s.v);
                this.waitUntil = this.hsb.frame() + TAB_WAIT_FRAMES;
+               this.hsb.holdFor(int((TAB_WAIT_FRAMES + 2) * 1000 / 60));
             }
          }
          else if(s.kind == "ctl") { this.hsb.send("ShipEditor_OnColorPickerControlChanged",{"control":int(s.v)}); }
          else if(s.kind == "val") { this.hsb.send("ShipEditor_OnColorSliderMouseInput",{"sliderValue":Number(s.v)}); }
          if(this.steps.length == 0) { this.hsb.mark("Colors"); }
+         // One queued step per settle frame: keep the settle while steps remain.
+         else { this.hsb.settle(); }
       }
 
       private function closed():void

@@ -126,14 +126,17 @@ package
       private var jumpFrom:String = "";
       private var jumpSeen:String = "";
       private var jumpTries:int = 0;
-      // Offsets sent for the current click. Leaving the weapon group takes at
-      // most three: the step to Weapons, -1 out of the group, the parent offset.
+      // Offsets sent for the current click: the offset, one correction, and one
+      // step back to the start tab when the exact tab was not reached. At most three.
       private var jumpSends:int = 0;
-      // True once the click is leaving the weapon group. That path has one more
-      // send than a plain jump, so its parent offset can still be corrected once.
-      private var jumpViaGroup:Boolean = false;
-      // "" for a plain offset. "toWeapons" or "exit" while leaving the weapon group.
+      // "" for a plain offset. "back" while returning to the tab the click left.
       private var jumpStage:String = "";
+      // iCategoryIndex of the tab the click started on, for the step back.
+      private var jumpFromIdx:int = -1;
+      // A short note in the parts panel when a click could not reach its tab.
+      // It stays until the player picks again or moves to another tab.
+      private var jumpHint:String = "";
+      private var jumpHintAt:String = "";
       // iCategoryIndex where the last offset was sent, so an echo of that tab is not
       // taken for a landing.
       private var jumpSeenIdx:int = -1;
@@ -172,7 +175,8 @@ package
       private var syncing:Boolean = false;
       private var fedEmpty:Boolean = false;
       private var hoverId:String = "";
-      private var hoverAt:int = 0;
+      // Time step (hsb.frame()) the hovered row changed; -1 once the dwell was decided.
+      private var hoverAt:int = -1;
       private var listTop:Number = 0;
       private var listH:Number = 0;
       private var pitch:Number = 37;
@@ -237,9 +241,11 @@ package
          this.boxH = 846;
       }
 
+      // A repaint request also arms the hub's short settle, which paints it on the next frame.
       internal function invalidate():void
       {
          this.dirty = true;
+         if(this.hsb != null) { this.hsb.settle(); }
       }
 
       // ---- data ----------------------------------------------------------------------------
@@ -360,6 +366,7 @@ package
             this.idxParent = {};
             this.idxChild = {};
             this.idxLanded = {};
+            this.jumpHint = "";
             this.invalidate();
             return;
          }
@@ -412,6 +419,8 @@ package
          // so a click builds once. The nested landing, when it came inside the call,
          // has already been built.
          if(this.stepPending()) { this.inParts = false; this.invalidate(); return; }
+         // The hint belongs to the tab the click stopped on. Moving on drops it.
+         if(this.jumpHint.length > 0 && this.jumpTab.length == 0 && this.tabName != this.jumpHintAt) { this.jumpHint = ""; }
          // A scan is still moving. The rows, the maker read, the grouping and the
          // paint wait for the tab it stops on. One step used to do all of that.
          if(this.discover != null) { this.inParts = false; return; }
@@ -1442,7 +1451,12 @@ package
             this.findWait = 0;
             this.applyFind();
          }
-         if(this.hoverId.length > 0 && this.hoverId.indexOf("find:") != 0 && this.hsb.frame() - this.hoverAt == DWELL_FRAMES && this.hoverId != this.selId && !this.hsb.holdsPointer()) { this.selectPart(this.hoverId); }
+         // The dwell is decided once, on the first settle frame at or after DWELL_FRAMES steps.
+         if(this.hoverAt >= 0 && this.hoverId.length > 0 && this.hsb.frame() - this.hoverAt >= DWELL_FRAMES)
+         {
+            this.hoverAt = -1;
+            if(this.hoverId.indexOf("find:") != 0 && this.hoverId != this.selId && !this.hsb.holdsPointer()) { this.selectPart(this.hoverId); }
+         }
          if(this.dirty) { this.paint(); }
       }
 
@@ -1616,7 +1630,6 @@ package
          this.jumpTries = 0;
          this.jumpId = "";
          this.jumpSends = 0;
-         this.jumpViaGroup = false;
          this.jumpStage = "";
          this.jumpSeenIdx = -1;
          this.jumpEchoes = 0;
@@ -1624,74 +1637,92 @@ package
 
       // Purpose: send the next offset of a jump, from the tab that is open now.
       // Inputs: jumpTab (an exact tile name), the open tab, the live neighbors.
-      // Outputs: true when one ChangeModuleCategory was sent. A target on the
-      //    same array gets one offset and at most one correction. A parent tile
-      //    asked for inside the weapon group leaves the group first: the child
-      //    offset to Weapons, then -1 (the walk notes: -1 from the group's
-      //    Weapons reaches the parent array), then the parent offset. At most
-      //    three sends per click. When nothing can be sent the jump is cleared.
-      // Dependencies: categoryOffset, targetLevel, activeLevel, stillInGroup,
-      //    sendCategory. No file. Not per frame.
+      // Outputs: true when one ChangeModuleCategory was sent. The game builds
+      //    its tab ring from the category list, keeping only the categories that
+      //    have parts for what is selected on the ship, and iCategoryIndex is the
+      //    position on that ring. With a weapon selected the ring is the weapon
+      //    group. No movie event changes which ring is built, so a tab that is
+      //    not on the live ring is not reachable from here: the click stays put
+      //    and the panel shows a short hint. A target on the live ring gets one
+      //    offset and at most one correction. If the exact tab is still not
+      //    reached, one offset back to the start tab follows, so the click never
+      //    ends on a wrong tab. At most three sends per click; the last landing
+      //    builds once.
+      // Dependencies: categoryOffset, targetLevel, activeLevel, giveBack,
+      //    holdJump, sendCategory. No file. Not per frame.
       // Author: Moragar. Last modified: 2026-12-06.
       private function jumpStep():Boolean
       {
          var target:String = this.jumpTab;
          if(target.length == 0) { return false; }
-         if(this.jumpSends >= (this.jumpViaGroup ? 4 : 3))
+         if(this.jumpStage == "back")
          {
-            this.hsb.note("CATEGORIES jump stopped " + target + " at " + this.tabName);
-            this.clearJump();
+            this.holdJump(target,"back");
+            return false;
+         }
+         if(this.jumpSends >= 3)
+         {
+            this.holdJump(target,"cap");
             return false;
          }
          var liveNext:String = this.data != null ? this.menuTab(this.data.sNextCategoryName) : "";
          var livePrev:String = this.data != null ? this.menuTab(this.data.sPrevCategoryName) : "";
-         if(this.jumpStage == "exit")
-         {
-            // -1 from the group's Weapons. The same neighbors as the group ring
-            // mean the game stayed inside it, and the jump is not looped there.
-            if(this.stillInGroup(this.tabName,liveNext,livePrev))
-            {
-               this.hsb.note("CATEGORIES group exit held " + target + " at " + this.tabName);
-               this.clearJump();
-               return false;
-            }
-            this.levelNow = "parent";
-            this.noteIndex(this.tabName,liveNext,livePrev,this.catIndex);
-         }
-         this.jumpStage = "";
-         var stage:String = "";
          var offset:int = this.categoryOffset(target);
          var active:String = this.activeLevel(this.tabName,liveNext,livePrev);
-         if(offset == 0 && active == "child" && this.targetLevel(target,active) == "parent")
+         if(offset == 0 && this.targetLevel(target,active) != active)
          {
-            if(this.tabName == "Weapons") { offset = -1; stage = "exit"; }
-            else { offset = this.categoryOffset("Weapons"); stage = "toWeapons"; }
-            if(offset != 0) { this.jumpViaGroup = true; }
+            // The target is not on the ring the game built for this selection.
+            return this.giveBack(target,"ring");
          }
-         else if(offset == 0 && active == "parent" && this.weaponChildName(target) && this.tabName != "Weapons")
-         {
-            // A weapon class lives in the group. Go to Weapons on the main list first.
-            // When Weapons' next is Ballistic the group is live on the next landing and
-            // the in-group offset follows. Otherwise the click stops on Weapons.
-            offset = this.categoryOffset("Weapons");
-            stage = "toGroup";
-         }
-         // One correction on the target's own array. The group exit has its own steps.
-         if(offset != 0 && stage.length == 0 && this.jumpTries >= 2) { offset = 0; }
-         if(offset == 0)
-         {
-            this.hsb.note("CATEGORIES jump dropped " + target + " at " + this.tabName);
-            this.clearJump();
-            return false;
-         }
-         if(stage.length == 0) { this.jumpTries++; }
-         this.jumpStage = stage;
+         // One correction on the live ring.
+         if(offset != 0 && this.jumpTries >= 2) { offset = 0; }
+         if(offset == 0) { return this.giveBack(target,"missed"); }
+         this.jumpTries++;
+         this.jumpStage = "";
          this.jumpSends++;
          this.jumpSeen = this.tabName;
          this.jumpSeenIdx = this.catIndex;
          this.jumpEchoes = 0;
          this.sendCategory(offset);
          return true;
+      }
+
+      // Purpose: end a click that cannot reach its exact tab without leaving the
+      //    player on a wrong one. Inputs: the target and a reason for the log.
+      // Outputs: true when one offset back to the start tab was sent (the same
+      //    ring, so the reported index difference is exact); false when the
+      //    click already stands on its start tab, and the hint is shown.
+      // Dependencies: holdJump, sendCategory.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function giveBack(param1:String, param2:String):Boolean
+      {
+         var back:int = this.jumpFromIdx >= 0 && this.catIndex >= 0 ? this.jumpFromIdx - this.catIndex : 0;
+         if(this.jumpSends > 0 && this.jumpSends < 3 && this.tabName != this.jumpFrom && back != 0)
+         {
+            this.hsb.note("CATEGORIES jump back " + param1 + " at " + this.tabName + " why=" + param2);
+            this.jumpStage = "back";
+            this.jumpSends++;
+            this.jumpSeen = this.tabName;
+            this.jumpSeenIdx = this.catIndex;
+            this.jumpEchoes = 0;
+            this.sendCategory(back);
+            return true;
+         }
+         this.holdJump(param1,param2);
+         return false;
+      }
+
+      // Purpose: stop a click with the short hint. Inputs: the target and a reason.
+      // Outputs: the jump cleared, the hint set for the open tab, a repaint asked.
+      // Dependencies: clearJump, invalidate.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function holdJump(param1:String, param2:String):void
+      {
+         this.hsb.note("CATEGORIES jump held " + param1 + " at " + this.tabName + " why=" + param2);
+         this.jumpHint = param1 + " is not offered for the selected part. Deselect it to see every category.";
+         this.jumpHintAt = this.tabName;
+         this.clearJump();
+         this.invalidate();
       }
 
       // Purpose: true when the open tab still has the weapon group's neighbors.
@@ -2032,7 +2063,8 @@ package
       // Author: Moragar. Last modified: 2026-12-06.
       private function paintScanBanner(param1:Number, param2:Number, param3:Number):Number
       {
-         if(this.discover == null && !this.scanDone) { return param3; }
+         var line:String = this.discover != null || this.scanDone ? this.scanLine() : this.jumpHint;
+         if(line.length == 0) { return param3; }
          var k:HsbKit = this.kit;
          var t:TextField = k.text(13,HsbKit.TEXT,true);
          t.multiline = true;
@@ -2041,7 +2073,7 @@ package
          var w:Number = room < 420 ? room : 420;
          if(w < 80) { w = room; }
          t.width = w - 24;
-         k.put(t,this.scanLine());
+         k.put(t,line);
          t.height = t.textHeight + 6;
          var h:Number = t.height + 16;
          var y:Number = param3;
@@ -2200,7 +2232,7 @@ package
       //    count (Structural has 1 row in the group and 215 on the parent ring),
       //    means the parent ring is reachable, and the walk follows it back to
       //    the start. That parent ring is the one a Grav Drives open walks, and
-      //    it includes the Ship Builder Categories names.
+      //    it includes the names a shared category plugin adds.
       // Dependencies: changeCategory, commitDiscovery. No file. Not per frame.
       // Author: Moragar. Last modified: 2026-12-06.
       private function stepDiscovery():void
@@ -2549,6 +2581,8 @@ package
       {
          var now:int = this.hsb.frame();
          this.findWait = now == 0 ? 1 : now;
+         // The typing pause is 9 steps of 1/60 s; the settle is held until it is due.
+         this.hsb.holdFor(int(11 * 1000 / 60));
          this.invalidate();
       }
 
@@ -2638,6 +2672,8 @@ package
          this.jumpTab = tab;
          this.jumpName = param2 != null ? param2 : "";
          this.jumpFrom = this.tabName;
+         this.jumpFromIdx = this.catIndex;
+         this.jumpHint = "";
          this.jumpDir = 1;
          this.findText = "";
          this.findShown = "";
@@ -2655,7 +2691,7 @@ package
             this.invalidate();
             return;
          }
-         // One offset, or the weapon-group exit. Nothing sent leaves no jump behind.
+         // One offset on the live ring, or the hint. Nothing sent leaves no jump behind.
          if(!this.jumpStep()) { this.rebuild(); this.invalidate(); }
       }
 
@@ -2896,6 +2932,8 @@ package
          {
             this.hoverId = id;
             this.hoverAt = this.hsb.frame();
+            // Keep the settle until the dwell is due (DWELL_FRAMES steps of 1/60 s, plus two).
+            if(id.length > 0) { this.hsb.holdFor(int((DWELL_FRAMES + 2) * 1000 / 60)); }
          }
       }
 
@@ -3038,6 +3076,8 @@ package
          this.makerChip = "";
          this.jumpName = "";
          this.jumpFrom = this.tabName;
+         this.jumpFromIdx = this.catIndex;
+         this.jumpHint = "";
          this.jumpDir = 1;
          var target:String = this.tileName(param1);
          // Exact name. A Habs pill still groups the bracketed tabs; the jump does not.
@@ -3050,8 +3090,8 @@ package
          this.clearJump();
          this.jumpTab = target;
          this.jumpId = param1;
-         // One offset on the live array, or the weapon-group exit. Nothing sent
-         // leaves no jump behind.
+         // One offset on the live ring. Nothing sent leaves no jump behind, and a
+         // tab that is not on the live ring shows the hint instead.
          if(!this.jumpStep()) { this.invalidate(); }
       }
 
@@ -3154,8 +3194,10 @@ package
 
       // Purpose: the parent array's order. A walked menu list that is more
       //    than the weapon group wins, because that order is the game's.
-      //    Otherwise the recipe-list order, without the five weapon classes
-      //    (the game keeps them in the group array), plus names PartEntries
+      //    Otherwise the recipe-list order, weapon classes included (the game's
+      //    ring is the category list in order, filtered to what fits the
+      //    selection; a probe log showed Equipment 0, Structural 1, Weapons 2,
+      //    ..., Ballistic 5 ... Missiles 9 on one ring), plus names PartEntries
       //    reported, placed beside their learned neighbor ("Habs [Deimos]").
       // Inputs: none. Outputs: exact names. Dependencies: cachedParent,
       //    modelTiles, mergeLearned.
@@ -3168,7 +3210,7 @@ package
          while(i < this.modelTiles.length)
          {
             var name:String = String(this.modelTiles[i].name);
-            if(name.length > 0 && !this.weaponChildName(name) && String(this.modelTiles[i].parent) != "Weapons" && out.indexOf(name) < 0) { out.push(name); }
+            if(name.length > 0 && out.indexOf(name) < 0) { out.push(name); }
             i++;
          }
          this.mergeLearned(out);
@@ -3194,7 +3236,7 @@ package
             while(i < this.menuNames.length && param1.length < 96)
             {
                var name:String = String(this.menuNames[i]);
-               if(name.length > 0 && param1.indexOf(name) < 0 && !this.weaponChildName(name) && !this.isCustom(name))
+               if(name.length > 0 && param1.indexOf(name) < 0 && !this.isCustom(name))
                {
                   var prev:String = this.learnedLink(name, false);
                   var at:int = prev.length > 0 ? param1.indexOf(prev) : -1;

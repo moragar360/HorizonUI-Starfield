@@ -70,7 +70,7 @@ package
       internal function tick():void
       {
          if(this.dragAt >= 0 || this.dragBar) { return; }
-         if(this.hsb.frame() - this.lastTick < 10) { return; }
+         // Called once at the end of each settle, not per frame, so it needs no throttle.
          this.lastTick = this.hsb.frame();
          var selId:String = this.sel >= 0 && this.sel < this.items.length ? String(this.items[this.sel].id) : "";
          this.items = this.hsb.arrangeBoxes();

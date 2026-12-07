@@ -13,6 +13,7 @@ package
    import flash.text.TextFormat;
    import flash.ui.Keyboard;
    import flash.utils.getDefinitionByName;
+   import flash.utils.getTimer;
    
    public class HorizonShipBuilderProbe extends Sprite
    {
@@ -35,7 +36,9 @@ package
       private var moveSkips:int;
       private var providers:Array;
       private var useEmbed:Boolean;
-      private var frameN:int;
+      // True only while an arm is watching; the ENTER_FRAME listener exists only then.
+      private var watchOn:Boolean;
+      private var watchStage:Object;
       private var hotF7:int;
       private var hotF8:int;
       private var hotF6:int;
@@ -61,10 +64,10 @@ package
          this.watchLeft = 0;
          this.moveSkips = 0;
          this.useEmbed = false;
-         this.frameN = 0;
-         this.hotF7 = -1000;
-         this.hotF8 = -1000;
-         this.hotF6 = -1000;
+         this.watchOn = false;
+         this.hotF7 = -100000;
+         this.hotF8 = -100000;
+         this.hotF6 = -100000;
          this.helpNoted = false;
          this.lastParts = "";
          this.providers = ["StaticData","HangarData","FloorData","PartEntries","UpgradeEntries","ModuleVariant","ModuleInfo","ShipBuilderHelpList","FlightCheckData","SystemUpgradeData","ColorInitializationData","ColorSelectionData","ShipStats","CostSummaryData","NotificationBadgeData","ExitConfirmationData","ShipHangarModuleInfoData","RepairButtonData"];
@@ -152,7 +155,6 @@ package
          stage.addEventListener(MouseEvent.MOUSE_WHEEL,this.onStageMouse,true,0,true);
          stage.addEventListener(MouseEvent.CLICK,this.onStageMouse,true,0,true);
          stage.addEventListener(KeyboardEvent.KEY_DOWN,this.onKey,false,0,true);
-         stage.addEventListener(Event.ENTER_FRAME,this.onFrame);
          stage.addEventListener(Event.RESIZE,this.onResize);
       }
       
@@ -359,14 +361,15 @@ package
          this.note("PANEL " + param1.type + " x=" + int(param1.stageX) + " y=" + int(param1.stageY) + " delta=" + param1.delta);
       }
       
-      // A second path for the same press is ignored for a short run of frames. The key is not swallowed.
+      // A second path for the same press is ignored for half a second (getTimer). The key is not swallowed.
       private function takeHot(param1:int):void
       {
          var last:int = param1 == 7 ? this.hotF7 : (param1 == 8 ? this.hotF8 : this.hotF6);
-         if(this.frameN - last < 30) { return; }
-         if(param1 == 7) { this.hotF7 = this.frameN; this.onMark(null); }
-         else if(param1 == 8) { this.hotF8 = this.frameN; this.onToggle(null); }
-         else if(param1 == 6) { this.hotF6 = this.frameN; this.onDump(); }
+         var now:int = getTimer();
+         if(now - last < 500) { return; }
+         if(param1 == 7) { this.hotF7 = now; this.onMark(null); }
+         else if(param1 == 8) { this.hotF8 = now; this.onToggle(null); }
+         else if(param1 == 6) { this.hotF6 = now; this.onDump(); }
          else { return; }
          this.note("HOTKEY F" + param1);
       }
@@ -411,19 +414,14 @@ package
          this.noteRect();
       }
       
+      // Runs only during an arm: 30 frames, then the listener is removed.
       private function onFrame(param1:Event):void
       {
-         this.frameN++;
-         if(this.watchLeft <= 0)
-         {
-            return;
-         }
-         this.watchLeft--;
-         if(this.watchLeft == 0)
-         {
-            var now:String = this.signature();
-            this.note("AFTER " + this.watchLabel + " same=" + (now == this.watchBase) + " before=" + this.watchBase + " after=" + now);
-         }
+         if(this.watchLeft > 0) { this.watchLeft--; }
+         if(this.watchLeft > 0) { return; }
+         this.unwatch();
+         var now:String = this.signature();
+         this.note("AFTER " + this.watchLabel + " same=" + (now == this.watchBase) + " before=" + this.watchBase + " after=" + now);
       }
       
       private function arm(param1:String):void
@@ -431,6 +429,18 @@ package
          this.watchLabel = param1;
          this.watchBase = this.signature();
          this.watchLeft = 30;
+         if(this.watchOn || stage == null) { return; }
+         this.watchOn = true;
+         this.watchStage = stage;
+         stage.addEventListener(Event.ENTER_FRAME,this.onFrame);
+      }
+      
+      private function unwatch():void
+      {
+         if(!this.watchOn) { return; }
+         this.watchOn = false;
+         if(this.watchStage != null) { this.watchStage.removeEventListener(Event.ENTER_FRAME,this.onFrame); }
+         this.watchStage = null;
       }
       
       private function signature():String

@@ -63,6 +63,9 @@ package
       internal var accent:uint = 0xE8C547;
       internal var opacity:Number = 0.94;
       internal var lrg:Boolean = false;
+      // True while Settings paints: its text uses the HUD Settings scale (13 px body and
+      // labels, the same in the large movie), not the 20% large-movie growth.
+      internal var flat:Boolean = false;
       internal var face:String = "";
       internal var boldFace:String = "";
       // fontStyle of the chosen faces. "boldItalic" sets both flags. A regular face sets neither.
@@ -94,9 +97,11 @@ package
       // Text sizes grow 20% in the large-font movie. Captions are the floor: 12 units, 15 large.
       internal function size(param1:Number):int
       {
-         var n:Number = this.lrg ? Math.round(param1 * 1.2) : param1;
-         // Nothing draws under 13 px (15 in the large movie).
+         var grow:Boolean = this.lrg && !this.flat;
+         var n:Number = grow ? Math.round(param1 * 1.2) : param1;
+         // Nothing draws under 13 px (15 in the large movie, outside Settings).
          var floor:Number = this.lrg ? 15 : 13;
+         if(this.flat) { floor = 13; }
          return int(n < floor ? floor : n);
       }
 
@@ -1329,7 +1334,7 @@ package
       }
 
       // Our own drawings for the 14 vanilla categories, plus a generic box for any category a
-      // mod such as ShipBuilderCategories adds.
+      // mod such as a shared category plugin adds.
       private function categoryIcon(param1:Graphics, param2:String, param3:Number, param4:Number, param5:Number, param6:uint, param7:Number):void
       {
          var s:Number = param5;

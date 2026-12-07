@@ -716,8 +716,8 @@ inline bool AcceptCategoryText(std::string_view text, std::string& out)
 }
 
 // Purpose: keep a longer learned tab list when a later walk only saw a nested
-//    group. Ship Builder Categories returns to Weapons after the weapon group,
-//    and that short list must not replace the full ring.
+//    group. A walk taken while a weapon is selected only sees the weapon
+//    group's ring, and that short list must not replace the full ring.
 // Inputs: the text already stored, and the text just walked. Both are
 //    canonical. Outputs: the stored tabs when every new tab is already in
 //    them and there are fewer new tabs; otherwise the new text. Custom lines
@@ -1023,8 +1023,8 @@ struct CategoryJump {
 	int offset = 0;
 	std::string level;
 	std::string expect;
-	// "" for a plain offset. "toWeapons" or "exit" while leaving the weapon group,
-	// "toGroup" for a first step to Weapons on the main list before a weapon class.
+	// "" for a plain offset. "hold" when the target is not on the live ring:
+	// nothing is sent, and the movie shows a short hint instead.
 	std::string stage;
 	bool send = false;
 };
@@ -1032,12 +1032,13 @@ struct CategoryJump {
 // Purpose: one ChangeModuleCategory for a tile, on the level that contains it.
 // Inputs: the two levels, the open name, the live next name, the exact target
 //    name, and the level observed this open. Outputs: the offset and whether
-//    it may be sent. A parent offset is not sent while the weapon group is
-//    the live array, because the game would wrap it inside that group. The
-//    group is left first: the child offset to Weapons ("toWeapons"), then -1
-//    from Weapons ("exit"), then the parent offset is planned again from the
-//    tab that lands. A name on both arrays is on the live one.
-//    SameCategory is not used.
+//    it may be sent. The game builds its ring from the category list, keeping
+//    the categories that have parts for the current selection; with a weapon
+//    selected that ring is the weapon group, and an offset wraps inside it.
+//    The menu has no event that changes which ring is built (its only
+//    category event is ChangeModuleCategory with an offset), so a target that
+//    is not on the live ring is held ("hold"), not sent. A name on both
+//    arrays is on the live one. SameCategory is not used.
 // Dependencies: ActiveCategoryLevel, ExactCategoryOffset.
 // Author: Moragar. Last modified: 2026-12-06.
 inline CategoryJump PlanCategoryJump(const CategoryLevels& levels, std::string_view current, std::string_view next,
@@ -1061,24 +1062,8 @@ inline CategoryJump PlanCategoryJump(const CategoryLevels& levels, std::string_v
 		return jump;
 	}
 	if (level != active) {
-		if (active == "child" && level == "parent") {
-			jump.level = "child";
-			if (current == "Weapons") {
-				jump.offset = -1;
-				jump.stage = "exit";
-			} else {
-				jump.offset = ExactCategoryOffset(levels.child, current, "Weapons");
-				jump.stage = "toWeapons";
-			}
-			jump.send = jump.offset != 0;
-		} else if (active == "parent" && level == "child" && IsWeaponChildName(target) && current != "Weapons") {
-			// Weapons first. When its next is Ballistic the group is live on that
-			// landing and the in-group offset follows; otherwise the click stops there.
-			jump.level = "parent";
-			jump.offset = ExactCategoryOffset(levels.parent, current, "Weapons");
-			jump.stage = "toGroup";
-			jump.send = jump.offset != 0;
-		}
+		jump.level = active;
+		jump.stage = "hold";
 		return jump;
 	}
 	const auto& ring = level == "child" ? levels.child : levels.parent;

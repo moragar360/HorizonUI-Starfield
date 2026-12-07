@@ -170,7 +170,16 @@ package
          this.winH = Math.min(726,maxH);
       }
 
+      // Settings text is drawn at the HUD Settings scale: 13 px body and labels in both
+      // movies (HsbKit.flat). Titles keep their own size.
       internal function paint():void
+      {
+         this.kit.flat = true;
+         try { this.paintAll(); }
+         finally { this.kit.flat = false; }
+      }
+
+      private function paintAll():void
       {
          this.wipe();
          HsbSettings.catalog();
@@ -285,20 +294,27 @@ package
             if(String(p.g) != last)
             {
                last = String(p.g);
-               var lab:TextField = k.text(10,k.accent,true,1.4);
+               // A group name is a caption, not a row: muted, so only the open page reads as selected.
+               var lab:TextField = k.text(10,HsbKit.MUTED,true,1.4);
                k.put(lab,last);
                k.fit(lab);
                this.add(lab,16,y);
-               k.hline(g,16 + lab.width + 10,y + 8,this.px(248) - 36 - lab.width,k.accent,0.28);
+               k.hline(g,16 + lab.width + 10,y + 8,this.px(248) - 36 - lab.width,HsbKit.TEXT,0.1);
                y += 22;
             }
+            // One selected row: the open page. Its box is drawn only while the keyboard is on
+            // the sidebar; with a body row focused the page keeps just its bar and gold name,
+            // so the sidebar and the body never both show a selected box.
             var on:Boolean = i == this.page;
             var ih:Number = String(p.s).length > 42 ? this.px(64) : this.px(48);
             if(on)
             {
-               k.fill(g,6,y - 2,this.px(248) - 12,ih - 4,6,k.accent,0.12);
                k.fill(g,0,y + 6,3,ih - 16,1,k.accent,1);
-               k.outline(g,6,y - 2,this.px(248) - 12,ih - 4,6,k.accent,0.55,1);
+               if(this.selKind == "side")
+               {
+                  k.fill(g,6,y - 2,this.px(248) - 12,ih - 4,6,k.accent,0.12);
+                  k.outline(g,6,y - 2,this.px(248) - 12,ih - 4,6,k.accent,0.55,1);
+               }
             }
             k.label(this,16,y,String(p.l),11,on ? k.accent : HsbKit.LABEL,true,0.8,this.px(248) - 32);
             var sub:TextField = k.text(10,HsbKit.MUTED,false,0.1);
@@ -371,7 +387,7 @@ package
                   k.fill(g,x0 + 1,y,w - 2,rh,0,k.accent,0.1);
                   k.fill(g,x0,y + 8,3,rh - 16,1,k.accent,1);
                }
-               this.paintRowText(row,x0 + 16,y,w - 280,focus);
+               this.paintRowText(row,x0 + 16,y,w - 280,focus,rh);
                this.hit(x0,y,w,rh,"row",ri);
                this.paintControl(row,x0,y,right - 16,rh);
                if(ri < n - 1) { k.hline(g,x0,y + rh - 1,w,HsbKit.TEXT,0.08); }
@@ -404,24 +420,36 @@ package
          return param2 + this.px(24);
       }
 
-      private function paintRowText(param1:Object, param2:Number, param3:Number, param4:Number, param5:Boolean):void
+      // Purpose: a row's name and description, as one block centered on the row's
+      //    middle, which is where paintControl centers the control (param3 + param6 / 2).
+      // Inputs: the row, x, row top, text width, focus, row height. Outputs: the fields.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function paintRowText(param1:Object, param2:Number, param3:Number, param4:Number, param5:Boolean, param6:Number = 0):void
       {
          var k:HsbKit = this.kit;
          var g:Graphics = this.gfx;
+         var rh:Number = param6 > 0 ? param6 : this.rowH(param1);
          var ink:uint = String(param1.kind) == "locked" ? HsbKit.MUTED : HsbKit.TEXT;
-         var lab:TextField = k.label(this,param2,param3 + 6,this.rowName(param1),12,ink,true,0.8,param4);
-         var ix:Number = lab.x + Math.min(lab.textWidth,param4 - 20) + 8;
-         k.outline(g,ix,param3 + 8,12,12,6,k.accent,1,1);
-         var mark:TextField = k.text(13,k.accent,true,0,"center");
-         k.put(mark,"i");
-         mark.width = 12;
-         this.add(mark,ix,param3 + 6);
+         var lab:TextField = k.label(this,param2,param3,this.rowName(param1),12,ink,true,0.8,param4);
          var desc:TextField = k.text(11,HsbKit.MUTED,false,0.1);
          k.put(desc,this.rowDesc(param1));
          desc.wordWrap = true;
          desc.width = param4;
-         desc.height = 20;
-         this.add(desc,param2,param3 + 24);
+         var line:Number = desc.textHeight;
+         desc.height = line + 4;
+         var gap:Number = 2;
+         // TextField text starts 2 px below its y; the block is the two text heights.
+         var block:Number = lab.textHeight + gap + line;
+         var top:Number = Math.round(param3 + (rh - block) / 2) - 2;
+         lab.y = top;
+         var ix:Number = lab.x + Math.min(lab.textWidth,param4 - 20) + 8;
+         var iy:Number = top + 2 + Math.round((lab.textHeight - 12) / 2);
+         k.outline(g,ix,iy,12,12,6,k.accent,1,1);
+         var mark:TextField = k.text(13,k.accent,true,0,"center");
+         k.put(mark,"i");
+         mark.width = 12;
+         this.add(mark,ix,iy - 2);
+         this.add(desc,param2,top + lab.textHeight + gap);
       }
 
       private function rowName(param1:Object):String
@@ -556,8 +584,10 @@ package
          var g:Graphics = this.gfx;
          var t:TextField = k.text(13,HsbKit.TEXT,true,0.3);
          k.put(t,param3);
-         k.fit(t,180);
-         var w:Number = Math.max(148,t.width + 36);
+         // One control column: every value box is the HUD Settings control width (148),
+         // right-aligned on the same edge as the switches, hex and key fields.
+         k.fit(t,148 - 36);
+         var w:Number = 148;
          var x:Number = param1 - w;
          k.fill(g,x,param2 - 14,w,28,6,0x060A0E,0.92);
          k.outline(g,x,param2 - 14,w,28,6,HsbKit.TEXT,0.22,1);

@@ -30,7 +30,7 @@ inline constexpr const char* kWorkbenchEditorId = "WorkbenchShipBuildingKeyword"
 // 1.16.244, so an editor-id scan misses the list. LookupByID still returns it,
 // including another mod's override of the same record.
 inline constexpr std::uint32_t kRecipeListFormId = 0x002C2E94;
-// Ship Builder Categories puts about 300 keywords on that list. 256 dropped the tail.
+// A shared category plugin can put about 300 keywords on that list. 256 dropped the tail.
 inline constexpr std::size_t kIndexCatCap = 512;
 // Parts past this cap are omitted. The plugin logs partsCap=1 when that happens.
 inline constexpr std::size_t kIndexPartCap = 4096;
@@ -263,7 +263,7 @@ inline std::string CategoryLabel(std::string_view editor)
 		const auto weapon = EqFold(typeTok, "Weapon") ? WeaponClassLabel(subTok) : std::string();
 		if (!weapon.empty()) return maker.empty() ? weapon : weapon + " [" + maker + "]";
 		auto name = TypeDisplay(typeTok);
-		// The menu and Ship Builder Categories both name Typ_Shell as "Habs (Shells)".
+		// The menu and the shared category keywords both name Typ_Shell as "Habs (Shells)".
 		if (EqFold(subTok, "Shell")) subTok = "Shells";
 		if (!subTok.empty() && weapon.empty()) name += " (" + SplitCapitals(subTok) + ")";
 		if (!maker.empty()) {
@@ -301,8 +301,8 @@ inline std::string CategoryLabel(std::string_view editor)
 
 // Purpose: whether one recipe-list keyword is a tile in the category grid.
 // The ship builder menu does not tab every keyword on ShipModuleRecipeCategories.
-// A module is filed under the first recipe-filter keyword (Ship Builder Categories
-// HOWTO). The menu's own carousel, read by stepping ChangeModuleCategory once
+// A module is filed under the first recipe-filter keyword (the shared category
+// keywords' own how-to). The menu's own carousel, read by stepping ChangeModuleCategory once
 // around, stopped at 28 names and never showed a station piece, "Not Player
 // Facing", "Non Modular", or a "Base [Maker]" split. The unfiltered read of the
 // same list logged cats=336 and the grid drew 338, because those keywords are
