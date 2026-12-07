@@ -13,7 +13,7 @@ package
    //    SET END). Cancel puts back the values from when the window opened and writes nothing.
    // Dependencies: HorizonShipBuilder (fields, setSetting, saveSettings, restyle, place),
    //    HsbKit, HsbDialog, HsbBulk. No per-frame work. The page list is built once.
-   // Author: Moragar. Last modified: 2026-12-05.
+   // Author: Moragar. Last modified: 2026-12-07.
    public class HsbSettings extends HsbBox
    {
       private static const PANEL_ROWS:Array = [["Power","Power"],["Module","Selected module"],["Credits","Credits"],["Browser","Browser"],["Stats","Stats"],["Hints","Hints"]];
@@ -27,7 +27,9 @@ package
       private static const ROW_H:Number = 48;
       private static const SIDE_ROW:Number = 44;
       private static const SWATCH_ROW:Number = 72;
-      internal static const TABS:Array = ["PANELS","APPEARANCE","PARTS","SYSTEM"];
+      internal static const TABS:Array = ["PANELS","APPEARANCE","PARTS","SYSTEM","DEBUG"];
+      // The Horizon HUD's accent names, in the order of HorizonShipBuilder.ACCENTS; CUSTOM is 13.
+      internal static const ACCENT_NAMES:Array = ["CYAN","TEAL","AMBER","VIOLET","LIME","WHITE","ROSE","ORANGE","SKY","GOLD","MINT","STEEL","DEEP BLUE"];
       private static const BINDABLE:String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/\\.,-=[]'`";
       private static var PAGES:Array;
       private static var ROWS:Array;
@@ -83,7 +85,8 @@ package
             {tab:2,g:"BROWSER",id:"columns",l:"COLUMNS",s:"Per-tab sets are edited in the builder.",pv:"list"},
             {tab:3,g:"GENERAL",id:"keys",l:"KEYS",s:"Hide all \u00B7 Find",pv:"keys"},
             {tab:3,g:"GENERAL",id:"notices",l:"NOTICES",s:"Warn if another ship builder mod is found",pv:"keys"},
-            {tab:3,g:"GENERAL",id:"about",l:"ABOUT",s:"Horizon Ship Builder \u00B7 0.2.0.0 \u00B7 Makers: part cards, then part names \u00B7 Sizes: part names \u00B7 Core: not found",pv:"about"}
+            {tab:3,g:"GENERAL",id:"about",l:"ABOUT",s:"Horizon Ship Builder \u00B7 0.2.0.0 \u00B7 Makers: part cards, then part names \u00B7 Sizes: part names \u00B7 Core: not found",pv:"about"},
+            {tab:4,g:"DEBUG",id:"debug",l:"DEBUG",s:"Probe overlay",pv:"keys"}
          ];
          ROWS = [
             {p:"panels",k:"Power",n:"POWER",d:"The power pips card starts open.",more:"The power pips card starts open when you enter the ship builder.",kind:"panel"},
@@ -97,9 +100,9 @@ package
             {p:"place",k:"scale",n:"UI SCALE",d:"Size of every builder panel. Default 1.0.",more:"Size of every builder panel. Default 1.0.",kind:"step"},
             {p:"place",k:"remember",n:"REMEMBER MY LAYOUT",d:"Keeps panel positions for the next visit.",more:"Keeps panel positions for the next visit.",kind:"toggle"},
             {p:"place",k:"browserw",n:"PARTS WINDOW WIDTH",d:"How wide the parts window is. Default is the current width.",more:"How wide the parts window is. Each step adds about one column. Default is the current width. It stays on the screen.",kind:"step"},
-            {p:"accent",k:"accent",n:"ACCENT",d:"Buttons, the open tab, and highlights.",more:"Buttons, the open tab, and highlights. The gold swatch is the default.",kind:"swatch"},
+            {p:"accent",k:"accent",n:"ACCENT",d:"Buttons, the open tab, and highlights.",more:"Buttons, the open tab, and highlights. GOLD is the default. CUSTOM shows a hex box.",kind:"drop"},
             {p:"accent",k:"follow",n:"FOLLOW HORIZON HUD ACCENT",d:"Uses the main mod's accent when that menu is loaded.",more:"Uses the main mod's accent when that menu is loaded.",kind:"toggle"},
-            {p:"accent",k:"hex",n:"CUSTOM HEX",d:"Six digits. Enter applies it.",more:"Six digits. Enter applies it. Shown from the selected swatch.",kind:"hex"},
+            {p:"accent",k:"hex",n:"CUSTOM HEX",d:"Six digits. Enter applies it.",more:"Six digits. Enter applies it. Shown when Accent is CUSTOM.",kind:"hex"},
             {p:"cards",k:"opacity",n:"CARD OPACITY",d:"How solid the builder cards are. Default 1.",more:"How solid the builder cards are. Default 1.",kind:"slider"},
             {p:"list",k:"density",n:"DENSITY",d:"Compact or Detailed rows in the parts list.",more:"Compact or Detailed rows in the parts list.",kind:"drop"},
             {p:"list",k:"bymaker",n:"GROUP BY",d:"Type, then maker. Also Maker, Type, or Off.",more:"Type, then maker. Also Maker, Type, or Off.",kind:"drop"},
@@ -111,6 +114,7 @@ package
             {p:"notices",k:"notice",n:"WARN IF ANOTHER SHIP BUILDER MOD IS FOUND",d:"A notice when another builder mod is also loaded.",more:"A notice when another builder mod is also loaded.",kind:"toggle"},
             {p:"about",k:"about",n:"HORIZON SHIP BUILDER",d:"Version 0.2.0.0",more:"Horizon Ship Builder.",kind:"about"},
             {p:"about",k:"sources",n:"MAKERS: PART CARDS, THEN PART NAMES",d:"Sizes: part names. Core: not found",more:"Makers come from part cards, then part names. Sizes come from part names.",kind:"about"},
+            {p:"debug",k:"probeui",n:"PROBE OVERLAY",d:"The probe's panel at the top left. Off by default.",more:"Shows the probe's panel at the top left while probe logging (Probe=1) is on. Off by default; OK saves it.",kind:"toggle"},
             {p:"about",k:"reset",n:"RESET ALL SETTINGS",d:"Accent, layout, panels, keys and column sets go back to the defaults.",more:"Your pills are kept. OK writes the defaults.",kind:"reset"}
          ];
       }
@@ -128,7 +132,7 @@ package
             start[id] = h.startOpen[id] != false;
             i++;
          }
-         return {"accent":h.accent,"hex":h.accentHex,"follow":h.follow,"opacity":h.opacity,"margin":h.margin,"browserw":h.browserWidth,"scale":h.uiScale,"density":h.density,"bymaker":h.groupMode,"remember":h.rememberLayout,"notice":h.showConflict,"keyhide":h.keyHide,"keyfind":h.keyFind,"open":open,"start":start,"cols":this.copyFields(h.columnSets),"lay":this.copyFields(h.lay),"barDx":h.barDx,"barDy":h.barDy};
+         return {"accent":h.accent,"hex":h.accentHex,"follow":h.follow,"opacity":h.opacity,"margin":h.margin,"browserw":h.browserWidth,"scale":h.uiScale,"density":h.density,"bymaker":h.groupMode,"remember":h.rememberLayout,"notice":h.showConflict,"probeui":h.probeOverlay,"keyhide":h.keyHide,"keyfind":h.keyFind,"open":open,"start":start,"cols":this.copyFields(h.columnSets),"lay":this.copyFields(h.lay),"barDx":h.barDx,"barDy":h.barDy};
       }
 
       private function copyFields(param1:Object):Object
@@ -494,7 +498,11 @@ package
          else if(kind == "swatch") { this.paintSwatches(param4,param3); }
          else if(kind == "hex") { this.paintHex(param4,cy); }
          else if(kind == "slider") { this.paintSlider(param2 + 16,param4,cy); }
-         else if(kind == "step" || kind == "drop") { this.paintDrop(param4,cy,this.valueText(key),key); }
+         else if(kind == "step" || kind == "drop")
+         {
+            this.paintDrop(param4,cy,this.valueText(key),key);
+            if(key == "accent") { this.kit.fill(this.gfx,param4 - 148 - 28,cy - 11,22,22,4,this.hsb.accentColor(),1); }
+         }
          else if(kind == "key") { this.paintKey(param4,cy,key); }
          else if(kind == "newcat")
          {
@@ -780,10 +788,27 @@ package
          var i:int = 0;
          while(i < ROWS.length)
          {
-            if(String(ROWS[i].p) == id) { n++; }
+            if(String(ROWS[i].p) == id && !this.rowHidden(ROWS[i])) { n++; }
             i++;
          }
          return n;
+      }
+
+      // Purpose: a row that the current values leave out. The hex box is only for a
+      //    CUSTOM accent. Inputs: the row. Outputs: true to skip it.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function rowHidden(param1:Object):Boolean
+      {
+         return String(param1.k) == "hex" && (this.hsb.accent != 13 || (this.hsb.follow && this.hsb.coreFound));
+      }
+
+      // The CUSTOM swatch: the typed hex when there is one, else the color shown now.
+      private function customColor():uint
+      {
+         var h:HorizonShipBuilder = this.hsb;
+         if(h.accent == 13 && !h.follow) { return h.accentColor(); }
+         var n:Number = parseInt(h.accentHex,16);
+         return h.accentHex.length == 6 && !isNaN(n) ? uint(n) : h.accentColor();
       }
 
       private function rowAt(param1:int):Object
@@ -793,7 +818,7 @@ package
          var i:int = 0;
          while(i < ROWS.length)
          {
-            if(String(ROWS[i].p) == id)
+            if(String(ROWS[i].p) == id && !this.rowHidden(ROWS[i]))
             {
                if(n == param1) { return ROWS[i]; }
                n++;
@@ -936,6 +961,7 @@ package
          if(param1 == "follow") { return h.follow && h.coreFound; }
          if(param1 == "remember") { return h.rememberLayout; }
          if(param1 == "notice") { return h.showConflict; }
+         if(param1 == "probeui") { return h.probeOverlay; }
          return false;
       }
 
@@ -947,6 +973,11 @@ package
          if(param1 == "scale") { return h.uiScale.toFixed(2).replace(/0$/,""); }
          if(param1 == "density") { return h.density == "detailed" ? "Detailed" : "Compact"; }
          if(param1 == "bymaker") { return h.groupCaption(); }
+         if(param1 == "accent")
+         {
+            if(h.follow && h.coreFound) { return "HUD ACCENT"; }
+            return h.accent >= 0 && h.accent < ACCENT_NAMES.length ? String(ACCENT_NAMES[h.accent]) : "CUSTOM";
+         }
          return "";
       }
 
@@ -1012,7 +1043,7 @@ package
          var opts:Array = this.dropOptions(param1);
          if(opts.length == 0) { return; }
          var at:int = this.dropIndex(param1,opts);
-         var wrap:Boolean = param1 == "density" || param1 == "bymaker";
+         var wrap:Boolean = param1 == "density" || param1 == "bymaker" || param1 == "accent";
          var next:int;
          if(at >= 0) { next = at + param2; }
          else
@@ -1086,6 +1117,18 @@ package
             out.push({"label":"Type","value":"type"});
             out.push({"label":"Type, then maker","value":"both"});
          }
+         else if(param1 == "accent")
+         {
+            // Each accent by name with its swatch, as Horizon HUD Settings lists them; CUSTOM last.
+            i = 0;
+            while(i < ACCENT_NAMES.length)
+            {
+               out.push({"label":String(ACCENT_NAMES[i]),"value":i,"swatch":uint(HorizonShipBuilder.ACCENTS[i])});
+               i++;
+            }
+            out.push({"label":"CUSTOM","value":13,"swatch":this.customColor()});
+            return out;
+         }
          this.includeCurrent(param1,out);
          return out;
       }
@@ -1096,7 +1139,7 @@ package
       // Dependencies: dropValue, dropIndex. Author: Moragar. Last modified: 2026-12-07.
       private function includeCurrent(param1:String, param2:Array):void
       {
-         if(param1 == "density" || param1 == "bymaker") { return; }
+         if(param1 == "density" || param1 == "bymaker" || param1 == "accent") { return; }
          if(this.dropIndex(param1,param2) >= 0) { return; }
          var n:Number = Number(this.dropValue(param1));
          if(isNaN(n)) { return; }
@@ -1120,6 +1163,7 @@ package
          if(param1 == "scale") { return h.uiScale; }
          if(param1 == "density") { return h.density == "detailed" ? "detailed" : "compact"; }
          if(param1 == "bymaker") { return h.groupMode; }
+         if(param1 == "accent") { return h.follow && h.coreFound ? -1 : h.accent; }
          return null;
       }
 
@@ -1168,6 +1212,12 @@ package
             h.groupMode = String(param2);
             if(h.browser != null) { h.browser.afterPills(); }
          }
+         else if(param1 == "accent")
+         {
+            // CUSTOM keeps the hex already typed, else starts from the color shown now.
+            var pick:int = int(param2);
+            this.setAccent(pick,pick == 13 ? (h.accentHex.length > 0 ? h.accentHex : HsbKit.hex6(h.accentColor())) : "");
+         }
          h.restyle();
          h.place();
       }
@@ -1186,7 +1236,7 @@ package
          var i:int = 0;
          while(i < opts.length)
          {
-            items.push({"label":String(opts[i].label),"id":"pick","data":i,"on":i == cur});
+            items.push({"label":String(opts[i].label),"id":"pick","data":i,"on":i == cur,"swatch":opts[i].swatch});
             i++;
          }
          var self:HsbSettings = this;
@@ -1245,6 +1295,7 @@ package
             h.showConflict = !h.showConflict;
             if(h.browser != null) { h.browser.invalidate(); }
          }
+         else if(param1 == "probeui") { h.setProbeOverlay(!h.probeOverlay); }
          else if(param1 == "compact") { this.step("density",1); }
       }
 
@@ -1335,6 +1386,7 @@ package
          if(String(b.bymaker) != h.groupMode) { h.setSetting("Layout","GroupByMaker",h.groupMode); }
          if((b.remember == true) != h.rememberLayout) { h.setSetting("Layout","RememberLayout",h.rememberLayout ? "1" : "0"); }
          if((b.notice == true) != h.showConflict) { h.setSetting("Notices","ShowConflictNotice",h.showConflict ? "1" : "0"); }
+         if((b.probeui == true) != h.probeOverlay) { h.setSetting("Debug","ProbeOverlay",h.probeOverlay ? "1" : "0"); }
          if(String(b.keyhide) != h.keyHide) { h.setSetting("Keys","HideAll",h.keyHide); }
          if(String(b.keyfind) != h.keyFind) { h.setSetting("Keys","Find",h.keyFind); }
          var i:int = 0;
@@ -1388,6 +1440,7 @@ package
          h.groupMode = String(b.bymaker);
          h.rememberLayout = b.remember == true;
          h.showConflict = b.notice == true;
+         h.setProbeOverlay(b.probeui == true);
          h.keyHide = String(b.keyhide);
          h.keyFind = String(b.keyfind);
          var i:int = 0;
@@ -1431,6 +1484,7 @@ package
          else if(param2 == "GroupByMaker") { h.groupMode = param3; }
          else if(param2 == "RememberLayout") { h.rememberLayout = param3 != "0"; }
          else if(param2 == "ShowConflictNotice") { h.showConflict = param3 != "0"; }
+         else if(param2 == "ProbeOverlay") { h.setProbeOverlay(param3 == "1"); }
          else if(param2 == "HideAll") { h.keyHide = param3; }
          else if(param2 == "Find") { h.keyFind = param3; }
       }
@@ -1448,7 +1502,7 @@ package
       // The pairs are the whitelist defaults; applyDefault only changes memory.
       private function resetAll():void
       {
-         var pairs:Array = [["Style","AccentColor","9"],["Style","AccentHex",""],["Style","CardOpacity","1.00"],["Layout","ScreenMargin","34"],["Layout","BrowserWidth","0"],["Layout","UiScale","1.00"],["Layout","Density","compact"],["Layout","GroupByMaker","both"],["Layout","RememberLayout","1"],["Notices","ShowConflictNotice","1"],["Keys","HideAll","H"],["Keys","Find","/"]];
+         var pairs:Array = [["Style","AccentColor","9"],["Style","AccentHex",""],["Style","CardOpacity","1.00"],["Layout","ScreenMargin","34"],["Layout","BrowserWidth","0"],["Layout","UiScale","1.00"],["Layout","Density","compact"],["Layout","GroupByMaker","both"],["Layout","RememberLayout","1"],["Notices","ShowConflictNotice","1"],["Debug","ProbeOverlay","0"],["Keys","HideAll","H"],["Keys","Find","/"]];
          var h:HorizonShipBuilder = this.hsb;
          var p:int = 0;
          while(p < pairs.length)

@@ -3,14 +3,15 @@ package
    import flash.display.Graphics;
    import flash.text.TextField;
 
-   // Purpose: the one-part Assign panel. The player sets a maker, a type, a hab
-   //    subtype and a Horizon category for the selected part.
-   // Inputs: the selected row (form id, name, maker, type, subtype, category).
-   // Outputs: one assign line for the browser to save. The category only regroups
-   //    Horizon's list. It does not move the part to another game tab.
+   // Purpose: the one-part Assign panel. The player sets a maker, a type, a free
+   //    tag and a Horizon category for the selected part.
+   // Inputs: the selected row (form id, name, maker, type, tag, category).
+   // Outputs: one assign line for the browser to save. The category moves the part
+   //    in Horizon's list and Find. The game still places it from its own tab.
+   //    The tag is stored in the subtype field, which a pill can match.
    // Dependencies: HsbBox, HsbKit, HorizonShipBuilder, HsbBrowser.saveAssign.
    // The maker, type and room names are the English game names and are not translated.
-   // Author: Moragar. Last modified: 2026-12-06.
+   // Author: Moragar. Last modified: 2026-12-07.
    public class HsbAssign extends HsbBox
    {
       internal static const MAKERS:Array = ["Amun Dunn","Ballistic Solutions","Crimson Fleet","Deep Core","Deimos","Dogstar","HopeTech","Horizon Defense","Light Scythe","Nautilus","Nova Galactic","Panoptes","Protectorate Systems","Reladyne","Sextant","Shinigami","Slayton Aerospace","Starborn","Stroud-Eklund","Taiyo Astroneering","Trident","Vanguard","Xiang"];
@@ -21,7 +22,9 @@ package
       private var row:Object;
       private var makerAt:int = 0;
       private var typeAt:int = 0;
-      private var subAt:int = 0;
+      // The part's tag (free text, stored as its subtype) and the typing caret.
+      private var tagText:String = "";
+      private var caret:int = 0;
       private var catAt:int = -1;
       private var customMaker:String = "";
       private var customCat:String = "";
@@ -139,8 +142,7 @@ package
 
       private function fields():Array
       {
-         var out:Array = ["maker","type"];
-         if(this.typeAt >= 0 && this.typeAt < TYPES.length && String(TYPES[this.typeAt]) == "Hab") { out.push("subtype"); }
+         var out:Array = ["maker","type","tag"];
          out.push("category");
          var cats:Array = this.categories();
          if(this.catAt >= 0 && this.catAt < cats.length && String(cats[this.catAt]) == "Custom") { out.push("custom"); }
@@ -170,18 +172,17 @@ package
          y += 24;
          y = this.rowOf(g,w,pad,y,"maker","$HSB Maker","Maker",this.makerText());
          y = this.rowOf(g,w,pad,y,"type","$HSB Type","Type",this.typeAt >= 0 && this.typeAt < TYPES.length ? String(TYPES[this.typeAt]) : "(none)");
-         if(this.typeAt >= 0 && String(TYPES[this.typeAt]) == "Hab") { y = this.rowOf(g,w,pad,y,"subtype","$HSB Hab subtype","Hab subtype",this.subAt >= 0 && this.subAt < ROOMS.length ? String(ROOMS[this.subAt]) : "(none)"); }
+         y = this.inputRow(g,w,pad,y,"tag","$HSB Tag","Tag",this.tagText,"Type a tag",this.typing == "tag");
          y = this.rowOf(g,w,pad,y,"category","$HSB Move to category","Move to category",this.catText());
          if(this.customCategory())
          {
-            var custom:String = this.customCat;
-            y = this.rowOf(g,w,pad,y,"custom","$HSB Custom","Custom",custom.length > 0 ? custom : "...");
+            y = this.inputRow(g,w,pad,y,"custom","$HSB Custom","Custom",this.customCat,"Type a category name",this.typing == "category");
          }
          var note:TextField = k.text(13,HsbKit.MUTED);
          note.multiline = true;
          note.wordWrap = true;
          note.width = w - pad * 2;
-         k.putCaps(note,"$HSB Category note","This groups the part in Horizon's list. It stays on the game's tab.");
+         k.putCaps(note,"$HSB Category note","The part moves to this category in Horizon's list and Find. The game places it from its own tab.");
          note.height = note.textHeight + 6;
          this.add(note,pad,y);
          y += note.height + 8;
@@ -226,26 +227,65 @@ package
          return param4 + 30;
       }
 
+      // Purpose: one text field row: a dark box, the text or a dim placeholder, and a
+      //    caret bar at the typing position while it is being typed in.
+      // Inputs: graphics, width, padding, y, field id, label key and text, the value,
+      //    the placeholder, and true while typing. Outputs: the next row's y.
+      // Dependencies: HsbKit. Nothing blinks, so nothing runs per frame.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function inputRow(param1:Graphics, param2:Number, param3:Number, param4:Number, param5:String, param6:String, param7:String, param8:String, param9:String, param10:Boolean):Number
+      {
+         var k:HsbKit = this.kit;
+         var on:Boolean = this.focusId == param5;
+         var lab:TextField = k.text(13,HsbKit.LABEL);
+         k.putCaps(lab,param6,param7);
+         k.fit(lab,140);
+         this.add(lab,param3,param4);
+         var bx:Number = param3 + 146;
+         var bw:Number = param2 - param3 * 2 - 146;
+         k.fill(param1,bx,param4 - 3,bw,24,5,0x12181E,1);
+         k.outline(param1,bx,param4 - 3,bw,24,5,on ? k.accent : HsbKit.EDGE_HI,1);
+         var val:TextField = k.text(13,param8.length > 0 ? HsbKit.TEXT : HsbKit.DIM);
+         k.put(val,param8.length > 0 ? param8 : param9);
+         k.fit(val,bw - 12);
+         this.add(val,bx + 6,param4 - 1);
+         if(param10)
+         {
+            var at:int = Math.max(0,Math.min(this.caret,param8.length));
+            var cx:Number = bx + 6 + 2;
+            if(at > 0)
+            {
+               var part:TextField = k.text(13,HsbKit.TEXT);
+               k.put(part,param8.substring(0,at));
+               cx = bx + 6 + 2 + part.textWidth;
+            }
+            k.fill(param1,Math.min(cx,bx + bw - 4),param4,2,17,0,k.accent,1);
+         }
+         this.hit(param3 - 6,param4 - 2,param2 - param3 * 2 + 12,26,param5);
+         return param4 + 30;
+      }
+
       override internal function onAct(param1:String, param2:*):void
       {
          if(param1 == "save") { this.save(); return; }
          if(param1 == "cancel") { this.hsb.closePop(this,false); return; }
          this.focusId = param1;
-         if(param1 == "category") { this.openCategoryMenu(); return; }
-         if(param1 == "maker" || param1 == "type" || param1 == "subtype") { this.openFieldMenu(param1); return; }
+         if(param1 == "category") { this.endTyping(); this.openCategoryMenu(); return; }
+         if(param1 == "maker" || param1 == "type") { this.endTyping(); this.openFieldMenu(param1); return; }
          if(param1 == "clear") { this.clearPart(); return; }
          if(param1 == "custom") { this.beginCustom(); }
+         if(param1 == "tag") { this.beginTag(); }
          this.paint();
       }
 
-      // Purpose: a menu for maker, type, or hab subtype.
+      // Purpose: a menu for maker or type.
       // Inputs: which field. Outputs: the choice, saved on the user file.
       //    Maker can be a typed custom name. Reset restores the shipped values.
       // Dependencies: HsbDialog.menu. Author: Moragar. Last modified: 2026-12-06.
       private function openFieldMenu(param1:String):void
       {
-         var list:Array = param1 == "maker" ? this.makerList() : (param1 == "type" ? ["(none)"].concat(TYPES) : ["(none)"].concat(ROOMS));
-         var current:int = param1 == "maker" ? this.makerAt : (param1 == "type" ? this.typeAt + 1 : this.subAt + 1);
+         var list:Array = param1 == "maker" ? this.makerList() : ["(none)"].concat(TYPES);
+         var current:int = param1 == "maker" ? this.makerAt : this.typeAt + 1;
          var items:Array = param1 == "maker" ? HsbAssign.makerRows(list,current) : [];
          var i:int = 0;
          // No count cap: the menu scrolls.
@@ -255,7 +295,7 @@ package
             i++;
          }
          var self:HsbAssign = this;
-         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,param1 == "maker" ? "MAKER" : (param1 == "type" ? "TYPE" : "HAB SUBTYPE"),items,function(param2:String, param3:*):void
+         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,param1 == "maker" ? "MAKER" : "TYPE",items,function(param2:String, param3:*):void
          {
             if(param2 == "newmaker") { self.askMaker("new",""); return; }
             if(param2 == "renamemaker") { self.askMaker("rename",String(param3)); return; }
@@ -265,12 +305,7 @@ package
             {
                self.makerAt = at;
             }
-            else if(param1 == "type")
-            {
-               self.typeAt = at - 1;
-               if(self.typeAt < 0 || String(TYPES[self.typeAt]) != "Hab") { self.subAt = -1; }
-            }
-            else { self.subAt = at - 1; }
+            else { self.typeAt = at - 1; }
             self.write(false);
          });
          menu.anchorX = this.x;
@@ -279,13 +314,14 @@ package
       }
 
       // Purpose: the maker menu rows. Inputs: every maker (shipped first) and the
-      //    current index. Outputs: shipped rows, a YOUR MAKERS label and the
-      //    player's rows, then New maker, and Rename and Delete for the player's
-      //    maker that is picked now. Dependencies: MAKERS.
+      //    current index. Outputs: a row to type a new maker first (any name, saved
+      //    with the player's makers), the shipped rows, a YOUR MAKERS label and the
+      //    player's rows, then Rename and Delete for the player's maker that is picked
+      //    now. Dependencies: MAKERS.
       // Author: Moragar. Last modified: 2026-12-07.
       internal static function makerRows(param1:Array, param2:int):Array
       {
-         var items:Array = [];
+         var items:Array = [{"label":"Type a new maker\u2026","id":"newmaker","data":"","accent":true}];
          var i:int = 0;
          while(i < param1.length)
          {
@@ -293,7 +329,6 @@ package
             items.push({"label":String(param1[i]),"id":"maker","data":i,"on":i == param2});
             i++;
          }
-         items.push({"label":"New maker\u2026","id":"newmaker","data":"","accent":true});
          if(param2 >= MAKERS.length && param2 < param1.length)
          {
             var own:String = String(param1[param2]);
@@ -322,7 +357,7 @@ package
             self.focusId = "maker";
             if(param1 == "rename") { self.paint(); return; }
             self.write(false);
-         },param1 == "rename" ? param2 : "");
+         },param1 == "rename" ? param2 : "",HorizonShipBuilder.MAKER_NAME_CAP,true);
       }
 
       // Purpose: ask, then take one of the player's makers off the list.
@@ -396,6 +431,7 @@ package
             if(this.typing.length > 0)
             {
                if(this.typing == "category") { this.customCat = ""; }
+               else if(this.typing == "tag") { this.tagText = this.row.subtype != null ? String(this.row.subtype) : ""; }
                else { this.customMaker = ""; }
                this.typing = "";
                this.hsb.endText(this);
@@ -403,6 +439,21 @@ package
                return true;
             }
             return false;
+         }
+         // While a field is typed in, Backspace and Delete remove a character and the
+         // left and right arrows move the caret, as in any text box.
+         if(this.typing.length > 0 && (param1 == "bksp" || param1 == "del" || param1 == "left" || param1 == "right"))
+         {
+            var text:String = this.typedText();
+            var at:int = Math.max(0,Math.min(this.caret,text.length));
+            if(param1 == "bksp" && at > 0) { text = text.substring(0,at - 1) + text.substring(at); at--; }
+            else if(param1 == "del" && at < text.length) { text = text.substring(0,at) + text.substring(at + 1); }
+            else if(param1 == "left") { at = Math.max(0,at - 1); }
+            else if(param1 == "right") { at = Math.min(text.length,at + 1); }
+            this.setTyped(text);
+            this.caret = at;
+            this.paint();
+            return true;
          }
          if(param1 == "ok")
          {
@@ -418,7 +469,8 @@ package
             at = (at + (param1 == "down" ? 1 : list.length - 1)) % list.length;
             this.focusId = String(list[at]);
             if(this.focusId == "custom") { this.beginCustom(); }
-            else if(this.typing.length > 0) { this.typing = ""; this.hsb.endText(this); }
+            else if(this.focusId == "tag") { this.beginTag(); }
+            else { this.endTyping(); }
             this.paint();
             return true;
          }
@@ -432,11 +484,44 @@ package
 
       override internal function onChar(param1:int):void
       {
-         if(this.typing.length == 0 || param1 < 32) { return; }
+         if(this.typing.length == 0 || param1 < 32 || param1 == 127 || (param1 > 126 && param1 < 160)) { return; }
          var ch:String = String.fromCharCode(param1);
          if(ch == "\t") { return; }
-         if(this.typing == "category" && this.customCat.length < 64) { this.customCat += ch; }
+         var text:String = this.typedText();
+         if(text.length >= HorizonShipBuilder.MAKER_NAME_CAP) { return; }
+         var at:int = Math.max(0,Math.min(this.caret,text.length));
+         this.setTyped(text.substring(0,at) + ch + text.substring(at));
+         this.caret = at + 1;
          this.paint();
+      }
+
+      // The text of the field being typed in, and its setter.
+      private function typedText():String
+      {
+         return this.typing == "tag" ? this.tagText : (this.typing == "category" ? this.customCat : "");
+      }
+
+      private function setTyped(param1:String):void
+      {
+         if(this.typing == "tag") { this.tagText = param1; }
+         else if(this.typing == "category") { this.customCat = param1; }
+      }
+
+      // Purpose: start typing the tag, caret at its end. Dependencies: hsb.beginText.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function beginTag():void
+      {
+         this.focusId = "tag";
+         this.typing = "tag";
+         this.caret = this.tagText.length;
+         this.hsb.beginText(this);
+      }
+
+      private function endTyping():void
+      {
+         if(this.typing.length == 0) { return; }
+         this.typing = "";
+         this.hsb.endText(this);
       }
 
       private function customCategory():Boolean
@@ -449,6 +534,7 @@ package
       {
          if(!this.customCategory()) { return; }
          this.typing = "category";
+         this.caret = this.customCat.length;
          this.hsb.beginText(this);
       }
 
@@ -467,13 +553,6 @@ package
             n = TYPES.length + 1;
             var typePick:int = (this.typeAt + 1 + param1 + n) % n;
             this.typeAt = typePick - 1;
-            if(this.typeAt < 0 || String(TYPES[this.typeAt]) != "Hab") { this.subAt = -1; }
-         }
-         else if(this.focusId == "subtype")
-         {
-            n = ROOMS.length + 1;
-            var subPick:int = (this.subAt + 1 + param1 + n) % n;
-            this.subAt = subPick - 1;
          }
          else if(this.focusId == "category")
          {
@@ -488,7 +567,7 @@ package
       }
 
       // Purpose: send this one part. Every field is written, so a cleared category
-      //    stays cleared. Changing the type off Hab clears the subtype.
+      //    or tag stays cleared.
       // The row's category may be a game tab, which is not in the old type list.
       // Purpose: show the row's current maker, type, subtype and category.
       // Inputs: the part row after a save or a reset. Outputs: the field indexes.
@@ -502,7 +581,8 @@ package
          this.makerAt = HsbAssign.indexOf(this.makerList(),maker);
          this.customMaker = this.makerAt < 0 ? maker : "";
          this.typeAt = HsbAssign.indexOf(TYPES,param1.partType != null ? String(param1.partType) : "");
-         this.subAt = HsbAssign.indexOf(ROOMS,param1.subtype != null ? String(param1.subtype) : "");
+         // A shipped hab room is the tag a part starts with; any text can replace it.
+         this.tagText = param1.subtype != null ? String(param1.subtype) : "";
          this.syncCategory();
       }
 
@@ -539,7 +619,8 @@ package
          var maker:String = this.makerAt >= 0 && this.makerAt < makers.length ? String(makers[this.makerAt]) : this.customMaker;
          if(maker.length == 0 || maker == "Unsorted") { this.hsb.note("ASSIGN needs a maker"); return; }
          var type:String = this.typeAt >= 0 && this.typeAt < TYPES.length ? String(TYPES[this.typeAt]) : "";
-         var sub:String = type == "Hab" && this.subAt >= 0 && this.subAt < ROOMS.length ? String(ROOMS[this.subAt]) : "";
+         var sub:String = HsbPillModel.trim(this.tagText.split("\t").join(" ").split("\n").join(" ").split("\r").join(" "));
+         if(sub.length > HorizonShipBuilder.MAKER_NAME_CAP) { sub = sub.substring(0,HorizonShipBuilder.MAKER_NAME_CAP); }
          var cat:String = this.chosenCategory();
          var name:String = String(this.row.name).split("\t").join(" ").split("\n").join(" ");
          if(name.length > 96) { name = name.substring(0,96); }

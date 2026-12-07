@@ -5,7 +5,7 @@
 // Inputs: the repo tree (HSB_REPO_ROOT, else this file's location).
 // Outputs: one FAIL line per broken check; exit code 0 only when every check passes.
 // Dependencies: shipbuilder/src headers; std::filesystem (this test only).
-// Author: Moragar. Last modified: 2026-12-05.
+// Author: Moragar. Last modified: 2026-12-07.
 
 #include "hsb_arrange.h"
 #include "hsb_card.h"
@@ -14,6 +14,7 @@
 #include "hsb_guard.h"
 #include "hsb_index.h"
 #include "hsb_makers.h"
+#include "hsb_partcache.h"
 #include "hsb_input.h"
 #include "hsb_profile.h"
 #include "hsb_settings.h"
@@ -1361,7 +1362,8 @@ static void CheckMovie(const fs::path& root)
 				++pairs;
 			}
 		}
-		Expect(pairs == 12, "Settings reset covers every fixed setting");
+		// Twelve fixed settings plus Debug ProbeOverlay (the probe's panel, off by default).
+		Expect(pairs == 13, "Settings reset covers every fixed setting");
 	}
 	Expect(Has(hub, "private static const FILE_QUEUE_MAX:int = 64;"), "the movie's file queue matches the plugin's cap");
 	Expect(Has(FunctionBody(hub, "applyKey"), "case \"keyhide\": this.keyHide = v; break;") && Has(FunctionBody(hub, "applyKey"), "case \"starfiles\":") &&
@@ -1627,8 +1629,8 @@ static void CheckMovie(const fs::path& root)
 			Has(FunctionBody(browser, "onKey", "override internal"), "this.clearFind();") &&
 			InOrder(FunctionBody(browser, "clearFind"), {"this.findText = \"\";", "if(this.findOn) { this.stopFind(); }", "this.afterFilter();"}),
 		"Find stays in the panel header under the notice and clears with Esc or its (x)");
-	// Settings 2.0 shell: four tabs, the open tab underlined, LB / RB and a click switch tabs.
-	Expect(Has(settings, "internal static const TABS:Array = [\"PANELS\",\"APPEARANCE\",\"PARTS\",\"SYSTEM\"];") &&
+	// Settings 2.0 shell: five tabs (DEBUG last), the open tab underlined, LB / RB and a click switch tabs.
+	Expect(Has(settings, "internal static const TABS:Array = [\"PANELS\",\"APPEARANCE\",\"PARTS\",\"SYSTEM\",\"DEBUG\"];") &&
 			Has(FunctionBody(settings, "paintTabs"), "if(sel) { k.fill(g,tx,t.y + t.height + 2,tw,2.5,1,k.accent,1); }") &&
 			Has(FunctionBody(settings, "onKey", "override internal"), "this.showTab(this.tab + (param1 == \"tab\" ? 1 : -1));") &&
 			Has(FunctionBody(settings, "onAct", "override internal"), "case \"settab\": this.showTab(int(param2)); break;") &&
@@ -2893,7 +2895,7 @@ static void CheckV7Makers(const fs::path& root)
 			Has(ask, "id + \"\\t\" + clean") &&
 			Has(ask, "ask.length < 512") &&
 			Has(ask, "clean.length > 96") &&
-			Has(ask, "this.collectFormIds(this.rows[i].raw, ask, seen, 0);") &&
+			Has(ask, "this.collectFormIds(src[i].raw, ask, seen, 0);") &&
 			Has(FunctionBody(browser, "collectFormIds"), "param1.uFormID") &&
 			Has(FunctionBody(browser, "collectFormIds"), "child is Array") &&
 			!Has(ask, "learnMaker"),
@@ -3260,14 +3262,14 @@ static void CheckV7Categories(const fs::path& root)
 			!Has(FunctionBody(browser, "stepPending"), "this.jumpTries > 64") &&
 			!Has(FunctionBody(browser, "stepPending"), "this.changeCategory(") &&
 			Has(FunctionBody(browser, "scheduleFind"), "this.findWait = now == 0 ? 1 : now;") &&
-			Has(FunctionBody(browser, "refeed"), "if(this.findShown.length > 0) { return; }") &&
+			Has(FunctionBody(browser, "refeed"), "if(this.findShown.length > 0 || this.browseTab.length > 0) { return; }") &&
 			Has(FunctionBody(browser, "askCatalog"), "fn.call(code, \"catalog\", \"\");"),
 		"picking a tile closes the overlay and walks to that name; Find waits, then searches the catalog without feeding those rows to the game");
 	const std::string keys = FunctionBody(browser, "gridKey");
 	Expect(Has(keys, "if(param1 == \"left\" || param1 == \"tabprev\") { step = -1; }") && Has(keys, "else if(param1 == \"up\") { step = -GRID_COLS; }"),
 		"overlay focus moves with arrows and Q/T, up and down by a row");
 	Expect(Has(FunctionBody(kit, "icon", "internal"), "case \"grid4\":"), "the grid button has its own four-square icon");
-	Expect(Has(browser, "? \"Find \" + this.tabName.toLowerCase() : \"Find parts\""), "the search placeholder follows the category");
+	Expect(Has(browser, "? \"Find \" + viewName.toLowerCase() : \"Find parts\""), "the search placeholder follows the category shown");
 }
 
 static void CheckV7Stats(const fs::path& root)
@@ -3904,8 +3906,8 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "clearPart") &&
 			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "\"MAKER\"") &&
 			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "\"TYPE\"") &&
-			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "\"HAB SUBTYPE\""),
-		"Assign edits maker, type and hab subtype from menus, and Clear resets the part");
+			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "\"$HSB Tag\",\"Tag\""),
+		"Assign edits maker and type from menus, the tag as text, and Clear resets the part");
 	Expect(Has(FunctionBody(hub, "openSettings", "internal"), "s.anchorX = -1;") &&
 			Has(FunctionBody(hub, "openSettings", "internal"), "s.anchorY = -1;") &&
 			Has(FunctionBody(hub, "placePops"), "if(p.anchorX < 0)"),
@@ -4309,6 +4311,139 @@ static void CheckSettingsNav(const fs::path& root)
 // Round 4: a category click builds once and reuses its labels, Find covers every category,
 // the player's makers are a list in the user file, and Settings uses the HUD metrics with
 // one highlight and real dropdowns.
+// Round 5: the saved part lists, categories that open with no game call, moves that move
+// the part in Horizon's list and Find, the Assign text fields and tag, a free maker name,
+// the accent menu, and the hidden probe panel.
+static void CheckRound5(const fs::path& root)
+{
+	const fs::path as = root / "actionscript";
+	const std::string browser = ReadFile(as / "HsbBrowser.as");
+	const std::string assign = ReadFile(as / "HsbAssign.as");
+	const std::string settings = ReadFile(as / "HsbSettings.as");
+	const std::string dialog = ReadFile(as / "HsbDialog.as");
+	const std::string hub = ReadFile(as / "HorizonShipBuilder.as");
+	const std::string probeAs = ReadFile(as / "HorizonShipBuilderProbe.as");
+	const std::string pillModel = ReadFile(as / "HsbPillModel.as");
+	const std::string pillEditor = ReadFile(as / "HsbPillEditor.as");
+	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
+	const std::string settingsH = ReadFile(root / "src" / "hsb_settings.h");
+
+	// The saved part list: parse, write, merge, and the per-visit check.
+	{
+		const std::string file = "HSBPARTS 1\nT\tReactors\tPower\nP\t123\tStarfield.esm\tNG-210 Reactor\t12\t2\t0\nP\t123\tStarfield.esm\tdup\t1\t0\t0\n"
+								 "P\tx\tStarfield.esm\tbad id\t1\t0\t0\nT\tHabs\t\nP\t77\tMod.esm\tHab\tnope\t1\t1\n";
+		hsb::PartCache cache = hsb::ParsePartCacheText(file);
+		Expect(cache.tabs.size() == 2 && cache.tabs[0].tab == "Reactors" && cache.tabs[0].stat == "Power" && cache.tabs[0].parts.size() == 1 &&
+				   cache.tabs[0].parts[0].formId == 123 && cache.tabs[0].parts[0].plugin == "Starfield.esm" && cache.tabs[0].parts[0].stat1 == "12" &&
+				   cache.tabs[0].parts[0].variants == 2 && cache.tabs[1].parts.size() == 1 && cache.tabs[1].parts[0].stat1.empty() && cache.tabs[1].parts[0].disabled,
+			"the saved part list reads each tab once, skips a duplicate or bad id, and drops a stat that is not a number");
+		Expect(hsb::ParsePartCacheText("T\tReactors\t\nP\t1\tA.esm\tX\t1\t0\t0\n").tabs.empty(), "a saved part list with no header reads as empty");
+		const std::string text = hsb::WritePartCacheText(cache);
+		const hsb::PartCache again = hsb::ParsePartCacheText(text);
+		Expect(again.tabs.size() == 2 && hsb::WritePartCacheText(again) == text, "the saved part list is written and read back the same");
+		hsb::PartSave save = hsb::ParsePartSaveText("T\tReactors\tPower\n123\tNG-210 Reactor\t14\t2\t0\n456\tNew Reactor\t\t0\t0\n0\tzero\t1\t0\t0\n");
+		Expect(save.ok && save.block.tab == "Reactors" && save.block.parts.size() == 2 && save.block.parts[0].stat1 == "14",
+			"one tab from the movie parses, and a zero form id is skipped");
+		Expect(!hsb::ParsePartSaveText("123\tNo tab line\n").ok, "a tab from the movie needs its T line first");
+		save.block.parts[0].plugin = "Starfield.esm";
+		save.block.parts[1].plugin = "Starfield.esm";
+		const hsb::CachedTab copy = save.block;
+		Expect(hsb::StorePartTab(cache, save.block) && !hsb::StorePartTab(cache, copy), "storing a tab reports a change once");
+		int dropped = 0;
+		const std::string reply = hsb::PartCacheReply(cache, [](std::uint32_t id, const std::string& plugin) { return id != 456 && plugin != "Mod.esm"; }, dropped);
+		Expect(dropped == 2 && Has(reply, "T\tReactors\tPower\n123\tNG-210 Reactor\t14\t2\t0\n") && !Has(reply, "456") && !Has(reply, "Habs") &&
+				   !Has(reply, "Starfield.esm"),
+			"the per-visit check drops a row whose form is gone or moved plugin, and the movie gets no plugin names");
+		Expect(hsb::CleanPartField(std::string(300, 'a')).size() == hsb::kPartCacheFieldBytes && hsb::CleanPartField("a\tb\nc") == "abc",
+			"a saved field is capped and has no tab or line break");
+	}
+	Expect(Has(plugin, "#include \"hsb_partcache.h\"") && Has(plugin, "g_partPath = dir + L\"parts_cache.txt\";") &&
+			Has(plugin, "if (kind == \"partcache\")") && Has(plugin, "if (kind == \"partsave\")") &&
+			Has(CppBody(plugin, "void JobTick()"), "FlushPartCache();") &&
+			Has(CppBody(plugin, "void FlushPartCache()"), "WriteReplace(path, text)") &&
+			!Has(CppBody(plugin, "std::string PartCacheText()"), "WriteReplace") && !Has(CppBody(plugin, "std::string PartCacheText()"), "ReadCapped") &&
+			!Has(CppBody(plugin, "std::string QueuePartTab("), "WriteReplace") &&
+			Has(CppBody(plugin, "std::string PartCacheText()"), "OwningPlugin(read.form) == plugin") &&
+			Has(CppBody(plugin, "std::string QueuePartTab("), "part.plugin = hsb::CleanPartField(OwningPlugin(read.form));"),
+		"the plugin reads parts_cache.txt with the maker files, checks rows per visit, and writes it on the job tick only");
+
+	// Categories open from the saved list with no game call; a jump only to place a part.
+	const std::string pick = FunctionBody(browser, "pickName");
+	Expect(InOrder(pick, {"if(this.tabName == target)", "this.askPartCache();", "if(this.savedCount(target) > 0)", "this.browseTo(target,\"\");", "return;", "this.jumpBrowse = true;", "if(!this.jumpStep())"}) &&
+			!Has(FunctionBody(browser, "browseTo"), "sendCategory") && !Has(FunctionBody(browser, "browseTo"), "changeCategory") &&
+			!Has(FunctionBody(browser, "rebuildPool"), "sendCategory") && !Has(FunctionBody(browser, "rebuildPool"), "callDll") &&
+			Has(FunctionBody(browser, "rebuild"), "if(this.browseTab.length > 0 || this.isCustom(this.horizonCat))") &&
+			Has(FunctionBody(browser, "selectPart"), "this.browseTab.length > 0 || param1.indexOf(\"find:\") == 0") &&
+			Has(FunctionBody(browser, "placePart"), "this.browseTab.length > 0 || param1.indexOf(\"find:\") == 0") &&
+			Has(FunctionBody(browser, "refeed"), "if(!isSaved(this.leaves[i]))"),
+		"a category the game showed before opens from the saved list, and saved rows are never fed to the game list");
+	Expect(InOrder(FunctionBody(browser, "onParts", "internal"), {"this.rows = built;", "this.askPartCache();", "this.notePartCache(this.tabName,this.statName,built);"}) &&
+			Has(FunctionBody(browser, "notePartCache"), "if(!this.mergeCacheTab(param1,param2,plain,true)) { return; }") &&
+			Has(FunctionBody(browser, "notePartCache"), "this.hsb.callDll(\"partsave\",lines.join(\"\\n\"));") &&
+			Has(FunctionBody(browser, "askPartCache"), "if(this.partCacheAsked) { return; }") &&
+			!Has(FunctionBody(browser, "tick", "internal"), "partCache") && !Has(FunctionBody(browser, "paint", "internal"), "callDll(\"partcache\""),
+		"each part list is merged into the saved list and sent only when it changed; the saved list is asked once per visit");
+	Expect(InOrder(FunctionBody(browser, "holdJump"), {"var formId:String = this.landPlace ? this.jumpFormId : \"\";", "this.clearJump();", "this.placeByForm(formId);", "if(browse)", "this.browseTo(param1,"}) &&
+			Has(FunctionBody(browser, "placeByForm"), "this.hsb.send(\"ShipEditor_SelectedShipPart\",{\"uFormID\":uint(id)});") &&
+			InOrder(FunctionBody(browser, "selectLanded"), {"if(place) { this.placePart(hit); }", "else if(place) { this.placeByForm(formId); }"}),
+		"a saved part is placed after its one category change, or by form id when the game does not offer its tab");
+	Expect(Has(FunctionBody(browser, "rebuildFind"), "this.partCache[cacheTab].rows") && Has(FunctionBody(browser, "rebuildFind"), "hit.findOnly = true;") &&
+			Has(FunctionBody(browser, "findPool"), "this.partCacheN +"),
+		"Find in every category searches the saved part lists first");
+	Expect(Has(FunctionBody(browser, "poolSource"), "home ? (cat.length == 0 || cat == param1 || homes.indexOf(cat) >= 0) : cat == param1") &&
+			Has(FunctionBody(browser, "rebuild"), "if(movedCat.length > 0 && movedCat != this.tabName) { }") &&
+			Has(FunctionBody(browser, "rebuild"), "var moved:Array = this.movedHere();") &&
+			Has(FunctionBody(browser, "countCategory"), "if(this.partCacheN > 0) { return this.savedCount(param1); }"),
+		"a moved part leaves its tab's list and shows under its new category");
+	Expect(Has(FunctionBody(browser, "paintStripTop"), "k.put(title,viewName.toUpperCase());") &&
+			Has(FunctionBody(browser, "paintStripTop"), "if(!this.findAll) { k.fill(g,titleX,") &&
+			!Has(FunctionBody(browser, "paintStripTop"), "k.fill(g,param2,y + k.u(32) - 2,allW,2,0,k.accent,1);") &&
+			InOrder(FunctionBody(browser, "viewName", "internal"), {"this.horizonCat", "this.browseTab", "return this.tabName;"}),
+		"the title names the category shown, and All categories has no underline");
+
+	// Assign: input fields with a caret and editing keys, a free tag, and the Tag pill field.
+	Expect(Has(FunctionBody(assign, "onKey", "override internal"), "(param1 == \"bksp\" || param1 == \"del\" || param1 == \"left\" || param1 == \"right\")") &&
+			Has(FunctionBody(assign, "onKey", "override internal"), "text = text.substring(0,at - 1) + text.substring(at); at--;") &&
+			Has(FunctionBody(assign, "onChar", "override internal"), "this.setTyped(text.substring(0,at) + ch + text.substring(at));") &&
+			Has(FunctionBody(assign, "inputRow"), "k.fill(param1,Math.min(cx,bx + bw - 4),param4,2,17,0,k.accent,1);") &&
+			Has(FunctionBody(assign, "paint", "override internal"), "\"Type a category name\"") &&
+			Has(FunctionBody(assign, "fields"), "[\"maker\",\"type\",\"tag\"]") &&
+			!Has(assign, "\"HAB SUBTYPE\"") &&
+			Has(FunctionBody(assign, "write"), "var sub:String = HsbPillModel.trim(this.tagText"),
+		"Assign fields look like inputs, Backspace, Delete and the arrows edit them, and the tag is free text");
+	Expect(Has(pillModel, "\"category\",\"tag\",\"canAfford\"") && Has(FunctionBody(pillModel, "ruleState", "internal static"), "else if(field == \"tag\")") &&
+			Has(FunctionBody(pillModel, "opsFor", "internal static"), "param1 == \"tag\"") &&
+			Has(FunctionBody(pillEditor, "fieldItems"), "[\"tag\",\"Tag\"]") &&
+			Has(FunctionBody(pillEditor, "openValueMenu"), "this.browser.tagNames()"),
+		"a pill rule can match the tag");
+	Expect(Has(FunctionBody(dialog, "onChar", "override internal"), "this.promptText.length >= this.promptMax") &&
+			Has(FunctionBody(dialog, "onChar", "override internal"), "(!this.promptWide || param1 < 160)") &&
+			Has(FunctionBody(assign, "makerRows", "internal static"), "var items:Array = [{\"label\":\"Type a new maker\\u2026\""),
+		"a maker name can be typed first in the menu, up to the 64-character cap, accented letters included");
+
+	// Settings: the accent menu with names and swatches, the hex box only for CUSTOM,
+	// and the DEBUG tab with the probe panel off by default.
+	Expect(Has(settings, "{p:\"accent\",k:\"accent\",n:\"ACCENT\"") && Has(settings, "kind:\"drop\"},\n            {p:\"accent\",k:\"follow\"") &&
+			Has(FunctionBody(settings, "dropOptions"), "out.push({\"label\":\"CUSTOM\",\"value\":13,\"swatch\":this.customColor()});") &&
+			Has(FunctionBody(settings, "rowHidden"), "String(param1.k) == \"hex\" && (this.hsb.accent != 13") &&
+			Has(settings, "ACCENT_NAMES:Array = [\"CYAN\",\"TEAL\",\"AMBER\",\"VIOLET\",\"LIME\",\"WHITE\",\"ROSE\",\"ORANGE\",\"SKY\",\"GOLD\",\"MINT\",\"STEEL\",\"DEEP BLUE\"]") &&
+			Has(FunctionBody(dialog, "paintMenu"), "if(row.swatch != null)"),
+		"Accent is a menu of named swatches with CUSTOM last, and the hex box shows only for CUSTOM");
+	Expect(Has(settings, "{p:\"debug\",k:\"probeui\",n:\"PROBE OVERLAY\"") &&
+			Has(FunctionBody(settings, "commit"), "h.setSetting(\"Debug\",\"ProbeOverlay\",h.probeOverlay ? \"1\" : \"0\");") &&
+			Has(hub, "internal var probeOverlay:Boolean = false;") &&
+			Has(FunctionBody(hub, "setDebug", "public"), "this.probe.showPanel(this.probeOverlay);") &&
+			Has(probeAs, "private var panelOn:Boolean = false;") && Has(probeAs, "this.panel.visible = this.panelOn;") &&
+			Has(plugin, "blob += std::string(\"probeui=\")") && Has(settingsH, "EqualsFold(key, \"ProbeOverlay\")"),
+		"the probe panel is hidden unless Settings, DEBUG, Probe overlay is on, and that choice is saved");
+	{
+		hsb::Setting out;
+		Expect(hsb::CheckSetting("Debug", "ProbeOverlay", "1", out) && out.key == "ProbeOverlay" && !out.isDefault &&
+				   hsb::CheckSetting("Debug", "ProbeOverlay", "0", out) && out.isDefault,
+			"Debug ProbeOverlay is a saved flag, off by default");
+	}
+}
+
 static void CheckRound4(const fs::path& root)
 {
 	const fs::path as = root / "actionscript";
@@ -4370,13 +4505,14 @@ static void CheckRound4(const fs::path& root)
 		"Find with every category covers parts the maker list does not name, and typing over the overlay shows the results");
 
 	// Item 3: the player's makers.
-	Expect(Has(FunctionBody(assign, "makerRows", "internal static"), "\"New maker\\u2026\",\"id\":\"newmaker\"") &&
+	Expect(Has(FunctionBody(assign, "makerRows", "internal static"), "\"Type a new maker\\u2026\",\"id\":\"newmaker\"") &&
 			Has(FunctionBody(assign, "makerRows", "internal static"), "\"id\":\"renamemaker\"") &&
 			Has(FunctionBody(assign, "makerRows", "internal static"), "\"id\":\"deletemaker\"") &&
 			!Has(assign, "MAKERS.concat([\"Custom\"])") &&
 			!Has(FunctionBody(assign, "openFieldMenu"), "items.length < 24") &&
 			Has(FunctionBody(assign, "askMaker"), "HsbDialog.askName(") &&
-			Has(FunctionBody(dialog, "askName", "internal static"), "d.promptText = param5 != null ? param5.substring(0,24) : \"\";") &&
+			Has(FunctionBody(dialog, "askName", "internal static"), "d.promptText = param5 != null ? param5.substring(0,d.promptMax) : \"\";") &&
+			Has(FunctionBody(assign, "askMaker"), "HorizonShipBuilder.MAKER_NAME_CAP,true);") &&
 			Has(FunctionBody(browser, "customMakerNames", "internal"), "this.hsb.callDll(\"makerlist\",\"\")") &&
 			Has(FunctionBody(browser, "saveMakers"), "this.hsb.callDll(\"makersave\",lines)") &&
 			Has(FunctionBody(browser, "cleanMakerName"), "out.length < HorizonShipBuilder.MAKER_NAME_CAP") &&
@@ -4488,6 +4624,7 @@ int main()
 	CheckSettingsNav(root);
 	CheckCategoryCache(root);
 	CheckRound4(root);
+	CheckRound5(root);
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";

@@ -12,7 +12,7 @@ package
    //    new pill file through the DLL's file job (PILLS WRITE user <file>), never over one.
    // Dependencies: HsbBox, HsbKit, HsbPillModel (pill file text), HorizonShipBuilder (openPop,
    //    closePop, writeShare).
-   // Author: Moragar. Last modified: 2026-11-08.
+   // Author: Moragar. Last modified: 2026-12-07.
    public class HsbDialog extends HsbBox
    {
       private static const PILL_FOLDER:String = "Data\\Interface\\HorizonUI\\shipbuilder\\pills\\user\\";
@@ -29,6 +29,9 @@ package
       private var body:Array;
       private var yesLabel:String = "Yes";
       private var promptText:String = "";
+      // The prompt's length cap in characters, and whether letters past ASCII are taken.
+      private var promptMax:int = 24;
+      private var promptWide:Boolean = false;
       private var state:String = "";
       private var fileName:String = "";
       // First row drawn when a menu is longer than one page. Wheel and arrows move it.
@@ -115,16 +118,20 @@ package
       }
 
       // Purpose: a centered name dialog in the settings style.
-      // Inputs: kit, builder, title, callback(name) on OK. Outputs: the open
+      // Inputs: kit, builder, title, callback(name) on OK, the starting text, the
+      //    length cap (24 by default; a maker name takes 64, the maker list's cap),
+      //    and true to take letters past ASCII (accented names). Outputs: the open
       //    dialog. The field shows a caret. Enter confirms. Esc cancels.
       //    Nothing blinks, so this is not per-frame work.
-      // Dependencies: openPop, beginText. Author: Moragar. Last modified: 2026-12-06.
-      internal static function askName(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:Function, param5:String = ""):HsbDialog
+      // Dependencies: openPop, beginText. Author: Moragar. Last modified: 2026-12-07.
+      internal static function askName(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:Function, param5:String = "", param6:int = 24, param7:Boolean = false):HsbDialog
       {
          var d:HsbDialog = new HsbDialog(param1,param2,"prompt",param3);
          d.modal = true;
-         // A rename starts from the old name, cut to the field's 24 characters.
-         d.promptText = param5 != null ? param5.substring(0,24) : "";
+         d.promptMax = param6 > 0 ? param6 : 24;
+         d.promptWide = param7;
+         // A rename starts from the old name, cut to the field's cap.
+         d.promptText = param5 != null ? param5.substring(0,d.promptMax) : "";
          d.anchorX = -1;
          d.anchorY = -1;
          d.pick = function(param5:String, param6:*):void
@@ -187,6 +194,7 @@ package
             var it:Object = this.items[i];
             k.put(probe,String(it.label));
             var extra:Number = it.right != null || (it.note != null && String(it.note).length > 0) ? k.u(90) : (it.on == true ? k.u(30) : 0);
+            if(it.swatch != null) { extra += 22; }
             widest = Math.max(widest,probe.textWidth + extra);
             i++;
          }
@@ -233,7 +241,14 @@ package
             var dim:Boolean = row.dim == true;
             if(i == this.hoverAt && !dim) { k.fill(g,6,y,w - 12,rowH,6,HsbKit.SELECT,1); }
             var color:uint = dim ? HsbKit.DIM : (row.accent == true ? k.accent : HsbKit.TEXT);
-            k.label(this,pad,y + (rowH - k.u(22)) / 2,String(row.label),14,color,row.on == true,0,w - pad * 2 - k.u(90));
+            var lx:Number = pad;
+            // A color row (the accent menu) shows its swatch in front of the name.
+            if(row.swatch != null)
+            {
+               k.fill(g,pad,y + (rowH - 14) / 2,14,14,3,uint(row.swatch),1);
+               lx = pad + 22;
+            }
+            k.label(this,lx,y + (rowH - k.u(22)) / 2,String(row.label),14,color,row.on == true,0,w - pad * 2 - k.u(90) - (lx - pad));
             if(row.right != null)
             {
                var rt:TextField = k.text(12,k.accent,true,1.5,"right");
@@ -328,7 +343,15 @@ package
          k.fit(title,w - pad * 2);
          var field:TextField = k.text(14,HsbKit.TEXT);
          k.put(field,this.promptText + "|");
-         k.fit(field,w - pad * 2 - 24);
+         // A long name shows its end, where the caret is, not its start.
+         var room:Number = w - pad * 2 - 24;
+         var cut:int = 0;
+         while(field.textWidth + 6 > room && cut < this.promptText.length)
+         {
+            cut++;
+            k.put(field,"\u2026" + this.promptText.substring(cut) + "|");
+         }
+         k.fit(field,room);
          var fieldH:Number = k.u(36);
          var bh:Number = k.u(32);
          var y:Number = 22 + title.height + 14 + fieldH + 16 + bh + 22;
@@ -470,7 +493,9 @@ package
       override internal function onChar(param1:int):void
       {
          if(this.kind != "prompt") { return; }
-         if(param1 < 32 || param1 > 126 || this.promptText.length >= 24) { return; }
+         if(param1 < 32 || param1 == 127 || this.promptText.length >= this.promptMax) { return; }
+         // Past ASCII only where the name allows it, and never the C1 control range.
+         if(param1 > 126 && (!this.promptWide || param1 < 160)) { return; }
          var ch:String = String.fromCharCode(param1);
          if(ch == "\t") { return; }
          this.promptText += ch;

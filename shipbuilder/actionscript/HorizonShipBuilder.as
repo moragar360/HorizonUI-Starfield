@@ -39,7 +39,7 @@ package
    // Why the pointer comes from the DLL: in-game logs (p5) showed presses over the ship view go
    //    to the editor before Scaleform, so Scaleform CLICK never fired on Horizon controls. The
    //    DLL feeds every pointer event and swallows the ones over the rectangles we publish.
-   // Author: Moragar. Last modified: 2026-12-02.
+   // Author: Moragar. Last modified: 2026-12-07.
    public class HorizonShipBuilder extends Sprite
    {
       internal static const VERSION:String = "0.2.0.0";
@@ -137,6 +137,8 @@ package
       private var fileWait:Object;
       private var fileSeq:int;
       private var probe:HorizonShipBuilderProbe;
+      // Debug ProbeOverlay: the probe's panel is shown only when this is on.
+      internal var probeOverlay:Boolean = false;
       // Settle state: whether the ENTER_FRAME listener is attached, frames left, the deadline in
       // getTimer() milliseconds, when it was attached, and the stage it was attached to.
       private var settleOn:Boolean = false;
@@ -451,7 +453,8 @@ package
       }
 
       // Purpose: turn on the debug probe (Probe=1 in the user ini).
-      // Inputs: 1 to enable. Outputs: none. Dependencies: HorizonShipBuilderProbe.
+      // Inputs: 1 to enable. Outputs: none. The probe's panel stays hidden unless
+      //    Debug ProbeOverlay is on (Settings, DEBUG). Dependencies: HorizonShipBuilderProbe.
       public function setDebug(param1:Number):void
       {
          this.settle();
@@ -466,6 +469,16 @@ package
          {
             this.probe.enableDebug();
          }
+         this.probe.showPanel(this.probeOverlay);
+      }
+
+      // Purpose: show or hide the probe's panel. Inputs: true to show. Outputs: the
+      //    flag Settings saves as Debug ProbeOverlay; off by default. Logging is not changed.
+      // Dependencies: HorizonShipBuilderProbe.showPanel. Author: Moragar. Last modified: 2026-12-07.
+      internal function setProbeOverlay(param1:Boolean):void
+      {
+         this.probeOverlay = param1;
+         if(this.probe != null) { this.probe.showPanel(param1); }
       }
 
       // Purpose: receive settings resolved by the DLL from the user ini. The HUD's two ini files
@@ -1922,6 +1935,7 @@ package
             case "coreaccent": this.coreAccent = int(v); break;
             case "corehex": this.coreHex = v == "-" ? "" : v; break;
             case "probe": if(v == "1") { this.setDebug(1); } break;
+            case "probeui": this.setProbeOverlay(v == "1"); break;
             case "fontstrip":
                this.fontStripOn = v == "1";
                if(this.fontStripOn) { this.fontProbe(); }

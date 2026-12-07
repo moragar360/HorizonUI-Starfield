@@ -13,7 +13,7 @@ package
    //    (tab keys, column ids, pill ids) never name a member of Object (HsbJson.safeKey).
    // Backend limits: "fitsReactor" and "onMyShip" have no game data, so those rules are always
    //    "not available"; value, class and card stats are known only for parts already previewed.
-   // Author: Moragar. Last modified: 2026-11-10.
+   // Author: Moragar. Last modified: 2026-12-07.
    public class HsbPillModel
    {
       internal static const MAX_PILLS:int = 20;
@@ -24,7 +24,7 @@ package
       internal static const PILL_TYPE:String = "horizon.pill";
       internal static const PACK_TYPE:String = "horizon.pillpack";
       internal static const VERSION:int = 2;
-      internal static const FIELDS:Array = ["maker","size","class","value","stat","category","canAfford","fitsReactor","onMyShip"];
+      internal static const FIELDS:Array = ["maker","size","class","value","stat","category","tag","canAfford","fitsReactor","onMyShip"];
       internal static const NO_BACKEND:Array = ["fitsReactor","onMyShip"];
       // load() results below zero. Only LOAD_BAD is a damaged file the DLL may set aside as
       // .bad.json; a file too long to parse, from a newer version or that the model failed to
@@ -66,13 +66,13 @@ package
             var sid:String = param1.substring(5);
             return param2 != null && param2[sid] != null ? String(param2[sid]) : spokenName(sid);
          }
-         var map:Object = {"maker":"Maker","size":"Size","class":"Class","value":"Value","category":"Category","canAfford":"Can afford","fitsReactor":"Fits reactor","onMyShip":"On my ship"};
+         var map:Object = {"maker":"Maker","size":"Size","class":"Class","value":"Value","category":"Category","tag":"Tag","canAfford":"Can afford","fitsReactor":"Fits reactor","onMyShip":"On my ship"};
          return map[param1] != null ? String(map[param1]) : param1;
       }
 
       internal static function opsFor(param1:String):Array
       {
-         if(param1 == "maker" || param1 == "size" || param1 == "class" || param1 == "category") { return ["anyOf"]; }
+         if(param1 == "maker" || param1 == "size" || param1 == "class" || param1 == "category" || param1 == "tag") { return ["anyOf"]; }
          if(param1 == "value" || param1.indexOf("stat:") == 0) { return ["atLeast","atMost"]; }
          return ["is"];
       }
@@ -211,6 +211,8 @@ package
          var values:Array = param1.values as Array;
          var have:* = null;
          if(field == "maker") { have = param2.maker; }
+         // The player's tag (Assign), stored as the subtype. A part with no tag fails.
+         else if(field == "tag") { have = param2.subtype != null ? String(param2.subtype) : ""; }
          else if(field == "category")
          {
             // The stored category and the game tab are both labels. "Habs" matches

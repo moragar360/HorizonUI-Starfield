@@ -23,6 +23,8 @@ package
       private var field:TextField;
       private var capture:Sprite;
       private var panel:Sprite;
+      // Hidden by default; Settings, DEBUG, Probe overlay shows it.
+      private var panelOn:Boolean = false;
       private var captureOn:Boolean;
       private var seen:Object;
       private var sentForms:Object;
@@ -79,6 +81,14 @@ package
          return "0.0.2.0";
       }
       
+      // Purpose: show or hide the panel. Inputs: true to show. The log and the F keys
+      //    are not changed. Author: Moragar. Last modified: 2026-12-07.
+      public function showPanel(param1:Boolean):void
+      {
+         this.panelOn = param1;
+         if(this.panel != null) { this.panel.visible = param1; }
+      }
+
       // The overlay, the F keys, and the data subscriptions stay off until this is set.
       public function enableDebug():void
       {
@@ -176,6 +186,7 @@ package
          this.panel.graphics.endFill();
          this.panel.x = 8;
          this.panel.y = 8;
+         this.panel.visible = this.panelOn;
          this.panel.addEventListener(MouseEvent.MOUSE_DOWN,this.onPanelMouse);
          this.panel.addEventListener(MouseEvent.MOUSE_UP,this.onPanelMouse);
          this.panel.addEventListener(MouseEvent.MOUSE_WHEEL,this.onPanelMouse);

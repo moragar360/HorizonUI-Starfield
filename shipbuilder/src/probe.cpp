@@ -22,13 +22,14 @@
 //    makers of the form ids in the part list. The cache is freed on close. It never writes a form.
 // Outputs: the movie calls listed at DriveMovie, the user ini, the builder's pill and scheme
 //    files, and the log. Dependencies: CommonLibSF (SFSE), Win32, and the hsb_*.h headers.
-// Author: Moragar. Last modified: 2026-12-04.
+// Author: Moragar. Last modified: 2026-12-07.
 
 #include "hsb_guard.h"
 #include "hsb_arrange.h"
 #include "hsb_files.h"
 #include "hsb_index.h"
 #include "hsb_makers.h"
+#include "hsb_partcache.h"
 #include "hsb_input.h"
 #include "hsb_profile.h"
 #include "hsb_settings.h"
@@ -135,6 +136,13 @@ std::string g_catText;
 std::atomic<bool> g_catDirty{ false };
 std::atomic<std::uint64_t> g_catDue{ 0 };
 std::atomic<std::uint64_t> g_catGen{ 0 };
+// The saved part lists (parts_cache.txt), loaded once with the maker files. The movie
+// thread reads them and queues one tab at a time; the job thread writes the file.
+std::wstring g_partPath;
+hsb::PartCache g_partCache;
+std::atomic<bool> g_partDirty{ false };
+std::atomic<std::uint64_t> g_partDue{ 0 };
+std::atomic<std::uint64_t> g_partGen{ 0 };
 // One keyword dump per visit, so the next open shows which read found them.
 std::atomic<int> g_kwProbed{ 0 };
 
@@ -2724,6 +2732,101 @@ void FlushCats()
 	Fact("index", "categories user wrote n=" + std::to_string(lines));
 }
 
+// Purpose: the saved part lists, each row checked against the loaded game.
+// Inputs: none. Outputs: "" while the files are not read (the movie asks again on its
+//    next part list), "-" when nothing is saved, else PartCacheReply lines. A row whose
+//    form is gone, or now belongs to another plugin, is dropped here and the file is
+//    queued for a rewrite. One LookupByID per row, once per menu visit; no file is opened.
+// Dependencies: ReadForm, OwningPlugin, hsb::PartCacheReply, g_makerFileMu.
+// Author: Moragar. Last modified: 2026-12-07.
+std::string PartCacheText()
+{
+	if (!g_menuOpen.load() || g_makerFileState.load() == 0) return {};
+	int dropped = 0;
+	std::string out;
+	{
+		std::lock_guard lock(g_makerFileMu);
+		out = hsb::PartCacheReply(g_partCache, [](std::uint32_t formId, const std::string& plugin) {
+			const FormRead read = ReadForm(formId);
+			if (read.fault || !read.form) return false;
+			return plugin.empty() || OwningPlugin(read.form) == plugin;
+		}, dropped);
+	}
+	if (dropped > 0) {
+		g_partGen.fetch_add(1);
+		g_partDue.store(GetTickCount64() + 400);
+		g_partDirty.store(true);
+	}
+	Fact("index", "parts cache read dropped=" + std::to_string(dropped));
+	return out.empty() ? std::string("-") : out;
+}
+
+// Purpose: store one tab's part list from the movie. The plugin name of each row
+//    comes from its form, so the next visit can tell a moved load order.
+// Inputs: ParsePartSaveText lines. Outputs: "ok", "same" when nothing changed, or
+//    "fail". No file is opened: the job tick writes parts_cache.txt (FlushPartCache).
+// Dependencies: hsb::ParsePartSaveText, hsb::StorePartTab, ReadForm, OwningPlugin.
+// Author: Moragar. Last modified: 2026-12-07.
+std::string QueuePartTab(const std::string& body)
+{
+	if (!g_menuOpen.load() || g_makerFileState.load() == 0) return "fail";
+	hsb::PartSave save = hsb::ParsePartSaveText(body);
+	if (!save.ok) return "fail";
+	std::vector<hsb::CachedPart> kept;
+	kept.reserve(save.block.parts.size());
+	for (auto& part : save.block.parts) {
+		const FormRead read = ReadForm(part.formId);
+		if (read.fault || !read.form) continue;
+		part.plugin = hsb::CleanPartField(OwningPlugin(read.form));
+		kept.push_back(std::move(part));
+	}
+	save.block.parts = std::move(kept);
+	bool changed = false;
+	{
+		std::lock_guard lock(g_makerFileMu);
+		if (g_partPath.empty()) return "fail";
+		changed = hsb::StorePartTab(g_partCache, std::move(save.block));
+	}
+	if (!changed) return "same";
+	g_partGen.fetch_add(1);
+	g_partDue.store(GetTickCount64() + 400);
+	g_partDirty.store(true);
+	return "ok";
+}
+
+// Purpose: write parts_cache.txt once the movie has stopped sending tabs.
+// Inputs: the dirty flag and the table. Outputs: that file, replaced by a flushed
+//    temporary file. A failed write keeps the previous file and the dirty flag.
+// Dependencies: WriteReplace. Called from the job tick only.
+// Author: Moragar. Last modified: 2026-12-07.
+void FlushPartCache()
+{
+	if (!g_partDirty.load()) return;
+	const auto due = g_partDue.load();
+	if (due != 0 && GetTickCount64() < due) return;
+	const auto gen = g_partGen.load();
+	std::string text;
+	std::wstring path;
+	{
+		std::lock_guard lock(g_makerFileMu);
+		if (g_partPath.empty()) {
+			if (g_partGen.load() == gen) g_partDirty.store(false);
+			return;
+		}
+		text = hsb::WritePartCacheText(g_partCache);
+		path = g_partPath;
+	}
+	hsb::w32::EnsureDirsFor(path);
+	if (!WriteReplace(path, text)) {
+		g_partDirty.store(true);
+		g_partDue.store(GetTickCount64() + 2000);
+		Fact("index", "parts cache write failed");
+		return;
+	}
+	if (g_partGen.load() == gen) g_partDirty.store(false);
+	Fact("index", "parts cache wrote bytes=" + std::to_string(text.size()));
+}
+
 // Purpose: the shipped and user maker rows, for Find across categories.
 // Inputs: the table already loaded for this visit. Outputs: one line per part
 //    that has a name and a game tab, "name<tab>tab<tab>maker", at most 2048 lines.
@@ -2809,6 +2912,18 @@ public:
 				static std::string heldCatSave;
 				heldCatSave = QueueCats(text);
 				if (params.ret) *params.ret = heldCatSave.c_str();
+				return;
+			}
+			if (kind == "partcache") {
+				static std::string heldPartCache;
+				heldPartCache = PartCacheText();
+				if (params.ret) *params.ret = heldPartCache.c_str();
+				return;
+			}
+			if (kind == "partsave") {
+				static std::string heldPartSave;
+				heldPartSave = QueuePartTab(text);
+				if (params.ret) *params.ret = heldPartSave.c_str();
 				return;
 			}
 			if (kind == "makerlist") {
@@ -3413,6 +3528,8 @@ void BuildApply()
 	blob += "corehex=" + (coreAccent == 13 && !coreHex.empty() ? coreHex : std::string("-")) + "\n";
 	blob += std::string("probe=") + (probe ? "1" : "0") + "\n";
 	blob += std::string("fontstrip=") + (fontStrip == "1" ? "1" : "0") + "\n";
+	// The probe's panel is hidden unless the player turned it on (Settings, DEBUG).
+	blob += std::string("probeui=") + (hsb::SettingOr(ini, "Debug", "ProbeOverlay", "0") == "1" ? "1" : "0") + "\n";
 	blob += "margin=" + hsb::SettingOr(ini, "Layout", "ScreenMargin", std::to_string(hsb::kMarginDefault)) + "\n";
 	blob += std::string("conflict=") + (conflict ? "1" : "0") + "\n";
 	blob += std::string("starfiles=") + (!conflict && StarUiFilesPresent(g_docsRoot) ? "1" : "0") + "\n";
@@ -3595,6 +3712,10 @@ void EnsureMakerFiles()
 		std::string catClean;
 		if (!hsb::AcceptCategoryText(catRaw, catClean)) catClean.clear();
 		g_catText = std::move(catClean);
+		g_partPath = dir + L"parts_cache.txt";
+		std::string partRaw;
+		if (FileExists(g_partPath)) ReadCapped(g_partPath, hsb::kPartCacheTextCap, partRaw);
+		g_partCache = hsb::ParsePartCacheText(partRaw);
 		g_makerBase = std::move(shippedOnly);
 		g_makerUser = std::move(userOnly);
 		g_makerTable = std::move(table);
@@ -3628,6 +3749,7 @@ void JobTick()
 		EnsureMakerFiles();
 		FlushMakerUser();
 		FlushCats();
+		FlushPartCache();
 		if (g_needApply.exchange(false)) {
 			BuildApply();
 			// The window thread may now log the index sample. A failed documents lookup

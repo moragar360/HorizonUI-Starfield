@@ -7,7 +7,7 @@
 // removed, so the user file only holds what the player changed. Unknown lines and comments
 // in the file are kept as they are.
 // Dependencies: hsb_arrange.h (Arrange values, hex, trim, fold). No game calls.
-// Author: Moragar. Last modified: 2026-11-08.
+// Author: Moragar. Last modified: 2026-12-07.
 
 #include "hsb_arrange.h"
 
@@ -291,9 +291,9 @@ inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std
 	}
 	if (EqualsFold(section, "Debug")) {
 		out.section = "Debug";
-		if (!EqualsFold(key, "Probe") && !EqualsFold(key, "FontStrip")) return false;
+		if (!EqualsFold(key, "Probe") && !EqualsFold(key, "FontStrip") && !EqualsFold(key, "ProbeOverlay")) return false;
 		if (!ParseFlag(value, out.value)) return false;
-		out.key = EqualsFold(key, "Probe") ? "Probe" : "FontStrip";
+		out.key = EqualsFold(key, "Probe") ? "Probe" : (EqualsFold(key, "FontStrip") ? "FontStrip" : "ProbeOverlay");
 		out.isDefault = out.value == "0";
 		return true;
 	}

@@ -14,7 +14,7 @@ package
    //    confirm), HorizonShipBuilder (popups, text input, savePills).
    // Backend limits shown in the editor: "Fits reactor" and "On my ship" have no game data, so
    //    they are listed but cannot be picked; a rule already holding one says it is skipped.
-   // Author: Moragar. Last modified: 2026-11-10.
+   // Author: Moragar. Last modified: 2026-12-07.
    public class HsbPillEditor extends HsbBox
    {
       private static const CLASSES:Array = ["A","B","C","M"];
@@ -455,7 +455,7 @@ package
       private function fieldItems(param1:String):Array
       {
          var items:Array = [];
-         var base:Array = [["maker","Maker"],["size","Size"],["class","Class"],["value","Value"],["category","Category"],["canAfford","Can afford"]];
+         var base:Array = [["maker","Maker"],["size","Size"],["class","Class"],["value","Value"],["category","Category"],["tag","Tag"],["canAfford","Can afford"]];
          var i:int = 0;
          while(i < base.length)
          {
@@ -520,13 +520,13 @@ package
          this.hsb.openPop(menu);
       }
 
-      // Values for maker, size and class rules. A pick toggles the value in or out.
+      // Values for maker, size, class, category and tag rules. A pick toggles the value in or out.
       private function openValueMenu(param1:int):void
       {
          var rule:Object = this.rules()[param1];
          if(rule == null) { return; }
          var field:String = String(rule.field);
-         var choices:Array = field == "maker" ? this.browser.makerNames() : (field == "category" ? this.browser.categoryChoices() : (field == "size" ? this.browser.sizeNames() : CLASSES.slice()));
+         var choices:Array = field == "maker" ? this.browser.makerNames() : (field == "category" ? this.browser.categoryChoices() : (field == "tag" ? this.browser.tagNames() : (field == "size" ? this.browser.sizeNames() : CLASSES.slice())));
          var values:Array = rule.values as Array;
          if(values == null)
          {

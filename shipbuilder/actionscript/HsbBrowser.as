@@ -26,7 +26,7 @@ package
    //    bracketed category comes before that brand. A module with none of those is Unsorted.
    //    Grouping by maker, by type, or by maker then type runs when the list rebuilds.
    //    "on ship" and "hidden by level" have no game data.
-   // Author: Moragar. Last modified: 2026-12-06.
+   // Author: Moragar. Last modified: 2026-12-07.
    public class HsbBrowser extends HsbBox
    {
       // Leading brand on the part name, used only after the keyword read and a bracketed
@@ -195,6 +195,27 @@ package
       private var scanDone:Boolean = false;
       private var customNames:Array = [];
       private var horizonCat:String = "";
+      // Part lists the game has shown, by game tab, this visit and from parts_cache.txt:
+      // {"stat":name, "rows":[{id, name, stat1, variants, disabled}], "byId":{id: index}}.
+      // The list and Find read them, so a category opens with no game call.
+      private var partCache:Object = {};
+      private var partCacheTabs:Array = [];
+      private var partCacheAsked:Boolean = false;
+      private var partCacheN:int = 0;
+      // Form ids already sent to the maker lookup for the saved lists, so each is asked once.
+      private var poolAsked:Object = {};
+      // A game tab shown from the saved list. Empty while the game's own tab is shown.
+      private var browseTab:String = "";
+      // Why the saved view of browseTab is empty, when a jump to it could not be made.
+      private var browseNote:String = "";
+      // A saved row's form id, so a jump that cannot reach its tab still places the part.
+      private var jumpFormId:String = "";
+      // A category click with nothing saved. If the jump cannot reach it, it opens empty.
+      private var jumpBrowse:Boolean = false;
+      // A saved row was clicked: on landing it is placed, as a click on a game row is.
+      // Kept apart from the jump fields, which the landing clears first.
+      private var landFormId:String = "";
+      private var landPlace:Boolean = false;
       private var naming:String = "";
       private var nameText:String = "";
       // The category a jump is heading for; -1 when no jump is under way.
@@ -204,6 +225,8 @@ package
       private var gridVis:int = 4;
       private var pendingFrom:int = -1;
       private static const CLEAN_MEMO_CAP:int = 4096;
+      // Rows kept per game tab in the saved part lists; the plugin uses the same cap.
+      private static const PART_CACHE_ROWS:int = 2048;
       // Category-grid labels, created once and reused. The holder is taken off the
       // card before a wipe so the wipe does not throw the fields away.
       private var gridHold:Sprite = null;
@@ -319,9 +342,10 @@ package
          }
       }
 
-      private function askMakers():void
+      private function askMakers(param1:Array = null):void
       {
-         if(this.rows == null || this.rows.length == 0) { return; }
+         var src:Array = param1 != null ? param1 : this.rows;
+         if(src == null || src.length == 0) { return; }
          if(this.makerByForm == null) { this.makerByForm = {}; }
          if(this.typeByForm == null) { this.typeByForm = {}; }
          if(this.subByForm == null) { this.subByForm = {}; }
@@ -329,20 +353,20 @@ package
          var ask:Array = [];
          var seen:Object = {};
          var i:int = 0;
-         while(i < this.rows.length && ask.length < 512)
+         while(i < src.length && ask.length < 512)
          {
-            var id:String = String(this.rows[i].id);
+            var id:String = String(src[i].id);
             if(id.length > 0 && seen[id] == null && (this.makerByForm[id] == null || this.typeByForm[id] == null || this.catByForm[id] == null))
             {
                seen[id] = true;
                // The form id is the load-order-safe key. The cleaned name is the
                // exact-name key, and only for this row. A nested id has no name of its own.
-               var clean:String = this.cleanText(String(this.rows[i].name));
+               var clean:String = this.cleanText(String(src[i].name));
                clean = clean.split("\n").join(" ").split("\r").join(" ").split("\t").join(" ");
                if(clean.length > 96) { clean = clean.substring(0, 96); }
                ask.push(clean.length > 0 ? id + "\t" + clean : id);
             }
-            this.collectFormIds(this.rows[i].raw, ask, seen, 0);
+            this.collectFormIds(src[i].raw, ask, seen, 0);
             i++;
          }
          if(ask.length == 0) { return; }
@@ -399,6 +423,7 @@ package
          this.upgrade = Boolean(param1.bIsUpgradeMode);
          this.inParts = true;
          var raw:String = String(param1.sCategoryName);
+         var wasTab:String = this.tabName;
          this.tabName = this.cleanText(raw);
          this.tabId = HsbPillModel.tabKey(raw);
          this.statName = this.cleanText(param1.sStatName1);
@@ -474,6 +499,15 @@ package
             i++;
          }
          this.rows = built;
+         if(!this.upgrade)
+         {
+            // The saved lists are read once per visit; this landing is merged into them.
+            this.askPartCache();
+            this.notePartCache(this.tabName,this.statName,built);
+            // The game's own list for the saved tab arrived, or the game moved to another
+            // tab (Q / T, the carousel), so the live list is shown.
+            if(this.browseTab == this.tabName || (this.browseTab.length > 0 && this.tabName != wasTab)) { this.browseTab = ""; this.browseNote = ""; }
+         }
          // Tile counts and the active tile follow this list.
          this.tileGen++;
          this.askMakers();
@@ -518,6 +552,386 @@ package
          this.inParts = false;
          // The game list just changed. Read the selection here, not on a later frame.
          this.syncList();
+      }
+
+      // ---- saved part lists ----------------------------------------------------------------
+
+      // Purpose: read the saved part lists once per visit.
+      // Inputs: none. Outputs: partCache filled from the plugin's reply. Each row was
+      //    checked by the plugin against the loaded forms and their plugin, so a changed
+      //    load order drops rows instead of showing wrong ones. A list this visit already
+      //    showed wins over the saved one. An empty reply means the file is not read
+      //    yet; the next part list asks again. Dependencies: hsbDll "partcache",
+      //    mergeCacheTab. No file is opened in the movie. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function askPartCache():void
+      {
+         if(this.partCacheAsked) { return; }
+         var back:String = this.hsb.callDll("partcache","");
+         if(back.length == 0) { return; }
+         this.partCacheAsked = true;
+         if(back == "-") { return; }
+         var lines:Array = back.split("\n");
+         var tab:String = "";
+         var stat:String = "";
+         var got:Array = null;
+         var i:int = 0;
+         while(i <= lines.length)
+         {
+            var bits:Array = i < lines.length ? String(lines[i]).split("\t") : ["T"];
+            if(String(bits[0]) == "T")
+            {
+               if(got != null && tab.length > 0) { this.mergeCacheTab(tab,stat,got,false); }
+               tab = bits.length >= 2 ? String(bits[1]) : "";
+               stat = bits.length >= 3 ? String(bits[2]) : "";
+               got = [];
+            }
+            else if(got != null && bits.length >= 2 && String(bits[0]).length > 0 && String(bits[1]).length > 0)
+            {
+               var statText:String = bits.length >= 3 ? String(bits[2]) : "";
+               got.push({"id":String(bits[0]),"name":String(bits[1]),"stat1":statText.length > 0 ? Number(statText) : NaN,"variants":bits.length >= 4 ? int(bits[3]) : 0,"disabled":bits.length >= 5 && String(bits[4]) == "1"});
+            }
+            i++;
+         }
+         this.tileGen++;
+         this.hsb.note("PARTS saved tabs=" + this.partCacheTabs.length + " rows=" + this.partCacheN);
+      }
+
+      private static function sameNumber(param1:Number, param2:Number):Boolean
+      {
+         return (isNaN(param1) && isNaN(param2)) || param1 == param2;
+      }
+
+      // Purpose: merge one list into the saved lists. Inputs: the tab, its stat name,
+      //    plain rows, and true for a list the game just showed. Outputs: true when the
+      //    saved list changed. A shown list adds and updates rows; it does not drop a
+      //    saved row, because the game leaves out parts that do not fit the selected
+      //    module. A saved row only fills gaps. Dependencies: none. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function mergeCacheTab(param1:String, param2:String, param3:Array, param4:Boolean):Boolean
+      {
+         if(param1.length == 0 || param3 == null) { return false; }
+         var block:Object = this.partCache[param1];
+         var changed:Boolean = false;
+         if(block == null)
+         {
+            block = {"stat":param2,"rows":[],"byId":{}};
+            this.partCache[param1] = block;
+            this.partCacheTabs.push(param1);
+            changed = true;
+         }
+         else if(param2.length > 0 && String(block.stat) != param2 && (param4 || String(block.stat).length == 0))
+         {
+            block.stat = param2;
+            changed = true;
+         }
+         var rows:Array = block.rows as Array;
+         var byId:Object = block.byId;
+         var i:int = 0;
+         while(i < param3.length)
+         {
+            var src:Object = param3[i];
+            var id:String = String(src.id);
+            var at:* = byId[id];
+            if(at == null)
+            {
+               if(rows.length < PART_CACHE_ROWS)
+               {
+                  byId[id] = rows.length;
+                  rows.push(src);
+                  this.partCacheN++;
+                  changed = true;
+               }
+            }
+            else if(param4)
+            {
+               var old:Object = rows[int(at)];
+               if(String(old.name) != String(src.name) || !sameNumber(Number(old.stat1),Number(src.stat1)) || int(old.variants) != int(src.variants) || Boolean(old.disabled) != Boolean(src.disabled))
+               {
+                  rows[int(at)] = src;
+                  changed = true;
+               }
+            }
+            i++;
+         }
+         return changed;
+      }
+
+      // Purpose: keep the list the game just showed, and send it to the plugin when it
+      //    changed. Inputs: the tab, its stat name, the built rows. Outputs: the saved
+      //    list and at most one "partsave" call. The plugin writes the file later, on its
+      //    job thread. Dependencies: mergeCacheTab, cleanText, hsb.callDll.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function notePartCache(param1:String, param2:String, param3:Array):void
+      {
+         if(param1.length == 0 || param3 == null || param3.length == 0) { return; }
+         var plain:Array = [];
+         var i:int = 0;
+         while(i < param3.length)
+         {
+            var r:Object = param3[i];
+            var name:String = this.cleanText(String(r.name)).split("\t").join(" ").split("\n").join(" ").split("\r").join(" ");
+            if(name.length > 0) { plain.push({"id":String(r.id),"name":name,"stat1":Number(r.stat1),"variants":int(r.variants),"disabled":Boolean(r.disabled)}); }
+            i++;
+         }
+         if(!this.mergeCacheTab(param1,param2,plain,true)) { return; }
+         var block:Object = this.partCache[param1];
+         var rows:Array = block.rows as Array;
+         var lines:Array = ["T\t" + param1 + "\t" + String(block.stat)];
+         i = 0;
+         while(i < rows.length)
+         {
+            var s:Object = rows[i];
+            var stat:Number = Number(s.stat1);
+            lines.push(String(s.id) + "\t" + String(s.name) + "\t" + (isNaN(stat) ? "" : String(stat)) + "\t" + int(s.variants) + "\t" + (Boolean(s.disabled) ? "1" : "0"));
+            i++;
+         }
+         this.hsb.callDll("partsave",lines.join("\n"));
+      }
+
+      // Purpose: how many saved parts a category shows. Inputs: a tab or custom name.
+      // Outputs: a count. Dependencies: poolSource. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function savedCount(param1:String):int
+      {
+         return this.poolSource(param1,this.isCustom(param1)).length;
+      }
+
+      // Purpose: the game tabs whose saved rows make up one tab's view. A tab with no
+      //    saved list of its own and child tabs (Weapons) uses the children's lists.
+      // Inputs: the tab name. Outputs: tab names. Dependencies: childNames.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function homeTabs(param1:String):Array
+      {
+         if(this.partCache[param1] != null || param1 != "Weapons") { return [param1]; }
+         var out:Array = [];
+         var kids:Array = this.childNames();
+         var i:int = 0;
+         while(i < kids.length)
+         {
+            var kid:String = String(kids[i]);
+            if(kid != param1 && kid != "Equipment" && kid != "Structural" && this.partCache[kid] != null) { out.push(kid); }
+            i++;
+         }
+         return out;
+      }
+
+      // Purpose: ask the maker lookup once for saved rows it has not named, so their
+      //    maker, type, tag and category are known before they are shown or counted.
+      // Inputs: none. Outputs: makerByForm, typeByForm, subByForm and catByForm entries.
+      //    At most 512 ids per call; each id is asked once per visit.
+      // Dependencies: askMakers. Runs on a category click, a Find or a grid paint that
+      //    needs the saved rows, not per frame.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function askPoolMakers():void
+      {
+         var ask:Array = [];
+         var t:int = 0;
+         while(t < this.partCacheTabs.length)
+         {
+            var rows:Array = this.partCache[String(this.partCacheTabs[t])].rows as Array;
+            var i:int = 0;
+            while(i < rows.length)
+            {
+               var id:String = String(rows[i].id);
+               if(this.poolAsked[id] != true)
+               {
+                  this.poolAsked[id] = true;
+                  if(this.catByForm == null || this.catByForm[id] == null) { ask.push(rows[i]); }
+                  if(ask.length >= 512) { this.askMakers(ask); ask = []; }
+               }
+               i++;
+            }
+            t++;
+         }
+         if(ask.length > 0) { this.askMakers(ask); }
+      }
+
+      // Purpose: the saved rows one view shows. Inputs: a game tab or custom category
+      //    name, and true for a custom category. Outputs: {row, tab} items, each form
+      //    id once. A tab's own rows are kept unless the player moved them to another
+      //    category; a row from any tab that the player moved to this one is added.
+      //    A custom category is every row moved to it.
+      // Dependencies: homeTabs, catFromIndex, askPoolMakers.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function poolSource(param1:String, param2:Boolean):Array
+      {
+         this.askPoolMakers();
+         var out:Array = [];
+         var ids:Object = {};
+         var homes:Array = param2 ? [] : this.homeTabs(param1);
+         var t:int = 0;
+         while(t < this.partCacheTabs.length)
+         {
+            var tab:String = String(this.partCacheTabs[t]);
+            var home:Boolean = homes.indexOf(tab) >= 0;
+            var rows:Array = this.partCache[tab].rows as Array;
+            var i:int = 0;
+            while(i < rows.length)
+            {
+               var id:String = String(rows[i].id);
+               if(ids[id] != true)
+               {
+                  var cat:String = this.catFromIndex(id);
+                  var keep:Boolean = param2 ? cat == param1 : (home ? (cat.length == 0 || cat == param1 || homes.indexOf(cat) >= 0) : cat == param1);
+                  if(keep)
+                  {
+                     ids[id] = true;
+                     out.push({"row":rows[i],"tab":tab});
+                  }
+               }
+               i++;
+            }
+            t++;
+         }
+         return out;
+      }
+
+      // Purpose: one saved row as a list row. It is not a game entry: a click opens its
+      //    tab with one category change and selects it there. Inputs: the plain row, its
+      //    game tab, its order. Outputs: a row with the maker, type, tag, category, size
+      //    and the stats this visit read. Dependencies: makerFromIndex, sizeOf, seen.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function poolRow(param1:Object, param2:String, param3:int):Object
+      {
+         var id:String = String(param1.id);
+         var name:String = String(param1.name);
+         var maker:String = this.makerFromIndex(id);
+         if(maker.length == 0) { maker = makerFromCategory(param2); }
+         if(maker.length == 0) { maker = makerOf(name); }
+         if(maker.length == 0) { maker = "Unsorted"; }
+         var brand:String = makerPrefix(name);
+         var r:Object = {"id":"find:c" + param3,"formId":id,"name":name,"key":name.toLowerCase(),"maker":maker,"guess":maker,"partType":this.typeFromIndex(id),"subtype":this.subFromIndex(id),"category":this.catFromIndex(id),"tab":param2,"findTab":param2,"findName":name,"order":param3,"size":sizeOf(name),"prefix":brand.length > 0 && maker.indexOf(brand) == 0 ? brand : "","stat1":Number(param1.stat1),"variants":int(param1.variants),"disabled":Boolean(param1.disabled)};
+         var c:Object = this.seen[id];
+         if(c != null)
+         {
+            r.value = c.value;
+            r.mass = c.mass;
+            r.cls = c.cls;
+            r.stats = c.stats;
+         }
+         return r;
+      }
+
+      // Purpose: the list for a saved tab (browseTab) or a custom category, with no
+      //    game call. Rows on the open game tab stay game rows, so they preview and place
+      //    as usual; the rest are saved rows. Grouped by maker for a tab and by game tab
+      //    for a custom category. The pills of the viewed tab and the Find text apply.
+      // Inputs: browseTab or horizonCat, partCache. Outputs: shownRows, flat, leaves.
+      // Dependencies: poolSource, poolRow, passes, compare. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function rebuildPool():void
+      {
+         var custom:Boolean = this.browseTab.length == 0;
+         var view:String = custom ? this.horizonCat : this.browseTab;
+         var src:Array = this.poolSource(view,custom);
+         var c:Object = this.ctx();
+         var pillTab:String = custom ? this.tabId : HsbPillModel.tabKey(view);
+         var shown:Array = [];
+         var i:int = 0;
+         while(i < src.length)
+         {
+            var item:Object = src[i];
+            // Only a custom category mixes in game rows; a saved tab feeds nothing to the game list.
+            var live:Object = custom && String(item.tab) == this.tabName ? this.rowById(String(item.row.id)) : null;
+            var r:Object = live != null ? live : this.poolRow(item.row,String(item.tab),i);
+            if(this.passes(r,c,pillTab)) { shown.push(r); }
+            i++;
+         }
+         var self:HsbBrowser = this;
+         shown.sort(function(a:Object, b:Object):int { return self.compare(a,b); });
+         this.shownRows = shown;
+         var out:Array = [];
+         var order:Array = [];
+         var names:Array = [];
+         var by:Object = {};
+         i = 0;
+         while(i < shown.length)
+         {
+            var label:String = custom ? String(shown[i].tab != null && String(shown[i].tab).length > 0 ? shown[i].tab : this.tabName) : String(shown[i].maker);
+            if(by[label] == null) { by[label] = []; names.push(label); }
+            (by[label] as Array).push(shown[i]);
+            i++;
+         }
+         names.sort(function(a:String, b:String):int
+         {
+            if(a == "Unsorted") { return 1; }
+            if(b == "Unsorted") { return -1; }
+            return a.toLowerCase() < b.toLowerCase() ? -1 : (a.toLowerCase() > b.toLowerCase() ? 1 : 0);
+         });
+         var g:int = 0;
+         while(g < names.length)
+         {
+            var name:String = String(names[g]);
+            var parts:Array = by[name] as Array;
+            var key:String = "p:" + name;
+            // Open until the player closes it (true here means closed), so a saved tab
+            // reads like a list at once. The group toggle flips the same flag.
+            var openG:Boolean = this.open[key] != true;
+            out.push({"type":"group","key":key,"label":name,"rows":parts,"open":openG,"depth":0});
+            var r2:int = 0;
+            while(r2 < parts.length)
+            {
+               order.push(parts[r2]);
+               if(openG) { out.push({"type":"leaf","row":parts[r2],"depth":1,"short":this.shortName(parts[r2],false)}); }
+               r2++;
+            }
+            g++;
+         }
+         this.flat = out;
+         this.leaves = order;
+      }
+
+      // Purpose: saved rows from other tabs that the player moved to the open tab.
+      // Inputs: none. Outputs: those rows, as saved rows. Dependencies: poolSource.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function movedHere():Array
+      {
+         var out:Array = [];
+         if(this.partCacheTabs.length == 0 || this.tabName.length == 0) { return out; }
+         var src:Array = this.poolSource(this.tabName,false);
+         var c:Object = this.ctx();
+         var i:int = 0;
+         while(i < src.length)
+         {
+            if(String(src[i].tab) != this.tabName)
+            {
+               var r:Object = this.poolRow(src[i].row,String(src[i].tab),i);
+               if(this.passes(r,c)) { out.push(r); }
+            }
+            i++;
+         }
+         return out;
+      }
+
+      // Purpose: open a game tab from the saved list, with no game call.
+      // Inputs: the exact tab name. Outputs: browseTab set and the list rebuilt.
+      // Dependencies: rebuildPool through rebuild. Author: Moragar. Last modified: 2026-12-07.
+      private function browseTo(param1:String, param2:String):void
+      {
+         this.clearJump();
+         this.browseTab = param1;
+         this.browseNote = param2;
+         this.horizonCat = "";
+         this.grid = false;
+         this.gridFocus = -1;
+         this.scroll = 0;
+         this.hsb.note("CATEGORIES saved " + param1 + " rows=" + this.savedCount(param1));
+         this.rebuild();
+         this.invalidate();
+      }
+
+      // Purpose: place a saved part whose tab the game cannot open from here. The
+      //    game's own palette sends this event with the part's form id when a part is
+      //    clicked, and the editor looks the form up by id (SelectedShipPart sink,
+      //    TESForm lookup), so the category does not have to be open.
+      // Inputs: the decimal form id. Outputs: one ShipEditor_SelectedShipPart.
+      // Dependencies: hsb.send. Author: Moragar. Last modified: 2026-12-07.
+      private function placeByForm(param1:String):void
+      {
+         var id:Number = Number(param1);
+         if(this.readOnly || isNaN(id) || id <= 0) { return; }
+         this.hsb.send("ShipEditor_SelectedShipPart",{"uFormID":uint(id)});
       }
 
       // Purpose: move the game to another category with one offset.
@@ -1002,9 +1416,9 @@ package
          return {"credits":this.hsb.partCredits(),"sizes":this.sizesOnTab,"statIds":this.availableColumns(),"statId":this.statId};
       }
 
-      private function passes(param1:Object, param2:Object):Boolean
+      private function passes(param1:Object, param2:Object, param3:String = null):Boolean
       {
-         var on:Array = this.hsb.pills.onFor(this.tabId);
+         var on:Array = this.hsb.pills.onFor(param3 != null ? param3 : this.tabId);
          var i:int = 0;
          var unknown:Boolean = false;
          while(i < on.length)
@@ -1073,6 +1487,12 @@ package
             this.rebuildFind();
             return;
          }
+         // A saved tab or a custom category is built from the saved lists, with no game call.
+         if(this.browseTab.length > 0 || this.isCustom(this.horizonCat))
+         {
+            this.rebuildPool();
+            return;
+         }
          var c:Object = this.ctx();
          var shown:Array = [];
          var i:int = 0;
@@ -1087,17 +1507,19 @@ package
          this.shownRows = shown;
          var out:Array = [];
          var order:Array = [];
-         // A Category override and parts missing from both JSON files leave the normal
-         // list, so a move and a new mod stay visible. The game's tab does not change.
+         // A part the player moved to another category leaves this tab's list and shows
+         // there (and in Find). A part moved to this tab joins it from the saved lists.
+         // Parts missing from both JSON files get their own group, so a new mod stays
+         // visible. The game's own tab for a part does not change.
          var rest:Array = [];
-         var moved:Array = [];
+         var moved:Array = this.movedHere();
          var loose:Array = [];
          i = 0;
          while(i < shown.length)
          {
             var movedRow:Object = shown[i];
             var movedCat:String = movedRow.category != null ? String(movedRow.category) : "";
-            if(movedCat.length > 0) { moved.push(movedRow); }
+            if(movedCat.length > 0 && movedCat != this.tabName) { }
             else if(String(movedRow.maker) == "Unsorted") { loose.push(movedRow); }
             else { rest.push(movedRow); }
             i++;
@@ -1175,8 +1597,9 @@ package
                i++;
             }
          }
-         this.appendBucket(out,order,moved,"c:");
          this.appendBucket(out,order,loose,"u:");
+         // Saved rows go last, so the game rows keep their positions in the fed list.
+         this.appendBucket(out,order,moved,"c:");
          this.flat = out;
          this.leaves = order;
       }
@@ -1191,7 +1614,7 @@ package
          var i:int = 0;
          while(i < param3.length)
          {
-            var label:String = param4 == "u:" ? "Unsorted" : String(param3[i].category);
+            var label:String = param4 == "u:" ? "Unsorted" : (param4 == "c:" ? "Moved here" : String(param3[i].category));
             if(by[label] == null) { by[label] = []; names.push(label); }
             (by[label] as Array).push(param3[i]);
             i++;
@@ -1325,8 +1748,9 @@ package
       // the next shown PartEntries previews as usual.
       private function refeed():void
       {
-         // Search rows are not game entries. Feeding them would replace the tab's parts.
-         if(this.findShown.length > 0) { return; }
+         // Search rows and saved rows are not game entries. Feeding them would replace
+         // the tab's parts, so a saved tab leaves the game list as it is.
+         if(this.findShown.length > 0 || this.browseTab.length > 0) { return; }
          var list:Object = this.nativeList();
          if(list == null || this.readOnly) { return; }
          var ids:Array = [];
@@ -1334,8 +1758,11 @@ package
          var i:int = 0;
          while(i < this.leaves.length)
          {
-            ids.push(String(this.leaves[i].id));
-            entries.push(this.leaves[i].raw);
+            if(!isSaved(this.leaves[i]))
+            {
+               ids.push(String(this.leaves[i].id));
+               entries.push(this.leaves[i].raw);
+            }
             i++;
          }
          try
@@ -1428,17 +1855,28 @@ package
          }
       }
 
+      // A search hit or a saved row: shown in the list, never fed to the game's list.
+      private static function isSaved(param1:Object):Boolean
+      {
+         return param1 != null && String(param1.id).indexOf("find:") == 0;
+      }
+
       // Hover and click both go through the game's list, so the preview, the sound and the
-      // controller state are the game's own.
+      // controller state are the game's own. The index counts only the fed game rows.
       private function selectPart(param1:String):void
       {
          var list:Object = this.nativeList();
-         if(list == null || this.readOnly) { return; }
+         if(list == null || this.readOnly || this.browseTab.length > 0 || param1.indexOf("find:") == 0) { return; }
          var j:int = -1;
+         var fed:int = 0;
          var i:int = 0;
          while(i < this.leaves.length)
          {
-            if(String(this.leaves[i].id) == param1) { j = i; break; }
+            if(!isSaved(this.leaves[i]))
+            {
+               if(String(this.leaves[i].id) == param1) { j = fed; break; }
+               fed++;
+            }
             i++;
          }
          if(j < 0) { return; }
@@ -1459,7 +1897,8 @@ package
 
       private function placePart(param1:String):void
       {
-         if(this.readOnly) { return; }
+         // Only a row in the game's list can be placed through it.
+         if(this.readOnly || this.browseTab.length > 0 || param1.indexOf("find:") == 0) { return; }
          this.selectPart(param1);
          try { this.palette().onListEntrySelected(); }
          catch(err:Error) { this.hsb.note("PLACE fault " + err.errorID); }
@@ -1710,6 +2149,8 @@ package
          this.jumpStage = "";
          this.jumpSeenIdx = -1;
          this.jumpEchoes = 0;
+         this.jumpFormId = "";
+         this.jumpBrowse = false;
       }
 
       // Purpose: send the next offset of a jump, from the tab that is open now.
@@ -1837,10 +2278,32 @@ package
       private function holdJump(param1:String, param2:String):void
       {
          this.hsb.note("CATEGORIES jump held " + param1 + " at " + this.tabName + " why=" + param2);
-         // Only a tab that is not on the live ring is blamed on the selection.
-         this.jumpHint = param2 == "ring" ? param1 + " is not offered for the selected part. Deselect it to see every category." : "Couldn't open " + param1 + " from this tab.";
+         // Only a saved-list row places from here; a Find hit gets the hint.
+         var formId:String = this.landPlace ? this.jumpFormId : "";
+         var browse:Boolean = this.jumpBrowse;
+         this.landFormId = "";
+         this.landPlace = false;
+         var name:String = this.jumpName;
+         this.jumpHint = "";
          this.jumpHintAt = this.tabName;
          this.clearJump();
+         if(formId.length > 0)
+         {
+            // The game's list for the selected module does not offer this tab. The part
+            // is placed by its form id, as the game's own palette click does.
+            this.placeByForm(formId);
+            this.jumpHint = (name.length > 0 ? name : "The part") + " was placed from the saved list.";
+            this.invalidate();
+            return;
+         }
+         if(browse)
+         {
+            // Nothing saved for this tab yet and the game would not open it here: show
+            // it empty with what to do, not a fault.
+            this.browseTo(param1,param1 + " has no saved parts yet. Deselect the module and open " + param1 + " once; after that it opens from the saved list.");
+            return;
+         }
+         this.jumpHint = param2 == "ring" ? param1 + " is not offered for the selected part. Deselect it to see every category." : "Couldn't open " + param1 + " from this tab.";
          this.invalidate();
       }
 
@@ -2666,13 +3129,13 @@ package
       }
 
       // Purpose: how many names Find with every category can search.
-      // Inputs: none. Outputs: the maker list rows plus the parts seen this
-      //    session. Zero means only the open tab's list can be searched.
-      // Dependencies: catalog, seenCount.
+      // Inputs: none. Outputs: the saved part lists, the maker list rows and the
+      //    parts seen this session. Zero means only the open tab's list can be searched.
+      // Dependencies: partCacheN, catalog, seenCount.
       // Author: Moragar. Last modified: 2026-12-07.
       private function findPool():int
       {
-         return (this.catalog != null ? this.catalog.length : 0) + this.seenCount;
+         return this.partCacheN + (this.catalog != null ? this.catalog.length : 0) + this.seenCount;
       }
 
       // The list's empty-state line when the Find text matches nothing in this category.
@@ -2738,25 +3201,64 @@ package
          while(text.length > 0 && (text.charAt(text.length - 1) == " " || text.charAt(text.length - 1) == "\t")) { text = text.substr(0,text.length - 1); }
          this.findShown = text;
          this.askCatalog();
+         this.askPartCache();
          this.rebuild();
          this.scroll = 0;
          this.invalidate();
       }
 
-      // Purpose: matches from every category in the maker list, grouped by tab.
-      // Inputs: findShown and catalog. Outputs: flat and leaves. At most 48 hits.
-      //    These rows are not fed to the game. A click jumps with the category event.
+      // Purpose: matches from every category, grouped by the category the part shows in.
+      // Inputs: findShown, the saved part lists, catalog, seenParts. Outputs: flat and
+      //    leaves. At most 48 hits. The saved lists come first: they hold every tab the
+      //    game has shown, with form ids, and a part the player moved is listed under its
+      //    new category. These rows are not fed to the game. A click opens the part's
+      //    tab with one category event and places it there.
+      // Dependencies: poolRow, askPoolMakers. Not per keystroke: after the typing pause.
+      // Author: Moragar. Last modified: 2026-12-07.
       private function rebuildFind():void
       {
          var needle:String = this.findShown.toLowerCase();
          var hits:Array = [];
          var named:Object = {};
          var i:int = 0;
+         if(this.partCacheN > 0) { this.askPoolMakers(); }
+         var t:int = 0;
+         var ids:Object = {};
+         while(t < this.partCacheTabs.length && hits.length < 48)
+         {
+            var cacheTab:String = String(this.partCacheTabs[t]);
+            var cacheRows:Array = this.partCache[cacheTab].rows as Array;
+            var c:int = 0;
+            while(c < cacheRows.length && hits.length < 48)
+            {
+               var cached:Object = cacheRows[c];
+               var cachedKey:String = String(cached.name).toLowerCase();
+               if(ids[String(cached.id)] != true)
+               {
+                  ids[String(cached.id)] = true;
+                  named[cachedKey] = true;
+                  var cachedMaker:String = this.makerFromIndex(String(cached.id));
+                  if(cachedKey.indexOf(needle) >= 0 || cachedMaker.toLowerCase().indexOf(needle) >= 0)
+                  {
+                     var hit:Object = this.poolRow(cached,cacheTab,hits.length);
+                     hit.id = "find:c" + hits.length;
+                     // A Find hit selects on landing, as before; only a saved-list row places.
+                     hit.findOnly = true;
+                     // The group is where Horizon lists it: a moved part under its new category.
+                     if(String(hit.category).length == 0) { hit.category = cacheTab; }
+                     hits.push(hit);
+                  }
+               }
+               c++;
+            }
+            t++;
+         }
          while(this.catalog != null && i < this.catalog.length)
          {
             var src:Object = this.catalog[i];
             var name:String = String(src.name);
             var maker:String = String(src.maker);
+            if(named[name.toLowerCase()] == true) { i++; continue; }
             named[name.toLowerCase()] = true;
             if(hits.length < 48 && (name.toLowerCase().indexOf(needle) >= 0 || maker.toLowerCase().indexOf(needle) >= 0))
             {
@@ -2776,7 +3278,7 @@ package
             hits.push({"id":"find:s" + s,"name":String(seen.name),"maker":seenMaker,"category":String(seen.tab),"findTab":String(seen.tab),"findName":String(seen.name),"order":100000 + s,"size":"","partType":"","subtype":"","stat1":NaN,"variants":0,"disabled":false,"key":seenKey});
             s++;
          }
-         this.hsb.note("FIND every category list=" + (this.catalog != null ? this.catalog.length : 0) + " seen=" + this.seenCount + " hits=" + hits.length);
+         this.hsb.note("FIND every category saved=" + this.partCacheN + " list=" + (this.catalog != null ? this.catalog.length : 0) + " seen=" + this.seenCount + " hits=" + hits.length);
          var out:Array = [];
          var order:Array = [];
          var names:Array = [];
@@ -2816,19 +3318,25 @@ package
          {
             if(String(this.leaves[i].id) == param1)
             {
-               this.beginJump(String(this.leaves[i].findTab), String(this.leaves[i].findName));
+               var formId:String = this.leaves[i].formId != null ? String(this.leaves[i].formId) : "";
+               this.beginJump(String(this.leaves[i].findTab), String(this.leaves[i].findName), formId, this.leaves[i].findOnly != true);
                return;
             }
             i++;
          }
       }
 
-      private function beginJump(param1:String, param2:String):void
+      private function beginJump(param1:String, param2:String, param3:String = "", param4:Boolean = false):void
       {
          if(param1 == null || param1.length == 0) { return; }
          // The maker list names a base tab ("Habs"). The jump needs one exact tile.
          var tab:String = this.resolveTab(param1, param2);
          this.clearJump();
+         this.browseTab = "";
+         this.browseNote = "";
+         this.jumpFormId = param3 != null ? param3 : "";
+         this.landFormId = this.jumpFormId;
+         this.landPlace = param4 && this.jumpFormId.length > 0;
          this.jumpTab = tab;
          this.jumpName = param2 != null ? param2 : "";
          this.jumpFrom = this.tabName;
@@ -2910,20 +3418,33 @@ package
 
       private function selectLanded():void
       {
+         var formId:String = this.landFormId;
+         var place:Boolean = this.landPlace;
+         this.landFormId = "";
+         this.landPlace = false;
          if(this.landName.length == 0) { return; }
          var want:String = this.cleanText(this.landName).toLowerCase();
+         var hit:String = "";
          var i:int = 0;
          while(i < this.rows.length)
          {
-            if(String(this.rows[i].key) == want)
+            if((formId.length > 0 && String(this.rows[i].id) == formId) || (hit.length == 0 && String(this.rows[i].key) == want))
             {
-               this.selectPart(String(this.rows[i].id));
-               this.ensureVisible(String(this.rows[i].id));
-               break;
+               hit = String(this.rows[i].id);
+               if(formId.length == 0 || hit == formId) { break; }
             }
             i++;
          }
          this.landName = "";
+         if(hit.length > 0)
+         {
+            this.selectPart(hit);
+            this.ensureVisible(hit);
+            // A saved row click places the part, as a click on a game row does.
+            if(place) { this.placePart(hit); }
+         }
+         // The tab opened but the game left this part out for the selected module.
+         else if(place) { this.placeByForm(formId); }
       }
 
       internal function startFind():void
@@ -3125,7 +3646,17 @@ package
          {
             case "expand": this.hsb.setCollapsed("Browser",false); break;
             case "collapse": this.hsb.setCollapsed("Browser",true); break;
-            case "tab": this.changeCategory(int(param2)); break;
+            case "tab":
+               // A step leaves the saved view: the game's own next tab is shown.
+               if(this.browseTab.length > 0 || this.horizonCat.length > 0)
+               {
+                  this.browseTab = "";
+                  this.browseNote = "";
+                  this.horizonCat = "";
+                  this.afterFilter();
+               }
+               this.changeCategory(int(param2));
+               break;
             case "scope":
                // The category title switches Find between this tab and every category.
                this.findAll = !this.findAll;
@@ -3142,6 +3673,8 @@ package
                if(this.isCustom(String(param2)))
                {
                   this.horizonCat = this.horizonCat == String(param2) ? "" : String(param2);
+                  this.browseTab = "";
+                  this.browseNote = "";
                   this.grid = false;
                   this.afterFilter();
                   break;
@@ -3248,16 +3781,28 @@ package
          this.jumpHint = "";
          this.jumpDir = 1;
          var target:String = this.tileName(param1);
+         this.browseNote = "";
          // Exact name. A Habs pill still groups the bracketed tabs; the jump does not.
          if(this.tabName == target)
          {
+            this.browseTab = "";
             this.clearJump();
             this.afterFilter();
             return;
          }
+         // A tab the game has shown before opens from the saved list at once, with no
+         // category change. Picking one of its parts makes the one change it needs.
+         this.askPartCache();
+         if(this.savedCount(target) > 0)
+         {
+            this.browseTo(target,"");
+            return;
+         }
+         this.browseTab = "";
          this.clearJump();
          this.jumpTab = target;
          this.jumpId = param1;
+         this.jumpBrowse = true;
          // One offset on the live ring. Nothing sent leaves no jump behind, and a
          // tab that is not on the live ring shows the hint instead.
          if(!this.jumpStep()) { this.invalidate(); }
@@ -4297,6 +4842,41 @@ package
          this.paintNoteLine(param1,param2 + 14,y,"The game is building this category's list",HsbKit.MUTED);
       }
 
+      // Purpose: every tag the player or the maker list gave a part, for a Tag pill.
+      // Inputs: none. Outputs: distinct tags, sorted. Dependencies: subByForm, rows.
+      //    Not per frame: the pill editor asks when its value menu opens.
+      // Author: Moragar. Last modified: 2026-12-07.
+      internal function tagNames():Array
+      {
+         var out:Array = [];
+         var seenTag:Object = {};
+         var id:String;
+         for(id in (this.subByForm != null ? this.subByForm : {}))
+         {
+            var tag:String = String(this.subByForm[id]);
+            if(tag.length > 0 && seenTag[tag.toLowerCase()] != true) { seenTag[tag.toLowerCase()] = true; out.push(tag); }
+         }
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            var own:String = this.rows[i].subtype != null ? String(this.rows[i].subtype) : "";
+            if(own.length > 0 && seenTag[own.toLowerCase()] != true) { seenTag[own.toLowerCase()] = true; out.push(own); }
+            i++;
+         }
+         out.sort(Array.CASEINSENSITIVE);
+         return out;
+      }
+
+      // Purpose: the name the list is showing: a custom category, a saved tab, or the
+      //    game's open tab. Inputs: none. Outputs: the name. Dependencies: isCustom.
+      // Author: Moragar. Last modified: 2026-12-07.
+      internal function viewName():String
+      {
+         if(this.isCustom(this.horizonCat)) { return this.horizonCat; }
+         if(this.browseTab.length > 0) { return this.browseTab; }
+         return this.tabName;
+      }
+
       // Height of paintStripTop()'s tab and pager rows, which the conflict notice stands in for.
       private function stripTopHeight():Number
       {
@@ -4445,17 +5025,18 @@ package
          var allW:Number = 0;
          if(!this.upgrade && live) { allW = k.button(this,param2,y + (k.u(32) - k.u(28)) / 2,"All categories","accentOutline","grid",null,k.u(28)); }
          var title:TextField = k.text(20,this.findAll ? HsbKit.TEXT : k.accent,true,3);
-         k.put(title,this.tabName.toUpperCase());
+         var viewName:String = this.viewName();
+         k.put(title,viewName.toUpperCase());
          k.fit(title,k.u(120));
          var titleX:Number = param2 + (allW > 0 ? allW + 8 : 2);
          this.add(title,titleX,y + (k.u(32) - title.height) / 2);
          if(!this.upgrade && live) { this.hit(titleX,y,title.width + 6,k.u(32),"scope"); }
-         if(this.findAll) { k.fill(g,param2,y + k.u(32) - 2,allW,2,0,k.accent,1); }
-         else { k.fill(g,titleX,y + k.u(32) - 2,title.width,2,0,k.accent,1); }
+         // The All categories button has no underline; the title's marks a this-tab Find.
+         if(!this.findAll) { k.fill(g,titleX,y + k.u(32) - 2,title.width,2,0,k.accent,1); }
          var fx:Number = titleX + Math.max(k.u(70),title.width + 8);
          var collapseW:Number = k.u(30);
          var fw:Number = param1 - param2 - fx - collapseW - 6;
-         this.findBox(fx,y,fw,k.u(32),this.findAll ? "Find every category" : (this.tabName.length > 0 ? "Find " + this.tabName.toLowerCase() : "Find parts"));
+         this.findBox(fx,y,fw,k.u(32),this.findAll ? "Find every category" : (viewName.length > 0 ? "Find " + viewName.toLowerCase() : "Find parts"));
          var cb:Number = k.u(22);
          // While the player types in Find, the button beside the field applies the text (as
          // ENTER does) instead of folding the browser away: players read it as the field's
@@ -4865,9 +5446,23 @@ package
             var none:TextField = k.text(14,HsbKit.LABEL);
             var searching:Boolean = this.findShown.length > 0 && this.findPool() > 0;
             var findMiss:Boolean = this.findText.length > 0 && (this.rows.length > 0 || searching);
-            k.put(none,!searching && this.rows.length == 0 ? "No parts in this tab" : (findMiss ? this.findMissText() : "No parts match \u00B7 CLEAR ALL shows every part"));
+            var saved:Boolean = !searching && (this.browseTab.length > 0 || this.isCustom(this.horizonCat));
+            var noneText:String = !searching && this.rows.length == 0 ? "No parts in this tab" : (findMiss ? this.findMissText() : "No parts match \u00B7 CLEAR ALL shows every part");
+            if(saved && !findMiss) { noneText = this.browseTab.length > 0 ? "No saved parts in " + this.browseTab : "No parts in " + this.horizonCat + " yet"; }
+            k.put(none,noneText);
             k.fit(none,param1 - param2 * 2);
             this.add(none,param2 + 14,y + 12);
+            if(saved && !findMiss)
+            {
+               var why:TextField = k.text(13,HsbKit.MUTED);
+               k.put(why,this.browseNote.length > 0 ? this.browseNote : (this.browseTab.length > 0 ? "Open " + this.browseTab + " once with no module selected; after that it opens from the saved list." : "Assign parts to " + this.horizonCat + " from the Assign panel."));
+               why.wordWrap = true;
+               why.multiline = true;
+               why.width = param1 - param2 * 2 - 14;
+               why.height = why.textHeight + 6;
+               this.add(why,param2 + 14,y + 12 + none.height + 4);
+               return;
+            }
             if(findMiss)
             {
                var how:TextField = k.text(13,HsbKit.MUTED);
@@ -5095,7 +5690,7 @@ package
       // Author: Moragar. Last modified: 2026-12-06.
       internal function gridTiles():Array
       {
-         var key:String = this.tileGen + "\t" + this.tabName + "\t" + this.horizonCat;
+         var key:String = this.tileGen + "\t" + this.tabName + "\t" + this.horizonCat + "\t" + this.browseTab;
          if(this.tileCache != null && this.tileKey == key) { return this.tileCache; }
          this.tileCache = this.buildGridTiles();
          this.tileKey = key;
@@ -5104,6 +5699,8 @@ package
 
       private function buildGridTiles():Array
       {
+         // A saved tab is the one shown, so its tile is the active one.
+         var shownTab:String = this.browseTab.length > 0 ? this.browseTab : (this.isCustom(this.horizonCat) ? "" : this.tabName);
          var out:Array = [];
          var seen:Object = {};
          var iTile:int = 0;
@@ -5115,7 +5712,7 @@ package
             if(modelId.length > 0 && modelName.length > 0 && seen[modelName] == null)
             {
                seen[modelName] = true;
-               out.push({"id":modelId,"name":modelName,"index":out.length,"count":0,"locked":-1,"active":modelName == this.tabName,"parent":String(model.parent)});
+               out.push({"id":modelId,"name":modelName,"index":out.length,"count":0,"locked":-1,"active":modelName == shownTab,"parent":String(model.parent)});
             }
             iTile++;
          }
@@ -5127,7 +5724,7 @@ package
             var node:Object = this.menuByName[name];
             if(node == null) { break; }
             seen[name] = true;
-            out.push({"id":"name:" + name,"name":name,"index":out.length,"count":int(node.count),"locked":node.locked,"active":name == this.tabName});
+            out.push({"id":"name:" + name,"name":name,"index":out.length,"count":int(node.count),"locked":node.locked,"active":name == shownTab});
             var nxt:* = ring.nexts[name];
             name = nxt != null ? String(nxt) : "";
             guard++;
@@ -5158,11 +5755,13 @@ package
          return out;
       }
 
-      // Purpose: how many parts on the open tab are in one Horizon category.
-      // Inputs: the category name. Outputs: a count. Dependencies: rows.
-      // Author: Moragar. Last modified: 2026-12-06.
+      // Purpose: how many parts are in one Horizon category: every saved part moved
+      //    there, else (nothing saved yet) the open tab's rows.
+      // Inputs: the category name. Outputs: a count. Dependencies: savedCount, rows.
+      // Author: Moragar. Last modified: 2026-12-07.
       private function countCategory(param1:String):int
       {
+         if(this.partCacheN > 0) { return this.savedCount(param1); }
          var n:int = 0;
          var i:int = 0;
          while(i < this.rows.length)
