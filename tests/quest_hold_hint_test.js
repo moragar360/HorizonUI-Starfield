@@ -29,9 +29,10 @@ expect(hint.indexOf("One Small Step") < 0 && eligible.indexOf("One Small Step") 
 expect(eligible.indexOf("QUEST_ADDED") >= 0 && eligible.indexOf("OBJECTIVE_ADDED") >= 0 && eligible.indexOf("bIsMiscQuest") >= 0 && eligible.indexOf("bActiveQuest") >= 0, "a new quest or a new miscellaneous objective can grow the hint, unless it is already active");
 expect(from.indexOf("hzcHoldHint") >= 0 && from.indexOf("hzcHoldTaken") >= 0 && draw.indexOf("e.hint") >= 0, "the toast stores the hint and draws it");
 expect(from.indexOf("QUEST_SET_ACTIVE") >= 0 && from.indexOf("HDT_QUEST_TEXT_UPDATED") >= 0 && from.indexOf("st = 0") >= 0, "a quest marked active and a quest-text update use the mission toast");
-expect(body("hzcOnLoc").indexOf('hzcCardPush("game","place","LOCATION","LOCATION"') >= 0 && body("hzcLocCover").indexOf("b.alpha = 0") >= 0, "a planet location becomes a Horizon card and the vanilla banner is hidden while it is up");
+expect(body("hzcOnLoc").indexOf('hzcCardPush("game","place","LOCATION","LOCATION"') >= 0 && body("hzcLocCover").indexOf("hzcBanHold(false, on)") >= 0 && body("hzcBanApply").indexOf("b.alpha = 0") >= 0 && body("hzcBanner").indexOf("hzcBanHold(true, want)") >= 0 && src.indexOf("hzcLocA") < 0, "a planet location and a scan share one saved alpha");
 expect(frame.indexOf("holdN) < 8") >= 0 && frame.indexOf("hzcHoldTaken") >= 0 && frame.indexOf("addEventListener") < 0, "a missing key is retried on the existing toast frame, and another quest's button stops the look");
 expect(frame.indexOf("holdKey.length > 0 || int(e.holdN) >= 8") >= 0, "an empty key keeps the retry until the key arrives or the 8 frames end");
+expect(frame.indexOf('holdKey = "L"') >= 0 && frame.indexOf("holdKey.length == 0 && int(e.holdN) >= 8") >= 0, "an empty PC field falls back to QuickMission (L) when the look ends");
 expect(frame.indexOf("holdKey.length > 0 || this.hzcHoldTaken()") < 0, "a showing button with an empty key does not end the retry");
 expect(from.indexOf("hintKey.length == 0") >= 0, "a toast does not commit the hold line while the key text is empty");
 expect(frame.indexOf("drawRoundRect") < 0 && frame.indexOf("hzcHoldRow") < 0, "the toast frame does not draw the hold line");
@@ -168,7 +169,36 @@ const padOnly = menu([{
 		},
 	},
 }]);
-expect(padOnly.hzcHoldHint(9).key === "A", "a controller Accept glyph is used only when the keyboard field is not showing");
+expect(padOnly.hzcHoldHint(9).key === "MENU", "a gamepad Accept glyph is Menu/Start for this hold, never A");
+
+const resolvedL = menu([{
+	IsShowingInputButton: () => true,
+	IsShowingThisQuest: (p) => p && p.uQuestID === 9,
+	SetMissionActiveButton_mc: {
+		HoldButton_mc: {
+			LabelInstance_mc: { Label_tf: { text: "SET MISSION ACTIVE" } },
+			PCButtonInstance_mc: { PCButton_tf: { text: "L" } },
+			ConsoleButton_mc: { visible: true, ButtonInstance_mc: { ConsoleButton_tf: { text: "a" } } },
+		},
+	},
+}]);
+expect(resolvedL.hzcHoldHint(9).key === "L", "the keyboard cap shows the key the game resolved, L by default");
+
+function padQuest(glyph) {
+	return menu([{
+		IsShowingInputButton: () => true,
+		IsShowingThisQuest: (p) => p && p.uQuestID === 9,
+		SetMissionActiveButton_mc: {
+			HoldButton_mc: {
+				LabelInstance_mc: { Label_tf: { text: "SET MISSION ACTIVE" } },
+				ConsoleButton_mc: { visible: true, ButtonInstance_mc: { ConsoleButton_tf: { text: glyph } } },
+			},
+		},
+	}]);
+}
+expect(padQuest("p").hzcHoldHint(9).key === "MENU" && padQuest("O").hzcHoldHint(9).key === "MENU", "the gamepad Menu glyph is MENU");
+expect(padQuest("MENU").hzcHoldHint(9).key === "MENU" && padQuest("START").hzcHoldHint(9).key === "MENU", "a Menu or Start label is the Menu button");
+expect(padQuest("a").hzcHoldHint(9).key !== "A", "the set-active cap never shows A");
 
 const pcTf = { text: "J" };
 const pcInst = { visible: false, PCButton_tf: pcTf };
@@ -184,7 +214,7 @@ const pcHidden = menu([{
 	IsShowingThisQuest: (p) => p && p.uQuestID === 9,
 	SetMissionActiveButton_mc: { HoldButton_mc: pcHiddenBtn },
 }]);
-expect(pcHidden.hzcHoldHint(9).key === "A", "a keyboard field the game has hidden does not replace the controller glyph");
+expect(pcHidden.hzcHoldHint(9).key === "MENU", "a keyboard field the game has hidden does not replace the Menu button, and the cap is never A");
 
 const unknown = menu([{
 	IsShowingInputButton: () => true,
@@ -274,6 +304,112 @@ expect(setBtn.alpha === 1 && setBtn.visible === true && holdBtn.alpha === 1 && h
 muteHost.hzcArtBack();
 expect(banner.alpha === 1 && glyph.alpha === 1 && otherArt.alpha === 0.8 && setBtn.alpha === 0.6, "turning the toast off puts the banner art back");
 
+expect(body("hzcCardPush").indexOf("this.hzcLocEnded(old)") >= 0 && body("hzcRxOffer").indexOf("this.hzcLocEnded(old)") >= 0 && body("hzcRxAll").indexOf("e.st = 0; this.hzcLocEnded(e)") >= 0, "the ninth-card shift and turning cards off release a location hold");
+
+function plateHost() {
+	const plate = { alpha: 1 };
+	const h = baseHost({
+		Location_mc: { PlanetLocationTextAnim_mc: plate },
+		hzcBanA: NaN,
+		hzcBanScan: false,
+		hzcBanPlace: false,
+		hzcScan: false,
+		hzcProbe: { scan: 0 },
+		hzcRx: [],
+		hzcRxOff: false,
+		hzcRxGone: [],
+		hzcRxPendN: 0,
+		hzcRxDupN: 0,
+		hzcCfg: { ReactionCard: 1 },
+		hzcIniState: 1,
+		Messages_mc: {},
+		now: 1000,
+		getTimer() { return this.now; },
+		hzcRxShow() {},
+		hzcRxEnd() {},
+		hzcRxDrop() {},
+		hzcRxWhyText() { return "off"; },
+		hzcRxOn() { return true; },
+		hzcRxKey(t) { return String(t).toLowerCase(); },
+		hzcRxSame() { return null; },
+		hzcRxMatch() { return { n: "Sam", k: 1 }; },
+		hzcRxPairGone() { return false; },
+	});
+	h.plate = plate;
+	for (const n of ["hzcBanApply", "hzcBanHold", "hzcBanner", "hzcLocCover", "hzcLocEnded", "hzcCardPush", "hzcRxOffer", "hzcRxAll"]) bind(h, src, n);
+	return h;
+}
+
+const over = plateHost();
+over.hzcLocCover(true);
+expect(over.plate.alpha === 0 && over.hzcBanA === 1 && over.hzcBanPlace === true, "a location card saves the original alpha once");
+over.hzcScan = true;
+over.hzcProbe = { scan: 1 };
+over.hzcBanner();
+expect(over.plate.alpha === 0 && over.hzcBanA === 1 && over.hzcBanScan === true, "a scan that starts during a location card does not save 0");
+over.plate.alpha = 1;
+over.hzcBanner();
+expect(over.plate.alpha === 0 && over.hzcBanA === 1, "the scan frame hides the plate again without replacing the saved alpha");
+over.hzcLocCover(false);
+expect(over.plate.alpha === 0 && over.hzcBanA === 1 && over.hzcBanPlace === false, "the location card ending during a scan does not show the vanilla plate");
+over.hzcScan = false;
+over.hzcBanner();
+expect(over.plate.alpha === 1 && Number.isNaN(over.hzcBanA) && over.hzcBanScan === false, "the last hold restores the original alpha");
+
+const during = plateHost();
+during.hzcScan = true;
+during.hzcProbe = { scan: 1 };
+during.hzcBanner();
+expect(during.plate.alpha === 0 && during.hzcBanA === 1, "a scan saves the original alpha");
+during.hzcLocCover(true);
+expect(during.plate.alpha === 0 && during.hzcBanA === 1 && during.hzcBanPlace === true, "a location card during a scan does not save 0");
+during.hzcScan = false;
+during.hzcBanner();
+expect(during.plate.alpha === 0 && during.hzcBanA === 1, "the scan ending during a location card does not show the vanilla plate");
+during.hzcLocCover(false);
+expect(during.plate.alpha === 1 && Number.isNaN(during.hzcBanA), "releasing the location card restores the original alpha");
+
+function fillNine(h, firstRaw, firstSub) {
+	expect(h.hzcCardPush("game", firstSub, "LOCATION", "LOCATION", firstRaw) === "queued", "the first card queues");
+	for (let i = 1; i <= 8; i++) expect(h.hzcCardPush("game", "notice", "GAME", "GAME", "line-" + i) === "queued", "card " + i + " queues");
+}
+
+const shifted = plateHost();
+shifted.hzcLocCover(true);
+fillNine(shifted, "place-shift", "place");
+expect(shifted.hzcRx.length === 8 && shifted.hzcBanPlace === false && shifted.plate.alpha === 1 && Number.isNaN(shifted.hzcBanA), "hzcCardPush shifting the oldest location card restores the plate");
+
+const offered = plateHost();
+offered.hzcLocCover(true);
+expect(offered.hzcCardPush("game", "place", "LOCATION", "LOCATION", "place-offer") === "queued", "the location card is the oldest");
+for (let i = 1; i <= 8; i++) expect(offered.hzcRxOffer("Sam liked " + i) === "queued", "offer " + i + " queues");
+expect(offered.hzcRx.length === 8 && offered.hzcBanPlace === false && offered.plate.alpha === 1, "hzcRxOffer shifting the oldest location card restores the plate");
+
+const kept = plateHost();
+kept.hzcLocCover(true);
+expect(kept.hzcCardPush("game", "place", "LOCATION", "LOCATION", "place-a") === "queued", "the first location card queues");
+expect(kept.hzcCardPush("game", "place", "LOCATION", "LOCATION", "place-b") === "queued", "a second location card queues");
+for (let i = 1; i <= 7; i++) kept.hzcCardPush("game", "notice", "GAME", "GAME", "keep-" + i);
+expect(kept.hzcRx.length === 8 && kept.plate.alpha === 0 && kept.hzcBanPlace === true && kept.hzcBanA === 1, "shifting one location card leaves the plate hidden while another remains");
+
+const off = plateHost();
+off.hzcLocCover(true);
+expect(off.hzcCardPush("game", "place", "LOCATION", "LOCATION", "place-off") === "queued", "the location card is in the list");
+off.hzcRxAll();
+expect(off.hzcRx.length === 0 && off.hzcBanPlace === false && off.plate.alpha === 1 && Number.isNaN(off.hzcBanA), "turning the reaction cards off restores the plate");
+
+const offScan = plateHost();
+offScan.hzcLocCover(true);
+offScan.hzcScan = true;
+offScan.hzcProbe = { scan: 1 };
+offScan.hzcBanner();
+offScan.hzcCardPush("game", "place", "LOCATION", "LOCATION", "place-scan-off");
+offScan.hzcRxAll();
+expect(offScan.hzcBanPlace === false && offScan.hzcBanScan === true && offScan.plate.alpha === 0 && offScan.hzcBanA === 1, "turning cards off during a scan releases only the location hold");
+offScan.hzcScan = false;
+offScan.hzcBanner();
+expect(offScan.plate.alpha === 1 && Number.isNaN(offScan.hzcBanA), "the scan ending after the cards are off restores the original alpha");
+
 // The two HUDMessagesMenu movies are splice copies of hzc_block.as. A missed
 // tools/splice_module_blocks.js run leaves the old string hold line in the game.
 function normAs(rel) {
@@ -292,5 +428,11 @@ for (const pair of menus) {
 	expect(host.indexOf("private function hzcHoldHint(qid:*) : String") < 0, rel + " does not keep the old string hold line");
 	expect(host.indexOf("function hzcHoldRow(") >= 0, rel + " draws the key cap");
 }
+const menuAs = normAs("actionscript/imp/imp/scripts/HUDMessagesMenu.as");
+const pueAt = menuAs.indexOf("public function ProcessUserEvent");
+const pueEnd = menuAs.indexOf("override protected function OnControlMapChanged", pueAt);
+const pue = pueAt >= 0 && pueEnd > pueAt ? menuAs.slice(pueAt, pueEnd) : "";
+expect(pue.indexOf("IsShowingInputButton()") >= 0 && pue.indexOf("ProcessUserEvent(param1,param2)") >= 0 && pue.indexOf("param1 !=") < 0, "holding the resolved key reaches the quest button: the movie forwards the user event and does not filter the name");
+expect(commsBlock.indexOf("function ProcessUserEvent") < 0, "the comms block does not replace the movie's input path");
 
 finish("quest_hold_hint_test");

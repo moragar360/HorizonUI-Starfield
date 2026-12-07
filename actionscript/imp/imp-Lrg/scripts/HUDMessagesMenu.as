@@ -1227,24 +1227,62 @@ package
          this.hzcArt = null;
       }
       // v0.40.3: the game's planet location banner (Location_mc > PlanetLocationTextAnim_mc: the body name and its system /
-      // type line) shows through the Horizon scanner's cards. While the Horizon scanner is open (scanner.marker found) it is
-      // at alpha 0; the alpha it had before comes back when the scan ends. Never removed; the trait popup
-      // (LocationTextAnim_mc) and the game's own queue / animation are not touched.
+      // type line) shows through the Horizon scanner's cards. The scanner and a location card share ONE saved alpha.
+      // Each is a hold. The original is saved when the first hold starts and written back when the last hold ends.
+      // Never removed; the trait popup (LocationTextAnim_mc) and the game's own queue / animation are not touched.
       private var hzcBanA:Number = NaN;
+      private var hzcBanScan:Boolean = false;
+      private var hzcBanPlace:Boolean = false;
+      // Purpose: hide the vanilla location plate while the hand scanner is open.
+      // The scan frame calls this every frame, because the game re-shows the plate on a tool switch.
+      // The body only takes the scanner hold. It does not save alpha itself.
+      // Inputs: none. Outputs: the scanner hold, through hzcBanHold.
+      // Dependencies: hzcProbe.scan. Author: Moragar. Last modified: 2026-12-06.
       private function hzcBanner() : void
+      {
+         try
+         {
+            var want:Boolean = this.hzcScan && this.hzcProbe.scan === 1;
+            this.hzcBanHold(true, want);
+         }
+         catch(e:*) { }
+      }
+      // Purpose: one owner for Location_mc.PlanetLocationTextAnim_mc.
+      // The scanner and a location card both hide that plate. The original alpha is saved once,
+      // when the first hold starts, and written back once, when the last hold ends. A later hold
+      // must not save the 0 the first hold wrote, or the restore leaves the vanilla plate hidden
+      // (or puts it back while the other hold is still up). While either hold is on, alpha stays 0.
+      // The scan frame calls the scanner hold every frame; this writes alpha only when it is not already 0.
+      // Inputs: none. Outputs: the clip's alpha.
+      // Dependencies: hzcBanScan, hzcBanPlace, hzcBanA. Author: Moragar. Last modified: 2026-12-06.
+      private function hzcBanApply() : void
       {
          try
          {
             var b:DisplayObject = this.Location_mc.PlanetLocationTextAnim_mc as DisplayObject;
             if(b == null) { return; }
-            if(this.hzcScan && this.hzcProbe.scan === 1)
+            if(this.hzcBanScan || this.hzcBanPlace)
             {
                if(isNaN(this.hzcBanA)) { this.hzcBanA = b.alpha; }
-               b.alpha = 0;
+               if(b.alpha != 0) { b.alpha = 0; }
             }
-            else if(!isNaN(this.hzcBanA)) { b.alpha = this.hzcBanA; this.hzcBanA = NaN; }
+            else if(!isNaN(this.hzcBanA))
+            {
+               b.alpha = this.hzcBanA;
+               this.hzcBanA = NaN;
+            }
          }
-         catch(e:*) { }
+         catch(e:Error) { }
+      }
+      // Purpose: take or release one hold on the vanilla location plate.
+      // Inputs: scan true is the scanner hold, scan false is a location card. on is the new state.
+      // Outputs: the clip's alpha, through hzcBanApply.
+      // Dependencies: hzcBanApply. Author: Moragar. Last modified: 2026-12-06.
+      private function hzcBanHold(scan:Boolean, on:Boolean) : void
+      {
+         if(scan) { this.hzcBanScan = on; }
+         else { this.hzcBanPlace = on; }
+         this.hzcBanApply();
       }
       // the game's +XP popup: hidden while the HUD's own XP toast is on ([Effects] XpToast=1)
       private function hzcXp() : void
@@ -1755,14 +1793,17 @@ package
          return false;
       }
       // Purpose: the key the game's hold button is actually showing.
-      // The controller glyph "A" / "a" is Accept (HZC_PADK). On a keyboard that letter is StrafeLeft,
-      // so holding it moves the player and never reaches this button. The PC text field is the binding
-      // ControlMap resolved for this machine. It wins whenever it is shown, including when the console
-      // clip is also flagged visible. The console glyph is used only when its field is shown and the
-      // PC field is not. An unknown glyph is not a key, and no letter is invented.
+      // On PC, Starfield 1.16.244 maps this hold to QuickMission. The compiled default is keyboard L
+      // (0x4C) and the gamepad Menu/Start button (0x10010). ControlMap_Custom does not remap it.
+      // The PC text field is the key the game resolved. It wins whenever it is shown, including when
+      // the console clip is also flagged visible. The console glyph is used only when its field is
+      // shown and the PC field is not. Accept ("A" / "a") is not this hold: that glyph is Menu/Start.
+      // An unknown glyph is not a key. An empty result is not the fallback; the toast frame uses L
+      // when the look ends with nothing, so a late PC field can still arrive during the eight frames.
       // The movie does not dispatch HUDNotification_SetMissionActive. HUDMessagesMenu.ProcessUserEvent
-      // forwards the user-event name to QuestUpdate while IsShowingInputButton is true, and the hold
-      // button stays at alpha 1 (hzcMuteBanner) so Scaleform does not drop the hold.
+      // forwards the user-event name, unchanged, to each QuestUpdate while IsShowingInputButton is true.
+      // Holding L is the game's QuickMission event on that path. The hold button stays at alpha 1
+      // (hzcMuteBanner) so Scaleform does not drop the hold. This movie does not listen for the key code.
       // Inputs: HoldButton_mc. Outputs: the key text, or "".
       // Dependencies: hzcBtnText, hzcKeyText, hzcPadKey, hzcShownIn. Author: Moragar. Last modified: 2026-12-06.
       private function hzcHoldKey(btn:Object) : String
@@ -1802,13 +1843,15 @@ package
          if(pcOn) { return pc; }
          if(!csOn) { return ""; }
          var mapped:String = this.hzcPadKey(cs);
+         if(mapped == "A") { return "MENU"; }
          if(mapped.length > 0) { return mapped; }
-         if(cs.length <= 1) { return ""; }
+         var up:String = cs.toUpperCase();
+         if(up == "MENU" || up == "START") { return "MENU"; }
          return "";
       }
       // Purpose: the hold hint for the quest the game's SetMissionActive button is showing.
-      // The key is hzcHoldKey. Keyboard text is used as written. A controller glyph is used only
-      // when that field is the one on screen. An unknown glyph is not a key, and no letter is invented.
+      // The key is hzcHoldKey. Keyboard text is the key the game resolved (QuickMission, L by default).
+      // A controller glyph is used only when that field is the one on screen, and Accept is shown as MENU.
       // Holding that key runs the button's hold callback, which dispatches HUDNotification_SetMissionActive
       // with questID and instanceID. The tap is hidden and opens the mission menu (keyboard) or the data menu (controller).
       // Inputs: the quest id on the Horizon toast. Outputs: {key, label}, or null when this quest has no button.
@@ -2203,6 +2246,9 @@ package
                      try { partsF = this.hzcHoldHint(e.qid); } catch(eHold:Error) { partsF = null; }
                      var holdLine:String = partsF != null ? String(partsF.label) : "";
                      var holdKey:String = partsF != null ? String(partsF.key) : "";
+                     // QuickMission's compiled keyboard default is L. Use it only when the look ends empty,
+                     // so a PC field that arrives a few frames late still replaces this fallback.
+                     if(holdLine.length > 0 && holdKey.length == 0 && int(e.holdN) >= 8) { holdKey = "L"; }
                      // Paint once, when the key is ready or the short wait is over. Frames in between do not draw.
                      if(holdLine.length > 0 && (holdKey.length > 0 || int(e.holdN) >= 8))
                      {
@@ -2769,33 +2815,20 @@ package
       private var hzcLogQ:Array = [];
       private var hzcLogDropped:int = 0;
       private var hzcLogLastLoc:String = "";
-      private var hzcLocA:Number = NaN;
       // Purpose: hide or restore the vanilla planet-location banner while a Horizon location card is up.
       // The banner is Location_mc.PlanetLocationTextAnim_mc. It is not a HUD-message line, so the
-      // message card never covered it and a new game showed the vanilla plate. Alpha only.
-      // Inputs: true to hide, false to put the saved alpha back. Outputs: the clip's alpha.
-      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      // message card never covered it and a new game showed the vanilla plate. This is the location
+      // hold on the same owner the scanner uses. It does not keep a second saved alpha.
+      // Inputs: true to hide, false to release this hold. Outputs: the clip's alpha, through hzcBanHold.
+      // Dependencies: hzcBanHold. Author: Moragar. Last modified: 2026-12-06.
       private function hzcLocCover(on:Boolean) : void
       {
-         try
-         {
-            var b:DisplayObject = this.Location_mc.PlanetLocationTextAnim_mc as DisplayObject;
-            if(b == null) { return; }
-            if(on)
-            {
-               if(isNaN(this.hzcLocA)) { this.hzcLocA = b.alpha; }
-               if(b.alpha != 0) { b.alpha = 0; }
-            }
-            else if(!isNaN(this.hzcLocA))
-            {
-               b.alpha = this.hzcLocA;
-               this.hzcLocA = NaN;
-            }
-         }
-         catch(e:Error) { }
+         this.hzcBanHold(false, on);
       }
-      // Purpose: put the vanilla location banner back when its Horizon card ends.
-      // Inputs: the card that just ended. Outputs: banner alpha, only for a location card.
+      // Purpose: release the location hold when its Horizon card leaves the list.
+      // A remaining location card keeps the plate hidden. Every path that removes a card calls this,
+      // including the ninth-card shift and turning the cards off.
+      // Inputs: the card that just left. Outputs: banner alpha, only for a location card.
       // Dependencies: hzcLocCover. Author: Moragar. Last modified: 2026-12-06.
       private function hzcLocEnded(e:Object) : void
       {
@@ -3028,6 +3061,7 @@ package
             this.hzcRxShow(old);
             this.hzcRxEnd(old);
             this.hzcRxDrop(old);
+            this.hzcLocEnded(old);
          }
          return "queued";
       }
@@ -3122,6 +3156,7 @@ package
                this.hzcRxShow(old);
                this.hzcRxEnd(old);
                this.hzcRxDrop(old);
+               this.hzcLocEnded(old);
             }
             return "queued";
          }
@@ -3386,10 +3421,18 @@ package
          if(e != null && e.c != null && this.hzcRxLayer != null && e.c.parent == this.hzcRxLayer) { this.hzcRxLayer.removeChild(e.c); }
          if(e != null) { e.c = null; }
       }
-      // everything back to the game's lines (ReactionCard=0, an error)
+      // everything back to the game's lines (ReactionCard=0, an error).
+      // st is cleared before the location hold is released, so a later card in this
+      // same list is not still counted as a live location card.
       private function hzcRxAll() : void
       {
-         for each(var e:Object in this.hzcRx) { this.hzcRxShow(e); this.hzcRxEnd(e); this.hzcRxDrop(e); if(e != null) { e.st = 0; } }
+         for each(var e:Object in this.hzcRx)
+         {
+            this.hzcRxShow(e);
+            this.hzcRxEnd(e);
+            this.hzcRxDrop(e);
+            if(e != null) { e.st = 0; this.hzcLocEnded(e); }
+         }
          this.hzcRx = [];
          this.hzcRxGone = [];
          this.hzcRxPendN = 0;
