@@ -526,7 +526,7 @@ package
       {
          var cb:Function = this.pick;
          this.pick = null;
-         this.hsb.closePop(this,param1 == "yes");
+         this.hsb.closePop(this,param1 == "yes" || param1 == "ok");
          if(cb != null) { cb(param1,null); }
       }
    }

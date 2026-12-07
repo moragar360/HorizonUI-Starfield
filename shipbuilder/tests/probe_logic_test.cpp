@@ -2967,10 +2967,16 @@ static void CheckV7Makers(const fs::path& root)
 	Expect(Has(FunctionBody(hub, "adapt"), "var want:Object = this.wantVis;") &&
 			!Has(FunctionBody(hub, "adapt"), "var want:Object = {};"),
 		"adapt reuses one visibility object instead of allocating one each frame");
-	Expect(Has(FunctionBody(browser, "tick", "internal"), "this.listMoved(list)") &&
+	Expect(!Has(FunctionBody(browser, "tick", "internal"), "this.listMoved(list)") &&
+			!Has(FunctionBody(browser, "tick", "internal"), "selectedEntry") &&
+			!Has(FunctionBody(browser, "tick", "internal"), "frame() % 15") &&
 			!Has(FunctionBody(browser, "tick", "internal"), "nativeSig") &&
+			Has(FunctionBody(browser, "syncList"), "this.listMoved(list)") &&
+			Has(FunctionBody(browser, "syncList"), "list.selectedEntry") &&
+			Has(FunctionBody(browser, "learn", "internal"), "this.syncList();") &&
+			Has(FunctionBody(browser, "watchList"), "Event.CHANGE") &&
 			Has(FunctionBody(browser, "listMoved"), "var head:Number = Number(param1.GetDataForEntry(0).uFormID);"),
-		"the open-list check compares endpoint form ids and does not build a signature string");
+		"the list is read when the game reports a change, not every frame, and the check uses endpoint form ids");
 }
 
 // v7 item 3: the stats bar's titles and values are larger and both centered.
@@ -3544,6 +3550,64 @@ static void CheckCategoryCache(const fs::path& root)
 		"a category pill matches a bracket, a parenthetical, a plural and Landing Gear");
 	Expect(!hsb::SameCategory("Habs", "Weapons") && !hsb::SameCategory("", "Habs") && !hsb::SameCategory("Habs", ""),
 		"Habs does not match Weapons, and an empty label matches nothing");
+	// The pill keeps a row when its category or its open tab matches. An empty
+	// category does not match, so a weapon row on the Weapons tab is hidden.
+	auto listed = [](const std::string& category, const std::string& tab, const std::string& want) {
+		return hsb::SameCategory(category, want) || hsb::SameCategory(tab, want);
+	};
+	Expect(!listed("", "Weapons", "Habs") && !listed("Weapons", "Weapons", "Habs") && !listed("Weapons (Laser)", "Ballistic", "Habs"),
+		"a Habs pill hides a weapon row, including one whose category is empty");
+	Expect(listed("Habs [Deimos]", "Weapons", "Habs") && listed("Habs (Misc)", "Weapons", "Habs") &&
+			listed("", "Habs (Misc)", "Habs") && listed("Hab", "Ballistic", "Habs"),
+		"a Habs pill keeps Habs [Deimos], Habs (Misc), a Habs tab, and the plural Hab");
+	// The signed offset categoryOffset sends. The short arc is the one step.
+	// Landing is the name that offset reaches, which must be the hab, not Weapons.
+	const std::vector<std::string> parentRing = {
+		"Grav Drives", "Habs", "Reactors", "Shields", "Structural", "Weapons", "Antares Fulcrum Components",
+		"Ballistic", "Energy", "Electromagnetic", "Particle", "Missiles", "Bays", "CARGO", "Cockpits",
+		"Dockers", "Engines", "Equipment", "Fuel Tanks", "Gear"};
+	const std::vector<std::string> sbcRing = {
+		"Grav Drives", "Habs [Deimos]", "Reactors", "Shields", "Structural", "Weapons", "Cockpits (Supplemental)",
+		"Habs (Misc)", "Ballistic", "Energy", "Electromagnetic", "Particle", "Missiles", "Bays", "CARGO", "Cockpits",
+		"Dockers", "Engines", "Equipment", "Fuel Tanks", "Gear"};
+	auto offsetOf = [](const std::vector<std::string>& order, const std::string& from, const std::string& to) {
+		const int n = static_cast<int>(order.size());
+		int fromAt = -1;
+		int toAt = -1;
+		for (int i = 0; i < n; ++i) {
+			if (fromAt < 0 && hsb::SameCategory(order[static_cast<std::size_t>(i)], from)) fromAt = i;
+			if (toAt < 0 && hsb::SameCategory(order[static_cast<std::size_t>(i)], to)) toAt = i;
+		}
+		if (fromAt < 0 || toAt < 0 || n == 0) return 1;
+		const int fwd = (toAt - fromAt + n) % n;
+		if (fwd == 0) return 1;
+		return fwd <= n / 2 ? fwd : fwd - n;
+	};
+	auto landsOn = [&](const std::vector<std::string>& order, const std::string& from, const std::string& to) {
+		const int n = static_cast<int>(order.size());
+		int fromAt = -1;
+		for (int i = 0; i < n; ++i) {
+			if (hsb::SameCategory(order[static_cast<std::size_t>(i)], from)) { fromAt = i; break; }
+		}
+		if (fromAt < 0 || n == 0) return std::string();
+		const int step = offsetOf(order, from, to);
+		const int at = (fromAt + step % n + n) % n;
+		return order[static_cast<std::size_t>(at)];
+	};
+	Expect(offsetOf(parentRing, "Shields", "Habs") == -2 && hsb::SameCategory(landsOn(parentRing, "Shields", "Habs"), "Habs") &&
+			!hsb::SameCategory(landsOn(parentRing, "Shields", "Habs"), "Weapons"),
+		"from Shields, Habs is two steps back and the landing is Habs");
+	Expect(offsetOf(parentRing, "Weapons", "Habs") == -4 && hsb::SameCategory(landsOn(parentRing, "Weapons", "Habs"), "Habs") &&
+			landsOn(parentRing, "Weapons", "Habs") != "Weapons",
+		"from Weapons, Habs is four steps back and the click does not stay on Weapons");
+	Expect(offsetOf(parentRing, "Cockpits", "Habs") == 7 && hsb::SameCategory(landsOn(parentRing, "Cockpits", "Habs"), "Habs"),
+		"the long way around the ring still lands on Habs in one offset");
+	Expect(offsetOf(sbcRing, "Shields", "Habs") == -2 && landsOn(sbcRing, "Shields", "Habs") == "Habs [Deimos]" &&
+			offsetOf(sbcRing, "Shields", "Cockpits (Supplemental)") == 3 && landsOn(sbcRing, "Shields", "Cockpits (Supplemental)") == "Cockpits (Supplemental)",
+		"a Ship Builder Categories name is the landing, not Weapons");
+	const std::vector<std::string> groupRing = {"Weapons", "Ballistic", "Energy", "Electromagnetic", "Particle", "Missiles", "Equipment", "Structural"};
+	Expect(offsetOf(groupRing, "Weapons", "Habs") == 1,
+		"Habs is not on the weapon group, so that short ring cannot name the offset");
 
 	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
 	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
@@ -3558,7 +3622,7 @@ static void CheckCategoryCache(const fs::path& root)
 	Expect(Has(FunctionBody(browser, "scanLine", "internal"), "\"Scanning parts...\"") &&
 			Has(FunctionBody(browser, "scanLine", "internal"), "\"Scan complete. Close and reopen the ship builder to see every category.\"") &&
 			!Has(FunctionBody(browser, "scanLine", "internal"), "discover.steps") &&
-			Has(FunctionBody(browser, "stepDiscovery"), "this.scanDone = true;") &&
+			Has(FunctionBody(browser, "commitDiscovery"), "this.scanDone = true;") &&
 			!Has(FunctionBody(browser, "seedCategories"), "scanDone") &&
 			Has(FunctionBody(browser, "paint", "internal"), "this.paintScanBanner(w);") &&
 			Has(FunctionBody(browser, "paintScanBanner"), "var y:Number = -h - 8;") &&
@@ -3571,8 +3635,9 @@ static void CheckCategoryCache(const fs::path& root)
 		"the scan banner sits above the selector on the open that walks, and the list does not carry the sentence");
 	Expect(Has(FunctionBody(browser, "onParts", "internal"), "this.seedCategories();") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "this.startDiscovery();") &&
-			Has(FunctionBody(browser, "stepDiscovery"), "this.saveCategories();"),
-		"the first part list starts the scan, and a finished scan is cached");
+			Has(FunctionBody(browser, "commitDiscovery"), "this.saveCategories();") &&
+			InOrder(FunctionBody(browser, "stepDiscovery"), {"this.discover.phase = \"back\";", "this.changeCategory(-1);", "this.commitDiscovery("}),
+		"the first part list starts the scan, the weapon group is not saved until the other direction is tried, and a finished scan is cached");
 	Expect(!Has(FunctionBody(hub, "paintCard"), "scanLine()") &&
 			Has(hub, "this.browser.dismissScan();"),
 		"the module card does not carry the scan sentence, and hiding the selector clears it");

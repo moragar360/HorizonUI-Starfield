@@ -214,8 +214,10 @@ package
          else if(field == "category")
          {
             // The stored category and the game tab are both labels. "Habs" matches
-            // "Habs [Deimos]" and "Hab". An empty label does not pass, so a Habs
-            // rule does not keep every weapon row.
+            // "Habs [Deimos]", "Habs (Misc)" and "Hab". An empty label does not
+            // pass. A weapon row on the Weapons tab used to pass as "not known
+            // yet", so checking Habs showed weapons and hid a hab whose label
+            // was "Habs [Deimos]". A row that matches neither label fails.
             if(values == null || values.length == 0) { return "pass"; }
             var catText:String = param2.category != null ? String(param2.category) : "";
             var tabText:String = param2.tab != null ? String(param2.tab) : "";

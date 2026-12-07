@@ -3,6 +3,7 @@ package
    import flash.display.DisplayObjectContainer;
    import flash.display.Graphics;
    import flash.display.Sprite;
+   import flash.events.Event;
    import flash.text.TextField;
 
    // Purpose: the Parts Browser from gold mockups 1, 4, 5, 8, 11, 12, 13 and 14: category tabs
@@ -126,6 +127,10 @@ package
       private var fedHead:Number = 0;
       private var fedTail:Number = 0;
       private var nativeSelNum:Number = 0;
+      // The game list object the change listener is attached to. A new list rebinds.
+      private var watchedList:Object = null;
+      // True while syncList is reading the game list, so its own rewrite cannot re-enter.
+      private var syncing:Boolean = false;
       private var fedEmpty:Boolean = false;
       private var hoverId:String = "";
       private var hoverAt:int = 0;
@@ -400,6 +405,8 @@ package
          this.selectLanded();
          this.invalidate();
          this.inParts = false;
+         // The game list just changed. Read the selection here, not on a later frame.
+         this.syncList();
       }
 
       // Purpose: move the game to another category with one offset.
@@ -434,6 +441,9 @@ package
       //    with no match keeps a dash rather than another part's numbers.
       internal function learn(param1:Object):void
       {
+         // ModuleInfo is the game's notice that the highlighted part changed.
+         // The selection is read here, once per notice, instead of every frame.
+         this.syncList();
          if(param1 == null) { return; }
          // The card still supplies value, mass and stats. It does not choose a maker:
          // the once-per-open scan already named every part, and a click must not regroup the list.
@@ -1245,9 +1255,8 @@ package
       }
 
       // Compares the game list to the last feed by count and the two endpoint form ids.
-      // Numbers, not a new signature string. The vanilla menu does not send an event when
-      // it rewrites the list in place, so this check stays. It runs every 15 frames, and
-      // only while a feed is in effect.
+      // Numbers, not a new signature string. Called when the list can have changed
+      // (a part list, a module card, or the list's own change event), not on a frame.
       private function listMoved(param1:Object):Boolean
       {
          try
@@ -1302,36 +1311,60 @@ package
          catch(err:Error) { this.hsb.note("PLACE fault " + err.errorID); }
       }
 
+      // Purpose: follow the game list when it changes, not on a timer.
+      // Inputs: none. Outputs: the highlighted row, and one refeed when the
+      //    game rewrote the list. Dependencies: ModuleInfo, PartEntries, and
+      //    the list's change event. No file and no per-frame read.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function syncList():void
+      {
+         if(this.syncing || !this.visible || this.readOnly || this.data == null || this.discover != null) { return; }
+         var list:Object = this.nativeList();
+         if(list == null) { return; }
+         this.watchList(list);
+         this.syncing = true;
+         try
+         {
+            var se:Object = list.selectedEntry;
+            var raw:* = se != null ? se.uFormID : null;
+            var idNum:Number = raw != null ? Number(raw) : 0;
+            if(idNum > 0 && idNum != this.nativeSelNum)
+            {
+               var id:String = String(idNum);
+               this.nativeSelNum = idNum;
+               this.nativeSel = id;
+               this.selId = id;
+               this.previewId = id;
+               this.ensureVisible(id);
+               this.invalidate();
+            }
+            if(this.fedSig == "fed" && this.listMoved(list)) { this.refeed(); }
+         }
+         catch(err:Error)
+         {
+         }
+         this.syncing = false;
+      }
+
+      // Purpose: hear the game list when it changes its own selection.
+      // Inputs: the list clip. Outputs: one listener. A clip that is already
+      //    watched is left alone. Dependencies: syncList. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function watchList(param1:Object):void
+      {
+         if(param1 == null || param1 == this.watchedList) { return; }
+         this.watchedList = param1;
+         var self:HsbBrowser = this;
+         try { param1.addEventListener(Event.CHANGE,function(param2:Event):void { self.syncList(); },false,0,true); }
+         catch(err:Error) { }
+      }
+
       internal function tick():void
       {
          if(!this.visible || this.data == null)
          {
             if(this.dirty && this.visible) { this.paint(); }
             return;
-         }
-         var list:Object = this.nativeList();
-         if(list != null && !this.readOnly)
-         {
-            try
-            {
-               var se:Object = list.selectedEntry;
-               var raw:* = se != null ? se.uFormID : null;
-               var idNum:Number = raw != null ? Number(raw) : 0;
-               if(idNum > 0 && idNum != this.nativeSelNum)
-               {
-                  var id:String = String(idNum);
-                  this.nativeSelNum = idNum;
-                  this.nativeSel = id;
-                  this.selId = id;
-                  this.previewId = id;
-                  this.ensureVisible(id);
-                  this.invalidate();
-               }
-            }
-            catch(err:Error)
-            {
-            }
-            if((this.hsb.frame() % 15) == 0 && this.fedSig == "fed" && this.listMoved(list)) { this.refeed(); }
          }
          // Under a popup, a name field or Arrange a hover never picks a part (only Find leaves
          // the list live).
@@ -1516,7 +1549,9 @@ package
       {
          var x:Array = typeTokens(param1);
          var y:Array = typeTokens(param2);
-         if(x.length == 0 || y.length == 0) { return true; }
+         // A label with no word does not match another label. Returning true here
+         // made a blank category agree with Habs, so the pill kept the wrong rows.
+         if(x.length == 0 || y.length == 0) { return false; }
          if(x.length != y.length) { return false; }
          var i:int = 0;
          while(i < x.length)
@@ -1712,7 +1747,7 @@ package
          // This visit owns the list. A later cache read must not replace a walk
          // that is already going or that just finished.
          this.catsAsked = true;
-         this.discover = {"startName":this.tabName,"steps":0,"seen":"","left":false,"armed":false};
+         this.discover = {"startName":this.tabName,"steps":0,"seen":"","left":false,"armed":false,"phase":"forward","dir":1,"trail":[this.tabName],"echoes":0};
          this.hsb.note("CATEGORIES read start");
          // The first step waits for the banner paint, so "Scanning parts..." is on
          // screen before the walk. A walk that finishes inside one callback never
@@ -1896,38 +1931,75 @@ package
          this.hsb.callDll("catsave",lines);
       }
 
+      // Purpose: walk every category the game will show, in this one open.
+      // Inputs: the latest PartEntries. Outputs: one ChangeModuleCategory, or
+      //    the finished ring. The first open of the 0.2.0.0 session started on
+      //    Weapons. Its next was Ballistic, so +1 walked Ballistic, Energy,
+      //    Electromagnetic, Particle, Missiles, Equipment, Structural and back
+      //    to Weapons. That return used to be saved as the whole ring (8 names).
+      //    Grav Drives was not in it, so the next open walked again. A return
+      //    with the same next is only the group. One step the other way is
+      //    still this walk: a new name, or the same name with a different part
+      //    count (Structural has 1 row in the group and 215 on the parent ring),
+      //    means the parent ring is reachable, and the walk follows it back to
+      //    the start. That parent ring is the one a Grav Drives open walks, and
+      //    it includes the Ship Builder Categories names.
+      // Dependencies: changeCategory, commitDiscovery. No file. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-06.
       private function stepDiscovery():void
       {
          if(this.discover == null) { return; }
          var start:String = String(this.discover.startName);
          // PartEntries can arrive again before the category event lands. That echo is
-         // still the start tab. Count a step only after the name has changed, and stop
-         // when the name comes back. Stopping on the first echo would record a one-tab ring.
+         // still the start tab. Count a step only after the name has changed.
+         // Stopping on the first echo would record a one-tab ring.
          var liveNext:String = this.data != null ? this.cleanText(this.data.sNextCategoryName) : "";
+         var phase:String = this.discover.phase != null ? String(this.discover.phase) : "forward";
          if(this.tabName == start)
          {
             if(this.discover.left != true)
             {
+               // The backward probe already sent its step. A second list for the
+               // start tab means that step did not move, so the forward loop is
+               // the whole array the game is using.
+               if(phase == "back")
+               {
+                  this.discover.echoes = int(this.discover.echoes) + 1;
+                  if(int(this.discover.echoes) >= 2)
+                  {
+                     this.commitDiscovery(this.discover.forward as Array);
+                     return;
+                  }
+               }
                this.discover.firstNext = liveNext;
                return;
             }
             // Weapons' own next is Ballistic, then the group returns to Weapons.
             // The parent ring's next is a different name. Only the same next
-            // closes the walk. A different next is the parent ring, so keep going.
+            // closes the forward walk. A different next is the parent ring, so keep going.
             var firstNext:String = String(this.discover.firstNext);
-            if(firstNext.length > 0 && liveNext.length > 0 && !this.tabsMatch(liveNext, firstNext))
+            if(phase == "forward" && firstNext.length > 0 && liveNext.length > 0 && !this.tabsMatch(liveNext, firstNext))
             {
                this.discover.seen = "";
             }
+            else if(phase == "forward")
+            {
+               this.discover.phase = "back";
+               this.discover.dir = -1;
+               this.discover.left = false;
+               this.discover.seen = "";
+               this.discover.echoes = 0;
+               this.discover.forward = this.discover.trail;
+               this.discover.counts = this.discoveryCounts(this.discover.trail as Array);
+               this.discover.trail = [start];
+               this.changeCategory(-1);
+               return;
+            }
             else
             {
-            if(this.liveRing != null) { this.liveRing.walked = true; }
-            this.hsb.note("CATEGORIES read total=" + this.menuNames.length + " ring=" + int(this.discover.steps));
-            this.discover = null;
-            this.scanDone = true;
-            this.saveCategories();
-            this.invalidate();
-            return;
+               var done:Array = phase == "parent" ? this.parentOrder(this.discover.trail as Array) : (this.discover.forward as Array);
+               this.commitDiscovery(done);
+               return;
             }
          }
          // A second list for the tab we just stepped to is not another category.
@@ -1937,14 +2009,117 @@ package
          this.discover.steps = int(this.discover.steps) + 1;
          if(int(this.discover.steps) > 64)
          {
+            // The cap keeps a stuck walk from spinning. Keep the longer list.
+            // A backward walk is stored in reverse, so turn it forward first.
             this.hsb.note("CATEGORIES read total=" + this.menuNames.length + " ring=-1");
-            this.discover = null;
-            this.scanDone = true;
-            this.saveCategories();
-            this.invalidate();
+            var chosen:Array = this.discover.trail as Array;
+            if(phase == "parent") { chosen = this.parentOrder(chosen); }
+            var forwardList:Array = this.discover.forward as Array;
+            if(forwardList != null && (chosen == null || forwardList.length > chosen.length)) { chosen = forwardList; }
+            this.commitDiscovery(chosen);
             return;
          }
-         this.changeCategory(1);
+         if(phase == "back")
+         {
+            var counts:Object = this.discover.counts;
+            var prior:int = counts != null && counts[this.tabName] != null ? int(counts[this.tabName]) : -1;
+            var node:Object = this.menuByName[this.tabName];
+            var now:int = node != null ? int(node.count) : -1;
+            // The same name with the same part count is the group, walked backward.
+            // A different count is the parent category that shares the label.
+            if(prior >= 0 && now == prior)
+            {
+               this.commitDiscovery(this.discover.forward as Array);
+               return;
+            }
+            this.discover.phase = "parent";
+            phase = "parent";
+         }
+         var trail:Array = this.discover.trail as Array;
+         if(trail == null) { trail = []; this.discover.trail = trail; }
+         if(this.tabName.length > 0 && trail.indexOf(this.tabName) < 0) { trail.push(this.tabName); }
+         var dir:int = int(this.discover.dir);
+         if(dir == 0) { dir = 1; }
+         this.changeCategory(dir);
+      }
+
+      // Purpose: the part count of each name already walked, before a later list overwrites it.
+      // Inputs: the names in walk order. Outputs: name to count. Dependencies: menuByName.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function discoveryCounts(param1:Array):Object
+      {
+         var out:Object = {};
+         if(param1 == null) { return out; }
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            var name:String = String(param1[i]);
+            var node:Object = this.menuByName[name];
+            out[name] = node != null ? int(node.count) : -1;
+            i++;
+         }
+         return out;
+      }
+
+      // Purpose: turn a backward walk into the forward ring order.
+      // Inputs: the start tab, then each category reached by -1. Outputs: the
+      //    same categories with the start first and its next last in the walk.
+      //    Weapons, Structural, Shields, ..., Antares becomes Weapons, Antares,
+      //    ..., Shields, Structural. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function parentOrder(param1:Array):Array
+      {
+         var out:Array = [];
+         if(param1 == null || param1.length == 0) { return out; }
+         out.push(String(param1[0]));
+         var i:int = param1.length - 1;
+         while(i >= 1)
+         {
+            out.push(String(param1[i]));
+            i--;
+         }
+         return out;
+      }
+
+      // Purpose: store the walked order as the ring and write it.
+      // Inputs: category names in ring order, start first. Outputs: liveRing
+      //    marked walked, one catsave, and the finished-scan banner. A list
+      //    shorter than two names keeps whatever ring was already learned.
+      // Dependencies: saveCategories. The file write stays on the job thread.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function commitDiscovery(param1:Array):void
+      {
+         var n:int = 0;
+         if(param1 != null && param1.length >= 2)
+         {
+            var ring:Object = {"walked":true,"nexts":{},"prevs":{}};
+            var i:int = 0;
+            while(i < param1.length)
+            {
+               var tab:String = this.cleanCatName(String(param1[i]));
+               if(tab.length > 0)
+               {
+                  this.ensureMenu(tab);
+                  var nxt:String = this.cleanCatName(String(param1[(i + 1) % param1.length]));
+                  if(nxt.length > 0 && nxt != tab)
+                  {
+                     ring.nexts[tab] = nxt;
+                     ring.prevs[nxt] = tab;
+                     n++;
+                  }
+               }
+               i++;
+            }
+            this.menuRings.push(ring);
+            this.liveRing = ring;
+            this.catTotal = n;
+         }
+         else if(this.liveRing != null) { this.liveRing.walked = true; }
+         this.hsb.note("CATEGORIES read total=" + this.menuNames.length + " ring=" + n);
+         this.discover = null;
+         this.scanDone = true;
+         this.saveCategories();
+         this.invalidate();
       }
 
       // Purpose: remember one menu tab and the neighbor the provider named.
