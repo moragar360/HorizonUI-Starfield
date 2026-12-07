@@ -82,7 +82,7 @@ function bind(name) {
 	const f = fnText(as, name);
 	H[name] = Function.apply(null, argNames(f.sig).concat(["with(this){\n" + toJs(f.body) + "\n}"])).bind(H);
 }
-["hzTgCtxFoeNow", "hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgVerbMerge", "hzTgVerbBuild", "hzTgCtxScan", "hzTgCtxPick", "hzTgCtxOnAct"].forEach(bind);
+["hzTgCtxFoeNow", "hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgApos", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgVerbMerge", "hzTgVerbBuild", "hzTgCtxScan", "hzTgCtxPick", "hzTgCtxOnAct"].forEach(bind);
 H.hzTgCtxSet = function (kind, live) { this.setN++; this.hzTgCtxKind = kind; this.hzTgCtxLive = live; };
 
 function btn(text, extra) {

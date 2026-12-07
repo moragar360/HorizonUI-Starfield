@@ -118,7 +118,7 @@ block("item 2", () => {
 
 block("item 3", () => {
 	const h = R.baseHost({ HZ_TG_CTX_PERSON: constOf(AS, "HZ_TG_CTX_PERSON"), HZ_TG_CTX_SHIP: constOf(AS, "HZ_TG_CTX_SHIP"), HZ_TG_CTX_BOX: constOf(AS, "HZ_TG_CTX_BOX"), HZ_TG_CTX_VEHICLE: constOf(AS, "HZ_TG_CTX_VEHICLE"), HZ_TG_CTX_TAKE: constOf(AS, "HZ_TG_CTX_TAKE"), HZ_TG_CTX_TERMINAL: constOf(AS, "HZ_TG_CTX_TERMINAL"), hzTgVSh: constOf(AS, "HZ_TG_CTX_SHIP"), hzTgVVe: constOf(AS, "HZ_TG_CTX_VEHICLE"), hzTgVPe: constOf(AS, "HZ_TG_CTX_PERSON"), hzTgVBx: constOf(AS, "HZ_TG_CTX_BOX"), hzTgVTk: constOf(AS, "HZ_TG_CTX_TAKE"), hzTgVTe: constOf(AS, "HZ_TG_CTX_TERMINAL"), hzTgCtxScanR: null });
-	["hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgCtxScan", "hzTgCtxPick"].forEach((n) => R.bind(h, AS, n));
+	["hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgApos", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgCtxScan", "hzTgCtxPick"].forEach((n) => R.bind(h, AS, n));
 	const btn = (t) => ({ bVisible: true, bEnabled: true, sTextPressAndRelease: t, sTextHold: "" });
 	const act = (m, b, x) => Object.assign({ bShowRolloverActivation: true, uMode: m, aButtons: b, uDoorIcon: 0 }, x || {});
 	expect(h.hzTgCtxPick(act(0, [btn("Drive")]), false) === "vehicle" && h.hzTgCtxPick(act(0, [btn("Enter Vehicle")]), false) === "vehicle", "item 3: the DRIVE / ENTER VEHICLE prompt is the vehicle icon (round 2: bare ENTER dropped, S-3)");

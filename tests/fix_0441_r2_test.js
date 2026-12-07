@@ -35,10 +35,15 @@ function mkHost(tab) {
 	const h = R.baseHost({
 		HZ_TG_CTX_PERSON: constOf("HZ_TG_CTX_PERSON"), HZ_TG_CTX_SHIP: constOf("HZ_TG_CTX_SHIP"), HZ_TG_CTX_BOX: constOf("HZ_TG_CTX_BOX"), HZ_TG_CTX_VEHICLE: constOf("HZ_TG_CTX_VEHICLE"),
 		HZ_TG_CTX_TAKE: constOf("HZ_TG_CTX_TAKE"), HZ_TG_CTX_TERMINAL: constOf("HZ_TG_CTX_TERMINAL"),
+		HZ_TG_VERB_SHIP: constOf("HZ_TG_VERB_SHIP") || constOf("HZ_TG_CTX_SHIP"), HZ_TG_VERB_VEHICLE: constOf("HZ_TG_VERB_VEHICLE") || constOf("HZ_TG_CTX_VEHICLE"),
+		HZ_TG_VERB_PERSON: constOf("HZ_TG_VERB_PERSON") || constOf("HZ_TG_CTX_PERSON"), HZ_TG_VERB_BOX: constOf("HZ_TG_VERB_BOX") || constOf("HZ_TG_CTX_BOX"),
+		HZ_TG_VERB_TAKE: constOf("HZ_TG_VERB_TAKE") || constOf("HZ_TG_CTX_TAKE"), HZ_TG_VERB_TERMINAL: constOf("HZ_TG_VERB_TERMINAL") || constOf("HZ_TG_CTX_TERMINAL"),
 		hzTgVSh: constOf("HZ_TG_CTX_SHIP"), hzTgVVe: constOf("HZ_TG_CTX_VEHICLE"), hzTgVPe: constOf("HZ_TG_CTX_PERSON"), hzTgVBx: constOf("HZ_TG_CTX_BOX"), hzTgVTk: constOf("HZ_TG_CTX_TAKE"), hzTgVTe: constOf("HZ_TG_CTX_TERMINAL"),
 		hzTgCtxScanR: null, hzTgCtxPay: "stamp", hzL10n: tab || null, builds: 0,
 	});
 	for (const n of ["hzL", "hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgCtxScan", "hzTgCtxPick"]) R.bind(h, AS, n);
+	if (R.fnText(AS, "hzTgApos")) R.bind(h, AS, "hzTgApos");
+	else h.hzTgApos = function (x) { return x; };
 	if (R.fnText(AS, "hzTgVerbMerge")) { R.bind(h, AS, "hzTgVerbMerge"); R.bind(h, AS, "hzTgVerbBuild"); }
 	else { h.hzTgVerbBuild = function () {}; h.hzTgVerbMerge = function () {}; }   // a revision before round 2 has no lists to build
 	return h;
@@ -120,7 +125,7 @@ block("M-1 lists built once", () => {
 	const a = mkHost(table("de")); a.hzTgVerbBuild();
 	expect(a.hzTgCtxPick(act([btn("Reden")]), false) === "person", "M-1: German list after a German table");
 	a.hzL10n = table("fr"); a.hzTgVerbBuild();
-	expect(a.hzTgCtxPick(act([btn("Parler")]), false) === "person" && a.hzTgCtxPick(act([btn("Reden")]), false) === "generic", "M-1: a language change rebuilds (French words in, German words out)");
+	expect(a.hzTgCtxPick(act([btn("Parler")]), false) === "person" && a.hzTgCtxPick(act([btn("Reden")]), false) === "person", "M-1: a language change rebuilds and keeps every language's verbs (French and German both match)");
 	expect(a.hzTgCtxPay === null, "M-1: a language change clears the payload stamp so the shown prompt picks again");
 });
 

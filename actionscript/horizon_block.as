@@ -19755,10 +19755,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // Vehicles (DRIVE / RIDE ...) show the vehicle icon. Terminals, kiosks and furniture (USE,
       // ACTIVATE, SIT ...) show the terminal icon. A verb no list knows shows the generic icon
       // (hzTgCtxGenericArt; HZ_TG_CTX_GENERIC_ICON turns it off).
-      // Round 2: the verb lists are the English words plus the game's own words for the current
-      // language (hud.target_verb.*, built once in hzTgVerbBuild on a language change), because the
+      // Round 2: the verb lists are the English words plus the game's own words, because the
       // game sends resolved text (Reden, Parler ...) for most buttons and a $ key (the language-neutral
       // English key such as $Use) for the rest; hzTgCtxVerb strips the $ so both match.
+      // Round 3: the lists are the union of every shipped language (HZ_TG_VERB_*, built once in
+      // hzTgVerbBuild), so a game-language prompt still matches when Horizon's Language setting
+      // differs. The payload carries only one table. Typographic apostrophes are folded to ASCII.
       // Inputs: the activation payload the HUD already stored. Outputs: hzTgCtxKind.
       // Dependencies: hzIconDraw, HUDRolloverActivationData, HudEnemyData.
       // Author: Moragar. Last modified: 2026-12-06.
@@ -19769,24 +19771,47 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_TG_CTX_BOX:String = "|OPEN|SEARCH|LOOT|TRANSFER|TAKE ALL|RUMMAGE|";
       private static const HZ_TG_CTX_TAKE:String = "|TAKE|PICK UP|";
       private static const HZ_TG_CTX_TERMINAL:String = "|ACTIVATE|USE|SIT|SLEEP|READ|";
+      // ---- generated target verbs (tools/build_target_verbs.js) ----
+      // Union of the English lists and every shipped language table. Rebuilt by the tool;
+      // a test checks it stays in sync. Apostrophes are stored as the ASCII mark.
+      private static const HZ_TG_VERB_SHIP:String = "|BOARD|DOCK|HAIL|UNDOCK|GRAVJUMP|GRAV JUMP|LAUNCH|EINSTEIGEN|START|MONTER \u00C0 BORD|D\u00C9COLLAGE|EMBARCAR|DESPEGUE|SALI A BORDO|LANCIO|\u4E57\u308A\u8FBC\u3080|\u767A\u5C04|POK\u0141AD|LAN\u00C7AMENTO|\u767B\u8239|\u53D1\u5C04|";
+      private static const HZ_TG_VERB_VEHICLE:String = "|DRIVE|RIDE|GET IN|MOUNT|EMBARK|ENTER VEHICLE|FLIEGEN|MONTER|MONTAR|SALI|\u4E57\u308B|JED\u0179|ANDAR|\u9A91\u4E58|";
+      private static const HZ_TG_VERB_PERSON:String = "|TALK|TRADE|BARTER|SPEAK|GREET|FOLLOW|WAIT|DISMISS|RECRUIT|REDEN|TAUSCHEN|FOLGEN|PARLER|\u00C9CHANGE|SUIVRE|HABLAR|INTERCAMBIAR|SEGUIR|PARLA|SCAMBIA|SEGUI|\u8A71\u3059|ROZMAWIAJ|HANDEL|POD\u0104\u017BAJ|FALAR|COM\u00C9RCIO|\u4EA4\u8C08|\u4EA4\u6613|\u8DDF\u968F|";
+      private static const HZ_TG_VERB_BOX:String = "|OPEN|SEARCH|LOOT|TRANSFER|TAKE ALL|RUMMAGE|\u00D6FFNEN|DURCHSUCHEN|ALLES NEHMEN|OUVRIR|CHERCHER|FOUILLER|TOUT PRENDRE|ABRIR|BUSCAR|COGER TODO|APRI|CERCA|PRENDI TUTTO|\u958B\u304F|\u63A2\u3059|\u3059\u3079\u3066\u53D6\u308B|OTW\u00D3RZ|SZUKAJ|PRZESZUKAJ|WE\u0179 WSZYSTKO|VASCULHAR|PEGAR TUDO|\u6253\u5F00|\u641C\u7D22|\u62FF\u53D6\u5168\u90E8|";
+      private static const HZ_TG_VERB_TAKE:String = "|TAKE|PICK UP|NEHMEN|PRENDRE|COGER|PRENDI|\u53D6\u308B|WE\u0179|PEGAR|\u62FF\u53D6|";
+      private static const HZ_TG_VERB_TERMINAL:String = "|ACTIVATE|USE|SIT|SLEEP|READ|BENUTZEN|AKTIVIEREN|HINSETZEN|SCHLAFEN|LESEN|UTILISER|ACTIVER|INTERAGIR|S'ASSEOIR|DORMIR|LIRE|USAR|ACTIVAR|SENTARSE|LEER|USA|INTERAGISCI|ATTIVA|SIEDI|DORMI|LEGGI|\u4F7F\u3046|\u4F7F\u7528|\u30A2\u30AF\u30BB\u30B9|\u5EA7\u308B|\u7761\u7720|\u8AAD\u3080|U\u017BYJ|AKTYWUJ|URUCHOM|USI\u0104D\u0179|\u015APIJ|CZYTAJ|ACIONAR|ATIVAR|SENTAR|LER|\u6FC0\u6D3B|\u5750\u4E0B|\u7761\u89C9|\u9605\u8BFB|";
+      // ---- end generated target verbs ----
       // The generic look is one choice: false draws no icon for an unmatched type (the slot stays, so the name does not move).
       private static const HZ_TG_CTX_GENERIC_ICON:Boolean = true;
       private static const HZ_TG_CTX_KINDS:Array = ["ctxPerson","ctxItem","ctxContainer","ctxContainerLock","ctxDoor","ctxDoorLock","ctxShip","ctxVehicle","ctxTerminal","ctxGeneric"];
       private static const HZ_TG_CTX_KEYS:Array = ["person","item","container","containerLock","door","doorLock","ship","vehicle","terminal","generic"];
-      // the lists in use: English plus the current language (rebuilt only by hzTgVerbBuild)
-      private var hzTgVSh:String = HZ_TG_CTX_SHIP;
-      private var hzTgVVe:String = HZ_TG_CTX_VEHICLE;
-      private var hzTgVPe:String = HZ_TG_CTX_PERSON;
-      private var hzTgVBx:String = HZ_TG_CTX_BOX;
-      private var hzTgVTk:String = HZ_TG_CTX_TAKE;
-      private var hzTgVTe:String = HZ_TG_CTX_TERMINAL;
+      // the lists in use: every shipped language (rebuilt only by hzTgVerbBuild)
+      private var hzTgVSh:String = HZ_TG_VERB_SHIP;
+      private var hzTgVVe:String = HZ_TG_VERB_VEHICLE;
+      private var hzTgVPe:String = HZ_TG_VERB_PERSON;
+      private var hzTgVBx:String = HZ_TG_VERB_BOX;
+      private var hzTgVTk:String = HZ_TG_VERB_TAKE;
+      private var hzTgVTe:String = HZ_TG_VERB_TERMINAL;
 
-      // Purpose: one list = the English words + the game-language words of one hud.target_verb key.
-      // Runs once per language change (hzTgVerbBuild), never on a hover. Inputs: English list "|A|B|", key suffix.
-      // Outputs: the merged "|A|B|C|" list, uppercase. Dependencies: hzL. Author: Moragar.
+      // Purpose: fold typographic apostrophes (U+2019, U+02BC) to the ASCII mark.
+      // Used by the list build and by hzTgCtxVerb. Two indexOf checks; split only when one is present.
+      // Inputs: a verb or list. Outputs: the same string, or a copy with ASCII apostrophes.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgApos(s:String) : String
+      {
+         if(s == null || s.length == 0) { return s != null ? s : ""; }
+         if(s.indexOf("\u2019") >= 0) { s = s.split("\u2019").join("'"); }
+         if(s.indexOf("\u02BC") >= 0) { s = s.split("\u02BC").join("'"); }
+         return s;
+      }
+
+      // Purpose: one list = the union of every shipped language (HZ_TG_VERB_*) plus any extra
+      // words in the loaded table. Runs once per language change (hzTgVerbBuild), never on a hover.
+      // Inputs: starting list "|A|B|", key suffix. Outputs: the merged "|A|B|C|" list, uppercase,
+      // apostrophes folded. Dependencies: hzL, hzTgApos. Author: Moragar.
       private function hzTgVerbMerge(en:String, key:String) : String
       {
-         var out:String = en;
+         var out:String = this.hzTgApos(en);
          var loc:String = this.hzL("hud.target_verb." + key,"");
          if(loc.length == 0) { return out; }
          var parts:Array = loc.split("|");
@@ -19796,25 +19821,25 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var w:String = String(parts[i]);
             while(w.length > 0 && w.charAt(0) == " ") { w = w.substr(1); }
             while(w.length > 0 && w.charAt(w.length - 1) == " ") { w = w.substr(0,w.length - 1); }
-            w = w.toUpperCase();
+            w = this.hzTgApos(w.toUpperCase());
             if(w.length > 0 && out.indexOf("|" + w + "|") < 0) { out += w + "|"; }
             i++;
          }
          return out;
       }
 
-      // Purpose: rebuild the six verb lists for the current language. Called from hzSetL10n (the language
-      // edge) before any CJK drop, so a Japanese or Chinese game still matches its own words. Clears the
-      // stored payload stamp so the shown prompt picks its type once more.
-      // Inputs: hzL10n. Outputs: hzTgV*. Dependencies: hzTgVerbMerge. Author: Moragar.
+      // Purpose: rebuild the six verb lists as the union of every shipped language, plus any
+      // extra words in the loaded table. Called from hzSetL10n (the language edge) before any
+      // CJK drop. Clears the stored payload stamp so the shown prompt picks its type once more.
+      // Inputs: HZ_TG_VERB_* and hzL10n. Outputs: hzTgV*. Dependencies: hzTgVerbMerge. Author: Moragar.
       private function hzTgVerbBuild() : void
       {
-         this.hzTgVSh = this.hzTgVerbMerge(HZ_TG_CTX_SHIP,"ship");
-         this.hzTgVVe = this.hzTgVerbMerge(HZ_TG_CTX_VEHICLE,"vehicle");
-         this.hzTgVPe = this.hzTgVerbMerge(HZ_TG_CTX_PERSON,"person");
-         this.hzTgVBx = this.hzTgVerbMerge(HZ_TG_CTX_BOX,"box");
-         this.hzTgVTk = this.hzTgVerbMerge(HZ_TG_CTX_TAKE,"take");
-         this.hzTgVTe = this.hzTgVerbMerge(HZ_TG_CTX_TERMINAL,"terminal");
+         this.hzTgVSh = this.hzTgVerbMerge(HZ_TG_VERB_SHIP,"ship");
+         this.hzTgVVe = this.hzTgVerbMerge(HZ_TG_VERB_VEHICLE,"vehicle");
+         this.hzTgVPe = this.hzTgVerbMerge(HZ_TG_VERB_PERSON,"person");
+         this.hzTgVBx = this.hzTgVerbMerge(HZ_TG_VERB_BOX,"box");
+         this.hzTgVTk = this.hzTgVerbMerge(HZ_TG_VERB_TAKE,"take");
+         this.hzTgVTe = this.hzTgVerbMerge(HZ_TG_VERB_TERMINAL,"terminal");
          this.hzTgCtxPay = null;
       }
 
@@ -19865,9 +19890,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return false;
       }
 
-      // Purpose: the first line of a button label, without a leading $ key mark.
+      // Purpose: the first line of a button label, without a leading $ key mark, apostrophes folded.
       // Inputs: raw button text. Outputs: uppercased verb, or "".
-      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      // Dependencies: hzTgApos. Author: Moragar. Last modified: 2026-12-06.
       private function hzTgCtxVerb(raw:*) : String
       {
          if(raw == undefined || raw === null) { return ""; }
@@ -19886,7 +19911,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          while(i < s.length && (s.charAt(i) == " " || s.charAt(i) == "\t")) { i++; }
          if(i > 0) { s = s.substr(i); }
          if(s.length > 0 && s.charAt(0) == "$") { s = s.substr(1); }
-         return s.toUpperCase();
+         return this.hzTgApos(s.toUpperCase());
       }
 
       // Purpose: fold one button verb into the reused scan record.
