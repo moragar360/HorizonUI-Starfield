@@ -143,6 +143,14 @@ hsb::PartCache g_partCache;
 std::atomic<bool> g_partDirty{ false };
 std::atomic<std::uint64_t> g_partDue{ 0 };
 std::atomic<std::uint64_t> g_partGen{ 0 };
+// The row check runs on the job tick, a slice per tick, once per visit. The movie gets
+// the saved lists only after this visit's check finished (g_partReady == g_partVisit).
+std::atomic<std::uint64_t> g_partVisit{ 0 };
+std::atomic<std::uint64_t> g_partReady{ 0 };
+// Under g_makerFileMu: where the check stopped, the visit it belongs to, and its drops.
+hsb::PartCheckCursor g_partCursor;
+std::uint64_t g_partCheckVisit = 0;
+int g_partCheckDropped = 0;
 // One keyword dump per visit, so the next open shows which read found them.
 std::atomic<int> g_kwProbed{ 0 };
 
@@ -2732,33 +2740,80 @@ void FlushCats()
 	Fact("index", "categories user wrote n=" + std::to_string(lines));
 }
 
-// Purpose: the saved part lists, each row checked against the loaded game.
-// Inputs: none. Outputs: "" while the files are not read (the movie asks again on its
-//    next part list), "-" when nothing is saved, else PartCacheReply lines. A row whose
-//    form is gone, or now belongs to another plugin, is dropped here and the file is
-//    queued for a rewrite. One LookupByID per row, once per menu visit; no file is opened.
-// Dependencies: ReadForm, OwningPlugin, hsb::PartCacheReply, g_makerFileMu.
+// Purpose: check the saved rows against the loaded game, a slice per job tick, once per
+//    visit. A row with no plugin name, a form that is gone, or a form that now belongs
+//    to another plugin is dropped, and the file is queued for a rewrite. The movie's
+//    ask (PartCacheText) reads no form; it waits for this check to finish.
+// Inputs: the visit counter and the table. Outputs: g_partReady set when done.
+// Dependencies: ReadForm, OwningPlugin, hsb::CheckPartRows, g_makerFileMu. Called from
+//    the job tick only; at most kPartChecksPerTick lookups per tick, no file opened.
 // Author: Moragar. Last modified: 2026-12-07.
-std::string PartCacheText()
+void CheckPartCache()
 {
-	if (!g_menuOpen.load() || g_makerFileState.load() == 0) return {};
+	if (!g_menuOpen.load() || g_makerFileState.load() == 0) return;
+	const auto visit = g_partVisit.load();
+	if (g_partReady.load() == visit) return;
 	int dropped = 0;
-	std::string out;
+	int total = 0;
+	bool done = false;
 	{
 		std::lock_guard lock(g_makerFileMu);
-		out = hsb::PartCacheReply(g_partCache, [](std::uint32_t formId, const std::string& plugin) {
+		if (g_partCheckVisit != visit) {
+			g_partCheckVisit = visit;
+			g_partCursor = {};
+			g_partCheckDropped = 0;
+		}
+		done = hsb::CheckPartRows(g_partCache, g_partCursor, hsb::kPartChecksPerTick, [](std::uint32_t formId, const std::string& plugin) {
 			const FormRead read = ReadForm(formId);
 			if (read.fault || !read.form) return false;
-			return plugin.empty() || OwningPlugin(read.form) == plugin;
+			return OwningPlugin(read.form) == plugin;
 		}, dropped);
+		g_partCheckDropped += dropped;
+		total = g_partCheckDropped;
 	}
 	if (dropped > 0) {
 		g_partGen.fetch_add(1);
 		g_partDue.store(GetTickCount64() + 400);
 		g_partDirty.store(true);
 	}
-	Fact("index", "parts cache read dropped=" + std::to_string(dropped));
+	if (done) {
+		g_partReady.store(visit);
+		Fact("index", "parts cache checked dropped=" + std::to_string(total));
+	}
+}
+
+// Purpose: the saved part lists for the movie, from rows the job tick already checked.
+// Inputs: none. Outputs: "" while the files are not read or this visit's check is still
+//    running (the movie asks again on its next part list, pick or Find), "-" when nothing
+//    is saved, else PartCacheReplyText lines. No form is read and no file is opened, so
+//    a click or the Find pause never pays for a lookup per row.
+// Dependencies: hsb::PartCacheReplyText, g_makerFileMu.
+// Author: Moragar. Last modified: 2026-12-07.
+std::string PartCacheText()
+{
+	if (!g_menuOpen.load() || g_makerFileState.load() == 0) return {};
+	if (g_partReady.load() != g_partVisit.load()) return {};
+	std::string out;
+	{
+		std::lock_guard lock(g_makerFileMu);
+		out = hsb::PartCacheReplyText(g_partCache);
+	}
+	Fact("index", "parts cache read bytes=" + std::to_string(out.size()));
 	return out.empty() ? std::string("-") : out;
+}
+
+// Purpose: whether a form id is a ship module, before the movie places it by id.
+// Inputs: the decimal form id. Outputs: "module" for a generic base form (the ship
+//    module type), "other" for another form, "none" when it is not loaded. One lookup.
+// Dependencies: hsb::ParsePartFormId, ReadForm. Author: Moragar. Last modified: 2026-12-07.
+std::string PartKindText(const std::string& text)
+{
+	if (!g_menuOpen.load()) return "none";
+	const std::uint32_t formId = hsb::ParsePartFormId(text);
+	if (formId == 0) return "none";
+	const FormRead read = ReadForm(formId);
+	if (read.fault || !read.form) return "none";
+	return read.type == static_cast<unsigned>(RE::FormType::kGBFM) ? "module" : "other";
 }
 
 // Purpose: store one tab's part list from the movie. The plugin name of each row
@@ -2778,6 +2833,8 @@ std::string QueuePartTab(const std::string& body)
 		const FormRead read = ReadForm(part.formId);
 		if (read.fault || !read.form) continue;
 		part.plugin = hsb::CleanPartField(OwningPlugin(read.form));
+		// A row with no plugin name cannot be checked on the next visit.
+		if (part.plugin.empty()) continue;
 		kept.push_back(std::move(part));
 	}
 	save.block.parts = std::move(kept);
@@ -2786,6 +2843,8 @@ std::string QueuePartTab(const std::string& body)
 		std::lock_guard lock(g_makerFileMu);
 		if (g_partPath.empty()) return "fail";
 		changed = hsb::StorePartTab(g_partCache, std::move(save.block));
+		// A changed tab moves to the end, so a check still running starts over.
+		if (changed && g_partReady.load() != g_partVisit.load()) g_partCheckVisit = 0;
 	}
 	if (!changed) return "same";
 	g_partGen.fetch_add(1);
@@ -2812,6 +2871,13 @@ void FlushPartCache()
 		if (g_partPath.empty()) {
 			if (g_partGen.load() == gen) g_partDirty.store(false);
 			return;
+		}
+		// Whole tabs, least recently shown first, are left out to stay under 4 MB, so the
+		// next visit reads the same table this one keeps.
+		const std::size_t fit = hsb::FitPartCache(g_partCache);
+		if (fit > 0) {
+			Fact("index", "parts cache over cap tabs_left_out=" + std::to_string(fit));
+			if (g_partReady.load() != g_partVisit.load()) g_partCheckVisit = 0;
 		}
 		text = hsb::WritePartCacheText(g_partCache);
 		path = g_partPath;
@@ -2918,6 +2984,12 @@ public:
 				static std::string heldPartCache;
 				heldPartCache = PartCacheText();
 				if (params.ret) *params.ret = heldPartCache.c_str();
+				return;
+			}
+			if (kind == "partkind") {
+				static std::string heldPartKind;
+				heldPartKind = PartKindText(text);
+				if (params.ret) *params.ret = heldPartKind.c_str();
 				return;
 			}
 			if (kind == "partsave") {
@@ -3081,6 +3153,8 @@ public:
 	{
 		if (event.menuName == hsb::kMenuName) {
 			if (!event.opening && g_movieGen.load() == kMovieGen) Fact("input", CountsNow());
+			// A new visit checks the saved part rows again, on the job tick.
+			if (event.opening) g_partVisit.fetch_add(1);
 			g_menuOpen.store(event.opening);
 			if (!event.opening) g_makerUserDue.store(0);
 			g_wantHook.store(event.opening);
@@ -3729,8 +3803,8 @@ void EnsureMakerFiles()
 //    While the builder is open it keeps the window hook installed: a posted ping that never
 //    reaches the hook makes the window thread confirm or reinstall it. After close it removes
 //    the hook. Inputs: the flags the menu sink and the movie callback set. Outputs: none.
-// Dependencies: FlushLog, EnsureMakerFiles, BuildApply, WriteIniNow, RunFileJobs,
-//    RunOnWindowThread. The tick makes no Scaleform call and opens no file itself
+// Dependencies: FlushLog, EnsureMakerFiles, CheckPartCache, BuildApply, WriteIniNow,
+//    RunFileJobs, RunOnWindowThread. The tick makes no Scaleform call and opens no file itself
 //    (the logic test checks its body). EnsureMakerFiles does the one maker-list read.
 //    A tick that starts while another still runs returns at once.
 // JOBTICK-BEGIN
@@ -3749,6 +3823,7 @@ void JobTick()
 		EnsureMakerFiles();
 		FlushMakerUser();
 		FlushCats();
+		CheckPartCache();
 		FlushPartCache();
 		if (g_needApply.exchange(false)) {
 			BuildApply();

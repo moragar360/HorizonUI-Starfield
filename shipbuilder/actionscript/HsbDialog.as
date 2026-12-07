@@ -32,6 +32,8 @@ package
       // The prompt's length cap in characters, and whether letters past ASCII are taken.
       private var promptMax:int = 24;
       private var promptWide:Boolean = false;
+      // The prompt's caret, in characters from the start, as in Assign's text fields.
+      private var promptCaret:int = 0;
       private var state:String = "";
       private var fileName:String = "";
       // First row drawn when a menu is longer than one page. Wheel and arrows move it.
@@ -132,6 +134,7 @@ package
          d.promptWide = param7;
          // A rename starts from the old name, cut to the field's cap.
          d.promptText = param5 != null ? param5.substring(0,d.promptMax) : "";
+         d.promptCaret = d.promptText.length;
          d.anchorX = -1;
          d.anchorY = -1;
          d.pick = function(param5:String, param6:*):void
@@ -342,14 +345,20 @@ package
          k.put(title,this.title);
          k.fit(title,w - pad * 2);
          var field:TextField = k.text(14,HsbKit.TEXT);
-         k.put(field,this.promptText + "|");
-         // A long name shows its end, where the caret is, not its start.
+         var at:int = Math.max(0,Math.min(this.promptCaret,this.promptText.length));
+         var before:String = this.promptText.substring(0,at);
+         var after:String = this.promptText.substring(at);
+         k.put(field,before + "|" + after);
+         // A long name keeps the caret in view: text after the caret goes first, then
+         // text before it, each marked with an ellipsis.
          var room:Number = w - pad * 2 - 24;
+         var tail:int = after.length;
          var cut:int = 0;
-         while(field.textWidth + 6 > room && cut < this.promptText.length)
+         while(field.textWidth + 6 > room && (tail > 0 || cut < before.length))
          {
-            cut++;
-            k.put(field,"\u2026" + this.promptText.substring(cut) + "|");
+            if(tail > 0) { tail--; }
+            else { cut++; }
+            k.put(field,(cut > 0 ? "\u2026" : "") + before.substring(cut) + "|" + after.substring(0,tail) + (tail < after.length ? "\u2026" : ""));
          }
          k.fit(field,room);
          var fieldH:Number = k.u(36);
@@ -498,7 +507,9 @@ package
          if(param1 > 126 && (!this.promptWide || param1 < 160)) { return; }
          var ch:String = String.fromCharCode(param1);
          if(ch == "\t") { return; }
-         this.promptText += ch;
+         var at:int = Math.max(0,Math.min(this.promptCaret,this.promptText.length));
+         this.promptText = this.promptText.substring(0,at) + ch + this.promptText.substring(at);
+         this.promptCaret = at + 1;
          this.paint();
       }
 
@@ -508,9 +519,19 @@ package
          {
             if(param1 == "cancel") { this.answer("cancel"); return true; }
             if(param1 == "ok") { this.answer("ok"); return true; }
-            if(param1 == "bksp")
+            // Backspace and Delete remove a character and the left and right arrows move
+            // the caret, as in Assign's text fields. Other keys are held, so typing does
+            // not reach the game's hotkeys.
+            if(param1 == "bksp" || param1 == "del" || param1 == "left" || param1 == "right")
             {
-               this.promptText = this.promptText.substring(0,Math.max(0,this.promptText.length - 1));
+               var text:String = this.promptText;
+               var at:int = Math.max(0,Math.min(this.promptCaret,text.length));
+               if(param1 == "bksp" && at > 0) { text = text.substring(0,at - 1) + text.substring(at); at--; }
+               else if(param1 == "del" && at < text.length) { text = text.substring(0,at) + text.substring(at + 1); }
+               else if(param1 == "left") { at = Math.max(0,at - 1); }
+               else if(param1 == "right") { at = Math.min(text.length,at + 1); }
+               this.promptText = text;
+               this.promptCaret = at;
                this.paint();
             }
             return true;

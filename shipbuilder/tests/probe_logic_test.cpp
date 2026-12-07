@@ -3894,7 +3894,7 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(dialog, "askName", "internal static"), "param2.beginText(d);") &&
 			Has(FunctionBody(dialog, "paintPrompt"), "\"OK\"") &&
 			Has(FunctionBody(dialog, "paintPrompt"), "\"Cancel\"") &&
-			Has(FunctionBody(dialog, "paintPrompt"), "this.promptText + \"|\"") &&
+			Has(FunctionBody(dialog, "paintPrompt"), "k.put(field,before + \"|\" + after);") &&
 			Has(FunctionBody(dialog, "onKey", "override internal"), "this.answer(\"ok\")") &&
 			Has(FunctionBody(dialog, "onKey", "override internal"), "this.answer(\"cancel\")") &&
 			Has(FunctionBody(browser, "onAct", "override internal"), "this.promptCategory();") &&
@@ -4331,16 +4331,51 @@ static void CheckRound5(const fs::path& root)
 	// The saved part list: parse, write, merge, and the per-visit check.
 	{
 		const std::string file = "HSBPARTS 1\nT\tReactors\tPower\nP\t123\tStarfield.esm\tNG-210 Reactor\t12\t2\t0\nP\t123\tStarfield.esm\tdup\t1\t0\t0\n"
-								 "P\tx\tStarfield.esm\tbad id\t1\t0\t0\nT\tHabs\t\nP\t77\tMod.esm\tHab\tnope\t1\t1\n";
+								 "P\tx\tStarfield.esm\tbad id\t1\t0\t0\nP\t88\t\tNo plugin\t1\t0\t0\nT\tHabs\t\nP\t77\tMod.esm\tHab\tnope\t1\t1\nE\t2\n";
 		hsb::PartCache cache = hsb::ParsePartCacheText(file);
 		Expect(cache.tabs.size() == 2 && cache.tabs[0].tab == "Reactors" && cache.tabs[0].stat == "Power" && cache.tabs[0].parts.size() == 1 &&
 				   cache.tabs[0].parts[0].formId == 123 && cache.tabs[0].parts[0].plugin == "Starfield.esm" && cache.tabs[0].parts[0].stat1 == "12" &&
 				   cache.tabs[0].parts[0].variants == 2 && cache.tabs[1].parts.size() == 1 && cache.tabs[1].parts[0].stat1.empty() && cache.tabs[1].parts[0].disabled,
-			"the saved part list reads each tab once, skips a duplicate or bad id, and drops a stat that is not a number");
+			"the saved part list reads each tab once, skips a duplicate or bad id or a row with no plugin, and drops a stat that is not a number");
+		Expect(hsb::ParsePartCacheText(file.substr(0, file.size() - 4)).tabs.empty() && hsb::ParsePartCacheText(file.substr(0, file.find("T\tHabs"))).tabs.empty() &&
+				   hsb::ParsePartCacheText(file.substr(0, file.size() - 4) + "E\t3\n").tabs.empty() && hsb::ParsePartCacheText(file + "P\t9\tA.esm\tLate\t1\t0\t0\n").tabs.empty() &&
+				   hsb::ParsePartCacheText("HSBPARTS 1\nE\t0\n").tabs.empty(),
+			"a saved part list with no end line, a wrong tab count, or lines after the end reads as empty, so a cut file is rebuilt");
 		Expect(hsb::ParsePartCacheText("T\tReactors\t\nP\t1\tA.esm\tX\t1\t0\t0\n").tabs.empty(), "a saved part list with no header reads as empty");
 		const std::string text = hsb::WritePartCacheText(cache);
 		const hsb::PartCache again = hsb::ParsePartCacheText(text);
-		Expect(again.tabs.size() == 2 && hsb::WritePartCacheText(again) == text, "the saved part list is written and read back the same");
+		Expect(again.tabs.size() == 2 && hsb::WritePartCacheText(again) == text && Has(text, "\nE\t2\n"), "the saved part list is written with its end line and read back the same");
+		{
+			// S-1: the 4 MB cap leaves out whole tabs, least recently shown first.
+			hsb::PartCache big;
+			for (int t = 0; t < 4; ++t) {
+				hsb::CachedTab block;
+				block.tab = "Tab" + std::to_string(t);
+				for (int r = 0; r < 50; ++r) block.parts.push_back(hsb::CachedPart{ static_cast<std::uint32_t>(1000 * (t + 1) + r), "Starfield.esm", std::string(60, static_cast<char>('a' + t)), "1", 0, false });
+				big.tabs.push_back(block);
+			}
+			const std::size_t one = hsb::PartCacheBlockText(big.tabs[0]).size();
+			const std::size_t cap = 3 * one + 40;
+			const std::string capped = hsb::WritePartCacheText(big, cap);
+			const hsb::PartCache back = hsb::ParsePartCacheText(capped);
+			Expect(capped.size() <= cap && !Has(capped, "Tab0") && Has(capped, "Tab1") && Has(capped, "Tab3") && back.tabs.size() == 3 && back.tabs[0].parts.size() == 50 &&
+					   back.tabs[2].parts.size() == 50 && Has(capped, "\nE\t3\n") && hsb::WritePartCacheText(big).size() > cap,
+				"over the cap, the writer leaves out the oldest whole tab and never cuts one");
+			hsb::PartCache fit = big;
+			Expect(hsb::FitPartCache(fit, cap) == 1 && fit.tabs.size() == 3 && fit.tabs[0].tab == "Tab1" && hsb::WritePartCacheText(fit, cap) == capped,
+				"the table in memory drops the same tabs, so the next visit reads what this one keeps");
+			hsb::CachedTab again0 = big.tabs[0];
+			again0.parts.pop_back();
+			Expect(hsb::StorePartTab(big, again0) && big.tabs.back().tab == "Tab0" && big.tabs[0].tab == "Tab1" && !Has(hsb::WritePartCacheText(big, cap), "Tab1\t"),
+				"a tab the game shows again moves to the end, so the least recently shown tab is the one left out");
+			hsb::PartCache full;
+			for (std::size_t t = 0; t < hsb::kPartCacheTabs; ++t) full.tabs.push_back(hsb::CachedTab{ "T" + std::to_string(t), "", {} });
+			hsb::CachedTab extra;
+			extra.tab = "New";
+			extra.parts.push_back(hsb::CachedPart{ 5, "A.esm", "Part", "", 0, false });
+			Expect(hsb::StorePartTab(full, extra) && full.tabs.size() == hsb::kPartCacheTabs && full.tabs.front().tab == "T1" && full.tabs.back().tab == "New",
+				"at the tab cap a new tab takes the place of the least recently shown one");
+		}
 		hsb::PartSave save = hsb::ParsePartSaveText("T\tReactors\tPower\n123\tNG-210 Reactor\t14\t2\t0\n456\tNew Reactor\t\t0\t0\n0\tzero\t1\t0\t0\n");
 		Expect(save.ok && save.block.tab == "Reactors" && save.block.parts.size() == 2 && save.block.parts[0].stat1 == "14",
 			"one tab from the movie parses, and a zero form id is skipped");
@@ -4354,6 +4389,33 @@ static void CheckRound5(const fs::path& root)
 		Expect(dropped == 2 && Has(reply, "T\tReactors\tPower\n123\tNG-210 Reactor\t14\t2\t0\n") && !Has(reply, "456") && !Has(reply, "Habs") &&
 				   !Has(reply, "Starfield.esm"),
 			"the per-visit check drops a row whose form is gone or moved plugin, and the movie gets no plugin names");
+		{
+			// S-2 and S-4: the check runs in slices with a cursor, and a row with no plugin
+			// name is dropped without a lookup.
+			hsb::PartCache sliced;
+			hsb::CachedTab a;
+			a.tab = "A";
+			for (std::uint32_t r = 1; r <= 5; ++r) a.parts.push_back(hsb::CachedPart{ r, r == 3 ? "" : "A.esm", "P" + std::to_string(r), "", 0, false });
+			hsb::CachedTab b;
+			b.tab = "B";
+			for (std::uint32_t r = 6; r <= 8; ++r) b.parts.push_back(hsb::CachedPart{ r, "B.esm", "P" + std::to_string(r), "", 0, false });
+			sliced.tabs = { a, b };
+			hsb::PartCheckCursor at;
+			int lookups = 0;
+			int gone = 0;
+			auto check = [&lookups](std::uint32_t id, const std::string&) { ++lookups; return id != 7; };
+			const bool first = hsb::CheckPartRows(sliced, at, 3, check, gone);
+			const int afterFirst = lookups;
+			bool done = first;
+			int ticks = 1;
+			while (!done && ticks < 10) {
+				done = hsb::CheckPartRows(sliced, at, 3, check, gone);
+				++ticks;
+			}
+			Expect(!first && afterFirst == 2 && done && ticks == 3 && gone == 2 && lookups == 7 && sliced.tabs[0].parts.size() == 4 && sliced.tabs[1].parts.size() == 2 &&
+					   hsb::PartCacheReplyText(sliced) == "T\tA\t\n1\tP1\t\t0\t0\n2\tP2\t\t0\t0\n4\tP4\t\t0\t0\n5\tP5\t\t0\t0\nT\tB\t\n6\tP6\t\t0\t0\n8\tP8\t\t0\t0\n",
+				"the row check takes a few rows per call, skips the lookup for a row with no plugin name, and the reply reads no form");
+		}
 		Expect(hsb::CleanPartField(std::string(300, 'a')).size() == hsb::kPartCacheFieldBytes && hsb::CleanPartField("a\tb\nc") == "abc",
 			"a saved field is capped and has no tab or line break");
 	}
@@ -4363,9 +4425,29 @@ static void CheckRound5(const fs::path& root)
 			Has(CppBody(plugin, "void FlushPartCache()"), "WriteReplace(path, text)") &&
 			!Has(CppBody(plugin, "std::string PartCacheText()"), "WriteReplace") && !Has(CppBody(plugin, "std::string PartCacheText()"), "ReadCapped") &&
 			!Has(CppBody(plugin, "std::string QueuePartTab("), "WriteReplace") &&
-			Has(CppBody(plugin, "std::string PartCacheText()"), "OwningPlugin(read.form) == plugin") &&
+			Has(CppBody(plugin, "void CheckPartCache()"), "return OwningPlugin(read.form) == plugin;") &&
 			Has(CppBody(plugin, "std::string QueuePartTab("), "part.plugin = hsb::CleanPartField(OwningPlugin(read.form));"),
 		"the plugin reads parts_cache.txt with the maker files, checks rows per visit, and writes it on the job tick only");
+	// S-1, S-2, S-4 in the plugin: the check is a job-tick slice, the movie's ask reads no
+	// form, the write fits the cap, and a row with no plugin name is not stored.
+	{
+		const std::string ask = CppBody(plugin, "std::string PartCacheText()");
+		const std::string check = CppBody(plugin, "void CheckPartCache()");
+		Expect(!Has(ask, "ReadForm") && !Has(ask, "OwningPlugin") && !Has(ask, "PartCacheReply(") && Has(ask, "if (g_partReady.load() != g_partVisit.load()) return {};") &&
+				   Has(ask, "hsb::PartCacheReplyText(g_partCache)") &&
+				   Has(check, "hsb::CheckPartRows(g_partCache, g_partCursor, hsb::kPartChecksPerTick,") && Has(check, "g_partReady.store(visit);") &&
+				   !Has(check, "WriteReplace") && !Has(check, "ReadCapped") &&
+				   InOrder(CppBody(plugin, "void JobTick()"), { "EnsureMakerFiles();", "CheckPartCache();", "FlushPartCache();" }) &&
+				   Has(plugin, "if (event.opening) g_partVisit.fetch_add(1);") && hsb::kPartChecksPerTick <= 512,
+			"the saved rows are checked on the job tick a slice at a time, and a click or the Find pause never resolves every row");
+		Expect(InOrder(CppBody(plugin, "void FlushPartCache()"), { "hsb::FitPartCache(g_partCache);", "text = hsb::WritePartCacheText(g_partCache);" }) &&
+				   Has(CppBody(plugin, "std::string QueuePartTab("), "if (part.plugin.empty()) continue;"),
+			"the file write fits the cap by whole tabs, and a row with no plugin name is not stored");
+		const std::string kindBody = CppBody(plugin, "std::string PartKindText(");
+		Expect(Has(plugin, "if (kind == \"partkind\")") && Has(kindBody, "read.type == static_cast<unsigned>(RE::FormType::kGBFM) ? \"module\" : \"other\"") &&
+				   !Has(kindBody, "WriteReplace") && !Has(kindBody, "ReadCapped"),
+			"the plugin says whether a form id is a ship module with one lookup");
+	}
 
 	// Categories open from the saved list with no game call; a jump only to place a part.
 	const std::string pick = FunctionBody(browser, "pickName");
@@ -4383,10 +4465,34 @@ static void CheckRound5(const fs::path& root)
 			Has(FunctionBody(browser, "askPartCache"), "if(this.partCacheAsked) { return; }") &&
 			!Has(FunctionBody(browser, "tick", "internal"), "partCache") && !Has(FunctionBody(browser, "paint", "internal"), "callDll(\"partcache\""),
 		"each part list is merged into the saved list and sent only when it changed; the saved list is asked once per visit");
-	Expect(InOrder(FunctionBody(browser, "holdJump"), {"var formId:String = this.landPlace ? this.jumpFormId : \"\";", "this.clearJump();", "this.placeByForm(formId);", "if(browse)", "this.browseTo(param1,"}) &&
-			Has(FunctionBody(browser, "placeByForm"), "this.hsb.send(\"ShipEditor_SelectedShipPart\",{\"uFormID\":uint(id)});") &&
-			InOrder(FunctionBody(browser, "selectLanded"), {"if(place) { this.placePart(hit); }", "else if(place) { this.placeByForm(formId); }"}),
+	Expect(InOrder(FunctionBody(browser, "holdJump"), {"var formId:String = this.landPlace ? this.jumpFormId : \"\";", "this.clearJump();", "this.placeSaved(formId,name);", "if(browse)", "this.browseTo(param1,"}) &&
+			!Has(FunctionBody(browser, "holdJump"), "was placed") &&
+			InOrder(FunctionBody(browser, "placeByForm"), {"if(this.readOnly || isNaN(id) || id <= 0) { return false; }", "if(this.hsb.callDll(\"partkind\",param1) != \"module\") { return false; }",
+				"this.hsb.send(\"ShipEditor_SelectedShipPart\",{\"uFormID\":uint(id)});", "return true;"}) &&
+			InOrder(FunctionBody(browser, "selectLanded"), {"if(place) { this.placePart(hit); }", "else if(place) { this.placeSaved(formId,landed); }"}),
 		"a saved part is placed after its one category change, or by form id when the game does not offer its tab");
+	// S-3: "was placed" only when the game's ModuleInfo names the part; the next key or
+	// click with no such notice says it could not place it. No timer or frame check.
+	{
+		const std::string settle = FunctionBody(browser, "settlePlace");
+		Expect(Has(FunctionBody(browser, "placeSaved"), "this.jumpHint = this.placeByForm(param1,param2) ? \"Placing \" + label + \"...\" : \"Couldn't place \" + label + \".\";") &&
+				   InOrder(settle, {"if(param1 != null)", "this.cleanText(param1.sModuleName).toLowerCase() != this.placeWant) { return; }", "\" was placed from the saved list.\"", "else", "\"Couldn't place \" + this.placeName"}) &&
+				   InOrder(FunctionBody(browser, "learn", "internal"), {"this.syncList();", "this.settlePlace(param1);"}) &&
+				   InOrder(FunctionBody(browser, "onAct", "override internal"), {"this.settlePlace(null);", "switch(param1)"}) &&
+				   InOrder(FunctionBody(browser, "onKey", "override internal"), {"this.settlePlace(null);", "if(this.naming.length > 0)"}) &&
+				   !Has(settle, "ENTER_FRAME") && !Has(settle, "Tim" "er"),
+			"a placement by form id says it was placed only when the game names the part, else it could not place it");
+	}
+	// S-5: the name dialog edits like Assign's fields.
+	{
+		const std::string dlgKey = FunctionBody(dialog, "onKey", "override internal");
+		Expect(Has(dlgKey, "if(param1 == \"bksp\" || param1 == \"del\" || param1 == \"left\" || param1 == \"right\")") &&
+				   Has(dlgKey, "else if(param1 == \"del\" && at < text.length) { text = text.substring(0,at) + text.substring(at + 1); }") &&
+				   Has(FunctionBody(dialog, "onChar", "override internal"), "this.promptText = this.promptText.substring(0,at) + ch + this.promptText.substring(at);") &&
+				   Has(FunctionBody(dialog, "paintPrompt"), "k.put(field,before + \"|\" + after);") &&
+				   Has(dialog, "d.promptCaret = d.promptText.length;"),
+			"the maker name dialog has a caret, Delete, and arrow-key editing");
+	}
 	Expect(Has(FunctionBody(browser, "rebuildFind"), "this.partCache[cacheTab].rows") && Has(FunctionBody(browser, "rebuildFind"), "hit.findOnly = true;") &&
 			Has(FunctionBody(browser, "findPool"), "this.partCacheN +"),
 		"Find in every category searches the saved part lists first");

@@ -216,6 +216,10 @@ package
       // Kept apart from the jump fields, which the landing clears first.
       private var landFormId:String = "";
       private var landPlace:Boolean = false;
+      // A part placed by form id, waiting for the game's ModuleInfo notice to name it.
+      // placeWant is the lowercased name, placeName the name for the hint.
+      private var placeWant:String = "";
+      private var placeName:String = "";
       private var naming:String = "";
       private var nameText:String = "";
       // The category a jump is heading for; -1 when no jump is under way.
@@ -561,7 +565,8 @@ package
       //    checked by the plugin against the loaded forms and their plugin, so a changed
       //    load order drops rows instead of showing wrong ones. A list this visit already
       //    showed wins over the saved one. An empty reply means the file is not read
-      //    yet; the next part list asks again. Dependencies: hsbDll "partcache",
+      //    yet or the plugin's job tick is still checking this visit's rows; the next part
+      //    list, pick or Find asks again, and that ask reads no game form. Dependencies: hsbDll "partcache",
       //    mergeCacheTab. No file is opened in the movie. Not per frame.
       // Author: Moragar. Last modified: 2026-12-07.
       private function askPartCache():void
@@ -924,14 +929,57 @@ package
       // Purpose: place a saved part whose tab the game cannot open from here. The
       //    game's own palette sends this event with the part's form id when a part is
       //    clicked, and the editor looks the form up by id (SelectedShipPart sink,
-      //    TESForm lookup), so the category does not have to be open.
-      // Inputs: the decimal form id. Outputs: one ShipEditor_SelectedShipPart.
-      // Dependencies: hsb.send. Author: Moragar. Last modified: 2026-12-07.
-      private function placeByForm(param1:String):void
+      //    TESForm lookup), so the category does not have to be open. The plugin first
+      //    confirms the id is a loaded ship module. Inputs: the decimal form id and the
+      //    part's name. Outputs: true when one ShipEditor_SelectedShipPart was sent; the
+      //    name then waits for the game's ModuleInfo notice (learn). Dependencies:
+      //    hsb.callDll "partkind", hsb.send. Author: Moragar. Last modified: 2026-12-07.
+      private function placeByForm(param1:String, param2:String = ""):Boolean
       {
          var id:Number = Number(param1);
-         if(this.readOnly || isNaN(id) || id <= 0) { return; }
+         if(this.readOnly || isNaN(id) || id <= 0) { return false; }
+         if(this.hsb.callDll("partkind",param1) != "module") { return false; }
+         this.placeName = param2.length > 0 ? param2 : "The part";
+         this.placeWant = this.cleanText(param2).toLowerCase();
          this.hsb.send("ShipEditor_SelectedShipPart",{"uFormID":uint(id)});
+         return true;
+      }
+
+      // Purpose: place a saved part by form id and word the hint for what is known now.
+      // Inputs: the form id and the name. Outputs: "Placing X..." while the game's
+      //    notice is due, or "Couldn't place X." when nothing was sent.
+      // Dependencies: placeByForm, invalidate. Author: Moragar. Last modified: 2026-12-07.
+      private function placeSaved(param1:String, param2:String):void
+      {
+         var label:String = param2.length > 0 ? param2 : "The part";
+         this.jumpHintAt = this.tabName;
+         this.jumpHint = this.placeByForm(param1,param2) ? "Placing " + label + "..." : "Couldn't place " + label + ".";
+         this.invalidate();
+      }
+
+      // Purpose: settle a placement by form id. Inputs: the module name from the game's
+      //    ModuleInfo notice, or null when the player acts first. Outputs: "X was placed"
+      //    only when the notice names the part; the next action with no such notice
+      //    means the game ignored the event, so the hint says it could not place it.
+      //    Event-driven: no timer, no frame check. Dependencies: cleanText, invalidate.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function settlePlace(param1:Object):void
+      {
+         if(this.placeName.length == 0) { return; }
+         if(param1 != null)
+         {
+            if(!Boolean(param1.bShowWidget) || this.placeWant.length == 0 || this.cleanText(param1.sModuleName).toLowerCase() != this.placeWant) { return; }
+            this.jumpHint = this.placeName + " was placed from the saved list.";
+         }
+         else
+         {
+            this.jumpHint = "Couldn't place " + this.placeName + ".";
+         }
+         this.hsb.note("CATEGORIES place by id " + (param1 != null ? "placed" : "no notice"));
+         this.jumpHintAt = this.tabName;
+         this.placeName = "";
+         this.placeWant = "";
+         this.invalidate();
       }
 
       // Purpose: move the game to another category with one offset.
@@ -984,6 +1032,8 @@ package
          // ModuleInfo is the game's notice that the highlighted part changed.
          // The selection is read here, once per notice, instead of every frame.
          this.syncList();
+         // A part placed by form id is confirmed by this notice naming it.
+         this.settlePlace(param1);
          if(param1 == null) { return; }
          // The card still supplies value, mass and stats. It does not choose a maker:
          // the once-per-open scan already named every part, and a click must not regroup the list.
@@ -2290,10 +2340,9 @@ package
          if(formId.length > 0)
          {
             // The game's list for the selected module does not offer this tab. The part
-            // is placed by its form id, as the game's own palette click does.
-            this.placeByForm(formId);
-            this.jumpHint = (name.length > 0 ? name : "The part") + " was placed from the saved list.";
-            this.invalidate();
+            // is placed by its form id, as the game's own palette click does. Success is
+            // reported only when the game's notice names the part (settlePlace).
+            this.placeSaved(formId,name);
             return;
          }
          if(browse)
@@ -3435,6 +3484,7 @@ package
             }
             i++;
          }
+         var landed:String = this.cleanText(this.landName);
          this.landName = "";
          if(hit.length > 0)
          {
@@ -3444,7 +3494,7 @@ package
             if(place) { this.placePart(hit); }
          }
          // The tab opened but the game left this part out for the selected module.
-         else if(place) { this.placeByForm(formId); }
+         else if(place) { this.placeSaved(formId,landed); }
       }
 
       internal function startFind():void
@@ -3491,6 +3541,8 @@ package
 
       override internal function onKey(param1:String):Boolean
       {
+         // A key before the game named a part placed by id: it was not placed.
+         this.settlePlace(null);
          if(this.naming.length > 0)
          {
             if(param1 == "cancel")
@@ -3641,6 +3693,8 @@ package
 
       override internal function onAct(param1:String, param2:*):void
       {
+         // A click before the game named a part placed by id: it was not placed.
+         this.settlePlace(null);
          if(this.discover != null && param1 != "collapse" && param1 != "grid") { return; }
          switch(param1)
          {
