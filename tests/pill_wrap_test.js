@@ -77,6 +77,7 @@ function host() {
 	const h = {
 		HZ_ACCENT: 0x3FD0E0, HZ_RED: 0xFF5B5B, HZ_T19_NMLINES: Number((/HZ_T19_NMLINES:int = (\d+);/.exec(as) || [])[1]),
 		HZ_T19_NAME_MIN: Number((/HZ_T19_NAME_MIN:int = (\d+);/.exec(as) || [])[1]),
+		HZ_TG_CTX_S: Number((/HZ_TG_CTX_S:Number = (\d+);/.exec(as) || [])[1]),   // 0.44.1: the fixed icon slot
 		hzTextScale: 1, hzFontFace: 1, hzHeaderStyle: 0, hzFontLive: "Exo2", hzL10nUsed: "en", hzLanguage: "auto", twN: 0, panels: [], fmts: 0,
 		hzFontName() { return this.hzFontLive + ":" + this.hzFontFace; },
 		hzT19PillCap() { return 22; },
@@ -85,7 +86,8 @@ function host() {
 		hzTW(tf) { this.twN++; return tf.text.length * CW; },
 		hzT19Buttons(g, a, aw, x, y) { return 120; },
 		hzPanel(g, W, H, r) { this.panels.push({ W, H, r }); },
-		hzT19Tile() {}, hzT19U() { return 1; }, hzSnapU(v) { return Math.round(v); },
+		// 0.44.1: hzTgCtxSlot places the cached context icon (its own checks are in fix_0441_test)
+		hzT19Tile() {}, hzTgCtxSlot() {}, hzT19U() { return 1; }, hzSnapU(v) { return Math.round(v); },
 		hzCapTop(tf, cy) { return cy - 7; },
 		hzTxtTopU(tf, top) { tf.y = top; },
 		hzFontText(s) { return s; },

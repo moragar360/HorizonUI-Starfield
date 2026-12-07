@@ -1408,7 +1408,12 @@ package
       }
       private function hzcFont(role:String) : String
       {
-         var f:int = int(this.hzcCfg.SubFont) >= 0 ? int(this.hzcCfg.SubFont) : int(this.hzcCfg.FontFace);
+         return this.hzcFontOf(int(this.hzcCfg.SubFont) >= 0 ? int(this.hzcCfg.SubFont) : int(this.hzcCfg.FontFace), role);
+      }
+      // Purpose: the face for one Font setting value (0 game, 1 Horizon family, 2 alt, 3 game semibold) and role.
+      // hzcFont passes the subtitle font; the mission toast hold row passes the HUD font ([Style] FontFace).
+      private function hzcFontOf(f:int, role:String) : String
+      {
          if(f == 3) { return this.hzcFontProbe(HZC_SEMI) ? HZC_SEMI : this.hzcGameFont; }   // one weight for every role
          // marker still loading or absent: game font, so a missing $Horizon_ face is not looked up
          if(this.hzcProbe.font !== 1) { return this.hzcGameFont; }
@@ -1450,7 +1455,10 @@ package
       {
          // CJK uses the game Chinese face when fonts_zhcn is loaded (game
          // language Chinese). Never embed a CJK font. Probe is cached.
-         var face:String = this.hzcFits(t,s) ? this.hzcFont(role)
+         // "hnm" / "hrg": the same roles in the HUD font ([Style] FontFace), not the subtitle font (the toast hold row)
+         var hud:Boolean = role == "hnm" || role == "hrg";
+         if(hud) { role = role.substr(1); }
+         var face:String = this.hzcFits(t,s) ? (hud ? this.hzcFontOf(int(this.hzcCfg.FontFace),role) : this.hzcFont(role))
             : (this.hzcFontProbe("DFZongYi-GB Otf W5 Regular") ? "DFZongYi-GB Otf W5 Regular" : this.hzcGameFont);
          var f:TextFormat = new TextFormat(face,Math.round(size),col);
          f.letterSpacing = spacing;
@@ -1792,6 +1800,16 @@ package
          try { var c:DisplayObject = d; while(c != null && c != top) { if(c.visible === false) { return false; } c = c.parent; } return d != null; } catch(e:Error) { }
          return false;
       }
+      // Purpose: true when the last input device is keyboard and mouse.
+      // Inputs: IMenu.uiController (0 = PLATFORM_PC_KB_MOUSE), which the game updates through OnControlMapChanged.
+      // Outputs: true for keyboard and mouse, and before the game has sent a controller value. Author: Moragar.
+      private function hzcKbm() : Boolean
+      {
+         try { return !this.IsControllerValueValid() || this.uiController == 0; } catch(eKbm:Error) { }
+         return true;
+      }
+      // Purpose: the hold row's font size: the agreed 13 px, not scaled with the toast. Author: Moragar.
+      private function hzcHoldFs() : Number { return 13; }
       // Purpose: the key the game's hold button is actually showing.
       // On PC, Starfield 1.16.244 maps this hold to QuickMission. The compiled default is keyboard L
       // (0x4C) and the gamepad Menu/Start button (0x10010). ControlMap_Custom does not remap it.
@@ -1840,7 +1858,11 @@ package
             try { if(csField == null) { csField = btn.ConsoleButton_mc.ConsoleButton_tf as DisplayObject; } } catch(eCf3:Error) { }
          }
          var csOn:Boolean = cs.length > 0 && csField != null && this.hzcShownIn(csField, btn);
-         if(pcOn) { return pc; }
+         // 0.44.1: the device is the game's own last-input signal (IMenu.uiController, set by OnControlMapChanged),
+         // not which button clip happens to be flagged visible. On keyboard and mouse the cap is the PC key the game
+         // resolved (or "" so the toast falls back to L), never a controller glyph.
+         if(this.hzcKbm()) { return pc; }
+         if(pcOn && !csOn) { return pc; }
          if(!csOn) { return ""; }
          var mapped:String = this.hzcPadKey(cs);
          if(mapped == "A") { return "MENU"; }
@@ -2027,64 +2049,60 @@ package
       // No key means the words only. The face is the player's Font setting through hzcSet
       // (Game font, Exo 2, Saira, Horizon Stellar, or Titillium Web, then the per-language
       // fallback, and the game font for Japanese and Chinese). The pill is sized from the
-      // measured text in that face. At least 13 px.
+      // measured text in that face. 13 px (hzcHoldFs), in the HUD font (roles hnm / hrg).
       // Inputs: the toast sprite and its card graphics, the text column, the row top, the column width,
       // the toast scale, the game's key text, and the action label.
       // Outputs: the fields and the pill on that sprite. Dependencies: hzcField, hzcSet, hzcKeyBox, hzcFit, hzcLt.
       // Author: Moragar. Last modified: 2026-12-06.
       private function hzcHoldRow(s:Sprite, g:*, x:Number, y:Number, maxW:Number, z:Number, key:String, label:String) : void
       {
-         var hs:Number = Math.max(13,Math.round(13 * z));
+         var hs:Number = this.hzcHoldFs();
          var pillH:Number = hs + Math.max(6,Math.round(hs * 0.5)) * 2;
          var word:uint = 0xC9D7DE;
          var hold:TextField = this.hzcField(false);
-         this.hzcSet(hold,this.hzcLt("HOLD"),"rg",hs,word,0,"left");
+         this.hzcSet(hold,this.hzcLt("HOLD"),"hrg",hs,word,0,"left");
          var kt:TextField = null;
          var box:Object = null;
          if(key != null && key.length > 0)
          {
             kt = this.hzcField(false);
-            this.hzcSet(kt,key,"nm",hs,0xF4F8FA,0.4,"left");
+            this.hzcSet(kt,key,"hnm",hs,0xF4F8FA,0.4,"left");
             box = this.hzcKeyBox(kt,hs);
             pillH = Number(box.h);
          }
          hold.x = x;
-         hold.y = Math.round(y + (pillH - hold.textHeight) / 2);
+         hold.y = Math.round(y + (pillH - hold.textHeight) / 2 - 2);
          s.addChild(hold);
          var hx:Number = x + hold.textWidth + Math.round(6 * z);
          if(kt != null && box != null)
          {
             var kw:Number = Number(box.w);
-            var tw:Number = Number(box.tw);
+            var th:Number = Number(box.th);
             var r:Number = Math.min(pillH,12) / 2;
             g.lineStyle(1,word,0.9,true);
             g.beginFill(word,0.12);
             g.drawRoundRect(hx,y,kw,pillH,r * 2,r * 2);
             g.endFill();
             g.lineStyle();
+            // 0.44.1: the field spans the pill and centers its own text once. The old code centered inside the field
+            // and then offset the field by half the slack again, which pushed the key into the pill's right edge.
             kt.autoSize = flash.text.TextFieldAutoSize.NONE;
             kt.embedFonts = true;
-            kt.width = Math.max(tw + 4,kw - 8);
-            kt.height = pillH - 4;
-            this.hzcSet(kt,key,"nm",hs,0xF4F8FA,0,"center");
-            try
-            {
-               var face:String = kt.getTextFormat().font;
-               if(face == null || face.length == 0) { this.hzcSet(kt,key,"nm",hs,0xF4F8FA,0,"center"); }
-            }
-            catch(eFace:Error) { }
-            kt.x = Math.round(hx + (kw - kt.textWidth) / 2 - 2);
-            kt.y = Math.round(y + (pillH - kt.textHeight) / 2);
+            kt.width = kw;
+            kt.height = th + 4;
+            this.hzcSet(kt,key,"hnm",hs,0xF4F8FA,0.4,"center");
+            kt.x = Math.round(hx);
+            kt.y = Math.round(y + (pillH - th) / 2 - 2);
             s.addChild(kt);
             hx += kw + Math.round(6 * z);
          }
          var lab:TextField = this.hzcField(false);
-         this.hzcSet(lab,label,"rg",hs,word,0,"left");
+         this.hzcSet(lab,label,"hrg",hs,word,0,"left");
          var room:Number = maxW - (hx - x);
          if(room < 40) { room = 40; }
          this.hzcFit(lab,room);
          lab.x = hx;
-         lab.y = Math.round(y + (pillH - lab.textHeight) / 2);
+         lab.y = Math.round(y + (pillH - lab.textHeight) / 2 - 2);
          s.addChild(lab);
       }
       private function hzcToastDraw(e:Object) : void
@@ -2103,13 +2121,13 @@ package
          var H:Number = Math.round((hasLine ? 88 : 66) * z + (hasSub ? 22 * z : 0));
          if(hasHint)
          {
-            var hsH:Number = Math.max(13,Math.round(13 * z));
+            var hsH:Number = this.hzcHoldFs();
             var hintH:Number = hsH + Math.max(6,Math.round(hsH * 0.5)) * 2;
             var hintKey:String = String(e.hintKey);
             if(hintKey.length > 0)
             {
                var probe:TextField = this.hzcField(false);
-               this.hzcSet(probe,hintKey,"nm",hsH,0xF4F8FA,0.4,"left");
+               this.hzcSet(probe,hintKey,"hnm",hsH,0xF4F8FA,0.4,"left");
                hintH = Number(this.hzcKeyBox(probe,hsH).h);
             }
             H += Math.round(hintH + 12 * z);
@@ -2248,7 +2266,8 @@ package
                      var holdKey:String = partsF != null ? String(partsF.key) : "";
                      // QuickMission's compiled keyboard default is L. Use it only when the look ends empty,
                      // so a PC field that arrives a few frames late still replaces this fallback.
-                     if(holdLine.length > 0 && holdKey.length == 0 && int(e.holdN) >= 8) { holdKey = "L"; }
+                     // A controller falls back to its compiled default, the Menu / Start button.
+                     if(holdLine.length > 0 && holdKey.length == 0 && int(e.holdN) >= 8) { holdKey = this.hzcKbm() ? "L" : "MENU"; }
                      // Paint once, when the key is ready or the short wait is over. Frames in between do not draw.
                      if(holdLine.length > 0 && (holdKey.length > 0 || int(e.holdN) >= 8))
                      {

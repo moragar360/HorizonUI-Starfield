@@ -177,23 +177,42 @@ function at(W, p) { let c = W.top; for (const i of p) c = c.kids[i]; return c; }
 	expect(h.hzT19BtnSync(W.aw) === false && h.hzT19Bc[0] === keep, "no swap: no rebuild edge");
 }
 
-// ---- 2. hide: same writes as the old walk ----
-const KEEP = /^(RolloverActivation_mc|RolloverActivationHolder_mc|ButtonBars_mc|TopButtonBar_mc|BottomButtonBar_mc|Button[12]_mc)$/;   // the widget skeleton stays (swaps of the buttons are their own case)
-if (!baseAs) gitBase.report(baseRes, BASE, "old-vs-new hide walk checks", expect);
-else {
-	let walksOld = 0, walksNew = 0, frames = 0, worst = "";
+// ---- 2. hide (0.44.1): mask only, no alpha / visible write on the game's prompt ----
+// The 0.43.x walk alpha-zeroed prompt pieces and forced the hold path to alpha 1 every frame. In Scaleform that takes a
+// timeline clip off its timeline, so a live Show Target off left a frozen, dim plate (the 0.44.1 playtest). The hide is
+// now DisplayObject.mask on the holder (and on the ring / leader Shapes when Object Ring hides them). This section runs
+// the production functions on random frames next to an untouched twin that gets the same game-side mutations.
+const KEEP = /^(RolloverActivation_mc|RolloverActivationHolder_mc|ButtonBars_mc|TopButtonBar_mc|BottomButtonBar_mc|Button[12]_mc|Reticle_mc)$/;
+const MASK_FN = ["hz38HideVanilla", "hzVanMaskOn", "hzVanMaskOff", "hzVanUnmaskAll", "hzVanUnder", "hzVanRing", "hzTgRestore", "hzTgRingShow"];
+let sprites = 0;
+function maskHost(W) {
+	const h = {
+		isCont: (d) => !!(d && d.kids), isText: (d) => !!(d && d.isText), int: (n) => (Number(n) | 0), uint: (n) => Number(n) >>> 0,
+		DisplayObject: (d) => d, DisplayObjectContainer: (d) => d, Number: Number, String: String, Math: Math, Boolean: Boolean, Array: Array,
+		Sprite: function() { sprites++; return { mouseEnabled: true, mouseChildren: true, parent: null, x: 0, y: 0, kids: [], graphics: { beginFill() {}, drawRect() {}, endFill() {} }, addChild(c) { c.parent = this; this.kids.push(c); return c; } }; },
+		__top: null, RolloverWidget_mc: W.rw, hzTgHidden: [], hzTgHidA: [], hzTgOrig: [], hzTgOrigD: [], hzObjRing: 0, hzTgAnchor: 0,
+		hzVanMasks: [], hzVanPool: [], hzVanLayer: null, hzT19HcValid: true, hzT19HcDue: false, paints: 0,
+		addChild(c) { c.parent = this.__root; return c; }, __root: { name: "hud" },
+		hzRingPaint() { this.paints++; }, hz38PromptShell: () => false, hz38NameRow: () => false,
+	};
+	for (const f of MASK_FN) bind(h, as, f);
+	return h;
+}
+function propsOf(W) { return allNodes(W.top, []).map((c) => c.key + ":" + c.visible + ":" + c.alpha).join("|"); }
+function maskOf(c) { return c.mask === undefined ? null : c.mask; }
+{
+	let worst = "", frames = 0, maxMasks = 0;
 	for (let seed = 1; seed <= 30 && !worst; seed++) {
-		const [A, B] = twin(seed * 7);
-		const O = host(baseAs, A, false), N = host(as, B, true);
+		const [A, B] = twin(seed * 7);   // A: the game alone; B: the game plus Horizon
+		const N = maskHost(B);
 		const r = rng(seed);
+		sprites = 0;
 		for (let f = 2; f < 300 && !worst; f++) {
-			O.hzFrameN = N.hzFrameN = f;
 			const q = r();
-			let edge = false;
 			const nodesA = allNodes(A.aw, []).concat(allNodes(A.hd, []));
 			const pick = () => pathOf(nodesA[Math.floor(r() * nodesA.length)]);
-			if (q < 0.3) { for (let k = 0; k < 3; k++) { const p = pick(); at(A, p).alpha = at(B, p).alpha = 1; } }   // vanilla timelines reset alpha
-			else if (q < 0.36) {   // a piece swapped in place (same name, same index, same count)
+			if (q < 0.3) { for (let k = 0; k < 3; k++) { const p = pick(); const v = r() < 0.5 ? 0 : 0.5 + r() / 2; at(A, p).alpha = at(B, p).alpha = v; } }   // the game's timelines animate alpha
+			else if (q < 0.36) {
 				const p = pick(); const ca = at(A, p);
 				if (ca.parent && !KEEP.test(ca.name)) {
 					const pa = ca.parent, pb = at(B, p).parent, i = pa.kids.indexOf(ca);
@@ -201,36 +220,35 @@ else {
 					const k0 = ++uid; const na = Clip(ca.name, false), nb = Clip(ca.name, false); na.key = nb.key = k0;
 					add(pa, na, i); add(pb, nb, i);
 				}
-			} else if (q < 0.40) {   // a child added
+			} else if (q < 0.40) {
 				const p = pick(); const ca = at(A, p), cb = at(B, p);
 				if (ca.kids) { const k0 = ++uid; const na = Clip("new" + k0), nb = Clip("new" + k0); na.key = nb.key = k0; add(ca, na); add(cb, nb); }
-			} else if (q < 0.43) {   // a child removed
+			} else if (q < 0.43) {
 				const p = pick(); const ca = at(A, p), cb = at(B, p);
 				if (ca.kids && ca.kids.length > 0 && ca !== A.bars) { const i = Math.floor(r() * ca.kids.length); if (!KEEP.test(ca.kids[i].name)) { removeAt(ca, i); removeAt(cb, i); } }
-			} else if (q < 0.46) {   // a button clip swapped
-				const which = r() < 0.5 ? "tb" : "bb", i = Math.floor(r() * 2), s0 = Math.floor(r() * 1e6);
-				const oa = removeAt(A[which], i), ob = removeAt(B[which], i);
-				const save = uid; const na = Button(oa.name, rng(s0)); const ka = allNodes(na, []).map((c) => c.key); uid = save; const nb = Button(ob.name, rng(s0)); uid = Math.max(uid, ka[ka.length - 1]);
-				add(A[which], na, i); add(B[which], nb, i);
-			} else if (q < 0.48) { O.hzTgRestore(); N.hzTgRestore(); }
-			else if (q < 0.50) { O.hzObjRing = N.hzObjRing = Math.floor(r() * 3); }
-			else if (q < 0.53) { edge = true; }
-			if (edge) N.hzT19EdgeN = 3;   // hzOnTgAct with new prompt data
-			const rb = N.hzT19BtnSync(B.aw);
-			N.hzT19Edge(B.aw, true, 0, rb);
-			let eo = null, en = null;
-			try { O.hz38HideVanilla(A.rw, A.aw, "item"); } catch (e) { eo = e; }
-			try { N.hz38HideVanilla(B.rw, B.aw, "item"); } catch (e) { en = e; }
+			} else if (q < 0.46) { const v = r() < 0.5; A.rw.Reticle_mc.visible = B.rw.Reticle_mc.visible = v; }   // the game's show setter
+			else if (q < 0.48) { N.hzTgRestore(); }
+			else if (q < 0.52) { N.hzObjRing = Math.floor(r() * 3); N.hzTgAnchor = Math.floor(r() * 3); }
+			let en = null;
+			try { N.hz38HideVanilla(B.rw, B.aw, r() < 0.5 ? "item" : "list"); } catch (e) { en = e; }
 			frames++;
-			if (eo || en) { worst = "seed " + seed + " frame " + f + " threw: " + (eo || en); break; }
-			const sa = stateOf(A, O), sb = stateOf(B, N);
-			if (sa !== sb) worst = "seed " + seed + " frame " + f + " q=" + q.toFixed(3);
+			if (en) { worst = "seed " + seed + " frame " + f + " threw: " + en; break; }
+			if (propsOf(A) !== propsOf(B)) { worst = "seed " + seed + " frame " + f + ": an alpha or visible differs from the game alone"; break; }
+			const mode = N.hzTgRingShow("item");
+			if (!(maskOf(B.hd) && maskOf(B.hd).parent)) { worst = "seed " + seed + " frame " + f + ": the holder is not masked"; break; }
+			maxMasks = Math.max(maxMasks, N.hzVanMasks.length);
 		}
-		walksOld += O.walks; walksNew += N.walks;
+		if (!worst) {
+			N.hzTgRestore();
+			const left = allNodes(B.top, []).filter((c) => maskOf(c) !== null);
+			if (left.length || N.hzVanMasks.length) worst = "seed " + seed + ": " + left.length + " masks left after the off edge";
+			if (propsOf(A) !== propsOf(B)) worst = "seed " + seed + ": state differs from the game alone after the off edge";
+		}
+		if (!worst && sprites > 8) worst = "seed " + seed + ": " + sprites + " mask Sprites created (expected a small reused pool)";
 	}
-	expect(!worst, "hide: 30 seeds x 300 frames (alpha resets, in-place swaps, adds, removes, button swaps, restores, ObjectRing, edges): same alpha / visible and hzTgHidden as the old walk every frame" + (worst ? " -- " + worst : ""));
-	expect(walksNew * 2 < walksOld, "hide: the prompt walk ran " + walksNew + " times vs " + walksOld + " over " + frames + " frames");
-	const ringHost = host(as, buildWidget(3), true);
+	expect(!worst, "hide: 30 seeds x 300 frames (timeline alpha, in-place swaps, adds, removes, Reticle_mc show / hide, restores, ObjectRing, anchors): Horizon never writes alpha or visible on the game's clips, the holder stays masked, and the off edge leaves no mask (" + frames + " frames)" + (worst ? " -- " + worst : ""));
+	expect(maxMasks <= 6, "hide: at most the holder and the ring parts carry a mask (" + maxMasks + ")");
+	const ringHost = maskHost(buildWidget(3));
 	ringHost.hzObjRing = 0; ringHost.hzTgAnchor = 0;
 	const off = ringHost.hzTgRingShow("item");
 	ringHost.hzObjRing = 2; ringHost.hzTgAnchor = 0;
@@ -238,35 +256,36 @@ else {
 	ringHost.hzTgAnchor = 2;
 	const lineKept = ringHost.hzTgRingShow("list");
 	expect(off === 0 && lineHidden === 1 && lineKept === 2, "ring show: off hides both, a shown ring hides the line unless the anchor is Line End");
-	// steady hover: one walk per edge window, then none
-	const [A, B] = twin(901);
-	const N = host(as, B, true);
-	for (let f = 2; f < 200; f++) { N.hzFrameN = f; N.hzT19Edge(B.aw, true, 0, N.hzT19BtnSync(B.aw)); N.hz38HideVanilla(B.rw, B.aw, "item"); if (f % 3 === 0) for (const c of allNodes(B.aw, [])) c.alpha = 1; }
-	const pieces = allNodes(B.aw, []).filter((c) => N.hzT19HcD.slice(0, N.hzT19HcDN).indexOf(c) >= 0);
-	expect(N.walks === 3 && pieces.every((c) => c.alpha === 0), "steady hover with the timeline resetting alpha every 3rd frame: 3 walks (the edge window), every recorded piece back at alpha 0 (walks=" + N.walks + ")");
-	// throw inside the walk: not cached
-	const N2 = host(as, B, true);
-	N2.hzFrameN = 500; N2.hzT19Edge(B.aw, true, 0, N2.hzT19BtnSync(B.aw));
-	const hp = N2.hzT19HoldMeterName; let thr = true;
-	N2.hzT19HoldMeterName = function(n) { if (thr) { thr = false; throw new Error("x"); } return hp(n); };
-	N2.hz38HideVanilla(B.rw, B.aw, "item");
-	expect(N2.hzT19HcValid === false, "a throw inside the walk leaves the record invalid (the next frame walks again)");
-	N2.hzT19HoldMeterName = hp;
-	// a throw in the holder part of the walk (the second holder read throws)
-	const N3 = host(as, B, true);
-	N3.hzFrameN = 600; N3.hzT19Edge(B.aw, true, 0, N3.hzT19BtnSync(B.aw));
-	let reads = 0;
-	const rwT = { get RolloverActivationHolder_mc() { if (++reads === 2) throw new Error("y"); return B.hd; }, Reticle_mc: null, numChildren: 0, getChildAt: () => null };
-	N3.hz38HideVanilla(rwT, B.aw, "item");
-	expect(reads === 2 && N3.hzT19HcValid === false, "a throw in the holder part of the walk leaves the record invalid too");
-	// hzTgHidden restored and refilled to the same length by other hides: the walk runs again
-	const N4 = host(as, B, true);
-	for (let f = 700; f < 704; f++) { N4.hzFrameN = f; N4.hzT19Edge(B.aw, true, 0, N4.hzT19BtnSync(B.aw)); N4.hz38HideVanilla(B.rw, B.aw, "item"); }
-	const len = N4.hzTgHidden.length, w0 = N4.walks;
-	N4.hzTgRestore();
-	for (let k = 0; k < len; k++) N4.hzTgHidden.push({ d: Clip("other" + k), v: true, a: 1 });
-	N4.hzFrameN = 704; N4.hzT19Edge(B.aw, true, 0, N4.hzT19BtnSync(B.aw)); N4.hz38HideVanilla(B.rw, B.aw, "item");
-	expect(N4.walks === w0 + 1, "hzTgHidden restored (a new array) then refilled to the same length elsewhere: the walk runs again (its entries are gone)");
+	// ring modes by mask
+	const W = buildWidget(5);
+	const R = maskHost(W);
+	const lead = W.rw.kids.filter((c) => !c.kids && !c.isText);
+	R.hzObjRing = 0; R.hz38HideVanilla(W.rw, W.aw, "item");
+	expect(maskOf(W.rw.Reticle_mc) && lead.every((c) => maskOf(c)), "Object Ring off: the circle and both leader Shapes are masked");
+	R.hzObjRing = 2; R.hzTgAnchor = 0; R.hz38HideVanilla(W.rw, W.aw, "item");
+	expect(!maskOf(W.rw.Reticle_mc) && lead.every((c) => maskOf(c)), "ring shown, not Line End: the circle is unmasked and the leader stays masked");
+	R.hzTgAnchor = 2; R.hz38HideVanilla(W.rw, W.aw, "list");
+	expect(!maskOf(W.rw.Reticle_mc) && lead.every((c) => !maskOf(c)) && R.paints >= 2, "Line End keeps both; the tint paint runs only when the ring shows");
+	// steady hover: no allocation and no write after the first frame
+	const W2 = buildWidget(9);
+	const S = maskHost(W2);
+	sprites = 0;
+	S.hz38HideVanilla(W2.rw, W2.aw, "item");
+	const made = sprites;
+	let writes = 0;
+	const hdMask = W2.hd.mask;
+	Object.defineProperty(W2.hd, "mask", { configurable: true, get() { return this._m; }, set(v) { writes++; this._m = v; } });
+	W2.hd._m = hdMask;
+	for (let f = 0; f < 200; f++) S.hz38HideVanilla(W2.rw, W2.aw, "item");
+	expect(sprites === made && writes === 0, "steady hover: 200 frames create no Sprite and do not write the holder's mask again (" + made + " made on the first frame)");
+	// an aw outside the holder is masked too
+	const W3 = buildWidget(11);
+	const aw3 = removeAt(W3.hd, W3.hd.kids.indexOf(W3.aw)); add(W3.rw, aw3);
+	const T = maskHost(W3);
+	T.hz38HideVanilla(W3.rw, aw3, "item");
+	expect(!!maskOf(aw3) && !!maskOf(W3.hd), "an activation widget that is not inside the holder gets its own mask");
+	T.hzTgRestore();
+	expect(!maskOf(aw3) && !maskOf(W3.hd), "and both are given back on the off edge");
 }
 
 // ---- 3. labels ----
@@ -389,9 +408,9 @@ if (baseAs) {
 	const fns = NEW_FN.concat(["hzT19BtnClip", "hzVis"]);
 	const all = fns.map((f) => codeOnly(fnText(as, f).body)).join("\n");
 	expect(!/addEventListener|setInterval|setTimeout|new Timer|% \d|hzFindByName|getChildByName/.test(all), "the new functions add no timer, listener, frame-modulo term or search");
-	const hv = codeOnly(fnText(as, "hz38HideVanilla").body);
-	expect(hv.indexOf("this.hzT19KeepHold(aw);") >= 0 && hv.indexOf("hzT19HideA(aw") < 0 && /\.alpha = 0/.test(codeOnly(fnText(as, "hzT19HcApply").body)) && !/visible = false/.test(codeOnly(fnText(as, "hzT19HcApply").body)),
-		"alpha hide only (no visible write, no removal); the hold button stays live; the widget itself is not hidden");
+	const hv = codeOnly(["hz38HideVanilla", "hzVanMaskOn", "hzVanRing"].map((n) => fnText(as, n).body).join("\n"));
+	expect(hv.indexOf("KeepHold") < 0 && !/\.alpha\s*=[^=]/.test(hv) && !/\.visible\s*=[^=]/.test(hv) && /d\.mask = m;/.test(hv),
+		"0.44.1: mask hide only (no alpha or visible write on the game's prompt, no KeepHold); the hold path has no alpha 0 ancestor");
 	const tick = codeOnly(fnText(as, "hzT19Tick").body);
 	expect(tick.indexOf("rw0[rn++] = this.hzT19Key(aw,kk); rw0[rn++] = this.hzT19VanLbl(aw,kk,false); rw0[rn++] = this.hzT19VanLbl(aw,kk,true);") >= 0 && (tick.match(/this\.hzT19BtnSync\(/g) || []).length === 1, "the tick reads the buttons once (hzT19BtnSync) and keeps the label reads in the same order");
 	if (baseAs) {
@@ -418,7 +437,9 @@ if (baseAs) {
 			];
 			return pairs.reduce((t, r) => t.split(r[0]).join(r[1]), b);
 		};
-		expect(undo043(wrapReset(undoStealList(fnText(as, "hzT19Content").body))) === fnText(baseAs, "hzT19Content").body && fnText(as, "hzT19ResetPay").body === fnText(baseAs, "hzT19ResetPay").body, "the loot card red bar code (hzT19Content, hzT19ResetPay) is unchanged from " + BASE);
+		// 0.44.1: the context icon layer is turned off at the start of a content rebuild (one line, no red bar code)
+		const undoCtx = (b) => b.replace("\n         if(this.hzTgCtxOn) { this.hzTgCtxSlot(false,0,0); }   // the pill turns it back on below", "");
+		expect(undo043(wrapReset(undoStealList(undoCtx(fnText(as, "hzT19Content").body)))) === fnText(baseAs, "hzT19Content").body && fnText(as, "hzT19ResetPay").body === fnText(baseAs, "hzT19ResetPay").body, "the loot card red bar code (hzT19Content, hzT19ResetPay) is unchanged from " + BASE);
 		// 0.43.6 round 3 E / E2 rewrote both for allocation (reused draw list, field compare); that behavior is tested in
 		// tests/round3_e_test.js, round3_e2_test.js and target_foebar_test.js. Review SF-3: each body must still be
 		// exactly the pre-0.43.6 body or exactly the reviewed round 3 body (frozen at R3_BASE), nothing else.

@@ -7,7 +7,8 @@
 // that case (the shown state). Restore applies orig only (no second hidden-list write). When the feature
 // is off the tick never touches those clips.
 // Run: node tests/hover_vanilla_restore_test.js
-// Author: Moragar. Last modified: 2026-12-05.
+// 0.44.1: the hide is a mask now (see hz38HideVanilla); the full on -> live off vs fresh-off check is in fix_0441_test.js.
+// Author: Moragar. Last modified: 2026-12-06.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -65,7 +66,7 @@ function toJs(src, name) {
 	expect(/hzTgOrig/.test(offBlk) && /hzTgRestore/.test(offBlk),
 		"Container-off / !on restores orig snapshots so the stock prompt comes back");
 	const van = fnText(SRC, "hz38Vanilla").body;
-	expect(/hd\.alpha < 0\.05/.test(van) && /hd\.alpha = 1/.test(van), "while Horizon still owns the prompt, a captured 0 alpha is forced to 1");
+	expect(!/\.alpha\s*=[^=]|\.visible\s*=[^=]/.test(van.replace(/^\s*\/\/.*$/gm, "")), "0.44.1: the per-frame vanilla rule writes no alpha or visible on the game's prompt (a script alpha write takes a clip off its timeline)");
 	expect(!/hz38GiveBackVanilla/.test(van), "the per-frame vanilla rule does not double as the off-edge restore");
 }
 
@@ -118,9 +119,10 @@ function makeHost() {
 		hzT19BarOn: false, hzT19BarG: null,
 		hzT19HcValid: true, hzT19HcDue: false, hz38VanShown: false,
 		hzShowTarget: true,
+		hzVanMasks: [], hzVanPool: [], hzRingTintKey: -1, hzRingTintMark: null,
 		hzT19BtnClip: function(_aw, t) { return t === 0 ? used : (t === 1 ? unused : null); },
 	};
-	for (const n of ["hzTgSnap", "hzTgRestore", "hzT19HideA", "hzT19KeepHold", "hzT19ResetPay", "hzT19Off", "hzT19ShowClip", "hzT19GiveRing", "hz38GameOwns", "hz38SnapGame", "hz38NameRow", "hz38PromptShell", "hz38StockKids", "hz38StockLive", "hz38GiveBackVanilla"]) h[n] = toJs(SRC, n).bind(h);
+	for (const n of ["hzTgSnap", "hzTgRestore", "hzT19HideA", "hzT19KeepHold", "hzT19ResetPay", "hzT19Off", "hzT19GiveRing", "hzVanUnmaskAll", "hzRingUntint", "hz38GameOwns", "hz38SnapGame", "hz38NameRow", "hz38PromptShell", "hz38StockKids", "hz38StockLive", "hz38GiveBackVanilla"]) h[n] = toJs(SRC, n).bind(h);
 	return { h, holder, header, used, unused, glyph };
 }
 
@@ -273,13 +275,18 @@ function makeHost() {
 	h.hzT19HideA(stale);
 	live.alpha = 0;
 	live.visible = false;
+	const m1 = { name: "m1" }, m2 = { name: "m2" };
+	reticle.mask = m1; live.mask = m2;
+	h.hzVanMasks.push({ d: reticle, m: m1, p: null }, { d: live, m: m2, p: null });
 	h.hz38GiveBackVanilla();
-	expect(reticle.alpha === 1 && reticle.visible === true, "live toggle-off shows Reticle_mc (the vanilla circle)");
-	expect(live.alpha === 1 && live.visible === true, "live toggle-off shows the current leader-line Shape, not a stale orig clip");
+	expect(reticle.mask === null && live.mask === null && h.hzVanMasks.length === 0 && h.hzVanPool.length === 2, "0.44.1: live toggle-off takes Horizon's masks off Reticle_mc and the leader line, once");
+	expect(reticle.alpha === 1 && reticle.visible === true, "Reticle_mc keeps the state the game gave it (an old snapshot still restores)");
+	expect(live.alpha === 0 && live.visible === false, "0.44.1: live toggle-off does not force the game's hidden leader line shown (the ghost leader)");
 	expect(stale.alpha === 1, "orig restore still writes the snapshotted stale Shape");
 	const give = fnText(SRC, "hzT19GiveRing").body;
 	expect(!/ENTER_FRAME|getTimer|addEventListener/.test(give), "GiveRing adds no per-frame work");
 	expect(!/RolloverActivation/.test(give), "GiveRing does not touch the activation widget");
+	expect(!/\.visible\s*=|\.alpha\s*=/.test(give + fnText(SRC, "hzRingUntint").body), "0.44.1: GiveRing writes no visible or alpha (it only removes masks and undoes a ring tint Horizon made)");
 }
 
 {

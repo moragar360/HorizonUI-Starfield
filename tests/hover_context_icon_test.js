@@ -57,6 +57,7 @@ const H = {
 	HZ_TG_CTX_PERSON: constString("HZ_TG_CTX_PERSON"),
 	HZ_TG_CTX_SHIP: constString("HZ_TG_CTX_SHIP"),
 	HZ_TG_CTX_BOX: constString("HZ_TG_CTX_BOX"),
+	HZ_TG_CTX_VEHICLE: constString("HZ_TG_CTX_VEHICLE"),
 	HZ_HCT_COMMAND: 8,
 	hzTgCtxScanR: null,
 	hzObjRing: 0,
@@ -76,7 +77,7 @@ function bind(name) {
 	const f = fnText(as, name);
 	H[name] = Function.apply(null, argNames(f.sig).concat(["with(this){\n" + toJs(f.body) + "\n}"])).bind(H);
 }
-["hzTgCtxFoeNow", "hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgCtxScan", "hzTgCtxPick", "hzTgCtxOwnRing", "hzTgCtxWant", "hzTgCtxOnAct"].forEach(bind);
+["hzTgCtxFoeNow", "hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgCtxScan", "hzTgCtxPick", "hzTgCtxOnAct"].forEach(bind);
 H.hzTgCtxSet = function (kind, live) { this.setN++; this.hzTgCtxKind = kind; this.hzTgCtxLive = live; };
 
 function btn(text, extra) {
@@ -88,9 +89,12 @@ function act(mode, buttons, extra) {
 
 expect(H.hzTgCtxPick(act(0, [btn("Talk")]), false) === "person", "TALK is a person");
 expect(H.hzTgCtxPick(act(0, [btn("$TRADE")]), false) === "person", "$TRADE is a person");
-expect(H.hzTgCtxPick(act(0, [btn("Reden")]), false) === "" && H.hzTgCtxLiveOf(act(0, [btn("Reden")])), "an unrecognized verb stays the plain ring");
-expect(H.hzTgCtxPick(act(0, [btn("Sit")]), false) === "", "SIT is not a context type");
-expect(H.hzTgCtxPick(act(0, [btn("Sit")]), true) === "", "a chair in front of an enemy stays the plain ring");
+expect(H.hzTgCtxPick(act(0, [btn("Reden")]), false) === "terminal" && H.hzTgCtxLiveOf(act(0, [btn("Reden")])), "0.44.1: an unrecognized verb is the terminal / activator icon (never the disc)");
+expect(H.hzTgCtxPick(act(0, [btn("Sit")]), false) === "terminal", "0.44.1: SIT (furniture) is the terminal / activator icon");
+expect(H.hzTgCtxPick(act(0, [btn("Sit")]), true) === "terminal", "a chair in front of an enemy is still the activator icon");
+expect(H.hzTgCtxPick(act(0, [btn("Activate")]), false) === "terminal" && H.hzTgCtxPick(act(0, [btn("Use")]), false) === "terminal", "0.44.1: a terminal / kiosk activator is the terminal icon");
+expect(H.hzTgCtxPick(act(0, [btn("Enter")]), false) === "vehicle" && H.hzTgCtxPick(act(0, [btn("Drive")]), false) === "vehicle", "0.44.1: the Rev-8 ENTER / DRIVE prompt is the vehicle icon");
+expect(H.hzTgCtxPick(act(0, [btn("Board"), btn("Enter")]), false) === "ship", "a ship verb wins over a vehicle verb");
 expect(H.hzTgCtxPick(act(0, []), true) === "person", "a foe prompt with no other verb is a person");
 expect(H.hzTgCtxPick(act(1, [btn("Take")]), false) === "item", "single item mode is an item");
 expect(H.hzTgCtxPick(act(2, [btn("Take")]), false) === "item", "item card mode is an item");
@@ -109,9 +113,10 @@ expect(H.hzTgCtxPick(act(0, [btn("Board")]), false) === "ship", "BOARD is a ship
 expect(H.hzTgCtxPick(act(0, [btn("$HAIL")]), false) === "ship", "$HAIL is a ship");
 expect(!H.hzTgCtxLiveOf(act(3, [btn("$HARVEST")])) && H.hzTgCtxPick(act(3, [btn("$HARVEST")]), false) === "", "scanner item mode is not the hover card");
 expect(!H.hzTgCtxLiveOf(act(5, [btn("Open")])) && H.hzTgCtxPick(act(5, [btn("Open")]), false) === "", "scanner inventory mode is not the hover card");
-expect(H.hzTgCtxPick(act(0, [btn("Harvest")]), false) === "", "a harvest verb does not grow a flora icon");
-expect(H.hzTgCtxPick(act(0, [btn("Bioscan")]), false) === "", "a bioscan verb does not grow a fauna icon");
-expect(H.hzTgCtxPick(act(0, [btn("Talk", { bVisible: false }), btn("Sit")]), false) === "", "a hidden TALK button is not a person");
+expect(H.hzTgCtxPick(act(0, [btn("Harvest")]), false) === "terminal", "a harvest verb does not grow a flora icon");
+expect(H.hzTgCtxPick(act(0, [btn("Bioscan")]), false) === "terminal", "a bioscan verb does not grow a fauna icon");
+expect(H.hzTgCtxPick(act(0, [btn("Talk", { bVisible: false }), btn("Sit")]), false) === "terminal", "a hidden TALK button is not a person");
+expect(H.hzTgCtxPick({ bShowRolloverActivation: false, uMode: 0, aButtons: [btn("Sit")] }, false) === "", "no live prompt is the only empty result");
 expect(!H.hzTgCtxLiveOf({ bShowRolloverActivation: false, uMode: 0, aButtons: [btn("Talk")] }), "a hidden prompt has no ring");
 expect(!H.hzTgCtxLockText("Open") && H.hzTgCtxLockText("Unlock\nNovice") && H.hzTgCtxLockText("Unlock\n") === false, "only a line break with text after it is a lock level");
 
@@ -122,22 +127,7 @@ expect(H.hzTgCtxFoeNow() === 0, "giving an order is not the foe person bit");
 H.hzCrossType = 0;
 expect(H.hzTgCtxFoeNow() === 1, "a crosshair enemy with health is the foe bit");
 
-H.hzObjRing = 0;
-expect(H.hzTgCtxOwnRing("") && H.hzTgCtxOwnRing("person") && H.hzTgCtxOwnRing("container"), "Object Ring off draws Horizon's ring for every type");
-H.hzObjRing = 2;
-expect(!H.hzTgCtxOwnRing("person") && !H.hzTgCtxOwnRing(""), "Object Ring vanilla keeps the game's ring");
-H.hzObjRing = 1;
-expect(!H.hzTgCtxOwnRing("container") && !H.hzTgCtxOwnRing("containerLock") && H.hzTgCtxOwnRing("door") && H.hzTgCtxOwnRing(""), "Containers only keeps the game's ring on a container");
-H.hzObjRing = 0;
-expect(H.hzTgCtxWant(true, true, false, false, "") === true, "an unknown type shows Horizon's plain ring when the game ring is hidden");
-H.hzObjRing = 2;
-expect(H.hzTgCtxWant(true, true, false, false, "") === false, "an unknown type adds nothing on top of the game's ring");
-expect(H.hzTgCtxWant(true, true, false, false, "ship") === true, "a known type still shows its icon on the game's ring");
-H.hzObjRing = 0;
-expect(H.hzTgCtxWant(false, true, false, false, "person") === false, "no live target hides the icon");
-expect(H.hzTgCtxWant(true, false, false, false, "person") === false, "target card off hides the icon");
-expect(H.hzTgCtxWant(true, true, true, false, "person") === false, "hide-all hides the icon");
-expect(H.hzTgCtxWant(true, true, false, true, "person") === false, "arrange hides the icon");
+expect(!/hzTgCtxOwnRing|hzTgCtxWant|hzTgCtxRing|hzTgCtxPlace/.test(as), "0.44.1: the chest-ring host and its own ring are gone (no ring drawn on the game's RolloverWidget)");
 
 const person = act(0, [btn("Talk")]);
 H.hzTgAct = person;
@@ -167,10 +157,11 @@ const blockStart = as.indexOf("// ---- Hover-ring context icon");
 const blockEnd = as.indexOf("private var hzTgAimR", blockStart);
 const block = as.slice(blockStart, blockEnd);
 expect(!/addEventListener|Subscribe\(/.test(block), "the icon adds no listener");
-expect(/ctxPerson/.test(fnText(as, "hzTgCtxArt").body) && /ctxContainerLock/.test(fnText(as, "hzTgCtxArt").body) && /ctxDoorLock/.test(fnText(as, "hzTgCtxArt").body) && /ctxShip/.test(fnText(as, "hzTgCtxArt").body), "each type has its own drawing, including the locked door");
+{ const cf = fnText(as, "hzT19CtxFill").body; const keys = (as.match(/HZ_TG_CTX_KEYS:Array = \[([^\]]*)\]/) || [, ""])[1].split(",").map((k) => k.replace(/"/g, "").trim());
+	expect(keys.length === 9 && keys.every((k) => cf.indexOf('kind == "' + k + '"') >= 0) && /hzT19CtxFill\(g,key,0,0,HZ_TG_CTX_S,col\)/.test(fnText(as, "hzTgCtxArt").body), "each type has its own drawing, including the locked door, the vehicle, and the terminal"); }
 expect(!/ctxFlora|ctxFauna|flora|fauna/.test(fnText(as, "hzTgCtxArt").body), "the ring art has no flora or fauna icon");
-expect(fnText(as, "hzBuildTarget").body.indexOf("hzTgCtxEnsure") >= 0, "the sprites are built with the target card");
-expect((fnText(as, "hzTgCtxEnsure").body.match(/this\.hzIcon\(/g) || []).length === 2 && /while\(i < HZ_TG_CTX_KINDS\.length\)/.test(fnText(as, "hzTgCtxEnsure").body), "the ring is one sprite and the type loop draws each icon once");
+expect(/this\.hzT19G\.addChild\(host\)/.test(fnText(as, "hzTgCtxEnsure").body) && !/RolloverWidget/.test(fnText(as, "hzTgCtxEnsure").body), "0.44.1: the icon layer is a child of Horizon's card sprite, not the game's RolloverWidget");
+expect((fnText(as, "hzTgCtxIcon").body.match(/this\.hzIcon\(/g) || []).length === 1 && /if\(sp != null\) \{ return sp; \}/.test(fnText(as, "hzTgCtxIcon").body), "0.44.1: each type sprite is drawn once and then reused");
 expect(scan.indexOf("hzTgCtx") < 0, "the scanner card block is unchanged");
 expect(/HarvestButtonData/.test(mono) && /PICK_TYPE_FLORA/.test(mono) && /PICK_TYPE_FAUNA/.test(mono) && /gotoAndStop\("Dead"\)/.test(mono), "harvest and the dead-fauna plate live on the scanner menu");
 expect(/MonocleMenu_Harvest/.test(mono), "harvest dispatches the scanner event");
@@ -211,10 +202,12 @@ H.pickN = 0;
 H.hzEqKind = "";
 function spr(vis) { return { visible: vis, x: 0, y: 0 }; }
 H.hzTgCtx = spr(true);
-H.hzTgCtxRing = spr(true);
+H.hzTgCtxOn = true;   // the compact pill is the card content
 H.hzTgCtxIc = { ship: spr(true) };
-H.RolloverWidget_mc = { x: 0, y: 0 };
-bind("hzTgCtxPlace");
+H.hzT19G = { addChild: function () { throw new Error("no new host"); } };
+H.hzIcon = function () { throw new Error("the cached sprite is reused, nothing is drawn"); };
+bind("hzTgCtxEnsure");
+bind("hzTgCtxIcon");
 bind("hzTgCtxApply");
 bind("hzSetLive");
 bind("hzSetApply");
@@ -227,19 +220,21 @@ H.hzSetClose = function () { this.closed = (this.closed || 0) + 1; };
 H.hzSetHexK = "";
 
 H.hzSetLive({ ShowTarget: false, CardOpacity: 1, AccentColor: 0, CardColor: 0, HudScale: 1, TextScale: 1, HeaderStyle: 0, TextShadow: false });
-expect(H.hzShowTarget === false && H.hzTgCtx.visible === false && H.applyN === 1 && H.giveN === 1 && H.pickN === 0 && H.hzTgCtxKind === "ship", "F11 live off hides the stored icon and does not walk the buttons");
+expect(H.hzShowTarget === false && H.hzTgCtx.visible === false && H.hzTgCtxIc.ship.visible === false && H.applyN === 1 && H.giveN === 1 && H.pickN === 0 && H.hzTgCtxKind === "ship", "F11 live off hides the icon layer and does not walk the buttons");
 H.hzSetLive({ ShowTarget: false, CardOpacity: 1, AccentColor: 0, CardColor: 0, HudScale: 1, TextScale: 1, HeaderStyle: 0, TextShadow: false });
 expect(H.applyN === 1 && H.hzTgCtx.visible === false, "a live edit that leaves Show Target off does not paint the icon again");
 H.hzSetLive({ ShowTarget: true, CardOpacity: 1, AccentColor: 0, CardColor: 0, HudScale: 1, TextScale: 1, HeaderStyle: 0, TextShadow: false });
-expect(H.hzShowTarget === true && H.hzTgCtx.visible === false && H.hzTgCtxIc.ship.visible === false && H.applyN === 2 && H.giveN === 1 && H.pickN === 0 && H.hzTgCtxKind === "ship", "F11 live on keeps the chest icon hidden; the pill draws the stored type");
+expect(H.hzShowTarget === true && H.hzTgCtx.visible === true && H.hzTgCtxIc.ship.visible === true && H.applyN === 2 && H.giveN === 1 && H.pickN === 0 && H.hzTgCtxKind === "ship", "F11 live on shows the stored type's cached sprite again (visibility only)");
 H.hzSetPend = { ShowTarget: false, CardOpacity: 1, AccentColor: 0, CardColor: 0, HudScale: 1, TextScale: 1, HeaderStyle: 0, TextShadow: false };
 H.hzSetApply();
 expect(H.hzShowTarget === false && H.hzTgCtx.visible === false && H.applyN === 3 && H.pickN === 0 && H.closed === 1, "OK off hides the icon through the same live apply");
 H.hzSetPend = { ShowTarget: true, CardOpacity: 1, AccentColor: 0, CardColor: 0, HudScale: 1, TextScale: 1, HeaderStyle: 0, TextShadow: false };
 H.hzSetApply();
-expect(H.hzShowTarget === true && H.hzTgCtx.visible === false && H.applyN === 4 && H.pickN === 0 && H.hzTgCtxKind === "ship" && H.closed === 2, "OK on keeps the chest icon hidden and does not walk the buttons");
-expect(/hzT19CtxFill\(g,ctxKind/.test(fnText(as, "hzT19PromptPill").body) && /beginFill\(col,1\)/.test(fnText(as, "hzT19CtxFill").body), "the compact prompt draws a filled icon the height of the name");
-expect(fnText(as, "hzOnTgRoll").body.indexOf("hzTgCtxPlace") < 0, "a rollover position event does not move a chest icon");
+expect(H.hzShowTarget === true && H.hzTgCtx.visible === true && H.applyN === 4 && H.pickN === 0 && H.hzTgCtxKind === "ship" && H.closed === 2, "OK on shows the cached sprite and does not walk the buttons");
+const pill = fnText(as, "hzT19PromptPill").body;
+expect(/this\.hzTgCtxSlot\(true,/.test(pill) && !/hzT19CtxFill|hzT19Tile/.test(pill) && /beginFill\(col,1\)/.test(fnText(as, "hzT19CtxFill").body), "0.44.1: the compact prompt shows the cached filled icon in its slot and draws no icon itself");
+expect(/HZ_TG_CTX_S:Number = 18;/.test(as) && /var iconS:Number = HZ_TG_CTX_S;/.test(pill), "0.44.1: the icon is 18 card units, the name's cap height");
+expect(fnText(as, "hzOnTgRoll").body.indexOf("hzTgCtx") < 0, "a rollover position event does not move the icon");
 
 console.log((failed ? "FAILED " : "PASSED ") + passed + " ok, " + failed + " FAIL");
 process.exit(failed ? 1 : 0);

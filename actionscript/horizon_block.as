@@ -14292,6 +14292,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       private function hzTgRestore() : void
       {
+         this.hzVanUnmaskAll();   // 0.44.1: the mask hide (hz38HideVanilla) is undone first; it wrote nothing else
          // orig is the complete set of Horizon writes (HideA alpha, Hide visible, KeepHold visible/alpha).
          // Apply it and drop the hide-walk list without a second write: replaying hzTgHidden after orig
          // could put Header / glyphs back to a captured 0 and hide the name and TALK row again.
@@ -14364,7 +14365,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var on:Boolean = this.hzShowTarget && aw != null && m >= 0 && rw.visible && this.hzFootOk(this.hzHudQuick) && !this.hzArrange && this.hzTgPressLive;
          if(!on)
          {
-            if(this.hzTgHidden.length > 0 || (this.hzTgOrig != null && this.hzTgOrig.length > 0)) { this.hzTgRestore(); }
+            if(this.hzTgHidden.length > 0 || (this.hzTgOrig != null && this.hzTgOrig.length > 0) || this.hzVanMasks.length > 0) { this.hzTgRestore(); }
             this.HorizonTarget_mc.visible = false;
             return;
          }
@@ -15970,6 +15971,16 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzQSubY0:Number = 60;
       private var hzQSubN:int = 0;
       private var hzCQTopO:Number = 26;
+      // 0.44.1: the off-planet tag. The 84 px distance column cut "OFF PLANET" (and longer translations), so when the
+      // active marker is off planet the tag moves to its own smaller line under the quest name (hzQ19L, same semibold
+      // accent family) and the objective and steps move down by that line. Text: the existing localized hud string
+      // (hzLt("OFF PLANET") = hud.hud_label.off_planet in all 10 languages); the vanilla HUD has no text for this, only
+      // the offPlanet marker icon frame (MapMarkerUtils).
+      private var hzQ19L:TextField;
+      private var hzQOffDy:Number = 0;            // the extra height of the off-planet line (0 = no line)
+      private var hzQOMv:Boolean = false;         // the one-line objective was moved down for the off-planet line
+      private var hzQOY0:* = undefined;           // its registry top before that move
+      private var hzQTopL:Number = 27;
 
       private function hzCQW() : Number
       {
@@ -16056,6 +16067,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzTxtTop(this.hzQ19T,tt);
          this.hzTxtTop(this.hzQ19D,tt + 1);
          var ot:Number = tt + tl * pT + 7;
+         this.hzQTopL = tt + tl * pT + 3;
+         if(this.hzQOffDy > 0) { this.hzTxtTop(this.hzQ19L,this.hzQTopL); ot += this.hzQOffDy; }
          this.hzQTopO = ot;
          var ol:int = 0;
          this.hzQ19O.visible = hasSub;
@@ -16065,12 +16078,36 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             ol = this.hzQWrapTo(this.hzQ19O,sub,W - 74 - 14,Math.min(6,cap));
             this.hzTxtTop(this.hzQ19O,ot);
          }
-         var ob:Number = hasSub ? ot + ol * pO : tt + tl * pT;
+         var ob:Number = hasSub ? ot + ol * pO : tt + tl * pT + this.hzQOffDy;
          this.hzQObjB = ob;
          this.hzQSubY0 = hasSub ? ob + 6 : ob + 8;
          var n:int = Math.min(3,this.hz27QSubs.length);
          while(n > 0 && this.hzQSubY0 + n * 22 + 8 > this.hzQMaxH) { n--; }
          this.hzQSubN = n;
+      }
+
+      // Purpose: the one-line standard card's off-planet line (0.44.1). Places hzQ19L under the title and moves the
+      // objective down by hzQOffDy; when the line goes away the objective's top and registry top are put back exactly.
+      // Called from the full pass and replayed by hzQsTops (same inputs, same tops). No measuring.
+      private function hzQOneOff(two:Boolean) : void
+      {
+         if(this.hzQ19L == null || this.hzQ19O == null) { return; }
+         var tTop:Number = two ? 10 : 28 - this.hzQOffDy / 2;
+         var ts:Number = Math.max(0.8,Math.min(1.3,this.hzTextScale));
+         if(this.hzQOffDy > 0) { this.hzTxtTop(this.hzQ19L,tTop + Math.round(15 * ts) + 3); }
+         var o:Object = this.hzTxtObj(this.hzQ19O);
+         if(this.hzQOffDy > 0)
+         {
+            if(!this.hzQOMv) { this.hzQOMv = true; this.hzQOY0 = o != null ? o.y0 : undefined; }
+            this.hzTxtTop(this.hzQ19O,37 + this.hzQOffDy);
+         }
+         else if(this.hzQOMv)
+         {
+            this.hzQOMv = false;
+            this.hzQ19O.y = 37;
+            if(o != null) { o.y0 = this.hzQOY0 !== undefined ? this.hzQOY0 : 37; }
+            this.hzQOY0 = undefined;
+         }
       }
 
       // Purpose: the compact card, wrap on (mockup: name on the first row, the objective wraps under it, same 12 px
@@ -16120,6 +16157,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzHdr19(this.hzQ19T);
          this.hzQ19D = this.hzT(p,"",HZ_Q19_W - 14 - 84,11,84,14,"sb","acc",1,"right");
          this.hzQ19O = this.hzT(p,"",74,37,HZ_Q19_W - 74 - 14,13,"rg","mut");
+         this.hzQ19L = this.hzT(p,"",74,30,HZ_Q19_W - 74 - 14,11,"sb","acc",1);
+         this.hzQ19L.visible = false;
          try { this.hz27QBuild(p); } catch(errQB:Error) { }
          this.hzSetSz(this.HorizonQuest_mc,HZ_Q19_W,78);
          this.hzQDraw19();
@@ -16186,8 +16225,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var dist:String = this.hzQDistStr != null ? this.hzQDistStr : "";
          if(this.hzQ19T)
          {
-            this.hzQ19D.text = dist;
-            this.hzQ19D.visible = dist.length > 0;
+            var offL:Boolean = this.hz27ActHas && this.hz27ActOff && dist.length > 0 && this.hzQ19L != null;
+            var tsL:Number = Math.max(0.8,Math.min(1.3,this.hzTextScale));
+            this.hzQOffDy = offL ? Math.round(11 * tsL) + 4 : 0;
+            if(this.hzQ19L) { this.hzQ19L.visible = offL; if(offL && this.hzQ19L.text != dist) { this.hzQ19L.text = dist; } }
+            var distS:String = offL ? "" : dist;   // the distance column stays empty; the title keeps its width
+            this.hzQ19D.text = distS;
+            this.hzQ19D.visible = distS.length > 0;
             if(this.hzQW != this.hzQDW) { this.hzQDW = this.hzQW; this.hzQ19D.x = this.hzQW - 14 - 84; }   // 0.43.3.0: the distance column follows QuestsWidth (edge)
             if(this.hzQWrap) { this.hzQWrapStd(title,sub); }
             else
@@ -16195,7 +16239,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                var dW:Number = this.hzQW - HZ_Q19_W;
                this.hzQOneLine(this.hzQ19T,HZ_Q19_W - 74 - 14 - 84 + dW);
                this.hzQOneLine(this.hzQ19O,HZ_Q19_W - 74 - 14 + dW);
-               var tw:Number = this.hzQW - 74 - 14 - (dist.length > 0 ? this.hzTW(this.hzQ19D) + 12 : 0);
+               var tw:Number = this.hzQW - 74 - 14 - (distS.length > 0 ? this.hzTW(this.hzQ19D) + 12 : 0);
                this.hzFitText(this.hzQ19T,this.hzUC(title),tw);
                this.hzQ19O.visible = sub.length > 0;
                if(sub.length > 0 || this.hz27QSubs.length > 0)
@@ -16206,9 +16250,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                }
                else
                {
-                  this.hzTxtTop(this.hzQ19T,28);
+                  this.hzTxtTop(this.hzQ19T,28 - this.hzQOffDy / 2);
                   this.hzTxtTop(this.hzQ19D,29);
                }
+               this.hzQOneOff(sub.length > 0 || this.hz27QSubs.length > 0);
             }
             try { this.hz27QLayout(sub.length > 0); } catch(errQL:Error) { qlErr = true; }
          }
@@ -16436,6 +16481,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             // 0.43.3.0: the wrap layout's tops, as recorded by the full pass (same inputs, so the same tops)
             this.hzTxtTop(this.hzQ19T,this.hzQTopT);
             this.hzTxtTop(this.hzQ19D,this.hzQTopT + 1);
+            if(this.hzQOffDy > 0 && this.hzQ19L) { this.hzTxtTop(this.hzQ19L,this.hzQTopL); }
             if(sub.length > 0) { this.hzTxtTop(this.hzQ19O,this.hzQTopO); }
             if(this.hzCQ19O && this.hzCQOMv && sub.length > 0) { this.hzTxtTop(this.hzCQ19O,this.hzCQTopO); }
          }
@@ -16443,15 +16489,17 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             this.hzTxtTop(this.hzQ19T,10);
             this.hzTxtTop(this.hzQ19D,11);
+            this.hzQOneOff(true);
          }
          else
          {
-            this.hzTxtTop(this.hzQ19T,28);
+            this.hzTxtTop(this.hzQ19T,28 - this.hzQOffDy / 2);
             this.hzTxtTop(this.hzQ19D,29);
+            this.hzQOneOff(false);
          }
          if(this.hz27QL.length < 3) { return; }
          var n:int = this.hzQWrap ? this.hzQSubN : Math.min(3,this.hz27QSubs.length);
-         var y0:Number = this.hzQWrap ? this.hzQSubY0 : (sub.length > 0 ? 60 : 38);
+         var y0:Number = this.hzQWrap ? this.hzQSubY0 : (sub.length > 0 ? 60 : 38) + this.hzQOffDy;
          var i:int = 0;
          // The full pass runs these tops inside hz27QLayout under try/catch(Error): an Error here is swallowed the same
          // way, and the memo is dropped so the next call runs the full pass.
@@ -17326,7 +17374,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzT19Sig:String = "";
       // Hover-ring context icon. The type is stored here. Idle frames do not recompute it.
       private var hzTgCtx:Sprite = null;
-      private var hzTgCtxRing:Sprite = null;
+      private var hzTgCtxOn:Boolean = false;   // the compact prompt pill is the card content now
       private var hzTgCtxIc:Object = null;
       private var hzTgCtxScanR:Object = null;
       private var hzTgCtxKind:String = "";
@@ -17691,7 +17739,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
       private function hzT19Off() : void
       {
-         if(this.hzTgHidden.length > 0 || (this.hzTgOrig != null && this.hzTgOrig.length > 0)) { this.hzTgRestore(); }
+         if(this.hzTgHidden.length > 0 || (this.hzTgOrig != null && this.hzTgOrig.length > 0) || this.hzVanMasks.length > 0) { this.hzTgRestore(); }
          if(this.hzTg19) { this.hzTg19.visible = false; }
          this.HorizonTarget_mc.visible = false;
          this.hzT19ResetPay();
@@ -19677,39 +19725,39 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
 
       // ---- Hover-card context icon (target card on) ----
-      // Purpose: a filled accent icon the height of the name, drawn in the compact prompt
-      // in place of the circle that sat before the name. The type is chosen only when the
-      // activation payload, the door icon, or the foe bit changes. The prompt redraws on
-      // that edge (hzTgCtxSet clears the content signature). Idle frames do not walk
-      // buttons or draw. The old ring host is kept hidden: the icon is not on the chest.
-      // Flora and fauna are not icons here. Harvest is the scanner's own button
-      // (MonocleMenu HarvestButtonData, event MonocleMenu_Harvest). Living flora and fauna
-      // are scanner pick types (PICK_TYPE_FLORA / PICK_TYPE_FAUNA). The HUD rollover
-      // listeners are corpse, display case, door, fallback, loot, NPC, outpost, quick
-      // container, ship container, teammate, and terminal. There is no flora or fauna
-      // listener. Scanner modes (uMode 3 and 5) do not take the target card. A dead
-      // lootable creature is the corpse / loot listener, so it is a container. The
-      // scanner card is not changed.
+      // Purpose: a filled accent icon before the name in the compact prompt pill, sized to
+      // the name row (HZ_TG_CTX_S card units). 0.44.1 (performance): the icon is one cached
+      // Sprite per type, drawn once when that type is first needed (and again only when the
+      // accent redraws the icon list), placed in a fixed slot of Horizon's own card, and
+      // swapped by visibility. A type change does not redraw the card: the pill layout does
+      // not depend on the type (the slot is the same for every type) and hzTgCtxSet no longer
+      // clears the content signature, so a late foe bit or a new type costs one visibility
+      // swap. Nothing is added to the game's rollover widget. No text, so no font size.
+      // The type is chosen only when the activation payload, the door icon, or the foe bit
+      // changes. Idle frames do not walk buttons or draw.
+      // Flora and fauna are not icons here (scanner pick types; the scanner card is not changed).
       // Signals, all already on HUDRolloverActivationData or HudEnemyData:
       //   uDoorIcon 1 load door, 2 cell door (HUDRolloverHeader.HDT_*)
       //   uMode 1 or 2 item, 4 container list, 0 basic, 3 and 5 scanner
       //   a button line break with text after it is the lock level (the same break
       //   hzT19Label keeps). That flag turns a container into the locked container
       //   and a door into the locked door. It does not depend on the language of the word.
-      //   basic verbs: $KEY or the English word the game sends (TALK, BOARD, OPEN, TAKE).
-      //   A word this list does not know leaves the plain ring.
+      //   basic verbs: $KEY or the English word the game sends (TALK, BOARD, ENTER, OPEN, TAKE).
       //   foe bit: crosshair enemy with health, not while giving an order. It is a person
       //   only when the prompt itself did not already name another type.
-      // Unknown types show the plain ring (Horizon's ring when Object Ring is off, the
-      // game's ring when Object Ring is showing it). No new listener.
+      // Vehicles (ENTER / DRIVE / RIDE ...) show the vehicle icon. Everything else that can
+      // be activated (terminals, kiosks, furniture, switches, a verb this list does not know)
+      // shows the terminal icon. There is no fallback that draws the old disc.
       // Inputs: the activation payload the HUD already stored. Outputs: hzTgCtxKind.
       // Dependencies: hzIconDraw, HUDRolloverActivationData, HudEnemyData.
       // Author: Moragar. Last modified: 2026-12-06.
+      private static const HZ_TG_CTX_S:Number = 18;
+      private static const HZ_TG_CTX_VEHICLE:String = "|ENTER|DRIVE|RIDE|GET IN|MOUNT|EMBARK|ENTER VEHICLE|";
       private static const HZ_TG_CTX_PERSON:String = "|TALK|TRADE|BARTER|SPEAK|GREET|FOLLOW|WAIT|DISMISS|RECRUIT|";
       private static const HZ_TG_CTX_SHIP:String = "|BOARD|DOCK|HAIL|UNDOCK|GRAVJUMP|GRAV JUMP|LAUNCH|";
       private static const HZ_TG_CTX_BOX:String = "|OPEN|SEARCH|LOOT|TRANSFER|TAKE ALL|RUMMAGE|";
-      private static const HZ_TG_CTX_KINDS:Array = ["ctxPerson","ctxItem","ctxContainer","ctxContainerLock","ctxDoor","ctxDoorLock","ctxShip"];
-      private static const HZ_TG_CTX_KEYS:Array = ["person","item","container","containerLock","door","doorLock","ship"];
+      private static const HZ_TG_CTX_KINDS:Array = ["ctxPerson","ctxItem","ctxContainer","ctxContainerLock","ctxDoor","ctxDoorLock","ctxShip","ctxVehicle","ctxTerminal"];
+      private static const HZ_TG_CTX_KEYS:Array = ["person","item","container","containerLock","door","doorLock","ship","vehicle","terminal"];
 
       // Purpose: true when the crosshair enemy is a person for the icon. Not a listener.
       // Inputs: stored enemy health, on-screen flag, and crosshair type. Outputs: 1 or 0.
@@ -19790,6 +19838,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var v:String = this.hzTgCtxVerb(raw);
          if(v.length == 0) { return; }
          if(HZ_TG_CTX_SHIP.indexOf("|" + v + "|") >= 0) { r.ship = true; return; }
+         if(HZ_TG_CTX_VEHICLE.indexOf("|" + v + "|") >= 0) { r.vehicle = true; return; }
          if(HZ_TG_CTX_PERSON.indexOf("|" + v + "|") >= 0) { r.person = true; return; }
          if(HZ_TG_CTX_BOX.indexOf("|" + v + "|") >= 0) { r.box = true; return; }
          if(v == "TAKE" || v == "PICK UP") { r.item = true; return; }
@@ -19802,8 +19851,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hzTgCtxScan(a:Object) : Object
       {
          var r:Object = this.hzTgCtxScanR;
-         if(r == null) { r = this.hzTgCtxScanR = {"ship":false,"person":false,"box":false,"item":false,"other":false,"locked":false}; }
-         r.ship = false; r.person = false; r.box = false; r.item = false; r.other = false; r.locked = false;
+         if(r == null) { r = this.hzTgCtxScanR = {"ship":false,"vehicle":false,"person":false,"box":false,"item":false,"other":false,"locked":false}; }
+         r.ship = false; r.vehicle = false; r.person = false; r.box = false; r.item = false; r.other = false; r.locked = false;
          var list:Array = (a != null && a.aButtons is Array) ? a.aButtons as Array : null;
          if(list == null) { return r; }
          var i:int = 0;
@@ -19819,9 +19868,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return r;
       }
 
-      // Purpose: the icon type for this activation. "" is the plain ring.
+      // Purpose: the icon type for this activation. "" only when no target card prompt is live.
       // Inputs: activation data, and whether the crosshair enemy counts as a person.
-      // Outputs: person, item, container, containerLock, door, doorLock, ship, or "".
+      // Outputs: person, item, container, containerLock, door, doorLock, ship, vehicle, terminal, or "".
       // Dependencies: hzTgCtxLiveOf, hzTgCtxScan. Author: Moragar. Last modified: 2026-12-06.
       private function hzTgCtxPick(a:Object, foe:Boolean) : String
       {
@@ -19833,11 +19882,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(m == 1 || m == 2) { return "item"; }
          if(m == 4) { return sc.locked ? "containerLock" : "container"; }
          if(sc.ship) { return "ship"; }
+         if(sc.vehicle) { return "vehicle"; }
          if(sc.person) { return "person"; }
          if(sc.item && !sc.box) { return "item"; }
          if(sc.box || sc.locked) { return sc.locked ? "containerLock" : "container"; }
          if(foe && !sc.other) { return "person"; }
-         return "";
+         return "terminal";   // kiosks, terminals, furniture, switches, any other activator
       }
 
       // Purpose: choose the type when the target changed. A repeat of the same payload,
@@ -19858,78 +19908,79 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzTgCtxSet(live ? this.hzTgCtxPick(a,foe == 1) : "",live);
       }
 
-      // Purpose: Horizon draws its own ring when the game's ring is hidden. Containers-only
-      // still uses the game's ring on a container. Vanilla uses the game's ring.
-      // Inputs: stored icon type and ObjectRing. Outputs: true to draw Horizon's circle.
-      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
-      private function hzTgCtxOwnRing(kind:String) : Boolean
-      {
-         if(this.hzObjRing == 0) { return true; }
-         if(this.hzObjRing == 1 && kind != "container" && kind != "containerLock") { return true; }
-         return false;
-      }
-
-      // Purpose: whether the icon host should be on screen. Unknown types still show
-      // Horizon's ring when the game's ring is hidden.
-      // Inputs: live, Show Target, hide-all, arrange, and the stored type.
-      // Outputs: true to show the host. Dependencies: hzTgCtxOwnRing.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function hzTgCtxWant(live:Boolean, show:Boolean, hidden:Boolean, arrange:Boolean, kind:String) : Boolean
-      {
-         if(!live || !show || hidden || arrange) { return false; }
-         if(kind != null && kind.length > 0) { return true; }
-         return this.hzTgCtxOwnRing(kind);
-      }
-
-      // Purpose: build the ring and one sprite per type. Called once from the target
-      // builder. Accent changes redraw these through the existing icon list.
-      // Inputs: none. Outputs: hzTgCtx attached to the rollover widget.
-      // Dependencies: hzIcon, hzIconDraw. Author: Moragar. Last modified: 2026-12-06.
+      // Purpose: the icon layer, a child of Horizon's own card sprite (hzT19G). Built once.
+      // Nothing is attached to the game's RolloverWidget_mc (0.44.1: the old chest-ring host was).
+      // Inputs: none. Outputs: hzTgCtx, hzTgCtxIc (filled per type on first use by hzTgCtxIcon).
+      // Dependencies: hzT19G. Author: Moragar. Last modified: 2026-12-06.
       private function hzTgCtxEnsure() : void
       {
-         if(this.hzTgCtx != null) { return; }
-         var rw:DisplayObjectContainer = null;
-         try { rw = this.RolloverWidget_mc as DisplayObjectContainer; } catch(e0:Error) { rw = null; }
-         if(rw == null) { return; }
+         if(this.hzTgCtx != null || this.hzT19G == null) { return; }
          var host:Sprite = new Sprite();
          host.mouseEnabled = false;
          host.mouseChildren = false;
          host.visible = false;
-         rw.addChild(host);
+         this.hzT19G.addChild(host);
          this.hzTgCtx = host;
          this.hzTgCtxIc = {};
-         this.hzIcon(host,"ctxRing",0,0,HZ_ACCENT);
-         this.hzIcons[this.hzIcons.length - 1].acc = true;
-         this.hzTgCtxRing = host.getChildAt(host.numChildren - 1) as Sprite;
-         var i:int = 0;
-         while(i < HZ_TG_CTX_KINDS.length)
-         {
-            this.hzIcon(host,String(HZ_TG_CTX_KINDS[i]),0,0,HZ_ACCENT);
-            this.hzIcons[this.hzIcons.length - 1].acc = true;
-            var sp:Sprite = host.getChildAt(host.numChildren - 1) as Sprite;
-            sp.visible = false;
-            this.hzTgCtxIc[String(HZ_TG_CTX_KEYS[i])] = sp;
-            i++;
-         }
       }
 
-      // Purpose: keep the old chest-ring host hidden. The icon is drawn in the prompt pill.
-      // Inputs: none. Outputs: hzTgCtx.visible false when the host exists.
-      // Dependencies: hzTgCtxEnsure. Author: Moragar. Last modified: 2026-12-06.
+      // Purpose: the cached sprite for one type, created and drawn the first time that type is shown.
+      // Later calls return the same sprite (no draw). Accent changes redraw it through hzIcons.
+      // Inputs: type key. Outputs: the sprite, or null for "" or an unknown key.
+      // Dependencies: hzIcon, hzIconDraw. Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgCtxIcon(key:String) : Sprite
+      {
+         if(key == null || key.length == 0) { return null; }
+         this.hzTgCtxEnsure();
+         if(this.hzTgCtx == null) { return null; }
+         var sp:Sprite = this.hzTgCtxIc[key] as Sprite;
+         if(sp != null) { return sp; }
+         var i:int = HZ_TG_CTX_KEYS.indexOf(key);
+         if(i < 0) { return null; }
+         this.hzIcon(this.hzTgCtx,String(HZ_TG_CTX_KINDS[i]),0,0,HZ_ACCENT);
+         this.hzIcons[this.hzIcons.length - 1].acc = true;
+         sp = this.hzTgCtx.getChildAt(this.hzTgCtx.numChildren - 1) as Sprite;
+         sp.visible = false;
+         this.hzTgCtxIc[key] = sp;
+         return sp;
+      }
+
+      // Purpose: show the stored type's cached sprite in the pill slot, hide the one shown before.
+      // Edge only: called on a type change, on the pill's content rebuild (hzTgCtxSlot), and from
+      // the Show Target / hide-all / arrange / Object Ring edges. Writes only visible flags.
+      // Inputs: hzTgCtxKind, hzTgCtxOn (the compact pill is the drawn content). Outputs: visibility.
+      // Dependencies: hzTgCtxIcon. Author: Moragar. Last modified: 2026-12-06.
       private function hzTgCtxApply() : void
       {
-         if(this.hzTgCtx == null) { return; }
-         if(this.hzTgCtx.visible) { this.hzTgCtx.visible = false; }
-         if(this.hzTgCtxRing != null && this.hzTgCtxRing.visible) { this.hzTgCtxRing.visible = false; }
-         if(this.hzTgCtxShown != null && this.hzTgCtxShown.length > 0 && this.hzTgCtxIc != null)
+         var want:String = this.hzTgCtxOn && this.hzShowTarget ? (this.hzTgCtxKind != null && this.hzTgCtxKind.length > 0 ? this.hzTgCtxKind : "terminal") : "";
+         if(want != this.hzTgCtxShown && this.hzTgCtxIc != null && this.hzTgCtxShown.length > 0)
          {
             var prev:Sprite = this.hzTgCtxIc[this.hzTgCtxShown] as Sprite;
             if(prev != null && prev.visible) { prev.visible = false; }
          }
-         this.hzTgCtxShown = "";
+         var cur:Sprite = this.hzTgCtxIcon(want);
+         if(cur != null && !cur.visible) { cur.visible = true; }
+         this.hzTgCtxShown = cur != null ? want : "";
+         if(this.hzTgCtx != null && this.hzTgCtx.visible != (cur != null)) { this.hzTgCtx.visible = cur != null; }
       }
 
-      // Purpose: store a new type and show it. Same type does no work.
+      // Purpose: the pill's content rebuild places the slot (its center moves only with the pill height)
+      // and turns the icon layer on or off for that content. Inputs: on, slot center. Outputs: layer x/y.
+      // Dependencies: hzTgCtxApply. Author: Moragar. Last modified: 2026-12-06.
+      private function hzTgCtxSlot(on:Boolean, cx:Number, cy:Number) : void
+      {
+         this.hzTgCtxOn = on;
+         if(on) { this.hzTgCtxEnsure(); }
+         if(on && this.hzTgCtx != null)
+         {
+            if(this.hzTgCtx.x != cx) { this.hzTgCtx.x = cx; }
+            if(this.hzTgCtx.y != cy) { this.hzTgCtx.y = cy; }
+         }
+         this.hzTgCtxApply();
+      }
+
+      // Purpose: store a new type and swap the shown sprite. Same type does no work. The card is
+      // not rebuilt (0.44.1: this used to clear hzT19Sig and force a full content redraw).
       // Inputs: icon key and whether a target is live. Outputs: hzTgCtxKind, then hzTgCtxApply.
       // Dependencies: hzTgCtxApply. Author: Moragar. Last modified: 2026-12-06.
       private function hzTgCtxSet(kind:String, live:Boolean) : void
@@ -19937,81 +19988,17 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(kind == this.hzTgCtxKind && live == this.hzTgCtxLive) { return; }
          this.hzTgCtxKind = kind;
          this.hzTgCtxLive = live;
-         this.hzT19Sig = "";
          this.hzTgCtxApply();
       }
 
-      // Purpose: the chest icon is gone. The prompt pill draws the type, so a rollover
-      // position no longer moves a sprite. The parameters stay so older call sites compile.
-      // Inputs: screen x/y from HUDRolloverData. Outputs: none.
-      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
-      private function hzTgCtxPlace(sx:Number, sy:Number) : void
-      {
-      }
-
-      // Purpose: small padlock, drawn into a locked container or locked door sprite once.
-      // Inputs: graphics and the lock's center. Outputs: line art. Dependencies: none.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function hzTgCtxPad(g:*, x:Number, y:Number) : void
-      {
-         g.moveTo(x - 1.7,y);
-         g.curveTo(x - 1.7,y - 2.8,x,y - 2.8);
-         g.curveTo(x + 1.7,y - 2.8,x + 1.7,y);
-         g.moveTo(x - 2.4,y);
-         g.lineTo(x + 2.4,y);
-         g.lineTo(x + 2.4,y + 3.2);
-         g.lineTo(x - 2.4,y + 3.2);
-         g.lineTo(x - 2.4,y);
-      }
-
-      // Purpose: accent line art for one context sprite. Called from hzIconDraw, which
-      // runs when the sprite is created and when the accent already redraws icons.
-      // Inputs: graphics, kind (ctxRing / ctxPerson / ...), color. Outputs: the drawing.
-      // Dependencies: hzTgCtxPad. Author: Moragar. Last modified: 2026-12-06.
+      // Purpose: the art for one cached context sprite, filled accent, HZ_TG_CTX_S units, centered on 0,0.
+      // Called from hzIconDraw, which runs when the sprite is created and when the accent redraws icons.
+      // Inputs: graphics, kind (ctxPerson / ctxItem / ...), color. Outputs: the drawing.
+      // Dependencies: hzT19CtxFill. Author: Moragar. Last modified: 2026-12-06.
       private function hzTgCtxArt(g:*, kind:String, col:uint) : void
       {
-         g.lineStyle(1.5,col,1,true);
-         if(kind == "ctxRing")
-         {
-            g.drawCircle(0,0,14);
-            g.lineStyle();
-            return;
-         }
-         if(kind == "ctxPerson")
-         {
-            g.drawCircle(0,-4.2,3.1);
-            g.moveTo(-6.2,6.2);
-            g.curveTo(-6.2,0.2,0,0.2);
-            g.curveTo(6.2,0.2,6.2,6.2);
-         }
-         else if(kind == "ctxItem")
-         {
-            g.moveTo(-5,-1); g.lineTo(4,-1); g.lineTo(4,6); g.lineTo(-5,6); g.lineTo(-5,-1);
-            g.moveTo(-5,-1); g.lineTo(-2,-4); g.lineTo(7,-4); g.lineTo(4,-1);
-            g.moveTo(4,-1); g.lineTo(7,-4); g.lineTo(7,3); g.lineTo(4,6);
-         }
-         else if(kind == "ctxContainer" || kind == "ctxContainerLock")
-         {
-            g.moveTo(-7,-5); g.lineTo(7,-5); g.lineTo(7,5); g.lineTo(-7,5); g.lineTo(-7,-5);
-            g.moveTo(-3,-5); g.lineTo(-3,5);
-            g.moveTo(1,-5); g.lineTo(1,5);
-            g.moveTo(5,-5); g.lineTo(5,5);
-            if(kind == "ctxContainerLock") { this.hzTgCtxPad(g,8,2); }
-         }
-         else if(kind == "ctxDoor" || kind == "ctxDoorLock")
-         {
-            g.moveTo(-6,7); g.lineTo(-6,-7); g.lineTo(6,-7); g.lineTo(6,7);
-            g.moveTo(-4,5.5); g.lineTo(-4,-5); g.lineTo(3,-4); g.lineTo(3,6.2); g.lineTo(-4,5.5);
-            g.drawCircle(1.3,0.6,0.7);
-            if(kind == "ctxDoorLock") { this.hzTgCtxPad(g,8,3); }
-         }
-         else if(kind == "ctxShip")
-         {
-            g.moveTo(0,-7);
-            g.lineTo(6,3); g.lineTo(2,1.6); g.lineTo(1.4,6); g.lineTo(-1.4,6); g.lineTo(-2,1.6); g.lineTo(-6,3);
-            g.lineTo(0,-7);
-         }
-         g.lineStyle();
+         var key:String = kind.length > 3 ? kind.charAt(3).toLowerCase() + kind.substr(4) : "";
+         this.hzT19CtxFill(g,key,0,0,HZ_TG_CTX_S,col);
       }
       private var hzTgAimR:Object = null;
       // Purpose: the point the hover card uses. Crosshair is the reticle.
@@ -20096,7 +20083,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          // leader line on screen. Language apply also calls hzT19Off when off.
          if(!this.hzShowTarget)
          {
-            if((this.HorizonTarget_mc && this.HorizonTarget_mc.visible) || (this.hzTg19 && this.hzTg19.visible) || (this.hzTgHidden != null && this.hzTgHidden.length > 0) || (this.hzTgOrig != null && this.hzTgOrig.length > 0))
+            if((this.HorizonTarget_mc && this.HorizonTarget_mc.visible) || (this.hzTg19 && this.hzTg19.visible) || (this.hzTgHidden != null && this.hzTgHidden.length > 0) || (this.hzTgOrig != null && this.hzTgOrig.length > 0) || this.hzVanMasks.length > 0)
             {
                this.hzT19Off();
                this.hzT19GiveRing();
@@ -20124,7 +20111,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(!this.hzShowTarget)
          {
             if(this.HorizonTarget_mc && this.HorizonTarget_mc.visible) { this.hzT19Off(); }
-            else if(this.hzTgHidden.length > 0 || (this.hzTgOrig != null && this.hzTgOrig.length > 0)) { this.hzTgRestore(); }
+            else if(this.hzTgHidden.length > 0 || (this.hzTgOrig != null && this.hzTgOrig.length > 0) || this.hzVanMasks.length > 0) { this.hzTgRestore(); }
             return;
          }
          var aw:Object = null;
@@ -20164,7 +20151,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var scan:Boolean = lastMode == 3 || lastMode == 5;
          var mine:Boolean = this.hzShowTarget && !this.hzUserHidden && !scan && rw != null && aw != null;
          var prompt:Boolean = show && m != 3 && m != 5;
-         if(!mine && (this.hzTgHidden.length > 0 || (this.hzTgOrig != null && this.hzTgOrig.length > 0))) { this.hzTgRestore(); }
+         if(!mine && (this.hzTgHidden.length > 0 || (this.hzTgOrig != null && this.hzTgOrig.length > 0) || this.hzVanMasks.length > 0)) { this.hzTgRestore(); }
          if(kind == "")
          {
             this.hzT19FadeOut();
@@ -20330,64 +20317,55 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          if(this.hz38VanillaRule(true,prompt,card) == "hide") { this.hz38HideVanilla(rw,aw,kind); this.hz38VanShown = false; return; }
          this.hz38VanShown = true;
-         if(this.hzTgHidden.length > 0 || (this.hzTgOrig != null && this.hzTgOrig.length > 0)) { this.hzTgRestore(); }
-         // an alpha captured mid roll-on can be 0: a live prompt must be visible
-         try
-         {
-            var hd:DisplayObject = rw.RolloverActivationHolder_mc as DisplayObject;
-            var ad:DisplayObject = aw as DisplayObject;
-            if(hd && hd.alpha < 0.05) { hd.alpha = 1; }
-            if(ad && ad.alpha < 0.05) { ad.alpha = 1; }
-         }
-         catch(eV:Error) { }
+         if(this.hzTgHidden.length > 0 || (this.hzTgOrig != null && this.hzTgOrig.length > 0) || this.hzVanMasks.length > 0) { this.hzTgRestore(); }
+         // 0.44.1: no alpha is forced here any more. The mask hide never changed an alpha, and a script write to the
+         // holder's alpha would take it off its rollOn / rollOff timeline.
       }
 
-      // Purpose: put the live vanilla targeting ring (Reticle_mc + current
-      // leader-line Shapes) in the HideA shown state. Orig can hold stale
-      // Shape children (RolloverReticle recreates them), so restore of the
-      // snapshot list is not enough on a live F11 toggle-off. ObjectRing
-      // OFF hid those clips while Horizon owned the prompt; after ShowTarget
-      // falls they must come back this frame. Not per-frame: the toggle-off
-      // edge, language apply with Hover off, and the first off tick that
-      // still has snapshots. Does not touch the activation widget.
-      // Inputs: HUDRolloverWidget. Outputs: alpha 1 / visible true on the
-      // current ring clips. Author: Moragar. Last modified: 2026-11-27.
+      // Purpose: give the game's targeting ring (Reticle_mc and the leader Shapes) back as the game has it.
+      // 0.44.1: only undoes what Horizon did (the masks, and a ring tint Horizon wrote). It no longer forces
+      // Reticle_mc or the Shapes to visible / alpha 1: the game sets Reticle_mc.visible itself, and forcing it
+      // showed the ring and a ghost leader after a live toggle-off. Called on the toggle-off edge, language apply
+      // with Show Target off, and the guarded off tick. A second call does nothing.
+      // Inputs: none. Outputs: no Horizon mask on the ring, the game's own color. Author: Moragar.
       private function hzT19GiveRing() : void
       {
+         this.hzVanUnmaskAll();
+         this.hzRingUntint();
+      }
+      // Purpose: put the ring color back only when Horizon wrote a tint (Object Ring Color not the game's color).
+      // With the game's color nothing was written, so nothing is written here either.
+      private function hzRingUntint() : void
+      {
+         if(this.hzRingTintKey < 0) { return; }
+         this.hzRingTintKey = -1;
+         this.hzRingTintMark = null;
          var rw:Object = null;
          try { rw = this.RolloverWidget_mc; } catch(e0:Error) { rw = null; }
          if(rw == null) { return; }
-         try { this.hzT19ShowClip(rw.Reticle_mc as DisplayObject); } catch(e1:Error) { }
+         var ct:ColorTransform = new ColorTransform(1,1,1,1,0,0,0,0);
+         try { var rt:DisplayObject = rw.Reticle_mc as DisplayObject; if(rt != null) { rt.transform.colorTransform = ct; } } catch(eR:Error) { }
          try
          {
             var c:DisplayObjectContainer = rw as DisplayObjectContainer;
             var i:int = 0;
-            while(c && i < c.numChildren)
+            while(c != null && i < c.numChildren)
             {
                var ch:DisplayObject = c.getChildAt(i);
-               if(ch && !(ch is DisplayObjectContainer) && !(ch is TextField)) { this.hzT19ShowClip(ch); }
+               if(ch != null && !(ch is DisplayObjectContainer) && !(ch is TextField)) { ch.transform.colorTransform = ct; }
                i++;
             }
          }
-         catch(e2:Error) { }
-      }
-      private function hzT19ShowClip(d:DisplayObject) : void
-      {
-         if(d == null) { return; }
-         if(d.alpha != 1) { d.alpha = 1; }
-         if(d.visible != true) { d.visible = true; }
+         catch(eC:Error) { }
       }
 
-      // Purpose: Hover + Container off, on that setting edge only. Restore every snapshotted vanilla
-      // prompt property (alpha, visible, and scale) and hide Horizon's card. The name row (Header_mc)
-      // that was still at alpha 0 (Header AnimIn) restores shown. Every other clip restores the alpha
-      // and visible the game had, so a rarity plate, a second name string, a button plate, and an
-      // unused key box stay as vanilla left them. Does not hard-code holder/activation to 1.
-      // Then force-shows the live ObjectRing clips (circle + leader) because orig can point at Shape
-      // children that RolloverReticle already replaced. The per-frame hide walk does not run.
-      // Inputs: none. Outputs: vanilla prompt (name plus TALK/TRADE, and the item, container, or door
-      // panel the game was showing); Horizon card off.
-      // Dependencies: hzT19Off, hzTgRestore, hzT19GiveRing. Author: Moragar. Last modified: 2026-12-05.
+      // Purpose: Show Target off, on that setting edge only (F11 live or the INI). Hides Horizon's card and
+      // undoes everything Horizon set on the game's rollover while the card was on: the masks on the holder,
+      // the activation widget, the ring and the leader Shapes (hzVanUnmaskAll), a ring tint Horizon wrote
+      // (hzRingUntint), and any older snapshot entry (hzTgRestore). The context icon lives in Horizon's own
+      // card, so nothing was added to the game's widget. After this the game's clips are what a fresh load
+      // with Show Target off has. No per-frame work.
+      // Dependencies: hzT19Off, hzTgRestore, hzT19GiveRing. Author: Moragar. Last modified: 2026-12-06.
       private function hz38GiveBackVanilla() : void
       {
          this.hzT19Off();
@@ -20492,6 +20470,26 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             g.lineTo(cx + 5.6 * u,cy + 4.2 * u);
             g.lineTo(cx - 5.6 * u,cy + 4.2 * u);
             g.lineTo(cx,cy - 6.4 * u);
+         }
+         else if(kind == "vehicle")
+         {
+            // a rover in profile: body, cab, two wheels (0.44.1)
+            g.drawRoundRect(cx - 6.6 * u,cy - 1.4 * u,13.2 * u,4.2 * u,1.4 * u,1.4 * u);
+            g.moveTo(cx - 3.4 * u,cy - 1.4 * u);
+            g.lineTo(cx - 1.8 * u,cy - 4.6 * u);
+            g.lineTo(cx + 3.2 * u,cy - 4.6 * u);
+            g.lineTo(cx + 4.6 * u,cy - 1.4 * u);
+            g.lineTo(cx - 3.4 * u,cy - 1.4 * u);
+            g.drawCircle(cx - 3.9 * u,cy + 3.9 * u,2.1 * u);
+            g.drawCircle(cx + 3.9 * u,cy + 3.9 * u,2.1 * u);
+         }
+         else if(kind == "terminal")
+         {
+            // a kiosk / terminal: screen on a stand (0.44.1). The screen is a frame (an inner cut-out).
+            g.drawRoundRect(cx - 5.8 * u,cy - 5.8 * u,11.6 * u,8.4 * u,1.4 * u,1.4 * u);
+            g.drawRect(cx - 4.2 * u,cy - 4.2 * u,8.4 * u,5.2 * u);
+            g.drawRect(cx - 1.1 * u,cy + 2.6 * u,2.2 * u,2.2 * u);
+            g.drawRoundRect(cx - 4 * u,cy + 4.6 * u,8 * u,1.6 * u,0.8 * u,0.8 * u);
          }
          g.endFill();
       }
@@ -20642,8 +20640,6 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var lineFs:Number = 14;
          var cap:Number = this.hzT19PillCap(lineFs);
          var H:Number = Math.max(52,cap + 24);
-         var rad:Number = 16;
-         if(rad > H / 2 - 4) { rad = H / 2 - 4; }
          var padL:Number = 16;
          var padR:Number = 20;
          var gap:Number = 14;
@@ -20675,9 +20671,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          var nameWant:Number = 0;
          if(measured > 0) { nameWant = measured <= nmCap ? measured + nmSlack : nmCap + 4; }
-         var ctxKind:String = this.hzTgCtxKind != null ? String(this.hzTgCtxKind) : "";
-         var iconS:Number = lineFs;
-         var nameX:Number = ctxKind.length > 0 ? padL + iconS + 10 : padL + rad * 2 + 12;
+         // 0.44.1: one fixed icon slot for every type (HZ_TG_CTX_S), so a type change never moves the name
+         var iconS:Number = HZ_TG_CTX_S;
+         var nameX:Number = padL + iconS + 10;
          var pillMax:Number = 640;
          var fullBw:Number = 0;
          var pRowsH:Number = cap;
@@ -20749,8 +20745,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          // 0.43.4: more than one keycap row (a long steal / lock line on its own row): the pill grows to fit them all
          if(pRowsH > cap) { H = Math.max(H,pRowsH + (H1 - cap)); }
          this.hzPanel(g,W,H,Math.round(H1 / 2));
-         if(ctxKind.length > 0) { this.hzT19CtxFill(g,ctxKind,padL + iconS / 2,Math.round(H / 2),iconS,HZ_ACCENT); }
-         else { this.hzT19Tile(g,padL + rad,Math.round(H / 2),HZ_ACCENT,rad); }
+         this.hzTgCtxSlot(true,padL + iconS / 2,Math.round(H / 2));   // the cached type sprite; nothing is drawn here
          var u:Number = this.hzT19U();
          var yBtn:Number = this.hzSnapU((H - pRowsH) / 2,u);
          var cy:Number = pRowsH > cap ? H / 2 : yBtn + cap / 2;
@@ -20927,6 +20922,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzT19Kov) { this.hzT19Kov.graphics.clear(); }
          var g:* = this.hzT19G.graphics;
          g.clear();
+         if(this.hzTgCtxOn) { this.hzTgCtxSlot(false,0,0); }   // the pill turns it back on below
          // 0.43.3.0 fix: the foe health bar is its own sprite (hzT19BarG, above the panel). This used to set
          // hzT19BarOn = false WITHOUT clearing that sprite, and the caller's "else if(this.hzT19BarOn)" clear after the
          // redraw then saw false, so a killed enemy that turned into a container (foe -> list) kept the red bar across
@@ -23589,7 +23585,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                slot.m = meters;
                slot.t = this.hz27OptStrip(ob);
                slot.opt = this.hz27IsOpt(ob);
-               slot.d = !has ? "" : (off ? "OFF PLANET" : this.hzFmtDist(meters));
+               slot.d = !has ? "" : (off ? this.hzLt("OFF PLANET") : this.hzFmtDist(meters));
             }
             n++;
          }
@@ -23631,7 +23627,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hz27ActHas = true;
          this.hz27ActOff = off;
          this.hz27ActM = meters;
-         this.hz27ActTxt = off ? "OFF PLANET" : this.hzFmtDist(meters);
+         this.hz27ActTxt = off ? this.hzLt("OFF PLANET") : this.hzFmtDist(meters);
          return this.hz27ActTxt;
       }
 
@@ -23702,7 +23698,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var wr:Boolean = this.hzQWrap;   // 0.43.3.0: the wrap layout gives the start and how many fit (hzQWrapStd)
          var W:Number = this.hzQW;
          var n:int = wr ? this.hzQSubN : Math.min(3,this.hz27QSubs.length);
-         var y0:Number = wr ? this.hzQSubY0 : (hasSub ? 60 : 38);
+         var y0:Number = wr ? this.hzQSubY0 : (hasSub ? 60 : 38) + this.hzQOffDy;
          if(W != this.hzQPW)   // the width edge: the sub-step columns follow QuestsWidth
          {
             var wi:int = 0;
@@ -27401,61 +27397,135 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return {"icy":31,"nt":60,"dv":86};
       }
       // ---- vanilla prompt: hidden only behind a drawn Horizon card ----
-      // Do not alpha-hide the activation widget. Scaleform drops holds through an alpha-0 ancestor.
-      // Hide sibling prompt art instead, then keep the hold button and its parents live.
+      // 0.44.1 (Target card OFF fix). Root cause of the dim plate and ghost card after a live F11 toggle-off:
+      // the old hide wrote alpha on the game's timeline clips every frame (the prompt walk zeroed Header_mc
+      // children such as BGAnim1_mc / BGAnim2_mc / Name_mc and the button plates, hzT19KeepHold forced the
+      // holder and RolloverActivation_mc to alpha 1, hz38Vanilla forced them to 1 again, hzTgRestore wrote
+      // alpha / visible / scale back). In Scaleform a script write to alpha or the transform of a timeline
+      // instance takes that instance away from its timeline for good, so after the toggle the holder's rollOff
+      // and the header's AnimIn could no longer fade them: restore put back alphas captured mid animation and
+      // the plate stayed, dim, after looking away. hzT19GiveRing also forced Reticle_mc visible and alpha 1
+      // even when the game had it hidden (the ghost ring and leader). A fresh load with Show Target off never
+      // wrote any of that, which is why it matched vanilla.
+      // Now: nothing on the game's prompt is written except DisplayObject.mask. The holder (and the activation
+      // widget when it is not inside the holder) gets an off-screen 1x1 mask Sprite that Horizon owns. A mask is
+      // not alpha, visible, or a transform, so the timelines keep running and the hold stays live (no alpha 0
+      // ancestor). The ring and leader Shapes are hidden the same way when Object Ring hides them. Turning the
+      // card off puts each mask back to the value it had (null in the game's movie) once, on that edge.
+      private var hzVanMasks:Array = [];        // {d: the game's clip, m: Horizon's mask Sprite, p: the clip's mask before}
+      private var hzVanPool:Array = [];         // spare mask Sprites (reused, never re-created per frame)
+      private var hzVanLayer:Sprite = null;     // Horizon's holder for the mask Sprites (off screen, 1x1 each)
+      private function hzVanMaskOn(d:DisplayObject) : void
+      {
+         if(d == null) { return; }
+         var i:int = 0;
+         var gone:int = -1;
+         while(i < this.hzVanMasks.length)
+         {
+            var e:Object = this.hzVanMasks[i];
+            if(e.d === d) { if(d.mask !== e.m) { e.p = d.mask; d.mask = e.m; } return; }
+            if(gone < 0 && (e.d as DisplayObject).parent == null) { gone = i; }
+            i++;
+         }
+         // a clip the game has dropped (a leader line Shape it re-created) gives its mask back, so the list
+         // stays at the number of live clips and no Sprite is made for a replacement
+         if(gone >= 0) { this.hzVanMaskOff(this.hzVanMasks[gone].d as DisplayObject); }
+         var m:Sprite = this.hzVanPool.length > 0 ? this.hzVanPool.pop() as Sprite : null;
+         if(m == null)
+         {
+            m = new Sprite();
+            m.mouseEnabled = false;
+            m.graphics.beginFill(0,1);
+            m.graphics.drawRect(0,0,1,1);
+            m.graphics.endFill();
+            m.x = -20000;
+            m.y = -20000;
+         }
+         if(this.hzVanLayer == null)
+         {
+            this.hzVanLayer = new Sprite();
+            this.hzVanLayer.mouseEnabled = false;
+            this.hzVanLayer.mouseChildren = false;
+            addChild(this.hzVanLayer);
+         }
+         if(m.parent !== this.hzVanLayer) { this.hzVanLayer.addChild(m); }
+         var prev:DisplayObject = d.mask;
+         d.mask = m;
+         this.hzVanMasks.push({"d":d,"m":m,"p":prev});
+      }
+      private function hzVanMaskOff(d:DisplayObject) : void
+      {
+         if(d == null) { return; }
+         var i:int = this.hzVanMasks.length - 1;
+         while(i >= 0)
+         {
+            var e:Object = this.hzVanMasks[i];
+            if(e.d === d)
+            {
+               try { if(d.mask === e.m) { d.mask = e.p as DisplayObject; } } catch(eM:Error) { }
+               this.hzVanPool.push(e.m);
+               this.hzVanMasks.splice(i,1);
+               return;
+            }
+            i--;
+         }
+      }
+      // Purpose: the off edge. Every mask Horizon set goes back to the clip's own value, once. A clip whose
+      // mask the game changed since is left alone. Inputs: none. Outputs: hzVanMasks empty.
+      private function hzVanUnmaskAll() : void
+      {
+         if(this.hzVanMasks.length == 0) { return; }
+         var i:int = 0;
+         while(i < this.hzVanMasks.length)
+         {
+            var e:Object = this.hzVanMasks[i];
+            try { var d:DisplayObject = e.d as DisplayObject; if(d != null && d.mask === e.m) { d.mask = e.p as DisplayObject; } } catch(eU:Error) { }
+            this.hzVanPool.push(e.m);
+            i++;
+         }
+         this.hzVanMasks.length = 0;
+      }
+      // true when d is inside box (parent chain; a few levels)
+      private function hzVanUnder(d:DisplayObject, box:DisplayObject) : Boolean
+      {
+         var c:DisplayObject = d;
+         var n:int = 0;
+         while(c != null && n < 16) { if(c === box) { return true; } c = c.parent; n++; }
+         return false;
+      }
+      // Purpose: the game's object ring and leader Shapes for this frame's ring mode, by mask only.
+      // 0 hides the circle and the line, 1 keeps the circle, 2 keeps both (Line End). The tint
+      // (hzRingPaint) writes only when Object Ring Color is not the game's own color.
+      private function hzVanRing(rw:Object, mode:int) : void
+      {
+         var rt:DisplayObject = null;
+         try { rt = rw.Reticle_mc as DisplayObject; } catch(eR:Error) { rt = null; }
+         if(rt != null) { if(mode == 0) { this.hzVanMaskOn(rt); } else { this.hzVanMaskOff(rt); } }
+         try
+         {
+            var c:DisplayObjectContainer = rw as DisplayObjectContainer;
+            var i:int = 0;
+            while(c != null && i < c.numChildren)
+            {
+               var ch:DisplayObject = c.getChildAt(i);
+               if(ch != null && ch !== rt && !(ch is DisplayObjectContainer) && !(ch is TextField))
+               {
+                  if(mode == 2) { this.hzVanMaskOff(ch); } else { this.hzVanMaskOn(ch); }
+               }
+               i++;
+            }
+         }
+         catch(eC:Error) { }
+         if(mode != 0) { try { this.hzRingPaint(rw); } catch(eTint:Error) { } }
+      }
       private function hz38HideVanilla(rw:Object, aw:Object, kind:String) : void
       {
-         // perf round 2 Fix 5: the walk runs on a hover edge, or when the pieces it hid last time no longer hold (a parent
-         // or child count changed, aw / holder / button clips swapped, hzTgHidden restored or grown); otherwise only the
-         // recorded pieces get alpha 0 again (the same write hzT19HideA makes for a piece it already holds)
-         var hd0:DisplayObject = null;
-         try { hd0 = rw.RolloverActivationHolder_mc as DisplayObject; } catch(eH0:Error) { hd0 = null; }
-         if(this.hzT19HcOk(aw,hd0)) { this.hzT19HcApply(); }
-         else
-         {
-            var hvT:Number = this.hzHvdT ? this.hzPerfNow() : -1;   // [Debug] HoverDiag 32 only (off: one cached Boolean read)
-            var walkOk:Boolean = true;
-            this.hzT19HcRec = true;
-            this.hzT19HcDN = 0;
-            this.hzT19HcBN = 0;
-            this.hzT19HcValid = false;
-            var buttons:Array = this.hzT19HoldBtns(aw);
-            this.hzT19AncFill(buttons);   // H2: hzT19OnHoldPath's parent chains, collected once for this call
-            try
-            {
-               var ad:DisplayObjectContainer = aw as DisplayObjectContainer;
-               if(ad) { this.hzT19HidePromptTree(ad,buttons); }
-            }
-            catch(eA:Error) { walkOk = false; }
-            try
-            {
-               var hd:DisplayObject = rw.RolloverActivationHolder_mc as DisplayObject;
-               var hdc:DisplayObjectContainer = hd as DisplayObjectContainer;
-               if(hd && hd != (aw as DisplayObject))
-               {
-                  if(hdc && this.hzT19OnHoldPathA(hd,buttons)) { this.hzT19HidePromptTree(hdc,buttons); }
-                  else { this.hzT19HideA(hd); }
-               }
-            }
-            catch(eH:Error) { walkOk = false; }
-            this.hzT19AncB = null;   // Bot 3 N4: the ancestor set is valid only inside this call (hzT19HoldBtns reuses its array)
-            this.hzT19HcRec = false;
-            this.hzT19HcAw = aw;
-            this.hzT19HcHd = hd0;
-            if(this.hzT19HcBtn == null) { this.hzT19HcBtn = new Array(4); }
-            var bi:int = 0;
-            while(bi < 4) { this.hzT19HcBtn[bi] = buttons[bi]; bi++; }
-            this.hzT19HcValid = walkOk;
-            if(hvT >= 0) { this.hzHvdLog("b",kind,hvT); }
-         }
-         this.hzT19KeepHold(aw);
-         // 0 hides the circle and the line. 1 keeps the circle and hides the line.
-         // 2 keeps both, and only Line End asks for that. Same call as before.
-         var ringMode:int = this.hzTgRingShow(kind);
-         if(ringMode == 0) { this.hzT19HideReticle(rw); }
-         else { this.hzT19ShowReticle(rw, ringMode == 2); }
-         this.hzT19HcArr = this.hzTgHidden;
-         this.hzT19HcLen = this.hzTgHidden.length;
+         var hd:DisplayObject = null;
+         try { hd = rw.RolloverActivationHolder_mc as DisplayObject; } catch(eH0:Error) { hd = null; }
+         var ad:DisplayObject = aw as DisplayObject;
+         if(hd != null) { this.hzVanMaskOn(hd); }
+         if(ad != null && (hd == null || !this.hzVanUnder(ad,hd))) { this.hzVanMaskOn(ad); }
+         this.hzVanRing(rw,this.hzTgRingShow(kind));
       }
 
       // perf round 2 Fix 5. Purpose: the recorded hide walk still holds (the cover for a swapped or re-parented piece):

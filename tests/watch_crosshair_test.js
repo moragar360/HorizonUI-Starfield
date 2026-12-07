@@ -355,9 +355,10 @@ expect(as.indexOf("HZ43 watch unit=") >= 0, "the moved watch assembly is traced 
 expect(funcBody(as, "hz43VanEnsure").indexOf("drawCircle(90,90,90)") < 0, "the Arrange box is the watch bounds, not a circle parked above it");
 expect(drawBody.indexOf("hz43BodyT.y = -22") >= 0 && drawBody.indexOf("hz43TempT.y = -4") >= 0, "the analog planet name sits below the compass letters");
 expect(funcBody(as, "hzT19Buttons").indexOf("isHold || !on") < 0, "an enabled hold is not drawn as disabled");
-expect(funcBody(as, "hz38HideVanilla").indexOf("hzT19KeepHold") >= 0, "the hold button stays able to receive the key");
-expect(funcBody(as, "hz38HideVanilla").indexOf("hzT19HideA(aw") < 0, "the activation widget is not alpha-hidden");
-expect(funcBody(as, "hz38HideVanilla").indexOf("hzT19HidePromptTree") >= 0, "prompt art is hidden off the hold path");
+// 0.44.1: the prompt is hidden by a mask (no alpha 0 ancestor), so the hold needs no KeepHold and no per-piece walk
+expect(funcBody(as, "hz38HideVanilla").indexOf("hzVanMaskOn(hd)") >= 0 && funcBody(as, "hz38HideVanilla").indexOf("KeepHold") < 0, "the hold button stays able to receive the key (the holder is masked, never alpha 0)");
+expect(funcBody(as, "hz38HideVanilla").indexOf("hzT19HideA(aw") < 0 && !/\.alpha\s*=[^=]/.test(funcBody(as, "hz38HideVanilla")), "the activation widget is not alpha-hidden");
+expect(funcBody(as, "hz38HideVanilla").indexOf("hzT19HidePromptTree") < 0, "no per-piece alpha walk over the prompt art");
 expect(funcBody(as, "hzT19KeepHold").indexOf("p.alpha < 1") >= 0, "hold ancestors are restored to alpha 1");
 
 const onFrame = funcBody(as, "hzOnFrame");

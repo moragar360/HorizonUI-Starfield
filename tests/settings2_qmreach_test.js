@@ -314,7 +314,10 @@ expect(!/ContainerLineAnchor_mc\.(x|y)\s*=/.test(tick) && !/SetAnchor/.test(tick
 const showRet = fnText(as, "hzT19ShowReticle").body;
 expect(/keepLine/.test(showRet) && /!keepLine && ch != rt/.test(showRet) && /hzT19HideA\(ch\)/.test(showRet),
 	"Crosshair and Follow Target hide the leader-line shapes and keep the circle, in the existing reticle walk");
-expect(/hzT19ShowReticle\(rw, ringMode == 2\)/.test(as), "Line End is the only anchor that keeps the vanilla line");
+// 0.44.1: the hide is a mask (hz38HideVanilla -> hzVanRing); ring mode 2 (Line End only, hzTgRingShow) leaves the line Shapes unmasked
+const ringShow = fnText(as, "hzTgRingShow").body, vanRing = fnText(as, "hzVanRing").body;
+expect(/this\.hzVanRing\(rw,this\.hzTgRingShow\(kind\)\)/.test(fnText(as, "hz38HideVanilla").body) && /if\(this\.hzTgAnchor == 2\) \{ return 2; \}/.test(ringShow) && (ringShow.match(/return 2/g) || []).length === 1
+	&& /if\(mode == 2\) \{ this\.hzVanMaskOff\(ch\); \} else \{ this\.hzVanMaskOn\(ch\); \}/.test(vanRing), "Line End is the only anchor that keeps the vanilla line");
 host.hzTgAim = new Function("anchor", "cx", "cy", "ox", "oy", "lx", "ly", "hasLine", PREAMBLE + "\n" + asToJs(fnText(as, "hzTgAim").body));
 host.hzTgRingShow = new Function("kind", PREAMBLE + "\n" + asToJs(fnText(as, "hzTgRingShow").body));
 function aimOf(anchor, cx, cy, ox, oy, lx, ly, hasLine) {

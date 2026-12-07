@@ -80,6 +80,7 @@ function makeHost(opt) {
 		hzQName: "", hzQObjStr: "", hzQDistStr: "", hz27QSubs: [], hz27QL: [], hz27QLD: [], hz27QH: 78,
 		hzQW: 380, hzQMaxH: 160, hzQWrap: true, hzQPW: 380, hzQDW: 380, hzCQDW: 420, hzCQH: 36, hzCQPW: 420, hzCQOMv: false,
 		hzQTopT: 10, hzQTopO: 37, hzQObjB: 54, hzQSubY0: 60, hzQSubN: 0, hzCQTopO: 26,
+		hzQ19L: null, hzQOffDy: 0, hzQOMv: false, hzQOY0: undefined, hzQTopL: 27, hz27ActHas: false, hz27ActOff: false,   // 0.44.1 off-planet line
 		hzQsOk: false, hzQsR: null, hzQsName: null, hzQsObj: null, hzQsDist: null, hzQsSubN: -1, hzQsSubD: null, hzQsSubT: null, hzQsSubO: null,
 		hzQsHdr: -1, hzQsTs: NaN, hzQsFace: -1, hzQsFont: null, hzQsFMod: null, hzQsLs: -2, hzQsQL: null, hzQsQLD: null, hzQsQLN: -1, hzQsH: NaN, hzQsMc: null,
 		hzFontLive: "Exo2", hzQsLive: "Exo2", hzFontText(s) { return s; },
@@ -97,7 +98,7 @@ function makeHost(opt) {
 	h.hzQ19T = mk(74, 208, 15); h.hzQ19D = mk(282, 84, 14); h.hzQ19O = mk(74, 292, 13);
 	h.hzCQ19T = mk(32, 200, 12); h.hzCQ19O = mk(120, 200, 12); h.hzCQ19D = mk(326, 80, 12);
 	for (let i = 0; i < 3; i++) { h.hz27QL.push(mk(74, 292, 13)); h.hz27QLD.push(mk(286, 80, 13)); }
-	for (const n of ["hzQSync", "hzQsSame", "hzQsKeep", "hzQsTops", "hzQsField", "hz27QLayout", "hzFitText", "hzQWrapTo", "hzQOneLine", "hzQWrapStd", "hzQWrapCmp", "hzCQW", "hzCQSize", "hzQWClamp", "hzQHClamp"]) bind(h, n);
+	for (const n of ["hzQSync", "hzQsSame", "hzQsKeep", "hzQsTops", "hzQsField", "hz27QLayout", "hzFitText", "hzQWrapTo", "hzQOneLine", "hzQOneOff", "hzQWrapStd", "hzQWrapCmp", "hzCQW", "hzCQSize", "hzQWClamp", "hzQHClamp"]) bind(h, n);
 	return h;
 }
 const OBJ = "Travel to the Scorpius system, dock with The Eye, and help Matteo and Noel get the remaining artifacts to safety before the Hunter arrives";

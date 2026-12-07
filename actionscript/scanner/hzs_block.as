@@ -2030,7 +2030,7 @@
       {
          return this.bDoingSocialScan || this.CurrentPickRefType == this.PICK_TYPE_NPC;
       }
-      private var hzsSocNm:String = "";   // name on the person card; the world tag still draws it too
+      private var hzsSocNm:String = "";   // the scanned person's name (the card draws it only when no world tag does, hzsSocName)
       private var hzsSocId:uint = 0;       // uFormID of that person
       // Purpose: remember which person's name is on the social card.
       // The world tag reads this on its existing redraw and skips that name. No spell walk.
@@ -2071,12 +2071,23 @@
          if(rows.length == 0 && b == null)
          {
             // v0.40.2: a scanned person with nothing to act on says so (the game shows no skill list then)
-            if(uint(this.CurrentPickRefType) == this.PICK_TYPE_NPC && this.hzsPickSettled() && this.hzsPA.bIsAlive !== false) { this.hzsSocRemember(who); return {"rows":[],"b":null,"n":who,"note":this.hzsCs("No bounty") + "  " + String.fromCharCode(0xB7) + "  " + this.hzsCs("no social skill to use")}; }
+            if(uint(this.CurrentPickRefType) == this.PICK_TYPE_NPC && this.hzsPickSettled() && this.hzsPA.bIsAlive !== false) { this.hzsSocRemember(who); return {"rows":[],"b":null,"n":this.hzsSocName(who),"note":this.hzsCs("No bounty") + "  " + String.fromCharCode(0xB7) + "  " + this.hzsCs("no social skill to use")}; }
             this.hzsSocRemember("");
             return null;
          }
          this.hzsSocRemember(who);
-         return {"rows":rows,"b":b,"n":who};
+         return {"rows":rows,"b":b,"n":this.hzsSocName(who)};
+      }
+      // Purpose: the name the person card draws (0.44.1: the name is shown once). When the world tag names this
+      // person (same gates as hzsMTag for a person: tags on, pick settled and live), the tag next to the reticle carries
+      // the name and the card starts at its PERSON / SOCIAL SKILLS row. Otherwise the card names the person.
+      // Inputs: the person's display name. Outputs: that name, or "". Author: Moragar.
+      private function hzsSocName(who:String) : String
+      {
+         if(who == null || who.length == 0) { return ""; }
+         var tagged:Boolean = false;
+         try { tagged = this.hzsAim !== false && this.hzsOn("ScanShowWorldTags") && uint(this.CurrentPickRefType) == this.PICK_TYPE_NPC && this.hzsPickSettled() && this.hzs51PickLive(); } catch(eSn:Error) { tagged = false; }
+         return tagged ? "" : who;
       }
       // r5: the provider's current pick (MonoclePickRefData, the object the game updates in place) is still the pick the game
       // applied (same type, form and handle). When the crosshair leaves a target the provider changes at once, but the game
@@ -2275,10 +2286,9 @@
          var np:Boolean = t == this.PICK_TYPE_NPC;   // a person: the name only
          var nm:String = mk ? this.hzsPickMarkName(d) : (d.sName != null ? String(d.sName) : "");
          if(nm.length == 0) { return null; }
-         // The person card also draws this name. The world tag still draws it: the hand
-         // scanner's PERSON SCAN row is this tag, and skipping it removed the only name
-         // next to the reticle. The measured block (hzsBlock) keeps a second line from
-         // covering the type row. Do not drop the tag because the card remembered the name.
+         // The world tag keeps the person's name: the hand scanner's PERSON SCAN row is this tag,
+         // next to the reticle. 0.44.1: the person card leaves the name out under the same gates
+         // (hzsSocName), so the name is drawn once. Do not drop the tag for the card.
          var col:uint = this.hzsAccent();
          var sym:String = "";
          var sub:String = "";
@@ -3168,7 +3178,10 @@
          this.hzsTk = 1;
          tp.scaleX = tp.scaleY = tk;
          tp.x = tpx;
-         tp.y = tpy;
+         // 0.44.1: a long name wraps to a second line. The tag grows upward from its one-line footprint (52), so its
+         // bottom edge stays where a one-line tag ends and it never covers the card placed under it. The leader still
+         // meets the tag (its point, 26 down from the one-line top, stays inside the card).
+         tp.y = Math.round(tpy - Math.max(0,cardH - 52) * tk);
          tp.visible = true;
       }
 

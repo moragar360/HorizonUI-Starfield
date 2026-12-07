@@ -316,7 +316,7 @@ Object.defineProperty(TextField.prototype, "length", { get: function() { return 
 // ---- hosts ----
 const QFUNCS = ["hzTxtObj", "hzFitText", "hzTW", "hzUC", "hzTxtTop", "hz27QLayout", "hzFontFamNorm", "hzFontCovered", "hzFontFamLive", "hzFontText", "hzFontHorizonBase", "hzFontName", "hzApplyFmt", "hzApplyFmt19", "hzTextSz19",
 	"hzVitTextSz", "hzChipSz", "hzChipSzOn", "hzHdrCase", "hzHdr19", "hzSetSz", "hzLayNow", "hzT", "hz27QBuild", "hzQSync"];   // 0.43.4: hzSetSz calls hzLayNow on a size change
-const QNEW_ONLY = ["hzQsSame", "hzQsKeep", "hzQsTops", "hzQsField", "hzQOneLine", "hzQWrapTo", "hzQWrapStd", "hzQWrapCmp", "hzCQW", "hzCQSize"];
+const QNEW_ONLY = ["hzQsSame", "hzQsKeep", "hzQsTops", "hzQsField", "hzQOneLine", "hzQOneOff", "hzQWrapTo", "hzQWrapStd", "hzQWrapCmp", "hzCQW", "hzCQSize"];
 const QCHANGED = ["hzTxtObj", "hzApplyFmt", "hzQSync"];
 
 function makeQHost(kind, env) {
@@ -350,6 +350,7 @@ function makeQHost(kind, env) {
 		// one-line card); the wrap layout is covered by tests/quest_wrap_test.js
 		hzQW: 380, hzQMaxH: 160, hzQWrap: false, hzQPW: 380, hzQDW: 380, hzCQDW: 420, hzCQH: 36, hzCQPW: 420, hzCQOMv: false, hzQsW: NaN, hzQsMh: NaN, hzQsWr: null,
 		hzQTopT: 10, hzQTopO: 37, hzQObjB: 54, hzQSubY0: 60, hzQSubN: 0, hzCQTopO: 26,
+		hzQ19L: null, hzQOffDy: 0, hzQOMv: false, hzQOY0: undefined, hzQTopL: 27, hz27ActHas: false, hz27ActOff: false,   // 0.44.1 off-planet line (off here)
 		qDraw: 0, probes: [],
 		hzPerfNow: function() { return 0; }, hzRgPush: function() {}, hzPsSpan: function() {},
 		hzDarkText: function() { return h.hzDark; }, hzTextAccent: function() { return 0x7fd0ff; }, hzIconCol: function(c) { return c >>> 0; },
