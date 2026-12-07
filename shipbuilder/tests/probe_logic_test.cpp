@@ -4355,11 +4355,11 @@ static void CheckRound6(const fs::path& root)
 	// 3. A saved row with no maker is asked again once, on a later part list.
 	{
 		const std::string pool = FunctionBody(browser, "askPoolMakers");
-		Expect(Has(pool, "tries < 2") && Has(pool, "this.partsGen > int(this.poolAskedGen[id])") && Has(pool, "this.makerByForm[id] == null") &&
-				   !Has(pool, "this.poolAsked[id] = true;"),
-			"a maker miss on a saved row is retried once per later part list, at most twice in all");
-		Expect(InOrder(browser, {"this.rows = built;", "this.partsGen++;", "this.askPartCache();", "this.countGated(built);", "this.notePartCache(this.tabName"}),
-			"the part list arrival bumps the ask generation and counts gated parts before it is saved");
+		Expect(InOrder(pool, {"var ready:Boolean = this.makersRead();", "this.makerByForm[id] == null", "(was.length == 0 || (was == \"early\" && ready))",
+								"this.poolAsked[id] = ready ? \"ready\" : \"early\";"}) && !Has(pool, "this.poolAsked[id] = true;") && !Has(browser, "partsGen"),
+			"a saved row's maker is asked when first seen and once more after the plugin has read its maker files");
+		Expect(InOrder(browser, {"this.rows = built;", "this.askPartCache();", "this.countGated(built);", "this.notePartCache(this.tabName"}),
+			"the part list arrival counts gated parts before it is saved");
 	}
 
 	// 5. Pills: every maker, a paged menu, and the one-rule note.
@@ -4385,10 +4385,67 @@ static void CheckRound6(const fs::path& root)
 		const std::string text = FunctionBody(browser, "gatedText");
 		Expect(Has(text, "\" locked\"") && Has(text, "\" not offered here\"") && Has(text, "this.browseTab.length > 0 || this.isCustom(this.horizonCat)"),
 			"the status line names locked and not-offered parts on a game tab");
-		Expect(Has(browser, "\"Showing \" + this.shownCount() + \" of \" + this.rows.length + this.gatedText()") &&
-				   Has(browser, "The game lists only the parts this ship technician sells at your level."),
+		Expect(Has(browser, "\"Showing \" + this.shownCount() + \" of \" + this.rows.length + this.hiddenText() + this.gatedText()") &&
+				   Has(browser, "The game lists only the parts this ship technician sells at your level. With a part selected on the ship, it lists only parts that fit it; deselect it to see the rest."),
 			"an empty game tab says why it is empty");
 	}
+}
+
+// Round 6 follow-up: the review's should-fixes, and parts with no maker (often a plugin's
+// own parts) shown at the top and open instead of in a closed group at the bottom.
+static void CheckRound6Follow(const fs::path& root)
+{
+	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
+
+	// S-1: a click on a part the game list does not hold feeds the list once and looks again.
+	const std::string sel = FunctionBody(browser, "selectPart");
+	Expect(InOrder(sel, {"var j:int = this.listIndexOf(list,param1);", "if(j < 0)", "if(this.missId == param1 || this.rowById(param1) == null) { return; }",
+						   "this.missId = param1;", "this.fedSig = \"\";", "this.refeed();", "j = list != null ? this.listIndexOf(list,param1) : -1;",
+						   "this.hsb.note(\"SELECT miss id=\"", "if(j < 0) { return; }", "list.selectedIndex = j;"}),
+		"a missed form id feeds the game list once, retries and logs; the same id is not fed again until a new list");
+	Expect(InOrder(FunctionBody(browser, "onParts", "internal"), {"this.fedCount = -1;", "this.missId = \"\";"}),
+		"a new part list clears the missed id");
+
+	// S-2: the second ask waits for the maker files, so a miss after that is the real answer.
+	const std::string read = FunctionBody(browser, "makersRead");
+	Expect(InOrder(read, {"if(this.userMakers == null) { this.customMakerNames(); }", "return this.userMakers != null;"}),
+		"the maker files count as read once the plugin answers the maker list");
+
+	// S-4: the pill maker list is built again only when its inputs change.
+	const std::string makers = FunctionBody(browser, "pillMakerNames", "internal");
+	Expect(InOrder(makers, {"var key:String = this.tileGen + \"|\" + this.partCacheN", "if(this.pillMakers != null && this.pillMakersKey == key) { return this.pillMakers.concat(); }",
+							  "var addName:Function", "this.pillMakers = out;", "this.pillMakersKey = key;", "return out.concat();"}) && !Has(makers, "var add:Function"),
+		"the pill maker list is cached by the saved parts, the open list and the player's makers");
+
+	// Doors: Unsorted first and open; Find opens the groups that hold matches.
+	const std::string rebuild = FunctionBody(browser, "rebuild");
+	Expect(InOrder(rebuild, {"this.appendBucket(out,order,loose,\"u:\");", "var finding:Boolean = this.findText.length > 0;", "var mode:String = this.hsb.groupMode;",
+							   "var openG:Boolean = finding || this.open[\"m:\" + maker] == true;", "this.appendBucket(out,order,moved,\"c:\");", "this.closedRows = order.length - leafN;"}) &&
+			   Has(rebuild, "var openS:Boolean = finding || this.open[key] == true;"),
+		"parts with no maker come first, in the game's order, and Find opens the groups it matches in");
+	const std::string bucket = FunctionBody(browser, "appendBucket");
+	Expect(Has(bucket, "var openG:Boolean = this.findText.length > 0 || (param4 == \"u:\" ? this.open[key] != true : this.open[key] == true);"),
+		"Unsorted is open until the player closes it; moved-here groups stay closed until opened");
+	Expect(Has(FunctionBody(browser, "ensureVisible"), "if(this.open[\"u:Unsorted\"] == true) { this.open[\"u:Unsorted\"] = false; this.rebuild(); }"),
+		"bringing an Unsorted part into view opens the group under the open-until-closed flag");
+
+	// The status line says where listed parts are out of sight.
+	const std::string hidden = FunctionBody(browser, "hiddenText");
+	Expect(Has(hidden, "\" hidden by pills or Find\"") && Has(hidden, "\" in closed groups\"") && Has(hidden, "this.rows.length - this.shownCount()"),
+		"the status line counts parts hidden by pills or Find and matches inside closed groups");
+	Expect(Has(browser, "\"Showing \" + this.shownCount() + \" of \" + this.rows.length + this.hiddenText() + this.gatedText()"),
+		"the status line carries the hidden counts");
+
+	// Change-only debug lines.
+	const std::string view = FunctionBody(browser, "noteView");
+	Expect(InOrder(view, {"if(!this.hsb.debugging || this.upgrade) { return; }", "\"PARTS view tab=\"", "\" game=\"", "\" shown=\"", "\" unsorted=\"", "\" group=top,\"",
+							"\" closed=\"", "\" pills=\"", "if(line == this.viewNoted) { return; }", "this.hsb.note(line);"}),
+		"a part list logs its counts and where Unsorted parts landed, only with debugging on and only on a change");
+	Expect(InOrder(FunctionBody(browser, "onParts", "internal"), {"this.rebuild();", "this.noteView();", "this.refeed();"}),
+		"the view line is logged once per part list, after the rebuild");
+	Expect(InOrder(FunctionBody(browser, "rebuildFind"), {"if(hits.length >= 48 && this.hsb.debugging && this.findCapNoted != this.findShown)", "this.findCapNoted = this.findShown;",
+														   "\"FIND cap 48 reached", "for(var seenKey:String in this.seenParts)"}),
+		"Find across categories logs once per search when the hit cap cut it short");
 }
 
 static void CheckRound5(const fs::path& root)
@@ -4809,6 +4866,7 @@ int main()
 	CheckRound4(root);
 	CheckRound5(root);
 	CheckRound6(root);
+	CheckRound6Follow(root);
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";

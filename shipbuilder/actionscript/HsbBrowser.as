@@ -204,15 +204,21 @@ package
       private var partCacheN:int = 0;
       // Form ids already sent to the maker lookup for the saved lists, so each is asked once.
       private var poolAsked:Object = {};
-      private var poolAskedGen:Object = {};
-      // The part-list arrival that last asked a saved row's maker. A miss is asked again
-      // once on a later arrival, not on a paint, so a maker the plugin could not name at
-      // first does not leave the row Unsorted for the whole visit.
-      private var partsGen:int = 0;
       // On the open game tab: rows the game shows dimmed (bDisabled), and saved parts of
       // this tab that the game did not list this time. Counted once per part list.
       private var lockedNow:int = 0;
       private var notOffered:int = 0;
+      // The last form id a click could not find in the game list; the list is fed again
+      // once for it. Cleared when a new part list arrives.
+      private var missId:String = "";
+      // Shown rows that sit inside a closed group, from the last rebuild.
+      private var closedRows:int = 0;
+      // The last part-list summary logged (debugging only), so only a change is logged.
+      private var viewNoted:String = "";
+      private var findCapNoted:String = "";
+      // The pill maker list and the state it was built from (S-4).
+      private var pillMakers:Array = null;
+      private var pillMakersKey:String = "";
       // A game tab shown from the saved list. Empty while the game's own tab is shown.
       private var browseTab:String = "";
       // Why the saved view of browseTab is empty, when a jump to it could not be made.
@@ -512,7 +518,6 @@ package
             i++;
          }
          this.rows = built;
-         this.partsGen++;
          if(!this.upgrade)
          {
             // The saved lists are read once per visit; this landing is merged into them.
@@ -542,6 +547,7 @@ package
          this.fedSig = "";
          this.fedCount = -1;
          this.scroll = 0;
+         this.missId = "";
          if(this.jumpName.length > 0)
          {
             var here:Boolean = false;
@@ -563,6 +569,7 @@ package
             }
          }
          this.rebuild();
+         this.noteView();
          this.refeed();
          this.ensureVisible(this.selId);
          this.selectLanded();
@@ -734,6 +741,49 @@ package
          }
       }
 
+      // Purpose: say where listed parts are out of sight. Inputs: none. Outputs: "" or
+      //    " - N hidden by pills or Find" and " - N in closed groups" (middle dots), the
+      //    latter only while pills or Find are on, when a closed group can hide a match.
+      // Dependencies: shownCount, closedRows. Author: Moragar. Last modified: 2026-12-07.
+      private function hiddenText():String
+      {
+         if(this.browseTab.length > 0 || this.isCustom(this.horizonCat)) { return ""; }
+         var out:String = "";
+         var hidden:int = this.rows.length - this.shownCount();
+         var filtering:Boolean = this.hsb.pills.onFor(this.tabId).length > 0 || this.findText.length > 0;
+         if(hidden > 0 && filtering) { out += " \u00B7 " + hidden + " hidden by pills or Find"; }
+         if(this.closedRows > 0 && filtering) { out += " \u00B7 " + this.closedRows + " in closed groups"; }
+         return out;
+      }
+
+      // Purpose: one debug line when a part list's view changes: the tab, the game's count,
+      //    the shown count, the Unsorted rows and where that group sits, and the active pills.
+      //    Inputs: none. Outputs: one note, only with debugging on and only when the summary
+      //    differs from the last one. Dependencies: rows, shownRows, open.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function noteView():void
+      {
+         if(!this.hsb.debugging || this.upgrade) { return; }
+         var names:Array = [];
+         var loose:int = 0;
+         var i:int = 0;
+         while(i < this.shownRows.length)
+         {
+            if(String(this.shownRows[i].maker) == "Unsorted")
+            {
+               loose++;
+               if(names.length < 6) { names.push(this.cleanText(String(this.shownRows[i].name)).substr(0,24)); }
+            }
+            i++;
+         }
+         var line:String = "PARTS view tab=" + this.tabName + " game=" + this.rows.length + " shown=" + this.shownCount() + " unsorted=" + loose +
+            (loose > 0 ? " group=top," + (this.open["u:Unsorted"] == true ? "closed" : "open") + " names=" + names.join("|") : "") +
+            " closed=" + this.closedRows + " pills=" + this.hsb.pills.onFor(this.tabId).length + (this.findText.length > 0 ? " find=on" : "");
+         if(line == this.viewNoted) { return; }
+         this.viewNoted = line;
+         this.hsb.note(line);
+      }
+
       // Purpose: the status line's note on parts the game gated. Inputs: none.
       // Outputs: "" or " - N locked - N not offered here" (middle dots). Dependencies: none.
       private function gatedText():String
@@ -775,14 +825,16 @@ package
       // Purpose: ask the maker lookup once for saved rows it has not named, so their
       //    maker, type, tag and category are known before they are shown or counted.
       // Inputs: none. Outputs: makerByForm, typeByForm, subByForm and catByForm entries.
-      //    At most 512 ids per call; an id is asked when first seen and, if the plugin
-      //    had no maker for it, once more on a later part list (partsGen).
+      //    At most 512 ids per call; an id is asked when first seen and, if that ask came
+      //    before the plugin read its maker files, once more after (makersRead).
       // Dependencies: askMakers. Runs on a category click, a Find or a grid paint that
       //    needs the saved rows, not per frame.
       // Author: Moragar. Last modified: 2026-12-07.
       private function askPoolMakers():void
       {
          var ask:Array = [];
+         // The plugin's maker list reply is empty until its maker files are read.
+         var ready:Boolean = this.makersRead();
          var t:int = 0;
          while(t < this.partCacheTabs.length)
          {
@@ -791,14 +843,14 @@ package
             while(i < rows.length)
             {
                var id:String = String(rows[i].id);
-               // Asked at most twice: once when first seen, and once more on a later part
-               // list if the plugin had no maker then (the maker file or the keyword read
-               // was not ready). A row with an answer is never asked again.
-               var tries:int = this.poolAsked[id] != null ? int(this.poolAsked[id]) : 0;
-               if(tries < 2 && (this.makerByForm == null || this.makerByForm[id] == null) && (tries == 0 || this.partsGen > int(this.poolAskedGen[id])))
+               // Asked when first seen, and once more after the plugin has read its maker
+               // files if the first ask came before that. A miss after the files are read
+               // is final for the visit: neither the maker list nor the part's manufacturer
+               // keyword names it, so Unsorted is the true answer, not a timing gap.
+               var was:String = this.poolAsked[id] != null ? String(this.poolAsked[id]) : "";
+               if((this.makerByForm == null || this.makerByForm[id] == null) && (was.length == 0 || (was == "early" && ready)))
                {
-                  this.poolAsked[id] = tries + 1;
-                  this.poolAskedGen[id] = this.partsGen;
+                  this.poolAsked[id] = ready ? "ready" : "early";
                   ask.push(rows[i]);
                   if(ask.length >= 512) { this.askMakers(ask); ask = []; }
                }
@@ -1631,6 +1683,13 @@ package
             else { rest.push(movedRow); }
             i++;
          }
+         // Parts no maker list, keyword, tab or brand names (often a plugin's own parts)
+         // come first and open, in the game's order, as the game lists a plugin's parts at
+         // the top of a tab. At the bottom and closed, they looked missing.
+         this.appendBucket(out,order,loose,"u:");
+         // Find in this tab opens every group that holds a match, so a match is never
+         // only a closed header.
+         var finding:Boolean = this.findText.length > 0;
          var mode:String = this.hsb.groupMode;
          if(mode != "off" && !this.grid && !this.readOnly)
          {
@@ -1657,7 +1716,7 @@ package
             {
                var maker:String = String(makers[g]);
                var parts:Array = groups[maker] as Array;
-               var openG:Boolean = this.open["m:" + maker] == true;
+               var openG:Boolean = finding || this.open["m:" + maker] == true;
                out.push({"type":"group","key":"m:" + maker,"label":maker,"rows":parts,"open":openG,"depth":0});
                var subs:Array = mode == "both" ? this.makerGroups(parts) : this.subGroups(parts);
                var s:int = 0;
@@ -1668,7 +1727,7 @@ package
                   if(nest)
                   {
                      var key:String = (mode == "maker" ? "s:" : "k:") + maker + "|" + sg.size;
-                     var openS:Boolean = this.open[key] == true;
+                     var openS:Boolean = finding || this.open[key] == true;
                      var subName:String = mode == "maker" ? this.subLabel(sg.size) : String(sg.size);
                      if(openG) { out.push({"type":"sub","key":key,"label":subName,"rows":sg.rows,"open":openS,"depth":1}); }
                      var r:int = 0;
@@ -1704,15 +1763,23 @@ package
                i++;
             }
          }
-         this.appendBucket(out,order,loose,"u:");
          // Saved rows go last, so the game rows keep their positions in the fed list.
          this.appendBucket(out,order,moved,"c:");
          this.flat = out;
          this.leaves = order;
+         var leafN:int = 0;
+         i = 0;
+         while(i < out.length)
+         {
+            if(String(out[i].type) == "leaf") { leafN++; }
+            i++;
+         }
+         this.closedRows = order.length - leafN;
       }
 
-      // Purpose: add one group per category, or the Unsorted group. Default closed,
-      //    like the maker groups. The header's count is the number of parts.
+      // Purpose: add one group per category, or the Unsorted group. Moved-here groups
+      //    are closed until opened; Unsorted is open until closed. The header's count
+      //    is the number of parts.
       private function appendBucket(param1:Array, param2:Array, param3:Array, param4:String):void
       {
          if(param3 == null || param3.length == 0) { return; }
@@ -1732,7 +1799,9 @@ package
             var name:String = String(names[g]);
             var parts:Array = by[name] as Array;
             var key:String = param4 + name;
-            var openG:Boolean = this.open[key] == true;
+            // Unsorted is open until the player closes it (true here means closed); the
+            // group toggle flips the same flag. Find opens it while it holds a match.
+            var openG:Boolean = this.findText.length > 0 || (param4 == "u:" ? this.open[key] != true : this.open[key] == true);
             param1.push({"type":"group","key":key,"label":name,"rows":parts,"open":openG,"depth":0});
             var r:int = 0;
             while(r < parts.length)
@@ -1979,7 +2048,20 @@ package
          // another category leaves Horizon's list but stays in the game's until the
          // next feed), so a click picked the part beside it, or nothing.
          var j:int = this.listIndexOf(list,param1);
-         if(j < 0) { return; }
+         if(j < 0)
+         {
+            // A part Horizon lists but the game list does not hold (fed before a rebuild):
+            // feed the list once for this id and look again. A second miss on the same id
+            // waits for the next part list, so a hover cannot feed it over and over.
+            if(this.missId == param1 || this.rowById(param1) == null) { return; }
+            this.missId = param1;
+            this.fedSig = "";
+            this.refeed();
+            list = this.nativeList();
+            j = list != null ? this.listIndexOf(list,param1) : -1;
+            if(this.hsb.debugging) { this.hsb.note("SELECT miss id=" + param1 + (j >= 0 ? " fed again, found" : " fed again, still missing")); }
+            if(j < 0) { return; }
+         }
          try
          {
             if(int(list.selectedIndex) != j) { list.selectedIndex = j; }
@@ -2112,7 +2194,7 @@ package
                }
                else if(String(r.maker) == "Unsorted")
                {
-                  if(this.open["u:Unsorted"] != true) { this.open["u:Unsorted"] = true; this.rebuild(); }
+                  if(this.open["u:Unsorted"] == true) { this.open["u:Unsorted"] = false; this.rebuild(); }
                }
                var mode:String = this.hsb.groupMode;
                if(movedName.length == 0 && String(r.maker) != "Unsorted" && mode != "off" && !this.grid)
@@ -3385,6 +3467,12 @@ package
                hits.push({"id":"find:" + i,"name":name,"maker":maker,"category":String(src.tab),"findTab":String(src.tab),"findName":name,"order":i,"size":"","partType":"","subtype":"","stat1":NaN,"variants":0,"disabled":false,"key":name.toLowerCase()});
             }
             i++;
+         }
+         // Find across categories stops at 48 hits; say so once per search in the log.
+         if(hits.length >= 48 && this.hsb.debugging && this.findCapNoted != this.findShown)
+         {
+            this.findCapNoted = this.findShown;
+            this.hsb.note("FIND cap 48 reached before the parts seen this visit; type more letters");
          }
          // Parts a part list showed that the maker list does not name. Their tab is
          // the exact tab they were listed on.
@@ -4746,9 +4834,13 @@ package
       // Author: Moragar. Last modified: 2026-12-07.
       internal function pillMakerNames():Array
       {
+         // Built again only when the saved parts, the open list or the player's makers
+         // changed; opening the menu again reuses it.
+         var key:String = this.tileGen + "|" + this.partCacheN + "|" + this.rows.length + "|" + (this.userMakers != null ? this.userMakers.length : -1) + "|" + this.tabName;
+         if(this.pillMakers != null && this.pillMakersKey == key) { return this.pillMakers.concat(); }
          var seen:Object = {};
          var out:Array = [];
-         var add:Function = function(param1:String):void
+         var addName:Function = function(param1:String):void
          {
             if(param1 == null || param1.length == 0 || param1 == "Unsorted" || seen[param1] == true) { return; }
             seen[param1] = true;
@@ -4757,7 +4849,7 @@ package
          var i:int = 0;
          while(i < this.rows.length)
          {
-            add(String(this.rows[i].maker));
+            addName(String(this.rows[i].maker));
             i++;
          }
          var t:int = 0;
@@ -4772,7 +4864,7 @@ package
                var m:String = this.makerFromIndex(String(rows[i].id));
                if(m.length == 0) { m = tabMaker; }
                if(m.length == 0) { m = makerOf(String(rows[i].name)); }
-               add(m);
+               addName(m);
                i++;
             }
             t++;
@@ -4781,11 +4873,13 @@ package
          i = 0;
          while(i < fixed.length)
          {
-            add(String(fixed[i]));
+            addName(String(fixed[i]));
             i++;
          }
          out.sort(Array.CASEINSENSITIVE);
-         return out;
+         this.pillMakers = out;
+         this.pillMakersKey = key;
+         return out.concat();
       }
 
       internal function sizeNames():Array
@@ -5287,7 +5381,7 @@ package
          var g:Graphics = this.gfx;
          var y:Number = this.paintPills(param1,param2,param3);
          var showing:TextField = k.text(14,HsbKit.TEXT);
-         k.put(showing,"Showing " + this.shownCount() + " of " + this.rows.length + this.gatedText());
+         k.put(showing,"Showing " + this.shownCount() + " of " + this.rows.length + this.hiddenText() + this.gatedText());
          k.fit(showing);
          this.add(showing,param2,y + 2);
          var on:Array = this.hsb.pills.onFor(this.tabId);
@@ -5686,7 +5780,7 @@ package
             if(!searching && !saved && this.rows.length == 0 && !this.upgrade)
             {
                var gate:TextField = k.text(13,HsbKit.MUTED);
-               k.put(gate,"The game lists only the parts this ship technician sells at your level." + (this.notOffered > 0 ? " " + this.notOffered + " saved parts from this tab are not offered here." : ""));
+               k.put(gate,"The game lists only the parts this ship technician sells at your level. With a part selected on the ship, it lists only parts that fit it; deselect it to see the rest." + (this.notOffered > 0 ? " " + this.notOffered + " saved parts from this tab are not offered here." : ""));
                gate.wordWrap = true;
                gate.multiline = true;
                gate.width = param1 - param2 * 2 - 14;
@@ -6037,6 +6131,16 @@ package
       //    the maker files are not read yet, so the next call asks again.
       // Dependencies: callDll. No file is opened here.
       // Author: Moragar. Last modified: 2026-12-07.
+      // Purpose: whether the plugin has read its maker files this visit. Inputs: none.
+      // Outputs: true once the player's maker list came back (customMakerNames asks the
+      //    plugin until it does; no file is opened here). Not per frame.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function makersRead():Boolean
+      {
+         if(this.userMakers == null) { this.customMakerNames(); }
+         return this.userMakers != null;
+      }
+
       internal function customMakerNames():Array
       {
          if(this.userMakers == null)
