@@ -4260,9 +4260,9 @@ namespace HZ
 		for (const auto& n : batch) {
 			if (n.tick == 0 || a_now < n.tick || a_now - n.tick > kRxMaxAge) continue;
 			hzmsg::Hit hit;
-			std::string folded = n.text;
-			try { folded = hzmsg::FoldHudBreaks(n.text); } catch (...) { folded = n.text; }
-			try { hit = hzmsg::Match(folded, phrases); } catch (...) { hit = {}; }
+			// Suffix, reaction, and crew matchers see the original text, or only
+			// its last line. Folding first would join a prefix onto the name.
+			try { hit = hzmsg::MatchHudCard(n.text, phrases); } catch (...) { hit = {}; }
 			if (hit.ok && n.truncated)
 				hit = {};
 			if (!hit.ok) {
@@ -4271,6 +4271,7 @@ namespace HZ
 						continue;
 					if (hzlog::IsSaveLine(n.text) || hzlog::IsCalmedLine(n.text, phrases))
 						continue;
+					const auto folded = hzmsg::FoldHudBreaks(n.text);
 					hit = hzmsg::GameNotice(folded, n.artifact);
 				} catch (...) {
 					hit = {};

@@ -929,6 +929,24 @@ int main()
 			Expect(typo.ok && typo.name == "GAME", "GameNotice Artifakt stays GAME");
 			const auto nl = hzmsg::GameNotice("Artifact\nETA");
 			Expect(!nl.ok, "GameNotice newline misses");
+			const auto joined = hzmsg::Match(hzmsg::FoldHudBreaks("Note\nSam Coe liked that."), en);
+			Expect(joined.ok && joined.kind == "reaction" && joined.name == "Note Sam Coe",
+				"folding first would name the prefix");
+			const auto card = hzmsg::MatchHudCard("Note\nSam Coe liked that.", en);
+			Expect(card.ok && card.kind == "reaction" && card.name == "Sam Coe",
+				"the last line keeps Sam Coe");
+			Expect(card.name != "Note Sam Coe", "the prefix does not join liked that");
+			const auto crew = hzmsg::MatchHudCard("Note\nSam Coe is now following you.", en);
+			Expect(crew.ok && crew.kind == "crew" && crew.sub == "follow" && crew.name == "Sam Coe",
+				"a crew suffix uses the last line");
+			Expect(crew.name != "Note Sam Coe", "the prefix does not join a crew suffix");
+			const auto plain = hzmsg::MatchHudCard("Sam Coe liked that.", en);
+			Expect(plain.ok && plain.name == "Sam Coe", "a single line still matches");
+			const auto raw = hzmsg::Match("Note\nSam Coe liked that.", en);
+			Expect(!raw.ok, "Match still rejects a raw newline");
+			const auto foldedArt = hzmsg::GameNotice(hzmsg::FoldHudBreaks("Artifact\nETA"), false);
+			Expect(foldedArt.ok && foldedArt.kind == "game" && foldedArt.name == "ARTIFACT",
+				"the generic card still folds a multi-line notice");
 			const auto cr = hzmsg::GameNotice("Artifact\rETA");
 			Expect(!cr.ok, "GameNotice CR misses");
 			const auto longLine = std::string(201, 'A');

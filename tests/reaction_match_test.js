@@ -427,7 +427,8 @@ expect(src.indexOf("loves|likes") < 0, "the sentence match is not a regex");
 	expect(poll >= 0 && invoke > poll && cpp.indexOf("comms reaction selftest:", poll) > poll, "the DLL logs the reaction self-test");
 	const pollEnd = cpp.indexOf("void CommsDbgPoll", poll);
 	const pollBody = pollEnd > poll ? cpp.slice(poll, pollEnd) : "";
-	expect(pollBody.indexOf("FoldHudBreaks") >= 0 && pollBody.indexOf("FoldHudBreaks") < pollBody.indexOf("GameNotice"), "a multi-line HUD notice is folded into one line before the card match, so it does not stay a vanilla message");
+	expect(pollBody.indexOf("MatchHudCard(n.text") >= 0 && pollBody.indexOf("MatchHudCard") < pollBody.indexOf("FoldHudBreaks") && pollBody.indexOf("FoldHudBreaks") < pollBody.indexOf("GameNotice(folded"), "suffix matchers see the original text; the fold is only for the generic card");
+	expect(pollBody.indexOf("hzmsg::Match(folded") < 0, "the poll does not match the folded line");
 	function foldHudBreaks(s) {
 		let o = "";
 		let sp = false;
@@ -444,7 +445,7 @@ expect(src.indexOf("loves|likes") < 0, "the sentence match is not a regex");
 	}
 	expect(foldHudBreaks("Artifact\nETA") === "Artifact ETA" && foldHudBreaks("A\r\nB\tC") === "A B C", "a line break or a tab in a HUD notice becomes one space");
 	const notice = fs.readFileSync(path.join(__dirname, "..", "src", "hz_msg_match.h"), "utf8");
-	expect(notice.indexOf("if (line.find('\\n')") >= 0 && notice.indexOf("FoldHudBreaks") >= 0, "GameNotice still rejects a raw newline; the poll folds first");
+	expect(notice.indexOf("if (line.find('\\n')") >= 0 && notice.indexOf("MatchHudCard") >= 0 && notice.indexOf("FoldHudBreaks") >= 0, "GameNotice still rejects a raw newline; the fold is only for that card");
 	expect(gate > invoke, "the self-test call sits before the verbose-trace ifdef");
 	const clipFn = cpp.indexOf("void ScopeClipPoll");
 	const clipEnd = cpp.indexOf("void Poll()", clipFn);
