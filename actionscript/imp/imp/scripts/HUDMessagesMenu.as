@@ -2045,6 +2045,8 @@ package
          var padY:Number = 2;   // 0.44.1 round 5: was 1; the key's text field (line + 4 px gutter) now fits inside the ring
          var tw:Number = Math.ceil(t.textWidth);
          var th:Number = Math.ceil(t.textHeight);
+         var fw:Number = Number(t.width) - 4;   // 0.44.1 round 6: the auto-sized field's own text width, when it is wider
+         if(fw > tw) { tw = Math.ceil(fw); }
          if(!(tw > 0)) { tw = hs; }
          if(th < hs) { th = hs; }
          var ph:Number = th + padY * 2;
@@ -2057,6 +2059,14 @@ package
       // so it hung 1 px over the ring at the top and bottom and the ring cut through the key. The ring is now drawn
       // 0.5 px inside the box, and the box is the field's own height (hzcKeyBox padY 2), so the field, the key and the
       // whole ring sit inside the cap and inside the card. The key text size (hzcHoldFs, 13 px) is unchanged.
+      // 0.44.1 round 6: the key was clipped on the right. Nothing on the card masks or covers the cap (the ring is
+      // drawn on the card's own background shape, under every field), so the one thing that can cut the key is the
+      // key's own field: it was a fixed box (autoSize NONE, width = the cap) and Flash cuts any glyph past its right
+      // text edge (width - 2 px gutter); text wider than the box is laid out from the left, not centered, so the cut is
+      // always on the right. The width came from a separate measuring pass, so any difference between that measure and
+      // the drawn key (face, hinting, letter spacing) was cut off. The field now sizes itself to its text and is
+      // centered on the cap by position, so it can never cut the key. The cap's left edge is a whole pixel, so the
+      // 1 px ring and the key share one grid (the toast passed a fractional x after the measured HOLD word).
       // Inputs: card graphics, the key field, cap left / top / width / height, the measured line height, key, size.
       // Outputs: the ring and fill on g; the field sized and placed. Dependencies: hzcSet. Author: Moragar.
       // Last modified: 2026-12-07.
@@ -2064,19 +2074,19 @@ package
       {
          var word:uint = 0xC9D7DE;
          var r:Number = Math.min(kh,8) / 2;
+         var x0:Number = Math.round(x);
+         var y0:Number = Math.round(y);
          g.lineStyle(1,word,0.9,true);
          g.beginFill(word,0.12);
-         g.drawRoundRect(x + 0.5,y + 0.5,kw - 1,kh - 1,r * 2 - 1,r * 2 - 1);
+         g.drawRoundRect(x0 + 0.5,y0 + 0.5,kw - 1,kh - 1,r * 2 - 1,r * 2 - 1);
          g.endFill();
          g.lineStyle();
-         // the field spans the cap and centers its own text once (0.44.1)
-         kt.autoSize = flash.text.TextFieldAutoSize.NONE;
+         // 0.44.1 round 6: the field sizes itself to the key (no fixed box to cut it) and is centered on the cap
+         kt.autoSize = flash.text.TextFieldAutoSize.LEFT;
          kt.embedFonts = true;
-         kt.width = kw;
-         kt.height = th + 4;
-         this.hzcSet(kt,key,"hnm",hs,0xF4F8FA,0.4,"center");
-         kt.x = Math.round(x);
-         kt.y = Math.round(y + (kh - (th + 4)) / 2);
+         this.hzcSet(kt,key,"hnm",hs,0xF4F8FA,0.4,"left");
+         kt.x = x0 + Math.round((kw - kt.width) / 2);
+         kt.y = Math.round(y0 + (kh - (th + 4)) / 2);
       }
       // Purpose: the hold line, drawn once from hzcToastDraw. HOLD, a key-cap pill, and the action label.
       // The pill matches the Settings footer key cap: a rounded box, a light fill, and a 1 px ring.
@@ -2107,7 +2117,7 @@ package
          hold.x = x;
          hold.y = Math.round(y + (pillH - hold.textHeight) / 2 - 2);
          s.addChild(hold);
-         var hx:Number = x + hold.textWidth + Math.round(6 * z);
+         var hx:Number = Math.round(x + hold.textWidth + 6 * z);   // 0.44.1 round 6: a whole pixel (hzcCapDraw)
          if(kt != null && box != null)
          {
             var kw:Number = Number(box.w);
@@ -2117,7 +2127,7 @@ package
          }
          var lab:TextField = this.hzcField(false);
          this.hzcSet(lab,label,"hrg",hs,word,0,"left");
-         var room:Number = maxW - (hx - x);
+         var room:Number = maxW - (hx - x) - 4;   // 0.44.1 round 6: the label field's 2 px gutters stay inside the column
          if(room < 40) { room = 40; }
          this.hzcFit(lab,room);
          lab.x = hx;

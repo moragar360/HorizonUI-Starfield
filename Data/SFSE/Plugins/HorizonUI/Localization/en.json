@@ -708,7 +708,7 @@
       "person": "TALK|TRADE|BARTER|SPEAK|GREET|FOLLOW|WAIT|DISMISS|RECRUIT",
       "box": "OPEN|SEARCH|LOOT|TRANSFER|TAKE ALL|RUMMAGE",
       "take": "TAKE|PICK UP",
-      "terminal": "ACTIVATE|USE|SIT|SLEEP|READ"
+      "terminal": "ACTIVATE|USE|SIT|SLEEP|READ|SELL|BROWSE SHIPS|BUY SHIPS|VIEW AND MODIFY SHIPS"
     },
     "hud_label": {
       "safe": "SAFE",

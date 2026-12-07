@@ -708,7 +708,7 @@
       "person": "HABLAR|INTERCAMBIAR|SEGUIR",
       "box": "ABRIR|BUSCAR|COGER TODO",
       "take": "COGER",
-      "terminal": "USAR|ACTIVAR|SENTARSE|DORMIR|LEER"
+      "terminal": "USAR|ACTIVAR|SENTARSE|DORMIR|LEER|VENDER|EXAMINAR NAVES|COMPRAR NAVES|VER Y MODIFICAR NAVES"
     },
     "hud_label": {
       "safe": "SEGURO",

@@ -708,7 +708,7 @@
       "person": "ROZMAWIAJ|HANDEL|PODĄŻAJ",
       "box": "OTWÓRZ|SZUKAJ|PRZESZUKAJ|WEŹ WSZYSTKO",
       "take": "WEŹ",
-      "terminal": "UŻYJ|AKTYWUJ|URUCHOM|USIĄDŹ|ŚPIJ|CZYTAJ"
+      "terminal": "UŻYJ|AKTYWUJ|URUCHOM|USIĄDŹ|ŚPIJ|CZYTAJ|SPRZEDAJ|PRZEGLĄDAJ STATKI|KUP STATKI|PRZEGLĄDAJ I MODYFIKUJ STATKI"
     },
     "hud_label": {
       "safe": "BEZPIECZ.",

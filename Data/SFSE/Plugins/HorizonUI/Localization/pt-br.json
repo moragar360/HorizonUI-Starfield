@@ -708,7 +708,7 @@
       "person": "FALAR|COMÉRCIO|SEGUIR",
       "box": "ABRIR|VASCULHAR|PEGAR TUDO",
       "take": "PEGAR",
-      "terminal": "USAR|ACIONAR|ATIVAR|SENTAR|DORMIR|LER"
+      "terminal": "USAR|ACIONAR|ATIVAR|SENTAR|DORMIR|LER|VENDER|VER NAVES|COMPRAR NAVES|VER E MODIFICAR NAVES"
     },
     "hud_label": {
       "safe": "SEGURO",

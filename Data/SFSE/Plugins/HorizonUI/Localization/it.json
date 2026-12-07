@@ -708,7 +708,7 @@
       "person": "PARLA|SCAMBIA|SEGUI",
       "box": "APRI|CERCA|PRENDI TUTTO",
       "take": "PRENDI",
-      "terminal": "USA|INTERAGISCI|ATTIVA|SIEDI|DORMI|LEGGI"
+      "terminal": "USA|INTERAGISCI|ATTIVA|SIEDI|DORMI|LEGGI|VENDI|SFOGLIA LE NAVI|COMPRA NAVI|VEDI E MODIFICA NAVI"
     },
     "hud_label": {
       "safe": "SICURO",

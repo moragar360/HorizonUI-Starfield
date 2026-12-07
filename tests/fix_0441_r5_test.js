@@ -62,6 +62,8 @@ block("item 1", () => {
 		const d = git(["show", "95752f3", "--", "actionscript/scanner/hzs_block.as"]) || "";
 		expect(shas.length === 1 && shas[0].indexOf("95752f3") === 0 && /^\+\s*return tagged \? "" : who;/m.test(d), "item 1: 95752f3 is the only scanner commit in 7379a8c..68ee91d, and it added the card's name drop (" + shas.join(",") + ")");
 	}
+	// 0.44.1 round 6: the card no longer predicts the tag; tests/fix_0441_r6_test.js item 2 covers the name
+	if (!R.fnText(HZS, "hzsSocName")) { expect(!!R.fnText(HZS, "hzsSocShownFor"), "item 1: superseded in round 6 (the card always names the person; fix_0441_r6_test item 2)"); return; }
 	// (a) tag gates hold but the applied pick has no sName: hzsMTag draws no tag, so the card must keep the name
 	let h = scanHost();
 	h.hzsPA.sName = "";
@@ -135,7 +137,8 @@ block("item 2", () => {
 	h2.act(live([]));
 	expect(h2.hzTgCtxShown === "generic" && h2.hzTgCtxLive === true, "item 2: new target, empty first payload, no stale icon (" + h2.hzTgCtxShown + ")");
 	if (h2.hzTgCtxLblPick) h2.hzTgCtxLblPick(["E", "ACTIVATE", "", null, null, null, null, null, null, null, null, null]);
-	expect(h2.hzTgCtxShown === "terminal", "item 2: a generic empty first payload can still be picked again from the printed labels");
+	else h2.act(live([btn("ACTIVATE")]));   // round 6: the next payload with the text picks again (labels are never read)
+	expect(h2.hzTgCtxShown === "terminal", "item 2: a generic empty first payload is picked again once the verb text arrives");
 	h2.act(live([btn("TALK")]));
 	expect(h2.hzTgCtxShown === "person", "item 2: the next target with real verbs picks again");
 	h2.act(live([btn("FROBNICATE")]));
@@ -162,7 +165,8 @@ block("item 3", () => {
 	expect(h.hzTgCtxKind === "generic", "item 3: (setup) an unknown payload verb is generic");
 	const rw0 = ["E", "ACTIVATE", "", null, null, null, null, null, null, null, null, null];
 	if (h.hzTgCtxLblPick) h.hzTgCtxLblPick(rw0);
-	expect(h.hzTgCtxKind === "terminal" && h.hzTgCtxShown === "terminal", "item 3: the shown label ACTIVATE re-picks the terminal icon on the label edge");
+	else h.act(live([btn("$ACTIVATE")]));   // round 6: no label re-pick; a "$" key payload is read by its key name
+	expect(h.hzTgCtxKind === "terminal" && h.hzTgCtxShown === "terminal", "item 3: ACTIVATE picks the terminal icon");
 	const s0 = h.sets;
 	if (h.hzTgCtxLblPick) h.hzTgCtxLblPick(rw0);
 	expect(h.sets === s0 + 0 || h.hzTgCtxKind === "terminal", "item 3: a known type is not picked again");
@@ -170,7 +174,8 @@ block("item 3", () => {
 	const tile = body(AS, "hzT19Tile"), pill = body(AS, "hzT19PromptPill");
 	const writes = (AS.match(/this\.hzTgCtxKind = /g) || []).length;
 	expect(/this\.hzTgCtxSlot\(true,cx,cy,HZ_TG_CTX_FULL_K\);/.test(tile) && /this\.hzTgCtxSlot\(true,/.test(pill) && writes === 1 && /this\.hzTgCtxKind = kind;/.test(body(AS, "hzTgCtxSet")), "item 3: the full card and the compact pill show the one stored type (written only in hzTgCtxSet)");
-	expect((AS.match(/this\.hzTgCtxLblPick\(/g) || []).length === 1 && body(AS, "hzT19LblKeep").indexOf("this.hzTgCtxLblPick(rw0)") >= 0 && !NO_POLL.test(body(AS, "hzTgCtxLblPick")), "item 3: the label re-pick runs only where the labels are read on an edge");
+	const lblCalls = (AS.match(/this\.hzTgCtxLblPick\(/g) || []).length;
+	expect((lblCalls === 0 && body(AS, "hzT19LblKeep").indexOf("hzTgCtx") < 0) || (lblCalls === 1 && body(AS, "hzT19LblKeep").indexOf("this.hzTgCtxLblPick(rw0)") >= 0 && !NO_POLL.test(body(AS, "hzTgCtxLblPick"))), "item 3: no label re-pick outside the label edge (round 6: none at all)");
 });
 
 // ---- item 4: the mission toast key cap ----
@@ -184,13 +189,15 @@ block("item 4", () => {
 	// one cap drawn by the shared helper: the ring and the key's whole field inside the box
 	const recs = [];
 	const g = { lineStyle() {}, beginFill() {}, endFill() {}, drawRoundRect(x, y, w, hh) { recs.push([x, y, w, hh]); } };
-	global.flash = { text: { TextFieldAutoSize: { NONE: "none" } } };
-	const ch = R.baseHost({ flash: global.flash, hzcSet() {} });
+	global.flash = { text: { TextFieldAutoSize: { NONE: "none", LEFT: "left" } } };
+	const ch = R.baseHost({ flash: global.flash, hzcSet(t) { t.textWidth = 9; } });
 	const capFn = R.fnText(HZC, "hzcCapDraw");
 	if (capFn) R.bind(ch, HZC, "hzcCapDraw");
 	expect(!!capFn, "item 4: one cap helper for the toast and the tutorial card (hzcCapDraw)");
 	if (capFn) {
-		const kt = {};
+		// round 6: Flash's auto-sized field is its text plus 2 px gutters; a fixed field keeps its width
+		const kt = { autoSize: "left", textWidth: 9, height: 21 };
+		Object.defineProperty(kt, "width", { get() { return this.autoSize === "none" ? this._w : this.textWidth + 4; }, set(v) { this._w = v; } });
 		const box = h.hzcKeyBox({ textWidth: 9, textHeight: 17 }, 13);
 		ch.hzcCapDraw(g, kt, 100, 40, box.w, box.h, box.th, "L", 13);
 		const r = recs[0];

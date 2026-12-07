@@ -158,7 +158,8 @@ expect(tick.indexOf("hzTgCtx") < 0, "the frame tick does not read or draw the co
 {
 	const keep = fnText(as, "hzT19LblKeep");
 	const calls = (as.match(/this\.hzTgCtxLblPick\(/g) || []).length;
-	expect(!keep || (calls === 1 && keep.body.indexOf("this.hzTgCtxLblPick(rw0)") >= 0 && (tick.match(/this\.hzT19LblKeep\(/g) || []).length === 1 && /if\(this\.hzT19LblDue \|\| this\.hzT19LblC == null\) \{[^\n]*this\.hzT19LblKeep\(rw0\);/.test(tick)), "the icon re-pick from labels runs only on the label read edge");
+	// 0.44.1 round 6: the re-pick is gone (the printed labels lag the payload by one redraw); the type is never read from labels
+	expect(!keep || (calls === 0 && keep.body.indexOf("hzTgCtx") < 0), "the icon type is never picked from the printed labels");
 }
 const onAct = fnText(as, "hzTgCtxOnAct").body;
 expect(onAct.indexOf("hzTgCtxPay") < onAct.indexOf("hzTgCtxPick"), "the stamp compare returns before the button walk");

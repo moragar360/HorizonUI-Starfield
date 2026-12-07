@@ -18165,7 +18165,6 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzT19LblC == null) { this.hzT19LblC = new Array(12); }
          var i:int = 0;
          while(i < 12) { this.hzT19LblC[i] = rw0[i]; i++; }
-         this.hzTgCtxLblPick(rw0);   // 0.44.1 round 5: a "generic" icon type is picked again from the printed labels (edge only)
       }
 
       private function hzT19LblUse(rw0:Array) : int
@@ -19833,7 +19832,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_TG_CTX_SHIP:String = "|BOARD|DOCK|HAIL|UNDOCK|GRAVJUMP|GRAV JUMP|LAUNCH|";
       private static const HZ_TG_CTX_BOX:String = "|OPEN|SEARCH|LOOT|TRANSFER|TAKE ALL|RUMMAGE|";
       private static const HZ_TG_CTX_TAKE:String = "|TAKE|PICK UP|";
-      private static const HZ_TG_CTX_TERMINAL:String = "|ACTIVATE|USE|SIT|SLEEP|READ|";
+      private static const HZ_TG_CTX_TERMINAL:String = "|ACTIVATE|USE|SIT|SLEEP|READ|SELL|BROWSE SHIPS|BUY SHIPS|VIEW AND MODIFY SHIPS|";   // 0.44.1 round 6: + the kiosk activate texts (game strings: Trade Authority, ship kiosks)
       // ---- generated target verbs (tools/build_target_verbs.js) ----
       // Union of the English lists and every shipped language table. Rebuilt by the tool;
       // a test checks it stays in sync. Apostrophes are stored as the ASCII mark.
@@ -19842,7 +19841,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_TG_VERB_PERSON:String = "|TALK|TRADE|BARTER|SPEAK|GREET|FOLLOW|WAIT|DISMISS|RECRUIT|REDEN|TAUSCHEN|FOLGEN|PARLER|\u00C9CHANGE|SUIVRE|HABLAR|INTERCAMBIAR|SEGUIR|PARLA|SCAMBIA|SEGUI|\u8A71\u3059|ROZMAWIAJ|HANDEL|POD\u0104\u017BAJ|FALAR|COM\u00C9RCIO|\u4EA4\u8C08|\u4EA4\u6613|\u8DDF\u968F|";
       private static const HZ_TG_VERB_BOX:String = "|OPEN|SEARCH|LOOT|TRANSFER|TAKE ALL|RUMMAGE|\u00D6FFNEN|DURCHSUCHEN|ALLES NEHMEN|OUVRIR|CHERCHER|FOUILLER|TOUT PRENDRE|ABRIR|BUSCAR|COGER TODO|APRI|CERCA|PRENDI TUTTO|\u958B\u304F|\u63A2\u3059|\u3059\u3079\u3066\u53D6\u308B|OTW\u00D3RZ|SZUKAJ|PRZESZUKAJ|WE\u0179 WSZYSTKO|VASCULHAR|PEGAR TUDO|\u6253\u5F00|\u641C\u7D22|\u62FF\u53D6\u5168\u90E8|";
       private static const HZ_TG_VERB_TAKE:String = "|TAKE|PICK UP|NEHMEN|PRENDRE|COGER|PRENDI|\u53D6\u308B|WE\u0179|PEGAR|\u62FF\u53D6|";
-      private static const HZ_TG_VERB_TERMINAL:String = "|ACTIVATE|USE|SIT|SLEEP|READ|BENUTZEN|AKTIVIEREN|HINSETZEN|SCHLAFEN|LESEN|UTILISER|ACTIVER|INTERAGIR|S'ASSEOIR|DORMIR|LIRE|USAR|ACTIVAR|SENTARSE|LEER|USA|INTERAGISCI|ATTIVA|SIEDI|DORMI|LEGGI|\u4F7F\u3046|\u4F7F\u7528|\u30A2\u30AF\u30BB\u30B9|\u5EA7\u308B|\u7761\u7720|\u8AAD\u3080|U\u017BYJ|AKTYWUJ|URUCHOM|USI\u0104D\u0179|\u015APIJ|CZYTAJ|ACIONAR|ATIVAR|SENTAR|LER|\u6FC0\u6D3B|\u5750\u4E0B|\u7761\u89C9|\u9605\u8BFB|";
+      private static const HZ_TG_VERB_TERMINAL:String = "|ACTIVATE|USE|SIT|SLEEP|READ|SELL|BROWSE SHIPS|BUY SHIPS|VIEW AND MODIFY SHIPS|BENUTZEN|AKTIVIEREN|HINSETZEN|SCHLAFEN|LESEN|VERKAUFEN|SCHIFFE DURCHSUCHEN|SCHIFFE KAUFEN|SCHIFFE ZEIGEN UND MODIFIZIEREN|UTILISER|ACTIVER|INTERAGIR|S'ASSEOIR|DORMIR|LIRE|VENDRE|PARCOURIR LES VAISSEAUX|ACHETER DES VAISSEAUX|VOIR ET MODIFIER DES VAISSEAUX|USAR|ACTIVAR|SENTARSE|LEER|VENDER|EXAMINAR NAVES|COMPRAR NAVES|VER Y MODIFICAR NAVES|USA|INTERAGISCI|ATTIVA|SIEDI|DORMI|LEGGI|VENDI|SFOGLIA LE NAVI|COMPRA NAVI|VEDI E MODIFICA NAVI|\u4F7F\u3046|\u4F7F\u7528|\u30A2\u30AF\u30BB\u30B9|\u5EA7\u308B|\u7761\u7720|\u8AAD\u3080|\u58F2\u308B|\u8239\u3092\u898B\u308B|\u8239\u3092\u8CFC\u5165|\u8239\u3092\u8868\u793A\u304A\u3088\u3073\u6539\u9020|U\u017BYJ|AKTYWUJ|URUCHOM|USI\u0104D\u0179|\u015APIJ|CZYTAJ|SPRZEDAJ|PRZEGL\u0104DAJ STATKI|KUP STATKI|PRZEGL\u0104DAJ I MODYFIKUJ STATKI|ACIONAR|ATIVAR|SENTAR|LER|VER NAVES|VER E MODIFICAR NAVES|\u6FC0\u6D3B|\u5750\u4E0B|\u7761\u89C9|\u9605\u8BFB|\u51FA\u552E|\u6D4F\u89C8\u98DE\u8239|\u8D2D\u4E70\u98DE\u8239|\u67E5\u770B\u548C\u6539\u88C5\u98DE\u8239|";
       // ---- end generated target verbs ----
       // The generic look is one choice: false draws no icon for an unmatched type (the slot stays, so the name does not move).
       private static const HZ_TG_CTX_GENERIC_ICON:Boolean = true;
@@ -19934,7 +19933,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(raw == undefined || raw === null) { return false; }
          var s:String = String(raw);
          var n:int = s.length;
+         // 0.44.1 round 6: leading breaks and spaces are skipped first. The game's own prompt
+         // (HUDRolloverActivationWidget.GetDataForButtonHint) strips leading line breaks from sTextPressAndRelease and
+         // sTextHold before it prints them, so the payload can carry them; they read as a lock level before.
          var i:int = 0;
+         while(i < n && (s.charAt(i) == "\n" || s.charAt(i) == "\r" || s.charAt(i) == " " || s.charAt(i) == "\t")) { i++; }
          var cut:int = -1;
          while(i < n)
          {
@@ -19960,9 +19963,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          if(raw == undefined || raw === null) { return ""; }
          var s:String = String(raw);
+         var i:int = 0;   // 0.44.1 round 6: the verb is the first line after any leading break or space (hzTgCtxLockText)
+         while(i < s.length && (s.charAt(i) == "\n" || s.charAt(i) == "\r" || s.charAt(i) == " " || s.charAt(i) == "\t")) { i++; }
+         if(i > 0) { s = s.substr(i); }
          var n:int = s.length;
-         var i:int = 0;
          var cut:int = n;
+         i = 0;
          while(i < n)
          {
             var ch:String = s.charAt(i);
@@ -19970,9 +19976,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             i++;
          }
          if(cut < n) { s = s.substr(0,cut); }
-         i = 0;
-         while(i < s.length && (s.charAt(i) == " " || s.charAt(i) == "\t")) { i++; }
-         if(i > 0) { s = s.substr(i); }
+         while(s.length > 0 && (s.charAt(s.length - 1) == " " || s.charAt(s.length - 1) == "\t")) { s = s.substr(0,s.length - 1); }
          if(s.length > 0 && s.charAt(0) == "$") { s = s.substr(1); }
          return this.hzTgApos(s.toUpperCase());
       }
@@ -20074,7 +20078,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          // out. The type used to become "" there, and hzTgCtxApply shows "generic" for "", so the icon turned into
          // the neutral circle for the length of the fade. The last type is kept only when live is false. A live
          // prompt with no verb text (a new target whose first payload is empty) falls back normally, so the previous
-         // target's icon cannot linger, and hzTgCtxLblPick can still correct a generic type from the printed labels.
+         // target's icon cannot linger (round 6: the type comes from the payload text only, never the printed labels).
          // Keeping the last type on a live empty prompt, or by "same target" from the header, is less safe: two
          // doors or containers can share a name, and the payload identity already includes the button text.
          var kind:String = this.hzTgCtxKind != null ? this.hzTgCtxKind : "";
@@ -20082,40 +20086,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzTgCtxSet(kind,live);
       }
 
-      // Purpose: 0.44.1 round 5, kiosks. The type comes from the payload's button text (hzTgCtxOnAct). When that
-      // text matched no list, the type is "generic" (the neutral circle), on the full card and the compact pill alike,
-      // since both show the one stored hzTgCtxKind. The labels the card prints are the game's translated button
-      // labels (hzT19VanLbl), which can differ from the payload text. On the label read edge (the hover edge and the
-      // 2 frames after it, never between edges) a "generic" type is picked again from those printed labels, with the
-      // same lists and the same order as hzTgCtxPick. The result goes through hzTgCtxSet, so both cards get it.
-      // Inputs: the 12 label reads (key, press label, hold label per button). Outputs: hzTgCtxKind.
-      // Dependencies: hzTgCtxVerbFlag, hzTgCtxSet. Author: Moragar. Last modified: 2026-12-07.
-      private var hzTgCtxLblR:Object = null;
-      private function hzTgCtxLblPick(rw0:Array) : void
-      {
-         if(!this.hzTgCtxLive || this.hzTgCtxKind != "generic" || rw0 == null) { return; }
-         var r:Object = this.hzTgCtxLblR;
-         if(r == null) { r = this.hzTgCtxLblR = {}; }
-         r.ship = false; r.vehicle = false; r.person = false; r.box = false; r.item = false; r.terminal = false; r.other = false; r.locked = false; r.verbs = false;
-         var i:int = 0;
-         while(i < 4)
-         {
-            var lp:* = rw0[i * 3 + 1];
-            var lh:* = rw0[i * 3 + 2];
-            if(lp != null) { this.hzTgCtxVerbFlag(r,lp); }
-            if(lh != null) { this.hzTgCtxVerbFlag(r,lh); }
-            i++;
-         }
-         var k:String = "";
-         if(r.ship) { k = "ship"; }
-         else if(r.vehicle) { k = "vehicle"; }
-         else if(r.person) { k = "person"; }
-         else if(r.item && !r.box) { k = "item"; }
-         else if(r.box) { k = "container"; }
-         else if(r.terminal) { k = "terminal"; }
-         if(k.length > 0) { this.hzTgCtxSet(k,true); }
-      }
-
+      // 0.44.1 round 6: the round 5 label re-pick (hzTgCtxLblPick) is gone. It ran on the label edge frames, but the
+      // game applies a new prompt's label text on its next redraw (ReleaseHoldComboButton.SetButtonData invalidates the
+      // label, MinimalButton.invalidate -> SetIsDirty -> requestRedraw -> Event.RENDER), so on the edge frame the
+      // printed labels were still the previous target's. A kiosk with an unlisted verb ("generic") took the previous
+      // target's type from them (TALK -> person) and kept it, because the re-pick stopped once the type was not generic.
+      // The type now comes from the payload text only (hzTgCtxOnAct), and the kiosk verbs are in the terminal list.
       // Purpose: the icon layer, a child of Horizon's own card sprite (hzT19G). Built once.
       // Nothing is attached to the game's RolloverWidget_mc (0.44.1: the old chest-ring host was).
       // Inputs: none. Outputs: hzTgCtx, hzTgCtxIc (filled per type on first use by hzTgCtxIcon).

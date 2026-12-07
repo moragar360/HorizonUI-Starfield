@@ -265,7 +265,8 @@ function drawHold(advance, lineH, key, zz) {
 	const s = { addChild(c) { kids.push(c); return c; } };
 	const h = baseHost({
 		hzcLt(v) { return v; },
-		hzcField() { return { text: "", textWidth: 0, textHeight: 12, width: 0, height: 0, autoSize: "left", x: 0, y: 0 }; },
+		// 0.44.1 round 6: Flash's auto-sized field is its text plus the 2 px gutters; a fixed one keeps the width it was given
+		hzcField() { const f = { text: "", textWidth: 0, textHeight: 12, _w: 0, height: 0, autoSize: "left", x: 0, y: 0 }; Object.defineProperty(f, "width", { get() { return this.autoSize === "none" ? this._w : this.textWidth + 4; }, set(v) { this._w = v; } }); return f; },
 		hzcSet(t, str, role, size, col, spacing, align) {
 			t.text = str; t.role = role; t.size = size; t.align = align; t.spacing = spacing;
 			t.sets = (t.sets || 0) + 1;
@@ -281,7 +282,7 @@ function drawHold(advance, lineH, key, zz) {
 	h.hzcHoldRow(s, g, 0, 0, 400, zz === undefined ? 1 : zz, key, "SET MISSION ACTIVE");
 	return { gops, kids };
 }
-global.flash = { text: { TextFieldAutoSize: { NONE: "none" } } };
+global.flash = { text: { TextFieldAutoSize: { NONE: "none", LEFT: "left" } } };
 const faces = [
 	["Game font", 7, 14],
 	["Exo 2", 8, 16],
@@ -300,7 +301,9 @@ for (const face of faces) {
 	const ins = src.indexOf("private function hzcCapDraw(") >= 0 ? 0.5 : 0;
 	const pill = ring ? [ring[0] - ins, ring[1] - ins, ring[2] + 2 * ins, ring[3] + 2 * ins] : null;
 	expect(!!keyField && keyField.role === "hnm" && holdField && holdField.role === "hrg", face[0] + ": the key and HOLD go through hzcSet in the HUD font roles");
-	expect(keyField.sets >= 2 && keyField.align === "center" && keyField.embedFonts === true, face[0] + ": after the field is sized, hzcSet is applied again, centered, with embedFonts");
+	// 0.44.1 round 6: the key's field sizes itself (no fixed box that cuts the key on the right) and is centered by position
+	const auto = keyField.autoSize !== "none";
+	expect(keyField.sets >= 2 && (auto || keyField.align === "center") && keyField.embedFonts === true, face[0] + ": after the cap is sized, hzcSet is applied again with embedFonts (" + (auto ? "auto-sized field" : "centered fixed field") + ")");
 	expect(keyField.size === 13 && holdField.size === 13, face[0] + " x" + zz + ": the hold row is 13 px at every toast scale");
 	// 0.44.1 round 4: the cap is the text line's height (1 px above and below) with an even 5 px at the sides.
 	// The old rule (11 px sides, 7 px top and bottom at 13 px) made the cap about twice the line.
@@ -311,7 +314,9 @@ for (const face of faces) {
 	expect(keyField.y >= pill[1] && keyField.y + keyField.height <= pill[1] + pill[3] && ring[1] > pill[1] && ring[1] + ring[3] < pill[1] + pill[3], face[0] + ": the key's whole field and the ring sit inside the cap box (round 5: nothing hangs over the border)");
 	// 0.44.1: the centered field spans the pill, so the glyph center is the pill center (the old code shifted it right by half the slack)
 	const textL = keyField.x + 2 + (keyField.width - 4 - keyField.textWidth) / 2;
-	expect(keyField.x === Math.round(pill[0]) && keyField.width === pill[2] && Math.abs(textL + keyField.textWidth / 2 - (pill[0] + pill[2] / 2)) <= 1, face[0] + ": the key text is centered in its pill, not pushed into the right edge");
+	const centered = auto ? Math.abs(keyField.x + keyField.width / 2 - (pill[0] + pill[2] / 2)) <= 0.5 && keyField.x >= pill[0] && keyField.x + keyField.width <= pill[0] + pill[2]
+		: keyField.x === Math.round(pill[0]) && keyField.width === pill[2] && Math.abs(textL + keyField.textWidth / 2 - (pill[0] + pill[2] / 2)) <= 1;
+	expect(centered, face[0] + ": the key text is centered in its pill, not pushed into the right edge");
 	expect(textL >= pill[0] + padX - 1 && textL + keyField.textWidth <= pill[0] + pill[2] - padX + 1, face[0] + ": the key keeps its padding on both sides inside the pill");
 	const glyphMid = keyField.y + 2 + keyField.textHeight / 2;
 	expect(Math.abs(glyphMid - (pill[1] + pill[3] / 2)) <= 1, face[0] + ": the key text is centered vertically in the pill");

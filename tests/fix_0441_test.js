@@ -135,30 +135,15 @@ block("item 3", () => {
 });
 
 // ============ item 4: the scanned person's name, once ============
+// 0.44.1 round 6: the card no longer predicts the tag (hzsSocName is gone). The person card always names the person;
+// the tag is skipped only for the person the visible card drew (hzsSocShownFor). tests/fix_0441_r6_test.js runs it.
 block("item 4", () => {
-	const h = R.baseHost({ PICK_TYPE_NPC: 7, CurrentPickRefType: 7, hzsAim: true, tags: true, settled: true, live: true });
-	h.hzsOn = (k) => (k === "ScanShowWorldTags" ? h.tags : false);
-	h.hzsPickSettled = () => h.settled; h.hzs51PickLive = () => h.live;
-	// 0.44.1 round 5: hzsSocName asks hzsMTag itself; this stand-in has hzsMTag's gates for a person
-	h.hzsMTag = () => (h.hzsAim !== false && h.tags && h.settled && h.live && h.CurrentPickRefType !== 0 ? { n: "Sam Coe" } : null);
-	h.hzsSocCovKey = ""; h.hzsPA = { uFormID: 1 };
-	if (HZS.indexOf("private function hzsSocKey(") >= 0) R.bind(h, HZS, "hzsSocKey");
-	R.bind(h, HZS, "hzsSocName");
-	let bad = "";
-	for (let m = 0; m < 32; m++) {
-		h.tags = !!(m & 1); h.settled = !!(m & 2); h.live = !!(m & 4); h.CurrentPickRefType = m & 8 ? 7 : 3; h.hzsAim = m & 16 ? true : false;
-		const tagShows = h.hzsAim !== false && h.tags && h.settled && h.live && h.CurrentPickRefType !== 0;   // hzsMTag's gates for a person
-		const tagNamesPerson = tagShows && h.CurrentPickRefType === 7;
-		const card = h.hzsSocName("Sam Coe");
-		const count = (tagNamesPerson ? 1 : 0) + (card.length ? 1 : 0);
-		if (h.CurrentPickRefType === 7 && count !== 1) bad = "mask " + m + ": the name is drawn " + count + " times";
-	}
-	expect(!bad, "item 4: for every tag / pick / aim state the person's name is drawn exactly once (tag or card)" + (bad ? " -- " + bad : ""));
 	const soc = body(HZS, "hzsMSocial");
-	expect((soc.match(/"n":this\.hzsSocName\(who\)/g) || []).length === 2 && !/"n":who/.test(soc), "item 4: both person card returns use hzsSocName");
+	expect((soc.match(/"n":who/g) || []).length === 2, "item 4: both person card models carry the name");
+	expect(/if\(tag != null && uint\(this\.CurrentPickRefType\) == this\.PICK_TYPE_NPC && this\.hzsSocShownFor\(String\(tag\.n\)\)\) \{ tag = null; \}/.test(body(HZS, "hzsDrawRet")), "item 4: the tag is skipped only while the drawn person card names that person");
 	expect(/tp\.y = Math\.round\(tpy - Math\.max\(0,cardH - 52\) \* tk\);/.test(HZS), "item 4: a two-line world tag grows upward from its one-line footprint, so it cannot cover the card under it");
 	const mono = fs.readFileSync(path.join(root, "actionscript", "imp", "simp_monoclemenu", "MonocleMenu.as"), "utf8");
-	expect(REV || mono.indexOf("private function hzsSocName(") >= 0, "item 4: the scanner movie twin carries the change (spliced)");
+	expect(REV || mono.indexOf("private function hzsSocShownFor(") >= 0, "item 4: the scanner movie twin carries the change (spliced)");
 });
 
 // ============ item 5: Target card OFF after a live F11 toggle == a fresh load with it off ============
@@ -280,7 +265,8 @@ block("item 7", () => {
 	const row = body(HZC, "hzcHoldRow") + (HZC.indexOf("private function hzcCapDraw(") >= 0 ? body(HZC, "hzcCapDraw") : "");   // 0.44.1 round 5: the cap drawing is shared
 	expect(/var hs:Number = this\.hzcHoldFs\(\);/.test(row) && /private function hzcHoldFs\(\) : Number \{ return 13; \}/.test(HZC), "item 7: the hold row is 13 px");
 	expect((row.match(/"hnm"|"hrg"/g) || []).length === 4 && !/"nm"|"rg"/.test(row) && /role == "hnm" \|\| role == "hrg"/.test(body(HZC, "hzcSet")) && /this\.hzcFontOf\(int\(this\.hzcCfg\.FontFace\),role\)/.test(body(HZC, "hzcSet")), "item 7: the hold row uses the Horizon HUD font ([Style] FontFace), not the subtitle font");
-	expect(/kt\.width = kw;/.test(row) && /kt\.x = Math\.round\((hx|x)\);/.test(row), "item 7: the key is centered once in its box (the box is sized from the measured key)");
+	// 0.44.1 round 6: the key's field sizes itself and is centered on the cap by position (a fixed box cut the key on the right)
+	expect((/kt\.width = kw;/.test(row) && /kt\.x = Math\.round\((hx|x)\);/.test(row)) || (/kt\.autoSize = flash\.text\.TextFieldAutoSize\.LEFT;/.test(row) && /kt\.x = x0 \+ Math\.round\(\(kw - kt\.width\) \/ 2\);/.test(row)), "item 7: the key is centered once on its cap (the cap is sized from the measured key)");
 });
 
 R.finish("fix_0441");
