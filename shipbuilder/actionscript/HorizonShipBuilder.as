@@ -697,6 +697,9 @@ package
 
       // Purpose: keep the settle until a deadline. Inputs: milliseconds from now.
       //    Outputs: holdUntil moved later, capped at SETTLE_CAP_MS; a settle armed.
+      //    When the listener is already on, the cap window restarts from now, so a
+      //    deadline set late in a long run is still honored (each hold is at most
+      //    SETTLE_CAP_MS long).
       // Dependencies: settle.
       // Author: Moragar. Last modified: 2026-12-06.
       internal function holdFor(param1:int):void
@@ -704,6 +707,7 @@ package
          var ms:int = param1 < SETTLE_CAP_MS ? param1 : SETTLE_CAP_MS;
          var until:int = getTimer() + ms;
          if(until > this.holdUntil) { this.holdUntil = until; }
+         if(this.settleOn) { this.settleStart = getTimer(); }
          this.settle();
       }
 

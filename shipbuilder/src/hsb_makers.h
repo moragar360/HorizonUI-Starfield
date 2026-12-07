@@ -896,9 +896,9 @@ struct CategoryLevels {
 // Inputs: tiles in data order. id and name are required. A weapon-class
 //    name is parented to Weapons even when the caller left parent empty.
 //    "Habs [Deimos]" and "Habs (Misc)" stay two tiles. Outputs: every
-//    input tile, the parent names in that order without the five weapon
-//    classes (the game keeps those in the group array), and the 8-name
-//    group order Weapons, Ballistic, Energy, Electromagnetic, Particle,
+//    input tile, the main-list names in that order (the weapon classes
+//    are on it too, as the game's category list has them in order), and
+//    the 8-name group order Weapons, Ballistic, Energy, Electromagnetic, Particle,
 //    Missiles, Equipment, Structural.
 // Dependencies: IsWeaponChildName. Does not read a form or a file.
 // Author: Moragar. Last modified: 2026-12-06.
@@ -914,10 +914,7 @@ inline CategoryLevels BuildCategoryLevels(const std::vector<CategoryTile>& rows)
 		else if (tile.parent == "Weapons") tile.parent.clear();
 		out.tiles.push_back(tile);
 		if (tile.name == "Weapons") weapons = true;
-		if (!tile.parent.empty()) {
-			anyChild = true;
-			continue;
-		}
+		if (!tile.parent.empty()) anyChild = true;
 		bool seen = false;
 		for (const auto& name : out.parent) {
 			if (name == tile.name) seen = true;

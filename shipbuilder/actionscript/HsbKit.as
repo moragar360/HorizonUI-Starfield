@@ -94,7 +94,9 @@ package
          super();
       }
 
-      // Text sizes grow 20% in the large-font movie. Captions are the floor: 12 units, 15 large.
+      // Text sizes grow 20% in the large-font movie, with a 13 px floor (15 in the large
+      // movie, outside Settings). Settings (flat) uses the 13 px floor in both movies and
+      // does not grow.
       internal function size(param1:Number):int
       {
          var grow:Boolean = this.lrg && !this.flat;

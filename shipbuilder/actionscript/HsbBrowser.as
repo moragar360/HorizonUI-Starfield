@@ -1719,7 +1719,8 @@ package
       private function holdJump(param1:String, param2:String):void
       {
          this.hsb.note("CATEGORIES jump held " + param1 + " at " + this.tabName + " why=" + param2);
-         this.jumpHint = param1 + " is not offered for the selected part. Deselect it to see every category.";
+         // Only a tab that is not on the live ring is blamed on the selection.
+         this.jumpHint = param2 == "ring" ? param1 + " is not offered for the selected part. Deselect it to see every category." : "Couldn't open " + param1 + " from this tab.";
          this.jumpHintAt = this.tabName;
          this.clearJump();
          this.invalidate();
@@ -3165,6 +3166,21 @@ package
          var level:String = this.activeLevel(param1, param2, param3);
          var map:Object = level == "child" ? this.idxChild : this.idxParent;
          var landed:String = level + "\t" + param1;
+         // A stored index for a tab we already landed on that differs from the reported one
+         // means the game rebuilt this ring: start this level's maps over.
+         if(this.idxLanded[landed] == true && map[param1] != undefined && int(map[param1]) != param4)
+         {
+            var keep:Object = {};
+            var key:String;
+            for(key in this.idxLanded)
+            {
+               if(key.indexOf(level + "\t") != 0) { keep[key] = true; }
+            }
+            this.idxLanded = keep;
+            map = {};
+            if(level == "child") { this.idxChild = map; }
+            else { this.idxParent = map; }
+         }
          map[param1] = param4;
          this.idxLanded[landed] = true;
          if(param2.length > 0 && param2 != param1 && this.idxLanded[level + "\t" + param2] != true) { map[param2] = param4 + 1; }

@@ -1060,7 +1060,11 @@ static void ScanTree(const fs::path& root)
 	const std::string retiredA = std::string("HU") + "SD";
 	const std::string retiredB = std::string("rs") + "chr";
 	const std::string userDir = std::string("C:") + "\\Users";
-	const std::string timer = std::string("get") + "Timer";
+	// A repeating timer API, not a clock read (get + Timer).
+	const std::string timeout = std::string("set") + "Timeout";
+	const std::string interval = std::string("set") + "Interval";
+	const std::string newTimer = std::string("new ") + "Timer";
+	const std::string utilsTimer = std::string("utils.") + "Timer";
 	const std::string glow = std::string("Glow") + "Filter";
 	const std::string shipEdit = std::string("Ship") + "Editor_";
 	const std::string shipBuild = std::string("Ship") + "Builder_";
@@ -1100,7 +1104,13 @@ static void ScanTree(const fs::path& root)
 		if (Has(body, userDir)) fail("a private user folder path");
 		if (Has(body, mojibake)) fail("mojibake");
 		if (body.size() >= 3 && body.compare(0, 3, "\xEF\xBB\xBF") == 0) fail("a UTF-8 byte order mark");
-		if (Has(body, timer)) fail("a timer call");
+		if (Has(body, timeout) || Has(body, interval) || Has(body, newTimer)) fail("a timer call");
+		for (std::size_t at = body.find(utilsTimer); at != std::string::npos; at = body.find(utilsTimer, at + 1)) {
+			const std::size_t ev = at + utilsTimer.size();
+			if (ev + 5 <= body.size() && body.compare(ev, 5, "Event") == 0) continue;
+			fail("a timer call");
+			break;
+		}
 		if (Has(body, glow)) fail("a glow filter");
 		for (std::size_t at = body.find(shipEdit); at != std::string::npos; at = body.find(shipEdit, at + 1)) {
 			std::size_t end = at + shipEdit.size();
@@ -1647,7 +1657,12 @@ static void CheckMovie(const fs::path& root)
 	}
 	Expect(!NotesHideFaces("         this.note(\"FONT face=\" + this.kit.face);") && !NotesHideFaces("         this.note(\"FONT list=\" + FACES.join(\",\"));") &&
 		NotesHideFaces("         this.note(\"FONT try=\" + this.faceTries);"), "the face scan catches a face name in a log line");
-	Expect(Has(kit, "var n:Number = this.lrg ? Math.round(param1 * 1.2) : param1;") && Has(kit, "var floor:Number = this.lrg ? 15 : 13;"),
+	Expect(Has(kit, "var grow:Boolean = this.lrg && !this.flat;") &&
+			Has(kit, "var n:Number = grow ? Math.round(param1 * 1.2) : param1;") &&
+			Has(kit, "var floor:Number = this.lrg ? 15 : 13;") &&
+			Has(kit, "if(this.flat) { floor = 13; }") &&
+			Has(FunctionBody(settings, "paint", "internal"), "this.kit.flat = true;") &&
+			Has(FunctionBody(settings, "paint", "internal"), "finally { this.kit.flat = false; }"),
 		"the movie's text sizes match the twin");
 	// The labels ask for Exo 2 by the HUD's mapped name only; the movie loads no font file itself.
 	Expect(!Has(hub, "fonts_horizon") && !Has(kit, "fonts_horizon") && !Has(kit, "Roboto") && CountOf(kit, "\"$Horizon_") == 1,
@@ -3730,6 +3745,12 @@ static void CheckCategoryCache(const fs::path& root)
 	}
 	Expect(ballisticChild && built.tiles.size() == rows.size(),
 		"Ballistic is a child of Weapons, and each row keeps its own id");
+	bool mainHasBallistic = false;
+	for (const auto& name : built.parent) {
+		if (name == "Ballistic") mainHasBallistic = true;
+	}
+	Expect(mainHasBallistic && !built.child.empty(),
+		"the weapon types are on the main list too, and the weapon group order is still built");
 	const auto banner = hsb::ScanBannerBox(1920, 1080, 1388, 37, 501, 180, 40);
 	Expect(banner.y >= 0 && hsb::BannerInsideView(1920, 1080, 1388, 37, banner),
 		"the scan card sits inside the view, under the category header");
@@ -3744,6 +3765,15 @@ static void CheckCategoryCache(const fs::path& root)
 	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
 	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
 	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	Expect(Has(FunctionBody(hub, "holdFor", "internal"), "if(this.settleOn) { this.settleStart = getTimer(); }"),
+		"a hold while the settle is on restarts the cap window");
+	Expect(Has(FunctionBody(browser, "holdJump"), "param2 == \"ring\"") &&
+			Has(FunctionBody(browser, "holdJump"), "Couldn't open ") &&
+			Has(FunctionBody(browser, "holdJump"), "is not offered for the selected part."),
+		"the selection hint is only for a tab that is not on the live ring");
+	Expect(Has(FunctionBody(browser, "noteIndex"), "this.idxLanded[landed] == true && map[param1] != undefined && int(map[param1]) != param4") &&
+			Has(FunctionBody(browser, "noteIndex"), "this.idxLanded = keep;"),
+		"a stored index that disagrees with the reported one starts that level's maps over");
 	Expect(Has(FunctionBody(browser, "seedCategories"), "this.hsb.callDll(\"cats\",\"\")") &&
 			Has(FunctionBody(browser, "seedCategories"), "\"walked\":true") &&
 			!Has(FunctionBody(browser, "seedCategories"), "liveNext"),
