@@ -5974,6 +5974,7 @@
                i++;
             }
             this.hzL10n = tab;
+            this.hzTgVerbBuild();   // 0.44.1 round 2: the target icon verb lists, once per language change (before any CJK drop)
             this.hzL10nFiles = files;
             // Probe only when the DLL says the game language loaded that face.
             // A miss is cached for the session, so an English game must not probe.
@@ -15961,6 +15962,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzQWrap:Boolean = true;         // [Cards] QuestsWrap
       private var hzQPW:Number = 380;             // drawn standard card width
       private var hzQDW:Number = 380;             // the width the standard distance column was placed for
+      private var hzCQDT:String = "";               // the text the compact distance column was sized for (0.44.1)
+      private var hz27QLDT:Array = ["","",""];      // the same for the three sub-step distance columns
       private var hzCQDW:Number = 420;            // the width the compact distance column was placed for
       private var hzCQH:Number = 36;              // drawn compact card height
       private var hzCQPW:Number = 420;            // drawn compact card width
@@ -16261,7 +16264,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             this.hzCQ19D.text = dist;
             this.hzCQ19D.visible = dist.length > 0;
-            if(this.hzCQW() != this.hzCQDW) { this.hzCQDW = this.hzCQW(); this.hzCQ19D.x = this.hzCQDW - 14 - 80; }   // 0.43.3.0 (edge)
+            // 0.43.3.0 (edge) the column follows the width. 0.44.1: it is as wide as its text needs, at least 80 (the
+            // localized OFF PLANET tag is longer than 80 px in some languages); sized only when the text or the width changes.
+            var cqEdge:Boolean = this.hzCQW() != this.hzCQDW;
+            if(cqEdge) { this.hzCQDW = this.hzCQW(); }
+            if(cqEdge || dist != this.hzCQDT) { this.hzCQDT = dist; this.hzDistFit(this.hzCQ19D,this.hzCQDW - 14); }
             if(this.hzQWrap) { this.hzQWrapCmp(title,sub); }
             else
             {
@@ -19745,19 +19752,71 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       //   basic verbs: $KEY or the English word the game sends (TALK, BOARD, ENTER, OPEN, TAKE).
       //   foe bit: crosshair enemy with health, not while giving an order. It is a person
       //   only when the prompt itself did not already name another type.
-      // Vehicles (ENTER / DRIVE / RIDE ...) show the vehicle icon. Everything else that can
-      // be activated (terminals, kiosks, furniture, switches, a verb this list does not know)
-      // shows the terminal icon. There is no fallback that draws the old disc.
+      // Vehicles (DRIVE / RIDE ...) show the vehicle icon. Terminals, kiosks and furniture (USE,
+      // ACTIVATE, SIT ...) show the terminal icon. A verb no list knows shows the generic icon
+      // (hzTgCtxGenericArt; HZ_TG_CTX_GENERIC_ICON turns it off).
+      // Round 2: the verb lists are the English words plus the game's own words for the current
+      // language (hud.target_verb.*, built once in hzTgVerbBuild on a language change), because the
+      // game sends resolved text (Reden, Parler ...) for most buttons and a $ key (the language-neutral
+      // English key such as $Use) for the rest; hzTgCtxVerb strips the $ so both match.
       // Inputs: the activation payload the HUD already stored. Outputs: hzTgCtxKind.
       // Dependencies: hzIconDraw, HUDRolloverActivationData, HudEnemyData.
       // Author: Moragar. Last modified: 2026-12-06.
       private static const HZ_TG_CTX_S:Number = 18;
-      private static const HZ_TG_CTX_VEHICLE:String = "|ENTER|DRIVE|RIDE|GET IN|MOUNT|EMBARK|ENTER VEHICLE|";
+      private static const HZ_TG_CTX_VEHICLE:String = "|DRIVE|RIDE|GET IN|MOUNT|EMBARK|ENTER VEHICLE|";
       private static const HZ_TG_CTX_PERSON:String = "|TALK|TRADE|BARTER|SPEAK|GREET|FOLLOW|WAIT|DISMISS|RECRUIT|";
       private static const HZ_TG_CTX_SHIP:String = "|BOARD|DOCK|HAIL|UNDOCK|GRAVJUMP|GRAV JUMP|LAUNCH|";
       private static const HZ_TG_CTX_BOX:String = "|OPEN|SEARCH|LOOT|TRANSFER|TAKE ALL|RUMMAGE|";
-      private static const HZ_TG_CTX_KINDS:Array = ["ctxPerson","ctxItem","ctxContainer","ctxContainerLock","ctxDoor","ctxDoorLock","ctxShip","ctxVehicle","ctxTerminal"];
-      private static const HZ_TG_CTX_KEYS:Array = ["person","item","container","containerLock","door","doorLock","ship","vehicle","terminal"];
+      private static const HZ_TG_CTX_TAKE:String = "|TAKE|PICK UP|";
+      private static const HZ_TG_CTX_TERMINAL:String = "|ACTIVATE|USE|SIT|SLEEP|READ|";
+      // The generic look is one choice: false draws no icon for an unmatched type (the slot stays, so the name does not move).
+      private static const HZ_TG_CTX_GENERIC_ICON:Boolean = true;
+      private static const HZ_TG_CTX_KINDS:Array = ["ctxPerson","ctxItem","ctxContainer","ctxContainerLock","ctxDoor","ctxDoorLock","ctxShip","ctxVehicle","ctxTerminal","ctxGeneric"];
+      private static const HZ_TG_CTX_KEYS:Array = ["person","item","container","containerLock","door","doorLock","ship","vehicle","terminal","generic"];
+      // the lists in use: English plus the current language (rebuilt only by hzTgVerbBuild)
+      private var hzTgVSh:String = HZ_TG_CTX_SHIP;
+      private var hzTgVVe:String = HZ_TG_CTX_VEHICLE;
+      private var hzTgVPe:String = HZ_TG_CTX_PERSON;
+      private var hzTgVBx:String = HZ_TG_CTX_BOX;
+      private var hzTgVTk:String = HZ_TG_CTX_TAKE;
+      private var hzTgVTe:String = HZ_TG_CTX_TERMINAL;
+
+      // Purpose: one list = the English words + the game-language words of one hud.target_verb key.
+      // Runs once per language change (hzTgVerbBuild), never on a hover. Inputs: English list "|A|B|", key suffix.
+      // Outputs: the merged "|A|B|C|" list, uppercase. Dependencies: hzL. Author: Moragar.
+      private function hzTgVerbMerge(en:String, key:String) : String
+      {
+         var out:String = en;
+         var loc:String = this.hzL("hud.target_verb." + key,"");
+         if(loc.length == 0) { return out; }
+         var parts:Array = loc.split("|");
+         var i:int = 0;
+         while(i < parts.length)
+         {
+            var w:String = String(parts[i]);
+            while(w.length > 0 && w.charAt(0) == " ") { w = w.substr(1); }
+            while(w.length > 0 && w.charAt(w.length - 1) == " ") { w = w.substr(0,w.length - 1); }
+            w = w.toUpperCase();
+            if(w.length > 0 && out.indexOf("|" + w + "|") < 0) { out += w + "|"; }
+            i++;
+         }
+         return out;
+      }
+
+      // Purpose: rebuild the six verb lists for the current language. Called from hzSetL10n (the language
+      // edge) before any CJK drop, so a Japanese or Chinese game still matches its own words. Clears the
+      // stored payload stamp so the shown prompt picks its type once more.
+      // Inputs: hzL10n. Outputs: hzTgV*. Dependencies: hzTgVerbMerge. Author: Moragar.
+      private function hzTgVerbBuild() : void
+      {
+         this.hzTgVSh = this.hzTgVerbMerge(HZ_TG_CTX_SHIP,"ship");
+         this.hzTgVVe = this.hzTgVerbMerge(HZ_TG_CTX_VEHICLE,"vehicle");
+         this.hzTgVPe = this.hzTgVerbMerge(HZ_TG_CTX_PERSON,"person");
+         this.hzTgVBx = this.hzTgVerbMerge(HZ_TG_CTX_BOX,"box");
+         this.hzTgVTk = this.hzTgVerbMerge(HZ_TG_CTX_TAKE,"take");
+         this.hzTgVTe = this.hzTgVerbMerge(HZ_TG_CTX_TERMINAL,"terminal");
+         this.hzTgCtxPay = null;
+      }
 
       // Purpose: true when the crosshair enemy is a person for the icon. Not a listener.
       // Inputs: stored enemy health, on-screen flag, and crosshair type. Outputs: 1 or 0.
@@ -19837,11 +19896,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          var v:String = this.hzTgCtxVerb(raw);
          if(v.length == 0) { return; }
-         if(HZ_TG_CTX_SHIP.indexOf("|" + v + "|") >= 0) { r.ship = true; return; }
-         if(HZ_TG_CTX_VEHICLE.indexOf("|" + v + "|") >= 0) { r.vehicle = true; return; }
-         if(HZ_TG_CTX_PERSON.indexOf("|" + v + "|") >= 0) { r.person = true; return; }
-         if(HZ_TG_CTX_BOX.indexOf("|" + v + "|") >= 0) { r.box = true; return; }
-         if(v == "TAKE" || v == "PICK UP") { r.item = true; return; }
+         var m:String = "|" + v + "|";
+         if(this.hzTgVSh.indexOf(m) >= 0) { r.ship = true; return; }
+         if(this.hzTgVVe.indexOf(m) >= 0) { r.vehicle = true; return; }
+         if(this.hzTgVPe.indexOf(m) >= 0) { r.person = true; return; }
+         if(this.hzTgVBx.indexOf(m) >= 0) { r.box = true; return; }
+         if(this.hzTgVTk.indexOf(m) >= 0) { r.item = true; return; }
+         if(this.hzTgVTe.indexOf(m) >= 0) { r.terminal = true; }
          r.other = true;
       }
 
@@ -19851,8 +19912,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hzTgCtxScan(a:Object) : Object
       {
          var r:Object = this.hzTgCtxScanR;
-         if(r == null) { r = this.hzTgCtxScanR = {"ship":false,"vehicle":false,"person":false,"box":false,"item":false,"other":false,"locked":false}; }
-         r.ship = false; r.vehicle = false; r.person = false; r.box = false; r.item = false; r.other = false; r.locked = false;
+         if(r == null) { r = this.hzTgCtxScanR = {"ship":false,"vehicle":false,"person":false,"box":false,"item":false,"terminal":false,"other":false,"locked":false}; }
+         r.ship = false; r.vehicle = false; r.person = false; r.box = false; r.item = false; r.terminal = false; r.other = false; r.locked = false;
          var list:Array = (a != null && a.aButtons is Array) ? a.aButtons as Array : null;
          if(list == null) { return r; }
          var i:int = 0;
@@ -19887,7 +19948,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(sc.item && !sc.box) { return "item"; }
          if(sc.box || sc.locked) { return sc.locked ? "containerLock" : "container"; }
          if(foe && !sc.other) { return "person"; }
-         return "terminal";   // kiosks, terminals, furniture, switches, any other activator
+         if(sc.terminal) { return "terminal"; }   // kiosks, terminals, furniture (USE, ACTIVATE, SIT ...)
+         return "generic";   // a verb no list knows
       }
 
       // Purpose: choose the type when the target changed. A repeat of the same payload,
@@ -19952,7 +20014,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // Dependencies: hzTgCtxIcon. Author: Moragar. Last modified: 2026-12-06.
       private function hzTgCtxApply() : void
       {
-         var want:String = this.hzTgCtxOn && this.hzShowTarget ? (this.hzTgCtxKind != null && this.hzTgCtxKind.length > 0 ? this.hzTgCtxKind : "terminal") : "";
+         var want:String = this.hzTgCtxOn && this.hzShowTarget ? (this.hzTgCtxKind != null && this.hzTgCtxKind.length > 0 ? this.hzTgCtxKind : "generic") : "";
+         if(want == "generic" && !HZ_TG_CTX_GENERIC_ICON) { want = ""; }
          if(want != this.hzTgCtxShown && this.hzTgCtxIc != null && this.hzTgCtxShown.length > 0)
          {
             var prev:Sprite = this.hzTgCtxIc[this.hzTgCtxShown] as Sprite;
@@ -19998,7 +20061,23 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hzTgCtxArt(g:*, kind:String, col:uint) : void
       {
          var key:String = kind.length > 3 ? kind.charAt(3).toLowerCase() + kind.substr(4) : "";
+         if(key == "generic") { this.hzTgCtxGenericArt(g,col); return; }
          this.hzT19CtxFill(g,key,0,0,HZ_TG_CTX_S,col);
+      }
+
+      // Purpose: the generic icon's look, the only place it is drawn: a neutral ring and dot (the old tile
+      // glyph, no filled disc) in HZ_TG_CTX_S units, centered on 0,0. Inputs: graphics, color. Author: Moragar.
+      private function hzTgCtxGenericArt(g:*, col:uint) : void
+      {
+         var s:Number = HZ_TG_CTX_S;
+         g.lineStyle(1,col,0.35,true);
+         g.drawCircle(0,0,s / 2 - 0.5);
+         g.lineStyle(1.6,col,0.9,true);
+         g.drawCircle(0,0,s * 0.3);
+         g.lineStyle();
+         g.beginFill(col,1);
+         g.drawCircle(0,0,s * 0.11);
+         g.endFill();
       }
       private var hzTgAimR:Object = null;
       // Purpose: the point the hover card uses. Crosshair is the reticle.
@@ -23692,6 +23771,16 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
       }
 
+      // Purpose: size a right-aligned distance column to its text (0.44.1): width = max(80, text + 4), right edge at colRight.
+      // Callers run it only when the text or the column edge changed. Inputs: the field (text already set), right edge.
+      private function hzDistFit(tf:TextField, colRight:Number) : void
+      {
+         var dw:Number = Math.max(80,this.hzTW(tf) + 4);
+         if(tf.width != dw) { tf.width = dw; }
+         var nx:Number = colRight - dw;
+         if(tf.x != nx) { tf.x = nx; }
+      }
+
       private function hz27QLayout(hasSub:Boolean) : void
       {
          if(!this.hzQ19T || this.hz27QL.length < 3) { return; }
@@ -23702,7 +23791,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(W != this.hzQPW)   // the width edge: the sub-step columns follow QuestsWidth
          {
             var wi:int = 0;
-            while(wi < 3) { TextField(this.hz27QLD[wi]).x = W - 14 - 80; TextField(this.hz27QL[wi]).width = W - 74 - 14; wi++; }
+            while(wi < 3) { TextField(this.hz27QLD[wi]).x = W - 14 - TextField(this.hz27QLD[wi]).width; TextField(this.hz27QL[wi]).width = W - 74 - 14; wi++; }
          }
          var i:int = 0;
          while(i < 3)
@@ -23718,6 +23807,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                var d:String = String(s.d);
                td.text = d;
                td.visible = d.length > 0;
+               if(d != this.hz27QLDT[i]) { this.hz27QLDT[i] = d; this.hzDistFit(td,W - 14); }   // 0.44.1: wide enough for the text, once per change
                this.hzTxtTop(td,y0 + i * 22);
                var lw:Number = W - 74 - 14 - (d.length > 0 ? this.hzTW(td) + 10 : 0);
                this.hzFitText(tf,(s.opt ? "+ OPTIONAL  " : "+  ") + String(s.t),lw);

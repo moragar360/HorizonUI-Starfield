@@ -700,6 +700,14 @@
       "bright_green": "VERT VIF",
       "pink": "PINK"
     },
+    "target_verb": {
+      "ship": "MONTER À BORD|DÉCOLLAGE",
+      "vehicle": "MONTER",
+      "person": "PARLER|ÉCHANGE|SUIVRE",
+      "box": "OUVRIR|CHERCHER|FOUILLER|TOUT PRENDRE",
+      "take": "PRENDRE",
+      "terminal": "UTILISER|ACTIVER|INTERAGIR|S'ASSEOIR|DORMIR|LIRE"
+    },
     "hud_label": {
       "safe": "SÛR",
       "custom": "PERSO",

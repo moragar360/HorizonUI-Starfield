@@ -58,6 +58,9 @@ const H = {
 	HZ_TG_CTX_SHIP: constString("HZ_TG_CTX_SHIP"),
 	HZ_TG_CTX_BOX: constString("HZ_TG_CTX_BOX"),
 	HZ_TG_CTX_VEHICLE: constString("HZ_TG_CTX_VEHICLE"),
+	HZ_TG_CTX_TAKE: constString("HZ_TG_CTX_TAKE"),
+	HZ_TG_CTX_TERMINAL: constString("HZ_TG_CTX_TERMINAL"),
+	hzL: function (k, fb) { return fb; },   // English game: no localized verbs, only the built-in lists
 	HZ_HCT_COMMAND: 8,
 	hzTgCtxScanR: null,
 	hzObjRing: 0,
@@ -67,6 +70,8 @@ const H = {
 	hzT19ActCached: "",
 	hzTgAct: null,
 	hzTgCtxPay: null,
+	hzTgVSh: constString("HZ_TG_CTX_SHIP"), hzTgVVe: constString("HZ_TG_CTX_VEHICLE"), hzTgVPe: constString("HZ_TG_CTX_PERSON"),
+	hzTgVBx: constString("HZ_TG_CTX_BOX"), hzTgVTk: constString("HZ_TG_CTX_TAKE"), hzTgVTe: constString("HZ_TG_CTX_TERMINAL"),
 	hzTgCtxDoor: -999,
 	hzTgCtxFoe: -1,
 	hzTgCtxKind: "",
@@ -77,7 +82,7 @@ function bind(name) {
 	const f = fnText(as, name);
 	H[name] = Function.apply(null, argNames(f.sig).concat(["with(this){\n" + toJs(f.body) + "\n}"])).bind(H);
 }
-["hzTgCtxFoeNow", "hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgCtxScan", "hzTgCtxPick", "hzTgCtxOnAct"].forEach(bind);
+["hzTgCtxFoeNow", "hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgVerbMerge", "hzTgVerbBuild", "hzTgCtxScan", "hzTgCtxPick", "hzTgCtxOnAct"].forEach(bind);
 H.hzTgCtxSet = function (kind, live) { this.setN++; this.hzTgCtxKind = kind; this.hzTgCtxLive = live; };
 
 function btn(text, extra) {
@@ -89,12 +94,13 @@ function act(mode, buttons, extra) {
 
 expect(H.hzTgCtxPick(act(0, [btn("Talk")]), false) === "person", "TALK is a person");
 expect(H.hzTgCtxPick(act(0, [btn("$TRADE")]), false) === "person", "$TRADE is a person");
-expect(H.hzTgCtxPick(act(0, [btn("Reden")]), false) === "terminal" && H.hzTgCtxLiveOf(act(0, [btn("Reden")])), "0.44.1: an unrecognized verb is the terminal / activator icon (never the disc)");
+expect(H.hzTgCtxPick(act(0, [btn("Reden")]), false) === "generic" && H.hzTgCtxLiveOf(act(0, [btn("Reden")])), "0.44.1 round 2: an unrecognized verb is the generic (neutral) icon, not the terminal");
 expect(H.hzTgCtxPick(act(0, [btn("Sit")]), false) === "terminal", "0.44.1: SIT (furniture) is the terminal / activator icon");
 expect(H.hzTgCtxPick(act(0, [btn("Sit")]), true) === "terminal", "a chair in front of an enemy is still the activator icon");
 expect(H.hzTgCtxPick(act(0, [btn("Activate")]), false) === "terminal" && H.hzTgCtxPick(act(0, [btn("Use")]), false) === "terminal", "0.44.1: a terminal / kiosk activator is the terminal icon");
-expect(H.hzTgCtxPick(act(0, [btn("Enter")]), false) === "vehicle" && H.hzTgCtxPick(act(0, [btn("Drive")]), false) === "vehicle", "0.44.1: the Rev-8 ENTER / DRIVE prompt is the vehicle icon");
-expect(H.hzTgCtxPick(act(0, [btn("Board"), btn("Enter")]), false) === "ship", "a ship verb wins over a vehicle verb");
+expect(H.hzTgCtxPick(act(0, [btn("Drive")]), false) === "vehicle" && H.hzTgCtxPick(act(0, [btn("Enter Vehicle")]), false) === "vehicle", "0.44.1: the DRIVE / ENTER VEHICLE prompt is the vehicle icon");
+expect(H.hzTgCtxPick(act(0, [btn("Enter")]), false) === "generic", "round 2: a bare ENTER (doors, hatches) is not a vehicle");
+expect(H.hzTgCtxPick(act(0, [btn("Board"), btn("Drive")]), false) === "ship", "a ship verb wins over a vehicle verb");
 expect(H.hzTgCtxPick(act(0, []), true) === "person", "a foe prompt with no other verb is a person");
 expect(H.hzTgCtxPick(act(1, [btn("Take")]), false) === "item", "single item mode is an item");
 expect(H.hzTgCtxPick(act(2, [btn("Take")]), false) === "item", "item card mode is an item");
@@ -113,8 +119,8 @@ expect(H.hzTgCtxPick(act(0, [btn("Board")]), false) === "ship", "BOARD is a ship
 expect(H.hzTgCtxPick(act(0, [btn("$HAIL")]), false) === "ship", "$HAIL is a ship");
 expect(!H.hzTgCtxLiveOf(act(3, [btn("$HARVEST")])) && H.hzTgCtxPick(act(3, [btn("$HARVEST")]), false) === "", "scanner item mode is not the hover card");
 expect(!H.hzTgCtxLiveOf(act(5, [btn("Open")])) && H.hzTgCtxPick(act(5, [btn("Open")]), false) === "", "scanner inventory mode is not the hover card");
-expect(H.hzTgCtxPick(act(0, [btn("Harvest")]), false) === "terminal", "a harvest verb does not grow a flora icon");
-expect(H.hzTgCtxPick(act(0, [btn("Bioscan")]), false) === "terminal", "a bioscan verb does not grow a fauna icon");
+expect(H.hzTgCtxPick(act(0, [btn("Harvest")]), false) === "generic", "a harvest verb does not grow a flora icon");
+expect(H.hzTgCtxPick(act(0, [btn("Bioscan")]), false) === "generic", "a bioscan verb does not grow a fauna icon");
 expect(H.hzTgCtxPick(act(0, [btn("Talk", { bVisible: false }), btn("Sit")]), false) === "terminal", "a hidden TALK button is not a person");
 expect(H.hzTgCtxPick({ bShowRolloverActivation: false, uMode: 0, aButtons: [btn("Sit")] }, false) === "", "no live prompt is the only empty result");
 expect(!H.hzTgCtxLiveOf({ bShowRolloverActivation: false, uMode: 0, aButtons: [btn("Talk")] }), "a hidden prompt has no ring");
@@ -158,7 +164,7 @@ const blockEnd = as.indexOf("private var hzTgAimR", blockStart);
 const block = as.slice(blockStart, blockEnd);
 expect(!/addEventListener|Subscribe\(/.test(block), "the icon adds no listener");
 { const cf = fnText(as, "hzT19CtxFill").body; const keys = (as.match(/HZ_TG_CTX_KEYS:Array = \[([^\]]*)\]/) || [, ""])[1].split(",").map((k) => k.replace(/"/g, "").trim());
-	expect(keys.length === 9 && keys.every((k) => cf.indexOf('kind == "' + k + '"') >= 0) && /hzT19CtxFill\(g,key,0,0,HZ_TG_CTX_S,col\)/.test(fnText(as, "hzTgCtxArt").body), "each type has its own drawing, including the locked door, the vehicle, and the terminal"); }
+	expect(keys.length === 10 && keys.indexOf("generic") >= 0 && /key == "generic"/.test(fnText(as, "hzTgCtxArt").body) && keys.filter((k) => k !== "generic").every((k) => cf.indexOf('kind == "' + k + '"') >= 0) && /hzT19CtxFill\(g,key,0,0,HZ_TG_CTX_S,col\)/.test(fnText(as, "hzTgCtxArt").body), "each type has its own drawing, including the locked door, the vehicle, and the terminal; the generic one has its own draw function"); }
 expect(!/ctxFlora|ctxFauna|flora|fauna/.test(fnText(as, "hzTgCtxArt").body), "the ring art has no flora or fauna icon");
 expect(/this\.hzT19G\.addChild\(host\)/.test(fnText(as, "hzTgCtxEnsure").body) && !/RolloverWidget/.test(fnText(as, "hzTgCtxEnsure").body), "0.44.1: the icon layer is a child of Horizon's card sprite, not the game's RolloverWidget");
 expect((fnText(as, "hzTgCtxIcon").body.match(/this\.hzIcon\(/g) || []).length === 1 && /if\(sp != null\) \{ return sp; \}/.test(fnText(as, "hzTgCtxIcon").body), "0.44.1: each type sprite is drawn once and then reused");

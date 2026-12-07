@@ -22,7 +22,7 @@ const HZS = R.stripComments(src("actionscript/scanner/hzs_block.as"));
 const HZC = R.stripComments(src("actionscript/comms/hzc_block.as"));
 const expect = R.expect;
 function body(s, n) { const f = R.fnText(s, n); return f ? f.body : ""; }
-function constOf(s, n) { const m = s.match(new RegExp("const " + n + ":(?:String|Number|Array) = ([^;]*);")); return m ? eval(m[1]) : undefined; }
+function constOf(s, n) { const m = s.match(new RegExp("const " + n + ":(?:String|Number|Array|Boolean) = ([^;]*);")); return m ? eval(m[1]) : undefined; }
 function block(name, fn) {
 	try { fn(); } catch (e) { expect(false, name + ": threw " + String(e && e.message || e).split("\n")[0]); }
 }
@@ -65,13 +65,13 @@ block("item 1", () => {
 	expect(!/hzT19Sig/.test(body(AS, "hzTgCtxSet")), "item 1: a type change does not clear hzT19Sig (no full card content rebuild for the icon)");
 	let sprites = 0;
 	const h = R.baseHost({
-		HZ_TG_CTX_S: constOf(AS, "HZ_TG_CTX_S"), HZ_TG_CTX_KINDS: constOf(AS, "HZ_TG_CTX_KINDS"), HZ_TG_CTX_KEYS: constOf(AS, "HZ_TG_CTX_KEYS"), HZ_ACCENT: 0xffffff,
+		HZ_TG_CTX_S: constOf(AS, "HZ_TG_CTX_S"), HZ_TG_CTX_KINDS: constOf(AS, "HZ_TG_CTX_KINDS"), HZ_TG_CTX_KEYS: constOf(AS, "HZ_TG_CTX_KEYS"), HZ_TG_CTX_GENERIC_ICON: constOf(AS, "HZ_TG_CTX_GENERIC_ICON"), HZ_ACCENT: 0xffffff,
 		hzTgCtx: null, hzTgCtxIc: null, hzTgCtxOn: false, hzTgCtxKind: "", hzTgCtxShown: "", hzTgCtxLive: false, hzShowTarget: true,
 		hzIcons: [], hzT19Sig: "sig", hzIconCol: (c) => c,
 		NewSprite: function () { sprites++; return mkSprite(); },
 	});
 	h.hzT19G = mkSprite();
-	["hzTgCtxEnsure", "hzTgCtxIcon", "hzTgCtxApply", "hzTgCtxSlot", "hzTgCtxSet", "hzIcon", "hzIconDraw", "hzTgCtxArt", "hzT19CtxFill"].forEach((n) => bindAs(h, AS, n));
+	["hzTgCtxEnsure", "hzTgCtxIcon", "hzTgCtxApply", "hzTgCtxSlot", "hzTgCtxSet", "hzIcon", "hzIconDraw", "hzTgCtxArt", "hzTgCtxGenericArt", "hzT19CtxFill"].forEach((n) => bindAs(h, AS, n));
 	h.hzTgCtxSlot(true, 21, 20);
 	const keys = h.HZ_TG_CTX_KEYS.concat([""]);
 	const r = rng(441);
@@ -84,15 +84,15 @@ block("item 1", () => {
 		const after = h.hzTgCtx.kids.map((s) => s.visible);
 		const flips = after.filter((v, j) => j < nBefore && String(v) !== before.split(",")[j]).length;
 		maxVisW = Math.max(maxVisW, flips);
-		const want = k.length ? k : "terminal";
+		const want = k.length ? k : "generic";   // round 2: the empty fallback is the generic type
 		const shown = Object.keys(h.hzTgCtxIc).filter((x) => h.hzTgCtxIc[x].visible);
 		if (shown.length !== 1 || shown[0] !== want) bad = "step " + i + " want " + want + " shown " + shown.join("+");
 		if (h.hzTgCtx.kids.length === nBefore && h.hzTgCtx.kids.reduce((a, s) => a + s.draws, 0) !== drawsBefore) bad = "step " + i + ": a cached sprite was drawn again";
 		if (h.hzT19Sig !== "sig") bad = "step " + i + ": hzT19Sig changed";
-		if (h.hzTgCtx.kids.length > 9) bad = "step " + i + ": " + h.hzTgCtx.kids.length + " sprites (a type sprite was made again)";
+		if (h.hzTgCtx.kids.length > 10) bad = "step " + i + ": " + h.hzTgCtx.kids.length + " sprites (a type sprite was made again)";
 	}
 	expect(!bad, "item 1: 3000 random type changes show exactly the stored type's sprite, never redraw a cached one, never touch hzT19Sig" + (bad ? " -- " + bad : ""));
-	expect(h.hzTgCtx.kids.length <= 9 && sprites === 1 + h.hzTgCtx.kids.length, "item 1: one sprite per type, made once (" + h.hzTgCtx.kids.length + " type sprites + 1 layer)");
+	expect(h.hzTgCtx.kids.length <= 10 && sprites === 1 + h.hzTgCtx.kids.length, "item 1: one sprite per type, made once (" + h.hzTgCtx.kids.length + " type sprites + 1 layer)");
 	expect(maxVisW <= 2, "item 1: a type change is at most two visibility writes (old off, new on)");
 	h.hzShowTarget = false; h.hzTgCtxApply();
 	expect(!h.hzTgCtx.visible && Object.keys(h.hzTgCtxIc).every((x) => !h.hzTgCtxIc[x].visible), "item 1: Show Target off hides the icon layer");
@@ -117,16 +117,18 @@ block("item 2", () => {
 });
 
 block("item 3", () => {
-	const h = R.baseHost({ HZ_TG_CTX_PERSON: constOf(AS, "HZ_TG_CTX_PERSON"), HZ_TG_CTX_SHIP: constOf(AS, "HZ_TG_CTX_SHIP"), HZ_TG_CTX_BOX: constOf(AS, "HZ_TG_CTX_BOX"), HZ_TG_CTX_VEHICLE: constOf(AS, "HZ_TG_CTX_VEHICLE"), hzTgCtxScanR: null });
+	const h = R.baseHost({ HZ_TG_CTX_PERSON: constOf(AS, "HZ_TG_CTX_PERSON"), HZ_TG_CTX_SHIP: constOf(AS, "HZ_TG_CTX_SHIP"), HZ_TG_CTX_BOX: constOf(AS, "HZ_TG_CTX_BOX"), HZ_TG_CTX_VEHICLE: constOf(AS, "HZ_TG_CTX_VEHICLE"), HZ_TG_CTX_TAKE: constOf(AS, "HZ_TG_CTX_TAKE"), HZ_TG_CTX_TERMINAL: constOf(AS, "HZ_TG_CTX_TERMINAL"), hzTgVSh: constOf(AS, "HZ_TG_CTX_SHIP"), hzTgVVe: constOf(AS, "HZ_TG_CTX_VEHICLE"), hzTgVPe: constOf(AS, "HZ_TG_CTX_PERSON"), hzTgVBx: constOf(AS, "HZ_TG_CTX_BOX"), hzTgVTk: constOf(AS, "HZ_TG_CTX_TAKE"), hzTgVTe: constOf(AS, "HZ_TG_CTX_TERMINAL"), hzTgCtxScanR: null });
 	["hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgCtxScan", "hzTgCtxPick"].forEach((n) => R.bind(h, AS, n));
 	const btn = (t) => ({ bVisible: true, bEnabled: true, sTextPressAndRelease: t, sTextHold: "" });
 	const act = (m, b, x) => Object.assign({ bShowRolloverActivation: true, uMode: m, aButtons: b, uDoorIcon: 0 }, x || {});
-	expect(h.hzTgCtxPick(act(0, [btn("Enter")]), false) === "vehicle" && h.hzTgCtxPick(act(0, [btn("Drive")]), false) === "vehicle", "item 3: the Rev-8 prompt (ENTER / DRIVE) is the vehicle icon");
+	expect(h.hzTgCtxPick(act(0, [btn("Drive")]), false) === "vehicle" && h.hzTgCtxPick(act(0, [btn("Enter Vehicle")]), false) === "vehicle", "item 3: the DRIVE / ENTER VEHICLE prompt is the vehicle icon (round 2: bare ENTER dropped, S-3)");
 	expect(h.hzTgCtxPick(act(0, [btn("Activate")]), false) === "terminal" && h.hzTgCtxPick(act(0, [btn("Sit")]), false) === "terminal" && h.hzTgCtxPick(act(0, [btn("Use")]), false) === "terminal", "item 3: terminals, kiosks, furniture and other activators are the terminal icon");
 	const r = rng(3); const verbs = ["Talk", "Take", "Open", "Board", "Enter", "Sit", "Use", "Reden", "Harvest", "Unlock\nNovice", ""];
 	let empty = 0;
 	for (let i = 0; i < 2000; i++) { const b = []; const n = Math.floor(r() * 3); for (let j = 0; j < n; j++) b.push(btn(verbs[Math.floor(r() * verbs.length)])); if (h.hzTgCtxPick(act([0, 1, 2, 4][Math.floor(r() * 4)], b, { uDoorIcon: r() < 0.1 ? 1 : 0 }), r() < 0.2) === "") empty++; }
-	expect(empty === 0, "item 3: 2000 random live prompts never pick \"\" (no fallback that draws the disc)");
+	expect(empty === 0, "item 3: 2000 random live prompts never pick \"\" (empty is the cached generic type)");
+	{ let gen = 0, bad = 0; const r2 = rng(33); for (let i = 0; i < 2000; i++) { const vs2 = verbs.concat(["Drive", "Activate"]); const v = vs2[Math.floor(r2() * vs2.length)]; const p = h.hzTgCtxPick(act(0, [btn(v)]), false); if (["Drive", "Activate", "Sit", "Use"].indexOf(v) >= 0 && p === "generic") bad++; if (p === "generic") gen++; }
+		expect(bad === 0 && gen > 0, "item 3: a vehicle or terminal verb never resolves to generic (only unmatched verbs do)"); }
 	expect(constOf(AS, "HZ_TG_CTX_KEYS").indexOf("vehicle") >= 0 && constOf(AS, "HZ_TG_CTX_KEYS").indexOf("terminal") >= 0, "item 3: vehicle and terminal are cached sprite types");
 	const cnt = (kind) => { let n = 0; const g = new Proxy({}, { get: () => () => { n++; } }); R.bind(h, AS, "hzT19CtxFill"); h.hzT19CtxFill(g, kind, 0, 0, 18, 0); return n; };
 	expect(cnt("vehicle") > 4 && cnt("terminal") > 4, "item 3: the vehicle and terminal glyphs have their own drawing");

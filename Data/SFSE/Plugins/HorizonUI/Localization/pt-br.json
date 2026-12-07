@@ -700,6 +700,14 @@
       "bright_green": "VERDE VIVO",
       "pink": "ROSA"
     },
+    "target_verb": {
+      "ship": "EMBARCAR|LANÇAMENTO",
+      "vehicle": "ANDAR",
+      "person": "FALAR|COMÉRCIO|SEGUIR",
+      "box": "ABRIR|VASCULHAR|PEGAR TUDO",
+      "take": "PEGAR",
+      "terminal": "USAR|ACIONAR|ATIVAR|SENTAR|DORMIR|LER"
+    },
     "hud_label": {
       "safe": "SEGURO",
       "custom": "PERSONALIZADO",

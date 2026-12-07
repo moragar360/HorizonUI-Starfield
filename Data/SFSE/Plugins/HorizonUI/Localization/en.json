@@ -700,6 +700,14 @@
       "bright_green": "BRIGHT GREEN",
       "pink": "PINK"
     },
+    "target_verb": {
+      "ship": "BOARD|DOCK|HAIL|UNDOCK|GRAVJUMP|GRAV JUMP|LAUNCH",
+      "vehicle": "DRIVE|RIDE|GET IN|MOUNT|EMBARK|ENTER VEHICLE",
+      "person": "TALK|TRADE|BARTER|SPEAK|GREET|FOLLOW|WAIT|DISMISS|RECRUIT",
+      "box": "OPEN|SEARCH|LOOT|TRANSFER|TAKE ALL|RUMMAGE",
+      "take": "TAKE|PICK UP",
+      "terminal": "ACTIVATE|USE|SIT|SLEEP|READ"
+    },
     "hud_label": {
       "safe": "SAFE",
       "custom": "CUSTOM",

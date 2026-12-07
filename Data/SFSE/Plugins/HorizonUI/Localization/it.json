@@ -700,6 +700,14 @@
       "bright_green": "VERDE BRILLANTE",
       "pink": "FUCSIA"
     },
+    "target_verb": {
+      "ship": "SALI A BORDO|LANCIO",
+      "vehicle": "SALI",
+      "person": "PARLA|SCAMBIA|SEGUI",
+      "box": "APRI|CERCA|PRENDI TUTTO",
+      "take": "PRENDI",
+      "terminal": "USA|INTERAGISCI|ATTIVA|SIEDI|DORMI|LEGGI"
+    },
     "hud_label": {
       "safe": "SICURO",
       "custom": "PERSONALIZZATO",

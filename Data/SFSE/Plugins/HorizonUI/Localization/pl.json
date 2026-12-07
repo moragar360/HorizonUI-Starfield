@@ -700,6 +700,14 @@
       "bright_green": "JASNOZIELONY",
       "pink": "RÓŻOWY"
     },
+    "target_verb": {
+      "ship": "POKŁAD|START",
+      "vehicle": "JEDŹ",
+      "person": "ROZMAWIAJ|HANDEL|PODĄŻAJ",
+      "box": "OTWÓRZ|SZUKAJ|PRZESZUKAJ|WEŹ WSZYSTKO",
+      "take": "WEŹ",
+      "terminal": "UŻYJ|AKTYWUJ|URUCHOM|USIĄDŹ|ŚPIJ|CZYTAJ"
+    },
     "hud_label": {
       "safe": "BEZPIECZ.",
       "custom": "WŁASNY",

@@ -702,6 +702,14 @@
       "bright_green": "VERDE BRILLANTE",
       "pink": "ROSA INTENSO"
     },
+    "target_verb": {
+      "ship": "EMBARCAR|DESPEGUE",
+      "vehicle": "MONTAR",
+      "person": "HABLAR|INTERCAMBIAR|SEGUIR",
+      "box": "ABRIR|BUSCAR|COGER TODO",
+      "take": "COGER",
+      "terminal": "USAR|ACTIVAR|SENTARSE|DORMIR|LEER"
+    },
     "hud_label": {
       "safe": "SEGURO",
       "custom": "PERSONALIZADO",

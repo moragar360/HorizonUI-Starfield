@@ -702,6 +702,14 @@
       "bright_green": "亮绿",
       "pink": "粉"
     },
+    "target_verb": {
+      "ship": "登船|发射",
+      "vehicle": "骑乘",
+      "person": "交谈|交易|跟随",
+      "box": "打开|搜索|拿取全部",
+      "take": "拿取",
+      "terminal": "使用|激活|坐下|睡觉|阅读"
+    },
     "hud_label": {
       "safe": "安全",
       "custom": "自定义",

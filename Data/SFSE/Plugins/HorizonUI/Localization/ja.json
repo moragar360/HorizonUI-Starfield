@@ -701,6 +701,14 @@
       "bright_green": "ブライトグリーン",
       "pink": "ピンク"
     },
+    "target_verb": {
+      "ship": "乗り込む|発射",
+      "vehicle": "乗る",
+      "person": "話す",
+      "box": "開く|探す|すべて取る",
+      "take": "取る",
+      "terminal": "使う|使用|アクセス|座る|睡眠|読む"
+    },
     "hud_label": {
       "safe": "安全",
       "custom": "カスタム",

@@ -689,6 +689,14 @@
       "bright_green": "HELLGRÜN",
       "pink": "PINK"
     },
+    "target_verb": {
+      "ship": "EINSTEIGEN|START",
+      "vehicle": "FLIEGEN",
+      "person": "REDEN|TAUSCHEN|FOLGEN",
+      "box": "ÖFFNEN|DURCHSUCHEN|ALLES NEHMEN",
+      "take": "NEHMEN",
+      "terminal": "BENUTZEN|AKTIVIEREN|HINSETZEN|SCHLAFEN|LESEN"
+    },
     "hud_label": {
       "safe": "SICHER",
       "custom": "BENUTZERDEFINIERT",
