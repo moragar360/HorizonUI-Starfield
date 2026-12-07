@@ -224,6 +224,7 @@ package
       // The category a click is waiting on. Set when the offset is sent, cleared
       // when the list for the new category is built or the click is given up.
       private var loadingTab:String = "";
+      private var loadingAt:int = 0;
       private var gridTitle:TextField = null;
       private var gridCount:TextField = null;
       private var gridHint:TextField = null;
@@ -391,7 +392,7 @@ package
             this.idxChild = {};
             this.idxLanded = {};
             this.jumpHint = "";
-            this.loadingTab = "";
+            this.clearLoading();
             this.invalidate();
             return;
          }
@@ -434,6 +435,8 @@ package
             this.discover.armed = true;
             this.changeCategory(1);
             this.inParts = false;
+            // This path will not build a list for a click that is still waiting.
+            this.clearLoading();
             this.invalidate();
             return;
          }
@@ -442,7 +445,7 @@ package
          // has already been built.
          if(this.stepPending()) { this.inParts = false; this.invalidate(); return; }
          // This list is the one that gets built, so the click is no longer waiting.
-         this.loadingTab = "";
+         this.clearLoading();
          // The hint belongs to the tab the click stopped on. Moving on drops it.
          if(this.jumpHint.length > 0 && this.jumpTab.length == 0 && this.tabName != this.jumpHintAt) { this.jumpHint = ""; }
          // A scan is still moving. The rows, the maker read, the grouping and the
@@ -1697,7 +1700,7 @@ package
       // Author: Moragar. Last modified: 2026-12-06.
       private function clearJump():void
       {
-         this.loadingTab = "";
+         this.clearLoading();
          this.jumpTab = "";
          this.jumpName = "";
          this.jumpSeen = "";
@@ -1767,12 +1770,39 @@ package
       // Purpose: mark the list as waiting for a category and draw that now.
       // Inputs: the target tab. Outputs: loadingTab set and one paint, so the
       //    frame drawn before the game's rebuild already shows it. Cleared by
-      //    onParts on landing and by clearJump. Dependencies: paint. No timer.
+      //    onParts on landing, by clearJump, when the panel is folded or
+      //    read-only, and when the settle cap is reached with no new list.
+      //    The cap uses getTimer inside the existing settle; no new listener.
+      // Dependencies: paint, settle, checkLoadingCap.
       // Author: Moragar. Last modified: 2026-12-07.
       private function showLoading(param1:String):void
       {
          this.loadingTab = param1;
+         this.loadingAt = getTimer();
+         this.hsb.settle();
          if(this.visible && !this.collapsed) { this.paint(); }
+      }
+
+      // Purpose: drop the Loading line. Inputs: none. Outputs: the flag cleared.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-07.
+      private function clearLoading():void
+      {
+         this.loadingTab = "";
+         this.loadingAt = 0;
+      }
+
+      // Purpose: keep settle running while Loading is up, and end it at the cap
+      //    if no new part list arrived. Inputs: getTimer() now. Outputs: true
+      //    when the line should still be shown, so the hub does not drop the
+      //    listener. At the cap the click is given up, so the line cannot stick.
+      // Dependencies: holdJump. No new listener or timer.
+      // Author: Moragar. Last modified: 2026-12-07.
+      internal function checkLoadingCap(param1:int):Boolean
+      {
+         if(this.loadingTab.length == 0) { return false; }
+         if(param1 - this.loadingAt <= HorizonShipBuilder.SETTLE_CAP_MS) { return true; }
+         this.holdJump(this.loadingTab,"timeout");
+         return false;
       }
 
       // Purpose: end a click that cannot reach its exact tab without leaving the
@@ -3628,6 +3658,7 @@ package
          this.readOnly = param1;
          if(param1)
          {
+            this.clearLoading();
             this.endFind("read only");
             this.closeGrid();
          }
@@ -4065,11 +4096,12 @@ package
          this.parkGrid();
          this.parkRows();
          this.wipe();
-         if(!this.visible) { return; }
+         if(!this.visible) { this.clearLoading(); return; }
          var k:HsbKit = this.kit;
          var w:Number = this.clampWidth(k.lrg ? 560 : 501);
          if(this.collapsed)
          {
+            this.clearLoading();
             this.paintTab(w);
             return;
          }
@@ -5188,13 +5220,16 @@ package
       }
 
       // Purpose: a typed maker name as stored. Inputs: raw text. Outputs: no
-      //    tabs or controls, no outer spaces, at most 64 characters.
+      //    tabs or controls, no outer spaces, at most kMakerLabelCap characters,
+      //    the same cap the plugin applies to UTF-8 text. Non-ASCII is kept
+      //    when the face can draw it; the name dialog itself still types
+      //    printable ASCII, like New Category.
       // Author: Moragar. Last modified: 2026-12-07.
       private function cleanMakerName(param1:String):String
       {
          var out:String = "";
          var i:int = 0;
-         while(param1 != null && i < param1.length && out.length < 64)
+         while(param1 != null && i < param1.length && out.length < HorizonShipBuilder.MAKER_NAME_CAP)
          {
             if(param1.charCodeAt(i) >= 32 && param1.charCodeAt(i) != 127) { out += param1.charAt(i); }
             i++;

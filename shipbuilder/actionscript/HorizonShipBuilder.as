@@ -92,7 +92,9 @@ package
       // (hover dwell, typing pause, color tab wait, font retry) keeps it until that time, never
       // longer than SETTLE_CAP_MS after it was armed. With the menu idle no listener is attached.
       private static const SETTLE_FRAMES:int = 3;
-      private static const SETTLE_CAP_MS:int = 4000;
+      internal static const SETTLE_CAP_MS:int = 4000;
+      // Characters, not bytes. The plugin clips UTF-8 to this many code points.
+      internal static const MAKER_NAME_CAP:int = 64;
       // The two font retries, by time since the builder opened (were frames 30 and 120 at 60 fps).
       private static const FACE_RETRY_A_MS:int = 500;
       private static const FACE_RETRY_B_MS:int = 2000;
@@ -729,9 +731,11 @@ package
       // Purpose: one frame of a settle. Inputs: none. Outputs: the font retries
       //    when due, adapt() (vanilla panel mirror, covers, dirty paints, panel
       //    ticks), then the listener removed once the frames ran out and no
-      //    deadline is pending, or SETTLE_CAP_MS after it was armed.
-      // Dependencies: retryFaces, adapt, unsettle.
-      // Author: Moragar. Last modified: 2026-12-06.
+      //    deadline is pending, or SETTLE_CAP_MS after it was armed. While a
+      //    category click is still showing Loading, the listener stays until
+      //    the landing or that same cap, so the line cannot stick.
+      // Dependencies: retryFaces, adapt, unsettle, checkLoadingCap.
+      // Author: Moragar. Last modified: 2026-12-07.
       private function onFrame(param1:Event):void
       {
          var now:int = getTimer();
@@ -743,6 +747,7 @@ package
             catch(err:Error) { if(!this.adaptNoted) { this.adaptNoted = true; this.note("ADAPT fault " + err.errorID); } }
          }
          if(this.settleLeft > 0) { this.settleLeft--; }
+         if(this.browser != null && this.browser.checkLoadingCap(now)) { return; }
          if((this.settleLeft <= 0 && now >= this.holdUntil) || now - this.settleStart > SETTLE_CAP_MS) { this.unsettle(); }
       }
 

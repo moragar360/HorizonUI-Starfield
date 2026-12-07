@@ -1086,7 +1086,30 @@ package
             out.push({"label":"Type","value":"type"});
             out.push({"label":"Type, then maker","value":"both"});
          }
+         this.includeCurrent(param1,out);
          return out;
+      }
+
+      // Purpose: put a stored value that sits between the usual steps into the
+      //    menu, in order, so it shows as the current choice. The file is not
+      //    rewritten until a listed option is picked.
+      // Dependencies: dropValue, dropIndex. Author: Moragar. Last modified: 2026-12-07.
+      private function includeCurrent(param1:String, param2:Array):void
+      {
+         if(param1 == "density" || param1 == "bymaker") { return; }
+         if(this.dropIndex(param1,param2) >= 0) { return; }
+         var n:Number = Number(this.dropValue(param1));
+         if(isNaN(n)) { return; }
+         var row:Object = param1 == "scale" ? {"label":n.toFixed(2),"value":n} : {"label":String(int(n)),"value":int(n)};
+         var i:int = 0;
+         while(i < param2.length)
+         {
+            var v:Number = Number(param2[i].value);
+            if(param1 == "browserw" && v == 0) { i++; continue; }
+            if(v > n) { param2.splice(i,0,row); return; }
+            i++;
+         }
+         param2.push(row);
       }
 
       private function dropValue(param1:String):*

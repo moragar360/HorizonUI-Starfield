@@ -23,7 +23,10 @@ namespace hsb {
 // A hand edit larger than this is ignored. The shipped list is far smaller.
 inline constexpr std::size_t kMakerFileCap = 1024 * 1024;
 inline constexpr std::size_t kMakerNameCap = 96;
+// Characters (Unicode code points), matching the movie's MAKER_NAME_CAP.
 inline constexpr std::size_t kMakerLabelCap = 64;
+// ParseString counts bytes, so a name of kMakerLabelCap characters fits in this.
+inline constexpr std::size_t kMakerLabelBytes = kMakerLabelCap * 4;
 
 struct MakerRecord
 {
@@ -65,17 +68,46 @@ struct MakerTable
 	std::vector<std::string> makers;
 };
 
+// Purpose: the byte length of one UTF-8 code point at i, or 0 when it is not valid.
+// Inputs: the text and a starting index. Outputs: 1..4, or 0. Dependencies: none.
+// Author: Moragar. Last modified: 2026-12-07.
+inline std::size_t Utf8CharBytes(std::string_view text, std::size_t i)
+{
+	if (i >= text.size()) return 0;
+	const unsigned char c = static_cast<unsigned char>(text[i]);
+	std::size_t n = 0;
+	if (c < 0x80) n = 1;
+	else if ((c & 0xE0) == 0xC0) n = 2;
+	else if ((c & 0xF0) == 0xE0) n = 3;
+	else if ((c & 0xF8) == 0xF0) n = 4;
+	else return 0;
+	if (i + n > text.size()) return 0;
+	for (std::size_t k = 1; k < n; ++k) {
+		if ((static_cast<unsigned char>(text[i + k]) & 0xC0) != 0x80) return 0;
+	}
+	return n;
+}
+
 // Purpose: one maker name as the player may store it.
-// Inputs: raw text. Outputs: no control characters, no outer spaces, at most
-//    kMakerLabelCap bytes, or empty. Dependencies: none.
+// Inputs: raw UTF-8 text. Outputs: no ASCII control characters, no outer
+//    spaces, at most kMakerLabelCap characters (code points), cut only at a
+//    code-point boundary, or empty. The movie uses the same character cap.
+//    Non-ASCII is kept; the name dialog types printable ASCII.
+// Dependencies: Utf8CharBytes.
 // Author: Moragar. Last modified: 2026-12-07.
 inline std::string CleanMakerLabel(std::string_view text)
 {
 	std::string out;
-	for (unsigned char ch : text) {
-		if (ch < 0x20 || ch == 0x7F) continue;
-		if (out.size() >= kMakerLabelCap) break;
-		out.push_back(static_cast<char>(ch));
+	std::size_t chars = 0;
+	for (std::size_t i = 0; i < text.size();) {
+		const unsigned char ch = static_cast<unsigned char>(text[i]);
+		if (ch < 0x20 || ch == 0x7F) { ++i; continue; }
+		const std::size_t n = Utf8CharBytes(text, i);
+		if (n == 0) { ++i; continue; }
+		if (chars >= kMakerLabelCap) break;
+		out.append(text.data() + i, n);
+		++chars;
+		i += n;
 	}
 	std::size_t start = 0;
 	while (start < out.size() && out[start] == ' ') ++start;
@@ -408,7 +440,7 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 			cur.Skip();
 			if (cur.i < cur.s.size() && cur.s[cur.i] == '"') {
 				std::string value;
-				const std::size_t cap = key == "name" ? kMakerNameCap : (key == "plugin" ? 80 : kMakerLabelCap);
+				const std::size_t cap = key == "name" ? kMakerNameCap : (key == "plugin" ? 80 : (key == "maker" ? kMakerLabelBytes : kMakerLabelCap));
 				if (!ParseString(cur, value, cap)) return false;
 				if (key == "plugin") plugin = std::move(value);
 				else if (key == "form") formText = std::move(value);
@@ -438,7 +470,8 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 	Trim(subtype);
 	Trim(category);
 	Trim(tab);
-	if (maker.empty() || maker.size() > kMakerLabelCap) {
+	maker = CleanMakerLabel(maker);
+	if (maker.empty()) {
 		++skipped;
 		return true;
 	}
@@ -534,7 +567,7 @@ inline bool ParseMakerNames(Cur& cur, std::vector<std::string>& names)
 	if (cur.Eat(']')) return true;
 	while (cur.i < cur.s.size()) {
 		std::string name;
-		if (!ParseString(cur, name, kMakerLabelCap)) return false;
+		if (!ParseString(cur, name, kMakerLabelBytes)) return false;
 		AddMakerName(names, name);
 		cur.Skip();
 		if (cur.Eat(']')) return true;

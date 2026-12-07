@@ -4345,11 +4345,21 @@ static void CheckRound4(const fs::path& root)
 		"list rows reuse their labels across paints and only take new text and color");
 	Expect(InOrder(FunctionBody(browser, "jumpStep"), {"if(this.jumpSends == 1) { this.showLoading(target); }", "this.sendCategory(offset);"}) &&
 			Has(FunctionBody(browser, "showLoading"), "this.paint();") &&
-			Has(FunctionBody(browser, "clearJump"), "this.loadingTab = \"\";") &&
-			InOrder(FunctionBody(browser, "onParts", "internal"), {"if(this.stepPending())", "this.loadingTab = \"\";", "this.rebuild();"}) &&
+			Has(FunctionBody(browser, "showLoading"), "this.loadingAt = getTimer();") &&
+			Has(FunctionBody(browser, "clearJump"), "this.clearLoading();") &&
+			Has(FunctionBody(browser, "clearLoading"), "this.loadingTab = \"\";") &&
+			InOrder(FunctionBody(browser, "onParts", "internal"), {"if(this.stepPending())", "this.clearLoading();", "this.rebuild();"}) &&
+			InOrder(FunctionBody(browser, "onParts", "internal"), {"this.discover.armed = true;", "this.clearLoading();", "this.invalidate();", "return;"}) &&
+			Has(FunctionBody(browser, "setReadOnly", "internal"), "this.clearLoading();") &&
+			Has(FunctionBody(browser, "paint", "internal"), "if(!this.visible) { this.clearLoading(); return; }") &&
+			InOrder(FunctionBody(browser, "paint", "internal"), {"if(this.collapsed)", "this.clearLoading();", "this.paintTab(w);"}) &&
 			Has(FunctionBody(browser, "paint", "internal"), "else if(!this.grid && this.loadingTab.length > 0) { this.paintLoading(w,LIST_PAD,y); }") &&
-			Has(FunctionBody(browser, "paintLoading"), "\"Loading \" + this.loadingTab + \"\\u2026\""),
-		"a click shows Loading at once and the landing build clears it, with no timer");
+			Has(FunctionBody(browser, "paintLoading"), "\"Loading \" + this.loadingTab + \"\\u2026\"") &&
+			Has(FunctionBody(browser, "checkLoadingCap", "internal"), "param1 - this.loadingAt <= HorizonShipBuilder.SETTLE_CAP_MS") &&
+			Has(FunctionBody(browser, "checkLoadingCap", "internal"), "this.holdJump(this.loadingTab,\"timeout\");") &&
+			Has(FunctionBody(ReadFile(as / "HorizonShipBuilder.as"), "onFrame"), "this.browser.checkLoadingCap(now)) { return; }") &&
+			Has(ReadFile(as / "HorizonShipBuilder.as"), "internal static const SETTLE_CAP_MS:int = 4000;"),
+		"a click shows Loading at once and the landing, a folded or read-only panel, or the settle cap clears it, with no timer");
 
 	// Item 2: Find with every category searches the maker list and every listed part.
 	Expect(Has(FunctionBody(browser, "onParts", "internal"), "this.seenParts[partKey] = {\"name\":this.cleanText(name),\"tab\":this.tabName,\"maker\":\"\"};") &&
@@ -4369,6 +4379,8 @@ static void CheckRound4(const fs::path& root)
 			Has(FunctionBody(dialog, "askName", "internal static"), "d.promptText = param5 != null ? param5.substring(0,24) : \"\";") &&
 			Has(FunctionBody(browser, "customMakerNames", "internal"), "this.hsb.callDll(\"makerlist\",\"\")") &&
 			Has(FunctionBody(browser, "saveMakers"), "this.hsb.callDll(\"makersave\",lines)") &&
+			Has(FunctionBody(browser, "cleanMakerName"), "out.length < HorizonShipBuilder.MAKER_NAME_CAP") &&
+			Has(ReadFile(as / "HorizonShipBuilder.as"), "internal static const MAKER_NAME_CAP:int = 64;") &&
 			Has(FunctionBody(browser, "renameMaker", "internal"), "if(String(this.makerByForm[id]) == param1) { this.makerByForm[id] = name; }") &&
 			Has(plugin, "if (kind == \"makerlist\")") && Has(plugin, "if (kind == \"makersave\")") &&
 			Has(CppBody(plugin, "std::string StoreMakerList("), "g_makerUserDirty.store(true);") &&
@@ -4397,6 +4409,19 @@ static void CheckRound4(const fs::path& root)
 		rows.byName["Hull"] = row;
 		Expect(hsb::RenameMakerRows(rows, "Kepler Works", "Kepler Yards") == 2 && rows.byForm["a.esm|00000001"].maker == "Kepler Yards",
 			"a rename moves every part stored with the old maker");
+		Expect(hsb::kMakerLabelCap == 64 && hsb::kMakerLabelBytes == 256,
+			"the maker name cap is 64 characters on both sides");
+		Expect(hsb::CleanMakerLabel(std::string(64, 'A')).size() == 64 && hsb::CleanMakerLabel(std::string(65, 'A')).size() == 64,
+			"an ASCII maker name is cut to 64 characters");
+		const std::string acute = "\xC3\xA9";
+		std::string manyAcute;
+		for (int i = 0; i < 65; ++i) manyAcute += acute;
+		const std::string clipped = hsb::CleanMakerLabel(manyAcute);
+		Expect(clipped.size() == 64 * 2 && clipped.substr(clipped.size() - 2) == acute && hsb::Utf8CharBytes(clipped, clipped.size() - 2) == 2,
+			"a 65-character UTF-8 name is cut to 64 characters at a code-point boundary");
+		Expect(hsb::CleanMakerLabel("caf\xC3") == "caf",
+			"a truncated UTF-8 sequence is dropped, not kept as a partial character");
+		Expect(hsb::CleanMakerLabel("  Orion  ") == "Orion", "outer spaces are still trimmed");
 	}
 
 	// Item 4: one highlight, HUD metrics, real dropdowns.
@@ -4416,8 +4441,11 @@ static void CheckRound4(const fs::path& root)
 			Has(FunctionBody(settings, "onAct", "override internal"), "case \"drop\":") &&
 			Has(FunctionBody(settings, "step"), "var opts:Array = this.dropOptions(param1);") &&
 			Has(FunctionBody(settings, "dropOptions"), "[0,8,16,24,34,48,64,80,100,120]") &&
+			Has(FunctionBody(settings, "dropOptions"), "this.includeCurrent(param1,out);") &&
+			Has(FunctionBody(settings, "includeCurrent"), "if(this.dropIndex(param1,param2) >= 0) { return; }") &&
+			Has(FunctionBody(settings, "includeCurrent"), "param2.splice(i,0,row);") &&
 			Has(FunctionBody(settings, "paintDrop"), "k.icon(g,\"chevD\","),
-		"every value box opens a menu of options, and L/R steps through the same options");
+		"every value box opens a menu of options, including a stored value between the usual steps, and L/R steps through the same options");
 }
 
 int main()
