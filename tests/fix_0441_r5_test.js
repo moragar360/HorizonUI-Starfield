@@ -127,16 +127,19 @@ block("item 2", () => {
 	expect(h.hzTgCtxKind === "terminal" && h.hzTgCtxShown === "terminal", "item 2: a kiosk prompt shows the terminal icon");
 	// turning away: the game sends a payload with no live prompt while the card fades out
 	h.act({ bShowRolloverActivation: false, uMode: 0, aButtons: [] });
-	expect(h.hzTgCtxKind === "terminal" && h.hzTgCtxLive === false && h.hzTgCtxShown === "terminal", "item 2: no live prompt (fading out, no target): the last icon stays, not the neutral circle (" + h.hzTgCtxShown + ")");
-	// a live prompt whose buttons were emptied first
+	expect(h.hzTgCtxKind === "terminal" && h.hzTgCtxLive === false && h.hzTgCtxShown === "terminal", "item 2: fade-out still keeps the last icon (" + h.hzTgCtxShown + ")");
+	// S-1: a new live target whose first payload has no verb text must not keep the previous type.
+	// hzTgCtxLblPick only corrects a generic type, so a stale ship / person icon would stick.
 	const h2 = iconHost();
 	h2.act(live([btn("BOARD")]));
 	h2.act(live([]));
-	expect(h2.hzTgCtxShown === "ship", "item 2: a live prompt with no verb text keeps the last icon (" + h2.hzTgCtxShown + ")");
+	expect(h2.hzTgCtxShown === "generic" && h2.hzTgCtxLive === true, "item 2: new target, empty first payload, no stale icon (" + h2.hzTgCtxShown + ")");
+	if (h2.hzTgCtxLblPick) h2.hzTgCtxLblPick(["E", "ACTIVATE", "", null, null, null, null, null, null, null, null, null]);
+	expect(h2.hzTgCtxShown === "terminal", "item 2: a generic empty first payload can still be picked again from the printed labels");
 	h2.act(live([btn("TALK")]));
 	expect(h2.hzTgCtxShown === "person", "item 2: the next target with real verbs picks again");
 	h2.act(live([btn("FROBNICATE")]));
-	expect(h2.hzTgCtxShown === "generic", "item 2: a verb no list knows still shows the neutral icon (only an empty prompt keeps the last one)");
+	expect(h2.hzTgCtxShown === "generic", "item 2: a verb no list knows still shows the neutral icon");
 	const fresh = iconHost();
 	fresh.act(live([]));
 	expect(fresh.hzTgCtxShown === "generic", "item 2: with no earlier type an empty prompt is the neutral icon");

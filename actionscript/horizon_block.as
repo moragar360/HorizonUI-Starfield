@@ -20058,7 +20058,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // Purpose: choose the type when the target changed. A repeat of the same payload,
       // door icon, and foe bit returns before any button walk.
       // Inputs: stored activation, enemy, and crosshair state. Outputs: hzTgCtxKind / hzTgCtxLive.
-      // Dependencies: hzTgCtxPick, hzTgCtxSet. Author: Moragar. Last modified: 2026-12-06.
+      // Dependencies: hzTgCtxPick, hzTgCtxSet. Author: Moragar. Last modified: 2026-12-07.
       private function hzTgCtxOnAct() : void
       {
          var a:Object = this.hzTgAct;
@@ -20070,16 +20070,15 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzTgCtxDoor = door;
          this.hzTgCtxFoe = foe;
          var live:Boolean = this.hzTgCtxLiveOf(a);
-         // 0.44.1 round 5: turning away sends a payload with no live prompt while the card is still fading out.
-         // The type used to become "" there, and hzTgCtxApply shows "generic" for "", so the icon turned into the
-         // neutral circle for the length of the fade. With no live prompt, or a live prompt with no verb text at
-         // all (the game empties the buttons first), the last type stays. A new target with real verbs re-picks.
+         // 0.44.1 round 5 / S-1: turning away sends a payload with no live prompt while the card is still fading
+         // out. The type used to become "" there, and hzTgCtxApply shows "generic" for "", so the icon turned into
+         // the neutral circle for the length of the fade. The last type is kept only when live is false. A live
+         // prompt with no verb text (a new target whose first payload is empty) falls back normally, so the previous
+         // target's icon cannot linger, and hzTgCtxLblPick can still correct a generic type from the printed labels.
+         // Keeping the last type on a live empty prompt, or by "same target" from the header, is less safe: two
+         // doors or containers can share a name, and the payload identity already includes the button text.
          var kind:String = this.hzTgCtxKind != null ? this.hzTgCtxKind : "";
-         if(live)
-         {
-            var picked:String = this.hzTgCtxPick(a,foe == 1);
-            if(picked != "generic" || kind.length == 0 || this.hzTgCtxScanR == null || this.hzTgCtxScanR.verbs === true) { kind = picked; }
-         }
+         if(live) { kind = this.hzTgCtxPick(a,foe == 1); }
          this.hzTgCtxSet(kind,live);
       }
 
