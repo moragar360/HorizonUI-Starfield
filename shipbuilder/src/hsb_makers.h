@@ -656,12 +656,12 @@ inline std::string WriteMakerText(const MakerTable& table)
 // Learned game tabs and the player's own categories. This is a sibling of the
 // maker user file. It is never written into the shipped maker list.
 // A line is "T<tab>name" (a game tab) or "C<tab>name" (a custom category).
-// At most 64 tabs and 24 custom names. A name is 1 to 96 characters and has
-// no control characters. Inputs: the file text. Outputs: canonical text.
+// At most 64 tabs. Custom names have no count cap; the whole text is held to
+// the maker file's size cap. A name is 1 to 96 characters and has no control
+// characters. Inputs: the file text. Outputs: canonical text.
 // An empty input is valid. A bad line rejects the whole text.
 inline constexpr int kCategoryTabCap = 64;
-inline constexpr int kCategoryCustomCap = 24;
-inline constexpr std::size_t kCategoryTextCap = 16 * 1024;
+inline constexpr std::size_t kCategoryTextCap = kMakerFileCap;
 
 // Purpose: drop controls and extra spaces from a category name.
 // Inputs: raw text. Outputs: a name of at most kMakerNameCap, or empty.
@@ -690,7 +690,6 @@ inline bool AcceptCategoryText(std::string_view text, std::string& out)
 	out.clear();
 	if (text.size() > kCategoryTextCap) return false;
 	int tabs = 0;
-	int customs = 0;
 	std::size_t at = 0;
 	while (at < text.size()) {
 		while (at < text.size() && (text[at] == '\n' || text[at] == '\r')) ++at;
@@ -707,9 +706,6 @@ inline bool AcceptCategoryText(std::string_view text, std::string& out)
 		if (kind == 'T') {
 			if (tabs >= kCategoryTabCap) return false;
 			++tabs;
-		} else {
-			if (customs >= kCategoryCustomCap) return false;
-			++customs;
 		}
 		if (!out.empty()) out.push_back('\n');
 		out.push_back(kind);
@@ -909,9 +905,10 @@ struct CategoryLevels {
 // Inputs: tiles in data order. id and name are required. A weapon-class
 //    name is parented to Weapons even when the caller left parent empty.
 //    "Habs [Deimos]" and "Habs (Misc)" stay two tiles. Outputs: every
-//    input tile, the parent names in that order, and the child order
-//    Weapons then Ballistic, Energy, Electromagnetic, Particle, Missiles
-//    for the classes that were present.
+//    input tile, the parent names in that order without the five weapon
+//    classes (the game keeps those in the group array), and the 8-name
+//    group order Weapons, Ballistic, Energy, Electromagnetic, Particle,
+//    Missiles, Equipment, Structural.
 // Dependencies: IsWeaponChildName. Does not read a form or a file.
 // Author: Moragar. Last modified: 2026-12-06.
 inline CategoryLevels BuildCategoryLevels(const std::vector<CategoryTile>& rows)
@@ -926,7 +923,10 @@ inline CategoryLevels BuildCategoryLevels(const std::vector<CategoryTile>& rows)
 		else if (tile.parent == "Weapons") tile.parent.clear();
 		out.tiles.push_back(tile);
 		if (tile.name == "Weapons") weapons = true;
-		if (!tile.parent.empty()) anyChild = true;
+		if (!tile.parent.empty()) {
+			anyChild = true;
+			continue;
+		}
 		bool seen = false;
 		for (const auto& name : out.parent) {
 			if (name == tile.name) seen = true;
@@ -934,16 +934,8 @@ inline CategoryLevels BuildCategoryLevels(const std::vector<CategoryTile>& rows)
 		if (!seen) out.parent.push_back(tile.name);
 	}
 	if (weapons || anyChild) {
-		out.child.push_back("Weapons");
-		static const char* kOrder[] = {"Ballistic", "Energy", "Electromagnetic", "Particle", "Missiles"};
-		for (const char* name : kOrder) {
-			for (const auto& tile : out.tiles) {
-				if (tile.name == name) {
-					out.child.push_back(tile.name);
-					break;
-				}
-			}
-		}
+		static const char* kOrder[] = {"Weapons", "Ballistic", "Energy", "Electromagnetic", "Particle", "Missiles", "Equipment", "Structural"};
+		for (const char* name : kOrder) out.child.push_back(name);
 	}
 	return out;
 }
@@ -1016,6 +1008,8 @@ struct CategoryJump {
 	int offset = 0;
 	std::string level;
 	std::string expect;
+	// "" for a plain offset. "toWeapons" or "exit" while leaving the weapon group.
+	std::string stage;
 	bool send = false;
 };
 
@@ -1023,7 +1017,10 @@ struct CategoryJump {
 // Inputs: the two levels, the open name, the live next name, the exact target
 //    name, and the level observed this open. Outputs: the offset and whether
 //    it may be sent. A parent offset is not sent while the weapon group is
-//    the live array, because the game would wrap it inside that group.
+//    the live array, because the game would wrap it inside that group. The
+//    group is left first: the child offset to Weapons ("toWeapons"), then -1
+//    from Weapons ("exit"), then the parent offset is planned again from the
+//    tab that lands. A name on both arrays is on the live one.
 //    SameCategory is not used.
 // Dependencies: ActiveCategoryLevel, ExactCategoryOffset.
 // Author: Moragar. Last modified: 2026-12-06.
@@ -1038,7 +1035,6 @@ inline CategoryJump PlanCategoryJump(const CategoryLevels& levels, std::string_v
 	std::string level = active;
 	if (onParent && !onChild) level = "parent";
 	else if (onChild && !onParent) level = "child";
-	else if (target == "Weapons") level = active;
 	jump.level = level;
 	// The name the game just reported as next is one step on the live array,
 	// including a weapon-group neighbor that is not one of the five classes.
@@ -1048,7 +1044,20 @@ inline CategoryJump PlanCategoryJump(const CategoryLevels& levels, std::string_v
 		jump.send = true;
 		return jump;
 	}
-	if (level != active) return jump;
+	if (level != active) {
+		if (active == "child" && level == "parent") {
+			jump.level = "child";
+			if (current == "Weapons") {
+				jump.offset = -1;
+				jump.stage = "exit";
+			} else {
+				jump.offset = ExactCategoryOffset(levels.child, current, "Weapons");
+				jump.stage = "toWeapons";
+			}
+			jump.send = jump.offset != 0;
+		}
+		return jump;
+	}
 	const auto& ring = level == "child" ? levels.child : levels.parent;
 	jump.offset = ExactCategoryOffset(ring, current, target);
 	jump.send = jump.offset != 0;

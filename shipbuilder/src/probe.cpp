@@ -1161,6 +1161,21 @@ void DropIndex()
 	g_kwProbed.store(0);
 }
 
+// Purpose: tell the movie this visit has no recipe index, so it can walk the
+//    category menu once instead. Inputs: none. Outputs: g_index "F" and the
+//    pending flag, delivered as hsbIndex on the next drive. Nothing while the
+//    builder is closed. Dependencies: g_indexMu. Does not open a file.
+// Author: Moragar. Last modified: 2026-12-06.
+void MarkIndexFailed()
+{
+	if (!g_menuOpen.load()) return;
+	{
+		std::lock_guard lock(g_indexMu);
+		g_index = "F";
+	}
+	g_indexPending.store(true);
+}
+
 void ClearIndex()
 {
 	DropIndex();
@@ -2079,6 +2094,7 @@ void EnsureIndex()
 		const int code = CallBuildIndex(&result);
 		if (code != 1 || !g_menuOpen.load()) {
 			DropIndex();
+			MarkIndexFailed();
 			char why[160];
 			if (code < 0) snprintf(why, sizeof(why), "fault");
 			else snprintf(why, sizeof(why), "unavailable reason=%s kw=%d kwId=%d cobj=%d bench=%d comp=%d fault=%d gbfm=%d",
@@ -2097,9 +2113,11 @@ void EnsureIndex()
 		LogIndexSample(result);
 	} catch (const std::exception& err) {
 		DropIndex();
+		MarkIndexFailed();
 		NoteFault("index", err.what());
 	} catch (...) {
 		DropIndex();
+		MarkIndexFailed();
 		NoteFault("index", nullptr);
 	}
 }

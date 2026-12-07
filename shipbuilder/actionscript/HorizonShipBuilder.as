@@ -515,7 +515,8 @@ package
 
       // Purpose: take the module index the plugin read when the builder opened.
       // Inputs: the tab-separated payload. Outputs: categories and makers on the browser.
-      // Dependencies: HsbBrowser.applyIndex. An empty payload leaves the old category walk.
+      // Dependencies: HsbBrowser.applyIndex. "F" means the recipe read failed this visit;
+      //    the browser then walks the categories once, unless a saved ring was read.
       public function index(param1:String):void
       {
          if(this.browser != null) { this.browser.applyIndex(param1); }

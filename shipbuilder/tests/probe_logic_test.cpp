@@ -2834,7 +2834,8 @@ static void CheckV7Makers(const fs::path& root)
 {
 	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
 	Expect(!browser.empty(), "v7 maker source read");
-	Expect(Has(FunctionBody(browser, "onParts", "internal"), "\"key\":this.cleanText(name).toLowerCase()") &&
+	Expect(Has(FunctionBody(browser, "onParts", "internal"), "var partKey:String = this.cleanText(name).toLowerCase();") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "\"key\":partKey") &&
 			InOrder(FunctionBody(browser, "onParts", "internal"), {"this.rows = built;", "this.askMakers();", "this.tabMaker = makerFromCategory(this.tabName);", "this.assignMakers();"}),
 		"every row carries its cleaned name, and makers are assigned when the list arrives");
 	const std::string ask = FunctionBody(browser, "askMakers");
@@ -3060,10 +3061,10 @@ static void CheckV7f(const fs::path& root)
 	Expect(Has(browser, "// Maker order: the plugin reply") &&
 			InOrder(FunctionBody(browser, "assignMakers"), {"fromIndex.length > 0 ? fromIndex : this.tabMaker", "maker = makerOf(clean);", "maker = \"Unsorted\";"}),
 		"S-4: the file or keyword reply, then a bracketed category, then the leading brand, and only then Unsorted");
-	Expect(InOrder(FunctionBody(browser, "gridTiles", "internal"), {"var ring:Object = this.liveRing;", "seen[name] == null", "ring.nexts[name]", "while(i < this.menuNames.length)"}) &&
-			!Has(FunctionBody(browser, "gridTiles", "internal"), "node.next") &&
-			!Has(FunctionBody(browser, "gridTiles", "internal"), "pickN") &&
-			!Has(FunctionBody(browser, "gridTiles", "internal"), "cat.game"),
+	Expect(InOrder(FunctionBody(browser, "buildGridTiles"), {"var ring:Object = this.liveRing;", "seen[name] == null", "ring.nexts[name]", "while(i < this.menuNames.length)"}) &&
+			!Has(FunctionBody(browser, "buildGridTiles"), "node.next") &&
+			!Has(FunctionBody(browser, "buildGridTiles"), "pickN") &&
+			!Has(FunctionBody(browser, "buildGridTiles"), "cat.game"),
 		"S-6: the active ring is drawn from its own links, and a click walks by that menu name");
 	Expect(InOrder(FunctionBody(browser, "countShown", "internal"), {"if(!HsbPillModel.onTab(param1,this.tabId)) { return -1; }", "var on:Array = this.hsb.pills.onFor(this.tabId);"}) &&
 			Has(FunctionBody(model, "onTab", "internal static"), "return tabs == null || tabs.indexOf(\"*\") >= 0 || tabs.indexOf(param2) >= 0;") &&
@@ -3161,10 +3162,10 @@ static void CheckV7Categories(const fs::path& root)
 				   "var slot:Object = this.gridSlot(n);", "if(!empty) { this.hit(tx,ty,tileW,tileH,\"cat\",String(cat.id)); }"}) &&
 			!Has(grid, "k.text(") && !Has(grid, "this.findBox") && !Has(grid, "\"maker\""),
 		"the overlay reuses its tile labels; a tile opens its category by name");
-	Expect(Has(FunctionBody(browser, "gridTiles", "internal"), "while(i < this.menuNames.length)") &&
-			Has(FunctionBody(browser, "gridTiles", "internal"), "seen[name] == null") &&
-			!Has(FunctionBody(browser, "gridTiles", "internal"), "GRID_TILES_MAX") &&
-			!Has(FunctionBody(browser, "gridTiles", "internal"), "baseCategory(name)"),
+	Expect(Has(FunctionBody(browser, "buildGridTiles"), "while(i < this.menuNames.length)") &&
+			Has(FunctionBody(browser, "buildGridTiles"), "seen[name] == null") &&
+			!Has(FunctionBody(browser, "buildGridTiles"), "GRID_TILES_MAX") &&
+			!Has(FunctionBody(browser, "buildGridTiles"), "baseCategory(name)"),
 		"every menu category is a tile, including names from another ring; the overlay scrolls");
 	const std::string paint = FunctionBody(browser, "paint", "internal");
 	Expect(Has(paint, "if(!this.grid && this.readOnly) { this.paintSimpleList(w,LIST_PAD,y); }") && Has(paint, "else if(!this.grid) { this.paintList(w,LIST_PAD,y); }"),
@@ -3194,14 +3195,17 @@ static void CheckV7Categories(const fs::path& root)
 			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"missiles\" || key == \"missile\") { return \"Missile\"; }") &&
 			Has(FunctionBody(browser, "assignMakers"), "if(sub.length == 0 && String(r.partType) == \"Weapon\") { sub = this.subtypeFromTab(); }"),
 		"Ballistic, Energy, Electromagnetic, Particle and Missiles are weapons, and Fuel Tanks (Booster) and Reactors (Supplemental) keep their base type");
-	Expect(InOrder(FunctionBody(browser, "pickName"), {"this.grid = false;", "this.categoryOffset(param1)", "this.sendCategory(offset);"}) &&
+	Expect(InOrder(FunctionBody(browser, "pickName"), {"this.grid = false;", "this.clearJump();", "if(!this.jumpStep()) { this.invalidate(); }"}) &&
+			InOrder(FunctionBody(browser, "jumpStep"), {"var offset:int = this.categoryOffset(target);", "this.jumpSends++;", "this.sendCategory(offset);", "return true;"}) &&
 			Has(FunctionBody(browser, "sendCategory"), "this.jumpBurst = true;") &&
 			!Has(FunctionBody(browser, "sendCategory"), "this.rebuild();") &&
 			!Has(FunctionBody(browser, "sendCategory"), "this.afterFilter();") &&
 			InOrder(FunctionBody(browser, "onParts", "internal"), {"if(this.jumpBurst)", "if(this.discover != null) { this.inParts = false; return; }", "while(list != null && i < list.length)", "this.askMakers();", "this.rebuild();", "this.invalidate();"}) &&
 			Has(FunctionBody(browser, "stepPending"), "this.tabName == this.jumpTab") &&
-			Has(FunctionBody(browser, "stepPending"), "this.jumpTries < 1") &&
-			Has(FunctionBody(browser, "stepPending"), "this.sendCategory(fix)") &&
+			Has(FunctionBody(browser, "stepPending"), "return this.jumpStep();") &&
+			Has(FunctionBody(browser, "jumpStep"), "this.jumpTries >= 2") &&
+			Has(FunctionBody(browser, "jumpStep"), "if(this.jumpSends >= 3)") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "if(this.stepPending()) { this.inParts = false; this.invalidate(); return; }") &&
 			!Has(FunctionBody(browser, "stepPending"), "this.jumpTries > 64") &&
 			!Has(FunctionBody(browser, "stepPending"), "this.changeCategory(") &&
 			Has(FunctionBody(browser, "scheduleFind"), "this.findWait = now == 0 ? 1 : now;") &&
@@ -3530,8 +3534,8 @@ static void CheckCategoryCache(const fs::path& root)
 	for (int i = 0; i < 64; ++i) many += "T\tTab" + std::to_string(i) + "\n";
 	Expect(hsb::AcceptCategoryText(many, out), "64 tabs are accepted");
 	std::string customs;
-	for (int i = 0; i < 25; ++i) customs += "C\tMine" + std::to_string(i) + "\n";
-	Expect(!hsb::AcceptCategoryText(customs, out), "more than 24 custom categories is refused");
+	for (int i = 0; i < 200; ++i) customs += "C\tMine" + std::to_string(i) + "\n";
+	Expect(hsb::AcceptCategoryText(customs, out), "custom categories have no count cap");
 	const std::string parent =
 		"T\tGrav Drives\nT\tHabs\nT\tReactors\nT\tShields\nT\tStructural\nT\tWeapons\nT\tAntares Fulcrum Components\n"
 		"T\tBallistic\nT\tEnergy\nT\tElectromagnetic\nT\tParticle\nT\tMissiles\nT\tBays\nT\tCARGO\nT\tCockpits\n"
@@ -3615,11 +3619,45 @@ static void CheckCategoryCache(const fs::path& root)
 	Expect(wrapped == "Particle" && wrapped != "Habs",
 		"the parent offset from Weapons wraps onto Particle inside the weapon group");
 	const auto held = hsb::PlanCategoryJump(menu, "Weapons", "Ballistic", "Habs", "");
-	Expect(!held.send && held.level == "parent",
-		"a Weapons tab whose next is Ballistic does not send that parent offset");
+	Expect(held.send && held.offset == -1 && held.stage == "exit" && held.level == "child",
+		"a Weapons tab whose next is Ballistic leaves the group with -1 instead of a parent offset");
 	const auto subHeld = hsb::PlanCategoryJump(menu, "Ballistic", "Energy", "Habs", "child");
-	Expect(!subHeld.send,
-		"a weapon sub-tab inside the group does not send a parent offset");
+	Expect(subHeld.send && subHeld.stage == "toWeapons" && subHeld.offset == -1,
+		"a weapon sub-tab inside the group steps to Weapons first, not a parent offset");
+	// The game: the child offset moves on the 8-name group, and -1 from the
+	// group's Weapons lands on the parent array at Weapons' previous tab.
+	auto exitTo = [&](const std::string& start, const std::string& target) {
+		std::string at = start;
+		std::string session = "child";
+		bool inGroup = true;
+		int sends = 0;
+		while (sends < 3) {
+			const auto& ring = inGroup ? groupRing : parentRing;
+			const auto plan = hsb::PlanCategoryJump(menu, at, hsb::CategoryRingNext(ring, at), target, session);
+			if (!plan.send) break;
+			++sends;
+			if (inGroup && plan.stage == "exit") {
+				at = apply(parentRing, "Weapons", -1);
+				inGroup = false;
+				session = "parent";
+			} else {
+				at = apply(ring, at, plan.offset);
+			}
+			if (at == target) break;
+		}
+		return std::make_pair(at, sends);
+	};
+	const auto fromBallistic = exitTo("Ballistic", "Habs");
+	const auto fromMissiles = exitTo("Missiles", "Engines");
+	const auto fromGroupWeapons = exitTo("Weapons", "Grav Drives");
+	Expect(fromBallistic.first == "Habs" && fromBallistic.second <= 3 &&
+			fromMissiles.first == "Engines" && fromMissiles.second <= 3 &&
+			fromGroupWeapons.first == "Grav Drives" && fromGroupWeapons.second <= 2,
+		"a parent tile clicked inside the weapon group exits the group and lands in at most 3 sends");
+	Expect(hsb::ExactCategoryOffset(groupRing, "Ballistic", "Missiles") == 4 &&
+			apply(groupRing, "Ballistic", hsb::ExactCategoryOffset(groupRing, "Ballistic", "Missiles")) == "Missiles" &&
+			apply(groupRing, "Missiles", hsb::ExactCategoryOffset(groupRing, "Missiles", "Weapons")) == "Weapons",
+		"weapon-group offsets are taken on the 8-name group");
 	Expect(land(sbc, "Shields", "Structural", "Habs [Deimos]", "") == "Habs [Deimos]" &&
 			land(sbc, "Shields", "Structural", "Habs (Misc)", "") == "Habs (Misc)" &&
 			land(sbc, "Shields", "Structural", "Habs [Deimos]", "") != land(sbc, "Shields", "Structural", "Habs (Misc)", ""),
@@ -3693,7 +3731,15 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(browser, "categoryOffset"), "if(level != active) { return 0; }") &&
 			Has(FunctionBody(browser, "categoryOffset"), "liveNext == target") &&
 			!Has(FunctionBody(browser, "categoryOffset"), "this.tabsMatch(") &&
-			Has(FunctionBody(browser, "gridTiles", "internal"), "\"id\":modelId"),
+			Has(FunctionBody(browser, "buildGridTiles"), "\"id\":modelId") &&
+			Has(FunctionBody(browser, "childNames"), "\"Missiles\",\"Equipment\",\"Structural\"") &&
+			Has(FunctionBody(browser, "parentNames"), "!this.weaponChildName(name)") &&
+			Has(FunctionBody(browser, "parentNames"), "this.mergeLearned(out);") &&
+			Has(FunctionBody(browser, "levelOffset"), "return int(there) - this.catIndex;") &&
+			Has(FunctionBody(browser, "beginJump"), "var tab:String = this.resolveTab(param1, param2);") &&
+			Has(FunctionBody(browser, "applyIndex", "internal"), "if(param1 == \"F\")") &&
+			Has(FunctionBody(browser, "startFallback"), "this.startDiscovery();") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "this.startFallback();"),
 		"the recipe list is the category model, a weapon-group cache is not the menu, and a parent offset is not sent into that group");
 	Expect(!Has(FunctionBody(hub, "paintCard"), "scanLine()") &&
 			Has(hub, "this.browser.dismissScan();"),
@@ -3706,7 +3752,8 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(browser, "scanLine", "internal"), "Opening ") &&
 			Has(FunctionBody(browser, "goCategory"), "this.changeCategory(offset);") &&
 			Has(FunctionBody(browser, "exactOffset"), "return fwd <= n / 2 ? fwd : fwd - n;") &&
-			Has(FunctionBody(browser, "pickName"), "if(offset != 0) { this.sendCategory(offset); }") &&
+			Has(FunctionBody(browser, "jumpStep"), "this.sendCategory(offset);") &&
+			Has(FunctionBody(browser, "jumpStep"), "this.clearJump();") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "if(this.jumpBurst)") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "if(this.discover != null) { this.inParts = false; return; }") &&
 			InOrder(FunctionBody(browser, "learnMenu"), {"this.liveRing.walked == true", "var ring:Object = this.ringFor(param1, nextName, prevName);"}) &&
@@ -3719,7 +3766,15 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(browser, "paintStripTop"), "\"scope\"") &&
 			Has(FunctionBody(browser, "findMissText", "internal"), "this.findAll && this.catalog"),
 		"Find searches every category or only the open one, and the choice is shown");
-	Expect(Has(FunctionBody(browser, "gridTiles", "internal"), "\"custom\":true") &&
+	Expect(Has(FunctionBody(browser, "buildGridTiles"), "\"custom\":true") &&
+			Has(FunctionBody(browser, "buildGridTiles"), "while(c < this.customNames.length)") &&
+			!Has(FunctionBody(browser, "buildGridTiles"), "out.length < 64") &&
+			!Has(FunctionBody(browser, "addCustom", "internal"), ">= 24") &&
+			Has(FunctionBody(browser, "gridTiles", "internal"), "if(this.tileCache != null && this.tileKey == key) { return this.tileCache; }") &&
+			!Has(FunctionBody(browser, "addCustom", "internal"), "startDiscovery") &&
+			!Has(FunctionBody(browser, "addCustom", "internal"), "changeCategory") &&
+			!Has(FunctionBody(browser, "saveAssign", "internal"), "startDiscovery") &&
+			!Has(FunctionBody(browser, "saveAssign", "internal"), "changeCategory") &&
 			Has(FunctionBody(browser, "addCustom", "internal"), "this.saveCategories();") &&
 			Has(FunctionBody(browser, "askDeleteCategory"), "HsbDialog.confirm(") &&
 			Has(FunctionBody(browser, "onAct", "override internal"), "case \"newcat\":") &&
