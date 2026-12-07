@@ -861,4 +861,255 @@ inline bool SameCategory(std::string_view left, std::string_view right)
 	return (ls == "gear" && rs == "landing gear") || (ls == "landing gear" && rs == "gear");
 }
 
+// A weapon class is a child of Weapons. The vanilla category clip only
+// ever steps -1, 0, or +1, and that one offset is applied to whichever
+// array the game built. PartEntries names the open tab plus the previous
+// and next names. When a settled Weapons tab's next is Ballistic, that
+// array is the weapon group. The parent list is a different array, and an
+// offset computed on it wraps inside the group. Plural-tolerant
+// SameCategory is for pills and display grouping. A jump compares the
+// full name, so "Habs [Deimos]" and "Habs (Misc)" stay apart.
+inline bool IsWeaponChildName(std::string_view name)
+{
+	return name == "Ballistic" || name == "Energy" || name == "Electromagnetic" || name == "Particle" || name == "Missiles";
+}
+
+// Purpose: the 8-name weapon group is not the menu.
+// Inputs: category names in walk order. Outputs: true when every name is
+//    Weapons, a weapon child, Equipment, or Structural. A cache of only
+//    those names must not hide Habs.
+// Dependencies: IsWeaponChildName. Does not read a form.
+// Author: Moragar. Last modified: 2026-12-06.
+inline bool IsWeaponGroupOnly(const std::vector<std::string>& names)
+{
+	if (names.size() < 2) return false;
+	for (const auto& name : names) {
+		if (name == "Weapons" || name == "Equipment" || name == "Structural") continue;
+		if (IsWeaponChildName(name)) continue;
+		return false;
+	}
+	return true;
+}
+
+// One category tile. id is unique (an editor id, or "name:" plus the exact
+// label). parent is "Weapons" for a weapon class and empty for a parent tab.
+struct CategoryTile {
+	std::string id;
+	std::string name;
+	std::string parent;
+};
+
+struct CategoryLevels {
+	std::vector<CategoryTile> tiles;
+	std::vector<std::string> parent;
+	std::vector<std::string> child;
+};
+
+// Purpose: parent and child levels from category rows, with no walk.
+// Inputs: tiles in data order. id and name are required. A weapon-class
+//    name is parented to Weapons even when the caller left parent empty.
+//    "Habs [Deimos]" and "Habs (Misc)" stay two tiles. Outputs: every
+//    input tile, the parent names in that order, and the child order
+//    Weapons then Ballistic, Energy, Electromagnetic, Particle, Missiles
+//    for the classes that were present.
+// Dependencies: IsWeaponChildName. Does not read a form or a file.
+// Author: Moragar. Last modified: 2026-12-06.
+inline CategoryLevels BuildCategoryLevels(const std::vector<CategoryTile>& rows)
+{
+	CategoryLevels out;
+	bool weapons = false;
+	bool anyChild = false;
+	for (const auto& row : rows) {
+		if (row.id.empty() || row.name.empty()) continue;
+		CategoryTile tile = row;
+		if (IsWeaponChildName(tile.name)) tile.parent = "Weapons";
+		else if (tile.parent == "Weapons") tile.parent.clear();
+		out.tiles.push_back(tile);
+		if (tile.name == "Weapons") weapons = true;
+		if (!tile.parent.empty()) anyChild = true;
+		bool seen = false;
+		for (const auto& name : out.parent) {
+			if (name == tile.name) seen = true;
+		}
+		if (!seen) out.parent.push_back(tile.name);
+	}
+	if (weapons || anyChild) {
+		out.child.push_back("Weapons");
+		static const char* kOrder[] = {"Ballistic", "Energy", "Electromagnetic", "Particle", "Missiles"};
+		for (const char* name : kOrder) {
+			for (const auto& tile : out.tiles) {
+				if (tile.name == name) {
+					out.child.push_back(tile.name);
+					break;
+				}
+			}
+		}
+	}
+	return out;
+}
+
+// Purpose: the signed step along one level, by exact name.
+// Inputs: the level's names, the open name, the target name. Outputs: the
+//    short signed offset, or 0 when either name is absent. 0 is not sent.
+//    The first exact match wins, so two different names never share a step.
+// Dependencies: none.
+// Author: Moragar. Last modified: 2026-12-06.
+inline int ExactCategoryOffset(const std::vector<std::string>& ring, std::string_view from, std::string_view to)
+{
+	const int n = static_cast<int>(ring.size());
+	int fromAt = -1;
+	int toAt = -1;
+	for (int i = 0; i < n; ++i) {
+		if (fromAt < 0 && ring[static_cast<std::size_t>(i)] == from) fromAt = i;
+		if (toAt < 0 && ring[static_cast<std::size_t>(i)] == to) toAt = i;
+	}
+	if (fromAt < 0 || toAt < 0 || n == 0) return 0;
+	const int fwd = (toAt - fromAt + n) % n;
+	if (fwd == 0) return 0;
+	return fwd <= n / 2 ? fwd : fwd - n;
+}
+
+inline bool OnCategoryRing(const std::vector<std::string>& ring, std::string_view name)
+{
+	for (const auto& entry : ring) {
+		if (entry == name) return true;
+	}
+	return false;
+}
+
+inline std::string CategoryRingNext(const std::vector<std::string>& ring, std::string_view name)
+{
+	const int n = static_cast<int>(ring.size());
+	for (int i = 0; i < n; ++i) {
+		if (ring[static_cast<std::size_t>(i)] == name) return ring[static_cast<std::size_t>((i + 1) % n)];
+	}
+	return {};
+}
+
+// Purpose: which array the game is stepping through.
+// Inputs: the open name, the next name PartEntries reported, both levels,
+//    and the level already observed this open ("" when none). A Weapons
+//    next of Ballistic is the child array, because the parent list's next
+//    is a different name. When both lists agree on the next, the observed
+//    level wins. Otherwise a weapon class stays on the parent list, which
+//    is the array that also contains Habs.
+// Outputs: "child" or "parent".
+// Dependencies: CategoryRingNext, IsWeaponChildName.
+// Author: Moragar. Last modified: 2026-12-06.
+inline std::string ActiveCategoryLevel(std::string_view current, std::string_view next, const std::vector<std::string>& parent,
+	const std::vector<std::string>& child, std::string_view session)
+{
+	const auto childNext = CategoryRingNext(child, current);
+	const auto parentNext = CategoryRingNext(parent, current);
+	if (!next.empty() && !childNext.empty() && next == childNext && next != parentNext) return "child";
+	if (!next.empty() && !parentNext.empty() && next == parentNext && next != childNext) return "parent";
+	if (session == "child" || session == "parent") return std::string(session);
+	if (!parentNext.empty() && (childNext.empty() || next == parentNext)) {
+		if (!IsWeaponChildName(current) || next == parentNext) return "parent";
+	}
+	if (!childNext.empty() && parentNext.empty()) return "child";
+	if (IsWeaponChildName(current)) return "child";
+	return "parent";
+}
+
+struct CategoryJump {
+	int offset = 0;
+	std::string level;
+	std::string expect;
+	bool send = false;
+};
+
+// Purpose: one ChangeModuleCategory for a tile, on the level that contains it.
+// Inputs: the two levels, the open name, the live next name, the exact target
+//    name, and the level observed this open. Outputs: the offset and whether
+//    it may be sent. A parent offset is not sent while the weapon group is
+//    the live array, because the game would wrap it inside that group.
+//    SameCategory is not used.
+// Dependencies: ActiveCategoryLevel, ExactCategoryOffset.
+// Author: Moragar. Last modified: 2026-12-06.
+inline CategoryJump PlanCategoryJump(const CategoryLevels& levels, std::string_view current, std::string_view next,
+	std::string_view target, std::string_view session)
+{
+	CategoryJump jump;
+	jump.expect = std::string(target);
+	const std::string active = ActiveCategoryLevel(current, next, levels.parent, levels.child, session);
+	const bool onParent = OnCategoryRing(levels.parent, target);
+	const bool onChild = OnCategoryRing(levels.child, target);
+	std::string level = active;
+	if (onParent && !onChild) level = "parent";
+	else if (onChild && !onParent) level = "child";
+	else if (target == "Weapons") level = active;
+	jump.level = level;
+	// The name the game just reported as next is one step on the live array,
+	// including a weapon-group neighbor that is not one of the five classes.
+	if (!next.empty() && next == target) {
+		jump.level = active;
+		jump.offset = 1;
+		jump.send = true;
+		return jump;
+	}
+	if (level != active) return jump;
+	const auto& ring = level == "child" ? levels.child : levels.parent;
+	jump.offset = ExactCategoryOffset(ring, current, target);
+	jump.send = jump.offset != 0;
+	return jump;
+}
+
+// The scan card in panel-local pixels. y is below the category header, so
+// the card stays inside the view. The parts panel's top is 37px from the
+// view (HorizonShipBuilder.place), and a negative y is clipped.
+struct BannerBox {
+	int x = 0;
+	int y = 0;
+	int w = 0;
+	int h = 0;
+};
+
+// Purpose: place the scan card inside the view, above the parts list.
+// Inputs: the view size, the panel's view position and width, the header's
+//    bottom in panel-local pixels, and the wrapped text height. Outputs:
+//    the card. y is never negative. The card is pulled up only when it
+//    would pass the bottom of the view, and not above the panel.
+// Dependencies: none. Does not draw.
+// Author: Moragar. Last modified: 2026-12-06.
+inline BannerBox ScanBannerBox(int viewW, int viewH, int panelX, int panelTop, int panelW, int headerBottom, int textH)
+{
+	BannerBox box;
+	box.h = textH + 16;
+	if (box.h < 32) box.h = 32;
+	box.y = headerBottom > 0 ? headerBottom : 0;
+	if (panelTop + box.y < 0) box.y = panelTop < 0 ? -panelTop : 0;
+	if (viewH > 0 && panelTop + box.y + box.h > viewH) {
+		int y = viewH - panelTop - box.h;
+		if (y < 0) y = 0;
+		box.y = y;
+	}
+	box.x = 16;
+	int room = panelW - 32;
+	if (room < 80) room = panelW > 80 ? panelW - 16 : 80;
+	box.w = room > 420 ? 420 : room;
+	if (panelW > 0 && box.x + box.w > panelW) box.w = panelW - box.x;
+	if (viewW > 0 && panelX + box.x + box.w > viewW) {
+		int w = viewW - panelX - box.x;
+		if (w < 80) w = 80;
+		box.w = w;
+	}
+	return box;
+}
+
+// Purpose: whether the scan card is fully inside the view.
+// Inputs: the view size, the panel's view position, and the card.
+// Outputs: true when the card's edges sit inside the view.
+// Dependencies: none.
+// Author: Moragar. Last modified: 2026-12-06.
+inline bool BannerInsideView(int viewW, int viewH, int panelX, int panelTop, const BannerBox& box)
+{
+	if (box.y < 0 || box.w <= 0 || box.h <= 0) return false;
+	if (panelTop + box.y < 0) return false;
+	if (viewH > 0 && panelTop + box.y + box.h > viewH) return false;
+	if (panelX + box.x < 0) return false;
+	if (viewW > 0 && panelX + box.x + box.w > viewW) return false;
+	return true;
+}
+
 }  // namespace hsb

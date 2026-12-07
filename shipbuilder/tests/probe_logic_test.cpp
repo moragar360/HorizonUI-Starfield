@@ -1971,7 +1971,7 @@ static void CheckMovie(const fs::path& root)
 			!Has(FunctionBody(browser, "goCategory"), "offset > 0 ? 1 : -1") &&
 			!Has(FunctionBody(browser, "stepPending"), "this.changeCategory("),
 			"a category jump sends one offset and does not walk a step per event");
-		Expect(Has(FunctionBody(browser, "gridKey"), "if(this.discover == null && this.gridFocus < tiles.length) { this.pickName(String(tiles[this.gridFocus].name)); }"),
+		Expect(Has(FunctionBody(browser, "gridKey"), "if(this.discover == null && this.gridFocus < tiles.length) { this.pickName(String(tiles[this.gridFocus].id)); }"),
 			"the category grid takes no pick while it is still reading the ring");
 		Expect(Has(learn, "row.stats[sid] = pct ? Number(s.fValue) * 100 : Number(s.fValue);") &&
 			Has(FunctionBody(browser, "unitOf"), "return param1 != this.statId && this.statPct[param1] === true ? \"%\" : \"\";"),
@@ -3158,7 +3158,7 @@ static void CheckV7Categories(const fs::path& root)
 	const std::string grid = FunctionBody(browser, "paintGridTop");
 	Expect(InOrder(grid, {"k.put(title,\"ALL CATEGORIES\");", "k.button(this,param1 - param2 - allW,y + (headH - k.u(28)) / 2,\"Close\",\"accentOutline\",\"grid\",null,k.u(28));", "var tiles:Array = this.gridTiles();",
 				   "var tileW:Number = (param1 - param2 * 2 - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS;", "k.fill(g,tx,ty,tileW,tileH,8,CAT_TEAL,TEAL_FILL_ALPHA);",
-				   "var slot:Object = this.gridSlot(n);", "if(!empty) { this.hit(tx,ty,tileW,tileH,\"cat\",String(cat.name)); }"}) &&
+				   "var slot:Object = this.gridSlot(n);", "if(!empty) { this.hit(tx,ty,tileW,tileH,\"cat\",String(cat.id)); }"}) &&
 			!Has(grid, "k.text(") && !Has(grid, "this.findBox") && !Has(grid, "\"maker\""),
 		"the overlay reuses its tile labels; a tile opens its category by name");
 	Expect(Has(FunctionBody(browser, "gridTiles", "internal"), "while(i < this.menuNames.length)") &&
@@ -3199,7 +3199,9 @@ static void CheckV7Categories(const fs::path& root)
 			!Has(FunctionBody(browser, "sendCategory"), "this.rebuild();") &&
 			!Has(FunctionBody(browser, "sendCategory"), "this.afterFilter();") &&
 			InOrder(FunctionBody(browser, "onParts", "internal"), {"if(this.jumpBurst)", "if(this.discover != null) { this.inParts = false; return; }", "while(list != null && i < list.length)", "this.askMakers();", "this.rebuild();", "this.invalidate();"}) &&
-			Has(FunctionBody(browser, "stepPending"), "this.tabsMatch(this.tabName, this.jumpTab)") &&
+			Has(FunctionBody(browser, "stepPending"), "this.tabName == this.jumpTab") &&
+			Has(FunctionBody(browser, "stepPending"), "this.jumpTries < 1") &&
+			Has(FunctionBody(browser, "stepPending"), "this.sendCategory(fix)") &&
 			!Has(FunctionBody(browser, "stepPending"), "this.jumpTries > 64") &&
 			!Has(FunctionBody(browser, "stepPending"), "this.changeCategory(") &&
 			Has(FunctionBody(browser, "scheduleFind"), "this.findWait = now == 0 ? 1 : now;") &&
@@ -3560,8 +3562,8 @@ static void CheckCategoryCache(const fs::path& root)
 	Expect(listed("Habs [Deimos]", "Weapons", "Habs") && listed("Habs (Misc)", "Weapons", "Habs") &&
 			listed("", "Habs (Misc)", "Habs") && listed("Hab", "Ballistic", "Habs"),
 		"a Habs pill keeps Habs [Deimos], Habs (Misc), a Habs tab, and the plural Hab");
-	// The signed offset categoryOffset sends. The short arc is the one step.
-	// Landing is the name that offset reaches, which must be the hab, not Weapons.
+	// The signed offset is exact, on one level. SameCategory still groups a
+	// pill, and it is not how a tile is chosen.
 	const std::vector<std::string> parentRing = {
 		"Grav Drives", "Habs", "Reactors", "Shields", "Structural", "Weapons", "Antares Fulcrum Components",
 		"Ballistic", "Energy", "Electromagnetic", "Particle", "Missiles", "Bays", "CARGO", "Cockpits",
@@ -3570,44 +3572,92 @@ static void CheckCategoryCache(const fs::path& root)
 		"Grav Drives", "Habs [Deimos]", "Reactors", "Shields", "Structural", "Weapons", "Cockpits (Supplemental)",
 		"Habs (Misc)", "Ballistic", "Energy", "Electromagnetic", "Particle", "Missiles", "Bays", "CARGO", "Cockpits",
 		"Dockers", "Engines", "Equipment", "Fuel Tanks", "Gear"};
-	auto offsetOf = [](const std::vector<std::string>& order, const std::string& from, const std::string& to) {
-		const int n = static_cast<int>(order.size());
-		int fromAt = -1;
-		int toAt = -1;
-		for (int i = 0; i < n; ++i) {
-			if (fromAt < 0 && hsb::SameCategory(order[static_cast<std::size_t>(i)], from)) fromAt = i;
-			if (toAt < 0 && hsb::SameCategory(order[static_cast<std::size_t>(i)], to)) toAt = i;
-		}
-		if (fromAt < 0 || toAt < 0 || n == 0) return 1;
-		const int fwd = (toAt - fromAt + n) % n;
-		if (fwd == 0) return 1;
-		return fwd <= n / 2 ? fwd : fwd - n;
-	};
-	auto landsOn = [&](const std::vector<std::string>& order, const std::string& from, const std::string& to) {
-		const int n = static_cast<int>(order.size());
-		int fromAt = -1;
-		for (int i = 0; i < n; ++i) {
-			if (hsb::SameCategory(order[static_cast<std::size_t>(i)], from)) { fromAt = i; break; }
-		}
-		if (fromAt < 0 || n == 0) return std::string();
-		const int step = offsetOf(order, from, to);
-		const int at = (fromAt + step % n + n) % n;
-		return order[static_cast<std::size_t>(at)];
-	};
-	Expect(offsetOf(parentRing, "Shields", "Habs") == -2 && hsb::SameCategory(landsOn(parentRing, "Shields", "Habs"), "Habs") &&
-			!hsb::SameCategory(landsOn(parentRing, "Shields", "Habs"), "Weapons"),
-		"from Shields, Habs is two steps back and the landing is Habs");
-	Expect(offsetOf(parentRing, "Weapons", "Habs") == -4 && hsb::SameCategory(landsOn(parentRing, "Weapons", "Habs"), "Habs") &&
-			landsOn(parentRing, "Weapons", "Habs") != "Weapons",
-		"from Weapons, Habs is four steps back and the click does not stay on Weapons");
-	Expect(offsetOf(parentRing, "Cockpits", "Habs") == 7 && hsb::SameCategory(landsOn(parentRing, "Cockpits", "Habs"), "Habs"),
-		"the long way around the ring still lands on Habs in one offset");
-	Expect(offsetOf(sbcRing, "Shields", "Habs") == -2 && landsOn(sbcRing, "Shields", "Habs") == "Habs [Deimos]" &&
-			offsetOf(sbcRing, "Shields", "Cockpits (Supplemental)") == 3 && landsOn(sbcRing, "Shields", "Cockpits (Supplemental)") == "Cockpits (Supplemental)",
-		"a Ship Builder Categories name is the landing, not Weapons");
 	const std::vector<std::string> groupRing = {"Weapons", "Ballistic", "Energy", "Electromagnetic", "Particle", "Missiles", "Equipment", "Structural"};
-	Expect(offsetOf(groupRing, "Weapons", "Habs") == 1,
-		"Habs is not on the weapon group, so that short ring cannot name the offset");
+	hsb::CategoryLevels menu;
+	menu.parent = parentRing;
+	menu.child = groupRing;
+	hsb::CategoryLevels sbc;
+	sbc.parent = sbcRing;
+	sbc.child = groupRing;
+	auto apply = [](const std::vector<std::string>& ring, const std::string& from, int offset) {
+		const int n = static_cast<int>(ring.size());
+		int at = -1;
+		for (int i = 0; i < n; ++i) {
+			if (ring[static_cast<std::size_t>(i)] == from) { at = i; break; }
+		}
+		if (at < 0 || n == 0 || offset == 0) return from;
+		const int i = (at + (offset % n) + n) % n;
+		return ring[static_cast<std::size_t>(i)];
+	};
+	auto land = [&](const hsb::CategoryLevels& levels, const std::string& from, const std::string& next, const std::string& target, const std::string& session) {
+		const auto plan = hsb::PlanCategoryJump(levels, from, next, target, session);
+		if (!plan.send) return std::string();
+		const auto& ring = plan.level == "child" ? levels.child : levels.parent;
+		const auto landed = apply(ring, from, plan.offset);
+		if (landed == target) return landed;
+		const auto fix = hsb::PlanCategoryJump(levels, landed, hsb::CategoryRingNext(ring, landed), target, plan.level);
+		if (!fix.send) return landed;
+		const auto& ring2 = fix.level == "child" ? levels.child : levels.parent;
+		return apply(ring2, landed, fix.offset);
+	};
+	Expect(land(menu, "Weapons", "Antares Fulcrum Components", "Habs", "") == "Habs",
+		"from Weapons on the parent list, one offset lands on Habs");
+	Expect(land(menu, "Shields", "Structural", "Habs", "") == "Habs",
+		"from Shields, one offset lands on Habs");
+	Expect(land(menu, "Cockpits", "Dockers", "Habs", "") == "Habs",
+		"from Cockpits, one offset lands on Habs");
+	Expect(land(menu, "Ballistic", "Energy", "Habs", "") == "Habs",
+		"from the Ballistic sub-tab on the parent list, one offset lands on Habs");
+	Expect(hsb::PlanCategoryJump(menu, "Shields", "Structural", "Habs", "").send &&
+			hsb::PlanCategoryJump(menu, "Weapons", "Antares Fulcrum Components", "Habs", "").offset == -4,
+		"a parent-list click is one category offset");
+	const auto wrapped = apply(groupRing, "Weapons", hsb::ExactCategoryOffset(parentRing, "Weapons", "Habs"));
+	Expect(wrapped == "Particle" && wrapped != "Habs",
+		"the parent offset from Weapons wraps onto Particle inside the weapon group");
+	const auto held = hsb::PlanCategoryJump(menu, "Weapons", "Ballistic", "Habs", "");
+	Expect(!held.send && held.level == "parent",
+		"a Weapons tab whose next is Ballistic does not send that parent offset");
+	const auto subHeld = hsb::PlanCategoryJump(menu, "Ballistic", "Energy", "Habs", "child");
+	Expect(!subHeld.send,
+		"a weapon sub-tab inside the group does not send a parent offset");
+	Expect(land(sbc, "Shields", "Structural", "Habs [Deimos]", "") == "Habs [Deimos]" &&
+			land(sbc, "Shields", "Structural", "Habs (Misc)", "") == "Habs (Misc)" &&
+			land(sbc, "Shields", "Structural", "Habs [Deimos]", "") != land(sbc, "Shields", "Structural", "Habs (Misc)", ""),
+		"Habs [Deimos] and Habs (Misc) are different targets");
+	Expect(hsb::IsWeaponGroupOnly(groupRing) && !hsb::IsWeaponGroupOnly(parentRing),
+		"the 8-name weapon group is not a complete category list");
+	const std::vector<hsb::CategoryTile> rows = {
+		{"grav", "Grav Drives", ""}, {"hab", "Habs", ""}, {"hab-deimos", "Habs [Deimos]", ""},
+		{"hab-misc", "Habs (Misc)", ""}, {"reactors", "Reactors", ""}, {"shields", "Shields", ""},
+		{"structural", "Structural", ""}, {"weapons", "Weapons", ""}, {"cockpits", "Cockpits", ""},
+		{"ballistic", "Ballistic", ""}, {"energy", "Energy", ""}, {"em", "Electromagnetic", ""},
+		{"particle", "Particle", ""}, {"missiles", "Missiles", ""}};
+	const auto built = hsb::BuildCategoryLevels(rows);
+	auto hasTile = [&](const std::string& id, const std::string& name) {
+		for (const auto& tile : built.tiles) {
+			if (tile.id == id && tile.name == name) return true;
+		}
+		return false;
+	};
+	Expect(hasTile("hab", "Habs") && hasTile("hab-deimos", "Habs [Deimos]") && hasTile("hab-misc", "Habs (Misc)") &&
+			hasTile("shields", "Shields") && hasTile("cockpits", "Cockpits") && hasTile("ballistic", "Ballistic"),
+		"a first open from Weapons already has the full set, with no walk");
+	bool ballisticChild = false;
+	for (const auto& tile : built.tiles) {
+		if (tile.id == "ballistic" && tile.parent == "Weapons") ballisticChild = true;
+	}
+	Expect(ballisticChild && built.tiles.size() == rows.size(),
+		"Ballistic is a child of Weapons, and each row keeps its own id");
+	const auto banner = hsb::ScanBannerBox(1920, 1080, 1388, 37, 501, 180, 40);
+	Expect(banner.y >= 0 && hsb::BannerInsideView(1920, 1080, 1388, 37, banner),
+		"the scan card sits inside the view, under the category header");
+	hsb::BannerBox clipped;
+	clipped.x = 0;
+	clipped.y = -(40 + 16) - 8;
+	clipped.w = 420;
+	clipped.h = 56;
+	Expect(!hsb::BannerInsideView(1920, 1080, 1388, 37, clipped),
+		"a card drawn above the parts panel is outside the view");
 
 	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
 	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
@@ -3624,8 +3674,9 @@ static void CheckCategoryCache(const fs::path& root)
 			!Has(FunctionBody(browser, "scanLine", "internal"), "discover.steps") &&
 			Has(FunctionBody(browser, "commitDiscovery"), "this.scanDone = true;") &&
 			!Has(FunctionBody(browser, "seedCategories"), "scanDone") &&
-			Has(FunctionBody(browser, "paint", "internal"), "this.paintScanBanner(w);") &&
-			Has(FunctionBody(browser, "paintScanBanner"), "var y:Number = -h - 8;") &&
+			Has(FunctionBody(browser, "paint", "internal"), "this.paintScanBanner(w,pad,y);") &&
+			Has(FunctionBody(browser, "paintScanBanner"), "var y:Number = param3;") &&
+			Has(FunctionBody(browser, "paintScanBanner"), "if(y < 0) { y = 0; }") &&
 			Has(FunctionBody(browser, "paintScanBanner"), "this.changeCategory(1);") &&
 			!Has(FunctionBody(browser, "startDiscovery"), "this.changeCategory(") &&
 			Has(FunctionBody(browser, "paintList"), "if(this.discover != null) { return; }") &&
@@ -3634,10 +3685,16 @@ static void CheckCategoryCache(const fs::path& root)
 			!Has(FunctionBody(browser, "paintGridTop"), "scanLine()"),
 		"the scan banner sits above the selector on the open that walks, and the list does not carry the sentence");
 	Expect(Has(FunctionBody(browser, "onParts", "internal"), "this.seedCategories();") &&
-			Has(FunctionBody(browser, "onParts", "internal"), "this.startDiscovery();") &&
+			!Has(FunctionBody(browser, "onParts", "internal"), "this.startDiscovery();") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "this.noteLevel(") &&
+			Has(FunctionBody(browser, "applyIndex", "internal"), "this.modelTiles = models;") &&
+			Has(FunctionBody(browser, "commitDiscovery"), "this.weaponGroupOnly(param1)") &&
 			Has(FunctionBody(browser, "commitDiscovery"), "this.saveCategories();") &&
-			InOrder(FunctionBody(browser, "stepDiscovery"), {"this.discover.phase = \"back\";", "this.changeCategory(-1);", "this.commitDiscovery("}),
-		"the first part list starts the scan, the weapon group is not saved until the other direction is tried, and a finished scan is cached");
+			Has(FunctionBody(browser, "categoryOffset"), "if(level != active) { return 0; }") &&
+			Has(FunctionBody(browser, "categoryOffset"), "liveNext == target") &&
+			!Has(FunctionBody(browser, "categoryOffset"), "this.tabsMatch(") &&
+			Has(FunctionBody(browser, "gridTiles", "internal"), "\"id\":modelId"),
+		"the recipe list is the category model, a weapon-group cache is not the menu, and a parent offset is not sent into that group");
 	Expect(!Has(FunctionBody(hub, "paintCard"), "scanLine()") &&
 			Has(hub, "this.browser.dismissScan();"),
 		"the module card does not carry the scan sentence, and hiding the selector clears it");
@@ -3648,7 +3705,8 @@ static void CheckCategoryCache(const fs::path& root)
 	Expect(!Has(FunctionBody(browser, "paintStripTop"), "scanLine()") &&
 			Has(FunctionBody(browser, "scanLine", "internal"), "Opening ") &&
 			Has(FunctionBody(browser, "goCategory"), "this.changeCategory(offset);") &&
-			Has(FunctionBody(browser, "categoryOffset"), "return fwd <= n / 2 ? fwd : fwd - n;") &&
+			Has(FunctionBody(browser, "exactOffset"), "return fwd <= n / 2 ? fwd : fwd - n;") &&
+			Has(FunctionBody(browser, "pickName"), "if(offset != 0) { this.sendCategory(offset); }") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "if(this.jumpBurst)") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "if(this.discover != null) { this.inParts = false; return; }") &&
 			InOrder(FunctionBody(browser, "learnMenu"), {"this.liveRing.walked == true", "var ring:Object = this.ringFor(param1, nextName, prevName);"}) &&

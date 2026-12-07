@@ -107,6 +107,17 @@ package
       // Name, game tab and maker from the maker list. Asked once per visit.
       private var catalog:Array = null;
       private var jumpTab:String = "";
+      // The tile id of the jump. "Habs [Deimos]" and "Habs (Misc)" do not share one.
+      private var jumpId:String = "";
+      // "parent" or "child" once this open has shown which array the game built.
+      // A Weapons next of Ballistic is the weapon group. A later weapon class
+      // keeps that, so a parent offset is not sent into the group.
+      private var levelNow:String = "";
+      // Recipe-list tiles: id, exact name, parent ("Weapons" or "").
+      private var modelTiles:Array = [];
+      private var modelReady:Boolean = false;
+      // Menu order from a cache that is more than the weapon group. Empty until then.
+      private var cachedParent:Array = null;
       // True only while sendCategory's one offset is inside the game call. PartEntries
       // that arrive before it returns are the same jump, and only the last is built.
       private var jumpBurst:Boolean = false;
@@ -181,6 +192,8 @@ package
          this.menuByName = {};
          this.menuRings = [];
          this.liveRing = null;
+         this.modelTiles = [];
+         this.cachedParent = null;
          this.makerByForm = {};
          this.typeByForm = {};
          this.subByForm = {};
@@ -315,6 +328,7 @@ package
             this.previewId = "";
             this.nativeSel = "";
             this.nativeSelNum = 0;
+            this.levelNow = "";
             this.invalidate();
             return;
          }
@@ -336,15 +350,15 @@ package
             var lockedHere:int = 0;
             var q:int = 0;
             while(list != null && q < list.length) { if(list[q] != null && Boolean(list[q].bDisabled)) { lockedHere++; } q++; }
-            // PartEntries is the category provider. It names the open tab and the two
-            // beside it. Those strings are the tiles. The recipe-keyword list is not.
+            // PartEntries names the open tab and the two beside it, and which
+            // array is live. The recipe list names the tiles. Its index is not
+            // iCategoryIndex, so those numbers are not the offset.
             this.learnMenu(this.tabName,list != null ? list.length : 0,this.menuTab(param1.sNextCategoryName),this.menuTab(param1.sPrevCategoryName),lockedHere);
+            // The open tab's neighbor says which array is live. The recipe list
+            // already named the tiles, so this open does not walk to learn them.
+            this.noteLevel(this.tabName,this.menuTab(param1.sNextCategoryName));
          }
          this.seedCategories();
-         if(!this.upgrade && this.discover == null && !this.scanDone && this.jumpTab.length == 0 && this.pending < 0)
-         {
-            if(this.liveRing == null || this.liveRing.walked != true) { this.startDiscovery(); }
-         }
          this.stepDiscovery();
          this.stepPending();
          // A scan is still moving. The rows, the maker read, the grouping and the
@@ -389,7 +403,7 @@ package
                if(String(built[j].key) == want) { here = true; break; }
                j++;
             }
-            if(here && (this.tabsMatch(this.tabName, this.jumpTab) || namesAgree(baseCategory(this.tabName), this.jumpTab)))
+            if(here && this.tabName == this.jumpTab)
             {
                this.landName = this.jumpName;
                this.findText = "";
@@ -1499,20 +1513,31 @@ package
          if(this.jumpTab.length > 0)
          {
             if(this.discover != null) { return; }
-            // One offset was already sent. Land when the open tab agrees, including
-            // "Habs" with "Habs [Deimos]". Do not walk the rest of the ring.
-            if(this.tabsMatch(this.tabName, this.jumpTab))
+            // The landed name has to be the tile's exact name. "Habs [Deimos]"
+            // is not "Habs (Misc)", and a plural match is only for the pill.
+            if(this.tabName == this.jumpTab)
             {
                this.jumpTab = "";
                this.jumpName = "";
                this.jumpSeen = "";
                this.jumpTries = 0;
+               this.jumpId = "";
                return;
+            }
+            // One correction from the tab the game actually opened. A parent
+            // offset is not sent again while the weapon group is still the
+            // live array. Clearing before this send dropped the jump.
+            if(this.jumpTries < 1)
+            {
+               this.jumpTries = 1;
+               var fix:int = this.categoryOffset(this.jumpId.length > 0 ? this.jumpId : this.jumpTab);
+               if(fix != 0) { this.sendCategory(fix); return; }
             }
             this.jumpTab = "";
             this.jumpName = "";
             this.jumpSeen = "";
             this.jumpTries = 0;
+            this.jumpId = "";
             return;
          }
          if(this.pending < 0 || this.discover != null) { return; }
@@ -1691,7 +1716,7 @@ package
                var idx:int = int(bits[1]);
                if(idx >= 0 && idx < CAT_CAP)
                {
-                  built[idx] = {"name":String(bits[4]),"count":int(bits[5]),"raw":String(bits[4]),"locked":-1};
+                  built[idx] = {"id":String(bits[3]),"name":String(bits[4]),"count":int(bits[5]),"raw":String(bits[4]),"locked":-1};
                   if(idx + 1 > count) { count = idx + 1; }
                }
             }
@@ -1720,10 +1745,29 @@ package
          }
          if(count > 0)
          {
-            // The recipe-keyword names are not the menu's tab names. Habs (Misc) does not
-            // match a reconstructed keyword label, and iCategoryIndex is not that list's index.
-            // PartEntries is the category provider. This count is logged and not drawn.
-            this.hsb.note("CATEGORIES index ignored n=" + count);
+            // iCategoryIndex is the slot in whichever array the game built for
+            // this open. It is not this list's index, so the numbers are not
+            // sent as offsets. The names are the tiles, with a weapon class
+            // parented to Weapons. Two labels stay two tiles.
+            var models:Array = [];
+            var m:int = 0;
+            while(m < count && models.length < 96)
+            {
+               var row:Object = built[m];
+               if(row != null && String(row.name).length > 0 && String(row.id).length > 0)
+               {
+                  var label:String = String(row.name);
+                  models.push({"id":String(row.id),"name":label,"parent":this.weaponChildName(label) ? "Weapons" : ""});
+               }
+               m++;
+            }
+            if(models.length > 0)
+            {
+               this.modelTiles = models;
+               this.modelReady = true;
+               this.invalidate();
+            }
+            this.hsb.note("CATEGORIES index ignored n=" + count + " model=" + models.length);
          }
          if(this.rows != null && this.rows.length > 0)
          {
@@ -1781,32 +1825,38 @@ package
       //    bounce through every tab. Inputs: width, pad, top. Outputs: one status
       //    line. Dependencies: scanLine. Not per frame; paint runs on a change.
       // Author: Moragar. Last modified: 2026-12-06.
-      // Purpose: the scan sentence in a small banner above the parts selector.
-      // Inputs: the selector width. Outputs: nothing inside the list or the
-      //    module card. Shown on the open that walks, including the finished
-      //    sentence, and not on an open that used the cache.
-      // Dependencies: scanLine. Not per frame.
+      // Purpose: the scan sentence in a card above the parts list, inside the view.
+      // Inputs: the panel width, the content pad, and the header's bottom.
+      //    Outputs: the y where the list starts. Shown while a scan is moving,
+      //    then with the completion sentence. A cache hit draws nothing.
+      //    The card wraps the sentence and stays below the header, so it is
+      //    not clipped by the 37px gap between the view and the panel.
+      // Dependencies: scanLine, HsbKit.card. Not per frame.
       // Author: Moragar. Last modified: 2026-12-06.
-      private function paintScanBanner(param1:Number):void
+      private function paintScanBanner(param1:Number, param2:Number, param3:Number):Number
       {
-         if(this.discover == null && !this.scanDone) { return; }
+         if(this.discover == null && !this.scanDone) { return param3; }
          var k:HsbKit = this.kit;
          var t:TextField = k.text(13,HsbKit.TEXT,true);
          t.multiline = true;
          t.wordWrap = true;
-         var w:Number = param1 < 420 ? param1 : 420;
+         var room:Number = param1 - param2 * 2;
+         var w:Number = room < 420 ? room : 420;
+         if(w < 80) { w = room; }
          t.width = w - 24;
          k.put(t,this.scanLine());
          t.height = t.textHeight + 6;
          var h:Number = t.height + 16;
-         var y:Number = -h - 8;
-         k.card(this.graphics,0,y,w,h,8);
-         this.add(t,12,y + 8);
+         var y:Number = param3;
+         if(y < 0) { y = 0; }
+         k.card(this.graphics,param2,y,w,h,8);
+         this.add(t,param2 + 12,y + 8);
          if(this.discover != null && this.discover.armed != true)
          {
             this.discover.armed = true;
             this.changeCategory(1);
          }
+         return y + h + 8;
       }
 
       // Purpose: drop the finished-scan sentence when the parts selector hides.
@@ -1871,6 +1921,14 @@ package
          }
          this.customNames = customs;
          if(tabs.length < 2 || this.tabName.length == 0) { return; }
+         // The 8-name weapon group contains Weapons, so a later open used to
+         // treat it as the whole menu and never learn Habs. It is only the
+         // child array. A list that also names Habs is the parent order.
+         if(this.weaponGroupOnly(tabs))
+         {
+            this.hsb.note("CATEGORIES cache group n=" + tabs.length);
+            return;
+         }
          var at:int = -1;
          i = 0;
          while(i < tabs.length)
@@ -1879,6 +1937,7 @@ package
             i++;
          }
          if(at < 0) { return; }
+         this.cachedParent = tabs;
          var ring:Object = {"walked":true,"nexts":{},"prevs":{}};
          i = 0;
          while(i < tabs.length)
@@ -2090,6 +2149,15 @@ package
       private function commitDiscovery(param1:Array):void
       {
          var n:int = 0;
+         // A walk that only saw the weapon group must not become the cache.
+         // The parent tiles already came from the recipe list.
+         if(this.weaponGroupOnly(param1))
+         {
+            this.hsb.note("CATEGORIES group kept n=" + param1.length);
+            this.discover = null;
+            this.invalidate();
+            return;
+         }
          if(param1 != null && param1.length >= 2)
          {
             var ring:Object = {"walked":true,"nexts":{},"prevs":{}};
@@ -2368,7 +2436,7 @@ package
          this.hsb.endText(this);
          // Land only when this tab is the one named and the part is already in it.
          // "Habs" agrees with "Habs (Misc)", but the part may be on "Habs (Shells)".
-         var sameTab:Boolean = this.tabsMatch(this.tabName, param1) || namesAgree(baseCategory(this.tabName), param1);
+         var sameTab:Boolean = this.tabName == param1;
          if(sameTab && (param2 == null || param2.length == 0 || this.partHere(param2)))
          {
             this.landName = this.jumpName;
@@ -2531,7 +2599,7 @@ package
          }
          if(param1 == "ok" && this.gridFocus >= 0)
          {
-            if(this.discover == null && this.gridFocus < tiles.length) { this.pickName(String(tiles[this.gridFocus].name)); }
+            if(this.discover == null && this.gridFocus < tiles.length) { this.pickName(String(tiles[this.gridFocus].id)); }
             return true;
          }
          return false;
@@ -2612,7 +2680,6 @@ package
                this.grid = !this.grid;
                this.makerChip = "";
                this.gridFocus = -1;
-               if(this.grid) { this.startDiscovery(); }
                this.afterFilter();
                break;
             case "cat":
@@ -2723,38 +2790,209 @@ package
          this.jumpFrom = this.tabName;
          this.jumpTries = 0;
          this.jumpDir = 1;
-         if(this.tabsMatch(this.tabName, param1))
+         var target:String = this.tileName(param1);
+         // Exact name. A Habs pill still groups the bracketed tabs; the jump does not.
+         if(this.tabName == target)
          {
             this.jumpTab = "";
+            this.jumpId = "";
             this.afterFilter();
             return;
          }
-         this.jumpTab = param1;
+         this.jumpTab = target;
+         this.jumpId = param1;
          var offset:int = this.categoryOffset(param1);
          this.jumpSeen = this.tabName;
-         this.sendCategory(offset);
+         // One ChangeModuleCategory. Offset 0 is the weapon group refusing a
+         // parent step, not a guess of +1. The landing corrects once.
+         if(offset != 0) { this.sendCategory(offset); }
+         else { this.hsb.note("CATEGORIES jump held " + target); }
       }
 
-      // Purpose: how far the cached ring is from the open tab to the clicked name.
-      // Inputs: the tile name. Outputs: one signed offset. The neighbor the game
-      //    is showing wins when it is the target, so a nested group still moves
-      //    one step. The cached order is used otherwise, as a single offset.
-      // Dependencies: liveRing, sameCategory. Does not send an event.
+      // Purpose: how far the live level is from the open tab to the clicked tile.
+      // Inputs: a tile id or an exact name. Outputs: one signed offset, or 0
+      //    when the target is on the other level. The game adds the offset to
+      //    iCategoryIndex of the array it built. A parent offset sent while
+      //    Weapons' next is Ballistic wraps inside the weapon group, where
+      //    Habs is not a name, so that offset is not sent. The live neighbor
+      //    wins when it is the exact target. SameCategory is not used.
+      // Dependencies: parentNames, childNames, activeLevel. Does not send.
       // Author: Moragar. Last modified: 2026-12-06.
       private function categoryOffset(param1:String):int
       {
+         var target:String = this.tileName(param1);
          var liveNext:String = this.data != null ? this.cleanText(this.data.sNextCategoryName) : "";
          var livePrev:String = this.data != null ? this.cleanText(this.data.sPrevCategoryName) : "";
-         if(liveNext.length > 0 && this.tabsMatch(liveNext, param1)) { return 1; }
-         if(livePrev.length > 0 && this.tabsMatch(livePrev, param1)) { return -1; }
-         var order:Array = this.ringOrder(this.liveRing);
-         var from:int = this.ringAt(order, this.tabName);
-         var to:int = this.ringAt(order, param1);
-         if(from < 0 || to < 0 || order.length == 0) { return 1; }
-         var n:int = order.length;
+         var child:Array = this.childNames();
+         var parent:Array = this.parentNames();
+         var active:String = this.activeLevel(this.tabName, liveNext);
+         var onParent:Boolean = this.onRing(parent, target);
+         var onChild:Boolean = this.onRing(child, target);
+         var level:String = active;
+         if(onParent && !onChild) { level = "parent"; }
+         else if(onChild && !onParent) { level = "child"; }
+         else if(target == "Weapons") { level = active; }
+         if(liveNext.length > 0 && liveNext == target) { return 1; }
+         if(livePrev.length > 0 && livePrev == target) { return -1; }
+         if(level != active) { return 0; }
+         var ring:Array = level == "child" ? child : parent;
+         return this.exactOffset(ring, this.tabName, target);
+      }
+
+      // Purpose: Ballistic, Energy, Electromagnetic, Particle, and Missiles
+      //    are children of Weapons. The recipe keyword's weapon class is the
+      //    same set. Inputs: a display name. Outputs: true for those five.
+      // Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function weaponChildName(param1:String):Boolean
+      {
+         return param1 == "Ballistic" || param1 == "Energy" || param1 == "Electromagnetic" || param1 == "Particle" || param1 == "Missiles";
+      }
+
+      // Purpose: the weapon group's order, from the class names, not from a walk.
+      // Inputs: none. Outputs: Weapons, then the five classes. Equipment and
+      //    Structural stay on the parent list. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function childNames():Array
+      {
+         return ["Weapons","Ballistic","Energy","Electromagnetic","Particle","Missiles"];
+      }
+
+      // Purpose: the parent array's order. A cached menu list that is more
+      //    than the weapon group wins, because that order is the game's.
+      //    Otherwise the recipe-list order is the data we have.
+      // Inputs: none. Outputs: exact names. Dependencies: cachedParent, modelTiles.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function parentNames():Array
+      {
+         if(this.cachedParent != null && this.cachedParent.length >= 2) { return this.cachedParent; }
+         var out:Array = [];
+         var i:int = 0;
+         while(i < this.modelTiles.length)
+         {
+            var name:String = String(this.modelTiles[i].name);
+            if(name.length > 0 && out.indexOf(name) < 0) { out.push(name); }
+            i++;
+         }
+         return out;
+      }
+
+      // Purpose: true when a saved list is only the weapon group.
+      // Inputs: category names. Outputs: true when Habs is absent and every
+      //    name is Weapons, a weapon class, Equipment, or Structural.
+      // Dependencies: weaponChildName.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function weaponGroupOnly(param1:Array):Boolean
+      {
+         if(param1 == null || param1.length < 2) { return false; }
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            var name:String = String(param1[i]);
+            if(name != "Weapons" && name != "Equipment" && name != "Structural" && !this.weaponChildName(name)) { return false; }
+            i++;
+         }
+         return true;
+      }
+
+      private function onRing(param1:Array, param2:String):Boolean
+      {
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            if(String(param1[i]) == param2) { return true; }
+            i++;
+         }
+         return false;
+      }
+
+      private function ringNext(param1:Array, param2:String):String
+      {
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            if(String(param1[i]) == param2) { return String(param1[(i + 1) % param1.length]); }
+            i++;
+         }
+         return "";
+      }
+
+      // Purpose: which array is live. Weapons' next of Ballistic is the child
+      //    array. When both arrays share the next name, the level already
+      //    observed this open wins, so a weapon class does not pick up a
+      //    parent offset inside the group.
+      // Inputs: the open name and the live next name. Outputs: "child" or "parent".
+      // Dependencies: childNames, parentNames, levelNow.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function activeLevel(param1:String, param2:String):String
+      {
+         var childNext:String = this.ringNext(this.childNames(), param1);
+         var parentNext:String = this.ringNext(this.parentNames(), param1);
+         if(param2.length > 0 && childNext.length > 0 && param2 == childNext && param2 != parentNext) { return "child"; }
+         if(param2.length > 0 && parentNext.length > 0 && param2 == parentNext && param2 != childNext) { return "parent"; }
+         if(this.levelNow == "child" || this.levelNow == "parent") { return this.levelNow; }
+         if(parentNext.length > 0 && (childNext.length == 0 || param2 == parentNext))
+         {
+            if(!this.weaponChildName(param1) || param2 == parentNext) { return "parent"; }
+         }
+         if(childNext.length > 0 && parentNext.length == 0) { return "child"; }
+         if(this.weaponChildName(param1)) { return "child"; }
+         return "parent";
+      }
+
+      // Purpose: remember a clear signal of which array this open is using.
+      // Inputs: the open name and the live next. A parent tab other than
+      //    Weapons, Equipment, or Structural means the parent array. Weapons
+      //    whose next is Ballistic means the weapon group. A weapon class
+      //    does not overwrite that.
+      // Dependencies: activeLevel's neighbor test, duplicated here so a
+      //    parent-only name is recorded even when the next names agree.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function noteLevel(param1:String, param2:String):void
+      {
+         var childNext:String = this.ringNext(this.childNames(), param1);
+         var parentNext:String = this.ringNext(this.parentNames(), param1);
+         if(param2.length > 0 && childNext.length > 0 && param2 == childNext && param2 != parentNext) { this.levelNow = "child"; return; }
+         if(param2.length > 0 && parentNext.length > 0 && param2 == parentNext && param2 != childNext) { this.levelNow = "parent"; return; }
+         if(param1.length > 0 && !this.weaponChildName(param1) && param1 != "Weapons" && param1 != "Equipment" && param1 != "Structural")
+         {
+            this.levelNow = "parent";
+         }
+      }
+
+      private function exactOffset(param1:Array, param2:String, param3:String):int
+      {
+         var from:int = -1;
+         var to:int = -1;
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            if(from < 0 && String(param1[i]) == param2) { from = i; }
+            if(to < 0 && String(param1[i]) == param3) { to = i; }
+            i++;
+         }
+         if(from < 0 || to < 0 || param1.length == 0) { return 0; }
+         var n:int = param1.length;
          var fwd:int = (to - from + n) % n;
-         if(fwd == 0) { return 1; }
+         if(fwd == 0) { return 0; }
          return fwd <= n / 2 ? fwd : fwd - n;
+      }
+
+      // Purpose: the exact name for a tile id. Inputs: an editor id, a
+      //    "name:" id, or a display name. Outputs: the display name. Two ids
+      //    never collapse through SameCategory.
+      // Dependencies: modelTiles.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function tileName(param1:String):String
+      {
+         var i:int = 0;
+         while(i < this.modelTiles.length)
+         {
+            if(String(this.modelTiles[i].id) == param1) { return String(this.modelTiles[i].name); }
+            i++;
+         }
+         if(param1.indexOf("name:") == 0) { return param1.substring(5); }
+         return param1;
       }
 
       private function ringOrder(param1:Object):Array
@@ -2785,7 +3023,7 @@ package
          var i:int = 0;
          while(i < param1.length)
          {
-            if(this.tabsMatch(String(param1[i]), param2)) { return i; }
+            if(String(param1[i]) == param2) { return i; }
             i++;
          }
          return -1;
@@ -3282,7 +3520,10 @@ package
             var wl:int = 0;
             while(wl < warnLines.length) { y = this.paintNoteLine(w,pad,y,String(warnLines[wl]),HsbKit.ORANGE); wl++; }
          }
-         this.paintScanBanner(w);
+         // The card sits under the category header and above the parts list.
+         // A negative y is above the panel, and the panel's top is 37px from
+         // the view, so that card was clipped off the screen.
+         if(!this.grid) { y = this.paintScanBanner(w,pad,y); }
          this.pitch = this.hsb.density == "detailed" || this.grid || this.readOnly ? k.u(50) : k.u(37);
          var footH:Number = k.u(30);
          this.listTop = y;
@@ -4215,6 +4456,19 @@ package
       {
          var out:Array = [];
          var seen:Object = {};
+         var iTile:int = 0;
+         while(iTile < this.modelTiles.length && out.length < 96)
+         {
+            var model:Object = this.modelTiles[iTile];
+            var modelId:String = String(model.id);
+            var modelName:String = String(model.name);
+            if(modelId.length > 0 && modelName.length > 0 && seen[modelName] == null)
+            {
+               seen[modelName] = true;
+               out.push({"id":modelId,"name":modelName,"index":out.length,"count":0,"locked":-1,"active":modelName == this.tabName,"parent":String(model.parent)});
+            }
+            iTile++;
+         }
          var ring:Object = this.liveRing;
          var name:String = this.tabName;
          var guard:int = 0;
@@ -4223,7 +4477,7 @@ package
             var node:Object = this.menuByName[name];
             if(node == null) { break; }
             seen[name] = true;
-            out.push({"name":name,"index":out.length,"count":int(node.count),"locked":node.locked,"active":name == this.tabName});
+            out.push({"id":"name:" + name,"name":name,"index":out.length,"count":int(node.count),"locked":node.locked,"active":name == this.tabName});
             var nxt:* = ring.nexts[name];
             name = nxt != null ? String(nxt) : "";
             guard++;
@@ -4236,7 +4490,7 @@ package
             {
                var other:Object = this.menuByName[extra];
                seen[extra] = true;
-               if(other != null) { out.push({"name":extra,"index":out.length,"count":int(other.count),"locked":other.locked,"active":false}); }
+               if(other != null) { out.push({"id":"name:" + extra,"name":extra,"index":out.length,"count":int(other.count),"locked":other.locked,"active":false}); }
             }
             i++;
          }
@@ -4247,7 +4501,7 @@ package
             if(seen[custom] == null && custom.length > 0)
             {
                seen[custom] = true;
-               out.push({"name":custom,"index":out.length,"count":this.countCategory(custom),"locked":-1,"active":custom == this.horizonCat,"custom":true});
+               out.push({"id":custom,"name":custom,"index":out.length,"count":this.countCategory(custom),"locked":-1,"active":custom == this.horizonCat,"custom":true});
             }
             c++;
          }
@@ -4524,7 +4778,7 @@ package
                k.icon(g,"lock",lx,k.iconY(lt,14),14,lockInk,1);
             }
             else { lt.visible = false; }
-            if(!empty) { this.hit(tx,ty,tileW,tileH,"cat",String(cat.name)); }
+            if(!empty) { this.hit(tx,ty,tileW,tileH,"cat",String(cat.id)); }
             i++;
             n++;
          }
