@@ -2298,22 +2298,42 @@
       {
          this.hzcBanHold(false, on);
       }
-      // Purpose: release the location hold when its Horizon card leaves the list.
-      // A remaining location card keeps the plate hidden. Every path that removes a card calls this,
-      // including the ninth-card shift and turning the cards off.
-      // Inputs: the card that just left. Outputs: banner alpha, only for a location card.
-      // Dependencies: hzcLocCover. Author: Moragar. Last modified: 2026-12-06.
-      private function hzcLocEnded(e:Object) : void
+      // Purpose: true while a location card is still showing.
+      // A card this pass already ended has st 0, so two cards ending together do not each look live.
+      // Inputs: hzcRx. Outputs: true when any entry is a live place card.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-07.
+      private function hzcLocLive() : Boolean
       {
-         if(e == null || String(e.sub) != "place") { return; }
          var i:int = 0;
          while(i < this.hzcRx.length)
          {
             var o:Object = this.hzcRx[i];
             i++;
-            if(o != null && o !== e && o.st == 1 && String(o.sub) == "place") { return; }
+            if(o != null && o.st == 1 && String(o.sub) == "place") { return true; }
          }
-         this.hzcLocCover(false);
+         return false;
+      }
+      // Purpose: set the location hold from the cards that are still live.
+      // The flag is that predicate. An unchanged result does not write the plate.
+      // Inputs: none. Outputs: the place hold, through hzcLocCover.
+      // Dependencies: hzcLocLive, hzcLocCover. Author: Moragar. Last modified: 2026-12-07.
+      private function hzcLocSync() : void
+      {
+         var live:Boolean = this.hzcLocLive();
+         if(this.hzcBanPlace == live) { return; }
+         this.hzcLocCover(live);
+      }
+      // Purpose: release the location hold when its Horizon card leaves the list.
+      // The card is marked ended first, then the hold is the live-card predicate.
+      // A remaining location card keeps the plate hidden. Every path that removes a card calls this,
+      // including the ninth-card shift, a same-pass timeout, a linked line leaving, and turning the cards off.
+      // Inputs: the card that just left. Outputs: banner alpha, only for a location card.
+      // Dependencies: hzcLocSync. Author: Moragar. Last modified: 2026-12-07.
+      private function hzcLocEnded(e:Object) : void
+      {
+         if(e == null || String(e.sub) != "place") { return; }
+         e.st = 0;
+         this.hzcLocSync();
       }
       private function hzcLogPipe(s:String) : String
       {
@@ -2910,6 +2930,7 @@
          this.hzcRxGone = [];
          this.hzcRxPendN = 0;
          this.hzcRxDupN = 0;
+         this.hzcLocSync();
       }
       private function hzcRxApply() : void
       {
@@ -2983,18 +3004,20 @@
                      e0.rebound = true;
                      e0.reboundAt = now;
                   }
-                  else { this.hzcRxShow(e0); this.hzcRxRemember(e0); this.hzcRxEnd(e0); this.hzcRxDrop(e0); this.hzcLocEnded(e0); continue; }
+                  else { e0.st = 0; this.hzcRxShow(e0); this.hzcRxRemember(e0); this.hzcRxEnd(e0); this.hzcRxDrop(e0); this.hzcLocEnded(e0); continue; }
                }
             }
             else
             {
                if(slot) { e0.vis = int(e0.vis) + dt; }
-               if(int(e0.vis) >= HZC_RX_VIS) { this.hzcRxShow(e0); this.hzcRxEnd(e0); this.hzcRxDrop(e0); this.hzcLocEnded(e0); continue; }
+               if(int(e0.vis) >= HZC_RX_VIS) { e0.st = 0; this.hzcRxShow(e0); this.hzcRxEnd(e0); this.hzcRxDrop(e0); this.hzcLocEnded(e0); continue; }
             }
             keep.push(e0);
          }
-         if(keep.length != this.hzcRx.length) { this.hzcRxDirty = true; }
+         var dropped:Boolean = keep.length != this.hzcRx.length;
+         if(dropped) { this.hzcRxDirty = true; }
          this.hzcRx = keep;
+         if(dropped) { this.hzcLocSync(); }
          if(this.hzcRxDbgOn) { try { this.hzcRxDbgScan(arr); } catch(eDbg:Error) { } }
          var newest:Object = null;
          for each(var eN:Object in this.hzcRx) { if(eN != null && eN.st == 1) { newest = eN; } }

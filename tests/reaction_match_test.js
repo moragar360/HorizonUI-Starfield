@@ -395,7 +395,7 @@ expect(src.indexOf('if(age >= 0 && age < HZC_RX_PAIR) { e0.paired = true; e0.src
 expect(src.indexOf('try { return this.hzcRxOffer(text == null ? "" : String(text),true); }') >= 0, "the DLL path offers through the same queue");
 expect(src.indexOf("if(e0.linked == true)") >= 0, "a linked card follows its line");
 expect(src.indexOf("var nxt:* = this.hzcRxClaim(arr,e0.key);") >= 0, "a later clip with the same text can keep the card");
-expect(src.indexOf("else { this.hzcRxShow(e0); this.hzcRxRemember(e0); this.hzcRxEnd(e0); this.hzcRxDrop(e0); this.hzcLocEnded(e0); continue; }") >= 0, "a linked card ends when its line leaves (r6: hzcRxEnd gives its held lines back)");
+expect(src.indexOf("else { e0.st = 0; this.hzcRxShow(e0); this.hzcRxRemember(e0); this.hzcRxEnd(e0); this.hzcRxDrop(e0); this.hzcLocEnded(e0); continue; }") >= 0, "a linked card is marked ended before the location hold is checked");
 expect(src.indexOf("e0.it = null") < 0, "a finished line does not fall back to a standalone card");
 expect(src.indexOf("if(e.linked == true) { this.hzcRxShow(e); return; }") >= 0, "a linked card that cannot sit restores only a covered line");
 expect(src.indexOf("private function hzcRxRearm() : void") >= 0, "a settings reload rearms the card");
@@ -1951,6 +1951,7 @@ function makeHzcHost(now) {
 		hzcRxDrop: function (e) { this.dropped.push(e); },
 		hzcRxRemember: function () {},
 		hzcLocEnded: function () {},
+		hzcLocSync: function () {},
 		hzcRxWhyText: function () { return "cards off: cards are off"; }
 	};
 	host.Messages_mc.parent = host.Messages_mc;

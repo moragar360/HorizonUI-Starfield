@@ -336,7 +336,7 @@ function plateHost() {
 		hzcRxPairGone() { return false; },
 	});
 	h.plate = plate;
-	for (const n of ["hzcBanApply", "hzcBanHold", "hzcBanner", "hzcLocCover", "hzcLocEnded", "hzcCardPush", "hzcRxOffer", "hzcRxAll"]) bind(h, src, n);
+	for (const n of ["hzcBanApply", "hzcBanHold", "hzcBanner", "hzcLocCover", "hzcLocLive", "hzcLocSync", "hzcLocEnded", "hzcCardPush", "hzcRxOffer", "hzcRxAll"]) bind(h, src, n);
 	return h;
 }
 
@@ -409,6 +409,107 @@ expect(offScan.hzcBanPlace === false && offScan.hzcBanScan === true && offScan.p
 offScan.hzcScan = false;
 offScan.hzcBanner();
 expect(offScan.plate.alpha === 1 && Number.isNaN(offScan.hzcBanA), "the scan ending after the cards are off restores the original alpha");
+
+expect(body("hzcRxStep").indexOf("e0.st = 0; this.hzcRxShow(e0); this.hzcRxRemember(e0); this.hzcRxEnd(e0); this.hzcRxDrop(e0); this.hzcLocEnded(e0);") >= 0, "a linked line is marked ended before the location hold is checked");
+expect(body("hzcRxStep").indexOf("e0.st = 0; this.hzcRxShow(e0); this.hzcRxEnd(e0); this.hzcRxDrop(e0); this.hzcLocEnded(e0);") >= 0, "a visible-time end is marked ended before the location hold is checked");
+expect(body("hzcRxStep").indexOf("if(dropped) { this.hzcLocSync(); }") >= 0 && body("hzcLocSync").indexOf("if(this.hzcBanPlace == live) { return; }") >= 0, "after a pass that removed cards, the hold is the cards still live, and an unchanged hold does not write the plate");
+
+function stepHost() {
+	const plate = { alpha: 1 };
+	const h = baseHost({
+		Location_mc: { PlanetLocationTextAnim_mc: plate },
+		hzcBanA: NaN,
+		hzcBanScan: false,
+		hzcBanPlace: false,
+		hzcScan: false,
+		hzcProbe: { scan: 0 },
+		hzcRx: [],
+		hzcRxLast: 0,
+		hzcRxDupN: 0,
+		hzcRxDirty: false,
+		hzcRxDbgOn: false,
+		hzcRxFail: 0,
+		hzcMsgBox: null,
+		HZC_RX_VIS: 4000,
+		HZC_V3_MAX: 3,
+		Messages_mc: { ShownMessageArray: [], visible: true },
+		hzcRxLayer: {},
+		now: 5000,
+		getTimer() { return this.now; },
+		hzcRxSlot() { return true; },
+		hzcRxOn() { return true; },
+		hzcMsgLayout() {},
+		hzcRxLink() {},
+		hzcRxClaim() { return null; },
+		hzcRxReveal() {},
+		hzcRxShow() {},
+		hzcRxRemember() {},
+		hzcRxEnd() {},
+		hzcRxDrop() {},
+		hzcRxPlace() {},
+		hzcRxStack() {},
+		hzcRxArrPlace() {},
+	});
+	h.plate = plate;
+	for (const n of ["hzcBanApply", "hzcBanHold", "hzcBanner", "hzcLocCover", "hzcLocLive", "hzcLocSync", "hzcLocEnded", "hzcRxStep"]) bind(h, src, n);
+	return h;
+}
+function placeCard(raw, vis, linked) {
+	return { st: 1, sub: "place", kind: "game", n: "LOCATION", vis: vis || 0, linked: linked === true, it: { parent: null }, tx: raw, key: raw };
+}
+function hidePlate(h) {
+	h.hzcLocCover(true);
+}
+
+const twoOut = stepHost();
+hidePlate(twoOut);
+twoOut.hzcRx = [placeCard("a", 4000), placeCard("b", 4000)];
+twoOut.hzcRxStep();
+expect(twoOut.hzcRx.length === 0 && twoOut.hzcBanPlace === false && twoOut.plate.alpha === 1 && Number.isNaN(twoOut.hzcBanA), "two location cards timing out in one pass restore the plate");
+
+const threeOut = stepHost();
+hidePlate(threeOut);
+threeOut.hzcRx = [placeCard("a", 4000), placeCard("b", 4000), placeCard("c", 4000)];
+threeOut.hzcRxStep();
+expect(threeOut.hzcRx.length === 0 && threeOut.hzcBanPlace === false && threeOut.plate.alpha === 1 && Number.isNaN(threeOut.hzcBanA), "three location cards timing out in one pass restore the plate");
+
+const oneStays = stepHost();
+hidePlate(oneStays);
+oneStays.hzcRx = [placeCard("a", 4000), placeCard("b", 0), placeCard("c", 4000)];
+oneStays.hzcRxStep();
+expect(oneStays.hzcRx.length === 1 && oneStays.hzcRx[0].tx === "b" && oneStays.hzcBanPlace === true && oneStays.plate.alpha === 0 && oneStays.hzcBanA === 1, "a location card that is still in that pass keeps the plate hidden");
+
+const linked = stepHost();
+hidePlate(linked);
+linked.hzcRx = [placeCard("a", 0, true), placeCard("b", 0, true)];
+linked.hzcRxStep();
+expect(linked.hzcRx.length === 0 && linked.hzcBanPlace === false && linked.plate.alpha === 1 && Number.isNaN(linked.hzcBanA), "two linked location cards whose lines left in one pass restore the plate");
+
+const scanThenOut = stepHost();
+hidePlate(scanThenOut);
+scanThenOut.hzcScan = true;
+scanThenOut.hzcProbe = { scan: 1 };
+scanThenOut.hzcBanner();
+scanThenOut.hzcRx = [placeCard("a", 4000), placeCard("b", 4000), placeCard("c", 4000)];
+scanThenOut.hzcRxStep();
+expect(scanThenOut.hzcBanPlace === false && scanThenOut.hzcBanScan === true && scanThenOut.plate.alpha === 0 && scanThenOut.hzcBanA === 1, "a scan that is up when the location cards time out keeps the plate hidden");
+scanThenOut.hzcScan = false;
+scanThenOut.hzcBanner();
+expect(scanThenOut.plate.alpha === 1 && Number.isNaN(scanThenOut.hzcBanA), "the scan ending after that pass restores the original alpha");
+
+const scanFirst = stepHost();
+scanFirst.hzcScan = true;
+scanFirst.hzcProbe = { scan: 1 };
+scanFirst.hzcBanner();
+hidePlate(scanFirst);
+scanFirst.hzcRx = [placeCard("a", 0), placeCard("b", 0)];
+scanFirst.hzcScan = false;
+scanFirst.hzcBanner();
+expect(scanFirst.plate.alpha === 0 && scanFirst.hzcBanPlace === true && scanFirst.hzcBanA === 1, "the scan ending while location cards are up leaves the plate hidden");
+scanFirst.hzcRx[0].vis = 4000;
+scanFirst.hzcRx[1].vis = 4000;
+scanFirst.hzcRxStep();
+expect(scanFirst.hzcRx.length === 0 && scanFirst.hzcBanPlace === false && scanFirst.plate.alpha === 1 && Number.isNaN(scanFirst.hzcBanA), "those cards timing out together after the scan restore the original alpha");
 
 // The two HUDMessagesMenu movies are splice copies of hzc_block.as. A missed
 // tools/splice_module_blocks.js run leaves the old string hold line in the game.
