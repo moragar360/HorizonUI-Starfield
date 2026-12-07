@@ -298,9 +298,11 @@ for (const face of faces) {
 	expect(!!keyField && keyField.role === "hnm" && holdField && holdField.role === "hrg", face[0] + ": the key and HOLD go through hzcSet in the HUD font roles");
 	expect(keyField.sets >= 2 && keyField.align === "center" && keyField.embedFonts === true, face[0] + ": after the field is sized, hzcSet is applied again, centered, with embedFonts");
 	expect(keyField.size === 13 && holdField.size === 13, face[0] + " x" + zz + ": the hold row is 13 px at every toast scale");
-	const padX = Math.max(10, Math.round(keyField.size * 0.85));
-	const padY = Math.max(6, Math.round(keyField.size * 0.5));
-	expect(pill && pill[2] >= keyField.textWidth + padX * 2 && pill[3] >= keyField.textHeight + padY * 2, face[0] + ": the pill is the measured text plus horizontal and vertical padding");
+	// 0.44.1 round 4: the cap is the text line's height (1 px above and below) with an even 5 px at the sides.
+	// The old rule (11 px sides, 7 px top and bottom at 13 px) made the cap about twice the line.
+	const padX = 5;
+	const padY = 1;
+	expect(pill && pill[2] >= keyField.textWidth + padX * 2 && pill[3] === Math.max(Math.ceil(keyField.textHeight), 13) + padY * 2, face[0] + ": the pill is the measured text plus horizontal and vertical padding (box height = the line height + 2)");
 	// 0.44.1: the centered field spans the pill, so the glyph center is the pill center (the old code shifted it right by half the slack)
 	const textL = keyField.x + 2 + (keyField.width - 4 - keyField.textWidth) / 2;
 	expect(keyField.x === Math.round(pill[0]) && keyField.width === pill[2] && Math.abs(textL + keyField.textWidth / 2 - (pill[0] + pill[2] / 2)) <= 1, face[0] + ": the key text is centered in its pill, not pushed into the right edge");

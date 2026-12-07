@@ -5353,6 +5353,7 @@
       private var hzSetDropMenu:Object = null;    // open menu rect {x,y,w,h}; clicks inside never fall through
       private var hzSetDropScroll:int = 0;        // first visible option when the menu is taller than the gap
       private var hzSetDropVis:int = 0;           // how many options the open menu can show
+      private var hzSetDropDrag:Boolean = false;  // 0.44.1 round 4: the open menu's scroll bar is held (mouse down on dtrk)
       private var hzSetOver:Sprite = null;        // dropdown / find layer above row text (body.graphics sits behind children)
       private var hz51FbSeen:Object = null;       // tag:page already logged this F11 open (hz51Rows runs every draw)
       private var hz51FbDbg:String = "";          // Debug Overlay lines so a fallback never looks like success
@@ -5502,7 +5503,11 @@
          var need:Number = Math.max(HZ51_DROP_ITEM + 8, menuH);
          var y:Number;
          var h:Number;
-         if(below >= Math.min(need, 3 * HZ51_DROP_ITEM + 8) || below >= above)
+         // 0.44.1 round 4: a long list (Object Ring Color, 16 rows) used to open below whenever three rows fit there,
+         // even with room for the whole list above, so it showed 3 - 5 rows and felt stuck. Below when the whole
+         // list fits there; else above when it fits there; else the side with more room (that one scrolls).
+         var downOk:Boolean = below >= need || (above < need && below >= above);
+         if(downOk)
          {
             y = Math.round(ctrlY + ctrlH + gap);
             h = Math.round(Math.max(HZ51_DROP_ITEM + 8, Math.min(need, Math.max(HZ51_DROP_ITEM + 8, below))));
@@ -6439,6 +6444,7 @@
             case "MissionToastMax": return "How many mission toasts may stack at once.";
             case "MissionToastScale": return "Size of the mission toast. Follow HUD uses the overall HUD size.";
             case "MissionToastSound": return "The quest sound comes from the game's banner and always plays. It cannot be turned off here.";
+            case "TutorialCard": return "Shows the game's tutorial and help tips as a Horizon card. Off shows the game's tip.";
             case "ReactionCard": return "Restyles companion 'liked that' lines as a Horizon card. English game text only for now; other lines stay the game's.";
             case "GameCardTitle": return "Small label above the game's other notices. None shows just the message. Data or Misc adds that label. Applies from the next message.";
             case "AccentColor": return "Color of highlights, switches, selected rows, and this window. Pick a named color for a ready-made look, or Custom to mix your own. The whole settings screen follows this color as soon as you change it. Use a brighter accent if cards feel hard to see, or a calmer one for long play sessions.";
@@ -6545,6 +6551,7 @@
          if(k == "DlgVisible") { return "How many replies show at once. All fits every option on the card. A number caps the list and can show an N more hint. Use a cap if a long list covers the speaker."; }
          if(k == "DlgButtonBar") { return "Key hints under the dialogue card. Horizon is a restyled strip. Game bar is the original. Hidden draws no strip (the keys still work). Use Hidden if you already know the keys."; }
          if(k == "MissionToast") { return "Replaces the game's quest banner with a Horizon toast. Off uses the game's banner. Move the toast in Arrange Cards. Needs the Comms module."; }
+         if(k == "TutorialCard") { return "Shows the game's tutorial and help tips as a Horizon card. Off shows the game's tip. Needs the Comms module."; }
          if(k == "ReactionCard") { return "Restyles companion 'liked that' lines as a Horizon card. English game text only for now; other languages stay the game's. Needs the Comms module."; }
          if(k.indexOf("_modban_") == 0) { return "This add-on is listed in the Horizon UI installer. Installed means its files are loaded. Not installed means the game's own look is used. Paused - conflict means another add-on was found and Horizon stepped aside. Saved choices are kept either way. You can add the add-on from the Horizon UI installer."; }
          if(k == "_cmpok") { return "No other subtitle or dialogue add-on was found. Horizon is drawing its own subtitles and dialogue."; }
@@ -7248,7 +7255,8 @@
                {"k":"MissionToastMax","l":"MAX STACKED","t":"n","mn":1,"mx":5,"st":1,"sub":true},
                {"k":"MissionToastSound","l":"GAME QUEST SOUND","t":"b","dis":true,"dv":true},
                {"k":"ReactionCard","l":"COMPANION REACTION CARD","t":"b","h":"REACTIONS"},
-               {"k":"GameCardTitle","l":"NOTICE LABEL","t":"r","opts":["NONE","DATA","MISC"],"ids":[0,1,2]}];
+               {"k":"GameCardTitle","l":"NOTICE LABEL","t":"r","opts":["NONE","DATA","MISC"],"ids":[0,1,2]},
+               {"k":"TutorialCard","l":"TUTORIAL HINT CARD","t":"b","h":"TUTORIAL HINTS"}];
             return this.hz51WrapMod(rows, "comms", miss);
          }
          if(id == "cmp")
@@ -7581,6 +7589,13 @@
          var h:Object;
          if(this.hzSetDrop >= 0)
          {
+            i = hits.length - 1;
+            while(i >= 0)
+            {
+               h = hits[i];
+               if(h != null && h.id == "dtrk" && mx >= Number(h.x) && mx <= Number(h.x) + Number(h.w) && my >= Number(h.y) && my <= Number(h.y) + Number(h.h)) { return h; }
+               i--;
+            }
             i = hits.length - 1;
             while(i >= 0)
             {
@@ -9524,7 +9539,24 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var thY:Number = Math.round(trT + (trH - thH) * this.hzSetDropScroll / Math.max(1,opts.length - vis));
             g.beginFill(uint(T.txt),0.14); g.drawRoundRect(trX,trT,4,trH,2,2); g.endFill();
             g.beginFill(acc,0.9); g.drawRoundRect(trX,thY,4,thH,2,2); g.endFill();
+            // 0.44.1 round 4: the bar is a hit (click or drag moves the list); it used to be paint only
+            this.hzSetHits.push({"id":"dtrk","x":x + w - 14,"y":trT,"w":14,"h":trH,"ty":trT,"th":trH,"n":opts.length,"vis":vis});
          }
+      }
+      // Purpose: the open menu's scroll bar under the mouse (0.44.1 round 4). The pointer's place on the
+      // track picks the first visible row; the highlight stays inside the window. Called on a mouse edge only.
+      // Inputs: the dtrk hit and the mouse y. Outputs: hzSetDropScroll / hzSetDropHi.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-07.
+      private function hz51DropTrack(h:Object, my:Number) : void
+      {
+         if(h == null) { return; }
+         var n:int = int(h.n);
+         var vis:int = Math.max(1,int(h.vis));
+         var maxS:int = Math.max(0,n - vis);
+         var f:Number = Math.max(0,Math.min(1,(my - Number(h.ty)) / Math.max(1,Number(h.th))));
+         this.hzSetDropScroll = Math.max(0,Math.min(maxS,int(Math.round(f * maxS))));
+         if(this.hzSetDropHi < this.hzSetDropScroll) { this.hzSetDropHi = this.hzSetDropScroll; }
+         if(this.hzSetDropHi >= this.hzSetDropScroll + vis) { this.hzSetDropHi = this.hzSetDropScroll + vis - 1; }
       }
       // Purpose: mouse wheel on an open dropdown. One option row per notch from
       // the existing wheelup/wheeldown queue (native already forwards the wheel).
@@ -9614,6 +9646,14 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                this.hz51DropWheel(code == "wheeldown" ? 1 : -1, opts.length);
                return true;
             }
+            if(code == "tabprev" || code == "tabnext")
+            {
+               // 0.44.1 round 4: LB / RB page a long open list (one window of rows); the draw keeps it in view
+               if(opts.length == 0) { return true; }
+               var pg:int = this.hzSetDropVis > 1 ? this.hzSetDropVis - 1 : 1;
+               this.hzSetDropHi = Math.max(0,Math.min(opts.length - 1,this.hzSetDropHi + (code == "tabnext" ? pg : -pg)));
+               return true;
+            }
             return true;
          }
          if(this.hz51TypeChar(code) == "/")
@@ -9631,6 +9671,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var r:Object = rows[i];
          if(r.dis) { return; }
          if(r.t != "r" && r.t != "q" && r.t != "l" && r.t != "a" && r.t != "c" && r.t != "p") { return; }
+         // 0.44.1 round 4: an open hex field (Object Ring Custom Color sits under Object Ring Color) took every key and
+         // wheel notch before the dropdown branch of hz51Key, so the list could not move. Commit it, as OK does.
+         if(this.hzSetHexK.length > 0) { this.hz51HexCommit(); this.hzSetHexK = ""; }
+         this.hzSetDropDrag = false;
          this.hzSetDrop = i;
          this.hzSetDropHi = 0;
          this.hzSetDropScroll = 0;
@@ -12883,8 +12927,15 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var hid:String = hit != null ? String(hit.id) : "";
          var dirty:Boolean = false;
          var rows:Array = this.hzSetRows(this.hzSetTab);
-         if(!down) { this.hzSetDrag = -1; }
-         if(this.hzSetDrag >= 0 && this.hzSetDrag < rows.length)
+         if(!down) { this.hzSetDrag = -1; this.hzSetDropDrag = false; }
+         if(this.hzSetDropDrag && this.hzSetDrop >= 0)
+         {
+            // 0.44.1 round 4: dragging the open menu's bar. hzSettingsMouse runs only when the mouse changed.
+            var dtk:Object = null;
+            for each(var dh:Object in this.hzSetHits) { if(dh != null && dh.id == "dtrk") { dtk = dh; break; } }
+            if(dtk != null) { this.hz51DropTrack(dtk,my); dirty = true; }
+         }
+         else if(this.hzSetDrag >= 0 && this.hzSetDrag < rows.length)
          {
             this.hzSetBarAt(rows[this.hzSetDrag],this.hzSetDrag,mx);
             dirty = true;
@@ -12904,6 +12955,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             else if(id.indexOf("fhit") == 0) { var fh:Array = this.hz51FindHits(); var fi:int = int(id.substr(4)); if(fi >= 0 && fi < fh.length) { this.hz51GotoHit(fh[fi]); dirty = true; } }
             else if(id == "dropout") { this.hzSetDrop = -1; this.hzSetFocus = 0; dirty = true; }
             else if(id == "dropbg") { }
+            else if(id == "dtrk") { this.hzSetDropDrag = true; this.hz51DropTrack(hit,my); dirty = true; }
             else if(id.indexOf("dopt") == 0) { this.hz51DropPick(rows[this.hzSetDrop], int(id.substr(4))); this.hzSetDrop = -1; this.hzSetFocus = 0; dirty = true; }
             else if(id.indexOf("dd") == 0) { this.hzSetRow = int(id.substr(2)); this.hz51OpenDrop(this.hzSetRow, rows); dirty = true; }
             else if(id.indexOf("hex") == 0)
@@ -13014,7 +13066,14 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          else if(hid.indexOf("zg") == 0) { hid = "row" + hid.substr(2); }
          else if(hid.indexOf("sw") == 0) { hid = "row" + hid.substr(2).split("_")[0]; }
          else if(hid.indexOf("tog") == 0 || hid.indexOf("act") == 0 || hid.indexOf("dd") == 0 || hid.indexOf("hex") == 0) { hid = "row" + hid.substr(3); }
-         if(hid != this.hzSetHover) { this.hzSetHover = hid; dirty = true; }
+         if(hid != this.hzSetHover)
+         {
+            this.hzSetHover = hid;
+            dirty = true;
+            // 0.44.1 round 4: the open menu's highlight follows the pointer, so the wheel, the keys and the pad
+            // carry on from the row under the mouse. Only on a hover change.
+            if(this.hzSetDrop >= 0 && hid.indexOf("dopt") == 0) { this.hzSetDropHi = int(hid.substr(4)); }
+         }
          if(kb35) { dirty = true; }   // v0.35: mouse moved after key input -> hide the keyboard tooltip
          if(dirty) { this.hzSetDraw(); }
       }
@@ -19765,6 +19824,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // Dependencies: hzIconDraw, HUDRolloverActivationData, HudEnemyData.
       // Author: Moragar. Last modified: 2026-12-06.
       private static const HZ_TG_CTX_S:Number = 18;
+      // 0.44.1 round 4: the full prompt card (NameHover=1) draws the same cached icons in its 46 px tile at this scale
+      // (the neutral icon's inner ring then matches the old tile's 7 px ring).
+      private static const HZ_TG_CTX_FULL_K:Number = 1.3;
       private static const HZ_TG_CTX_VEHICLE:String = "|DRIVE|RIDE|GET IN|MOUNT|EMBARK|ENTER VEHICLE|";
       private static const HZ_TG_CTX_PERSON:String = "|TALK|TRADE|BARTER|SPEAK|GREET|FOLLOW|WAIT|DISMISS|RECRUIT|";
       private static const HZ_TG_CTX_SHIP:String = "|BOARD|DOCK|HAIL|UNDOCK|GRAVJUMP|GRAV JUMP|LAUNCH|";
@@ -19964,10 +20026,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var m:int = int(a.uMode);
          var door:int = (a.uDoorIcon != undefined && a.uDoorIcon !== null) ? int(a.uDoorIcon) : 0;
          var sc:Object = this.hzTgCtxScan(a);
+         // 0.44.1 round 4: a ship's boarding ramp is a load door (uDoorIcon 1), so the door test came first and
+         // the Frontier's BOARD / COCKPIT prompt drew the door rectangle. A ship verb on the prompt wins.
+         if(sc.ship) { return "ship"; }
          if(door != 0) { return sc.locked ? "doorLock" : "door"; }
          if(m == 1 || m == 2) { return "item"; }
          if(m == 4) { return sc.locked ? "containerLock" : "container"; }
-         if(sc.ship) { return "ship"; }
          if(sc.vehicle) { return "vehicle"; }
          if(sc.person) { return "person"; }
          if(sc.item && !sc.box) { return "item"; }
@@ -20052,10 +20116,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzTgCtx != null && this.hzTgCtx.visible != (cur != null)) { this.hzTgCtx.visible = cur != null; }
       }
 
-      // Purpose: the pill's content rebuild places the slot (its center moves only with the pill height)
-      // and turns the icon layer on or off for that content. Inputs: on, slot center. Outputs: layer x/y.
-      // Dependencies: hzTgCtxApply. Author: Moragar. Last modified: 2026-12-06.
-      private function hzTgCtxSlot(on:Boolean, cx:Number, cy:Number) : void
+      // Purpose: the pill's (or the full card's) content rebuild places the slot (its center moves only with the
+      // card height) and turns the icon layer on or off for that content. Inputs: on, slot center, scale (1 in the
+      // pill, HZ_TG_CTX_FULL_K in the full card). Outputs: layer x/y/scale, written only when they differ.
+      // Dependencies: hzTgCtxApply. Author: Moragar. Last modified: 2026-12-07.
+      private function hzTgCtxSlot(on:Boolean, cx:Number, cy:Number, k:Number = 1) : void
       {
          this.hzTgCtxOn = on;
          if(on) { this.hzTgCtxEnsure(); }
@@ -20063,6 +20128,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             if(this.hzTgCtx.x != cx) { this.hzTgCtx.x = cx; }
             if(this.hzTgCtx.y != cy) { this.hzTgCtx.y = cy; }
+            // 0.44.1 round 4: the full card shows the same sprites larger (k); the compact pill passes 1. Our own layer.
+            if(this.hzTgCtx.scaleX != k) { this.hzTgCtx.scaleX = k; this.hzTgCtx.scaleY = k; }
          }
          this.hzTgCtxApply();
       }
@@ -20570,10 +20637,19 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          else if(kind == "ship")
          {
-            g.moveTo(cx,cy - 6.4 * u);
-            g.lineTo(cx + 5.6 * u,cy + 4.2 * u);
-            g.lineTo(cx - 5.6 * u,cy + 4.2 * u);
-            g.lineTo(cx,cy - 6.4 * u);
+            // 0.44.1 round 4: a spacecraft seen from above (nose up): pointed nose, body, swept wings, twin engines,
+            // and a cockpit cut-out (even-odd fill, the same way the terminal screen is cut). One closed outline.
+            // outline in 14-unit icon space, clockwise from the nose. Built only when the cached sprite is drawn.
+            var sx:Array = [0,1.4,1.9,6.7,6.7,2.1,2.3,0.8,0,-0.8,-2.3,-2.1,-6.7,-6.7,-1.9,-1.4];
+            var sy:Array = [-6.8,-4.4,-1.2,2.6,4.5,3.5,6.4,6.4,5.3,6.4,6.4,3.5,4.5,2.6,-1.2,-4.4];
+            var si:int = 0;
+            g.moveTo(cx + Number(sx[0]) * u,cy + Number(sy[0]) * u);
+            si = 1;
+            while(si < sx.length) { g.lineTo(cx + Number(sx[si]) * u,cy + Number(sy[si]) * u); si++; }
+            g.lineTo(cx + Number(sx[0]) * u,cy + Number(sy[0]) * u);
+            // cockpit: a small six-point canopy inside the nose
+            g.moveTo(cx,cy - 4.2 * u); g.lineTo(cx + 0.9 * u,cy - 3.3 * u); g.lineTo(cx + 0.9 * u,cy - 2.0 * u);
+            g.lineTo(cx,cy - 1.3 * u); g.lineTo(cx - 0.9 * u,cy - 2.0 * u); g.lineTo(cx - 0.9 * u,cy - 3.3 * u); g.lineTo(cx,cy - 4.2 * u);
          }
          else if(kind == "vehicle")
          {
@@ -20598,15 +20674,17 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          g.endFill();
       }
 
-      // round icon tile with a neutral activation glyph (the prompt card for people and objects)
+      // Purpose: the full prompt card's round icon tile (NameHover = 1). The disc and its ring are drawn here; the
+      // glyph is the cached context icon (hzTgCtx, the same sprites as the compact pill), placed at the tile center
+      // and scaled once by HZ_TG_CTX_FULL_K. Unmatched targets get the generic sprite, the neutral ring and dot
+      // this tile used to draw for every target (0.44.1 round 4). Nothing per type is drawn here.
+      // Inputs: graphics, center, accent, radius. Outputs: the drawing and the icon layer's place.
+      // Dependencies: hzTileDisc, hzIconCol, hzTgCtxSlot. Author: Moragar. Last modified: 2026-12-07.
       private function hzT19Tile(g:*, cx:Number, cy:Number, col:uint, rad:Number = 23) : void
       {
-         var c:uint = this.hzIconCol(col);
-         var sc:Number = rad / 23;
          this.hzTileDisc(g,cx,cy,rad,col,0.67);
-         g.lineStyle(1,c,0.35,true); g.drawCircle(cx,cy,rad); g.lineStyle();
-         g.lineStyle(1.6,c,0.9,true); g.drawCircle(cx,cy,7 * sc); g.lineStyle();
-         g.beginFill(c,1); g.drawCircle(cx,cy,2.6 * sc); g.endFill();
+         g.lineStyle(1,this.hzIconCol(col),0.35,true); g.drawCircle(cx,cy,rad); g.lineStyle();
+         this.hzTgCtxSlot(true,cx,cy,HZ_TG_CTX_FULL_K);
       }
 
       // the player's CHARACTER card icon: round tile with an original vector bust
@@ -24559,7 +24637,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          ["SubTextColor","i",-1,-1,13,"comms"],["SubTextHex","s","",0,0,"comms"],["SubCard","b",1,0,1,"comms"],["SubOffsetX","i",0,-600,600,"comms"],
          ["ShowSpeaker","b",1,0,1,"comms"],["SpeakerColor","i",-1,-1,13,"comms"],["SpeakerHex","s","",0,0,"comms"],["SpeakerCard","b",1,0,1,"comms"],
          ["KeepInDialogue","b",1,0,1,"comms"],["FixedInDialogue","b",1,0,1,"comms"],["SubMaxLines","i",3,2,5,"comms"],["SubFont","i",-1,-1,3,"comms"],
-         ["MissionToast","b",1,0,1,"comms"],["MissionToastTime","i",5,2,15,"comms"],["MissionToastMax","i",3,1,5,"comms"],["MissionToastSound","b",1,0,1,"comms"],["MissionToastScale","z",-1,0.6,1.6,"comms"],["ReactionCard","b",1,0,1,"comms"],["GameCardTitle","i",0,0,3,"comms"],
+         ["MissionToast","b",1,0,1,"comms"],["MissionToastTime","i",5,2,15,"comms"],["MissionToastMax","i",3,1,5,"comms"],["MissionToastSound","b",1,0,1,"comms"],["MissionToastScale","z",-1,0.6,1.6,"comms"],["ReactionCard","b",1,0,1,"comms"],["GameCardTitle","i",0,0,3,"comms"],["TutorialCard","b",1,0,1,"comms"],
          ["Dialogue","b",1,0,1,"comms"],["DlgAutoPause","b",1,0,1,"comms"],["DlgLayout","i",0,0,2,"comms"],["DlgVisible","i",0,0,12,"comms"],
          ["DlgMoreHint","b",1,0,1,"comms"],["DlgTextSize","f",1,0.8,1.6,"comms"],["DlgFont","i",-1,-1,3,"comms"],["DlgBgOpacity","f",0.85,0,1,"comms"],
          ["DlgCard","b",1,0,1,"comms"],["DlgOffsetX","i",0,-600,600,"comms"],
@@ -24569,7 +24647,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          ["DlgPersuadeStyle","i",0,0,2,"comms"],["DlgPersuadeColor","i",2,0,12,"comms"],["DlgPersuasionMeter","b",1,0,1,"comms"],["DlgMarkers","b",0,0,1,"comms"],["DlgInputDelay","i",150,0,1000,"comms"],
          ["DlgRolloverSound","i",0,0,1,"comms"],["DlgAnim","i",1,0,2,"comms"],
          ["DlgButtonBar","i",0,0,2,"comms"],["DlgQuickPickHint","b",1,0,1,"comms"],["DlgSelectHint","b",1,0,1,"comms"]];
-      private static const HZ31_DEF:Object = {"Subtitles":1,"SubAutoPause":1,"SubSize":1,"SubWidth":50,"SubBgOpacity":0.7,"SubPosition":0,"SubOffsetY":0,"SubAlign":0,"TxtColIdx":0,"SubCard":1,"SubOffsetX":0,"MissionToast":1,"MissionToastTime":5,"MissionToastMax":3,"MissionToastSound":1,"MissionToastScale":-1,"ReactionCard":1,"GameCardTitle":0,"DlgButtonBar":0,"DlgQuickPickHint":1,"DlgSelectHint":1,"ShowSpeaker":1,"SpkColIdx":0,"SpeakerCard":1,"KeepInDialogue":1,"FixedInDialogue":1,"SubMaxLines":3,"SubFont":-1,"Dialogue":1,"DlgAutoPause":1,"DlgLayout":0,"DlgVisible":0,"DlgCard":1,"DlgOffsetX":0,"DlgOffsetY":0,"DlgScale":1,"DlgBgColor":0,"DlgTxtIdx":0,"DlgMoreHint":1,"DlgTextSize":1,"DlgFont":-1,"DlgBgOpacity":0.85,"DlgNumberKeys":1,"DlgWheel":1,"DlgHoverScroll":0,"DlgSaidStyle":2,"DlgPersuadeStyle":0,"DlgPersuadeColor":2,"DlgPersuasionMeter":1,"DlgMarkers":0,"DlgInputDelay":150,"DlgRolloverSound":0,"DlgAnim":1,"HideQuestPopupsWhileScanning":1,"DimTraitPopupDuringBioscan":0,"TraitPopupDim":0.4};
+      private static const HZ31_DEF:Object = {"Subtitles":1,"SubAutoPause":1,"SubSize":1,"SubWidth":50,"SubBgOpacity":0.7,"SubPosition":0,"SubOffsetY":0,"SubAlign":0,"TxtColIdx":0,"SubCard":1,"SubOffsetX":0,"MissionToast":1,"MissionToastTime":5,"MissionToastMax":3,"MissionToastSound":1,"MissionToastScale":-1,"ReactionCard":1,"GameCardTitle":0,"TutorialCard":1,"DlgButtonBar":0,"DlgQuickPickHint":1,"DlgSelectHint":1,"ShowSpeaker":1,"SpkColIdx":0,"SpeakerCard":1,"KeepInDialogue":1,"FixedInDialogue":1,"SubMaxLines":3,"SubFont":-1,"Dialogue":1,"DlgAutoPause":1,"DlgLayout":0,"DlgVisible":0,"DlgCard":1,"DlgOffsetX":0,"DlgOffsetY":0,"DlgScale":1,"DlgBgColor":0,"DlgTxtIdx":0,"DlgMoreHint":1,"DlgTextSize":1,"DlgFont":-1,"DlgBgOpacity":0.85,"DlgNumberKeys":1,"DlgWheel":1,"DlgHoverScroll":0,"DlgSaidStyle":2,"DlgPersuadeStyle":0,"DlgPersuadeColor":2,"DlgPersuasionMeter":1,"DlgMarkers":0,"DlgInputDelay":150,"DlgRolloverSound":0,"DlgAnim":1,"HideQuestPopupsWhileScanning":1,"DimTraitPopupDuringBioscan":0,"TraitPopupDim":0.4};
       // URLLoader probes, relative to Data/Interface (same base as HorizonUI/HorizonUI.ini). Foreign mods are only reported.
       private static const HZ31_PROBE:Object = {"es":"Enhanced Subtitles - My Edits.ini","edi":"Enhanced Dialogue Interface - My Edits.ini","edi2":"Enhanced Dialogue Interface.ini"};   // v0.38: no file probes for other HUD mods (an ini left behind is not an active HUD)
       private static const HZ31_FONT_OPTS:Array = ["GLOBAL","EXO 2","ROBOTO","GAME FONT","GAME FONT (SEMIBOLD)"];
@@ -24753,6 +24831,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             "MissionToastMax":"toasts stacked at once (1 - 5), newest on top",
             "MissionToastSound":"1 = the game's quest sound plays (it is played by the game's banner; 0 is not supported yet)",
             "ReactionCard":"Horizon card for the companion reaction line (Name liked that.): 0 = the game's line. English game text only; any other line stays the game's",
+            "TutorialCard":"Horizon message card for the game's tutorial and help tips (USE [W][A][S][D] TO MOVE.): 0 = the game's tip",
             "DlgVisible":"options shown before scrolling: 0 = all (the card fits them), 1 - 12",
             "DlgCard":"1 panel behind the dialogue list, 0 text only",
             "DlgOffsetX":"-600 - 600, 1080p units, + moves the panel right (added to the default spot or the ARRANGE position)",
@@ -24876,6 +24955,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                {"k":"MissionToastSound","l":"GAME QUEST SOUND","t":"b","dis":true,"dv":true,"note":"The sound comes from the game's banner and always plays for now"},
                {"k":"ReactionCard","l":"COMPANION REACTION CARD","t":"b","h":"COMPANION REACTIONS","note":"Restyles the 'liked that' line. English game text only for now; other lines stay the game's"},
                {"k":"GameCardTitle","l":"GENERIC NOTICE LABEL","t":"r","opts":["NONE","DATA","MISC"],"ids":[0,1,2],"note":"Small label above the game's other notices. NONE shows just the message. Applies from the next message"},
+               {"k":"TutorialCard","l":"TUTORIAL HINT CARD","t":"b","h":"TUTORIAL HINTS","note":"Horizon card for the game's tutorial and help tips"},
                {"k":"_hz40goscan","l":"SCANNER POPUPS: NOW IN THE SCANNER TAB","t":"x","btn":"OPEN","h":"SCANNER POPUPS"}];
          }
          else

@@ -5,7 +5,8 @@
       // color (teal / green / amber / red). The game's line (HUDMessageItem.Internal_mc) stays in the list. Its alpha
       // is set to 0 only after a Horizon card for that line has been drawn. It is never removed.
       // v0.42.0.9: the DLL classifies the line (kind, subtype, name, value, raw text). This movie does not parse it.
-      // Medical, crew, unavailable, and Kid Stuff use the same card slot. XP, skills, quests, and help tips are not touched.
+      // Medical, crew, unavailable, and Kid Stuff use the same card slot. XP, skills, and quests are not touched here.
+      // 0.44.1 round 4: the game's tutorial / help tip (TutorialTip, "TutorialTips" data) is a Horizon card ([Comms] TutorialCard).
       // v0.42.0.11: crime and generic credit cards use the same slot. Every Horizon card is a child of hzcRxLayer,
       // which F11 ARRANGE CARDS names HUD Messages. The vanilla fade is still it.alpha * Internal_mc.alpha * Messages_mc.alpha.
       // v0.42.0.7: HUDMessageData is the primary path. A value replayed during Subscribe is ignored, and the skip
@@ -60,7 +61,7 @@
       private static const HZC_RED:uint = 0xFF5B5B;
       private static const HZC_TST_HEAD:Array = ["MISSION UPDATED","NEW MISSION","OBJECTIVE COMPLETE","MISSION COMPLETE","MISSION FAILED"];
       private static const HZC_TST_PRIO:Array = [1,3,2,4,5];   // merging two updates of one quest keeps the stronger state
-      private var hzcCfg:Object = {"ReactionCard":1,"GameCardTitle":0,"Subtitles":1,"SubAutoPause":1,"SubSize":1,"SubWidth":50,"SubBgOpacity":0.7,"SubPosition":0,"SubOffsetY":0,"SubAlign":0,"ShowSpeaker":1,"SpeakerColor":-1,"SpeakerHex":"","SpeakerCard":1,"KeepInDialogue":1,"FixedInDialogue":1,"SubMaxLines":3,"SubFont":-1,"Dialogue":1,"DlgAutoPause":1,"HideQuestPopupsWhileScanning":1,"DimTraitPopupDuringBioscan":0,"TraitPopupDim":0.4,"XpToast":0,"FontFace":1,"Font":"Exo2","AccentColor":0,"AccentHex":"","TextScale":1,"ScreenHeight":0,"Margin":40,"SubtitleX":"-1","SubtitleY":"-1","SpeakerX":"-1","SpeakerY":"-1","SubTextColor":-1,"SubTextHex":"","SubCard":1,"SubOffsetX":0,"MissionToast":1,"MissionToastTime":5,"MissionToastMax":3,"MissionToastSound":1,"MissionToastScale":-1,"HudScale":1,"MissionToastX":"-1","MissionToastY":"-1","HudMessagesX":"-1","HudMessagesY":"-1","CardOpacity":1,"CardBgOpacity":92,"Compact":0,"HzRev":0};
+      private var hzcCfg:Object = {"ReactionCard":1,"GameCardTitle":0,"TutorialCard":1,"Subtitles":1,"SubAutoPause":1,"SubSize":1,"SubWidth":50,"SubBgOpacity":0.7,"SubPosition":0,"SubOffsetY":0,"SubAlign":0,"ShowSpeaker":1,"SpeakerColor":-1,"SpeakerHex":"","SpeakerCard":1,"KeepInDialogue":1,"FixedInDialogue":1,"SubMaxLines":3,"SubFont":-1,"Dialogue":1,"DlgAutoPause":1,"HideQuestPopupsWhileScanning":1,"DimTraitPopupDuringBioscan":0,"TraitPopupDim":0.4,"XpToast":0,"FontFace":1,"Font":"Exo2","AccentColor":0,"AccentHex":"","TextScale":1,"ScreenHeight":0,"Margin":40,"SubtitleX":"-1","SubtitleY":"-1","SpeakerX":"-1","SpeakerY":"-1","SubTextColor":-1,"SubTextHex":"","SubCard":1,"SubOffsetX":0,"MissionToast":1,"MissionToastTime":5,"MissionToastMax":3,"MissionToastSound":1,"MissionToastScale":-1,"HudScale":1,"MissionToastX":"-1","MissionToastY":"-1","HudMessagesX":"-1","HudMessagesY":"-1","CardOpacity":1,"CardBgOpacity":92,"Compact":0,"HzRev":0};
       private var hzcIniState:int = 0;       // 0 loading, 1 read, 2 missing / unreadable (defaults)
       private var hzcSubBg:Shape = null;     // card art: a fresh Shape per draw (no stale path can survive)
       private var hzcSpkBg:Shape = null;
@@ -283,6 +284,7 @@
          BSUIDataManager.Subscribe("QuestUpdateData",this.hzcOnQuest);
          try { BSUIDataManager.Subscribe("HUDLocationData",this.hzcOnLoc); } catch(eLoc:Error) { }
          try { BSUIDataManager.Subscribe("XPData",this.hzcOnXp); } catch(eXp:Error) { }
+         try { BSUIDataManager.Subscribe("TutorialTips",this.hzcOnTut); } catch(eTut:Error) { }   // 0.44.1 round 4: tutorial hint card
          addEventListener(Event.ADDED,this.hzcOnAdded);
          try { this.hzcRxInit(); } catch(eRx0:Error) { }   // v0.42.0 r2: companion reaction card
          this.hzcReload();
@@ -385,6 +387,7 @@
          try { this.hzcToastApply(); } catch(e2:Error) { }
          try { this.hzcRxApply(); } catch(eRx1:Error) { }   // v0.42.0 r2
          try { this.hzcMsgLayout(); } catch(eMsg:Error) { }
+         try { this.hzcTutApply(); } catch(eTutA:Error) { }   // 0.44.1 round 4 (hzcTutApply cleans up its own errors)
       }
       private function hzcOnPoll(e:TimerEvent) : void { this.hzcReload(); }
       // arch-fixes Fix 2: the DLL calls this from this movie's own AdvanceFrame (UI thread) once when it first sees this
@@ -1502,17 +1505,20 @@
       }
       // Purpose: width and height of the key cap from the field hzcSet just filled.
       // The face is whatever hzcSet chose (the player's Font, then the language fallback).
-      // Padding is added to the measured text so the glyph is not clipped.
+      // 0.44.1 round 4: the cap is the height of the text line (the measured line plus padY = 1 px on each
+      // side) with an even padX = 5 px on the left and right. It used to add 7 px above and below and 11 px at the
+      // sides at 13 px, so the cap was about twice the line. The cap is our own drawing on our own toast sprite:
+      // the game's HoldButton_mc art is muted and its scale never reaches it.
       // Inputs: the key field and the row's font size. Outputs: w, h, tw, th.
-      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-07.
       private function hzcKeyBox(t:TextField, hs:Number) : Object
       {
+         var padX:Number = 5;
+         var padY:Number = 1;
          var tw:Number = Math.ceil(t.textWidth);
          var th:Number = Math.ceil(t.textHeight);
          if(!(tw > 0)) { tw = hs; }
          if(th < hs) { th = hs; }
-         var padX:Number = Math.max(10,Math.round(hs * 0.85));
-         var padY:Number = Math.max(6,Math.round(hs * 0.5));
          var ph:Number = th + padY * 2;
          var pw:Number = Math.max(ph,tw + padX * 2);
          return {"w":pw,"h":ph,"tw":tw,"th":th};
@@ -1530,7 +1536,7 @@
       private function hzcHoldRow(s:Sprite, g:*, x:Number, y:Number, maxW:Number, z:Number, key:String, label:String) : void
       {
          var hs:Number = this.hzcHoldFs();
-         var pillH:Number = hs + Math.max(6,Math.round(hs * 0.5)) * 2;
+         var pillH:Number = Math.ceil(hs * 1.25) + 2;   // 0.44.1 round 4: no cap = one 13 px line plus the cap's 1 px padding
          var word:uint = 0xC9D7DE;
          var hold:TextField = this.hzcField(false);
          this.hzcSet(hold,this.hzcLt("HOLD"),"hrg",hs,word,0,"left");
@@ -1551,7 +1557,7 @@
          {
             var kw:Number = Number(box.w);
             var th:Number = Number(box.th);
-            var r:Number = Math.min(pillH,12) / 2;
+            var r:Number = Math.min(pillH,8) / 2;
             g.lineStyle(1,word,0.9,true);
             g.beginFill(word,0.12);
             g.drawRoundRect(hx,y,kw,pillH,r * 2,r * 2);
@@ -1578,6 +1584,265 @@
          lab.y = Math.round(y + (pillH - lab.textHeight) / 2 - 2);
          s.addChild(lab);
       }
+      // ---------- 0.44.1 round 4: tutorial hint card ([Comms] TutorialCard, default 1) ----------
+      // Purpose: the game's tutorial and help tips (USE [W][A][S][D] TO MOVE. and every other tip the game sends to
+      // its one TutorialTip clip through the "TutorialTips" data) drawn as a Horizon message card at the tip's own
+      // top-center spot. Keys written as [W] are key caps in the toast hold-row style (hzcKeyBox, 13 px HUD font).
+      // Change-driven: the card is built only when the tip text (or the settings) changes; an empty text removes it.
+      // The game's clip is hidden only by a mask (one off-screen Sprite of our own, set once while the card is on);
+      // its alpha, visibility and timeline are never written, so its open / dismiss animation keeps running.
+      // A tip that is a raw $ key or carries an <img> button glyph is left to the game (no card, no mask).
+      // Inputs: TutorialTips.sText, hzcCfg. Outputs: hzcTutCard. Dependencies: hzcCard, hzcV3Icon, hzcSet, hzcKeyBox.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private var hzcTutText:String = "";
+      private var hzcTutCard:Sprite = null;
+      private var hzcTutLayer:Sprite = null;
+      private var hzcTutClip:DisplayObject = null;
+      private var hzcTutMask:Sprite = null;
+      private var hzcTutPrev:DisplayObject = null;
+      private var hzcTutMasked:Boolean = false;
+      private var hzcTutOk:Boolean = false;
+      private function hzcOnTut(e:FromClientDataEvent) : void
+      {
+         var t:String = "";
+         try { if(e != null && e.data != null && e.data.sText != null) { t = String(e.data.sText); } else { return; } } catch(eT:Error) { return; }
+         if(t == this.hzcTutText) { return; }   // the same tip again: no work
+         this.hzcTutText = t;
+         this.hzcTutApply();
+      }
+      private function hzcTutOn() : Boolean
+      {
+         return this.hzcIniState != 0 && int(this.hzcCfg.TutorialCard) == 1;
+      }
+      // the one clip the game shows tips in (an unnamed TutorialTip child of this menu); found once, kept
+      private function hzcTutFind() : DisplayObject
+      {
+         if(this.hzcTutClip != null && this.hzcTutClip.parent == this) { return this.hzcTutClip; }
+         this.hzcTutClip = null;
+         var i:int = 0;
+         while(i < numChildren)
+         {
+            var c:DisplayObject = getChildAt(i);
+            i++;
+            try { if(c is MovieClip && Object(c).TipText_mc != undefined && Object(c).TipTextBox_mc != undefined) { this.hzcTutClip = c; break; } } catch(eF:Error) { }
+         }
+         return this.hzcTutClip;
+      }
+      // the tip text the card can show, or "" when the game's own clip must show it
+      private function hzcTutPlain(raw:String) : String
+      {
+         if(raw == null) { return ""; }
+         if(raw.indexOf("<img") >= 0 || raw.indexOf("<IMG") >= 0) { return ""; }
+         var t:String = raw.replace(/<br\s*\/?>/gi," ").replace(/<[^>]*>/g,"");
+         t = t.split("&amp;").join("&").split("&lt;").join("<").split("&gt;").join(">").split("&quot;").join("\"").split("&apos;").join("'").split("&nbsp;").join(" ");
+         t = t.split("\r").join(" ").split("\n").join(" ").replace(/\s+/g," ").replace(/^\s+|\s+$/g,"");
+         if(t.length > 0 && t.charAt(0) == "$") { return ""; }
+         return t;
+      }
+      // the text cut into words and [key] caps: {k: true for a cap, s, sp: a space before it}
+      private function hzcTutParts(t:String) : Array
+      {
+         var out:Array = [];
+         var re:RegExp = /\[([^\[\]]{1,14})\]/g;
+         var last:int = 0;
+         var sp:Boolean = false;
+         var m:Object = re.exec(t);
+         while(m != null)
+         {
+            sp = this.hzcTutWords(out,t.substring(last,int(m.index)),sp);
+            var key:String = String(m[1]).replace(/^\s+|\s+$/g,"");
+            if(key.length > 0) { out.push({"k":true,"s":key,"sp":sp}); sp = false; }
+            last = int(m.index) + String(m[0]).length;
+            m = re.exec(t);
+         }
+         this.hzcTutWords(out,t.substr(last),sp);
+         return out;
+      }
+      private function hzcTutWords(out:Array, seg:String, sp:Boolean) : Boolean
+      {
+         if(seg.length == 0) { return sp; }
+         var lead:Boolean = seg.charAt(0) == " ";
+         var words:Array = seg.split(" ");
+         var first:Boolean = true;
+         for each(var w:String in words)
+         {
+            if(w.length == 0) { continue; }
+            out.push({"k":false,"s":w,"sp":first ? (sp || lead) : true});
+            first = false;
+         }
+         return seg.charAt(seg.length - 1) == " ";
+      }
+      // Purpose: the settings or the tip text changed. Builds, moves, or removes the card and sets the mask.
+      // build the card for the current text, or fall back to the game's tip on any error
+      private function hzcTutApply() : void
+      {
+         try { this.hzcTutBuild(); } catch(eB:Error) { this.hzcTutFail(); }
+      }
+      private function hzcTutBuild() : void
+      {
+         if(this.hzcTutCard != null && this.hzcTutCard.parent != null) { this.hzcTutCard.parent.removeChild(this.hzcTutCard); }
+         this.hzcTutCard = null;
+         this.hzcTutOk = false;
+         var on:Boolean = this.hzcTutOn();
+         var plain:String = on ? this.hzcTutPlain(this.hzcTutText) : "";
+         // a tip the card cannot show (raw key, button glyph) or the card off: the game's clip shows
+         if(!on || (this.hzcTutText.length > 0 && plain.length == 0)) { this.hzcTutUnmask(); return; }
+         var tip:DisplayObject = this.hzcTutFind();
+         if(tip == null) { this.hzcTutUnmask(); return; }
+         if(plain.length == 0) { this.hzcTutOk = true; this.hzcTutMaskOn(tip); return; }   // dismissed: nothing to draw
+         var c:Sprite = this.hzcTutDraw(plain);
+         if(c == null) { this.hzcTutUnmask(); return; }
+         if(this.hzcTutLayer == null)
+         {
+            this.hzcTutLayer = new Sprite();
+            this.hzcTutLayer.mouseEnabled = false;
+            this.hzcTutLayer.mouseChildren = false;
+            addChild(this.hzcTutLayer);
+         }
+         var vr:Rectangle = this.hzcVis();
+         var top:Number = NaN;
+         try { var gp:Point = tip.localToGlobal(new Point(0,0)); top = this.globalToLocal(gp).y; } catch(eP:Error) { top = NaN; }
+         var m:Number = Number(this.hzcCfg.Margin);
+         if(isNaN(m)) { m = 40; }
+         if(isNaN(top)) { top = vr.y + Math.max(28,m - 12); }
+         c.x = this.hzcSnap(vr.x + (vr.width - Number(c.width)) / 2);
+         c.y = this.hzcSnap(Math.max(vr.y + 8,Math.min(vr.bottom - 60,top)));
+         this.hzcTutLayer.addChild(c);
+         this.hzcTutCard = c;
+         this.hzcTutOk = true;
+         this.hzcTutMaskOn(tip);
+      }
+      // Purpose: one card in the v3 message-card style: the card panel, the accent bar, the round tile with the info
+      // glyph, then the words and key caps laid out left to right, wrapped to the card width (up to 5 lines).
+      // Inputs: the plain tip text. Outputs: the card sprite (not yet placed), or null.
+      private function hzcTutDraw(t:String) : Sprite
+      {
+         var parts:Array = this.hzcTutParts(t);
+         if(parts.length == 0) { return null; }
+         var z:Number = this.hzcCardZ();
+         var acc:uint = this.hzcAccent();
+         var W:Number = Math.round(HZC_V3_W * z);
+         var tx:Number = Math.round(80 * z);
+         var maxW:Number = W - tx - Math.round(18 * z);
+         var fs:Number = this.hzcV3Fs(16,z);
+         var hs:Number = this.hzcHoldFs();
+         var lineH:Number = Math.round(22 * z);
+         var spW:Number = Math.round(5 * z);
+         var capGap:Number = Math.round(3 * z);
+         var c:Sprite = new Sprite();
+         c.mouseEnabled = false;
+         c.mouseChildren = false;
+         var bg:Shape = new Shape();
+         c.addChild(bg);
+         var items:Array = [];
+         var x:Number = 0;
+         var ln:int = 0;
+         var prevCap:Boolean = false;
+         for each(var p:Object in parts)
+         {
+            var tf:TextField = this.hzcField(false);
+            var w:Number = 0;
+            var h:Number = 0;
+            var th:Number = 0;
+            if(p.k)
+            {
+               this.hzcSet(tf,String(p.s),"hnm",hs,0xF4F8FA,0.4,"left");
+               var box:Object = this.hzcKeyBox(tf,hs);
+               w = Number(box.w); h = Number(box.h); th = Number(box.th);
+            }
+            else
+            {
+               this.hzcSet(tf,String(p.s),"rg",fs,HZC_TXT,0,"left");
+               w = Math.ceil(tf.textWidth); h = tf.height;
+            }
+            var gap:Number = x == 0 ? 0 : (p.sp ? spW : (p.k && prevCap ? capGap : Math.round(1 * z)));
+            if(x > 0 && x + gap + w > maxW) { ln++; x = 0; gap = 0; }
+            if(ln >= 5) { break; }
+            items.push({"tf":tf,"k":p.k,"x":x + gap,"ln":ln,"w":w,"h":h,"th":th,"s":String(p.s)});
+            x += gap + w;
+            prevCap = Boolean(p.k);
+         }
+         var lines:int = ln + 1;
+         if(lines > 5) { lines = 5; }
+         var H:Number = Math.max(Math.round(56 * z),Math.round(23 * z + lines * lineH));
+         var y0:Number = Math.round((H - (23 * z + lines * lineH)) / 2 + 10 * z);
+         var g:* = bg.graphics;
+         this.hzcCard(g,W,H,16 * z,this.hzcV3Fill(),acc,10 * z,3 * z);
+         var cx:Number = Math.round(44 * z);
+         var cy:Number = Math.round(Math.min(H / 2,44 * z));
+         g.beginFill(0x060A0E,0.92); g.drawCircle(cx,cy,24 * z); g.endFill();
+         g.lineStyle(1.4 * z,acc,0.45,true); g.drawCircle(cx,cy,19 * z); g.lineStyle();
+         this.hzcV3Icon(g,"info",0,cx,cy,z,acc);
+         var word:uint = 0xC9D7DE;
+         for each(var it:Object in items)
+         {
+            var t2:TextField = TextField(it.tf);
+            var ly:Number = y0 + int(it.ln) * lineH;
+            var ix:Number = tx + Number(it.x);
+            if(it.k)
+            {
+               var kw:Number = Number(it.w);
+               var kh:Number = Number(it.h);
+               var ky:Number = Math.round(ly + (lineH - kh) / 2);
+               var r:Number = Math.min(kh,8) / 2;
+               g.lineStyle(1,word,0.9,true);
+               g.beginFill(word,0.12);
+               g.drawRoundRect(ix,ky,kw,kh,r * 2,r * 2);
+               g.endFill();
+               g.lineStyle();
+               t2.autoSize = flash.text.TextFieldAutoSize.NONE;
+               t2.embedFonts = true;
+               t2.width = kw;
+               t2.height = Number(it.th) + 4;
+               this.hzcSet(t2,String(it.s),"hnm",hs,0xF4F8FA,0.4,"center");
+               t2.x = Math.round(ix);
+               t2.y = Math.round(ky + (kh - Number(it.th)) / 2 - 2);
+            }
+            else
+            {
+               t2.x = Math.round(ix);
+               t2.y = Math.round(ly + (lineH - Number(it.h)) / 2);
+            }
+            c.addChild(t2);
+         }
+         return c;
+      }
+      private function hzcTutMaskOn(tip:DisplayObject) : void
+      {
+         if(tip == null) { return; }
+         if(this.hzcTutMask == null)
+         {
+            var m:Sprite = new Sprite();
+            m.mouseEnabled = false;
+            m.graphics.beginFill(0,1);
+            m.graphics.drawRect(0,0,1,1);
+            m.graphics.endFill();
+            m.x = -20000;
+            m.y = -20000;
+            addChild(m);
+            this.hzcTutMask = m;
+         }
+         if(this.hzcTutMasked && tip.mask === this.hzcTutMask) { return; }
+         this.hzcTutPrev = tip.mask;
+         tip.mask = this.hzcTutMask;
+         this.hzcTutMasked = true;
+      }
+      private function hzcTutUnmask() : void
+      {
+         if(!this.hzcTutMasked) { return; }
+         this.hzcTutMasked = false;
+         var tip:DisplayObject = this.hzcTutClip;
+         try { if(tip != null && tip.mask === this.hzcTutMask) { tip.mask = this.hzcTutPrev; } } catch(eU:Error) { }
+         this.hzcTutPrev = null;
+      }
+      // any error: no card, the game's tip shows (never a hidden hint)
+      private function hzcTutFail() : void
+      {
+         try { if(this.hzcTutCard != null && this.hzcTutCard.parent != null) { this.hzcTutCard.parent.removeChild(this.hzcTutCard); } } catch(eR:Error) { }
+         this.hzcTutCard = null;
+         this.hzcTutOk = false;
+         this.hzcTutUnmask();
+      }
       private function hzcToastDraw(e:Object) : void
       {
          var s:Sprite = Sprite(e.s);
@@ -1592,10 +1857,11 @@
          // A toast with no hold line keeps the 66 / 88 height. The extra is the divider plus the hold row.
          // The row stays at least 13 px, so the added height follows that floor when the toast is scaled down.
          var H:Number = Math.round((hasLine ? 88 : 66) * z + (hasSub ? 22 * z : 0));
+         var holdGap:Number = 10;   // 0.44.1 round 4: the even space above and below the divider, toast units
          if(hasHint)
          {
             var hsH:Number = this.hzcHoldFs();
-            var hintH:Number = hsH + Math.max(6,Math.round(hsH * 0.5)) * 2;
+            var hintH:Number = Math.ceil(hsH * 1.25) + 2;   // the same no-cap row height as hzcHoldRow
             var hintKey:String = String(e.hintKey);
             if(hintKey.length > 0)
             {
@@ -1603,7 +1869,9 @@
                this.hzcSet(probe,hintKey,"hnm",hsH,0xF4F8FA,0.4,"left");
                hintH = Number(this.hzcKeyBox(probe,hsH).h);
             }
-            H += Math.round(hintH + 12 * z);
+            // 0.44.1 round 4: the divider has holdGap above and below it (it used to sit 2 px under the line above
+            // and 6 px over the row), and the card grows by the same amount. The bottom margin under the row is unchanged.
+            H += Math.round(hintH + 12 * z + (2 * holdGap - 8) * z);
          }
          var bg:Shape = new Shape();
          s.addChild(bg);
@@ -1649,8 +1917,8 @@
          if(hasHint)
          {
             var rowY:Number = hasSub ? Math.round(93 * z) : (hasLine ? Math.round(73 * z) : Math.round(48 * z));
-            rowY += Math.round(8 * z);
-            var divY:Number = rowY - Math.round(6 * z);
+            var divY:Number = rowY + Math.round(holdGap * z);   // the same gap above and below the divider
+            rowY = divY + Math.round(holdGap * z);
             g.lineStyle(1,0xFFFFFF,HZC_EDGE,true);
             g.moveTo(tx,divY);
             g.lineTo(tx + maxW,divY);

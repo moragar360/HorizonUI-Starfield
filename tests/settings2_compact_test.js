@@ -97,7 +97,14 @@ expect(place.x === ctrl.x, "15-item menu left edge matches the box (" + place.x 
 expect(place.w === ctrl.w, "15-item menu width matches the box (" + place.w + ")");
 expect(place.y + place.h <= 726 - 46, "15-item menu near the bottom stays above the footer: y=" + place.y + " h=" + place.h);
 expect(place.x >= 0 && place.x + place.w <= 1260, "15-item menu stays inside the window horizontally");
-expect(place.vis >= 1 && place.vis < 15, "15-item menu near the bottom scrolls (" + place.vis + " visible of 15)");
+// 0.44.1 round 4: a list that does not fit below opens above when it fits there whole (it used to squeeze into
+// the gap below and scroll a few rows at a time). A list that fits on neither side still scrolls.
+expect(place.vis === 15 && place.y + place.h <= ctrl.y - 4 && place.y >= 90, "15-item menu near the bottom opens above, whole and inside the window (" + place.vis + " visible of 15, y=" + place.y + ")");
+{
+	const need30 = 8 + 30 * 24;
+	const p30 = dropFn(ctrl.x, ctrl.y, ctrl.w, ctrl.h, 220, need30, 1260, 726, 46, 90);
+	expect(p30.vis >= 1 && p30.vis < 30 && p30.y >= 90 && p30.y + p30.h <= 726 - 46, "30-item menu fits neither side: it takes the bigger side and scrolls (" + p30.vis + " visible of 30)");
+}
 expect(/hzSetDropScroll/.test(fnText(as, "hz51DrawDrop").body) && /i < vis/.test(fnText(as, "hz51DrawDrop").body),
 	"draw path only paints visible options (GOLD..CUSTOM cannot hang below the panel)");
 expect(/hzSetOver/.test(fnText(as, "hz51Draw").body) && fnText(as, "hz51Draw").body.indexOf("hz51DrawDrop") > fnText(as, "hz51Draw").body.indexOf("addChild(this.hzSetOver)"),
