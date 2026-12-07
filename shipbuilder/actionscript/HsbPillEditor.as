@@ -90,7 +90,9 @@ package
          var segW:Number = this.kit.segmentsWidth(["MATCH ALL","MATCH ANY"]);
          k.segments(this,w - pad - segW,y - 6,["MATCH ALL","MATCH ANY"],String(this.draft.match) == "any" ? 1 : 0,"match",k.u(28));
          y += k.u(27);
-         k.label(this,pad,y,String(this.draft.match) == "any" ? "A part shows up if it passes any rule." : "A part shows up only if it passes every rule.",13,HsbKit.LABEL,false,0,w - pad * 2);
+         // With one rule the two modes keep the same parts, so the switch looked dead.
+         var oneRule:Boolean = this.rules().length < 2;
+         k.label(this,pad,y,oneRule ? "With one rule, both modes keep the same parts. Add a second rule." : (String(this.draft.match) == "any" ? "A part shows up if it passes any rule." : "A part shows up only if it passes every rule."),13,HsbKit.LABEL,false,0,w - pad * 2);
          y += k.u(28);
          var rowH:Number = k.u(44);
          var i:int = 0;
@@ -526,7 +528,7 @@ package
          var rule:Object = this.rules()[param1];
          if(rule == null) { return; }
          var field:String = String(rule.field);
-         var choices:Array = field == "maker" ? this.browser.makerNames() : (field == "category" ? this.browser.categoryChoices() : (field == "tag" ? this.browser.tagNames() : (field == "size" ? this.browser.sizeNames() : CLASSES.slice())));
+         var choices:Array = field == "maker" ? this.browser.pillMakerNames() : (field == "category" ? this.browser.categoryChoices() : (field == "tag" ? this.browser.tagNames() : (field == "size" ? this.browser.sizeNames() : CLASSES.slice())));
          var values:Array = rule.values as Array;
          if(values == null)
          {
@@ -541,7 +543,9 @@ package
          }
          var items:Array = [];
          i = 0;
-         while(i < choices.length && items.length < 24)
+         // The menu pages, so every maker fits; other fields keep their short lists.
+         var most:int = field == "maker" ? 200 : 24;
+         while(i < choices.length && items.length < most)
          {
             items.push({"label":String(choices[i]),"id":"val","data":String(choices[i]),"on":values.indexOf(String(choices[i])) >= 0});
             i++;

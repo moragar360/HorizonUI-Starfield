@@ -204,6 +204,15 @@ package
       private var partCacheN:int = 0;
       // Form ids already sent to the maker lookup for the saved lists, so each is asked once.
       private var poolAsked:Object = {};
+      private var poolAskedGen:Object = {};
+      // The part-list arrival that last asked a saved row's maker. A miss is asked again
+      // once on a later arrival, not on a paint, so a maker the plugin could not name at
+      // first does not leave the row Unsorted for the whole visit.
+      private var partsGen:int = 0;
+      // On the open game tab: rows the game shows dimmed (bDisabled), and saved parts of
+      // this tab that the game did not list this time. Counted once per part list.
+      private var lockedNow:int = 0;
+      private var notOffered:int = 0;
       // A game tab shown from the saved list. Empty while the game's own tab is shown.
       private var browseTab:String = "";
       // Why the saved view of browseTab is empty, when a jump to it could not be made.
@@ -503,10 +512,15 @@ package
             i++;
          }
          this.rows = built;
+         this.partsGen++;
          if(!this.upgrade)
          {
             // The saved lists are read once per visit; this landing is merged into them.
             this.askPartCache();
+            // What the game left out or dimmed, before this list is merged in: dimmed rows
+            // need a skill or credits, and a saved part of this tab that the game did not
+            // list is gated by level, the ship technician, or the selected module.
+            this.countGated(built);
             this.notePartCache(this.tabName,this.statName,built);
             // The game's own list for the saved tab arrived, or the game moved to another
             // tab (Q / T, the carousel), so the live list is shown.
@@ -694,6 +708,43 @@ package
          this.hsb.callDll("partsave",lines.join("\n"));
       }
 
+      // Purpose: count what the game gated on the open tab. Inputs: the rows it listed.
+      // Outputs: lockedNow (rows it dimmed) and notOffered (saved rows of this tab it did
+      //    not list). One pass over the tab's rows, once per part list. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function countGated(param1:Array):void
+      {
+         this.lockedNow = 0;
+         this.notOffered = 0;
+         var here:Object = {};
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            here[String(param1[i].id)] = true;
+            if(Boolean(param1[i].disabled)) { this.lockedNow++; }
+            i++;
+         }
+         var block:Object = this.partCache[this.tabName];
+         var rows:Array = block != null ? block.rows as Array : null;
+         i = 0;
+         while(rows != null && i < rows.length)
+         {
+            if(here[String(rows[i].id)] != true) { this.notOffered++; }
+            i++;
+         }
+      }
+
+      // Purpose: the status line's note on parts the game gated. Inputs: none.
+      // Outputs: "" or " - N locked - N not offered here" (middle dots). Dependencies: none.
+      private function gatedText():String
+      {
+         if(this.upgrade || this.browseTab.length > 0 || this.isCustom(this.horizonCat)) { return ""; }
+         var out:String = "";
+         if(this.lockedNow > 0) { out += " \u00B7 " + this.lockedNow + " locked"; }
+         if(this.notOffered > 0) { out += " \u00B7 " + this.notOffered + " not offered here"; }
+         return out;
+      }
+
       // Purpose: how many saved parts a category shows. Inputs: a tab or custom name.
       // Outputs: a count. Dependencies: poolSource. Not per frame.
       // Author: Moragar. Last modified: 2026-12-07.
@@ -724,7 +775,8 @@ package
       // Purpose: ask the maker lookup once for saved rows it has not named, so their
       //    maker, type, tag and category are known before they are shown or counted.
       // Inputs: none. Outputs: makerByForm, typeByForm, subByForm and catByForm entries.
-      //    At most 512 ids per call; each id is asked once per visit.
+      //    At most 512 ids per call; an id is asked when first seen and, if the plugin
+      //    had no maker for it, once more on a later part list (partsGen).
       // Dependencies: askMakers. Runs on a category click, a Find or a grid paint that
       //    needs the saved rows, not per frame.
       // Author: Moragar. Last modified: 2026-12-07.
@@ -739,10 +791,15 @@ package
             while(i < rows.length)
             {
                var id:String = String(rows[i].id);
-               if(this.poolAsked[id] != true)
+               // Asked at most twice: once when first seen, and once more on a later part
+               // list if the plugin had no maker then (the maker file or the keyword read
+               // was not ready). A row with an answer is never asked again.
+               var tries:int = this.poolAsked[id] != null ? int(this.poolAsked[id]) : 0;
+               if(tries < 2 && (this.makerByForm == null || this.makerByForm[id] == null) && (tries == 0 || this.partsGen > int(this.poolAskedGen[id])))
                {
-                  this.poolAsked[id] = true;
-                  if(this.catByForm == null || this.catByForm[id] == null) { ask.push(rows[i]); }
+                  this.poolAsked[id] = tries + 1;
+                  this.poolAskedGen[id] = this.partsGen;
+                  ask.push(rows[i]);
                   if(ask.length >= 512) { this.askMakers(ask); ask = []; }
                }
                i++;
@@ -1917,18 +1974,11 @@ package
       {
          var list:Object = this.nativeList();
          if(list == null || this.readOnly || this.browseTab.length > 0 || param1.indexOf("find:") == 0) { return; }
-         var j:int = -1;
-         var fed:int = 0;
-         var i:int = 0;
-         while(i < this.leaves.length)
-         {
-            if(!isSaved(this.leaves[i]))
-            {
-               if(String(this.leaves[i].id) == param1) { j = fed; break; }
-               fed++;
-            }
-            i++;
-         }
+         // The game list's own index for this form id. Counting Horizon's rows gave the
+         // wrong index when the list was rebuilt without a new feed (a part moved to
+         // another category leaves Horizon's list but stays in the game's until the
+         // next feed), so a click picked the part beside it, or nothing.
+         var j:int = this.listIndexOf(list,param1);
          if(j < 0) { return; }
          try
          {
@@ -1943,6 +1993,27 @@ package
             this.hsb.note("SELECT fault " + err.errorID);
          }
          this.invalidate();
+      }
+
+      // Purpose: where a form id sits in the game list. Inputs: the list and the id.
+      // Outputs: the entry index, or -1. One pass over the list's entries, on a click
+      //    or a landing only. Dependencies: entryCount, GetDataForEntry.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function listIndexOf(param1:Object, param2:String):int
+      {
+         try
+         {
+            var n:int = int(param1.entryCount);
+            var i:int = 0;
+            while(i < n)
+            {
+               var d:Object = param1.GetDataForEntry(i);
+               if(d != null && d.uFormID != null && String(d.uFormID) == param2) { return i; }
+               i++;
+            }
+         }
+         catch(err:Error) { }
+         return -1;
       }
 
       private function placePart(param1:String):void
@@ -3711,6 +3782,23 @@ package
                }
                this.changeCategory(int(param2));
                break;
+            case "vstep":
+               // A step from a custom category or a saved tab goes to the next category in
+               // Horizon's order: a custom one opens at once, a game tab as a tile pick does.
+               var stepTile:Object = this.viewStep(int(param2));
+               if(stepTile == null) { break; }
+               if(stepTile.custom == true)
+               {
+                  this.horizonCat = String(stepTile.name);
+                  this.browseTab = "";
+                  this.browseNote = "";
+                  this.grid = false;
+                  this.afterFilter();
+                  break;
+               }
+               this.horizonCat = "";
+               this.pickName(String(stepTile.id));
+               break;
             case "scope":
                // The category title switches Find between this tab and every category.
                this.findAll = !this.findAll;
@@ -4395,7 +4483,10 @@ package
          }
          this.assignMakers();
          this.tileGen++;
+         // The moved part leaves this list, so the game list is fed again in the same
+         // order; a later click or Assign then names the part it shows.
          this.rebuild();
+         this.refeed();
          this.invalidate();
          if(this.selId.length > 0) { this.ensureVisible(this.selId); }
          return true;
@@ -4643,6 +4734,57 @@ package
             i++;
          }
          out.sort();
+         return out;
+      }
+
+      // Purpose: every maker a pill rule can name. The open tab's rows alone gave two or
+      //    three makers; a pill is for every tab. Inputs: none. Outputs: sorted names:
+      //    the open rows, every saved row (as the saved views name it), the shipped list
+      //    and the player's own makers. Unsorted is not a maker and is left out.
+      // Dependencies: partCache, makerFromIndex, makerFromCategory, makerOf, HsbAssign.MAKERS,
+      //    customMakerNames. Runs when the value menu opens, not per frame.
+      // Author: Moragar. Last modified: 2026-12-07.
+      internal function pillMakerNames():Array
+      {
+         var seen:Object = {};
+         var out:Array = [];
+         var add:Function = function(param1:String):void
+         {
+            if(param1 == null || param1.length == 0 || param1 == "Unsorted" || seen[param1] == true) { return; }
+            seen[param1] = true;
+            out.push(param1);
+         };
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            add(String(this.rows[i].maker));
+            i++;
+         }
+         var t:int = 0;
+         while(t < this.partCacheTabs.length)
+         {
+            var tab:String = String(this.partCacheTabs[t]);
+            var rows:Array = this.partCache[tab].rows as Array;
+            var tabMaker:String = makerFromCategory(tab);
+            i = 0;
+            while(i < rows.length)
+            {
+               var m:String = this.makerFromIndex(String(rows[i].id));
+               if(m.length == 0) { m = tabMaker; }
+               if(m.length == 0) { m = makerOf(String(rows[i].name)); }
+               add(m);
+               i++;
+            }
+            t++;
+         }
+         var fixed:Array = HsbAssign.MAKERS.concat(this.customMakerNames());
+         i = 0;
+         while(i < fixed.length)
+         {
+            add(String(fixed[i]));
+            i++;
+         }
+         out.sort(Array.CASEINSENSITIVE);
          return out;
       }
 
@@ -4924,6 +5066,33 @@ package
       // Purpose: the name the list is showing: a custom category, a saved tab, or the
       //    game's open tab. Inputs: none. Outputs: the name. Dependencies: isCustom.
       // Author: Moragar. Last modified: 2026-12-07.
+      // Purpose: the category beside the shown one in Horizon's order (the All
+      //    categories grid: game tabs, then custom categories), wrapping at the ends.
+      // Inputs: -1 or 1. Outputs: the tile, or null with fewer than two tiles.
+      // Dependencies: gridTiles (cached), viewName. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-07.
+      private function viewStep(param1:int):Object
+      {
+         var tiles:Array = this.gridTiles();
+         if(tiles == null || tiles.length < 2) { return null; }
+         var cur:String = this.viewName();
+         var at:int = -1;
+         var i:int = 0;
+         while(i < tiles.length)
+         {
+            if(String(tiles[i].name) == cur) { at = i; break; }
+            i++;
+         }
+         if(at < 0) { return null; }
+         return tiles[(at + param1 + tiles.length) % tiles.length];
+      }
+
+      private function viewStepName(param1:int):String
+      {
+         var tile:Object = this.viewStep(param1);
+         return tile != null ? String(tile.name) : "";
+      }
+
       internal function viewName():String
       {
          if(this.isCustom(this.horizonCat)) { return this.horizonCat; }
@@ -5019,13 +5188,18 @@ package
             var lb:String = this.hsb.keyName("PrevCategory");
             var rb:String = this.hsb.keyName("NextCategory");
             // Carousel: previous, current and next category; a press on a side tile steps there.
-            var names:Array = [this.cleanText(d.sPrevCategoryName),this.tabName,this.cleanText(d.sNextCategoryName)];
+            // A custom category or a saved tab is what the list shows, so the carousel
+            // centers on it and steps through Horizon's category order instead of the
+            // game's ring.
+            var viewing:Boolean = this.viewName() != this.tabName;
+            var stepAct:String = viewing ? "vstep" : "tab";
+            var names:Array = viewing ? [this.viewStepName(-1),this.viewName(),this.viewStepName(1)] : [this.cleanText(d.sPrevCategoryName),this.tabName,this.cleanText(d.sNextCategoryName)];
             var tileH:Number = k.u(TILE_H);
             var tileW:Number = (param1 - param2 * 2 - TILE_GAP * 2) / 3;
             var t:int = 0;
             while(t < 3)
             {
-               this.catTile(param2 + t * (tileW + TILE_GAP),y,tileW,tileH,String(names[t]),t == 1,live && t != 1,"tab",t - 1);
+               this.catTile(param2 + t * (tileW + TILE_GAP),y,tileW,tileH,String(names[t]),t == 1,live && t != 1,stepAct,t - 1);
                t++;
             }
             y += tileH + CAROUSEL_GAP;
@@ -5035,7 +5209,7 @@ package
             k.fit(qT);
             k.icon(g,"chevL",param2,y + (navH - 12) / 2,12,capInk,1);
             this.add(qT,param2 + 14,y + (navH - qT.height) / 2);
-            if(live) { this.hit(param2 - 4,y - 2,14 + qT.width + 8,navH + 4,"tab",-1); }
+            if(live) { this.hit(param2 - 4,y - 2,14 + qT.width + 8,navH + 4,stepAct,-1); }
             var gx:Number = param1 - param2;
             var tT:TextField = k.text(13,capInk,true);
             k.put(tT,rb.length > 0 ? rb : "RB");
@@ -5043,7 +5217,7 @@ package
             var tx:Number = gx - 10 - 14 - tT.width;
             this.add(tT,tx,y + (navH - tT.height) / 2);
             k.icon(g,"chevR",tx + tT.width,y + (navH - 12) / 2,12,capInk,1);
-            if(live) { this.hit(tx - 4,y - 2,tT.width + 14 + 8,navH + 4,"tab",1); }
+            if(live) { this.hit(tx - 4,y - 2,tT.width + 14 + 8,navH + 4,stepAct,1); }
             var cl:TextField = k.text(13,HsbKit.MUTED);
             k.put(cl,this.catLabel());
             k.fit(cl);
@@ -5113,7 +5287,7 @@ package
          var g:Graphics = this.gfx;
          var y:Number = this.paintPills(param1,param2,param3);
          var showing:TextField = k.text(14,HsbKit.TEXT);
-         k.put(showing,"Showing " + this.shownCount() + " of " + this.rows.length);
+         k.put(showing,"Showing " + this.shownCount() + " of " + this.rows.length + this.gatedText());
          k.fit(showing);
          this.add(showing,param2,y + 2);
          var on:Array = this.hsb.pills.onFor(this.tabId);
@@ -5506,6 +5680,20 @@ package
             k.put(none,noneText);
             k.fit(none,param1 - param2 * 2);
             this.add(none,param2 + 14,y + 12);
+            // The game sent an empty tab: say why instead of looking broken. Its own
+            // recipe check leaves out parts above the player's level or not sold by this
+            // ship technician; parts that need a skill come through dimmed.
+            if(!searching && !saved && this.rows.length == 0 && !this.upgrade)
+            {
+               var gate:TextField = k.text(13,HsbKit.MUTED);
+               k.put(gate,"The game lists only the parts this ship technician sells at your level." + (this.notOffered > 0 ? " " + this.notOffered + " saved parts from this tab are not offered here." : ""));
+               gate.wordWrap = true;
+               gate.multiline = true;
+               gate.width = param1 - param2 * 2 - 14;
+               gate.height = gate.textHeight + 6;
+               this.add(gate,param2 + 14,y + 12 + none.height + 4);
+               return;
+            }
             if(saved && !findMiss)
             {
                var why:TextField = k.text(13,HsbKit.MUTED);

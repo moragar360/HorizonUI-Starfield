@@ -3190,9 +3190,9 @@ static void CheckV7Categories(const fs::path& root)
 				   "k.icon(g,this.catIcon(param5),gx,param2 + (param4 - iconS) / 2,iconS", "this.add(tab,gx + (empty ? 0 : iconS + 6),param2 + (param4 - tab.height) / 2);"}),
 		"a carousel tile puts the icon left of the label in one row; the current one is teal");
 	const std::string top = FunctionBody(browser, "paintStripTop");
-	Expect(InOrder(top, {"this.catTile(param2 + t * (tileW + TILE_GAP),y,tileW,tileH,String(names[t]),t == 1,live && t != 1,\"tab\",t - 1);",
-				   "this.hit(param2 - 4,y - 2,14 + qT.width + 8,navH + 4,\"tab\",-1);",
-				   "this.hit(tx - 4,y - 2,tT.width + 14 + 8,navH + 4,\"tab\",1);",
+	Expect(InOrder(top, {"this.catTile(param2 + t * (tileW + TILE_GAP),y,tileW,tileH,String(names[t]),t == 1,live && t != 1,stepAct,t - 1);",
+				   "this.hit(param2 - 4,y - 2,14 + qT.width + 8,navH + 4,stepAct,-1);",
+				   "this.hit(tx - 4,y - 2,tT.width + 14 + 8,navH + 4,stepAct,1);",
 				   "k.put(cl,this.catLabel());", "this.paintDots(",
 				   "k.button(this,param2,y + (k.u(32) - k.u(28)) / 2,\"All categories\",\"accentOutline\",\"grid\",null,k.u(28));",
 				   "k.hline(g,param2,lineY,param1 - param2 * 2,HsbKit.EDGE,1);"}) &&
@@ -4314,6 +4314,83 @@ static void CheckSettingsNav(const fs::path& root)
 // Round 5: the saved part lists, categories that open with no game call, moves that move
 // the part in Horizon's list and Find, the Assign text fields and tag, a free maker name,
 // the accent menu, and the hidden probe panel.
+static void CheckRound6(const fs::path& root)
+{
+	const fs::path as = root / "actionscript";
+	const std::string browser = ReadFile(as / "HsbBrowser.as");
+	const std::string pillEditor = ReadFile(as / "HsbPillEditor.as");
+
+	// 1. The carousel names the shown view (a custom category or a saved tab) and steps
+	//    through Horizon's order there, not the game's ring.
+	{
+		const std::string top = FunctionBody(browser, "paintStripTop");
+		Expect(Has(top, "var viewing:Boolean = this.viewName() != this.tabName;") &&
+				   Has(top, "[this.viewStepName(-1),this.viewName(),this.viewStepName(1)]") &&
+				   Has(top, "live && t != 1,stepAct,t - 1);") && !Has(top, "live && t != 1,\"tab\",t - 1);") &&
+				   Has(top, "navH + 4,stepAct,-1);") && Has(top, "navH + 4,stepAct,1);"),
+			"the category strip centers on the shown category and its side tiles and LB/RB step from it");
+		const std::string step = FunctionBody(browser, "viewStep");
+		Expect(InOrder(step, {"this.gridTiles()", "String(tiles[i].name) == cur", "(at + param1 + tiles.length) % tiles.length"}),
+			"a view step wraps through the All categories order");
+		const std::string act = FunctionBody(browser, "onAct", "override internal");
+		Expect(InOrder(act, {"case \"vstep\":", "this.viewStep(int(param2))", "stepTile.custom == true", "this.horizonCat = String(stepTile.name);",
+							   "this.afterFilter();", "this.horizonCat = \"\";", "this.pickName(String(stepTile.id));", "case \"scope\":"}),
+			"a step to a custom category opens it at once; a step to a game tab picks it as a tile does");
+	}
+
+	// 2 and 4. A click selects the game list entry by form id, and an assignment feeds
+	//    the list again so Horizon's rows and the game's entries stay in step.
+	{
+		const std::string sel = FunctionBody(browser, "selectPart");
+		Expect(Has(sel, "var j:int = this.listIndexOf(list,param1);") && !Has(sel, "fed++"),
+			"a part is selected at its own index in the game list, not by counting Horizon's rows");
+		const std::string idx = FunctionBody(browser, "listIndexOf");
+		Expect(InOrder(idx, {"int(param1.entryCount)", "param1.GetDataForEntry(i)", "String(d.uFormID) == param2", "return i;"}) && Has(idx, "return -1;"),
+			"the list index comes from the game list's own entries");
+		const std::string save = FunctionBody(browser, "saveAssign", "internal");
+		Expect(InOrder(save, {"this.assignMakers();", "this.rebuild();", "this.refeed();", "this.invalidate();"}),
+			"an assignment rebuilds and feeds the game list again");
+	}
+
+	// 3. A saved row with no maker is asked again once, on a later part list.
+	{
+		const std::string pool = FunctionBody(browser, "askPoolMakers");
+		Expect(Has(pool, "tries < 2") && Has(pool, "this.partsGen > int(this.poolAskedGen[id])") && Has(pool, "this.makerByForm[id] == null") &&
+				   !Has(pool, "this.poolAsked[id] = true;"),
+			"a maker miss on a saved row is retried once per later part list, at most twice in all");
+		Expect(InOrder(browser, {"this.rows = built;", "this.partsGen++;", "this.askPartCache();", "this.countGated(built);", "this.notePartCache(this.tabName"}),
+			"the part list arrival bumps the ask generation and counts gated parts before it is saved");
+	}
+
+	// 5. Pills: every maker, a paged menu, and the one-rule note.
+	{
+		const std::string makers = FunctionBody(browser, "pillMakerNames", "internal");
+		Expect(InOrder(makers, {"String(this.rows[i].maker)", "this.partCacheTabs", "makerFromCategory(tab)", "this.makerFromIndex(", "makerOf(", "HsbAssign.MAKERS.concat(this.customMakerNames())",
+								  "out.sort(Array.CASEINSENSITIVE);"}) && Has(makers, "param1 == \"Unsorted\""),
+			"a maker rule offers the open rows, every saved row, the shipped list and the player's own makers");
+		const std::string menu = FunctionBody(pillEditor, "openValueMenu");
+		Expect(Has(menu, "field == \"maker\" ? this.browser.pillMakerNames()") && Has(menu, "var most:int = field == \"maker\" ? 200 : 24;") &&
+				   Has(menu, "items.length < most"),
+			"the maker value menu lists every maker");
+		Expect(Has(pillEditor, "var oneRule:Boolean = this.rules().length < 2;") && Has(pillEditor, "With one rule, both modes keep the same parts."),
+			"the editor says why Match all and Match any keep the same parts with one rule");
+	}
+
+	// 6. Gated parts are named, not hidden.
+	{
+		const std::string gated = FunctionBody(browser, "countGated");
+		Expect(InOrder(gated, {"this.lockedNow = 0;", "this.notOffered = 0;", "Boolean(param1[i].disabled)", "this.partCache[this.tabName]",
+								 "here[String(rows[i].id)] != true", "this.notOffered++;"}),
+			"locked rows and saved parts the game left out are counted once per part list");
+		const std::string text = FunctionBody(browser, "gatedText");
+		Expect(Has(text, "\" locked\"") && Has(text, "\" not offered here\"") && Has(text, "this.browseTab.length > 0 || this.isCustom(this.horizonCat)"),
+			"the status line names locked and not-offered parts on a game tab");
+		Expect(Has(browser, "\"Showing \" + this.shownCount() + \" of \" + this.rows.length + this.gatedText()") &&
+				   Has(browser, "The game lists only the parts this ship technician sells at your level."),
+			"an empty game tab says why it is empty");
+	}
+}
+
 static void CheckRound5(const fs::path& root)
 {
 	const fs::path as = root / "actionscript";
@@ -4731,6 +4808,7 @@ int main()
 	CheckCategoryCache(root);
 	CheckRound4(root);
 	CheckRound5(root);
+	CheckRound6(root);
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";
