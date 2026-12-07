@@ -721,8 +721,9 @@ inline bool AcceptCategoryText(std::string_view text, std::string& out)
 // Inputs: the text already stored, and the text just walked. Both are
 //    canonical. Outputs: the stored tabs when every new tab is already in
 //    them and there are fewer new tabs; otherwise the new text. Custom lines
-//    stay as stored when the new text has none, and otherwise come from the
-//    new text, so a renamed category is kept.
+//    always come from the new text, even when it has none, because every save
+//    carries the whole custom list: a renamed category is kept and a deleted
+//    one stays deleted.
 // Dependencies: none. Does not open a file.
 // Author: Moragar. Last modified: 2026-12-06.
 inline std::string PreferCategoryCache(std::string_view current, std::string_view incoming)
@@ -762,18 +763,8 @@ inline std::string PreferCategoryCache(std::string_view current, std::string_vie
 	}
 	std::string out(current);
 	while (!out.empty() && out.back() == '\n') out.pop_back();
-	// A nested walk that only repeated tabs must not drop a custom category.
-	// A walk that names customs replaces the stored ones.
-	bool incomingCustom = false;
-	at = 0;
-	while (at < incoming.size()) {
-		const auto end = incoming.find('\n', at);
-		const auto row = incoming.substr(at, end == std::string_view::npos ? incoming.size() - at : end - at);
-		if (row.size() >= 2 && row[0] == 'C') incomingCustom = true;
-		if (end == std::string_view::npos) break;
-		at = end + 1;
-	}
-	if (!incomingCustom) return out;
+	// Every save carries the whole custom list, so the custom lines always come
+	// from the incoming text, even when it has none: a deleted category stays deleted.
 	std::string tabs;
 	at = 0;
 	while (at < out.size()) {
@@ -978,19 +969,43 @@ inline std::string CategoryRingNext(const std::vector<std::string>& ring, std::s
 	return {};
 }
 
+// Purpose: true when the open tab has the weapon group's neighbors.
+// Inputs: the group order, the open name, and the live next and previous
+//    names ("" when unknown). Outputs: true when the name is in the group and
+//    each known neighbor is the group's. Weapons, Equipment and Structural are
+//    on both arrays; in the group Structural follows Equipment, on the main
+//    list it follows another tab.
+// Dependencies: none.
+// Author: Moragar. Last modified: 2026-12-06.
+inline bool StillInWeaponGroup(const std::vector<std::string>& child, std::string_view name, std::string_view next, std::string_view prev)
+{
+	const int n = static_cast<int>(child.size());
+	for (int i = 0; i < n; ++i) {
+		if (child[static_cast<std::size_t>(i)] != name) continue;
+		const auto& groupNext = child[static_cast<std::size_t>((i + 1) % n)];
+		const auto& groupPrev = child[static_cast<std::size_t>((i - 1 + n) % n)];
+		return (next.empty() || next == groupNext) && (prev.empty() || prev == groupPrev);
+	}
+	return false;
+}
+
 // Purpose: which array the game is stepping through.
 // Inputs: the open name, the next name PartEntries reported, both levels,
 //    and the level already observed this open ("" when none). A Weapons
 //    next of Ballistic is the child array, because the parent list's next
 //    is a different name. When both lists agree on the next, the observed
 //    level wins. Otherwise a weapon class stays on the parent list, which
-//    is the array that also contains Habs.
+//    is the array that also contains Habs. Weapons, Equipment and Structural
+//    are on both arrays, so the previous name decides them first
+//    (StillInWeaponGroup).
 // Outputs: "child" or "parent".
 // Dependencies: CategoryRingNext, IsWeaponChildName.
 // Author: Moragar. Last modified: 2026-12-06.
 inline std::string ActiveCategoryLevel(std::string_view current, std::string_view next, const std::vector<std::string>& parent,
-	const std::vector<std::string>& child, std::string_view session)
+	const std::vector<std::string>& child, std::string_view session, std::string_view prev = {})
 {
+	if ((current == "Weapons" || current == "Equipment" || current == "Structural") && (!next.empty() || !prev.empty()))
+		return StillInWeaponGroup(child, current, next, prev) ? "child" : "parent";
 	const auto childNext = CategoryRingNext(child, current);
 	const auto parentNext = CategoryRingNext(parent, current);
 	if (!next.empty() && !childNext.empty() && next == childNext && next != parentNext) return "child";
@@ -1008,7 +1023,8 @@ struct CategoryJump {
 	int offset = 0;
 	std::string level;
 	std::string expect;
-	// "" for a plain offset. "toWeapons" or "exit" while leaving the weapon group.
+	// "" for a plain offset. "toWeapons" or "exit" while leaving the weapon group,
+	// "toGroup" for a first step to Weapons on the main list before a weapon class.
 	std::string stage;
 	bool send = false;
 };
@@ -1025,11 +1041,11 @@ struct CategoryJump {
 // Dependencies: ActiveCategoryLevel, ExactCategoryOffset.
 // Author: Moragar. Last modified: 2026-12-06.
 inline CategoryJump PlanCategoryJump(const CategoryLevels& levels, std::string_view current, std::string_view next,
-	std::string_view target, std::string_view session)
+	std::string_view target, std::string_view session, std::string_view prev = {})
 {
 	CategoryJump jump;
 	jump.expect = std::string(target);
-	const std::string active = ActiveCategoryLevel(current, next, levels.parent, levels.child, session);
+	const std::string active = ActiveCategoryLevel(current, next, levels.parent, levels.child, session, prev);
 	const bool onParent = OnCategoryRing(levels.parent, target);
 	const bool onChild = OnCategoryRing(levels.child, target);
 	std::string level = active;
@@ -1054,6 +1070,13 @@ inline CategoryJump PlanCategoryJump(const CategoryLevels& levels, std::string_v
 				jump.offset = ExactCategoryOffset(levels.child, current, "Weapons");
 				jump.stage = "toWeapons";
 			}
+			jump.send = jump.offset != 0;
+		} else if (active == "parent" && level == "child" && IsWeaponChildName(target) && current != "Weapons") {
+			// Weapons first. When its next is Ballistic the group is live on that
+			// landing and the in-group offset follows; otherwise the click stops there.
+			jump.level = "parent";
+			jump.offset = ExactCategoryOffset(levels.parent, current, "Weapons");
+			jump.stage = "toGroup";
 			jump.send = jump.offset != 0;
 		}
 		return jump;

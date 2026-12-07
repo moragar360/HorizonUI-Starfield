@@ -3204,7 +3204,10 @@ static void CheckV7Categories(const fs::path& root)
 			Has(FunctionBody(browser, "stepPending"), "this.tabName == this.jumpTab") &&
 			Has(FunctionBody(browser, "stepPending"), "return this.jumpStep();") &&
 			Has(FunctionBody(browser, "jumpStep"), "this.jumpTries >= 2") &&
-			Has(FunctionBody(browser, "jumpStep"), "if(this.jumpSends >= 3)") &&
+			Has(FunctionBody(browser, "jumpStep"), "if(this.jumpSends >= (this.jumpViaGroup ? 4 : 3))") &&
+			Has(FunctionBody(browser, "jumpStep"), "stage = \"toGroup\";") &&
+			Has(FunctionBody(browser, "jumpStep"), "this.activeLevel(this.tabName,liveNext,livePrev)") &&
+			Has(FunctionBody(browser, "activeLevel"), "this.stillInGroup(param1,param2,param3) ? \"child\" : \"parent\"") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "if(this.stepPending()) { this.inParts = false; this.invalidate(); return; }") &&
 			!Has(FunctionBody(browser, "stepPending"), "this.jumpTries > 64") &&
 			!Has(FunctionBody(browser, "stepPending"), "this.changeCategory(") &&
@@ -3547,6 +3550,9 @@ static void CheckCategoryCache(const fs::path& root)
 		"a longer walked ring replaces a shorter one");
 	Expect(hsb::PreferCategoryCache("", weaponGroup) == weaponGroup,
 		"an empty cache accepts the first walk");
+	Expect(hsb::PreferCategoryCache(parent, weaponGroup) ==
+		std::string(parent).substr(0, parent.rfind('\n')),
+		"a short walk with no custom lines drops the stored custom category");
 	Expect(hsb::PreferCategoryCache(parent, weaponGroup + "\nC\tYard") ==
 		std::string(parent).substr(0, parent.rfind('\n')) + "\nC\tYard",
 		"a short walk keeps the stored tabs and takes the new custom category");
@@ -3631,9 +3637,9 @@ static void CheckCategoryCache(const fs::path& root)
 		std::string session = "child";
 		bool inGroup = true;
 		int sends = 0;
-		while (sends < 3) {
+		while (sends < 4) {
 			const auto& ring = inGroup ? groupRing : parentRing;
-			const auto plan = hsb::PlanCategoryJump(menu, at, hsb::CategoryRingNext(ring, at), target, session);
+			const auto plan = hsb::PlanCategoryJump(menu, at, hsb::CategoryRingNext(ring, at), target, session, apply(ring, at, -1));
 			if (!plan.send) break;
 			++sends;
 			if (inGroup && plan.stage == "exit") {
@@ -3650,10 +3656,38 @@ static void CheckCategoryCache(const fs::path& root)
 	const auto fromBallistic = exitTo("Ballistic", "Habs");
 	const auto fromMissiles = exitTo("Missiles", "Engines");
 	const auto fromGroupWeapons = exitTo("Weapons", "Grav Drives");
-	Expect(fromBallistic.first == "Habs" && fromBallistic.second <= 3 &&
+	Expect(fromBallistic.first == "Habs" && fromBallistic.second == 3 &&
 			fromMissiles.first == "Engines" && fromMissiles.second <= 3 &&
 			fromGroupWeapons.first == "Grav Drives" && fromGroupWeapons.second <= 2,
-		"a parent tile clicked inside the weapon group exits the group and lands in at most 3 sends");
+		"a parent tile clicked inside the weapon group exits the group and lands in 3 sends, with the 4th kept for one correction");
+	// The group's -1 lands on the main list's Structural, whose next is Weapons.
+	// The previous name says it is not the group's Structural.
+	Expect(hsb::StillInWeaponGroup(groupRing, "Structural", "Weapons", "Equipment") &&
+			!hsb::StillInWeaponGroup(groupRing, "Structural", "Weapons", "Shields") &&
+			hsb::ActiveCategoryLevel("Structural", "Weapons", parentRing, groupRing, "child", "Shields") == "parent" &&
+			hsb::ActiveCategoryLevel("Structural", "Weapons", parentRing, groupRing, "child", "Equipment") == "child" &&
+			hsb::ActiveCategoryLevel("Weapons", "Ballistic", parentRing, groupRing, "parent", "Structural") == "child" &&
+			hsb::ActiveCategoryLevel("Weapons", "Antares Fulcrum Components", parentRing, groupRing, "child", "Structural") == "parent",
+		"Weapons, Equipment and Structural are told apart by their previous name, so Habs from Ballistic does not land on Weapons");
+	// A weapon class clicked from the main list goes to Weapons first.
+	// The movie's main list leaves the five weapon classes out; the game keeps them in the group.
+	const std::vector<std::string> mainRing = {
+		"Grav Drives", "Habs", "Reactors", "Shields", "Structural", "Weapons", "Antares Fulcrum Components",
+		"Bays", "CARGO", "Cockpits", "Dockers", "Engines", "Equipment", "Fuel Tanks", "Gear"};
+	hsb::CategoryLevels mainMenu;
+	mainMenu.parent = mainRing;
+	mainMenu.child = groupRing;
+	const auto toGroup = hsb::PlanCategoryJump(mainMenu, "Shields", "Structural", "Ballistic", "parent", "Reactors");
+	Expect(toGroup.send && toGroup.stage == "toGroup" && toGroup.level == "parent" &&
+			apply(mainRing, "Shields", toGroup.offset) == "Weapons",
+		"a weapon class tile clicked from the main list steps to Weapons first");
+	const auto inGroupStep = hsb::PlanCategoryJump(mainMenu, "Weapons", "Ballistic", "Missiles", "parent", "Structural");
+	Expect(inGroupStep.send && inGroupStep.level == "child" &&
+			apply(groupRing, "Weapons", inGroupStep.offset) == "Missiles",
+		"on Weapons with Ballistic next, the weapon class is one in-group offset");
+	const auto stopOnWeapons = hsb::PlanCategoryJump(mainMenu, "Weapons", "Antares Fulcrum Components", "Ballistic", "parent", "Structural");
+	Expect(!stopOnWeapons.send,
+		"when the group is not live, the click stops on Weapons and sends nothing more");
 	Expect(hsb::ExactCategoryOffset(groupRing, "Ballistic", "Missiles") == 4 &&
 			apply(groupRing, "Ballistic", hsb::ExactCategoryOffset(groupRing, "Ballistic", "Missiles")) == "Missiles" &&
 			apply(groupRing, "Missiles", hsb::ExactCategoryOffset(groupRing, "Missiles", "Weapons")) == "Weapons",
@@ -3739,7 +3773,9 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(browser, "beginJump"), "var tab:String = this.resolveTab(param1, param2);") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "if(param1 == \"F\")") &&
 			Has(FunctionBody(browser, "startFallback"), "this.startDiscovery();") &&
-			Has(FunctionBody(browser, "onParts", "internal"), "this.startFallback();"),
+			Has(FunctionBody(browser, "onParts", "internal"), "this.startFallback();") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "this.discover.armed = true;") &&
+			!Has(FunctionBody(browser, "applyIndex", "internal"), "this.startFallback();"),
 		"the recipe list is the category model, a weapon-group cache is not the menu, and a parent offset is not sent into that group");
 	Expect(!Has(FunctionBody(hub, "paintCard"), "scanLine()") &&
 			Has(hub, "this.browser.dismissScan();"),

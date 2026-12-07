@@ -129,6 +129,9 @@ package
       // Offsets sent for the current click. Leaving the weapon group takes at
       // most three: the step to Weapons, -1 out of the group, the parent offset.
       private var jumpSends:int = 0;
+      // True once the click is leaving the weapon group. That path has one more
+      // send than a plain jump, so its parent offset can still be corrected once.
+      private var jumpViaGroup:Boolean = false;
       // "" for a plain offset. "toWeapons" or "exit" while leaving the weapon group.
       private var jumpStage:String = "";
       // iCategoryIndex where the last offset was sent, so an echo of that tab is not
@@ -384,7 +387,7 @@ package
             this.learnMenu(this.tabName,list != null ? list.length : 0,this.menuTab(param1.sNextCategoryName),this.menuTab(param1.sPrevCategoryName),lockedHere);
             // The open tab's neighbor says which array is live. The recipe list
             // already named the tiles, so this open does not walk to learn them.
-            this.noteLevel(this.tabName,this.menuTab(param1.sNextCategoryName));
+            this.noteLevel(this.tabName,this.menuTab(param1.sNextCategoryName),this.menuTab(param1.sPrevCategoryName));
             // The game's own index for this name and its two neighbors. A later
             // offset to a name seen here is exact, whatever the recipe order says.
             this.noteIndex(this.tabName,this.menuTab(param1.sNextCategoryName),this.menuTab(param1.sPrevCategoryName),this.catIndex);
@@ -393,6 +396,18 @@ package
          // No recipe index this visit and no saved ring: walk once, with the Scanning card.
          this.startFallback();
          this.stepDiscovery();
+         // The fallback walk takes its first step here, on this part-list update, so
+         // it runs with the grid open or the panel collapsed. The paint path is only
+         // a second chance. The walk's own landings come back through onParts, and
+         // the last one builds the start tab, so this call builds nothing.
+         if(this.discover != null && this.discover.armed != true)
+         {
+            this.discover.armed = true;
+            this.changeCategory(1);
+            this.inParts = false;
+            this.invalidate();
+            return;
+         }
          // A step of a jump was just sent. The tab it lands on is built, not this one,
          // so a click builds once. The nested landing, when it came inside the call,
          // has already been built.
@@ -1601,6 +1616,7 @@ package
          this.jumpTries = 0;
          this.jumpId = "";
          this.jumpSends = 0;
+         this.jumpViaGroup = false;
          this.jumpStage = "";
          this.jumpSeenIdx = -1;
          this.jumpEchoes = 0;
@@ -1621,7 +1637,7 @@ package
       {
          var target:String = this.jumpTab;
          if(target.length == 0) { return false; }
-         if(this.jumpSends >= 3)
+         if(this.jumpSends >= (this.jumpViaGroup ? 4 : 3))
          {
             this.hsb.note("CATEGORIES jump stopped " + target + " at " + this.tabName);
             this.clearJump();
@@ -1645,11 +1661,20 @@ package
          this.jumpStage = "";
          var stage:String = "";
          var offset:int = this.categoryOffset(target);
-         var active:String = this.activeLevel(this.tabName,liveNext);
+         var active:String = this.activeLevel(this.tabName,liveNext,livePrev);
          if(offset == 0 && active == "child" && this.targetLevel(target,active) == "parent")
          {
             if(this.tabName == "Weapons") { offset = -1; stage = "exit"; }
             else { offset = this.categoryOffset("Weapons"); stage = "toWeapons"; }
+            if(offset != 0) { this.jumpViaGroup = true; }
+         }
+         else if(offset == 0 && active == "parent" && this.weaponChildName(target) && this.tabName != "Weapons")
+         {
+            // A weapon class lives in the group. Go to Weapons on the main list first.
+            // When Weapons' next is Ballistic the group is live on the next landing and
+            // the in-group offset follows. Otherwise the click stops on Weapons.
+            offset = this.categoryOffset("Weapons");
+            stage = "toGroup";
          }
          // One correction on the target's own array. The group exit has its own steps.
          if(offset != 0 && stage.length == 0 && this.jumpTries >= 2) { offset = 0; }
@@ -1844,12 +1869,12 @@ package
          if(param1 == null || param1.length == 0) { return; }
          // The plugin could not read the recipe list this visit. Without tiles
          // only the live neighbors are reachable, so walk once, unless a saved
-         // ring is already loaded.
+         // ring is already loaded. The walk starts on the next part-list update
+         // (onParts), not from here, so no category event is sent from this call.
          if(param1 == "F")
          {
             this.indexFailed = true;
             this.hsb.note("CATEGORIES index failed");
-            this.startFallback();
             return;
          }
          var makers:Object = {};
@@ -1936,11 +1961,12 @@ package
       //    when a walked ring was read from that file, before the file reply
       //    is in, or in upgrade mode. Creating a category or assigning a part
       //    never calls this.
-      // Dependencies: startDiscovery. Called from onParts and applyIndex only.
+      // Dependencies: startDiscovery. Called from onParts only.
       // Author: Moragar. Last modified: 2026-12-06.
       private function startFallback():void
       {
          if(!this.indexFailed || this.fallbackTried || this.modelReady || this.upgrade || this.discover != null) { return; }
+         if(this.jumpTab.length > 0) { return; }
          if(!this.catsAsked) { return; }
          if(this.liveRing != null && this.liveRing.walked == true) { this.fallbackTried = true; return; }
          if(this.tabName.length == 0 || this.catIndex < 0) { return; }
@@ -3044,7 +3070,7 @@ package
          var target:String = this.tileName(param1);
          var liveNext:String = this.data != null ? this.menuTab(this.data.sNextCategoryName) : "";
          var livePrev:String = this.data != null ? this.menuTab(this.data.sPrevCategoryName) : "";
-         var active:String = this.activeLevel(this.tabName, liveNext);
+         var active:String = this.activeLevel(this.tabName, liveNext, livePrev);
          var level:String = this.targetLevel(target, active);
          if(liveNext.length > 0 && liveNext == target) { return 1; }
          if(livePrev.length > 0 && livePrev == target) { return -1; }
@@ -3096,9 +3122,7 @@ package
       private function noteIndex(param1:String, param2:String, param3:String, param4:int):void
       {
          if(param1.length == 0 || param4 < 0) { return; }
-         var level:String = this.activeLevel(param1, param2);
-         // Structural is on both arrays with the same next. Its neighbors say which.
-         if(level == "child" && this.onRing(this.parentNames(), param1) && !this.stillInGroup(param1, param2, param3)) { level = "parent"; }
+         var level:String = this.activeLevel(param1, param2, param3);
          var map:Object = level == "child" ? this.idxChild : this.idxParent;
          var landed:String = level + "\t" + param1;
          map[param1] = param4;
@@ -3265,11 +3289,19 @@ package
       //    array. When both arrays share the next name, the level already
       //    observed this open wins, so a weapon class does not pick up a
       //    parent offset inside the group.
-      // Inputs: the open name and the live next name. Outputs: "child" or "parent".
-      // Dependencies: childNames, parentNames, levelNow.
+      //    Weapons, Equipment and Structural are on both arrays, so the next name
+      //    alone cannot say which one is open. The previous name too: the group's
+      //    Structural follows Equipment, the main list's follows another tab.
+      // Inputs: the open name and the live next and previous names. Outputs:
+      //    "child" or "parent". Dependencies: childNames, parentNames, levelNow,
+      //    stillInGroup.
       // Author: Moragar. Last modified: 2026-12-06.
-      private function activeLevel(param1:String, param2:String):String
+      private function activeLevel(param1:String, param2:String, param3:String = ""):String
       {
+         if((param1 == "Weapons" || param1 == "Equipment" || param1 == "Structural") && (param2.length > 0 || param3.length > 0))
+         {
+            return this.stillInGroup(param1,param2,param3) ? "child" : "parent";
+         }
          var childNext:String = this.ringNext(this.childNames(), param1);
          var parentNext:String = this.ringNext(this.parentNames(), param1);
          if(param2.length > 0 && childNext.length > 0 && param2 == childNext && param2 != parentNext) { return "child"; }
@@ -3285,15 +3317,20 @@ package
       }
 
       // Purpose: remember a clear signal of which array this open is using.
-      // Inputs: the open name and the live next. A parent tab other than
+      // Inputs: the open name and the live next and previous. A parent tab other than
       //    Weapons, Equipment, or Structural means the parent array. Weapons
       //    whose next is Ballistic means the weapon group. A weapon class
       //    does not overwrite that.
       // Dependencies: activeLevel's neighbor test, duplicated here so a
       //    parent-only name is recorded even when the next names agree.
       // Author: Moragar. Last modified: 2026-12-06.
-      private function noteLevel(param1:String, param2:String):void
+      private function noteLevel(param1:String, param2:String, param3:String = ""):void
       {
+         if((param1 == "Weapons" || param1 == "Equipment" || param1 == "Structural") && (param2.length > 0 || param3.length > 0))
+         {
+            this.levelNow = this.stillInGroup(param1,param2,param3) ? "child" : "parent";
+            return;
+         }
          var childNext:String = this.ringNext(this.childNames(), param1);
          var parentNext:String = this.ringNext(this.parentNames(), param1);
          if(param2.length > 0 && childNext.length > 0 && param2 == childNext && param2 != parentNext) { this.levelNow = "child"; return; }
