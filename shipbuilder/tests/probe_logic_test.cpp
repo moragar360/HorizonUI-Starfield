@@ -4417,12 +4417,17 @@ static void CheckRound6Follow(const fs::path& root)
 							  "var addName:Function", "this.pillMakers = out;", "this.pillMakersKey = key;", "return out.concat();"}) && !Has(makers, "var add:Function"),
 		"the pill maker list is cached by the saved parts, the open list and the player's makers");
 
-	// Doors: Unsorted first and open; Find opens the groups that hold matches.
+	// Doors: Unsorted keeps its place after the maker groups and is open until closed;
+	// Find opens the groups that hold matches.
 	const std::string rebuild = FunctionBody(browser, "rebuild");
-	Expect(InOrder(rebuild, {"this.appendBucket(out,order,loose,\"u:\");", "var finding:Boolean = this.findText.length > 0;", "var mode:String = this.hsb.groupMode;",
-							   "var openG:Boolean = finding || this.open[\"m:\" + maker] == true;", "this.appendBucket(out,order,moved,\"c:\");", "this.closedRows = order.length - leafN;"}) &&
+	Expect(InOrder(rebuild, {"var finding:Boolean = this.findText.length > 0;", "var mode:String = this.hsb.groupMode;",
+							   "var openG:Boolean = finding || this.open[\"m:\" + maker] == true;", "this.appendBucket(out,order,loose,\"u:\");",
+							   "this.unsortedShown = loose.length;", "this.movedAway = shown.length - rest.length - loose.length;",
+							   "this.appendBucket(out,order,moved,\"c:\");", "this.closedRows = order.length - leafN;"}) &&
 			   Has(rebuild, "var openS:Boolean = finding || this.open[key] == true;"),
-		"parts with no maker come first, in the game's order, and Find opens the groups it matches in");
+		"parts with no maker stay after the maker groups, and Find opens the groups it matches in");
+	Expect(InOrder(rebuild, {"this.closedRows = 0;", "this.unsortedShown = 0;", "this.movedAway = 0;", "this.movedAwayAll = 0;", "this.shownRows = shown;"}),
+		"the status counts start over on every rebuild, including the saved and Find views");
 	const std::string bucket = FunctionBody(browser, "appendBucket");
 	Expect(Has(bucket, "var openG:Boolean = this.findText.length > 0 || (param4 == \"u:\" ? this.open[key] != true : this.open[key] == true);"),
 		"Unsorted is open until the player closes it; moved-here groups stay closed until opened");
@@ -4431,14 +4436,16 @@ static void CheckRound6Follow(const fs::path& root)
 
 	// The status line says where listed parts are out of sight.
 	const std::string hidden = FunctionBody(browser, "hiddenText");
-	Expect(Has(hidden, "\" hidden by pills or Find\"") && Has(hidden, "\" in closed groups\"") && Has(hidden, "this.rows.length - this.shownCount()"),
-		"the status line counts parts hidden by pills or Find and matches inside closed groups");
+	Expect(InOrder(hidden, {"var hidden:int = this.rows.length - this.shownCount() - (this.movedAwayAll - this.movedAway);", "if(hidden > 0 && filtering)", "\" hidden by pills or Find\"",
+							   "if(this.movedAway > 0 && this.findShown.length == 0)", "\" moved to another category\"",
+							   "if(this.unsortedShown > 0)", "\" unsorted\"", "if(this.closedRows > 0)", "\" in closed groups\""}),
+		"the status line names hidden, moved-away, unsorted and closed-group parts; closed-group and unsorted counts show with no filter on");
 	Expect(Has(browser, "\"Showing \" + this.shownCount() + \" of \" + this.rows.length + this.hiddenText() + this.gatedText()"),
 		"the status line carries the hidden counts");
 
 	// Change-only debug lines.
 	const std::string view = FunctionBody(browser, "noteView");
-	Expect(InOrder(view, {"if(!this.hsb.debugging || this.upgrade) { return; }", "\"PARTS view tab=\"", "\" game=\"", "\" shown=\"", "\" unsorted=\"", "\" group=top,\"",
+	Expect(InOrder(view, {"if(!this.hsb.debugging || this.upgrade) { return; }", "\"PARTS view tab=\"", "\" game=\"", "\" shown=\"", "\" unsorted=\"", "\" group=after,\"",
 							"\" closed=\"", "\" pills=\"", "if(line == this.viewNoted) { return; }", "this.hsb.note(line);"}),
 		"a part list logs its counts and where Unsorted parts landed, only with debugging on and only on a change");
 	Expect(InOrder(FunctionBody(browser, "onParts", "internal"), {"this.rebuild();", "this.noteView();", "this.refeed();"}),
@@ -4446,6 +4453,18 @@ static void CheckRound6Follow(const fs::path& root)
 	Expect(InOrder(FunctionBody(browser, "rebuildFind"), {"if(hits.length >= 48 && this.hsb.debugging && this.findCapNoted != this.findShown)", "this.findCapNoted = this.findShown;",
 														   "\"FIND cap 48 reached", "for(var seenKey:String in this.seenParts)"}),
 		"Find across categories logs once per search when the hit cap cut it short");
+}
+
+// S-A: the pill maker list is built again when a maker name can change.
+static void CheckRound6Makers(const fs::path& root)
+{
+	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
+	Expect(Has(FunctionBody(browser, "pillMakerNames", "internal"), "+ \"|\" + this.makerGen;") && Has(browser, "private var makerGen:int = 0;"),
+		"the pill maker list key holds the maker generation");
+	Expect(Has(FunctionBody(browser, "askMakers"), "this.makerGen++;"), "a stored maker answer bumps the maker generation");
+	Expect(Has(FunctionBody(browser, "renameMaker", "internal"), "this.makerGen++;") && Has(FunctionBody(browser, "addMaker", "internal"), "this.makerGen++;") &&
+			   Has(FunctionBody(browser, "deleteMaker", "internal"), "this.makerGen++;"),
+		"a rename, a maker added and a maker removed bump the maker generation");
 }
 
 static void CheckRound5(const fs::path& root)
@@ -4867,6 +4886,7 @@ int main()
 	CheckRound5(root);
 	CheckRound6(root);
 	CheckRound6Follow(root);
+	CheckRound6Makers(root);
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";

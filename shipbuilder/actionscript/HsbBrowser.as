@@ -213,12 +213,20 @@ package
       private var missId:String = "";
       // Shown rows that sit inside a closed group, from the last rebuild.
       private var closedRows:int = 0;
+      // Shown rows in the Unsorted group, and rows the player moved to another category
+      // (listed there, not hidden), from the last rebuild of the game tab.
+      private var unsortedShown:int = 0;
+      private var movedAway:int = 0;
+      private var movedAwayAll:int = 0;
       // The last part-list summary logged (debugging only), so only a change is logged.
       private var viewNoted:String = "";
       private var findCapNoted:String = "";
       // The pill maker list and the state it was built from (S-4).
       private var pillMakers:Array = null;
       private var pillMakersKey:String = "";
+      // Bumped when a maker name can change: a stored maker answer, a rename, a maker added
+      // or removed. Part of the pill maker list key.
+      private var makerGen:int = 0;
       // A game tab shown from the saved list. Empty while the game's own tab is shown.
       private var browseTab:String = "";
       // Why the saved view of browseTab is empty, when a jump to it could not be made.
@@ -410,6 +418,7 @@ package
                this.typeByForm[String(bits[0])] = bits.length >= 3 ? String(bits[2]) : "";
                this.subByForm[String(bits[0])] = bits.length >= 4 ? String(bits[3]) : "";
                this.catByForm[String(bits[0])] = bits.length >= 5 ? String(bits[4]) : "";
+               this.makerGen++;
             }
             n++;
          }
@@ -741,18 +750,23 @@ package
          }
       }
 
-      // Purpose: say where listed parts are out of sight. Inputs: none. Outputs: "" or
-      //    " - N hidden by pills or Find" and " - N in closed groups" (middle dots), the
-      //    latter only while pills or Find are on, when a closed group can hide a match.
-      // Dependencies: shownCount, closedRows. Author: Moragar. Last modified: 2026-12-07.
+      // Purpose: say where listed parts are out of sight, whenever there are some.
+      // Inputs: none. Outputs: "" or any of " - N hidden by pills or Find", " - N moved
+      //    to another category" (listed there, not hidden), " - N unsorted", " - N in
+      //    closed groups" (middle dots). Dependencies: shownCount, movedAway,
+      //    unsortedShown, closedRows. Author: Moragar. Last modified: 2026-12-07.
       private function hiddenText():String
       {
          if(this.browseTab.length > 0 || this.isCustom(this.horizonCat)) { return ""; }
          var out:String = "";
-         var hidden:int = this.rows.length - this.shownCount();
+         // Parts moved to another category are listed there; they are not hidden.
+         var hidden:int = this.rows.length - this.shownCount() - (this.movedAwayAll - this.movedAway);
+         if(hidden < 0) { hidden = 0; }
          var filtering:Boolean = this.hsb.pills.onFor(this.tabId).length > 0 || this.findText.length > 0;
          if(hidden > 0 && filtering) { out += " \u00B7 " + hidden + " hidden by pills or Find"; }
-         if(this.closedRows > 0 && filtering) { out += " \u00B7 " + this.closedRows + " in closed groups"; }
+         if(this.movedAway > 0 && this.findShown.length == 0) { out += " \u00B7 " + this.movedAway + " moved to another category"; }
+         if(this.unsortedShown > 0) { out += " \u00B7 " + this.unsortedShown + " unsorted"; }
+         if(this.closedRows > 0) { out += " \u00B7 " + this.closedRows + " in closed groups"; }
          return out;
       }
 
@@ -777,7 +791,7 @@ package
             i++;
          }
          var line:String = "PARTS view tab=" + this.tabName + " game=" + this.rows.length + " shown=" + this.shownCount() + " unsorted=" + loose +
-            (loose > 0 ? " group=top," + (this.open["u:Unsorted"] == true ? "closed" : "open") + " names=" + names.join("|") : "") +
+            (loose > 0 ? " group=after," + (this.open["u:Unsorted"] == true ? "closed" : "open") + " names=" + names.join("|") : "") +
             " closed=" + this.closedRows + " pills=" + this.hsb.pills.onFor(this.tabId).length + (this.findText.length > 0 ? " find=on" : "");
          if(line == this.viewNoted) { return; }
          this.viewNoted = line;
@@ -1641,6 +1655,10 @@ package
       private function rebuild():void
       {
          this.unchecked = 0;
+         this.closedRows = 0;
+         this.unsortedShown = 0;
+         this.movedAway = 0;
+         this.movedAwayAll = 0;
          if(this.findShown.length > 0 && this.findAll && this.findPool() > 0)
          {
             this.rebuildFind();
@@ -1655,11 +1673,17 @@ package
          var c:Object = this.ctx();
          var shown:Array = [];
          var i:int = 0;
+         // Rows of this tab listed under another category, counted whether or not a filter
+         // keeps them, so the hidden count does not call them hidden.
+         var awayAll:int = 0;
          while(i < this.rows.length)
          {
+            var rowCat:String = this.rows[i].category != null ? String(this.rows[i].category) : "";
+            if(rowCat.length > 0 && rowCat != this.tabName) { awayAll++; }
             if(this.passes(this.rows[i],c)) { shown.push(this.rows[i]); }
             i++;
          }
+         this.movedAwayAll = awayAll;
          if(shown.length == 0 && this.rows.length > 0 && this.hsb.debugging) { this.notePillsEmpty(c); }
          var self:HsbBrowser = this;
          shown.sort(function(a:Object, b:Object):int { return self.compare(a,b); });
@@ -1683,10 +1707,6 @@ package
             else { rest.push(movedRow); }
             i++;
          }
-         // Parts no maker list, keyword, tab or brand names (often a plugin's own parts)
-         // come first and open, in the game's order, as the game lists a plugin's parts at
-         // the top of a tab. At the bottom and closed, they looked missing.
-         this.appendBucket(out,order,loose,"u:");
          // Find in this tab opens every group that holds a match, so a match is never
          // only a closed header.
          var finding:Boolean = this.findText.length > 0;
@@ -1763,6 +1783,11 @@ package
                i++;
             }
          }
+         // Parts no maker list, keyword, tab or brand names keep their place after the
+         // maker groups and before the saved rows; the group is open until closed.
+         this.appendBucket(out,order,loose,"u:");
+         this.unsortedShown = loose.length;
+         this.movedAway = shown.length - rest.length - loose.length;
          // Saved rows go last, so the game rows keep their positions in the fed list.
          this.appendBucket(out,order,moved,"c:");
          this.flat = out;
@@ -4836,7 +4861,7 @@ package
       {
          // Built again only when the saved parts, the open list or the player's makers
          // changed; opening the menu again reuses it.
-         var key:String = this.tileGen + "|" + this.partCacheN + "|" + this.rows.length + "|" + (this.userMakers != null ? this.userMakers.length : -1) + "|" + this.tabName;
+         var key:String = this.tileGen + "|" + this.partCacheN + "|" + this.rows.length + "|" + (this.userMakers != null ? this.userMakers.length : -1) + "|" + this.tabName + "|" + this.makerGen;
          if(this.pillMakers != null && this.pillMakersKey == key) { return this.pillMakers.concat(); }
          var seen:Object = {};
          var out:Array = [];
@@ -6215,6 +6240,7 @@ package
          if(name.length == 0 || this.makerTaken(name,"")) { return ""; }
          this.userMakers.push(name);
          if(!this.saveMakers("","")) { this.userMakers.pop(); return ""; }
+         this.makerGen++;
          return name;
       }
 
@@ -6242,6 +6268,7 @@ package
          }
          this.assignMakers();
          this.rebuild();
+         this.makerGen++;
          this.invalidate();
          return name;
       }
@@ -6262,6 +6289,7 @@ package
          var was:Array = this.userMakers;
          this.userMakers = kept;
          if(!this.saveMakers("","")) { this.userMakers = was; return false; }
+         this.makerGen++;
          this.invalidate();
          return true;
       }
