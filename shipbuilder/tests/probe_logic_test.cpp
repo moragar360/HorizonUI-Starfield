@@ -4391,6 +4391,28 @@ static void CheckRound6(const fs::path& root)
 	}
 }
 
+// Round 6 add-on: parts the saved list never saw (a plugin installed after the tab was
+// saved) were missing from the tab and from Find, because a tile pick opened the saved
+// list with no game call and only a game list teaches the saved list a part.
+static void CheckRound6Live(const fs::path& root)
+{
+	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
+	const std::string pick = FunctionBody(browser, "pickName");
+	Expect(InOrder(pick, {"this.askPartCache();", "if(this.savedCount(target) > 0 && this.liveSeen[target] == true)", "this.browseTo(target,\"\");", "return;",
+							"this.jumpTab = target;", "this.jumpBrowse = true;", "if(!this.jumpStep())"}),
+		"the first pick of a tab in a visit asks the game for its list; later picks open the saved list");
+	Expect(InOrder(FunctionBody(browser, "onParts", "internal"), {"this.rows = built;", "if(!this.upgrade)", "this.liveSeen[this.tabName] = true;", "this.countGated(built);",
+																  "this.notePartCache(this.tabName,this.statName,built);"}),
+		"a tab counts as seen once the game's own list for it arrives");
+	Expect(Has(FunctionBody(browser, "holdJump"), "this.browseTo(param1,this.savedCount(param1) > 0 ? \"\" :"),
+		"a tab the game will not open here still shows its saved list, with no empty-tab note");
+	const std::string gated = FunctionBody(browser, "countGated");
+	Expect(InOrder(gated, {"saved[String(rows[i].id)] = true;", "if(saved[String(param1[i].id)] != true) { fresh++; }", "if(fresh > 0) { this.hsb.note(\"PARTS new tab=\""}),
+		"parts the saved list did not have yet are logged once per part list, only when there are some");
+	Expect(Has(browser, "private var liveSeen:Object = {};") && !Has(browser, "liveSeen = {}"),
+		"the seen tabs last one visit (a new browser per open) and are never cleared mid-visit");
+}
+
 static void CheckRound5(const fs::path& root)
 {
 	const fs::path as = root / "actionscript";
@@ -4528,14 +4550,14 @@ static void CheckRound5(const fs::path& root)
 
 	// Categories open from the saved list with no game call; a jump only to place a part.
 	const std::string pick = FunctionBody(browser, "pickName");
-	Expect(InOrder(pick, {"if(this.tabName == target)", "this.askPartCache();", "if(this.savedCount(target) > 0)", "this.browseTo(target,\"\");", "return;", "this.jumpBrowse = true;", "if(!this.jumpStep())"}) &&
+	Expect(InOrder(pick, {"if(this.tabName == target)", "this.askPartCache();", "if(this.savedCount(target) > 0 && this.liveSeen[target] == true)", "this.browseTo(target,\"\");", "return;", "this.jumpBrowse = true;", "if(!this.jumpStep())"}) &&
 			!Has(FunctionBody(browser, "browseTo"), "sendCategory") && !Has(FunctionBody(browser, "browseTo"), "changeCategory") &&
 			!Has(FunctionBody(browser, "rebuildPool"), "sendCategory") && !Has(FunctionBody(browser, "rebuildPool"), "callDll") &&
 			Has(FunctionBody(browser, "rebuild"), "if(this.browseTab.length > 0 || this.isCustom(this.horizonCat))") &&
 			Has(FunctionBody(browser, "selectPart"), "this.browseTab.length > 0 || param1.indexOf(\"find:\") == 0") &&
 			Has(FunctionBody(browser, "placePart"), "this.browseTab.length > 0 || param1.indexOf(\"find:\") == 0") &&
 			Has(FunctionBody(browser, "refeed"), "if(!isSaved(this.leaves[i]))"),
-		"a category the game showed before opens from the saved list, and saved rows are never fed to the game list");
+		"a category the game showed this visit opens from the saved list, and saved rows are never fed to the game list");
 	Expect(InOrder(FunctionBody(browser, "onParts", "internal"), {"this.rows = built;", "this.askPartCache();", "this.notePartCache(this.tabName,this.statName,built);"}) &&
 			Has(FunctionBody(browser, "notePartCache"), "if(!this.mergeCacheTab(param1,param2,plain,true)) { return; }") &&
 			Has(FunctionBody(browser, "notePartCache"), "this.hsb.callDll(\"partsave\",lines.join(\"\\n\"));") &&
@@ -4809,6 +4831,7 @@ int main()
 	CheckRound4(root);
 	CheckRound5(root);
 	CheckRound6(root);
+	CheckRound6Live(root);
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";

@@ -213,6 +213,10 @@ package
       // this tab that the game did not list this time. Counted once per part list.
       private var lockedNow:int = 0;
       private var notOffered:int = 0;
+      // Game tabs whose own list arrived this visit. Only those open from the saved list;
+      // the first pick of any other tab asks the game, so parts added since the list
+      // was saved (a new plugin, a level, this ship technician) are shown and saved.
+      private var liveSeen:Object = {};
       // A game tab shown from the saved list. Empty while the game's own tab is shown.
       private var browseTab:String = "";
       // Why the saved view of browseTab is empty, when a jump to it could not be made.
@@ -515,6 +519,7 @@ package
          this.partsGen++;
          if(!this.upgrade)
          {
+            this.liveSeen[this.tabName] = true;
             // The saved lists are read once per visit; this landing is merged into them.
             this.askPartCache();
             // What the game left out or dimmed, before this list is merged in: dimmed rows
@@ -726,12 +731,24 @@ package
          }
          var block:Object = this.partCache[this.tabName];
          var rows:Array = block != null ? block.rows as Array : null;
+         var saved:Object = {};
          i = 0;
          while(rows != null && i < rows.length)
          {
+            saved[String(rows[i].id)] = true;
             if(here[String(rows[i].id)] != true) { this.notOffered++; }
             i++;
          }
+         // Parts the game lists that the saved list did not have yet. Logged only when
+         // there are some, once per part list.
+         var fresh:int = 0;
+         i = 0;
+         while(rows != null && i < param1.length)
+         {
+            if(saved[String(param1[i].id)] != true) { fresh++; }
+            i++;
+         }
+         if(fresh > 0) { this.hsb.note("PARTS new tab=" + this.tabName + " n=" + fresh + " saved=" + rows.length); }
       }
 
       // Purpose: the status line's note on parts the game gated. Inputs: none.
@@ -2420,7 +2437,9 @@ package
          {
             // Nothing saved for this tab yet and the game would not open it here: show
             // it empty with what to do, not a fault.
-            this.browseTo(param1,param1 + " has no saved parts yet. Deselect the module and open " + param1 + " once; after that it opens from the saved list.");
+            // With saved parts, the saved list is shown as it is; the game's list for the
+            // tab replaces it on a later visit.
+            this.browseTo(param1,this.savedCount(param1) > 0 ? "" : param1 + " has no saved parts yet. Deselect the module and open " + param1 + " once; after that it opens from the saved list.");
             return;
          }
          this.jumpHint = param2 == "ring" ? param1 + " is not offered for the selected part. Deselect it to see every category." : "Couldn't open " + param1 + " from this tab.";
@@ -3932,10 +3951,13 @@ package
             this.afterFilter();
             return;
          }
-         // A tab the game has shown before opens from the saved list at once, with no
-         // category change. Picking one of its parts makes the one change it needs.
+         // A tab the game has already shown this visit opens from the saved list at once,
+         // with no category change. Picking one of its parts makes the one change it needs.
+         // The first pick of a tab in a visit asks the game: the saved list only learns a
+         // part when the game's own list for that tab arrives, so a part added since then
+         // was missing from the list and from Find until the game showed the tab again.
          this.askPartCache();
-         if(this.savedCount(target) > 0)
+         if(this.savedCount(target) > 0 && this.liveSeen[target] == true)
          {
             this.browseTo(target,"");
             return;
