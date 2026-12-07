@@ -41,7 +41,7 @@ function mkHost(tab) {
 		hzTgVSh: constOf("HZ_TG_CTX_SHIP"), hzTgVVe: constOf("HZ_TG_CTX_VEHICLE"), hzTgVPe: constOf("HZ_TG_CTX_PERSON"), hzTgVBx: constOf("HZ_TG_CTX_BOX"), hzTgVTk: constOf("HZ_TG_CTX_TAKE"), hzTgVTe: constOf("HZ_TG_CTX_TERMINAL"),
 		hzTgCtxScanR: null, hzTgCtxPay: "stamp", hzL10n: tab || null, builds: 0,
 	});
-	for (const n of ["hzL", "hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgCtxScan", "hzTgCtxPick"]) R.bind(h, AS, n);
+	for (const n of ["hzL", "hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgCtxVerbHit", "hzTgCtxScan", "hzTgCtxPick"]) R.bind(h, AS, n);
 	if (R.fnText(AS, "hzTgApos")) R.bind(h, AS, "hzTgApos");
 	else h.hzTgApos = function (x) { return x; };
 	if (R.fnText(AS, "hzTgVerbMerge")) { R.bind(h, AS, "hzTgVerbMerge"); R.bind(h, AS, "hzTgVerbBuild"); }
@@ -116,7 +116,7 @@ block("M-1 lists built once", () => {
 	const verbs = ["Reden", "Einsteigen", "Fliegen", "Nehmen", "Öffnen", "Benutzen", "Foo", "Talk", "Drive"];
 	for (let i = 0; i < 5000; i++) h.hzTgCtxPick(act([btn(verbs[i % verbs.length])]), i % 7 === 0);
 	expect(calls === 1 && merges === m0, "M-1: 5000 hover picks build nothing (the lists are cached; " + merges + " merges, all at the language change)");
-	const flag = body("hzTgCtxVerbFlag") + body("hzTgCtxScan") + body("hzTgCtxPick");
+	const flag = body("hzTgCtxVerbFlag") + body("hzTgCtxVerbHit") + body("hzTgCtxScan") + body("hzTgCtxPick");
 	expect(!/hzTgVerbMerge|hzTgVerbBuild|hzL\(|split\(|toUpperCase\(\)\s*\+|\.concat\(/.test(flag.replace(/this\.hzTgCtxVerb\(/g, "")), "M-1: the hover path calls no list building, no table lookup, no split");
 	const set = body("hzSetL10n");
 	expect(set.indexOf("hzTgVerbBuild()") > set.indexOf("this.hzL10n = tab") && set.indexOf("hzTgVerbBuild()") < set.indexOf("hzL10nDropCjk()"), "M-1: hzSetL10n rebuilds the lists once, after the table is stored and before the CJK drop");

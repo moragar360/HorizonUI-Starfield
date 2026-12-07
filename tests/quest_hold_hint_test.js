@@ -39,7 +39,7 @@ expect(frame.indexOf("drawRoundRect") < 0 && frame.indexOf("hzcHoldRow") < 0, "t
 expect(alpha.indexOf("hzcToastOn") < 0 && alpha.indexOf("HideQuestPopupsWhileScanning) == 1) { return 0; }") >= 0, "a mission toast does not zero the banner; scanning can still hide it");
 expect(body("hzcMuteBanner").indexOf("SetMissionActiveButton_mc") >= 0 && body("hzcMuteBanner").indexOf("ch.alpha = 1") >= 0, "the set-active button stays at alpha 1 so the game's hold still arrives");
 
-const row = body("hzcHoldRow");
+const row = body("hzcHoldRow") + (src.indexOf("private function hzcCapDraw(") >= 0 ? body("hzcCapDraw") : "");   // 0.44.1 round 5: the cap drawing is shared
 expect(row.indexOf("hzcKeyBox") >= 0 && row.indexOf('this.hzcSet(kt,key,"hnm"') >= 0 && row.indexOf("textWidth") >= 0 && row.indexOf("textHeight") >= 0 && row.indexOf('font = "Exo') < 0 && row.indexOf('"$Horizon') < 0, "the key cap uses hzcSet and the measured text, not a hardcoded face");
 expect(draw.indexOf("if(hasHint)") >= 0 && draw.indexOf("HZC_EDGE") >= 0 && draw.indexOf("g.moveTo(tx,divY)") >= 0, "the divider is the edge color and only the hold branch draws it");
 expect(draw.indexOf("Math.round((hasLine ? 88 : 66) * z + (hasSub ? 22 * z : 0))") >= 0, "a toast with no hold line keeps its height");
@@ -277,6 +277,7 @@ function drawHold(advance, lineH, key, zz) {
 	bind(h, src, "hzcKeyBox");
 	bind(h, src, "hzcHoldFs");
 	bind(h, src, "hzcHoldRow");
+	if (src.indexOf("private function hzcCapDraw(") >= 0) bind(h, src, "hzcCapDraw");
 	h.hzcHoldRow(s, g, 0, 0, 400, zz === undefined ? 1 : zz, key, "SET MISSION ACTIVE");
 	return { gops, kids };
 }
@@ -294,15 +295,20 @@ for (const face of faces) {
 	const drawn = drawHold(face[1], face[2], face[0] === "CJK" ? "\u6C7A\u5B9A" : "MENU", zz);
 	const keyField = drawn.kids.filter((k) => k.role === "hnm")[0];
 	const holdField = drawn.kids.filter((k) => k.text === "HOLD")[0];
-	const pill = drawn.gops[0];
+	// 0.44.1 round 5: the ring is drawn 0.5 px inside the cap box (hzcCapDraw); the box is the ring plus that inset
+	const ring = drawn.gops[0];
+	const ins = src.indexOf("private function hzcCapDraw(") >= 0 ? 0.5 : 0;
+	const pill = ring ? [ring[0] - ins, ring[1] - ins, ring[2] + 2 * ins, ring[3] + 2 * ins] : null;
 	expect(!!keyField && keyField.role === "hnm" && holdField && holdField.role === "hrg", face[0] + ": the key and HOLD go through hzcSet in the HUD font roles");
 	expect(keyField.sets >= 2 && keyField.align === "center" && keyField.embedFonts === true, face[0] + ": after the field is sized, hzcSet is applied again, centered, with embedFonts");
 	expect(keyField.size === 13 && holdField.size === 13, face[0] + " x" + zz + ": the hold row is 13 px at every toast scale");
 	// 0.44.1 round 4: the cap is the text line's height (1 px above and below) with an even 5 px at the sides.
 	// The old rule (11 px sides, 7 px top and bottom at 13 px) made the cap about twice the line.
-	const padX = 5;
-	const padY = 1;
-	expect(pill && pill[2] >= keyField.textWidth + padX * 2 && pill[3] === Math.max(Math.ceil(keyField.textHeight), 13) + padY * 2, face[0] + ": the pill is the measured text plus horizontal and vertical padding (box height = the line height + 2)");
+	// 0.44.1 round 5: 2 px above and below, 6 px at the sides, so the key's field (line + 4) fits inside the ring.
+	const padX = 6;
+	const padY = 2;
+	expect(pill && pill[2] >= keyField.textWidth + padX * 2 && pill[3] === Math.max(Math.ceil(keyField.textHeight), 13) + padY * 2, face[0] + ": the pill is the measured text plus horizontal and vertical padding (box height = the line height + 4)");
+	expect(keyField.y >= pill[1] && keyField.y + keyField.height <= pill[1] + pill[3] && ring[1] > pill[1] && ring[1] + ring[3] < pill[1] + pill[3], face[0] + ": the key's whole field and the ring sit inside the cap box (round 5: nothing hangs over the border)");
 	// 0.44.1: the centered field spans the pill, so the glyph center is the pill center (the old code shifted it right by half the slack)
 	const textL = keyField.x + 2 + (keyField.width - 4 - keyField.textWidth) / 2;
 	expect(keyField.x === Math.round(pill[0]) && keyField.width === pill[2] && Math.abs(textL + keyField.textWidth / 2 - (pill[0] + pill[2] / 2)) <= 1, face[0] + ": the key text is centered in its pill, not pushed into the right edge");

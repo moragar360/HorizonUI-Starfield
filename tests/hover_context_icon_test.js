@@ -82,7 +82,7 @@ function bind(name) {
 	const f = fnText(as, name);
 	H[name] = Function.apply(null, argNames(f.sig).concat(["with(this){\n" + toJs(f.body) + "\n}"])).bind(H);
 }
-["hzTgCtxFoeNow", "hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgApos", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgVerbMerge", "hzTgVerbBuild", "hzTgCtxScan", "hzTgCtxPick", "hzTgCtxOnAct"].forEach(bind);
+["hzTgCtxFoeNow", "hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgApos", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgCtxVerbHit", "hzTgVerbMerge", "hzTgVerbBuild", "hzTgCtxScan", "hzTgCtxPick", "hzTgCtxOnAct"].forEach(bind);
 H.hzTgCtxSet = function (kind, live) { this.setN++; this.hzTgCtxKind = kind; this.hzTgCtxLive = live; };
 
 function btn(text, extra) {
@@ -154,6 +154,12 @@ expect(H.setN === 2 && H.hzTgCtxKind === "door", "a door-icon change on the same
 
 const tick = fnText(as, "hzT19Tick").body;
 expect(tick.indexOf("hzTgCtx") < 0, "the frame tick does not read or draw the context icon");
+// 0.44.1 round 5: the label re-pick runs only where the labels are read on an edge (hzT19LblKeep, inside the LblDue branch)
+{
+	const keep = fnText(as, "hzT19LblKeep");
+	const calls = (as.match(/this\.hzTgCtxLblPick\(/g) || []).length;
+	expect(!keep || (calls === 1 && keep.body.indexOf("this.hzTgCtxLblPick(rw0)") >= 0 && (tick.match(/this\.hzT19LblKeep\(/g) || []).length === 1 && /if\(this\.hzT19LblDue \|\| this\.hzT19LblC == null\) \{[^\n]*this\.hzT19LblKeep\(rw0\);/.test(tick)), "the icon re-pick from labels runs only on the label read edge");
+}
 const onAct = fnText(as, "hzTgCtxOnAct").body;
 expect(onAct.indexOf("hzTgCtxPay") < onAct.indexOf("hzTgCtxPick"), "the stamp compare returns before the button walk");
 const enemy = fnText(as, "hzOnTgEnemy").body;

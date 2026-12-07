@@ -3332,7 +3332,7 @@ package
       {
          return this.bDoingSocialScan || this.CurrentPickRefType == this.PICK_TYPE_NPC;
       }
-      private var hzsSocNm:String = "";   // the scanned person's name (the card draws it only when no world tag does, hzsSocName)
+      private var hzsSocNm:String = "";   // the scanned person's name (the card draws it only when no visible world tag does, hzsSocName)
       private var hzsSocId:uint = 0;       // uFormID of that person
       // Purpose: remember which person's name is on the social card.
       // The world tag reads this on its existing redraw and skips that name. No spell walk.
@@ -3384,12 +3384,52 @@ package
       // person (same gates as hzsMTag for a person: tags on, pick settled and live), the tag next to the reticle carries
       // the name and the card starts at its PERSON / SOCIAL SKILLS row. Otherwise the card names the person.
       // Inputs: the person's display name. Outputs: that name, or "". Author: Moragar.
+      // 0.44.1 round 5: the name went missing. 95752f3 dropped it from the card whenever the tag gates held, but
+      // (a) the tag also needs the applied pick's own sName (hzsMTag returns null without it), and (b) the person card
+      // is drawn above the tag (hzsP order), so wherever the card sits on the tag (a custom ScanSocialX / Y, or a tall
+      // card with skills or a bounty) the tag's name was hidden under a card that no longer had it. Now the card
+      // leaves the name out only when hzsMTag itself would draw this person's tag, and not after hzsSocCovCheck saw
+      // the card cover the tag for this person (hzsSocCovKey, latched per person, so a card that grows with the name
+      // cannot flip back). A covered tag is hidden (hzsDrawRet), so the name is drawn exactly once.
       private function hzsSocName(who:String) : String
       {
          if(who == null || who.length == 0) { return ""; }
          var tagged:Boolean = false;
-         try { tagged = this.hzsAim !== false && this.hzsOn("ScanShowWorldTags") && uint(this.CurrentPickRefType) == this.PICK_TYPE_NPC && this.hzsPickSettled() && this.hzs51PickLive(); } catch(eSn:Error) { tagged = false; }
+         try { tagged = uint(this.CurrentPickRefType) == this.PICK_TYPE_NPC && this.hzsMTag() != null; } catch(eSn:Error) { tagged = false; }
+         var cov:String = this.hzsSocCovKey;
+         if(tagged && cov != null && cov.length > 0 && cov == this.hzsSocKey(who)) { tagged = false; }
          return tagged ? "" : who;
+      }
+      private var hzsSocCovKey:String = "";   // the person whose card covered their world tag (name + form id), "" none
+      private var hzsTagR:Rectangle = null;   // the world tag's last drawn rectangle (stage units), null when hidden
+      private function hzsSocKey(who:String) : String
+      {
+         var id:uint = 0;
+         try { if(this.hzsPA != null) { id = uint(this.hzsPA.uFormID); } } catch(eK:Error) { id = 0; }
+         return who + "|" + id;
+      }
+      // Purpose: after a placement (hzsPlace) or a tag draw (hzsDrawRet), latch the person whose card covers their tag.
+      // Arithmetic on the stored rectangles only (no getBounds); runs on those edges, never per frame.
+      // Inputs: hzsSocNm, hzsTagR, the Social panel's place and size. Outputs: hzsSocCovKey, hzsDirty.
+      // Dependencies: hzsSocKey. Author: Moragar. Last modified: 2026-12-07.
+      private function hzsSocCovCheck() : void
+      {
+         var who:String = this.hzsSocNm;
+         if(who == null || who.length == 0) { return; }
+         var key:String = this.hzsSocKey(who);
+         if(key == this.hzsSocCovKey) { return; }
+         var tr:Rectangle = this.hzsTagR;
+         var sp:Sprite = this.hzsP.Social as Sprite;
+         var sz:Array = this.hzsSz.Social as Array;
+         if(tr == null || sp == null || sz == null || !sp.visible) { return; }
+         var w:Number = Number(sz[0]) * sp.scaleX;
+         var h:Number = Number(sz[1]) * sp.scaleY;
+         if(sp.x < tr.right && sp.x + w > tr.x && sp.y < tr.bottom && sp.y + h > tr.y)
+         {
+            this.hzsSocCovKey = key;
+            this.hzsDirty = true;   // the card redraws with the name (its model's "n" changed) on the next draw pass
+            this.hzsRetSig = "";    // and the covered tag is hidden
+         }
       }
       // r5: the provider's current pick (MonoclePickRefData, the object the game updates in place) is still the pick the game
       // applied (same type, form and handle). When the crosshair leaves a target the provider changes at once, but the game
@@ -4346,6 +4386,9 @@ package
          catch(e0:Error) { rng = ""; }
          var tag:Object = null;
          try { tag = this.hzsMTag(); } catch(e1:Error) { tag = null; }
+         // 0.44.1 round 5: the person card covers this person's tag and carries the name (hzsSocCovCheck): no tag
+         var cov:String = this.hzsSocCovKey;
+         if(tag != null && cov != null && cov.length > 0 && uint(this.CurrentPickRefType) == this.PICK_TYPE_NPC && this.hzsSocNm != null && this.hzsSocNm.length > 0 && cov == this.hzsSocKey(this.hzsSocNm)) { tag = null; }
          var ser:String = this.hzsSer(tag);
          var sig:String = rng + "|" + ser + "|" + this.hzsCfgRev + "|" + this.hzsVrRev;
          if(sig == this.hzsRetSig) { return; }
@@ -4435,7 +4478,7 @@ package
          var tgk:String = base + "|" + ser;
          if(tgk == this.hzsRetTK) { return; }
          this.hzsRetTK = tgk;
-         if(tag == null) { this.hzsClr(tp); tp.visible = false; return; }
+         if(tag == null) { this.hzsClr(tp); tp.visible = false; this.hzsTagR = null; return; }
          this.hzsTPBegin(tp);
          this.hzsTk = tk;   // 0.42.0.4: world tag text floor after its scale
          var tg:* = tp.graphics;
@@ -4485,6 +4528,9 @@ package
          // meets the tag (its point, 26 down from the one-line top, stays inside the card).
          tp.y = Math.round(tpy - Math.max(0,cardH - 52) * tk);
          tp.visible = true;
+         if(this.hzsTagR == null) { this.hzsTagR = new Rectangle(); }
+         this.hzsTagR.x = tp.x; this.hzsTagR.y = tp.y; this.hzsTagR.width = tw * tk; this.hzsTagR.height = cardH * tk;
+         this.hzsSocCovCheck();
       }
 
       // ---------------------------------------------------------------- POI markers in the world view
@@ -4707,6 +4753,7 @@ package
          }
          if(this.hzsSz.Social == null) { (this.hzsP.Social as Sprite).visible = false; }
          if(this.hzsSz.Social != null) { (this.hzsP.Traits as Sprite).visible = false; }
+         this.hzsSocCovCheck();   // 0.44.1 round 5: the card moved or resized; does it sit on the person's tag?
          y = vr.top + 36;
          sz = this.hzsSz.Compass as Array;
          if(sz != null)

@@ -46,7 +46,7 @@ function mkHost(tab) {
 		hzTgVBx: constOf("HZ_TG_CTX_BOX"), hzTgVTk: constOf("HZ_TG_CTX_TAKE"), hzTgVTe: constOf("HZ_TG_CTX_TERMINAL"),
 		hzTgCtxScanR: null, hzTgCtxPay: "stamp", hzL10n: tab || null
 	});
-	for (const n of ["hzL", "hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgCtxScan", "hzTgCtxPick"]) {
+	for (const n of ["hzL", "hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgCtxVerbHit", "hzTgCtxScan", "hzTgCtxPick"]) {
 		if (R.fnText(AS, n)) R.bind(h, AS, n);
 	}
 	if (R.fnText(AS, "hzTgApos")) R.bind(h, AS, "hzTgApos");
@@ -145,7 +145,7 @@ block("S-A/S-B hover path builds nothing", () => {
 	const sample = ["Reden", "Parler", "Fliegen", "S'ASSEOIR", "S\u2019ASSEOIR", "Talk", "Drive", "\u4e57\u308b", "Foo"];
 	for (let i = 0; i < 5000; i++) h.hzTgCtxPick(act([btn(sample[i % sample.length])]), i % 7 === 0);
 	expect(builds === b0 && merges === m0, "S-A/S-B: 5000 hover picks build nothing (merges " + merges + ", all at the language change)");
-	const flag = body("hzTgCtxVerbFlag") + body("hzTgCtxScan") + body("hzTgCtxPick");
+	const flag = body("hzTgCtxVerbFlag") + body("hzTgCtxVerbHit") + body("hzTgCtxScan") + body("hzTgCtxPick");
 	expect(!/hzTgVerbMerge|hzTgVerbBuild|hzL\(|hzTgApos\(/.test(flag), "S-A/S-B: the hover flag/scan/pick path calls no list building and no table lookup");
 });
 

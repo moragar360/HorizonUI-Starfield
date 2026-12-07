@@ -118,7 +118,7 @@ block("item 2", () => {
 
 block("item 3", () => {
 	const h = R.baseHost({ HZ_TG_CTX_PERSON: constOf(AS, "HZ_TG_CTX_PERSON"), HZ_TG_CTX_SHIP: constOf(AS, "HZ_TG_CTX_SHIP"), HZ_TG_CTX_BOX: constOf(AS, "HZ_TG_CTX_BOX"), HZ_TG_CTX_VEHICLE: constOf(AS, "HZ_TG_CTX_VEHICLE"), HZ_TG_CTX_TAKE: constOf(AS, "HZ_TG_CTX_TAKE"), HZ_TG_CTX_TERMINAL: constOf(AS, "HZ_TG_CTX_TERMINAL"), hzTgVSh: constOf(AS, "HZ_TG_CTX_SHIP"), hzTgVVe: constOf(AS, "HZ_TG_CTX_VEHICLE"), hzTgVPe: constOf(AS, "HZ_TG_CTX_PERSON"), hzTgVBx: constOf(AS, "HZ_TG_CTX_BOX"), hzTgVTk: constOf(AS, "HZ_TG_CTX_TAKE"), hzTgVTe: constOf(AS, "HZ_TG_CTX_TERMINAL"), hzTgCtxScanR: null });
-	["hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgApos", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgCtxScan", "hzTgCtxPick"].forEach((n) => R.bind(h, AS, n));
+	["hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgApos", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgCtxVerbHit", "hzTgCtxScan", "hzTgCtxPick"].forEach((n) => R.bind(h, AS, n));
 	const btn = (t) => ({ bVisible: true, bEnabled: true, sTextPressAndRelease: t, sTextHold: "" });
 	const act = (m, b, x) => Object.assign({ bShowRolloverActivation: true, uMode: m, aButtons: b, uDoorIcon: 0 }, x || {});
 	expect(h.hzTgCtxPick(act(0, [btn("Drive")]), false) === "vehicle" && h.hzTgCtxPick(act(0, [btn("Enter Vehicle")]), false) === "vehicle", "item 3: the DRIVE / ENTER VEHICLE prompt is the vehicle icon (round 2: bare ENTER dropped, S-3)");
@@ -139,6 +139,10 @@ block("item 4", () => {
 	const h = R.baseHost({ PICK_TYPE_NPC: 7, CurrentPickRefType: 7, hzsAim: true, tags: true, settled: true, live: true });
 	h.hzsOn = (k) => (k === "ScanShowWorldTags" ? h.tags : false);
 	h.hzsPickSettled = () => h.settled; h.hzs51PickLive = () => h.live;
+	// 0.44.1 round 5: hzsSocName asks hzsMTag itself; this stand-in has hzsMTag's gates for a person
+	h.hzsMTag = () => (h.hzsAim !== false && h.tags && h.settled && h.live && h.CurrentPickRefType !== 0 ? { n: "Sam Coe" } : null);
+	h.hzsSocCovKey = ""; h.hzsPA = { uFormID: 1 };
+	if (HZS.indexOf("private function hzsSocKey(") >= 0) R.bind(h, HZS, "hzsSocKey");
 	R.bind(h, HZS, "hzsSocName");
 	let bad = "";
 	for (let m = 0; m < 32; m++) {
@@ -273,10 +277,10 @@ block("item 7", () => {
 	expect(mk(5, false).hzcHoldKey(btn) === "L", "item 7: before the game has sent a device the cap is the keyboard key");
 	const draw = body(HZC, "hzcToastDraw") + body(HZC, "hzcFrame");
 	expect(/holdKey = this\.hzcKbm\(\) \? "L" : "MENU";/.test(HZC), "item 7: the late-key fallback follows the device (L on keyboard)");
-	const row = body(HZC, "hzcHoldRow");
+	const row = body(HZC, "hzcHoldRow") + (HZC.indexOf("private function hzcCapDraw(") >= 0 ? body(HZC, "hzcCapDraw") : "");   // 0.44.1 round 5: the cap drawing is shared
 	expect(/var hs:Number = this\.hzcHoldFs\(\);/.test(row) && /private function hzcHoldFs\(\) : Number \{ return 13; \}/.test(HZC), "item 7: the hold row is 13 px");
 	expect((row.match(/"hnm"|"hrg"/g) || []).length === 4 && !/"nm"|"rg"/.test(row) && /role == "hnm" \|\| role == "hrg"/.test(body(HZC, "hzcSet")) && /this\.hzcFontOf\(int\(this\.hzcCfg\.FontFace\),role\)/.test(body(HZC, "hzcSet")), "item 7: the hold row uses the Horizon HUD font ([Style] FontFace), not the subtitle font");
-	expect(/kt\.width = kw;/.test(row) && /kt\.x = Math\.round\(hx\);/.test(row), "item 7: the key is centered once in its box (the box is sized from the measured key)");
+	expect(/kt\.width = kw;/.test(row) && /kt\.x = Math\.round\((hx|x)\);/.test(row), "item 7: the key is centered once in its box (the box is sized from the measured key)");
 });
 
 R.finish("fix_0441");

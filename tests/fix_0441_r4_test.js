@@ -162,11 +162,12 @@ block("item 4", () => {
 	for (const [tw, th] of [[8, 16], [9, 17], [30, 16], [5, 13]]) {
 		const b = h.hzcKeyBox({ textWidth: tw, textHeight: th }, 13);
 		const line = Math.max(Math.ceil(th), 13);
-		expect(b.h === line + 2 && b.h <= Math.ceil(13 * 1.25) + 2, "item 4: key " + tw + "x" + th + ": the cap is " + b.h + " px tall, the 13 px line plus 1 px (was about 30)");
-		expect(b.w === Math.max(b.h, Math.ceil(tw) + 10), "item 4: key " + tw + "x" + th + ": an even 5 px at each side (" + b.w + " wide)");
+		// 0.44.1 round 5: 2 px above and below and 6 px at the sides (the ring is now drawn 0.5 px inside, hzcCapDraw)
+		expect(b.h === line + 4 && b.h <= Math.ceil(13 * 1.25) + 4, "item 4: key " + tw + "x" + th + ": the cap is " + b.h + " px tall, the 13 px line plus 2 px (was about 30)");
+		expect(b.w === Math.max(b.h, Math.ceil(tw) + 12), "item 4: key " + tw + "x" + th + ": an even 6 px at each side (" + b.w + " wide)");
 	}
-	const row = body(HZC, "hzcHoldRow");
-	expect(/var pillH:Number = Math\.ceil\(hs \* 1\.25\) \+ 2;/.test(row) && /var r:Number = Math\.min\(pillH,8\) \/ 2;/.test(row), "item 4: a row with no cap is the same line height, and the cap corners follow its height");
+	const row = body(HZC, "hzcHoldRow") + body(HZC, "hzcCapDraw");
+	expect(/var pillH:Number = Math\.ceil\(hs \* 1\.25\) \+ 4;/.test(row) && /var r:Number = Math\.min\(kh,8\) \/ 2;/.test(row) && /this\.hzcCapDraw\(g,kt,hx,y,kw,pillH,/.test(row), "item 4: a row with no cap is the same line height, and the cap corners follow its height");
 	expect(body(HZC, "hzcHoldFs").indexOf("return 13;") >= 0, "item 4: the hold text stays 13 px");
 });
 
@@ -193,7 +194,7 @@ block("item 6", () => {
 		const up = b.div - base, down = b.rowY - b.div;
 		expect(up === down && up >= 9 && up <= 12, "item 6 (" + name + "): the divider has the same gap above and below (" + up + " / " + down + " px; was 2 / 6)");
 		expect(a.rowY === null && a.H === (ev.line ? 88 : 66) + (ev.sub ? 22 : 0), "item 6 (" + name + "): with no hold row the toast keeps its height (" + a.H + ")");
-		const capH = Math.ceil(13 * 1.2) + 2;
+		const capH = Math.ceil(13 * 1.2) + 4;   // 0.44.1 round 5: 2 px cap padding
 		expect(b.H - a.H === capH + 12 + (2 * up - 8), "item 6 (" + name + "): with the hold row the card grows by the row plus the wider gaps (" + (b.H - a.H) + " px)");
 		// before: H = base height + row + 12 and the row at base + 8, so the space under the row was base height + 4 - base
 		expect(b.H - (b.rowY + capH) === a.H + 4 - base, "item 6 (" + name + "): the margin under the row is unchanged (" + (b.H - (b.rowY + capH)) + " px)");

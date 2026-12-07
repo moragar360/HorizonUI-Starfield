@@ -18165,6 +18165,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzT19LblC == null) { this.hzT19LblC = new Array(12); }
          var i:int = 0;
          while(i < 12) { this.hzT19LblC[i] = rw0[i]; i++; }
+         this.hzTgCtxLblPick(rw0);   // 0.44.1 round 5: a "generic" icon type is picked again from the printed labels (edge only)
       }
 
       private function hzT19LblUse(rw0:Array) : int
@@ -19983,14 +19984,27 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          var v:String = this.hzTgCtxVerb(raw);
          if(v.length == 0) { return; }
-         var m:String = "|" + v + "|";
-         if(this.hzTgVSh.indexOf(m) >= 0) { r.ship = true; return; }
-         if(this.hzTgVVe.indexOf(m) >= 0) { r.vehicle = true; return; }
-         if(this.hzTgVPe.indexOf(m) >= 0) { r.person = true; return; }
-         if(this.hzTgVBx.indexOf(m) >= 0) { r.box = true; return; }
-         if(this.hzTgVTk.indexOf(m) >= 0) { r.item = true; return; }
-         if(this.hzTgVTe.indexOf(m) >= 0) { r.terminal = true; }
+         r.verbs = true;
+         if(this.hzTgCtxVerbHit(r,"|" + v + "|")) { return; }
+         // 0.44.1 round 5: a label with more words than the verb ("USE KIOSK", "ACTIVATE TERMINAL") missed every
+         // whole-string list and fell to the neutral icon. The first word is tried next, the same lists, no new words.
+         var sp:int = v.indexOf(" ");
+         if(sp > 0 && this.hzTgCtxVerbHit(r,"|" + v.substr(0,sp) + "|")) { return; }
          r.other = true;
+      }
+
+      // Purpose: one "|VERB|" against the verb lists. Inputs: the scan record and the key. Outputs: a flag, and
+      // true when a list other than the terminal list matched (the terminal list keeps "other" set, as before).
+      // Dependencies: hzTgVSh / hzTgVVe / hzTgVPe / hzTgVBx / hzTgVTk / hzTgVTe. Author: Moragar. Last modified: 2026-12-07.
+      private function hzTgCtxVerbHit(r:Object, m:String) : Boolean
+      {
+         if(this.hzTgVSh.indexOf(m) >= 0) { r.ship = true; return true; }
+         if(this.hzTgVVe.indexOf(m) >= 0) { r.vehicle = true; return true; }
+         if(this.hzTgVPe.indexOf(m) >= 0) { r.person = true; return true; }
+         if(this.hzTgVBx.indexOf(m) >= 0) { r.box = true; return true; }
+         if(this.hzTgVTk.indexOf(m) >= 0) { r.item = true; return true; }
+         if(this.hzTgVTe.indexOf(m) >= 0) { r.terminal = true; r.other = true; return true; }
+         return false;
       }
 
       // Purpose: read the buttons once on a target change. The record is reused.
@@ -19999,8 +20013,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hzTgCtxScan(a:Object) : Object
       {
          var r:Object = this.hzTgCtxScanR;
-         if(r == null) { r = this.hzTgCtxScanR = {"ship":false,"vehicle":false,"person":false,"box":false,"item":false,"terminal":false,"other":false,"locked":false}; }
-         r.ship = false; r.vehicle = false; r.person = false; r.box = false; r.item = false; r.terminal = false; r.other = false; r.locked = false;
+         if(r == null) { r = this.hzTgCtxScanR = {"ship":false,"vehicle":false,"person":false,"box":false,"item":false,"terminal":false,"other":false,"locked":false,"verbs":false}; }
+         r.ship = false; r.vehicle = false; r.person = false; r.box = false; r.item = false; r.terminal = false; r.other = false; r.locked = false; r.verbs = false;
          var list:Array = (a != null && a.aButtons is Array) ? a.aButtons as Array : null;
          if(list == null) { return r; }
          var i:int = 0;
@@ -20056,7 +20070,51 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzTgCtxDoor = door;
          this.hzTgCtxFoe = foe;
          var live:Boolean = this.hzTgCtxLiveOf(a);
-         this.hzTgCtxSet(live ? this.hzTgCtxPick(a,foe == 1) : "",live);
+         // 0.44.1 round 5: turning away sends a payload with no live prompt while the card is still fading out.
+         // The type used to become "" there, and hzTgCtxApply shows "generic" for "", so the icon turned into the
+         // neutral circle for the length of the fade. With no live prompt, or a live prompt with no verb text at
+         // all (the game empties the buttons first), the last type stays. A new target with real verbs re-picks.
+         var kind:String = this.hzTgCtxKind != null ? this.hzTgCtxKind : "";
+         if(live)
+         {
+            var picked:String = this.hzTgCtxPick(a,foe == 1);
+            if(picked != "generic" || kind.length == 0 || this.hzTgCtxScanR == null || this.hzTgCtxScanR.verbs === true) { kind = picked; }
+         }
+         this.hzTgCtxSet(kind,live);
+      }
+
+      // Purpose: 0.44.1 round 5, kiosks. The type comes from the payload's button text (hzTgCtxOnAct). When that
+      // text matched no list, the type is "generic" (the neutral circle), on the full card and the compact pill alike,
+      // since both show the one stored hzTgCtxKind. The labels the card prints are the game's translated button
+      // labels (hzT19VanLbl), which can differ from the payload text. On the label read edge (the hover edge and the
+      // 2 frames after it, never between edges) a "generic" type is picked again from those printed labels, with the
+      // same lists and the same order as hzTgCtxPick. The result goes through hzTgCtxSet, so both cards get it.
+      // Inputs: the 12 label reads (key, press label, hold label per button). Outputs: hzTgCtxKind.
+      // Dependencies: hzTgCtxVerbFlag, hzTgCtxSet. Author: Moragar. Last modified: 2026-12-07.
+      private var hzTgCtxLblR:Object = null;
+      private function hzTgCtxLblPick(rw0:Array) : void
+      {
+         if(!this.hzTgCtxLive || this.hzTgCtxKind != "generic" || rw0 == null) { return; }
+         var r:Object = this.hzTgCtxLblR;
+         if(r == null) { r = this.hzTgCtxLblR = {}; }
+         r.ship = false; r.vehicle = false; r.person = false; r.box = false; r.item = false; r.terminal = false; r.other = false; r.locked = false; r.verbs = false;
+         var i:int = 0;
+         while(i < 4)
+         {
+            var lp:* = rw0[i * 3 + 1];
+            var lh:* = rw0[i * 3 + 2];
+            if(lp != null) { this.hzTgCtxVerbFlag(r,lp); }
+            if(lh != null) { this.hzTgCtxVerbFlag(r,lh); }
+            i++;
+         }
+         var k:String = "";
+         if(r.ship) { k = "ship"; }
+         else if(r.vehicle) { k = "vehicle"; }
+         else if(r.person) { k = "person"; }
+         else if(r.item && !r.box) { k = "item"; }
+         else if(r.box) { k = "container"; }
+         else if(r.terminal) { k = "terminal"; }
+         if(k.length > 0) { this.hzTgCtxSet(k,true); }
       }
 
       // Purpose: the icon layer, a child of Horizon's own card sprite (hzT19G). Built once.
@@ -20089,8 +20147,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var i:int = HZ_TG_CTX_KEYS.indexOf(key);
          if(i < 0) { return null; }
          this.hzIcon(this.hzTgCtx,String(HZ_TG_CTX_KINDS[i]),0,0,HZ_ACCENT);
-         this.hzIcons[this.hzIcons.length - 1].acc = true;
-         sp = this.hzTgCtx.getChildAt(this.hzTgCtx.numChildren - 1) as Sprite;
+         var rec:Object = this.hzIcons[this.hzIcons.length - 1];
+         rec.acc = true;
+         sp = rec.s as Sprite;   // 0.44.1 round 5: the sprite hzIcon just made, from its own record (no child lookup)
          sp.visible = false;
          this.hzTgCtxIc[key] = sp;
          return sp;

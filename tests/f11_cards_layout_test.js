@@ -99,13 +99,16 @@ if (baseAs) {
 	const defLine = (src, re) => (src.match(re) || [""])[0];
 	// 0.43.3.2 batch e: the only HZ_SET_DEF change since the base is the two vehicle exit pill offsets (0 / 0 = the game's spot)
 	const QMDEF = '"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,';
-	const defNow = defLine(as, /private static const HZ_SET_DEF:Object = .*/).replace('"Language":"auto",', "").replace('"Font":"Exo2",', "").replace('"VehicleExitX":0,"VehicleExitY":0,' + QMDEF, "").replace(',"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0', "").replace('"ObjectRingColor":0,', "").replace('"ObjectRingCustomColor":"",', "").replace('"AfflictionColorMode":0,"AfflictionColorHex":"",', "").replace('"TextOpacity":100,', "");
+	const defNow = defLine(as, /private static const HZ_SET_DEF:Object = .*/).replace('"Language":"auto",', "").replace('"Font":"Exo2",', "").replace('"VehicleExitX":0,"VehicleExitY":0,' + QMDEF, "").replace(',"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0', "").replace('"ObjectRingColor":0,', "").replace('"ObjectRingCustomColor":"",', "").replace('"AfflictionColorMode":0,"AfflictionColorHex":"",', "").replace('"TextOpacity":100,', "").replace('"TimeLine1":1,"TimeLine2":3,', "");   // 0.44.1: Time Line 1 / 2 (1447a74) were never added here
 	const defBase = defLine(baseAs, /private static const HZ_SET_DEF:Object = .*/).replace(GONE_DEF, "");
 	// ObjectRingCustomColor is the new hex default (empty). AfflictionColorMode (0, dynamic)
 	// and AfflictionColorHex (empty, so single color uses the accent) are new too.
 	// TextOpacity 100 is the new word alpha. 100 is solid, the same as before the key existed.
 	// They are not in the 0.43.3 base. The rest of HZ_SET_DEF is still compared, so a surprise default change still fails.
-	expect(defNow === defBase && defLine(as, /private static const HZ31_DEF:Object = .*/) === defLine(baseAs, /private static const HZ31_DEF:Object = .*/), "defaults tables (HZ_SET_DEF, HZ31_DEF) unchanged except Quick Menu keys, Language, Font, ObjectRingColor, ObjectRingCustomColor, AfflictionColorMode, AfflictionColorHex, and TextOpacity");
+	// 0.44.1 round 4 added [Comms] TutorialCard (default 1, the tutorial hint card) to HZ31_DEF; that one key is allowed,
+	// the rest of HZ31_DEF is still compared with the base.
+	const def31Now = defLine(as, /private static const HZ31_DEF:Object = .*/).replace('"GameCardTitle":0,"TutorialCard":1,', '"GameCardTitle":0,');
+	expect(defNow === defBase && def31Now === defLine(baseAs, /private static const HZ31_DEF:Object = .*/), "defaults tables (HZ_SET_DEF, HZ31_DEF) unchanged except Quick Menu keys, Language, Font, ObjectRingColor, ObjectRingCustomColor, AfflictionColorMode, AfflictionColorHex, TextOpacity, TimeLine1 / TimeLine2, and TutorialCard");
 	expect(fnText(as, "hz34IniLines").body === fnText(baseAs, "hz34IniLines").body && fnText(as, "hz34Ini").body === fnText(baseAs, "hz34Ini").body && fnText(as, "hz34SetCur").body === fnText(baseAs, "hz34SetCur").body, "the [Cards] reader, writer and current values unchanged (saved settings and presets behave as before)");
 } else {
 	gitBase.report(baseRes, BASE, "old-vs-new row and default checks", expect);

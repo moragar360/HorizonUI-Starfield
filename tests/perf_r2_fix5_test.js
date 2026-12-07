@@ -299,6 +299,7 @@ if (baseAs) {
 		const h = host(src, W, isNew);
 		Object.assign(h, { hzT19Raw: null, HZ_T19_RAWN: 64 });
 		for (const f of ["hzT19Key", "hzT19VanLbl", "hzT19Trim"]) bind(h, src, f);
+		if (src.indexOf("private function hzTgCtxLblPick(") >= 0) bind(h, src, "hzTgCtxLblPick");   // 0.44.1 round 5: the icon re-pick on the same label edge
 		h.read = Function("show", "aw", "with(this){\n" + snip(src) + "\nreturn rw0.slice(0,12).join('|');\n}").bind(h);
 		return h;
 	};

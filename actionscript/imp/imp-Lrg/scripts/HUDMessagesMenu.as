@@ -2036,12 +2036,13 @@ package
       // side) with an even padX = 5 px on the left and right. It used to add 7 px above and below and 11 px at the
       // sides at 13 px, so the cap was about twice the line. The cap is our own drawing on our own toast sprite:
       // the game's HoldButton_mc art is muted and its scale never reaches it.
+      // 0.44.1 round 5: padY 2 and padX 6, so the key's field (th + 4) and the inset ring (hzcCapDraw) fit the cap.
       // Inputs: the key field and the row's font size. Outputs: w, h, tw, th.
       // Dependencies: none. Author: Moragar. Last modified: 2026-12-07.
       private function hzcKeyBox(t:TextField, hs:Number) : Object
       {
-         var padX:Number = 5;
-         var padY:Number = 1;
+         var padX:Number = 6;
+         var padY:Number = 2;   // 0.44.1 round 5: was 1; the key's text field (line + 4 px gutter) now fits inside the ring
          var tw:Number = Math.ceil(t.textWidth);
          var th:Number = Math.ceil(t.textHeight);
          if(!(tw > 0)) { tw = hs; }
@@ -2049,6 +2050,33 @@ package
          var ph:Number = th + padY * 2;
          var pw:Number = Math.max(ph,tw + padX * 2);
          return {"w":pw,"h":ph,"tw":tw,"th":th};
+      }
+      // Purpose: one key cap (toast hold row and tutorial card), drawn once per card draw.
+      // 0.44.1 round 5: the cap's 1 px ring was stroked on the cap's outer edge (half of it outside the box) and the
+      // key's text field (the line plus the 2 px gutter on each side, th + 4) was 2 px taller than the box (th + 2),
+      // so it hung 1 px over the ring at the top and bottom and the ring cut through the key. The ring is now drawn
+      // 0.5 px inside the box, and the box is the field's own height (hzcKeyBox padY 2), so the field, the key and the
+      // whole ring sit inside the cap and inside the card. The key text size (hzcHoldFs, 13 px) is unchanged.
+      // Inputs: card graphics, the key field, cap left / top / width / height, the measured line height, key, size.
+      // Outputs: the ring and fill on g; the field sized and placed. Dependencies: hzcSet. Author: Moragar.
+      // Last modified: 2026-12-07.
+      private function hzcCapDraw(g:*, kt:TextField, x:Number, y:Number, kw:Number, kh:Number, th:Number, key:String, hs:Number) : void
+      {
+         var word:uint = 0xC9D7DE;
+         var r:Number = Math.min(kh,8) / 2;
+         g.lineStyle(1,word,0.9,true);
+         g.beginFill(word,0.12);
+         g.drawRoundRect(x + 0.5,y + 0.5,kw - 1,kh - 1,r * 2 - 1,r * 2 - 1);
+         g.endFill();
+         g.lineStyle();
+         // the field spans the cap and centers its own text once (0.44.1)
+         kt.autoSize = flash.text.TextFieldAutoSize.NONE;
+         kt.embedFonts = true;
+         kt.width = kw;
+         kt.height = th + 4;
+         this.hzcSet(kt,key,"hnm",hs,0xF4F8FA,0.4,"center");
+         kt.x = Math.round(x);
+         kt.y = Math.round(y + (kh - (th + 4)) / 2);
       }
       // Purpose: the hold line, drawn once from hzcToastDraw. HOLD, a key-cap pill, and the action label.
       // The pill matches the Settings footer key cap: a rounded box, a light fill, and a 1 px ring.
@@ -2063,7 +2091,7 @@ package
       private function hzcHoldRow(s:Sprite, g:*, x:Number, y:Number, maxW:Number, z:Number, key:String, label:String) : void
       {
          var hs:Number = this.hzcHoldFs();
-         var pillH:Number = Math.ceil(hs * 1.25) + 2;   // 0.44.1 round 4: no cap = one 13 px line plus the cap's 1 px padding
+         var pillH:Number = Math.ceil(hs * 1.25) + 4;   // 0.44.1 round 5: no cap = one 13 px line plus the cap's 2 px padding
          var word:uint = 0xC9D7DE;
          var hold:TextField = this.hzcField(false);
          this.hzcSet(hold,this.hzcLt("HOLD"),"hrg",hs,word,0,"left");
@@ -2083,22 +2111,7 @@ package
          if(kt != null && box != null)
          {
             var kw:Number = Number(box.w);
-            var th:Number = Number(box.th);
-            var r:Number = Math.min(pillH,8) / 2;
-            g.lineStyle(1,word,0.9,true);
-            g.beginFill(word,0.12);
-            g.drawRoundRect(hx,y,kw,pillH,r * 2,r * 2);
-            g.endFill();
-            g.lineStyle();
-            // 0.44.1: the field spans the pill and centers its own text once. The old code centered inside the field
-            // and then offset the field by half the slack again, which pushed the key into the pill's right edge.
-            kt.autoSize = flash.text.TextFieldAutoSize.NONE;
-            kt.embedFonts = true;
-            kt.width = kw;
-            kt.height = th + 4;
-            this.hzcSet(kt,key,"hnm",hs,0xF4F8FA,0.4,"center");
-            kt.x = Math.round(hx);
-            kt.y = Math.round(y + (pillH - th) / 2 - 2);
+            this.hzcCapDraw(g,kt,hx,y,kw,pillH,Number(box.th),key,hs);
             s.addChild(kt);
             hx += kw + Math.round(6 * z);
          }
@@ -2291,6 +2304,8 @@ package
          }
          var lines:int = ln + 1;
          if(lines > 5) { lines = 5; }
+         // 0.44.1 round 5: a line is never shorter than its tallest key cap plus 1 px above and below
+         for each(var itH:Object in items) { if(itH.k && Number(itH.h) + 2 > lineH) { lineH = Number(itH.h) + 2; } }
          var H:Number = Math.max(Math.round(56 * z),Math.round(23 * z + lines * lineH));
          var y0:Number = Math.round((H - (23 * z + lines * lineH)) / 2 + 10 * z);
          var g:* = bg.graphics;
@@ -2300,7 +2315,6 @@ package
          g.beginFill(0x060A0E,0.92); g.drawCircle(cx,cy,24 * z); g.endFill();
          g.lineStyle(1.4 * z,acc,0.45,true); g.drawCircle(cx,cy,19 * z); g.lineStyle();
          this.hzcV3Icon(g,"info",0,cx,cy,z,acc);
-         var word:uint = 0xC9D7DE;
          for each(var it:Object in items)
          {
             var t2:TextField = TextField(it.tf);
@@ -2308,22 +2322,9 @@ package
             var ix:Number = tx + Number(it.x);
             if(it.k)
             {
-               var kw:Number = Number(it.w);
                var kh:Number = Number(it.h);
                var ky:Number = Math.round(ly + (lineH - kh) / 2);
-               var r:Number = Math.min(kh,8) / 2;
-               g.lineStyle(1,word,0.9,true);
-               g.beginFill(word,0.12);
-               g.drawRoundRect(ix,ky,kw,kh,r * 2,r * 2);
-               g.endFill();
-               g.lineStyle();
-               t2.autoSize = flash.text.TextFieldAutoSize.NONE;
-               t2.embedFonts = true;
-               t2.width = kw;
-               t2.height = Number(it.th) + 4;
-               this.hzcSet(t2,String(it.s),"hnm",hs,0xF4F8FA,0.4,"center");
-               t2.x = Math.round(ix);
-               t2.y = Math.round(ky + (kh - Number(it.th)) / 2 - 2);
+               this.hzcCapDraw(g,t2,ix,ky,Number(it.w),kh,Number(it.th),String(it.s),hs);
             }
             else
             {
@@ -2388,7 +2389,7 @@ package
          if(hasHint)
          {
             var hsH:Number = this.hzcHoldFs();
-            var hintH:Number = Math.ceil(hsH * 1.25) + 2;   // the same no-cap row height as hzcHoldRow
+            var hintH:Number = Math.ceil(hsH * 1.25) + 4;   // the same no-cap row height as hzcHoldRow
             var hintKey:String = String(e.hintKey);
             if(hintKey.length > 0)
             {
