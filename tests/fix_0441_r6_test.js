@@ -160,7 +160,7 @@ Object.defineProperty(Rectangle.prototype, "right", { get() { return this.x + th
 Object.defineProperty(Rectangle.prototype, "bottom", { get() { return this.y + this.height; } });
 global.Rectangle = Rectangle;
 const NPC = 4;
-// Robert's preset at 1920x1080: the tag is at x 590..790, y 574..616 (hzsDrawRet's formula); the person card is
+// A custom preset at 1920x1080: the tag is at x 590..790, y 574..616 (hzsDrawRet's formula); the person card is
 // placed by hzsPlace from ScanSocialX / Y (C-240 / C110 => 564, 630) or, at -1, from the traits card (R0 / B15).
 const LAYOUT = { vanilla: { x: 1508, y: 905 }, custom: { x: 564, y: 630 }, onTag: { x: 600, y: 590 } };
 function scanScene(hzs, layout, tagFails) {
