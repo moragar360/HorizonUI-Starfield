@@ -272,6 +272,13 @@
       // otherwise the stored point). The frame tick only reads it.
       private var hzsAim:Boolean = true;
       private var hzsRollHave:Boolean = false;
+      // 0.44.1 round 7b: a hover point is evidence about a person only if it arrived after the previous pick was applied
+      // (the game sends a new point when the target changes). hzsRollFresh is set by a point and cleared when a pick
+      // with another form id is applied; a new person picked with no point since stays undecided (shown) until the
+      // next point (hzsAimStale), instead of being judged by the previous target's point.
+      private var hzsRollFresh:Boolean = false;
+      private var hzsAimStale:Boolean = false;
+      private var hzsPAId:String = "";
       private var hzsRollShow:Boolean = false;
       private var hzsRollX:Number = 0;
       private var hzsRollY:Number = 0;
@@ -340,7 +347,24 @@
          this.hzsRead();
       }
       private function hzsOnMD(e:FromClientDataEvent) : void { try { this.hzsMD = e.data; this.hzsGot.md = 1; this.hzsDirty = true; } catch(x:Error) { } }
-      private function hzsOnFD(e:FromClientDataEvent) : void { try { this.hzsFD = e.data; this.hzsGot.fd = 1; } catch(x:Error) { } }
+      // 0.44.1 round 7b: the scan distance feeds the person's aim span (hzsAimBody), so a whole-meter change is a new
+      // sample for the stored hover point: retest it once (hzsAimApply redraws only when the flag changes). The pick
+      // can be applied before the first distance arrives; without this retest the person stayed unaimed until the
+      // hover point moved. No new listener: this is the existing MonocleMenuFreqData handler.
+      private var hzsFDDist:int = -1;      // 0.44.1 round 7b: the whole-meter distance the aim was last tested with
+      private function hzsOnFD(e:FromClientDataEvent) : void
+      {
+         try
+         {
+            this.hzsFD = e.data;
+            this.hzsGot.fd = 1;
+            var dm:int = int(e.data.iScanDistance);
+            if(dm == this.hzsFDDist) { return; }
+            this.hzsFDDist = dm;
+            if(uint(this.CurrentPickRefType) == this.PICK_TYPE_NPC) { this.hzsAimApply(); }
+         }
+         catch(x:Error) { }
+      }
       // Purpose: reuse the hover card's screen position. HUDRolloverData already fires when that position changes.
       // A small fixed fraction of the stage is the acceptance angle, so a close object at the screen edge is out
       // and a medium-range object under the crosshair is in. No marker walk, no frame tick.
@@ -358,6 +382,8 @@
             this.hzsRollX = sx;
             this.hzsRollY = sy;
             this.hzsRollHave = true;
+            this.hzsRollFresh = true;
+            this.hzsAimStale = false;
             this.hzsAimApply();
          }
          catch(x:Error) { }
@@ -391,6 +417,8 @@
          this.hzsRollX = px;
          this.hzsRollY = py;
          this.hzsRollHave = true;
+         this.hzsRollFresh = true;
+         this.hzsAimStale = false;
          this.hzsAimApply();
       }
       // The fixed angle around one screen point. (0, 0) is not a position. The limit is not scaled by the ref bounds.
@@ -471,7 +499,7 @@
       // when that flag changes. Dependencies: hzsAimNear, hzsAimBody. Author: Moragar. Last modified: 2026-12-05.
       private function hzsAimApply() : void
       {
-         if(!this.hzsRollHave) { return; }
+         if(!this.hzsRollHave || this.hzsAimStale) { return; }
          var on:Boolean = this.hzsAimNear(this.hzsRollX,this.hzsRollY);
          if(!on) { on = this.hzsAimBody(this.hzsRollX,this.hzsRollY); }
          if(on == this.hzsAim) { return; }
@@ -498,10 +526,18 @@
             if(c.uPickRefType === undefined) { c = d; }   // v0.40.3: a copy with nothing in it never blanks the pick panels
             this.hzsPA = c;
             this.hzsDirty = true;
+            var pid:String = uint(c.uFormID) + "|" + uint(c.uHandle) + "|" + uint(c.uPickRefType);
+            var idNew:Boolean = pid != this.hzsPAId;
+            this.hzsPAId = pid;
+            if(idNew) { this.hzsAimStale = false; }
             this.hzsAimFromPick(c);
             // A person pick has no screen point of its own. Retest the hover point we already have, so the
             // root-to-head span follows the pick type. Same call the rollover event makes. Not a frame tick.
-            if(this.hzsRollHave) { this.hzsAimApply(); }
+            // 0.44.1 round 7b: a new person with no hover point since the previous pick was applied is not judged
+            // by that older point (it belongs to the previous target); the next point decides.
+            if(idNew && uint(c.uPickRefType) == this.PICK_TYPE_NPC && !this.hzsRollFresh) { this.hzsAimStale = true; this.hzsAim = true; this.hzsRetSig = null; }
+            else if(this.hzsRollHave) { this.hzsAimApply(); }
+            if(idNew) { this.hzsRollFresh = false; }
             // v0.40.3: drawn at once only when the pick itself changes (form, handle, type, bounty); progress updates of the
             // same pick (bioscan %) are drawn by the regular tick
             var key:String = uint(c.uFormID) + "|" + uint(c.uHandle) + "|" + uint(c.uPickRefType) + "|" + (c.bHasBounty === true ? 1 : 0) + (c.bBountyAccepted === true ? 1 : 0);
@@ -2030,25 +2066,10 @@
       {
          return this.bDoingSocialScan || this.CurrentPickRefType == this.PICK_TYPE_NPC;
       }
-      private var hzsSocNm:String = "";   // the scanned person's name (the person card and the world tag both draw it)
-      private var hzsSocId:uint = 0;       // uFormID of that person
-      // Purpose: remember which person's name is on the social card.
-      // The world tag reads this on its existing redraw and skips that name. No spell walk.
-      // Inputs: the display name, or empty to clear. Outputs: hzsSocNm, hzsSocId.
-      // Dependencies: hzsPA. Author: Moragar. Last modified: 2026-12-06.
-      private function hzsSocRemember(n:String) : void
-      {
-         this.hzsSocNm = n != null ? n : "";
-         var id:uint = 0;
-         try { if(this.hzsSocNm.length > 0 && this.hzsPA != null) { id = uint(this.hzsPA.uFormID); } } catch(e:Error) { id = 0; }
-         this.hzsSocId = id;
-      }
-      // 0.44.1 round 7b: the person card follows the mode row's own test (hzsSocialOn, PERSON SCAN), not the hover
-      // aim flag. That flag is decided only when a hover or pick event arrives; a person picked before the first scan
-      // distance stayed hidden (no card, no tag) while the mode row and the range showed. v0.44.0 had no such gate.
       private function hzsMSocial() : Object
       {
-         if(!this.hzsSocialOn()) { this.hzsSocRemember(""); return null; }
+         if(this.hzsAim === false) { return null; }
+         if(!this.hzsSocialOn()) { return null; }
          var who:String = "";
          try { if(this.hzsPA != null && this.hzsPA.sName != null) { who = this.hzsGs(String(this.hzsPA.sName)); } } catch(eWho:Error) { who = ""; }
          var rows:Array = [];
@@ -2073,11 +2094,9 @@
          if(rows.length == 0 && b == null)
          {
             // v0.40.2: a scanned person with nothing to act on says so (the game shows no skill list then)
-            if(uint(this.CurrentPickRefType) == this.PICK_TYPE_NPC && this.hzsPickSettled() && this.hzsPA.bIsAlive !== false) { this.hzsSocRemember(who); return {"rows":[],"b":null,"n":who,"note":this.hzsCs("No bounty") + "  " + String.fromCharCode(0xB7) + "  " + this.hzsCs("no social skill to use")}; }
-            this.hzsSocRemember("");
+            if(uint(this.CurrentPickRefType) == this.PICK_TYPE_NPC && this.hzsPickSettled() && this.hzsPA.bIsAlive !== false) { return {"rows":[],"b":null,"n":who,"note":this.hzsCs("No bounty") + "  " + String.fromCharCode(0xB7) + "  " + this.hzsCs("no social skill to use")}; }
             return null;
          }
-         this.hzsSocRemember(who);
          return {"rows":rows,"b":b,"n":who};
       }
       // r5: the provider's current pick (MonoclePickRefData, the object the game updates in place) is still the pick the game
@@ -2268,8 +2287,7 @@
       }
       private function hzsMTag() : Object
       {
-         // 0.44.1 round 7b: a person's tag shows on the hover pick like v0.44.0 (the aim flag still gates other picks)
-         if(this.hzsAim === false && uint(this.CurrentPickRefType) != this.PICK_TYPE_NPC) { return null; }
+         if(this.hzsAim === false) { return null; }
          if(!this.hzsOn("ScanShowWorldTags") || !this.hzsPickSettled() || !this.hzs51PickLive()) { return null; }   // r5: + the live pick
          var t:uint = uint(this.CurrentPickRefType);
          if(t == this.PICK_TYPE_NONE) { return null; }

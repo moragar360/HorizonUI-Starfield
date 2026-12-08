@@ -180,7 +180,7 @@ function scanScene(hzs, layout, tagFails) {
 	});
 	h.hzsOn = (k) => k === "ScanShowWorldTags";
 	h.hzs51PickLive = () => true;
-	for (const n of ["hzsSocialOn", "hzsSocRemember", "hzsPickSettled", "hzsMTag", "hzsMSocial", "hzsDrawPanel"]) R.bind(h, hzs, n);
+	for (const n of ["hzsSocialOn", "hzsPickSettled", "hzsMTag", "hzsMSocial", "hzsDrawPanel"]) R.bind(h, hzs, n);
 	for (const n of ["hzsSocName", "hzsSocKey", "hzsSocCovCheck", "hzsSocShownFor"]) { if (R.fnText(hzs, n)) R.bind(h, hzs, n); }
 	// the real tag decision: hzsDrawRet from its start to the tag serialization
 	const ret = R.fnText(hzs, "hzsDrawRet");

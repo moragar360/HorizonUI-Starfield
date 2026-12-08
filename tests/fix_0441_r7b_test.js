@@ -1,11 +1,13 @@
-// 0.44.1 round 7b: the scanned person's name on a plain hover with auto scan. The mode row reads PERSON SCAN and
+// 0.44.1 round 7b/7c: the scanned person's name on a plain hover with auto scan. The mode row reads PERSON SCAN and
 // RANGE shows, so the game has applied a person pick, yet neither the person card nor the world tag drew. Both read
 // one cached aim flag (hzsAim, from the HUD hover point, HUDRolloverData) that v0.44.0 did not have, while the mode
 // row and the range only read the pick. The flag is decided when a hover or pick event arrives and is not retested
 // when the scan distance arrives later, so a person picked before the first distance stays hidden until the hover
 // point moves. Runs the production AS bodies (events, aim, models, the tag decision, the panel draw) on a mock host
 // with the game's own payload shapes, and checks both names show: the tag over the person and the card.
-// HZ_FIX_REV=<rev> reads the sources from that git revision (edeab0e and 7ede440 must fail).
+// Round 7c: the person's aim gate is kept (card and tag); the scan distance retests it, and a new person with no hover
+// point since the previous pick is not judged by the previous target's point.
+// HZ_FIX_REV=<rev> reads the sources from that git revision (edeab0e, 7ede440 and b912f3c must fail).
 // Run: node tests/fix_0441_r7b_test.js
 // Author: Moragar. Last modified: 2026-12-07.
 "use strict";
@@ -49,7 +51,7 @@ function scanner() {
 		CurrentPickRefType: NONE, bDoingSocialScan: false, bPickHasBounty: false, bPickBountyAccepted: false, socialSpellList: null,
 		hzsAim: true, hzsRollHave: false, hzsRollShow: false, hzsRollX: 0, hzsRollY: 0, hzsReady: false, hzsVr: null, hzsL: null,
 		hzsPA: null, hzsPD: null, hzsPAKey: "", hzsFD: null, hzsMD: { aSocialSpells: [] }, hzsGot: {},
-		hzsSocNm: "", hzsSocId: 0, hzsSocShown: "", hzsDirty: false, hzsRetSig: "x", hzsCfgRev: 1, hzsVrRev: 1,
+		hzsRollFresh: false, hzsAimStale: false, hzsPAId: "", hzsFDDist: -1, hzsSocNm: "", hzsSocId: 0, hzsSocShown: "", hzsDirty: false, hzsRetSig: "x", hzsCfgRev: 1, hzsVrRev: 1,
 		hzsSig: {}, hzsSz: {}, hzsTk: 1,
 		hzsP: { Social: { visible: false, drawnN: null }, Info: { visible: false, drawnN: null }, Ret: {}, Frame: {}, Tag: { visible: false } },
 		hzsAccent: () => 0x3FD0E0, hzsTr: (s) => s, hzsCs: (s) => String(s).toUpperCase(), hzsGs: (s) => String(s).toUpperCase(),
@@ -61,9 +63,10 @@ function scanner() {
 	});
 	h.hzsOn = (k) => k === "ScanShowWorldTags" || k === "ScanShowInfo" || k === "ScanShowMode";
 	for (const n of ["hzsOnRoll", "hzsOnActAim", "hzsAimFromPick", "hzsAimNear", "hzsAimLift", "hzsAimBody", "hzsAimApply",
-		"hzsOnPD", "hzsOnFD", "hzsOnPickApplied", "hzsSocialOn", "hzsSocRemember", "hzsPickSettled", "hzs51PickLive",
+		"hzsOnPD", "hzsOnFD", "hzsOnPickApplied", "hzsSocialOn", "hzsPickSettled", "hzs51PickLive",
 		"hzsMTag", "hzsMSocial", "hzsMMode", "hzsMInfo", "hzsDrawPanel"]) R.bind(h, HZS, n);
-	for (const n of ["hzsSocKey", "hzsSocShownFor"]) { if (R.fnText(HZS, n)) R.bind(h, HZS, n); }
+	// older revisions carry the person-name memory and the tag skip: bind them so those revisions run to the end
+	for (const n of ["hzsSocRemember", "hzsSocKey", "hzsSocShownFor"]) { if (R.fnText(HZS, n)) R.bind(h, HZS, n); }
 	// the shipped hzsDrawRet from its start to the serialization: the range text and the tag it will draw
 	const ret = R.fnText(HZS, "hzsDrawRet");
 	const cut = ret.body.indexOf("var ser:String = this.hzsSer(tag);");
@@ -89,42 +92,61 @@ function seen(h) {
 }
 const show = (v) => "mode " + JSON.stringify(v.mode) + ", " + JSON.stringify(v.rng) + ", card " + v.card + ", tag " + v.tag + ", aim " + v.aim;
 
-// The person at 4 m, crosshair on his right hip (the capture). The hover point is his root, 1920x1080 stage units:
-// x 905 (his center, 55 px left of the crosshair), y 731 (his feet, 191 px under it).
+// The person at 4 m. The hover point is his root (his feet), 1920x1080 stage units: x 905 (55 px left of the
+// crosshair), y 731 (191 px under it): outside the plain 8 percent box, inside the root-to-head span at 4 m.
 const ROOT = [905, 731];
+const KIOSK = { uPickRefType: OBJECT, sName: "Trade Kiosk", uFormID: 0x31, uHandle: 0x32 };
+function ticks(h, n) { for (let f = 0; f < (n || 6); f++) h.tick(); return seen(h); }
 
-block("hover with auto scan", () => {
-	// A: the hover point arrives, the game applies the person pick (its 5-frame delay), and the scan distance comes
-	// on the next frequent update. No social payload (aSocialSpells empty, no bounty): a plain hover, no full scan.
+block("still hover, auto scan: shown", () => {
+	// A: the hover point arrives, the person pick is applied (its delay), and the scan distance comes after it.
+	// No social payload (no spells, no bounty): a plain hover, no full scan.
 	const a = scanner();
 	a.roll(ROOT[0], ROOT[1]);
 	a.act(true);
 	a.pick(personPick());
+	const before = ticks(a, 2);
+	expect(!before.aim, "A: with no distance yet the span cannot be tested (aim " + before.aim + ")");
 	a.freq(4);
-	for (let f = 0; f < 6; f++) a.tick();
-	const va = seen(a);
+	const va = ticks(a);
 	expect(va.mode === "PERSON SCAN" && va.rng === "RANGE 4 M", "A: the game's state of the capture: mode PERSON SCAN and the range (" + show(va) + ")");
-	expect(va.tag, "A: a person picked on a plain hover gets the name tag over them (" + show(va) + ")");
+	expect(va.tag, "A: the distance arrives after the pick: the person's name tag shows (" + show(va) + ")");
 	expect(va.card, "A: and the person card with the name (" + show(va) + ")");
-	// B: the same person, the distance already known when the pick arrives (the order the gate was tested with)
+	// A2: a distance from the previous target is already there (valid, 12 m); the point is far enough below the
+	// crosshair that the 12 m span misses it and the 4 m span holds it
+	const a2 = scanner();
+	a2.freq(12);
+	a2.roll(960, 900);
+	a2.pick(personPick());
+	expect(!ticks(a2, 2).tag, "A2: tested at the old distance (12 m) the point is outside the span (" + show(seen(a2)) + ")");
+	a2.freq(4);
+	const v2 = ticks(a2);
+	expect(v2.tag && v2.card, "A2: the distance changes to 4 m after the pick: both show (" + show(v2) + ")");
+	// B: the distance already known when the pick arrives
 	const b = scanner();
 	b.freq(4);
 	b.roll(ROOT[0], ROOT[1]);
 	b.pick(personPick());
-	for (let f = 0; f < 6; f++) b.tick();
-	const vb = seen(b);
+	const vb = ticks(b);
 	expect(vb.tag && vb.card, "B: distance first: tag and card both name the person (" + show(vb) + ")");
-	// C: the hover point is still the last thing hovered before the person (a kiosk to the right, x 1650): the HUD
-	// sends no new point while the crosshair stays on him.
+	// C: the hover point is left from the previous target (a kiosk, x 1650) and no point is sent for the person:
+	// the person is not judged by it, so both show; the next point decides
 	const c = scanner();
 	c.freq(12);
 	c.roll(1650, 520);
-	c.pick(personPick());
+	c.pick(KIOSK);
 	c.freq(4);
-	for (let f = 0; f < 6; f++) c.tick();
-	const vc = seen(c);
-	expect(vc.mode === "PERSON SCAN" && vc.tag && vc.card, "C: a hover point left from the previous object: tag and card both name the person (" + show(vc) + ")");
-	// D: the crosshair right on him: both, every tick, and the tag is not dropped once the card is drawn
+	c.pick(personPick());
+	const vc = ticks(c);
+	expect(vc.mode === "PERSON SCAN" && vc.tag && vc.card, "C: a hover point left from the previous target: tag and card both name the person (" + show(vc) + ")");
+	c.freq(5);
+	expect(ticks(c).tag, "C: a distance change while the point is not the person's does not hide him");
+	c.roll(1700, 520);
+	const vc2 = ticks(c);
+	expect(!vc2.tag && !vc2.card, "C: a point for him that is off the crosshair hides both (" + show(vc2) + ")");
+	c.roll(960, 540);
+	expect(ticks(c).tag && seen(c).card, "C: and the crosshair back on him shows both");
+	// D: the crosshair right on him: both, every tick
 	const d = scanner();
 	d.freq(4);
 	d.roll(960, 540);
@@ -140,6 +162,38 @@ block("hover with auto scan", () => {
 	d.pick({ uPickRefType: NONE, sName: "", uFormID: 0, uHandle: 0 });
 	d.tick();
 	expect(d.mode === "PLANET SCAN" && !d.hzsP.Social.visible && !d.hzsP.Tag.visible, "F: off the person: no card and no tag (" + show(seen(d)) + ")");
+});
+
+block("crosshair off the person: hidden", () => {
+	// a: the point is far to the side, the distance known: a person picked there shows neither card nor tag
+	const a = scanner();
+	a.freq(4);
+	a.roll(960 + 1920 * 0.25, 540);
+	a.pick(personPick());
+	const va = ticks(a);
+	expect(va.mode === "PERSON SCAN" && !va.card && !va.tag && !va.aim, "a: the pick is a person but the crosshair is off him: no card, no tag (" + show(va) + ")");
+	// a2: the same with the distance arriving after the pick
+	const a2 = scanner();
+	a2.roll(960 - 1920 * 0.25, 540);
+	a2.pick(personPick());
+	a2.freq(4);
+	const v2 = ticks(a2);
+	expect(!v2.card && !v2.tag, "a2: the distance arrives later and the point is still off him: no card, no tag (" + show(v2) + ")");
+	// a3: the crosshair leaves him while the pick is still the person (the point moves away)
+	const a3 = scanner();
+	a3.freq(4);
+	a3.roll(960, 540);
+	a3.pick(personPick());
+	expect(ticks(a3).tag, "a3: on him: shown");
+	a3.roll(960 + 1920 * 0.3, 540);
+	const v3 = ticks(a3);
+	expect(!v3.card && !v3.tag, "a3: the point moves off him: both hidden (" + show(v3) + ")");
+	// a4: a lifted point above his head, past the margin, is off him
+	const a4 = scanner();
+	a4.freq(4);
+	a4.roll(960, 50);
+	a4.pick(personPick());
+	expect(!ticks(a4).tag, "a4: a point far above his head is off him (" + show(seen(a4)) + ")");
 });
 
 block("other picks keep the aim gate", () => {
@@ -164,7 +218,9 @@ block("other picks keep the aim gate", () => {
 block("source", () => {
 	const ret = body(HZS, "hzsDrawRet");
 	expect(ret.indexOf("hzsSocShownFor") < 0 && !/if\(tag != null[^\n]*\{ tag = null; \}/.test(ret.slice(0, ret.indexOf("hzsSer(tag)"))), "the world tag is never dropped for the person the card names");
-	expect(!/hzsAim === false/.test(body(HZS, "hzsMSocial")), "the person card is not hidden by the hover aim flag (the mode row's own test, hzsSocialOn, decides it)");
+	expect(/hzsAim === false/.test(body(HZS, "hzsMSocial")) && /hzsAim === false/.test(body(HZS, "hzsMTag")), "the person card and the tag keep the aim gate");
+	expect(/hzsAimApply\(\)/.test(body(HZS, "hzsOnFD")) && body(HZS, "hzsOnFD").indexOf("hzsFDDist") >= 0, "the scan distance retests the aim once per whole-meter change");
+	for (const n of ["hzsSocRemember", "hzsSocNm", "hzsSocId"]) expect(HZS.indexOf(n) < 0, n + " is gone (written, never read)");
 	expect(/"n":who/.test(body(HZS, "hzsMSocial")), "the person card model carries the name");
 	expect(!NO_POLL.test(body(HZS, "hzsMTag") + body(HZS, "hzsMSocial") + body(HZS, "hzsDrawRet") + body(HZS, "hzsDrawPanel")), "no bounds, timers or frame handlers added");
 	expect(body(HZS, "hzsTick").indexOf("hzsAim") < 0, "the frame tick still does not run the aim check");
