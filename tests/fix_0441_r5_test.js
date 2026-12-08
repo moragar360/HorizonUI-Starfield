@@ -188,11 +188,11 @@ block("item 4", () => {
 	}
 	// one cap drawn by the shared helper: the ring and the key's whole field inside the box
 	const recs = [];
-	const g = { lineStyle() {}, beginFill() {}, endFill() {}, drawRoundRect(x, y, w, hh) { recs.push([x, y, w, hh]); } };
+	const g = { lineStyle() {}, beginFill() {}, endFill() {}, moveTo() {}, lineTo() {}, curveTo() {}, drawRoundRect(x, y, w, hh) { recs.push([x, y, w, hh]); } };
 	global.flash = { text: { TextFieldAutoSize: { NONE: "none", LEFT: "left" } } };
 	const ch = R.baseHost({ flash: global.flash, hzcSet(t) { t.textWidth = 9; } });
 	const capFn = R.fnText(HZC, "hzcCapDraw");
-	if (capFn) R.bind(ch, HZC, "hzcCapDraw");
+	if (capFn) { R.bind(ch, HZC, "hzcCapDraw"); if (R.fnText(HZC, "hzcCapRing")) R.bind(ch, HZC, "hzcCapRing"); }
 	expect(!!capFn, "item 4: one cap helper for the toast and the tutorial card (hzcCapDraw)");
 	if (capFn) {
 		// round 6: Flash's auto-sized field is its text plus 2 px gutters; a fixed field keeps its width
@@ -207,14 +207,14 @@ block("item 4", () => {
 	// the whole toast: the cap stays inside the card at every toast scale, with the margin under the row
 	for (const z of [0.75, 1, 1.07, 1.25, 1.5]) {
 		const rings = [], kids = [];
-		const gg = { beginFill() {}, endFill() {}, drawCircle() {}, lineStyle() {}, moveTo() {}, lineTo() {}, drawRect() {}, drawRoundRect(x, y, w, hh) { rings.push([x, y, w, hh]); } };
+		const gg = { beginFill() {}, endFill() {}, drawCircle() {}, lineStyle() {}, moveTo() {}, lineTo() {}, curveTo() {}, drawRect() {}, drawRoundRect(x, y, w, hh) { rings.push([x, y, w, hh]); } };
 		const mk = () => ({ kids: [], addChild(k) { this.kids.push(k); kids.push(k); }, removeChildAt() { this.kids.shift(); }, get numChildren() { return this.kids.length; }, graphics: gg });
 		const t = R.baseHost({ HZC_TST_HEAD: ["NEW MISSION"], HZC_EDGE: 0.1, Shape: function () { return mk(); }, Math: Math, flash: global.flash,
 			hzcToastScale: () => z, hzcToastCol: () => 0xffffff, hzcLt: (s) => s, hzcFit() {}, hzcCard() {}, hzcToastIcon() {}, hzcToastBar() {},
 			hzcField: () => ({ textWidth: 0, textHeight: 0, x: 0, y: 0, width: 100, height: 20 }),
 			hzcSet: (tf, s, role, size) => { tf.text = s; tf.size = size; tf.textHeight = Math.ceil(size * 1.2); tf.textWidth = String(s).length * size * 0.6; } });
 		for (const n of ["hzcKeyBox", "hzcHoldFs", "hzcHoldRow", "hzcToastDraw"]) R.bind(t, HZC, n);
-		if (capFn) R.bind(t, HZC, "hzcCapDraw");
+		if (capFn) { R.bind(t, HZC, "hzcCapDraw"); if (R.fnText(HZC, "hzcCapRing")) R.bind(t, HZC, "hzcCapRing"); }
 		const tf = R.fnText(HZC, "hzcToastDraw");
 		t.hzcToastDraw = R.mkFn(t, R.argNames(tf.sig), tf.body.replace(/Sprite\(e\.s\)/, "e.s"));
 		const ev = { s: mk(), st: 0, title: "ONE SMALL STEP", line: "Follow the supervisor", sub: "", hint: "SET MISSION ACTIVE", hintKey: "L" };

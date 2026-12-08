@@ -260,7 +260,7 @@ function mkField(grow) {
 }
 function toast(z, grow, hintKey, hint) {
 	const rings = [], kids = [];
-	const gg = { beginFill() {}, endFill() {}, drawCircle() {}, lineStyle() {}, moveTo() {}, lineTo() {}, drawRect() {}, drawRoundRect(x, y, w, hh) { rings.push([x, y, w, hh]); } };
+	const gg = { beginFill() {}, endFill() {}, drawCircle() {}, lineStyle() {}, moveTo() {}, lineTo() {}, curveTo() {}, drawRect() {}, drawRoundRect(x, y, w, hh) { rings.push([x, y, w, hh]); } };
 	const mk = () => ({ kids: [], addChild(k) { this.kids.push(k); kids.push(k); }, removeChildAt() { this.kids.shift(); }, get numChildren() { return this.kids.length; }, graphics: gg });
 	global.flash = { text: { TextFieldAutoSize: { NONE: "none", LEFT: "left" } } };
 	let measuring = true;
@@ -269,7 +269,7 @@ function toast(z, grow, hintKey, hint) {
 		hzcFit(tf, w) { if (tf.textWidth > w) { tf.text = tf.text.slice(0, Math.max(1, Math.floor(w / (13 * 0.62)))) + "..."; tf.textWidth = w; } },
 		hzcField: () => mkField(grow),
 		hzcSet: (tf, s, role, size) => tf.set(s, size, measuring) });
-	for (const n of ["hzcKeyBox", "hzcHoldFs", "hzcHoldRow", "hzcToastDraw", "hzcCapDraw"]) R.bind(t, HZC, n);
+	for (const n of ["hzcKeyBox", "hzcHoldFs", "hzcHoldRow", "hzcToastDraw", "hzcCapDraw", "hzcCapRing"]) { if (R.fnText(HZC, n)) R.bind(t, HZC, n); }
 	const cap = t.hzcCapDraw;
 	t.hzcCapDraw = function () { measuring = false; const r = cap.apply(t, arguments); measuring = true; return r; };
 	const tf = R.fnText(HZC, "hzcToastDraw");

@@ -1540,6 +1540,13 @@
       // the drawn key (face, hinting, letter spacing) was cut off. The field now sizes itself to its text and is
       // centered on the cap by position, so it can never cut the key. The cap's left edge is a whole pixel, so the
       // 1 px ring and the key share one grid (the toast passed a fractional x after the measured HOLD word).
+      // 0.44.1 round 7: the RIGHT edge of the ring was missing, not the key (pixels of an in-game capture: the 1 px right
+      // column of the cap sat at the fill level for the whole straight part between the corner arcs, 22 of 22 rows,
+      // while the left column stayed at ring level on every row). drawRoundRect strokes one closed path that starts and
+      // ends on the right edge, and the game's renderer drops that last, closing segment (the v0.40.2 note in the scanner
+      // key cap, hzsKeycap, says the same); one call for ring and fill did not cure it. The fill stays a drawRoundRect
+      // with no stroke; the ring is its own open path (hzcCapRing) that starts on the top edge and draws its first
+      // segment twice, so no segment that matters is the one the renderer drops.
       // Inputs: card graphics, the key field, cap left / top / width / height, the measured line height, key, size.
       // Outputs: the ring and fill on g; the field sized and placed. Dependencies: hzcSet. Author: Moragar.
       // Last modified: 2026-12-07.
@@ -1549,17 +1556,51 @@
          var r:Number = Math.min(kh,8) / 2;
          var x0:Number = Math.round(x);
          var y0:Number = Math.round(y);
-         g.lineStyle(1,word,0.9,true);
+         g.lineStyle();
          g.beginFill(word,0.12);
          g.drawRoundRect(x0 + 0.5,y0 + 0.5,kw - 1,kh - 1,r * 2 - 1,r * 2 - 1);
          g.endFill();
-         g.lineStyle();
+         this.hzcCapRing(g,x0 + 0.5,y0 + 0.5,kw - 1,kh - 1,r - 0.5,word,0.9);
          // 0.44.1 round 6: the field sizes itself to the key (no fixed box to cut it) and is centered on the cap
          kt.autoSize = flash.text.TextFieldAutoSize.LEFT;
          kt.embedFonts = true;
          this.hzcSet(kt,key,"hnm",hs,0xF4F8FA,0.4,"left");
          kt.x = x0 + Math.round((kw - kt.width) / 2);
          kt.y = Math.round(y0 + (kh - (th + 4)) / 2);
+      }
+      // Purpose: the 1 px ring of a key cap as an open path (never a closed drawRoundRect stroke, see hzcCapDraw).
+      // The path starts at the middle of the top edge, runs clockwise on straight lines and 45 degree quadratic curves
+      // (two per corner), comes back to the start, and repeats the first segment, so the renderer's dropped last segment
+      // is a copy. Every point is inside [x, x + w] x [y, y + h]. Edge-driven: runs once per card draw.
+      // Inputs: graphics, ring box left / top / width / height, corner radius, color, alpha. Outputs: the stroke on g.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-07.
+      private function hzcCapRing(g:*, x:Number, y:Number, w:Number, h:Number, rad:Number, col:uint, a:Number) : void
+      {
+         var c:Number = Math.max(0,Math.min(rad,Math.min(w,h) / 2));
+         var k:Number = 0.41421356 * c;
+         var m:Number = 0.70710678 * c;
+         var l:Number = x;
+         var rt:Number = x + w;
+         var t:Number = y;
+         var b:Number = y + h;
+         var mx:Number = Math.round(x + w / 2);
+         g.lineStyle(1,col,a,true);
+         g.moveTo(mx,t);
+         g.lineTo(rt - c,t);
+         g.curveTo(rt - c + k,t,rt - c + m,t + c - m);
+         g.curveTo(rt,t + c - k,rt,t + c);
+         g.lineTo(rt,b - c);
+         g.curveTo(rt,b - c + k,rt - c + m,b - c + m);
+         g.curveTo(rt - c + k,b,rt - c,b);
+         g.lineTo(l + c,b);
+         g.curveTo(l + c - k,b,l + c - m,b - c + m);
+         g.curveTo(l,b - c + k,l,b - c);
+         g.lineTo(l,t + c);
+         g.curveTo(l,t + c - k,l + c - m,t + c - m);
+         g.curveTo(l + c - k,t,l + c,t);
+         g.lineTo(mx,t);
+         g.lineTo(rt - c,t);
+         g.lineStyle();
       }
       // Purpose: the hold line, drawn once from hzcToastDraw. HOLD, a key-cap pill, and the action label.
       // The pill matches the Settings footer key cap: a rounded box, a light fill, and a 1 px ring.

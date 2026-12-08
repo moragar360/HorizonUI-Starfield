@@ -261,7 +261,7 @@ expect(none.hzcHoldHint(101) == null && none.hzcHoldTaken() === false, "a hidden
 function drawHold(advance, lineH, key, zz) {
 	const gops = [];
 	const kids = [];
-	const g = { lineStyle() {}, beginFill() {}, endFill() {}, drawRoundRect() { gops.push([].slice.call(arguments)); } };
+	const g = { lineStyle() {}, beginFill() {}, endFill() {}, moveTo() {}, lineTo() {}, curveTo() {}, drawRoundRect() { gops.push([].slice.call(arguments)); } };
 	const s = { addChild(c) { kids.push(c); return c; } };
 	const h = baseHost({
 		hzcLt(v) { return v; },
@@ -279,6 +279,7 @@ function drawHold(advance, lineH, key, zz) {
 	bind(h, src, "hzcHoldFs");
 	bind(h, src, "hzcHoldRow");
 	if (src.indexOf("private function hzcCapDraw(") >= 0) bind(h, src, "hzcCapDraw");
+	if (src.indexOf("private function hzcCapRing(") >= 0) bind(h, src, "hzcCapRing");
 	h.hzcHoldRow(s, g, 0, 0, 400, zz === undefined ? 1 : zz, key, "SET MISSION ACTIVE");
 	return { gops, kids };
 }
