@@ -1,0 +1,711 @@
+// Purpose: behavior tests for the ship builder's parts view. They run the movie's own
+//    ActionScript (HsbBrowser.as, and openAssign from HorizonShipBuilder.as) under Node
+//    against a toy game: a category ring, a part list per tab, the hidden game list and
+//    the palette's two handlers.
+// What is proven (each fails on the 0.44 base and passes with the parts view fix):
+//    1. categories come from one lap of the game's ring on every palette show, and a
+//       tile press sends one offset, the difference of two reported indices;
+//    2. a tile shows the game's live list, never a saved list in its place;
+//    3. a part on an unknown or mod tab gets a type from its tab;
+//    4. a press places the pressed form id, even when the game list did not follow;
+//    5. Assign opens for the part the Selected Module card shows.
+// Also checked: the lap is bounded (one ring trip, a stall guard, a lap cap), the lap
+//    builds no rows and asks no makers on the tabs it passes, and the player's own
+//    categories stay beside the game's tabs.
+// Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
+//    same test can be pointed at another revision's sources.
+// Run: node shipbuilder/tests/parts_view_test.js
+// Dependencies: lib/as_harness.js. No game, no Flash player, no network.
+// Author: Moragar. Last modified: 2026-12-08.
+"use strict";
+
+const path = require("path");
+const harness = require("./lib/as_harness.js");
+
+const asDir = process.env.HSB_AS_DIR || path.join(__dirname, "..", "actionscript");
+
+let failed = 0;
+let passed = 0;
+function expect(cond, msg) {
+	if (cond) { passed++; console.log("ok   " + msg); return; }
+	failed++;
+	console.log("FAIL " + msg);
+}
+function same(a, b) {
+	return JSON.stringify(a) === JSON.stringify(b);
+}
+// One scenario. A throw inside it is a failed check, not a crashed run, so every
+// scenario reports even on sources that lack a function the fix added.
+function scenario(name, fn) {
+	console.log("# " + name);
+	try {
+		fn();
+	} catch (err) {
+		failed++;
+		console.log("FAIL " + name + ": threw " + (err && err.message ? err.message : err));
+	}
+}
+
+// ---- the toy game ------------------------------------------------------------------------
+
+function part(id, name, extra) {
+	return Object.assign({ id: id, name: name }, extra || {});
+}
+
+// Purpose: one palette with a browser on it.
+// Inputs: tabs [{name, parts}], the start index, sync (the game answers a category
+//    change inside the call, or on the next pump), the plugin's replies.
+// Outputs: the browser, the hub stub, the game, and the record of everything sent.
+function makeWorld(opt) {
+	const env = harness.baseEnv({});
+	env.HsbPillModel = {
+		MAX_COLUMNS: 4,
+		tabKey: (s) => String(s).replace(/[^A-Za-z0-9]/g, ""),
+		columnId: (s) => String(s).replace(/[^A-Za-z0-9]/g, ""),
+		test: () => 1,
+		trim: (s) => String(s).replace(/^\s+|\s+$/g, ""),
+		words: (s) => String(s),
+	};
+	env.HsbKit = { LABEL: 0, TEXT: 0, MUTED: 0, DIM: 0 };
+	env.HorizonShipBuilder = { SETTLE_CAP_MS: 4000, clampInt: (v, a, b) => Math.max(a, Math.min(b, v)) };
+	const assignOpened = [];
+	env.HsbAssign = { open: (kit, hsb, row) => { assignOpened.push(row); } };
+	const Browser = harness.loadClass(path.join(asDir, "HsbBrowser.as"), env);
+	const Hub = harness.loadClass(path.join(asDir, "HorizonShipBuilder.as"), env);
+
+	const sent = [];
+	const dll = [];
+	const notes = [];
+	const world = { env, sent, dll, notes, assignOpened, Browser };
+
+	const game = {
+		tabs: opt.tabs,
+		index: opt.start || 0,
+		sync: opt.sync !== false,
+		queue: [],
+		silent: false,
+		placed: [],
+		previews: [],
+		upgrade: false,
+		payload() {
+			const n = this.tabs.length;
+			const tab = this.tabs[this.index];
+			return {
+				bShowWidget: true,
+				bIsUpgradeMode: this.upgrade,
+				sCategoryName: tab.name,
+				sPrevCategoryName: n > 1 ? this.tabs[(this.index - 1 + n) % n].name : "",
+				sNextCategoryName: n > 1 ? this.tabs[(this.index + 1) % n].name : "",
+				iCategoryIndex: tab.index !== undefined ? tab.index : this.index,
+				iStartingIndex: 0,
+				sStatName1: "$HULL",
+				aPartList: tab.parts.map((p) => ({ uFormID: p.id, text: p.name, iconImage: "", bDisabled: Boolean(p.disabled), iVariants: 1, iStat1: p.stat || 0 })),
+			};
+		},
+		// The game fills its own list first (the palette's update), then tells the movie.
+		deliver() {
+			const data = this.payload();
+			list.fill(data.aPartList);
+			browser.onParts(data);
+		},
+		change(offset) {
+			const n = this.tabs.length;
+			this.index = (((this.index + offset) % n) + n) % n;
+			if (this.silent) return;
+			if (this.sync) this.deliver();
+			else this.queue.push(1);
+		},
+		// Delivers queued landings one at a time, as separate updates. Returns how many.
+		pump(max) {
+			let n = 0;
+			while (this.queue.length > 0 && (max === undefined || n < max)) {
+				this.queue.shift();
+				this.deliver();
+				n++;
+			}
+			return n;
+		},
+		show() { this.deliver(); },
+		hide() { browser.onParts({ bShowWidget: false }); },
+	};
+
+	const list = {
+		entries: [],
+		sel: 0,
+		visible: true,
+		disableInput: false,
+		frozen: false,
+		locked: false,
+		feeds: 0,
+		fill(entries) { this.entries = entries.slice(); this.sel = 0; },
+		get entryCount() { return this.entries.length; },
+		GetDataForEntry(i) { return this.entries[i]; },
+		InitializeEntries(entries) { this.feeds++; if (this.locked) return; this.entries = entries.slice(); this.sel = 0; },
+		get selectedIndex() { return this.sel; },
+		set selectedIndex(v) {
+			if (this.frozen) return;
+			this.sel = v;
+			palette.onListSelectionChanged();
+		},
+		get selectedEntry() { return this.entries[this.sel]; },
+		addEventListener() {},
+	};
+	const palette = {
+		ModuleEntries_mc: list,
+		onListEntrySelected() { hub.send(game.upgrade ? "ShipEditor_SelectedUpgrade" : "ShipEditor_SelectedShipPart", { uFormID: list.selectedEntry.uFormID }); },
+		onListSelectionChanged() { if (!list.visible) return; hub.send(game.upgrade ? "ShipEditor_PreviewUpgrade" : "ShipEditor_PreviewShipPart", { uFormID: list.selectedEntry.uFormID }); },
+	};
+
+	const makers = opt.makers || {};
+	function callDll(kind, text) {
+		dll.push({ kind, text: String(text) });
+		if (kind === "cats") return opt.cats !== undefined ? opt.cats : "-";
+		if (kind === "catsave") return "ok";
+		if (kind === "partcache") return opt.partcache !== undefined ? opt.partcache : "-";
+		if (kind === "partsave") return "ok";
+		if (kind === "partkind") return "module";
+		if (kind === "makerlist") return opt.makersReady === false && !world.makersReady ? "" : "-";
+		if (kind === "catalog") return "";
+		if (kind === "assign") return "ok";
+		if (kind === "makers") {
+			if (opt.makersReady === false && !world.makersReady) return "";
+			const out = [];
+			for (const line of String(text).split("\n")) {
+				const id = line.split("\t")[0];
+				if (makers[id] !== undefined) out.push(id + "\t" + makers[id]);
+				else if (opt.answerAll) out.push(id + "\t\t\t\t");
+			}
+			return out.join("\n");
+		}
+		return "";
+	}
+
+	const kit = {
+		lrg: false,
+		accent: 0,
+		u: (v) => v,
+		text: () => ({ text: "" }),
+		put: (tf, raw) => { tf.text = String(raw).replace(/^\$/, ""); },
+	};
+	const host = { ModulePalette_mc: palette, BGSCodeObj: { hsbDll: callDll } };
+	// The hub is a stub that carries the real openAssign; the rest of the hub draws.
+	const hub = { openAssign: Hub.proto.openAssign };
+	Object.assign(hub, {
+		kit,
+		debugging: true,
+		groupMode: "off",
+		density: "compact",
+		columnSets: {},
+		dVariant: null,
+		dModule: null,
+		pills: { onFor: () => [], toggle() {}, clearTab() {} },
+		note: (line) => { notes.push(String(line)); },
+		send: (name, obj) => {
+			sent.push({ name, obj });
+			if (name === "ShipEditor_ChangeModuleCategory") game.change(obj.iCategoryOffset);
+			if (name === "ShipEditor_SelectedShipPart" || name === "ShipEditor_SelectedUpgrade") game.placed.push(Number(obj.uFormID));
+			if (name === "ShipEditor_PreviewShipPart" || name === "ShipEditor_PreviewUpgrade") game.previews.push(Number(obj.uFormID));
+		},
+		callDll,
+		settle() {},
+		holdFor() {},
+		mark() {},
+		frame: () => env.clock,
+		hostClip: () => host,
+		partCredits: () => 0,
+		holdsPointer: () => false,
+		endText() {},
+		beginText() {},
+		setSetting() {},
+		saveSettings() {},
+		pillsWarning: () => "",
+		bannerWanted: () => false,
+		groupsBy: () => false,
+	});
+	const browser = Browser.create();
+	browser.__super = function (k) { this.kit = k; };
+	browser.HsbBrowser(kit, hub);
+	browser.visible = true;
+	// Nothing is drawn under Node: a paint only clears the request.
+	browser.paint = function () { this.dirty = false; };
+	hub.browser = browser;
+
+	Object.assign(world, { game, list, palette, hub, browser });
+	world.offsets = () => sent.filter((e) => e.name === "ShipEditor_ChangeModuleCategory").map((e) => e.obj.iCategoryOffset);
+	world.calls = (kind) => dll.filter((e) => e.kind === kind);
+	world.tiles = () => browser.gridTiles();
+	world.gameTiles = () => browser.gridTiles().filter((t) => t.custom !== true);
+	// Tiles of the ring the game offers now. A tab that is only known from a saved list
+	// carries index -1 and is not one of them.
+	world.ringTiles = () => browser.gridTiles().filter((t) => t.custom !== true && Number(t.index) >= 0);
+	// Every form id a maker request named.
+	world.askedIds = () => dll.filter((e) => e.kind === "makers").map((e) => e.text.split("\n").map((line) => line.split("\t")[0])).reduce((a, b) => a.concat(b), []);
+	world.tile = (names) => browser.gridTiles().find((t) => t.custom !== true && names.indexOf(String(t.name)) >= 0);
+	world.rowIds = () => browser.partRows().map((r) => String(r.id));
+	world.shownIds = () => (browser.leaves || []).map((r) => String(r.id));
+	world.reset = () => { sent.length = 0; dll.length = 0; notes.length = 0; game.placed.length = 0; game.previews.length = 0; list.feeds = 0; };
+	return world;
+}
+
+// A ring as a modded game builds it: names the recipe list does not have, one label in
+// capitals, and "Gear" where the old tile said "Landing Gear".
+function modRing() {
+	return [
+		{ name: "Weapons", parts: [part(101, "Disruptor 3300 Alpha Beam")] },
+		{ name: "Engines", parts: [part(201, "White Dwarf 1000"), part(202, "White Dwarf 2000")] },
+		{ name: "Gear", parts: [part(301, "NG-10 Landing Gear"), part(302, "NG-20 Landing Gear")] },
+		{ name: "Connectors", parts: [part(401, "Passage Module 1x1")] },
+		{ name: "Antares Fulcrum Components", parts: [part(501, "Fulcrum Filter"), part(502, "Fulcrum Housing")] },
+		{ name: "CARGO", parts: [part(601, "Galleon S201 Cargo Hold")] },
+		{ name: "Habs", parts: [part(701, "Deimos Belly 2x1"), part(702, "Hab Door Insert")] },
+	];
+}
+
+// The plugin's recipe index as the 0.44 base receives it: another order than the ring,
+// labels rebuilt from editor ids, categories the ring does not have.
+const RECIPE_INDEX = [
+	"C\t0\t0\tCategory_ShipMod_Hab\tHabs\t2",
+	"C\t1\t0\tCategory_ShipMod_Weapon\tWeapons\t1",
+	"C\t2\t0\tCategory_ShipMod_Bay\tBays\t0",
+	"C\t3\t0\tCategory_ShipMod_Gear\tLanding Gear\t2",
+	"C\t4\t0\tCategory_ShipMod_Engine\tEngines\t2",
+	"C\t5\t0\tCategory_ShipMod_Cargo\tCargo\t1",
+	"C\t6\t0\tSSEO_Connector\tConnector\t1",
+	"C\t7\t0\tDM_Antares_Filter\tAntares Fulcrum Filter\t2",
+].join("\n");
+
+// ---- 1. the lap and the index switch -----------------------------------------------------
+
+for (const sync of [true, false]) {
+	const mode = sync ? "answers inside the call" : "answers on a later update";
+	scenario("lap on every palette show (game " + mode + ")", () => {
+		const w = makeWorld({ tabs: modRing(), start: 2, sync });
+		w.browser.applyIndex(RECIPE_INDEX);
+		w.game.show();
+		w.game.pump();
+		const ring = modRing().map((t) => t.name);
+		expect(same(w.offsets(), [1, 1, 1, 1, 1, 1, 1]), "first show: one +1 per tab, one ring trip (got " + JSON.stringify(w.offsets()) + ")");
+		expect(w.game.index === 2, "the lap ends on the tab it started from (index " + w.game.index + ")");
+		expect(same(w.ringTiles().map((t) => String(t.name)), ring), "tiles are the game's ring, in index order, with the game's names");
+		expect(same(w.ringTiles().map((t) => Number(t.index)), [0, 1, 2, 3, 4, 5, 6]), "each tile carries the index the game reported");
+		expect(same(w.rowIds(), ["301", "302"]), "the start tab's live list is built after the lap");
+		expect(w.askedIds().length > 0 && w.askedIds().every((id) => id === "301" || id === "302"), "tabs the lap passes ask no makers (asked " + JSON.stringify(w.askedIds()) + ")");
+		expect(w.list.feeds <= 1, "tabs the lap passes do not feed the game list (" + w.list.feeds + " feeds)");
+		expect(w.gameTiles().filter((t) => t.active === true).length === 1 && String(w.gameTiles().find((t) => t.active === true).name) === "Gear", "the open tab's tile is the active one");
+
+		// A second show with a weapon selected: the game builds a shorter ring.
+		w.game.hide();
+		w.reset();
+		w.game.tabs = [modRing()[0], { name: "Ballistic", parts: [part(111, "Dangan 6000 Autocannon")] }, { name: "Missiles", parts: [part(121, "Atlatl 270A Missile Launcher")] }];
+		w.game.index = 0;
+		w.game.show();
+		w.game.pump();
+		expect(same(w.offsets(), [1, 1, 1]), "second show: the lap runs again (got " + JSON.stringify(w.offsets()) + ")");
+		expect(same(w.ringTiles().map((t) => String(t.name)), ["Weapons", "Ballistic", "Missiles"]), "tiles follow the ring of the new show");
+		const gearNow = w.gameTiles().find((t) => String(t.name) === "Gear");
+		expect(gearNow !== undefined && Number(gearNow.index) < 0, "a tab listed earlier that is not on this ring keeps a tile for its saved list");
+	});
+
+	scenario("tile press switches by reported index (game " + mode + ")", () => {
+		const w = makeWorld({ tabs: modRing(), start: 6, sync });
+		w.browser.applyIndex(RECIPE_INDEX);
+		w.game.show();
+		w.game.pump();
+		w.reset();
+		// Habs is open (index 6). Gear is index 2 on the ring and index 3 in the recipe list.
+		const gear = w.tile(["Gear", "Landing Gear"]);
+		expect(gear !== undefined, "a tile for the game's Gear tab exists");
+		w.browser.onAct("cat", String(gear.id));
+		w.game.pump();
+		expect(same(w.offsets(), [-4]), "one offset: target index 2 minus open index 6 (got " + JSON.stringify(w.offsets()) + ")");
+		expect(w.game.index === 2, "the game is on Gear (index " + w.game.index + ")");
+		expect(same(w.rowIds(), ["301", "302"]), "the list shows Gear's parts");
+		expect(String(w.browser.jumpHint || "") === "", "no \"could not open\" hint");
+
+		// A tab only the game names (a mod category).
+		w.reset();
+		const mod = w.tile(["Antares Fulcrum Components"]);
+		expect(mod !== undefined, "a tile for the mod tab exists under the game's name");
+		w.browser.onAct("cat", String(mod.id));
+		w.game.pump();
+		expect(same(w.offsets(), [2]), "one offset to the mod tab: 4 minus 2 (got " + JSON.stringify(w.offsets()) + ")");
+		expect(same(w.rowIds(), ["501", "502"]), "the list shows the mod tab's parts");
+	});
+}
+
+scenario("two tabs with one name stay two tiles, told apart by index", () => {
+	const tabs = [
+		{ name: "Habs", parts: [part(1, "Hab A")] },
+		{ name: "Structural", parts: [part(2, "Wing Port"), part(3, "Wing Starboard")] },
+		{ name: "Engines", parts: [part(4, "Engine A")] },
+		{ name: "Structural", parts: [part(5, "Nose A"), part(6, "Nose B"), part(7, "Nose C")] },
+	];
+	const w = makeWorld({ tabs, start: 0 });
+	w.game.show();
+	const twins = w.gameTiles().filter((t) => String(t.name) === "Structural");
+	expect(twins.length === 2, "both Structural tabs have a tile (" + twins.length + ")");
+	w.reset();
+	w.browser.onAct("cat", String(twins[1].id));
+	expect(same(w.offsets(), [3]) && same(w.rowIds(), ["5", "6", "7"]), "the second tile opens the second tab (offsets " + JSON.stringify(w.offsets()) + ", rows " + JSON.stringify(w.rowIds()) + ")");
+});
+
+scenario("the lap is bounded", () => {
+	// A game that stops answering in the middle of the lap.
+	const w = makeWorld({ tabs: modRing(), start: 0, sync: false });
+	w.game.show();
+	w.game.pump(2);
+	w.game.silent = true;
+	w.game.pump();
+	const before = w.offsets().length;
+	w.env.clock = 1000;
+	expect(w.browser.checkLoadingCap(w.env.clock) === true, "the stall guard waits inside the cap");
+	w.env.clock = 4000 + 4001;
+	expect(w.browser.checkLoadingCap(w.env.clock) === false, "the stall guard ends the lap at the cap");
+	expect(w.offsets().length === before, "no step is sent after the stall");
+	expect(w.rowIds().length > 0, "the open tab is built after a stalled lap (" + w.rowIds().length + " rows)");
+	expect(w.browser.checkLoadingCap(w.env.clock + 10) === false, "nothing keeps the frame listener after that");
+
+	// A ring that never comes back to the start index: the index grows on every step.
+	const endless = [];
+	for (let i = 0; i < 2000; i++) endless.push({ name: "Tab " + i, index: i, parts: [part(9000 + i, "Part " + i)] });
+	const e = makeWorld({ tabs: endless, start: 0 });
+	e.game.show();
+	expect(e.offsets().length > 0 && e.offsets().length <= 512, "a lap takes at most 512 steps (" + e.offsets().length + ")");
+
+	// A ring that the game keeps rebuilding: the same index comes back under new names.
+	const shifty = makeWorld({ tabs: modRing(), start: 0 });
+	const base = shifty.game.change.bind(shifty.game);
+	let renames = 0;
+	shifty.game.change = function (offset) {
+		renames++;
+		this.tabs = modRing().map((t, i) => ({ name: t.name + " v" + renames, parts: t.parts }));
+		base(offset);
+	};
+	shifty.game.show();
+	const laps = shifty.notes.filter((n) => n.indexOf("CATEGORIES lap start") === 0).length;
+	expect(laps >= 1 && laps <= 3, "a ring that keeps changing starts at most three laps in one show (" + laps + ")");
+	expect(shifty.offsets().length <= 3 * 8, "and the steps stay bounded (" + shifty.offsets().length + ")");
+});
+
+scenario("a ring of one tab, and upgrade mode, start no lap", () => {
+	const one = makeWorld({ tabs: [{ name: "Habs", parts: [part(1, "Hab A")] }], start: 0 });
+	one.game.show();
+	expect(one.offsets().length === 0 && same(one.rowIds(), ["1"]), "one tab: no category event, the list is built");
+	const up = makeWorld({ tabs: modRing(), start: 0 });
+	up.game.upgrade = true;
+	up.game.show();
+	expect(up.offsets().length === 0 && same(up.rowIds(), ["101"]), "upgrade mode: no category event, the list is built");
+});
+
+scenario("a ring that changed under a tile press: one lap, then the press again", () => {
+	const w = makeWorld({ tabs: modRing(), start: 0 });
+	w.game.show();
+	w.reset();
+	// The game now offers a shorter ring (a module was selected on the ship) and Habs
+	// sits at another index, but the movie was not told.
+	w.game.tabs = [modRing()[0], modRing()[6], modRing()[1]];
+	w.game.index = 0;
+	const habs = w.tile(["Habs"]);
+	w.browser.onAct("cat", String(habs.id));
+	// The stale offset (6) wraps onto the tab the press left, which reads as an echo. No
+	// landing follows, so the Loading cap settles it.
+	w.env.clock += 4001;
+	w.browser.checkLoadingCap(w.env.clock);
+	expect(w.game.index === 1 && same(w.rowIds(), ["701", "702"]), "the press still ends on Habs (index " + w.game.index + ", rows " + JSON.stringify(w.rowIds()) + ")");
+	expect(same(w.ringTiles().map((t) => String(t.name)), ["Weapons", "Habs", "Engines"]), "the tiles follow the new ring");
+	// A tab the new ring does not have: the press ends with the hint, on a real tab.
+	const w2 = makeWorld({ tabs: modRing(), start: 0 });
+	w2.game.show();
+	w2.game.tabs = [modRing()[0], modRing()[1], modRing()[2]];
+	w2.game.index = 0;
+	const cargo = w2.tile(["CARGO"]);
+	w2.reset();
+	w2.browser.onAct("cat", String(cargo.id));
+	expect(String(w2.browser.jumpHint || "").indexOf("CARGO is not offered for the selected part") === 0, "a tab that left the ring gives the hint (" + w2.browser.jumpHint + ")");
+	expect(w2.rowIds().length > 0 && same(w2.rowIds(), w2.game.tabs[w2.game.index].parts.map((p) => String(p.id))), "and the list is the game's list for the tab it stands on");
+	expect(w2.offsets().length <= 1 + 3 + 1, "with a bounded number of steps (" + w2.offsets().length + ")");
+});
+
+// ---- 2. the tile shows the live list -----------------------------------------------------
+
+scenario("a tile shows the game's live list, not a saved one", () => {
+	const tabs = modRing();
+	const w = makeWorld({ tabs, start: 6 });
+	w.browser.applyIndex(RECIPE_INDEX);
+	w.game.show();
+	// Engines was listed once with two parts, so a saved list for it exists.
+	w.browser.onAct("cat", String(w.tile(["Engines"]).id));
+	w.browser.onAct("cat", String(w.tile(["Habs"]).id));
+	// The game now offers more engines (a new vendor, a level).
+	tabs[1].parts.push(part(203, "White Dwarf 3000"), part(204, "White Dwarf 3015"));
+	w.reset();
+	w.browser.onAct("cat", String(w.tile(["Engines"]).id));
+	expect(w.offsets().length === 1, "the press asks the game for the tab (" + w.offsets().length + " category events)");
+	expect(same(w.rowIds(), ["201", "202", "203", "204"]), "the list is what the game lists now (" + JSON.stringify(w.rowIds()) + ")");
+	expect(w.shownIds().length === 4 && w.shownIds().every((id) => id.indexOf("find:") !== 0), "every shown row is a game row that can be placed (" + JSON.stringify(w.shownIds()) + ")");
+	expect(String(w.browser.browseTab || "") === "", "no saved view stands in for the tab");
+});
+
+// ---- 3. type from the tab ----------------------------------------------------------------
+
+scenario("a part's type comes from its tab when the maker list has none", () => {
+	const tabs = [
+		{ name: "Connectors", parts: [part(1, "Passage Module 1x1")] },
+		{ name: "Antares Fulcrum Components", parts: [part(2, "Fulcrum Filter")] },
+		{ name: "Thrusters", parts: [part(3, "Side Thruster")] },
+		{ name: "Mod [Acme]", parts: [part(4, "Acme Widget")] },
+		{ name: "Habs [Deimos]", parts: [part(5, "Deimos Belly 2x1")] },
+		{ name: "Weapons (Laser)", parts: [part(6, "Disruptor 3300 Alpha Beam")] },
+		{ name: "CARGO", parts: [part(7, "Galleon S201 Cargo Hold")] },
+		{ name: "Large Elevators", parts: [part(8, "Elevator 3x3")] },
+		{ name: "Gear", parts: [part(9, "NG-10 Landing Gear", {})] },
+	];
+	const want = ["Connectors", "Antares Fulcrum Components", "Thruster", "Mod", "Hab", "Weapon", "Cargo", "Large Elevators", "Landing Gear"];
+	const w = makeWorld({ tabs, start: 0, makers: { 9: "Nova Galactic\tLanding Gear\t\t" } });
+	w.game.show();
+	for (let i = 0; i < tabs.length; i++) {
+		if (i > 0) w.browser.onAct("tab", 1);
+		const row = w.browser.partRows()[0];
+		expect(row !== undefined && String(row.partType) === want[i], "\"" + tabs[i].name + "\" gives type \"" + want[i] + "\" (got \"" + (row ? row.partType : "no row") + "\")");
+	}
+	// A saved row gets the same fallback from the tab it was listed on.
+	const saved = w.browser.poolRow({ id: "2", name: "Fulcrum Filter", stat1: 0, variants: 1, disabled: false }, "Antares Fulcrum Components", 0);
+	expect(String(saved.partType) === "Antares Fulcrum Components", "a saved row is typed by its tab too (got \"" + saved.partType + "\")");
+	const savedKnown = w.browser.poolRow({ id: "3", name: "Side Thruster", stat1: 0, variants: 1, disabled: false }, "Thrusters", 0);
+	expect(String(savedKnown.partType) === "Thruster", "a saved row on a known tab gets the table's type (got \"" + savedKnown.partType + "\")");
+});
+
+scenario("maker answers: kept for the visit, asked again once when they came too early", () => {
+	const tabs = [
+		{ name: "Shields [Acme]", parts: [part(1, "Bulwark 100"), part(2, "Deimos Guardian 200")] },
+		{ name: "Habs", parts: [part(3, "Door Insert A"), part(4, "Door Insert B")] },
+	];
+	// The plugin answers every asked id; parts 3 and 4 have no maker anywhere. Part 1
+	// was moved to a category with no maker, which the user file stores as "Unsorted".
+	const w = makeWorld({ tabs, start: 0, answerAll: true, makers: { 1: "Unsorted\tShield\t\t", 2: "Deimos\tShield\t\t" } });
+	w.game.show();
+	const first = w.browser.partRows().find((r) => String(r.id) === "1");
+	expect(first !== undefined && String(first.maker) === "Acme", "the \"Unsorted\" placeholder is no maker: the tab's bracket names the part (got \"" + (first ? first.maker : "") + "\")");
+	w.browser.onAct("tab", 1);
+	w.reset();
+	w.browser.onAct("tab", 1);
+	w.browser.onAct("tab", 1);
+	expect(w.askedIds().length === 0, "a part that was answered is not asked again in the visit (asked " + JSON.stringify(w.askedIds()) + ")");
+	const door = w.browser.partRows().find((r) => String(r.id) === "3");
+	expect(door !== undefined && String(door.maker) === "Unsorted" && String(door.partType) === "Hab", "a part nothing names is in the Unsorted group with its tab's type");
+
+	// The first list of a visit arrives before the plugin has read its maker files.
+	const early = makeWorld({ tabs: [{ name: "Habs", parts: [part(5, "Hab Cross Brace")] }], start: 0, makersReady: false, makers: { 5: "Nova Galactic\tHab\t\t" } });
+	early.game.show();
+	expect(String(early.browser.partRows()[0].maker) === "Unsorted", "before the maker files are read the part has no maker");
+	early.makersReady = true;
+	early.reset();
+	early.browser.learn({ bShowWidget: true, sModuleName: "Hab Cross Brace", aStats: [] });
+	expect(String(early.browser.partRows()[0].maker) === "Nova Galactic", "once they are read, the next module card names the part without a tab change (got \"" + early.browser.partRows()[0].maker + "\")");
+	early.reset();
+	early.browser.learn({ bShowWidget: true, sModuleName: "Hab Cross Brace", aStats: [] });
+	expect(early.calls("makers").length === 0 && early.calls("makerlist").length === 0, "and nothing is asked on the cards after that");
+});
+
+scenario("Assign saves a part that has no maker", () => {
+	const env = harness.baseEnv({});
+	env.HsbPillModel = { trim: (t) => String(t).replace(/^\s+|\s+$/g, "") };
+	env.HorizonShipBuilder = { MAKER_NAME_CAP: 64 };
+	const Assign = harness.loadClass(path.join(asDir, "HsbAssign.as"), env);
+	const saved = [];
+	const notes = [];
+	const box = Assign.create();
+	box.hsb = {
+		note: (line) => { notes.push(line); },
+		closePop() {},
+		browser: {
+			customMakerNames: () => [],
+			categoryChoices: () => ["Habs", "Connectors"],
+			customCategoryNames: () => ["Favorites"],
+			saveAssign: (lines) => { saved.push(lines[0]); return true; },
+		},
+	};
+	box.paint = function () {};
+	// A part of the Unsorted group on a tab a mod added, moved to a custom category.
+	box.applyRow({ id: "77", name: "Passage Module 1x1", maker: "Unsorted", partType: "Connectors", subtype: "", category: "Favorites" });
+	box.write(false);
+	const bits = saved.length > 0 ? saved[0].split("\t") : [];
+	expect(saved.length === 1, "the part is saved without a maker (" + (notes.join("; ") || "no note") + ")");
+	expect(bits.length === 7 && bits[0] === "77" && bits[1] === "" && bits[6] === "TSC", "the line sets type, tag and category and leaves the maker alone (" + JSON.stringify(bits) + ")");
+	expect(bits[2] === "Connectors" && bits[4] === "Favorites", "the type from the tab and the category are kept (" + JSON.stringify(bits) + ")");
+	// A part with a maker is written as before.
+	saved.length = 0;
+	box.applyRow({ id: "78", name: "Deimos Belly 2x1", maker: "Deimos", partType: "Hab", subtype: "", category: "" });
+	box.write(false);
+	expect(saved.length === 1 && saved[0].split("\t")[1] === "Deimos" && saved[0].split("\t")[6] === "MTSC", "a part with a maker is written with every field, as before");
+});
+
+scenario("the movie classes convert", () => {
+	const env = harness.baseEnv({});
+	const browser = harness.loadClass(path.join(asDir, "HsbBrowser.as"), env);
+	const assign = harness.loadClass(path.join(asDir, "HsbAssign.as"), env);
+	expect(browser.failed.length === 0, "every method of HsbBrowser.as is read (" + browser.failed.join(", ") + ")");
+	expect(assign.failed.length === 0, "every method of HsbAssign.as is read (" + assign.failed.join(", ") + ")");
+});
+
+// ---- 4. placement by the pressed form id -------------------------------------------------
+
+scenario("a press places the pressed part", () => {
+	const tabs = [
+		{ name: "Structural", parts: [part(11, "Wing Port"), part(12, "Wing Port"), part(13, "Nose Cap")] },
+		{ name: "Habs", parts: [part(21, "Hab A")] },
+	];
+	const w = makeWorld({ tabs, start: 0 });
+	w.game.show();
+	w.reset();
+	w.browser.onAct("leaf", "12");
+	expect(same(w.game.placed, [12]), "a normal press places the pressed form id (placed " + JSON.stringify(w.game.placed) + ")");
+
+	// The game list does not follow the selection (it stays on its first entry).
+	w.reset();
+	w.list.frozen = true;
+	w.browser.onAct("leaf", "13");
+	expect(same(w.game.placed, [13]), "the game list did not follow: the pressed part is still the one placed (placed " + JSON.stringify(w.game.placed) + ")");
+	w.list.frozen = false;
+
+	// The game list no longer holds the pressed part and takes no new feed.
+	w.reset();
+	w.list.fill([{ uFormID: 11, text: "Wing Port" }, { uFormID: 13, text: "Nose Cap" }]);
+	w.list.locked = true;
+	w.browser.onAct("leaf", "12");
+	expect(same(w.game.placed, [12]), "the game list lost the row: the pressed part is still the one placed (placed " + JSON.stringify(w.game.placed) + ")");
+	w.list.locked = false;
+
+	// A hover that the game list cannot follow previews the hovered part, not another.
+	w.game.show();
+	w.reset();
+	w.list.fill([{ uFormID: 11, text: "Wing Port" }, { uFormID: 13, text: "Nose Cap" }]);
+	w.list.locked = true;
+	w.browser.selectPart("12");
+	expect(w.game.previews.length > 0 && w.game.previews[w.game.previews.length - 1] === 12, "a hover the game list cannot follow previews the hovered form id (previews " + JSON.stringify(w.game.previews) + ")");
+
+	// Upgrade mode goes through the game's own handler only: an entry the upgrade list
+	// does not stand on is not applied in another's stead.
+	const up = makeWorld({ tabs, start: 0 });
+	up.game.upgrade = true;
+	up.game.show();
+	up.reset();
+	up.browser.onAct("leaf", "12");
+	expect(same(up.game.placed, [12]), "upgrade mode: a normal press applies the pressed entry (applied " + JSON.stringify(up.game.placed) + ")");
+	up.reset();
+	up.list.frozen = true;
+	up.browser.onAct("leaf", "13");
+	expect(up.game.placed.length === 0, "upgrade mode: when the list did not follow, no other entry is applied (applied " + JSON.stringify(up.game.placed) + ")");
+});
+
+scenario("a saved part the game is not listing is not placed", () => {
+	const tabs = [
+		{ name: "Habs", parts: [part(21, "Hab A"), part(22, "Hab B")] },
+		{ name: "Engines", parts: [part(31, "Engine A"), part(32, "Engine B")] },
+	];
+	const w = makeWorld({ tabs, start: 0, cats: "C\tFavorites", makers: { 32: "Slayton Aerospace\tEngine\t\tFavorites", 22: "Deimos\tHab\t\tFavorites" } });
+	w.game.show();
+	// Engine B was listed once and moved to the player's category. Then the vendor
+	// stopped selling it.
+	w.browser.onAct("cat", String(w.tile(["Engines"]).id));
+	w.browser.onAct("cat", String(w.tile(["Habs"]).id));
+	tabs[1].parts.pop();
+	w.browser.onAct("cat", "Favorites");
+	const row = w.shownIds().find((id) => id.indexOf("find:") === 0);
+	expect(row !== undefined, "the custom category lists the saved part from the other tab (" + JSON.stringify(w.shownIds()) + ")");
+	w.reset();
+	w.browser.onAct("leaf", String(row));
+	expect(w.game.index === 1, "the press opens the part's own tab (index " + w.game.index + ")");
+	expect(w.game.placed.length === 0, "a part the game does not list is not placed (placed " + JSON.stringify(w.game.placed) + ")");
+	expect(String(w.browser.jumpHint || "").indexOf("is not offered here") > 0, "the panel says so (" + w.browser.jumpHint + ")");
+
+	// The same press for a part the game does list selects and places exactly that id.
+	const w2 = makeWorld({ tabs: [tabs[0], { name: "Engines", parts: [part(31, "Engine A"), part(32, "Engine B")] }], start: 0, cats: "C\tFavorites", makers: { 32: "Slayton Aerospace\tEngine\t\tFavorites" } });
+	w2.game.show();
+	w2.browser.onAct("cat", String(w2.tile(["Engines"]).id));
+	w2.browser.onAct("cat", String(w2.tile(["Habs"]).id));
+	w2.browser.onAct("cat", "Favorites");
+	const row2 = w2.shownIds().find((id) => id.indexOf("find:") === 0);
+	w2.reset();
+	w2.browser.onAct("leaf", String(row2));
+	expect(same(w2.game.placed, [32]), "a saved part the game lists is placed by its own id (placed " + JSON.stringify(w2.game.placed) + ")");
+});
+
+// ---- 5. Assign follows the card ----------------------------------------------------------
+
+scenario("Assign opens for the part the card shows", () => {
+	const tabs = [
+		{ name: "Structural", parts: [part(11, "Alpha Wing"), part(12, "Beta Wing"), part(13, "Port Fin"), part(14, "Port Fin")] },
+		{ name: "Habs", parts: [part(21, "Hab A")] },
+	];
+	const w = makeWorld({ tabs, start: 0 });
+	w.game.show();
+	// The list's own selection is its first row. The card shows another part of this tab.
+	w.hub.dModule = { bShowWidget: true, sModuleName: "Beta Wing" };
+	w.hub.openAssign();
+	expect(w.assignOpened.length === 1 && String(w.assignOpened[0].id) === "12", "the card shows Beta Wing: Assign opens for Beta Wing (" + (w.assignOpened.length ? w.assignOpened[w.assignOpened.length - 1].id : "not opened") + ")");
+
+	// The card shows a module that is not in the open list (picked on the ship).
+	w.assignOpened.length = 0;
+	w.hub.dModule = { bShowWidget: true, sModuleName: "Reactor 104D" };
+	w.hub.openAssign();
+	expect(w.assignOpened.length === 0, "the card shows a part that is not listed: Assign does not open for another part (" + w.assignOpened.map((r) => r.id).join(",") + ")");
+
+	// Two parts share a name: the one the player picked is the target.
+	w.assignOpened.length = 0;
+	w.browser.selectPart("14");
+	w.hub.dModule = { bShowWidget: true, sModuleName: "Port Fin" };
+	w.hub.openAssign();
+	expect(w.assignOpened.length === 1 && String(w.assignOpened[0].id) === "14", "two parts named alike: Assign opens for the picked one (" + (w.assignOpened.length ? w.assignOpened[0].id : "not opened") + ")");
+
+	// Two parts share a name and neither was picked: no guess.
+	const w2 = makeWorld({ tabs, start: 0 });
+	w2.game.show();
+	w2.hub.dModule = { bShowWidget: true, sModuleName: "Port Fin" };
+	w2.hub.openAssign();
+	expect(w2.assignOpened.length === 0, "two parts named alike and none picked: Assign does not guess (" + w2.assignOpened.map((r) => r.id).join(",") + ")");
+
+	// The card shows a module picked on the ship whose tab is not the open one. Its
+	// tab was listed earlier, so the saved lists name it: Assign opens for its form id.
+	const w4 = makeWorld({ tabs, start: 0 });
+	w4.game.show();
+	w4.browser.onAct("tab", 1);
+	w4.browser.onAct("tab", 1);
+	w4.hub.dModule = { bShowWidget: true, sModuleName: "Hab A" };
+	w4.hub.openAssign();
+	expect(w4.assignOpened.length === 1 && String(w4.assignOpened[0].id) === "21", "the card shows a part of another tab: Assign opens for that part (" + (w4.assignOpened.length ? w4.assignOpened[0].id : "not opened") + ")");
+
+	// A press places a part and the palette closes: the record is still that part.
+	const w3 = makeWorld({ tabs, start: 0 });
+	w3.game.show();
+	w3.browser.onAct("leaf", "12");
+	w3.game.hide();
+	w3.hub.dModule = { bShowWidget: true, sModuleName: "Beta Wing" };
+	w3.hub.openAssign();
+	expect(w3.assignOpened.length === 1 && String(w3.assignOpened[0].id) === "12", "after a press and the palette closing, Assign still opens for the placed part (" + (w3.assignOpened.length ? w3.assignOpened[0].id : "not opened") + ")");
+});
+
+// ---- the owner's own categories stay -----------------------------------------------------
+
+scenario("custom categories sit beside the game's tabs", () => {
+	const w = makeWorld({ tabs: modRing(), start: 0, cats: "T\tOld Tab\nT\tAnother Old Tab\nC\tFavorites\nC\tTest", makers: { 201: "Slayton Aerospace\tEngine\t\tFavorites" } });
+	w.game.show();
+	const names = w.tiles().map((t) => String(t.name));
+	expect(names.indexOf("Favorites") >= 0 && names.indexOf("Test") >= 0, "the player's categories are tiles (" + names.join(", ") + ")");
+	expect(names.indexOf("Old Tab") < 0, "tab names an earlier version stored are not tiles");
+	expect(names.indexOf("Favorites") > names.indexOf("Habs"), "the player's categories come after the game's tabs");
+	w.browser.onAct("cat", String(w.tile(["Engines"]).id));
+	w.browser.onAct("cat", "Favorites");
+	expect(w.shownIds().length === 1, "a custom category shows the parts assigned to it (" + JSON.stringify(w.shownIds()) + ")");
+	w.reset();
+	w.browser.addCustom("Racing");
+	const save = w.calls("catsave");
+	expect(save.length === 1 && save[0].text === "C\tFavorites\nC\tTest\nC\tRacing\n", "a new category is saved with the custom lines only (" + JSON.stringify(save.map((s) => s.text)) + ")");
+});
+
+console.log("");
+if (failed > 0) {
+	console.log("parts_view_test FAILED: " + failed + " failed, " + passed + " passed");
+	process.exit(1);
+}
+console.log("parts_view_test passed (" + passed + " checks)");
