@@ -73,7 +73,7 @@ const HZ_TONE_NAMES = ["AUTO","LIGHT TEXT","DARK TEXT"];
 const HZ_HDRSTYLE_NAMES = ["CAPS + SPACED","TITLE CASE"];
 const HZ_SET_SCRH = [0,720,900,1080,1200,1440,1600,2160];
 const HZ_SET_SCRH_N = ["OFF","720","900","1080","1200","1440","1600","2160"];
-const HZ_TIME_NAMES = ["OFF","LOCAL / GAME","PC/REAL","LOCAL / GAME + PC/REAL"];
+const HZ_TIME_LINE_NAMES = ["TIME OFF","TIME LOCAL","TIME UT","TIME PC"];
 const HZ_CLOCK_NAMES = ["12 H","24 H"];
 const HZ_TEMP_NAMES = ["°C","°F"];
 const HZ_FOL_PAL = [0x5CFF7A,0xC6FF4A,0xFFD24A,0xFF6BD6,0xF4F8FA,0x5EE3A1];
@@ -95,7 +95,7 @@ const PRELUDE = [
 	"const HZ_HDRSTYLE_NAMES = " + JSON.stringify(HZ_HDRSTYLE_NAMES),
 	"const HZ_SET_SCRH = " + JSON.stringify(HZ_SET_SCRH),
 	"const HZ_SET_SCRH_N = " + JSON.stringify(HZ_SET_SCRH_N),
-	"const HZ_TIME_NAMES = " + JSON.stringify(HZ_TIME_NAMES),
+	"const HZ_TIME_LINE_NAMES = " + JSON.stringify(HZ_TIME_LINE_NAMES),
 	"const HZ_CLOCK_NAMES = " + JSON.stringify(HZ_CLOCK_NAMES),
 	"const HZ_TEMP_NAMES = " + JSON.stringify(HZ_TEMP_NAMES),
 	"const HZ_FOL_PAL = " + JSON.stringify(HZ_FOL_PAL),
@@ -252,7 +252,8 @@ const headerOnly = new Set(["Compact"]);
 const gridKeys = new Set();
 for (let n = 13; n <= 24; n++) gridKeys.add("QuickMenuKey" + n);
 const skipOld = new Set(["_hz31page","_hz30m_scanner","_hz30m_comms","_arrange",
-	"ScanSignalsCompact","ScanCompassCompact","ScanWorldTagScale","ScanNearestUnscanned","ScanWorldMarkers"]);
+	"ScanSignalsCompact","ScanCompassCompact","ScanWorldTagScale","ScanNearestUnscanned","ScanWorldMarkers",
+	"TimeDisplay"]);
 const missing = [];
 const dupes = [];
 for (const k of [...oldKeys].sort()) {

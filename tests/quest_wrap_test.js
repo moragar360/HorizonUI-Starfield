@@ -78,8 +78,9 @@ function makeHost(opt) {
 		HZ_QW_MIN: constOf("HZ_QW_MIN"), HZ_QW_MAX: constOf("HZ_QW_MAX"), HZ_QH_MIN: constOf("HZ_QH_MIN"), HZ_QH_MAX: constOf("HZ_QH_MAX"),
 		hzPerfOn: false, hzTextScale: 1, hzHeaderStyle: 0, hzFontFace: 1, hzFont: "F", hz30Mod: { font: 1 }, hzLsMode: 0, hzLaidOut: true,
 		hzQName: "", hzQObjStr: "", hzQDistStr: "", hz27QSubs: [], hz27QL: [], hz27QLD: [], hz27QH: 78,
-		hzQW: 380, hzQMaxH: 160, hzQWrap: true, hzQPW: 380, hzQDW: 380, hzCQDW: 420, hzCQH: 36, hzCQPW: 420, hzCQOMv: false,
+		hzQW: 380, hzQMaxH: 160, hzQWrap: true, hzQPW: 380, hzQDW: 380, hzCQDW: 420, hzCQDT: "", hz27QLDT: ["", "", ""], hzCQH: 36, hzCQPW: 420, hzCQOMv: false,
 		hzQTopT: 10, hzQTopO: 37, hzQObjB: 54, hzQSubY0: 60, hzQSubN: 0, hzCQTopO: 26,
+		hzQ19L: null, hzQOffDy: 0, hzQOMv: false, hzQOY0: undefined, hzQTopL: 27, hz27ActHas: false, hz27ActOff: false,   // 0.44.1 off-planet line
 		hzQsOk: false, hzQsR: null, hzQsName: null, hzQsObj: null, hzQsDist: null, hzQsSubN: -1, hzQsSubD: null, hzQsSubT: null, hzQsSubO: null,
 		hzQsHdr: -1, hzQsTs: NaN, hzQsFace: -1, hzQsFont: null, hzQsFMod: null, hzQsLs: -2, hzQsQL: null, hzQsQLD: null, hzQsQLN: -1, hzQsH: NaN, hzQsMc: null,
 		hzFontLive: "Exo2", hzQsLive: "Exo2", hzFontText(s) { return s; },
@@ -97,7 +98,7 @@ function makeHost(opt) {
 	h.hzQ19T = mk(74, 208, 15); h.hzQ19D = mk(282, 84, 14); h.hzQ19O = mk(74, 292, 13);
 	h.hzCQ19T = mk(32, 200, 12); h.hzCQ19O = mk(120, 200, 12); h.hzCQ19D = mk(326, 80, 12);
 	for (let i = 0; i < 3; i++) { h.hz27QL.push(mk(74, 292, 13)); h.hz27QLD.push(mk(286, 80, 13)); }
-	for (const n of ["hzQSync", "hzQsSame", "hzQsKeep", "hzQsTops", "hzQsField", "hz27QLayout", "hzFitText", "hzQWrapTo", "hzQOneLine", "hzQWrapStd", "hzQWrapCmp", "hzCQW", "hzCQSize", "hzQWClamp", "hzQHClamp"]) bind(h, n);
+	for (const n of ["hzQSync", "hzQsSame", "hzQsKeep", "hzQsTops", "hzQsField", "hz27QLayout", "hzFitText", "hzQWrapTo", "hzQOneLine", "hzQOneOff", "hzDistFit", "hzQWrapStd", "hzQWrapCmp", "hzCQW", "hzCQSize", "hzQWClamp", "hzQHClamp"]) bind(h, n);
 	return h;
 }
 const OBJ = "Travel to the Scorpius system, dock with The Eye, and help Matteo and Noel get the remaining artifacts to safety before the Hunter arrives";
@@ -213,6 +214,35 @@ expect(fnText(as, "hzQSync").body.indexOf("this.hzQsSame()") < fnText(as, "hzQSy
 	expect(h.hz27QH === 78 && h.hzCQH === 36 && !h.hzCQ19O.wordWrap && h.hzCQ19O.y === 9, "wrap off: classic heights (78 / 36), the compact objective back on the name row");
 	h.hzQWrap = true; h.hzQSync();
 	expect(h.hzQ19O.wordWrap && h.hzQ19O.text === OBJ, "wrap on again: wraps again");
+}
+// ---- 0.44.1 S-2: a translated OFF PLANET / distance text fits its column (width = max(80, text + 4)), set only on a change ----
+{
+	const LONG = "FUERA DEL PLANETA", SHORT = "12.6 km";
+	const h = makeHost(); quest(h, "", SHORT); h.hzQSync();
+	expect(h.hzCQ19D.width === 80 && h.hzCQ19D.x === 420 - 14 - 80, "S-2 compact: a short distance keeps the 80 px column at the right edge");
+	quest(h, "", LONG); h.hzQSync();
+	const need = LONG.length * h.hzCQ19D.cw() + 4;
+	expect(need > 80 && Math.abs(h.hzCQ19D.width - need) < 1e-6 && Math.abs(h.hzCQ19D.x - (406 - need)) < 1e-6, "S-2 compact: a long translated text widens the column to text + 4 (" + need.toFixed(1) + ") and keeps the right edge");
+	let wr = 0; const tf = h.hzCQ19D; let w0 = tf.width, x0 = tf.x;
+	Object.defineProperty(tf, "width", { get() { return w0; }, set(v) { wr++; w0 = v; } });
+	Object.defineProperty(tf, "x", { get() { return x0; }, set(v) { wr++; x0 = v; } });
+	const tw0 = COST.tw;
+	for (let i = 0; i < 50; i++) h.hzQSync();
+	expect(wr === 0, "S-2 compact: 50 steady frames write neither width nor x (set only when the text changes)");
+	// a full pass with the same text must not re-size (other code may have moved the field; only a text change re-fits)
+	w0 = 123; x0 = 7; wr = 0; h.hzQsOk = false; h.hzQSync();
+	expect(wr === 0 && w0 === 123 && x0 === 7, "S-2 compact: a full pass with an unchanged text leaves the column alone (cached last string)");
+	quest(h, "", SHORT); h.hzQSync();
+	expect(wr === 2 && w0 === 80 && x0 === 326, "S-2 compact: back to a short text, the column returns to 80 px (one width write, one x write)");
+	const q = makeHost(); quest(q, "x", SHORT); q.hz27QSubs = [{ d: LONG, t: "Step one" }, { d: "", t: "Step two" }, { d: SHORT, t: "Step three" }]; q.hzQSync();
+	const d0 = q.hz27QLD[0], d2 = q.hz27QLD[2];
+	expect(Math.abs(d0.width - (LONG.length * d0.cw() + 4)) < 1e-6 && Math.abs(d0.x - (380 - 14 - d0.width)) < 1e-6, "S-2 sub-step: a long translated distance widens its column (text + 4) at the right edge");
+	expect(d2.width === 80 && d2.x === 380 - 14 - 80, "S-2 sub-step: a short one keeps the 80 px column");
+	let wr2 = 0; let dw = d0.width; Object.defineProperty(d0, "width", { get() { return dw; }, set(v) { wr2++; dw = v; } });
+	for (let i = 0; i < 50; i++) q.hzQSync();
+	expect(wr2 === 0, "S-2 sub-step: steady frames write no width");
+	dw = 123; q.hzQsOk = false; q.hzQSync();
+	expect(wr2 === 0 && dw === 123, "S-2 sub-step: a full pass with an unchanged text leaves the column alone (cached last string)");
 }
 
 if (failed) { console.error(failed + " failed"); process.exit(1); }

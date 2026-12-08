@@ -66,6 +66,16 @@ function bindAll(h, src, names, thisFix) {
 		if (thisFix) js = thisFix(js);
 		h.hzTgSnap = Function.apply(null, argNames(f.sig).concat(["with(this){\n" + js + "\n}"])).bind(wrap);
 	}
+	// The hide walk asks these by name. Random trees never hit a game-owned panel; the functions still have to exist.
+	if (src.indexOf("function hz38GameOwns(") >= 0 && (names.indexOf("hzT19HideA") >= 0 || names.indexOf("hzT19HidePromptTree") >= 0)) {
+		for (const extra of ["hz38GameOwns", "hz38SnapGame", "hz38NameRow", "hz38PromptShell"]) {
+			if (names.indexOf(extra) >= 0 || h[extra]) continue;
+			const f = fnText(src, extra);
+			let js = toJs(f.body);
+			if (thisFix) js = thisFix(js);
+			h[extra] = Function.apply(null, argNames(f.sig).concat(["with(this){\n" + js + "\n}"])).bind(wrap);
+		}
+	}
 	return h;
 }
 function rng(seed) { let s = seed >>> 0; return function() { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -527,7 +537,12 @@ function kidsState(h) { return h.blg.kids.map((k) => k.name + ":" + k.visible + 
 // ---- 3. H1: hzTgHidden alpha index ----
 if (base) {
 	const FN = ["hzT19HideA", "hzTgHide", "hzTgRestore", "hzT19ShowReticle"];
-	function mkH(src) { const h = Object.assign({}, common, { hzTgHidden: [], hzTgHidA: [] }); return bindAll(h, src, FN); }
+	function mkH(src) {
+		const h = Object.assign({}, common, { hzTgHidden: [], hzTgHidA: [] });
+		const names = FN.slice();
+		if (src.indexOf("function hz38NameRow(") >= 0) names.push("hz38NameRow", "hz38PromptShell", "hz38SnapGame", "hzTgSnap");
+		return bindAll(h, src, names);
+	}
 	const r = rng(11);
 	let bad = "";
 	for (let t = 0; t < 200 && !bad; t++) {
@@ -583,7 +598,7 @@ if (base) {
 	expect(!bad, "H2: 300 random prompt trees with 4 hold buttons: hz38HideVanilla's tree walk makes the same alpha writes as 2511842" + (bad ? " -- " + bad : ""));
 	expect(calls1 === 0 && calls0 > 0, "H2: per-node parent-chain walks " + calls0 + " -> " + calls1 + " (one ancestor list per call)");
 	const hv = fnText(as, "hz38HideVanilla").body;
-	expect(hv.indexOf("this.hzT19AncFill(buttons);") >= 0 && hv.indexOf("this.hzT19AncFill(buttons);") < hv.indexOf("hzT19HidePromptTree"), "H2: the ancestor list is filled at the start of each hz38HideVanilla call, before the walk");
+	expect(hv.indexOf("hzT19AncFill") < 0 && hv.indexOf("hzT19HidePromptTree") < 0 && hv.indexOf("hzVanMaskOn(hd)") >= 0, "H2 / 0.44.1: hz38HideVanilla no longer walks the prompt (mask hide), so it builds no ancestor list");
 } else console.log("skip H2 equivalence");
 
 // ---- 5. H5: signature built only when an input changed ----
@@ -819,6 +834,7 @@ if (base) {
 		const shared = new Array(4);
 		const mk = () => { const h = Object.assign({}, common, { hzTgHidden: [], hzTgHidA: [], hzT19Anc: [], hzT19AncB: null, hzObjRing: 2, hzTgAnchor: 0, __top: null,
 			hzT19KeepHold: () => {}, hzT19HideReticle: () => {}, hzT19ShowReticle: () => {},
+			hzVanMaskOn: () => {}, hzVanUnder: () => false, hzVanRing: () => {},   // 0.44.1: the mask hide (its own tests: perf_r2_fix5, fix_0441)
 			hzT19HcDue: true, hzT19HcRec: false, hzT19HcValid: false, hzT19HcD: [], hzT19HcP: [], hzT19HcDN: 0, hzT19HcB: [], hzT19HcBK: [], hzT19HcBP: [], hzT19HcBN: 0, hzT19HcBtn: null }); bindAll(h, as, FN, fix); return h; };
 		const B = mk();
 		// call 1: the game's prompt with one set of hold buttons

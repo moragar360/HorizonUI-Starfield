@@ -134,7 +134,7 @@ const ES = "Puesto avanzado de investigacion cientifica";
 	expect(/hzsT\(p,String\(m\.name\),[^\n]+null,true\)/.test(AS), "full planet names wrap");
 	expect(/hzsT\(p,String\(r\.n\),[^\n]+null,true\)/.test(AS), "full signals names wrap");
 	expect(/ph:Number = 26 \+ this\.hzsTExtra\(nt,14\)/.test(AS), "the POI name pill grows by the wrapped extra");
-	expect(/hzsCard\(tg,tw,52 \+ extra/.test(AS), "the world tag card grows by the wrapped extra");
+	expect(/var cardH:Number = Math\.max\(52 \+ extra,ntf\.y \+ this\.hzsBlock\(ntf,15\) \+ 12\)/.test(AS) && /hzsCard\(tg,tw,cardH/.test(AS), "the world tag card grows by the measured name, not a fixed 52 px");
 	expect(!/null,true/.test(fnText(AS, "hzsDPlanetC").body), "compact planet keeps one line (no wrap true)");
 	expect(!/null,true/.test(fnText(AS, "hzsDSigC").body), "compact signals keeps one line (no wrap true)");
 	expect(!/null,true/.test(fnText(AS, "hzsResRows").body), "resource chips keep one line (no wrap true)");
@@ -271,6 +271,38 @@ function cardH(p) { const c = p.graphics.ops.find((o) => o[0] === "card"); retur
 	expect(name && name.wordWrap === true && h.hzsTExtra(name, 14) > 0, "full signals name wraps on the pooled field");
 	expect(longWh[1] > shortWh[1] && longWh[1] === cardH(p), "signals card grows with the wrapped row");
 	expect(box && box[4] === rowH - 2 && box[4] > 46, "the 46 px highlight box grows to the measured row height");
+}
+
+{
+	const h = host(T.concat(["hzsBlock", "hzsCard", "hzsDSocial", "hzsDInfo"]));
+	h.hzsCs = (s) => s;
+	h.hzsOpacity = () => 0.9;
+	const note = "No bounty  ·  no social skill to use";
+	const bare = new Sprite();
+	const bareWh = h.hzsDSocial(bare, { note: note, rows: [], b: null });
+	expect(bareWh[1] === 52, "a person card with no name stays 52 px");
+	const shortP = new Sprite();
+	const shortWh = h.hzsDSocial(shortP, { n: "Sarah", note: note, rows: [], b: null });
+	const longName = "SHIP SERVICES TECHNICIAN AT THE NEW ATLANTIS SPACEPORT COUNTER";
+	const longP = new Sprite();
+	const longWh = h.hzsDSocial(longP, { n: longName, note: note, rows: [], b: null });
+	const nameTf = tfs(longP).find((t) => t._text === longName);
+	const person = tfs(longP).find((t) => t._text === "PERSON");
+	const shortPerson = tfs(shortP).find((t) => t._text === "PERSON");
+	expect(nameTf && nameTf.wordWrap === true && nameTf.numLines > 1, "a long person name wraps on the person card");
+	expect(person && shortPerson && person.y > shortPerson.y && longWh[1] > shortWh[1], "the PERSON row and the card move down with the wrapped name");
+	expect(person.y + 2 >= nameTf.y + h.hzsBlock(nameTf, 15), "PERSON starts under the measured name, not on the second line");
+	const floraA = new Sprite();
+	const floraB = new Sprite();
+	h.hzsDInfo(floraA, { n: "Moss", temp: "Docile", lines: ["Fiber"], hv: "", rar: "" });
+	h.hzsDInfo(floraB, { n: longName, temp: "Docile", lines: ["Fiber"], hv: "", rar: "" });
+	const scanA = tfs(floraA).find((t) => t._text === "SCAN INFO");
+	const scanB = tfs(floraB).find((t) => t._text === "SCAN INFO");
+	const floraName = tfs(floraB).find((t) => t._text === longName);
+	expect(floraName && floraName.numLines > 1 && scanB && scanA && scanB.y > scanA.y, "a wrapped flora or fauna name pushes SCAN INFO and the rows under it");
+	expect(/this\.hzsBlock\(ntf,15\)/.test(fnText(AS, "hzsDrawRet").body) && /subCy:Number = Math\.max\(36 \+ extra/.test(fnText(AS, "hzsDrawRet").body), "an object, plant, or creature type line starts under the measured name");
+	expect(!/if\(np && this\.hzsSocNm\.length > 0/.test(fnText(AS, "hzsMTag").body), "the hand-scanner world tag still draws the person's name");
+	expect(/hzsBlock\(ntf,15\)/.test(fnText(AS, "hzsDrawRet").body), "a wrapped name still uses the measured block so the type line starts under it");
 }
 
 {

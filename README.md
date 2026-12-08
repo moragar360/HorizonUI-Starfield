@@ -132,7 +132,7 @@ The Message Log is a history of the messages Horizon shows on your HUD, so you c
 - **Starfield** (PC). Tested on game version 1.16.244.
 - **[Starfield Script Extender (SFSE)](https://sfse.silverlock.org/)** for that game version. SFSE isn't included, so install it separately and launch with `sfse_loader.exe`.
 - **[Address Library for SFSE Plugins](https://www.nexusmods.com/starfield/mods/3256)** for that game version (required). It isn't included; `HorizonUI.dll` needs it to load.
-- **Horizon UI Core**, always required. The FOMOD (`HorizonUI-0.44.0.0-FOMOD.zip`) installs it automatically; Quick Menu, Comms, the Message Log, the Scanner and Scope are optional modules inside it, not separate mods. They all need Core's `HorizonUI.dll`, settings files, F11 menu and HUD.
+- **Horizon UI Core**, always required. The FOMOD (`HorizonUI-0.44.1.0-FOMOD.zip`) installs it automatically; Quick Menu, Comms, the Message Log, the Scanner and Scope are optional modules inside it, not separate mods. They all need Core's `HorizonUI.dll`, settings files, F11 menu and HUD.
 - **Loose files enabled** in `Documents\My Games\Starfield\StarfieldCustom.ini` (create it if missing):
 
   ```ini
@@ -144,13 +144,13 @@ The Message Log is a history of the messages Horizon shows on your HUD, so you c
   Without this, Starfield ignores loose interface files and you'll see the vanilla HUD.
 
 ## Install
-Download the one **FOMOD installer**, `HorizonUI-0.44.0.0-FOMOD.zip`, from [Releases](https://github.com/moragar360/HorizonUI-Starfield/releases), and install it with Vortex or Mod Organizer 2. **Core** (the HUD, the settings files, the F11 menu and `HorizonUI.dll`) is always required and installs automatically. The installer then walks you through Font, Settings Preset and the optional modules: Quick Menu (Favorites), Comms (subtitles and dialogue), Scanner, Scope and Message Log. Those modules are part of the same download, not separate mods, and they need Core.
+Download the one **FOMOD installer**, `HorizonUI-0.44.1.0-FOMOD.zip`, from [Releases](https://github.com/moragar360/HorizonUI-Starfield/releases), and install it with Vortex or Mod Organizer 2. **Core** (the HUD, the settings files, the F11 menu and `HorizonUI.dll`) is always required and installs automatically. The installer then walks you through Font, Settings Preset and the optional modules: Quick Menu (Favorites), Comms (subtitles and dialogue), Scanner, Scope and Message Log. Those modules are part of the same download, not separate mods, and they need Core.
 
 **Scope:** the Scope module changes the scope view and is ticked by default. If you use another scope mod, untick Scope.
 
 **Comms:** Comms replaces subtitle mods (such as Enhanced Subtitles) and dialogue menu mods (such as Enhanced Dialogue Interface). Uninstall yours first. **StarUI HUD** replaces the same HUD file as Horizon UI, so uninstall it too.
 
-**Updating from 0.42.x:** install 0.44.0.0 over your existing Horizon UI. Your `HorizonUI.user.ini` and saved presets are kept, and the new settings start at their defaults. The name hover is now Compact by default; to get the taller card back, choose **FULL** under NAME HOVER in F11 > CARDS. In Vortex, an update reuses your earlier installer choices; to change them, right-click the mod and choose Reinstall.
+**Updating from 0.42.x or 0.44.0.0:** install 0.44.1.0 over your existing Horizon UI. Your `HorizonUI.user.ini` and saved presets are kept, and the new settings start at their defaults. The name hover is now Compact by default; to get the taller card back, choose **FULL** under NAME HOVER in F11 > CARDS. In Vortex, an update reuses your earlier installer choices; to change them, right-click the mod and choose Reinstall.
 
 **Updating to 0.44.0.0:** Quick Menu (Favorites) is a new optional module and is ticked on a fresh install. In Vortex, an update or reinstall that reuses your earlier installer choices may untick it; re-tick Quick Menu (Favorites) to keep Horizon's quick menu.
 
@@ -195,7 +195,7 @@ Plugin log file: `Documents\My Games\Starfield\SFSE\Logs\HorizonUI.log`
 4. HUD movies are not produced by xmake. Splice `actionscript/horizon_block.as` into HUDMenu (`hudmenu` and `hudmenu_lrg`) and follow the **Mandatory GFX splice gate** in `docs/research/0.43.1.0_perf_investigation.md`: add `import flash.utils.getTimer;` on the host class, then export FFDec P-code and confirm the import exists and `hzPerfNow` resolves `getTimer`. Do not package gfx that fail that gate.
 5. Before a pack, run `tools/pack.ps1 -MovieDir <folder of the packed HUD and menu movies>`. It rebuilds `fonts_horizon.swf` (Exo 2 ids 1–3), fails if the committed coverage table does not match that SWF, and fails if the trait-collision test or the compiled ABC check hits. It does not zip a FOMOD. The FOMOD zip, the license notices, and the source archive are `tools/pack_fomod.ps1` and `tools/pack_source.ps1`, described in `docs/RELEASE.md`.
 
-Copy it to `Data\SFSE\Plugins\` and check the log for `HorizonUI 0.44.0.0 loaded`.
+Copy it to `Data\SFSE\Plugins\` and check the log for `HorizonUI 0.44.1.0 loaded`.
 
 ### Debug traces (developers)
 Release builds keep the extra debug traces off: `HZ_HUD_MSG_CAPTURE` is `0`, `HZ_COMMS_MSG_LOG` is `0`, `HZC_MSG_LOG` is `false` and `hzcRxDbgOn` defaults to `false`. The one-line `comms reaction:` status and the one-time `comms reaction selftest:` lines stay on. To turn the traces back on for an in-game check:

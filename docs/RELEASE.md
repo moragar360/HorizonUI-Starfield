@@ -1,6 +1,6 @@
 # Releasing Horizon UI
 
-This is the packaging checklist for one Nexus upload. It does not change the DLL, the movies, or the installer pages. Build the DLL and the movies first (`docs/BUILD_DLL.md`, then `tools/pack.ps1` for the movie gate). The pack scripts only copy notices and zip what you already staged.
+This is the packaging checklist for one Nexus upload. The file version this checklist packs is 0.44.1.0 (`HZ_FILE_VERSION_STR`). The settings schema (`HZF::kVersion` and `HZ_VERSION`) stays 0.43.5.0. This page does not build the DLL, the movies, or the zip. Build those first (`docs/BUILD_DLL.md`, then `tools/pack.ps1` for the movie gate). The pack scripts only copy notices and zip what you already staged.
 
 One annotated tag per upload. Do not move a tag after that upload is public. Do not edit an older GitHub release or an older Nexus file from this checklist.
 
@@ -16,8 +16,8 @@ The work tree has to be clean, and the submodules have to be the commits the plu
 Create the tag on the commit you built:
 
 ```powershell
-git tag -a v0.44.0.0 -m "Horizon UI 0.44.0.0"
-git switch --detach v0.44.0.0
+git tag -a v0.44.1.0 -m "Horizon UI 0.44.1.0"
+git switch --detach v0.44.1.0
 ```
 
 Use the file version from `HZ_FILE_VERSION_STR` in the tag name. Push the tag only when you are ready to publish the GitHub release. This repository's release steps do not create the tag for you.
@@ -29,7 +29,7 @@ Stage a folder that contains `00 Core` (with `SFSE\Plugins\HorizonUI.dll`, `Inte
 `<staging>` is that folder. `<new-folder>` is a folder that does not exist yet. The script refuses to reuse an existing folder or zip.
 
 ```powershell
-powershell -NoProfile -File tools\pack_fomod.ps1 -StagingDir "<staging>" -OutDir "<new-folder>" -Tag v0.44.0.0
+powershell -NoProfile -File tools\pack_fomod.ps1 -StagingDir "<staging>" -OutDir "<new-folder>" -Tag v0.44.1.0
 ```
 
 The script copies into the tree it zips:
@@ -40,9 +40,9 @@ The script copies into the tree it zips:
 
 `SOURCE.txt` names the tag, the full commit, both submodule commits, the release page (taken from the `origin` remote at pack time), and `docs/BUILD_DLL.md`. The script then runs `node tools\check_fomod_notices.js` on the zip and exits non-zero if a required file is missing, a license file does not match the repo bytes, `requiredInstallFiles` installs anything other than `00 Core`, the `Commit:` line is not the Horizon UI commit, or a `.pdb` is inside the zip.
 
-The zip name is `HorizonUI-0.44.0.0-FOMOD.zip`.
+The zip name is `HorizonUI-0.44.1.0-FOMOD.zip`.
 
-A local check of a tree that is not the tag uses `-TestOnly` and no `-Tag`. That zip is named `HorizonUI-0.44.0.0-TESTONLY-FOMOD.zip`, and its `SOURCE.txt` begins with `TESTONLY, not a release`. Do not upload it.
+A local check of a tree that is not the tag uses `-TestOnly` and no `-Tag`. That zip is named `HorizonUI-0.44.1.0-TESTONLY-FOMOD.zip`, and its `SOURCE.txt` begins with `TESTONLY, not a release`. Do not upload it.
 
 ```powershell
 powershell -NoProfile -File tools\pack_fomod.ps1 -StagingDir "<staging>" -OutDir "<new-folder>" -TestOnly
@@ -65,10 +65,10 @@ spdlog is included on purpose. GPL section 1's Corresponding Source is the sourc
 fmt is not included. The CommonLibSF build sets `std_format=true`, which defines `SPDLOG_USE_STD_FORMAT`, and that build does not compile fmt into the DLL. xmake and the compiler are general-purpose tools and are excluded under section 1. SFSE and the Address Library are separate programs the player installs. They are not in this archive.
 
 ```powershell
-powershell -NoProfile -File tools\pack_source.ps1 -OutDir "<another new folder>" -Tag v0.44.0.0
+powershell -NoProfile -File tools\pack_source.ps1 -OutDir "<another new folder>" -Tag v0.44.1.0
 ```
 
-The zip is `HorizonUI-0.44.0.0-source.zip`. It contains `SOURCE-REVISION.txt` with the Horizon UI commit, both submodule commits, and the spdlog SHA256. The script runs `node tools\check_source_archive.js` before it finishes. `-TestOnly` writes `HorizonUI-0.44.0.0-TESTONLY-source.zip` and is not a release. That archive is still the committed tree: uncommitted edits are not included.
+The zip is `HorizonUI-0.44.1.0-source.zip`. It contains `SOURCE-REVISION.txt` with the Horizon UI commit, both submodule commits, and the spdlog SHA256. The script runs `node tools\check_source_archive.js` before it finishes. `-TestOnly` writes `HorizonUI-0.44.1.0-TESTONLY-source.zip` and is not a release. That archive is still the committed tree: uncommitted edits are not included.
 
 Attach the source zip to the GitHub release for the tag, next to the FOMOD zip. `SOURCE.txt` inside the FOMOD points at that release.
 
@@ -77,7 +77,7 @@ Attach the source zip to the GitHub release for the tag, next to the FOMOD zip. 
 The GitHub release notes and the Nexus description should name the tag and the full commit, not a short id from an older rewritten history. One line on the Nexus page is enough to point at the tag:
 
 ```text
-Source for this upload, including CommonLibSF and spdlog: <repository>/releases/tag/v0.44.0.0
+Source for this upload, including CommonLibSF and spdlog: <repository>/releases/tag/v0.44.1.0
 ```
 
 The release page is the one `SOURCE.txt` names. Do not point that line at the automatic source download, because that download omits the submodules.

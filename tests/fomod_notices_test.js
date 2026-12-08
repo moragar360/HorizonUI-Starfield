@@ -106,7 +106,7 @@ if (packed.status !== 0) {
 	console.error(packed.stderr || "");
 }
 
-const zipName = "HorizonUI-0.44.0.0-TESTONLY-FOMOD.zip";
+const zipName = "HorizonUI-0.44.1.0-TESTONLY-FOMOD.zip";
 const zipPath = path.join(out, zipName);
 expect(fs.existsSync(zipPath), "the zip name uses the file version and the TESTONLY marker");
 expect(fs.existsSync(path.join(stage, "00 Core", "SFSE", "Plugins", "HorizonUI.dll")), "packing does not remove the staging DLL");

@@ -234,7 +234,7 @@ const card = (h, e) => { h.hzcCardDraw(e); return e; };
 {
 	const h = baseHost({ HZC_V3_MAX: 3, HZC_RX_VIS: 4000, hzcRxDirty: false, hzcRxDbgOn: false, hzcRxLast: 0, hzcRxFail: 0, hzcRxDupN: 0, hzcMsgBox: null, shown: 0,
 		getTimer: () => 1000, hzcRxSlot: () => true, hzcMsgLayout() {}, hzcRxLink() {}, hzcRxStack() {}, hzcRxOn: () => true, hzcRxAll() {}, hzcRxLatch() {}, hzcRxHit() {},
-		hzcRxShow() { h.shown++; }, hzcRxDrop() {}, hzcRxEnd() {}, hzcRxRemember() {}, hzcRxArrPlace() {}, Messages_mc: { ShownMessageArray: [], visible: true }, hzcRxLayer: {} });
+		hzcRxShow() { h.shown++; }, hzcRxDrop() {}, hzcRxEnd() {}, hzcRxRemember() {}, hzcLocEnded() {}, hzcLocSync() {}, hzcRxArrPlace() {}, Messages_mc: { ShownMessageArray: [], visible: true }, hzcRxLayer: {} });
 	h.hzcRxPlace = (e) => { e.placed = (e.placed || 0) + 1; };
 	bind(h, hzc, "hzcRxStep");
 	h.hzcRx = [1, 2, 3, 4, 5].map((i) => ({ st: 1, linked: false, vis: 0, id: i }));
@@ -338,7 +338,7 @@ const card = (h, e) => { h.hzcCardDraw(e); return e; };
 	// through hzcRxStep: the pass runs on an edge only
 	const s = baseHost({ HZC_V3_MAX: 3, HZC_RX_VIS: 4000, hzcRxDirty: false, hzcRxDbgOn: false, hzcRxLast: 0, hzcRxFail: 0, hzcRxDupN: 0, hzcMsgBox: null, stacks: 0,
 		getTimer: () => 1000, hzcRxSlot: () => true, hzcMsgLayout() {}, hzcRxLink() {}, hzcRxStack() { s.stacks++; }, hzcRxOn: () => true, hzcRxAll() {}, hzcRxLatch() {}, hzcRxHit() {},
-		hzcRxShow() {}, hzcRxDrop() {}, hzcRxEnd() {}, hzcRxRemember() {}, hzcRxArrPlace() {}, Messages_mc: { ShownMessageArray: [], visible: true }, hzcRxLayer: {} });
+		hzcRxShow() {}, hzcRxDrop() {}, hzcRxEnd() {}, hzcRxRemember() {}, hzcLocEnded() {}, hzcLocSync() {}, hzcRxArrPlace() {}, Messages_mc: { ShownMessageArray: [], visible: true }, hzcRxLayer: {} });
 	s.hzcRxPlace = (e) => {};
 	bind(s, hzc, "hzcRxStep");
 	s.hzcRx = [1, 2].map((i) => ({ st: 1, linked: false, vis: 0, id: i }));
@@ -445,7 +445,7 @@ const card = (h, e) => { h.hzcCardDraw(e); return e; };
 		h.hzcRxDraw = () => { throw new Error("draw failed"); };
 		const s = baseHost({ HZC_V3_MAX: 3, HZC_RX_VIS: 4000, hzcRxDirty: false, hzcRxDbgOn: false, hzcRxLast: 0, hzcRxFail: 0, hzcRxDupN: 0, hzcMsgBox: null,
 			getTimer: () => 1000, hzcRxSlot: () => true, hzcMsgLayout() {}, hzcRxLink() {}, hzcRxStack() {}, hzcRxOn: () => true, hzcRxAll() {}, hzcRxLatch() {}, hzcRxHit() {},
-			hzcRxShow() {}, hzcRxDrop() {}, hzcRxEnd() {}, hzcRxRemember() {}, hzcRxArrPlace() {}, Messages_mc: { ShownMessageArray: [], visible: true }, hzcRxLayer: {} });
+			hzcRxShow() {}, hzcRxDrop() {}, hzcRxEnd() {}, hzcRxRemember() {}, hzcLocEnded() {}, hzcLocSync() {}, hzcRxArrPlace() {}, Messages_mc: { ShownMessageArray: [], visible: true }, hzcRxLayer: {} });
 		s.hzcRxPlace = h.hzcRxPlace.bind(h);
 		s.hzcRxReveal = h.hzcRxReveal.bind(h);
 		bind(s, hzc, "hzcRxStep");

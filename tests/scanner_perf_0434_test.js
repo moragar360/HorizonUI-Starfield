@@ -102,6 +102,9 @@ class TextField extends DO {
 }
 function TextFormat(font, size, color) { this.font = font; this.size = size; this.color = color; this.letterSpacing = 0; }
 function Point(x, y) { this.x = x; this.y = y; }
+function Rectangle() { this.x = 0; this.y = 0; this.width = 0; this.height = 0; }
+Object.defineProperty(Rectangle.prototype, "right", { get() { return this.x + this.width; } });
+Object.defineProperty(Rectangle.prototype, "bottom", { get() { return this.y + this.height; } });
 
 // the drawn result of a container: every visible shape and text at its screen spot, in draw order
 const R6 = (v) => (typeof v === "number" ? Math.round(v * 1e6) / 1e6 : v);
@@ -134,7 +137,7 @@ const CONST = { HZS_SCALE: 1, HZS_MINPX: 13, HZS_WHITE: 0xFFFFFF, HZS_LABEL: 0xC
 // the block's own plain number constants (sizes, radii, colors) fill in any the list above does not set
 for (const m of AS.matchAll(/private static const (HZS_\w+):(?:Number|uint|int) = (0x[0-9A-Fa-f]+|-?[0-9.]+);/g)) if (!(m[1] in CONST)) CONST[m[1]] = Number(m[2]);
 function host(src, names, extra) {
-	const G = Object.assign({ Sprite, TextField, TextFormat, Point, TextFieldAutoSize: { LEFT: "left" }, Math, String, Number, isNaN: (v) => Number.isNaN(Number(v)), int: (v) => Number(v) | 0, uint: (v) => Number(v) >>> 0,
+	const G = Object.assign({ Sprite, TextField, TextFormat, Point, Rectangle, TextFieldAutoSize: { LEFT: "left" }, Math, String, Number, isNaN: (v) => Number.isNaN(Number(v)), int: (v) => Number(v) | 0, uint: (v) => Number(v) >>> 0,
 		hzVals: (o) => (o == null ? [] : Array.isArray(o) ? o.slice() : Object.keys(o).map((k) => o[k])), isTf: (o) => !!(o && o.__tf), stage: { stageWidth: 1920, stageHeight: 1080 }, getTimer: () => 0 }, CONST);
 	const h = Object.assign({ hzsS: { TextScale: 1 }, hzsTextA: 1, hzsTk: 1, hzsFontLib: 1, hzsCfgRev: 1, hzsVrRev: 1, hzsTPc: null, hzsTPi: 0, hzsTPMade: 0, hzsTPNew: 0,
 		hzsFontText: (s) => s,
@@ -239,7 +242,7 @@ if (OLD) {
 
 // ---------------------------------------------------------------- 4. markers, compass, reticle / range / tag vs 3ee48a4
 function scanHost(src, isNew, extra) {
-	const names = (isNew ? NEW_T : OLD_T).concat(["hzsDrawMarks", "hzsDrawCompassIfMoved", "hzsDrawRet", "hzsCenter", "hzsDist"]).concat(isNew ? ["hzsMkSlot", "hzsMkSame"] : []);
+	const names = (isNew ? NEW_T : OLD_T).concat(["hzsDrawMarks", "hzsDrawCompassIfMoved", "hzsDrawRet", "hzsCenter", "hzsDist"]).concat(isNew ? ["hzsMkSlot", "hzsMkSame", "hzsBlock"] : []).concat(isNew && src.indexOf("private function hzsSocCovCheck(") >= 0 ? ["hzsSocCovCheck", "hzsSocKey"] : []);   // 0.44.1 round 5
 	const P = {}; for (const n of ["Marks", "Tag", "Ret", "Frame", "Compass", "Head"]) P[n] = new Sprite();
 	const h = host(src, names, Object.assign({ hzsP: P, hzsC: { ScanUnits: 0 }, hzsOn: () => true, hzsFD: null, hzsL: { globalToLocal: (q) => new Point(q.x, q.y) }, ScanMapMarkerHolder_mc: null,
 		hzsVr: { x: 0, y: 0, left: 0, top: 0, right: 1920, bottom: 1080, width: 1920, height: 1080 }, hzsMarkSig: "", hzsCmpSig: "", hzsRetSig: "", hzsHead: 0, hzsGot: { cmp: 1 },

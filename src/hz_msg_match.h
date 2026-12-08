@@ -918,6 +918,38 @@ inline Hit Match(std::string_view text, const Templates& phrases)
 	return Miss();
 }
 
+// Purpose: the last non-empty line of a HUD notice. A prefix on an earlier
+// line must not join a reaction or a crew suffix.
+// Inputs: queued text. Outputs: that line, trimmed. A notice with no break
+// returns the trimmed text.
+// Dependencies: Trim. Author: Moragar. Last modified: 2026-12-06.
+inline std::string_view LastHudLine(std::string_view s)
+{
+	while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ' || s.back() == '\t'))
+		s.remove_suffix(1);
+	const auto cut = s.find_last_of("\r\n");
+	if (cut == std::string_view::npos) return Trim(s);
+	return Trim(s.substr(cut + 1));
+}
+
+// Purpose: reaction, crew, and the other suffix matchers see the original
+// text. When that misses because the notice has a line break, they see only
+// the last line. Folding first would turn "Note\nSam Coe liked that." into a
+// reaction named "Note Sam Coe", and the same join can claim a crew suffix.
+// GameNotice is not called here. The poll folds only the string that generic
+// card receives.
+// Inputs: queued text and GMST phrases. Outputs: a Hit, or Miss.
+// Dependencies: Match, LastHudLine. Author: Moragar. Last modified: 2026-12-06.
+inline Hit MatchHudCard(std::string_view text, const Templates& phrases)
+{
+	if (auto h = Match(text, phrases); h.ok) return h;
+	if (text.find('\n') == std::string_view::npos && text.find('\r') == std::string_view::npos)
+		return Miss();
+	const auto last = LastHudLine(text);
+	if (last.empty()) return Miss();
+	return Match(last, phrases);
+}
+
 // Purpose: case-folded substring. Artifact notices use this so any
 // line that contains "Artifact" becomes a Horizon card.
 inline bool ContainsFold(std::string_view hay, std::string_view needle)
@@ -945,9 +977,37 @@ inline bool GameNoticeAllowed(bool)
 	return true;
 }
 
+// Purpose: one line for the generic game card. CR, LF, and tab become a space.
+// The suffix matchers do not use this. Folding before Match joins a prefix
+// onto "liked that." and onto a crew suffix. The Message Log keeps the
+// original text. GameNotice rejects a raw newline, so the poll folds only
+// the string passed to that card.
+// Inputs: the queued text. Outputs: a single line, ends trimmed.
+// Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+inline std::string FoldHudBreaks(std::string_view a_s)
+{
+	std::string o;
+	o.reserve(a_s.size());
+	bool sp = false;
+	for (unsigned char c : a_s) {
+		if (c == '\n' || c == '\r' || c == '\t') {
+			if (!o.empty() && !sp) {
+				o.push_back(' ');
+				sp = true;
+			}
+		} else {
+			o.push_back(static_cast<char>(c));
+			sp = c == ' ';
+		}
+	}
+	while (!o.empty() && (o.back() == ' ' || o.back() == '\t')) o.pop_back();
+	return o;
+}
+
 // Purpose: generic Horizon game card for an unmatched HUD notice.
 // Empty, over-256, and newline lines stay Miss. artifact=true titles
 // ARTIFACT from the full source when the queued copy was cut.
+// The poll folds breaks with FoldHudBreaks before this call.
 inline Hit GameNotice(std::string_view text, bool artifact = false)
 {
 	const auto line = Trim(text);

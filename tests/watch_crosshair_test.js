@@ -111,7 +111,7 @@ expect(drawBody.indexOf("hz43Cards[hi]).visible = false") < 0, "analog does not 
 expect(drawBody.indexOf("hz43Ticks(g)") >= 0 && drawBody.indexOf("hz43Hands(tg)") >= 0, "analog still draws ticks and hands");
 expect(drawBody.indexOf("hz43BodyT.y = -22") >= 0 && drawBody.indexOf("hz43TempT.y = -4") >= 0, "analog planet name and temperature stay below the compass");
 expect(drawBody.indexOf("hzFmtLocGame(this.hz43H,this.hz43M,this.hz43Ut != 0)") >= 0, "digital LOCAL/GAME uses ClockFormat for both sources");
-expect(funcBody(as, "hzPpLayout").indexOf("hzFmtLocGame(uh,um,true)") >= 0 && funcBody(as, "hzPpLayout").indexOf("hzFmtLocGame(H,M,false)") >= 0, "planet LOCAL and GAME values both go through ClockFormat");
+expect(funcBody(as, "hzPpLayout").indexOf("hzFmtLocGame(uh,um,true)") < 0 && funcBody(as, "hzPpLayout").indexOf("hzFmtLocGame(H,M,false)") >= 0, "planet local time uses ClockFormat, and a missing day does not");
 expect(funcBody(as, "hzPpLayout").indexOf('hzPad2(uh) + ":" + this.hzPad2(um) + " UT"') < 0, "planet GAME no longer hardcodes 24-hour UT");
 expect(funcBody(as, "hzSetLive").indexOf("p.ClockFormat") >= 0 && funcBody(as, "hzSetLive").indexOf("this.hzPpLayout()") >= 0, "F11 live ClockFormat rebuilds the planet Local/Game row");
 expect(funcBody(as, "hzSetPvDraw").indexOf("this.hzPpLocT") >= 0 && funcBody(as, "hzSetPvDraw").indexOf("c1.text = a0.text") >= 0, "F11 STYLE live preview copies the planet Local/Game text");
@@ -355,9 +355,10 @@ expect(as.indexOf("HZ43 watch unit=") >= 0, "the moved watch assembly is traced 
 expect(funcBody(as, "hz43VanEnsure").indexOf("drawCircle(90,90,90)") < 0, "the Arrange box is the watch bounds, not a circle parked above it");
 expect(drawBody.indexOf("hz43BodyT.y = -22") >= 0 && drawBody.indexOf("hz43TempT.y = -4") >= 0, "the analog planet name sits below the compass letters");
 expect(funcBody(as, "hzT19Buttons").indexOf("isHold || !on") < 0, "an enabled hold is not drawn as disabled");
-expect(funcBody(as, "hz38HideVanilla").indexOf("hzT19KeepHold") >= 0, "the hold button stays able to receive the key");
-expect(funcBody(as, "hz38HideVanilla").indexOf("hzT19HideA(aw") < 0, "the activation widget is not alpha-hidden");
-expect(funcBody(as, "hz38HideVanilla").indexOf("hzT19HidePromptTree") >= 0, "prompt art is hidden off the hold path");
+// 0.44.1: the prompt is hidden by a mask (no alpha 0 ancestor), so the hold needs no KeepHold and no per-piece walk
+expect(funcBody(as, "hz38HideVanilla").indexOf("hzVanMaskOn(hd)") >= 0 && funcBody(as, "hz38HideVanilla").indexOf("KeepHold") < 0, "the hold button stays able to receive the key (the holder is masked, never alpha 0)");
+expect(funcBody(as, "hz38HideVanilla").indexOf("hzT19HideA(aw") < 0 && !/\.alpha\s*=[^=]/.test(funcBody(as, "hz38HideVanilla")), "the activation widget is not alpha-hidden");
+expect(funcBody(as, "hz38HideVanilla").indexOf("hzT19HidePromptTree") < 0, "no per-piece alpha walk over the prompt art");
 expect(funcBody(as, "hzT19KeepHold").indexOf("p.alpha < 1") >= 0, "hold ancestors are restored to alpha 1");
 
 const onFrame = funcBody(as, "hzOnFrame");

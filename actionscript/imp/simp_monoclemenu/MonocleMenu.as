@@ -1299,6 +1299,8 @@ package
 
 
 
+
+
       // ===================== Horizon UI Scanner (monoclemenu) =====================
       // ORIGINAL CODE (Horizon UI) v0.41.0. apply_scanner_hooks.ps1 inserts this block into the game's own MonocleMenu
       // class (exported from the player's monoclemenu.swf on the PC); no game script text is stored in the kit.
@@ -1309,7 +1311,7 @@ package
       // a new movie for every open). arch-fixes Fix 2: no 2 s re-read while it is open: F11 opens from the main HUD only
       // (never while scanning), so a save always lands before the next open, which re-reads. 0.43.4: the open frame
       // (hzsOnOpened) no longer reads the files a second time right after the start read.
-      private static const HZS_VERSION:String = "0.44.0.0";   // 0.43.5.0: the scanner movie's build version (= the DLL file version); bump here only
+      private static const HZS_VERSION:String = "0.44.1.0";   // 0.43.5.0: the scanner movie's build version (= the DLL file version); bump here only
       private static const HZS_LRG:Boolean = false;
       private static const HZS_SCALE:Number = HZS_LRG ? 1.07 : 1;
       // design tokens 0.3.1 (exotic purple added in v0.40)
@@ -1564,6 +1566,29 @@ package
       private var hzsCmkC:int = -1;
       private var hzsTk:Number = 1;         // 0.42.0.4: scale of the panel being drawn (HZS_SCALE x hzsF); hzsFs keeps text >= 13 px after it
       private var hzsTextA:Number = 1;      // cached TextOpacity multiplier, 0.20 to 1. Written when style settings are parsed. hzsT only multiplies it.
+      // Scanner aim. The activate prompt stays true across a person's bounds, so it does not decide the card.
+      // hzsAim is on while the crosshair is inside the fixed angle of the hover point or, for a person, inside
+      // the vertical span from that root up to head height. The span keeps the same horizontal angle. It does
+      // not grow with the body. hzsAim is written from the hover position event, from an activate-flag change
+      // (a retest of the stored point), and from a pick (the pick's own screen position when it has one,
+      // otherwise the stored point). The frame tick only reads it.
+      private var hzsAim:Boolean = true;
+      private var hzsRollHave:Boolean = false;
+      // 0.44.1 round 7b: a hover point is evidence about a person only if it arrived after the previous pick was applied
+      // (the game sends a new point when the target changes). hzsRollFresh is set by a point and cleared when a pick
+      // with another form id is applied; a new person picked with no point since stays undecided (shown) until the
+      // next point (hzsAimStale), instead of being judged by the previous target's point.
+      private var hzsRollFresh:Boolean = false;
+      private var hzsAimStale:Boolean = false;
+      private var hzsPAId:String = "";
+      private var hzsRollShow:Boolean = false;
+      private var hzsRollX:Number = 0;
+      private var hzsRollY:Number = 0;
+      private static const HZS_AIM_FRAC:Number = 0.08;   // about 7 degrees at the game's 85 degree FOV, the same at every distance
+      private static const HZS_AIM_TAN_HH:Number = 0.916331177; // tan(85 deg / 2). Vertical FOV comes from this and the stage aspect.
+      private static const HZS_AIM_CHEST:Number = 1.4;   // meters, actor root to upper chest
+      private static const HZS_AIM_HEAD:Number = 1.7;    // meters, actor root to head
+      private static const HZS_AIM_LIFT_NEAR:Number = 1; // the lift is capped at the head's projection at this distance (meters)
 
       // ---------------------------------------------------------------- start
       private function hzsInit() : void
@@ -1596,6 +1621,8 @@ package
          this.hzsSub("HUDLocationData",this.hzsOnLoc);
          this.hzsSub("LocalEnvData_Frequent",this.hzsOnEnvF);
          this.hzsSub("HudCompassData",this.hzsOnCmp);
+         this.hzsSub("HUDRolloverData",this.hzsOnRoll);
+         this.hzsSub("HUDRolloverActivationData",this.hzsOnActAim);
          addEventListener(Event.ENTER_FRAME,this.hzsTick);
          try { this.hzsFontBegin(); } catch(eFont:Error) { this.hzsFontLib = 0; }
          this.hzsRead();
@@ -1622,7 +1649,175 @@ package
          this.hzsRead();
       }
       private function hzsOnMD(e:FromClientDataEvent) : void { try { this.hzsMD = e.data; this.hzsGot.md = 1; this.hzsDirty = true; } catch(x:Error) { } }
-      private function hzsOnFD(e:FromClientDataEvent) : void { try { this.hzsFD = e.data; this.hzsGot.fd = 1; } catch(x:Error) { } }
+      // 0.44.1 round 7b: the scan distance feeds the person's aim span (hzsAimBody), so a whole-meter change is a new
+      // sample for the stored hover point: retest it once (hzsAimApply redraws only when the flag changes). The pick
+      // can be applied before the first distance arrives; without this retest the person stayed unaimed until the
+      // hover point moved. No new listener: this is the existing MonocleMenuFreqData handler.
+      private var hzsFDDist:int = -1;      // 0.44.1 round 7b: the whole-meter distance the aim was last tested with
+      private function hzsOnFD(e:FromClientDataEvent) : void
+      {
+         try
+         {
+            this.hzsFD = e.data;
+            this.hzsGot.fd = 1;
+            var dm:int = int(e.data.iScanDistance);
+            if(dm == this.hzsFDDist) { return; }
+            this.hzsFDDist = dm;
+            if(uint(this.CurrentPickRefType) == this.PICK_TYPE_NPC) { this.hzsAimApply(); }
+         }
+         catch(x:Error) { }
+      }
+      // Purpose: reuse the hover card's screen position. HUDRolloverData already fires when that position changes.
+      // A small fixed fraction of the stage is the acceptance angle, so a close object at the screen edge is out
+      // and a medium-range object under the crosshair is in. No marker walk, no frame tick.
+      // Inputs: the hover roll payload. Outputs: hzsAim, and one redraw when that flag changes.
+      // Dependencies: hzsAimApply. Author: Moragar. Last modified: 2026-12-04.
+      private function hzsOnRoll(e:FromClientDataEvent) : void
+      {
+         try
+         {
+            if(e.data == null || e.data.fScreenX == undefined) { return; }
+            var sx:Number = Number(e.data.fScreenX);
+            var sy:Number = Number(e.data.fScreenY);
+            if(isNaN(sx) || isNaN(sy) || (sx == 0 && sy == 0)) { return; }
+            if(this.hzsRollHave && sx == this.hzsRollX && sy == this.hzsRollY) { return; }
+            this.hzsRollX = sx;
+            this.hzsRollY = sy;
+            this.hzsRollHave = true;
+            this.hzsRollFresh = true;
+            this.hzsAimStale = false;
+            this.hzsAimApply();
+         }
+         catch(x:Error) { }
+      }
+      // Purpose: notice when the activate prompt changes, then retest the screen point already stored.
+      // bShowRolloverActivation stays true for an actor's whole bounds (the activate pick adds a radius to that
+      // volume), so the flag is not itself "the crosshair is on them". The redraw runs only when the angle result changes.
+      // Inputs: HUDRolloverActivationData. Outputs: hzsRollShow, then hzsAimApply.
+      // Dependencies: hzsAimApply. Author: Moragar. Last modified: 2026-12-05.
+      private function hzsOnActAim(e:FromClientDataEvent) : void
+      {
+         try
+         {
+            var show:Boolean = e.data != null && e.data.bShowRolloverActivation === true;
+            if(show == this.hzsRollShow) { return; }
+            this.hzsRollShow = show;
+            this.hzsAimApply();
+         }
+         catch(x:Error) { }
+      }
+      // A pick that already includes a screen position uses the same angle. No search when the field is absent.
+      private function hzsAimFromPick(d:Object) : void
+      {
+         if(d == null) { return; }
+         var px:Number = NaN;
+         var py:Number = NaN;
+         if(d.fScreenX != undefined) { px = Number(d.fScreenX); py = Number(d.fScreenY); }
+         else if(d.fScreenXPct != undefined) { px = Number(d.fScreenXPct); py = Number(d.fScreenYPct); }
+         else { return; }
+         if(isNaN(px) || isNaN(py) || (px == 0 && py == 0)) { return; }
+         this.hzsRollX = px;
+         this.hzsRollY = py;
+         this.hzsRollHave = true;
+         this.hzsRollFresh = true;
+         this.hzsAimStale = false;
+         this.hzsAimApply();
+      }
+      // The fixed angle around one screen point. (0, 0) is not a position. The limit is not scaled by the ref bounds.
+      // With no sample yet the card stays on the pick the game already applied (hzsAim starts true).
+      private function hzsAimNear(sx:Number, sy:Number) : Boolean
+      {
+         if(isNaN(sx) || isNaN(sy) || (sx == 0 && sy == 0)) { return true; }
+         var frac:Boolean = Math.abs(sx) <= 1.5 && Math.abs(sy) <= 1.5;
+         var sw:Number = 1920;
+         var sh:Number = 1080;
+         try { if(this.stage != null) { sw = this.stage.stageWidth; sh = this.stage.stageHeight; } } catch(eSt:Error) { }
+         if(!(sw > 0)) { sw = 1920; }
+         if(!(sh > 0)) { sh = 1080; }
+         var cx:Number = frac ? 0.5 : sw * 0.5;
+         var cy:Number = frac ? 0.5 : sh * 0.5;
+         var limX:Number = frac ? HZS_AIM_FRAC : sw * HZS_AIM_FRAC;
+         var limY:Number = frac ? HZS_AIM_FRAC : sh * HZS_AIM_FRAC;
+         return Math.abs(sx - cx) <= limX && Math.abs(sy - cy) <= limY;
+      }
+      // Purpose: perspective screen shift of a point `meters` above the actor root.
+      // Offset = 0.5 * tan(angle) / tan(vfov/2). vfov comes from an 85 degree horizontal FOV and the stage aspect.
+      // The shift is capped at the head's own projection at 1 m, so a chest at 1 m is not clipped and a nearer
+      // body cannot grow past that. Inputs: height and distance in meters, fraction-or-pixel, stage size.
+      // Outputs: a shift in the same units as the stored point. Up is subtracted by the caller.
+      // Runs only from hzsAimBody. Author: Moragar. Last modified: 2026-12-05.
+      private function hzsAimLift(meters:Number, dist:Number, frac:Boolean, sw:Number, sh:Number) : Number
+      {
+         var aspect:Number = sw / sh;
+         if(!(aspect > 0.2)) { aspect = 16.0 / 9.0; }
+         var tanHalfV:Number = HZS_AIM_TAN_HH / aspect;
+         if(!(tanHalfV > 0) || !(dist > 0)) { return 0; }
+         var ang:Number = Math.atan(meters / dist);
+         var shift:Number = 0.5 * Math.tan(ang) / tanHalfV;
+         var capAng:Number = Math.atan(HZS_AIM_HEAD / HZS_AIM_LIFT_NEAR);
+         var cap:Number = 0.5 * Math.tan(capAng) / tanHalfV;
+         if(shift > cap) { shift = cap; }
+         if(!(shift > 0)) { return 0; }
+         if(frac) { return shift; }
+         return shift * sh;
+      }
+      // Purpose: true when the crosshair is on a person, from the feet to the head, inside the same horizontal angle.
+      // The head is the stored point lifted by the perspective shift of 1.7 m. The chest (1.4 m) sits in the span,
+      // so both count. X stays the 0.08 box. Each end keeps the same 0.08 vertical margin.
+      // 0.44.1 round 7d: which body point the hover payload carries (feet, chest or head) is not in any source we
+      // have; the span was built for the feet only, so a point higher on the body rejected a crosshair on the hips
+      // or legs (a still hover at 4 m: no card and no tag). The span is the person's projected height on either side
+      // of the point, so any point on the body covers the whole body. The horizontal box is unchanged.
+      // A lifted sample of exactly (0, 0) is the empty-position sentinel, not a hit. A plant or a crate returns false
+      // and keeps the game's own point. Inputs: stored screen point, pick type, scan distance already on hzsFD.
+      // Outputs: aimed or not. Runs only from hzsAimApply. Author: Moragar. Last modified: 2026-12-05.
+      private function hzsAimBody(sx:Number, sy:Number) : Boolean
+      {
+         if(uint(this.CurrentPickRefType) != this.PICK_TYPE_NPC) { return false; }
+         var dist:Number = NaN;
+         try { if(this.hzsFD != null) { dist = Number(this.hzsFD.iScanDistance); } } catch(eDist:Error) { dist = NaN; }
+         if(!(dist >= 0.5)) { return false; }
+         var frac:Boolean = Math.abs(sx) <= 1.5 && Math.abs(sy) <= 1.5;
+         var sw:Number = 1920;
+         var sh:Number = 1080;
+         try { if(this.stage != null) { sw = this.stage.stageWidth; sh = this.stage.stageHeight; } } catch(eStB:Error) { }
+         if(!(sw > 0)) { sw = 1920; }
+         if(!(sh > 0)) { sh = 1080; }
+         var lift:Number = this.hzsAimLift(HZS_AIM_HEAD,dist,frac,sw,sh);
+         if(!(lift > 0)) { return false; }
+         var headY:Number = sy - lift;
+         if(sx == 0 && headY == 0) { return false; }
+         var chest:Number = this.hzsAimLift(HZS_AIM_CHEST,dist,frac,sw,sh);
+         if(sx == 0 && sy - chest == 0) { return false; }
+         var cx:Number = frac ? 0.5 : sw * 0.5;
+         var cy:Number = frac ? 0.5 : sh * 0.5;
+         var limX:Number = frac ? HZS_AIM_FRAC : sw * HZS_AIM_FRAC;
+         var limY:Number = frac ? HZS_AIM_FRAC : sh * HZS_AIM_FRAC;
+         if(Math.abs(sx - cx) > limX) { return false; }
+         if(cy > sy + lift + limY) { return false; }
+         if(cy < headY - limY) { return false; }
+         return true;
+      }
+      // Purpose: keep the center card only while the crosshair is on the aim point, or on a person's root-to-head span.
+      // The game's screen point is tested first. The activate flag cannot force the card on. The horizontal angle
+      // is never grown to cover a bounding box. No sample yet leaves the previous decision.
+      // Inputs: the stored screen point, the pick type, and the scan distance. Outputs: hzsAim, and one redraw
+      // when that flag changes. Dependencies: hzsAimNear, hzsAimBody. Author: Moragar. Last modified: 2026-12-05.
+      private function hzsAimApply() : void
+      {
+         if(!this.hzsRollHave || this.hzsAimStale) { return; }
+         var on:Boolean = this.hzsAimNear(this.hzsRollX,this.hzsRollY);
+         if(!on) { on = this.hzsAimBody(this.hzsRollX,this.hzsRollY); }
+         if(on == this.hzsAim) { return; }
+         this.hzsAim = on;
+         this.hzsRetSig = null;
+         this.hzsDirty = true;
+         if(this.hzsReady && this.hzsVr != null && this.hzsL != null)
+         {
+            try { this.hzsDrawPanel("Info"); this.hzsDrawPanel("Social"); this.hzsPlace(); } catch(e2:Error) { }
+            try { this.hzsDrawRet(); } catch(e1:Error) { }
+         }
+      }
       private function hzsOnPD(e:FromClientDataEvent) : void { try { this.hzsPD = e.data; this.hzsGot.pd = 1; } catch(x:Error) { } }
       // v0.40.2: called by the hook at the very end of the game's onPickDataUpdate, i.e. only when the game has applied a pick
       // (its own 5-frame pick delay returns before that line). The provider object is reused for every update, so the
@@ -1637,6 +1832,18 @@ package
             if(c.uPickRefType === undefined) { c = d; }   // v0.40.3: a copy with nothing in it never blanks the pick panels
             this.hzsPA = c;
             this.hzsDirty = true;
+            var pid:String = uint(c.uFormID) + "|" + uint(c.uHandle) + "|" + uint(c.uPickRefType);
+            var idNew:Boolean = pid != this.hzsPAId;
+            this.hzsPAId = pid;
+            if(idNew) { this.hzsAimStale = false; }
+            this.hzsAimFromPick(c);
+            // A person pick has no screen point of its own. Retest the hover point we already have, so the
+            // root-to-head span follows the pick type. Same call the rollover event makes. Not a frame tick.
+            // 0.44.1 round 7b: a new person with no hover point since the previous pick was applied is not judged
+            // by that older point (it belongs to the previous target); the next point decides.
+            if(idNew && uint(c.uPickRefType) == this.PICK_TYPE_NPC && !this.hzsRollFresh) { this.hzsAimStale = true; this.hzsAim = true; this.hzsRetSig = null; }
+            else if(this.hzsRollHave) { this.hzsAimApply(); }
+            if(idNew) { this.hzsRollFresh = false; }
             // v0.40.3: drawn at once only when the pick itself changes (form, handle, type, bounty); progress updates of the
             // same pick (bioscan %) are drawn by the regular tick
             var key:String = uint(c.uFormID) + "|" + uint(c.uHandle) + "|" + uint(c.uPickRefType) + "|" + (c.bHasBounty === true ? 1 : 0) + (c.bBountyAccepted === true ? 1 : 0);
@@ -1644,8 +1851,8 @@ package
             this.hzsPAKey = key;
             if(this.hzsReady && this.hzsVr != null && this.hzsL != null)
             {
-               try { this.hzsDrawRet(); } catch(e1:Error) { }
                try { this.hzsDrawPanel("Social"); this.hzsDrawPanel("Traits"); this.hzsDrawPanel("Mode"); this.hzsDrawPanel("Hints"); this.hzsDrawPanel("Info"); this.hzsPlace(); } catch(e2:Error) { }
+               try { this.hzsDrawRet(); } catch(e1:Error) { }
             }
          }
          catch(e0:*) { }   // the hook in the game's onPickDataUpdate is a plain call: nothing may escape (any thrown value)
@@ -2284,6 +2491,24 @@ package
          try { th = Number(t.textHeight); } catch(e1:Error) { th = 0; }
          if(!(th > 0)) { th = t.height; }
          return Math.max(0,Math.round(th - one));
+      }
+      // Purpose: how tall a wrapped name actually is, in pixels, from the top of the field.
+      // hzsTExtra is the growth past one line. This is the whole block, so a following row
+      // can start under the measured text even when numLines has not updated yet.
+      // Inputs: the field hzsT already placed, and the size passed to hzsT.
+      // Outputs: pixels. 0 when there is no field. Dependencies: hzsTOne, hzsTExtra.
+      // Author: Moragar. Last modified: 2026-12-06.
+      private function hzsBlock(t:TextField, size:Number) : Number
+      {
+         if(t == null) { return 0; }
+         var one:Number = this.hzsTOne(size);
+         var h:Number = one;
+         var th:Number = 0;
+         try { th = Number(t.height); } catch(e0:Error) { th = 0; }
+         if(th > h) { h = th; }
+         var grown:Number = one + this.hzsTExtra(t,size);
+         if(grown > h) { h = grown; }
+         return h;
       }
       // 0.43.4: "..." shortening by halving instead of one character at a time. The old loop tried n = length - 1, length - 2,
       // ... 2 (each "the first n characters, trailing spaces cut, then ...") and kept the first that fit, or n = 2 when none
@@ -3149,7 +3374,10 @@ package
       }
       private function hzsMSocial() : Object
       {
+         if(this.hzsAim === false) { return null; }
          if(!this.hzsSocialOn()) { return null; }
+         var who:String = "";
+         try { if(this.hzsPA != null && this.hzsPA.sName != null) { who = this.hzsGs(String(this.hzsPA.sName)); } } catch(eWho:Error) { who = ""; }
          var rows:Array = [];
          var selIdx:int = -1;
          try { if(this.bDoingSocialScan && this.socialSpellList.selectedEntry != null) { selIdx = int(this.socialSpellList.selectedEntry.uSpellIndex); } } catch(e0:Error) { }
@@ -3172,10 +3400,10 @@ package
          if(rows.length == 0 && b == null)
          {
             // v0.40.2: a scanned person with nothing to act on says so (the game shows no skill list then)
-            if(uint(this.CurrentPickRefType) == this.PICK_TYPE_NPC && this.hzsPickSettled() && this.hzsPA.bIsAlive !== false) { return {"rows":[],"b":null,"note":this.hzsCs("No bounty") + "  " + String.fromCharCode(0xB7) + "  " + this.hzsCs("no social skill to use")}; }
+            if(uint(this.CurrentPickRefType) == this.PICK_TYPE_NPC && this.hzsPickSettled() && this.hzsPA.bIsAlive !== false) { return {"rows":[],"b":null,"n":who,"note":this.hzsCs("No bounty") + "  " + String.fromCharCode(0xB7) + "  " + this.hzsCs("no social skill to use")}; }
             return null;
          }
-         return {"rows":rows,"b":b};
+         return {"rows":rows,"b":b,"n":who};
       }
       // r5: the provider's current pick (MonoclePickRefData, the object the game updates in place) is still the pick the game
       // applied (same type, form and handle). When the crosshair leaves a target the provider changes at once, but the game
@@ -3265,6 +3493,7 @@ package
       // Author: Moragar. Last modified: 2026-11-30.
       private function hzsMInfo() : Object
       {
+         if(this.hzsAim === false) { return null; }
          if(!this.hzsOn("ScanShowInfo") || this.hzsPA == null) { return null; }
          var t:uint = uint(this.CurrentPickRefType);
          if(t != this.PICK_TYPE_FLORA && t != this.PICK_TYPE_FAUNA) { return null; }
@@ -3299,7 +3528,9 @@ package
          if(hv.length > 0 && hv.charCodeAt(0) == 36) { hv = ""; }
          if(hv.length > 0 && (hv == temp || lines.indexOf(hv) >= 0)) { hv = ""; }
          if(temp.length == 0 && lines.length == 0 && hv.length == 0 && rar.length == 0) { return null; }
-         return {"lines":lines,"hv":hv,"temp":temp,"rar":rar};
+         var who:String = "";
+         try { if(d.sName != null) { who = this.hzsGs(String(d.sName)); } } catch(eWho:Error) { who = ""; }
+         return {"lines":lines,"hv":hv,"temp":temp,"rar":rar,"n":who};
       }
       // Purpose: draw the scanned-info card on the pooled text fields. The card graphic is behind the text.
       // Inputs: the panel and the model from hzsMInfo. Outputs: width and height. Extra wrapped lines grow the card.
@@ -3310,8 +3541,17 @@ package
          var w:Number = 340;
          var x0:Number = 16;
          var iw:Number = w - 32;
-         var title:TextField = this.hzsT(p,this.hzsCs("SCAN INFO"),x0,16,13,acc,"bd",0.12,"l",1,iw);
-         var y:Number = 32 + this.hzsTExtra(title,13);
+         var titleCy:Number = 16;
+         var nm:String = m.n != null ? String(m.n) : "";
+         if(nm.length > 0)
+         {
+            var oneN:Number = this.hzsTOne(16);
+            var nf:TextField = this.hzsT(p,nm,x0,10 + oneN / 2,16,HZS_WHITE,"sb",0.08,"l",1,iw,null,true);
+            var under:Number = nf.y + this.hzsBlock(nf,16) + 6 + this.hzsTOne(13) / 2;
+            if(under > titleCy) { titleCy = under; }
+         }
+         var title:TextField = this.hzsT(p,this.hzsCs("SCAN INFO"),x0,titleCy,13,acc,"bd",0.12,"l",1,iw);
+         var y:Number = titleCy + 16 + this.hzsTExtra(title,13);
          var temp:String = m.temp != null ? String(m.temp) : "";
          if(temp.length > 0)
          {
@@ -3353,6 +3593,7 @@ package
       }
       private function hzsMTag() : Object
       {
+         if(this.hzsAim === false) { return null; }
          if(!this.hzsOn("ScanShowWorldTags") || !this.hzsPickSettled() || !this.hzs51PickLive()) { return null; }   // r5: + the live pick
          var t:uint = uint(this.CurrentPickRefType);
          if(t == this.PICK_TYPE_NONE) { return null; }
@@ -3361,6 +3602,8 @@ package
          var np:Boolean = t == this.PICK_TYPE_NPC;   // a person: the name only
          var nm:String = mk ? this.hzsPickMarkName(d) : (d.sName != null ? String(d.sName) : "");
          if(nm.length == 0) { return null; }
+         // The world tag keeps the person's name: the hand scanner's PERSON SCAN row is this tag,
+         // next to the reticle. The person card names them too (0.44.1 round 7b: both, like v0.44.0 plus the card).
          var col:uint = this.hzsAccent();
          var sym:String = "";
          var sub:String = "";
@@ -3869,21 +4112,33 @@ package
          var iw:Number = w - HZS_PAD - x0;
          var rows:Array = m.rows as Array;
          var b:Object = m.b;
+         var nm:String = m.n != null ? String(m.n) : "";
+         var shift:Number = 0;
+         if(nm.length > 0)
+         {
+            var oneN:Number = this.hzsTOne(15);
+            var nf:TextField = this.hzsT(p,nm,x0,10 + oneN / 2,15,HZS_WHITE,"sb",0.12,"l",1,iw,null,true);
+            var oneR:Number = this.hzsTOne(13);
+            var rowCy:Number = nf.y + this.hzsBlock(nf,15) + 8 + oneR / 2;
+            shift = rowCy - 26;
+         }
          if(m.note != null)
          {
-            this.hzsCard(g,w,52,HZS_R_STRIP,-1,acc,100 / 255);
-            this.hzsT(p,this.hzsCs("PERSON"),x0,26,13,acc,"sb",0.1);
-            this.hzsT(p,String(m.note),w - HZS_PAD,26,13,HZS_LABEL,"rg",0.02,"r",1,iw - 70);
-            return [w,52];
+            var noteCy:Number = 26 + shift;
+            var noteH:Number = Math.max(52,Math.round(noteCy + this.hzsTOne(13) / 2 + 10));
+            this.hzsCard(g,w,noteH,HZS_R_STRIP,-1,acc,100 / 255);
+            this.hzsT(p,this.hzsCs("PERSON"),x0,noteCy,13,acc,"sb",0.1);
+            this.hzsT(p,String(m.note),w - HZS_PAD,noteCy,13,HZS_LABEL,"rg",0.02,"r",1,iw - 70);
+            return [w,noteH];
          }
-         var yy:Number = 46 + rows.length * 32;
-         var by:Number = rows.length > 0 ? yy + 14 : 26;
+         var yy:Number = 46 + shift + rows.length * 32;
+         var by:Number = rows.length > 0 ? yy + 14 : 26 + shift;
          var h:Number = b != null ? by + 44 - (rows.length > 0 ? 0 : 18) : yy - 6;
          this.hzsCard(g,w,h,HZS_R_CARD,b != null ? HZS_AMB : acc);
          if(rows.length > 0)
          {
-            this.hzsSection(p,x0,18,iw,"SOCIAL SKILLS",String(rows.length),acc);
-            var y:Number = 46;
+            this.hzsSection(p,x0,18 + shift,iw,"SOCIAL SKILLS",String(rows.length),acc);
+            var y:Number = 46 + shift;
             for each(var r:Array in rows)
             {
                var sel:Boolean = int(r[3]) == 1;
@@ -4207,12 +4462,17 @@ package
          var lim:Number = (dt != null ? dt.x - 8 : tw - 14) - tx;
          var ntf:TextField = this.hzsT(tp,String(tag.n),tx,String(tag.sub).length > 0 ? 17 : 26,15,HZS_WHITE,"sb",0.12,"l",1,lim,null,true);
          var extra:Number = this.hzsTExtra(ntf,15);
+         var cardH:Number = Math.max(52 + extra,ntf.y + this.hzsBlock(ntf,15) + 12);
          if(String(tag.sub).length > 0)
          {
-            var stf:TextField = this.hzsT(tp,String(tag.sub),tx,36 + extra,13,HZS_MUTED,"rg",0,"l",1,lim,null,true);
+            var oneS:Number = this.hzsTOne(13);
+            var subCy:Number = Math.max(36 + extra,ntf.y + this.hzsBlock(ntf,15) + 4 + oneS / 2);
+            var stf:TextField = this.hzsT(tp,String(tag.sub),tx,subCy,13,HZS_MUTED,"rg",0,"l",1,lim,null,true);
             extra += this.hzsTExtra(stf,13);
+            var subBottom:Number = stf.y + this.hzsBlock(stf,13) + 10;
+            if(subBottom > cardH) { cardH = subBottom; }
          }
-         this.hzsCard(tg,tw,52 + extra,HZS_R_STRIP,-1,tc,100 / 255);
+         this.hzsCard(tg,tw,cardH,HZS_R_STRIP,-1,tc,100 / 255);
          if(String(tag.sym).length > 0)
          {
             tg.lineStyle(1.2,tc,180 / 255,true); tg.beginFill(tc,40 / 255); tg.drawRoundRect(12,13,34,26,12,12); tg.endFill(); tg.lineStyle();
@@ -4233,7 +4493,10 @@ package
          this.hzsTk = 1;
          tp.scaleX = tp.scaleY = tk;
          tp.x = tpx;
-         tp.y = tpy;
+         // 0.44.1: a long name wraps to a second line. The tag grows upward from its one-line footprint (52), so its
+         // bottom edge stays where a one-line tag ends and it never covers the card placed under it. The leader still
+         // meets the tag (its point, 26 down from the one-line top, stays inside the card).
+         tp.y = Math.round(tpy - Math.max(0,cardH - 52) * tk);
          tp.visible = true;
       }
 

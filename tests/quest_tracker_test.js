@@ -59,6 +59,9 @@ function idOf(q, key) {
 	return String(q[key]);
 }
 
+const QUEST_ADDED = 3;
+const QUEST_ACTIVE = 1;
+
 function tracker() {
 	return {
 		name: "",
@@ -71,6 +74,8 @@ function tracker() {
 		cache: [],
 		text: "",
 		dist: "",
+		start: "",
+		tracked: false,
 	};
 }
 
@@ -257,10 +262,26 @@ function setTitle(st, name) {
 	else refresh(st);
 }
 
+function noteStart(st, q) {
+	if (!q) return;
+	const nm = q.strQuestName != null ? String(q.strQuestName) : "";
+	const started = q.uType !== undefined && q.uType !== null && Number(q.uType) === QUEST_ADDED;
+	const gameActive = q.bActiveQuest === true || (q.uType !== undefined && q.uType !== null && Number(q.uType) === QUEST_ACTIVE);
+	if (started && nm.length > 0) st.start = nm;
+	if (gameActive) {
+		st.tracked = true;
+		if (nm.length > 0) setTitle(st, nm);
+		return;
+	}
+	if (!started || nm.length === 0 || st.tracked) return;
+	setTitle(st, nm);
+}
+
 function onUpdate(st, entries) {
 	let accepted = false;
 	for (const q of entries) {
 		if (isProse(q)) continue;
+		noteStart(st, q);
 		if (isSelected(st, q) && carriesSteps(q)) {
 			setObjs(st, q);
 			remember(st, q);
@@ -379,6 +400,116 @@ expect(funcBody(as, "hz27QCarriesSteps").indexOf("ObjectiveDataA") >= 0, "a step
 expect(funcBody(as, "hz27QIsSelected").indexOf("strQuestName") >= 0, "a name can still match after an id is stored");
 const title = funcBody(as, "hzSetQuestTitle");
 expect(title.indexOf("hz27QClearSteps") >= 0 && title.indexOf("hz27QApplyCache") >= 0 && title.indexOf("hzUpdateQuests") >= 0, "a new title clears, restores that quest's steps, and reruns the marker lookup");
+const qdata = funcBody(as, "hzOnQuestData");
+expect(qdata.indexOf("bActive === true") >= 0 && qdata.indexOf("break") >= 0, "the card still takes the first tracked quest");
+expect(qdata.indexOf('hzSetQuestTitle("")') >= 0 && qdata.indexOf("hzQListReady") >= 0 && qdata.indexOf("hzQStart") >= 0 && qdata.indexOf("hzRefreshVisibility") < 0, "only a ready list with nothing tracked and no mission start clears a leftover title");
+const noteAt = as.indexOf("function hz27QNoteStart");
+const noteAround = as.slice(Math.max(0, noteAt - 900), noteAt) + funcBody(as, "hz27QNoteStart");
+expect(noteAround.indexOf("HZ27_UT_QUEST_ADDED") >= 0 && noteAround.indexOf("HUDNotification_SetMissionActive") >= 0 && funcBody(as, "hz27QNoteStart").indexOf("dispatchEvent") < 0 && funcBody(as, "hz27QNoteStart").indexOf("SetActive") < 0, "a mission start is shown from the toast, and the card does not set the game's active quest");
+expect(as.indexOf("HZ27_UT_QUEST_ACTIVE:uint = 1") >= 0 && as.indexOf("HZ27_UT_QUEST_ADDED:uint = 3") >= 0, "quest-added is 3 and set-active is 1");
+expect(as.indexOf("HUDMessagesMenu.as") >= 0 && as.indexOf("QUEST_ADDED 3") >= 0, "the numbers cite the messages-menu enum");
+expect(funcBody(as, "hz27QNoteStart").indexOf("== 1") < 0 && funcBody(as, "hz27QNoteStart").indexOf("== 3") < 0, "the start check uses the named quest-update constants");
+expect(funcBody(as, "hzSessionClear").indexOf('this.hzQStart = ""') >= 0, "a new game drops the previous character's started quest");
+expect(funcBody(as, "hzQListReady").indexOf("dataReady") >= 0 && funcBody(as, "hzQListReady").indexOf("qs.length == 0") >= 0, "a clear requires a ready, non-empty quest list");
+expect(funcBody(as, "hzRefreshVisibility").indexOf("hzQTracked") < 0, "quest visibility stays on the existing settings and the quest-marker bit");
+expect(funcBody(as, "hzSessionClear").indexOf('this.hzQTitle.text = "ACTIVE OBJECTIVE"') >= 0, "a new game writes the same empty-title placeholder");
+
+function listReady(e, qs) {
+	if (e == null || e.data == null || !Array.isArray(qs) || qs.length === 0) return false;
+	const host = e.fromClient;
+	if (host != null && Object.prototype.hasOwnProperty.call(host, "dataReady") && host.dataReady !== true) return false;
+	return true;
+}
+
+function onQuestData(st, e) {
+	const data = e != null ? e.data : null;
+	const qs = data != null && Array.isArray(data.aQuests) ? data.aQuests : null;
+	let name = "";
+	let anyActive = false;
+	if (qs) {
+		for (const q of qs) {
+			if (q && q.bActive === true) {
+				anyActive = true;
+				if (q.sName) { name = String(q.sName); break; }
+			}
+		}
+	}
+	if (name.length > 0) { st.tracked = true; setTitle(st, name); }
+	else if (!anyActive && listReady(e, qs)) {
+		st.tracked = false;
+		if (st.start.length > 0) setTitle(st, st.start);
+		else if (st.name.length > 0) setTitle(st, "");
+	}
+}
+
+function showing(label) {
+	const card = tracker();
+	setTitle(card, "One Small Step");
+	onUpdate(card, [{ strQuestName: "One Small Step", uQuestID: 3448, ObjectiveDataA: [{ strObjectiveText: "Follow Lin" }] }]);
+	updateQuests(card, [m("Follow Lin", 12)]);
+	onQuestData(card, label);
+	return card;
+}
+
+const keepNull = showing(null);
+expect(keepNull.name === "One Small Step" && keepNull.text === "Follow Lin" && keepNull.id === "3448" && keepNull.dist === "12 m", "a null payload keeps the showing title, step, id, and distance");
+const keepData = showing({ data: null });
+expect(keepData.name === "One Small Step" && keepData.id === "3448" && keepData.dist === "12 m", "a null e.data keeps the showing title");
+const keepMissing = showing({ data: {}, fromClient: { dataReady: true } });
+expect(keepMissing.name === "One Small Step" && keepMissing.text === "Follow Lin", "a missing aQuests keeps the showing title");
+const keepEmpty = showing({ data: { aQuests: [] }, fromClient: { dataReady: true } });
+expect(keepEmpty.name === "One Small Step" && keepEmpty.text === "Follow Lin" && keepEmpty.id === "3448", "an empty quest array keeps the showing title");
+const keepPartial = showing({ data: { aQuests: [{ sName: "Side Job", bActive: false }] }, fromClient: { dataReady: false } });
+expect(keepPartial.name === "One Small Step" && keepPartial.text === "Follow Lin", "a provider that is not ready keeps the showing title");
+const cleared = showing({ data: { aQuests: [{ sName: "Side Job", bActive: false }, { sName: "One Small Step", bActive: false }] }, fromClient: { dataReady: true } });
+expect(cleared.name === "" && cleared.text === "" && cleared.id === "" && cleared.dist === "", "a ready list with nothing tracked clears the title and its steps");
+const tracked = showing({ data: { aQuests: [{ sName: "Side Job", bActive: false }, { sName: "One Small Step", bActive: true }] } });
+expect(tracked.name === "One Small Step" && tracked.text === "Follow Lin", "a tracked quest still shows, and an untracked entry before it does not");
+const firstTracked = showing({ data: { aQuests: [{ sName: "Side Job", bActive: true }, { sName: "One Small Step", bActive: true }] }, fromClient: { dataReady: true } });
+expect(firstTracked.name === "Side Job", "the first tracked quest is still the one shown");
+
+const fresh = tracker();
+onUpdate(fresh, [{ strQuestName: "One Small Step", uQuestID: 3448, uType: QUEST_ADDED, ObjectiveDataA: [{ strObjectiveText: "Board the ship" }] }]);
+expect(fresh.name === "One Small Step" && fresh.text === "Board the ship" && fresh.start === "One Small Step" && fresh.tracked === false, "Mission started shows that quest when nothing is tracked");
+onQuestData(fresh, { data: { aQuests: [{ sName: "One Small Step", bActive: false }] }, fromClient: { dataReady: true } });
+expect(fresh.name === "One Small Step" && fresh.text === "Board the ship", "a ready list with nothing tracked keeps the quest the toast started");
+onUpdate(fresh, [{ strQuestName: "Side Job", uQuestID: 9, uType: QUEST_ADDED, ObjectiveDataA: [{ strObjectiveText: "Meet the contact" }] }]);
+expect(fresh.name === "Side Job" && fresh.text === "Meet the contact", "a later mission start replaces the card while nothing is tracked");
+onQuestData(fresh, { data: { aQuests: [{ sName: "Side Job", bActive: false }, { sName: "One Small Step", bActive: true }] }, fromClient: { dataReady: true } });
+expect(fresh.name === "One Small Step" && fresh.tracked === true, "a tracked quest replaces the started one");
+onUpdate(fresh, [{ strQuestName: "Side Job", uQuestID: 9, uType: QUEST_ADDED, ObjectiveDataA: [{ strObjectiveText: "Meet the contact" }] }]);
+expect(fresh.name === "One Small Step", "a mission start does not replace a tracked quest");
+const marked = tracker();
+onUpdate(marked, [{ strQuestName: "One Small Step", uType: QUEST_ACTIVE, bActiveQuest: true, ObjectiveDataA: [{ strObjectiveText: "Talk to Sarah" }] }]);
+expect(marked.name === "One Small Step" && marked.text === "Talk to Sarah" && marked.tracked === true, "an update the game marks active shows that quest");
+
+// A new game logged these as k:'quest', in this order, with nothing tracked.
+// The first quest was logged twice (the start and its objective). The last start is the card.
+const vigilance = { strQuestName: "VIGILANCE: The Signal", uQuestID: 101, uType: QUEST_ADDED, ObjectiveDataA: [{ strObjectiveText: "Investigate the SOS signal." }] };
+const vigilanceStep = { strQuestName: "VIGILANCE: The Signal", uQuestID: 101, uType: 8, ObjectiveDataA: [{ strObjectiveText: "Investigate the SOS signal." }] };
+const salvage = { strQuestName: "Salvage Runner Resupply Contracts", uQuestID: 202, uType: QUEST_ADDED, ObjectiveDataA: [{ strObjectiveText: "Deliver Salvage Crates to Hopetown" }] };
+const oneSmall = { strQuestName: "One Small Step", uQuestID: 3448, uType: QUEST_ADDED, ObjectiveDataA: [{ strObjectiveText: "Follow Supervisor Lin" }] };
+const burst = tracker();
+onUpdate(burst, [vigilance, vigilanceStep, salvage, oneSmall]);
+expect(burst.name === "One Small Step" && burst.text === "Follow Supervisor Lin" && burst.tracked === false && burst.start === "One Small Step", "several starts in one list, with nothing active, show the last quest");
+const seq = tracker();
+onUpdate(seq, [vigilance]);
+onUpdate(seq, [vigilanceStep]);
+expect(seq.name === "VIGILANCE: The Signal" && seq.text === "Investigate the SOS signal.", "the first start shows until a later one arrives");
+onUpdate(seq, [salvage]);
+expect(seq.name === "Salvage Runner Resupply Contracts" && seq.text === "Deliver Salvage Crates to Hopetown", "the second start replaces the first while nothing is tracked");
+onUpdate(seq, [oneSmall]);
+expect(seq.name === "One Small Step" && seq.text === "Follow Supervisor Lin" && seq.tracked === false, "separate events in log order still end on the last start");
+const lockedFirst = tracker();
+onUpdate(lockedFirst, [Object.assign({}, vigilance, { bActiveQuest: true })]);
+onUpdate(lockedFirst, [salvage]);
+onUpdate(lockedFirst, [oneSmall]);
+expect(lockedFirst.name === "VIGILANCE: The Signal" && lockedFirst.tracked === true && lockedFirst.text === "Investigate the SOS signal.", "an earlier quest the game marks active is not replaced by later starts");
+const afterHold = tracker();
+onUpdate(afterHold, [vigilance, vigilanceStep, salvage, oneSmall]);
+expect(afterHold.name === "One Small Step", "before the hold, the card is still the last start");
+onUpdate(afterHold, [{ strQuestName: "VIGILANCE: The Signal", uQuestID: 101, uType: QUEST_ACTIVE, bActiveQuest: true, ObjectiveDataA: [{ strObjectiveText: "Investigate the SOS signal." }] }]);
+expect(afterHold.name === "VIGILANCE: The Signal" && afterHold.tracked === true && afterHold.text === "Investigate the SOS signal.", "the quest the hold sets active replaces the last start");
 const build = funcBody(as, "hz27QBuild");
 expect(build.indexOf(',13,"rg","mut"') >= 0 && build.indexOf(",11,") < 0, "quest sub-lines are 13 px");
 

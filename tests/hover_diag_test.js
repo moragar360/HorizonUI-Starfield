@@ -101,12 +101,17 @@ function makeHost(src) {
 		hzFitText(t, full, maxW) { t.text = full; if (this.hzTW(t) <= maxW - 4 || full.length < 2) return; let n = full.length; while (n > 1) { t.text = full.substr(0, n) + "..."; if (this.hzTW(t) <= maxW - 4) return; n--; } },
 		hzT19CapH() { return Math.max(24, 12 + 10); }, hzT19PillCap(lf) { return Math.max(22, lf + 8); },
 	};
-	const want = ["hzT19Content", "hzT19PromptPill", "hzT19Buttons", "hzT19Label", "hzT19OneLine", "hzT19Trim", "hzT19RowFace", "hzT19WrapN", "hzT19LineAdv", "hz38PromptW", "hz38PromptY"];
+	// 0.44.1: the pill name goes through hzFontText (a90e3eb). The real helper is bound; with the default face
+	// (Exo 2) it returns the text unchanged, as in game. hzFontLive is that default.
+	h.hzFontLive = "Exo2";
+	h.hzFontName = () => "Exo 2";   // the name measure cache key (a90e3eb) reads the resolved face name
+	h.hzTgCtxOn = false; h.hzTgCtxSlot = () => { };   // the context icon layer (95752f3) only places a cached sprite; it draws no card geometry
+	const want = ["hzT19Content", "hzT19PromptPill", "hzT19Buttons", "hzT19Label", "hzT19OneLine", "hzT19Trim", "hzT19RowFace", "hzT19WrapN", "hzT19LineAdv", "hz38PromptW", "hz38PromptY", "hzFontText"];
 	for (const n of want) { try { h[n] = toJs(src, n).bind(h); } catch (e) { if (!/missing/.test(e.message)) throw e; } }
 	// optional helpers a newer source may add
 	for (const n of (src.match(/private function (hzT19Row\w*|hzT19Full\w*|hzT19Steal\w*|hzT19Pill\w*|hzT19Lbl\w*)\(/g) || []).map((s) => s.replace(/private function |\(/g, ""))) { if (!h[n] || n === "hzT19PillCap") { if (n !== "hzT19PillCap") h[n] = toJs(src, n).bind(h); } }
 	const fb = h.hzT19Buttons; h.hzT19Buttons = function () { this.btnCalls++; return fb.apply(this, arguments); };
-	for (const m of (src.match(/private static const (HZ_T19_\w+|HZ38_\w+):(?:Number|int) = ([\d.]+);/g) || [])) { const mm = /const (\w+):\w+ = ([\d.]+)/.exec(m); h[mm[1]] = Number(mm[2]); }
+	for (const m of (src.match(/private static const (HZ_T19_\w+|HZ38_\w+|HZ_TG_CTX_S):(?:Number|int) = ([\d.]+);/g) || [])) { const mm = /const (\w+):\w+ = ([\d.]+)/.exec(m); h[mm[1]] = Number(mm[2]); }
 	return h;
 }
 function layout(src, opts) {
@@ -225,9 +230,13 @@ function walkHost(hvdT) {
 }
 {
 	const off = walkHost(false);
-	expect(!off.calls.hzPerfNow && !off.calls.hzHvdLog && !off.calls.hzWlPush && off.calls.hzT19HidePromptTree === 1, "hide walk off: the walk runs, with no timer read and no log (" + JSON.stringify(off.calls) + ")");
+	// 0.44.1 (95752f3): the per-edge hide walk (hzT19HidePromptTree) was replaced by masks set on the game's holder and
+	// widget (hzVanMaskOn), so there is no walk left to time and HoverDiag 32 has no "b" line. Both states now pin that
+	// hz38HideVanilla masks, walks nothing, reads no timer and logs nothing.
+	const masksOnly = (c) => !c.hzPerfNow && !c.hzHvdLog && !c.hzWlPush && !c.hzT19HidePromptTree && c.hzVanMaskOn >= 1 && c.hzVanRing === 1;
+	expect(masksOnly(off.calls), "hide path off: masks only, no tree walk, no timer read and no log (" + JSON.stringify(off.calls) + ")");
 	const on = walkHost(true);
-	expect(on.calls.hzPerfNow === 2 && on.calls.hzHvdLog === 1 && on.base.lines && /^HVD b t=\d+ f=7 ms=2 kind=prompt size=COMPACT bits=32 edgeN=2$/.test(on.base.lines[0]), "hide walk with 32: one timed line (" + (on.base.lines || []).join(" | ") + ")");
+	expect(masksOnly(on.calls) && !(on.base.lines && on.base.lines.length), "hide path with 32: the same masks, still untimed, no log line (" + JSON.stringify(on.calls) + ")");
 }
 
 // ---- 4. each bit ----

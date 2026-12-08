@@ -1,7 +1,7 @@
 // Scanned flora and fauna card: only a scanned plant or creature, from fields
 // the game already sent. The card is not on the 6-frame poll.
 // Run: node tests/scan_info_test.js
-// Author: Moragar. Last modified: 2026-11-30.
+// Author: Moragar. Last modified: 2026-12-05.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -101,6 +101,102 @@ m = host.hzsMInfo();
 expect(m && m.rar === "EXOTIC", "flora rarity 4 is Exotic");
 host.show = false;
 expect(host.hzsMInfo() == null, "the F11 switch hides the card");
+host.show = true;
+host.hzsAim = false;
+expect(host.hzsMInfo() == null, "the card hides when the cached aim flag says the crosshair is off the object");
+host.hzsAim = true;
+expect(host.hzsMInfo() != null, "the card shows again when the cached aim flag is on");
+const aimSrc = ["hzsOnRoll", "hzsOnActAim", "hzsAimFromPick", "hzsAimNear", "hzsAimLift", "hzsAimBody", "hzsAimApply"].map((n) => fnText(hzs, n).body).join("\n");
+expect(!/ENTER_FRAME|setInterval|aScannableMarkers|getLineMetrics/.test(aimSrc), "the aim check is not a frame loop, a marker search, or a text measure");
+expect(fnText(hzs, "hzsAimApply").body.indexOf("hzsRollShow") < 0, "the activate flag does not force the card on");
+expect(fnText(hzs, "hzsAimBody").body.indexOf("PICK_TYPE_NPC") >= 0 && fnText(hzs, "hzsAimLift").body.indexOf("Math.tan") >= 0, "only an actor is lifted, and the lift is perspective");
+expect(fnText(hzs, "hzsAimLift").body.indexOf("HZS_AIM_VFOV") < 0 && fnText(hzs, "hzsAimBody").body.indexOf("sx == 0 && headY == 0") >= 0, "the lift is not a linear field-of-view split, and a lifted (0, 0) is rejected");
+expect(!/\bvar x\s*:/.test(fnText(hzs, "hzsOnRoll").body), "hzsOnRoll does not declare x (AS3 function scope would collide with catch)");
+expect(fnText(hzs, "hzsTick").body.indexOf("hzsAim") < 0, "the frame tick does not run the aim check");
+expect(hzs.indexOf('this.hzsSub("HUDRolloverData",this.hzsOnRoll)') >= 0 && hzs.indexOf('this.hzsSub("HUDRolloverActivationData",this.hzsOnActAim)') >= 0, "the aim check listens to the hover card's existing providers");
+global.HZS_AIM_FRAC = 0.08;
+const near = compile(hzs, "hzsAimNear").bind({ stage: { stageWidth: 1920, stageHeight: 1080 } });
+expect(near(960, 540) === true, "a target under the crosshair is inside the fixed angle");
+expect(near(960 + 1920 * 0.2, 540) === false, "a target well off center is outside the fixed angle at the same distance");
+expect(near(0.5, 0.5) === true && near(0.5 + 0.2, 0.5) === false, "a 0..1 screen position uses the same fixed fraction");
+expect(near(0, 0) === true, "a zeroed rollover position is not read as off-angle");
+const tanHalfH = Math.tan((85 * Math.PI / 180) / 2);
+expect(Math.abs(tanHalfH - 0.916331177) < 1e-8, "tan of half of 85 degrees is the constant the scanner uses");
+global.HZS_AIM_TAN_HH = 0.916331177;
+global.HZS_AIM_CHEST = 1.4;
+global.HZS_AIM_HEAD = 1.7;
+global.HZS_AIM_LIFT_NEAR = 1;
+const PICK_NPC = 4;
+const liftFn = compile(hzs, "hzsAimLift");
+const bodyFn = compile(hzs, "hzsAimBody");
+const apply = compile(hzs, "hzsAimApply");
+function aimHost(extra) {
+	const h = {
+		PICK_TYPE_NPC: PICK_NPC,
+		CurrentPickRefType: 2,
+		hzsFD: { iScanDistance: 2 },
+		hzsRollHave: true,
+		hzsRollX: 960,
+		hzsRollY: 540,
+		hzsAim: true,
+		hzsReady: false,
+		stage: { stageWidth: 1920, stageHeight: 1080 }
+	};
+	Object.assign(h, extra || {});
+	h.hzsAimNear = near;
+	h.hzsAimLift = liftFn.bind(h);
+	h.hzsAimBody = bodyFn.bind(h);
+	h.hzsAimApply = apply.bind(h);
+	return h;
+}
+// Ground truth, written from the perspective formula, not from the scanner's simplified meters/distance form.
+function perspectiveShiftPx(heightM, distM, sw, sh) {
+	const halfH = Math.tan((85 * Math.PI / 180) / 2);
+	const tanHalfV = halfH / (sw / sh);
+	const ang = Math.atan(heightM / distM);
+	return 0.5 * Math.tan(ang) / tanHalfV * sh;
+}
+const SW = 1920;
+const SH = 1080;
+const chestAt1 = perspectiveShiftPx(1.4, 1, SW, SH);
+expect(chestAt1 > SH, "at 1 m the chest is more than one screen below the root, so a one-screen cap would miss it");
+for (const distM of [1, 2, 5]) {
+	for (const part of [{ name: "chest", h: 1.4 }, { name: "head", h: 1.7 }]) {
+		const shift = perspectiveShiftPx(part.h, distM, SW, SH);
+		const onPart = aimHost({ CurrentPickRefType: PICK_NPC, hzsFD: { iScanDistance: distM }, hzsRollX: SW / 2, hzsRollY: SH / 2 + shift });
+		onPart.hzsAimApply();
+		expect(onPart.hzsAim === true, "a " + part.name + " at " + distM + " m, projected independently, counts as aimed");
+		const offPart = aimHost({ CurrentPickRefType: PICK_NPC, hzsFD: { iScanDistance: distM }, hzsRollX: SW / 2 + SW * 0.2, hzsRollY: SH / 2 + shift });
+		offPart.hzsAimApply();
+		expect(offPart.hzsAim === false, "a " + part.name + " at " + distM + " m stays hidden when it is sideways of the crosshair");
+	}
+}
+const between = perspectiveShiftPx(1.55, 1, SW, SH);
+const neck = aimHost({ CurrentPickRefType: PICK_NPC, hzsFD: { iScanDistance: 1 }, hzsRollY: SH / 2 + between });
+neck.hzsAimApply();
+expect(neck.hzsAim === true, "a point between the chest and the head at 1 m still counts, inside the same horizontal box");
+const head2 = perspectiveShiftPx(1.7, 2, SW, SH);
+const above = aimHost({ CurrentPickRefType: PICK_NPC, hzsFD: { iScanDistance: 2 }, hzsRollY: SH / 2 + head2 + SH * 0.08 + 40 });
+above.hzsAimApply();
+expect(above.hzsAim === false, "a point above the head, past the same vertical margin, is not aimed");
+const plantLow = aimHost({ CurrentPickRefType: 2, hzsRollY: 540 + 400 });
+plantLow.hzsAimApply();
+expect(plantLow.hzsAim === false, "a plant below the crosshair is not given the actor lift");
+const flagged = aimHost({ CurrentPickRefType: 2, hzsRollShow: true, hzsRollX: 960 + 400, hzsRollY: 540 });
+flagged.hzsAimApply();
+expect(flagged.hzsAim === false, "the activate flag cannot keep a card whose screen point is outside the fixed angle");
+const gamePoint = aimHost({ CurrentPickRefType: PICK_NPC, hzsRollX: 960, hzsRollY: 540 });
+gamePoint.hzsAimApply();
+expect(gamePoint.hzsAim === true, "an actor whose game point is already on the crosshair stays up");
+const noDist = aimHost({ CurrentPickRefType: PICK_NPC, hzsFD: null, hzsRollY: SH / 2 + head2 });
+noDist.hzsAimApply();
+expect(noDist.hzsAim === false, "an actor root with no scan distance is not lifted");
+const exactHost = aimHost({ CurrentPickRefType: PICK_NPC, hzsFD: { iScanDistance: 2 } });
+const exactHead = exactHost.hzsAimLift(1.7, 2, false, SW, SH);
+const sentinel = aimHost({ CurrentPickRefType: PICK_NPC, hzsFD: { iScanDistance: 2 }, hzsRollX: 0, hzsRollY: exactHead });
+sentinel.hzsAimApply();
+expect(sentinel.hzsAim === false && exactHead > 0, "a lifted point at (0, 0) is not aimed");
+expect(/sx == 0 && sy == 0/.test(fnText(hzs, "hzsOnRoll").body) && /px == 0 && py == 0/.test(fnText(hzs, "hzsAimFromPick").body), "a (0, 0) rollover or pick is ignored before the angle check");
 expect(fnText(hzs, "hzsMInfo").body.indexOf("hzAccentHex") < 0, "the card does not read the HUD accent");
 
 const drawAll = fnText(hzs, "hzsDrawAll").body;

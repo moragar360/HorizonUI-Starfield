@@ -297,6 +297,7 @@ if (baseAs) {
 			hzQObjStr: "", hzQDistStr: "", hzQHasAny: false, hzQActive: null, hzQActiveSub: null, hzCQText: null, hzCQDist: null,
 			hz27OptRe: /\(optional\)/i, hz27OptR1: /\s*\(optional\)\s*/gi, hz27OptR2: /^\s+|\s+$/g, hz27OptR3: /\s{2,}/g,
 			syncs: 0, fills: 0, snaps: [],
+			hzLt: (t) => t,   // 0.44.1: the off-planet tag is the localized hud string (identity in English)
 		};
 		h.hzQSync = () => { h.syncs++; h.snaps.push(JSON.stringify([h.hzQObjStr, h.hzQDistStr, h.hzQHasAny, h.hz27QSubs.map((s) => [s.t, s.d, s.opt])])); };
 		for (const n of Q_FNS) bind(h, src, n);

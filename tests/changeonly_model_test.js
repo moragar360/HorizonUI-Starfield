@@ -314,9 +314,9 @@ TextField.prototype.getTextFormat = function() { return cloneFmt(this._fmt); };
 Object.defineProperty(TextField.prototype, "length", { get: function() { return this._text.length; } });
 
 // ---- hosts ----
-const QFUNCS = ["hzTxtObj", "hzFitText", "hzTW", "hzUC", "hzTxtTop", "hz27QLayout", "hzFontFamNorm", "hzFontCovered", "hzFontFamLive", "hzFontText", "hzFontHorizonBase", "hzFontName", "hzApplyFmt", "hzApplyFmt19", "hzTextSz19",
+const QFUNCS = ["hzDistFit", "hzTxtObj", "hzFitText", "hzTW", "hzUC", "hzTxtTop", "hz27QLayout", "hzFontFamNorm", "hzFontCovered", "hzFontFamLive", "hzFontText", "hzFontHorizonBase", "hzFontName", "hzApplyFmt", "hzApplyFmt19", "hzTextSz19",
 	"hzVitTextSz", "hzChipSz", "hzChipSzOn", "hzHdrCase", "hzHdr19", "hzSetSz", "hzLayNow", "hzT", "hz27QBuild", "hzQSync"];   // 0.43.4: hzSetSz calls hzLayNow on a size change
-const QNEW_ONLY = ["hzQsSame", "hzQsKeep", "hzQsTops", "hzQsField", "hzQOneLine", "hzQWrapTo", "hzQWrapStd", "hzQWrapCmp", "hzCQW", "hzCQSize"];
+const QNEW_ONLY = ["hzQsSame", "hzQsKeep", "hzQsTops", "hzQsField", "hzQOneLine", "hzQOneOff", "hzQWrapTo", "hzQWrapStd", "hzQWrapCmp", "hzCQW", "hzCQSize"];
 const QCHANGED = ["hzTxtObj", "hzApplyFmt", "hzQSync"];
 
 function makeQHost(kind, env) {
@@ -348,8 +348,9 @@ function makeQHost(kind, env) {
 		hzQsHdr: -1, hzQsTs: NaN, hzQsFace: -1, hzQsFam: "Exo2", hzQsLive: "Exo2", hzQsFont: null, hzQsFMod: null, hzQsLs: -2, hzQsQL: null, hzQsQLD: null, hzQsQLN: -1, hzQsH: NaN, hzQsMc: null,
 		// 0.43.3.0 quest log: the old-vs-new equivalence below runs with QuestsWrap 0 at the classic width 380 (today's
 		// one-line card); the wrap layout is covered by tests/quest_wrap_test.js
-		hzQW: 380, hzQMaxH: 160, hzQWrap: false, hzQPW: 380, hzQDW: 380, hzCQDW: 420, hzCQH: 36, hzCQPW: 420, hzCQOMv: false, hzQsW: NaN, hzQsMh: NaN, hzQsWr: null,
+		hzQW: 380, hzQMaxH: 160, hzQWrap: false, hzQPW: 380, hzQDW: 380, hzCQDW: 420, hzCQDT: "", hz27QLDT: ["", "", ""], hzCQH: 36, hzCQPW: 420, hzCQOMv: false, hzQsW: NaN, hzQsMh: NaN, hzQsWr: null,
 		hzQTopT: 10, hzQTopO: 37, hzQObjB: 54, hzQSubY0: 60, hzQSubN: 0, hzCQTopO: 26,
+		hzQ19L: null, hzQOffDy: 0, hzQOMv: false, hzQOY0: undefined, hzQTopL: 27, hz27ActHas: false, hz27ActOff: false,   // 0.44.1 off-planet line (off here)
 		qDraw: 0, probes: [],
 		hzPerfNow: function() { return 0; }, hzRgPush: function() {}, hzPsSpan: function() {},
 		hzDarkText: function() { return h.hzDark; }, hzTextAccent: function() { return 0x7fd0ff; }, hzIconCol: function(c) { return c >>> 0; },
@@ -387,16 +388,23 @@ function buildCard(h) {
 function filler(h, n, tag) { for (let i = 0; i < n; i++) h.hzT(SPRITE, tag + i, 0, 0, 80, 12, "sb", "mut", 0, "left", 0xffffff); }
 
 function fmtSnap(f) { return f.font + "/" + f.size + "/" + f.color + "/" + f.letterSpacing + "/" + f.align; }
-function tfSnap(t) {
+// 0.44.1 (S-2): the three distance columns (compact card, sub-steps) are sized to their text, so their x and width are
+// the one intended difference from the 8e5e702 model; they are compared without x/width here, and
+// tests/fix_0441_r2_test.js pins the width and edge. Every other field is compared in full.
+function tfSnap(t, noGeom) {
 	if (!t) return "null";
-	return [JSON.stringify(t._text), t.visible ? 1 : 0, t.x, t.y, t.width, t.height, t.alpha, t.textColor, fmtSnap(t._fmt), fmtSnap(t._def), t.filters.length].join(",");
+	return [JSON.stringify(t._text), t.visible ? 1 : 0, noGeom ? "-" : t.x, t.y, noGeom ? "-" : t.width, t.height, t.alpha, t.textColor, fmtSnap(t._fmt), fmtSnap(t._def), t.filters.length].join(",");
 }
 function qSnap(h) {
 	const out = [];
 	const fields = [h.hzQ19T, h.hzQ19D, h.hzQ19O, h.hzCQ19T, h.hzCQ19D, h.hzCQ19O].concat(h.hz27QL.slice(0, 3), h.hz27QLD.slice(0, 3));
-	fields.forEach((t, i) => out.push("f" + i + "=" + tfSnap(t)));
+	fields.forEach((t, i) => out.push("f" + i + "=" + tfSnap(t, i === 4 || i >= 9)));
+	// current distance columns plus those of earlier card builds (their registry entries stay behind)
+	if (!h._distSeen) h._distSeen = new Set();
+	[h.hzCQ19D].concat(h.hz27QLD.slice(0, 3)).forEach((t) => { if (t) h._distSeen.add(t); });
+	const distCols = { indexOf: (t) => (h._distSeen.has(t) ? 1 : -1) };
 	h.hzTexts.forEach((o, i) => {
-		out.push("o" + i + "=" + tfSnap(o.tf) + ";y0=" + o.y0 + ";su=" + o.su + ";cc=" + o.cc + ";sh=" + o.sh + ";hdr19=" + o.hdr19);
+		out.push("o" + i + "=" + tfSnap(o.tf, distCols.indexOf(o.tf) >= 0) + ";y0=" + o.y0 + ";su=" + o.su + ";cc=" + o.cc + ";sh=" + o.sh + ";hdr19=" + o.hdr19);
 	});
 	out.push("sz=" + JSON.stringify(h.hzSz.map((e) => [e.w, e.h])) + " qh=" + h.hz27QH + " draw=" + h.qDraw + " laid=" + h.hzLaidOut);
 	out.push("fontOk=" + h.hzFontOk + " remeasure=" + h.hzAfRemeasure + "@" + h.hzAfRemeasureAt + " ls=" + h.hzLsMode + " probes=" + h.probes.join("|"));

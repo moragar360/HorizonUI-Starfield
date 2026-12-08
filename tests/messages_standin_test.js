@@ -200,7 +200,7 @@ for (const ay of ["T", "B"]) {
 // ---- source pins: edge-only, no bounds read, one comms block ----
 const step = fnText(COMMS, "hzcRxStep");
 expect(step && /if\(this\.hzcMsgBox != null\) \{ if\(this\.hzcRxDirty\) \{ try \{ this\.hzcRxArrPlace\(\); \}/.test(step.body), "hzcRxStep runs the saved-spot pass only when dirty");
-expect(step && /if\(keep\.length != this\.hzcRx\.length\) \{ this\.hzcRxDirty = true; \}/.test(step.body), "a card added or ended is an edge");
+expect(step && /var dropped:Boolean = keep\.length != this\.hzcRx\.length;/.test(step.body) && /if\(dropped\) \{ this\.hzcRxDirty = true; \}/.test(step.body) && /if\(dropped\) \{ this\.hzcLocSync\(\); \}/.test(step.body), "a card added or ended is an edge, and only that pass recomputes the location hold");
 const ap = fnText(COMMS, "hzcRxArrPlace");
 expect(ap && ap.body.indexOf("getBounds") < 0 && ap.body.indexOf("localToGlobal") < 0, "the saved-spot pass reads no bounds");
 const cnt = (s, t) => s.split(t).length - 1;
