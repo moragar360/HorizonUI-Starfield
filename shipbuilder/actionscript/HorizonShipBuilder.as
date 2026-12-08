@@ -39,7 +39,7 @@ package
    // Why the pointer comes from the DLL: in-game logs (p5) showed presses over the ship view go
    //    to the editor before Scaleform, so Scaleform CLICK never fired on Horizon controls. The
    //    DLL feeds every pointer event and swallows the ones over the rectangles we publish.
-   // Author: Moragar. Last modified: 2026-12-07.
+   // Author: Moragar. Last modified: 2026-12-08.
    public class HorizonShipBuilder extends Sprite
    {
       internal static const VERSION:String = "0.2.0.0";
@@ -2197,10 +2197,15 @@ package
          return back;
       }
 
+      // Purpose: open the Assign panel for the part the Selected Module card shows.
+      // Inputs: none. Outputs: the panel, or nothing (and one note) when the card's
+      //    part cannot be told; the button is then drawn dim (paintCard).
+      // Dependencies: HsbBrowser.assignTarget, HsbAssign.open.
+      // Author: Moragar. Last modified: 2026-12-08.
       internal function openAssign():void
       {
          if(this.browser == null) { return; }
-         var row:Object = this.browser.selectedRow();
+         var row:Object = this.browser.assignTarget();
          if(row == null) { this.note("ASSIGN none"); return; }
          HsbAssign.open(this.kit,this,row);
       }
@@ -2499,7 +2504,6 @@ package
                // A folded or hidden browser cannot keep Find: it would hold every press and key
                // with no field on screen.
                if(!this.browser.visible || this.browser.collapsed) { this.browser.endFind("hidden"); }
-               if(!this.browser.visible) { this.browser.dismissScan(); }
                this.browser.invalidate();
                break;
             case "Colors":
@@ -2892,7 +2896,18 @@ package
             b.add(subT,pad + 11,y);
             y += subT.height + 4;
          }
-         k.button(b,pad,y,"ASSIGN","accentOutline","assign");
+         // ASSIGN acts on the part this card shows. When that part cannot be told (a
+         // module picked on the ship that the lists do not name, or name twice), the
+         // button is dim and one line says what to do.
+         var assignable:Boolean = this.browser != null && this.browser.assignTarget() != null;
+         var assignW:Number = k.button(b,pad,y,"ASSIGN",assignable ? "accentOutline" : "dim","assign");
+         if(!assignable)
+         {
+            var whyT:TextField = k.text(13,HsbKit.MUTED);
+            k.put(whyT,"Pick this part in the list to assign it.");
+            k.fit(whyT,inner - assignW - 10);
+            b.add(whyT,pad + assignW + 10,y + (k.u(28) - whyT.height) / 2);
+         }
          y += k.u(28) + 6;
          y += 8;
          k.hline(g,pad,y,inner);

@@ -1639,8 +1639,9 @@ static void CheckMovie(const fs::path& root)
 			Has(settings, "\"LIVE PREVIEW\"") && Has(settings, "\"SETTING DETAILS\"") && Has(settings, "\"KEYBOARD\""),
 		"settings use the Settings 2.0 shell and LB / RB or a click switch its tabs");
 	// v5b item 9: a category chip shows its locked parts (lock and +N) once it was read.
-	Expect(Has(browser, "this.learnMenu(this.tabName,list != null ? list.length : 0,this.menuTab(param1.sNextCategoryName),this.menuTab(param1.sPrevCategoryName),lockedHere);") &&
-			Has(FunctionBody(browser, "learnMenu"), "if(param5 >= 0) { node.locked = param5; }") &&
+	Expect(Has(FunctionBody(browser, "onParts", "internal"), "if(!this.noteRing(this.catIndex,this.tabName,this.tabCount,lockedHere))") &&
+			Has(FunctionBody(browser, "noteRing"), "e.locked = param4;") &&
+			Has(FunctionBody(browser, "buildGridTiles"), "\"locked\":int(e.locked)") &&
 			Has(FunctionBody(browser, "paintGridTop"), "k.icon(g,\"lock\",lx,k.iconY(lt,14),14,lockInk,1);"),
 		"category chips show their locked parts");
 	// v5b item 11: every card has a stacked soft shadow under a translucent body; no glow.
@@ -1987,12 +1988,13 @@ static void CheckMovie(const fs::path& root)
 			"ModuleInfo for another module never lands on the previewed row, and a card does not regroup makers");
 		Expect(InOrder(FunctionBody(browser, "onParts", "internal"), {"if(!Boolean(param1.bShowWidget))", "this.previewId = \"\";", "this.nativeSel = \"\";"}),
 			"a closed palette forgets its preview");
-		Expect(Has(browser, "private var pending:int = -1;"), "a category jump starts with nothing pending");
-		Expect(Has(FunctionBody(browser, "goCategory"), "this.changeCategory(offset);") &&
-			!Has(FunctionBody(browser, "goCategory"), "offset > 0 ? 1 : -1") &&
-			!Has(FunctionBody(browser, "stepPending"), "this.changeCategory("),
+		Expect(Has(browser, "private var jumpIdx:int = -1;"), "a category jump starts with nothing pending");
+		Expect(Has(FunctionBody(browser, "goIndex"), "this.sendCategory(param1 - this.catIndex);") &&
+			CountOf(FunctionBody(browser, "goIndex"), "Category(") == 1 &&
+			!Has(FunctionBody(browser, "jumpLanding"), "Category("),
 			"a category jump sends one offset and does not walk a step per event");
-		Expect(Has(FunctionBody(browser, "gridKey"), "if(this.discover == null && this.gridFocus < tiles.length) { this.pickName(String(tiles[this.gridFocus].id)); }"),
+		Expect(Has(FunctionBody(browser, "gridKey"), "if(this.gridFocus < tiles.length) { this.onAct(\"cat\",String(tiles[this.gridFocus].id)); }") &&
+			Has(FunctionBody(browser, "onAct", "override internal"), "if(this.lap != null && param1 != \"collapse\" && param1 != \"grid\") { return; }"),
 			"the category grid takes no pick while it is still reading the ring");
 		Expect(Has(learn, "row.stats[sid] = pct ? Number(s.fValue) * 100 : Number(s.fValue);") &&
 			Has(FunctionBody(browser, "unitOf"), "return param1 != this.statId && this.statPct[param1] === true ? \"%\" : \"\";"),
@@ -2337,7 +2339,7 @@ static void CheckDocs(const fs::path& repo, const fs::path& root)
 		Has(readme, "Do not enable StarUI Ship Builder with this mod."), "the readme keeps the conflict checks");
 	Expect(Has(readme, "## Why the 0.1 buttons were dead (p5)") && Has(readme, "23 left-button press and release pairs") && Has(readme, "MouseEvent.CLICK"),
 		"the readme explains the dead-button mechanism");
-	Expect(Has(readme, "`FACT input | presses=N eaten=M ... raw=R`") && Has(readme, "`CATEGORIES read total=`") && Has(readme, "FONT try=") &&
+	Expect(Has(readme, "`FACT input | presses=N eaten=M ... raw=R`") && Has(readme, "`CATEGORIES lap end closed tabs=`") && Has(readme, "FONT try=") &&
 		Has(readme, "ping=0.2.0.0") && Has(readme, "thread=menu-close"), "the readme names the log lines the gates read");
 	Expect(Has(readme, "## Backend gaps, shown in the UI") && Has(readme, "No game data") && Has(readme, "No game signal") &&
 		Has(readme, "Not in the game: colors go to the parts you selected before Colors"), "the readme lists the marked backend gaps");
@@ -2965,7 +2967,9 @@ static void CheckV7Makers(const fs::path& root)
 			InOrder(FunctionBody(browser, "onParts", "internal"), {"this.rows = built;", "this.askMakers();", "this.tabMaker = makerFromCategory(this.tabName);", "this.assignMakers();"}),
 		"every row carries its cleaned name, and makers are assigned when the list arrives");
 	const std::string ask = FunctionBody(browser, "askMakers");
-	Expect(InOrder(ask, {"host[\"BGSCodeObj\"]", "code[\"hsbDll\"] as Function", "fn.call(code, \"makers\", ask.join(\"\\n\"))", "String(bits[1]).length > 0", "this.makerByForm[String(bits[0])] = String(bits[1]);"}) &&
+	Expect(InOrder(ask, {"host[\"BGSCodeObj\"]", "code[\"hsbDll\"] as Function", "fn.call(code, \"makers\", ask.join(\"\\n\"))", "if(bits.length >= 2 && String(bits[0]).length > 0)", "if(maker == \"Unsorted\") { maker = \"\"; }",
+				"this.makerByForm[String(bits[0])] = maker;", "if(maker.length > 0) { this.makerGen++; }", "if(param1 == null && answered == 0 && !this.makersRead()) { this.makersLate = true; }"}) &&
+			InOrder(FunctionBody(browser, "lateMakers"), {"if(!this.makersLate || this.lap != null || this.data == null || !this.makersRead()) { return; }", "this.makersLate = false;", "this.askMakers();"}) &&
 			Has(ask, "this.typeByForm[String(bits[0])]") &&
 			Has(ask, "this.subByForm[String(bits[0])]") &&
 			Has(ask, "this.catByForm[String(bits[0])]") &&
@@ -2998,18 +3002,14 @@ static void CheckV7Makers(const fs::path& root)
 			Has(browser, "[\"Light Scythe\",\"Light Scythe\"]") &&
 			!Has(browser, "Light Scan"),
 		"makers: the file or keyword reply, then a bracketed category, then the leading brand, and only then Unsorted");
-	Expect(Has(FunctionBody(browser, "startDiscovery"), "this.liveRing.walked == true") &&
-			!Has(FunctionBody(browser, "startDiscovery"), "here.walked") &&
-			Has(FunctionBody(browser, "applyIndex", "internal"), "if(this.makerByForm[mk] == null) { this.makerByForm[mk] = makers[mk]; }") &&
-			Has(FunctionBody(browser, "applyIndex", "internal"), "CATEGORIES index ignored n=") &&
-			Has(FunctionBody(browser, "applyIndex", "internal"), "idx < CAT_CAP") &&
+	Expect(Has(FunctionBody(browser, "applyIndex", "internal"), "if(id.length > 0 && maker.length > 0 && this.makerFromIndex(id).length == 0)") &&
 			!Has(FunctionBody(browser, "applyIndex", "internal"), "this.cats = built") &&
-			Has(FunctionBody(browser, "onParts", "internal"), "learnMenu(") &&
+			!Has(FunctionBody(browser, "applyIndex", "internal"), "== \"C\"") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "this.noteRing(") &&
 			!Has(FunctionBody(browser, "onParts", "internal"), "keepMenuCat(") &&
-			Has(FunctionBody(browser, "onParts", "internal"), "sPrevCategoryName") &&
-			Has(FunctionBody(browser, "onParts", "internal"), "sNextCategoryName") &&
-			Has(FunctionBody(browser, "stepDiscovery"), "this.discover.left != true") &&
-			!Has(FunctionBody(browser, "stepDiscovery"), "this.cats = fixed") &&
+			Has(FunctionBody(browser, "startLap"), "this.menuTab(this.data.sNextCategoryName)") &&
+			Has(FunctionBody(browser, "startLap"), "this.menuTab(this.data.sPrevCategoryName)") &&
+			Has(FunctionBody(browser, "buildGridTiles"), "var name:String = String(e.name);") &&
 			!Has(FunctionBody(browser, "namesAgree", "private static"), ".indexOf(") &&
 			Has(FunctionBody(browser, "typeTokens", "private static"), "word.length > 3 && word.charAt(word.length - 1) == \"s\""),
 		"the grid uses the menu's own tab names, and the keyword list is not drawn");
@@ -3191,11 +3191,13 @@ static void CheckV7f(const fs::path& root)
 	Expect(Has(browser, "// Maker order: the plugin reply") &&
 			InOrder(FunctionBody(browser, "assignMakers"), {"fromIndex.length > 0 ? fromIndex : this.tabMaker", "maker = makerOf(clean);", "maker = \"Unsorted\";"}),
 		"S-4: the file or keyword reply, then a bracketed category, then the leading brand, and only then Unsorted");
-	Expect(InOrder(FunctionBody(browser, "buildGridTiles"), {"var ring:Object = this.liveRing;", "seen[name] == null", "ring.nexts[name]", "while(i < this.menuNames.length)"}) &&
+	Expect(InOrder(FunctionBody(browser, "buildGridTiles"), {"while(i < this.ringList.length)", "\"label\":tileLabel(name)", "\"index\":int(e.index)",
+				"while(this.lap == null && i < this.partCacheTabs.length)", "\"index\":-1", "while(c < this.customNames.length)", "\"custom\":true"}) &&
+			Has(FunctionBody(browser, "tileLabel", "internal static"), "return param1 == \"CARGO\" ? \"Cargo\" : param1;") &&
 			!Has(FunctionBody(browser, "buildGridTiles"), "node.next") &&
 			!Has(FunctionBody(browser, "buildGridTiles"), "pickN") &&
 			!Has(FunctionBody(browser, "buildGridTiles"), "cat.game"),
-		"S-6: the active ring is drawn from its own links, and a click walks by that menu name");
+		"S-6: the tiles are the game's ring in index order under the game's names, then saved tabs, then the player's categories");
 	Expect(InOrder(FunctionBody(browser, "countShown", "internal"), {"if(!HsbPillModel.onTab(param1,this.tabId)) { return -1; }", "var on:Array = this.hsb.pills.onFor(this.tabId);"}) &&
 			Has(FunctionBody(model, "onTab", "internal static"), "return tabs == null || tabs.indexOf(\"*\") >= 0 || tabs.indexOf(param2) >= 0;") &&
 			Has(FunctionBody(model, "forTab", "internal"), "if(onTab(p,param1)) { out.push(p); }") &&
@@ -3292,65 +3294,59 @@ static void CheckV7Categories(const fs::path& root)
 				   "var slot:Object = this.gridSlot(n);", "if(!empty) { this.hit(tx,ty,tileW,tileH,\"cat\",String(cat.id)); }"}) &&
 			!Has(grid, "k.text(") && !Has(grid, "this.findBox") && !Has(grid, "\"maker\""),
 		"the overlay reuses its tile labels; a tile opens its category by name");
-	Expect(Has(FunctionBody(browser, "buildGridTiles"), "while(i < this.menuNames.length)") &&
-			Has(FunctionBody(browser, "buildGridTiles"), "seen[name] == null") &&
+	Expect(Has(FunctionBody(browser, "buildGridTiles"), "while(i < this.ringList.length)") &&
+			Has(FunctionBody(browser, "buildGridTiles"), "\"id\":\"idx:\" + int(e.index)") &&
 			!Has(FunctionBody(browser, "buildGridTiles"), "GRID_TILES_MAX") &&
 			!Has(FunctionBody(browser, "buildGridTiles"), "baseCategory(name)"),
-		"every menu category is a tile, including names from another ring; the overlay scrolls");
+		"every tab of the game's ring is a tile, keyed by its reported index; the overlay scrolls");
 	const std::string paint = FunctionBody(browser, "paint", "internal");
 	Expect(Has(paint, "if(!this.grid && this.readOnly) { this.paintSimpleList(w,LIST_PAD,y); }") && Has(paint, "else if(!this.grid) { this.paintList(w,LIST_PAD,y); }"),
 		"the overlay stands in for the parts list");
 	Expect(InOrder(paint, {"this.parkGrid();", "this.wipe();"}) && Has(FunctionBody(browser, "gridSlot"), "while(this.gridPool.length <= param1 && this.gridPool.length < 96)") &&
 			Has(FunctionBody(browser, "ensureGridChrome"), "if(this.gridHold != null) { return; }"),
 		"category tiles are created once and parked before the wipe, so a repaint does not allocate them again");
-	Expect(Has(FunctionBody(browser, "learnMenu"), "var ring:Object = this.ringFor(param1, nextName, prevName);") &&
-			Has(FunctionBody(browser, "learnMenu"), "node.liveNext = nextName;") &&
-			Has(FunctionBody(browser, "learnMenu"), "node.livePrev = prevName;") &&
-			!Has(FunctionBody(browser, "learnMenu"), "node.next") &&
-			Has(FunctionBody(browser, "ringFor"), "if(param2.length > 0 && knownNext.length > 0 && knownNext != param2) { i++; continue; }") &&
-			Has(FunctionBody(browser, "ringFor"), "if(ring.walked == true && ((param2.length > 0 && knownNext.length == 0) || (param3.length > 0 && knownPrev.length == 0))) { i++; continue; }") &&
-			Has(FunctionBody(browser, "ringFor"), "this.menuRings.push(fresh);") &&
-			Has(FunctionBody(browser, "ensureMenu"), "this.menuNames.push(param1);") &&
-			Has(FunctionBody(browser, "ensureMenu"), "if(node != null) { return node; }") &&
-			InOrder(FunctionBody(browser, "stepDiscovery"), {"if(this.tabName == String(this.discover.seen)) { return; }", "if(int(this.discover.steps) > 64)"}) &&
-			!Has(FunctionBody(browser, "stepDiscovery"), "this.cats = fixed"),
-		"a menu name is stored once, each neighbor pair is its own ring, and a repeated list does not take another step");
-	Expect(Has(FunctionBody(browser, "typeFromTab"), "if(key == \"ballistic\" || key == \"energy\" || key == \"electromagnetic\" || key == \"particle\" || key == \"missiles\" || key == \"missile\") { return \"Weapon\"; }") &&
-			Has(FunctionBody(browser, "typeFromTab"), "if(key == \"fuel tanks\" || key == \"fuel tank\") { return \"Fuel Tank\"; }") &&
-			Has(FunctionBody(browser, "typeFromTab"), "if(key == \"reactors\" || key == \"reactor\") { return \"Reactor\"; }") &&
-			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"energy\") { return \"Laser\"; }") &&
-			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"electromagnetic\") { return \"EM\"; }") &&
-			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"ballistic\") { return \"Ballistic\"; }") &&
-			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"particle\") { return \"Particle\"; }") &&
-			Has(FunctionBody(browser, "subtypeFromTab"), "if(key == \"missiles\" || key == \"missile\") { return \"Missile\"; }") &&
-			Has(FunctionBody(browser, "assignMakers"), "if(sub.length == 0 && String(r.partType) == \"Weapon\") { sub = this.subtypeFromTab(); }"),
-		"Ballistic, Energy, Electromagnetic, Particle and Missiles are weapons, and Fuel Tanks (Booster) and Reactors (Supplemental) keep their base type");
-	Expect(InOrder(FunctionBody(browser, "pickName"), {"this.grid = false;", "this.clearJump();", "if(!this.jumpStep()) { this.invalidate(); }"}) &&
-			InOrder(FunctionBody(browser, "jumpStep"), {"var offset:int = this.categoryOffset(target);", "this.jumpSends++;", "this.sendCategory(offset);", "return true;"}) &&
+	Expect(Has(browser, "internal static const CAT_CAP:int = 512;") && Has(browser, "internal static const LAP_SHOW_CAP:int = 3;") &&
+			InOrder(FunctionBody(browser, "noteRing"), {"if(e != null && String(e.name) != param2) { return false; }", "this.ring[param1] = e;", "this.ringList.splice(at,0,e);"}) &&
+			InOrder(FunctionBody(browser, "startLap"), {"if(this.lapsThisShow >= LAP_SHOW_CAP)", "return false;", "this.lapsThisShow++;", "this.lapAt = getTimer();", "this.lapSend();", "return true;"}) &&
+			InOrder(FunctionBody(browser, "lapSend"), {"if(this.lapSending)", "this.lapMore = true;", "return;", "this.sendCategory(1);", "while(this.lapMore && this.lap != null);"}) &&
+			CountOf(FunctionBody(browser, "lapSend"), "sendCategory(") == 1 &&
+			InOrder(FunctionBody(browser, "lapStep"), {"if(this.catIndex == int(lap.from)) { return true; }", "lap.steps = int(lap.steps) + 1;", "if(int(lap.steps) >= CAT_CAP)",
+				"this.endLap(\"cap\");", "this.lapAt = getTimer();", "this.lapSend();"}) &&
+			!Has(FunctionBody(browser, "lapStep"), "askMakers") && !Has(FunctionBody(browser, "lapStep"), "refeed") && !Has(FunctionBody(browser, "lapStep"), "rebuild"),
+		"the ring table takes one name per index, the lap takes one step per landing and none for a repeated list, and the lap is capped");
+	Expect(Has(browser, "\"ballistic\":\"Weapon\",\"energy\":\"Weapon\",\"electromagnetic\":\"Weapon\",\"particle\":\"Weapon\",\"missiles\":\"Weapon\",\"missile\":\"Weapon\"") &&
+			Has(browser, "\"fuel tanks\":\"Fuel Tank\",\"fuel tank\":\"Fuel Tank\"") &&
+			Has(browser, "\"reactors\":\"Reactor\",\"reactor\":\"Reactor\"") &&
+			InOrder(FunctionBody(browser, "typeForTab", "internal static"), {"var base:String = baseCategory(param1);", "var known:* = TAB_TYPES[base.toLowerCase()];",
+				"if(known is String) { return String(known); }", "return base;"}) &&
+			Has(FunctionBody(browser, "typeFromTab"), "return typeForTab(this.tabName);") &&
+			Has(FunctionBody(browser, "subtypeForTab", "internal static"), "if(key == \"energy\") { return \"Laser\"; }") &&
+			Has(FunctionBody(browser, "subtypeForTab", "internal static"), "if(key == \"electromagnetic\") { return \"EM\"; }") &&
+			Has(FunctionBody(browser, "subtypeForTab", "internal static"), "if(key == \"ballistic\") { return \"Ballistic\"; }") &&
+			Has(FunctionBody(browser, "subtypeForTab", "internal static"), "if(key == \"particle\") { return \"Particle\"; }") &&
+			Has(FunctionBody(browser, "subtypeForTab", "internal static"), "if(key == \"missiles\" || key == \"missile\") { return \"Missile\"; }") &&
+			Has(FunctionBody(browser, "assignMakers"), "if(sub.length == 0 && String(r.partType) == \"Weapon\") { sub = this.subtypeFromTab(); }") &&
+			InOrder(FunctionBody(browser, "poolRow"), {"if(typed.length == 0) { typed = typeForTab(param2); }", "if(sub.length == 0 && typed == \"Weapon\") { sub = subtypeForTab(param2); }"}),
+		"Ballistic, Energy, Electromagnetic, Particle and Missiles are weapons, Fuel Tanks (Booster) and Reactors (Supplemental) keep their base type, and a tab that is not in the table gives its own label");
+	Expect(InOrder(FunctionBody(browser, "pickTile"), {"this.grid = false;", "this.clearJump();", "this.goIndex(idx,name);"}) &&
+			InOrder(FunctionBody(browser, "goIndex"), {"this.jumpIdx = param1;", "this.showLoading(param2);", "this.sendCategory(param1 - this.catIndex);"}) &&
 			Has(FunctionBody(browser, "sendCategory"), "this.jumpBurst = true;") &&
 			!Has(FunctionBody(browser, "sendCategory"), "this.rebuild();") &&
 			!Has(FunctionBody(browser, "sendCategory"), "this.afterFilter();") &&
-			InOrder(FunctionBody(browser, "onParts", "internal"), {"if(this.jumpBurst)", "if(this.discover != null) { this.inParts = false; return; }", "while(list != null && i < list.length)", "this.askMakers();", "this.rebuild();", "this.invalidate();"}) &&
-			Has(FunctionBody(browser, "stepPending"), "this.tabName == this.jumpTab") &&
-			Has(FunctionBody(browser, "stepPending"), "return this.jumpStep();") &&
-			Has(FunctionBody(browser, "jumpStep"), "this.jumpTries >= 2") &&
-			Has(FunctionBody(browser, "jumpStep"), "if(this.jumpSends >= 3)") &&
-			Has(FunctionBody(browser, "jumpStep"), "return this.giveBack(target,\"ring\");") &&
-			Has(FunctionBody(browser, "giveBack"), "this.jumpStage = \"back\";") &&
-			Has(FunctionBody(browser, "giveBack"), "this.sendCategory(back);") &&
+			InOrder(FunctionBody(browser, "onParts", "internal"), {"if(this.jumpBurst)", "if(this.lapStep()) { this.inParts = false; this.invalidate(); return; }",
+				"else if(this.jumpLanding()) { this.inParts = false; this.invalidate(); return; }", "while(list != null && i < list.length)", "this.askMakers();", "this.rebuild();", "this.invalidate();"}) &&
+			InOrder(FunctionBody(browser, "jumpLanding"), {"if(this.catIndex == this.jumpIdx && this.tabName == this.jumpTab)", "this.landJump();", "return false;",
+				"if(this.jumpEchoes < 1 && this.catIndex == this.jumpFromIdx)", "return this.jumpAgain();"}) &&
+			!Has(FunctionBody(browser, "jumpLanding"), "Category(") &&
+			InOrder(FunctionBody(browser, "jumpAgain"), {"if(this.jumpRetried)", "this.holdJump(name,\"ring\");", "return false;", "this.jumpRetried = true;", "this.clearRing();",
+				"if(this.startLap()) { return true; }", "return this.retryJump();"}) &&
+			CountOf(FunctionBody(browser, "retryJump"), "sendCategory(") == 1 &&
 			Has(FunctionBody(browser, "holdJump"), "this.jumpHint = param2 == \"ring\" ? param1 + ") &&
 			Has(FunctionBody(browser, "paintScanBanner"), "this.jumpHint;") &&
-			!Has(FunctionBody(browser, "jumpStep"), "\"toWeapons\"") &&
-			!Has(FunctionBody(browser, "jumpStep"), "\"exit\"") &&
-			Has(FunctionBody(browser, "jumpStep"), "this.activeLevel(this.tabName,liveNext,livePrev)") &&
-			Has(FunctionBody(browser, "activeLevel"), "this.stillInGroup(param1,param2,param3) ? \"child\" : \"parent\"") &&
-			Has(FunctionBody(browser, "onParts", "internal"), "if(this.stepPending()) { this.inParts = false; this.invalidate(); return; }") &&
-			!Has(FunctionBody(browser, "stepPending"), "this.jumpTries > 64") &&
-			!Has(FunctionBody(browser, "stepPending"), "this.changeCategory(") &&
 			Has(FunctionBody(browser, "scheduleFind"), "this.findWait = now == 0 ? 1 : now;") &&
 			Has(FunctionBody(browser, "refeed"), "if(this.findShown.length > 0 || this.browseTab.length > 0) { return; }") &&
 			Has(FunctionBody(browser, "askCatalog"), "fn.call(code, \"catalog\", \"\");"),
-		"picking a tile closes the overlay and walks to that name; Find waits, then searches the catalog without feeding those rows to the game");
+		"picking a tile closes the overlay and sends one index offset, and a landing elsewhere gets one retry; Find waits, then searches the catalog without feeding those rows to the game");
 	const std::string keys = FunctionBody(browser, "gridKey");
 	Expect(Has(keys, "if(param1 == \"left\" || param1 == \"tabprev\") { step = -1; }") && Has(keys, "else if(param1 == \"up\") { step = -GRID_COLS; }"),
 		"overlay focus moves with arrows and Q/T, up and down by a row");
@@ -3375,8 +3371,11 @@ static void CheckV7Stats(const fs::path& root)
 	Expect(InOrder(FunctionBody(hub, "statValue"), {"var size:int = STAT_VALUE_SIZE;", "while(size > STAT_VALUE_MIN && t.width > param2)", "size -= 2;"}) &&
 			Has(FunctionBody(hub, "statTitle"), "this.kit.fit(t,param3 - 6);"),
 		"a value too wide for a narrow column steps down, and a long title ends in an ellipsis");
-	Expect(Has(FunctionBody(hub, "paintCard"), "k.button(b,pad,y,\"ASSIGN\",\"accentOutline\",\"assign\")"),
-		"the selected module's assign control is a Horizon button");
+	Expect(InOrder(FunctionBody(hub, "paintCard"), {"var assignable:Boolean = this.browser != null && this.browser.assignTarget() != null;",
+				"k.button(b,pad,y,\"ASSIGN\",assignable ? \"accentOutline\" : \"dim\",\"assign\");", "if(!assignable)"}) &&
+			Has(FunctionBody(hub, "openAssign", "internal"), "var row:Object = this.browser.assignTarget();") &&
+			!Has(FunctionBody(hub, "openAssign", "internal"), "selectedRow()"),
+		"the selected module's assign control is a Horizon button, and it acts on the part the card shows");
 }
 
 static void CheckIndex()
@@ -3861,70 +3860,55 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(browser, "holdJump"), "Couldn't open ") &&
 			Has(FunctionBody(browser, "holdJump"), "is not offered for the selected part."),
 		"the selection hint is only for a tab that is not on the live ring");
-	Expect(Has(FunctionBody(browser, "noteIndex"), "this.idxLanded[landed] == true && map[param1] != undefined && int(map[param1]) != param4") &&
-			Has(FunctionBody(browser, "noteIndex"), "this.idxLanded = keep;"),
-		"a stored index that disagrees with the reported one starts that level's maps over");
+	Expect(Has(FunctionBody(browser, "noteRing"), "if(e != null && String(e.name) != param2) { return false; }") &&
+			InOrder(FunctionBody(browser, "onParts", "internal"), {"if(!this.noteRing(this.catIndex,this.tabName,this.tabCount,lockedHere))", "this.endLap(\"ring changed\");",
+				"this.clearRing();", "this.lapWanted = true;"}),
+		"an index reported under another name starts the ring table over and asks for a lap");
 	Expect(Has(FunctionBody(browser, "seedCategories"), "this.hsb.callDll(\"cats\",\"\")") &&
-			Has(FunctionBody(browser, "seedCategories"), "\"walked\":true") &&
-			!Has(FunctionBody(browser, "seedCategories"), "liveNext"),
-		"a cached tab list is used when it contains the open tab, even if the live neighbor differs");
+			Has(FunctionBody(browser, "seedCategories"), "line.charAt(0) == \"C\"") &&
+			!Has(FunctionBody(browser, "seedCategories"), "\"T\"") &&
+			!Has(FunctionBody(browser, "seedCategories"), "walked"),
+		"the saved category file gives only the player's own categories; the tabs come from the game");
 	Expect(Has(FunctionBody(browser, "saveCategories"), "this.hsb.callDll(\"catsave\",lines)") &&
 			!Has(FunctionBody(browser, "saveCategories"), "makers.json"),
 		"the learned tabs are saved through the plugin, not into the shipped maker list");
-	Expect(Has(FunctionBody(browser, "scanLine", "internal"), "\"Scanning parts...\"") &&
-			Has(FunctionBody(browser, "scanLine", "internal"), "\"Scan complete. Close and reopen the ship builder to see every category.\"") &&
-			!Has(FunctionBody(browser, "scanLine", "internal"), "discover.steps") &&
-			Has(FunctionBody(browser, "commitDiscovery"), "this.scanDone = true;") &&
-			!Has(FunctionBody(browser, "seedCategories"), "scanDone") &&
+	Expect(Has(FunctionBody(browser, "paintScanBanner"), "var line:String = this.lap != null ? \"Scanning parts...\" : this.jumpHint;") &&
+			!Has(browser, "Close and reopen the ship builder") &&
 			Has(FunctionBody(browser, "paint", "internal"), "this.paintScanBanner(w,pad,y);") &&
 			Has(FunctionBody(browser, "paintScanBanner"), "var y:Number = param3;") &&
 			Has(FunctionBody(browser, "paintScanBanner"), "if(y < 0) { y = 0; }") &&
-			Has(FunctionBody(browser, "paintScanBanner"), "this.changeCategory(1);") &&
-			!Has(FunctionBody(browser, "startDiscovery"), "this.changeCategory(") &&
-			Has(FunctionBody(browser, "paintList"), "if(this.discover != null) { return; }") &&
+			!Has(FunctionBody(browser, "paintScanBanner"), "changeCategory(") &&
+			!Has(FunctionBody(browser, "paintScanBanner"), "sendCategory(") &&
+			Has(FunctionBody(browser, "paintList"), "if(this.lap != null) { return; }") &&
 			!Has(FunctionBody(browser, "paintList"), "paintScan(") &&
 			!Has(FunctionBody(browser, "paintGridTop"), "paintScanNote") &&
 			!Has(FunctionBody(browser, "paintGridTop"), "scanLine()"),
-		"the scan banner sits above the selector on the open that walks, and the list does not carry the sentence");
+		"the scan banner sits above the selector while the lap runs, draws only, and the list does not carry the sentence");
 	Expect(Has(FunctionBody(browser, "onParts", "internal"), "this.seedCategories();") &&
-			!Has(FunctionBody(browser, "onParts", "internal"), "this.startDiscovery();") &&
-			Has(FunctionBody(browser, "onParts", "internal"), "this.noteLevel(") &&
-			Has(FunctionBody(browser, "applyIndex", "internal"), "this.modelTiles = models;") &&
-			Has(FunctionBody(browser, "commitDiscovery"), "this.weaponGroupOnly(param1)") &&
-			Has(FunctionBody(browser, "commitDiscovery"), "this.saveCategories();") &&
-			Has(FunctionBody(browser, "categoryOffset"), "if(level != active) { return 0; }") &&
-			Has(FunctionBody(browser, "categoryOffset"), "liveNext == target") &&
-			!Has(FunctionBody(browser, "categoryOffset"), "this.tabsMatch(") &&
-			Has(FunctionBody(browser, "buildGridTiles"), "\"id\":modelId") &&
-			Has(FunctionBody(browser, "childNames"), "\"Missiles\",\"Equipment\",\"Structural\"") &&
-			!Has(FunctionBody(browser, "parentNames"), "!this.weaponChildName(name)") &&
-			Has(FunctionBody(browser, "parentNames"), "this.mergeLearned(out);") &&
-			Has(FunctionBody(browser, "levelOffset"), "return int(there) - this.catIndex;") &&
-			Has(FunctionBody(browser, "beginJump"), "var tab:String = this.resolveTab(param1, param2);") &&
-			Has(FunctionBody(browser, "applyIndex", "internal"), "if(param1 == \"F\")") &&
-			Has(FunctionBody(browser, "startFallback"), "this.startDiscovery();") &&
-			Has(FunctionBody(browser, "onParts", "internal"), "this.startFallback();") &&
-			Has(FunctionBody(browser, "onParts", "internal"), "this.discover.armed = true;") &&
-			!Has(FunctionBody(browser, "applyIndex", "internal"), "this.startFallback();"),
-		"the recipe list is the category model, a weapon-group cache is not the menu, and a parent offset is not sent into that group");
-	Expect(!Has(FunctionBody(hub, "paintCard"), "scanLine()") &&
-			Has(hub, "this.browser.dismissScan();"),
-		"the module card does not carry the scan sentence, and hiding the selector clears it");
+			InOrder(FunctionBody(browser, "onParts", "internal"), {"var shownNow:Boolean = !this.paletteShown;", "if(shownNow)", "this.clearRing();", "this.lapWanted = !this.upgrade;",
+				"else if(this.lapWanted && this.startLap()) { this.inParts = false; this.invalidate(); return; }"}) &&
+			Has(FunctionBody(browser, "startLap"), "if(this.readOnly) { return false; }") &&
+			Has(FunctionBody(browser, "applyIndex", "internal"), "param1 == \"F\"") &&
+			!Has(FunctionBody(browser, "applyIndex", "internal"), "== \"C\"") &&
+			Has(FunctionBody(browser, "beginJump"), "var idx:int = this.resolveIndex(param1,name,formId);") &&
+			!Has(browser, "modelTiles") && !Has(browser, "weaponGroupOnly") && !Has(browser, "categoryOffset") && !Has(browser, "resolveTab(") &&
+			!Has(browser, "startDiscovery") && !Has(browser, "startFallback") && !Has(browser, "parentNames") && !Has(browser, "childNames"),
+		"the game's ring is the category model: every palette show asks for one lap, and no recipe list, weapon group or name walk picks an offset");
+	Expect(!Has(FunctionBody(hub, "paintCard"), "Scanning parts") && !Has(hub, "dismissScan") &&
+			InOrder(FunctionBody(browser, "hidePalette"), {"this.endLap(\"hidden\");", "this.clearRing();", "this.clearJump();"}),
+		"the module card does not carry the scan sentence, and a hidden palette ends the lap and empties the ring table");
 	Expect(InOrder(FunctionBody(browser, "paintStripTop"), {"Pick a category", " unsorted", "k.hline(g,param2,y,param1 - param2 * 2,HsbKit.EDGE,1);", "this.findBox("}) &&
 			InOrder(FunctionBody(browser, "paintGridTop"), {"Pick a category", " unsorted", "k.hline(g,param2,y,param1 - param2 * 2,HsbKit.EDGE,1);"}) &&
 			!Has(FunctionBody(browser, "paintGridTop"), "this.findBox"),
 		"a divider sits under the category hint and the unsorted line, above search");
 	Expect(!Has(FunctionBody(browser, "paintStripTop"), "scanLine()") &&
-			Has(FunctionBody(browser, "scanLine", "internal"), "Opening ") &&
-			Has(FunctionBody(browser, "goCategory"), "this.changeCategory(offset);") &&
-			Has(FunctionBody(browser, "exactOffset"), "return fwd <= n / 2 ? fwd : fwd - n;") &&
-			Has(FunctionBody(browser, "jumpStep"), "this.sendCategory(offset);") &&
+			Has(FunctionBody(browser, "goIndex"), "this.sendCategory(param1 - this.catIndex);") &&
+			CountOf(FunctionBody(browser, "goIndex"), "sendCategory(") == 1 &&
 			Has(FunctionBody(browser, "holdJump"), "this.clearJump();") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "if(this.jumpBurst)") &&
-			Has(FunctionBody(browser, "onParts", "internal"), "if(this.discover != null) { this.inParts = false; return; }") &&
-			InOrder(FunctionBody(browser, "learnMenu"), {"this.liveRing.walked == true", "var ring:Object = this.ringFor(param1, nextName, prevName);"}) &&
-			Has(FunctionBody(browser, "stepDiscovery"), "this.discover.firstNext"),
-		"a category click sends one cached offset, and a finished ring is not scanned again");
+			InOrder(FunctionBody(browser, "lapStep"), {"if(home && this.tabName == String(lap.startName))", "this.endLap(\"closed\");", "this.ringClosed = true;", "return false;"}) &&
+			Has(FunctionBody(browser, "startLap"), "if(this.lap != null) { return true; }"),
+		"a category click sends one offset, the difference of two reported indices, and the lap ends when the start tab comes back");
 	Expect(Has(FunctionBody(browser, "rebuild"), "this.findShown.length > 0 && this.findAll && this.findPool() > 0") &&
 			Has(FunctionBody(browser, "onAct", "override internal"), "case \"scope\":") &&
 			Has(FunctionBody(browser, "onAct", "override internal"), "this.findAll = !this.findAll;") &&
@@ -4420,7 +4404,7 @@ static void CheckRound6(const fs::path& root)
 			"a view step wraps through the All categories order");
 		const std::string act = FunctionBody(browser, "onAct", "override internal");
 		Expect(InOrder(act, {"case \"vstep\":", "this.viewStep(int(param2))", "stepTile.custom == true", "this.horizonCat = String(stepTile.name);",
-							   "this.afterFilter();", "this.horizonCat = \"\";", "this.pickName(String(stepTile.id));", "case \"scope\":"}),
+							   "this.afterFilter();", "this.horizonCat = \"\";", "this.pickTile(String(stepTile.id));", "case \"scope\":"}),
 			"a step to a custom category opens it at once; a step to a game tab picks it as a tile does");
 	}
 
@@ -4485,10 +4469,12 @@ static void CheckRound6Follow(const fs::path& root)
 
 	// S-1: a click on a part the game list does not hold feeds the list once and looks again.
 	const std::string sel = FunctionBody(browser, "selectPart");
-	Expect(InOrder(sel, {"var j:int = this.listIndexOf(list,param1);", "if(j < 0)", "if(this.missId == param1 || this.rowById(param1) == null) { return; }",
+	Expect(InOrder(sel, {"var j:int = this.listIndexOf(list,param1);", "if(j < 0)", "if(this.rowById(param1) == null) { return; }", "if(this.missId != param1)",
 						   "this.missId = param1;", "this.fedSig = \"\";", "this.refeed();", "j = list != null ? this.listIndexOf(list,param1) : -1;",
-						   "this.hsb.note(\"SELECT miss id=\"", "if(j < 0) { return; }", "list.selectedIndex = j;"}),
-		"a missed form id feeds the game list once, retries and logs; the same id is not fed again until a new list");
+						   "this.hsb.note(\"SELECT miss id=\"", "this.previewById(param1);", "list.selectedIndex = j;"}) &&
+			InOrder(FunctionBody(browser, "previewById"), {"if(this.upgrade || (this.previewId == param1 && this.selId == param1)) { return; }",
+				"this.hsb.send(\"ShipEditor_PreviewShipPart\",{\"uFormID\":uint(Number(param1))});"}),
+		"a missed form id feeds the game list once, retries and logs; a second miss previews that form id once and never the entry beside it");
 	Expect(InOrder(FunctionBody(browser, "onParts", "internal"), {"this.fedCount = -1;", "this.missId = \"\";"}),
 		"a new part list clears the missed id");
 
@@ -4688,40 +4674,37 @@ static void CheckRound5(const fs::path& root)
 			"the plugin says whether a form id is a ship module with one lookup");
 	}
 
-	// Categories open from the saved list with no game call; a jump only to place a part.
-	const std::string pick = FunctionBody(browser, "pickName");
-	Expect(InOrder(pick, {"if(this.tabName == target)", "this.askPartCache();", "if(this.savedCount(target) > 0)", "this.browseTo(target,\"\");", "return;", "this.jumpBrowse = true;", "if(!this.jumpStep())"}) &&
+	// A tile of a tab on the game's ring opens the game's own list. A saved list is shown
+	// only for a tab the ring does not have now.
+	const std::string pick = FunctionBody(browser, "pickTile");
+	Expect(InOrder(pick, {"if(idx < 0)", "this.askPartCache();", "this.browseTo(name,\"\");", "return;", "if(idx == this.catIndex)", "this.goIndex(idx,name);"}) &&
+			!Has(pick, "savedCount(") &&
 			!Has(FunctionBody(browser, "browseTo"), "sendCategory") && !Has(FunctionBody(browser, "browseTo"), "changeCategory") &&
 			!Has(FunctionBody(browser, "rebuildPool"), "sendCategory") && !Has(FunctionBody(browser, "rebuildPool"), "callDll") &&
 			Has(FunctionBody(browser, "rebuild"), "if(this.browseTab.length > 0 || this.isCustom(this.horizonCat))") &&
 			Has(FunctionBody(browser, "selectPart"), "this.browseTab.length > 0 || param1.indexOf(\"find:\") == 0") &&
 			Has(FunctionBody(browser, "placePart"), "this.browseTab.length > 0 || param1.indexOf(\"find:\") == 0") &&
 			Has(FunctionBody(browser, "refeed"), "if(!isSaved(this.leaves[i]))"),
-		"a category the game showed before opens from the saved list, and saved rows are never fed to the game list");
+		"a tab on the game's ring opens the game's own list, only a tab that is not on it opens from the saved list, and saved rows are never fed to the game list");
 	Expect(InOrder(FunctionBody(browser, "onParts", "internal"), {"this.rows = built;", "this.askPartCache();", "this.notePartCache(this.tabName,this.statName,built);"}) &&
 			Has(FunctionBody(browser, "notePartCache"), "if(!this.mergeCacheTab(param1,param2,plain,true)) { return; }") &&
 			Has(FunctionBody(browser, "notePartCache"), "this.hsb.callDll(\"partsave\",lines.join(\"\\n\"));") &&
 			Has(FunctionBody(browser, "askPartCache"), "if(this.partCacheAsked) { return; }") &&
 			!Has(FunctionBody(browser, "tick", "internal"), "partCache") && !Has(FunctionBody(browser, "paint", "internal"), "callDll(\"partcache\""),
 		"each part list is merged into the saved list and sent only when it changed; the saved list is asked once per visit");
-	Expect(InOrder(FunctionBody(browser, "holdJump"), {"var formId:String = this.landPlace ? this.jumpFormId : \"\";", "this.clearJump();", "this.placeSaved(formId,name);", "if(browse)", "this.browseTo(param1,"}) &&
-			!Has(FunctionBody(browser, "holdJump"), "was placed") &&
-			InOrder(FunctionBody(browser, "placeByForm"), {"if(this.readOnly || isNaN(id) || id <= 0) { return false; }", "if(this.hsb.callDll(\"partkind\",param1) != \"module\") { return false; }",
-				"this.hsb.send(\"ShipEditor_SelectedShipPart\",{\"uFormID\":uint(id)});", "return true;"}) &&
-			InOrder(FunctionBody(browser, "selectLanded"), {"if(place) { this.placePart(hit); }", "else if(place) { this.placeSaved(formId,landed); }"}),
-		"a saved part is placed after its one category change, or by form id when the game does not offer its tab");
-	// S-3: "was placed" only when the game's ModuleInfo names the part; the next key or
-	// click with no such notice says it could not place it. No timer or frame check.
-	{
-		const std::string settle = FunctionBody(browser, "settlePlace");
-		Expect(Has(FunctionBody(browser, "placeSaved"), "this.jumpHint = this.placeByForm(param1,param2) ? \"Placing \" + label + \"...\" : \"Couldn't place \" + label + \".\";") &&
-				   InOrder(settle, {"if(param1 != null)", "this.cleanText(param1.sModuleName).toLowerCase() != this.placeWant) { return; }", "\" was placed from the saved list.\"", "else", "\"Couldn't place \" + this.placeName"}) &&
-				   InOrder(FunctionBody(browser, "learn", "internal"), {"this.syncList();", "this.settlePlace(param1);"}) &&
-				   InOrder(FunctionBody(browser, "onAct", "override internal"), {"this.settlePlace(null);", "switch(param1)"}) &&
-				   InOrder(FunctionBody(browser, "onKey", "override internal"), {"this.settlePlace(null);", "if(this.naming.length > 0)"}) &&
-				   !Has(settle, "ENTER_FRAME") && !Has(settle, "Tim" "er"),
-			"a placement by form id says it was placed only when the game names the part, else it could not place it");
-	}
+	Expect(InOrder(FunctionBody(browser, "holdJump"), {"this.landFormId = \"\";", "this.landPlace = false;", "this.clearJump();"}) &&
+			!Has(FunctionBody(browser, "holdJump"), "was placed") && !Has(FunctionBody(browser, "holdJump"), "placePart") &&
+			InOrder(FunctionBody(browser, "selectLanded"), {"if(this.rowById(formId) != null) { hit = formId; }", "this.selectPart(hit);", "if(place) { this.placePart(hit); }"}) &&
+			InOrder(FunctionBody(browser, "placePart"), {"if(this.rowById(param1) == null)", "return;", "this.selectPart(param1);", "if(held == param1)",
+				"this.palette().onListEntrySelected();", "this.hsb.send(\"ShipEditor_SelectedShipPart\",{\"uFormID\":uint(Number(param1))});"}),
+		"a saved part is placed after its one category change, by its own form id, and only when the game lists it there");
+	// S-3: nothing is sent for a part the game is not listing. The landing finds the part
+	// by its form id on the list the game sent, or says it is not offered here.
+	Expect(!Has(browser, "settlePlace") && !Has(browser, "was placed from the saved list") &&
+			!Has(browser, "placeByForm") && !Has(browser, "placeSaved") &&
+			Has(FunctionBody(browser, "selectLanded"), "this.jumpHint = (landed.length > 0 ? landed : \"The part\") + \" is not offered here.\";") &&
+			InOrder(FunctionBody(browser, "learn", "internal"), {"this.syncList();", "this.lateMakers();"}),
+		"a part the game is not listing is never sent for placement; the hint says it is not offered here");
 	// S-5: the name dialog edits like Assign's fields.
 	{
 		const std::string dlgKey = FunctionBody(dialog, "onKey", "override internal");
@@ -4823,13 +4806,14 @@ static void CheckRound4(const fs::path& root)
 			InOrder(FunctionBody(browser, "paint", "internal"), {"this.parkGrid();", "this.parkRows();", "this.wipe();"}) &&
 			Has(FunctionBody(kit, "reuse", "internal"), "param1.embedFonts = "),
 		"list rows reuse their labels across paints and only take new text and color");
-	Expect(InOrder(FunctionBody(browser, "jumpStep"), {"if(this.jumpSends == 1) { this.showLoading(target); }", "this.sendCategory(offset);"}) &&
+	Expect(InOrder(FunctionBody(browser, "goIndex"), {"this.showLoading(param2);", "this.sendCategory(param1 - this.catIndex);"}) &&
 			Has(FunctionBody(browser, "showLoading"), "this.paint();") &&
 			Has(FunctionBody(browser, "showLoading"), "this.loadingAt = getTimer();") &&
 			Has(FunctionBody(browser, "clearJump"), "this.clearLoading();") &&
 			Has(FunctionBody(browser, "clearLoading"), "this.loadingTab = \"\";") &&
-			InOrder(FunctionBody(browser, "onParts", "internal"), {"if(this.stepPending())", "this.clearLoading();", "this.rebuild();"}) &&
-			InOrder(FunctionBody(browser, "onParts", "internal"), {"this.discover.armed = true;", "this.clearLoading();", "this.invalidate();", "return;"}) &&
+			InOrder(FunctionBody(browser, "onParts", "internal"), {"else if(this.jumpLanding())", "this.clearLoading();", "this.rebuild();"}) &&
+			InOrder(FunctionBody(browser, "checkLoadingCap", "internal"), {"if(this.lap != null)", "if(param1 - this.lapAt <= HorizonShipBuilder.SETTLE_CAP_MS) { return true; }",
+				"this.endLap(\"stall\");", "return false;"}) &&
 			Has(FunctionBody(browser, "setReadOnly", "internal"), "this.clearLoading();") &&
 			Has(FunctionBody(browser, "paint", "internal"), "if(!this.visible) { this.clearLoading(); return; }") &&
 			InOrder(FunctionBody(browser, "paint", "internal"), {"if(this.collapsed)", "this.clearLoading();", "this.paintTab(w);"}) &&
@@ -4842,7 +4826,8 @@ static void CheckRound4(const fs::path& root)
 		"a click shows Loading at once and the landing, a folded or read-only panel, or the settle cap clears it, with no timer");
 
 	// Item 2: Find with every category searches the maker list and every listed part.
-	Expect(Has(FunctionBody(browser, "onParts", "internal"), "this.seenParts[partKey] = {\"name\":this.cleanText(name),\"tab\":this.tabName,\"maker\":\"\"};") &&
+	Expect(Has(FunctionBody(browser, "onParts", "internal"), "this.seenParts[partKey] = {\"name\":this.cleanText(name),\"tab\":this.tabName,\"maker\":\"\",\"id\":String(e.uFormID)};") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "this.tabByForm[String(e.uFormID)] = this.tabName;") &&
 			Has(FunctionBody(browser, "rebuildFind"), "for(var seenKey:String in this.seenParts)") &&
 			Has(FunctionBody(browser, "rebuildFind"), "named[seenKey] == true") &&
 			Has(FunctionBody(browser, "findPool"), "this.seenCount") &&

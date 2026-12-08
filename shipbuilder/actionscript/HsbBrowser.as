@@ -15,8 +15,17 @@ package
    //    keys, the controller and Enter move and place exactly what is shown. Hover previews a
    //    part through the list's selection (vanilla's ShipEditor_PreviewShipPart path); a click
    //    places it through ModulePalette.onListEntrySelected (ShipEditor_SelectedShipPart).
+   //    Both go by the row's own form id: when the game's list stands on another entry, the
+   //    same event is sent with the pressed row's form id, never with the entry beside it
+   //    (ship parts only; upgrade mode uses the game's own handlers alone).
+   // Categories: the tabs are the game's own ring. Every time the palette opens, one lap of
+   //    +1 steps reads each tab's name and reported index (startLap, lapStep); a tile press
+   //    then sends one offset, the tile's index minus the open tab's index (goIndex). The
+   //    lap is bounded: one trip round the ring, CAT_CAP steps, LAP_SHOW_CAP laps a show,
+   //    and the hub's settle frame ends a lap the game stopped answering (checkLoadingCap).
+   //    The player's own categories keep their saved part lists and sit beside the tabs.
    // Dependencies: the vanilla ModulePalette_mc and its BSScrollingContainer ModuleEntries_mc;
-   //    HsbPillModel; HsbKit.
+   //    HsbPillModel; HsbKit; HorizonShipBuilder (settle frame, card, DLL calls).
    // Backend limits shown in the interface: size comes from part names; value, mass,
    //    class and card stats are known only after a part was previewed. The maker list
    //    that ships with the mod wins, then a manufacturer keyword from the plugin.
@@ -26,7 +35,9 @@ package
    //    bracketed category comes before that brand. A module with none of those is Unsorted.
    //    Grouping by maker, by type, or by maker then type runs when the list rebuilds.
    //    "on ship" and "hidden by level" have no game data.
-   // Author: Moragar. Last modified: 2026-12-07.
+   //    A tab's type is read from a table of the game's labels (TAB_TYPES); a tab that is
+   //    not in it, a mod's own tab included, gives its label as the type.
+   // Author: Moragar. Last modified: 2026-12-08.
    public class HsbBrowser extends HsbBox
    {
       // Leading brand on the part name, used only after the keyword read and a bracketed
@@ -62,6 +73,9 @@ package
       internal static const GRID_COLS:int = 4;
       internal static const GRID_MAX:int = 16;
       internal static const CAT_CAP:int = 512;
+      // Laps one palette show may start: the first, and one more each time the game is
+      // seen to have built another ring. A fourth is not started.
+      internal static const LAP_SHOW_CAP:int = 3;
       private static const PILL_ON:int = 0;
       private static const PILL_OFF:int = 1;
       private static const PILL_BUTTON:int = 2;
@@ -106,49 +120,66 @@ package
       private var findWait:int = 0;
       // Name, game tab and maker from the maker list. Asked once per visit.
       private var catalog:Array = null;
+      // The name of the tab a tile click is heading for, for the Loading line and the hint.
       private var jumpTab:String = "";
-      // The tile id of the jump. "Habs [Deimos]" and "Habs (Misc)" do not share one.
-      private var jumpId:String = "";
-      // "parent" or "child" once this open has shown which array the game built.
-      // A Weapons next of Ballistic is the weapon group. A later weapon class
-      // keeps that, so a parent offset is not sent into the group.
-      private var levelNow:String = "";
-      // Recipe-list tiles: id, exact name, parent ("Weapons" or "").
-      private var modelTiles:Array = [];
-      private var modelReady:Boolean = false;
-      // Menu order from a cache that is more than the weapon group. Empty until then.
-      private var cachedParent:Array = null;
+      // The game's category ring for this palette show, by iCategoryIndex. Each entry
+      // is {index, name, count, locked}; ringList holds the same entries in index
+      // order. The names are the game's own text and are only shown. A tile click
+      // sends the difference of two reported indices, never a counted or named step.
+      // The table is emptied when the palette hides and when the game reports
+      // another name at a known index (it built another ring).
+      private var ring:Object = {};
+      private var ringList:Array = [];
+      // True once a lap came back to its start, so the table holds the whole ring.
+      private var ringClosed:Boolean = false;
+      // The lap under way: {start, startName, from, steps, seen}. null when none.
+      private var lap:Object = null;
+      // getTimer() of the lap's last step, for the stall guard in checkLoadingCap.
+      private var lapAt:int = 0;
+      // A lap is due: the palette was just shown, or the game built another ring.
+      private var lapWanted:Boolean = false;
+      // Laps started since the palette was shown. LAP_SHOW_CAP bounds them.
+      private var lapsThisShow:int = 0;
+      // True while lapSend's loop is inside the game call. A landing delivered inside
+      // it asks the loop for the next step, so a lap never nests one call per tab.
+      private var lapSending:Boolean = false;
+      private var lapMore:Boolean = false;
+      // The last PartEntries had the palette shown.
+      private var paletteShown:Boolean = false;
+      // Part count and locked count of the open tab, from the last PartEntries.
+      private var tabCount:int = 0;
+      private var tabLocked:int = 0;
       // True only while sendCategory's one offset is inside the game call. PartEntries
       // that arrive before it returns are the same jump, and only the last is built.
       private var jumpBurst:Boolean = false;
       private var jumpHeld:Object = null;
       private var jumpName:String = "";
-      private var jumpFrom:String = "";
-      private var jumpSeen:String = "";
-      private var jumpTries:int = 0;
-      // Offsets sent for the current click: the offset, one correction, and one
-      // step back to the start tab when the exact tab was not reached. At most three.
-      private var jumpSends:int = 0;
-      // "" for a plain offset. "back" while returning to the tab the click left.
-      private var jumpStage:String = "";
-      // iCategoryIndex of the tab the click started on, for the step back.
+      // iCategoryIndex a tile click is heading for. -1 when no click is under way.
+      private var jumpIdx:int = -1;
+      // iCategoryIndex of the tab the click left, so an echo of that tab is not
+      // taken for a landing.
       private var jumpFromIdx:int = -1;
+      private var jumpEchoes:int = 0;
+      // The click already took its one retry: a fresh lap, then the exact name.
+      private var jumpRetried:Boolean = false;
+      // The exact tab name to open when that lap ends. Empty when no retry waits.
+      private var retryTab:String = "";
       // A short note in the parts panel when a click could not reach its tab.
       // It stays until the player picks again or moves to another tab.
       private var jumpHint:String = "";
       private var jumpHintAt:String = "";
-      // iCategoryIndex where the last offset was sent, so an echo of that tab is not
-      // taken for a landing.
-      private var jumpSeenIdx:int = -1;
-      private var jumpEchoes:int = 0;
-      // iCategoryIndex the game reported per name, one map per array. A landed name
-      // is exact. A live neighbor is one step from it and never overwrites a landing.
-      private var idxParent:Object = {};
-      private var idxChild:Object = {};
-      private var idxLanded:Object = {};
       // The tab each part was listed on this visit, by its cleaned name. A search
       // jump uses it before the maker list's base tab.
       private var tabByPart:Object = {};
+      // The tab the game last listed a form id on. Two parts can share a name (port and
+      // starboard pairs), so a part is looked up by its form id, not by its name.
+      private var tabByForm:Object = {};
+      // The part the player is looking at: {formId, name, key, source, row}. Written by
+      // notePick; read by assignTarget.
+      private var picked:Object = null;
+      // The last savedTarget answer and what it was asked for.
+      private var savedTargetKey:String = "";
+      private var savedTargetRow:Object = null;
       // Every part a part list has shown: lowercase name -> {name, tab}. Find with
       // every category searches this as well as the maker list, so parts the maker
       // list has no name or tab for (other plugins' parts) are found too.
@@ -156,15 +187,10 @@ package
       private var seenCount:int = 0;
       // The player's own makers (makers_user.json). null until the plugin has them.
       private var userMakers:Array = null;
-      // The plugin said the recipe read failed for this visit ("F"). The one-time
-      // walk is the fallback, and only when no saved ring was read.
-      private var indexFailed:Boolean = false;
-      private var fallbackTried:Boolean = false;
       // The category grid's tiles, rebuilt only when a category input changes.
       private var tileGen:int = 0;
       private var tileCache:Array = null;
       private var tileKey:String = "";
-      private var jumpDir:int = 1;
       private var landName:String = "";
       private var colsPop:HsbColumns;
       private var sortCol:String = "";
@@ -188,11 +214,11 @@ package
       private var listH:Number = 0;
       private var pitch:Number = 37;
       private var unchecked:int = 0;
-      private var discover:Object;
-      // The learned tab list is asked for once. A finished walk does not start again.
+      // The player's own categories are asked for once per visit.
       private var catsAsked:Boolean = false;
-      // True after this visit's scan. The next open reads the cache and shows no message.
-      private var scanDone:Boolean = false;
+      // The custom-category text the plugin last accepted, so an unchanged list is
+      // not sent again. null until the first save.
+      private var catsSent:String = null;
       private var customNames:Array = [];
       private var horizonCat:String = "";
       // Part lists the game has shown, by game tab, this visit and from parts_cache.txt:
@@ -227,30 +253,22 @@ package
       // Bumped when a maker name can change: a stored maker answer, a rename, a maker added
       // or removed. Part of the pill maker list key.
       private var makerGen:int = 0;
+      // True when the open tab's maker request came before the plugin had read its
+      // maker files. lateMakers asks once more and clears it.
+      private var makersLate:Boolean = false;
       // A game tab shown from the saved list. Empty while the game's own tab is shown.
       private var browseTab:String = "";
       // Why the saved view of browseTab is empty, when a jump to it could not be made.
       private var browseNote:String = "";
-      // A saved row's form id, so a jump that cannot reach its tab still places the part.
-      private var jumpFormId:String = "";
-      // A category click with nothing saved. If the jump cannot reach it, it opens empty.
-      private var jumpBrowse:Boolean = false;
       // A saved row was clicked: on landing it is placed, as a click on a game row is.
       // Kept apart from the jump fields, which the landing clears first.
       private var landFormId:String = "";
       private var landPlace:Boolean = false;
-      // A part placed by form id, waiting for the game's ModuleInfo notice to name it.
-      // placeWant is the lowercased name, placeName the name for the hint.
-      private var placeWant:String = "";
-      private var placeName:String = "";
       private var naming:String = "";
       private var nameText:String = "";
-      // The category a jump is heading for; -1 when no jump is under way.
-      private var pending:int = -1;
       private var gridFocus:int = -1;
       // How many category rows fit in the card. Set while the grid is painted.
       private var gridVis:int = 4;
-      private var pendingFrom:int = -1;
       private static const CLEAN_MEMO_CAP:int = 4096;
       // Rows kept per game tab in the saved part lists; the plugin uses the same cap.
       private static const PART_CACHE_ROWS:int = 2048;
@@ -282,25 +300,14 @@ package
       private var lastPaint:int = -1;
       private var columnPreview:Array = null;
       private var makerRest:Array = [];
-      // Menu category names, in the order PartEntries first reported them.
-      // Each ring keeps its own next link. A filtered ring and the full ring share
-      // names, and a name is not what was walked. The keyword list is not this set.
-      private var menuNames:Array = [];
-      private var menuByName:Object = {};
-      private var menuRings:Array = [];
-      private var liveRing:Object = null;
 
       public function HsbBrowser(param1:HsbKit, param2:HorizonShipBuilder)
       {
          super(param1,"HsbBrowser");
          this.hsb = param2;
          this.rows = [];
-         this.menuNames = [];
-         this.menuByName = {};
-         this.menuRings = [];
-         this.liveRing = null;
-         this.modelTiles = [];
-         this.cachedParent = null;
+         this.ring = {};
+         this.ringList = [];
          this.makerByForm = {};
          this.typeByForm = {};
          this.subByForm = {};
@@ -369,6 +376,16 @@ package
          }
       }
 
+      // Purpose: ask the plugin for the maker, type, tag and category of parts.
+      // Inputs: rows (the open tab's rows when null). Outputs: makerByForm, typeByForm,
+      //    subByForm and catByForm entries for every id the plugin answered. The
+      //    plugin answers each asked id once, with an empty maker when nothing names
+      //    the part, so an id is not asked again in this visit and the tab bracket and
+      //    the leading brand still get a turn. It answers nothing before it has read
+      //    its maker files; makersLate then asks the open tab once more (lateMakers).
+      // Dependencies: hsbDll "makers", collectFormIds. At most 512 ids per call. Runs
+      //    once per built part list, not per frame. No file is opened here.
+      // Author: Moragar. Last modified: 2026-12-08.
       private function askMakers(param1:Array = null):void
       {
          var src:Array = param1 != null ? param1 : this.rows;
@@ -406,24 +423,64 @@ package
          try { back = fn.call(code, "makers", ask.join("\n")); } catch(err:Error) { back = null; }
          if(back == null) { return; }
          var lines:Array = String(back).split("\n");
+         var answered:int = 0;
          var n:int = 0;
          while(n < lines.length)
          {
             var bits:Array = String(lines[n]).split("\t");
-            // An empty maker, or a line with no maker field, is a miss. It is not stored,
-            // so the bracket and the leading brand still get a turn.
-            if(bits.length >= 2 && String(bits[0]).length > 0 && String(bits[1]).length > 0)
+            if(bits.length >= 2 && String(bits[0]).length > 0)
             {
-               this.makerByForm[String(bits[0])] = String(bits[1]);
+               // "Unsorted" is the name of the group for parts with no maker. As a
+               // maker it would keep the tab bracket and the leading brand from naming
+               // the part, so it is stored as none.
+               var maker:String = String(bits[1]);
+               if(maker == "Unsorted") { maker = ""; }
+               this.makerByForm[String(bits[0])] = maker;
                this.typeByForm[String(bits[0])] = bits.length >= 3 ? String(bits[2]) : "";
                this.subByForm[String(bits[0])] = bits.length >= 4 ? String(bits[3]) : "";
                this.catByForm[String(bits[0])] = bits.length >= 5 ? String(bits[4]) : "";
-               this.makerGen++;
+               answered++;
+               // The maker groups and the maker pill follow a named part only.
+               if(maker.length > 0) { this.makerGen++; }
             }
             n++;
          }
+         // Nothing came back for the open tab: the plugin has not read its maker
+         // files yet. The tab is asked once more when it has.
+         if(param1 == null && answered == 0 && !this.makersRead()) { this.makersLate = true; }
       }
 
+      // Purpose: ask the open tab's makers once more when the first ask came before
+      //    the plugin had read its maker files, so the parts are not left in the
+      //    Unsorted group until another tab is opened.
+      // Inputs: none. Outputs: one more askMakers and one regroup, once.
+      // Dependencies: makersRead (the plugin's "makerlist" reply is empty until the
+      //    files are read), askMakers. Called when the game sends a module card
+      //    (learn), which follows every part list; nothing polls for it.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function lateMakers():void
+      {
+         if(!this.makersLate || this.lap != null || this.data == null || !this.makersRead()) { return; }
+         this.makersLate = false;
+         this.askMakers();
+         this.assignMakers();
+         this.noteSeenMakers();
+         this.tileGen++;
+         this.rebuild();
+         this.refeed();
+         this.invalidate();
+         this.hsb.note("MAKERS asked again, the maker files are read");
+      }
+
+      // Purpose: take one part list from the game.
+      // Inputs: the PartEntries or UpgradeEntries payload.
+      // Outputs: the ring table entry for the open tab. While a lap or a tile click is
+      //    under way the landing is only a step: no rows, no maker request, no feed.
+      //    Otherwise the rows, makers, groups, the game list feed and the selection
+      //    are built for this tab, once.
+      // Dependencies: noteRing, startLap, lapStep, jumpLanding, retryJump. Runs once
+      //    per list the game sends. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-08.
       internal function onParts(param1:Object):void
       {
          // Several PartEntries can arrive inside one category offset. Keep the last
@@ -439,16 +496,20 @@ package
             this.previewId = "";
             this.nativeSel = "";
             this.nativeSelNum = 0;
-            this.levelNow = "";
-            this.idxParent = {};
-            this.idxChild = {};
-            this.idxLanded = {};
-            this.jumpHint = "";
-            this.clearLoading();
+            this.hidePalette();
             this.invalidate();
             return;
          }
+         // The game builds one category ring per palette show (the module selected on
+         // the ship narrows it), so a show starts the table over and asks for a lap.
+         var shownNow:Boolean = !this.paletteShown;
+         this.paletteShown = true;
          this.upgrade = Boolean(param1.bIsUpgradeMode);
+         if(shownNow)
+         {
+            this.clearRing();
+            this.lapWanted = !this.upgrade;
+         }
          this.inParts = true;
          var raw:String = String(param1.sCategoryName);
          var wasTab:String = this.tabName;
@@ -464,46 +525,35 @@ package
             var lockedHere:int = 0;
             var q:int = 0;
             while(list != null && q < list.length) { if(list[q] != null && Boolean(list[q].bDisabled)) { lockedHere++; } q++; }
-            // PartEntries names the open tab and the two beside it, and which
-            // array is live. The recipe list names the tiles. Its index is not
-            // iCategoryIndex, so those numbers are not the offset.
-            this.learnMenu(this.tabName,list != null ? list.length : 0,this.menuTab(param1.sNextCategoryName),this.menuTab(param1.sPrevCategoryName),lockedHere);
-            // The open tab's neighbor says which array is live. The recipe list
-            // already named the tiles, so this open does not walk to learn them.
-            this.noteLevel(this.tabName,this.menuTab(param1.sNextCategoryName),this.menuTab(param1.sPrevCategoryName));
-            // The game's own index for this name and its two neighbors. A later
-            // offset to a name seen here is exact, whatever the recipe order says.
-            this.noteIndex(this.tabName,this.menuTab(param1.sNextCategoryName),this.menuTab(param1.sPrevCategoryName),this.catIndex);
+            this.tabCount = list != null ? list.length : 0;
+            this.tabLocked = lockedHere;
+            // The ring table takes the game's own report: this index has this name. A
+            // known index under another name means the game built another ring, so
+            // the table starts over and one more lap is asked for.
+            if(!this.noteRing(this.catIndex,this.tabName,this.tabCount,lockedHere))
+            {
+               this.endLap("ring changed");
+               this.clearRing();
+               this.noteRing(this.catIndex,this.tabName,this.tabCount,lockedHere);
+               this.lapWanted = true;
+            }
          }
          this.seedCategories();
-         // No recipe index this visit and no saved ring: walk once, with the Scanning card.
-         this.startFallback();
-         this.stepDiscovery();
-         // The fallback walk takes its first step here, on this part-list update, so
-         // it runs with the grid open or the panel collapsed. The paint path is only
-         // a second chance. The walk's own landings come back through onParts, and
-         // the last one builds the start tab, so this call builds nothing.
-         if(this.discover != null && this.discover.armed != true)
+         // A landing of the lap, or of a tile click, is a step and not a tab to show.
+         // The next step was sent; the tab it ends on is the one that gets built. A
+         // landing that came inside that call has already been built.
+         if(this.lap != null)
          {
-            this.discover.armed = true;
-            this.changeCategory(1);
-            this.inParts = false;
-            // This path will not build a list for a click that is still waiting.
-            this.clearLoading();
-            this.invalidate();
-            return;
+            if(this.lapStep()) { this.inParts = false; this.invalidate(); return; }
+            // The lap ended on this tab. A click that was waiting for it goes on.
+            if(this.retryJump()) { this.inParts = false; this.invalidate(); return; }
          }
-         // A step of a jump was just sent. The tab it lands on is built, not this one,
-         // so a click builds once. The nested landing, when it came inside the call,
-         // has already been built.
-         if(this.stepPending()) { this.inParts = false; this.invalidate(); return; }
+         else if(this.jumpLanding()) { this.inParts = false; this.invalidate(); return; }
+         else if(this.lapWanted && this.startLap()) { this.inParts = false; this.invalidate(); return; }
          // This list is the one that gets built, so the click is no longer waiting.
          this.clearLoading();
          // The hint belongs to the tab the click stopped on. Moving on drops it.
-         if(this.jumpHint.length > 0 && this.jumpTab.length == 0 && this.tabName != this.jumpHintAt) { this.jumpHint = ""; }
-         // A scan is still moving. The rows, the maker read, the grouping and the
-         // paint wait for the tab it stops on. One step used to do all of that.
-         if(this.discover != null) { this.inParts = false; return; }
+         if(this.jumpHint.length > 0 && this.jumpIdx < 0 && this.tabName != this.jumpHintAt) { this.jumpHint = ""; }
          var built:Array = [];
          var i:int = 0;
          while(list != null && i < list.length)
@@ -517,11 +567,15 @@ package
                // A leading brand on this name is only the fallback when both are empty.
                var partKey:String = this.cleanText(name).toLowerCase();
                built.push({"id":String(e.uFormID),"name":name,"key":partKey,"raw":e,"stat1":Number(e.iStat1),"variants":int(e.iVariants),"disabled":Boolean(e.bDisabled),"order":i});
-               if(!this.upgrade && partKey.length > 0)
+               if(!this.upgrade)
                {
-                  this.tabByPart[partKey] = this.tabName;
-                  if(!this.seenParts.hasOwnProperty(partKey)) { this.seenCount++; }
-                  this.seenParts[partKey] = {"name":this.cleanText(name),"tab":this.tabName,"maker":""};
+                  this.tabByForm[String(e.uFormID)] = this.tabName;
+                  if(partKey.length > 0)
+                  {
+                     this.tabByPart[partKey] = this.tabName;
+                     if(!this.seenParts.hasOwnProperty(partKey)) { this.seenCount++; }
+                     this.seenParts[partKey] = {"name":this.cleanText(name),"tab":this.tabName,"maker":"","id":String(e.uFormID)};
+                  }
                }
             }
             i++;
@@ -553,30 +607,12 @@ package
          this.selId = this.previewId;
          this.nativeSel = this.previewId;
          this.nativeSelNum = Number(this.previewId);
+         // The row the game starts a new list on is the part it previews.
+         if(this.selId.length > 0) { this.notePick(this.selId,"start"); }
          this.fedSig = "";
          this.fedCount = -1;
          this.scroll = 0;
          this.missId = "";
-         if(this.jumpName.length > 0)
-         {
-            var here:Boolean = false;
-            var want:String = this.cleanText(this.jumpName).toLowerCase();
-            var j:int = 0;
-            while(j < built.length)
-            {
-               if(String(built[j].key) == want) { here = true; break; }
-               j++;
-            }
-            if(here && this.tabName == this.jumpTab)
-            {
-               this.landName = this.jumpName;
-               this.findText = "";
-               this.findShown = "";
-               this.findWait = 0;
-               this.jumpTab = "";
-               this.jumpName = "";
-            }
-         }
          this.rebuild();
          this.noteView();
          this.refeed();
@@ -586,6 +622,8 @@ package
          this.inParts = false;
          // The game list just changed. Read the selection here, not on a later frame.
          this.syncList();
+         // The Selected Module card's ASSIGN follows the part list (assignTarget).
+         this.hsb.mark("Module");
       }
 
       // ---- saved part lists ----------------------------------------------------------------
@@ -817,23 +855,12 @@ package
          return this.poolSource(param1,this.isCustom(param1)).length;
       }
 
-      // Purpose: the game tabs whose saved rows make up one tab's view. A tab with no
-      //    saved list of its own and child tabs (Weapons) uses the children's lists.
-      // Inputs: the tab name. Outputs: tab names. Dependencies: childNames.
-      // Author: Moragar. Last modified: 2026-12-07.
+      // Purpose: the game tabs whose saved rows make up one tab's view: the tab itself.
+      // Inputs: the tab name. Outputs: tab names. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-08.
       private function homeTabs(param1:String):Array
       {
-         if(this.partCache[param1] != null || param1 != "Weapons") { return [param1]; }
-         var out:Array = [];
-         var kids:Array = this.childNames();
-         var i:int = 0;
-         while(i < kids.length)
-         {
-            var kid:String = String(kids[i]);
-            if(kid != param1 && kid != "Equipment" && kid != "Structural" && this.partCache[kid] != null) { out.push(kid); }
-            i++;
-         }
-         return out;
+         return [param1];
       }
 
       // Purpose: ask the maker lookup once for saved rows it has not named, so their
@@ -918,8 +945,8 @@ package
       // Purpose: one saved row as a list row. It is not a game entry: a click opens its
       //    tab with one category change and selects it there. Inputs: the plain row, its
       //    game tab, its order. Outputs: a row with the maker, type, tag, category, size
-      //    and the stats this visit read. Dependencies: makerFromIndex, sizeOf, seen.
-      // Author: Moragar. Last modified: 2026-12-07.
+      //    and the stats this visit read. Dependencies: makerFromIndex, typeForTab,
+      //    sizeOf, seen. Author: Moragar. Last modified: 2026-12-08.
       private function poolRow(param1:Object, param2:String, param3:int):Object
       {
          var id:String = String(param1.id);
@@ -929,7 +956,13 @@ package
          if(maker.length == 0) { maker = makerOf(name); }
          if(maker.length == 0) { maker = "Unsorted"; }
          var brand:String = makerPrefix(name);
-         var r:Object = {"id":"find:c" + param3,"formId":id,"name":name,"key":name.toLowerCase(),"maker":maker,"guess":maker,"partType":this.typeFromIndex(id),"subtype":this.subFromIndex(id),"category":this.catFromIndex(id),"tab":param2,"findTab":param2,"findName":name,"order":param3,"size":sizeOf(name),"prefix":brand.length > 0 && maker.indexOf(brand) == 0 ? brand : "","stat1":Number(param1.stat1),"variants":int(param1.variants),"disabled":Boolean(param1.disabled)};
+         // The same fallback as a row of the open tab: the type of the tab the part
+         // was listed on, and the weapon class of a weapon tab.
+         var typed:String = this.typeFromIndex(id);
+         if(typed.length == 0) { typed = typeForTab(param2); }
+         var sub:String = this.subFromIndex(id);
+         if(sub.length == 0 && typed == "Weapon") { sub = subtypeForTab(param2); }
+         var r:Object = {"id":"find:c" + param3,"formId":id,"name":name,"key":name.toLowerCase(),"maker":maker,"guess":maker,"partType":typed,"subtype":sub,"category":this.catFromIndex(id),"tab":param2,"findTab":param2,"findName":name,"order":param3,"size":sizeOf(name),"prefix":brand.length > 0 && maker.indexOf(brand) == 0 ? brand : "","stat1":Number(param1.stat1),"variants":int(param1.variants),"disabled":Boolean(param1.disabled)};
          var c:Object = this.seen[id];
          if(c != null)
          {
@@ -1032,9 +1065,12 @@ package
          return out;
       }
 
-      // Purpose: open a game tab from the saved list, with no game call.
-      // Inputs: the exact tab name. Outputs: browseTab set and the list rebuilt.
-      // Dependencies: rebuildPool through rebuild. Author: Moragar. Last modified: 2026-12-07.
+      // Purpose: show the saved list of a game tab that is not on the game's ring now
+      //    (the module selected on the ship narrows the ring). A tab on the ring is
+      //    never shown from here: its tile opens the game's own list (pickTile).
+      // Inputs: the exact tab name and a note for an empty list. Outputs: browseTab
+      //    set and the list rebuilt. No game call.
+      // Dependencies: rebuildPool through rebuild. Author: Moragar. Last modified: 2026-12-08.
       private function browseTo(param1:String, param2:String):void
       {
          this.clearJump();
@@ -1049,65 +1085,9 @@ package
          this.invalidate();
       }
 
-      // Purpose: place a saved part whose tab the game cannot open from here. The
-      //    game's own palette sends this event with the part's form id when a part is
-      //    clicked, and the editor looks the form up by id (SelectedShipPart sink,
-      //    TESForm lookup), so the category does not have to be open. The plugin first
-      //    confirms the id is a loaded ship module. Inputs: the decimal form id and the
-      //    part's name. Outputs: true when one ShipEditor_SelectedShipPart was sent; the
-      //    name then waits for the game's ModuleInfo notice (learn). Dependencies:
-      //    hsb.callDll "partkind", hsb.send. Author: Moragar. Last modified: 2026-12-07.
-      private function placeByForm(param1:String, param2:String = ""):Boolean
-      {
-         var id:Number = Number(param1);
-         if(this.readOnly || isNaN(id) || id <= 0) { return false; }
-         if(this.hsb.callDll("partkind",param1) != "module") { return false; }
-         this.placeName = param2.length > 0 ? param2 : "The part";
-         this.placeWant = this.cleanText(param2).toLowerCase();
-         this.hsb.send("ShipEditor_SelectedShipPart",{"uFormID":uint(id)});
-         return true;
-      }
-
-      // Purpose: place a saved part by form id and word the hint for what is known now.
-      // Inputs: the form id and the name. Outputs: "Placing X..." while the game's
-      //    notice is due, or "Couldn't place X." when nothing was sent.
-      // Dependencies: placeByForm, invalidate. Author: Moragar. Last modified: 2026-12-07.
-      private function placeSaved(param1:String, param2:String):void
-      {
-         var label:String = param2.length > 0 ? param2 : "The part";
-         this.jumpHintAt = this.tabName;
-         this.jumpHint = this.placeByForm(param1,param2) ? "Placing " + label + "..." : "Couldn't place " + label + ".";
-         this.invalidate();
-      }
-
-      // Purpose: settle a placement by form id. Inputs: the module name from the game's
-      //    ModuleInfo notice, or null when the player acts first. Outputs: "X was placed"
-      //    only when the notice names the part; the next action with no such notice
-      //    means the game ignored the event, so the hint says it could not place it.
-      //    Event-driven: no timer, no frame check. Dependencies: cleanText, invalidate.
-      // Author: Moragar. Last modified: 2026-12-07.
-      private function settlePlace(param1:Object):void
-      {
-         if(this.placeName.length == 0) { return; }
-         if(param1 != null)
-         {
-            if(!Boolean(param1.bShowWidget) || this.placeWant.length == 0 || this.cleanText(param1.sModuleName).toLowerCase() != this.placeWant) { return; }
-            this.jumpHint = this.placeName + " was placed from the saved list.";
-         }
-         else
-         {
-            this.jumpHint = "Couldn't place " + this.placeName + ".";
-         }
-         this.hsb.note("CATEGORIES place by id " + (param1 != null ? "placed" : "no notice"));
-         this.jumpHintAt = this.tabName;
-         this.placeName = "";
-         this.placeWant = "";
-         this.invalidate();
-      }
-
       // Purpose: move the game to another category with one offset.
       // Inputs: the signed offset. Outputs: one ChangeModuleCategory. Part lists
-      //    that arrive inside the call are kept, and the last one is built once
+      //    that arrive inside the call are kept, and the last one is handled once
       //    after the call. Dependencies: changeCategory, onParts.
       // Author: Moragar. Last modified: 2026-12-06.
       private function sendCategory(param1:int):void
@@ -1155,8 +1135,7 @@ package
          // ModuleInfo is the game's notice that the highlighted part changed.
          // The selection is read here, once per notice, instead of every frame.
          this.syncList();
-         // A part placed by form id is confirmed by this notice naming it.
-         this.settlePlace(param1);
+         this.lateMakers();
          if(param1 == null) { return; }
          // The card still supplies value, mass and stats. It does not choose a maker:
          // the once-per-open scan already named every part, and a click must not regroup the list.
@@ -1451,14 +1430,22 @@ package
          return {"col":this.sortCol,"desc":this.sortDesc};
       }
 
-      // Display name of a tab key, from the menu names learned so far.
+      // Display name of a tab key, from the tabs the game named this visit: the ring
+      // first, then the saved lists.
       internal function tabNameFor(param1:String):String
       {
          var i:int = 0;
-         while(i < this.menuNames.length)
+         while(i < this.ringList.length)
          {
-            var name:String = String(this.menuNames[i]);
+            var name:String = String(this.ringList[i].name);
             if(HsbPillModel.tabKey(name) == param1) { return name; }
+            i++;
+         }
+         i = 0;
+         while(i < this.partCacheTabs.length)
+         {
+            var saved:String = String(this.partCacheTabs[i]);
+            if(HsbPillModel.tabKey(saved) == param1) { return saved; }
             i++;
          }
          // A tab the builder has not visited yet reads from its key: "GravDrives" as "Grav Drives".
@@ -2000,6 +1987,7 @@ package
             this.selId = want;
             this.nativeSel = want;
             this.nativeSelNum = Number(want);
+            this.notePick(want,"list");
             if(want != this.previewId && was && this.data != null && Boolean(this.data.bShowWidget))
             {
                this.previewId = want;
@@ -2062,8 +2050,17 @@ package
          return param1 != null && String(param1.id).indexOf("find:") == 0;
       }
 
-      // Hover and click both go through the game's list, so the preview, the sound and the
-      // controller state are the game's own. The index counts only the fed game rows.
+      // Purpose: make one part the selected one: the highlight, the game's preview and
+      //    the game list's own selection.
+      // Inputs: the row's form id. Outputs: the game list's selection set to the entry
+      //    with that form id, which previews it with the game's own sound and
+      //    controller state. When the game list does not hold the id (it was fed
+      //    before a rebuild), the list is fed once and searched again; when it still
+      //    does not, the preview is sent for the form id itself (previewById), so
+      //    the part shown is the part pointed at and never the entry beside it.
+      // Dependencies: listIndexOf, refeed, previewById, notePick. Runs on a click, a
+      //    rested hover or a landing. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-08.
       private function selectPart(param1:String):void
       {
          var list:Object = this.nativeList();
@@ -2075,17 +2072,23 @@ package
          var j:int = this.listIndexOf(list,param1);
          if(j < 0)
          {
-            // A part Horizon lists but the game list does not hold (fed before a rebuild):
-            // feed the list once for this id and look again. A second miss on the same id
-            // waits for the next part list, so a hover cannot feed it over and over.
-            if(this.missId == param1 || this.rowById(param1) == null) { return; }
-            this.missId = param1;
-            this.fedSig = "";
-            this.refeed();
-            list = this.nativeList();
-            j = list != null ? this.listIndexOf(list,param1) : -1;
-            if(this.hsb.debugging) { this.hsb.note("SELECT miss id=" + param1 + (j >= 0 ? " fed again, found" : " fed again, still missing")); }
-            if(j < 0) { return; }
+            if(this.rowById(param1) == null) { return; }
+            // One feed per id: a second miss on the same id does not feed again, so a
+            // hover cannot feed the list over and over.
+            if(this.missId != param1)
+            {
+               this.missId = param1;
+               this.fedSig = "";
+               this.refeed();
+               list = this.nativeList();
+               j = list != null ? this.listIndexOf(list,param1) : -1;
+               if(this.hsb.debugging) { this.hsb.note("SELECT miss id=" + param1 + (j >= 0 ? " fed again, found" : " fed again, still missing")); }
+            }
+            if(j < 0)
+            {
+               this.previewById(param1);
+               return;
+            }
          }
          try
          {
@@ -2094,11 +2097,32 @@ package
             this.nativeSel = param1;
             this.nativeSelNum = Number(param1);
             this.previewId = param1;
+            this.notePick(param1,"list");
          }
          catch(err:Error)
          {
             this.hsb.note("SELECT fault " + err.errorID);
          }
+         this.invalidate();
+      }
+
+      // Purpose: preview a listed part the game list cannot select.
+      // Inputs: the form id of a row on the open list. Outputs: one
+      //    ShipEditor_PreviewShipPart with that form id, the event and payload the
+      //    game's own list sends for a selection. Sent once per id: a repeat for
+      //    the id already previewed does nothing. Not in upgrade mode: the upgrade
+      //    list goes through the game's own handlers only.
+      // Dependencies: hsb.send, notePick. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function previewById(param1:String):void
+      {
+         if(this.upgrade || (this.previewId == param1 && this.selId == param1)) { return; }
+         if(this.data == null || !Boolean(this.data.bShowWidget)) { return; }
+         this.selId = param1;
+         this.previewId = param1;
+         this.notePick(param1,"id");
+         this.hsb.send("ShipEditor_PreviewShipPart",{"uFormID":uint(Number(param1))});
+         if(this.hsb.debugging) { this.hsb.note("SELECT by id " + param1); }
          this.invalidate();
       }
 
@@ -2123,13 +2147,153 @@ package
          return -1;
       }
 
+      // Purpose: place the pressed part.
+      // Inputs: the pressed row's form id. Outputs: one ShipEditor_SelectedShipPart
+      //    for exactly that form id. When the game list stands on the pressed
+      //    part, the game's own handler sends it, as before. When it does not (the
+      //    selection did not follow, or the list does not hold the row), the event
+      //    is sent with the pressed form id, the same payload the game's handler
+      //    sends. The entry the game list happens to stand on is never placed in
+      //    its stead. A part that is not on the open tab's list is not placed: the
+      //    game is not offering it. In upgrade mode only the game's own handler
+      //    is used; when the list stands on another entry nothing is applied.
+      // Dependencies: rowById, selectPart, palette().onListEntrySelected, hsb.send.
+      //    Runs on a click or Enter. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-08.
       private function placePart(param1:String):void
       {
-         // Only a row in the game's list can be placed through it.
          if(this.readOnly || this.browseTab.length > 0 || param1.indexOf("find:") == 0) { return; }
+         if(this.rowById(param1) == null)
+         {
+            this.hsb.note("PLACE skipped, not on the open list");
+            return;
+         }
          this.selectPart(param1);
-         try { this.palette().onListEntrySelected(); }
-         catch(err:Error) { this.hsb.note("PLACE fault " + err.errorID); }
+         var held:String = "";
+         try
+         {
+            var list:Object = this.nativeList();
+            var se:Object = list != null ? list.selectedEntry : null;
+            if(se != null && se.uFormID != null) { held = String(se.uFormID); }
+         }
+         catch(err:Error) { held = ""; }
+         if(held == param1)
+         {
+            try { this.palette().onListEntrySelected(); }
+            catch(err2:Error) { this.hsb.note("PLACE fault " + err2.errorID); }
+            return;
+         }
+         if(this.upgrade)
+         {
+            this.hsb.note("PLACE skipped, the upgrade list stands on another entry");
+            return;
+         }
+         this.notePick(param1,"id");
+         this.hsb.send("ShipEditor_SelectedShipPart",{"uFormID":uint(Number(param1))});
+         if(this.hsb.debugging) { this.hsb.note("PLACE by id, the game list stood on another entry"); }
+      }
+
+      // Purpose: keep the one record of the part the player is looking at.
+      // Inputs: the form id of a row on the open list, and how it was picked ("list":
+      //    the game list's selection, "id": sent by form id, "start": the row a new
+      //    list starts on, "game": the game moved its own selection).
+      // Outputs: picked = {formId, name, key, source, row}. The row is kept so the
+      //    record still describes the part after the game closes the palette or
+      //    moves to another tab (a placed part is then held on the pointer).
+      // Dependencies: rowById, cleanText. Runs on the events that change the
+      //    selection. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function notePick(param1:String, param2:String):void
+      {
+         var r:Object = this.rowById(param1);
+         if(r == null) { return; }
+         var name:String = this.cleanText(String(r.name));
+         this.picked = {"formId":param1,"name":name,"key":name.toLowerCase(),"source":param2,"row":r};
+      }
+
+      // Purpose: the part an Assign press is about: the part the Selected Module
+      //    card shows.
+      // Inputs: none (hsb.dModule, picked, the open list, the saved lists).
+      // Outputs: a row, or null when the part the card shows cannot be told.
+      //    1. The card's name is the picked part's name: the picked part. This is
+      //       the case after a click, a hover that rested, a landing, or a placed
+      //       part held on the pointer.
+      //    2. Else the card shows a module the player picked on the ship. It is the
+      //       target when exactly one part on the open list has that name,
+      //    3. or, when none has, exactly one part of the saved lists (savedTarget).
+      //    4. Else null: Assign does not open for a part the card does not show.
+      //       Two parts of one name are never guessed between.
+      // Dependencies: cleanText, picked, rows, savedTarget. Runs on an Assign press
+      //    and when the card is painted (a ModuleInfo or a part list), not per frame.
+      // Author: Moragar. Last modified: 2026-12-08.
+      internal function assignTarget():Object
+      {
+         var card:Object = this.hsb.dModule;
+         if(card == null || !Boolean(card.bShowWidget)) { return null; }
+         var want:String = this.cleanText(card.sModuleName).toLowerCase();
+         if(want.length == 0) { return null; }
+         if(this.picked != null && String(this.picked.key) == want)
+         {
+            var live:Object = this.rowById(String(this.picked.formId));
+            return live != null ? live : this.picked.row;
+         }
+         var hit:Object = null;
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            if(String(this.rows[i].key) == want)
+            {
+               if(hit != null) { return null; }
+               hit = this.rows[i];
+            }
+            i++;
+         }
+         return hit != null ? hit : this.savedTarget(want);
+      }
+
+      // Purpose: the one saved part with a name, for a module picked on the ship
+      //    whose tab is not the open one.
+      // Inputs: the lower-cased name. Outputs: a row carrying the part's form id as
+      //    its id, or null when no saved part or more than one has the name. The
+      //    last answer is kept, so repainting the same card does not search again.
+      // Dependencies: partCache, poolRow. One pass over the saved rows per new card
+      //    name. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function savedTarget(param1:String):Object
+      {
+         var memo:String = param1 + "\n" + this.partCacheN;
+         if(memo == this.savedTargetKey) { return this.savedTargetRow; }
+         this.savedTargetKey = memo;
+         this.savedTargetRow = null;
+         var found:Object = null;
+         var foundTab:String = "";
+         var seenIds:Object = {};
+         var t:int = 0;
+         while(t < this.partCacheTabs.length)
+         {
+            var tab:String = String(this.partCacheTabs[t]);
+            var rows:Array = this.partCache[tab].rows as Array;
+            var i:int = 0;
+            while(i < rows.length)
+            {
+               var id:String = String(rows[i].id);
+               if(seenIds[id] != true && String(rows[i].name).toLowerCase() == param1)
+               {
+                  seenIds[id] = true;
+                  if(found != null) { return null; }
+                  found = rows[i];
+                  foundTab = tab;
+               }
+               i++;
+            }
+            t++;
+         }
+         if(found == null) { return null; }
+         var r:Object = this.poolRow(found,foundTab,0);
+         // Assign saves by form id; a saved row's list id is not one.
+         r.id = String(found.id);
+         this.savedTargetRow = r;
+         return r;
       }
 
       // Purpose: follow the game list when it changes, not on a timer.
@@ -2139,7 +2303,7 @@ package
       // Author: Moragar. Last modified: 2026-12-06.
       private function syncList():void
       {
-         if(this.syncing || !this.visible || this.readOnly || this.data == null || this.discover != null) { return; }
+         if(this.syncing || !this.visible || this.readOnly || this.data == null || this.lap != null) { return; }
          var list:Object = this.nativeList();
          if(list == null) { return; }
          this.watchList(list);
@@ -2156,6 +2320,7 @@ package
                this.nativeSel = id;
                this.selId = id;
                this.previewId = id;
+               this.notePick(id,"game");
                this.ensureVisible(id);
                this.invalidate();
             }
@@ -2300,139 +2465,339 @@ package
          this.hsb.send("ShipEditor_ChangeModuleCategory",{"iCategoryOffset":param1});
       }
 
-      // One signed offset. The game applies it to the category index. Stepping one
-      // tab per PartEntries made a click walk the ring and read every maker list.
-      private function goCategory(param1:int):void
-      {
-         if(param1 == this.catIndex) { return; }
-         var offset:int = param1 - this.catIndex;
-         if(this.catTotal > 0)
-         {
-            var fwd:int = ((param1 - this.catIndex) % this.catTotal + this.catTotal) % this.catTotal;
-            offset = fwd <= this.catTotal / 2 ? fwd : fwd - this.catTotal;
-         }
-         if(offset == 0) { return; }
-         this.pending = param1;
-         this.pendingFrom = this.catIndex;
-         this.pendingTries = 1;
-         this.changeCategory(offset);
-      }
-
-      private var pendingTries:int = 0;
-
-      // Purpose: follow a category jump on each PartEntries.
-      // Inputs: the open tab and its live neighbors. Outputs: true when another
-      //    offset was sent, so the caller builds nothing for this tab. False when
-      //    the jump landed, was dropped, or none is under way; the jump state is
-      //    clear then, so a later manual step is not taken for a correction.
-      // Dependencies: jumpStep, clearJump. Not per frame.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function stepPending():Boolean
-      {
-         if(this.jumpTab.length > 0)
-         {
-            if(this.discover != null) { return false; }
-            // The landed name has to be the tile's exact name. "Habs [Deimos]"
-            // is not "Habs (Misc)", and a plural match is only for the pill.
-            if(this.tabName == this.jumpTab)
-            {
-               if(this.jumpName.length > 0)
-               {
-                  this.landName = this.jumpName;
-                  this.findText = "";
-                  this.findShown = "";
-                  this.findWait = 0;
-               }
-               this.clearJump();
-               return false;
-            }
-            // A second list for the tab the offset left from is the same tab
-            // again, not a landing. One echo is waited out; a second one means
-            // the step did not move, and the plan is made again from here.
-            if(this.jumpSends > 0 && this.jumpEchoes < 1 && this.tabName == this.jumpSeen && this.catIndex == this.jumpSeenIdx)
-            {
-               this.jumpEchoes++;
-               return true;
-            }
-            return this.jumpStep();
-         }
-         if(this.pending < 0 || this.discover != null) { return false; }
-         this.pending = -1;
-         this.pendingFrom = -1;
-         return false;
-      }
-
-      // Purpose: forget the jump. Inputs: none. Outputs: every jump field cleared.
-      // Dependencies: none.
-      // Author: Moragar. Last modified: 2026-12-06.
+      // Purpose: forget the tile click under way. Inputs: none. Outputs: every jump
+      //    field cleared. Dependencies: clearLoading.
+      // Author: Moragar. Last modified: 2026-12-08.
       private function clearJump():void
       {
          this.clearLoading();
          this.jumpTab = "";
          this.jumpName = "";
-         this.jumpSeen = "";
-         this.jumpTries = 0;
-         this.jumpId = "";
-         this.jumpSends = 0;
-         this.jumpStage = "";
-         this.jumpSeenIdx = -1;
+         this.jumpIdx = -1;
+         this.jumpFromIdx = -1;
          this.jumpEchoes = 0;
-         this.jumpFormId = "";
-         this.jumpBrowse = false;
+         this.jumpRetried = false;
+         this.retryTab = "";
       }
 
-      // Purpose: send the next offset of a jump, from the tab that is open now.
-      // Inputs: jumpTab (an exact tile name), the open tab, the live neighbors.
-      // Outputs: true when one ChangeModuleCategory was sent. The game builds
-      //    its tab ring from the category list, keeping only the categories that
-      //    have parts for what is selected on the ship, and iCategoryIndex is the
-      //    position on that ring. With a weapon selected the ring is the weapon
-      //    group. No movie event changes which ring is built, so a tab that is
-      //    not on the live ring is not reachable from here: the click stays put
-      //    and the panel shows a short hint. A target on the live ring gets one
-      //    offset and at most one correction. If the exact tab is still not
-      //    reached, one offset back to the start tab follows, so the click never
-      //    ends on a wrong tab. At most three sends per click; the last landing
-      //    builds once.
-      // Dependencies: categoryOffset, targetLevel, activeLevel, giveBack,
-      //    holdJump, sendCategory. No file. Not per frame.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function jumpStep():Boolean
+      // Purpose: record what the game reported for one tab of its ring.
+      // Inputs: iCategoryIndex, the tab name as the game sent it, the part count and
+      //    the locked count.
+      // Outputs: true when the entry is stored or refreshed. false when this index is
+      //    already known under another name: the game built another ring, and the
+      //    caller starts the table over. Dependencies: none. One small object per tab.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function noteRing(param1:int, param2:String, param3:int, param4:int):Boolean
       {
-         var target:String = this.jumpTab;
-         if(target.length == 0) { return false; }
-         if(this.jumpStage == "back")
+         if(param1 < 0 || param1 >= CAT_CAP || param2.length == 0) { return true; }
+         var e:Object = this.ring[param1];
+         if(e != null && String(e.name) != param2) { return false; }
+         if(e == null)
          {
-            this.holdJump(target,"back");
+            e = {"index":param1,"name":param2,"count":param3,"locked":param4};
+            this.ring[param1] = e;
+            var at:int = this.ringList.length;
+            while(at > 0 && int(this.ringList[at - 1].index) > param1) { at--; }
+            this.ringList.splice(at,0,e);
+            if(this.ringClosed) { this.catTotal = this.ringList.length; }
+         }
+         else
+         {
+            e.count = param3;
+            e.locked = param4;
+         }
+         return true;
+      }
+
+      // Purpose: empty the ring table. Inputs: none. Outputs: no tab is known; the
+      //    tiles are rebuilt on their next use. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function clearRing():void
+      {
+         this.ring = {};
+         this.ringList = [];
+         this.ringClosed = false;
+         this.catTotal = -1;
+         this.tileGen++;
+      }
+
+      // Purpose: the ring index of a tab by its exact name. Inputs: the name.
+      // Outputs: iCategoryIndex, or -1 when the ring has no such tab. Used only to
+      //    turn a name from outside the ring (a Find hit, a saved row, a retry) into
+      //    an index; a tile already carries its index. Dependencies: ringList.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function ringIndexOf(param1:String):int
+      {
+         var i:int = 0;
+         while(i < this.ringList.length)
+         {
+            if(String(this.ringList[i].name) == param1) { return int(this.ringList[i].index); }
+            i++;
+         }
+         return -1;
+      }
+
+      // Purpose: the game hid the palette. The ring belongs to one palette show, so
+      //    the table, a lap and a click under way all end here.
+      // Inputs: none. Outputs: the ring emptied, no lap, no jump. A hide in the middle
+      //    of a lap or a click is not a new show: the laps already started keep
+      //    counting, so a game that hid the palette on every category step could
+      //    not start lap after lap. Dependencies: endLap, clearRing, clearJump.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function hidePalette():void
+      {
+         var busy:Boolean = this.lap != null || this.jumpIdx >= 0 || this.retryTab.length > 0;
+         this.paletteShown = false;
+         this.endLap("hidden");
+         this.clearRing();
+         this.clearJump();
+         this.jumpHint = "";
+         this.lapWanted = false;
+         if(!busy) { this.lapsThisShow = 0; }
+      }
+
+      // Purpose: read the game's whole category ring: one forward lap, run each time
+      //    the palette opens. The game only names the open tab and its two neighbors,
+      //    so every tab is visited once and the ring table is filled from what the
+      //    game itself reports.
+      // Inputs: the open tab (catIndex, tabName) and its neighbors in this.data.
+      // Outputs: true when the lap started and its first step was sent; the caller
+      //    then builds nothing for this tab. false when no lap is needed or allowed:
+      //    upgrade mode, a ring of one tab, Flight Check open (the lap waits), or
+      //    LAP_SHOW_CAP laps already started in this palette show.
+      // Bounds: one ring trip. Each landing sends one +1 (lapStep) until the start
+      //    index returns, at most CAT_CAP steps. A game that stops answering is
+      //    caught by checkLoadingCap. No timer, no polling, no file.
+      // Dependencies: lapSend, paint, hsb.settle. Author: Moragar. Last modified: 2026-12-08.
+      private function startLap():Boolean
+      {
+         if(this.lap != null) { return true; }
+         if(this.upgrade || this.catIndex < 0 || this.tabName.length == 0)
+         {
+            this.lapWanted = false;
             return false;
          }
-         if(this.jumpSends >= 3)
+         // Flight Check takes the category keys while it is open. The lap waits.
+         if(this.readOnly) { return false; }
+         this.lapWanted = false;
+         var next:String = this.data != null ? this.menuTab(this.data.sNextCategoryName) : "";
+         var prev:String = this.data != null ? this.menuTab(this.data.sPrevCategoryName) : "";
+         // No neighbor, or the tab is its own neighbor on both sides: a ring of one tab.
+         if(next.length == 0 || (next == this.tabName && prev == this.tabName))
          {
-            this.holdJump(target,"cap");
+            this.ringClosed = true;
+            this.catTotal = this.ringList.length;
             return false;
          }
-         var liveNext:String = this.data != null ? this.menuTab(this.data.sNextCategoryName) : "";
-         var livePrev:String = this.data != null ? this.menuTab(this.data.sPrevCategoryName) : "";
-         var offset:int = this.categoryOffset(target);
-         var active:String = this.activeLevel(this.tabName,liveNext,livePrev);
-         if(offset == 0 && this.targetLevel(target,active) != active)
+         if(this.lapsThisShow >= LAP_SHOW_CAP)
          {
-            // The target is not on the ring the game built for this selection.
-            return this.giveBack(target,"ring");
+            this.hsb.note("CATEGORIES lap cap reached");
+            return false;
          }
-         // One correction on the live ring.
-         if(offset != 0 && this.jumpTries >= 2) { offset = 0; }
-         if(offset == 0) { return this.giveBack(target,"missed"); }
-         this.jumpTries++;
-         this.jumpStage = "";
-         this.jumpSends++;
-         this.jumpSeen = this.tabName;
-         this.jumpSeenIdx = this.catIndex;
+         this.lapsThisShow++;
+         this.lap = {"start":this.catIndex,"startName":this.tabName,"from":this.catIndex,"steps":0,"seen":{}};
+         this.lap.seen[this.catIndex] = true;
+         this.lapAt = getTimer();
+         this.hsb.note("CATEGORIES lap start at=" + this.catIndex + " " + this.tabName);
+         // "Scanning parts..." is drawn before the first step, so it is on screen
+         // while the game builds its lists. The settle keeps the stall guard alive.
+         this.hsb.settle();
+         if(this.visible && !this.collapsed) { this.paint(); }
+         this.lapSend();
+         return true;
+      }
+
+      // Purpose: send the lap's next +1. Inputs: none. Outputs: one
+      //    ChangeModuleCategory per turn of the loop. When the game answers inside
+      //    the call, that landing runs lapStep, which asks this loop for the next
+      //    step instead of calling down again, so the call depth does not grow with
+      //    the number of tabs. Dependencies: sendCategory.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function lapSend():void
+      {
+         if(this.lapSending)
+         {
+            this.lapMore = true;
+            return;
+         }
+         this.lapSending = true;
+         do
+         {
+            this.lapMore = false;
+            this.sendCategory(1);
+         }
+         while(this.lapMore && this.lap != null);
+         this.lapSending = false;
+      }
+
+      // Purpose: one landing of the lap. Inputs: the open tab, already recorded in
+      //    the ring table by onParts. Outputs: true while the lap goes on (the next
+      //    +1 was sent, or this list is an echo of the tab the step left). false
+      //    when the lap ended on this tab, which the caller then builds:
+      //    - the start index came back with the start name: the ring is complete;
+      //    - the start index came back under another name, or an index came round a
+      //      second time first: the ring changed under the lap, so the table starts
+      //      over and one more lap is tried (LAP_SHOW_CAP bounds that);
+      //    - CAT_CAP steps were taken.
+      // Dependencies: lapSend, endLap, startLap. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function lapStep():Boolean
+      {
+         var lap:Object = this.lap;
+         // A second list for the tab the step left is an echo, not a landing. A step
+         // that never moves is ended by the stall guard.
+         if(this.catIndex == int(lap.from)) { return true; }
+         lap.steps = int(lap.steps) + 1;
+         var home:Boolean = this.catIndex == int(lap.start);
+         if(home && this.tabName == String(lap.startName))
+         {
+            this.endLap("closed");
+            this.ringClosed = true;
+            this.catTotal = this.ringList.length;
+            return false;
+         }
+         if(home || lap.seen[this.catIndex] == true)
+         {
+            this.endLap("changed");
+            this.clearRing();
+            this.noteRing(this.catIndex,this.tabName,this.tabCount,this.tabLocked);
+            this.lapWanted = true;
+            return this.startLap();
+         }
+         if(int(lap.steps) >= CAT_CAP)
+         {
+            this.endLap("cap");
+            return false;
+         }
+         lap.seen[this.catIndex] = true;
+         lap.from = this.catIndex;
+         this.lapAt = getTimer();
+         this.lapSend();
+         return true;
+      }
+
+      // Purpose: end the lap. Inputs: the reason, for the log. Outputs: lap cleared
+      //    and the tiles marked for a rebuild. Safe to call with no lap running.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function endLap(param1:String):void
+      {
+         if(this.lap == null) { return; }
+         this.hsb.note("CATEGORIES lap end " + param1 + " tabs=" + this.ringList.length + " steps=" + int(this.lap.steps));
+         this.lap = null;
+         this.lapMore = false;
+         this.tileGen++;
+      }
+
+      // Purpose: open one tab of the ring by its reported index.
+      // Inputs: the target iCategoryIndex and its name (for the Loading line).
+      // Outputs: one ChangeModuleCategory whose offset is the target index minus the
+      //    open index. The landing is checked by jumpLanding. Dependencies:
+      //    showLoading, sendCategory. Author: Moragar. Last modified: 2026-12-08.
+      private function goIndex(param1:int, param2:String):void
+      {
+         this.jumpTab = param2;
+         this.jumpIdx = param1;
+         this.jumpFromIdx = this.catIndex;
          this.jumpEchoes = 0;
          // The game builds the new list on its next update, not inside this call. The
          // card shows Loading now, so that wait reads as the game working.
-         if(this.jumpSends == 1) { this.showLoading(target); }
-         this.sendCategory(offset);
+         this.showLoading(param2);
+         this.sendCategory(param1 - this.catIndex);
+      }
+
+      // Purpose: check a part list against the tile click under way.
+      // Inputs: the open tab's reported index and name. Outputs: false when no click
+      //    is under way or it just landed (the caller builds this tab). true when
+      //    this list is not the landing: one echo of the tab the click left is
+      //    waited out; anything else means the ring is not the one the table
+      //    describes, and jumpAgain takes the click's one retry.
+      // Dependencies: clearJump, jumpAgain. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function jumpLanding():Boolean
+      {
+         if(this.jumpIdx < 0) { return false; }
+         if(this.catIndex == this.jumpIdx && this.tabName == this.jumpTab)
+         {
+            this.landJump();
+            return false;
+         }
+         if(this.jumpEchoes < 1 && this.catIndex == this.jumpFromIdx)
+         {
+            this.jumpEchoes++;
+            return true;
+         }
+         return this.jumpAgain();
+      }
+
+      // Purpose: the click reached its tab. Inputs: jumpName, the part a Find hit or
+      //    a saved row asked for. Outputs: that part is selected once the list is
+      //    built (selectLanded); the jump is cleared. Dependencies: clearJump.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function landJump():void
+      {
+         if(this.jumpName.length > 0)
+         {
+            this.landName = this.jumpName;
+            this.findText = "";
+            this.findShown = "";
+            this.findWait = 0;
+         }
+         this.clearJump();
+      }
+
+      // Purpose: the one retry of a click that landed somewhere else: the game built
+      //    another ring since the lap. The table starts over, one lap reads the new
+      //    ring, and the click is sent again by the tab's exact name (retryJump).
+      // Inputs: jumpTab. Outputs: true when a lap or the retry was sent. false when
+      //    the click was given up with the hint, so the open tab is built.
+      // Dependencies: startLap, retryJump, holdJump. Author: Moragar. Last modified: 2026-12-08.
+      private function jumpAgain():Boolean
+      {
+         var name:String = this.jumpTab;
+         if(this.jumpRetried)
+         {
+            this.holdJump(name,"ring");
+            return false;
+         }
+         this.hsb.note("CATEGORIES ring changed at=" + this.catIndex + " want=" + name);
+         this.jumpRetried = true;
+         this.jumpIdx = -1;
+         this.retryTab = name;
+         this.clearRing();
+         this.noteRing(this.catIndex,this.tabName,this.tabCount,this.tabLocked);
+         this.lapWanted = true;
+         if(this.startLap()) { return true; }
+         return this.retryJump();
+      }
+
+      // Purpose: send a waiting click again once the ring was read anew.
+      // Inputs: retryTab, the exact name. Outputs: true when one offset was sent.
+      //    false when nothing waits, when the open tab is the target, or when the new
+      //    ring has no tab of that name (the hint is shown).
+      // Dependencies: ringIndexOf, sendCategory, holdJump.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function retryJump():Boolean
+      {
+         var name:String = this.retryTab;
+         if(name.length == 0) { return false; }
+         this.retryTab = "";
+         var idx:int = this.ringIndexOf(name);
+         if(idx < 0)
+         {
+            this.holdJump(name,"ring");
+            return false;
+         }
+         if(idx == this.catIndex)
+         {
+            this.landJump();
+            return false;
+         }
+         this.jumpIdx = idx;
+         this.jumpFromIdx = this.catIndex;
+         this.jumpEchoes = 0;
+         // The Loading cap counts from this send, not from the click before the lap.
+         this.loadingAt = getTimer();
+         this.sendCategory(idx - this.catIndex);
          return true;
       }
 
@@ -2460,94 +2825,57 @@ package
          this.loadingAt = 0;
       }
 
-      // Purpose: keep settle running while Loading is up, and end it at the cap
-      //    if no new part list arrived. Inputs: getTimer() now. Outputs: true
-      //    when the line should still be shown, so the hub does not drop the
-      //    listener. At the cap the click is given up, so the line cannot stick.
-      // Dependencies: holdJump. No new listener or timer.
-      // Author: Moragar. Last modified: 2026-12-07.
+      // Purpose: keep settle running while a lap or Loading is up, and end either
+      //    at the cap if no new part list arrived. Inputs: getTimer() now. Outputs:
+      //    true while the wait is inside the cap, so the hub does not drop its
+      //    listener. At the cap a lap is ended and the open tab is built from the
+      //    last part list (the tabs seen so far stay as tiles), and a click is given
+      //    up, so neither line can stick. This is the lap's stall guard: one
+      //    comparison on the hub's existing settle frame, bounded by SETTLE_CAP_MS
+      //    after the last landing.
+      // Dependencies: endLap, holdJump, onParts. No new listener or timer.
+      // Author: Moragar. Last modified: 2026-12-08.
       internal function checkLoadingCap(param1:int):Boolean
       {
+         if(this.lap != null)
+         {
+            if(param1 - this.lapAt <= HorizonShipBuilder.SETTLE_CAP_MS) { return true; }
+            this.endLap("stall");
+            if(this.retryTab.length > 0) { this.holdJump(this.retryTab,"timeout"); }
+            if(this.data != null && Boolean(this.data.bShowWidget)) { this.onParts(this.data); }
+            return false;
+         }
          if(this.loadingTab.length == 0) { return false; }
          if(param1 - this.loadingAt <= HorizonShipBuilder.SETTLE_CAP_MS) { return true; }
+         // No landing came. A stale offset can wrap onto the tab the press left, which
+         // looks like an echo, so the press takes its one retry (a lap, then the
+         // exact name) before it is given up.
+         if(this.jumpIdx >= 0 && !this.jumpRetried && this.data != null && Boolean(this.data.bShowWidget))
+         {
+            this.jumpAgain();
+            return this.lap != null || this.loadingTab.length > 0;
+         }
          this.holdJump(this.loadingTab,"timeout");
          return false;
       }
 
-      // Purpose: end a click that cannot reach its exact tab without leaving the
-      //    player on a wrong one. Inputs: the target and a reason for the log.
-      // Outputs: true when one offset back to the start tab was sent (the same
-      //    ring, so the reported index difference is exact); false when the
-      //    click already stands on its start tab, and the hint is shown.
-      // Dependencies: holdJump, sendCategory.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function giveBack(param1:String, param2:String):Boolean
-      {
-         var back:int = this.jumpFromIdx >= 0 && this.catIndex >= 0 ? this.jumpFromIdx - this.catIndex : 0;
-         if(this.jumpSends > 0 && this.jumpSends < 3 && this.tabName != this.jumpFrom && back != 0)
-         {
-            this.hsb.note("CATEGORIES jump back " + param1 + " at " + this.tabName + " why=" + param2);
-            this.jumpStage = "back";
-            this.jumpSends++;
-            this.jumpSeen = this.tabName;
-            this.jumpSeenIdx = this.catIndex;
-            this.jumpEchoes = 0;
-            this.sendCategory(back);
-            return true;
-         }
-         this.holdJump(param1,param2);
-         return false;
-      }
-
-      // Purpose: stop a click with the short hint. Inputs: the target and a reason.
+      // Purpose: stop a click with the short hint. Inputs: the target and a reason:
+      //    "ring" when the game's ring has no such tab for what is selected on the
+      //    ship, anything else when the game did not answer.
       // Outputs: the jump cleared, the hint set for the open tab, a repaint asked.
+      //    The open tab stays the game's own list. Nothing is placed from here.
       // Dependencies: clearJump, invalidate.
-      // Author: Moragar. Last modified: 2026-12-06.
+      // Author: Moragar. Last modified: 2026-12-08.
       private function holdJump(param1:String, param2:String):void
       {
          this.hsb.note("CATEGORIES jump held " + param1 + " at " + this.tabName + " why=" + param2);
-         // Only a saved-list row places from here; a Find hit gets the hint.
-         var formId:String = this.landPlace ? this.jumpFormId : "";
-         var browse:Boolean = this.jumpBrowse;
          this.landFormId = "";
          this.landPlace = false;
-         var name:String = this.jumpName;
-         this.jumpHint = "";
-         this.jumpHintAt = this.tabName;
+         this.landName = "";
          this.clearJump();
-         if(formId.length > 0)
-         {
-            // The game's list for the selected module does not offer this tab. The part
-            // is placed by its form id, as the game's own palette click does. Success is
-            // reported only when the game's notice names the part (settlePlace).
-            this.placeSaved(formId,name);
-            return;
-         }
-         if(browse)
-         {
-            // Nothing saved for this tab yet and the game would not open it here: show
-            // it empty with what to do, not a fault.
-            this.browseTo(param1,param1 + " has no saved parts yet. Deselect the module and open " + param1 + " once; after that it opens from the saved list.");
-            return;
-         }
+         this.jumpHintAt = this.tabName;
          this.jumpHint = param2 == "ring" ? param1 + " is not offered for the selected part. Deselect it to see every category." : "Couldn't open " + param1 + " from this tab.";
          this.invalidate();
-      }
-
-      // Purpose: true when the open tab still has the weapon group's neighbors.
-      // Inputs: the open name and its live next and previous names. Outputs:
-      //    true when the name is on the group ring and both neighbors are the
-      //    group ring's. Structural is on both arrays: in the group its previous
-      //    is Equipment, on the parent array it is another parent tab.
-      // Dependencies: childNames, ringNext, ringPrev.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function stillInGroup(param1:String, param2:String, param3:String):Boolean
-      {
-         var child:Array = this.childNames();
-         if(!this.onRing(child,param1)) { return false; }
-         var next:String = this.ringNext(child,param1);
-         var prev:String = this.ringPrev(child,param1);
-         return (param2.length == 0 || param2 == next) && (param3.length == 0 || param3 == prev);
       }
 
       // "Bays" agrees with "Bay", and "Grav Drives" with "Grav Drive", because each word
@@ -2592,13 +2920,6 @@ package
          return true;
       }
 
-      // "Gear" and "Landing Gear" are the same tab. The menu says Gear. The grid
-      // says Landing Gear. A manufacturer bracket does not match the base.
-      private function tabsMatch(param1:String, param2:String):Boolean
-      {
-         return HsbBrowser.sameCategory(param1, param2);
-      }
-
       private function menuTab(param1:*):String
       {
          if(param1 == null) { return ""; }
@@ -2611,7 +2932,8 @@ package
       {
          if(this.makerByForm == null) { return ""; }
          var got:* = this.makerByForm[param1];
-         return got != null ? String(got) : "";
+         // "Unsorted" is the group for parts with no maker, never a maker.
+         return got != null && String(got) != "Unsorted" ? String(got) : "";
       }
 
       private function typeFromIndex(param1:String):String
@@ -2635,48 +2957,53 @@ package
          return got != null ? String(got) : "";
       }
 
-      // The list's own category, used when the maker file did not name a type.
-      // Weapon classes are their own tabs (Ballistic, Energy, Electromagnetic,
-      // Particle, Missiles). A parenthetical or a maker bracket does not change
-      // the base: "Fuel Tanks (Booster)" is a fuel tank, "Reactors (Supplemental)"
-      // is a reactor, "Habs [Deimos]" is a hab.
-      private function typeFromTab():String
+      // The part type a game tab stands for, keyed by the tab label's base in lower
+      // case (the text before " (" or " ["). The weapon classes are their own tabs.
+      // A tab that is not here gives its own label as the type (typeForTab), so a
+      // part on a tab a mod added is never left without a type.
+      private static const TAB_TYPES:Object = {"habs":"Hab","hab":"Hab","weapons":"Weapon","weapon":"Weapon","ballistic":"Weapon","energy":"Weapon","electromagnetic":"Weapon","particle":"Weapon","missiles":"Weapon","missile":"Weapon","structural":"Structural","structure":"Structural","engines":"Engine","engine":"Engine","shields":"Shield","shield":"Shield","reactors":"Reactor","reactor":"Reactor","cargo":"Cargo","grav drives":"Grav Drive","grav drive":"Grav Drive","cockpits":"Cockpit","cockpit":"Cockpit","fuel tanks":"Fuel Tank","fuel tank":"Fuel Tank","gear":"Landing Gear","landing gear":"Landing Gear","equipment":"Equipment","dockers":"Docker","docker":"Docker","bays":"Bay","bay":"Bay","thrusters":"Thruster","thruster":"Thruster","utility":"Utility","miscellaneous":"Miscellaneous","misc":"Miscellaneous","class m":"Class M"};
+
+      // Purpose: the type of a part from the tab the game lists it on, used when the
+      //    maker list did not name a type. One rule for the open tab's rows, the
+      //    saved rows and Assign.
+      // Inputs: the tab label as the game sends it. Outputs: the type. A
+      //    parenthetical or a maker bracket does not change the base: "Fuel Tanks
+      //    (Booster)" is a fuel tank, "Habs [Deimos]" is a hab. A tab that is not in
+      //    the table gives its own base label ("Connectors", "Large Elevators",
+      //    "Antares Fulcrum Components", "Mod"); "" only for an empty label.
+      // Dependencies: TAB_TYPES, baseCategory. Author: Moragar. Last modified: 2026-12-08.
+      internal static function typeForTab(param1:String):String
       {
-         var key:String = baseCategory(this.tabName).toLowerCase();
-         if(key == "ballistic" || key == "energy" || key == "electromagnetic" || key == "particle" || key == "missiles" || key == "missile") { return "Weapon"; }
-         if(key == "habs" || key == "hab") { return "Hab"; }
-         if(key == "weapons" || key == "weapon") { return "Weapon"; }
-         if(key == "structural" || key == "structure") { return "Structural"; }
-         if(key == "engines" || key == "engine") { return "Engine"; }
-         if(key == "shields" || key == "shield") { return "Shield"; }
-         if(key == "reactors" || key == "reactor") { return "Reactor"; }
-         if(key == "cargo") { return "Cargo"; }
-         if(key == "grav drives" || key == "grav drive") { return "Grav Drive"; }
-         if(key == "cockpits" || key == "cockpit") { return "Cockpit"; }
-         if(key == "fuel tanks" || key == "fuel tank") { return "Fuel Tank"; }
-         if(key == "gear" || key == "landing gear") { return "Landing Gear"; }
-         if(key == "equipment") { return "Equipment"; }
-         if(key == "dockers" || key == "docker") { return "Docker"; }
-         if(key == "bays" || key == "bay") { return "Bay"; }
-         return "";
+         var base:String = baseCategory(param1);
+         var known:* = TAB_TYPES[base.toLowerCase()];
+         if(known is String) { return String(known); }
+         return base;
       }
 
-      // The weapon class of the current tab, in the same words the maker file uses.
-      // Energy is the laser tab. Electromagnetic is EM. Empty for every other tab,
-      // so a fuel-tank subtype such as Booster does not become its own group.
-      private function subtypeFromTab():String
+      private function typeFromTab():String
       {
-         var key:String = baseCategory(this.tabName).toLowerCase();
+         return typeForTab(this.tabName);
+      }
+
+      // Purpose: the weapon class of a tab, in the same words the maker file uses.
+      // Inputs: the tab label. Outputs: Energy is the laser tab, Electromagnetic is
+      //    EM. Empty for every other tab, so a fuel-tank subtype such as Booster
+      //    does not become its own group.
+      // Dependencies: baseCategory. Author: Moragar. Last modified: 2026-12-08.
+      internal static function subtypeForTab(param1:String):String
+      {
+         var tab:String = param1 == null ? "" : param1;
+         var key:String = baseCategory(tab).toLowerCase();
          if(key == "ballistic") { return "Ballistic"; }
          if(key == "energy") { return "Laser"; }
          if(key == "electromagnetic") { return "EM"; }
          if(key == "particle") { return "Particle"; }
          if(key == "missiles" || key == "missile") { return "Missile"; }
-         var open:int = this.tabName.indexOf(" (");
-         var close:int = this.tabName.indexOf(")");
+         var open:int = tab.indexOf(" (");
+         var close:int = tab.indexOf(")");
          if(open > 0 && close > open + 2)
          {
-            var word:String = this.tabName.substring(open + 2,close).toLowerCase();
+            var word:String = tab.substring(open + 2,close).toLowerCase();
             if(word == "ballistic") { return "Ballistic"; }
             if(word == "laser" || word == "energy") { return "Laser"; }
             if(word == "em" || word == "electromagnetic") { return "EM"; }
@@ -2684,6 +3011,11 @@ package
             if(word == "missile" || word == "missiles") { return "Missile"; }
          }
          return "";
+      }
+
+      private function subtypeFromTab():String
+      {
+         return subtypeForTab(this.tabName);
       }
 
       // A hab or weapon uses its room or weapon class. Anything else uses the type.
@@ -2700,179 +3032,62 @@ package
       }
 
       // Purpose: take the plugin's once-per-open index.
-      // Inputs: C rows (category order and names) and P rows (form id, maker).
-      // Outputs: cats and makerByForm. Categories are used only when the current
-      //    tab name agrees. Makers stay even when the category order does not.
-      // Dependencies: FormatIndex in the plugin. Does not change the category tiles.
+      // Inputs: C rows and P rows (form id, maker), or "F" when the plugin could not
+      //    read the recipe list.
+      // Outputs: makerByForm entries for parts no maker reply has named yet. The C
+      //    rows (categories rebuilt from the recipe list) are not used: the category
+      //    tiles are the game's own ring, read by the lap (startLap), so a tile and
+      //    its offset never come from a second source.
+      // Dependencies: FormatIndex in the plugin, assignMakers, refeed.
+      // Author: Moragar. Last modified: 2026-12-08.
       internal function applyIndex(param1:String):void
       {
-         if(param1 == null || param1.length == 0) { return; }
-         // The plugin could not read the recipe list this visit. Without tiles
-         // only the live neighbors are reachable, so walk once, unless a saved
-         // ring is already loaded. The walk starts on the next part-list update
-         // (onParts), not from here, so no category event is sent from this call.
-         if(param1 == "F")
-         {
-            this.indexFailed = true;
-            this.hsb.note("CATEGORIES index failed");
-            return;
-         }
-         var makers:Object = {};
-         var built:Object = {};
-         var count:int = 0;
+         if(param1 == null || param1.length == 0 || param1 == "F") { return; }
+         if(this.makerByForm == null) { this.makerByForm = {}; }
          var partCount:int = 0;
          var rows:Array = param1.split("\n");
          var i:int = 0;
          while(i < rows.length)
          {
             var bits:Array = String(rows[i]).split("\t");
-            if(bits.length >= 6 && String(bits[0]) == "C")
-            {
-               var idx:int = int(bits[1]);
-               if(idx >= 0 && idx < CAT_CAP)
-               {
-                  built[idx] = {"id":String(bits[3]),"name":String(bits[4]),"count":int(bits[5]),"raw":String(bits[4]),"locked":-1};
-                  if(idx + 1 > count) { count = idx + 1; }
-               }
-            }
-            else if(bits.length >= 3 && String(bits[0]) == "P")
+            if(bits.length >= 3 && String(bits[0]) == "P")
             {
                var id:String = String(bits[1]);
                var maker:String = String(bits[2]);
-               if(id.length > 0 && maker.length > 0)
+               // Fill makers the file has not already named. Do not drop the file's entries.
+               if(id.length > 0 && maker.length > 0 && this.makerFromIndex(id).length == 0)
                {
-                  makers[id] = maker;
+                  this.makerByForm[id] = maker;
                   partCount++;
                }
             }
             i++;
          }
-         if(count == 0 && partCount == 0) { return; }
-         // Fill makers the file has not already named. Do not drop the file's entries.
-         if(this.makerByForm == null) { this.makerByForm = {}; }
-         if(partCount > 0)
-         {
-            var mk:String;
-            for(mk in makers)
-            {
-               if(this.makerByForm[mk] == null) { this.makerByForm[mk] = makers[mk]; }
-            }
-         }
-         if(count > 0)
-         {
-            // iCategoryIndex is the slot in whichever array the game built for
-            // this open. It is not this list's index, so the numbers are not
-            // sent as offsets. The names are the tiles, with a weapon class
-            // parented to Weapons. Two labels stay two tiles.
-            var models:Array = [];
-            var m:int = 0;
-            while(m < count && models.length < 96)
-            {
-               var row:Object = built[m];
-               if(row != null && String(row.name).length > 0 && String(row.id).length > 0)
-               {
-                  var label:String = String(row.name);
-                  models.push({"id":String(row.id),"name":label,"parent":this.weaponChildName(label) ? "Weapons" : ""});
-               }
-               m++;
-            }
-            if(models.length > 0)
-            {
-               this.modelTiles = models;
-               this.modelReady = true;
-               this.tileGen++;
-               this.invalidate();
-            }
-            this.hsb.note("CATEGORIES index ignored n=" + count + " model=" + models.length);
-         }
-         if(this.rows != null && this.rows.length > 0)
+         if(partCount == 0) { return; }
+         this.makerGen++;
+         if(this.rows != null && this.rows.length > 0 && this.lap == null)
          {
             this.assignMakers();
             this.rebuild();
+            // The groups can change with the makers, so the game list is fed again in
+            // the order shown.
+            this.refeed();
             this.invalidate();
          }
       }
 
-      // Purpose: the one-time walk when the recipe read failed.
-      // Inputs: indexFailed, the saved-ring read (catsAsked), the open tab.
-      // Outputs: startDiscovery once per visit, which shows the Scanning card
-      //    and saves the walked ring to categories_user.txt through catsave
-      //    (written on the job tick). No walk when the recipe tiles arrived,
-      //    when a walked ring was read from that file, before the file reply
-      //    is in, or in upgrade mode. Creating a category or assigning a part
-      //    never calls this.
-      // Dependencies: startDiscovery. Called from onParts only.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function startFallback():void
-      {
-         if(!this.indexFailed || this.fallbackTried || this.modelReady || this.upgrade || this.discover != null) { return; }
-         if(this.jumpTab.length > 0) { return; }
-         if(!this.catsAsked) { return; }
-         if(this.liveRing != null && this.liveRing.walked == true) { this.fallbackTried = true; return; }
-         if(this.tabName.length == 0 || this.catIndex < 0) { return; }
-         this.startDiscovery();
-         if(this.discover != null) { this.fallbackTried = true; }
-      }
-
-      // PartEntries names only the open tab and its two neighbors. Opening the grid
-      // walks the active ring once so those names are known. A new neighbor on the
-      // open tab is a different ring, so a finished short ring does not block the long one.
-      private function startDiscovery():void
-      {
-         if(this.liveRing != null && this.liveRing.walked == true)
-         {
-            this.hsb.note("CATEGORIES menu total=" + this.menuNames.length);
-            return;
-         }
-         if(this.upgrade || this.discover != null || this.tabName.length == 0 || this.catIndex < 0) { return; }
-         // This visit owns the list. A later cache read must not replace a walk
-         // that is already going or that just finished.
-         this.catsAsked = true;
-         this.discover = {"startName":this.tabName,"steps":0,"seen":"","left":false,"armed":false,"phase":"forward","dir":1,"trail":[this.tabName],"echoes":0};
-         this.hsb.note("CATEGORIES read start");
-         // The first step waits for the banner paint, so "Scanning parts..." is on
-         // screen before the walk. A walk that finishes inside one callback never
-         // had a paint of its own, which is why the first open showed nothing.
-         this.invalidate();
-      }
-
-      // Purpose: the words shown while categories are stepping, and after a scan.
-      // Inputs: none. Outputs: "Scanning parts..." while the walk runs. After it
-      //    finishes, the player is told to close and reopen. A later open that
-      //    uses the cache does not call this for a scan. Dependencies: discover.
-      // Author: Moragar. Last modified: 2026-12-06.
-      internal function scanLine():String
-      {
-         if(this.discover != null) { return "Scanning parts..."; }
-         if(this.jumpTab.length > 0) { return "Opening " + this.jumpTab; }
-         if(this.scanDone) { return "Scan complete. Close and reopen the ship builder to see every category."; }
-         return "Opening category...";
-      }
-
-      // Purpose: true while a category walk should hide the part list and the preview.
-      // Inputs: none. Outputs: true during the first-open scan. A category jump uses
-      //    the same cover. Dependencies: discover, jumpTab, pending.
-      // Author: Moragar. Last modified: 2026-12-06.
-      internal function stepping():Boolean
-      {
-         return this.discover != null || this.jumpTab.length > 0 || this.pending >= 0;
-      }
-
-      // Purpose: cover the part list while categories step, so the list does not
-      //    bounce through every tab. Inputs: width, pad, top. Outputs: one status
-      //    line. Dependencies: scanLine. Not per frame; paint runs on a change.
-      // Author: Moragar. Last modified: 2026-12-06.
-      // Purpose: the scan sentence in a card above the parts list, inside the view.
+      // Purpose: one sentence in a card above the parts list, inside the view:
+      //    "Scanning parts..." while the lap runs, else the hint of a click that
+      //    could not reach its tab.
       // Inputs: the panel width, the content pad, and the header's bottom.
-      //    Outputs: the y where the list starts. Shown while a scan is moving,
-      //    then with the completion sentence. A cache hit draws nothing.
+      //    Outputs: the y where the list starts. Nothing is drawn with no sentence.
       //    The card wraps the sentence and stays below the header, so it is
       //    not clipped by the 37px gap between the view and the panel.
-      // Dependencies: scanLine, HsbKit.card. Not per frame.
-      // Author: Moragar. Last modified: 2026-12-06.
+      // Dependencies: HsbKit.card. Draws only; it sends nothing. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-08.
       private function paintScanBanner(param1:Number, param2:Number, param3:Number):Number
       {
-         var line:String = this.discover != null || this.scanDone ? this.scanLine() : this.jumpHint;
+         var line:String = this.lap != null ? "Scanning parts..." : this.jumpHint;
          if(line.length == 0) { return param3; }
          var k:HsbKit = this.kit;
          var t:TextField = k.text(13,HsbKit.TEXT,true);
@@ -2889,22 +3104,7 @@ package
          if(y < 0) { y = 0; }
          k.card(this.graphics,param2,y,w,h,8);
          this.add(t,param2 + 12,y + 8);
-         if(this.discover != null && this.discover.armed != true)
-         {
-            this.discover.armed = true;
-            this.changeCategory(1);
-         }
          return y + h + 8;
-      }
-
-      // Purpose: drop the finished-scan sentence when the parts selector hides.
-      // Inputs: none. Outputs: a later open that uses the cache draws no banner.
-      //    A walk still in progress is left alone. Dependencies: scanDone.
-      // Author: Moragar. Last modified: 2026-12-06.
-      internal function dismissScan():void
-      {
-         if(this.discover != null) { return; }
-         this.scanDone = false;
       }
 
       // Purpose: a category name safe to store. Inputs: raw text. Outputs: at most
@@ -2925,100 +3125,44 @@ package
          return out;
       }
 
-      // Purpose: load the learned tabs once, so a later open does not walk again.
-      // Inputs: the plugin reply from "cats". Outputs: a walked ring when this
-      //    tab is in that list. The live neighbor is not required to match: a
-      //    settled Weapons tab says Ballistic while the stored ring says Antares.
-      //    An empty reply means the file is not in memory yet, and the next part
-      //    list asks again.
+      // Purpose: load the player's own categories once per visit.
+      // Inputs: the plugin reply from "cats". Outputs: customNames, from the "C" lines.
+      //    The "T" lines an earlier version stored (a walked tab list) are not read:
+      //    the tabs are read from the game on every palette show. An empty reply
+      //    means the file is not in memory yet, and the next part list asks again.
       // Dependencies: callDll. One call per visit, not per frame, and no file here.
-      // Author: Moragar. Last modified: 2026-12-06.
+      // Author: Moragar. Last modified: 2026-12-08.
       private function seedCategories():void
       {
-         if(this.catsAsked || this.upgrade || this.discover != null) { return; }
-         if(this.liveRing != null && this.liveRing.walked == true) { this.catsAsked = true; return; }
+         if(this.catsAsked || this.upgrade) { return; }
          var text:String = this.hsb.callDll("cats","");
          if(text == null || text.length == 0) { return; }
          this.catsAsked = true;
          if(text == "-") { return; }
-         var tabs:Array = [];
          var customs:Array = [];
          var lines:Array = text.split("\n");
          var i:int = 0;
          while(i < lines.length)
          {
             var line:String = String(lines[i]);
-            var cut:int = line.indexOf("\t");
-            if(cut == 1)
+            if(line.indexOf("\t") == 1 && line.charAt(0) == "C")
             {
                var name:String = this.cleanCatName(line.substring(2));
-               if(name.length > 0 && line.charAt(0) == "T" && tabs.length < 64) { tabs.push(name); }
-               else if(name.length > 0 && line.charAt(0) == "C") { customs.push(name); }
+               if(name.length > 0 && customs.indexOf(name) < 0) { customs.push(name); }
             }
             i++;
          }
          this.customNames = customs;
+         this.catsSent = this.customText();
          this.tileGen++;
-         if(tabs.length < 2 || this.tabName.length == 0) { return; }
-         // The 8-name weapon group contains Weapons, so a later open used to
-         // treat it as the whole menu and never learn Habs. It is only the
-         // child array. A list that also names Habs is the parent order.
-         if(this.weaponGroupOnly(tabs))
-         {
-            this.hsb.note("CATEGORIES cache group n=" + tabs.length);
-            return;
-         }
-         var at:int = -1;
-         i = 0;
-         while(i < tabs.length)
-         {
-            if(this.tabsMatch(this.tabName, String(tabs[i]))) { at = i; break; }
-            i++;
-         }
-         if(at < 0) { return; }
-         this.cachedParent = tabs;
-         var ring:Object = {"walked":true,"nexts":{},"prevs":{}};
-         i = 0;
-         while(i < tabs.length)
-         {
-            var tab:String = String(tabs[i]);
-            this.ensureMenu(tab);
-            var nxt:String = String(tabs[(i + 1) % tabs.length]);
-            ring.nexts[tab] = nxt;
-            ring.prevs[nxt] = tab;
-            i++;
-         }
-         this.menuRings.push(ring);
-         this.liveRing = ring;
-         this.catTotal = tabs.length;
-         this.hsb.note("CATEGORIES cache n=" + tabs.length);
       }
 
-      // Purpose: remember the walked tabs and any custom categories.
-      // Inputs: the ring and customNames. Outputs: one "catsave" call. The plugin
-      //    writes categories_user.txt on the job thread. makers.json is not written.
-      // Dependencies: callDll. Not called per frame.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function saveCategories():void
+      // Purpose: the player's own categories as the plugin stores them.
+      // Inputs: customNames. Outputs: one "C<tab>name" line each. Dependencies: cleanCatName.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function customText():String
       {
          var lines:String = "";
-         var ring:Object = this.liveRing;
-         var name:String = ring != null ? String(ring.walked == true ? this.tabName : "") : "";
-         if(ring != null && ring.walked == true && this.tabName.length > 0)
-         {
-            var guard:int = 0;
-            var start:String = this.tabName;
-            name = start;
-            while(name.length > 0 && guard < 64)
-            {
-               var clean:String = this.cleanCatName(name);
-               if(clean.length > 0) { lines += "T\t" + clean + "\n"; }
-               var nxt:* = ring.nexts[name];
-               name = nxt != null ? String(nxt) : "";
-               guard++;
-               if(name == start) { break; }
-            }
-         }
          var i:int = 0;
          while(i < this.customNames.length)
          {
@@ -3026,302 +3170,21 @@ package
             if(custom.length > 0) { lines += "C\t" + custom + "\n"; }
             i++;
          }
-         this.hsb.callDll("catsave",lines);
+         return lines;
       }
 
-      // Purpose: walk every category the game will show, in this one open.
-      // Inputs: the latest PartEntries. Outputs: one ChangeModuleCategory, or
-      //    the finished ring. The first open of the 0.2.0.0 session started on
-      //    Weapons. Its next was Ballistic, so +1 walked Ballistic, Energy,
-      //    Electromagnetic, Particle, Missiles, Equipment, Structural and back
-      //    to Weapons. That return used to be saved as the whole ring (8 names).
-      //    Grav Drives was not in it, so the next open walked again. A return
-      //    with the same next is only the group. One step the other way is
-      //    still this walk: a new name, or the same name with a different part
-      //    count (Structural has 1 row in the group and 215 on the parent ring),
-      //    means the parent ring is reachable, and the walk follows it back to
-      //    the start. That parent ring is the one a Grav Drives open walks, and
-      //    it includes the names a shared category plugin adds.
-      // Dependencies: changeCategory, commitDiscovery. No file. Not per frame.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function stepDiscovery():void
+      // Purpose: remember the player's own categories.
+      // Inputs: customNames. Outputs: one "catsave" call when the list changed since
+      //    the plugin last took it; an unchanged list is not sent. The plugin writes
+      //    categories_user.txt on the job thread and keeps any tab lines an earlier
+      //    version stored there. makers.json is not written.
+      // Dependencies: callDll, customText. Not called per frame.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function saveCategories():void
       {
-         if(this.discover == null) { return; }
-         var start:String = String(this.discover.startName);
-         // PartEntries can arrive again before the category event lands. That echo is
-         // still the start tab. Count a step only after the name has changed.
-         // Stopping on the first echo would record a one-tab ring.
-         var liveNext:String = this.data != null ? this.cleanText(this.data.sNextCategoryName) : "";
-         var phase:String = this.discover.phase != null ? String(this.discover.phase) : "forward";
-         if(this.tabName == start)
-         {
-            if(this.discover.left != true)
-            {
-               // The backward probe already sent its step. A second list for the
-               // start tab means that step did not move, so the forward loop is
-               // the whole array the game is using.
-               if(phase == "back")
-               {
-                  this.discover.echoes = int(this.discover.echoes) + 1;
-                  if(int(this.discover.echoes) >= 2)
-                  {
-                     this.commitDiscovery(this.discover.forward as Array);
-                     return;
-                  }
-               }
-               this.discover.firstNext = liveNext;
-               return;
-            }
-            // Weapons' own next is Ballistic, then the group returns to Weapons.
-            // The parent ring's next is a different name. Only the same next
-            // closes the forward walk. A different next is the parent ring, so keep going.
-            var firstNext:String = String(this.discover.firstNext);
-            if(phase == "forward" && firstNext.length > 0 && liveNext.length > 0 && !this.tabsMatch(liveNext, firstNext))
-            {
-               this.discover.seen = "";
-            }
-            else if(phase == "forward")
-            {
-               this.discover.phase = "back";
-               this.discover.dir = -1;
-               this.discover.left = false;
-               this.discover.seen = "";
-               this.discover.echoes = 0;
-               this.discover.forward = this.discover.trail;
-               this.discover.counts = this.discoveryCounts(this.discover.trail as Array);
-               this.discover.trail = [start];
-               this.changeCategory(-1);
-               return;
-            }
-            else
-            {
-               var done:Array = phase == "parent" ? this.parentOrder(this.discover.trail as Array) : (this.discover.forward as Array);
-               this.commitDiscovery(done);
-               return;
-            }
-         }
-         // A second list for the tab we just stepped to is not another category.
-         if(this.tabName == String(this.discover.seen)) { return; }
-         this.discover.seen = this.tabName;
-         this.discover.left = true;
-         this.discover.steps = int(this.discover.steps) + 1;
-         if(int(this.discover.steps) > 64)
-         {
-            // The cap keeps a stuck walk from spinning. Keep the longer list.
-            // A backward walk is stored in reverse, so turn it forward first.
-            this.hsb.note("CATEGORIES read total=" + this.menuNames.length + " ring=-1");
-            var chosen:Array = this.discover.trail as Array;
-            if(phase == "parent") { chosen = this.parentOrder(chosen); }
-            var forwardList:Array = this.discover.forward as Array;
-            if(forwardList != null && (chosen == null || forwardList.length > chosen.length)) { chosen = forwardList; }
-            this.commitDiscovery(chosen);
-            return;
-         }
-         if(phase == "back")
-         {
-            var counts:Object = this.discover.counts;
-            var prior:int = counts != null && counts[this.tabName] != null ? int(counts[this.tabName]) : -1;
-            var node:Object = this.menuByName[this.tabName];
-            var now:int = node != null ? int(node.count) : -1;
-            // The same name with the same part count is the group, walked backward.
-            // A different count is the parent category that shares the label.
-            if(prior >= 0 && now == prior)
-            {
-               this.commitDiscovery(this.discover.forward as Array);
-               return;
-            }
-            this.discover.phase = "parent";
-            phase = "parent";
-         }
-         var trail:Array = this.discover.trail as Array;
-         if(trail == null) { trail = []; this.discover.trail = trail; }
-         if(this.tabName.length > 0 && trail.indexOf(this.tabName) < 0) { trail.push(this.tabName); }
-         var dir:int = int(this.discover.dir);
-         if(dir == 0) { dir = 1; }
-         this.changeCategory(dir);
-      }
-
-      // Purpose: the part count of each name already walked, before a later list overwrites it.
-      // Inputs: the names in walk order. Outputs: name to count. Dependencies: menuByName.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function discoveryCounts(param1:Array):Object
-      {
-         var out:Object = {};
-         if(param1 == null) { return out; }
-         var i:int = 0;
-         while(i < param1.length)
-         {
-            var name:String = String(param1[i]);
-            var node:Object = this.menuByName[name];
-            out[name] = node != null ? int(node.count) : -1;
-            i++;
-         }
-         return out;
-      }
-
-      // Purpose: turn a backward walk into the forward ring order.
-      // Inputs: the start tab, then each category reached by -1. Outputs: the
-      //    same categories with the start first and its next last in the walk.
-      //    Weapons, Structural, Shields, ..., Antares becomes Weapons, Antares,
-      //    ..., Shields, Structural. Dependencies: none.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function parentOrder(param1:Array):Array
-      {
-         var out:Array = [];
-         if(param1 == null || param1.length == 0) { return out; }
-         out.push(String(param1[0]));
-         var i:int = param1.length - 1;
-         while(i >= 1)
-         {
-            out.push(String(param1[i]));
-            i--;
-         }
-         return out;
-      }
-
-      // Purpose: store the walked order as the ring and write it.
-      // Inputs: category names in ring order, start first. Outputs: liveRing
-      //    marked walked, one catsave, and the finished-scan banner. A list
-      //    shorter than two names keeps whatever ring was already learned.
-      // Dependencies: saveCategories. The file write stays on the job thread.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function commitDiscovery(param1:Array):void
-      {
-         var n:int = 0;
-         // A walk that only saw the weapon group must not become the cache.
-         // The parent tiles already came from the recipe list.
-         if(this.weaponGroupOnly(param1))
-         {
-            this.hsb.note("CATEGORIES group kept n=" + param1.length);
-            this.discover = null;
-            this.invalidate();
-            return;
-         }
-         if(param1 != null && param1.length >= 2)
-         {
-            var ring:Object = {"walked":true,"nexts":{},"prevs":{}};
-            var i:int = 0;
-            while(i < param1.length)
-            {
-               var tab:String = this.cleanCatName(String(param1[i]));
-               if(tab.length > 0)
-               {
-                  this.ensureMenu(tab);
-                  var nxt:String = this.cleanCatName(String(param1[(i + 1) % param1.length]));
-                  if(nxt.length > 0 && nxt != tab)
-                  {
-                     ring.nexts[tab] = nxt;
-                     ring.prevs[nxt] = tab;
-                     n++;
-                  }
-               }
-               i++;
-            }
-            this.menuRings.push(ring);
-            this.liveRing = ring;
-            this.catTotal = n;
-            // The walked order is the game's parent order for offsets.
-            var order:Array = [];
-            i = 0;
-            while(i < param1.length)
-            {
-               var walkedName:String = this.cleanCatName(String(param1[i]));
-               if(walkedName.length > 0 && order.indexOf(walkedName) < 0) { order.push(walkedName); }
-               i++;
-            }
-            if(order.length >= 2) { this.cachedParent = order; }
-         }
-         else if(this.liveRing != null) { this.liveRing.walked = true; }
-         this.hsb.note("CATEGORIES read total=" + this.menuNames.length + " ring=" + n);
-         this.discover = null;
-         this.scanDone = true;
-         this.tileGen++;
-         this.saveCategories();
-         this.invalidate();
-      }
-
-      // Purpose: remember one menu tab and the neighbor the provider named.
-      // Inputs: the display name, the part count when this tab is open (-1 for a
-      //    neighbor), the next name, the previous name, and how many rows are locked.
-      // Outputs: menuNames, menuByName, and one ring for this neighbor pair. A name
-      //    already stored is not duplicated. A different next link is a new ring, so
-      //    the filtered ring does not overwrite the full ring. Dependencies: PartEntries.
-      //    No file and no form.
-      private function learnMenu(param1:String, param2:int, param3:String, param4:String, param5:int):void
-      {
-         if(param1 == null || param1.length == 0) { return; }
-         var node:Object = this.ensureMenu(param1);
-         if(param2 >= 0) { node.count = param2; }
-         if(param5 >= 0) { node.locked = param5; }
-         var nextName:String = param3 != null ? param3 : "";
-         var prevName:String = param4 != null ? param4 : "";
-         if(param2 >= 0)
-         {
-            node.liveNext = nextName;
-            node.livePrev = prevName;
-         }
-         // A finished walk owns the ring. A later neighbor, such as the weapon
-         // group that follows Weapons, must not start another walk.
-         if(this.liveRing != null && this.liveRing.walked == true) { return; }
-         if(nextName.length == 0 && prevName.length == 0)
-         {
-            this.catTotal = this.menuNames.length;
-            return;
-         }
-         if(nextName.length > 0) { this.ensureMenu(nextName); }
-         if(prevName.length > 0) { this.ensureMenu(prevName); }
-         var ring:Object = this.ringFor(param1, nextName, prevName);
-         if(nextName.length > 0 && nextName != param1)
-         {
-            if(ring.nexts[param1] == null || String(ring.nexts[param1]) == nextName) { ring.nexts[param1] = nextName; }
-            if(ring.prevs[nextName] == null) { ring.prevs[nextName] = param1; }
-         }
-         if(prevName.length > 0 && prevName != param1)
-         {
-            if(ring.prevs[param1] == null || String(ring.prevs[param1]) == prevName) { ring.prevs[param1] = prevName; }
-            if(ring.nexts[prevName] == null) { ring.nexts[prevName] = param1; }
-         }
-         if(param2 >= 0) { this.liveRing = ring; }
-         this.catTotal = this.menuNames.length;
-      }
-
-      // The ring is the neighbor pair, not the tab name. A ring that already has this
-      // name keeps it when the next link agrees. A different next link is a new ring.
-      // A name the ring does not have yet joins the ring that already points at it.
-      private function ringFor(param1:String, param2:String, param3:String):Object
-      {
-         var i:int = 0;
-         while(i < this.menuRings.length)
-         {
-            var ring:Object = this.menuRings[i];
-            var knownNext:String = ring.nexts[param1] != null ? String(ring.nexts[param1]) : "";
-            var knownPrev:String = ring.prevs[param1] != null ? String(ring.prevs[param1]) : "";
-            var has:Boolean = ring.nexts[param1] != null || ring.prevs[param1] != null;
-            if(has)
-            {
-               if(param2.length > 0 && knownNext.length > 0 && knownNext != param2) { i++; continue; }
-               if(param3.length > 0 && knownPrev.length > 0 && knownPrev != param3) { i++; continue; }
-               // A finished ring does not grow a new neighbor. That neighbor is another ring.
-               if(ring.walked == true && ((param2.length > 0 && knownNext.length == 0) || (param3.length > 0 && knownPrev.length == 0))) { i++; continue; }
-               return ring;
-            }
-            if(param3.length > 0 && ring.nexts[param3] != null && String(ring.nexts[param3]) == param1) { return ring; }
-            if(param2.length > 0 && ring.prevs[param2] != null && String(ring.prevs[param2]) == param1) { return ring; }
-            i++;
-         }
-         var fresh:Object = {"walked":false,"nexts":{},"prevs":{}};
-         this.menuRings.push(fresh);
-         return fresh;
-      }
-
-      private function ensureMenu(param1:String):Object
-      {
-         var node:Object = this.menuByName[param1];
-         if(node != null) { return node; }
-         node = {"name":param1,"count":-1,"liveNext":"","livePrev":"","locked":-1};
-         this.menuByName[param1] = node;
-         this.menuNames.push(param1);
-         return node;
+         var lines:String = this.customText();
+         if(this.catsSent != null && lines == this.catsSent) { return; }
+         if(this.hsb.callDll("catsave",lines) == "ok") { this.catsSent = lines; }
       }
 
       private function catIcon(param1:String):String
@@ -3508,7 +3371,9 @@ package
             var seen:Object = this.seenParts[seenKey];
             if(seen == null || named[seenKey] == true || seenKey.indexOf(needle) < 0) { continue; }
             var seenMaker:String = seen.maker != null ? String(seen.maker) : "";
-            hits.push({"id":"find:s" + s,"name":String(seen.name),"maker":seenMaker,"category":String(seen.tab),"findTab":String(seen.tab),"findName":String(seen.name),"order":100000 + s,"size":"","partType":"","subtype":"","stat1":NaN,"variants":0,"disabled":false,"key":seenKey});
+            // The form id the part list gave, so the landing finds this part and not a
+            // part with the same name. A Find hit selects on landing; it does not place.
+            hits.push({"id":"find:s" + s,"formId":seen.id != null ? String(seen.id) : "","findOnly":true,"name":String(seen.name),"maker":seenMaker,"category":String(seen.tab),"findTab":String(seen.tab),"findName":String(seen.name),"order":100000 + s,"size":"","partType":"","subtype":"","stat1":NaN,"variants":0,"disabled":false,"key":seenKey});
             s++;
          }
          this.hsb.note("FIND every category saved=" + this.partCacheN + " list=" + (this.catalog != null ? this.catalog.length : 0) + " seen=" + this.seenCount + " hits=" + hits.length);
@@ -3559,81 +3424,86 @@ package
          }
       }
 
+      // Purpose: go to the part of a Find hit or a saved row.
+      // Inputs: the tab the part was listed on, its name, its form id ("" for a maker
+      //    list hit, which has only a name), and true when a landing places it.
+      // Outputs: the part selected on the open tab when it is listed here; else one
+      //    category change by ring index (goIndex) and the selection on landing; else
+      //    the hint, when the game's ring has no such tab for what is selected on the
+      //    ship. Dependencies: resolveIndex, goIndex, selectLanded.
+      // Author: Moragar. Last modified: 2026-12-08.
       private function beginJump(param1:String, param2:String, param3:String = "", param4:Boolean = false):void
       {
          if(param1 == null || param1.length == 0) { return; }
-         // The maker list names a base tab ("Habs"). The jump needs one exact tile.
-         var tab:String = this.resolveTab(param1, param2);
+         var name:String = param2 != null ? param2 : "";
+         var formId:String = param3 != null ? param3 : "";
          this.clearJump();
          this.browseTab = "";
          this.browseNote = "";
-         this.jumpFormId = param3 != null ? param3 : "";
-         this.landFormId = this.jumpFormId;
-         this.landPlace = param4 && this.jumpFormId.length > 0;
-         this.jumpTab = tab;
-         this.jumpName = param2 != null ? param2 : "";
-         this.jumpFrom = this.tabName;
-         this.jumpFromIdx = this.catIndex;
          this.jumpHint = "";
-         this.jumpDir = 1;
          this.findText = "";
          this.findShown = "";
          this.findWait = 0;
          this.findOn = false;
          this.hsb.endText(this);
-         // The open tab is the resolved tile: stay and select. There is no offset to send.
-         // resolveTab only returns the open tab for a base match when the part is here.
-         if(this.tabName == tab)
+         var idx:int = this.resolveIndex(param1,name,formId);
+         if(idx < 0)
          {
-            this.landName = this.jumpName;
-            this.clearJump();
             this.rebuild();
+            this.refeed();
+            this.holdJump(param1,"ring");
+            return;
+         }
+         this.landFormId = formId;
+         this.landPlace = param4 && formId.length > 0;
+         // The part is on the open tab: stay and select. There is no offset to send.
+         if(idx == this.catIndex)
+         {
+            this.landName = name;
+            this.rebuild();
+            this.refeed();
             this.selectLanded();
             this.invalidate();
             return;
          }
-         // One offset on the live ring, or the hint. Nothing sent leaves no jump behind.
-         if(!this.jumpStep()) { this.rebuild(); this.invalidate(); }
+         this.jumpName = name;
+         this.goIndex(idx,String(this.ring[idx].name));
       }
 
-      // Purpose: the exact tile a search hit lives on.
-      // Inputs: the maker list's tab and the part name. Outputs: the tab this
-      //    visit listed the part on, else the maker tab when it is a tile, else
-      //    the open tab or a live neighbor whose base agrees, else the first
-      //    tile whose base agrees ("Habs" finds "Habs (Misc)"), else the input.
-      // Dependencies: tabByPart, gridTiles, baseCategory, sameCategory.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function resolveTab(param1:String, param2:String):String
+      // Purpose: the ring index of the tab a Find hit or a saved row lives on.
+      // Inputs: the tab named by the hit, the part name, and the form id ("" for a
+      //    maker list hit). Outputs: iCategoryIndex, the open index when the part is
+      //    on the open list, or -1 when the ring has no such tab.
+      //    With a form id the tab is the one a part list showed that id on, then the
+      //    exact name; nothing is guessed. A maker list hit names only a base tab
+      //    ("Habs"), so the tab the name was last listed on comes first, then the
+      //    exact name, then the first ring tab with the same base, then a plural or
+      //    bracket match.
+      // Dependencies: tabByForm, tabByPart, ringIndexOf, baseCategory, sameCategory.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function resolveIndex(param1:String, param2:String, param3:String):int
       {
-         var key:String = param2 != null && param2.length > 0 ? this.cleanText(param2).toLowerCase() : "";
-         var listed:* = key.length > 0 ? this.tabByPart[key] : null;
-         if(listed != null && String(listed).length > 0) { return String(listed); }
-         var tiles:Array = this.gridTiles();
+         if(param3.length > 0 && this.rowById(param3) != null) { return this.catIndex; }
+         var key:String = param2.length > 0 ? this.cleanText(param2).toLowerCase() : "";
+         var listed:* = param3.length > 0 ? this.tabByForm[param3] : (key.length > 0 ? this.tabByPart[key] : null);
+         var at:int = listed != null ? this.ringIndexOf(String(listed)) : -1;
+         if(at >= 0) { return at; }
+         at = this.ringIndexOf(param1);
+         if(at >= 0 || param3.length > 0) { return at; }
+         if(key.length > 0 && sameCategory(this.tabName,param1) && this.partHere(param2)) { return this.catIndex; }
          var i:int = 0;
-         while(i < tiles.length)
+         while(i < this.ringList.length)
          {
-            if(tiles[i].custom != true && String(tiles[i].name) == param1) { return param1; }
-            i++;
-         }
-         var liveNext:String = this.data != null ? this.menuTab(this.data.sNextCategoryName) : "";
-         var livePrev:String = this.data != null ? this.menuTab(this.data.sPrevCategoryName) : "";
-         if(this.tabName.length > 0 && sameCategory(this.tabName, param1) && (key.length == 0 || this.partHere(param2))) { return this.tabName; }
-         if(liveNext.length > 0 && sameCategory(liveNext, param1) && baseCategory(liveNext) == baseCategory(param1)) { return liveNext; }
-         if(livePrev.length > 0 && sameCategory(livePrev, param1) && baseCategory(livePrev) == baseCategory(param1)) { return livePrev; }
-         i = 0;
-         while(i < tiles.length)
-         {
-            var name:String = String(tiles[i].name);
-            if(tiles[i].custom != true && baseCategory(name) == baseCategory(param1)) { return name; }
+            if(baseCategory(String(this.ringList[i].name)) == baseCategory(param1)) { return int(this.ringList[i].index); }
             i++;
          }
          i = 0;
-         while(i < tiles.length)
+         while(i < this.ringList.length)
          {
-            if(tiles[i].custom != true && sameCategory(String(tiles[i].name), param1)) { return String(tiles[i].name); }
+            if(sameCategory(String(this.ringList[i].name),param1)) { return int(this.ringList[i].index); }
             i++;
          }
-         return param1;
+         return -1;
       }
 
       private function partHere(param1:String):Boolean
@@ -3649,36 +3519,52 @@ package
          return false;
       }
 
+      // Purpose: select the part a Find hit or a saved row asked for, on the tab that
+      //    was just built.
+      // Inputs: landFormId (the part's form id, "" for a maker list hit), landName,
+      //    and landPlace (a saved row was clicked, so the part is placed too).
+      // Outputs: with a form id the row is found by that id or not at all; a part
+      //    with the same name is never taken for it. A maker list hit has only a
+      //    name and selects the first part of that name; it is never placed. A part
+      //    the game left out of this list (level, vendor, or the module selected on
+      //    the ship) gets a hint and is not placed: nothing is sent for a part the
+      //    game is not offering.
+      // Dependencies: rowById, selectPart, placePart. Author: Moragar. Last modified: 2026-12-08.
       private function selectLanded():void
       {
          var formId:String = this.landFormId;
          var place:Boolean = this.landPlace;
          this.landFormId = "";
          this.landPlace = false;
-         if(this.landName.length == 0) { return; }
-         var want:String = this.cleanText(this.landName).toLowerCase();
-         var hit:String = "";
-         var i:int = 0;
-         while(i < this.rows.length)
-         {
-            if((formId.length > 0 && String(this.rows[i].id) == formId) || (hit.length == 0 && String(this.rows[i].key) == want))
-            {
-               hit = String(this.rows[i].id);
-               if(formId.length == 0 || hit == formId) { break; }
-            }
-            i++;
-         }
+         if(this.landName.length == 0 && formId.length == 0) { return; }
          var landed:String = this.cleanText(this.landName);
          this.landName = "";
+         var hit:String = "";
+         if(formId.length > 0)
+         {
+            if(this.rowById(formId) != null) { hit = formId; }
+         }
+         else
+         {
+            var want:String = landed.toLowerCase();
+            var i:int = 0;
+            while(i < this.rows.length)
+            {
+               if(String(this.rows[i].key) == want) { hit = String(this.rows[i].id); break; }
+               i++;
+            }
+         }
          if(hit.length > 0)
          {
             this.selectPart(hit);
             this.ensureVisible(hit);
             // A saved row click places the part, as a click on a game row does.
             if(place) { this.placePart(hit); }
+            return;
          }
-         // The tab opened but the game left this part out for the selected module.
-         else if(place) { this.placeSaved(formId,landed); }
+         this.jumpHintAt = this.tabName;
+         this.jumpHint = (landed.length > 0 ? landed : "The part") + " is not offered here.";
+         this.invalidate();
       }
 
       internal function startFind():void
@@ -3725,8 +3611,6 @@ package
 
       override internal function onKey(param1:String):Boolean
       {
-         // A key before the game named a part placed by id: it was not placed.
-         this.settlePlace(null);
          if(this.naming.length > 0)
          {
             if(param1 == "cancel")
@@ -3810,7 +3694,8 @@ package
          }
          if(param1 == "ok" && this.gridFocus >= 0)
          {
-            if(this.discover == null && this.gridFocus < tiles.length) { this.pickName(String(tiles[this.gridFocus].id)); }
+            // The same path as a press on the tile, so a custom category opens too.
+            if(this.gridFocus < tiles.length) { this.onAct("cat",String(tiles[this.gridFocus].id)); }
             return true;
          }
          return false;
@@ -3877,9 +3762,8 @@ package
 
       override internal function onAct(param1:String, param2:*):void
       {
-         // A click before the game named a part placed by id: it was not placed.
-         this.settlePlace(null);
-         if(this.discover != null && param1 != "collapse" && param1 != "grid") { return; }
+         // The lap owns the category for its one trip: a press waits for the tab it ends on.
+         if(this.lap != null && param1 != "collapse" && param1 != "grid") { return; }
          switch(param1)
          {
             case "expand": this.hsb.setCollapsed("Browser",false); break;
@@ -3893,6 +3777,8 @@ package
                   this.horizonCat = "";
                   this.afterFilter();
                }
+               // The game's own step to its neighbor: the landing fills the ring table.
+               this.clearJump();
                this.changeCategory(int(param2));
                break;
             case "vstep":
@@ -3910,7 +3796,7 @@ package
                   break;
                }
                this.horizonCat = "";
-               this.pickName(String(stepTile.id));
+               this.pickTile(String(stepTile.id));
                break;
             case "scope":
                // The category title switches Find between this tab and every category.
@@ -3935,7 +3821,7 @@ package
                   break;
                }
                this.horizonCat = "";
-               this.pickName(String(param2));
+               this.pickTile(String(param2));
                break;
             case "newcat":
                this.promptCategory();
@@ -4025,424 +3911,56 @@ package
          });
       }
 
-      private function pickName(param1:String):void
+      // Purpose: open the category of a pressed tile.
+      // Inputs: the tile id. Outputs: for a tab on the game's ring, the game's own
+      //    list: the open tab is shown as it is, any other tab gets one category
+      //    change whose offset is the tile's reported index minus the open index
+      //    (goIndex). A saved list never stands in for a tab the game offers. Only a
+      //    tab that is not on the ring now is shown from its saved list (browseTo).
+      // Dependencies: tileById, goIndex, browseTo. Author: Moragar. Last modified: 2026-12-08.
+      private function pickTile(param1:String):void
       {
+         var tile:Object = this.tileById(param1);
          this.grid = false;
          this.gridFocus = -1;
          this.makerChip = "";
-         this.jumpName = "";
-         this.jumpFrom = this.tabName;
-         this.jumpFromIdx = this.catIndex;
          this.jumpHint = "";
-         this.jumpDir = 1;
-         var target:String = this.tileName(param1);
          this.browseNote = "";
-         // Exact name. A Habs pill still groups the bracketed tabs; the jump does not.
-         if(this.tabName == target)
+         this.clearJump();
+         if(tile == null)
          {
-            this.browseTab = "";
-            this.clearJump();
             this.afterFilter();
             return;
          }
-         // A tab the game has shown before opens from the saved list at once, with no
-         // category change. Picking one of its parts makes the one change it needs.
-         this.askPartCache();
-         if(this.savedCount(target) > 0)
+         var name:String = String(tile.name);
+         var idx:int = int(tile.index);
+         if(idx < 0)
          {
-            this.browseTo(target,"");
+            this.askPartCache();
+            this.browseTo(name,"");
             return;
          }
          this.browseTab = "";
-         this.clearJump();
-         this.jumpTab = target;
-         this.jumpId = param1;
-         this.jumpBrowse = true;
-         // One offset on the live ring. Nothing sent leaves no jump behind, and a
-         // tab that is not on the live ring shows the hint instead.
-         if(!this.jumpStep()) { this.invalidate(); }
-      }
-
-      // Purpose: how far the live level is from the open tab to the clicked tile.
-      // Inputs: a tile id or an exact name. Outputs: one signed offset, or 0
-      //    when the target is on the other level. The game adds the offset to
-      //    iCategoryIndex of the array it built. A parent offset sent while
-      //    Weapons' next is Ballistic wraps inside the weapon group, where
-      //    Habs is not a name, so that offset is not sent; jumpStep leaves the
-      //    group first. The live neighbor wins when it is the exact target.
-      //    SameCategory is not used.
-      // Dependencies: targetLevel, activeLevel, levelOffset. Does not send.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function categoryOffset(param1:String):int
-      {
-         var target:String = this.tileName(param1);
-         var liveNext:String = this.data != null ? this.menuTab(this.data.sNextCategoryName) : "";
-         var livePrev:String = this.data != null ? this.menuTab(this.data.sPrevCategoryName) : "";
-         var active:String = this.activeLevel(this.tabName, liveNext, livePrev);
-         var level:String = this.targetLevel(target, active);
-         if(liveNext.length > 0 && liveNext == target) { return 1; }
-         if(livePrev.length > 0 && livePrev == target) { return -1; }
-         if(level != active) { return 0; }
-         return this.levelOffset(level, target);
-      }
-
-      // Purpose: which array holds a target. Inputs: the exact name and the
-      //    live level. Outputs: "parent" or "child". A name on both arrays
-      //    (Weapons, Equipment, Structural) is on the live one.
-      // Dependencies: parentNames, childNames.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function targetLevel(param1:String, param2:String):String
-      {
-         var onParent:Boolean = this.onRing(this.parentNames(), param1);
-         var onChild:Boolean = this.onRing(this.childNames(), param1);
-         if(onParent && !onChild) { return "parent"; }
-         if(onChild && !onParent) { return "child"; }
-         return param2;
-      }
-
-      // Purpose: the offset from the open tab to a name on one array.
-      // Inputs: the level and the exact name. Outputs: the game's own index
-      //    difference when PartEntries already reported both names on that
-      //    array (iCategoryIndex), else the step along the known order.
-      //    The reported index wins, so an extra or misordered recipe name does
-      //    not shift a correction.
-      // Dependencies: idxParent, idxChild, exactOffset. Does not send.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function levelOffset(param1:String, param2:String):int
-      {
-         var map:Object = param1 == "child" ? this.idxChild : this.idxParent;
-         var here:* = map[this.tabName];
-         var there:* = map[param2];
-         if(here != null && there != null && int(here) == this.catIndex && this.catIndex >= 0)
+         if(idx == this.catIndex)
          {
-            return int(there) - this.catIndex;
-         }
-         return this.exactOffset(param1 == "child" ? this.childNames() : this.parentNames(), this.tabName, param2);
-      }
-
-      // Purpose: record the game's index for the open tab and its neighbors.
-      // Inputs: the open name, the live next and previous names, iCategoryIndex.
-      // Outputs: one entry per name on the live array's map. The open name is
-      //    exact. A neighbor is index plus or minus one, which is the same step
-      //    the game takes, and does not replace a landed index.
-      // Dependencies: activeLevel, stillInGroup. Called once per PartEntries.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function noteIndex(param1:String, param2:String, param3:String, param4:int):void
-      {
-         if(param1.length == 0 || param4 < 0) { return; }
-         var level:String = this.activeLevel(param1, param2, param3);
-         var map:Object = level == "child" ? this.idxChild : this.idxParent;
-         var landed:String = level + "\t" + param1;
-         // A stored index for a tab we already landed on that differs from the reported one
-         // means the game rebuilt this ring: start this level's maps over.
-         if(this.idxLanded[landed] == true && map[param1] != undefined && int(map[param1]) != param4)
-         {
-            var keep:Object = {};
-            var key:String;
-            for(key in this.idxLanded)
-            {
-               if(key.indexOf(level + "\t") != 0) { keep[key] = true; }
-            }
-            this.idxLanded = keep;
-            map = {};
-            if(level == "child") { this.idxChild = map; }
-            else { this.idxParent = map; }
-         }
-         map[param1] = param4;
-         this.idxLanded[landed] = true;
-         if(param2.length > 0 && param2 != param1 && this.idxLanded[level + "\t" + param2] != true) { map[param2] = param4 + 1; }
-         if(param3.length > 0 && param3 != param1 && this.idxLanded[level + "\t" + param3] != true) { map[param3] = param4 - 1; }
-      }
-
-      // Purpose: Ballistic, Energy, Electromagnetic, Particle, and Missiles
-      //    are children of Weapons. The recipe keyword's weapon class is the
-      //    same set. Inputs: a display name. Outputs: true for those five.
-      // Dependencies: none.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function weaponChildName(param1:String):Boolean
-      {
-         return param1 == "Ballistic" || param1 == "Energy" || param1 == "Electromagnetic" || param1 == "Particle" || param1 == "Missiles";
-      }
-
-      // Purpose: the weapon group's order, the array the game builds when
-      //    Weapons' next is Ballistic. Inputs: none. Outputs: the eight names
-      //    the walk saw: Weapons, the five classes, Equipment, Structural.
-      //    Equipment and Structural are on the parent array too.
-      // Dependencies: none.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function childNames():Array
-      {
-         return ["Weapons","Ballistic","Energy","Electromagnetic","Particle","Missiles","Equipment","Structural"];
-      }
-
-      // Purpose: the parent array's order. A walked menu list that is more
-      //    than the weapon group wins, because that order is the game's.
-      //    Otherwise the recipe-list order, weapon classes included (the game's
-      //    ring is the category list in order, filtered to what fits the
-      //    selection; a probe log showed Equipment 0, Structural 1, Weapons 2,
-      //    ..., Ballistic 5 ... Missiles 9 on one ring), plus names PartEntries
-      //    reported, placed beside their learned neighbor ("Habs [Deimos]").
-      // Inputs: none. Outputs: exact names. Dependencies: cachedParent,
-      //    modelTiles, mergeLearned.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function parentNames():Array
-      {
-         if(this.cachedParent != null && this.cachedParent.length >= 2) { return this.cachedParent; }
-         var out:Array = [];
-         var i:int = 0;
-         while(i < this.modelTiles.length)
-         {
-            var name:String = String(this.modelTiles[i].name);
-            if(name.length > 0 && out.indexOf(name) < 0) { out.push(name); }
-            i++;
-         }
-         this.mergeLearned(out);
-         return out;
-      }
-
-      // Purpose: put menu names the recipe list does not have onto the parent
-      //    order, at the neighbor PartEntries reported. The recipe read drops a
-      //    bracketed label such as "Habs [Deimos]", so this is how that tab
-      //    becomes a target. Inputs: the order so far. Outputs: the same array
-      //    with each placeable learned name inserted. A name with no known
-      //    neighbor on the order is left out, rather than guessed.
-      // Dependencies: menuNames, menuByName, menuRings. No file.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function mergeLearned(param1:Array):void
-      {
-         var pass:int = 0;
-         var added:Boolean = true;
-         while(added && pass < 4)
-         {
-            added = false;
-            var i:int = 0;
-            while(i < this.menuNames.length && param1.length < 96)
-            {
-               var name:String = String(this.menuNames[i]);
-               if(name.length > 0 && param1.indexOf(name) < 0 && !this.isCustom(name))
-               {
-                  var prev:String = this.learnedLink(name, false);
-                  var at:int = prev.length > 0 ? param1.indexOf(prev) : -1;
-                  if(at >= 0) { param1.splice(at + 1, 0, name); added = true; }
-                  else
-                  {
-                     var next:String = this.learnedLink(name, true);
-                     at = next.length > 0 ? param1.indexOf(next) : -1;
-                     if(at >= 0) { param1.splice(at, 0, name); added = true; }
-                  }
-               }
-               i++;
-            }
-            pass++;
-         }
-      }
-
-      // Purpose: the neighbor PartEntries reported for a name.
-      // Inputs: the name and true for next, false for previous. Outputs: the
-      //    open tab's own live link first, then any ring's link, else "".
-      //    A weapon class is not returned, so the group does not place a name.
-      // Dependencies: menuByName, menuRings.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function learnedLink(param1:String, param2:Boolean):String
-      {
-         var node:Object = this.menuByName[param1];
-         var own:String = node != null ? String(param2 ? node.liveNext : node.livePrev) : "";
-         if(own.length > 0 && !this.weaponChildName(own)) { return own; }
-         var i:int = 0;
-         while(i < this.menuRings.length)
-         {
-            var ring:Object = this.menuRings[i];
-            var got:* = param2 ? ring.nexts[param1] : ring.prevs[param1];
-            if(got != null && String(got).length > 0 && !this.weaponChildName(String(got))) { return String(got); }
-            i++;
-         }
-         return "";
-      }
-
-      // Purpose: true when a saved list is only the weapon group.
-      // Inputs: category names. Outputs: true when Habs is absent and every
-      //    name is Weapons, a weapon class, Equipment, or Structural.
-      // Dependencies: weaponChildName.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function weaponGroupOnly(param1:Array):Boolean
-      {
-         if(param1 == null || param1.length < 2) { return false; }
-         var i:int = 0;
-         while(i < param1.length)
-         {
-            var name:String = String(param1[i]);
-            if(name != "Weapons" && name != "Equipment" && name != "Structural" && !this.weaponChildName(name)) { return false; }
-            i++;
-         }
-         return true;
-      }
-
-      private function onRing(param1:Array, param2:String):Boolean
-      {
-         var i:int = 0;
-         while(i < param1.length)
-         {
-            if(String(param1[i]) == param2) { return true; }
-            i++;
-         }
-         return false;
-      }
-
-      private function ringNext(param1:Array, param2:String):String
-      {
-         var i:int = 0;
-         while(i < param1.length)
-         {
-            if(String(param1[i]) == param2) { return String(param1[(i + 1) % param1.length]); }
-            i++;
-         }
-         return "";
-      }
-
-      private function ringPrev(param1:Array, param2:String):String
-      {
-         var i:int = 0;
-         while(i < param1.length)
-         {
-            if(String(param1[i]) == param2) { return String(param1[(i - 1 + param1.length) % param1.length]); }
-            i++;
-         }
-         return "";
-      }
-
-      // Purpose: which array is live. Weapons' next of Ballistic is the child
-      //    array. When both arrays share the next name, the level already
-      //    observed this open wins, so a weapon class does not pick up a
-      //    parent offset inside the group.
-      //    Weapons, Equipment and Structural are on both arrays, so the next name
-      //    alone cannot say which one is open. The previous name too: the group's
-      //    Structural follows Equipment, the main list's follows another tab.
-      // Inputs: the open name and the live next and previous names. Outputs:
-      //    "child" or "parent". Dependencies: childNames, parentNames, levelNow,
-      //    stillInGroup.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function activeLevel(param1:String, param2:String, param3:String = ""):String
-      {
-         if((param1 == "Weapons" || param1 == "Equipment" || param1 == "Structural") && (param2.length > 0 || param3.length > 0))
-         {
-            return this.stillInGroup(param1,param2,param3) ? "child" : "parent";
-         }
-         var childNext:String = this.ringNext(this.childNames(), param1);
-         var parentNext:String = this.ringNext(this.parentNames(), param1);
-         if(param2.length > 0 && childNext.length > 0 && param2 == childNext && param2 != parentNext) { return "child"; }
-         if(param2.length > 0 && parentNext.length > 0 && param2 == parentNext && param2 != childNext) { return "parent"; }
-         if(this.levelNow == "child" || this.levelNow == "parent") { return this.levelNow; }
-         if(parentNext.length > 0 && (childNext.length == 0 || param2 == parentNext))
-         {
-            if(!this.weaponChildName(param1) || param2 == parentNext) { return "parent"; }
-         }
-         if(childNext.length > 0 && parentNext.length == 0) { return "child"; }
-         if(this.weaponChildName(param1)) { return "child"; }
-         return "parent";
-      }
-
-      // Purpose: remember a clear signal of which array this open is using.
-      // Inputs: the open name and the live next and previous. A parent tab other than
-      //    Weapons, Equipment, or Structural means the parent array. Weapons
-      //    whose next is Ballistic means the weapon group. A weapon class
-      //    does not overwrite that.
-      // Dependencies: activeLevel's neighbor test, duplicated here so a
-      //    parent-only name is recorded even when the next names agree.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function noteLevel(param1:String, param2:String, param3:String = ""):void
-      {
-         if((param1 == "Weapons" || param1 == "Equipment" || param1 == "Structural") && (param2.length > 0 || param3.length > 0))
-         {
-            this.levelNow = this.stillInGroup(param1,param2,param3) ? "child" : "parent";
+            this.afterFilter();
             return;
          }
-         var childNext:String = this.ringNext(this.childNames(), param1);
-         var parentNext:String = this.ringNext(this.parentNames(), param1);
-         if(param2.length > 0 && childNext.length > 0 && param2 == childNext && param2 != parentNext) { this.levelNow = "child"; return; }
-         if(param2.length > 0 && parentNext.length > 0 && param2 == parentNext && param2 != childNext) { this.levelNow = "parent"; return; }
-         if(param1.length > 0 && !this.weaponChildName(param1) && param1 != "Weapons" && param1 != "Equipment" && param1 != "Structural")
-         {
-            this.levelNow = "parent";
-         }
+         this.goIndex(idx,name);
       }
 
-      private function exactOffset(param1:Array, param2:String, param3:String):int
+      // Purpose: the tile with an id. Inputs: the id. Outputs: the tile, or null.
+      // Dependencies: gridTiles (cached). Author: Moragar. Last modified: 2026-12-08.
+      private function tileById(param1:String):Object
       {
-         var from:int = -1;
-         var to:int = -1;
+         var tiles:Array = this.gridTiles();
          var i:int = 0;
-         while(i < param1.length)
+         while(i < tiles.length)
          {
-            if(from < 0 && String(param1[i]) == param2) { from = i; }
-            if(to < 0 && String(param1[i]) == param3) { to = i; }
+            if(String(tiles[i].id) == param1) { return tiles[i]; }
             i++;
          }
-         if(from < 0 || to < 0 || param1.length == 0) { return 0; }
-         var n:int = param1.length;
-         var fwd:int = (to - from + n) % n;
-         if(fwd == 0) { return 0; }
-         return fwd <= n / 2 ? fwd : fwd - n;
-      }
-
-      // Purpose: the exact name for a tile id. Inputs: an editor id, a
-      //    "name:" id, or a display name. Outputs: the display name. Two ids
-      //    never collapse through SameCategory.
-      // Dependencies: modelTiles.
-      // Author: Moragar. Last modified: 2026-12-06.
-      private function tileName(param1:String):String
-      {
-         var i:int = 0;
-         while(i < this.modelTiles.length)
-         {
-            if(String(this.modelTiles[i].id) == param1) { return String(this.modelTiles[i].name); }
-            i++;
-         }
-         if(param1.indexOf("name:") == 0) { return param1.substring(5); }
-         return param1;
-      }
-
-      private function ringOrder(param1:Object):Array
-      {
-         var out:Array = [];
-         if(param1 == null) { return out; }
-         var start:String = param1.nexts[this.tabName] != null ? this.tabName : "";
-         if(start.length == 0)
-         {
-            var key:String;
-            for(key in param1.nexts) { start = key; break; }
-         }
-         var name:String = start;
-         var guard:int = 0;
-         while(name.length > 0 && guard < 64)
-         {
-            out.push(name);
-            var nxt:* = param1.nexts[name];
-            name = nxt != null ? String(nxt) : "";
-            guard++;
-            if(name == start) { break; }
-         }
-         return out;
-      }
-
-      private function ringAt(param1:Array, param2:String):int
-      {
-         var i:int = 0;
-         while(i < param1.length)
-         {
-            if(String(param1[i]) == param2) { return i; }
-            i++;
-         }
-         return -1;
-      }
-
-      private function pick(param1:int):void
-      {
-         this.goCategory(param1);
-         this.grid = false;
-         this.gridFocus = -1;
-         this.makerChip = "";
-         // Back to the parts list in its own grouping (the overlay showed no rows).
-         this.afterFilter();
+         return null;
       }
 
       // Purpose: switch the list to Flight Check's read-only view (mockup 13) or back.
@@ -4458,6 +3976,14 @@ package
          this.readOnly = param1;
          if(param1)
          {
+            // Flight Check takes the category keys. A lap under way stops on the tab
+            // it reached, which is built, and starts again when Flight Check closes.
+            if(this.lap != null)
+            {
+               this.endLap("read only");
+               this.lapWanted = true;
+               if(this.data != null && Boolean(this.data.bShowWidget)) { this.onParts(this.data); }
+            }
             this.clearLoading();
             this.endFind("read only");
             this.closeGrid();
@@ -4467,6 +3993,8 @@ package
             this.rebuild();
             this.refeed();
             this.ensureVisible(this.selId);
+            // A lap that waited for Flight Check to close starts now.
+            if(this.lapWanted && this.paletteShown && this.data != null && Boolean(this.data.bShowWidget)) { this.startLap(); }
          }
          this.invalidate();
       }
@@ -5229,9 +4757,24 @@ package
       // "Category X of N" (N once the ring was read; mods can add categories), else "Category X".
       internal function catLabel():String
       {
-         var at:int = this.catIndex + 1;
-         if(this.catTotal > 0) { return "Category " + Math.min(at,this.catTotal) + " of " + this.catTotal; }
+         var at:int = this.tilePlace() + 1;
+         if(this.catTotal > 0 && at > 0) { return "Category " + Math.min(at,this.catTotal) + " of " + this.catTotal; }
          return at > 0 ? "Category " + at : "Category";
+      }
+
+      // Purpose: where the open tab sits among the ring's tabs, counted in index
+      //    order. Inputs: none. Outputs: 0 for the first tab; the reported index
+      //    itself while the ring table does not hold the tab. Dependencies: ringList.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function tilePlace():int
+      {
+         var i:int = 0;
+         while(i < this.ringList.length)
+         {
+            if(int(this.ringList[i].index) == this.catIndex) { return i; }
+            i++;
+         }
+         return this.catIndex;
       }
 
       // Page dots between param1 and param2, centered on param3: one per category (or MAX_DOTS
@@ -5242,7 +4785,7 @@ package
          var g:Graphics = this.gfx;
          var total:int = this.catTotal > 0 ? this.catTotal : 14;
          var n:int = Math.min(total,MAX_DOTS);
-         var at:int = this.catIndex < 0 ? -1 : Math.min(n - 1,int(Math.floor(this.catIndex * n / total)));
+         var at:int = this.catIndex < 0 ? -1 : Math.min(n - 1,int(Math.floor(this.tilePlace() * n / total)));
          var dot:Number = 5;
          var wide:Number = 16;
          var gap:Number = 4;
@@ -5777,7 +5320,8 @@ package
 
       private function paintList(param1:Number, param2:Number, param3:Number):void
       {
-         if(this.discover != null) { return; }
+         // The lap is stepping through the tabs: no rows are drawn until it ends.
+         if(this.lap != null) { return; }
          var k:HsbKit = this.kit;
          var g:Graphics = this.gfx;
          var cols:Array = this.columns();
@@ -6036,84 +5580,80 @@ package
          }
       }
 
-      // Purpose: the tiles of the ALL CATEGORIES overlay.
-      // Rules: the active ring comes first, following that ring's own next link.
-      //    A shared name does not pull in the other ring's neighbor. Names already
-      //    learned on another ring follow, in the order they were first seen.
-      //    A tile's name is the provider's string. The click walks by that name.
-      // Outputs: [{name, index, count, locked, active}].
-      // Purpose: the category grid's tiles. Rebuilt only when a category input
-      //    changed (a part list, the index, a walk, the saved ring, a custom
-      //    category, an assignment) or the open tab or Horizon category did.
-      //    Otherwise the last list is returned, so a paint or a key does not
-      //    rebuild it. Custom categories have no count cap; the grid scrolls.
+      // Purpose: the tiles of the ALL CATEGORIES overlay, rebuilt only when a category
+      //    input changed (a part list, the lap, the saved lists, a custom category,
+      //    an assignment) or the open tab or Horizon category did. Otherwise the
+      //    last list is returned, so a paint or a key does not rebuild it. Custom
+      //    categories have no count cap; the grid scrolls.
       // Inputs: none. Outputs: tiles. Dependencies: buildGridTiles.
-      // Author: Moragar. Last modified: 2026-12-06.
+      // Author: Moragar. Last modified: 2026-12-08.
       internal function gridTiles():Array
       {
-         var key:String = this.tileGen + "\t" + this.tabName + "\t" + this.horizonCat + "\t" + this.browseTab;
+         var key:String = this.tileGen + "\t" + this.tabName + "\t" + this.horizonCat + "\t" + this.browseTab + "\t" + this.catIndex;
          if(this.tileCache != null && this.tileKey == key) { return this.tileCache; }
          this.tileCache = this.buildGridTiles();
          this.tileKey = key;
          return this.tileCache;
       }
 
+      // Purpose: build the category tiles.
+      // Inputs: the ring table, the saved lists, customNames.
+      // Outputs: [{id, name, label, index, count, locked, active, custom?}] in this order:
+      //    - one tile per tab of the game's ring, in index order, with the game's own
+      //      name. Its id is "idx:" plus the reported index, which is what a press
+      //      sends, so two tabs with one name stay two tiles;
+      //    - tabs the game listed earlier that are not on this ring (index -1). They
+      //      open their saved list. Left out while a lap is still reading the ring;
+      //    - the player's own categories, with their saved part counts.
+      // Dependencies: countCategory, tileLabel. Called through gridTiles (cached).
+      // Author: Moragar. Last modified: 2026-12-08.
       private function buildGridTiles():Array
       {
-         // A saved tab is the one shown, so its tile is the active one.
-         var shownTab:String = this.browseTab.length > 0 ? this.browseTab : (this.isCustom(this.horizonCat) ? "" : this.tabName);
+         var custom:Boolean = this.isCustom(this.horizonCat);
+         var live:Boolean = !custom && this.browseTab.length == 0;
          var out:Array = [];
          var seen:Object = {};
-         var iTile:int = 0;
-         while(iTile < this.modelTiles.length && out.length < 96)
-         {
-            var model:Object = this.modelTiles[iTile];
-            var modelId:String = String(model.id);
-            var modelName:String = String(model.name);
-            if(modelId.length > 0 && modelName.length > 0 && seen[modelName] == null)
-            {
-               seen[modelName] = true;
-               out.push({"id":modelId,"name":modelName,"index":out.length,"count":0,"locked":-1,"active":modelName == shownTab,"parent":String(model.parent)});
-            }
-            iTile++;
-         }
-         var ring:Object = this.liveRing;
-         var name:String = this.tabName;
-         var guard:int = 0;
-         while(ring != null && name != null && name.length > 0 && seen[name] == null && guard < 64)
-         {
-            var node:Object = this.menuByName[name];
-            if(node == null) { break; }
-            seen[name] = true;
-            out.push({"id":"name:" + name,"name":name,"index":out.length,"count":int(node.count),"locked":node.locked,"active":name == shownTab});
-            var nxt:* = ring.nexts[name];
-            name = nxt != null ? String(nxt) : "";
-            guard++;
-         }
          var i:int = 0;
-         while(i < this.menuNames.length)
+         while(i < this.ringList.length)
          {
-            var extra:String = String(this.menuNames[i]);
-            if(seen[extra] == null)
+            var e:Object = this.ringList[i];
+            var name:String = String(e.name);
+            seen[name] = true;
+            out.push({"id":"idx:" + int(e.index),"name":name,"label":tileLabel(name),"index":int(e.index),"count":int(e.count),"locked":int(e.locked),"active":live && int(e.index) == this.catIndex});
+            i++;
+         }
+         i = 0;
+         while(this.lap == null && i < this.partCacheTabs.length)
+         {
+            var saved:String = String(this.partCacheTabs[i]);
+            if(saved.length > 0 && seen[saved] == null && !this.isCustom(saved))
             {
-               var other:Object = this.menuByName[extra];
-               seen[extra] = true;
-               if(other != null) { out.push({"id":"name:" + extra,"name":extra,"index":out.length,"count":int(other.count),"locked":other.locked,"active":false}); }
+               seen[saved] = true;
+               out.push({"id":"tab:" + saved,"name":saved,"label":tileLabel(saved),"index":-1,"count":(this.partCache[saved].rows as Array).length,"locked":-1,"active":!custom && this.browseTab == saved});
             }
             i++;
          }
          var c:int = 0;
          while(c < this.customNames.length)
          {
-            var custom:String = String(this.customNames[c]);
-            if(seen[custom] == null && custom.length > 0)
+            var own:String = String(this.customNames[c]);
+            if(seen[own] == null && own.length > 0)
             {
-               seen[custom] = true;
-               out.push({"id":custom,"name":custom,"index":out.length,"count":this.countCategory(custom),"locked":-1,"active":custom == this.horizonCat,"custom":true});
+               seen[own] = true;
+               out.push({"id":own,"name":own,"label":own,"index":-1,"count":this.countCategory(own),"locked":-1,"active":own == this.horizonCat,"custom":true});
             }
             c++;
          }
          return out;
+      }
+
+      // Purpose: the text a tile shows for a game tab. The game's names are shown as
+      //    sent; its one all-capitals label, "CARGO", reads "Cargo" beside the others.
+      // Inputs: the tab name. Outputs: the label. The name itself is never changed.
+      // Author: Moragar. Last modified: 2026-12-08.
+      internal static function tileLabel(param1:String):String
+      {
+         return param1 == "CARGO" ? "Cargo" : param1;
       }
 
       // Purpose: how many parts are in one Horizon category: every saved part moved
@@ -6144,10 +5684,6 @@ package
          return false;
       }
 
-      // Purpose: game tabs plus the player's categories, for Assign and Settings.
-      // Inputs: none. Outputs: names, game tabs first (at most 64), then every
-      //    custom category. Dependencies: menuNames, customNames.
-      // Author: Moragar. Last modified: 2026-12-06.
       // Purpose: the player's own category names, for the assign menu label.
       // Inputs: none. Outputs: every name, no cap. Dependencies: customNames.
       // Author: Moragar. Last modified: 2026-12-06.
@@ -6322,14 +5858,25 @@ package
          return out;
       }
 
+      // Purpose: game tabs plus the player's categories, for Assign and Settings.
+      // Inputs: none. Outputs: names: the ring's tabs, then tabs with a saved list,
+      //    then every custom category, each once. Dependencies: ringList,
+      //    partCacheTabs, customNames. Author: Moragar. Last modified: 2026-12-08.
       internal function categoryChoices():Array
       {
          var out:Array = [];
          var i:int = 0;
-         while(i < this.menuNames.length && out.length < 64)
+         while(i < this.ringList.length)
          {
-            var name:String = String(this.menuNames[i]);
+            var name:String = String(this.ringList[i].name);
             if(name.length > 0 && out.indexOf(name) < 0) { out.push(name); }
+            i++;
+         }
+         i = 0;
+         while(i < this.partCacheTabs.length)
+         {
+            var saved:String = String(this.partCacheTabs[i]);
+            if(saved.length > 0 && out.indexOf(saved) < 0) { out.push(saved); }
             i++;
          }
          i = 0;
@@ -6606,7 +6153,7 @@ package
             if(slot == null) { break; }
             var t:TextField = slot.label as TextField;
             t.visible = true;
-            k.put(t,String(cat.name),ink);
+            k.put(t,String(cat.label != null ? cat.label : cat.name),ink);
             k.fit(t,tileW - 8);
             t.x = tx + (tileW - t.width) / 2;
             t.y = ty + tileH - t.height - 2;

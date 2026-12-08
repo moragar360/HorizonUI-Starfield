@@ -11,7 +11,7 @@ package
    //    The tag is stored in the subtype field, which a pill can match.
    // Dependencies: HsbBox, HsbKit, HorizonShipBuilder, HsbBrowser.saveAssign.
    // The maker, type and room names are the English game names and are not translated.
-   // Author: Moragar. Last modified: 2026-12-07.
+   // Author: Moragar. Last modified: 2026-12-08.
    public class HsbAssign extends HsbBox
    {
       internal static const MAKERS:Array = ["Amun Dunn","Ballistic Solutions","Crimson Fleet","Deep Core","Deimos","Dogstar","HopeTech","Horizon Defense","Light Scythe","Nautilus","Nova Galactic","Panoptes","Protectorate Systems","Reladyne","Sextant","Shinigami","Slayton Aerospace","Starborn","Stroud-Eklund","Taiyo Astroneering","Trident","Vanguard","Xiang"];
@@ -22,6 +22,9 @@ package
       private var row:Object;
       private var makerAt:int = 0;
       private var typeAt:int = 0;
+      // The part's own type when it is not one of TYPES: the label of a tab a mod
+      // added ("Connectors"), or a type typed into the user file. "" otherwise.
+      private var ownType:String = "";
       // The part's tag (free text, stored as its subtype) and the typing caret.
       private var tagText:String = "";
       private var caret:int = 0;
@@ -64,6 +67,21 @@ package
       private function makerList():Array
       {
          return HsbAssign.allMakers(this.hsb);
+      }
+
+      // Purpose: the types the panel offers. Inputs: none. Outputs: TYPES, and the
+      //    part's own type after them when it is not one of those, so a part on a tab
+      //    a mod added keeps its type when another field is saved.
+      // Dependencies: TYPES, ownType. Author: Moragar. Last modified: 2026-12-08.
+      private function typeList():Array
+      {
+         return this.ownType.length > 0 ? TYPES.concat([this.ownType]) : TYPES;
+      }
+
+      private function typeText():String
+      {
+         var list:Array = this.typeList();
+         return this.typeAt >= 0 && this.typeAt < list.length ? String(list[this.typeAt]) : "";
       }
 
       private static function indexOf(param1:Array, param2:String):int
@@ -171,7 +189,7 @@ package
          this.add(name,pad,y);
          y += 24;
          y = this.rowOf(g,w,pad,y,"maker","$HSB Maker","Maker",this.makerText());
-         y = this.rowOf(g,w,pad,y,"type","$HSB Type","Type",this.typeAt >= 0 && this.typeAt < TYPES.length ? String(TYPES[this.typeAt]) : "(none)");
+         y = this.rowOf(g,w,pad,y,"type","$HSB Type","Type",this.typeText().length > 0 ? this.typeText() : "(none)");
          y = this.inputRow(g,w,pad,y,"tag","$HSB Tag","Tag",this.tagText,"Type a tag",this.typing == "tag");
          y = this.rowOf(g,w,pad,y,"category","$HSB Move to category","Move to category",this.catText());
          if(this.customCategory())
@@ -284,7 +302,7 @@ package
       // Dependencies: HsbDialog.menu. Author: Moragar. Last modified: 2026-12-06.
       private function openFieldMenu(param1:String):void
       {
-         var list:Array = param1 == "maker" ? this.makerList() : ["(none)"].concat(TYPES);
+         var list:Array = param1 == "maker" ? this.makerList() : ["(none)"].concat(this.typeList());
          var current:int = param1 == "maker" ? this.makerAt : this.typeAt + 1;
          var items:Array = param1 == "maker" ? HsbAssign.makerRows(list,current) : [];
          var i:int = 0;
@@ -550,7 +568,7 @@ package
          else if(this.focusId == "type")
          {
             // Index 0 is (none). The menu and the keys share that choice.
-            n = TYPES.length + 1;
+            n = this.typeList().length + 1;
             var typePick:int = (this.typeAt + 1 + param1 + n) % n;
             this.typeAt = typePick - 1;
          }
@@ -580,7 +598,9 @@ package
          // the list) is kept as text, and Save keeps it until another is picked.
          this.makerAt = HsbAssign.indexOf(this.makerList(),maker);
          this.customMaker = this.makerAt < 0 ? maker : "";
-         this.typeAt = HsbAssign.indexOf(TYPES,param1.partType != null ? String(param1.partType) : "");
+         var type:String = param1.partType != null ? String(param1.partType) : "";
+         this.ownType = type.length > 0 && HsbAssign.indexOf(TYPES,type) < 0 ? type : "";
+         this.typeAt = HsbAssign.indexOf(this.typeList(),type);
          // A shipped hab room is the tag a part starts with; any text can replace it.
          this.tagText = param1.subtype != null ? String(param1.subtype) : "";
          this.syncCategory();
@@ -611,20 +631,23 @@ package
 
       // Purpose: write this part's maker, type, subtype and category.
       // Inputs: closeAfter, true from Save. Outputs: the user override.
-      //    An empty category stays cleared. Dependencies: saveAssign.
-      // Author: Moragar. Last modified: 2026-12-06.
+      //    An empty category stays cleared. A part with no maker (the Unsorted
+      //    group) is saved too: its type, tag and category are written and the
+      //    maker is left as it is, so such a part can be moved to a category.
+      // Dependencies: saveAssign. Author: Moragar. Last modified: 2026-12-08.
       private function write(param1:Boolean):void
       {
          var makers:Array = this.makerList();
          var maker:String = this.makerAt >= 0 && this.makerAt < makers.length ? String(makers[this.makerAt]) : this.customMaker;
-         if(maker.length == 0 || maker == "Unsorted") { this.hsb.note("ASSIGN needs a maker"); return; }
-         var type:String = this.typeAt >= 0 && this.typeAt < TYPES.length ? String(TYPES[this.typeAt]) : "";
+         // "Unsorted" is the group for parts with no maker, not a maker to store.
+         if(maker == "Unsorted") { maker = ""; }
+         var type:String = this.typeText();
          var sub:String = HsbPillModel.trim(this.tagText.split("\t").join(" ").split("\n").join(" ").split("\r").join(" "));
          if(sub.length > HorizonShipBuilder.MAKER_NAME_CAP) { sub = sub.substring(0,HorizonShipBuilder.MAKER_NAME_CAP); }
          var cat:String = this.chosenCategory();
          var name:String = String(this.row.name).split("\t").join(" ").split("\n").join(" ");
          if(name.length > 96) { name = name.substring(0,96); }
-         var line:String = String(this.row.id) + "\t" + maker + "\t" + type + "\t" + sub + "\t" + cat + "\t" + name + "\tMTSC";
+         var line:String = String(this.row.id) + "\t" + maker + "\t" + type + "\t" + sub + "\t" + cat + "\t" + name + "\t" + (maker.length > 0 ? "MTSC" : "TSC");
          if(this.hsb.browser != null && this.hsb.browser.saveAssign([line]))
          {
             if(param1) { this.hsb.closePop(this,true); }
