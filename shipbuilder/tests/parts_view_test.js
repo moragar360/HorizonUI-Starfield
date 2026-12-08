@@ -12,6 +12,11 @@
 // Also checked: the lap is bounded (one ring trip, a stall guard, a lap cap), the lap
 //    builds no rows and asks no makers on the tabs it passes, and the player's own
 //    categories stay beside the game's tabs.
+// Section 6 covers the review fixes: tabs that share the open tab's name are told
+//    from a ring of one tab by one step, closing the palette during the scan does
+//    not use up the laps, a stored empty maker stays, the second of two tabs with
+//    one name is reached by a retry and by a saved part, and nothing is previewed
+//    while the lap runs. Rings whose reported indices have gaps are included.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
@@ -84,6 +89,19 @@ function makeWorld(opt) {
 		sync: opt.sync !== false,
 		queue: [],
 		silent: false,
+		// Test switches for the game's side:
+		// selfNeighbors - a ring of one tab names itself as both neighbors;
+		// sameSilent    - a step that ends on the index it left sends no list;
+		// deaf          - a category event is dropped;
+		// hideInCall    - every step hides the palette inside the call and shows it later;
+		// byIndex       - an offset is added to the reported index (for rings whose
+		//                 indices have gaps): the tab with that index, else the next one
+		//                 in the direction of the step.
+		selfNeighbors: opt.selfNeighbors === true,
+		sameSilent: false,
+		deaf: false,
+		hideInCall: false,
+		byIndex: opt.byIndex === true,
 		placed: [],
 		previews: [],
 		upgrade: false,
@@ -94,8 +112,8 @@ function makeWorld(opt) {
 				bShowWidget: true,
 				bIsUpgradeMode: this.upgrade,
 				sCategoryName: tab.name,
-				sPrevCategoryName: n > 1 ? this.tabs[(this.index - 1 + n) % n].name : "",
-				sNextCategoryName: n > 1 ? this.tabs[(this.index + 1) % n].name : "",
+				sPrevCategoryName: n > 1 ? this.tabs[(this.index - 1 + n) % n].name : (this.selfNeighbors ? tab.name : ""),
+				sNextCategoryName: n > 1 ? this.tabs[(this.index + 1) % n].name : (this.selfNeighbors ? tab.name : ""),
 				iCategoryIndex: tab.index !== undefined ? tab.index : this.index,
 				iStartingIndex: 0,
 				sStatName1: "$HULL",
@@ -109,9 +127,29 @@ function makeWorld(opt) {
 			browser.onParts(data);
 		},
 		change(offset) {
+			if (this.deaf) return;
 			const n = this.tabs.length;
-			this.index = (((this.index + offset) % n) + n) % n;
+			const was = this.index;
+			if (this.byIndex) {
+				const reported = (t, i) => (t.index !== undefined ? t.index : i);
+				const span = Math.max(...this.tabs.map(reported)) + 1;
+				const dir = offset >= 0 ? 1 : -1;
+				let want = (((reported(this.tabs[was], was) + offset) % span) + span) % span;
+				for (let k = 0; k <= span; k++) {
+					const at = this.tabs.findIndex((t, i) => reported(t, i) === want);
+					if (at >= 0) { this.index = at; break; }
+					want = (((want + dir) % span) + span) % span;
+				}
+			} else {
+				this.index = (((this.index + offset) % n) + n) % n;
+			}
 			if (this.silent) return;
+			if (this.sameSilent && this.index === was) return;
+			if (this.hideInCall) {
+				browser.onParts({ bShowWidget: false });
+				this.queue.push(1);
+				return;
+			}
 			if (this.sync) this.deliver();
 			else this.queue.push(1);
 		},
@@ -701,6 +739,256 @@ scenario("custom categories sit beside the game's tabs", () => {
 	w.browser.addCustom("Racing");
 	const save = w.calls("catsave");
 	expect(save.length === 1 && save[0].text === "C\tFavorites\nC\tTest\nC\tRacing\n", "a new category is saved with the custom lines only (" + JSON.stringify(save.map((s) => s.text)) + ")");
+});
+
+// ---- 6. the review fixes -----------------------------------------------------------------
+
+// Rings whose tabs share one name. The reported indices are consecutive in the first
+// set and have gaps in the second; with gaps the toy game adds the offset to the index.
+function sameNameRing(indices) {
+	const lists = [
+		[part(2, "Wing Port"), part(3, "Wing Starboard")],
+		[part(5, "Nose A"), part(6, "Nose B"), part(7, "Nose C")],
+		[part(8, "Tail A")],
+	];
+	return indices.map((index, i) => ({ name: "Structural", index, parts: lists[i] }));
+}
+
+for (const sync of [true, false]) {
+	const mode = sync ? "answers inside the call" : "answers on a later update";
+	for (const indices of [[0, 1], [4, 11], [2, 5, 9]]) {
+		scenario("tabs that all share the open tab's name are lapped, indices " + JSON.stringify(indices) + " (game " + mode + ")", () => {
+			const w = makeWorld({ tabs: sameNameRing(indices), start: 0, sync, byIndex: true });
+			w.game.show();
+			w.game.pump();
+			const n = indices.length;
+			expect(same(w.offsets(), indices.map(() => 1)), "one +1 tells the tabs apart and the lap goes on from it: " + n + " steps in all (got " + JSON.stringify(w.offsets()) + ")");
+			expect(same(w.ringTiles().map((t) => Number(t.index)), indices), "every tab has a tile with its reported index (" + JSON.stringify(w.ringTiles().map((t) => Number(t.index))) + ")");
+			expect(w.game.index === 0 && same(w.rowIds(), ["2", "3"]), "the lap ends on the tab it started from, and that tab is built (index " + w.game.index + ", rows " + JSON.stringify(w.rowIds()) + ")");
+			expect(w.notes.filter((line) => line.indexOf("CATEGORIES probe") === 0).length === 1 && w.notes.some((line) => line.indexOf("CATEGORIES lap end closed tabs=" + n) === 0), "one probe, then a closed lap");
+			expect(w.browser.lap == null && w.browser.checkLoadingCap(w.env.clock + 10) === false, "nothing is left running");
+			// The second tab is reached by its tile.
+			w.reset();
+			const second = w.ringTiles()[1];
+			w.browser.onAct("cat", String(second.id));
+			w.game.pump();
+			expect(same(w.offsets(), [indices[1] - indices[0]]) && same(w.rowIds(), ["5", "6", "7"]), "the second tile opens the second tab (offsets " + JSON.stringify(w.offsets()) + ", rows " + JSON.stringify(w.rowIds()) + ")");
+		});
+	}
+
+	scenario("a ring of one tab that names itself as its neighbors takes one step and no lap (game " + mode + ")", () => {
+		const w = makeWorld({ tabs: [{ name: "Habs", index: 7, parts: [part(1, "Hab A"), part(2, "Hab B")] }], start: 0, sync, selfNeighbors: true });
+		w.game.show();
+		expect(same(w.rowIds(), ["1", "2"]) && w.browser.lap == null, "the tab is built at once, with no \"Scanning parts...\" (rows " + JSON.stringify(w.rowIds()) + ")");
+		w.game.pump();
+		expect(same(w.offsets(), [1]), "exactly one +1 is sent (got " + JSON.stringify(w.offsets()) + ")");
+		expect(same(w.rowIds(), ["1", "2"]) && w.browser.lap == null && w.ringTiles().length === 1, "the same index came back: one tab, one tile, no lap");
+		expect(w.notes.every((line) => line.indexOf("CATEGORIES lap start") !== 0), "no lap was started");
+		expect(w.browser.checkLoadingCap(w.env.clock + 10) === false, "nothing keeps the frame listener");
+		// Later lists of the same show send nothing more.
+		w.game.show();
+		w.game.pump();
+		expect(same(w.offsets(), [1]), "a later list of the same show sends no second step (got " + JSON.stringify(w.offsets()) + ")");
+	});
+}
+
+scenario("a ring of one tab whose step gets no answer waits for nothing", () => {
+	const w = makeWorld({ tabs: [{ name: "Habs", index: 3, parts: [part(1, "Hab A")] }], start: 0, selfNeighbors: true });
+	w.game.sameSilent = true;
+	w.game.show();
+	expect(same(w.offsets(), [1]) && same(w.rowIds(), ["1"]), "one +1, and the tab is built without the answer (offsets " + JSON.stringify(w.offsets()) + ", rows " + JSON.stringify(w.rowIds()) + ")");
+	expect(w.browser.lap == null && w.browser.checkLoadingCap(w.env.clock + 1) === false, "no lap and no stall guard run");
+	w.env.clock += 5000;
+	expect(w.browser.checkLoadingCap(w.env.clock) === false && same(w.offsets(), [1]) && same(w.rowIds(), ["1"]) && String(w.browser.jumpHint || "") === "", "after the cap nothing changed: no step, no hint");
+	// The first part is placed as on any tab.
+	w.reset();
+	w.browser.onAct("leaf", "1");
+	expect(same(w.game.placed, [1]), "the part is placed (placed " + JSON.stringify(w.game.placed) + ")");
+});
+
+scenario("closing the palette while it scans does not use up the laps", () => {
+	const w = makeWorld({ tabs: modRing(), start: 0, sync: false });
+	for (let i = 0; i < 3; i++) {
+		w.game.show();
+		w.game.pump(1);
+		expect(w.browser.lap != null, "show " + (i + 1) + ": the lap is running");
+		// The player closes the palette. The step under way never lands.
+		w.game.queue.length = 0;
+		w.game.hide();
+	}
+	w.reset();
+	w.game.index = 0;
+	w.game.show();
+	w.game.pump();
+	expect(same(w.offsets(), [1, 1, 1, 1, 1, 1, 1]), "the fourth show still laps the ring (got " + JSON.stringify(w.offsets()) + ")");
+	expect(w.ringTiles().length === 7 && w.notes.every((line) => line.indexOf("CATEGORIES lap cap reached") !== 0), "all seven tabs have tiles and the lap cap was not reached (" + w.ringTiles().length + " tiles)");
+	// Many more closes in the middle of the scan, on a ring with gaps in its indices.
+	const gaps = makeWorld({ tabs: modRing().map((t, i) => ({ name: t.name, index: 3 + i * 4, parts: t.parts })), start: 2, sync: false, byIndex: true });
+	for (let i = 0; i < 8; i++) {
+		gaps.game.show();
+		gaps.game.pump(2);
+		gaps.game.queue.length = 0;
+		gaps.game.hide();
+	}
+	gaps.reset();
+	gaps.game.index = 2;
+	gaps.game.show();
+	gaps.game.pump();
+	expect(same(gaps.offsets(), [1, 1, 1, 1, 1, 1, 1]) && same(gaps.ringTiles().map((t) => Number(t.index)), [3, 7, 11, 15, 19, 23, 27]), "after eight closes a ring with index gaps is still lapped (offsets " + JSON.stringify(gaps.offsets()) + ")");
+});
+
+scenario("a game that hides the palette inside every category step gets three laps, not more", () => {
+	const w = makeWorld({ tabs: modRing(), start: 0 });
+	w.game.hideInCall = true;
+	w.game.show();
+	// Each step hides the palette inside the call and shows it again on a later update.
+	let rounds = 0;
+	while (w.game.queue.length > 0 && rounds < 50) { w.game.pump(1); rounds++; }
+	const laps = w.notes.filter((line) => line.indexOf("CATEGORIES lap start") === 0).length;
+	expect(laps === 3 && w.offsets().length === 3, "three laps are started and three steps sent (" + laps + " laps, " + w.offsets().length + " steps)");
+	expect(w.browser.lap == null && w.rowIds().length > 0, "then the open tab is built and nothing runs (" + w.rowIds().length + " rows)");
+	// The player closes and opens the palette: that show laps again.
+	w.game.hideInCall = false;
+	w.game.hide();
+	w.reset();
+	w.game.show();
+	expect(w.offsets().length === 7 && w.ringTiles().length === 7, "a close by the player gives the next show its lap (" + w.offsets().length + " steps)");
+});
+
+scenario("the recipe index fills only parts with no answer, and feeds the game list only when a row moved", () => {
+	// Parts with no maker are listed last, so this order stays as it is when part 3 is named.
+	const tabs = [{ name: "Shields", parts: [part(2, "Deflector 200"), part(3, "Ward 300"), part(1, "Bulwark 100")] }];
+	// The maker files answer part 1 with no maker, name part 2, and say nothing of part 3.
+	const makers = { 1: "\tShield\t\t", 2: "Deimos\tShield\t\t" };
+	const w = makeWorld({ tabs, start: 0, makers });
+	w.game.show();
+	const makerOf = (world, id) => String(world.browser.partRows().find((r) => String(r.id) === id).maker);
+	let feeds = 0;
+	const feed = w.browser.refeed;
+	w.browser.refeed = function () { feeds++; return feed.apply(this, arguments); };
+	w.reset();
+	w.browser.applyIndex("P\t1\tNova Galactic\nP\t2\tStroud-Eklund\nP\t3\tTaiyo Astroneering");
+	expect(makerOf(w, "1") === "Unsorted", "a part the maker files answered with no maker keeps that answer (got \"" + makerOf(w, "1") + "\")");
+	expect(makerOf(w, "2") === "Deimos", "a part the maker files named keeps its maker (got \"" + makerOf(w, "2") + "\")");
+	expect(makerOf(w, "3") === "Taiyo Astroneering", "a part with no answer takes the recipe's maker (got \"" + makerOf(w, "3") + "\")");
+	expect(feeds === 0 && w.list.feeds === 0, "the shown order did not change, so the game list is not fed again (" + feeds + " feeds)");
+	expect(w.game.previews.length === 0 && w.sent.length === 0, "and no part is previewed (" + JSON.stringify(w.game.previews) + ")");
+
+	// With groups by maker, a new maker moves the row: then the list is fed, once.
+	const g = makeWorld({ tabs, start: 0, makers });
+	g.hub.groupMode = "maker";
+	g.game.show();
+	const before = g.shownIds().join(",");
+	let groupFeeds = 0;
+	const groupFeed = g.browser.refeed;
+	g.browser.refeed = function () { groupFeeds++; return groupFeed.apply(this, arguments); };
+	g.browser.applyIndex("P\t3\tAardvark Works");
+	expect(g.shownIds().join(",") !== before && groupFeeds === 1, "a maker that moves a row feeds the game list once (order " + before + " to " + g.shownIds().join(",") + ", " + groupFeeds + " feeds)");
+	g.browser.applyIndex("P\t3\tSomething Else\nP\t1\tNova Galactic");
+	expect(groupFeeds === 1 && makerOf(g, "3") === "Aardvark Works" && makerOf(g, "1") === "Unsorted", "a second index changes nothing and feeds nothing");
+});
+
+// Two tabs named Structural, with other tabs between them.
+function twinRing(indices) {
+	const tabs = [
+		{ name: "Habs", parts: [part(1, "Hab A")] },
+		{ name: "Structural", parts: [part(2, "Wing Port"), part(3, "Wing Starboard")] },
+		{ name: "Engines", parts: [part(4, "Engine A")] },
+		{ name: "Structural", parts: [part(5, "Nose A"), part(6, "Nose B"), part(7, "Nose C")] },
+	];
+	if (indices) tabs.forEach((t, i) => { t.index = indices[i]; });
+	return tabs;
+}
+
+for (const indices of [null, [2, 5, 9, 40]]) {
+	const label = indices ? "indices " + JSON.stringify(indices) : "indices 0 to 3";
+	const at = (i) => (indices ? indices[i] : i);
+	scenario("a saved part on the second of two tabs with one name opens that tab (" + label + ")", () => {
+		const w = makeWorld({ tabs: twinRing(indices), start: 0, byIndex: true, cats: "C\tFavorites", makers: { 6: "Stroud-Eklund\tStructural\t\tFavorites" } });
+		w.game.show();
+		const twins = w.gameTiles().filter((t) => String(t.name) === "Structural");
+		w.browser.onAct("cat", String(twins[1].id));
+		w.browser.onAct("cat", String(w.tile(["Habs"]).id));
+		w.browser.onAct("cat", "Favorites");
+		const row = w.shownIds().find((id) => id.indexOf("find:") === 0);
+		expect(row !== undefined, "the custom category lists the part saved from the second Structural tab (" + JSON.stringify(w.shownIds()) + ")");
+		w.reset();
+		w.browser.onAct("leaf", String(row));
+		expect(same(w.offsets(), [at(3) - at(0)]) && w.game.index === 3, "the press opens the second Structural tab (offsets " + JSON.stringify(w.offsets()) + ", tab " + w.game.index + ")");
+		expect(same(w.game.placed, [6]) && String(w.browser.jumpHint || "") === "", "and places the part (placed " + JSON.stringify(w.game.placed) + ", hint \"" + (w.browser.jumpHint || "") + "\")");
+
+		// A new palette show: only the lap passed the second tab.
+		w.game.hide();
+		w.game.index = 0;
+		w.game.show();
+		// The custom category is still the open one.
+		expect(String(w.browser.horizonCat) === "Favorites", "the custom category stays open over a new show");
+		const again = w.shownIds().find((id) => id.indexOf("find:") === 0);
+		w.reset();
+		w.browser.onAct("leaf", String(again));
+		expect(w.game.index === 3 && same(w.game.placed, [6]), "after a new show the saved part still opens the second tab (tab " + w.game.index + ", placed " + JSON.stringify(w.game.placed) + ")");
+		// A part of the first Structural tab still opens the first.
+		w.browser.onAct("cat", String(w.tile(["Habs"]).id));
+		w.reset();
+		w.browser.beginJump("Structural", "Wing Starboard", "3", true);
+		expect(w.game.index === 1 && same(w.game.placed, [3]), "a part of the first Structural tab opens the first (tab " + w.game.index + ", placed " + JSON.stringify(w.game.placed) + ")");
+	});
+
+	for (const start of [0, 2]) {
+		scenario("a press the game dropped is sent again for the same tile, open tab " + start + " (" + label + ")", () => {
+			const w = makeWorld({ tabs: twinRing(indices), start, byIndex: true });
+			w.game.show();
+			for (const which of [1, 0]) {
+				const tile = w.gameTiles().filter((t) => String(t.name) === "Structural")[which];
+				const wantTab = Number(tile.index) === at(1) ? 1 : 3;
+				w.reset();
+				w.game.deaf = true;
+				w.browser.onAct("cat", String(tile.id));
+				expect(w.game.index === start && w.offsets().length === 1, "the game dropped the press");
+				// No landing: the Loading cap gives the press its one retry, a lap first.
+				w.game.deaf = false;
+				w.env.clock += 4001;
+				w.browser.checkLoadingCap(w.env.clock);
+				expect(w.game.index === wantTab && same(w.rowIds(), w.game.tabs[wantTab].parts.map((p) => String(p.id))), "the retry lands on the pressed Structural tab, index " + at(wantTab) + " (tab " + w.game.index + ", rows " + JSON.stringify(w.rowIds()) + ")");
+				expect(String(w.browser.jumpHint || "") === "" && w.browser.lap == null, "with no hint and nothing left running");
+				// Back to the tab the scenario started on.
+				w.browser.onAct("cat", String(w.gameTiles().find((t) => Number(t.index) === at(start)).id));
+				expect(w.game.index === start, "back on the start tab");
+			}
+		});
+	}
+}
+
+scenario("a rested hover previews nothing while the lap runs", () => {
+	const w = makeWorld({ tabs: modRing().map((t, i) => ({ name: t.name, index: 1 + i * 3, parts: t.parts })), start: 2, sync: false, byIndex: true });
+	w.game.show();
+	w.game.pump();
+	expect(same(w.rowIds(), ["301", "302"]) && String(w.browser.selId) === "301", "the open tab is built and its first part selected");
+	// The palette closes and opens again: the lap runs and has reached another tab.
+	w.game.hide();
+	w.game.show();
+	w.game.pump(2);
+	expect(w.browser.lap != null, "the lap is running");
+	w.reset();
+	const sel = w.list.sel;
+	// The pointer has rested on the second row of the list that is still drawn.
+	w.browser.hoverId = "302";
+	w.browser.hoverAt = w.env.clock;
+	w.env.clock += 6;
+	w.browser.tick();
+	expect(w.game.previews.length === 0 && w.sent.filter((e) => e.name.indexOf("Preview") >= 0).length === 0, "no preview is sent (" + JSON.stringify(w.sent.map((e) => e.name)) + ")");
+	expect(w.list.sel === sel && w.list.feeds === 0, "the game list is not fed and its selection does not move");
+	w.browser.onAct("leaf", "302");
+	expect(w.game.placed.length === 0 && w.game.previews.length === 0, "a press during the lap places and previews nothing");
+	// After the lap the same hover previews as before.
+	w.game.pump();
+	expect(w.browser.lap == null && same(w.rowIds(), ["301", "302"]), "the lap ended on the start tab");
+	w.reset();
+	w.browser.hoverId = "302";
+	w.browser.hoverAt = w.env.clock;
+	w.env.clock += 6;
+	w.browser.tick();
+	expect(same(w.game.previews, [302]), "after the lap a rested hover previews the part (" + JSON.stringify(w.game.previews) + ")");
 });
 
 console.log("");

@@ -13,6 +13,7 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -244,6 +245,15 @@ inline constexpr std::string_view kBasePlugin = "Starfield.esm";
 //       form id is this form's, so a mod part with the name of a shipped part, or
 //       the port part of a port and starboard pair, does not take the other's
 //       data. For a form the game could not read, the name alone, as before.
+// Known gap: only the base game's load-order byte (00) is turned into a plugin
+//    name. A part defined by another master (a DLC) and overridden by a patch is
+//    found by its name alone, so such a part is not found when the patch also
+//    renames it. Closing the gap needs the name of the plugin that defines the
+//    form: from the game's list of loaded files, or from the form's first source
+//    file. Neither read is verified on the supported game version, and a wrong
+//    file name would give a part another part's row, so nothing is guessed. A row
+//    saved with Assign is stored under the owner file and always found
+//    (FindPartMaker).
 // Dependencies: FormKey, LocalFormId. Reads two map entries. Opens no file.
 // Author: Moragar. Last modified: 2026-12-08.
 inline const MakerRecord* FindDefinedRecord(const MakerTable& table, std::uint32_t formId, std::string_view name, bool formRead)
@@ -262,23 +272,9 @@ inline const MakerRecord* FindDefinedRecord(const MakerTable& table, std::uint32
 	return nullptr;
 }
 
-// Purpose: one part's row. Inputs: as FindDefinedRecord, plus the owner file's
-//    name ("" when the game gave none). Outputs: the owner-file row when there is
-//    one (the player's own assignments are stored under that key), else the
-//    defining plugin's row, else nullptr.
-// Dependencies: FindDefinedRecord. Author: Moragar. Last modified: 2026-12-08.
-inline const MakerRecord* FindPartRecord(const MakerTable& table, std::string_view ownerPlugin, std::uint32_t formId,
-	std::string_view name, bool formRead)
-{
-	if (!ownerPlugin.empty()) {
-		const auto it = table.byForm.find(FormKey(ownerPlugin, LocalFormId(formId)));
-		if (it != table.byForm.end()) return &it->second;
-	}
-	return FindDefinedRecord(table, formId, name, formRead);
-}
-
 // Purpose: the maker, type, tag and category of one part, for the reply to the movie.
-// Inputs: as FindPartRecord. Outputs: found is true when any row names the part.
+// Inputs: as FindDefinedRecord, plus the owner file's name ("" when the game gave
+//    none). Outputs: found is true when any row names the part.
 //    The owner-file row comes first. What it leaves open is filled from the
 //    defining plugin's row: the maker when it has none (or the "Unsorted"
 //    placeholder), the type when it is empty, the tag and the category when the
@@ -325,6 +321,48 @@ inline bool KeywordReadWorth(int tried, int withKeywords)
 {
 	return withKeywords > 0 || tried < kKeywordDeadAfter;
 }
+
+// Purpose: the form ids whose keyword read faulted in this visit. Such a form is
+//    answered without its keywords and is not read again until the builder
+//    closes, so a form that always faults costs one read per visit.
+// Inputs: form ids. Outputs: Has is true for an id added since the last Clear.
+//    At kFaultedFormsCap ids no more are added; the set cannot grow without
+//    bound. Its own lock: the part list adds on the movie's thread and the
+//    visit's end clears.
+// Dependencies: none. Opens no file. Author: Moragar. Last modified: 2026-12-08.
+inline constexpr std::size_t kFaultedFormsCap = 4096;
+
+class FaultedForms
+{
+public:
+	bool Has(std::uint32_t formId) const
+	{
+		std::lock_guard<std::mutex> lock(mu_);
+		return ids_.find(formId) != ids_.end();
+	}
+
+	void Add(std::uint32_t formId)
+	{
+		std::lock_guard<std::mutex> lock(mu_);
+		if (ids_.size() < kFaultedFormsCap) ids_.insert(formId);
+	}
+
+	void Clear()
+	{
+		std::lock_guard<std::mutex> lock(mu_);
+		ids_.clear();
+	}
+
+	std::size_t Size() const
+	{
+		std::lock_guard<std::mutex> lock(mu_);
+		return ids_.size();
+	}
+
+private:
+	mutable std::mutex mu_;
+	std::unordered_set<std::uint32_t> ids_;
+};
 
 namespace maker_detail {
 
@@ -1243,14 +1281,6 @@ inline int ExactCategoryOffset(const std::vector<std::string>& ring, std::string
 	return fwd <= n / 2 ? fwd : fwd - n;
 }
 
-inline bool OnCategoryRing(const std::vector<std::string>& ring, std::string_view name)
-{
-	for (const auto& entry : ring) {
-		if (entry == name) return true;
-	}
-	return false;
-}
-
 inline std::string CategoryRingNext(const std::vector<std::string>& ring, std::string_view name)
 {
 	const int n = static_cast<int>(ring.size());
@@ -1308,59 +1338,6 @@ inline std::string ActiveCategoryLevel(std::string_view current, std::string_vie
 	if (!childNext.empty() && parentNext.empty()) return "child";
 	if (IsWeaponChildName(current)) return "child";
 	return "parent";
-}
-
-struct CategoryJump {
-	int offset = 0;
-	std::string level;
-	std::string expect;
-	// "" for a plain offset. "hold" when the target is not on the live ring:
-	// nothing is sent, and the movie shows a short hint instead.
-	std::string stage;
-	bool send = false;
-};
-
-// Purpose: one ChangeModuleCategory for a tile, on the level that contains it.
-// Inputs: the two levels, the open name, the live next name, the exact target
-//    name, and the level observed this open. Outputs: the offset and whether
-//    it may be sent. The game builds its ring from the category list, keeping
-//    the categories that have parts for the current selection; with a weapon
-//    selected that ring is the weapon group, and an offset wraps inside it.
-//    The menu has no event that changes which ring is built (its only
-//    category event is ChangeModuleCategory with an offset), so a target that
-//    is not on the live ring is held ("hold"), not sent. A name on both
-//    arrays is on the live one. SameCategory is not used.
-// Dependencies: ActiveCategoryLevel, ExactCategoryOffset.
-// Author: Moragar. Last modified: 2026-12-06.
-inline CategoryJump PlanCategoryJump(const CategoryLevels& levels, std::string_view current, std::string_view next,
-	std::string_view target, std::string_view session, std::string_view prev = {})
-{
-	CategoryJump jump;
-	jump.expect = std::string(target);
-	const std::string active = ActiveCategoryLevel(current, next, levels.parent, levels.child, session, prev);
-	const bool onParent = OnCategoryRing(levels.parent, target);
-	const bool onChild = OnCategoryRing(levels.child, target);
-	std::string level = active;
-	if (onParent && !onChild) level = "parent";
-	else if (onChild && !onParent) level = "child";
-	jump.level = level;
-	// The name the game just reported as next is one step on the live array,
-	// including a weapon-group neighbor that is not one of the five classes.
-	if (!next.empty() && next == target) {
-		jump.level = active;
-		jump.offset = 1;
-		jump.send = true;
-		return jump;
-	}
-	if (level != active) {
-		jump.level = active;
-		jump.stage = "hold";
-		return jump;
-	}
-	const auto& ring = level == "child" ? levels.child : levels.parent;
-	jump.offset = ExactCategoryOffset(ring, current, target);
-	jump.send = jump.offset != 0;
-	return jump;
 }
 
 // The scan card in panel-local pixels. y is below the category header, so

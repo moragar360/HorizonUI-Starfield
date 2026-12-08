@@ -158,6 +158,9 @@ std::atomic<int> g_kwProbed{ 0 };
 // (hsb::KeywordReadWorth).
 std::atomic<int> g_kwTried{ 0 };
 std::atomic<int> g_kwWith{ 0 };
+// Forms whose keyword read faulted this visit. They are answered without their
+// keywords and not read again until the builder closes.
+hsb::FaultedForms g_kwFaulted;
 
 // The movie generation that speaks protocol 0.2 (hsbFeed, hsbFiles, STATE, HOT, SET).
 constexpr int kMovieGen = 2;
@@ -1182,6 +1185,7 @@ void DropIndex()
 	g_kwProbed.store(0);
 	g_kwTried.store(0);
 	g_kwWith.store(0);
+	g_kwFaulted.Clear();
 }
 
 // Purpose: tell the movie this visit has no recipe index, so it can walk the
@@ -2269,6 +2273,9 @@ hsb::MakerHit MakerFromTable(std::uint32_t formId, const char* plugin, std::stri
 // Dependencies: the map from EnsureMakerFiles, LookupByID and ReadModuleKeywords.
 //    Read only. No file. This does not call DriveMovie. The keyword read stops
 //    for the rest of a visit once it has proven empty (hsb::KeywordReadWorth).
+//    A form whose keyword read faulted is answered like any other, with what
+//    the maker list gave, and is not read again in the visit (g_kwFaulted);
+//    the log counts such a skipped read as cached.
 //    Each call logs its counts. The first module of a visit also logs how many
 //    keywords it has.
 // Author: Moragar. Last modified: 2026-12-08.
@@ -2364,34 +2371,40 @@ std::string ResolveMakers(const std::string& body)
 			// tries the tab bracket and the leading brand before it calls the part Unsorted.
 			if (maker.empty()) {
 				ModuleKeywords keywords{};
-				if (read.form && hsb::KeywordReadWorth(g_kwTried.load(), g_kwWith.load())) {
+				if (read.form && g_kwFaulted.Has(id)) {
+					// This form's keyword read faulted earlier in the visit. It is
+					// not read again; the part is answered without its keywords.
+					++cachedCount;
+				} else if (read.form && hsb::KeywordReadWorth(g_kwTried.load(), g_kwWith.load())) {
 					keywords = ReadModuleKeywords(read.form, &keywordKey);
 					// A read that faulted counts as tried, so a read that always
 					// faults also stops for the visit.
 					g_kwTried.fetch_add(1);
 					if (keywords.count < 0) {
-						// Nothing is answered for this part, so the movie asks for it
-						// again with a later list.
+						// The part is still answered, with an empty maker, so the
+						// movie stores the answer and does not ask again. The form
+						// is remembered: no later list reads its keywords again.
 						++fault;
-						continue;
-					}
-					if (keywords.count > 0) {
-						++comp;
-						g_kwWith.fetch_add(1);
-					}
-					maker = MakerFromKeywords(keywords);
-					if (g_kwProbed.exchange(1) == 0) {
-						char first[48] = {};
-						char second[48] = {};
-						char third[48] = {};
-						CopyProbeId(first, sizeof(first), keywords.count > 0 ? keywords.kw[0] : nullptr);
-						CopyProbeId(second, sizeof(second), keywords.count > 1 ? keywords.kw[1] : nullptr);
-						CopyProbeId(third, sizeof(third), keywords.count > 2 ? keywords.kw[2] : nullptr);
-						char probe[220];
-						snprintf(probe, sizeof(probe), "kwprobe path=%d ptr=%d n=%d a=%s b=%s c=%s",
-							keywords.path, keywords.ptr, keywords.count < 0 ? 0 : keywords.count,
-							first[0] ? first : "-", second[0] ? second : "-", third[0] ? third : "-");
-						Fact("index", probe);
+						g_kwFaulted.Add(id);
+					} else {
+						if (keywords.count > 0) {
+							++comp;
+							g_kwWith.fetch_add(1);
+						}
+						maker = MakerFromKeywords(keywords);
+						if (g_kwProbed.exchange(1) == 0) {
+							char first[48] = {};
+							char second[48] = {};
+							char third[48] = {};
+							CopyProbeId(first, sizeof(first), keywords.count > 0 ? keywords.kw[0] : nullptr);
+							CopyProbeId(second, sizeof(second), keywords.count > 1 ? keywords.kw[1] : nullptr);
+							CopyProbeId(third, sizeof(third), keywords.count > 2 ? keywords.kw[2] : nullptr);
+							char probe[220];
+							snprintf(probe, sizeof(probe), "kwprobe path=%d ptr=%d n=%d a=%s b=%s c=%s",
+								keywords.path, keywords.ptr, keywords.count,
+								first[0] ? first : "-", second[0] ? second : "-", third[0] ? third : "-");
+							Fact("index", probe);
+						}
 					}
 				}
 			}

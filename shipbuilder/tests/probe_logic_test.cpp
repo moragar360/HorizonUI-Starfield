@@ -2339,7 +2339,7 @@ static void CheckDocs(const fs::path& repo, const fs::path& root)
 		Has(readme, "Do not enable StarUI Ship Builder with this mod."), "the readme keeps the conflict checks");
 	Expect(Has(readme, "## Why the 0.1 buttons were dead (p5)") && Has(readme, "23 left-button press and release pairs") && Has(readme, "MouseEvent.CLICK"),
 		"the readme explains the dead-button mechanism");
-	Expect(Has(readme, "`FACT input | presses=N eaten=M ... raw=R`") && Has(readme, "`CATEGORIES lap end closed tabs=`") && Has(readme, "FONT try=") &&
+	Expect(Has(readme, "`FACT input | presses=N eaten=M ... raw=R`") && Has(readme, "`CATEGORIES lap end closed tabs=`") && Has(readme, "`CATEGORIES probe`") && Has(readme, "Known gap: a part that a DLC defines and a patch plugin both overrides and renames") && Has(readme, "FONT try=") &&
 		Has(readme, "ping=0.2.0.0") && Has(readme, "thread=menu-close"), "the readme names the log lines the gates read");
 	Expect(Has(readme, "## Backend gaps, shown in the UI") && Has(readme, "No game data") && Has(readme, "No game signal") &&
 		Has(readme, "Not in the game: colors go to the parts you selected before Colors"), "the readme lists the marked backend gaps");
@@ -2877,7 +2877,7 @@ static void CheckMakerList(const fs::path& root)
 // shipped list is keyed by the plugin that defined it, so a part a mod overrides is found
 // through its defining row. The player's own row comes first, and a name is never a key
 // for another part.
-static void CheckPartMakerLookup()
+static void CheckPartMakerLookup(const fs::path& root)
 {
 	hsb::MakerTable table;
 	Expect(hsb::MergeMakerText(
@@ -2906,7 +2906,7 @@ static void CheckPartMakerLookup()
 	}
 	Expect(!hsb::FindPartMaker(table, "OtherMod.esm", 0x07000900u, "Mod Engine", true).found &&
 			hsb::FindDefinedRecord(table, 0x07000900u, "", true) == nullptr &&
-			hsb::FindPartRecord(table, "OtherMod.esm", 0x07000900u, "Mod Engine", true) == nullptr,
+			hsb::FindDefinedRecord(table, 0x07000900u, "Mod Engine", true) == nullptr,
 		"a part no row names is not found");
 	Expect(hsb::MergeMakerText(
 			R"({"parts":[{"plugin":"SomePatch.esm","form":"00076F0D","maker":"Unsorted","category":"Guns"},{"plugin":"OtherMod.esm","form":"00000900","maker":"Unsorted","type":"Engine"},{"plugin":"SomePatch.esm","form":"00011AF6","maker":"Mine","type":"Cargo","subtype":"","category":""}]})",
@@ -2914,9 +2914,9 @@ static void CheckPartMakerLookup()
 		"the player's rows parse");
 	{
 		const hsb::MakerHit filled = hsb::FindPartMaker(table, "SomePatch.esm", 0x00076F0Du, "KE-20 Cannon", true);
-		const hsb::MakerRecord* ownRow = hsb::FindPartRecord(table, "SomePatch.esm", 0x00076F0Du, "KE-20 Cannon", true);
+		const auto ownRow = table.byForm.find(hsb::FormKey("SomePatch.esm", 0x00076F0Du));
 		Expect(filled.found && filled.label == "Ballistic Solutions" && filled.type == "Weapon" && filled.subtype == "Ballistic" &&
-				filled.category == "Guns" && ownRow != nullptr && ownRow->category == "Guns",
+				filled.category == "Guns" && ownRow != table.byForm.end() && ownRow->second.category == "Guns",
 			"the player's row comes first, and what it leaves open is filled from the defining row");
 	}
 	{
@@ -2932,6 +2932,34 @@ static void CheckPartMakerLookup()
 	Expect(hsb::IsNoMaker("") && hsb::IsNoMaker("Unsorted") && !hsb::IsNoMaker("Deimos") && !hsb::IsNoMaker("unsorted") &&
 			hsb::kNoMakerLabel == "Unsorted" && hsb::kBasePlugin == "Starfield.esm",
 		"only the empty label and the placeholder mean no maker");
+	{
+		// The known gap of FindDefinedRecord: a part a DLC defines and a patch both
+		// overrides and renames has no key left. The player's Assign row closes it.
+		const hsb::MakerHit renamed = hsb::FindPartMaker(table, "SomePatch.esm", 0x05001A2Bu, "Belly Bay Mk II", true);
+		hsb::MakerTable assigned = table;
+		const bool parsed = hsb::MergeMakerText(
+			R"({"parts":[{"plugin":"SomePatch.esm","form":"00001A2B","maker":"Deimos","type":"Bay"}]})", assigned).parsed;
+		const hsb::MakerHit own = hsb::FindPartMaker(assigned, "SomePatch.esm", 0x05001A2Bu, "Belly Bay Mk II", true);
+		const std::string makersHeader = ReadFile(root / "src" / "hsb_makers.h");
+		Expect(!renamed.found && parsed && own.found && own.label == "Deimos" && own.type == "Bay" &&
+				Has(makersHeader, "// Known gap: only the base game's load-order byte (00) is turned into a plugin") &&
+				Has(makersHeader, "Neither read is verified on the supported game version") &&
+				!Has(makersHeader, "FindPartRecord") && !Has(makersHeader, "PlanCategoryJump"),
+			"a DLC part a patch overrides and renames is the documented gap: not found by form id, found once the player assigns it");
+	}
+	{
+		hsb::FaultedForms faults;
+		const bool empty = !faults.Has(0x00076F0Du) && faults.Size() == 0;
+		faults.Add(0x00076F0Du);
+		faults.Add(0x00076F0Du);
+		const bool kept = faults.Has(0x00076F0Du) && !faults.Has(0x00076F0Eu) && faults.Size() == 1;
+		for (std::uint32_t id = 1; id <= hsb::kFaultedFormsCap + 10; ++id) faults.Add(0x01000000u + id);
+		const bool capped = faults.Size() == hsb::kFaultedFormsCap && faults.Has(0x00076F0Du) &&
+			!faults.Has(0x01000000u + static_cast<std::uint32_t>(hsb::kFaultedFormsCap) + 10);
+		faults.Clear();
+		Expect(empty && kept && capped && faults.Size() == 0 && !faults.Has(0x00076F0Du) && hsb::kFaultedFormsCap == 4096,
+			"a form whose keyword read faulted is remembered until the visit ends, and the set is capped");
+	}
 	Expect(hsb::KeywordReadWorth(0, 0) && hsb::KeywordReadWorth(hsb::kKeywordDeadAfter - 1, 0) &&
 			!hsb::KeywordReadWorth(hsb::kKeywordDeadAfter, 0) && !hsb::KeywordReadWorth(5000, 0) &&
 			hsb::KeywordReadWorth(5000, 1) && hsb::kKeywordDeadAfter == 32,
@@ -3002,7 +3030,8 @@ static void CheckV7Makers(const fs::path& root)
 			Has(browser, "[\"Light Scythe\",\"Light Scythe\"]") &&
 			!Has(browser, "Light Scan"),
 		"makers: the file or keyword reply, then a bracketed category, then the leading brand, and only then Unsorted");
-	Expect(Has(FunctionBody(browser, "applyIndex", "internal"), "if(id.length > 0 && maker.length > 0 && this.makerFromIndex(id).length == 0)") &&
+	Expect(Has(FunctionBody(browser, "applyIndex", "internal"), "if(id.length > 0 && maker.length > 0 && this.makerByForm[id] == null)") &&
+			!Has(FunctionBody(browser, "applyIndex", "internal"), "makerFromIndex") &&
 			!Has(FunctionBody(browser, "applyIndex", "internal"), "this.cats = built") &&
 			!Has(FunctionBody(browser, "applyIndex", "internal"), "== \"C\"") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "this.noteRing(") &&
@@ -3013,6 +3042,55 @@ static void CheckV7Makers(const fs::path& root)
 			!Has(FunctionBody(browser, "namesAgree", "private static"), ".indexOf(") &&
 			Has(FunctionBody(browser, "typeTokens", "private static"), "word.length > 3 && word.charAt(word.length - 1) == \"s\""),
 		"the grid uses the menu's own tab names, and the keyword list is not drawn");
+	// The review fixes of the ring lap.
+	Expect(InOrder(FunctionBody(browser, "startLap"), {"if(next.length == 0)", "if(this.lapsThisShow >= LAP_SHOW_CAP)", "this.lapsThisShow++;",
+				"if(next == this.tabName && prev == this.tabName) { return this.probeRing(); }", "this.lap = {"}) &&
+			!Has(FunctionBody(browser, "startLap"), "next == this.tabName && prev == next") &&
+			CountOf(FunctionBody(browser, "probeRing"), "sendCategory(") == 1 && Has(FunctionBody(browser, "probeRing"), "this.sendCategory(1);") &&
+			Has(FunctionBody(browser, "probeRing"), "return this.heldCount != seen;") &&
+			!Has(FunctionBody(browser, "probeRing"), "this.lap = ") && !Has(FunctionBody(browser, "probeRing"), "showLoading") &&
+			!Has(FunctionBody(browser, "probeRing"), "settle") &&
+			InOrder(FunctionBody(browser, "lapFromProbe"), {"this.probeAt = -1;", "this.lap = {\"start\":from,\"startName\":this.probeName,\"from\":from,\"steps\":0,\"seen\":{}};",
+				"this.lapAt = getTimer();"}) &&
+			!Has(FunctionBody(browser, "lapFromProbe"), "sendCategory(") &&
+			InOrder(FunctionBody(browser, "onParts", "internal"), {"if(!this.noteRing(this.catIndex,this.tabName,this.tabCount,lockedHere))",
+				"if(this.probeAt >= 0 && this.lap == null && this.jumpIdx < 0 && this.catIndex != this.probeAt) { this.lapFromProbe(); }",
+				"if(this.lap != null) { this.noteTwinParts(list); }", "if(this.lapStep()) { this.inParts = false; this.invalidate(); return; }"}) &&
+			Has(FunctionBody(browser, "clearRing"), "this.probeAt = -1;"),
+		"a tab that is its own neighbor by name takes one +1 that leaves the index alone on a ring of one tab, and a lap from there on a ring of several");
+	Expect(Has(FunctionBody(browser, "hidePalette"), "if(this.paletteShown) { this.hidInCall = this.heldFromCall; }") &&
+			!Has(FunctionBody(browser, "hidePalette"), "lapsThisShow") &&
+			InOrder(FunctionBody(browser, "onParts", "internal"), {"if(shownNow)", "this.clearRing();", "if(!this.hidInCall) { this.lapsThisShow = 0; }", "this.hidInCall = false;"}) &&
+			InOrder(FunctionBody(browser, "sendCategory"), {"this.jumpBurst = false;", "var was:Boolean = this.heldFromCall;", "this.heldCount++;", "this.heldFromCall = true;",
+				"this.onParts(held);", "this.heldFromCall = was;"}),
+		"a palette show gets its laps back unless the hide before it came inside a category call");
+	Expect(InOrder(FunctionBody(browser, "applyIndex", "internal"), {"var before:String = this.shownOrder();", "this.assignMakers();", "this.rebuild();",
+				"if(this.shownOrder() != before) { this.refeed(); }"}) &&
+			CountOf(FunctionBody(browser, "applyIndex", "internal"), "this.refeed();") == 1 &&
+			InOrder(FunctionBody(browser, "lateMakers"), {"var before:String = this.shownOrder();", "this.askMakers();", "this.rebuild();", "if(this.shownOrder() != before) { this.refeed(); }"}) &&
+			CountOf(FunctionBody(browser, "lateMakers"), "this.refeed();") == 1 &&
+			!Has(FunctionBody(browser, "shownOrder"), "hsb.send") && !Has(FunctionBody(browser, "shownOrder"), "refeed"),
+		"the recipe index fills only a part with no answer, and the game list is fed again only when the shown order changed");
+	Expect(Has(FunctionBody(browser, "ringIndexOf"), "return this.ringFirst.hasOwnProperty(param1) ? int(this.ringFirst[param1]) : -1;") &&
+			InOrder(FunctionBody(browser, "noteRing"), {"if(this.ringFirst.hasOwnProperty(param2)) { e.twin = true; }", "else { this.ringFirst[param2] = param1; }"}) &&
+			InOrder(FunctionBody(browser, "jumpAgain"), {"this.retryIdx = this.jumpIdx;", "this.jumpIdx = -1;", "this.retryTab = name;"}) &&
+			InOrder(FunctionBody(browser, "retryJump"), {"var idx:int = this.retryIdx;", "this.retryIdx = -1;", "var kept:Object = idx >= 0 ? this.ring[idx] : null;",
+				"if(kept == null || String(kept.name) != name) { idx = this.ringIndexOf(name); }", "this.sendCategory(idx - this.catIndex);"}) &&
+			InOrder(FunctionBody(browser, "resolveIndex"), {"if(param3.length > 0 && this.rowById(param3) != null) { return this.catIndex; }",
+				"if(this.idxByForm.hasOwnProperty(param3)) { seenAt = int(this.idxByForm[param3]); }", "if(seenAt >= 0 && this.ring[seenAt] != null) { return seenAt; }",
+				"this.ringIndexOf(String(listed))"}) &&
+			InOrder(FunctionBody(browser, "noteTwinParts"), {"if(here == null || here.twin != true || param1 == null) { return; }", "this.idxByForm[String(e.uFormID)] = this.catIndex;"}) &&
+			Has(FunctionBody(browser, "onParts", "internal"), "this.idxByForm[String(e.uFormID)] = this.catIndex;") &&
+			InOrder(FunctionBody(browser, "clearRing"), {"this.ringFirst = {};", "this.idxByForm = {};", "this.idxByPart = {};"}) &&
+			Has(FunctionBody(browser, "clearJump"), "this.retryIdx = -1;"),
+		"a retry keeps the index it was for and a part goes by the index it was listed at, so the second of two tabs with one name is reached");
+	Expect(InOrder(FunctionBody(browser, "selectPart"), {"if(this.lap != null) { return; }", "var list:Object = this.nativeList();"}) &&
+			InOrder(FunctionBody(browser, "previewById"), {"if(this.lap != null) { return; }", "this.hsb.send(\"ShipEditor_PreviewShipPart\""}) &&
+			Has(FunctionBody(browser, "placePart"), "if(this.lap != null || this.readOnly || this.browseTab.length > 0 || param1.indexOf(\"find:\") == 0) { return; }") &&
+			Has(FunctionBody(browser, "tick", "internal"),
+				"if(this.lap == null && this.hoverId.indexOf(\"find:\") != 0 && this.hoverId != this.selId && !this.hsb.holdsPointer()) { this.selectPart(this.hoverId); }") &&
+			CountOf(browser, "\"ShipEditor_PreviewShipPart\"") == 1,
+		"no part is selected, previewed or placed while the lap runs");
 	Expect(InOrder(FunctionBody(browser, "makerFromCategory", "internal static"), {"var open:int = s.lastIndexOf(\"[\");", "if(open < 0 || close < open + 2 || close != s.length - 1) { return \"\"; }"}) &&
 			InOrder(FunctionBody(browser, "baseCategory", "internal static"), {"var p:int = s.indexOf(\" (\");", "var q:int = s.indexOf(\" [\");", "return s.substring(0,cut);"}),
 		"\"Bays [DerreTech]\" names DerreTech, and \"Weapons (Laser) [VTI]\" belongs to Weapons");
@@ -3045,7 +3123,14 @@ static void CheckV7Makers(const fs::path& root)
 			InOrder(makers, {"if (g_makerFileState.load() == 0) {", "return {};", "MakerFromTable", "if (maker.empty())", "hsb::KeywordReadWorth(g_kwTried.load(), g_kwWith.load())",
 				"ReadModuleKeywords", "g_kwTried.fetch_add(1);", "if (!maker.empty()) {", "++named;", "reply.append(idText);"}) &&
 			!Has(makers, "if (maker.empty()) continue;") &&
-			InOrder(CppBody(plugin, "void DropIndex()"), {"g_kwProbed.store(0);", "g_kwTried.store(0);", "g_kwWith.store(0);"}) &&
+			InOrder(CppBody(plugin, "void DropIndex()"), {"g_kwProbed.store(0);", "g_kwTried.store(0);", "g_kwWith.store(0);", "g_kwFaulted.Clear();"}) &&
+			Has(plugin, "hsb::FaultedForms g_kwFaulted;") &&
+			InOrder(makers, {"if (maker.empty())", "if (read.form && g_kwFaulted.Has(id)) {", "++cachedCount;",
+				"} else if (read.form && hsb::KeywordReadWorth(g_kwTried.load(), g_kwWith.load())) {", "ReadModuleKeywords", "if (keywords.count < 0) {", "++fault;",
+				"g_kwFaulted.Add(id);", "} else {", "maker = MakerFromKeywords(keywords);", "reply.append(idText);"}) &&
+			// The two skips left are a line that is not a form id and a control character
+			// in a field: a faulted keyword read still gets its reply line.
+			CountOf(makers, "ReadModuleKeywords(") == 1 && CountOf(makers, "continue;") == 2 &&
 			Has(CppBody(plugin, "hsb::MakerHit MakerFromTable("), "return hsb::FindPartMaker(g_makerTable, pluginName, formId, name, formRead);") &&
 			Has(makers, "partType") && Has(makers, "partSubtype") && Has(makers, "partCategory") &&
 			!Has(makers, "maker = \"Unsorted\"") &&
@@ -3058,7 +3143,7 @@ static void CheckV7Makers(const fs::path& root)
 			Has(plugin, "ShowOnGrid") &&
 			Has(plugin, "FormType::kFLST") && !Has(plugin, "if (cat.count > 0)") &&
 			InOrder(plugin, {"if (kind == \"catalog\")", "heldCatalog = MakerCatalog();", "if (params.ret) *params.ret = heldCatalog.c_str();"}),
-		"every asked part is answered once the maker files are read, a part nothing names with an empty maker, and the keyword read stops once it has proven empty");
+		"every asked part is answered once the maker files are read, a part nothing names or whose keyword read faulted with an empty maker; a faulted form is not read again in the visit, and the keyword read stops once it has proven empty");
 	Expect(InOrder(CppBody(plugin, "void EnsureMakerFiles"), {"makers.json", "makers_user.json", "OverlayRecord"}) &&
 			Has(CppBody(plugin, "void EnsureMakerFiles"), "g_makerFileState.store(1)") &&
 			!Has(CppBody(plugin, "void EnsureMakerFiles"), "WriteFlushed") &&
@@ -3713,17 +3798,7 @@ static void CheckCategoryCache(const fs::path& root)
 		"Grav Drives", "Habs", "Reactors", "Shields", "Structural", "Weapons", "Antares Fulcrum Components",
 		"Ballistic", "Energy", "Electromagnetic", "Particle", "Missiles", "Bays", "CARGO", "Cockpits",
 		"Dockers", "Engines", "Equipment", "Fuel Tanks", "Gear"};
-	const std::vector<std::string> keywordRing = {
-		"Grav Drives", "Habs [Deimos]", "Reactors", "Shields", "Structural", "Weapons", "Cockpits (Supplemental)",
-		"Habs (Misc)", "Ballistic", "Energy", "Electromagnetic", "Particle", "Missiles", "Bays", "CARGO", "Cockpits",
-		"Dockers", "Engines", "Equipment", "Fuel Tanks", "Gear"};
 	const std::vector<std::string> groupRing = {"Weapons", "Ballistic", "Energy", "Electromagnetic", "Particle", "Missiles", "Equipment", "Structural"};
-	hsb::CategoryLevels menu;
-	menu.parent = parentRing;
-	menu.child = groupRing;
-	hsb::CategoryLevels keywordMenu;
-	keywordMenu.parent = keywordRing;
-	keywordMenu.child = groupRing;
 	auto apply = [](const std::vector<std::string>& ring, const std::string& from, int offset) {
 		const int n = static_cast<int>(ring.size());
 		int at = -1;
@@ -3734,42 +3809,13 @@ static void CheckCategoryCache(const fs::path& root)
 		const int i = (at + (offset % n) + n) % n;
 		return ring[static_cast<std::size_t>(i)];
 	};
-	auto land = [&](const hsb::CategoryLevels& levels, const std::string& from, const std::string& next, const std::string& target, const std::string& session) {
-		const auto plan = hsb::PlanCategoryJump(levels, from, next, target, session);
-		if (!plan.send) return std::string();
-		const auto& ring = plan.level == "child" ? levels.child : levels.parent;
-		const auto landed = apply(ring, from, plan.offset);
-		if (landed == target) return landed;
-		const auto fix = hsb::PlanCategoryJump(levels, landed, hsb::CategoryRingNext(ring, landed), target, plan.level);
-		if (!fix.send) return landed;
-		const auto& ring2 = fix.level == "child" ? levels.child : levels.parent;
-		return apply(ring2, landed, fix.offset);
-	};
-	Expect(land(menu, "Weapons", "Antares Fulcrum Components", "Habs", "") == "Habs",
-		"from Weapons on the parent list, one offset lands on Habs");
-	Expect(land(menu, "Shields", "Structural", "Habs", "") == "Habs",
-		"from Shields, one offset lands on Habs");
-	Expect(land(menu, "Cockpits", "Dockers", "Habs", "") == "Habs",
-		"from Cockpits, one offset lands on Habs");
-	Expect(land(menu, "Ballistic", "Energy", "Habs", "") == "Habs",
-		"from the Ballistic sub-tab on the parent list, one offset lands on Habs");
-	Expect(hsb::PlanCategoryJump(menu, "Shields", "Structural", "Habs", "").send &&
-			hsb::PlanCategoryJump(menu, "Weapons", "Antares Fulcrum Components", "Habs", "").offset == -4,
-		"a parent-list click is one category offset");
 	const auto wrapped = apply(groupRing, "Weapons", hsb::ExactCategoryOffset(parentRing, "Weapons", "Habs"));
 	Expect(wrapped == "Particle" && wrapped != "Habs",
 		"the parent offset from Weapons wraps onto Particle inside the weapon group");
 	// The weapon group is the ring the game builds while a weapon is selected.
-	// -1 from its Weapons wraps to its own Structural (the playtest), so a tab
-	// that is not on the live ring is held, not sent.
+	// -1 from its Weapons wraps to its own Structural (the playtest).
 	Expect(apply(groupRing, "Weapons", -1) == "Structural",
 		"-1 from the group's Weapons wraps to the group's Structural");
-	const auto held = hsb::PlanCategoryJump(menu, "Weapons", "Ballistic", "Habs", "");
-	Expect(!held.send && held.offset == 0 && held.stage == "hold" && held.level == "child",
-		"a Weapons tab whose next is Ballistic holds a parent target instead of sending");
-	const auto subHeld = hsb::PlanCategoryJump(menu, "Ballistic", "Energy", "Habs", "child");
-	Expect(!subHeld.send && subHeld.stage == "hold",
-		"a weapon sub-tab inside the group holds a parent target");
 	// A probe log's ring: iCategoryIndex is the position on the live ring, and it wraps.
 	const std::vector<std::string> loggedRing = {"Equipment", "Structural", "Weapons", "Fuel Tanks (Booster)",
 		"Reactors (Supplemental)", "Ballistic", "Energy", "Electromagnetic", "Particle", "Missiles"};
@@ -3785,31 +3831,10 @@ static void CheckCategoryCache(const fs::path& root)
 			hsb::ActiveCategoryLevel("Weapons", "Ballistic", parentRing, groupRing, "parent", "Structural") == "child" &&
 			hsb::ActiveCategoryLevel("Weapons", "Antares Fulcrum Components", parentRing, groupRing, "child", "Structural") == "parent",
 		"Weapons, Equipment and Structural are told apart by their previous name, so Habs from Ballistic does not land on Weapons");
-	// A weapon class that is not on the known main ring is held, not walked to Weapons.
-	const std::vector<std::string> mainRing = {
-		"Grav Drives", "Habs", "Reactors", "Shields", "Structural", "Weapons", "Antares Fulcrum Components",
-		"Bays", "CARGO", "Cockpits", "Dockers", "Engines", "Equipment", "Fuel Tanks", "Gear"};
-	hsb::CategoryLevels mainMenu;
-	mainMenu.parent = mainRing;
-	mainMenu.child = groupRing;
-	const auto toGroup = hsb::PlanCategoryJump(mainMenu, "Shields", "Structural", "Ballistic", "parent", "Reactors");
-	Expect(!toGroup.send && toGroup.stage == "hold",
-		"a weapon class not on the main ring is held, so the click never ends on Weapons");
-	const auto onMain = hsb::PlanCategoryJump(menu, "Shields", "Structural", "Ballistic", "parent", "Reactors");
-	Expect(onMain.send && apply(parentRing, "Shields", onMain.offset) == "Ballistic",
-		"a weapon class on the main ring is one offset there");
-	const auto inGroupStep = hsb::PlanCategoryJump(mainMenu, "Weapons", "Ballistic", "Missiles", "parent", "Structural");
-	Expect(inGroupStep.send && inGroupStep.level == "child" &&
-			apply(groupRing, "Weapons", inGroupStep.offset) == "Missiles",
-		"on Weapons with Ballistic next, the weapon class is one in-group offset");
 	Expect(hsb::ExactCategoryOffset(groupRing, "Ballistic", "Missiles") == 4 &&
 			apply(groupRing, "Ballistic", hsb::ExactCategoryOffset(groupRing, "Ballistic", "Missiles")) == "Missiles" &&
 			apply(groupRing, "Missiles", hsb::ExactCategoryOffset(groupRing, "Missiles", "Weapons")) == "Weapons",
 		"weapon-group offsets are taken on the 8-name group");
-	Expect(land(keywordMenu, "Shields", "Structural", "Habs [Deimos]", "") == "Habs [Deimos]" &&
-			land(keywordMenu, "Shields", "Structural", "Habs (Misc)", "") == "Habs (Misc)" &&
-			land(keywordMenu, "Shields", "Structural", "Habs [Deimos]", "") != land(keywordMenu, "Shields", "Structural", "Habs (Misc)", ""),
-		"Habs [Deimos] and Habs (Misc) are different targets");
 	Expect(hsb::IsWeaponGroupOnly(groupRing) && !hsb::IsWeaponGroupOnly(parentRing),
 		"the 8-name weapon group is not a complete category list");
 	const std::vector<hsb::CategoryTile> rows = {
@@ -4946,7 +4971,7 @@ int main()
 	CheckV7Input(root);
 	CheckV7Pills(root);
 	CheckMakerList(root);
-	CheckPartMakerLookup();
+	CheckPartMakerLookup(root);
 	CheckV7Makers(root);
 	CheckV7Stats(root);
 	CheckV7Categories(root);

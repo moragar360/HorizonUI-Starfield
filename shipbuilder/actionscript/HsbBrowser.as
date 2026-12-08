@@ -123,7 +123,7 @@ package
       // The name of the tab a tile click is heading for, for the Loading line and the hint.
       private var jumpTab:String = "";
       // The game's category ring for this palette show, by iCategoryIndex. Each entry
-      // is {index, name, count, locked}; ringList holds the same entries in index
+      // is {index, name, count, locked, twin}; ringList holds the same entries in index
       // order. The names are the game's own text and are only shown. A tile click
       // sends the difference of two reported indices, never a counted or named step.
       // The table is emptied when the palette hides and when the game reports
@@ -144,6 +144,30 @@ package
       // it asks the loop for the next step, so a lap never nests one call per tab.
       private var lapSending:Boolean = false;
       private var lapMore:Boolean = false;
+      // The index the ring probe was sent from, or -1 (probeRing). The open tab and
+      // both its neighbors carried one name, so names cannot tell a ring of one tab
+      // from tabs that share a name. One +1 can: the same index answers, or another.
+      private var probeAt:int = -1;
+      private var probeName:String = "";
+      // Part lists handed over after a category call returned (sendCategory). The
+      // probe reads it to learn whether the game answered inside the call.
+      private var heldCount:int = 0;
+      // True while such a list is handled: it arrived inside the category call.
+      private var heldFromCall:Boolean = false;
+      // The palette was hidden by a list that arrived inside a category call. That
+      // is the game's answer to a step, not the player closing the palette.
+      private var hidInCall:Boolean = false;
+      // The first tab seen under each name in this palette show: {name: index}. A
+      // later tab of that name is a twin (its ring entry says so).
+      private var ringFirst:Object = {};
+      // The ring index a part was last listed at in this palette show, by form id
+      // and by cleaned name. Written for every built tab and, during the lap, for a
+      // twin, so a part on the second of two tabs that share a name is found on
+      // its own tab. Emptied with the ring table.
+      private var idxByForm:Object = {};
+      private var idxByPart:Object = {};
+      // The index a waiting retry was heading for (retryJump), or -1.
+      private var retryIdx:int = -1;
       // The last PartEntries had the palette shown.
       private var paletteShown:Boolean = false;
       // Part count and locked count of the open tab, from the last PartEntries.
@@ -453,7 +477,8 @@ package
       // Purpose: ask the open tab's makers once more when the first ask came before
       //    the plugin had read its maker files, so the parts are not left in the
       //    Unsorted group until another tab is opened.
-      // Inputs: none. Outputs: one more askMakers and one regroup, once.
+      // Inputs: none. Outputs: one more askMakers and one regroup, once. The game
+      //    list is fed again only when the regroup moved a row (shownOrder).
       // Dependencies: makersRead (the plugin's "makerlist" reply is empty until the
       //    files are read), askMakers. Called when the game sends a module card
       //    (learn), which follows every part list; nothing polls for it.
@@ -462,12 +487,14 @@ package
       {
          if(!this.makersLate || this.lap != null || this.data == null || !this.makersRead()) { return; }
          this.makersLate = false;
+         var before:String = this.shownOrder();
          this.askMakers();
          this.assignMakers();
          this.noteSeenMakers();
          this.tileGen++;
          this.rebuild();
-         this.refeed();
+         // A feed can preview a part, so the game list is fed only when a row moved.
+         if(this.shownOrder() != before) { this.refeed(); }
          this.invalidate();
          this.hsb.note("MAKERS asked again, the maker files are read");
       }
@@ -509,6 +536,12 @@ package
          {
             this.clearRing();
             this.lapWanted = !this.upgrade;
+            // A new show gets its laps back, so closing the palette while it scans
+            // never uses them up. Only a hide the game sent inside a category call
+            // keeps the count: a game that hid the palette on every step could not
+            // start lap after lap.
+            if(!this.hidInCall) { this.lapsThisShow = 0; }
+            this.hidInCall = false;
          }
          this.inParts = true;
          var raw:String = String(param1.sCategoryName);
@@ -537,6 +570,11 @@ package
                this.noteRing(this.catIndex,this.tabName,this.tabCount,lockedHere);
                this.lapWanted = true;
             }
+            // The ring probe's +1 reached another index: the tabs share a name, and
+            // the lap goes on from here.
+            if(this.probeAt >= 0 && this.lap == null && this.jumpIdx < 0 && this.catIndex != this.probeAt) { this.lapFromProbe(); }
+            // The lap builds no rows, so a twin's parts are noted now.
+            if(this.lap != null) { this.noteTwinParts(list); }
          }
          this.seedCategories();
          // A landing of the lap, or of a tile click, is a step and not a tab to show.
@@ -570,9 +608,11 @@ package
                if(!this.upgrade)
                {
                   this.tabByForm[String(e.uFormID)] = this.tabName;
+                  this.idxByForm[String(e.uFormID)] = this.catIndex;
                   if(partKey.length > 0)
                   {
                      this.tabByPart[partKey] = this.tabName;
+                     this.idxByPart[partKey] = this.catIndex;
                      if(!this.seenParts.hasOwnProperty(partKey)) { this.seenCount++; }
                      this.seenParts[partKey] = {"name":this.cleanText(name),"tab":this.tabName,"maker":"","id":String(e.uFormID)};
                   }
@@ -1088,8 +1128,10 @@ package
       // Purpose: move the game to another category with one offset.
       // Inputs: the signed offset. Outputs: one ChangeModuleCategory. Part lists
       //    that arrive inside the call are kept, and the last one is handled once
-      //    after the call. Dependencies: changeCategory, onParts.
-      // Author: Moragar. Last modified: 2026-12-06.
+      //    after the call. While it is handled heldFromCall is true, so a hide the
+      //    game sent in answer to the step is told from the player closing the
+      //    palette (hidePalette). Dependencies: changeCategory, onParts.
+      // Author: Moragar. Last modified: 2026-12-08.
       private function sendCategory(param1:int):void
       {
          this.jumpBurst = true;
@@ -1098,7 +1140,14 @@ package
          this.jumpBurst = false;
          var held:Object = this.jumpHeld;
          this.jumpHeld = null;
-         if(held != null) { this.onParts(held); }
+         if(held != null)
+         {
+            var was:Boolean = this.heldFromCall;
+            this.heldCount++;
+            this.heldFromCall = true;
+            this.onParts(held);
+            this.heldFromCall = was;
+         }
       }
 
       // Purpose: the game's text as a field shows it ($ keys translated, markup
@@ -2058,11 +2107,15 @@ package
       //    before a rebuild), the list is fed once and searched again; when it still
       //    does not, the preview is sent for the form id itself (previewById), so
       //    the part shown is the part pointed at and never the entry beside it.
+      //    Nothing while the lap runs: the game is on another tab at each step.
       // Dependencies: listIndexOf, refeed, previewById, notePick. Runs on a click, a
       //    rested hover or a landing. Not per frame.
       // Author: Moragar. Last modified: 2026-12-08.
       private function selectPart(param1:String):void
       {
+         // The lap is stepping the game through its tabs. A selection now would send a
+         // preview for a list that is not the one shown.
+         if(this.lap != null) { return; }
          var list:Object = this.nativeList();
          if(list == null || this.readOnly || this.browseTab.length > 0 || param1.indexOf("find:") == 0) { return; }
          // The game list's own index for this form id. Counting Horizon's rows gave the
@@ -2111,11 +2164,12 @@ package
       //    ShipEditor_PreviewShipPart with that form id, the event and payload the
       //    game's own list sends for a selection. Sent once per id: a repeat for
       //    the id already previewed does nothing. Not in upgrade mode: the upgrade
-      //    list goes through the game's own handlers only.
+      //    list goes through the game's own handlers only. Not while the lap runs.
       // Dependencies: hsb.send, notePick. Not per frame.
       // Author: Moragar. Last modified: 2026-12-08.
       private function previewById(param1:String):void
       {
+         if(this.lap != null) { return; }
          if(this.upgrade || (this.previewId == param1 && this.selId == param1)) { return; }
          if(this.data == null || !Boolean(this.data.bShowWidget)) { return; }
          this.selId = param1;
@@ -2162,7 +2216,7 @@ package
       // Author: Moragar. Last modified: 2026-12-08.
       private function placePart(param1:String):void
       {
-         if(this.readOnly || this.browseTab.length > 0 || param1.indexOf("find:") == 0) { return; }
+         if(this.lap != null || this.readOnly || this.browseTab.length > 0 || param1.indexOf("find:") == 0) { return; }
          if(this.rowById(param1) == null)
          {
             this.hsb.note("PLACE skipped, not on the open list");
@@ -2363,7 +2417,8 @@ package
          if(this.hoverAt >= 0 && this.hoverId.length > 0 && this.hsb.frame() - this.hoverAt >= DWELL_FRAMES)
          {
             this.hoverAt = -1;
-            if(this.hoverId.indexOf("find:") != 0 && this.hoverId != this.selId && !this.hsb.holdsPointer()) { this.selectPart(this.hoverId); }
+            // A hover that rested while the lap runs previews nothing.
+            if(this.lap == null && this.hoverId.indexOf("find:") != 0 && this.hoverId != this.selId && !this.hsb.holdsPointer()) { this.selectPart(this.hoverId); }
          }
          if(this.dirty) { this.paint(); }
       }
@@ -2478,6 +2533,7 @@ package
          this.jumpEchoes = 0;
          this.jumpRetried = false;
          this.retryTab = "";
+         this.retryIdx = -1;
       }
 
       // Purpose: record what the game reported for one tab of its ring.
@@ -2485,7 +2541,9 @@ package
       //    the locked count.
       // Outputs: true when the entry is stored or refreshed. false when this index is
       //    already known under another name: the game built another ring, and the
-      //    caller starts the table over. Dependencies: none. One small object per tab.
+      //    caller starts the table over. The first tab seen under a name answers for
+      //    that name (ringFirst); a later tab of the same name is marked a twin.
+      // Dependencies: none. One small object per tab.
       // Author: Moragar. Last modified: 2026-12-08.
       private function noteRing(param1:int, param2:String, param3:int, param4:int):Boolean
       {
@@ -2494,7 +2552,9 @@ package
          if(e != null && String(e.name) != param2) { return false; }
          if(e == null)
          {
-            e = {"index":param1,"name":param2,"count":param3,"locked":param4};
+            e = {"index":param1,"name":param2,"count":param3,"locked":param4,"twin":false};
+            if(this.ringFirst.hasOwnProperty(param2)) { e.twin = true; }
+            else { this.ringFirst[param2] = param1; }
             this.ring[param1] = e;
             var at:int = this.ringList.length;
             while(at > 0 && int(this.ringList[at - 1].index) > param1) { at--; }
@@ -2509,51 +2569,78 @@ package
          return true;
       }
 
-      // Purpose: empty the ring table. Inputs: none. Outputs: no tab is known; the
-      //    tiles are rebuilt on their next use. Dependencies: none.
+      // Purpose: empty the ring table. Inputs: none. Outputs: no tab is known, no
+      //    part has a ring index, no probe waits; the tiles are rebuilt on their
+      //    next use. Dependencies: none.
       // Author: Moragar. Last modified: 2026-12-08.
       private function clearRing():void
       {
          this.ring = {};
          this.ringList = [];
+         this.ringFirst = {};
+         this.idxByForm = {};
+         this.idxByPart = {};
+         this.probeAt = -1;
          this.ringClosed = false;
          this.catTotal = -1;
          this.tileGen++;
       }
 
       // Purpose: the ring index of a tab by its exact name. Inputs: the name.
-      // Outputs: iCategoryIndex, or -1 when the ring has no such tab. Used only to
-      //    turn a name from outside the ring (a Find hit, a saved row, a retry) into
-      //    an index; a tile already carries its index. Dependencies: ringList.
+      // Outputs: iCategoryIndex of the first tab seen under that name, or -1 when
+      //    the ring has no such tab. A name is the last resort: a tile carries its
+      //    index, a retry keeps the index it was for (retryIdx), and a part goes by
+      //    the index it was listed at (idxByForm, idxByPart), so the second of two
+      //    tabs that share a name is not lost. Dependencies: ringFirst.
       // Author: Moragar. Last modified: 2026-12-08.
       private function ringIndexOf(param1:String):int
       {
+         return this.ringFirst.hasOwnProperty(param1) ? int(this.ringFirst[param1]) : -1;
+      }
+
+      // Purpose: remember where a twin's parts are. Two tabs can share a name, and a
+      //    name finds only the first, so the parts of a later tab of that name are
+      //    kept by ring index.
+      // Inputs: the part list of the open tab. Outputs: idxByForm and idxByPart
+      //    entries, only when the open tab is a twin. A ring with no shared name
+      //    costs one check per landing. Dependencies: ring, cleanText.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function noteTwinParts(param1:Array):void
+      {
+         var here:Object = this.ring[this.catIndex];
+         if(here == null || here.twin != true || param1 == null) { return; }
          var i:int = 0;
-         while(i < this.ringList.length)
+         while(i < param1.length)
          {
-            if(String(this.ringList[i].name) == param1) { return int(this.ringList[i].index); }
+            var e:Object = param1[i];
+            if(e != null && e.uFormID != null)
+            {
+               this.idxByForm[String(e.uFormID)] = this.catIndex;
+               var key:String = this.cleanText(String(e.text)).toLowerCase();
+               if(key.length > 0) { this.idxByPart[key] = this.catIndex; }
+            }
             i++;
          }
-         return -1;
       }
 
       // Purpose: the game hid the palette. The ring belongs to one palette show, so
       //    the table, a lap and a click under way all end here.
-      // Inputs: none. Outputs: the ring emptied, no lap, no jump. A hide in the middle
-      //    of a lap or a click is not a new show: the laps already started keep
-      //    counting, so a game that hid the palette on every category step could
-      //    not start lap after lap. Dependencies: endLap, clearRing, clearJump.
+      // Inputs: none. Outputs: the ring emptied, no lap, no jump, and hidInCall: true
+      //    when this hide arrived inside a category call. The next show then keeps
+      //    the count of laps started (onParts), so a game that hid the palette on
+      //    every category step could not start lap after lap. Any other hide is the
+      //    player closing the palette, and the next show starts counting anew.
+      // Dependencies: endLap, clearRing, clearJump.
       // Author: Moragar. Last modified: 2026-12-08.
       private function hidePalette():void
       {
-         var busy:Boolean = this.lap != null || this.jumpIdx >= 0 || this.retryTab.length > 0;
+         if(this.paletteShown) { this.hidInCall = this.heldFromCall; }
          this.paletteShown = false;
          this.endLap("hidden");
          this.clearRing();
          this.clearJump();
          this.jumpHint = "";
          this.lapWanted = false;
-         if(!busy) { this.lapsThisShow = 0; }
       }
 
       // Purpose: read the game's whole category ring: one forward lap, run each time
@@ -2563,8 +2650,9 @@ package
       // Inputs: the open tab (catIndex, tabName) and its neighbors in this.data.
       // Outputs: true when the lap started and its first step was sent; the caller
       //    then builds nothing for this tab. false when no lap is needed or allowed:
-      //    upgrade mode, a ring of one tab, Flight Check open (the lap waits), or
-      //    LAP_SHOW_CAP laps already started in this palette show.
+      //    upgrade mode, a tab with no neighbor, Flight Check open (the lap waits), or
+      //    LAP_SHOW_CAP laps already started in this palette show. When the open tab
+      //    and both neighbors carry one name, probeRing sends the one step instead.
       // Bounds: one ring trip. Each landing sends one +1 (lapStep) until the start
       //    index returns, at most CAT_CAP steps. A game that stops answering is
       //    caught by checkLoadingCap. No timer, no polling, no file.
@@ -2582,8 +2670,8 @@ package
          this.lapWanted = false;
          var next:String = this.data != null ? this.menuTab(this.data.sNextCategoryName) : "";
          var prev:String = this.data != null ? this.menuTab(this.data.sPrevCategoryName) : "";
-         // No neighbor, or the tab is its own neighbor on both sides: a ring of one tab.
-         if(next.length == 0 || (next == this.tabName && prev == this.tabName))
+         // No neighbor: a ring of one tab.
+         if(next.length == 0)
          {
             this.ringClosed = true;
             this.catTotal = this.ringList.length;
@@ -2595,6 +2683,9 @@ package
             return false;
          }
          this.lapsThisShow++;
+         // The tab is its own neighbor on both sides by name. That is a ring of one
+         // tab, or tabs that share a name; the index tells them apart.
+         if(next == this.tabName && prev == this.tabName) { return this.probeRing(); }
          this.lap = {"start":this.catIndex,"startName":this.tabName,"from":this.catIndex,"steps":0,"seen":{}};
          this.lap.seen[this.catIndex] = true;
          this.lapAt = getTimer();
@@ -2605,6 +2696,51 @@ package
          if(this.visible && !this.collapsed) { this.paint(); }
          this.lapSend();
          return true;
+      }
+
+      // Purpose: tell a ring of one tab from tabs that share one name, when the open
+      //    tab and both its neighbors carry that name.
+      // Inputs: the open tab. Outputs: one +1. Until the game answers, the ring is
+      //    taken as one tab and the open tab is built and usable: nothing waits, no
+      //    line is shown, and a game that says nothing costs nothing. The answer
+      //    comes as a part list (onParts): the same index is a ring of one tab;
+      //    another index is a ring of several, and lapFromProbe goes on as a lap.
+      //    Returns true when the game answered inside the call, so that answer was
+      //    already built and the caller builds nothing.
+      // Bounds: one event. It counts as one of the show's laps (startLap).
+      // Dependencies: sendCategory, onParts, lapFromProbe.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function probeRing():Boolean
+      {
+         this.probeAt = this.catIndex;
+         this.probeName = this.tabName;
+         this.ringClosed = true;
+         this.catTotal = this.ringList.length;
+         this.hsb.note("CATEGORIES probe at=" + this.catIndex + " " + this.tabName);
+         var seen:int = this.heldCount;
+         this.sendCategory(1);
+         return this.heldCount != seen;
+      }
+
+      // Purpose: the probe's +1 landed on another index, so the ring has several
+      //    tabs under one name. The landing is the lap's first step.
+      // Inputs: probeAt and probeName (the tab the probe left), and the open tab.
+      // Outputs: a lap that started at the probe's tab; onParts hands this landing
+      //    to lapStep, which sends the next +1. The lap ends on the tab the probe
+      //    left, as any lap does. Dependencies: lapStep (through onParts), hsb.settle.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function lapFromProbe():void
+      {
+         var from:int = this.probeAt;
+         this.probeAt = -1;
+         this.ringClosed = false;
+         this.catTotal = -1;
+         this.lap = {"start":from,"startName":this.probeName,"from":from,"steps":0,"seen":{}};
+         this.lap.seen[from] = true;
+         this.lapAt = getTimer();
+         this.hsb.note("CATEGORIES lap start at=" + from + " " + this.probeName + " after the probe");
+         this.hsb.settle();
+         if(this.visible && !this.collapsed) { this.paint(); }
       }
 
       // Purpose: send the lap's next +1. Inputs: none. Outputs: one
@@ -2747,8 +2883,9 @@ package
 
       // Purpose: the one retry of a click that landed somewhere else: the game built
       //    another ring since the lap. The table starts over, one lap reads the new
-      //    ring, and the click is sent again by the tab's exact name (retryJump).
-      // Inputs: jumpTab. Outputs: true when a lap or the retry was sent. false when
+      //    ring, and the click is sent again for the same index, or by the tab's
+      //    exact name when that index now carries another tab (retryJump).
+      // Inputs: jumpTab, jumpIdx. Outputs: true when a lap or the retry was sent. false when
       //    the click was given up with the hint, so the open tab is built.
       // Dependencies: startLap, retryJump, holdJump. Author: Moragar. Last modified: 2026-12-08.
       private function jumpAgain():Boolean
@@ -2761,6 +2898,7 @@ package
          }
          this.hsb.note("CATEGORIES ring changed at=" + this.catIndex + " want=" + name);
          this.jumpRetried = true;
+         this.retryIdx = this.jumpIdx;
          this.jumpIdx = -1;
          this.retryTab = name;
          this.clearRing();
@@ -2771,17 +2909,23 @@ package
       }
 
       // Purpose: send a waiting click again once the ring was read anew.
-      // Inputs: retryTab, the exact name. Outputs: true when one offset was sent.
-      //    false when nothing waits, when the open tab is the target, or when the new
-      //    ring has no tab of that name (the hint is shown).
-      // Dependencies: ringIndexOf, sendCategory, holdJump.
+      // Inputs: retryTab, the exact name, and retryIdx, the index the click was for.
+      //    Outputs: true when one offset was sent. The target is that index when the
+      //    new ring has the name there, so the second of two tabs that share a name
+      //    is reached again; else the first tab of that name. false when nothing
+      //    waits, when the open tab is the target, or when the new ring has no tab
+      //    of that name (the hint is shown).
+      // Dependencies: ring, ringIndexOf, sendCategory, holdJump.
       // Author: Moragar. Last modified: 2026-12-08.
       private function retryJump():Boolean
       {
          var name:String = this.retryTab;
          if(name.length == 0) { return false; }
+         var idx:int = this.retryIdx;
          this.retryTab = "";
-         var idx:int = this.ringIndexOf(name);
+         this.retryIdx = -1;
+         var kept:Object = idx >= 0 ? this.ring[idx] : null;
+         if(kept == null || String(kept.name) != name) { idx = this.ringIndexOf(name); }
          if(idx < 0)
          {
             this.holdJump(name,"ring");
@@ -2849,7 +2993,7 @@ package
          if(param1 - this.loadingAt <= HorizonShipBuilder.SETTLE_CAP_MS) { return true; }
          // No landing came. A stale offset can wrap onto the tab the press left, which
          // looks like an echo, so the press takes its one retry (a lap, then the
-         // exact name) before it is given up.
+         // same index or the exact name) before it is given up.
          if(this.jumpIdx >= 0 && !this.jumpRetried && this.data != null && Boolean(this.data.bShowWidget))
          {
             this.jumpAgain();
@@ -3034,11 +3178,14 @@ package
       // Purpose: take the plugin's once-per-open index.
       // Inputs: C rows and P rows (form id, maker), or "F" when the plugin could not
       //    read the recipe list.
-      // Outputs: makerByForm entries for parts no maker reply has named yet. The C
-      //    rows (categories rebuilt from the recipe list) are not used: the category
+      // Outputs: makerByForm entries for parts no maker reply has answered yet. A
+      //    stored empty maker is an answer (the maker files, or the player, say the
+      //    part has none) and is kept. The game list is fed again only when the new
+      //    makers moved a row, because a feed can preview a part. The C rows
+      //    (categories rebuilt from the recipe list) are not used: the category
       //    tiles are the game's own ring, read by the lap (startLap), so a tile and
       //    its offset never come from a second source.
-      // Dependencies: FormatIndex in the plugin, assignMakers, refeed.
+      // Dependencies: FormatIndex in the plugin, assignMakers, shownOrder, refeed.
       // Author: Moragar. Last modified: 2026-12-08.
       internal function applyIndex(param1:String):void
       {
@@ -3054,8 +3201,9 @@ package
             {
                var id:String = String(bits[1]);
                var maker:String = String(bits[2]);
-               // Fill makers the file has not already named. Do not drop the file's entries.
-               if(id.length > 0 && maker.length > 0 && this.makerFromIndex(id).length == 0)
+               // Fill only a part with no answer yet. Do not drop the file's entries,
+               // an empty one included.
+               if(id.length > 0 && maker.length > 0 && this.makerByForm[id] == null)
                {
                   this.makerByForm[id] = maker;
                   partCount++;
@@ -3067,13 +3215,31 @@ package
          this.makerGen++;
          if(this.rows != null && this.rows.length > 0 && this.lap == null)
          {
+            var before:String = this.shownOrder();
             this.assignMakers();
             this.rebuild();
-            // The groups can change with the makers, so the game list is fed again in
-            // the order shown.
-            this.refeed();
+            // The groups can change with the makers. Only then is the game list fed
+            // again, in the order shown.
+            if(this.shownOrder() != before) { this.refeed(); }
             this.invalidate();
          }
+      }
+
+      // Purpose: the order of the rows shown, to tell whether a regroup moved one.
+      // Inputs: none. Outputs: the shown rows' ids, joined. One pass over the shown
+      //    rows; called when makers arrive (applyIndex, lateMakers), never per
+      //    frame. Dependencies: leaves.
+      // Author: Moragar. Last modified: 2026-12-08.
+      private function shownOrder():String
+      {
+         var ids:Array = [];
+         var i:int = 0;
+         while(this.leaves != null && i < this.leaves.length)
+         {
+            ids.push(String(this.leaves[i].id));
+            i++;
+         }
+         return ids.join(",");
       }
 
       // Purpose: one sentence in a card above the parts list, inside the view:
@@ -3474,17 +3640,24 @@ package
       // Inputs: the tab named by the hit, the part name, and the form id ("" for a
       //    maker list hit). Outputs: iCategoryIndex, the open index when the part is
       //    on the open list, or -1 when the ring has no such tab.
-      //    With a form id the tab is the one a part list showed that id on, then the
-      //    exact name; nothing is guessed. A maker list hit names only a base tab
+      //    The index the part was listed at in this palette show comes first
+      //    (idxByForm, idxByPart): with two tabs of one name, a name finds only the
+      //    first. With a form id the tab is then the one a part list showed that id
+      //    on, then the exact name; nothing is guessed. A maker list hit names only a base tab
       //    ("Habs"), so the tab the name was last listed on comes first, then the
       //    exact name, then the first ring tab with the same base, then a plural or
       //    bracket match.
-      // Dependencies: tabByForm, tabByPart, ringIndexOf, baseCategory, sameCategory.
+      // Dependencies: idxByForm, idxByPart, tabByForm, tabByPart, ringIndexOf,
+      //    baseCategory, sameCategory.
       // Author: Moragar. Last modified: 2026-12-08.
       private function resolveIndex(param1:String, param2:String, param3:String):int
       {
          if(param3.length > 0 && this.rowById(param3) != null) { return this.catIndex; }
          var key:String = param2.length > 0 ? this.cleanText(param2).toLowerCase() : "";
+         var seenAt:int = -1;
+         if(param3.length > 0) { if(this.idxByForm.hasOwnProperty(param3)) { seenAt = int(this.idxByForm[param3]); } }
+         else if(key.length > 0 && this.idxByPart.hasOwnProperty(key)) { seenAt = int(this.idxByPart[key]); }
+         if(seenAt >= 0 && this.ring[seenAt] != null) { return seenAt; }
          var listed:* = param3.length > 0 ? this.tabByForm[param3] : (key.length > 0 ? this.tabByPart[key] : null);
          var at:int = listed != null ? this.ringIndexOf(String(listed)) : -1;
          if(at >= 0) { return at; }
