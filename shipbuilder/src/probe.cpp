@@ -22,7 +22,7 @@
 //    makers of the form ids in the part list. The cache is freed on close. It never writes a form.
 // Outputs: the movie calls listed at DriveMovie, the user ini, the builder's pill and scheme
 //    files, and the log. Dependencies: CommonLibSF (SFSE), Win32, and the hsb_*.h headers.
-// Author: Moragar. Last modified: 2026-12-07.
+// Author: Moragar. Last modified: 2026-12-08.
 
 #include "hsb_guard.h"
 #include "hsb_arrange.h"
@@ -153,6 +153,11 @@ std::uint64_t g_partCheckVisit = 0;
 int g_partCheckDropped = 0;
 // One keyword dump per visit, so the next open shows which read found them.
 std::atomic<int> g_kwProbed{ 0 };
+// Modules whose keywords were read this visit, and how many of them had any. Once
+// enough reads came back empty the read is skipped for the rest of the visit
+// (hsb::KeywordReadWorth).
+std::atomic<int> g_kwTried{ 0 };
+std::atomic<int> g_kwWith{ 0 };
 
 // The movie generation that speaks protocol 0.2 (hsbFeed, hsbFiles, STATE, HOT, SET).
 constexpr int kMovieGen = 2;
@@ -1175,6 +1180,8 @@ void DropIndex()
 	g_indexPending.store(false);
 	g_makerCache.clear();
 	g_kwProbed.store(0);
+	g_kwTried.store(0);
+	g_kwWith.store(0);
 }
 
 // Purpose: tell the movie this visit has no recipe index, so it can walk the
@@ -2230,31 +2237,41 @@ std::string OwningPlugin(RE::TESForm* form)
 	return name;
 }
 
-// The maker list, if it has this form or this exact name. found is false when
-// the list has not been read yet, or has neither key. Does not open a file.
-// The type and subtype travel with the maker so the part list can group on them.
-hsb::MakerHit MakerFromTable(std::uint32_t formId, const char* plugin, std::string_view name)
+// Purpose: the maker list's answer for one part.
+// Inputs: the form id, the form's owner file ("" or nullptr when the game gave
+//    none), the cleaned part name, and whether the game could read the form.
+// Outputs: found is false when the list has not been read yet or does not name
+//    the part. The owner file's row comes first (the player's assignments are
+//    stored under it), then the row of the plugin that defines the form, so a
+//    shipped part another plugin overrides keeps its shipped maker and type.
+//    The type, tag and category travel with the maker.
+// Dependencies: hsb::FindPartMaker, g_makerFileMu. Does not open a file.
+// Author: Moragar. Last modified: 2026-12-08.
+hsb::MakerHit MakerFromTable(std::uint32_t formId, const char* plugin, std::string_view name, bool formRead)
 {
 	if (g_makerFileState.load() == 0) return {};
 	std::lock_guard lock(g_makerFileMu);
 	const std::string_view pluginName = plugin ? std::string_view(plugin) : std::string_view();
-	return hsb::FindMaker(g_makerTable, pluginName, formId, name);
+	return hsb::FindPartMaker(g_makerTable, pluginName, formId, name, formRead);
 }
 
 // Purpose: name the modules whose form ids the part list already has.
 // Inputs: one part per line, "id" or "id<tab>name", at most 512 lines and
 //    65536 characters. The name is the cleaned part name and is matched exactly.
 //    Every list arrival calls this, including a later tab and variant rows.
-// Outputs: "id<tab>maker<tab>type<tab>subtype" lines. The maker list is first,
-//    then the manufacturer keyword, and a miss is omitted so the movie can use
-//    the tab bracket, the leading brand, then Other. Type and subtype are empty
-//    when the keyword path named the maker. The movie stores an empty type so
-//    it does not ask again.
+// Outputs: one "id<tab>maker<tab>type<tab>subtype<tab>category" line for every
+//    asked id, so the movie stores the answer and does not ask for that part
+//    again in this visit. The maker list is first, then the manufacturer
+//    keyword. The maker is empty when neither names the part; the movie then
+//    uses the tab bracket and the leading brand. Type and subtype are empty when
+//    the keyword path named the maker. Nothing at all is answered before the
+//    maker files are read: the movie asks once more when they are.
 // Dependencies: the map from EnsureMakerFiles, LookupByID and ReadModuleKeywords.
-//    Read only. No file. This does not call DriveMovie. The keyword cache lasts
-//    one visit, and only after the maker list has been read, so an early miss
-//    does not hide the list. Each call logs its counts. The first module of a
-//    visit also logs how many keywords it has.
+//    Read only. No file. This does not call DriveMovie. The keyword read stops
+//    for the rest of a visit once it has proven empty (hsb::KeywordReadWorth).
+//    Each call logs its counts. The first module of a visit also logs how many
+//    keywords it has.
+// Author: Moragar. Last modified: 2026-12-08.
 std::string ResolveMakers(const std::string& body)
 {
 	if (!g_menuOpen.load()) return {};
@@ -2299,9 +2316,14 @@ std::string ResolveMakers(const std::string& body)
 		if (at < limit && body[at] == '\n') ++at;
 	}
 	if (asked.empty()) return {};
+	// An answer before the maker files are read would be a miss for every part,
+	// and the movie keeps an answer for the visit. No answer makes it ask again.
+	if (g_makerFileState.load() == 0) {
+		Fact("index", "makers asked before the maker files were read");
+		return {};
+	}
 
 	RE::BSFixedString keywordKey(kKeywordComponent);
-	const bool fileReady = g_makerFileState.load() != 0;
 	std::string reply;
 	reply.reserve(asked.size() * 24);
 	int found = 0;
@@ -2321,38 +2343,42 @@ std::string ResolveMakers(const std::string& body)
 		if (read.fault) {
 			++fault;
 			// The form could not be read. The exact name can still match the list.
-			if (fileReady) {
-				const hsb::MakerHit hit = MakerFromTable(id, nullptr, part.name);
-				if (hit.found) {
-					maker = hit.label;
-					partType = hit.type;
-					partSubtype = hit.subtype;
-					partCategory = hit.category;
-				}
+			const hsb::MakerHit hit = MakerFromTable(id, nullptr, part.name, false);
+			if (hit.found) {
+				maker = hit.label;
+				partType = hit.type;
+				partSubtype = hit.subtype;
+				partCategory = hit.category;
 			}
 		} else {
 			if (read.form) ++found;
-			if (fileReady) {
-				const std::string plugin = OwningPlugin(read.form);
-				const hsb::MakerHit hit = MakerFromTable(id, plugin.empty() ? nullptr : plugin.c_str(), part.name);
-				if (hit.found) {
-					maker = hit.label;
-					partType = hit.type;
-					partSubtype = hit.subtype;
-					partCategory = hit.category;
-				}
+			const std::string plugin = OwningPlugin(read.form);
+			const hsb::MakerHit hit = MakerFromTable(id, plugin.empty() ? nullptr : plugin.c_str(), part.name, read.form != nullptr);
+			if (hit.found) {
+				maker = hit.label;
+				partType = hit.type;
+				partSubtype = hit.subtype;
+				partCategory = hit.category;
 			}
 			// A map miss is not a maker. The keyword read still runs, and the movie
 			// tries the tab bracket and the leading brand before it calls the part Unsorted.
 			if (maker.empty()) {
 				ModuleKeywords keywords{};
-				if (read.form) {
+				if (read.form && hsb::KeywordReadWorth(g_kwTried.load(), g_kwWith.load())) {
 					keywords = ReadModuleKeywords(read.form, &keywordKey);
+					// A read that faulted counts as tried, so a read that always
+					// faults also stops for the visit.
+					g_kwTried.fetch_add(1);
 					if (keywords.count < 0) {
+						// Nothing is answered for this part, so the movie asks for it
+						// again with a later list.
 						++fault;
 						continue;
 					}
-					if (keywords.count > 0) ++comp;
+					if (keywords.count > 0) {
+						++comp;
+						g_kwWith.fetch_add(1);
+					}
 					maker = MakerFromKeywords(keywords);
 					if (g_kwProbed.exchange(1) == 0) {
 						char first[48] = {};
@@ -2370,9 +2396,11 @@ std::string ResolveMakers(const std::string& body)
 				}
 			}
 		}
-		if (maker.empty()) continue;
-		++named;
-		if (sample[0] == '\0') CopySampleMaker(sample, sizeof(sample), maker);
+		// A part nothing names is answered too, with an empty maker.
+		if (!maker.empty()) {
+			++named;
+			if (sample[0] == '\0') CopySampleMaker(sample, sizeof(sample), maker);
+		}
 		char idText[16];
 		snprintf(idText, sizeof(idText), "%u", id);
 		auto appendField = [&](const std::string& field) {
@@ -2525,13 +2553,26 @@ std::string StoreAssignments(const std::string& body)
 			const std::string key = hsb::FormKey(item.plugin, hsb::LocalFormId(item.edit.id));
 			hsb::MakerRecord row;
 			const auto merged = g_makerTable.byForm.find(key);
-			if (merged != g_makerTable.byForm.end()) row = merged->second;
+			if (merged != g_makerTable.byForm.end()) {
+				row = merged->second;
+			} else {
+				// The owner file has no row yet. The row of the plugin that defines the
+				// form is the start, so an edit of one field keeps the shipped maker,
+				// type and tag of a part another plugin overrides.
+				const hsb::MakerRecord* defined = hsb::FindDefinedRecord(g_makerTable, item.edit.id, item.edit.name, true);
+				if (defined) row = *defined;
+			}
 			const auto user = g_makerUser.byForm.find(key);
 			if (user != g_makerUser.byForm.end()) row = user->second;
+			row.localId = hsb::LocalFormId(item.edit.id);
+			row.hasLocal = true;
 			char idText[16];
 			snprintf(idText, sizeof(idText), "%u", item.edit.id);
 			if (item.edit.reset) {
-				const hsb::MakerRecord shown = hsb::ClearUserOverride(g_makerUser, g_makerTable, g_makerBase, key, item.edit.name);
+				hsb::ClearUserOverride(g_makerUser, g_makerTable, g_makerBase, key, item.edit.name);
+				// What the list shows now: the shipped row of this key, or the row of
+				// the plugin that defines the form when another plugin overrides it.
+				const hsb::MakerHit shown = hsb::FindPartMaker(g_makerTable, item.plugin, item.edit.id, item.edit.name, true);
 				auto plain = [](const std::string& text) {
 					std::string out;
 					for (const char ch : text) {
@@ -2543,7 +2584,7 @@ std::string StoreAssignments(const std::string& body)
 				reply.push_back('\n');
 				reply += idText;
 				reply.push_back('\t');
-				reply += plain(hsb::LabelOf(shown));
+				reply += plain(shown.label);
 				reply.push_back('\t');
 				reply += plain(shown.type);
 				reply.push_back('\t');
@@ -2553,10 +2594,12 @@ std::string StoreAssignments(const std::string& body)
 				++stored;
 				continue;
 			}
+			// A row of the user file needs a maker. A part with none is stored under the
+			// placeholder, which every reader takes as "no maker" (hsb::IsNoMaker).
 			if (row.maker.empty()) {
 				if (item.edit.setMaker) row.maker = item.edit.maker;
-				else if (!item.edit.maker.empty() && item.edit.maker != "Unsorted") row.maker = item.edit.maker;
-				else row.maker = "Unsorted";
+				else if (!hsb::IsNoMaker(item.edit.maker)) row.maker = item.edit.maker;
+				else row.maker = std::string(hsb::kNoMakerLabel);
 			}
 			ApplyUserEdit(row, item.edit);
 			if (row.maker.empty() || row.maker.size() > hsb::kMakerLabelCap) continue;

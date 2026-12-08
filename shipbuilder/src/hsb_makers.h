@@ -5,7 +5,9 @@
 //    part type and a subtype. This header only parses text. It does not open a file,
 //    and it does not read a game form. The plugin loads both files once.
 // Inputs: the JSON text. Outputs: a form map and a name map.
-// Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+//    FindPartMaker is the lookup the part list uses: the owner file's row, then the
+//    row of the plugin that defines the form.
+// Dependencies: none. Author: Moragar. Last modified: 2026-12-08.
 
 #include <algorithm>
 #include <cctype>
@@ -46,6 +48,11 @@ struct MakerRecord
 	bool hasSubtype = false;
 	bool hasCategory = false;
 	bool hasTab = false;
+	// The row's own form id without the load-order byte, when the file gave one. A
+	// name match is taken for a form the game could read only when this is that
+	// form's local id, so a part never gets the data of another part of the same name.
+	std::uint32_t localId = 0;
+	bool hasLocal = false;
 };
 
 struct MakerHit
@@ -211,6 +218,112 @@ inline MakerHit FindMaker(const MakerTable& table, std::string_view plugin, std:
 inline std::string LookupMaker(const MakerTable& table, std::string_view plugin, std::uint32_t formId, std::string_view name)
 {
 	return FindMaker(table, plugin, formId, name).label;
+}
+
+// The label the user file stores for a part that was given a type, a tag or a
+// category but no maker (every row of that file needs a maker). It is the name
+// of the list's group for "no maker" and never a maker, so it is read as empty.
+inline constexpr std::string_view kNoMakerLabel = "Unsorted";
+
+inline bool IsNoMaker(std::string_view label)
+{
+	return label.empty() || label == kNoMakerLabel;
+}
+
+// The plugin that defines every form whose load-order byte is 00.
+inline constexpr std::string_view kBasePlugin = "Starfield.esm";
+
+// Purpose: the row of the plugin that defines a part, for a form another plugin
+//    overrides. The game names the last plugin that touched the form (the owner
+//    file), and the shipped list is keyed by the plugin that defined it.
+// Inputs: the table, the form id, the cleaned part name, and whether the game
+//    could read the form.
+// Outputs: the row, or nullptr. Tried in this order:
+//    1. the base game's key, when the load-order byte is 00;
+//    2. the exact name. For a form the game could read, only a row whose own local
+//       form id is this form's, so a mod part with the name of a shipped part, or
+//       the port part of a port and starboard pair, does not take the other's
+//       data. For a form the game could not read, the name alone, as before.
+// Dependencies: FormKey, LocalFormId. Reads two map entries. Opens no file.
+// Author: Moragar. Last modified: 2026-12-08.
+inline const MakerRecord* FindDefinedRecord(const MakerTable& table, std::uint32_t formId, std::string_view name, bool formRead)
+{
+	if ((formId >> 24) == 0u) {
+		const auto it = table.byForm.find(FormKey(kBasePlugin, LocalFormId(formId)));
+		if (it != table.byForm.end()) return &it->second;
+	}
+	if (!name.empty()) {
+		const auto it = table.byName.find(std::string(name));
+		if (it != table.byName.end()) {
+			const MakerRecord& row = it->second;
+			if (!formRead || (row.hasLocal && row.localId == LocalFormId(formId))) return &row;
+		}
+	}
+	return nullptr;
+}
+
+// Purpose: one part's row. Inputs: as FindDefinedRecord, plus the owner file's
+//    name ("" when the game gave none). Outputs: the owner-file row when there is
+//    one (the player's own assignments are stored under that key), else the
+//    defining plugin's row, else nullptr.
+// Dependencies: FindDefinedRecord. Author: Moragar. Last modified: 2026-12-08.
+inline const MakerRecord* FindPartRecord(const MakerTable& table, std::string_view ownerPlugin, std::uint32_t formId,
+	std::string_view name, bool formRead)
+{
+	if (!ownerPlugin.empty()) {
+		const auto it = table.byForm.find(FormKey(ownerPlugin, LocalFormId(formId)));
+		if (it != table.byForm.end()) return &it->second;
+	}
+	return FindDefinedRecord(table, formId, name, formRead);
+}
+
+// Purpose: the maker, type, tag and category of one part, for the reply to the movie.
+// Inputs: as FindPartRecord. Outputs: found is true when any row names the part.
+//    The owner-file row comes first. What it leaves open is filled from the
+//    defining plugin's row: the maker when it has none (or the "Unsorted"
+//    placeholder), the type when it is empty, the tag and the category when the
+//    row never set them. A category the player cleared stays cleared. The label is
+//    empty for a part with no maker; "Unsorted" is never returned.
+// Dependencies: FindDefinedRecord, LabelOf, IsNoMaker. Opens no file.
+// Author: Moragar. Last modified: 2026-12-08.
+inline MakerHit FindPartMaker(const MakerTable& table, std::string_view ownerPlugin, std::uint32_t formId,
+	std::string_view name, bool formRead)
+{
+	MakerHit hit;
+	const MakerRecord* own = nullptr;
+	if (!ownerPlugin.empty()) {
+		const auto it = table.byForm.find(FormKey(ownerPlugin, LocalFormId(formId)));
+		if (it != table.byForm.end()) own = &it->second;
+	}
+	const MakerRecord* defined = FindDefinedRecord(table, formId, name, formRead);
+	if (!own && !defined) return hit;
+	const MakerRecord& first = own ? *own : *defined;
+	hit.found = true;
+	hit.label = LabelOf(first);
+	hit.type = first.type;
+	hit.subtype = first.subtype;
+	hit.category = first.category;
+	if (own && defined) {
+		if (IsNoMaker(hit.label)) hit.label = LabelOf(*defined);
+		if (hit.type.empty()) hit.type = defined->type;
+		if (!own->hasSubtype) hit.subtype = defined->subtype;
+		if (!own->hasCategory) hit.category = defined->category;
+	}
+	if (IsNoMaker(hit.label)) hit.label.clear();
+	return hit;
+}
+
+// Purpose: stop reading module keywords for the rest of a visit once the read has
+//    proven empty. On a game version where the keyword component cannot be read,
+//    every read returns no keyword, and each one costs a form lookup.
+// Inputs: how many modules were read this visit and how many of them had any
+//    keyword. Outputs: true while a read is still worth making.
+// Dependencies: none. Author: Moragar. Last modified: 2026-12-08.
+inline constexpr int kKeywordDeadAfter = 32;
+
+inline bool KeywordReadWorth(int tried, int withKeywords)
+{
+	return withKeywords > 0 || tried < kKeywordDeadAfter;
 }
 
 namespace maker_detail {
@@ -526,6 +639,8 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 	bool stored = false;
 	std::uint32_t form = 0;
 	if (PlainPlugin(plugin) && ParseHex(formText, form)) {
+		row.localId = LocalFormId(form);
+		row.hasLocal = true;
 		table.byForm[FormKey(plugin, LocalFormId(form))] = row;
 		stored = true;
 	}
@@ -630,6 +745,10 @@ inline void OverlayRecord(MakerRecord& dest, const MakerRecord& src, bool existe
 	dest.hasSubtype = src.hasSubtype || (existed && dest.hasSubtype);
 	dest.hasCategory = src.hasCategory || (existed && dest.hasCategory);
 	dest.hasTab = src.hasTab || (existed && dest.hasTab);
+	if (src.hasLocal) {
+		dest.localId = src.localId;
+		dest.hasLocal = true;
+	}
 }
 
 // Purpose: drop one part's user overrides so the shipped record shows again.

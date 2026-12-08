@@ -2871,6 +2871,88 @@ static void CheckMakerList(const fs::path& root)
 		"reset removes the user override and restores the shipped hab subtype");
 }
 
+// The part list's maker lookup. The game names the last plugin that touched a form, and the
+// shipped list is keyed by the plugin that defined it, so a part a mod overrides is found
+// through its defining row. The player's own row comes first, and a name is never a key
+// for another part.
+static void CheckPartMakerLookup()
+{
+	hsb::MakerTable table;
+	Expect(hsb::MergeMakerText(
+			R"({"parts":[{"plugin":"Starfield.esm","form":"00076F0D","maker":"Ballistic Solutions","name":"KE-20 Cannon","type":"Weapon","subtype":"Ballistic"},{"plugin":"ShatteredSpace.esm","form":"00001A2B","maker":"Deimos","name":"Belly Bay","type":"Bay"},{"plugin":"Starfield.esm","form":"00011AF6","maker":"Deimos","name":"Deimos Armory 2x1","type":"Hab","subtype":"Armory"}]})",
+			table).parsed,
+		"the lookup table parses");
+	{
+		const auto row = table.byForm.find(hsb::FormKey("Starfield.esm", 0x00076F0Du));
+		Expect(row != table.byForm.end() && row->second.hasLocal && row->second.localId == 0x00076F0Du &&
+				table.byName["Belly Bay"].hasLocal && table.byName["Belly Bay"].localId == 0x1A2Bu,
+			"a row keeps its own local form id");
+	}
+	{
+		const hsb::MakerHit hit = hsb::FindPartMaker(table, "SomePatch.esm", 0x00076F0Du, "KE-20 Cannon", true);
+		Expect(hit.found && hit.label == "Ballistic Solutions" && hit.type == "Weapon" && hit.subtype == "Ballistic" &&
+				!hsb::FindMaker(table, "SomePatch.esm", 0x00076F0Du, "Renamed Cannon").found &&
+				hsb::FindPartMaker(table, "SomePatch.esm", 0x00076F0Du, "Renamed Cannon", true).label == "Ballistic Solutions",
+			"a base game part another plugin overrides keeps its shipped maker and type, even renamed");
+	}
+	{
+		const hsb::MakerHit dlc = hsb::FindPartMaker(table, "SomePatch.esm", 0x05001A2Bu, "Belly Bay", true);
+		const hsb::MakerHit namesake = hsb::FindPartMaker(table, "OtherMod.esm", 0x07000802u, "Belly Bay", true);
+		const hsb::MakerHit unread = hsb::FindPartMaker(table, "", 0x07000802u, "Belly Bay", false);
+		Expect(dlc.found && dlc.label == "Deimos" && dlc.type == "Bay" && !namesake.found && unread.found && unread.label == "Deimos",
+			"a name is a key for a read form only when the row is that form, and for an unread form as before");
+	}
+	Expect(!hsb::FindPartMaker(table, "OtherMod.esm", 0x07000900u, "Mod Engine", true).found &&
+			hsb::FindDefinedRecord(table, 0x07000900u, "", true) == nullptr &&
+			hsb::FindPartRecord(table, "OtherMod.esm", 0x07000900u, "Mod Engine", true) == nullptr,
+		"a part no row names is not found");
+	Expect(hsb::MergeMakerText(
+			R"({"parts":[{"plugin":"SomePatch.esm","form":"00076F0D","maker":"Unsorted","category":"Guns"},{"plugin":"OtherMod.esm","form":"00000900","maker":"Unsorted","type":"Engine"},{"plugin":"SomePatch.esm","form":"00011AF6","maker":"Mine","type":"Cargo","subtype":"","category":""}]})",
+			table).parsed,
+		"the player's rows parse");
+	{
+		const hsb::MakerHit filled = hsb::FindPartMaker(table, "SomePatch.esm", 0x00076F0Du, "KE-20 Cannon", true);
+		const hsb::MakerRecord* ownRow = hsb::FindPartRecord(table, "SomePatch.esm", 0x00076F0Du, "KE-20 Cannon", true);
+		Expect(filled.found && filled.label == "Ballistic Solutions" && filled.type == "Weapon" && filled.subtype == "Ballistic" &&
+				filled.category == "Guns" && ownRow != nullptr && ownRow->category == "Guns",
+			"the player's row comes first, and what it leaves open is filled from the defining row");
+	}
+	{
+		const hsb::MakerHit mod = hsb::FindPartMaker(table, "OtherMod.esm", 0x07000900u, "Mod Engine", true);
+		Expect(mod.found && mod.label.empty() && mod.type == "Engine",
+			"a part saved with a type and no maker answers with an empty maker, never the placeholder");
+	}
+	{
+		const hsb::MakerHit set = hsb::FindPartMaker(table, "SomePatch.esm", 0x00011AF6u, "Deimos Armory 2x1", true);
+		Expect(set.found && set.label == "Mine" && set.type == "Cargo" && set.subtype.empty() && set.category.empty(),
+			"what the player's row sets, a cleared tag and category included, is kept");
+	}
+	Expect(hsb::IsNoMaker("") && hsb::IsNoMaker("Unsorted") && !hsb::IsNoMaker("Deimos") && !hsb::IsNoMaker("unsorted") &&
+			hsb::kNoMakerLabel == "Unsorted" && hsb::kBasePlugin == "Starfield.esm",
+		"only the empty label and the placeholder mean no maker");
+	Expect(hsb::KeywordReadWorth(0, 0) && hsb::KeywordReadWorth(hsb::kKeywordDeadAfter - 1, 0) &&
+			!hsb::KeywordReadWorth(hsb::kKeywordDeadAfter, 0) && !hsb::KeywordReadWorth(5000, 0) &&
+			hsb::KeywordReadWorth(5000, 1) && hsb::kKeywordDeadAfter == 32,
+		"the keyword read stops after 32 empty reads in a visit and goes on once one read found a keyword");
+	{
+		hsb::MakerRecord dest;
+		dest.maker = "Deimos";
+		dest.localId = 0x10u;
+		dest.hasLocal = true;
+		hsb::MakerRecord plain;
+		plain.maker = "Mine";
+		hsb::OverlayRecord(dest, plain, true);
+		const bool kept = dest.hasLocal && dest.localId == 0x10u;
+		hsb::MakerRecord keyed;
+		keyed.maker = "Mine";
+		keyed.localId = 0x22u;
+		keyed.hasLocal = true;
+		hsb::OverlayRecord(dest, keyed, true);
+		Expect(kept && dest.hasLocal && dest.localId == 0x22u,
+			"an overlay keeps the row's own form id unless the newer row gives one");
+	}
+}
+
 // v7 item 5: makers. Rows match cards on the cleaned name, a card for the previewed part
 // teaches that part by id, a bracketed category maker counts, and kind words never pass for
 // makers.
@@ -2960,7 +3042,11 @@ static void CheckV7Makers(const fs::path& root)
 	Expect(!makers.empty() && !Has(makers, "DriveMovie") && !Has(makers, "g_makerLogged") && Has(makers, "ReadModuleKeywords") &&
 			Has(makers, "makers ids=%d found=%d named=%d comp=%d fault=%d cached=%d sample=%s") &&
 			Has(makers, "kMakerBodyCap = 65536") &&
-			InOrder(makers, {"MakerFromTable", "if (maker.empty())", "ReadModuleKeywords", "if (maker.empty()) continue;"}) &&
+			InOrder(makers, {"if (g_makerFileState.load() == 0) {", "return {};", "MakerFromTable", "if (maker.empty())", "hsb::KeywordReadWorth(g_kwTried.load(), g_kwWith.load())",
+				"ReadModuleKeywords", "g_kwTried.fetch_add(1);", "if (!maker.empty()) {", "++named;", "reply.append(idText);"}) &&
+			!Has(makers, "if (maker.empty()) continue;") &&
+			InOrder(CppBody(plugin, "void DropIndex()"), {"g_kwProbed.store(0);", "g_kwTried.store(0);", "g_kwWith.store(0);"}) &&
+			Has(CppBody(plugin, "hsb::MakerHit MakerFromTable("), "return hsb::FindPartMaker(g_makerTable, pluginName, formId, name, formRead);") &&
 			Has(makers, "partType") && Has(makers, "partSubtype") && Has(makers, "partCategory") &&
 			!Has(makers, "maker = \"Unsorted\"") &&
 			!Has(makers, "maker.empty() && !fileReady") &&
@@ -2972,7 +3058,7 @@ static void CheckV7Makers(const fs::path& root)
 			Has(plugin, "ShowOnGrid") &&
 			Has(plugin, "FormType::kFLST") && !Has(plugin, "if (cat.count > 0)") &&
 			InOrder(plugin, {"if (kind == \"catalog\")", "heldCatalog = MakerCatalog();", "if (params.ret) *params.ret = heldCatalog.c_str();"}),
-		"a map miss returns nothing, and the keyword read still runs after the file has loaded");
+		"every asked part is answered once the maker files are read, a part nothing names with an empty maker, and the keyword read stops once it has proven empty");
 	Expect(InOrder(CppBody(plugin, "void EnsureMakerFiles"), {"makers.json", "makers_user.json", "OverlayRecord"}) &&
 			Has(CppBody(plugin, "void EnsureMakerFiles"), "g_makerFileState.store(1)") &&
 			!Has(CppBody(plugin, "void EnsureMakerFiles"), "WriteFlushed") &&
@@ -4875,6 +4961,7 @@ int main()
 	CheckV7Input(root);
 	CheckV7Pills(root);
 	CheckMakerList(root);
+	CheckPartMakerLookup();
 	CheckV7Makers(root);
 	CheckV7Stats(root);
 	CheckV7Categories(root);
