@@ -5,6 +5,7 @@
 // when the scan distance arrives later, so a person picked before the first distance stays hidden until the hover
 // point moves. Runs the production AS bodies (events, aim, models, the tag decision, the panel draw) on a mock host
 // with the game's own payload shapes, and checks both names show: the tag over the person and the card.
+// Round 7d: the person's span covers the body on either side of the hover point (feet, chest or head).
 // Round 7c: the person's aim gate is kept (card and tag); the scan distance retests it, and a new person with no hover
 // point since the previous pick is not judged by the previous target's point.
 // HZ_FIX_REV=<rev> reads the sources from that git revision (edeab0e, 7ede440 and b912f3c must fail).
@@ -164,6 +165,23 @@ block("still hover, auto scan: shown", () => {
 	expect(d.mode === "PLANET SCAN" && !d.hzsP.Social.visible && !d.hzsP.Tag.visible, "F: off the person: no card and no tag (" + show(seen(d)) + ")");
 });
 
+block("still hover on the hip, any body point", () => {
+	// The capture: 4 m, the crosshair on his right hip. The payload's body point is not known from source; at 4 m
+	// in 1920x1080 units he spans y 315 (head) to 731 (feet), x 905 at his center. Each point, every event order
+	// tested in notes, here the capture's: hover point, pick, then the distance.
+	for (const [what, y] of [["feet", 731], ["chest", 384], ["head", 315], ["middle", 523]]) {
+		const h = scanner();
+		h.roll(905, y);
+		h.pick(personPick());
+		h.freq(4);
+		const v = ticks(h);
+		expect(v.mode === "PERSON SCAN" && v.tag && v.card, "hip: the hover point at his " + what + " (y " + y + "): tag and card show (" + show(v) + ")");
+		h.roll(905 + 1920 * 0.25, y);
+		const off = ticks(h);
+		expect(!off.tag && !off.card, "hip: the same point 480 px to the side: hidden (" + show(off) + ")");
+	}
+});
+
 block("crosshair off the person: hidden", () => {
 	// a: the point is far to the side, the distance known: a person picked there shows neither card nor tag
 	const a = scanner();
@@ -188,12 +206,15 @@ block("crosshair off the person: hidden", () => {
 	a3.roll(960 + 1920 * 0.3, 540);
 	const v3 = ticks(a3);
 	expect(!v3.card && !v3.tag, "a3: the point moves off him: both hidden (" + show(v3) + ")");
-	// a4: a lifted point above his head, past the margin, is off him
-	const a4 = scanner();
-	a4.freq(4);
-	a4.roll(960, 50);
-	a4.pick(personPick());
-	expect(!ticks(a4).tag, "a4: a point far above his head is off him (" + show(seen(a4)) + ")");
+	// a4: at 10 m (his height is 178 px) the crosshair 304 px above or below the point is off him, whichever body
+	// point the hover payload carries
+	for (const y of [540 - 304, 540 + 304]) {
+		const a4 = scanner();
+		a4.freq(10);
+		a4.roll(960, y);
+		a4.pick(personPick());
+		expect(!ticks(a4).tag && !seen(a4).card, "a4: 10 m, point at y " + y + ": more than his height from the crosshair: hidden (" + show(seen(a4)) + ")");
+	}
 });
 
 block("other picks keep the aim gate", () => {

@@ -460,8 +460,12 @@
          return shift * sh;
       }
       // Purpose: true when the crosshair is on a person, from the feet to the head, inside the same horizontal angle.
-      // The stored point is the root. The head is that point lifted by the perspective shift of 1.7 m. The chest
-      // (1.4 m) sits in the span, so both count. X stays the 0.08 box. Each end keeps the same 0.08 vertical margin.
+      // The head is the stored point lifted by the perspective shift of 1.7 m. The chest (1.4 m) sits in the span,
+      // so both count. X stays the 0.08 box. Each end keeps the same 0.08 vertical margin.
+      // 0.44.1 round 7d: which body point the hover payload carries (feet, chest or head) is not in any source we
+      // have; the span was built for the feet only, so a point higher on the body rejected a crosshair on the hips
+      // or legs (a still hover at 4 m: no card and no tag). The span is the person's projected height on either side
+      // of the point, so any point on the body covers the whole body. The horizontal box is unchanged.
       // A lifted sample of exactly (0, 0) is the empty-position sentinel, not a hit. A plant or a crate returns false
       // and keeps the game's own point. Inputs: stored screen point, pick type, scan distance already on hzsFD.
       // Outputs: aimed or not. Runs only from hzsAimApply. Author: Moragar. Last modified: 2026-12-05.
@@ -488,7 +492,7 @@
          var limX:Number = frac ? HZS_AIM_FRAC : sw * HZS_AIM_FRAC;
          var limY:Number = frac ? HZS_AIM_FRAC : sh * HZS_AIM_FRAC;
          if(Math.abs(sx - cx) > limX) { return false; }
-         if(cy > sy + limY) { return false; }
+         if(cy > sy + lift + limY) { return false; }
          if(cy < headY - limY) { return false; }
          return true;
       }
