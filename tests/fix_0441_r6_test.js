@@ -216,7 +216,8 @@ block("item 2", () => {
 			const v = names(h);
 			const what = lay + " layout, tag " + (fails ? "not drawn" : "drawn");
 			expect(v.card, "item 2: " + what + ": the person card names the person (card " + v.card + ", tag " + v.tag + ")");
-			expect(v.n === 1, "item 2: " + what + ": the name shows exactly once (" + v.n + ")");
+			// round 7b: the world tag names the person as well (no skip); a tag that did not draw leaves the card's
+			expect(v.n === (fails ? 1 : 2), "item 2: " + what + ": the name shows on the card" + (fails ? "" : " and on the tag") + " (" + v.n + ")");
 		}
 	}
 	// the card hidden (Traits / Social off-screen or not drawn): the tag keeps the name
@@ -225,17 +226,17 @@ block("item 2", () => {
 	h.tick(); h.tick();
 	const v = names(h);
 	expect(!v.card && v.tag, "item 2: a person card that is not drawn leaves the name on the tag (card " + v.card + ", tag " + v.tag + ")");
-	// another person: the tag skip follows the card's own drawn person, never a predicted one
+	// another person: the tag and the card follow the new person (round 7b: the tag is never skipped)
 	const h2 = scanScene(HZS, LAYOUT.vanilla, false);
 	h2.tick(); h2.tick();
 	h2.hzsPA = { uPickRefType: NPC, sName: "Andreja", uFormID: 0x55, bIsAlive: true };
 	h2.drawRet();
-	expect(h2.hzsP.Tag.visible && h2.tagName === "Andreja", "item 2: before the card redraws for a new person, that person's tag is not skipped");
+	expect(h2.hzsP.Tag.visible && h2.tagName === "Andreja", "item 2: before the card redraws for a new person, that person's tag shows");
 	h2.tick();
-	expect(h2.hzsP.Social.drawnN === "Andreja" && !h2.hzsP.Tag.visible, "item 2: once the card names the new person, their tag is skipped");
+	expect(h2.hzsP.Social.drawnN === "Andreja" && h2.hzsP.Tag.visible && h2.tagName === "Andreja", "item 2: once the card names the new person, the tag still names them");
 	const soc = body(HZS, "hzsMSocial");
 	expect((soc.match(/"n":who/g) || []).length === 2, "item 2: both person card models carry the name");
-	expect(!NO_POLL.test(body(HZS, "hzsSocShownFor") + body(HZS, "hzsDrawPanel")), "item 2: no bounds, timers or frame handlers");
+	expect(!NO_POLL.test(body(HZS, "hzsDrawRet") + body(HZS, "hzsDrawPanel")), "item 2: no bounds, timers or frame handlers");
 	if (!REV) {
 		const blk = fs.readFileSync(path.join(root, "actionscript/scanner/hzs_block.as"), "utf8").replace(/\r\n/g, "\n");
 		const S = "      // ===================== Horizon UI Scanner (monoclemenu) =====================";

@@ -62,8 +62,9 @@ block("item 1", () => {
 		const d = git(["show", "95752f3", "--", "actionscript/scanner/hzs_block.as"]) || "";
 		expect(shas.length === 1 && shas[0].indexOf("95752f3") === 0 && /^\+\s*return tagged \? "" : who;/m.test(d), "item 1: 95752f3 is the only scanner commit in 7379a8c..68ee91d, and it added the card's name drop (" + shas.join(",") + ")");
 	}
-	// 0.44.1 round 6: the card no longer predicts the tag; tests/fix_0441_r6_test.js item 2 covers the name
-	if (!R.fnText(HZS, "hzsSocName")) { expect(!!R.fnText(HZS, "hzsSocShownFor"), "item 1: superseded in round 6 (the card always names the person; fix_0441_r6_test item 2)"); return; }
+	// 0.44.1 round 6: the card no longer predicts the tag; round 7b: the tag and the card both name the person
+	// (tests/fix_0441_r7b_test.js)
+	if (!R.fnText(HZS, "hzsSocName")) { expect(/"n":who/.test(body(HZS, "hzsMSocial")) && !/hzsSocShownFor/.test(body(HZS, "hzsDrawRet")), "item 1: superseded (the card and the tag both name the person; fix_0441_r7b_test)"); return; }
 	// (a) tag gates hold but the applied pick has no sName: hzsMTag draws no tag, so the card must keep the name
 	let h = scanHost();
 	h.hzsPA.sName = "";

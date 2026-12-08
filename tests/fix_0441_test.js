@@ -135,15 +135,15 @@ block("item 3", () => {
 });
 
 // ============ item 4: the scanned person's name, once ============
-// 0.44.1 round 6: the card no longer predicts the tag (hzsSocName is gone). The person card always names the person;
-// the tag is skipped only for the person the visible card drew (hzsSocShownFor). tests/fix_0441_r6_test.js runs it.
+// 0.44.1 round 6: the card no longer predicts the tag (hzsSocName is gone). The person card always names the person.
+// Round 7b: the world tag names them too (no skip). tests/fix_0441_r7b_test.js runs it.
 block("item 4", () => {
 	const soc = body(HZS, "hzsMSocial");
 	expect((soc.match(/"n":who/g) || []).length === 2, "item 4: both person card models carry the name");
-	expect(/if\(tag != null && uint\(this\.CurrentPickRefType\) == this\.PICK_TYPE_NPC && this\.hzsSocShownFor\(String\(tag\.n\)\)\) \{ tag = null; \}/.test(body(HZS, "hzsDrawRet")), "item 4: the tag is skipped only while the drawn person card names that person");
+	expect(body(HZS, "hzsDrawRet").indexOf("hzsSocShownFor") < 0 && R.fnText(HZS, "hzsSocShownFor") == null, "item 4: the world tag is never skipped for the person the card names (round 7b)");
 	expect(/tp\.y = Math\.round\(tpy - Math\.max\(0,cardH - 52\) \* tk\);/.test(HZS), "item 4: a two-line world tag grows upward from its one-line footprint, so it cannot cover the card under it");
 	const mono = fs.readFileSync(path.join(root, "actionscript", "imp", "simp_monoclemenu", "MonocleMenu.as"), "utf8");
-	expect(REV || mono.indexOf("private function hzsSocShownFor(") >= 0, "item 4: the scanner movie twin carries the change (spliced)");
+	expect(REV || (mono.indexOf("private function hzsSocShownFor(") < 0 && mono.indexOf("private function hzsMSocial(") >= 0), "item 4: the scanner movie twin carries the change (spliced)");
 });
 
 // ============ item 5: Target card OFF after a live F11 toggle == a fresh load with it off ============

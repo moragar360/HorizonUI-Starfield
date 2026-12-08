@@ -1,0 +1,183 @@
+// 0.44.1 round 7b: the scanned person's name on a plain hover with auto scan. The mode row reads PERSON SCAN and
+// RANGE shows, so the game has applied a person pick, yet neither the person card nor the world tag drew. Both read
+// one cached aim flag (hzsAim, from the HUD hover point, HUDRolloverData) that v0.44.0 did not have, while the mode
+// row and the range only read the pick. The flag is decided when a hover or pick event arrives and is not retested
+// when the scan distance arrives later, so a person picked before the first distance stays hidden until the hover
+// point moves. Runs the production AS bodies (events, aim, models, the tag decision, the panel draw) on a mock host
+// with the game's own payload shapes, and checks both names show: the tag over the person and the card.
+// HZ_FIX_REV=<rev> reads the sources from that git revision (edeab0e and 7ede440 must fail).
+// Run: node tests/fix_0441_r7b_test.js
+// Author: Moragar. Last modified: 2026-12-07.
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const cp = require("child_process");
+const R = require("./lib/r3");
+
+const root = R.root;
+const REV = process.env.HZ_FIX_REV || "";
+function srcAt(rev, rel) {
+	if (rev) {
+		try { return cp.execFileSync("git", ["show", rev + ":" + rel], { cwd: root, encoding: "utf8", maxBuffer: 1 << 27, stdio: ["ignore", "pipe", "ignore"] }).replace(/\r\n/g, "\n"); } catch (e) { return ""; }
+	}
+	return fs.readFileSync(path.join(root, rel), "utf8").replace(/\r\n/g, "\n");
+}
+const HZS = R.stripComments(srcAt(REV, "actionscript/scanner/hzs_block.as"));
+const expect = R.expect;
+function body(s, n) { const f = R.fnText(s, n); return f ? f.body : ""; }
+function block(name, fn) {
+	try { fn(); } catch (e) { expect(false, name + ": threw " + String(e && e.message || e).split("\n")[0]); }
+}
+const NO_POLL = /ENTER_FRAME|addEventListener|new Timer|setTimeout|setInterval|getTimer|getBounds|getChildAt|getChildByName/;
+
+const NPC = 4, FLORA = 2, OBJECT = 5, NONE = 0;
+// The game's pick payload for a person (MonoclePickRefData as onPickDataUpdate reads it): no screen position.
+function personPick() {
+	return { uPickRefType: NPC, sName: "Ship Services Technician", uFormID: 0x0021A3F4, uHandle: 0x00100A2C, bIsAlive: true,
+		bIsDiscovered: true, bIsScannable: true, bCanCastSocialSpells: false, bHasBounty: false, bBountyAccepted: false,
+		uScanType: 0, uSocialType: 0, bShouldApplyPickFrameDelay: true, PickRefDetailsA: [] };
+}
+// One scanner movie: the shipped event handlers, aim gate, models and tag decision. The card draw is the shipped
+// hzsDrawPanel with a stub body draw that records the name it was given.
+function scanner() {
+	const h = R.baseHost({
+		PICK_TYPE_NONE: NONE, PICK_TYPE_RESOURCE: 1, PICK_TYPE_FLORA: FLORA, PICK_TYPE_FAUNA: 3, PICK_TYPE_NPC: NPC, PICK_TYPE_OBJECT: OBJECT, PICK_TYPE_MAP_MARKER: 6,
+		HZS_AIM_FRAC: 0.08, HZS_AIM_TAN_HH: 0.916331177, HZS_AIM_CHEST: 1.4, HZS_AIM_HEAD: 1.7, HZS_AIM_LIFT_NEAR: 1,
+		Math: Math, Number: Number, String: String,
+		stage: { stageWidth: 1920, stageHeight: 1080 },
+		CurrentPickRefType: NONE, bDoingSocialScan: false, bPickHasBounty: false, bPickBountyAccepted: false, socialSpellList: null,
+		hzsAim: true, hzsRollHave: false, hzsRollShow: false, hzsRollX: 0, hzsRollY: 0, hzsReady: false, hzsVr: null, hzsL: null,
+		hzsPA: null, hzsPD: null, hzsPAKey: "", hzsFD: null, hzsMD: { aSocialSpells: [] }, hzsGot: {},
+		hzsSocNm: "", hzsSocId: 0, hzsSocShown: "", hzsDirty: false, hzsRetSig: "x", hzsCfgRev: 1, hzsVrRev: 1,
+		hzsSig: {}, hzsSz: {}, hzsTk: 1,
+		hzsP: { Social: { visible: false, drawnN: null }, Info: { visible: false, drawnN: null }, Ret: {}, Frame: {}, Tag: { visible: false } },
+		hzsAccent: () => 0x3FD0E0, hzsTr: (s) => s, hzsCs: (s) => String(s).toUpperCase(), hzsGs: (s) => String(s).toUpperCase(),
+		hzsPickMarkName: () => "", hzsPickDisc: () => true, hzsDist: (d) => d + " m", hzsSer: (m) => (m == null ? "~" : JSON.stringify(m)),
+		hzsClr() {}, hzsTPBegin() {}, hzsTPEnd() {}, hzsK: () => 1, hzsKeyOf: (n) => n, hzsInfoLine: (s) => s, hzsNum: (n) => String(n),
+		hzsBtnInfo: () => ({ vis: false, en: false, key: "", lab: "", font: "" }),
+		hzsDSocial(p, m) { p.drawnN = m.n; return [312, 61]; },
+		hzsDInfo(p, m) { p.drawnN = m.n; return [340, 146]; },
+	});
+	h.hzsOn = (k) => k === "ScanShowWorldTags" || k === "ScanShowInfo" || k === "ScanShowMode";
+	for (const n of ["hzsOnRoll", "hzsOnActAim", "hzsAimFromPick", "hzsAimNear", "hzsAimLift", "hzsAimBody", "hzsAimApply",
+		"hzsOnPD", "hzsOnFD", "hzsOnPickApplied", "hzsSocialOn", "hzsSocRemember", "hzsPickSettled", "hzs51PickLive",
+		"hzsMTag", "hzsMSocial", "hzsMMode", "hzsMInfo", "hzsDrawPanel"]) R.bind(h, HZS, n);
+	for (const n of ["hzsSocKey", "hzsSocShownFor"]) { if (R.fnText(HZS, n)) R.bind(h, HZS, n); }
+	// the shipped hzsDrawRet from its start to the serialization: the range text and the tag it will draw
+	const ret = R.fnText(HZS, "hzsDrawRet");
+	const cut = ret.body.indexOf("var ser:String = this.hzsSer(tag);");
+	h.retDecision = R.mkFn(h, [], ret.body.slice(0, cut) + "\nreturn {rng:rng, tag:tag};");
+	// the game's hover provider and its pick hook
+	h.roll = (x, y) => h.hzsOnRoll({ data: { fScreenX: x, fScreenY: y } });
+	h.act = (on) => h.hzsOnActAim({ data: { bShowRolloverActivation: on } });
+	h.pick = (d) => { h.CurrentPickRefType = d.uPickRefType; h.hzsOnPD({ data: d }); h.hzsOnPickApplied(d); };
+	h.freq = (m) => h.hzsOnFD({ data: { iScanDistance: m } });
+	// one tick: cards first, then the tag (hzsTick's order)
+	h.tick = () => {
+		h.hzsDrawPanel("Social"); h.hzsDrawPanel("Info");
+		const r = h.retDecision();
+		h.hzsP.Tag.visible = r.tag != null; h.tagName = r.tag != null ? String(r.tag.n) : null; h.rng = r.rng;
+		const md = h.hzsMMode();
+		h.mode = md ? md.m : "";
+	};
+	return h;
+}
+const NAME = "SHIP SERVICES TECHNICIAN";
+function seen(h) {
+	return { mode: h.mode, rng: h.rng, card: h.hzsP.Social.visible && h.hzsP.Social.drawnN === NAME, tag: h.hzsP.Tag.visible && h.tagName === NAME, aim: h.hzsAim };
+}
+const show = (v) => "mode " + JSON.stringify(v.mode) + ", " + JSON.stringify(v.rng) + ", card " + v.card + ", tag " + v.tag + ", aim " + v.aim;
+
+// The person at 4 m, crosshair on his right hip (the capture). The hover point is his root, 1920x1080 stage units:
+// x 905 (his center, 55 px left of the crosshair), y 731 (his feet, 191 px under it).
+const ROOT = [905, 731];
+
+block("hover with auto scan", () => {
+	// A: the hover point arrives, the game applies the person pick (its 5-frame delay), and the scan distance comes
+	// on the next frequent update. No social payload (aSocialSpells empty, no bounty): a plain hover, no full scan.
+	const a = scanner();
+	a.roll(ROOT[0], ROOT[1]);
+	a.act(true);
+	a.pick(personPick());
+	a.freq(4);
+	for (let f = 0; f < 6; f++) a.tick();
+	const va = seen(a);
+	expect(va.mode === "PERSON SCAN" && va.rng === "RANGE 4 M", "A: the game's state of the capture: mode PERSON SCAN and the range (" + show(va) + ")");
+	expect(va.tag, "A: a person picked on a plain hover gets the name tag over them (" + show(va) + ")");
+	expect(va.card, "A: and the person card with the name (" + show(va) + ")");
+	// B: the same person, the distance already known when the pick arrives (the order the gate was tested with)
+	const b = scanner();
+	b.freq(4);
+	b.roll(ROOT[0], ROOT[1]);
+	b.pick(personPick());
+	for (let f = 0; f < 6; f++) b.tick();
+	const vb = seen(b);
+	expect(vb.tag && vb.card, "B: distance first: tag and card both name the person (" + show(vb) + ")");
+	// C: the hover point is still the last thing hovered before the person (a kiosk to the right, x 1650): the HUD
+	// sends no new point while the crosshair stays on him.
+	const c = scanner();
+	c.freq(12);
+	c.roll(1650, 520);
+	c.pick(personPick());
+	c.freq(4);
+	for (let f = 0; f < 6; f++) c.tick();
+	const vc = seen(c);
+	expect(vc.mode === "PERSON SCAN" && vc.tag && vc.card, "C: a hover point left from the previous object: tag and card both name the person (" + show(vc) + ")");
+	// D: the crosshair right on him: both, every tick, and the tag is not dropped once the card is drawn
+	const d = scanner();
+	d.freq(4);
+	d.roll(960, 540);
+	d.pick(personPick());
+	let both = 0;
+	for (let f = 0; f < 6; f++) { d.tick(); const v = seen(d); if (v.tag && v.card) both++; }
+	expect(both === 6, "D: crosshair on him: the tag and the card show together on every tick (" + both + " of 6)");
+	// E: another person next: the tag and the card follow the new name at once
+	d.pick(Object.assign(personPick(), { sName: "Port Authority Officer", uFormID: 0x55, uHandle: 0x66 }));
+	d.tick();
+	expect(d.hzsP.Tag.visible && d.tagName === "PORT AUTHORITY OFFICER" && d.hzsP.Social.drawnN === "PORT AUTHORITY OFFICER", "E: a new person: tag " + d.tagName + ", card " + d.hzsP.Social.drawnN);
+	// F: the pick leaves the person (PLANET SCAN): no person card, no person tag
+	d.pick({ uPickRefType: NONE, sName: "", uFormID: 0, uHandle: 0 });
+	d.tick();
+	expect(d.mode === "PLANET SCAN" && !d.hzsP.Social.visible && !d.hzsP.Tag.visible, "F: off the person: no card and no tag (" + show(seen(d)) + ")");
+});
+
+block("other picks keep the aim gate", () => {
+	// a plant whose hover point is well off the crosshair: its card and tag stay hidden (unchanged)
+	const p = scanner();
+	p.freq(6);
+	p.roll(960 + 1920 * 0.25, 540);
+	p.pick({ uPickRefType: FLORA, sName: "Bladder Grass", uFormID: 0x77, uHandle: 0x78, bIsDiscovered: true, PickRefDetailsA: ["Fiber"], sTemperment: "" });
+	p.tick();
+	expect(p.hzsAim === false && !p.hzsP.Tag.visible && !p.hzsP.Info.visible, "a plant off the crosshair: no tag and no info card (aim " + p.hzsAim + ")");
+	p.roll(960, 540);
+	p.tick();
+	expect(p.hzsP.Tag.visible && p.hzsP.Info.visible, "the same plant under the crosshair: tag and info card");
+	const o = scanner();
+	o.freq(3);
+	o.roll(960 - 1920 * 0.3, 540);
+	o.pick({ uPickRefType: OBJECT, sName: "Crate", uFormID: 0x88, uHandle: 0x89 });
+	o.tick();
+	expect(!o.hzsP.Tag.visible, "an object off the crosshair: no tag");
+});
+
+block("source", () => {
+	const ret = body(HZS, "hzsDrawRet");
+	expect(ret.indexOf("hzsSocShownFor") < 0 && !/if\(tag != null[^\n]*\{ tag = null; \}/.test(ret.slice(0, ret.indexOf("hzsSer(tag)"))), "the world tag is never dropped for the person the card names");
+	expect(!/hzsAim === false/.test(body(HZS, "hzsMSocial")), "the person card is not hidden by the hover aim flag (the mode row's own test, hzsSocialOn, decides it)");
+	expect(/"n":who/.test(body(HZS, "hzsMSocial")), "the person card model carries the name");
+	expect(!NO_POLL.test(body(HZS, "hzsMTag") + body(HZS, "hzsMSocial") + body(HZS, "hzsDrawRet") + body(HZS, "hzsDrawPanel")), "no bounds, timers or frame handlers added");
+	expect(body(HZS, "hzsTick").indexOf("hzsAim") < 0, "the frame tick still does not run the aim check");
+	if (!REV) {
+		const blk = fs.readFileSync(path.join(root, "actionscript/scanner/hzs_block.as"), "utf8").replace(/\r\n/g, "\n");
+		const S = "      // ===================== Horizon UI Scanner (monoclemenu) =====================";
+		const E = "      // =================== end shared settings reader ===================";
+		for (const [rel, lrg] of [["actionscript/imp/simp_monoclemenu/MonocleMenu.as", "false"], ["actionscript/imp/simp_monoclemenu_lrg/MonocleMenu.as", "true"]]) {
+			const t = fs.readFileSync(path.join(root, rel), "utf8").replace(/\r\n/g, "\n");
+			const want = blk.slice(blk.indexOf(S), blk.indexOf(E) + E.length).split("__HZS_LRG__").join(lrg);
+			expect(t.indexOf(want) > 0, rel.split("/")[2] + " carries the block exactly (spliced)");
+		}
+	}
+});
+
+R.finish("fix_0441_r7b");

@@ -481,7 +481,7 @@
          if(this.hzsReady && this.hzsVr != null && this.hzsL != null)
          {
             try { this.hzsDrawPanel("Info"); this.hzsDrawPanel("Social"); this.hzsPlace(); } catch(e2:Error) { }
-            try { this.hzsDrawRet(); } catch(e1:Error) { }   // 0.44.1 round 6: after the person card (hzsSocShownFor)
+            try { this.hzsDrawRet(); } catch(e1:Error) { }
          }
       }
       private function hzsOnPD(e:FromClientDataEvent) : void { try { this.hzsPD = e.data; this.hzsGot.pd = 1; } catch(x:Error) { } }
@@ -509,7 +509,6 @@
             this.hzsPAKey = key;
             if(this.hzsReady && this.hzsVr != null && this.hzsL != null)
             {
-               // 0.44.1 round 6: the cards first, then the tag, which reads what the person card drew (hzsSocShownFor)
                try { this.hzsDrawPanel("Social"); this.hzsDrawPanel("Traits"); this.hzsDrawPanel("Mode"); this.hzsDrawPanel("Hints"); this.hzsDrawPanel("Info"); this.hzsPlace(); } catch(e2:Error) { }
                try { this.hzsDrawRet(); } catch(e1:Error) { }
             }
@@ -2031,7 +2030,7 @@
       {
          return this.bDoingSocialScan || this.CurrentPickRefType == this.PICK_TYPE_NPC;
       }
-      private var hzsSocNm:String = "";   // the scanned person's name (the person card always draws it, 0.44.1 round 6)
+      private var hzsSocNm:String = "";   // the scanned person's name (the person card and the world tag both draw it)
       private var hzsSocId:uint = 0;       // uFormID of that person
       // Purpose: remember which person's name is on the social card.
       // The world tag reads this on its existing redraw and skips that name. No spell walk.
@@ -2044,9 +2043,11 @@
          try { if(this.hzsSocNm.length > 0 && this.hzsPA != null) { id = uint(this.hzsPA.uFormID); } } catch(e:Error) { id = 0; }
          this.hzsSocId = id;
       }
+      // 0.44.1 round 7b: the person card follows the mode row's own test (hzsSocialOn, PERSON SCAN), not the hover
+      // aim flag. That flag is decided only when a hover or pick event arrives; a person picked before the first scan
+      // distance stayed hidden (no card, no tag) while the mode row and the range showed. v0.44.0 had no such gate.
       private function hzsMSocial() : Object
       {
-         if(this.hzsAim === false) { this.hzsSocRemember(""); return null; }
          if(!this.hzsSocialOn()) { this.hzsSocRemember(""); return null; }
          var who:String = "";
          try { if(this.hzsPA != null && this.hzsPA.sName != null) { who = this.hzsGs(String(this.hzsPA.sName)); } } catch(eWho:Error) { who = ""; }
@@ -2078,30 +2079,6 @@
          }
          this.hzsSocRemember(who);
          return {"rows":rows,"b":b,"n":who};
-      }
-      // Purpose: 0.44.1 round 6, the scanned person's name. Rounds 4 and 5 left the name off the person card whenever
-      // the world tag was predicted to show it (hzsSocName asked hzsMTag, then a cover latch), and the tag's own
-      // drawing is separate code that runs later (hzsDrawRet). Any case where the prediction held but no visible tag
-      // carried the name (in game: no name on the tag or the card, for any person) left the name nowhere, and the
-      // host model of the source does not show which case that is. The prediction is gone: the person card always
-      // names the person (hzsMSocial "n"), and the tag is skipped only for the person the card on screen actually
-      // names, read from what hzsDrawPanel drew (hzsSocShown), never predicted. The name is drawn once, and a card
-      // that is not drawn or not visible leaves the tag in place, so it is never drawn zero times.
-      // Inputs: the tag's name. Outputs: true when the visible person card already carries it.
-      // Dependencies: hzsSocKey, hzsP, hzsSz. Author: Moragar. Last modified: 2026-12-07.
-      private var hzsSocShown:String = "";   // the person (name + form id) the drawn person card names, "" none
-      private function hzsSocShownFor(who:String) : Boolean
-      {
-         if(who == null || who.length == 0 || this.hzsSocShown.length == 0) { return false; }
-         var sp:Sprite = this.hzsP.Social as Sprite;
-         if(sp == null || !sp.visible || this.hzsSz.Social == null) { return false; }
-         return this.hzsSocShown == this.hzsSocKey(who);
-      }
-      private function hzsSocKey(who:String) : String
-      {
-         var id:uint = 0;
-         try { if(this.hzsPA != null) { id = uint(this.hzsPA.uFormID); } } catch(eK:Error) { id = 0; }
-         return who + "|" + id;
       }
       // r5: the provider's current pick (MonoclePickRefData, the object the game updates in place) is still the pick the game
       // applied (same type, form and handle). When the crosshair leaves a target the provider changes at once, but the game
@@ -2291,7 +2268,8 @@
       }
       private function hzsMTag() : Object
       {
-         if(this.hzsAim === false) { return null; }
+         // 0.44.1 round 7b: a person's tag shows on the hover pick like v0.44.0 (the aim flag still gates other picks)
+         if(this.hzsAim === false && uint(this.CurrentPickRefType) != this.PICK_TYPE_NPC) { return null; }
          if(!this.hzsOn("ScanShowWorldTags") || !this.hzsPickSettled() || !this.hzs51PickLive()) { return null; }   // r5: + the live pick
          var t:uint = uint(this.CurrentPickRefType);
          if(t == this.PICK_TYPE_NONE) { return null; }
@@ -2301,8 +2279,7 @@
          var nm:String = mk ? this.hzsPickMarkName(d) : (d.sName != null ? String(d.sName) : "");
          if(nm.length == 0) { return null; }
          // The world tag keeps the person's name: the hand scanner's PERSON SCAN row is this tag,
-         // next to the reticle. 0.44.1: the person card leaves the name out under the same gates
-         // (0.44.1 round 6: the person card always names them; hzsDrawRet skips this tag only while that card shows it).
+         // next to the reticle. The person card names them too (0.44.1 round 7b: both, like v0.44.0 plus the card).
          var col:uint = this.hzsAccent();
          var sym:String = "";
          var sub:String = "";
@@ -2405,7 +2382,6 @@
          var sig:String = this.hzsSer(m) + "|" + this.hzsCfgRev;
          if(sig == this.hzsSig[n]) { return; }
          this.hzsSig[n] = sig;
-         if(n == "Social") { this.hzsSocShown = ""; }   // 0.44.1 round 6: set again below only when the card is drawn
          if(m == null) { this.hzsClr(p); p.visible = false; this.hzsSz[n] = null; return; }
          this.hzsTPBegin(p);   // 0.43.4: the panel's text fields are reused slot by slot (was: all removed and made again)
          var wh:Array = null;
@@ -2427,7 +2403,6 @@
          if(wh == null) { this.hzsClr(p); p.visible = false; this.hzsSz[n] = null; return; }
          this.hzsSz[n] = wh;
          p.visible = true;
-         if(n == "Social" && m.n != null && String(m.n).length > 0) { this.hzsSocShown = this.hzsSocKey(String(m.n)); }
       }
       private function hzsDPlanet(p:Sprite, m:Object) : Array
       {
@@ -3060,8 +3035,6 @@
          catch(e0:Error) { rng = ""; }
          var tag:Object = null;
          try { tag = this.hzsMTag(); } catch(e1:Error) { tag = null; }
-         // 0.44.1 round 6: the visible person card already names this person (what it drew, not a prediction): no tag
-         if(tag != null && uint(this.CurrentPickRefType) == this.PICK_TYPE_NPC && this.hzsSocShownFor(String(tag.n))) { tag = null; }
          var ser:String = this.hzsSer(tag);
          var sig:String = rng + "|" + ser + "|" + this.hzsCfgRev + "|" + this.hzsVrRev;
          if(sig == this.hzsRetSig) { return; }
