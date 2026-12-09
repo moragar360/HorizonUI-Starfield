@@ -2490,13 +2490,23 @@ void ApplyUserEdit(hsb::MakerRecord& row, const UserEdit& edit)
 // Purpose: remember a batch of player assignments in the maker maps.
 // Inputs: one part per line, "id<tab>maker<tab>type<tab>subtype<tab>category<tab>name<tab>flags".
 //    flags contains M, T, S, or C for each field this line sets. At most 512 lines.
-// Outputs: "ok" and the form ids that were stored, or "fail". The file is not opened.
+// Outputs: "ok" and the form ids that were stored, or "fail <word>" naming why nothing
+//    was (hsb::AssignFail). The file is not opened.
 //    One dirty flag covers the whole batch, so a bulk apply is one later write.
+//    Each call queues one log line with the outcome and counts (no part name, no file
+//    name); the job tick writes it, so this adds no file work to the movie's thread.
 // Dependencies: OwningPlugin and the maker tables. The plugin name comes from the
 //    form, not from the movie. A path is never accepted as a plugin name.
 std::string StoreAssignments(const std::string& body)
 {
-	if (!g_menuOpen.load() || g_makerFileState.load() == 0) return "fail";
+	// One place for every refusal: the reason goes to the movie and to the log.
+	auto refuse = [](hsb::AssignFail why, std::size_t lines, std::size_t noForm, std::size_t badPlugin) {
+		Fact("assign", "not stored why=" + std::string(hsb::AssignFailWord(why)) + " lines=" + std::to_string(lines) +
+			" noform=" + std::to_string(noForm) + " badplugin=" + std::to_string(badPlugin));
+		return hsb::AssignFailReply(why);
+	};
+	if (!g_menuOpen.load()) return refuse(hsb::AssignFail::Closed, 0, 0, 0);
+	if (g_makerFileState.load() == 0) return refuse(hsb::AssignFail::Files, 0, 0, 0);
 	constexpr std::size_t kAssignCap = 512;
 	constexpr std::size_t kAssignBodyCap = 256 * 1024;
 	const std::size_t limit = body.size() < kAssignBodyCap ? body.size() : kAssignBodyCap;
@@ -2543,21 +2553,29 @@ std::string StoreAssignments(const std::string& body)
 		if (edit.setMaker && edit.maker.empty()) continue;
 		edits.push_back(std::move(edit));
 	}
-	if (edits.empty()) return "fail";
+	if (edits.empty()) return refuse(hsb::AssignFail::Line, 0, 0, 0);
 	struct Ready
 	{
 		UserEdit edit;
 		std::string plugin;
 	};
 	std::vector<Ready> ready;
+	std::size_t noForm = 0;
+	std::size_t badPlugin = 0;
 	for (const UserEdit& edit : edits) {
 		const FormRead read = ReadForm(edit.id);
-		if (read.fault || !read.form) continue;
+		if (read.fault || !read.form) {
+			++noForm;
+			continue;
+		}
 		std::string plugin = OwningPlugin(read.form);
-		if (plugin.empty() || !hsb::maker_detail::PlainPlugin(plugin)) continue;
+		if (plugin.empty() || !hsb::maker_detail::PlainPlugin(plugin)) {
+			++badPlugin;
+			continue;
+		}
 		ready.push_back(Ready{ edit, std::move(plugin) });
 	}
-	if (ready.empty()) return "fail";
+	if (ready.empty()) return refuse(badPlugin > 0 ? hsb::AssignFail::Plugin : hsb::AssignFail::Form, edits.size(), noForm, badPlugin);
 	std::string reply = "ok";
 	int stored = 0;
 	{
@@ -2627,10 +2645,12 @@ std::string StoreAssignments(const std::string& body)
 			++stored;
 		}
 	}
-	if (stored == 0) return "fail";
+	if (stored == 0) return refuse(hsb::AssignFail::Store, edits.size(), noForm, badPlugin);
 	g_makerUserGen.fetch_add(1);
 	g_makerUserDue.store(GetTickCount64() + 400);
 	g_makerUserDirty.store(true);
+	Fact("assign", "stored=" + std::to_string(stored) + " lines=" + std::to_string(edits.size()) + " noform=" + std::to_string(noForm) +
+		" badplugin=" + std::to_string(badPlugin));
 	return reply;
 }
 

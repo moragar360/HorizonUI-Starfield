@@ -1040,6 +1040,96 @@ scenario("a rested hover previews nothing while the lap runs", () => {
 
 // ---- 7. the first in-game test of the parts view build -----------------------------------
 
+scenario("a save the plugin refuses is reported, and a stored save always answers yes", () => {
+	const tabs = [{ name: "Habs", parts: [part(21, "Hab A"), part(22, "Hab B")] }];
+	const line = "21\tDeimos\tHab\tWorkshop\t\tHab A\tMTSC";
+	const cases = [["fail plugin", "plugin"], ["fail form", "form"], ["fail files", "files"], ["fail", "unknown"], ["", "none"], ["fail <b>", "unknown"]];
+	for (const pair of cases) {
+		const w = makeWorld({ tabs, start: 0, assignReply: pair[0] });
+		w.game.show();
+		const ok = w.browser.saveAssign([line]);
+		expect(ok === false && w.browser.assignFail === pair[1], "answer " + JSON.stringify(pair[0]) + ": not stored, reason " + pair[1] + " (got " + ok + ", " + w.browser.assignFail + ")");
+		expect(String(w.browser.assignFailText()).indexOf("Not saved") === 0, "with a sentence for the player (" + w.browser.assignFailText() + ")");
+	}
+	// The plugin stored the edit and the list refresh then faults: the answer is still
+	// yes, so the panel closes over a change that was saved.
+	const w = makeWorld({ tabs, start: 0, store: true });
+	w.game.show();
+	w.browser.refeed = function () { throw new Error("refresh fault"); };
+	let ok = false;
+	let threw = false;
+	try { ok = w.browser.saveAssign([line]); } catch (err) { threw = true; }
+	expect(!threw && ok === true, "a fault in the list refresh does not undo a stored save (threw " + threw + ", answer " + ok + ")");
+	expect(w.browser.assignFail === "" && w.browser.assignFailText() === "", "and leaves no failure behind");
+	expect(String(w.browser.makerByForm["21"]) === "Deimos" && String(w.browser.subByForm["21"]) === "Workshop", "the stored maker and tag are in the list's maps");
+});
+
+// The Assign panel on a part row, with a browser stub. Returns what it did.
+function assignPanel(row, browserExtra) {
+	const env = harness.baseEnv({});
+	env.HsbPillModel = { trim: (t) => String(t).replace(/^\s+|\s+$/g, "") };
+	env.HorizonShipBuilder = { MAKER_NAME_CAP: 64 };
+	const Assign = harness.loadClass(path.join(asDir, "HsbAssign.as"), env);
+	const rec = { saved: [], notes: [], closed: [], paints: 0, choices: ["Habs", "Connectors"], answer: true };
+	const box = Assign.create();
+	box.hsb = {
+		note: (line) => { rec.notes.push(String(line)); },
+		closePop: (pop, ok) => { rec.closed.push(ok); },
+		endText() {},
+		beginText() {},
+		browser: Object.assign({
+			assignFail: "",
+			customMakerNames: () => [],
+			categoryChoices: () => rec.choices.slice(),
+			customCategoryNames: () => [],
+			saveAssign(lines) { rec.saved.push(lines[0]); this.assignFail = rec.answer ? "" : "plugin"; return rec.answer; },
+			assignFailText() { return this.assignFail.length > 0 ? "Not saved: test reason." : ""; },
+		}, browserExtra || {}),
+	};
+	box.paint = function () { rec.paints++; };
+	box.applyRow(row);
+	return { box, rec };
+}
+
+scenario("the Assign panel never looks stuck: a refused save shows why, Cancel closes", () => {
+	const p = assignPanel({ id: "21", name: "Hab A", maker: "Deimos", partType: "Hab", subtype: "", category: "" });
+	p.rec.answer = false;
+	p.box.tagText = "Workshop";
+	const paintsBefore = p.rec.paints;
+	p.box.onAct("save", null);
+	expect(p.rec.saved.length === 1 && p.rec.closed.length === 0, "a refused Save keeps the panel open with what was typed");
+	expect(String(p.box.failText).indexOf("Not saved") === 0 && p.rec.paints > paintsBefore, "the panel shows the reason and is repainted (" + JSON.stringify(p.box.failText) + ", paints " + (p.rec.paints - paintsBefore) + ")");
+	expect(p.rec.notes.some((n) => n.indexOf("ASSIGN save failed why=plugin") === 0), "the log has the reason (" + p.rec.notes.join("; ") + ")");
+	p.box.onAct("cancel", null);
+	expect(same(p.rec.closed, [false]), "Cancel closes the panel after a refused save (" + JSON.stringify(p.rec.closed) + ")");
+
+	// The next Save is stored: the panel closes and the reason is gone.
+	const q = assignPanel({ id: "21", name: "Hab A", maker: "Deimos", partType: "Hab", subtype: "", category: "" });
+	q.rec.answer = false;
+	q.box.onAct("save", null);
+	q.rec.answer = true;
+	q.box.onAct("save", null);
+	expect(same(q.rec.closed, [true]) && q.box.failText === "", "a Save that is stored closes the panel and clears the reason (" + JSON.stringify(q.rec.closed) + ")");
+
+	// The first Save after opening, with a tag typed and nothing else touched.
+	const r = assignPanel({ id: "22", name: "Hab B", maker: "Unsorted", partType: "Hab", subtype: "", category: "" });
+	r.box.onAct("tag", null);
+	for (const ch of "Brig") r.box.onChar(ch.charCodeAt(0));
+	r.box.onAct("save", null);
+	const bits = r.rec.saved.length > 0 ? r.rec.saved[0].split("\t") : [];
+	expect(r.rec.saved.length === 1 && bits[0] === "22" && bits[3] === "Brig" && same(r.rec.closed, [true]), "the first Save after typing a tag saves it and closes (" + JSON.stringify(bits) + ", closed " + JSON.stringify(r.rec.closed) + ")");
+});
+
+scenario("the Assign panel saves the category it shows", () => {
+	// The panel opens on a part in Connectors. While it is open the game's ring changes
+	// (a module is picked on the ship), so the browser's category list is another one.
+	const p = assignPanel({ id: "77", name: "Passage Module 1x1", maker: "Deimos", partType: "Hab", subtype: "", category: "Connectors" });
+	p.rec.choices = ["Bays", "Cargo", "Habs", "Connectors"];
+	p.box.write(true);
+	const bits = p.rec.saved.length > 0 ? p.rec.saved[0].split("\t") : [];
+	expect(bits[4] === "Connectors", "Save writes the category the panel showed, not the one now at that place in the list (" + JSON.stringify(bits[4]) + ")");
+});
+
 scenario("a tab whose stat is the value lists Value once", () => {
 	const w = makeWorld({ tabs: [{ name: "Habs", parts: [part(21, "Hab A")], stat: "$VALUE" }], start: 0 });
 	w.game.show();

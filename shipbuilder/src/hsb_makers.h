@@ -364,6 +364,41 @@ private:
 	std::unordered_set<std::uint32_t> ids_;
 };
 
+// Why a batch of assignments was not stored. The movie shows the player a sentence for
+// each (HsbBrowser.assignFailText) and the probe log gets the word.
+enum class AssignFail
+{
+	Closed,	 // the plugin does not see the ship builder menu as open
+	Files,	 // the maker files have not been read yet
+	Line,	 // no line of the batch could be read (fields, form id or flags)
+	Form,	 // the game has no form for any id of the batch
+	Plugin,	 // the form's file name is missing or is not a plain file name
+	Store	 // nothing could be put in the table (a maker name the file cannot hold)
+};
+
+inline std::string_view AssignFailWord(AssignFail why)
+{
+	switch (why) {
+	case AssignFail::Closed: return "closed";
+	case AssignFail::Files: return "files";
+	case AssignFail::Line: return "line";
+	case AssignFail::Form: return "form";
+	case AssignFail::Plugin: return "plugin";
+	case AssignFail::Store: return "store";
+	}
+	return "store";
+}
+
+// Purpose: the plugin's answer to an assign call that stored nothing.
+// Inputs: the reason. Outputs: "fail <word>". The movie takes any answer that does not
+//    start with "ok" as a failure, so a movie that knows only "fail" still reads it.
+inline std::string AssignFailReply(AssignFail why)
+{
+	std::string out = "fail ";
+	out += AssignFailWord(why);
+	return out;
+}
+
 namespace maker_detail {
 
 struct Cur
@@ -401,14 +436,27 @@ inline void Trim(std::string& text)
 	text = text.substr(begin, end - begin);
 }
 
+// Purpose: tell whether a text is a plugin file name the maker files can key a part by.
+// Inputs: the name the game gives for a form's file, or the "plugin" field of a maker file.
+// Outputs: true for a plain file name of 1 to 80 printable ASCII characters. A path is
+//    refused: no slash, backslash, colon or other character Windows forbids in a file
+//    name, and not "." or "..". The bar is refused too, because it ends the plugin in a
+//    form key ("plugin|0000ABCD").
+//    Every other printable character is allowed. A mod's file may be named with an
+//    apostrophe, parentheses, an ampersand, a plus or a comma; while only letters,
+//    digits, space, "_", "." and "-" passed, no part of such a mod could be assigned a
+//    maker, tag or category, and its rows in a maker file were dropped.
+// Dependencies: none. The name is only compared and written as a JSON string
+//    (WriteMakerText escapes it); it is never used to build a path.
 inline bool PlainPlugin(std::string_view name)
 {
 	if (name.empty() || name.size() > 80) return false;
 	if (name == "." || name == "..") return false;
 	for (unsigned char ch : name) {
-		const bool ok = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') ||
-			(ch >= '0' && ch <= '9') || ch == '_' || ch == '.' || ch == '-' || ch == ' ';
-		if (!ok) return false;
+		if (ch < 0x20 || ch > 0x7E) return false;
+		for (const char banned : std::string_view("\\/:*?\"<>|")) {
+			if (ch == static_cast<unsigned char>(banned)) return false;
+		}
 	}
 	return true;
 }

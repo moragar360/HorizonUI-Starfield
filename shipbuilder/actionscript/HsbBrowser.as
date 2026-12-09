@@ -2311,6 +2311,13 @@ package
       // Dependencies: cleanText, picked, rows, savedTarget. Runs on an Assign press
       //    and when the card is painted (a ModuleInfo or a part list), not per frame.
       // Author: Moragar. Last modified: 2026-12-08.
+      // Where the last pick came from ("list", "id", "game", "start"), or "-". For
+      // the log line the hub writes when the Assign panel opens.
+      internal function pickSource():String
+      {
+         return this.picked != null && this.picked.source != null ? String(this.picked.source) : "-";
+      }
+
       internal function assignTarget():Object
       {
          var card:Object = this.hsb.dModule;
@@ -4277,15 +4284,37 @@ package
          }
       }
 
+      // Why the last saveAssign was not stored: the plugin's reason word ("form",
+      // "plugin", ...), "none" when it gave no answer, or "" after a save that worked.
+      internal var assignFail:String = "";
+
       // Purpose: save one batch of assignments and regroup once.
       // Inputs: lines the movie built, "id maker type subtype category name flags".
-      // Outputs: true when the plugin stored at least one. The file write happens later,
-      //    on the job thread. Only the form ids the plugin returns are updated here.
+      // Outputs: true when the plugin stored at least one; else false, with the
+      //    reason in assignFail and one log note. The file write happens later, on
+      //    the job thread. Only the form ids the plugin returns are updated here.
+      //    Once the plugin has stored the edit the answer is true whatever the list
+      //    refresh does: a fault in the refresh is noted and the list repainted, so
+      //    the caller still closes its panel instead of leaving it open over a
+      //    change that was saved.
+      // Dependencies: callDll("assign") (hsb StoreAssignments), assignMakers,
+      //    rebuild, refeed. Runs on a Save, a menu pick or a bulk apply. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-09.
       internal function saveAssign(param1:Array):Boolean
       {
-         if(param1 == null || param1.length == 0) { return false; }
+         this.assignFail = "";
+         if(param1 == null || param1.length == 0)
+         {
+            this.assignFail = "line";
+            return false;
+         }
          var back:String = this.hsb.callDll("assign", param1.join("\n"));
-         if(back == null || back.indexOf("ok") != 0) { return false; }
+         if(back == null || back.indexOf("ok") != 0)
+         {
+            this.assignFail = failWord(back);
+            this.hsb.note("ASSIGN not stored why=" + this.assignFail + " lines=" + param1.length);
+            return false;
+         }
          var stored:Object = {};
          var lines:Array = back.split("\n");
          var i:int = 1;
@@ -4326,15 +4355,65 @@ package
             }
             i++;
          }
-         this.assignMakers();
-         this.tileGen++;
-         // The moved part leaves this list, so the game list is fed again in the same
-         // order; a later click or Assign then names the part it shows.
-         this.rebuild();
-         this.refeed();
-         this.invalidate();
-         if(this.selId.length > 0) { this.ensureVisible(this.selId); }
+         try
+         {
+            this.assignMakers();
+            this.tileGen++;
+            // The moved part leaves this list, so the game list is fed again in the same
+            // order; a later click or Assign then names the part it shows.
+            this.rebuild();
+            this.refeed();
+            this.invalidate();
+            if(this.selId.length > 0) { this.ensureVisible(this.selId); }
+         }
+         catch(err:Error)
+         {
+            this.hsb.note("ASSIGN stored, list refresh fault " + err.errorID);
+            this.invalidate();
+         }
+         this.hsb.note("ASSIGN stored lines=" + param1.length);
          return true;
+      }
+
+      // Purpose: the reason word in the plugin's answer to a save it did not store.
+      // Inputs: the answer: "fail <word>", "fail" from an older plugin, or "" when
+      //    the call did not reach the plugin. Outputs: the word in lower-case letters
+      //    (at most 12), "unknown" or "none". Only letters are kept, so the answer
+      //    cannot put other text into the log or the panel.
+      internal static function failWord(param1:String):String
+      {
+         if(param1 == null || param1.length == 0) { return "none"; }
+         var at:int = param1.indexOf("fail ");
+         if(at != 0) { return "unknown"; }
+         var out:String = "";
+         var i:int = 5;
+         while(i < param1.length && out.length < 12)
+         {
+            var c:String = param1.charAt(i);
+            if(c < "a" || c > "z") { break; }
+            out += c;
+            i++;
+         }
+         return out.length > 0 ? out : "unknown";
+      }
+
+      // Purpose: the last save failure as a sentence for the player.
+      // Inputs: assignFail. Outputs: the sentence; "" when the last save worked.
+      // Dependencies: the reason words of hsb::AssignFailWord.
+      // Author: Moragar. Last modified: 2026-12-09.
+      internal function assignFailText():String
+      {
+         if(this.assignFail.length == 0) { return ""; }
+         var why:Object = {
+            "none":"Not saved: the Horizon plugin did not answer. Close this panel and try again.",
+            "closed":"Not saved: the plugin does not see the ship builder as open. Close this panel and try again.",
+            "files":"Not saved: the maker files are not loaded yet. Try again in a moment.",
+            "line":"Not saved: this part has no id to save under. Select it in the list and try again.",
+            "form":"Not saved: the game could not find this part. Select it in the list and try again.",
+            "plugin":"Not saved: the name of this part's plugin file has characters Horizon cannot store.",
+            "store":"Not saved: the part needs a maker name the maker file can hold."
+         };
+         return why[this.assignFail] != null ? String(why[this.assignFail]) : "Not saved. Close this panel and try again.";
       }
 
       // Purpose: keep a restored field, or drop it so the tab fallback can run.

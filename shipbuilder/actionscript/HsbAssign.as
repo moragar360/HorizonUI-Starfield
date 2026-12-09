@@ -9,9 +9,12 @@ package
    // Outputs: one assign line for the browser to save. The category moves the part
    //    in Horizon's list and Find. The game still places it from its own tab.
    //    The tag is stored in the subtype field, which a pill can match.
-   // Dependencies: HsbBox, HsbKit, HorizonShipBuilder, HsbBrowser.saveAssign.
+   //    A save the plugin did not store keeps the panel open and says why in the
+   //    panel; Cancel and Esc always close it.
+   // Dependencies: HsbBox, HsbKit, HorizonShipBuilder, HsbBrowser.saveAssign and
+   //    assignFailText.
    // The maker, type and room names are the English game names and are not translated.
-   // Author: Moragar. Last modified: 2026-12-08.
+   // Author: Moragar. Last modified: 2026-12-09.
    public class HsbAssign extends HsbBox
    {
       internal static const MAKERS:Array = ["Amun Dunn","Ballistic Solutions","Crimson Fleet","Deep Core","Deimos","Dogstar","HopeTech","Horizon Defense","Light Scythe","Nautilus","Nova Galactic","Panoptes","Protectorate Systems","Reladyne","Sextant","Shinigami","Slayton Aerospace","Starborn","Stroud-Eklund","Taiyo Astroneering","Trident","Vanguard","Xiang"];
@@ -33,6 +36,12 @@ package
       private var customCat:String = "";
       private var typing:String = "";
       private var focusId:String = "maker";
+      // The category choices, read once when the panel opens. The category is kept as
+      // an index into this list; the browser's list changes with the game's category
+      // ring, and a list read again at Save could name another category at that index.
+      private var catChoices:Array = null;
+      // Why the last save was not stored, as a sentence; "" after a save that worked.
+      private var failText:String = "";
 
       public function HsbAssign(param1:HsbKit, param2:HorizonShipBuilder, param3:Object)
       {
@@ -104,6 +113,7 @@ package
       // when the menu has not been learned yet.
       private function categories():Array
       {
+         if(this.catChoices != null) { return this.catChoices; }
          var out:Array = ["(none)"];
          var browser:HsbBrowser = this.hsb.browser;
          var names:Array = browser != null ? browser.categoryChoices() : HsbAssign.catList();
@@ -115,6 +125,7 @@ package
             i++;
          }
          out.push("Custom");
+         this.catChoices = out;
          return out;
       }
 
@@ -204,6 +215,18 @@ package
          note.height = note.textHeight + 6;
          this.add(note,pad,y);
          y += note.height + 8;
+         if(this.failText.length > 0)
+         {
+            // The save did not go through: the reason, in the attention color.
+            var fail:TextField = k.text(13,HsbKit.ORANGE,true);
+            fail.multiline = true;
+            fail.wordWrap = true;
+            fail.width = w - pad * 2;
+            k.put(fail,this.failText);
+            fail.height = fail.textHeight + 6;
+            this.add(fail,pad,y);
+            y += fail.height + 8;
+         }
          var clearT:TextField = k.text(13,HsbKit.LABEL,true);
          k.putCaps(clearT,"$HSB Reset","RESET");
          k.fit(clearT);
@@ -412,10 +435,25 @@ package
          var line:String = String(this.row.id) + "\t\t\t\t\t" + name + "\tR";
          if(this.hsb.browser != null && this.hsb.browser.saveAssign([line]))
          {
+            this.failText = "";
             this.applyRow(this.row);
             this.paint();
          }
-         else { this.hsb.note("ASSIGN reset failed"); }
+         else { this.saveFailed("reset"); }
+      }
+
+      // Purpose: a save the plugin did not store. The panel stays open with what was
+      //    typed, shows the reason and is repainted, so a press on Save never looks
+      //    like it did nothing; Cancel and Esc still close it.
+      // Inputs: "save" or "reset", for the log line. Outputs: failText, one note.
+      // Dependencies: HsbBrowser.assignFailText. No part name is logged.
+      // Author: Moragar. Last modified: 2026-12-09.
+      private function saveFailed(param1:String):void
+      {
+         var browser:HsbBrowser = this.hsb.browser;
+         this.failText = browser != null ? browser.assignFailText() : "Not saved: the parts list is not open.";
+         this.hsb.note("ASSIGN " + param1 + " failed why=" + (browser != null ? browser.assignFail : "nobrowser"));
+         this.paint();
       }
 
       // Purpose: a category menu of game tabs and custom categories.
@@ -650,10 +688,11 @@ package
          var line:String = String(this.row.id) + "\t" + maker + "\t" + type + "\t" + sub + "\t" + cat + "\t" + name + "\t" + (maker.length > 0 ? "MTSC" : "TSC");
          if(this.hsb.browser != null && this.hsb.browser.saveAssign([line]))
          {
+            this.failText = "";
             if(param1) { this.hsb.closePop(this,true); }
             else { this.paint(); }
          }
-         else { this.hsb.note("ASSIGN failed"); }
+         else { this.saveFailed("save"); }
       }
 
       private function save():void

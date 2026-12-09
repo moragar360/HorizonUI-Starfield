@@ -2208,6 +2208,9 @@ package
          var row:Object = this.browser.assignTarget();
          if(row == null) { this.note("ASSIGN none"); return; }
          HsbAssign.open(this.kit,this,row);
+         // What the panel was opened over, for a save that later fails: whether the
+         // row has a form id and where the pick came from. No part name is logged.
+         this.note("ASSIGN open id=" + (String(row.id).length > 0 && !isNaN(Number(row.id)) ? "form" : "other") + " pick=" + this.browser.pickSource());
       }
 
       // Purpose: tell whether a Horizon key is also mapped by the game in this menu.
@@ -3696,6 +3699,10 @@ package
          if(top != null && !top.contains2(param2,param3))
          {
             if(top.lightDismiss) { this.closePop(top,false); }
+            // A panel that holds every press ignores one outside it. The log keeps
+            // where it landed and where the panel is: a pointer the game moved or
+            // held would show here as presses that never reach the panel.
+            else { this.note("POP press outside " + top.name + " at " + int(param2) + "," + int(param3) + " box=" + int(top.x) + "," + int(top.y) + "," + int(top.boxW * top.scaleX) + "," + int(top.boxH * top.scaleY)); }
             return;
          }
          if(top == null && this.gridOpen() && !this.browser.contains2(param2,param3))

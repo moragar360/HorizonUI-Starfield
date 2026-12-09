@@ -4939,6 +4939,84 @@ static void CheckRound4(const fs::path& root)
 		"every value box opens a menu of options, including a stored value between the usual steps, and L/R steps through the same options");
 }
 
+// Purpose: the rules behind the fixes for the in-game feedback on plugin 0.2.0.0: a
+//    refused assignment says why, a mod's file name with ordinary punctuation is a
+//    usable key, column widths are a checked setting, and the movie's new input paths
+//    write only when something changed and run nothing per frame.
+// Inputs: the shipbuilder folder. Outputs: Expect lines.
+// Dependencies: hsb_makers.h, hsb_settings.h, the movie sources, tools/subset_exo2.py.
+//    The layout and input behavior itself is run by tests/builder_ui_test.js and
+//    tests/parts_view_test.js; this pins the plugin side and the two sides to each other.
+static void CheckFeedback(const fs::path& repo, const fs::path& root)
+{
+	// A plugin file name: any plain file name, never a path.
+	using hsb::maker_detail::PlainPlugin;
+	Expect(PlainPlugin("Starfield.esm") && PlainPlugin("My Ship Parts.esm") && PlainPlugin("Hab-Pack_v2.esl"), "the file names accepted before still are");
+	Expect(PlainPlugin("Captain's Habs.esm") && PlainPlugin("Parts (Extended).esm") && PlainPlugin("Hull & Bay.esm") && PlainPlugin("A+B, C.esp") &&
+			PlainPlugin("[New] Decks!.esm") && PlainPlugin("50% more #1 @home.esm"),
+		"a mod file named with an apostrophe, parentheses, an ampersand, a plus, a comma or brackets is a plugin name");
+	Expect(!PlainPlugin("") && !PlainPlugin(".") && !PlainPlugin("..") && !PlainPlugin("../nope.esm") && !PlainPlugin("..\\nope.esm") &&
+			!PlainPlugin("C:nope.esm") && !PlainPlugin("a/b.esm") && !PlainPlugin("a|b.esm") && !PlainPlugin("a*.esm") && !PlainPlugin("a?.esm") &&
+			!PlainPlugin("a\"b.esm") && !PlainPlugin("a<b>.esm") && !PlainPlugin(std::string(81, 'a')) && PlainPlugin(std::string(80, 'a')) &&
+			!PlainPlugin(std::string("a\tb.esm")) && !PlainPlugin(std::string("a\nb.esm")) && !PlainPlugin(std::string("a\x7F.esm")) &&
+			!PlainPlugin("caf\xC3\xA9.esm") && !PlainPlugin(std::string("a\0b.esm", 7)),
+		"a path, a name Windows forbids, a control character, a non-ASCII byte and a name over 80 are refused");
+	{
+		// The whole way: such a name is read from a maker file, found again by form, and
+		// written back as valid JSON that reads the same.
+		hsb::MakerTable table;
+		const auto read = hsb::MergeMakerText(
+			R"({"parts":[{"plugin":"Captain's Habs (v2) & Bays.esm","form":"00000ABC","maker":"Deimos","subtype":"Bunks"},{"plugin":"..\\up.esm","form":"00000001","maker":"Deimos"}]})",
+			table);
+		const hsb::MakerHit hit = hsb::FindMaker(table, "Captain's Habs (v2) & Bays.esm", 0xABCu, "");
+		Expect(read.parsed && hit.found && hit.label == "Deimos" && hit.subtype == "Bunks" && table.byForm.size() == 1,
+			"a part of a mod with such a file name keeps its maker and tag, and the path beside it is dropped");
+		const std::string text = hsb::WriteMakerText(table);
+		hsb::MakerTable again;
+		Expect(hsb::MergeMakerText(text, again).parsed && hsb::FindMaker(again, "Captain's Habs (v2) & Bays.esm", 0xABCu, "").label == "Deimos",
+			"and the file written for it reads back the same");
+	}
+
+	// Why an assignment was not stored.
+	const std::vector<std::pair<hsb::AssignFail, std::string>> reasons = {
+		{ hsb::AssignFail::Closed, "closed" }, { hsb::AssignFail::Files, "files" }, { hsb::AssignFail::Line, "line" },
+		{ hsb::AssignFail::Form, "form" }, { hsb::AssignFail::Plugin, "plugin" }, { hsb::AssignFail::Store, "store" } };
+	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
+	const std::string failText = FunctionBody(browser, "assignFailText", "internal");
+	bool words = true;
+	for (const auto& [why, word] : reasons) {
+		const std::string reply = hsb::AssignFailReply(why);
+		// The movie reads "fail " and then lower-case letters, at most 12.
+		bool letters = !word.empty() && word.size() <= 12;
+		for (const char ch : word) letters = letters && ch >= 'a' && ch <= 'z';
+		if (std::string(hsb::AssignFailWord(why)) != word || reply != "fail " + word || !letters || reply.rfind("ok", 0) == 0 ||
+				!Has(failText, "\"" + word + "\":\"Not saved")) {
+			words = false;
+		}
+	}
+	Expect(words, "every refusal has its own word, is never read as ok, and the movie has a sentence for it");
+	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
+	const std::string store = CppBody(plugin, "std::string StoreAssignments(");
+	Expect(!store.empty() && !Has(store, "return \"fail\";") &&
+			InOrder(store, { "refuse(hsb::AssignFail::Closed", "refuse(hsb::AssignFail::Files", "refuse(hsb::AssignFail::Line",
+				"badPlugin > 0 ? hsb::AssignFail::Plugin : hsb::AssignFail::Form", "refuse(hsb::AssignFail::Store" }) &&
+			Has(store, "Fact(\"assign\", \"not stored why=\"") && Has(store, "return hsb::AssignFailReply(why);"),
+		"the plugin answers every refused assignment with its reason and queues one log line for it");
+	Expect(CountOf(store, "Fact(") == 2 && !Has(store, "edit.name +") && !Has(store, "item.plugin +") && !Has(store, "+ plugin"),
+		"the assign log lines hold counts and a reason word, never a part or file name");
+	const std::string save = FunctionBody(browser, "saveAssign", "internal");
+	Expect(InOrder(save, { "this.assignFail = \"\";", "var back:String = this.hsb.callDll(\"assign\", param1.join(\"\\n\"));", "this.assignFail = failWord(back);",
+				"this.hsb.note(\"ASSIGN not stored why=\" + this.assignFail", "return false;", "try", "catch(", "return true;" }),
+		"a stored save answers yes even when the list refresh after it faults, and a refused one keeps its reason");
+	const std::string assign = ReadFile(root / "actionscript" / "HsbAssign.as");
+	Expect(Has(FunctionBody(assign, "write"), "else { this.saveFailed(\"save\"); }") && Has(FunctionBody(assign, "clearPart"), "else { this.saveFailed(\"reset\"); }") &&
+			InOrder(FunctionBody(assign, "saveFailed"), { "this.failText = browser != null ? browser.assignFailText()", "this.hsb.note(\"ASSIGN \" + param1 + \" failed why=\"", "this.paint();" }) &&
+			Has(FunctionBody(assign, "onAct", "override internal"), "if(param1 == \"cancel\") { this.hsb.closePop(this,false); return; }") &&
+			Has(FunctionBody(assign, "categories"), "if(this.catChoices != null) { return this.catChoices; }"),
+		"the Assign panel shows why a save failed, Cancel always closes it, and its category list is read once");
+
+}
+
 int main()
 {
 	CheckGuard();
@@ -4984,6 +5062,7 @@ int main()
 	CheckRound6(root);
 	CheckRound6Follow(root);
 	CheckRound6Makers(root);
+	CheckFeedback(repo, root);
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";
