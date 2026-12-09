@@ -5015,6 +5015,36 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 			Has(FunctionBody(assign, "categories"), "if(this.catChoices != null) { return this.catChoices; }"),
 		"the Assign panel shows why a save failed, Cancel always closes it, and its category list is read once");
 
+	// Column widths: a checked setting, saved under "<tab>ColW".
+	Expect(hsb::ValidWidthValue("massw90") && hsb::ValidWidthValue("hullw48,massw220,valuew130") && hsb::ValidWidthValue("ww48") &&
+			hsb::ValidWidthValue("a1w100,b2w100,c3w100,d4w100,e5w100,f6w100,g7w100,h8w100"),
+		"a width list is up to eight entries of id, w and a width");
+	Expect(!hsb::ValidWidthValue("") && !hsb::ValidWidthValue("mass") && !hsb::ValidWidthValue("massw") && !hsb::ValidWidthValue("w90") &&
+			!hsb::ValidWidthValue("massw47") && !hsb::ValidWidthValue("massw221") && !hsb::ValidWidthValue("massw0090") && !hsb::ValidWidthValue("massw-90") &&
+			!hsb::ValidWidthValue("massw90,") && !hsb::ValidWidthValue(",massw90") && !hsb::ValidWidthValue("mass w90") && !hsb::ValidWidthValue("ma.ssw90") &&
+			!hsb::ValidWidthValue("massw90;valuew90") && !hsb::ValidWidthValue(std::string(33, 'a') + "w90") && hsb::ValidWidthValue(std::string(32, 'a') + "w90") &&
+			!hsb::ValidWidthValue("a1w100,b2w100,c3w100,d4w100,e5w100,f6w100,g7w100,h8w100,i9w100") && !hsb::ValidWidthValue("massw90\nx"),
+		"a width outside 48 to 220, a ninth entry, a long id and any other text are refused");
+	Expect(Accepts("Columns", "HabsColW", "", "", 1) && Accepts("Columns", "HabsColW", "massw90,valuew130", "massw90,valuew130", 0) &&
+			!Accepts("Columns", "HabsColW", "Value,Mass") && !Accepts("Columns", "HabsColW", "massw999") && !Accepts("Columns", "HabsColW", "massw90=1") &&
+			Accepts("Columns", (std::string(32, 'a') + "ColW").c_str(), "massw90", "massw90", 0) && !Accepts("Columns", (std::string(33, 'a') + "ColW").c_str(), "massw90"),
+		"the settings whitelist takes a width list only under a tab's ColW key");
+	Expect(Accepts("Columns", "Habs", "Value,Mass", "Value,Mass", 0) && !Accepts("Columns", "Habs", "massw90,valuew130x,") &&
+			Accepts("Columns", "ColW", "Value,Mass", "Value,Mass", 0) && Accepts("Columns", "HabsSort", "Value-", "Value-", 0),
+		"a column set and a sort are checked as before");
+	Expect(Has(browser, "private static const COL_MIN:Number = " + std::to_string(hsb::kMinColumnWidth) + ";") &&
+			Has(browser, "private static const COL_MAX:Number = " + std::to_string(hsb::kMaxColumnWidth) + ";") &&
+			Has(browser, "internal static const WIDTH_KEY:String = \"" + std::string(hsb::kWidthKeySuffix) + "\";") &&
+			Has(browser, "private static const MAX_SAVED_WIDTHS:int = " + std::to_string(hsb::kMaxColumns) + ";"),
+		"the movie's width limits and key are the plugin's");
+	const std::string move = FunctionBody(browser, "onMove", "override internal");
+	const std::string release = FunctionBody(browser, "onRelease", "override internal");
+	Expect(!move.empty() && !Has(move, "setSetting") && !Has(move, "saveSettings") && !Has(move, "callDll") &&
+			InOrder(move, { "if(this.widthDrag == null) { return; }", "if(units != Number(this.widthDrag.units))", "this.invalidate();" }) &&
+			InOrder(release, { "if(Number(drag.units) == Number(drag.start)) { return; }", "this.hsb.setSetting(\"Columns\",key,text);", "this.hsb.saveSettings();" }) &&
+			CountOf(release, "saveSettings") == 1,
+		"a divider drag repaints only when the width changes and saves once, on a release that changed it");
+
 }
 
 int main()

@@ -9,6 +9,7 @@
 //    2. the column chooser fits the screen with any number of columns and every column
 //       is reached with the wheel, the scrollbar, the keys and the controller;
 //    3. the key labels of the Colors preview buttons sit inside their buttons;
+//    4. the parts list header has a divider per column that takes a drag.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/builder_ui_test.js
@@ -328,6 +329,11 @@ scenario("the column chooser keeps its look when the list is short, and fits a s
 	expect(big.pop.boxH <= 1440 && big.rows().length > chooser(t, 40, 1080, 1).rows().length, "a taller screen shows more rows at once (" + big.rows().length + ")");
 	// Done saves the chosen set.
 	const c = chooser(t, 8, 1080, 1);
+	// A tab's saved sort and widths sit beside its column set and are not named as tabs.
+	c.hub.columnSets = { Engines: "hull,mass", EnginesSort: "mass-", EnginesColW: "massw90", HabsColW: "valuew130" };
+	c.pop.paint();
+	const line = screen.textsOf(c.pop).map((f) => f.text).find((s) => s.indexOf("Other tabs") === 0) || "";
+	expect(line.indexOf("Engines") > 0 && line.indexOf("ColW") < 0 && line.indexOf("Sort") < 0, "saved widths and sorts are not named as tabs (" + line + ")");
 	c.pop.onAct("toggle", "col2");
 	c.pop.onAct("done", null);
 	expect(same(c.state.saved, ["value", "mass", "col2"]), "Done saves the chosen set (" + JSON.stringify(c.state.saved) + ")");
@@ -371,6 +377,54 @@ scenario("the key label of a Colors preview button sits inside the button", () =
 	const bare = screen.build(t.Box, t.Colors, [t.kit], false);
 	bare.capButton(400, 50, "", "ACCEPT", "act", true);
 	expect(rectsOf(bare).length === 1 && screen.textsOf(bare).length === 1, "with no key bound the button is the label alone");
+});
+
+// ---- 4. the list header's dividers -------------------------------------------------------
+
+scenario("the list header has a divider per column that takes a drag", () => {
+	const t = load();
+	t.env.HorizonShipBuilder = t.Hub.statics;
+	const b = screen.build(t.Box, t.Browser, [t.kit], false);
+	new screen.Sprite().addChild(b);
+	const settings = [];
+	let repaints = 0;
+	Object.assign(b, {
+		hsb: { columnSets: {}, pills: { onFor: () => [] }, setSetting: (s, k, v) => { settings.push([s, k, String(v)]); }, saveSettings() {}, note() {} },
+		tabId: "Engines", tabName: "Engines", statId: "hull", statName: "Hull", sortCol: "", sortDesc: false, columnPreview: null, statLabels: {},
+	});
+	b.invalidate = () => { repaints++; };
+	b.rebuild = () => {};
+	const W = 701;
+	const PAD = 10;
+	const paint = () => { b.wipe(); b.paintHeader(W, PAD, 0); };
+	paint();
+	const grips = () => b.hits.filter((h) => h.id === "colsize");
+	const heads = () => b.hits.filter((h) => h.id === "head" && h.data !== "name");
+	expect(same(grips().map((h) => String(h.data.id)), ["hull", "mass", "value"]), "one divider per column (" + grips().map((h) => h.data.id).join(",") + ")");
+	expect(grips().every((g, i) => Math.abs(g.x + g.w / 2 - heads()[i].x) < 0.01), "each sits on its column's left edge");
+	expect(grips().every((g) => g.w <= 10), "the strip is narrow, so the header beside it still sorts (" + grips()[0].w + ")");
+	const mid = (g) => [g.x + g.w / 2, g.y + g.h / 2];
+	const massGrip = grips()[1];
+	const at = mid(massGrip);
+	expect(b.hitAt(at[0], at[1]).id === "colsize", "a press on the divider finds the divider, not the sort");
+	expect(b.hitAt(at[0] + 20, at[1]).id === "head" && b.hitAt(at[0] + 20, at[1]).data === "mass", "a press beside it still sorts by that column");
+
+	// Drag Mass's divider 40 to the left.
+	const widthOf = (id) => { const h = heads().find((x) => x.data === id); return h.w; };
+	const massBefore = widthOf("mass");
+	expect(b.onPress(b.hitAt(at[0], at[1]), at[0], at[1]) === true, "the press starts a drag");
+	b.onMove(at[0] - 40, at[1]);
+	expect(repaints === 1, "a move that changes the width asks for one repaint (" + repaints + ")");
+	b.onMove(at[0] - 40, at[1] + 3);
+	expect(repaints === 1, "a move that does not change it asks for none");
+	paint();
+	expect(Math.abs(widthOf("mass") - (massBefore + 40)) < 0.01, "the column is 40 wider (" + massBefore + " to " + widthOf("mass") + ")");
+	expect(Math.abs(mid(grips()[1])[0] - (at[0] - 40)) < 0.01, "and its divider is under the pointer");
+	expect(settings.length === 0, "nothing is saved during the drag");
+	b.onRelease(at[0] - 40, at[1]);
+	expect(same(settings, [["Columns", "EnginesColW", "massw115"]]), "the release saves the width under the tab's key (" + JSON.stringify(settings) + ")");
+	paint();
+	expect(Math.abs(widthOf("mass") - (massBefore + 40)) < 0.01, "and the width stays");
 });
 
 console.log("");

@@ -49,6 +49,20 @@ package
       private static const LIST_PAD:Number = 10;
       // Space between the name area and the first column, and between two columns.
       private static const COL_GAP:Number = 10;
+      // Column widths in layout units: Value holds credit ranges (mockup 1), the others
+      // are narrower. A drag on a header divider changes a width between the limits.
+      private static const COL_WIDE:Number = 110;
+      private static const COL_PLAIN:Number = 75;
+      private static const COL_MIN:Number = 48;
+      private static const COL_MAX:Number = 220;
+      // Half the width of the strip on a header divider that takes the drag.
+      private static const COL_GRIP:Number = 4;
+      // A tab's column widths are saved under its key with this suffix, beside its
+      // column set and its sort ("HabsColW" beside "Habs" and "HabsSort"). Four letters,
+      // so the longest tab key still fits the plugin's key limit.
+      internal static const WIDTH_KEY:String = "ColW";
+      // The plugin keeps at most this many entries in one [Columns] value (kMaxColumns).
+      private static const MAX_SAVED_WIDTHS:int = 8;
       // Maker rows are taller than part rows in the compact list (41 against 37 in mockup 1).
       private static const GROUP_EXTRA:Number = 4;
       // Gap under the title row (mockup 1).
@@ -1732,10 +1746,17 @@ package
          this.invalidate();
       }
 
+      // Reset to default puts the tab's columns and their widths back.
       internal function resetColumns():void
       {
          delete this.hsb.columnSets[this.tabId];
          this.hsb.setSetting("Columns",this.tabId,"");
+         if(this.hsb.columnSets[this.tabId + WIDTH_KEY] != null)
+         {
+            delete this.hsb.columnSets[this.tabId + WIDTH_KEY];
+            this.hsb.setSetting("Columns",this.tabId + WIDTH_KEY,"");
+         }
+         this.widthMap = null;
          this.hsb.saveSettings();
          this.rebuild();
          this.invalidate();
@@ -4884,6 +4905,9 @@ package
       internal function paint():void
       {
          this.dirty = false;
+         // Saved column widths are read again on each paint: the settings window and a
+         // pack import can change them.
+         this.widthMap = null;
          this.parkGrid();
          this.parkRows();
          this.wipe();
@@ -5606,31 +5630,179 @@ package
          return t.textWidth + 37;
       }
 
+      // ---- column widths --------------------------------------------------------------------
+
+      // The tab's saved widths, read once per paint (paint clears it): column id to
+      // layout units. The column being dragged is held apart in widthDrag until release.
+      private var widthMap:Object = null;
+      private var widthDrag:Object = null;
+
+      // Purpose: read a saved width list. Inputs: "mass w 90" entries without the
+      //    spaces, joined by commas ("massw90,valuew130"): a column id, the letter w
+      //    and the width in layout units. Outputs: column id to width, each within
+      //    COL_MIN..COL_MAX; an entry that does not parse is skipped.
+      // Dependencies: none. The plugin checks the same format (hsb::ValidWidthValue).
+      // Author: Moragar. Last modified: 2026-12-09.
+      internal static function parseWidths(param1:String):Object
+      {
+         var out:Object = {};
+         if(param1 == null || param1.length == 0) { return out; }
+         var bits:Array = param1.split(",");
+         var i:int = 0;
+         while(i < bits.length)
+         {
+            var bit:String = String(bits[i]);
+            var d:int = bit.length;
+            while(d > 0 && bit.charAt(d - 1) >= "0" && bit.charAt(d - 1) <= "9") { d--; }
+            // id, then "w", then one to three digits.
+            if(d >= 2 && d < bit.length && bit.length - d <= 3 && bit.charAt(d - 1) == "w")
+            {
+               var id:String = HsbPillModel.columnId(bit.substring(0,d - 1));
+               var units:Number = Number(bit.substring(d));
+               if(id.length > 0 && units >= COL_MIN && units <= COL_MAX) { out[id] = units; }
+            }
+            i++;
+         }
+         return out;
+      }
+
+      // Purpose: a width list for the settings file. Inputs: column id to width, and
+      //    the columns shown now (kept first when the list is cut to the plugin's limit
+      //    of MAX_SAVED_WIDTHS entries). Outputs: the text; "" when every
+      //    width is the default. Dependencies: defaultUnits.
+      private function widthText(param1:Object, param2:Array):String
+      {
+         var ids:Array = [];
+         var i:int = 0;
+         while(i < param2.length)
+         {
+            if(param1[String(param2[i])] != null && ids.indexOf(String(param2[i])) < 0) { ids.push(String(param2[i])); }
+            i++;
+         }
+         var rest:Array = [];
+         var id:String;
+         for(id in param1) { if(ids.indexOf(id) < 0) { rest.push(id); } }
+         rest.sort();
+         ids = ids.concat(rest);
+         var out:Array = [];
+         i = 0;
+         while(i < ids.length && out.length < MAX_SAVED_WIDTHS)
+         {
+            var units:Number = Math.round(Number(param1[ids[i]]));
+            if(units != defaultUnits(String(ids[i]))) { out.push(String(ids[i]) + "w" + units); }
+            i++;
+         }
+         return out.join(",");
+      }
+
+      private static function defaultUnits(param1:String):Number
+      {
+         return param1 == "value" ? COL_WIDE : COL_PLAIN;
+      }
+
+      // Purpose: a column's width in layout units. Inputs: the column id. Outputs: the
+      //    width being dragged, else the tab's saved width, else the default.
+      // Dependencies: hub.columnSets (read once per paint into widthMap).
+      private function colUnits(param1:String):Number
+      {
+         if(this.widthDrag != null && String(this.widthDrag.id) == param1) { return Number(this.widthDrag.units); }
+         if(this.widthMap == null)
+         {
+            var raw:* = this.hsb.columnSets[this.tabId + WIDTH_KEY];
+            this.widthMap = parseWidths(raw != null ? String(raw) : "");
+         }
+         var saved:* = this.widthMap[param1];
+         return saved != null ? Number(saved) : defaultUnits(param1);
+      }
+
+      // How much the columns shrink so the name keeps 40% of the row; 1 when they fit.
+      private function colScale(param1:Number, param2:Number, param3:Array):Number
+      {
+         var k:HsbKit = this.kit;
+         var sum:Number = 0;
+         var i:int = 0;
+         while(i < param3.length)
+         {
+            sum += k.u(this.colUnits(String(param3[i])));
+            i++;
+         }
+         var room:Number = (param1 - param2 * 2) * 0.6 - k.u(26);
+         return sum > room && sum > 0 ? room / sum : 1;
+      }
+
       // Right edge of column param3 (-1: the end of the name area). Mockup 1 sets columns from
       // the right, leaving room for the sort arrow: Value holds credit ranges and is 110 wide,
-      // the others 75. When they would leave the name under 40% of the row they shrink evenly.
+      // the others 75, unless the player dragged a header divider (colUnits). When they would
+      // leave the name under 40% of the row they shrink evenly.
       private function colX(param1:Number, param2:Number, param3:int, param4:int):Number
       {
          var cols:Array = this.columns();
          var k:HsbKit = this.kit;
-         var right:Number = param1 - param2 - k.u(26);
-         var sum:Number = 0;
-         var i:int = 0;
-         while(i < cols.length)
-         {
-            sum += k.u(String(cols[i]) == "value" ? 110 : 75);
-            i++;
-         }
-         var room:Number = (param1 - param2 * 2) * 0.6 - k.u(26);
-         var scale:Number = sum > room && sum > 0 ? room / sum : 1;
-         var x:Number = right;
-         i = cols.length - 1;
+         var scale:Number = this.colScale(param1,param2,cols);
+         var x:Number = param1 - param2 - k.u(26);
+         var i:int = cols.length - 1;
          while(i > param3 && i >= 0)
          {
-            x -= k.u(String(cols[i]) == "value" ? 110 : 75) * scale;
+            x -= k.u(this.colUnits(String(cols[i]))) * scale;
             i--;
          }
          return x;
+      }
+
+      // Purpose: start a column resize. Inputs: the pressed control and the pointer.
+      // Outputs: true for a press on a header divider (the hub then sends this box the
+      //    moves and the release); false for any other control, which acts as before.
+      // Dependencies: paintHeader records the "colsize" strips with the column, its
+      //    width and the shrink factor at the time of the paint.
+      // Author: Moragar. Last modified: 2026-12-09.
+      override internal function onPress(param1:Object, param2:Number, param3:Number):Boolean
+      {
+         if(param1 == null || String(param1.id) != "colsize" || param1.data == null) { return false; }
+         var d:Object = param1.data;
+         this.widthDrag = {"id":String(d.id),"from":this.localX(param2),"start":Number(d.units),"units":Number(d.units),"perUnit":Number(d.perUnit)};
+         return true;
+      }
+
+      // Purpose: follow the pointer while a divider is held. The divider is the
+      //    column's left edge and the columns are set from the right, so moving left
+      //    widens the column. Repaints only when the width changes by a whole unit.
+      //    Runs on pointer moves during the drag. No timer, nothing saved here.
+      override internal function onMove(param1:Number, param2:Number):void
+      {
+         if(this.widthDrag == null) { return; }
+         var per:Number = Number(this.widthDrag.perUnit) > 0 ? Number(this.widthDrag.perUnit) : 1;
+         var units:Number = Math.round(Number(this.widthDrag.start) + (Number(this.widthDrag.from) - this.localX(param1)) / per);
+         units = Math.max(COL_MIN,Math.min(COL_MAX,units));
+         if(units != Number(this.widthDrag.units))
+         {
+            this.widthDrag.units = units;
+            this.invalidate();
+         }
+      }
+
+      // Purpose: end the drag and save the width. One settings write per drag that
+      //    changed a width, as the column set and the sort are saved; a press without
+      //    a move writes nothing.
+      // Outputs: hub.columnSets and the [Columns] key "<tab>ColW".
+      // Dependencies: setSetting, saveSettings (the plugin writes the file off the
+      //    UI thread).
+      override internal function onRelease(param1:Number, param2:Number):void
+      {
+         var drag:Object = this.widthDrag;
+         if(drag == null) { return; }
+         this.widthDrag = null;
+         if(Number(drag.units) == Number(drag.start)) { return; }
+         var key:String = this.tabId + WIDTH_KEY;
+         var map:Object = parseWidths(this.hsb.columnSets[key] != null ? String(this.hsb.columnSets[key]) : "");
+         map[String(drag.id)] = Number(drag.units);
+         var text:String = this.widthText(map,this.columns());
+         if(text.length > 0) { this.hsb.columnSets[key] = text; }
+         else { delete this.hsb.columnSets[key]; }
+         this.widthMap = null;
+         this.hsb.setSetting("Columns",key,text);
+         this.hsb.saveSettings();
+         this.hsb.note("COLUMNS width " + String(drag.id) + "=" + Number(drag.units));
+         this.invalidate();
       }
 
       private function paintHeader(param1:Number, param2:Number, param3:Number):Number
@@ -5671,6 +5843,21 @@ package
                k.fill(g,right - tw,param3 + hh - 5,tw,2,0,k.accent,1);
             }
             this.hit(left,param3,right - left + (i == cols.length - 1 ? k.u(26) : 0),hh,"head",id);
+            i++;
+         }
+         // Dividers: a thin line on each column's left edge, and over it a strip that
+         // takes a drag to resize that column. Recorded after the labels, so the strip
+         // wins over the sort press beside it. perUnit is the pixels one layout unit
+         // takes now (the large-text factor and the shrink), so a drag tracks the pointer.
+         var scale:Number = this.colScale(param1,param2,cols);
+         i = 0;
+         while(i < cols.length)
+         {
+            var cid:String = String(cols[i]);
+            var edge:Number = this.colX(param1,param2,i - 1,cols.length);
+            var held:Boolean = this.widthDrag != null && String(this.widthDrag.id) == cid;
+            k.fill(g,edge - 0.5,param3 + 8,1,hh - 16,0,held ? k.accent : HsbKit.EDGE_HI,held ? 1 : 0.7);
+            this.hit(edge - COL_GRIP,param3,COL_GRIP * 2,hh,"colsize",{"id":cid,"units":this.colUnits(cid),"perUnit":k.u(100) / 100 * scale});
             i++;
          }
          return param3 + hh + 8;

@@ -147,6 +147,43 @@ inline bool ValidColumnValue(bool sort, std::string_view value)
 	return count > 0;
 }
 
+// Column widths the player set by dragging a header divider, saved per tab under the
+// key "<tab>ColW". The movie clamps a drag to the same limits (HsbBrowser COL_MIN, COL_MAX).
+inline constexpr int kMinColumnWidth = 48;
+inline constexpr int kMaxColumnWidth = 220;
+inline constexpr std::string_view kWidthKeySuffix = "ColW";
+
+// Purpose: check a saved width list. Inputs: up to kMaxColumns entries joined by commas,
+//    each a column id, the letter w and a width in layout units ("massw90,valuew130").
+// Outputs: true when every entry is letters and digits only, has an id of at most
+//    kMaxColumnId characters and a width within kMinColumnWidth..kMaxColumnWidth.
+// Dependencies: AlnumSpan. No allocation; the value comes from the movie or the user ini,
+//    so anything else is dropped by the caller.
+inline bool ValidWidthValue(std::string_view value)
+{
+	std::size_t count = 0;
+	std::size_t at = 0;
+	while (at <= value.size()) {
+		const auto comma = value.find(',', at);
+		const std::string_view entry = value.substr(at, comma == std::string_view::npos ? std::string_view::npos : comma - at);
+		std::size_t digits = 0;
+		int width = 0;
+		while (digits < entry.size() && digits < 3) {
+			const char c = entry[entry.size() - 1 - digits];
+			if (c < '0' || c > '9') break;
+			++digits;
+		}
+		if (digits == 0 || entry.size() < digits + 2 || entry[entry.size() - digits - 1] != 'w') return false;
+		for (std::size_t i = entry.size() - digits; i < entry.size(); ++i) width = width * 10 + (entry[i] - '0');
+		if (width < kMinColumnWidth || width > kMaxColumnWidth) return false;
+		if (!AlnumSpan(entry.substr(0, entry.size() - digits - 1), kMaxColumnId)) return false;
+		if (++count > kMaxColumns) return false;
+		if (comma == std::string_view::npos) break;
+		at = comma + 1;
+	}
+	return count > 0;
+}
+
 // Checks one setting against the whitelist and fills out with the canonical section, key
 // and value. Returns false for anything the movie does not write; the caller drops it.
 inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std::string_view valueIn, Setting& out)
@@ -285,7 +322,9 @@ inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std
 			return true;
 		}
 		const bool sort = key.size() > 4 && key.compare(key.size() - 4, 4, "Sort") == 0;
-		if (!ValidColumnValue(sort, value)) return false;
+		const bool widths = key.size() > kWidthKeySuffix.size() &&
+			key.compare(key.size() - kWidthKeySuffix.size(), kWidthKeySuffix.size(), kWidthKeySuffix) == 0;
+		if (widths ? !ValidWidthValue(value) : !ValidColumnValue(sort, value)) return false;
 		out.value = value;
 		return true;
 	}

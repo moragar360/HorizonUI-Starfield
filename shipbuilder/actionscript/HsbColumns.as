@@ -293,7 +293,9 @@ package
          var key:String;
          for(key in this.hsb.columnSets)
          {
-            if(key == this.browser.tabKeyNow() || (key.length > 4 && key.substr(-4) == "Sort")) { continue; }
+            // A tab's sort and its column widths are saved beside its set, under the tab's
+            // key with a suffix: they are not tabs.
+            if(key == this.browser.tabKeyNow() || (key.length > 4 && (key.substr(-4) == "Sort" || key.substr(-4) == HsbBrowser.WIDTH_KEY))) { continue; }
             if(String(this.hsb.columnSets[key]).length == 0) { continue; }
             names.push(this.browser.tabNameFor(key));
          }

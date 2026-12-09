@@ -1262,6 +1262,74 @@ scenario("Tag is a column", () => {
 	expect(String(w.browser.sortCol) === "tag" && same(order, ["22", "21"]), "a press on its header sorts by tag (" + w.browser.sortCol + ", " + JSON.stringify(order) + ")");
 });
 
+scenario("a column's width follows a drag on its divider and is saved on release", () => {
+	const w = makeWorld({ tabs: [{ name: "Engines", parts: [part(31, "Engine A")] }], start: 0 });
+	w.game.show();
+	const b = w.browser;
+	const cols = b.columns();
+	expect(same(cols, ["hull", "mass", "value"]), "three columns (" + cols.join(",") + ")");
+	// A browser wide enough that the columns are not shrunk to keep room for the name.
+	const W = 701;
+	const PAD = 10;
+	const edges = () => [-1, 0, 1, 2].map((i) => b.colX(W, PAD, i, 3));
+	const before = edges();
+	expect(before[3] - before[2] === 110 && before[2] - before[1] === 75 && before[1] - before[0] === 75, "the default widths are 75, 75 and 110 (" + JSON.stringify(before) + ")");
+	const settingsBefore = w.settings.length;
+	const savesBefore = w.saves;
+	// Press the divider on Mass's left edge and move 30 to the left: Mass grows by 30.
+	const grip = { id: "colsize", data: { id: "mass", units: 75, perUnit: 1 } };
+	expect(b.onPress(grip, before[1], 100) === true, "a press on a divider starts a drag");
+	b.onMove(before[1] - 30, 100);
+	const during = edges();
+	expect(during[2] - during[1] === 105 && during[3] === before[3] && during[2] === before[2], "the column to the right of the divider is 30 wider, the ones right of it do not move (" + JSON.stringify(during) + ")");
+	expect(during[0] === before[0] - 30, "the columns left of it shift by the same 30");
+	expect(w.settings.length === settingsBefore && w.saves === savesBefore, "nothing is saved while the pointer moves");
+	b.onRelease(before[1] - 30, 100);
+	const wrote = w.settings.slice(settingsBefore);
+	expect(wrote.length === 1 && wrote[0].section === "Columns" && wrote[0].key === "EnginesColW" && wrote[0].value === "massw105", "release saves one value under the tab's width key (" + JSON.stringify(wrote) + ")");
+	expect(w.saves === savesBefore + 1, "with one settings save (" + (w.saves - savesBefore) + ")");
+	expect(String(w.hub.columnSets.EnginesColW) === "massw105" && same(edges(), during), "the width stays after the drag");
+
+	// Limits: a drag far to the left stops at the widest, far to the right at the narrowest.
+	b.onPress({ id: "colsize", data: { id: "mass", units: 105, perUnit: 1 } }, 200, 100);
+	b.onMove(-5000, 100);
+	const wide = edges();
+	b.onMove(5000, 100);
+	const narrow = edges();
+	b.onRelease(5000, 100);
+	// Past the room the name must keep, all columns shrink by one factor: compare shares.
+	const share = (e) => (e[2] - e[1]) / (e[3] - e[0]);
+	expect(Math.abs(share(wide) - 220 / (75 + 220 + 110)) < 0.001, "the widest a column gets is 220 (share " + share(wide).toFixed(3) + ")");
+	expect(narrow[2] - narrow[1] === 48, "the narrowest is 48 (" + (narrow[2] - narrow[1]) + ")");
+	expect(wide[0] >= PAD + (W - PAD * 2) * 0.4 - 1, "the name keeps 40% of the row at the widest (" + wide[0] + ")");
+
+	// A press without a move saves nothing.
+	const n = w.settings.length;
+	b.onPress({ id: "colsize", data: { id: "value", units: 110, perUnit: 1 } }, 300, 100);
+	b.onRelease(300, 100);
+	expect(w.settings.length === n, "a press on a divider without a move saves nothing");
+	// Any other press is not a drag.
+	expect(b.onPress({ id: "head", data: "mass" }, 10, 10) === false && b.onPress(null, 10, 10) === false, "a press elsewhere is not a drag");
+
+	// At the default browser width the columns already fill their share: a wider
+	// column is taken from the others, never from the name.
+	const NARROW = 501;
+	b.onPress({ id: "colsize", data: { id: "mass", units: 48, perUnit: 1 } }, 200, 100);
+	b.onMove(200 - 150, 100);
+	const tight = [-1, 0, 1, 2].map((i) => b.colX(NARROW, PAD, i, 3));
+	b.onRelease(200 - 150, 100);
+	expect(tight[0] >= PAD + (NARROW - PAD * 2) * 0.4 - 1 && tight[2] - tight[1] > tight[1] - tight[0], "at the default width the name still keeps 40% and the dragged column is the widest of the two (" + JSON.stringify(tight.map((v) => Math.round(v))) + ")");
+
+	// Widths are kept per tab, and Reset to default clears this tab's.
+	const parsed = w.Browser.statics.parseWidths("massw48,valuew130,badw5,xw999,w90,mass90");
+	expect(same(Object.keys(parsed).sort(), ["mass", "value"]) && parsed.mass === 48 && parsed.value === 130, "a saved list is read entry by entry; entries outside the limits or without the form id-w-width are skipped (" + JSON.stringify(parsed) + ")");
+	const m = w.settings.length;
+	b.resetColumns();
+	const cleared = w.settings.slice(m);
+	expect(cleared.some((r) => r.key === "EnginesColW" && r.value === "") && w.hub.columnSets.EnginesColW === undefined, "Reset to default clears the tab's widths (" + JSON.stringify(cleared) + ")");
+	expect(same(edges(), before), "and the default widths are back");
+});
+
 console.log("");
 if (failed > 0) {
 	console.log("parts_view_test FAILED: " + failed + " failed, " + passed + " passed");
