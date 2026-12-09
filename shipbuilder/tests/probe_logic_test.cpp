@@ -5082,6 +5082,13 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 			Has(FunctionBody(assign, "onAct", "override internal"), "if(param1 == \"clear\") { this.clearPart(); return; }"),
 		"Accept on the Assign panel's Reset resets the part, as a press on Reset does");
 
+	// A button name is a label only when the key cap can show it.
+	Expect(InOrder(FunctionBody(hub, "pcLabel", "private static"), { "var capital:String = param1.toUpperCase();", "if(HsbKit.capDrawable(capital)) { return capital; }", "return shownOrNone(param1);" }) &&
+			!Has(FunctionBody(hub, "pcLabel", "private static"), "return param1;") && !Has(FunctionBody(hub, "pcLabel", "private static"), "return param1.toUpperCase();") &&
+			Has(FunctionBody(hub, "padLabel", "private static"), "return shownOrNone(") &&
+			Has(FunctionBody(hub, "shownOrNone", "private static"), "return HsbKit.capDrawable(param1) ? param1 : \"\";"),
+		"a button name outside the label face is never returned as a key label");
+
 	// The readme tells a tester what to look for and names the same keys and log lines.
 	const std::string readme = ReadFile(root / "README_P0.md");
 	Expect(Has(readme, "`<tab>" + std::string(hsb::kWidthKeySuffix) + "`") && Has(readme, "from " + std::to_string(hsb::kMinColumnWidth) + " to " + std::to_string(hsb::kMaxColumnWidth) + " units") &&

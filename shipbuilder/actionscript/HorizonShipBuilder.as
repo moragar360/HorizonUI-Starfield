@@ -2303,7 +2303,17 @@ package
       private static function padLabel(param1:String):String
       {
          if(PAD_LABELS[param1] != null) { return String(PAD_LABELS[param1]); }
-         return param1.replace("Xenon_","").replace("PSN_","");
+         return shownOrNone(param1.replace("Xenon_","").replace("PSN_",""));
+      }
+
+      // Purpose: the last check on a button name used as a label. Inputs: the name.
+      // Outputs: the name when the key cap can show every character of it, else ""
+      //    (the hint is then drawn without a cap, as for an event with no key).
+      // Dependencies: HsbKit.capDrawable.
+      // Author: Moragar. Last modified: 2026-12-09.
+      private static function shownOrNone(param1:String):String
+      {
+         return HsbKit.capDrawable(param1) ? param1 : "";
       }
 
       // The arrow keys by the names the control map may use for them. They are labeled
@@ -2317,7 +2327,10 @@ package
       //    2. the game's own label for the key (GlobalFunc.NameToTextMap) when it is a
       //       word the label face has ("Tab"), arrows, or punctuation for a key named
       //       by a word ("," for Comma);
-      //    3. else the key's own letter in capitals, or the button name as text.
+      //    3. else the key's own letter in capitals, or the button name as text,
+      //       when the label face has those characters. A one-character name is
+      //       checked like any other: a capital the face lacks gives the character
+      //       as named, and a name the face cannot show gives "" (no cap).
       //    The game's table also holds one-letter codes of its key glyph font and
       //    symbols outside the label face. In Horizon's face a code would show as that
       //    letter and a missing symbol as an empty box, which is what the variant
@@ -2337,8 +2350,12 @@ package
             var code:Boolean = (c >= "a" && c <= "z") || (c >= "0" && c <= "9");
             if(!code) { return text; }
          }
-         if(param1.length == 1) { return param1.toUpperCase(); }
-         return param1;
+         if(param1.length == 1)
+         {
+            var capital:String = param1.toUpperCase();
+            if(HsbKit.capDrawable(capital)) { return capital; }
+         }
+         return shownOrNone(param1);
       }
 
       private function clip(param1:String):DisplayObject

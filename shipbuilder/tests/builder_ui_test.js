@@ -5,7 +5,8 @@
 // What is proven (each fails on the build the owner tested, e7203ef, and passes now):
 //    1. a key hint always shows the bound key: an arrow key, a D-pad direction and a
 //       PlayStation button are drawn as shapes, and no text field ever gets a character
-//       the label face lacks or a one-letter code of the game's glyph font;
+//       the label face lacks or a one-letter code of the game's glyph font (from the
+//       review: a button named by one character outside the face gives no cap);
 //    2. the column chooser fits the screen with any number of columns and every column
 //       is reached with the wheel, the scrollbar, the keys and the controller;
 //    3. the key labels of the Colors preview buttons sit inside their buttons;
@@ -178,6 +179,24 @@ scenario("the bound key of an event is always a label the cap can show", () => {
 		if (!screen.textsOf(box).every((f) => inFace(f.text))) clean = false;
 	}
 	expect(clean, "drawn as caps, no label puts a character outside the face into a text field");
+
+	// A button name that is one character, or a word, outside the label face: the
+	// game's table has no entry for it, or maps it to itself.
+	t.env.GlobalFunc.NameToTextMap = { "PC\u0436": "\u0436", PCTab: "Tab" };
+	const odd = { padUi: 0, dControls: rows([
+		["Letter", "q"], ["Sharp", "\u00DF"], ["Micro", "\u00B5"], ["Cyrillic", "\u0436"], ["Greek", "\u03A9"],
+		["Private", "\uE010"], ["Word", "\u0416\u0416"], ["Mixed", "F\u0436"], ["Empty", ""], ["Tab", "Tab"],
+	]) };
+	expect(keyName(odd, "Letter") === "Q" && keyName(odd, "Sharp") === "SS" && keyName(odd, "Tab") === "Tab", "a letter key is its capital and a word key its word, as before (" + JSON.stringify([keyName(odd, "Letter"), keyName(odd, "Sharp"), keyName(odd, "Tab")]) + ")");
+	expect(keyName(odd, "Micro") === "\u00B5", "a character whose capital the face lacks is shown as named (" + JSON.stringify(keyName(odd, "Micro")) + ")");
+	expect(keyName(odd, "Cyrillic") === "" && keyName(odd, "Greek") === "" && keyName(odd, "Private") === "", "a one-character name outside the face gives no cap, not an empty box (" + JSON.stringify([keyName(odd, "Cyrillic"), keyName(odd, "Greek"), keyName(odd, "Private")]) + ")");
+	expect(keyName(odd, "Word") === "" && keyName(odd, "Mixed") === "" && keyName(odd, "Empty") === "", "nor does a longer name with such a character (" + JSON.stringify([keyName(odd, "Word"), keyName(odd, "Mixed")]) + ")");
+	expect(odd.dControls.every((r) => shown(keyName(odd, r.strUserEventName))), "every one of these labels can be shown (" + JSON.stringify(odd.dControls.map((r) => keyName(odd, r.strUserEventName))) + ")");
+	const oddPad = { padUi: 1, dControls: rows([["Odd", "Xenon_\u0436"], ["Paddle", "Xenon_Paddle2"]]) };
+	expect(keyName(oddPad, "Odd") === "" && keyName(oddPad, "Paddle") === "Paddle2", "a controller name is checked the same way (" + JSON.stringify([keyName(oddPad, "Odd"), keyName(oddPad, "Paddle")]) + ")");
+	// A key Horizon binds is still compared by its letter, and an unshowable key clashes with none.
+	const clash = (hub, key) => t.Hub.proto.keyClash.call(hub, key);
+	expect(clash(odd, "q") === "Letter" && clash(odd, "h") === "" && clash(odd, "\u0436") === "", "the clash check for Horizon's own keys is unchanged (" + JSON.stringify([clash(odd, "q"), clash(odd, "h")]) + ")");
 });
 
 // ---- 2. the column chooser ---------------------------------------------------------------
