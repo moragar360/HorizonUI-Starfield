@@ -2576,16 +2576,43 @@ package
          }
       }
 
+      // How many of the document's clip names the Probe=1 lines list, and the longest such line.
+      private static const HANGAR_DOC_NAMES:int = 80;
+      private static const NAME_LINE:int = 400;
       // Other pages of the movie that can be up over the hangar page. While one shows, the
       // hangar page stays the game's own, so the two never mix.
       private static const HANGAR_YIELDS:Array = ["SystemUpgrade_mc","ShipRename_mc","ExitConfirmation_mc","FlightCheck_mc","ColorPicker_mc","ModulePalette_mc","PowerAllocation_mc"];
+
+      // Purpose: log a comma-separated list of names in lines of at most NAME_LINE characters,
+      //    cut between names, so a long list is never cut by the log's line length.
+      // Inputs: the line's prefix and the list. Outputs: one or more log lines, each with
+      //    the prefix. Dependencies: note. Probe=1 only (the caller checks).
+      private function noteNames(param1:String, param2:String):void
+      {
+         var names:Array = param2.split(",");
+         var line:String = "";
+         var i:int = 0;
+         while(i < names.length)
+         {
+            var name:String = String(names[i]);
+            if(line.length > 0 && line.length + 1 + name.length > NAME_LINE)
+            {
+               this.note(param1 + line);
+               line = "";
+            }
+            line += (line.length > 0 ? "," : "") + name;
+            i++;
+         }
+         this.note(param1 + line);
+      }
 
       // Purpose: whether Horizon draws the hangar page on this pass.
       // Inputs: none (the HangarRestyle setting, the game's clips, the latest hangar feeds).
       // Outputs: true when the setting is on, no other page is up, no card failed to draw
       //    this visit and HsbHangar.gate finds every clip and field the cards read. When
       //    the answer or its reason changes, one log line: "HANGAR styled" or "HANGAR
-      //    vanilla why=<what is missing>"; with Probe=1 also the game's clip names there.
+      //    vanilla why=<what is missing>"; with Probe=1 also the game's clip names there
+      //    (the hangar panel's, its power panel's and the document's).
       // Dependencies: called from adapt() only while the game shows HangarInfoPanel_mc, so
       //    it runs on settle frames after an event, never on an idle frame.
       // Author: Moragar. Last modified: 2026-12-09.
@@ -2609,7 +2636,14 @@ package
          {
             this.hangarWhy = why;
             this.note(why.length == 0 ? "HANGAR styled" : "HANGAR vanilla why=" + why);
-            if(this.debugOn) { this.note("HANGAR clips panel=" + HsbHangar.childNames(panel) + " power=" + HsbHangar.childNames(HsbHangar.child(panel,"PowerPanel_mc"))); }
+            // Probe=1: the clip names of this game version's page (names only), so a clip
+            // the page does not know, such as one a game update added, shows in the log.
+            if(this.debugOn)
+            {
+               this.noteNames("HANGAR clips panel=",HsbHangar.childNames(panel));
+               this.noteNames("HANGAR clips power=",HsbHangar.childNames(HsbHangar.child(panel,"PowerPanel_mc")));
+               this.noteNames("HANGAR clips doc=",HsbHangar.childNames(this.host,HANGAR_DOC_NAMES));
+            }
          }
          return why.length == 0;
       }

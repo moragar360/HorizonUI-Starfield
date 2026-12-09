@@ -108,6 +108,10 @@ function toyGame() {
 	power.getChildAt = (i) => power[SELECTABLES[i]];
 	power.ShipOverview_mc.currentFrameLabel = "Highlight";
 	for (const name of ["CostSummary_mc", "ButtonBar_mc"]) clip(host, name);
+	// The document lists its clips too; a test adds one this page does not know.
+	const docClips = [panel, host.CostSummary_mc, { name: "NewTabs_mc" }];
+	host.numChildren = docClips.length;
+	host.getChildAt = (i) => docClips[i];
 	for (const name of ["PowerAllocation_mc", "ModulePalette_mc", "ModuleInfoCard_mc", "ShipStatsFooter_mc", "ColorPicker_mc", "FlightCheck_mc", "SystemUpgrade_mc", "ShipRename_mc", "ExitConfirmation_mc"]) clip(host, name, false);
 	return host;
 }
@@ -573,6 +577,8 @@ scenario("no text is under the 13 px floor in the normal movie", () => {
 	const p = shownPage(t, toyGame(), toyFeeds());
 	const sizes = screen.textsOf(p.h).concat(screen.textsOf(p.h.infoBox), screen.textsOf(p.h.nameBox), screen.textsOf(p.h.promptBox), screen.textsOf(p.h.creditsBox)).map((f) => Number(f.format.size));
 	expect(Math.min(...sizes) >= 13, "the smallest text is 13 px");
+	const all = words(p.h).concat(words(p.h.infoBox), words(p.h.nameBox), words(p.h.promptBox), words(p.h.creditsBox));
+	expect(all.length > 40 && all.every((x) => x.length > 0 && !/undefined|null|NaN|\$/.test(x)), "no card shows an empty text, a missing value or a raw string key");
 });
 
 // ---- 6. log lines carry names only -----------------------------------------------------------
@@ -809,8 +815,17 @@ scenario("with Probe=1 each feed's field names are logged once, and no value", (
 	expect(same(lines, ["HANGAR data ShipNameData keys=bIsHomeShip,sShipCallsign,sShipName"]), "one line with the feed's field names; the same shape is not logged again");
 	w.hub.adapt();
 	const clips = w.notes.filter((n) => n.indexOf("HANGAR clips") === 0);
-	expect(clips.length === 1 && clips[0].indexOf("panel=ShipSelector_mc,PowerPanel_mc,Content_mc,ContentBackground_mc") > 0 && clips[0].indexOf("ComponentMeter6_mc") > 0, "the game's clip names on the page are logged once");
+	expect(same(clips.slice(0, 2), ["HANGAR clips panel=ShipSelector_mc,PowerPanel_mc,Content_mc,ContentBackground_mc", "HANGAR clips power=" + SELECTABLES.join(",")]), "the clip names of the game's hangar panel and power panel are logged");
+	expect(clips.length === 3 && clips[2] === "HANGAR clips doc=HangarInfoPanel_mc,CostSummary_mc,NewTabs_mc", "and the document's, where a clip a game update added would show");
+	w.hub.adapt();
+	expect(w.notes.filter((n) => n.indexOf("HANGAR clips") === 0).length === 3, "once per change, not per pass");
 	expect(w.notes.join("\n").indexOf("Test Ship") < 0 && w.notes.join("\n").indexOf("Other Ship") < 0 && w.notes.join("\n").indexOf("148250") < 0, "no ship name and no amount reaches the log");
+	const longNames = [];
+	for (let i = 0; i < 80; i++) longNames.push("SomeLongClipName" + i + "_mc");
+	w.notes.length = 0;
+	t.Hub.proto.noteNames.call(w.hub, "HANGAR clips doc=", longNames.join(","));
+	expect(w.notes.length > 1 && w.notes.every((n) => n.length <= 420 && n.indexOf("HANGAR clips doc=") === 0) && w.notes.map((n) => n.substring(17)).join(",") === longNames.join(","),
+		"a long list is split between names into lines the log does not cut");
 });
 
 scenario("the hub hands the page's presses on and rolls onto the game's clips", () => {

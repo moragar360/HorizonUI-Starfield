@@ -337,15 +337,16 @@ package
       }
 
       // Purpose: the instance names inside a game clip, for the same Probe=1 line.
-      // Inputs: the clip. Outputs: its children's names in order (at most 32), "" for none.
-      internal static function childNames(param1:Object):String
+      // Inputs: the clip and how many names at most (32; the document has more).
+      // Outputs: its children's names in order, "" for none.
+      internal static function childNames(param1:Object, param2:int = 32):String
       {
          var names:Array = [];
          try
          {
             var n:int = param1 != null ? int(param1.numChildren) : 0;
             var i:int = 0;
-            while(i < n && i < 32)
+            while(i < n && i < param2)
             {
                names.push(String(param1.getChildAt(i).name));
                i++;

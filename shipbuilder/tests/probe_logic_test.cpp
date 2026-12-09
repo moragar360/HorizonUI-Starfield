@@ -5328,7 +5328,9 @@ static void CheckHangar(const fs::path& root)
 		}
 		at += 10;
 	}
-	Expect(lines >= 4 && plain && Has(FunctionBody(page, "shapeOf", "internal static"), "names.push(key);") && !Has(FunctionBody(page, "shapeOf", "internal static"), "param1[key]"),
+	Expect(lines == 3 && plain && Has(FunctionBody(page, "shapeOf", "internal static"), "names.push(key);") && !Has(FunctionBody(page, "shapeOf", "internal static"), "param1[key]") &&
+			CountOf(hub, "this.noteNames(\"HANGAR clips ") == 3 && CountOf(FunctionBody(hub, "hangarReady"), "this.noteNames(\"HANGAR clips ") == 3 &&
+			CountOf(FunctionBody(hub, "hangarReady"), "=\",HsbHangar.childNames(") == 3 && Has(FunctionBody(page, "childNames", "internal static"), "names.push(String(param1.getChildAt(i).name));"),
 		"the hangar log lines carry reasons, field names and clip names, never a ship name or an amount");
 	Expect(Has(FunctionBody(hub, "applyKey"), "case \"hangar\": this.hangarRestyle = v != \"0\"; break;") && Has(hub, "internal var hangarRestyle:Boolean = true;"),
 		"the movie reads the hangar switch, on by default");
