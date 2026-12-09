@@ -110,7 +110,7 @@ function plainParams(text) {
 	return splitTop(text).map((p) => {
 		const m = /^\s*(\.\.\.)?\s*(\w+)\s*(?::\s*(?:\*|[\w.]+))?\s*(=\s*[\s\S]+)?$/.exec(p);
 		if (!m) throw new Error("parameter not understood: " + p);
-		return (m[1] || "") + m[2] + (m[4] ? " " + m[4].trim() : "");
+		return (m[1] || "") + m[2] + (m[3] ? " " + m[3].trim() : "");
 	}).join(", ");
 }
 
