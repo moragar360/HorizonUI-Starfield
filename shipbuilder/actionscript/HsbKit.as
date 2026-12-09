@@ -18,7 +18,7 @@ package
    // Inputs: the accent and card opacity from the user settings; the proven face names.
    // Outputs: TextFields and drawing into Graphics. It holds no game state.
    // Dependencies: Shared.GlobalFunc (FormatNumberToString), already inside the vanilla movie.
-   // Author: Moragar. Last modified: 2026-11-10.
+   // Author: Moragar. Last modified: 2026-12-09.
    public class HsbKit
    {
       internal static const FILL:uint = 0x0B1016;
