@@ -1,93 +1,192 @@
-# Ship Services first screen in the Horizon style: findings and plan
+# Ship Services first screen in the Horizon style: mapping, what was built, what to check
 
-Research and mockup only. No code was written for this. Last modified: 2026-12-09.
+Last modified: 2026-12-09.
 
 - Mockup: `docs/mockups/ship_services_hangar.html` (open it in a browser; one file, styles inside it).
 - Render of the mockup: `docs/mockups/ship_services_hangar.png` (1920 x 1080).
+- Code: `shipbuilder/actionscript/HsbHangar.as` (the cards) and the hangar wiring in
+  `shipbuilder/actionscript/HorizonShipBuilder.as`.
+- Tests: `shipbuilder/tests/hangar_ui_test.js`, and `CheckHangar` in
+  `shipbuilder/tests/probe_logic_test.cpp`.
 
 Every number and name on the mockup is sample data.
 
 ## In plain words
 
 The screen you see before the builder is not a separate menu. It is the same movie as the ship
-builder, showing its "hangar" page. Horizon already runs inside that movie, and today it
-deliberately switches itself off on that page. So restyling it needs no new plugin and no new
-movie: Horizon would draw its own cards on the hangar page, the same way it does in the builder.
-What is still missing is the exact list of data fields behind the Ship Overview rows and the ship
-name header. That needs one export from the game's movie on the build desktop before any code.
+builder, showing its "hangar" page. Horizon already runs inside that movie and used to switch
+itself off on that page. It now draws its own cards there, the same way it does in the builder:
+the ship name, the ship's systems, the ship overview, the credits and the prompt bar.
 
-## What draws the screen
+Horizon only draws. Every key still goes to the game, and a mouse click on a Horizon card is
+handed to the game's own control. If anything Horizon needs is not there, it draws nothing and
+the game's own screen shows, exactly as before.
 
-- Menu and movie: `SpaceshipEditorMenu` (`spaceshipeditormenu.swf`, and `_lrg.swf` for large
-  text). The hangar page and the builder are two states of this one movie.
-- The game switches the page with the `HangarData` provider: `bMenuVisible` shows the hangar
-  panels, `bShowBuilder` shows the builder, `bShowSpinner` shows the wait spinner.
-- Clips of the hangar page, all owned by the movie's document class:
+Not checked in the game yet: this was written and tested outside the game (see "What is not
+verified"). For that reason it is switched off by default. To try it, add `HangarRestyle=1`
+under `[Layout]` in `HorizonShipBuilder.user.ini`, then follow the checklist at the end.
 
-| On screen | Clip | Fed by |
+## Where the data comes from (field-source mapping)
+
+Source of the mapping: a public community decompile of the game's interface scripts from May
+2024, which is an older game version than 1.16.244. The repository holds no decompiled game
+script, so none was copied in. The names were cross-checked against the type and event names
+of the current game in the vendored library (`lib/commonlibsf`), which still has the hangar's
+data types and its three hangar events. Field and clip names can still differ in the current
+movie; that is why every one of them is checked at run time (see "Fallback").
+
+The same library also names hangar types the 2024 scripts do not have: a ship menu tab list
+(`ShipHangar::ShipMenuTab_DS`, `ShipMenuUpdateData`), vehicle data (`VehicleInfo_DS`) and
+vehicle hangar states. So the current page very likely has parts this mapping does not cover,
+such as a tab row or a vehicle page. What they are called and where they sit is not known here.
+
+The page is the hangar state of `SpaceshipEditorMenu` (`spaceshipeditormenu.swf`, and
+`_lrg.swf` for large text). The game switches pages with `HangarData`: `bMenuVisible` shows
+the hangar panel, `bShowBuilder` shows the builder, `bShowSpinner` the wait spinner.
+
+| On screen | Game clip | Provider and fields | Game action |
+|---|---|---|---|
+| Ship name, Home Ship | `HangarInfoPanel_mc.ShipSelector_mc` | `ShipNameData`: `sShipName`, `bIsHomeShip` (`sShipCallsign` is not drawn) | none |
+| SHIP n / m, page dots | same clip | `ShipCountData`: `uCurrentShipIndex` (from 0), `uCurrentShipCount` | none |
+| Previous and next ship keys | same clip | `ControlMapData` for the keys bound to `PreviousShip` and `NextShip` | `ShipEditor_OnHintButtonActivated` with `buttonAction` `PreviousShip` or `NextShip` |
+| Ship Systems rows | `HangarInfoPanel_mc.PowerPanel_mc`: `ComponentMeter1_mc` to `ComponentMeter6_mc` | `ShipHangarPowerAllocationData`: `iWeapon1`, `iWeapon2`, `iWeapon3`, `iEngine`, `iShield`, `iGravDrive`, each with a `...Diff`. The value is the number of bars lit, of 12; 0 means the ship lacks the system | roll over the meter selects it (`HangarShipSelection_ChangeSystemDisplay`); a click opens its upgrades (`HangarShipSelection_UpgradeSystem`) |
+| Weapon row labels | same | `ShipStatsData.aWeaponGroupNames[0..2]` | none |
+| Selected system | same, plus `ShipPower_mc` (reactor) and `ShipOverview_mc` (no system) | not a provider: the game keeps it in its own script and puts the selected meter on its `Highlight` frame | the game's keys: up and down enter and leave the systems, left and right step through them |
+| Ship Overview rows | `HangarInfoPanel_mc.Content_mc` | `ShipStatsData`: `iFuel`, `iMaxFuel`, `iHullHealth`, `iHullRepairAmount`, `iMaxHullHealth`, `iCargo`, `iMaxCargo`, `bIsHomeShip`, `iShieldedCargo`, `iReactorPower`, `iPowerClass` (0 M, 1 C, 2 B, 3 A), `iCrew`, `iJumpRange`, `iShield` (the last four with a `...Diff`), `aWeaponGroupNames`, `aWeaponGroupsDPS`, `iValue`, `iMass`, `bRegistered`, `bShowNoShip` | none |
+| System card (a system is selected) | inside `HangarInfoPanel_mc` | `ShipHangarModuleInfoData`: `bShowWidget`, `sModuleName`, `aStats` (`text`, `fValue`, `bPercentage`), `iModuleMass`, `iModuleCost`, `sDescription`, `aRequiredAttributes` (`sName`, `uRank`, `bHasSkill`) | none |
+| Vendor and your credits | `CostSummary_mc` (shown in vendor mode) | `CostSummaryData`: `uVendorCredits`, `uPlayerCredits` | none |
+| Inspect, Ship Builder, Upgrade Ship, Exit | `ButtonBar_mc` | `ShipBuilderHelpList.aHelpList`: `sText`, `sEvent`, `sHoldText`, `bDisplayed`; `ControlMapData` for the keys | `ShipEditor_OnHintButtonActivated` with the prompt's own `sEvent` |
+| Repair (hold) | `RepairMeter_mc` | `RepairButtonData` | stays the game's own control |
+| Upgrade Ship list | `SystemUpgrade_mc` | `SystemUpgradeData` | stays the game's own page |
+
+## What was built
+
+- Five cards, placed as on the mockup: ship name (top left), credits (top right), Ship Systems
+  (left), Ship Overview or the selected system's card (right), prompt bar (bottom left). They
+  use the builder's kit, so the face (Exo 2), colors, accent, key caps, UI scale, screen margin
+  and the large-text movie all follow the builder.
+- The hub subscribes to the five hangar providers and reuses the two the builder already reads
+  (`CostSummaryData`, `ShipBuilderHelpList`). A provider repaints only the cards that show it,
+  and only while the page is drawn.
+- While Horizon draws the page it covers `HangarInfoPanel_mc` and, only while the game shows
+  them, `CostSummary_mc` and `ButtonBar_mc`, with alpha 0 as in the builder. The clips stay
+  visible to the game's own code, so the game's keys keep working on them.
+- Input: Horizon takes no key, character or wheel step on this page. The pointer works on the
+  cards: entering a system row rolls onto the game's own meter, a click on it clicks that meter,
+  a click on a prompt or a ship key cap sends the game's own hint event, the Select System line
+  goes back to the overview, and the REACTOR row selects the reactor.
+
+## Fallback
+
+The page is drawn only when all of this holds; otherwise Horizon shows nothing there and the
+game's own page is in view, as before. The log gets one line when the answer changes:
+`HANGAR styled` or `HANGAR vanilla why=<reason>`.
+
+| Reason | Meaning |
+|---|---|
+| `off` | `HangarRestyle` is not 1 (the default) |
+| `clip:<name>` | the game's panel lacks a clip the cards rely on |
+| `hidden:<name>` | the game hid its ship header or its power panel |
+| `name:<field>`, `count:<field>`, `stats:<field>`, `power:<field>` | a provider did not send a field the cards read (`-`: the provider never sent anything) |
+| `stats:weapons` | the weapon groups are not lists |
+| `noship` | the game says there is no ship; it has its own card for that |
+| `page:<clip>` | another page is on top: the Upgrade Ship list, rename, the exit question, or a builder page |
+| `fault` | a card failed to draw (`HANGAR fault <error number>`); the page stays the game's until the menu closes |
+
+A provider the game does not have at all is logged once as `LISTEN miss <name>`.
+
+Switch: `[Layout] HangarRestyle` in `HorizonShipBuilder.user.ini`. 1 draws the Horizon page,
+0 keeps the game's own. The default is 0 until the page has passed the in-game checklist;
+turning it on for everyone is then `kHangarRestyleDefault` in `shipbuilder/src/hsb_settings.h`
+and the `HangarRestyle` line of the shipped default ini (a test keeps the two equal). Settings
+has no switch for it.
+
+## Where the mockup could not be matched exactly
+
+| Mockup | Built | Why |
 |---|---|---|
-| Ship name, SHIP 1/6, Home Ship, Q / T | `HangarInfoPanel_mc.ShipSelector_mc` | not established yet (see "Open question") |
-| Ship Systems bars PAR / BAL / ENG / SHD / GRV | `HangarInfoPanel_mc.PowerPanel_mc` | not established yet |
-| Ship Overview rows | inside `HangarInfoPanel_mc` (`ContentBackground_mc` is its backdrop) | not established yet |
-| Select System, Upgrade Ship list | `SystemUpgrade_mc` | `SystemUpgradeData`: `bShowUpgrades`, `aSystemEntries`, `uSelectedSystem` |
-| Vendor and your credits | `CostSummary_mc` | `CostSummaryData`; shown when `StaticData.bVendorMode` |
-| Inspect / Ship Builder / Upgrade Ship / Exit | `ButtonBar_mc` | `ShipBuilderHelpList.aHelpList` |
-| Repair (hold) | `RepairMeter_mc` | `RepairButtonData`: `uRepairKitQuantity`, `bShowWidget` |
-| Part card while inspecting | module info card | `ShipHangarModuleInfoData.bShowWidget` |
+| System values such as "3 / 4" | "N / 12" with 12 bars | The game sends one number per system: the bars lit of 12. It sends no allocated-of-maximum pair on this page |
+| A vendor name row | not drawn | No field with the vendor's name was found |
+| Up and down arrows beside Select System | the keys bound to the game's up and down events, else its stick control, else the two arrows | The game enters and leaves the systems with up and down, and steps through them with left and right |
+| Overview only | the overview is replaced by a system card while a system is selected | The game does the same with its own card; the style is the overview's |
+| Fuel, hull and cargo as one number | "current / full" when they differ, one number when equal | The game sends both |
+| JUMP | the game's own label for jump range | Its string key is used so it is translated; "JUMP" is the fallback |
+| Text of 11 and 12 px | 13 px | The builder's kit draws nothing smaller (15 px in the large-text movie) |
+| Four ship dots | one dot per ship, left out above 12 ships | "SHIP n / m" always says it |
 
-- What Horizon does there today: the hub's `adapt()` sees `HangarInfoPanel_mc` on screen, hides
-  every Horizon panel, uncovers the game's own clips, and turns its hotkeys off. The plugin is
-  told `keys=0 hide=0`, so the game owns all input.
-- What Horizon already reads and can reuse: `ShipStats` (hull, shield, cargo, crew, jump range,
-  mass, reactor and more, already drawn by the builder's Stats card), `CostSummaryData`
-  (player and vendor credits), `StaticData`, `HangarData`, and the help list with the bound keys.
+Also not on the mockup: a SHIELDED row appears only when the ship has shielded cargo, and a
+change the game previews (a `...Diff`) shows as a green or red chip, or as green or red bars.
 
-## Open question (needed before any code)
+## What is not verified
 
-The scratch copy used for this research holds only the movie's document class. The classes
-behind `ShipSelector_mc`, `PowerPanel_mc` and the overview list are not in it, so three things
-are not known yet:
+Nothing here was compiled into the movie or run in the game. Open points, each covered by the
+fallback or the checklist:
 
-1. Which provider and fields carry the ship name, the ship index and count, and the Home Ship
-   flag, and which event Q / T send to step through ships.
-2. Which fields carry the per-system power for the PAR / BAL / ENG / SHD / GRV bars on this page.
-3. Whether the overview rows (fuel, registered, value, weapon totals) come from `ShipStats` or
-   from a provider of their own.
+1. Whether 1.16.244 still uses these provider, field and clip names. If not, the log says which
+   one is missing and the page stays the game's.
+2. What the current page has that the 2024 scripts lack (the ship menu tabs and the vehicle
+   page named above). The fallback catches a missing clip or field; it cannot catch an extra
+   one. A new control inside `HangarInfoPanel_mc` would be covered and not redrawn (its keys
+   still work); one outside it would show beside the Horizon cards.
+3. Whether the vehicle page uses the same clips and providers. If it does, the Horizon cards
+   could show the last ship's data there. This is the main reason the switch is off by default.
+4. Which user event the Ship Builder prompt carries. The code assumes `ShipBuilder` only to
+   draw that prompt as the main action; a different name just leaves it in the normal style.
+5. Where the game's Repair hold button sits relative to the cards.
 
-How to close it: on the build desktop, export the scripts of the vanilla movie (the existing
-`ffdec -export script` step into `shipbuilder\work\normal`) and read those three classes. As a
-cross-check, one `Probe=1` session on the hangar page logs the provider payloads.
+Two ways to close points 1 to 3. The first is the reliable one and needs no game session:
 
-## Plan
+- On the build desktop, the script export the movie build already does, from the vanilla
+  movie: `ffdec -export script shipbuilder\work\normal shipbuilder\work\ba2\spaceshipeditormenu.swf`.
+  Wanted from the export folder: `SpaceshipEditorMenu.as`, `PowerDisplay.as`,
+  `ShipNameCallSign.as`, and every class whose text contains `ShipStatsData`,
+  `ShipHangarModuleInfoData`, `ShipMenuTab`, `ShipMenuUpdateData` or `Vehicle`. The exported
+  scripts are the game's code: read them on the desktop or send them privately, and do not
+  add them to the repository.
+- Or one session with `Probe=1` and `HangarRestyle=1` on this page (and on the vehicle page).
+  The log then has one `HANGAR data <provider> keys=<field names>` line per provider and the
+  lines `HANGAR clips panel=<names>`, `HANGAR clips power=<names>` and
+  `HANGAR clips doc=<names>` (the document's clips, where a tab row or a vehicle panel would
+  show). They hold names only, never a ship name or an amount. A provider this page does not
+  subscribe to (the tab list, the vehicle data) does not appear in the log; the export shows it.
 
-1. Close the open question (read only, no code).
-2. Add a `Hangar` state to the hub: when the hangar page is up, cover the game's hangar clips
-   the same way the builder's are covered, and draw four cards with the existing kit: ship
-   header, Ship Systems, Ship Overview, credits. The prompt bar reuses the builder's Hints bar.
-3. Leave input with the game. The cards only display. Q / T, X, B, E, Tab and Select System keep
-   working as they do now, and the key caps show whatever is bound (keyboard or controller)
-   through the builder's `keyName`. Mouse clicks on the prompt bar send the same hint events the
-   game's bar sends.
-4. A setting to turn the restyle off (default on only after the in-game check), in the same
-   settings file and whitelist the builder uses.
-5. Tests in the existing harnesses: page switch hangar to builder and back, every card from toy
-   provider data, missing or partial data, large-text movie, controller labels, the off switch.
+## Performance
 
-## Risks
+Same rules as the builder (0.43.4 baseline). Nothing runs on an idle frame, on a timer or from
+a listener, and nothing reads or writes a file.
 
-| Risk | Why | Guard |
-|---|---|---|
-| Wrong or missing data fields | The three child classes have not been read | Step 1 first; any row without data falls back to the game's own clip |
-| Covering the 3D ship or the inspect card | The ship is drawn behind the movie; inspect shows a part card | Cards stay at the edges as in the mockup; stand down while `bShowWidget` is on |
-| Sub-states of the page | Upgrade Ship, repair hold, rename, exit confirmation and the spinner live on the same page | Restyle the base page first; in each sub-state Horizon stands down until that state is styled |
-| Input | Taking keys here could break Q / T, repair hold or controller navigation | Horizon takes no keys on this page (`keys=0` stays) |
-| Page switch flicker | The game shows and hides clips when the page changes | Re-run `adapt()` on the `HangarData` change only, as the builder does |
-| Other mods | StarUI or a mod that replaces this movie | The existing stand-down rule applies to the hangar page too |
-| Large text and 16:10, 21:9, 32:9 | Two movies, several aspect ratios | Use the builder's `viewRect()` and scale; check both movies |
-| Performance | The page is open while the game renders the ship | Same baseline as the builder: paint on data change only; no polling, no per-frame work, no timers, no file reads on the UI thread |
-| Game updates | Clip and field names can change | A missing clip or field means Horizon stands down on this page and logs one line |
+- A provider update marks its cards and arms the hub's existing short settle pass.
+- On a settle pass while the hangar page is up, the hub checks the gate (the clips and fields
+  listed above, about fifty property reads) and compares the game's selected meter (seven label
+  reads). Nothing is drawn unless something changed.
+- A repaint redraws only the marked cards. Leaving the page empties all five.
+
+## In-game checklist
+
+Use a throwaway save. Do each step on the normal movie and on the large-text movie.
+
+1. Add `HangarRestyle=1` under `[Layout]` in `HorizonShipBuilder.user.ini` (and `Probe=1` under
+   `[Debug]` for the first session). Open Ship Services at a technician and choose to view your
+   ships. The five cards show, the game's own panels do not, and the log has `HANGAR styled`.
+   If the log has `HANGAR vanilla why=...` instead, send that line; the game's own screen is
+   expected then.
+2. Compare every number with the game's own screen (`HangarRestyle=0`): name, ship count, each
+   system's bars, each overview row, credits. Note anything the game's screen has that the
+   Horizon page lacks, such as a tab row.
+3. Previous and next ship with the keys and by clicking the two key caps: the cards follow.
+4. Select a system with the game's keys or stick: the row is marked and the right card shows the
+   system. Go back to the overview. Hover and click a row with the mouse.
+5. Inspect, Ship Builder, Upgrade Ship, Repair (hold), rename and Exit, each by key and by
+   clicking its prompt. Each does what it does with the switch off.
+6. Enter the builder and come back: the builder is unchanged, and the hangar cards return.
+7. Controller: the key caps show controller buttons and every button works as with the switch off.
+8. With no vendor credits on screen (your own landing pad), no credits card shows.
+9. The vehicle page, if you have a vehicle: it must be the game's own page, or look right. Ship
+   cards over a vehicle page are a fail.
+10. Without the `HangarRestyle` line, or with 0: the game's own screen, nothing of Horizon on it.
+11. With StarUI Ship Builder installed, Horizon stands down here too.
 
 ## Not in scope
 
 No change to what the screen does: no new actions, no change to prices, repair, ship switching or
-registration. The mockup shows layout and style only.
+registration.

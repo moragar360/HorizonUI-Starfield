@@ -5360,6 +5360,22 @@ static void CheckHangar(const fs::path& root)
 		"saving another setting keeps the player's HangarRestyle line");
 	const std::string settingsPanel = ReadFile(root / "actionscript" / "HsbSettings.as");
 	Expect(!settingsPanel.empty() && !Has(settingsPanel, "HangarRestyle") && !Has(hub, "\"HangarRestyle\""), "the movie never writes the hangar switch");
+
+	// The documents a tester follows say what the code does: off unless the player turns it
+	// on, which log lines to send back, and that the game's scripts stay out of the repo.
+	const std::string readme = ReadFile(root / "README_P0.md");
+	const std::string plan = ReadFile(root.parent_path() / "docs" / "mockups" / "ship_services_plan.md");
+	const std::string turnOn = "HangarRestyle=" + other;
+	Expect(!readme.empty() && Has(readme, "| Hangar page (Ship Services first screen, off by default) |") && Has(readme, "`" + turnOn + "`") &&
+			Has(readme, "the default is " + def + " because") && Has(readme, "`HANGAR vanilla why=<reason>`") && Has(readme, "`HANGAR styled`") &&
+			Has(readme, "`HANGAR clips panel=`") && Has(readme, "17. Hangar page.") && Has(readme, "docs/mockups/ship_services_plan.md"),
+		"the README lists the hangar page, its switch, its log lines and its desktop gate");
+	Expect(!plan.empty() && Has(plan, "add `" + turnOn + "`") && Has(plan, "The default is " + def + " until") && Has(plan, "`kHangarRestyleDefault`") &&
+			Has(plan, "`HANGAR clips doc=<names>`") && Has(plan, "ffdec -export script shipbuilder\\work\\normal shipbuilder\\work\\ba2\\spaceshipeditormenu.swf") &&
+			Has(plan, "do not\n  add them to the repository") && Has(plan, "Ship\n   cards over a vehicle page are a fail."),
+		"the hangar plan says how to turn the page on, what to send back and what to check");
+	for (const char* reason : { "`off`", "`clip:<name>`", "`hidden:<name>`", "`name:<field>`", "`count:<field>`", "`stats:<field>`", "`power:<field>`", "`noship`", "`page:<clip>`", "`fault`" })
+		Expect(Has(plan, reason), std::string("the hangar plan explains the fallback reason ") + reason);
 }
 
 int main()
