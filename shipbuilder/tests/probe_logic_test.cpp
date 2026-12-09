@@ -5045,6 +5045,43 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 			CountOf(release, "saveSettings") == 1,
 		"a divider drag repaints only when the width changes and saves once, on a release that changed it");
 
+	// Key labels: the movie's rule for what the label face can show is the font subset's.
+	const std::string kit = ReadFile(root / "actionscript" / "HsbKit.as");
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	const std::string subset = ReadFile(repo / "tools" / "subset_exo2.py");
+	Expect(Has(subset, "for cp in range(0x0020, 0x007F):") && Has(subset, "for cp in range(0x00A0, 0x0100):") && Has(subset, "for cp in range(0x0100, 0x0180):") &&
+			Has(subset, "for cp in range(0x2000, 0x2070):") && Has(subset, "0x20AC, 0x2122, 0x2212,") &&
+			Has(FunctionBody(kit, "capDrawable", "internal static"),
+				"(c >= 0x20 && c <= 0x7E) || (c >= 0xA0 && c <= 0x17F) || (c >= 0x2000 && c <= 0x206F) || c == 0x20AC || c == 0x2122 || c == 0x2212;"),
+		"the key cap's list of characters the face has is the font subset's");
+	Expect(InOrder(FunctionBody(kit, "keycap", "internal"), { "var shapes:Array = capShapes(param4);", "if(shapes != null)", "this.icon(g,String(shapes[n])", "this.put(tf,capWords(param4));" }) &&
+			InOrder(FunctionBody(hub, "pcLabel", "private static"), { "if(PC_ARROWS[param1] != null) { return String(PC_ARROWS[param1]); }", "HsbKit.capDrawable(text)" }) &&
+			Has(hub, "\"Left\":\"\\u2190\",\"Right\":\"\\u2192\",\"Up\":\"\\u2191\",\"Down\":\"\\u2193\"") &&
+			Has(FunctionBody(hub, "paintHints"), "var cap:String = this.keyName(String(hint.sEvent));") &&
+			Has(FunctionBody(hub, "paintHints"), "k.keycap(b,x,(h - k.u(22)) / 2,String(it.cap),HsbKit.LABEL)"),
+		"a hint's key comes from the control map and is drawn as a shape when the face has no character for it");
+
+	// Nothing new runs per frame or reads a file (ScanTree already refuses a timer in any
+	// source file).
+	bool quiet = true;
+	for (const char* name : { "HsbColumns.as", "HsbColors.as", "HsbAssign.as", "HsbKit.as" }) {
+		const std::string body = ReadFile(root / "actionscript" / name);
+		if (body.empty() || Has(body, "ENTER_FRAME") || Has(body, "URLLoader")) quiet = false;
+	}
+	const std::string columns = ReadFile(root / "actionscript" / "HsbColumns.as");
+	Expect(quiet && Has(columns, "override internal function onWheel(") && Has(FunctionBody(columns, "scrollAvail"), "if(to == this.availAt) { return false; }") &&
+			!Has(columns, "saveSettings") && !Has(columns, "callDll"),
+		"the column chooser scrolls on input only, repaints only when the window moved, and writes nothing while scrolling");
+	Expect(InOrder(FunctionBody(browser, "openMoved"), { "this.movedSel = ", "HsbDialog.menu(" }) && Has(FunctionBody(browser, "moveBack"), "this.saveAssign([") &&
+			Has(FunctionBody(browser, "availableColumns", "internal"), "return uniqueIds(out);") && Has(FunctionBody(browser, "columnLabel", "internal"), "\"tag\":\"Tag\""),
+		"a moved part opens its menu in place, a move back is one assignment, and the column list has Tag and no repeats");
+
+	// The readme tells a tester what to look for and names the same keys and log lines.
+	const std::string readme = ReadFile(root / "README_P0.md");
+	Expect(Has(readme, "`<tab>" + std::string(hsb::kWidthKeySuffix) + "`") && Has(readme, "from " + std::to_string(hsb::kMinColumnWidth) + " to " + std::to_string(hsb::kMaxColumnWidth) + " units") &&
+			Has(readme, "`ASSIGN not stored why=<closed|files|line|form|plugin|store|none> lines=<n>`") && Has(readme, "`FACT assign | not stored why=") &&
+			Has(readme, "Move back to its own tab") && Has(readme, "a key cap draws those as shapes") && Has(readme, "up to 80 printable ASCII characters"),
+		"the readme describes the widths key, the assign reasons, the moved-part menu, the key caps and the plugin name rule");
 }
 
 int main()
