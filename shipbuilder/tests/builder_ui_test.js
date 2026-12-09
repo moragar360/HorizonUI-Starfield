@@ -11,6 +11,8 @@
 //       is reached with the wheel, the scrollbar, the keys and the controller;
 //    3. the key labels of the Colors preview buttons sit inside their buttons;
 //    4. the parts list header has a divider per column that takes a drag.
+// From the review of that build: 5. a pick menu asked for its first row (the moved-part
+//    menu) acts on Accept at once, and a menu that is not asked opens as before.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/builder_ui_test.js
@@ -78,8 +80,9 @@ function load() {
 	const Browser = harness.loadClass(path.join(asDir, "HsbBrowser.as"), env);
 	const Columns = harness.loadClass(path.join(asDir, "HsbColumns.as"), env);
 	const Colors = harness.loadClass(path.join(asDir, "HsbColors.as"), env);
+	const Dialog = harness.loadClass(path.join(asDir, "HsbDialog.as"), env);
 	const kit = Kit.create();
-	return { env, Kit, Box, Hub, Browser, Columns, Colors, kit };
+	return { env, Kit, Box, Hub, Browser, Columns, Colors, Dialog, kit };
 }
 
 // The filled rectangles a panel drew, in drawing order.
@@ -450,6 +453,63 @@ scenario("the list header has a divider per column that takes a drag", () => {
 	expect(same(settings, [["Columns", "Engines_ColW", "massw115"]]), "the release saves the width under the tab's key (" + JSON.stringify(settings) + ")");
 	paint();
 	expect(Math.abs(widthOf("mass") - (massBefore + 40)) < 0.01, "and the width stays");
+});
+
+// ---- 5. a pick menu and the keys ---------------------------------------------------------
+
+// A pick menu as HsbDialog.menu builds it (the constructor, the rows, the callback, one
+// paint), on the stand-in screen.
+function pickMenu(t, items) {
+	const picked = [];
+	const closed = [];
+	const hub = { closePop: (pop, ok) => { closed.push(ok); }, note() {} };
+	const d = screen.build(t.Box, t.Dialog, [t.kit, hub, "menu", "MOVED PART"]);
+	d.items = items;
+	d.pick = (id, data) => { picked.push(data); };
+	d.lightDismiss = true;
+	d.paint();
+	return { d, picked, closed };
+}
+
+scenario("a menu with its first row focused acts on Accept at once", () => {
+	const t = load();
+	const items = [
+		{ label: "Place part", id: "moved", data: "place", right: "Engines" },
+		{ label: "Assign\u2026", id: "moved", data: "assign" },
+		{ label: "Move back to Engines", id: "moved", data: "back", accent: true },
+		{ label: "Reset part", id: "moved", data: "reset", accent: true },
+	];
+	// As every menu opens: no row is focused, and Accept does nothing until an arrow is pressed.
+	const plain = pickMenu(t, items);
+	expect(plain.d.focusAt === -1 && plain.d.focusedHit() === null, "a menu opens with no row focused");
+	plain.d.onKey("ok");
+	expect(plain.picked.length === 0 && plain.closed.length === 0, "and Accept before any arrow does nothing, as before");
+	// The moved-part menu asks for its first row.
+	const m = pickMenu(t, items);
+	m.d.focusFirst();
+	const ring = m.d.focusedHit();
+	expect(m.d.focusAt === 0 && ring !== null && String(ring.id) === "row" && ring.data === 0, "focusFirst puts the focus on the first row (" + m.d.focusAt + ")");
+	m.d.onKey("ok");
+	expect(same(m.picked, ["place"]) && m.closed.length === 1, "Accept then picks that row and closes the menu (" + JSON.stringify(m.picked) + ")");
+	// The arrows still walk from there, and a second call does not move the focus back.
+	const w = pickMenu(t, items);
+	w.d.focusFirst();
+	w.d.onKey("down");
+	w.d.onKey("down");
+	w.d.focusFirst();
+	w.d.onKey("ok");
+	expect(same(w.picked, ["back"]), "Down twice then Accept picks the third row (" + JSON.stringify(w.picked) + ")");
+	// The pointer is as before: a press on a row picks it whatever is focused.
+	const p = pickMenu(t, items);
+	p.d.focusFirst();
+	const row = p.d.hits.find((h) => h.id === "row" && h.data === 3);
+	p.d.onAct(String(row.id), row.data);
+	expect(same(p.picked, ["reset"]), "a press on another row picks that row (" + JSON.stringify(p.picked) + ")");
+	// An empty menu has nothing to focus.
+	const none = pickMenu(t, []);
+	none.d.focusFirst();
+	none.d.onKey("ok");
+	expect(none.d.focusedHit() === null && none.picked.length === 0, "an empty menu focuses nothing");
 });
 
 console.log("");

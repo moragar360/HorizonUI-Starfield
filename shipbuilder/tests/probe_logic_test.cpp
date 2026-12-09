@@ -1210,11 +1210,22 @@ static void CheckMovie(const fs::path& root)
 		Expect(InOrder(FunctionBody(hub, "onKey"), {"if(!this.hotkeysAllowed()) { return; }", "if(param1 == \"open\")", "if(param1 == \"hide\")", "if(param1 == \"find\""}),
 			"a hotkey token that arrives late is ignored when hotkeys stand aside");
 	}
-	Expect(FunctionBody(hub, "wantsStick", "public") == R"AS(public function wantsStick():Boolean
+	Expect(FunctionBody(hub, "wantsStick", "public") == R"AS(public function wantsStick(param1:Boolean = false, param2:uint = 0):Boolean
       {
-         return this.capturing();
+         var held:Boolean = this.capturing();
+         if(!param1 || (param2 != STICK_DOWN && param2 != STICK_UP)) { return held; }
+         if(held)
+         {
+            if(this.browserKeys() && this.topPop() == null && !(this.arrange != null && this.arrange.visible) && this.textOwner == null) { this.browser.stickStep(param2 == STICK_DOWN ? 1 : -1); }
+            return true;
+         }
+         return param2 == STICK_DOWN && this.browserStep(1,true);
       }
-)AS", "the stick is consumed only while Horizon captures");
+)AS", "the stick is consumed only while Horizon captures, or for the step down the parts list took");
+	// The game's own values for a stick step (Shared.BSInputDefines), and the two
+	// arguments are optional so a movie spliced with the earlier line still runs.
+	Expect(Has(hub, "private static const STICK_UP:uint = 1;") && Has(hub, "private static const STICK_DOWN:uint = 3;"),
+		"a stick step up is 1 and a step down is 3, as the game sends them");
 	{
 		hsb::InputState st = hsb::ParseState("STATE capture=0 text=1 arrange=1 stage=1920x1080 view=0,0,1920,1080 keys=0 hide=72 find=0", hsb::InputState{});
 		Expect(!st.capture && st.text && st.arrange && !st.arrangeKey && st.hideChar == 72 && st.findChar == 0, "the plugin reads the movie's STATE format");
@@ -1222,13 +1233,20 @@ static void CheckMovie(const fs::path& root)
 	const std::string hot = FunctionBody(hub, "hotText");
 	Expect(Has(hot, "if(this.conflict || this.kit == null) { return \"none\"; }") && Has(hot, "if(this.capturing()) { return \"all\"; }") &&
 		Has(hot, "out.join(\";\")"), "HOT is none when stood down, all while capturing, else the shown boxes");
-	Expect(Has(FunctionBody(hub, "capturing", "internal"), "this.gridOpen()") && Has(FunctionBody(hub, "gridOpen"), "this.browser.gridOpen && this.shown(\"Browser\")"),
-		"the category grid captures input");
+	Expect(Has(FunctionBody(hub, "capturing", "internal"), "this.browserKeys()") && Has(FunctionBody(hub, "browserKeys"), "this.browser.keysHeld && this.shown(\"Browser\") && !this.folded(\"Browser\")") &&
+			Has(browser, "internal function get keysHeld():Boolean\n      {\n         return this.grid || this.keyRow.length > 0;\n      }"),
+		"the category grid, and the keys on a Moved-here row, capture input");
 	Expect(FunctionBody(hub, "wantsEvent", "public") == R"AS(public function wantsEvent(param1:String, param2:Boolean):Boolean
       {
          this.settle();
          var capture:Boolean = this.capturing();
          if(this.debugOn) { this.note("INPUT ev=" + param1 + " down=" + (param2 ? 1 : 0) + " cap=" + (capture ? 1 : 0) + " text=" + (this.textOwner != null ? 1 : 0) + " sinceText=" + (this.frame() - this.lastTextEnd)); }
+         if(param2 && !capture && (param1 == "Down" || param1 == "Up") && this.browserStep(param1 == "Down" ? 1 : -1,false))
+         {
+            // The press is Horizon's, and so is its release.
+            this.heldEvents[param1] = this.frame();
+            return true;
+         }
          // Just after a text field ended, its Enter or Esc is still the field's (TEXT_GRACE).
          var open:Boolean = capture || this.textGrace(param1);
          if(param2)
@@ -1251,16 +1269,18 @@ static void CheckMovie(const fs::path& root)
          if(param1 == "Accept" || param1 == "Enter") { if(this.lastOk < pressed && !late) { this.acceptTop("pad"); } return true; }
          return true;
       }
-)AS", "controller events are consumed only while Horizon captures (or in the text grace after a field ends), Accept and Cancel act once on release");
+)AS", "controller events are consumed only while Horizon captures (or in the text grace after a field ends, or a Down the parts list took), Accept and Cancel act once on release");
 	Expect(Has(FunctionBody(hub, "cancelTop", "internal"), "if(this.frame() - this.lastCancel < DOUBLE_FRAMES) { return; }") &&
 		Has(FunctionBody(hub, "acceptTop", "internal"), "if(this.frame() - this.lastOk < DOUBLE_FRAMES) { return; }"), "a cancel or accept acts once per press");
-	Expect(Has(FunctionBody(hub, "cancelTop", "internal"), "if(this.gridOpen()) { this.browser.closeGrid(); }"), "Esc closes the category grid");
+	Expect(Has(FunctionBody(hub, "cancelTop", "internal"), "if(this.browserKeys()) { this.browser.releaseKeys(\"cancel\"); }") &&
+			InOrder(FunctionBody(browser, "releaseKeys", "internal"), { "if(this.keyRow.length > 0) { this.endKeys(param1); return; }", "this.closeGrid();" }),
+		"Esc closes the category grid, or gives the keys back from a Moved-here row");
 	// Find makes the movie capture every press and key, so it may never outlive its field on
 	// screen: folding or hiding the browser, opening a popup or pressing elsewhere ends it.
 	Expect(Has(FunctionBody(browser, "endFind", "internal"), "if(this.findOn) { this.stopFind(); }") &&
-			Has(FunctionBody(hub, "paint"), "if(!this.browser.visible || this.browser.collapsed) { this.browser.endFind(\"hidden\"); }") &&
+			InOrder(FunctionBody(hub, "paint"), {"if(!this.browser.visible || this.browser.collapsed)", "this.browser.endFind(\"hidden\");", "this.browser.endKeys(\"hidden\");"}) &&
 			InOrder(FunctionBody(hub, "openPop", "internal"), {"if(this.browser != null) { this.browser.endFind(\"popup\"); }", "this.pops.push(param1);"}) &&
-			InOrder(FunctionBody(hub, "onPointer"), {"this.browser.closeGrid();",
+			InOrder(FunctionBody(hub, "onPointer"), {"this.browser.releaseKeys(\"press outside\");",
 				"if(top == null && this.textOwner == this.browser && !this.browser.contains2(param2,param3)) { this.browser.endFind(\"press outside\"); }",
 				"var target:HsbBox = this.boxAt(param2,param3);"}),
 		"Find ends when the browser folds or hides, a popup opens or a press lands outside the browser");
@@ -1755,7 +1775,8 @@ static void CheckMovie(const fs::path& root)
 	Expect(Has(splice, "has no onAddedToStage") && Has(splice, "import HorizonShipBuilder;") && Has(splice, "Do not construct HorizonShipBuilderProbe here."),
 		"the splice builds the hub and leaves the probe to Probe=1");
 	Expect(Has(splice, "public function OnLeftStickInput(param1:Number, param2:Number, param3:Number, param4:Boolean, param5:Boolean, param6:uint):Boolean") &&
-		Has(splice, "if(this.hsb != null && this.hsb.wantsStick())"), "the splice keeps the stick off the hidden lists while Horizon captures");
+		Has(splice, "if(this.hsb != null && this.hsb.wantsStick(param4, param6))") && Has(splice, "wantsStick() with no\n      //    arguments, still works"),
+		"the splice keeps the stick off the hidden lists while Horizon captures, and hands over the step and its direction");
 
 	// Pill profile safety: never save over a file the movie could not use, never write what it
 	// could not read back, and never save before the profile reply.
@@ -2084,7 +2105,7 @@ static void CheckMovie(const fs::path& root)
 			Has(FunctionBody(flight, "selectedTab"), "var n:int = int(bar.selectedIndex);"), "the highlighted tab is the game's selected tab");
 		const std::string readOnly = FunctionBody(browser, "setReadOnly", "internal");
 		Expect(Has(hub, "this.browser.setReadOnly(flightOn);") && !Has(hub, "this.browser.readOnly =") &&
-				InOrder(readOnly, {"if(this.readOnly == param1) { return; }", "this.endFind(\"read only\");", "this.closeGrid();", "this.invalidate();"}),
+				InOrder(readOnly, {"if(this.readOnly == param1) { return; }", "this.endFind(\"read only\");", "this.endKeys(\"read only\");", "this.closeGrid();", "this.invalidate();"}),
 			"opening or closing Flight Check repaints the list in its read-only view");
 		// Leaving Flight Check, the game refills its hidden list in game order (PartEntries, then the
 		// palette's Update) while Horizon's list is still read-only; without a fresh feed a hover or
@@ -5115,6 +5136,52 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 				"else if(this.focusId == \"clear\") { this.clearPart(); }", "else { this.save(); }" }) &&
 			Has(FunctionBody(assign, "onAct", "override internal"), "if(param1 == \"clear\") { this.clearPart(); return; }"),
 		"Accept on the Assign panel's Reset resets the part, as a press on Reset does");
+
+	// The keys reach the Moved-here rows: a Down step, offered to the browser only while
+	// nothing of Horizon's holds the input, from in front of the game's list (its arrow
+	// key, the stick) or from the user event chain, where it takes two presses.
+	const std::string step = FunctionBody(browser, "keyStep", "internal");
+	Expect(InOrder(FunctionBody(hub, "browserStep", "internal"), { "this.browser == null || !this.browser.movedListed || this.capturing() || !this.shown(\"Browser\") || this.folded(\"Browser\") || !this.hotkeysAllowed()", "return this.browser.keyStep(param1,param2);" }) &&
+			Has(browser, "internal function get movedListed():Boolean\n      {\n         return this.movedShown > 0;\n      }") &&
+			InOrder(step, { "param1 > 0 && this.movedShown > 0 && this.keyRow.length == 0 && this.visible && !this.readOnly && !this.grid && this.lap == null",
+				"if(this.gameRow() != last)", "if(!param2 && this.endArmed != String(last))", "return false;", "this.keyRow = String(rows[0].formId);", "this.keysTurn = this.hsb.frame();", "this.pauseGameList(true);", "return true;" }) &&
+			!Has(step, "this.hsb.send(") && !Has(step, "callDll") && !Has(step, "selectedIndex") && !Has(step, "refeed") && !Has(step, "onListEntrySelected") &&
+			!Has(FunctionBody(browser, "movedKey"), "this.hsb.send(") && !Has(FunctionBody(browser, "movedKey"), "callDll") && !Has(FunctionBody(browser, "movedKey"), "refeed"),
+		"a Down at the end of the game's rows moves the keys to the Moved-here rows without a game call");
+	Expect(InOrder(FunctionBody(browser, "onKey", "override internal"), { "if(this.grid) { return this.gridKey(param1); }", "if(this.keyRow.length > 0) { return this.movedKey(param1); }" }) &&
+			InOrder(FunctionBody(browser, "movedKey"), { "if(param1 == \"ok\")", "this.openMoved(rows[at]);", "if(param1 == \"up\" && at == 0)", "this.endKeys(\"up\");" }) &&
+			InOrder(FunctionBody(browser, "endKeys", "internal"), { "if(this.keyRow.length == 0) { return; }", "this.keyRow = \"\";", "this.pauseGameList(false);" }) &&
+			Has(FunctionBody(browser, "pauseGameList"), "list.disableInput = param1 || this.fedEmpty;") &&
+			InOrder(FunctionBody(browser, "onPress", "override internal"), { "this.endKeys(\"press\");", "if(param1 == null || String(param1.id) != \"colsize\"" }) &&
+			Has(FunctionBody(hub, "onPointer"), "this.browser.releaseKeys(\"press outside\");") &&
+			CountOf(FunctionBody(browser, "rebuild"), "this.checkKeyRow();") == 3 && Has(FunctionBody(browser, "syncList"), "this.endKeys(\"list\");") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "this.endKeys(\"hidden\");") && Has(FunctionBody(browser, "onParts", "internal"), "this.endKeys(\"tab\");"),
+		"on a Moved-here row Accept opens its menu, and Up, a press, a rebuilt list, a moved selection, a tab change or a hidden palette give the keys back");
+	// The list's arrow key is heard on the list's parent in the capture phase, which runs
+	// before the list's own handler; one listener per clip, nothing per frame.
+	const std::string listKey = FunctionBody(browser, "onListKey");
+	Expect(InOrder(FunctionBody(browser, "watchList"), { "if(param1 == null || param1 == this.watchedList) { return; }", "var host:Object = param1.parent;", "if(host != null && host != this.keyHost)",
+				"host.addEventListener(KEY_PRESS,this.keyHeard,true,0,true);", "this.keyHost = host;" }) &&
+			Has(browser, "private static const KEY_PRESS:String = \"keyDown\";") && Has(browser, "private static const ARROW_UP:uint = 38;") && Has(browser, "private static const ARROW_DOWN:uint = 40;") &&
+			InOrder(listKey, { "if(code != ARROW_DOWN && code != ARROW_UP) { return; }", "if(this.keyRow.length > 0 || this.hsb.frame() - this.keysTurn < TURN_FRAMES)", "param1.stopImmediatePropagation();",
+				"if(code == ARROW_DOWN && this.hsb.browserStep(1,true)) { param1.stopImmediatePropagation(); }" }) &&
+			CountOf(browser, "addEventListener(") == 2 && !Has(browser, "ENTER_FRAME"),
+		"the Down arrow on the last game row is taken before the list wraps, by one key listener and no frame listener");
+	// One press can arrive by two roads (the list's arrow key and the user event): it acts once.
+	Expect(Has(browser, "private static const TURN_FRAMES:int = 6;") && Has(hub, "private static const DOUBLE_FRAMES:int = 6;") &&
+			InOrder(FunctionBody(browser, "movedKey"), { "if(param1 == \"down\" && this.hsb.frame() - this.keysTurn < TURN_FRAMES) { return true; }", "if(param1 == \"up\" && at == 0)", "this.keysTurn = this.hsb.frame();", "this.endKeys(\"up\");" }) &&
+			InOrder(FunctionBody(browser, "stickStep", "internal"), { "if(this.keyRow.length == 0) { return; }", "this.movedKey(param1 > 0 ? \"down\" : \"up\");" }),
+		"a press that arrives twice takes one step, and the stick walks only the Moved-here rows");
+	const std::string dialog = ReadFile(root / "actionscript" / "HsbDialog.as");
+	Expect(InOrder(FunctionBody(browser, "openMoved"), { "HsbDialog.menu(", "menu.focusFirst();", "this.hsb.openPop(menu);" }) &&
+			InOrder(FunctionBody(dialog, "focusFirst", "internal"), { "if(this.focusAt >= 0) { return; }", "this.moveFocus(1);" }) &&
+			!Has(FunctionBody(dialog, "menu", "internal static"), "focusFirst") && !Has(FunctionBody(dialog, "menu", "internal static"), "moveFocus"),
+		"the moved-part menu opens with its first row focused, and other menus open as before");
+	for (const char* name : { "keyStep", "movedKey", "endKeys", "stickStep", "onListKey", "checkKeyRow", "showMoved" }) {
+		const std::string access = std::string(name) == "keyStep" || std::string(name) == "endKeys" || std::string(name) == "stickStep" ? "internal" : "private";
+		const std::string body = FunctionBody(browser, name, access);
+		Expect(!body.empty() && !Has(body, ".name") && !Has(body, "findName"), std::string("no part name is read or logged in ") + name);
+	}
 
 	// A button name is a label only when the key cap can show it.
 	Expect(InOrder(FunctionBody(hub, "pcLabel", "private static"), { "var capital:String = param1.toUpperCase();", "if(HsbKit.capDrawable(capital)) { return capital; }", "return shownOrNone(param1);" }) &&

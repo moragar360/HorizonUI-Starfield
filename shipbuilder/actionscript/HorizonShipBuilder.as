@@ -39,7 +39,7 @@ package
    // Why the pointer comes from the DLL: in-game logs (p5) showed presses over the ship view go
    //    to the editor before Scaleform, so Scaleform CLICK never fired on Horizon controls. The
    //    DLL feeds every pointer event and swallows the ones over the rectangles we publish.
-   // Author: Moragar. Last modified: 2026-12-08.
+   // Author: Moragar. Last modified: 2026-12-09.
    public class HorizonShipBuilder extends Sprite
    {
       internal static const VERSION:String = "0.2.0.0";
@@ -567,13 +567,23 @@ package
       // Purpose: the front of the vanilla ProcessUserEvent chain. While a Horizon popup, dialog,
       //    text field or Arrange is open, every controller or key event is ours, so Esc inside a
       //    dialog never exits the builder. A release whose press we took stays ours after close.
+      //    With nothing open, one press is looked at: a Down or Up while the parts list is
+      //    up, which the browser may take to walk from the game's rows into the Moved-here
+      //    rows under them (HsbBrowser.keyStep). Every other press is the game's.
       // Inputs: the event name and whether it is the press. Outputs: true when consumed.
       // Dependencies: the splice calls this before the vanilla chain.
+      // Author: Moragar. Last modified: 2026-12-09.
       public function wantsEvent(param1:String, param2:Boolean):Boolean
       {
          this.settle();
          var capture:Boolean = this.capturing();
          if(this.debugOn) { this.note("INPUT ev=" + param1 + " down=" + (param2 ? 1 : 0) + " cap=" + (capture ? 1 : 0) + " text=" + (this.textOwner != null ? 1 : 0) + " sinceText=" + (this.frame() - this.lastTextEnd)); }
+         if(param2 && !capture && (param1 == "Down" || param1 == "Up") && this.browserStep(param1 == "Down" ? 1 : -1,false))
+         {
+            // The press is Horizon's, and so is its release.
+            this.heldEvents[param1] = this.frame();
+            return true;
+         }
          // Just after a text field ended, its Enter or Esc is still the field's (TEXT_GRACE).
          var open:Boolean = capture || this.textGrace(param1);
          if(param2)
@@ -597,13 +607,48 @@ package
          return true;
       }
 
+      // Purpose: offer a Down or Up step to the parts list while nothing of Horizon's
+      //    holds the input. Inputs: 1 for Down, -1 for Up; whether the caller stands in
+      //    front of the game's list for this step (HsbBrowser.keyStep). Outputs: true
+      //    when the browser took the keys (they now stand on a Moved-here row).
+      // Dependencies: HsbBrowser.movedListed (a tab without a Moved-here row ends here),
+      //    capturing, hotkeysAllowed (not in the hangar view, the rename screen, a
+      //    vanilla text field or while Horizon stands down), HsbBrowser.keyStep. Called
+      //    from wantsEvent, wantsStick and the browser's arrow-key listener.
+      // Author: Moragar. Last modified: 2026-12-09.
+      internal function browserStep(param1:int, param2:Boolean):Boolean
+      {
+         if(this.browser == null || !this.browser.movedListed || this.capturing() || !this.shown("Browser") || this.folded("Browser") || !this.hotkeysAllowed()) { return false; }
+         return this.browser.keyStep(param1,param2);
+      }
+
+      // The game's values for a stick step up and down (Shared.BSInputDefines DV_UP, DV_DOWN).
+      private static const STICK_UP:uint = 1;
+      private static const STICK_DOWN:uint = 3;
+
       // Purpose: the front of the vanilla OnLeftStickInput chain. While Horizon captures input
       //    the stick must not scroll the hidden palette or Flight Check list behind a popup.
+      //    A stick step down on the last game row of the parts list moves the keys to the
+      //    Moved-here rows under it, and while they stand there the stick walks those rows.
+      // Inputs: the splice passes the game's own two values: whether this call is a step
+      //    (its fourth argument) and the step's direction (its sixth). A splice that
+      //    passes nothing still works as before; the stick then takes no part in the
+      //    Moved-here rows and the D-pad or the arrow keys are used.
       // Outputs: true when the splice should return before the vanilla body.
-      // Dependencies: the splice calls this before the vanilla chain.
-      public function wantsStick():Boolean
+      // Dependencies: the splice calls this before the vanilla chain; capturing,
+      //    browserStep, HsbBrowser.stickStep. The game calls it for every stick input, so
+      //    all but a step up or down returns after one comparison.
+      // Author: Moragar. Last modified: 2026-12-09.
+      public function wantsStick(param1:Boolean = false, param2:uint = 0):Boolean
       {
-         return this.capturing();
+         var held:Boolean = this.capturing();
+         if(!param1 || (param2 != STICK_DOWN && param2 != STICK_UP)) { return held; }
+         if(held)
+         {
+            if(this.browserKeys() && this.topPop() == null && !(this.arrange != null && this.arrange.visible) && this.textOwner == null) { this.browser.stickStep(param2 == STICK_DOWN ? 1 : -1); }
+            return true;
+         }
+         return param2 == STICK_DOWN && this.browserStep(1,true);
       }
 
       private function onStage(param1:Event):void
@@ -2587,8 +2632,13 @@ package
                this.browser.visible = this.shown("Browser");
                this.browser.collapsed = this.folded("Browser");
                // A folded or hidden browser cannot keep Find: it would hold every press and key
-               // with no field on screen.
-               if(!this.browser.visible || this.browser.collapsed) { this.browser.endFind("hidden"); }
+               // with no field on screen. Nor can it keep the keys on a Moved-here row, which
+               // pauses the game's own list.
+               if(!this.browser.visible || this.browser.collapsed)
+               {
+                  this.browser.endFind("hidden");
+                  this.browser.endKeys("hidden");
+               }
                this.browser.invalidate();
                break;
             case "Colors":
@@ -3530,12 +3580,14 @@ package
 
       internal function capturing():Boolean
       {
-         return this.pops.length > 0 || this.textOwner != null || (this.arrange != null && this.arrange.visible) || this.gridOpen();
+         return this.pops.length > 0 || this.textOwner != null || (this.arrange != null && this.arrange.visible) || this.browserKeys();
       }
 
-      private function gridOpen():Boolean
+      // True while the browser holds the keys and the controller with no popup open:
+      // the category grid is open, or the keys stand on a Moved-here row.
+      private function browserKeys():Boolean
       {
-         return this.browser != null && this.browser.gridOpen && this.shown("Browser") && !this.folded("Browser");
+         return this.browser != null && this.browser.keysHeld && this.shown("Browser") && !this.folded("Browser");
       }
 
       // Purpose: while a popup or text field holds every press, a clear sheet over the whole
@@ -3618,7 +3670,8 @@ package
       }
 
       // The rectangles the DLL swallows presses and wheel in: every visible Horizon box, or the
-      // whole screen while a popup, dialog, text field, the category grid or Arrange is open.
+      // whole screen while a popup, dialog, text field, the category grid or Arrange is open,
+      // or while the keys stand on a Moved-here row of the parts list.
       private function hotText():String
       {
          if(this.conflict || this.kit == null) { return "none"; }
@@ -3722,9 +3775,9 @@ package
             else { this.note("POP press outside " + top.name + " at " + int(param2) + "," + int(param3) + " box=" + int(top.x) + "," + int(top.y) + "," + int(top.boxW * top.scaleX) + "," + int(top.boxH * top.scaleY)); }
             return;
          }
-         if(top == null && this.gridOpen() && !this.browser.contains2(param2,param3))
+         if(top == null && this.browserKeys() && !this.browser.contains2(param2,param3))
          {
-            this.browser.closeGrid();
+            this.browser.releaseKeys("press outside");
             return;
          }
          // A press outside the browser ends Find like a click away from a text field; a Horizon
@@ -3795,7 +3848,7 @@ package
             top.onKey(param1);
             return;
          }
-         if(this.gridOpen())
+         if(this.browserKeys())
          {
             this.browser.onKey(param1);
             return;
@@ -3826,7 +3879,7 @@ package
          if(this.textOwner != null) { this.textOwner.onChar(param1); }
       }
 
-      // Controller events while a Horizon popup is open.
+      // Controller events while a Horizon popup is open, or while the browser holds the keys.
       private function padEvent(param1:String):void
       {
          if(this.arrange != null && this.arrange.visible)
@@ -3839,7 +3892,7 @@ package
          var map:Object = {"Up":"up","Down":"down","Left":"left","Right":"right","LShoulder":"tabprev","RShoulder":"tab","XButton":"x","YButton":"y"};
          if(top == null)
          {
-            if(this.gridOpen() && map[param1] != null) { this.browser.onKey(String(map[param1])); }
+            if(this.browserKeys() && map[param1] != null) { this.browser.onKey(String(map[param1])); }
             return;
          }
          if(map[param1] != null) { top.onKey(String(map[param1])); }
@@ -3858,7 +3911,7 @@ package
             if(!top.onKey("cancel")) { this.closePop(top,false); }
             return;
          }
-         if(this.gridOpen()) { this.browser.closeGrid(); }
+         if(this.browserKeys()) { this.browser.releaseKeys("cancel"); }
       }
 
       internal function acceptTop(param1:String):void
@@ -3869,7 +3922,7 @@ package
          if(this.arrange != null && this.arrange.visible) { this.arrange.ok(); return; }
          var top:HsbBox = this.topPop();
          if(top != null) { top.onKey("ok"); return; }
-         if(this.gridOpen()) { this.browser.onKey("ok"); }
+         if(this.browserKeys()) { this.browser.onKey("ok"); }
       }
 
       // Central actions for the simple panels; popups and the browser handle their own ids.

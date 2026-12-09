@@ -543,6 +543,7 @@ package
             this.previewId = "";
             this.nativeSel = "";
             this.nativeSelNum = 0;
+            this.endKeys("hidden");
             this.hidePalette();
             this.invalidate();
             return;
@@ -567,7 +568,11 @@ package
          var raw:String = String(param1.sCategoryName);
          var wasTab:String = this.tabName;
          this.tabName = this.cleanText(raw);
-         if(this.tabName != wasTab) { this.movedSel = ""; }
+         if(this.tabName != wasTab)
+         {
+            this.movedSel = "";
+            this.endKeys("tab");
+         }
          this.tabId = HsbPillModel.tabKey(raw);
          this.statName = this.cleanText(param1.sStatName1);
          this.statId = HsbPillModel.columnId(String(param1.sStatName1)).toLowerCase();
@@ -1131,6 +1136,9 @@ package
 
       // The form id of the Moved-here row picked last, drawn selected; "" for none.
       private var movedSel:String = "";
+      // The key of the Moved here group in the list (appendBucket builds it from
+      // these two parts).
+      private static const MOVED_GROUP:String = "c:Moved here";
 
       // The Moved-here row with a list id, or null: only those rows open the menu.
       private function movedRow(param1:String):Object
@@ -1144,6 +1152,331 @@ package
          return null;
       }
 
+      // ---- keys on the Moved-here rows ------------------------------------------------------
+      // The game's list does not hold the Moved-here rows (refeed), so its own Up and
+      // Down never land on them, and the pointer was the only way to open their menu.
+      // A Down at the end of the game's rows walks on into them: the browser then holds
+      // the keys and the controller, as it does while the category grid is open, until
+      // Up on the first of those rows, Esc or B, or any pointer press gives them back.
+      //
+      // The game moves its list from two places, and neither is the user event chain:
+      // the list's own key handler (the arrow keys, and the D-pad where the game sends
+      // it as arrow keys) and the left stick (ModulePalette.OnLeftStickInput). The list
+      // wraps from its last row to its first unless the player turned list wrap off.
+      // So the Down is taken in front of each of them, before the list moves:
+      //    the arrow key, heard on the list's parent on the way down to the list
+      //       (watchList, onListKey);
+      //    the stick, from the splice (HorizonShipBuilder.wantsStick);
+      //    and the Down user event (HorizonShipBuilder.wantsEvent), for a D-pad the
+      //       game does not also send as an arrow key. Whether the list has already
+      //       moved for that press is not known there, so it takes two presses.
+      // One press can come by two of these roads; TURN_FRAMES keeps it from acting twice.
+
+      // The form id of the Moved-here row the keys stand on; "" while the game has the keys.
+      private var keyRow:String = "";
+      // The last game row a Down user event was seen on (keyStep); "" when none is waiting.
+      private var endArmed:String = "";
+      // How many Moved-here rows the open tab lists (rebuild), so a Down on a tab
+      // without any costs one comparison.
+      private var movedShown:int = 0;
+      // When the keys last changed hands at a Down or an Up (hub frames); the same
+      // press arriving by a second road within TURN_FRAMES is not acted on again.
+      private var keysTurn:int = -100;
+      // As long as the hub's own window for a press that arrives twice (DOUBLE_FRAMES).
+      private static const TURN_FRAMES:int = 6;
+      // The key press event (flash.events.KeyboardEvent.KEY_DOWN) and the key codes
+      // of the Up and Down arrows (flash.ui.Keyboard.UP and DOWN).
+      private static const KEY_PRESS:String = "keyDown";
+      private static const ARROW_UP:uint = 38;
+      private static const ARROW_DOWN:uint = 40;
+      // The parent of the game's list that is listened to for arrow keys, and the
+      // listener, kept here so a weak listener is not dropped.
+      private var keyHost:Object = null;
+      private var keyHeard:Function = null;
+
+      // Purpose: tell the hub the browser holds the keys and the controller with no
+      //    popup open. Outputs: true while the category grid is open or the keys stand
+      //    on a Moved-here row. Dependencies: none. Read on input and on settle frames.
+      // Author: Moragar. Last modified: 2026-12-09.
+      internal function get keysHeld():Boolean
+      {
+         return this.grid || this.keyRow.length > 0;
+      }
+
+      // True while the open tab lists a Moved-here row: the hub's first, cheapest
+      // question for a Down step (browserStep).
+      internal function get movedListed():Boolean
+      {
+         return this.movedShown > 0;
+      }
+
+      // Purpose: give the keys back: Esc, B or a press outside the browser.
+      // Inputs: why, for the log. Outputs: the Moved-here key state ended, or the
+      //    category grid closed without a pick. Dependencies: endKeys, closeGrid.
+      // Author: Moragar. Last modified: 2026-12-09.
+      internal function releaseKeys(param1:String):void
+      {
+         if(this.keyRow.length > 0) { this.endKeys(param1); return; }
+         this.closeGrid();
+      }
+
+      // The Moved-here rows of the open tab, in list order.
+      private function movedLeaves():Array
+      {
+         var out:Array = [];
+         var i:int = 0;
+         while(i < this.leaves.length)
+         {
+            if(this.leaves[i].moved == true) { out.push(this.leaves[i]); }
+            i++;
+         }
+         return out;
+      }
+
+      // The form id of the last row the game's list holds on this tab; 0 when it holds none.
+      private function lastGameRow():Number
+      {
+         var i:int = this.leaves.length - 1;
+         while(i >= 0)
+         {
+            if(!isSaved(this.leaves[i])) { return Number(this.leaves[i].id); }
+            i--;
+         }
+         return 0;
+      }
+
+      // The form id the game's list has selected; 0 when it has none or cannot be read.
+      private function gameRow():Number
+      {
+         try
+         {
+            var list:Object = this.nativeList();
+            var se:Object = list != null ? list.selectedEntry : null;
+            if(se != null && se.uFormID != null) { return Number(se.uFormID); }
+         }
+         catch(err:Error) { }
+         return 0;
+      }
+
+      // Purpose: a Down or Up step while no Horizon popup holds the input. It is how
+      //    the keys get from the game's rows to the Moved-here rows under them.
+      // Inputs: 1 for Down, -1 for Up; and whether the caller stands in front of the
+      //    game's list for this step (the arrow key on its way to the list, the stick
+      //    before the game's own handler): the list has not moved yet, and does not
+      //    when this returns true. false for a Down user event, where the list may
+      //    already have moved for the same press.
+      // Outputs: true when the keys now stand on the first Moved-here row; the caller
+      //    then keeps the step from the game, and the hub sends the next ones here
+      //    (onKey, stickStep). false in every other case, and the game gets the step
+      //    as it always did. The step is taken only with the game's selection on its
+      //    last row, so it replaces the wrap to the first row there and nothing else.
+      //    From a caller in front of the list one Down is enough. From a user event
+      //    one Down on the last game row only opens the Moved here group and brings it
+      //    into view, and the next Down on that row moves the keys; whichever came
+      //    first, the last game row can still be selected and placed.
+      //    A tab with no game rows has nothing to step past: the first Down moves.
+      // Dependencies: movedShown, lastGameRow, gameRow, showMoved. Runs on a key,
+      //    D-pad or stick step only. Nothing is sent to the game and no part name is
+      //    logged.
+      // Author: Moragar. Last modified: 2026-12-09.
+      internal function keyStep(param1:int, param2:Boolean):Boolean
+      {
+         var able:Boolean = param1 > 0 && this.movedShown > 0 && this.keyRow.length == 0 && this.visible && !this.readOnly && !this.grid && this.lap == null && this.data != null && Boolean(this.data.bShowWidget);
+         if(!able)
+         {
+            this.endArmed = "";
+            return false;
+         }
+         var last:Number = this.lastGameRow();
+         if(last > 0)
+         {
+            if(this.gameRow() != last)
+            {
+               this.endArmed = "";
+               return false;
+            }
+            if(!param2 && this.endArmed != String(last))
+            {
+               this.endArmed = String(last);
+               this.showMoved("");
+               this.hsb.note("MOVED keys armed");
+               this.invalidate();
+               return false;
+            }
+         }
+         var rows:Array = this.movedLeaves();
+         if(rows.length == 0) { return false; }
+         this.endArmed = "";
+         this.keyRow = String(rows[0].formId);
+         this.keysTurn = this.hsb.frame();
+         this.pauseGameList(true);
+         this.showMoved(this.keyRow);
+         this.hsb.note("MOVED keys on rows=" + rows.length);
+         this.invalidate();
+         return true;
+      }
+
+      // Purpose: the keys while they stand on a Moved-here row.
+      // Inputs: a key token. Outputs: true (every key is held here, so none reaches
+      //    the game's hotkeys). Down and Up walk the Moved-here rows; Up on the first
+      //    gives the keys back to the game's list; Accept opens the row's menu, as a
+      //    pointer press on the row does. Esc and B are the hub's (releaseKeys).
+      // Dependencies: movedLeaves, openMoved, endKeys, showMoved.
+      // Author: Moragar. Last modified: 2026-12-09.
+      private function movedKey(param1:String):Boolean
+      {
+         var rows:Array = this.movedLeaves();
+         var at:int = -1;
+         var i:int = 0;
+         while(i < rows.length)
+         {
+            if(String(rows[i].formId) == this.keyRow) { at = i; break; }
+            i++;
+         }
+         if(at < 0)
+         {
+            this.endKeys("gone");
+            return true;
+         }
+         if(param1 == "ok")
+         {
+            this.openMoved(rows[at]);
+            return true;
+         }
+         // The press that brought the keys here, arriving a second time by another road.
+         if(param1 == "down" && this.hsb.frame() - this.keysTurn < TURN_FRAMES) { return true; }
+         if(param1 == "up" && at == 0)
+         {
+            this.keysTurn = this.hsb.frame();
+            this.endKeys("up");
+            return true;
+         }
+         if(param1 == "up" || param1 == "down")
+         {
+            var to:int = param1 == "down" ? Math.min(rows.length - 1,at + 1) : at - 1;
+            if(to != at)
+            {
+               this.keyRow = String(rows[to].formId);
+               this.showMoved(this.keyRow);
+               this.invalidate();
+            }
+         }
+         return true;
+      }
+
+      // Purpose: a step of the left stick while the browser holds the keys with no
+      //    popup open (HorizonShipBuilder.wantsStick). Inputs: 1 for down, -1 for up.
+      // Outputs: the keys walk the Moved-here rows as with the D-pad; nothing while
+      //    the category grid is what holds the keys. Dependencies: movedKey.
+      // Author: Moragar. Last modified: 2026-12-09.
+      internal function stickStep(param1:int):void
+      {
+         if(this.keyRow.length == 0) { return; }
+         this.movedKey(param1 > 0 ? "down" : "up");
+      }
+
+      // Purpose: an arrow key on its way to the game's list, heard on the list's
+      //    parent before the list's own handler runs (watchList).
+      // Inputs: the key event. Outputs: a Down on the last game row moves the keys to
+      //    the Moved-here rows and is kept from the list, which would wrap to its
+      //    first row; while the keys stand on a Moved-here row, and for the same press
+      //    just after they changed hands, the arrow is kept from the list and nothing
+      //    else is done (the hub's key token or user event does the walking). Every
+      //    other key goes on to the list untouched.
+      // Dependencies: HorizonShipBuilder.browserStep. One comparison for a key that
+      //    is not an arrow. Runs on a key press only.
+      // Author: Moragar. Last modified: 2026-12-09.
+      private function onListKey(param1:Object):void
+      {
+         try
+         {
+            var code:uint = uint(param1.keyCode);
+            if(code != ARROW_DOWN && code != ARROW_UP) { return; }
+            if(this.keyRow.length > 0 || this.hsb.frame() - this.keysTurn < TURN_FRAMES)
+            {
+               param1.stopImmediatePropagation();
+               return;
+            }
+            if(code == ARROW_DOWN && this.hsb.browserStep(1,true)) { param1.stopImmediatePropagation(); }
+         }
+         catch(err:Error) { }
+      }
+
+      // Purpose: end the Moved-here key state. Inputs: why, for the log (up, cancel,
+      //    press, press outside, place, tab, hidden, list, gone). Outputs: the keys
+      //    are the game's again and its list takes input as before. Safe to call when
+      //    the state is off. The hub calls it when the browser is folded or hidden.
+      // Dependencies: pauseGameList.
+      // Author: Moragar. Last modified: 2026-12-09.
+      internal function endKeys(param1:String):void
+      {
+         this.endArmed = "";
+         if(this.keyRow.length == 0) { return; }
+         this.keyRow = "";
+         this.pauseGameList(false);
+         this.hsb.note("MOVED keys off why=" + param1);
+         this.invalidate();
+      }
+
+      // Purpose: keep the game's hidden list still while the keys stand on a Moved
+      //    here row, so an Up or Down meant for that row does not also move the
+      //    game's selection. Inputs: true to pause. Outputs: the list's disableInput,
+      //    which stays set while the tab has no game rows (refeed set it then).
+      // Dependencies: nativeList. The same switch refeed uses for an empty tab.
+      // Author: Moragar. Last modified: 2026-12-09.
+      private function pauseGameList(param1:Boolean):void
+      {
+         try
+         {
+            var list:Object = this.nativeList();
+            if(list != null) { list.disableInput = param1 || this.fedEmpty; }
+         }
+         catch(err:Error) { }
+      }
+
+      // Purpose: after the list was rebuilt, end the key state when its row is no
+      //    longer listed (moved back, reset, filtered out, or another view), and
+      //    forget a waiting first Down when no Moved-here row is left.
+      // Dependencies: leaves. One pass, only while the state is on.
+      // Author: Moragar. Last modified: 2026-12-09.
+      private function checkKeyRow():void
+      {
+         if(this.movedShown == 0) { this.endArmed = ""; }
+         if(this.keyRow.length == 0) { return; }
+         var i:int = 0;
+         while(i < this.leaves.length)
+         {
+            if(this.leaves[i].moved == true && String(this.leaves[i].formId) == this.keyRow) { return; }
+            i++;
+         }
+         this.endKeys("gone");
+      }
+
+      // Purpose: open the Moved here group and bring it, or one of its rows, into
+      //    view. Inputs: the row's form id; "" for the group's header.
+      // Outputs: the group open and the list scrolled. Dependencies: rebuild, showFlat.
+      // Author: Moragar. Last modified: 2026-12-09.
+      private function showMoved(param1:String):void
+      {
+         if(this.open[MOVED_GROUP] != true)
+         {
+            this.open[MOVED_GROUP] = true;
+            this.rebuild();
+         }
+         var f:int = 0;
+         while(f < this.flat.length)
+         {
+            var item:Object = this.flat[f];
+            var found:Boolean = param1.length == 0 ? (String(item.type) == "group" && String(item.key) == MOVED_GROUP) : (String(item.type) == "leaf" && item.row.moved == true && String(item.row.formId) == param1);
+            if(found)
+            {
+               this.showFlat(f);
+               return;
+            }
+            f++;
+         }
+      }
+
       // Purpose: select a part in the tab it was moved to and offer what can be done
       //    with it there. The game does not list the part on this tab, so it cannot
       //    be previewed or picked like a row of the game's list, and it is hidden on
@@ -1151,9 +1484,12 @@ package
       //    was not in the list, and nothing could move it back.
       // Inputs: the Moved-here row (poolRow: form id, name, the tab it came from).
       // Outputs: the row drawn selected and a menu under it: place the part, open
-      //    the Assign panel for it, move it back to its own tab, or reset it.
-      // Dependencies: HsbDialog.menu, beginJump, HsbAssign.open, moveBack. Runs on a
-      //    press. No game call until a row of the menu is picked.
+      //    the Assign panel for it, move it back to its own tab, or reset it. The
+      //    menu opens with its first row focused, so Accept on the keyboard or the
+      //    controller acts without an arrow press first.
+      // Dependencies: HsbDialog.menu and focusFirst, beginJump, HsbAssign.open,
+      //    moveBack. Runs on a press on the row, or on Accept while the keys stand
+      //    on it (movedKey). No game call until a row of the menu is picked.
       // Author: Moragar. Last modified: 2026-12-09.
       private function openMoved(param1:Object):void
       {
@@ -1172,6 +1508,7 @@ package
             {
                case "place":
                   self.movedSel = "";
+                  self.endKeys("place");
                   self.beginJump(home,String(param1.findName),String(param1.formId),true);
                   break;
                case "assign":
@@ -1193,6 +1530,7 @@ package
             menu.anchorX = Math.max(this.x + 8 * this.scaleX,Math.min(this.x + (Number(at.x) + 24) * this.scaleX,right));
             menu.anchorY = this.y + (Number(at.y) + Number(at.h) + 2) * this.scaleY;
          }
+         menu.focusFirst();
          this.hsb.openPop(menu);
          this.hsb.note("MOVED menu from=" + home);
          this.invalidate();
@@ -1863,15 +2201,18 @@ package
          this.unsortedShown = 0;
          this.movedAway = 0;
          this.movedAwayAll = 0;
+         this.movedShown = 0;
          if(this.findShown.length > 0 && this.findAll && this.findPool() > 0)
          {
             this.rebuildFind();
+            this.checkKeyRow();
             return;
          }
          // A saved tab or a custom category is built from the saved lists, with no game call.
          if(this.browseTab.length > 0 || this.isCustom(this.horizonCat))
          {
             this.rebuildPool();
+            this.checkKeyRow();
             return;
          }
          var c:Object = this.ctx();
@@ -1900,6 +2241,7 @@ package
          // visible. The game's own tab for a part does not change.
          var rest:Array = [];
          var moved:Array = this.movedHere();
+         this.movedShown = moved.length;
          var loose:Array = [];
          i = 0;
          while(i < shown.length)
@@ -2004,6 +2346,7 @@ package
             i++;
          }
          this.closedRows = order.length - leafN;
+         this.checkKeyRow();
       }
 
       // Purpose: add one group per category, or the Unsorted group. Moved-here groups
@@ -2550,6 +2893,8 @@ package
                this.selId = id;
                this.previewId = id;
                this.notePick(id,"game");
+               // The game's selection moved: the keys are its list's again.
+               this.endKeys("list");
                this.ensureVisible(id);
                this.invalidate();
             }
@@ -2561,10 +2906,14 @@ package
          this.syncing = false;
       }
 
-      // Purpose: hear the game list when it changes its own selection.
-      // Inputs: the list clip. Outputs: one listener. A clip that is already
-      //    watched is left alone. Dependencies: syncList. Not per frame.
-      // Author: Moragar. Last modified: 2026-12-06.
+      // Purpose: hear the game list when it changes its own selection, and hear an
+      //    arrow key before the list does.
+      // Inputs: the list clip. Outputs: one listener on the list, and one on its
+      //    parent for key presses in the capture phase, which runs before the list's
+      //    own key handler whatever the listener order (onListKey). A clip that is
+      //    already watched is left alone. Dependencies: syncList, onListKey. Not per
+      //    frame.
+      // Author: Moragar. Last modified: 2026-12-09.
       private function watchList(param1:Object):void
       {
          if(param1 == null || param1 == this.watchedList) { return; }
@@ -2572,6 +2921,17 @@ package
          var self:HsbBrowser = this;
          try { param1.addEventListener(Event.CHANGE,function(param2:Event):void { self.syncList(); },false,0,true); }
          catch(err:Error) { }
+         try
+         {
+            var host:Object = param1.parent;
+            if(host != null && host != this.keyHost)
+            {
+               if(this.keyHeard == null) { this.keyHeard = function(param2:Event):void { self.onListKey(param2); }; }
+               host.addEventListener(KEY_PRESS,this.keyHeard,true,0,true);
+               this.keyHost = host;
+            }
+         }
+         catch(err2:Error) { }
       }
 
       internal function tick():void
@@ -2645,8 +3005,14 @@ package
             f++;
          }
          if(at < 0) { return; }
-         if(at < this.scroll) { this.scroll = at; }
-         else { while(this.scroll < at && !this.fits(this.scroll,at)) { this.scroll++; } }
+         this.showFlat(at);
+      }
+
+      // Scrolls the least that brings row param1 of the drawn list into view.
+      private function showFlat(param1:int):void
+      {
+         if(param1 < this.scroll) { this.scroll = param1; }
+         else { while(this.scroll < param1 && !this.fits(this.scroll,param1)) { this.scroll++; } }
       }
 
       private function perPage():int
@@ -3981,6 +4347,7 @@ package
          if(!this.findOn)
          {
             if(this.grid) { return this.gridKey(param1); }
+            if(this.keyRow.length > 0) { return this.movedKey(param1); }
             return false;
          }
          if(param1 == "cancel")
@@ -4324,8 +4691,9 @@ package
 
       // Purpose: switch the list to Flight Check's read-only view (mockup 13) or back.
       // Inputs: param1, true while Flight Check is open. Outputs: none; repaints on a change.
-      // Dependencies: endFind, closeGrid, rebuild, refeed. Typing and the category grid end,
-      //    since neither may change the list while Flight Check is reading it. On the way out the
+      // Dependencies: endFind, endKeys, closeGrid, rebuild, refeed. Typing, the category grid
+      //    and the keys on a Moved-here row end,
+      //    since none may change the list while Flight Check is reading it. On the way out the
       //    game has already refilled its hidden list in game order (PartEntries, then the
       //    palette's Update) while this list was still read-only, so the rows are rebuilt with
       //    their groups and fed again: a hover or click picks parts by Horizon's order.
@@ -4345,6 +4713,7 @@ package
             }
             this.clearLoading();
             this.endFind("read only");
+            this.endKeys("read only");
             this.closeGrid();
          }
          else
@@ -4359,12 +4728,8 @@ package
       }
 
       // The hub treats the open category grid like a popup: it captures keys and the pad, and
-      // ESC, B or a press outside the browser closes it without picking a category.
-      internal function get gridOpen():Boolean
-      {
-         return this.grid;
-      }
-
+      // ESC, B or a press outside the browser closes it without picking a category
+      // (keysHeld, releaseKeys).
       internal function closeGrid():void
       {
          if(!this.grid) { return; }
@@ -5838,6 +6203,9 @@ package
       // Author: Moragar. Last modified: 2026-12-09.
       override internal function onPress(param1:Object, param2:Number, param3:Number):Boolean
       {
+         // Any pointer press takes the keys off the Moved-here rows; the press then
+         // acts as it always does.
+         this.endKeys("press");
          if(param1 == null || String(param1.id) != "colsize" || param1.data == null) { return false; }
          var d:Object = param1.data;
          this.widthDrag = {"id":String(d.id),"from":this.localX(param2),"start":Number(d.units),"units":Number(d.units),"perUnit":Number(d.perUnit)};
@@ -6114,8 +6482,9 @@ package
                // Part names under a size row line up past its chevron; under a maker they start
                // where the size rows' chevrons do.
                var nx:Number = x0 + 14 + indent + (depth >= 2 ? 6 : 0);
-               // A Moved-here row picked for its menu is drawn like the selected part.
-               var marked:Boolean = sel || (row.moved == true && this.movedSel.length > 0 && String(row.formId) == this.movedSel);
+               // A Moved-here row picked for its menu, or the one the keys stand on, is
+               // drawn like the selected part.
+               var marked:Boolean = sel || (row.moved == true && ((this.movedSel.length > 0 && String(row.formId) == this.movedSel) || (this.keyRow.length > 0 && String(row.formId) == this.keyRow)));
                if(marked)
                {
                   var hx:Number = depth > 0 ? nx - 11 : x0;

@@ -28,6 +28,14 @@
 // Section 8 covers the width key from the same review: a tab whose name ends in ColW
 //    keeps its own column set and widths, and widths saved under the first key form
 //    still load and move to the new key.
+// Section 9 covers the controller from the same review, through the hub's own input
+//    routing: a Down at the end of the game's rows moves the keys to the Moved-here
+//    rows, Accept opens the row's menu with its first row focused, and Up, B, Esc, a
+//    pointer press, a tab change or a hidden palette give the keys back. Nothing is
+//    sent to the game on the way, and the pointer paths are as before. The Down is
+//    taken on each road the game moves its list by, before the list wraps: the arrow
+//    key on its way to the list, a stick step from the splice, and the Down user
+//    event; a press that arrives by two roads acts once.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
@@ -92,7 +100,7 @@ function makeWorld(opt) {
 	const menus = [];
 	env.HsbDialog = {
 		menu: (kit, hsb, title, items, cb) => {
-			const menu = { title, items, boxW: 200, anchorX: -1, anchorY: -1, pick: (data) => cb("moved", data) };
+			const menu = { title, items, boxW: 200, anchorX: -1, anchorY: -1, focused: false, focusFirst() { this.focused = true; }, pick: (data) => cb("moved", data) };
 			menus.push(menu);
 			return menu;
 		},
@@ -103,7 +111,7 @@ function makeWorld(opt) {
 	const sent = [];
 	const dll = [];
 	const notes = [];
-	const world = { env, sent, dll, notes, assignOpened, menus, Browser, settings: [], saves: 0 };
+	const world = { env, sent, dll, notes, assignOpened, menus, Browser, Hub, settings: [], saves: 0 };
 
 	const game = {
 		tabs: opt.tabs,
@@ -209,12 +217,28 @@ function makeWorld(opt) {
 		},
 		get selectedEntry() { return this.entries[this.sel]; },
 		addEventListener() {},
+		// The game's own step: it wraps from the last row to the first unless the
+		// player turned list wrap off, and it stands still while input is paused.
+		wrap: true,
+		MoveSelection(step) {
+			const n = this.entries.length;
+			if (n === 0 || this.disableInput) return;
+			let to = this.sel + step;
+			if (this.wrap) to = to < 0 ? n - 1 : (to > n - 1 ? 0 : to);
+			else to = Math.max(0, Math.min(n - 1, to));
+			if (to !== this.sel) this.selectedIndex = to;
+		},
 	};
 	const palette = {
 		ModuleEntries_mc: list,
+		// Key presses pass the list's parent on their way down to the list.
+		keyHeard: null,
+		addEventListener(type, fn, capture) { if (type === "keyDown" && capture === true) this.keyHeard = fn; },
 		onListEntrySelected() { hub.send(game.upgrade ? "ShipEditor_SelectedUpgrade" : "ShipEditor_SelectedShipPart", { uFormID: list.selectedEntry.uFormID }); },
 		onListSelectionChanged() { if (!list.visible) return; hub.send(game.upgrade ? "ShipEditor_PreviewUpgrade" : "ShipEditor_PreviewShipPart", { uFormID: list.selectedEntry.uFormID }); },
 	};
+
+	list.parent = palette;
 
 	const makers = opt.makers || {};
 	function callDll(kind, text) {
@@ -1466,6 +1490,388 @@ scenario("widths saved under the first key form still load, and move to the new 
 	w3.hub.columnSets.Engines_ColW = "massw150";
 	w3.game.show();
 	expect(same(widthsOf(w3), [75, 150, 110]), "with both keys in the file the new one is used (" + JSON.stringify(widthsOf(w3)) + ")");
+});
+
+// ---- 9. the review of that build: the keys reach the Moved-here rows ---------------------
+
+// Purpose: movedWorld with the hub's real input routing in place of the stub's, so a
+//    controller press goes the way it does in the movie: the game's input chain calls
+//    wantsEvent before its own handlers.
+// Outputs: the world, with press(name) (a press and its release; true when Horizon
+//    consumed the press), token(name) (a key token from the plugin, sent only while
+//    the movie captures), gameMoves(i) (the game moves its list to row i),
+//    arrow(step) (an arrow key on its way to the game's list; true when Horizon kept
+//    it), stick(step) (a stick step through the splice; true when Horizon took it)
+//    and dpad(step, keyFirst) (one press sent both as an arrow key and a user event).
+//    The toy list steps and wraps as the game's does when a key or step reaches it.
+function padWorld(extra) {
+	const w = movedWorld(extra);
+	const P = w.Hub.proto;
+	Object.assign(w.hub, {
+		pops: [], textOwner: null, arrange: null, heldEvents: {}, lastTextEnd: -100000, lastCancel: -100000, lastOk: -100000,
+		lastKey: "", lastKeyAt: 0, debugOn: false, pointerX: 0, pointerY: 0, dragBox: null, hoverBox: null, lastPressAt: 0,
+		shown: () => true, folded: () => false, hotkeysAllowed: () => true, syncLog() {},
+		boxAt: (x) => (x < 500 ? w.browser : null),
+		act: (box, id, data) => { box.onAct(id, data); },
+	});
+	for (const name of ["wantsEvent", "wantsStick", "capturing", "browserKeys", "browserStep", "padEvent", "acceptTop", "cancelTop", "onKey", "onPointer", "topPop", "textGrace"]) w.hub[name] = P[name];
+	// A menu is on top while it is open, as in the movie.
+	w.hub.openPop = (menu) => { w.hub.pops.push(menu); };
+	w.hub.closePop = (menu) => { const at = w.hub.pops.indexOf(menu); if (at >= 0) w.hub.pops.splice(at, 1); };
+	w.browser.contains2 = (x) => x < 500;
+	w.browser.hitAt = () => null;
+	w.press = (name) => {
+		w.env.clock += 10;
+		const took = w.hub.wantsEvent(name, true);
+		w.hub.wantsEvent(name, false);
+		return took;
+	};
+	w.token = (name) => { w.env.clock += 10; w.hub.onKey(name); };
+	w.gameMoves = (i) => { w.list.sel = i; w.browser.syncList(); };
+	// The same press arriving by a second road: no time passes before it.
+	w.pressNow = (name) => {
+		const took = w.hub.wantsEvent(name, true);
+		w.hub.wantsEvent(name, false);
+		return took;
+	};
+	// An arrow key on its way to the game's list (1 down, -1 up): Horizon hears it on
+	// the list's parent first; the list steps only when the key was not kept from it.
+	// Returns whether Horizon kept it.
+	w.arrowNow = (step) => {
+		const ev = { keyCode: step > 0 ? 40 : 38, kept: false, stopImmediatePropagation() { this.kept = true; } };
+		if (w.list.parent.keyHeard) w.list.parent.keyHeard(ev);
+		if (!ev.kept) { w.list.MoveSelection(step); w.browser.syncList(); }
+		return ev.kept;
+	};
+	w.arrow = (step) => { w.env.clock += 10; return w.arrowNow(step); };
+	// A step of the left stick, as the splice hands it over: the game's own body
+	// (the list's step) runs only when Horizon does not take it.
+	w.stick = (step) => {
+		w.env.clock += 10;
+		const took = w.hub.wantsStick(true, step > 0 ? 3 : 1);
+		if (!took) { w.list.MoveSelection(step); w.browser.syncList(); }
+		return took;
+	};
+	// A D-pad the game sends both ways for one press: as an arrow key to the list
+	// and as a user event, in either order.
+	w.dpad = (step, keyFirst) => {
+		w.env.clock += 10;
+		const name = step > 0 ? "Down" : "Up";
+		if (keyFirst) { w.arrowNow(step); w.pressNow(name); }
+		else { w.pressNow(name); w.arrowNow(step); }
+	};
+	// Close the Moved here group again: movedWorld opened it with a pointer press.
+	const group = w.browser.flat.find((f) => f.type === "group" && String(f.key).indexOf("c:") === 0);
+	if (group && group.open) w.browser.onAct("group", group.key);
+	w.movedShown = () => w.browser.flat.some((f) => f.type === "leaf" && f.row.moved === true);
+	w.quiet = () => w.sent.length === 0 && w.dll.length === 0 && w.list.feeds === 0;
+	w.reset();
+	return w;
+}
+
+scenario("the controller reaches a Moved-here row and opens its menu", () => {
+	const w = padWorld();
+	const b = w.browser;
+	expect(same(w.rowIds(), ["21", "22"]) && !w.movedShown() && !w.hub.capturing(), "Habs lists two game rows and a closed Moved here group; Horizon holds no input");
+	// Down inside the game's rows is the game's.
+	expect(w.press("Down") === false && String(b.keyRow) === "" && !w.movedShown(), "a Down on the first row is not consumed and changes nothing");
+	w.gameMoves(1);
+	// The first Down on the last game row opens the group; the game still gets the press.
+	const selBefore = w.list.sel;
+	w.reset();
+	expect(w.press("Down") === false && w.movedShown() && String(b.keyRow) === "" && !w.hub.capturing(), "the first Down on the last game row opens Moved here and is not consumed (keyRow " + JSON.stringify(b.keyRow) + ")");
+	expect(w.notes.indexOf("MOVED keys armed") >= 0, "the log says so (" + w.notes.join("; ") + ")");
+	// The next Down moves the keys to the first Moved-here row and is consumed.
+	expect(w.press("Down") === true && String(b.keyRow) === "32" && w.hub.capturing(), "the next Down is consumed and the keys stand on the moved part (keyRow " + JSON.stringify(b.keyRow) + ")");
+	expect(w.notes.some((n) => n === "MOVED keys on rows=1"), "the log says so, with a count and no name (" + w.notes.join("; ") + ")");
+	expect(w.list.disableInput === true && w.list.sel === selBefore, "the game's list is paused and its selection has not moved");
+	expect(w.quiet() && w.game.placed.length === 0 && w.game.previews.length === 0, "nothing was sent to the game or the plugin on the way (" + JSON.stringify(w.sent.map((e) => e.name)) + ", " + JSON.stringify(w.dll.map((e) => e.kind)) + ")");
+	expect(w.menus.length === 0, "and no menu is open yet");
+	// Accept opens the menu a pointer press on the row opens, with its first row focused.
+	w.press("Accept");
+	const menu = w.menus[w.menus.length - 1];
+	const labels = menu ? menu.items.map((it) => String(it.label)) : [];
+	expect(w.menus.length === 1 && same(labels, ["Place part", "Assign\u2026", "Move back to Engines", "Reset part"]), "Accept opens the moved-part menu (" + labels.join(" | ") + ")");
+	expect(menu !== undefined && menu.focused === true && String(b.movedSel) === "32", "with its first row focused, for the part the keys stand on");
+	expect(w.game.placed.length === 0, "Accept did not place the game's selected part");
+	// Move back from the menu: the part leaves, and the keys go back to the game.
+	w.hub.closePop(menu);
+	menu.pick("back");
+	const line = w.calls("assign").map((c) => c.text.split("\t"));
+	expect(line.length === 1 && line[0][0] === "32" && line[0][6] === "C" && w.movedId() === undefined, "Move back works from there as with the pointer (" + JSON.stringify(line) + ")");
+	expect(String(b.keyRow) === "" && !w.hub.capturing() && w.list.disableInput === false, "the row is gone, so the keys are the game's again and its list takes input");
+	expect(w.notes.some((n) => n === "MOVED keys off why=gone"), "the log has why (" + w.notes.filter((n) => n.indexOf("MOVED keys") === 0).join("; ") + ")");
+});
+
+scenario("leaving the Moved-here rows: Up, B, Esc, a press, the game", () => {
+	// Two parts moved to Habs, to walk between.
+	const two = { makers: { 31: "Slayton Aerospace\tEngine\t\tHabs", 32: "Slayton Aerospace\tEngine\tFast\tHabs" }, shipped: {} };
+	const enter = () => {
+		const w = padWorld(two);
+		w.gameMoves(1);
+		w.press("Down");
+		w.press("Down");
+		w.reset();
+		return w;
+	};
+	let w = enter();
+	const moved = w.shownIds().filter((id) => id.indexOf("find:") === 0).length;
+	expect(moved === 2 && String(w.browser.keyRow).length > 0, "two parts are moved here and the keys stand on the first (" + w.browser.keyRow + ")");
+	const first = String(w.browser.keyRow);
+	// Down and Up walk the rows; Down on the last stays; the D-pad arrives as an event.
+	w.press("Down");
+	const second = String(w.browser.keyRow);
+	expect(second !== first && second.length > 0, "Down moves to the second moved part (" + first + " to " + second + ")");
+	w.press("Down");
+	expect(String(w.browser.keyRow) === second, "Down on the last one stays there");
+	w.press("Up");
+	expect(String(w.browser.keyRow) === first, "Up moves back to the first");
+	// The same keys as tokens from the plugin (the keyboard) walk the same way.
+	w.token("down");
+	expect(String(w.browser.keyRow) === second, "an arrow key token walks the rows too");
+	w.token("up");
+	// Other keys are held and do nothing; nothing reached the game.
+	w.token("left");
+	w.press("XButton");
+	expect(String(w.browser.keyRow) === first && w.quiet() && w.list.sel === 1, "other keys do nothing, and nothing was sent to the game while walking");
+	// Up on the first row gives the keys back.
+	w.press("Up");
+	expect(String(w.browser.keyRow) === "" && !w.hub.capturing() && w.list.disableInput === false, "Up on the first moved part gives the keys back to the game's list");
+	expect(w.notes.some((n) => n === "MOVED keys off why=up"), "the log has why");
+	expect(w.press("Up") === false && w.press("Accept") === false, "after that Up and Accept are the game's again");
+
+	// B (Cancel) and Esc.
+	w = enter();
+	w.press("Cancel");
+	expect(String(w.browser.keyRow) === "" && !w.hub.capturing() && w.notes.some((n) => n === "MOVED keys off why=cancel"), "B gives the keys back");
+	w = enter();
+	w.token("cancel");
+	expect(String(w.browser.keyRow) === "" && !w.hub.capturing(), "Esc gives the keys back");
+
+	// B with the menu open closes the menu first, and the keys stay on the row.
+	w = enter();
+	w.press("Accept");
+	expect(w.hub.pops.length === 1, "the menu is open");
+	w.hub.pops[0].onKey = () => false;
+	w.press("Cancel");
+	expect(w.hub.pops.length === 0 && String(w.browser.keyRow).length > 0, "B closes the menu and the keys stay on the row");
+
+	// A pointer press outside the browser: the keys go back, and the press does nothing else.
+	w = enter();
+	w.hub.onPointer("D", 900, 300, true);
+	expect(String(w.browser.keyRow) === "" && w.notes.some((n) => n === "MOVED keys off why=press outside") && w.quiet(), "a press outside the browser gives the keys back");
+	// A pointer press on a game row: the keys go back and the press places the part, as always.
+	w = enter();
+	w.browser.hitAt = () => ({ id: "leaf", data: "21" });
+	w.hub.onPointer("D", 100, 300, true);
+	expect(String(w.browser.keyRow) === "" && same(w.game.placed, [21]), "a press on a game row gives the keys back and places that part (" + JSON.stringify(w.game.placed) + ")");
+	// A pointer press on the moved row itself opens its menu, as before.
+	w = enter();
+	const rowId = w.movedId();
+	w.browser.hitAt = () => ({ id: "leaf", data: rowId });
+	w.hub.onPointer("D", 100, 300, true);
+	expect(String(w.browser.keyRow) === "" && w.menus.length === 1 && w.game.placed.length === 0, "a press on the moved row opens its menu and places nothing");
+
+	// The game moves its own selection, changes the tab or hides the palette.
+	w = enter();
+	w.gameMoves(0);
+	expect(String(w.browser.keyRow) === "" && w.notes.some((n) => n === "MOVED keys off why=list"), "when the game's selection moves, the keys are its list's again");
+	w = enter();
+	w.browser.onAct("cat", String(w.tile(["Engines"]).id));
+	expect(String(w.browser.keyRow) === "" && !w.hub.capturing(), "a tab change ends it");
+	w = enter();
+	w.game.hide();
+	expect(String(w.browser.keyRow) === "" && w.notes.some((n) => n === "MOVED keys off why=hidden"), "a hidden palette ends it");
+	w = enter();
+	w.browser.setReadOnly(true);
+	expect(String(w.browser.keyRow) === "" && w.list.disableInput === false && w.notes.some((n) => n === "MOVED keys off why=read only"), "Flight Check ends it and the game's list takes input again");
+	w = enter();
+	w.browser.endKeys("hidden");
+	w.browser.endKeys("hidden");
+	expect(String(w.browser.keyRow) === "" && !w.hub.capturing() && w.list.disableInput === false && w.notes.filter((n) => n === "MOVED keys off why=hidden").length === 1,
+		"a folded or hidden browser ends it (the hub's call), once");
+
+	// Place from the menu leaves for the part's own tab with the keys given back.
+	w = enter();
+	w.press("Accept");
+	const menu = w.menus[w.menus.length - 1];
+	w.hub.closePop(menu);
+	w.reset();
+	menu.pick("place");
+	expect(String(w.browser.keyRow) === "" && w.game.index === 1 && w.game.placed.length === 1, "Place opens the part's own tab, places it and gives the keys back (index " + w.game.index + ", placed " + JSON.stringify(w.game.placed) + ")");
+});
+
+scenario("the step to the Moved-here rows is only taken where it can be", () => {
+	// No moved part on the tab: Down is never looked at twice.
+	const plain = padWorld({ makers: {}, shipped: {} });
+	plain.gameMoves(1);
+	expect(plain.press("Down") === false && plain.press("Down") === false && String(plain.browser.keyRow) === "" && plain.notes.length === 0 && plain.quiet(), "a tab without moved parts never takes a Down");
+	// Up never starts it, and a Down away from the end forgets a first Down at the end.
+	const w = padWorld();
+	w.gameMoves(1);
+	expect(w.press("Up") === false && String(w.browser.keyRow) === "", "Up does not start it");
+	w.press("Down");
+	w.gameMoves(0);
+	expect(w.press("Down") === false && String(w.browser.keyRow) === "", "a Down away from the last row is the game's");
+	w.gameMoves(1);
+	expect(w.press("Down") === false && String(w.browser.keyRow) === "", "and back on the last row the first Down only opens the group again");
+	expect(w.press("Down") === true, "the one after it moves the keys");
+	// While a Horizon popup, the category grid, a lap, Flight Check or a hidden palette is up.
+	const blocked = (label, arrange) => {
+		const x = padWorld();
+		x.gameMoves(1);
+		arrange(x);
+		const a = x.press("Down");
+		const c = x.press("Down");
+		expect(String(x.browser.keyRow) === "", label + ": the keys do not move to the moved parts (consumed " + a + ", " + c + ")");
+	};
+	blocked("a popup is open", (x) => { x.hub.pops.push({ onKey: () => true }); });
+	blocked("the category grid is open", (x) => { x.browser.grid = true; });
+	blocked("Flight Check is open", (x) => { x.browser.readOnly = true; });
+	blocked("the browser is folded", (x) => { x.hub.folded = () => true; });
+	blocked("the hangar view or a rename field is up", (x) => { x.hub.hotkeysAllowed = () => false; });
+	blocked("the palette is hidden", (x) => { x.game.hide(); });
+	blocked("the lap is running", (x) => { x.browser.lap = { steps: 0 }; });
+	// A tab with no game rows: the first Down moves the keys.
+	const only = padWorld({ tabs: [{ name: "Habs", parts: [], stat: "$VALUE" }, { name: "Engines", parts: [part(31, "Engine A"), part(32, "Engine B")] }] });
+	expect(only.rowIds().length === 0 && only.shownIds().length === 1, "a tab with only a moved part (" + JSON.stringify(only.shownIds()) + ")");
+	expect(only.press("Down") === true && String(only.browser.keyRow) === "32", "the first Down moves the keys there");
+	only.press("Up");
+	expect(String(only.browser.keyRow) === "" && only.list.disableInput === true, "and giving them back leaves the empty game list paused, as it was");
+	// The category grid still closes on B and a press outside, as before.
+	const g = padWorld();
+	g.browser.onAct("grid", null);
+	expect(g.hub.capturing() && g.browser.grid === true, "the open category grid holds the keys");
+	g.press("Cancel");
+	expect(g.browser.grid === false && !g.hub.capturing(), "B closes it");
+	g.browser.onAct("grid", null);
+	g.hub.onPointer("D", 900, 300, true);
+	expect(g.browser.grid === false, "and so does a press outside the browser");
+});
+
+scenario("an arrow key at the end of the game's rows walks into the Moved-here rows instead of wrapping", () => {
+	const two = { makers: { 31: "Slayton Aerospace\tEngine\t\tHabs", 32: "Slayton Aerospace\tEngine\tFast\tHabs" }, shipped: {} };
+	const w = padWorld(two);
+	const b = w.browser;
+	expect(typeof w.list.parent.keyHeard === "function", "Horizon listens for key presses on the list's parent, ahead of the list");
+	// Inside the game's rows the arrow is the list's.
+	expect(w.arrow(1) === false && w.list.sel === 1 && String(b.keyRow) === "", "Down on the first row is the list's: it moves to the last game row");
+	// On the last game row the list would wrap to its first row. Horizon takes that one press.
+	w.reset();
+	expect(w.arrow(1) === true && String(b.keyRow) === "31" && w.list.sel === 1 && w.hub.capturing(), "Down on the last game row is kept from the list and the keys stand on the first moved part (keyRow " + JSON.stringify(b.keyRow) + ", selection " + w.list.sel + ")");
+	expect(w.movedShown() && w.list.disableInput === true && w.quiet(), "the Moved here group is open, the list is paused and nothing was sent to the game");
+	expect(w.notes.some((n) => n === "MOVED keys on rows=2") && w.notes.indexOf("MOVED keys armed") < 0, "one press was enough (" + w.notes.join("; ") + ")");
+	// While the keys stand there an arrow that still reaches the movie is kept from the list
+	// and does nothing: the plugin's key token or the user event does the walking.
+	expect(w.arrow(1) === true && w.arrow(-1) === true && String(b.keyRow) === "31" && w.list.sel === 1, "an arrow on its way to the paused list is kept and changes nothing");
+	w.token("down");
+	expect(String(b.keyRow) === "32", "the key token walks to the second moved part");
+	// Another key is never touched.
+	const enter = { keyCode: 13, kept: false, stopImmediatePropagation() { this.kept = true; } };
+	w.list.parent.keyHeard(enter);
+	expect(enter.kept === false, "a key that is not an arrow goes on to the list untouched");
+	// Up on the first moved part gives the keys back; the list has not moved.
+	w.token("up");
+	w.token("up");
+	expect(String(b.keyRow) === "" && w.list.sel === 1 && w.list.disableInput === false, "Up on the first moved part gives the keys back with the selection where it was");
+	expect(w.arrow(-1) === false && w.list.sel === 0, "and the next Up is the list's again");
+
+	// A tab without moved parts wraps as it always did.
+	const plain = padWorld({ makers: {}, shipped: {} });
+	plain.gameMoves(1);
+	expect(plain.arrow(1) === false && plain.list.sel === 0 && plain.notes.length === 0, "a tab without moved parts wraps to its first row as before");
+	// With list wrap turned off in the game the step is the same.
+	const clamp = padWorld(two);
+	clamp.list.wrap = false;
+	clamp.gameMoves(1);
+	expect(clamp.arrow(1) === true && String(clamp.browser.keyRow) === "31", "with list wrap off the Down on the last game row walks in the same way");
+
+	// A D-pad the game sends as an arrow key and as a user event: one press, one step.
+	for (const keyFirst of [true, false]) {
+		const order = keyFirst ? "key first" : "event first";
+		const d = padWorld(two);
+		d.dpad(1, keyFirst);
+		expect(d.list.sel === 1 && String(d.browser.keyRow) === "", order + ": Down from the first row moves the list one row and no further");
+		d.dpad(1, keyFirst);
+		expect(String(d.browser.keyRow) === "31" && d.list.sel === 1, order + ": Down on the last game row lands on the first moved part, not the second (keyRow " + JSON.stringify(d.browser.keyRow) + ")");
+		d.dpad(1, keyFirst);
+		expect(String(d.browser.keyRow) === "32", order + ": the next Down walks one row");
+		d.dpad(-1, keyFirst);
+		expect(String(d.browser.keyRow) === "31", order + ": Up walks one row back");
+		d.dpad(-1, keyFirst);
+		expect(String(d.browser.keyRow) === "" && d.list.sel === 1, order + ": Up on the first moved part gives the keys back and the list does not also step up (selection " + d.list.sel + ")");
+		d.dpad(-1, keyFirst);
+		expect(d.list.sel === 0 && String(d.browser.keyRow) === "", order + ": the Up after that is the list's");
+	}
+	// The same press is only ignored for a moment: a second press is a second step.
+	const quick = padWorld(two);
+	quick.gameMoves(1);
+	quick.arrow(1);
+	quick.pressNow("Down");
+	expect(String(quick.browser.keyRow) === "31", "the press that brought the keys there does not also walk on");
+	quick.env.clock += 6;
+	quick.pressNow("Down");
+	expect(String(quick.browser.keyRow) === "32", "six frames later a Down is a new press");
+});
+
+scenario("the left stick walks from the game's rows into the Moved-here rows", () => {
+	const two = { makers: { 31: "Slayton Aerospace\tEngine\t\tHabs", 32: "Slayton Aerospace\tEngine\tFast\tHabs" }, shipped: {} };
+	const w = padWorld(two);
+	const b = w.browser;
+	expect(w.stick(1) === false && w.list.sel === 1 && String(b.keyRow) === "", "a stick step down inside the game's rows is the game's");
+	w.reset();
+	expect(w.stick(1) === true && String(b.keyRow) === "31" && w.list.sel === 1 && w.quiet(), "a step down on the last game row moves the keys to the first moved part; the list does not wrap");
+	expect(w.stick(1) === true && String(b.keyRow) === "32", "the stick walks on to the second moved part");
+	expect(w.stick(1) === true && String(b.keyRow) === "32", "and stays on the last one");
+	// Not a step, or a step sideways: held, and nothing moves.
+	w.env.clock += 10;
+	expect(w.hub.wantsStick(false, 3) === true && w.hub.wantsStick(true, 2) === true && w.hub.wantsStick(true, 4) === true && String(b.keyRow) === "32", "stick input that is not a step up or down is held and does nothing");
+	// Accept opens the menu; the stick is held under it and does not walk the rows behind.
+	w.press("Accept");
+	expect(w.hub.pops.length === 1, "Accept opens the moved-part menu");
+	expect(w.stick(-1) === true && String(b.keyRow) === "32", "under the menu the stick is held and the rows behind do not move");
+	w.hub.closePop(w.hub.pops[0]);
+	expect(w.stick(-1) === true && String(b.keyRow) === "31", "a step up walks back");
+	expect(w.stick(-1) === true && String(b.keyRow) === "" && w.list.sel === 1 && w.list.disableInput === false, "a step up on the first moved part gives the keys back");
+	expect(w.stick(-1) === false && w.list.sel === 0, "and the next step up is the game's");
+
+	// A splice that passes nothing, as before this change: the stick is held only while
+	// Horizon holds the input, and never starts the walk.
+	const old = padWorld(two);
+	old.gameMoves(1);
+	expect(old.hub.wantsStick() === false && String(old.browser.keyRow) === "", "with no arguments the stick is left to the game");
+	old.press("Down");
+	old.press("Down");
+	expect(String(old.browser.keyRow) === "31" && old.hub.wantsStick() === true && String(old.browser.keyRow) === "31", "and held, without walking, while the keys stand on a moved part");
+
+	// Where the step is not Horizon's to take.
+	const plain = padWorld({ makers: {}, shipped: {} });
+	plain.gameMoves(1);
+	let asked = 0;
+	plain.hub.hotkeysAllowed = () => { asked++; return true; };
+	expect(plain.stick(1) === false && plain.list.sel === 0 && plain.notes.length === 0, "a tab without moved parts wraps as before");
+	plain.arrow(1);
+	plain.press("Down");
+	expect(asked === 0 && plain.browser.movedListed === false, "and a step there ends at the first question: no game clip is looked at");
+	const blocked = (label, arrange) => {
+		const x = padWorld(two);
+		x.gameMoves(1);
+		arrange(x);
+		x.stick(1);
+		x.arrow(1);
+		expect(String(x.browser.keyRow) === "", label + ": neither the stick nor an arrow key moves the keys to the moved parts");
+	};
+	blocked("a popup is open", (x) => { x.hub.pops.push({ onKey: () => true }); });
+	blocked("the category grid is open", (x) => { x.browser.grid = true; });
+	blocked("Flight Check is open", (x) => { x.browser.readOnly = true; });
+	blocked("the browser is folded", (x) => { x.hub.folded = () => true; });
+	blocked("the hangar view or a rename field is up", (x) => { x.hub.hotkeysAllowed = () => false; });
+	blocked("the lap is running", (x) => { x.browser.lap = { steps: 0 }; });
+	// The category grid holds the keys too, and the stick does not walk it (as before).
+	const g = padWorld(two);
+	g.browser.onAct("grid", null);
+	const focus = g.browser.gridFocus;
+	expect(g.stick(1) === true && g.browser.gridFocus === focus && String(g.browser.keyRow) === "", "with the category grid open the stick is held and moves nothing, as before");
 });
 
 console.log("");

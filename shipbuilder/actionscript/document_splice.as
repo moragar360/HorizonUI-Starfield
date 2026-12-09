@@ -173,9 +173,14 @@ package
       // 6. OnLeftStickInput returns Boolean. While Horizon captures input, return true
       //    before the vanilla body so the stick does not scroll the hidden palette or
       //    Flight Check list behind a Horizon popup. Keep the vanilla body otherwise.
+      //    Pass the game's fourth and sixth arguments on (whether this call is a step,
+      //    and the step's direction). A step down on the last row of the parts list
+      //    then walks on into the Moved-here rows, and Horizon returns true for that
+      //    step as well. A movie spliced with the earlier line, wantsStick() with no
+      //    arguments, still works; the stick then takes no part in the Moved-here rows.
       //    public function OnLeftStickInput(param1:Number, param2:Number, param3:Number, param4:Boolean, param5:Boolean, param6:uint):Boolean
       //    {
-      //       if(this.hsb != null && this.hsb.wantsStick())
+      //       if(this.hsb != null && this.hsb.wantsStick(param4, param6))
       //       {
       //          return true;
       //       }

@@ -12,7 +12,7 @@ package
    //    new pill file through the DLL's file job (PILLS WRITE user <file>), never over one.
    // Dependencies: HsbBox, HsbKit, HsbPillModel (pill file text), HorizonShipBuilder (openPop,
    //    closePop, writeShare).
-   // Author: Moragar. Last modified: 2026-12-07.
+   // Author: Moragar. Last modified: 2026-12-09.
    public class HsbDialog extends HsbBox
    {
       private static const PILL_FOLDER:String = "Data\\Interface\\HorizonUI\\shipbuilder\\pills\\user\\";
@@ -62,6 +62,18 @@ package
          d.lightDismiss = true;
          d.paint();
          return d;
+      }
+
+      // Purpose: put the keyboard and controller focus on a menu's first row, so
+      //    Accept acts on it without an arrow press first. A menu opens with no row
+      //    focused, and Accept then does nothing (HsbBox.navKey).
+      // Inputs: none. Outputs: the focus ring on the first row; a menu that already
+      //    has a focused row keeps it. Dependencies: HsbBox.moveFocus.
+      // Author: Moragar. Last modified: 2026-12-09.
+      internal function focusFirst():void
+      {
+         if(this.focusAt >= 0) { return; }
+         this.moveFocus(1);
       }
 
       // Purpose: write one pill to pills\user as a shareable file and show where it went.
