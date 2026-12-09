@@ -58,8 +58,10 @@ function part(id, name, extra) {
 }
 
 // Purpose: one palette with a browser on it.
-// Inputs: tabs [{name, parts}], the start index, sync (the game answers a category
-//    change inside the call, or on the next pump), the plugin's replies.
+// Inputs: tabs [{name, parts, stat}], the start index, sync (the game answers a category
+//    change inside the call, or on the next pump), the plugin's replies. store: the toy
+//    plugin keeps assignments, as the real one does (shipped: the rows a reset puts
+//    back); assignReply: the answer to every assign call, to test a refusal.
 // Outputs: the browser, the hub stub, the game, and the record of everything sent.
 function makeWorld(opt) {
 	const env = harness.baseEnv({});
@@ -75,13 +77,22 @@ function makeWorld(opt) {
 	env.HorizonShipBuilder = { SETTLE_CAP_MS: 4000, clampInt: (v, a, b) => Math.max(a, Math.min(b, v)) };
 	const assignOpened = [];
 	env.HsbAssign = { open: (kit, hsb, row) => { assignOpened.push(row); } };
+	// A pick menu is recorded, not drawn: a test picks a row by calling menu.pick.
+	const menus = [];
+	env.HsbDialog = {
+		menu: (kit, hsb, title, items, cb) => {
+			const menu = { title, items, boxW: 200, anchorX: -1, anchorY: -1, pick: (data) => cb("moved", data) };
+			menus.push(menu);
+			return menu;
+		},
+	};
 	const Browser = harness.loadClass(path.join(asDir, "HsbBrowser.as"), env);
 	const Hub = harness.loadClass(path.join(asDir, "HorizonShipBuilder.as"), env);
 
 	const sent = [];
 	const dll = [];
 	const notes = [];
-	const world = { env, sent, dll, notes, assignOpened, Browser };
+	const world = { env, sent, dll, notes, assignOpened, menus, Browser, settings: [], saves: 0 };
 
 	const game = {
 		tabs: opt.tabs,
@@ -116,7 +127,7 @@ function makeWorld(opt) {
 				sNextCategoryName: n > 1 ? this.tabs[(this.index + 1) % n].name : (this.selfNeighbors ? tab.name : ""),
 				iCategoryIndex: tab.index !== undefined ? tab.index : this.index,
 				iStartingIndex: 0,
-				sStatName1: "$HULL",
+				sStatName1: tab.stat || "$HULL",
 				aPartList: tab.parts.map((p) => ({ uFormID: p.id, text: p.name, iconImage: "", bDisabled: Boolean(p.disabled), iVariants: 1, iStat1: p.stat || 0 })),
 			};
 		},
@@ -204,7 +215,32 @@ function makeWorld(opt) {
 		if (kind === "partkind") return "module";
 		if (kind === "makerlist") return opt.makersReady === false && !world.makersReady ? "" : "-";
 		if (kind === "catalog") return "";
-		if (kind === "assign") return "ok";
+		if (kind === "assign") {
+			if (opt.assignReply !== undefined) return opt.assignReply;
+			if (!opt.store) return "ok";
+			// The toy plugin keeps what it is told, so a later maker request answers
+			// with the stored row, as the real plugin's table does.
+			const reply = ["ok"];
+			for (const line of String(text).split("\n")) {
+				const b = line.split("\t");
+				if (b.length < 7 || !/^[0-9]+$/.test(b[0])) continue;
+				if (b[6].indexOf("R") >= 0) {
+					const back = (opt.shipped || {})[b[0]];
+					if (back !== undefined) makers[b[0]] = back;
+					else delete makers[b[0]];
+					reply.push(b[0] + "\t" + (back !== undefined ? back : "\t\t\t"));
+					continue;
+				}
+				const cur = (makers[b[0]] !== undefined ? makers[b[0]] : "\t\t\t").split("\t");
+				if (b[6].indexOf("M") >= 0) cur[0] = b[1];
+				if (b[6].indexOf("T") >= 0) cur[1] = b[2];
+				if (b[6].indexOf("S") >= 0) cur[2] = b[3];
+				if (b[6].indexOf("C") >= 0) cur[3] = b[4];
+				makers[b[0]] = cur.join("\t");
+				reply.push(b[0]);
+			}
+			return reply.length > 1 ? reply.join("\n") : "fail line";
+		}
 		if (kind === "makers") {
 			if (opt.makersReady === false && !world.makersReady) return "";
 			const out = [];
@@ -254,8 +290,10 @@ function makeWorld(opt) {
 		holdsPointer: () => false,
 		endText() {},
 		beginText() {},
-		setSetting() {},
-		saveSettings() {},
+		setSetting: (section, key, value) => { world.settings.push({ section, key, value: String(value) }); },
+		saveSettings: () => { world.saves++; },
+		openPop() {},
+		closePop() {},
 		pillsWarning: () => "",
 		bannerWanted: () => false,
 		groupsBy: () => false,
@@ -266,6 +304,10 @@ function makeWorld(opt) {
 	browser.visible = true;
 	// Nothing is drawn under Node: a paint only clears the request.
 	browser.paint = function () { this.dirty = false; };
+	// What the browser has from HsbBox: nothing is on screen, so no control is found
+	// and a pointer x is already the box's own x.
+	browser.hitFor = () => null;
+	browser.localX = (x) => x;
 	hub.browser = browser;
 
 	Object.assign(world, { game, list, palette, hub, browser });
