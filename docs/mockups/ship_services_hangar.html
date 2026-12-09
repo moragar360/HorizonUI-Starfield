@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<!--
+  Purpose: mockup of the first Ship Services screen (the hangar view shown before the ship
+     builder) restyled like the Horizon Ship Builder panels. Research and design only: no
+     game code reads this file.
+  Inputs: none. Every number and name on it is sample data.
+  Outputs: one 1920 x 1080 stage, scaled to the window. ship_services_hangar.png is a
+     render of this page.
+  Dependencies: the Exo 2 face the mod already ships
+     (Interface/HorizonUI/fonts/exo2/Exo2-Variable.ttf, OFL). Colors, card shape, key caps
+     and label sizes are the builder's (shipbuilder/actionscript/HsbKit.as). The styles
+     are kept in this one file on purpose; there is no separate style sheet.
+  Plan and risks: ship_services_plan.md in this folder.
+  Author: Moragar. Last modified: 2026-12-09.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ship Services, hangar view: Horizon style mockup</title>
+<style>
+	@font-face {
+		font-family: "Exo 2";
+		src: url("../../Interface/HorizonUI/fonts/exo2/Exo2-Variable.ttf") format("truetype");
+		font-weight: 100 900;
+	}
+	:root {
+		/* HsbKit.as: FILL, EDGE, EDGE_HI, ROW, HEAD, SELECT, TEXT, LABEL, MUTED, DIM, GREEN. */
+		--fill: #0B1016;
+		--edge: #22292E;
+		--edge-hi: #3A444B;
+		--row: #181E24;
+		--head: #192027;
+		--select: #142D33;
+		--text: #F2F4F5;
+		--label: #B4BBC0;
+		--muted: #8A9298;
+		--dim: #5C646A;
+		--green: #6FE3A6;
+		--green-bg: #16302A;
+		--ink-on-accent: #15130A;
+		/* Accent 0 of the builder's table (teal). In game it follows the AccentColor setting. */
+		--accent: #3FD0E0;
+	}
+	* { box-sizing: border-box; }
+	html, body { margin: 0; background: #05070A; }
+	body { font-family: "Exo 2", "Segoe UI", sans-serif; color: var(--text); overflow: hidden; }
+	#stage {
+		position: relative; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden;
+		background:
+			radial-gradient(1200px 520px at 50% 62%, rgba(63, 208, 224, 0.07), transparent 70%),
+			linear-gradient(180deg, #0A1016 0%, #101820 46%, #0C1218 47%, #06090D 100%);
+	}
+	/* The game draws the ship here; nothing of Horizon covers this area. */
+	#ship { position: absolute; left: 470px; top: 250px; width: 980px; height: 520px; opacity: 0.9; }
+	#shipNote {
+		position: absolute; left: 0; right: 0; top: 792px; text-align: center;
+		font-size: 12px; letter-spacing: 2px; color: var(--dim); text-transform: uppercase;
+	}
+
+	/* A builder card: translucent dark body, 1 px edge, radius 14, soft shadow below. */
+	.card {
+		position: absolute; background: rgba(11, 16, 22, 0.92); border: 1px solid var(--edge);
+		border-radius: 14px; box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45), 0 2px 4px rgba(0, 0, 0, 0.35);
+	}
+	.title { font-size: 13px; font-weight: 700; letter-spacing: 2px; color: var(--accent); text-transform: uppercase; }
+	.caps { font-size: 13px; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; }
+	.rule { height: 1px; background: var(--edge); margin: 12px 0; }
+
+	/* A key cap as HsbKit.keycap draws it: 22 high, radius 5, 1 px outline, bold 12. */
+	.key {
+		display: inline-flex; align-items: center; justify-content: center; height: 22px; min-width: 22px;
+		padding: 0 6px; border: 1px solid rgba(180, 187, 192, 0.85); border-radius: 5px;
+		font-size: 12px; font-weight: 700; letter-spacing: 0.5px; color: var(--label);
+	}
+	.key svg { width: 14px; height: 14px; stroke: var(--label); stroke-width: 1.6; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+	/* Ship name header. */
+	#name { left: 40px; top: 36px; width: 560px; padding: 16px 20px 14px; }
+	#name .row { display: flex; align-items: center; gap: 14px; }
+	#name h1 { margin: 0; flex: 1; font-size: 30px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; }
+	#name .sub { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+	.pill {
+		display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 10px; border-radius: 11px;
+		border: 1px solid var(--accent); color: var(--accent); font-size: 12px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
+	}
+	.pill svg { width: 12px; height: 12px; stroke: var(--accent); stroke-width: 1.6; fill: none; stroke-linejoin: round; }
+	.dots { display: flex; gap: 6px; margin-left: auto; }
+	.dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--edge-hi); }
+	.dots i.on { width: 18px; background: var(--accent); }
+
+	/* Vendor and credits, as the builder's Credits card. */
+	#credits { right: 40px; top: 36px; width: 380px; padding: 14px 20px; }
+	#credits .line { display: flex; align-items: baseline; justify-content: space-between; height: 30px; }
+	#credits .who { font-size: 13px; color: var(--muted); letter-spacing: 0.5px; }
+	.num { font-size: 18px; font-weight: 700; letter-spacing: 0.5px; }
+	.cr { font-size: 12px; color: var(--muted); margin-left: 5px; letter-spacing: 1px; }
+
+	/* Ship Systems. */
+	#systems { left: 40px; top: 190px; width: 380px; padding: 18px 20px 16px; }
+	.sys { display: grid; grid-template-columns: 52px 1fr 44px; align-items: center; height: 44px; padding: 0 10px; margin: 0 -10px; border-radius: 8px; }
+	.sys.on { background: var(--select); box-shadow: inset 3px 0 0 var(--accent); }
+	.sys b { font-size: 15px; letter-spacing: 1.5px; }
+	.sys.on b { color: var(--accent); }
+	.sys .n { text-align: right; font-size: 14px; font-weight: 700; color: var(--label); }
+	.pips { display: flex; gap: 3px; }
+	.pips i { flex: 1; height: 12px; border-radius: 2px; background: #1D2328; }
+	.pips i.f { background: var(--accent); }
+	.pips i.x { background: transparent; }
+	.hint { display: flex; align-items: center; gap: 9px; }
+	.hint > span:not(.key) { font-size: 13px; letter-spacing: 1.5px; color: var(--label); text-transform: uppercase; }
+
+	/* Ship Overview. */
+	#overview { right: 40px; top: 190px; width: 380px; padding: 18px 20px 14px; }
+	.stat { display: flex; align-items: baseline; justify-content: space-between; height: 34px; border-bottom: 1px solid rgba(34, 41, 46, 0.7); }
+	.stat:last-child { border-bottom: 0; }
+	.stat .v { font-size: 16px; font-weight: 700; }
+	.stat .u { font-size: 12px; color: var(--muted); margin-left: 4px; letter-spacing: 1px; }
+	.chip { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 5px; font-size: 12px; font-weight: 700; letter-spacing: 1px; }
+	.chip.ok { background: var(--green-bg); color: var(--green); }
+	.chip.cls { background: var(--head); color: var(--label); margin-left: 8px; }
+	.pair { display: flex; gap: 18px; }
+	.pair .k { font-size: 13px; color: var(--muted); letter-spacing: 1.5px; margin-right: 6px; }
+
+	/* The prompt bar, as the builder's bottom bar: key cap, then the action. */
+	#bar { left: 40px; bottom: 36px; height: 46px; padding: 0 18px; display: flex; align-items: center; gap: 22px; }
+	#bar .sep { width: 1px; height: 20px; background: #2A3238; }
+	#bar .hint.main > span:not(.key) { color: var(--text); font-weight: 700; }
+	#bar .hint.main .key { border-color: var(--accent); color: var(--accent); }
+
+	#tag { position: absolute; right: 40px; bottom: 44px; font-size: 12px; letter-spacing: 2px; color: var(--dim); text-transform: uppercase; }
+</style>
+</head>
+<body>
+<div id="stage">
+
+	<!-- Stand-in for the ship the game renders in the hangar. -->
+	<svg id="ship" viewBox="0 0 980 520" aria-hidden="true">
+		<defs>
+			<linearGradient id="hull" x1="0" y1="0" x2="0" y2="1">
+				<stop offset="0" stop-color="#2B3640"/><stop offset="1" stop-color="#141B21"/>
+			</linearGradient>
+		</defs>
+		<ellipse cx="490" cy="452" rx="400" ry="34" fill="#000" opacity="0.45"/>
+		<path d="M110 300 L250 236 L560 222 L770 250 L880 296 L770 338 L560 356 L250 350 Z" fill="url(#hull)" stroke="#3A444B" stroke-width="2"/>
+		<path d="M250 236 L330 170 L520 162 L560 222 Z" fill="#232C34" stroke="#3A444B" stroke-width="2"/>
+		<path d="M770 250 L846 262 L880 296 L770 300 Z" fill="#1B242B" stroke="#3A444B" stroke-width="2"/>
+		<rect x="120" y="270" width="96" height="62" rx="8" fill="#1A2229" stroke="#3A444B" stroke-width="2"/>
+		<rect x="84" y="282" width="40" height="38" rx="6" fill="#10161B" stroke="#3FD0E0" stroke-opacity="0.5" stroke-width="2"/>
+		<path d="M360 356 L340 420 M620 352 L640 420 M300 420 L380 420 M600 420 L680 420" stroke="#3A444B" stroke-width="6" stroke-linecap="round"/>
+		<path d="M300 262 L540 250 M300 318 L540 328 M600 262 L740 272" stroke="#3A444B" stroke-width="1.5" opacity="0.8"/>
+	</svg>
+	<div id="shipNote">The game draws the ship here &middot; Horizon covers none of it</div>
+
+	<!-- Ship name, ship index, home ship. Q and T step through the player's ships. -->
+	<div id="name" class="card">
+		<div class="row">
+			<span class="key">Q</span>
+			<h1>Frontier</h1>
+			<span class="key">T</span>
+		</div>
+		<div class="sub">
+			<span class="caps">Ship 1 / 6</span>
+			<span class="pill">
+				<svg viewBox="0 0 12 12"><path d="M1.5 6 L6 1.8 L10.5 6 M3 5.2 V10.2 H9 V5.2"/></svg>
+				Home Ship
+			</span>
+			<span class="dots"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></span>
+		</div>
+	</div>
+
+	<!-- Vendor and player credits. -->
+	<div id="credits" class="card">
+		<div class="line"><span class="caps">Vendor</span><span><span class="who">Ship Services Technician</span></span></div>
+		<div class="line"><span class="caps">Vendor Credits</span><span><span class="num">72,000</span><span class="cr">CR</span></span></div>
+		<div class="rule" style="margin: 6px 0;"></div>
+		<div class="line"><span class="caps">Your Credits</span><span><span class="num" style="color: var(--accent);">153,420</span><span class="cr">CR</span></span></div>
+	</div>
+
+	<!-- Ship Systems: power per system, and the system picked for Upgrade Ship. -->
+	<div id="systems" class="card">
+		<div class="title">Ship Systems</div>
+		<div class="rule"></div>
+		<div class="sys on"><b>PAR</b><span class="pips"><i class="f"></i><i class="f"></i><i class="f"></i><i></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i></span><span class="n">3 / 4</span></div>
+		<div class="sys"><b>BAL</b><span class="pips"><i class="f"></i><i class="f"></i><i></i><i></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i></span><span class="n">2 / 4</span></div>
+		<div class="sys"><b>ENG</b><span class="pips"><i class="f"></i><i class="f"></i><i class="f"></i><i class="f"></i><i></i><i></i><i></i><i></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i></span><span class="n">4 / 8</span></div>
+		<div class="sys"><b>SHD</b><span class="pips"><i class="f"></i><i class="f"></i><i class="f"></i><i></i><i></i><i></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i></span><span class="n">3 / 6</span></div>
+		<div class="sys"><b>GRV</b><span class="pips"><i class="f"></i><i class="f"></i><i></i><i></i><i></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i><i class="x"></i></span><span class="n">2 / 5</span></div>
+		<div class="rule"></div>
+		<div class="hint">
+			<span class="key"><svg viewBox="0 0 14 14"><path d="M7 11.8 V2.2 M3.1 6.2 L7 2.2 L10.9 6.2"/></svg></span>
+			<span class="key"><svg viewBox="0 0 14 14"><path d="M7 2.2 V11.8 M3.1 7.8 L7 11.8 L10.9 7.8"/></svg></span>
+			<span>Select System</span>
+		</div>
+	</div>
+
+	<!-- Ship Overview. -->
+	<div id="overview" class="card">
+		<div class="title">Ship Overview</div>
+		<div class="rule"></div>
+		<div class="stat"><span class="caps">Fuel</span><span class="v">50</span></div>
+		<div class="stat"><span class="caps">Hull</span><span class="v">366</span></div>
+		<div class="stat"><span class="caps">Cargo</span><span class="v">450</span></div>
+		<div class="stat"><span class="caps">Reactor</span><span><span class="v">14</span><span class="chip cls">CLASS A</span></span></div>
+		<div class="stat"><span class="caps">Crew</span><span class="v">2</span></div>
+		<div class="stat"><span class="caps">Jump</span><span><span class="v">16</span><span class="u">LY</span></span></div>
+		<div class="stat"><span class="caps">Shield</span><span class="v">310</span></div>
+		<div class="stat"><span class="caps">Weapons</span><span class="pair"><span><span class="k">PAR</span><span class="v">12</span></span><span><span class="k">BAL</span><span class="v">4</span></span></span></div>
+		<div class="stat"><span class="caps">Registered</span><span class="chip ok">YES</span></div>
+		<div class="stat"><span class="caps">Value</span><span><span class="v">28,613</span><span class="u">CR</span></span></div>
+		<div class="stat"><span class="caps">Mass</span><span class="v">407</span></div>
+	</div>
+
+	<!-- Prompts, with the keys the game has bound. Ship Builder is the main action. -->
+	<div id="bar" class="card">
+		<div class="hint"><span class="key">X</span><span>Inspect</span></div>
+		<div class="sep"></div>
+		<div class="hint main"><span class="key">B</span><span>Ship Builder</span></div>
+		<div class="sep"></div>
+		<div class="hint"><span class="key">E</span><span>Upgrade Ship</span></div>
+		<div class="sep"></div>
+		<div class="hint"><span class="key">Tab</span><span>Exit</span></div>
+	</div>
+
+	<div id="tag">Mockup &middot; sample data</div>
+</div>
+<script>
+	// Fits the 1920 x 1080 stage to the window. Runs on load and on a window resize only.
+	(function () {
+		var stage = document.getElementById("stage");
+		function fit() {
+			var scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+			stage.style.transform = "scale(" + scale + ")";
+		}
+		window.addEventListener("resize", fit);
+		fit();
+	})();
+</script>
+</body>
+</html>
