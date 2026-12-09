@@ -800,13 +800,109 @@ package
          return b != null ? b.gfx : param1.graphics;
       }
 
-      // Key cap: rounded outline with the live key name inside. Returns the cap width.
+      // Key names the label face has no glyph for, and the drawing that stands in: the
+      // four arrows (the keyboard's arrow keys and the D-pad) and the four PlayStation
+      // face buttons. The Exo 2 subset keeps Latin, punctuation and a few symbols, so
+      // these characters drew as an empty box in the key caps.
+      private static const CAP_SHAPES:Object = {"\u2190":"keyLeft","\u2192":"keyRight","\u2191":"keyUp","\u2193":"keyDown","\u2715":"keyCross","\u25CB":"keyCircle","\u25A1":"keySquare","\u25B3":"keyTriangle"};
+      // The same keys as words, for a key name inside a sentence.
+      private static const CAP_WORDS:Object = {"\u2190":"LEFT","\u2192":"RIGHT","\u2191":"UP","\u2193":"DOWN","\u2715":"CROSS","\u25CB":"CIRCLE","\u25A1":"SQUARE","\u25B3":"TRIANGLE"};
+
+      // Purpose: the drawings for a key label made only of arrow or PlayStation symbols.
+      // Inputs: the label ("\u2190", or "\u2190 \u2192" for a pair). Outputs: the icon
+      //    names in order, or null when any other character is in the label (it is
+      //    then drawn as text). Dependencies: CAP_SHAPES. No drawing here.
+      // Author: Moragar. Last modified: 2026-12-09.
+      internal static function capShapes(param1:String):Array
+      {
+         if(param1 == null || param1.length == 0) { return null; }
+         var out:Array = [];
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            var ch:String = param1.charAt(i);
+            if(ch != " ")
+            {
+               if(CAP_SHAPES[ch] == null) { return null; }
+               out.push(String(CAP_SHAPES[ch]));
+            }
+            i++;
+         }
+         return out.length > 0 ? out : null;
+      }
+
+      // Purpose: whether the label face can show a key name, so a name it cannot
+      //    show is never put in a text field.
+      // Inputs: the name. Outputs: true when every character is one the Exo 2 subset
+      //    keeps (tools/subset_exo2.py: Latin, Latin-1, Latin Extended-A, general
+      //    punctuation, the euro, trademark and minus signs) or one keycap draws.
+      // Dependencies: CAP_SHAPES. Called when a key name is read, not per frame.
+      // Author: Moragar. Last modified: 2026-12-09.
+      internal static function capDrawable(param1:String):Boolean
+      {
+         if(param1 == null || param1.length == 0) { return false; }
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            var c:Number = param1.charCodeAt(i);
+            var kept:Boolean = (c >= 0x20 && c <= 0x7E) || (c >= 0xA0 && c <= 0x17F) || (c >= 0x2000 && c <= 0x206F) || c == 0x20AC || c == 0x2122 || c == 0x2212;
+            if(!kept && CAP_SHAPES[param1.charAt(i)] == null) { return false; }
+            i++;
+         }
+         return true;
+      }
+
+      // Purpose: a key name for a sentence, where no shape can be drawn.
+      // Inputs: the key label. Outputs: the label with each arrow or PlayStation
+      //    symbol as a word ("LEFT"); other text is kept. Dependencies: CAP_WORDS.
+      // Author: Moragar. Last modified: 2026-12-09.
+      internal static function capWords(param1:String):String
+      {
+         if(param1 == null) { return ""; }
+         var out:String = "";
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            var ch:String = param1.charAt(i);
+            out += CAP_WORDS[ch] != null ? String(CAP_WORDS[ch]) : ch;
+            i++;
+         }
+         return out;
+      }
+
+      // Purpose: one key cap: a rounded outline with the bound key inside.
+      // Inputs: the sprite, x, y, the key label, the color, and the cap height (0: 22).
+      // Outputs: the cap width. An arrow key, a D-pad direction or a PlayStation face
+      //    button is drawn as a shape, so it shows whatever glyphs the face has; any
+      //    other label is text. Dependencies: capShapes, icon, outline.
+      //    Runs when a panel is painted. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-09.
       internal function keycap(param1:Sprite, param2:Number, param3:Number, param4:String, param5:uint, param6:Number = 0):Number
       {
-         var tf:TextField = this.text(12,param5,true,0.5);
-         this.put(tf,param4);
-         this.fit(tf);
          var h:Number = param6 > 0 ? param6 : this.u(22);
+         var shapes:Array = capShapes(param4);
+         if(shapes != null)
+         {
+            var side:Number = Math.round(h * 0.64);
+            var gap:Number = 2;
+            var inner:Number = shapes.length * side + (shapes.length - 1) * gap;
+            var sw:Number = Math.max(h,inner + this.u(8));
+            var g:Graphics = inkOf(param1);
+            this.outline(g,param2,param3,sw,h,5,param5,0.85,1);
+            var sx:Number = param2 + (sw - inner) / 2;
+            var n:int = 0;
+            while(n < shapes.length)
+            {
+               this.icon(g,String(shapes[n]),sx,param3 + (h - side) / 2,side,param5,1);
+               sx += side + gap;
+               n++;
+            }
+            return sw;
+         }
+         var tf:TextField = this.text(12,param5,true,0.5);
+         // A symbol beside other text cannot be drawn in place: it is spelled out.
+         this.put(tf,capWords(param4));
+         this.fit(tf);
          var w:Number = Math.max(h,tf.textWidth + this.u(12));
          this.outline(inkOf(param1),param2,param3,w,h,5,param5,0.85,1);
          tf.x = param2 + (w - tf.width) / 2;
@@ -1338,6 +1434,54 @@ package
                param1.drawRoundRect(param3 + s * 0.58,param4 + s * 0.12,s * 0.3,s * 0.3,3,3);
                param1.drawRoundRect(param3 + s * 0.12,param4 + s * 0.58,s * 0.3,s * 0.3,3,3);
                param1.drawRoundRect(param3 + s * 0.58,param4 + s * 0.58,s * 0.3,s * 0.3,3,3);
+               break;
+            // Key cap shapes (keycap): the arrow keys and D-pad directions, and the
+            // PlayStation face buttons. Lines, like the other icons, so they need no glyph.
+            case "keyLeft":
+               param1.moveTo(param3 + s * 0.84,cy);
+               param1.lineTo(param3 + s * 0.16,cy);
+               param1.moveTo(param3 + s * 0.44,param4 + s * 0.22);
+               param1.lineTo(param3 + s * 0.16,cy);
+               param1.lineTo(param3 + s * 0.44,param4 + s * 0.78);
+               break;
+            case "keyRight":
+               param1.moveTo(param3 + s * 0.16,cy);
+               param1.lineTo(param3 + s * 0.84,cy);
+               param1.moveTo(param3 + s * 0.56,param4 + s * 0.22);
+               param1.lineTo(param3 + s * 0.84,cy);
+               param1.lineTo(param3 + s * 0.56,param4 + s * 0.78);
+               break;
+            case "keyUp":
+               param1.moveTo(cx,param4 + s * 0.84);
+               param1.lineTo(cx,param4 + s * 0.16);
+               param1.moveTo(param3 + s * 0.22,param4 + s * 0.44);
+               param1.lineTo(cx,param4 + s * 0.16);
+               param1.lineTo(param3 + s * 0.78,param4 + s * 0.44);
+               break;
+            case "keyDown":
+               param1.moveTo(cx,param4 + s * 0.16);
+               param1.lineTo(cx,param4 + s * 0.84);
+               param1.moveTo(param3 + s * 0.22,param4 + s * 0.56);
+               param1.lineTo(cx,param4 + s * 0.84);
+               param1.lineTo(param3 + s * 0.78,param4 + s * 0.56);
+               break;
+            case "keyCross":
+               param1.moveTo(param3 + s * 0.22,param4 + s * 0.22);
+               param1.lineTo(param3 + s * 0.78,param4 + s * 0.78);
+               param1.moveTo(param3 + s * 0.78,param4 + s * 0.22);
+               param1.lineTo(param3 + s * 0.22,param4 + s * 0.78);
+               break;
+            case "keyCircle":
+               param1.drawCircle(cx,cy,s * 0.32);
+               break;
+            case "keySquare":
+               param1.drawRect(param3 + s * 0.22,param4 + s * 0.22,s * 0.56,s * 0.56);
+               break;
+            case "keyTriangle":
+               param1.moveTo(cx,param4 + s * 0.18);
+               param1.lineTo(param3 + s * 0.82,param4 + s * 0.78);
+               param1.lineTo(param3 + s * 0.18,param4 + s * 0.78);
+               param1.lineTo(cx,param4 + s * 0.18);
                break;
             default:
                this.categoryIcon(param1,param2,param3,param4,s,param6,param7);

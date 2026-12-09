@@ -5020,8 +5020,9 @@ package
          var capInk:uint = live ? HsbKit.LABEL : HsbKit.DIM;
          if(!this.upgrade && !param4)
          {
-            var lb:String = this.hsb.keyName("PrevCategory");
-            var rb:String = this.hsb.keyName("NextCategory");
+            // These key names go into text fields, so a symbol is spelled out (capWords).
+            var lb:String = HsbKit.capWords(this.hsb.keyName("PrevCategory"));
+            var rb:String = HsbKit.capWords(this.hsb.keyName("NextCategory"));
             // Carousel: previous, current and next category; a press on a side tile steps there.
             // A custom category or a saved tab is what the list shows, so the carousel
             // centers on it and steps through Horizon's category order instead of the
@@ -5061,8 +5062,8 @@ package
             this.paintDots(param2 + 14 + qT.width + 12,clx - 12,y + navH / 2);
             y += navH + NAV_GAP;
          }
-         var stepLb:String = this.hsb.keyName("PrevCategory");
-         var stepRb:String = this.hsb.keyName("NextCategory");
+         var stepLb:String = HsbKit.capWords(this.hsb.keyName("PrevCategory"));
+         var stepRb:String = HsbKit.capWords(this.hsb.keyName("NextCategory"));
          var hint:TextField = k.text(13,HsbKit.MUTED);
          k.put(hint,"Pick a category \u00B7 " + (stepLb.length > 0 ? stepLb : "LB") + " / " + (stepRb.length > 0 ? stepRb : "RB") + " step \u00B7 Esc returns to the parts");
          k.fit(hint,param1 - param2 * 2);
@@ -5555,8 +5556,8 @@ package
                else
                {
                   // The maker list has no names yet, so this pass is the open category only.
-                  var lb:String = this.hsb.keyName("PrevCategory");
-                  var rb:String = this.hsb.keyName("NextCategory");
+                  var lb:String = HsbKit.capWords(this.hsb.keyName("PrevCategory"));
+                  var rb:String = HsbKit.capWords(this.hsb.keyName("NextCategory"));
                   k.put(how,"Find looks in this category only \u00B7 " + (lb.length > 0 ? lb : "LB") + " / " + (rb.length > 0 ? rb : "RB") + " for the others, or clear the text");
                }
                k.fit(how,param1 - param2 * 2);
@@ -6359,8 +6360,8 @@ package
          }
          y = viewTop + vis * pitch + 4;
          var hint:TextField = this.gridHint;
-         var lb:String = this.hsb.keyName("PrevCategory");
-         var rb:String = this.hsb.keyName("NextCategory");
+         var lb:String = HsbKit.capWords(this.hsb.keyName("PrevCategory"));
+         var rb:String = HsbKit.capWords(this.hsb.keyName("NextCategory"));
          k.put(hint,"Pick a category \u00B7 " + (lb.length > 0 ? lb : "LB") + " / " + (rb.length > 0 ? rb : "RB") + " step \u00B7 Esc returns to the parts");
          k.fit(hint,param1 - param2 * 2);
          hint.x = param2;

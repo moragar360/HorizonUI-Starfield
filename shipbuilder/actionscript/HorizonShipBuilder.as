@@ -2235,7 +2235,14 @@ package
          return param1.toUpperCase().charCodeAt(0);
       }
 
-      // The key name the game shows for an event, from the live control map (as ButtonKeyHelper).
+      // Purpose: the key the game has bound to an event, as a key cap label.
+      // Inputs: the user event name. Outputs: "" when the control map has no such
+      //    event; else a label HsbKit.keycap can always show: plain text, or the
+      //    arrow and PlayStation symbols it draws as shapes. Two buttons bound to one
+      //    event give both labels with a space between.
+      // Dependencies: ControlMapData (dControls), padUi, buttonLabel. Runs when a
+      //    panel that shows a key is painted. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-09.
       internal function keyName(param1:String):String
       {
          if(param1 == null || this.dControls == null) { return ""; }
@@ -2247,8 +2254,20 @@ package
             if(row != null && String(row.strUserEventName) == param1)
             {
                var names:Array = row.aButtonName as Array;
-               var raw:String = names != null && names.length > 1 ? String(names.join("")) : String(row.strButtonName);
-               return pad ? padLabel(raw) : pcLabel(raw);
+               if(names == null || names.length <= 1) { return buttonLabel(String(row.strButtonName),pad); }
+               // The game names a pair in one word ("DPad_LR"); when it has no such
+               // name, each button is labeled on its own.
+               var joined:String = String(names.join(""));
+               if(known(joined,pad)) { return buttonLabel(joined,pad); }
+               var parts:Array = [];
+               var n:int = 0;
+               while(n < names.length)
+               {
+                  var one:String = buttonLabel(String(names[n]),pad);
+                  if(one.length > 0) { parts.push(one); }
+                  n++;
+               }
+               return parts.join(" ");
             }
             i++;
          }
@@ -2256,19 +2275,65 @@ package
       }
 
       // The game maps controller names to glyph-font letters (Xbox X is "C"); without that font
-      // the plain button name is the readable choice.
+      // the plain button name is the readable choice. The arrows and the PlayStation symbols
+      // are characters the label face lacks: HsbKit.keycap draws them as shapes.
+      private static const PAD_LABELS:Object = {"Xenon_A":"A","Xenon_B":"B","Xenon_X":"X","Xenon_Y":"Y","Xenon_L1":"LB","Xenon_R1":"RB","Xenon_L2":"LT","Xenon_R2":"RT","Xenon_LS":"LS","Xenon_RS":"RS","Xenon_L3":"L3","Xenon_R3":"R3","Xenon_Start":"MENU","Xenon_Select":"VIEW","PSN_A":"\u2715","PSN_B":"\u25CB","PSN_X":"\u25A1","PSN_Y":"\u25B3","PSN_L1":"L1","PSN_R1":"R1","PSN_L2":"L2","PSN_R2":"R2","DPad_Left":"\u2190","DPad_Right":"\u2192","DPad_Up":"\u2191","DPad_Down":"\u2193","DPad_LR":"\u2190 \u2192","DPad_UD":"\u2191 \u2193","Left":"\u2190","Right":"\u2192","Up":"\u2191","Down":"\u2193"};
+
+      // True when a button name has a label of its own: a controller name in PAD_LABELS,
+      // or a keyboard name the game's table maps.
+      private static function known(param1:String, param2:Boolean):Boolean
+      {
+         if(param2) { return PAD_LABELS[param1] != null; }
+         var mapped:* = null;
+         try { mapped = GlobalFunc.NameToTextMap["PC" + param1]; } catch(err:Error) { mapped = null; }
+         return mapped != null;
+      }
+
+      // Purpose: one button name as a key cap label. Inputs: the control map's button
+      //    name and whether the controller is in use. Outputs: the label.
+      // Dependencies: padLabel, pcLabel.
+      private static function buttonLabel(param1:String, param2:Boolean):String
+      {
+         return param2 ? padLabel(param1) : pcLabel(param1);
+      }
+
       private static function padLabel(param1:String):String
       {
-         var map:Object = {"Xenon_A":"A","Xenon_B":"B","Xenon_X":"X","Xenon_Y":"Y","Xenon_L1":"LB","Xenon_R1":"RB","Xenon_L2":"LT","Xenon_R2":"RT","Xenon_LS":"LS","Xenon_RS":"RS","Xenon_L3":"L3","Xenon_R3":"R3","Xenon_Start":"MENU","Xenon_Select":"VIEW","PSN_A":"\u2715","PSN_B":"\u25CB","PSN_X":"\u25A1","PSN_Y":"\u25B3","PSN_L1":"L1","PSN_R1":"R1","PSN_L2":"L2","PSN_R2":"R2","DPad_Left":"\u2190","DPad_Right":"\u2192","DPad_Up":"\u2191","DPad_Down":"\u2193","DPad_LR":"\u2190 \u2192","DPad_UD":"\u2191 \u2193"};
-         if(map[param1] != null) { return String(map[param1]); }
+         if(PAD_LABELS[param1] != null) { return String(PAD_LABELS[param1]); }
          return param1.replace("Xenon_","").replace("PSN_","");
       }
 
+      // The arrow keys by the names the control map may use for them. They are labeled
+      // here, before the game's table is asked, and drawn as shapes by HsbKit.keycap.
+      private static const PC_ARROWS:Object = {"Left":"\u2190","Right":"\u2192","Up":"\u2191","Down":"\u2193","LeftArrow":"\u2190","RightArrow":"\u2192","UpArrow":"\u2191","DownArrow":"\u2193"};
+
+      // Purpose: a keyboard or mouse button name as a key cap label.
+      // Inputs: the control map's button name ("Left", "Tab", "q").
+      // Outputs: a label the key cap can always show:
+      //    1. an arrow key is an arrow symbol (keycap draws it);
+      //    2. the game's own label for the key (GlobalFunc.NameToTextMap) when it is a
+      //       word the label face has ("Tab"), arrows, or punctuation for a key named
+      //       by a word ("," for Comma);
+      //    3. else the key's own letter in capitals, or the button name as text.
+      //    The game's table also holds one-letter codes of its key glyph font and
+      //    symbols outside the label face. In Horizon's face a code would show as that
+      //    letter and a missing symbol as an empty box, which is what the variant
+      //    hints showed for the arrow keys; neither is ever returned.
+      // Dependencies: GlobalFunc.NameToTextMap, HsbKit.capDrawable and capShapes.
+      // Author: Moragar. Last modified: 2026-12-09.
       private static function pcLabel(param1:String):String
       {
+         if(PC_ARROWS[param1] != null) { return String(PC_ARROWS[param1]); }
          var mapped:* = null;
          try { mapped = GlobalFunc.NameToTextMap["PC" + param1]; } catch(err:Error) { mapped = null; }
-         if(mapped != null) { return String(mapped); }
+         var text:String = mapped != null ? String(mapped) : "";
+         if(text.length > 0 && HsbKit.capDrawable(text))
+         {
+            if(text.length > 1 || param1.length == 1 || HsbKit.capShapes(text) != null) { return text; }
+            var c:String = text.toLowerCase();
+            var code:Boolean = (c >= "a" && c <= "z") || (c >= "0" && c <= "9");
+            if(!code) { return text; }
+         }
          if(param1.length == 1) { return param1.toUpperCase(); }
          return param1;
       }
