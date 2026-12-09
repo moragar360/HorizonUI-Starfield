@@ -5281,6 +5281,9 @@ static void CheckHangar(const fs::path& root)
 	Expect(InOrder(ready, { "if(!this.hangarRestyle) { why = \"off\"; }", "else if(this.hangarFault) { why = \"fault\"; }", "HANGAR_YIELDS", "HsbHangar.gate(panel,this.dShipName,this.dShipCount,this.dShipStats,this.dHangarPower)",
 			"if(why != this.hangarWhy)", "\"HANGAR styled\" : \"HANGAR vanilla why=\" + why" }),
 		"the page is drawn only with the setting on, no fault, no other page up and complete data, and the reason is logged when it changes");
+	Expect(InOrder(ready, { "if(why == \"off\" && this.debugOn)", "why = \"off gate=\" + (would.length == 0 ? \"ok\" : would);", "if(why != this.hangarWhy)", "return why.length == 0;" }) &&
+			CountOf(ready, "HsbHangar.gate(") == 2,
+		"with Probe=1 the off reason also carries what the gate would answer, and the page stays off");
 	Expect(Has(hub, "private static const HANGAR_YIELDS:Array = [\"SystemUpgrade_mc\",\"ShipRename_mc\",\"ExitConfirmation_mc\",\"FlightCheck_mc\",\"ColorPicker_mc\",\"ModulePalette_mc\",\"PowerAllocation_mc\"];"),
 		"the upgrade list, the rename screen, the exit question and the builder's pages keep the game's own hangar page under them");
 	const std::string adapt = FunctionBody(hub, "adapt");
@@ -5368,10 +5371,10 @@ static void CheckHangar(const fs::path& root)
 	const std::string turnOn = "HangarRestyle=" + other;
 	Expect(!readme.empty() && Has(readme, "| Hangar page (Ship Services first screen, off by default) |") && Has(readme, "`" + turnOn + "`") &&
 			Has(readme, "the default is " + def + " because") && Has(readme, "`HANGAR vanilla why=<reason>`") && Has(readme, "`HANGAR styled`") &&
-			Has(readme, "`HANGAR clips panel=`") && Has(readme, "17. Hangar page.") && Has(readme, "docs/mockups/ship_services_plan.md"),
+			Has(readme, "`HANGAR clips panel=`") && Has(readme, "`HANGAR vanilla why=off gate=ok`") && Has(readme, "17. Hangar page.") && Has(readme, "docs/mockups/ship_services_plan.md"),
 		"the README lists the hangar page, its switch, its log lines and its desktop gate");
 	Expect(!plan.empty() && Has(plan, "add `" + turnOn + "`") && Has(plan, "The default is " + def + " until") && Has(plan, "`kHangarRestyleDefault`") &&
-			Has(plan, "`HANGAR clips doc=<names>`") && Has(plan, "ffdec -export script shipbuilder\\work\\normal shipbuilder\\work\\ba2\\spaceshipeditormenu.swf") &&
+			Has(plan, "`HANGAR clips doc=<names>`") && Has(plan, "Go on only when one reads `HANGAR vanilla why=off gate=ok`.") && Has(plan, "ffdec -export script shipbuilder\\work\\normal shipbuilder\\work\\ba2\\spaceshipeditormenu.swf") &&
 			Has(plan, "do not\n  add them to the repository") && Has(plan, "Ship\n   cards over a vehicle page are a fail."),
 		"the hangar plan says how to turn the page on, what to send back and what to check");
 	for (const char* reason : { "`off`", "`clip:<name>`", "`hidden:<name>`", "`name:<field>`", "`count:<field>`", "`stats:<field>`", "`power:<field>`", "`noship`", "`page:<clip>`", "`fault`" })

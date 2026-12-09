@@ -841,6 +841,29 @@ scenario("with Probe=1 each feed's field names are logged once, and no value", (
 		"a long list is split between names into lines the log does not cut");
 });
 
+scenario("with Probe=1 and the page off, the log says what the gate would answer, and nothing is drawn", () => {
+	const t = load();
+	const w = hubWith(t, toyFeeds(), false);
+	w.hub.debugOn = true;
+	w.hub.dShipStats = Object.assign({}, toyFeeds().stats);
+	delete w.hub.dShipStats.iFuel;
+	w.hub.adapt();
+	expect(w.notes[0] === "HANGAR vanilla why=off gate=stats:iFuel", "a missing field is named while the page is off");
+	expect(w.notes.filter((n) => n.indexOf("HANGAR clips") === 0).length === 3, "and the clip names are logged");
+	w.hub.dShipStats = toyFeeds().stats;
+	w.notes.length = 0;
+	w.hub.adapt();
+	expect(w.notes[0] === "HANGAR vanilla why=off gate=ok", "complete data reads gate=ok");
+	w.notes.length = 0;
+	w.hub.adapt();
+	expect(w.notes.length === 0, "nothing more is logged while nothing changes");
+	expect(w.hub.vis.Hangar === false && w.h.visible === false && w.covers.HangarInfoPanel_mc === false && words(w.h.infoBox).length === 0 && words(w.h).length === 0, "the page stays the game's own and no card is drawn");
+	w.hub.debugOn = false;
+	w.notes.length = 0;
+	w.hub.adapt();
+	expect(same(w.notes, ["HANGAR vanilla why=off"]), "without Probe=1 the reason is just off, and the gate is not read");
+});
+
 scenario("the hub hands the page's presses on and rolls onto the game's clips", () => {
 	const t = load();
 	const w = hubWith(t);

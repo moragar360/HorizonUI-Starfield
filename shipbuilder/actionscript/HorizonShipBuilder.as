@@ -2613,7 +2613,8 @@ package
       //    this visit and HsbHangar.gate finds every clip and field the cards read. When
       //    the answer or its reason changes, one log line: "HANGAR styled" or "HANGAR
       //    vanilla why=<what is missing>"; with Probe=1 also the game's clip names there
-      //    (the hangar panel's, its power panel's and the document's).
+      //    (the hangar panel's, its power panel's and the document's) and, while the
+      //    setting is off, what the gate would answer ("why=off gate=ok").
       // Dependencies: called from adapt() only while the game shows HangarInfoPanel_mc, so
       //    it runs on settle frames after an event, never on an idle frame.
       // Author: Moragar. Last modified: 2026-12-09.
@@ -2632,6 +2633,14 @@ package
                i++;
             }
             if(why.length == 0) { why = HsbHangar.gate(panel,this.dShipName,this.dShipCount,this.dShipStats,this.dHangarPower); }
+         }
+         // Probe=1 with the page off: also say what the gate would answer ("off gate=ok" or
+         // "off gate=<what is missing>"), so one session on the game's own page shows whether
+         // this game version has everything the cards read, with nothing of Horizon drawn.
+         if(why == "off" && this.debugOn)
+         {
+            var would:String = HsbHangar.gate(panel,this.dShipName,this.dShipCount,this.dShipStats,this.dHangarPower);
+            why = "off gate=" + (would.length == 0 ? "ok" : would);
          }
          if(why != this.hangarWhy)
          {

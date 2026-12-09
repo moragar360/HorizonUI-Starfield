@@ -84,7 +84,7 @@ game's own page is in view, as before. The log gets one line when the answer cha
 
 | Reason | Meaning |
 |---|---|
-| `off` | `HangarRestyle` is not 1 (the default) |
+| `off` | `HangarRestyle` is not 1 (the default). With `Probe=1` the line goes on with `gate=ok` or `gate=<reason>`: what the check below would answer |
 | `clip:<name>` | the game's panel lacks a clip the cards rely on |
 | `hidden:<name>` | the game hid its ship header or its power panel |
 | `name:<field>`, `count:<field>`, `stats:<field>`, `power:<field>` | a provider did not send a field the cards read (`-`: the provider never sent anything) |
@@ -143,12 +143,14 @@ Two ways to close points 1 to 3. The first is the reliable one and needs no game
   `ShipHangarModuleInfoData`, `ShipMenuTab`, `ShipMenuUpdateData` or `Vehicle`. The exported
   scripts are the game's code: read them on the desktop or send them privately, and do not
   add them to the repository.
-- Or one session with `Probe=1` and `HangarRestyle=1` on this page (and on the vehicle page).
-  The log then has one `HANGAR data <provider> keys=<field names>` line per provider and the
-  lines `HANGAR clips panel=<names>`, `HANGAR clips power=<names>` and
-  `HANGAR clips doc=<names>` (the document's clips, where a tab row or a vehicle panel would
-  show). They hold names only, never a ship name or an amount. A provider this page does not
-  subscribe to (the tab list, the vehicle data) does not appear in the log; the export shows it.
+- Or one session with `Probe=1` on this page (and on the vehicle page), with the switch still
+  off, so nothing of Horizon is drawn. The log then has `HANGAR vanilla why=off gate=ok` when
+  every clip and field the cards read is there, or `gate=<what is missing>` as in the table
+  above; one `HANGAR data <provider> keys=<field names>` line per provider; and the lines
+  `HANGAR clips panel=<names>`, `HANGAR clips power=<names>` and `HANGAR clips doc=<names>`
+  (the document's clips, where a tab row or a vehicle panel would show). They hold names only,
+  never a ship name or an amount. A provider this page does not subscribe to (the tab list,
+  the vehicle data) does not appear in the log; the export shows it.
 
 ## Performance
 
@@ -165,11 +167,13 @@ a listener, and nothing reads or writes a file.
 
 Use a throwaway save. Do each step on the normal movie and on the large-text movie.
 
-1. Add `HangarRestyle=1` under `[Layout]` in `HorizonShipBuilder.user.ini` (and `Probe=1` under
-   `[Debug]` for the first session). Open Ship Services at a technician and choose to view your
-   ships. The five cards show, the game's own panels do not, and the log has `HANGAR styled`.
-   If the log has `HANGAR vanilla why=...` instead, send that line; the game's own screen is
-   expected then.
+1. First with `Probe=1` under `[Debug]` only: open Ship Services at a technician, choose to
+   view your ships, and open the vehicle page if you have one. Send the `HANGAR` lines of the
+   log. Go on only when one reads `HANGAR vanilla why=off gate=ok`.
+   Then add `HangarRestyle=1` under `[Layout]` in `HorizonShipBuilder.user.ini` and open the
+   page again. The five cards show, the game's own panels do not, and the log has
+   `HANGAR styled`. If the log has `HANGAR vanilla why=...` instead, send that line; the
+   game's own screen is expected then.
 2. Compare every number with the game's own screen (`HangarRestyle=0`): name, ship count, each
    system's bars, each overview row, credits. Note anything the game's screen has that the
    Horizon page lacks, such as a tab row.
