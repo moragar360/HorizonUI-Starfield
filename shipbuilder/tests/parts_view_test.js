@@ -17,11 +17,16 @@
 //    not use up the laps, a stored empty maker stays, the second of two tabs with
 //    one name is reached by a retry and by a saved part, and nothing is previewed
 //    while the lap runs. Rings whose reported indices have gaps are included.
+// Section 7 covers the first in-game test of that build: a part moved to another tab
+//    is picked there and can be moved back or reset; a save the plugin refuses shows
+//    why and never leaves the Assign panel stuck; the category the panel saves is the
+//    one it showed; a tab whose stat is the value lists Value once; Tag is a column;
+//    a column's width follows a drag on its header divider and is saved on release.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
 // Dependencies: lib/as_harness.js. No game, no Flash player, no network.
-// Author: Moragar. Last modified: 2026-12-08.
+// Author: Moragar. Last modified: 2026-12-09.
 "use strict";
 
 const path = require("path");
@@ -1031,6 +1036,26 @@ scenario("a rested hover previews nothing while the lap runs", () => {
 	w.env.clock += 6;
 	w.browser.tick();
 	expect(same(w.game.previews, [302]), "after the lap a rested hover previews the part (" + JSON.stringify(w.game.previews) + ")");
+});
+
+// ---- 7. the first in-game test of the parts view build -----------------------------------
+
+scenario("Tag is a column", () => {
+	const tabs = [{ name: "Habs", parts: [part(21, "Hab A"), part(22, "Hab B"), part(23, "Hab C")] }];
+	const w = makeWorld({ tabs, start: 0, answerAll: true, makers: { 21: "Deimos\tHab\tWorkshop\t", 22: "Deimos\tHab\tArmory\t" } });
+	w.game.show();
+	expect(w.browser.availableColumns().indexOf("tag") >= 0, "the chooser offers it (" + w.browser.availableColumns().join(",") + ")");
+	expect(w.browser.columnLabel("tag") === "Tag", "under the name Tag (" + w.browser.columnLabel("tag") + ")");
+	const rows = w.browser.partRows();
+	const by = (id) => rows.find((r) => String(r.id) === id);
+	expect(w.browser.cellValue(by("21"), "tag") === "Workshop" && w.browser.cellValue(by("22"), "tag") === "Armory", "a part shows its tag (" + w.browser.cellValue(by("21"), "tag") + ", " + w.browser.cellValue(by("22"), "tag") + ")");
+	expect(w.browser.cellValue(by("23"), "tag") == null, "a part with no tag shows none");
+	expect(w.browser.statChoices().every((c) => String(c.id) !== "stat:tag"), "Tag is not offered as a number stat for a pill");
+	// Sorting by it orders the tagged parts by their text.
+	w.hub.columnSets.Habs = "tag,mass";
+	w.browser.onAct("head", "tag");
+	const order = w.shownIds().filter((id) => id === "21" || id === "22");
+	expect(String(w.browser.sortCol) === "tag" && same(order, ["22", "21"]), "a press on its header sorts by tag (" + w.browser.sortCol + ", " + JSON.stringify(order) + ")");
 });
 
 console.log("");

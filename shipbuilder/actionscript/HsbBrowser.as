@@ -1535,7 +1535,7 @@ package
 
       internal function availableColumns():Array
       {
-         var out:Array = [this.statId,"value","mass","variants","maker","category"];
+         var out:Array = [this.statId,"value","mass","variants","maker","category","tag"];
          if(this.sizesOnTab) { out.push("size"); }
          out.push("class");
          var sid:String;
@@ -1549,7 +1549,7 @@ package
       internal function columnLabel(param1:String):String
       {
          if(param1 == this.statId) { return this.statName.length > 0 ? this.statName : "Stat"; }
-         var map:Object = {"name":"Name","value":"Value","mass":"Mass","variants":"Variants","maker":"Maker","size":"Size","class":"Class","category":"Category"};
+         var map:Object = {"name":"Name","value":"Value","mass":"Mass","variants":"Variants","maker":"Maker","size":"Size","class":"Class","category":"Category","tag":"Tag"};
          if(map[param1] != null) { return String(map[param1]); }
          if(this.statLabels[param1] != null)
          {
@@ -1570,6 +1570,9 @@ package
          if(param2 == "size") { return String(param1.size).length > 0 ? param1.size : null; }
          if(param2 == "class") { return param1.cls; }
          if(param2 == "category") { return param1.category != null && String(param1.category).length > 0 ? param1.category : null; }
+         // The tag is the part's subtype: a shipped hab room or weapon class, or the
+         // text the tag editor saved.
+         if(param2 == "tag") { return param1.subtype != null && String(param1.subtype).length > 0 ? String(param1.subtype) : null; }
          return param1.stats != null ? param1.stats[param2] : null;
       }
 
@@ -4631,7 +4634,7 @@ package
          while(i < cols.length)
          {
             var id:String = String(cols[i]);
-            if(id != "value" && id != "mass" && id != "variants" && id != "maker" && id != "size" && id != "class" && id != "category") { out.push({"id":"stat:" + id,"label":this.columnLabel(id)}); }
+            if(id != "value" && id != "mass" && id != "variants" && id != "maker" && id != "size" && id != "class" && id != "category" && id != "tag") { out.push({"id":"stat:" + id,"label":this.columnLabel(id)}); }
             i++;
          }
          return out;
