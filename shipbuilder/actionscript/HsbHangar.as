@@ -31,8 +31,10 @@ package
    //    hostClip, mark, statText), HsbKit, HsbBox. The game's clips HangarInfoPanel_mc.ShipSelector_mc,
    //    .PowerPanel_mc (ComponentMeter1_mc..6_mc, ShipPower_mc, ShipOverview_mc) and .Content_mc.
    // Known limits: field and clip names come from a 2024 copy of the game's scripts and are
-   //    checked at run time, not against the current movie (docs/mockups/ship_services_plan.md). The game sends one number per
-   //    system (bars lit of METER_SLOTS) and no vendor name, so neither is drawn.
+   //    checked at run time, not against the current movie
+   //    (docs/mockups/ship_services_plan.md). The game sends one number per system (bars lit
+   //    of METER_SLOTS) and no vendor name, so neither an allocated-of-maximum pair nor a
+   //    vendor name is drawn. The page is off unless Layout/HangarRestyle is 1.
    // Runs on a feed, a key map change or a restyle. Nothing here runs per frame, on a timer
    //    or reads a file.
    // Author: Moragar. Last modified: 2026-12-09.
