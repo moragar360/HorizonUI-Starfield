@@ -5015,7 +5015,7 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 			Has(FunctionBody(assign, "categories"), "if(this.catChoices != null) { return this.catChoices; }"),
 		"the Assign panel shows why a save failed, Cancel always closes it, and its category list is read once");
 
-	// Column widths: a checked setting, saved under "<tab>ColW".
+	// Column widths: a checked setting, saved under "<tab>_ColW".
 	Expect(hsb::ValidWidthValue("massw90") && hsb::ValidWidthValue("hullw48,massw220,valuew130") && hsb::ValidWidthValue("ww48") &&
 			hsb::ValidWidthValue("a1w100,b2w100,c3w100,d4w100,e5w100,f6w100,g7w100,h8w100"),
 		"a width list is up to eight entries of id, w and a width");
@@ -5025,16 +5025,50 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 			!hsb::ValidWidthValue("massw90;valuew90") && !hsb::ValidWidthValue(std::string(33, 'a') + "w90") && hsb::ValidWidthValue(std::string(32, 'a') + "w90") &&
 			!hsb::ValidWidthValue("a1w100,b2w100,c3w100,d4w100,e5w100,f6w100,g7w100,h8w100,i9w100") && !hsb::ValidWidthValue("massw90\nx"),
 		"a width outside 48 to 220, a ninth entry, a long id and any other text are refused");
+	Expect(Accepts("Columns", "Habs_ColW", "", "", 1) && Accepts("Columns", "Habs_ColW", "massw90,valuew130", "massw90,valuew130", 0) &&
+			!Accepts("Columns", "Habs_ColW", "Value,Mass") && !Accepts("Columns", "Habs_ColW", "massw999") && !Accepts("Columns", "Habs_ColW", "massw90=1") &&
+			Accepts("Columns", (std::string(32, 'a') + "_ColW").c_str(), "massw90", "massw90", 0) && !Accepts("Columns", (std::string(33, 'a') + "_ColW").c_str(), "massw90") &&
+			!Accepts("Columns", "_ColW", "massw90") && !Accepts("Columns", "Ha_bs_ColW", "massw90") && !Accepts("Columns", "Habs_ColW_ColW", "massw90") &&
+			!Accepts("Columns", "Habs_colw", "massw90") && !Accepts("Columns", "Habs_Sort", "Value-") && !Accepts("Columns", "Habs_", "Value") &&
+			!Accepts("Columns", "constructor_ColW", "massw90"),
+		"the settings whitelist takes a width list under a tab's width key, and an underscore nowhere else");
+	// A tab key cannot hold the width suffix, so no tab's own key is a width key.
+	Expect(hsb::kWidthKeySuffix == "_ColW" && !hsb::AlnumSpan(hsb::kWidthKeySuffix, hsb::kMaxColumnKey) && hsb::kMaxColumnKey == hsb::kMaxTabKey + 4 &&
+			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbPillModel.as"), "tabKey", "internal static"), "while(i < src.length && out.length < " + std::to_string(hsb::kMaxTabKey) + ")") &&
+			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbPillModel.as"), "tabKey", "internal static"),
+				"if((c >= \"a\" && c <= \"z\") || (c >= \"A\" && c <= \"Z\") || (c >= \"0\" && c <= \"9\")) { out += c; }"),
+		"the width suffix has a character the movie never puts in a tab key");
+	// A tab whose key ends in ColW ("Deck ColW") saves a column set, a sort and widths.
+	Expect(Accepts("Columns", "DeckColW", "Value,Mass", "Value,Mass", 0) && Accepts("Columns", "DeckColWSort", "Value-", "Value-", 0) &&
+			Accepts("Columns", "DeckColW_ColW", "massw90", "massw90", 0) && !Accepts("Columns", "DeckColW_ColW", "Value,Mass") &&
+			Accepts("Columns", (std::string(28, 'a') + "ColW").c_str(), "Value,Mass", "Value,Mass", 0),
+		"a tab whose key ends in ColW keeps a column set, a sort and widths of its own");
+	// A file from the first key form: "<tab>ColW" with a width list still loads.
 	Expect(Accepts("Columns", "HabsColW", "", "", 1) && Accepts("Columns", "HabsColW", "massw90,valuew130", "massw90,valuew130", 0) &&
-			!Accepts("Columns", "HabsColW", "Value,Mass") && !Accepts("Columns", "HabsColW", "massw999") && !Accepts("Columns", "HabsColW", "massw90=1") &&
-			Accepts("Columns", (std::string(32, 'a') + "ColW").c_str(), "massw90", "massw90", 0) && !Accepts("Columns", (std::string(33, 'a') + "ColW").c_str(), "massw90"),
-		"the settings whitelist takes a width list only under a tab's ColW key");
+			Accepts("Columns", (std::string(32, 'a') + "ColW").c_str(), std::string(32, 'b').append("w90").c_str()) &&
+			!Accepts("Columns", (std::string(33, 'a') + "ColW").c_str(), "massw90") && !Accepts("Columns", "HabsColW", "massw90=1") &&
+			!Accepts("Columns", "HabsColW", "massw90,") && !Accepts("Columns", "HabsColW", "mass w90") &&
+			!Accepts("Columns", "Habs", std::string(33, 'b').append("w90").c_str()) && !Accepts("Columns", "HabsSort", "massw90,valuew130"),
+		"widths saved under the first key form are still accepted, and only under a key of that form");
+	{
+		const std::string old = "[Columns]\nHabs=Value,Mass\nHabsColW=massw90,valuew130\nHabsSort=Value-\n";
+		const auto rows = hsb::SectionSettings(old, "Columns");
+		Expect(rows.size() == 3 && rows[1].key == "HabsColW" && rows[1].value == "massw90,valuew130", "an old file's width line is read as it was");
+		// What the movie sends on the next width save: the old key cleared, the new key set.
+		hsb::Setting drop, keep;
+		Expect(hsb::ParseSetBody("Columns.HabsColW=", drop) && hsb::ParseSetBody("Columns.Habs_ColW=massw120,valuew130", keep) &&
+				hsb::MergeSettings(old, { drop, keep }) == "[Columns]\nHabs=Value,Mass\nHabsSort=Value-\nHabs_ColW=massw120,valuew130\n",
+			"the next width save moves the line to the new key");
+		const auto after = hsb::SectionSettings(hsb::MergeSettings(old, { drop, keep }), "Columns");
+		Expect(after.size() == 3 && after[2].key == "Habs_ColW" && after[2].value == "massw120,valuew130", "and the new line is read back");
+	}
 	Expect(Accepts("Columns", "Habs", "Value,Mass", "Value,Mass", 0) && !Accepts("Columns", "Habs", "massw90,valuew130x,") &&
 			Accepts("Columns", "ColW", "Value,Mass", "Value,Mass", 0) && Accepts("Columns", "HabsSort", "Value-", "Value-", 0),
 		"a column set and a sort are checked as before");
 	Expect(Has(browser, "private static const COL_MIN:Number = " + std::to_string(hsb::kMinColumnWidth) + ";") &&
 			Has(browser, "private static const COL_MAX:Number = " + std::to_string(hsb::kMaxColumnWidth) + ";") &&
 			Has(browser, "internal static const WIDTH_KEY:String = \"" + std::string(hsb::kWidthKeySuffix) + "\";") &&
+			Has(browser, "internal static const OLD_WIDTH_KEY:String = \"" + std::string(hsb::kOldWidthKeySuffix) + "\";") &&
 			Has(browser, "private static const MAX_SAVED_WIDTHS:int = " + std::to_string(hsb::kMaxColumns) + ";"),
 		"the movie's width limits and key are the plugin's");
 	const std::string move = FunctionBody(browser, "onMove", "override internal");

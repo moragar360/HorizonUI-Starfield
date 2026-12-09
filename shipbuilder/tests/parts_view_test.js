@@ -25,6 +25,9 @@
 // Also in section 7, from the review of that build: Accept on the Assign panel acts
 //    on the focused control, so Accept on Reset resets the part; Esc puts a typed
 //    field back before it closes the panel.
+// Section 8 covers the width key from the same review: a tab whose name ends in ColW
+//    keeps its own column set and widths, and widths saved under the first key form
+//    still load and move to the new key.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
@@ -1341,9 +1344,9 @@ scenario("a column's width follows a drag on its divider and is saved on release
 	expect(w.settings.length === settingsBefore && w.saves === savesBefore, "nothing is saved while the pointer moves");
 	b.onRelease(before[1] - 30, 100);
 	const wrote = w.settings.slice(settingsBefore);
-	expect(wrote.length === 1 && wrote[0].section === "Columns" && wrote[0].key === "EnginesColW" && wrote[0].value === "massw105", "release saves one value under the tab's width key (" + JSON.stringify(wrote) + ")");
+	expect(wrote.length === 1 && wrote[0].section === "Columns" && wrote[0].key === "Engines_ColW" && wrote[0].value === "massw105", "release saves one value under the tab's width key (" + JSON.stringify(wrote) + ")");
 	expect(w.saves === savesBefore + 1, "with one settings save (" + (w.saves - savesBefore) + ")");
-	expect(String(w.hub.columnSets.EnginesColW) === "massw105" && same(edges(), during), "the width stays after the drag");
+	expect(String(w.hub.columnSets.Engines_ColW) === "massw105" && same(edges(), during), "the width stays after the drag");
 
 	// Limits: a drag far to the left stops at the widest, far to the right at the narrowest.
 	b.onPress({ id: "colsize", data: { id: "mass", units: 105, perUnit: 1 } }, 200, 100);
@@ -1381,8 +1384,88 @@ scenario("a column's width follows a drag on its divider and is saved on release
 	const m = w.settings.length;
 	b.resetColumns();
 	const cleared = w.settings.slice(m);
-	expect(cleared.some((r) => r.key === "EnginesColW" && r.value === "") && w.hub.columnSets.EnginesColW === undefined, "Reset to default clears the tab's widths (" + JSON.stringify(cleared) + ")");
+	expect(cleared.some((r) => r.key === "Engines_ColW" && r.value === "") && w.hub.columnSets.Engines_ColW === undefined, "Reset to default clears the tab's widths (" + JSON.stringify(cleared) + ")");
 	expect(same(edges(), before), "and the default widths are back");
+});
+
+// ---- 8. the review of that build: the width key ------------------------------------------
+
+// A drag of Mass's divider 30 to the left on the open tab, as in the scenario above.
+function dragMass(w, from) {
+	const b = w.browser;
+	const x = b.colX(701, 10, 1, 3);
+	b.onPress({ id: "colsize", data: { id: "mass", units: from, perUnit: 1 } }, x, 100);
+	b.onMove(x - 30, 100);
+	b.onRelease(x - 30, 100);
+}
+// The width of each of the open tab's three columns, in a browser wide enough not to shrink them.
+function widthsOf(w) {
+	const e = [-1, 0, 1, 2].map((i) => w.browser.colX(701, 10, i, 3));
+	return [e[1] - e[0], e[2] - e[1], e[3] - e[2]];
+}
+
+scenario("a tab whose name ends in ColW keeps its own column set and its own widths", () => {
+	// A mod tab named "Deck ColW" has the key DeckColW, which is also the first form of
+	// the width key of a tab named Deck.
+	const tabs = [
+		{ name: "Deck", parts: [part(41, "Deck A")] },
+		{ name: "Deck ColW", parts: [part(51, "Wide Deck A")] },
+	];
+	const w = makeWorld({ tabs, start: 1 });
+	w.game.show();
+	const b = w.browser;
+	expect(b.tabKeyNow() === "DeckColW", "the tab's key ends in ColW (" + b.tabKeyNow() + ")");
+	b.saveColumns(["mass", "value"]);
+	expect(w.settings.some((r) => r.key === "DeckColW" && r.value === "mass,value") && same(b.tabColumns(), ["mass", "value"]), "its column set is saved under its key and shown (" + JSON.stringify(w.settings) + ")");
+	const n = w.settings.length;
+	dragMass(w, 75);
+	const wrote = w.settings.slice(n);
+	expect(same(wrote.map((r) => [r.key, r.value]), [["DeckColW_ColW", "massw105"]]), "its widths are saved under its key with the width suffix, apart from the set (" + JSON.stringify(wrote) + ")");
+	expect(String(w.hub.columnSets.DeckColW) === "mass,value", "and the set is still there (" + w.hub.columnSets.DeckColW + ")");
+	// The tab named Deck does not take the other tab's column set for its widths.
+	w.browser.onAct("cat", String(w.tile(["Deck"]).id));
+	expect(b.tabKeyNow() === "Deck" && same(widthsOf(w), [75, 75, 110]), "the tab named Deck shows the default widths (" + JSON.stringify(widthsOf(w)) + ")");
+	const m = w.settings.length;
+	dragMass(w, 75);
+	expect(same(w.settings.slice(m).map((r) => [r.key, r.value]), [["Deck_ColW", "massw105"]]), "a drag there writes only its own width key (" + JSON.stringify(w.settings.slice(m)) + ")");
+	b.resetColumns();
+	expect(String(w.hub.columnSets.DeckColW) === "mass,value" && String(w.hub.columnSets.DeckColW_ColW) === "massw105", "and Reset to default there leaves the other tab's set and widths alone (" + JSON.stringify(w.hub.columnSets) + ")");
+	// The two forms are told apart by the key, and for the first form by the value.
+	const holds = w.Browser.statics.holdsWidths;
+	expect(holds("Habs_ColW", "massw90") && holds("DeckColW_ColW", "massw90") && holds("HabsColW", "massw90,valuew130"), "a width key, and a first-form key with a width list, hold widths");
+	expect(!holds("DeckColW", "mass,value") && !holds("Habs", "massw90") && !holds("ColW", "massw90") && !holds("HabsSort", "mass-") && !holds("HabsColW", ""), "a tab's set under a key ending in ColW does not");
+	const isList = w.Browser.statics.isWidthList;
+	expect(isList("massw90") && isList("hullw48,massw220,valuew130") && !isList("mass,value") && !isList("massw90,value") && !isList("massw999") && !isList("massw47") && !isList("") && !isList("ma.ssw90") && !isList("w90") && !isList("a1w100,b2w100,c3w100,d4w100,e5w100,f6w100,g7w100,h8w100,i9w100"),
+		"a width list is entries of id, w and a width in range, and nothing else");
+});
+
+scenario("widths saved under the first key form still load, and move to the new key", () => {
+	// An ini written before the key changed: EnginesColW=massw90,valuew130.
+	const w = makeWorld({ tabs: [{ name: "Engines", parts: [part(31, "Engine A")] }], start: 0 });
+	w.hub.columnSets.EnginesColW = "massw90,valuew130";
+	w.game.show();
+	const b = w.browser;
+	expect(same(widthsOf(w), [75, 90, 130]), "the old widths are shown as before (" + JSON.stringify(widthsOf(w)) + ")");
+	expect(w.settings.length === 0 && w.saves === 0, "loading them writes nothing");
+	// The next drag saves in the new form, keeps the other old width and clears the old key.
+	dragMass(w, 90);
+	const wrote = w.settings.map((r) => [r.key, r.value]);
+	expect(same(wrote, [["EnginesColW", ""], ["Engines_ColW", "massw120,valuew130"]]) && w.saves === 1, "a drag carries them to the new key and clears the old one, in one save (" + JSON.stringify(wrote) + ", saves " + w.saves + ")");
+	expect(w.hub.columnSets.EnginesColW === undefined && same(widthsOf(w), [75, 120, 130]), "and the widths stay (" + JSON.stringify(widthsOf(w)) + ")");
+
+	// Reset to default clears old widths too, so they do not come back.
+	const w2 = makeWorld({ tabs: [{ name: "Engines", parts: [part(31, "Engine A")] }], start: 0 });
+	w2.hub.columnSets.EnginesColW = "massw90";
+	w2.game.show();
+	w2.browser.resetColumns();
+	expect(w2.settings.some((r) => r.key === "EnginesColW" && r.value === "") && w2.hub.columnSets.EnginesColW === undefined && same(widthsOf(w2), [75, 75, 110]), "Reset to default clears the old key (" + JSON.stringify(w2.settings) + ")");
+
+	// The new key wins when a file has both.
+	const w3 = makeWorld({ tabs: [{ name: "Engines", parts: [part(31, "Engine A")] }], start: 0 });
+	w3.hub.columnSets.EnginesColW = "massw90";
+	w3.hub.columnSets.Engines_ColW = "massw150";
+	w3.game.show();
+	expect(same(widthsOf(w3), [75, 150, 110]), "with both keys in the file the new one is used (" + JSON.stringify(widthsOf(w3)) + ")");
 });
 
 console.log("");

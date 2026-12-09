@@ -37,7 +37,7 @@ package
    //    "on ship" and "hidden by level" have no game data.
    //    A tab's type is read from a table of the game's labels (TAB_TYPES); a tab that is
    //    not in it, a mod's own tab included, gives its label as the type.
-   // Author: Moragar. Last modified: 2026-12-08.
+   // Author: Moragar. Last modified: 2026-12-09.
    public class HsbBrowser extends HsbBox
    {
       // Leading brand on the part name, used only after the keyword read and a bracketed
@@ -58,9 +58,15 @@ package
       // Half the width of the strip on a header divider that takes the drag.
       private static const COL_GRIP:Number = 4;
       // A tab's column widths are saved under its key with this suffix, beside its
-      // column set and its sort ("HabsColW" beside "Habs" and "HabsSort"). Four letters,
-      // so the longest tab key still fits the plugin's key limit.
-      internal static const WIDTH_KEY:String = "ColW";
+      // column set and its sort ("Habs_ColW" beside "Habs" and "HabsSort"). A tab key
+      // is letters and digits only, so the underscore keeps a width key apart from
+      // every tab's own key: a tab named "Deck ColW" has the set "DeckColW" and the
+      // widths "DeckColW_ColW". The plugin checks the same form (kWidthKeySuffix).
+      internal static const WIDTH_KEY:String = "_ColW";
+      // The first form of the width key, without the underscore. A file written with
+      // it still loads (savedWidths), and the key is dropped when the tab's widths
+      // are next saved or reset (dropOldWidths).
+      internal static const OLD_WIDTH_KEY:String = "ColW";
       // The plugin keeps at most this many entries in one [Columns] value (kMaxColumns).
       private static const MAX_SAVED_WIDTHS:int = 8;
       // Maker rows are taller than part rows in the compact list (41 against 37 in mockup 1).
@@ -1756,6 +1762,7 @@ package
             delete this.hsb.columnSets[this.tabId + WIDTH_KEY];
             this.hsb.setSetting("Columns",this.tabId + WIDTH_KEY,"");
          }
+         this.dropOldWidths();
          this.widthMap = null;
          this.hsb.saveSettings();
          this.rebuild();
@@ -5651,19 +5658,94 @@ package
          var i:int = 0;
          while(i < bits.length)
          {
-            var bit:String = String(bits[i]);
-            var d:int = bit.length;
-            while(d > 0 && bit.charAt(d - 1) >= "0" && bit.charAt(d - 1) <= "9") { d--; }
-            // id, then "w", then one to three digits.
-            if(d >= 2 && d < bit.length && bit.length - d <= 3 && bit.charAt(d - 1) == "w")
-            {
-               var id:String = HsbPillModel.columnId(bit.substring(0,d - 1));
-               var units:Number = Number(bit.substring(d));
-               if(id.length > 0 && units >= COL_MIN && units <= COL_MAX) { out[id] = units; }
-            }
+            var entry:Object = widthEntry(String(bits[i]));
+            if(entry != null) { out[String(entry.id)] = Number(entry.units); }
             i++;
          }
          return out;
+      }
+
+      // Purpose: one entry of a width list. Inputs: "massw90": a column id, the
+      //    letter w and one to three digits. Outputs: {id, units, plain}, or null
+      //    when the text has another form or the width is outside COL_MIN..COL_MAX.
+      //    plain is true when the id is letters and digits only, as the plugin
+      //    requires of a saved entry. Dependencies: HsbPillModel.columnId.
+      // Author: Moragar. Last modified: 2026-12-09.
+      private static function widthEntry(param1:String):Object
+      {
+         var d:int = param1.length;
+         while(d > 0 && param1.charAt(d - 1) >= "0" && param1.charAt(d - 1) <= "9") { d--; }
+         if(d < 2 || d >= param1.length || param1.length - d > 3 || param1.charAt(d - 1) != "w") { return null; }
+         var raw:String = param1.substring(0,d - 1);
+         var id:String = HsbPillModel.columnId(raw);
+         var units:Number = Number(param1.substring(d));
+         if(id.length == 0 || units < COL_MIN || units > COL_MAX) { return null; }
+         return {"id":id,"units":units,"plain":id.toLowerCase() == raw.toLowerCase()};
+      }
+
+      // Purpose: tell a saved width list from a column set, for a key in the first
+      //    form of the width key ("<tab>ColW"), which a tab can have as its own key.
+      // Inputs: the saved value. Outputs: true when every entry is a width entry as
+      //    the plugin wrote it (hsb::ValidWidthValue): at most MAX_SAVED_WIDTHS of
+      //    them, each a plain id, w and a width in range. A column set is a list of
+      //    column ids, and no column id the game names ends in w and such a number.
+      // Dependencies: widthEntry.
+      // Author: Moragar. Last modified: 2026-12-09.
+      internal static function isWidthList(param1:String):Boolean
+      {
+         if(param1 == null || param1.length == 0) { return false; }
+         var bits:Array = param1.split(",");
+         if(bits.length > MAX_SAVED_WIDTHS) { return false; }
+         var i:int = 0;
+         while(i < bits.length)
+         {
+            var entry:Object = widthEntry(String(bits[i]));
+            if(entry == null || entry.plain != true) { return false; }
+            i++;
+         }
+         return true;
+      }
+
+      // Purpose: whether a [Columns] entry holds column widths, so the column
+      //    chooser does not name it as a tab with a set of its own.
+      // Inputs: the key and its value. Outputs: true for a key in the width form
+      //    ("<tab>_ColW"), and for a key in the first form ("<tab>ColW") whose value
+      //    is a width list; false for a tab's column set, also when the tab's own
+      //    key ends in ColW. Dependencies: isWidthList.
+      // Author: Moragar. Last modified: 2026-12-09.
+      internal static function holdsWidths(param1:String, param2:String):Boolean
+      {
+         if(param1 == null) { return false; }
+         if(param1.length > WIDTH_KEY.length && param1.substr(-WIDTH_KEY.length) == WIDTH_KEY) { return true; }
+         return param1.length > OLD_WIDTH_KEY.length && param1.substr(-OLD_WIDTH_KEY.length) == OLD_WIDTH_KEY && isWidthList(param2);
+      }
+
+      // Purpose: the open tab's saved widths. Inputs: none. Outputs: the width list
+      //    under "<tab>_ColW"; when the tab has none, the list a file from the first
+      //    form holds under "<tab>ColW"; else "". Dependencies: hub.columnSets.
+      // Author: Moragar. Last modified: 2026-12-09.
+      private function savedWidths():String
+      {
+         var now:* = this.hsb.columnSets[this.tabId + WIDTH_KEY];
+         if(now != null) { return String(now); }
+         var old:* = this.hsb.columnSets[this.tabId + OLD_WIDTH_KEY];
+         return old != null && isWidthList(String(old)) ? String(old) : "";
+      }
+
+      // Purpose: remove the open tab's widths in the first key form, so they do not
+      //    come back after a reset and the file keeps one form. Called when the
+      //    tab's widths are saved or reset; the caller saves the settings.
+      // Outputs: hub.columnSets and one cleared [Columns] key. A value under that
+      //    key that is not a width list is another tab's column set and is kept.
+      // Dependencies: isWidthList, setSetting.
+      // Author: Moragar. Last modified: 2026-12-09.
+      private function dropOldWidths():void
+      {
+         var key:String = this.tabId + OLD_WIDTH_KEY;
+         var old:* = this.hsb.columnSets[key];
+         if(old == null || !isWidthList(String(old))) { return; }
+         delete this.hsb.columnSets[key];
+         this.hsb.setSetting("Columns",key,"");
       }
 
       // Purpose: a width list for the settings file. Inputs: column id to width, and
@@ -5708,8 +5790,7 @@ package
          if(this.widthDrag != null && String(this.widthDrag.id) == param1) { return Number(this.widthDrag.units); }
          if(this.widthMap == null)
          {
-            var raw:* = this.hsb.columnSets[this.tabId + WIDTH_KEY];
-            this.widthMap = parseWidths(raw != null ? String(raw) : "");
+            this.widthMap = parseWidths(this.savedWidths());
          }
          var saved:* = this.widthMap[param1];
          return saved != null ? Number(saved) : defaultUnits(param1);
@@ -5783,9 +5864,10 @@ package
       // Purpose: end the drag and save the width. One settings write per drag that
       //    changed a width, as the column set and the sort are saved; a press without
       //    a move writes nothing.
-      // Outputs: hub.columnSets and the [Columns] key "<tab>ColW".
-      // Dependencies: setSetting, saveSettings (the plugin writes the file off the
-      //    UI thread).
+      // Outputs: hub.columnSets and the [Columns] key "<tab>_ColW". Widths a file
+      //    held in the first key form are carried over and that key is cleared.
+      // Dependencies: savedWidths, dropOldWidths, setSetting, saveSettings (the
+      //    plugin writes the file off the UI thread).
       override internal function onRelease(param1:Number, param2:Number):void
       {
          var drag:Object = this.widthDrag;
@@ -5793,9 +5875,10 @@ package
          this.widthDrag = null;
          if(Number(drag.units) == Number(drag.start)) { return; }
          var key:String = this.tabId + WIDTH_KEY;
-         var map:Object = parseWidths(this.hsb.columnSets[key] != null ? String(this.hsb.columnSets[key]) : "");
+         var map:Object = parseWidths(this.savedWidths());
          map[String(drag.id)] = Number(drag.units);
          var text:String = this.widthText(map,this.columns());
+         this.dropOldWidths();
          if(text.length > 0) { this.hsb.columnSets[key] = text; }
          else { delete this.hsb.columnSets[key]; }
          this.widthMap = null;

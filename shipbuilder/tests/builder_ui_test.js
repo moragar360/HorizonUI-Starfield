@@ -349,10 +349,16 @@ scenario("the column chooser keeps its look when the list is short, and fits a s
 	// Done saves the chosen set.
 	const c = chooser(t, 8, 1080, 1);
 	// A tab's saved sort and widths sit beside its column set and are not named as tabs.
-	c.hub.columnSets = { Engines: "hull,mass", EnginesSort: "mass-", EnginesColW: "massw90", HabsColW: "valuew130" };
+	// Widths are under "<tab>_ColW"; a file from the first key form has them under "<tab>ColW".
+	c.hub.columnSets = { Engines: "hull,mass", EnginesSort: "mass-", Engines_ColW: "massw90", EnginesColW: "massw90", HabsColW: "valuew130", Habs_ColW: "valuew130" };
 	c.pop.paint();
 	const line = screen.textsOf(c.pop).map((f) => f.text).find((s) => s.indexOf("Other tabs") === 0) || "";
 	expect(line.indexOf("Engines") > 0 && line.indexOf("ColW") < 0 && line.indexOf("Sort") < 0, "saved widths and sorts are not named as tabs (" + line + ")");
+	// A tab whose own key ends in ColW has a set of its own and is named.
+	c.hub.columnSets = { Engines: "hull,mass", DeckColW: "mass,value", DeckColW_ColW: "massw90", DeckColWSort: "mass-" };
+	c.pop.paint();
+	const named = screen.textsOf(c.pop).map((f) => f.text).find((s) => s.indexOf("Other tabs") === 0) || "";
+	expect(named.indexOf("DeckColW") > 0 && named.indexOf("Engines") > 0 && named.indexOf("_ColW") < 0 && named.indexOf("Sort") < 0, "a tab whose key ends in ColW is named with its set, and its widths and sort are not (" + named + ")");
 	c.pop.onAct("toggle", "col2");
 	c.pop.onAct("done", null);
 	expect(same(c.state.saved, ["value", "mass", "col2"]), "Done saves the chosen set (" + JSON.stringify(c.state.saved) + ")");
@@ -441,7 +447,7 @@ scenario("the list header has a divider per column that takes a drag", () => {
 	expect(Math.abs(mid(grips()[1])[0] - (at[0] - 40)) < 0.01, "and its divider is under the pointer");
 	expect(settings.length === 0, "nothing is saved during the drag");
 	b.onRelease(at[0] - 40, at[1]);
-	expect(same(settings, [["Columns", "EnginesColW", "massw115"]]), "the release saves the width under the tab's key (" + JSON.stringify(settings) + ")");
+	expect(same(settings, [["Columns", "Engines_ColW", "massw115"]]), "the release saves the width under the tab's key (" + JSON.stringify(settings) + ")");
 	paint();
 	expect(Math.abs(widthOf("mass") - (massBefore + 40)) < 0.01, "and the width stays");
 });

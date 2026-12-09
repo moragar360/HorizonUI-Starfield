@@ -7,7 +7,7 @@
 // removed, so the user file only holds what the player changed. Unknown lines and comments
 // in the file are kept as they are.
 // Dependencies: hsb_arrange.h (Arrange values, hex, trim, fold). No game calls.
-// Author: Moragar. Last modified: 2026-12-07.
+// Author: Moragar. Last modified: 2026-12-09.
 
 #include "hsb_arrange.h"
 
@@ -27,7 +27,10 @@ inline constexpr int kBrowserWidthMax = 980;
 inline constexpr int kOpacityMinHundredths = 40;
 inline constexpr int kScaleMinHundredths = 80;
 inline constexpr int kScaleMaxHundredths = 130;
-inline constexpr std::size_t kMaxColumnKey = 36;
+// A tab key is letters and digits only (HsbPillModel.tabKey keeps at most this many).
+// A [Columns] key is a tab key, or a tab key with "Sort" after it.
+inline constexpr std::size_t kMaxTabKey = 32;
+inline constexpr std::size_t kMaxColumnKey = kMaxTabKey + 4;
 inline constexpr std::size_t kMaxColumnId = 32;
 inline constexpr std::size_t kMaxColumns = 8;
 inline constexpr std::size_t kMaxSettingUpdates = 128;
@@ -148,10 +151,23 @@ inline bool ValidColumnValue(bool sort, std::string_view value)
 }
 
 // Column widths the player set by dragging a header divider, saved per tab under the
-// key "<tab>ColW". The movie clamps a drag to the same limits (HsbBrowser COL_MIN, COL_MAX).
+// key "<tab>_ColW". The movie clamps a drag to the same limits (HsbBrowser COL_MIN, COL_MAX).
+// A tab key has no underscore, so a width key is never a tab's own key: a tab named
+// "Deck ColW" keeps its column set under "DeckColW" and its widths under "DeckColW_ColW".
 inline constexpr int kMinColumnWidth = 48;
 inline constexpr int kMaxColumnWidth = 220;
-inline constexpr std::string_view kWidthKeySuffix = "ColW";
+inline constexpr std::string_view kWidthKeySuffix = "_ColW";
+// The first form of the width key was "<tab>ColW", which is also the key of a tab whose
+// name ends in ColW. A file written with it still loads: under such a key a width list is
+// kept as it is (the movie reads it as the widths of <tab> while that tab has none in the
+// new form), and any other value is checked as the column set of the tab with that key.
+inline constexpr std::string_view kOldWidthKeySuffix = "ColW";
+
+// True when text is tail with at least one character before it.
+inline bool EndsWith(std::string_view text, std::string_view tail)
+{
+	return text.size() > tail.size() && text.compare(text.size() - tail.size(), tail.size(), tail) == 0;
+}
 
 // Purpose: check a saved width list. Inputs: up to kMaxColumns entries joined by commas,
 //    each a column id, the letter w and a width in layout units ("massw90,valuew130").
@@ -315,16 +331,23 @@ inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std
 	}
 	if (EqualsFold(section, "Columns")) {
 		out.section = "Columns";
-		if (!AlnumSpan(key, kMaxColumnKey) || ObjectMemberName(key)) return false;
+		// Three kinds of key: "<tab>_ColW" (widths), "<tab>Sort" (a sort) and "<tab>" (a
+		// column set). Only the width key has a character a tab key cannot have.
+		const bool widths = EndsWith(key, kWidthKeySuffix);
+		const std::string_view tab = widths ? std::string_view(key).substr(0, key.size() - kWidthKeySuffix.size()) : std::string_view(key);
+		if (!AlnumSpan(tab, widths ? kMaxTabKey : kMaxColumnKey) || ObjectMemberName(tab)) return false;
 		out.key = key;
 		if (value.empty()) {
 			out.isDefault = true;
 			return true;
 		}
-		const bool sort = key.size() > 4 && key.compare(key.size() - 4, 4, "Sort") == 0;
-		const bool widths = key.size() > kWidthKeySuffix.size() &&
-			key.compare(key.size() - kWidthKeySuffix.size(), kWidthKeySuffix.size(), kWidthKeySuffix) == 0;
-		if (widths ? !ValidWidthValue(value) : !ValidColumnValue(sort, value)) return false;
+		if (widths) {
+			if (!ValidWidthValue(value)) return false;
+		} else {
+			const bool sort = EndsWith(key, "Sort");
+			const bool oldWidths = !sort && EndsWith(key, kOldWidthKeySuffix);
+			if (!ValidColumnValue(sort, value) && !(oldWidths && ValidWidthValue(value))) return false;
+		}
 		out.value = value;
 		return true;
 	}

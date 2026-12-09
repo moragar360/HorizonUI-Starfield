@@ -294,8 +294,10 @@ package
          for(key in this.hsb.columnSets)
          {
             // A tab's sort and its column widths are saved beside its set, under the tab's
-            // key with a suffix: they are not tabs.
-            if(key == this.browser.tabKeyNow() || (key.length > 4 && (key.substr(-4) == "Sort" || key.substr(-4) == HsbBrowser.WIDTH_KEY))) { continue; }
+            // key with a suffix: they are not tabs. A tab whose own key ends in ColW is
+            // one (HsbBrowser.holdsWidths tells its set from widths saved in the first
+            // key form).
+            if(key == this.browser.tabKeyNow() || (key.length > 4 && key.substr(-4) == "Sort") || HsbBrowser.holdsWidths(key,String(this.hsb.columnSets[key]))) { continue; }
             if(String(this.hsb.columnSets[key]).length == 0) { continue; }
             names.push(this.browser.tabNameFor(key));
          }
