@@ -3690,6 +3690,9 @@ void BuildApply()
 	blob += "bymaker=" + hsb::SettingOr(ini, "Layout", "GroupByMaker", hsb::SettingOr(shipped, "Layout", "GroupByMaker", "both")) + "\n";
 	blob += "remember=" + hsb::SettingOr(ini, "Layout", "RememberLayout", "1") + "\n";
 	blob += "browserw=" + hsb::SettingOr(ini, "Layout", "BrowserWidth", "0") + "\n";
+	// 0 leaves the hangar page (the first Ship Services screen) to the game. Read from the
+	// player file, then the installed default, then on. The movie never writes it.
+	blob += "hangar=" + hsb::SettingOr(ini, "Layout", "HangarRestyle", hsb::SettingOr(shipped, "Layout", "HangarRestyle", "1")) + "\n";
 	blob += "notice=" + hsb::SettingOr(ini, "Notices", "ShowConflictNotice", "1") + "\n";
 	blob += "keyhide=" + hsb::SettingOr(ini, "Keys", "HideAll", "H") + "\n";
 	blob += "keyfind=" + hsb::SettingOr(ini, "Keys", "Find", "/") + "\n";

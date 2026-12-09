@@ -5332,6 +5332,28 @@ static void CheckHangar(const fs::path& root)
 		"the hangar log lines carry reasons, field names and clip names, never a ship name or an amount");
 	Expect(Has(FunctionBody(hub, "applyKey"), "case \"hangar\": this.hangarRestyle = v != \"0\"; break;") && Has(hub, "internal var hangarRestyle:Boolean = true;"),
 		"the movie reads the hangar switch, on by default");
+
+	// The switch: Layout/HangarRestyle in the player file, then the installed default, then on.
+	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
+	const std::string apply = CppBody(plugin, "void BuildApply(");
+	Expect(Has(apply, "blob += \"hangar=\" + hsb::SettingOr(ini, \"Layout\", \"HangarRestyle\", hsb::SettingOr(shipped, \"Layout\", \"HangarRestyle\", \"1\")) + \"\\n\";"),
+		"the plugin sends the hangar switch from the player file, then the installed default, then on");
+	const std::string defaults = ReadFile(root / "Interface" / "HorizonUI" / "shipbuilder" / "HorizonShipBuilder.default.ini");
+	Expect(hsb::SettingOr(defaults, "Layout", "HangarRestyle", "") == "1", "the installed default turns the hangar page on");
+	Expect(hsb::SettingOr("[Layout]\nHangarRestyle=0\n", "Layout", "HangarRestyle", "1") == "0" && hsb::SettingOr("[Layout]\nUiScale=1.10\n", "Layout", "HangarRestyle", "1") == "1" &&
+			hsb::SettingOr("[Layout]\nHangarRestyle=maybe\n", "Layout", "HangarRestyle", "1") == "1",
+		"a player file with HangarRestyle=0 turns it off; without the key, or with a value that is not 0 or 1, it stays on");
+	hsb::Setting flag;
+	Expect(hsb::CheckSetting("Layout", "HangarRestyle", "0", flag) && flag.key == "HangarRestyle" && flag.value == "0" && !flag.isDefault &&
+			hsb::CheckSetting("layout", "hangarrestyle", "1", flag) && flag.isDefault && !hsb::CheckSetting("Layout", "HangarRestyle", "2", flag) &&
+			!hsb::CheckSetting("Layout", "HangarRestyle", "", flag),
+		"HangarRestyle is a 0 or 1 flag whose default is 1");
+	hsb::Setting scale;
+	Expect(hsb::CheckSetting("Layout", "UiScale", "1.10", scale) &&
+			hsb::MergeSettings("[Layout]\nHangarRestyle=0\n", { scale }) == "[Layout]\nHangarRestyle=0\nUiScale=1.10\n",
+		"saving another setting keeps the player's HangarRestyle line");
+	const std::string settingsPanel = ReadFile(root / "actionscript" / "HsbSettings.as");
+	Expect(!settingsPanel.empty() && !Has(settingsPanel, "HangarRestyle") && !Has(hub, "\"HangarRestyle\""), "the movie never writes the hangar switch");
 }
 
 int main()

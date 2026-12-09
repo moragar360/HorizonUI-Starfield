@@ -294,6 +294,14 @@ inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std
 			out.isDefault = out.value == "1";
 			return true;
 		}
+		if (EqualsFold(key, "HangarRestyle")) {
+			// 0 leaves the hangar page (the first Ship Services screen) to the game.
+			// Set by hand in the player file; Settings has no switch for it.
+			if (!ParseFlag(value, out.value)) return false;
+			out.key = "HangarRestyle";
+			out.isDefault = out.value == "1";
+			return true;
+		}
 		return false;
 	}
 	if (EqualsFold(section, "Panels")) {
