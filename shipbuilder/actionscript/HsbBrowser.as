@@ -547,6 +547,7 @@ package
          var raw:String = String(param1.sCategoryName);
          var wasTab:String = this.tabName;
          this.tabName = this.cleanText(raw);
+         if(this.tabName != wasTab) { this.movedSel = ""; }
          this.tabId = HsbPillModel.tabKey(raw);
          this.statName = this.cleanText(param1.sStatName1);
          this.statId = HsbPillModel.columnId(String(param1.sStatName1)).toLowerCase();
@@ -1098,11 +1099,119 @@ package
             if(String(src[i].tab) != this.tabName)
             {
                var r:Object = this.poolRow(src[i].row,String(src[i].tab),i);
+               // A press on such a row opens its menu here (openMoved) instead of
+               // leaving for the part's own tab.
+               r.moved = true;
                if(this.passes(r,c)) { out.push(r); }
             }
             i++;
          }
          return out;
+      }
+
+      // The form id of the Moved-here row picked last, drawn selected; "" for none.
+      private var movedSel:String = "";
+
+      // The Moved-here row with a list id, or null: only those rows open the menu.
+      private function movedRow(param1:String):Object
+      {
+         var i:int = 0;
+         while(i < this.leaves.length)
+         {
+            if(String(this.leaves[i].id) == param1) { return this.leaves[i].moved == true ? this.leaves[i] : null; }
+            i++;
+         }
+         return null;
+      }
+
+      // Purpose: select a part in the tab it was moved to and offer what can be done
+      //    with it there. The game does not list the part on this tab, so it cannot
+      //    be previewed or picked like a row of the game's list, and it is hidden on
+      //    its own tab: before this menu a press left for that tab, where the part
+      //    was not in the list, and nothing could move it back.
+      // Inputs: the Moved-here row (poolRow: form id, name, the tab it came from).
+      // Outputs: the row drawn selected and a menu under it: place the part, open
+      //    the Assign panel for it, move it back to its own tab, or reset it.
+      // Dependencies: HsbDialog.menu, beginJump, HsbAssign.open, moveBack. Runs on a
+      //    press. No game call until a row of the menu is picked.
+      // Author: Moragar. Last modified: 2026-12-09.
+      private function openMoved(param1:Object):void
+      {
+         var home:String = String(param1.findTab);
+         var self:HsbBrowser = this;
+         this.movedSel = String(param1.formId);
+         var items:Array = [
+            {"label":"Place part","id":"moved","data":"place","right":home},
+            {"label":"Assign\u2026","id":"moved","data":"assign"},
+            {"label":"Move back to " + home,"id":"moved","data":"back","accent":true},
+            {"label":"Reset part","id":"moved","data":"reset","accent":true}
+         ];
+         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,"MOVED PART",items,function(param2:String, param3:*):void
+         {
+            switch(String(param3))
+            {
+               case "place":
+                  self.movedSel = "";
+                  self.beginJump(home,String(param1.findName),String(param1.formId),true);
+                  break;
+               case "assign":
+                  HsbAssign.open(self.kit,self.hsb,self.formRow(param1));
+                  break;
+               case "back":
+                  self.moveBack(param1,false);
+                  break;
+               case "reset":
+                  self.moveBack(param1,true);
+                  break;
+            }
+         });
+         // The menu hangs under the pressed row, inside the browser card.
+         var at:Object = this.hitFor("leaf",String(param1.id));
+         if(at != null)
+         {
+            var right:Number = this.x + (this.boxW - 8 - menu.boxW) * this.scaleX;
+            menu.anchorX = Math.max(this.x + 8 * this.scaleX,Math.min(this.x + (Number(at.x) + 24) * this.scaleX,right));
+            menu.anchorY = this.y + (Number(at.y) + Number(at.h) + 2) * this.scaleY;
+         }
+         this.hsb.openPop(menu);
+         this.hsb.note("MOVED menu from=" + home);
+         this.invalidate();
+      }
+
+      // A saved row as the Assign panel takes it: Assign saves by form id, and a saved
+      // row's list id is not one (as savedTarget).
+      private function formRow(param1:Object):Object
+      {
+         var out:Object = {};
+         var key:String;
+         for(key in param1) { out[key] = param1[key]; }
+         out.id = String(param1.formId);
+         return out;
+      }
+
+      // Purpose: put a moved part back on its own tab, or reset it.
+      // Inputs: the Moved-here row; true to reset (the maker, type, tag and category
+      //    the player set are all dropped, as the Assign panel's RESET), false to
+      //    clear only the category (the maker, type and tag stay).
+      // Outputs: one assign line; the part leaves this list and is listed on its own
+      //    tab again. When the plugin did not store it, the reason shows on the hint
+      //    line under the controls.
+      // Dependencies: saveAssign, assignFailText. The file write is the plugin's.
+      // Author: Moragar. Last modified: 2026-12-09.
+      private function moveBack(param1:Object, param2:Boolean):void
+      {
+         var name:String = String(param1.name).split("\t").join(" ").split("\n").join(" ");
+         if(name.length > 96) { name = name.substring(0,96); }
+         var line:String = String(param1.formId) + "\t\t\t\t\t" + name + "\t" + (param2 ? "R" : "C");
+         this.movedSel = "";
+         if(this.saveAssign([line]))
+         {
+            this.hsb.note("MOVED " + (param2 ? "reset" : "back") + " to=" + String(param1.findTab));
+            return;
+         }
+         this.jumpHintAt = this.tabName;
+         this.jumpHint = this.assignFailText();
+         this.invalidate();
       }
 
       // Purpose: show the saved list of a game tab that is not on the game's ring now
@@ -4091,8 +4200,19 @@ package
                this.invalidate();
                break;
             case "leaf":
-               if(String(param2).indexOf("find:") == 0) { this.jumpFind(String(param2)); }
-               else { this.placePart(String(param2)); }
+               if(String(param2).indexOf("find:") == 0)
+               {
+                  // A part moved to this tab is picked here; any other saved row or
+                  // Find hit goes to the tab the game lists it on.
+                  var movedPick:Object = this.movedRow(String(param2));
+                  if(movedPick != null) { this.openMoved(movedPick); }
+                  else { this.jumpFind(String(param2)); }
+               }
+               else
+               {
+                  this.movedSel = "";
+                  this.placePart(String(param2));
+               }
                break;
             case "banner.dismiss": this.hsb.dismissBanner(false); break;
             case "banner.never": this.hsb.dismissBanner(true); break;
@@ -5724,14 +5844,16 @@ package
                // Part names under a size row line up past its chevron; under a maker they start
                // where the size rows' chevrons do.
                var nx:Number = x0 + 14 + indent + (depth >= 2 ? 6 : 0);
-               if(sel)
+               // A Moved-here row picked for its menu is drawn like the selected part.
+               var marked:Boolean = sel || (row.moved == true && this.movedSel.length > 0 && String(row.formId) == this.movedSel);
+               if(marked)
                {
                   var hx:Number = depth > 0 ? nx - 11 : x0;
                   k.fill(g,hx,y,x0 + wRow - hx,rowH,6,HsbKit.SELECT,1);
                   k.fill(g,hx + 2,y + 8,3,rowH - 16,0,k.accent,1);
                }
                var color:uint = Boolean(row.disabled) ? HsbKit.DIM : HsbKit.TEXT;
-               var nl:TextField = this.rowField(sel ? "nameSel" : "name",14,color,sel);
+               var nl:TextField = this.rowField(marked ? "nameSel" : "name",14,color,marked);
                k.put(nl,String(item.short),color);
                k.fit(nl,Math.max(k.u(40),nameEnd - nx));
                var ny:Number = detailed ? y + 4 : y + (rowH - nl.height) / 2;

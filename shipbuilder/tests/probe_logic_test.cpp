@@ -4825,7 +4825,7 @@ static void CheckRound4(const fs::path& root)
 			Has(FunctionBody(browser, "rowField"), "this.kit.reuse(tf);") &&
 			Has(FunctionBody(browser, "paintCells"), "tf = this.rowField(strong ? \"cellStrong\" : \"cell\",14,ink,strong,0,\"right\");") &&
 			!Has(FunctionBody(browser, "paintCells"), "k.text(") &&
-			Has(FunctionBody(browser, "paintList"), "this.rowField(sel ? \"nameSel\" : \"name\",14,color,sel);") &&
+			Has(FunctionBody(browser, "paintList"), "this.rowField(marked ? \"nameSel\" : \"name\",14,color,marked);") &&
 			Has(FunctionBody(browser, "paintList"), "this.beginRows();") &&
 			Has(FunctionBody(browser, "paintList"), "this.endRows();") &&
 			InOrder(FunctionBody(browser, "paint", "internal"), {"this.parkGrid();", "this.parkRows();", "this.wipe();"}) &&

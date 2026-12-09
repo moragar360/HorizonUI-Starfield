@@ -1040,6 +1040,104 @@ scenario("a rested hover previews nothing while the lap runs", () => {
 
 // ---- 7. the first in-game test of the parts view build -----------------------------------
 
+// Two tabs. Engine B (32) was moved to Habs with the Assign panel; its shipped row has
+// no category. The toy plugin stores assignments.
+function movedWorld(extra) {
+	const tabs = [
+		{ name: "Habs", parts: [part(21, "Hab A"), part(22, "Hab B")], stat: "$VALUE" },
+		{ name: "Engines", parts: [part(31, "Engine A"), part(32, "Engine B")] },
+	];
+	const w = makeWorld(Object.assign({
+		tabs, start: 0, store: true,
+		makers: { 32: "Slayton Aerospace\tEngine\tFast\tHabs" },
+		shipped: { 32: "Slayton Aerospace\tEngine\t\t" },
+	}, extra || {}));
+	w.game.show();
+	// The engines were listed once this visit, so the saved lists name them.
+	w.browser.onAct("cat", String(w.tile(["Engines"]).id));
+	w.browser.onAct("cat", String(w.tile(["Habs"]).id));
+	// Open the Moved here group, as a press on its header does.
+	const group = w.browser.flat.find((f) => f.type === "group" && String(f.key).indexOf("c:") === 0);
+	if (group) w.browser.onAct("group", group.key);
+	w.movedId = () => w.shownIds().find((id) => id.indexOf("find:") === 0);
+	return w;
+}
+
+scenario("a part moved to this tab is picked here and can be moved back", () => {
+	const w = movedWorld();
+	const row = w.movedId();
+	expect(row !== undefined, "Habs lists the engine that was moved to it under Moved here (" + JSON.stringify(w.shownIds()) + ")");
+	w.reset();
+	w.browser.onAct("leaf", String(row));
+	expect(w.game.index === 0 && w.offsets().length === 0, "a press on it stays on Habs: no category change is sent (index " + w.game.index + ", offsets " + JSON.stringify(w.offsets()) + ")");
+	expect(w.game.placed.length === 0, "and places nothing (" + JSON.stringify(w.game.placed) + ")");
+	expect(String(w.browser.movedSel) === "32", "the row is the selected one (" + w.browser.movedSel + ")");
+	const menu = w.menus[w.menus.length - 1];
+	const labels = menu ? menu.items.map((it) => String(it.label)) : [];
+	expect(menu !== undefined && labels.indexOf("Move back to Engines") >= 0 && labels.indexOf("Reset part") >= 0, "a menu offers to move it back to its own tab or reset it (" + labels.join(" | ") + ")");
+	expect(labels.indexOf("Place part") >= 0 && labels.some((l) => l.indexOf("Assign") === 0), "and to place it or open Assign for it (" + labels.join(" | ") + ")");
+
+	// Move back: one assign line that clears the category and nothing else.
+	w.reset();
+	menu.pick("back");
+	const sentLine = w.calls("assign").map((c) => c.text.split("\t"));
+	expect(sentLine.length === 1 && sentLine[0][0] === "32" && sentLine[0][4] === "" && sentLine[0][6] === "C", "Move back saves the part's form id with an empty category (" + JSON.stringify(sentLine) + ")");
+	expect(w.movedId() === undefined, "the part leaves Habs (" + JSON.stringify(w.shownIds()) + ")");
+	w.browser.onAct("cat", String(w.tile(["Engines"]).id));
+	expect(same(w.rowIds(), ["31", "32"]) && w.shownIds().indexOf("32") >= 0, "and is listed on Engines again (" + JSON.stringify(w.shownIds()) + ")");
+	const back = w.browser.partRows().find((r) => String(r.id) === "32");
+	expect(back && String(back.maker) === "Slayton Aerospace" && String(back.subtype) === "Fast", "its maker and tag are kept (" + (back ? back.maker + " / " + back.subtype : "no row") + ")");
+});
+
+scenario("a moved part can be reset, placed or assigned from the tab it was moved to", () => {
+	// Reset: the player's maker, tag and category all go.
+	const w = movedWorld();
+	w.browser.onAct("leaf", String(w.movedId()));
+	w.reset();
+	w.menus[w.menus.length - 1].pick("reset");
+	const line = w.calls("assign").map((c) => c.text.split("\t"));
+	expect(line.length === 1 && line[0][0] === "32" && line[0][6] === "R", "Reset sends one reset line for the form id (" + JSON.stringify(line) + ")");
+	expect(w.movedId() === undefined, "the part leaves Habs");
+	w.browser.onAct("cat", String(w.tile(["Engines"]).id));
+	const row = w.browser.partRows().find((r) => String(r.id) === "32");
+	expect(row && String(row.subtype) === "", "its tag is the shipped one again (" + (row ? JSON.stringify(row.subtype) : "no row") + ")");
+
+	// Assign: the panel opens for the form id, not for the row's list id.
+	const w2 = movedWorld();
+	w2.browser.onAct("leaf", String(w2.movedId()));
+	w2.menus[w2.menus.length - 1].pick("assign");
+	const opened = w2.assignOpened[w2.assignOpened.length - 1];
+	expect(opened !== undefined && String(opened.id) === "32" && String(opened.name) === "Engine B", "Assign opens for the moved part by its form id (" + (opened ? opened.id + " " + opened.name : "not opened") + ")");
+	expect(opened !== undefined && String(opened.category) === "Habs", "with the category it has now (" + (opened ? opened.category : "") + ")");
+
+	// Place: what a press did before, now one of the choices.
+	const w3 = movedWorld();
+	w3.browser.onAct("leaf", String(w3.movedId()));
+	w3.reset();
+	w3.menus[w3.menus.length - 1].pick("place");
+	expect(w3.game.index === 1 && same(w3.game.placed, [32]), "Place opens the part's own tab and places that form id (index " + w3.game.index + ", placed " + JSON.stringify(w3.game.placed) + ")");
+
+	// A row of a custom category is not a moved-here row: its press still goes to the tab.
+	const w4 = makeWorld({ tabs: [{ name: "Habs", parts: [part(21, "Hab A")] }, { name: "Engines", parts: [part(31, "Engine A"), part(32, "Engine B")] }], start: 0, cats: "C\tFavorites", makers: { 32: "Slayton Aerospace\tEngine\t\tFavorites" } });
+	w4.game.show();
+	w4.browser.onAct("cat", String(w4.tile(["Engines"]).id));
+	w4.browser.onAct("cat", String(w4.tile(["Habs"]).id));
+	w4.browser.onAct("cat", "Favorites");
+	const fav = w4.shownIds().find((id) => id.indexOf("find:") === 0);
+	w4.reset();
+	w4.browser.onAct("leaf", String(fav));
+	expect(w4.menus.length === 0 && same(w4.game.placed, [32]), "a part in a custom category is still placed by a press (menus " + w4.menus.length + ", placed " + JSON.stringify(w4.game.placed) + ")");
+});
+
+scenario("a move back the plugin refuses says why", () => {
+	const w = movedWorld({ assignReply: "fail plugin" });
+	w.browser.onAct("leaf", String(w.movedId()));
+	w.menus[w.menus.length - 1].pick("back");
+	expect(w.movedId() !== undefined, "the part stays where it is");
+	expect(String(w.browser.jumpHint).indexOf("Not saved") === 0, "the hint line says it was not saved (" + w.browser.jumpHint + ")");
+	expect(w.notes.some((n) => n.indexOf("ASSIGN not stored why=plugin") === 0), "the log has the reason (" + w.notes.filter((n) => n.indexOf("ASSIGN") === 0).join("; ") + ")");
+});
+
 scenario("a save the plugin refuses is reported, and a stored save always answers yes", () => {
 	const tabs = [{ name: "Habs", parts: [part(21, "Hab A"), part(22, "Hab B")] }];
 	const line = "21\tDeimos\tHab\tWorkshop\t\tHab A\tMTSC";
