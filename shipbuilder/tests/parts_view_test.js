@@ -23,7 +23,8 @@
 //    one it showed; a tab whose stat is the value lists Value once; Tag is a column;
 //    a column's width follows a drag on its header divider and is saved on release.
 // Also in section 7, from the review of that build: Accept on the Assign panel acts
-//    on the focused control, so Accept on Reset resets the part.
+//    on the focused control, so Accept on Reset resets the part; Esc puts a typed
+//    field back before it closes the panel.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
@@ -1218,6 +1219,22 @@ scenario("the Assign panel never looks stuck: a refused save shows why, Cancel c
 	r.box.onAct("save", null);
 	const bits = r.rec.saved.length > 0 ? r.rec.saved[0].split("\t") : [];
 	expect(r.rec.saved.length === 1 && bits[0] === "22" && bits[3] === "Brig" && same(r.rec.closed, [true]), "the first Save after typing a tag saves it and closes (" + JSON.stringify(bits) + ", closed " + JSON.stringify(r.rec.closed) + ")");
+});
+
+scenario("Esc on the Assign panel: a typed field is put back first, then the panel closes", () => {
+	// The hub closes the panel when the panel does not use the cancel (cancelTop).
+	const p = assignPanel({ id: "22", name: "Hab B", maker: "Deimos", partType: "Hab", subtype: "Armory", category: "" });
+	p.box.onAct("tag", null);
+	for (const ch of "X") p.box.onChar(ch.charCodeAt(0));
+	expect(String(p.box.tagText) === "ArmoryX" && String(p.box.typing) === "tag", "a tag is being typed (" + p.box.tagText + ")");
+	expect(p.box.onKey("cancel") === true, "the first Esc is used by the panel, so the hub does not close it");
+	expect(String(p.box.tagText) === "Armory" && String(p.box.typing) === "", "it puts the tag back and ends the typing (" + p.box.tagText + ")");
+	expect(p.box.onKey("cancel") === false, "the next Esc is not used, so the hub closes the panel");
+	// After a refused save the same holds: the reason does not hold the panel open.
+	const q = assignPanel({ id: "22", name: "Hab B", maker: "Deimos", partType: "Hab", subtype: "", category: "" });
+	q.rec.answer = false;
+	q.box.onAct("save", null);
+	expect(String(q.box.failText).indexOf("Not saved") === 0 && q.box.onKey("cancel") === false, "after a refused save with no field being typed, one Esc closes the panel");
 });
 
 scenario("the Assign panel saves the category it shows", () => {

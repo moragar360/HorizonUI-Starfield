@@ -10,7 +10,9 @@ package
    //    in Horizon's list and Find. The game still places it from its own tab.
    //    The tag is stored in the subtype field, which a pill can match.
    //    A save the plugin did not store keeps the panel open and says why in the
-   //    panel; Cancel and Esc always close it.
+   //    panel. Cancel always closes it. Esc closes it too, except while a field is
+   //    being typed in: the first Esc puts that field back and ends the typing, and
+   //    the next Esc closes the panel.
    // Dependencies: HsbBox, HsbKit, HorizonShipBuilder, HsbBrowser.saveAssign and
    //    assignFailText.
    // The maker, type and room names are the English game names and are not translated.
@@ -444,7 +446,9 @@ package
 
       // Purpose: a save the plugin did not store. The panel stays open with what was
       //    typed, shows the reason and is repainted, so a press on Save never looks
-      //    like it did nothing; Cancel and Esc still close it.
+      //    like it did nothing. Cancel still closes it, and so does Esc: one press,
+      //    or two when a field is being typed in (the first puts the field back, see
+      //    onKey).
       // Inputs: "save" or "reset", for the log line. Outputs: failText, one note.
       // Dependencies: HsbBrowser.assignFailText. No part name is logged.
       // Author: Moragar. Last modified: 2026-12-09.
