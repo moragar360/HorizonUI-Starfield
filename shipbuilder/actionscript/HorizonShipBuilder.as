@@ -71,7 +71,8 @@ package
          "Stats":["ShipStatsFooter_mc","StatFooterBar_mc"],
          "Hints":["ButtonBar_mc"],
          "Colors":["ColorPicker_mc"],
-         "Flight":["FlightCheck_mc"]
+         "Flight":["FlightCheck_mc"],
+         "Hangar":["HangarInfoPanel_mc"]
       };
       private static const LOG_CAP:int = 200;
       // Private font strip height: two probe rows, then one row of clone cells.
@@ -206,6 +207,15 @@ package
       internal var keyFind:String = "/";
       internal var keyArrange:String = "L";
       internal var showConflict:Boolean = true;
+      // Layout/HangarRestyle: 0 leaves the hangar page to the game.
+      internal var hangarRestyle:Boolean = true;
+      // Why the hangar page is the game's own right now ("" while Horizon draws it, "-"
+      // while the page is closed). Logged when it changes.
+      private var hangarWhy:String = "-";
+      // A hangar card failed to draw: the page stays with the game until the menu closes.
+      private var hangarFault:Boolean = false;
+      // The field names each hangar feed last had, for the Probe=1 log.
+      private var hangarShapes:Object;
       internal var conflict:Boolean = false;
       internal var starFiles:Boolean = false;
       internal var lay:Object;
@@ -232,6 +242,12 @@ package
       internal var dColorSel:Object;
       internal var dStatic:Object;
       internal var dHangar:Object;
+      // The hangar page's feeds (the first Ship Services screen); see HsbHangar.
+      internal var dShipName:Object;
+      internal var dShipCount:Object;
+      internal var dShipStats:Object;
+      internal var dHangarPower:Object;
+      internal var dHangarInfo:Object;
 
       private var power:HsbBox;
       private var card:HsbBox;
@@ -243,6 +259,7 @@ package
       internal var browser:HsbBrowser;
       internal var colors:HsbColors;
       internal var flight:HsbFlight;
+      internal var hangar:HsbHangar;
       internal var pills:HsbPillModel;
       private var layer:Sprite;
       private var popLayer:Sprite;
@@ -308,7 +325,8 @@ package
          this.lay = {};
          this.collapsed = {};
          this.vis = {};
-         this.wantVis = {"Power":false,"Module":false,"Credits":false,"Browser":false,"Stats":false,"Hints":false,"Cluster":false,"Colors":false,"Flight":false};
+         this.wantVis = {"Power":false,"Module":false,"Credits":false,"Browser":false,"Stats":false,"Hints":false,"Cluster":false,"Colors":false,"Flight":false,"Hangar":false};
+         this.hangarShapes = {};
          this.covered = {};
          this.dirty = {};
          this.pops = [];
@@ -2007,6 +2025,7 @@ package
             case "remember": this.rememberLayout = v != "0"; break;
             case "autoflight": this.autoFlight = v != "0"; break;
             case "notice": this.showConflict = v != "0"; break;
+            case "hangar": this.hangarRestyle = v != "0"; break;
             case "keyhide": this.keyHide = v; break;
             case "keyfind": this.keyFind = v; break;
             case "keyarrange": this.keyArrange = v; break;
@@ -2051,7 +2070,8 @@ package
 
       internal function markAll():void
       {
-         this.dirty = {"Power":true,"Module":true,"Credits":true,"Browser":true,"Stats":true,"Hints":true,"Cluster":true,"Colors":true,"Flight":true,"Notice":true};
+         this.dirty = {"Power":true,"Module":true,"Credits":true,"Browser":true,"Stats":true,"Hints":true,"Cluster":true,"Colors":true,"Flight":true,"Notice":true,"Hangar":true};
+         if(this.hangar != null) { this.hangar.touchAll(); }
          if(this.browser != null) { this.browser.invalidate(); }
          this.settle();
       }
@@ -2094,6 +2114,8 @@ package
          this.layer.addChild(this.colors);
          this.hints = this.box("HsbHints");
          this.stats = this.box("HsbStats");
+         this.hangar = new HsbHangar(this.kit,this);
+         this.hangar.attach(this.layer);
          this.notice = this.box("HsbNotice");
          this.popLayer = new Sprite();
          this.popLayer.name = "HsbPopups";
@@ -2120,10 +2142,10 @@ package
       {
          this.sub("PowerAllocation",function(param1:Object):void { dPower = param1; mark("Power"); });
          this.sub("ShipStats",function(param1:Object):void { dStats = param1; mark("Power"); mark("Stats"); mark("Module"); });
-         this.sub("CostSummaryData",function(param1:Object):void { dCost = param1; mark("Credits"); mark("Module"); browser.invalidate(); });
+         this.sub("CostSummaryData",function(param1:Object):void { dCost = param1; mark("Credits"); mark("Module"); browser.invalidate(); hangarFeed("credits","",null); });
          this.sub("ModuleInfo",function(param1:Object):void { dModule = param1; browser.learn(param1); mark("Module"); });
          this.sub("ModuleVariant",function(param1:Object):void { dVariant = param1; mark("Module"); browser.invalidate(); });
-         this.sub("ShipBuilderHelpList",function(param1:Object):void { dHelp = param1.aHelpList as Array; if(dHelp == null) { dHelp = []; } mark("Hints"); });
+         this.sub("ShipBuilderHelpList",function(param1:Object):void { dHelp = param1.aHelpList as Array; if(dHelp == null) { dHelp = []; } mark("Hints"); hangarFeed("prompts","",null); });
          this.sub("ControlMapData",function(param1:Object):void { dControls = param1.vMappedEvents as Array; if(dControls == null) { dControls = []; } padUi = uint(param1.uiController); markAll(); });
          this.sub("FlightCheckData",function(param1:Object):void { dFlight = param1; mark("Flight"); });
          this.sub("ColorInitializationData",function(param1:Object):void { dColorInit = param1; colors.onInit(param1); mark("Colors"); });
@@ -2134,6 +2156,7 @@ package
          this.sub("ColorSwatchesBrightness",function(param1:Object):void { colors.onGradient(2,param1.aSwatches as Array); mark("Colors"); });
          this.sub("StaticData",function(param1:Object):void { dStatic = param1; });
          this.sub("HangarData",function(param1:Object):void { dHangar = param1; });
+         this.listenHangar();
          // Vanilla hides ButtonBar_mc here. The feed only arms a settle, so the Hints mirror follows.
          this.sub("ExitConfirmationData",function(param1:Object):void { });
          this.sub("PartEntries",function(param1:Object):void { browser.onParts(param1); });
@@ -2193,6 +2216,27 @@ package
          catch(err:Error)
          {
             this.note("NATIVE click fault " + err.errorID);
+         }
+         return false;
+      }
+
+      // Purpose: roll the pointer onto a control of a hidden vanilla panel, so the vanilla
+      //    handler runs as if the player moved the mouse there (the hangar page's system
+      //    meters select a system on roll over). Inputs: the vanilla clip.
+      // Outputs: true when delivered. Dependencies: the clip's own ROLL_OVER listener.
+      // Author: Moragar. Last modified: 2026-12-09.
+      internal function overNative(param1:EventDispatcher):Boolean
+      {
+         if(param1 == null) { return false; }
+         try
+         {
+            param1.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));
+            if(this.debugOn) { this.note("NATIVE over"); }
+            return true;
+         }
+         catch(err:Error)
+         {
+            this.note("NATIVE over fault " + err.errorID);
          }
          return false;
       }
@@ -2488,6 +2532,88 @@ package
          this.exchange();
       }
 
+      // Purpose: subscribe to the hangar page's feeds (the first Ship Services screen): the
+      //    ones the game's own ship header, system meters and overview card read.
+      // Inputs: none. Outputs: the latest data of each kept for HsbHangar, and only the
+      //    cards that show it marked for a repaint (hangarFeed).
+      // Dependencies: sub (a feed the game does not have is logged once as LISTEN miss and
+      //    the page then stays the game's own, see hangarReady). The provider and field
+      //    names are listed in docs/mockups/ship_services_plan.md.
+      // Author: Moragar. Last modified: 2026-12-09.
+      private function listenHangar():void
+      {
+         var self:HorizonShipBuilder = this;
+         this.sub("ShipNameData",function(param1:Object):void { self.dShipName = param1; self.hangarFeed("name","ShipNameData",param1); });
+         this.sub("ShipCountData",function(param1:Object):void { self.dShipCount = param1; self.hangarFeed("name","ShipCountData",param1); });
+         this.sub("ShipStatsData",function(param1:Object):void { self.dShipStats = param1; self.hangar.touch("info"); self.hangarFeed("systems","ShipStatsData",param1); });
+         this.sub("ShipHangarPowerAllocationData",function(param1:Object):void { self.dHangarPower = param1; self.hangarFeed("systems","ShipHangarPowerAllocationData",param1); });
+         // The game answers a system selection with this one: the info card changes and the
+         // Ship Systems card re-reads which of the game's meters is selected.
+         this.sub("ShipHangarModuleInfoData",function(param1:Object):void { self.dHangarInfo = param1; self.hangar.touch("systems"); self.hangarFeed("info","ShipHangarModuleInfoData",param1); });
+      }
+
+      // Purpose: one feed of the hangar page arrived.
+      // Inputs: the hangar card it changes (name, credits, systems, info, prompts); the
+      //    feed's name and data for the Probe=1 log ("" and null for a feed the builder
+      //    already logs).
+      // Outputs: that card marked for a repaint, and a paint armed only while Horizon draws
+      //    the page (entering the page repaints every card anyway). With Probe=1, one line
+      //    with the feed's field names when they change: names only, never a value, so no
+      //    ship name is logged. Dependencies: HsbHangar.touch, mark, HsbHangar.shapeOf.
+      // Author: Moragar. Last modified: 2026-12-09.
+      private function hangarFeed(param1:String, param2:String, param3:Object):void
+      {
+         if(this.hangar != null) { this.hangar.touch(param1); }
+         if(this.vis.Hangar == true) { this.mark("Hangar"); }
+         if(this.debugOn && param2.length > 0)
+         {
+            var shape:String = HsbHangar.shapeOf(param3);
+            if(this.hangarShapes[param2] != shape)
+            {
+               this.hangarShapes[param2] = shape;
+               this.note("HANGAR data " + param2 + " keys=" + shape);
+            }
+         }
+      }
+
+      // Other pages of the movie that can be up over the hangar page. While one shows, the
+      // hangar page stays the game's own, so the two never mix.
+      private static const HANGAR_YIELDS:Array = ["SystemUpgrade_mc","ShipRename_mc","ExitConfirmation_mc","FlightCheck_mc","ColorPicker_mc","ModulePalette_mc","PowerAllocation_mc"];
+
+      // Purpose: whether Horizon draws the hangar page on this pass.
+      // Inputs: none (the HangarRestyle setting, the game's clips, the latest hangar feeds).
+      // Outputs: true when the setting is on, no other page is up, no card failed to draw
+      //    this visit and HsbHangar.gate finds every clip and field the cards read. When
+      //    the answer or its reason changes, one log line: "HANGAR styled" or "HANGAR
+      //    vanilla why=<what is missing>"; with Probe=1 also the game's clip names there.
+      // Dependencies: called from adapt() only while the game shows HangarInfoPanel_mc, so
+      //    it runs on settle frames after an event, never on an idle frame.
+      // Author: Moragar. Last modified: 2026-12-09.
+      private function hangarReady():Boolean
+      {
+         var panel:Object = this.clip("HangarInfoPanel_mc");
+         var why:String = "";
+         if(!this.hangarRestyle) { why = "off"; }
+         else if(this.hangarFault) { why = "fault"; }
+         else
+         {
+            var i:int = 0;
+            while(i < HANGAR_YIELDS.length && why.length == 0)
+            {
+               if(this.nativeOn(String(HANGAR_YIELDS[i]))) { why = "page:" + HANGAR_YIELDS[i]; }
+               i++;
+            }
+            if(why.length == 0) { why = HsbHangar.gate(panel,this.dShipName,this.dShipCount,this.dShipStats,this.dHangarPower); }
+         }
+         if(why != this.hangarWhy)
+         {
+            this.hangarWhy = why;
+            this.note(why.length == 0 ? "HANGAR styled" : "HANGAR vanilla why=" + why);
+            if(this.debugOn) { this.note("HANGAR clips panel=" + HsbHangar.childNames(panel) + " power=" + HsbHangar.childNames(HsbHangar.child(panel,"PowerPanel_mc"))); }
+         }
+         return why.length == 0;
+      }
+
       private function adapt():void
       {
          if(this.conflict)
@@ -2510,6 +2636,25 @@ package
          want.Cluster = (builder || colorOn) && !hangar;
          want.Colors = colorOn && !hangar;
          want.Flight = flightOn && !hangar;
+         // The hangar page: Horizon draws it only when everything its cards read is there;
+         // otherwise it is the game's own page, as before.
+         var styled:Boolean = hangar && this.hangarReady();
+         if(!hangar) { this.hangarWhy = "-"; }
+         want.Hangar = styled;
+         // The credits and the prompt bar are the game's clips shared with the builder: each
+         // is replaced only while the game shows it and its feed has what the card draws.
+         var creditsOn:Boolean = styled && this.dCost != null && this.dCost.uPlayerCredits != null && this.nativeOn("CostSummary_mc");
+         var promptsOn:Boolean = styled && this.dHelp != null && this.dHelp.length > 0 && this.nativeOn("ButtonBar_mc");
+         if(creditsOn != this.hangar.creditsOn || promptsOn != this.hangar.promptsOn)
+         {
+            this.hangar.creditsOn = creditsOn;
+            this.hangar.promptsOn = promptsOn;
+            this.hangar.touch("credits");
+            this.hangar.touch("prompts");
+            this.dirty.Hangar = true;
+         }
+         // A system picked with a key the game handled itself: the card follows the game.
+         if(styled && this.hangar.selectionMoved()) { this.dirty.Hangar = true; }
          var changed:Boolean = false;
          if(this.vis.Browser == true && want.Browser != true) { this.notePaletteLost(); }
          var key:String;
@@ -2538,6 +2683,11 @@ package
          {
             var on:Boolean = !param1;
             if(key == "Flight" && weapons) { on = false; }
+            // The hangar page: its own panel is covered only while Horizon draws the page,
+            // and the two clips it shares with the builder only while their card is up.
+            if(key == "Hangar") { on = param1 && this.vis.Hangar == true; }
+            else if(param1 && key == "Credits") { on = this.vis.Hangar == true && this.hangar.creditsOn; }
+            else if(param1 && key == "Hints") { on = this.vis.Hangar == true && this.hangar.promptsOn; }
             var names:Array = COVERS[key] as Array;
             var i:int = 0;
             while(i < names.length)
@@ -2665,9 +2815,33 @@ package
                this.flight.visible = this.shown("Flight");
                if(this.flight.visible) { this.flight.paint(this.dFlight); }
                break;
+            case "Hangar": this.paintHangar(); break;
             case "Notice": this.paintNotice(); break;
          }
          this.place();
+      }
+
+      // Purpose: show, hide or repaint the hangar page's cards.
+      // Inputs: none (vis.Hangar, set by adapt). Hide all does not apply here: its key is
+      //    off on this page, so a page hidden in the builder would have no way back.
+      // Outputs: the cards drawn or emptied. A card that fails to draw is logged once and
+      //    the page goes back to the game until the menu closes (hangarReady), so a
+      //    half-drawn card never sits over hidden vanilla clips.
+      // Dependencies: HsbHangar.show and paintPage; adapt runs again on the armed settle.
+      // Author: Moragar. Last modified: 2026-12-09.
+      private function paintHangar():void
+      {
+         var on:Boolean = this.vis.Hangar == true && !this.hangarFault;
+         this.hangar.show(on);
+         if(!on) { return; }
+         try { this.hangar.paintPage(); }
+         catch(err:Error)
+         {
+            this.hangarFault = true;
+            this.hangar.show(false);
+            this.note("HANGAR fault " + err.errorID);
+            this.settle();
+         }
       }
 
       // The visible part of the stage in stage units, from Scaleform (letterbox aware). The DLL
@@ -2770,6 +2944,7 @@ package
          this.hints.y = (this.folded("Stats") || !this.stats.visible ? bottom - this.hints.boxH * sc : this.stats.y - BAR_GAP - this.hints.boxH * sc);
          if(this.folded("Hints")) { this.hints.y = r.y + r.height - 28 - this.hints.boxH * sc; }
          this.anchorAll(r);
+         if(this.hangar != null) { this.hangar.layout(r,dm,sc,extra); }
          if(this.notice.visible)
          {
             this.notice.x = r.x + (r.width - this.notice.boxW) / 2;
@@ -3694,6 +3869,8 @@ package
          if(this.capturing()) { return "all"; }
          var out:Array = [];
          var boxes:Array = [this.power,this.card,this.flight,this.cluster,this.credits,this.browser,this.colors,this.hints,this.stats];
+         // The hangar page's cards take presses too, so a click on one never reaches the ship.
+         if(this.hangar != null) { boxes.push(this.hangar,this.hangar.nameBox,this.hangar.creditsBox,this.hangar.infoBox,this.hangar.promptBox); }
          var i:int = 0;
          while(i < boxes.length)
          {
@@ -3738,6 +3915,7 @@ package
          var i:int = this.pops.length - 1;
          if(i >= 0) { return this.pops[i] as HsbBox; }
          var boxes:Array = [this.cluster,this.browser,this.colors,this.credits,this.power,this.card,this.flight,this.hints,this.stats];
+         if(this.hangar != null) { boxes.push(this.hangar,this.hangar.nameBox,this.hangar.creditsBox,this.hangar.infoBox,this.hangar.promptBox); }
          var k:int = 0;
          while(k < boxes.length)
          {
@@ -3944,6 +4122,12 @@ package
       // Central actions for the simple panels; popups and the browser handle their own ids.
       internal function act(param1:HsbBox, param2:String, param3:*):void
       {
+         // The hangar page's plain cards (ship name, prompts, overview) act through HsbHangar.
+         if(this.hangar != null && this.hangar.owns(param1))
+         {
+            this.hangar.onAct(param2,param3);
+            return;
+         }
          if(param1 != this.power && param1 != this.card && param1 != this.cluster && param1 != this.credits && param1 != this.hints && param1 != this.stats)
          {
             param1.onAct(param2,param3);

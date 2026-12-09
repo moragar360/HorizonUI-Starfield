@@ -5242,6 +5242,98 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 		"the readme says one press is one step by every road, names the new log lines and carries the review's in-game checks");
 }
 
+// ---- the hangar page (the first Ship Services screen) -----------------------------------------
+
+// Purpose: source pins for the hangar page. The behavior is proven by
+//    tests/hangar_ui_test.js, which runs the same ActionScript under Node; these pins keep
+//    the wiring and the limits that test cannot see (what is subscribed, that nothing runs
+//    per frame, that the game keeps its keys, that no value reaches the log).
+// Inputs: the shipbuilder folder. Outputs: Expect results. Dependencies: the sources.
+static void CheckHangar(const fs::path& root)
+{
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	const std::string page = ReadFile(root / "actionscript" / "HsbHangar.as");
+	Expect(!page.empty() && Has(page, "public class HsbHangar extends HsbBox"), "the hangar page is a Horizon box");
+
+	// 0.43.4 baseline: change-driven only (ScanTree already refuses a timer in any source file).
+	bool quiet = true;
+	for (const char* bad : { "ENTER_FRAME", "URLLoader", "addEventListener", "callDll", "fileOp", "saveSettings", "setSetting", ".note(" }) {
+		if (Has(page, bad)) quiet = false;
+	}
+	Expect(quiet, "the hangar page has no frame handler, timer, listener, file or settings call and writes no log line of its own");
+	Expect(!Has(page, "new TextFormat") && !Has(page, "embedFonts") && !Has(page, "Exo") && !Has(page, "new TextField"),
+		"the hangar page takes every text field and its face from the kit, as the builder's panels do");
+
+	// The feeds: the five of the game's own hangar classes, plus the two the builder already has.
+	const std::string feeds = FunctionBody(hub, "listenHangar");
+	Expect(CountOf(feeds, "this.sub(\"") == 5 && Has(feeds, "this.sub(\"ShipNameData\"") && Has(feeds, "this.sub(\"ShipCountData\"") && Has(feeds, "this.sub(\"ShipStatsData\"") &&
+			Has(feeds, "this.sub(\"ShipHangarPowerAllocationData\"") && Has(feeds, "this.sub(\"ShipHangarModuleInfoData\"") &&
+			InOrder(FunctionBody(hub, "listen"), { "this.sub(\"HangarData\"", "this.listenHangar();" }),
+		"the hub subscribes to the game's five hangar feeds");
+	Expect(Has(FunctionBody(hub, "listen"), "hangarFeed(\"credits\",\"\",null);") && Has(FunctionBody(hub, "listen"), "hangarFeed(\"prompts\",\"\",null);"),
+		"the credits and the prompt list the builder already reads also repaint the hangar's cards");
+	const std::string feed = FunctionBody(hub, "hangarFeed");
+	Expect(InOrder(feed, { "this.hangar.touch(param1);", "if(this.vis.Hangar == true) { this.mark(\"Hangar\"); }", "if(this.debugOn && param2.length > 0)", "HsbHangar.shapeOf(param3)" }),
+		"a feed marks its card, arms a paint only while the page is drawn, and logs field names only with Probe=1");
+
+	// The gate and the fallback.
+	const std::string ready = FunctionBody(hub, "hangarReady");
+	Expect(InOrder(ready, { "if(!this.hangarRestyle) { why = \"off\"; }", "else if(this.hangarFault) { why = \"fault\"; }", "HANGAR_YIELDS", "HsbHangar.gate(panel,this.dShipName,this.dShipCount,this.dShipStats,this.dHangarPower)",
+			"if(why != this.hangarWhy)", "\"HANGAR styled\" : \"HANGAR vanilla why=\" + why" }),
+		"the page is drawn only with the setting on, no fault, no other page up and complete data, and the reason is logged when it changes");
+	Expect(Has(hub, "private static const HANGAR_YIELDS:Array = [\"SystemUpgrade_mc\",\"ShipRename_mc\",\"ExitConfirmation_mc\",\"FlightCheck_mc\",\"ColorPicker_mc\",\"ModulePalette_mc\",\"PowerAllocation_mc\"];"),
+		"the upgrade list, the rename screen, the exit question and the builder's pages keep the game's own hangar page under them");
+	const std::string adapt = FunctionBody(hub, "adapt");
+	Expect(InOrder(adapt, { "var hangar:Boolean = this.nativeOn(\"HangarInfoPanel_mc\");", "want.Power = builder && !hangar;", "var styled:Boolean = hangar && this.hangarReady();", "if(!hangar) { this.hangarWhy = \"-\"; }",
+			"want.Hangar = styled;", "this.nativeOn(\"CostSummary_mc\")", "this.nativeOn(\"ButtonBar_mc\")", "if(styled && this.hangar.selectionMoved()) { this.dirty.Hangar = true; }", "this.coverAll(hangar);", "this.paintDirty();" }),
+		"the hangar page is decided in the same pass as the builder's panels, which stay off there");
+	const std::string coverAll = FunctionBody(hub, "coverAll");
+	Expect(Has(hub, "\"Hangar\":[\"HangarInfoPanel_mc\"]") && Has(coverAll, "if(key == \"Hangar\") { on = param1 && this.vis.Hangar == true; }") &&
+			Has(coverAll, "else if(param1 && key == \"Credits\") { on = this.vis.Hangar == true && this.hangar.creditsOn; }") &&
+			Has(coverAll, "else if(param1 && key == \"Hints\") { on = this.vis.Hangar == true && this.hangar.promptsOn; }"),
+		"the game's hangar panel, credits and prompt bar are covered only while Horizon draws their replacement");
+	const std::string cover = FunctionBody(hub, "cover");
+	Expect(Has(cover, "if(c.alpha != 0) { c.alpha = 0; }") && !Has(cover, ".visible ="), "a covered game clip stays visible to the game's own code");
+	Expect(InOrder(FunctionBody(hub, "paintHangar"), { "var on:Boolean = this.vis.Hangar == true && !this.hangarFault;", "this.hangar.show(on);", "try { this.hangar.paintPage(); }", "catch(err:Error)", "this.hangarFault = true;",
+			"this.hangar.show(false);", "this.note(\"HANGAR fault \" + err.errorID);", "this.settle();" }) && !Has(FunctionBody(hub, "paintHangar"), "this.shown("),
+		"a card that fails to draw takes the page down, logs the error number and arms the pass that uncovers the game's clips; Hide all does not apply");
+
+	// The game keeps its keys; the pointer drives the game's own controls.
+	Expect(Has(FunctionBody(hub, "hotkeysAllowed"), "this.nativeOn(\"HangarInfoPanel_mc\")) { return false; }") && !Has(page, "function onKey(") && !Has(page, "function onChar(") && !Has(page, "function onWheel(") &&
+			!Has(page, "function onPress("),
+		"on the hangar page every key, character and wheel step stays with the game");
+	Expect(Has(FunctionBody(hub, "overNative", "internal"), "param1.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER));") && Has(FunctionBody(page, "select"), "this.hsb.overNative(") &&
+			InOrder(FunctionBody(page, "onAct", "override internal"), { "case \"hint\": this.hsb.sendHint(String(param2)); break;", "if(this.select(String(param2))) { this.hsb.clickNative(", "case \"overview\": this.select(OVERVIEW_CLIP); break;",
+				"case \"reactor\": this.select(REACTOR_CLIP); break;" }) &&
+			InOrder(FunctionBody(hub, "act", "internal"), { "if(this.hangar != null && this.hangar.owns(param1))", "this.hangar.onAct(param2,param3);", "return;", "if(param1 != this.power" }),
+		"a press on the page goes to the game's own event or the game's own meter");
+	Expect(Has(FunctionBody(hub, "hotText"), "boxes.push(this.hangar,this.hangar.nameBox,this.hangar.creditsBox,this.hangar.infoBox,this.hangar.promptBox);") &&
+			Has(FunctionBody(hub, "boxAt"), "boxes.push(this.hangar,this.hangar.nameBox,this.hangar.creditsBox,this.hangar.infoBox,this.hangar.promptBox);") &&
+			Has(FunctionBody(hub, "place", "internal"), "if(this.hangar != null) { this.hangar.layout(r,dm,sc,extra); }") &&
+			InOrder(FunctionBody(hub, "build"), { "this.hangar = new HsbHangar(this.kit,this);", "this.hangar.attach(this.layer);" }),
+		"the page's cards are built once, placed with the others and take the pointer like any Horizon box");
+
+	// No value of the game's data reaches the log: names of fields and clips only.
+	bool plain = true;
+	std::size_t at = 0;
+	std::size_t lines = 0;
+	while ((at = hub.find("this.note(", at)) != std::string::npos) {
+		const std::size_t end = hub.find('\n', at);
+		const std::string line = hub.substr(at, end == std::string::npos ? std::string::npos : end - at);
+		if (Has(line, "HANGAR")) {
+			++lines;
+			for (const char* bad : { "dShipName", "sShipName", "dShipStats", "dCost", "dShipCount", "sModuleName", "param3)" }) {
+				if (Has(line, bad) && !Has(line, "HsbHangar.shapeOf(")) plain = false;
+			}
+		}
+		at += 10;
+	}
+	Expect(lines >= 4 && plain && Has(FunctionBody(page, "shapeOf", "internal static"), "names.push(key);") && !Has(FunctionBody(page, "shapeOf", "internal static"), "param1[key]"),
+		"the hangar log lines carry reasons, field names and clip names, never a ship name or an amount");
+	Expect(Has(FunctionBody(hub, "applyKey"), "case \"hangar\": this.hangarRestyle = v != \"0\"; break;") && Has(hub, "internal var hangarRestyle:Boolean = true;"),
+		"the movie reads the hangar switch, on by default");
+}
+
 int main()
 {
 	CheckGuard();
@@ -5288,6 +5380,7 @@ int main()
 	CheckRound6Follow(root);
 	CheckRound6Makers(root);
 	CheckFeedback(repo, root);
+	CheckHangar(root);
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";
