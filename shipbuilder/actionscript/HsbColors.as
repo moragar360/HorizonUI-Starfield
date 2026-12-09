@@ -27,6 +27,11 @@ package
    // Author: Moragar. Last modified: 2026-11-10.
    public class HsbColors extends HsbBox
    {
+      // The key box inside a cap button: room around the key's name, and the widest a
+      // name may get before it ends in an ellipsis.
+      private static const CAP_PAD:Number = 10;
+      private static const CAP_TEXT_MAX:Number = 96;
+
       private static const HUE:int = 0;
       private static const SATURATION:int = 1;
       private static const BRIGHTNESS:int = 2;
@@ -867,27 +872,58 @@ package
          this.hit(param1,param2,param3,param4,"boxclose");
       }
 
-      // Pill button with the live key cap, right-aligned at param1. Returns its width.
+      // Purpose: a pill button with the bound key in front of its label ("Enter ACCEPT").
+      // Inputs: the right edge x, y, the key label ("" for none), the button label, the
+      //    hit id, and true for the accent style. Outputs: the button's width; the button
+      //    is drawn right-aligned at the edge and its hit rectangle recorded.
+      //    The key sits in its own rounded box, as wide as the key's name and never
+      //    narrower than a circle, and the button grows with it. A fixed circle let a
+      //    name such as "Enter" or "Tab" run over the button's edge and the label. An
+      //    arrow or PlayStation symbol is drawn as a shape (HsbKit.capShapes).
+      // Dependencies: HsbKit. Runs when the Colors card is painted. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-09.
       private function capButton(param1:Number, param2:Number, param3:String, param4:String, param5:String, param6:Boolean):Number
       {
          var k:HsbKit = this.kit;
          var g:Graphics = this.gfx;
-         var t:TextField = k.text(13,param6 ? HsbKit.INK_ON_ACCENT : HsbKit.TEXT,true,1.5);
+         var ink:uint = param6 ? HsbKit.INK_ON_ACCENT : HsbKit.TEXT;
+         var t:TextField = k.text(13,ink,true,1.5);
          k.put(t,param4);
          k.fit(t);
          var bh:Number = k.u(30);
-         var cap:Number = param3.length > 0 ? k.u(22) + 8 : 0;
+         var cs:Number = k.u(22);
+         var side:Number = k.u(14);
+         var keyW:Number = 0;
+         var ct:TextField = null;
+         var shapes:Array = param3.length > 0 ? HsbKit.capShapes(param3) : null;
+         if(shapes != null) { keyW = Math.max(cs,shapes.length * side + (shapes.length - 1) * 2 + CAP_PAD); }
+         else if(param3.length > 0)
+         {
+            ct = k.text(12,ink,true);
+            k.put(ct,HsbKit.capWords(param3));
+            k.fit(ct,k.u(CAP_TEXT_MAX));
+            keyW = Math.max(cs,ct.textWidth + CAP_PAD);
+         }
+         var cap:Number = keyW > 0 ? keyW + 8 : 0;
          var bw:Number = 12 + cap + t.width + 14;
          var x:Number = param1 - bw;
          k.fill(g,x,param2,bw,bh,bh / 2,param6 ? k.accent : 0x262D33,1);
-         if(param3.length > 0)
+         if(keyW > 0)
          {
-            var cs:Number = k.u(22);
-            k.fill(g,x + 8,param2 + (bh - cs) / 2,cs,cs,cs / 2,param6 ? HsbKit.mix(k.accent,0x000000,0.75) : 0x3A4148,1);
-            var ct:TextField = k.text(12,param6 ? HsbKit.INK_ON_ACCENT : HsbKit.TEXT,true);
-            k.put(ct,param3);
-            k.fit(ct,cs + 20);
-            this.add(ct,x + 8 + (cs - ct.width) / 2,param2 + (bh - ct.height) / 2);
+            var kx:Number = x + 8;
+            k.fill(g,kx,param2 + (bh - cs) / 2,keyW,cs,cs / 2,param6 ? HsbKit.mix(k.accent,0x000000,0.75) : 0x3A4148,1);
+            if(ct != null) { this.add(ct,kx + (keyW - ct.width) / 2,param2 + (bh - ct.height) / 2); }
+            else
+            {
+               var sx:Number = kx + (keyW - (shapes.length * side + (shapes.length - 1) * 2)) / 2;
+               var n:int = 0;
+               while(n < shapes.length)
+               {
+                  k.icon(g,String(shapes[n]),sx,param2 + (bh - side) / 2,side,ink,1);
+                  sx += side + 2;
+                  n++;
+               }
+            }
          }
          this.add(t,x + 12 + cap,param2 + (bh - t.height) / 2);
          this.hit(x,param2,bw,bh,param5);

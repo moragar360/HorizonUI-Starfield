@@ -6,6 +6,7 @@
 //    1. a key hint always shows the bound key: an arrow key, a D-pad direction and a
 //       PlayStation button are drawn as shapes, and no text field ever gets a character
 //       the label face lacks or a one-letter code of the game's glyph font;
+//    3. the key labels of the Colors preview buttons sit inside their buttons;
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/builder_ui_test.js
@@ -176,6 +177,46 @@ scenario("the bound key of an event is always a label the cap can show", () => {
 	expect(clean, "drawn as caps, no label puts a character outside the face into a text field");
 });
 
+
+// ---- 3. the Colors preview buttons -------------------------------------------------------
+
+scenario("the key label of a Colors preview button sits inside the button", () => {
+	const t = load();
+	for (const pair of [["Enter", "ACCEPT", true], ["Tab", "CANCEL", false], ["E", "ACCEPT", true], ["Backspace", "CANCEL", false]]) {
+		const box = screen.build(t.Box, t.Colors, [t.kit], false);
+		const right = 400;
+		const y = 50;
+		const w = box.capButton(right, y, pair[0], pair[1], "act", pair[2]);
+		const rects = rectsOf(box);
+		const pill = rects[0];
+		const key = rects[1];
+		const texts = screen.textsOf(box);
+		const keyText = texts.find((f) => f.text === pair[0]);
+		const label = texts.find((f) => f.text === pair[1]);
+		const what = pair[0] + " " + pair[1];
+		expect(pill !== undefined && Math.abs(pill.x + pill.w - right) < 0.01 && Math.abs(pill.w - w) < 0.01, what + ": the button ends at its right edge and is as wide as reported (" + (pill ? pill.w : "none") + ")");
+		expect(key !== undefined && key.x >= pill.x && key.x + key.w <= pill.x + pill.w && key.y >= pill.y && key.y + key.h <= pill.y + pill.h, what + ": the key box is inside the button");
+		expect(keyText !== undefined && keyText.x >= key.x - 0.01 && keyText.x + keyText.width <= key.x + key.w + 0.01, what + ": the key's name is inside its box (text " + (keyText ? Math.round(keyText.x) + ".." + Math.round(keyText.x + keyText.width) : "none") + ", box " + (key ? Math.round(key.x) + ".." + Math.round(key.x + key.w) : "none") + ")");
+		expect(keyText !== undefined && Math.abs((keyText.x + keyText.width / 2) - (key.x + key.w / 2)) < 0.01, what + ": and centered in it");
+		expect(label !== undefined && label.x >= key.x + key.w && label.x + label.width <= pill.x + pill.w, what + ": the label starts after the key box and ends inside the button");
+		const hit = box.hits.find((h) => h.id === "act");
+		expect(hit !== undefined && hit.x === pill.x && hit.w === pill.w, what + ": the press area is the button");
+	}
+	// A one-letter key keeps the round box the button had.
+	const round = screen.build(t.Box, t.Colors, [t.kit], false);
+	round.capButton(400, 50, "E", "ACCEPT", "act", true);
+	const box1 = rectsOf(round)[1];
+	expect(box1.w === box1.h && box1.w === t.kit.u(22), "a one-letter key keeps its round box (" + box1.w + " x " + box1.h + ")");
+	// An arrow key is drawn, not typed.
+	const arrow = screen.build(t.Box, t.Colors, [t.kit], false);
+	arrow.capButton(400, 50, LEFT, "CANCEL", "act", false);
+	const keyBox = rectsOf(arrow)[1];
+	expect(screen.textsOf(arrow).every((f) => inFace(f.text)) && pathsOf(arrow).length > 0 && pathsInside(pathsOf(arrow), keyBox), "an arrow key is drawn as a shape inside its box");
+	// No key: the label alone.
+	const bare = screen.build(t.Box, t.Colors, [t.kit], false);
+	bare.capButton(400, 50, "", "ACCEPT", "act", true);
+	expect(rectsOf(bare).length === 1 && screen.textsOf(bare).length === 1, "with no key bound the button is the label alone");
+});
 
 console.log("");
 if (failed > 0) {
