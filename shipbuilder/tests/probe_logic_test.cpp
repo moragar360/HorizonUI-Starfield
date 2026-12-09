@@ -5076,6 +5076,12 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 			Has(FunctionBody(browser, "availableColumns", "internal"), "return uniqueIds(out);") && Has(FunctionBody(browser, "columnLabel", "internal"), "\"tag\":\"Tag\""),
 		"a moved part opens its menu in place, a move back is one assignment, and the column list has Tag and no repeats");
 
+	// Review fixes. Accept on the Assign panel acts on the focused control.
+	Expect(InOrder(FunctionBody(assign, "onKey", "override internal"), { "if(param1 == \"ok\")", "if(this.focusId == \"cancel\") { this.hsb.closePop(this,false); }",
+				"else if(this.focusId == \"clear\") { this.clearPart(); }", "else { this.save(); }" }) &&
+			Has(FunctionBody(assign, "onAct", "override internal"), "if(param1 == \"clear\") { this.clearPart(); return; }"),
+		"Accept on the Assign panel's Reset resets the part, as a press on Reset does");
+
 	// The readme tells a tester what to look for and names the same keys and log lines.
 	const std::string readme = ReadFile(root / "README_P0.md");
 	Expect(Has(readme, "`<tab>" + std::string(hsb::kWidthKeySuffix) + "`") && Has(readme, "from " + std::to_string(hsb::kMinColumnWidth) + " to " + std::to_string(hsb::kMaxColumnWidth) + " units") &&

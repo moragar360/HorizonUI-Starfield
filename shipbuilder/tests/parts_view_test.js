@@ -22,6 +22,8 @@
 //    why and never leaves the Assign panel stuck; the category the panel saves is the
 //    one it showed; a tab whose stat is the value lists Value once; Tag is a column;
 //    a column's width follows a drag on its header divider and is saved on release.
+// Also in section 7, from the review of that build: Accept on the Assign panel acts
+//    on the focused control, so Accept on Reset resets the part.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
@@ -1226,6 +1228,42 @@ scenario("the Assign panel saves the category it shows", () => {
 	p.box.write(true);
 	const bits = p.rec.saved.length > 0 ? p.rec.saved[0].split("\t") : [];
 	expect(bits[4] === "Connectors", "Save writes the category the panel showed, not the one now at that place in the list (" + JSON.stringify(bits[4]) + ")");
+});
+
+scenario("Accept on the Assign panel acts on the focused control", () => {
+	const row = { id: "21", name: "Hab A", maker: "Deimos", partType: "Hab", subtype: "Workshop", category: "" };
+	// Walks the focus down to a control with the Down key, as a D-pad does.
+	const focus = (p, id) => {
+		for (let i = 0; i < 12 && String(p.box.focusId) !== id; i++) p.box.onKey("down");
+		return String(p.box.focusId) === id;
+	};
+	// Reset: one reset line, the same a pointer press on Reset sends, and no save.
+	const p = assignPanel(row);
+	expect(focus(p, "clear"), "Down reaches Reset (" + p.box.focusId + ")");
+	expect(p.box.onKey("ok") === true, "Accept on Reset is used by the panel");
+	const byKey = p.rec.saved.slice();
+	const q = assignPanel(row);
+	q.box.onAct("clear", null);
+	expect(byKey.length === 1 && byKey[0].split("\t")[6] === "R" && same(byKey, q.rec.saved), "it sends the reset line a press on Reset sends (" + JSON.stringify(byKey) + " / " + JSON.stringify(q.rec.saved) + ")");
+	expect(p.rec.closed.length === 0, "and the panel stays open on the shipped values, as after a press (" + JSON.stringify(p.rec.closed) + ")");
+	// A reset the plugin refuses says so, as a refused save does.
+	const r = assignPanel(row);
+	r.rec.answer = false;
+	focus(r, "clear");
+	r.box.onKey("ok");
+	expect(String(r.box.failText).indexOf("Not saved") === 0 && r.rec.notes.some((n) => n.indexOf("ASSIGN reset failed why=plugin") === 0), "a refused reset shows why (" + JSON.stringify(r.box.failText) + "; " + r.rec.notes.join("; ") + ")");
+	// The other controls are as before: Save and the fields save, Cancel closes.
+	const s = assignPanel(row);
+	focus(s, "save");
+	s.box.onKey("ok");
+	expect(s.rec.saved.length === 1 && s.rec.saved[0].split("\t")[6] !== "R" && same(s.rec.closed, [true]), "Accept on Save saves and closes (" + JSON.stringify(s.rec.saved) + ")");
+	const c = assignPanel(row);
+	focus(c, "cancel");
+	c.box.onKey("ok");
+	expect(c.rec.saved.length === 0 && same(c.rec.closed, [false]), "Accept on Cancel closes without saving");
+	const f = assignPanel(row);
+	f.box.onKey("ok");
+	expect(f.rec.saved.length === 1 && f.rec.saved[0].split("\t")[6] !== "R", "Accept on a field still saves (" + JSON.stringify(f.rec.saved) + ")");
 });
 
 scenario("a tab whose stat is the value lists Value once", () => {

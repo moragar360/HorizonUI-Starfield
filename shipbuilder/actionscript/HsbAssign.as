@@ -480,6 +480,14 @@ package
          this.hsb.openPop(menu);
       }
 
+      // Purpose: the panel's keys, from the keyboard and the controller.
+      // Inputs: a key token ("ok", "cancel", "up", "down", "left", "right", "bksp",
+      //    "del"). Outputs: true when the panel used the key; false lets the hub act
+      //    (a cancel it did not use closes the panel).
+      //    Accept acts on the focused control as a pointer press on it does: Reset
+      //    puts the shipped values back, Cancel closes, and anything else saves.
+      // Dependencies: fields, clearPart, save, cycle. Runs on a key press only.
+      // Author: Moragar. Last modified: 2026-12-09.
       override internal function onKey(param1:String):Boolean
       {
          if(param1 == "cancel")
@@ -514,6 +522,7 @@ package
          if(param1 == "ok")
          {
             if(this.focusId == "cancel") { this.hsb.closePop(this,false); }
+            else if(this.focusId == "clear") { this.clearPart(); }
             else { this.save(); }
             return true;
          }
