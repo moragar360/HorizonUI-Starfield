@@ -911,6 +911,27 @@ package
          return w;
       }
 
+      // Purpose: the width keycap() gives a label, so a cap can be right-aligned before
+      //    it is drawn (the hangar page's next-ship key).
+      // Inputs: the key label and the cap height (0: 22). Outputs: the width.
+      // Dependencies: capShapes, capWords; the same rule as keycap, which a test pins.
+      //    The field used to measure is dropped at the box's next wipe (forget).
+      // Author: Moragar. Last modified: 2026-12-09.
+      internal function keycapWidth(param1:String, param2:Number = 0):Number
+      {
+         var h:Number = param2 > 0 ? param2 : this.u(22);
+         var shapes:Array = capShapes(param1);
+         if(shapes != null)
+         {
+            var side:Number = Math.round(h * 0.64);
+            return Math.max(h,shapes.length * side + (shapes.length - 1) * 2 + this.u(8));
+         }
+         var tf:TextField = this.text(12,TEXT,true,0.5);
+         this.put(tf,capWords(param1));
+         this.fit(tf);
+         return Math.max(h,tf.textWidth + this.u(12));
+      }
+
       // Diff chip: green when higher, red when lower, as the game's HigherValue/LowerValue frames.
       internal function diffChip(param1:Sprite, param2:Number, param3:Number, param4:String, param5:Boolean, param6:Number = 0):Number
       {
@@ -1421,6 +1442,16 @@ package
                param1.lineTo(param3 + s * 0.86,param4 + s * 0.14);
                param1.lineTo(param3 + s * 0.86,param4 + s * 0.66);
                param1.lineTo(param3 + s * 0.66,param4 + s * 0.66);
+               break;
+            case "home":
+               // A house outline: the Home Ship mark on the hangar page.
+               param1.moveTo(param3 + s * 0.12,param4 + s * 0.5);
+               param1.lineTo(cx,param4 + s * 0.15);
+               param1.lineTo(param3 + s * 0.88,param4 + s * 0.5);
+               param1.moveTo(param3 + s * 0.25,param4 + s * 0.43);
+               param1.lineTo(param3 + s * 0.25,param4 + s * 0.85);
+               param1.lineTo(param3 + s * 0.75,param4 + s * 0.85);
+               param1.lineTo(param3 + s * 0.75,param4 + s * 0.43);
                break;
             case "arrange":
                param1.drawRect(param3 + s * 0.18,param4 + s * 0.18,s * 0.26,s * 0.26);

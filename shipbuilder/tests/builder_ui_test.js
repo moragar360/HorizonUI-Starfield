@@ -13,6 +13,8 @@
 //    4. the parts list header has a divider per column that takes a drag.
 // From the review of that build: 5. a pick menu asked for its first row (the moved-part
 //    menu) acts on Accept at once, and a menu that is not asked opens as before.
+// For the hangar page: 6. keycapWidth gives the width keycap draws, and the home icon
+//    stays in its square (both are used there, tests/hangar_ui_test.js).
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/builder_ui_test.js
@@ -510,6 +512,35 @@ scenario("a menu with its first row focused acts on Accept at once", () => {
 	none.d.focusFirst();
 	none.d.onKey("ok");
 	expect(none.d.focusedHit() === null && none.picked.length === 0, "an empty menu focuses nothing");
+});
+
+// ---- 6. kit helpers for the hangar page -----------------------------------------------------
+
+scenario("keycapWidth is the width keycap draws", () => {
+	for (const large of [false, true]) {
+		const t = load();
+		if (large) t.kit.lrg = true;
+		for (const label of ["Q", "T", "Tab", "Space", LEFT, UP, "LB", "\u2715", "Ctrl"]) {
+			const box = screen.build(t.Box, null, [t.kit]);
+			const drawn = t.kit.keycap(box, 0, 0, label, 0xFFFFFF);
+			expect(t.kit.keycapWidth(label) === drawn, "the width of " + JSON.stringify(label) + (large ? " (large)" : "") + " matches");
+		}
+		const box = screen.build(t.Box, null, [t.kit]);
+		expect(t.kit.keycapWidth("Tab", 30) === t.kit.keycap(box, 0, 0, "Tab", 0xFFFFFF, 30), "a taller cap matches too" + (large ? " (large)" : ""));
+	}
+});
+
+scenario("the home icon draws inside its square", () => {
+	const t = load();
+	const box = screen.build(t.Box, null, [t.kit]);
+	t.kit.icon(box.gfx, "home", 10, 20, 12, 0xFFFFFF, 1);
+	const points = [];
+	for (const s of screen.shapesOf(box)) {
+		if (s.op === "path") points.push(...s.points);
+		else if (s.op === "rect") points.push([s.x, s.y], [s.x + s.w, s.y + s.h]);
+	}
+	expect(points.length > 0, "the icon draws something");
+	expect(points.every((pt) => pt[0] >= 10 - 0.01 && pt[0] <= 22.01 && pt[1] >= 20 - 0.01 && pt[1] <= 32.01), "all of it inside the 12 px square");
 });
 
 console.log("");
