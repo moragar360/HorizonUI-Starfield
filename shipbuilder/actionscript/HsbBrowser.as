@@ -1469,9 +1469,28 @@ package
          this.invalidate();
       }
 
+      // Purpose: the columns a tab shows until the player picks a set.
+      // Outputs: the tab's own stat, Mass and Value, each once. On a tab whose stat is
+      //    the value (Habs) the stat and Value are one column, so it is listed once.
       internal function defaultColumns():Array
       {
-         return [this.statId,"mass","value"];
+         return uniqueIds([this.statId,"mass","value"]);
+      }
+
+      // Purpose: a column list with each id once, in first-seen order.
+      // Inputs: column ids. Outputs: a new array. Two entries with one id would draw
+      //    the same column twice and list it twice in the chooser.
+      internal static function uniqueIds(param1:Array):Array
+      {
+         var out:Array = [];
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            var id:String = String(param1[i]);
+            if(out.indexOf(id) < 0) { out.push(id); }
+            i++;
+         }
+         return out;
       }
 
       internal function sortInfo():Object
@@ -1513,7 +1532,9 @@ package
             while(k < bits.length && out.length < HsbPillModel.MAX_COLUMNS)
             {
                var id:String = HsbPillModel.columnId(String(bits[k]));
-               if(id.length > 0 && id != "name") { out.push(id); }
+               // A set saved while the tab's stat and Value were listed apart may name
+               // one column twice: it is shown once.
+               if(id.length > 0 && id != "name" && out.indexOf(id) < 0) { out.push(id); }
                k++;
             }
             if(out.length > 0) { return out; }
@@ -1533,6 +1554,13 @@ package
          return null;
       }
 
+      // Purpose: every column the chooser can offer on this tab.
+      // Outputs: column ids, each once: the tab's stat, the fixed columns (Tag is the
+      //    text the tag editor saves), then one per stat the tab's parts carry.
+      //    The tab's stat can be one of the fixed columns (Habs lists its parts by
+      //    value), which used to put VALUE in the chooser twice.
+      // Dependencies: statId, sizesOnTab, statLabels (filled by learn).
+      // Author: Moragar. Last modified: 2026-12-09.
       internal function availableColumns():Array
       {
          var out:Array = [this.statId,"value","mass","variants","maker","category","tag"];
@@ -1543,7 +1571,7 @@ package
          {
             if(out.indexOf(sid) < 0 && sid != this.statId) { out.push(sid); }
          }
-         return out;
+         return uniqueIds(out);
       }
 
       internal function columnLabel(param1:String):String

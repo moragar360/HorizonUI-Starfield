@@ -1040,6 +1040,22 @@ scenario("a rested hover previews nothing while the lap runs", () => {
 
 // ---- 7. the first in-game test of the parts view build -----------------------------------
 
+scenario("a tab whose stat is the value lists Value once", () => {
+	const w = makeWorld({ tabs: [{ name: "Habs", parts: [part(21, "Hab A")], stat: "$VALUE" }], start: 0 });
+	w.game.show();
+	const avail = w.browser.availableColumns();
+	expect(String(w.browser.statId) === "value", "the toy Habs tab lists its parts by value (" + w.browser.statId + ")");
+	expect(avail.filter((id) => id === "value").length === 1, "Value is offered once (" + avail.join(",") + ")");
+	expect(new Set(avail).size === avail.length, "no column is offered twice");
+	expect(same(w.browser.defaultColumns(), ["value", "mass"]), "the default set shows it once (" + w.browser.defaultColumns().join(",") + ")");
+	w.hub.columnSets.Habs = "value,mass,value,variants";
+	expect(same(w.browser.tabColumns(), ["value", "mass", "variants"]), "a set saved with Value twice shows it once (" + w.browser.tabColumns().join(",") + ")");
+	// A tab with a stat of its own is as before.
+	const w2 = makeWorld({ tabs: [{ name: "Engines", parts: [part(31, "Engine A")] }], start: 0 });
+	w2.game.show();
+	expect(same(w2.browser.defaultColumns(), ["hull", "mass", "value"]), "a tab with its own stat keeps stat, Mass, Value (" + w2.browser.defaultColumns().join(",") + ")");
+});
+
 scenario("Tag is a column", () => {
 	const tabs = [{ name: "Habs", parts: [part(21, "Hab A"), part(22, "Hab B"), part(23, "Hab C")] }];
 	const w = makeWorld({ tabs, start: 0, answerAll: true, makers: { 21: "Deimos\tHab\tWorkshop\t", 22: "Deimos\tHab\tArmory\t" } });

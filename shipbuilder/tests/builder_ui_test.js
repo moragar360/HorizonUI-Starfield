@@ -6,6 +6,8 @@
 //    1. a key hint always shows the bound key: an arrow key, a D-pad direction and a
 //       PlayStation button are drawn as shapes, and no text field ever gets a character
 //       the label face lacks or a one-letter code of the game's glyph font;
+//    2. the column chooser fits the screen with any number of columns and every column
+//       is reached with the wheel, the scrollbar, the keys and the controller;
 //    3. the key labels of the Colors preview buttons sit inside their buttons;
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
@@ -177,6 +179,159 @@ scenario("the bound key of an event is always a label the cap can show", () => {
 	expect(clean, "drawn as caps, no label puts a character outside the face into a text field");
 });
 
+// ---- 2. the column chooser ---------------------------------------------------------------
+
+// Purpose: the chooser over a browser stub. Inputs: how many columns the tab offers, the
+//    screen height and the UI scale. Outputs: the panel and the stubs.
+function chooser(t, count, viewH, scale, shown) {
+	const ids = [];
+	for (let i = 0; i < count; i++) ids.push("col" + i);
+	const state = { shown: shown || ["value", "mass"], saved: null, reset: false };
+	const hub = {
+		columnSets: {},
+		uiScale: scale || 1,
+		viewRect: () => ({ x: 0, y: 0, width: 1920, height: viewH || 1080 }),
+		closePop: (pop, ok) => { pop.onClose(ok); },
+		note() {},
+	};
+	const browser = {
+		tabColumns: () => state.shown.slice(),
+		availableColumns: () => state.shown.concat(ids),
+		defaultColumns: () => ["value", "mass"],
+		columnLabel: (id) => "Label " + id,
+		tabLabel: () => "Habs",
+		tabKeyNow: () => "Habs",
+		tabNameFor: (key) => key,
+		sortInfo: () => ({ col: "", desc: false }),
+		pillColumns: () => null,
+		previewColumns() {},
+		saveColumns: (cols) => { state.saved = cols; },
+		resetColumns: () => { state.reset = true; },
+	};
+	t.env.HorizonShipBuilder = t.Hub.statics;
+	t.env.HsbBrowser = t.Browser.statics;
+	const pop = screen.build(t.Box, t.Columns, [t.kit, hub, browser]);
+	pop.scaleX = hub.uiScale;
+	pop.scaleY = hub.uiScale;
+	// The available rows on screen now, by column id: a row with a switch and no drag grip
+	// (a shown column has both).
+	const rows = () => {
+		const shownNow = pop.hits.filter((h) => h.id === "grip").map((h) => String(h.data));
+		return pop.hits.filter((h) => h.id === "toggle" && shownNow.indexOf(String(h.data)) < 0).map((h) => String(h.data));
+	};
+	return { pop, hub, browser, state, ids, rows };
+}
+
+scenario("the column chooser fits the screen and scrolls to every column", () => {
+	const t = load();
+	const c = chooser(t, 30, 1080, 1);
+	expect(c.pop.boxH * c.pop.scaleY <= 1080, "with 30 more columns the card is not taller than the screen (" + Math.round(c.pop.boxH) + " of 1080)");
+	const first = c.rows();
+	expect(first.length >= 3 && first.length < 30 && first[0] === "col0", "it shows a window of the list, from the top (" + first.length + " rows)");
+	expect(c.pop.hits.some((h) => h.id === "_bar"), "with a scrollbar beside it");
+	expect(screen.textsOf(c.pop).some((f) => /^1\u2013\d+ of 30$/.test(f.text)), "and says which rows of how many (" + screen.textsOf(c.pop).map((f) => f.text).filter((s) => / of 30$/.test(s)).join("") + ")");
+
+	// The wheel: one row per step, down to the last column and back.
+	const seen = new Set(first);
+	let steps = 0;
+	while (c.rows().indexOf("col29") < 0 && steps < 100) {
+		c.pop.onWheel(-1, 0, 0);
+		c.rows().forEach((id) => seen.add(id));
+		steps++;
+	}
+	expect(seen.size === 30 && steps === 30 - first.length, "the wheel reaches every column, one row a step (" + seen.size + " seen in " + steps + " steps)");
+	const atEnd = c.rows();
+	c.pop.onWheel(-1, 0, 0);
+	expect(same(c.rows(), atEnd), "and stops at the end");
+	for (let i = 0; i < 100; i++) c.pop.onWheel(1, 0, 0);
+	expect(same(c.rows(), first), "the wheel the other way returns to the top");
+	expect(c.pop.boxH * c.pop.scaleY <= 1080, "the card is the same height after scrolling");
+
+	// Page keys.
+	c.pop.onKey("pgdn");
+	expect(c.rows()[0] === "col" + Math.min(first.length, 30 - first.length), "Page Down moves one window, or to the end when less is left (" + c.rows()[0] + ")");
+	c.pop.onKey("pgup");
+	expect(same(c.rows(), first), "Page Up moves back");
+
+	// The scrollbar: a press on the track jumps, a drag follows, a release ends it.
+	const bar = c.pop.hits.find((h) => h.id === "_bar");
+	expect(c.pop.onPress(bar, bar.x + 2, bar.y + bar.h - 1) === true, "a press on the scrollbar starts a drag");
+	expect(c.rows().indexOf("col29") >= 0, "a press at its foot shows the last columns (" + c.rows().join(",") + ")");
+	c.pop.onMove(bar.x + 2, bar.y);
+	expect(same(c.rows(), first), "dragging to its head shows the first again");
+	c.pop.onMove(bar.x + 2, bar.y + bar.h / 2);
+	const mid = c.rows();
+	expect(mid[0] !== "col0" && mid.indexOf("col29") < 0, "and to the middle, the middle (" + mid[0] + ")");
+	c.pop.onRelease(bar.x + 2, bar.y + bar.h / 2);
+	c.pop.onMove(bar.x + 2, bar.y);
+	expect(same(c.rows(), mid), "after the release the pointer no longer scrolls");
+	// A row can still be switched on, and it leaves the available list.
+	const pick = c.rows()[1];
+	c.pop.onAct("toggle", pick);
+	expect(c.rows().indexOf(pick) < 0 && c.pop.boxH * c.pop.scaleY <= 1080, "a column switched on leaves the list and the card still fits (" + Math.round(c.pop.boxH) + ", rows " + c.rows().join(",") + ")");
+});
+
+scenario("the column chooser is walked with the keys and the controller", () => {
+	const t = load();
+	const c = chooser(t, 30, 1080, 1);
+	const first = c.rows();
+	// Down (the D-pad sends the same token) walks the controls; from the last row of
+	// the window it scrolls one row and the ring stays on the window's last row.
+	const focused = () => { const h = c.pop.focusedHit(); return h ? String(h.id) + ":" + String(h.data) : ""; };
+	let guard = 0;
+	while (focused() !== "toggle:" + first[first.length - 1] && guard < 200) { c.pop.onKey("down"); guard++; }
+	expect(focused() === "toggle:" + first[first.length - 1], "Down walks to the last row of the window (" + focused() + ")");
+	c.pop.onKey("down");
+	expect(c.rows()[0] === "col1" && focused() === "toggle:col" + first.length, "one more Down scrolls a row and the ring is on the new last row (" + focused() + ")");
+	guard = 0;
+	while (c.rows().indexOf("col29") < 0 && guard < 200) { c.pop.onKey("down"); guard++; }
+	expect(focused() === "toggle:col29", "Down reaches the last column (" + focused() + " after " + guard + " more)");
+	c.pop.onKey("down");
+	expect(focused().indexOf("toggle:col") !== 0, "and then moves on to the buttons under the list (" + focused() + ")");
+	// Up from the first row of the window scrolls back.
+	c.pop.onKey("up");
+	guard = 0;
+	const top = () => "toggle:" + c.rows()[0];
+	while (focused() !== top() && guard < 200) { c.pop.onKey("up"); guard++; }
+	const before = c.rows()[0];
+	c.pop.onKey("up");
+	expect(c.rows()[0] !== before && focused() === top(), "Up from the window's first row scrolls back a row (" + before + " to " + c.rows()[0] + ")");
+	// The shoulder buttons page the list from an available row.
+	const was = c.rows()[0];
+	c.pop.onKey("tabprev");
+	expect(c.rows()[0] !== was, "a shoulder button on an available row pages the list (" + was + " to " + c.rows()[0] + ")");
+
+	// Four columns shown: nothing more can be added, and the list still scrolls and is walked.
+	const full = chooser(t, 30, 1080, 1, ["value", "mass", "variants", "maker"]);
+	const rowsFull = full.rows();
+	expect(rowsFull.length > 0, "with four columns shown the available rows are still controls (" + rowsFull.length + ")");
+	full.pop.onAct("toggle", rowsFull[0]);
+	expect(full.pop.hits.filter((h) => h.id === "grip").length === 4, "a press on one adds no fifth column");
+	full.pop.onWheel(-3, 0, 0);
+	expect(full.rows()[0] === "col3", "and the wheel scrolls them (" + full.rows()[0] + ")");
+});
+
+scenario("the column chooser keeps its look when the list is short, and fits a small screen", () => {
+	const t = load();
+	const few = chooser(t, 5, 1080, 1);
+	expect(few.rows().length === 5 && !few.pop.hits.some((h) => h.id === "_bar"), "five more columns: all shown, no scrollbar");
+	expect(!screen.textsOf(few.pop).some((f) => / of 5$/.test(f.text)), "and no row counter");
+	const none = chooser(t, 0, 1080, 1);
+	expect(screen.textsOf(none.pop).some((f) => f.text === "Every column for this tab is shown."), "no more columns: the note is shown as before");
+	// 720 lines high at the largest UI scale.
+	const small = chooser(t, 40, 720, 1.3);
+	expect(small.rows().length >= 3, "a small screen at the largest scale still shows three rows (" + small.rows().length + ")");
+	let steps = 0;
+	while (small.rows().indexOf("col39") < 0 && steps < 100) { small.pop.onWheel(-1, 0, 0); steps++; }
+	expect(small.rows().indexOf("col39") >= 0, "and scrolls to the last of 40 columns");
+	const big = chooser(t, 40, 1440, 1);
+	expect(big.pop.boxH <= 1440 && big.rows().length > chooser(t, 40, 1080, 1).rows().length, "a taller screen shows more rows at once (" + big.rows().length + ")");
+	// Done saves the chosen set.
+	const c = chooser(t, 8, 1080, 1);
+	c.pop.onAct("toggle", "col2");
+	c.pop.onAct("done", null);
+	expect(same(c.state.saved, ["value", "mass", "col2"]), "Done saves the chosen set (" + JSON.stringify(c.state.saved) + ")");
+});
 
 // ---- 3. the Colors preview buttons -------------------------------------------------------
 

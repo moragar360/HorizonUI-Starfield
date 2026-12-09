@@ -5,13 +5,19 @@ package
 
    // Purpose: the column chooser from gold mockup 8. Up to four columns after Name, one set per
    //    tab; drag a row to reorder, switch a row to show or hide it.
+   //    The available columns are a window of rows sized to the screen: a tab whose
+   //    parts carry many stats lists more columns than fit, so the window scrolls with
+   //    the wheel, a scrollbar, the arrow keys or D-pad at its edges, and Page Up/Down.
    // Inputs: the browser's live column list, the columns available on this tab and the pill
    //    that brings its own columns; pointer, wheel and keys routed by HorizonShipBuilder.
    // Outputs: changes apply to the list at once; Done or a click outside saves the set for
    //    this tab (Columns.<tab> in the user ini); Esc puts the old set back.
    // Dependencies: HsbBrowser (columns, availableColumns, columnLabel, previewColumns,
-   //    saveColumns, resetColumns, pillColumns, tabLabel, sortInfo), HsbBox, HsbKit.
-   // Author: Moragar. Last modified: 2026-11-07.
+   //    saveColumns, resetColumns, pillColumns, tabLabel, sortInfo), HorizonShipBuilder
+   //    (viewRect, uiScale: the room on screen), HsbBox, HsbKit.
+   // Performance: painted when opened and on a press, drag step, wheel step or key.
+   //    No timer and no per-frame work.
+   // Author: Moragar. Last modified: 2026-12-09.
    public class HsbColumns extends HsbBox
    {
       private var hsb:HorizonShipBuilder;
@@ -24,6 +30,17 @@ package
       private var rowPitch:Number = 39;
       private var cancelled:Boolean = false;
       private var reset:Boolean = false;
+      // The available rows: the fewest the window ever shows, the first row shown, how
+      // many are shown and exist (set by paint), and the scrollbar's track for a drag.
+      private static const AVAIL_MIN:int = 3;
+      private static const VIEW_MARGIN:Number = 16;
+      private static const BAR_W:Number = 4;
+      private var availAt:int = 0;
+      private var availVis:int = 0;
+      private var availCount:int = 0;
+      private var barTop:Number = 0;
+      private var barH:Number = 0;
+      private var barDrag:Boolean = false;
 
       public function HsbColumns(param1:HsbKit, param2:HorizonShipBuilder, param3:HsbBrowser)
       {
@@ -121,30 +138,11 @@ package
             i++;
          }
          y += 8;
-         k.label(this,pad,y,"AVAILABLE FOR " + tab.toUpperCase(),13,k.accent,true,2,w - pad * 2);
-         y += k.u(26);
          var avail:Array = this.available();
-         var full:Boolean = this.shown.length >= HsbPillModel.MAX_COLUMNS;
-         i = 0;
-         while(i < avail.length)
-         {
-            var aid:String = String(avail[i]);
-            k.icon(g,"handle",inset + 12,y + (rowH - 16) / 2,16,HsbKit.DIM,1);
-            k.label(this,inset + 40,y + (rowH - k.u(24)) / 2,this.browser.columnLabel(aid),15,full ? HsbKit.MUTED : HsbKit.TEXT,false,0,k.u(220));
-            var ax:Number = w - inset - 14 - k.u(38);
-            k.toggle(g,ax,y + (rowH - k.u(18)) / 2,false,!full);
-            if(!full) { this.hit(inset,y,w - inset * 2,rowH,"toggle",aid); }
-            y += this.rowPitch;
-            i++;
-         }
-         if(avail.length == 0)
-         {
-            k.label(this,pad,y + 6,"Every column for this tab is shown.",13,HsbKit.MUTED);
-            y += rowH;
-         }
-         y += 6;
-         k.hline(g,pad,y,w - pad * 2,HsbKit.EDGE,1);
-         y += 12;
+         var headT:TextField = k.label(this,pad,y,"AVAILABLE FOR " + tab.toUpperCase(),13,k.accent,true,2,w - pad * 2 - k.u(90));
+         y += k.u(26);
+         // Everything under the rows is measured before they are drawn, so the rows get
+         // exactly the height the screen has left and the card never runs off its edge.
          var others:String = this.otherTabs();
          var ot:TextField = k.text(13,HsbKit.MUTED);
          ot.multiline = true;
@@ -152,9 +150,14 @@ package
          ot.width = w - pad * 2;
          k.put(ot,others);
          ot.height = ot.textHeight + 6;
-         this.add(ot,pad,y);
-         y += ot.height + 8;
+         var btnH:Number = k.u(30);
+         var foot:Number = 6 + 12 + ot.height + 8 + 14 + btnH + 18;
          var pill:Object = this.browser.pillColumns();
+         var l1:TextField = null;
+         var l2:TextField = null;
+         var bx:Number = inset;
+         var bw:Number = w - inset * 2;
+         var bh:Number = 0;
          if(pill != null)
          {
             var cols:Array = pill.columns as Array;
@@ -165,18 +168,69 @@ package
                names.push(this.browser.columnLabel(HsbPillModel.columnId(String(cols[c]))));
                c++;
             }
-            var bx:Number = inset;
-            var bw:Number = w - inset * 2;
-            var l1:TextField = k.text(13,HsbKit.TEXT,true);
+            l1 = k.text(13,HsbKit.TEXT,true);
             k.put(l1,String(pill.name) + " brings its own columns:");
             k.fit(l1,bw - 44);
-            var l2:TextField = k.text(13,HsbKit.LABEL);
+            l2 = k.text(13,HsbKit.LABEL);
             l2.multiline = true;
             l2.wordWrap = true;
             l2.width = bw - 44;
             k.put(l2,names.join(", ") + ". Used while that pill is on.");
             l2.height = l2.textHeight + 6;
-            var bh:Number = 12 + l1.height + l2.height + 8;
+            bh = 12 + l1.height + l2.height + 8;
+            foot += bh + 10;
+         }
+         var full:Boolean = this.shown.length >= HsbPillModel.MAX_COLUMNS;
+         this.availCount = avail.length;
+         this.availVis = Math.min(avail.length,this.rowsThatFit(y,foot));
+         this.availAt = HorizonShipBuilder.clampInt(this.availAt,0,Math.max(0,avail.length - this.availVis));
+         var scrolls:Boolean = avail.length > this.availVis;
+         if(scrolls)
+         {
+            // Which rows of how many: the list is longer than the window.
+            var span:TextField = k.text(13,HsbKit.MUTED,false,0,"right");
+            k.put(span,(this.availAt + 1) + "\u2013" + (this.availAt + this.availVis) + " of " + avail.length);
+            span.width = k.u(90);
+            this.add(span,w - pad - k.u(90),headT.y);
+         }
+         this.barTop = y;
+         this.barH = this.availVis * this.rowPitch - 5;
+         i = this.availAt;
+         while(i < this.availAt + this.availVis)
+         {
+            var aid:String = String(avail[i]);
+            k.icon(g,"handle",inset + 12,y + (rowH - 16) / 2,16,HsbKit.DIM,1);
+            k.label(this,inset + 40,y + (rowH - k.u(24)) / 2,this.browser.columnLabel(aid),15,full ? HsbKit.MUTED : HsbKit.TEXT,false,0,k.u(220));
+            var ax:Number = w - inset - 14 - k.u(38);
+            k.toggle(g,ax,y + (rowH - k.u(18)) / 2,false,!full);
+            // A row is a control also when four columns are shown (the press then adds
+            // nothing): the keys and the D-pad walk the rows to scroll the list.
+            this.hit(inset,y,w - inset * 2 - (scrolls ? 12 : 0),rowH,"toggle",aid);
+            y += this.rowPitch;
+            i++;
+         }
+         if(scrolls)
+         {
+            var barX:Number = w - inset - 8;
+            k.fill(g,barX,this.barTop,BAR_W,this.barH,BAR_W / 2,0x1D2328,1);
+            var thumb:Number = Math.max(24,this.barH * this.availVis / avail.length);
+            var thumbAt:Number = (this.barH - thumb) * this.availAt / Math.max(1,avail.length - this.availVis);
+            k.fill(g,barX,this.barTop + thumbAt,BAR_W,thumb,BAR_W / 2,this.barDrag ? k.accent : 0x59626A,1);
+            // "_" keeps the bar out of the key focus walk; a press on it starts a drag.
+            this.hit(barX - 4,this.barTop,BAR_W + 12,this.barH,"_bar");
+         }
+         if(avail.length == 0)
+         {
+            k.label(this,pad,y + 6,"Every column for this tab is shown.",13,HsbKit.MUTED);
+            y += rowH;
+         }
+         y += 6;
+         k.hline(g,pad,y,w - pad * 2,HsbKit.EDGE,1);
+         y += 12;
+         this.add(ot,pad,y);
+         y += ot.height + 8;
+         if(pill != null)
+         {
             k.fill(g,bx,y,bw,bh,8,HsbKit.HEAD,1);
             k.icon(g,"diamond",bx + 12,y + 13,12,k.accent,1);
             this.add(l1,bx + 32,y + 10);
@@ -184,7 +238,6 @@ package
             y += bh + 10;
          }
          y += 14;
-         var btnH:Number = k.u(30);
          k.button(this,pad,y,"RESET TO DEFAULT","outline","reset",null,btnH);
          k.button(this,w - pad - k.u(80),y,"DONE","accent","done",null,btnH,k.u(80));
          y += btnH + 18;
@@ -192,6 +245,45 @@ package
          this.boxW = w;
          this.boxH = y;
          this.drawFocus();
+      }
+
+      // Purpose: how many available rows the screen has room for.
+      // Inputs: the y where the rows start and the height of everything under them,
+      //    both in the card's units. Outputs: the row count, never under AVAIL_MIN.
+      // Dependencies: HorizonShipBuilder.viewRect and uiScale (popups are drawn at
+      //    that scale); rowPitch.
+      private function rowsThatFit(param1:Number, param2:Number):int
+      {
+         var view:Object = this.hsb.viewRect();
+         var scale:Number = this.hsb.uiScale > 0 ? this.hsb.uiScale : 1;
+         var room:Number = Number(view.height) / scale - VIEW_MARGIN - param1 - param2;
+         return Math.max(AVAIL_MIN,int(Math.floor(room / this.rowPitch)));
+      }
+
+      // Purpose: scroll the available rows. Inputs: rows to move, down when positive.
+      // Outputs: true when the window moved (and was repainted); false at either end.
+      private function scrollAvail(param1:int):Boolean
+      {
+         var to:int = HorizonShipBuilder.clampInt(this.availAt + param1,0,Math.max(0,this.availCount - this.availVis));
+         if(to == this.availAt) { return false; }
+         this.availAt = to;
+         this.paint();
+         return true;
+      }
+
+      // The scrollbar under the pointer at a local y: the thumb's middle follows it.
+      private function barTo(param1:Number):void
+      {
+         var last:int = Math.max(0,this.availCount - this.availVis);
+         if(last == 0 || this.barH <= 0) { return; }
+         var thumb:Number = Math.max(24,this.barH * this.availVis / this.availCount);
+         var span:Number = Math.max(1,this.barH - thumb);
+         var to:int = HorizonShipBuilder.clampInt(int(Math.round((param1 - this.barTop - thumb / 2) / span * last)),0,last);
+         if(to != this.availAt)
+         {
+            this.availAt = to;
+            this.paint();
+         }
       }
 
       // Mockup 8's "Other tabs" line: tabs that keep a set of their own.
@@ -219,6 +311,13 @@ package
 
       override internal function onPress(param1:Object, param2:Number, param3:Number):Boolean
       {
+         if(param1 != null && String(param1.id) == "_bar")
+         {
+            this.barDrag = true;
+            this.barTo(this.localY(param3));
+            this.paint();
+            return true;
+         }
          if(param1 == null || String(param1.id) != "grip") { return false; }
          this.dragId = String(param1.data);
          this.dragFrom = this.localY(param3);
@@ -228,6 +327,11 @@ package
 
       override internal function onMove(param1:Number, param2:Number):void
       {
+         if(this.barDrag)
+         {
+            this.barTo(this.localY(param2));
+            return;
+         }
          if(this.dragId.length == 0) { return; }
          var ly:Number = this.localY(param2);
          var at:int = HorizonShipBuilder.clampInt(int(Math.floor((ly - this.rowTop) / this.rowPitch)),0,this.shown.length - 1);
@@ -243,7 +347,27 @@ package
       override internal function onRelease(param1:Number, param2:Number):void
       {
          this.dragId = "";
+         this.barDrag = false;
          this.paint();
+      }
+
+      // The wheel scrolls the available rows wherever the pointer is on the card: the
+      // card has no other list. One row per wheel step.
+      override internal function onWheel(param1:Number, param2:Number, param3:Number):void
+      {
+         this.scrollAvail(-int(param1));
+      }
+
+      // Purpose: whether the focused control is the first (param1 < 0) or last
+      //    (param1 > 0) available row in the window, where a step scrolls instead.
+      private function atAvailEdge(param1:int):Boolean
+      {
+         var r:Object = this.focusedHit();
+         if(r == null || String(r.id) != "toggle" || this.availVis == 0) { return false; }
+         var avail:Array = this.available();
+         var at:int = avail.indexOf(String(r.data));
+         if(at < 0) { return false; }
+         return param1 < 0 ? at == this.availAt : at == this.availAt + this.availVis - 1;
       }
 
       override internal function onKey(param1:String):Boolean
@@ -259,7 +383,13 @@ package
          {
             var id:String = String(r.data);
             var at:int = this.shown.indexOf(id);
-            if(at < 0) { return true; }
+            // On an available row the shoulder buttons page the list: a controller has
+            // no Page Up or Page Down.
+            if(at < 0)
+            {
+               this.scrollAvail(param1 == "tab" ? Math.max(1,this.availVis) : -Math.max(1,this.availVis));
+               return true;
+            }
             var to:int = HorizonShipBuilder.clampInt(at + (param1 == "tab" ? 1 : -1),0,this.shown.length - 1);
             if(to != at)
             {
@@ -274,6 +404,16 @@ package
             this.hsb.closePop(this,true);
             return true;
          }
+         // Page keys move the window a page. An arrow or D-pad step from the row at
+         // the window's edge scrolls one row and the ring stays on that edge, so
+         // walking down reaches every column; at the list's end the ring moves on.
+         if(param1 == "pgdn" || param1 == "pgup")
+         {
+            this.scrollAvail(param1 == "pgdn" ? Math.max(1,this.availVis) : -Math.max(1,this.availVis));
+            return true;
+         }
+         if((param1 == "down" || param1 == "right") && this.atAvailEdge(1) && this.scrollAvail(1)) { return true; }
+         if((param1 == "up" || param1 == "left") && this.atAvailEdge(-1) && this.scrollAvail(-1)) { return true; }
          if(r != null && String(r.id) == "grip" && (param1 == "ok" || param1 == "x"))
          {
             this.onAct("toggle",r.data);
