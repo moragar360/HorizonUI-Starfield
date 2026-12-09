@@ -207,8 +207,9 @@ package
       internal var keyFind:String = "/";
       internal var keyArrange:String = "L";
       internal var showConflict:Boolean = true;
-      // Layout/HangarRestyle: 0 leaves the hangar page to the game.
-      internal var hangarRestyle:Boolean = true;
+      // Layout/HangarRestyle: 1 draws the hangar page, anything else leaves it to the game.
+      // Off until the plugin's settings say otherwise.
+      internal var hangarRestyle:Boolean = false;
       // Why the hangar page is the game's own right now ("" while Horizon draws it, "-"
       // while the page is closed). Logged when it changes.
       private var hangarWhy:String = "-";
@@ -2025,7 +2026,7 @@ package
             case "remember": this.rememberLayout = v != "0"; break;
             case "autoflight": this.autoFlight = v != "0"; break;
             case "notice": this.showConflict = v != "0"; break;
-            case "hangar": this.hangarRestyle = v != "0"; break;
+            case "hangar": this.hangarRestyle = v == "1"; break;
             case "keyhide": this.keyHide = v; break;
             case "keyfind": this.keyFind = v; break;
             case "keyarrange": this.keyArrange = v; break;

@@ -5332,27 +5332,31 @@ static void CheckHangar(const fs::path& root)
 			CountOf(hub, "this.noteNames(\"HANGAR clips ") == 3 && CountOf(FunctionBody(hub, "hangarReady"), "this.noteNames(\"HANGAR clips ") == 3 &&
 			CountOf(FunctionBody(hub, "hangarReady"), "=\",HsbHangar.childNames(") == 3 && Has(FunctionBody(page, "childNames", "internal static"), "names.push(String(param1.getChildAt(i).name));"),
 		"the hangar log lines carry reasons, field names and clip names, never a ship name or an amount");
-	Expect(Has(FunctionBody(hub, "applyKey"), "case \"hangar\": this.hangarRestyle = v != \"0\"; break;") && Has(hub, "internal var hangarRestyle:Boolean = true;"),
-		"the movie reads the hangar switch, on by default");
+	Expect(Has(FunctionBody(hub, "applyKey"), "case \"hangar\": this.hangarRestyle = v == \"1\"; break;") && Has(hub, "internal var hangarRestyle:Boolean = false;"),
+		"the movie draws the hangar page only when the plugin's settings say 1");
 
-	// The switch: Layout/HangarRestyle in the player file, then the installed default, then on.
+	// The switch: Layout/HangarRestyle in the player file, then the installed default, then
+	// the built-in default.
 	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
 	const std::string apply = CppBody(plugin, "void BuildApply(");
-	Expect(Has(apply, "blob += \"hangar=\" + hsb::SettingOr(ini, \"Layout\", \"HangarRestyle\", hsb::SettingOr(shipped, \"Layout\", \"HangarRestyle\", \"1\")) + \"\\n\";"),
-		"the plugin sends the hangar switch from the player file, then the installed default, then on");
+	Expect(Has(apply, "blob += \"hangar=\" + hsb::SettingOr(ini, \"Layout\", \"HangarRestyle\", hsb::SettingOr(shipped, \"Layout\", \"HangarRestyle\", hsb::kHangarRestyleDefault)) + \"\\n\";"),
+		"the plugin sends the hangar switch from the player file, then the installed default, then the built-in default");
 	const std::string defaults = ReadFile(root / "Interface" / "HorizonUI" / "shipbuilder" / "HorizonShipBuilder.default.ini");
-	Expect(hsb::SettingOr(defaults, "Layout", "HangarRestyle", "") == "1", "the installed default turns the hangar page on");
-	Expect(hsb::SettingOr("[Layout]\nHangarRestyle=0\n", "Layout", "HangarRestyle", "1") == "0" && hsb::SettingOr("[Layout]\nUiScale=1.10\n", "Layout", "HangarRestyle", "1") == "1" &&
-			hsb::SettingOr("[Layout]\nHangarRestyle=maybe\n", "Layout", "HangarRestyle", "1") == "1",
-		"a player file with HangarRestyle=0 turns it off; without the key, or with a value that is not 0 or 1, it stays on");
+	const std::string def = hsb::kHangarRestyleDefault;
+	const std::string other = def == "1" ? "0" : "1";
+	Expect((def == "0" || def == "1") && hsb::SettingOr(defaults, "Layout", "HangarRestyle", "") == def, "the installed default ini and the built-in default of the hangar switch agree");
+	Expect(def == "0", "the hangar page is off by default until it has been checked in the game");
+	Expect(hsb::SettingOr("[Layout]\nHangarRestyle=" + other + "\n", "Layout", "HangarRestyle", def) == other && hsb::SettingOr("[Layout]\nUiScale=1.10\n", "Layout", "HangarRestyle", def) == def &&
+			hsb::SettingOr("[Layout]\nHangarRestyle=maybe\n", "Layout", "HangarRestyle", def) == def,
+		"a player file sets the hangar switch; without the key, or with a value that is not 0 or 1, the default stands");
 	hsb::Setting flag;
-	Expect(hsb::CheckSetting("Layout", "HangarRestyle", "0", flag) && flag.key == "HangarRestyle" && flag.value == "0" && !flag.isDefault &&
-			hsb::CheckSetting("layout", "hangarrestyle", "1", flag) && flag.isDefault && !hsb::CheckSetting("Layout", "HangarRestyle", "2", flag) &&
+	Expect(hsb::CheckSetting("Layout", "HangarRestyle", other, flag) && flag.key == "HangarRestyle" && flag.value == other && !flag.isDefault &&
+			hsb::CheckSetting("layout", "hangarrestyle", def, flag) && flag.isDefault && !hsb::CheckSetting("Layout", "HangarRestyle", "2", flag) &&
 			!hsb::CheckSetting("Layout", "HangarRestyle", "", flag),
-		"HangarRestyle is a 0 or 1 flag whose default is 1");
+		"HangarRestyle is a 0 or 1 flag");
 	hsb::Setting scale;
 	Expect(hsb::CheckSetting("Layout", "UiScale", "1.10", scale) &&
-			hsb::MergeSettings("[Layout]\nHangarRestyle=0\n", { scale }) == "[Layout]\nHangarRestyle=0\nUiScale=1.10\n",
+			hsb::MergeSettings("[Layout]\nHangarRestyle=" + other + "\n", { scale }) == "[Layout]\nHangarRestyle=" + other + "\nUiScale=1.10\n",
 		"saving another setting keeps the player's HangarRestyle line");
 	const std::string settingsPanel = ReadFile(root / "actionscript" / "HsbSettings.as");
 	Expect(!settingsPanel.empty() && !Has(settingsPanel, "HangarRestyle") && !Has(hub, "\"HangarRestyle\""), "the movie never writes the hangar switch");

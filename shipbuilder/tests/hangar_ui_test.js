@@ -2,8 +2,8 @@
 //    own code (HsbHangar.as, HsbKit.as, HsbBox.as and the hangar wiring of
 //    HorizonShipBuilder.as) under Node on a stand-in screen with a toy game.
 // What is proven:
-//    1. the page is drawn only when every clip and field its cards read is there; anything
-//       missing, another page on top, the setting turned off or a card that fails to draw
+//    1. the page is drawn only with the setting on and when every clip and field its cards
+//       read is there; anything missing, another page on top or a card that fails to draw
 //       leaves the whole page to the game, with one log line that says why;
 //    2. the cards show what the game sent: the ship header, the system rows with the
 //       game's selected one marked, the overview rows, the system card, credits, prompts;
@@ -603,7 +603,7 @@ scenario("the Probe=1 lines carry field and clip names, never a value", () => {
 // Purpose: the hub with the real hangar wiring (adapt, hangarReady, coverAll, paintHangar,
 //    hangarFeed, listenHangar, overNative, act) and stand-ins for the rest of the builder.
 // Outputs: the hub, the page, the toy game, the log, the covers set and the feed handlers.
-function hubWith(t, feeds) {
+function hubWith(t, feeds, settingOn) {
 	const host = toyGame();
 	const notes = [];
 	const covers = {};
@@ -621,6 +621,8 @@ function hubWith(t, feeds) {
 	hub.kit = t.kit;
 	hub.conflict = false;
 	hub.callbackHeld = false;
+	// The page is off until the plugin's settings turn it on.
+	if (settingOn !== false) t.Hub.proto.applyKey.call(hub, "hangar", "1");
 	hub.debugOn = false;
 	hub.hangarShapes = {};
 	hub.wantVis = { Power: false, Module: false, Credits: false, Browser: false, Stats: false, Hints: false, Cluster: false, Colors: false, Flight: false, Hangar: false };
@@ -673,6 +675,7 @@ scenario("anything missing leaves the whole page to the game", () => {
 		["a clip this game version lacks", (w) => { delete w.host.HangarInfoPanel_mc.PowerPanel_mc.ComponentMeter3_mc; }, "HANGAR vanilla why=clip:ComponentMeter3_mc"],
 		["no ship", (w) => { w.hub.dShipStats.bShowNoShip = true; }, "HANGAR vanilla why=noship"],
 		["the setting turned off", (w) => { t.Hub.proto.applyKey.call(w.hub, "hangar", "0"); }, "HANGAR vanilla why=off"],
+		["a setting value that is not 1", (w) => { t.Hub.proto.applyKey.call(w.hub, "hangar", "yes"); }, "HANGAR vanilla why=off"],
 		["the upgrade list on top", (w) => { w.host.SystemUpgrade_mc.visible = true; }, "HANGAR vanilla why=page:SystemUpgrade_mc"],
 		["the rename screen on top", (w) => { w.host.ShipRename_mc.visible = true; }, "HANGAR vanilla why=page:ShipRename_mc"],
 		["the exit question on top", (w) => { w.host.ExitConfirmation_mc.visible = true; }, "HANGAR vanilla why=page:ExitConfirmation_mc"],
@@ -686,6 +689,16 @@ scenario("anything missing leaves the whole page to the game", () => {
 		expect(same(w.notes, [line]), what + ": one log line names the reason");
 		expect(w.notes.join(" ").indexOf("Test Ship") < 0, what + ": the ship name is not logged");
 	}
+});
+
+scenario("the page is off until the plugin's settings turn it on", () => {
+	const t = load();
+	const w = hubWith(t, null, false);
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === false && w.h.visible === false && w.covers.HangarInfoPanel_mc === false && same(w.notes, ["HANGAR vanilla why=off"]), "before any setting arrives the page is the game's own");
+	t.Hub.proto.applyKey.call(w.hub, "hangar", "1");
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === true && w.covers.HangarInfoPanel_mc === true && same(w.notes, ["HANGAR vanilla why=off", "HANGAR styled"]), "hangar=1 from the plugin draws it");
 });
 
 scenario("the page follows the game in and out of its own state", () => {

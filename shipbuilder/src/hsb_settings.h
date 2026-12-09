@@ -24,6 +24,11 @@ inline constexpr int kMarginMax = 120;
 // it on the screen.
 inline constexpr int kBrowserWidthMin = 501;
 inline constexpr int kBrowserWidthMax = 980;
+// Layout/HangarRestyle when no file sets it: "1" draws the hangar page (the first Ship
+// Services screen) in the Horizon style, "0" leaves it to the game. It is "0" until the page
+// has been checked in the game on the current game version; the shipped default ini must say
+// the same (a test compares them).
+inline constexpr const char* kHangarRestyleDefault = "0";
 inline constexpr int kOpacityMinHundredths = 40;
 inline constexpr int kScaleMinHundredths = 80;
 inline constexpr int kScaleMaxHundredths = 130;
@@ -295,11 +300,12 @@ inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std
 			return true;
 		}
 		if (EqualsFold(key, "HangarRestyle")) {
-			// 0 leaves the hangar page (the first Ship Services screen) to the game.
-			// Set by hand in the player file; Settings has no switch for it.
+			// 1 draws the hangar page (the first Ship Services screen) in the Horizon
+			// style, 0 leaves it to the game. Set by hand in the player file; Settings
+			// has no switch for it.
 			if (!ParseFlag(value, out.value)) return false;
 			out.key = "HangarRestyle";
-			out.isDefault = out.value == "1";
+			out.isDefault = out.value == kHangarRestyleDefault;
 			return true;
 		}
 		return false;
