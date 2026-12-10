@@ -5233,6 +5233,13 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 			Has(readme, "`ASSIGN not stored why=<closed|files|line|form|plugin|store|none> lines=<n>`") && Has(readme, "`FACT assign | not stored why=") &&
 			Has(readme, "Move back to its own tab") && Has(readme, "a key cap draws those as shapes") && Has(readme, "up to 80 printable ASCII characters"),
 		"the readme describes the widths key, the assign reasons, the moved-part menu, the key caps and the plugin name rule");
+	Expect(Has(readme, "One press is one step, whichever roads it arrives by.") && Has(readme, "the same step again within six frames is not taken") &&
+			Has(readme, "`MOVED step dir=<1|-1> echo=<0|1>`") && Has(readme, "|list|gone|stand down|callback>`") &&
+			Has(readme, "The list's input switch (`disableInput`) has one writer") && Has(readme, "the second Down still moves the keys") &&
+			Has(readme, "moves exactly one row, never two") && Has(readme, "does not also move the list one row up") &&
+			Has(readme, "see `Habs_ColW` written and the old line gone") && Has(readme, "without a cap and without an empty box") &&
+			Has(readme, "Accept on Reset restores the shipped part") && !Has(readme, "One press that arrives by two roads acts once"),
+		"the readme says one press is one step by every road, names the new log lines and carries the review's in-game checks");
 }
 
 int main()
