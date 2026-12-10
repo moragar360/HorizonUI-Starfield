@@ -4058,30 +4058,12 @@ package
          var target:HsbBox = this.boxAt(param2,param3);
          if(target == null) { return; }
          var hit:Object = target.hitAt(param2,param3);
-         if(this.debugOn) { this.note("PRESS " + int(param2) + "," + int(param3) + " box=" + target.name + " hit=" + (hit != null ? String(hit.id) : "-") + " top=" + this.topName(param2,param3)); }
+         // The log names the box and the control hit by Horizon's own rectangles. Scaleform's
+         // own hit test is not asked: it would walk the display list inside the plugin's
+         // call.
+         if(this.debugOn) { this.note("PRESS " + int(param2) + "," + int(param3) + " box=" + target.name + " hit=" + (hit != null ? String(hit.id) : "-")); }
          if(target.onPress(hit,param2,param3)) { this.dragBox = target; return; }
          if(hit != null) { this.act(target,String(hit.id),hit.data); }
-      }
-
-      // Scaleform's own hit test at a point, for the debug log only (desktop verification of
-      // the p5 diagnosis: whether Scaleform even sees Horizon boxes as topmost).
-      private function topName(param1:Number, param2:Number):String
-      {
-         try
-         {
-            var ext:Object = getDefinitionByName("scaleform.gfx.Extensions");
-            var at:Point = this.localToGlobal(new Point(param1,param2));
-            var found:DisplayObject = ext["getTopMostEntity"](at.x,at.y,true) as DisplayObject;
-            if(found == null) { return "none"; }
-            var path:Array = [];
-            var node:DisplayObject = found;
-            while(node != null && path.length < 4) { path.unshift(node.name); node = node.parent; }
-            return path.join(">");
-         }
-         catch(err:Error)
-         {
-         }
-         return "na";
       }
 
       private function onWheel(param1:Number, param2:Number, param3:Number, param4:Boolean):void

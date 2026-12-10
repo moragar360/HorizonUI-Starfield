@@ -50,6 +50,8 @@
 //    the D-pad is only a user event and the list wraps for the first Down, the
 //    second Down still moves the keys. Esc or B ends the key state and closes the
 //    category grid when both are on.
+// Section 11 covers a crash to desktop on a press on a Moved-here row. The press log
+//    no longer asks Scaleform what is under the pointer.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
@@ -2292,6 +2294,24 @@ scenario("giving the keys back ends everything that holds them", () => {
 	c.reset();
 	c.arrow(1);
 	expect(same(c.notes.filter((n) => n.indexOf("MOVED keys on") === 0), ["MOVED keys on rows=4"]), "the log line counts them (" + c.notes.join("; ") + ")");
+});
+
+// ---- 11. a crash on a press on a Moved-here row: popups are built on a settle frame -------
+
+scenario("the press log asks Scaleform nothing", () => {
+	const w = padWorld();
+	expect(!("topName" in w.Hub.proto), "the hub has no hit test of its own beside its rectangles");
+	w.hub.debugOn = true;
+	w.browser.name = "HsbBrowser";
+	w.browser.hitAt = () => ({ id: "leaf", data: "21" });
+	// Any use of the Scaleform extension object would throw here: there is none.
+	w.env.getDefinitionByName = () => { throw new Error("asked Scaleform"); };
+	w.reset();
+	w.env.clock += 10;
+	w.hub.onPointer("D", 100, 300, true);
+	const line = w.notes.find((n) => n.indexOf("PRESS ") === 0);
+	expect(line === "PRESS 100,300 box=HsbBrowser hit=leaf", "a press logs where it landed, the box and the control, and nothing else (" + line + ")");
+	expect(same(w.game.placed, [21]), "and the press acts as before");
 });
 
 console.log("");

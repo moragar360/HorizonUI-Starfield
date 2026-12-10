@@ -2647,6 +2647,24 @@ static void CheckV6f(const fs::path& root)
 	Expect(hsb::SyncLine("SYNC pill name", tag) && tag == "pill name" && !hsb::SyncLine("PILLS edit saved n=1", tag) &&
 			hsb::SyncLine("SYNC " + std::string(40, 'x'), tag) && tag.size() == 24,
 		"a SYNC line carries a short tag");
+	// A crash to desktop on a press on a Moved-here row: the fault was in Scaleform's display
+	// list under the plugin's hsbFeed call. The press log asks Scaleform nothing.
+	{
+		const fs::path asRoot = root / "actionscript";
+		const std::string hubAs = ReadFile(asRoot / "HorizonShipBuilder.as");
+		bool noTopTest = true;
+		for (const char* name : { "HorizonShipBuilder.as", "HsbBrowser.as", "HsbDialog.as", "HsbAssign.as", "HsbBulk.as", "HsbPillEditor.as", "HsbPillImport.as",
+				     "HsbSettings.as", "HsbColumns.as", "HsbBox.as", "HsbHangar.as", "HsbKit.as", "HsbArrange.as", "HsbColors.as", "HsbFlight.as", "HsbPillModel.as",
+				     "HsbJson.as", "HorizonShipBuilderProbe.as" }) {
+			const std::string body = ReadFile(asRoot / name);
+			if (body.empty() || Has(body, "getTopMostEntity") || Has(body, "topName")) noTopTest = false;
+		}
+		Expect(noTopTest && Has(FunctionBody(hubAs, "onPointer"), "this.note(\"PRESS \" + int(param2) + \",\" + int(param3) + \" box=\" + target.name + \" hit=\" + (hit != null ? String(hit.id) : \"-\")); }") &&
+				!Has(FunctionBody(hubAs, "onPointer"), "top="),
+			"a press is logged from Horizon's own boxes; no Horizon class asks Scaleform what is under the pointer");
+		const std::string readme0 = ReadFile(root / "README_P0.md");
+		Expect(Has(readme0, "`PRESS x,y box=<panel> hit=<control>`"), "the README names the press line");
+	}
 	const std::string drive = CppBody(plugin, "void DriveMovie(");
 	Expect(InOrder(drive, {"const std::string feed = TakeFeed();", "textActive = g_in.text;", "if (hsb::FeedWantsSync(feed, textActive)) {", "FlushLog();",
 				   "g_syncAfter.store(true);", "InvokeText(menu, \"hsbFeed\", 2u, feed);", "InvokeText(menu, \"hsbFiles\", 4u, TakeReplies());", "PullMovieLines(menu);"}),
