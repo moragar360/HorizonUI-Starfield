@@ -12834,7 +12834,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var rowH:Number = 48;
          var sz13:int = this.hzAf13Sz();
          var grow:int = Math.max(0,sz13 - 13);
-         var barY:int = 23 + grow + sz13 + 3;
+         var barY:int = this.hzAfBarTop(23 + grow, sz13, 0);
          var j:int = 0;
          this.hzAfFmt13();
          while(j < this.hzSetPvAfCh.length)
@@ -12848,14 +12848,23 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var col:uint = this.hzAfChipCol(a);
             var ic:uint = this.hzIconCol(col);
             var two:Boolean = a.env;
-            var h:Number = (!icons && two) ? Math.max(48, barY + 9) : 48;
+            var h:Number = 48;
             lt.visible = !icons;
             st.visible = !icons && a.env;
             if(!icons)
             {
                lt.text = this.hzUC(String(a.name));
                this.hzTxtTint(lt,col);
-               if(a.env) { st.text = "Exposure " + Math.round(soak * 100) + "%"; this.hzTxtTop(lt,7); this.hzTxtTop(st,23 + grow); }
+               if(a.env)
+               {
+                  st.text = "Exposure " + Math.round(soak * 100) + "%";
+                  this.hzTxtTop(lt,7);
+                  this.hzTxtTop(st,23 + grow);
+                  var ink:Number = 0;
+                  try { if(st.textHeight > 1) { ink = st.textHeight; } } catch(ePvInk:Error) { ink = 0; }
+                  barY = this.hzAfBarTop(23 + grow, sz13, ink);
+                  h = Math.max(48, barY + 9);
+               }
                else { this.hzTxtTop(lt,15); }
             }
             var w:Number = icons ? 48 : Math.max(190,Math.max(this.hzTW(lt),a.env ? this.hzTW(st) : 0) + 48 + 18);
@@ -16932,6 +16941,21 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var n:int = this.hzParseHex(t);
          if(n >= 0) { this.hzAfColHex = n; }
       }
+      // Purpose: put the exposure bar under the Exposure line, not on it.
+      // The field stays at subTop. Flash insets the glyphs by 2 px, and textHeight is the ink,
+      // which runs past the em size (the p in Exposure). The bar used to be subTop + em + 3,
+      // the same formula since 0.43.4, so the red bar crossed that ink. measured is textHeight
+      // after the format; 0 uses em + 4 so a field that has not reported a height yet still
+      // clears the line. This does not change the font size. The chip grows with the bar.
+      // Inputs: field top, em size from hzAf13Sz, measured textHeight.
+      // Outputs: bar top. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-10.
+      private function hzAfBarTop(subTop:Number, sz:int, measured:Number) : int
+      {
+         var ink:Number = measured > 1 ? measured : Number(sz) + 4;
+         return int(Math.ceil(subTop + 2 + ink) + 2);
+      }
+
       private function hzAfLayoutChips(all:Array) : void
       {
          if(!this.hzAfNew) { return; }
@@ -16948,7 +16972,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var rowH:Number = 48;
          var sz13:int = this.hzAf13Sz();
          var grow:int = Math.max(0,sz13 - 13);
-         var barY:int = 23 + grow + sz13 + 3;
+         var barY:int = this.hzAfBarTop(23 + grow, sz13, 0);
          var bg:uint = this.hzDarkText() ? this.hzMix(this.hzPanelFill(),0x000000,0.14) : 0x060A0E;
          var i:int = 0;
          while(i < this.hzAfChips.length)
@@ -17005,9 +17029,16 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                   tw31 = this.hz31AfFit(lb,sb,two);
                   if(two)
                   {
-                     h = a.env ? Math.max(48, barY + 9) : Math.max(48,23 + grow + sz13 + 6);
                      this.hzTxtTop(lb,7);
                      this.hzTxtTop(sb,23 + grow);
+                     if(a.env)
+                     {
+                        var ink:Number = 0;
+                        try { if(sb.textHeight > 1) { ink = sb.textHeight; } } catch(eInk:Error) { ink = 0; }
+                        barY = this.hzAfBarTop(23 + grow, sz13, ink);
+                        h = Math.max(48, barY + 9);
+                     }
+                     else { h = Math.max(48,23 + grow + sz13 + 6); }
                   }
                   else { this.hzTxtTop(lb,15); }
                }

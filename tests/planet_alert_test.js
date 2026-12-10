@@ -912,7 +912,12 @@ pin("var j:int = 0;\n         this.hzAfFmt13();", "the F11 preview also reformat
 pin('try { this.hzAfRetryLayout(); } catch(errAfS:Error) { }\n         this.hzLaidOut = this.hzLayout();', "the main layout runs after the chip relayout");
 pin("Sample: one affliction and one", "the F11 preview caption says affliction");
 expect(src.indexOf("Sample: one injury and one") < 0, "the F11 preview caption no longer says injury");
-pin("var barY:int = 23 + grow + sz13 + 3;", "the exposure bar sits under the second-line baseline");
+pin("var barY:int = this.hzAfBarTop(23 + grow, sz13, 0);", "the exposure bar starts under the line, before textHeight is known");
+pin("return int(Math.ceil(subTop + 2 + ink) + 2);", "the bar clears the 2 px glyph inset plus the ink, then a 2 px gap");
+pin("if(sb.textHeight > 1) { ink = sb.textHeight; }", "the live bar uses the Exposure line's textHeight");
+pin("if(st.textHeight > 1) { ink = st.textHeight; }", "the F11 preview bar uses the Exposure line's textHeight");
+pin("barY = this.hzAfBarTop(23 + grow, sz13, ink);", "both bars move from the measured ink, not from the em box");
+expect(src.indexOf("var barY:int = 23 + grow + sz13 + 3;") < 0, "the bar is no longer placed at the em box");
 pin("g.drawRoundRect(48,barY,bw,4,4,4)", "the live exposure bar uses barY");
 pin("cg.drawRoundRect(48,barY,bw,4,4,4)", "the F11 preview exposure bar uses barY");
 pin("Math.max(48, barY + 9)", "a chip with a bar grows to hold the bar");
@@ -943,9 +948,13 @@ function hzAfChipH(two, fs, textScale, hudScale) {
 	const grow = Math.max(0, sz - 13);
 	return Math.max(48, 23 + grow + sz + 6);
 }
+function hzAfBarTop(subTop, sz, measured) {
+	const ink = measured > 1 ? measured : sz + 4;
+	return Math.ceil(subTop + 2 + ink) + 2;
+}
 function hzAfBarY(sz) {
 	const grow = Math.max(0, sz - 13);
-	return 23 + grow + sz + 3;
+	return hzAfBarTop(23 + grow, sz, 0);
 }
 function hzAfSubBase(sz) {
 	const grow = Math.max(0, sz - 13);
@@ -974,7 +983,10 @@ function hzAfEnvH(sz) {
 	expect(hzAfChipH(true, 13, 1.3, 1) === 50, "a two-line chip is 50 at TextScale 1.3");
 	expect(hzAfChipH(true, 13, 1, 0.6) === 48, "a two-line affliction chip stays 48 at HudScale 0.6 (no floor)");
 	expect(hzAfChipH(false, 13, 1, 0.6) === 48, "a one-line chip stays 48 at scale 0.6");
-	expect(hzAfEnvH(13) === 48 && hzAfEnvH(17) === 56 && hzAfEnvH(22) === 66, "an env chip is 48 / 56 / 66 at 13 / 17 / 22");
+	expect(hzAfEnvH(13) === 53 && hzAfEnvH(17) === 61 && hzAfEnvH(22) === 71, "an env chip is 53 / 61 / 71 at 13 / 17 / 22 when the line height is not measured yet");
+	expect(hzAfBarTop(23, 13, 16) === 43, "a measured 16 px line at size 13 puts the bar at 43");
+	expect(hzAfBarTop(23, 13, 16) >= 23 + 2 + 16, "the bar starts at or below the measured ink");
+	expect(23 + 13 + 3 < 23 + 2 + 16, "the old em-box bar crossed a 16 px line");
 	function hzVitSz(fs, textScale) {
 		let ts = textScale;
 		if (!(ts > 0)) ts = 1;
@@ -1024,8 +1036,8 @@ function hzAfEnvH(sz) {
 	for (let sz = 13; sz <= 22; sz++) {
 		const barY = hzAfBarY(sz);
 		const base = hzAfSubBase(sz);
-		expect(barY >= base, "live bar top at size " + sz + " is " + barY + ", baseline " + base);
-		expect(barY >= base, "preview bar top at size " + sz + " is " + barY + ", baseline " + base);
+		expect(barY >= base + 2, "live bar top at size " + sz + " is " + barY + ", below the em box " + base);
+		expect(hzAfBarTop(23 + Math.max(0, sz - 13), sz, sz + 6) > base, "a measured line taller than the em still clears the bar");
 	}
 }
 const hzChipLines = [
