@@ -7,7 +7,9 @@
 //       leaves the whole page to the game, with one log line that says why; the vehicle
 //       page, which the game shows on the same panel, is always the game's own;
 //    2. the cards show what the game sent: the ship header, the system rows with the
-//       game's selected one marked, the overview rows, the system card, credits, prompts;
+//       game's selected one marked, the overview rows, credits, prompts, and the system
+//       card, which is drawn from the game's module feed and only in place of the game's
+//       own module card;
 //    3. the pointer drives the game's own controls: a row rolls onto and clicks the game's
 //       meter, a prompt or a ship key sends the game's own event; no key is taken;
 //    4. only the cards a feed changed are repainted, and nothing is drawn or kept while
@@ -144,6 +146,15 @@ function toyFeeds() {
 	};
 }
 
+// The game's module feed for a selected system, as its module card reads it.
+function toyModule() {
+	return {
+		bShowWidget: true, bInBuilderMode: false, sModuleName: "Test Engine", iModuleCost: 4200, iModuleMass: 28, sDescription: "A test engine.", sLogoID: "",
+		aStats: [{ text: "Max Power", fValue: 4, fDiff: 0, bPercentage: false }, { text: "Engine Thrust", fValue: 12000, fDiff: 0, bPercentage: false }],
+		aRequiredAttributes: [{ sName: "Test Skill", uRank: 2, bHasSkill: false }],
+	};
+}
+
 const KEYS = { PreviousShip: "Q", NextShip: "T", Inspect: "V", ShipBuilder: "B", UpgradeShip: "U", Cancel: "Tab" };
 
 // Purpose: the hangar page with a stand-in hub. Inputs: the loaded classes, the toy game
@@ -152,6 +163,7 @@ function page(t, host, feeds, keys) {
 	const calls = [];
 	const hub = {
 		dShipName: feeds.name, dShipCount: feeds.count, dShipStats: feeds.stats, dHangarPower: feeds.power, dHangarInfo: feeds.info || null,
+		dModule: feeds.module || null,
 		dCost: feeds.cost, dHelp: feeds.help,
 		keyName: (ev) => (keys || KEYS)[ev] || "",
 		hostClip: () => host,
@@ -454,25 +466,47 @@ scenario("the Ship Overview card shows the game's numbers", () => {
 	expect(chip.x >= crew.x + crew.width && two !== undefined && chip.x + chip.width <= two.x, "the change sits between the label and the value");
 });
 
-scenario("a selected system shows the game's system card in place of the overview", () => {
+scenario("a selected system shows the system card in place of the overview", () => {
 	const t = load();
 	const f = toyFeeds();
-	f.info = {
-		bShowWidget: true, sModuleName: "Test Engine", iModuleCost: 4200, iModuleMass: 28, sDescription: "A test engine.",
-		aStats: [{ text: "Max Power", fValue: 4, bPercentage: false }, { text: "Engine Thrust", fValue: 12000, bPercentage: false }],
-		aRequiredAttributes: [{ sName: "Test Skill", uRank: 2, bHasSkill: false }],
-	};
-	const p = shownPage(t, toyGame(), f);
+	// The game's answer to a selection: its hangar feed says the overview is hidden, and
+	// its module feed carries the system, which the hub found drawable (cardOn).
+	f.info = { bShowWidget: true };
+	f.module = toyModule();
+	const p = page(t, toyGame(), f);
+	p.h.cardOn = true;
+	p.h.show(true);
+	p.h.paintPage();
 	const texts = words(p.h.infoBox);
 	expect(texts[0] === "TEST ENGINE", "the card is titled with the system's name");
 	expect(!texts.includes("SHIP OVERVIEW") && !texts.includes("FUEL"), "the overview rows are gone");
 	expect(texts.includes("MAX POWER") && texts.includes("ENGINE THRUST") && texts.includes("MASS") && texts.includes("28") && texts.includes("VALUE") && texts.includes("4200"), "the system's stats, mass and value are shown");
 	expect(texts.includes("A test engine.") && texts.includes("Test Skill"), "the description and the required skill are shown");
 	expect(hitsOf(p.h.infoBox, "reactor").length === 0, "the system card has no reactor control");
+	expect(p.h.infoBox.boxW === 380 && p.h.infoBox.boxH > 0, "the card keeps the overview's width");
 	p.hub.dHangarInfo = { bShowWidget: false };
+	p.h.cardOn = false;
 	p.h.touch("info");
 	p.h.paintPage();
 	expect(words(p.h.infoBox)[0] === "SHIP OVERVIEW", "back on the overview, its card returns");
+	// The game hid its overview and there is no system card to draw: no card, as in the game.
+	p.hub.dHangarInfo = { bShowWidget: true };
+	p.h.touch("info");
+	p.h.paintPage();
+	expect(words(p.h.infoBox).length === 0 && p.h.infoBox.hits.length === 0 && p.h.infoBox.boxW === 0 && p.h.infoBox.boxH === 0, "the game shows neither card: the info card is empty and takes no pointer");
+	// The system is read from the module feed only: module fields on the hangar feed are not drawn.
+	p.hub.dHangarInfo = { bShowWidget: true, sModuleName: "Other Source", aStats: [], iModuleCost: 1, iModuleMass: 1 };
+	p.h.touch("info");
+	p.h.paintPage();
+	expect(words(p.h.infoBox).length === 0, "a system named only by the hangar feed is not drawn");
+	p.hub.dHangarInfo = null;
+	p.h.touch("info");
+	p.h.paintPage();
+	expect(words(p.h.infoBox)[0] === "SHIP OVERVIEW", "no hangar feed yet: the overview");
+	const mode = t.Hangar.statics.infoMode;
+	expect(mode(true, { bShowWidget: true }) === "system" && mode(true, null) === "system" && mode(true, { bShowWidget: false }) === "system", "the system card is up whenever the hub says it replaces the game's module card");
+	expect(mode(false, { bShowWidget: true }) === "none", "the game hid its overview and no system card can be drawn: nothing");
+	expect(mode(false, { bShowWidget: false }) === "overview" && mode(false, null) === "overview" && mode(false, {}) === "overview", "otherwise the overview");
 });
 
 scenario("the credits card shows the game's credits and is empty when they are not there", () => {
@@ -691,9 +725,14 @@ function hubWith(t, feeds, settingOn) {
 		if (t.Hub.has(name)) hub[name] = () => {};
 	}
 	const send = (provider, data) => subs[provider]({ data });
-	const setFeeds = (f) => { hub.dShipName = f.name; hub.dShipCount = f.count; hub.dShipStats = f.stats; hub.dHangarPower = f.power; hub.dHangar = f.hangar; hub.dCost = f.cost; hub.dHelp = f.help; };
+	const setFeeds = (f) => {
+		hub.dShipName = f.name; hub.dShipCount = f.count; hub.dShipStats = f.stats; hub.dHangarPower = f.power; hub.dHangar = f.hangar; hub.dCost = f.cost; hub.dHelp = f.help;
+		hub.dHangarInfo = f.info || null; hub.dModule = f.module || null;
+	};
+	// The module feed as the hub's own subscription handles it: kept, then handed to the hangar page.
+	const sendModule = (data) => { hub.dModule = data; t.Hub.proto.hangarModule.call(hub, data); };
 	setFeeds(feeds || toyFeeds());
-	return { hub, h, host, notes, covers, subs, send, setFeeds };
+	return { hub, h, host, notes, covers, subs, send, sendModule, setFeeds };
 }
 
 scenario("the hub draws the page from complete data and covers the game's clips", () => {
@@ -837,6 +876,93 @@ scenario("the credits and the prompt bar are replaced only while the game shows 
 	expect(w.h.creditsBox.visible === false && w.covers.CostSummary_mc === false, "credits without the player's amount: the game's own stay in view");
 });
 
+scenario("the system card replaces the game's module card only while the game shows it", () => {
+	const t = load();
+	const w = hubWith(t);
+	t.Hub.proto.listenHangar.call(w.hub);
+	w.hub.adapt();
+	expect(words(w.h.infoBox)[0] === "SHIP OVERVIEW" && w.covers.ModuleInfoCard_mc === false && w.h.cardOn === false, "no system selected: the overview, and the game's module card is left alone");
+	// A system is selected: the game hides its overview and fills and shows its module card.
+	w.send("ShipHangarModuleInfoData", { bShowWidget: true });
+	w.sendModule(toyModule());
+	w.host.ModuleInfoCard_mc.visible = true;
+	w.hub.adapt();
+	expect(w.h.cardOn === true && words(w.h.infoBox)[0] === "TEST ENGINE" && words(w.h.infoBox).includes("ENGINE THRUST"), "the system card is drawn from the module feed");
+	expect(w.covers.ModuleInfoCard_mc === true && w.covers.HangarInfoPanel_mc === true, "and the game's own module card is covered, so there is one card, not two");
+	expect(w.hub.vis.Module === false && w.hub.vis.Hangar === true, "the builder's module panel stays off on this page");
+	const drawn = w.h.infoBox.gfx;
+	w.hub.adapt();
+	expect(w.h.infoBox.gfx === drawn, "a pass with nothing new repaints nothing");
+	// Another system: the module feed alone repaints the card.
+	const other = toyModule();
+	other.sModuleName = "Test Shield";
+	w.sendModule(other);
+	w.hub.adapt();
+	expect(words(w.h.infoBox)[0] === "TEST SHIELD" && w.h.infoBox.gfx !== drawn, "a new module feed repaints the system card");
+	// The game's card is up with a feed the system card cannot be titled from: the game's own card stays in view.
+	w.sendModule({ bShowWidget: true });
+	w.hub.adapt();
+	expect(w.h.cardOn === false && w.covers.ModuleInfoCard_mc === false && words(w.h.infoBox).length === 0 && w.hub.vis.Hangar === true, "a module feed without a name: the game's own card is in view and Horizon draws no card over it");
+	expect(words(w.h)[0] === "SHIP SYSTEMS" && w.covers.HangarInfoPanel_mc === true, "the rest of the page stays Horizon's");
+	// The game hides its overview and shows no module card: no card on either side.
+	w.sendModule(toyModule());
+	w.host.ModuleInfoCard_mc.visible = false;
+	w.hub.adapt();
+	expect(w.h.cardOn === false && w.covers.ModuleInfoCard_mc === false && words(w.h.infoBox).length === 0, "the game shows no module card: none is drawn from data it left behind");
+	// Back to the overview.
+	w.send("ShipHangarModuleInfoData", { bShowWidget: false });
+	w.hub.adapt();
+	expect(words(w.h.infoBox)[0] === "SHIP OVERVIEW", "the overview returns when the game shows its own again");
+	// Another page on top while a system card is up: everything goes back to the game.
+	w.send("ShipHangarModuleInfoData", { bShowWidget: true });
+	w.host.ModuleInfoCard_mc.visible = true;
+	w.hub.adapt();
+	expect(w.covers.ModuleInfoCard_mc === true, "the system card is up again");
+	w.host.SystemUpgrade_mc.visible = true;
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === false && w.covers.ModuleInfoCard_mc === false && w.covers.HangarInfoPanel_mc === false && w.h.cardOn === false && words(w.h.infoBox).length === 0, "the upgrade list opens: the game's module card and panel are uncovered");
+	w.host.SystemUpgrade_mc.visible = false;
+	// On the vehicle page nothing of the game's is covered either.
+	w.hub.dHangar = Object.assign({}, toyFeeds().hangar, { bVehicleMode: true });
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === false && w.covers.ModuleInfoCard_mc === false, "on the vehicle page the game's module card is not covered");
+	w.hub.dHangar = toyFeeds().hangar;
+	// In the builder the module card is the builder's own panel, as before.
+	w.host.HangarInfoPanel_mc.visible = false;
+	w.host.PowerAllocation_mc.visible = true;
+	w.hub.adapt();
+	expect(w.hub.vis.Module === true && w.covers.ModuleInfoCard_mc === true && w.hub.vis.Hangar === false && w.h.cardOn === false, "in the builder the module panel and its cover work as before");
+});
+
+scenario("the module feed's field names are logged on the hangar page only, each set once", () => {
+	const t = load();
+	const w = hubWith(t, toyFeeds(), false);
+	t.Hub.proto.listenHangar.call(w.hub);
+	w.hub.debugOn = true;
+	const lines = () => w.notes.filter((n) => n.indexOf("HANGAR data") === 0);
+	w.sendModule(toyModule());
+	expect(same(lines(), ["HANGAR data ModuleInfo keys=aRequiredAttributes,aStats,bInBuilderMode,bShowWidget,iModuleCost,iModuleMass,sDescription,sLogoID,sModuleName"]), "on the hangar page, with the page off, the module feed's field names are logged");
+	w.sendModule({ bShowWidget: false });
+	w.sendModule(toyModule());
+	w.sendModule({ bShowWidget: false });
+	expect(lines().length === 2 && lines()[1] === "HANGAR data ModuleInfo keys=bShowWidget", "a feed that goes back and forth between two sets of names logs each once");
+	expect(w.notes.join("\n").indexOf("Test Engine") < 0 && w.notes.join("\n").indexOf("4200") < 0, "no system name and no amount reaches the log");
+	// In the builder the same feed arrives on every part: nothing is logged there.
+	w.host.HangarInfoPanel_mc.visible = false;
+	w.host.PowerAllocation_mc.visible = true;
+	w.sendModule({ sModuleName: "Some Part", bShowWidget: true, iNew: 1 });
+	expect(lines().length === 2, "in the builder the module feed adds no line");
+	w.host.HangarInfoPanel_mc.visible = true;
+	w.host.PowerAllocation_mc.visible = false;
+	// The log's size is bounded whatever a game version sends.
+	for (let i = 0; i < 60; i++) w.send("ShipCountData", { ["field" + i]: 1 });
+	expect(lines().length === 24, "a session logs at most 24 such lines");
+	w.hub.debugOn = false;
+	w.notes.length = 0;
+	w.sendModule(toyModule());
+	expect(w.notes.length === 0, "without Probe=1 nothing is logged");
+});
+
 scenario("a card that fails to draw gives the page back to the game", () => {
 	const t = load();
 	const w = hubWith(t);
@@ -892,13 +1018,17 @@ scenario("each hangar feed repaints only its cards, and only while the page is d
 	w.send("ShipHangarPowerAllocationData", p2);
 	w.hub.adapt();
 	expect(words(w.h).includes("5 / 12") && w.h.infoBox.gfx === before.info, "a power feed repaints Ship Systems only");
-	const info = { bShowWidget: true, sModuleName: "Test Engine", iModuleCost: 1, iModuleMass: 1, sDescription: "", aStats: [], aRequiredAttributes: [] };
-	w.send("ShipHangarModuleInfoData", info);
+	// The game's answer to a selection: both feeds, and its module card comes up.
+	w.send("ShipHangarModuleInfoData", { bShowWidget: true });
+	w.sendModule(toyModule());
+	w.host.ModuleInfoCard_mc.visible = true;
 	w.hub.adapt();
 	expect(words(w.h.infoBox)[0] === "TEST ENGINE", "the game's answer to a selection shows the system card");
 	const s2 = toyFeeds().stats;
 	s2.iMass = 777;
 	w.send("ShipHangarModuleInfoData", { bShowWidget: false });
+	w.sendModule({ bShowWidget: false });
+	w.host.ModuleInfoCard_mc.visible = false;
 	w.send("ShipStatsData", s2);
 	w.hub.adapt();
 	expect(words(w.h.infoBox).includes("777"), "a stats feed repaints the overview");

@@ -5303,6 +5303,24 @@ static void CheckHangar(const fs::path& root)
 			Has(coverAll, "else if(param1 && key == \"Credits\") { on = this.vis.Hangar == true && this.hangar.creditsOn; }") &&
 			Has(coverAll, "else if(param1 && key == \"Hints\") { on = this.vis.Hangar == true && this.hangar.promptsOn; }"),
 		"the game's hangar panel, credits and prompt bar are covered only while Horizon draws their replacement");
+	// The system card. The game fills its own module card on this page from ModuleInfo, the
+	// feed the builder's module panel already reads, and hides its overview on the word of
+	// its hangar feed. The page follows both: the system card is drawn from ModuleInfo, and
+	// only in place of the game's module card (which is then covered).
+	const std::string paintInfo = FunctionBody(page, "paintInfo");
+	Expect(InOrder(paintInfo, { "var mode:String = infoMode(this.cardOn,this.hsb.dHangarInfo);", "if(mode == INFO_SYSTEM) { this.paintSystemCard(this.hsb.dModule); }", "else if(mode == INFO_OVERVIEW) { this.paintOverview(); }",
+			"else { this.clear(this.infoBox); }" }) && !Has(page, "info.sModuleName") && CountOf(page, "this.hsb.dHangarInfo") == 1 &&
+			InOrder(FunctionBody(page, "infoMode", "internal static"), { "if(param1) { return INFO_SYSTEM; }", "if(flag(param2,\"bShowWidget\")) { return INFO_NONE; }", "return INFO_OVERVIEW;" }),
+		"the info card shows the overview, the system from the module feed, or nothing, as the game's own two cards do");
+	Expect(Has(FunctionBody(hub, "listen"), "this.sub(\"ModuleInfo\",function(param1:Object):void { dModule = param1; browser.learn(param1); mark(\"Module\"); hangarModule(param1); });") &&
+			Has(FunctionBody(hub, "hangarModule"), "this.hangarFeed(\"info\",this.nativeOn(\"HangarInfoPanel_mc\") ? \"ModuleInfo\" : \"\",param1);") &&
+			InOrder(adapt, { "var cardOn:Boolean = styled && this.nativeOn(\"ModuleInfoCard_mc\") && HsbHangar.has(this.dModule,\"sModuleName\");", "if(cardOn != this.hangar.cardOn)", "this.hangar.cardOn = cardOn;",
+				"this.hangar.touch(\"info\");", "this.dirty.Hangar = true;", "this.coverAll(hangar);" }) &&
+			Has(coverAll, "else if(param1 && key == \"Module\") { on = this.vis.Hangar == true && this.hangar.cardOn; }") && Has(hub, "\"Module\":[\"ModuleInfoCard_mc\"]"),
+		"the module feed repaints the hangar's info card, and the game's module card is covered only while the system card replaces it");
+	Expect(InOrder(feed, { "var seen:String = param2 + \" \" + shape;", "if(this.hangarShapes[seen] != true && this.hangarShapeCount < HANGAR_SHAPE_LINES)", "this.hangarShapes[seen] = true;", "this.hangarShapeCount++;", "this.note(\"HANGAR data \"" }) &&
+			Has(hub, "private static const HANGAR_SHAPE_LINES:int = 24;"),
+		"with Probe=1 each set of a feed's field names is logged once, and a session's lines are bounded");
 	const std::string cover = FunctionBody(hub, "cover");
 	Expect(Has(cover, "if(c.alpha != 0) { c.alpha = 0; }") && !Has(cover, ".visible ="), "a covered game clip stays visible to the game's own code");
 	Expect(InOrder(FunctionBody(hub, "paintHangar"), { "var on:Boolean = this.vis.Hangar == true && !this.hangarFault;", "this.hangar.show(on);", "try { this.hangar.paintPage(); }", "catch(err:Error)", "this.hangarFault = true;",

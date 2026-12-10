@@ -74,6 +74,11 @@ package
       internal static const MAIN_EVENT:String = "ShipBuilder";
       // More ships than this and the page dots are left out; "SHIP n / m" still says it.
       internal static const MAX_DOTS:int = 12;
+      // What the info card (the right one) shows: the ship overview, a system's card, or
+      // nothing while the game shows neither (see infoMode).
+      internal static const INFO_OVERVIEW:String = "overview";
+      internal static const INFO_SYSTEM:String = "system";
+      internal static const INFO_NONE:String = "none";
       // The game's system card shows at most this many stats and two required skills.
       internal static const MAX_STATS:int = 10;
       internal static const MAX_SKILLS:int = 2;
@@ -104,6 +109,10 @@ package
       // and their data is there. A card that is off leaves the game's own clip in view.
       internal var creditsOn:Boolean = false;
       internal var promptsOn:Boolean = false;
+      // Set by the hub: the game shows its module card (ModuleInfoCard_mc) on this page and
+      // the ModuleInfo feed has the name the system card is titled with. The system card
+      // then replaces the game's; otherwise the game's own card is left in view.
+      internal var cardOn:Boolean = false;
       // Which cards a feed changed since the last paint: name, credits, systems, info, prompts.
       private var stale:Object;
       private var showing:Boolean = false;
@@ -221,6 +230,21 @@ package
          // No ship to show: the game has its own card for that.
          if(param4.bShowNoShip == true || !(Number(param3.uCurrentShipCount) > 0)) { return "noship"; }
          return "";
+      }
+
+      // Purpose: what the info card shows, following the game's own two cards there.
+      // Inputs: whether the system card replaces the game's module card (cardOn), and the
+      //    latest ShipHangarModuleInfoData, whose bShowWidget is the game's word that it
+      //    hid its ship overview for a system.
+      // Outputs: INFO_SYSTEM while the system card is up; INFO_NONE while the game hid its
+      //    overview and Horizon has no system card to draw (the game's own module card, if
+      //    it shows one, is then in view uncovered); else INFO_OVERVIEW.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-09.
+      internal static function infoMode(param1:Boolean, param2:Object):String
+      {
+         if(param1) { return INFO_SYSTEM; }
+         if(flag(param2,"bShowWidget")) { return INFO_NONE; }
+         return INFO_OVERVIEW;
       }
 
       // The first field of a list an object lacks ("-" when the object itself is missing), or "".
@@ -749,12 +773,15 @@ package
          return ["\u2191","\u2193"];
       }
 
-      // Ship Overview, or the card of the system the game says is picked.
+      // Ship Overview, or the card of the system the game says is picked (from ModuleInfo,
+      // the feed the game's own module card on this page is filled from), or no card while
+      // the game shows neither.
       private function paintInfo():void
       {
-         var info:Object = this.hsb.dHangarInfo;
-         if(info != null && info.bShowWidget == true && has(info,"sModuleName")) { this.paintSystemCard(info); }
-         else { this.paintOverview(); }
+         var mode:String = infoMode(this.cardOn,this.hsb.dHangarInfo);
+         if(mode == INFO_SYSTEM) { this.paintSystemCard(this.hsb.dModule); }
+         else if(mode == INFO_OVERVIEW) { this.paintOverview(); }
+         else { this.clear(this.infoBox); }
       }
 
       private function paintOverview():void
@@ -838,8 +865,9 @@ package
          if(param6) { k.hline(g,PAD,param2 + param3 - 1,param4 - PAD * 2,HsbKit.EDGE,0.7); }
       }
 
-      // The picked system, as the game's own system card words it: name, stats, mass and
-      // value, description, required skills. Numbers follow the builder's module card.
+      // The picked system, as the game's own module card words it: name, stats, mass and
+      // value, description, required skills. Inputs: the ModuleInfo data, the same fields
+      // the builder's module card reads. Numbers follow the builder's module card.
       private function paintSystemCard(param1:Object):void
       {
          var b:HsbBox = this.infoBox;

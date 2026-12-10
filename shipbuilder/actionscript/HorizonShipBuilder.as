@@ -215,8 +215,10 @@ package
       private var hangarWhy:String = "-";
       // A hangar card failed to draw: the page stays with the game until the menu closes.
       private var hangarFault:Boolean = false;
-      // The field names each hangar feed last had, for the Probe=1 log.
+      // The sets of field names the hangar feeds have had, for the Probe=1 log: each set is
+      // logged once, and at most HANGAR_SHAPE_LINES of them in one session.
       private var hangarShapes:Object;
+      private var hangarShapeCount:int = 0;
       internal var conflict:Boolean = false;
       internal var starFiles:Boolean = false;
       internal var lay:Object;
@@ -2144,7 +2146,7 @@ package
          this.sub("PowerAllocation",function(param1:Object):void { dPower = param1; mark("Power"); });
          this.sub("ShipStats",function(param1:Object):void { dStats = param1; mark("Power"); mark("Stats"); mark("Module"); });
          this.sub("CostSummaryData",function(param1:Object):void { dCost = param1; mark("Credits"); mark("Module"); browser.invalidate(); hangarFeed("credits","",null); });
-         this.sub("ModuleInfo",function(param1:Object):void { dModule = param1; browser.learn(param1); mark("Module"); });
+         this.sub("ModuleInfo",function(param1:Object):void { dModule = param1; browser.learn(param1); mark("Module"); hangarModule(param1); });
          this.sub("ModuleVariant",function(param1:Object):void { dVariant = param1; mark("Module"); browser.invalidate(); });
          this.sub("ShipBuilderHelpList",function(param1:Object):void { dHelp = param1.aHelpList as Array; if(dHelp == null) { dHelp = []; } mark("Hints"); hangarFeed("prompts","",null); });
          this.sub("ControlMapData",function(param1:Object):void { dControls = param1.vMappedEvents as Array; if(dControls == null) { dControls = []; } padUi = uint(param1.uiController); markAll(); });
@@ -2548,8 +2550,9 @@ package
          this.sub("ShipCountData",function(param1:Object):void { self.dShipCount = param1; self.hangarFeed("name","ShipCountData",param1); });
          this.sub("ShipStatsData",function(param1:Object):void { self.dShipStats = param1; self.hangar.touch("info"); self.hangarFeed("systems","ShipStatsData",param1); });
          this.sub("ShipHangarPowerAllocationData",function(param1:Object):void { self.dHangarPower = param1; self.hangarFeed("systems","ShipHangarPowerAllocationData",param1); });
-         // The game answers a system selection with this one: the info card changes and the
-         // Ship Systems card re-reads which of the game's meters is selected.
+         // The game answers a system selection with this one (it hides its ship overview)
+         // and with ModuleInfo (it fills its module card, see hangarModule): the info card
+         // changes and the Ship Systems card re-reads which of the game's meters is selected.
          this.sub("ShipHangarModuleInfoData",function(param1:Object):void { self.dHangarInfo = param1; self.hangar.touch("systems"); self.hangarFeed("info","ShipHangarModuleInfoData",param1); });
       }
 
@@ -2559,8 +2562,10 @@ package
       //    already logs).
       // Outputs: that card marked for a repaint, and a paint armed only while Horizon draws
       //    the page (entering the page repaints every card anyway). With Probe=1, one line
-      //    with the feed's field names when they change: names only, never a value, so no
-      //    ship name is logged. Dependencies: HsbHangar.touch, mark, HsbHangar.shapeOf.
+      //    with the feed's field names, once per set of names (a feed that goes back and
+      //    forth between two sets logs two lines in all, and a session at most
+      //    HANGAR_SHAPE_LINES): names only, never a value, so no ship name is logged.
+      // Dependencies: HsbHangar.touch, mark, HsbHangar.shapeOf.
       // Author: Moragar. Last modified: 2026-12-09.
       private function hangarFeed(param1:String, param2:String, param3:Object):void
       {
@@ -2569,14 +2574,31 @@ package
          if(this.debugOn && param2.length > 0)
          {
             var shape:String = HsbHangar.shapeOf(param3);
-            if(this.hangarShapes[param2] != shape)
+            var seen:String = param2 + " " + shape;
+            if(this.hangarShapes[seen] != true && this.hangarShapeCount < HANGAR_SHAPE_LINES)
             {
-               this.hangarShapes[param2] = shape;
+               this.hangarShapes[seen] = true;
+               this.hangarShapeCount++;
                this.note("HANGAR data " + param2 + " keys=" + shape);
             }
          }
       }
 
+      // Purpose: the ModuleInfo feed arrived. The game fills its module card from it on the
+      //    hangar page too (a system is selected there), so the hangar's info card follows it.
+      // Inputs: the feed's data (already kept as dModule by the caller).
+      // Outputs: the info card marked for a repaint (hangarFeed). With Probe=1 the feed's
+      //    field names are logged only while the game shows the hangar panel, so the
+      //    builder, where this feed arrives on every part, adds no log lines.
+      // Dependencies: hangarFeed, nativeOn. Author: Moragar. Last modified: 2026-12-09.
+      private function hangarModule(param1:Object):void
+      {
+         this.hangarFeed("info",this.nativeOn("HangarInfoPanel_mc") ? "ModuleInfo" : "",param1);
+      }
+
+      // The most "HANGAR data" lines one session logs (Probe=1): the game's feeds have a
+      // handful of field sets between them, so this is only a guard for the log's size.
+      private static const HANGAR_SHAPE_LINES:int = 24;
       // How many of the document's clip names the Probe=1 lines list, and the longest such line.
       private static const HANGAR_DOC_NAMES:int = 80;
       private static const NAME_LINE:int = 400;
@@ -2698,6 +2720,15 @@ package
             this.hangar.touch("prompts");
             this.dirty.Hangar = true;
          }
+         // The game's module card, which it shows on this page for a selected system, is
+         // replaced the same way: only while the game shows it and its feed has the name.
+         var cardOn:Boolean = styled && this.nativeOn("ModuleInfoCard_mc") && HsbHangar.has(this.dModule,"sModuleName");
+         if(cardOn != this.hangar.cardOn)
+         {
+            this.hangar.cardOn = cardOn;
+            this.hangar.touch("info");
+            this.dirty.Hangar = true;
+         }
          // A system picked with a key the game handled itself: the card follows the game.
          if(styled && this.hangar.selectionMoved()) { this.dirty.Hangar = true; }
          var changed:Boolean = false;
@@ -2729,10 +2760,11 @@ package
             var on:Boolean = !param1;
             if(key == "Flight" && weapons) { on = false; }
             // The hangar page: its own panel is covered only while Horizon draws the page,
-            // and the two clips it shares with the builder only while their card is up.
+            // and the three clips it shares with the builder only while their card is up.
             if(key == "Hangar") { on = param1 && this.vis.Hangar == true; }
             else if(param1 && key == "Credits") { on = this.vis.Hangar == true && this.hangar.creditsOn; }
             else if(param1 && key == "Hints") { on = this.vis.Hangar == true && this.hangar.promptsOn; }
+            else if(param1 && key == "Module") { on = this.vis.Hangar == true && this.hangar.cardOn; }
             var names:Array = COVERS[key] as Array;
             var i:int = 0;
             while(i < names.length)
