@@ -2985,9 +2985,11 @@ package
       // Inputs: the list clip. Outputs: one listener on the list, and one on its
       //    parent for key presses in the capture phase, which runs before the list's
       //    own key handler whatever the listener order (onListKey). A clip that is
-      //    already watched is left alone. Dependencies: syncList, onListKey. Not per
+      //    already watched is left alone. When the list has another parent than the
+      //    one listened to, the listener is taken off the old parent first, so only
+      //    one parent is ever listened to. Dependencies: syncList, onListKey. Not per
       //    frame.
-      // Author: Moragar. Last modified: 2026-12-09.
+      // Author: Moragar. Last modified: 2026-12-10.
       private function watchList(param1:Object):void
       {
          if(param1 == null || param1 == this.watchedList) { return; }
@@ -2995,17 +2997,23 @@ package
          var self:HsbBrowser = this;
          try { param1.addEventListener(Event.CHANGE,function(param2:Event):void { self.syncList(); },false,0,true); }
          catch(err:Error) { }
+         var host:Object = null;
+         try { host = param1.parent; } catch(err2:Error) { host = null; }
+         if(host == this.keyHost) { return; }
          try
          {
-            var host:Object = param1.parent;
-            if(host != null && host != this.keyHost)
-            {
-               if(this.keyHeard == null) { this.keyHeard = function(param2:Event):void { self.onListKey(param2); }; }
-               host.addEventListener(KEY_PRESS,this.keyHeard,true,0,true);
-               this.keyHost = host;
-            }
+            if(this.keyHost != null && this.keyHeard != null) { this.keyHost.removeEventListener(KEY_PRESS,this.keyHeard,true); }
          }
-         catch(err2:Error) { }
+         catch(err3:Error) { }
+         this.keyHost = null;
+         if(host == null) { return; }
+         try
+         {
+            if(this.keyHeard == null) { this.keyHeard = function(param2:Event):void { self.onListKey(param2); }; }
+            host.addEventListener(KEY_PRESS,this.keyHeard,true,0,true);
+            this.keyHost = host;
+         }
+         catch(err4:Error) { }
       }
 
       internal function tick():void

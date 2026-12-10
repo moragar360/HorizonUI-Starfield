@@ -5180,13 +5180,15 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 	// The list's arrow key is heard on the list's parent in the capture phase, which runs
 	// before the list's own handler; one listener per clip, nothing per frame.
 	const std::string listKey = FunctionBody(browser, "onListKey");
-	Expect(InOrder(FunctionBody(browser, "watchList"), { "if(param1 == null || param1 == this.watchedList) { return; }", "var host:Object = param1.parent;", "if(host != null && host != this.keyHost)",
+	Expect(InOrder(FunctionBody(browser, "watchList"), { "if(param1 == null || param1 == this.watchedList) { return; }", "host = param1.parent;", "if(host == this.keyHost) { return; }",
+				"if(this.keyHost != null && this.keyHeard != null) { this.keyHost.removeEventListener(KEY_PRESS,this.keyHeard,true); }", "this.keyHost = null;", "if(host == null) { return; }",
 				"host.addEventListener(KEY_PRESS,this.keyHeard,true,0,true);", "this.keyHost = host;" }) &&
+			CountOf(browser, "removeEventListener(") == 1 &&
 			Has(browser, "private static const KEY_PRESS:String = \"keyDown\";") && Has(browser, "private static const ARROW_UP:uint = 38;") && Has(browser, "private static const ARROW_DOWN:uint = 40;") &&
 			InOrder(listKey, { "if(code != ARROW_DOWN && code != ARROW_UP) { return; }", "if(this.keyRow.length > 0 || this.hsb.frame() - this.stepAt < TURN_FRAMES)", "param1.stopImmediatePropagation();",
 				"if(code == ARROW_DOWN && this.hsb.browserStep(1,true)) { param1.stopImmediatePropagation(); }" }) &&
 			CountOf(browser, "addEventListener(") == 2 && !Has(browser, "ENTER_FRAME"),
-		"the Down arrow on the last game row is taken before the list wraps, by one key listener and no frame listener");
+		"the Down arrow on the last game row is taken before the list wraps, by one key listener on one parent and no frame listener");
 	// One press can arrive by more than one road (the plugin's key token, the user event,
 	// the stick, the list's arrow key): every step down or up is stamped, and the same
 	// step again inside the window is not taken, as for Accept and Cancel. The token,

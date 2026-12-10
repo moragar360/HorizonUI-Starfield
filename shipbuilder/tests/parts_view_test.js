@@ -44,7 +44,8 @@
 //    the tab has no game rows: through a feed, a replaced list clip, a list that is
 //    out of reach and a write that fails when the keys are given back. When Horizon
 //    steps aside (another ship builder's plugin, or the native callback lost) the
-//    keys and the list are the game's again.
+//    keys and the list are the game's again. A list under a new parent is heard
+//    there and no longer on the old one.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
@@ -243,6 +244,7 @@ function makeWorld(opt) {
 		// Key presses pass the list's parent on their way down to the list.
 		keyHeard: null,
 		addEventListener(type, fn, capture) { if (type === "keyDown" && capture === true) this.keyHeard = fn; },
+		removeEventListener(type, fn, capture) { if (type === "keyDown" && capture === true && this.keyHeard === fn) this.keyHeard = null; },
 		onListEntrySelected() { hub.send(game.upgrade ? "ShipEditor_SelectedUpgrade" : "ShipEditor_SelectedShipPart", { uFormID: list.selectedEntry.uFormID }); },
 		onListSelectionChanged() { if (!list.visible) return; hub.send(game.upgrade ? "ShipEditor_PreviewUpgrade" : "ShipEditor_PreviewShipPart", { uFormID: list.selectedEntry.uFormID }); },
 	};
@@ -2103,6 +2105,40 @@ scenario("when Horizon steps aside, the keys and the game's list are the game's 
 	idle.reset();
 	idle.hub.adapt();
 	expect(idle.list.disableInput === false && idle.notes.every((n) => n.indexOf("MOVED keys") !== 0), "standing down with the keys not held logs no key line and changes nothing on the list");
+});
+
+scenario("the arrow-key listener follows the game's list to a new parent", () => {
+	const w = walkWorld();
+	const heard = w.palette.keyHeard;
+	expect(typeof heard === "function", "the list's parent is listened to");
+	// The game builds its palette again: a new list under a new parent.
+	const added = [];
+	const palette2 = Object.create(Object.getPrototypeOf(w.palette), Object.getOwnPropertyDescriptors(w.palette));
+	palette2.keyHeard = null;
+	palette2.addEventListener = function (type, fn, capture) { added.push(type); if (type === "keyDown" && capture === true) this.keyHeard = fn; };
+	const list2 = Object.create(Object.getPrototypeOf(w.list), Object.getOwnPropertyDescriptors(w.list));
+	list2.parent = palette2;
+	palette2.ModuleEntries_mc = list2;
+	w.hub.hostClip().ModulePalette_mc = palette2;
+	w.browser.syncList();
+	expect(w.palette.keyHeard === null, "the old parent is no longer listened to");
+	expect(palette2.keyHeard === heard && same(added, ["keyDown"]), "the new parent has the one listener (" + JSON.stringify(added) + ")");
+	// Seen again, nothing is added twice.
+	w.browser.syncList();
+	w.browser.syncList();
+	expect(same(added, ["keyDown"]), "a list that is already watched adds nothing");
+	// A list with no parent: the old parent is let go and nothing throws.
+	const list3 = Object.create(Object.getPrototypeOf(w.list), Object.getOwnPropertyDescriptors(w.list));
+	list3.parent = null;
+	palette2.ModuleEntries_mc = list3;
+	w.browser.syncList();
+	expect(palette2.keyHeard === null, "a list without a parent leaves no listener behind");
+	// Back under the first parent: heard there again, once.
+	w.hub.hostClip().ModulePalette_mc = w.palette;
+	w.browser.syncList();
+	expect(w.palette.keyHeard === heard && palette2.keyHeard === null, "and a list back under the first parent is heard there again");
+	w.gameMoves(1);
+	expect(w.arrow(1) === true && w.at() === 0, "the Down arrow on the last game row still walks into the moved parts");
 });
 
 console.log("");
