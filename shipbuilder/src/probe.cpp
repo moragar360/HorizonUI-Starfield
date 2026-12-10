@@ -109,6 +109,8 @@ std::atomic<bool> g_writeIni{ false };
 std::atomic<bool> g_needApply{ false };
 std::atomic<bool> g_debugSent{ false };
 std::atomic<unsigned> g_invokeMiss{ 0 };
+// One bit per movie method whose call ended in a native fault this visit (InvokeText).
+std::atomic<unsigned> g_invokeFault{ 0 };
 std::mutex g_indexMu;
 std::string g_index;
 // Maker names for the form ids the part list already showed. Empty means the module was
@@ -1002,14 +1004,50 @@ void NoteWindowMap(RE::IMenu* menu)
 	Fact("map", buf);
 }
 
-// A splice that lacks a method fails the drive that uses it, so each method's failure is logged
-// once per visit (missBit is that method's bit in g_invokeMiss).
+// Purpose: call one method of the movie with one argument, and keep a native fault inside
+//    the game's Scaleform code (an access violation while the movie runs the call) from
+//    ending the game.
+// Inputs: the open menu, the method's name, one argument. All three are set.
+// Outputs: 1 when the method ran, 0 when the movie has no such method or the call failed,
+//    -1 when the call ended in a native fault.
+// Dependencies: none. Split from InvokeText so the __try function has no C++ object to
+//    unwind, as CallInstall is.
+// Known limit: this is a last guard, not a repair. The fault ended the movie's call half
+//    way, so the builder's screen may be wrong until it is closed and opened again.
+// Author: Moragar. Last modified: 2026-12-10.
+int GuardedInvoke(RE::IMenu* menu, const char* name, const RE::Scaleform::GFx::Value* arg)
+{
+	__try {
+		return menu->menuObj.Invoke(name, nullptr, arg, 1) ? 1 : 0;
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		return -1;
+	}
+}
+
+// Purpose: hand one text to a method of the movie (hsbIndex, hsbApply, hsbFeed, hsbFiles).
+// Inputs: the open menu, the method's name, that method's bit, the text (empty: no call).
+// Outputs: the call made. A splice that lacks a method fails the drive that uses it, so
+//    each method's failure is logged once per visit (missBit is its bit in g_invokeMiss).
+//    A native fault inside the call is logged once per visit and method as "invoke fault
+//    <name>" (g_invokeFault), and the log is written out at once: after a fault the game
+//    may not reach the job tick that writes it. The line carries the method's name only,
+//    never the text.
+// Dependencies: GuardedInvoke, Fact, FlushLog.
+// Author: Moragar. Last modified: 2026-12-10.
 void InvokeText(RE::IMenu* menu, const char* name, unsigned missBit, const std::string& text)
 {
 	if (!menu || text.empty()) return;
 	RE::Scaleform::GFx::Value arg;
 	arg = text.c_str();
-	if (menu->menuObj.Invoke(name, nullptr, &arg, 1)) return;
+	const int ran = GuardedInvoke(menu, name, &arg);
+	if (ran > 0) return;
+	if (ran < 0) {
+		if ((g_invokeFault.fetch_or(missBit) & missBit) == 0) {
+			Fact("movie", std::string("invoke fault ") + name);
+			FlushLog();
+		}
+		return;
+	}
 	if ((g_invokeMiss.fetch_or(missBit) & missBit) == 0) Fact("movie", std::string("invoke failed ") + name);
 }
 
@@ -3248,6 +3286,7 @@ public:
 				g_mapped.store(false);
 				g_debugSent.store(false);
 				g_invokeMiss.store(0);
+				g_invokeFault.store(0);
 				g_needApply.store(true);
 				Fact("F19", "builder opened");
 				Fact("F37", GetModuleHandleA("HorizonUI.dll") ? "HorizonUI.dll is loaded" : "HorizonUI.dll is not loaded");

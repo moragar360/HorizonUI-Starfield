@@ -2649,8 +2649,9 @@ static void CheckV6f(const fs::path& root)
 			hsb::SyncLine("SYNC " + std::string(40, 'x'), tag) && tag.size() == 24,
 		"a SYNC line carries a short tag");
 	// A crash to desktop on a press on a Moved-here row: the fault was in Scaleform's display
-	// list under the plugin's hsbFeed call. Two things are pinned. The press log asks
-	// Scaleform nothing. Nothing that opens a popup builds it inside the call that asks.
+	// list under the plugin's hsbFeed call. Three things are pinned. The press log asks
+	// Scaleform nothing. Nothing that opens a popup builds it inside the call that asks. A
+	// native fault inside a text invoke is caught, logged by method name and written out.
 	{
 		const fs::path asRoot = root / "actionscript";
 		const std::string hubAs = ReadFile(asRoot / "HorizonShipBuilder.as");
@@ -2690,10 +2691,20 @@ static void CheckV6f(const fs::path& root)
 				Has(FunctionBody(hubAs, "openArrange", "internal"), "this.later(function():void { self.openArrangeNow(); });") &&
 				!Has(FunctionBody(hubAs, "openSettings", "internal"), "new HsbSettings") && !Has(FunctionBody(hubAs, "openArrange", "internal"), "new HsbArrange"),
 			"every menu, dialog, panel and window is built through later: none inside the call that asks for it");
+		const std::string guarded = CppBody(plugin, "int GuardedInvoke(");
+		const std::string invokeText = CppBody(plugin, "void InvokeText(");
+		Expect(InOrder(guarded, { "__try {", "return menu->menuObj.Invoke(name, nullptr, arg, 1) ? 1 : 0;", "} __except (EXCEPTION_EXECUTE_HANDLER) {", "return -1;" }) &&
+				!Has(guarded, "std::") && !Has(guarded, "Fact(") &&
+				InOrder(invokeText, { "const int ran = GuardedInvoke(menu, name, &arg);", "if (ran > 0) return;", "if (ran < 0) {",
+					"if ((g_invokeFault.fetch_or(missBit) & missBit) == 0) {", "Fact(\"movie\", std::string(\"invoke fault \") + name);", "FlushLog();", "return;",
+					"Fact(\"movie\", std::string(\"invoke failed \") + name);" }) &&
+				!Has(invokeText, "menuObj.Invoke(") && !Has(invokeText, "+ text") &&
+				InOrder(plugin, { "g_invokeMiss.store(0);", "g_invokeFault.store(0);" }),
+			"a native fault inside a text invoke is caught, logged once per visit as invoke fault <method> without the text, and written out at once");
 		const std::string readme0 = ReadFile(root / "README_P0.md");
-		Expect(Has(readme0, "`PRESS x,y box=<panel> hit=<control>`") && Has(readme0, "`LATER fault <error number>`") &&
+		Expect(Has(readme0, "`PRESS x,y box=<panel> hit=<control>`") && Has(readme0, "`LATER fault <error number>`") && Has(readme0, "`FACT movie | invoke fault hsbFeed`") &&
 				Has(readme0, "the next settle frame, which the movie runs itself, builds and opens it"),
-			"the README names the press line and the deferred popups");
+			"the README names the press line, the deferred popups and the invoke fault line");
 	}
 	const std::string drive = CppBody(plugin, "void DriveMovie(");
 	Expect(InOrder(drive, {"const std::string feed = TakeFeed();", "textActive = g_in.text;", "if (hsb::FeedWantsSync(feed, textActive)) {", "FlushLog();",
