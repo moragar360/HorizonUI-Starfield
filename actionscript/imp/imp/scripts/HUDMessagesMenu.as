@@ -556,7 +556,9 @@ package
       // [Comms] MissionToastScale (-1 = follow [Style] HudScale, else 0.60 - 1.60) for the mission toast.
       // ORIGINAL CODE (Horizon UI). Added as members of the vanilla HUDMessagesMenu class by apply_comms_hooks.ps1, with ONE
       // call in onAddedToStage. Everything else hooks in from outside: own BSUIDataManager subscriptions (registered after the
-      // vanilla ones, so they run after them), Event.ADDED for new quest popups. Vanilla clips are hidden by alpha only.
+      // vanilla ones, so they run after them), Event.ADDED for new quest popups. A mission toast hides the quest banner's
+      // art with alpha, visible, and a zero color transform, so a fade-in that writes alpha back stays hidden. The hold
+      // button is not one of those clips.
       // With [Comms] Subtitles=0, MissionToast=0, both [Scanner] keys 0 and XpToast=0 nothing vanilla is changed.
       // v0.33: subtitle text size never changes (SubMaxLines widens, then grows the card); SubOffsetX/Y apply on top
       // of the ARRANGE position too.
@@ -1094,9 +1096,43 @@ package
          try
          {
             var c:DisplayObject = e.target as DisplayObject;
-            if(c != null && c.parent == this && c is QuestUpdate) { c.alpha = this.hzcAlphaFor(c); }
+            if(c == null) { return; }
+            // The banner is a QuestUpdate. Its art is often created, or faded back in, after the first
+            // mute: NEW MISSION on the way in, then MISSION UPDATED on the same clip. Mute again when the
+            // clip or any piece of it is added. The hold button is left live inside hzcMuteBanner.
+            if(c.parent == this && this.hzcIsQuest(c))
+            {
+               c.alpha = this.hzcAlphaFor(c);
+               if(this.hzcToastOn() && !(this.hzcScan && int(this.hzcCfg.HideQuestPopupsWhileScanning) == 1)) { this.hzcMuteBanner(c as QuestUpdate); }
+            }
+            else if(this.hzcToastOn())
+            {
+               var q:DisplayObject = this.hzcQuestHost(c);
+               if(q != null) { this.hzcMuteBanner(q as QuestUpdate); }
+            }
          }
          catch(err:Error) { }
+      }
+      // Purpose: a quest banner is the clip that owns the set-active button. Used instead of an `is`
+      // check so a newly added child can find its banner without depending on the class name.
+      // Inputs: a display object. Outputs: true for a QuestUpdate. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-10.
+      private function hzcIsQuest(d:DisplayObject) : Boolean
+      {
+         return d != null && d.hasOwnProperty("SetMissionActiveButton_mc");
+      }
+      // Purpose: the quest banner that contains this clip, when that banner is a direct child of this menu.
+      // Inputs: a clip added under a banner. Outputs: the banner, or null. Dependencies: hzcIsQuest.
+      // Author: Moragar. Last modified: 2026-12-10.
+      private function hzcQuestHost(d:DisplayObject) : DisplayObject
+      {
+         var p:DisplayObject = d;
+         while(p != null)
+         {
+            if(this.hzcIsQuest(p) && p.parent == this) { return p; }
+            p = p.parent;
+         }
+         return null;
       }
       // alpha for a direct child (quest popups, location / trait text); the rest keep the vanilla fHUDOpacity
       private function hzcAlphaFor(c:DisplayObject) : Number
@@ -1128,10 +1164,16 @@ package
       // Purpose: hide the vanilla quest banner's art without putting the hold button
       // behind an alpha-0 ancestor. Scaleform drops a controller hold through alpha 0,
       // so the banner used to swallow the press and the button (often A) fell through
-      // to jump. The button and its parents stay at alpha 1. Their drawn children are
-      // stored once and set to 0, and put back when the toast is off.
-      // Inputs: one QuestUpdate. Outputs: child alphas. Dependencies: hzcArtSave.
-      // Author: Moragar. Last modified: 2026-12-06.
+      // to jump. The button and its parents stay at alpha 1 and visible. Their drawn
+      // children are stored once and hidden, and put back when the toast is off.
+      // Alpha alone does not hold: the banner's fade-in writes alpha back on the next
+      // frames (NEW MISSION, then MISSION UPDATED on the same clip), which is why the
+      // vanilla card sat on the planet panel while Horizon's toast and quest card also
+      // showed. The art's color transform stays at 0, so that fade cannot show it.
+      // This does not resize the vanilla objective. The "I" of "JAFFA I" on its own line
+      // is that banner's own wrap. Horizon's toast keeps the objective on one line.
+      // Inputs: one QuestUpdate. Outputs: child alphas, visible, color transform.
+      // Dependencies: hzcArtSave, hzcHideArt. Author: Moragar. Last modified: 2026-12-10.
       private function hzcMuteBanner(q:QuestUpdate) : void
       {
          if(q == null) { return; }
@@ -1150,11 +1192,7 @@ package
                ch.visible = true;
                this.hzcMuteBtn(btn,hold);
             }
-            else
-            {
-               this.hzcArtSave(ch);
-               if(ch.alpha != 0) { ch.alpha = 0; }
-            }
+            else { this.hzcHideArt(ch); }
             i++;
          }
       }
@@ -1176,11 +1214,7 @@ package
                ch.visible = true;
                this.hzcMuteKids(ch as DisplayObjectContainer);
             }
-            else
-            {
-               this.hzcArtSave(ch);
-               if(ch.alpha != 0) { ch.alpha = 0; }
-            }
+            else { this.hzcHideArt(ch); }
             i++;
          }
       }
@@ -1194,14 +1228,13 @@ package
          while(i < box.numChildren)
          {
             var ch:DisplayObject = box.getChildAt(i);
-            this.hzcArtSave(ch);
-            if(ch.alpha != 0) { ch.alpha = 0; }
+            this.hzcHideArt(ch);
             i++;
          }
       }
-      // Purpose: remember a clip's alpha the first time a toast hides it.
-      // Inputs: the clip. Outputs: one hzcArt entry. Dependencies: none.
-      // Author: Moragar. Last modified: 2026-12-06.
+      // Purpose: remember a clip the first time a toast hides it.
+      // Inputs: the clip. Outputs: one hzcArt entry (alpha, visible, color-transform alpha).
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-10.
       private function hzcArtSave(d:DisplayObject) : void
       {
          if(d == null) { return; }
@@ -1212,11 +1245,35 @@ package
             if(this.hzcArt[i].d == d) { return; }
             i++;
          }
-         this.hzcArt.push({"d":d,"a":d.alpha});
+         var cta:Number = 1;
+         try { cta = d.transform.colorTransform.alphaMultiplier; } catch(eCt:Error) { cta = 1; }
+         this.hzcArt.push({"d":d,"a":d.alpha,"v":d.visible,"cta":cta});
+      }
+      // Purpose: hide one piece of banner art so a later fade-in cannot show it.
+      // Alpha is what 0.44.1 set. The banner timeline writes that alpha back, which is
+      // why NEW MISSION and MISSION UPDATED still drew over the planet panel. Visible
+      // and the color transform are not what that fade writes. The saved values are the
+      // ones from the first hide. Inputs: the clip. Outputs: alpha 0, visible false,
+      // color-transform alpha 0. Dependencies: hzcArtSave. Author: Moragar. Last modified: 2026-12-10.
+      private function hzcHideArt(d:DisplayObject) : void
+      {
+         if(d == null) { return; }
+         this.hzcArtSave(d);
+         if(d.alpha != 0) { d.alpha = 0; }
+         if(d.visible) { d.visible = false; }
+         try
+         {
+            var ct:flash.geom.ColorTransform = d.transform.colorTransform;
+            if(ct != null && ct.alphaMultiplier != 0)
+            {
+               d.transform.colorTransform = new flash.geom.ColorTransform(ct.redMultiplier,ct.greenMultiplier,ct.blueMultiplier,0,ct.redOffset,ct.greenOffset,ct.blueOffset,ct.alphaOffset);
+            }
+         }
+         catch(eH:Error) { }
       }
       // Purpose: put the vanilla banner art back when the toast is gone.
-      // Inputs: none. Outputs: the saved alphas, then an empty list.
-      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      // Inputs: none. Outputs: the saved alpha, visible, and color transform, then an empty list.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-10.
       private function hzcArtBack() : void
       {
          if(this.hzcArt == null) { return; }
@@ -1224,7 +1281,21 @@ package
          while(i < this.hzcArt.length)
          {
             var d:DisplayObject = this.hzcArt[i].d as DisplayObject;
-            if(d != null) { d.alpha = Number(this.hzcArt[i].a); }
+            if(d != null)
+            {
+               d.alpha = Number(this.hzcArt[i].a);
+               if(this.hzcArt[i].v != undefined) { d.visible = Boolean(this.hzcArt[i].v); }
+               try
+               {
+                  var back:flash.geom.ColorTransform = d.transform.colorTransform;
+                  var cta:Number = this.hzcArt[i].cta != undefined ? Number(this.hzcArt[i].cta) : 1;
+                  if(back != null)
+                  {
+                     d.transform.colorTransform = new flash.geom.ColorTransform(back.redMultiplier,back.greenMultiplier,back.blueMultiplier,cta,back.redOffset,back.greenOffset,back.blueOffset,back.alphaOffset);
+                  }
+               }
+               catch(eB:Error) { }
+            }
             i++;
          }
          this.hzcArt = null;

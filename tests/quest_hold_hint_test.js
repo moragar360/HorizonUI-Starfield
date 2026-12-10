@@ -283,7 +283,11 @@ function drawHold(advance, lineH, key, zz) {
 	h.hzcHoldRow(s, g, 0, 0, 400, zz === undefined ? 1 : zz, key, "SET MISSION ACTIVE");
 	return { gops, kids };
 }
-global.flash = { text: { TextFieldAutoSize: { NONE: "none", LEFT: "left" } } };
+function ColorTransform(rm, gm, bm, am, ro, go, bo, ao) {
+	this.redMultiplier = rm; this.greenMultiplier = gm; this.blueMultiplier = bm; this.alphaMultiplier = am;
+	this.redOffset = ro; this.greenOffset = go; this.blueOffset = bo; this.alphaOffset = ao;
+}
+global.flash = { text: { TextFieldAutoSize: { NONE: "none", LEFT: "left" } }, geom: { ColorTransform: ColorTransform } };
 const faces = [
 	["Game font", 7, 14],
 	["Exo 2", 8, 16],
@@ -325,7 +329,8 @@ for (const face of faces) {
 }
 
 function clipNode(alpha) {
-	const n = { alpha: alpha, visible: true, kids: [] };
+	const ct = { redMultiplier: 1, greenMultiplier: 1, blueMultiplier: 1, alphaMultiplier: 1, redOffset: 0, greenOffset: 0, blueOffset: 0, alphaOffset: 0 };
+	const n = { alpha: alpha, visible: true, kids: [], parent: null, transform: { colorTransform: ct } };
 	Object.defineProperty(n, "numChildren", { get() { return n.kids.length; } });
 	n.getChildAt = (i) => n.kids[i];
 	return n;
@@ -342,13 +347,30 @@ const questUp = clipNode(1);
 questUp.kids.push(banner, setBtn);
 questUp.SetMissionActiveButton_mc = setBtn;
 const muteHost = baseHost({ hzcArt: null });
-for (const n of ["hzcMuteBanner", "hzcMuteBtn", "hzcMuteKids", "hzcArtSave", "hzcArtBack"]) bind(muteHost, src, n);
+for (const n of ["hzcMuteBanner", "hzcMuteBtn", "hzcMuteKids", "hzcArtSave", "hzcHideArt", "hzcArtBack", "hzcIsQuest", "hzcQuestHost", "hzcOnAdded"]) bind(muteHost, src, n);
 muteHost.hzcMuteBanner(questUp);
 expect(questUp.alpha === 1, "the quest banner itself is not forced to alpha 0");
 expect(banner.alpha === 0 && otherArt.alpha === 0 && glyph.alpha === 0, "banner art and the key graphic are hidden");
-expect(setBtn.alpha === 1 && setBtn.visible === true && holdBtn.alpha === 1 && holdBtn.visible === true, "the hold button stays live so the game's hold can set the quest active");
+expect(banner.visible === false && banner.transform.colorTransform.alphaMultiplier === 0, "a fade that writes alpha back still cannot show the banner art");
+expect(setBtn.alpha === 1 && setBtn.visible === true && holdBtn.alpha === 1 && holdBtn.visible === true && setBtn.transform.colorTransform.alphaMultiplier === 1, "the hold button stays live so the game's hold can set the quest active");
+banner.alpha = 1;
+banner.visible = true;
+expect(banner.transform.colorTransform.alphaMultiplier === 0, "NEW MISSION / MISSION UPDATED writing alpha back leaves the art transparent");
 muteHost.hzcArtBack();
-expect(banner.alpha === 1 && glyph.alpha === 1 && otherArt.alpha === 0.8 && setBtn.alpha === 0.6, "turning the toast off puts the banner art back");
+expect(banner.alpha === 1 && banner.visible === true && banner.transform.colorTransform.alphaMultiplier === 1 && glyph.alpha === 1 && otherArt.alpha === 0.8 && setBtn.alpha === 0.6, "turning the toast off puts the banner art back");
+const late = clipNode(1);
+late.parent = questUp;
+questUp.kids.push(late);
+questUp.parent = muteHost;
+muteHost.hzcCfg = { MissionToast: 1, HideQuestPopupsWhileScanning: 1 };
+muteHost.hzcIniState = 1;
+muteHost.hzcScan = false;
+muteHost.hzcOpacity = 1;
+muteHost.hzcToastOn = function () { return true; };
+muteHost.hzcAlphaFor = function () { return 1; };
+muteHost.hzcOnAdded({ target: late });
+expect(late.alpha === 0 && late.visible === false && late.transform.colorTransform.alphaMultiplier === 0 && setBtn.alpha === 1 && holdBtn.visible === true, "art added after the first mute, the Mission Updated show, is hidden and the hold stays live");
+expect(body("hzcToastDraw").indexOf("this.hzcFit(ln,maxW)") >= 0 && body("hzcMuteBanner").indexOf(".width") < 0, "the toast objective stays one line, and muting the banner does not resize the vanilla objective");
 
 expect(body("hzcCardPush").indexOf("this.hzcLocEnded(old)") >= 0 && body("hzcRxOffer").indexOf("this.hzcLocEnded(old)") >= 0 && body("hzcRxAll").indexOf("e.st = 0; this.hzcLocEnded(e)") >= 0, "the ninth-card shift and turning cards off release a location hold");
 
