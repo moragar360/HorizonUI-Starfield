@@ -12,7 +12,8 @@
 //       card, which is drawn from the game's module feed and only in place of the game's
 //       own module card;
 //    3. the pointer drives the game's own controls: a row rolls onto and clicks the game's
-//       meter, a prompt or a ship key sends the game's own event; no key is taken;
+//       meter, a prompt or a ship key sends the game's own event; no key is taken, and
+//       the plugin is told to leave the wheel over the cards to the game;
 //    4. only the cards a feed changed are repainted, and nothing is drawn or kept while
 //       the page is not shown;
 //    5. the Probe=1 lines carry field and clip names only, never a value.
@@ -780,6 +781,26 @@ scenario("anything missing leaves the whole page to the game", () => {
 		expect(same(w.notes, [line]), what + ": one log line names the reason");
 		expect(w.notes.join(" ").indexOf("Test Ship") < 0, what + ": the ship name is not logged");
 	}
+});
+
+scenario("the wheel over the hangar cards is the game's", () => {
+	const t = load();
+	const w = hubWith(t);
+	const ours = () => t.Hub.proto.wheelOurs.call(w.hub);
+	expect(ours() === 1, "before the page is drawn the plugin is told the wheel over a box is Horizon's, as in the builder");
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === true && ours() === 0, "while the cards are drawn it is told the wheel is the game's");
+	// The cards scroll nothing themselves: a wheel step that still arrives changes nothing.
+	const before = words(w.h).join("|");
+	w.h.onWheel(-3, 200, 400);
+	expect(words(w.h).join("|") === before && w.hub.vis.Hangar === true, "a wheel step handed to a card does nothing");
+	// Back to the game's own page (the upgrade list on top), then to the builder.
+	w.host.SystemUpgrade_mc.visible = true;
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === false && ours() === 1, "with the page given back the answer is the builder's again");
+	const none = hubWith(t);
+	none.hub.hangar = null;
+	expect(t.Hub.proto.wheelOurs.call(none.hub) === 1, "a hub without the page answers as the builder does");
 });
 
 scenario("the Repair hold button and the wait spinner are the game's: the page stands aside and comes back", () => {

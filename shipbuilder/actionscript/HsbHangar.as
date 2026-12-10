@@ -122,7 +122,7 @@ package
       internal var cardOn:Boolean = false;
       // Which cards a feed changed since the last paint: name, credits, systems, info, prompts.
       private var stale:Object;
-      private var showing:Boolean = false;
+      internal var showing:Boolean = false;
       // The system row the pointer last rolled onto, so a move inside one row sends nothing.
       private var hoverClip:String = "";
       // The game's selected meter as the Ship Systems card last drew it.

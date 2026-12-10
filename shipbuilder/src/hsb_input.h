@@ -122,6 +122,9 @@ struct InputState {
 	bool text = false;
 	bool arrange = false;
 	bool arrangeKey = true;
+	// False while the movie's boxes take presses only (the hangar page's cards): a wheel
+	// step over them then stays the game's. True in the builder, whose lists scroll.
+	bool wheel = true;
 	int hideChar = 0;
 	int findChar = 0;
 	StageView view{};
@@ -141,7 +144,7 @@ inline int StateInt(std::string_view line, std::string_view key, int fallback)
 	return v;
 }
 
-// Purpose: read "STATE capture=0 text=0 arrange=0 stage=WxH view=x,y,w,h keys=1 hide=72 find=47".
+// Purpose: read "STATE capture=0 text=0 arrange=0 stage=WxH view=x,y,w,h keys=1 hide=72 find=47 wheel=1".
 // Outputs: the state; a missing or bad field keeps the previous value.
 // Purpose: whether the plugin writes its log to disk right before it hands this feed to the
 //    movie (and again once the movie's lines for the frame are in): an Enter ("K ok"), or,
@@ -176,6 +179,7 @@ inline InputState ParseState(std::string_view line, InputState prev)
 	s.text = StateInt(line, "text", prev.text ? 1 : 0) == 1;
 	s.arrange = StateInt(line, "arrange", prev.arrange ? 1 : 0) == 1;
 	s.arrangeKey = StateInt(line, "keys", prev.arrangeKey ? 1 : 0) == 1;
+	s.wheel = StateInt(line, "wheel", prev.wheel ? 1 : 0) == 1;
 	const int hide = StateInt(line, "hide", prev.hideChar);
 	const int find = StateInt(line, "find", prev.findChar);
 	s.hideChar = hide >= 0 && hide < 128 ? hide : 0;
@@ -202,6 +206,20 @@ inline InputState ParseState(std::string_view line, InputState prev)
 		}
 	}
 	return s;
+}
+
+// Purpose: whether a wheel step at a stage point is inside the area Horizon takes the
+//    wheel in.
+// Inputs: the movie's last STATE and HOT, and the point in stage units.
+// Outputs: true while Horizon holds every press (a popup, a text field, the category grid
+//    or Arrange), and inside one of the movie's rectangles while its boxes scroll
+//    (STATE wheel=1, the builder). False over the hangar page's cards (wheel=0): they take
+//    presses only, so the wheel there goes to the game as it does outside them.
+// Dependencies: HotContains. Author: Moragar. Last modified: 2026-12-10.
+inline bool WheelInside(const InputState& s, const HotArea& hot, int x, int y)
+{
+	if (hot.all) return true;
+	return s.wheel && HotContains(hot, x, y);
 }
 
 struct PointerCall {

@@ -346,6 +346,26 @@ static void CheckInput()
 	hsb::InputState t = hsb::ParseState("STATE text=1 hide=999 find=x view=0,0,50,50", s);
 	Expect(t.capture && t.text && t.hideChar == 0 && t.findChar == 47 && t.view.w == 1920, "a missing or bad field keeps or clears safely");
 	Expect(!hsb::ParseState("STATE keys=0", s).arrangeKey, "keys=0 turns Ctrl+L off");
+	// The wheel over the movie's boxes: Horizon's in the builder, the game's over the hangar
+	// page's cards, which take presses only (STATE wheel=0).
+	Expect(prev.wheel && s.wheel && !hsb::ParseState("STATE capture=0 wheel=0", s).wheel && hsb::ParseState("STATE capture=0 wheel=1", hsb::ParseState("STATE wheel=0", s)).wheel &&
+			!hsb::ParseState("STATE capture=0", hsb::ParseState("STATE wheel=0", s)).wheel && hsb::ParseState("STATE wheel=x", s).wheel,
+		"STATE wheel= says whether the wheel over a box is Horizon's; a line without it keeps the last answer, and the first answer is yes");
+	{
+		const hsb::HotArea cards = hsb::ParseHot("100,100,300,200;900,100,300,600");
+		hsb::HotArea whole;
+		whole.all = true;
+		hsb::InputState builder;
+		const hsb::InputState hangar = hsb::ParseState("STATE capture=0 wheel=0", builder);
+		Expect(hsb::WheelInside(builder, cards, 150, 150) && !hsb::WheelInside(builder, cards, 500, 150), "in the builder the wheel over a panel is Horizon's and over the ship the game's");
+		Expect(!hsb::WheelInside(hangar, cards, 150, 150) && !hsb::WheelInside(hangar, cards, 950, 400) && !hsb::WheelInside(hangar, cards, 500, 150),
+			"on the hangar page the wheel is the game's, over a card and beside it");
+		Expect(hsb::HotContains(cards, 150, 150) && hsb::PointerEdge(true, false, false, hsb::HotContains(cards, 150, 150), false).eat &&
+				!hsb::PointerEdge(false, false, true, hsb::WheelInside(hangar, cards, 150, 150), false).eat &&
+				hsb::PointerEdge(false, false, true, hsb::WheelInside(hangar, cards, 150, 150), false).feed,
+			"a press on a hangar card is still Horizon's; a wheel step there reaches the game and is fed as not eaten");
+		Expect(hsb::WheelInside(hangar, whole, 500, 150) && hsb::WheelInside(builder, whole, 500, 150), "while Horizon holds every press the wheel is Horizon's everywhere");
+	}
 
 	hsb::PointerCall c = hsb::PointerEdge(true, false, false, true, false);
 	Expect(c.eat && c.feed, "a press inside a Horizon panel is swallowed and fed");
@@ -1191,7 +1211,8 @@ static void CheckMovie(const fs::path& root)
 		Has(FunctionBody(hub, "onToken"), "if(kind == \"C\" && bits.length >= 2) { this.onChar(int(bits[1])); return; }"),
 		"the movie reads every feed token the plugin writes");
 	Expect(Has(FunctionBody(hub, "pushState"),
-			R"AS("STATE capture=" + (this.capturing() ? 1 : 0) + " text=" + (this.textOwner != null ? 1 : 0) + " arrange=" + (arranging ? 1 : 0) + " stage=" + w + "x" + h + " view=" + this.viewText() + " keys=" + (hotkeys && this.keyArrange != "0" ? 1 : 0) + " hide=" + (hotkeys ? this.keyCode(this.keyHide) : 0) + " find=" + (hotkeys ? this.keyCode(this.keyFind) : 0))AS"),
+			R"AS("STATE capture=" + (this.capturing() ? 1 : 0) + " text=" + (this.textOwner != null ? 1 : 0) + " arrange=" + (arranging ? 1 : 0) + " stage=" + w + "x" + h + " view=" + this.viewText() + " keys=" + (hotkeys && this.keyArrange != "0" ? 1 : 0) + " hide=" + (hotkeys ? this.keyCode(this.keyHide) : 0) + " find=" + (hotkeys ? this.keyCode(this.keyFind) : 0) + " wheel=" + this.wheelOurs();)AS") &&
+			Has(FunctionBody(hub, "wheelOurs"), "return this.hangar != null && this.hangar.showing ? 0 : 1;"),
 		"STATE carries every field the plugin reads");
 	{
 		// Horizon's hotkeys stand aside while the player types a ship name or Horizon is not drawn.
@@ -2170,8 +2191,9 @@ static void CheckPlugin(const fs::path& root)
 	}
 	Expect(Has(input, "hsb::PointerEdge(!release, release, false, hsb::HotContains(hot, sx, sy), g_buttonsEaten.Held(button));") &&
 		Has(input, "g_buttonsEaten.Set(button, !release && call.eat);"), "buttons follow PointerEdge, and a release follows its press");
-	Expect(Has(input, "hsb::PointerEdge(false, false, true, hsb::HotContains(hot, sx, sy), false);") && Has(input, "hsb::WheelSteps(GET_WHEEL_DELTA_WPARAM(wp), g_wheelRest);"),
-		"the wheel follows PointerEdge and keeps fine-wheel remainders");
+	Expect(Has(input, "hsb::PointerEdge(false, false, true, hsb::WheelInside(in, hot, sx, sy), false);") && Has(input, "hsb::WheelSteps(GET_WHEEL_DELTA_WPARAM(wp), g_wheelRest);") &&
+			CountOf(input, "hsb::HotContains(hot, sx, sy)") == 1,
+		"the wheel follows PointerEdge inside the area WheelInside names, and keeps fine-wheel remainders");
 	Expect(Has(input, "const hsb::KeyCall call = hsb::KeyPress(vk, KeyChar(vk), ctrl, alt, shift, repeat, in);") && Has(input, "if (!repeat) g_keysEaten.Set(vk, call.eat);") &&
 		Has(input, "g_eatChar = eat;"), "keys follow KeyPress, and a character goes with its key");
 	Expect(InOrder(input, {"if (!repeat) g_keysEaten.Set(vk, call.eat);", "const bool eat = call.eat || (repeat && g_keysEaten.Held(vk));", "return eat;"}),

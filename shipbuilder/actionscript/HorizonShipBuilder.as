@@ -4014,6 +4014,17 @@ package
          this.syncLog("palette");
       }
 
+      // Purpose: whether a wheel step over Horizon's boxes is Horizon's, for the STATE line.
+      // Inputs: none. Outputs: 1 in the builder, whose lists scroll; 0 while the hangar
+      //    page is drawn: its cards take presses only and scroll nothing, so the plugin
+      //    leaves the wheel over them to the game, as it is outside them.
+      // Dependencies: HsbHangar.showing; the plugin's hsb::WheelInside reads the field.
+      // Author: Moragar. Last modified: 2026-12-10.
+      private function wheelOurs():int
+      {
+         return this.hangar != null && this.hangar.showing ? 0 : 1;
+      }
+
       private function pushState():void
       {
          var w:int = stage != null ? stage.stageWidth : 0;
@@ -4021,7 +4032,7 @@ package
          var arranging:Boolean = this.arrange != null && this.arrange.visible;
          var hotkeys:Boolean = this.hotkeysAllowed();
          this.updateScrim();
-         var line:String = "STATE capture=" + (this.capturing() ? 1 : 0) + " text=" + (this.textOwner != null ? 1 : 0) + " arrange=" + (arranging ? 1 : 0) + " stage=" + w + "x" + h + " view=" + this.viewText() + " keys=" + (hotkeys && this.keyArrange != "0" ? 1 : 0) + " hide=" + (hotkeys ? this.keyCode(this.keyHide) : 0) + " find=" + (hotkeys ? this.keyCode(this.keyFind) : 0);
+         var line:String = "STATE capture=" + (this.capturing() ? 1 : 0) + " text=" + (this.textOwner != null ? 1 : 0) + " arrange=" + (arranging ? 1 : 0) + " stage=" + w + "x" + h + " view=" + this.viewText() + " keys=" + (hotkeys && this.keyArrange != "0" ? 1 : 0) + " hide=" + (hotkeys ? this.keyCode(this.keyHide) : 0) + " find=" + (hotkeys ? this.keyCode(this.keyFind) : 0) + " wheel=" + this.wheelOurs();
          this.lines.unshift(line);
          var nextHot:String = this.hotText();
          if(nextHot != this.hot)

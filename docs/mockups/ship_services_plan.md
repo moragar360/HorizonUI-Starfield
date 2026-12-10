@@ -97,7 +97,8 @@ the hangar panel, `bShowBuilder` shows the builder, `bShowSpinner` the wait spin
   If the game shows its module card and the name is missing, the game's own card stays in
   view and Horizon draws no card there. While the game shows its ship overview, Horizon
   draws the overview.
-- Input: Horizon takes no key, character or wheel step on this page. The pointer works on the
+- Input: Horizon takes no key, character or wheel step on this page; the plugin is told to
+  leave the wheel over a card to the game (`STATE ... wheel=0`). The pointer works on the
   cards: entering a system row rolls onto the game's own meter, a click on it clicks that meter,
   a click on a prompt or a ship key cap sends the game's own hint event, the Select System line
   goes back to the overview, and the REACTOR row selects the reactor.

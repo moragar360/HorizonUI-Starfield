@@ -586,7 +586,8 @@ bool HandleBuilderInput(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 		int sx = 0;
 		int sy = 0;
 		ToStage(hwnd, pt.x, pt.y, in, sx, sy);
-		const hsb::PointerCall call = hsb::PointerEdge(false, false, true, hsb::HotContains(hot, sx, sy), false);
+		// Over the hangar page's cards the wheel is the game's (hsb::WheelInside).
+		const hsb::PointerCall call = hsb::PointerEdge(false, false, true, hsb::WheelInside(in, hot, sx, sy), false);
 		const int steps = hsb::WheelSteps(GET_WHEEL_DELTA_WPARAM(wp), g_wheelRest);
 		g_cWheels.fetch_add(1);
 		if (call.feed && steps != 0) {
