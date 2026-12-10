@@ -2589,11 +2589,12 @@ package
       // Inputs: the feed's data (already kept as dModule by the caller).
       // Outputs: the info card marked for a repaint (hangarFeed). With Probe=1 the feed's
       //    field names are logged only while the game shows the hangar panel, so the
-      //    builder, where this feed arrives on every part, adds no log lines.
+      //    builder, where this feed arrives on every part, adds no log lines. Without
+      //    Probe=1 the panel is not looked at: the feed costs one mark here.
       // Dependencies: hangarFeed, nativeOn. Author: Moragar. Last modified: 2026-12-09.
       private function hangarModule(param1:Object):void
       {
-         this.hangarFeed("info",this.nativeOn("HangarInfoPanel_mc") ? "ModuleInfo" : "",param1);
+         this.hangarFeed("info",this.debugOn && this.nativeOn("HangarInfoPanel_mc") ? "ModuleInfo" : "",param1);
       }
 
       // The most "HANGAR data" lines one session logs (Probe=1): the game's feeds have a

@@ -960,8 +960,13 @@ scenario("the module feed's field names are logged on the hangar page only, each
 	expect(lines().length === 24, "a session logs at most 24 such lines");
 	w.hub.debugOn = false;
 	w.notes.length = 0;
+	// Without Probe=1 the feed must not walk the game's clips: it only marks the card.
+	let looked = 0;
+	const realClip = t.Hub.proto.clip;
+	w.hub.clip = function (name) { looked++; return realClip.call(this, name); };
 	w.sendModule(toyModule());
-	expect(w.notes.length === 0, "without Probe=1 nothing is logged");
+	delete w.hub.clip;
+	expect(w.notes.length === 0 && looked === 0, "without Probe=1 nothing is logged and no clip of the game is read for the feed");
 });
 
 scenario("a card that fails to draw gives the page back to the game", () => {

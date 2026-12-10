@@ -5313,7 +5313,7 @@ static void CheckHangar(const fs::path& root)
 			InOrder(FunctionBody(page, "infoMode", "internal static"), { "if(param1) { return INFO_SYSTEM; }", "if(flag(param2,\"bShowWidget\")) { return INFO_NONE; }", "return INFO_OVERVIEW;" }),
 		"the info card shows the overview, the system from the module feed, or nothing, as the game's own two cards do");
 	Expect(Has(FunctionBody(hub, "listen"), "this.sub(\"ModuleInfo\",function(param1:Object):void { dModule = param1; browser.learn(param1); mark(\"Module\"); hangarModule(param1); });") &&
-			Has(FunctionBody(hub, "hangarModule"), "this.hangarFeed(\"info\",this.nativeOn(\"HangarInfoPanel_mc\") ? \"ModuleInfo\" : \"\",param1);") &&
+			Has(FunctionBody(hub, "hangarModule"), "this.hangarFeed(\"info\",this.debugOn && this.nativeOn(\"HangarInfoPanel_mc\") ? \"ModuleInfo\" : \"\",param1);") &&
 			InOrder(adapt, { "var cardOn:Boolean = styled && this.nativeOn(\"ModuleInfoCard_mc\") && HsbHangar.has(this.dModule,\"sModuleName\");", "if(cardOn != this.hangar.cardOn)", "this.hangar.cardOn = cardOn;",
 				"this.hangar.touch(\"info\");", "this.dirty.Hangar = true;", "this.coverAll(hangar);" }) &&
 			Has(coverAll, "else if(param1 && key == \"Module\") { on = this.vis.Hangar == true && this.hangar.cardOn; }") && Has(hub, "\"Module\":[\"ModuleInfoCard_mc\"]"),
