@@ -12860,9 +12860,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                   st.text = "Exposure " + Math.round(soak * 100) + "%";
                   this.hzTxtTop(lt,7);
                   this.hzTxtTop(st,23 + grow);
-                  var ink:Number = 0;
-                  try { if(st.textHeight > 1) { ink = st.textHeight; } } catch(ePvInk:Error) { ink = 0; }
-                  barY = this.hzAfBarTop(23 + grow, sz13, ink);
+                  var box:Number = 0;
+                  try { if(st.height > 1) { box = st.y + st.height; } } catch(ePvBox:Error) { box = 0; }
+                  barY = this.hzAfBarTop(23 + grow, sz13, box);
                   h = Math.max(48, barY + 9);
                }
                else { this.hzTxtTop(lt,15); }
@@ -16941,19 +16941,20 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var n:int = this.hzParseHex(t);
          if(n >= 0) { this.hzAfColHex = n; }
       }
-      // Purpose: put the exposure bar under the Exposure line, not on it.
-      // The field stays at subTop. Flash insets the glyphs by 2 px, and textHeight is the ink,
-      // which runs past the em size (the p in Exposure). The bar used to be subTop + em + 3,
-      // the same formula since 0.43.4, so the red bar crossed that ink. measured is textHeight
-      // after the format; 0 uses em + 4 so a field that has not reported a height yet still
-      // clears the line. This does not change the font size. The chip grows with the bar.
-      // Inputs: field top, em size from hzAf13Sz, measured textHeight.
+      // Purpose: put the exposure bar under the Exposure field, not on the glyphs.
+      // The field clips the line, including the thickened descender of Exposure. textHeight
+      // stops at the reported ink, and a bar two pixels under that still crossed the line.
+      // fieldBottom is the field's y + height after the format. 0 uses the box the formatter
+      // writes, (size + 5) + 6, under subTop. The bar starts two pixels under that box.
+      // This does not change the font size. The environmental chip grows with the bar.
+      // An injury chip does not draw this bar.
+      // Inputs: field top, em size from hzAf13Sz, measured field bottom or 0.
       // Outputs: bar top. Dependencies: none.
       // Author: Moragar. Last modified: 2026-12-10.
-      private function hzAfBarTop(subTop:Number, sz:int, measured:Number) : int
+      private function hzAfBarTop(subTop:Number, sz:int, fieldBottom:Number) : int
       {
-         var ink:Number = measured > 1 ? measured : Number(sz) + 4;
-         return int(Math.ceil(subTop + 2 + ink) + 2);
+         var box:Number = fieldBottom > subTop + 1 ? fieldBottom : (subTop + Number(sz + 5) + 6);
+         return int(Math.ceil(box) + 2);
       }
 
       private function hzAfLayoutChips(all:Array) : void
@@ -17030,8 +17031,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                   if(two)
                   {
                      // The second line is the body part (Burns / Skeletal Muscular) or Exposure, including 0%.
-                     // textHeight is the ink. The chip grows only when that ink would meet the bottom edge.
-                     // An environmental chip then puts the bar under the ink. An injury chip draws no bar.
+                     // An environmental chip puts the bar under the text field, which clips the glyphs.
+                     // An injury chip draws no bar. It grows only when the measured ink would meet the bottom edge.
                      // Chips stay 8 px apart, so one chip's bar cannot enter the next chip. Nothing is drawn
                      // above y 0, so a count sitting above the stack is not part of a chip. The card is
                      // bottom-aligned; the extra height is only this clearance.
@@ -17039,15 +17040,19 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                      this.hzTxtTop(sb,23 + grow);
                      var ink:Number = 0;
                      try { if(sb.textHeight > 1) { ink = sb.textHeight; } } catch(eInk:Error) { ink = 0; }
-                     var under:int = this.hzAfBarTop(23 + grow, sz13, ink);
+                     var box:Number = 0;
+                     try { if(sb.height > 1) { box = sb.y + sb.height; } } catch(eBox:Error) { box = 0; }
                      if(a.env)
                      {
-                        barY = under;
+                        barY = this.hzAfBarTop(23 + grow, sz13, box);
                         h = Math.max(48, barY + 9);
                      }
                      else
                      {
+                        // An injury has no exposure bar. The chip still grows when the
+                        // second line's ink would meet the bottom edge.
                         h = Math.max(48,23 + grow + sz13 + 6);
+                        var under:int = int(Math.ceil((23 + grow) + 2 + (ink > 1 ? ink : Number(sz13) + 4)) + 2);
                         if(ink > 1 && under + 4 > h) { h = under + 4; }
                      }
                   }

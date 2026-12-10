@@ -912,12 +912,12 @@ pin("var j:int = 0;\n         this.hzAfFmt13();", "the F11 preview also reformat
 pin('try { this.hzAfRetryLayout(); } catch(errAfS:Error) { }\n         this.hzLaidOut = this.hzLayout();', "the main layout runs after the chip relayout");
 pin("Sample: one affliction and one", "the F11 preview caption says affliction");
 expect(src.indexOf("Sample: one injury and one") < 0, "the F11 preview caption no longer says injury");
-pin("var barY:int = this.hzAfBarTop(23 + grow, sz13, 0);", "the exposure bar starts under the line, before textHeight is known");
-pin("return int(Math.ceil(subTop + 2 + ink) + 2);", "the bar clears the 2 px glyph inset plus the ink, then a 2 px gap");
-pin("if(sb.textHeight > 1) { ink = sb.textHeight; }", "the live bar uses the Exposure line's textHeight");
-pin("if(st.textHeight > 1) { ink = st.textHeight; }", "the F11 preview bar uses the Exposure line's textHeight");
-pin("barY = this.hzAfBarTop(23 + grow, sz13, ink);", "the F11 preview bar moves from the measured ink");
-pin("var under:int = this.hzAfBarTop(23 + grow, sz13, ink);", "the live second line, Exposure or a body part, uses the same clearance");
+pin("var barY:int = this.hzAfBarTop(23 + grow, sz13, 0);", "the exposure bar starts under the field, before its height is known");
+pin("return int(Math.ceil(box) + 2);", "the bar starts two pixels under the text field, which clips the glyphs");
+pin("if(sb.height > 1) { box = sb.y + sb.height; }", "the live bar uses the Exposure field's bottom");
+pin("if(st.height > 1) { box = st.y + st.height; }", "the F11 preview bar uses the Exposure field's bottom");
+pin("barY = this.hzAfBarTop(23 + grow, sz13, box);", "the F11 preview bar moves from the measured field");
+pin("barY = this.hzAfBarTop(23 + grow, sz13, box);", "the live environmental chip uses the same field bottom");
 pin("if(ink > 1 && under + 4 > h) { h = under + 4; }", "a two-line injury chip grows only when the measured line would meet the bottom");
 pin("y += h + 8;", "chips stay 8 px apart, so a bar cannot enter the next chip or a count above the stack");
 expect(src.indexOf("var barY:int = 23 + grow + sz13 + 3;") < 0, "the bar is no longer placed at the em box");
@@ -952,8 +952,8 @@ function hzAfChipH(two, fs, textScale, hudScale) {
 	return Math.max(48, 23 + grow + sz + 6);
 }
 function hzAfBarTop(subTop, sz, measured) {
-	const ink = measured > 1 ? measured : sz + 4;
-	return Math.ceil(subTop + 2 + ink) + 2;
+	const box = measured > subTop + 1 ? measured : (subTop + (sz + 5) + 6);
+	return Math.ceil(box) + 2;
 }
 function hzAfBarY(sz) {
 	const grow = Math.max(0, sz - 13);
@@ -986,10 +986,10 @@ function hzAfEnvH(sz) {
 	expect(hzAfChipH(true, 13, 1.3, 1) === 50, "a two-line chip is 50 at TextScale 1.3");
 	expect(hzAfChipH(true, 13, 1, 0.6) === 48, "a two-line affliction chip stays 48 at HudScale 0.6 (no floor)");
 	expect(hzAfChipH(false, 13, 1, 0.6) === 48, "a one-line chip stays 48 at scale 0.6");
-	expect(hzAfEnvH(13) === 53 && hzAfEnvH(17) === 61 && hzAfEnvH(22) === 71, "an env chip is 53 / 61 / 71 at 13 / 17 / 22 when the line height is not measured yet");
-	expect(hzAfBarTop(23, 13, 16) === 43, "a measured 16 px line at size 13 puts the bar at 43");
-	expect(hzAfBarTop(23, 13, 16) >= 23 + 2 + 16, "the bar starts at or below the measured ink");
-	expect(23 + 13 + 3 < 23 + 2 + 16, "the old em-box bar crossed a 16 px line");
+	expect(hzAfEnvH(13) === 58 && hzAfEnvH(17) === 66 && hzAfEnvH(22) === 76, "an env chip is 58 / 66 / 76 at 13 / 17 / 22 when the field height is not measured yet");
+	expect(hzAfBarTop(23, 13, 47) === 49, "a field ending at 47 puts the bar at 49");
+	expect(hzAfBarTop(23, 13, 47) >= 47, "the bar starts at or below the text field");
+	expect(23 + 13 + 3 < 47, "the old em-box bar crossed a field that ends at 47");
 	function hzVitSz(fs, textScale) {
 		let ts = textScale;
 		if (!(ts > 0)) ts = 1;
@@ -1040,7 +1040,9 @@ function hzAfEnvH(sz) {
 		const barY = hzAfBarY(sz);
 		const base = hzAfSubBase(sz);
 		expect(barY >= base + 2, "live bar top at size " + sz + " is " + barY + ", below the em box " + base);
-		expect(hzAfBarTop(23 + Math.max(0, sz - 13), sz, sz + 6) > base, "a measured line taller than the em still clears the bar");
+		const sub = 23 + Math.max(0, sz - 13);
+		const fieldBottom = sub + (sz + 5) + 6 + 4;
+		expect(hzAfBarTop(sub, sz, fieldBottom) === Math.ceil(fieldBottom) + 2, "a field taller than the formatter box still puts the bar under it at size " + sz);
 	}
 }
 const hzChipLines = [
