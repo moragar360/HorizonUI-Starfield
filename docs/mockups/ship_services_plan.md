@@ -75,7 +75,8 @@ the hangar panel, `bShowBuilder` shows the builder, `bShowSpinner` the wait spin
 | System card (a system is selected) | `ModuleInfoCard_mc`, on the document beside the hangar panel | `ModuleInfo`: `sModuleName`, `aStats` (`text`, `fValue`, `bPercentage`), `iModuleMass`, `iModuleCost`, `sDescription`, `aRequiredAttributes` (`sName`, `uRank`, `bHasSkill`), the fields the builder's module panel reads. `ShipHangarModuleInfoData.bShowWidget` only says that the game hid its ship overview | none |
 | Vendor and your credits | `CostSummary_mc` (shown in vendor mode) | `CostSummaryData`: `uVendorCredits`, `uPlayerCredits` | none |
 | Inspect, Ship Builder, Upgrade Ship, Exit | `ButtonBar_mc` | `ShipBuilderHelpList.aHelpList`: `sText`, `sEvent`, `sHoldText`, `bDisplayed`; `ControlMapData` for the keys | `ShipEditor_OnHintButtonActivated` with the prompt's own `sEvent` |
-| Repair (hold) | `RepairMeter_mc` | `RepairButtonData` | stays the game's own control |
+| Repair (hold) | `RepairMeter_mc` | `RepairButtonData` | stays the game's own control: while the game shows it, the whole page is the game's own (see "Fallback", reason `page:RepairMeter_mc`) |
+| Wait spinner | `Spinner_mc` | `HangarData.bShowSpinner` | stays the game's own: while it shows, the whole page is the game's own (reason `page:Spinner_mc`) |
 | Upgrade Ship list | `SystemUpgrade_mc` | `SystemUpgradeData` | stays the game's own page |
 
 ## What was built
@@ -116,7 +117,7 @@ game's own page is in view, as before. The log gets one line when the answer cha
 | `name:<field>`, `count:<field>`, `stats:<field>`, `power:<field>` | a provider did not send a field the cards read (`-`: the provider never sent anything) |
 | `stats:weapons` | the weapon groups are not lists |
 | `noship` | the game says there is no ship; it has its own card for that |
-| `page:<clip>` | another page is on top: the Upgrade Ship list, rename, the exit question, or a builder page |
+| `page:<clip>` | another page or control of the game is up: the Upgrade Ship list, rename, the exit question, a builder page, the Repair hold button (`page:RepairMeter_mc`, while the game offers a repair) or the wait spinner (`page:Spinner_mc`, while the game loads a ship). Horizon's cards take every press on them and are drawn over the game's clips, so under a card the Repair button could not be held and the spinner could not be seen |
 | `fault` | a card failed to draw (`HANGAR fault <error number>`); the page stays the game's until the menu closes |
 
 A provider the game does not have at all is logged once as `LISTEN miss <name>`.
@@ -234,8 +235,14 @@ Use a throwaway save. Do each step on the normal movie and on the large-text mov
    and Horizon's together, and never the overview under the game's card. If the game's own
    card shows there instead of Horizon's, send the `HANGAR data ModuleInfo` line. Go back to
    the overview. Hover and click a row with the mouse.
-5. Inspect, Ship Builder, Upgrade Ship, Repair (hold), rename and Exit, each by key and by
-   clicking its prompt. Each does what it does with the switch off.
+5. Inspect, Ship Builder, Upgrade Ship, rename and Exit, each by key and by clicking its
+   prompt. Each does what it does with the switch off.
+   Repair, with a damaged ship: while the game offers the repair the page is the game's own
+   (the log has `HANGAR vanilla why=page:RepairMeter_mc`), so the Repair button shows and can
+   be held with the key and with the mouse. After the repair the cards return. If the cards
+   never show although the ship is not damaged, send the `HANGAR` lines.
+   Switching ships: while the game's wait spinner shows, the page is the game's own
+   (`page:Spinner_mc`), then the cards return. Note whether this is seen as a flicker.
 6. Enter the builder and come back: the builder is unchanged (its module panel still shows
    the part under the pointer), and the hangar cards return.
 7. Controller: the key caps show controller buttons and every button works as with the switch off.

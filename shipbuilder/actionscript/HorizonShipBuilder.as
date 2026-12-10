@@ -2672,9 +2672,15 @@ package
       // How many of the document's clip names the Probe=1 lines list, and the longest such line.
       private static const HANGAR_DOC_NAMES:int = 80;
       private static const NAME_LINE:int = 400;
-      // Other pages of the movie that can be up over the hangar page. While one shows, the
-      // hangar page stays the game's own, so the two never mix.
-      private static const HANGAR_YIELDS:Array = ["SystemUpgrade_mc","ShipRename_mc","ExitConfirmation_mc","FlightCheck_mc","ColorPicker_mc","ModulePalette_mc","PowerAllocation_mc"];
+      // The game's Repair hold button. The game hides it by its own flag and by fading it,
+      // so it counts as shown only when it is not faded out (hangarYield).
+      private static const REPAIR_CLIP:String = "RepairMeter_mc";
+      // Other pages and controls of the movie that can be up over the hangar page. While one
+      // shows, the hangar page stays the game's own, so the two never mix. The last two are
+      // the game's Repair hold button and its wait spinner: Horizon's cards take every press
+      // on them and are drawn over the game's clips, so under a card the button could not be
+      // held and the spinner could not be seen.
+      private static const HANGAR_YIELDS:Array = ["SystemUpgrade_mc","ShipRename_mc","ExitConfirmation_mc","FlightCheck_mc","ColorPicker_mc","ModulePalette_mc","PowerAllocation_mc","RepairMeter_mc","Spinner_mc"];
 
       // Purpose: log a comma-separated list of names in lines of at most NAME_LINE characters,
       //    cut between names, so a long list is never cut by the log's line length.
@@ -2699,18 +2705,33 @@ package
          this.note(param1 + line);
       }
 
+      // Purpose: whether one of the game's other pages or controls (HANGAR_YIELDS) is up, so
+      //    the hangar page must stay the game's own.
+      // Inputs: the clip's name. Outputs: true when the game shows it: visible itself and
+      //    in every parent, and for the Repair hold button also not faded out.
+      // Dependencies: nativeOn, clip. Called from hangarReady only, on settle frames.
+      // Author: Moragar. Last modified: 2026-12-10.
+      private function hangarYield(param1:String):Boolean
+      {
+         if(!this.nativeOn(param1)) { return false; }
+         if(param1 != REPAIR_CLIP) { return true; }
+         var c:DisplayObject = this.clip(param1);
+         return c != null && c.alpha > 0;
+      }
+
       // Purpose: whether Horizon draws the hangar page on this pass.
       // Inputs: none (the HangarRestyle setting, the game's clips, the latest hangar feeds).
-      // Outputs: true when the setting is on, no other page is up, no card failed to draw
-      //    this visit, the game is not showing vehicles there (why=vehicle) and
-      //    HsbHangar.gate finds every clip and field the cards read. When
+      // Outputs: true when the setting is on, no other page or control of the game is up
+      //    (hangarYield; the Repair hold button and the wait spinner among them), no
+      //    card failed to draw this visit, the game is not showing vehicles there
+      //    (why=vehicle) and HsbHangar.gate finds every clip and field the cards read. When
       //    the answer or its reason changes, one log line: "HANGAR styled" or "HANGAR
       //    vanilla why=<what is missing>"; with Probe=1 also the game's clip names there
       //    (the hangar panel's, its power panel's and the document's) and, while the
       //    setting is off, what the gate would answer ("why=off gate=ok").
       // Dependencies: called from adapt() only while the game shows HangarInfoPanel_mc, so
       //    it runs on settle frames after an event, never on an idle frame.
-      // Author: Moragar. Last modified: 2026-12-09.
+      // Author: Moragar. Last modified: 2026-12-10.
       private function hangarReady():Boolean
       {
          var panel:Object = this.clip("HangarInfoPanel_mc");
@@ -2722,7 +2743,7 @@ package
             var i:int = 0;
             while(i < HANGAR_YIELDS.length && why.length == 0)
             {
-               if(this.nativeOn(String(HANGAR_YIELDS[i]))) { why = "page:" + HANGAR_YIELDS[i]; }
+               if(this.hangarYield(String(HANGAR_YIELDS[i]))) { why = "page:" + HANGAR_YIELDS[i]; }
                i++;
             }
             if(why.length == 0) { why = HsbHangar.gate(panel,this.dShipName,this.dShipCount,this.dShipStats,this.dHangarPower,this.dHangar); }

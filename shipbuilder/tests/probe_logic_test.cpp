@@ -5352,8 +5352,11 @@ static void CheckHangar(const fs::path& root)
 			Has(FunctionBody(page, "vehiclePage", "internal static"), "return flag(param1,\"bVehicleMode\") || flag(param2,\"bDisplayingVehicles\") || flag(param3,\"bDisplayVehicles\");") &&
 			CountOf(ready, ",this.dHangarPower,this.dHangar)") == 2 && Has(FunctionBody(hub, "listen"), "this.sub(\"HangarData\",function(param1:Object):void { dHangar = param1; });"),
 		"the gate stands down for the vehicle page before it looks at anything else");
-	Expect(Has(hub, "private static const HANGAR_YIELDS:Array = [\"SystemUpgrade_mc\",\"ShipRename_mc\",\"ExitConfirmation_mc\",\"FlightCheck_mc\",\"ColorPicker_mc\",\"ModulePalette_mc\",\"PowerAllocation_mc\"];"),
-		"the upgrade list, the rename screen, the exit question and the builder's pages keep the game's own hangar page under them");
+	Expect(Has(hub, "private static const HANGAR_YIELDS:Array = [\"SystemUpgrade_mc\",\"ShipRename_mc\",\"ExitConfirmation_mc\",\"FlightCheck_mc\",\"ColorPicker_mc\",\"ModulePalette_mc\",\"PowerAllocation_mc\",\"RepairMeter_mc\",\"Spinner_mc\"];") &&
+			Has(hub, "private static const REPAIR_CLIP:String = \"RepairMeter_mc\";") &&
+			InOrder(FunctionBody(hub, "hangarYield"), { "if(!this.nativeOn(param1)) { return false; }", "if(param1 != REPAIR_CLIP) { return true; }", "return c != null && c.alpha > 0;" }) &&
+			Has(ready, "if(this.hangarYield(String(HANGAR_YIELDS[i]))) { why = \"page:\" + HANGAR_YIELDS[i]; }"),
+		"the upgrade list, the rename screen, the exit question, the builder's pages, the game's Repair hold button (when not faded out) and its wait spinner keep the game's own hangar page under them");
 	const std::string adapt = FunctionBody(hub, "adapt");
 	Expect(InOrder(adapt, { "var hangar:Boolean = this.nativeOn(\"HangarInfoPanel_mc\");", "want.Power = builder && !hangar;", "var styled:Boolean = hangar && this.hangarReady();", "if(!hangar) { this.hangarWhy = \"-\"; }",
 			"want.Hangar = styled;", "this.nativeOn(\"CostSummary_mc\")", "this.nativeOn(\"ButtonBar_mc\")", "if(styled && this.hangar.selectionMoved()) { this.dirty.Hangar = true; }", "this.coverAll(hangar);", "this.paintDirty();" }),
@@ -5462,13 +5465,13 @@ static void CheckHangar(const fs::path& root)
 	Expect(!readme.empty() && Has(readme, "| Hangar page (Ship Services first screen, off by default) |") && Has(readme, "`" + turnOn + "`") &&
 			Has(readme, "the default is " + def + " because") && Has(readme, "`HANGAR vanilla why=<reason>`") && Has(readme, "`HANGAR styled`") &&
 			Has(readme, "`HANGAR clips panel=`") && Has(readme, "`HANGAR vanilla why=off gate=ok`") && Has(readme, "17. Hangar page.") && Has(readme, "docs/mockups/ship_services_plan.md") &&
-			Has(readme, "`gate=vehicle`") && Has(readme, "`HANGAR vanilla why=vehicle`") && Has(readme, "`HangarData`, `ModuleInfo`, `CostSummaryData`"),
+			Has(readme, "`gate=vehicle`") && Has(readme, "`HANGAR vanilla why=vehicle`") && Has(readme, "`page:RepairMeter_mc`, `page:Spinner_mc`") && Has(readme, "`HangarData`, `ModuleInfo`, `CostSummaryData`"),
 		"the README lists the hangar page, its switch, its feeds, its log lines and its desktop gate");
 	Expect(!plan.empty() && Has(plan, "add `" + turnOn + "`") && Has(plan, "The default is " + def + " until") && Has(plan, "`kHangarRestyleDefault`") &&
 			Has(plan, "`HANGAR clips doc=<names>`") && Has(plan, "Go on only when one reads `HANGAR vanilla why=off gate=ok`.") && Has(plan, "ffdec -export script shipbuilder\\work\\normal shipbuilder\\work\\ba2\\spaceshipeditormenu.swf") &&
 			Has(plan, "do not\n  add them to the repository") && Has(plan, "Ship\n   cards over a vehicle page are a fail.") &&
 			Has(plan, "the log has `HANGAR vanilla why=vehicle`") && Has(plan, "On the vehicle page the line must\n   read `gate=vehicle`.") &&
-			Has(plan, "There must be exactly one card on the right"),
+			Has(plan, "There must be exactly one card on the right") && Has(plan, "`HANGAR vanilla why=page:RepairMeter_mc`") && Has(plan, "(`page:Spinner_mc`)"),
 		"the hangar plan says how to turn the page on, what to send back and what to check");
 	// The mapping in the plan is the one checked against the current movie: the vehicle flags,
 	// the system card's feed, and no tab list (this movie has none). No game script is quoted.

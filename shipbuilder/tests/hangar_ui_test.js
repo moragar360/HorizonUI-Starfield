@@ -3,9 +3,10 @@
 //    HorizonShipBuilder.as) under Node on a stand-in screen with a toy game.
 // What is proven:
 //    1. the page is drawn only with the setting on and when every clip and field its cards
-//       read is there; anything missing, another page on top or a card that fails to draw
-//       leaves the whole page to the game, with one log line that says why; the vehicle
-//       page, which the game shows on the same panel, is always the game's own;
+//       read is there; anything missing, another page on top, the game's Repair hold
+//       button or its wait spinner, or a card that fails to draw leaves the whole page to
+//       the game, with one log line that says why; the vehicle page, which the game shows
+//       on the same panel, is always the game's own;
 //    2. the cards show what the game sent: the ship header, the system rows with the
 //       game's selected one marked, the overview rows, credits, prompts, and the system
 //       card, which is drawn from the game's module feed and only in place of the game's
@@ -22,7 +23,7 @@
 //    clip and field names are the ones the page expects. They were checked against the
 //    scripts of the current movie; what the game sends is checked in game
 //    (docs/mockups/ship_services_plan.md).
-// Author: Moragar. Last modified: 2026-12-09.
+// Author: Moragar. Last modified: 2026-12-10.
 "use strict";
 
 const path = require("path");
@@ -116,7 +117,9 @@ function toyGame() {
 	const docClips = [panel, host.CostSummary_mc, { name: "NewTabs_mc" }];
 	host.numChildren = docClips.length;
 	host.getChildAt = (i) => docClips[i];
-	for (const name of ["PowerAllocation_mc", "ModulePalette_mc", "ModuleInfoCard_mc", "ShipStatsFooter_mc", "ColorPicker_mc", "FlightCheck_mc", "SystemUpgrade_mc", "ShipRename_mc", "ExitConfirmation_mc"]) clip(host, name, false);
+	for (const name of ["PowerAllocation_mc", "ModulePalette_mc", "ModuleInfoCard_mc", "ShipStatsFooter_mc", "ColorPicker_mc", "FlightCheck_mc", "SystemUpgrade_mc", "ShipRename_mc", "ExitConfirmation_mc", "Spinner_mc"]) clip(host, name, false);
+	// The game's Repair hold button: off by its own flag and faded out until the game offers a repair.
+	clip(host, "RepairMeter_mc", false).alpha = 0;
 	return host;
 }
 
@@ -765,6 +768,8 @@ scenario("anything missing leaves the whole page to the game", () => {
 		["the upgrade list on top", (w) => { w.host.SystemUpgrade_mc.visible = true; }, "HANGAR vanilla why=page:SystemUpgrade_mc"],
 		["the rename screen on top", (w) => { w.host.ShipRename_mc.visible = true; }, "HANGAR vanilla why=page:ShipRename_mc"],
 		["the exit question on top", (w) => { w.host.ExitConfirmation_mc.visible = true; }, "HANGAR vanilla why=page:ExitConfirmation_mc"],
+		["the game's Repair hold button", (w) => { w.host.RepairMeter_mc.visible = true; w.host.RepairMeter_mc.alpha = 1; }, "HANGAR vanilla why=page:RepairMeter_mc"],
+		["the game's wait spinner", (w) => { w.host.Spinner_mc.visible = true; }, "HANGAR vanilla why=page:Spinner_mc"],
 	];
 	for (const [what, breakIt, line] of cases) {
 		const w = hubWith(t);
@@ -775,6 +780,41 @@ scenario("anything missing leaves the whole page to the game", () => {
 		expect(same(w.notes, [line]), what + ": one log line names the reason");
 		expect(w.notes.join(" ").indexOf("Test Ship") < 0, what + ": the ship name is not logged");
 	}
+});
+
+scenario("the Repair hold button and the wait spinner are the game's: the page stands aside and comes back", () => {
+	const t = load();
+	const w = hubWith(t);
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === true && same(w.notes, ["HANGAR styled"]), "with neither showing the page is drawn");
+	// A button the game left visible but faded out is not on screen: the page stays.
+	w.host.RepairMeter_mc.visible = true;
+	w.host.RepairMeter_mc.alpha = 0;
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === true && w.notes.length === 1, "a Repair button that is faded out does not take the page down");
+	// The game offers a repair: its own page shows, so the button can be seen and held.
+	w.host.RepairMeter_mc.alpha = 1;
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === false && w.h.visible === false && w.covers.HangarInfoPanel_mc === false && w.covers.ButtonBar_mc === false, "while the game shows its Repair button the page is the game's own");
+	expect(w.notes[w.notes.length - 1] === "HANGAR vanilla why=page:RepairMeter_mc", "and the log names it");
+	// Repaired: the game takes the button away and the cards return.
+	w.host.RepairMeter_mc.visible = false;
+	w.host.RepairMeter_mc.alpha = 0;
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === true && w.h.visible === true && w.notes[w.notes.length - 1] === "HANGAR styled", "after the repair the cards return");
+	// The wait spinner, while the game loads a ship.
+	w.host.Spinner_mc.visible = true;
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === false && w.notes[w.notes.length - 1] === "HANGAR vanilla why=page:Spinner_mc", "while the game's wait spinner shows the page is the game's own");
+	w.host.Spinner_mc.visible = false;
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === true && w.notes[w.notes.length - 1] === "HANGAR styled" && words(w.h.nameBox).includes("TEST SHIP"), "and the cards return, painted, when it is gone");
+	// A game version without either clip: nothing changes.
+	const v = hubWith(t);
+	delete v.host.RepairMeter_mc;
+	delete v.host.Spinner_mc;
+	v.hub.adapt();
+	expect(v.hub.vis.Hangar === true && same(v.notes, ["HANGAR styled"]), "a movie without these two clips draws the page as before");
 });
 
 scenario("the vehicle page is always the game's own, and the ship cards come back after it", () => {
