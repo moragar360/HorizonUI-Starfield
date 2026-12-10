@@ -680,7 +680,9 @@ package
          if(this.selId.length > 0) { this.notePick(this.selId,"start"); }
          this.fedSig = "";
          this.fedCount = -1;
-         this.scroll = 0;
+         // Find hits from every category are the same list on any tab: a pick that
+         // opened this tab leaves the results where the player was reading them.
+         if(!this.findListed()) { this.scroll = 0; }
          this.missId = "";
          this.rebuild();
          this.noteView();
@@ -2436,7 +2438,7 @@ package
          this.movedAway = 0;
          this.movedAwayAll = 0;
          this.movedShown = 0;
-         if(this.findShown.length > 0 && this.findAll && this.findPool() > 0)
+         if(this.findListed())
          {
             this.rebuildFind();
             this.checkKeyRow();
@@ -3665,17 +3667,11 @@ package
 
       // Purpose: the click reached its tab. Inputs: jumpName, the part a Find hit or
       //    a saved row asked for. Outputs: that part is selected once the list is
-      //    built (selectLanded); the jump is cleared. Dependencies: clearJump.
-      // Author: Moragar. Last modified: 2026-12-08.
+      //    built (selectLanded); the jump is cleared. The Find text is not touched.
+      // Dependencies: clearJump. Author: Moragar. Last modified: 2026-12-10.
       private function landJump():void
       {
-         if(this.jumpName.length > 0)
-         {
-            this.landName = this.jumpName;
-            this.findText = "";
-            this.findShown = "";
-            this.findWait = 0;
-         }
+         if(this.jumpName.length > 0) { this.landName = this.jumpName; }
          this.clearJump();
       }
 
@@ -4182,6 +4178,26 @@ package
          }
       }
 
+      // Purpose: whether the list shows Find hits from every category and not the
+      //    open tab's rows. Inputs: findShown, findAll, findPool. Outputs: true or false.
+      // Dependencies: findPool. Author: Moragar. Last modified: 2026-12-10.
+      private function findListed():Boolean
+      {
+         return this.findShown.length > 0 && this.findAll && this.findPool() > 0;
+      }
+
+      // Purpose: whether a list row is drawn as the selected part.
+      // Inputs: the row. Outputs: true for the game row the selection stands on, and
+      //    for the Find hit of that same part while Find hits are listed, so a pick
+      //    stays marked in the results that are kept. Dependencies: findListed.
+      // Author: Moragar. Last modified: 2026-12-10.
+      private function rowSelected(param1:Object):Boolean
+      {
+         if(param1 == null || this.selId.length == 0) { return false; }
+         if(String(param1.id) == this.selId) { return true; }
+         return isSaved(param1) && param1.formId != null && String(param1.formId) == this.selId && this.findListed();
+      }
+
       // Purpose: how many names Find with every category can search.
       // Inputs: none. Outputs: the saved part lists, the maker list rows and the
       //    parts seen this session. Zero means only the open tab's list can be searched.
@@ -4266,9 +4282,10 @@ package
       //    leaves. At most 48 hits. The saved lists come first: they hold every tab the
       //    game has shown, with form ids, and a part the player moved is listed under its
       //    new category. These rows are not fed to the game. A click opens the part's
-      //    tab with one category event and places it there.
+      //    tab with one category event and selects it there; a click on the hit of
+      //    the selected part places it (jumpFind). The hits stay listed after either.
       // Dependencies: poolRow, askPoolMakers. Not per keystroke: after the typing pause.
-      // Author: Moragar. Last modified: 2026-12-07.
+      // Author: Moragar. Last modified: 2026-12-10.
       private function rebuildFind():void
       {
          var needle:String = this.findShown.toLowerCase();
@@ -4373,6 +4390,13 @@ package
          this.leaves = order;
       }
 
+      // Purpose: a press on a Find hit or a saved row.
+      // Inputs: the row's id. Outputs: the part's tab is opened and the part selected
+      //    there (beginJump). A saved-list row is placed too. A Find hit is placed by
+      //    a press on the hit that is already the selected part: the results stay
+      //    listed after a pick, so the game's own row is not there to press.
+      // Dependencies: beginJump, findListed, rowById. On a press only.
+      // Author: Moragar. Last modified: 2026-12-10.
       private function jumpFind(param1:String):void
       {
          var i:int = 0;
@@ -4381,7 +4405,8 @@ package
             if(String(this.leaves[i].id) == param1)
             {
                var formId:String = this.leaves[i].formId != null ? String(this.leaves[i].formId) : "";
-               this.beginJump(String(this.leaves[i].findTab), String(this.leaves[i].findName), formId, this.leaves[i].findOnly != true);
+               var again:Boolean = this.findListed() && formId.length > 0 && formId == this.selId && this.rowById(formId) != null;
+               this.beginJump(String(this.leaves[i].findTab), String(this.leaves[i].findName), formId, this.leaves[i].findOnly != true || again);
                return;
             }
             i++;
@@ -4394,8 +4419,11 @@ package
       // Outputs: the part selected on the open tab when it is listed here; else one
       //    category change by ring index (goIndex) and the selection on landing; else
       //    the hint, when the game's ring has no such tab for what is selected on the
-      //    ship. Dependencies: resolveIndex, goIndex, selectLanded.
-      // Author: Moragar. Last modified: 2026-12-08.
+      //    ship. The Find text and its results stay as they are: only the field's
+      //    clear (x) or Esc while typing empties them. Typing ends, as ENTER ends it,
+      //    so the keys and the scene are the game's again for the part just picked.
+      // Dependencies: resolveIndex, goIndex, selectLanded.
+      // Author: Moragar. Last modified: 2026-12-10.
       private function beginJump(param1:String, param2:String, param3:String = "", param4:Boolean = false):void
       {
          if(param1 == null || param1.length == 0) { return; }
@@ -4405,9 +4433,7 @@ package
          this.browseTab = "";
          this.browseNote = "";
          this.jumpHint = "";
-         this.findText = "";
-         this.findShown = "";
-         this.findWait = 0;
+         if(this.findOn && this.hsb.debugging) { this.hsb.note("FIND end why=pick kept=" + (this.findText.length > 0 ? 1 : 0)); }
          this.findOn = false;
          this.hsb.endText(this);
          var idx:int = this.resolveIndex(param1,name,formId);
@@ -6749,7 +6775,7 @@ package
             else
             {
                var row:Object = item.row;
-               var sel:Boolean = String(row.id) == this.selId;
+               var sel:Boolean = this.rowSelected(row);
                // Part names under a size row line up past its chevron; under a maker they start
                // where the size rows' chevrons do.
                var nx:Number = x0 + 14 + indent + (depth >= 2 ? 6 : 0);
@@ -6798,7 +6824,7 @@ package
          var k:HsbKit = this.kit;
          var out:Array = [];
          var leaf:Boolean = param1.type == "leaf";
-         var sel:Boolean = leaf && String(param1.row.id) == this.selId;
+         var sel:Boolean = leaf && this.rowSelected(param1.row);
          var color:uint = leaf && Boolean(param1.row.disabled) ? HsbKit.DIM : HsbKit.TEXT;
          var c:int = 0;
          while(c < param2.length)
@@ -6869,7 +6895,7 @@ package
          while(i < this.shownRows.length && i < this.scroll + per)
          {
             var row:Object = this.shownRows[i];
-            var sel:Boolean = String(row.id) == this.selId;
+            var sel:Boolean = this.rowSelected(row);
             if(sel)
             {
                k.fill(g,param2,y,param1 - param2 * 2,rowH,6,HsbKit.SELECT,1);

@@ -4039,7 +4039,8 @@ static void CheckCategoryCache(const fs::path& root)
 			InOrder(FunctionBody(browser, "lapStep"), {"if(home && this.tabName == String(lap.startName))", "this.endLap(\"closed\");", "this.ringClosed = true;", "return false;"}) &&
 			Has(FunctionBody(browser, "startLap"), "if(this.lap != null) { return true; }"),
 		"a category click sends one offset, the difference of two reported indices, and the lap ends when the start tab comes back");
-	Expect(Has(FunctionBody(browser, "rebuild"), "this.findShown.length > 0 && this.findAll && this.findPool() > 0") &&
+	Expect(Has(FunctionBody(browser, "rebuild"), "if(this.findListed())") &&
+			Has(FunctionBody(browser, "findListed"), "this.findShown.length > 0 && this.findAll && this.findPool() > 0") &&
 			Has(FunctionBody(browser, "onAct", "override internal"), "case \"scope\":") &&
 			Has(FunctionBody(browser, "onAct", "override internal"), "this.findAll = !this.findAll;") &&
 			!Has(FunctionBody(browser, "onAct", "override internal"), "this.findAll = true;") &&
@@ -5568,6 +5569,43 @@ static void CheckPartKeys(const fs::path& root)
 		"the readme says what a part is saved under, the three fixes, the name row and its limits, and the new log fields");
 }
 
+// Purpose: pin that a pick from the list keeps the Find text and its results.
+// Inputs: the shipbuilder folder. Outputs: Expect lines. Dependencies: ReadFile,
+//    FunctionBody, Has, InOrder. Author: Moragar. Last modified: 2026-12-10.
+static void CheckFindKept(const fs::path& root)
+{
+	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
+	const std::string jump = FunctionBody(browser, "beginJump");
+	const std::string land = FunctionBody(browser, "landJump");
+	Expect(!Has(jump, "this.findText = \"\";") && !Has(jump, "this.findShown = \"\";") && !Has(jump, "this.findWait = 0;") &&
+			!Has(land, "this.findText") && !Has(land, "this.findShown") &&
+			InOrder(jump, {"this.findOn = false;", "this.hsb.endText(this);", "var idx:int = this.resolveIndex(param1,name,formId);"}),
+		"a pick from the list ends typing and leaves the Find text and its results alone, on the press and on the landing");
+	// The only places that empty the search: the field's clear and Esc (clearFind),
+	// Delete in the field, and Clear filters.
+	Expect(CountOf(browser, "this.findText = \"\";") == 3 && Has(FunctionBody(browser, "clearFind"), "this.findText = \"\";") &&
+			Has(FunctionBody(browser, "onKey", "override internal"), "if(param1 == \"del\") { this.findText = \"\";") &&
+			InOrder(FunctionBody(browser, "onAct", "override internal"), {"case \"clear\":", "this.hsb.pills.clearTab(this.tabId);", "this.findText = \"\";"}),
+		"the search is emptied by the field's clear, Esc or Delete in the field, and Clear filters, and nowhere else");
+	Expect(Has(FunctionBody(browser, "findListed"), "return this.findShown.length > 0 && this.findAll && this.findPool() > 0;") &&
+			Has(FunctionBody(browser, "rebuild"), "if(this.findListed())") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "if(!this.findListed()) { this.scroll = 0; }"),
+		"a new part list leaves the kept results where they were scrolled to");
+	Expect(InOrder(FunctionBody(browser, "jumpFind"), {"var again:Boolean = this.findListed() && formId.length > 0 && formId == this.selId && this.rowById(formId) != null;",
+				"this.leaves[i].findOnly != true || again);"}) &&
+			Has(FunctionBody(browser, "rowSelected"), "return isSaved(param1) && param1.formId != null && String(param1.formId) == this.selId && this.findListed();") &&
+			Has(FunctionBody(browser, "paintList"), "var sel:Boolean = this.rowSelected(row);") &&
+			Has(FunctionBody(browser, "paintCells"), "var sel:Boolean = leaf && this.rowSelected(param1.row);"),
+		"the hit of the selected part is drawn selected, and a press on it places the part");
+	// No new clock, listener or per-frame work came with it.
+	Expect(!Has(jump, "Timer") && !Has(jump, "ENTER_FRAME") && !Has(FunctionBody(browser, "jumpFind"), "Timer") && !Has(FunctionBody(browser, "rowSelected"), "getTimer"),
+		"keeping the search adds no timer and no frame listener");
+	const std::string readme = ReadFile(root / "README_P0.md");
+	Expect(Has(readme, "the Find text and its results stay") && Has(readme, "a second press on it places the part") &&
+			Has(readme, "The search is emptied only by the field's x, or by Esc while the field is typing") && Has(readme, "`FIND end why=pick kept=<0|1>`"),
+		"the readme says the search is kept after a pick, how a result is placed and what empties it");
+}
+
 // ---- the hangar page (the first Ship Services screen) -----------------------------------------
 
 // Purpose: source pins for the hangar page. The behavior is proven by
@@ -5798,6 +5836,7 @@ int main()
 	CheckRound6Makers(root);
 	CheckFeedback(repo, root);
 	CheckPartKeys(root);
+	CheckFindKept(root);
 	CheckHangar(root);
 
 	if (g_fails) {

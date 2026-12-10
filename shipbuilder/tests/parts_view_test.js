@@ -2607,6 +2607,98 @@ scenario("every Assign line is built in one place and holds seven clean fields",
 	expect(ask === long.split("\t")[5], "the maker request and the Assign line carry the same name");
 });
 
+// Section 13: Find keeps its text and its results after a pick.
+scenario("a press on a Find hit keeps the text and the results", () => {
+	const tabs = [
+		{ name: "Habs", parts: [part(1, "Hab A"), part(2, "Door Hab")] },
+		{ name: "Structural", parts: [part(3, "Wing Port"), part(4, "Door Frame"), part(5, "Door Shutter")] },
+		{ name: "Engines", parts: [part(6, "Engine A")] },
+	];
+	const w = makeWorld({ tabs, start: 0, byIndex: true });
+	let textEnds = 0;
+	w.hub.endText = () => { textEnds++; };
+	w.game.show();
+	// Every tab has been shown once, so Find with every category has their parts.
+	w.browser.onAct("cat", String(w.tile(["Structural"]).id));
+	w.browser.onAct("cat", String(w.tile(["Engines"]).id));
+	w.browser.onAct("cat", String(w.tile(["Habs"]).id));
+	expect(w.game.index === 0, "the open tab is Habs");
+	w.browser.onAct("find");
+	for (const ch of "door") w.browser.onChar(ch.charCodeAt(0));
+	w.browser.applyFind();
+	const hitOf = (formId) => (w.browser.leaves || []).find((r) => String(r.id).indexOf("find:") === 0 && String(r.formId) === String(formId));
+	const hitNames = () => (w.browser.leaves || []).map((r) => String(r.name)).sort().join("|");
+	expect(hitNames() === "Door Frame|Door Hab|Door Shutter" && w.shownIds().every((id) => id.indexOf("find:") === 0), "Find lists the three hits from two tabs (" + hitNames() + ")");
+	expect(w.browser.findOn === true, "and the field is typing");
+
+	// A hit on another tab: the tab opens, the part is selected, nothing is placed.
+	w.browser.scroll = 1;
+	w.reset();
+	textEnds = 0;
+	w.browser.onAct("leaf", String(hitOf(4).id));
+	expect(w.game.index === 1 && String(w.browser.selId) === "4" && w.game.placed.length === 0, "the press opens the part's tab and selects it there (tab " + w.game.index + ", selected " + w.browser.selId + ", placed " + JSON.stringify(w.game.placed) + ")");
+	expect(String(w.browser.findText) === "door" && String(w.browser.findShown) === "door", "the Find text is kept (\"" + w.browser.findText + "\")");
+	expect(hitNames() === "Door Frame|Door Hab|Door Shutter" && w.shownIds().every((id) => id.indexOf("find:") === 0), "and so are the results (" + hitNames() + ")");
+	expect(w.browser.scroll === 1, "the results stay where they were scrolled to (" + w.browser.scroll + ")");
+	expect(w.browser.findOn === false && textEnds === 1, "typing has ended, as ENTER ends it, so the keys are the game's again (" + textEnds + " ends)");
+	expect(w.notes.some((n) => n === "FIND end why=pick kept=1"), "the log says the pick ended typing and kept the text");
+	expect(w.browser.rowSelected(hitOf(4)) === true && w.browser.rowSelected(hitOf(5)) === false && w.browser.rowSelected(hitOf(2)) === false, "the hit of the selected part is the one drawn selected");
+	expect(w.list.feeds === 0, "the game's list is not fed with the hits (" + w.list.feeds + " feeds)");
+
+	// Another hit on the same tab: selected, still nothing placed, results still there.
+	w.reset();
+	w.browser.onAct("leaf", String(hitOf(5).id));
+	expect(w.offsets().length === 0 && String(w.browser.selId) === "5" && w.game.placed.length === 0, "a hit on the open tab is selected with no category change (selected " + w.browser.selId + ")");
+	expect(String(w.browser.findText) === "door" && hitNames() === "Door Frame|Door Hab|Door Shutter", "and the text and results are kept again");
+
+	// A press on the hit that is already the selected part places it.
+	w.reset();
+	w.browser.onAct("leaf", String(hitOf(5).id));
+	expect(same(w.game.placed, [5]) && w.offsets().length === 0, "a press on the selected part's hit places it (placed " + JSON.stringify(w.game.placed) + ")");
+	expect(String(w.browser.findText) === "door" && hitNames() === "Door Frame|Door Hab|Door Shutter", "placing keeps the text and the results too");
+
+	// A hit back on the first tab.
+	w.reset();
+	w.browser.onAct("leaf", String(hitOf(2).id));
+	expect(w.game.index === 0 && String(w.browser.selId) === "2" && w.game.placed.length === 0 && String(w.browser.findText) === "door", "the next hit opens its own tab with the search still there (tab " + w.game.index + ")");
+
+	// The field's clear empties it and the tab's own rows are back.
+	w.browser.onAct("findclear");
+	expect(String(w.browser.findText) === "" && String(w.browser.findShown) === "" && same(w.shownIds(), ["1", "2"]), "the field's clear empties the search and lists the open tab (" + JSON.stringify(w.shownIds()) + ")");
+
+	// Esc while typing empties it as before.
+	w.browser.onAct("find");
+	for (const ch of "wing") w.browser.onChar(ch.charCodeAt(0));
+	w.browser.applyFind();
+	w.browser.onAct("leaf", String(hitOf(3).id));
+	expect(String(w.browser.findText) === "wing" && w.game.index === 1, "a second search is kept after its pick");
+	w.browser.onAct("find");
+	expect(w.browser.findOn === true && String(w.browser.findText) === "wing", "a press on the field types on from the kept text");
+	expect(w.browser.onKey("cancel") === true && String(w.browser.findText) === "" && w.browser.findOn === false && same(w.shownIds(), ["3", "4", "5"]), "Esc in the field empties the search (" + JSON.stringify(w.shownIds()) + ")");
+});
+
+scenario("a press on a saved row keeps a Find text that filters the open tab", () => {
+	const tabs = [
+		{ name: "Habs", parts: [part(1, "Hab A")] },
+		{ name: "Engines", parts: [part(31, "Engine A"), part(32, "Engine B")] },
+	];
+	const w = makeWorld({ tabs, start: 0, byIndex: true, cats: "C\tFavorites", makers: { 32: "Stroud-Eklund\tEngine\t\tFavorites" } });
+	w.game.show();
+	w.browser.onAct("cat", String(w.tile(["Engines"]).id));
+	w.browser.onAct("cat", String(w.tile(["Habs"]).id));
+	w.browser.onAct("cat", "Favorites");
+	w.browser.findAll = false;
+	w.browser.onAct("find");
+	for (const ch of "engine") w.browser.onChar(ch.charCodeAt(0));
+	w.browser.applyFind();
+	const row = w.shownIds().find((id) => id.indexOf("find:") === 0);
+	expect(row !== undefined, "the custom category lists its saved part under the Find text (" + JSON.stringify(w.shownIds()) + ")");
+	w.reset();
+	w.browser.onAct("leaf", String(row));
+	expect(w.game.index === 1 && same(w.game.placed, [32]), "the press opens the part's tab and places it, as before (tab " + w.game.index + ", placed " + JSON.stringify(w.game.placed) + ")");
+	expect(String(w.browser.findText) === "engine" && w.browser.findOn === false, "and the Find text is still in the field (\"" + w.browser.findText + "\")");
+});
+
 console.log("");
 if (failed > 0) {
 	console.log("parts_view_test FAILED: " + failed + " failed, " + passed + " passed");
