@@ -142,6 +142,14 @@ package
          return false;
       }
 
+      // True when an object's field is true. Missing, or a reader that throws, is false.
+      internal static function flag(param1:Object, param2:String):Boolean
+      {
+         try { return param1 != null && param1[param2] == true; }
+         catch(err:Error) { }
+         return false;
+      }
+
       // A named child of a game clip, or null.
       internal static function child(param1:Object, param2:String):Object
       {
@@ -156,15 +164,31 @@ package
          return child(child(param1,"HangarInfoPanel_mc"),"PowerPanel_mc");
       }
 
+      // Purpose: whether the game is showing vehicles, not ships, on this page. The same
+      //    panel and the same ship header serve both, so the page is told apart by data.
+      // Inputs: the latest HangarData, ShipNameData and ShipCountData (null until sent).
+      // Outputs: true when any of the three says vehicles: HangarData.bVehicleMode (the
+      //    game then hides its power panel and its overview), ShipNameData.bDisplayingVehicles
+      //    or ShipCountData.bDisplayVehicles (the game's header then counts vehicles).
+      // Dependencies: none. A flag that is missing counts as "ships".
+      // Author: Moragar. Last modified: 2026-12-09.
+      internal static function vehiclePage(param1:Object, param2:Object, param3:Object):Boolean
+      {
+         return flag(param1,"bVehicleMode") || flag(param2,"bDisplayingVehicles") || flag(param3,"bDisplayVehicles");
+      }
+
       // Purpose: decide whether Horizon can draw the hangar page from what the game gave.
       // Inputs: the game's HangarInfoPanel_mc clip, then the latest ShipNameData,
-      //    ShipCountData, ShipStatsData and ShipHangarPowerAllocationData (null until sent).
-      // Outputs: "" when everything the cards read is there; else one word for the log that
-      //    names the first thing missing ("clip:Content_mc", "stats:iFuel", "noship"). The hub
-      //    then leaves the page to the game. Dependencies: the field lists above.
+      //    ShipCountData, ShipStatsData, ShipHangarPowerAllocationData and HangarData (null
+      //    until sent).
+      // Outputs: "" when everything the cards read is there; else one word for the log:
+      //    "vehicle" on the vehicle page (checked first: the cards are for ships), or the
+      //    first thing missing ("clip:Content_mc", "stats:iFuel", "noship"). The hub then
+      //    leaves the page to the game. Dependencies: the field lists above, vehiclePage.
       // Author: Moragar. Last modified: 2026-12-09.
-      internal static function gate(param1:Object, param2:Object, param3:Object, param4:Object, param5:Object):String
+      internal static function gate(param1:Object, param2:Object, param3:Object, param4:Object, param5:Object, param6:Object):String
       {
+         if(vehiclePage(param6,param2,param3)) { return "vehicle"; }
          var i:int = 0;
          while(i < PANEL_CLIPS.length)
          {

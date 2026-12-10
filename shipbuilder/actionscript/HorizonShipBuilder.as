@@ -2610,7 +2610,8 @@ package
       // Purpose: whether Horizon draws the hangar page on this pass.
       // Inputs: none (the HangarRestyle setting, the game's clips, the latest hangar feeds).
       // Outputs: true when the setting is on, no other page is up, no card failed to draw
-      //    this visit and HsbHangar.gate finds every clip and field the cards read. When
+      //    this visit, the game is not showing vehicles there (why=vehicle) and
+      //    HsbHangar.gate finds every clip and field the cards read. When
       //    the answer or its reason changes, one log line: "HANGAR styled" or "HANGAR
       //    vanilla why=<what is missing>"; with Probe=1 also the game's clip names there
       //    (the hangar panel's, its power panel's and the document's) and, while the
@@ -2632,14 +2633,14 @@ package
                if(this.nativeOn(String(HANGAR_YIELDS[i]))) { why = "page:" + HANGAR_YIELDS[i]; }
                i++;
             }
-            if(why.length == 0) { why = HsbHangar.gate(panel,this.dShipName,this.dShipCount,this.dShipStats,this.dHangarPower); }
+            if(why.length == 0) { why = HsbHangar.gate(panel,this.dShipName,this.dShipCount,this.dShipStats,this.dHangarPower,this.dHangar); }
          }
          // Probe=1 with the page off: also say what the gate would answer ("off gate=ok" or
          // "off gate=<what is missing>"), so one session on the game's own page shows whether
          // this game version has everything the cards read, with nothing of Horizon drawn.
          if(why == "off" && this.debugOn)
          {
-            var would:String = HsbHangar.gate(panel,this.dShipName,this.dShipCount,this.dShipStats,this.dHangarPower);
+            var would:String = HsbHangar.gate(panel,this.dShipName,this.dShipCount,this.dShipStats,this.dHangarPower,this.dHangar);
             why = "off gate=" + (would.length == 0 ? "ok" : would);
          }
          if(why != this.hangarWhy)

@@ -4,7 +4,8 @@
 // What is proven:
 //    1. the page is drawn only with the setting on and when every clip and field its cards
 //       read is there; anything missing, another page on top or a card that fails to draw
-//       leaves the whole page to the game, with one log line that says why;
+//       leaves the whole page to the game, with one log line that says why; the vehicle
+//       page, which the game shows on the same panel, is always the game's own;
 //    2. the cards show what the game sent: the ship header, the system rows with the
 //       game's selected one marked, the overview rows, the system card, credits, prompts;
 //    3. the pointer drives the game's own controls: a row rolls onto and clicks the game's
@@ -131,6 +132,7 @@ function toyFeeds() {
 			iReactor: 16, iWeapon1: 3, iWeapon1Diff: 0, iWeapon2: 2, iWeapon2Diff: 0, iWeapon3: 0, iWeapon3Diff: 0,
 			iEngine: 4, iEngineDiff: 0, iShield: 3, iShieldDiff: 0, iGravDrive: 2, iGravDriveDiff: 0,
 		},
+		hangar: { bMenuVisible: true, bShowBuilder: false, bShowSpinner: false, bVehicleMode: false },
 		cost: { uVendorCredits: 72000, uPlayerCredits: 148250, uTotalCredits: 0, bBuying: false },
 		help: [
 			{ sText: "Inspect", sEvent: "Inspect", sHoldText: "", bDisplayed: true },
@@ -199,50 +201,80 @@ scenario("the gate passes with every clip and field, and names the first thing m
 	const gate = t.Hangar.statics.gate;
 	const host = toyGame();
 	const f = toyFeeds();
-	expect(gate(host.HangarInfoPanel_mc, f.name, f.count, f.stats, f.power) === "", "complete data: the page is drawn");
-	expect(gate(null, f.name, f.count, f.stats, f.power) === "clip:ShipSelector_mc", "no hangar panel: the game's page");
+	expect(gate(host.HangarInfoPanel_mc, f.name, f.count, f.stats, f.power, f.hangar) === "", "complete data: the page is drawn");
+	expect(gate(null, f.name, f.count, f.stats, f.power, f.hangar) === "clip:ShipSelector_mc", "no hangar panel: the game's page");
 	for (const name of ["ShipSelector_mc", "PowerPanel_mc", "Content_mc"]) {
 		const h2 = toyGame();
 		delete h2.HangarInfoPanel_mc[name];
-		expect(gate(h2.HangarInfoPanel_mc, f.name, f.count, f.stats, f.power) === "clip:" + name, "a panel without " + name + " keeps the game's page");
+		expect(gate(h2.HangarInfoPanel_mc, f.name, f.count, f.stats, f.power, f.hangar) === "clip:" + name, "a panel without " + name + " keeps the game's page");
 	}
 	for (const name of METERS.concat(["ShipPower_mc", "ShipOverview_mc"])) {
 		const h2 = toyGame();
 		delete h2.HangarInfoPanel_mc.PowerPanel_mc[name];
-		expect(gate(h2.HangarInfoPanel_mc, f.name, f.count, f.stats, f.power) === "clip:" + name, "a power panel without " + name + " keeps the game's page");
+		expect(gate(h2.HangarInfoPanel_mc, f.name, f.count, f.stats, f.power, f.hangar) === "clip:" + name, "a power panel without " + name + " keeps the game's page");
 	}
 	const hidden = toyGame();
 	hidden.HangarInfoPanel_mc.ShipSelector_mc.visible = false;
-	expect(gate(hidden.HangarInfoPanel_mc, f.name, f.count, f.stats, f.power) === "hidden:ShipSelector_mc", "a ship header the game hid keeps the game's page");
+	expect(gate(hidden.HangarInfoPanel_mc, f.name, f.count, f.stats, f.power, f.hangar) === "hidden:ShipSelector_mc", "a ship header the game hid keeps the game's page");
 	const card = toyGame();
 	card.HangarInfoPanel_mc.Content_mc.visible = false;
-	expect(gate(card.HangarInfoPanel_mc, f.name, f.count, f.stats, f.power) === "", "the game hides its overview while a system card is up: still drawn");
-	expect(gate(host.HangarInfoPanel_mc, null, f.count, f.stats, f.power) === "name:-", "no ship name feed yet: the game's page");
-	expect(gate(host.HangarInfoPanel_mc, f.name, null, f.stats, f.power) === "count:-", "no ship count feed yet: the game's page");
-	expect(gate(host.HangarInfoPanel_mc, f.name, f.count, null, f.power) === "stats:-", "no ship stats feed yet: the game's page");
-	expect(gate(host.HangarInfoPanel_mc, f.name, f.count, f.stats, null) === "power:-", "no power feed yet: the game's page");
+	expect(gate(card.HangarInfoPanel_mc, f.name, f.count, f.stats, f.power, f.hangar) === "", "the game hides its overview while a system card is up: still drawn");
+	expect(gate(host.HangarInfoPanel_mc, null, f.count, f.stats, f.power, f.hangar) === "name:-", "no ship name feed yet: the game's page");
+	expect(gate(host.HangarInfoPanel_mc, f.name, null, f.stats, f.power, f.hangar) === "count:-", "no ship count feed yet: the game's page");
+	expect(gate(host.HangarInfoPanel_mc, f.name, f.count, null, f.power, f.hangar) === "stats:-", "no ship stats feed yet: the game's page");
+	expect(gate(host.HangarInfoPanel_mc, f.name, f.count, f.stats, null, f.hangar) === "power:-", "no power feed yet: the game's page");
 	for (const field of t.Hangar.statics.STATS_FIELDS) {
 		const f2 = toyFeeds();
 		delete f2.stats[field];
-		expect(gate(host.HangarInfoPanel_mc, f2.name, f2.count, f2.stats, f2.power) === "stats:" + field, "stats without " + field + " keep the game's page");
+		expect(gate(host.HangarInfoPanel_mc, f2.name, f2.count, f2.stats, f2.power, f.hangar) === "stats:" + field, "stats without " + field + " keep the game's page");
 	}
 	for (const field of t.Hangar.statics.POWER_FIELDS) {
 		const f2 = toyFeeds();
 		delete f2.power[field];
-		expect(gate(host.HangarInfoPanel_mc, f2.name, f2.count, f2.stats, f2.power) === "power:" + field, "power without " + field + " keeps the game's page");
+		expect(gate(host.HangarInfoPanel_mc, f2.name, f2.count, f2.stats, f2.power, f.hangar) === "power:" + field, "power without " + field + " keeps the game's page");
 	}
 	const f3 = toyFeeds();
 	delete f3.name.sShipName;
-	expect(gate(host.HangarInfoPanel_mc, f3.name, f3.count, f3.stats, f3.power) === "name:sShipName", "no ship name keeps the game's page");
+	expect(gate(host.HangarInfoPanel_mc, f3.name, f3.count, f3.stats, f3.power, f.hangar) === "name:sShipName", "no ship name keeps the game's page");
 	const f4 = toyFeeds();
 	f4.stats.aWeaponGroupNames = "Las";
-	expect(gate(host.HangarInfoPanel_mc, f4.name, f4.count, f4.stats, f4.power) === "stats:weapons", "weapon groups that are not a list keep the game's page");
+	expect(gate(host.HangarInfoPanel_mc, f4.name, f4.count, f4.stats, f4.power, f.hangar) === "stats:weapons", "weapon groups that are not a list keep the game's page");
 	const f5 = toyFeeds();
 	f5.stats.bShowNoShip = true;
-	expect(gate(host.HangarInfoPanel_mc, f5.name, f5.count, f5.stats, f5.power) === "noship", "no ship: the game's own card");
+	expect(gate(host.HangarInfoPanel_mc, f5.name, f5.count, f5.stats, f5.power, f.hangar) === "noship", "no ship: the game's own card");
 	const f6 = toyFeeds();
 	f6.count.uCurrentShipCount = 0;
-	expect(gate(host.HangarInfoPanel_mc, f6.name, f6.count, f6.stats, f6.power) === "noship", "a ship count of 0: the game's own card");
+	expect(gate(host.HangarInfoPanel_mc, f6.name, f6.count, f6.stats, f6.power, f.hangar) === "noship", "a ship count of 0: the game's own card");
+	expect(gate(host.HangarInfoPanel_mc, f.name, f.count, f.stats, f.power, null) === "", "no page feed kept yet: the other checks decide");
+});
+
+scenario("the gate stands down on the vehicle page, before anything else is looked at", () => {
+	const t = load();
+	const gate = t.Hangar.statics.gate;
+	const vehiclePage = t.Hangar.statics.vehiclePage;
+	const host = toyGame();
+	const f = toyFeeds();
+	// Each of the game's three vehicle flags is enough on its own.
+	const byPage = Object.assign({}, f.hangar, { bVehicleMode: true });
+	const byName = Object.assign({}, f.name, { bDisplayingVehicles: true });
+	const byCount = Object.assign({}, f.count, { bDisplayVehicles: true });
+	expect(gate(host.HangarInfoPanel_mc, f.name, f.count, f.stats, f.power, byPage) === "vehicle", "the page feed says vehicles: the game's own page");
+	expect(gate(host.HangarInfoPanel_mc, byName, f.count, f.stats, f.power, f.hangar) === "vehicle", "the name feed says vehicles: the game's own page");
+	expect(gate(host.HangarInfoPanel_mc, f.name, byCount, f.stats, f.power, f.hangar) === "vehicle", "the count feed says vehicles: the game's own page");
+	// The ship data of the last ship is still there and complete: it must not be drawn.
+	expect(gate(host.HangarInfoPanel_mc, f.name, f.count, f.stats, f.power, f.hangar) === "", "the same data without a vehicle flag is drawn");
+	// The reason is "vehicle" whatever else is missing or hidden, as the game hides its panels there.
+	const hidden = toyGame();
+	hidden.HangarInfoPanel_mc.PowerPanel_mc.visible = false;
+	hidden.HangarInfoPanel_mc.Content_mc.visible = false;
+	expect(gate(hidden.HangarInfoPanel_mc, f.name, f.count, f.stats, f.power, byPage) === "vehicle", "with the game's power panel hidden the reason is still vehicle");
+	expect(gate(hidden.HangarInfoPanel_mc, f.name, f.count, f.stats, f.power, f.hangar) === "hidden:PowerPanel_mc", "a hidden power panel alone keeps the game's page too");
+	expect(gate(null, null, null, null, null, byPage) === "vehicle", "with nothing else known the reason is still vehicle");
+	expect(vehiclePage(null, null, null) === false && vehiclePage({}, {}, {}) === false && vehiclePage(f.hangar, f.name, f.count) === false, "no flag, or every flag false: ships");
+	expect(vehiclePage({ bVehicleMode: 0 }, { bDisplayingVehicles: null }, { bDisplayVehicles: false }) === false, "a flag that is not true is not a vehicle page");
+	const thrower = {};
+	Object.defineProperty(thrower, "bVehicleMode", { get() { throw new Error("gone"); } });
+	expect(vehiclePage(thrower, null, null) === false, "a flag that cannot be read counts as ships");
 });
 
 // ---- 2. what the game sent, as rows ---------------------------------------------------------
@@ -646,7 +678,7 @@ function hubWith(t, feeds, settingOn) {
 		if (t.Hub.has(name)) hub[name] = () => {};
 	}
 	const send = (provider, data) => subs[provider]({ data });
-	const setFeeds = (f) => { hub.dShipName = f.name; hub.dShipCount = f.count; hub.dShipStats = f.stats; hub.dHangarPower = f.power; hub.dCost = f.cost; hub.dHelp = f.help; };
+	const setFeeds = (f) => { hub.dShipName = f.name; hub.dShipCount = f.count; hub.dShipStats = f.stats; hub.dHangarPower = f.power; hub.dHangar = f.hangar; hub.dCost = f.cost; hub.dHelp = f.help; };
 	setFeeds(feeds || toyFeeds());
 	return { hub, h, host, notes, covers, subs, send, setFeeds };
 }
@@ -689,6 +721,50 @@ scenario("anything missing leaves the whole page to the game", () => {
 		expect(same(w.notes, [line]), what + ": one log line names the reason");
 		expect(w.notes.join(" ").indexOf("Test Ship") < 0, what + ": the ship name is not logged");
 	}
+});
+
+scenario("the vehicle page is always the game's own, and the ship cards come back after it", () => {
+	const t = load();
+	const w = hubWith(t);
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === true && words(w.h.nameBox).includes("TEST SHIP"), "the ship page is drawn first");
+	// The game switches the same panel to vehicles: it hides its power panel and overview,
+	// and the ship feeds still hold the last ship.
+	const power = w.host.HangarInfoPanel_mc.PowerPanel_mc;
+	const content = w.host.HangarInfoPanel_mc.Content_mc;
+	w.hub.dHangar = Object.assign({}, toyFeeds().hangar, { bVehicleMode: true });
+	power.visible = false;
+	content.visible = false;
+	w.host.CostSummary_mc.visible = false;
+	w.notes.length = 0;
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === false && w.h.visible === false, "on the vehicle page the page is off");
+	for (const box of [w.h, w.h.nameBox, w.h.creditsBox, w.h.infoBox, w.h.promptBox]) {
+		expect(box.visible === false && words(box).length === 0 && box.hits.length === 0, box.name + " shows nothing on the vehicle page");
+	}
+	expect(w.covers.HangarInfoPanel_mc === false && w.covers.CostSummary_mc === false && w.covers.ButtonBar_mc === false, "none of the game's clips is covered there");
+	for (const key of ["Power", "Module", "Credits", "Browser", "Stats", "Hints", "Cluster", "Colors", "Flight"]) expect(w.hub.vis[key] === false, "the builder's " + key + " panel is not drawn there either");
+	expect(same(w.notes, ["HANGAR vanilla why=vehicle"]), "one log line says why");
+	// The flag alone is enough, even if this game version kept its panels in view.
+	power.visible = true;
+	content.visible = true;
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === false && w.covers.HangarInfoPanel_mc === false && w.notes.length === 1, "the flag alone keeps the page the game's, with no second log line");
+	// The header feeds can say it too.
+	w.hub.dHangar = toyFeeds().hangar;
+	w.hub.dShipCount = Object.assign({}, toyFeeds().count, { bDisplayVehicles: true });
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === false, "a count feed that counts vehicles keeps the page the game's");
+	w.hub.dShipCount = toyFeeds().count;
+	w.hub.dShipName = Object.assign({}, toyFeeds().name, { bDisplayingVehicles: true });
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === false, "a name feed that names a vehicle keeps the page the game's");
+	// Back to ships.
+	w.setFeeds(toyFeeds());
+	w.host.CostSummary_mc.visible = true;
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === true && w.covers.HangarInfoPanel_mc === true && words(w.h.nameBox).includes("TEST SHIP"), "back on the ship page the cards are drawn again");
+	expect(w.notes[w.notes.length - 1] === "HANGAR styled", "and the change is logged");
 });
 
 scenario("the page is off until the plugin's settings turn it on", () => {
@@ -854,6 +930,12 @@ scenario("with Probe=1 and the page off, the log says what the gate would answer
 	w.notes.length = 0;
 	w.hub.adapt();
 	expect(w.notes[0] === "HANGAR vanilla why=off gate=ok", "complete data reads gate=ok");
+	w.hub.dHangar = Object.assign({}, toyFeeds().hangar, { bVehicleMode: true });
+	w.notes.length = 0;
+	w.hub.adapt();
+	expect(w.notes[0] === "HANGAR vanilla why=off gate=vehicle", "on the vehicle page the line reads gate=vehicle");
+	w.hub.dHangar = toyFeeds().hangar;
+	w.hub.adapt();
 	w.notes.length = 0;
 	w.hub.adapt();
 	expect(w.notes.length === 0, "nothing more is logged while nothing changes");

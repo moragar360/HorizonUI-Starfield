@@ -5278,12 +5278,20 @@ static void CheckHangar(const fs::path& root)
 
 	// The gate and the fallback.
 	const std::string ready = FunctionBody(hub, "hangarReady");
-	Expect(InOrder(ready, { "if(!this.hangarRestyle) { why = \"off\"; }", "else if(this.hangarFault) { why = \"fault\"; }", "HANGAR_YIELDS", "HsbHangar.gate(panel,this.dShipName,this.dShipCount,this.dShipStats,this.dHangarPower)",
+	Expect(InOrder(ready, { "if(!this.hangarRestyle) { why = \"off\"; }", "else if(this.hangarFault) { why = \"fault\"; }", "HANGAR_YIELDS", "HsbHangar.gate(panel,this.dShipName,this.dShipCount,this.dShipStats,this.dHangarPower,this.dHangar)",
 			"if(why != this.hangarWhy)", "\"HANGAR styled\" : \"HANGAR vanilla why=\" + why" }),
 		"the page is drawn only with the setting on, no fault, no other page up and complete data, and the reason is logged when it changes");
 	Expect(InOrder(ready, { "if(why == \"off\" && this.debugOn)", "why = \"off gate=\" + (would.length == 0 ? \"ok\" : would);", "if(why != this.hangarWhy)", "return why.length == 0;" }) &&
 			CountOf(ready, "HsbHangar.gate(") == 2,
 		"with Probe=1 the off reason also carries what the gate would answer, and the page stays off");
+	// The game shows its vehicles on the same panel. The ship cards must never be drawn
+	// there, so the gate asks that first, from the game's own three flags, and both of the
+	// hub's gate calls hand it the page feed.
+	const std::string gate = FunctionBody(page, "gate", "internal static");
+	Expect(InOrder(gate, { "if(vehiclePage(param6,param2,param3)) { return \"vehicle\"; }", "PANEL_CLIPS", "NAME_FIELDS", "return \"noship\";" }) &&
+			Has(FunctionBody(page, "vehiclePage", "internal static"), "return flag(param1,\"bVehicleMode\") || flag(param2,\"bDisplayingVehicles\") || flag(param3,\"bDisplayVehicles\");") &&
+			CountOf(ready, ",this.dHangarPower,this.dHangar)") == 2 && Has(FunctionBody(hub, "listen"), "this.sub(\"HangarData\",function(param1:Object):void { dHangar = param1; });"),
+		"the gate stands down for the vehicle page before it looks at anything else");
 	Expect(Has(hub, "private static const HANGAR_YIELDS:Array = [\"SystemUpgrade_mc\",\"ShipRename_mc\",\"ExitConfirmation_mc\",\"FlightCheck_mc\",\"ColorPicker_mc\",\"ModulePalette_mc\",\"PowerAllocation_mc\"];"),
 		"the upgrade list, the rename screen, the exit question and the builder's pages keep the game's own hangar page under them");
 	const std::string adapt = FunctionBody(hub, "adapt");
