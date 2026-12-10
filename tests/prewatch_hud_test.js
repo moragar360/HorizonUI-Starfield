@@ -81,10 +81,6 @@ expect(/riseRt[\s\S]*HudJetpackData[\s\S]*PlayerFrequentData/.test(mode), "right
 expect(/riseQk && this\.hzTgAct == null/.test(mode), "quick container primes the activation payload only when it is empty");
 expect(!/\.visible\s*=\s*true/.test(mode), "the mode handler never forces a group visible");
 expect(!/Timer|setInterval|ENTER_FRAME|getTimer/.test(mode + fnText(as, "hzSessionClear") + fnText(as, "hzFootOk")), "the new helpers add no timer or per-frame listener");
-expect(/this\.hzVanArmHide\(\)/.test(mode), "a HUD mode change arms one re-hide of the vanilla affliction clips");
-const vanArm = fnText(as, "hzVanArmHide") + fnText(as, "hzVanArmExit");
-expect(/Event\.EXIT_FRAME/.test(vanArm) && /removeEventListener\(Event\.EXIT_FRAME/.test(vanArm) && !/ENTER_FRAME/.test(vanArm), "that re-hide is one exit frame and then the listener is gone");
-expect(/this\.hz27BioHide\(\)/.test(vanArm) && /if\(this\.hz47On\) \{ this\.hz47Sync\(true\); \}/.test(vanArm), "the pass re-applies the bio hide, and the condition rows only while that hold is already on");
 
 const clear = fnText(as, "hzSessionClear");
 expect(/this\.hz26CharOk = false/.test(clear) && /this\.hzTgAct = null/.test(clear) && /this\.hzHudSaw = false/.test(clear), "a new game drops character payloads and arms one later prime");

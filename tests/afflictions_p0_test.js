@@ -318,14 +318,6 @@ if (base) {
 	// added line that says getChildAt is still banned, even when its text
 	// matches a line inside the painter. The ban still applies to every other
 	// line added since 591d340.
-	// The HUD-mode re-hide is one exit-frame listener, armed when the mode event
-	// fires and removed on that frame. It is not an affliction tick.
-	const vanArmAt = (() => {
-		const i = as.indexOf("private function hzVanArmHide(");
-		const j = as.indexOf("private function hzTgPressOk(");
-		if (i < 0 || j < 0) return null;
-		return { start: i, end: j };
-	})();
 	const ringAt = (() => {
 		const i = as.indexOf("private function hzRingPaint(");
 		if (i < 0) return null;
@@ -342,7 +334,7 @@ if (base) {
 		let pos = 0;
 		const kept = [];
 		for (const l of A) {
-			const inside = (ringAt && pos >= ringAt.start && pos < ringAt.end) || (vanArmAt && pos >= vanArmAt.start && pos < vanArmAt.end);
+			const inside = ringAt && pos >= ringAt.start && pos < ringAt.end;
 			if (!B.has(l) && !censusWalk.has(l) && !inside) kept.push(l);
 			pos += l.length + 1;
 		}

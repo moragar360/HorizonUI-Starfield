@@ -109,9 +109,10 @@ FILES.forEach((file, fi) => {
 	const raw = fs.readFileSync(FILES[0], "utf8").replace(/\r\n/g, "\n");
 	const src = stripComments(raw);
 	const arm = fnText(src, "hzcArmBanner");
-	const ex = fnText(src, "hzcBannerExit");
+	const ex = fnText(src, "hzcBannerEnter");
 	const h = baseHost({
 		hzcBanArm: false, toast: true, hzcScan: false, hzcCfg: { HideQuestPopupsWhileScanning: 0 },
+		QuestUpdateDataA: [{ uQuestID: 1 }],
 		alphas: 0, adds: 0, removes: 0,
 		hzcToastOn() { return this.toast; },
 		hzcRefreshAlphas() { this.alphas++; },
@@ -119,16 +120,19 @@ FILES.forEach((file, fi) => {
 		removeEventListener() { this.removes++; }
 	});
 	h.hzcArmBanner = mkFn(h, argNames(arm.sig), arm.body);
-	h.hzcBannerExit = mkFn(h, argNames(ex.sig), ex.body);
+	h.hzcBannerEnter = mkFn(h, argNames(ex.sig), ex.body);
 	h.hzcArmBanner();
-	expect(h.adds === 1 && h.hzcBanArm === true, "the first show arms one exit-frame re-hide");
+	expect(h.adds === 1 && h.hzcBanArm === true, "the notification arms one pass after the game's show");
 	h.hzcArmBanner();
 	expect(h.adds === 1, "a second show while that pass is waiting does not add another listener");
-	h.hzcBannerExit({});
-	expect(h.removes === 1 && h.hzcBanArm === false && h.alphas === 1, "the exit frame removes the listener and hides the banner again");
+	h.hzcBannerEnter({});
+	expect(h.removes === 0 && h.hzcBanArm === true && h.alphas === 1, "while the game still holds the notification, the re-hide stays for the show frame");
+	h.QuestUpdateDataA = [];
+	h.hzcBannerEnter({});
+	expect(h.removes === 1 && h.hzcBanArm === false && h.alphas === 2, "once the game has shown it, the listener is removed and the banner is hidden again");
 	h.toast = false;
 	h.hzcArmBanner();
-	expect(h.adds === 1 && h.alphas === 1, "the toast off does not arm a listener");
+	expect(h.adds === 1 && h.alphas === 2, "the toast off does not arm a listener");
 }
 expect(bodies[0] === bodies[1] && bodies[1] === bodies[2], "the three copies of hzcOnMode are the same text");
 finish("round4_comms_mode_test");

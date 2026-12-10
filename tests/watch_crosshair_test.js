@@ -2951,8 +2951,8 @@ expect(preset.indexOf("WatchX") < 0 && preset.indexOf("WatchY") < 0, "Moragar's 
 	// static: event-only wiring
 	const perFrame = ["hzOnFrame", "hz27OnExit", "hz43Frame", "hz43VanHorizon", "hz43VanPlace", "hz43VanLate", "hz43SyncHide", "hz44GrpTick", "hz27BioHide"];
 	expect(perFrame.every((fn) => funcBody(as, fn).indexOf("hz47") < 0), "r9b: no hz47 call in any per-frame function body");
-	expect((as.match(/this\.hz47Sync\(/g) || []).length === 4 && funcBody(as, "hz45Sync").indexOf("this.hz47Sync(false)") >= 0 && funcBody(as, "hz43FoOnAdd").indexOf("this.hz47Sync(true)") >= 0 && funcBody(as, "hz45OnEnvLate").indexOf("if(this.hz47On) { try { this.hz47Sync(true); }") >= 0 && funcBody(as, "hzVanArmExit").indexOf("if(this.hz47On) { this.hz47Sync(true); }") >= 0,
-		"r9b: hz47Sync is called from hz45Sync, the ADDED handler, the late listener, and the one-shot HUD-mode re-hide");
+	expect((as.match(/this\.hz47Sync\(/g) || []).length === 3 && funcBody(as, "hz45Sync").indexOf("this.hz47Sync(false)") >= 0 && funcBody(as, "hz43FoOnAdd").indexOf("this.hz47Sync(true)") >= 0 && funcBody(as, "hz45OnEnvLate").indexOf("if(this.hz47On) { try { this.hz47Sync(true); }") >= 0,
+		"r9b: hz47Sync is called from hz45Sync, the ADDED handler and the late listener only");
 	const sb = funcBody(as, "hz47Sync");
 	expect((sb.match(/getChildByName/g) || []).length === 1 && sb.indexOf("getChildAt") < 0 && sb.indexOf("hzFindByName") < 0 && sb.indexOf(".alpha") < 0 && sb.indexOf("push(") < 0 && sb.indexOf("new ") < 0, "r9b: direct lookups only, never alpha, no allocation");
 }
