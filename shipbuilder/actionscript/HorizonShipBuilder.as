@@ -569,10 +569,11 @@ package
       //    dialog never exits the builder. A release whose press we took stays ours after close.
       //    With nothing open, one press is looked at: a Down or Up while the parts list is
       //    up, which the browser may take to walk from the game's rows into the Moved-here
-      //    rows under them (HsbBrowser.keyStep). Every other press is the game's.
+      //    rows under them (HsbBrowser.keyStep), or which already stepped there by another
+      //    road (browserStep). Every other press is the game's.
       // Inputs: the event name and whether it is the press. Outputs: true when consumed.
       // Dependencies: the splice calls this before the vanilla chain.
-      // Author: Moragar. Last modified: 2026-12-09.
+      // Author: Moragar. Last modified: 2026-12-10.
       public function wantsEvent(param1:String, param2:Boolean):Boolean
       {
          this.settle();
@@ -610,15 +611,21 @@ package
       // Purpose: offer a Down or Up step to the parts list while nothing of Horizon's
       //    holds the input. Inputs: 1 for Down, -1 for Up; whether the caller stands in
       //    front of the game's list for this step (HsbBrowser.keyStep). Outputs: true
-      //    when the browser took the keys (they now stand on a Moved-here row).
-      // Dependencies: HsbBrowser.movedListed (a tab without a Moved-here row ends here),
+      //    when the step is Horizon's and the caller keeps it from the game: the
+      //    browser took the keys (they now stand on a Moved-here row), or the same
+      //    press already stepped by another road a moment ago (HsbBrowser.stepEcho),
+      //    as when an Up that gave the keys back also arrives as a stick step.
+      // Dependencies: HsbBrowser.stepEcho (one comparison when no step was taken),
+      //    HsbBrowser.movedListed (a tab without a Moved-here row ends here),
       //    capturing, hotkeysAllowed (not in the hangar view, the rename screen, a
       //    vanilla text field or while Horizon stands down), HsbBrowser.keyStep. Called
       //    from wantsEvent, wantsStick and the browser's arrow-key listener.
-      // Author: Moragar. Last modified: 2026-12-09.
+      // Author: Moragar. Last modified: 2026-12-10.
       internal function browserStep(param1:int, param2:Boolean):Boolean
       {
-         if(this.browser == null || !this.browser.movedListed || this.capturing() || !this.shown("Browser") || this.folded("Browser") || !this.hotkeysAllowed()) { return false; }
+         if(this.browser == null) { return false; }
+         if(this.browser.stepEcho(param1)) { return true; }
+         if(!this.browser.movedListed || this.capturing() || !this.shown("Browser") || this.folded("Browser") || !this.hotkeysAllowed()) { return false; }
          return this.browser.keyStep(param1,param2);
       }
 
@@ -630,6 +637,8 @@ package
       //    the stick must not scroll the hidden palette or Flight Check list behind a popup.
       //    A stick step down on the last game row of the parts list moves the keys to the
       //    Moved-here rows under it, and while they stand there the stick walks those rows.
+      //    A step whose press already stepped by another road is kept from the game too,
+      //    so the game's list does not move for an Up that just gave the keys back.
       // Inputs: the splice passes the game's own two values: whether this call is a step
       //    (its fourth argument) and the step's direction (its sixth). A splice that
       //    passes nothing still works as before; the stick then takes no part in the
@@ -638,7 +647,7 @@ package
       // Dependencies: the splice calls this before the vanilla chain; capturing,
       //    browserStep, HsbBrowser.stickStep. The game calls it for every stick input, so
       //    all but a step up or down returns after one comparison.
-      // Author: Moragar. Last modified: 2026-12-09.
+      // Author: Moragar. Last modified: 2026-12-10.
       public function wantsStick(param1:Boolean = false, param2:uint = 0):Boolean
       {
          var held:Boolean = this.capturing();
@@ -648,7 +657,7 @@ package
             if(this.browserKeys() && this.topPop() == null && !(this.arrange != null && this.arrange.visible) && this.textOwner == null) { this.browser.stickStep(param2 == STICK_DOWN ? 1 : -1); }
             return true;
          }
-         return param2 == STICK_DOWN && this.browserStep(1,true);
+         return this.browserStep(param2 == STICK_DOWN ? 1 : -1,true);
       }
 
       private function onStage(param1:Event):void

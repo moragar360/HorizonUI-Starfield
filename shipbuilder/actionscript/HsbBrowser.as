@@ -1170,7 +1170,10 @@ package
       //    and the Down user event (HorizonShipBuilder.wantsEvent), for a D-pad the
       //       game does not also send as an arrow key. Whether the list has already
       //       moved for that press is not known there, so it takes two presses.
-      // One press can come by two of these roads; TURN_FRAMES keeps it from acting twice.
+      // One press can come by more than one road, here and while the keys stand on a
+      // Moved-here row (the plugin's key token, the user event, the stick). Every step
+      // down or up is stamped, and the same step again within TURN_FRAMES is that
+      // press arriving a second time: it is not acted on (stepEcho).
 
       // The form id of the Moved-here row the keys stand on; "" while the game has the keys.
       private var keyRow:String = "";
@@ -1179,10 +1182,12 @@ package
       // How many Moved-here rows the open tab lists (rebuild), so a Down on a tab
       // without any costs one comparison.
       private var movedShown:int = 0;
-      // When the keys last changed hands at a Down or an Up (hub frames); the same
-      // press arriving by a second road within TURN_FRAMES is not acted on again.
-      private var keysTurn:int = -100;
+      // The last Down or Up step taken into, on or out of the Moved-here rows: when
+      // (hub frames) and which way (1 down, -1 up, 0 before the first one).
+      private var stepAt:int = -100;
+      private var stepDir:int = 0;
       // As long as the hub's own window for a press that arrives twice (DOUBLE_FRAMES).
+      // A held key repeats faster than this, so it walks one row per window.
       private static const TURN_FRAMES:int = 6;
       // The key press event (flash.events.KeyboardEvent.KEY_DOWN) and the key codes
       // of the Up and Down arrows (flash.ui.Keyboard.UP and DOWN).
@@ -1218,6 +1223,28 @@ package
       {
          if(this.keyRow.length > 0) { this.endKeys(param1); return; }
          this.closeGrid();
+      }
+
+      // Purpose: tell a press that already stepped from a new one. One Down or Up
+      //    can reach the browser by more than one road (the plugin's key token, the
+      //    user event, the stick, the arrow key on its way to the game's list), in no
+      //    fixed order, and each of them would step.
+      // Inputs: 1 for Down, -1 for Up. Outputs: true when a step the same way was
+      //    taken less than TURN_FRAMES ago; the caller then keeps the press and does
+      //    nothing, as the hub does for Accept and Cancel (acceptTop, cancelTop).
+      // Dependencies: stepTaken stamps every step. One comparison when no step was
+      //    taken that way.
+      // Author: Moragar. Last modified: 2026-12-10.
+      internal function stepEcho(param1:int):Boolean
+      {
+         return param1 == this.stepDir && this.hsb.frame() - this.stepAt < TURN_FRAMES;
+      }
+
+      // Stamps a Down (1) or Up (-1) step for stepEcho.
+      private function stepTaken(param1:int):void
+      {
+         this.stepAt = this.hsb.frame();
+         this.stepDir = param1;
       }
 
       // The Moved-here rows of the open tab, in list order.
@@ -1308,7 +1335,7 @@ package
          if(rows.length == 0) { return false; }
          this.endArmed = "";
          this.keyRow = String(rows[0].formId);
-         this.keysTurn = this.hsb.frame();
+         this.stepTaken(1);
          this.pauseGameList(true);
          this.showMoved(this.keyRow);
          this.hsb.note("MOVED keys on rows=" + rows.length);
@@ -1321,8 +1348,11 @@ package
       //    the game's hotkeys). Down and Up walk the Moved-here rows; Up on the first
       //    gives the keys back to the game's list; Accept opens the row's menu, as a
       //    pointer press on the row does. Esc and B are the hub's (releaseKeys).
-      // Dependencies: movedLeaves, openMoved, endKeys, showMoved.
-      // Author: Moragar. Last modified: 2026-12-09.
+      //    One press is one step, whichever roads it comes by: the token, the user
+      //    event and the stick all end here, and a step the same way within
+      //    TURN_FRAMES of the last one is not taken again (stepEcho).
+      // Dependencies: movedLeaves, openMoved, endKeys, showMoved, stepEcho, stepTaken.
+      // Author: Moragar. Last modified: 2026-12-10.
       private function movedKey(param1:String):Boolean
       {
          var rows:Array = this.movedLeaves();
@@ -1343,23 +1373,22 @@ package
             this.openMoved(rows[at]);
             return true;
          }
-         // The press that brought the keys here, arriving a second time by another road.
-         if(param1 == "down" && this.hsb.frame() - this.keysTurn < TURN_FRAMES) { return true; }
-         if(param1 == "up" && at == 0)
+         if(param1 != "up" && param1 != "down") { return true; }
+         var dir:int = param1 == "down" ? 1 : -1;
+         // The press that took the last step, arriving a second time by another road.
+         if(this.stepEcho(dir)) { return true; }
+         this.stepTaken(dir);
+         if(dir < 0 && at == 0)
          {
-            this.keysTurn = this.hsb.frame();
             this.endKeys("up");
             return true;
          }
-         if(param1 == "up" || param1 == "down")
+         var to:int = dir > 0 ? Math.min(rows.length - 1,at + 1) : at - 1;
+         if(to != at)
          {
-            var to:int = param1 == "down" ? Math.min(rows.length - 1,at + 1) : at - 1;
-            if(to != at)
-            {
-               this.keyRow = String(rows[to].formId);
-               this.showMoved(this.keyRow);
-               this.invalidate();
-            }
+            this.keyRow = String(rows[to].formId);
+            this.showMoved(this.keyRow);
+            this.invalidate();
          }
          return true;
       }
@@ -1392,7 +1421,7 @@ package
          {
             var code:uint = uint(param1.keyCode);
             if(code != ARROW_DOWN && code != ARROW_UP) { return; }
-            if(this.keyRow.length > 0 || this.hsb.frame() - this.keysTurn < TURN_FRAMES)
+            if(this.keyRow.length > 0 || this.hsb.frame() - this.stepAt < TURN_FRAMES)
             {
                param1.stopImmediatePropagation();
                return;

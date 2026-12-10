@@ -36,11 +36,15 @@
 //    taken on each road the game moves its list by, before the list wraps: the arrow
 //    key on its way to the list, a stick step from the splice, and the Down user
 //    event; a press that arrives by two roads acts once.
+// Section 10 covers the review of that change. One press is one step on the Moved-here
+//    rows, down and up, when it arrives as the plugin's key token together with the
+//    user event, as a stick step together with the event, or by all three, in any
+//    order; an Up that gives the keys back does not also move the game's list.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
 // Dependencies: lib/as_harness.js. No game, no Flash player, no network.
-// Author: Moragar. Last modified: 2026-12-09.
+// Author: Moragar. Last modified: 2026-12-10.
 "use strict";
 
 const path = require("path");
@@ -1872,6 +1876,118 @@ scenario("the left stick walks from the game's rows into the Moved-here rows", (
 	g.browser.onAct("grid", null);
 	const focus = g.browser.gridFocus;
 	expect(g.stick(1) === true && g.browser.gridFocus === focus && String(g.browser.keyRow) === "", "with the category grid open the stick is held and moves nothing, as before");
+});
+
+// ---- 10. the review of those fixes -------------------------------------------------------
+
+// Purpose: padWorld with four parts moved to Habs, so a press that steps twice shows,
+//    and one(step, roads): a single press delivered by each named road in turn, with
+//    no time between them, as the game and the plugin deliver one press.
+// Roads: "token" is the plugin's key token (the plugin sends it only when the movie
+//    was capturing as the press began); "event" is the Down or Up user event; "stick"
+//    is a stick step through the splice (the game's own step runs when Horizon does
+//    not take it); "arrow" is the arrow key on its way to the game's list.
+// Outputs: the world, with one(), moved() (the form ids of the Moved-here rows in
+//    list order) and at() (which of them the keys stand on; -1 when none).
+function walkWorld() {
+	const tabs = [
+		{ name: "Habs", parts: [part(21, "Hab A"), part(22, "Hab B")], stat: "$VALUE" },
+		{ name: "Engines", parts: [part(31, "Engine A"), part(32, "Engine B"), part(33, "Engine C"), part(34, "Engine D")] },
+	];
+	const makers = {};
+	for (const id of [31, 32, 33, 34]) makers[id] = "Slayton Aerospace\tEngine\t\tHabs";
+	const w = padWorld({ tabs, makers, shipped: {} });
+	w.moved = () => w.browser.leaves.filter((r) => r.moved === true).map((r) => String(r.formId));
+	w.at = () => w.moved().indexOf(String(w.browser.keyRow));
+	w.one = (step, roads) => {
+		w.env.clock += 10;
+		const capturing = w.hub.capturing();
+		for (const road of roads) {
+			if (road === "token") { if (capturing) w.hub.onKey(step > 0 ? "down" : "up"); }
+			else if (road === "event") w.pressNow(step > 0 ? "Down" : "Up");
+			else if (road === "stick") { if (!w.hub.wantsStick(true, step > 0 ? 3 : 1)) { w.list.MoveSelection(step); w.browser.syncList(); } }
+			else if (road === "arrow") w.arrowNow(step);
+		}
+	};
+	return w;
+}
+
+scenario("one press is one step on the Moved-here rows, whichever roads it comes by", () => {
+	const roadSets = [
+		["token", "event"], ["event", "token"],
+		["stick", "event"], ["event", "stick"],
+		["token", "event", "stick"], ["stick", "event", "token"], ["event", "stick", "token"],
+		["arrow", "event", "token"], ["event", "arrow"],
+		["token"], ["event"], ["stick"],
+	];
+	for (const roads of roadSets) {
+		const by = roads.join(" + ");
+		const w = walkWorld();
+		w.gameMoves(1);
+		w.arrow(1);
+		expect(w.moved().length === 4 && w.at() === 0 && w.list.sel === 1, by + ": four parts are moved here and the keys stand on the first");
+		const seen = [];
+		for (let i = 0; i < 4; i++) { w.one(1, roads); seen.push(w.at()); }
+		expect(same(seen, [1, 2, 3, 3]), by + ": each Down walks one row, and Down on the last row stays (" + JSON.stringify(seen) + ")");
+		seen.length = 0;
+		for (let i = 0; i < 3; i++) { w.one(-1, roads); seen.push(w.at()); }
+		expect(same(seen, [2, 1, 0]), by + ": each Up walks one row back (" + JSON.stringify(seen) + ")");
+		expect(w.list.sel === 1 && w.list.disableInput === true && w.quiet(), by + ": the game's list stood still and nothing was sent to the game");
+		// Up on the first row: the keys go back, and the same press does not also
+		// move the game's list by its second road.
+		w.one(-1, roads);
+		expect(String(w.browser.keyRow) === "" && !w.hub.capturing() && w.list.sel === 1 && w.list.disableInput === false, by + ": Up on the first row gives the keys back and the game's list does not also step (selection " + w.list.sel + ")");
+		expect(w.notes.filter((n) => n === "MOVED keys off why=up").length === 1, by + ": the keys were given back once");
+		// The next press is the game's again.
+		w.one(-1, roads);
+		const moves = roads.indexOf("stick") >= 0 || roads.indexOf("arrow") >= 0;
+		expect(String(w.browser.keyRow) === "" && w.list.sel === (moves ? 0 : 1), by + ": the Up after that is the game's (selection " + w.list.sel + ")");
+	}
+});
+
+scenario("a press on the way in is one step too, and the window is short", () => {
+	// A stick step and the user event for one press, in both orders: the keys land on
+	// the first Moved-here row, not the second, and the game's list does not wrap.
+	for (const roads of [["stick", "event"], ["event", "stick"], ["arrow", "event"], ["event", "arrow"]]) {
+		const by = roads.join(" + ");
+		const w = walkWorld();
+		w.gameMoves(1);
+		w.one(1, roads);
+		expect(w.at() === 0 && w.list.sel === 1, by + ": one Down on the last game row lands on the first moved part (row " + w.at() + ", selection " + w.list.sel + ")");
+		expect(w.notes.filter((n) => n.indexOf("MOVED keys on") === 0).length === 1, by + ": the keys changed hands once");
+	}
+	// The window: the same step again inside six frames is the same press; from six
+	// frames on it is a new one. The other direction is never the same press.
+	const w = walkWorld();
+	w.gameMoves(1);
+	w.arrow(1);
+	w.env.clock += 10;
+	w.hub.onKey("down");
+	expect(w.at() === 1, "a Down walks one row");
+	w.env.clock += 5;
+	w.pressNow("Down");
+	expect(w.at() === 1, "the same Down five frames later is still that press");
+	w.env.clock += 1;
+	w.pressNow("Down");
+	expect(w.at() === 2, "six frames after the step a Down is a new press");
+	w.env.clock += 1;
+	w.pressNow("Up");
+	expect(w.at() === 1, "an Up right after a Down is another key, so it steps");
+	w.env.clock += 1;
+	w.hub.onKey("up");
+	expect(w.at() === 1, "and its own second road does not step again");
+	// A held arrow key repeats faster than the window: it walks one row per window.
+	const held = walkWorld();
+	held.gameMoves(1);
+	held.arrow(1);
+	held.env.clock += 10;
+	const rows = [];
+	for (let i = 0; i < 7; i++) { held.hub.onKey("down"); rows.push(held.at()); held.env.clock += 2; }
+	expect(same(rows, [1, 1, 1, 2, 2, 2, 3]), "a held Down that repeats every two frames walks one row every six (" + JSON.stringify(rows) + ")");
+	// A step never taken is never an echo: a tab without moved parts is untouched.
+	const plain = padWorld({ makers: {}, shipped: {} });
+	plain.gameMoves(1);
+	expect(plain.stick(-1) === false && plain.list.sel === 0 && plain.stick(1) === false && plain.list.sel === 1 && plain.press("Up") === false && plain.notes.length === 0, "on a tab without moved parts every step up and down is the game's, as before");
 });
 
 console.log("");
