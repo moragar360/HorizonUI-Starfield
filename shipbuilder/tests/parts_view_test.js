@@ -50,8 +50,12 @@
 //    the D-pad is only a user event and the list wraps for the first Down, the
 //    second Down still moves the keys. Esc or B ends the key state and closes the
 //    category grid when both are on.
-// Section 11 covers a crash to desktop on a press on a Moved-here row. The press log
-//    no longer asks Scaleform what is under the pointer.
+// Section 11 covers a crash to desktop on a press on a Moved-here row. A popup, a
+//    panel or a dialog is never built inside the call that asks for it (the plugin's
+//    feed, or the game's input chain): the press only asks, the hub holds the input,
+//    and the next settle frame builds and opens it. Presses and keys that arrive in
+//    between do nothing. The press log no longer asks Scaleform what is under the
+//    pointer.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
@@ -112,13 +116,17 @@ function makeWorld(opt) {
 	env.HorizonShipBuilder = { SETTLE_CAP_MS: 4000, clampInt: (v, a, b) => Math.max(a, Math.min(b, v)) };
 	const assignOpened = [];
 	env.HsbAssign = { open: (kit, hsb, row) => { assignOpened.push(row); } };
-	// A pick menu is recorded, not drawn: a test picks a row by calling menu.pick.
+	// A pick menu is recorded, not drawn: a test picks a row by calling menu.pick. As in
+	// the movie, it is built and opened when the hub runs what it was asked to do later.
 	const menus = [];
 	env.HsbDialog = {
-		menu: (kit, hsb, title, items, cb) => {
-			const menu = { title, items, boxW: 200, anchorX: -1, anchorY: -1, focused: false, focusFirst() { this.focused = true; }, pick: (data) => cb("moved", data) };
-			menus.push(menu);
-			return menu;
+		menuLater: (kit, hsb, title, items, cb, place) => {
+			hsb.later(() => {
+				const menu = { title, items, boxW: 200, anchorX: -1, anchorY: -1, focused: false, focusFirst() { this.focused = true; }, pick: (data) => cb("moved", data) };
+				menus.push(menu);
+				if (place) place(menu);
+				hsb.openPop(menu);
+			});
 		},
 	};
 	const Browser = harness.loadClass(path.join(asDir, "HsbBrowser.as"), env);
@@ -334,6 +342,9 @@ function makeWorld(opt) {
 		},
 		callDll,
 		settle() {},
+		// This stub runs a popup request at once. padWorld puts the hub's real later in
+		// its place, which keeps the request until a frame runs.
+		later: (fn) => { fn(); },
 		holdFor() {},
 		mark() {},
 		frame: () => env.clock,
@@ -1531,19 +1542,31 @@ function padWorld(extra) {
 		boxAt: (x) => (x < 500 ? w.browser : null),
 		act: (box, id, data) => { box.onAct(id, data); },
 	});
-	for (const name of ["wantsEvent", "wantsStick", "capturing", "browserKeys", "browserStep", "padEvent", "acceptTop", "cancelTop", "onKey", "onPointer", "topPop", "textGrace"]) w.hub[name] = P[name];
+	for (const name of ["wantsEvent", "wantsStick", "capturing", "browserKeys", "browserStep", "padEvent", "acceptTop", "cancelTop", "onKey", "onPointer", "onWheel", "topPop", "textGrace", "later", "runLater"]) w.hub[name] = P[name];
+	// The hub's real queue of popups asked for: nothing is built until a frame runs.
+	w.hub.dueLater = [];
+	w.hub.stage = {};
+	w.exchanges = 0;
+	w.hub.exchange = () => { w.exchanges++; };
+	Object.defineProperty(w.hub, "popDue", Object.getOwnPropertyDescriptor(P, "popDue"));
+	// One settle frame, as the hub's onFrame starts it: what was asked for is built now.
+	w.frame = () => { if (w.hub.dueLater.length > 0) w.hub.runLater(); };
 	// A menu is on top while it is open, as in the movie.
 	w.hub.openPop = (menu) => { w.hub.pops.push(menu); };
 	w.hub.closePop = (menu) => { const at = w.hub.pops.indexOf(menu); if (at >= 0) w.hub.pops.splice(at, 1); };
 	w.browser.contains2 = (x) => x < 500;
 	w.browser.hitAt = () => null;
+	// A press and its release, then a frame: presses by hand are many frames apart.
 	w.press = (name) => {
 		w.env.clock += 10;
 		const took = w.hub.wantsEvent(name, true);
 		w.hub.wantsEvent(name, false);
+		w.frame();
 		return took;
 	};
-	w.token = (name) => { w.env.clock += 10; w.hub.onKey(name); };
+	w.token = (name) => { w.env.clock += 10; w.hub.onKey(name); w.frame(); };
+	// A pointer press from the plugin's feed, then a frame.
+	w.click = (x, y) => { w.env.clock += 10; w.hub.onPointer("D", x, y, true); w.hub.onPointer("U", x, y, true); w.frame(); };
 	w.gameMoves = (i) => { w.list.sel = i; w.browser.syncList(); };
 	// The same press arriving by a second road: no time passes before it.
 	w.pressNow = (name) => {
@@ -1675,18 +1698,18 @@ scenario("leaving the Moved-here rows: Up, B, Esc, a press, the game", () => {
 
 	// A pointer press outside the browser: the keys go back, and the press does nothing else.
 	w = enter();
-	w.hub.onPointer("D", 900, 300, true);
+	w.click(900, 300);
 	expect(String(w.browser.keyRow) === "" && w.notes.some((n) => n === "MOVED keys off why=press outside") && w.quiet(), "a press outside the browser gives the keys back");
 	// A pointer press on a game row: the keys go back and the press places the part, as always.
 	w = enter();
 	w.browser.hitAt = () => ({ id: "leaf", data: "21" });
-	w.hub.onPointer("D", 100, 300, true);
+	w.click(100, 300);
 	expect(String(w.browser.keyRow) === "" && same(w.game.placed, [21]), "a press on a game row gives the keys back and places that part (" + JSON.stringify(w.game.placed) + ")");
 	// A pointer press on the moved row itself opens its menu, as before.
 	w = enter();
 	const rowId = w.movedId();
 	w.browser.hitAt = () => ({ id: "leaf", data: rowId });
-	w.hub.onPointer("D", 100, 300, true);
+	w.click(100, 300);
 	expect(String(w.browser.keyRow) === "" && w.menus.length === 1 && w.game.placed.length === 0, "a press on the moved row opens its menu and places nothing");
 
 	// The game moves its own selection, changes the tab or hides the palette.
@@ -2312,6 +2335,155 @@ scenario("the press log asks Scaleform nothing", () => {
 	const line = w.notes.find((n) => n.indexOf("PRESS ") === 0);
 	expect(line === "PRESS 100,300 box=HsbBrowser hit=leaf", "a press logs where it landed, the box and the control, and nothing else (" + line + ")");
 	expect(same(w.game.placed, [21]), "and the press acts as before");
+});
+
+// Every static opener of a popup, loaded as the movie has it, with a hub that only
+// records what it is asked to do later. Building any of them under Node would throw
+// (nothing here can construct a dialog), so a test that passes built nothing.
+function openers() {
+	const env = harness.baseEnv({});
+	env.HsbPillModel = { trim: (t) => String(t).replace(/^\s+|\s+$/g, ""), pillFile: () => "{}" };
+	env.HorizonShipBuilder = { MAKER_NAME_CAP: 64, SHARE_TRIES: 9, numberedName: (stem) => stem };
+	env.HsbKit = {};
+	const load = (name) => harness.loadClass(path.join(asDir, name + ".as"), env).statics;
+	const rec = { later: [], opened: 0, notes: [], wrote: 0 };
+	const hub = {
+		later: (fn) => { rec.later.push(fn); },
+		openPop: () => { rec.opened++; },
+		beginText() {},
+		note: (line) => { rec.notes.push(String(line)); },
+		writeShare: () => { rec.wrote++; },
+		browser: null,
+	};
+	return { rec, hub, Dialog: load("HsbDialog"), Assign: load("HsbAssign"), Bulk: load("HsbBulk"), Import: load("HsbPillImport") };
+}
+
+scenario("a press on a Moved-here row only asks for its menu; the next frame builds it", () => {
+	const w = padWorld();
+	const b = w.browser;
+	b.onAct("group", b.flat.find((f) => f.type === "group" && String(f.key).indexOf("c:") === 0).key);
+	const rowId = w.movedId();
+	expect(rowId !== undefined, "the moved part is listed (" + JSON.stringify(w.shownIds()) + ")");
+	b.hitAt = () => ({ id: "leaf", data: rowId });
+	w.reset();
+	// The press, as the plugin's feed hands it over. No frame has run yet.
+	w.env.clock += 10;
+	w.hub.onPointer("D", 100, 300, true);
+	expect(w.menus.length === 0 && w.hub.pops.length === 0, "inside the press no menu is built and none is open (" + w.menus.length + ", " + w.hub.pops.length + ")");
+	expect(w.hub.dueLater.length === 1 && w.hub.popDue === true, "the menu is asked for, once");
+	expect(String(b.movedSel) === "32" && w.notes.some((n) => n === "MOVED menu from=Engines"), "the row is remembered as the picked one, and the log says so (" + w.notes.join("; ") + ")");
+	expect(w.hub.capturing() === true, "Horizon holds the input until the menu is there");
+	expect(w.quiet() && w.game.placed.length === 0, "nothing went to the game or the plugin");
+
+	// Whatever arrives before the frame does nothing: the menu will cover it.
+	w.hub.onPointer("U", 100, 300, true);
+	w.hub.onPointer("D", 100, 300, true);
+	expect(w.hub.dueLater.length === 1, "a second press on the row asks for no second menu");
+	b.hitAt = () => ({ id: "leaf", data: "21" });
+	w.hub.onPointer("D", 100, 300, true);
+	expect(w.game.placed.length === 0, "a press on a game row places nothing");
+	w.hub.onPointer("D", 900, 300, true);
+	const scrollBefore = b.scroll;
+	w.hub.onWheel(-3, 100, 300, true);
+	expect(b.scroll === scrollBefore, "the wheel does not move the list");
+	for (const key of ["ok", "cancel", "down", "up", "find", "open"]) w.hub.onKey(key);
+	expect(w.pressNow("Accept") === true && w.pressNow("Cancel") === true && w.pressNow("Down") === true, "controller presses are taken");
+	expect(w.hub.wantsStick(true, 3) === true, "and so is a stick step");
+	expect(w.hub.dueLater.length === 1 && w.menus.length === 0 && String(b.keyRow) === "" && String(b.movedSel) === "32" && w.quiet(), "and none of them did anything (" + w.hub.dueLater.length + " asked, keys " + JSON.stringify(b.keyRow) + ")");
+
+	// The frame: the menu is built and opened, once, and the plugin is told.
+	const told = w.exchanges;
+	w.frame();
+	const menu = w.menus[0];
+	expect(w.menus.length === 1 && w.hub.pops.length === 1 && w.hub.pops[0] === menu, "the next frame builds the menu and opens it");
+	expect(menu.focused === true && same(menu.items.map((it) => String(it.label)), ["Place part", "Assign\u2026", "Move back to Engines", "Reset part"]), "with its rows, the first one focused");
+	expect(w.hub.popDue === false && w.hub.capturing() === true && w.exchanges === told + 1, "nothing is left to build, the menu holds the input, and the plugin was told once");
+	w.frame();
+	expect(w.menus.length === 1 && w.exchanges === told + 1, "a later frame builds nothing more");
+	// The menu works as before.
+	w.hub.closePop(menu);
+	menu.pick("back");
+	expect(w.calls("assign").length === 1 && w.movedId() === undefined, "Move back from that menu moves the part back");
+});
+
+scenario("Accept on a Moved-here row asks once, by whichever roads it arrives", () => {
+	const w = walkWorld();
+	w.gameMoves(1);
+	w.arrow(1);
+	expect(String(w.browser.keyRow).length > 0, "the keys stand on a moved part");
+	w.reset();
+	// One Accept: the plugin's key token and the user event, with no frame between.
+	w.env.clock += 10;
+	w.hub.onKey("ok");
+	w.pressNow("Accept");
+	expect(w.hub.dueLater.length === 1 && w.menus.length === 0, "the token and the event of one Accept ask for one menu, and build none (" + w.hub.dueLater.length + ")");
+	w.frame();
+	expect(w.menus.length === 1 && w.hub.pops.length === 1 && w.menus[0].focused === true, "the frame opens it, focused");
+	// The other order.
+	const v = walkWorld();
+	v.gameMoves(1);
+	v.arrow(1);
+	v.env.clock += 10;
+	v.pressNow("Accept");
+	v.hub.onKey("ok");
+	v.frame();
+	expect(v.menus.length === 1 && v.hub.pops.length === 1, "event first, then the token: still one menu");
+	expect(w.game.placed.length === 0 && v.game.placed.length === 0, "and nothing was placed");
+});
+
+scenario("what is asked for later runs once, in order, and a fault does not stop the rest", () => {
+	const w = padWorld();
+	w.env.HorizonShipBuilder.faultId = () => -1;
+	const ran = [];
+	w.hub.later(() => { ran.push("a"); });
+	w.hub.later(() => { throw new Error("test"); });
+	w.hub.later(() => { ran.push("b"); w.hub.later(() => { ran.push("c"); }); });
+	w.hub.later(null);
+	expect(ran.length === 0 && w.hub.dueLater.length === 3, "nothing runs when it is asked for, and an empty request is not kept");
+	w.reset();
+	w.frame();
+	expect(same(ran, ["a", "b", "c"]), "the frame runs them in order, and one asked for meanwhile in the same frame (" + ran.join(",") + ")");
+	expect(same(w.notes, ["LATER fault -1"]), "the one that threw is logged by number only (" + w.notes.join("; ") + ")");
+	expect(w.hub.popDue === false && !w.hub.capturing(), "nothing is left and nothing holds the input");
+	// A request that keeps asking again cannot hold the frame.
+	let spins = 0;
+	const again = () => { spins++; w.hub.later(again); };
+	w.hub.later(again);
+	w.frame();
+	expect(spins === w.env.HorizonShipBuilder.LATER_ROUNDS && w.hub.dueLater.length === 1, "one that asks again each time runs a bounded number of times per frame (" + spins + ")");
+	// Off the stage no frame will come: a request is not kept, so nothing holds the input.
+	const off = padWorld();
+	off.hub.stage = null;
+	off.hub.later(() => { ran.push("off"); });
+	expect(off.hub.popDue === false && !off.hub.capturing() && ran.indexOf("off") < 0, "off the stage a request is not kept and holds nothing");
+});
+
+scenario("no opener builds its popup inside the call that asks for it", () => {
+	const o = openers();
+	const kit = {};
+	o.Dialog.menuLater(kit, o.hub, "SORT", [{ label: "Name", id: "sort", data: "name" }], () => {}, () => {});
+	o.Dialog.confirm(kit, o.hub, "Delete category?", "Favorites", ["One line."], "Delete", () => {});
+	o.Dialog.askName(kit, o.hub, "New category", () => {});
+	o.Dialog.exportPill(kit, o.hub, { name: "Fast" });
+	o.Assign.open(kit, o.hub, { id: "21", name: "Hab A" });
+	o.Bulk.open(kit, o.hub);
+	o.Import.openFor(kit, o.hub, {});
+	expect(o.rec.later.length === 7 && o.rec.later.every((fn) => typeof fn === "function"), "each of the seven openers asks the hub to build it later (" + o.rec.later.length + ")");
+	expect(o.rec.opened === 0 && o.rec.wrote === 0, "and none opened a popup or started a file write on the spot");
+	// The hub's own two: Settings and Arrange.
+	const w = padWorld();
+	const built = [];
+	w.hub.colors = { previewing: false };
+	w.hub.conflict = false;
+	w.hub.openSettings = w.Hub.proto.openSettings;
+	w.hub.openArrange = w.Hub.proto.openArrange;
+	w.hub.openSettingsNow = () => { built.push("settings"); };
+	w.hub.openArrangeNow = () => { built.push("arrange"); };
+	w.hub.openSettings();
+	w.hub.openArrange();
+	expect(built.length === 0 && w.hub.dueLater.length === 2, "the gear and the Arrange key only ask");
+	w.frame();
+	expect(same(built, ["settings", "arrange"]), "the frame builds them (" + built.join(",") + ")");
 });
 
 console.log("");

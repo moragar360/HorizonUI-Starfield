@@ -148,6 +148,12 @@ package
       private var settleStart:int = 0;
       private var settleStage:Stage = null;
       private var pumps:int = 0;
+      // Popups asked for and not yet built (later): each is built and opened on the next
+      // settle frame, never inside the plugin call that asked for it.
+      private var dueLater:Array = [];
+      // How many times one frame takes the list again for a popup whose opening asked
+      // for another (a menu pick that opens a panel).
+      private static const LATER_ROUNDS:int = 4;
       private var openAt:int = 0;
       private var faceRetryA:Boolean = false;
       private var faceRetryB:Boolean = false;
@@ -548,7 +554,11 @@ package
 
       // Purpose: receive the DLL's input tokens for this frame.
       // Inputs: lines "M D|U|M x y eaten", "W steps x y eaten", "K token", "C code".
-      // Outputs: drives Horizon controls. Dependencies: HOT rectangles published by pushState.
+      // Outputs: drives Horizon controls. The plugin calls this from its window procedure,
+      //    between the movie's frames, so a control that opens a popup, a panel or a dialog
+      //    only asks for it here (later); it is built on the next settle frame.
+      // Dependencies: HOT rectangles published by pushState; later.
+      // Author: Moragar. Last modified: 2026-12-10.
       public function feed(param1:String):void
       {
          this.settle();
@@ -611,14 +621,15 @@ package
          if(param2)
          {
             this.heldEvents[param1] = open ? this.frame() : -1;
-            if(capture) { this.padEvent(param1); }
+            // A popup that is asked for and not built yet takes the press and does nothing.
+            if(capture && !this.popDue) { this.padEvent(param1); }
             return open;
          }
          var pressed:int = this.heldEvents[param1] != null ? int(this.heldEvents[param1]) : -1;
          delete this.heldEvents[param1];
          var held:Boolean = pressed >= 0;
          if(!capture) { return held || open; }
-         if(!held) { return true; }
+         if(!held || this.popDue) { return true; }
          // The same key press may also have arrived as a DLL key token (cancelTop/acceptTop
          // stamp the frame), so a release acts only when nothing acted since its press.
          // A press in the text grace belongs to the field that just ended (inside a popup the
@@ -675,7 +686,7 @@ package
          if(!param1 || (param2 != STICK_DOWN && param2 != STICK_UP)) { return held; }
          if(held)
          {
-            if(this.browserKeys() && this.topPop() == null && !(this.arrange != null && this.arrange.visible) && this.textOwner == null) { this.browser.stickStep(param2 == STICK_DOWN ? 1 : -1); }
+            if(this.browserKeys() && this.topPop() == null && !this.popDue && !(this.arrange != null && this.arrange.visible) && this.textOwner == null) { this.browser.stickStep(param2 == STICK_DOWN ? 1 : -1); }
             return true;
          }
          return this.browserStep(param2 == STICK_DOWN ? 1 : -1,true);
@@ -766,6 +777,62 @@ package
          this.exchange();
       }
 
+      // Purpose: build and open a popup, a panel or a dialog outside the call that asked
+      //    for it. A press, a key or a file reply reaches the movie inside a call from the
+      //    plugin (feed, files) or from the game's input chain (wantsEvent). Building a
+      //    dialog there creates text fields and links a new clip into the display list in
+      //    the middle of that call, and a crash to desktop was reported in the display
+      //    list under such a call. The request is kept and runs on the next settle
+      //    frame, which the movie runs itself.
+      // Inputs: a function that builds and opens the popup. It runs once, with no
+      //    arguments. Outputs: the request queued and a settle armed. Until it has run,
+      //    the hub holds the input as if the popup were open (popDue), so a second
+      //    press cannot act on what the popup will cover. Off the stage there is no
+      //    frame to run it on and nothing to show it in, so the request is not kept
+      //    (a kept one would hold the input with nothing to end it).
+      // Dependencies: settle, onFrame (runLater). No timer: the settle's own listener.
+      // Author: Moragar. Last modified: 2026-12-10.
+      internal function later(param1:Function):void
+      {
+         if(param1 == null || this.stage == null) { return; }
+         this.dueLater.push(param1);
+         this.settle();
+      }
+
+      // True while a popup was asked for and is not built yet (later).
+      internal function get popDue():Boolean
+      {
+         return this.dueLater.length > 0;
+      }
+
+      // Purpose: run the popup requests (later), on a settle frame.
+      // Inputs: none. Outputs: each request run once, in the order asked. One that
+      //    throws is logged by error number and does not stop the others. A request
+      //    made while these run (a pick that opens a panel) runs in the same frame, up
+      //    to LATER_ROUNDS times; anything left waits for the next frame. Then the
+      //    plugin is told what changed (exchange), as after a paint.
+      // Dependencies: onFrame calls this only when something is due.
+      // Author: Moragar. Last modified: 2026-12-10.
+      private function runLater():void
+      {
+         var rounds:int = 0;
+         while(this.dueLater.length > 0 && rounds < LATER_ROUNDS)
+         {
+            var due:Array = this.dueLater;
+            this.dueLater = [];
+            var i:int = 0;
+            while(i < due.length)
+            {
+               try { (due[i] as Function)(); }
+               catch(err:*) { this.note("LATER fault " + faultId(err)); }
+               i++;
+            }
+            rounds++;
+         }
+         if(this.dueLater.length > 0) { this.settle(); }
+         this.exchange();
+      }
+
       // Purpose: arm a short settle after an event. Inputs: none. Outputs: the
       //    ENTER_FRAME listener attached once, with SETTLE_FRAMES frames to run.
       //    Callers: menu open (onStage), every game feed (sub), every plugin call
@@ -816,18 +883,20 @@ package
          catch(err:Error) { this.note("ARRANGE fault " + err.errorID); }
       }
 
-      // Purpose: one frame of a settle. Inputs: none. Outputs: the font retries
+      // Purpose: one frame of a settle. Inputs: none. Outputs: the popups asked
+      //    for since the last frame built and opened (runLater), the font retries
       //    when due, adapt() (vanilla panel mirror, covers, dirty paints, panel
       //    ticks), then the listener removed once the frames ran out and no
       //    deadline is pending, or SETTLE_CAP_MS after it was armed. While a
       //    category click is still showing Loading, the listener stays until
       //    the landing or that same cap, so the line cannot stick.
-      // Dependencies: retryFaces, adapt, unsettle, checkLoadingCap.
-      // Author: Moragar. Last modified: 2026-12-07.
+      // Dependencies: runLater, retryFaces, adapt, unsettle, checkLoadingCap.
+      // Author: Moragar. Last modified: 2026-12-10.
       private function onFrame(param1:Event):void
       {
          var now:int = getTimer();
          this.pumps++;
+         if(this.dueLater.length > 0) { this.runLater(); }
          this.retryFaces(now);
          if(this.pumps >= 2)
          {
@@ -3847,9 +3916,12 @@ package
 
       // ---- input ---------------------------------------------------------------------------
 
+      // True while Horizon holds every press and key: a popup is open or was asked for
+      // and is built on the next settle frame (later), a text field is typing, Arrange
+      // is up, or the browser holds the keys.
       internal function capturing():Boolean
       {
-         return this.pops.length > 0 || this.textOwner != null || (this.arrange != null && this.arrange.visible) || this.browserKeys();
+         return this.pops.length > 0 || this.dueLater.length > 0 || this.textOwner != null || (this.arrange != null && this.arrange.visible) || this.browserKeys();
       }
 
       // True while the browser holds the keys and the controller with no popup open:
@@ -4037,6 +4109,9 @@ package
          }
          if(param1 != "D" || !param4) { return; }
          this.lastPressAt = this.frame();
+         // A popup was asked for and is built on the next frame: this press is its to
+         // take, and it is not there yet, so the press does nothing.
+         if(this.popDue) { return; }
          var top:HsbBox = this.topPop();
          if(top != null && !top.contains2(param2,param3))
          {
@@ -4068,7 +4143,7 @@ package
 
       private function onWheel(param1:Number, param2:Number, param3:Number, param4:Boolean):void
       {
-         if(!param4) { return; }
+         if(!param4 || this.popDue) { return; }
          var target:HsbBox = this.boxAt(param2,param3);
          if(target != null) { target.onWheel(param1,param2,param3); }
       }
@@ -4077,6 +4152,8 @@ package
       {
          this.lastKey = param1;
          this.lastKeyAt = this.frame();
+         // A popup that is asked for and not built yet takes the key and does nothing.
+         if(this.popDue) { return; }
          if(this.capturing())
          {
             if(param1 == "cancel") { this.cancelTop("key"); return; }
@@ -4155,7 +4232,7 @@ package
 
       internal function cancelTop(param1:String):void
       {
-         if(this.frame() - this.lastCancel < DOUBLE_FRAMES) { return; }
+         if(this.popDue || this.frame() - this.lastCancel < DOUBLE_FRAMES) { return; }
          this.lastCancel = this.frame();
          if(this.textOwner != null && this.textOwner.onKey("cancel")) { return; }
          if(this.arrange != null && this.arrange.visible) { this.arrange.cancel(); return; }
@@ -4170,7 +4247,7 @@ package
 
       internal function acceptTop(param1:String):void
       {
-         if(this.frame() - this.lastOk < DOUBLE_FRAMES) { return; }
+         if(this.popDue || this.frame() - this.lastOk < DOUBLE_FRAMES) { return; }
          this.lastOk = this.frame();
          if(this.textOwner != null && this.textOwner.onKey("ok")) { return; }
          if(this.arrange != null && this.arrange.visible) { this.arrange.ok(); return; }
@@ -4318,7 +4395,19 @@ package
          }
       }
 
+      // Purpose: open the Settings window. Inputs: none. Outputs: the window asked
+      //    for; it is built and opened on the next settle frame (later), because the
+      //    gear press arrives inside the plugin's feed.
+      // Dependencies: later, openSettingsNow. Author: Moragar. Last modified: 2026-12-10.
       internal function openSettings():void
+      {
+         if(this.colors.previewing) { return; }
+         var self:HorizonShipBuilder = this;
+         this.later(function():void { self.openSettingsNow(); });
+      }
+
+      // Builds and opens the Settings window. Called on a settle frame only (openSettings).
+      private function openSettingsNow():void
       {
          if(this.colors.previewing) { return; }
          var s:HsbSettings = new HsbSettings(this.kit,this);
@@ -4331,7 +4420,19 @@ package
          this.note("SETTINGS open");
       }
 
+      // Purpose: open Arrange. Inputs: none. Outputs: Arrange asked for; its overlay is
+      //    built (the first time) and shown on the next settle frame (later), because
+      //    its key and its Settings button arrive inside the plugin's feed.
+      // Dependencies: later, openArrangeNow. Author: Moragar. Last modified: 2026-12-10.
       internal function openArrange():void
+      {
+         if(this.conflict) { return; }
+         var self:HorizonShipBuilder = this;
+         this.later(function():void { self.openArrangeNow(); });
+      }
+
+      // Builds and shows Arrange. Called on a settle frame only (openArrange).
+      private function openArrangeNow():void
       {
          if(this.conflict) { return; }
          while(this.pops.length > 0) { this.closePop(this.topPop(),false); }

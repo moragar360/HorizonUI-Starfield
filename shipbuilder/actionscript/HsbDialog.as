@@ -51,10 +51,31 @@ package
          this.body = [];
       }
 
-      // Purpose: open a pick menu. The caller sets anchorX/anchorY (or leaves it centered).
-      // Inputs: kit, builder, title, item rows, callback(id, data). Outputs: the open menu.
-      // Dependencies: HorizonShipBuilder.openPop.
-      internal static function menu(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:Array, param5:Function):HsbDialog
+      // Purpose: open a pick menu on the next settle frame. A press or a key that
+      //    asks for a menu arrives inside a call from the plugin or from the game's
+      //    input chain; the menu's text fields and its clip are not made there
+      //    (HorizonShipBuilder.later).
+      // Inputs: kit, builder, title, item rows, callback(id, data), and a function
+      //    that takes the built menu before it opens, to set anchorX/anchorY or the
+      //    focus (null leaves it centered and unfocused). The rows are read when the
+      //    menu is built, so the caller hands over a list it no longer changes.
+      // Outputs: none now; the open menu one frame later.
+      // Dependencies: HorizonShipBuilder.later and openPop, menu.
+      // Author: Moragar. Last modified: 2026-12-10.
+      internal static function menuLater(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:Array, param5:Function, param6:Function = null):void
+      {
+         param2.later(function():void
+         {
+            var d:HsbDialog = menu(param1,param2,param3,param4,param5);
+            if(param6 != null) { param6(d); }
+            param2.openPop(d);
+         });
+      }
+
+      // Purpose: build a pick menu. Called on a settle frame only (menuLater).
+      // Inputs: kit, builder, title, item rows, callback(id, data). Outputs: the menu,
+      //    painted and not yet open. Dependencies: paint.
+      private static function menu(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:Array, param5:Function):HsbDialog
       {
          var d:HsbDialog = new HsbDialog(param1,param2,"menu",param3);
          d.items = param4 != null ? param4 : [];
@@ -77,10 +98,19 @@ package
       }
 
       // Purpose: write one pill to pills\user as a shareable file and show where it went.
-      // Inputs: kit, builder, pill. Outputs: an open note; PILLS WRITE requests, one more for
-      //    each name already taken ("Name 2.json"...), so an earlier export is never replaced.
+      // Inputs: kit, builder, pill. Outputs: the note asked for; on the next settle frame
+      //    (HorizonShipBuilder.later) it opens and the PILLS WRITE requests go out, one
+      //    more for each name already taken ("Name 2.json"...), so an earlier export is
+      //    never replaced.
       // Dependencies: HsbPillModel.pillFile, HorizonShipBuilder.writeShare.
-      internal static function exportPill(param1:HsbKit, param2:HorizonShipBuilder, param3:Object):HsbDialog
+      // Author: Moragar. Last modified: 2026-12-10.
+      internal static function exportPill(param1:HsbKit, param2:HorizonShipBuilder, param3:Object):void
+      {
+         param2.later(function():void { exportNow(param1,param2,param3); });
+      }
+
+      // Builds and opens the export note and starts the write. Settle frame only (exportPill).
+      private static function exportNow(param1:HsbKit, param2:HorizonShipBuilder, param3:Object):void
       {
          var d:HsbDialog = new HsbDialog(param1,param2,"export","EXPORT PILL");
          d.subject = String(param3.name);
@@ -104,14 +134,21 @@ package
             d.paint();
             param2.note("PILLS export " + (param4 ? "ok" + (param6 > 1 ? " numbered" : "") : (param6 < 0 ? "failed, every name taken" : "failed")));
          });
-         return d;
       }
 
       // Purpose: ask before a destructive step. Focus starts on No; Esc answers No.
       // Inputs: kit, builder, question, subject (shown in the accent), body lines, the yes
-      //    label, callback(yes:Boolean). Outputs: the open modal dialog.
-      // Dependencies: HorizonShipBuilder.openPop.
-      internal static function confirm(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:String, param5:Array, param6:String, param7:Function):HsbDialog
+      //    label, callback(yes:Boolean). Outputs: the modal dialog asked for; it is
+      //    built and opened on the next settle frame (HorizonShipBuilder.later).
+      // Dependencies: HorizonShipBuilder.later and openPop.
+      // Author: Moragar. Last modified: 2026-12-10.
+      internal static function confirm(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:String, param5:Array, param6:String, param7:Function):void
+      {
+         param2.later(function():void { confirmNow(param1,param2,param3,param4,param5,param6,param7); });
+      }
+
+      // Builds and opens the confirm dialog. Settle frame only (confirm).
+      private static function confirmNow(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:String, param5:Array, param6:String, param7:Function):void
       {
          var d:HsbDialog = new HsbDialog(param1,param2,"confirm",param3);
          d.subject = param4 != null ? param4 : "";
@@ -128,17 +165,23 @@ package
          }
          d.drawFocus();
          param2.openPop(d);
-         return d;
       }
 
       // Purpose: a centered name dialog in the settings style.
       // Inputs: kit, builder, title, callback(name) on OK, the starting text, the
       //    length cap (24 by default; a maker name takes 64, the maker list's cap),
-      //    and true to take letters past ASCII (accented names). Outputs: the open
-      //    dialog. The field shows a caret. Enter confirms. Esc cancels.
-      //    Nothing blinks, so this is not per-frame work.
-      // Dependencies: openPop, beginText. Author: Moragar. Last modified: 2026-12-07.
-      internal static function askName(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:Function, param5:String = "", param6:int = 24, param7:Boolean = false):HsbDialog
+      //    and true to take letters past ASCII (accented names). Outputs: the dialog
+      //    asked for; it is built and opened, and takes the keyboard, on the next
+      //    settle frame (HorizonShipBuilder.later). The field shows a caret. Enter
+      //    confirms. Esc cancels. Nothing blinks, so this is not per-frame work.
+      // Dependencies: later, openPop, beginText. Author: Moragar. Last modified: 2026-12-10.
+      internal static function askName(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:Function, param5:String = "", param6:int = 24, param7:Boolean = false):void
+      {
+         param2.later(function():void { askNow(param1,param2,param3,param4,param5,param6,param7); });
+      }
+
+      // Builds and opens the name dialog. Settle frame only (askName).
+      private static function askNow(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:Function, param5:String, param6:int, param7:Boolean):void
       {
          var d:HsbDialog = new HsbDialog(param1,param2,"prompt",param3);
          d.modal = true;
@@ -156,7 +199,6 @@ package
          d.paint();
          param2.openPop(d);
          param2.beginText(d);
-         return d;
       }
 
       // File names keep letters, digits, space, dash and underscore; the DLL checks again.

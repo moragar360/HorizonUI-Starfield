@@ -55,14 +55,20 @@ package
       }
 
       // Purpose: open the panel for one selected part.
-      // Inputs: kit, builder, the selected row. Outputs: the open panel.
-      internal static function open(param1:HsbKit, param2:HorizonShipBuilder, param3:Object):HsbAssign
+      // Inputs: kit, builder, the selected row. Outputs: the panel asked for; it is
+      //    built and opened on the next settle frame, not inside the press or the menu
+      //    pick that asked (HorizonShipBuilder.later).
+      // Dependencies: HorizonShipBuilder.later and openPop.
+      // Author: Moragar. Last modified: 2026-12-10.
+      internal static function open(param1:HsbKit, param2:HorizonShipBuilder, param3:Object):void
       {
-         var box:HsbAssign = new HsbAssign(param1,param2,param3);
-         box.syncCategory();
-         box.paint();
-         param2.openPop(box);
-         return box;
+         param2.later(function():void
+         {
+            var box:HsbAssign = new HsbAssign(param1,param2,param3);
+            box.syncCategory();
+            box.paint();
+            param2.openPop(box);
+         });
       }
 
       // Purpose: every maker the menus offer. Inputs: the builder. Outputs: the
@@ -324,7 +330,8 @@ package
       // Purpose: a menu for maker or type.
       // Inputs: which field. Outputs: the choice, saved on the user file.
       //    Maker can be a typed custom name. Reset restores the shipped values.
-      // Dependencies: HsbDialog.menu. Author: Moragar. Last modified: 2026-12-06.
+      //    The menu is built and opened on the next settle frame.
+      // Dependencies: HsbDialog.menuLater. Author: Moragar. Last modified: 2026-12-10.
       private function openFieldMenu(param1:String):void
       {
          var list:Array = param1 == "maker" ? this.makerList() : ["(none)"].concat(this.typeList());
@@ -338,7 +345,7 @@ package
             i++;
          }
          var self:HsbAssign = this;
-         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,param1 == "maker" ? "MAKER" : "TYPE",items,function(param2:String, param3:*):void
+         HsbDialog.menuLater(this.kit,this.hsb,param1 == "maker" ? "MAKER" : "TYPE",items,function(param2:String, param3:*):void
          {
             if(param2 == "newmaker") { self.askMaker("new",""); return; }
             if(param2 == "renamemaker") { self.askMaker("rename",String(param3)); return; }
@@ -350,10 +357,11 @@ package
             }
             else { self.typeAt = at - 1; }
             self.write(false);
+         },function(param9:HsbDialog):void
+         {
+            param9.anchorX = self.x;
+            param9.anchorY = self.y + 80;
          });
-         menu.anchorX = this.x;
-         menu.anchorY = this.y + 80;
-         this.hsb.openPop(menu);
       }
 
       // Purpose: the maker menu rows. Inputs: every maker (shipped first) and the
@@ -463,8 +471,9 @@ package
       // Purpose: a category menu of game tabs and custom categories.
       // Inputs: the learned names. Outputs: the chosen category, saved to the
       //    user file. The shipped maker list is not written.
-      // Dependencies: HsbDialog.menu, HsbBrowser.categoryChoices.
-      // Author: Moragar. Last modified: 2026-12-06.
+      //    The menu is built and opened on the next settle frame.
+      // Dependencies: HsbDialog.menuLater, HsbBrowser.categoryChoices.
+      // Author: Moragar. Last modified: 2026-12-10.
       private function openCategoryMenu():void
       {
          var list:Array = this.categories();
@@ -472,16 +481,17 @@ package
          var customs:Array = browser != null ? browser.customCategoryNames() : [];
          var items:Array = HsbAssign.menuRows(list,customs,this.catAt);
          var self:HsbAssign = this;
-         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,"MOVE TO CATEGORY",items,function(param1:String, param2:*):void
+         HsbDialog.menuLater(this.kit,this.hsb,"MOVE TO CATEGORY",items,function(param1:String, param2:*):void
          {
             var at:int = int(param2);
             self.catAt = at <= 0 ? -1 : at;
             if(at >= 0 && String(list[at]) == "Custom") { self.focusId = "custom"; self.typing = "category"; self.beginCustom(); self.paint(); return; }
             self.write(false);
+         },function(param9:HsbDialog):void
+         {
+            param9.anchorX = self.x;
+            param9.anchorY = self.y + 80;
          });
-         menu.anchorX = this.x;
-         menu.anchorY = this.y + 80;
-         this.hsb.openPop(menu);
       }
 
       // Purpose: the panel's keys, from the keyboard and the controller.

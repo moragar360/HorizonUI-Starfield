@@ -1586,26 +1586,33 @@ package
       //    its own tab: before this menu a press left for that tab, where the part
       //    was not in the list, and nothing could move it back.
       // Inputs: the Moved-here row (poolRow: form id, name, the tab it came from).
-      // Outputs: the row drawn selected and a menu under it: place the part, open
-      //    the Assign panel for it, move it back to its own tab, or reset it. The
-      //    menu opens with its first row focused, so Accept on the keyboard or the
-      //    controller acts without an arrow press first.
-      // Dependencies: HsbDialog.menu and focusFirst, beginJump, HsbAssign.open,
-      //    moveBack. Runs on a press on the row, or on Accept while the keys stand
-      //    on it (movedKey). No game call until a row of the menu is picked.
-      // Author: Moragar. Last modified: 2026-12-09.
+      // Outputs: the row drawn selected, and a menu under it asked for: place the
+      //    part, open the Assign panel for it, move it back to its own tab, or reset
+      //    it. This call only remembers the row and returns. The press and the
+      //    Accept that ask arrive inside a call from the plugin (feed) or from the
+      //    game's input chain, and a dialog built there links new clips into the
+      //    display list in the middle of that call. The menu is built and opened on
+      //    the next settle frame (HsbDialog.menuLater), with its first row focused,
+      //    so Accept on the keyboard or the controller acts without an arrow press
+      //    first. Until then the hub holds the input (popDue).
+      // Dependencies: HsbDialog.menuLater and focusFirst, anchorMoved, beginJump,
+      //    HsbAssign.open, moveBack. Runs on a press on the row, or on Accept while
+      //    the keys stand on it (movedKey). No game call until a row of the menu is
+      //    picked.
+      // Author: Moragar. Last modified: 2026-12-10.
       private function openMoved(param1:Object):void
       {
          var home:String = String(param1.findTab);
          var self:HsbBrowser = this;
-         this.movedSel = String(param1.formId);
+         var formId:String = String(param1.formId);
+         this.movedSel = formId;
          var items:Array = [
             {"label":"Place part","id":"moved","data":"place","right":home},
             {"label":"Assign\u2026","id":"moved","data":"assign"},
             {"label":"Move back to " + home,"id":"moved","data":"back","accent":true},
             {"label":"Reset part","id":"moved","data":"reset","accent":true}
          ];
-         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,"MOVED PART",items,function(param2:String, param3:*):void
+         HsbDialog.menuLater(this.kit,this.hsb,"MOVED PART",items,function(param2:String, param3:*):void
          {
             switch(String(param3))
             {
@@ -1624,19 +1631,31 @@ package
                   self.moveBack(param1,true);
                   break;
             }
-         });
-         // The menu hangs under the pressed row, inside the browser card.
-         var at:Object = this.hitFor("leaf",String(param1.id));
-         if(at != null)
+         },function(param9:HsbDialog):void
          {
-            var right:Number = this.x + (this.boxW - 8 - menu.boxW) * this.scaleX;
-            menu.anchorX = Math.max(this.x + 8 * this.scaleX,Math.min(this.x + (Number(at.x) + 24) * this.scaleX,right));
-            menu.anchorY = this.y + (Number(at.y) + Number(at.h) + 2) * this.scaleY;
-         }
-         menu.focusFirst();
-         this.hsb.openPop(menu);
+            self.anchorMoved(param9,formId);
+            param9.focusFirst();
+         });
          this.hsb.note("MOVED menu from=" + home);
          this.invalidate();
+      }
+
+      // Purpose: hang the moved-part menu under its row, inside the browser card.
+      // Inputs: the menu, built and not yet open, and the part's form id. The row is
+      //    looked up again by that id, because the list may have been built again
+      //    since the press. Outputs: the menu's anchor; when the row is not drawn any
+      //    more the menu stays centered, and its rows still act on the part by its id.
+      // Dependencies: movedNear, HsbBox.hitFor. Runs once, on the settle frame that
+      //    builds the menu.
+      // Author: Moragar. Last modified: 2026-12-10.
+      private function anchorMoved(param1:HsbDialog, param2:String):void
+      {
+         var row:Object = this.movedNear(param2,0);
+         var at:Object = row != null ? this.hitFor("leaf",String(row.id)) : null;
+         if(at == null) { return; }
+         var right:Number = this.x + (this.boxW - 8 - param1.boxW) * this.scaleX;
+         param1.anchorX = Math.max(this.x + 8 * this.scaleX,Math.min(this.x + (Number(at.x) + 24) * this.scaleX,right));
+         param1.anchorY = this.y + (Number(at.y) + Number(at.h) + 2) * this.scaleY;
       }
 
       // A saved row as the Assign panel takes it: Assign saves by form id, and a saved
@@ -5098,12 +5117,11 @@ package
          }
          items.push({"label":"Name","id":"sort","data":"name","on":this.sortCol == "name"});
          var self:HsbBrowser = this;
-         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,"SORT",items,function(param1:String, param2:*):void
+         HsbDialog.menuLater(this.kit,this.hsb,"SORT",items,function(param1:String, param2:*):void
          {
             if(String(param2) == "" || String(param2) == "name") { self.setSort(String(param2),false); }
             else { self.sortBy(String(param2)); }
-         });
-         this.popBelow(menu,"sort");
+         },function(param9:HsbDialog):void { self.anchorBelow(param9,"sort"); });
       }
 
       // The makers that did not fit on the grid's maker row (mockup 4 shows three).
@@ -5118,12 +5136,11 @@ package
             i++;
          }
          var self:HsbBrowser = this;
-         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,"MAKER",items,function(param1:String, param2:*):void
+         HsbDialog.menuLater(this.kit,this.hsb,"MAKER",items,function(param1:String, param2:*):void
          {
             self.makerChip = String(param2);
             self.afterFilter();
-         });
-         this.popBelow(menu,"makermore");
+         },function(param9:HsbDialog):void { self.anchorBelow(param9,"makermore"); });
       }
 
       private function openMore():void
@@ -5142,11 +5159,10 @@ package
             i++;
          }
          var self:HsbBrowser = this;
-         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,"MORE",items,function(param1:String, param2:*):void
+         HsbDialog.menuLater(this.kit,this.hsb,"MORE",items,function(param1:String, param2:*):void
          {
             if(param1 == "pill") { self.hsb.pills.toggle(String(param2)); self.afterPills(); }
-         });
-         this.popBelow(menu,"more");
+         },function(param9:HsbDialog):void { self.anchorBelow(param9,"more"); });
       }
 
       // Purpose: the pills gear: Import, Export / Share and Manage in one menu, so the More
@@ -5159,12 +5175,11 @@ package
          items.push({"label":"Export / Share\u2026","id":"export"});
          items.push({"label":"Manage pills\u2026","id":"manage"});
          var self:HsbBrowser = this;
-         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,"PILLS",items,function(param1:String, param2:*):void
+         HsbDialog.menuLater(this.kit,this.hsb,"PILLS",items,function(param1:String, param2:*):void
          {
             if(param1 == "import") { HsbPillImport.openFor(self.kit,self.hsb,self); }
             else if(param1 == "export" || param1 == "manage") { self.openManage(param1 == "export"); }
-         });
-         this.popBelow(menu,"pillgear");
+         },function(param9:HsbDialog):void { self.anchorBelow(param9,"pillgear"); });
       }
 
       internal function openManage(param1:Boolean):void
@@ -5178,37 +5193,56 @@ package
             i++;
          }
          var self:HsbBrowser = this;
-         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,param1 ? "EXPORT / SHARE" : "MANAGE PILLS",items,function(param2:String, param3:*):void
+         HsbDialog.menuLater(this.kit,this.hsb,param1 ? "EXPORT / SHARE" : "MANAGE PILLS",items,function(param2:String, param3:*):void
          {
             var p:Object = self.hsb.pills.byId(String(param3));
             if(p == null) { return; }
             if(param2 == "export") { HsbDialog.exportPill(self.kit,self.hsb,p); }
             else { self.openEditor(p); }
-         });
-         this.popBelow(menu,"pillgear");
+         },function(param9:HsbDialog):void { self.anchorBelow(param9,"pillgear"); });
       }
 
+      // Purpose: open the pill editor. Inputs: the pill to edit, or null for a new
+      //    one. Outputs: the editor asked for; it is built and opened on the next
+      //    settle frame (HorizonShipBuilder.later), not inside the press or the menu
+      //    pick that asked. Author: Moragar. Last modified: 2026-12-10.
       internal function openEditor(param1:Object):void
       {
-         var ed:HsbPillEditor = new HsbPillEditor(this.kit,this.hsb,this,param1);
-         // Mockup 2: the editor overlaps the browser, 23 px in from its right edge.
-         ed.anchorX = this.x + (this.boxW - 23 - ed.boxW) * this.scaleX;
-         ed.anchorY = this.y + 96 * this.scaleY;
-         this.hsb.openPop(ed);
+         var self:HsbBrowser = this;
+         this.hsb.later(function():void
+         {
+            var ed:HsbPillEditor = new HsbPillEditor(self.kit,self.hsb,self,param1);
+            // Mockup 2: the editor overlaps the browser, 23 px in from its right edge.
+            ed.anchorX = self.x + (self.boxW - 23 - ed.boxW) * self.scaleX;
+            ed.anchorY = self.y + 96 * self.scaleY;
+            self.hsb.openPop(ed);
+         });
       }
 
+      // Purpose: open the column chooser. Outputs: the chooser asked for; it is
+      //    built and opened on the next settle frame (HorizonShipBuilder.later).
+      // Author: Moragar. Last modified: 2026-12-10.
       private function openColumns():void
       {
-         var pop:HsbColumns = new HsbColumns(this.kit,this.hsb,this);
-         // Mockup 8: the chooser hangs left of the browser, its top just under the sort row.
-         pop.anchorX = this.x + (226 - pop.boxW) * this.scaleX;
-         pop.anchorY = this.y + (this.ctrlY + this.kit.u(28) + 4) * this.scaleY;
-         this.colsPop = pop;
-         this.hsb.openPop(pop);
-         this.invalidate();
+         var self:HsbBrowser = this;
+         this.hsb.later(function():void
+         {
+            var pop:HsbColumns = new HsbColumns(self.kit,self.hsb,self);
+            // Mockup 8: the chooser hangs left of the browser, its top just under the sort row.
+            pop.anchorX = self.x + (226 - pop.boxW) * self.scaleX;
+            pop.anchorY = self.y + (self.ctrlY + self.kit.u(28) + 4) * self.scaleY;
+            self.colsPop = pop;
+            self.hsb.openPop(pop);
+            self.invalidate();
+         });
       }
 
-      private function popBelow(param1:HsbBox, param2:String):void
+      // Purpose: hang a popup under one of the browser's controls. Inputs: the popup,
+      //    built and not yet open, and the control's id. Outputs: its anchor; a control
+      //    that is no longer drawn leaves the popup centered. Runs when the popup is
+      //    built, on a settle frame (HsbDialog.menuLater), so it reads the controls as
+      //    they are drawn then. Author: Moragar. Last modified: 2026-12-10.
+      private function anchorBelow(param1:HsbBox, param2:String):void
       {
          var at:Object = null;
          var i:int = 0;
@@ -5226,7 +5260,6 @@ package
             param1.anchorX = Math.max(this.x + 8 * this.scaleX,Math.min(left,right));
             param1.anchorY = this.y + (Number(at.y) + Number(at.h) + 6) * this.scaleY;
          }
-         this.hsb.openPop(param1);
       }
 
       // Counts for the editor's "Matches N parts" line. A pill whose every rule is skipped on

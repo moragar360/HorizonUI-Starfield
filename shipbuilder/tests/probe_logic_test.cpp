@@ -1216,7 +1216,7 @@ static void CheckMovie(const fs::path& root)
          if(!param1 || (param2 != STICK_DOWN && param2 != STICK_UP)) { return held; }
          if(held)
          {
-            if(this.browserKeys() && this.topPop() == null && !(this.arrange != null && this.arrange.visible) && this.textOwner == null) { this.browser.stickStep(param2 == STICK_DOWN ? 1 : -1); }
+            if(this.browserKeys() && this.topPop() == null && !this.popDue && !(this.arrange != null && this.arrange.visible) && this.textOwner == null) { this.browser.stickStep(param2 == STICK_DOWN ? 1 : -1); }
             return true;
          }
          return this.browserStep(param2 == STICK_DOWN ? 1 : -1,true);
@@ -1252,14 +1252,15 @@ static void CheckMovie(const fs::path& root)
          if(param2)
          {
             this.heldEvents[param1] = open ? this.frame() : -1;
-            if(capture) { this.padEvent(param1); }
+            // A popup that is asked for and not built yet takes the press and does nothing.
+            if(capture && !this.popDue) { this.padEvent(param1); }
             return open;
          }
          var pressed:int = this.heldEvents[param1] != null ? int(this.heldEvents[param1]) : -1;
          delete this.heldEvents[param1];
          var held:Boolean = pressed >= 0;
          if(!capture) { return held || open; }
-         if(!held) { return true; }
+         if(!held || this.popDue) { return true; }
          // The same key press may also have arrived as a DLL key token (cancelTop/acceptTop
          // stamp the frame), so a release acts only when nothing acted since its press.
          // A press in the text grace belongs to the field that just ended (inside a popup the
@@ -1270,8 +1271,8 @@ static void CheckMovie(const fs::path& root)
          return true;
       }
 )AS", "controller events are consumed only while Horizon captures (or in the text grace after a field ends, or a Down the parts list took), Accept and Cancel act once on release");
-	Expect(Has(FunctionBody(hub, "cancelTop", "internal"), "if(this.frame() - this.lastCancel < DOUBLE_FRAMES) { return; }") &&
-		Has(FunctionBody(hub, "acceptTop", "internal"), "if(this.frame() - this.lastOk < DOUBLE_FRAMES) { return; }"), "a cancel or accept acts once per press");
+	Expect(Has(FunctionBody(hub, "cancelTop", "internal"), "if(this.popDue || this.frame() - this.lastCancel < DOUBLE_FRAMES) { return; }") &&
+		Has(FunctionBody(hub, "acceptTop", "internal"), "if(this.popDue || this.frame() - this.lastOk < DOUBLE_FRAMES) { return; }"), "a cancel or accept acts once per press, and not at all while a popup is asked for and not built yet");
 	Expect(Has(FunctionBody(hub, "cancelTop", "internal"), "if(this.browserKeys()) { this.browser.releaseKeys(\"cancel\"); }") &&
 			InOrder(FunctionBody(browser, "releaseKeys", "internal"), { "this.endKeys(param1);", "this.closeGrid();" }) && !Has(FunctionBody(browser, "releaseKeys", "internal"), "return"),
 		"Esc closes the category grid and gives the keys back from a Moved-here row, whichever is on");
@@ -1875,7 +1876,7 @@ static void CheckMovie(const fs::path& root)
 					InOrder(FunctionBody(browser, "openPillTools"), {"items.push({\"label\":\"Import pills\\u2026\",\"id\":\"import\"});",
 								     "items.push({\"label\":\"Export / Share\\u2026\",\"id\":\"export\"});",
 								     "items.push({\"label\":\"Manage pills\\u2026\",\"id\":\"manage\"});", "HsbPillImport.openFor(self.kit,self.hsb,self);",
-								     "self.openManage(param1 == \"export\");", "this.popBelow(menu,\"pillgear\");"}) &&
+								     "self.openManage(param1 == \"export\");", "self.anchorBelow(param9,\"pillgear\");"}) &&
 					Has(FunctionBody(browser, "onAct", "override internal"), "case \"pillgear\": this.openPillTools(); break;"),
 				"the pills gear holds Import, Export and Manage, and More lists only pills that did not fit");
 		}
@@ -2060,7 +2061,7 @@ static void CheckMovie(const fs::path& root)
 		Expect(InOrder(FunctionBody(hub, "numberedName", "internal static"), {"if(param2 <= 1) { return param1.substring(0,param3); }",
 					   "var tail:String = \" \" + param2;", "return HsbPillModel.trim(param1.substring(0,param3 - tail.length)) + tail;"}),
 			"a numbered name keeps its number within the length cap");
-		const std::string exportPill = FunctionBody(dialog, "exportPill", "internal static");
+		const std::string exportPill = FunctionBody(dialog, "exportNow", "private static");
 		Expect(InOrder(exportPill, {"var stem:String = safeFileName(String(param3.name));", "var text:String = HsbPillModel.pillFile(param3);",
 					   "param2.writeShare(\"PILLS\",\".json\",1,function(param4:int):String { return HorizonShipBuilder.numberedName(stem,param4,MAX_STEM); },",
 					   "function(param4:int):String { return text; }", "d.state = param4 ? \"ok\" : (param6 < 0 ? \"taken\" : \"fail\");",
@@ -2442,8 +2443,8 @@ static void CheckV6Keys(const fs::path& root)
 		"the text grace covers Accept, Enter, Cancel and Escape for TEXT_GRACE frames");
 	const std::string wants = FunctionBody(hub, "wantsEvent", "public");
 	Expect(InOrder(wants, {"var capture:Boolean = this.capturing();", "var open:Boolean = capture || this.textGrace(param1);", "if(param2)",
-				   "this.heldEvents[param1] = open ? this.frame() : -1;", "if(capture) { this.padEvent(param1); }", "return open;",
-				   "if(!capture) { return held || open; }", "if(!held) { return true; }"}),
+				   "this.heldEvents[param1] = open ? this.frame() : -1;", "if(capture && !this.popDue) { this.padEvent(param1); }", "return open;",
+				   "if(!capture) { return held || open; }", "if(!held || this.popDue) { return true; }"}),
 		"a press in the text grace is consumed (and so is its release), and only a capture acts on it");
 	Expect(InOrder(FunctionBody(browser, "stopFind"), {"this.findOn = false;", "this.hsb.endText(this);"}) &&
 			InOrder(FunctionBody(browser, "clearFind"), {"this.findText = \"\";", "if(this.findOn) { this.stopFind(); }", "this.afterFilter();"}) &&
@@ -2597,7 +2598,7 @@ static void CheckV6f(const fs::path& root)
 
 	// S1
 	const std::string wants = FunctionBody(hub, "wantsEvent", "public");
-	Expect(InOrder(wants, {"if(!held) { return true; }", "var late:Boolean = pressed - this.lastTextEnd <= TEXT_GRACE;",
+	Expect(InOrder(wants, {"if(!held || this.popDue) { return true; }", "var late:Boolean = pressed - this.lastTextEnd <= TEXT_GRACE;",
 				   "if(this.lastCancel < pressed && !late) { this.cancelTop(\"pad\"); }", "if(this.lastOk < pressed && !late) { this.acceptTop(\"pad\"); }"}),
 		"a release whose press came in the text grace never cancels or accepts the popup that holds the field");
 	// S3 and N4
@@ -2648,22 +2649,51 @@ static void CheckV6f(const fs::path& root)
 			hsb::SyncLine("SYNC " + std::string(40, 'x'), tag) && tag.size() == 24,
 		"a SYNC line carries a short tag");
 	// A crash to desktop on a press on a Moved-here row: the fault was in Scaleform's display
-	// list under the plugin's hsbFeed call. The press log asks Scaleform nothing.
+	// list under the plugin's hsbFeed call. Two things are pinned. The press log asks
+	// Scaleform nothing. Nothing that opens a popup builds it inside the call that asks.
 	{
 		const fs::path asRoot = root / "actionscript";
 		const std::string hubAs = ReadFile(asRoot / "HorizonShipBuilder.as");
+		const std::string dialogAs = ReadFile(asRoot / "HsbDialog.as");
 		bool noTopTest = true;
+		bool noDirectMenu = true;
 		for (const char* name : { "HorizonShipBuilder.as", "HsbBrowser.as", "HsbDialog.as", "HsbAssign.as", "HsbBulk.as", "HsbPillEditor.as", "HsbPillImport.as",
 				     "HsbSettings.as", "HsbColumns.as", "HsbBox.as", "HsbHangar.as", "HsbKit.as", "HsbArrange.as", "HsbColors.as", "HsbFlight.as", "HsbPillModel.as",
 				     "HsbJson.as", "HorizonShipBuilderProbe.as" }) {
 			const std::string body = ReadFile(asRoot / name);
 			if (body.empty() || Has(body, "getTopMostEntity") || Has(body, "topName")) noTopTest = false;
+			if (std::string(name) != "HsbDialog.as" && Has(body, "HsbDialog.menu(")) noDirectMenu = false;
 		}
 		Expect(noTopTest && Has(FunctionBody(hubAs, "onPointer"), "this.note(\"PRESS \" + int(param2) + \",\" + int(param3) + \" box=\" + target.name + \" hit=\" + (hit != null ? String(hit.id) : \"-\")); }") &&
 				!Has(FunctionBody(hubAs, "onPointer"), "top="),
 			"a press is logged from Horizon's own boxes; no Horizon class asks Scaleform what is under the pointer");
+		Expect(InOrder(FunctionBody(hubAs, "later", "internal"), { "if(param1 == null || this.stage == null) { return; }", "this.dueLater.push(param1);", "this.settle();" }) &&
+				InOrder(FunctionBody(hubAs, "onFrame"), { "this.pumps++;", "if(this.dueLater.length > 0) { this.runLater(); }", "this.retryFaces(now);" }) &&
+				InOrder(FunctionBody(hubAs, "runLater"), { "while(this.dueLater.length > 0 && rounds < LATER_ROUNDS)", "this.dueLater = [];", "try { (due[i] as Function)(); }",
+					"catch(err:*) { this.note(\"LATER fault \" + faultId(err)); }", "if(this.dueLater.length > 0) { this.settle(); }", "this.exchange();" }) &&
+				Has(hubAs, "private static const LATER_ROUNDS:int = 4;") &&
+				Has(FunctionBody(hubAs, "capturing", "internal"), "return this.pops.length > 0 || this.dueLater.length > 0 ||") &&
+				CountOf(hubAs, "this.runLater();") == 1 && CountOf(hubAs, "Event.ENTER_FRAME,this.onFrame") == 2,
+			"a popup asked for is kept, holds the input, and is built on the settle's own frame: no timer and no second listener");
+		Expect(noDirectMenu && Has(dialogAs, "private static function menu(") &&
+				InOrder(FunctionBody(dialogAs, "menuLater", "internal static"), { "param2.later(function():void", "var d:HsbDialog = menu(param1,param2,param3,param4,param5);",
+					"if(param6 != null) { param6(d); }", "param2.openPop(d);" }) &&
+				Has(FunctionBody(dialogAs, "exportPill", "internal static"), "param2.later(function():void { exportNow(") &&
+				Has(FunctionBody(dialogAs, "confirm", "internal static"), "param2.later(function():void { confirmNow(") &&
+				Has(FunctionBody(dialogAs, "askName", "internal static"), "param2.later(function():void { askNow(") &&
+				Has(FunctionBody(ReadFile(asRoot / "HsbAssign.as"), "open", "internal static"), "param2.later(function():void") &&
+				Has(FunctionBody(ReadFile(asRoot / "HsbBulk.as"), "open", "internal static"), "param2.later(function():void") &&
+				Has(FunctionBody(ReadFile(asRoot / "HsbPillImport.as"), "openFor", "internal static"), "param2.later(function():void") &&
+				Has(FunctionBody(ReadFile(asRoot / "HsbBrowser.as"), "openEditor", "internal"), "this.hsb.later(function():void") &&
+				Has(FunctionBody(ReadFile(asRoot / "HsbBrowser.as"), "openColumns"), "this.hsb.later(function():void") &&
+				Has(FunctionBody(hubAs, "openSettings", "internal"), "this.later(function():void { self.openSettingsNow(); });") &&
+				Has(FunctionBody(hubAs, "openArrange", "internal"), "this.later(function():void { self.openArrangeNow(); });") &&
+				!Has(FunctionBody(hubAs, "openSettings", "internal"), "new HsbSettings") && !Has(FunctionBody(hubAs, "openArrange", "internal"), "new HsbArrange"),
+			"every menu, dialog, panel and window is built through later: none inside the call that asks for it");
 		const std::string readme0 = ReadFile(root / "README_P0.md");
-		Expect(Has(readme0, "`PRESS x,y box=<panel> hit=<control>`"), "the README names the press line");
+		Expect(Has(readme0, "`PRESS x,y box=<panel> hit=<control>`") && Has(readme0, "`LATER fault <error number>`") &&
+				Has(readme0, "the next settle frame, which the movie runs itself, builds and opens it"),
+			"the README names the press line and the deferred popups");
 	}
 	const std::string drive = CppBody(plugin, "void DriveMovie(");
 	Expect(InOrder(drive, {"const std::string feed = TakeFeed();", "textActive = g_in.text;", "if (hsb::FeedWantsSync(feed, textActive)) {", "FlushLog();",
@@ -4024,8 +4054,8 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(browser, "sameCategory", "internal static"), "if(a.length == 0 || b.length == 0) { return false; }") &&
 			Has(FunctionBody(browser, "assignMakers"), "r.tab = this.tabName;"),
 		"a Habs pill matches Habs [Deimos] and the open tab, and does not keep a weapon row");
-	Expect(Has(FunctionBody(dialog, "askName", "internal static"), "d.anchorX = -1;") &&
-			Has(FunctionBody(dialog, "askName", "internal static"), "param2.beginText(d);") &&
+	Expect(Has(FunctionBody(dialog, "askNow", "private static"), "d.anchorX = -1;") &&
+			Has(FunctionBody(dialog, "askNow", "private static"), "param2.beginText(d);") &&
 			Has(FunctionBody(dialog, "paintPrompt"), "\"OK\"") &&
 			Has(FunctionBody(dialog, "paintPrompt"), "\"Cancel\"") &&
 			Has(FunctionBody(dialog, "paintPrompt"), "k.put(field,before + \"|\" + after);") &&
@@ -4042,8 +4072,8 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "\"TYPE\"") &&
 			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "\"$HSB Tag\",\"Tag\""),
 		"Assign edits maker and type from menus, the tag as text, and Clear resets the part");
-	Expect(Has(FunctionBody(hub, "openSettings", "internal"), "s.anchorX = -1;") &&
-			Has(FunctionBody(hub, "openSettings", "internal"), "s.anchorY = -1;") &&
+	Expect(Has(FunctionBody(hub, "openSettingsNow"), "s.anchorX = -1;") &&
+			Has(FunctionBody(hub, "openSettingsNow"), "s.anchorY = -1;") &&
 			Has(FunctionBody(hub, "placePops"), "if(p.anchorX < 0)"),
 		"the settings window is centered on the screen");
 	Expect(Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintHead"), "k.text(16,HsbKit.TEXT,true,2.4)") &&
@@ -4905,7 +4935,7 @@ static void CheckRound4(const fs::path& root)
 			!Has(assign, "MAKERS.concat([\"Custom\"])") &&
 			!Has(FunctionBody(assign, "openFieldMenu"), "items.length < 24") &&
 			Has(FunctionBody(assign, "askMaker"), "HsbDialog.askName(") &&
-			Has(FunctionBody(dialog, "askName", "internal static"), "d.promptText = param5 != null ? param5.substring(0,d.promptMax) : \"\";") &&
+			Has(FunctionBody(dialog, "askNow", "private static"), "d.promptText = param5 != null ? param5.substring(0,d.promptMax) : \"\";") &&
 			Has(FunctionBody(assign, "askMaker"), "HorizonShipBuilder.MAKER_NAME_CAP,true);") &&
 			Has(FunctionBody(browser, "customMakerNames", "internal"), "this.hsb.callDll(\"makerlist\",\"\")") &&
 			Has(FunctionBody(browser, "saveMakers"), "this.hsb.callDll(\"makersave\",lines)") &&
@@ -4966,7 +4996,7 @@ static void CheckRound4(const fs::path& root)
 			Has(FunctionBody(settings, "fitWindow"), "Math.max(1000,Math.min(1260,maxW - 48))") &&
 			Has(FunctionBody(kit, "u", "internal"), "this.lrg && !this.flat"),
 		"Settings uses the HUD Settings lengths and window fit in both movies");
-	Expect(Has(FunctionBody(settings, "openDrop"), "HsbDialog.menu(") &&
+	Expect(Has(FunctionBody(settings, "openDrop"), "HsbDialog.menuLater(") &&
 			Has(FunctionBody(settings, "activate"), "else if(kind == \"step\" || kind == \"drop\") { this.openDrop(key); }") &&
 			Has(FunctionBody(settings, "onAct", "override internal"), "case \"drop\":") &&
 			Has(FunctionBody(settings, "step"), "var opts:Array = this.dropOptions(param1);") &&
@@ -5145,7 +5175,7 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 	Expect(quiet && Has(columns, "override internal function onWheel(") && Has(FunctionBody(columns, "scrollAvail"), "if(to == this.availAt) { return false; }") &&
 			!Has(columns, "saveSettings") && !Has(columns, "callDll"),
 		"the column chooser scrolls on input only, repaints only when the window moved, and writes nothing while scrolling");
-	Expect(InOrder(FunctionBody(browser, "openMoved"), { "this.movedSel = ", "HsbDialog.menu(" }) && Has(FunctionBody(browser, "moveBack"), "this.saveAssign([") &&
+	Expect(InOrder(FunctionBody(browser, "openMoved"), { "this.movedSel = ", "HsbDialog.menuLater(" }) && Has(FunctionBody(browser, "moveBack"), "this.saveAssign([") &&
 			Has(FunctionBody(browser, "availableColumns", "internal"), "return uniqueIds(out);") && Has(FunctionBody(browser, "columnLabel", "internal"), "\"tag\":\"Tag\""),
 		"a moved part opens its menu in place, a move back is one assignment, and the column list has Tag and no repeats");
 
@@ -5228,9 +5258,10 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 			Has(FunctionBody(hub, "onKey"), "this.browser.onKey(param1);"),
 		"a Down or Up that arrives by two or three roads takes one step, into, on and out of the Moved-here rows");
 	const std::string dialog = ReadFile(root / "actionscript" / "HsbDialog.as");
-	Expect(InOrder(FunctionBody(browser, "openMoved"), { "HsbDialog.menu(", "menu.focusFirst();", "this.hsb.openPop(menu);" }) &&
+	Expect(InOrder(FunctionBody(browser, "openMoved"), { "HsbDialog.menuLater(", "self.anchorMoved(param9,formId);", "param9.focusFirst();" }) &&
 			InOrder(FunctionBody(dialog, "focusFirst", "internal"), { "if(this.focusAt >= 0) { return; }", "this.moveFocus(1);" }) &&
-			!Has(FunctionBody(dialog, "menu", "internal static"), "focusFirst") && !Has(FunctionBody(dialog, "menu", "internal static"), "moveFocus"),
+			!Has(FunctionBody(dialog, "menu", "private static"), "focusFirst") && !Has(FunctionBody(dialog, "menu", "private static"), "moveFocus") &&
+			!Has(FunctionBody(dialog, "menuLater", "internal static"), "focusFirst"),
 		"the moved-part menu opens with its first row focused, and other menus open as before");
 	for (const char* name : { "keyStep", "movedKey", "movedNear", "endKeys", "stickStep", "stepEcho", "onListKey", "checkKeyRow", "showMoved", "syncPause" }) {
 		const std::string access = std::string(name) == "keyStep" || std::string(name) == "endKeys" || std::string(name) == "stickStep" || std::string(name) == "stepEcho" ? "internal" : "private";

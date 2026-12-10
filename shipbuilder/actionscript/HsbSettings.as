@@ -1223,10 +1223,11 @@ package
       }
 
       // Purpose: open a value row's option menu under its box.
-      // Inputs: the row key. Outputs: an open menu; a pick applies it and
-      //    repaints. Esc or a click outside closes it with no change.
-      // Dependencies: HsbDialog.menu, dropOptions, setDrop.
-      // Author: Moragar. Last modified: 2026-12-07.
+      // Inputs: the row key. Outputs: the menu asked for; it opens on the next settle
+      //    frame (HsbDialog.menuLater). A pick applies it and repaints. Esc or a
+      //    click outside closes it with no change.
+      // Dependencies: HsbDialog.menuLater, dropOptions, setDrop.
+      // Author: Moragar. Last modified: 2026-12-10.
       private function openDrop(param1:String):void
       {
          var opts:Array = this.dropOptions(param1);
@@ -1241,19 +1242,19 @@ package
          }
          var self:HsbSettings = this;
          var row:Object = this.rowFor(param1);
-         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,row != null ? String(row.n) : "",items,function(param2:String, param3:*):void
+         HsbDialog.menuLater(this.kit,this.hsb,row != null ? String(row.n) : "",items,function(param2:String, param3:*):void
          {
             var at:int = int(param3);
             if(at >= 0 && at < opts.length) { self.setDrop(param1,opts[at].value); }
             self.paint();
-         });
-         var box:Object = this.dropBox[param1];
-         if(box != null)
+         },function(param9:HsbDialog):void
          {
-            menu.anchorX = this.x + Number(box.x) * this.scaleX;
-            menu.anchorY = this.y + Number(box.y) * this.scaleY;
-         }
-         this.hsb.openPop(menu);
+            // Built on the next settle frame: the menu hangs where the row is drawn then.
+            var box:Object = self.dropBox[param1];
+            if(box == null) { return; }
+            param9.anchorX = self.x + Number(box.x) * self.scaleX;
+            param9.anchorY = self.y + Number(box.y) * self.scaleY;
+         });
       }
 
       private function rowFor(param1:String):Object

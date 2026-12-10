@@ -476,12 +476,14 @@ package
          return items;
       }
 
-      // Rule -1 adds a new rule with the picked field.
+      // Rule -1 adds a new rule with the picked field. This menu and the two after it
+      // are built and opened on the next settle frame (HsbDialog.menuLater), under the
+      // control as it is drawn then.
       private function openFieldMenu(param1:int, param2:Object):void
       {
          var self:HsbPillEditor = this;
          var current:String = param1 >= 0 && this.rules()[param1] != null ? String(this.rules()[param1].field) : "";
-         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,param1 < 0 ? "ADD RULE" : "FIELD",this.fieldItems(current),function(param3:String, param4:*):void
+         HsbDialog.menuLater(this.kit,this.hsb,param1 < 0 ? "ADD RULE" : "FIELD",this.fieldItems(current),function(param3:String, param4:*):void
          {
             var field:String = String(param4);
             var ops:Array = HsbPillModel.opsFor(field);
@@ -495,9 +497,7 @@ package
             }
             else if(String(self.rules()[param1].field) != field) { self.rules()[param1] = fresh; }
             self.paint();
-         });
-         this.anchorUnder(menu,param2);
-         this.hsb.openPop(menu);
+         },function(param9:HsbDialog):void { self.anchorUnder(param9,param2); });
       }
 
       private function openOpMenu(param1:int):void
@@ -513,13 +513,11 @@ package
             i++;
          }
          var self:HsbPillEditor = this;
-         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,"",items,function(param2:String, param3:*):void
+         HsbDialog.menuLater(this.kit,this.hsb,"",items,function(param2:String, param3:*):void
          {
             rule.op = String(param3);
             self.paint();
-         });
-         this.anchorUnder(menu,this.hitFor("op",param1));
-         this.hsb.openPop(menu);
+         },function(param9:HsbDialog):void { self.anchorUnder(param9,self.hitFor("op",param1)); });
       }
 
       // Values for maker, size, class, category and tag rules. A pick toggles the value in or out.
@@ -551,15 +549,13 @@ package
             i++;
          }
          var self:HsbPillEditor = this;
-         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,HsbPillModel.fieldLabel(field),items,function(param2:String, param3:*):void
+         HsbDialog.menuLater(this.kit,this.hsb,HsbPillModel.fieldLabel(field),items,function(param2:String, param3:*):void
          {
             var at:int = values.indexOf(String(param3));
             if(at >= 0) { values.splice(at,1); }
             else if(values.length < MAX_VALUES) { values.push(String(param3)); }
             self.paint();
-         });
-         this.anchorUnder(menu,this.hitFor("chipadd",param1));
-         this.hsb.openPop(menu);
+         },function(param9:HsbDialog):void { self.anchorUnder(param9,self.hitFor("chipadd",param1)); });
       }
 
       private function save():void

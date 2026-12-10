@@ -51,13 +51,17 @@ package
       }
 
       // Purpose: open the list from Ship Builder settings.
-      // Inputs: kit and the builder. Outputs: the open list.
-      internal static function open(param1:HsbKit, param2:HorizonShipBuilder):HsbBulk
+      // Inputs: kit and the builder. Outputs: the list asked for; it is built and
+      //    opened on the next settle frame (HorizonShipBuilder.later).
+      // Author: Moragar. Last modified: 2026-12-10.
+      internal static function open(param1:HsbKit, param2:HorizonShipBuilder):void
       {
-         var box:HsbBulk = new HsbBulk(param1,param2);
-         box.paint();
-         param2.openPop(box);
-         return box;
+         param2.later(function():void
+         {
+            var box:HsbBulk = new HsbBulk(param1,param2);
+            box.paint();
+            param2.openPop(box);
+         });
       }
 
       private function shown():Array
@@ -252,7 +256,8 @@ package
 
       // Purpose: pick a game tab or a custom category for the ticked parts.
       // Inputs: categoryChoices. Outputs: catAt. Apply writes it.
-      // Dependencies: HsbDialog.menu. Author: Moragar. Last modified: 2026-12-06.
+      //    The menu is built and opened on the next settle frame.
+      // Dependencies: HsbDialog.menuLater. Author: Moragar. Last modified: 2026-12-10.
       private function openCategoryMenu():void
       {
          var list:Array = this.categoryNames();
@@ -263,16 +268,17 @@ package
          var i:int = 0;
          while(i < rows.length) { items.push(rows[i]); i++; }
          var self:HsbBulk = this;
-         var menu:HsbDialog = HsbDialog.menu(this.kit,this.hsb,"MOVE TO CATEGORY",items,function(param1:String, param2:*):void
+         HsbDialog.menuLater(this.kit,this.hsb,"MOVE TO CATEGORY",items,function(param1:String, param2:*):void
          {
             var at:int = int(param2);
             self.catAt = at;
             if(at >= 0 && at < list.length && String(list[at]) == "Custom") { self.typing = "category"; self.hsb.beginText(self); }
             self.paint();
+         },function(param9:HsbDialog):void
+         {
+            param9.anchorX = self.x;
+            param9.anchorY = self.y + 80;
          });
-         menu.anchorX = this.x;
-         menu.anchorY = this.y + 80;
-         this.hsb.openPop(menu);
       }
 
       override internal function onAct(param1:String, param2:*):void

@@ -50,16 +50,21 @@ package
       }
 
       // Purpose: open the dialog over the browser and start reading the pill folders.
-      // Inputs: kit, builder, browser. Outputs: the open dialog. Dependencies: fileOp.
-      internal static function openFor(param1:HsbKit, param2:HorizonShipBuilder, param3:HsbBrowser):HsbPillImport
+      // Inputs: kit, builder, browser. Outputs: the dialog asked for; it is built and
+      //    opened, and the read started, on the next settle frame
+      //    (HorizonShipBuilder.later). Dependencies: fileOp.
+      // Author: Moragar. Last modified: 2026-12-10.
+      internal static function openFor(param1:HsbKit, param2:HorizonShipBuilder, param3:HsbBrowser):void
       {
-         var d:HsbPillImport = new HsbPillImport(param1,param2,param3);
-         d.paint();
-         d.anchorX = param3.x + (param3.boxW - 13 - d.boxW) * param3.scaleX;
-         d.anchorY = param3.y + 126 * param3.scaleY;
-         param2.openPop(d);
-         d.start();
-         return d;
+         param2.later(function():void
+         {
+            var d:HsbPillImport = new HsbPillImport(param1,param2,param3);
+            d.paint();
+            d.anchorX = param3.x + (param3.boxW - 13 - d.boxW) * param3.scaleX;
+            d.anchorY = param3.y + 126 * param3.scaleY;
+            param2.openPop(d);
+            d.start();
+         });
       }
 
       private function start():void

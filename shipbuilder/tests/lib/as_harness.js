@@ -3,11 +3,12 @@
 // Inputs: the path of one .as file. Outputs: the class's static members, its field
 //    defaults, and a factory that binds every method to a plain object.
 // Dependencies: Node only. No Flash player and no compiler. The conversion covers the
-//    subset of ActionScript 3 these files use: typed vars and parameters, typed catches,
+//    subset of ActionScript 3 these files use: typed vars and parameters, typed catches
+//    (a class or "*"),
 //    "as" casts, "is Array" and "is String", int() and uint(), getters, and static members
 //    reached without a qualifier. Anything on screen (text fields, graphics) is stubbed by
 //    the test, not here.
-// Author: Moragar. Last modified: 2026-12-08.
+// Author: Moragar. Last modified: 2026-12-10.
 "use strict";
 
 const fs = require("fs");
@@ -128,7 +129,7 @@ function convertBody(body) {
 	const parts = segments(body).map((seg) => {
 		if (!seg.code) return seg.text;
 		let t = seg.text;
-		t = t.replace(/\bcatch\s*\(\s*(\w+)\s*:\s*[\w.]+\s*\)/g, "catch($1)");
+		t = t.replace(/\bcatch\s*\(\s*(\w+)\s*:\s*(?:\*|[\w.]+)\s*\)/g, "catch($1)");
 		t = t.replace(/\bfor\s+each\s*\(\s*var\s+(\w+)\s*(?::\s*(?:\*|[\w.]+))?\s+in\s+/g, "for(var $1 of __values(");
 		t = t.replace(/\bvar\s+(\w+)\s*:\s*(\*|[\w.]+)/g, (all, name, type) => {
 			const d = defaultFor(type);
