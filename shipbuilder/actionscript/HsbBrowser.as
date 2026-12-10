@@ -1410,27 +1410,25 @@ package
 
       // Purpose: an arrow key on its way to the game's list, heard on the list's
       //    parent before the list's own handler runs (watchList).
-      // Inputs: the key event. Outputs: a Down on the last game row moves the keys to
-      //    the Moved-here rows and is kept from the list, which would wrap to its
-      //    first row; while the keys stand on a Moved-here row, and for the same press
-      //    just after they changed hands, the arrow is kept from the list and nothing
-      //    else is done (the hub's key token or user event does the walking). Every
+      // Inputs: the key event. Outputs: while the keys stand on a Moved-here row the
+      //    arrow is kept from the paused list and nothing else is done (the hub's key
+      //    token or user event does the walking). With the keys the game's, an arrow
+      //    is kept only when the step is Horizon's: a Down on the last game row,
+      //    which moves the keys to the Moved-here rows where the list would wrap to
+      //    its first row, or the press that just stepped arriving a second time (an
+      //    Up that gave the keys back must not also move the list). Any other arrow
+      //    is the list's at once, also right after the keys changed hands. Every
       //    other key goes on to the list untouched.
       // Dependencies: HorizonShipBuilder.browserStep. One comparison for a key that
       //    is not an arrow. Runs on a key press only.
-      // Author: Moragar. Last modified: 2026-12-09.
+      // Author: Moragar. Last modified: 2026-12-10.
       private function onListKey(param1:Object):void
       {
          try
          {
             var code:uint = uint(param1.keyCode);
             if(code != ARROW_DOWN && code != ARROW_UP) { return; }
-            if(this.keyRow.length > 0 || this.hsb.frame() - this.stepAt < TURN_FRAMES)
-            {
-               param1.stopImmediatePropagation();
-               return;
-            }
-            if(code == ARROW_DOWN && this.hsb.browserStep(1,true)) { param1.stopImmediatePropagation(); }
+            if(this.keyRow.length > 0 || this.hsb.browserStep(code == ARROW_DOWN ? 1 : -1,true)) { param1.stopImmediatePropagation(); }
          }
          catch(err:Error) { }
       }

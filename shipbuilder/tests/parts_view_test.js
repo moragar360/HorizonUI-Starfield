@@ -45,7 +45,8 @@
 //    out of reach and a write that fails when the keys are given back. When Horizon
 //    steps aside (another ship builder's plugin, or the native callback lost) the
 //    keys and the list are the game's again. A list under a new parent is heard
-//    there and no longer on the old one.
+//    there and no longer on the old one. With the keys the game's again, an arrow
+//    key is kept from the list only when it is the press that just stepped.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
@@ -2139,6 +2140,41 @@ scenario("the arrow-key listener follows the game's list to a new parent", () =>
 	expect(w.palette.keyHeard === heard && palette2.keyHeard === null, "and a list back under the first parent is heard there again");
 	w.gameMoves(1);
 	expect(w.arrow(1) === true && w.at() === 0, "the Down arrow on the last game row still walks into the moved parts");
+});
+
+scenario("with the keys the game's again, an arrow is the list's at once", () => {
+	// The keys go to the moved parts and are given back by a pointer press on a game
+	// row a moment later. The next arrow up is the list's, with no wait.
+	let w = walkWorld();
+	w.gameMoves(1);
+	w.arrow(1);
+	expect(w.at() === 0, "the keys stand on the first moved part");
+	w.env.clock += 1;
+	w.browser.endKeys("press");
+	w.gameMoves(0);
+	w.env.clock += 1;
+	expect(w.arrowNow(-1) === false && w.list.sel === 1, "an Up arrow two frames after the keys moved is the list's (selection " + w.list.sel + ")");
+	// After an Up that gave the keys back, the Down that follows at once is a new
+	// press: on the last game row it walks into the moved parts again.
+	w = walkWorld();
+	w.gameMoves(1);
+	w.arrow(1);
+	w.one(-1, ["token", "arrow"]);
+	expect(String(w.browser.keyRow) === "" && w.list.sel === 1, "Up gives the keys back, and its own arrow key does not also move the list");
+	w.env.clock += 1;
+	expect(w.arrowNow(1) === true && w.at() === 0, "a Down arrow one frame later is not held back: it walks into the moved parts again");
+	// The Up arrow of the press that gave the keys back is kept for the window only.
+	w = walkWorld();
+	w.gameMoves(1);
+	w.arrow(1);
+	w.one(-1, ["token"]);
+	w.env.clock += 5;
+	expect(w.arrowNow(-1) === true && w.list.sel === 1, "the same Up five frames later is still that press");
+	w.env.clock += 1;
+	expect(w.arrowNow(-1) === false && w.list.sel === 0, "six frames after it an Up arrow is the list's");
+	// An arrow is never kept on a tab without moved parts, whatever came before.
+	const plain = padWorld({ makers: {}, shipped: {} });
+	expect(plain.arrowNow(1) === false && plain.arrowNow(-1) === false && plain.arrowNow(-1) === false && plain.list.sel === 1, "a tab without moved parts never keeps an arrow from the list");
 });
 
 console.log("");
