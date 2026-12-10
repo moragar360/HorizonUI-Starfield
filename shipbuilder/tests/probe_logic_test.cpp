@@ -3563,7 +3563,7 @@ static void CheckV7Stats(const fs::path& root)
 		"a value too wide for a narrow column steps down, and a long title ends in an ellipsis");
 	Expect(InOrder(FunctionBody(hub, "paintCard"), {"var assignable:Boolean = this.browser != null && this.browser.assignTarget() != null;",
 				"k.button(b,pad,y,\"ASSIGN\",assignable ? \"accentOutline\" : \"dim\",\"assign\");", "if(!assignable)"}) &&
-			Has(hub, "private static const CARD_ASSIGN_GAP:Number = 10;") && CountOf(hub, "CARD_ASSIGN_GAP;") == 1 &&
+			Has(hub, "private static const CARD_ASSIGN_GAP:Number = 10;") && CountOf(hub, "y += CARD_ASSIGN_GAP;") == 1 &&
 			InOrder(FunctionBody(hub, "paintCard"), {"y += subT.height + 4;", "y += CARD_ASSIGN_GAP;", "var assignW:Number = k.button(b,pad,y,\"ASSIGN\"", "y += k.u(28) + 6;"}) &&
 			Has(FunctionBody(hub, "openAssign", "internal"), "var row:Object = this.browser.assignTarget();") &&
 			!Has(FunctionBody(hub, "openAssign", "internal"), "selectedRow()"),
