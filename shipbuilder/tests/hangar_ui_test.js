@@ -709,7 +709,8 @@ function hubWith(t, feeds, settingOn) {
 	hub.vis = {};
 	hub.dirty = {};
 	hub.dControls = Object.keys(KEYS).map((ev) => ({ strUserEventName: ev, strButtonName: KEYS[ev], aButtonName: [KEYS[ev]] }));
-	hub.browser = { setReadOnly: () => {}, tick: () => {}, invalidate: () => {}, endFind: () => {} };
+	// standDown gives the keys back from a Moved-here row; the stand-in holds none.
+	hub.browser = { setReadOnly: () => {}, tick: () => {}, invalidate: () => {}, endFind: () => {}, endKeys: () => {} };
 	hub.colors = { tick: () => {}, paint: () => {} };
 	hub.flight = { paint: () => {} };
 	hub.collapsed = {};
