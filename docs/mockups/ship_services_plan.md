@@ -25,9 +25,9 @@ the game's own screen shows, exactly as before.
 The game shows your vehicles on the same page. Horizon's cards are for ships only: on the
 vehicle page it draws nothing and the game's own page shows.
 
-Not checked in the game yet: this was written and tested outside the game (see "What is not
-verified"). For that reason it is switched off by default. To try it, add `HangarRestyle=1`
-under `[Layout]` in `HorizonShipBuilder.user.ini`, then follow the checklist at the end.
+The page is on by default. To get the game's own screen back, add `HangarRestyle=0` under
+`[Layout]` in `HorizonShipBuilder.user.ini`. It was written and tested outside the game
+(see "What is not verified"), so the checklist at the end is still the proof in the game.
 
 ## Where the data comes from (field-source mapping)
 
@@ -111,7 +111,7 @@ game's own page is in view, as before. The log gets one line when the answer cha
 
 | Reason | Meaning |
 |---|---|
-| `off` | `HangarRestyle` is not 1 (the default). With `Probe=1` the line goes on with `gate=ok` or `gate=<reason>`: what the check below would answer |
+| `off` | `HangarRestyle` is 0 in the player file. With `Probe=1` the line goes on with `gate=ok` or `gate=<reason>`: what the check below would answer |
 | `vehicle` | the game is showing vehicles on this page (checked first). The cards are for ships |
 | `clip:<name>` | the game's panel lacks a clip the cards rely on |
 | `hidden:<name>` | the game hid its ship header or its power panel (it hides the header when you have no ship) |
@@ -124,10 +124,10 @@ game's own page is in view, as before. The log gets one line when the answer cha
 A provider the game does not have at all is logged once as `LISTEN miss <name>`.
 
 Switch: `[Layout] HangarRestyle` in `HorizonShipBuilder.user.ini`. 1 draws the Horizon page,
-0 keeps the game's own. The default is 0 until the page has passed the in-game checklist;
-turning it on for everyone is then `kHangarRestyleDefault` in `shipbuilder/src/hsb_settings.h`
-and the `HangarRestyle` line of the shipped default ini (a test keeps the two equal). Settings
-has no switch for it.
+0 keeps the game's own. The default is 1. It is set in two places, `kHangarRestyleDefault` in
+`shipbuilder/src/hsb_settings.h` and the `HangarRestyle` line of the shipped default ini (a
+test keeps the two equal and at 1). Settings has no switch for it. The check above and the
+game's own page as the fallback stay as they are.
 
 ## Where the mockup could not be matched exactly
 
@@ -189,7 +189,7 @@ Two ways to check again, after a game update for example:
   them on the desktop or send them privately, and do not
   add them to the repository.
 - Or one session with `Probe=1` on this page (select a system once, and open the vehicle page
-  if you have a vehicle), with the switch still off, so nothing of Horizon is drawn. The log
+  if you have a vehicle), with the switch off (`HangarRestyle=0`), so nothing of Horizon is drawn. The log
   then has `HANGAR vanilla why=off gate=ok` when every clip and field the cards read is there,
   `gate=vehicle` on the vehicle page, or `gate=<what is missing>` as in the table above; one
   `HANGAR data <provider> keys=<field names>` line for each set of field names a provider
@@ -216,18 +216,18 @@ a listener, and nothing reads or writes a file.
 
 Use a throwaway save. Do each step on the normal movie and on the large-text movie.
 
-1. First with `Probe=1` under `[Debug]` only: open Ship Services at a technician, choose to
+1. First with `Probe=1` under `[Debug]` and `HangarRestyle=0` under `[Layout]` in
+   `HorizonShipBuilder.user.ini`: open Ship Services at a technician, choose to
    view your ships, select a system once and go back to the overview, and open the vehicle
    page if you have one. Send the `HANGAR` and `LISTEN miss` lines of the log.
    Go on only when one reads `HANGAR vanilla why=off gate=ok`. On the vehicle page the line must
    read `gate=vehicle`.
-   Then add `HangarRestyle=1` under `[Layout]` in `HorizonShipBuilder.user.ini` and open the
-   page again. The five cards show, the game's own panels do not, and the log has
+   Then take the `HangarRestyle=0` line out again and open the page again. The five cards show, the game's own panels do not, and the log has
    `HANGAR styled`. If the log has `HANGAR vanilla why=...` instead, send that line; the
    game's own screen is expected then.
-2. Compare every number with the game's own screen (`HangarRestyle=0`): name, ship count, each
-   system's bars, each overview row, credits. Note anything the game's screen has that the
-   Horizon page lacks.
+2. Compare every number with the game's own screen (add `HangarRestyle=0` to see it): name,
+   ship count, each system's bars, each overview row, credits. Note anything the game's
+   screen has that the Horizon page lacks.
 3. Previous and next ship with the keys and by clicking the two key caps: the cards follow.
    On your home ship the HOME SHIP mark shows, in the game's language.
 4. Select a system with the game's keys or stick: the row is marked and the right card shows
@@ -252,7 +252,8 @@ Use a throwaway save. Do each step on the normal movie and on the large-text mov
    Horizon on it, and the log has `HANGAR vanilla why=vehicle`. Switch between your vehicles,
    then go back to your ships: the ship cards return and the log has `HANGAR styled`. Ship
    cards over a vehicle page are a fail.
-10. Without the `HangarRestyle` line, or with 0: the game's own screen, nothing of Horizon on it.
+10. With `HangarRestyle=0`: the game's own screen, nothing of Horizon on it. Without the line,
+    or with 1: Horizon's page.
 11. With StarUI Ship Builder installed, Horizon stands down here too.
 
 ## Not in scope

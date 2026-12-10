@@ -25,10 +25,11 @@ inline constexpr int kMarginMax = 120;
 inline constexpr int kBrowserWidthMin = 501;
 inline constexpr int kBrowserWidthMax = 980;
 // Layout/HangarRestyle when no file sets it: "1" draws the hangar page (the first Ship
-// Services screen) in the Horizon style, "0" leaves it to the game. It is "0" until the page
-// has been checked in the game on the current game version; the shipped default ini must say
-// the same (a test compares them).
-inline constexpr const char* kHangarRestyleDefault = "0";
+// Services screen) in the Horizon style, "0" leaves it to the game. It is "1": the page is
+// on unless the player file says HangarRestyle=0. The shipped default ini must say the same
+// (a test compares them). The page still checks the game's clips and fields before each draw
+// and leaves the screen to the game when anything is missing (HorizonShipBuilder.hangarReady).
+inline constexpr const char* kHangarRestyleDefault = "1";
 inline constexpr int kOpacityMinHundredths = 40;
 inline constexpr int kScaleMinHundredths = 80;
 inline constexpr int kScaleMaxHundredths = 130;

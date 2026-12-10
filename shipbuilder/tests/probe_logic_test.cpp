@@ -5463,7 +5463,10 @@ static void CheckHangar(const fs::path& root)
 	const std::string def = hsb::kHangarRestyleDefault;
 	const std::string other = def == "1" ? "0" : "1";
 	Expect((def == "0" || def == "1") && hsb::SettingOr(defaults, "Layout", "HangarRestyle", "") == def, "the installed default ini and the built-in default of the hangar switch agree");
-	Expect(def == "0", "the hangar page is off by default until it has been checked in the game");
+	Expect(def == "1" && hsb::SettingOr(defaults, "Layout", "HangarRestyle", "") == "1" && hsb::SettingOr("", "Layout", "HangarRestyle", hsb::SettingOr(defaults, "Layout", "HangarRestyle", def)) == "1",
+		"the hangar page is on by default: the built-in default and the installed default ini both say 1, and a player file without the key gets 1");
+	Expect(hsb::SettingOr("[Layout]\nHangarRestyle=0\n", "Layout", "HangarRestyle", hsb::SettingOr(defaults, "Layout", "HangarRestyle", def)) == "0",
+		"HangarRestyle=0 in the player file still turns the page off");
 	Expect(hsb::SettingOr("[Layout]\nHangarRestyle=" + other + "\n", "Layout", "HangarRestyle", def) == other && hsb::SettingOr("[Layout]\nUiScale=1.10\n", "Layout", "HangarRestyle", def) == def &&
 			hsb::SettingOr("[Layout]\nHangarRestyle=maybe\n", "Layout", "HangarRestyle", def) == def,
 		"a player file sets the hangar switch; without the key, or with a value that is not 0 or 1, the default stands");
@@ -5479,17 +5482,17 @@ static void CheckHangar(const fs::path& root)
 	const std::string settingsPanel = ReadFile(root / "actionscript" / "HsbSettings.as");
 	Expect(!settingsPanel.empty() && !Has(settingsPanel, "HangarRestyle") && !Has(hub, "\"HangarRestyle\""), "the movie never writes the hangar switch");
 
-	// The documents a tester follows say what the code does: off unless the player turns it
-	// on, which log lines to send back, and that the game's scripts stay out of the repo.
+	// The documents a tester follows say what the code does: on unless the player turns it
+	// off, which log lines to send back, and that the game's scripts stay out of the repo.
 	const std::string readme = ReadFile(root / "README_P0.md");
 	const std::string plan = ReadFile(root.parent_path() / "docs" / "mockups" / "ship_services_plan.md");
 	const std::string turnOn = "HangarRestyle=" + other;
-	Expect(!readme.empty() && Has(readme, "| Hangar page (Ship Services first screen, off by default) |") && Has(readme, "`" + turnOn + "`") &&
-			Has(readme, "the default is " + def + " because") && Has(readme, "`HANGAR vanilla why=<reason>`") && Has(readme, "`HANGAR styled`") &&
+	Expect(!readme.empty() && Has(readme, "| Hangar page (Ship Services first screen, on by default) |") && Has(readme, "`" + turnOn + "`") &&
+			Has(readme, "the default is " + def + ", and") && !Has(readme, "off by default") && !Has(readme, "stays 0 by default") && Has(readme, "`HANGAR vanilla why=<reason>`") && Has(readme, "`HANGAR styled`") &&
 			Has(readme, "`HANGAR clips panel=`") && Has(readme, "`HANGAR vanilla why=off gate=ok`") && Has(readme, "17. Hangar page.") && Has(readme, "docs/mockups/ship_services_plan.md") &&
 			Has(readme, "`gate=vehicle`") && Has(readme, "`HANGAR vanilla why=vehicle`") && Has(readme, "`page:RepairMeter_mc`, `page:Spinner_mc`") && Has(readme, "`HangarData`, `ModuleInfo`, `CostSummaryData`"),
 		"the README lists the hangar page, its switch, its feeds, its log lines and its desktop gate");
-	Expect(!plan.empty() && Has(plan, "add `" + turnOn + "`") && Has(plan, "The default is " + def + " until") && Has(plan, "`kHangarRestyleDefault`") &&
+	Expect(!plan.empty() && Has(plan, "add `" + turnOn + "`") && Has(plan, "The default is " + def + ".") && !Has(plan, "switched off by default") && Has(plan, "`kHangarRestyleDefault`") &&
 			Has(plan, "`HANGAR clips doc=<names>`") && Has(plan, "Go on only when one reads `HANGAR vanilla why=off gate=ok`.") && Has(plan, "ffdec -export script shipbuilder\\work\\normal shipbuilder\\work\\ba2\\spaceshipeditormenu.swf") &&
 			Has(plan, "do not\n  add them to the repository") && Has(plan, "Ship\n   cards over a vehicle page are a fail.") &&
 			Has(plan, "the log has `HANGAR vanilla why=vehicle`") && Has(plan, "On the vehicle page the line must\n   read `gate=vehicle`.") &&
