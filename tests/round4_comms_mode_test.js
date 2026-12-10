@@ -90,7 +90,45 @@ FILES.forEach((file, fi) => {
 		expect(/private function hzcOnPoll\(e:TimerEvent\) : void \{ this\.hzcReload\(\); \}/.test(src), tag + ": the older-DLL 5 s poll is kept");
 		const mb = f.body;
 		expect(mb.indexOf("addEventListener") < 0 && mb.indexOf("new ") < 0 && mb.indexOf("Timer") < 0, tag + ": hzcOnMode adds no listener, allocation or timer");
+		expect(mb.indexOf("this.hzcArmBanner()") >= 0, tag + ": a dialogue, group, or quest-popup change arms one banner re-hide");
+	}
+	{
+		const h = mk({
+			hzcIniPush: true, hzcInDlg: false, hzcQuestVis: true, hzcGroupVis: true, arms: 0,
+			hzcArmBanner() { this.arms++; }
+		});
+		h.hzcOnMode(ev(true, true, true));
+		expect(h.arms === 1 && h.hzcInDlg === true, tag + ": entering a conversation arms the banner re-hide");
+		h.hzcOnMode(ev(true, true, false));
+		expect(h.arms === 1, tag + ": a mode event that changes none of those three bits does not arm again");
+		h.hzcOnMode(ev(false, true, false));
+		expect(h.arms === 2 && h.hzcInDlg === false, tag + ": leaving a conversation arms the banner re-hide again");
 	}
 });
+{
+	const raw = fs.readFileSync(FILES[0], "utf8").replace(/\r\n/g, "\n");
+	const src = stripComments(raw);
+	const arm = fnText(src, "hzcArmBanner");
+	const ex = fnText(src, "hzcBannerExit");
+	const h = baseHost({
+		hzcBanArm: false, toast: true, hzcScan: false, hzcCfg: { HideQuestPopupsWhileScanning: 0 },
+		alphas: 0, adds: 0, removes: 0,
+		hzcToastOn() { return this.toast; },
+		hzcRefreshAlphas() { this.alphas++; },
+		addEventListener() { this.adds++; },
+		removeEventListener() { this.removes++; }
+	});
+	h.hzcArmBanner = mkFn(h, argNames(arm.sig), arm.body);
+	h.hzcBannerExit = mkFn(h, argNames(ex.sig), ex.body);
+	h.hzcArmBanner();
+	expect(h.adds === 1 && h.hzcBanArm === true, "the first show arms one exit-frame re-hide");
+	h.hzcArmBanner();
+	expect(h.adds === 1, "a second show while that pass is waiting does not add another listener");
+	h.hzcBannerExit({});
+	expect(h.removes === 1 && h.hzcBanArm === false && h.alphas === 1, "the exit frame removes the listener and hides the banner again");
+	h.toast = false;
+	h.hzcArmBanner();
+	expect(h.adds === 1 && h.alphas === 1, "the toast off does not arm a listener");
+}
 expect(bodies[0] === bodies[1] && bodies[1] === bodies[2], "the three copies of hzcOnMode are the same text");
 finish("round4_comms_mode_test");

@@ -4198,6 +4198,35 @@
          }
          if(riseQs) { this.hzHudPeek("QuestData",this.hzOnQuestData,"aQuests",this.hzGotQ); }
          if(riseQk && this.hzTgAct == null) { this.hzHudPeek("HUDRolloverActivationData",this.hzOnTgAct,"bShowRolloverActivation",false); }
+         // A conversation camera can show vanilla watch and affliction clips on this same
+         // mode event, after this handler. One exit frame re-hides them, then the listener goes.
+         try { this.hzVanArmHide(); } catch(eArm:Error) { }
+      }
+      // Purpose: arm one re-hide of vanilla affliction clips after a HUD mode change.
+      // The per-frame hide still runs. This pass is only so a show on the mode event
+      // itself is corrected before the next frame, after other listeners. It does not
+      // stay listening and it does not move the exposure bar. Inputs: none.
+      // Outputs: one EXIT_FRAME listener, or none if one is already waiting.
+      // Dependencies: hzVanArmExit. Author: Moragar. Last modified: 2026-12-10.
+      private var hzVanArm:Boolean = false;
+      private function hzVanArmHide() : void
+      {
+         if(this.hzVanArm) { return; }
+         this.hzVanArm = true;
+         try { addEventListener(Event.EXIT_FRAME,this.hzVanArmExit,false,-1,true); }
+         catch(eA:Error) { this.hzVanArm = false; }
+      }
+      // Purpose: re-apply the vanilla affliction hide after other HUD-mode listeners.
+      // Removes its own listener first. Does not change chip text size or bar placement.
+      // Inputs: the exit-frame event. Outputs: bio clips and, while the moved-watch hold
+      // is on, the condition rows hidden again. Dependencies: hz27BioHide, hz47Sync.
+      // Author: Moragar. Last modified: 2026-12-10.
+      private function hzVanArmExit(e:Event) : void
+      {
+         this.hzVanArm = false;
+         try { removeEventListener(Event.EXIT_FRAME,this.hzVanArmExit); } catch(eR:Error) { }
+         try { this.hz27BioHide(); } catch(eB:Error) { }
+         try { if(this.hz47On) { this.hz47Sync(true); } } catch(e47:Error) { }
       }
 
       // Purpose: true when the activation payload has a button the game left enabled.

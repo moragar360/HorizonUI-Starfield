@@ -30,8 +30,9 @@
       // ORIGINAL CODE (Horizon UI). Added as members of the vanilla HUDMessagesMenu class by apply_comms_hooks.ps1, with ONE
       // call in onAddedToStage. Everything else hooks in from outside: own BSUIDataManager subscriptions (registered after the
       // vanilla ones, so they run after them), Event.ADDED for new quest popups. A mission toast hides the quest banner's
-      // art with alpha, visible, and a zero color transform, so a fade-in that writes alpha back stays hidden. The hold
-      // button is not one of those clips.
+      // art with alpha, visible, and a zero color transform, so a fade-in that writes alpha back stays hidden. A HUD
+      // mode change (a conversation showing or hiding clips) arms one exit-frame pass that hides that art again.
+      // The hold button is not one of those clips.
       // With [Comms] Subtitles=0, MissionToast=0, both [Scanner] keys 0 and XpToast=0 nothing vanilla is changed.
       // v0.33: subtitle text size never changes (SubMaxLines widens, then grows the card); SubOffsetX/Y apply on top
       // of the ARRANGE position too.
@@ -91,6 +92,8 @@
       private var hzcProbe:Object = {};      // es / dlg / edi / edi2 / font : 1 found, 0 not found
       private var hzcInDlg:Boolean = false;
       private var hzcGroupVis:Boolean = true;
+      private var hzcQuestVis:Boolean = true;   // last QUEST_UPDATES bit from HudModeData
+      private var hzcBanArm:Boolean = false;    // one exit-frame re-hide is waiting
       private var hzcScan:Boolean = false;
       private var hzcScanT0:int = 0;
       private var hzcScanLast:int = 0;          // v0.40: last frame while scanning
@@ -474,8 +477,10 @@
             if(m == null || m.length != HUDUtils.MODE_COUNT) { return; }
             var was:Boolean = this.hzcInDlg;
             var gvWas:Boolean = this.hzcGroupVis;
+            var qWas:Boolean = this.hzcQuestVis;
             this.hzcInDlg = Boolean(m[HUDUtils.BOTTOM_CENTER_GROUP_ADJUST_VERTICALLY].bVisible);
             this.hzcGroupVis = Boolean(m[HUDUtils.BOTTOM_CENTER_GROUP].bVisible);
+            this.hzcQuestVis = Boolean(m[HUDUtils.QUEST_UPDATES].bVisible);
             // v0.40.1 safety clear: the HUD group going away (menu, death, cutscene) ends the scan state
             if(gvWas && !this.hzcGroupVis && this.hzcScan && !(this.hzcDllFresh() && this.hzcDllOn)) { this.hzcScan = false; this.hzcRefreshAlphas(); this.hzcToastVis(); }   // v0.41.0: not while the DLL says the scanner is open
             this.hzcLayer.visible = this.hzcGroupVis;
@@ -486,8 +491,38 @@
             if(!this.hzcIniPush || this.hzcIniState == 0) { this.hzcReload(); }
             if(this.hzcShown) { this.hzcLayout(); }
             this.hzcToastVis();
+            // Another mod can show the vanilla banner on this same mode event, after this handler.
+            // The exit frame runs after those listeners. One pass, then the listener is removed.
+            try { if(was != this.hzcInDlg || gvWas != this.hzcGroupVis || qWas != this.hzcQuestVis) { this.hzcArmBanner(); } } catch(eBan:Error) { }
          }
          catch(e:Error) { }
+      }
+      // Purpose: arm one re-hide of the vanilla quest banner after a HUD show or hide.
+      // A conversation camera can set the banner's visible flag and alpha after Horizon's
+      // first mute, without adding a child, so Event.ADDED does not fire. This does not
+      // stay listening. Inputs: none. Outputs: one EXIT_FRAME listener, or none if one
+      // is already waiting or the toast is off. Dependencies: hzcToastOn, hzcBannerExit.
+      // Author: Moragar. Last modified: 2026-12-10.
+      private function hzcArmBanner() : void
+      {
+         if(this.hzcBanArm || !this.hzcToastOn()) { return; }
+         this.hzcBanArm = true;
+         try { addEventListener(Event.EXIT_FRAME,this.hzcBannerExit,false,-1,true); }
+         catch(eA:Error) { this.hzcBanArm = false; }
+      }
+      // Purpose: hide the vanilla quest banner again after other HUD-mode listeners have run.
+      // Removes its own listener first, so a conversation does not leave a frame hook behind.
+      // Inputs: the exit-frame event. Outputs: the banner art hidden, when the toast is on.
+      // Dependencies: hzcRefreshAlphas. Author: Moragar. Last modified: 2026-12-10.
+      private function hzcBannerExit(e:Event) : void
+      {
+         this.hzcBanArm = false;
+         try { removeEventListener(Event.EXIT_FRAME,this.hzcBannerExit); } catch(eR:Error) { }
+         try
+         {
+            if(this.hzcToastOn() && !(this.hzcScan && int(this.hzcCfg.HideQuestPopupsWhileScanning) == 1)) { this.hzcRefreshAlphas(); }
+         }
+         catch(eH:Error) { }
       }
       // runs after the vanilla handler (same provider, subscribed later): re-apply our hides on top of fHUDOpacity
       private function hzcOnOpacity(ev:FromClientDataEvent) : void
