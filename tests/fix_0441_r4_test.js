@@ -51,7 +51,7 @@ block("item 1", () => {
 	scan = { locked: true };
 	expect(h.hzTgCtxPick({ uMode: 0, uDoorIcon: 1 }, false) === "doorLock", "item 1: a locked plain door stays the locked door icon");
 	// the drawing: one filled outline with wings and engines inside the 18 unit box
-	const g = { pts: [], fills: 0, subpaths: 0, beginFill() { this.fills++; }, endFill() {}, moveTo(x, y) { this.subpaths++; this.pts.push([x, y]); }, lineTo(x, y) { this.pts.push([x, y]); },
+	const g = { pts: [], fills: 0, subpaths: 0, beginFill() { this.fills++; }, endFill() {}, lineStyle() {}, moveTo(x, y) { this.subpaths++; this.pts.push([x, y]); }, lineTo(x, y) { this.pts.push([x, y]); },
 		curveTo(a, b, x, y) { this.pts.push([a, b], [x, y]); }, drawCircle(x, y, r) { this.subpaths++; this.pts.push([x - r, y - r], [x + r, y + r]); }, drawRect(x, y, w, hh) { this.subpaths++; this.pts.push([x, y], [x + w, y + hh]); },
 		drawRoundRect(x, y, w, hh) { this.subpaths++; this.pts.push([x, y], [x + w, y + hh]); } };
 	const fh = R.baseHost({});

@@ -106,7 +106,7 @@ block("item 1", () => {
 block("item 2", () => {
 	expect(constOf(AS, "HZ_TG_CTX_S") === 18, "item 2: the icon is 18 card units (the name's cap height)");
 	expect(/this\.hzTgCtxSlot\(true,padL \+ iconS \/ 2,/.test(body(AS, "hzT19PromptPill")), "item 2: the icon slot is centered before the name (padL + 9, name at padL + 28)");
-	const g = { pts: [], beginFill() {}, endFill() {}, moveTo(x, y) { this.pts.push([x, y]); }, lineTo(x, y) { this.pts.push([x, y]); }, curveTo(a, b, x, y) { this.pts.push([a, b], [x, y]); },
+	const g = { pts: [], beginFill() {}, endFill() {}, lineStyle() {}, moveTo(x, y) { this.pts.push([x, y]); }, lineTo(x, y) { this.pts.push([x, y]); }, curveTo(a, b, x, y) { this.pts.push([a, b], [x, y]); },
 		drawCircle(x, y, r) { this.pts.push([x - r, y - r], [x + r, y + r]); }, drawRect(x, y, w, hh) { this.pts.push([x, y], [x + w, y + hh]); }, drawRoundRect(x, y, w, hh) { this.pts.push([x, y], [x + w, y + hh]); } };
 	const h = R.baseHost({ HZ_TG_CTX_S: 18 });
 	R.bind(h, AS, "hzTgCtxArt"); R.bind(h, AS, "hzT19CtxFill");

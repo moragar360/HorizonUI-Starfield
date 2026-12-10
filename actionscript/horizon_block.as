@@ -19812,8 +19812,16 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       //   foe bit: crosshair enemy with health, not while giving an order. It is a person
       //   only when the prompt itself did not already name another type.
       // Vehicles (DRIVE / RIDE ...) show the vehicle icon. Terminals, kiosks and furniture (USE,
-      // ACTIVATE, SIT ...) show the terminal icon. A verb no list knows shows the generic icon
+      // ACTIVATE, SIT ...) show the terminal icon. CLOSE (a transit car, an elevator, a door) shows
+      // the door, including when uDoorIcon is 0. A verb no list knows shows the generic icon
       // (hzTgCtxGenericArt; HZ_TG_CTX_GENERIC_ICON turns it off).
+      // These are vector sprites, not font glyphs. The ten faces never have to cover an icon
+      // character. Vanilla types, and the sprite each one uses:
+      //   person (TALK / TRADE / a foe), item (TAKE, uMode 1 or 2), container and locked container
+      //   (OPEN / SEARCH / uMode 4, a lock line), door and locked door (uDoorIcon 1 load door,
+      //   including a transit car or an elevator, uDoorIcon 2 cell door, or CLOSE), ship (BOARD),
+      //   vehicle (DRIVE), terminal (USE / ACTIVATE / SIT), generic (anything else).
+      // The door is a frame, a window, and a handle. A single rounded rect reads as an empty box.
       // Round 2: the verb lists are the English words plus the game's own words, because the
       // game sends resolved text (Reden, Parler ...) for most buttons and a $ key (the language-neutral
       // English key such as $Use) for the rest; hzTgCtxVerb strips the $ so both match.
@@ -19833,6 +19841,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_TG_CTX_BOX:String = "|OPEN|SEARCH|LOOT|TRANSFER|TAKE ALL|RUMMAGE|";
       private static const HZ_TG_CTX_TAKE:String = "|TAKE|PICK UP|";
       private static const HZ_TG_CTX_TERMINAL:String = "|ACTIVATE|USE|SIT|SLEEP|READ|SELL|BROWSE SHIPS|BUY SHIPS|VIEW AND MODIFY SHIPS|";   // 0.44.1 round 6: + the kiosk activate texts (game strings: Trade Authority, ship kiosks)
+      // Door / transit / elevator. The game sends CLOSE (not OPEN, which is a container). Kept outside the
+      // generated verb block so the verb tool's check stays the six original lists.
+      private static const HZ_TG_CTX_DOOR:String = "|CLOSE|";
       // ---- generated target verbs (tools/build_target_verbs.js) ----
       // Union of the English lists and every shipped language table. Rebuilt by the tool;
       // a test checks it stays in sync. Apostrophes are stored as the ASCII mark.
@@ -19843,6 +19854,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_TG_VERB_TAKE:String = "|TAKE|PICK UP|NEHMEN|PRENDRE|COGER|PRENDI|\u53D6\u308B|WE\u0179|PEGAR|\u62FF\u53D6|";
       private static const HZ_TG_VERB_TERMINAL:String = "|ACTIVATE|USE|SIT|SLEEP|READ|SELL|BROWSE SHIPS|BUY SHIPS|VIEW AND MODIFY SHIPS|BENUTZEN|AKTIVIEREN|HINSETZEN|SCHLAFEN|LESEN|VERKAUFEN|SCHIFFE DURCHSUCHEN|SCHIFFE KAUFEN|SCHIFFE ZEIGEN UND MODIFIZIEREN|UTILISER|ACTIVER|INTERAGIR|S'ASSEOIR|DORMIR|LIRE|VENDRE|PARCOURIR LES VAISSEAUX|ACHETER DES VAISSEAUX|VOIR ET MODIFIER DES VAISSEAUX|USAR|ACTIVAR|SENTARSE|LEER|VENDER|EXAMINAR NAVES|COMPRAR NAVES|VER Y MODIFICAR NAVES|USA|INTERAGISCI|ATTIVA|SIEDI|DORMI|LEGGI|VENDI|SFOGLIA LE NAVI|COMPRA NAVI|VEDI E MODIFICA NAVI|\u4F7F\u3046|\u4F7F\u7528|\u30A2\u30AF\u30BB\u30B9|\u5EA7\u308B|\u7761\u7720|\u8AAD\u3080|\u58F2\u308B|\u8239\u3092\u898B\u308B|\u8239\u3092\u8CFC\u5165|\u8239\u3092\u8868\u793A\u304A\u3088\u3073\u6539\u9020|U\u017BYJ|AKTYWUJ|URUCHOM|USI\u0104D\u0179|\u015APIJ|CZYTAJ|SPRZEDAJ|PRZEGL\u0104DAJ STATKI|KUP STATKI|PRZEGL\u0104DAJ I MODYFIKUJ STATKI|ACIONAR|ATIVAR|SENTAR|LER|VER NAVES|VER E MODIFICAR NAVES|\u6FC0\u6D3B|\u5750\u4E0B|\u7761\u89C9|\u9605\u8BFB|\u51FA\u552E|\u6D4F\u89C8\u98DE\u8239|\u8D2D\u4E70\u98DE\u8239|\u67E5\u770B\u548C\u6539\u88C5\u98DE\u8239|";
       // ---- end generated target verbs ----
+      // CLOSE in the ten shipped languages (en, de, fr, it, es / es-mx, ja, pl, pt-br, zh-cn). A transit car,
+      // an elevator, and a door that does not set uDoorIcon still use this list. OPEN stays a container.
+      private static const HZ_TG_VERB_DOOR:String = "|CLOSE|SCHLIESSEN|FERMER|CHIUDERE|CHIUDI|CERRAR|\u9589\u3058\u308B|ZAMKNIJ|FECHAR|\u5173\u95ED|";
       // The generic look is one choice: false draws no icon for an unmatched type (the slot stays, so the name does not move).
       private static const HZ_TG_CTX_GENERIC_ICON:Boolean = true;
       private static const HZ_TG_CTX_KINDS:Array = ["ctxPerson","ctxItem","ctxContainer","ctxContainerLock","ctxDoor","ctxDoorLock","ctxShip","ctxVehicle","ctxTerminal","ctxGeneric"];
@@ -19854,6 +19868,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzTgVBx:String = HZ_TG_VERB_BOX;
       private var hzTgVTk:String = HZ_TG_VERB_TAKE;
       private var hzTgVTe:String = HZ_TG_VERB_TERMINAL;
+      private var hzTgVDo:String = HZ_TG_VERB_DOOR;
 
       // Purpose: fold typographic apostrophes (U+2019, U+02BC) to the ASCII mark.
       // Used by the list build and by hzTgCtxVerb. Two indexOf checks; split only when one is present.
@@ -19902,6 +19917,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzTgVBx = this.hzTgVerbMerge(HZ_TG_VERB_BOX,"box");
          this.hzTgVTk = this.hzTgVerbMerge(HZ_TG_VERB_TAKE,"take");
          this.hzTgVTe = this.hzTgVerbMerge(HZ_TG_VERB_TERMINAL,"terminal");
+         this.hzTgVDo = this.hzTgVerbMerge(HZ_TG_VERB_DOOR,"door");
          this.hzTgCtxPay = null;
       }
 
@@ -19999,7 +20015,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       // Purpose: one "|VERB|" against the verb lists. Inputs: the scan record and the key. Outputs: a flag, and
       // true when a list other than the terminal list matched (the terminal list keeps "other" set, as before).
-      // Dependencies: hzTgVSh / hzTgVVe / hzTgVPe / hzTgVBx / hzTgVTk / hzTgVTe. Author: Moragar. Last modified: 2026-12-07.
+      // Dependencies: hzTgVSh / hzTgVVe / hzTgVPe / hzTgVBx / hzTgVTk / hzTgVDo / hzTgVTe. Author: Moragar. Last modified: 2026-12-10.
       private function hzTgCtxVerbHit(r:Object, m:String) : Boolean
       {
          if(this.hzTgVSh.indexOf(m) >= 0) { r.ship = true; return true; }
@@ -20007,6 +20023,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzTgVPe.indexOf(m) >= 0) { r.person = true; return true; }
          if(this.hzTgVBx.indexOf(m) >= 0) { r.box = true; return true; }
          if(this.hzTgVTk.indexOf(m) >= 0) { r.item = true; return true; }
+         // CLOSE is a door. A host that has not built the door list leaves the flag unset (older call sites).
+         if(this.hzTgVDo != null && this.hzTgVDo.indexOf(m) >= 0) { r.door = true; return true; }
          if(this.hzTgVTe.indexOf(m) >= 0) { r.terminal = true; r.other = true; return true; }
          return false;
       }
@@ -20017,8 +20035,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hzTgCtxScan(a:Object) : Object
       {
          var r:Object = this.hzTgCtxScanR;
-         if(r == null) { r = this.hzTgCtxScanR = {"ship":false,"vehicle":false,"person":false,"box":false,"item":false,"terminal":false,"other":false,"locked":false,"verbs":false}; }
-         r.ship = false; r.vehicle = false; r.person = false; r.box = false; r.item = false; r.terminal = false; r.other = false; r.locked = false; r.verbs = false;
+         if(r == null) { r = this.hzTgCtxScanR = {"ship":false,"vehicle":false,"person":false,"box":false,"item":false,"door":false,"terminal":false,"other":false,"locked":false,"verbs":false}; }
+         r.ship = false; r.vehicle = false; r.person = false; r.box = false; r.item = false; r.door = false; r.terminal = false; r.other = false; r.locked = false; r.verbs = false;
          var list:Array = (a != null && a.aButtons is Array) ? a.aButtons as Array : null;
          if(list == null) { return r; }
          var i:int = 0;
@@ -20047,7 +20065,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          // 0.44.1 round 4: a ship's boarding ramp is a load door (uDoorIcon 1), so the door test came first and
          // the Frontier's BOARD / COCKPIT prompt drew the door rectangle. A ship verb on the prompt wins.
          if(sc.ship) { return "ship"; }
-         if(door != 0) { return sc.locked ? "doorLock" : "door"; }
+         // uDoorIcon is the game's door bit (1 load door: transit, elevator, airlock; 2 cell door).
+         // CLOSE is the same type when the bit is 0. A ship verb already won above.
+         if(door != 0 || sc.door) { return sc.locked ? "doorLock" : "door"; }
          if(m == 1 || m == 2) { return "item"; }
          if(m == 4) { return sc.locked ? "containerLock" : "container"; }
          if(sc.vehicle) { return "vehicle"; }
@@ -20632,11 +20652,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // Drawn on the content edge only, in place of the circle, for a known target type.
       // Inputs: graphics, type key, center, height in pixels, accent color.
       // Outputs: solid shapes. An unknown key draws nothing (the caller keeps the circle).
-      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-10.
       private function hzT19CtxFill(g:*, kind:String, cx:Number, cy:Number, s:Number, col:uint) : void
       {
          if(kind == null || kind.length == 0 || !(s > 0)) { return; }
          var u:Number = s / 14;
+         // No stroke. A stroked drawRoundRect drops its closing edge in this renderer and reads as an empty box.
+         g.lineStyle();
          g.beginFill(col,1);
          if(kind == "person")
          {
@@ -20662,11 +20684,35 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          else if(kind == "door" || kind == "doorLock")
          {
-            g.drawRoundRect(cx - 3.6 * u,cy - 6.2 * u,7.2 * u,12.4 * u,1.2 * u,1.2 * u);
+            // A plain rounded rect is the empty box players read as a missing glyph (transit car, CLOSE).
+            // The door is a frame, a window cut out of it, and a handle, all closed line paths. drawRoundRect
+            // is not used: this renderer drops that call's closing edge. Even-odd fill punches the window.
+            // The handle is its own fill so the window hole does not eat it. Built once per cached sprite.
+            g.moveTo(cx - 3.4 * u,cy - 6.2 * u);
+            g.lineTo(cx + 3.4 * u,cy - 6.2 * u);
+            g.lineTo(cx + 3.4 * u,cy + 6.2 * u);
+            g.lineTo(cx - 3.4 * u,cy + 6.2 * u);
+            g.lineTo(cx - 3.4 * u,cy - 6.2 * u);
+            g.moveTo(cx - 1.6 * u,cy - 4.8 * u);
+            g.lineTo(cx - 1.6 * u,cy - 0.6 * u);
+            g.lineTo(cx + 1.6 * u,cy - 0.6 * u);
+            g.lineTo(cx + 1.6 * u,cy - 4.8 * u);
+            g.lineTo(cx - 1.6 * u,cy - 4.8 * u);
+            g.endFill();
+            g.beginFill(col,1);
+            g.moveTo(cx + 1.15 * u,cy + 0.7 * u);
+            g.lineTo(cx + 2.35 * u,cy + 0.7 * u);
+            g.lineTo(cx + 2.35 * u,cy + 2.5 * u);
+            g.lineTo(cx + 1.15 * u,cy + 2.5 * u);
+            g.lineTo(cx + 1.15 * u,cy + 0.7 * u);
             if(kind == "doorLock")
             {
                g.drawCircle(cx + 5.6 * u,cy - 1.2 * u,1.4 * u);
-               g.drawRoundRect(cx + 4.2 * u,cy - 0.2 * u,2.8 * u,2.6 * u,0.5 * u,0.5 * u);
+               g.moveTo(cx + 4.2 * u,cy - 0.2 * u);
+               g.lineTo(cx + 7.0 * u,cy - 0.2 * u);
+               g.lineTo(cx + 7.0 * u,cy + 2.4 * u);
+               g.lineTo(cx + 4.2 * u,cy + 2.4 * u);
+               g.lineTo(cx + 4.2 * u,cy - 0.2 * u);
             }
          }
          else if(kind == "ship")

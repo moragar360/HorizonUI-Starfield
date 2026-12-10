@@ -50,7 +50,8 @@ function argNames(sig) {
 function constString(name) {
 	const m = as.match(new RegExp("const " + name + ":String = \"([^\"]*)\""));
 	if (!m) throw new Error("missing const " + name);
-	return m[1];
+	// The game compiles \u escapes. The picker matches the characters, not the source spelling.
+	return m[1].replace(/\\u([0-9A-Fa-f]{4})/g, function (_, h) { return String.fromCharCode(parseInt(h, 16)); });
 }
 
 const H = {
@@ -72,6 +73,8 @@ const H = {
 	hzTgCtxPay: null,
 	hzTgVSh: constString("HZ_TG_CTX_SHIP"), hzTgVVe: constString("HZ_TG_CTX_VEHICLE"), hzTgVPe: constString("HZ_TG_CTX_PERSON"),
 	hzTgVBx: constString("HZ_TG_CTX_BOX"), hzTgVTk: constString("HZ_TG_CTX_TAKE"), hzTgVTe: constString("HZ_TG_CTX_TERMINAL"),
+	hzTgVDo: constString("HZ_TG_VERB_DOOR"),
+	HZ_TG_CTX_S: 18,
 	hzTgCtxDoor: -999,
 	hzTgCtxFoe: -1,
 	hzTgCtxKind: "",
@@ -112,6 +115,13 @@ expect(H.hzTgCtxPick(act(4, [btn("Unlock\nNovice")]), false) === "containerLock"
 expect(H.hzTgCtxPick(act(0, [btn("Unlock\nFortgeschritten")]), false) === "containerLock", "the lock level after the break is not an English word");
 expect(H.hzTgCtxPick(act(0, [btn("Open")]), false) === "container", "OPEN is a container");
 expect(H.hzTgCtxPick(act(0, [btn("Open"), btn("Unlock\r\nMaster")]), false) === "containerLock", "a hold line can carry the lock level");
+expect(H.hzTgCtxPick(act(0, [btn("Close")]), false) === "door", "CLOSE (transit car, elevator, door) is a door even with uDoorIcon 0");
+expect(H.hzTgCtxPick(act(0, [btn("Schliessen")]), false) === "door", "German SCHLIESSEN is the same door");
+expect(H.hzTgCtxPick(act(0, [btn("Fermer")]), false) === "door" && H.hzTgCtxPick(act(0, [btn("Cerrar")]), false) === "door" && H.hzTgCtxPick(act(0, [btn("Fechar")]), false) === "door", "French, Spanish, and Portuguese CLOSE are doors");
+expect(H.hzTgCtxPick(act(0, [btn("Chiudere")]), false) === "door" && H.hzTgCtxPick(act(0, [btn("Zamknij")]), false) === "door", "Italian and Polish CLOSE are doors");
+expect(H.hzTgCtxPick(act(0, [btn("\u9589\u3058\u308B")]), false) === "door" && H.hzTgCtxPick(act(0, [btn("\u5173\u95ED")]), false) === "door", "Japanese and Chinese CLOSE are doors");
+expect(H.hzTgCtxPick(act(0, [btn("Close\nNovice")]), false) === "doorLock", "CLOSE plus a lock level is a locked door");
+expect(H.hzTgCtxPick(act(0, [btn("Board"), btn("Close")]), false) === "ship", "a ship verb still wins over CLOSE");
 expect(H.hzTgCtxPick(act(0, [btn("Open")], { uDoorIcon: 1 }), false) === "door", "uDoorIcon 1 is a load door");
 expect(H.hzTgCtxPick(act(0, [btn("Ouvrir\nExpert")], { uDoorIcon: 2 }), false) === "doorLock", "uDoorIcon 2 plus a lock level is a locked door");
 expect(H.hzTgCtxPick(act(0, [btn("Talk")], { uDoorIcon: 1 }), false) === "door", "a door icon wins over TALK");
@@ -248,6 +258,38 @@ const pill = fnText(as, "hzT19PromptPill").body;
 expect(/this\.hzTgCtxSlot\(true,/.test(pill) && !/hzT19CtxFill|hzT19Tile/.test(pill) && /beginFill\(col,1\)/.test(fnText(as, "hzT19CtxFill").body), "0.44.1: the compact prompt shows the cached filled icon in its slot and draws no icon itself");
 expect(/HZ_TG_CTX_S:Number = 18;/.test(as) && /var iconS:Number = HZ_TG_CTX_S;/.test(pill), "0.44.1: the icon is 18 card units, the name's cap height");
 expect(fnText(as, "hzOnTgRoll").body.indexOf("hzTgCtx") < 0, "a rollover position event does not move the icon");
+
+// Every vanilla activate-icon type. These are vectors. None is a font glyph, and none is one empty rounded rect.
+function iconGfx() {
+	const ops = [];
+	return {
+		ops,
+		lineStyle() { ops.push("line"); },
+		beginFill() { ops.push("fill"); },
+		endFill() { ops.push("end"); },
+		moveTo() { ops.push("move"); },
+		lineTo() { ops.push("lineTo"); },
+		curveTo() { ops.push("curve"); },
+		drawCircle() { ops.push("circle"); },
+		drawRoundRect() { ops.push("round"); },
+		drawRect() { ops.push("rect"); },
+		drawEllipse() { ops.push("ellipse"); }
+	};
+}
+bind("hzT19CtxFill");
+bind("hzTgCtxGenericArt");
+const iconKeys = ["person", "item", "container", "containerLock", "door", "doorLock", "ship", "vehicle", "terminal", "generic"];
+for (const key of iconKeys) {
+	const g = iconGfx();
+	if (key === "generic") H.hzTgCtxGenericArt(g, 0xFFFFFF);
+	else H.hzT19CtxFill(g, key, 0, 0, 18, 0xFFFFFF);
+	const ink = g.ops.filter((o) => o === "lineTo" || o === "circle" || o === "round" || o === "rect" || o === "curve").length;
+	expect(g.ops.indexOf("fill") >= 0 && ink > 0, key + " draws filled ink");
+}
+const doorArt = iconGfx();
+H.hzT19CtxFill(doorArt, "door", 0, 0, 18, 1);
+expect(doorArt.ops.indexOf("round") < 0 && doorArt.ops.filter((o) => o === "lineTo").length >= 8 && doorArt.ops.filter((o) => o === "end").length >= 2, "the door is a frame, a window, and a handle, not one rounded rect");
+expect(fnText(as, "hzIconDraw").body.indexOf('if(kind.indexOf("ctx") == 0)') < fnText(as, "hzIconDraw").body.indexOf("lineStyle(1.3"), "context icons return before the shared stroke");
 
 console.log((failed ? "FAILED " : "PASSED ") + passed + " ok, " + failed + " FAIL");
 process.exit(failed ? 1 : 0);
