@@ -1989,6 +1989,17 @@ scenario("a press on the way in is one step too, and the window is short", () =>
 	w.env.clock += 1;
 	w.hub.onKey("up");
 	expect(w.at() === 1, "and its own second road does not step again");
+	// With Probe=1 the log shows each step taken and each road that was not acted on again.
+	const logged = walkWorld();
+	logged.gameMoves(1);
+	logged.arrow(1);
+	logged.reset();
+	logged.one(1, ["token", "event", "stick"]);
+	expect(same(logged.notes, ["MOVED step dir=1 echo=0", "MOVED step dir=1 echo=1", "MOVED step dir=1 echo=1"]), "with Probe=1 one press by three roads logs one step and two repeats (" + logged.notes.join("; ") + ")");
+	logged.hub.debugging = false;
+	logged.reset();
+	logged.one(1, ["token", "event", "stick"]);
+	expect(logged.notes.length === 0 && logged.at() === 2, "without Probe=1 a step on the rows logs nothing");
 	// A held arrow key repeats faster than the window: it walks one row per window.
 	const held = walkWorld();
 	held.gameMoves(1);

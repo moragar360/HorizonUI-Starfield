@@ -37,7 +37,7 @@ package
    //    "on ship" and "hidden by level" have no game data.
    //    A tab's type is read from a table of the game's labels (TAB_TYPES); a tab that is
    //    not in it, a mod's own tab included, gives its label as the type.
-   // Author: Moragar. Last modified: 2026-12-09.
+   // Author: Moragar. Last modified: 2026-12-10.
    public class HsbBrowser extends HsbBox
    {
       // Leading brand on the part name, used only after the keyword read and a bracketed
@@ -1239,19 +1239,25 @@ package
       // Inputs: 1 for Down, -1 for Up. Outputs: true when a step the same way was
       //    taken less than TURN_FRAMES ago; the caller then keeps the press and does
       //    nothing, as the hub does for Accept and Cancel (acceptTop, cancelTop).
+      //    With Probe=1 the log gets "MOVED step dir=<1|-1> echo=1" for a press that
+      //    was not acted on again, and stepTaken logs echo=0 for each step taken, so
+      //    a tester sees how many roads one press came by. No part name is logged.
       // Dependencies: stepTaken stamps every step. One comparison when no step was
       //    taken that way.
       // Author: Moragar. Last modified: 2026-12-10.
       internal function stepEcho(param1:int):Boolean
       {
-         return param1 == this.stepDir && this.hsb.frame() - this.stepAt < TURN_FRAMES;
+         var echo:Boolean = param1 == this.stepDir && this.hsb.frame() - this.stepAt < TURN_FRAMES;
+         if(echo && this.hsb.debugging) { this.hsb.note("MOVED step dir=" + param1 + " echo=1"); }
+         return echo;
       }
 
-      // Stamps a Down (1) or Up (-1) step for stepEcho.
+      // Stamps a Down (1) or Up (-1) step for stepEcho, and logs it with Probe=1.
       private function stepTaken(param1:int):void
       {
          this.stepAt = this.hsb.frame();
          this.stepDir = param1;
+         if(this.hsb.debugging) { this.hsb.note("MOVED step dir=" + param1 + " echo=0"); }
       }
 
       // Purpose: find a Moved-here row of the open tab by one pass over its rows,
@@ -2977,8 +2983,11 @@ package
       // Purpose: follow the game list when it changes, not on a timer.
       // Inputs: none. Outputs: the highlighted row, and one refeed when the
       //    game rewrote the list. Dependencies: ModuleInfo, PartEntries, and
-      //    the list's change event. No file and no per-frame read.
-      // Author: Moragar. Last modified: 2026-12-06.
+      //    the list's change event. No file and no per-frame read. A moved
+      //    selection gives the keys back from a Moved-here row (endKeys); a first
+      //    Down that waits on the last row goes on waiting through the list's wrap
+      //    to its first row (keyStep).
+      // Author: Moragar. Last modified: 2026-12-10.
       private function syncList():void
       {
          if(this.syncing || !this.visible || this.readOnly || this.data == null || this.lap != null) { return; }

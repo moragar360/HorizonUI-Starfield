@@ -5,7 +5,7 @@
 // Inputs: the repo tree (HSB_REPO_ROOT, else this file's location).
 // Outputs: one FAIL line per broken check; exit code 0 only when every check passes.
 // Dependencies: shipbuilder/src headers; std::filesystem (this test only).
-// Author: Moragar. Last modified: 2026-12-09.
+// Author: Moragar. Last modified: 2026-12-10.
 
 #include "hsb_arrange.h"
 #include "hsb_card.h"
@@ -5198,8 +5198,9 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 	// the event and the stick all end in movedKey.
 	const std::string movedKey = FunctionBody(browser, "movedKey");
 	Expect(Has(browser, "private static const TURN_FRAMES:int = 6;") && Has(hub, "private static const DOUBLE_FRAMES:int = 6;") &&
-			Has(FunctionBody(browser, "stepEcho", "internal"), "return param1 == this.stepDir && this.hsb.frame() - this.stepAt < TURN_FRAMES;") &&
-			InOrder(FunctionBody(browser, "stepTaken"), { "this.stepAt = this.hsb.frame();", "this.stepDir = param1;" }) &&
+			InOrder(FunctionBody(browser, "stepEcho", "internal"), { "var echo:Boolean = param1 == this.stepDir && this.hsb.frame() - this.stepAt < TURN_FRAMES;",
+				"if(echo && this.hsb.debugging) { this.hsb.note(\"MOVED step dir=\" + param1 + \" echo=1\"); }", "return echo;" }) &&
+			InOrder(FunctionBody(browser, "stepTaken"), { "this.stepAt = this.hsb.frame();", "this.stepDir = param1;", "if(this.hsb.debugging) { this.hsb.note(\"MOVED step dir=\" + param1 + \" echo=0\"); }" }) &&
 			InOrder(movedKey, { "if(param1 != \"up\" && param1 != \"down\") { return true; }", "var dir:int = param1 == \"down\" ? 1 : -1;", "if(this.stepEcho(dir)) { return true; }", "this.stepTaken(dir);",
 				"var to:Object = this.movedNear(this.keyRow,dir);", "if(dir < 0) { this.endKeys(\"up\"); }", "this.keyRow = String(to.formId);" }) &&
 			!Has(browser, "movedLeaves") && !Has(movedKey, "Array") && !Has(movedKey, "[]") && !Has(step, "[]") && !Has(FunctionBody(browser, "movedNear"), "[]") && !Has(FunctionBody(browser, "movedNear"), "push(") &&
