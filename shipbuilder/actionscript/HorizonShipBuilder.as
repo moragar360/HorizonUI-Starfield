@@ -154,6 +154,9 @@ package
       // How many times one frame takes the list again for a popup whose opening asked
       // for another (a menu pick that opens a panel).
       private static const LATER_ROUNDS:int = 4;
+      // Selected Module card: the extra space, in pixels, between the module's title
+      // lines (its name and the maker line under it) and the ASSIGN button.
+      private static const CARD_ASSIGN_GAP:Number = 10;
       private var openAt:int = 0;
       private var faceRetryA:Boolean = false;
       private var faceRetryB:Boolean = false;
@@ -3332,8 +3335,12 @@ package
          return String(letters[param1]);
       }
 
-      // The Selected Module card, fed by ModuleInfo only. Numbers and translation follow the
-      // vanilla ModuleInfoCard rules (statText, diffText, rank substitution).
+      // Purpose: the Selected Module card. Inputs: ModuleInfo only (dModule); numbers
+      //    and translation follow the game's own module card rules (statText, diffText,
+      //    rank substitution). Outputs: the card's texts, the ASSIGN button under the
+      //    title lines (CARD_ASSIGN_GAP below them), the stats, description, skills,
+      //    value and mass. Dependencies: HsbKit, browser.assignTarget. Painted when
+      //    marked, never per frame. Author: Moragar. Last modified: 2026-12-10.
       private function paintCard():void
       {
          var b:HsbBox = this.card;
@@ -3394,7 +3401,9 @@ package
          }
          // ASSIGN acts on the part this card shows. When that part cannot be told (a
          // module picked on the ship that the lists do not name, or name twice), the
-         // button is dim and one line says what to do.
+         // button is dim and one line says what to do. The button stands clear of the
+         // title lines by CARD_ASSIGN_GAP; everything under it moves down by the same.
+         y += CARD_ASSIGN_GAP;
          var assignable:Boolean = this.browser != null && this.browser.assignTarget() != null;
          var assignW:Number = k.button(b,pad,y,"ASSIGN",assignable ? "accentOutline" : "dim","assign");
          if(!assignable)

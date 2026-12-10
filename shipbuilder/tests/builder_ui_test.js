@@ -15,12 +15,15 @@
 //    menu) acts on Accept at once, and a menu that is not asked opens as before.
 // For the hangar page: 6. keycapWidth gives the width keycap draws, and the home icon
 //    stays in its square (both are used there, tests/hangar_ui_test.js).
+// From the owner's in-game notes: 7. on the Selected Module card the ASSIGN button
+//    stands clear of the title lines by one named number, and nothing else on the card
+//    changed place or size relative to it.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/builder_ui_test.js
 // Dependencies: lib/as_harness.js, lib/as_screen.js. Text is measured by a fixed rule
 //    there, so these are layout rules, not pixel positions in the game.
-// Author: Moragar. Last modified: 2026-12-09.
+// Author: Moragar. Last modified: 2026-12-10.
 "use strict";
 
 const path = require("path");
@@ -541,6 +544,66 @@ scenario("the home icon draws inside its square", () => {
 	}
 	expect(points.length > 0, "the icon draws something");
 	expect(points.every((pt) => pt[0] >= 10 - 0.01 && pt[0] <= 22.01 && pt[1] >= 20 - 0.01 && pt[1] <= 32.01), "all of it inside the 12 px square");
+});
+
+// ---- 7. the Selected Module card ----------------------------------------------------------
+
+// Purpose: the hub's real paintCard on a stand-in screen. Inputs: the loaded classes,
+//    the module name (a name with a maker and a size gets the maker line under it).
+// Outputs: the card after one paint.
+function moduleCard(t, moduleName) {
+	t.env.HorizonShipBuilder = t.Hub.statics;
+	t.env.HsbBrowser = t.Browser.statics;
+	const card = screen.build(t.Box, null, [t.kit]);
+	const hub = Object.create(t.Hub.proto);
+	Object.assign(hub, {
+		card,
+		kit: t.kit,
+		dModule: { sModuleName: moduleName, aStats: [{ text: "HULL", fValue: 5, fDiff: 0 }], sDescription: "A part.", aRequiredAttributes: [], iModuleCost: 100, iModuleMass: 5 },
+		dStats: null,
+		dCost: null,
+		shown: () => true,
+		folded: () => false,
+		collapseButton() {},
+		browser: { variantLine: () => "", assignTarget: () => ({}) },
+	});
+	hub.paintCard();
+	return card;
+}
+
+scenario("the ASSIGN button stands clear of the module's title lines, and nothing else moved", () => {
+	const t = load();
+	const gap = t.Hub.statics.CARD_ASSIGN_GAP;
+	expect(gap === 10, "the extra space is one named number (" + gap + ")");
+	for (const name of ["Nova Galactic 2x1 Hab", "Door (Stbd)"]) {
+		t.Hub.statics.CARD_ASSIGN_GAP = gap;
+		const now = moduleCard(t, name);
+		const texts = screen.textsOf(now);
+		const at = texts.findIndex((f) => f.text === "ASSIGN");
+		const title = texts[at - 1];
+		const button = now.hits.find((h) => h.id === "assign");
+		const withLine = at === 3;
+		expect(at >= 2 && button !== undefined && (withLine || texts[at - 1].text === name), name + ": the card has its title, " + (withLine ? "the maker line, " : "") + "then ASSIGN");
+		const clear = button.y - (title.y + title.height);
+		// Before: 4 under the maker line, 2 under a name with no maker line.
+		const before = withLine ? 4 : 2;
+		expect(Math.abs(clear - (before + gap)) < 0.01 && clear >= 12, name + ": the button is " + clear.toFixed(1) + " px under the title lines (it was " + before + ")");
+
+		// With the extra space taken out, the card is the one that shipped before.
+		t.Hub.statics.CARD_ASSIGN_GAP = 0;
+		const old = moduleCard(t, name);
+		t.Hub.statics.CARD_ASSIGN_GAP = gap;
+		const oldTexts = screen.textsOf(old);
+		const oldButton = old.hits.find((h) => h.id === "assign");
+		expect(Math.abs((oldButton.y - (oldTexts[at - 1].y + oldTexts[at - 1].height)) - before) < 0.01, name + ": without it the button sits where it did");
+		const sameTexts = texts.length === oldTexts.length && texts.every((f, i) => f.text === oldTexts[i].text && f.x === oldTexts[i].x && f.height === oldTexts[i].height && f.width === oldTexts[i].width);
+		expect(sameTexts, name + ": every text is the same text, in the same place across and of the same size");
+		const above = texts.slice(0, at).every((f, i) => f.y === oldTexts[i].y);
+		const below = texts.slice(at).every((f, i) => Math.abs(f.y - oldTexts[at + i].y - gap) < 0.01);
+		expect(above && below, name + ": the title lines did not move, and everything from the button down moved by the same " + gap + " px");
+		expect(button.x === oldButton.x && button.w === oldButton.w && button.h === oldButton.h && Math.abs(button.y - oldButton.y - gap) < 0.01, name + ": the button keeps its size and its left edge");
+		expect(Math.abs(now.boxH - old.boxH - gap) < 0.01 && now.boxW === old.boxW, name + ": the card is " + gap + " px taller and as wide (" + old.boxH + " to " + now.boxH + ")");
+	}
 });
 
 console.log("");
