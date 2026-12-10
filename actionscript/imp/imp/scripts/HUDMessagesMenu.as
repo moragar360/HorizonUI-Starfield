@@ -244,7 +244,7 @@ package
                      {
                         if(_loc7_.uType != QuestMessage.QUEST_ADDED)
                         {
-                           _loc5_.ShowQuestUpdate(_loc7_);
+                           this.hzcShowQuest(_loc5_,_loc7_);
                            if(this.CanShowMissionActiveWidget(_loc7_))
                            {
                               _loc5_.ShowMissionActiveButton();
@@ -278,7 +278,7 @@ package
                            _loc9_.y = this.StartingQuestUpdatePosition.y;
                         }
                         GlobalFunc.LockToSafeRect(_loc9_,"L",SafeX,SafeY);
-                        (_loc9_ as QuestUpdate).ShowQuestUpdate(_loc7_);
+                        this.hzcShowQuest(_loc9_ as QuestUpdate,_loc7_);
                         if(this.CanShowMissionActiveWidget(_loc7_))
                         {
                            (_loc9_ as QuestUpdate).ShowMissionActiveButton();
@@ -296,7 +296,7 @@ package
                   {
                      if(_loc5_.CanShowQuestUpdate())
                      {
-                        _loc5_.ShowQuestUpdate(_loc7_);
+                        this.hzcShowQuest(_loc5_,_loc7_);
                      }
                      else if(_loc5_.IsShowingActiveQuest())
                      {
@@ -308,7 +308,7 @@ package
                   _loc5_ = this.FindQuestUpdate(_loc7_);
                   if(_loc5_ != null)
                   {
-                     _loc5_.ShowQuestUpdate(_loc7_);
+                     this.hzcShowQuest(_loc5_,_loc7_);
                   }
                   else
                   {
@@ -321,7 +321,7 @@ package
                      _loc5_ = this.FindQuestUpdate(_loc7_);
                      if(_loc5_ != null)
                      {
-                        _loc5_.ShowQuestUpdate(_loc7_);
+                        this.hzcShowQuest(_loc5_,_loc7_);
                      }
                      else
                      {
@@ -559,7 +559,9 @@ package
       // vanilla ones, so they run after them), Event.ADDED for new quest popups. A mission toast hides the quest banner's
       // art with alpha, visible, and a zero color transform, so a fade-in that writes alpha back stays hidden.
       // The game draws that banner inside ShowQuestUpdate, often when a conversation ends, and that call
-      // undoes a mute that ran when the clip was added. The hide runs again when ShowQuestUpdate returns.
+      // undoes a mute that ran when the clip was added. The method is sealed, so the five typed calls
+      // in this movie go through hzcShowQuest, which hides the art when the call returns.
+      // Those calls sit outside the splice markers. Re-applying the splice keeps them.
       // One exit frame then covers the button show on that same frame, and the listener is removed.
       // The hold button is not one of those clips.
       // With [Comms] Subtitles=0, MissionToast=0, both [Scanner] keys 0 and XpToast=0 nothing vanilla is changed.
@@ -624,7 +626,6 @@ package
       private var hzcQuestVis:Boolean = true;   // last QUEST_UPDATES bit from HudModeData
       private var hzcBanArm:Boolean = false;    // one exit-frame re-hide is waiting
       private var hzcMenuLive:Boolean = true;  // false once this menu leaves the stage
-      private var hzcShowHooked:Boolean = false;
       private var hzcScan:Boolean = false;
       private var hzcScanT0:int = 0;
       private var hzcScanLast:int = 0;          // v0.40: last frame while scanning
@@ -823,7 +824,6 @@ package
          try { BSUIDataManager.Subscribe("TutorialTips",this.hzcOnTut); } catch(eTut:Error) { }   // 0.44.1 round 4: tutorial hint card
          addEventListener(Event.ADDED,this.hzcOnAdded);
          addEventListener(Event.REMOVED_FROM_STAGE,this.hzcOnGone);
-         try { this.hzcHookShow(); } catch(eHook:Error) { }
          try { this.hzcRxInit(); } catch(eRx0:Error) { }   // v0.42.0 r2: companion reaction card
          this.hzcReload();
       }
@@ -1027,26 +1027,22 @@ package
          }
          catch(e:Error) { }
       }
-      // Purpose: hide the vanilla quest banner when the game finishes showing it.
-      // ShowQuestUpdate is where the banner is drawn, including a notification that
-      // waited until a conversation ended. Wrapping that method runs the hide when
-      // the call returns, so a mute from Event.ADDED is not left undone. No frame
-      // listener is kept while the game's pending list still has entries: a blocked
-      // notification is shown by a later call, and that call hides it again.
-      // Inputs: none. Outputs: QuestUpdate.ShowQuestUpdate calls hzcAfterShow.
-      // Dependencies: hzcAfterShow. Author: Moragar. Last modified: 2026-12-10.
-      private function hzcHookShow() : void
+      // Purpose: show one vanilla quest banner, then hide its art.
+      // ShowQuestUpdate is a sealed trait method. A prototype assignment never
+      // runs, because every call in this movie is typed. The five call sites in
+      // both HUDMessagesMenu hosts sit outside the splice markers, so re-applying
+      // the splice keeps them. They call this instead. A notification that waited
+      // through a conversation is shown by one of those calls, and this hides it
+      // when that call returns. No frame listener is kept while the pending list
+      // still has entries.
+      // Inputs: the QuestUpdate, and the update object the game was going to pass.
+      // Outputs: the game's show, then hzcAfterShow.
+      // Dependencies: QuestUpdate.ShowQuestUpdate, hzcAfterShow.
+      // Author: Moragar. Last modified: 2026-12-10.
+      private function hzcShowQuest(q:QuestUpdate, a:Object) : void
       {
-         if(this.hzcShowHooked) { return; }
-         this.hzcShowHooked = true;
-         var orig:Function = QuestUpdate.prototype.ShowQuestUpdate;
-         var menu:* = this;
-         QuestUpdate.prototype.ShowQuestUpdate = function(a:Object):*
-         {
-            var r:* = orig.apply(this,arguments);
-            try { if(menu != null && menu.hzcMenuLive) { menu.hzcAfterShow(this); } } catch(eW:Error) { }
-            return r;
-         };
+         q.ShowQuestUpdate(a);
+         this.hzcAfterShow(q);
       }
       // Purpose: re-apply the banner hide after ShowQuestUpdate returns, then cover
       // the mission-active button show that the game runs next on this same frame.
@@ -1062,7 +1058,7 @@ package
       }
       // Purpose: arm one re-hide at the end of the frame that showed the banner.
       // The listener always removes itself. A pending notification does not keep it,
-      // and it is not armed again until the next ShowQuestUpdate.
+      // and it is not armed again until the next hzcShowQuest.
       // Inputs: none. Outputs: one EXIT_FRAME listener, or none if one is waiting.
       // Dependencies: hzcBannerExit. Author: Moragar. Last modified: 2026-12-10.
       private function hzcArmExit() : void

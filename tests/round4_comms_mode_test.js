@@ -103,14 +103,31 @@ FILES.forEach((file, fi) => {
 {
 	const raw = fs.readFileSync(FILES[0], "utf8").replace(/\r\n/g, "\n");
 	const src = stripComments(raw);
-	const hook = fnText(src, "hzcHookShow");
+	const show = fnText(src, "hzcShowQuest");
 	const after = fnText(src, "hzcAfterShow");
 	const arm = fnText(src, "hzcArmExit");
 	const ex = fnText(src, "hzcBannerExit");
 	const gone = fnText(src, "hzcOnGone");
-	expect(hook && hook.body.indexOf("ShowQuestUpdate") >= 0 && hook.body.indexOf("ENTER_FRAME") < 0, "the hide is hooked to ShowQuestUpdate, not a frame listener");
+	expect(show && /q\.ShowQuestUpdate\(a\);\s*this\.hzcAfterShow\(q\);/.test(show.body) && show.body.indexOf("prototype") < 0 && show.body.indexOf("ENTER_FRAME") < 0, "hzcShowQuest calls the sealed method, then hides, with no prototype wrap and no frame listener");
+	expect(src.indexOf("QuestUpdate.prototype.ShowQuestUpdate") < 0, "the block does not assign ShowQuestUpdate on the prototype");
 	expect(after && after.body.indexOf("this.hzcMuteBanner(") >= 0 && after.body.indexOf("this.hzcArmExit()") >= 0, "the show's return mutes the banner and arms one exit frame");
+	for (let hi = 1; hi < FILES.length; hi++) {
+		const host = stripComments(fs.readFileSync(FILES[hi], "utf8").replace(/\r\n/g, "\n"));
+		const vanilla = fnText(host, "showQuestUpdates");
+		const routed = (vanilla.body.match(/this\.hzcShowQuest\(/g) || []).length;
+		const direct = (vanilla.body.match(/\.ShowQuestUpdate\(/g) || []).length;
+		expect(routed === 5 && direct === 0, TAGS[hi] + ": all five sealed ShowQuestUpdate calls go through hzcShowQuest");
+		expect((vanilla.body.match(/this\.hzcShowQuest\(_loc5_,_loc7_\);/g) || []).length === 4 && vanilla.body.indexOf("this.hzcShowQuest(_loc9_ as QuestUpdate,_loc7_);") >= 0, TAGS[hi] + ": the existing clip and the new clip both use the wrapper");
+	}
 	expect(arm && /Event\.EXIT_FRAME/.test(arm.body) && arm.body.indexOf("ENTER_FRAME") < 0, "that follow-up is one exit frame");
+	{
+		const order = [];
+		const clip = { ShowQuestUpdate(a) { order.push("show:" + a.id); } };
+		const w = baseHost({ hzcAfterShow(q) { order.push(q === clip ? "after" : "miss"); } });
+		w.hzcShowQuest = mkFn(w, argNames(show.sig), show.body);
+		w.hzcShowQuest(clip, { id: 7 });
+		expect(order.join(",") === "show:7,after", "the wrapper calls the sealed method and only then hzcAfterShow");
+	}
 	const h = baseHost({
 		hzcBanArm: false, hzcMenuLive: true, toast: true, hzcScan: false, hzcCfg: { HideQuestPopupsWhileScanning: 0 },
 		QuestUpdateDataA: [{ uQuestID: 1 }],
