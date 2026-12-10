@@ -17,7 +17,9 @@
 //    stays in its square (both are used there, tests/hangar_ui_test.js).
 // From the owner's in-game notes: 7. on the Selected Module card the ASSIGN button
 //    stands clear of the title lines by one named number, and nothing else on the card
-//    changed place or size relative to it.
+//    changed place or size relative to it; 8. the Assign panel's Tag row is a dropdown
+//    drawn like the Type row, its text field is drawn like the Custom category field,
+//    and the dropdown is the builder's own pick menu, worked by the keys end to end.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/builder_ui_test.js
@@ -604,6 +606,127 @@ scenario("the ASSIGN button stands clear of the module's title lines, and nothin
 		expect(button.x === oldButton.x && button.w === oldButton.w && button.h === oldButton.h && Math.abs(button.y - oldButton.y - gap) < 0.01, name + ": the button keeps its size and its left edge");
 		expect(Math.abs(now.boxH - old.boxH - gap) < 0.01 && now.boxW === old.boxW, name + ": the card is " + gap + " px taller and as wide (" + old.boxH + " to " + now.boxH + ")");
 	}
+});
+
+// ---- 8. the Assign panel's Tag dropdown -----------------------------------------------------
+
+// Purpose: the real Assign panel and the real pick menu on a stand-in screen.
+// Inputs: the loaded classes, the part's tag and the tags in use.
+// Outputs: the panel, what it saved, and the menus it opened (each the real HsbDialog).
+function assignWithMenus(t, subtype, tags) {
+	t.env.HorizonShipBuilder = t.Hub.statics;
+	t.env.HsbPillModel.trim = (s) => String(s).replace(/^\s+|\s+$/g, "");
+	const rec = { saved: [], menus: [], due: [], closed: [], text: 0 };
+	const hub = {
+		note() {},
+		beginText() { rec.text = 1; },
+		endText() { rec.text = 0; },
+		closePop: (pop, ok) => { rec.closed.push(pop); },
+		browser: {
+			customMakerNames: () => [],
+			categoryChoices: () => ["Habs"],
+			customCategoryNames: () => [],
+			tagNames: () => tags.slice(),
+			assignLine: (row, maker, type, sub, cat, flags) => [row.id, maker, type, sub, cat, row.name, flags].join("\t"),
+			saveAssign: (lines) => { rec.saved.push(String(lines[0]).split("\t")); return true; },
+			assignFailText: () => "",
+		},
+	};
+	// The menu is the real one, built when the test runs the next frame, as the hub does.
+	const Assign = harness.loadClass(path.join(asDir, "HsbAssign.as"), Object.assign(t.env, {
+		HsbDialog: {
+			menuLater: (kit, h, title, items, cb, place) => {
+				rec.due.push(() => {
+					const d = screen.build(t.Box, t.Dialog, [kit, hub, "menu", title]);
+					d.items = items;
+					d.pick = cb;
+					d.lightDismiss = true;
+					d.paint();
+					if (place) place(d);
+					rec.menus.push(d);
+				});
+			},
+		},
+	}));
+	rec.frame = () => { for (const fn of rec.due.splice(0)) fn(); };
+	const box = screen.build(t.Box, Assign, [t.kit, hub, { id: "21", name: "Hab A", maker: "Deimos", partType: "Hab", subtype, category: "" }]);
+	box.paint();
+	return { box, rec };
+}
+// The texts and filled boxes of one panel row, by the row's control id.
+function rowDrawing(box, id) {
+	const hit = box.hits.find((h) => h.id === id);
+	if (hit === undefined) return null;
+	const inRow = (y) => y >= hit.y - 2 && y < hit.y + hit.h;
+	const texts = screen.textsOf(box).filter((f) => inRow(f.y));
+	const boxes = screen.shapesOf(box).filter((s) => s.op === "rect" && inRow(s.y) && s.w < 300);
+	return { hit, texts, boxes };
+}
+const lookOf = (f) => [f.x, f.format && f.format.size, f.format && f.format.bold, f.format && f.format.font].join("/");
+
+scenario("the Tag row is drawn like the Type row, and its text field like the Custom category field", () => {
+	const t = load();
+	const p = assignWithMenus(t, "Armory", ["Armory", "Brig"]);
+	p.box.focusId = "save";
+	p.box.paint();
+	const type = rowDrawing(p.box, "type");
+	const tag = rowDrawing(p.box, "tag");
+	expect(tag !== null && tag.texts.length === 2 && tag.texts[0].text === "TAG" && tag.texts[1].text === "Armory", "the Tag row is a label and the tag (" + (tag ? tag.texts.map((f) => f.text).join(" | ") : "none") + ")");
+	expect(same(tag.texts.map(lookOf), type.texts.map(lookOf)) && tag.texts[1].textColor === type.texts[1].textColor && tag.texts[0].textColor === type.texts[0].textColor, "in the Type row's places, sizes, face and colors (" + tag.texts.map(lookOf).join(" ") + ")");
+	expect(tag.hit.x === type.hit.x && tag.hit.w === type.hit.w && tag.hit.h === type.hit.h && tag.hit.y - type.hit.y === 30, "one row pitch under it, with the same press area");
+	expect(tag.boxes.length === 0 && type.boxes.length === 0 && rowDrawing(p.box, "tagtext") === null, "and no text box is drawn while Custom is not picked");
+	const closedH = p.box.boxH;
+
+	// Custom picked: the text field appears under the Tag row.
+	p.box.onAct("tag", null);
+	p.rec.frame();
+	const menu = p.rec.menus[0];
+	const last = menu.hits.filter((h) => h.id === "row").pop();
+	menu.onAct("row", last.data);
+	p.box.catAt = p.box.categories().indexOf("Custom");
+	p.box.focusId = "save";
+	p.box.paint();
+	const field = rowDrawing(p.box, "tagtext");
+	const custom = rowDrawing(p.box, "custom");
+	expect(field !== null && field.texts[0].text === "CUSTOM TAG" && field.texts[1].text === "Armory", "the text field row is labeled and holds the tag (" + (field ? field.texts.map((f) => f.text).join(" | ") : "none") + ")");
+	expect(field.hit.y - rowDrawing(p.box, "tag").hit.y === 30 && rowDrawing(p.box, "category").hit.y - field.hit.y === 30, "it sits between the Tag row and Move to category, one row pitch each");
+	const boxLook = (d) => d.boxes.map((s) => [s.x, s.y - d.hit.y, s.w, s.h, JSON.stringify(s.fill), JSON.stringify(s.stroke)].join("/"));
+	expect(field.boxes.length > 0 && same(boxLook(field).filter((s) => s.indexOf("/2/17/") < 0), boxLook(custom)), "its box is the Custom category field's box: same place in the row, size, fill and edge (" + boxLook(field).join(" ") + ")");
+	expect(same(field.texts.map(lookOf), custom.texts.map(lookOf)), "and its texts are set like that field's");
+	expect(Math.abs(p.box.boxH - closedH - 60) < 0.01, "the panel grows by the rows shown and nothing else (" + closedH + " to " + p.box.boxH + ")");
+});
+
+scenario("the Tag dropdown is the builder's own pick menu, and the keys work it end to end", () => {
+	const t = load();
+	const p = assignWithMenus(t, "Armory", ["Workshop", "Armory", "Brig"]);
+	// Down, Down from Maker reaches Tag; Accept asks for the dropdown.
+	p.box.onKey("down");
+	p.box.onKey("down");
+	p.box.onKey("ok");
+	expect(p.rec.menus.length === 0 && p.rec.saved.length === 0 && p.rec.text === 0, "Accept on the Tag row builds nothing inside the key press, saves nothing and types nothing");
+	p.rec.frame();
+	const menu = p.rec.menus[0];
+	const rows = menu.hits.filter((h) => h.id === "row");
+	const labels = rows.map((h) => String(menu.items[h.data].label));
+	expect(String(menu.kind) === "menu" && same(labels, ["(none)", "Armory", "Brig", "Workshop", "Custom\u2026"]), "the dropdown is a pick menu with the tags in order (" + JSON.stringify(labels) + ")");
+	expect(menu.focusAt === 0 && menu.anchorX === p.box.x && menu.anchorY === p.box.y + 80, "it opens by the panel with its first row focused");
+	expect(screen.textsOf(menu).every((f) => inFace(f.text)), "every label is in the Exo 2 subset");
+	// The menu takes the keys while it is open: Down, Down, Accept picks Brig.
+	menu.onKey("down");
+	menu.onKey("down");
+	menu.onKey("ok");
+	expect(p.rec.closed.indexOf(menu) >= 0, "Accept picks the focused row and closes the menu");
+	expect(p.rec.saved.length === 1 && p.rec.saved[0][3] === "Brig" && p.rec.closed.indexOf(p.box) < 0, "the tag is saved and the panel stays open (" + JSON.stringify(p.rec.saved) + ")");
+	// The same from the last row: Custom opens the text field, typed characters land there.
+	p.box.onKey("ok");
+	p.rec.frame();
+	const second = p.rec.menus[1];
+	second.onKey("up");
+	second.onKey("ok");
+	expect(p.box.tagCustom === true && p.rec.text === 1 && p.rec.saved.length === 1, "Up from the first row wraps to Custom, which shows the text field and saves nothing");
+	for (const ch of "!") p.box.onChar(ch.charCodeAt(0));
+	p.box.onKey("ok");
+	expect(p.rec.saved.length === 2 && p.rec.saved[1][3] === "Brig!" && p.rec.closed.indexOf(p.box) >= 0, "the typed tag is saved by Accept in the field (" + JSON.stringify(p.rec.saved[1]) + ")");
 });
 
 console.log("");

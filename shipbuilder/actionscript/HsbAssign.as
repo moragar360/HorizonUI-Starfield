@@ -3,12 +3,16 @@ package
    import flash.display.Graphics;
    import flash.text.TextField;
 
-   // Purpose: the one-part Assign panel. The player sets a maker, a type, a free
-   //    tag and a Horizon category for the selected part.
+   // Purpose: the one-part Assign panel. The player sets a maker, a type, a tag
+   //    (picked from the tags already in use, or typed) and a Horizon category for
+   //    the selected part.
    // Inputs: the selected row (form id, name, maker, type, tag, category).
    // Outputs: one assign line for the browser to save. The category moves the part
    //    in Horizon's list and Find. The game still places it from its own tab.
-   //    The tag is stored in the subtype field, which a pill can match.
+   //    The tag is stored in the subtype field, which a pill can match. The Tag row
+   //    is a dropdown like Maker and Type: the tags in use, then Custom..., which
+   //    shows the text field under the row. Only that field, while it is shown and
+   //    typed in, takes characters; the dropdown takes keys only while it is open.
    //    A save the plugin did not store keeps the panel open and says why in the
    //    panel. Cancel always closes it. Esc closes it too, except while a field is
    //    being typed in: the first Esc puts that field back and ends the typing, and
@@ -16,7 +20,7 @@ package
    // Dependencies: HsbBox, HsbKit, HorizonShipBuilder, HsbBrowser.saveAssign and
    //    assignFailText.
    // The maker, type and room names are the English game names and are not translated.
-   // Author: Moragar. Last modified: 2026-12-09.
+   // Author: Moragar. Last modified: 2026-12-10.
    public class HsbAssign extends HsbBox
    {
       internal static const MAKERS:Array = ["Amun Dunn","Ballistic Solutions","Crimson Fleet","Deep Core","Deimos","Dogstar","HopeTech","Horizon Defense","Light Scythe","Nautilus","Nova Galactic","Panoptes","Protectorate Systems","Reladyne","Sextant","Shinigami","Slayton Aerospace","Starborn","Stroud-Eklund","Taiyo Astroneering","Trident","Vanguard","Xiang"];
@@ -30,9 +34,15 @@ package
       // The part's own type when it is not one of TYPES: the label of a tab a mod
       // added ("Connectors"), or a type typed into the user file. "" otherwise.
       private var ownType:String = "";
-      // The part's tag (free text, stored as its subtype) and the typing caret.
+      // The part's tag (stored as its subtype) and the typing caret.
       private var tagText:String = "";
       private var caret:int = 0;
+      // True after Custom... was picked in the Tag dropdown: the text field under the
+      // Tag row is shown. False shows the dropdown row alone.
+      private var tagCustom:Boolean = false;
+      // The dropdown's first and last rows. The last one opens the text field.
+      private static const TAG_NONE:String = "(none)";
+      private static const TAG_CUSTOM:String = "Custom\u2026";
       private var catAt:int = -1;
       private var customMaker:String = "";
       private var customCat:String = "";
@@ -180,6 +190,7 @@ package
       private function fields():Array
       {
          var out:Array = ["maker","type","tag"];
+         if(this.tagCustom) { out.push("tagtext"); }
          out.push("category");
          var cats:Array = this.categories();
          if(this.catAt >= 0 && this.catAt < cats.length && String(cats[this.catAt]) == "Custom") { out.push("custom"); }
@@ -209,7 +220,11 @@ package
          y += 24;
          y = this.rowOf(g,w,pad,y,"maker","$HSB Maker","Maker",this.makerText());
          y = this.rowOf(g,w,pad,y,"type","$HSB Type","Type",this.typeText().length > 0 ? this.typeText() : "(none)");
-         y = this.inputRow(g,w,pad,y,"tag","$HSB Tag","Tag",this.tagText,"Type a tag",this.typing == "tag");
+         y = this.rowOf(g,w,pad,y,"tag","$HSB Tag","Tag",this.tagShown());
+         if(this.tagCustom)
+         {
+            y = this.inputRow(g,w,pad,y,"tagtext","$HSB Custom tag","Custom tag",this.tagText,"Type a tag",this.typing == "tag");
+         }
          y = this.rowOf(g,w,pad,y,"category","$HSB Move to category","Move to category",this.catText());
          if(this.customCategory())
          {
@@ -322,9 +337,130 @@ package
          if(param1 == "category") { this.endTyping(); this.openCategoryMenu(); return; }
          if(param1 == "maker" || param1 == "type") { this.endTyping(); this.openFieldMenu(param1); return; }
          if(param1 == "clear") { this.clearPart(); return; }
+         if(param1 == "tag") { this.endTyping(); this.openTagMenu(false); return; }
          if(param1 == "custom") { this.beginCustom(); }
-         if(param1 == "tag") { this.beginTag(); }
+         if(param1 == "tagtext") { this.beginTag(); }
          this.paint();
+      }
+
+      // Purpose: the tags the dropdown offers.
+      // Inputs: the tags in use (HsbBrowser.tagNames: distinct, sorted) and the tag
+      //    this part has now. Outputs: each tag once, compared without case, sorted
+      //    without case; the part's own tag is among them even when the list has not
+      //    seen it. Dependencies: HsbBrowser.tagNames. Runs when the dropdown opens or
+      //    a left or right key steps the row, never per frame.
+      // Author: Moragar. Last modified: 2026-12-10.
+      private function tagList():Array
+      {
+         var browser:HsbBrowser = this.hsb.browser;
+         var names:Array = browser != null ? browser.tagNames() : [];
+         var own:String = this.row != null && this.row.subtype != null ? HsbPillModel.trim(String(this.row.subtype)) : "";
+         var out:Array = [];
+         var seen:Object = {};
+         var i:int = own.length > 0 ? -1 : 0;
+         while(i < names.length)
+         {
+            var tag:String = i < 0 ? own : HsbPillModel.trim(String(names[i]));
+            var key:String = tag.toLowerCase();
+            if(tag.length > 0 && tag != TAG_NONE && tag != TAG_CUSTOM && seen[key] != true)
+            {
+               seen[key] = true;
+               out.push(tag);
+            }
+            i++;
+         }
+         out.sort(function(a:String, b:String):int
+         {
+            var x:String = a.toLowerCase();
+            var y:String = b.toLowerCase();
+            return x < y ? -1 : (x > y ? 1 : 0);
+         });
+         return out;
+      }
+
+      // Purpose: what the Tag row shows. Inputs: tagCustom, tagText. Outputs: the
+      //    tag, "(none)" for no tag, or the Custom... label while the text field
+      //    under the row holds the tag. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-10.
+      private function tagShown():String
+      {
+         if(this.tagCustom) { return TAG_CUSTOM; }
+         return this.tagText.length > 0 ? this.tagText : TAG_NONE;
+      }
+
+      // Purpose: where the tag stands in the dropdown's rows. Inputs: the tags
+      //    (tagList). Outputs: 0 for no tag, 1 to n for a listed tag, n + 1 for
+      //    Custom... (the field is shown, or the text is not a listed tag).
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-10.
+      private function tagIndex(param1:Array):int
+      {
+         if(this.tagCustom) { return param1.length + 1; }
+         if(this.tagText.length == 0) { return 0; }
+         var want:String = this.tagText.toLowerCase();
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            if(String(param1[i]).toLowerCase() == want) { return i + 1; }
+            i++;
+         }
+         return param1.length + 1;
+      }
+
+      // Purpose: take one row of the dropdown, from the menu or from a left or
+      //    right key. Inputs: the tags (tagList) and the row's index (tagIndex).
+      // Outputs: no tag, a listed tag, or the text field shown with the typing in
+      //    it; true when the choice is a tag to save now (not Custom...).
+      // Dependencies: beginTag, endTyping. Author: Moragar. Last modified: 2026-12-10.
+      private function pickTag(param1:Array, param2:int):Boolean
+      {
+         if(param2 > param1.length)
+         {
+            this.tagCustom = true;
+            this.beginTag();
+            return false;
+         }
+         this.endTyping();
+         this.tagCustom = false;
+         this.tagText = param2 <= 0 ? "" : String(param1[param2 - 1]);
+         this.focusId = "tag";
+         return true;
+      }
+
+      // Purpose: the Tag dropdown: no tag, every tag already in use, and Custom...,
+      //    which shows the text field for a new one.
+      // Inputs: true when a key opened it, so the menu opens with a row focused and
+      //    Accept acts at once. Outputs: a picked tag is saved as the Maker and Type
+      //    menus save; Custom... saves nothing and starts the typing. The menu is
+      //    built and opened on the next settle frame, and it is the menu, not this
+      //    panel, that takes the keys while it is open.
+      // Dependencies: HsbDialog.menuLater and focusFirst, tagList, pickTag, write.
+      //    The log has counts only, never a tag.
+      // Author: Moragar. Last modified: 2026-12-10.
+      private function openTagMenu(param1:Boolean):void
+      {
+         var list:Array = this.tagList();
+         var current:int = this.tagIndex(list);
+         var items:Array = [{"label":TAG_NONE,"id":"tag","data":0,"on":current == 0}];
+         var i:int = 0;
+         // No count cap: the menu scrolls.
+         while(i < list.length)
+         {
+            items.push({"label":String(list[i]),"id":"tag","data":i + 1,"on":current == i + 1});
+            i++;
+         }
+         items.push({"label":TAG_CUSTOM,"id":"tag","data":list.length + 1,"on":current > list.length,"accent":true});
+         var self:HsbAssign = this;
+         if(this.hsb.debugging) { this.hsb.note("ASSIGN tag menu tags=" + list.length + " at=" + current + " key=" + (param1 ? 1 : 0)); }
+         HsbDialog.menuLater(this.kit,this.hsb,"TAG",items,function(param2:String, param3:*):void
+         {
+            if(self.pickTag(list,int(param3))) { self.write(false); }
+            else { self.paint(); }
+         },function(param9:HsbDialog):void
+         {
+            param9.anchorX = self.x;
+            param9.anchorY = self.y + 80;
+            if(param1) { param9.focusFirst(); }
+         });
       }
 
       // Purpose: a menu for maker or type.
@@ -440,6 +576,8 @@ package
       //    the job tick. Author: Moragar. Last modified: 2026-12-10.
       private function clearPart():void
       {
+         // The text field is hidden by the reset (applyRow), so it stops typing first.
+         this.endTyping();
          if(this.hsb.browser != null && this.hsb.browser.saveAssign([this.hsb.browser.assignLine(this.row,"","","","","R")]))
          {
             this.failText = "";
@@ -506,7 +644,13 @@ package
             if(this.typing.length > 0)
             {
                if(this.typing == "category") { this.customCat = ""; }
-               else if(this.typing == "tag") { this.tagText = this.row.subtype != null ? String(this.row.subtype) : ""; }
+               else if(this.typing == "tag")
+               {
+                  // The tag is the saved one again and the dropdown row stands alone.
+                  this.tagText = this.row.subtype != null ? String(this.row.subtype) : "";
+                  this.tagCustom = false;
+                  this.focusId = "tag";
+               }
                else { this.customMaker = ""; }
                this.typing = "";
                this.hsb.endText(this);
@@ -534,6 +678,8 @@ package
          {
             if(this.focusId == "cancel") { this.hsb.closePop(this,false); }
             else if(this.focusId == "clear") { this.clearPart(); }
+            // The Tag row is a dropdown: Accept opens it, as a press on the row does.
+            else if(this.focusId == "tag") { this.endTyping(); this.openTagMenu(true); }
             else { this.save(); }
             return true;
          }
@@ -545,7 +691,7 @@ package
             at = (at + (param1 == "down" ? 1 : list.length - 1)) % list.length;
             this.focusId = String(list[at]);
             if(this.focusId == "custom") { this.beginCustom(); }
-            else if(this.focusId == "tag") { this.beginTag(); }
+            else if(this.focusId == "tagtext") { this.beginTag(); }
             else { this.endTyping(); }
             this.paint();
             return true;
@@ -583,11 +729,14 @@ package
          else if(this.typing == "category") { this.customCat = param1; }
       }
 
-      // Purpose: start typing the tag, caret at its end. Dependencies: hsb.beginText.
-      // Author: Moragar. Last modified: 2026-12-07.
+      // Purpose: start typing the tag in the text field under the Tag row, caret at
+      //    its end. Nothing when the field is not shown (Custom... was not picked), so
+      //    the panel takes characters only while that field is open.
+      // Dependencies: hsb.beginText. Author: Moragar. Last modified: 2026-12-10.
       private function beginTag():void
       {
-         this.focusId = "tag";
+         if(!this.tagCustom) { return; }
+         this.focusId = "tagtext";
          this.typing = "tag";
          this.caret = this.tagText.length;
          this.hsb.beginText(this);
@@ -622,6 +771,13 @@ package
             n = this.makerList().length;
             var makerPick:int = this.makerAt < 0 ? (param1 > 0 ? 0 : n - 1) : (this.makerAt + param1 + n) % n;
             this.makerAt = makerPick;
+         }
+         else if(this.focusId == "tag")
+         {
+            // The dropdown's rows in the menu's order: (none), the tags, Custom...
+            var tags:Array = this.tagList();
+            n = tags.length + 2;
+            this.pickTag(tags,(this.tagIndex(tags) + param1 + n) % n);
          }
          else if(this.focusId == "type")
          {
@@ -661,6 +817,7 @@ package
          this.typeAt = HsbAssign.indexOf(this.typeList(),type);
          // A shipped hab room is the tag a part starts with; any text can replace it.
          this.tagText = param1.subtype != null ? String(param1.subtype) : "";
+         this.tagCustom = false;
          this.syncCategory();
       }
 

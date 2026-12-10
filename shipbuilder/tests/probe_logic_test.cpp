@@ -5615,6 +5615,7 @@ static void CheckFindKept(const fs::path& root)
 //    the wiring and the limits that test cannot see (what is subscribed, that nothing runs
 //    per frame, that the game keeps its keys, that no value reaches the log).
 // Inputs: the shipbuilder folder. Outputs: Expect results. Dependencies: the sources.
+static void CheckTagDropdown(const fs::path& root);
 static void CheckHangar(const fs::path& root)
 {
 	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
@@ -5791,6 +5792,42 @@ static void CheckHangar(const fs::path& root)
 		Expect(Has(plan, reason), std::string("the hangar plan explains the fallback reason ") + reason);
 }
 
+// Purpose: pin the Assign panel's Tag dropdown: what it lists, that it opens on the
+//    next settle frame through the builder's own pick menu, that the panel takes
+//    characters only while the text field is shown, and that nothing runs per frame.
+//    The behavior is proven by tests/parts_view_test.js and tests/builder_ui_test.js.
+// Inputs: the shipbuilder folder. Outputs: Expect lines. Dependencies: ReadFile,
+//    FunctionBody, Has, InOrder, CountOf. Author: Moragar. Last modified: 2026-12-10.
+static void CheckTagDropdown(const fs::path& root)
+{
+	const std::string assign = ReadFile(root / "actionscript" / "HsbAssign.as");
+	const std::string open = FunctionBody(assign, "openTagMenu");
+	Expect(InOrder(open, {"var list:Array = this.tagList();", "var current:int = this.tagIndex(list);", "{\"label\":TAG_NONE,\"id\":\"tag\",\"data\":0,",
+				"items.push({\"label\":TAG_CUSTOM,\"id\":\"tag\",\"data\":list.length + 1,", "HsbDialog.menuLater(this.kit,this.hsb,\"TAG\",items,",
+				"if(self.pickTag(list,int(param3))) { self.write(false); }", "if(param1) { param9.focusFirst(); }"}) &&
+			!Has(open, "new HsbDialog") && !Has(open, "openPop") && !Has(open, "HsbDialog.menu("),
+		"the Tag dropdown is the builder's pick menu, asked for and built on the next settle frame, focused when a key opened it");
+	Expect(InOrder(FunctionBody(assign, "tagList"), {"browser.tagNames()", "seen[key] != true", "out.sort(function(a:String, b:String):int"}) &&
+			Has(assign, "private static const TAG_CUSTOM:String = \"Custom\\u2026\";") && Has(assign, "private static const TAG_NONE:String = \"(none)\";"),
+		"its rows are the tags in use, each once and sorted without case, between (none) and Custom");
+	Expect(InOrder(FunctionBody(assign, "beginTag"), {"if(!this.tagCustom) { return; }", "this.focusId = \"tagtext\";", "this.typing = \"tag\";", "this.hsb.beginText(this);"}) &&
+			Has(FunctionBody(assign, "onChar", "override internal"), "if(this.typing.length == 0 ||") &&
+			InOrder(FunctionBody(assign, "onAct", "override internal"), {"if(param1 == \"tag\") { this.endTyping(); this.openTagMenu(false); return; }", "if(param1 == \"tagtext\") { this.beginTag(); }"}) &&
+			Has(FunctionBody(assign, "onKey", "override internal"), "else if(this.focusId == \"tag\") { this.endTyping(); this.openTagMenu(true); }") &&
+			InOrder(FunctionBody(assign, "clearPart"), {"this.endTyping();", "saveAssign("}),
+		"the panel takes characters only while the text field under the Tag row is shown and typed in");
+	Expect(InOrder(FunctionBody(assign, "paint", "override internal"), {"y = this.rowOf(g,w,pad,y,\"tag\",\"$HSB Tag\",\"Tag\",this.tagShown());", "if(this.tagCustom)",
+				"y = this.inputRow(g,w,pad,y,\"tagtext\",\"$HSB Custom tag\",\"Custom tag\",this.tagText,\"Type a tag\",this.typing == \"tag\");", "\"category\""}) &&
+			CountOf(assign, "private function rowOf(") == 1 && CountOf(assign, "private function inputRow(") == 1,
+		"the Tag row and its text field are drawn by the panel's existing row and field painters");
+	Expect(!Has(assign, "Timer") && !Has(assign, "ENTER_FRAME") && !Has(assign, "getTimer") && !Has(assign, "addEventListener") && !Has(assign, "import flash.events"),
+		"the Assign panel has no timer, frame listener or listener of its own");
+	const std::string readme = ReadFile(root / "README_P0.md");
+	Expect(Has(readme, "The row is a dropdown, like Maker and Type") && Has(readme, "and Custom... at the end, which shows a text field under the row for a new tag") &&
+			Has(readme, "The list takes keys only while it is open") && Has(readme, "`ASSIGN tag menu tags=<n> at=<row> key=<0|1>`, never a tag"),
+		"the readme says what the Tag dropdown lists, how the keys work it and what the log holds");
+}
+
 int main()
 {
 	CheckGuard();
@@ -5839,6 +5876,7 @@ int main()
 	CheckFeedback(repo, root);
 	CheckPartKeys(root);
 	CheckFindKept(root);
+	CheckTagDropdown(root);
 	CheckHangar(root);
 
 	if (g_fails) {

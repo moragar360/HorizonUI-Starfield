@@ -1245,15 +1245,31 @@ function assignPanel(row, browserExtra) {
 	const env = harness.baseEnv({});
 	env.HsbPillModel = { trim: (t) => String(t).replace(/^\s+|\s+$/g, "") };
 	env.HorizonShipBuilder = { MAKER_NAME_CAP: 64 };
+	// A dropdown is recorded when it is asked for and built when the test runs the next
+	// frame (rec.frame), as the hub's later does. A test picks a row with menu.pick(i).
+	const rec = { saved: [], notes: [], closed: [], paints: 0, choices: ["Habs", "Connectors"], answer: true, due: [], menus: [], textOn: 0, tags: [] };
+	env.HsbDialog = {
+		menuLater: (kit, hsb, title, items, cb, place) => {
+			rec.due.push(() => {
+				const menu = { title, items, anchorX: -1, anchorY: -1, focused: false, focusFirst() { this.focused = true; }, pick: (i) => cb(String(items[i].id), items[i].data) };
+				if (place) place(menu);
+				rec.menus.push(menu);
+			});
+		},
+	};
+	rec.frame = () => { for (const fn of rec.due.splice(0)) fn(); };
 	const Assign = harness.loadClass(path.join(asDir, "HsbAssign.as"), env);
-	const rec = { saved: [], notes: [], closed: [], paints: 0, choices: ["Habs", "Connectors"], answer: true };
 	const box = Assign.create();
+	box.x = 0;
+	box.y = 0;
 	box.hsb = {
+		debugging: true,
 		note: (line) => { rec.notes.push(String(line)); },
 		closePop: (pop, ok) => { rec.closed.push(ok); },
-		endText() {},
-		beginText() {},
+		endText() { rec.textOn = 0; },
+		beginText() { rec.textOn = 1; },
 		browser: Object.assign({
+			tagNames: () => rec.tags.slice(),
 			assignFail: "",
 			customMakerNames: () => [],
 			categoryChoices: () => rec.choices.slice(),
@@ -1290,6 +1306,8 @@ scenario("the Assign panel never looks stuck: a refused save shows why, Cancel c
 	// The first Save after opening, with a tag typed and nothing else touched.
 	const r = assignPanel({ id: "22", name: "Hab B", maker: "Unsorted", partType: "Hab", subtype: "", category: "" });
 	r.box.onAct("tag", null);
+	r.rec.frame();
+	r.rec.menus[0].pick(r.rec.menus[0].items.length - 1);
 	for (const ch of "Brig") r.box.onChar(ch.charCodeAt(0));
 	r.box.onAct("save", null);
 	const bits = r.rec.saved.length > 0 ? r.rec.saved[0].split("\t") : [];
@@ -1300,10 +1318,13 @@ scenario("Esc on the Assign panel: a typed field is put back first, then the pan
 	// The hub closes the panel when the panel does not use the cancel (cancelTop).
 	const p = assignPanel({ id: "22", name: "Hab B", maker: "Deimos", partType: "Hab", subtype: "Armory", category: "" });
 	p.box.onAct("tag", null);
+	p.rec.frame();
+	p.rec.menus[0].pick(p.rec.menus[0].items.length - 1);
 	for (const ch of "X") p.box.onChar(ch.charCodeAt(0));
 	expect(String(p.box.tagText) === "ArmoryX" && String(p.box.typing) === "tag", "a tag is being typed (" + p.box.tagText + ")");
 	expect(p.box.onKey("cancel") === true, "the first Esc is used by the panel, so the hub does not close it");
 	expect(String(p.box.tagText) === "Armory" && String(p.box.typing) === "", "it puts the tag back and ends the typing (" + p.box.tagText + ")");
+	expect(p.box.tagCustom === false && String(p.box.focusId) === "tag" && p.rec.textOn === 0, "the text field is gone again and the Tag row has the focus");
 	expect(p.box.onKey("cancel") === false, "the next Esc is not used, so the hub closes the panel");
 	// After a refused save the same holds: the reason does not hold the panel open.
 	const q = assignPanel({ id: "22", name: "Hab B", maker: "Deimos", partType: "Hab", subtype: "", category: "" });
@@ -2697,6 +2718,147 @@ scenario("a press on a saved row keeps a Find text that filters the open tab", (
 	w.browser.onAct("leaf", String(row));
 	expect(w.game.index === 1 && same(w.game.placed, [32]), "the press opens the part's tab and places it, as before (tab " + w.game.index + ", placed " + JSON.stringify(w.game.placed) + ")");
 	expect(String(w.browser.findText) === "engine" && w.browser.findOn === false, "and the Find text is still in the field (\"" + w.browser.findText + "\")");
+});
+
+// Section 14: the Assign panel's Tag row is a dropdown of the tags in use, with Custom...
+const TAG_CUSTOM = "Custom\u2026";
+function tagPanel(subtype, tags) {
+	const p = assignPanel({ id: "21", name: "Hab A", maker: "Deimos", partType: "Hab", subtype, category: "" });
+	p.rec.tags = tags;
+	// Opens the dropdown with a press on the row, or with Accept on it, and builds it.
+	p.open = (byKey) => {
+		if (byKey) { p.box.focusId = "tag"; p.box.onKey("ok"); } else p.box.onAct("tag", null);
+		p.rec.frame();
+		return p.rec.menus[p.rec.menus.length - 1];
+	};
+	p.labels = (menu) => menu.items.map((it) => String(it.label));
+	p.sub = () => (p.rec.saved.length > 0 ? p.rec.saved[p.rec.saved.length - 1].split("\t")[3] : undefined);
+	return p;
+}
+
+scenario("the Tag dropdown lists the tags in use once each, sorted, then Custom", () => {
+	const p = tagPanel("Workshop", ["brig", "Armory", "armory", " Workshop ", "", "Cargo Hall", "Brig", "(none)", TAG_CUSTOM]);
+	const menu = p.open(false);
+	expect(String(menu.title) === "TAG", "the dropdown is titled TAG");
+	expect(same(p.labels(menu), ["(none)", "Armory", "brig", "Cargo Hall", "Workshop", TAG_CUSTOM]), "its rows are (none), each tag once in A to Z order whatever its capitals, and Custom last (" + JSON.stringify(p.labels(menu)) + ")");
+	expect(same(menu.items.filter((it) => it.on === true).map((it) => String(it.label)), ["Workshop"]), "the part's tag is the marked row");
+	expect(menu.items.every((it) => String(it.id) === "tag" && it.dim !== true), "every row can be picked");
+	// A tag the list has not seen (a part opened from a saved row) is still offered.
+	const q = tagPanel("Zeta", ["Armory"]);
+	expect(same(q.labels(q.open(false)), ["(none)", "Armory", "Zeta", TAG_CUSTOM]), "the part's own tag is listed even when no other part has it");
+	// No tags anywhere: the two fixed rows.
+	const e = tagPanel("", []);
+	const empty = e.open(false);
+	expect(same(e.labels(empty), ["(none)", TAG_CUSTOM]) && empty.items[0].on === true, "with no tag in use the dropdown is (none) and Custom, (none) marked");
+	expect(String(e.box.tagShown()) === "(none)" && String(p.box.tagShown()) === "Workshop", "the row shows the tag, or (none)");
+});
+
+scenario("a press on the Tag row opens the dropdown on the next frame and types nothing", () => {
+	const p = tagPanel("Workshop", ["Armory", "Workshop"]);
+	p.box.onAct("tag", null);
+	expect(p.rec.menus.length === 0 && p.rec.due.length === 1, "the press only asks for the dropdown; nothing is built inside it");
+	expect(String(p.box.typing) === "" && p.rec.textOn === 0 && same(p.box.fields(), ["maker", "type", "tag", "category", "clear", "save", "cancel"]), "no text field is shown or typing (" + JSON.stringify(p.box.fields()) + ")");
+	for (const ch of "zz") p.box.onChar(ch.charCodeAt(0));
+	expect(String(p.box.tagText) === "Workshop", "characters do nothing while the text field is not shown (" + p.box.tagText + ")");
+	expect(p.box.onKey("bksp") === false && String(p.box.tagText) === "Workshop", "and neither does Backspace");
+	p.rec.frame();
+	expect(p.rec.menus.length === 1 && p.rec.menus[0].focused === false, "the next frame builds it, with no row focused for a pointer");
+	expect(p.rec.notes.some((n) => n === "ASSIGN tag menu tags=2 at=2 key=0") && p.rec.notes.every((n) => n.indexOf("Workshop") < 0 && n.indexOf("Armory") < 0), "the log has counts and no tag (" + p.rec.notes.join("; ") + ")");
+
+	// A listed tag: saved at once, as a Maker or Type pick is, and the panel stays open.
+	p.rec.menus[0].pick(1);
+	expect(p.sub() === "Armory" && p.rec.saved.length === 1 && p.rec.closed.length === 0, "a picked tag is saved and the panel stays open (" + JSON.stringify(p.rec.saved) + ")");
+	expect(String(p.box.tagText) === "Armory" && p.box.tagCustom === false && String(p.box.focusId) === "tag" && String(p.box.typing) === "", "the row shows it and nothing is being typed");
+	// (none) clears the tag.
+	p.open(false).pick(0);
+	expect(p.sub() === "" && p.rec.saved.length === 2 && String(p.box.tagShown()) === "(none)", "(none) saves an empty tag (" + JSON.stringify(p.sub()) + ")");
+});
+
+scenario("Custom in the Tag dropdown shows the text field, and only then are characters taken", () => {
+	const p = tagPanel("Workshop", ["Armory", "Workshop"]);
+	const menu = p.open(false);
+	menu.pick(menu.items.length - 1);
+	expect(p.rec.saved.length === 0, "Custom saves nothing by itself");
+	expect(p.box.tagCustom === true && same(p.box.fields(), ["maker", "type", "tag", "tagtext", "category", "clear", "save", "cancel"]), "the text field is shown under the Tag row (" + JSON.stringify(p.box.fields()) + ")");
+	expect(String(p.box.typing) === "tag" && String(p.box.focusId) === "tagtext" && p.rec.textOn === 1 && p.box.caret === 8, "it is being typed in, caret after the part's tag");
+	expect(String(p.box.tagShown()) === TAG_CUSTOM, "the Tag row reads Custom");
+	for (let i = 0; i < 8; i++) p.box.onKey("bksp");
+	for (const ch of "Night Shift") p.box.onChar(ch.charCodeAt(0));
+	expect(String(p.box.tagText) === "Night Shift", "the typed text is the tag (" + p.box.tagText + ")");
+	// The arrows belong to the caret while typing, not to the dropdown.
+	p.box.onKey("left");
+	expect(p.box.caret === 10 && p.box.tagCustom === true && String(p.box.tagText) === "Night Shift", "Left moves the caret and steps no row");
+	p.box.onKey("ok");
+	expect(p.sub() === "Night Shift" && same(p.rec.closed, [true]), "Accept in the field saves the typed tag and closes (" + JSON.stringify(p.sub()) + ")");
+
+	// The dropdown opened again marks Custom while the field is shown.
+	const q = tagPanel("", ["Armory"]);
+	const first = q.open(false);
+	first.pick(first.items.length - 1);
+	const again = q.open(false);
+	expect(String(q.box.typing) === "" && q.rec.textOn === 0, "a press on the Tag row ends the typing before the dropdown opens");
+	expect(again.items[again.items.length - 1].on === true && again.items[0].on !== true, "and the dropdown marks Custom");
+	again.pick(1);
+	expect(q.sub() === "Armory" && q.box.tagCustom === false && same(q.box.fields(), ["maker", "type", "tag", "category", "clear", "save", "cancel"]), "a listed tag picked after that hides the text field again");
+	// A press on the field itself types on.
+	const r = tagPanel("", []);
+	const m = r.open(false);
+	m.pick(m.items.length - 1);
+	r.box.onAct("maker", null);
+	expect(String(r.box.typing) === "" && r.rec.textOn === 0, "a press on another row ends the typing");
+	r.box.onAct("tagtext", null);
+	expect(String(r.box.typing) === "tag" && r.rec.textOn === 1, "a press on the text field starts it again");
+	// Reset puts the dropdown row back alone.
+	r.box.onAct("clear", null);
+	expect(r.box.tagCustom === false && String(r.box.typing) === "" && r.rec.textOn === 0, "Reset hides the text field and ends its typing");
+	for (const ch of "zz") r.box.onChar(ch.charCodeAt(0));
+	expect(String(r.box.tagText) === "", "so a character after Reset goes nowhere (" + r.box.tagText + ")");
+});
+
+scenario("the Tag dropdown works from the keyboard and the controller", () => {
+	const p = tagPanel("Armory", ["Armory", "Brig", "Workshop"]);
+	// Down from Maker and Type reaches the Tag row. Nothing types there.
+	p.box.onKey("down");
+	p.box.onKey("down");
+	expect(String(p.box.focusId) === "tag" && String(p.box.typing) === "" && p.rec.textOn === 0, "Down reaches the Tag row and starts no typing (" + p.box.focusId + ")");
+	// Accept opens the dropdown with a row focused, and does not save.
+	expect(p.box.onKey("ok") === true && p.rec.saved.length === 0 && p.rec.closed.length === 0, "Accept on the Tag row is used and saves nothing");
+	expect(p.rec.menus.length === 0, "the dropdown is not built inside the key press");
+	p.rec.frame();
+	const menu = p.rec.menus[0];
+	expect(menu !== undefined && menu.focused === true, "the next frame opens it with a row focused, so Accept acts at once");
+	expect(p.rec.notes.some((n) => n === "ASSIGN tag menu tags=3 at=1 key=1"), "the log says a key opened it");
+	menu.pick(2);
+	expect(p.sub() === "Brig" && String(p.box.focusId) === "tag", "a row picked there is saved and the focus is back on the Tag row");
+	// Accept on the other fields still saves and closes.
+	p.box.onKey("up");
+	p.box.onKey("ok");
+	expect(same(p.rec.closed, [true]), "Accept on the Type row saves and closes as before");
+
+	// Left and Right step the row through the same choices, in the dropdown's order.
+	const q = tagPanel("Armory", ["Armory", "Brig", "Workshop"]);
+	q.box.focusId = "tag";
+	const seen = [];
+	for (let i = 0; i < 3; i++) { q.box.onKey("right"); seen.push(String(q.box.tagShown())); }
+	expect(same(seen, ["Brig", "Workshop", TAG_CUSTOM]), "Right steps to the next tag and then to Custom (" + JSON.stringify(seen) + ")");
+	expect(q.box.tagCustom === true && String(q.box.typing) === "tag" && String(q.box.focusId) === "tagtext" && q.rec.textOn === 1, "Custom shows the text field and starts the typing");
+	expect(q.rec.saved.length === 0, "stepping saves nothing until Save");
+	// Up leaves the field for the Tag row; typing ends, the field stays shown.
+	q.box.onKey("up");
+	expect(String(q.box.focusId) === "tag" && String(q.box.typing) === "" && q.rec.textOn === 0 && q.box.tagCustom === true, "Up goes back to the Tag row and ends the typing");
+	q.box.onKey("right");
+	expect(String(q.box.tagShown()) === "(none)" && q.box.tagCustom === false, "Right from Custom wraps to (none) and hides the field");
+	q.box.onKey("left");
+	expect(String(q.box.tagShown()) === TAG_CUSTOM && String(q.box.typing) === "tag", "Left from (none) wraps to Custom");
+	// Down from the Tag row walks into the shown field and on to the category.
+	const d = tagPanel("", ["Armory"]);
+	const m = d.open(false);
+	m.pick(m.items.length - 1);
+	d.box.onKey("up");
+	d.box.onKey("down");
+	expect(String(d.box.focusId) === "tagtext" && String(d.box.typing) === "tag", "Down from the Tag row enters the shown text field");
+	d.box.onKey("down");
+	expect(String(d.box.focusId) === "category" && String(d.box.typing) === "" && d.rec.textOn === 0, "Down again leaves it for Move to category and ends the typing");
 });
 
 console.log("");
