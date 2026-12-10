@@ -7,7 +7,11 @@
 // Inputs: the JSON text. Outputs: a form map and a name map.
 //    FindPartMaker is the lookup the part list uses: the owner file's row, then the
 //    row of the plugin that defines the form.
-// Dependencies: none. Author: Moragar. Last modified: 2026-12-08.
+//    A part is stored under its plugin file and local form id. A part that has no
+//    such key (the game gives no usable form id, the form cannot be read, or its
+//    file name cannot be stored) is stored under its exact name instead, as a row
+//    marked "key": "name" (StoreNameKey, ParseAssignId).
+// Dependencies: none. Author: Moragar. Last modified: 2026-12-10.
 
 #include <algorithm>
 #include <cctype>
@@ -54,6 +58,11 @@ struct MakerRecord
 	// form's local id, so a part never gets the data of another part of the same name.
 	std::uint32_t localId = 0;
 	bool hasLocal = false;
+	// True for a row the player saved under the part's name because the part had no
+	// plugin and form id to save under ("key": "name" in the user file). Such a row
+	// is written back without a plugin, and is found by name for a part that still
+	// has no key (FindDefinedRecord).
+	bool nameKey = false;
 };
 
 struct MakerHit
@@ -256,9 +265,11 @@ inline constexpr std::string_view kBasePlugin = "Starfield.esm";
 //    (FindPartMaker).
 // Dependencies: FormKey, LocalFormId. Reads two map entries. Opens no file.
 // Author: Moragar. Last modified: 2026-12-08.
-inline const MakerRecord* FindDefinedRecord(const MakerTable& table, std::uint32_t formId, std::string_view name, bool formRead)
+inline const MakerRecord* FindDefinedRecord(const MakerTable& table, std::uint32_t formId, std::string_view name, bool formRead,
+	bool keyless = false)
 {
-	if ((formId >> 24) == 0u) {
+	// Form id 0 is "no form id" (a part asked for by name); it is no base game form.
+	if (formId != 0u && (formId >> 24) == 0u) {
 		const auto it = table.byForm.find(FormKey(kBasePlugin, LocalFormId(formId)));
 		if (it != table.byForm.end()) return &it->second;
 	}
@@ -266,7 +277,9 @@ inline const MakerRecord* FindDefinedRecord(const MakerTable& table, std::uint32
 		const auto it = table.byName.find(std::string(name));
 		if (it != table.byName.end()) {
 			const MakerRecord& row = it->second;
-			if (!formRead || (row.hasLocal && row.localId == LocalFormId(formId))) return &row;
+			// keyless: the part has no plugin file name to make a form key from, so the
+			// player's edits of it can only have been saved under its name (nameKey).
+			if (!formRead || (keyless && row.nameKey) || (row.hasLocal && row.localId == LocalFormId(formId))) return &row;
 		}
 	}
 	return nullptr;
@@ -280,8 +293,10 @@ inline const MakerRecord* FindDefinedRecord(const MakerTable& table, std::uint32
 //    placeholder), the type when it is empty, the tag and the category when the
 //    row never set them. A category the player cleared stays cleared. The label is
 //    empty for a part with no maker; "Unsorted" is never returned.
+//    With an empty owner file name the part has no form key, and a row the player
+//    saved under its name is taken even for a form the game could read.
 // Dependencies: FindDefinedRecord, LabelOf, IsNoMaker. Opens no file.
-// Author: Moragar. Last modified: 2026-12-08.
+// Author: Moragar. Last modified: 2026-12-10.
 inline MakerHit FindPartMaker(const MakerTable& table, std::string_view ownerPlugin, std::uint32_t formId,
 	std::string_view name, bool formRead)
 {
@@ -291,7 +306,7 @@ inline MakerHit FindPartMaker(const MakerTable& table, std::string_view ownerPlu
 		const auto it = table.byForm.find(FormKey(ownerPlugin, LocalFormId(formId)));
 		if (it != table.byForm.end()) own = &it->second;
 	}
-	const MakerRecord* defined = FindDefinedRecord(table, formId, name, formRead);
+	const MakerRecord* defined = FindDefinedRecord(table, formId, name, formRead, ownerPlugin.empty());
 	if (!own && !defined) return hit;
 	const MakerRecord& first = own ? *own : *defined;
 	hit.found = true;
@@ -625,6 +640,7 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 	std::string subtype;
 	std::string category;
 	std::string tab;
+	std::string keyKind;
 	bool hasGroup = false;
 	bool hasType = false;
 	bool hasSubtype = false;
@@ -650,6 +666,7 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 				else if (key == "subtype") { subtype = std::move(value); hasSubtype = true; }
 				else if (key == "category") { category = std::move(value); hasCategory = true; }
 				else if (key == "tab") { tab = std::move(value); hasTab = true; }
+				else if (key == "key") keyKind = std::move(value);
 			} else if (!SkipValue(cur, 1)) {
 				return false;
 			}
@@ -729,6 +746,18 @@ inline bool ParsePart(Cur& cur, MakerTable& table, std::unordered_map<std::strin
 		row.hasLocal = true;
 		table.byForm[FormKey(plugin, LocalFormId(form))] = row;
 		stored = true;
+	}
+	if (!stored && keyKind == "name" && !row.partName.empty()) {
+		// A row the player saved under the part's name. It owns the name: a form row
+		// that carries the same name, before or after it in the file, does not replace
+		// it and does not make the name count as shared by two makers. The name goes
+		// into the set KeepName skips, which is all that set is used for.
+		row.nameKey = true;
+		ambiguous.insert(name);
+		seen.erase(name);
+		table.byName[name] = row;
+		++kept;
+		return true;
 	}
 	if (!name.empty() && name.size() <= kMakerNameCap) {
 		KeepName(table, seen, ambiguous, name, row);
@@ -835,6 +864,13 @@ inline void OverlayRecord(MakerRecord& dest, const MakerRecord& src, bool existe
 		dest.localId = src.localId;
 		dest.hasLocal = true;
 	}
+	// A row saved under the name stands for parts with no form id of their own, so
+	// the local id of a row it overlays is not kept.
+	if (src.nameKey) {
+		dest.nameKey = true;
+		dest.hasLocal = false;
+		dest.localId = 0;
+	}
 }
 
 // Purpose: drop one part's user overrides so the shipped record shows again.
@@ -848,7 +884,11 @@ inline MakerRecord ClearUserOverride(MakerTable& user, MakerTable& merged, const
 	const std::string& key, const std::string& name)
 {
 	user.byForm.erase(key);
-	if (!name.empty()) user.byName.erase(name);
+	// A row saved under this name belongs to the parts that have no form key
+	// (nameKey); a reset of a part that has one leaves it alone.
+	const auto mine = user.byName.find(name);
+	const bool owned = mine != user.byName.end() && mine->second.nameKey;
+	if (!name.empty() && !owned) user.byName.erase(name);
 	MakerRecord shown;
 	const auto form = base.byForm.find(key);
 	if (form != base.byForm.end()) {
@@ -857,12 +897,276 @@ inline MakerRecord ClearUserOverride(MakerTable& user, MakerTable& merged, const
 	} else {
 		merged.byForm.erase(key);
 	}
-	if (!name.empty()) {
+	if (!name.empty() && !owned) {
 		const auto named = base.byName.find(name);
 		if (named != base.byName.end()) merged.byName[name] = named->second;
 		else merged.byName.erase(name);
 	}
 	return shown;
+}
+
+// Purpose: the form id in the first field of a line from the movie.
+// Inputs: the field. Outputs: the id, or 0 when the field is not a form id.
+//    A plain decimal number up to 4294967295 is the id. A negative decimal number
+//    down to -2147483648 is the same 32 bits read as a signed number (an id at or
+//    above 0x80000000, such as one of a light or medium plugin, handed over as a
+//    signed value) and gives the unsigned id. Anything else gives 0: the caller
+//    then has only the part's name to go by.
+// Dependencies: none. Author: Moragar. Last modified: 2026-12-10.
+inline std::uint32_t ParseAssignId(std::string_view text)
+{
+	const bool negative = !text.empty() && text[0] == '-';
+	if (negative) text.remove_prefix(1);
+	if (text.empty() || text.size() > 10) return 0;
+	std::uint64_t value = 0;
+	for (const char ch : text) {
+		if (ch < '0' || ch > '9') return 0;
+		value = value * 10 + static_cast<std::uint64_t>(ch - '0');
+	}
+	if (negative) {
+		if (value == 0 || value > 0x80000000ull) return 0;
+		return static_cast<std::uint32_t>(0x100000000ull - value);
+	}
+	if (value > 0xFFFFFFFFull) return 0;
+	return static_cast<std::uint32_t>(value);
+}
+
+// Purpose: the first field of a line as the answer repeats it, so the movie finds
+//    its own row again whatever that field was (a number or a name key).
+// Inputs: the field. Outputs: the field without control characters, or "" when it
+//    is empty or longer than kAssignKeyCap bytes (such a line is not answered).
+// Dependencies: none. Author: Moragar. Last modified: 2026-12-10.
+inline constexpr std::size_t kAssignKeyCap = 2 + kMakerNameCap * 4;
+
+inline std::string AssignKeyEcho(std::string_view text)
+{
+	if (text.empty() || text.size() > kAssignKeyCap) return {};
+	std::string out;
+	out.reserve(text.size());
+	for (const unsigned char ch : text) {
+		if (ch < 0x20 || ch == 0x7F) continue;
+		out.push_back(static_cast<char>(ch));
+	}
+	return out;
+}
+
+// Purpose: keep a form row's name in a name map, unless the player saved a row
+//    under that name (nameKey), which then stays. Inputs: the map's table and the
+//    form row. Outputs: the name entry. Dependencies: none.
+// Author: Moragar. Last modified: 2026-12-10.
+inline void KeepFormName(MakerTable& table, const MakerRecord& row)
+{
+	if (row.partName.empty()) return;
+	const auto it = table.byName.find(row.partName);
+	if (it != table.byName.end() && it->second.nameKey) return;
+	table.byName[row.partName] = row;
+}
+
+// Purpose: the row an edit of a part with no form key starts from.
+// Inputs: the merged table, the part's form id (0 for none), its exact name, and
+//    whether the game could read the form. Outputs: the row the list shows for
+//    that part now (the player's row for the name, or a shipped row the lookup
+//    takes for it; FindDefinedRecord for a part with no key), else an empty row,
+//    so an edit of one field keeps the others. The result is marked as saved
+//    under the name and carries no local form id. Dependencies: FindDefinedRecord.
+// Author: Moragar. Last modified: 2026-12-10.
+inline MakerRecord NameKeyStart(const MakerTable& merged, std::uint32_t formId, const std::string& name, bool formRead)
+{
+	MakerRecord row;
+	const MakerRecord* shown = FindDefinedRecord(merged, formId, name, formRead, true);
+	if (shown) row = *shown;
+	row.partName = name;
+	row.nameKey = true;
+	row.hasLocal = false;
+	row.localId = 0;
+	return row;
+}
+
+// Purpose: store a part under its exact name, for a part with no plugin and form
+//    id to store it under. Inputs: both tables, the name, the finished row.
+// Outputs: false for an empty name, a name past kMakerNameCap or a row with no
+//    maker (every row of the user file needs one); else the row in both name maps.
+//    Every part with that exact name and no form key of its own shares the row.
+// Dependencies: none. Opens no file. Author: Moragar. Last modified: 2026-12-10.
+inline bool StoreNameKey(MakerTable& user, MakerTable& merged, const std::string& name, MakerRecord row)
+{
+	if (name.empty() || name.size() > kMakerNameCap || row.maker.empty()) return false;
+	row.partName = name;
+	row.nameKey = true;
+	row.hasLocal = false;
+	row.localId = 0;
+	merged.byName[name] = row;
+	user.byName[name] = std::move(row);
+	return true;
+}
+
+// Purpose: drop the row the player saved under a name, so the shipped row of that
+//    name (or nothing) shows again. Inputs: the user table, the merged table, the
+//    shipped table, the name. Outputs: both name maps. Dependencies: none.
+// Author: Moragar. Last modified: 2026-12-10.
+inline void ClearNameKey(MakerTable& user, MakerTable& merged, const MakerTable& base, const std::string& name)
+{
+	if (name.empty()) return;
+	user.byName.erase(name);
+	const auto named = base.byName.find(name);
+	if (named != base.byName.end()) merged.byName[name] = named->second;
+	else merged.byName.erase(name);
+}
+
+// One part the movie asks the maker of: "key" or "key<tab>name".
+struct MakerAsk
+{
+	// The form id, or 0 for a part asked for by its name alone.
+	std::uint32_t id = 0;
+	// The first field, repeated in the answer.
+	std::string key;
+	std::string name;
+};
+
+// Purpose: read the lines of a maker request.
+// Inputs: the body, one part per line, and the most parts to take. A line is
+//    "key" or "key<tab>name". The key is a form id (ParseAssignId), or any other
+//    text for a part the game gave no usable form id; such a line needs a name.
+//    The name loses control characters and trailing spaces and is cut at
+//    kMakerNameCap bytes. A line with neither a form id nor a name is skipped.
+// Outputs: the parts, in order. Dependencies: ParseAssignId, AssignKeyEcho.
+// Author: Moragar. Last modified: 2026-12-10.
+inline std::vector<MakerAsk> ParseMakerAsks(std::string_view body, std::size_t maxAsks)
+{
+	std::vector<MakerAsk> asked;
+	asked.reserve(64);
+	std::size_t at = 0;
+	while (at < body.size() && asked.size() < maxAsks) {
+		auto end = body.find('\n', at);
+		if (end == std::string_view::npos) end = body.size();
+		const std::string_view line = body.substr(at, end - at);
+		at = end + 1;
+		const auto tab = line.find('\t');
+		MakerAsk part;
+		part.key = AssignKeyEcho(tab == std::string_view::npos ? line : line.substr(0, tab));
+		if (part.key.empty()) continue;
+		part.id = ParseAssignId(part.key);
+		if (tab != std::string_view::npos) {
+			for (const unsigned char ch : line.substr(tab + 1)) {
+				if (part.name.size() >= kMakerNameCap) break;
+				if (ch >= 0x20) part.name.push_back(static_cast<char>(ch));
+			}
+			while (!part.name.empty() && part.name.back() == ' ') part.name.pop_back();
+		}
+		if (part.id == 0 && part.name.empty()) continue;
+		asked.push_back(std::move(part));
+	}
+	return asked;
+}
+
+// One assignment line from the movie, read by ParseAssignLine.
+struct UserEdit
+{
+	// The form id, or 0 when the first field is not one: the part is then known
+	// by its name alone.
+	std::uint32_t id = 0;
+	// The first field, repeated in the answer.
+	std::string key;
+	std::string maker;
+	std::string type;
+	std::string subtype;
+	std::string category;
+	std::string name;
+	bool setMaker = false;
+	bool setType = false;
+	bool setSubtype = false;
+	bool setCategory = false;
+	// Drop the user override and show the shipped maker, type, subtype and category.
+	bool reset = false;
+};
+
+// A field of an assignment line: no control characters, at most cap bytes, no
+// trailing spaces.
+inline std::string CleanAssignField(std::string_view text, std::size_t cap)
+{
+	std::string out;
+	for (unsigned char ch : text) {
+		if (ch < 0x20) continue;
+		if (out.size() >= cap) break;
+		out.push_back(static_cast<char>(ch));
+	}
+	while (!out.empty() && out.back() == ' ') out.pop_back();
+	return out;
+}
+
+// Why a line of an assignment batch was not taken. The plugin counts each in its
+// log line for a batch with no usable line (the "line" refusal).
+enum class AssignLineFault
+{
+	None,
+	Fields,	 // fewer than seven fields
+	Key,	 // neither a form id nor a part name to store under
+	Flags,	 // no M, T, S, C or R flag
+	Maker	 // flag M with an empty maker
+};
+
+// Purpose: read one assignment line.
+// Inputs: one line without its line feed:
+//    "key<tab>maker<tab>type<tab>subtype<tab>category<tab>name<tab>flags".
+//    The key is a form id (ParseAssignId) or any other text; without a form id
+//    the line needs a name. A control character inside a field is dropped, a
+//    carriage return included, so it never ends the line early.
+// Outputs: the edit, and None when it can be stored. Dependencies: ParseAssignId,
+//    AssignKeyEcho, CleanAssignField. Author: Moragar. Last modified: 2026-12-10.
+inline AssignLineFault ParseAssignLine(std::string_view line, UserEdit& edit)
+{
+	std::string_view fields[7];
+	int n = 0;
+	std::size_t at = 0;
+	while (n < 7) {
+		const auto tab = line.find('\t', at);
+		if (tab == std::string_view::npos) {
+			fields[n++] = line.substr(at);
+			break;
+		}
+		fields[n++] = line.substr(at, tab - at);
+		at = tab + 1;
+	}
+	if (n < 7) return AssignLineFault::Fields;
+	edit = UserEdit{};
+	edit.key = AssignKeyEcho(fields[0]);
+	edit.id = ParseAssignId(edit.key);
+	edit.name = CleanAssignField(fields[5], kMakerNameCap);
+	if (edit.key.empty() || (edit.id == 0 && edit.name.empty())) return AssignLineFault::Key;
+	const std::string_view flags = fields[6];
+	edit.setMaker = flags.find('M') != std::string_view::npos;
+	edit.setType = flags.find('T') != std::string_view::npos;
+	edit.setSubtype = flags.find('S') != std::string_view::npos;
+	edit.setCategory = flags.find('C') != std::string_view::npos;
+	edit.reset = flags.find('R') != std::string_view::npos;
+	if (!edit.reset && !edit.setMaker && !edit.setType && !edit.setSubtype && !edit.setCategory) return AssignLineFault::Flags;
+	edit.maker = CleanAssignField(fields[1], kMakerLabelCap);
+	edit.type = CleanAssignField(fields[2], kMakerLabelCap);
+	edit.subtype = CleanAssignField(fields[3], kMakerLabelCap);
+	edit.category = CleanAssignField(fields[4], kMakerLabelCap);
+	if (!edit.reset && edit.setMaker && edit.maker.empty()) return AssignLineFault::Maker;
+	return AssignLineFault::None;
+}
+
+// Puts the fields an edit sets into a row. The name is kept so a rewritten user
+// file does not drop it.
+inline void ApplyUserEdit(MakerRecord& row, const UserEdit& edit)
+{
+	if (edit.setMaker) row.maker = edit.maker;
+	if (edit.setType) {
+		row.type = edit.type;
+		row.hasType = true;
+	}
+	if (edit.setSubtype) {
+		row.subtype = edit.subtype;
+		row.hasSubtype = true;
+	}
+	if (edit.setCategory) {
+		row.category = edit.category;
+		row.hasCategory = true;
+	}
+	if (!edit.name.empty()) row.partName = edit.name;
+	if (row.group == row.maker) row.group.clear();
 }
 
 // Fold one document into the table. A form key overlays the same key. A name
@@ -930,7 +1234,10 @@ inline void AppendField(std::string& out, bool& comma, const char* key, std::str
 
 // Purpose: write the user override as JSON. Inputs: the user table, not the merged
 //    shipped list. Outputs: UTF-8 JSON. A field that was set, even to empty, is written
-//    so a cleared category stays cleared. Dependencies: none. Does not open a file.
+//    so a cleared category stays cleared. Rows saved under a plugin and form id come
+//    first, sorted by key; rows saved under a part name (nameKey) follow, sorted by
+//    name, each with "key": "name" and no plugin or form. Dependencies: none. Does
+//    not open a file. Author: Moragar. Last modified: 2026-12-10.
 inline std::string WriteMakerText(const MakerTable& table)
 {
 	std::vector<std::string> keys;
@@ -954,6 +1261,27 @@ inline std::string WriteMakerText(const MakerTable& table)
 		AppendField(out, comma, "form", key.substr(bar + 1), true);
 		AppendField(out, comma, "maker", row.maker, true);
 		AppendField(out, comma, "name", row.partName, false);
+		AppendField(out, comma, "type", row.type, row.hasType);
+		AppendField(out, comma, "subtype", row.subtype, row.hasSubtype);
+		AppendField(out, comma, "category", row.category, row.hasCategory);
+		AppendField(out, comma, "tab", row.tab, row.hasTab);
+		AppendField(out, comma, "group", row.group, row.hasGroup);
+		out += "\n    }";
+	}
+	std::vector<std::string> names;
+	for (const auto& item : table.byName) {
+		if (item.second.nameKey && !item.second.maker.empty()) names.push_back(item.first);
+	}
+	std::sort(names.begin(), names.end());
+	for (const std::string& name : names) {
+		const MakerRecord& row = table.byName.find(name)->second;
+		if (any) out += ",";
+		any = true;
+		out += "\n    {\n";
+		bool comma = false;
+		AppendField(out, comma, "key", "name", true);
+		AppendField(out, comma, "name", name, true);
+		AppendField(out, comma, "maker", row.maker, true);
 		AppendField(out, comma, "type", row.type, row.hasType);
 		AppendField(out, comma, "subtype", row.subtype, row.hasSubtype);
 		AppendField(out, comma, "category", row.category, row.hasCategory);

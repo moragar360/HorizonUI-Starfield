@@ -2299,11 +2299,13 @@ hsb::MakerHit MakerFromTable(std::uint32_t formId, const char* plugin, std::stri
 }
 
 // Purpose: name the modules whose form ids the part list already has.
-// Inputs: one part per line, "id" or "id<tab>name", at most 512 lines and
-//    65536 characters. The name is the cleaned part name and is matched exactly.
+// Inputs: one part per line, "key" or "key<tab>name" (hsb::ParseMakerAsks), at most
+//    512 lines and 65536 characters. The key is the form id; for a part the game
+//    gave no usable form id it is the movie's name key, and the name alone is
+//    looked up. The name is the cleaned part name and is matched exactly.
 //    Every list arrival calls this, including a later tab and variant rows.
-// Outputs: one "id<tab>maker<tab>type<tab>subtype<tab>category" line for every
-//    asked id, so the movie stores the answer and does not ask for that part
+// Outputs: one "key<tab>maker<tab>type<tab>subtype<tab>category" line for every
+//    asked part, so the movie stores the answer and does not ask for that part
 //    again in this visit. The maker list is first, then the manufacturer
 //    keyword. The maker is empty when neither names the part; the movie then
 //    uses the tab bracket and the leading brand. Type and subtype are empty when
@@ -2324,43 +2326,7 @@ std::string ResolveMakers(const std::string& body)
 	constexpr std::size_t kMakerAskCap = 512;
 	constexpr std::size_t kMakerBodyCap = 65536;
 	const std::size_t limit = body.size() < kMakerBodyCap ? body.size() : kMakerBodyCap;
-	struct Asked
-	{
-		std::uint32_t id = 0;
-		std::string name;
-	};
-	std::vector<Asked> asked;
-	asked.reserve(64);
-	std::size_t at = 0;
-	while (at < limit && asked.size() < kMakerAskCap) {
-		while (at < limit && (body[at] == '\n' || body[at] == '\r')) ++at;
-		if (at >= limit) break;
-		if (body[at] < '0' || body[at] > '9') {
-			while (at < limit && body[at] != '\n') ++at;
-			continue;
-		}
-		std::uint32_t id = 0;
-		bool overflow = false;
-		while (at < limit && body[at] >= '0' && body[at] <= '9') {
-			const auto digit = static_cast<std::uint32_t>(body[at] - '0');
-			if (id > (0xFFFFFFFFu - digit) / 10u) overflow = true;
-			else id = id * 10u + digit;
-			++at;
-		}
-		std::string name;
-		if (at < limit && body[at] == '\t') {
-			++at;
-			while (at < limit && body[at] != '\n' && body[at] != '\r' && name.size() < hsb::kMakerNameCap) {
-				const unsigned char ch = static_cast<unsigned char>(body[at]);
-				if (ch >= 0x20 && ch != '\t') name.push_back(static_cast<char>(ch));
-				++at;
-			}
-		}
-		while (!name.empty() && name.back() == ' ') name.pop_back();
-		if (!overflow && id != 0) asked.push_back(Asked{ id, std::move(name) });
-		while (at < limit && body[at] != '\n') ++at;
-		if (at < limit && body[at] == '\n') ++at;
-	}
+	const std::vector<hsb::MakerAsk> asked = hsb::ParseMakerAsks(std::string_view(body).substr(0, limit), kMakerAskCap);
 	if (asked.empty()) return {};
 	// An answer before the maker files are read would be a miss for every part,
 	// and the movie keeps an answer for the visit. No answer makes it ask again.
@@ -2378,17 +2344,19 @@ std::string ResolveMakers(const std::string& body)
 	int fault = 0;
 	int cachedCount = 0;
 	char sample[48] = {};
-	for (const Asked& part : asked) {
+	for (const hsb::MakerAsk& part : asked) {
 		if (!g_menuOpen.load()) break;
 		const auto id = part.id;
 		std::string maker;
 		std::string partType;
 		std::string partSubtype;
 		std::string partCategory;
-		const FormRead read = ReadForm(id);
-		if (read.fault) {
-			++fault;
-			// The form could not be read. The exact name can still match the list.
+		// A part asked for by its name alone (id 0) has no form to read.
+		const FormRead read = id != 0 ? ReadForm(id) : FormRead{};
+		if (id == 0 || read.fault) {
+			if (read.fault) ++fault;
+			// No form id, or the form could not be read. The exact name can still
+			// match the list, a row the player saved under that name included.
 			const hsb::MakerHit hit = MakerFromTable(id, nullptr, part.name, false);
 			if (hit.found) {
 				maker = hit.label;
@@ -2399,7 +2367,10 @@ std::string ResolveMakers(const std::string& body)
 		} else {
 			if (read.form) ++found;
 			const std::string plugin = OwningPlugin(read.form);
-			const hsb::MakerHit hit = MakerFromTable(id, plugin.empty() ? nullptr : plugin.c_str(), part.name, read.form != nullptr);
+			// A file name that cannot make a form key is no key: the part can only
+			// have been saved under its name, and is looked up that way.
+			const bool keyed = !plugin.empty() && hsb::maker_detail::PlainPlugin(plugin);
+			const hsb::MakerHit hit = MakerFromTable(id, keyed ? plugin.c_str() : nullptr, part.name, read.form != nullptr);
 			if (hit.found) {
 				maker = hit.label;
 				partType = hit.type;
@@ -2453,15 +2424,14 @@ std::string ResolveMakers(const std::string& body)
 			++named;
 			if (sample[0] == '\0') CopySampleMaker(sample, sizeof(sample), maker);
 		}
-		char idText[16];
-		snprintf(idText, sizeof(idText), "%u", id);
 		auto appendField = [&](const std::string& field) {
 			for (const char ch : field) {
 				if (ch == '\t' || ch == '\n' || ch == '\r') continue;
 				reply.push_back(ch);
 			}
 		};
-		reply.append(idText);
+		// The answer repeats the key as it was asked, so the movie finds its row.
+		reply.append(part.key);
 		reply.push_back('\t');
 		appendField(maker);
 		reply.push_back('\t');
@@ -2479,147 +2449,141 @@ std::string ResolveMakers(const std::string& body)
 	return reply;
 }
 
-struct UserEdit
-{
-	std::uint32_t id = 0;
-	std::string maker;
-	std::string type;
-	std::string subtype;
-	std::string category;
-	std::string name;
-	bool setMaker = false;
-	bool setType = false;
-	bool setSubtype = false;
-	bool setCategory = false;
-	// Drop the user override and show the shipped maker, type, subtype and category.
-	bool reset = false;
-};
-
-std::string CleanAssignField(std::string_view text, std::size_t cap)
-{
-	std::string out;
-	for (unsigned char ch : text) {
-		if (ch < 0x20) continue;
-		if (out.size() >= cap) break;
-		out.push_back(static_cast<char>(ch));
-	}
-	while (!out.empty() && out.back() == ' ') out.pop_back();
-	return out;
-}
-
-void ApplyUserEdit(hsb::MakerRecord& row, const UserEdit& edit)
-{
-	if (edit.setMaker) row.maker = edit.maker;
-	if (edit.setType) {
-		row.type = edit.type;
-		row.hasType = true;
-	}
-	if (edit.setSubtype) {
-		row.subtype = edit.subtype;
-		row.hasSubtype = true;
-	}
-	if (edit.setCategory) {
-		row.category = edit.category;
-		row.hasCategory = true;
-	}
-	if (!edit.name.empty()) row.partName = edit.name;
-	if (row.group == row.maker) row.group.clear();
-}
-
 // Purpose: remember a batch of player assignments in the maker maps.
-// Inputs: one part per line, "id<tab>maker<tab>type<tab>subtype<tab>category<tab>name<tab>flags".
-//    flags contains M, T, S, or C for each field this line sets. At most 512 lines.
-// Outputs: "ok" and the form ids that were stored, or "fail <word>" naming why nothing
-//    was (hsb::AssignFail). The file is not opened.
+// Inputs: one part per line, "key<tab>maker<tab>type<tab>subtype<tab>category<tab>name<tab>flags"
+//    (hsb::ParseAssignLine). flags contains M, T, S, or C for each field this line
+//    sets, or R for a reset. At most 512 lines.
+// Outputs: "ok" and the key of every line that was stored, or "fail <word>" naming
+//    why nothing was (hsb::AssignFail). The file is not opened.
+//    A part is stored under its plugin file and local form id. When that key cannot
+//    be made (the key field is not a form id, the game has no form for it, or the
+//    form's file name is missing or cannot be stored), the part is stored under its
+//    exact name instead (hsb::StoreNameKey), and the maker request finds it by that
+//    name again (ResolveMakers). Only a part with neither is refused.
 //    One dirty flag covers the whole batch, so a bulk apply is one later write.
 //    Each call queues one log line with the outcome and counts (no part name, no file
 //    name); the job tick writes it, so this adds no file work to the movie's thread.
 // Dependencies: OwningPlugin and the maker tables. The plugin name comes from the
 //    form, not from the movie. A path is never accepted as a plugin name.
+// Author: Moragar. Last modified: 2026-12-10.
 std::string StoreAssignments(const std::string& body)
 {
 	// One place for every refusal: the reason goes to the movie and to the log.
-	auto refuse = [](hsb::AssignFail why, std::size_t lines, std::size_t noForm, std::size_t badPlugin) {
+	auto refuse = [](hsb::AssignFail why, std::size_t lines, std::size_t noForm, std::size_t badPlugin, const std::string& detail) {
 		Fact("assign", "not stored why=" + std::string(hsb::AssignFailWord(why)) + " lines=" + std::to_string(lines) +
-			" noform=" + std::to_string(noForm) + " badplugin=" + std::to_string(badPlugin));
+			" noform=" + std::to_string(noForm) + " badplugin=" + std::to_string(badPlugin) + detail);
 		return hsb::AssignFailReply(why);
 	};
-	if (!g_menuOpen.load()) return refuse(hsb::AssignFail::Closed, 0, 0, 0);
-	if (g_makerFileState.load() == 0) return refuse(hsb::AssignFail::Files, 0, 0, 0);
+	if (!g_menuOpen.load()) return refuse(hsb::AssignFail::Closed, 0, 0, 0, {});
+	if (g_makerFileState.load() == 0) return refuse(hsb::AssignFail::Files, 0, 0, 0, {});
 	constexpr std::size_t kAssignCap = 512;
 	constexpr std::size_t kAssignBodyCap = 256 * 1024;
-	const std::size_t limit = body.size() < kAssignBodyCap ? body.size() : kAssignBodyCap;
-	std::vector<UserEdit> edits;
+	const std::string_view text = std::string_view(body).substr(0, body.size() < kAssignBodyCap ? body.size() : kAssignBodyCap);
+	std::vector<hsb::UserEdit> edits;
+	// How many lines each check turned away, for the log line of a batch with no
+	// usable line: it tells which check failed without naming a part.
+	std::size_t faults[5] = {};
 	std::size_t at = 0;
-	while (at < limit && edits.size() < kAssignCap) {
-		while (at < limit && (body[at] == '\n' || body[at] == '\r')) ++at;
-		if (at >= limit) break;
-		std::string fields[7];
-		int n = 0;
-		while (at < limit && body[at] != '\n' && body[at] != '\r' && n < 7) {
-			const std::size_t start = at;
-			while (at < limit && body[at] != '\t' && body[at] != '\n' && body[at] != '\r') ++at;
-			fields[n++] = body.substr(start, at - start);
-			if (at < limit && body[at] == '\t') ++at;
-		}
-		while (at < limit && body[at] != '\n') ++at;
-		if (n < 7) continue;
-		UserEdit edit;
-		bool overflow = false;
-		for (char ch : fields[0]) {
-			if (ch < '0' || ch > '9') { overflow = true; break; }
-			const auto digit = static_cast<std::uint32_t>(ch - '0');
-			if (edit.id > (0xFFFFFFFFu - digit) / 10u) overflow = true;
-			else edit.id = edit.id * 10u + digit;
-		}
-		if (overflow || edit.id == 0) continue;
-		const std::string flags = fields[6];
-		edit.setMaker = flags.find('M') != std::string::npos;
-		edit.setType = flags.find('T') != std::string::npos;
-		edit.setSubtype = flags.find('S') != std::string::npos;
-		edit.setCategory = flags.find('C') != std::string::npos;
-		edit.reset = flags.find('R') != std::string::npos;
-		if (!edit.reset && !edit.setMaker && !edit.setType && !edit.setSubtype && !edit.setCategory) continue;
-		edit.maker = CleanAssignField(fields[1], hsb::kMakerLabelCap);
-		edit.type = CleanAssignField(fields[2], hsb::kMakerLabelCap);
-		edit.subtype = CleanAssignField(fields[3], hsb::kMakerLabelCap);
-		edit.category = CleanAssignField(fields[4], hsb::kMakerLabelCap);
-		edit.name = CleanAssignField(fields[5], hsb::kMakerNameCap);
-		if (edit.reset) {
-			edits.push_back(std::move(edit));
+	while (at < text.size() && edits.size() < kAssignCap) {
+		auto end = text.find('\n', at);
+		if (end == std::string_view::npos) end = text.size();
+		const std::string_view line = text.substr(at, end - at);
+		at = end + 1;
+		if (line.empty() || line == "\r") continue;
+		hsb::UserEdit edit;
+		const hsb::AssignLineFault fault = hsb::ParseAssignLine(line, edit);
+		if (fault != hsb::AssignLineFault::None) {
+			++faults[static_cast<std::size_t>(fault)];
 			continue;
 		}
-		if (edit.setMaker && edit.maker.empty()) continue;
 		edits.push_back(std::move(edit));
 	}
-	if (edits.empty()) return refuse(hsb::AssignFail::Line, 0, 0, 0);
+	if (edits.empty()) {
+		return refuse(hsb::AssignFail::Line, 0, 0, 0,
+			" short=" + std::to_string(faults[static_cast<std::size_t>(hsb::AssignLineFault::Fields)]) +
+			" nokey=" + std::to_string(faults[static_cast<std::size_t>(hsb::AssignLineFault::Key)]) +
+			" noflag=" + std::to_string(faults[static_cast<std::size_t>(hsb::AssignLineFault::Flags)]) +
+			" nomaker=" + std::to_string(faults[static_cast<std::size_t>(hsb::AssignLineFault::Maker)]));
+	}
 	struct Ready
 	{
-		UserEdit edit;
+		hsb::UserEdit edit;
+		// Empty: no plugin and form id to store under, so the name is the key.
 		std::string plugin;
+		bool formRead = false;
 	};
 	std::vector<Ready> ready;
 	std::size_t noForm = 0;
 	std::size_t badPlugin = 0;
-	for (const UserEdit& edit : edits) {
-		const FormRead read = ReadForm(edit.id);
-		if (read.fault || !read.form) {
-			++noForm;
-			continue;
+	for (const hsb::UserEdit& edit : edits) {
+		std::string plugin;
+		bool formRead = false;
+		if (edit.id != 0) {
+			const FormRead read = ReadForm(edit.id);
+			if (read.fault || !read.form) {
+				++noForm;
+			} else {
+				formRead = true;
+				plugin = OwningPlugin(read.form);
+				if (plugin.empty() || !hsb::maker_detail::PlainPlugin(plugin)) {
+					++badPlugin;
+					plugin.clear();
+				}
+			}
 		}
-		std::string plugin = OwningPlugin(read.form);
-		if (plugin.empty() || !hsb::maker_detail::PlainPlugin(plugin)) {
-			++badPlugin;
-			continue;
-		}
-		ready.push_back(Ready{ edit, std::move(plugin) });
+		// Without a plugin and form id the exact name is the key; a part with no
+		// name either cannot be stored.
+		if (plugin.empty() && edit.name.empty()) continue;
+		ready.push_back(Ready{ edit, std::move(plugin), formRead });
 	}
-	if (ready.empty()) return refuse(badPlugin > 0 ? hsb::AssignFail::Plugin : hsb::AssignFail::Form, edits.size(), noForm, badPlugin);
+	if (ready.empty()) return refuse(badPlugin > 0 ? hsb::AssignFail::Plugin : hsb::AssignFail::Form, edits.size(), noForm, badPlugin, {});
 	std::string reply = "ok";
 	int stored = 0;
+	int byName = 0;
+	// What the list shows after a reset, as fields of the answer line.
+	auto appendShown = [&reply](const hsb::MakerHit& shown) {
+		for (const std::string* field : { &shown.label, &shown.type, &shown.subtype, &shown.category }) {
+			reply.push_back('\t');
+			for (const char ch : *field) {
+				if (ch == '\t' || ch == '\n' || ch == '\r') continue;
+				reply.push_back(ch);
+			}
+		}
+	};
+	// A row of the user file needs a maker. A part with none is stored under the
+	// placeholder, which every reader takes as "no maker" (hsb::IsNoMaker).
+	auto fillMaker = [](hsb::MakerRecord& row, const hsb::UserEdit& edit) {
+		if (!row.maker.empty()) return;
+		if (edit.setMaker) row.maker = edit.maker;
+		else if (!hsb::IsNoMaker(edit.maker)) row.maker = edit.maker;
+		else row.maker = std::string(hsb::kNoMakerLabel);
+	};
 	{
 		std::lock_guard lock(g_makerFileMu);
 		for (const Ready& item : ready) {
+			if (item.plugin.empty()) {
+				// Stored under the exact name: every part of that name with no form
+				// key of its own shares the row.
+				if (item.edit.reset) {
+					hsb::ClearNameKey(g_makerUser, g_makerTable, g_makerBase, item.edit.name);
+					reply.push_back('\n');
+					reply += item.edit.key;
+					appendShown(hsb::FindPartMaker(g_makerTable, {}, item.edit.id, item.edit.name, item.formRead));
+					++stored;
+					++byName;
+					continue;
+				}
+				hsb::MakerRecord named = hsb::NameKeyStart(g_makerTable, item.edit.id, item.edit.name, item.formRead);
+				fillMaker(named, item.edit);
+				hsb::ApplyUserEdit(named, item.edit);
+				if (named.maker.size() > hsb::kMakerLabelCap) continue;
+				if (!hsb::StoreNameKey(g_makerUser, g_makerTable, item.edit.name, std::move(named))) continue;
+				reply.push_back('\n');
+				reply += item.edit.key;
+				++stored;
+				++byName;
+				continue;
+			}
 			const std::string key = hsb::FormKey(item.plugin, hsb::LocalFormId(item.edit.id));
 			hsb::MakerRecord row;
 			const auto merged = g_makerTable.byForm.find(key);
@@ -2636,60 +2600,36 @@ std::string StoreAssignments(const std::string& body)
 			if (user != g_makerUser.byForm.end()) row = user->second;
 			row.localId = hsb::LocalFormId(item.edit.id);
 			row.hasLocal = true;
-			char idText[16];
-			snprintf(idText, sizeof(idText), "%u", item.edit.id);
+			row.nameKey = false;
 			if (item.edit.reset) {
 				hsb::ClearUserOverride(g_makerUser, g_makerTable, g_makerBase, key, item.edit.name);
 				// What the list shows now: the shipped row of this key, or the row of
 				// the plugin that defines the form when another plugin overrides it.
-				const hsb::MakerHit shown = hsb::FindPartMaker(g_makerTable, item.plugin, item.edit.id, item.edit.name, true);
-				auto plain = [](const std::string& text) {
-					std::string out;
-					for (const char ch : text) {
-						if (ch == '\t' || ch == '\n' || ch == '\r') continue;
-						out.push_back(ch);
-					}
-					return out;
-				};
 				reply.push_back('\n');
-				reply += idText;
-				reply.push_back('\t');
-				reply += plain(shown.label);
-				reply.push_back('\t');
-				reply += plain(shown.type);
-				reply.push_back('\t');
-				reply += plain(shown.subtype);
-				reply.push_back('\t');
-				reply += plain(shown.category);
+				reply += item.edit.key;
+				appendShown(hsb::FindPartMaker(g_makerTable, item.plugin, item.edit.id, item.edit.name, true));
 				++stored;
 				continue;
 			}
-			// A row of the user file needs a maker. A part with none is stored under the
-			// placeholder, which every reader takes as "no maker" (hsb::IsNoMaker).
-			if (row.maker.empty()) {
-				if (item.edit.setMaker) row.maker = item.edit.maker;
-				else if (!hsb::IsNoMaker(item.edit.maker)) row.maker = item.edit.maker;
-				else row.maker = std::string(hsb::kNoMakerLabel);
-			}
-			ApplyUserEdit(row, item.edit);
+			fillMaker(row, item.edit);
+			hsb::ApplyUserEdit(row, item.edit);
 			if (row.maker.empty() || row.maker.size() > hsb::kMakerLabelCap) continue;
 			g_makerTable.byForm[key] = row;
 			g_makerUser.byForm[key] = row;
-			if (!row.partName.empty()) {
-				g_makerTable.byName[row.partName] = row;
-				g_makerUser.byName[row.partName] = row;
-			}
+			// The name entry follows, unless a row saved under that name owns it.
+			hsb::KeepFormName(g_makerTable, row);
+			hsb::KeepFormName(g_makerUser, row);
 			reply.push_back('\n');
-			reply += idText;
+			reply += item.edit.key;
 			++stored;
 		}
 	}
-	if (stored == 0) return refuse(hsb::AssignFail::Store, edits.size(), noForm, badPlugin);
+	if (stored == 0) return refuse(hsb::AssignFail::Store, edits.size(), noForm, badPlugin, {});
 	g_makerUserGen.fetch_add(1);
 	g_makerUserDue.store(GetTickCount64() + 400);
 	g_makerUserDirty.store(true);
 	Fact("assign", "stored=" + std::to_string(stored) + " lines=" + std::to_string(edits.size()) + " noform=" + std::to_string(noForm) +
-		" badplugin=" + std::to_string(badPlugin));
+		" badplugin=" + std::to_string(badPlugin) + " byname=" + std::to_string(byName));
 	return reply;
 }
 

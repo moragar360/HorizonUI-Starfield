@@ -56,6 +56,13 @@
 //    and the next settle frame builds and opens it. Presses and keys that arrive in
 //    between do nothing. The press log no longer asks Scaleform what is under the
 //    pointer.
+// Section 12 covers an Assign that was refused with "this part has no id to save
+//    under" on a mod's part. A form id handed over as a signed number is the unsigned
+//    id in every row, request and line. A part the game gives no usable id is known
+//    by a name key, and Assign, a tag, a category and a reset save and load for it. A
+//    tab, a line feed or a carriage return in a field never breaks a line. The toy
+//    plugin takes a line the way the plugin did when the save was refused: digits, or
+//    a name key with a name.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
@@ -88,6 +95,17 @@ function scenario(name, fn) {
 		failed++;
 		console.log("FAIL " + name + ": threw " + (err && err.message ? err.message : err));
 	}
+}
+
+// The browser's own line builder, for a test that gives the Assign panel a stand-in
+// browser: the panel builds its save line there (HsbBrowser.assignLine).
+let lineFns = null;
+function lineKit() {
+	if (!lineFns) {
+		const loaded = harness.loadClass(path.join(asDir, "HsbBrowser.as"), harness.baseEnv({}));
+		lineFns = { assignLine: loaded.proto.assignLine, partName: loaded.proto.partName, cleanText: (t) => (t === null || t === undefined ? "" : String(t)) };
+	}
+	return lineFns;
 }
 
 // ---- the toy game ------------------------------------------------------------------------
@@ -282,8 +300,10 @@ function makeWorld(opt) {
 			// with the stored row, as the real plugin's table does.
 			const reply = ["ok"];
 			for (const line of String(text).split("\n")) {
-				const b = line.split("\t");
-				if (b.length < 7 || !/^[0-9]+$/.test(b[0])) continue;
+				// A carriage return ends a line early, as it did in the plugin's reader.
+				const b = line.split("\r")[0].split("\t");
+				const named = b.length >= 7 && b[0].indexOf("n:") === 0 && b[5].length > 0;
+				if (b.length < 7 || (!/^[0-9]+$/.test(b[0]) && !named)) continue;
 				if (b[6].indexOf("R") >= 0) {
 					const back = (opt.shipped || {})[b[0]];
 					if (back !== undefined) makers[b[0]] = back;
@@ -661,12 +681,12 @@ scenario("Assign saves a part that has no maker", () => {
 	box.hsb = {
 		note: (line) => { notes.push(line); },
 		closePop() {},
-		browser: {
+		browser: Object.assign({
 			customMakerNames: () => [],
 			categoryChoices: () => ["Habs", "Connectors"],
 			customCategoryNames: () => ["Favorites"],
 			saveAssign: (lines) => { saved.push(lines[0]); return true; },
-		},
+		}, lineKit()),
 	};
 	box.paint = function () {};
 	// A part of the Unsorted group on a tab a mod added, moved to a custom category.
@@ -1240,7 +1260,7 @@ function assignPanel(row, browserExtra) {
 			customCategoryNames: () => [],
 			saveAssign(lines) { rec.saved.push(lines[0]); this.assignFail = rec.answer ? "" : "plugin"; return rec.answer; },
 			assignFailText() { return this.assignFail.length > 0 ? "Not saved: test reason." : ""; },
-		}, browserExtra || {}),
+		}, lineKit(), browserExtra || {}),
 	};
 	box.paint = function () { rec.paints++; };
 	box.applyRow(row);
@@ -2484,6 +2504,107 @@ scenario("no opener builds its popup inside the call that asks for it", () => {
 	expect(built.length === 0 && w.hub.dueLater.length === 2, "the gear and the Arrange key only ask");
 	w.frame();
 	expect(same(built, ["settings", "arrange"]), "the frame builds them (" + built.join(",") + ")");
+});
+
+// ---- 12. a part with no id to save under ---------------------------------------------------
+
+// 0xFE00EEBC, a light plugin's form id, and the same 32 bits read as a signed number.
+const HIGH_ID = "4261473980";
+const HIGH_ID_SIGNED = -33493316;
+
+scenario("a form id is read as an unsigned number", () => {
+	const B = harness.loadClass(path.join(asDir, "HsbBrowser.as"), harness.baseEnv({})).statics;
+	expect(B.formText(21) === "21" && B.formText("21") === "21" && B.formText(4261473980) === HIGH_ID, "a positive id is its own text (" + B.formText(4261473980) + ")");
+	expect(B.formText(HIGH_ID_SIGNED) === HIGH_ID && B.formText(-1) === "4294967295" && B.formText(-2147483648) === "2147483648", "a negative id is the same 32 bits, unsigned (" + B.formText(HIGH_ID_SIGNED) + ")");
+	const none = [0, null, undefined, NaN, 1.5, "abc", "", 4294967296, -2147483649];
+	expect(none.every((v) => B.formText(v) === ""), "0, nothing, a fraction, text and a number out of range are no id (" + none.map((v) => JSON.stringify(B.formText(v))).join(",") + ")");
+	expect(B.isFormId("21") && B.isFormId(HIGH_ID) && !B.isFormId("") && !B.isFormId("-21") && !B.isFormId("n:door") && !B.isFormId("12345678901"), "only digits are a form id");
+	expect(B.formNum(HIGH_ID) === 4261473980 && B.formNum("n:door") === 0 && B.formNum("") === 0, "a name key is 0 for the game");
+	expect(B.oneLine("a\tb\nc\rd") === "a b c d" && B.oneLine(null) === "", "a field is one line");
+});
+
+scenario("a part whose id arrives as a signed number is asked, saved and placed by its unsigned id", () => {
+	const tabs = [{ name: "Habs", parts: [part(21, "Hab A"), part(HIGH_ID_SIGNED, "Door (Stbd)"), part(HIGH_ID_SIGNED - 1, "Shutter (Stbd)")] }];
+	const w = makeWorld({ tabs, start: 0, store: true });
+	w.game.show();
+	expect(same(w.rowIds(), ["21", HIGH_ID, "4261473979"]), "every row carries the unsigned id (" + JSON.stringify(w.rowIds()) + ")");
+	expect(w.askedIds().length >= 3 && w.askedIds().every((id) => /^[0-9]+$/.test(id)), "the maker request names digits only (" + JSON.stringify(w.askedIds()) + ")");
+	const savedLines = w.calls("partsave").map((c) => c.text.split("\n").slice(1).map((l) => l.split("\t")[0])).reduce((a, b) => a.concat(b), []);
+	expect(savedLines.length === 3 && savedLines.every((id) => /^[0-9]+$/.test(id)), "and so does the saved part list (" + JSON.stringify(savedLines) + ")");
+
+	// The Assign line, as the panel builds it, and the toy plugin's answer.
+	const row = w.browser.partRows().find((r) => String(r.name) === "Door (Stbd)");
+	const line = w.browser.assignLine(row, "PDY", "Hab", "", "", "MTSC");
+	expect(line.split("\t")[0] === HIGH_ID && line.split("\t").length === 7, "the Assign line is keyed by the unsigned id (" + JSON.stringify(line) + ")");
+	const ok = w.browser.saveAssign([line]);
+	expect(ok === true && String(w.browser.assignFail) === "", "the save is stored (" + JSON.stringify(w.browser.assignFail) + ")");
+	const after = w.browser.partRows().find((r) => String(r.name) === "Door (Stbd)");
+	expect(after && String(after.maker) === "PDY" && String(after.partType) === "Hab", "and the row shows the maker and the type (" + (after ? after.maker + " / " + after.partType : "no row") + ")");
+
+	// The game is told the same 32 bits it gave, and its own selection is followed.
+	w.reset();
+	w.browser.onAct("leaf", HIGH_ID);
+	const told = w.game.placed.concat(w.game.previews).map((n) => n >>> 0);
+	expect(told.length > 0 && told.every((n) => n === 4261473980), "a press on the row previews and places that part (" + JSON.stringify(told) + ")");
+	const at = w.list.entries.findIndex((e) => e.uFormID === HIGH_ID_SIGNED - 1);
+	w.list.sel = at;
+	w.browser.syncList();
+	expect(String(w.browser.selId) === "4261473979", "the game's own selection moves Horizon's (" + w.browser.selId + ")");
+});
+
+scenario("a part with no usable form id is saved and loaded under its name", () => {
+	const makers = {};
+	const tabs = () => [{ name: "Habs", parts: [part(0, "Door (Stbd)"), part(0, "Shutter (Stbd)"), part(21, "Hab A")] }];
+	const w = makeWorld({ tabs: tabs(), start: 0, store: true, makers });
+	w.game.show();
+	expect(same(w.rowIds(), ["n:door (stbd)", "n:shutter (stbd)", "21"]), "each such row is known by a name key, and the rows stay apart (" + JSON.stringify(w.rowIds()) + ")");
+	const asks = w.calls("makers").map((c) => c.text.split("\n")).reduce((a, b) => a.concat(b), []);
+	expect(asks.indexOf("n:door (stbd)\tDoor (Stbd)") >= 0, "the maker request carries the key and the name (" + JSON.stringify(asks) + ")");
+	const door = () => w.browser.partRows().find((r) => String(r.name) === "Door (Stbd)");
+
+	// Assign with a tag.
+	let ok = w.browser.saveAssign([w.browser.assignLine(door(), "PDY", "Hab", "Doors", "", "MTSC")]);
+	expect(ok === true && String(w.browser.assignFail) === "", "Assign is stored, not refused for a missing id (" + JSON.stringify(w.browser.assignFail) + ")");
+	expect(String(door().maker) === "PDY" && String(door().subtype) === "Doors", "the row shows the maker and the tag (" + door().maker + " / " + door().subtype + ")");
+	const shutter = w.browser.partRows().find((r) => String(r.name) === "Shutter (Stbd)");
+	expect(String(shutter.maker) === "Unsorted", "the other part with no id is not touched (" + shutter.maker + ")");
+
+	// Move to a category.
+	ok = w.browser.saveAssign([w.browser.assignLine(door(), "", "", "", "Structural", "C")]);
+	expect(ok === true && String(door().category) === "Structural", "Move to category is stored (" + door().category + ")");
+
+	// The next visit: the same plugin table, a new movie.
+	const next = makeWorld({ tabs: tabs(), start: 0, store: true, makers });
+	next.game.show();
+	const loaded = next.browser.partRows().find((r) => String(r.name) === "Door (Stbd)");
+	expect(loaded && String(loaded.maker) === "PDY" && String(loaded.subtype) === "Doors" && String(loaded.category) === "Structural", "on the next visit the maker, the tag and the category load (" + (loaded ? [loaded.maker, loaded.subtype, loaded.category].join(" / ") : "no row") + ")");
+
+	// Reset.
+	ok = next.browser.saveAssign([next.browser.assignLine(loaded, "", "", "", "", "R")]);
+	const reset = next.browser.partRows().find((r) => String(r.name) === "Door (Stbd)");
+	expect(ok === true && String(reset.maker) === "Unsorted" && String(reset.category || "") === "", "Reset puts the part back (" + reset.maker + " / " + reset.category + ")");
+
+	// A press does not throw, and the game is sent the 0 it gave for the part.
+	next.reset();
+	let threw = "";
+	try { next.browser.onAct("leaf", "n:door (stbd)"); } catch (err) { threw = String(err && err.message); }
+	const told = next.game.placed.concat(next.game.previews);
+	expect(threw === "" && told.every((n) => n === 0), "a press on the row works as before (" + (threw || JSON.stringify(told)) + ")");
+});
+
+scenario("every Assign line is built in one place and holds seven clean fields", () => {
+	const w = makeWorld({ tabs: [{ name: "Habs", parts: [part(21, "Hab A")] }], start: 0, store: true });
+	w.game.show();
+	const dirty = w.browser.assignLine({ id: "21", name: "Door\r(Stbd)\tA\nB" }, "PDY\r", "Hab", "Tag\tged", "Cat\n", "MTSC");
+	expect(dirty.split("\t").length === 7 && dirty.indexOf("\r") < 0 && dirty.indexOf("\n") < 0, "a tab, a line feed or a carriage return in a field stays inside it (" + JSON.stringify(dirty) + ")");
+	expect(dirty.split("\t")[5] === "Door (Stbd) A B", "the name is one line (" + JSON.stringify(dirty.split("\t")[5]) + ")");
+	expect(w.browser.saveAssign([dirty]) === true, "and the line is stored");
+	const saved = w.browser.assignLine({ id: "find:c3", formId: "32", name: "Engine B" }, "", "", "", "", "R");
+	expect(saved === "32\t\t\t\t\tEngine B\tR", "a saved row is keyed by its form id, not by its list id (" + JSON.stringify(saved) + ")");
+	const long = w.browser.assignLine({ id: "21", name: "x".repeat(200) }, "", "", "", "", "R");
+	expect(long.split("\t")[5].length === 96, "a long name is cut at 96 characters");
+	const ask = w.browser.partName({ name: "x".repeat(200) });
+	expect(ask === long.split("\t")[5], "the maker request and the Assign line carry the same name");
 });
 
 console.log("");

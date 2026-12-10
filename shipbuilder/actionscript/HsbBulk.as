@@ -424,6 +424,8 @@ package
       // Purpose: apply the dirty setters to the ticked rows.
       // Inputs: the checks and the setters that are not "(no change)".
       // Outputs: one saveAssign call, then the list refreshes. At most 512 rows.
+      //    Each line is built by the browser (HsbBrowser.assignLine).
+      // Author: Moragar. Last modified: 2026-12-10.
       private function apply():void
       {
          var flags:String = "";
@@ -457,6 +459,7 @@ package
             flags += "C";
          }
          if(flags.length == 0) { this.hsb.note("ASSIGN no change"); return; }
+         if(this.hsb.browser == null) { this.hsb.note("ASSIGN failed"); return; }
          var lines:Array = [];
          var shown:Array = this.shown();
          var i:int = 0;
@@ -465,15 +468,13 @@ package
             var r:Object = shown[i];
             if(this.checks[String(r.id)] == true)
             {
-               var name:String = String(r.name).split("\t").join(" ").split("\n").join(" ");
-               if(name.length > 96) { name = name.substring(0,96); }
                var sentMaker:String = maker;
                if(flags.indexOf("M") < 0)
                {
                   var current:String = String(r.maker);
                   sentMaker = current == "Unsorted" ? "" : current;
                }
-               lines.push(String(r.id) + "\t" + sentMaker + "\t" + type + "\t" + sub + "\t" + cat + "\t" + name + "\t" + flags);
+               lines.push(this.hsb.browser.assignLine(r,sentMaker,type,sub,cat,flags));
             }
             i++;
          }

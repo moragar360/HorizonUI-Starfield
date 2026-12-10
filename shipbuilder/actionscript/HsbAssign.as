@@ -436,14 +436,11 @@ package
       // Inputs: the selected part. Outputs: one reset line. The user override for
       //    all four fields is removed. The list then shows the shipped values,
       //    or the open tab when the shipped list did not name the part.
-      // Dependencies: saveAssign. The file write waits for the job tick.
-      // Author: Moragar. Last modified: 2026-12-06.
+      // Dependencies: HsbBrowser.assignLine and saveAssign. The file write waits for
+      //    the job tick. Author: Moragar. Last modified: 2026-12-10.
       private function clearPart():void
       {
-         var name:String = String(this.row.name).split("\t").join(" ").split("\n").join(" ");
-         if(name.length > 96) { name = name.substring(0,96); }
-         var line:String = String(this.row.id) + "\t\t\t\t\t" + name + "\tR";
-         if(this.hsb.browser != null && this.hsb.browser.saveAssign([line]))
+         if(this.hsb.browser != null && this.hsb.browser.saveAssign([this.hsb.browser.assignLine(this.row,"","","","","R")]))
          {
             this.failText = "";
             this.applyRow(this.row);
@@ -695,7 +692,10 @@ package
       //    An empty category stays cleared. A part with no maker (the Unsorted
       //    group) is saved too: its type, tag and category are written and the
       //    maker is left as it is, so such a part can be moved to a category.
-      // Dependencies: saveAssign. Author: Moragar. Last modified: 2026-12-08.
+      //    The line is built by the browser (assignLine), which cleans every field
+      //    and keys the line by the part's form id, or by its name when it has none.
+      // Dependencies: HsbBrowser.assignLine and saveAssign.
+      // Author: Moragar. Last modified: 2026-12-10.
       private function write(param1:Boolean):void
       {
          var makers:Array = this.makerList();
@@ -706,10 +706,7 @@ package
          var sub:String = HsbPillModel.trim(this.tagText.split("\t").join(" ").split("\n").join(" ").split("\r").join(" "));
          if(sub.length > HorizonShipBuilder.MAKER_NAME_CAP) { sub = sub.substring(0,HorizonShipBuilder.MAKER_NAME_CAP); }
          var cat:String = this.chosenCategory();
-         var name:String = String(this.row.name).split("\t").join(" ").split("\n").join(" ");
-         if(name.length > 96) { name = name.substring(0,96); }
-         var line:String = String(this.row.id) + "\t" + maker + "\t" + type + "\t" + sub + "\t" + cat + "\t" + name + "\t" + (maker.length > 0 ? "MTSC" : "TSC");
-         if(this.hsb.browser != null && this.hsb.browser.saveAssign([line]))
+         if(this.hsb.browser != null && this.hsb.browser.saveAssign([this.hsb.browser.assignLine(this.row,maker,type,sub,cat,maker.length > 0 ? "MTSC" : "TSC")]))
          {
             this.failText = "";
             if(param1) { this.hsb.closePop(this,true); }

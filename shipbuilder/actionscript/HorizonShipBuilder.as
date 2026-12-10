@@ -2379,8 +2379,10 @@ package
          if(row == null) { this.note("ASSIGN none"); return; }
          HsbAssign.open(this.kit,this,row);
          // What the panel was opened over, for a save that later fails: whether the
-         // row has a form id and where the pick came from. No part name is logged.
-         this.note("ASSIGN open id=" + (String(row.id).length > 0 && !isNaN(Number(row.id)) ? "form" : "other") + " pick=" + this.browser.pickSource());
+         // row is known by a form id, by a name key (the game gave no usable id) or
+         // by neither, and where the pick came from. No part name is logged.
+         var kind:String = HsbBrowser.isFormId(String(row.id)) ? "form" : (String(row.id).indexOf(HsbBrowser.NAME_KEY) == 0 ? "name" : "other");
+         this.note("ASSIGN open id=" + kind + " pick=" + this.browser.pickSource());
       }
 
       // Purpose: tell whether a Horizon key is also mapped by the game in this menu.

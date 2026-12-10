@@ -3110,9 +3110,10 @@ static void CheckV7Makers(const fs::path& root)
 			!Has(FunctionBody(browser, "tick", "internal"), "groupMode") &&
 			Has(ask, "id + \"\\t\" + clean") &&
 			Has(ask, "ask.length < 512") &&
-			Has(ask, "clean.length > 96") &&
+			Has(ask, "var clean:String = this.partName(src[i]);") &&
+			Has(FunctionBody(browser, "partName", "internal"), "name.length > PART_NAME_CAP ? name.substring(0,PART_NAME_CAP) : name") &&
 			Has(ask, "this.collectFormIds(src[i].raw, ask, seen, 0);") &&
-			Has(FunctionBody(browser, "collectFormIds"), "param1.uFormID") &&
+			Has(FunctionBody(browser, "collectFormIds"), "var id:String = formText(param1.uFormID);") &&
 			Has(FunctionBody(browser, "collectFormIds"), "child is Array") &&
 			!Has(ask, "learnMaker"),
 		"every part list asks for its rows and any nested form ids before the rows are grouped");
@@ -3181,8 +3182,8 @@ static void CheckV7Makers(const fs::path& root)
 			InOrder(FunctionBody(browser, "resolveIndex"), {"if(param3.length > 0 && this.rowById(param3) != null) { return this.catIndex; }",
 				"if(this.idxByForm.hasOwnProperty(param3)) { seenAt = int(this.idxByForm[param3]); }", "if(seenAt >= 0 && this.ring[seenAt] != null) { return seenAt; }",
 				"this.ringIndexOf(String(listed))"}) &&
-			InOrder(FunctionBody(browser, "noteTwinParts"), {"if(here == null || here.twin != true || param1 == null) { return; }", "this.idxByForm[String(e.uFormID)] = this.catIndex;"}) &&
-			Has(FunctionBody(browser, "onParts", "internal"), "this.idxByForm[String(e.uFormID)] = this.catIndex;") &&
+			InOrder(FunctionBody(browser, "noteTwinParts"), {"if(here == null || here.twin != true || param1 == null) { return; }", "this.idxByForm[this.entryId(e)] = this.catIndex;"}) &&
+			InOrder(FunctionBody(browser, "onParts", "internal"), {"var rowId:String = this.entryId(e);", "this.idxByForm[rowId] = this.catIndex;"}) &&
 			InOrder(FunctionBody(browser, "clearRing"), {"this.ringFirst = {};", "this.idxByForm = {};", "this.idxByPart = {};"}) &&
 			Has(FunctionBody(browser, "clearJump"), "this.retryIdx = -1;"),
 		"a retry keeps the index it was for and a part goes by the index it was listed at, so the second of two tabs with one name is reached");
@@ -3223,16 +3224,18 @@ static void CheckV7Makers(const fs::path& root)
 			Has(makers, "makers ids=%d found=%d named=%d comp=%d fault=%d cached=%d sample=%s") &&
 			Has(makers, "kMakerBodyCap = 65536") &&
 			InOrder(makers, {"if (g_makerFileState.load() == 0) {", "return {};", "MakerFromTable", "if (maker.empty())", "hsb::KeywordReadWorth(g_kwTried.load(), g_kwWith.load())",
-				"ReadModuleKeywords", "g_kwTried.fetch_add(1);", "if (!maker.empty()) {", "++named;", "reply.append(idText);"}) &&
+				"ReadModuleKeywords", "g_kwTried.fetch_add(1);", "if (!maker.empty()) {", "++named;", "reply.append(part.key);"}) &&
 			!Has(makers, "if (maker.empty()) continue;") &&
 			InOrder(CppBody(plugin, "void DropIndex()"), {"g_kwProbed.store(0);", "g_kwTried.store(0);", "g_kwWith.store(0);", "g_kwFaulted.Clear();"}) &&
 			Has(plugin, "hsb::FaultedForms g_kwFaulted;") &&
 			InOrder(makers, {"if (maker.empty())", "if (read.form && g_kwFaulted.Has(id)) {", "++cachedCount;",
 				"} else if (read.form && hsb::KeywordReadWorth(g_kwTried.load(), g_kwWith.load())) {", "ReadModuleKeywords", "if (keywords.count < 0) {", "++fault;",
-				"g_kwFaulted.Add(id);", "} else {", "maker = MakerFromKeywords(keywords);", "reply.append(idText);"}) &&
-			// The two skips left are a line that is not a form id and a control character
-			// in a field: a faulted keyword read still gets its reply line.
-			CountOf(makers, "ReadModuleKeywords(") == 1 && CountOf(makers, "continue;") == 2 &&
+				"g_kwFaulted.Add(id);", "} else {", "maker = MakerFromKeywords(keywords);", "reply.append(part.key);"}) &&
+			// The one skip left is a control character in a field (the request's lines
+			// are read by hsb::ParseMakerAsks): a faulted keyword read still gets its
+			// reply line.
+			CountOf(makers, "ReadModuleKeywords(") == 1 && CountOf(makers, "continue;") == 1 &&
+			Has(makers, "hsb::ParseMakerAsks(std::string_view(body).substr(0, limit), kMakerAskCap)") &&
 			Has(CppBody(plugin, "hsb::MakerHit MakerFromTable("), "return hsb::FindPartMaker(g_makerTable, pluginName, formId, name, formRead);") &&
 			Has(makers, "partType") && Has(makers, "partSubtype") && Has(makers, "partCategory") &&
 			!Has(makers, "maker = \"Unsorted\"") &&
@@ -3293,7 +3296,7 @@ static void CheckV7Makers(const fs::path& root)
 			Has(FunctionBody(browser, "syncList"), "list.selectedEntry") &&
 			Has(FunctionBody(browser, "learn", "internal"), "this.syncList();") &&
 			Has(FunctionBody(browser, "watchList"), "Event.CHANGE") &&
-			Has(FunctionBody(browser, "listMoved"), "var head:Number = Number(param1.GetDataForEntry(0).uFormID);"),
+			Has(FunctionBody(browser, "listMoved"), "var head:Number = formNum(this.entryId(param1.GetDataForEntry(0)));"),
 		"the list is read when the game reports a change, not every frame, and the check uses endpoint form ids");
 }
 
@@ -4072,7 +4075,7 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(dialog, "paintMenu"), "this.menuAt") &&
 			Has(FunctionBody(dialog, "onWheel", "override internal"), "this.menuAt"),
 		"the category menu pages every game tab and custom category");
-	Expect(Has(FunctionBody(ReadFile(root / "actionscript" / "HsbAssign.as"), "clearPart"), "\"\\tR\"") &&
+	Expect(Has(FunctionBody(ReadFile(root / "actionscript" / "HsbAssign.as"), "clearPart"), "this.hsb.browser.assignLine(this.row,\"\",\"\",\"\",\"\",\"R\")") &&
 			Has(FunctionBody(browser, "saveAssign", "internal"), "flags.indexOf(\"R\")") &&
 			Has(plugin, "ClearUserOverride") &&
 			Has(plugin, "g_makerBase"),
@@ -4542,7 +4545,7 @@ static void CheckRound6(const fs::path& root)
 		Expect(Has(sel, "var j:int = this.listIndexOf(list,param1);") && !Has(sel, "fed++"),
 			"a part is selected at its own index in the game list, not by counting Horizon's rows");
 		const std::string idx = FunctionBody(browser, "listIndexOf");
-		Expect(InOrder(idx, {"int(param1.entryCount)", "param1.GetDataForEntry(i)", "String(d.uFormID) == param2", "return i;"}) && Has(idx, "return -1;"),
+		Expect(InOrder(idx, {"int(param1.entryCount)", "param1.GetDataForEntry(i)", "this.entryId(d) == param2", "return i;"}) && Has(idx, "return -1;"),
 			"the list index comes from the game list's own entries");
 		const std::string save = FunctionBody(browser, "saveAssign", "internal");
 		Expect(InOrder(save, {"this.assignMakers();", "this.rebuild();", "this.refeed();", "this.invalidate();"}),
@@ -4600,7 +4603,7 @@ static void CheckRound6Follow(const fs::path& root)
 						   "this.missId = param1;", "this.fedSig = \"\";", "this.refeed();", "j = list != null ? this.listIndexOf(list,param1) : -1;",
 						   "this.hsb.note(\"SELECT miss id=\"", "this.previewById(param1);", "list.selectedIndex = j;"}) &&
 			InOrder(FunctionBody(browser, "previewById"), {"if(this.upgrade || (this.previewId == param1 && this.selId == param1)) { return; }",
-				"this.hsb.send(\"ShipEditor_PreviewShipPart\",{\"uFormID\":uint(Number(param1))});"}),
+				"this.hsb.send(\"ShipEditor_PreviewShipPart\",{\"uFormID\":uint(formNum(param1))});"}),
 		"a missed form id feeds the game list once, retries and logs; a second miss previews that form id once and never the entry beside it");
 	Expect(InOrder(FunctionBody(browser, "onParts", "internal"), {"this.fedCount = -1;", "this.missId = \"\";"}),
 		"a new part list clears the missed id");
@@ -4823,7 +4826,7 @@ static void CheckRound5(const fs::path& root)
 			!Has(FunctionBody(browser, "holdJump"), "was placed") && !Has(FunctionBody(browser, "holdJump"), "placePart") &&
 			InOrder(FunctionBody(browser, "selectLanded"), {"if(this.rowById(formId) != null) { hit = formId; }", "this.selectPart(hit);", "if(place) { this.placePart(hit); }"}) &&
 			InOrder(FunctionBody(browser, "placePart"), {"if(this.rowById(param1) == null)", "return;", "this.selectPart(param1);", "if(held == param1)",
-				"this.palette().onListEntrySelected();", "this.hsb.send(\"ShipEditor_SelectedShipPart\",{\"uFormID\":uint(Number(param1))});"}),
+				"this.palette().onListEntrySelected();", "this.hsb.send(\"ShipEditor_SelectedShipPart\",{\"uFormID\":uint(formNum(param1))});"}),
 		"a saved part is placed after its one category change, by its own form id, and only when the game lists it there");
 	// S-3: nothing is sent for a part the game is not listing. The landing finds the part
 	// by its form id on the list the game sent, or says it is not offered here.
@@ -4921,7 +4924,7 @@ static void CheckRound4(const fs::path& root)
 	Expect(InOrder(FunctionBody(browser, "refeed"), {"var same:Boolean = this.listHolds(list,ids);", "list.visible = false;",
 				   "if(!same) { list.InitializeEntries(entries); }", "list.visible = was;"}) &&
 			Has(FunctionBody(browser, "listHolds"), "if(n != param2.length || n == 0) { return false; }") &&
-			Has(FunctionBody(browser, "listHolds"), "String(d.uFormID) != String(param2[i])"),
+			Has(FunctionBody(browser, "listHolds"), "this.entryId(d) != String(param2[i])"),
 		"the game list is filled again only when Horizon's order differs");
 	Expect(Has(FunctionBody(browser, "rowField"), "if(n < pool.length)") &&
 			Has(FunctionBody(browser, "rowField"), "this.kit.reuse(tf);") &&
@@ -4953,8 +4956,8 @@ static void CheckRound4(const fs::path& root)
 		"a click shows Loading at once and the landing, a folded or read-only panel, or the settle cap clears it, with no timer");
 
 	// Item 2: Find with every category searches the maker list and every listed part.
-	Expect(Has(FunctionBody(browser, "onParts", "internal"), "this.seenParts[partKey] = {\"name\":this.cleanText(name),\"tab\":this.tabName,\"maker\":\"\",\"id\":String(e.uFormID)};") &&
-			Has(FunctionBody(browser, "onParts", "internal"), "this.tabByForm[String(e.uFormID)] = this.tabName;") &&
+	Expect(Has(FunctionBody(browser, "onParts", "internal"), "this.seenParts[partKey] = {\"name\":this.cleanText(name),\"tab\":this.tabName,\"maker\":\"\",\"id\":rowId};") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "this.tabByForm[rowId] = this.tabName;") &&
 			Has(FunctionBody(browser, "rebuildFind"), "for(var seenKey:String in this.seenParts)") &&
 			Has(FunctionBody(browser, "rebuildFind"), "named[seenKey] == true") &&
 			Has(FunctionBody(browser, "findPool"), "this.seenCount") &&
@@ -5324,6 +5327,247 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 		"the readme says one press is one step by every road, names the new log lines and carries the review's in-game checks");
 }
 
+// ---- a part with no id to save under -----------------------------------------------------------
+
+// Purpose: the key a part is saved under. An Assign was refused with "this part has no
+//    id to save under" on a mod's part. Checked here: the plugin reads a form id in
+//    either sign, a carriage return in a field no longer ends a line, a part with no
+//    plugin and form id is stored and found under its exact name, such a row survives
+//    the file, files written before this still load, and the movie reads every game
+//    id and builds every Assign line in one place.
+// Inputs: the shipbuilder folder. Outputs: Expect results. Dependencies: hsb_makers.h
+//    and the sources. The movie side is run by tests/parts_view_test.js (section 12).
+// Author: Moragar. Last modified: 2026-12-10.
+static void CheckPartKeys(const fs::path& root)
+{
+	// The form id field.
+	Expect(hsb::ParseAssignId("21") == 21u && hsb::ParseAssignId("4261473980") == 0xFE00EEBCu && hsb::ParseAssignId("4294967295") == 0xFFFFFFFFu,
+		"a decimal form id is read, up to 32 bits");
+	Expect(hsb::ParseAssignId("-33493316") == 0xFE00EEBCu && hsb::ParseAssignId("-1") == 0xFFFFFFFFu && hsb::ParseAssignId("-2147483648") == 0x80000000u,
+		"a negative id is the same 32 bits read as a signed number");
+	Expect(hsb::ParseAssignId("") == 0u && hsb::ParseAssignId("0") == 0u && hsb::ParseAssignId("-0") == 0u && hsb::ParseAssignId("-") == 0u &&
+			hsb::ParseAssignId("4294967296") == 0u && hsb::ParseAssignId("-2147483649") == 0u && hsb::ParseAssignId("12345678901") == 0u &&
+			hsb::ParseAssignId("n:door") == 0u && hsb::ParseAssignId("12a") == 0u && hsb::ParseAssignId("1.5") == 0u && hsb::ParseAssignId(" 21") == 0u,
+		"nothing, 0, a number out of range and any other text are no form id");
+	Expect(hsb::AssignKeyEcho("n:door (stbd)") == "n:door (stbd)" && hsb::AssignKeyEcho(std::string("21\r")) == "21" && hsb::AssignKeyEcho("").empty() &&
+			hsb::AssignKeyEcho(std::string(hsb::kAssignKeyCap + 1, 'a')).empty() && hsb::AssignKeyEcho(std::string(hsb::kAssignKeyCap, 'a')).size() == hsb::kAssignKeyCap,
+		"the key is repeated without control characters, and a key past the cap is not taken");
+
+	// One assignment line.
+	{
+		hsb::UserEdit edit;
+		Expect(hsb::ParseAssignLine("167774209\tPDY\tHab\tDoors\tHabs\tDoor (Stbd)\tMTSC", edit) == hsb::AssignLineFault::None &&
+				edit.id == 167774209u && edit.key == "167774209" && edit.maker == "PDY" && edit.type == "Hab" && edit.subtype == "Doors" &&
+				edit.category == "Habs" && edit.name == "Door (Stbd)" && edit.setMaker && edit.setType && edit.setSubtype && edit.setCategory && !edit.reset,
+			"a full line is read");
+		Expect(hsb::ParseAssignLine("167774209\tPDY\tHab\t\t\tDoor (Stbd)\r\tMTSC", edit) == hsb::AssignLineFault::None && edit.name == "Door (Stbd)" &&
+				hsb::ParseAssignLine("167774209\tPDY\r\tHab\t\t\tDoor\r (Stbd)\tMTSC\r", edit) == hsb::AssignLineFault::None && edit.maker == "PDY" &&
+				edit.name == "Door (Stbd)" && edit.setMaker && edit.setCategory,
+			"a carriage return in a field is dropped and does not end the line");
+		Expect(hsb::ParseAssignLine("-33493316\tPDY\t\t\t\tShutter\tM", edit) == hsb::AssignLineFault::None && edit.id == 0xFE00EEBCu && edit.key == "-33493316",
+			"a signed id is read and its key is repeated as it came");
+		Expect(hsb::ParseAssignLine("n:door (stbd)\tPDY\tHab\t\t\tDoor (Stbd)\tMTSC", edit) == hsb::AssignLineFault::None && edit.id == 0u &&
+				edit.key == "n:door (stbd)" && edit.name == "Door (Stbd)",
+			"a key that is no form id is taken with the part's name");
+		Expect(hsb::ParseAssignLine("21\t\t\t\t\tHab A\tR", edit) == hsb::AssignLineFault::None && edit.reset && !edit.setMaker &&
+				hsb::ParseAssignLine("21\tPDY\t\t\t\tHab A\tM\textra\tfields", edit) == hsb::AssignLineFault::None && edit.setMaker && !edit.reset,
+			"a reset line is read, and fields after the seventh are ignored");
+		Expect(hsb::ParseAssignLine("21\tPDY\tHab\t\t\tHab A", edit) == hsb::AssignLineFault::Fields && hsb::ParseAssignLine("", edit) == hsb::AssignLineFault::Fields &&
+				hsb::ParseAssignLine("n:x\tPDY\t\t\t\t\tM", edit) == hsb::AssignLineFault::Key && hsb::ParseAssignLine("0\tPDY\t\t\t\t\tM", edit) == hsb::AssignLineFault::Key &&
+				hsb::ParseAssignLine("\tPDY\t\t\t\tHab A\tM", edit) == hsb::AssignLineFault::Key &&
+				hsb::ParseAssignLine("21\tPDY\t\t\t\tHab A\t", edit) == hsb::AssignLineFault::Flags && hsb::ParseAssignLine("21\tPDY\t\t\t\tHab A\tx", edit) == hsb::AssignLineFault::Flags &&
+				hsb::ParseAssignLine("21\t\t\t\t\tHab A\tM", edit) == hsb::AssignLineFault::Maker && hsb::ParseAssignLine("21\t \t\t\t\tHab A\tMT", edit) == hsb::AssignLineFault::Maker,
+			"a short line, a line with neither an id nor a name, a line with no flag and a maker flag with no maker each have their own reason");
+		Expect(hsb::ParseAssignLine("999\tPDY\t\t\t\t\tM", edit) == hsb::AssignLineFault::None && edit.name.empty(),
+			"a form id needs no name");
+	}
+
+	// A maker request.
+	{
+		const auto asked = hsb::ParseMakerAsks("21\tHab A\nn:door (stbd)\tDoor (Stbd)\n-33493316\n\nabc\nn:x\n22\tTrailing  \r\n0\tZero Door\n", 512);
+		Expect(asked.size() == 5 && asked[0].id == 21u && asked[0].key == "21" && asked[0].name == "Hab A" &&
+				asked[1].id == 0u && asked[1].key == "n:door (stbd)" && asked[1].name == "Door (Stbd)" &&
+				asked[2].id == 0xFE00EEBCu && asked[2].key == "-33493316" && asked[2].name.empty() &&
+				asked[3].id == 22u && asked[3].name == "Trailing" && asked[4].id == 0u && asked[4].key == "0" && asked[4].name == "Zero Door",
+			"a request line is a form id, with or without a name, or another key with a name; a line with neither is skipped");
+		Expect(hsb::ParseMakerAsks("1\n2\n3\n4\n", 3).size() == 3 && hsb::ParseMakerAsks("", 512).empty() &&
+				hsb::ParseMakerAsks("21\t" + std::string(300, 'x'), 512)[0].name.size() == hsb::kMakerNameCap,
+			"the request is capped by count and a name by length");
+	}
+
+	// A part stored under its name.
+	{
+		hsb::MakerTable base;
+		Expect(hsb::MergeMakerText(R"({"parts":[{"name":"Shipped Door","maker":"Deimos","type":"Hab"},{"plugin":"Starfield.esm","form":"00001234","name":"Bay A","maker":"Stroud"}]})", base).parsed,
+			"a shipped list with a row by name and a row by form reads");
+		hsb::MakerTable merged = base;
+		hsb::MakerTable user;
+		// A part nothing names: the edit starts empty.
+		hsb::UserEdit edit;
+		hsb::ParseAssignLine("n:door (stbd)\tPDY\tHab\tDoors\tHabs\tDoor (Stbd)\tMTSC", edit);
+		hsb::MakerRecord row = hsb::NameKeyStart(merged, 0, edit.name, false);
+		hsb::ApplyUserEdit(row, edit);
+		Expect(row.nameKey && !row.hasLocal && hsb::StoreNameKey(user, merged, edit.name, row) && user.byName.count("Door (Stbd)") == 1 &&
+				user.byForm.empty() && merged.byName["Door (Stbd)"].nameKey,
+			"a part with no form key is stored under its exact name, in the user table and the merged one");
+		Expect(!hsb::StoreNameKey(user, merged, "", row) && !hsb::StoreNameKey(user, merged, std::string(hsb::kMakerNameCap + 1, 'n'), row) &&
+				!hsb::StoreNameKey(user, merged, "No Maker", hsb::MakerRecord{}),
+			"no name, a name past the cap and a row with no maker are not stored");
+		// Found again: by name alone, for a form the game cannot read, and for a readable form with no usable file name.
+		const hsb::MakerHit byName = hsb::FindPartMaker(merged, "", 0, "Door (Stbd)", false);
+		const hsb::MakerHit unread = hsb::FindPartMaker(merged, "", 0x0A000801u, "Door (Stbd)", false);
+		const hsb::MakerHit keyless = hsb::FindPartMaker(merged, "", 0x0A000801u, "Door (Stbd)", true);
+		Expect(byName.found && byName.label == "PDY" && byName.type == "Hab" && byName.subtype == "Doors" && byName.category == "Habs" &&
+				unread.found && unread.label == "PDY" && keyless.found && keyless.category == "Habs",
+			"it is found by that name: with no form id, with a form the game cannot read, and with a form whose file name is no key");
+		Expect(!hsb::FindPartMaker(merged, "Other.esm", 0x0A000801u, "Door (Stbd)", true).found,
+			"a part that has its own plugin and form id does not take the row of a part saved by name");
+		Expect(!hsb::FindPartMaker(merged, "", 0x0A000801u, "Shipped Door", true).found && hsb::FindPartMaker(merged, "", 0x0A000801u, "Shipped Door", false).found,
+			"a shipped row by name is taken as before: for a form the game cannot read, not for one it can");
+		// An edit of one field keeps the others.
+		hsb::ParseAssignLine("n:door (stbd)\t\t\t\tStructural\tDoor (Stbd)\tC", edit);
+		row = hsb::NameKeyStart(merged, 0, edit.name, false);
+		hsb::ApplyUserEdit(row, edit);
+		hsb::StoreNameKey(user, merged, edit.name, row);
+		const hsb::MakerHit moved = hsb::FindPartMaker(merged, "", 0, "Door (Stbd)", false);
+		Expect(moved.label == "PDY" && moved.subtype == "Doors" && moved.category == "Structural", "a later edit of the category keeps the maker and the tag");
+		// A shipped row by name is the start for a part the game cannot read.
+		hsb::MakerRecord shippedStart = hsb::NameKeyStart(merged, 0, "Shipped Door", false);
+		Expect(shippedStart.maker == "Deimos" && shippedStart.type == "Hab" && shippedStart.nameKey && hsb::NameKeyStart(merged, 0x0A000801u, "Shipped Door", true).maker.empty(),
+			"the edit starts from the row the list shows for the part, and from nothing when it shows none");
+
+		// A form row with the same name does not replace it, and a reset of that form leaves it.
+		hsb::MakerRecord formRow;
+		formRow.maker = "Stroud";
+		formRow.partName = "Door (Stbd)";
+		formRow.localId = 0x801u;
+		formRow.hasLocal = true;
+		const std::string formKey = hsb::FormKey("Other.esm", 0x801u);
+		merged.byForm[formKey] = formRow;
+		user.byForm[formKey] = formRow;
+		hsb::KeepFormName(merged, formRow);
+		hsb::KeepFormName(user, formRow);
+		Expect(user.byName["Door (Stbd)"].maker == "PDY" && user.byName["Door (Stbd)"].nameKey, "a part saved by form with the same name leaves the row saved by name");
+		hsb::MakerRecord plain;
+		plain.maker = "Stroud";
+		plain.partName = "Plain Part";
+		hsb::KeepFormName(user, plain);
+		Expect(user.byName.count("Plain Part") == 1 && !user.byName["Plain Part"].nameKey, "a form row's name is kept as before when no row is saved under it");
+		user.byName.erase("Plain Part");
+
+		// The file: written, read, written again.
+		const std::string text = hsb::WriteMakerText(user);
+		Expect(Has(text, "\"key\": \"name\"") && Has(text, "\"name\": \"Door (Stbd)\"") && Has(text, "\"plugin\": \"other.esm\"") &&
+				InOrder(text, { "\"plugin\": \"other.esm\"", "\"key\": \"name\"" }),
+			"the user file holds the row by form first and the row by name after it, marked");
+		hsb::MakerTable again;
+		Expect(hsb::MergeMakerText(text, again).parsed && again.byName.count("Door (Stbd)") == 1 && again.byName["Door (Stbd)"].nameKey &&
+				again.byName["Door (Stbd)"].maker == "PDY" && again.byName["Door (Stbd)"].category == "Structural" && again.byForm.count(formKey) == 1 &&
+				hsb::WriteMakerText(again) == text,
+			"the file reads back the same and writes the same again: the row by name survives a form row of the same name with another maker");
+		// The same file with the row by name first.
+		hsb::MakerTable swapped;
+		Expect(hsb::MergeMakerText(R"j({"parts":[{"key":"name","name":"Door (Stbd)","maker":"PDY"},{"plugin":"Other.esm","form":"00000801","maker":"Stroud","name":"Door (Stbd)"}]})j", swapped).parsed &&
+				swapped.byName.count("Door (Stbd)") == 1 && swapped.byName["Door (Stbd)"].maker == "PDY" && swapped.byName["Door (Stbd)"].nameKey,
+			"and in either order");
+		// Loaded over the shipped list, as the plugin does at start.
+		hsb::MakerTable loaded = base;
+		for (const auto& item : again.byName) {
+			hsb::MakerRecord over;
+			const auto it = loaded.byName.find(item.first);
+			if (it != loaded.byName.end()) over = it->second;
+			hsb::OverlayRecord(over, item.second, it != loaded.byName.end());
+			loaded.byName[item.first] = over;
+		}
+		Expect(hsb::FindPartMaker(loaded, "", 0, "Door (Stbd)", false).label == "PDY" && hsb::FindPartMaker(loaded, "", 0x0A000801u, "Door (Stbd)", true).category == "Structural",
+			"after a restart the part is found by its name again");
+
+		// Reset.
+		hsb::ClearUserOverride(user, merged, base, formKey, "Door (Stbd)");
+		Expect(user.byForm.count(formKey) == 0 && user.byName.count("Door (Stbd)") == 1 && merged.byName.count("Door (Stbd)") == 1,
+			"a reset of the part saved by form leaves the row saved by name");
+		hsb::ClearNameKey(user, merged, base, "Door (Stbd)");
+		Expect(user.byName.count("Door (Stbd)") == 0 && merged.byName.count("Door (Stbd)") == 0 && !hsb::FindPartMaker(merged, "", 0, "Door (Stbd)", false).found,
+			"a reset of the part saved by name drops its row");
+		hsb::StoreNameKey(user, merged, "Shipped Door", hsb::NameKeyStart(merged, 0, "Shipped Door", false));
+		hsb::ClearNameKey(user, merged, base, "Shipped Door");
+		Expect(merged.byName.count("Shipped Door") == 1 && !merged.byName["Shipped Door"].nameKey && merged.byName["Shipped Door"].maker == "Deimos",
+			"and puts the shipped row of that name back");
+	}
+
+	// A user file written before this change loads as it did.
+	{
+		hsb::MakerTable old;
+		const auto read = hsb::MergeMakerText(
+			"{\n  \"version\": 2,\n  \"parts\": [\n    {\n      \"plugin\": \"shipmod.esm\",\n      \"form\": \"00000ABC\",\n      \"maker\": \"Deimos\",\n"
+			"      \"name\": \"Bay B\",\n      \"type\": \"Hab\",\n      \"subtype\": \"\",\n      \"category\": \"Test\"\n    }\n  ],\n  \"makers\": [\n    \"PDY\"\n  ]\n}\n", old);
+		const hsb::MakerHit hit = hsb::FindPartMaker(old, "ShipMod.esm", 0xFE000ABCu, "Bay B", true);
+		Expect(read.parsed && read.kept == 1 && hit.found && hit.label == "Deimos" && hit.category == "Test" && old.makers.size() == 1 &&
+				!old.byName["Bay B"].nameKey && !Has(hsb::WriteMakerText(old), "\"key\""),
+			"a user file from before loads the same, and is written back without a name row");
+	}
+
+	// The plugin uses them.
+	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
+	const std::string store = CppBody(plugin, "std::string StoreAssignments(");
+	Expect(Has(store, "hsb::ParseAssignLine(line, edit)") && Has(store, "auto end = text.find('\\n', at);") && !Has(store, "body[at] != '\\r'") &&
+			!Has(store, "snprintf(idText") && CountOf(store, "reply += item.edit.key;") == 4,
+		"the plugin reads each line with the header's reader, ends a line only at a line feed, and repeats each line's key in its answer");
+	Expect(InOrder(store, { "if (edit.id != 0) {", "const FormRead read = ReadForm(edit.id);", "++noForm;", "plugin = OwningPlugin(read.form);",
+				"if (plugin.empty() || !hsb::maker_detail::PlainPlugin(plugin)) {", "++badPlugin;", "plugin.clear();",
+				"if (plugin.empty() && edit.name.empty()) continue;", "if (item.plugin.empty()) {", "hsb::ClearNameKey(g_makerUser, g_makerTable, g_makerBase, item.edit.name);",
+				"hsb::NameKeyStart(g_makerTable, item.edit.id, item.edit.name, item.formRead);", "hsb::StoreNameKey(g_makerUser, g_makerTable, item.edit.name, std::move(named))",
+				"const std::string key = hsb::FormKey(item.plugin, hsb::LocalFormId(item.edit.id));", "hsb::KeepFormName(g_makerTable, row);", "hsb::KeepFormName(g_makerUser, row);" }),
+		"a part with no plugin and form id is stored under its name, and only a part with neither is refused");
+	Expect(Has(store, "\" short=\"") && Has(store, "\" nokey=\"") && Has(store, "\" noflag=\"") && Has(store, "\" nomaker=\"") && Has(store, "\" byname=\""),
+		"the log line of a refused batch counts which check turned its lines away, and a stored one counts the parts stored by name");
+	const std::string makers = CppBody(plugin, "std::string ResolveMakers(");
+	Expect(InOrder(makers, { "const FormRead read = id != 0 ? ReadForm(id) : FormRead{};", "if (id == 0 || read.fault) {", "MakerFromTable(id, nullptr, part.name, false);",
+				"const bool keyed = !plugin.empty() && hsb::maker_detail::PlainPlugin(plugin);", "MakerFromTable(id, keyed ? plugin.c_str() : nullptr, part.name, read.form != nullptr);" }),
+		"the maker request looks a part with no form id up by its name, and a part whose file name is no key by its name too");
+	Expect(!Has(plugin, "struct UserEdit") && !Has(plugin, "std::string CleanAssignField(") && !Has(plugin, "void ApplyUserEdit("),
+		"the line reader lives in the header the tests run, not in the plugin file");
+
+	// The movie reads a game id and builds a line in one place.
+	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
+	const std::string assign = ReadFile(root / "actionscript" / "HsbAssign.as");
+	const std::string bulk = ReadFile(root / "actionscript" / "HsbBulk.as");
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	Expect(CountOf(browser, "String(e.uFormID)") == 0 && CountOf(browser, "String(d.uFormID)") == 0 && CountOf(browser, "String(se.uFormID)") == 0 &&
+			CountOf(browser, "Number(se.uFormID)") == 0 && CountOf(browser, "uint(Number(") == 0 &&
+			CountOf(browser, "String(param1.uFormID)") == 1 && Has(FunctionBody(browser, "entryId"), "String(param1.uFormID)"),
+		"no part of the browser turns a game id into text or a number on its own");
+	const std::string entryId = FunctionBody(browser, "entryId");
+	Expect(InOrder(entryId, { "if(param1 == null || param1.uFormID == null) { return \"\"; }", "var id:String = formText(param1.uFormID);", "if(id.length > 0) { return id; }",
+				"oneLine(this.cleanText(param1.text)).toLowerCase()", "return key.length > 0 ? NAME_KEY + key : String(param1.uFormID);" }) &&
+			InOrder(FunctionBody(browser, "formText", "internal static"), { "if(isNaN(n) || n != Math.floor(n) || n < -2147483648 || n > FORM_ID_MAX) { return \"\"; }",
+				"if(n < 0) { n += FORM_ID_MAX + 1; }", "return n > 0 ? String(n) : \"\";" }) &&
+			Has(browser, "internal static const NAME_KEY:String = \"n:\";") && Has(browser, "private static const PART_NAME_CAP:int = 96;"),
+		"an entry's id is its form id, unsigned, or a name key when the game gives no usable id");
+	Expect(Has(FunctionBody(browser, "syncList"), "var id:String = this.entryId(se);") && Has(FunctionBody(browser, "syncList"), "var idNum:Number = formNum(id);") &&
+			Has(FunctionBody(browser, "gameRow"), "return formNum(this.entryId(se));") &&
+			Has(FunctionBody(browser, "previewById"), "{\"uFormID\":uint(formNum(param1))}"),
+		"the game's selection, and what the game is sent, go through the same id");
+	const std::string line = FunctionBody(browser, "assignLine", "internal");
+	Expect(InOrder(line, { "param1.formId != null && String(param1.formId).length > 0 ? String(param1.formId) : String(param1.id)",
+				"oneLine(key) + \"\\t\" + oneLine(param2)", "this.partName(param1) + \"\\t\" + param6" }) &&
+			Has(FunctionBody(browser, "oneLine", "internal static"), "param1.split(\"\\t\").join(\" \").split(\"\\n\").join(\" \").split(\"\\r\").join(\" \")") &&
+			Has(FunctionBody(assign, "write"), "this.hsb.browser.assignLine(this.row,maker,type,sub,cat,maker.length > 0 ? \"MTSC\" : \"TSC\")") &&
+			Has(FunctionBody(bulk, "apply"), "lines.push(this.hsb.browser.assignLine(r,sentMaker,type,sub,cat,flags));") &&
+			Has(FunctionBody(browser, "moveBack"), "var line:String = this.assignLine(param1,\"\",\"\",\"\",\"\",param2 ? \"R\" : \"C\");") &&
+			CountOf(assign, "\\t\\t\\t") == 0 && CountOf(bulk, "+ \"\\t\" +") == 0 && CountOf(assign, "+ \"\\t\" +") == 0,
+		"the Assign panel, the bulk panel and the moved-part menu all build their line in the browser, which cleans every field");
+	Expect(Has(FunctionBody(hub, "openAssign", "internal"), "HsbBrowser.isFormId(String(row.id)) ? \"form\" : (String(row.id).indexOf(HsbBrowser.NAME_KEY) == 0 ? \"name\" : \"other\")"),
+		"the log says whether the panel opened over a form id, a name key or neither, and never the name");
+	const std::string readme = ReadFile(root / "README_P0.md");
+	Expect(Has(readme, "`ASSIGN open id=<form|name|other> pick=<source>`") && Has(readme, "followed by `short= nokey= noflag= nomaker=`") &&
+			Has(readme, "`FACT assign | stored= lines= noform= badplugin= byname=`") && Has(readme, "is read as an unsigned number wherever the movie takes it from the game (`HsbBrowser.formText`)") &&
+			Has(readme, "the plugin ends a line only at a line feed") && Has(readme, "is saved under its exact name instead") &&
+			Has(readme, "`{\"key\": \"name\", \"name\": ..., \"maker\": ...}`") && Has(readme, "every part with that exact name and no key of its own shares the row") &&
+			Has(readme, "Files written before this load as they did"),
+		"the readme says what a part is saved under, the three fixes, the name row and its limits, and the new log fields");
+}
+
 // ---- the hangar page (the first Ship Services screen) -----------------------------------------
 
 // Purpose: source pins for the hangar page. The behavior is proven by
@@ -5553,6 +5797,7 @@ int main()
 	CheckRound6Follow(root);
 	CheckRound6Makers(root);
 	CheckFeedback(repo, root);
+	CheckPartKeys(root);
 	CheckHangar(root);
 
 	if (g_fails) {

@@ -393,7 +393,8 @@ package
          {
             if(param1.uFormID != null)
             {
-               var id:String = String(param1.uFormID);
+               // A nested entry has no name of its own, so only a form id is asked.
+               var id:String = formText(param1.uFormID);
                if(id.length > 0 && param3[id] == null && (this.makerByForm[id] == null || this.typeByForm[id] == null || this.catByForm[id] == null))
                {
                   param3[id] = true;
@@ -449,9 +450,9 @@ package
                seen[id] = true;
                // The form id is the load-order-safe key. The cleaned name is the
                // exact-name key, and only for this row. A nested id has no name of its own.
-               var clean:String = this.cleanText(String(src[i].name));
-               clean = clean.split("\n").join(" ").split("\r").join(" ").split("\t").join(" ");
-               if(clean.length > 96) { clean = clean.substring(0, 96); }
+               // A row with a name key (no usable form id) is looked up by this name
+               // alone, so it is the same text the Assign line stores (partName).
+               var clean:String = this.partName(src[i]);
                ask.push(clean.length > 0 ? id + "\t" + clean : id);
             }
             this.collectFormIds(src[i].raw, ask, seen, 0);
@@ -630,17 +631,19 @@ package
                // or carry markup. The maker list and the keyword read use the form id.
                // A leading brand on this name is only the fallback when both are empty.
                var partKey:String = this.cleanText(name).toLowerCase();
-               built.push({"id":String(e.uFormID),"name":name,"key":partKey,"raw":e,"stat1":Number(e.iStat1),"variants":int(e.iVariants),"disabled":Boolean(e.bDisabled),"order":i});
+               // The row's id: the form id, or a name key when the game gave none (entryId).
+               var rowId:String = this.entryId(e);
+               built.push({"id":rowId,"name":name,"key":partKey,"raw":e,"stat1":Number(e.iStat1),"variants":int(e.iVariants),"disabled":Boolean(e.bDisabled),"order":i});
                if(!this.upgrade)
                {
-                  this.tabByForm[String(e.uFormID)] = this.tabName;
-                  this.idxByForm[String(e.uFormID)] = this.catIndex;
+                  this.tabByForm[rowId] = this.tabName;
+                  this.idxByForm[rowId] = this.catIndex;
                   if(partKey.length > 0)
                   {
                      this.tabByPart[partKey] = this.tabName;
                      this.idxByPart[partKey] = this.catIndex;
                      if(!this.seenParts.hasOwnProperty(partKey)) { this.seenCount++; }
-                     this.seenParts[partKey] = {"name":this.cleanText(name),"tab":this.tabName,"maker":"","id":String(e.uFormID)};
+                     this.seenParts[partKey] = {"name":this.cleanText(name),"tab":this.tabName,"maker":"","id":rowId};
                   }
                }
             }
@@ -669,10 +672,10 @@ package
          this.applyColumnDefaults();
          var start:int = int(param1.iStartingIndex);
          var startRow:Object = list != null && start >= 0 && start < list.length ? list[start] : null;
-         this.previewId = startRow != null && startRow.uFormID != null ? String(startRow.uFormID) : "";
+         this.previewId = this.entryId(startRow);
          this.selId = this.previewId;
          this.nativeSel = this.previewId;
-         this.nativeSelNum = Number(this.previewId);
+         this.nativeSelNum = formNum(this.previewId);
          // The row the game starts a new list on is the part it previews.
          if(this.selId.length > 0) { this.notePick(this.selId,"start"); }
          this.fedSig = "";
@@ -1297,7 +1300,7 @@ package
          var i:int = this.leaves.length - 1;
          while(i >= 0)
          {
-            if(!isSaved(this.leaves[i])) { return Number(this.leaves[i].id); }
+            if(!isSaved(this.leaves[i])) { return formNum(String(this.leaves[i].id)); }
             i--;
          }
          return 0;
@@ -1309,7 +1312,7 @@ package
          var i:int = 0;
          while(i < this.leaves.length)
          {
-            if(!isSaved(this.leaves[i])) { return Number(this.leaves[i].id); }
+            if(!isSaved(this.leaves[i])) { return formNum(String(this.leaves[i].id)); }
             i++;
          }
          return 0;
@@ -1322,7 +1325,7 @@ package
          {
             var list:Object = this.nativeList();
             var se:Object = list != null ? list.selectedEntry : null;
-            if(se != null && se.uFormID != null) { return Number(se.uFormID); }
+            return formNum(this.entryId(se));
          }
          catch(err:Error) { }
          return 0;
@@ -1680,9 +1683,7 @@ package
       // Author: Moragar. Last modified: 2026-12-09.
       private function moveBack(param1:Object, param2:Boolean):void
       {
-         var name:String = String(param1.name).split("\t").join(" ").split("\n").join(" ");
-         if(name.length > 96) { name = name.substring(0,96); }
-         var line:String = String(param1.formId) + "\t\t\t\t\t" + name + "\t" + (param2 ? "R" : "C");
+         var line:String = this.assignLine(param1,"","","","",param2 ? "R" : "C");
          this.movedSel = "";
          if(this.saveAssign([line]))
          {
@@ -1909,6 +1910,117 @@ package
          param1.mass = c.mass;
          param1.cls = c.cls;
          param1.stats = c.stats;
+      }
+
+      // ---- part ids ------------------------------------------------------------------------
+
+      // The start of a row id that is a name key, not a form id (entryId).
+      internal static const NAME_KEY:String = "n:";
+      // The most characters of a part name that go to the plugin: in a name key, in
+      // a maker request and in an Assign line (the plugin's kMakerNameCap).
+      private static const PART_NAME_CAP:int = 96;
+      private static const FORM_ID_MAX:Number = 4294967295;
+
+      // Purpose: the game's form id as the text every row, map and plugin line uses.
+      // Inputs: uFormID as the game handed it over (a number, or text).
+      // Outputs: the unsigned decimal id, "1" to "4294967295"; "" when the value is
+      //    no usable id (missing, 0, not a whole number, out of range).
+      //    A negative whole number down to -2147483648 is the same 32 bits read as a
+      //    signed value: an id at or above 0x80000000, which the ids of light and
+      //    medium plugins are, comes out negative when a signed value carries it.
+      //    The plugin takes only digits, so such an id as text ("-33493316") was
+      //    refused in every line: no maker answer, no saved list row and no Assign.
+      //    It is turned back into the unsigned id here, once, where the id is read.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-10.
+      internal static function formText(param1:*):String
+      {
+         if(param1 == null) { return ""; }
+         var n:Number = Number(param1);
+         if(isNaN(n) || n != Math.floor(n) || n < -2147483648 || n > FORM_ID_MAX) { return ""; }
+         if(n < 0) { n += FORM_ID_MAX + 1; }
+         return n > 0 ? String(n) : "";
+      }
+
+      // True for text that is a form id: digits only, 1 to 10 of them.
+      internal static function isFormId(param1:String):Boolean
+      {
+         if(param1 == null || param1.length == 0 || param1.length > 10) { return false; }
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            var c:Number = param1.charCodeAt(i);
+            if(c < 48 || c > 57) { return false; }
+            i++;
+         }
+         return true;
+      }
+
+      // The number of a row id for the game: the form id, or 0 for a name key. The
+      // game is sent 0 for such a row, which is what it gave for it.
+      internal static function formNum(param1:String):Number
+      {
+         return isFormId(param1) ? Number(param1) : 0;
+      }
+
+      // Purpose: the id of one entry of the game's list: what a row is known by in
+      //    the list, in the maps and in the plugin's lines.
+      // Inputs: a PartEntries / UpgradeEntries entry (uFormID, text).
+      // Outputs: the form id (formText). For an entry whose uFormID is no usable id,
+      //    a name key: NAME_KEY and the lower-cased name, cut at PART_NAME_CAP. The
+      //    plugin stores and looks up such a part by its exact name (hsb
+      //    StoreNameKey), so Assign, a tag and a category still save and load; every
+      //    part of that name with no id shares them. "" for no entry or one with no
+      //    uFormID at all, which is not listed. An entry with neither a usable id nor
+      //    a name keeps the text of what the game gave, as before.
+      // Dependencies: formText, cleanText (kept per name, so a second call for the
+      //    same entry builds nothing). Runs where an entry's id is read: per row of
+      //    a part list, and per entry of a compare on a click or a landing. Not per
+      //    frame.
+      // Author: Moragar. Last modified: 2026-12-10.
+      private function entryId(param1:Object):String
+      {
+         if(param1 == null || param1.uFormID == null) { return ""; }
+         var id:String = formText(param1.uFormID);
+         if(id.length > 0) { return id; }
+         var key:String = oneLine(this.cleanText(param1.text)).toLowerCase();
+         if(key.length > PART_NAME_CAP) { key = key.substring(0,PART_NAME_CAP); }
+         return key.length > 0 ? NAME_KEY + key : String(param1.uFormID);
+      }
+
+      // Text as one field of a line for the plugin: a tab, a line feed or a carriage
+      // return becomes a space. The plugin splits lines on line feeds and fields on
+      // tabs, and a carriage return inside a name used to end its line early.
+      internal static function oneLine(param1:String):String
+      {
+         if(param1 == null) { return ""; }
+         return param1.split("\t").join(" ").split("\n").join(" ").split("\r").join(" ");
+      }
+
+      // Purpose: a row's part name as the plugin gets it, in a maker request and in
+      //    an Assign line alike, so a part stored under its name is found by the
+      //    same text. Inputs: a row (name). Outputs: the cleaned name on one line,
+      //    cut at PART_NAME_CAP. Dependencies: cleanText, oneLine.
+      // Author: Moragar. Last modified: 2026-12-10.
+      internal function partName(param1:Object):String
+      {
+         var name:String = oneLine(this.cleanText(param1 != null ? param1.name : null));
+         return name.length > PART_NAME_CAP ? name.substring(0,PART_NAME_CAP) : name;
+      }
+
+      // Purpose: one line of the plugin's "assign" call. Every caller builds its
+      //    line here, so the fields are cleaned in one place.
+      // Inputs: the row; maker, type, tag and category; the flags (M, T, S, C for
+      //    each field the line sets, or R for a reset).
+      // Outputs: "key<tab>maker<tab>type<tab>tag<tab>category<tab>name<tab>flags".
+      //    The key is the row's form id: formId on a saved row, whose list id is not
+      //    one, else id. For a row with no usable form id it is the row's name key,
+      //    and the plugin stores the part under the name in the line.
+      // Dependencies: partName, oneLine; the plugin's hsb::ParseAssignLine.
+      // Author: Moragar. Last modified: 2026-12-10.
+      internal function assignLine(param1:Object, param2:String, param3:String, param4:String, param5:String, param6:String):String
+      {
+         var key:String = param1.formId != null && String(param1.formId).length > 0 ? String(param1.formId) : String(param1.id);
+         return oneLine(key) + "\t" + oneLine(param2) + "\t" + oneLine(param3) + "\t" + oneLine(param4) + "\t" + oneLine(param5) + "\t" + this.partName(param1) + "\t" + param6;
       }
 
       private function rowById(param1:String):Object
@@ -2656,7 +2768,7 @@ package
             }
             var current:String = "";
             var se:Object = list.selectedEntry;
-            if(se != null && se.uFormID != null) { current = String(se.uFormID); }
+            current = this.entryId(se);
             var want:String = ids.indexOf(this.selId) >= 0 ? this.selId : (ids.indexOf(current) >= 0 ? current : String(ids[0]));
             var j:int = ids.indexOf(want);
             var was:Boolean = Boolean(list.visible);
@@ -2673,11 +2785,11 @@ package
             if(this.keyRow.length > 0) { this.syncPause(); }
             this.fedSig = "fed";
             this.fedCount = ids.length;
-            this.fedHead = ids.length > 0 ? Number(ids[0]) : 0;
-            this.fedTail = ids.length > 0 ? Number(ids[ids.length - 1]) : 0;
+            this.fedHead = ids.length > 0 ? formNum(String(ids[0])) : 0;
+            this.fedTail = ids.length > 0 ? formNum(String(ids[ids.length - 1])) : 0;
             this.selId = want;
             this.nativeSel = want;
-            this.nativeSelNum = Number(want);
+            this.nativeSelNum = formNum(want);
             this.notePick(want,"list");
             if(want != this.previewId && was && this.data != null && Boolean(this.data.bShowWidget))
             {
@@ -2706,7 +2818,7 @@ package
             while(i < n)
             {
                var d:Object = param1.GetDataForEntry(i);
-               if(d == null || d.uFormID == null || String(d.uFormID) != String(param2[i])) { return false; }
+               if(d == null || d.uFormID == null || this.entryId(d) != String(param2[i])) { return false; }
                i++;
             }
             return true;
@@ -2725,8 +2837,8 @@ package
             var n:int = int(param1.entryCount);
             if(n != this.fedCount) { return true; }
             if(n <= 0) { return false; }
-            var head:Number = Number(param1.GetDataForEntry(0).uFormID);
-            var tail:Number = Number(param1.GetDataForEntry(n - 1).uFormID);
+            var head:Number = formNum(this.entryId(param1.GetDataForEntry(0)));
+            var tail:Number = formNum(this.entryId(param1.GetDataForEntry(n - 1)));
             return head != this.fedHead || tail != this.fedTail;
          }
          catch(err:Error)
@@ -2790,7 +2902,7 @@ package
             if(int(list.selectedIndex) != j) { list.selectedIndex = j; }
             this.selId = param1;
             this.nativeSel = param1;
-            this.nativeSelNum = Number(param1);
+            this.nativeSelNum = formNum(param1);
             this.previewId = param1;
             this.notePick(param1,"list");
          }
@@ -2817,7 +2929,7 @@ package
          this.selId = param1;
          this.previewId = param1;
          this.notePick(param1,"id");
-         this.hsb.send("ShipEditor_PreviewShipPart",{"uFormID":uint(Number(param1))});
+         this.hsb.send("ShipEditor_PreviewShipPart",{"uFormID":uint(formNum(param1))});
          if(this.hsb.debugging) { this.hsb.note("SELECT by id " + param1); }
          this.invalidate();
       }
@@ -2835,7 +2947,7 @@ package
             while(i < n)
             {
                var d:Object = param1.GetDataForEntry(i);
-               if(d != null && d.uFormID != null && String(d.uFormID) == param2) { return i; }
+               if(d != null && d.uFormID != null && this.entryId(d) == param2) { return i; }
                i++;
             }
          }
@@ -2870,7 +2982,7 @@ package
          {
             var list:Object = this.nativeList();
             var se:Object = list != null ? list.selectedEntry : null;
-            if(se != null && se.uFormID != null) { held = String(se.uFormID); }
+            held = this.entryId(se);
          }
          catch(err:Error) { held = ""; }
          if(held == param1)
@@ -2885,7 +2997,7 @@ package
             return;
          }
          this.notePick(param1,"id");
-         this.hsb.send("ShipEditor_SelectedShipPart",{"uFormID":uint(Number(param1))});
+         this.hsb.send("ShipEditor_SelectedShipPart",{"uFormID":uint(formNum(param1))});
          if(this.hsb.debugging) { this.hsb.note("PLACE by id, the game list stood on another entry"); }
       }
 
@@ -3017,11 +3129,10 @@ package
          try
          {
             var se:Object = list.selectedEntry;
-            var raw:* = se != null ? se.uFormID : null;
-            var idNum:Number = raw != null ? Number(raw) : 0;
+            var id:String = this.entryId(se);
+            var idNum:Number = formNum(id);
             if(idNum > 0 && idNum != this.nativeSelNum)
             {
-               var id:String = String(idNum);
                this.nativeSelNum = idNum;
                this.nativeSel = id;
                this.selId = id;
@@ -3302,7 +3413,7 @@ package
             var e:Object = param1[i];
             if(e != null && e.uFormID != null)
             {
-               this.idxByForm[String(e.uFormID)] = this.catIndex;
+               this.idxByForm[this.entryId(e)] = this.catIndex;
                var key:String = this.cleanText(String(e.text)).toLowerCase();
                if(key.length > 0) { this.idxByPart[key] = this.catIndex; }
             }
