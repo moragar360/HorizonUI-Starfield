@@ -46,7 +46,9 @@
 //    steps aside (another ship builder's plugin, or the native callback lost) the
 //    keys and the list are the game's again. A list under a new parent is heard
 //    there and no longer on the old one. With the keys the game's again, an arrow
-//    key is kept from the list only when it is the press that just stepped.
+//    key is kept from the list only when it is the press that just stepped. Where
+//    the D-pad is only a user event and the list wraps for the first Down, the
+//    second Down still moves the keys.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
@@ -1719,13 +1721,15 @@ scenario("the step to the Moved-here rows is only taken where it can be", () => 
 	plain.gameMoves(1);
 	expect(plain.press("Down") === false && plain.press("Down") === false && String(plain.browser.keyRow) === "" && plain.notes.length === 0 && plain.quiet(), "a tab without moved parts never takes a Down");
 	// Up never starts it, and a Down away from the end forgets a first Down at the end.
-	const w = padWorld();
-	w.gameMoves(1);
+	// Three game rows here: a move from the last row to the first is the list's wrap,
+	// which section 10 covers; a move to a middle row is not.
+	const w = padWorld({ tabs: [{ name: "Habs", parts: [part(21, "Hab A"), part(22, "Hab B"), part(23, "Hab C")], stat: "$VALUE" }, { name: "Engines", parts: [part(31, "Engine A"), part(32, "Engine B")] }] });
+	w.gameMoves(2);
 	expect(w.press("Up") === false && String(w.browser.keyRow) === "", "Up does not start it");
 	w.press("Down");
-	w.gameMoves(0);
-	expect(w.press("Down") === false && String(w.browser.keyRow) === "", "a Down away from the last row is the game's");
 	w.gameMoves(1);
+	expect(w.press("Down") === false && String(w.browser.keyRow) === "", "a Down away from the last row is the game's");
+	w.gameMoves(2);
 	expect(w.press("Down") === false && String(w.browser.keyRow) === "", "and back on the last row the first Down only opens the group again");
 	expect(w.press("Down") === true, "the one after it moves the keys");
 	// While a Horizon popup, the category grid, a lap, Flight Check or a hidden palette is up.
@@ -2175,6 +2179,72 @@ scenario("with the keys the game's again, an arrow is the list's at once", () =>
 	// An arrow is never kept on a tab without moved parts, whatever came before.
 	const plain = padWorld({ makers: {}, shipped: {} });
 	expect(plain.arrowNow(1) === false && plain.arrowNow(-1) === false && plain.arrowNow(-1) === false && plain.list.sel === 1, "a tab without moved parts never keeps an arrow from the list");
+});
+
+// Purpose: walkWorld with a D-pad the game handles as a user event only, while its
+//    list moves for the same press on a road Horizon is not in front of.
+// Outputs: the world, with pad(step, listFirst): one press; listFirst says whether the
+//    list has already moved when the event arrives. The toy list stands still while
+//    its input is paused, as the game's does. Returns whether Horizon consumed it.
+function eventPadWorld() {
+	const w = walkWorld();
+	w.pad = (step, listFirst) => {
+		w.env.clock += 10;
+		const move = () => { w.list.MoveSelection(step); w.browser.syncList(); };
+		if (listFirst) move();
+		const took = w.pressNow(step > 0 ? "Down" : "Up");
+		if (!listFirst) move();
+		return took;
+	};
+	return w;
+}
+
+scenario("a first Down that wraps the game's list still lets the second Down in", () => {
+	for (const listFirst of [false, true]) {
+		const order = listFirst ? "the list moves before the event" : "the list moves after the event";
+		const w = eventPadWorld();
+		w.gameMoves(listFirst ? 0 : 1);
+		// The first Down on the last row: the group opens, and the list is not held back.
+		expect(w.pad(1, listFirst) === false && w.movedShown() && String(w.browser.keyRow) === "" && w.notes.indexOf("MOVED keys armed") >= 0, order + ": the first Down on the last game row opens Moved here and is the game's");
+		if (!listFirst) expect(w.list.sel === 0, order + ": the list wrapped to its first row for that press");
+		// The second Down moves the keys, although the selection is on the first row by then.
+		expect(w.pad(1, listFirst) === true && w.at() === 0 && w.hub.capturing(), order + ": the second Down moves the keys to the first moved part (row " + w.at() + ", selection " + w.list.sel + ")");
+		// The list's own moves preview the game rows they land on; Horizon adds nothing.
+		const own = w.sent.every((e) => e.name === "ShipEditor_PreviewShipPart" && [21, 22].indexOf(Number(e.obj.uFormID)) >= 0);
+		expect(w.list.sel === 0 && w.list.disableInput === true && own && w.dll.length === 0 && w.list.feeds === 0 && w.game.placed.length === 0, order + ": the game's selection is on its first row, its list is paused, and Horizon sent, fed and placed nothing (" + JSON.stringify(w.sent.map((e) => e.name)) + ")");
+		expect(w.pad(1, listFirst) === true && w.at() === 1 && w.list.sel === 0, order + ": the next Down walks one moved part and the list stands still");
+		w.pad(-1, listFirst);
+		w.pad(-1, listFirst);
+		expect(String(w.browser.keyRow) === "" && w.list.disableInput === false, order + ": Up on the first moved part gives the keys back");
+	}
+	// What forgets the first Down after the wrap: an Up, a pointer press, another row.
+	const armedAndWrapped = () => {
+		const w = eventPadWorld();
+		w.gameMoves(1);
+		w.pad(1, false);
+		return w;
+	};
+	let w = armedAndWrapped();
+	expect(w.list.sel === 0 && w.pad(-1, false) === false && w.list.sel === 1, "an Up after the wrap is the game's: the list goes back to its last row");
+	expect(w.pad(1, false) === false && String(w.browser.keyRow) === "" && w.notes.filter((n) => n === "MOVED keys armed").length === 2, "and the Down after it is a first Down again");
+	w = armedAndWrapped();
+	w.browser.endKeys("press");
+	expect(w.pad(1, false) === false && String(w.browser.keyRow) === "" && w.list.sel === 1, "a pointer press after the wrap forgets the first Down: the next Down is the game's");
+	// A caller in front of the list never uses the wrapped state: the list has not moved for it.
+	w = armedAndWrapped();
+	expect(w.stick(1) === false && w.list.sel === 1 && String(w.browser.keyRow) === "", "a stick step down on the first row after the wrap is the game's");
+	// Three game rows: a move from the last row to a middle one is not a wrap.
+	const three = padWorld({ tabs: [{ name: "Habs", parts: [part(21, "Hab A"), part(22, "Hab B"), part(23, "Hab C")], stat: "$VALUE" }, { name: "Engines", parts: [part(31, "Engine A"), part(32, "Engine B")] }] });
+	three.gameMoves(2);
+	three.press("Down");
+	three.gameMoves(1);
+	three.gameMoves(0);
+	expect(three.press("Down") === false && String(three.browser.keyRow) === "", "a first Down is forgotten when the selection reaches the first row by way of another row");
+	// With list wrap off nothing moves, and the second Down enters from the last row as before.
+	const clamp = eventPadWorld();
+	clamp.list.wrap = false;
+	clamp.gameMoves(1);
+	expect(clamp.pad(1, false) === false && clamp.list.sel === 1 && clamp.pad(1, false) === true && clamp.at() === 0 && clamp.list.sel === 1, "with list wrap off the second Down enters from the last row, as before");
 });
 
 console.log("");

@@ -5145,7 +5145,8 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 				"!this.browser.movedListed || this.capturing() || !this.shown(\"Browser\") || this.folded(\"Browser\") || !this.hotkeysAllowed()", "return this.browser.keyStep(param1,param2);" }) &&
 			Has(browser, "internal function get movedListed():Boolean\n      {\n         return this.movedShown > 0;\n      }") &&
 			InOrder(step, { "param1 > 0 && this.movedShown > 0 && this.keyRow.length == 0 && this.visible && !this.readOnly && !this.grid && this.lap == null",
-				"if(this.gameRow() != last)", "if(!param2 && this.endArmed != String(last))", "return false;", "this.keyRow = String(rows[0].formId);", "this.stepTaken(1);", "this.syncPause();", "return true;" }) &&
+				"var at:Number = this.gameRow();", "var wrapped:Boolean = !param2 && at != last && this.endArmed == String(last) && at == this.firstGameRow();", "if(at != last && !wrapped)",
+				"if(!param2 && this.endArmed != String(last))", "return false;", "this.keyRow = String(rows[0].formId);", "this.stepTaken(1);", "this.syncPause();", "return true;" }) &&
 			!Has(step, "this.hsb.send(") && !Has(step, "callDll") && !Has(step, "selectedIndex") && !Has(step, "refeed") && !Has(step, "onListEntrySelected") &&
 			!Has(FunctionBody(browser, "movedKey"), "this.hsb.send(") && !Has(FunctionBody(browser, "movedKey"), "callDll") && !Has(FunctionBody(browser, "movedKey"), "refeed"),
 		"a Down at the end of the game's rows moves the keys to the Moved-here rows without a game call");
@@ -5155,7 +5156,8 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 				"if(held || (this.pausedList != null && !this.fedEmpty)) { this.syncPause(); }", "if(!held) { return; }", "this.hsb.note(\"MOVED keys off why=\" + param1);" }) &&
 			InOrder(FunctionBody(browser, "onPress", "override internal"), { "this.endKeys(\"press\");", "if(param1 == null || String(param1.id) != \"colsize\"" }) &&
 			Has(FunctionBody(hub, "onPointer"), "this.browser.releaseKeys(\"press outside\");") &&
-			CountOf(FunctionBody(browser, "rebuild"), "this.checkKeyRow();") == 3 && Has(FunctionBody(browser, "syncList"), "this.endKeys(\"list\");") &&
+			CountOf(FunctionBody(browser, "rebuild"), "this.checkKeyRow();") == 3 &&
+			InOrder(FunctionBody(browser, "syncList"), { "var armed:String = this.endArmed;", "this.endKeys(\"list\");", "if(armed.length > 0 && armed != id && idNum == this.firstGameRow()) { this.endArmed = armed; }" }) &&
 			Has(FunctionBody(browser, "onParts", "internal"), "this.endKeys(\"hidden\");") && Has(FunctionBody(browser, "onParts", "internal"), "this.endKeys(\"tab\");"),
 		"on a Moved-here row Accept opens its menu, and Up, a press, a rebuilt list, a moved selection, a tab change or a hidden palette give the keys back");
 	// The game list's input switch has one writer. It follows both reasons for a pause

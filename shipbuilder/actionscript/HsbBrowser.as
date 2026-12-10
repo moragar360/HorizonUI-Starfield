@@ -1178,6 +1178,7 @@ package
       // The form id of the Moved-here row the keys stand on; "" while the game has the keys.
       private var keyRow:String = "";
       // The last game row a Down user event was seen on (keyStep); "" when none is waiting.
+      // It waits through the list's wrap to its first row (syncList) and no other move.
       private var endArmed:String = "";
       // How many Moved-here rows the open tab lists (rebuild), so a Down on a tab
       // without any costs one comparison.
@@ -1276,6 +1277,18 @@ package
          return 0;
       }
 
+      // The form id of the first row the game's list holds on this tab; 0 when it holds none.
+      private function firstGameRow():Number
+      {
+         var i:int = 0;
+         while(i < this.leaves.length)
+         {
+            if(!isSaved(this.leaves[i])) { return Number(this.leaves[i].id); }
+            i++;
+         }
+         return 0;
+      }
+
       // The form id the game's list has selected; 0 when it has none or cannot be read.
       private function gameRow():Number
       {
@@ -1305,11 +1318,16 @@ package
       //    one Down on the last game row only opens the Moved here group and brings it
       //    into view, and the next Down on that row moves the keys; whichever came
       //    first, the last game row can still be selected and placed.
+      //    The user event cannot hold the list back. Where the list wraps to its
+      //    first row for that first Down, the second finds the selection there and
+      //    still moves the keys (syncList keeps the first Down waiting through
+      //    exactly that move); the game's selection then stays on its first row.
+      //    Any Up, a pointer press or another selection forgets the first Down.
       //    A tab with no game rows has nothing to step past: the first Down moves.
-      // Dependencies: movedShown, lastGameRow, gameRow, showMoved. Runs on a key,
-      //    D-pad or stick step only. Nothing is sent to the game and no part name is
-      //    logged.
-      // Author: Moragar. Last modified: 2026-12-09.
+      // Dependencies: movedShown, lastGameRow, firstGameRow, gameRow, showMoved. Runs
+      //    on a key, D-pad or stick step only. Nothing is sent to the game and no
+      //    part name is logged.
+      // Author: Moragar. Last modified: 2026-12-10.
       internal function keyStep(param1:int, param2:Boolean):Boolean
       {
          var able:Boolean = param1 > 0 && this.movedShown > 0 && this.keyRow.length == 0 && this.visible && !this.readOnly && !this.grid && this.lap == null && this.data != null && Boolean(this.data.bShowWidget);
@@ -1321,7 +1339,11 @@ package
          var last:Number = this.lastGameRow();
          if(last > 0)
          {
-            if(this.gameRow() != last)
+            var at:Number = this.gameRow();
+            // The first Down came by the user event on the last row, and the list
+            // has wrapped to its first row since.
+            var wrapped:Boolean = !param2 && at != last && this.endArmed == String(last) && at == this.firstGameRow();
+            if(at != last && !wrapped)
             {
                this.endArmed = "";
                return false;
@@ -2965,8 +2987,12 @@ package
                this.selId = id;
                this.previewId = id;
                this.notePick(id,"game");
-               // The game's selection moved: the keys are its list's again.
+               // The game's selection moved: the keys are its list's again. A first
+               // Down that waits on the last row (keyStep) goes on waiting when the
+               // move is the list's wrap to its first row, which that same Down made.
+               var armed:String = this.endArmed;
                this.endKeys("list");
+               if(armed.length > 0 && armed != id && idNum == this.firstGameRow()) { this.endArmed = armed; }
                this.ensureVisible(id);
                this.invalidate();
             }
