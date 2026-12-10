@@ -123,6 +123,8 @@ expect(H.hzTgCtxPick(act(0, [btn("\u9589\u3058\u308B")]), false) === "door" && H
 expect(H.hzTgCtxPick(act(0, [btn("Close\nNovice")]), false) === "doorLock", "CLOSE plus a lock level is a locked door");
 expect(H.hzTgCtxPick(act(0, [btn("Board"), btn("Close")]), false) === "ship", "a ship verb still wins over CLOSE");
 expect(H.hzTgCtxPick(act(0, [btn("Open")], { uDoorIcon: 1 }), false) === "door", "uDoorIcon 1 is a load door");
+expect(H.hzTgCtxPick(act(0, [btn("Open")], { uDoorIcon: 1, sHeaderText: "Abandoned Cryo Lab" }), false) === "door", "a location entrance that says OPEN (a cryo lab) uses the door icon");
+expect(H.hzTgCtxPick(act(0, [btn("Open")], { uDoorIcon: 0, sHeaderText: "Abandoned Cryo Lab" }), false) === "container", "OPEN without the door bit stays a container, even when the name is a place");
 expect(H.hzTgCtxPick(act(0, [btn("Ouvrir\nExpert")], { uDoorIcon: 2 }), false) === "doorLock", "uDoorIcon 2 plus a lock level is a locked door");
 expect(H.hzTgCtxPick(act(0, [btn("Talk")], { uDoorIcon: 1 }), false) === "door", "a door icon wins over TALK");
 expect(H.hzTgCtxPick(act(0, [btn("Board")]), false) === "ship", "BOARD is a ship");

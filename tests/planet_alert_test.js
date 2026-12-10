@@ -1574,12 +1574,11 @@ pin("function hzMlIsTop", "hzMlIsTop is the shared Message Log top-layer test");
 pin("function hzMsglogOverlayLayer", "overlays draw into a child Sprite added last");
 pin("function hzTakeMsglogIni", "the movie exposes a MessageLog-only take");
 
-// Compact name pill. Verbs are measured in full and never shortened. A name at or under 220 px
-// gets 8 px of slack. The pill grows up to 640 px; past that, only the name gives up space.
+// Compact name pill. Verbs are measured in full and never shortened. The name is its measured
+// width plus 8 px. The pill grows up to 640 px; past that, only the name gives up space.
 function hzPillNameWant(measured) {
 	if (!(measured > 0)) return 0;
-	if (measured <= 220) return measured + 8;
-	return 224;
+	return measured + 8;
 }
 function hzPillEllipsizes(measured, nameRoom) {
 	const room = nameRoom == null ? hzPillNameWant(measured) : nameRoom;
@@ -1613,9 +1612,10 @@ function hzPillLayout(namePx, btnPx) {
 expect("VASCO\r\n".replace(/\r\n/g, "\n").indexOf("VASCO\n") === 0, "a CRLF source scan matches the LF pin");
 {
 	const pill = src.slice(src.indexOf("private function hzT19PromptPill"), src.indexOf("private function hzT19Content"));
-	expect(pill.indexOf("var nmCap:Number = 220;") >= 0, "the pill name cap is 220");
 	expect(pill.indexOf("var nmSlack:Number = 8;") >= 0, "the pill name field keeps 8 px of slack");
-	expect(pill.indexOf("measured <= nmCap ? measured + nmSlack : nmCap + 4") >= 0, "a name past 220 is capped before the verb row is considered");
+	expect(pill.indexOf("nameWant = measured + nmSlack") >= 0, "the name field is the measured width plus slack");
+	expect(pill.indexOf("nmCap") < 0, "the pill does not cap the name at 220 px");
+	expect(pill.indexOf("var lineFs:Number = 14;") >= 0, "the pill name size stays 14 px");
 	expect(pill.indexOf("var pillMax:Number = 640;") >= 0, "the pill grows only up to 640 px for the name");
 	expect(pill.indexOf("var lineFs:Number = 14;") >= 0, "the pill name, key, and verb share one size");
 	expect(pill.indexOf("hzCapTop(nmTf,cy)") >= 0, "the pill name uses the keycap center");
@@ -1655,7 +1655,7 @@ expect("VASCO\r\n".replace(/\r\n/g, "\n").indexOf("VASCO\n") === 0, "a CRLF sour
 			const btn = k === 0 ? 0 : 90;
 			const lay = hzPillLayout(px, btn);
 			const who = label + (btn ? " with a keycap" : " without a keycap");
-			expect(lay.ellipsis === (px > 220), who + " ellipsizes only past the 220 px cap");
+			expect(lay.ellipsis === false, who + " stays one line while the pill has room");
 			expect(lay.w <= 640 && lay.w >= 196, who + " stays inside the pill width");
 			expect(lay.verbsCut === false, who + " does not cut the verbs");
 			expect(lay.nameX > lay.iconRight, who + " keeps the name clear of the icon");
@@ -1672,7 +1672,9 @@ expect("VASCO\r\n".replace(/\r\n/g, "\n").indexOf("VASCO\n") === 0, "a CRLF sour
 	expect(wide.btnX > wide.iconRight && wide.btnX >= wide.nameX + wide.nameRoom, "a wide verb row does not cover the icon or the name");
 	expect(wide.w <= 640 && wide.w > 520, "a wide verb row grows the pill past 520 and stays within 640");
 	expect(hzPillEllipsizes(220) === false, "a name of exactly 220 px is not cut");
-	expect(hzPillEllipsizes(221) === true, "a name of 221 px is cut");
+	expect(hzPillLayout(230, 90).ellipsis === false && hzPillLayout(230, 90).w <= 640, "a name just past 220 px stays one line beside a short verb");
+	const overflow = hzPillLayout(600, 90);
+	expect(overflow.ellipsis === true && overflow.nameRoom >= 180 && overflow.verbsCut === false && overflow.w <= 640, "a name that does not fit the 640 px pill wraps and the verb stays whole");
 	function hzVerbPx(label) { return 40 + label.length * 11; }
 	function hzTwoVerbs(a, b) { return hzVerbPx(a) + 16 + hzVerbPx(b); }
 	const verbNames = ["Trade", "Recycle", "Use", "Talk", "Steal", "Search", "Open"];
@@ -1687,7 +1689,7 @@ expect("VASCO\r\n".replace(/\r\n/g, "\n").indexOf("VASCO\n") === 0, "a CRLF sour
 		}
 	}
 	const workbench = hzPillLayout(280, hzTwoVerbs("Use", "Recycle"));
-	expect(workbench.fitBw === hzTwoVerbs("Use", "Recycle") && workbench.ellipsis === true, "a long workbench name shortens and Use plus Recycle stay whole");
+	expect(workbench.fitBw === hzTwoVerbs("Use", "Recycle") && workbench.ellipsis === false, "a 280 px workbench name stays one line and Use plus Recycle stay whole");
 	expect(workbench.w > 520 && workbench.w <= 640, "Use plus Recycle on a long name grows the pill within 640");
 	const crowded = hzPillLayout(360, 450);
 	expect(crowded.fitBw === 450 && crowded.verbsCut === false && crowded.ellipsis === true && crowded.nameRoom === 180 && crowded.w > 640, "past 640 the name stays 180 px and the pill grows so the verb stays whole");

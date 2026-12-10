@@ -19883,7 +19883,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // character. Vanilla types, and the sprite each one uses:
       //   person (TALK / TRADE / a foe), item (TAKE, uMode 1 or 2), container and locked container
       //   (OPEN / SEARCH / TRANSFER / uMode 4, a lock line), door and locked door (uDoorIcon 1 load door,
-      //   including a transit car or an elevator, uDoorIcon 2 cell door, or CLOSE), ship (BOARD),
+      //   including a transit car, an elevator, or a location entrance such as OPEN on a cryo lab,
+      //   uDoorIcon 2 cell door, or CLOSE), ship (BOARD),
       //   vehicle (DRIVE), terminal (USE / ACTIVATE / SIT), generic (anything else).
       // A single rounded rect reads as an empty box (transit CLOSE, and STORAGE / TRANSFER).
       // Every type is a closed line path, a circle, or both. drawRoundRect is not used.
@@ -21007,10 +21008,15 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       // Compact name hover: one line of the existing prompt card. Icon, name, then the same key chip and verb.
       // Colors, fill, shadow, and accent come from the live STYLE settings (hzPanel / HZ_ACCENT). Full is the block below.
-      // Verbs are measured in full and never shortened. The name keeps up to 220 px, plus 8 px when it fits that cap.
-      // The pill grows with the line up to 640 px. Past that the name keeps at least HZ_T19_NAME_MIN, so a long verb
+      // Purpose: size the name to its measured width so a location name stays one line when the pill has room.
+      // Inputs: the header text, the verb row width, and the cached text measure. Outputs: the pill box.
+      // Dependencies: hzTW, hzT19WrapN, hzPanel. Author: Moragar. Last modified: 2026-12-10.
+      // Verbs are measured in full and never shortened. The name is its measured width plus 8 px of slack.
+      // The pill grows with that line up to 640 px. A 220 px cap used to wrap "ABANDONED CRYO LAB" onto
+      // "ABANDONED CRYO" / "LAB" while the pill was still well under 640. The type size stays 14 px and the
+      // letter spacing stays 1.2. Past 640 the name keeps at least HZ_T19_NAME_MIN, so a long verb
       // (a modded unlock line, any language) cannot squeeze the name into a one-word column. The pill may pass 640.
-      // A name that would be cut wraps at the same size, at most two lines; the second line ends in "..." when it
+      // A name that still does not fit wraps at the same size, at most two lines; the second line ends in "..." when it
       // does not fit. A string the font never breaks (a long compound, or CJK on a build that does not break it)
       // is still capped at those two lines and ends in "...", instead of clipping on one line. Horizon Stellar
       // punctuation is applied on that same content edge, including a name that fits on one line.
@@ -21046,7 +21052,6 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          else { o.tone = "acc"; o.tint = null; }
          this.hzApplyFmt(o);
          var shown:String = this.hzFontText(this.hzUC(hdrTxt));
-         var nmCap:Number = 220;
          var nmSlack:Number = 8;
          var measKey:String = shown + "\n" + this.hzFontName() + "\n" + this.hzFontLive + "\n" + this.hzL10nUsed + "\n" + this.hzLanguage + "\n" + String(this.hzFontFace) + "\n" + String(this.hzTextScale) + "\n" + String(this.hzHeaderStyle) + "\n" + lineFs;
          var measured:Number = 0;
@@ -21060,7 +21065,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hzT19NmWrapKey = "";
          }
          var nameWant:Number = 0;
-         if(measured > 0) { nameWant = measured <= nmCap ? measured + nmSlack : nmCap + 4; }
+         if(measured > 0) { nameWant = measured + nmSlack; }
          // 0.44.1: one fixed icon slot for every type (HZ_TG_CTX_S), so a type change never moves the name
          var iconS:Number = HZ_TG_CTX_S;
          var nameX:Number = padL + iconS + 10;
