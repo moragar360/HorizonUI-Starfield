@@ -5309,6 +5309,10 @@ static void CheckHangar(const fs::path& root)
 			"this.hangar.show(false);", "this.note(\"HANGAR fault \" + err.errorID);", "this.settle();" }) && !Has(FunctionBody(hub, "paintHangar"), "this.shown("),
 		"a card that fails to draw takes the page down, logs the error number and arms the pass that uncovers the game's clips; Hide all does not apply");
 
+	// The home mark is the game's own label: its string key, with the English words as the fallback.
+	Expect(Has(page, "internal static const HOME_KEY:String = \"$ShipInfo_HomeShip\";") && Has(FunctionBody(page, "paintName"), "k.putCaps(home,HOME_KEY,\"HOME SHIP\");") && !Has(page, "\"$HOME SHIP\""),
+		"the home ship mark uses the string key of the game's own home ship label");
+
 	// The game keeps its keys; the pointer drives the game's own controls.
 	Expect(Has(FunctionBody(hub, "hotkeysAllowed"), "this.nativeOn(\"HangarInfoPanel_mc\")) { return false; }") && !Has(page, "function onKey(") && !Has(page, "function onChar(") && !Has(page, "function onWheel(") &&
 			!Has(page, "function onPress("),

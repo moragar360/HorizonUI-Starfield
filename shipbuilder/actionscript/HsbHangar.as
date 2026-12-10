@@ -67,6 +67,9 @@ package
       // The events the game's own ship arrows send.
       internal static const PREVIOUS_SHIP:String = "PreviousShip";
       internal static const NEXT_SHIP:String = "NextShip";
+      // The string key of the game's own home ship label in its ship header, so the mark is
+      // in the player's language; the English words are the fallback.
+      internal static const HOME_KEY:String = "$ShipInfo_HomeShip";
       // The prompt drawn as the main action (accent cap, bold label), as on the mockup.
       internal static const MAIN_EVENT:String = "ShipBuilder";
       // More ships than this and the page dots are left out; "SHIP n / m" still says it.
@@ -553,7 +556,7 @@ package
          if(d.bIsHomeShip == true)
          {
             var home:TextField = k.text(12,k.accent,true,1.5);
-            k.putCaps(home,"$HOME SHIP","HOME SHIP");
+            k.putCaps(home,HOME_KEY,"HOME SHIP");
             k.fit(home);
             var icon:Number = k.u(12);
             var pillW:Number = 10 + icon + 6 + home.width + 8;

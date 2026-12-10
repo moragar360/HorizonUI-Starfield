@@ -376,6 +376,19 @@ scenario("the ship header shows the name, the ship's place, the home mark and th
 	expect(!words(one.h.nameBox).includes("HOME SHIP"), "another ship has no home mark");
 	expect(fills(one.h.nameBox, 0x3A444B).filter((s) => s.h === 6).length === 0, "one ship: no dots");
 
+	// The home mark asks for the game's own string key, so a game that knows the key
+	// shows its own words (here a stand-in translation), and the mark stays in the card.
+	expect(t.Hangar.statics.HOME_KEY === "$ShipInfo_HomeShip", "the home mark uses the string key of the game's own home ship label");
+	const realPut = t.kit.put;
+	t.kit.put = function (field, text, size) {
+		return realPut.call(this, field, text === "$ShipInfo_HomeShip" ? "Vaisseau principal" : text, size);
+	};
+	const translated = shownPage(t, toyGame(), toyFeeds());
+	delete t.kit.put;
+	const mark = screen.textsOf(translated.h.nameBox).find((fld) => fld.text === "VAISSEAU PRINCIPAL");
+	expect(mark !== undefined && !words(translated.h.nameBox).includes("HOME SHIP"), "a game that knows the key shows its own words, in capitals");
+	expect(mark !== undefined && mark.x + mark.width <= translated.h.nameBox.boxW, "and they stay inside the card");
+
 	const unbound = shownPage(t, toyGame(), toyFeeds(), {});
 	expect(hitsOf(unbound.h.nameBox, "hint").length === 2, "no key bound: the two controls stay for the mouse");
 
