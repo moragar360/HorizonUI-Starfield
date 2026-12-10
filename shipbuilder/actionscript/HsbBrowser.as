@@ -1221,12 +1221,14 @@ package
       }
 
       // Purpose: give the keys back: Esc, B or a press outside the browser.
-      // Inputs: why, for the log. Outputs: the Moved-here key state ended, or the
-      //    category grid closed without a pick. Dependencies: endKeys, closeGrid.
-      // Author: Moragar. Last modified: 2026-12-09.
+      // Inputs: why, for the log. Outputs: the Moved-here key state ended and the
+      //    category grid closed without a pick, whichever is on. Both hold the keys
+      //    (keysHeld), so both end: one left on would go on holding them.
+      // Dependencies: endKeys, closeGrid; each does nothing when its state is off.
+      // Author: Moragar. Last modified: 2026-12-10.
       internal function releaseKeys(param1:String):void
       {
-         if(this.keyRow.length > 0) { this.endKeys(param1); return; }
+         this.endKeys(param1);
          this.closeGrid();
       }
 
@@ -1252,17 +1254,35 @@ package
          this.stepDir = param1;
       }
 
-      // The Moved-here rows of the open tab, in list order.
-      private function movedLeaves():Array
+      // Purpose: find a Moved-here row of the open tab by one pass over its rows,
+      //    without building a list on every key step.
+      // Inputs: the form id of a Moved-here row, and a step: 0 for that row, 1 for
+      //    the Moved-here row after it, -1 for the one before it. With "" for the id
+      //    the first Moved-here row is returned.
+      // Outputs: the row; null when the id is not listed or there is no row that way.
+      // Dependencies: leaves (list order).
+      // Author: Moragar. Last modified: 2026-12-10.
+      private function movedNear(param1:String, param2:int):Object
       {
-         var out:Array = [];
+         var before:Object = null;
+         var passed:Boolean = false;
          var i:int = 0;
          while(i < this.leaves.length)
          {
-            if(this.leaves[i].moved == true) { out.push(this.leaves[i]); }
+            var row:Object = this.leaves[i];
             i++;
+            if(row.moved != true) { continue; }
+            if(param1.length == 0 || passed) { return row; }
+            if(String(row.formId) != param1)
+            {
+               before = row;
+               continue;
+            }
+            if(param2 == 0) { return row; }
+            if(param2 < 0) { return before; }
+            passed = true;
          }
-         return out;
+         return null;
       }
 
       // The form id of the last row the game's list holds on this tab; 0 when it holds none.
@@ -1357,14 +1377,14 @@ package
                return false;
             }
          }
-         var rows:Array = this.movedLeaves();
-         if(rows.length == 0) { return false; }
+         var first:Object = this.movedNear("",0);
+         if(first == null) { return false; }
          this.endArmed = "";
-         this.keyRow = String(rows[0].formId);
+         this.keyRow = String(first.formId);
          this.stepTaken(1);
          this.syncPause();
          this.showMoved(this.keyRow);
-         this.hsb.note("MOVED keys on rows=" + rows.length);
+         this.hsb.note("MOVED keys on rows=" + this.movedShown);
          this.invalidate();
          return true;
       }
@@ -1377,26 +1397,19 @@ package
       //    One press is one step, whichever roads it comes by: the token, the user
       //    event and the stick all end here, and a step the same way within
       //    TURN_FRAMES of the last one is not taken again (stepEcho).
-      // Dependencies: movedLeaves, openMoved, endKeys, showMoved, stepEcho, stepTaken.
+      // Dependencies: movedNear, openMoved, endKeys, showMoved, stepEcho, stepTaken.
       // Author: Moragar. Last modified: 2026-12-10.
       private function movedKey(param1:String):Boolean
       {
-         var rows:Array = this.movedLeaves();
-         var at:int = -1;
-         var i:int = 0;
-         while(i < rows.length)
-         {
-            if(String(rows[i].formId) == this.keyRow) { at = i; break; }
-            i++;
-         }
-         if(at < 0)
+         var here:Object = this.movedNear(this.keyRow,0);
+         if(here == null)
          {
             this.endKeys("gone");
             return true;
          }
          if(param1 == "ok")
          {
-            this.openMoved(rows[at]);
+            this.openMoved(here);
             return true;
          }
          if(param1 != "up" && param1 != "down") { return true; }
@@ -1404,18 +1417,17 @@ package
          // The press that took the last step, arriving a second time by another road.
          if(this.stepEcho(dir)) { return true; }
          this.stepTaken(dir);
-         if(dir < 0 && at == 0)
+         var to:Object = this.movedNear(this.keyRow,dir);
+         if(to == null)
          {
-            this.endKeys("up");
+            // No row that way: Up on the first one gives the keys back, Down on the
+            // last one stays.
+            if(dir < 0) { this.endKeys("up"); }
             return true;
          }
-         var to:int = dir > 0 ? Math.min(rows.length - 1,at + 1) : at - 1;
-         if(to != at)
-         {
-            this.keyRow = String(rows[to].formId);
-            this.showMoved(this.keyRow);
-            this.invalidate();
-         }
+         this.keyRow = String(to.formId);
+         this.showMoved(this.keyRow);
+         this.invalidate();
          return true;
       }
 

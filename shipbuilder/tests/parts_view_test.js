@@ -48,7 +48,8 @@
 //    there and no longer on the old one. With the keys the game's again, an arrow
 //    key is kept from the list only when it is the press that just stepped. Where
 //    the D-pad is only a user event and the list wraps for the first Down, the
-//    second Down still moves the keys.
+//    second Down still moves the keys. Esc or B ends the key state and closes the
+//    category grid when both are on.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
@@ -2245,6 +2246,41 @@ scenario("a first Down that wraps the game's list still lets the second Down in"
 	clamp.list.wrap = false;
 	clamp.gameMoves(1);
 	expect(clamp.pad(1, false) === false && clamp.list.sel === 1 && clamp.pad(1, false) === true && clamp.at() === 0 && clamp.list.sel === 1, "with list wrap off the second Down enters from the last row, as before");
+});
+
+scenario("giving the keys back ends everything that holds them", () => {
+	// The category grid and the keys on a moved part do not come on together by any
+	// press; if they ever are, one B, Esc or press outside ends both.
+	for (const how of ["B", "Esc", "a press outside"]) {
+		const w = walkWorld();
+		w.gameMoves(1);
+		w.arrow(1);
+		w.browser.grid = true;
+		w.reset();
+		if (how === "B") w.press("Cancel");
+		else if (how === "Esc") w.token("cancel");
+		else w.hub.onPointer("D", 900, 300, true);
+		expect(String(w.browser.keyRow) === "" && w.browser.grid === false && !w.hub.capturing() && w.list.disableInput === false, how + " ends the key state and closes the category grid, and nothing holds the keys");
+	}
+	// Each alone ends as before.
+	const g = walkWorld();
+	g.browser.onAct("grid", null);
+	g.reset();
+	g.press("Cancel");
+	expect(g.browser.grid === false && !g.hub.capturing() && g.notes.every((n) => n.indexOf("MOVED keys") !== 0), "B with only the grid open closes it and logs no key line");
+	const k = walkWorld();
+	k.gameMoves(1);
+	k.arrow(1);
+	k.reset();
+	k.press("Cancel");
+	expect(String(k.browser.keyRow) === "" && same(k.notes.filter((n) => n.indexOf("MOVED keys") === 0), ["MOVED keys off why=cancel"]), "B with only the keys on a moved part gives them back, once");
+	// The count in the log is the number of moved parts the tab lists.
+	expect(g.moved().length === 4 && k.moved().length === 4, "four parts are moved here");
+	const c = walkWorld();
+	c.gameMoves(1);
+	c.reset();
+	c.arrow(1);
+	expect(same(c.notes.filter((n) => n.indexOf("MOVED keys on") === 0), ["MOVED keys on rows=4"]), "the log line counts them (" + c.notes.join("; ") + ")");
 });
 
 console.log("");

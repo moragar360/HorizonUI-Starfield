@@ -1273,8 +1273,8 @@ static void CheckMovie(const fs::path& root)
 	Expect(Has(FunctionBody(hub, "cancelTop", "internal"), "if(this.frame() - this.lastCancel < DOUBLE_FRAMES) { return; }") &&
 		Has(FunctionBody(hub, "acceptTop", "internal"), "if(this.frame() - this.lastOk < DOUBLE_FRAMES) { return; }"), "a cancel or accept acts once per press");
 	Expect(Has(FunctionBody(hub, "cancelTop", "internal"), "if(this.browserKeys()) { this.browser.releaseKeys(\"cancel\"); }") &&
-			InOrder(FunctionBody(browser, "releaseKeys", "internal"), { "if(this.keyRow.length > 0) { this.endKeys(param1); return; }", "this.closeGrid();" }),
-		"Esc closes the category grid, or gives the keys back from a Moved-here row");
+			InOrder(FunctionBody(browser, "releaseKeys", "internal"), { "this.endKeys(param1);", "this.closeGrid();" }) && !Has(FunctionBody(browser, "releaseKeys", "internal"), "return"),
+		"Esc closes the category grid and gives the keys back from a Moved-here row, whichever is on");
 	// Find makes the movie capture every press and key, so it may never outlive its field on
 	// screen: folding or hiding the browser, opening a popup or pressing elsewhere ends it.
 	Expect(Has(FunctionBody(browser, "endFind", "internal"), "if(this.findOn) { this.stopFind(); }") &&
@@ -5146,12 +5146,12 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 			Has(browser, "internal function get movedListed():Boolean\n      {\n         return this.movedShown > 0;\n      }") &&
 			InOrder(step, { "param1 > 0 && this.movedShown > 0 && this.keyRow.length == 0 && this.visible && !this.readOnly && !this.grid && this.lap == null",
 				"var at:Number = this.gameRow();", "var wrapped:Boolean = !param2 && at != last && this.endArmed == String(last) && at == this.firstGameRow();", "if(at != last && !wrapped)",
-				"if(!param2 && this.endArmed != String(last))", "return false;", "this.keyRow = String(rows[0].formId);", "this.stepTaken(1);", "this.syncPause();", "return true;" }) &&
+				"if(!param2 && this.endArmed != String(last))", "return false;", "this.keyRow = String(first.formId);", "this.stepTaken(1);", "this.syncPause();", "return true;" }) &&
 			!Has(step, "this.hsb.send(") && !Has(step, "callDll") && !Has(step, "selectedIndex") && !Has(step, "refeed") && !Has(step, "onListEntrySelected") &&
 			!Has(FunctionBody(browser, "movedKey"), "this.hsb.send(") && !Has(FunctionBody(browser, "movedKey"), "callDll") && !Has(FunctionBody(browser, "movedKey"), "refeed"),
 		"a Down at the end of the game's rows moves the keys to the Moved-here rows without a game call");
 	Expect(InOrder(FunctionBody(browser, "onKey", "override internal"), { "if(this.grid) { return this.gridKey(param1); }", "if(this.keyRow.length > 0) { return this.movedKey(param1); }" }) &&
-			InOrder(FunctionBody(browser, "movedKey"), { "if(param1 == \"ok\")", "this.openMoved(rows[at]);", "if(dir < 0 && at == 0)", "this.endKeys(\"up\");" }) &&
+			InOrder(FunctionBody(browser, "movedKey"), { "if(param1 == \"ok\")", "this.openMoved(here);", "if(to == null)", "if(dir < 0) { this.endKeys(\"up\"); }" }) &&
 			InOrder(FunctionBody(browser, "endKeys", "internal"), { "var held:Boolean = this.keyRow.length > 0;", "this.keyRow = \"\";",
 				"if(held || (this.pausedList != null && !this.fedEmpty)) { this.syncPause(); }", "if(!held) { return; }", "this.hsb.note(\"MOVED keys off why=\" + param1);" }) &&
 			InOrder(FunctionBody(browser, "onPress", "override internal"), { "this.endKeys(\"press\");", "if(param1 == null || String(param1.id) != \"colsize\"" }) &&
@@ -5171,7 +5171,7 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 			CountOf(browser, "disableInput = ") == 2 && !Has(browser, "pauseGameList") &&
 			InOrder(refeed, { "if(entries.length == 0)", "this.fedEmpty = true;", "this.syncPause();", "return;", "if(this.fedEmpty)", "this.fedEmpty = false;", "this.syncPause();",
 				"list.InitializeEntries(entries);", "list.visible = was;", "if(this.keyRow.length > 0) { this.syncPause(); }" }) &&
-			InOrder(step, { "this.keyRow = String(rows[0].formId);", "this.syncPause();" }) &&
+			InOrder(step, { "this.keyRow = String(first.formId);", "this.syncPause();" }) &&
 			InOrder(FunctionBody(browser, "checkKeyRow"), { "if(this.keyRow.length == 0)", "if(this.pausedList != null && !this.fedEmpty) { this.syncPause(); }", "return;" }),
 		"the game list's pause is written in one place, survives a feed while the keys are on a Moved-here row, and is lifted again after a failed write");
 	// Stepping aside never runs the browser's paint, so it gives the keys back itself.
@@ -5201,7 +5201,8 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 			Has(FunctionBody(browser, "stepEcho", "internal"), "return param1 == this.stepDir && this.hsb.frame() - this.stepAt < TURN_FRAMES;") &&
 			InOrder(FunctionBody(browser, "stepTaken"), { "this.stepAt = this.hsb.frame();", "this.stepDir = param1;" }) &&
 			InOrder(movedKey, { "if(param1 != \"up\" && param1 != \"down\") { return true; }", "var dir:int = param1 == \"down\" ? 1 : -1;", "if(this.stepEcho(dir)) { return true; }", "this.stepTaken(dir);",
-				"if(dir < 0 && at == 0)", "this.endKeys(\"up\");", "this.keyRow = String(rows[to].formId);" }) &&
+				"var to:Object = this.movedNear(this.keyRow,dir);", "if(dir < 0) { this.endKeys(\"up\"); }", "this.keyRow = String(to.formId);" }) &&
+			!Has(browser, "movedLeaves") && !Has(movedKey, "Array") && !Has(movedKey, "[]") && !Has(step, "[]") && !Has(FunctionBody(browser, "movedNear"), "[]") && !Has(FunctionBody(browser, "movedNear"), "push(") &&
 			CountOf(movedKey, "this.stepTaken(") == 1 && CountOf(browser, "this.stepTaken(") == 2 && !Has(browser, "keysTurn") &&
 			InOrder(FunctionBody(browser, "stickStep", "internal"), { "if(this.keyRow.length == 0) { return; }", "this.movedKey(param1 > 0 ? \"down\" : \"up\");" }) &&
 			Has(FunctionBody(hub, "padEvent"), "if(this.browserKeys() && map[param1] != null) { this.browser.onKey(String(map[param1])); }") &&
@@ -5212,7 +5213,7 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 			InOrder(FunctionBody(dialog, "focusFirst", "internal"), { "if(this.focusAt >= 0) { return; }", "this.moveFocus(1);" }) &&
 			!Has(FunctionBody(dialog, "menu", "internal static"), "focusFirst") && !Has(FunctionBody(dialog, "menu", "internal static"), "moveFocus"),
 		"the moved-part menu opens with its first row focused, and other menus open as before");
-	for (const char* name : { "keyStep", "movedKey", "endKeys", "stickStep", "stepEcho", "onListKey", "checkKeyRow", "showMoved", "syncPause" }) {
+	for (const char* name : { "keyStep", "movedKey", "movedNear", "endKeys", "stickStep", "stepEcho", "onListKey", "checkKeyRow", "showMoved", "syncPause" }) {
 		const std::string access = std::string(name) == "keyStep" || std::string(name) == "endKeys" || std::string(name) == "stickStep" || std::string(name) == "stepEcho" ? "internal" : "private";
 		const std::string body = FunctionBody(browser, name, access);
 		Expect(!body.empty() && !Has(body, ".name") && !Has(body, "findName"), std::string("no part name is read or logged in ") + name);
