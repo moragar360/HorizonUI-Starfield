@@ -90,49 +90,56 @@ FILES.forEach((file, fi) => {
 		expect(/private function hzcOnPoll\(e:TimerEvent\) : void \{ this\.hzcReload\(\); \}/.test(src), tag + ": the older-DLL 5 s poll is kept");
 		const mb = f.body;
 		expect(mb.indexOf("addEventListener") < 0 && mb.indexOf("new ") < 0 && mb.indexOf("Timer") < 0, tag + ": hzcOnMode adds no listener, allocation or timer");
-		expect(mb.indexOf("this.hzcArmBanner()") >= 0, tag + ": a dialogue, group, or quest-popup change arms one banner re-hide");
+		expect(mb.indexOf("ENTER_FRAME") < 0 && mb.indexOf("hzcArmExit") < 0, tag + ": a mode change does not arm a frame pass");
 	}
 	{
-		const h = mk({
-			hzcIniPush: true, hzcInDlg: false, hzcQuestVis: true, hzcGroupVis: true, arms: 0,
-			hzcArmBanner() { this.arms++; }
-		});
+		const h = mk({ hzcIniPush: true, hzcInDlg: false, hzcQuestVis: true, hzcGroupVis: true });
 		h.hzcOnMode(ev(true, true, true));
-		expect(h.arms === 1 && h.hzcInDlg === true, tag + ": entering a conversation arms the banner re-hide");
-		h.hzcOnMode(ev(true, true, false));
-		expect(h.arms === 1, tag + ": a mode event that changes none of those three bits does not arm again");
+		expect(h.hzcInDlg === true && h.reloads === 0, tag + ": entering a conversation still updates the mode and does not re-read");
 		h.hzcOnMode(ev(false, true, false));
-		expect(h.arms === 2 && h.hzcInDlg === false, tag + ": leaving a conversation arms the banner re-hide again");
+		expect(h.hzcInDlg === false && h.hides === 1, tag + ": leaving a conversation still clears the dialogue cards");
 	}
 });
 {
 	const raw = fs.readFileSync(FILES[0], "utf8").replace(/\r\n/g, "\n");
 	const src = stripComments(raw);
-	const arm = fnText(src, "hzcArmBanner");
-	const ex = fnText(src, "hzcBannerEnter");
+	const hook = fnText(src, "hzcHookShow");
+	const after = fnText(src, "hzcAfterShow");
+	const arm = fnText(src, "hzcArmExit");
+	const ex = fnText(src, "hzcBannerExit");
+	const gone = fnText(src, "hzcOnGone");
+	expect(hook && hook.body.indexOf("ShowQuestUpdate") >= 0 && hook.body.indexOf("ENTER_FRAME") < 0, "the hide is hooked to ShowQuestUpdate, not a frame listener");
+	expect(after && after.body.indexOf("this.hzcMuteBanner(") >= 0 && after.body.indexOf("this.hzcArmExit()") >= 0, "the show's return mutes the banner and arms one exit frame");
+	expect(arm && /Event\.EXIT_FRAME/.test(arm.body) && arm.body.indexOf("ENTER_FRAME") < 0, "that follow-up is one exit frame");
 	const h = baseHost({
-		hzcBanArm: false, toast: true, hzcScan: false, hzcCfg: { HideQuestPopupsWhileScanning: 0 },
+		hzcBanArm: false, hzcMenuLive: true, toast: true, hzcScan: false, hzcCfg: { HideQuestPopupsWhileScanning: 0 },
 		QuestUpdateDataA: [{ uQuestID: 1 }],
-		alphas: 0, adds: 0, removes: 0,
+		alphas: 0, mutes: 0, adds: 0, removes: 0,
 		hzcToastOn() { return this.toast; },
+		hzcMuteBanner() { this.mutes++; },
 		hzcRefreshAlphas() { this.alphas++; },
 		addEventListener() { this.adds++; },
 		removeEventListener() { this.removes++; }
 	});
-	h.hzcArmBanner = mkFn(h, argNames(arm.sig), arm.body);
-	h.hzcBannerEnter = mkFn(h, argNames(ex.sig), ex.body);
-	h.hzcArmBanner();
-	expect(h.adds === 1 && h.hzcBanArm === true, "the notification arms one pass after the game's show");
-	h.hzcArmBanner();
-	expect(h.adds === 1, "a second show while that pass is waiting does not add another listener");
-	h.hzcBannerEnter({});
-	expect(h.removes === 0 && h.hzcBanArm === true && h.alphas === 1, "while the game still holds the notification, the re-hide stays for the show frame");
-	h.QuestUpdateDataA = [];
-	h.hzcBannerEnter({});
-	expect(h.removes === 1 && h.hzcBanArm === false && h.alphas === 2, "once the game has shown it, the listener is removed and the banner is hidden again");
+	h.hzcAfterShow = mkFn(h, argNames(after.sig), after.body);
+	h.hzcArmExit = mkFn(h, argNames(arm.sig), arm.body);
+	h.hzcBannerExit = mkFn(h, argNames(ex.sig), ex.body);
+	h.hzcOnGone = mkFn(h, argNames(gone.sig), gone.body);
+	h.hzcAfterShow({ name: "quest" });
+	expect(h.mutes === 1 && h.adds === 1 && h.hzcBanArm === true, "ShowQuestUpdate returning hides the banner and arms one pass");
+	h.hzcAfterShow({ name: "quest" });
+	expect(h.adds === 1, "a second show on the same frame does not add another listener");
+	h.hzcBannerExit({});
+	expect(h.removes === 1 && h.hzcBanArm === false && h.alphas === 1 && h.QuestUpdateDataA.length === 1, "the exit frame removes itself even when the game's pending list is not empty");
+	h.hzcArmExit();
+	h.hzcOnGone({});
+	expect(h.hzcMenuLive === false && h.hzcBanArm === false && h.removes === 3, "leaving the stage removes the listener");
+	const adds = h.adds;
+	const mutes = h.mutes;
 	h.toast = false;
-	h.hzcArmBanner();
-	expect(h.adds === 1 && h.alphas === 2, "the toast off does not arm a listener");
+	h.hzcMenuLive = true;
+	h.hzcAfterShow({ name: "quest" });
+	expect(h.adds === adds && h.mutes === mutes, "the toast off does not hide or arm");
 }
 expect(bodies[0] === bodies[1] && bodies[1] === bodies[2], "the three copies of hzcOnMode are the same text");
 finish("round4_comms_mode_test");

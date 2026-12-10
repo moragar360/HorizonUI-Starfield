@@ -558,8 +558,9 @@ package
       // call in onAddedToStage. Everything else hooks in from outside: own BSUIDataManager subscriptions (registered after the
       // vanilla ones, so they run after them), Event.ADDED for new quest popups. A mission toast hides the quest banner's
       // art with alpha, visible, and a zero color transform, so a fade-in that writes alpha back stays hidden.
-      // The game often shows that banner a frame after the notification, including when a conversation ends.
-      // One pass runs after that show and leaves when the game's pending list is empty.
+      // The game draws that banner inside ShowQuestUpdate, often when a conversation ends, and that call
+      // undoes a mute that ran when the clip was added. The hide runs again when ShowQuestUpdate returns.
+      // One exit frame then covers the button show on that same frame, and the listener is removed.
       // The hold button is not one of those clips.
       // With [Comms] Subtitles=0, MissionToast=0, both [Scanner] keys 0 and XpToast=0 nothing vanilla is changed.
       // v0.33: subtitle text size never changes (SubMaxLines widens, then grows the card); SubOffsetX/Y apply on top
@@ -622,6 +623,8 @@ package
       private var hzcGroupVis:Boolean = true;
       private var hzcQuestVis:Boolean = true;   // last QUEST_UPDATES bit from HudModeData
       private var hzcBanArm:Boolean = false;    // one exit-frame re-hide is waiting
+      private var hzcMenuLive:Boolean = true;  // false once this menu leaves the stage
+      private var hzcShowHooked:Boolean = false;
       private var hzcScan:Boolean = false;
       private var hzcScanT0:int = 0;
       private var hzcScanLast:int = 0;          // v0.40: last frame while scanning
@@ -819,6 +822,8 @@ package
          try { BSUIDataManager.Subscribe("XPData",this.hzcOnXp); } catch(eXp:Error) { }
          try { BSUIDataManager.Subscribe("TutorialTips",this.hzcOnTut); } catch(eTut:Error) { }   // 0.44.1 round 4: tutorial hint card
          addEventListener(Event.ADDED,this.hzcOnAdded);
+         addEventListener(Event.REMOVED_FROM_STAGE,this.hzcOnGone);
+         try { this.hzcHookShow(); } catch(eHook:Error) { }
          try { this.hzcRxInit(); } catch(eRx0:Error) { }   // v0.42.0 r2: companion reaction card
          this.hzcReload();
       }
@@ -1019,45 +1024,78 @@ package
             if(!this.hzcIniPush || this.hzcIniState == 0) { this.hzcReload(); }
             if(this.hzcShown) { this.hzcLayout(); }
             this.hzcToastVis();
-            // Conversation end, or the quest-popup bit coming back, is when a held
-            // notification is shown. The pass runs on the following frame, after that show.
-            try { if(was != this.hzcInDlg || gvWas != this.hzcGroupVis || qWas != this.hzcQuestVis) { this.hzcArmBanner(); } } catch(eBan:Error) { }
          }
          catch(e:Error) { }
       }
-      // Purpose: arm a re-hide that runs after the game shows a vanilla quest banner.
-      // The notification can arrive while another menu's alpha is 0. The banner itself
-      // is created here, often on the next frame, and again when a conversation ends.
-      // Priority -1 runs after the game's own show pass. The listener stays only while
-      // that pending list still has entries, then it is removed. It is not a HUD poll.
-      // Inputs: none. Outputs: one ENTER_FRAME listener, or none if one is waiting or
-      // the toast is off. Dependencies: hzcToastOn, hzcBannerEnter.
-      // Author: Moragar. Last modified: 2026-12-10.
-      private function hzcArmBanner() : void
+      // Purpose: hide the vanilla quest banner when the game finishes showing it.
+      // ShowQuestUpdate is where the banner is drawn, including a notification that
+      // waited until a conversation ended. Wrapping that method runs the hide when
+      // the call returns, so a mute from Event.ADDED is not left undone. No frame
+      // listener is kept while the game's pending list still has entries: a blocked
+      // notification is shown by a later call, and that call hides it again.
+      // Inputs: none. Outputs: QuestUpdate.ShowQuestUpdate calls hzcAfterShow.
+      // Dependencies: hzcAfterShow. Author: Moragar. Last modified: 2026-12-10.
+      private function hzcHookShow() : void
       {
-         if(this.hzcBanArm || !this.hzcToastOn()) { return; }
+         if(this.hzcShowHooked) { return; }
+         this.hzcShowHooked = true;
+         var orig:Function = QuestUpdate.prototype.ShowQuestUpdate;
+         var menu:* = this;
+         QuestUpdate.prototype.ShowQuestUpdate = function(a:Object):*
+         {
+            var r:* = orig.apply(this,arguments);
+            try { if(menu != null && menu.hzcMenuLive) { menu.hzcAfterShow(this); } } catch(eW:Error) { }
+            return r;
+         };
+      }
+      // Purpose: re-apply the banner hide after ShowQuestUpdate returns, then cover
+      // the mission-active button show that the game runs next on this same frame.
+      // Inputs: the QuestUpdate the game just showed. Outputs: art hidden, and one
+      // exit-frame listener. Dependencies: hzcMuteBanner, hzcArmExit.
+      // Author: Moragar. Last modified: 2026-12-10.
+      private function hzcAfterShow(q:DisplayObject) : void
+      {
+         if(q == null || !this.hzcMenuLive) { return; }
+         if(!(this.hzcToastOn() && !(this.hzcScan && int(this.hzcCfg.HideQuestPopupsWhileScanning) == 1))) { return; }
+         try { this.hzcMuteBanner(q as QuestUpdate); } catch(eM:Error) { }
+         this.hzcArmExit();
+      }
+      // Purpose: arm one re-hide at the end of the frame that showed the banner.
+      // The listener always removes itself. A pending notification does not keep it,
+      // and it is not armed again until the next ShowQuestUpdate.
+      // Inputs: none. Outputs: one EXIT_FRAME listener, or none if one is waiting.
+      // Dependencies: hzcBannerExit. Author: Moragar. Last modified: 2026-12-10.
+      private function hzcArmExit() : void
+      {
+         if(this.hzcBanArm || !this.hzcMenuLive) { return; }
          this.hzcBanArm = true;
-         try { addEventListener(Event.ENTER_FRAME,this.hzcBannerEnter,false,-1,true); }
+         try { addEventListener(Event.EXIT_FRAME,this.hzcBannerExit,false,-1,true); }
          catch(eA:Error) { this.hzcBanArm = false; }
       }
-      // Purpose: hide the vanilla quest banner after the game's show pass on this frame.
-      // Stays only while QuestUpdateDataA still holds a notification the game has not
-      // shown. When that list is empty, or the toast is off, the listener is removed.
-      // Inputs: the frame event. Outputs: banner art hidden, then no listener once the
-      // pending list is clear. Dependencies: hzcRefreshAlphas, QuestUpdateDataA.
-      // Author: Moragar. Last modified: 2026-12-10.
-      private function hzcBannerEnter(e:Event) : void
+      // Purpose: hide the banner art after the rest of the show frame, then drop the listener.
+      // This runs once. It does not look at the pending list and it does not re-arm.
+      // Inputs: the exit-frame event. Outputs: no EXIT_FRAME listener.
+      // Dependencies: hzcRefreshAlphas. Author: Moragar. Last modified: 2026-12-10.
+      private function hzcBannerExit(e:Event) : void
       {
-         var hold:Boolean = false;
+         this.hzcBanArm = false;
+         try { removeEventListener(Event.EXIT_FRAME,this.hzcBannerExit); } catch(eR:Error) { }
+         if(!this.hzcMenuLive) { return; }
          try
          {
             if(this.hzcToastOn() && !(this.hzcScan && int(this.hzcCfg.HideQuestPopupsWhileScanning) == 1)) { this.hzcRefreshAlphas(); }
-            hold = this.hzcToastOn() && this.QuestUpdateDataA != null && this.QuestUpdateDataA.length > 0;
          }
-         catch(eH:Error) { hold = false; }
-         if(hold) { return; }
+         catch(eH:Error) { }
+      }
+      // Purpose: drop the show-frame listener when this menu leaves the stage.
+      // Inputs: the removed-from-stage event. Outputs: no EXIT_FRAME listener.
+      // Dependencies: hzcBannerExit. Author: Moragar. Last modified: 2026-12-10.
+      private function hzcOnGone(e:Event) : void
+      {
+         this.hzcMenuLive = false;
          this.hzcBanArm = false;
-         try { removeEventListener(Event.ENTER_FRAME,this.hzcBannerEnter); } catch(eR:Error) { }
+         try { removeEventListener(Event.EXIT_FRAME,this.hzcBannerExit); } catch(eR:Error) { }
+         try { removeEventListener(Event.REMOVED_FROM_STAGE,this.hzcOnGone); } catch(eG:Error) { }
       }
       // runs after the vanilla handler (same provider, subscribed later): re-apply our hides on top of fHUDOpacity
       private function hzcOnOpacity(ev:FromClientDataEvent) : void
@@ -1795,9 +1833,6 @@ package
                i++;
             }
             this.hzcRefreshAlphas();
-            // The clip is often created on a later frame (the game's own show pass). Arm the
-            // follow-up now, including when this notification arrives while the HUD is hidden.
-            try { this.hzcArmBanner(); } catch(eArm:Error) { }
          }
          catch(e:Error) { }
       }
