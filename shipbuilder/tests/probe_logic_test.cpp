@@ -5172,6 +5172,11 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 			InOrder(step, { "this.keyRow = String(rows[0].formId);", "this.syncPause();" }) &&
 			InOrder(FunctionBody(browser, "checkKeyRow"), { "if(this.keyRow.length == 0)", "if(this.pausedList != null && !this.fedEmpty) { this.syncPause(); }", "return;" }),
 		"the game list's pause is written in one place, survives a feed while the keys are on a Moved-here row, and is lifted again after a failed write");
+	// Stepping aside never runs the browser's paint, so it gives the keys back itself.
+	Expect(InOrder(FunctionBody(hub, "standDown"), { "if(this.stoodDown) { return; }", "this.stoodDown = true;", "if(this.browser != null) { this.browser.endKeys(\"stand down\"); }", "this.cover(" }) &&
+			InOrder(FunctionBody(hub, "callbackDown", "public"), { "if(this.callbackHeld) { return; }", "this.callbackHeld = true;", "if(this.browser != null) { this.browser.endKeys(\"callback\"); }", "this.cover(" }) &&
+			InOrder(FunctionBody(hub, "adapt"), { "if(this.conflict)", "this.standDown();", "return;", "if(this.callbackHeld) { return; }", "this.paintDirty();" }),
+		"standing down for another ship builder, or losing the native callback, gives the keys back and lifts the list's pause");
 	// The list's arrow key is heard on the list's parent in the capture phase, which runs
 	// before the list's own handler; one listener per clip, nothing per frame.
 	const std::string listKey = FunctionBody(browser, "onListKey");

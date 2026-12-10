@@ -42,7 +42,9 @@
 //    order; an Up that gives the keys back does not also move the game's list.
 //    The game's list is paused exactly while the keys stand on a Moved-here row or
 //    the tab has no game rows: through a feed, a replaced list clip, a list that is
-//    out of reach and a write that fails when the keys are given back.
+//    out of reach and a write that fails when the keys are given back. When Horizon
+//    steps aside (another ship builder's plugin, or the native callback lost) the
+//    keys and the list are the game's again.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
@@ -2065,6 +2067,42 @@ scenario("the game's list is paused while the keys are on a Moved-here row, and 
 	empty.browser.endKeys("press");
 	empty.browser.rebuild();
 	expect(String(empty.browser.keyRow) === "" && empty.list.disableInput === true, "a tab with no game rows stays paused after the keys leave, through a later press and rebuild");
+});
+
+scenario("when Horizon steps aside, the keys and the game's list are the game's again", () => {
+	// The hub's own adapt, standDown and callbackDown, with stand-ins for what they draw.
+	const enter = () => {
+		const w = walkWorld();
+		const P = w.Hub.proto;
+		const layer = { visible: true, mouseChildren: true, numChildren: 0, addChild() {}, getChildAt: () => null };
+		Object.assign(w.hub, {
+			conflict: false, stoodDown: false, callbackHeld: false, callbackLive: true, layer, notice: { visible: false },
+			cover() {}, paintStepAside() {}, adapt: P.adapt, standDown: P.standDown, callbackDown: P.callbackDown,
+		});
+		w.gameMoves(1);
+		w.arrow(1);
+		w.reset();
+		return w;
+	};
+	// Another ship builder's plugin is found while the keys stand on a moved part.
+	let w = enter();
+	expect(w.at() === 0 && w.list.disableInput === true && w.hub.capturing(), "the keys stand on a moved part and the game's list is paused");
+	w.hub.conflict = true;
+	w.hub.adapt();
+	expect(w.hub.stoodDown === true && String(w.browser.keyRow) === "" && w.list.disableInput === false && !w.hub.capturing(), "standing down gives the keys back and the game's list takes input");
+	expect(same(w.notes.filter((n) => n.indexOf("MOVED keys") === 0), ["MOVED keys off why=stand down"]) && w.quiet(), "the log has why, and nothing was sent to the game (" + w.notes.join("; ") + ")");
+	expect(w.press("Down") === false && w.press("Up") === false, "after that Down and Up are the game's");
+	// The native callback is lost: the game's own panels are what the player sees.
+	w = enter();
+	w.hub.callbackDown();
+	expect(String(w.browser.keyRow) === "" && w.list.disableInput === false && !w.hub.capturing() && w.notes.indexOf("MOVED keys off why=callback") >= 0, "losing the native callback gives the keys back and the game's list takes input");
+	// With the keys not held, both leave the list alone.
+	const idle = walkWorld();
+	const P = idle.Hub.proto;
+	Object.assign(idle.hub, { conflict: true, stoodDown: false, layer: { visible: true, numChildren: 0, addChild() {}, getChildAt: () => null }, notice: {}, cover() {}, paintStepAside() {}, adapt: P.adapt, standDown: P.standDown });
+	idle.reset();
+	idle.hub.adapt();
+	expect(idle.list.disableInput === false && idle.notes.every((n) => n.indexOf("MOVED keys") !== 0), "standing down with the keys not held logs no key line and changes nothing on the list");
 });
 
 console.log("");

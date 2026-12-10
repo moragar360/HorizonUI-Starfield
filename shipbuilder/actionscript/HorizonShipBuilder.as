@@ -2448,12 +2448,15 @@ package
       //    preview event and controller routing), so hiding with visible would stop the game.
       // The native callback is not on the document yet. Keep the vanilla clips clickable and
       // the Horizon layer off the mouse. The next successful hsbDll brings the layer back.
+      // The game's own list is what the player sees until then, so the keys on a Moved-here
+      // row go back to it and it takes input again (adapt paints nothing while this holds).
       public function callbackDown():void
       {
          this.settle();
          this.callbackLive = false;
          if(this.callbackHeld) { return; }
          this.callbackHeld = true;
+         if(this.browser != null) { this.browser.endKeys("callback"); }
          var key:String;
          for(key in COVERS)
          {
@@ -2569,11 +2572,15 @@ package
       }
 
       // Another ship builder's DLL is loaded: Horizon steps aside, restores every vanilla clip and
-      // shows the notice from mockup 10 once.
+      // shows the notice from mockup 10 once. The keys on a Moved-here row go back to the game
+      // and its list takes input again: adapt returns before the paint that does this for a
+      // hidden browser, so a conflict that arrives while the keys are held would otherwise
+      // leave the game's list paused and its keys eaten.
       private function standDown():void
       {
          if(this.stoodDown) { return; }
          this.stoodDown = true;
+         if(this.browser != null) { this.browser.endKeys("stand down"); }
          var key:String;
          for(key in COVERS)
          {
