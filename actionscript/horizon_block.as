@@ -17122,6 +17122,28 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             c.beginFill(col,0.5); c.drawRect(bx,15,4,1.6); c.endFill();
             i++;
          }
+         this.hzE19Clip();
+      }
+
+      // Purpose: keep the equipment card's glow inside the panel.
+      // 0.44.1 skipped the stacked black rects on the body. The fringe above the
+      // weapon icon is the GlowFilter on the outline, on the game's weapon symbol,
+      // and on the low-ammo count. A filter bitmap is not clipped to the sprite that
+      // owns it, so the faint edge paints on a bright scene past the card. The
+      // scrollRect is the panel box, which is also the stroke's outer edge, so the
+      // fill, the border, and the glow that sits on the panel stay. Set when the
+      // card is drawn, and only when the size changed. The frame tick does not set it.
+      // Inputs: hzE19Wd, hzE19H. Outputs: hzEq19.scrollRect.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-10.
+      private function hzE19Clip() : void
+      {
+         if(this.hzEq19 == null) { return; }
+         var w:Number = this.hzE19Wd;
+         var h:Number = this.hzE19H;
+         if(!(w > 0) || !(h > 0)) { return; }
+         var r:Rectangle = this.hzEq19.scrollRect;
+         if(r != null && r.x == 0 && r.y == 0 && r.width == w && r.height == h) { return; }
+         this.hzEq19.scrollRect = new Rectangle(0,0,w,h);
       }
 
       private function hzE19DrawIcon() : void
