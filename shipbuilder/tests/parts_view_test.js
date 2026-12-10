@@ -40,6 +40,9 @@
 //    rows, down and up, when it arrives as the plugin's key token together with the
 //    user event, as a stick step together with the event, or by all three, in any
 //    order; an Up that gives the keys back does not also move the game's list.
+//    The game's list is paused exactly while the keys stand on a Moved-here row or
+//    the tab has no game rows: through a feed, a replaced list clip, a list that is
+//    out of reach and a write that fails when the keys are given back.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
@@ -1988,6 +1991,80 @@ scenario("a press on the way in is one step too, and the window is short", () =>
 	const plain = padWorld({ makers: {}, shipped: {} });
 	plain.gameMoves(1);
 	expect(plain.stick(-1) === false && plain.list.sel === 0 && plain.stick(1) === false && plain.list.sel === 1 && plain.press("Up") === false && plain.notes.length === 0, "on a tab without moved parts every step up and down is the game's, as before");
+});
+
+scenario("the game's list is paused while the keys are on a Moved-here row, and never left paused", () => {
+	const enter = () => {
+		const w = walkWorld();
+		w.gameMoves(1);
+		w.arrow(1);
+		return w;
+	};
+	// The list is out of reach at the moment the keys are given back.
+	let w = enter();
+	expect(w.list.disableInput === true && w.at() === 0, "the keys stand on a moved part and the game's list is paused");
+	w.palette.ModuleEntries_mc = null;
+	w.one(-1, ["token"]);
+	expect(String(w.browser.keyRow) === "" && w.list.disableInput === false, "with the list out of reach when the keys are given back, the clip that was paused still gets its input back");
+
+	// The write fails at that moment: the next chance lifts the pause.
+	const jammed = () => {
+		const x = enter();
+		let value = true;
+		x.jam = true;
+		Object.defineProperty(x.list, "disableInput", { configurable: true, get: () => value, set: (v) => { if (x.jam) throw new Error("the clip is not ready"); value = v; } });
+		x.one(-1, ["token"]);
+		return x;
+	};
+	w = jammed();
+	expect(String(w.browser.keyRow) === "" && !w.hub.capturing() && w.list.disableInput === true, "a write that fails still gives the keys back; the list is paused for the moment");
+	w.jam = false;
+	w.browser.endKeys("press");
+	expect(w.list.disableInput === false && w.notes.filter((n) => n.indexOf("MOVED keys off") === 0).length === 1, "the next call that ends the key state lifts the pause, and logs nothing new");
+	w = jammed();
+	w.jam = false;
+	w.browser.rebuild();
+	expect(w.list.disableInput === false, "and so does the next rebuild of the list");
+
+	// A feed while the keys stand on a Moved-here row. The game's fill may reset the switch.
+	w = enter();
+	w.list.InitializeEntries = function (entries) { this.feeds++; this.entries = entries.slice(); this.sel = 0; this.disableInput = false; };
+	w.list.entries.reverse();
+	w.reset();
+	w.browser.refeed();
+	expect(w.list.feeds === 1 && w.at() === 0 && w.list.disableInput === true, "a feed that fills the list again leaves it paused while the keys are on a moved part (feeds " + w.list.feeds + ")");
+	w.one(-1, ["event"]);
+	expect(String(w.browser.keyRow) === "" && w.list.disableInput === false, "and giving the keys back lifts the pause");
+
+	// The game replaces its list clip while the keys are held.
+	w = enter();
+	const fresh = Object.create(Object.getPrototypeOf(w.list), Object.getOwnPropertyDescriptors(w.list));
+	fresh.disableInput = false;
+	w.palette.ModuleEntries_mc = fresh;
+	w.browser.refeed();
+	expect(w.list.disableInput === false && fresh.disableInput === true, "when the game replaces its list, the old clip gets its input back and the new one is paused");
+	w.one(-1, ["token"]);
+	expect(String(w.browser.keyRow) === "" && fresh.disableInput === false && w.list.disableInput === false, "giving the keys back lifts the pause from the clip that has it");
+
+	// A tab with no game rows is paused for that reason. Game rows arriving while the keys
+	// stand on the moved part must not lift the pause; giving the keys back then does.
+	const only = padWorld({ tabs: [{ name: "Habs", parts: [], stat: "$VALUE" }, { name: "Engines", parts: [part(31, "Engine A"), part(32, "Engine B")] }] });
+	expect(only.list.disableInput === true, "a tab with no game rows has the game's list paused");
+	only.press("Down");
+	expect(String(only.browser.keyRow) === "32", "the keys stand on its moved part");
+	only.game.tabs[0].parts.push(part(21, "Hab A"));
+	only.game.deliver();
+	const held = String(only.browser.keyRow) === "32";
+	expect(same(only.rowIds(), ["21"]) && only.list.disableInput === held, "game rows arriving leave the list paused exactly while the keys are still on the moved part (keys held: " + held + ", paused: " + only.list.disableInput + ")");
+	only.browser.endKeys("press");
+	expect(only.list.disableInput === false, "and with the keys given back the list, which has rows now, takes input");
+	// The empty tab stays paused when the keys leave, as before.
+	const empty = padWorld({ tabs: [{ name: "Habs", parts: [], stat: "$VALUE" }, { name: "Engines", parts: [part(31, "Engine A"), part(32, "Engine B")] }] });
+	empty.press("Down");
+	empty.press("Up");
+	empty.browser.endKeys("press");
+	empty.browser.rebuild();
+	expect(String(empty.browser.keyRow) === "" && empty.list.disableInput === true, "a tab with no game rows stays paused after the keys leave, through a later press and rebuild");
 });
 
 console.log("");

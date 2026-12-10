@@ -1198,6 +1198,10 @@ package
       // listener, kept here so a weak listener is not dropped.
       private var keyHost:Object = null;
       private var keyHeard:Function = null;
+      // The game list whose input this browser paused (syncPause); null when none is.
+      // Kept so the pause is lifted from that same clip, whatever the game's list is
+      // by then.
+      private var pausedList:Object = null;
 
       // Purpose: tell the hub the browser holds the keys and the controller with no
       //    popup open. Outputs: true while the category grid is open or the keys stand
@@ -1336,7 +1340,7 @@ package
          this.endArmed = "";
          this.keyRow = String(rows[0].formId);
          this.stepTaken(1);
-         this.pauseGameList(true);
+         this.syncPause();
          this.showMoved(this.keyRow);
          this.hsb.note("MOVED keys on rows=" + rows.length);
          this.invalidate();
@@ -1432,46 +1436,78 @@ package
       }
 
       // Purpose: end the Moved-here key state. Inputs: why, for the log (up, cancel,
-      //    press, press outside, place, tab, hidden, list, gone). Outputs: the keys
-      //    are the game's again and its list takes input as before. Safe to call when
-      //    the state is off. The hub calls it when the browser is folded or hidden.
-      // Dependencies: pauseGameList.
-      // Author: Moragar. Last modified: 2026-12-09.
+      //    press, press outside, place, tab, hidden, list, gone, read only, stand
+      //    down, callback). Outputs: the keys are the game's again and its list takes
+      //    input as before. Safe to call when the state is off: it then only lifts a
+      //    pause that could not be lifted the last time (syncPause), so a list that
+      //    was out of reach at that moment does not stay dead.
+      //    The hub calls it when the browser is folded or hidden.
+      // Dependencies: syncPause.
+      // Author: Moragar. Last modified: 2026-12-10.
       internal function endKeys(param1:String):void
       {
          this.endArmed = "";
-         if(this.keyRow.length == 0) { return; }
+         var held:Boolean = this.keyRow.length > 0;
          this.keyRow = "";
-         this.pauseGameList(false);
+         if(held || (this.pausedList != null && !this.fedEmpty)) { this.syncPause(); }
+         if(!held) { return; }
          this.hsb.note("MOVED keys off why=" + param1);
          this.invalidate();
       }
 
-      // Purpose: keep the game's hidden list still while the keys stand on a Moved
-      //    here row, so an Up or Down meant for that row does not also move the
-      //    game's selection. Inputs: true to pause. Outputs: the list's disableInput,
-      //    which stays set while the tab has no game rows (refeed set it then).
-      // Dependencies: nativeList. The same switch refeed uses for an empty tab.
-      // Author: Moragar. Last modified: 2026-12-09.
-      private function pauseGameList(param1:Boolean):void
+      // Purpose: the one place the game list's input switch (disableInput) is
+      //    written. The list takes no input in two cases: the tab has no game rows
+      //    (refeed never feeds an empty list, so the clip keeps its old rows), and the
+      //    keys stand on a Moved-here row, where an Up or Down meant for that row
+      //    must not also move the game's selection. Two writers that each set and
+      //    cleared the switch could undo each other; here it follows both.
+      // Inputs: none; reads fedEmpty and keyRow. Outputs: the game's list is paused
+      //    when either holds and takes input when neither does. A pause is lifted
+      //    from the clip it was set on, also when the game has replaced or dropped
+      //    its list since. When that write fails the clip is kept, and the next
+      //    call tries again: endKeys, refeed and every rebuild (checkKeyRow) call
+      //    this. The pause is written again after each fill, in case the game's fill
+      //    reset it.
+      // Dependencies: nativeList. Runs on input and list changes, never per frame.
+      // Author: Moragar. Last modified: 2026-12-10.
+      private function syncPause():void
       {
+         var want:Boolean = this.fedEmpty || this.keyRow.length > 0;
+         var list:Object = this.nativeList();
          try
          {
-            var list:Object = this.nativeList();
-            if(list != null) { list.disableInput = param1 || this.fedEmpty; }
+            if(this.pausedList != null && (!want || this.pausedList != list))
+            {
+               this.pausedList.disableInput = false;
+               this.pausedList = null;
+            }
          }
          catch(err:Error) { }
+         if(!want || list == null) { return; }
+         try
+         {
+            list.disableInput = true;
+            this.pausedList = list;
+         }
+         catch(err2:Error) { }
       }
 
       // Purpose: after the list was rebuilt, end the key state when its row is no
       //    longer listed (moved back, reset, filtered out, or another view), and
-      //    forget a waiting first Down when no Moved-here row is left.
-      // Dependencies: leaves. One pass, only while the state is on.
-      // Author: Moragar. Last modified: 2026-12-09.
+      //    forget a waiting first Down when no Moved-here row is left. A pause of
+      //    the game's list that is no longer wanted and could not be lifted before
+      //    is tried again here.
+      // Dependencies: leaves, syncPause. One pass, only while the state is on; two
+      //    comparisons when it is off.
+      // Author: Moragar. Last modified: 2026-12-10.
       private function checkKeyRow():void
       {
          if(this.movedShown == 0) { this.endArmed = ""; }
-         if(this.keyRow.length == 0) { return; }
+         if(this.keyRow.length == 0)
+         {
+            if(this.pausedList != null && !this.fedEmpty) { this.syncPause(); }
+            return;
+         }
          var i:int = 0;
          while(i < this.leaves.length)
          {
@@ -2519,7 +2555,9 @@ package
       // Feeds the game's list in Horizon's order. The list's own visible flag is false for the
       // duration: vanilla's onListSelectionChanged returns early then, so the re-feed sends no
       // preview of its own. Never feeds an empty list (vanilla's handlers dereference the
-      // selected entry); input is paused instead while nothing matches. While the game hides
+      // selected entry); input is paused instead while nothing matches. The pause is
+      // written in one place (syncPause), which also keeps the list paused through a feed
+      // while the keys stand on a Moved-here row. While the game hides
       // the palette (PartEntries bShowWidget false) no preview is sent either: vanilla hides
       // only the palette clip, so the list would still send one. previewId stays empty, and
       // the next shown PartEntries previews as usual.
@@ -2546,15 +2584,19 @@ package
          {
             if(entries.length == 0)
             {
-               list.disableInput = true;
                this.fedEmpty = true;
+               this.syncPause();
                this.fedSig = "empty";
                this.fedCount = 0;
                this.fedHead = 0;
                this.fedTail = 0;
                return;
             }
-            if(this.fedEmpty) { list.disableInput = false; this.fedEmpty = false; }
+            if(this.fedEmpty)
+            {
+               this.fedEmpty = false;
+               this.syncPause();
+            }
             var current:String = "";
             var se:Object = list.selectedEntry;
             if(se != null && se.uFormID != null) { current = String(se.uFormID); }
@@ -2569,6 +2611,9 @@ package
             if(!same) { list.InitializeEntries(entries); }
             if(!same || int(list.selectedIndex) != j) { list.selectedIndex = j; }
             list.visible = was;
+            // The keys stand on a Moved-here row: the list stays paused through the
+            // feed, whether the fill reset its input switch or the clip is a new one.
+            if(this.keyRow.length > 0) { this.syncPause(); }
             this.fedSig = "fed";
             this.fedCount = ids.length;
             this.fedHead = ids.length > 0 ? Number(ids[0]) : 0;
