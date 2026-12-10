@@ -19,8 +19,9 @@
 // Run: node shipbuilder/tests/hangar_ui_test.js
 // Dependencies: lib/as_harness.js, lib/as_screen.js. Text is measured by a fixed rule
 //    there, so these are layout rules, not pixel positions in the game. The toy game's
-//    clip and field names are the ones the page expects; whether the owner's game
-//    version uses them is checked in game (docs/mockups/ship_services_plan.md).
+//    clip and field names are the ones the page expects. They were checked against the
+//    scripts of the current movie; what the game sends is checked in game
+//    (docs/mockups/ship_services_plan.md).
 // Author: Moragar. Last modified: 2026-12-09.
 "use strict";
 

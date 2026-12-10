@@ -12,29 +12,36 @@ package
    //    prompt bar. This object is the Ship Systems card (the one that takes hover); it owns
    //    the four other cards as plain boxes.
    // Inputs, all through the hub, which subscribes to the same feeds the game's own page uses:
-   //    ShipNameData {sShipName, bIsHomeShip}; ShipCountData {uCurrentShipCount,
-   //    uCurrentShipIndex}; ShipHangarPowerAllocationData {iWeapon1..3, iEngine, iShield,
-   //    iGravDrive, each with a ...Diff}; ShipStatsData (see STATS_FIELDS);
-   //    ShipHangarModuleInfoData {bShowWidget, sModuleName, aStats, sDescription, iModuleCost,
-   //    iModuleMass, aRequiredAttributes}; CostSummaryData {uVendorCredits, uPlayerCredits};
-   //    ShipBuilderHelpList (the prompts); ControlMapData (the bound keys).
+   //    ShipNameData {sShipName, bIsHomeShip, bDisplayingVehicles}; ShipCountData
+   //    {uCurrentShipCount, uCurrentShipIndex, bDisplayVehicles}; HangarData {bVehicleMode};
+   //    ShipHangarPowerAllocationData {iWeapon1..3, iEngine, iShield, iGravDrive, each with
+   //    a ...Diff}; ShipStatsData (see STATS_FIELDS); ShipHangarModuleInfoData {bShowWidget:
+   //    the game hid its ship overview for a system}; ModuleInfo {sModuleName, aStats,
+   //    sDescription, iModuleCost, iModuleMass, aRequiredAttributes: the selected system, as
+   //    the game's own module card and the builder's module panel read it}; CostSummaryData
+   //    {uVendorCredits, uPlayerCredits}; ShipBuilderHelpList (the prompts); ControlMapData
+   //    (the bound keys).
    // Outputs: drawing only, plus the same events the game's own controls send: a prompt or a
    //    ship key cap sends ShipEditor_OnHintButtonActivated {buttonAction}; a system row
    //    rolls over or clicks the game's own (hidden) meter, so the game's code selects the
    //    system or opens its upgrades itself.
    // Keys stay with the game on this page. Which system is selected is read from the game's
    //    own meters when the card is painted (the game answers a selection with
-   //    ShipHangarModuleInfoData) and compared on the hub's passes after an input event
-   //    (selectionMoved); an idle frame reads nothing.
+   //    ShipHangarModuleInfoData and ModuleInfo) and compared on the hub's passes after an
+   //    input event (selectionMoved); an idle frame reads nothing.
    // Fallback: gate() names what is missing; the hub then leaves the whole page to the game.
+   //    The game shows its vehicles on the same panel: gate() answers "vehicle" there, so
+   //    no ship card is ever drawn on the vehicle page.
    // Dependencies: HorizonShipBuilder (feeds, keyName, sendHint, overNative, clickNative,
    //    hostClip, mark, statText), HsbKit, HsbBox. The game's clips HangarInfoPanel_mc.ShipSelector_mc,
-   //    .PowerPanel_mc (ComponentMeter1_mc..6_mc, ShipPower_mc, ShipOverview_mc) and .Content_mc.
-   // Known limits: field and clip names come from a 2024 copy of the game's scripts and are
-   //    checked at run time, not against the current movie
-   //    (docs/mockups/ship_services_plan.md). The game sends one number per system (bars lit
-   //    of METER_SLOTS) and no vendor name, so neither an allocated-of-maximum pair nor a
-   //    vendor name is drawn. The page is off unless Layout/HangarRestyle is 1.
+   //    .PowerPanel_mc (ComponentMeter1_mc..6_mc, ShipPower_mc, ShipOverview_mc) and .Content_mc,
+   //    and the document's ModuleInfoCard_mc (through the hub, see cardOn).
+   // Known limits: the clip, feed, field, event and frame label names were checked against
+   //    the scripts of the current movie (game 1.16.244.0) and are checked again at run
+   //    time; nothing was run in the game yet (docs/mockups/ship_services_plan.md). The
+   //    game sends one number per system (bars lit of METER_SLOTS) and no vendor name, so
+   //    neither an allocated-of-maximum pair nor a vendor name is drawn. The page is off
+   //    unless Layout/HangarRestyle is 1.
    // Runs on a feed, a key map change or a restyle. Nothing here runs per frame, on a timer
    //    or reads a file.
    // Author: Moragar. Last modified: 2026-12-09.
