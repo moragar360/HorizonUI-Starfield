@@ -17029,16 +17029,27 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                   tw31 = this.hz31AfFit(lb,sb,two);
                   if(two)
                   {
+                     // The second line is the body part (Burns / Skeletal Muscular) or Exposure, including 0%.
+                     // textHeight is the ink. The chip grows only when that ink would meet the bottom edge.
+                     // An environmental chip then puts the bar under the ink. An injury chip draws no bar.
+                     // Chips stay 8 px apart, so one chip's bar cannot enter the next chip. Nothing is drawn
+                     // above y 0, so a count sitting above the stack is not part of a chip. The card is
+                     // bottom-aligned; the extra height is only this clearance.
                      this.hzTxtTop(lb,7);
                      this.hzTxtTop(sb,23 + grow);
+                     var ink:Number = 0;
+                     try { if(sb.textHeight > 1) { ink = sb.textHeight; } } catch(eInk:Error) { ink = 0; }
+                     var under:int = this.hzAfBarTop(23 + grow, sz13, ink);
                      if(a.env)
                      {
-                        var ink:Number = 0;
-                        try { if(sb.textHeight > 1) { ink = sb.textHeight; } } catch(eInk:Error) { ink = 0; }
-                        barY = this.hzAfBarTop(23 + grow, sz13, ink);
+                        barY = under;
                         h = Math.max(48, barY + 9);
                      }
-                     else { h = Math.max(48,23 + grow + sz13 + 6); }
+                     else
+                     {
+                        h = Math.max(48,23 + grow + sz13 + 6);
+                        if(ink > 1 && under + 4 > h) { h = under + 4; }
+                     }
                   }
                   else { this.hzTxtTop(lb,15); }
                }
@@ -19871,10 +19882,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // These are vector sprites, not font glyphs. The ten faces never have to cover an icon
       // character. Vanilla types, and the sprite each one uses:
       //   person (TALK / TRADE / a foe), item (TAKE, uMode 1 or 2), container and locked container
-      //   (OPEN / SEARCH / uMode 4, a lock line), door and locked door (uDoorIcon 1 load door,
+      //   (OPEN / SEARCH / TRANSFER / uMode 4, a lock line), door and locked door (uDoorIcon 1 load door,
       //   including a transit car or an elevator, uDoorIcon 2 cell door, or CLOSE), ship (BOARD),
       //   vehicle (DRIVE), terminal (USE / ACTIVATE / SIT), generic (anything else).
-      // The door is a frame, a window, and a handle. A single rounded rect reads as an empty box.
+      // A single rounded rect reads as an empty box (transit CLOSE, and STORAGE / TRANSFER).
+      // Every type is a closed line path, a circle, or both. drawRoundRect is not used.
       // Round 2: the verb lists are the English words plus the game's own words, because the
       // game sends resolved text (Reden, Parler ...) for most buttons and a $ key (the language-neutral
       // English key such as $Use) for the rest; hzTgCtxVerb strips the $ so both match.
@@ -20710,7 +20722,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          if(kind == null || kind.length == 0 || !(s > 0)) { return; }
          var u:Number = s / 14;
-         // No stroke. A stroked drawRoundRect drops its closing edge in this renderer and reads as an empty box.
+         // No stroke. A stroked rounded rect drops its closing edge in this renderer and reads as an empty box.
          g.lineStyle();
          g.beginFill(col,1);
          if(kind == "person")
@@ -20723,23 +20735,55 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          else if(kind == "item")
          {
-            g.drawRoundRect(cx - 4.2 * u,cy - 3.2 * u,8.4 * u,7.2 * u,2 * u,2 * u);
-            g.drawRect(cx - 1.6 * u,cy - 5.4 * u,3.2 * u,2.2 * u);
+            // A box with a tab, one closed outline. A lone rounded rect is the empty box.
+            g.moveTo(cx - 4.6 * u,cy - 1.2 * u);
+            g.lineTo(cx - 1.8 * u,cy - 1.2 * u);
+            g.lineTo(cx - 1.8 * u,cy - 4.8 * u);
+            g.lineTo(cx + 1.8 * u,cy - 4.8 * u);
+            g.lineTo(cx + 1.8 * u,cy - 1.2 * u);
+            g.lineTo(cx + 4.6 * u,cy - 1.2 * u);
+            g.lineTo(cx + 4.6 * u,cy + 5.2 * u);
+            g.lineTo(cx - 4.6 * u,cy + 5.2 * u);
+            g.lineTo(cx - 4.6 * u,cy - 1.2 * u);
          }
          else if(kind == "container" || kind == "containerLock")
          {
-            g.drawRoundRect(cx - 5.4 * u,cy - 4.2 * u,10.8 * u,8.6 * u,1.6 * u,1.6 * u);
+            // Crate: a body, a lid, and a clasp. Each is its own fill so an even-odd hole cannot
+            // eat the next part. TRANSFER / STORAGE uses this. A single rounded rect reads as an empty box.
+            g.moveTo(cx - 5.2 * u,cy - 1.6 * u);
+            g.lineTo(cx + 5.2 * u,cy - 1.6 * u);
+            g.lineTo(cx + 5.2 * u,cy + 5.4 * u);
+            g.lineTo(cx - 5.2 * u,cy + 5.4 * u);
+            g.lineTo(cx - 5.2 * u,cy - 1.6 * u);
+            g.endFill();
+            g.beginFill(col,1);
+            g.moveTo(cx - 6.0 * u,cy - 4.4 * u);
+            g.lineTo(cx + 6.0 * u,cy - 4.4 * u);
+            g.lineTo(cx + 5.2 * u,cy - 1.6 * u);
+            g.lineTo(cx - 5.2 * u,cy - 1.6 * u);
+            g.lineTo(cx - 6.0 * u,cy - 4.4 * u);
+            g.endFill();
+            g.beginFill(col,1);
+            g.moveTo(cx - 1.1 * u,cy + 0.4 * u);
+            g.lineTo(cx + 1.1 * u,cy + 0.4 * u);
+            g.lineTo(cx + 1.1 * u,cy + 2.6 * u);
+            g.lineTo(cx - 1.1 * u,cy + 2.6 * u);
+            g.lineTo(cx - 1.1 * u,cy + 0.4 * u);
             if(kind == "containerLock")
             {
-               g.drawCircle(cx + 6.2 * u,cy - 1.6 * u,1.5 * u);
-               g.drawRoundRect(cx + 4.6 * u,cy - 0.4 * u,3.2 * u,2.8 * u,0.6 * u,0.6 * u);
+               g.drawCircle(cx + 6.2 * u,cy - 2.4 * u,1.5 * u);
+               g.moveTo(cx + 4.8 * u,cy - 1.2 * u);
+               g.lineTo(cx + 7.6 * u,cy - 1.2 * u);
+               g.lineTo(cx + 7.6 * u,cy + 1.8 * u);
+               g.lineTo(cx + 4.8 * u,cy + 1.8 * u);
+               g.lineTo(cx + 4.8 * u,cy - 1.2 * u);
             }
          }
          else if(kind == "door" || kind == "doorLock")
          {
             // A plain rounded rect is the empty box players read as a missing glyph (transit car, CLOSE).
-            // The door is a frame, a window cut out of it, and a handle, all closed line paths. drawRoundRect
-            // is not used: this renderer drops that call's closing edge. Even-odd fill punches the window.
+            // The door is a frame, a window cut out of it, and a handle, all closed line paths. This renderer
+            // drops a rounded rect's closing edge. Even-odd fill punches the window.
             // The handle is its own fill so the window hole does not eat it. Built once per cached sprite.
             g.moveTo(cx - 3.4 * u,cy - 6.2 * u);
             g.lineTo(cx + 3.4 * u,cy - 6.2 * u);
@@ -20786,23 +20830,54 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          else if(kind == "vehicle")
          {
-            // a rover in profile: body, cab, two wheels (0.44.1)
-            g.drawRoundRect(cx - 6.6 * u,cy - 1.4 * u,13.2 * u,4.2 * u,1.4 * u,1.4 * u);
+            // a rover in profile: body, cab, two wheels. The body is a closed path. Each part is its own
+            // fill so the cab and the wheels are not punched out of the body.
+            g.moveTo(cx - 6.6 * u,cy - 1.4 * u);
+            g.lineTo(cx + 6.6 * u,cy - 1.4 * u);
+            g.lineTo(cx + 6.6 * u,cy + 2.8 * u);
+            g.lineTo(cx - 6.6 * u,cy + 2.8 * u);
+            g.lineTo(cx - 6.6 * u,cy - 1.4 * u);
+            g.endFill();
+            g.beginFill(col,1);
             g.moveTo(cx - 3.4 * u,cy - 1.4 * u);
             g.lineTo(cx - 1.8 * u,cy - 4.6 * u);
             g.lineTo(cx + 3.2 * u,cy - 4.6 * u);
             g.lineTo(cx + 4.6 * u,cy - 1.4 * u);
             g.lineTo(cx - 3.4 * u,cy - 1.4 * u);
+            g.endFill();
+            g.beginFill(col,1);
             g.drawCircle(cx - 3.9 * u,cy + 3.9 * u,2.1 * u);
+            g.endFill();
+            g.beginFill(col,1);
             g.drawCircle(cx + 3.9 * u,cy + 3.9 * u,2.1 * u);
          }
          else if(kind == "terminal")
          {
-            // a kiosk / terminal: screen on a stand (0.44.1). The screen is a frame (an inner cut-out).
-            g.drawRoundRect(cx - 5.8 * u,cy - 5.8 * u,11.6 * u,8.4 * u,1.4 * u,1.4 * u);
-            g.drawRect(cx - 4.2 * u,cy - 4.2 * u,8.4 * u,5.2 * u);
-            g.drawRect(cx - 1.1 * u,cy + 2.6 * u,2.2 * u,2.2 * u);
-            g.drawRoundRect(cx - 4 * u,cy + 4.6 * u,8 * u,1.6 * u,0.8 * u,0.8 * u);
+            // a kiosk: a screen frame (the inner path is the hole), then a neck and a base, each its own fill.
+            g.moveTo(cx - 5.8 * u,cy - 5.8 * u);
+            g.lineTo(cx + 5.8 * u,cy - 5.8 * u);
+            g.lineTo(cx + 5.8 * u,cy + 2.6 * u);
+            g.lineTo(cx - 5.8 * u,cy + 2.6 * u);
+            g.lineTo(cx - 5.8 * u,cy - 5.8 * u);
+            g.moveTo(cx - 4.2 * u,cy - 4.2 * u);
+            g.lineTo(cx - 4.2 * u,cy + 1.0 * u);
+            g.lineTo(cx + 4.2 * u,cy + 1.0 * u);
+            g.lineTo(cx + 4.2 * u,cy - 4.2 * u);
+            g.lineTo(cx - 4.2 * u,cy - 4.2 * u);
+            g.endFill();
+            g.beginFill(col,1);
+            g.moveTo(cx - 1.1 * u,cy + 2.6 * u);
+            g.lineTo(cx + 1.1 * u,cy + 2.6 * u);
+            g.lineTo(cx + 1.1 * u,cy + 4.8 * u);
+            g.lineTo(cx - 1.1 * u,cy + 4.8 * u);
+            g.lineTo(cx - 1.1 * u,cy + 2.6 * u);
+            g.endFill();
+            g.beginFill(col,1);
+            g.moveTo(cx - 4.0 * u,cy + 4.6 * u);
+            g.lineTo(cx + 4.0 * u,cy + 4.6 * u);
+            g.lineTo(cx + 4.0 * u,cy + 6.2 * u);
+            g.lineTo(cx - 4.0 * u,cy + 6.2 * u);
+            g.lineTo(cx - 4.0 * u,cy + 4.6 * u);
          }
          g.endFill();
       }

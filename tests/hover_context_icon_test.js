@@ -289,6 +289,17 @@ for (const key of iconKeys) {
 const doorArt = iconGfx();
 H.hzT19CtxFill(doorArt, "door", 0, 0, 18, 1);
 expect(doorArt.ops.indexOf("round") < 0 && doorArt.ops.filter((o) => o === "lineTo").length >= 8 && doorArt.ops.filter((o) => o === "end").length >= 2, "the door is a frame, a window, and a handle, not one rounded rect");
+expect(H.hzTgCtxPick(act(0, [btn("Transfer")]), false) === "container", "TRANSFER, including a storage crate, is a container");
+const fillBody = fnText(as, "hzT19CtxFill").body;
+expect(fillBody.indexOf("drawRoundRect") < 0 && fillBody.indexOf("drawRect") < 0, "no activate icon uses drawRoundRect or drawRect");
+for (const slab of ["item", "container", "containerLock", "vehicle", "terminal"]) {
+	const g = iconGfx();
+	H.hzT19CtxFill(g, slab, 0, 0, 18, 1);
+	expect(g.ops.indexOf("round") < 0 && g.ops.indexOf("rect") < 0 && g.ops.filter((o) => o === "lineTo").length >= 4, slab + " is a closed line path, not a rounded rect");
+}
+const crate = iconGfx();
+H.hzT19CtxFill(crate, "container", 0, 0, 18, 1);
+expect(crate.ops.filter((o) => o === "end").length >= 3, "the crate is a body, a lid, and a clasp");
 expect(fnText(as, "hzIconDraw").body.indexOf('if(kind.indexOf("ctx") == 0)') < fnText(as, "hzIconDraw").body.indexOf("lineStyle(1.3"), "context icons return before the shared stroke");
 
 console.log((failed ? "FAILED " : "PASSED ") + passed + " ok, " + failed + " FAIL");

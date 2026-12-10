@@ -916,7 +916,10 @@ pin("var barY:int = this.hzAfBarTop(23 + grow, sz13, 0);", "the exposure bar sta
 pin("return int(Math.ceil(subTop + 2 + ink) + 2);", "the bar clears the 2 px glyph inset plus the ink, then a 2 px gap");
 pin("if(sb.textHeight > 1) { ink = sb.textHeight; }", "the live bar uses the Exposure line's textHeight");
 pin("if(st.textHeight > 1) { ink = st.textHeight; }", "the F11 preview bar uses the Exposure line's textHeight");
-pin("barY = this.hzAfBarTop(23 + grow, sz13, ink);", "both bars move from the measured ink, not from the em box");
+pin("barY = this.hzAfBarTop(23 + grow, sz13, ink);", "the F11 preview bar moves from the measured ink");
+pin("var under:int = this.hzAfBarTop(23 + grow, sz13, ink);", "the live second line, Exposure or a body part, uses the same clearance");
+pin("if(ink > 1 && under + 4 > h) { h = under + 4; }", "a two-line injury chip grows only when the measured line would meet the bottom");
+pin("y += h + 8;", "chips stay 8 px apart, so a bar cannot enter the next chip or a count above the stack");
 expect(src.indexOf("var barY:int = 23 + grow + sz13 + 3;") < 0, "the bar is no longer placed at the em box");
 pin("g.drawRoundRect(48,barY,bw,4,4,4)", "the live exposure bar uses barY");
 pin("cg.drawRoundRect(48,barY,bw,4,4,4)", "the F11 preview exposure bar uses barY");
