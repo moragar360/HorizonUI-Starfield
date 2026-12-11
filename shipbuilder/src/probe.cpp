@@ -981,6 +981,43 @@ void NoteMovieLine(const std::string& raw, const std::string& clean)
 	Fact("movie", clean);
 }
 
+// Purpose: call one method of the movie that takes a number or nothing, or hands a value
+//    back (hsbSetDebug, hsbSaved, hsbTakeLines, hsbProbeStage, hsbWake), and keep a native
+//    fault inside the game's Scaleform code from ending the game, as GuardedInvoke does
+//    for the text methods. No call into the movie is made without one of the two guards.
+// Inputs: the open menu, the method's name, where to put the returned value (nullptr:
+//    none wanted), one argument (nullptr: the method takes none). Menu and name are set.
+// Outputs: 1 when the method ran, 0 when the movie has no such method or the call failed,
+//    -1 when the call ended in a native fault.
+// Dependencies: none. No C++ object to unwind in the __try function, as in GuardedInvoke.
+// Known limit: a last guard, not a repair (see GuardedInvoke).
+// Author: Moragar. Last modified: 2026-12-11.
+int GuardedCall(RE::IMenu* menu, const char* name, RE::Scaleform::GFx::Value* result, const RE::Scaleform::GFx::Value* arg)
+{
+	__try {
+		return menu->menuObj.Invoke(name, result, arg, arg ? 1u : 0u) ? 1 : 0;
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		return -1;
+	}
+}
+
+// Purpose: GuardedCall plus the log line for a fault.
+// Inputs: as GuardedCall, and the method's bit in g_invokeFault.
+// Outputs: GuardedCall's result. A native fault is logged once per visit and method as
+//    "invoke fault <name>", and the log is written out at once, as InvokeText does. A
+//    missing method is the caller's to report (some of these are optional).
+// Dependencies: GuardedCall, Fact, FlushLog.
+// Author: Moragar. Last modified: 2026-12-11.
+int CallMovie(RE::IMenu* menu, const char* name, unsigned faultBit, RE::Scaleform::GFx::Value* result, const RE::Scaleform::GFx::Value* arg)
+{
+	const int ran = GuardedCall(menu, name, result, arg);
+	if (ran < 0 && (g_invokeFault.fetch_or(faultBit) & faultBit) == 0) {
+		Fact("movie", std::string("invoke fault ") + name);
+		FlushLog();
+	}
+	return ran;
+}
+
 void NoteWindowMap(RE::IMenu* menu)
 {
 	HWND hwnd = g_hwnd.load();
@@ -995,7 +1032,7 @@ void NoteWindowMap(RE::IMenu* menu)
 	std::string stage = "stage=unknown";
 	if (menu && menu->menuObj.IsObject()) {
 		RE::Scaleform::GFx::Value result;
-		if (menu->menuObj.Invoke("hsbProbeStage", &result)) {
+		if (CallMovie(menu, "hsbProbeStage", 256u, &result, nullptr) > 0) {
 			const std::string got = InvokeString(result);
 			if (!got.empty()) stage = got;
 		}
@@ -1069,14 +1106,16 @@ std::string TakeReplies()
 
 // Purpose: read the lines the movie queued during this drive, including the capture
 //    state a popup open just changed. Inputs: the open menu. Outputs: NoteMovieLine
-//    for each line (STATE, HOT, settings, log). Dependencies: hsbTakeLines. A missing
-//    method is logged once per visit. An empty return is normal.
+//    for each line (STATE, HOT, settings, log). Dependencies: hsbTakeLines, through
+//    the guarded call (CallMovie). A missing method is logged once per visit. An
+//    empty return is normal.
 void PullMovieLines(RE::IMenu* menu)
 {
 	if (!menu || !menu->menuObj.IsObject()) return;
 	RE::Scaleform::GFx::Value result;
-	if (!menu->menuObj.Invoke("hsbTakeLines", &result)) {
-		if ((g_invokeMiss.fetch_or(32u) & 32u) == 0) Fact("movie", "invoke failed hsbTakeLines");
+	const int ran = CallMovie(menu, "hsbTakeLines", 32u, &result, nullptr);
+	if (ran <= 0) {
+		if (ran == 0 && (g_invokeMiss.fetch_or(32u) & 32u) == 0) Fact("movie", "invoke failed hsbTakeLines");
 		return;
 	}
 	const std::string body = InvokeString(result);
@@ -1123,7 +1162,7 @@ void DriveMovie(RE::IMenu* menu)
 	if (g_probeDebug.load() && !g_debugSent.exchange(true)) {
 		RE::Scaleform::GFx::Value arg;
 		arg = 1.0;
-		menu->menuObj.Invoke("hsbSetDebug", nullptr, &arg, 1);
+		CallMovie(menu, "hsbSetDebug", 64u, nullptr, &arg);
 	}
 	const std::string feed = TakeFeed();
 	bool textActive = false;
@@ -1140,7 +1179,7 @@ void DriveMovie(RE::IMenu* menu)
 	if (saved >= 0) {
 		RE::Scaleform::GFx::Value arg;
 		arg = static_cast<double>(saved);
-		menu->menuObj.Invoke("hsbSaved", nullptr, &arg, 1);
+		CallMovie(menu, "hsbSaved", 128u, nullptr, &arg);
 	}
 	InvokeText(menu, "hsbFiles", 4u, TakeReplies());
 	// A click handled above can open a popup. The nested hsbDll that would publish the new
@@ -3131,8 +3170,8 @@ void NoteCallback(unsigned bit, const char* text)
 void WakeMovie(RE::IMenu* menu)
 {
 	if (!menu || !menu->menuObj.IsObject()) return;
-	if (menu->menuObj.Invoke("hsbWake", nullptr, nullptr, 0)) return;
-	if ((g_invokeMiss.fetch_or(16u) & 16u) == 0) Fact("movie", "invoke failed hsbWake");
+	const int ran = CallMovie(menu, "hsbWake", 16u, nullptr, nullptr);
+	if (ran == 0 && (g_invokeMiss.fetch_or(16u) & 16u) == 0) Fact("movie", "invoke failed hsbWake");
 }
 
 void TryInstallCallback()

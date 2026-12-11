@@ -2724,10 +2724,11 @@ static void CheckV6f(const fs::path& root)
 				InOrder(plugin, { "g_invokeMiss.store(0);", "g_invokeFault.store(0);" }),
 			"a native fault inside a text invoke is caught, logged once per visit as invoke fault <method> without the text, and written out at once");
 		// The crash came back with the popup built on the settle frame: the log ended on the
-		// line of the press, before any line of that frame. Three more things are pinned. The
+		// line of the press, before any line of that frame. Four more things are pinned. The
 		// focus ring is linked to its box before it is drawn and never on its own. The
 		// moved-part menu opens from a press like the menus known to work. With the probe on,
-		// every step of a popup's build is in the log file before the next.
+		// every step of a popup's build is in the log file before the next. No call into the
+		// movie is made without a guard.
 		const std::string boxAs = ReadFile(asRoot / "HsbBox.as");
 		const std::string drawFocus = FunctionBody(boxAs, "drawFocus", "internal");
 		Expect(InOrder(drawFocus, { "var r:Object = this.focusedHit();", "if(r == null)", "if(this.ring != null) { this.ring.graphics.clear(); }", "return;",
@@ -2761,10 +2762,25 @@ static void CheckV6f(const fs::path& root)
 			}
 			Expect(whole, "every mark fits the plugin's sync tag whole");
 		}
+		const std::string guardedCall = CppBody(plugin, "int GuardedCall(");
+		const std::string callMovie = CppBody(plugin, "int CallMovie(");
+		Expect(InOrder(guardedCall, { "__try {", "return menu->menuObj.Invoke(name, result, arg, arg ? 1u : 0u) ? 1 : 0;", "} __except (EXCEPTION_EXECUTE_HANDLER) {", "return -1;" }) &&
+				!Has(guardedCall, "std::") && !Has(guardedCall, "Fact(") &&
+				InOrder(callMovie, { "const int ran = GuardedCall(menu, name, result, arg);", "if (ran < 0 && (g_invokeFault.fetch_or(faultBit) & faultBit) == 0) {",
+					"Fact(\"movie\", std::string(\"invoke fault \") + name);", "FlushLog();", "return ran;" }) &&
+				CountOf(plugin, "menuObj.Invoke(") == 2 &&
+				Has(CppBody(plugin, "void DriveMovie("), "CallMovie(menu, \"hsbSetDebug\", 64u, nullptr, &arg);") &&
+				Has(CppBody(plugin, "void DriveMovie("), "CallMovie(menu, \"hsbSaved\", 128u, nullptr, &arg);") &&
+				InOrder(CppBody(plugin, "void PullMovieLines("), { "const int ran = CallMovie(menu, \"hsbTakeLines\", 32u, &result, nullptr);", "if (ran <= 0) {",
+					"if (ran == 0 && (g_invokeMiss.fetch_or(32u) & 32u) == 0) Fact(\"movie\", \"invoke failed hsbTakeLines\");", "return;" }) &&
+				Has(CppBody(plugin, "void NoteWindowMap("), "if (CallMovie(menu, \"hsbProbeStage\", 256u, &result, nullptr) > 0) {") &&
+				InOrder(CppBody(plugin, "void WakeMovie("), { "const int ran = CallMovie(menu, \"hsbWake\", 16u, nullptr, nullptr);",
+					"if (ran == 0 && (g_invokeMiss.fetch_or(16u) & 16u) == 0) Fact(\"movie\", \"invoke failed hsbWake\");" }),
+			"every call into the movie runs under a guard: the plugin has two Invoke calls, both inside a __try");
 		const std::string readme0 = ReadFile(root / "README_P0.md");
-		Expect(Has(readme0, "`FACT sync | later run`") && Has(readme0, "`later frame`") &&
+		Expect(Has(readme0, "`FACT sync | later run`") && Has(readme0, "`later frame`") && Has(readme0, "(`GuardedCall`, `CallMovie`)") &&
 				Has(readme0, "`MOVED menu from=<tab> key=0`") && Has(readme0, "It is never linked or unlinked by itself"),
-			"the README names the marks and the ring's rule");
+			"the README names the marks, the second guard and the ring's rule");
 		Expect(Has(readme0, "`PRESS x,y box=<panel> hit=<control>`") && Has(readme0, "`LATER fault <error number>`") && Has(readme0, "`FACT movie | invoke fault hsbFeed`") &&
 				Has(readme0, "the next settle frame, which the movie runs itself, builds and opens it"),
 			"the README names the press line, the deferred popups and the invoke fault line");
