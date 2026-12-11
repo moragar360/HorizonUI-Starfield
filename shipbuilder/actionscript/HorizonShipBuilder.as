@@ -2859,7 +2859,10 @@ package
          var flightOn:Boolean = this.nativeOn("FlightCheck_mc");
          var want:Object = this.wantVis;
          want.Power = builder && !hangar;
-         want.Module = this.nativeOn("ModuleInfoCard_mc") && !hangar && !flightOn;
+         // The card is the game's module card, or Horizon's own for a listed part the
+         // game is not describing (a saved row under the pointer or the keys).
+         if(this.browser.previewMoved()) { this.dirty.Module = true; }
+         want.Module = (this.nativeOn("ModuleInfoCard_mc") || this.browser.previewRow() != null) && !hangar && !flightOn;
          want.Credits = this.nativeOn("CostSummary_mc") && !hangar;
          want.Browser = (this.nativeOn("ModulePalette_mc") || flightOn) && !hangar && !colorOn;
          want.Stats = this.nativeOn("ShipStatsFooter_mc") && !hangar;
@@ -3474,19 +3477,40 @@ package
          return String(letters[param1]);
       }
 
-      // Purpose: the Selected Module card. Inputs: ModuleInfo only (dModule); numbers
-      //    and translation follow the game's own module card rules (statText, diffText,
-      //    rank substitution). Outputs: the card's texts, the ASSIGN button under the
-      //    title lines (CARD_ASSIGN_GAP below them), the stats, description, skills,
-      //    value and mass. Dependencies: HsbKit, browser.assignTarget. Painted when
-      //    marked, never per frame. Author: Moragar. Last modified: 2026-12-10.
+      // Purpose: what the Selected Module card shows.
+      // Inputs: none. Outputs: Horizon's own description of a listed part the game
+      //    is not describing (HsbBrowser.previewCard: a saved row under the pointer
+      //    or the keys); else the game's ModuleInfo (dModule).
+      // Dependencies: HsbBrowser.previewCard. Called when the card is painted and
+      //    when ASSIGN asks for its part, not per frame.
+      // Author: Moragar. Last modified: 2026-12-11.
+      internal function cardData():Object
+      {
+         var preview:Object = this.browser != null ? this.browser.previewCard() : null;
+         return preview != null ? preview : this.dModule;
+      }
+
+      // Purpose: the Selected Module card. Inputs: cardData: the game's ModuleInfo,
+      //    or Horizon's description of a saved row in the same shape (it carries
+      //    hsbRow). Numbers and translation follow the game's own module card rules
+      //    (statText, diffText, rank substitution). Outputs: the card's texts, the
+      //    ASSIGN button under the title lines (CARD_ASSIGN_GAP below them), the
+      //    stats, description, skills, value and mass. For a saved row the line
+      //    under the name is its maker, type and tag, a note names the tab the game
+      //    lists it on, and nothing that compares it with the ship is drawn (change
+      //    chips, the mass change, the change cost): those numbers were the game's
+      //    for another moment. A saved row not seen in this visit has no value and
+      //    mass to show, and that block is left out.
+      // Dependencies: HsbKit, cardData, browser.assignTarget. Painted when marked,
+      //    never per frame. Author: Moragar. Last modified: 2026-12-11.
       private function paintCard():void
       {
          var b:HsbBox = this.card;
          b.wipe();
-         var data:Object = this.dModule;
+         var data:Object = this.cardData();
          b.visible = this.shown("Module") && data != null;
          if(!b.visible) { return; }
+         var own:Boolean = data.hsbRow != null;
          var k:HsbKit = this.kit;
          var w:Number = k.lrg ? 390 : 350;
          var pad:Number = 20;
@@ -3524,12 +3548,19 @@ package
          b.add(name,pad + 11,y);
          y += name.height + 2;
          var bits:Array = [];
-         var maker:String = HsbBrowser.makerOf(String(data.sModuleName));
-         if(maker.length > 0) { bits.push(maker); }
-         var size:String = HsbBrowser.sizeOf(String(data.sModuleName));
-         if(size.length > 0) { bits.push(size); }
-         var vline:String = this.browser.variantLine();
-         if(vline.length > 0) { bits.push(vline); }
+         if(own)
+         {
+            if(String(data.hsbLine).length > 0) { bits.push(String(data.hsbLine)); }
+         }
+         else
+         {
+            var maker:String = HsbBrowser.makerOf(String(data.sModuleName));
+            if(maker.length > 0) { bits.push(maker); }
+            var size:String = HsbBrowser.sizeOf(String(data.sModuleName));
+            if(size.length > 0) { bits.push(size); }
+            var vline:String = this.browser.variantLine();
+            if(vline.length > 0) { bits.push(vline); }
+         }
          if(bits.length > 0)
          {
             var subT:TextField = k.text(13,HsbKit.MUTED);
@@ -3572,7 +3603,7 @@ package
             k.put(val,statText(stat));
             val.width = 80;
             b.add(val,w - pad - 52 - 80,y + (pitch - val.height) / 2);
-            var chip:String = diffText(stat);
+            var chip:String = own ? "" : diffText(stat);
             if(chip.length == 0) { k.hline(g,w - pad - 16,y + pitch / 2,10,HsbKit.DIM,1); }
             else
             {
@@ -3595,6 +3626,17 @@ package
             k.hline(g,pad,y,inner);
          }
          y += 16;
+         if(own)
+         {
+            var where:TextField = k.text(13,HsbKit.MUTED);
+            where.multiline = true;
+            where.wordWrap = true;
+            where.width = inner;
+            k.put(where,String(data.hsbNote));
+            where.height = where.textHeight + 6;
+            b.add(where,pad,y);
+            y += where.height + 8;
+         }
          var desc:TextField = k.text(14,0xD6DBDF);
          desc.multiline = true;
          desc.wordWrap = true;
@@ -3602,7 +3644,7 @@ package
          k.put(desc,data.sDescription);
          desc.height = desc.textHeight + 6;
          b.add(desc,pad,y);
-         y += Math.max(desc.height,k.u(48)) + 12;
+         y += (own ? desc.height : Math.max(desc.height,k.u(48))) + 12;
          var skills:Array = data.aRequiredAttributes as Array;
          var need:int = skills == null ? 0 : Math.min(skills.length,2);
          if(need > 0)
@@ -3627,6 +3669,15 @@ package
                s++;
             }
          }
+         // A saved row not seen in this visit: no value and no mass are known.
+         if(own && data.iModuleCost == null && data.iModuleMass == null)
+         {
+            var bare:Number = y + 2;
+            k.card(b.graphics,0,0,w,bare);
+            b.boxW = w;
+            b.boxH = bare;
+            return;
+         }
          k.hline(g,pad,y,inner);
          y += 16;
          var half:Number = w / 2 + 14;
@@ -3648,14 +3699,14 @@ package
          k.fit(mv);
          b.add(mv,half,y);
          var st:Object = this.dStats;
-         if(st != null && Boolean(st.bShowingPreview) && Number(st.iMassDiff) != 0)
+         if(!own && st != null && Boolean(st.bShowingPreview) && Number(st.iMassDiff) != 0)
          {
             var md:Number = Number(st.iMassDiff);
             k.diffChip(b,half + mv.width + 6,y + (mv.height - k.u(20)) / 2,(md > 0 ? "+" : "-") + HsbKit.num(Math.abs(md)),md < 0);
          }
          y += vv.height + 10;
          var cost:Object = this.dCost;
-         if(cost != null && Number(cost.uTotalCredits) != 0)
+         if(!own && cost != null && Number(cost.uTotalCredits) != 0)
          {
             var cl:TextField = k.text(13,HsbKit.MUTED);
             k.put(cl,"Total change cost: " + (Boolean(cost.bBuying) ? "+" : "-") + HsbKit.num(cost.uTotalCredits));

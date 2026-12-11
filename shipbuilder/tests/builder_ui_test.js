@@ -19,13 +19,15 @@
 //    stands clear of the title lines by one named number, and nothing else on the card
 //    changed place or size relative to it; 8. the Assign panel's Tag row is a dropdown
 //    drawn like the Type row, its text field is drawn like the Custom category field,
-//    and the dropdown is the builder's own pick menu, worked by the keys end to end.
+//    and the dropdown is the builder's own pick menu, worked by the keys end to end;
+//    9. the card of a part Horizon describes itself (a saved row) keeps the card's look,
+//    shows what is known and nothing that compares the part with the ship.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/builder_ui_test.js
 // Dependencies: lib/as_harness.js, lib/as_screen.js. Text is measured by a fixed rule
 //    there, so these are layout rules, not pixel positions in the game.
-// Author: Moragar. Last modified: 2026-12-10.
+// Author: Moragar. Last modified: 2026-12-11.
 "use strict";
 
 const path = require("path");
@@ -625,7 +627,7 @@ scenario("the home icon draws inside its square", () => {
 // Purpose: the hub's real paintCard on a stand-in screen. Inputs: the loaded classes,
 //    the module name (a name with a maker and a size gets the maker line under it).
 // Outputs: the card after one paint.
-function moduleCard(t, moduleName) {
+function moduleCard(t, moduleName, browserExtra) {
 	t.env.HorizonShipBuilder = t.Hub.statics;
 	t.env.HsbBrowser = t.Browser.statics;
 	const card = screen.build(t.Box, null, [t.kit]);
@@ -639,7 +641,7 @@ function moduleCard(t, moduleName) {
 		shown: () => true,
 		folded: () => false,
 		collapseButton() {},
-		browser: { variantLine: () => "", assignTarget: () => ({}) },
+		browser: Object.assign({ variantLine: () => "", assignTarget: () => ({}), previewCard: () => null }, browserExtra || {}),
 	});
 	hub.paintCard();
 	return card;
@@ -678,6 +680,39 @@ scenario("the ASSIGN button stands clear of the module's title lines, and nothin
 		expect(button.x === oldButton.x && button.w === oldButton.w && button.h === oldButton.h && Math.abs(button.y - oldButton.y - gap) < 0.01, name + ": the button keeps its size and its left edge");
 		expect(Math.abs(now.boxH - old.boxH - gap) < 0.01 && now.boxW === old.boxW, name + ": the card is " + gap + " px taller and as wide (" + old.boxH + " to " + now.boxH + ")");
 	}
+});
+
+scenario("a saved row is described on the card with what Horizon knows, and nothing that compares it with the ship", () => {
+	const t = load();
+	const row = { id: "find:c0", formId: "32", name: "Engine B", moved: true };
+	const base = { bShowWidget: true, sModuleName: "Engine B", hsbRow: row, hsbLine: "Slayton Aerospace \u00B7 Engine \u00B7 Fast" };
+	const linesOf = (card) => screen.textsOf(card).map((f) => f.text);
+	// The game's own card, for the look the saved row's card must keep.
+	const game = moduleCard(t, "Engine B");
+	const gameTexts = screen.textsOf(game);
+
+	// A part not seen in this visit: its name, the line, ASSIGN, the list's one number and the note.
+	const unseen = moduleCard(t, "Hab A", { previewCard: () => Object.assign({}, base, { aStats: [{ text: "HULL", fValue: 40 }], sDescription: "", aRequiredAttributes: null, iModuleCost: null, iModuleMass: null, hsbNote: "Moved here from Engines. Its stats show here once it has been previewed on that tab." }) });
+	const u = linesOf(unseen);
+	expect(u[0] === "SELECTED MODULE" && u[1] === "Engine B" && u[2] === "Slayton Aerospace \u00B7 Engine \u00B7 Fast" && u[3] === "ASSIGN", "the card keeps its heading and shows the row's name, its maker, type and tag, then ASSIGN (" + JSON.stringify(u.slice(0, 4)) + ")");
+	expect(u.indexOf("Hab A") < 0, "the game's selected part is not on it");
+	expect(u.indexOf("HULL") >= 0 && u.indexOf("40") >= 0, "the list's one number is a stat row (" + JSON.stringify(u) + ")");
+	expect(u.some((s) => s.indexOf("Moved here from Engines.") === 0), "the note names the tab it came from");
+	expect(u.indexOf("VALUE") < 0 && u.indexOf("MASS") < 0, "with no value or mass known, that block is left out");
+	expect(unseen.hits.some((h) => h.id === "assign") && unseen.boxW === game.boxW && unseen.boxH > 0 && unseen.boxH < game.boxH, "ASSIGN can be pressed, and the card is as wide and no taller than the game's (" + unseen.boxH + " / " + game.boxH + ")");
+	expect(screen.textsOf(unseen).every((f) => inFace(f.text)), "every text is in the Exo 2 subset");
+
+	// A part the game described earlier: its stats, description, value and mass, with no change chips.
+	const seen = moduleCard(t, "Hab A", { previewCard: () => Object.assign({}, base, { aStats: [{ text: "HULL", fValue: 5, fDiff: 3 }], sDescription: "An engine.", aRequiredAttributes: [], iModuleCost: 4200, iModuleMass: 31, hsbNote: "Moved here from Engines." }) });
+	const s = linesOf(seen);
+	expect(s.indexOf("An engine.") >= 0 && s.indexOf("VALUE") >= 0 && s.indexOf("MASS") >= 0 && s.indexOf("4200") >= 0 && s.indexOf("31") >= 0, "the game's own description, value and mass are shown (" + JSON.stringify(s) + ")");
+	expect(s.indexOf("Moved here from Engines.") >= 0 && s.every((x) => x.charAt(0) !== "+"), "with the note, and no change chip although the kept stat carried a difference");
+	expect(t.Hub.statics.diffText({ text: "HULL", fValue: 5, fDiff: 3 }) === "+3", "the same stat on the game's card does get its chip");
+	const nameOf = (texts, text) => texts.find((f) => f.text === text);
+	const a = nameOf(screen.textsOf(seen), "Engine B");
+	const g = nameOf(gameTexts, "Engine B");
+	const look = (f) => [f.x, f.y, f.format && f.format.size, f.format && f.format.bold, f.format && f.format.font].join("/");
+	expect(a !== undefined && g !== undefined && look(a) === look(g), "the name sits and looks as on the game's card");
 });
 
 // ---- 8. the Assign panel's Tag dropdown -----------------------------------------------------

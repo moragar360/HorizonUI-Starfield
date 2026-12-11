@@ -21,7 +21,9 @@
 //    6. the Upgrade Ship screen's strip is drawn only over the game's own strip and from
 //       complete data, follows the game's entries (its window, its selected and disabled
 //       ones), hands a press to the game's own entry or prompt event, repaints only when
-//       the game's entries changed, and goes back to the game when it cannot be drawn.
+//       the game's entries changed, and goes back to the game when it cannot be drawn;
+//    7. in the builder the hub keeps the Selected Module card up for a part Horizon
+//       describes itself, paints it when that part changes, and never on this page.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript).
 // Run: node shipbuilder/tests/hangar_ui_test.js
 // Dependencies: lib/as_harness.js, lib/as_screen.js. Text is measured by a fixed rule
@@ -719,7 +721,7 @@ function hubWith(t, feeds, settingOn) {
 	hub.dirty = {};
 	hub.dControls = Object.keys(KEYS).map((ev) => ({ strUserEventName: ev, strButtonName: KEYS[ev], aButtonName: [KEYS[ev]] }));
 	// standDown gives the keys back from a Moved-here row; the stand-in holds none.
-	hub.browser = { setReadOnly: () => {}, tick: () => {}, invalidate: () => {}, endFind: () => {}, endKeys: () => {} };
+	hub.browser = { setReadOnly: () => {}, tick: () => {}, invalidate: () => {}, endFind: () => {}, endKeys: () => {}, previewMoved: () => false, previewRow: () => null };
 	hub.colors = { tick: () => {}, paint: () => {} };
 	hub.flight = { paint: () => {} };
 	hub.collapsed = {};
@@ -1481,6 +1483,40 @@ function upgradeWorld(t, data, picked, settingOn) {
 	w.feed = feed;
 	return w;
 }
+
+scenario("in the builder the Selected Module card stays up for a part Horizon describes itself", () => {
+	const t = loadUpgrade();
+	const w = upgradeWorld(t);
+	let paints = 0;
+	w.hub.paintCard = () => { paints++; };
+	w.hub.adapt();
+	expect(w.hub.vis.Module === false, "with no card from the game and no row under the pointer the card is off");
+	// The pointer comes onto a saved row: the browser reports it once.
+	const row = { id: "find:c0", formId: "32" };
+	let told = true;
+	w.hub.browser.previewRow = () => row;
+	w.hub.browser.previewMoved = () => { const was = told; told = false; return was; };
+	paints = 0;
+	w.hub.adapt();
+	expect(w.hub.vis.Module === true && paints === 1, "the card comes up and is painted once (" + paints + ")");
+	w.hub.adapt();
+	w.hub.adapt();
+	expect(paints === 1, "later passes with the same row paint nothing");
+	// The game shows its own card: the row under the pointer still decides, and the card is painted again when it changes.
+	w.host.ModuleInfoCard_mc = { visible: true, parent: w.host, name: "ModuleInfoCard_mc", alpha: 1 };
+	w.hub.browser.previewRow = () => null;
+	told = true;
+	w.hub.adapt();
+	expect(w.hub.vis.Module === true && paints === 2, "off the row the card is painted again and stays for the game's card");
+	w.host.ModuleInfoCard_mc.visible = false;
+	w.hub.adapt();
+	expect(w.hub.vis.Module === false, "and goes when the game hides its card");
+	// Never on the hangar page.
+	w.host.HangarInfoPanel_mc.visible = true;
+	w.hub.browser.previewRow = () => row;
+	w.hub.adapt();
+	expect(w.hub.vis.Module === false, "on the hangar page the builder's card stays off whatever the list says");
+});
 
 scenario("the hub draws the strip over the game's own, from complete data only", () => {
 	const t = loadUpgrade();

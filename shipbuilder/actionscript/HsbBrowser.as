@@ -254,6 +254,9 @@ package
       private var hoverId:String = "";
       // Time step (hsb.frame()) the hovered row changed; -1 once the dwell was decided.
       private var hoverAt:int = -1;
+      // The row the Selected Module card was last told to describe (previewMoved): a
+      // saved row's list id and form id, or "" for none.
+      private var previewShown:String = "";
       private var listTop:Number = 0;
       private var listH:Number = 0;
       private var pitch:Number = 37;
@@ -1587,7 +1590,8 @@ package
 
       // Purpose: select a part in the tab it was moved to and offer what can be done
       //    with it there. The game does not list the part on this tab, so it cannot
-      //    be previewed or picked like a row of the game's list, and it is hidden on
+      //    be previewed or picked like a row of the game's list (the Selected Module
+      //    card describes it from what Horizon knows, previewCard), and it is hidden on
       //    its own tab: before this menu a press left for that tab, where the part
       //    was not in the list, and nothing could move it back.
       // Inputs: the Moved-here row (poolRow: form id, name, the tab it came from).
@@ -1794,6 +1798,9 @@ package
          var row:Object = this.seen[id];
          if(row == null) { row = {}; this.seen[id] = row; }
          row.stats = {};
+         // The whole notice is kept too: the card can then describe this part again
+         // from a row the game is not listing on the open tab (previewCard).
+         row.info = param1;
          row.value = param1.iModuleCost != null ? Number(param1.iModuleCost) : null;
          row.mass = param1.iModuleMass != null ? Number(param1.iModuleMass) : null;
          var stats:Array = param1.aStats as Array;
@@ -2869,9 +2876,10 @@ package
       //    does not, the preview is sent for the form id itself (previewById), so
       //    the part shown is the part pointed at and never the entry beside it.
       //    Nothing while the lap runs: the game is on another tab at each step.
+      //    A Moved-here row picked earlier is no longer the marked one.
       // Dependencies: listIndexOf, refeed, previewById, notePick. Runs on a click, a
       //    rested hover or a landing. Not per frame.
-      // Author: Moragar. Last modified: 2026-12-08.
+      // Author: Moragar. Last modified: 2026-12-11.
       private function selectPart(param1:String):void
       {
          // The lap is stepping the game through its tabs. A selection now would send a
@@ -2912,6 +2920,8 @@ package
             this.nativeSelNum = formNum(param1);
             this.previewId = param1;
             this.notePick(param1,"list");
+            // The part looked at is this one now, not a Moved-here row picked earlier.
+            this.movedSel = "";
          }
          catch(err:Error)
          {
@@ -3026,10 +3036,18 @@ package
          this.picked = {"formId":param1,"name":name,"key":name.toLowerCase(),"source":param2,"row":r};
       }
 
+      // Where the last pick came from ("list", "id", "game", "start"), or "-". For
+      // the log line the hub writes when the Assign panel opens.
+      internal function pickSource():String
+      {
+         return this.picked != null && this.picked.source != null ? String(this.picked.source) : "-";
+      }
+
       // Purpose: the part an Assign press is about: the part the Selected Module
       //    card shows.
-      // Inputs: none (hsb.dModule, picked, the open list, the saved lists).
+      // Inputs: none (hsb.cardData, picked, the open list, the saved lists).
       // Outputs: a row, or null when the part the card shows cannot be told.
+      //    0. The card describes a saved row (previewCard): that row, by its form id.
       //    1. The card's name is the picked part's name: the picked part. This is
       //       the case after a click, a hover that rested, a landing, or a placed
       //       part held on the pointer.
@@ -3038,20 +3056,16 @@ package
       //    3. or, when none has, exactly one part of the saved lists (savedTarget).
       //    4. Else null: Assign does not open for a part the card does not show.
       //       Two parts of one name are never guessed between.
-      // Dependencies: cleanText, picked, rows, savedTarget. Runs on an Assign press
-      //    and when the card is painted (a ModuleInfo or a part list), not per frame.
-      // Author: Moragar. Last modified: 2026-12-08.
-      // Where the last pick came from ("list", "id", "game", "start"), or "-". For
-      // the log line the hub writes when the Assign panel opens.
-      internal function pickSource():String
-      {
-         return this.picked != null && this.picked.source != null ? String(this.picked.source) : "-";
-      }
-
+      // Dependencies: cleanText, picked, rows, savedTarget, formRow. Runs on an
+      //    Assign press and when the card is painted (a ModuleInfo, a part list or
+      //    another described row), not per frame.
+      // Author: Moragar. Last modified: 2026-12-11.
       internal function assignTarget():Object
       {
-         var card:Object = this.hsb.dModule;
+         var card:Object = this.hsb.cardData();
          if(card == null || !Boolean(card.bShowWidget)) { return null; }
+         // The card describes a saved row (previewCard): that row is the part.
+         if(card.hsbRow != null) { return this.formRow(card.hsbRow); }
          var want:String = this.cleanText(card.sModuleName).toLowerCase();
          if(want.length == 0) { return null; }
          if(this.picked != null && String(this.picked.key) == want)
@@ -3217,7 +3231,12 @@ package
          {
             this.hoverAt = -1;
             // A hover that rested while the lap runs previews nothing.
-            if(this.lap == null && this.hoverId.indexOf("find:") != 0 && this.hoverId != this.selId && !this.hsb.holdsPointer()) { this.selectPart(this.hoverId); }
+            if(this.lap == null && this.hoverId.indexOf("find:") != 0 && this.hoverId != this.selId && !this.hsb.holdsPointer())
+            {
+               this.selectPart(this.hoverId);
+               // Whether the game's list took the row: the card follows the game from here.
+               if(this.hsb.debugging) { this.hsb.note("HOVER pick took=" + (this.selId == this.hoverId ? 1 : 0)); }
+            }
          }
          if(this.dirty) { this.paint(); }
       }
@@ -4732,22 +4751,137 @@ package
 
       // ---- input ---------------------------------------------------------------------------
 
+      // Purpose: follow the pointer over the list. Inputs: the pointer, or -1 when it
+      //    left the box. Outputs: hoverId, the row under the pointer ("" for none),
+      //    and a settle when it changed. A row of the game's list is then selected
+      //    after a short rest (tick), which makes the game describe it on the
+      //    Selected Module card. A row the game is not listing on the open tab (a
+      //    Moved-here row, a saved row, a Find hit from another tab) is described on
+      //    the card by Horizon on the next settle frame (previewRow), with no rest:
+      //    nothing is sent to the game for it.
+      // Dependencies: hitAt, hsb.holdFor and settle. Runs on a pointer move the
+      //    plugin fed; does nothing while the row under the pointer is the same.
+      // Author: Moragar. Last modified: 2026-12-11.
       override internal function onHover(param1:Number, param2:Number):void
       {
+         var id:String = "";
+         if(param1 >= 0)
+         {
+            var hit:Object = this.hitAt(param1,param2);
+            if(hit != null && String(hit.id) == "leaf") { id = String(hit.data); }
+         }
+         if(id == this.hoverId) { return; }
+         var saved:Boolean = id.indexOf("find:") == 0 || this.hoverId.indexOf("find:") == 0;
+         this.hoverId = id;
          if(param1 < 0)
          {
-            this.hoverId = "";
+            // The card stops describing a saved row the pointer left.
+            if(saved) { this.hsb.settle(); }
             return;
          }
-         var hit:Object = this.hitAt(param1,param2);
-         var id:String = hit != null && String(hit.id) == "leaf" ? String(hit.data) : "";
-         if(id != this.hoverId)
+         this.hoverAt = this.hsb.frame();
+         // Keep the settle until the dwell is due (DWELL_FRAMES steps of 1/60 s, plus two).
+         if(id.length > 0) { this.hsb.holdFor(int((DWELL_FRAMES + 2) * 1000 / 60)); }
+         else if(saved) { this.hsb.settle(); }
+      }
+
+      // Purpose: the listed part the Selected Module card describes in the game's
+      //    stead: a row the game is not listing on the open tab, so the game sends
+      //    no card for it.
+      // Inputs: none (hoverId, keyRow, movedSel, leaves).
+      // Outputs: the saved row under the pointer; else the Moved-here row the keys
+      //    or the controller stand on; else the Moved-here row picked last (its menu
+      //    is open, or was closed without a choice); null when there is none, the
+      //    list is not shown, or the lap runs. A row of the game's own list is never
+      //    returned: the game describes it.
+      // Dependencies: leaves, movedNear. One pass over the listed rows; called on a
+      //    settle frame and when the card is painted, not per frame.
+      // Author: Moragar. Last modified: 2026-12-11.
+      internal function previewRow():Object
+      {
+         if(!this.visible || this.readOnly || this.grid || this.lap != null || this.data == null || !Boolean(this.data.bShowWidget)) { return null; }
+         if(this.hoverId.indexOf("find:") == 0)
          {
-            this.hoverId = id;
-            this.hoverAt = this.hsb.frame();
-            // Keep the settle until the dwell is due (DWELL_FRAMES steps of 1/60 s, plus two).
-            if(id.length > 0) { this.hsb.holdFor(int((DWELL_FRAMES + 2) * 1000 / 60)); }
+            var i:int = 0;
+            while(i < this.leaves.length)
+            {
+               if(String(this.leaves[i].id) == this.hoverId) { return this.leaves[i]; }
+               i++;
+            }
          }
+         var id:String = this.keyRow.length > 0 ? this.keyRow : this.movedSel;
+         return id.length > 0 ? this.movedNear(id,0) : null;
+      }
+
+      // Purpose: tell the hub, once, that the row the card describes changed.
+      // Inputs: none. Outputs: true when previewRow is another row than at the last
+      //    call (or none now); the hub then paints the card again.
+      // Dependencies: previewRow. Called from the hub's adapt, which runs on settle
+      //    frames only; a text compare, nothing drawn or sent.
+      // Author: Moragar. Last modified: 2026-12-11.
+      internal function previewMoved():Boolean
+      {
+         var row:Object = this.previewRow();
+         var now:String = row != null ? String(row.id) + "\n" + String(row.formId) : "";
+         if(now == this.previewShown) { return false; }
+         this.previewShown = now;
+         if(row != null && this.hsb.debugging)
+         {
+            var c:Object = this.seen[String(row.formId)];
+            this.hsb.note("HOVER card seen=" + (c != null && c.info != null ? 1 : 0) + " moved=" + (row.moved == true ? 1 : 0));
+         }
+         return true;
+      }
+
+      // Purpose: what the Selected Module card shows for previewRow, in the shape of
+      //    the game's own ModuleInfo, so one painter draws both.
+      // Inputs: none. Outputs: null with no such row. Else the part's name; the
+      //    stats, description, skills, value and mass the game's card showed for
+      //    this part earlier in this visit (learn keeps them), or, for a part not
+      //    seen yet, the one number the part list carries for it under its tab's
+      //    stat name; hsbRow, the row itself (it marks the card as Horizon's own and
+      //    is the part ASSIGN acts on); hsbLine, the maker, type and tag; hsbNote,
+      //    the tab the game lists the part on, and for a part not seen yet that its
+      //    stats show after it was previewed there.
+      //    Nothing is asked of the game: it is not offering the part on the open tab.
+      // Dependencies: previewRow, seen, partCache (the tab's stat name).
+      // Author: Moragar. Last modified: 2026-12-11.
+      internal function previewCard():Object
+      {
+         var row:Object = this.previewRow();
+         if(row == null) { return null; }
+         var c:Object = this.seen[String(row.formId)];
+         var info:Object = c != null ? c.info : null;
+         var home:String = String(row.findTab);
+         var bits:Array = [];
+         if(row.maker != null && String(row.maker).length > 0 && String(row.maker) != "Unsorted") { bits.push(String(row.maker)); }
+         if(row.partType != null && String(row.partType).length > 0) { bits.push(String(row.partType)); }
+         if(row.subtype != null && String(row.subtype).length > 0) { bits.push(String(row.subtype)); }
+         var note:String = (row.moved == true ? "Moved here from " : "Listed on ") + home + ".";
+         var stats:Array = [];
+         if(info != null)
+         {
+            if(info.aStats is Array) { stats = info.aStats as Array; }
+         }
+         else
+         {
+            note += " Its stats show here once it has been previewed on that tab.";
+            var block:Object = this.partCache[home];
+            var label:String = block != null && block.stat != null ? String(block.stat) : "";
+            if(label.length > 0 && !isNaN(Number(row.stat1))) { stats = [{"text":label,"fValue":Number(row.stat1)}]; }
+         }
+         return {
+            "bShowWidget":true,
+            "sModuleName":String(row.name),
+            "aStats":stats,
+            "sDescription":info != null && info.sDescription != null ? info.sDescription : "",
+            "aRequiredAttributes":info != null ? info.aRequiredAttributes : null,
+            "iModuleCost":info != null ? info.iModuleCost : null,
+            "iModuleMass":info != null ? info.iModuleMass : null,
+            "hsbRow":row,
+            "hsbLine":bits.join(" \u00B7 "),
+            "hsbNote":note
+         };
       }
 
       override internal function onWheel(param1:Number, param2:Number, param3:Number):void

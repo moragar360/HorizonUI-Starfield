@@ -2873,7 +2873,7 @@ static void CheckV7Input(const fs::path& root)
 			InOrder(FunctionBody(hub, "build"), {"addChild(this.popLayer);", "this.scrim.mouseEnabled = true;", "this.popLayer.addChild(this.scrim);"}),
 		"a clear sheet under the popups covers the stage while a popup or field is open");
 	Expect(InOrder(FunctionBody(hub, "openPop", "internal"), {"this.browser.endFind(\"popup\");", "if(this.hoverBox != null) { this.hoverBox.onHover(-1,-1); this.hoverBox = null; }", "this.pops.push(param1);"}) &&
-			Has(FunctionBody(browser, "tick", "internal"), "this.hoverId != this.selId && !this.hsb.holdsPointer()) { this.selectPart(this.hoverId); }") &&
+			InOrder(FunctionBody(browser, "tick", "internal"), {"this.hoverId != this.selId && !this.hsb.holdsPointer())", "this.selectPart(this.hoverId);"}) &&
 			Has(FunctionBody(hub, "holdsPointer", "internal"), "return this.pops.length > 0 || (this.textOwner != null && this.textOwner != this.browser) || (this.arrange != null && this.arrange.visible);"),
 		"a hover dwell never picks a part under a popup or a name field");
 	Expect(InOrder(FunctionBody(hub, "adapt"), {"if(this.vis.Browser == true && want.Browser != true) { this.notePaletteLost(); }", "for(key in want)"}) &&
@@ -3247,8 +3247,8 @@ static void CheckV7Makers(const fs::path& root)
 	Expect(InOrder(FunctionBody(browser, "selectPart"), {"if(this.lap != null) { return; }", "var list:Object = this.nativeList();"}) &&
 			InOrder(FunctionBody(browser, "previewById"), {"if(this.lap != null) { return; }", "this.hsb.send(\"ShipEditor_PreviewShipPart\""}) &&
 			Has(FunctionBody(browser, "placePart"), "if(this.lap != null || this.readOnly || this.browseTab.length > 0 || param1.indexOf(\"find:\") == 0) { return; }") &&
-			Has(FunctionBody(browser, "tick", "internal"),
-				"if(this.lap == null && this.hoverId.indexOf(\"find:\") != 0 && this.hoverId != this.selId && !this.hsb.holdsPointer()) { this.selectPart(this.hoverId); }") &&
+			InOrder(FunctionBody(browser, "tick", "internal"),
+				{"if(this.lap == null && this.hoverId.indexOf(\"find:\") != 0 && this.hoverId != this.selId && !this.hsb.holdsPointer())", "this.selectPart(this.hoverId);"}) &&
 			CountOf(browser, "\"ShipEditor_PreviewShipPart\"") == 1,
 		"no part is selected, previewed or placed while the lap runs");
 	Expect(InOrder(FunctionBody(browser, "makerFromCategory", "internal static"), {"var open:int = s.lastIndexOf(\"[\");", "if(open < 0 || close < open + 2 || close != s.length - 1) { return \"\"; }"}) &&
@@ -5950,6 +5950,63 @@ static void CheckUpgradeStrip(const fs::path& repo, const fs::path& root)
 		"the plan says how the strip follows the game, what the log shows and what is not verified in the game");
 }
 
+// The Selected Module card for a part the pointer or the keys are on.
+static void CheckCardPreview(const fs::path& root)
+{
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
+
+	// The pointer: change-driven, and a rest before the game is asked.
+	const std::string hover = FunctionBody(browser, "onHover", "override internal");
+	Expect(InOrder(hover, {"if(id == this.hoverId) { return; }", "this.hoverId = id;", "this.hoverAt = this.hsb.frame();",
+				"if(id.length > 0) { this.hsb.holdFor(int((DWELL_FRAMES + 2) * 1000 / 60)); }"}) &&
+			!Has(hover, "selectPart") && !Has(hover, ".send(") && !Has(hover, "callDll") && !Has(hover, "paint") && !Has(hover, "rebuild") &&
+			Has(browser, "private static const DWELL_FRAMES:int = 5;"),
+		"a pointer move does nothing while the row under it is the same, and a new row only arms the settle: the game is asked after the rest");
+	const std::string tick = FunctionBody(browser, "tick", "internal");
+	Expect(InOrder(tick, {"this.hsb.frame() - this.hoverAt >= DWELL_FRAMES", "this.hoverAt = -1;", "this.selectPart(this.hoverId);",
+				"if(this.hsb.debugging) { this.hsb.note(\"HOVER pick took=\" + (this.selId == this.hoverId ? 1 : 0)); }"}),
+		"the rest is decided once, and the log says whether the game's list took the row");
+
+	// A row the game is not listing: described by Horizon, nothing sent.
+	const std::string row = FunctionBody(browser, "previewRow", "internal");
+	const std::string card = FunctionBody(browser, "previewCard", "internal");
+	const std::string moved = FunctionBody(browser, "previewMoved", "internal");
+	Expect(InOrder(row, {"if(!this.visible || this.readOnly || this.grid || this.lap != null || this.data == null || !Boolean(this.data.bShowWidget)) { return null; }",
+				"if(this.hoverId.indexOf(\"find:\") == 0)", "var id:String = this.keyRow.length > 0 ? this.keyRow : this.movedSel;", "return id.length > 0 ? this.movedNear(id,0) : null;"}),
+		"the described row is the saved row under the pointer, else the Moved-here row under the keys or with its menu open, and never a row of the game's list");
+	bool quiet = true;
+	for (const std::string* body : { &row, &card, &moved }) {
+		for (const char* bad : { ".send(", "callDll", "hsbDll", "selectedIndex", "previewById", "selectPart", "rebuild(", "refeed(", "invalidate(" }) {
+			if (Has(*body, bad)) quiet = false;
+		}
+	}
+	Expect(quiet && !row.empty() && !card.empty() && !moved.empty(), "describing a saved row sends nothing to the game or the plugin and builds no list");
+	Expect(InOrder(card, {"var c:Object = this.seen[String(row.formId)];", "var info:Object = c != null ? c.info : null;", "\"hsbRow\":row,"}) &&
+			Has(FunctionBody(browser, "learn", "internal"), "row.info = param1;") &&
+			InOrder(moved, {"if(now == this.previewShown) { return false; }", "this.previewShown = now;",
+				"this.hsb.note(\"HOVER card seen=\" + (c != null && c.info != null ? 1 : 0) + \" moved=\" + (row.moved == true ? 1 : 0));"}),
+		"a part the game described earlier in the visit is shown from what was kept, and the log line has two flags and no name");
+	Expect(Has(FunctionBody(browser, "selectPart"), "this.movedSel = \"\";"), "a row of the game's list selected later takes the card back from a picked Moved-here row");
+
+	// The hub: the card follows on a settle pass and is painted from one source.
+	const std::string adapt = FunctionBody(hub, "adapt");
+	Expect(InOrder(adapt, {"if(this.browser.previewMoved()) { this.dirty.Module = true; }", "want.Module = (this.nativeOn(\"ModuleInfoCard_mc\")", "this.browser.previewRow() != null", "&& !hangar && !flightOn;",
+				"this.paintDirty();"}) && CountOf(hub, "previewMoved()") == 1,
+		"the card is marked on the settle pass that finds another row under the pointer or the keys, and stays up for it when the game shows no card");
+	const std::string paint = FunctionBody(hub, "paintCard");
+	Expect(InOrder(FunctionBody(hub, "cardData", "internal"), {"this.browser.previewCard()", "this.dModule"}) &&
+			InOrder(paint, {"var data:Object = this.cardData();", "var own:Boolean = data.hsbRow != null;", "var chip:String = own ? \"\" : diffText(stat);", "k.put(where,String(data.hsbNote));",
+				"if(own && data.iModuleCost == null && data.iModuleMass == null)", "if(!own && st != null && Boolean(st.bShowingPreview)", "if(!own && cost != null"}) &&
+			CountOf(paint, "this.dModule") == 0 && Has(FunctionBody(browser, "assignTarget", "internal"), "if(card.hsbRow != null) { return this.formRow(card.hsbRow); }"),
+		"one painter draws the game's card and a saved row's, the saved row with no comparison with the ship, and ASSIGN acts on the described part");
+
+	const std::string readme = ReadFile(root / "README_P0.md");
+	Expect(Has(readme, "The Selected Module card describes the part the pointer or the keys are on, with no click.") && Has(readme, "`HOVER pick took=<0|1>`") &&
+			Has(readme, "`HOVER card seen=<0|1> moved=<0|1>`") && Has(readme, "nothing is asked of the game for a part it is not offering on the open tab") && Has(readme, "18. Part info without a click."),
+		"the readme says what the card shows without a click, what it cannot show, and what the log holds");
+}
+
 static void CheckTagDropdown(const fs::path& root)
 {
 	const std::string assign = ReadFile(root / "actionscript" / "HsbAssign.as");
@@ -6031,6 +6088,7 @@ int main()
 	CheckTagDropdown(root);
 	CheckHangar(root);
 	CheckUpgradeStrip(repo, root);
+	CheckCardPreview(root);
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";

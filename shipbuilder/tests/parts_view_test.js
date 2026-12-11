@@ -63,11 +63,17 @@
 //    tab, a line feed or a carriage return in a field never breaks a line. The toy
 //    plugin takes a line the way the plugin did when the save was refused: digits, or
 //    a name key with a name.
+// Section 6b covers part info without a click. A rested pointer on a row of the game's
+//    list selects it there, once, and the game describes it. A row the game is not
+//    listing on the open tab (a Moved-here row, a part of a custom category) is
+//    described on the Selected Module card by Horizon as soon as the pointer or the
+//    keys are on it, with what the game showed for it earlier in the visit when there
+//    is any, and nothing is sent to the game or the plugin for it.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
 // Dependencies: lib/as_harness.js. No game, no Flash player, no network.
-// Author: Moragar. Last modified: 2026-12-10.
+// Author: Moragar. Last modified: 2026-12-11.
 "use strict";
 
 const path = require("path");
@@ -153,7 +159,7 @@ function makeWorld(opt) {
 	const sent = [];
 	const dll = [];
 	const notes = [];
-	const world = { env, sent, dll, notes, assignOpened, menus, Browser, Hub, settings: [], saves: 0 };
+	const world = { env, sent, dll, notes, assignOpened, menus, Browser, Hub, settings: [], saves: 0, settles: 0, holds: 0 };
 
 	const game = {
 		tabs: opt.tabs,
@@ -342,8 +348,8 @@ function makeWorld(opt) {
 		put: (tf, raw) => { tf.text = String(raw).replace(/^\$/, ""); },
 	};
 	const host = { ModulePalette_mc: palette, BGSCodeObj: { hsbDll: callDll } };
-	// The hub is a stub that carries the real openAssign; the rest of the hub draws.
-	const hub = { openAssign: Hub.proto.openAssign };
+	// The hub is a stub that carries the real openAssign and cardData; the rest of the hub draws.
+	const hub = { openAssign: Hub.proto.openAssign, cardData: Hub.proto.cardData };
 	Object.assign(hub, {
 		kit,
 		debugging: true,
@@ -361,11 +367,11 @@ function makeWorld(opt) {
 			if (name === "ShipEditor_PreviewShipPart" || name === "ShipEditor_PreviewUpgrade") game.previews.push(Number(obj.uFormID));
 		},
 		callDll,
-		settle() {},
+		settle() { world.settles++; },
 		// This stub runs a popup request at once. padWorld puts the hub's real later in
 		// its place, which keeps the request until a frame runs.
 		later: (fn) => { fn(); },
-		holdFor() {},
+		holdFor() { world.holds++; },
 		mark() {},
 		frame: () => env.clock,
 		hostClip: () => host,
@@ -1116,6 +1122,169 @@ scenario("a rested hover previews nothing while the lap runs", () => {
 	expect(same(w.game.previews, [302]), "after the lap a rested hover previews the part (" + JSON.stringify(w.game.previews) + ")");
 });
 
+// ---- 6b. the pointer or the keys on a part describe it on the Selected Module card -------
+
+// The pointer over one row: the browser asks its box what is under the pointer.
+function pointAt(w, id) {
+	w.browser.hitAt = () => (id === null ? null : { id: "leaf", data: String(id) });
+	w.browser.onHover(id === null ? 300 : 10, 10);
+}
+// What the game's card says about a part it previews.
+function gameCard(name, extra) {
+	return Object.assign({ bShowWidget: true, sModuleName: name, aStats: [{ text: "$HULL", fValue: 7, fDiff: 2 }, { text: "$ENGINE_THRUST", fValue: 900, fDiff: -50 }], sDescription: "An engine.", aRequiredAttributes: [], iModuleCost: 4200, iModuleMass: 31 }, extra || {});
+}
+
+scenario("a rested pointer on a row of the game's list makes the game describe it", () => {
+	const w = makeWorld({ tabs: [{ name: "Engines", parts: [part(31, "Engine A"), part(32, "Engine B"), part(33, "Engine C")] }], start: 0 });
+	w.game.show();
+	w.reset();
+	const holds = w.holds;
+	pointAt(w, 32);
+	expect(w.holds === holds + 1 && w.game.previews.length === 0, "the move itself only keeps the settle until the rest is due; nothing is sent yet");
+	// The same row under a pointer that keeps moving asks for nothing more.
+	pointAt(w, 32);
+	pointAt(w, 32);
+	expect(w.holds === holds + 1, "a move inside the same row does nothing");
+	w.env.clock += 2;
+	w.browser.tick();
+	expect(w.game.previews.length === 0, "before the rest is over the game is not asked");
+	w.env.clock += 3;
+	w.browser.tick();
+	expect(same(w.game.previews, [32]) && w.list.sel === 1, "after the rest the game's list stands on the row and the game previews it (" + JSON.stringify(w.game.previews) + ")");
+	expect(w.notes.indexOf("HOVER pick took=1") >= 0, "the log says the list took it, with no part name (" + w.notes.join("; ") + ")");
+	expect(w.browser.previewRow() === null && w.hub.cardData() === w.hub.dModule, "the card is the game's own: Horizon describes nothing itself");
+	// More frames ask nothing more.
+	w.reset();
+	w.env.clock += 30;
+	w.browser.tick();
+	w.browser.tick();
+	expect(w.sent.length === 0, "the rest is decided once: later frames send nothing");
+	// A row that is already the selected one is not selected again.
+	pointAt(w, 33);
+	pointAt(w, 32);
+	w.env.clock += 6;
+	w.browser.tick();
+	expect(w.sent.length === 0, "a rest on the row that is selected already sends nothing");
+});
+
+scenario("the pointer on a Moved-here row describes it on the card at once, and asks the game nothing", () => {
+	const w = movedWorld();
+	const row = w.movedId();
+	w.hub.dModule = gameCard("Hab A");
+	w.browser.previewMoved();
+	w.reset();
+	const settles = w.settles;
+	pointAt(w, row);
+	const shown = w.browser.previewRow();
+	expect(shown !== null && String(shown.formId) === "32", "the row under the pointer is the one to describe (" + (shown ? shown.formId : "none") + ")");
+	expect(w.browser.previewMoved() === true && w.browser.previewMoved() === false, "the hub is told once that the card's part changed");
+	const card = w.hub.cardData();
+	expect(card !== w.hub.dModule && card.bShowWidget === true && String(card.sModuleName) === "Engine B", "the card shows the moved part, not the game's selection (" + card.sModuleName + ")");
+	expect(String(card.hsbLine) === "Slayton Aerospace \u00B7 Engine \u00B7 Fast", "with its maker, type and tag (" + card.hsbLine + ")");
+	expect(String(card.hsbNote).indexOf("Moved here from Engines.") === 0, "and the tab it was moved from (" + card.hsbNote + ")");
+	// The engine was never previewed in this visit: only the list's own number is known.
+	expect(String(card.hsbNote).indexOf("once it has been previewed") > 0 && card.iModuleCost === null && card.iModuleMass === null, "a part not seen yet says its stats come after a preview on its tab, and shows no value or mass");
+	expect(card.aStats.length === 1 && String(card.aStats[0].text) === "HULL" && card.aStats[0].fValue === 40, "the one number the part list carries is shown under its tab's stat name (" + JSON.stringify(card.aStats) + ")");
+	expect(w.sent.length === 0 && w.dll.length === 0 && w.list.feeds === 0 && w.list.sel === 0, "nothing was sent to the game or the plugin, and the game's selection did not move");
+	expect(w.notes.indexOf("HOVER card seen=0 moved=1") >= 0, "the log has one line with counts only (" + w.notes.join("; ") + ")");
+	// A rest on the row still sends nothing: the game is not listing it here.
+	w.env.clock += 10;
+	w.browser.tick();
+	expect(w.sent.length === 0 && w.game.previews.length === 0, "a rest on it sends no preview either");
+	// ASSIGN on that card is about that part, by its form id.
+	w.hub.openAssign();
+	const opened = w.assignOpened[w.assignOpened.length - 1];
+	expect(opened !== undefined && String(opened.id) === "32" && String(opened.name) === "Engine B", "ASSIGN on the card opens for the described part by its form id (" + (opened ? opened.id : "not opened") + ")");
+	// The pointer leaves the row: the card is the game's again.
+	const before = w.settles;
+	pointAt(w, null);
+	expect(w.settles > before && w.browser.previewRow() === null && w.browser.previewMoved() === true, "off the row a settle is asked for and the card is told to change back");
+	expect(w.hub.cardData() === w.hub.dModule, "the card shows the game's selection again");
+	pointAt(w, row);
+	w.browser.onHover(-1, -1);
+	expect(w.browser.previewRow() === null && w.settles > before + 1, "the pointer leaving the list ends it the same way");
+	expect(settles < w.settles, "every change went through a settle frame; nothing runs between them");
+});
+
+scenario("a part seen earlier in the visit is described in full from a row of another tab", () => {
+	const tabs = [
+		{ name: "Habs", parts: [part(21, "Hab A"), part(22, "Hab B")], stat: "$VALUE" },
+		{ name: "Engines", parts: [part(31, "Engine A", { stat: 30 }), part(32, "Engine B", { stat: 40 })] },
+	];
+	const w = makeWorld({ tabs, start: 0, store: true, makers: { 32: "Slayton Aerospace\tEngine\tFast\t" }, shipped: { 32: "Slayton Aerospace\tEngine\t\t" } });
+	w.game.show();
+	// The engine is previewed on its own tab: the game sends its card.
+	w.browser.onAct("cat", String(w.tile(["Engines"]).id));
+	w.browser.selectPart("32");
+	const info = gameCard("Engine B");
+	w.hub.dModule = info;
+	w.browser.learn(info);
+	// It is then moved to Habs.
+	const row32 = w.browser.partRows().find((r) => String(r.id) === "32");
+	expect(w.browser.saveAssign([w.browser.assignLine(row32, "Slayton Aerospace", "Engine", "Fast", "Habs", "MTSC")]) === true, "the engine is moved to Habs");
+	w.browser.onAct("cat", String(w.tile(["Habs"]).id));
+	const group = w.browser.flat.find((f) => f.type === "group" && String(f.key).indexOf("c:") === 0);
+	if (group && !group.open) w.browser.onAct("group", group.key);
+	const moved = w.shownIds().find((id) => id.indexOf("find:") === 0);
+	expect(moved !== undefined, "Habs lists it under Moved here");
+	w.hub.dModule = gameCard("Hab A", { sDescription: "A hab." });
+	w.reset();
+	pointAt(w, moved);
+	w.browser.previewMoved();
+	const card = w.hub.cardData();
+	expect(String(card.sModuleName) === "Engine B" && card.aStats === info.aStats && String(card.sDescription) === "An engine." && card.iModuleCost === 4200 && card.iModuleMass === 31, "the card has the stats, description, value and mass the game showed for it (" + JSON.stringify([card.sModuleName, card.iModuleCost, card.iModuleMass]) + ")");
+	expect(String(card.hsbNote) === "Moved here from Engines.", "and only says where it came from (" + card.hsbNote + ")");
+	expect(w.sent.length === 0 && w.game.previews.length === 0, "still with nothing sent to the game");
+	expect(w.notes.indexOf("HOVER card seen=1 moved=1") >= 0, "the log says it was seen (" + w.notes.join("; ") + ")");
+
+	// A saved row of a custom category is described the same way, as listed on its tab.
+	const c = makeWorld({ tabs, start: 0, cats: "C\tFavorites", makers: { 32: "Slayton Aerospace\tEngine\t\tFavorites" } });
+	c.game.show();
+	c.browser.onAct("cat", String(c.tile(["Engines"]).id));
+	c.browser.onAct("cat", String(c.tile(["Habs"]).id));
+	c.browser.onAct("cat", "Favorites");
+	const fav = c.shownIds().find((id) => id.indexOf("find:") === 0);
+	pointAt(c, fav);
+	const favCard = c.hub.cardData();
+	expect(favCard !== null && String(favCard.sModuleName) === "Engine B" && String(favCard.hsbNote).indexOf("Listed on Engines.") === 0, "a part of a custom category says the tab the game lists it on (" + (favCard ? favCard.hsbNote : "no card") + ")");
+	expect(String(favCard.hsbLine) === "Slayton Aerospace \u00B7 Engine", "a part with no tag has a line of maker and type (" + favCard.hsbLine + ")");
+});
+
+scenario("the keys or the controller on a Moved-here row describe it too, and so does its open menu", () => {
+	const w = padWorld();
+	const b = w.browser;
+	w.hub.dModule = gameCard("Hab B");
+	expect(b.previewRow() === null, "with the keys on the game's rows the card is the game's");
+	w.gameMoves(1);
+	w.press("Down");
+	w.press("Down");
+	expect(String(b.keyRow) === "32", "the keys stand on the moved part");
+	const row = b.previewRow();
+	expect(row !== null && String(row.formId) === "32" && b.previewMoved() === true, "that row is described, with no pointer on it");
+	expect(String(w.hub.cardData().sModuleName) === "Engine B", "the card shows it (" + w.hub.cardData().sModuleName + ")");
+	expect(w.game.previews.length === 0 && w.sent.length === 0, "nothing was sent to the game");
+	// Up gives the keys back: the card is the game's again.
+	w.press("Up");
+	expect(String(b.keyRow) === "" && b.previewRow() === null && w.hub.cardData() === w.hub.dModule, "Up gives the keys back and the card is the game's again");
+
+	// A pointer press on the row opens its menu: the row stays described while it is open.
+	const p = movedWorld();
+	p.hub.dModule = gameCard("Hab A");
+	p.browser.onAct("leaf", String(p.movedId()));
+	p.browser.onHover(-1, -1);
+	expect(p.menus.length === 1 && String(p.hub.cardData().sModuleName) === "Engine B", "with the menu open and the pointer off the list the card still shows the picked part");
+	// Selecting a row of the game's list ends it.
+	p.browser.selectPart("22");
+	expect(p.browser.previewRow() === null && p.hub.cardData() === p.hub.dModule, "a row of the game's list selected after that takes the card back");
+
+	// While the lap runs, in the grid, or with the palette closed nothing is described.
+	const q = movedWorld();
+	pointAt(q, q.movedId());
+	expect(q.browser.previewRow() !== null, "the row is described");
+	q.game.hide();
+	expect(q.browser.previewRow() === null, "not after the palette closed");
+});
+
 // ---- 7. the first in-game test of the parts view build -----------------------------------
 
 // Two tabs. Engine B (32) was moved to Habs with the Assign panel; its shipped row has
@@ -1123,7 +1292,7 @@ scenario("a rested hover previews nothing while the lap runs", () => {
 function movedWorld(extra) {
 	const tabs = [
 		{ name: "Habs", parts: [part(21, "Hab A"), part(22, "Hab B")], stat: "$VALUE" },
-		{ name: "Engines", parts: [part(31, "Engine A"), part(32, "Engine B")] },
+		{ name: "Engines", parts: [part(31, "Engine A", { stat: 30 }), part(32, "Engine B", { stat: 40 })] },
 	];
 	const w = makeWorld(Object.assign({
 		tabs, start: 0, store: true,
