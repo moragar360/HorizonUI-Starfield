@@ -178,6 +178,9 @@ package
       //    then walks on into the Moved-here rows, and Horizon returns true for that
       //    step as well. A movie spliced with the earlier line, wantsStick() with no
       //    arguments, still works; the stick then takes no part in the Moved-here rows.
+      //    Spacing inside the call does not matter: a decompiler may print
+      //    wantsStick(param4,param6). A check that a movie carries this line should
+      //    compare with all whitespace removed, as tests/probe_logic_test.cpp does.
       //    public function OnLeftStickInput(param1:Number, param2:Number, param3:Number, param4:Boolean, param5:Boolean, param6:uint):Boolean
       //    {
       //       if(this.hsb != null && this.hsb.wantsStick(param4, param6))

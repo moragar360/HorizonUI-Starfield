@@ -70,6 +70,18 @@ static bool Has(const std::string& text, const std::string& needle)
 	return text.find(needle) != std::string::npos;
 }
 
+// Text with every space, tab and line break removed, for a line whose spacing is the
+// decompiler's or the editor's to choose.
+static std::string Squeeze(const std::string& text)
+{
+	std::string out;
+	out.reserve(text.size());
+	for (const char c : text) {
+		if (c != ' ' && c != '\t' && c != '\r' && c != '\n') out.push_back(c);
+	}
+	return out;
+}
+
 // One movie function, through its closing brace at member indent.
 static std::string FunctionBody(const std::string& source, const std::string& name, const std::string& access = "private")
 {
@@ -1797,8 +1809,12 @@ static void CheckMovie(const fs::path& root)
 	Expect(Has(splice, "has no onAddedToStage") && Has(splice, "import HorizonShipBuilder;") && Has(splice, "Do not construct HorizonShipBuilderProbe here."),
 		"the splice builds the hub and leaves the probe to Probe=1");
 	Expect(Has(splice, "public function OnLeftStickInput(param1:Number, param2:Number, param3:Number, param4:Boolean, param5:Boolean, param6:uint):Boolean") &&
-		Has(splice, "if(this.hsb != null && this.hsb.wantsStick(param4, param6))") && Has(splice, "wantsStick() with no\n      //    arguments, still works"),
+		Has(Squeeze(splice), Squeeze("if(this.hsb != null && this.hsb.wantsStick(param4, param6))")) && Has(splice, "wantsStick() with no\n      //    arguments, still works"),
 		"the splice keeps the stick off the hidden lists while Horizon captures, and hands over the step and its direction");
+	Expect(Has(Squeeze("if (this.hsb!=null && this.hsb.wantsStick( param4,\tparam6 ))\r\n"), Squeeze("if(this.hsb != null && this.hsb.wantsStick(param4, param6))")) &&
+		!Has(Squeeze("this.hsb.wantsStick(param4)"), Squeeze("wantsStick(param4, param6)")) && !Has(Squeeze("this.hsb.wantsStick(param6, param4)"), Squeeze("wantsStick(param4, param6)")) &&
+		Has(splice, "compare with all whitespace removed"),
+		"the stick line is looked for with whitespace removed: its spacing is free, its arguments and their order are not, and the splice says so");
 
 	// Pill profile safety: never save over a file the movie could not use, never write what it
 	// could not read back, and never save before the profile reply.
