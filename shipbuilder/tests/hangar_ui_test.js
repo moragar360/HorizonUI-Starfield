@@ -1,6 +1,7 @@
-// Purpose: tests for the hangar page (the first Ship Services screen). They run the movie's
-//    own code (HsbHangar.as, HsbKit.as, HsbBox.as and the hangar wiring of
-//    HorizonShipBuilder.as) under Node on a stand-in screen with a toy game.
+// Purpose: tests for the hangar page (the first Ship Services screen) and for the system
+//    strip of the Upgrade Ship screen. They run the movie's own code (HsbHangar.as,
+//    HsbUpgrade.as, HsbKit.as, HsbBox.as and their wiring in HorizonShipBuilder.as) under
+//    Node on a stand-in screen with a toy game.
 // What is proven:
 //    1. the page is drawn only with the setting on and when every clip and field its cards
 //       read is there; anything missing, another page on top, the game's Repair hold
@@ -16,7 +17,11 @@
 //       the plugin is told to leave the wheel over the cards to the game;
 //    4. only the cards a feed changed are repainted, and nothing is drawn or kept while
 //       the page is not shown;
-//    5. the Probe=1 lines carry field and clip names only, never a value.
+//    5. the Probe=1 lines carry field and clip names only, never a value;
+//    6. the Upgrade Ship screen's strip is drawn only over the game's own strip and from
+//       complete data, follows the game's entries (its window, its selected and disabled
+//       ones), hands a press to the game's own entry or prompt event, repaints only when
+//       the game's entries changed, and goes back to the game when it cannot be drawn.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript).
 // Run: node shipbuilder/tests/hangar_ui_test.js
 // Dependencies: lib/as_harness.js, lib/as_screen.js. Text is measured by a fixed rule
@@ -24,7 +29,7 @@
 //    clip and field names are the ones the page expects. They were checked against the
 //    scripts of the current movie; what the game sends is checked in game
 //    (docs/mockups/ship_services_plan.md).
-// Author: Moragar. Last modified: 2026-12-10.
+// Author: Moragar. Last modified: 2026-12-11.
 "use strict";
 
 const path = require("path");
@@ -1190,6 +1195,455 @@ scenario("a selection the game changed by key is followed on the next pass", () 
 	const systems = w.h.gfx;
 	w.hub.adapt();
 	expect(w.h.gfx === systems, "a pass with nothing new repaints nothing");
+});
+
+// ---- 8. the Upgrade Ship screen's system strip ---------------------------------------------
+
+const ENTRIES = ["SystemEntry1_mc", "SystemEntry2_mc", "SystemEntry3_mc", "SystemEntry4_mc", "SystemEntry5_mc"];
+
+// The strip's class, read on top of the page's classes. A source tree without it fails here,
+// inside the scenario that asked.
+function loadUpgrade(large) {
+	const t = load(large);
+	t.Upgrade = harness.loadClass(path.join(asDir, "HsbUpgrade.as"), t.env);
+	return t;
+}
+
+// The systems of a ship as the game lists them for an upgrade; the fourth is one it disabled.
+function toySystems(count) {
+	const all = [
+		{ sSystemName: "Test Laser", sSystemType: "Weapon Zero", bSystemDisabled: false },
+		{ sSystemName: "Test Cannon", sSystemType: "Weapon One", bSystemDisabled: false },
+		{ sSystemName: "Test Engine", sSystemType: "Engine", bSystemDisabled: false },
+		{ sSystemName: "Test Shield Generator", sSystemType: "Shield", bSystemDisabled: true },
+		{ sSystemName: "Test Grav Drive", sSystemType: "Grav Drive", bSystemDisabled: false },
+		{ sSystemName: "Test Reactor", sSystemType: "Reactor", bSystemDisabled: false },
+		{ sSystemName: "Test Tank", sSystemType: "Fuel Tank", bSystemDisabled: false },
+	];
+	return { bShowUpgrades: true, aSystemEntries: all.slice(0, count === undefined ? 5 : count), uSelectedSystem: 0 };
+}
+
+// Purpose: the game's own strip on the toy document, as plain objects: five entry clips that
+//    show a window of the list (first: the index of the first one in view) and mark the
+//    selected one with the game's frame label. A click on an entry selects it, as the game's
+//    handler does. Inputs: the toy document, the feed, the selected index, the window start.
+function toyStrip(host, data, picked, first) {
+	const strip = host.SystemUpgrade_mc;
+	strip.visible = true;
+	const start = first || 0;
+	const kids = [];
+	ENTRIES.forEach((name, i) => {
+		const at = start + i;
+		const c = { name, parent: strip, visible: at < data.aSystemEntries.length, Index: at, currentFrameLabel: at === picked ? "Selected" : "Unselected", events: [] };
+		if (data.aSystemEntries[at] && data.aSystemEntries[at].bSystemDisabled) c.currentFrameLabel = "Disabled";
+		c.dispatchEvent = (ev) => {
+			c.events.push(ev.type);
+			if (ev.type === "click") {
+				for (const other of ENTRIES) if (strip[other].currentFrameLabel === "Selected") strip[other].currentFrameLabel = "Unselected";
+				c.currentFrameLabel = "Selected";
+			}
+			return true;
+		};
+		strip[name] = c;
+		kids.push(c);
+	});
+	kids.push({ name: "LeftArrow_mc" }, { name: "RightArrow_mc" });
+	strip.numChildren = kids.length;
+	strip.getChildAt = (i) => kids[i];
+	return strip;
+}
+
+const STEP_HELP = [
+	{ sText: "Previous Category", sEvent: "PrevCategory", sHoldText: "", bDisplayed: true },
+	{ sText: "Next Category", sEvent: "NextCategory", sHoldText: "", bDisplayed: true },
+	{ sText: "Exit", sEvent: "Cancel", sHoldText: "", bDisplayed: true },
+];
+const STEP_KEYS = { PrevCategory: "A", NextCategory: "D", Cancel: "Tab" };
+
+// Purpose: the strip with a stand-in hub. Outputs: the strip, the toy game, and what the
+//    strip asked the hub to do.
+function strip(t, data, picked, first, help, keys) {
+	const host = toyGame();
+	toyStrip(host, data, picked === undefined ? 0 : picked, first);
+	const calls = [];
+	const hub = {
+		dUpgrade: data, dHelp: help === undefined ? STEP_HELP : help,
+		keyName: (ev) => (keys || STEP_KEYS)[ev] || "",
+		hostClip: () => host,
+		sendHint: (ev) => calls.push("hint:" + ev),
+		clickNative: (clip) => { if (!clip) return false; clip.dispatchEvent({ type: "click" }); calls.push("click:" + clip.name); return true; },
+		mark: (key) => calls.push("mark:" + key),
+	};
+	const s = screen.build(t.Box, t.Upgrade, [t.kit], false);
+	s.name = "HsbUpgrade";
+	s.hsb = hub;
+	s.drawn = "";
+	s.showing = false;
+	return { s, hub, host, calls };
+}
+
+scenario("the strip's gate passes with every entry clip and field, and names the first thing missing", () => {
+	const t = loadUpgrade();
+	const gate = t.Upgrade.statics.gate;
+	const data = toySystems();
+	const host = toyGame();
+	const clip = toyStrip(host, data, 0);
+	expect(gate(clip, data) === "", "complete data: the strip is drawn");
+	expect(gate(null, data) === "clip:SystemUpgrade_mc", "no strip clip: the game's strip");
+	expect(gate(clip, null) === "data:-", "no feed yet: the game's strip");
+	expect(gate(clip, { bShowUpgrades: true }) === "data:aSystemEntries" && gate(clip, { aSystemEntries: "x" }) === "data:aSystemEntries", "a feed without a list of systems: the game's strip");
+	expect(gate(clip, { aSystemEntries: [] }) === "empty", "an empty list: the game's strip");
+	for (const name of ENTRIES) {
+		const h2 = toyGame();
+		const c2 = toyStrip(h2, data, 0);
+		delete c2[name];
+		expect(gate(c2, data) === "clip:" + name, "a strip without " + name + " stays the game's");
+	}
+	const noIndex = toyStrip(toyGame(), data, 0);
+	delete noIndex.SystemEntry2_mc.Index;
+	expect(gate(noIndex, data) === "index:SystemEntry2_mc", "an entry that does not say which system it shows: the game's strip");
+	const thrower = toyStrip(toyGame(), data, 0);
+	Object.defineProperty(thrower.SystemEntry1_mc, "Index", { get() { throw new Error("gone"); } });
+	expect(gate(thrower, data) === "index:SystemEntry1_mc", "an index that cannot be read counts as missing");
+	const far = toyStrip(toyGame(), data, 0);
+	far.SystemEntry5_mc.Index = 9;
+	expect(gate(far, data) === "range:SystemEntry5_mc", "an entry that names a system the list lacks: the game's strip");
+	const noName = toySystems();
+	delete noName.aSystemEntries[2].sSystemName;
+	expect(gate(toyStrip(toyGame(), noName, 0), noName) === "entry:sSystemName", "a system without a name: the game's strip");
+	const three = toySystems(3);
+	expect(gate(toyStrip(toyGame(), three, 0), three) === "", "three systems: the two entries the game hides are not looked at");
+	const none = toyStrip(toyGame(), data, 0);
+	for (const name of ENTRIES) none[name].visible = false;
+	expect(gate(none, data) === "noentry", "no entry in view: the game's strip");
+	const noType = toySystems();
+	delete noType.aSystemEntries[0].sSystemType;
+	expect(gate(toyStrip(toyGame(), noType, 0), noType) === "", "a system without a type is still drawn");
+});
+
+scenario("the cells follow the game's entries: its window, its selected one, its disabled ones", () => {
+	const t = loadUpgrade();
+	const rows = t.Upgrade.statics.rows;
+	const stamp = t.Upgrade.statics.stamp;
+	const data = toySystems(7);
+	const clip = toyStrip(toyGame(), data, 1);
+	const list = rows(clip, data);
+	expect(same(list.map((r) => r.index), [0, 1, 2, 3, 4]) && same(list.map((r) => r.clip), ENTRIES), "five systems are in view, in the game's order");
+	expect(same(list.map((r) => r.name), ["Test Laser", "Test Cannon", "Test Engine", "Test Shield Generator", "Test Grav Drive"]) && list[0].type === "Weapon Zero", "each cell has its system's name and type");
+	expect(same(list.map((r) => r.on), [false, true, false, false, false]), "the game's selected entry is the marked one");
+	expect(same(list.map((r) => r.off), [false, false, false, true, false]), "a system the game disabled is told apart");
+	expect(stamp(list) === "0,1+,2,3-,4", "the strip's stamp names the window, the selected and the disabled");
+	// The game scrolled its window to the last five.
+	const scrolled = toyStrip(toyGame(), data, 6, 2);
+	const late = rows(scrolled, data);
+	expect(same(late.map((r) => r.index), [2, 3, 4, 5, 6]) && late[4].name === "Test Tank" && late[4].on === true, "a window the game scrolled is followed by its entries' indexes");
+	const three = toySystems(3);
+	expect(rows(toyStrip(toyGame(), three, 2), three).length === 3, "entries the game hides are left out");
+	expect(same(rows(null, data), []) && same(rows(clip, null), []) && stamp([]) === "", "no clip or no feed: no cells");
+	const byLabel = toyStrip(toyGame(), data, 0);
+	byLabel.SystemEntry1_mc.currentFrameLabel = null;
+	byLabel.SystemEntry3_mc.currentLabel = "Selected";
+	expect(same(rows(byLabel, data).map((r) => r.on), [false, false, true, false, false]), "the label of an earlier frame counts too");
+});
+
+scenario("the strip draws one cell per system in view, with the step keys at its ends", () => {
+	const t = loadUpgrade();
+	const p = strip(t, toySystems(), 2);
+	p.s.show(true);
+	p.s.paintStrip();
+	const w = words(p.s);
+	expect(same(w.filter((x) => x !== "A" && x !== "D"), ["WEAPON ZERO", "TEST LASER", "WEAPON ONE", "TEST CANNON", "ENGINE", "TEST ENGINE", "SHIELD", "TEST SHIELD", "GENERATOR", "GRAV DRIVE", "TEST GRAV DRIVE"]),
+		"each cell shows the type over the name, in capitals, and a long name takes two lines (" + w.join("|") + ")");
+	expect(w.includes("A") && w.includes("D"), "the two step keys are the ones the game has bound");
+	const cells = hitsOf(p.s, "sys");
+	expect(same(cells.map((r) => r.data), ["SystemEntry1_mc", "SystemEntry2_mc", "SystemEntry3_mc", "SystemEntry5_mc"]), "every system takes a press except the one the game disabled");
+	expect(same(hitsOf(p.s, "step").map((r) => r.data), ["PrevCategory", "NextCategory"]), "each step key takes a press");
+	expect(fills(p.s, 0x142D33).length === 1 && fills(p.s, 0x142D33)[0].x === cells[2].x, "only the game's selected cell is marked, and it is the third");
+	expect(p.s.boxW > 0 && p.s.boxH > 0 && cells.every((r) => r.x >= 0 && r.x + r.w <= p.s.boxW && r.y >= 0 && r.y + r.h <= p.s.boxH), "every cell lies inside the strip's card");
+	for (let i = 1; i < cells.length; i++) expect(cells[i].x >= cells[i - 1].x + cells[i - 1].w, "cell " + (i + 1) + " does not overlap the one before it");
+	const texts = screen.textsOf(p.s);
+	const widest = Math.max(...texts.map((f) => f.x + f.width));
+	expect(widest <= p.s.boxW, "no text runs past the card");
+	const dim = texts.filter((f) => f.text === "TEST SHIELD" || f.text === "GENERATOR");
+	expect(dim.length === 2 && dim.every((f) => (f.format.color >>> 0) === 0x5C646A) && dim[1].y > dim[0].y && dim[1].x === dim[0].x, "the disabled system's name is dimmed, its second line under the first");
+	const rowsOfText = texts.filter((f) => f.text !== "A" && f.text !== "D");
+	expect(rowsOfText.every((f) => f.y >= cells[0].y && f.y + f.height <= cells[0].y + cells[0].h + 1), "every line of text lies inside its cell's height");
+});
+
+scenario("a name is one line when it fits, two when it does not, and only then ends in an ellipsis", () => {
+	const t = loadUpgrade();
+	const short = strip(t, toySystems(3), 0);
+	short.s.show(true);
+	short.s.paintStrip();
+	const data = toySystems(3);
+	data.aSystemEntries[0].sSystemName = "An Extremely Long Test Weapon Name That Cannot Fit Even Two Lines Of One Cell";
+	data.aSystemEntries[1].sSystemName = "Unbreakablesingletestwordthatiswiderthanthecell";
+	const p = strip(t, data, 0);
+	p.s.show(true);
+	p.s.paintStrip();
+	expect(p.s.boxH > short.s.boxH, "a strip with a two-line name is taller than one without");
+	const cells = hitsOf(p.s, "sys");
+	const texts = screen.textsOf(p.s);
+	const first = texts.filter((f) => f.text.indexOf("AN EXTREMELY") === 0)[0];
+	const rest = texts.filter((f) => f.x === first.x && f.y > first.y)[0];
+	expect(first !== undefined && !first.text.endsWith("\u2026") && rest !== undefined && rest.text.endsWith("\u2026"), "the first line breaks between words; the second ends in an ellipsis");
+	expect(first.x + first.width <= cells[0].x + cells[0].w && rest.x + rest.width <= cells[0].x + cells[0].w, "both lines stay in their cell");
+	const word = texts.filter((f) => f.text.indexOf("UNBREAKABLE") === 0);
+	expect(word.length === 1 && word[0].text.endsWith("\u2026") && word[0].x + word[0].width <= cells[1].x + cells[1].w, "one word wider than the cell is one line with an ellipsis");
+	expect(cells.every((r) => r.h === cells[0].h), "every cell has the same height");
+});
+
+scenario("the step keys are drawn only for steps the game's prompts offer", () => {
+	const t = loadUpgrade();
+	const none = strip(t, toySystems(), 0, 0, [{ sText: "Exit", sEvent: "Cancel", bDisplayed: true }]);
+	none.s.show(true);
+	none.s.paintStrip();
+	expect(hitsOf(none.s, "step").length === 0 && !words(none.s).includes("A"), "no step prompt: no step key, and nothing to press for it");
+	const hidden = strip(t, toySystems(), 0, 0, STEP_HELP.map((h) => Object.assign({}, h, { bDisplayed: false })));
+	hidden.s.show(true);
+	hidden.s.paintStrip();
+	expect(hitsOf(hidden.s, "step").length === 0, "a prompt the game does not display counts as not offered");
+	const noList = strip(t, toySystems(), 0, 0, null);
+	noList.s.show(true);
+	noList.s.paintStrip();
+	expect(hitsOf(noList.s, "step").length === 0 && hitsOf(noList.s, "sys").length === 4, "no prompt list at all: the cells are still drawn");
+	const unbound = strip(t, toySystems(), 0, 0, STEP_HELP, {});
+	unbound.s.show(true);
+	unbound.s.paintStrip();
+	expect(hitsOf(unbound.s, "step").length === 2, "a step with no key bound still gives the mouse a target");
+});
+
+scenario("a press goes to the game's own entry or sends the game's own event", () => {
+	const t = loadUpgrade();
+	const p = strip(t, toySystems(), 0);
+	p.s.show(true);
+	p.s.paintStrip();
+	p.s.onAct("sys", "SystemEntry3_mc");
+	expect(same(p.calls, ["click:SystemEntry3_mc", "mark:Upgrade"]) && same(p.host.SystemUpgrade_mc.SystemEntry3_mc.events, ["click"]), "a press on a cell clicks the game's entry, and the strip is marked for a repaint");
+	expect(p.s.selectionMoved() === true, "the game selected it: the strip no longer shows what the game does");
+	p.s.paintStrip();
+	expect(p.s.selectionMoved() === false && fills(p.s, 0x142D33)[0].x === hitsOf(p.s, "sys")[2].x, "after the repaint the third cell is the marked one");
+	p.calls.length = 0;
+	p.s.onAct("step", "NextCategory");
+	p.s.onAct("step", "PrevCategory");
+	expect(same(p.calls, ["hint:NextCategory", "mark:Upgrade", "hint:PrevCategory", "mark:Upgrade"]), "a press on a step key sends that prompt's own event");
+	p.calls.length = 0;
+	p.s.onAct("sys", "SystemEntry9_mc");
+	expect(p.calls.length === 0, "an entry the game does not have: nothing is sent");
+	p.s.onAct("other", null);
+	expect(p.calls.length === 0, "an id the strip does not know does nothing");
+});
+
+scenario("a hidden strip keeps nothing and takes no press", () => {
+	const t = loadUpgrade();
+	const p = strip(t, toySystems(), 0);
+	p.s.show(true);
+	p.s.paintStrip();
+	expect(p.s.visible === true && p.s.hits.length > 0, "shown: drawn");
+	p.s.show(false);
+	expect(p.s.visible === false && p.s.hits.length === 0 && p.s.boxW === 0 && p.s.boxH === 0 && words(p.s).length === 0, "hidden: emptied");
+	expect(p.s.selectionMoved() === false, "and the game's entries are not read for it");
+});
+
+scenario("the large-text movie grows the cells with the text", () => {
+	const small = strip(loadUpgrade(), toySystems(), 0);
+	small.s.show(true);
+	small.s.paintStrip();
+	const big = strip(loadUpgrade(true), toySystems(), 0);
+	big.s.show(true);
+	big.s.paintStrip();
+	expect(big.s.boxW > small.s.boxW && big.s.boxH > small.s.boxH, "the strip is wider and taller there");
+	const cells = hitsOf(big.s, "sys");
+	expect(cells.every((r) => r.x + r.w <= big.s.boxW), "and its cells still lie inside the card");
+});
+
+// Purpose: the hub in the builder with the game's system strip up, and the real strip.
+// Outputs: hubWith's world plus the strip (u) and the feed.
+function upgradeWorld(t, data, picked, settingOn) {
+	const w = hubWith(t, undefined, settingOn);
+	const feed = data || toySystems();
+	w.host.HangarInfoPanel_mc.visible = false;
+	w.host.PowerAllocation_mc.visible = true;
+	toyStrip(w.host, feed, picked === undefined ? 0 : picked);
+	const u = screen.build(t.Box, t.Upgrade, [t.kit], false);
+	u.name = "HsbUpgrade";
+	u.hsb = w.hub;
+	u.drawn = "";
+	u.showing = false;
+	u.visible = false;
+	w.hub.upgrade = u;
+	w.hub.dUpgrade = feed;
+	w.hub.dHelp = STEP_HELP;
+	w.hub.keyName = (ev) => STEP_KEYS[ev] || "";
+	w.hub.upgradeWhy = "-";
+	w.hub.upgradeFault = false;
+	w.u = u;
+	w.feed = feed;
+	return w;
+}
+
+scenario("the hub draws the strip over the game's own, from complete data only", () => {
+	const t = loadUpgrade();
+	const w = upgradeWorld(t);
+	w.hub.adapt();
+	expect(w.hub.vis.Upgrade === true && w.u.visible === true && hitsOf(w.u, "sys").length === 4, "the strip is drawn");
+	expect(w.notes.includes("UPGRADE styled") && w.notes.filter((n) => n.indexOf("UPGRADE") === 0).length === 1, "one log line says so");
+	expect(w.covers.SystemUpgrade_mc === true, "the game's own strip is covered");
+	expect(w.hub.vis.Hangar === false && w.h.visible === false, "the hangar page is not drawn in the builder");
+	const drawn = w.u.gfx;
+	w.notes.length = 0;
+	w.hub.adapt();
+	w.hub.adapt();
+	expect(w.notes.length === 0 && w.u.gfx === drawn, "later passes log nothing and repaint nothing");
+	const cases = [
+		["no feed yet", (x) => { x.hub.dUpgrade = null; }, "UPGRADE vanilla why=data:-"],
+		["an empty list", (x) => { x.hub.dUpgrade = { aSystemEntries: [] }; }, "UPGRADE vanilla why=empty"],
+		["a missing entry clip", (x) => { delete x.host.SystemUpgrade_mc.SystemEntry4_mc; }, "UPGRADE vanilla why=clip:SystemEntry4_mc"],
+		["an entry without its index", (x) => { delete x.host.SystemUpgrade_mc.SystemEntry1_mc.Index; }, "UPGRADE vanilla why=index:SystemEntry1_mc"],
+		["the setting turned off", (x) => { t.Hub.proto.applyKey.call(x.hub, "hangar", "0"); }, "UPGRADE vanilla why=off"],
+	];
+	for (const [what, breakIt, line] of cases) {
+		const x = upgradeWorld(t);
+		x.hub.adapt();
+		x.notes.length = 0;
+		breakIt(x);
+		x.hub.adapt();
+		expect(x.hub.vis.Upgrade === false && x.u.visible === false && x.covers.SystemUpgrade_mc === false && x.u.hits.length === 0, what + ": the game's own strip is in view, uncovered, and Horizon draws none");
+		expect(same(x.notes.filter((n) => n.indexOf("UPGRADE") === 0), [line]), what + ": one line says why (" + line + ")");
+	}
+});
+
+scenario("the strip is drawn only while the game shows its own strip in the builder", () => {
+	const t = loadUpgrade();
+	const w = upgradeWorld(t);
+	w.host.SystemUpgrade_mc.visible = false;
+	w.hub.adapt();
+	expect(w.hub.vis.Upgrade === false && w.u.visible === false && w.covers.SystemUpgrade_mc === false && !w.notes.some((n) => n.indexOf("UPGRADE") === 0), "the game shows no strip: nothing is drawn, covered or logged");
+	w.host.SystemUpgrade_mc.visible = true;
+	w.hub.adapt();
+	expect(w.hub.vis.Upgrade === true && w.covers.SystemUpgrade_mc === true, "the game shows its strip: Horizon's is drawn over it");
+	// The game closes the strip: Horizon's goes with it and its cover is lifted.
+	w.host.SystemUpgrade_mc.visible = false;
+	w.hub.adapt();
+	expect(w.hub.vis.Upgrade === false && w.u.visible === false && w.u.hits.length === 0 && w.covers.SystemUpgrade_mc === false, "the game hides its strip: Horizon's is emptied and the cover lifted");
+	// Back on the hangar page with the game's strip still up, the hangar rule stands: the game's own page.
+	w.host.SystemUpgrade_mc.visible = true;
+	w.host.HangarInfoPanel_mc.visible = true;
+	w.host.PowerAllocation_mc.visible = false;
+	w.notes.length = 0;
+	w.hub.adapt();
+	expect(w.hub.vis.Upgrade === false && w.covers.SystemUpgrade_mc === false && w.hub.vis.Hangar === false, "on the hangar page neither the strip nor the page is drawn over the game's strip");
+	expect(same(w.notes, ["HANGAR vanilla why=page:SystemUpgrade_mc"]), "and the hangar page says why, as before");
+});
+
+scenario("a system the game selected by key is followed on the next pass, and an idle pass reads on", () => {
+	const t = loadUpgrade();
+	const w = upgradeWorld(t);
+	w.hub.adapt();
+	const cells = hitsOf(w.u, "sys");
+	expect(fills(w.u, 0x142D33)[0].x === cells[0].x, "the first system is selected at first");
+	const game = w.host.SystemUpgrade_mc;
+	game.SystemEntry1_mc.currentFrameLabel = "Unselected";
+	game.SystemEntry3_mc.currentFrameLabel = "Selected";
+	w.hub.adapt();
+	expect(fills(w.u, 0x142D33).length === 1 && fills(w.u, 0x142D33)[0].x === hitsOf(w.u, "sys")[2].x, "the cell the game selected is the marked one");
+	const drawn = w.u.gfx;
+	w.hub.adapt();
+	expect(w.u.gfx === drawn, "a pass with nothing new repaints nothing");
+	// The game scrolls its window (more systems than entries): the cells follow.
+	const seven = toySystems(7);
+	const x = upgradeWorld(t, seven, 0);
+	x.hub.adapt();
+	expect(words(x.u).includes("TEST LASER") && !words(x.u).includes("TEST TANK"), "the first five of seven are in view");
+	toyStrip(x.host, seven, 6, 2);
+	x.hub.adapt();
+	expect(words(x.u).includes("TEST TANK") && !words(x.u).includes("TEST LASER"), "after the game scrolled, the last five are");
+});
+
+scenario("the upgrade feed repaints the strip, and a press reaches the game through the hub", () => {
+	const t = loadUpgrade();
+	const w = upgradeWorld(t);
+	t.Hub.proto.listenUpgrade.call(w.hub);
+	expect(typeof w.subs.SystemUpgradeData === "function", "the hub listens to the game's upgrade feed");
+	w.hub.mark = function (key) { this.dirty[key] = true; };
+	w.hub.adapt();
+	const other = toySystems(3);
+	toyStrip(w.host, other, 1);
+	w.send("SystemUpgradeData", other);
+	expect(w.hub.dUpgrade === other && w.hub.dirty.Upgrade === true, "a feed is kept and marks the strip");
+	w.hub.adapt();
+	expect(hitsOf(w.u, "sys").length === 3 && fills(w.u, 0x142D33)[0].x === hitsOf(w.u, "sys")[1].x, "the strip is redrawn from the new list");
+	const sent = [];
+	w.hub.sendHint = (ev) => sent.push(ev);
+	t.Hub.proto.act.call(w.hub, w.u, "sys", "SystemEntry3_mc");
+	expect(same(w.host.SystemUpgrade_mc.SystemEntry3_mc.events, ["click"]), "a press on a cell clicks the game's own entry");
+	t.Hub.proto.act.call(w.hub, w.u, "step", "NextCategory");
+	expect(same(sent, ["NextCategory"]), "a press on a step key sends the game's own event");
+	w.hub.adapt();
+	expect(fills(w.u, 0x142D33)[0].x === hitsOf(w.u, "sys")[2].x, "the next pass shows the game's new selection");
+});
+
+scenario("a strip that fails to draw goes back to the game for the rest of the visit", () => {
+	const t = loadUpgrade();
+	const w = upgradeWorld(t);
+	w.u.paintStrip = () => { const e = new Error("x"); e.errorID = 1009; throw e; };
+	w.hub.adapt();
+	expect(w.notes.includes("UPGRADE fault 1009") && w.u.visible === false, "the fault is logged once and the strip is hidden");
+	w.hub.adapt();
+	expect(w.hub.vis.Upgrade === false && w.covers.SystemUpgrade_mc === false && w.notes.includes("UPGRADE vanilla why=fault"), "the game's own strip is uncovered, with the reason");
+	w.notes.length = 0;
+	w.hub.adapt();
+	expect(w.notes.length === 0, "and nothing more is logged");
+});
+
+scenario("Hide all hides the strip with the other panels, and Probe=1 logs counts only", () => {
+	const t = loadUpgrade();
+	const w = upgradeWorld(t);
+	w.hub.adapt();
+	w.hub.hideAll = true;
+	w.hub.dirty.Upgrade = true;
+	w.hub.adapt();
+	expect(w.u.visible === false && w.u.hits.length === 0, "Hide all: the strip is hidden and takes no press");
+	w.hub.hideAll = false;
+	w.hub.dirty.Upgrade = true;
+	w.hub.adapt();
+	expect(w.u.visible === true && hitsOf(w.u, "sys").length === 4, "Show all: it is back");
+	const p = upgradeWorld(t);
+	p.hub.debugOn = true;
+	p.hub.adapt();
+	const lines = p.notes.filter((n) => n.indexOf("UPGRADE") === 0);
+	expect(lines[0] === "UPGRADE styled" && lines[1] === "UPGRADE clips strip=SystemEntry1_mc,SystemEntry2_mc,SystemEntry3_mc,SystemEntry4_mc,SystemEntry5_mc,LeftArrow_mc,RightArrow_mc", "Probe=1 lists the game strip's clip names");
+	expect(/^UPGRADE drawn hits=\d+ w=\d+ prompts=[01] bar=\S+$/.test(lines[2]) && lines.length === 3, "and one line of counts per paint (" + lines[2] + ")");
+	expect(!lines.some((n) => /Test|TEST/.test(n)), "no system name is logged");
+});
+
+scenario("the strip sits in the middle above the stats bar and clears the prompt bar", () => {
+	const t = loadUpgrade();
+	const w = upgradeWorld(t);
+	w.hub.adapt();
+	const view = { x: 0, y: 0, width: 1920, height: 1080 };
+	w.hub.stats = { visible: true, x: 424, y: 947, boxW: 1464, boxH: 96 };
+	w.hub.hints = { visible: false, x: 0, y: 0, boxW: 0, boxH: 0 };
+	const placeUpgrade = t.Hub.proto.placeUpgrade;
+	placeUpgrade.call(w.hub, view, 33, 1043, 1);
+	expect(Math.abs(w.u.x + w.u.boxW / 2 - 960) < 1, "with no prompt bar the strip is centered");
+	expect(w.u.y + w.u.boxH === 947 - t.Hub.statics.BAR_GAP, "its bottom is one bar gap above the stats bar");
+	w.hub.hints = { visible: true, x: 1298, y: 893, boxW: 590, boxH: 43 };
+	placeUpgrade.call(w.hub, view, 33, 1043, 1);
+	expect(w.u.x + w.u.boxW <= 1298 - t.Hub.statics.BAR_GAP && w.u.x >= 33, "beside an open prompt bar it moves left, clear of the bar");
+	w.hub.hints = { visible: true, x: 600, y: 893, boxW: 1288, boxH: 43 };
+	placeUpgrade.call(w.hub, view, 33, 1043, 1);
+	expect(w.u.x === 33, "it never moves past the left edge");
+	w.hub.collapsed = { Stats: true };
+	w.hub.hints = { visible: false, x: 0, y: 0, boxW: 0, boxH: 0 };
+	placeUpgrade.call(w.hub, view, 33, 1043, 1);
+	expect(w.u.y + w.u.boxH === 1043, "with the stats bar folded it sits on the bottom edge");
+	placeUpgrade.call(w.hub, view, 33, 1043, 1.2);
+	expect(w.u.scaleX === 1.2 && Math.abs(w.u.x + w.u.boxW * 1.2 / 2 - 960) < 1, "the UI scale is applied and the strip stays centered");
+	w.u.visible = false;
+	const before = w.u.x;
+	placeUpgrade.call(w.hub, { x: 0, y: 0, width: 1280, height: 720 }, 33, 683, 1);
+	expect(w.u.x === before, "a hidden strip is not placed");
 });
 
 console.log("");

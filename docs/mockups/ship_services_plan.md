@@ -1,10 +1,11 @@
 # Ship Services first screen in the Horizon style: mapping, what was built, what to check
 
-Last modified: 2026-12-09.
+Last modified: 2026-12-11.
 
 - Mockup: `docs/mockups/ship_services_hangar.html` (open it in a browser; one file, styles inside it).
 - Render of the mockup: `docs/mockups/ship_services_hangar.png` (1920 x 1080).
-- Code: `shipbuilder/actionscript/HsbHangar.as` (the cards) and the hangar wiring in
+- Code: `shipbuilder/actionscript/HsbHangar.as` (the cards), `HsbUpgrade.as` (the Upgrade
+  Ship screen's system strip) and their wiring in
   `shipbuilder/actionscript/HorizonShipBuilder.as`.
 - Tests: `shipbuilder/tests/hangar_ui_test.js`, and `CheckHangar` in
   `shipbuilder/tests/probe_logic_test.cpp`.
@@ -77,7 +78,7 @@ the hangar panel, `bShowBuilder` shows the builder, `bShowSpinner` the wait spin
 | Inspect, Ship Builder, Upgrade Ship, Exit | `ButtonBar_mc` | `ShipBuilderHelpList.aHelpList`: `sText`, `sEvent`, `sHoldText`, `bDisplayed`; `ControlMapData` for the keys | `ShipEditor_OnHintButtonActivated` with the prompt's own `sEvent` |
 | Repair (hold) | `RepairMeter_mc` | `RepairButtonData` | stays the game's own control: while the game shows it, the whole page is the game's own (see "Fallback", reason `page:RepairMeter_mc`) |
 | Wait spinner | `Spinner_mc` | `HangarData.bShowSpinner` | stays the game's own: while it shows, the whole page is the game's own (reason `page:Spinner_mc`) |
-| Upgrade Ship list | `SystemUpgrade_mc` | `SystemUpgradeData` | stays the game's own page |
+| Upgrade Ship: the strip of systems | `SystemUpgrade_mc` on the document, with `SystemEntry1_mc` to `SystemEntry5_mc` (each says which system it shows with `Index`; the selected one is on its `Selected` frame) | `SystemUpgradeData`: `aSystemEntries` (`sSystemName`, `sSystemType`, `bSystemDisabled`) | a click on an entry selects that system and opens its upgrades (the game's own handler sends `ShipEditor_SystemSelected`); the keys bound to `PrevCategory` and `NextCategory` step through the systems. See "The Upgrade Ship screen" |
 
 ## What was built
 
@@ -103,6 +104,37 @@ the hangar panel, `bShowBuilder` shows the builder, `bShowSpinner` the wait spin
   a click on a prompt or a ship key cap sends the game's own hint event, the Select System line
   goes back to the overview, and the REACTOR row selects the reactor.
 
+## The Upgrade Ship screen
+
+"Upgrade Ship" on the hangar page opens the builder in its upgrade mode. The builder's panels
+there were already Horizon's. The row of the ship's systems at the bottom (weapon groups,
+engine, shield, grav drive and so on) was still the game's own strip, `SystemUpgrade_mc`.
+
+- `HsbUpgrade.as` now draws that row as one Horizon card: one cell per system the game has
+  in view, with the system's type over its name, the selected one marked with the accent, a
+  disabled one dimmed. A name that does not fit takes a second line.
+- Which systems are in view and which one is selected is read from the game's own entry
+  clips, so the game still scrolls its own window and Horizon only follows it. It is read
+  when the feed arrives and on the passes after an input event, never on an idle frame.
+- A click on a cell clicks the game's own (hidden) entry. The two step keys at the ends of
+  the card are drawn only when the game's prompt list offers `PrevCategory` and
+  `NextCategory`; a click on one sends that prompt's own event, as the prompt bar does.
+  Keys stay with the game.
+- The game's strip is covered (alpha 0) only while Horizon's is drawn. The strip sits in the
+  middle of the row above the stats bar and moves left when the prompt bar is in its way.
+- Fallback, with one log line when the answer changes, `UPGRADE styled` or `UPGRADE vanilla
+  why=<reason>`: `off` (`HangarRestyle=0` turns the strip off with the hangar page),
+  `clip:<name>`, `data:-`, `data:aSystemEntries`, `empty`, `index:<entry>` (an entry that
+  does not say which system it shows), `range:<entry>`, `entry:sSystemName`, `noentry` and
+  `fault` (`UPGRADE fault <error number>`, the strip then stays the game's until the menu
+  closes). With `Probe=1` the log also has the clip names of the game's strip and one line
+  per paint with counts only: `UPGRADE drawn hits=<n> w=<n> prompts=<0|1> bar=<alpha>`
+  (`prompts`: Horizon's prompt bar is drawn; `bar`: the alpha of the game's own, 0 while it
+  is covered).
+- Not verified in the game: the entry clip names, `Index` and the `Selected` frame label
+  are checked at run time only. If this game version names them differently the log says
+  `UPGRADE vanilla why=...` and the game's strip shows as before.
+
 ## Fallback
 
 The page is drawn only when all of this holds; otherwise Horizon shows nothing there and the
@@ -118,7 +150,7 @@ game's own page is in view, as before. The log gets one line when the answer cha
 | `name:<field>`, `count:<field>`, `stats:<field>`, `power:<field>` | a provider did not send a field the cards read (`-`: the provider never sent anything) |
 | `stats:weapons` | the weapon groups are not lists |
 | `noship` | the game says there is no ship; it has its own card for that |
-| `page:<clip>` | another page or control of the game is up: the Upgrade Ship list, rename, the exit question, a builder page, the Repair hold button (`page:RepairMeter_mc`, while the game offers a repair) or the wait spinner (`page:Spinner_mc`, while the game loads a ship). Horizon's cards take every press on them and are drawn over the game's clips, so under a card the Repair button could not be held and the spinner could not be seen |
+| `page:<clip>` | another page or control of the game is up: the Upgrade Ship strip, rename, the exit question, a builder page, the Repair hold button (`page:RepairMeter_mc`, while the game offers a repair) or the wait spinner (`page:Spinner_mc`, while the game loads a ship). Horizon's cards take every press on them and are drawn over the game's clips, so under a card the Repair button could not be held and the spinner could not be seen |
 | `fault` | a card failed to draw (`HANGAR fault <error number>`); the page stays the game's until the menu closes |
 
 A provider the game does not have at all is logged once as `LISTEN miss <name>`.

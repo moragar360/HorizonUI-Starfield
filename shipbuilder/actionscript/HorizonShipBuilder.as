@@ -72,7 +72,8 @@ package
          "Hints":["ButtonBar_mc"],
          "Colors":["ColorPicker_mc"],
          "Flight":["FlightCheck_mc"],
-         "Hangar":["HangarInfoPanel_mc"]
+         "Hangar":["HangarInfoPanel_mc"],
+         "Upgrade":["SystemUpgrade_mc"]
       };
       private static const LOG_CAP:int = 200;
       // Private font strip height: two probe rows, then one row of clone cells.
@@ -230,6 +231,11 @@ package
       // logged once, and at most HANGAR_SHAPE_LINES of them in one session.
       private var hangarShapes:Object;
       private var hangarShapeCount:int = 0;
+      // Why the Upgrade Ship screen's system strip is the game's own right now ("" while
+      // Horizon draws it, "-" while the game does not show it). Logged when it changes.
+      private var upgradeWhy:String = "-";
+      // The strip failed to draw: it stays with the game until the menu closes.
+      private var upgradeFault:Boolean = false;
       internal var conflict:Boolean = false;
       internal var starFiles:Boolean = false;
       internal var lay:Object;
@@ -262,6 +268,8 @@ package
       internal var dShipStats:Object;
       internal var dHangarPower:Object;
       internal var dHangarInfo:Object;
+      // The Upgrade Ship screen's list of systems (SystemUpgradeData); see HsbUpgrade.
+      internal var dUpgrade:Object;
 
       private var power:HsbBox;
       private var card:HsbBox;
@@ -274,6 +282,7 @@ package
       internal var colors:HsbColors;
       internal var flight:HsbFlight;
       internal var hangar:HsbHangar;
+      internal var upgrade:HsbUpgrade;
       internal var pills:HsbPillModel;
       private var layer:Sprite;
       private var popLayer:Sprite;
@@ -339,7 +348,7 @@ package
          this.lay = {};
          this.collapsed = {};
          this.vis = {};
-         this.wantVis = {"Power":false,"Module":false,"Credits":false,"Browser":false,"Stats":false,"Hints":false,"Cluster":false,"Colors":false,"Flight":false,"Hangar":false};
+         this.wantVis = {"Power":false,"Module":false,"Credits":false,"Browser":false,"Stats":false,"Hints":false,"Cluster":false,"Colors":false,"Flight":false,"Hangar":false,"Upgrade":false};
          this.hangarShapes = {};
          this.covered = {};
          this.dirty = {};
@@ -2187,7 +2196,7 @@ package
 
       internal function markAll():void
       {
-         this.dirty = {"Power":true,"Module":true,"Credits":true,"Browser":true,"Stats":true,"Hints":true,"Cluster":true,"Colors":true,"Flight":true,"Notice":true,"Hangar":true};
+         this.dirty = {"Power":true,"Module":true,"Credits":true,"Browser":true,"Stats":true,"Hints":true,"Cluster":true,"Colors":true,"Flight":true,"Notice":true,"Hangar":true,"Upgrade":true};
          if(this.hangar != null) { this.hangar.touchAll(); }
          if(this.browser != null) { this.browser.invalidate(); }
          this.settle();
@@ -2233,6 +2242,8 @@ package
          this.stats = this.box("HsbStats");
          this.hangar = new HsbHangar(this.kit,this);
          this.hangar.attach(this.layer);
+         this.upgrade = new HsbUpgrade(this.kit,this);
+         this.layer.addChild(this.upgrade);
          this.notice = this.box("HsbNotice");
          this.popLayer = new Sprite();
          this.popLayer.name = "HsbPopups";
@@ -2274,6 +2285,7 @@ package
          this.sub("StaticData",function(param1:Object):void { dStatic = param1; });
          this.sub("HangarData",function(param1:Object):void { dHangar = param1; });
          this.listenHangar();
+         this.listenUpgrade();
          // Vanilla hides ButtonBar_mc here. The feed only arms a settle, so the Hints mirror follows.
          this.sub("ExitConfirmationData",function(param1:Object):void { });
          this.sub("PartEntries",function(param1:Object):void { browser.onParts(param1); });
@@ -2672,6 +2684,20 @@ package
          this.sub("ShipHangarModuleInfoData",function(param1:Object):void { self.dHangarInfo = param1; self.hangar.touch("systems"); self.hangarFeed("info","ShipHangarModuleInfoData",param1); });
       }
 
+      // Purpose: subscribe to the feed of the Upgrade Ship screen's system strip, the one
+      //    the game's own strip reads. Inputs: none. Outputs: the latest list kept for
+      //    HsbUpgrade and the strip marked for a repaint. The game fills its own strip from
+      //    this feed first (it subscribed first), so the repaint reads the game's entries
+      //    as they are after the feed.
+      // Dependencies: sub (a feed the game does not have is logged once as LISTEN miss and
+      //    the strip then stays the game's own, see upgradeReady), mark.
+      // Author: Moragar. Last modified: 2026-12-11.
+      private function listenUpgrade():void
+      {
+         var self:HorizonShipBuilder = this;
+         this.sub("SystemUpgradeData",function(param1:Object):void { self.dUpgrade = param1; self.mark("Upgrade"); });
+      }
+
       // Purpose: one feed of the hangar page arrived.
       // Inputs: the hangar card it changes (name, credits, systems, info, prompts); the
       //    feed's name and data for the Probe=1 log ("" and null for a feed the builder
@@ -2869,6 +2895,12 @@ package
          }
          // A system picked with a key the game handled itself: the card follows the game.
          if(styled && this.hangar.selectionMoved()) { this.dirty.Hangar = true; }
+         // The Upgrade Ship screen's system strip: drawn only while the game shows its own
+         // and everything the cells read is there; otherwise it is the game's strip.
+         var stripUp:Boolean = this.upgrade != null && !hangar && this.nativeOn(HsbUpgrade.CLIP);
+         if(!stripUp) { this.upgradeWhy = "-"; }
+         want.Upgrade = stripUp && this.upgradeReady();
+         if(want.Upgrade == true && this.upgrade.selectionMoved()) { this.dirty.Upgrade = true; }
          var changed:Boolean = false;
          if(this.vis.Browser == true && want.Browser != true) { this.notePaletteLost(); }
          var key:String;
@@ -2903,6 +2935,8 @@ package
             else if(param1 && key == "Credits") { on = this.vis.Hangar == true && this.hangar.creditsOn; }
             else if(param1 && key == "Hints") { on = this.vis.Hangar == true && this.hangar.promptsOn; }
             else if(param1 && key == "Module") { on = this.vis.Hangar == true && this.hangar.cardOn; }
+            // The game's system strip is covered only while Horizon draws its own.
+            if(key == "Upgrade") { on = !param1 && this.vis.Upgrade == true; }
             var names:Array = COVERS[key] as Array;
             var i:int = 0;
             while(i < names.length)
@@ -3031,9 +3065,71 @@ package
                if(this.flight.visible) { this.flight.paint(this.dFlight); }
                break;
             case "Hangar": this.paintHangar(); break;
+            case "Upgrade": this.paintUpgrade(); break;
             case "Notice": this.paintNotice(); break;
          }
          this.place();
+      }
+
+      // Purpose: whether Horizon draws the Upgrade Ship screen's system strip on this pass.
+      // Inputs: none (the HangarRestyle setting, the game's strip, the latest
+      //    SystemUpgradeData).
+      // Outputs: true when the setting is on, the strip did not fail to draw this visit and
+      //    HsbUpgrade.gate finds every clip and field the cells read. When the answer or
+      //    its reason changes, one log line: "UPGRADE styled" or "UPGRADE vanilla
+      //    why=<what is missing>"; with Probe=1 also the clip names of the game's strip
+      //    (names only), so an entry clip this game version names differently shows.
+      // Dependencies: called from adapt() only while the game shows SystemUpgrade_mc in the
+      //    builder, so it runs on settle frames after an event, never on an idle frame.
+      // Author: Moragar. Last modified: 2026-12-11.
+      private function upgradeReady():Boolean
+      {
+         var strip:Object = this.clip(HsbUpgrade.CLIP);
+         var why:String = "";
+         if(!this.hangarRestyle) { why = "off"; }
+         else if(this.upgradeFault) { why = "fault"; }
+         else { why = HsbUpgrade.gate(strip,this.dUpgrade); }
+         if(why != this.upgradeWhy)
+         {
+            this.upgradeWhy = why;
+            this.note(why.length == 0 ? "UPGRADE styled" : "UPGRADE vanilla why=" + why);
+            if(this.debugOn) { this.noteNames("UPGRADE clips strip=",HsbHangar.childNames(strip)); }
+         }
+         return why.length == 0;
+      }
+
+      // Purpose: show, hide or repaint the Upgrade Ship screen's system strip.
+      // Inputs: none (vis.Upgrade, set by adapt; Hide all hides it with the other panels).
+      // Outputs: the strip drawn or emptied. A strip that fails to draw is logged once and
+      //    goes back to the game until the menu closes (upgradeReady), so a half-drawn
+      //    strip never sits over the game's hidden one. With Probe=1, one line per paint
+      //    with counts only: cells drawn, hits, and whether the game's prompt bar is
+      //    covered (its alpha), since the strip's step keys stand beside Horizon's own
+      //    prompt bar.
+      // Dependencies: HsbUpgrade.show and paintStrip; adapt runs again on the armed settle.
+      // Author: Moragar. Last modified: 2026-12-11.
+      private function paintUpgrade():void
+      {
+         if(this.upgrade == null) { return; }
+         var on:Boolean = this.shown("Upgrade") && !this.upgradeFault;
+         this.upgrade.show(on);
+         if(!on) { return; }
+         try
+         {
+            this.upgrade.paintStrip();
+            if(this.debugOn)
+            {
+               var bar:DisplayObject = this.clip("ButtonBar_mc");
+               this.note("UPGRADE drawn hits=" + this.upgrade.hits.length + " w=" + int(this.upgrade.boxW) + " prompts=" + (this.shown("Hints") ? 1 : 0) + " bar=" + (bar != null ? String(bar.alpha) : "-"));
+            }
+         }
+         catch(err:Error)
+         {
+            this.upgradeFault = true;
+            this.upgrade.show(false);
+            this.note("UPGRADE fault " + err.errorID);
+            this.settle();
+         }
       }
 
       // Purpose: show, hide or repaint the hangar page's cards.
@@ -3160,6 +3256,7 @@ package
          if(this.folded("Hints")) { this.hints.y = r.y + r.height - 28 - this.hints.boxH * sc; }
          this.anchorAll(r);
          if(this.hangar != null) { this.hangar.layout(r,dm,sc,extra); }
+         this.placeUpgrade(r,left,bottom,sc);
          if(this.notice.visible)
          {
             this.notice.x = r.x + (r.width - this.notice.boxW) / 2;
@@ -4106,6 +4203,7 @@ package
          var boxes:Array = [this.power,this.card,this.flight,this.cluster,this.credits,this.browser,this.colors,this.hints,this.stats];
          // The hangar page's cards take presses too, so a click on one never reaches the ship.
          if(this.hangar != null) { boxes.push(this.hangar,this.hangar.nameBox,this.hangar.creditsBox,this.hangar.infoBox,this.hangar.promptBox); }
+         if(this.upgrade != null) { boxes.push(this.upgrade); }
          var i:int = 0;
          while(i < boxes.length)
          {
@@ -4151,6 +4249,7 @@ package
          if(i >= 0) { return this.pops[i] as HsbBox; }
          var boxes:Array = [this.cluster,this.browser,this.colors,this.credits,this.power,this.card,this.flight,this.hints,this.stats];
          if(this.hangar != null) { boxes.push(this.hangar,this.hangar.nameBox,this.hangar.creditsBox,this.hangar.infoBox,this.hangar.promptBox); }
+         if(this.upgrade != null) { boxes.push(this.upgrade); }
          var k:int = 0;
          while(k < boxes.length)
          {
@@ -4456,6 +4555,28 @@ package
          if(param1.parent != null) { param1.parent.removeChild(param1); }
          this.kit.forget(param1);
          this.place();
+      }
+
+      // Purpose: place the Upgrade Ship screen's system strip: in the middle of the screen,
+      //    on the row above the stats bar (the row of the prompt bar), where the game has
+      //    its own strip. Inputs: the visible screen rectangle, the left and bottom edges
+      //    place() uses, and the UI scale. Outputs: the strip's position and scale. Beside
+      //    an open prompt bar the strip moves left until the two are clear of each other,
+      //    never past the left edge. Dependencies: called from place() after the prompt
+      //    and stats bars are placed; BAR_GAP.
+      // Author: Moragar. Last modified: 2026-12-11.
+      private function placeUpgrade(param1:Object, param2:Number, param3:Number, param4:Number):void
+      {
+         var strip:HsbUpgrade = this.upgrade;
+         if(strip == null || !strip.visible) { return; }
+         strip.scaleX = param4;
+         strip.scaleY = param4;
+         var w:Number = strip.boxW * param4;
+         var floor:Number = this.stats.visible && !this.folded("Stats") ? this.stats.y - BAR_GAP : param3;
+         var x:Number = param1.x + (param1.width - w) / 2;
+         if(this.hints.visible && !this.folded("Hints") && this.hints.boxW > 0 && x + w > this.hints.x - BAR_GAP) { x = this.hints.x - BAR_GAP - w; }
+         strip.x = Math.max(param2,x);
+         strip.y = floor - strip.boxH * param4;
       }
 
       private function placePops(param1:Object):void

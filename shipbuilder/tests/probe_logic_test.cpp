@@ -2681,7 +2681,7 @@ static void CheckV6f(const fs::path& root)
 		bool noTopTest = true;
 		bool noDirectMenu = true;
 		for (const char* name : { "HorizonShipBuilder.as", "HsbBrowser.as", "HsbDialog.as", "HsbAssign.as", "HsbBulk.as", "HsbPillEditor.as", "HsbPillImport.as",
-				     "HsbSettings.as", "HsbColumns.as", "HsbBox.as", "HsbHangar.as", "HsbKit.as", "HsbArrange.as", "HsbColors.as", "HsbFlight.as", "HsbPillModel.as",
+				     "HsbSettings.as", "HsbColumns.as", "HsbBox.as", "HsbHangar.as", "HsbUpgrade.as", "HsbKit.as", "HsbArrange.as", "HsbColors.as", "HsbFlight.as", "HsbPillModel.as",
 				     "HsbJson.as", "HorizonShipBuilderProbe.as" }) {
 			const std::string body = ReadFile(asRoot / name);
 			if (body.empty() || Has(body, "getTopMostEntity") || Has(body, "topName")) noTopTest = false;
@@ -5856,6 +5856,100 @@ static void CheckHangar(const fs::path& root)
 //    The behavior is proven by tests/parts_view_test.js and tests/builder_ui_test.js.
 // Inputs: the shipbuilder folder. Outputs: Expect lines. Dependencies: ReadFile,
 //    FunctionBody, Has, InOrder, CountOf. Author: Moragar. Last modified: 2026-12-10.
+// ---- the Upgrade Ship screen's system strip ----------------------------------------------------
+
+// Purpose: source pins for the system strip of the Upgrade Ship screen. The behavior is
+//    proven by tests/hangar_ui_test.js, which runs the same ActionScript under Node; these
+//    pins keep the wiring and the limits that test cannot see (what is subscribed, that
+//    nothing runs per frame, that the game keeps its keys, that no value reaches the log).
+// Inputs: the repository and the shipbuilder folder. Outputs: Expect results.
+// Dependencies: the sources, the readme and docs/mockups/ship_services_plan.md.
+static void CheckUpgradeStrip(const fs::path& repo, const fs::path& root)
+{
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	const std::string strip = ReadFile(root / "actionscript" / "HsbUpgrade.as");
+	Expect(!strip.empty() && Has(strip, "public class HsbUpgrade extends HsbBox"), "the upgrade strip is a Horizon box");
+
+	// 0.43.4 baseline: change-driven only (ScanTree already refuses a timer in any source file).
+	bool quiet = true;
+	for (const char* bad : { "ENTER_FRAME", "URLLoader", "addEventListener", "callDll", "fileOp", "saveSettings", "setSetting", ".note(", "wantsEvent", "onKey" }) {
+		if (Has(strip, bad)) quiet = false;
+	}
+	Expect(quiet, "the upgrade strip has no frame handler, timer, listener, file or settings call, takes no key and writes no log line of its own");
+	Expect(!Has(strip, "new TextFormat") && !Has(strip, "embedFonts") && !Has(strip, "Exo") && !Has(strip, "new TextField"),
+		"the upgrade strip takes every text field and its face from the kit, as the builder's panels do");
+	Expect(Has(strip, "internal static const CLIP:String = \"SystemUpgrade_mc\";") &&
+			Has(strip, "internal static const ENTRY_CLIPS:Array = [\"SystemEntry1_mc\",\"SystemEntry2_mc\",\"SystemEntry3_mc\",\"SystemEntry4_mc\",\"SystemEntry5_mc\"];") &&
+			Has(strip, "internal static const SELECTED:String = \"Selected\";") && Has(strip, "internal static const PREVIOUS:String = \"PrevCategory\";") &&
+			Has(strip, "internal static const NEXT:String = \"NextCategory\";"),
+		"the strip reads the game's own strip, its five entries and its selected frame, and names the game's two step events");
+
+	// The feed: one subscription, change-driven.
+	const std::string feeds = FunctionBody(hub, "listenUpgrade");
+	Expect(CountOf(feeds, "this.sub(\"") == 1 && Has(feeds, "this.sub(\"SystemUpgradeData\",function(param1:Object):void { self.dUpgrade = param1; self.mark(\"Upgrade\"); });") &&
+			InOrder(FunctionBody(hub, "listen"), { "this.listenHangar();", "this.listenUpgrade();" }) && CountOf(hub, "\"SystemUpgradeData\"") == 1,
+		"the hub subscribes once to the game's upgrade feed, which marks the strip");
+
+	// The gate and the cover: drawn only over the game's own strip, from complete data.
+	const std::string adapt = FunctionBody(hub, "adapt");
+	Expect(InOrder(adapt, { "var stripUp:Boolean = this.upgrade != null && !hangar && this.nativeOn(HsbUpgrade.CLIP);", "if(!stripUp) { this.upgradeWhy = \"-\"; }",
+				"want.Upgrade = stripUp && this.upgradeReady();", "if(want.Upgrade == true && this.upgrade.selectionMoved()) { this.dirty.Upgrade = true; }",
+				"this.coverAll(hangar);", "this.paintDirty();" }),
+		"the strip is wanted only while the game shows its own in the builder and the gate passes; a selection the game moved marks it");
+	const std::string ready = FunctionBody(hub, "upgradeReady");
+	Expect(InOrder(ready, { "if(!this.hangarRestyle) { why = \"off\"; }", "else if(this.upgradeFault) { why = \"fault\"; }", "else { why = HsbUpgrade.gate(strip,this.dUpgrade); }",
+				"if(why != this.upgradeWhy)", "this.note(why.length == 0 ? \"UPGRADE styled\" : \"UPGRADE vanilla why=\" + why);",
+				"if(this.debugOn) { this.noteNames(\"UPGRADE clips strip=\",HsbHangar.childNames(strip)); }", "return why.length == 0;" }),
+		"the strip's gate logs one line when its answer changes, and the clip names with Probe=1");
+	Expect(Has(hub, "\"Upgrade\":[\"SystemUpgrade_mc\"]") && Has(FunctionBody(hub, "coverAll"), "if(key == \"Upgrade\") { on = !param1 && this.vis.Upgrade == true; }"),
+		"the game's strip is covered only while Horizon draws its own");
+	const std::string paint = FunctionBody(hub, "paintUpgrade");
+	Expect(InOrder(paint, { "if(this.upgrade == null) { return; }", "var on:Boolean = this.shown(\"Upgrade\") && !this.upgradeFault;", "this.upgrade.show(on);", "if(!on) { return; }",
+				"this.upgrade.paintStrip();", "catch(err:Error)", "this.upgradeFault = true;", "this.upgrade.show(false);", "this.note(\"UPGRADE fault \" + err.errorID);", "this.settle();" }) &&
+			Has(FunctionBody(hub, "paint"), "case \"Upgrade\": this.paintUpgrade(); break;"),
+		"a strip that fails to draw is hidden, logged once and left to the game");
+	Expect(Has(FunctionBody(hub, "hotText"), "if(this.upgrade != null) { boxes.push(this.upgrade); }") && Has(FunctionBody(hub, "boxAt"), "if(this.upgrade != null) { boxes.push(this.upgrade); }") &&
+			Has(FunctionBody(hub, "place", "internal"), "this.placeUpgrade(r,left,bottom,sc);") &&
+			InOrder(FunctionBody(hub, "build"), { "this.upgrade = new HsbUpgrade(this.kit,this);", "this.layer.addChild(this.upgrade);" }) &&
+			Has(FunctionBody(hub, "markAll", "internal"), "\"Upgrade\":true"),
+		"the strip is built once, placed with the others, repainted on a restyle and takes the pointer like any Horizon box");
+
+	// Presses go to the game's own controls; keys are never taken.
+	const std::string act = FunctionBody(strip, "onAct", "override internal");
+	Expect(InOrder(act, { "case \"sys\":", "this.hsb.clickNative(HsbHangar.child(HsbHangar.child(this.hsb.hostClip(),CLIP),String(param2)) as EventDispatcher)", "case \"step\":", "this.hsb.sendHint(String(param2));" }) &&
+			!Has(strip, "dispatchCustomEvent") && !Has(strip, "ShipEditor_SystemSelected\"") && !Has(strip, "MoveSelection"),
+		"a press on a cell clicks the game's own entry and a step key sends the game's own prompt event; the strip sends no event of its own making");
+	Expect(Has(FunctionBody(strip, "selectionMoved", "internal"), "return this.showing && stamp(rows(HsbHangar.child(this.hsb.hostClip(),CLIP),this.hsb.dUpgrade)) != this.drawn;") &&
+			CountOf(hub, "this.upgrade.selectionMoved()") == 1,
+		"the game's entries are read again only from adapt, while the strip is drawn");
+
+	// No value of the game's data reaches the log.
+	bool plain = true;
+	std::size_t at = 0;
+	std::size_t lines = 0;
+	while ((at = hub.find("this.note(", at)) != std::string::npos) {
+		const std::size_t end = hub.find('\n', at);
+		const std::string line = hub.substr(at, end == std::string::npos ? std::string::npos : end - at);
+		if (Has(line, "UPGRADE")) {
+			++lines;
+			for (const char* bad : { "dUpgrade", "sSystemName", "sSystemType", "aSystemEntries" }) {
+				if (Has(line, bad)) plain = false;
+			}
+		}
+		at += 10;
+	}
+	Expect(lines == 3 && plain && Has(paint, "this.note(\"UPGRADE drawn hits=\" + this.upgrade.hits.length + \" w=\" + int(this.upgrade.boxW) + \" prompts=\" + (this.shown(\"Hints\") ? 1 : 0) + \" bar=\" + (bar != null ? String(bar.alpha) : \"-\"));"),
+		"the strip's log lines carry reasons, clip names and counts, never a system's name");
+
+	const std::string readme = ReadFile(root / "README_P0.md");
+	const std::string plan = ReadFile(repo / "docs" / "mockups" / "ship_services_plan.md");
+	Expect(Has(readme, "The Upgrade Ship screen's row of systems (`HsbUpgrade.as`)") && Has(readme, "`UPGRADE vanilla why=<reason>`") && Has(readme, "`HangarRestyle=0` turns it off together with the hangar page"),
+		"the readme says what the strip is, when the game's own shows and how to turn it off");
+	Expect(Has(plan, "## The Upgrade Ship screen") && Has(plan, "`UPGRADE drawn hits=<n> w=<n> prompts=<0|1> bar=<alpha>`") && Has(plan, "are checked at run time only") &&
+			!Has(plan, "stays the game's own page |"),
+		"the plan says how the strip follows the game, what the log shows and what is not verified in the game");
+}
+
 static void CheckTagDropdown(const fs::path& root)
 {
 	const std::string assign = ReadFile(root / "actionscript" / "HsbAssign.as");
@@ -5936,6 +6030,7 @@ int main()
 	CheckFindKept(root);
 	CheckTagDropdown(root);
 	CheckHangar(root);
+	CheckUpgradeStrip(repo, root);
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";
