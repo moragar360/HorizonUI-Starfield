@@ -13915,7 +13915,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             g.lineStyle(1.5,c,1,true);
             this.hzWeapPath(g,kind);
             g.lineStyle();
-            this.hzEqWIcon.filters = [new GlowFilter(this.hzDarkText() ? 0xFFFFFF : c,this.hzDarkText() ? 0.35 : 0.3,5,5,1.2,1)];
+            // This sprite is the hidden style-1 card. A GlowFilter on it is drawn after any clip.
+            if(this.hzEqWIcon.filters.length > 0) { this.hzEqWIcon.filters = []; }
          }
          this.hzE19DrawIcon();
       }
@@ -14027,7 +14028,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(!this.hzEqNew) { return; }
          var want:Boolean = this.hzArrange || this.hzFrameN < this.hzEqExpandUntil;
          if(want != this.hzEqExpanded) { this.hzEqLayout(); }
-         // the low-ammo pulse phase; hzE19Tick turns it into the visible glow on hzE19Cnt. (0.43.6 round 3: hzEqCount sits
+         // the low-ammo pulse phase; hzE19Tick turns it into the count's alpha. (0.43.6 round 3: hzEqCount sits
          // in the style-1 card, which is always hidden (and detached once hzEqShedNew runs), so its alpha is not written.)
          if(this.hzEqLow && this.hzEqCount) { this.hzEqPulse += 0.25; }
          this.hzE19Tick();
@@ -17172,16 +17173,16 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzE19Clip();
       }
 
-      // Purpose: keep the equipment card's glow inside the panel.
-      // 0.44.1 skipped the stacked black rects on the body. The fringe above the
-      // weapon icon is the GlowFilter on the outline, on the game's weapon symbol,
-      // and on the low-ammo count. A filter bitmap is not clipped to the sprite that
-      // owns it, so the faint edge paints on a bright scene past the card. The
-      // scrollRect is the panel box, which is also the stroke's outer edge, so the
-      // fill, the border, and the glow that sits on the panel stay. Set when the
-      // card is drawn, and only when the size changed. The frame tick does not set it.
+      // Purpose: clip vector drawing on the equipment card to the panel box.
+      // Scaleform draws a DisplayObject filter after scrollRect, so a GlowFilter or
+      // DropShadowFilter on this card, or on a child, still paints past the panel.
+      // CardShadow only scales the stacked black rects in hzPanel, and this card
+      // passes sh false, so the strength slider cannot remove a filter fringe.
+      // The card therefore uses no glow filter. This clip only bounds strokes and
+      // fills. It is set when the card is drawn, and only when the size changed.
+      // The frame tick does not set it.
       // Inputs: hzE19Wd, hzE19H. Outputs: hzEq19.scrollRect.
-      // Dependencies: none. Author: Moragar. Last modified: 2026-12-10.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-11.
       private function hzE19Clip() : void
       {
          if(this.hzEq19 == null) { return; }
@@ -17193,6 +17194,14 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzEq19.scrollRect = new Rectangle(0,0,w,h);
       }
 
+      // Purpose: draw the fallback weapon outline and a soft accent halo as strokes.
+      // The halo used to be a GlowFilter (blur 6). On the compact card the icon box
+      // starts at y 10, and that blur reaches about 12 px, so the fringe crossed the
+      // top of the panel. scrollRect does not clip the filter. The halo stroke is
+      // part of the same shape hzE19Fit measures, so it stays inside the icon box,
+      // which is inset from the panel. No filter is left on the icon.
+      // Inputs: hzEqKind, theme colors. Outputs: hzE19Icon graphics, filters cleared.
+      // Dependencies: hzWeapPath, hzE19PlaceIcons. Author: Moragar. Last modified: 2026-12-11.
       private function hzE19DrawIcon() : void
       {
          if(!this.hzE19Icon) { return; }
@@ -17200,16 +17209,20 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          g.clear();
          var c:uint = this.hzTxtMain();
          var k:String = this.hzEqKind.length > 0 ? this.hzEqKind : "rifle";
+         var halo:uint = this.hzIconCol(HZ_ACCENT);
+         g.lineStyle(3.2 / 2.1,halo,this.hzDarkText() ? 0.22 : 0.32,true);
+         this.hzWeapPath(g,k);
+         g.lineStyle();
          g.lineStyle(1.5 / 2.1,c,1,true);
          this.hzWeapPath(g,k);
          g.lineStyle();
          if(k == "rifle" || k == "sniper" || k == "shotgun" || k == "laser")
          {
-            g.lineStyle(1.2 / 2.1,this.hzIconCol(HZ_ACCENT),0.9);
+            g.lineStyle(1.2 / 2.1,halo,0.9);
             g.moveTo(14,9.6); g.lineTo(36,9.6);
             g.lineStyle();
          }
-         this.hzE19Icon.filters = [new GlowFilter(this.hzIconCol(HZ_ACCENT),this.hzDarkText() ? 0.25 : 0.4,6,6,1.2,1)];
+         if(this.hzE19Icon.filters.length > 0) { this.hzE19Icon.filters = []; }
          this.hzE19PlaceIcons();
       }
 
@@ -17246,7 +17259,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                var col:uint = this.hzIconCol(this.hzEqLow ? HZ_AMB : HZ_ACCENT);
                this.hzE19SymObj.transform.colorTransform = new ColorTransform(0,0,0,1,(col >> 16) & 0xFF,(col >> 8) & 0xFF,col & 0xFF,0);
                this.hzE19Fit(this.hzE19SymObj,r,4);
-               this.hzE19Sym.filters = [new GlowFilter(col,this.hzDarkText() ? 0.2 : 0.35,5,5,1.1,1)];
+               // The symbol sits in the icon box (compact top inset 10). A GlowFilter
+               // of blur 5 reaches about 10 px past that box and paints outside the card.
+               if(this.hzE19Sym.filters.length > 0) { this.hzE19Sym.filters = []; }
             }
             catch(errF:Error) { this.hzE19Icon.visible = true; this.hzE19Sym.visible = false; }
          }
@@ -17306,6 +17321,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzE19PlaceIcons();
       }
 
+      // Purpose: build or reuse the game weapon symbol on the equipment card.
+      // A baked filter on that symbol is cleared once, at creation, on the root and
+      // its direct parts. The card draws no glow of its own. Ammo and sizer parts
+      // are dropped before the symbol is measured.
+      // Inputs: hzE19SymName. Outputs: true when the symbol is parented to hzE19Sym.
+      // Dependencies: ApplicationDomain, WeaponIcons.swf. Author: Moragar. Last modified: 2026-12-11.
       private function hzE19MakeSym() : Boolean
       {
          var name:String = this.hzE19SymName;
@@ -17321,6 +17342,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                inst = new C() as DisplayObject;
                if(inst == null) { return false; }
                if(inst is MovieClip) { MovieClip(inst).stop(); }
+               // WeaponIcons.swf often bakes a DropShadowFilter or GlowFilter on the
+               // symbol root. That bitmap is not inside getBounds and is not clipped
+               // by the card. Clear it once, when the instance is first built.
+               try { if(inst.filters != null && inst.filters.length > 0) { inst.filters = []; } } catch(eF:Error) { }
                // our own instance: drop the sizing box / ammo parts so only the weapon outline is measured and shown
                if(inst is DisplayObjectContainer)
                {
@@ -17329,6 +17354,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                   while(i >= 0)
                   {
                      var ch:DisplayObject = dc.getChildAt(i);
+                     try { if(ch != null && ch.filters != null && ch.filters.length > 0) { ch.filters = []; } } catch(eC:Error) { }
                      var cn:String = ch && ch.name ? ch.name : "";
                      if(cn.indexOf("Sizer") >= 0 || cn.indexOf("AmmoIcon") >= 0 || cn.indexOf("AmmoLabel") >= 0) { dc.removeChild(ch); }
                      i--;
@@ -17428,26 +17454,27 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzE19Draw();
       }
 
-      private var hzE19Glow:GlowFilter = null;   // ammo-low pulse filter, reused
-      private var hzE19GlowA:Array = null;       // [glow] + the text shadow filters for key hzE19GlowK
-      private var hzE19GlowK:int = -1;           // 0 no shadow, 1 dark shadow, 2 light shadow (hz35Shadow's three results)
+      // Purpose: keep the equipment card in sync, and pulse low ammo without a filter.
+      // The old pulse was a GlowFilter of blur 10 on the count. Compact places that
+      // field at y 9, so the blur painted above the card. CardShadow does not scale
+      // it. The same sine now multiplies the count's text alpha. A leftover glow
+      // filter is replaced by the text-shadow list once; later frames only write
+      // alpha, and only while ammo is low. This tick already ran every frame.
+      // Inputs: compact flag, hzEqLow, hzEqPulse. Outputs: count alpha, filters.
+      // Dependencies: hzE19Sync, hzTextA, hzTyFilters. Author: Moragar. Last modified: 2026-12-11.
       private function hzE19Tick() : void
       {
          if(!this.hzEq19 || !this.hzEq19.visible) { return; }
          if(this.hz34C("Equipment") != this.hzE19Cm) { this.hzE19Sync(); }   // 0.43.3.0: no timed expand any more (the name always wraps)
-         if(this.hzEqLow && this.hzE19Cnt)
+         if(this.hzE19Cnt == null) { return; }
+         var baseA:Number = this.hzTextA();
+         if(this.hzEqLow)
          {
-            var a:Number = 0.35 + 0.45 * (0.5 + 0.5 * Math.sin(this.hzEqPulse));
-            // one GlowFilter and one array, reused: same parameters each frame as the old new-GlowFilter + concat
-            // (the filters setter copies, so changing the reused filter later does not touch what is applied)
-            var sk:int = !this.hzTextShadow ? 0 : (this.hzDarkText() ? 2 : 1);
-            if(this.hzE19Glow == null) { this.hzE19Glow = new GlowFilter(0,0,10,10,1.6,1); }
-            if(this.hzE19GlowA == null || sk != this.hzE19GlowK) { this.hzE19GlowA = [this.hzE19Glow].concat(this.hzTyFilters()); this.hzE19GlowK = sk; }
-            this.hzE19Glow.color = this.hzIconCol(HZ_AMB);
-            this.hzE19Glow.alpha = a;
-            this.hzE19Cnt.filters = this.hzE19GlowA;
+            var a:Number = baseA * (0.35 + 0.45 * (0.5 + 0.5 * Math.sin(this.hzEqPulse)));
+            if(this.hzE19Cnt.alpha != a) { this.hzE19Cnt.alpha = a; }
          }
-         else if(this.hzE19Cnt && this.hzE19Cnt.filters.length > (this.hzTextShadow ? 1 : 0))   // hzTyFilters().length, without building it
+         else if(this.hzE19Cnt.alpha != baseA) { this.hzE19Cnt.alpha = baseA; }
+         if(this.hzE19Cnt.filters.length > (this.hzTextShadow ? 1 : 0))   // hzTyFilters().length, without building it
          {
             this.hzE19Cnt.filters = this.hzTyFilters();
          }
@@ -22657,13 +22684,18 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(!used) { this.hz26PowGlyph(gg,cx,cy,r,col,1); }
          var tgt:Sprite = used ? this.hz26PowHold : this.hz26PowGly;
          tgt.alpha = ready ? 1 : 0.6;
-         // 0.43.5: a filter assignment rebuilds the filter's cached render target, so only when the look changes
+         // The ready state used a GlowFilter (blur 7). On the wide card the power
+         // disc sits 4 px above the panel bottom, so that blur painted below the card.
+         // On the compact card the same blur crossed the top. CardShadow does not
+         // scale it. The violet glyph and the arc already show ready. A filter
+         // assignment rebuilds a render target, so a leftover filter is cleared
+         // only when the look changes.
          var pk:int = (ready ? 1 : 0) | (used ? 2 : 0);
          if(pk != this.hz26PowFk || col != this.hz26PowFc)
          {
             this.hz26PowFk = pk;
             this.hz26PowFc = col;
-            tgt.filters = ready ? [new GlowFilter(col,0.55,7,7,1.4,1)] : [];
+            if(tgt.filters.length > 0) { tgt.filters = []; }
             var oth:Sprite = used ? this.hz26PowGly : this.hz26PowHold;
             if(oth && oth.filters.length > 0) { oth.filters = []; }
          }

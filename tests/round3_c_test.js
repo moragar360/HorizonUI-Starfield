@@ -83,7 +83,7 @@ function eqHost(extra) {
 	const b = mk(false, null); b.h.hzEqDrawWeapIcon("pistol");
 	expect(b.h.hzEqKind === "rifle" && b.n() === 0, "C1: before the build (no art, no shed) it returns as before");
 	const w = node("wicon"); const c = mk(false, w); c.h.hzEqDrawWeapIcon("laser");
-	expect(c.h.hzEqKind === "laser" && c.n() === 1 && w.graphics.n === 1 && Array.isArray(w.filters) && w.filters.length === 1, "C1: without the shed the hidden art is drawn as before");
+	expect(c.h.hzEqKind === "laser" && c.n() === 1 && w.graphics.n === 1 && Array.isArray(w.filters) && w.filters.length === 0, "C1: the hidden art is drawn, and its glow filter is cleared");
 }
 {
 	// hzEqSync after the shed: clip / reserve text and tint are still written, then copied by hzE19Sync

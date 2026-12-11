@@ -656,10 +656,11 @@ if (base) {
 	function GlowFilter(c, a, bx, by, st, q) { glowNew++; this.color = c; this.alpha = a; this.blurX = bx; this.blurY = by; this.strength = st; this.quality = q; }
 	function DropShadowFilter() { this.k = "ds"; }
 	const mkE = (src) => {
-		const cnt = { _f: [], set filters(v) { this._f = v.map((x) => Object.assign({}, x)); }, get filters() { getN++; return this._f.slice(); } };
+		const cnt = { _f: [], alpha: 1, set filters(v) { this._f = v.map((x) => Object.assign({}, x)); }, get filters() { getN++; return this._f.slice(); } };
 		const h = Object.assign({}, common, { GlowFilter: GlowFilter, hzEq19: { visible: true }, hzE19Cnt: cnt, hzEqLow: false, hzEqPulse: 0, hzTextShadow: true, dark: false,
-			hzE19Exp: false, hzE19Cm: false, hzArrange: false, hzFrameN: 0, hzEqExpandUntil: 0, hzE19Glow: null, hzE19GlowA: null, hzE19GlowK: -1, HZ_AMB: 0xFFAA00 });
+			hzE19Exp: false, hzE19Cm: false, hzArrange: false, hzFrameN: 0, hzEqExpandUntil: 0, HZ_AMB: 0xFFAA00 });
 		h.hz34C = () => false; h.hzE19Sync = () => {}; h.hzIconCol = (c) => c ^ (h.dark ? 0xFFFFFF : 0); h.hzDarkText = () => h.dark;
+		h.hzTextA = () => 1;
 		h.hz35Shadow = (d) => (!h.hzTextShadow ? [] : [d ? { k: "dsL" } : { k: "dsD" }]);
 		h.hzTyFilters = () => h.hz35Shadow(h.hzDarkText());
 		return bindAll(h, src, ["hzE19Tick"]);
@@ -675,10 +676,12 @@ if (base) {
 			if (q > 0.98 && q <= 0.99) { A.dark = B.dark = !A.dark; }
 			A.hzEqPulse = B.hzEqPulse = f * 0.25;
 			glowNew = 0; A.hzE19Tick(); g0 += glowNew; glowNew = 0; B.hzE19Tick(); g1 += glowNew;
-			if (JSON.stringify(A.hzE19Cnt._f) !== JSON.stringify(B.hzE19Cnt._f)) bad = "frame " + f;
+			if (B.hzE19Cnt._f.length > 0) bad = "frame " + f + " still has a filter";
+			const want = B.hzEqLow ? (1 * (0.35 + 0.45 * (0.5 + 0.5 * Math.sin(B.hzEqPulse)))) : 1;
+			if (Math.abs(B.hzE19Cnt.alpha - want) > 1e-9) bad = "frame " + f + " alpha " + B.hzE19Cnt.alpha;
 		}
-		expect(!bad, "ammo-low glow: 3000 frames (low on/off, text shadow, dark text): the applied filter list is the same as 2511842 every frame" + (bad ? " -- " + bad : ""));
-		expect(g1 === 1 && g0 > 100, "ammo-low glow: GlowFilter objects made " + g0 + " -> " + g1);
+		expect(!bad, "ammo-low pulse: 3000 frames, no filter on the count, alpha follows the old glow curve" + (bad ? " -- " + bad : ""));
+		expect(g1 === 0 && g0 > 100, "ammo-low glow removed: GlowFilter objects made " + g0 + " -> " + g1);
 	}
 	expect(fnText(as, "hzE19Tick").body.indexOf("this.hzE19Cnt.filters.length > (this.hzTextShadow ? 1 : 0)") >= 0 && /if\(!this\.hzTextShadow\) \{ return \[\]; \}\s*if\(dark\) \{ return \[new DropShadowFilter/.test(fnText(as, "hz35Shadow").body),
 		"not-low check: hzTyFilters().length is (TextShadow ? 1 : 0) by hz35Shadow's definition, so no filter is built for the comparison");

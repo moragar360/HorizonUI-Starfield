@@ -84,6 +84,10 @@ expect(host.hzAfColHex === -1, "an empty affliction hex clears back to the accen
 
 const lay = fnText(as, "hzAfLayoutChips").body;
 expect(lay.indexOf("ENTER_FRAME") < 0 && lay.indexOf("setInterval") < 0, "chip layout is not a frame poll");
+expect(lay.indexOf('"Exposure " + Math.round(this.hzAfSoak * 100) + "%"') >= 0, "exposure percent text is the stored soak");
+expect(lay.indexOf("if(this.hzAfSoak > 0.005)") >= 0 && lay.indexOf("bw * this.hzAfSoak") >= 0, "the bar fill width is the soak, and a zero soak draws no fill");
+expect(fnText(as, "hzAfBarTop").body.indexOf("hzAfSoak") < 0, "bar placement does not read or write the soak");
+expect(fnText(as, "hzAfSetEnv").body.indexOf("this.hzAfSoak = isNaN(soak) ? 0 : Math.max(0,Math.min(1,soak))") >= 0, "soak is the game value, clamped from 0 to 1");
 expect(fnText(as, "hzSetLive").body.indexOf("AfflictionColorMode") >= 0 && fnText(as, "hzSetLive").body.indexOf("hzAfColHexTake") >= 0, "OK and live apply store the mode and the hex");
 expect(as.indexOf('{"k":"AfflictionColorMode"') >= 0 && as.indexOf('{"k":"AfflictionColorHex"') >= 0, "F11 has the mode and the hex row");
 

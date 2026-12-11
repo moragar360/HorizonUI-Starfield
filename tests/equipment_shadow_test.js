@@ -102,9 +102,26 @@ expect(tinted.ops.some((o) => o.op === "line" && o.args[1] === 0x445566), "a cus
 const draw = fnText(as, "hzE19Draw").body;
 expect(draw.indexOf("this.hzPanel(g,W,H,this.hzE19Cm ? 14 : 18,-1,-1,false)") >= 0, "the equipment body is the only call that turns the shadow off");
 expect(draw.indexOf("hzAccStripe") >= 0, "the equipment accent stripe stays");
-expect(draw.indexOf("this.hzE19Clip()") >= 0, "the equipment draw clips the card to the panel");
-expect(fnText(as, "hzE19Tick").body.indexOf("hzPanel") < 0 && fnText(as, "hzE19Tick").body.indexOf("hzE19Body") < 0 && fnText(as, "hzE19Tick").body.indexOf("hzE19Clip") < 0 && fnText(as, "hzE19Tick").body.indexOf("scrollRect") < 0, "the equipment frame tick does not paint the panel or reset the clip");
-expect(fnText(as, "hzE19DrawIcon").body.indexOf("new GlowFilter") >= 0 && fnText(as, "hzE19PlaceIcons").body.indexOf("new GlowFilter") >= 0, "the in-card weapon glow stays");
+expect(draw.indexOf("this.hzE19Clip()") >= 0, "the equipment draw still clips vector art to the panel");
+expect(draw.indexOf("hzCardShadow") < 0 && draw.indexOf("hzCardShA") < 0, "the equipment draw does not read CardShadow");
+const tick = fnText(as, "hzE19Tick").body;
+expect(tick.indexOf("hzPanel") < 0 && tick.indexOf("hzE19Body") < 0 && tick.indexOf("hzE19Clip") < 0 && tick.indexOf("scrollRect") < 0, "the equipment frame tick does not paint the panel or reset the clip");
+expect(tick.indexOf("new GlowFilter") < 0 && tick.indexOf("hzTextA()") >= 0 && tick.indexOf("Math.sin(this.hzEqPulse)") >= 0, "low ammo pulses the count alpha and does not build a glow filter");
+const icon = fnText(as, "hzE19DrawIcon").body;
+const place = fnText(as, "hzE19PlaceIcons").body;
+const hidden = fnText(as, "hzEqDrawWeapIcon").body;
+const pow = fnText(as, "hz26PowIcon").body;
+expect(icon.indexOf("new GlowFilter") < 0 && place.indexOf("new GlowFilter") < 0 && hidden.indexOf("new GlowFilter") < 0 && pow.indexOf("new GlowFilter") < 0, "no equipment glow filter: scrollRect cannot clip one, and CardShadow does not scale one");
+expect((icon.match(/this\.hzWeapPath\(g,k\)/g) || []).length === 2 && icon.indexOf("g.lineStyle(3.2 / 2.1,halo,") >= 0, "the fallback icon halo is a second stroke, measured with the outline");
+expect(place.indexOf("this.hzE19Sym.filters = []") >= 0, "the game weapon symbol container keeps no filter");
+const made = fnText(as, "hzE19MakeSym").body;
+expect(made.indexOf("inst.filters = []") >= 0 && made.indexOf("ch.filters = []") >= 0 && made.indexOf("hzE19ClearFilt") < 0, "a baked weapon-icon filter is cleared once, on the symbol and its direct parts, when it is built");
+// Compact icon box top is 10. The old blur-6 glow reached about 12 px and crossed y 0.
+// The halo stroke's half width at the fit cap (scale 2.1) is 1.6 px, inside that inset.
+const box = fnText(as, "hzE19Box").body;
+expect(box.indexOf("new Rectangle(16,10,96,this.hzE19T - 20)") >= 0, "the compact icon box stays inset 10 px from the card top");
+const haloHalf = (3.2 / 2.1) / 2 * 2.1;
+expect(haloHalf < 10 && 10 - 6 * 2 < 0, "the stroke halo stays inside the inset; the old glow blur did not (" + haloHalf.toFixed(1) + " px)");
 
 function Rect(x, y, w, h) { this.x = x; this.y = y; this.width = w; this.height = h; }
 global.Rectangle = Rect;
@@ -121,11 +138,7 @@ clipHost.hzE19Wd = 300;
 clipHost.hzE19H = 56;
 clipHost.hzE19Clip();
 expect(card.scrollRect !== same && card.scrollRect.width === 300 && card.scrollRect.height === 56, "a size change updates the clip to the new panel");
-// The icon glow's nominal reach (blur 6, and the low-ammo count blur 10) crosses the compact card.
-// The clip is what stops that fringe. The glow itself is still applied.
-const iconTop = 10;
-const glowReach = 6 * 2;
-expect(iconTop - glowReach < 0 && card.scrollRect.y === 0, "the compact icon glow would pass the top of the card, and the clip starts at 0");
+expect(card.scrollRect.y === 0, "the clip still starts at the panel top, for vector art only");
 const calls = as.match(/this\.hzPanel\([^;\n]*\)/g) || [];
 const offCalls = calls.filter((c) => /,false\)/.test(c));
 expect(calls.length > 1 && offCalls.length === 1, "every other panel call keeps the shadow");
