@@ -21,7 +21,9 @@
 //    drawn like the Type row, its text field is drawn like the Custom category field,
 //    and the dropdown is the builder's own pick menu, worked by the keys end to end;
 //    9. the card of a part Horizon describes itself (a saved row) keeps the card's look,
-//    shows what is known and nothing that compares the part with the ship.
+//    shows what is known and nothing that compares the part with the ship; 10. the
+//    Assign panel draws the line that says what a save does for a module selected on
+//    the ship, and moves its controls down by exactly that line.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/builder_ui_test.js
@@ -735,6 +737,8 @@ function assignWithMenus(t, subtype, tags) {
 			customCategoryNames: () => [],
 			tagNames: () => tags.slice(),
 			assignLine: (row, maker, type, sub, cat, flags) => [row.id, maker, type, sub, cat, row.name, flags].join("\t"),
+			assignLines: (row, maker, type, sub, cat, flags) => (row.twins || [row.id]).map((id) => [id, maker, type, sub, cat, row.name, flags].join("\t")),
+			assignRefresh: (row) => row,
 			saveAssign: (lines) => { rec.saved.push(String(lines[0]).split("\t")); return true; },
 			assignFailText: () => "",
 		},
@@ -801,6 +805,30 @@ scenario("the Tag row is drawn like the Type row, and its text field like the Cu
 	expect(field.boxes.length > 0 && same(boxLook(field).filter((s) => s.indexOf("/2/17/") < 0), boxLook(custom)), "its box is the Custom category field's box: same place in the row, size, fill and edge (" + boxLook(field).join(" ") + ")");
 	expect(same(field.texts.map(lookOf), custom.texts.map(lookOf)), "and its texts are set like that field's");
 	expect(Math.abs(p.box.boxH - closedH - 60) < 0.01, "the panel grows by the rows shown and nothing else (" + closedH + " to " + p.box.boxH + ")");
+});
+
+scenario("the Assign panel says what a save does for a part the card named and no single row stands for", () => {
+	const t = load();
+	const plain = assignWithMenus(t, "Armory", ["Armory", "Brig"]);
+	const p = assignWithMenus(t, "Armory", ["Armory", "Brig"]);
+	const sentence = "2 parts have this name. A save here changes all of them; pick one in the parts list to change it alone.";
+	p.box.row.assignNote = sentence;
+	p.box.paint();
+	const note = screen.textsOf(p.box).find((f) => f.text === sentence);
+	const name = screen.textsOf(p.box).find((f) => f.text === "Hab A");
+	const maker = p.box.hits.find((h) => h.id === "maker");
+	expect(note !== undefined && inFace(note.text), "the sentence is drawn, in the Exo 2 subset");
+	expect(note.wordWrap === true && note.x === name.x && note.x + note.width <= p.box.boxW - name.x + 0.5, "wrapped inside the panel, under the part's name (" + note.x + "+" + note.width + " of " + p.box.boxW + ")");
+	expect(note.y >= name.y + name.height - 6 && note.y + note.height <= maker.y + 2, "between the name and the Maker row (" + [name.y, note.y, note.height, maker.y].join(" ") + ")");
+	const shift = maker.y - plain.box.hits.find((h) => h.id === "maker").y;
+	const ids = ["maker", "type", "tag", "category", "clear", "save", "cancel"];
+	expect(shift > 0 && shift === Math.round(shift) && ids.every((id) => p.box.hits.find((h) => h.id === id).y - plain.box.hits.find((h) => h.id === id).y === shift) && p.box.boxH - plain.box.boxH === shift,
+		"every control and the panel's height move down by the same whole amount (" + shift + ")");
+	expect(screen.textsOf(plain.box).every((f) => f.text !== sentence) && plain.box.boxH > 0, "a row of the list has no such line");
+	// Save writes one line per part of that name.
+	p.box.row.twins = ["21", "22"];
+	p.box.onAct("save", null);
+	expect(p.rec.saved.length === 1 && p.rec.closed.indexOf(p.box) >= 0, "Save goes through and closes the panel");
 });
 
 scenario("the Tag dropdown is the builder's own pick menu, and the keys work it end to end", () => {

@@ -3622,7 +3622,7 @@ static void CheckV7Stats(const fs::path& root)
 				"k.button(b,pad,y,\"ASSIGN\",assignable ? \"accentOutline\" : \"dim\",\"assign\");", "if(!assignable)"}) &&
 			Has(hub, "private static const CARD_ASSIGN_GAP:Number = 10;") && CountOf(hub, "y += CARD_ASSIGN_GAP;") == 1 &&
 			InOrder(FunctionBody(hub, "paintCard"), {"y += subT.height + 4;", "y += CARD_ASSIGN_GAP;", "var assignW:Number = k.button(b,pad,y,\"ASSIGN\"", "y += k.u(28) + 6;"}) &&
-			Has(FunctionBody(hub, "openAssign", "internal"), "var row:Object = this.browser.assignTarget();") &&
+			Has(FunctionBody(hub, "openAssign", "internal"), "var row:Object = this.browser.assignTarget(true);") &&
 			!Has(FunctionBody(hub, "openAssign", "internal"), "selectedRow()"),
 		"the selected module's assign control is a Horizon button, and it acts on the part the card shows");
 }
@@ -4135,7 +4135,7 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(dialog, "paintMenu"), "this.menuAt") &&
 			Has(FunctionBody(dialog, "onWheel", "override internal"), "this.menuAt"),
 		"the category menu pages every game tab and custom category");
-	Expect(Has(FunctionBody(ReadFile(root / "actionscript" / "HsbAssign.as"), "clearPart"), "this.hsb.browser.assignLine(this.row,\"\",\"\",\"\",\"\",\"R\")") &&
+	Expect(Has(FunctionBody(ReadFile(root / "actionscript" / "HsbAssign.as"), "clearPart"), "this.hsb.browser.assignLines(this.row,\"\",\"\",\"\",\"\",\"R\")") &&
 			Has(FunctionBody(browser, "saveAssign", "internal"), "flags.indexOf(\"R\")") &&
 			Has(plugin, "ClearUserOverride") &&
 			Has(plugin, "g_makerBase"),
@@ -5613,7 +5613,9 @@ static void CheckPartKeys(const fs::path& root)
 	Expect(InOrder(line, { "param1.formId != null && String(param1.formId).length > 0 ? String(param1.formId) : String(param1.id)",
 				"oneLine(key) + \"\\t\" + oneLine(param2)", "this.partName(param1) + \"\\t\" + param6" }) &&
 			Has(FunctionBody(browser, "oneLine", "internal static"), "param1.split(\"\\t\").join(\" \").split(\"\\n\").join(\" \").split(\"\\r\").join(\" \")") &&
-			Has(FunctionBody(assign, "write"), "this.hsb.browser.assignLine(this.row,maker,type,sub,cat,maker.length > 0 ? \"MTSC\" : \"TSC\")") &&
+			Has(FunctionBody(assign, "write"), "this.hsb.browser.assignLines(this.row,maker,type,sub,cat,maker.length > 0 ? \"MTSC\" : \"TSC\")") &&
+			InOrder(FunctionBody(browser, "assignLines", "internal"), { "if(twins == null || twins.length == 0) { return [this.assignLine(param1,param2,param3,param4,param5,param6)]; }",
+				"out.push(this.assignLine({\"id\":String(twins[i]),\"name\":param1.name},param2,param3,param4,param5,param6));" }) &&
 			Has(FunctionBody(bulk, "apply"), "lines.push(this.hsb.browser.assignLine(r,sentMaker,type,sub,cat,flags));") &&
 			Has(FunctionBody(browser, "moveBack"), "var line:String = this.assignLine(param1,\"\",\"\",\"\",\"\",param2 ? \"R\" : \"C\");") &&
 			CountOf(assign, "\\t\\t\\t") == 0 && CountOf(bulk, "+ \"\\t\" +") == 0 && CountOf(assign, "+ \"\\t\" +") == 0,
@@ -5621,7 +5623,7 @@ static void CheckPartKeys(const fs::path& root)
 	Expect(Has(FunctionBody(hub, "openAssign", "internal"), "HsbBrowser.isFormId(String(row.id)) ? \"form\" : (String(row.id).indexOf(HsbBrowser.NAME_KEY) == 0 ? \"name\" : \"other\")"),
 		"the log says whether the panel opened over a form id, a name key or neither, and never the name");
 	const std::string readme = ReadFile(root / "README_P0.md");
-	Expect(Has(readme, "`ASSIGN open id=<form|name|other> pick=<source>`") && Has(readme, "followed by `short= nokey= noflag= nomaker=`") &&
+	Expect(Has(readme, "`ASSIGN open id=<form|name|other> pick=<source> same=<n> held=<0|1>`") && Has(readme, "followed by `short= nokey= noflag= nomaker=`") &&
 			Has(readme, "`FACT assign | stored= lines= noform= badplugin= byname=`") && Has(readme, "is read as an unsigned number wherever the movie takes it from the game (`HsbBrowser.formText`)") &&
 			Has(readme, "the plugin ends a line only at a line feed") && Has(readme, "is saved under its exact name instead") &&
 			Has(readme, "`{\"key\": \"name\", \"name\": ..., \"maker\": ...}`") && Has(readme, "every part with that exact name and no key of its own shares the row") &&
@@ -5740,7 +5742,8 @@ static void CheckHangar(const fs::path& root)
 			"else { this.clear(this.infoBox); }" }) && !Has(page, "info.sModuleName") && CountOf(page, "this.hsb.dHangarInfo") == 1 &&
 			InOrder(FunctionBody(page, "infoMode", "internal static"), { "if(param1) { return INFO_SYSTEM; }", "if(flag(param2,\"bShowWidget\")) { return INFO_NONE; }", "return INFO_OVERVIEW;" }),
 		"the info card shows the overview, the system from the module feed, or nothing, as the game's own two cards do");
-	Expect(Has(FunctionBody(hub, "listen"), "this.sub(\"ModuleInfo\",function(param1:Object):void { dModule = param1; browser.learn(param1); mark(\"Module\"); hangarModule(param1); });") &&
+	Expect(Has(FunctionBody(hub, "listen"), "this.sub(\"ModuleInfo\",function(param1:Object):void { onModuleInfo(param1); });") &&
+			InOrder(FunctionBody(hub, "onModuleInfo", "internal"), { "this.pinCard(param1);", "this.dModule = param1;", "this.browser.learn(param1);", "this.mark(\"Module\");", "this.hangarModule(param1);" }) &&
 			Has(FunctionBody(hub, "hangarModule"), "this.hangarFeed(\"info\",this.debugOn && this.nativeOn(\"HangarInfoPanel_mc\") ? \"ModuleInfo\" : \"\",param1);") &&
 			InOrder(adapt, { "var cardOn:Boolean = styled && this.nativeOn(\"ModuleInfoCard_mc\") && HsbHangar.has(this.dModule,\"sModuleName\");", "if(cardOn != this.hangar.cardOn)", "this.hangar.cardOn = cardOn;",
 				"this.hangar.touch(\"info\");", "this.dirty.Hangar = true;", "this.coverAll(hangar);" }) &&
@@ -5951,6 +5954,77 @@ static void CheckUpgradeStrip(const fs::path& repo, const fs::path& root)
 }
 
 // The Selected Module card for a part the pointer or the keys are on.
+// Purpose: pins for Assign on a module selected on the ship. The game's card names the
+//    module and carries no form id, so the part is found by name, and the card is held
+//    on the module while the pointer goes to it.
+// Inputs: the shipbuilder folder. Outputs: Expect lines. Dependencies: FunctionBody.
+// Author: Moragar. Last modified: 2026-12-11.
+static void CheckPlacedAssign(const fs::path& root)
+{
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
+	const std::string assign = ReadFile(root / "actionscript" / "HsbAssign.as");
+	const std::string readme = ReadFile(root / "README_P0.md");
+
+	// The part: never null for a card with a name, never a guess between parts.
+	const std::string target = FunctionBody(browser, "assignTarget", "internal");
+	Expect(InOrder(target, {"if(card == null || !Boolean(card.bShowWidget)) { return null; }", "if(card.hsbRow != null) { return this.formRow(card.hsbRow); }",
+				"if(want.length == 0) { return null; }", "if(this.picked != null && String(this.picked.key) == want)", "if(same.length == 1) { return same[0]; }",
+				"var saved:Array = this.savedNamed(want);", "if(same.length == 1) { return same[0]; }",
+				"return same.length > 1 ? this.twinTarget(same) : this.nameTarget(this.cleanText(card.sModuleName),param1);"}) &&
+			CountOf(target, "return null;") == 2 && !Has(browser, "savedTarget"),
+		"a card with a part name always has a part to assign: the picked one, the one of that name, all of that name, or the name itself");
+	const std::string named = FunctionBody(browser, "nameTarget");
+	Expect(InOrder(named, {"var key:String = oneLine(param1).toLowerCase();", "if(key.length > PART_NAME_CAP) { key = key.substring(0,PART_NAME_CAP); }",
+				"\"id\":NAME_KEY + key", "if(param2) { this.askMakers([row]); }", "row.assignNote ="}) &&
+			InOrder(FunctionBody(browser, "entryId"), {"var key:String = oneLine(this.cleanText(param1.text)).toLowerCase();", "if(key.length > PART_NAME_CAP) { key = key.substring(0,PART_NAME_CAP); }"}) &&
+			!Has(named, "callDll") && !Has(named, ".send("),
+		"a module no list names is known by the same name key as a part with no form id, and the plugin is asked only when the panel opens");
+	const std::string twin = FunctionBody(browser, "twinTarget");
+	Expect(InOrder(twin, {"for(key in param1[0]) { out[key] = param1[0][key]; }", "out.twins = ids;", "out.assignNote = ids.length + \" parts have this name."}) &&
+			!Has(twin, "askMakers") && !Has(twin, "callDll") &&
+			InOrder(FunctionBody(browser, "savedNamed"), {"if(memo == this.savedNamedKey) { return this.savedNamedRows; }", "var r:Object = this.poolRow(rows[i],tab,out.length);", "r.id = id;"}),
+		"several parts of one name are one row that carries every form id, and the saved lists are searched once per name");
+	Expect(InOrder(FunctionBody(browser, "assignRefresh", "internal"), {"if(param1 == null || param1.assignNote == null) { return param1; }", "var now:Object = this.assignTarget(true);"}) &&
+			Has(FunctionBody(assign, "clearPart"), "this.applyRow(this.hsb.browser.assignRefresh(this.row));") &&
+			InOrder(FunctionBody(assign, "paint", "override internal"), {"k.put(name,String(this.row.name));", "if(this.row.assignNote != null)", "about.wordWrap = true;", "k.put(about,String(this.row.assignNote));",
+				"y += Math.ceil(about.height);", "y = this.rowOf(g,w,pad,y,\"maker\""}),
+		"the panel says what a save does for such a row, under the part's name, and a reset shows the row as the reset left it");
+
+	// The card held for the pointer: decided on a feed, let go on a move, a press or a feed.
+	const std::string pin = FunctionBody(hub, "pinCard");
+	Expect(InOrder(pin, {"if(this.pops.length > 0 || this.dueLater.length > 0) { return; }", "var moved:Boolean = getTimer() - this.moveAt <= PIN_MOVE_MS;",
+				"if(this.cardPin != null)", "if(!moved || (!hide && gap > 0)) { this.dropPin(\"feed\"); }", "return;",
+				"if(!moved || old == null || !Boolean(old.bShowWidget) || old.sModuleName == null || String(old.sModuleName).length == 0) { return; }",
+				"if(this.vis.Module != true || !this.card.visible || this.browser.paletteOpen()) { return; }",
+				"if(!hide && (gap > 0 || String(param1.sModuleName) == String(old.sModuleName))) { return; }", "this.cardPin = old;", "this.pinNear = gap;"}) &&
+			Has(hub, "private static const PIN_MOVE_MS:int = 500;") && Has(hub, "private static const PIN_SLACK:Number = 32;"),
+		"the card is held only for a named module, with the parts list closed, when the game's change follows a pointer move and would take the module away");
+	const std::string pointer = FunctionBody(hub, "onPointer");
+	Expect(InOrder(pointer, {"this.pointerY = param3;", "if(param1 == \"M\")", "this.moveAt = getTimer();", "if(this.cardPin != null) { this.pinMoved(param2,param3); }",
+				"else if(param1 == \"D\" && this.cardPin != null && this.pops.length == 0 && !this.card.contains2(param2,param3)) { this.dropPin(\"press\"); }",
+				"if(this.arrange != null && this.arrange.visible)"}) &&
+			InOrder(FunctionBody(hub, "pinMoved"), {"if(gap < this.pinNear) { this.pinNear = gap; }", "else if(gap > this.pinNear + PIN_SLACK) { this.dropPin(\"moved\"); }"}) &&
+			InOrder(FunctionBody(hub, "dropPin"), {"if(this.cardPin == null) { return; }", "this.cardPin = null;", "this.mark(\"Module\");"}),
+		"a pointer move away from the card, or a press off it, lets the card go and repaints it");
+	const std::string adapt = FunctionBody(hub, "adapt");
+	Expect(InOrder(adapt, {"if(this.cardPin != null && (hangar || flightOn || this.browser.paletteOpen())) { this.dropPin(\"page\"); }",
+				"want.Module = (this.nativeOn(\"ModuleInfoCard_mc\") || this.browser.previewRow() != null || this.cardPin != null) && !hangar && !flightOn;"}) &&
+			InOrder(FunctionBody(hub, "cardData", "internal"), {"if(preview != null) { return preview; }", "return this.cardPin != null ? this.cardPin : this.dModule;"}),
+		"a held card keeps the panel up in the builder with the parts list closed, and is what the card and Assign read");
+	// 0.43.4 baseline: nothing here waits, polls or runs per frame, and no name is logged.
+	const std::string all = pin + FunctionBody(hub, "pinMoved") + FunctionBody(hub, "dropPin") + FunctionBody(hub, "cardGap") + FunctionBody(hub, "onModuleInfo", "internal");
+	Expect(!Has(all, "addEventListener") && !Has(all, "holdFor") && !Has(all, "callDll") && !Has(all, ".send(") &&
+			CountOf(all, "this.note(") == 2 && Has(pin, "this.note(\"CARD held over=\" + (gap > 0 ? 0 : 1) + \" hide=\" + (hide ? 1 : 0));") &&
+			Has(FunctionBody(hub, "dropPin"), "this.note(\"CARD let go why=\" + param1);"),
+		"the hold adds no listener, no hold of the settle and no call to the game or the plugin (the tree scan rules out timers), and its two log lines carry no part name");
+	Expect(Has(FunctionBody(hub, "openAssign", "internal"), "\" same=\" + (row.twins is Array ? (row.twins as Array).length : 1) + \" held=\" + (this.cardPin != null ? 1 : 0)") &&
+			Has(readme, "a module selected on the ship included") && Has(readme, "a save writes each of them") && Has(readme, "the panel says the part is saved under its name") &&
+			Has(readme, "The button is dim only on a card with no part name.") && Has(readme, "`CARD held over=<0|1> hide=<0|1>` and `CARD let go why=<moved|press|feed|page>`") &&
+			Has(readme, "19. Assign for a module on the ship."),
+		"the log and the readme say how a module on the ship is assigned, what the card's hold does and how to check both in game");
+}
+
 static void CheckCardPreview(const fs::path& root)
 {
 	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
@@ -6089,6 +6163,7 @@ int main()
 	CheckHangar(root);
 	CheckUpgradeStrip(repo, root);
 	CheckCardPreview(root);
+	CheckPlacedAssign(root);
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";

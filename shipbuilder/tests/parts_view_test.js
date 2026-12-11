@@ -63,6 +63,10 @@
 //    tab, a line feed or a carriage return in a field never breaks a line. The toy
 //    plugin takes a line the way the plugin did when the save was refused: digits, or
 //    a name key with a name.
+// Section 5 also covers a module selected on the ship: Assign opens for the part the
+//    card names when one list row has that name, for all of them when several have
+//    (one save line each), and under the name itself when no list has it; a card held
+//    for the pointer is the card Assign reads.
 // Section 6b covers part info without a click. A rested pointer on a row of the game's
 //    list selects it there, once, and the game describes it. A row the game is not
 //    listing on the open tab (a Moved-here row, a part of a custom category) is
@@ -104,12 +108,12 @@ function scenario(name, fn) {
 }
 
 // The browser's own line builder, for a test that gives the Assign panel a stand-in
-// browser: the panel builds its save line there (HsbBrowser.assignLine).
+// browser: the panel builds its save lines there (HsbBrowser.assignLines).
 let lineFns = null;
 function lineKit() {
 	if (!lineFns) {
 		const loaded = harness.loadClass(path.join(asDir, "HsbBrowser.as"), harness.baseEnv({}));
-		lineFns = { assignLine: loaded.proto.assignLine, partName: loaded.proto.partName, cleanText: (t) => (t === null || t === undefined ? "" : String(t)) };
+		lineFns = { assignLine: loaded.proto.assignLine, assignLines: loaded.proto.assignLines, assignRefresh: loaded.proto.assignRefresh, partName: loaded.proto.partName, cleanText: (t) => (t === null || t === undefined ? "" : String(t)) };
 	}
 	return lineFns;
 }
@@ -814,11 +818,19 @@ scenario("Assign opens for the part the card shows", () => {
 	w.hub.openAssign();
 	expect(w.assignOpened.length === 1 && String(w.assignOpened[0].id) === "12", "the card shows Beta Wing: Assign opens for Beta Wing (" + (w.assignOpened.length ? w.assignOpened[w.assignOpened.length - 1].id : "not opened") + ")");
 
-	// The card shows a module that is not in the open list (picked on the ship).
+	// The card shows a module selected on the ship that no list names: Assign opens
+	// for that module, known by its name, and for no listed part.
 	w.assignOpened.length = 0;
 	w.hub.dModule = { bShowWidget: true, sModuleName: "Reactor 104D" };
+	w.reset();
+	expect(w.browser.assignTarget() !== null && w.calls("makers").length === 0, "the card's ASSIGN is live for a module no list names, and painting the card asks the plugin nothing");
 	w.hub.openAssign();
-	expect(w.assignOpened.length === 0, "the card shows a part that is not listed: Assign does not open for another part (" + w.assignOpened.map((r) => r.id).join(",") + ")");
+	const byName = w.assignOpened[0];
+	expect(w.assignOpened.length === 1 && String(byName.id) === "n:reactor 104d" && String(byName.name) === "Reactor 104D", "Assign opens for that module under its name key (" + w.assignOpened.map((r) => r.id).join(",") + ")");
+	expect(typeof byName.assignNote === "string" && byName.assignNote.indexOf("saved under its name") > 0 && byName.twins === undefined, "and the panel is told to say it is saved under its name");
+	const asked = w.calls("makers").map((c) => c.text);
+	expect(same(asked, ["n:reactor 104d\tReactor 104D"]), "the press that opens the panel asks the plugin once what that name has saved (" + JSON.stringify(asked) + ")");
+	expect(w.notes.some((n) => n === "ASSIGN open id=name pick=" + w.browser.pickSource() + " same=1 held=0") && w.notes.join("\n").indexOf("Reactor") < 0, "the log says how the part is known and never its name");
 
 	// Two parts share a name: the one the player picked is the target.
 	w.assignOpened.length = 0;
@@ -827,12 +839,65 @@ scenario("Assign opens for the part the card shows", () => {
 	w.hub.openAssign();
 	expect(w.assignOpened.length === 1 && String(w.assignOpened[0].id) === "14", "two parts named alike: Assign opens for the picked one (" + (w.assignOpened.length ? w.assignOpened[0].id : "not opened") + ")");
 
-	// Two parts share a name and neither was picked: no guess.
-	const w2 = makeWorld({ tabs, start: 0 });
+	// Two parts share a name and neither was picked: the module is one of them, so
+	// the panel opens for both and says so. Nothing is guessed.
+	const w2 = makeWorld({ tabs, start: 0, store: true });
 	w2.game.show();
 	w2.hub.dModule = { bShowWidget: true, sModuleName: "Port Fin" };
 	w2.hub.openAssign();
-	expect(w2.assignOpened.length === 0, "two parts named alike and none picked: Assign does not guess (" + w2.assignOpened.map((r) => r.id).join(",") + ")");
+	const both = w2.assignOpened[0];
+	expect(w2.assignOpened.length === 1 && same(both.twins, ["13", "14"]) && String(both.name) === "Port Fin", "two parts named alike and none picked: Assign opens for both (" + JSON.stringify(both && both.twins) + ")");
+	expect(String(both.assignNote).indexOf("2 parts have this name.") === 0, "and the panel is told to say that a save changes both (" + both.assignNote + ")");
+	expect(w2.notes.some((n) => n.indexOf("ASSIGN open id=form ") === 0 && n.indexOf(" same=2 ") > 0), "the log has the count");
+	const lines = w2.browser.assignLines(both, "Deimos", "Structural", "Fins", "", "MTSC");
+	expect(lines.length === 2 && lines[0].split("\t")[0] === "13" && lines[1].split("\t")[0] === "14" && lines.every((l) => l.split("\t")[5] === "Port Fin"), "a save writes one line per part, each by its own form id (" + JSON.stringify(lines.map((l) => l.split("\t")[0])) + ")");
+	expect(w2.browser.saveAssign(lines) === true, "the save is stored");
+	const fins = w2.browser.partRows().filter((r) => String(r.name) === "Port Fin");
+	expect(fins.length === 2 && fins.every((r) => String(r.maker) === "Deimos" && String(r.subtype) === "Fins"), "and both rows show it (" + fins.map((r) => r.maker + "/" + r.subtype).join(", ") + ")");
+	const others = w2.browser.partRows().filter((r) => String(r.name) !== "Port Fin");
+	expect(others.every((r) => String(r.maker) !== "Deimos"), "no other part is touched");
+	// A list row is one line, as before.
+	expect(w2.browser.assignLines(fins[0], "", "", "", "", "R").length === 1, "a row of the list is still one line");
+	// Reset from the panel: the row is resolved again and shows what the reset left.
+	expect(w2.browser.saveAssign(w2.browser.assignLines(both, "", "", "", "", "R")) === true, "a reset is stored for both");
+	const again = w2.browser.assignRefresh(both);
+	expect(again !== both && same(again.twins, ["13", "14"]) && String(again.maker) !== "Deimos", "after the reset the panel's row is the same parts, without the maker (" + again.maker + ")");
+	const plain = { id: "12", name: "Beta Wing" };
+	expect(w2.browser.assignRefresh(plain) === plain, "a row of the list is left as it is");
+	// The same name on the open list once and on a saved list once: the open list's
+	// part, as before (the game narrows its list to the module selected on the ship).
+	const twoTabs = [
+		{ name: "Structural", parts: [part(11, "Alpha Wing"), part(13, "Port Fin")] },
+		{ name: "Habs", parts: [part(21, "Hab A"), part(22, "Port Fin")] },
+	];
+	const w5 = makeWorld({ tabs: twoTabs, start: 0 });
+	w5.game.show();
+	w5.browser.onAct("tab", 1);
+	w5.browser.onAct("tab", 1);
+	w5.hub.dModule = { bShowWidget: true, sModuleName: "Port Fin" };
+	w5.hub.openAssign();
+	expect(w5.assignOpened.length === 1 && w5.assignOpened[0].twins === undefined && String(w5.assignOpened[0].id) === "13", "one part of that name on the open list: that part, as before (" + w5.assignOpened.map((r) => r.id).join(",") + ")");
+	w5.assignOpened.length = 0;
+	w5.hub.dModule = { bShowWidget: true, sModuleName: "Hab A" };
+	w5.hub.openAssign();
+	expect(w5.assignOpened.length === 1 && String(w5.assignOpened[0].id) === "21" && w5.assignOpened[0].assignNote === undefined, "one part of that name on a saved list only: that part by its form id, with no note");
+
+	// A card with no part name has nothing to assign.
+	w5.assignOpened.length = 0;
+	w5.hub.dModule = { bShowWidget: true, sModuleName: "" };
+	w5.hub.openAssign();
+	w5.hub.dModule = { bShowWidget: false, sModuleName: "Alpha Wing" };
+	w5.hub.openAssign();
+	expect(w5.assignOpened.length === 0 && w5.browser.assignTarget() === null, "a card with no name, or a hidden one, opens nothing");
+
+	// The card is held on a module while the pointer goes to it (the hub's pinCard):
+	// Assign is for the held module, not for what the game describes meanwhile.
+	w5.hub.dModule = { bShowWidget: true, sModuleName: "Hab A" };
+	w5.hub.cardPin = { bShowWidget: true, sModuleName: "Alpha Wing" };
+	w5.hub.openAssign();
+	expect(w5.assignOpened.length === 1 && String(w5.assignOpened[0].id) === "11", "a held card: Assign opens for the module the card shows (" + w5.assignOpened.map((r) => r.id).join(",") + ")");
+	expect(w5.notes.some((n) => n.indexOf("ASSIGN open ") === 0 && n.indexOf(" held=1") > 0), "and the log says the card was held");
+	w5.hub.cardPin = null;
 
 	// The card shows a module picked on the ship whose tab is not the open one. Its
 	// tab was listed earlier, so the saved lists name it: Assign opens for its form id.
@@ -1481,6 +1546,30 @@ scenario("the Assign panel never looks stuck: a refused save shows why, Cancel c
 	r.box.onAct("save", null);
 	const bits = r.rec.saved.length > 0 ? r.rec.saved[0].split("\t") : [];
 	expect(r.rec.saved.length === 1 && bits[0] === "22" && bits[3] === "Brig" && same(r.rec.closed, [true]), "the first Save after typing a tag saves it and closes (" + JSON.stringify(bits) + ", closed " + JSON.stringify(r.rec.closed) + ")");
+});
+
+scenario("the Assign panel saves and resets every part a row stands for", () => {
+	const sent = [];
+	let refreshed = 0;
+	const fresh = { id: "13", name: "Port Fin", twins: ["13", "14"], assignNote: "2 parts have this name.", maker: "", partType: "Structural", subtype: "", category: "" };
+	const extra = {
+		saveAssign(lines) { sent.push(lines.slice()); return true; },
+		assignRefresh(row) { refreshed++; return fresh; },
+	};
+	const p = assignPanel({ id: "13", name: "Port Fin", twins: ["13", "14"], assignNote: "2 parts have this name.", maker: "Deimos", partType: "Structural", subtype: "Fins", category: "" }, extra);
+	p.box.onAct("save", null);
+	expect(sent.length === 1 && sent[0].length === 2 && sent[0][0].split("\t")[0] === "13" && sent[0][1].split("\t")[0] === "14", "Save sends one line per part (" + JSON.stringify(sent[0] && sent[0].map((l) => l.split("\t")[0])) + ")");
+	expect(sent[0].every((l) => l.split("\t")[1] === "Deimos" && l.split("\t")[3] === "Fins" && l.split("\t")[6] === "MTSC"), "each with the panel's maker, tag and flags");
+	expect(same(p.rec.closed, [true]), "and closes the panel");
+	const q = assignPanel({ id: "13", name: "Port Fin", twins: ["13", "14"], assignNote: "2 parts have this name.", maker: "Deimos", partType: "Structural", subtype: "Fins", category: "" }, extra);
+	sent.length = 0;
+	q.box.onAct("clear", null);
+	expect(sent.length === 1 && sent[0].length === 2 && sent[0].every((l) => l.split("\t")[6] === "R"), "Reset sends a reset line per part");
+	expect(refreshed === 1 && q.box.row === fresh && String(q.box.tagText) === "" && q.rec.closed.length === 0, "and the panel shows the part as the reset left it, still open");
+	// A row of the list: one line, as before.
+	const r = assignPanel({ id: "21", name: "Hab A", maker: "Deimos", partType: "Hab", subtype: "", category: "" });
+	r.box.onAct("save", null);
+	expect(r.rec.saved.length === 1 && r.rec.saved[0].split("\t")[0] === "21", "a row of the list is saved as one line");
 });
 
 scenario("Esc on the Assign panel: a typed field is put back first, then the panel closes", () => {
@@ -2796,6 +2885,39 @@ scenario("a part whose id arrives as a signed number is asked, saved and placed 
 	w.list.sel = at;
 	w.browser.syncList();
 	expect(String(w.browser.selId) === "4261473979", "the game's own selection moves Horizon's (" + w.browser.selId + ")");
+});
+
+scenario("a module no list names is assigned under its name, and the next visit loads it", () => {
+	const makers = {};
+	const tabs = () => [{ name: "Habs", parts: [part(21, "Hab A")] }];
+	const w = makeWorld({ tabs: tabs(), start: 0, store: true, makers });
+	w.game.show();
+	w.hub.dModule = { bShowWidget: true, sModuleName: "Landing Bay\t(Port)" };
+	w.hub.openAssign();
+	const row = w.assignOpened[0];
+	expect(row && String(row.id) === "n:landing bay (port)" && String(row.maker) === "" && String(row.category) === "", "the row is known by the name on one line, with nothing saved yet (" + (row ? row.id : "not opened") + ")");
+	const lines = w.browser.assignLines(row, "Stroud-Eklund", "Bay", "Port", "Favorites", "MTSC");
+	expect(lines.length === 1 && lines[0].split("\t")[0] === "n:landing bay (port)" && lines[0].split("\t")[5] === "Landing Bay (Port)", "the line carries the name key and the name (" + JSON.stringify(lines[0]) + ")");
+	expect(w.browser.saveAssign(lines) === true && String(w.browser.assignFail) === "", "the save is stored");
+	expect(same(w.rowIds(), ["21"]) && String(w.browser.partRows()[0].maker) !== "Stroud-Eklund", "no listed part is touched");
+	// The next visit, the same plugin table: the panel opens with what was saved.
+	const next = makeWorld({ tabs: tabs(), start: 0, store: true, makers });
+	next.game.show();
+	next.hub.dModule = { bShowWidget: true, sModuleName: "Landing Bay (Port)" };
+	const painted = next.browser.assignTarget();
+	expect(painted !== null && String(painted.maker) === "", "painting the card does not ask the plugin");
+	next.hub.openAssign();
+	const loaded = next.assignOpened[0];
+	expect(loaded && String(loaded.maker) === "Stroud-Eklund" && String(loaded.partType) === "Bay" && String(loaded.subtype) === "Port" && String(loaded.category) === "Favorites",
+		"on the next visit the panel opens with the maker, the type, the tag and the category (" + (loaded ? [loaded.maker, loaded.partType, loaded.subtype, loaded.category].join(" / ") : "not opened") + ")");
+	// Reset.
+	expect(next.browser.saveAssign(next.browser.assignLines(loaded, "", "", "", "", "R")) === true, "a reset is stored");
+	const after = next.browser.assignRefresh(loaded);
+	expect(String(after.id) === "n:landing bay (port)" && String(after.maker) === "" && String(after.category) === "", "and the panel's row is empty again (" + [after.maker, after.category].join(" / ") + ")");
+	// A very long name is cut the same way in the key and in the line.
+	next.hub.dModule = { bShowWidget: true, sModuleName: "X".repeat(200) };
+	const long = next.browser.assignTarget();
+	expect(String(long.id).length === 2 + 96 && next.browser.assignLines(long, "", "", "", "", "R")[0].split("\t")[5].length === 96, "a long name is cut at the same length in the key and in the line");
 });
 
 scenario("a part with no usable form id is saved and loaded under its name", () => {

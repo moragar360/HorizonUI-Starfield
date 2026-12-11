@@ -218,6 +218,19 @@ package
          k.fit(name,w - pad * 2);
          this.add(name,pad,y);
          y += 24;
+         // A part the card named and no single list row stands for (several parts
+         // of one name, or a part saved under its name): what a save here does.
+         if(this.row.assignNote != null)
+         {
+            var about:TextField = k.text(13,HsbKit.MUTED);
+            about.multiline = true;
+            about.wordWrap = true;
+            about.width = w - pad * 2;
+            k.put(about,String(this.row.assignNote));
+            about.height = about.textHeight + 6;
+            this.add(about,pad,y - 4);
+            y += Math.ceil(about.height);
+         }
          y = this.rowOf(g,w,pad,y,"maker","$HSB Maker","Maker",this.makerText());
          y = this.rowOf(g,w,pad,y,"type","$HSB Type","Type",this.typeText().length > 0 ? this.typeText() : "(none)");
          y = this.rowOf(g,w,pad,y,"tag","$HSB Tag","Tag",this.tagShown());
@@ -569,19 +582,20 @@ package
       }
 
       // Purpose: put maker, type, hab subtype and category back to the shipped part.
-      // Inputs: the selected part. Outputs: one reset line. The user override for
+      // Inputs: the selected part. Outputs: one reset line (one per part for a row
+      //    that stands for several parts of one name). The user override for
       //    all four fields is removed. The list then shows the shipped values,
       //    or the open tab when the shipped list did not name the part.
-      // Dependencies: HsbBrowser.assignLine and saveAssign. The file write waits for
-      //    the job tick. Author: Moragar. Last modified: 2026-12-10.
+      // Dependencies: HsbBrowser.assignLines, saveAssign and assignRefresh. The file
+      //    write waits for the job tick. Author: Moragar. Last modified: 2026-12-11.
       private function clearPart():void
       {
          // The text field is hidden by the reset (applyRow), so it stops typing first.
          this.endTyping();
-         if(this.hsb.browser != null && this.hsb.browser.saveAssign([this.hsb.browser.assignLine(this.row,"","","","","R")]))
+         if(this.hsb.browser != null && this.hsb.browser.saveAssign(this.hsb.browser.assignLines(this.row,"","","","","R")))
          {
             this.failText = "";
-            this.applyRow(this.row);
+            this.applyRow(this.hsb.browser.assignRefresh(this.row));
             this.paint();
          }
          else { this.saveFailed("reset"); }
@@ -849,10 +863,11 @@ package
       //    An empty category stays cleared. A part with no maker (the Unsorted
       //    group) is saved too: its type, tag and category are written and the
       //    maker is left as it is, so such a part can be moved to a category.
-      //    The line is built by the browser (assignLine), which cleans every field
-      //    and keys the line by the part's form id, or by its name when it has none.
-      // Dependencies: HsbBrowser.assignLine and saveAssign.
-      // Author: Moragar. Last modified: 2026-12-10.
+      //    The line is built by the browser (assignLines), which cleans every field
+      //    and keys the line by the part's form id, or by its name when it has none;
+      //    a row that stands for several parts of one name gets one line per part.
+      // Dependencies: HsbBrowser.assignLines and saveAssign.
+      // Author: Moragar. Last modified: 2026-12-11.
       private function write(param1:Boolean):void
       {
          var makers:Array = this.makerList();
@@ -863,7 +878,7 @@ package
          var sub:String = HsbPillModel.trim(this.tagText.split("\t").join(" ").split("\n").join(" ").split("\r").join(" "));
          if(sub.length > HorizonShipBuilder.MAKER_NAME_CAP) { sub = sub.substring(0,HorizonShipBuilder.MAKER_NAME_CAP); }
          var cat:String = this.chosenCategory();
-         if(this.hsb.browser != null && this.hsb.browser.saveAssign([this.hsb.browser.assignLine(this.row,maker,type,sub,cat,maker.length > 0 ? "MTSC" : "TSC")]))
+         if(this.hsb.browser != null && this.hsb.browser.saveAssign(this.hsb.browser.assignLines(this.row,maker,type,sub,cat,maker.length > 0 ? "MTSC" : "TSC")))
          {
             this.failText = "";
             if(param1) { this.hsb.closePop(this,true); }

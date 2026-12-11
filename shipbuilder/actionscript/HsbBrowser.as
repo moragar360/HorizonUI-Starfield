@@ -221,9 +221,9 @@ package
       // The part the player is looking at: {formId, name, key, source, row}. Written by
       // notePick; read by assignTarget.
       private var picked:Object = null;
-      // The last savedTarget answer and what it was asked for.
-      private var savedTargetKey:String = "";
-      private var savedTargetRow:Object = null;
+      // The last savedNamed answer and what it was asked for.
+      private var savedNamedKey:String = "";
+      private var savedNamedRows:Array = null;
       // Every part a part list has shown: lowercase name -> {name, tab}. Find with
       // every category searches this as well as the maker list, so parts the maker
       // list has no name or tab for (other plugins' parts) are found too.
@@ -1673,7 +1673,7 @@ package
       }
 
       // A saved row as the Assign panel takes it: Assign saves by form id, and a saved
-      // row's list id is not one (as savedTarget).
+      // row's list id is not one (as savedNamed).
       private function formRow(param1:Object):Object
       {
          var out:Object = {};
@@ -3036,6 +3036,13 @@ package
          this.picked = {"formId":param1,"name":name,"key":name.toLowerCase(),"source":param2,"row":r};
       }
 
+      // True while the game shows its parts list (the palette). The hub holds the
+      // Selected Module card for the pointer only with it closed.
+      internal function paletteOpen():Boolean
+      {
+         return this.paletteShown;
+      }
+
       // Where the last pick came from ("list", "id", "game", "start"), or "-". For
       // the log line the hub writes when the Assign panel opens.
       internal function pickSource():String
@@ -3044,23 +3051,34 @@ package
       }
 
       // Purpose: the part an Assign press is about: the part the Selected Module
-      //    card shows.
-      // Inputs: none (hsb.cardData, picked, the open list, the saved lists).
-      // Outputs: a row, or null when the part the card shows cannot be told.
+      //    card shows. A card with a part name always has one, so ASSIGN is never
+      //    dim for a module selected on the ship.
+      // Inputs: true when the Assign panel is about to open for the answer (the
+      //    plugin may then be asked what a part known by name alone has saved);
+      //    false when the card is only painted. Reads hsb.cardData, picked, the
+      //    open list and the saved lists.
+      // Outputs: a row, or null when the card shows no part name.
       //    0. The card describes a saved row (previewCard): that row, by its form id.
       //    1. The card's name is the picked part's name: the picked part. This is
       //       the case after a click, a hover that rested, a landing, or a placed
       //       part held on the pointer.
-      //    2. Else the card shows a module the player picked on the ship. It is the
-      //       target when exactly one part on the open list has that name,
-      //    3. or, when none has, exactly one part of the saved lists (savedTarget).
-      //    4. Else null: Assign does not open for a part the card does not show.
-      //       Two parts of one name are never guessed between.
-      // Dependencies: cleanText, picked, rows, savedTarget, formRow. Runs on an
-      //    Assign press and when the card is painted (a ModuleInfo, a part list or
-      //    another described row), not per frame.
+      //    2. Else the card shows a module the player selected on the ship; the
+      //       game's card carries a name and no form id. It is the one part of
+      //       the open list with that name,
+      //    3. or else the one part of the open and saved lists with that name
+      //       (savedNamed), by its form id.
+      //    4. Several parts have the name: a row for all of them (twins: their
+      //       form ids). The module is one of them and the card cannot say which,
+      //       so a save writes every one, and the panel says so (assignNote).
+      //       Picking the part in the list still assigns it alone (rule 1).
+      //    5. No list has the name (the game is not offering the part anywhere
+      //       Horizon has looked): a row known by its name key, which the plugin
+      //       stores under the exact name (nameTarget), and the panel says so.
+      // Dependencies: cleanText, picked, rows, savedNamed, twinTarget, nameTarget,
+      //    formRow. Runs on an Assign press and when the card is painted (a
+      //    ModuleInfo, a part list or another described row), not per frame.
       // Author: Moragar. Last modified: 2026-12-11.
-      internal function assignTarget():Object
+      internal function assignTarget(param1:Boolean = false):Object
       {
          var card:Object = this.hsb.cardData();
          if(card == null || !Boolean(card.bShowWidget)) { return null; }
@@ -3073,36 +3091,45 @@ package
             var live:Object = this.rowById(String(this.picked.formId));
             return live != null ? live : this.picked.row;
          }
-         var hit:Object = null;
+         var same:Array = [];
+         var ids:Object = {};
          var i:int = 0;
          while(i < this.rows.length)
          {
             if(String(this.rows[i].key) == want)
             {
-               if(hit != null) { return null; }
-               hit = this.rows[i];
+               same.push(this.rows[i]);
+               ids[String(this.rows[i].id)] = true;
             }
             i++;
          }
-         return hit != null ? hit : this.savedTarget(want);
+         if(same.length == 1) { return same[0]; }
+         var saved:Array = this.savedNamed(want);
+         i = 0;
+         while(i < saved.length)
+         {
+            if(ids[String(saved[i].id)] != true) { same.push(saved[i]); }
+            i++;
+         }
+         if(same.length == 1) { return same[0]; }
+         return same.length > 1 ? this.twinTarget(same) : this.nameTarget(this.cleanText(card.sModuleName),param1);
       }
 
-      // Purpose: the one saved part with a name, for a module picked on the ship
+      // Purpose: every saved part with a name, for a module selected on the ship
       //    whose tab is not the open one.
-      // Inputs: the lower-cased name. Outputs: a row carrying the part's form id as
-      //    its id, or null when no saved part or more than one has the name. The
-      //    last answer is kept, so repainting the same card does not search again.
+      // Inputs: the lower-cased name. Outputs: rows carrying each part's form id as
+      //    its id (a saved row's list id is not one), each form id once; [] for
+      //    none. The last answer is kept, so repainting the same card does not
+      //    search again.
       // Dependencies: partCache, poolRow. One pass over the saved rows per new card
       //    name. Not per frame.
-      // Author: Moragar. Last modified: 2026-12-08.
-      private function savedTarget(param1:String):Object
+      // Author: Moragar. Last modified: 2026-12-11.
+      private function savedNamed(param1:String):Array
       {
          var memo:String = param1 + "\n" + this.partCacheN;
-         if(memo == this.savedTargetKey) { return this.savedTargetRow; }
-         this.savedTargetKey = memo;
-         this.savedTargetRow = null;
-         var found:Object = null;
-         var foundTab:String = "";
+         if(memo == this.savedNamedKey) { return this.savedNamedRows; }
+         this.savedNamedKey = memo;
+         var out:Array = [];
          var seenIds:Object = {};
          var t:int = 0;
          while(t < this.partCacheTabs.length)
@@ -3116,20 +3143,98 @@ package
                if(seenIds[id] != true && String(rows[i].name).toLowerCase() == param1)
                {
                   seenIds[id] = true;
-                  if(found != null) { return null; }
-                  found = rows[i];
-                  foundTab = tab;
+                  var r:Object = this.poolRow(rows[i],tab,out.length);
+                  r.id = id;
+                  out.push(r);
                }
                i++;
             }
             t++;
          }
-         if(found == null) { return null; }
-         var r:Object = this.poolRow(found,foundTab,0);
-         // Assign saves by form id; a saved row's list id is not one.
-         r.id = String(found.id);
-         this.savedTargetRow = r;
-         return r;
+         this.savedNamedRows = out;
+         return out;
+      }
+
+      // Purpose: one Assign row for several parts of one name.
+      // Inputs: their rows (two or more). Outputs: a copy of the first, with twins
+      //    (every row's key for an Assign line: the form id, or a name key) and
+      //    assignNote, the line the panel shows under the part's name. The panel
+      //    starts from the first part's maker, type, tag and category.
+      // Dependencies: assignLines writes one line per twin.
+      // Author: Moragar. Last modified: 2026-12-11.
+      private function twinTarget(param1:Array):Object
+      {
+         var out:Object = {};
+         var key:String;
+         for(key in param1[0]) { out[key] = param1[0][key]; }
+         var ids:Array = [];
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            ids.push(param1[i].formId != null && String(param1[i].formId).length > 0 ? String(param1[i].formId) : String(param1[i].id));
+            i++;
+         }
+         out.id = String(ids[0]);
+         out.twins = ids;
+         out.assignNote = ids.length + " parts have this name. A save here changes all of them; pick one in the parts list to change it alone.";
+         return out;
+      }
+
+      // Purpose: an Assign row for a module no list names.
+      // Inputs: the card's part name as shown; true to ask the plugin what is saved
+      //    under that name (the panel is opening). Outputs: a row whose id is the
+      //    name key (as entryId builds it for a part with no usable form id), with
+      //    the maker, type, tag and category already saved under the name, and
+      //    assignNote for the panel. The plugin stores such a row under the exact
+      //    name; a part that the maker files name by its form id keeps that row
+      //    until it is assigned from the parts list.
+      // Dependencies: oneLine, askMakers (one "makers" call for one id, on the
+      //    press that opens the panel), the *FromIndex maps.
+      // Author: Moragar. Last modified: 2026-12-11.
+      private function nameTarget(param1:String, param2:Boolean):Object
+      {
+         var key:String = oneLine(param1).toLowerCase();
+         if(key.length > PART_NAME_CAP) { key = key.substring(0,PART_NAME_CAP); }
+         var row:Object = {"id":NAME_KEY + key,"name":param1,"key":param1.toLowerCase()};
+         if(param2) { this.askMakers([row]); }
+         var maker:String = this.makerFromIndex(String(row.id));
+         row.maker = maker;
+         row.guess = maker;
+         row.partType = this.typeFromIndex(String(row.id));
+         row.subtype = this.subFromIndex(String(row.id));
+         row.category = this.catFromIndex(String(row.id));
+         row.assignNote = "No parts list has shown this part yet, so it is saved under its name.";
+         return row;
+      }
+
+      // Purpose: the lines of one Assign save.
+      // Inputs: as assignLine. Outputs: one line; for a row that stands for several
+      //    parts of one name (twinTarget) one line per part, with the same fields.
+      // Dependencies: assignLine. Author: Moragar. Last modified: 2026-12-11.
+      internal function assignLines(param1:Object, param2:String, param3:String, param4:String, param5:String, param6:String):Array
+      {
+         var twins:Array = param1 != null && param1.twins is Array ? param1.twins as Array : null;
+         if(twins == null || twins.length == 0) { return [this.assignLine(param1,param2,param3,param4,param5,param6)]; }
+         var out:Array = [];
+         var i:int = 0;
+         while(i < twins.length)
+         {
+            out.push(this.assignLine({"id":String(twins[i]),"name":param1.name},param2,param3,param4,param5,param6));
+            i++;
+         }
+         return out;
+      }
+
+      // Purpose: the row the Assign panel shows after a reset. Inputs: the panel's
+      //    row. Outputs: for a row Horizon built for the card (twinTarget,
+      //    nameTarget) the same part resolved again, so the panel shows what the
+      //    reset left; any other row as it is (the list refreshes it in place).
+      // Dependencies: assignTarget. Author: Moragar. Last modified: 2026-12-11.
+      internal function assignRefresh(param1:Object):Object
+      {
+         if(param1 == null || param1.assignNote == null) { return param1; }
+         var now:Object = this.assignTarget(true);
+         return now != null && now.assignNote != null && String(now.key) == String(param1.key) ? now : param1;
       }
 
       // Purpose: follow the game list when it changes, not on a timer.
