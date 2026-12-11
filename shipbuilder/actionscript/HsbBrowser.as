@@ -1420,7 +1420,7 @@ package
          }
          if(param1 == "ok")
          {
-            this.openMoved(here);
+            this.openMoved(here,true);
             return true;
          }
          if(param1 != "up" && param1 != "down") { return true; }
@@ -1591,28 +1591,33 @@ package
       //    its own tab: before this menu a press left for that tab, where the part
       //    was not in the list, and nothing could move it back.
       // Inputs: the Moved-here row (poolRow: form id, name, the tab it came from).
+      //    The second input is true when a key or the controller asked (movedKey).
       // Outputs: the row drawn selected, and a menu under it asked for: place the
       //    part, open the Assign panel for it, move it back to its own tab, or reset
       //    it. This call only remembers the row and returns. The press and the
       //    Accept that ask arrive inside a call from the plugin (feed) or from the
       //    game's input chain, and a dialog built there links new clips into the
       //    display list in the middle of that call. The menu is built and opened on
-      //    the next settle frame (HsbDialog.menuLater), with its first row focused,
-      //    so Accept on the keyboard or the controller acts without an arrow press
-      //    first. Until then the hub holds the input (popDue).
+      //    the next settle frame (HsbDialog.menuLater). Until then the hub holds the
+      //    input (popDue).
+      //    A pointer press opens the menu exactly as the Tag and maker menus of the
+      //    Assign panel open, which are known to work in the game: plain rows, the
+      //    rows below the rule in the accent color, no focused row and no label on
+      //    the right. Only a key or the controller focuses the first row, so Accept
+      //    acts without an arrow press first.
       // Dependencies: HsbDialog.menuLater and focusFirst, anchorMoved, beginJump,
       //    HsbAssign.open, moveBack. Runs on a press on the row, or on Accept while
       //    the keys stand on it (movedKey). No game call until a row of the menu is
       //    picked.
-      // Author: Moragar. Last modified: 2026-12-10.
-      private function openMoved(param1:Object):void
+      // Author: Moragar. Last modified: 2026-12-11.
+      private function openMoved(param1:Object, param8:Boolean = false):void
       {
          var home:String = String(param1.findTab);
          var self:HsbBrowser = this;
          var formId:String = String(param1.formId);
          this.movedSel = formId;
          var items:Array = [
-            {"label":"Place part","id":"moved","data":"place","right":home},
+            {"label":"Place part","id":"moved","data":"place"},
             {"label":"Assign\u2026","id":"moved","data":"assign"},
             {"label":"Move back to " + home,"id":"moved","data":"back","accent":true},
             {"label":"Reset part","id":"moved","data":"reset","accent":true}
@@ -1639,9 +1644,9 @@ package
          },function(param9:HsbDialog):void
          {
             self.anchorMoved(param9,formId);
-            param9.focusFirst();
+            if(param8) { param9.focusFirst(); }
          });
-         this.hsb.note("MOVED menu from=" + home);
+         this.hsb.note("MOVED menu from=" + home + " key=" + (param8 ? 1 : 0));
          this.invalidate();
       }
 

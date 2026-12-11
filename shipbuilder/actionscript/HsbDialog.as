@@ -60,14 +60,18 @@ package
       //    focus (null leaves it centered and unfocused). The rows are read when the
       //    menu is built, so the caller hands over a list it no longer changes.
       // Outputs: none now; the open menu one frame later.
-      // Dependencies: HorizonShipBuilder.later and openPop, menu.
-      // Author: Moragar. Last modified: 2026-12-10.
+      // Dependencies: HorizonShipBuilder.later, trail and openPop, menu.
+      // Author: Moragar. Last modified: 2026-12-11.
       internal static function menuLater(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:Array, param5:Function, param6:Function = null):void
       {
          param2.later(function():void
          {
+            // With the probe on, each step leaves a mark in the log file first.
+            param2.trail("menu build");
             var d:HsbDialog = menu(param1,param2,param3,param4,param5);
+            param2.trail("menu place");
             if(param6 != null) { param6(d); }
+            param2.trail("menu open");
             param2.openPop(d);
          });
       }

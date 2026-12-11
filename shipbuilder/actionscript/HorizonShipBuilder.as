@@ -151,6 +151,8 @@ package
       // Popups asked for and not yet built (later): each is built and opened on the next
       // settle frame, never inside the plugin call that asked for it.
       private var dueLater:Array = [];
+      // True from the frame's popup requests until that frame's paints are done (trail).
+      private var trailFrame:Boolean = false;
       // How many times one frame takes the list again for a popup whose opening asked
       // for another (a menu pick that opens a panel).
       private static const LATER_ROUNDS:int = 4;
@@ -814,8 +816,10 @@ package
       //    made while these run (a pick that opens a panel) runs in the same frame, up
       //    to LATER_ROUNDS times; anything left waits for the next frame. Then the
       //    plugin is told what changed (exchange), as after a paint.
-      // Dependencies: onFrame calls this only when something is due.
-      // Author: Moragar. Last modified: 2026-12-10.
+      //    With the probe on, each request is bracketed by two marks that reach the
+      //    log file at once (trail), and a third follows the frame's paints (onFrame).
+      // Dependencies: onFrame calls this only when something is due; trail.
+      // Author: Moragar. Last modified: 2026-12-11.
       private function runLater():void
       {
          var rounds:int = 0;
@@ -826,14 +830,46 @@ package
             var i:int = 0;
             while(i < due.length)
             {
+               this.trail("later run");
                try { (due[i] as Function)(); }
                catch(err:*) { this.note("LATER fault " + faultId(err)); }
+               this.trail("later ran");
                i++;
             }
             rounds++;
          }
          if(this.dueLater.length > 0) { this.settle(); }
+         this.trailFrame = true;
          this.exchange();
+      }
+
+      // Purpose: with the probe on (Probe=1), put a mark in the log file before a
+      //    step of a popup's build goes on. A crash to desktop on the frame that
+      //    builds a popup happens inside the game's own frame, where the plugin
+      //    cannot catch it, and the plugin writes its log only once per game frame:
+      //    the lines of that frame never reach the file. With these marks the last
+      //    line of the file names the step that did not finish.
+      // Inputs: a short tag (the plugin keeps 24 characters). Outputs: with the
+      //    probe on and the plugin's callback attached, the queued lines and the
+      //    line "SYNC <tag>" handed over in one call; the plugin logs it as
+      //    "FACT sync | <tag>" and writes the file before it returns. With the
+      //    probe off this is one comparison and nothing is written.
+      // Dependencies: the plugin's lines call (NoteMovieLine, SyncLine). No state
+      //    line is sent and nothing is drawn here.
+      // Known limit: this is a file write on the game's UI thread. It runs only with
+      //    Probe=1, only on a frame that builds a popup, a few times on that frame.
+      // Author: Moragar. Last modified: 2026-12-11.
+      internal function trail(param1:String):void
+      {
+         if(!this.debugOn || !this.callbackLive || this.host == null) { return; }
+         try
+         {
+            var queued:String = this.lines.join("\n");
+            this.lines = [];
+            this.linesDropped = 0;
+            this.host.hsbDll("lines",(queued.length > 0 ? queued + "\n" : "") + "SYNC " + param1);
+         }
+         catch(err:Error) { }
       }
 
       // Purpose: arm a short settle after an event. Inputs: none. Outputs: the
@@ -905,6 +941,12 @@ package
          {
             try { this.adapt(); }
             catch(err:Error) { if(!this.adaptNoted) { this.adaptNoted = true; this.note("ADAPT fault " + err.errorID); } }
+         }
+         // The frame that built a popup has painted: the last mark of its trail.
+         if(this.trailFrame)
+         {
+            this.trailFrame = false;
+            this.trail("later frame");
          }
          if(this.settleLeft > 0) { this.settleLeft--; }
          if(this.browser != null && this.browser.checkLoadingCap(now)) { return; }

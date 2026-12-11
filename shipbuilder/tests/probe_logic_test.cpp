@@ -2723,7 +2723,48 @@ static void CheckV6f(const fs::path& root)
 				!Has(invokeText, "menuObj.Invoke(") && !Has(invokeText, "+ text") &&
 				InOrder(plugin, { "g_invokeMiss.store(0);", "g_invokeFault.store(0);" }),
 			"a native fault inside a text invoke is caught, logged once per visit as invoke fault <method> without the text, and written out at once");
+		// The crash came back with the popup built on the settle frame: the log ended on the
+		// line of the press, before any line of that frame. Three more things are pinned. The
+		// focus ring is linked to its box before it is drawn and never on its own. The
+		// moved-part menu opens from a press like the menus known to work. With the probe on,
+		// every step of a popup's build is in the log file before the next.
+		const std::string boxAs = ReadFile(asRoot / "HsbBox.as");
+		const std::string drawFocus = FunctionBody(boxAs, "drawFocus", "internal");
+		Expect(InOrder(drawFocus, { "var r:Object = this.focusedHit();", "if(r == null)", "if(this.ring != null) { this.ring.graphics.clear(); }", "return;",
+					"if(this.ring == null)", "this.ring = new Sprite();", "this.ring.mouseEnabled = false;", "this.addChild(this.ring);", "this.ring.graphics.clear();",
+					"this.kit.outline(this.ring.graphics," }) &&
+				CountOf(boxAs, "this.addChild(this.ring);") == 1 && CountOf(boxAs, "removeChild(this.ring)") == 0 &&
+				InOrder(FunctionBody(boxAs, "wipe", "internal"), { "this.removeChildAt(0);", "this.ring = null;", "this.newInk();" }) &&
+				Has(FunctionBody(boxAs, "clearRing", "internal"), "if(this.ring != null) { this.ring.graphics.clear(); }") && !Has(FunctionBody(boxAs, "clearRing", "internal"), "Child("),
+			"the focus ring is put on its box before it is drawn into, and is never linked or unlinked by itself");
+		const std::string browserAs = ReadFile(asRoot / "HsbBrowser.as");
+		const std::string openMoved = FunctionBody(browserAs, "openMoved");
+		Expect(!Has(openMoved, "\"right\"") && !Has(openMoved, "\"note\"") && !Has(openMoved, "\"on\"") && !Has(openMoved, "\"swatch\"") && !Has(openMoved, "param9.focusFirst();\n         });") &&
+				Has(openMoved, "this.hsb.note(\"MOVED menu from=\" + home + \" key=\" + (param8 ? 1 : 0));"),
+			"the moved-part menu has plain rows, no focused row on a press, and its log line says who asked");
+		const std::string trail = FunctionBody(hubAs, "trail", "internal");
+		Expect(InOrder(trail, { "if(!this.debugOn || !this.callbackLive || this.host == null) { return; }", "var queued:String = this.lines.join(\"\\n\");", "this.lines = [];",
+					"this.host.hsbDll(\"lines\",(queued.length > 0 ? queued + \"\\n\" : \"\") + \"SYNC \" + param1);", "catch(err:Error) { }" }) &&
+				!Has(trail, "pushState") && !Has(trail, "exchange") && !Has(trail, "graphics") && !Has(trail, "addChild") &&
+				InOrder(FunctionBody(hubAs, "runLater"), { "this.trail(\"later run\");", "try { (due[i] as Function)(); }", "this.trail(\"later ran\");", "this.trailFrame = true;", "this.exchange();" }) &&
+				InOrder(FunctionBody(hubAs, "onFrame"), { "if(this.dueLater.length > 0) { this.runLater(); }", "try { this.adapt(); }", "if(this.trailFrame)", "this.trailFrame = false;",
+					"this.trail(\"later frame\");", "if(this.settleLeft > 0) { this.settleLeft--; }" }) &&
+				InOrder(FunctionBody(dialogAs, "menuLater", "internal static"), { "param2.trail(\"menu build\");", "var d:HsbDialog = menu(", "param2.trail(\"menu place\");",
+					"if(param6 != null) { param6(d); }", "param2.trail(\"menu open\");", "param2.openPop(d);" }) &&
+				CountOf(hubAs, "this.trail(") == 3 && CountOf(dialogAs, ".trail(") == 3,
+			"with the probe on, a popup's build leaves a mark on disk before each step; the mark draws nothing and sends no state");
+		{
+			bool whole = true;
+			for (const char* mark : { "later run", "later ran", "later frame", "menu build", "menu place", "menu open" }) {
+				std::string kept;
+				if (!hsb::SyncLine(std::string("SYNC ") + mark, kept) || kept != mark) whole = false;
+			}
+			Expect(whole, "every mark fits the plugin's sync tag whole");
+		}
 		const std::string readme0 = ReadFile(root / "README_P0.md");
+		Expect(Has(readme0, "`FACT sync | later run`") && Has(readme0, "`later frame`") &&
+				Has(readme0, "`MOVED menu from=<tab> key=0`") && Has(readme0, "It is never linked or unlinked by itself"),
+			"the README names the marks and the ring's rule");
 		Expect(Has(readme0, "`PRESS x,y box=<panel> hit=<control>`") && Has(readme0, "`LATER fault <error number>`") && Has(readme0, "`FACT movie | invoke fault hsbFeed`") &&
 				Has(readme0, "the next settle frame, which the movie runs itself, builds and opens it"),
 			"the README names the press line, the deferred popups and the invoke fault line");
@@ -5238,7 +5279,7 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 			!Has(FunctionBody(browser, "movedKey"), "this.hsb.send(") && !Has(FunctionBody(browser, "movedKey"), "callDll") && !Has(FunctionBody(browser, "movedKey"), "refeed"),
 		"a Down at the end of the game's rows moves the keys to the Moved-here rows without a game call");
 	Expect(InOrder(FunctionBody(browser, "onKey", "override internal"), { "if(this.grid) { return this.gridKey(param1); }", "if(this.keyRow.length > 0) { return this.movedKey(param1); }" }) &&
-			InOrder(FunctionBody(browser, "movedKey"), { "if(param1 == \"ok\")", "this.openMoved(here);", "if(to == null)", "if(dir < 0) { this.endKeys(\"up\"); }" }) &&
+			InOrder(FunctionBody(browser, "movedKey"), { "if(param1 == \"ok\")", "this.openMoved(here,true);", "if(to == null)", "if(dir < 0) { this.endKeys(\"up\"); }" }) &&
 			InOrder(FunctionBody(browser, "endKeys", "internal"), { "var held:Boolean = this.keyRow.length > 0;", "this.keyRow = \"\";",
 				"if(held || (this.pausedList != null && !this.fedEmpty)) { this.syncPause(); }", "if(!held) { return; }", "this.hsb.note(\"MOVED keys off why=\" + param1);" }) &&
 			InOrder(FunctionBody(browser, "onPress", "override internal"), { "this.endKeys(\"press\");", "if(param1 == null || String(param1.id) != \"colsize\"" }) &&
@@ -5297,11 +5338,12 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 			Has(FunctionBody(hub, "onKey"), "this.browser.onKey(param1);"),
 		"a Down or Up that arrives by two or three roads takes one step, into, on and out of the Moved-here rows");
 	const std::string dialog = ReadFile(root / "actionscript" / "HsbDialog.as");
-	Expect(InOrder(FunctionBody(browser, "openMoved"), { "HsbDialog.menuLater(", "self.anchorMoved(param9,formId);", "param9.focusFirst();" }) &&
+	Expect(InOrder(FunctionBody(browser, "openMoved"), { "HsbDialog.menuLater(", "self.anchorMoved(param9,formId);", "if(param8) { param9.focusFirst(); }" }) &&
+			CountOf(browser, "this.openMoved(") == 2 && Has(FunctionBody(browser, "onAct", "override internal"), "if(movedPick != null) { this.openMoved(movedPick); }") &&
 			InOrder(FunctionBody(dialog, "focusFirst", "internal"), { "if(this.focusAt >= 0) { return; }", "this.moveFocus(1);" }) &&
 			!Has(FunctionBody(dialog, "menu", "private static"), "focusFirst") && !Has(FunctionBody(dialog, "menu", "private static"), "moveFocus") &&
 			!Has(FunctionBody(dialog, "menuLater", "internal static"), "focusFirst"),
-		"the moved-part menu opens with its first row focused, and other menus open as before");
+		"the moved-part menu focuses its first row only when a key or the controller asked, and other menus open as before");
 	for (const char* name : { "keyStep", "movedKey", "movedNear", "endKeys", "stickStep", "stepEcho", "onListKey", "checkKeyRow", "showMoved", "syncPause" }) {
 		const std::string access = std::string(name) == "keyStep" || std::string(name) == "endKeys" || std::string(name) == "stickStep" || std::string(name) == "stepEcho" ? "internal" : "private";
 		const std::string body = FunctionBody(browser, name, access);

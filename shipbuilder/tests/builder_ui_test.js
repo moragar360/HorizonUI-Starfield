@@ -519,6 +519,78 @@ scenario("a menu with its first row focused acts on Accept at once", () => {
 	expect(none.d.focusedHit() === null && none.picked.length === 0, "an empty menu focuses nothing");
 });
 
+// What a box does to its display list, in order: "add:<what>" and "remove:<what>", with
+// ":drawn" when the child already held shapes at that moment.
+function watchList(d) {
+	const log = [];
+	const what = (child) => (child === d.ring ? "ring" : child instanceof screen.TextField ? "text" : String(child.name || "sprite")) +
+		(child.graphics && child.graphics.shapes().length > 0 ? ":drawn" : "");
+	const add = d.addChild;
+	const remove = d.removeChild;
+	d.addChild = function (child) { log.push("add:" + what(child)); return add.call(this, child); };
+	d.removeChild = function (child) { log.push("remove:" + what(child)); return remove.call(this, child); };
+	return log;
+}
+
+scenario("the focus ring is put on its box before it is drawn, and never linked or unlinked on its own", () => {
+	const t = load();
+	const items = [
+		{ label: "Place part", id: "moved", data: "place" },
+		{ label: "Assign\u2026", id: "moved", data: "assign" },
+		{ label: "Move back to Engines", id: "moved", data: "back", accent: true },
+		{ label: "Reset part", id: "moved", data: "reset", accent: true },
+	];
+	// A menu nobody focused: the ink, the texts, and no ring at all.
+	const plain = pickMenu(t, items);
+	const sprites = plain.d.children.filter((c) => c instanceof screen.Sprite);
+	expect(plain.d.ring === null && sprites.length === 1 && sprites[0].name === "ink", "a menu with no focused row holds no ring: its only layer is the ink (" + sprites.map((s) => s.name || "?").join(",") + ")");
+	expect(screen.textsOf(plain.d).every((f) => f.format.align !== "right"), "and the moved-part menu draws no label on the right");
+
+	// The first focus: one child added, empty at that moment, then drawn.
+	const m = pickMenu(t, items);
+	const log = watchList(m.d);
+	m.d.focusFirst();
+	const ring = m.d.ring;
+	expect(same(log, ["add:ring"]), "focusing the first row adds the ring once, before anything is drawn into it (" + log.join(",") + ")");
+	expect(ring !== null && ring.parent === m.d && m.d.children[m.d.children.length - 1] === ring && ring.mouseEnabled === false, "the ring is the box's top child and takes no pointer");
+	const at = () => Math.min(...m.d.ring.graphics.shapes().filter((s) => s.op === "rect").map((s) => s.y));
+	const first = at();
+	expect(ring.graphics.shapes().length > 0 && Math.abs(first - (m.d.hits[0].y - 3)) < 0.01, "and it is drawn around the first row (" + first + ", row " + m.d.hits[0].y + ")");
+
+	// The arrows move it by drawing only.
+	m.d.onKey("down");
+	m.d.onKey("down");
+	expect(same(log, ["add:ring"]) && m.d.ring === ring && Math.abs(at() - (m.d.hits[2].y - 3)) < 0.01, "an arrow redraws the same ring on its new row and touches no display list (" + log.join(",") + ")");
+
+	// Nothing focused any more: the ring is emptied where it is.
+	m.d.focusAt = -1;
+	m.d.drawFocus();
+	expect(same(log, ["add:ring"]) && ring.parent === m.d && ring.graphics.shapes().length === 0, "losing the focus empties the ring and leaves it on the box");
+	m.d.focusAt = 1;
+	m.d.drawFocus();
+	m.d.clearRing();
+	expect(same(log, ["add:ring"]) && ring.parent === m.d && ring.graphics.shapes().length === 0, "and so does a box that draws its own focus style");
+
+	// A repaint wipes every child and makes a new ring, again linked first and on top.
+	m.d.focusAt = 1;
+	log.length = 0;
+	m.d.paint();
+	const adds = log.filter((l) => l.indexOf("add:") === 0);
+	expect(log.indexOf("remove:ring") >= 0 && log.filter((l) => l.indexOf("ring") >= 0).length === 2 && adds[adds.length - 1] === "add:ring", "a repaint wipes the ring with the other children and adds a new, empty one last (" + log.filter((l) => l.indexOf("ring") >= 0).join(",") + ")");
+	expect(m.d.ring !== ring && ring.parent === null && m.d.ring.parent === m.d && m.d.ring.graphics.shapes().length > 0 && log.every((l) => l.indexOf(":drawn") < 0 || l.indexOf("remove:") === 0), "no child is ever added with shapes already in it");
+	// The confirm dialog focuses a button before it opens: the same order.
+	const hub = { closePop() {}, note() {} };
+	const c = screen.build(t.Box, t.Dialog, [t.kit, hub, "confirm", "DELETE?"]);
+	c.subject = "Favorites";
+	c.body = ["One line."];
+	c.yesLabel = "Delete";
+	c.paint();
+	const clog = watchList(c);
+	c.focusAt = c.hits.findIndex((h) => h.id === "no");
+	c.drawFocus();
+	expect(c.focusAt >= 0 && same(clog, ["add:ring"]) && c.ring.graphics.shapes().length > 0, "a confirm dialog's focused button gets its ring the same way (" + clog.join(",") + ")");
+});
+
 // ---- 6. kit helpers for the hangar page -----------------------------------------------------
 
 scenario("keycapWidth is the width keycap draws", () => {

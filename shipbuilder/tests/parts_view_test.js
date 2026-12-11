@@ -1583,9 +1583,15 @@ function padWorld(extra) {
 		boxAt: (x) => (x < 500 ? w.browser : null),
 		act: (box, id, data) => { box.onAct(id, data); },
 	});
-	for (const name of ["wantsEvent", "wantsStick", "capturing", "browserKeys", "browserStep", "padEvent", "acceptTop", "cancelTop", "onKey", "onPointer", "onWheel", "topPop", "textGrace", "later", "runLater"]) w.hub[name] = P[name];
+	for (const name of ["wantsEvent", "wantsStick", "capturing", "browserKeys", "browserStep", "padEvent", "acceptTop", "cancelTop", "onKey", "onPointer", "onWheel", "topPop", "textGrace", "later", "runLater", "trail"]) w.hub[name] = P[name];
 	// The hub's real queue of popups asked for: nothing is built until a frame runs.
 	w.hub.dueLater = [];
+	// The probe's marks (trail) are off, as with Probe=0: no plugin callback, no host.
+	w.hub.trailFrame = false;
+	w.hub.callbackLive = false;
+	w.hub.host = null;
+	w.hub.lines = [];
+	w.hub.linesDropped = 0;
 	w.hub.stage = {};
 	w.exchanges = 0;
 	w.hub.exchange = () => { w.exchanges++; };
@@ -2390,6 +2396,7 @@ function openers() {
 	const rec = { later: [], opened: 0, notes: [], wrote: 0 };
 	const hub = {
 		later: (fn) => { rec.later.push(fn); },
+		trail() {},
 		openPop: () => { rec.opened++; },
 		beginText() {},
 		note: (line) => { rec.notes.push(String(line)); },
@@ -2412,7 +2419,7 @@ scenario("a press on a Moved-here row only asks for its menu; the next frame bui
 	w.hub.onPointer("D", 100, 300, true);
 	expect(w.menus.length === 0 && w.hub.pops.length === 0, "inside the press no menu is built and none is open (" + w.menus.length + ", " + w.hub.pops.length + ")");
 	expect(w.hub.dueLater.length === 1 && w.hub.popDue === true, "the menu is asked for, once");
-	expect(String(b.movedSel) === "32" && w.notes.some((n) => n === "MOVED menu from=Engines"), "the row is remembered as the picked one, and the log says so (" + w.notes.join("; ") + ")");
+	expect(String(b.movedSel) === "32" && w.notes.some((n) => n === "MOVED menu from=Engines key=0"), "the row is remembered as the picked one, and the log says a press asked (" + w.notes.join("; ") + ")");
 	expect(w.hub.capturing() === true, "Horizon holds the input until the menu is there");
 	expect(w.quiet() && w.game.placed.length === 0, "nothing went to the game or the plugin");
 
@@ -2437,7 +2444,11 @@ scenario("a press on a Moved-here row only asks for its menu; the next frame bui
 	w.frame();
 	const menu = w.menus[0];
 	expect(w.menus.length === 1 && w.hub.pops.length === 1 && w.hub.pops[0] === menu, "the next frame builds the menu and opens it");
-	expect(menu.focused === true && same(menu.items.map((it) => String(it.label)), ["Place part", "Assign\u2026", "Move back to Engines", "Reset part"]), "with its rows, the first one focused");
+	expect(same(menu.items.map((it) => String(it.label)), ["Place part", "Assign\u2026", "Move back to Engines", "Reset part"]), "with its four rows");
+	// A press opens it as the Tag and maker menus of the Assign panel open: no row is
+	// focused and no row carries a label on the right.
+	expect(menu.focused === false, "a press focuses no row");
+	expect(menu.items.every((it) => !("right" in it) && !("note" in it) && !("swatch" in it) && !("on" in it)), "and its rows are plain: a label, and the accent color below the rule (" + JSON.stringify(menu.items.map((it) => Object.keys(it).sort().join("+"))) + ")");
 	expect(w.hub.popDue === false && w.hub.capturing() === true && w.exchanges === told + 1, "nothing is left to build, the menu holds the input, and the plugin was told once");
 	w.frame();
 	expect(w.menus.length === 1 && w.exchanges === told + 1, "a later frame builds nothing more");
@@ -2497,6 +2508,51 @@ scenario("what is asked for later runs once, in order, and a fault does not stop
 	off.hub.stage = null;
 	off.hub.later(() => { ran.push("off"); });
 	expect(off.hub.popDue === false && !off.hub.capturing() && ran.indexOf("off") < 0, "off the stage a request is not kept and holds nothing");
+});
+
+scenario("with the probe on, each step of a popup's build is in the log file before the next step", () => {
+	// Probe=0, or no plugin callback: one comparison, nothing sent, the queue untouched.
+	const off = padWorld();
+	const sent = [];
+	off.hub.host = { hsbDll: (kind, text) => { sent.push([kind, text]); } };
+	off.hub.lines = ["PRESS 1,2 box=HsbBrowser hit=leaf"];
+	off.hub.later(() => {});
+	off.frame();
+	expect(sent.length === 0 && off.hub.lines.length === 1, "with the probe off no mark is sent and the queued lines stay queued");
+	off.hub.debugOn = true;
+	off.hub.later(() => {});
+	off.frame();
+	expect(sent.length === 0 && off.hub.lines.length === 1, "nor before the plugin's callback is attached");
+
+	// Probe=1: the frame that builds a popup leaves a mark before and after each request,
+	// and one more after that frame's paints.
+	const w = padWorld();
+	const order = [];
+	w.hub.debugOn = true;
+	w.hub.callbackLive = true;
+	w.hub.host = { hsbDll: (kind, text) => { order.push(kind + ":" + text); } };
+	w.hub.exchange = () => { order.push("exchange"); };
+	w.hub.lines = ["PRESS 1,2 box=HsbBrowser hit=leaf", "MOVED menu from=Engines key=0"];
+	w.hub.later(() => { order.push("build"); w.hub.trail("menu open"); order.push("opened"); });
+	expect(order.length === 0, "asking writes nothing");
+	// The hub's own frame: the requests, then the paints, then the last mark.
+	Object.assign(w.hub, { onFrame: w.Hub.proto.onFrame, pumps: 5, settleLeft: 3, holdUntil: 0, settleStart: 0, adaptNoted: false,
+		retryFaces() {}, adapt() { order.push("paint"); }, unsettle() {} });
+	w.hub.onFrame(null);
+	expect(same(order, [
+		"lines:PRESS 1,2 box=HsbBrowser hit=leaf\nMOVED menu from=Engines key=0\nSYNC later run",
+		"build", "lines:SYNC menu open", "opened", "lines:SYNC later ran", "exchange", "paint", "lines:SYNC later frame",
+	]), "the queued lines go out with the first mark, in order, and every step is bracketed (" + JSON.stringify(order) + ")");
+	expect(w.hub.lines.length === 0 && w.hub.trailFrame === false, "the queue is empty and the frame mark is spent");
+	order.length = 0;
+	w.hub.onFrame(null);
+	expect(same(order, ["paint"]), "a frame that builds nothing leaves no mark (" + JSON.stringify(order) + ")");
+	// A plugin call that throws must not stop the build.
+	w.hub.host = { hsbDll() { throw Object.assign(new Error("gone"), { errorID: 1006 }); } };
+	const built = [];
+	w.hub.later(() => { built.push(1); });
+	w.hub.onFrame(null);
+	expect(built.length === 1, "a mark that cannot be sent does not stop the popup");
 });
 
 scenario("no opener builds its popup inside the call that asks for it", () => {

@@ -75,6 +75,8 @@ package
          }
          this.graphics.clear();
          this.hits = [];
+         // The ring left with the other children; the next focused control gets a new one.
+         this.ring = null;
          this.newInk();
       }
 
@@ -112,32 +114,44 @@ package
          return this.focusable(r) ? r : null;
       }
 
-      // Call at the end of every paint: the ring sits above the drawn controls.
+      // Purpose: draw the keyboard and controller ring over the focused control.
+      //    Call at the end of every paint: the ring sits above the drawn controls.
+      // Inputs: none; reads focusAt and hits. Outputs: the ring around the focused
+      //    control, or an empty ring when nothing is focused.
+      //    The ring is handled the way the ink is: made, put on the box at once, and
+      //    only then drawn into. It then stays on the box until the next paint wipes
+      //    it with the other children. It is never taken off or put back on its own,
+      //    and a box nobody focused has no ring at all. Keep it that way: a ring that
+      //    is drawn while it has no parent and linked into the box afterwards (also
+      //    into a menu that is not on the screen yet) is an order of display-list
+      //    calls nothing else in the builder uses, and the one menu that did it on a
+      //    pointer press is the menu the game ended on.
+      // Dependencies: focusedHit, HsbKit.outline, wipe (forgets the ring).
+      // Author: Moragar. Last modified: 2026-12-11.
       internal function drawFocus():void
       {
+         var r:Object = this.focusedHit();
+         if(r == null)
+         {
+            if(this.ring != null) { this.ring.graphics.clear(); }
+            return;
+         }
          if(this.ring == null)
          {
             this.ring = new Sprite();
             this.ring.mouseEnabled = false;
+            this.addChild(this.ring);
          }
          this.ring.graphics.clear();
-         var r:Object = this.focusedHit();
-         if(r == null)
-         {
-            if(this.ring.parent == this) { this.removeChild(this.ring); }
-            return;
-         }
          this.kit.outline(this.ring.graphics,Number(r.x) - 3,Number(r.y) - 3,Number(r.w) + 6,Number(r.h) + 6,7,this.kit.accent,1,2);
-         this.addChild(this.ring);
       }
 
       // Purpose: take the keyboard ring off without drawing one. For a box whose
-      //    rows draw their own focus style. Author: Moragar. Last modified: 2026-12-07.
+      //    rows draw their own focus style. The ring is emptied, not unlinked
+      //    (drawFocus). Author: Moragar. Last modified: 2026-12-11.
       internal function clearRing():void
       {
-         if(this.ring == null) { return; }
-         this.ring.graphics.clear();
-         if(this.ring.parent == this) { this.removeChild(this.ring); }
+         if(this.ring != null) { this.ring.graphics.clear(); }
       }
 
       // The recorded control with this id (and data, when given), or null.
