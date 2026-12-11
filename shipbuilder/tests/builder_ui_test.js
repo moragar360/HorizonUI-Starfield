@@ -23,7 +23,8 @@
 //    9. the card of a part Horizon describes itself (a saved row) keeps the card's look,
 //    shows what is known and nothing that compares the part with the ship; 10. the
 //    Assign panel draws the line that says what a save does for a module selected on
-//    the ship, and moves its controls down by exactly that line.
+//    the ship, and moves its controls down by exactly that line; 11. a key opens the
+//    Tag dropdown on the part's own tag, or on the first tag in use when it has none.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/builder_ui_test.js
@@ -844,10 +845,10 @@ scenario("the Tag dropdown is the builder's own pick menu, and the keys work it 
 	const rows = menu.hits.filter((h) => h.id === "row");
 	const labels = rows.map((h) => String(menu.items[h.data].label));
 	expect(String(menu.kind) === "menu" && same(labels, ["(none)", "Armory", "Brig", "Workshop", "Custom\u2026"]), "the dropdown is a pick menu with the tags in order (" + JSON.stringify(labels) + ")");
-	expect(menu.focusAt === 0 && menu.anchorX === p.box.x && menu.anchorY === p.box.y + 80, "it opens by the panel with its first row focused");
+	const focused = (d) => { const r = d.focusedHit(); return r !== null && String(r.id) === "row" ? String(d.items[r.data].label) : "-"; };
+	expect(focused(menu) === "Armory" && menu.anchorX === p.box.x && menu.anchorY === p.box.y + 80, "it opens by the panel with the part's own tag focused (" + focused(menu) + ")");
 	expect(screen.textsOf(menu).every((f) => inFace(f.text)), "every label is in the Exo 2 subset");
-	// The menu takes the keys while it is open: Down, Down, Accept picks Brig.
-	menu.onKey("down");
+	// The menu takes the keys while it is open: Down, Accept picks the next tag, Brig.
 	menu.onKey("down");
 	menu.onKey("ok");
 	expect(p.rec.closed.indexOf(menu) >= 0, "Accept picks the focused row and closes the menu");
@@ -856,12 +857,66 @@ scenario("the Tag dropdown is the builder's own pick menu, and the keys work it 
 	p.box.onKey("ok");
 	p.rec.frame();
 	const second = p.rec.menus[1];
-	second.onKey("up");
+	expect(focused(second) === "Brig", "opened again it stands on the tag just saved (" + focused(second) + ")");
+	second.onKey("down");
+	second.onKey("down");
 	second.onKey("ok");
-	expect(p.box.tagCustom === true && p.rec.text === 1 && p.rec.saved.length === 1, "Up from the first row wraps to Custom, which shows the text field and saves nothing");
+	expect(p.box.tagCustom === true && p.rec.text === 1 && p.rec.saved.length === 1, "Down to Custom shows the text field and saves nothing");
 	for (const ch of "!") p.box.onChar(ch.charCodeAt(0));
 	p.box.onKey("ok");
 	expect(p.rec.saved.length === 2 && p.rec.saved[1][3] === "Brig!" && p.rec.closed.indexOf(p.box) >= 0, "the typed tag is saved by Accept in the field (" + JSON.stringify(p.rec.saved[1]) + ")");
+});
+
+scenario("a key opens the Tag dropdown on the part's tag, or on the first tag in use", () => {
+	const t = load();
+	const focused = (d) => { const r = d.focusedHit(); return r !== null && String(r.id) === "row" ? String(d.items[r.data].label) : "-"; };
+	const openWith = (subtype, tags, byKey, prepare) => {
+		const p = assignWithMenus(t, subtype, tags);
+		if (prepare) prepare(p);
+		if (byKey) { p.box.focusId = "tag"; p.box.onKey("ok"); } else p.box.onAct("tag", null);
+		p.rec.frame();
+		return { p, menu: p.rec.menus[p.rec.menus.length - 1] };
+	};
+	// The part has a tag: Accept at once keeps it.
+	const own = openWith("Brig", ["Workshop", "Armory", "Brig"], true);
+	expect(focused(own.menu) === "Brig", "a part tagged Brig: the list opens on Brig (" + focused(own.menu) + ")");
+	own.menu.onKey("ok");
+	expect(own.p.rec.saved.length === 1 && own.p.rec.saved[0][3] === "Brig", "Accept at once saves the same tag (" + JSON.stringify(own.p.rec.saved) + ")");
+	// The part has no tag: the first tag in use, one Accept from tagging the part.
+	const none = openWith("", ["Workshop", "Armory", "Brig"], true);
+	expect(focused(none.menu) === "Armory", "a part with no tag: the list opens on the first tag in use, not on (none) (" + focused(none.menu) + ")");
+	none.menu.onKey("up");
+	expect(focused(none.menu) === "(none)", "(none) is one step up");
+	// No tag anywhere yet: (none), the choice in use.
+	const empty = openWith("", [], true);
+	expect(focused(empty.menu) === "(none)" && empty.menu.items.length === 2, "with no tag in use the list opens on (none) (" + focused(empty.menu) + ")");
+	// The text field is shown (Custom was picked): the list opens on Custom.
+	const custom = openWith("Armory", ["Armory", "Brig"], true, (p) => { p.box.tagCustom = true; });
+	expect(focused(custom.menu) === "Custom\u2026", "while a tag is being typed the list opens on Custom (" + focused(custom.menu) + ")");
+	// A long list: the page is on the part's tag, and so is the focus.
+	const many = [];
+	for (let i = 0; i < 40; i++) many.push("Tag " + String(i).padStart(2, "0"));
+	const long = openWith("Tag 31", many, true);
+	const drawn = long.menu.hits.filter((h) => h.id === "row").map((h) => String(long.menu.items[h.data].label));
+	expect(drawn.length < 41 && drawn.indexOf("Tag 31") >= 0 && focused(long.menu) === "Tag 31", "in a list longer than a page the part's tag is on the page and focused (" + focused(long.menu) + ")");
+	const ring = long.menu.focusedHit();
+	expect(ring.y >= 0 && ring.y + ring.h <= long.menu.boxH, "the focused row is inside the menu");
+	// A pointer press opens it as before: nothing focused.
+	const press = openWith("Brig", ["Workshop", "Armory", "Brig"], false);
+	expect(press.menu.focusAt === -1 && press.menu.focusedHit() === null, "a press opens the list with no row focused, as before");
+	// A row that is not drawn, or that cannot be picked, falls back to the first row.
+	const m = pickMenu(t, [{ label: "One", id: "a", data: 1 }, { label: "Two", id: "a", data: 2, dim: true }, { label: "Three", id: "a", data: 3 }]);
+	m.d.focusRow(2);
+	expect(focused(m.d) === "Three", "focusRow puts the focus on that item's row (" + focused(m.d) + ")");
+	const d2 = pickMenu(t, [{ label: "One", id: "a", data: 1 }, { label: "Two", id: "a", data: 2, dim: true }, { label: "Three", id: "a", data: 3 }]);
+	d2.d.focusRow(1);
+	expect(focused(d2.d) === "One", "a row that cannot be picked gives the first row (" + focused(d2.d) + ")");
+	const d3 = pickMenu(t, [{ label: "One", id: "a", data: 1 }]);
+	d3.d.focusRow(7);
+	expect(focused(d3.d) === "One", "and so does a row that is not there");
+	const d4 = pickMenu(t, []);
+	d4.d.focusRow(0);
+	expect(d4.d.focusedHit() === null, "an empty menu focuses nothing");
 });
 
 console.log("");

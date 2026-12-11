@@ -442,13 +442,17 @@ package
       // Purpose: the Tag dropdown: no tag, every tag already in use, and Custom...,
       //    which shows the text field for a new one.
       // Inputs: true when a key opened it, so the menu opens with a row focused and
-      //    Accept acts at once. Outputs: a picked tag is saved as the Maker and Type
+      //    Accept acts at once. The focused row is the part's own tag (or Custom...
+      //    when its tag is a typed one), so Accept right away changes nothing. A
+      //    part with no tag starts on the first tag in use, the row a tag is picked
+      //    from, and on (none) only when no tag is in use yet.
+      //    Outputs: a picked tag is saved as the Maker and Type
       //    menus save; Custom... saves nothing and starts the typing. The menu is
       //    built and opened on the next settle frame, and it is the menu, not this
       //    panel, that takes the keys while it is open.
-      // Dependencies: HsbDialog.menuLater and focusFirst, tagList, pickTag, write.
+      // Dependencies: HsbDialog.menuLater and focusRow, tagList, pickTag, write.
       //    The log has counts only, never a tag.
-      // Author: Moragar. Last modified: 2026-12-10.
+      // Author: Moragar. Last modified: 2026-12-11.
       private function openTagMenu(param1:Boolean):void
       {
          var list:Array = this.tagList();
@@ -463,6 +467,7 @@ package
          }
          items.push({"label":TAG_CUSTOM,"id":"tag","data":list.length + 1,"on":current > list.length,"accent":true});
          var self:HsbAssign = this;
+         var start:int = current > 0 ? current : (list.length > 0 ? 1 : 0);
          if(this.hsb.debugging) { this.hsb.note("ASSIGN tag menu tags=" + list.length + " at=" + current + " key=" + (param1 ? 1 : 0)); }
          HsbDialog.menuLater(this.kit,this.hsb,"TAG",items,function(param2:String, param3:*):void
          {
@@ -472,7 +477,7 @@ package
          {
             param9.anchorX = self.x;
             param9.anchorY = self.y + 80;
-            if(param1) { param9.focusFirst(); }
+            if(param1) { param9.focusRow(start); }
          });
       }
 

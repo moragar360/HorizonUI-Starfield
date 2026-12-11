@@ -1485,7 +1485,7 @@ function assignPanel(row, browserExtra) {
 	env.HsbDialog = {
 		menuLater: (kit, hsb, title, items, cb, place) => {
 			rec.due.push(() => {
-				const menu = { title, items, anchorX: -1, anchorY: -1, focused: false, focusFirst() { this.focused = true; }, pick: (i) => cb(String(items[i].id), items[i].data) };
+				const menu = { title, items, anchorX: -1, anchorY: -1, focused: false, focusedRow: -1, focusFirst() { this.focused = true; }, focusRow(i) { this.focused = true; this.focusedRow = i; }, pick: (i) => cb(String(items[i].id), items[i].data) };
 				if (place) place(menu);
 				rec.menus.push(menu);
 			});

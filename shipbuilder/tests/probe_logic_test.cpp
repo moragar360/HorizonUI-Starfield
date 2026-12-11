@@ -6086,10 +6086,18 @@ static void CheckTagDropdown(const fs::path& root)
 	const std::string assign = ReadFile(root / "actionscript" / "HsbAssign.as");
 	const std::string open = FunctionBody(assign, "openTagMenu");
 	Expect(InOrder(open, {"var list:Array = this.tagList();", "var current:int = this.tagIndex(list);", "{\"label\":TAG_NONE,\"id\":\"tag\",\"data\":0,",
-				"items.push({\"label\":TAG_CUSTOM,\"id\":\"tag\",\"data\":list.length + 1,", "HsbDialog.menuLater(this.kit,this.hsb,\"TAG\",items,",
-				"if(self.pickTag(list,int(param3))) { self.write(false); }", "if(param1) { param9.focusFirst(); }"}) &&
-			!Has(open, "new HsbDialog") && !Has(open, "openPop") && !Has(open, "HsbDialog.menu("),
-		"the Tag dropdown is the builder's pick menu, asked for and built on the next settle frame, focused when a key opened it");
+				"items.push({\"label\":TAG_CUSTOM,\"id\":\"tag\",\"data\":list.length + 1,", "var start:int = current > 0 ? current : (list.length > 0 ? 1 : 0);",
+				"HsbDialog.menuLater(this.kit,this.hsb,\"TAG\",items,",
+				"if(self.pickTag(list,int(param3))) { self.write(false); }", "if(param1) { param9.focusRow(start); }"}) &&
+			!Has(open, "new HsbDialog") && !Has(open, "openPop") && !Has(open, "HsbDialog.menu(") && !Has(open, "focusFirst"),
+		"the Tag dropdown is the builder's pick menu, asked for and built on the next settle frame, focused on the part's tag when a key opened it");
+	const std::string dialogSrc = ReadFile(root / "actionscript" / "HsbDialog.as");
+	const std::string focusRow = FunctionBody(dialogSrc, "focusRow", "internal");
+	Expect(InOrder(focusRow, {"if(String(this.hits[i].id) == \"row\" && int(this.hits[i].data) == param1 && this.focusable(this.hits[i]))", "this.focusAt = i;", "this.drawFocus();", "return;", "this.focusFirst();"}) &&
+			!Has(focusRow, "paint") && !Has(focusRow, "addChild") && !Has(focusRow, "menuAt"),
+		"a menu can be opened on one row: the drawn row of that item gets the focus, and the first row when it is not drawn; nothing is repainted or scrolled");
+	Expect(Has(ReadFile(root / "README_P0.md"), "Accept opens the list on the part's own tag, or on the first tag in use when the part has none"),
+		"the readme says where the Tag list opens for the keys");
 	Expect(InOrder(FunctionBody(assign, "tagList"), {"browser.tagNames()", "seen[key] != true", "out.sort(function(a:String, b:String):int"}) &&
 			Has(assign, "private static const TAG_CUSTOM:String = \"Custom\\u2026\";") && Has(assign, "private static const TAG_NONE:String = \"(none)\";"),
 		"its rows are the tags in use, each once and sorted without case, between (none) and Custom");

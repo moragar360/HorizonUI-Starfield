@@ -101,6 +101,31 @@ package
          this.moveFocus(1);
       }
 
+      // Purpose: put the keyboard and controller focus on the row of one item, so a
+      //    menu a key opened starts on the choice in use and Accept there changes
+      //    nothing.
+      // Inputs: the item's index in the menu's rows (items). Outputs: the focus ring
+      //    on that row. The menu's first paint has put the page on its chosen row, so
+      //    the row is drawn. For a row that is not drawn or cannot be picked (dim),
+      //    the first row gets the focus, as focusFirst.
+      // Dependencies: the "row" hits of paintMenu, HsbBox.focusable and drawFocus.
+      // Author: Moragar. Last modified: 2026-12-11.
+      internal function focusRow(param1:int):void
+      {
+         var i:int = 0;
+         while(i < this.hits.length)
+         {
+            if(String(this.hits[i].id) == "row" && int(this.hits[i].data) == param1 && this.focusable(this.hits[i]))
+            {
+               this.focusAt = i;
+               this.drawFocus();
+               return;
+            }
+            i++;
+         }
+         this.focusFirst();
+      }
+
       // Purpose: write one pill to pills\user as a shareable file and show where it went.
       // Inputs: kit, builder, pill. Outputs: the note asked for; on the next settle frame
       //    (HorizonShipBuilder.later) it opens and the PILLS WRITE requests go out, one
