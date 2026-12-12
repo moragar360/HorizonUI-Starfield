@@ -3036,13 +3036,6 @@ package
          this.picked = {"formId":param1,"name":name,"key":name.toLowerCase(),"source":param2,"row":r};
       }
 
-      // True while the game shows its parts list (the palette). The hub holds the
-      // Selected Module card for the pointer only with it closed.
-      internal function paletteOpen():Boolean
-      {
-         return this.paletteShown;
-      }
-
       // Where the last pick came from ("list", "id", "game", "start"), or "-". For
       // the log line the hub writes when the Assign panel opens.
       internal function pickSource():String

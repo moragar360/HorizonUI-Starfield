@@ -24,8 +24,8 @@
 //       the game's entries changed, and goes back to the game when it cannot be drawn;
 //    7. in the builder the hub keeps the Selected Module card up for a part Horizon
 //       describes itself, paints it when that part changes, and never on this page;
-//    8. the Selected Module card stays on a module selected on the ship while the
-//       pointer goes to the card, and follows the game again on anything else.
+//    8. the Selected Module card follows the game's own card: it shows what the game
+//       describes and hides when the game hides its card.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript).
 // Run: node shipbuilder/tests/hangar_ui_test.js
 // Dependencies: lib/as_harness.js, lib/as_screen.js. Text is measured by a fixed rule
@@ -33,7 +33,7 @@
 //    clip and field names are the ones the page expects. They were checked against the
 //    scripts of the current movie; what the game sends is checked in game
 //    (docs/mockups/ship_services_plan.md).
-// Author: Moragar. Last modified: 2026-12-11.
+// Author: Moragar. Last modified: 2026-12-12.
 "use strict";
 
 const path = require("path");
@@ -1520,17 +1520,15 @@ scenario("in the builder the Selected Module card stays up for a part Horizon de
 	expect(w.hub.vis.Module === false, "on the hangar page the builder's card stays off whatever the list says");
 });
 
-// Purpose: a hub in the builder with the Selected Module card on screen and a pointer,
-//    for the card's hold (HorizonShipBuilder.pinCard). Outputs: the world, with
-//    move/press (the plugin's pointer tokens), feed (the game's ModuleInfo) and the
-//    card's box at 40,300 sized 350 x 400.
+// Purpose: a hub in the builder with the Selected Module card on screen and a pointer.
+//    Outputs: the world, with move/press (the plugin's pointer tokens), feed (the
+//    game's ModuleInfo) and the card's box at 40,300 sized 350 x 400.
 function cardWorld(t) {
 	const w = upgradeWorld(t);
 	const hub = w.hub;
 	w.host.ModuleInfoCard_mc = { visible: true, parent: w.host, name: "ModuleInfoCard_mc", alpha: 1 };
-	w.paletteOpen = false;
 	w.learned = [];
-	Object.assign(hub.browser, { paletteOpen: () => w.paletteOpen, learn: (data) => { w.learned.push(data); }, previewCard: () => null });
+	Object.assign(hub.browser, { learn: (data) => { w.learned.push(data); }, previewCard: () => null });
 	hub.card = { x: 40, y: 300, boxW: 350, boxH: 400, scaleX: 1, scaleY: 1, visible: true, contains2(x, y) { return this.visible && x >= this.x && x < this.x + this.boxW && y >= this.y && y < this.y + this.boxH; } };
 	hub.pops = [];
 	hub.dueLater = [];
@@ -1541,156 +1539,39 @@ function cardWorld(t) {
 	w.press = (x, y) => { t.Hub.proto.onPointer.call(hub, "D", x, y, false); };
 	w.feed = (data, ms) => { t.env.clock += ms === undefined ? 16 : ms; t.Hub.proto.onModuleInfo.call(hub, data); };
 	w.shown = () => { const d = hub.cardData(); return d && d.bShowWidget ? String(d.sModuleName) : ""; };
-	w.cardNotes = () => w.notes.filter((n) => n.indexOf("CARD ") === 0);
 	hub.adapt();
 	return w;
 }
 const moduleOf = (name) => ({ bShowWidget: true, sModuleName: name, aStats: [] });
 const HIDE = { bShowWidget: false };
 
-scenario("the Selected Module card stays on a module while the pointer goes to it", () => {
+scenario("the Selected Module card follows the game: it hides when the game hides its card", () => {
 	const t = loadUpgrade();
 	const w = cardWorld(t);
 	// The pointer is on a module on the ship: the game describes it.
 	w.move(900, 500);
 	w.feed(moduleOf("Hab A"));
 	w.hub.adapt();
-	expect(w.shown() === "Hab A" && w.hub.vis.Module === true && w.hub.cardPin === null, "the card shows the module the pointer is on");
-	expect(w.learned.length === 1 && w.hub.dirty.Module !== true, "the feed is learned and painted as before");
-	// The pointer leaves the module toward the card: the game hides its card.
+	expect(w.shown() === "Hab A" && w.hub.vis.Module === true, "the card shows the module the pointer is on");
+	expect(w.learned.length === 1 && w.hub.dirty.Module !== true, "the feed is learned and painted");
+	// The pointer leaves the module toward the card: the game hides its card, and so does Horizon.
 	w.move(820, 500);
 	w.feed(HIDE);
 	w.host.ModuleInfoCard_mc.visible = false;
 	w.hub.adapt();
-	expect(w.shown() === "Hab A" && w.hub.vis.Module === true, "the game hides its card on the way: Horizon's stays on the module (" + w.shown() + ")");
-	expect(same(w.cardNotes(), ["CARD held over=0 hide=1"]) && w.notes.join("\n").indexOf("Hab A") < 0, "one log line says so, with no part name (" + JSON.stringify(w.cardNotes()) + ")");
-	expect(w.hub.dModule === HIDE && w.learned.length === 2, "the game's data is still taken as it came");
-	// On the way the pointer crosses other modules: the game describes one, then hides again.
-	for (let x = 800; x > 400; x -= 40) w.move(x, 500);
-	expect(w.shown() === "Hab A", "the card stays while the pointer nears it");
-	// It arrives on the card. Under the card the game finds another module and describes that.
+	expect(w.shown() === "" && w.hub.vis.Module === false && w.hub.dModule === HIDE, "the game hides its card when the pointer leaves the module: Horizon's goes with it (" + w.shown() + ")");
+	// Under Horizon's card the game finds another module: the card describes that one.
 	w.move(200, 520);
 	w.feed(moduleOf("Engine B"));
 	w.host.ModuleInfoCard_mc.visible = true;
 	w.hub.adapt();
-	expect(w.shown() === "Hab A" && w.hub.dModule.sModuleName === "Engine B", "a module the game finds under the card does not replace the card's (" + w.shown() + ")");
-	w.feed(HIDE);
-	w.hub.adapt();
-	expect(w.shown() === "Hab A" && w.hub.vis.Module === true, "nor does a hide");
-	// A press on the card (ASSIGN) leaves it alone; the pointer may rest there.
-	w.press(100, 420);
-	t.env.clock += 5000;
-	expect(w.shown() === "Hab A" && w.cardNotes().length === 1, "a press on the card and a rest there keep it");
-	// The pointer leaves the card again: a little way is nothing, farther lets the card go.
-	w.move(410, 520);
-	expect(w.shown() === "Hab A", "a few units off the card it is still held");
+	expect(w.shown() === "Engine B" && w.hub.vis.Module === true, "a module the game describes next is what the card shows (" + w.shown() + ")");
+	// A pointer move or a press changes nothing about the card by itself.
 	w.hub.dirty = {};
 	w.move(440, 520);
-	expect(w.hub.cardPin === null && w.hub.dirty.Module === true, "farther away it is let go and the card is painted again");
-	w.host.ModuleInfoCard_mc.visible = false;
-	w.hub.adapt();
-	expect(w.shown() === "" && w.hub.vis.Module === false, "and shows what the game shows: nothing");
-	expect(w.cardNotes().pop() === "CARD let go why=moved", "the log says why");
-});
-
-scenario("the card is held only for the pointer, and let go by everything else", () => {
-	const t = loadUpgrade();
-	const start = () => {
-		const w = cardWorld(t);
-		w.move(900, 500);
-		w.feed(moduleOf("Hab A"));
-		w.hub.adapt();
-		return w;
-	};
-	// The keys or the controller move the game's selection: the pointer is at rest.
-	let w = start();
-	w.feed(moduleOf("Engine B"), 2000);
-	expect(w.hub.cardPin === null && w.shown() === "Engine B", "a feed with the pointer at rest is followed");
-	w.feed(HIDE, 2000);
-	expect(w.hub.cardPin === null && w.shown() === "", "and so is a hide");
-	expect(w.cardNotes().length === 0, "nothing is held and nothing logged");
-	// The pointer goes from one module to the next, off the card.
-	w = start();
-	w.move(940, 500);
-	w.feed(moduleOf("Engine B"));
-	expect(w.hub.cardPin === null && w.shown() === "Engine B", "another module under the pointer, off the card, takes the card");
-	// The same module again (a variant or a stat change) holds nothing.
-	w = start();
-	w.move(120, 400);
-	w.feed(moduleOf("Hab A"));
-	expect(w.hub.cardPin === null, "the same module described again holds nothing");
-	// Held, then the pointer turns away: let go after the slack.
-	w = start();
-	w.move(860, 500);
-	w.feed(HIDE);
-	w.move(700, 500);
-	expect(w.hub.cardPin !== null, "held on the way");
-	w.move(725, 500);
-	expect(w.hub.cardPin !== null, "a small step back keeps it");
-	w.move(760, 500);
-	expect(w.hub.cardPin === null && w.cardNotes().pop() === "CARD let go why=moved", "turning away lets it go");
-	// Held, then a press off the card (another module is picked up or placed).
-	w = start();
-	w.move(860, 500);
-	w.feed(HIDE);
-	w.press(860, 500);
-	expect(w.hub.cardPin === null && w.cardNotes().pop() === "CARD let go why=press", "a press off the card lets it go");
-	// Held, then the pointer comes onto another module off the card.
-	w = start();
-	w.move(860, 500);
-	w.feed(HIDE);
-	w.move(800, 500);
-	w.feed(moduleOf("Engine B"));
-	expect(w.hub.cardPin === null && w.shown() === "Engine B" && w.cardNotes().pop() === "CARD let go why=feed", "a module under the pointer off the card takes the card");
-	// Held, then the keys change the selection with the pointer resting on the card.
-	w = start();
-	w.move(200, 520);
-	w.feed(HIDE);
-	expect(w.hub.cardPin !== null, "held on the card");
-	w.feed(moduleOf("Engine B"), 3000);
-	expect(w.hub.cardPin === null && w.shown() === "Engine B", "a feed with the pointer at rest lets it go");
-	// With the parts list open the card follows the list.
-	w = start();
-	w.paletteOpen = true;
-	w.move(860, 500);
-	w.feed(HIDE);
-	expect(w.hub.cardPin === null && w.shown() === "", "with the parts list open nothing is held");
-	// Held, then the parts list opens, or the page changes.
-	w = start();
-	w.move(860, 500);
-	w.feed(HIDE);
-	w.paletteOpen = true;
-	w.hub.adapt();
-	expect(w.hub.cardPin === null && w.cardNotes().pop() === "CARD let go why=page", "opening the parts list lets it go");
-	w = start();
-	w.move(860, 500);
-	w.feed(HIDE);
-	w.host.HangarInfoPanel_mc.visible = true;
-	w.hub.adapt();
-	expect(w.hub.cardPin === null && w.hub.vis.Module === false, "and so does the hangar page, where the builder's card is never up");
-	// A card that is not up, or names nothing, is not held.
-	w = start();
-	w.hub.card.visible = false;
-	w.move(860, 500);
-	w.feed(HIDE);
-	expect(w.hub.cardPin === null, "a card that is not on screen is not held");
-	w = cardWorld(t);
-	w.move(900, 500);
-	w.feed({ bShowWidget: true, sModuleName: "" });
-	w.hub.adapt();
-	w.move(860, 500);
-	w.feed(HIDE);
-	expect(w.hub.cardPin === null, "nor one with no part name");
-	// While a popup is open or asked for, nothing changes.
-	w = start();
-	w.move(860, 500);
-	w.feed(HIDE);
-	w.hub.pops = [{}];
-	w.feed(moduleOf("Engine B"), 3000);
 	w.press(900, 900);
-	expect(w.hub.cardPin !== null && w.hub.cardPin.sModuleName === "Hab A", "with a popup open the held card is left as it is");
-	// No timer and no frame listener: only feeds, moves and presses ran here.
-	expect(w.hub.settles > 0 && w.hub.settleOn !== true, "the hold arms nothing of its own");
+	expect(w.shown() === "Engine B" && w.hub.dirty.Module !== true, "the pointer alone never repaints or keeps the card");
+	expect(w.notes.filter((n) => n.indexOf("CARD ") === 0).length === 0 && w.hub.cardPin === undefined, "nothing is held and nothing about a hold is logged");
 });
 
 scenario("the hub draws the strip over the game's own, from complete data only", () => {

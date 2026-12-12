@@ -65,8 +65,7 @@
 //    a name key with a name.
 // Section 5 also covers a module selected on the ship: Assign opens for the part the
 //    card names when one list row has that name, for all of them when several have
-//    (one save line each), and under the name itself when no list has it; a card held
-//    for the pointer is the card Assign reads.
+//    (one save line each), and under the name itself when no list has it.
 // Section 6b covers part info without a click. A rested pointer on a row of the game's
 //    list selects it there, once, and the game describes it. A row the game is not
 //    listing on the open tab (a Moved-here row, a part of a custom category) is
@@ -830,7 +829,7 @@ scenario("Assign opens for the part the card shows", () => {
 	expect(typeof byName.assignNote === "string" && byName.assignNote.indexOf("saved under its name") > 0 && byName.twins === undefined, "and the panel is told to say it is saved under its name");
 	const asked = w.calls("makers").map((c) => c.text);
 	expect(same(asked, ["n:reactor 104d\tReactor 104D"]), "the press that opens the panel asks the plugin once what that name has saved (" + JSON.stringify(asked) + ")");
-	expect(w.notes.some((n) => n === "ASSIGN open id=name pick=" + w.browser.pickSource() + " same=1 held=0") && w.notes.join("\n").indexOf("Reactor") < 0, "the log says how the part is known and never its name");
+	expect(w.notes.some((n) => n === "ASSIGN open id=name pick=" + w.browser.pickSource() + " same=1") && w.notes.join("\n").indexOf("Reactor") < 0, "the log says how the part is known and never its name");
 
 	// Two parts share a name: the one the player picked is the target.
 	w.assignOpened.length = 0;
@@ -848,7 +847,7 @@ scenario("Assign opens for the part the card shows", () => {
 	const both = w2.assignOpened[0];
 	expect(w2.assignOpened.length === 1 && same(both.twins, ["13", "14"]) && String(both.name) === "Port Fin", "two parts named alike and none picked: Assign opens for both (" + JSON.stringify(both && both.twins) + ")");
 	expect(String(both.assignNote).indexOf("2 parts have this name.") === 0, "and the panel is told to say that a save changes both (" + both.assignNote + ")");
-	expect(w2.notes.some((n) => n.indexOf("ASSIGN open id=form ") === 0 && n.indexOf(" same=2 ") > 0), "the log has the count");
+	expect(w2.notes.some((n) => n.indexOf("ASSIGN open id=form ") === 0 && / same=2$/.test(n)), "the log has the count");
 	const lines = w2.browser.assignLines(both, "Deimos", "Structural", "Fins", "", "MTSC");
 	expect(lines.length === 2 && lines[0].split("\t")[0] === "13" && lines[1].split("\t")[0] === "14" && lines.every((l) => l.split("\t")[5] === "Port Fin"), "a save writes one line per part, each by its own form id (" + JSON.stringify(lines.map((l) => l.split("\t")[0])) + ")");
 	expect(w2.browser.saveAssign(lines) === true, "the save is stored");
@@ -889,15 +888,6 @@ scenario("Assign opens for the part the card shows", () => {
 	w5.hub.dModule = { bShowWidget: false, sModuleName: "Alpha Wing" };
 	w5.hub.openAssign();
 	expect(w5.assignOpened.length === 0 && w5.browser.assignTarget() === null, "a card with no name, or a hidden one, opens nothing");
-
-	// The card is held on a module while the pointer goes to it (the hub's pinCard):
-	// Assign is for the held module, not for what the game describes meanwhile.
-	w5.hub.dModule = { bShowWidget: true, sModuleName: "Hab A" };
-	w5.hub.cardPin = { bShowWidget: true, sModuleName: "Alpha Wing" };
-	w5.hub.openAssign();
-	expect(w5.assignOpened.length === 1 && String(w5.assignOpened[0].id) === "11", "a held card: Assign opens for the module the card shows (" + w5.assignOpened.map((r) => r.id).join(",") + ")");
-	expect(w5.notes.some((n) => n.indexOf("ASSIGN open ") === 0 && n.indexOf(" held=1") > 0), "and the log says the card was held");
-	w5.hub.cardPin = null;
 
 	// The card shows a module picked on the ship whose tab is not the open one. Its
 	// tab was listed earlier, so the saved lists name it: Assign opens for its form id.

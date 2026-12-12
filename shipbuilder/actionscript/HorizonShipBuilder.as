@@ -324,17 +324,6 @@ package
       private var pointerY:Number = -1;
       private var hoverBox:HsbBox;
       private var leaks:int = 0;
-      // The Selected Module card held on the module it showed while the pointer goes
-      // to it (pinCard): the game's data for that module, and the nearest the pointer
-      // has been to the card since. moveAt: when the pointer last moved (getTimer).
-      private var cardPin:Object = null;
-      private var pinNear:Number = 0;
-      private var moveAt:int = -100000;
-      // A game feed this soon after a pointer move is taken as the pointer's doing.
-      private static const PIN_MOVE_MS:int = 500;
-      // How far (stage units of the movie) the pointer may back away from the card
-      // before the held card is let go.
-      private static const PIN_SLACK:Number = 32;
 
       public function HorizonShipBuilder(param1:Object)
       {
@@ -2448,99 +2437,25 @@ package
          HsbAssign.open(this.kit,this,row);
          // What the panel was opened over, for a save that later fails: whether the
          // row is known by a form id, by a name key (the game gave no usable id, or
-         // no list names the module) or by neither, where the pick came from, how
-         // many parts of one name it stands for, and whether the card was being
-         // held for the pointer. No part name is logged.
+         // no list names the module) or by neither, where the pick came from, and
+         // how many parts of one name it stands for. No part name is logged.
          var kind:String = HsbBrowser.isFormId(String(row.id)) ? "form" : (String(row.id).indexOf(HsbBrowser.NAME_KEY) == 0 ? "name" : "other");
-         this.note("ASSIGN open id=" + kind + " pick=" + this.browser.pickSource() + " same=" + (row.twins is Array ? (row.twins as Array).length : 1) + " held=" + (this.cardPin != null ? 1 : 0));
+         this.note("ASSIGN open id=" + kind + " pick=" + this.browser.pickSource() + " same=" + (row.twins is Array ? (row.twins as Array).length : 1));
       }
 
       // Purpose: the game's ModuleInfo feed: the module its card describes, or a
       //    hide.
       // Inputs: the feed's data. Outputs: dModule; the browser learns the part's
-      //    numbers; the card and the hangar page's system card are marked. Before
-      //    that the card may be held on what it shows (pinCard).
-      // Dependencies: pinCard, HsbBrowser.learn, mark, hangarModule. Runs once per
-      //    feed, not per frame. Author: Moragar. Last modified: 2026-12-11.
+      //    numbers; the card and the hangar page's system card are marked. A hide
+      //    is the game's own (the pointer left the module) and the card follows it.
+      // Dependencies: HsbBrowser.learn, mark, hangarModule. Runs once per feed, not
+      //    per frame. Author: Moragar. Last modified: 2026-12-12.
       internal function onModuleInfo(param1:Object):void
       {
-         this.pinCard(param1);
          this.dModule = param1;
          this.browser.learn(param1);
          this.mark("Module");
          this.hangarModule(param1);
-      }
-
-      // Purpose: keep the Selected Module card on the module it shows while the
-      //    pointer goes to it. The plugin never keeps a pointer move from the game,
-      //    so on the way from a module on the ship to the card the game's own hover
-      //    leaves the module (it hides its card) or finds another module under the
-      //    card (it describes that one), and ASSIGN would act on the wrong part or
-      //    on none.
-      // Inputs: the ModuleInfo that is about to replace dModule.
-      // Outputs: cardPin set to the data the card shows now, when all hold:
-      //    the card is up and names a module; the parts list is closed (with it
-      //    open the card follows the list); the pointer moved within PIN_MOVE_MS
-      //    (a feed with the pointer at rest is the keys' or the controller's, and
-      //    the card follows it); and the new data would take the module away: a
-      //    hide wherever the pointer is, or any other module while the pointer is
-      //    on the card. While held: a feed with the pointer at rest, or a module
-      //    shown while the pointer is off the card, lets go; anything else is kept
-      //    out of sight. With a popup open or asked for nothing changes.
-      // Dependencies: cardGap, dropPin, HsbBrowser.paletteOpen. One call per
-      //    ModuleInfo feed; nothing here waits, polls or runs per frame. The log
-      //    lines carry no part name. Author: Moragar. Last modified: 2026-12-11.
-      private function pinCard(param1:Object):void
-      {
-         if(this.pops.length > 0 || this.dueLater.length > 0) { return; }
-         var moved:Boolean = getTimer() - this.moveAt <= PIN_MOVE_MS;
-         var hide:Boolean = param1 == null || !Boolean(param1.bShowWidget);
-         var gap:Number = this.cardGap(this.pointerX,this.pointerY);
-         if(this.cardPin != null)
-         {
-            if(!moved || (!hide && gap > 0)) { this.dropPin("feed"); }
-            return;
-         }
-         var old:Object = this.dModule;
-         if(!moved || old == null || !Boolean(old.bShowWidget) || old.sModuleName == null || String(old.sModuleName).length == 0) { return; }
-         if(this.vis.Module != true || !this.card.visible || this.browser.paletteOpen()) { return; }
-         if(!hide && (gap > 0 || String(param1.sModuleName) == String(old.sModuleName))) { return; }
-         this.cardPin = old;
-         this.pinNear = gap;
-         if(this.debugOn) { this.note("CARD held over=" + (gap > 0 ? 0 : 1) + " hide=" + (hide ? 1 : 0)); }
-      }
-
-      // How far a point is from the Selected Module card, 0 on it (the larger of the
-      // two axis distances, in the movie's stage units).
-      private function cardGap(param1:Number, param2:Number):Number
-      {
-         var b:HsbBox = this.card;
-         var dx:Number = Math.max(b.x - param1,param1 - (b.x + b.boxW * b.scaleX));
-         var dy:Number = Math.max(b.y - param2,param2 - (b.y + b.boxH * b.scaleY));
-         return Math.max(0,Math.max(dx,dy));
-      }
-
-      // Purpose: let a held card go when the pointer turns away from it.
-      // Inputs: the pointer. Outputs: pinNear follows the pointer toward the card;
-      //    once the pointer is PIN_SLACK farther than it has been, the card shows
-      //    the game's data again. Dependencies: cardGap, dropPin. Runs on a pointer
-      //    move while a card is held, not per frame.
-      // Author: Moragar. Last modified: 2026-12-11.
-      private function pinMoved(param1:Number, param2:Number):void
-      {
-         var gap:Number = this.cardGap(param1,param2);
-         if(gap < this.pinNear) { this.pinNear = gap; }
-         else if(gap > this.pinNear + PIN_SLACK) { this.dropPin("moved"); }
-      }
-
-      // The held card is let go: it shows the game's data again, on the next settle
-      // frame. The reason goes to the log (moved, press, feed, page).
-      private function dropPin(param1:String):void
-      {
-         if(this.cardPin == null) { return; }
-         this.cardPin = null;
-         if(this.debugOn) { this.note("CARD let go why=" + param1); }
-         this.mark("Module");
       }
 
       // Purpose: tell whether a Horizon key is also mapped by the game in this menu.
@@ -2963,10 +2878,7 @@ package
          // The card is the game's module card, or Horizon's own for a listed part the
          // game is not describing (a saved row under the pointer or the keys).
          if(this.browser.previewMoved()) { this.dirty.Module = true; }
-         // A card held for the pointer (pinCard) belongs to the builder with the parts
-         // list closed; on any other page it is let go.
-         if(this.cardPin != null && (hangar || flightOn || this.browser.paletteOpen())) { this.dropPin("page"); }
-         want.Module = (this.nativeOn("ModuleInfoCard_mc") || this.browser.previewRow() != null || this.cardPin != null) && !hangar && !flightOn;
+         want.Module = (this.nativeOn("ModuleInfoCard_mc") || this.browser.previewRow() != null) && !hangar && !flightOn;
          want.Credits = this.nativeOn("CostSummary_mc") && !hangar;
          want.Browser = (this.nativeOn("ModulePalette_mc") || flightOn) && !hangar && !colorOn;
          want.Stats = this.nativeOn("ShipStatsFooter_mc") && !hangar;
@@ -3584,16 +3496,14 @@ package
       // Purpose: what the Selected Module card shows.
       // Inputs: none. Outputs: Horizon's own description of a listed part the game
       //    is not describing (HsbBrowser.previewCard: a saved row under the pointer
-      //    or the keys); else the module the card is held on while the pointer goes
-      //    to it (pinCard); else the game's ModuleInfo (dModule).
+      //    or the keys); else the game's ModuleInfo (dModule).
       // Dependencies: HsbBrowser.previewCard. Called when the card is painted and
       //    when ASSIGN asks for its part, not per frame.
-      // Author: Moragar. Last modified: 2026-12-11.
+      // Author: Moragar. Last modified: 2026-12-12.
       internal function cardData():Object
       {
          var preview:Object = this.browser != null ? this.browser.previewCard() : null;
-         if(preview != null) { return preview; }
-         return this.cardPin != null ? this.cardPin : this.dModule;
+         return preview != null ? preview : this.dModule;
       }
 
       // Purpose: the Selected Module card. Inputs: cardData: the game's ModuleInfo,
@@ -4421,15 +4331,6 @@ package
       {
          this.pointerX = param2;
          this.pointerY = param3;
-         // The Selected Module card held for the pointer (pinCard): a move is what a
-         // game feed is weighed against, and a move away or a press anywhere else
-         // lets the card go.
-         if(param1 == "M")
-         {
-            this.moveAt = getTimer();
-            if(this.cardPin != null) { this.pinMoved(param2,param3); }
-         }
-         else if(param1 == "D" && this.cardPin != null && this.pops.length == 0 && !this.card.contains2(param2,param3)) { this.dropPin("press"); }
          if(this.arrange != null && this.arrange.visible)
          {
             this.arrange.pointer(param1,param2,param3);
