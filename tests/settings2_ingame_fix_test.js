@@ -87,7 +87,7 @@ function overlap(a, b) {
 	const list = fnText(as, "hz51DrawList").body;
 	const ctrl = fnText(as, "hz51DrawCtrl").body;
 	expect(/id == \"sta\"/.test(cards) && /ShowVitals/.test(cards) && /ShowJetpack/.test(cards) && /ShowAfflictions/.test(cards) && /HazardStatus/.test(cards) && /EdgePulse/.test(cards), "STATUS still builds Vitals / Jetpack / Afflictions / Hazard / Warnings");
-	expect(/\"k\":\"AfflictionLayout\"/.test(cards) && /\"ids\":\[0,1,2\]/.test(cards), "AfflictionLayout carries ids so the dropdown cannot read .length on null");
+	expect(/\"k\":\"AfflictionLayout\"/.test(cards) && /\"ids\":\[0,1,2,3\]/.test(cards), "AfflictionLayout carries ids so the dropdown cannot read .length on null");
 	expect(/catch\(eRows:Error\)/.test(rows), "a throw in STATUS (or any sidebar builder) falls through to the placeholder row instead of aborting F11");
 	expect(/catch\(eList:Error\)/.test(fnText(as, "hz51Draw").body) && /catch\(eCtrl:Error\)/.test(list), "list draw and each control are try/caught so one bad row cannot leave an empty frozen pane");
 	expect(/dropOpts != null && dropOpts.length > 0/.test(ctrl), "dropdowns do not read opts.length when opts is null (the STATUS freeze)");
@@ -166,7 +166,7 @@ expect(/var shY:Number = y \+ 10/.test(fnText(as, "hz51DrawList").body) && !/fir
 
 expect(/function hz51AddCard/.test(as) && /function hz51Fallback/.test(as),
 	"STATUS / COMBAT / INTERACTION append per card and fall back to the old catalog if a builder throws");
-expect(/COLUMN","ROW","ICONS ONLY/.test(fnText(as, "hz51Cards").body) && /VANILLA","HORIZON DOT/.test(fnText(as, "hz51Cards").body),
+expect(/COLUMN","ROW","ICON COLUMN","ICON ROW/.test(fnText(as, "hz51Cards").body) && /VANILLA","HORIZON DOT/.test(fnText(as, "hz51Cards").body),
 	"AfflictionLayout and CrosshairStyle use inline option lists so a missing name table cannot empty the page");
 
 expect(/hz51FbLog\("eRows"/.test(fnText(as, "hz51Rows").body) && /hz51FbLog\("eFb"/.test(fnText(as, "hz51Rows").body),

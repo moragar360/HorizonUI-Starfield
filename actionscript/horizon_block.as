@@ -3237,7 +3237,7 @@
                case "timeline2": if(!isNaN(nv)) { this.hzTimeLine2 = this.hzTimeClampLine(int(nv)); } break;
                case "clockformat": if(!isNaN(nv)) { this.hzClockFmt = Math.max(0,Math.min(1,int(nv))); try { this.hzPpLayout(); } catch(eClk:Error) { } } break;
                case "tempunit": if(!isNaN(nv)) { this.hzTempUnit = Math.max(0,Math.min(1,int(nv))); } break;
-               case "afflictionlayout": if(!isNaN(nv)) { this.hzAfLayout = Math.max(0,Math.min(2,int(nv))); } break;
+               case "afflictionlayout": if(!isNaN(nv)) { this.hzAfLayout = this.hzAfLayClamp(int(nv)); } break;
                case "afflictioncolormode": if(!isNaN(nv)) { this.hzAfColMode = Math.max(0,Math.min(2,int(nv))); } break;
                case "afflictioncolorhex": this.hzAfColHexTake(v); break;
                case "planetdetails": this.hzPlanDetails = bv; break;
@@ -6379,7 +6379,7 @@
             case "JetpackRule": return "When the boost card appears. In use / not full shows it while you are boosting or boost is not full.";
             case "ShowAfflictions": return "Turns the afflictions card on or off.";
             case "AfflictionsRule": return "When the afflictions card appears. Only when afflicted shows it while you have an injury or effect.";
-            case "AfflictionLayout": return "How affliction chips are arranged: a column, a row, or icons only.";
+            case "AfflictionLayout": return "How affliction chips are arranged: a column of cards, a row of cards, a column of icons, or a row of icons.";
             case "AfflictionColorMode": return "How affliction chips are colored. Dynamic: green for a benefit such as Fed or Hydrated, red for an injury, amber for a mild environmental hazard or being overweight. Single color: one color for every chip (the hex below, or the accent if the hex is empty). Vanilla red: every chip is red. The color changes when the list or this setting changes. Fed and Hydrated are not base-game afflictions. The green benefit chips apply when a survival or needs mod adds those positive effects. Vanilla afflictions use red or amber.";
             case "AfflictionColorHex": return "The color used when Affliction color is Single color. Example: #FF8800. Empty uses the accent. An invalid value keeps the last good color.";
             case "HazardStatus": return "A small card that turns red while a hazard is hurting you and green while suit protection is restoring.";
@@ -6902,7 +6902,7 @@
          if(id == "sta")
          {
             picked.push({"k":"EdgePulse","l":"LOW HEALTH / O2 SCREEN-EDGE PULSE","t":"b","h":"WARNINGS"});
-            picked.push({"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICONS ONLY"],"ids":[0,1,2],"sub":true});
+            picked.push({"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICON COLUMN","ICON ROW"],"ids":[0,1,2,3],"sub":true});
             picked.push({"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","SINGLE COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true});
             picked.push({"k":"AfflictionColorHex","l":"CUSTOM AFFLICTION COLOR","t":"h","hex":"AfflictionColorHex","sub":true});
             picked.push({"k":"AutoCenterVitals","l":"AUTO-CENTER WHEN EQUIPMENT HIDDEN","t":"b","sub":true});
@@ -6956,7 +6956,7 @@
             ]);
             this.hz51AddCard(rows,"ShowJetpack","JETPACK","JETPACK","JetpackRule",[0,4,1,2],"JetpackScale","", []);
             this.hz51AddCard(rows,"ShowAfflictions","AFFLICTIONS","AFFLICTIONS","AfflictionsRule",[0,6,1,2],"AfflictionsScale","", [
-               {"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICONS ONLY"],"ids":[0,1,2],"sub":true},
+               {"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICON COLUMN","ICON ROW"],"ids":[0,1,2,3],"sub":true},
                {"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","SINGLE COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true},
                {"k":"AfflictionColorHex","l":"CUSTOM AFFLICTION COLOR","t":"h","hex":"AfflictionColorHex","sub":true}
             ]);
@@ -9388,17 +9388,22 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          else if(k.indexOf("Afflict") == 0)
          {
-            var lay:int = p != null ? int(p.AfflictionLayout) : 0;
+            var lay:int = this.hzAfLayClamp(p != null ? int(p.AfflictionLayout) : 0);
             var ai:int = 0;
             while(ai < 2)
             {
                var ax:Number = cx + 8 + (lay == 1 ? ai * 36 : 0);
                var ay:Number = cy + 6 + (lay == 1 ? 0 : ai * 16);
-               if(lay == 2) { g.beginFill(acc,0.9); g.drawCircle(cx + 16 + ai * 18,cy + ch / 2,5); g.endFill(); }
+               if(lay >= 2)
+               {
+                  var ix:Number = cx + 16 + (lay == 3 ? ai * 18 : 0);
+                  var iy:Number = cy + ch / 2 + (lay == 2 ? (ai == 0 ? -8 : 8) : 0);
+                  g.beginFill(acc,0.9); g.drawCircle(ix,iy,5); g.endFill();
+               }
                else { g.beginFill(acc,0.2); g.drawRoundRect(ax,ay,32,12,4,4); g.endFill(); this.hz51T(b,ai == 0 ? "BURN" : "COLD",ax + 4,ay + 1,28,8,"sb",acc,0.6); }
                ai++;
             }
-            this.hz51T(b,lay == 2 ? "ICONS" : (lay == 1 ? "ROW" : "COLUMN"),cx + 8,cy + ch + 4,cw,8,"sb",uint(T.lab),0.4);
+            this.hz51T(b,lay == 3 ? "ICON ROW" : (lay == 2 ? "ICON COLUMN" : (lay == 1 ? "ROW" : "COLUMN")),cx + 8,cy + ch + 4,cw,8,"sb",uint(T.lab),0.4);
          }
          else if(k.indexOf("Scale") > 0 || k.indexOf("Compact") > 0)
          {
@@ -11821,7 +11826,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(this.hzEnvTemp != null && !isNaN(this.hzEnvTempC)) { this.hzEnvTemp.text = this.hzTempText(this.hzEnvTempC); }
             this.hzPpLayout();
          }
-         if(p.AfflictionLayout != undefined && this.hzAfLayout != int(p.AfflictionLayout)) { this.hzAfLayout = Math.max(0,Math.min(2,int(p.AfflictionLayout))); this.hzAfSync(); this.hzLaidOut = false; }
+         if(p.AfflictionLayout != undefined && this.hzAfLayout != int(p.AfflictionLayout)) { this.hzAfLayout = this.hzAfLayClamp(int(p.AfflictionLayout)); this.hzAfSync(); this.hzLaidOut = false; }
          if(p.AfflictionColorMode != undefined && this.hzAfColMode != int(p.AfflictionColorMode)) { this.hzAfColMode = Math.max(0,Math.min(2,int(p.AfflictionColorMode))); this.hzAfSync(); }
          if(p.AfflictionColorHex != undefined) { var afhx:int = this.hzAfColHex; this.hzAfColHexTake(String(p.AfflictionColorHex)); if(this.hzAfColHex != afhx) { this.hzAfSync(); } }
          if(p.PlanetDetails != undefined && this.hzPlanDetails != Boolean(p.PlanetDetails)) { this.hzPlanDetails = Boolean(p.PlanetDetails); this.hzPpLayout(); }
@@ -12010,7 +12015,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("ClockFormat=" + int(p.ClockFormat));
          a.push("; Temperature units on the planet card and scanner: 0 Celsius, 1 Fahrenheit (default Celsius)");
          a.push("TempUnit=" + int(p.TempUnit != undefined ? p.TempUnit : this.hzTempUnit));
-         a.push("; Afflictions: 0 column of chips, 1 row, 2 icons only");
+         a.push("; Afflictions: 0 column of cards, 1 row of cards, 2 column of icons, 3 row of icons. A saved 2 stays a column of icons.");
          a.push("AfflictionLayout=" + int(p.AfflictionLayout));
          a.push("; Affliction chip color: 0 dynamic (green benefit, red injury, amber mild hazard or overweight), 1 one color, 2 vanilla red");
          a.push("AfflictionColorMode=" + int(p.AfflictionColorMode));
@@ -12801,7 +12806,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hzSetPvAfDraw(b:Sprite, g:*, px:Number, py:Number, T:Object) : void
       {
          var P:Object = this.hzSetPend ? this.hzSetPend : {};
-         var mode:int = P.AfflictionLayout != undefined ? Math.max(0,Math.min(2,int(P.AfflictionLayout))) : this.hzAfLayout;
+         var mode:int = this.hzAfLayClamp(P.AfflictionLayout != undefined ? int(P.AfflictionLayout) : this.hzAfLayout);
          this.hzSetPvFrame(b,g,px,py,T,"AFFLICTIONS",["Sample: one affliction and one","environmental hazard (exposure bar).","Layout: " + String(HZ_AFLAY_NAMES[mode]).toLowerCase() + "."]);
          if(!this.hzSetPvAf)
          {
@@ -12827,7 +12832,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.HorizonSettings_mc.setChildIndex(pv,this.HorizonSettings_mc.numChildren - 1);
          var samples:Array = [{"name":"Affliction","kind":"injury","env":false},{"name":"Radiation","kind":"radiation","env":true}];
          var soak:Number = 0.45;
-         var icons:Boolean = mode == 2;
+         var icons:Boolean = mode >= 2;
          var bg:uint = this.hzDarkText() ? this.hzMix(this.hzPanelFill(),0x000000,0.14) : 0x060A0E;
          var x:Number = 0;
          var y:Number = 0;
@@ -12882,11 +12887,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             }
             var cs:Sprite = Sprite(ch.c);
             cs.x = x; cs.y = y;
-            if(mode == 1) { x += w + 8; maxW = x - 8; if(h > rowH) { rowH = h; } }
+            if(mode == 1 || mode == 3) { x += w + 8; maxW = x - 8; if(h > rowH) { rowH = h; } }
             else { y += h + 8; maxW = Math.max(maxW,w); }
             j++;
          }
-         var th:Number = mode == 1 ? rowH : y - 8;
+         var th:Number = (mode == 1 || mode == 3) ? rowH : y - 8;
          var sc:Number = Math.min(0.9,206 / Math.max(1,maxW),170 / Math.max(1,th));
          pv.scaleX = pv.scaleY = sc;
          pv.x = Math.round(px + (226 - maxW * sc) / 2);
@@ -15204,7 +15209,17 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_TIME_LINE_NAMES:Array = ["TIME OFF","TIME LOCAL","TIME UT","TIME PC"];
       private static const HZ_CLOCK_NAMES:Array = ["12 H","24 H"];
       private static const HZ_TEMP_NAMES:Array = ["°C","°F"];
-      private static const HZ_AFLAY_NAMES:Array = ["COLUMN","ROW","ICONS ONLY"];
+      private static const HZ_AFLAY_NAMES:Array = ["COLUMN","ROW","ICON COLUMN","ICON ROW"];
+      // Purpose: keep AfflictionLayout inside the four shipped choices.
+      // 0 column of cards, 1 row of cards, 2 column of icons, 3 row of icons.
+      // A saved 2 (the old icons-only value) stays a column of icons.
+      // Inputs: the raw value. Outputs: 0 through 3. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function hzAfLayClamp(v:int) : int
+      {
+         if(v < 0) { return 0; }
+         return v > 3 ? 3 : v;
+      }
       public var hzTimeLine1:int = 1;   // 0 Off, 1 Local, 2 UT, 3 PC. Default Local.
       public var hzTimeLine2:int = 3;   // Default PC, so a new file matches the old TimeDisplay=3 pair.
       private var hzTimeLegacy:int = 3;
@@ -15746,13 +15761,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                g.lineStyle();
                g.beginFill(col,1); g.drawCircle(cx + 7,cy - 8,1.6); g.drawCircle(cx + 10,cy + 4,1.6); g.drawCircle(cx + 4,cy + 9,1.6); g.endFill();
                break;
-            case "buff":   // Afflictions P0: a plain plus (the affliction glyph without its slash)
+            case "buff":   // a plain plus, only for a benefit that has no category of its own
                g.beginFill(col,1);
                g.drawRoundRect(cx - 2,cy - 10,4,20,4,4);
                g.drawRoundRect(cx - 10,cy - 2,20,4,4,4);
                g.endFill();
                break;
-            case "bone":
             case "injury":
                g.beginFill(col,1);
                g.drawRoundRect(cx - 2,cy - 10,4,20,4,4);
@@ -15760,32 +15774,74 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                g.endFill();
                g.lineStyle(2,bg,1); g.moveTo(cx - 9,cy + 9); g.lineTo(cx + 9,cy - 9); g.lineStyle();
                break;
-            case "nerve":
+            case "drink":   // water drop. Hydrated and Dehydrated share it; color carries the polarity
                g.beginFill(col,1);
-               g.drawCircle(cx - 6,cy - 4,2.2); g.drawCircle(cx + 5,cy - 5,2.2); g.drawCircle(cx,cy + 5,2.2);
+               g.moveTo(cx,cy - 9); g.curveTo(cx + 8,cy - 1,cx + 5,cy + 4); g.curveTo(cx + 3,cy + 9,cx,cy + 9); g.curveTo(cx - 3,cy + 9,cx - 5,cy + 4); g.curveTo(cx - 8,cy - 1,cx,cy - 9);
+               g.endFill();
+               g.beginFill(bg,1); g.drawCircle(cx - 2,cy + 2,1.4); g.endFill();
+               break;
+            case "food":   // fork crossed with a knife. Fed and Malnourished share it
+               g.lineStyle(1.8,col,1,true);
+               g.moveTo(cx - 7,cy - 8); g.lineTo(cx + 6,cy + 8);
+               g.moveTo(cx + 7,cy - 8); g.lineTo(cx - 6,cy + 8);
+               g.moveTo(cx - 8,cy - 8); g.lineTo(cx - 5,cy - 4);
+               g.moveTo(cx - 5,cy - 9); g.lineTo(cx - 2,cy - 5);
+               g.lineStyle();
+               break;
+            case "bone":   // a bone, not the slashed plus. Skeletal and limb injuries
+               g.beginFill(col,1);
+               g.drawRoundRect(cx - 2,cy - 7,4,14,2,2);
+               g.drawCircle(cx - 3.2,cy - 7,2.1); g.drawCircle(cx + 3.2,cy - 7,2.1);
+               g.drawCircle(cx - 3.2,cy + 7,2.1); g.drawCircle(cx + 3.2,cy + 7,2.1);
                g.endFill();
                break;
-            case "burn":
+            case "burn":   // a flame with a cutout, so it is not the water drop. Burns and Frostbite
                g.beginFill(col,1);
-               g.moveTo(cx,cy - 9); g.lineTo(cx + 6,cy + 2); g.curveTo(cx + 6,cy + 9,cx,cy + 9); g.curveTo(cx - 6,cy + 9,cx - 6,cy + 2); g.lineTo(cx,cy - 9);
+               g.moveTo(cx,cy - 9); g.curveTo(cx + 8,cy - 1,cx + 4,cy + 3); g.curveTo(cx + 7,cy + 8,cx,cy + 8); g.curveTo(cx - 7,cy + 8,cx - 4,cy + 3); g.curveTo(cx - 8,cy - 1,cx,cy - 9);
+               g.endFill();
+               g.beginFill(bg,1);
+               g.moveTo(cx,cy - 1); g.curveTo(cx + 3,cy + 3,cx,cy + 5); g.curveTo(cx - 3,cy + 3,cx,cy - 1);
                g.endFill();
                break;
-            case "bandage":
+            case "nerve":   // a head. Concussion and the other nervous-system treatments
+               g.lineStyle(1.6,col,1,true);
+               g.drawCircle(cx,cy,7);
+               g.moveTo(cx,cy - 7); g.lineTo(cx,cy + 7);
+               g.moveTo(cx - 5,cy - 2); g.curveTo(cx,cy - 5,cx + 5,cy - 2);
+               g.moveTo(cx - 5,cy + 3); g.curveTo(cx,cy,cx + 5,cy + 3);
+               g.lineStyle();
+               break;
+            case "lung":   // two lobes. Lung damage and the cardio-respiratory icon
+               g.beginFill(col,1);
+               g.drawRoundRect(cx - 8,cy - 6,6,13,6,6);
+               g.drawRoundRect(cx + 2,cy - 6,6,13,6,6);
+               g.endFill();
+               g.lineStyle(1.5,col,1); g.moveTo(cx,cy - 1); g.lineTo(cx,cy + 7); g.lineStyle();
+               break;
+            case "bandage":   // a wrapped pad. Contusion, laceration, puncture
                g.lineStyle(2.2,col,1,true);
                g.drawRoundRect(cx - 8,cy - 5,16,10,4,4);
                g.moveTo(cx - 8,cy); g.lineTo(cx + 8,cy);
                g.lineStyle();
                break;
-            case "pill":
+            case "gut":   // a stomach. Digestive effects that are not an infection
+               g.beginFill(col,1);
+               g.moveTo(cx - 2,cy - 8); g.curveTo(cx + 8,cy - 6,cx + 5,cy + 1); g.curveTo(cx + 8,cy + 8,cx - 1,cy + 8); g.curveTo(cx - 8,cy + 8,cx - 6,cy); g.curveTo(cx - 8,cy - 4,cx - 2,cy - 8);
+               g.endFill();
+               break;
+            case "infect":   // a cell. Infections, not the digestive pouch and not the radiation mark
+               g.beginFill(col,1); g.drawCircle(cx,cy,3.2); g.endFill();
+               g.lineStyle(1.6,col,1);
+               g.moveTo(cx,cy - 4); g.lineTo(cx,cy - 8); g.moveTo(cx,cy + 4); g.lineTo(cx,cy + 8);
+               g.moveTo(cx - 4,cy); g.lineTo(cx - 8,cy); g.moveTo(cx + 4,cy); g.lineTo(cx + 8,cy);
+               g.moveTo(cx - 3,cy - 3); g.lineTo(cx - 6,cy - 6); g.moveTo(cx + 3,cy + 3); g.lineTo(cx + 6,cy + 6);
+               g.lineStyle();
+               break;
+            case "pill":   // a capsule. Addiction and other chem effects
                g.beginFill(col,1);
                g.drawRoundRect(cx - 8,cy - 4,16,8,8,8);
                g.endFill();
                g.beginFill(bg,1); g.drawRect(cx - 1,cy - 4,2,8); g.endFill();
-               break;
-            case "need":
-               g.beginFill(col,1);
-               g.drawRoundRect(cx - 8,cy - 2,16,4,4,4);
-               g.endFill();
                break;
             case "bolt":
                g.beginFill(col,1);
@@ -16848,7 +16904,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                if(sys.length == 0 || keys.indexOf(icon) >= 0) { continue; }
                keys.push(icon);
                var pos:Boolean = this.hzAfIsPos(icon);
-               var kind:String = pos ? "buff" : this.hzAfIconKind(icon);
+               var kind:String = this.hzAfIconKind(icon);
+               if(kind == "injury" && pos) { kind = "buff"; }
                out.push({"key":"p:" + icon,"name":pos ? "Buff" : "Affliction","sub":sys,"kind":kind,"env":false,"pos":pos,"icon":icon,"cat":icon.replace(new RegExp("_(Negative|Positive)$"),"")});
             }
          }
@@ -16879,40 +16936,63 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          return true;
       }
-      // Purpose: the treatment glyph for an effect icon when the alert has no known name.
-      // The five vanilla body groups are the icon id (Cardio, Skeletal, Nervous, Digestive, Misc).
-      // Anything else stays the generic injury mark. Inputs: sEffectIcon. Outputs: a hzGlyph kind.
+      // Purpose: the glyph for an effect icon when the alert has no known name.
+      // Drink and food are read from the icon so Icon Only can tell Hydrated from Fed
+      // without the title. The five vanilla body groups are the icon id. Anything else
+      // stays the generic injury mark. Inputs: sEffectIcon. Outputs: a hzGlyph kind.
       // Dependencies: hzGlyph. Author: Moragar. Last modified: 2026-12-12.
       private function hzAfIconKind(icon:String) : String
       {
          if(icon == null) { return "injury"; }
+         if(icon.indexOf("SustenanceDrink") >= 0 || icon.indexOf("Drink") >= 0 || icon.indexOf("Water") >= 0) { return "drink"; }
+         if(icon.indexOf("SustenanceFood") >= 0 || icon.indexOf("Sustenance_Food") >= 0 || icon.indexOf("Food") >= 0) { return "food"; }
          if(icon.indexOf("SkeletalMuscular") >= 0) { return "bone"; }
-         if(icon.indexOf("DigestiveImmune") >= 0) { return "pill"; }
+         if(icon.indexOf("DigestiveImmune") >= 0) { return "gut"; }
          if(icon.indexOf("NervousSystem") >= 0) { return "nerve"; }
-         if(icon.indexOf("CardioRespiratory") >= 0) { return "bandage"; }
+         if(icon.indexOf("CardioRespiratory") >= 0) { return "lung"; }
          return "injury";
       }
-      // Purpose: the treatment group for an affliction the game named in sAlertText.
-      // The icon id is the body-group frame, and that frame does not match the status page:
-      // Concussion arrives on DigestiveImmune, Burns on SkeletalMuscular. The name is the
-      // affliction (Concussion, Burns, Fed). The group is the remedy the status page uses
-      // (hypospray, ointment, bandage, immobilizer, antibiotics) plus sustenance.
-      // A parenthetical rank such as " (Acute)" is ignored. An unknown name returns "".
-      // Inputs: the alert title. Outputs: buff, need, burn, nerve, bandage, bone, pill, or "".
-      // Dependencies: none. Author: Moragar. Last modified: 2026-12-12.
-      private function hzAfNameKind(nm:String) : String
+      // Purpose: the English name with a rank such as " (Acute)" removed, lower case.
+      // Inputs: the alert title. Outputs: the key, or "". Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function hzAfNameKey(nm:String) : String
       {
          if(nm == null) { return ""; }
          var k:String = nm.toLowerCase();
          var p:int = k.indexOf(" (");
          if(p > 0) { k = k.substr(0,p); }
-         if(k == "fed" || k == "hydrated") { return "buff"; }
-         if(k == "malnourished" || k == "dehydrated") { return "need"; }
+         return k;
+      }
+      // Purpose: Fed and Hydrated are benefits even when the icon suffix is missing.
+      // Inputs: the alert title. Outputs: true for those two names. Dependencies: hzAfNameKey.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function hzAfNamePos(nm:String) : Boolean
+      {
+         var k:String = this.hzAfNameKey(nm);
+         return k == "fed" || k == "hydrated";
+      }
+      // Purpose: the glyph for an affliction the game named in sAlertText.
+      // Fed and Hydrated must not share one mark: drink is a drop, food is a fork and knife.
+      // The same pair is used for Dehydrated and Malnourished. Color still carries polarity.
+      // The icon id is the body-group frame, and that frame does not match the status page,
+      // so the name picks the mark: bone, ointment, nervous system, lung, bandage, stomach,
+      // infection, or capsule. A parenthetical rank is ignored. An unknown name returns "".
+      // Inputs: the alert title. Outputs: a hzGlyph kind, or "".
+      // Dependencies: hzAfNameKey. Author: Moragar. Last modified: 2026-12-12.
+      private function hzAfNameKind(nm:String) : String
+      {
+         var k:String = this.hzAfNameKey(nm);
+         if(k.length == 0) { return ""; }
+         if(k == "hydrated" || k == "dehydrated") { return "drink"; }
+         if(k == "fed" || k == "malnourished" || k == "hungry") { return "food"; }
          if(k == "burns" || k == "frostbite") { return "burn"; }
-         if(k == "concussion" || k == "brain injury" || k == "heatstroke" || k == "hernia" || k == "hypothermia" || k == "lung damage" || k == "poisoning" || k == "radiation poisoning") { return "nerve"; }
+         if(k == "lung damage") { return "lung"; }
+         if(k == "concussion" || k == "brain injury" || k == "heatstroke" || k == "hernia" || k == "hypothermia" || k == "poisoning" || k == "radiation poisoning") { return "nerve"; }
          if(k == "contusion" || k == "lacerations" || k == "puncture wound" || k == "puncture wounds") { return "bandage"; }
          if(k == "dislocated limb" || k == "fractured limb" || k == "fractured skull" || k == "sprain" || k == "torn muscle") { return "bone"; }
-         if(k == "addiction" || k == "bone infection" || k == "cellulitis" || k == "encephalitis" || k == "gastroenteritis") { return "pill"; }
+         if(k.indexOf("infection") >= 0 || k == "cellulitis" || k == "encephalitis") { return "infect"; }
+         if(k == "gastroenteritis") { return "gut"; }
+         if(k == "addiction") { return "pill"; }
          return "";
       }
       // Purpose: true when a subtitle is the icon's own label, not a symptom such as Blisters.
@@ -16944,9 +17024,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(kind.length == 0) { return sub.length > 0 ? sub : sys; }
          if(!this.hzAfGroupSub(sub) && sub.length > 0) { return sub; }
          if(kind == "nerve") { return "Nervous System"; }
-         if(kind == "bandage") { return "Cardio Respiratory Circulatory"; }
+         if(kind == "bandage" || kind == "lung") { return "Cardio Respiratory Circulatory"; }
          if(kind == "bone") { return "Skeletal Muscular"; }
-         if(kind == "pill") { return "Digestive Immune"; }
+         if(kind == "pill" || kind == "gut" || kind == "infect") { return "Digestive Immune"; }
          return "";
       }
 
@@ -17086,7 +17166,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var shown:int = Math.min(4,all.length);
          var more:int = all.length - shown;
          var none:Boolean = all.length == 0;
-         var icons:Boolean = mode == 2;
+         var icons:Boolean = mode >= 2;
          var x:Number = 0;
          var y:Number = 0;
          var maxW:Number = 0;
@@ -17195,12 +17275,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                }
             }
             c.x = x; c.y = y;
-            if(mode == 1) { x += w + 8; maxW = x - 8; if(h > rowH) { rowH = h; } }
+            if(mode == 1 || mode == 3) { x += w + 8; maxW = x - 8; if(h > rowH) { rowH = h; } }
             else { y += h + 8; maxW = Math.max(maxW,w); }
             i++;
          }
          var tw:Number = Math.max(48,maxW);
-         var th:Number = mode == 1 ? rowH : Math.max(48,y - 8);
+         var th:Number = (mode == 1 || mode == 3) ? rowH : Math.max(48,y - 8);
          if(th != this.hzAfH || tw != this.hzAfW) { this.hzAfH = th; this.hzAfW = tw; this.hzLaidOut = false; }
          this.hzSetSz(this.HorizonAffl_mc,tw,th);
       }
@@ -24371,9 +24451,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var sb:String = String(b.sub).length > 0 ? String(b.sub) : sys;
             if(sb.toLowerCase() == nm.toLowerCase()) { sb = (sys.length > 0 && sys.toLowerCase() != nm.toLowerCase()) ? sys : ""; }
             if(nm.length == 0) { continue; }
-            var posA:Boolean = this.hzAfIsPos(String(b.icon)) || this.hzAfNameKind(nm) == "buff";
-            var kindA:String = posA ? "buff" : this.hzAfNameKind(nm);
+            var posA:Boolean = this.hzAfIsPos(String(b.icon)) || this.hzAfNamePos(nm);
+            var kindA:String = this.hzAfNameKind(nm);
             if(kindA.length == 0) { kindA = this.hzAfIconKind(String(b.icon)); }
+            if(kindA == "injury" && posA) { kindA = "buff"; }
             var subA:String = this.hzAfAlertSub(nm,sys,sb,posA);
             out.push({"key":"a:" + String(b.icon) + ":" + nm,"name":nm,"sub":subA.length > 0 ? subA : null,"kind":kindA,"env":false,"pos":posA,"icon":String(b.icon),"cat":String(b.cat)});
             used.push(String(b.icon));

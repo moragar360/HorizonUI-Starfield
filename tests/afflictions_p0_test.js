@@ -57,7 +57,7 @@ function bindAll(h, src, names) {
 	return h;
 }
 const common = { int: (n) => { n = Number(n); return isNaN(n) ? 0 : (n < 0 ? Math.ceil(n) : Math.floor(n)); }, Number: Number, String: String, Math: Math, Boolean: Boolean, RegExp: RegExp, Error: Error };
-const FN = ["hzAfSetPers", "hzAfIsPos", "hzAfIconKind", "hzAfNameKind", "hzAfGroupSub", "hzAfAlertSub", "hzAfSync", "hzAfSortFn", "hzPretty", "hzSplitCamel", "hzJoinEffects", "hz27OnPersAlerts", "hz27PersMerge", "hz27PersSafe"];
+const FN = ["hzAfSetPers", "hzAfIsPos", "hzAfIconKind", "hzAfNameKey", "hzAfNamePos", "hzAfNameKind", "hzAfGroupSub", "hzAfAlertSub", "hzAfLayClamp", "hzGlyph", "hzAfSync", "hzAfSortFn", "hzPretty", "hzSplitCamel", "hzJoinEffects", "hz27OnPersAlerts", "hz27PersMerge", "hz27PersSafe"];
 
 // one host = the card state; clock in ms
 function host(src) {
@@ -82,7 +82,7 @@ const SKIN = "PersonalEffect_Skin_Negative";
 	const h = host(as);
 	h.effects([F_POS, W_POS]);
 	const L = h.laid;
-	expect(L.length === 2 && L.every((o) => o.pos === true && o.name === "Buff" && o.kind === "buff"), "(a) Fed and Hydrated (_Positive) are buff chips named Buff, kind buff");
+	expect(L.length === 2 && L.every((o) => o.pos === true && o.name === "Buff") && L[0].kind === "food" && L[1].kind === "drink", "(a) Food and Water positives are a fork and a drop, both still buffs");
 	expect(h.hzAfflCount === 0, "(a) buffs alone do not count as afflicted (AfflictionsRule 6 stays hidden)");
 	h.effects([F_POS, SKIN]);
 	expect(h.hzAfflCount === 1, "(a) one affliction next to a buff counts 1");
@@ -204,8 +204,8 @@ function alertNames(h) { return h.hz27Alerts.map((a) => a.txt).join("|"); }
 	h.alerts([[dig, "Concussion"], [skel, "Burns", "Blisters"], [drink, "Hydrated"], [food, "Fed"]]);
 	const by = {};
 	for (const o of h.laid) by[o.name] = o;
-	expect(by.Hydrated && by.Hydrated.pos === true && by.Hydrated.kind === "buff" && by.Hydrated.sub === "Sustenance Drink", "Hydrated is a green buff, subtitle Sustenance Drink");
-	expect(by.Fed && by.Fed.pos === true && by.Fed.kind === "buff" && by.Fed.sub === "Sustenance Food", "Fed is a green buff, subtitle Sustenance Food");
+	expect(by.Hydrated && by.Hydrated.pos === true && by.Hydrated.kind === "drink" && by.Hydrated.sub === "Sustenance Drink", "Hydrated is a green drop, subtitle Sustenance Drink");
+	expect(by.Fed && by.Fed.pos === true && by.Fed.kind === "food" && by.Fed.sub === "Sustenance Food", "Fed is a green fork, subtitle Sustenance Food");
 	expect(by.Concussion && by.Concussion.pos === false && by.Concussion.kind === "nerve" && by.Concussion.sub === "Nervous System", "Concussion is the nervous-system glyph, not Digestive Immune");
 	expect(by.Burns && by.Burns.kind === "burn" && by.Burns.sub === "Blisters", "Burns keeps the symptom Blisters and is not the bone glyph");
 	const h2 = host(as);
@@ -221,6 +221,36 @@ function alertNames(h) { return h.hz27Alerts.map((a) => a.txt).join("|"); }
 	expect(raw.Fed.pos === true && raw.Fed.sub === "Sustenance Food", "Fed drops Positive 1 from the game subtitle");
 	expect(raw.Concussion.kind === "nerve" && raw.Concussion.sub === "Nervous System", "the Digestive Immune subtitle is replaced for Concussion");
 	expect(raw.Burns.kind === "burn" && (raw.Burns.sub == null || raw.Burns.sub === ""), "the Skeletal Muscular subtitle is dropped for Burns");
+	const kinds = {
+		Hydrated: "drink", Dehydrated: "drink", Fed: "food", Malnourished: "food",
+		Burns: "burn", Frostbite: "burn", Concussion: "nerve", "Lung Damage": "lung",
+		Lacerations: "bandage", "Fractured Limb": "bone", Gastroenteritis: "gut",
+		"Bone Infection": "infect", Addiction: "pill"
+	};
+	for (const nm of Object.keys(kinds)) expect(h.hzAfNameKind(nm) === kinds[nm], nm + " uses the " + kinds[nm] + " mark");
+	expect(h.hzAfNameKind("Hydrated") !== h.hzAfNameKind("Fed"), "Hydrated and Fed do not share a mark");
+	expect(h.hzAfIconKind("HazardEffect_Thermal_Negative") === "injury", "a hazard icon is not a body-group mark");
+	const lay = fnText(as, "hzAfLayoutChips").body;
+	expect(/var icons:Boolean = mode >= 2;/.test(lay) && /mode == 1 \|\| mode == 3/.test(lay), "icon column and icon row hide the title; icon row sits beside the card row");
+	expect(lay.indexOf("hzAf13Sz") >= 0 && !/\.size\s*=/.test(lay), "the layout still uses the existing chip text size");
+	expect(h.hzAfLayClamp(2) === 2 && h.hzAfLayClamp(3) === 3 && h.hzAfLayClamp(9) === 3 && h.hzAfLayClamp(-1) === 0, "a saved icons-only value stays the icon column, and 3 is the icon row");
+	function Gfx() { this.ops = []; }
+	const n = (v) => Math.round(Number(v));
+	const rec = (name) => function() { this.ops.push(name); };
+	Gfx.prototype.beginFill = rec("f");
+	Gfx.prototype.endFill = rec("e");
+	Gfx.prototype.lineStyle = rec("s");
+	Gfx.prototype.moveTo = function(x, y) { this.ops.push("m" + n(x) + "," + n(y)); };
+	Gfx.prototype.lineTo = function(x, y) { this.ops.push("l" + n(x) + "," + n(y)); };
+	Gfx.prototype.curveTo = function(x1, y1, x2, y2) { this.ops.push("c" + n(x2) + "," + n(y2)); };
+	Gfx.prototype.drawCircle = function(x, y, r) { this.ops.push("o" + n(x) + "," + n(y) + "," + n(r)); };
+	Gfx.prototype.drawRoundRect = function(x, y, w, h) { this.ops.push("r" + n(w) + "x" + n(h)); };
+	Gfx.prototype.drawRect = function(x, y, w, h) { this.ops.push("b" + n(w) + "x" + n(h)); };
+	const marks = ["drink", "food", "bone", "burn", "nerve", "lung", "bandage", "gut", "infect", "pill", "injury", "buff", "thermal", "radiation", "airborne", "corrosive"];
+	const drawn = {};
+	for (const k of marks) { const g = new Gfx(); h.hzGlyph(g, k, 24, 24, 1, 0); drawn[k] = g.ops.join(""); }
+	const uniq = new Set(Object.values(drawn));
+	expect(uniq.size === marks.length && drawn.drink !== drawn.food && drawn.bone !== drawn.injury && drawn.burn !== drawn.drink && drawn.lung !== drawn.bandage && drawn.infect !== drawn.gut && drawn.infect !== drawn.radiation, "each affliction category draws a different mark");
 }
 
 {
