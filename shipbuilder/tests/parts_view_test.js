@@ -282,10 +282,17 @@ function makeWorld(opt) {
 	};
 	const palette = {
 		ModuleEntries_mc: list,
-		// Key presses pass the list's parent on their way down to the list.
+		// Key presses and releases pass the list's parent on their way down to the list.
 		keyHeard: null,
-		addEventListener(type, fn, capture) { if (type === "keyDown" && capture === true) this.keyHeard = fn; },
-		removeEventListener(type, fn, capture) { if (type === "keyDown" && capture === true && this.keyHeard === fn) this.keyHeard = null; },
+		keyUpHeard: null,
+		addEventListener(type, fn, capture) {
+			if (type === "keyDown" && capture === true) this.keyHeard = fn;
+			if (type === "keyUp" && capture === true) this.keyUpHeard = fn;
+		},
+		removeEventListener(type, fn, capture) {
+			if (type === "keyDown" && capture === true && this.keyHeard === fn) this.keyHeard = null;
+			if (type === "keyUp" && capture === true && this.keyUpHeard === fn) this.keyUpHeard = null;
+		},
 		onListEntrySelected() { hub.send(game.upgrade ? "ShipEditor_SelectedUpgrade" : "ShipEditor_SelectedShipPart", { uFormID: list.selectedEntry.uFormID }); },
 		onListSelectionChanged() { if (!list.visible) return; hub.send(game.upgrade ? "ShipEditor_PreviewUpgrade" : "ShipEditor_PreviewShipPart", { uFormID: list.selectedEntry.uFormID }); },
 	};
@@ -2222,6 +2229,180 @@ scenario("the left stick walks from the game's rows into the Moved-here rows", (
 //    not take it); "arrow" is the arrow key on its way to the game's list.
 // Outputs: the world, with one(), moved() (the form ids of the Moved-here rows in
 //    list order) and at() (which of them the keys stand on; -1 when none).
+// ---- the part menu of the parts list ------------------------------------------------------
+
+// Purpose: the controller world with the part menu's setting as given, and the two roads
+//    an Accept takes to the game's list.
+// Outputs: the world; enterUp(): Enter let go on the game's list (the controller's
+//    Accept reaches the list the same way). Horizon hears it on the list's parent
+//    first; when it is not kept, the game's list places its selected part, as the game
+//    does. Returns whether Horizon kept it. accept(): the controller's Accept as the
+//    user event, press and release, then a frame.
+function menuWorld(on, extra) {
+	const w = padWorld(extra);
+	w.hub.partMenu = on;
+	w.hub.acceptBusy = w.Hub.proto.acceptBusy;
+	w.keyUp = (code) => {
+		const ev = { type: "keyUp", keyCode: code, kept: false, stopImmediatePropagation() { this.kept = true; } };
+		if (w.list.parent.keyUpHeard) w.list.parent.keyUpHeard(ev);
+		return ev.kept;
+	};
+	w.enterUpNow = () => {
+		const kept = w.keyUp(13);
+		if (!kept && !w.list.disableInput) w.list.parent.onListEntrySelected();
+		w.frame();
+		return kept;
+	};
+	w.enterUp = () => { w.env.clock += 10; return w.enterUpNow(); };
+	w.labels = () => { const m = w.menus[w.menus.length - 1]; return m ? m.items.map((it) => String(it.label)) : []; };
+	// The open menu takes Accept as the real one does: it closes and acts on its focused row.
+	w.acts = (data) => { const m = w.menus[w.menus.length - 1]; m.onKey = (k) => { if (k === "ok") { w.hub.closePop(m); m.pick(data); } }; return m; };
+	return w;
+}
+
+scenario("a press on a part of the list opens the part menu, and Place part places it", () => {
+	const w = menuWorld(true);
+	expect(w.Hub.create().partMenu === true, "the part menu is on unless the player turned it off");
+	w.reset();
+	w.browser.onAct("leaf", "22");
+	expect(w.menus.length === 0 && w.hub.capturing(), "the press only asks for the menu: it is built on the next frame, and Horizon holds the input until then");
+	w.frame();
+	const menu = w.menus[w.menus.length - 1];
+	expect(w.menus.length === 1 && same(w.labels(), ["Place part", "Assign\u2026", "Reset part"]) && menu.title === "PART", "the menu offers Place part, Assign and Reset part (" + w.labels().join(" | ") + ")");
+	expect(menu.items[2].accent === true && menu.items[0].accent !== true && menu.focused === false, "Reset part is set apart like the Moved-here menu's, and a pointer press focuses no row");
+	expect(w.game.placed.length === 0, "the press itself places nothing");
+	expect(w.list.sel === 1 && same(w.game.previews, [22]), "the pressed part is selected, so the game previews it and the card shows it (selection " + w.list.sel + ", previews " + JSON.stringify(w.game.previews) + ")");
+	expect(same(w.notes.filter((n) => n.indexOf("PART") === 0), ["PART menu key=0"]), "the log says so, with no part name (" + w.notes.join("; ") + ")");
+	// Place part: the call a press made before.
+	w.hub.closePop(menu);
+	w.reset();
+	menu.pick("place");
+	expect(same(w.game.placed, [22]) && w.menus.length === 1, "Place part places the pressed part (placed " + JSON.stringify(w.game.placed) + ")");
+
+	// Assign opens the panel for that row.
+	const a = menuWorld(true);
+	a.browser.onAct("leaf", "21");
+	a.frame();
+	a.menus[0].pick("assign");
+	expect(a.assignOpened.length === 1 && String(a.assignOpened[0].id) === "21" && a.game.placed.length === 0, "Assign opens the panel for the pressed part and places nothing");
+
+	// Reset part: one reset line, as the panel's RESET.
+	const r = menuWorld(true, { makers: { 22: "Deimos	Hab	Big	", 32: "Slayton Aerospace	Engine	Fast	Habs" }, shipped: {} });
+	r.browser.onAct("leaf", "22");
+	r.frame();
+	r.reset();
+	r.menus[0].pick("reset");
+	const line = r.calls("assign").map((c) => c.text.split("\t"));
+	expect(line.length === 1 && line[0][0] === "22" && line[0][6] === "R" && r.notes.indexOf("PART reset") >= 0, "Reset part sends one reset line for the part (" + JSON.stringify(line) + ")");
+	expect(r.game.placed.length === 0 && String(r.browser.jumpHint || "") === "", "and places nothing");
+	// A reset the plugin does not store says why on the hint line.
+	const f = menuWorld(true, { assignReply: "fail files" });
+	f.browser.onAct("leaf", "22");
+	f.frame();
+	f.menus[0].pick("reset");
+	expect(String(f.browser.jumpHint || "").length > 0 && f.notes.indexOf("PART reset") < 0, "a reset that was not stored says why under the controls (" + f.browser.jumpHint + ")");
+
+	// A Moved-here row keeps its own menu.
+	const m = menuWorld(true);
+	const group = m.browser.flat.find((x) => x.type === "group" && String(x.key).indexOf("c:") === 0);
+	m.browser.onAct("group", group.key);
+	m.browser.onAct("leaf", String(m.movedId()));
+	m.frame();
+	expect(same(m.labels(), ["Place part", "Assign\u2026", "Move back to Engines", "Reset part"]), "a Moved-here row still opens the Moved-here menu");
+});
+
+scenario("with the part menu off a press places the part at once, as before", () => {
+	const w = menuWorld(false);
+	w.reset();
+	w.browser.onAct("leaf", "22");
+	w.frame();
+	expect(same(w.game.placed, [22]) && w.menus.length === 0 && !w.hub.capturing(), "one press places the part and no menu opens (placed " + JSON.stringify(w.game.placed) + ")");
+	expect(w.notes.every((n) => n.indexOf("PART") !== 0), "nothing is logged for it");
+	// Enter and the controller's Accept are the game's.
+	w.gameMoves(0);
+	w.reset();
+	expect(w.enterUp() === false && same(w.game.placed, [21]) && w.menus.length === 0, "Enter on the list places the selected part, as the game does");
+	// The setting from the plugin's blob.
+	const P = w.Hub.proto;
+	const hub = w.Hub.create();
+	P.applyKey.call(hub, "partmenu", "0");
+	const off = hub.partMenu;
+	P.applyKey.call(hub, "partmenu", "1");
+	expect(off === false && hub.partMenu === true, "PartMenu=0 turns it off and 1 turns it on");
+});
+
+scenario("where the part menu does not apply, a press is what it was", () => {
+	// The Upgrade screen's list: the game's own handler applies the entry.
+	const up = menuWorld(true);
+	up.browser.upgrade = true;
+	up.reset();
+	up.browser.onAct("leaf", "22");
+	up.frame();
+	expect(up.menus.length === 0 && up.game.placed.length === 1, "on the Upgrade screen a press applies the entry and opens no menu");
+	expect(up.enterUp() === false && up.menus.length === 0, "and Enter there is the game's");
+	// Read only (Flight Check): nothing is placed and no menu opens.
+	const ro = menuWorld(true);
+	ro.browser.readOnly = true;
+	ro.reset();
+	ro.browser.onAct("leaf", "22");
+	ro.frame();
+	expect(ro.menus.length === 0 && ro.game.placed.length === 0, "a read-only list opens no menu and places nothing");
+	// A row the game does not list on the open tab.
+	const gone = menuWorld(true);
+	gone.reset();
+	gone.browser.onAct("leaf", "99");
+	gone.frame();
+	expect(gone.menus.length === 0 && gone.game.placed.length === 0 && gone.notes.indexOf("PLACE skipped, not on the open list") >= 0, "a part that is not on the open list opens no menu");
+});
+
+scenario("Enter or the controller's Accept on the list opens the part menu with Place part focused", () => {
+	const w = menuWorld(true);
+	w.gameMoves(1);
+	w.reset();
+	expect(typeof w.list.parent.keyUpHeard === "function", "Horizon hears key releases on the list's parent, ahead of the list");
+	expect(w.enterUp() === true && w.game.placed.length === 0, "Enter let go on the list is kept from it: the game places nothing");
+	const menu = w.menus[w.menus.length - 1];
+	expect(w.menus.length === 1 && same(w.labels(), ["Place part", "Assign\u2026", "Reset part"]) && menu.focused === true, "the part menu opens for the selected part with its first row focused");
+	expect(same(w.notes.filter((n) => n.indexOf("PART") === 0), ["PART menu key=1"]), "the log says a key asked (" + w.notes.join("; ") + ")");
+	// While the menu is open, an Enter that still reaches the list is the menu's.
+	expect(w.enterUp() === true && w.game.placed.length === 0 && w.menus.length === 1, "with the menu open, Enter on the list is kept and does nothing there");
+	// Accept on Place part: the part is placed once, whichever way the same press also reaches the list.
+	w.acts("place");
+	w.reset();
+	w.press("Accept");
+	expect(same(w.game.placed, [22]) && !w.hub.capturing(), "Accept on Place part places the part and closes the menu (placed " + JSON.stringify(w.game.placed) + ")");
+	expect(w.enterUpNow() === true && same(w.game.placed, [22]) && w.menus.length === 1, "the same press arriving at the list as Enter is kept: the part is not placed twice and no second menu opens");
+	// A new press, later, is a new Accept.
+	w.reset();
+	expect(w.enterUp() === true && w.menus.length === 2 && w.game.placed.length === 0, "the next Enter opens the menu again");
+	// The other order: the list hears Enter before the user event's release.
+	const menu2 = w.acts("place");
+	w.reset();
+	w.env.clock += 10;
+	w.hub.wantsEvent("Accept", true);
+	expect(w.enterUpNow() === true && w.game.placed.length === 0, "Enter reaching the list before the release is kept while the menu is open");
+	w.hub.wantsEvent("Accept", false);
+	w.frame();
+	expect(same(w.game.placed, [22]) && w.hub.pops.indexOf(menu2) < 0, "and the release then places the part once");
+
+	// Other keys on the list are untouched, and an arrow's release steps nothing.
+	const k = menuWorld(true);
+	k.gameMoves(1);
+	k.reset();
+	expect(k.keyUp(32) === false && k.keyUp(40) === false && k.keyUp(38) === false, "the release of another key goes on to the list");
+	expect(String(k.browser.keyRow) === "" && k.list.sel === 1 && k.menus.length === 0 && k.quiet(), "and changes nothing: an arrow steps on its press only");
+	// With the keys on a Moved-here row the list is paused; Accept there is that row's menu.
+	k.arrow(1);
+	expect(String(k.browser.keyRow) === "32" && k.hub.capturing(), "the keys walk to the Moved-here row as before");
+	expect(k.enterUp() === true && k.game.placed.length === 0 && k.menus.length === 0, "an Enter that reaches the paused list is kept and opens no part menu");
+	k.press("Accept");
+	expect(same(k.labels(), ["Place part", "Assign\u2026", "Move back to Engines", "Reset part"]), "Accept opens the Moved-here menu there");
+	// No selected entry: nothing to open, the release is the list's.
+	const none = menuWorld(true);
+	none.list.entries = [];
+	expect(none.keyUp(13) === false && none.menus.length === 0, "with no selected part Enter is left to the list");
+});
+
 function walkWorld() {
 	const tabs = [
 		{ name: "Habs", parts: [part(21, "Hab A"), part(22, "Hab B")], stat: "$VALUE" },
@@ -2452,24 +2633,25 @@ scenario("the arrow-key listener follows the game's list to a new parent", () =>
 	const added = [];
 	const palette2 = Object.create(Object.getPrototypeOf(w.palette), Object.getOwnPropertyDescriptors(w.palette));
 	palette2.keyHeard = null;
-	palette2.addEventListener = function (type, fn, capture) { added.push(type); if (type === "keyDown" && capture === true) this.keyHeard = fn; };
+	palette2.keyUpHeard = null;
+	palette2.addEventListener = function (type, fn, capture) { added.push(type); if (type === "keyDown" && capture === true) this.keyHeard = fn; if (type === "keyUp" && capture === true) this.keyUpHeard = fn; };
 	const list2 = Object.create(Object.getPrototypeOf(w.list), Object.getOwnPropertyDescriptors(w.list));
 	list2.parent = palette2;
 	palette2.ModuleEntries_mc = list2;
 	w.hub.hostClip().ModulePalette_mc = palette2;
 	w.browser.syncList();
-	expect(w.palette.keyHeard === null, "the old parent is no longer listened to");
-	expect(palette2.keyHeard === heard && same(added, ["keyDown"]), "the new parent has the one listener (" + JSON.stringify(added) + ")");
+	expect(w.palette.keyHeard === null && w.palette.keyUpHeard === null, "the old parent is no longer listened to, for presses or releases");
+	expect(palette2.keyHeard === heard && palette2.keyUpHeard === heard && same(added, ["keyDown", "keyUp"]), "the new parent has one listener for key presses and one for releases, the same function (" + JSON.stringify(added) + ")");
 	// Seen again, nothing is added twice.
 	w.browser.syncList();
 	w.browser.syncList();
-	expect(same(added, ["keyDown"]), "a list that is already watched adds nothing");
+	expect(same(added, ["keyDown", "keyUp"]), "a list that is already watched adds nothing");
 	// A list with no parent: the old parent is let go and nothing throws.
 	const list3 = Object.create(Object.getPrototypeOf(w.list), Object.getOwnPropertyDescriptors(w.list));
 	list3.parent = null;
 	palette2.ModuleEntries_mc = list3;
 	w.browser.syncList();
-	expect(palette2.keyHeard === null, "a list without a parent leaves no listener behind");
+	expect(palette2.keyHeard === null && palette2.keyUpHeard === null, "a list without a parent leaves no listener behind");
 	// Back under the first parent: heard there again, once.
 	w.hub.hostClip().ModulePalette_mc = w.palette;
 	w.browser.syncList();

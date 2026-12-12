@@ -81,7 +81,7 @@ package
             {tab:0,g:"LAYOUT",id:"place",l:"PLACE",s:"Screen margin \u00B7 UI scale \u00B7 Parts window width \u00B7 Remember my layout",pv:"place"},
             {tab:1,g:"LOOK",id:"accent",l:"ACCENT",s:"Accent \u00B7 Follow Horizon HUD accent \u00B7 Custom hex",pv:"accent"},
             {tab:1,g:"LOOK",id:"cards",l:"CARDS",s:"Card opacity",pv:"accent"},
-            {tab:2,g:"BROWSER",id:"list",l:"LIST",s:"Density \u00B7 Group by \u00B7 Assign parts on this tab",pv:"list"},
+            {tab:2,g:"BROWSER",id:"list",l:"LIST",s:"Density \u00B7 Group by \u00B7 Part menu \u00B7 Assign parts on this tab",pv:"list"},
             {tab:2,g:"BROWSER",id:"columns",l:"COLUMNS",s:"Per-tab sets are edited in the builder.",pv:"list"},
             {tab:3,g:"GENERAL",id:"keys",l:"KEYS",s:"Hide all \u00B7 Find \u00B7 Assign",pv:"keys"},
             {tab:3,g:"GENERAL",id:"notices",l:"NOTICES",s:"Warn if another ship builder mod is found",pv:"keys"},
@@ -106,6 +106,7 @@ package
             {p:"cards",k:"opacity",n:"CARD OPACITY",d:"How solid the builder cards are. Default 1.",more:"How solid the builder cards are. Default 1.",kind:"slider"},
             {p:"list",k:"density",n:"DENSITY",d:"Compact or Detailed rows in the parts list.",more:"Compact or Detailed rows in the parts list.",kind:"drop"},
             {p:"list",k:"bymaker",n:"GROUP BY",d:"Type, then maker. Also Maker, Type, or Off.",more:"Type, then maker. Also Maker, Type, or Off.",kind:"drop"},
+            {p:"list",k:"partmenu",n:"PART MENU",d:"A click on a part opens a menu: Place part, Assign, Reset part.",more:"A click or Accept on a part of the list opens a menu: Place part, Assign, Reset part. Off places the part at once, as the game does.",kind:"toggle"},
             {p:"list",k:"assign",n:"ASSIGN PARTS ON THIS TAB",d:"Name the maker for parts on the open tab.",more:"Name the maker for parts on the open tab.",kind:"assign"},
             {p:"list",k:"newcat",n:"NEW CATEGORY",d:"A Horizon grouping. It does not change the game's tabs.",more:"A Horizon grouping. It does not change the game's tabs.",kind:"newcat"},
             {p:"columns",k:"columns",n:"PER-TAB SETS ARE EDITED IN THE BUILDER.",d:"The open category's columns are listed in the builder.",more:"Column sets are edited in the builder, one category at a time.",kind:"text"},
@@ -133,7 +134,7 @@ package
             start[id] = h.startOpen[id] != false;
             i++;
          }
-         return {"accent":h.accent,"hex":h.accentHex,"follow":h.follow,"opacity":h.opacity,"margin":h.margin,"browserw":h.browserWidth,"scale":h.uiScale,"density":h.density,"bymaker":h.groupMode,"remember":h.rememberLayout,"notice":h.showConflict,"probeui":h.probeOverlay,"keyhide":h.keyHide,"keyfind":h.keyFind,"keyassign":h.keyAssign,"open":open,"start":start,"cols":this.copyFields(h.columnSets),"lay":this.copyFields(h.lay),"barDx":h.barDx,"barDy":h.barDy};
+         return {"accent":h.accent,"hex":h.accentHex,"follow":h.follow,"opacity":h.opacity,"margin":h.margin,"browserw":h.browserWidth,"scale":h.uiScale,"density":h.density,"bymaker":h.groupMode,"remember":h.rememberLayout,"partmenu":h.partMenu,"notice":h.showConflict,"probeui":h.probeOverlay,"keyhide":h.keyHide,"keyfind":h.keyFind,"keyassign":h.keyAssign,"open":open,"start":start,"cols":this.copyFields(h.columnSets),"lay":this.copyFields(h.lay),"barDx":h.barDx,"barDy":h.barDy};
       }
 
       private function copyFields(param1:Object):Object
@@ -980,6 +981,7 @@ package
          var h:HorizonShipBuilder = this.hsb;
          if(param1 == "follow") { return h.follow && h.coreFound; }
          if(param1 == "remember") { return h.rememberLayout; }
+         if(param1 == "partmenu") { return h.partMenu; }
          if(param1 == "notice") { return h.showConflict; }
          if(param1 == "probeui") { return h.probeOverlay; }
          return false;
@@ -1319,6 +1321,7 @@ package
             h.restyle();
          }
          else if(param1 == "remember") { h.rememberLayout = !h.rememberLayout; }
+         else if(param1 == "partmenu") { h.partMenu = !h.partMenu; }
          else if(param1 == "notice")
          {
             h.showConflict = !h.showConflict;
@@ -1415,6 +1418,7 @@ package
          if(String(b.density) != h.density) { h.setSetting("Layout","Density",h.density); }
          if(String(b.bymaker) != h.groupMode) { h.setSetting("Layout","GroupByMaker",h.groupMode); }
          if((b.remember == true) != h.rememberLayout) { h.setSetting("Layout","RememberLayout",h.rememberLayout ? "1" : "0"); }
+         if((b.partmenu == true) != h.partMenu) { h.setSetting("Layout","PartMenu",h.partMenu ? "1" : "0"); }
          if((b.notice == true) != h.showConflict) { h.setSetting("Notices","ShowConflictNotice",h.showConflict ? "1" : "0"); }
          if((b.probeui == true) != h.probeOverlay) { h.setSetting("Debug","ProbeOverlay",h.probeOverlay ? "1" : "0"); }
          if(String(b.keyhide) != h.keyHide) { h.setSetting("Keys","HideAll",h.keyHide); }
@@ -1470,6 +1474,7 @@ package
          h.density = String(b.density);
          h.groupMode = String(b.bymaker);
          h.rememberLayout = b.remember == true;
+         h.partMenu = b.partmenu == true;
          h.showConflict = b.notice == true;
          h.setProbeOverlay(b.probeui == true);
          h.keyHide = String(b.keyhide);
@@ -1515,6 +1520,7 @@ package
          else if(param2 == "Density") { h.density = param3; }
          else if(param2 == "GroupByMaker") { h.groupMode = param3; }
          else if(param2 == "RememberLayout") { h.rememberLayout = param3 != "0"; }
+         else if(param2 == "PartMenu") { h.partMenu = param3 != "0"; }
          else if(param2 == "ShowConflictNotice") { h.showConflict = param3 != "0"; }
          else if(param2 == "ProbeOverlay") { h.setProbeOverlay(param3 == "1"); }
          else if(param2 == "HideAll") { h.keyHide = param3; }
@@ -1535,7 +1541,7 @@ package
       // The pairs are the whitelist defaults; applyDefault only changes memory.
       private function resetAll():void
       {
-         var pairs:Array = [["Style","AccentColor","9"],["Style","AccentHex",""],["Style","CardOpacity","1.00"],["Layout","ScreenMargin","34"],["Layout","BrowserWidth","0"],["Layout","UiScale","1.00"],["Layout","Density","compact"],["Layout","GroupByMaker","both"],["Layout","RememberLayout","1"],["Notices","ShowConflictNotice","1"],["Debug","ProbeOverlay","0"],["Keys","HideAll","H"],["Keys","Find","/"],["Keys","Assign","N"]];
+         var pairs:Array = [["Style","AccentColor","9"],["Style","AccentHex",""],["Style","CardOpacity","1.00"],["Layout","ScreenMargin","34"],["Layout","BrowserWidth","0"],["Layout","UiScale","1.00"],["Layout","Density","compact"],["Layout","GroupByMaker","both"],["Layout","RememberLayout","1"],["Layout","PartMenu","1"],["Notices","ShowConflictNotice","1"],["Debug","ProbeOverlay","0"],["Keys","HideAll","H"],["Keys","Find","/"],["Keys","Assign","N"]];
          var h:HorizonShipBuilder = this.hsb;
          var p:int = 0;
          while(p < pairs.length)

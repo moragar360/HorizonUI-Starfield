@@ -1201,6 +1201,10 @@ package
       // The key press event (flash.events.KeyboardEvent.KEY_DOWN) and the key codes
       // of the Up and Down arrows (flash.ui.Keyboard.UP and DOWN).
       private static const KEY_PRESS:String = "keyDown";
+      // The release of a key, and Enter: the game's list places its selected part on
+      // the release of Enter, which is also how the controller's Accept reaches it.
+      private static const KEY_RELEASE:String = "keyUp";
+      private static const ENTER_KEY:uint = 13;
       private static const ARROW_UP:uint = 38;
       private static const ARROW_DOWN:uint = 40;
       // The parent of the game's list that is listened to for arrow keys, and the
@@ -1465,8 +1469,9 @@ package
       //    which moves the keys to the Moved-here rows where the list would wrap to
       //    its first row, or the press that just stepped arriving a second time (an
       //    Up that gave the keys back must not also move the list). Any other arrow
-      //    is the list's at once, also right after the keys changed hands. Every
-      //    other key goes on to the list untouched.
+      //    is the list's at once, also right after the keys changed hands. The
+      //    release of Enter is kept from the list when the part menu takes it
+      //    (acceptKey). Every other key goes on to the list untouched.
       // Dependencies: HorizonShipBuilder.browserStep. One comparison for a key that
       //    is not an arrow. Runs on a key press only.
       // Author: Moragar. Last modified: 2026-12-10.
@@ -1475,6 +1480,12 @@ package
          try
          {
             var code:uint = uint(param1.keyCode);
+            if(String(param1.type) == KEY_RELEASE)
+            {
+               // Enter let go on the list: the part menu, not the game's placement.
+               if(code == ENTER_KEY && this.acceptKey()) { param1.stopImmediatePropagation(); }
+               return;
+            }
             if(code != ARROW_DOWN && code != ARROW_UP) { return; }
             if(this.keyRow.length > 0 || this.hsb.browserStep(code == ARROW_DOWN ? 1 : -1,true)) { param1.stopImmediatePropagation(); }
          }
@@ -1665,11 +1676,130 @@ package
       private function anchorMoved(param1:HsbDialog, param2:String):void
       {
          var row:Object = this.movedNear(param2,0);
-         var at:Object = row != null ? this.hitFor("leaf",String(row.id)) : null;
+         if(row != null) { this.anchorUnder(param1,String(row.id)); }
+      }
+
+      // Purpose: hang a row's menu under the row, inside the browser card.
+      // Inputs: the menu, built and not yet open, and the row's list id. Outputs: the
+      //    menu's anchor; when the row is not drawn (scrolled away, or the list was
+      //    built again without it) the menu stays centered.
+      // Dependencies: HsbBox.hitFor. Runs once, on the settle frame that builds the
+      //    menu. Author: Moragar. Last modified: 2026-12-12.
+      private function anchorUnder(param1:HsbDialog, param2:String):void
+      {
+         var at:Object = this.hitFor("leaf",param2);
          if(at == null) { return; }
          var right:Number = this.x + (this.boxW - 8 - param1.boxW) * this.scaleX;
          param1.anchorX = Math.max(this.x + 8 * this.scaleX,Math.min(this.x + (Number(at.x) + 24) * this.scaleX,right));
          param1.anchorY = this.y + (Number(at.y) + Number(at.h) + 2) * this.scaleY;
+      }
+
+      // Purpose: the part menu for a part the game lists on the open tab: what the
+      //    Moved-here menu offers, for every row.
+      // Inputs: the row's list id (its form id), and true when a key or the
+      //    controller asked. Outputs: false, and nothing done, when the menu does not
+      //    apply: the setting is off (Layout/PartMenu), the list is read only, the
+      //    lap or a saved tab is shown, the list is the Upgrade screen's, or the id
+      //    is not on the open list. The caller then places the part as the game
+      //    does. Else true: the part is selected, so the game previews it and the
+      //    Selected Module card shows it, and a menu is asked for under its row:
+      //    Place part (placePart, the same call a press made before), Assign (the
+      //    Assign panel for the row) and Reset part (the maker, type, tag and
+      //    category the player set are dropped, as the panel's RESET). The menu is
+      //    built on the next settle frame (HsbDialog.menuLater); a pointer press
+      //    opens it with no row focused, a key or the controller with Place part
+      //    focused, so Accept twice places the part.
+      // Dependencies: selectPart, HsbDialog.menuLater and focusFirst, anchorUnder,
+      //    placePart, HsbAssign.open, resetRow. Runs on a press on a row or an
+      //    Accept on the game's list (acceptKey). No game call beyond the selection
+      //    until a row of the menu is picked.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function openPart(param1:String, param2:Boolean = false):Boolean
+      {
+         if(!this.hsb.partMenu || this.lap != null || this.readOnly || this.browseTab.length > 0 || this.upgrade) { return false; }
+         if(this.rowById(param1) == null) { return false; }
+         var self:HsbBrowser = this;
+         this.movedSel = "";
+         this.selectPart(param1);
+         var items:Array = [
+            {"label":"Place part","id":"part","data":"place"},
+            {"label":"Assign\u2026","id":"part","data":"assign"},
+            {"label":"Reset part","id":"part","data":"reset","accent":true}
+         ];
+         HsbDialog.menuLater(this.kit,this.hsb,"PART",items,function(param3:String, param4:*):void
+         {
+            // The list may have been built again since the press: the row is looked
+            // up by its id when the pick is made.
+            var row:Object = self.rowById(param1);
+            switch(String(param4))
+            {
+               case "place":
+                  self.placePart(param1);
+                  break;
+               case "assign":
+                  if(row != null) { HsbAssign.open(self.kit,self.hsb,row); }
+                  break;
+               case "reset":
+                  if(row != null) { self.resetRow(row); }
+                  break;
+            }
+         },function(param5:HsbDialog):void
+         {
+            self.anchorUnder(param5,param1);
+            if(param2) { param5.focusFirst(); }
+         });
+         this.hsb.note("PART menu key=" + (param2 ? 1 : 0));
+         return true;
+      }
+
+      // Purpose: Enter let go on the game's list, which is also how the controller's
+      //    Accept reaches it. The game's list places its selected part there.
+      // Inputs: none; reads the game list's selected entry. Outputs: true when the
+      //    release must not reach the list: with the part menu on, the release
+      //    belongs to an open Horizon popup or to one that just acted on it
+      //    (HorizonShipBuilder.acceptBusy; the menu's own Place part would else
+      //    place twice or open the menu again), or it opened the part menu for the
+      //    selected part (openPart). False leaves the game's placement as it is:
+      //    always with the part menu off.
+      // Dependencies: HorizonShipBuilder.partMenu and acceptBusy, nativeList,
+      //    entryId, openPart. Runs on an Enter release only.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function acceptKey():Boolean
+      {
+         if(!this.hsb.partMenu) { return false; }
+         if(this.hsb.acceptBusy()) { return true; }
+         var id:String = "";
+         try
+         {
+            var list:Object = this.nativeList();
+            id = this.entryId(list != null ? list.selectedEntry : null);
+         }
+         catch(err:Error) { id = ""; }
+         return id.length > 0 && this.openPart(id,true);
+      }
+
+      // Purpose: drop what the player set for a part of the open list (Reset part).
+      // Inputs: the row. Outputs: one reset line, as the Assign panel's RESET writes;
+      //    when the plugin did not store it, the reason shows on the hint line under
+      //    the controls (assignFailed).
+      // Dependencies: assignLine, saveAssign, assignFailed. The file write is the
+      //    plugin's. Author: Moragar. Last modified: 2026-12-12.
+      private function resetRow(param1:Object):void
+      {
+         if(this.saveAssign([this.assignLine(param1,"","","","","R")]))
+         {
+            this.hsb.note("PART reset");
+            return;
+         }
+         this.assignFailed();
+      }
+
+      // A save from a row's menu was not stored: the reason goes on the hint line.
+      private function assignFailed():void
+      {
+         this.jumpHintAt = this.tabName;
+         this.jumpHint = this.assignFailText();
+         this.invalidate();
       }
 
       // A saved row as the Assign panel takes it: Assign saves by form id, and a saved
@@ -1701,9 +1831,7 @@ package
             this.hsb.note("MOVED " + (param2 ? "reset" : "back") + " to=" + String(param1.findTab));
             return;
          }
-         this.jumpHintAt = this.tabName;
-         this.jumpHint = this.assignFailText();
-         this.invalidate();
+         this.assignFailed();
       }
 
       // Purpose: show the saved list of a game tab that is not on the game's ring now
@@ -3275,10 +3403,11 @@ package
       }
 
       // Purpose: hear the game list when it changes its own selection, and hear an
-      //    arrow key before the list does.
-      // Inputs: the list clip. Outputs: one listener on the list, and one on its
-      //    parent for key presses in the capture phase, which runs before the list's
-      //    own key handler whatever the listener order (onListKey). A clip that is
+      //    arrow key and the release of Enter before the list does.
+      // Inputs: the list clip. Outputs: one listener on the list, and on its parent
+      //    one for key presses and one for key releases, both in the capture phase,
+      //    which runs before the list's own key handlers whatever the listener order
+      //    (onListKey). A clip that is
       //    already watched is left alone. When the list has another parent than the
       //    one listened to, the listener is taken off the old parent first, so only
       //    one parent is ever listened to. Dependencies: syncList, onListKey. Not per
@@ -3296,7 +3425,11 @@ package
          if(host == this.keyHost) { return; }
          try
          {
-            if(this.keyHost != null && this.keyHeard != null) { this.keyHost.removeEventListener(KEY_PRESS,this.keyHeard,true); }
+            if(this.keyHost != null && this.keyHeard != null)
+            {
+               this.keyHost.removeEventListener(KEY_PRESS,this.keyHeard,true);
+               this.keyHost.removeEventListener(KEY_RELEASE,this.keyHeard,true);
+            }
          }
          catch(err3:Error) { }
          this.keyHost = null;
@@ -3305,6 +3438,7 @@ package
          {
             if(this.keyHeard == null) { this.keyHeard = function(param2:Event):void { self.onListKey(param2); }; }
             host.addEventListener(KEY_PRESS,this.keyHeard,true,0,true);
+            host.addEventListener(KEY_RELEASE,this.keyHeard,true,0,true);
             this.keyHost = host;
          }
          catch(err4:Error) { }
@@ -5130,8 +5264,10 @@ package
                   if(movedPick != null) { this.openMoved(movedPick); }
                   else { this.jumpFind(String(param2)); }
                }
-               else
+               else if(!this.openPart(String(param2)))
                {
+                  // The part menu is off or does not apply: one press places the
+                  // part, as the game does.
                   this.movedSel = "";
                   this.placePart(String(param2));
                }

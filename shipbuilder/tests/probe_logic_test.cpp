@@ -535,6 +535,8 @@ static void CheckSettings()
 			!Accepts("Layout", "GroupByMaker", "2"),
 		"GroupByMaker is off, maker, type, or both; both (type, then maker) is the default, and 0 and 1 still mean off and maker");
 	Expect(Accepts("Layout", "RememberLayout", "1", "1", 1) && Accepts("Layout", "RememberLayout", "0", "0", 0), "RememberLayout is 0 or 1");
+	Expect(Accepts("Layout", "PartMenu", "1", "1", 1) && Accepts("Layout", "PartMenu", "0", "0", 0) && Accepts("layout", "partmenu", "0", "0", 0) && !Accepts("Layout", "PartMenu", "2") && !Accepts("Layout", "PartMenu", ""),
+		"PartMenu is a 0 or 1 flag, on by default");
 	Expect(Accepts("Panels", "power", "0", "0", 0) && Accepts("Panels", "Cluster", "1", "1", 1) && !Accepts("Panels", "Colors", "0") && !Accepts("Panels", "Power", "yes"),
 		"Panels holds the seven panel ids as 0 or 1");
 	{
@@ -1414,7 +1416,7 @@ static void CheckMovie(const fs::path& root)
 			}
 		}
 		for (const char* need : {"Style.AccentColor", "Style.AccentHex", "Style.CardOpacity", "Layout.ScreenMargin", "Layout.UiScale", "Layout.Density",
-								 "Layout.GroupByMaker", "Layout.RememberLayout", "Notices.ShowConflictNotice", "Keys.HideAll", "Keys.Find", "Keys.Assign"}) {
+								 "Layout.GroupByMaker", "Layout.RememberLayout", "Layout.PartMenu", "Notices.ShowConflictNotice", "Keys.HideAll", "Keys.Find", "Keys.Assign"}) {
 			Expect(found.count(need) > 0, std::string("the movie still writes ") + need);
 		}
 		Expect(Has(settings, "h.setSetting(\"Panels\",id,isOpen ? \"1\" : \"0\");") && Has(settings, "h.setSetting(\"Columns\",key,"),
@@ -1448,8 +1450,8 @@ static void CheckMovie(const fs::path& root)
 				++pairs;
 			}
 		}
-		// Thirteen fixed settings plus Debug ProbeOverlay (the probe's panel, off by default).
-		Expect(pairs == 14, "Settings reset covers every fixed setting");
+		// Fourteen fixed settings plus Debug ProbeOverlay (the probe's panel, off by default).
+		Expect(pairs == 15, "Settings reset covers every fixed setting");
 	}
 	Expect(Has(hub, "private static const FILE_QUEUE_MAX:int = 64;"), "the movie's file queue matches the plugin's cap");
 	Expect(Has(FunctionBody(hub, "applyKey"), "case \"keyhide\": this.keyHide = v; break;") && Has(FunctionBody(hub, "applyKey"), "case \"starfiles\":") &&
@@ -2392,7 +2394,7 @@ static void CheckPlugin(const fs::path& root)
 		Has(apply, "hsb::SettingOr(ini, \"Debug\", \"FontStrip\""),
 		"FontStrip comes from the player ini, then the installed default, then off");
 	for (const char* key : {"accent=", "hex=", "core=", "coreaccent=", "corehex=", "probe=", "fontstrip=", "margin=", "conflict=", "starfiles=", "keys=", "opacity=", "scale=",
-			 "density=", "bymaker=", "remember=", "notice=", "keyhide=", "keyfind=", "keyassign=", "padassign=", "panel.", "col.", "ArrangeBarX=", "ArrangeBarY="}) {
+			 "density=", "bymaker=", "remember=", "partmenu=", "notice=", "keyhide=", "keyfind=", "keyassign=", "padassign=", "panel.", "col.", "ArrangeBarX=", "ArrangeBarY="}) {
 		Expect(Has(apply, std::string("\"") + key), std::string("the plugin applies ") + key);
 	}
 	Expect(Has(plugin, "hsb::MergeSettings(") && Has(plugin, "Fact(\"ini\", \"user file merged n=\""), "the user ini is merged through the whitelist");
@@ -5375,15 +5377,18 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 	// before the list's own handler; one listener per clip, nothing per frame.
 	const std::string listKey = FunctionBody(browser, "onListKey");
 	Expect(InOrder(FunctionBody(browser, "watchList"), { "if(param1 == null || param1 == this.watchedList) { return; }", "host = param1.parent;", "if(host == this.keyHost) { return; }",
-				"if(this.keyHost != null && this.keyHeard != null) { this.keyHost.removeEventListener(KEY_PRESS,this.keyHeard,true); }", "this.keyHost = null;", "if(host == null) { return; }",
-				"host.addEventListener(KEY_PRESS,this.keyHeard,true,0,true);", "this.keyHost = host;" }) &&
-			CountOf(browser, "removeEventListener(") == 1 &&
+				"if(this.keyHost != null && this.keyHeard != null)", "this.keyHost.removeEventListener(KEY_PRESS,this.keyHeard,true);", "this.keyHost.removeEventListener(KEY_RELEASE,this.keyHeard,true);",
+				"this.keyHost = null;", "if(host == null) { return; }",
+				"host.addEventListener(KEY_PRESS,this.keyHeard,true,0,true);", "host.addEventListener(KEY_RELEASE,this.keyHeard,true,0,true);", "this.keyHost = host;" }) &&
+			CountOf(browser, "removeEventListener(") == 2 && Has(browser, "private static const KEY_RELEASE:String = \"keyUp\";") && Has(browser, "private static const ENTER_KEY:uint = 13;") &&
 			Has(browser, "private static const KEY_PRESS:String = \"keyDown\";") && Has(browser, "private static const ARROW_UP:uint = 38;") && Has(browser, "private static const ARROW_DOWN:uint = 40;") &&
 			InOrder(listKey, { "if(code != ARROW_DOWN && code != ARROW_UP) { return; }",
 				"if(this.keyRow.length > 0 || this.hsb.browserStep(code == ARROW_DOWN ? 1 : -1,true)) { param1.stopImmediatePropagation(); }" }) &&
-			CountOf(listKey, "stopImmediatePropagation") == 1 && !Has(listKey, "TURN_FRAMES") && !Has(listKey, "stepAt") &&
-			CountOf(browser, "addEventListener(") == 2 && !Has(browser, "ENTER_FRAME"),
-		"the Down arrow on the last game row is taken before the list wraps, by one key listener on one parent and no frame listener; an arrow is kept from the list only while the keys are held or the step is Horizon's");
+			InOrder(listKey, { "if(String(param1.type) == KEY_RELEASE)", "if(code == ENTER_KEY && this.acceptKey()) { param1.stopImmediatePropagation(); }", "return;",
+				"if(code != ARROW_DOWN && code != ARROW_UP) { return; }" }) &&
+			CountOf(listKey, "stopImmediatePropagation") == 2 && !Has(listKey, "TURN_FRAMES") && !Has(listKey, "stepAt") &&
+			CountOf(browser, "addEventListener(") == 3 && !Has(browser, "ENTER_FRAME"),
+		"the Down arrow on the last game row is taken before the list wraps, by one key-press and one key-release listener on one parent and no frame listener; an arrow is kept from the list only while the keys are held or the step is Horizon's, and a release only when it is Enter and the part menu takes it");
 	// One press can arrive by more than one road (the plugin's key token, the user event,
 	// the stick, the list's arrow key): every step down or up is stamped, and the same
 	// step again inside the window is not taken, as for Accept and Cancel. The token,
@@ -6153,6 +6158,52 @@ static void CheckBarAssign(const fs::path& root)
 		"the readme says how ASSIGN on the bar works with the mouse, the key and the controller, what is not confirmed, and how to check it in game");
 }
 
+// The part menu of the parts list: a press or Accept on a part opens it when the setting
+// is on, and is the game's placement when it is off.
+static void CheckPartMenu(const fs::path& root)
+{
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
+	const std::string settings = ReadFile(root / "actionscript" / "HsbSettings.as");
+	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
+	const std::string ini = ReadFile(root / "Interface" / "HorizonUI" / "shipbuilder" / "HorizonShipBuilder.default.ini");
+	const std::string readme = ReadFile(root / "README_P0.md");
+
+	const std::string open = FunctionBody(browser, "openPart");
+	Expect(InOrder(open, {"if(!this.hsb.partMenu || this.lap != null || this.readOnly || this.browseTab.length > 0 || this.upgrade) { return false; }", "if(this.rowById(param1) == null) { return false; }",
+				"this.selectPart(param1);", "{\"label\":\"Place part\",\"id\":\"part\",\"data\":\"place\"}", "{\"label\":\"Assign\\u2026\",\"id\":\"part\",\"data\":\"assign\"}",
+				"{\"label\":\"Reset part\",\"id\":\"part\",\"data\":\"reset\",\"accent\":true}", "HsbDialog.menuLater(this.kit,this.hsb,\"PART\",items,", "var row:Object = self.rowById(param1);",
+				"self.placePart(param1);", "if(row != null) { HsbAssign.open(self.kit,self.hsb,row); }", "if(row != null) { self.resetRow(row); }", "self.anchorUnder(param5,param1);",
+				"if(param2) { param5.focusFirst(); }", "this.hsb.note(\"PART menu key=\" + (param2 ? 1 : 0));", "return true;"}) &&
+			!Has(open, "callDll") && !Has(open, ".send(") && !Has(open, "new HsbDialog"),
+		"the part menu selects the part and asks for a menu on the next settle frame: Place part, Assign, Reset part; nothing is built or sent in the press");
+	Expect(InOrder(FunctionBody(browser, "onAct", "override internal"), {"if(movedPick != null) { this.openMoved(movedPick); }", "else if(!this.openPart(String(param2)))", "this.movedSel = \"\";", "this.placePart(String(param2));"}) &&
+			CountOf(browser, "this.placePart(") == 2,
+		"a press on a part opens the part menu, or places the part as before when the menu is off or does not apply");
+	Expect(InOrder(FunctionBody(browser, "acceptKey"), {"if(!this.hsb.partMenu) { return false; }", "if(this.hsb.acceptBusy()) { return true; }", "id = this.entryId(list != null ? list.selectedEntry : null);",
+				"return id.length > 0 && this.openPart(id,true);"}) &&
+			Has(FunctionBody(hub, "acceptBusy", "internal"), "return this.capturing() || this.frame() - this.lastOk < DOUBLE_FRAMES;") && CountOf(browser, "this.acceptKey()") == 1,
+		"Enter let go on the game's list opens the part menu; with the menu off it is the game's, and a popup's own Accept never acts on the list too");
+	Expect(InOrder(FunctionBody(browser, "resetRow"), {"if(this.saveAssign([this.assignLine(param1,\"\",\"\",\"\",\"\",\"R\")]))", "this.hsb.note(\"PART reset\");", "this.assignFailed();"}) &&
+			InOrder(FunctionBody(browser, "assignFailed"), {"this.jumpHintAt = this.tabName;", "this.jumpHint = this.assignFailText();", "this.invalidate();"}) &&
+			Has(FunctionBody(browser, "moveBack"), "this.assignFailed();") && CountOf(browser, "this.jumpHint = this.assignFailText();") == 1 &&
+			InOrder(FunctionBody(browser, "anchorMoved"), {"var row:Object = this.movedNear(param2,0);", "if(row != null) { this.anchorUnder(param1,String(row.id)); }"}) &&
+			Has(FunctionBody(browser, "anchorUnder"), "var at:Object = this.hitFor(\"leaf\",param2);"),
+		"Reset part writes the reset line the Assign panel writes, and both row menus share one anchor and one failure line");
+	Expect(Has(hub, "internal var partMenu:Boolean = true;") && Has(FunctionBody(hub, "applyKey"), "case \"partmenu\": this.partMenu = v != \"0\"; break;") &&
+			Has(plugin, "blob += \"partmenu=\" + hsb::SettingOr(ini, \"Layout\", \"PartMenu\", hsb::kPartMenuDefault) + \"\\n\";") &&
+			std::string(hsb::kPartMenuDefault) == "1" && hsb::SettingOr(ini, "Layout", "PartMenu", "") == hsb::kPartMenuDefault,
+		"the part menu is on by default in the movie, the plugin and the installed ini");
+	Expect(Has(settings, "{p:\"list\",k:\"partmenu\",n:\"PART MENU\",") && Has(FunctionBody(settings, "toggleOn"), "if(param1 == \"partmenu\") { return h.partMenu; }") &&
+			Has(FunctionBody(settings, "flip"), "else if(param1 == \"partmenu\") { h.partMenu = !h.partMenu; }") &&
+			Has(FunctionBody(settings, "commit"), "if((b.partmenu == true) != h.partMenu) { h.setSetting(\"Layout\",\"PartMenu\",h.partMenu ? \"1\" : \"0\"); }") &&
+			Has(FunctionBody(settings, "revert"), "h.partMenu = b.partmenu == true;") && Has(FunctionBody(settings, "applyDefault"), "else if(param2 == \"PartMenu\") { h.partMenu = param3 != \"0\"; }"),
+		"Settings has the switch on its LIST page, saves it on OK, puts it back on Cancel and resets it");
+	Expect(Has(readme, "- The part menu.") && Has(readme, "`PartMenu=0`") && Has(readme, "`PART menu key=<0|1>`") && Has(readme, "21. Part menu.") &&
+			Has(readme, "was not seen in game before this was written"),
+		"the readme says what the part menu does, how to turn it off, what is logged, what is not confirmed and how to check it in game");
+}
+
 static void CheckCardPreview(const fs::path& root)
 {
 	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
@@ -6302,6 +6353,7 @@ int main()
 	CheckPlacedAssign(root);
 	CheckController(root);
 	CheckBarAssign(root);
+	CheckPartMenu(root);
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";

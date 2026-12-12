@@ -3708,6 +3708,7 @@ void BuildApply()
 	blob += "density=" + hsb::SettingOr(ini, "Layout", "Density", "compact") + "\n";
 	blob += "bymaker=" + hsb::SettingOr(ini, "Layout", "GroupByMaker", hsb::SettingOr(shipped, "Layout", "GroupByMaker", "both")) + "\n";
 	blob += "remember=" + hsb::SettingOr(ini, "Layout", "RememberLayout", "1") + "\n";
+	blob += "partmenu=" + hsb::SettingOr(ini, "Layout", "PartMenu", hsb::kPartMenuDefault) + "\n";
 	blob += "browserw=" + hsb::SettingOr(ini, "Layout", "BrowserWidth", "0") + "\n";
 	// 1 draws the hangar page (the first Ship Services screen) in the Horizon style, 0 leaves
 	// it to the game. Read from the player file, then the installed default, then the

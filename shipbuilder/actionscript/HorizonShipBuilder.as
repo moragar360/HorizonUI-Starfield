@@ -212,6 +212,10 @@ package
       // save.
       internal var pillsBakKept:Boolean = false;
       internal var rememberLayout:Boolean = true;
+      // Layout/PartMenu: a press or Accept on a part of the parts list opens the part
+      // menu (Place part, Assign, Reset part) instead of placing the part at once.
+      // On unless the player turned it off in Settings (LIST).
+      internal var partMenu:Boolean = true;
       internal var startOpen:Object;
       internal var autoFlight:Boolean = true;
       internal var columnSets:Object;
@@ -2187,6 +2191,7 @@ package
             case "density": this.density = v == "detailed" ? "detailed" : "compact"; break;
             case "bymaker": this.groupMode = groupWord(v); break;
             case "remember": this.rememberLayout = v != "0"; break;
+            case "partmenu": this.partMenu = v != "0"; break;
             case "autoflight": this.autoFlight = v != "0"; break;
             case "notice": this.showConflict = v != "0"; break;
             case "hangar": this.hangarRestyle = v == "1"; break;
@@ -2693,6 +2698,19 @@ package
          if(this.padUi > 0) { return this.padAssignEvent.length > 0 ? this.keyName(this.padAssignEvent) : ""; }
          if(this.keyAssign == null || this.keyAssign.length != 1 || this.keyAssign == "0") { return ""; }
          return this.keyClash(this.keyAssign).length > 0 ? "" : this.keyAssign;
+      }
+
+      // Purpose: tell the parts list whether an Accept that reaches the game's list
+      //    belongs to a Horizon popup. Inputs: none. Outputs: true while Horizon holds
+      //    the input (a popup is open or on its way) and for DOUBLE_FRAMES after a
+      //    popup acted on Accept: the same press may reach the game's list after the
+      //    popup closed, and must not act there a second time.
+      // Dependencies: capturing, frame, lastOk. Called on an Enter release on the
+      //    game's list (HsbBrowser.acceptKey). Not per frame.
+      // Author: Moragar. Last modified: 2026-12-12.
+      internal function acceptBusy():Boolean
+      {
+         return this.capturing() || this.frame() - this.lastOk < DOUBLE_FRAMES;
       }
 
       // Purpose: the key cap a Horizon popup shows on its close button. Inputs: none.

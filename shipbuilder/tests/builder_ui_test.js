@@ -651,6 +651,45 @@ scenario("Settings has a key row for Assign, saved under Keys", () => {
 	expect(hub.keyAssign === "N", "the default is N");
 });
 
+scenario("Settings has a switch for the part menu, on by default and saved under Layout", () => {
+	const t = load();
+	const saved = [];
+	const calls = [];
+	const fields = { accent: 9, accentHex: "", follow: false, coreFound: false, opacity: 1, margin: 34, browserWidth: 0, uiScale: 1, density: "compact", groupMode: "both", rememberLayout: true,
+		showConflict: true, probeOverlay: false, keyHide: "H", keyFind: "/", keyAssign: "N", collapsed: {}, startOpen: {}, columnSets: {}, lay: {}, browser: null };
+	// Any hub method the window calls on the way is recorded and does nothing.
+	const hub = new Proxy(Object.assign(fields, { partMenu: t.Hub.create().partMenu, setSetting: (section, key, value) => saved.push(section + "." + key + "=" + value) }), {
+		get(target, name) { if (name in target) return target[name]; return (...args) => { calls.push(String(name)); }; },
+	});
+	const s = screen.build(t.Box, t.Settings, [t.kit], false);
+	s.hsb = hub;
+	s.editing = "";
+	const rows = t.Settings.statics.ROWS || (t.Settings.statics.catalog(), t.Settings.statics.ROWS);
+	const row = rows.find((r) => r.k === "partmenu");
+	expect(row !== undefined && row.p === "list" && row.kind === "toggle" && row.n === "PART MENU", "the LIST page has a PART MENU switch");
+	expect(/Place part, Assign, Reset part/.test(row.d) && /Off places the part at once, as the game does\./.test(row.more), "it says what on and off do");
+	expect(hub.partMenu === true && s.toggleOn("partmenu") === true, "it is on by default");
+	// Off, then OK: one setting is written.
+	s.before = s.snapshot();
+	s.flip("partmenu");
+	expect(hub.partMenu === false && s.toggleOn("partmenu") === false && hub.rememberLayout === true, "the switch turns the part menu off and nothing else");
+	s.commit();
+	expect(same(saved, ["Layout.PartMenu=0"]), "OK saves it under Layout (" + JSON.stringify(saved) + ")");
+	// On again, then Cancel: the menu is as it was when the window opened.
+	s.before = s.snapshot();
+	s.flip("partmenu");
+	expect(hub.partMenu === true, "the switch turns it on again");
+	s.revert();
+	expect(hub.partMenu === false, "Cancel puts it back");
+	saved.length = 0;
+	s.before = s.snapshot();
+	s.commit();
+	expect(saved.length === 0, "an unchanged switch writes nothing");
+	// Reset all: on.
+	s.applyDefault("Layout", "PartMenu", "1");
+	expect(hub.partMenu === true, "the default is on");
+});
+
 // ---- 2. the column chooser ---------------------------------------------------------------
 
 // Purpose: the chooser over a browser stub. Inputs: how many columns the tab offers, the

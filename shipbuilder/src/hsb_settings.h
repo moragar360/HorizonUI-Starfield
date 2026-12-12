@@ -44,6 +44,8 @@ inline constexpr std::size_t kMaxSettingUpdates = 128;
 // The keys the movie's key picker can bind (HsbSettings BINDABLE). ; and # would read as
 // an ini comment, and the plugin matches hotkeys by the unshifted key character.
 inline constexpr std::string_view kBindableKeys = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/\\.,-=[]'`";
+// Layout/PartMenu: the part menu of the parts list is on unless the player turned it off.
+inline constexpr const char* kPartMenuDefault = "1";
 // Keys/Assign: the key that opens Assign from the prompt bar. N is free in the game's
 // ship builder and hangar bindings.
 inline constexpr const char* kAssignKeyDefault = "N";
@@ -305,6 +307,15 @@ inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std
 			if (!ParseFlag(value, out.value)) return false;
 			out.key = "RememberLayout";
 			out.isDefault = out.value == "1";
+			return true;
+		}
+		if (EqualsFold(key, "PartMenu")) {
+			// 1: a press or Accept on a part of the parts list opens the part menu
+			// (Place part, Assign, Reset part). 0: it places the part at once, as the
+			// game does. On by default; a switch on the LIST page of Settings.
+			if (!ParseFlag(value, out.value)) return false;
+			out.key = "PartMenu";
+			out.isDefault = out.value == kPartMenuDefault;
 			return true;
 		}
 		if (EqualsFold(key, "HangarRestyle")) {
