@@ -300,6 +300,25 @@ package
       // Bumped when a maker name can change: a stored maker answer, a rename, a maker added
       // or removed. Part of the pill maker list key.
       private var makerGen:int = 0;
+      // Bumped when the plugin answered for a part's maker, type, tag or category.
+      private var formGen:int = 0;
+      // Parts of other tabs listed under the open tab's own while a pill that names
+      // parts on more than one tab is on (pillReach). reachPool is every saved row of
+      // the other tabs as a list row, and reachMemo the rows the pills now on keep
+      // ({rows, total, unsure}); each is built again only when its key changed, so
+      // a preview, which builds the list again, tests no part twice.
+      private static const REACH_CAP:int = 200;
+      private var reachPool:Array = null;
+      private var reachPoolKey:String = "";
+      private var reachMemo:Object = null;
+      private var reachKey:String = "";
+      private var reachCountKey:String = "";
+      private var reachCountN:int = 0;
+      // What the list holds now: rows listed, rows found, and listed rows a pill
+      // could not check yet.
+      private var reachShown:int = 0;
+      private var reachTotal:int = 0;
+      private var reachUnsure:int = 0;
       // True when the open tab's maker request came before the plugin had read its
       // maker files. lateMakers asks once more and clears it.
       private var makersLate:Boolean = false;
@@ -493,6 +512,7 @@ package
             }
             n++;
          }
+         if(answered > 0) { this.formGen++; }
          // Nothing came back for the open tab: the plugin has not read its maker
          // files yet. The tab is asked once more when it has.
          if(param1 == null && answered == 0 && !this.makersRead()) { this.makersLate = true; }
@@ -864,9 +884,11 @@ package
 
       // Purpose: say where listed parts are out of sight, whenever there are some.
       // Inputs: none. Outputs: "" or any of " - N hidden by pills or Find", " - N moved
-      //    to another category" (listed there, not hidden), " - N unsorted", " - N in
-      //    closed groups" (middle dots). Dependencies: shownCount, movedAway,
-      //    unsortedShown, closedRows. Author: Moragar. Last modified: 2026-12-07.
+      //    to another category" (listed there, not hidden), " - N unsorted", " - N
+      //    from other tabs" (parts a pill names that the game lists elsewhere; "N of
+      //    M" when more were found than are listed), " - N in closed groups" (middle
+      //    dots). Dependencies: shownCount, movedAway, unsortedShown, reachShown,
+      //    closedRows. Author: Moragar. Last modified: 2026-12-12.
       private function hiddenText():String
       {
          if(this.browseTab.length > 0 || this.isCustom(this.horizonCat)) { return ""; }
@@ -878,6 +900,7 @@ package
          if(hidden > 0 && filtering) { out += " \u00B7 " + hidden + " hidden by pills or Find"; }
          if(this.movedAway > 0 && this.findShown.length == 0) { out += " \u00B7 " + this.movedAway + " moved to another category"; }
          if(this.unsortedShown > 0) { out += " \u00B7 " + this.unsortedShown + " unsorted"; }
+         if(this.reachShown > 0) { out += " \u00B7 " + (this.reachTotal > this.reachShown ? this.reachShown + " of " + this.reachTotal : String(this.reachShown)) + " from other tabs"; }
          if(this.closedRows > 0) { out += " \u00B7 " + this.closedRows + " in closed groups"; }
          return out;
       }
@@ -1115,6 +1138,237 @@ package
          }
          this.flat = out;
          this.leaves = order;
+      }
+
+      // Purpose: whether the list is one that can show parts of other tabs: the
+      //    game's own tab as a plain list, with saved lists to draw on. Not the
+      //    category grid, Flight Check's read-only list, the Upgrade screen, a saved
+      //    tab or a category view, and not while the categories are scanned.
+      // Inputs: none. Outputs: true or false. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function reachView():Boolean
+      {
+         return !this.grid && !this.readOnly && !this.upgrade && this.lap == null && this.horizonCat.length == 0 && this.browseTab.length == 0 && this.tabName.length > 0 && this.partCacheTabs.length > 0;
+      }
+
+      // Purpose: every saved row of the other tabs as a list row, for pillReach.
+      // Inputs: none (partCache, the open tab's rows, the maker answers). Outputs:
+      //    saved rows (poolRow) with findOnly set, so a press opens the part's tab
+      //    and selects it there; from, the category or tab the part is listed
+      //    under; and reachCtx, what a pill may ask of a part of that tab. Left
+      //    out: a part the open tab lists itself, and a part the player moved to
+      //    the open tab (it is under Moved here). Each form id once.
+      //    Built again only when the saved lists, the open list or a maker answer
+      //    changed (reachPoolKey); the makers are asked first, since an answer
+      //    changes the key.
+      // Dependencies: askPoolMakers, poolRow, catFromIndex. Called while a pill
+      //    that reaches other tabs is on, or its editor is open; not per frame.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function reachPoolRows():Array
+      {
+         var key:String = this.reachPoolId();
+         if(this.reachPool != null && this.reachPoolKey == key) { return this.reachPool; }
+         this.askPoolMakers();
+         key = this.reachPoolId();
+         var out:Array = [];
+         var ids:Object = {};
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            ids[String(this.rows[i].id)] = true;
+            i++;
+         }
+         var t:int = 0;
+         while(t < this.partCacheTabs.length)
+         {
+            var tab:String = String(this.partCacheTabs[t]);
+            var block:Object = this.partCache[tab];
+            var saved:Array = block != null ? block.rows as Array : null;
+            if(tab != this.tabName && saved != null)
+            {
+               // A part of another tab has a size or is unsized, and the one stat its
+               // list carries is that tab's; which other stats that tab's cards show is
+               // not known here, so a rule on one is "not checked yet", never skipped.
+               var c:Object = {"credits":NaN,"sizes":true,"statIds":null,"statId":HsbPillModel.columnId(String(block.stat)).toLowerCase(),"tabKey":HsbPillModel.tabKey(tab)};
+               i = 0;
+               while(i < saved.length)
+               {
+                  var id:String = String(saved[i].id);
+                  if(ids[id] != true)
+                  {
+                     ids[id] = true;
+                     if(this.catFromIndex(id) != this.tabName)
+                     {
+                        var r:Object = this.poolRow(saved[i],tab,out.length);
+                        r.id = "find:p" + out.length;
+                        r.findOnly = true;
+                        r.from = String(r.category).length > 0 ? String(r.category) : tab;
+                        r.reachCtx = c;
+                        out.push(r);
+                     }
+                  }
+                  i++;
+               }
+            }
+            t++;
+         }
+         this.reachPool = out;
+         this.reachPoolKey = key;
+         return out;
+      }
+
+      // What reachPool was built from.
+      private function reachPoolId():String
+      {
+         return this.tileGen + "|" + this.formGen + "|" + this.makerGen + "|" + this.partCacheN + "|" + this.rows.length + "|" + (this.userMakers != null ? this.userMakers.length : -1) + "|" + this.tabName;
+      }
+
+      // Purpose: the rows of reachPool a set of pills keeps.
+      // Inputs: the pills (those on in the open tab, or an editor's draft with
+      //    them), the pool and the player's credits. Outputs: the rows every pill
+      //    applies to on their own tab and none fails, that also pass Find in this
+      //    tab; unsure is set on a row a pill could not check yet, as on the open
+      //    tab. A pill for the open tab alone keeps no part of another tab.
+      // Dependencies: HsbPillModel.onTab and test, otherFilters.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function reachScan(param1:Array, param2:Array, param3:Number):Array
+      {
+         var out:Array = [];
+         var i:int = 0;
+         while(i < param2.length)
+         {
+            var r:Object = param2[i];
+            var c:Object = r.reachCtx;
+            c.credits = param3;
+            var ok:Boolean = this.otherFilters(r);
+            var soft:Boolean = false;
+            var p:int = 0;
+            while(ok && p < param1.length)
+            {
+               if(!HsbPillModel.onTab(param1[p],String(c.tabKey))) { ok = false; }
+               else
+               {
+                  var t:int = HsbPillModel.test(param1[p],r,c);
+                  if(t == 0) { ok = false; }
+                  else if(t == 2) { soft = true; }
+               }
+               p++;
+            }
+            if(ok)
+            {
+               r.unsure = soft;
+               out.push(r);
+            }
+            i++;
+         }
+         return out;
+      }
+
+      // One text for a set of pills, so the same set is tested once.
+      private static function pillsKey(param1:Array):String
+      {
+         var bits:Array = [];
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            bits.push(HsbPillModel.signature(param1[i]));
+            i++;
+         }
+         return bits.join("\n\n");
+      }
+
+      // Purpose: the parts of other tabs that the pills now on name, so a press on
+      //    a pill shows what the pill asks for and not only the open tab's share
+      //    of it.
+      // Inputs: none (the pills on in the open tab, the saved lists). Outputs: saved
+      //    rows, sorted by the category or tab they are listed under and then by
+      //    name, at most REACH_CAP; reachTotal and reachUnsure are set. Empty, and
+      //    nothing is read, unless a pill that is on names parts on more than one
+      //    tab (HsbPillModel.reaches) and the list is the game's own tab
+      //    (reachView). Every pill that is on must hold for a listed part, as on
+      //    the open tab. Only tabs the game has listed in this or an earlier visit
+      //    are known (the saved lists).
+      //    The rows are kept until the saved lists, the open list, a maker answer,
+      //    the credits, Find's text or a pill that is on changed. With Probe=1 a
+      //    new answer writes one line of counts, with no part or pill name.
+      // Dependencies: reachPoolRows, reachScan, pillsKey, HsbPillModel.reaches.
+      //    Called by rebuild, never per frame.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function pillReach():Array
+      {
+         this.reachTotal = 0;
+         this.reachUnsure = 0;
+         if(!this.reachView()) { return []; }
+         var on:Array = this.hsb.pills.onFor(this.tabId);
+         var reaching:Boolean = false;
+         var i:int = 0;
+         while(i < on.length && !reaching)
+         {
+            reaching = HsbPillModel.reaches(on[i]);
+            i++;
+         }
+         if(!reaching) { return []; }
+         var pool:Array = this.reachPoolRows();
+         var credits:Number = Number(this.hsb.partCredits());
+         var key:String = this.reachPoolKey + "|" + credits + "|" + this.findText + "|" + pillsKey(on);
+         if(this.reachMemo == null || this.reachKey != key)
+         {
+            var hits:Array = this.reachScan(on,pool,credits);
+            hits.sort(function(a:Object, b:Object):int
+            {
+               var fa:String = String(a.from).toLowerCase();
+               var fb:String = String(b.from).toLowerCase();
+               if(fa != fb) { return fa < fb ? -1 : 1; }
+               return String(a.key) < String(b.key) ? -1 : (String(a.key) > String(b.key) ? 1 : 0);
+            });
+            var listed:Array = hits.length > REACH_CAP ? hits.slice(0,REACH_CAP) : hits;
+            var unsure:int = 0;
+            i = 0;
+            while(i < listed.length)
+            {
+               if(listed[i].unsure == true) { unsure++; }
+               i++;
+            }
+            this.reachMemo = {"rows":listed,"total":hits.length,"unsure":unsure};
+            this.reachKey = key;
+            if(this.hsb.debugging) { this.hsb.note("PILLS reach on=" + on.length + " pool=" + pool.length + " hits=" + hits.length + " listed=" + listed.length + " unsure=" + unsure); }
+         }
+         this.reachTotal = int(this.reachMemo.total);
+         this.reachUnsure = int(this.reachMemo.unsure);
+         return this.reachMemo.rows as Array;
+      }
+
+      // Purpose: for the pill editor: how many parts of other tabs the list adds
+      //    with this draft on.
+      // Inputs: the draft and the id it replaces ("" for a new pill). Outputs: 0
+      //    when the draft names no part (HsbPillModel.names), does not apply on the
+      //    open tab, or the list is not the game's own tab; else the count, with
+      //    the other pills that are on. A draft for the open tab alone is counted
+      //    as if it were for all tabs, so the editor can say what ALL TABS adds.
+      //    The count is kept until the draft, the other pills or the lists change.
+      // Dependencies: reachPoolRows, reachScan, pillsKey. Called when the editor is
+      //    painted, not per frame.
+      // Author: Moragar. Last modified: 2026-12-12.
+      internal function countReach(param1:Object, param2:String):int
+      {
+         if(!this.reachView() || !HsbPillModel.names(param1) || !HsbPillModel.onTab(param1,this.tabId)) { return 0; }
+         var pills:Array = [HsbPillModel.reaches(param1) ? param1 : {"tabs":["*"],"match":param1.match,"rules":param1.rules}];
+         var on:Array = this.hsb.pills.onFor(this.tabId);
+         var i:int = 0;
+         while(i < on.length)
+         {
+            if(String(on[i].id) != param2) { pills.push(on[i]); }
+            i++;
+         }
+         var pool:Array = this.reachPoolRows();
+         var credits:Number = Number(this.hsb.partCredits());
+         var key:String = this.reachPoolKey + "|" + credits + "|" + this.findText + "|" + pillsKey(pills);
+         if(key != this.reachCountKey)
+         {
+            this.reachCountN = this.reachScan(pills,pool,credits).length;
+            this.reachCountKey = key;
+         }
+         return this.reachCountN;
       }
 
       // Purpose: saved rows from other tabs that the player moved to the open tab.
@@ -2588,8 +2842,11 @@ package
 
       // Builds the display list (groups, size sub-groups, parts) and the order the game's list
       // is fed in (every matching part, even inside closed groups, so arrows reach them).
+      // After the open tab's own parts come the parts of other tabs that a pill names
+      // (pillReach): saved rows, never fed to the game's list.
       private function rebuild():void
       {
+         this.reachShown = 0;
          this.unchecked = 0;
          this.closedRows = 0;
          this.unsortedShown = 0;
@@ -2730,6 +2987,10 @@ package
          this.movedAway = shown.length - rest.length - loose.length;
          // Saved rows go last, so the game rows keep their positions in the fed list.
          this.appendBucket(out,order,moved,"c:");
+         var reach:Array = this.pillReach();
+         this.reachShown = reach.length;
+         this.unchecked += this.reachUnsure;
+         this.appendBucket(out,order,reach,"t:");
          this.flat = out;
          this.leaves = order;
          var leafN:int = 0;
@@ -2744,8 +3005,9 @@ package
       }
 
       // Purpose: add one group per category, or the Unsorted group. Moved-here groups
-      //    are closed until opened; Unsorted is open until closed. The header's count
-      //    is the number of parts.
+      //    are closed until opened; Unsorted is open until closed, and so are the
+      //    groups of parts a pill names on other tabs ("t:", one per category or tab,
+      //    headed "From <name>"). The header's count is the number of parts.
       private function appendBucket(param1:Array, param2:Array, param3:Array, param4:String):void
       {
          if(param3 == null || param3.length == 0) { return; }
@@ -2754,7 +3016,7 @@ package
          var i:int = 0;
          while(i < param3.length)
          {
-            var label:String = param4 == "u:" ? "Unsorted" : (param4 == "c:" ? "Moved here" : String(param3[i].category));
+            var label:String = param4 == "u:" ? "Unsorted" : (param4 == "c:" ? "Moved here" : (param4 == "t:" ? "From " + String(param3[i].from) : String(param3[i].category)));
             if(by[label] == null) { by[label] = []; names.push(label); }
             (by[label] as Array).push(param3[i]);
             i++;
@@ -2767,7 +3029,7 @@ package
             var key:String = param4 + name;
             // Unsorted is open until the player closes it (true here means closed); the
             // group toggle flips the same flag. Find opens it while it holds a match.
-            var openG:Boolean = this.findText.length > 0 || (param4 == "u:" ? this.open[key] != true : this.open[key] == true);
+            var openG:Boolean = this.findText.length > 0 || (param4 == "u:" || param4 == "t:" ? this.open[key] != true : this.open[key] == true);
             param1.push({"type":"group","key":key,"label":name,"rows":parts,"open":openG,"depth":0});
             var r:int = 0;
             while(r < parts.length)

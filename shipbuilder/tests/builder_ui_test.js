@@ -604,6 +604,46 @@ scenario("the ASSIGN prompt shows the key or the button that opens it, and none 
 		"each line holds an event name, a button name, the setting and the reason, nothing else (" + JSON.stringify(w.padNotes) + ")");
 });
 
+scenario("the pill editor says, beside APPLIES TO, what the list shows from other tabs", () => {
+	const t = load();
+	// The real pill model, for the editor's own rules; the browser is a stand-in that
+	// answers the three counts the editor asks for.
+	harness.loadClass(path.join(asDir, "HsbJson.as"), t.env);
+	harness.loadClass(path.join(asDir, "HsbPillModel.as"), t.env);
+	const Editor = harness.loadClass(path.join(asDir, "HsbPillEditor.as"), t.env);
+	t.env.HsbBrowser = t.Browser.statics;
+	const counts = { matches: 2, shown: 2, reach: 3, asked: [] };
+	const browser = {
+		tabKeyNow: () => "Habs", tabLabel: () => "Habs", tabNameFor: (k) => String(k), statNames: () => ({}),
+		countMatches: () => counts.matches, countShown: () => counts.shown,
+		countReach: (draft, id) => { counts.asked.push(String(id)); return counts.reach; },
+	};
+	const hub = Object.assign(Object.create(t.Hub.proto), { beginText() {}, endText() {}, note() {}, settle() {}, padUi: 0, dControls: [], kit: t.kit });
+	const pill = (tabs) => ({ id: "p1", name: "Deimos", tabs, match: "all", inRow: true, rules: [{ field: "maker", op: "anyOf", values: ["Deimos"] }], columns: null });
+	const open = (tabs) => {
+		const ed = screen.build(t.Box, Editor, [t.kit], false);
+		const p = pill(tabs);
+		Object.assign(ed, { kit: t.kit, hsb: hub, browser, orig: p, draft: JSON.parse(JSON.stringify(p)), tabId: "Habs", tabName: "Habs" });
+		ed.paint();
+		return ed;
+	};
+	const texts = (ed) => screen.textsOf(ed).map((f) => f.text);
+	const all = open(["*"]);
+	expect(texts(all).indexOf("Adds 3 from other tabs") > texts(all).indexOf("APPLIES TO") && texts(all).indexOf("Matches 2 parts") > 0, "a pill for all tabs: the line beside APPLIES TO says how many parts of other tabs it adds (" + texts(all).filter((x) => /other tabs|Matches/.test(x)).join(" | ") + ")");
+	expect(counts.asked[counts.asked.length - 1] === "p1", "the count leaves out the pill being edited");
+	const here = open(["Habs"]);
+	expect(texts(here).indexOf("ALL TABS adds 3") > 0 && texts(here).indexOf("Adds 3 from other tabs") < 0, "a pill for this tab: it says what ALL TABS would add (" + texts(here).filter((x) => /adds|Adds/.test(x)).join(" | ") + ")");
+	expect(here.hits.some((h) => h.id === "applies" && h.data === 1) && here.hits.some((h) => h.id === "applies" && h.data === 0), "beside the THIS TAB and ALL TABS choices (" + here.hits.filter((h) => h.id === "applies").length + ")");
+	counts.reach = 0;
+	const none = open(["*"]);
+	expect(texts(none).every((x) => !/other tabs|ALL TABS adds/.test(x)), "with nothing to add the line is not drawn");
+	// A pill for other tabs keeps its own note there.
+	counts.reach = 3;
+	const other = open(["Engines", "Cockpits"]);
+	expect(texts(other).indexOf("Now: Engines, Cockpits") > 0 && texts(other).every((x) => !/adds|Adds/.test(x)), "a pill for other tabs still names them there");
+	expect(texts(all).indexOf("Matches 2 parts") > 0 && texts(here).indexOf("Matches 2 parts") > 0, "the Matches line reads as it did");
+});
+
 // Purpose: a hub with every builder panel up and the real paints, key and press code,
 //    for Hide all. Outputs: the hub, its log, the panels by name, and frame(): the
 //    paints a settle frame runs.

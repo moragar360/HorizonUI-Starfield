@@ -9,12 +9,12 @@ package
    //    names for the current tab; pointer, keys and typed characters routed by the builder.
    // Outputs: Save writes the pill list through the DLL (PROFILE WRITE, which keeps a .bak);
    //    Delete asks first. Nothing changes until Save or a confirmed Delete.
-   // Dependencies: HsbPillModel (rules, limits, test), HsbBrowser (countMatches, makerNames,
-   //    sizeNames, statChoices, statNames, tabKeyNow, tabLabel, afterPills), HsbDialog (menus,
-   //    confirm), HorizonShipBuilder (popups, text input, savePills).
+   // Dependencies: HsbPillModel (rules, limits, test), HsbBrowser (countMatches, countReach,
+   //    makerNames, sizeNames, statChoices, statNames, tabKeyNow, tabLabel, afterPills),
+   //    HsbDialog (menus, confirm), HorizonShipBuilder (popups, text input, savePills).
    // Backend limits shown in the editor: "Fits reactor" and "On my ship" have no game data, so
    //    they are listed but cannot be picked; a rule already holding one says it is skipped.
-   // Author: Moragar. Last modified: 2026-12-07.
+   // Author: Moragar. Last modified: 2026-12-12.
    public class HsbPillEditor extends HsbBox
    {
       private static const CLASSES:Array = ["A","B","C","M"];
@@ -135,6 +135,15 @@ package
             var t:int = 0;
             while(tabs != null && t < tabs.length && t < 3) { names.push(this.browser.tabNameFor(String(tabs[t]))); t++; }
             k.label(this,pad + k.u(120),y + 6,"Now: " + names.join(", "),12,HsbKit.MUTED,false,0,w - pad * 2 - aW - k.u(130));
+         }
+         else
+         {
+            // A pill that names a maker, a tag or a category lists its parts of other
+            // tabs too when it is for more than this tab. Beside the choice, say how
+            // many that is, or what ALL TABS would add, so the scope is chosen
+            // knowing what the list will show.
+            var moreN:int = this.browser.countReach(this.draft,this.orig != null ? String(this.orig.id) : "");
+            if(moreN > 0) { k.label(this,pad + k.u(120),y + 6,applies == 1 ? "Adds " + moreN + " from other tabs" : "ALL TABS adds " + moreN,12,HsbKit.MUTED,false,0,w - pad * 2 - aW - k.u(130)); }
          }
          y += k.u(40);
          k.label(this,pad,y + 2,"SHOW IN PILL ROW",13,k.accent,true,2);

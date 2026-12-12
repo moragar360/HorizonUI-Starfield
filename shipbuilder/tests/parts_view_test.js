@@ -3430,6 +3430,244 @@ scenario("the Tag dropdown works from the keyboard and the controller", () => {
 	expect(String(d.box.focusId) === "category" && String(d.box.typing) === "" && d.rec.textOn === 0, "Down again leaves it for Move to category and ends the typing");
 });
 
+// ---- 9. a pill that names parts shows them from every tab --------------------------------
+
+// Purpose: three tabs, each listed once this visit, with the real pill model in place of
+//    the stand-in. Deimos makes a hab, two engines and a cockpit; a hab, an engine and a
+//    cockpit carry the player's tag Favorite.
+// Outputs: the world on Habs, with add(pill) and press(id) for a pill, lines() for the
+//    list as text, and reachIds() for the listed parts of other tabs.
+function reachWorld(extra) {
+	const tabs = [
+		{ name: "Habs", parts: [part(21, "Hab A"), part(22, "Hab B"), part(23, "Hab C")], stat: "$VALUE" },
+		{ name: "Engines", parts: [part(31, "Engine A", { stat: 30 }), part(32, "Engine B", { stat: 40 }), part(33, "Engine C", { stat: 50 })], stat: "$THRUST" },
+		{ name: "Cockpits", parts: [part(41, "Cockpit A"), part(42, "Cockpit B")] },
+	];
+	const makers = {
+		21: "Deimos\tHab\t\t", 22: "Nova Galactic\tHab\tFavorite\t", 23: "Nova Galactic\tHab\t\t",
+		31: "Deimos\tEngine\tFavorite\t", 32: "Slayton Aerospace\tEngine\t\t", 33: "Deimos\tEngine\t\t",
+		41: "Deimos\tCockpit\t\t", 42: "Nova Galactic\tCockpit\tFavorite\t",
+	};
+	const w = makeWorld(Object.assign({ tabs, start: 0, store: true, makers, shipped: {} }, extra || {}));
+	const Json = harness.loadClass(path.join(asDir, "HsbJson.as"), w.env);
+	const Model = harness.loadClass(path.join(asDir, "HsbPillModel.as"), w.env);
+	w.env.HsbJson = Json.statics;
+	w.env.HsbPillModel = Model.statics;
+	w.env.HsbBrowser = w.Browser.statics;
+	w.Model = Model;
+	const pills = Model.create();
+	pills.__super = function () {};
+	pills.HsbPillModel();
+	w.hub.pills = pills;
+	// How often a pill is tested, to show what a rebuild costs.
+	w.tests = 0;
+	const realTest = Model.statics.test;
+	Model.statics.test = function (pill, row, ctx) { w.tests++; return realTest(pill, row, ctx); };
+	w.game.show();
+	// Every tab was listed once this visit, so the saved lists name its parts.
+	for (const name of ["Engines", "Cockpits", "Habs"]) w.browser.onAct("cat", String(w.tile([name]).id));
+	w.add = (pill) => { pills.pills.push(Object.assign({ match: "all", inRow: true, columns: null, tabs: ["*"] }, pill)); return pill.id; };
+	w.press = (id) => w.browser.onAct("pill", id);
+	w.lines = () => w.browser.flat.map((f) => (f.type === "group" ? "[" + f.label + " " + f.rows.length + "]" : String(f.row.name)));
+	w.reach = () => w.browser.leaves.filter((r) => String(r.id).indexOf("find:p") === 0);
+	w.reachNames = () => w.reach().map((r) => String(r.name));
+	w.status = () => w.browser.hiddenText();
+	w.scans = () => w.notes.filter((n) => n.indexOf("PILLS reach") === 0);
+	return w;
+}
+// A new pill each time, so a scenario that edits one changes no other.
+const deimosPill = () => ({ id: "p1", name: "Deimos", rules: [{ field: "maker", op: "anyOf", values: ["Deimos"] }] });
+const favoritePill = () => ({ id: "p2", name: "Favorites", rules: [{ field: "tag", op: "anyOf", values: ["Favorite"] }] });
+
+scenario("a pill for all tabs that names a maker lists that maker's parts of every tab", () => {
+	const w = reachWorld();
+	expect(same(w.lines(), ["Hab A", "Hab B", "Hab C"]) && w.status() === "" && w.browser.reachPool === null, "with no pill on the list is the open tab's, and the other tabs' saved lists are not read");
+	w.add(deimosPill());
+	w.reset();
+	w.list.feeds = 0;
+	w.press("p1");
+	expect(same(w.lines(), ["Hab A", "[From Cockpits 1]", "Cockpit A", "[From Engines 2]", "Engine A", "Engine C"]),
+		"the pill shows the maker's hab, then its parts of the other tabs, grouped by the tab they are on (" + w.lines().join(" | ") + ")");
+	expect(w.status() === " \u00B7 2 hidden by pills or Find \u00B7 3 from other tabs", "the status line counts them apart from the open tab's parts (" + w.status() + ")");
+	expect(same(w.list.entries.map((e) => Number(e.uFormID)), [21]), "the game's list is fed the open tab's part only: a part of another tab is never a game entry here");
+	expect(w.reach().every((r) => r.findOnly === true && r.moved !== true && String(r.findTab) === String(r.tab) && String(r.formId).length > 0), "each is a saved row that knows its tab and its form id");
+	expect(same(w.scans(), ["PILLS reach on=1 pool=5 hits=3 listed=3 unsure=0"]), "the log has one line of counts, and no part, maker or pill name (" + JSON.stringify(w.scans()) + ")");
+	// A press opens the part's own tab and selects it there; nothing is placed.
+	w.reset();
+	const engine = w.reach().find((r) => String(r.name) === "Engine C");
+	w.browser.onAct("leaf", String(engine.id));
+	expect(w.game.index === 1 && w.offsets().length === 1 && w.game.placed.length === 0, "a press on one opens its tab with one category change and places nothing (index " + w.game.index + ", offsets " + JSON.stringify(w.offsets()) + ")");
+	expect(Number(w.list.selectedEntry.uFormID) === 33, "and the part is selected there (" + w.list.selectedEntry.uFormID + ")");
+	expect(same(w.lines(), ["Engine A", "Engine C", "[From Cockpits 1]", "Cockpit A", "[From Habs 1]", "Hab A"]), "the pill is still on: the new tab shows its own matches first, then the others' (" + w.lines().join(" | ") + ")");
+	// Off again: the list is the tab's.
+	w.press("p1");
+	expect(same(w.lines(), ["Engine A", "Engine B", "Engine C"]) && w.status() === "", "with the pill off the list is the open tab's again");
+});
+
+scenario("the pill's scope and rules decide whether it reaches other tabs", () => {
+	const w = reachWorld();
+	// For this tab only: it filters this tab.
+	w.add(Object.assign({}, deimosPill(), { id: "here", tabs: ["Habs"] }));
+	w.press("here");
+	expect(same(w.lines(), ["Hab A"]) && w.reach().length === 0 && w.browser.reachPool === null, "a pill for this tab alone filters this tab and reads no other tab");
+	w.press("here");
+	// A tag and a category name parts too.
+	w.add(favoritePill());
+	w.press("p2");
+	expect(same(w.lines(), ["Hab B", "[From Cockpits 1]", "Cockpit B", "[From Engines 1]", "Engine A"]), "a tag pill lists the tagged parts of every tab (" + w.lines().join(" | ") + ")");
+	w.press("p2");
+	w.add({ id: "cat", name: "Engines", rules: [{ field: "category", op: "anyOf", values: ["Engines"] }] });
+	w.press("cat");
+	expect(same(w.lines(), ["[From Engines 3]", "Engine A", "Engine B", "Engine C"]) && w.browser.shownRows.length === 0, "a category pill shows that category's parts from a tab that has none of them (" + w.lines().join(" | ") + ")");
+	w.press("cat");
+	// Limits only: such a pill narrows the open tab.
+	w.add({ id: "lim", name: "Strong", rules: [{ field: "stat:thrust", op: "atLeast", value: 40 }] });
+	w.add({ id: "cls", name: "Class A", rules: [{ field: "class", op: "anyOf", values: ["A"] }] });
+	const scansBefore = w.scans().length;
+	w.press("lim");
+	w.press("cls");
+	expect(w.reach().length === 0 && w.scans().length === scansBefore, "a pill of limits only (a stat, a class) names no part: it narrows the open tab and tests no part of another");
+	w.press("lim");
+	w.press("cls");
+	// Match any: every rule must name parts.
+	w.add({ id: "any", name: "Deimos or favorite", match: "any", rules: [{ field: "maker", op: "anyOf", values: ["Deimos"] }, { field: "tag", op: "anyOf", values: ["Favorite"] }] });
+	w.press("any");
+	expect(same(w.reachNames(), ["Cockpit A", "Cockpit B", "Engine A", "Engine C"]), "with match any, a pill whose rules all name parts lists either kind (" + w.reachNames().join(", ") + ")");
+	w.press("any");
+	w.add({ id: "loose", name: "Deimos or class A", match: "any", rules: [{ field: "maker", op: "anyOf", values: ["Deimos"] }, { field: "class", op: "anyOf", values: ["A"] }] });
+	w.press("loose");
+	expect(w.reach().length === 0, "with match any, a pill a part can pass on a limit alone does not reach: it would list every part not checked yet");
+	w.press("loose");
+	// The model's own answers.
+	const M = w.Model.statics;
+	expect(M.names(deimosPill()) && M.reaches(Object.assign({ tabs: ["*"] }, deimosPill())) && !M.reaches(Object.assign({}, deimosPill(), { tabs: ["Habs"] })) && M.reaches(Object.assign({}, deimosPill(), { tabs: ["Habs", "Engines"] })),
+		"a pill reaches when it names parts and is for all tabs or for several");
+	expect(!M.names({ rules: [{ field: "maker", op: "anyOf", values: [] }] }) && !M.names({ rules: [] }) && !M.names({ rules: [{ field: "onMyShip", op: "is", value: true }] }), "a rule with no value names nothing, nor does a rule with no game data");
+	expect(M.signature(deimosPill()) !== M.signature(favoritePill()) && M.signature(deimosPill()) === M.signature(Object.assign({}, deimosPill(), { name: "Other name", id: "x" })), "a pill's signature follows what it asks, not what it is called");
+});
+
+scenario("every pill that is on holds for a part of another tab, as it does on the open tab", () => {
+	const w = reachWorld();
+	w.add(deimosPill());
+	w.add({ id: "lim", name: "Strong", rules: [{ field: "stat:thrust", op: "atLeast", value: 40 }] });
+	w.press("p1");
+	w.press("lim");
+	// Engines list their thrust for every row; the cockpits' cards were not read.
+	expect(same(w.reachNames(), ["Cockpit A", "Engine C"]), "a part a second pill is known to fail is left out; one it cannot check yet stays, as on the open tab (" + w.reachNames().join(", ") + ")");
+	expect(w.browser.unchecked === 1 && w.scans()[w.scans().length - 1] === "PILLS reach on=2 pool=5 hits=2 listed=2 unsure=1", "and is counted with the parts not checked yet (" + w.browser.unchecked + ", " + w.scans()[w.scans().length - 1] + ")");
+	w.press("lim");
+	// A pill for this tab alone keeps the list on this tab.
+	w.add({ id: "here", name: "Named A", tabs: ["Habs"], rules: [{ field: "maker", op: "anyOf", values: ["Deimos", "Nova Galactic"] }] });
+	w.press("here");
+	expect(same(w.lines(), ["Hab A"]) && w.reach().length === 0, "with a pill for this tab alone also on, no part of another tab is listed");
+	w.press("here");
+	// Find in this tab narrows them like the tab's own rows.
+	w.browser.findAll = false;
+	w.browser.findText = "engine c";
+	w.browser.findShown = "engine c";
+	w.browser.afterFilter();
+	expect(same(w.lines(), ["[From Engines 1]", "Engine C"]), "Find in this tab narrows the parts of other tabs too (" + w.lines().join(" | ") + ")");
+	w.browser.findText = "";
+	w.browser.findShown = "";
+	w.browser.afterFilter();
+	// A part the player moved to this tab is under Moved here, once.
+	const row31 = w.reach().find((r) => String(r.formId) === "31");
+	expect(w.browser.saveAssign([w.browser.assignLine(row31, "Deimos", "Engine", "Favorite", "Habs", "MTSC")]) === true, "an engine is moved to Habs");
+	const names = w.browser.leaves.map((r) => String(r.name));
+	expect(names.filter((n) => n === "Engine A").length === 1 && w.browser.leaves.find((r) => String(r.name) === "Engine A").moved === true && same(w.reachNames(), ["Cockpit A", "Engine C"]),
+		"a part moved to this tab is listed once, under Moved here (" + names.join(", ") + ")");
+	// A maker set by Assign is followed at once.
+	const row42 = { id: "42", name: "Cockpit B", raw: null };
+	expect(w.browser.saveAssign([w.browser.assignLine(row42, "Deimos", "Cockpit", "", "", "M")]) === true && same(w.reachNames(), ["Cockpit A", "Cockpit B", "Engine C"]),
+		"a part given the maker with Assign joins the list without leaving the tab (" + w.reachNames().join(", ") + ")");
+});
+
+scenario("the parts of other tabs are tested once, not on every preview, and only while such a pill is on", () => {
+	const w = reachWorld();
+	w.add(deimosPill());
+	// No pill on: a preview builds the list again and tests nothing of the other tabs.
+	w.tests = 0;
+	w.browser.selectPart("22");
+	w.browser.learn(gameCard("Hab B"));
+	expect(w.tests === 0 && w.browser.reachPool === null && w.scans().length === 0, "with no pill on, a preview tests no part and reads no saved list (" + w.tests + " tests)");
+	w.press("p1");
+	const first = w.tests;
+	expect(first === 3 + 5 && w.scans().length === 1, "the press tests the open tab's three parts and the five of the other tabs, once (" + first + " tests)");
+	const pool = w.browser.reachPool;
+	const rows = w.browser.reachMemo.rows;
+	w.tests = 0;
+	w.browser.selectPart("21");
+	w.browser.learn(gameCard("Hab A"));
+	w.browser.learn(gameCard("Hab A"));
+	expect(w.tests === 6 && w.scans().length === 1 && w.browser.reachPool === pool && w.browser.reachMemo.rows === rows, "two previews test the open tab's parts again and none of the other tabs' (" + w.tests + " tests, " + w.scans().length + " scan)");
+	expect(same(w.reachNames(), ["Cockpit A", "Engine A", "Engine C"]), "and the list still holds them");
+	// A group closed by its header stays closed, and its parts are counted as such.
+	w.browser.onAct("group", "t:From Engines");
+	expect(same(w.lines(), ["Hab A", "[From Cockpits 1]", "Cockpit A", "[From Engines 2]"]) && w.status().indexOf("3 from other tabs \u00B7 2 in closed groups") > 0, "a From group closes on a press on its header (" + w.status() + ")");
+	w.browser.onAct("group", "t:From Engines");
+	// An edit to the pill is a new question.
+	w.hub.pills.byId("p1").rules[0].values = ["Nova Galactic"];
+	w.browser.afterPills();
+	expect(w.scans().length === 2 && same(w.reachNames(), ["Cockpit B"]), "after the pill is edited the parts are tested again (" + w.reachNames().join(", ") + ")");
+	// Where the list is not the game's own tab, nothing of other tabs is added.
+	for (const [what, set, unset] of [
+		["Flight Check's read-only list", (b) => { b.readOnly = true; }, (b) => { b.readOnly = false; }],
+		["the Upgrade screen's list", (b) => { b.upgrade = true; }, (b) => { b.upgrade = false; }],
+		["the category grid", (b) => { b.grid = true; }, (b) => { b.grid = false; }],
+	]) {
+		set(w.browser);
+		w.browser.rebuild();
+		expect(w.reach().length === 0 && w.status().indexOf("other tabs") < 0, what + " lists no part of another tab");
+		unset(w.browser);
+	}
+	w.browser.rebuild();
+	expect(w.reach().length === 1, "back on the plain list they are listed again");
+	// Nothing here runs on a clock.
+	const src = ["pillReach", "reachPoolRows", "reachScan", "countReach", "reachView"].map((name) => String(w.Browser.proto[name])).join("\n");
+	expect(!/ENTER_FRAME|Timer|addEventListener|callDll\(|fileOp/.test(src), "the lookup adds no listener, no timer and no plugin or file call of its own");
+});
+
+scenario("a pill that names very many parts lists the first 200 and says how many there are", () => {
+	const many = [];
+	const makers = { 21: "Deimos\tHab\t\t" };
+	for (let i = 0; i < 250; i++) { many.push(part(1000 + i, "Engine " + String(i).padStart(3, "0"))); makers[1000 + i] = "Deimos\tEngine\t\t"; }
+	const w = makeWorld({ tabs: [{ name: "Habs", parts: [part(21, "Hab A")] }, { name: "Engines", parts: many }], start: 0, store: true, makers, shipped: {} });
+	const Json = harness.loadClass(path.join(asDir, "HsbJson.as"), w.env);
+	const Model = harness.loadClass(path.join(asDir, "HsbPillModel.as"), w.env);
+	Object.assign(w.env, { HsbJson: Json.statics, HsbPillModel: Model.statics, HsbBrowser: w.Browser.statics });
+	const pills = Model.create();
+	pills.__super = function () {};
+	pills.HsbPillModel();
+	w.hub.pills = pills;
+	w.game.show();
+	for (const name of ["Engines", "Habs"]) w.browser.onAct("cat", String(w.tile([name]).id));
+	pills.pills.push(Object.assign({ match: "all", inRow: true, columns: null, tabs: ["*"] }, deimosPill()));
+	w.browser.onAct("pill", "p1");
+	const listed = w.browser.leaves.filter((r) => String(r.id).indexOf("find:p") === 0);
+	expect(listed.length === 200 && String(listed[0].name) === "Engine 000" && String(listed[199].name) === "Engine 199", "200 are listed, in name order (" + listed.length + ")");
+	expect(w.browser.hiddenText() === " \u00B7 200 of 250 from other tabs", "and the status line says 200 of 250 (" + w.browser.hiddenText() + ")");
+});
+
+scenario("the pill editor says what the list will show from other tabs", () => {
+	const w = reachWorld();
+	const draft = (extra) => Object.assign({ id: "", name: "Draft", match: "all", inRow: true, columns: null, tabs: ["*"] }, extra);
+	const deimos = draft({ rules: deimosPill().rules });
+	expect(w.browser.countMatches(deimos) === 1 && w.browser.countReach(deimos, "") === 3, "a draft for all tabs that names a maker: one part here, three from other tabs");
+	const here = draft({ rules: deimosPill().rules, tabs: ["Habs"] });
+	expect(w.browser.countReach(here, "") === 3 && w.Model.statics.reaches(here) === false, "the same draft for this tab alone is counted as ALL TABS would list it, so the editor can say what ALL TABS adds");
+	expect(w.browser.countReach(draft({ rules: [{ field: "class", op: "anyOf", values: ["A"] }] }), "") === 0, "a draft of limits only adds nothing from other tabs");
+	expect(w.browser.countReach(draft({ rules: deimosPill().rules, tabs: ["Engines"] }), "") === 0, "nor does a draft that is not used on this tab");
+	// The other pills that are on count, the pill being edited does not count twice.
+	w.add(favoritePill());
+	w.press("p2");
+	expect(w.browser.countReach(deimos, "") === 1, "with the Favorites pill on, the Deimos draft adds the one part both name (" + w.browser.countReach(deimos, "") + ")");
+	expect(w.browser.countReach(draft({ id: "p2", rules: deimosPill().rules }), "p2") === 3, "a draft that replaces the pill that is on is counted without it");
+	const before = w.tests;
+	w.browser.countReach(draft({ id: "p2", rules: deimosPill().rules }), "p2");
+	w.browser.countReach(draft({ id: "p2", rules: deimosPill().rules }), "p2");
+	expect(w.tests === before, "painting the editor again with the same draft tests nothing");
+});
+
 console.log("");
 if (failed > 0) {
 	console.log("parts_view_test FAILED: " + failed + " failed, " + passed + " passed");

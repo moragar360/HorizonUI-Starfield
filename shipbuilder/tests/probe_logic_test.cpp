@@ -4753,8 +4753,8 @@ static void CheckRound6Follow(const fs::path& root)
 	Expect(InOrder(rebuild, {"this.closedRows = 0;", "this.unsortedShown = 0;", "this.movedAway = 0;", "this.movedAwayAll = 0;", "this.shownRows = shown;"}),
 		"the status counts start over on every rebuild, including the saved and Find views");
 	const std::string bucket = FunctionBody(browser, "appendBucket");
-	Expect(Has(bucket, "var openG:Boolean = this.findText.length > 0 || (param4 == \"u:\" ? this.open[key] != true : this.open[key] == true);"),
-		"Unsorted is open until the player closes it; moved-here groups stay closed until opened");
+	Expect(Has(bucket, "var openG:Boolean = this.findText.length > 0 || (param4 == \"u:\" || param4 == \"t:\" ? this.open[key] != true : this.open[key] == true);"),
+		"Unsorted and the groups from other tabs are open until the player closes them; moved-here groups stay closed until opened");
 	Expect(Has(FunctionBody(browser, "ensureVisible"), "if(this.open[\"u:Unsorted\"] == true) { this.open[\"u:Unsorted\"] = false; this.rebuild(); }"),
 		"bringing an Unsorted part into view opens the group under the open-until-closed flag");
 
@@ -5741,6 +5741,7 @@ static void CheckFindKept(const fs::path& root)
 //    per frame, that the game keeps its keys, that no value reaches the log).
 // Inputs: the shipbuilder folder. Outputs: Expect results. Dependencies: the sources.
 static void CheckTagDropdown(const fs::path& root);
+static void CheckPillReach(const fs::path& root);
 static void CheckHangar(const fs::path& root)
 {
 	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
@@ -6228,6 +6229,84 @@ static void CheckPartMenu(const fs::path& root)
 		"the readme says what the part menu does, how to turn it off, what is logged, what is not confirmed and how to check it in game");
 }
 
+// Purpose: pin how a pill that names parts lists them from every tab.
+// Inputs: the shipbuilder folder. Outputs: failures through Expect.
+// Dependencies: HsbPillModel.as, HsbBrowser.as, HsbPillEditor.as, README_P0.md.
+// Author: Moragar. Last modified: 2026-12-12.
+static void CheckPillReach(const fs::path& root)
+{
+	const fs::path as = root / "actionscript";
+	const std::string model = ReadFile(as / "HsbPillModel.as");
+	const std::string browser = ReadFile(as / "HsbBrowser.as");
+	const std::string editor = ReadFile(as / "HsbPillEditor.as");
+	const std::string readme = ReadFile(root / "README_P0.md");
+
+	// Which pills reach other tabs: the model decides, from the rules and the scope.
+	const std::string names = FunctionBody(model, "names", "internal static");
+	Expect(Has(names, "if((field == \"maker\" || field == \"tag\" || field == \"category\") && values != null && values.length > 0) { named++; }") &&
+			   Has(names, "else if(hasBackend(field)) { other++; }") && Has(names, "return named > 0 && (String(param1.match) != \"any\" || other == 0);"),
+		"a pill names parts when a maker, tag or category rule decides it; a limit never does");
+	const std::string reaches = FunctionBody(model, "reaches", "internal static");
+	Expect(InOrder(reaches, {"if(!names(param1)) { return false; }", "return tabs == null || tabs.indexOf(\"*\") >= 0 || tabs.length > 1;"}),
+		"only a pill for more than one tab reaches other tabs");
+	const std::string signature = FunctionBody(model, "signature", "internal static");
+	Expect(Has(signature, "String(param1.match)") && Has(signature, "String(rules[i].field)") && Has(signature, "values.join(") && !Has(signature, "param1.name") && !Has(signature, "param1.id"),
+		"a pill's signature is its scope, match mode and rules, not its name");
+
+	// The list: after the open tab's own rows, from the saved lists, and only when asked for.
+	const std::string rebuild = FunctionBody(browser, "rebuild");
+	Expect(InOrder(rebuild, {"this.reachShown = 0;", "if(this.findListed())", "this.appendBucket(out,order,moved,\"c:\");", "var reach:Array = this.pillReach();",
+							   "this.reachShown = reach.length;", "this.unchecked += this.reachUnsure;", "this.appendBucket(out,order,reach,\"t:\");", "this.flat = out;"}),
+		"parts from other tabs come last, after Moved here, and their unknowns are counted");
+	Expect(Has(FunctionBody(browser, "appendBucket"), "(param4 == \"t:\" ? \"From \" + String(param3[i].from) : String(param3[i].category))"),
+		"their groups are headed From and the category or tab");
+	const std::string view = FunctionBody(browser, "reachView");
+	Expect(Has(view, "return !this.grid && !this.readOnly && !this.upgrade && this.lap == null && this.horizonCat.length == 0 && this.browseTab.length == 0 && this.tabName.length > 0 && this.partCacheTabs.length > 0;"),
+		"only the game's own tab as a plain list shows parts of other tabs");
+	const std::string reach = FunctionBody(browser, "pillReach");
+	Expect(InOrder(reach, {"if(!this.reachView()) { return []; }", "var on:Array = this.hsb.pills.onFor(this.tabId);", "reaching = HsbPillModel.reaches(on[i]);", "if(!reaching) { return []; }",
+							 "var pool:Array = this.reachPoolRows();", "pillsKey(on);", "if(this.reachMemo == null || this.reachKey != key)", "var hits:Array = this.reachScan(on,pool,credits);",
+							 "hits.length > REACH_CAP ? hits.slice(0,REACH_CAP) : hits;", "this.reachKey = key;", "return this.reachMemo.rows as Array;"}),
+		"no saved list is read unless a pill that is on reaches other tabs, and the answer is kept until an input changes");
+	Expect(Has(reach, "if(this.hsb.debugging) { this.hsb.note(\"PILLS reach on=\" + on.length + \" pool=\" + pool.length + \" hits=\" + hits.length + \" listed=\" + listed.length + \" unsure=\" + unsure); }") &&
+			   !Has(reach, ".name") && !Has(reach, ".label"),
+		"the reach line is written with Probe=1 only and holds counts, no part or pill name");
+	Expect(Has(browser, "private static const REACH_CAP:int = 200;"), "at most 200 parts of other tabs are listed");
+	const std::string pool = FunctionBody(browser, "reachPoolRows");
+	Expect(InOrder(pool, {"if(this.reachPool != null && this.reachPoolKey == key) { return this.reachPool; }", "this.askPoolMakers();", "key = this.reachPoolId();",
+							"if(tab != this.tabName && saved != null)", "if(ids[id] != true)", "if(this.catFromIndex(id) != this.tabName)", "var r:Object = this.poolRow(saved[i],tab,out.length);",
+							"r.id = \"find:p\" + out.length;", "r.findOnly = true;", "this.reachPool = out;", "this.reachPoolKey = key;"}),
+		"the pool is built once per change, of other tabs' saved rows, each as a saved row a press jumps to");
+	Expect(Has(FunctionBody(browser, "reachPoolId"), "this.tileGen + \"|\" + this.formGen + \"|\" + this.makerGen + \"|\" + this.partCacheN + \"|\" + this.rows.length") &&
+			   Has(FunctionBody(browser, "askMakers"), "if(answered > 0) { this.formGen++; }"),
+		"a new list, a new saved row or a new maker answer builds the pool again");
+	const std::string scan = FunctionBody(browser, "reachScan");
+	Expect(InOrder(scan, {"var ok:Boolean = this.otherFilters(r);", "if(!HsbPillModel.onTab(param1[p],String(c.tabKey))) { ok = false; }", "var t:int = HsbPillModel.test(param1[p],r,c);",
+							"if(t == 0) { ok = false; }", "else if(t == 2) { soft = true; }", "r.unsure = soft;"}),
+		"every pill must apply on the part's own tab and none may fail; unknown data passes and is marked");
+	const std::string count = FunctionBody(browser, "countReach", "internal");
+	Expect(InOrder(count, {"if(!this.reachView() || !HsbPillModel.names(param1) || !HsbPillModel.onTab(param1,this.tabId)) { return 0; }",
+							 "HsbPillModel.reaches(param1) ? param1 : {\"tabs\":[\"*\"],\"match\":param1.match,\"rules\":param1.rules}", "if(String(on[i].id) != param2) { pills.push(on[i]); }",
+							 "if(key != this.reachCountKey)", "return this.reachCountN;"}),
+		"the editor's count takes the draft for all tabs, leaves out the pill it replaces and is kept until it changes");
+	Expect(Has(FunctionBody(browser, "hiddenText"), "if(this.reachShown > 0) { out += \" \\u00B7 \" + (this.reachTotal > this.reachShown ? this.reachShown + \" of \" + this.reachTotal : String(this.reachShown)) + \" from other tabs\"; }"),
+		"the status line counts the parts from other tabs");
+	const std::string paint = FunctionBody(editor, "paint", "internal");
+	Expect(InOrder(paint, {"\"APPLIES TO\"", "if(applies < 0)", "var moreN:int = this.browser.countReach(this.draft,this.orig != null ? String(this.orig.id) : \"\");",
+							 "applies == 1 ? \"Adds \" + moreN + \" from other tabs\" : \"ALL TABS adds \" + moreN"}),
+		"the editor says beside APPLIES TO what the list adds from other tabs");
+	// No work outside a rebuild or an editor paint.
+	for (const std::string& fn : {std::string("pillReach"), std::string("reachPoolRows"), std::string("reachScan")}) {
+		const std::string body = FunctionBody(browser, fn);
+		Expect(!Has(body, "ENTER_FRAME") && !Has(body, "addEventListener") && !Has(body, "Timer") && !Has(body, "ExternalInterface"), fn + " adds no listener, timer or plugin call of its own");
+	}
+	Expect(CountOf(browser, "this.pillReach()") == 1 && CountOf(browser, "this.reachScan(") == 2, "the other tabs are tested from rebuild and the editor's count only");
+	Expect(Has(readme, "- Pills and other tabs. A pill filters the list of the open tab.") && Has(readme, "`From <category or tab>`") && Has(readme, "`N of M from other tabs`") &&
+			   Has(readme, "`PILLS reach on=<pills on> pool=<parts of other tabs> hits=<parts kept> listed=<parts shown> unsure=<not checked yet>`") &&
+			   Has(readme, "these rows are reached with the pointer, not with the list keys") && Has(readme, "22. A pill across tabs."),
+		"the README says what a pill lists from other tabs, its limits, its log line and the desktop gate");
+}
+
 static void CheckCardPreview(const fs::path& root)
 {
 	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
@@ -6378,6 +6457,7 @@ int main()
 	CheckController(root);
 	CheckBarAssign(root);
 	CheckPartMenu(root);
+	CheckPillReach(root);
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";

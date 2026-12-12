@@ -4,7 +4,8 @@ package
    //    pills are on this session, the rule test, and the profile file format.
    // Inputs: the profile text (ShipBuilderPills.json, read by the DLL); part rows from the
    //    browser; the player's credits.
-   // Outputs: pass or fail per part; the profile text to save; pill and pack JSON for export.
+   // Outputs: pass or fail per part; whether a pill names parts on more than one tab (names,
+   //    reaches); the profile text to save; pill and pack JSON for export.
    // Dependencies: HsbJson. Limits from the spec: 20 pills, 8 rules, 4 columns, 24-character
    //    names. Unknown keys in a pill are kept when their value is plain (see clean), so a newer
    //    version that adds nested pill data must raise VERSION.
@@ -13,7 +14,7 @@ package
    //    (tab keys, column ids, pill ids) never name a member of Object (HsbJson.safeKey).
    // Backend limits: "fitsReactor" and "onMyShip" have no game data, so those rules are always
    //    "not available"; value, class and card stats are known only for parts already previewed.
-   // Author: Moragar. Last modified: 2026-12-07.
+   // Author: Moragar. Last modified: 2026-12-12.
    public class HsbPillModel
    {
       internal static const MAX_PILLS:int = 20;
@@ -184,6 +185,68 @@ package
          var n:int = this.pills.length + 1;
          while(this.byId("p" + n) != null) { n++; }
          return "p" + n;
+      }
+
+      // Purpose: whether a pill names parts, wherever the game lists them, and does
+      //    not only narrow the open tab.
+      // Inputs: a pill or an editor draft. Outputs: true when a rule on the maker,
+      //    the tag or the category has at least one value and decides the pill: with
+      //    "match all" one such rule is enough (a part must pass it); with "match
+      //    any" every rule with game data must be one, since a part could else pass
+      //    on a limit alone. Those three are known for every part the game has
+      //    listed, so the answer for a part of another tab is never a guess. A pill
+      //    of limits only (class, value, size, a stat, can afford) is not such a
+      //    pill: it narrows the tab it is used on.
+      // Dependencies: hasBackend. Author: Moragar. Last modified: 2026-12-12.
+      internal static function names(param1:Object):Boolean
+      {
+         var rules:Array = param1 != null ? param1.rules as Array : null;
+         if(rules == null) { return false; }
+         var named:int = 0;
+         var other:int = 0;
+         var i:int = 0;
+         while(i < rules.length)
+         {
+            var field:String = String(rules[i].field);
+            var values:Array = rules[i].values as Array;
+            if((field == "maker" || field == "tag" || field == "category") && values != null && values.length > 0) { named++; }
+            else if(hasBackend(field)) { other++; }
+            i++;
+         }
+         return named > 0 && (String(param1.match) != "any" || other == 0);
+      }
+
+      // Purpose: whether a pill that is on lists parts of other tabs under the open
+      //    tab's own (HsbBrowser.pillReach). Inputs: a pill or a draft. Outputs: true
+      //    when it names parts (names) and applies to more than one tab: ALL TABS,
+      //    or a list of several. A pill for one tab filters that tab only.
+      // Dependencies: names. Author: Moragar. Last modified: 2026-12-12.
+      internal static function reaches(param1:Object):Boolean
+      {
+         if(!names(param1)) { return false; }
+         var tabs:Array = param1.tabs as Array;
+         return tabs == null || tabs.indexOf("*") >= 0 || tabs.length > 1;
+      }
+
+      // Purpose: one text for what a pill asks: where it applies, how its rules are
+      //    matched, and each rule. Two pills that filter alike have the same text,
+      //    and an edit that changes what a pill keeps changes it, so a caller can
+      //    keep an answer until the text differs. The name is not part of it.
+      // Inputs: a pill or a draft. Outputs: the text. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-12.
+      internal static function signature(param1:Object):String
+      {
+         var tabs:Array = param1.tabs as Array;
+         var out:String = String(param1.match) + "\t" + (tabs != null ? tabs.join("\t") : "*");
+         var rules:Array = param1.rules as Array;
+         var i:int = 0;
+         while(rules != null && i < rules.length)
+         {
+            var values:Array = rules[i].values as Array;
+            out += "\n" + String(rules[i].field) + "\t" + String(rules[i].op) + "\t" + String(rules[i].value) + "\t" + (values != null ? values.join("\t") : "");
+            i++;
+         }
+         return out;
       }
 
       // A pill is usable when at least one rule has game data behind it.
