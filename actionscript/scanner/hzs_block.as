@@ -336,15 +336,18 @@
       // inside the movie's advance (the Comms stall mechanism). It now reads only when this movie has no read running
       // and none finished in the last HZS_REREAD_MS (so a movie kept across opens would still pick up a save made in
       // between). A save cannot happen while the scanner is open: F11 opens from the main HUD only.
+      // The loot box is closed before those two returns. hzsInit already read the settings a few frames
+      // earlier, so a normal open hits one of them and would otherwise leave the vanilla loot frame up.
+      // The close does not open a file. The settings read stays behind the same two checks.
       private static const HZS_REREAD_MS:int = 3000;
       private var hzsReadT:int = -1;          // 0.43.4: getTimer() when this movie's last settings read finished
       private var hzsOpenReads:int = 0;       // 0.43.4: settings reads started by the open frame (diagnostic count, never shown)
       private function hzsOnOpened() : void
       {
+         try { this.hzsCloseLoot(null); } catch(eOpenL:Error) { }
          if(this.hzsReading) { return; }
          if(this.hzsReadT >= 0 && getTimer() - this.hzsReadT < HZS_REREAD_MS) { return; }
          this.hzsOpenReads++;
-         try { this.hzsCloseLoot(null); } catch(eOpenL:Error) { }
          this.hzsRead();
       }
       private function hzsOnMD(e:FromClientDataEvent) : void { try { this.hzsMD = e.data; this.hzsGot.md = 1; this.hzsDirty = true; } catch(x:Error) { } }

@@ -255,6 +255,27 @@ block("other picks keep the aim gate", () => {
 	const loose = scanner();
 	loose.pick({ uPickRefType: 8, sName: "Med Pack", uFormID: 3, uHandle: 4, bUseItemCard: true });
 	expect(loose.lootStops.length === 1, "a loose item that uses the item card closes the vanilla loot box");
+	// A normal open already read settings in hzsInit, a few frames before this frame, so both early
+	// returns are live. The loot box still closes. The settings files are not opened again.
+	const opened = scanner();
+	R.bind(opened, HZS, "hzsOnOpened");
+	opened.HZS_REREAD_MS = 3000;
+	opened.now = 400;
+	opened.getTimer = () => opened.now;
+	let reads = 0;
+	opened.hzsRead = () => { reads++; };
+	opened.CurrentPickRefType = 7;
+	opened.hzsReading = true;
+	opened.hzsReadT = 100;
+	opened.hzsOpenReads = 0;
+	opened.hzsOnOpened();
+	expect(opened.lootStops.length === 1 && opened.lootStops[0] === "MonocleMenu_StopContainerView", "open while a settings read is running still closes the loot box");
+	expect(reads === 0 && opened.hzsOpenReads === 0, "open while a settings read is running does not start another read");
+	opened.lootStops.length = 0;
+	opened.hzsReading = false;
+	opened.hzsOnOpened();
+	expect(opened.lootStops.length === 1 && opened.lootStops[0] === "MonocleMenu_StopContainerView", "open inside the reread window still closes the loot box");
+	expect(reads === 0 && opened.hzsOpenReads === 0, "open inside the reread window does not start another read");
 });
 
 block("source", () => {
