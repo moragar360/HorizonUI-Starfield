@@ -135,6 +135,34 @@ engine, shield, grav drive and so on) was still the game's own strip, `SystemUpg
   are checked at run time only. If this game version names them differently the log says
   `UPGRADE vanilla why=...` and the game's strip shows as before.
 
+### The list of upgrades
+
+Once a system is picked on that strip the game sends its upgrades for it (`UpgradeEntries`)
+into the same hidden list the Add Parts tabs use (`ModulePalette_mc`), and the parts browser
+(`HsbBrowser.as`) shows them. Add Parts has a ring of categories; the upgrade list is one
+list with no ring. Which parts are in it is the game's decision.
+
+- Every entry the game sent is a row, and the rows go back into the game's list in the order
+  shown, so the game's own keys reach each one. Moving the selection makes the game preview
+  that upgrade and fill the Selected Module card with the changes; a press applies it through
+  the game's own handler.
+- Nothing of the Add Parts view carries over (`upgradeList` in `HsbBrowser.as`): a saved tab
+  or a custom category in view, the category grid, a scan of the category ring and a pick that
+  waited for its tab are put away when the list arrives. Find is emptied for a new upgrade
+  list and on the first Add Parts list after it, and looks in the upgrades only there. An
+  upgrade is listed whatever category the player gave the part. Groups are open until closed.
+  The category hint is not drawn.
+- Pills stay as the player left them. A pill that is on narrows the list, the status line
+  counts what it hides and Clear turns it off.
+- The log has `PARTS upgrade tab=<list> game=<n> listed=<n> shown=<n> closed=<n> pills=<n>`
+  once per list (counts only; `game` is what the game sent) and `PARTS upgrade put away
+  <what>` when something of Add Parts was put away.
+- Not verified in the game: how many upgrades the game sends for a system. Gate 24 of
+  `shipbuilder/README_P0.md` has the steps and what to send back.
+- Tests: section 13 of `shipbuilder/tests/parts_view_test.js`, section 4b of
+  `shipbuilder/tests/builder_ui_test.js` and `CheckUpgradeList` in
+  `shipbuilder/tests/probe_logic_test.cpp`.
+
 ## The Rename Ship screen
 
 The game asks for a ship's new name on its own small screen, `ShipRename_mc`: a header, the

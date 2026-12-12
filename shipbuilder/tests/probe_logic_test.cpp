@@ -4161,12 +4161,13 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(browser, "startLap"), "if(this.lap != null) { return true; }"),
 		"a category click sends one offset, the difference of two reported indices, and the lap ends when the start tab comes back");
 	Expect(Has(FunctionBody(browser, "rebuild"), "if(this.findListed())") &&
-			Has(FunctionBody(browser, "findListed"), "this.findShown.length > 0 && this.findAll && this.findPool() > 0") &&
+			Has(FunctionBody(browser, "findListed"), "this.findShown.length > 0 && this.findEverywhere() && this.findPool() > 0") &&
+			Has(FunctionBody(browser, "findEverywhere"), "return this.findAll && !this.upgrade;") &&
 			Has(FunctionBody(browser, "onAct", "override internal"), "case \"scope\":") &&
 			Has(FunctionBody(browser, "onAct", "override internal"), "this.findAll = !this.findAll;") &&
 			!Has(FunctionBody(browser, "onAct", "override internal"), "this.findAll = true;") &&
 			Has(FunctionBody(browser, "paintStripTop"), "\"scope\"") &&
-			Has(FunctionBody(browser, "findMissText", "internal"), "this.findAll && this.findPool() > 0"),
+			Has(FunctionBody(browser, "findMissText", "internal"), "this.findEverywhere() && this.findPool() > 0"),
 		"Find searches every category or only the open one, and the choice is shown");
 	Expect(Has(FunctionBody(browser, "buildGridTiles"), "\"custom\":true") &&
 			Has(FunctionBody(browser, "buildGridTiles"), "while(c < this.customNames.length)") &&
@@ -4745,10 +4746,11 @@ static void CheckRound6Follow(const fs::path& root)
 	// Find opens the groups that hold matches.
 	const std::string rebuild = FunctionBody(browser, "rebuild");
 	Expect(InOrder(rebuild, {"var finding:Boolean = this.findText.length > 0;", "var mode:String = this.hsb.groupMode;",
-							   "var openG:Boolean = finding || this.open[\"m:\" + maker] == true;", "this.appendBucket(out,order,loose,\"u:\");",
+							   "var openG:Boolean = finding || this.groupOpen(makerKey);", "this.appendBucket(out,order,loose,\"u:\");",
 							   "this.unsortedShown = loose.length;", "this.movedAway = shown.length - rest.length - loose.length;",
 							   "this.appendBucket(out,order,moved,\"c:\");", "this.closedRows = order.length - leafN;"}) &&
-			   Has(rebuild, "var openS:Boolean = finding || this.open[key] == true;"),
+			   Has(rebuild, "var openS:Boolean = finding || this.groupOpen(key);") &&
+			   Has(FunctionBody(browser, "groupOpen"), "return this.upgrade ? this.open[param1] != true : this.open[param1] == true;"),
 		"parts with no maker stay after the maker groups, and Find opens the groups it matches in");
 	Expect(InOrder(rebuild, {"this.closedRows = 0;", "this.unsortedShown = 0;", "this.movedAway = 0;", "this.movedAwayAll = 0;", "this.shownRows = shown;"}),
 		"the status counts start over on every rebuild, including the saved and Find views");
@@ -4972,7 +4974,7 @@ static void CheckRound5(const fs::path& root)
 		"Find in every category searches the saved part lists first");
 	Expect(Has(FunctionBody(browser, "poolSource"), "home ? (cat.length == 0 || cat == param1 || homes.indexOf(cat) >= 0) : cat == param1") &&
 			Has(FunctionBody(browser, "rebuild"), "if(movedCat.length > 0 && movedCat != this.tabName) { }") &&
-			Has(FunctionBody(browser, "rebuild"), "var moved:Array = this.movedHere();") &&
+			Has(FunctionBody(browser, "rebuild"), "var moved:Array = this.upgrade ? [] : this.movedHere();") &&
 			Has(FunctionBody(browser, "countCategory"), "if(this.partCacheN > 0) { return this.savedCount(param1); }"),
 		"a moved part leaves its tab's list and shows under its new category");
 	Expect(Has(FunctionBody(browser, "paintStripTop"), "k.put(title,viewName.toUpperCase());") &&
@@ -5709,12 +5711,15 @@ static void CheckFindKept(const fs::path& root)
 			InOrder(jump, {"this.findOn = false;", "this.hsb.endText(this);", "var idx:int = this.resolveIndex(param1,name,formId);"}),
 		"a pick from the list ends typing and leaves the Find text and its results alone, on the press and on the landing");
 	// The only places that empty the search: the field's clear and Esc (clearFind),
-	// Delete in the field, and Clear filters.
-	Expect(CountOf(browser, "this.findText = \"\";") == 3 && Has(FunctionBody(browser, "clearFind"), "this.findText = \"\";") &&
+	// Delete in the field, Clear filters, and the change between the Upgrade Ship list
+	// and Add Parts (dropFind, from onParts only).
+	Expect(CountOf(browser, "this.findText = \"\";") == 4 && Has(FunctionBody(browser, "clearFind"), "this.findText = \"\";") &&
+			Has(FunctionBody(browser, "dropFind"), "this.findText = \"\";") && CountOf(browser, "this.dropFind()") == 2 &&
+			CountOf(FunctionBody(browser, "onParts", "internal") + FunctionBody(browser, "upgradeList"), "this.dropFind()") == 2 &&
 			Has(FunctionBody(browser, "onKey", "override internal"), "if(param1 == \"del\") { this.findText = \"\";") &&
 			InOrder(FunctionBody(browser, "onAct", "override internal"), {"case \"clear\":", "this.hsb.pills.clearTab(this.tabId);", "this.findText = \"\";"}),
-		"the search is emptied by the field's clear, Esc or Delete in the field, and Clear filters, and nowhere else");
-	Expect(Has(FunctionBody(browser, "findListed"), "return this.findShown.length > 0 && this.findAll && this.findPool() > 0;") &&
+		"the search is emptied by the field's clear, Esc or Delete in the field, Clear filters and a change between the upgrades and Add Parts, and nowhere else");
+	Expect(Has(FunctionBody(browser, "findListed"), "return this.findShown.length > 0 && this.findEverywhere() && this.findPool() > 0;") &&
 			Has(FunctionBody(browser, "rebuild"), "if(this.findListed())") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "if(!this.findListed()) { this.scroll = 0; }"),
 		"a new part list leaves the kept results where they were scrolled to");
@@ -6017,6 +6022,86 @@ static void CheckUpgradeStrip(const fs::path& repo, const fs::path& root)
 	Expect(Has(plan, "## The Upgrade Ship screen") && Has(plan, "`UPGRADE drawn hits=<n> w=<n> prompts=<0|1> bar=<alpha>`") && Has(plan, "are checked at run time only") &&
 			!Has(plan, "stays the game's own page |"),
 		"the plan says how the strip follows the game, what the log shows and what is not verified in the game");
+}
+
+// Purpose: pins for the Upgrade Ship list: the browser builds it from every entry the
+//    game sent, nothing of the Add Parts view stands in for it or narrows it, and what
+//    it adds runs once per list the game sends.
+// Inputs: the repository and the shipbuilder folder. Outputs: Expect lines.
+// Dependencies: FunctionBody, InOrder, CountOf. The behavior is run in section 13 of
+//    parts_view_test.js and section 4b of builder_ui_test.js.
+// Author: Moragar. Last modified: 2026-12-12.
+static void CheckUpgradeList(const fs::path& repo, const fs::path& root)
+{
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
+	const std::string onParts = FunctionBody(browser, "onParts", "internal");
+	const std::string put = FunctionBody(browser, "upgradeList");
+	const std::string count = FunctionBody(browser, "noteUpgrade");
+	const std::string rebuild = FunctionBody(browser, "rebuild");
+
+	// Both of the game's lists reach the same builder, and an upgrade list is told by the game's own flag.
+	Expect(Has(hub, "this.sub(\"PartEntries\",function(param1:Object):void { browser.onParts(param1); });") &&
+			Has(hub, "this.sub(\"UpgradeEntries\",function(param1:Object):void { browser.onParts(param1); });") &&
+			InOrder(onParts, {"var wasUpgrade:Boolean = this.upgrade;", "this.upgrade = Boolean(param1.bIsUpgradeMode);"}),
+		"the game's upgrade list reaches the parts browser by its own feed and is told by the game's flag");
+	Expect(InOrder(onParts, {"var list:Array = param1.aPartList as Array;", "if(this.upgrade) { this.upgradeList(shownNow || !wasUpgrade || this.tabName != wasTab); }",
+							   "if(this.lap != null)", "while(list != null && i < list.length)", "if(e != null && e.uFormID != null)", "this.rows = built;",
+							   "this.rebuild();", "this.noteUpgrade(list);", "this.refeed();"}) &&
+			CountOf(browser, "this.upgradeList(") == 1 && CountOf(browser, "this.noteUpgrade(") == 1,
+		"an upgrade list puts the Add Parts view away before the scan is asked about, then every entry with a form id becomes a row and is fed to the game's list");
+	Expect(InOrder(put, {"this.endLap(\"upgrade\");", "this.clearJump();", "this.lapWanted = false;", "this.landFormId = \"\";", "this.landPlace = false;",
+						  "this.browseTab = \"\";", "this.horizonCat = \"\";", "this.grid = false;", "this.makerChip = \"\";",
+						  "if(param1 && this.dropFind()) { left.push(\"find\"); }", "this.endKeys(\"upgrade\");"}) &&
+			!Has(put, "this.findAll") && !Has(put, "pills") && !Has(put, "this.rebuild(") && !Has(put, "this.refeed("),
+		"the scan, a waiting pick, a saved tab, a custom category, the grid and a Find typed for another list are put away; Find's scope and the pills are left alone");
+	Expect(InOrder(onParts, {"else if(wasUpgrade)", "if(this.dropFind()) { this.hsb.note(\"PARTS upgrade left, Find emptied\"); }",
+							   "if(!shownNow && !this.ringClosed) { this.lapWanted = true; }"}),
+		"the first Add Parts list after the upgrades opens with an empty Find, and reads the ring when no show asked for it");
+
+	// What the list holds: the game's entries, whatever the player filed them under, in open groups.
+	Expect(Has(rebuild, "var rowCat:String = !this.upgrade && this.rows[i].category != null ? String(this.rows[i].category) : \"\";") &&
+			Has(rebuild, "var movedCat:String = !this.upgrade && movedRow.category != null ? String(movedRow.category) : \"\";") &&
+			Has(rebuild, "var moved:Array = this.upgrade ? [] : this.movedHere();") &&
+			Has(FunctionBody(browser, "ensureVisible"), "var movedName:String = !this.upgrade && r.category != null ? String(r.category) : \"\";"),
+		"an upgrade is listed whatever category the player gave the part, and no moved part joins the upgrades");
+	Expect(Has(browser, "private static const UPGRADE_GROUP:String = \"up:\";") &&
+			Has(FunctionBody(browser, "groupKey"), "return this.upgrade ? UPGRADE_GROUP + param1 : param1;") &&
+			InOrder(FunctionBody(browser, "openGroup"), {"if(this.groupOpen(param1)) { return; }", "this.open[param1] = !this.upgrade;", "this.rebuild();"}) &&
+			Has(rebuild, "var makerKey:String = this.groupKey(\"m:\" + maker);") &&
+			Has(rebuild, "var key:String = this.groupKey((mode == \"maker\" ? \"s:\" : \"k:\") + maker + \"|\" + sg.size);") &&
+			CountOf(FunctionBody(browser, "ensureVisible"), "this.openGroup(this.groupKey(") == 3,
+		"the groups of the upgrade list are open until closed and keep their flags apart from the Add Parts groups");
+	Expect(Has(FunctionBody(browser, "reachView"), "!this.upgrade") && Has(FunctionBody(browser, "findEverywhere"), "return this.findAll && !this.upgrade;") &&
+			Has(FunctionBody(browser, "paintList"), "if(searching && this.findEverywhere())") &&
+			InOrder(FunctionBody(browser, "paintStripTop"), {"if(!this.upgrade)", "Pick a category", "if(!this.upgrade && live) { allW = k.button(", "this.findEverywhere() ? \"Find every category\" :"}),
+		"no part of another tab joins the upgrades by a pill or by Find, and the category hint is not drawn above them");
+
+	// The log: counts and fixed words. 0.43.4 baseline: once per list the game sends.
+	Expect(InOrder(count, {"if(!this.upgrade) { return; }", "\"PARTS upgrade tab=\" + this.tabName + \" game=\" + (param1 != null ? param1.length : 0) + \" listed=\" + this.rows.length + \" shown=\" + this.shownCount()",
+							 "if(line == this.viewNoted) { return; }", "this.hsb.note(line);"}) &&
+			!Has(count, ".name") && !Has(count, ".text") && !Has(count, "uFormID") &&
+			Has(put, "this.hsb.note(\"PARTS upgrade put away \" + left.join(\",\"));") && !Has(put, ".name") && !Has(put, "this.landName)"),
+		"the upgrade list's log lines hold counts and fixed words, never a part's name or id, and are written once per changed list");
+	bool quiet = true;
+	for (const std::string& body : { put, count, FunctionBody(browser, "dropFind"), FunctionBody(browser, "groupKey"), FunctionBody(browser, "groupOpen"),
+									 FunctionBody(browser, "openGroup"), FunctionBody(browser, "findEverywhere") }) {
+		if (body.empty()) quiet = false;
+		for (const char* bad : { "ENTER_FRAME", "addEventListener", "getTimer", "Timer", "URLLoader", "callDll", "fileOp", "saveSettings", "setSetting", "this.hsb.settle(", "this.hsb.send(" }) {
+			if (Has(body, bad)) quiet = false;
+		}
+	}
+	Expect(quiet, "the upgrade list adds no frame handler, listener, timer, settle, file or settings call, and sends the game nothing");
+
+	const std::string readme = ReadFile(root / "README_P0.md");
+	const std::string plan = ReadFile(repo / "docs" / "mockups" / "ship_services_plan.md");
+	Expect(Has(readme, "The Upgrade Ship list.") && Has(readme, "`PARTS upgrade tab=<list> game=<n> listed=<n> shown=<n> closed=<n> pills=<n>`") &&
+			Has(readme, "`PARTS upgrade put away <what>`") && Has(readme, "24. Upgrade Ship list.") &&
+			Has(readme, "How many upgrades the game sends for a system was not seen in the game."),
+		"the readme says what the upgrade list shows, what the log counts, how to check it in the game and what is not known");
+	Expect(Has(plan, "### The list of upgrades") && Has(plan, "`PARTS upgrade tab=<list> game=<n> listed=<n> shown=<n> closed=<n> pills=<n>`") &&
+			Has(plan, "Not verified in the game: how many upgrades the game sends for a system."),
+		"the plan says where the upgrade list comes from and what is not verified in the game");
 }
 
 // Purpose: pins for the Rename Ship card: it is drawn over the game's own screen, reads
@@ -6576,6 +6661,7 @@ int main()
 	CheckHangar(root);
 	CheckUpgradeStrip(repo, root);
 	CheckRenameCard(repo, root);
+	CheckUpgradeList(repo, root);
 	CheckCardPreview(root);
 	CheckPlacedAssign(root);
 	CheckController(root);

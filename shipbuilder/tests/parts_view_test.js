@@ -72,11 +72,20 @@
 //    described on the Selected Module card by Horizon as soon as the pointer or the
 //    keys are on it, with what the game showed for it earlier in the visit when there
 //    is any, and nothing is sent to the game or the plugin for it.
+// Section 13 covers the Upgrade Ship list, which is the game's own list for one of the
+//    ship's systems. Every entry the game sent is a row, is shown and is in the game's
+//    list for its keys, and one log line counts them. Its groups are open until the
+//    player closes one. Nothing left over from Add Parts stands in for it, narrows it
+//    or holds it back: a saved tab, a custom category, the category grid, a Find text,
+//    Find's every-category scope, a scan of the ring, a waiting pick, the category the
+//    player gave a part, or a Moved-here row. A pill narrows it only while it is on,
+//    and the status line counts what it hides. The keys, the pointer and a press go
+//    through the game's own list, preview and apply. Add Parts is as before after it.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
 // Dependencies: lib/as_harness.js. No game, no Flash player, no network.
-// Author: Moragar. Last modified: 2026-12-11.
+// Author: Moragar. Last modified: 2026-12-12.
 "use strict";
 
 const path = require("path");
@@ -3666,6 +3675,290 @@ scenario("the pill editor says what the list will show from other tabs", () => {
 	w.browser.countReach(draft({ id: "p2", rules: deimosPill().rules }), "p2");
 	w.browser.countReach(draft({ id: "p2", rules: deimosPill().rules }), "p2");
 	expect(w.tests === before, "painting the editor again with the same draft tests nothing");
+});
+
+// ---- 13. the Upgrade Ship list -----------------------------------------------------------
+
+// The upgrades the toy game offers for the ship's engines, in the game's order, and who
+// makes them. The last row is the category the player gave one of them.
+const UPGRADE_IDS = ["201", "202", "203", "204", "205"];
+const upgradeEngines = () => [
+	part(201, "White Dwarf 1000 Engine", { stat: 10 }), part(202, "White Dwarf 2000 Engine", { stat: 20 }), part(203, "Artemis DT80 Engine", { stat: 8 }),
+	part(204, "SAL-6110 Engine", { stat: 12 }), part(205, "Amun-1 Engine", { stat: 5 }),
+];
+const UPGRADE_MAKERS = {
+	201: "Reladyne\tEngine\t\t", 202: "Reladyne\tEngine\t\t", 203: "Panoptes\tEngine\t\t", 204: "Slayton Aerospace\tEngine\t\t", 205: "Amun Dunn\tEngine\t\t",
+	21: "Deimos\tHab\t\t", 22: "Nova Galactic\tHab\t\tFavorites", 31: "Deimos\tEngine\t\t", 32: "Slayton Aerospace\tEngine\t\t", 41: "Deimos\tCockpit\t\t",
+};
+const UPGRADE_LINE = "PARTS upgrade tab=ENGINES game=5 listed=5 shown=5 closed=0 pills=0";
+
+// Purpose: a builder visit followed by the Upgrade Ship list.
+// Inputs: makeWorld options. Outputs: the world on the Add Parts tab Habs, every tab
+//    listed once (so the saved lists hold their parts), with
+//    upgrade(parts, name, hide): the game shows its upgrade list (after hiding the
+//       palette unless hide is false, as when it moves from one list to the next);
+//    builder(hide): the game shows the Add Parts tabs again (after hiding the list
+//       unless hide is false);
+//    lines(): the list as text; fed(): the ids in the game's own list, in order.
+function upgradeWorld(extra) {
+	const addTabs = [
+		{ name: "Habs", parts: [part(21, "Hab A"), part(22, "Hab B")] },
+		{ name: "Engines", parts: [part(31, "Engine A"), part(32, "Engine B")], stat: "$THRUST" },
+		{ name: "Cockpits", parts: [part(41, "Cockpit A")] },
+	];
+	const w = makeWorld(Object.assign({ tabs: addTabs, start: 0, byIndex: true, cats: "C\tFavorites", makers: Object.assign({}, UPGRADE_MAKERS) }, extra || {}));
+	w.game.show();
+	w.game.pump();
+	if (!extra || extra.sync !== false) {
+		for (const name of ["Engines", "Cockpits", "Habs"]) w.browser.onAct("cat", String(w.tile([name]).id));
+	}
+	w.upgrade = (parts, name, hide) => {
+		if (hide !== false) w.game.hide();
+		w.game.tabs = [{ name: name || "ENGINES", parts: parts || upgradeEngines(), stat: "$THRUST" }];
+		w.game.index = 0;
+		w.game.upgrade = true;
+		w.game.show();
+	};
+	w.builder = (hide) => {
+		if (hide !== false) w.game.hide();
+		w.game.tabs = addTabs;
+		w.game.index = 0;
+		w.game.upgrade = false;
+		w.game.show();
+		w.game.pump();
+	};
+	w.lines = () => w.browser.flat.map((f) => (f.type === "leaf" ? String(f.row.name) : "[" + f.label + " " + f.rows.length + (f.open ? "" : " closed") + "]"));
+	w.fed = () => w.list.entries.map((e) => String(e.uFormID));
+	w.upgradeNotes = () => w.notes.filter((n) => n.indexOf("PARTS upgrade") === 0);
+	return w;
+}
+
+scenario("the Upgrade Ship list shows every entry the game sent", () => {
+	const w = upgradeWorld();
+	w.reset();
+	w.upgrade();
+	expect(w.browser.upgrade === true && same(w.rowIds(), UPGRADE_IDS), "every entry of the game's upgrade list is a row (" + JSON.stringify(w.rowIds()) + ")");
+	expect(same(w.shownIds(), UPGRADE_IDS) && w.browser.shownCount() === 5 && w.browser.hiddenText() === "", "all five are shown and the status line names nothing hidden (\"" + w.browser.hiddenText() + "\")");
+	expect(same(w.fed(), UPGRADE_IDS), "the game's own list holds all five, so its keys reach each one");
+	expect(same(w.upgradeNotes(), [UPGRADE_LINE]), "one log line counts what the game sent, what is listed and what is shown (" + JSON.stringify(w.upgradeNotes()) + ")");
+	expect(w.offsets().length === 0 && w.calls("partsave").length === 0, "no category event is sent and the upgrade list is not saved as a tab");
+	expect(String(w.browser.viewName()) === "ENGINES", "the title is the game's name for the list");
+	// The same list again writes no second line; another list does.
+	w.game.show();
+	expect(w.upgradeNotes().length === 1, "the same list sent again writes no second log line");
+	w.upgrade(upgradeEngines().slice(0, 2), "SHIELDS", false);
+	expect(same(w.rowIds(), ["201", "202"]) && w.upgradeNotes()[1] === "PARTS upgrade tab=SHIELDS game=2 listed=2 shown=2 closed=0 pills=0", "the next system's list replaces it and is counted (" + w.upgradeNotes()[1] + ")");
+	// An entry the game gave no form id cannot be previewed or applied: it is counted, not listed.
+	w.upgrade(upgradeEngines().concat([part(undefined, "No Id Engine")]));
+	expect(same(w.rowIds(), UPGRADE_IDS) && w.upgradeNotes().some((n) => n.indexOf("game=6 listed=5 shown=5") > 0), "an entry with no form id is counted apart in the log (" + w.upgradeNotes()[w.upgradeNotes().length - 1] + ")");
+	// A list of one is a list of one.
+	w.upgrade(upgradeEngines().slice(2, 3));
+	expect(same(w.rowIds(), ["203"]) && w.browser.shownCount() === 1 && w.upgradeNotes().some((n) => n.indexOf("game=1 listed=1 shown=1") > 0), "when the game offers one upgrade, one is listed and the log says the game sent one");
+	expect(w.upgradeNotes().every((n) => !/Engine|Dwarf|Artemis|Amun|SAL/.test(n)), "the log lines hold counts and the list's name, never a part's name");
+});
+
+scenario("the groups of the Upgrade Ship list are open until the player closes one", () => {
+	for (const mode of ["maker", "type", "both"]) {
+		const w = upgradeWorld();
+		w.hub.groupMode = mode;
+		w.upgrade();
+		const leaves = w.browser.flat.filter((f) => f.type === "leaf").map((f) => String(f.row.id)).sort();
+		const groups = w.browser.flat.filter((f) => f.type !== "leaf");
+		expect(same(leaves, UPGRADE_IDS) && groups.length > 0 && groups.every((g) => g.open === true), "grouped by " + mode + ": every group is open and every upgrade is in view (" + w.lines().join(" | ") + ")");
+		expect(w.browser.closedRows === 0 && w.browser.hiddenText() === "", "grouped by " + mode + ": nothing sits in a closed group");
+	}
+	const w = upgradeWorld();
+	w.hub.groupMode = "maker";
+	w.upgrade();
+	expect(same(w.lines(), ["[Amun Dunn 1]", "Amun-1 Engine", "[Panoptes 1]", "Artemis DT80 Engine", "[Reladyne 2]", "White Dwarf 1000 Engine", "White Dwarf 2000 Engine", "[Slayton Aerospace 1]", "SAL-6110 Engine"]),
+		"by maker the list is every maker's upgrades, open (" + w.lines().join(" | ") + ")");
+	expect(same(w.fed().slice().sort(), UPGRADE_IDS) && w.fed().length === 5, "and the game's list holds all five in that order (" + w.fed().join(",") + ")");
+	// The player closes a group: its rows fold away, the status line says so, the keys still reach them.
+	const amun = w.browser.flat.find((f) => f.type === "group" && f.label === "Amun Dunn");
+	w.browser.onAct("group", String(amun.key));
+	expect(w.lines()[0] === "[Amun Dunn 1 closed]" && w.lines().indexOf("Amun-1 Engine") < 0 && w.browser.hiddenText() === " \u00B7 1 in closed groups", "a group the player closes folds away and is counted (" + w.browser.hiddenText() + ")");
+	expect(w.fed().length === 5, "the game's list still holds the folded upgrade");
+	// The game's selection lands in it: the group opens again.
+	w.list.sel = w.fed().indexOf("205");
+	w.browser.syncList();
+	expect(w.lines().indexOf("Amun-1 Engine") === 1 && w.lines()[0] === "[Amun Dunn 1]", "the group opens again when the game's selection lands in it");
+	w.browser.onAct("group", String(amun.key));
+	// Add Parts keeps its own groups: none was opened by the Upgrade list, and its own stay as they were.
+	expect(Object.keys(w.browser.open).every((k) => k.indexOf("up:") === 0), "the Upgrade list keeps its group flags apart (" + Object.keys(w.browser.open).join(",") + ")");
+	w.builder();
+	w.browser.onAct("cat", String(w.tile(["Engines"]).id));
+	const add = w.browser.flat.filter((f) => f.type === "group");
+	expect(add.length === 2 && add.filter((g) => g.open).length === 1, "back in Add Parts a maker group is closed until opened, as before: only the selected part's is open (" + w.lines().join(" | ") + ")");
+});
+
+scenario("a view left open in Add Parts does not stand in for the upgrades", () => {
+	const views = [
+		["a saved tab", (w) => { w.browser.browseTab = "Habs"; w.browser.browseNote = "x"; }, "saved tab"],
+		["a custom category", (w) => { w.browser.onAct("cat", "Favorites"); }, "category"],
+		["the category grid", (w) => { w.browser.onAct("grid"); }, "grid"],
+		["the grid's maker chip", (w) => { w.browser.onAct("grid"); w.browser.onAct("maker", "Deimos"); }, "grid"],
+	];
+	for (const [what, open, word] of views) {
+		for (const hide of [true, false]) {
+			const w = upgradeWorld();
+			open(w);
+			const how = what + (hide ? "" : ", the palette not hidden in between");
+			w.reset();
+			w.upgrade(null, null, hide);
+			expect(same(w.shownIds(), UPGRADE_IDS) && same(w.fed(), UPGRADE_IDS), how + ": the list is the game's five upgrades (" + JSON.stringify(w.shownIds()) + ")");
+			expect(String(w.browser.viewName()) === "ENGINES" && w.browser.grid === false && String(w.browser.makerChip) === "" && String(w.browser.browseTab) === "" && String(w.browser.horizonCat) === "",
+				how + ": the title is the upgrade list's and no Add Parts view is left open");
+			expect(w.notes.indexOf("PARTS upgrade put away " + word) >= 0, how + ": the log says what was put away (" + JSON.stringify(w.upgradeNotes()) + ")");
+			expect(w.offsets().length === 0, how + ": no category event is sent");
+		}
+	}
+	// With nothing to put away the log has only the count line.
+	const plain = upgradeWorld();
+	plain.reset();
+	plain.upgrade();
+	expect(same(plain.upgradeNotes(), [UPGRADE_LINE]), "with no Add Parts view open nothing is put away (" + JSON.stringify(plain.upgradeNotes()) + ")");
+});
+
+scenario("Find does not cross between Add Parts and the Upgrade Ship list", () => {
+	const w = upgradeWorld();
+	const type = (text) => { w.browser.onAct("find"); for (const ch of text) w.browser.onChar(ch.charCodeAt(0)); w.browser.applyFind(); w.browser.endFind("test"); };
+	// Add Parts: Find over every category lists hits from the saved lists.
+	type("engine");
+	expect(w.browser.findAll === true && w.shownIds().length === 2 && w.shownIds().every((id) => id.indexOf("find:") === 0), "in Add Parts, Find over every category lists the two engines of another tab (" + JSON.stringify(w.shownIds()) + ")");
+	w.reset();
+	w.upgrade();
+	expect(String(w.browser.findText) === "" && String(w.browser.findShown) === "" && same(w.shownIds(), UPGRADE_IDS), "the Upgrade list opens with an empty Find and all five upgrades, not with the Add Parts hits (" + JSON.stringify(w.shownIds()) + ")");
+	expect(w.notes.indexOf("PARTS upgrade put away find") >= 0, "and the log says the Find was put away");
+	// Find typed for the upgrades narrows the upgrades and lists nothing else.
+	type("dwarf");
+	expect(same(w.shownIds(), ["201", "202"]) && w.browser.findListed() === false && w.browser.findEverywhere() === false, "Find in the Upgrade list narrows the upgrades (" + JSON.stringify(w.shownIds()) + ")");
+	expect(w.browser.hiddenText() === " \u00B7 3 hidden by pills or Find", "and the status line counts what it hides (" + w.browser.hiddenText() + ")");
+	type("dwarfengine");
+	expect(w.shownIds().length === 0 && w.browser.findMissText().indexOf("in ENGINES") > 0, "a text no upgrade has lists nothing and says it looked in this list (" + w.browser.findMissText() + ")");
+	w.browser.onAct("findclear");
+	type("engine");
+	expect(same(w.shownIds(), UPGRADE_IDS), "a word every upgrade has lists the five upgrades and no part of Add Parts (" + JSON.stringify(w.shownIds()) + ")");
+	type("dwarf");
+	// The same system's list again keeps the text; another system's list empties it.
+	w.game.show();
+	expect(String(w.browser.findText).indexOf("dwarf") >= 0, "the same list sent again keeps the Find the player typed for it");
+	w.upgrade(upgradeEngines().slice(2, 5), "SHIELDS", false);
+	expect(String(w.browser.findText) === "" && same(w.shownIds(), ["203", "204", "205"]), "another system's list opens with an empty Find and every upgrade (" + JSON.stringify(w.shownIds()) + ")");
+	// Back in Add Parts: the upgrade Find is gone, the scope is as the player left it.
+	type("sal");
+	w.reset();
+	w.builder();
+	expect(String(w.browser.findText) === "" && same(w.shownIds(), ["21"]) && w.browser.movedAway === 1 && w.notes.indexOf("PARTS upgrade left, Find emptied") >= 0, "Add Parts opens with an empty Find and its own tab, the filed hab under its category as before (" + JSON.stringify(w.shownIds()) + ")");
+	expect(w.browser.findAll === true && w.browser.findEverywhere() === true, "and Find's scope is every category, as the player left it");
+	// The Add Parts tab change that follows empties nothing.
+	type("hab");
+	w.browser.onAct("cat", String(w.tile(["Engines"]).id));
+	expect(String(w.browser.findText) === "hab", "inside Add Parts a tab change keeps the Find text, as before");
+});
+
+scenario("an upgrade is listed whatever category the player gave the part, and no saved part joins the list", () => {
+	// The player moved one of the upgrades to a category of their own, and moved a hab to "Engines".
+	const makers = Object.assign({}, UPGRADE_MAKERS, { 203: "Panoptes\tEngine\t\tFavorites", 204: "Slayton Aerospace\tEngine\t\tHabs", 21: "Deimos\tHab\t\tEngines" });
+	for (const name of ["ENGINES", "Engines"]) {
+		const w = upgradeWorld({ makers });
+		w.upgrade(null, name);
+		expect(same(w.shownIds(), UPGRADE_IDS) && same(w.fed(), UPGRADE_IDS), "list named " + name + ": an upgrade the player filed under another category is still listed (" + JSON.stringify(w.shownIds()) + ")");
+		expect(w.browser.hiddenText() === "" && w.browser.movedAway === 0, "list named " + name + ": none is counted as moved to another category (\"" + w.browser.hiddenText() + "\")");
+		expect(w.browser.leaves.every((r) => r.moved !== true) && w.lines().indexOf("[Moved here 1 closed]") < 0, "list named " + name + ": a part the player moved to a category of that name does not join the upgrades (" + w.lines().join(" | ") + ")");
+		// The same parts in Add Parts are filed as before.
+		w.builder();
+		w.browser.onAct("cat", String(w.tile(["Engines"]).id));
+		expect(w.lines().indexOf("[Moved here 1 closed]") >= 0, "list named " + name + ": back in Add Parts the moved hab is under Moved here on Engines, as before (" + w.lines().join(" | ") + ")");
+	}
+	// Grouped, a filed upgrade's group opens when the game's selection lands on it.
+	const g = upgradeWorld({ makers });
+	g.hub.groupMode = "maker";
+	g.upgrade();
+	const pan = g.browser.flat.find((f) => f.type === "group" && f.label === "Panoptes");
+	g.browser.onAct("group", String(pan.key));
+	g.list.sel = g.fed().indexOf("203");
+	g.browser.syncList();
+	expect(g.lines().indexOf("Artemis DT80 Engine") >= 0, "the group of an upgrade filed under a category opens for the game's selection, like any other");
+});
+
+scenario("a scan or a pick left over from Add Parts does not hold the Upgrade Ship list back", () => {
+	// The game answers a category step on a later update: the lap is under way when the
+	// game shows its upgrade list without hiding the palette first.
+	const w = upgradeWorld({ sync: false });
+	w.game.hide();
+	w.game.show();
+	w.game.pump(1);
+	expect(w.browser.lap !== null && w.browser.lap !== undefined, "a lap of the category ring is under way");
+	w.reset();
+	w.upgrade(null, null, false);
+	expect(w.browser.lap === null && same(w.shownIds(), UPGRADE_IDS) && same(w.fed(), UPGRADE_IDS), "the upgrade list is built at once, not kept behind the scan (" + JSON.stringify(w.shownIds()) + ")");
+	expect(w.offsets().length === 0 && w.notes.indexOf("PARTS upgrade put away scan") >= 0, "the scan ends, no category event goes to the upgrade list, and the log says so (" + JSON.stringify(w.upgradeNotes()) + ")");
+	// Back on the Add Parts tabs with the palette still not hidden: no show asked for a
+	// lap, so the first Add Parts list does, and the ring is read to its end.
+	w.reset();
+	w.builder(false);
+	expect(w.browser.lap === null && w.browser.ringClosed === true && w.browser.ringList.length === 3, "the first Add Parts list after it reads the ring to its end (" + w.browser.ringList.length + " tabs)");
+	expect(same(w.offsets(), [1, 1, 1]) && String(w.browser.tabName) === "Habs" && same(w.shownIds(), ["21"]), "by one lap, and the tab it began on is shown (" + JSON.stringify(w.offsets()) + ")");
+	// With the ring already read, the same road asks for no lap.
+	const done = upgradeWorld();
+	done.upgrade(null, null, false);
+	done.reset();
+	done.builder(false);
+	expect(done.offsets().length === 0 && same(done.shownIds(), ["21"]), "a ring that was read to its end before the upgrades is not read again (" + JSON.stringify(done.offsets()) + ")");
+	// A part the player picked from a saved list waits for its tab: it is not selected or applied here.
+	const p = upgradeWorld();
+	p.browser.landFormId = "203";
+	p.browser.landName = "Artemis DT80 Engine";
+	p.browser.landPlace = true;
+	p.reset();
+	p.upgrade();
+	expect(p.game.placed.length === 0 && String(p.list.selectedEntry.uFormID) === "201", "a pick that waited for an Add Parts tab is not applied as an upgrade (applied " + JSON.stringify(p.game.placed) + ")");
+	expect(String(p.browser.jumpHint) === "" && p.notes.indexOf("PARTS upgrade put away pick") >= 0, "it leaves no hint behind, and the log names it");
+});
+
+scenario("in the Upgrade Ship list the keys, the pointer and a press go through the game's own list", () => {
+	const w = upgradeWorld();
+	w.hub.groupMode = "maker";
+	w.reset();
+	w.upgrade();
+	expect(String(w.list.selectedEntry.uFormID) === "201" && String(w.browser.selId) === "201", "the list starts on the entry the game starts on (" + w.list.selectedEntry.uFormID + ")");
+	// The game's Down, five times: every upgrade is previewed once, in the order shown.
+	const order = w.browser.flat.filter((f) => f.type === "leaf").map((f) => Number(f.row.id));
+	const at = order.indexOf(201);
+	w.reset();
+	for (let i = 0; i < 5; i++) { w.list.MoveSelection(1); w.browser.syncList(); }
+	const want = [1, 2, 3, 4, 5].map((s) => order[(at + s) % 5]);
+	expect(same(w.game.previews, want), "the game's Down walks the upgrades in the order they are shown, and each is previewed by the game (" + JSON.stringify(w.game.previews) + ")");
+	expect(w.sent.every((e) => e.name === "ShipEditor_PreviewUpgrade"), "only the game's own upgrade preview is sent (" + [...new Set(w.sent.map((e) => e.name))].join(",") + ")");
+	expect(String(w.browser.selId) === "201", "and the row drawn selected follows the game's selection");
+	// A press applies exactly the pressed upgrade through the game's own handler.
+	w.reset();
+	w.browser.onAct("leaf", "204");
+	expect(same(w.game.placed, [204]) && w.sent.filter((e) => e.name === "ShipEditor_SelectedUpgrade").length === 1, "a press applies the pressed upgrade once (" + JSON.stringify(w.game.placed) + ")");
+	expect(w.sent.every((e) => e.name === "ShipEditor_PreviewUpgrade" || e.name === "ShipEditor_SelectedUpgrade") && w.menus.length === 0, "nothing of Add Parts is sent and no part menu opens (" + [...new Set(w.sent.map((e) => e.name))].join(",") + ")");
+	// A rested pointer on a row selects it in the game's list, which previews it.
+	w.reset();
+	w.browser.selectPart("203");
+	expect(same(w.game.previews, [203]) && String(w.list.selectedEntry.uFormID) === "203", "the pointer on a row selects it in the game's list, and the game previews it");
+});
+
+scenario("in the Upgrade Ship list a pill narrows only by the player's press and adds no part of another tab", () => {
+	const w = reachWorld();
+	w.add(deimosPill());
+	w.press("p1");
+	expect(w.reach().length === 3, "in Add Parts the pill lists the maker's parts of the other tabs");
+	// The upgrades: two are Deimos's, three are not.
+	const upgrades = [part(31, "Engine A"), part(33, "Engine C"), part(32, "Engine B"), part(51, "Engine D"), part(52, "Engine E")];
+	const show = () => { w.game.hide(); w.game.tabs = [{ name: "ENGINES", parts: upgrades, stat: "$THRUST" }]; w.game.index = 0; w.game.upgrade = true; w.game.show(); };
+	w.reset();
+	show();
+	expect(same(w.lines(), ["Engine A", "Engine C"]) && w.reach().length === 0, "the pill the player left on narrows the upgrades to its maker and adds no part of another tab (" + w.lines().join(" | ") + ")");
+	expect(w.status() === " \u00B7 3 hidden by pills or Find", "the status line counts the upgrades it hides (" + w.status() + ")");
+	expect(w.notes.indexOf("PARTS upgrade tab=ENGINES game=5 listed=5 shown=2 closed=0 pills=1") >= 0, "and the log tells the game's five from the two shown (" + JSON.stringify(w.notes.filter((n) => n.indexOf("PARTS upgrade") === 0)) + ")");
+	// Clear turns it off: every upgrade is back.
+	w.browser.onAct("clear");
+	expect(same(w.browser.leaves.map((r) => String(r.name)), ["Engine A", "Engine C", "Engine B", "Engine D", "Engine E"]) && w.status().indexOf("hidden") < 0, "Clear turns the pill off and all five upgrades are listed, none hidden (" + w.lines().join(" | ") + ")");
+	expect(w.list.entries.length === 5, "and the game's list holds all five again");
 });
 
 console.log("");

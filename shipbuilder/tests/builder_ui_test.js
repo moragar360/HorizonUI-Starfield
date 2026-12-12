@@ -25,12 +25,15 @@
 //    Assign panel draws the line that says what a save does for a module selected on
 //    the ship, and moves its controls down by exactly that line; 11. a key opens the
 //    Tag dropdown on the part's own tag, or on the first tag in use when it has none.
+// For the Upgrade Ship list: 12. the strip above the list draws the category tiles,
+//    their hint and Find's scope switch in Add Parts and none of them above the
+//    upgrades, where there are no categories to pick.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/builder_ui_test.js
 // Dependencies: lib/as_harness.js, lib/as_screen.js. Text is measured by a fixed rule
 //    there, so these are layout rules, not pixel positions in the game.
-// Author: Moragar. Last modified: 2026-12-11.
+// Author: Moragar. Last modified: 2026-12-12.
 "use strict";
 
 const path = require("path");
@@ -1127,6 +1130,39 @@ scenario("the list header has a divider per column that takes a drag", () => {
 	expect(same(settings, [["Columns", "Engines_ColW", "massw115"]]), "the release saves the width under the tab's key (" + JSON.stringify(settings) + ")");
 	paint();
 	expect(Math.abs(widthOf("mass") - (massBefore + 40)) < 0.01, "and the width stays");
+});
+
+// ---- 4b. the strip above the list, in Add Parts and above the upgrades --------------------
+
+// Purpose: the strip above the parts list as the browser draws it.
+// Inputs: upgrade, true for the Upgrade Ship list. Outputs: the texts drawn, in order,
+//    the ids of the controls recorded, and the height used.
+function stripTop(t, upgrade) {
+	t.env.HorizonShipBuilder = t.Hub.statics;
+	const b = screen.build(t.Box, t.Browser, [t.kit], false);
+	new screen.Sprite().addChild(b);
+	Object.assign(b, {
+		hsb: { padOn: false, keyFind: "F", keyName: (ev) => (ev === "PrevCategory" ? "A" : ev === "NextCategory" ? "D" : ""), closeCap: () => "Esc", pills: { onFor: () => [] }, note() {} },
+		data: { sPrevCategoryName: "Cockpits", sNextCategoryName: "Habs" }, readOnly: false, upgrade, tabName: "Engines", tabId: "Engines",
+		horizonCat: "", browseTab: "", customNames: [], rows: [], findAll: true, findOn: false, findText: "", findShown: "", ringList: [], catIndex: 0, catTotal: 3,
+	});
+	b.wipe();
+	const height = b.paintStripTop(501, 16, 14, false) - 14;
+	return { texts: screen.textsOf(b).map((f) => String(f.text)), hits: b.hits.map((h) => String(h.id)), height };
+}
+
+scenario("the category tiles, their hint and Find's scope are drawn in Add Parts and not above the upgrades", () => {
+	const t = load();
+	const add = stripTop(t, false);
+	const hint = add.texts.find((s) => s.indexOf("Pick a category") === 0);
+	expect(hint !== undefined && hint.indexOf("returns to the parts") > 0, "Add Parts draws the category hint (" + JSON.stringify(hint) + ")");
+	expect(add.hits.indexOf("tab") >= 0 && add.hits.indexOf("grid") >= 0 && add.hits.indexOf("scope") >= 0, "with the category tiles, the grid and Find's scope switch (" + add.hits.join(",") + ")");
+	expect(add.texts.indexOf("All categories") >= 0 && add.texts.some((s) => s.indexOf("Find every") === 0), "and Find says it searches every category (" + JSON.stringify(add.texts) + ")");
+	const up = stripTop(t, true);
+	expect(same(up.texts, ["ENGINES", "Find engines", "F"]), "above the upgrades the strip is the list's name and its Find (" + JSON.stringify(up.texts) + ")");
+	expect(same(up.hits, ["find", "collapse"]), "no category tile, grid or scope switch takes a press there (" + up.hits.join(",") + ")");
+	expect(up.texts.every((s) => s.indexOf("category") < 0 && s.indexOf("categories") < 0), "and no line tells the player to pick a category");
+	expect(up.height < add.height, "the strip is shorter by the rows it does not draw (" + up.height + " against " + add.height + ")");
 });
 
 // ---- 5. a pick menu and the keys ---------------------------------------------------------

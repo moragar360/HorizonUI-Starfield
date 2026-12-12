@@ -548,10 +548,13 @@ package
       // Outputs: the ring table entry for the open tab. While a lap or a tile click is
       //    under way the landing is only a step: no rows, no maker request, no feed.
       //    Otherwise the rows, makers, groups, the game list feed and the selection
-      //    are built for this tab, once.
-      // Dependencies: noteRing, startLap, lapStep, jumpLanding, retryJump. Runs once
-      //    per list the game sends. Not per frame.
-      // Author: Moragar. Last modified: 2026-12-08.
+      //    are built for this tab, once. An Upgrade Ship list (bIsUpgradeMode) is
+      //    always built, from every entry the game sent, and is never a step. The
+      //    first Add Parts list after it, in the same palette show, asks for a lap
+      //    when the ring was not read to its end.
+      // Dependencies: noteRing, startLap, lapStep, jumpLanding, retryJump, upgradeList,
+      //    noteUpgrade. Runs once per list the game sends. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-12.
       internal function onParts(param1:Object):void
       {
          // Several PartEntries can arrive inside one category offset. Keep the last
@@ -576,6 +579,7 @@ package
          // the ship narrows it), so a show starts the table over and asks for a lap.
          var shownNow:Boolean = !this.paletteShown;
          this.paletteShown = true;
+         var wasUpgrade:Boolean = this.upgrade;
          this.upgrade = Boolean(param1.bIsUpgradeMode);
          if(shownNow)
          {
@@ -602,6 +606,17 @@ package
          this.statId = HsbPillModel.columnId(String(param1.sStatName1)).toLowerCase();
          if(this.statId.length == 0) { this.statId = "stat1"; }
          var list:Array = param1.aPartList as Array;
+         // The Upgrade Ship list is the game's own list for one system. Nothing of the
+         // Add Parts view may stand in for it, narrow it or hold it back (upgradeList).
+         if(this.upgrade) { this.upgradeList(shownNow || !wasUpgrade || this.tabName != wasTab); }
+         else if(wasUpgrade)
+         {
+            // Back on an Add Parts list: a Find typed for the upgrades was for that list.
+            if(this.dropFind()) { this.hsb.note("PARTS upgrade left, Find emptied"); }
+            // The palette was not hidden in between, so no show asked for a lap, and
+            // the ring was not read to its end: one lap is asked for now.
+            if(!shownNow && !this.ringClosed) { this.lapWanted = true; }
+         }
          if(!this.upgrade)
          {
             this.catIndex = int(param1.iCategoryIndex);
@@ -709,6 +724,7 @@ package
          this.missId = "";
          this.rebuild();
          this.noteView();
+         this.noteUpgrade(list);
          this.refeed();
          this.ensureVisible(this.selId);
          this.selectLanded();
@@ -718,6 +734,126 @@ package
          this.syncList();
          // The Selected Module card's ASSIGN follows the part list (assignTarget).
          this.hsb.mark("Module");
+      }
+
+      // ---- the Upgrade Ship list ------------------------------------------------------------
+
+      // The Upgrade list's groups keep their own open flags under this prefix, apart
+      // from the Add Parts groups of the same makers (groupKey).
+      private static const UPGRADE_GROUP:String = "up:";
+
+      // Purpose: make the browser show the Upgrade Ship list as the game sent it.
+      // Inputs: true when the list is a new one: the palette was just shown, the list
+      //    before it was an Add Parts list, or the game named another system.
+      // Outputs: what belongs to the Add Parts view is put away, so it can neither
+      //    stand in for the upgrades nor narrow them: a saved tab or a custom category
+      //    in view, the category grid and its maker chip, a lap or a tile click under
+      //    way, and a pick that waited for its tab (it would be selected, or applied,
+      //    in this list). For a new list the Find text is emptied too (dropFind): it
+      //    was typed for another list. Find's scope is left as the player set it and
+      //    is not used here (findEverywhere). Pills stay: a pill is on only by the
+      //    player's own press, the status line counts what it hides and Clear turns
+      //    it off. One log line names what was put away (fixed words only).
+      // Dependencies: endLap, clearJump, endKeys, dropFind. Called from onParts for an
+      //    upgrade list only, before its rows are built. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function upgradeList(param1:Boolean):void
+      {
+         var left:Array = [];
+         if(this.lap != null || this.jumpIdx >= 0) { left.push("scan"); }
+         this.endLap("upgrade");
+         this.clearJump();
+         this.jumpHint = "";
+         this.lapWanted = false;
+         this.probeAt = -1;
+         if(this.landFormId.length > 0 || this.landName.length > 0) { left.push("pick"); }
+         this.landFormId = "";
+         this.landName = "";
+         this.landPlace = false;
+         if(this.browseTab.length > 0) { left.push("saved tab"); }
+         this.browseTab = "";
+         this.browseNote = "";
+         if(this.horizonCat.length > 0) { left.push("category"); }
+         this.horizonCat = "";
+         if(this.grid || this.makerChip.length > 0) { left.push("grid"); }
+         this.grid = false;
+         this.gridFocus = -1;
+         this.makerChip = "";
+         if(param1 && this.dropFind()) { left.push("find"); }
+         this.movedSel = "";
+         this.endKeys("upgrade");
+         if(left.length > 0) { this.hsb.note("PARTS upgrade put away " + left.join(",")); }
+      }
+
+      // Purpose: empty the Find text where the list it was typed for is gone: a new
+      //    Upgrade Ship list, and the first Add Parts list after the upgrades. Find
+      //    never crosses between the two, so neither opens narrowed by the other's.
+      // Inputs: none. Outputs: true when there was a text or the field was being
+      //    typed in; the text, its results and the typing are then ended. The caller
+      //    builds the list next, so nothing is rebuilt or fed here.
+      // Dependencies: stopFind. Called from onParts only. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function dropFind():Boolean
+      {
+         if(this.findText.length == 0 && this.findShown.length == 0 && !this.findOn) { return false; }
+         this.findText = "";
+         this.findShown = "";
+         this.findWait = 0;
+         if(this.findOn) { this.stopFind(); }
+         return true;
+      }
+
+      // Purpose: one log line per Upgrade Ship list, so a list the game made short can
+      //    be told from one Horizon narrowed without a debugger.
+      // Inputs: the game's entry array. Outputs: one note when the line differs from
+      //    the last one: the game's category name, how many entries the game sent
+      //    (game), how many became rows (listed; an entry with no form id is not a
+      //    row), how many pass the pills and Find (shown), how many of those sit in
+      //    closed groups, how many pills are on, and whether Find is. Counts only.
+      // Dependencies: rows, shownCount, closedRows, viewNoted. Called from onParts
+      //    after the list is built; does nothing for an Add Parts list. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function noteUpgrade(param1:Array):void
+      {
+         if(!this.upgrade) { return; }
+         var line:String = "PARTS upgrade tab=" + this.tabName + " game=" + (param1 != null ? param1.length : 0) + " listed=" + this.rows.length + " shown=" + this.shownCount() +
+            " closed=" + this.closedRows + " pills=" + this.hsb.pills.onFor(this.tabId).length + (this.findText.length > 0 ? " find=on" : "");
+         if(line == this.viewNoted) { return; }
+         this.viewNoted = line;
+         this.hsb.note(line);
+      }
+
+      // The flag key of a maker, type or size group: the Upgrade list's groups have
+      // their own, so opening or closing one there leaves the Add Parts groups alone.
+      private function groupKey(param1:String):String
+      {
+         return this.upgrade ? UPGRADE_GROUP + param1 : param1;
+      }
+
+      // Purpose: whether the group under a flag key (groupKey) is open.
+      // Outputs: an Add Parts group is closed until the player opens it (flag true:
+      //    open). A group of the Upgrade list is open until the player closes it (flag
+      //    true: closed): that list is the handful of upgrades the game offers for
+      //    one system, and every one of them is in view when it opens. The group
+      //    toggle flips the flag in both.
+      private function groupOpen(param1:String):Boolean
+      {
+         return this.upgrade ? this.open[param1] != true : this.open[param1] == true;
+      }
+
+      // Opens the group under a flag key and builds the list again, when it was closed.
+      private function openGroup(param1:String):void
+      {
+         if(this.groupOpen(param1)) { return; }
+         this.open[param1] = !this.upgrade;
+         this.rebuild();
+      }
+
+      // Whether Find looks in every category. Never for the Upgrade list: its Find
+      // narrows the game's upgrades, and a part of another category is not an upgrade.
+      private function findEverywhere():Boolean
+      {
+         return this.findAll && !this.upgrade;
       }
 
       // ---- saved part lists ----------------------------------------------------------------
@@ -2844,6 +2980,8 @@ package
       // is fed in (every matching part, even inside closed groups, so arrows reach them).
       // After the open tab's own parts come the parts of other tabs that a pill names
       // (pillReach): saved rows, never fed to the game's list.
+      // The Upgrade list is the game's entries alone: none is left out for the category
+      // the player gave it, no saved row joins it, and its groups start open (groupOpen).
       private function rebuild():void
       {
          this.reachShown = 0;
@@ -2874,7 +3012,9 @@ package
          var awayAll:int = 0;
          while(i < this.rows.length)
          {
-            var rowCat:String = this.rows[i].category != null ? String(this.rows[i].category) : "";
+            // An upgrade is listed here whatever category the player gave the part:
+            // the Upgrade list has no other category to show it under.
+            var rowCat:String = !this.upgrade && this.rows[i].category != null ? String(this.rows[i].category) : "";
             if(rowCat.length > 0 && rowCat != this.tabName) { awayAll++; }
             if(this.passes(this.rows[i],c)) { shown.push(this.rows[i]); }
             i++;
@@ -2891,14 +3031,15 @@ package
          // Parts missing from both JSON files get their own group, so a new mod stays
          // visible. The game's own tab for a part does not change.
          var rest:Array = [];
-         var moved:Array = this.movedHere();
+         // A part moved to a category of this name is not one of the game's upgrades.
+         var moved:Array = this.upgrade ? [] : this.movedHere();
          this.movedShown = moved.length;
          var loose:Array = [];
          i = 0;
          while(i < shown.length)
          {
             var movedRow:Object = shown[i];
-            var movedCat:String = movedRow.category != null ? String(movedRow.category) : "";
+            var movedCat:String = !this.upgrade && movedRow.category != null ? String(movedRow.category) : "";
             if(movedCat.length > 0 && movedCat != this.tabName) { }
             else if(String(movedRow.maker) == "Unsorted") { loose.push(movedRow); }
             else { rest.push(movedRow); }
@@ -2933,8 +3074,9 @@ package
             {
                var maker:String = String(makers[g]);
                var parts:Array = groups[maker] as Array;
-               var openG:Boolean = finding || this.open["m:" + maker] == true;
-               out.push({"type":"group","key":"m:" + maker,"label":maker,"rows":parts,"open":openG,"depth":0});
+               var makerKey:String = this.groupKey("m:" + maker);
+               var openG:Boolean = finding || this.groupOpen(makerKey);
+               out.push({"type":"group","key":makerKey,"label":maker,"rows":parts,"open":openG,"depth":0});
                var subs:Array = mode == "both" ? this.makerGroups(parts) : this.subGroups(parts);
                var s:int = 0;
                while(s < subs.length)
@@ -2943,8 +3085,8 @@ package
                   var nest:Boolean = mode == "maker" ? (sg.rows.length >= 2 && this.sizesOnTab) : (mode == "both" && subs.length >= 2);
                   if(nest)
                   {
-                     var key:String = (mode == "maker" ? "s:" : "k:") + maker + "|" + sg.size;
-                     var openS:Boolean = finding || this.open[key] == true;
+                     var key:String = this.groupKey((mode == "maker" ? "s:" : "k:") + maker + "|" + sg.size);
+                     var openS:Boolean = finding || this.groupOpen(key);
                      var subName:String = mode == "maker" ? this.subLabel(sg.size) : String(sg.size);
                      if(openG) { out.push({"type":"sub","key":key,"label":subName,"rows":sg.rows,"open":openS,"depth":1}); }
                      var r:int = 0;
@@ -3761,7 +3903,7 @@ package
             var r:Object = this.leaves[i];
             if(String(r.id) == param1)
             {
-               var movedName:String = r.category != null ? String(r.category) : "";
+               var movedName:String = !this.upgrade && r.category != null ? String(r.category) : "";
                if(movedName.length > 0)
                {
                   var ck:String = "c:" + movedName;
@@ -3775,18 +3917,9 @@ package
                if(movedName.length == 0 && String(r.maker) != "Unsorted" && mode != "off" && !this.grid)
                {
                   var gname:String = mode == "type" ? this.kindOf(r) : String(r.maker);
-                  var key:String = "m:" + gname;
-                  if(this.open[key] != true) { this.open[key] = true; this.rebuild(); }
-                  if(mode == "maker" && this.sizesOnTab)
-                  {
-                     var sk:String = "s:" + String(r.maker) + "|" + String(r.size);
-                     if(this.open[sk] != true) { this.open[sk] = true; this.rebuild(); }
-                  }
-                  else if(mode == "both")
-                  {
-                     var kk:String = "k:" + String(r.maker) + "|" + this.kindOf(r);
-                     if(this.open[kk] != true) { this.open[kk] = true; this.rebuild(); }
-                  }
+                  this.openGroup(this.groupKey("m:" + gname));
+                  if(mode == "maker" && this.sizesOnTab) { this.openGroup(this.groupKey("s:" + String(r.maker) + "|" + String(r.size))); }
+                  else if(mode == "both") { this.openGroup(this.groupKey("k:" + String(r.maker) + "|" + this.kindOf(r))); }
                }
                break;
             }
@@ -4715,11 +4848,12 @@ package
       }
 
       // Purpose: whether the list shows Find hits from every category and not the
-      //    open tab's rows. Inputs: findShown, findAll, findPool. Outputs: true or false.
-      // Dependencies: findPool. Author: Moragar. Last modified: 2026-12-10.
+      //    open tab's rows. Inputs: findShown, findAll, findPool. Outputs: true or false;
+      //    never true for the Upgrade Ship list (findEverywhere).
+      // Dependencies: findEverywhere, findPool. Author: Moragar. Last modified: 2026-12-12.
       private function findListed():Boolean
       {
-         return this.findShown.length > 0 && this.findAll && this.findPool() > 0;
+         return this.findShown.length > 0 && this.findEverywhere() && this.findPool() > 0;
       }
 
       // Purpose: whether a list row is drawn as the selected part.
@@ -4748,7 +4882,7 @@ package
       internal function findMissText():String
       {
          var shown:String = this.findText.length > 24 ? this.findText.substring(0,23) + "\u2026" : this.findText;
-         if(this.findAll && this.findPool() > 0)
+         if(this.findEverywhere() && this.findPool() > 0)
          {
             return "No matches for \u201C" + shown + "\u201D in any category";
          }
@@ -6645,13 +6779,18 @@ package
             this.paintDots(param2 + 14 + qT.width + 12,clx - 12,y + navH / 2);
             y += navH + NAV_GAP;
          }
-         var stepLb:String = HsbKit.capWords(this.hsb.keyName("PrevCategory"));
-         var stepRb:String = HsbKit.capWords(this.hsb.keyName("NextCategory"));
-         var hint:TextField = k.text(13,HsbKit.MUTED);
-         k.put(hint,"Pick a category \u00B7 " + (stepLb.length > 0 ? stepLb : "LB") + " / " + (stepRb.length > 0 ? stepRb : "RB") + " step \u00B7 " + this.closeWord() + " returns to the parts");
-         k.fit(hint,param1 - param2 * 2);
-         this.add(hint,param2,y);
-         y += hint.height + 2;
+         // The category hint goes with the category tiles: the Upgrade list has neither,
+         // and its two step keys move through the ship's systems instead.
+         if(!this.upgrade)
+         {
+            var stepLb:String = HsbKit.capWords(this.hsb.keyName("PrevCategory"));
+            var stepRb:String = HsbKit.capWords(this.hsb.keyName("NextCategory"));
+            var hint:TextField = k.text(13,HsbKit.MUTED);
+            k.put(hint,"Pick a category \u00B7 " + (stepLb.length > 0 ? stepLb : "LB") + " / " + (stepRb.length > 0 ? stepRb : "RB") + " step \u00B7 " + this.closeWord() + " returns to the parts");
+            k.fit(hint,param1 - param2 * 2);
+            this.add(hint,param2,y);
+            y += hint.height + 2;
+         }
          if(this.isCustom(this.horizonCat))
          {
             var rw:Number = k.button(this,param2,y,"Rename","outline","renamecat",null,k.u(28));
@@ -6683,7 +6822,8 @@ package
          var fx:Number = titleX + Math.max(k.u(70),title.width + 8);
          var collapseW:Number = k.u(30);
          var fw:Number = param1 - param2 - fx - collapseW - 6;
-         this.findBox(fx,y,fw,k.u(32),this.findAll ? "Find every category" : (viewName.length > 0 ? "Find " + viewName.toLowerCase() : "Find parts"));
+         // The field names where Find looks: the Upgrade list's Find looks in that list.
+         this.findBox(fx,y,fw,k.u(32),this.findEverywhere() ? "Find every category" : (viewName.length > 0 ? "Find " + viewName.toLowerCase() : "Find parts"));
          var cb:Number = k.u(22);
          // While the player types in Find, the button beside the field applies the text (as
          // ENTER does) instead of folding the browser away: players read it as the field's
@@ -7371,7 +7511,7 @@ package
             if(findMiss)
             {
                var how:TextField = k.text(13,HsbKit.MUTED);
-               if(searching && this.findAll)
+               if(searching && this.findEverywhere())
                {
                   k.put(how,"Searched every category: the maker list and every tab opened");
                }
