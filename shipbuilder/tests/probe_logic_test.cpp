@@ -6398,7 +6398,8 @@ static void CheckBarAssign(const fs::path& root)
 			CountOf(hub, "this.noteKeys();") == 6 && CountOf(settings, "noteKeys();") == 3 && !Has(FunctionBody(hub, "pushState"), "noteKeys") && !Has(FunctionBody(hub, "paintCluster"), "noteKeys") &&
 			!Has(noteKeys, "getTimer") && !Has(keyRow, "getTimer"),
 		"the KEYS line is written with the probe on, when the map, the device or a key changes, and never from a paint or the state line");
-	Expect(Has(readme, "`KEYS hide=<key|off|game:event> find=<...> assign=<...>`") && Has(readme, "H is a gameplay key of the game") &&
+	Expect(Has(readme, "`KEYS hide=<on|off|game:event> find=<...> assign=<...>`") && Has(readme, "H is a gameplay key of the game") && !Has(noteKeys, "key.toUpperCase()") &&
+			Has(readme, "It never holds key names, typed characters, pill or scheme names, or file contents.") &&
 			Has(readme, "Type an h in Find and in the Rename Ship field"),
 		"the readme says why H did nothing, what the KEYS line shows and how to check the key in game");
 	Expect(InOrder(FunctionBody(hub, "wantsEvent", "public"), {"if(param2 && !capture && this.assignOn && param1.length > 0 && param1 == this.padAssignEvent && this.hotkeysAllowed())", "this.note(\"ASSIGN by=pad\");", "this.openAssign();"}) && Has(hub, "\"Xenon_Select\":\"VIEW\""),

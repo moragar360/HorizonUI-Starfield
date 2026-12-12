@@ -2890,11 +2890,13 @@ package
       //    alone. Nothing is read or written without the probe, as for the
       //    controller's bindings (notePadMap).
       // Inputs: none; reads the three key settings and the control map. Outputs: when
-      //    the answer changed, KEYS hide=<key|off|game:event> find=<...> assign=<...>
-      //    [outside=<key>:<context>:<event>,...]: the key Horizon watches for, off for
-      //    a key turned off, game:<event> for a key left to the game because a builder
-      //    context has it. outside= lists a key another context of the game has too,
-      //    which does not take it from Horizon. Key, event and context names only.
+      //    the answer changed, KEYS hide=<on|off|game:event> find=<...> assign=<...>
+      //    [outside=<hide|find|assign>:<context>:<event>,...]: on for a key Horizon
+      //    watches for, off for a key turned off, game:<event> for a key left to the
+      //    game because a builder context has it. outside= lists a key another context
+      //    of the game has too, which does not take it from Horizon. The game's event
+      //    and context names only: the log never holds a key name, so the keys
+      //    themselves are not written.
       // Dependencies: keyRow, note. Called when the control map, the device or a key
       //    setting changes, and when the probe is turned on. Not per frame.
       // Author: Moragar. Last modified: 2026-12-12.
@@ -2911,9 +2913,9 @@ package
             var key:String = String(keys[i]);
             var live:Boolean = key.length == 1 && key != "0";
             var row:Object = live ? this.keyRow(key,true) : null;
-            line += " " + names[i] + "=" + (!live ? "off" : (row != null ? "game:" + String(row.strUserEventName) : key.toUpperCase()));
+            line += " " + names[i] + "=" + (!live ? "off" : (row != null ? "game:" + String(row.strUserEventName) : "on"));
             var other:Object = live ? this.keyRow(key,false) : null;
-            if(other != null) { outside.push(key.toUpperCase() + ":" + String(other.sContextName) + ":" + String(other.strUserEventName)); }
+            if(other != null) { outside.push(names[i] + ":" + String(other.sContextName) + ":" + String(other.strUserEventName)); }
             i++;
          }
          if(outside.length > 0) { line += " outside=" + outside.join(","); }

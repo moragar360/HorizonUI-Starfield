@@ -399,7 +399,7 @@ scenario("with the probe on, a switch to the controller writes the controller's 
 	quiet.hub.onControlMap(feed);
 	const keys = barHub(t, { debugOn: true });
 	keys.hub.onControlMap(KEYBOARD_MAP);
-	expect(same(quiet.notes, ["PAD ui=1 src=feed rows=25"]) && same(keys.notes, ["KEYS hide=H find=/ assign=N"]), "no bindings are written without the probe, or for the keyboard (only the line about Horizon's own keys: " + JSON.stringify(keys.notes) + ")");
+	expect(same(quiet.notes, ["PAD ui=1 src=feed rows=25"]) && same(keys.notes, ["KEYS hide=on find=on assign=on"]), "no bindings are written without the probe, or for the keyboard (only the line about Horizon's own keys: " + JSON.stringify(keys.notes) + ")");
 });
 
 scenario("Horizon's own keyboard keys show no cap with a controller, and a popup closes on the game's Cancel button", () => {
@@ -821,7 +821,7 @@ scenario("the Hide all key acts when the game has H only outside the builder, an
 	expect(w.hub.keyClash("H") === "" && w.hub.keyClash("h") === "", "H on a gameplay action is not a clash in the builder (" + JSON.stringify(w.hub.keyClash("H")) + ")");
 	expect(field(state(), "hide") === 72 && field(state(), "find") === 47 && field(state(), "assign") === 78, "STATE tells the plugin to watch for H, with / and N as before (" + state() + ")");
 	expect(same(w.clusterTexts(), ["HIDE ALL", "H"]) && settingsNote() === false, "the header button shows its key and Settings does not flag it");
-	expect(same(keysLines(), ["KEYS hide=H find=/ assign=N outside=H:MainGameplay:GameplayAction"]), "with the probe on the log says the key is Horizon's and where else the game has it (" + JSON.stringify(keysLines()) + ")");
+	expect(same(keysLines(), ["KEYS hide=on find=on assign=on outside=hide:MainGameplay:GameplayAction"]), "with the probe on the log says the key is Horizon's and where else the game has it, without naming the key (" + JSON.stringify(keysLines()) + ")");
 	w.notes.length = 0;
 	expect(pressKey("h") === "hide" && w.hub.hideAll === true && same(w.notes, ["HIDEALL 1 panels=8"]), "pressing H turns Hide all on (" + JSON.stringify(w.notes) + ")");
 	w.frame();
@@ -860,7 +860,7 @@ scenario("the Hide all key acts when the game has H only outside the builder, an
 	w.frame();
 	expect(w.hub.keyClash("H") === "BuilderAction" && field(state(), "hide") === 0 && field(state(), "assign") === 78, "H on a builder action is left to the game (" + state() + ")");
 	expect(same(w.clusterTexts(), ["HIDE ALL"]) && settingsNote() === true, "the header button shows no key and Settings says the game also uses it");
-	expect(same(keysLines(), ["KEYS hide=game:BuilderAction find=/ assign=N outside=H:MainGameplay:GameplayAction"]), "the log names the builder action (" + JSON.stringify(keysLines()) + ")");
+	expect(same(keysLines(), ["KEYS hide=game:BuilderAction find=on assign=on outside=hide:MainGameplay:GameplayAction"]), "the log names the builder action (" + JSON.stringify(keysLines()) + ")");
 	expect(pressKey("h") === "game" && w.hub.hideAll === false, "pressing H is then the game's");
 	w.press();
 	expect(w.hub.hideAll === true, "and the header button still hides everything");
@@ -874,9 +874,9 @@ scenario("the Hide all key acts when the game has H only outside the builder, an
 	expect(field(state(), "hide") === 0 && pressKey("h") === "game", "a key turned off is watched for by no one");
 	t.Hub.proto.applyKey.call(w.hub, "keyhide", "H");
 	w.hub.onControlMap(PAD_MAP);
-	expect(same(keysLines(), ["KEYS hide=K find=/ assign=N", "KEYS hide=off find=/ assign=N", "KEYS hide=game:BuilderAction find=/ assign=N outside=H:MainGameplay:GameplayAction", "KEYS hide=H find=/ assign=N"]),
+	expect(same(keysLines(), ["KEYS hide=on find=on assign=on", "KEYS hide=off find=on assign=on", "KEYS hide=game:BuilderAction find=on assign=on outside=hide:MainGameplay:GameplayAction", "KEYS hide=on find=on assign=on"]),
 		"each change of a key or of the device writes one line (" + JSON.stringify(keysLines()) + ")");
-	expect(keysLines().every((n) => /^KEYS hide=(off|game:[A-Za-z0-9_]+|\S) find=(off|game:[A-Za-z0-9_]+|\S) assign=(off|game:[A-Za-z0-9_]+|\S)( outside=\S:[A-Za-z0-9_]*:[A-Za-z0-9_]+(,\S:[A-Za-z0-9_]*:[A-Za-z0-9_]+)*)?$/.test(n)), "in one fixed form: key, event and context names only");
+	expect(keysLines().every((n) => /^KEYS hide=(on|off|game:[A-Za-z0-9_]+) find=(on|off|game:[A-Za-z0-9_]+) assign=(on|off|game:[A-Za-z0-9_]+)( outside=(hide|find|assign):[A-Za-z0-9_]*:[A-Za-z0-9_]+(,(hide|find|assign):[A-Za-z0-9_]*:[A-Za-z0-9_]+)*)?$/.test(n)), "in one fixed form: the game's event and context names, and no key name");
 	// Without the probe nothing is read or written.
 	const quiet = hideHub(t);
 	quiet.hub.onControlMap({ uiController: 0, vMappedEvents: mapRows([GAMEPLAY_H_ROW].concat(BUILDER_KEY_ROWS)) });
