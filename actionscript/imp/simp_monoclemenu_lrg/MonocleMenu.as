@@ -1301,6 +1301,7 @@ package
 
 
 
+
       // ===================== Horizon UI Scanner (monoclemenu) =====================
       // ORIGINAL CODE (Horizon UI) v0.41.0. apply_scanner_hooks.ps1 inserts this block into the game's own MonocleMenu
       // class (exported from the player's monoclemenu.swf on the PC); no game script text is stored in the kit.
@@ -1646,6 +1647,7 @@ package
          if(this.hzsReading) { return; }
          if(this.hzsReadT >= 0 && getTimer() - this.hzsReadT < HZS_REREAD_MS) { return; }
          this.hzsOpenReads++;
+         try { this.hzsCloseLoot(null); } catch(eOpenL:Error) { }
          this.hzsRead();
       }
       private function hzsOnMD(e:FromClientDataEvent) : void { try { this.hzsMD = e.data; this.hzsGot.md = 1; this.hzsDirty = true; } catch(x:Error) { } }
@@ -1819,6 +1821,22 @@ package
          }
       }
       private function hzsOnPD(e:FromClientDataEvent) : void { try { this.hzsPD = e.data; this.hzsGot.pd = 1; } catch(x:Error) { } }
+      // Purpose: close the vanilla loot box the scanner opens on a container or a loose item.
+      // MonocleMenu_StartContainerView is the inventory container. While the hand scanner is up it
+      // opens as an empty frame next to the object, and the hover point it leaves behind hides later
+      // object names. Horizon already draws the name. Stop is sent on the pick that would have opened
+      // the box, and once when the scanner finishes opening. It is not sent on a frame.
+      // Inputs: the applied pick, or null to use the pick the menu already has.
+      // Outputs: one MonocleMenu_StopContainerView when the pick is a container or a loose item card.
+      // Dependencies: STOP_CONTAINER_VIEW, PICK_TYPE_CONTAINER, PICK_TYPE_LOOSE_ITEM.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function hzsCloseLoot(d:Object) : void
+      {
+         var t:uint = d != null ? uint(d.uPickRefType) : uint(this.CurrentPickRefType);
+         var item:Boolean = d != null ? d.bUseItemCard === true : this.UseItemCard === true;
+         if(t != uint(this.PICK_TYPE_CONTAINER) && !(t == uint(this.PICK_TYPE_LOOSE_ITEM) && item)) { return; }
+         try { BSUIDataManager.dispatchEvent(new Event(this.STOP_CONTAINER_VIEW)); } catch(eL:Error) { }
+      }
       // v0.40.2: called by the hook at the very end of the game's onPickDataUpdate, i.e. only when the game has applied a pick
       // (its own 5-frame pick delay returns before that line). The provider object is reused for every update, so the
       // values are copied here (arrays too) and everything the pick drives is drawn now, from this copy.
@@ -1830,6 +1848,8 @@ package
             var c:Object = {};
             for(var k:String in d) { var v:* = d[k]; c[k] = v is Array ? (v as Array).slice() : v; }
             if(c.uPickRefType === undefined) { c = d; }   // v0.40.3: a copy with nothing in it never blanks the pick panels
+            else if((c.sName == null || String(c.sName).length == 0) && d.sName != null && String(d.sName).length > 0) { c.sName = String(d.sName); }
+            try { this.hzsCloseLoot(c); } catch(ePickL:Error) { }
             this.hzsPA = c;
             this.hzsDirty = true;
             var pid:String = uint(c.uFormID) + "|" + uint(c.uHandle) + "|" + uint(c.uPickRefType);
@@ -1839,9 +1859,10 @@ package
             this.hzsAimFromPick(c);
             // A person pick has no screen point of its own. Retest the hover point we already have, so the
             // root-to-head span follows the pick type. Same call the rollover event makes. Not a frame tick.
-            // 0.44.1 round 7b: a new person with no hover point since the previous pick was applied is not judged
-            // by that older point (it belongs to the previous target); the next point decides.
-            if(idNew && uint(c.uPickRefType) == this.PICK_TYPE_NPC && !this.hzsRollFresh) { this.hzsAimStale = true; this.hzsAim = true; this.hzsRetSig = null; }
+            // A new pick with no hover point since the previous one is not judged by that older point. The loot
+            // box leaves a point off the crosshair and then stops sending points, which hid every later object
+            // name. A follower was spared because only a person skipped that stale point. The next real point decides.
+            if(idNew && !this.hzsRollFresh) { this.hzsAimStale = true; this.hzsAim = true; this.hzsRetSig = null; }
             else if(this.hzsRollHave) { this.hzsAimApply(); }
             if(idNew) { this.hzsRollFresh = false; }
             // v0.40.3: drawn at once only when the pick itself changes (form, handle, type, bounty); progress updates of the

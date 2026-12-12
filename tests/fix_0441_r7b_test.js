@@ -46,6 +46,8 @@ function personPick() {
 function scanner() {
 	const h = R.baseHost({
 		PICK_TYPE_NONE: NONE, PICK_TYPE_RESOURCE: 1, PICK_TYPE_FLORA: FLORA, PICK_TYPE_FAUNA: 3, PICK_TYPE_NPC: NPC, PICK_TYPE_OBJECT: OBJECT, PICK_TYPE_MAP_MARKER: 6,
+		PICK_TYPE_CONTAINER: 7, PICK_TYPE_LOOSE_ITEM: 8, STOP_CONTAINER_VIEW: "MonocleMenu_StopContainerView", UseItemCard: false,
+		Event: function(type) { this.type = type; }, lootStops: [], uint: (v) => Number(v) >>> 0,
 		HZS_AIM_FRAC: 0.08, HZS_AIM_TAN_HH: 0.916331177, HZS_AIM_CHEST: 1.4, HZS_AIM_HEAD: 1.7, HZS_AIM_LIFT_NEAR: 1,
 		Math: Math, Number: Number, String: String,
 		stage: { stageWidth: 1920, stageHeight: 1080 },
@@ -63,8 +65,9 @@ function scanner() {
 		hzsDInfo(p, m) { p.drawnN = m.n; return [340, 146]; },
 	});
 	h.hzsOn = (k) => k === "ScanShowWorldTags" || k === "ScanShowInfo" || k === "ScanShowMode";
+	h.BSUIDataManager = { dispatchEvent: (ev) => { h.lootStops.push(ev.type); } };
 	for (const n of ["hzsOnRoll", "hzsOnActAim", "hzsAimFromPick", "hzsAimNear", "hzsAimLift", "hzsAimBody", "hzsAimApply",
-		"hzsOnPD", "hzsOnFD", "hzsOnPickApplied", "hzsSocialOn", "hzsPickSettled", "hzs51PickLive",
+		"hzsOnPD", "hzsOnFD", "hzsOnPickApplied", "hzsCloseLoot", "hzsSocialOn", "hzsPickSettled", "hzs51PickLive",
 		"hzsMTag", "hzsMSocial", "hzsMMode", "hzsMInfo", "hzsDrawPanel"]) R.bind(h, HZS, n);
 	// older revisions carry the person-name memory and the tag skip: bind them so those revisions run to the end
 	for (const n of ["hzsSocRemember", "hzsSocKey", "hzsSocShownFor"]) { if (R.fnText(HZS, n)) R.bind(h, HZS, n); }
@@ -234,6 +237,24 @@ block("other picks keep the aim gate", () => {
 	o.pick({ uPickRefType: OBJECT, sName: "Crate", uFormID: 0x88, uHandle: 0x89 });
 	o.tick();
 	expect(!o.hzsP.Tag.visible, "an object off the crosshair: no tag");
+	// a loot-box point off the crosshair, then a new object with no newer point: the name stays
+	const stuck = scanner();
+	stuck.roll(960 + 1920 * 0.3, 540);
+	stuck.pick({ uPickRefType: OBJECT, sName: "First Aid Box", uFormID: 0x91, uHandle: 0x92 });
+	stuck.tick();
+	expect(!stuck.hzsP.Tag.visible, "the loot-box point is off the crosshair: that box has no name tag");
+	stuck.pick({ uPickRefType: OBJECT, sName: "Dead Spacer", uFormID: 0x93, uHandle: 0x94 });
+	stuck.tick();
+	expect(stuck.hzsAim === true && stuck.hzsP.Tag.visible && stuck.tagName === "DEAD SPACER", "the next object is not judged by the loot-box point");
+	const box = scanner();
+	box.pick({ uPickRefType: 7, sName: "First Aid Box", uFormID: 1, uHandle: 2 });
+	expect(box.lootStops.length === 1 && box.lootStops[0] === "MonocleMenu_StopContainerView", "a container pick closes the vanilla loot box");
+	const who = scanner();
+	who.pick(personPick());
+	expect(who.lootStops.length === 0, "a person pick does not close a loot box");
+	const loose = scanner();
+	loose.pick({ uPickRefType: 8, sName: "Med Pack", uFormID: 3, uHandle: 4, bUseItemCard: true });
+	expect(loose.lootStops.length === 1, "a loose item that uses the item card closes the vanilla loot box");
 });
 
 block("source", () => {
