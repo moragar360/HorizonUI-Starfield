@@ -143,5 +143,60 @@ const calls = as.match(/this\.hzPanel\([^;\n]*\)/g) || [];
 const offCalls = calls.filter((c) => /,false\)/.test(c));
 expect(calls.length > 1 && offCalls.length === 1, "every other panel call keeps the shadow");
 
+// The holstered corner ghost is the unnamed blurred backing on RightMeters_mc.
+// It is not a named readout, so the name list never hid it. The rebuild adds it
+// only while vanilla ammo is hidden. A named health or ammo child is left alone.
+function toJsGhost(body) {
+	return toJs(body).replace(/catch\s*\(\s*(\w+)\s*:\s*\w+\s*\)/g, "catch ($1)");
+}
+function meter(name) {
+	return { name: name, visible: true, alpha: 1, filters: [{ blurX: 25, blurY: 25, quality: 3 }], parent: null };
+}
+function rightMeters(kids) {
+	return {
+		name: "RightMeters_mc",
+		kids: kids,
+		get numChildren() { return this.kids.length; },
+		getChildAt(i) { return this.kids[i]; }
+	};
+}
+const ghostFn = fnText(as, "hz36HideGhost");
+const nameFn = fnText(as, "hz36GhostName");
+function bindGhost(host) {
+	host.hz36GhostName = Function.apply(null, argNames(nameFn.sig).concat(["with(this){\n" + toJsGhost(nameFn.body) + "\n}"])).bind(host);
+	host.hz36HideGhost = Function.apply(null, argNames(ghostFn.sig).concat(["with(this){\n" + toJsGhost(ghostFn.body) + "\n}"])).bind(host);
+}
+const unnamed = meter("");
+const auto = meter("instance540");
+const health = meter("Health_mc");
+const ammoClip = meter("EquippedWeaponAmmo_mc");
+const power = meter("PowerBar_mc");
+const rm = rightMeters([health, unnamed, ammoClip, power, auto]);
+const ghostHost = { hzHideVanillaAmmo: true, RightMeters_mc: rm, hzHideCache: [] };
+bindGhost(ghostHost);
+ghostHost.hz36HideGhost();
+expect(unnamed.visible === false && unnamed.alpha === 0 && unnamed.filters.length === 0, "the unnamed blurred backing is hidden and its blur is cleared");
+expect(auto.visible === false && auto.alpha === 0 && auto.filters.length === 0, "an auto-named instance on the right meters is the same backing");
+expect(health.visible === true && health.alpha === 1 && health.filters.length === 1, "a named health readout is not the backing");
+expect(ammoClip.visible === true && power.visible === true && power.filters.length === 1, "named ammo and power clips stay on this path");
+expect(ghostHost.hzHideCache.length === 2 && ghostHost.hzHideCache[0].d === unnamed && ghostHost.hzHideCache[0].p === rm && ghostHost.hzHideCache[1].d === auto, "both backing clips join the existing hide cache");
+ghostHost.hzHideVanillaAmmo = false;
+ghostHost.hzHideCache = [];
+const again = meter("");
+ghostHost.RightMeters_mc = rightMeters([again]);
+ghostHost.hz36HideGhost();
+expect(ghostHost.hzHideCache.length === 0 && again.visible === true && again.filters.length === 1, "vanilla ammo left showing keeps the backing");
+ghostHost.hzHideVanillaAmmo = true;
+ghostHost.RightMeters_mc = null;
+ghostHost.hz36HideGhost();
+expect(ghostHost.hzHideCache.length === 0, "no right-meter clip means nothing to hide");
+const frame = fnText(as, "hzOnFrame").body;
+const findAt = frame.indexOf("this.hz36HideFindAll(this,names,this.hzHideCache);");
+const ghostAt = frame.indexOf("this.hz36HideGhost();");
+const missAt = frame.indexOf("this.hzHideMiss = this.hzHideMissing(names,this.hzHideCache);");
+expect(findAt >= 0 && ghostAt > findAt && ghostAt < missAt, "the backing is added on the hide-list rebuild, not on a later pass");
+expect(frame.split("this.hz36HideGhost()").length === 2, "the backing hide is one call");
+expect(fnText(as, "hz36HideTick").body.indexOf("hz36HideGhost") < 0, "the every-frame hide tick does not search for the backing");
+
 console.log((failed ? "FAILED " : "PASSED ") + passed + " ok, " + failed + " FAIL");
 process.exit(failed ? 1 : 0);

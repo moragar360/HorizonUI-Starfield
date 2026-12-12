@@ -4433,6 +4433,7 @@
             if(this.hzHideVanillaHealth) { names.push("HealthBar_mc","HealthBarEmpty_mc","HealthBarGhost_mc","HealthBarDamage_mc","HealthBarIncrease_mc","Health_mc"); }
             this.hz44Skip = grp ? this.hz44Ref : null;   // grp: the walk does not descend into the hidden BLG (no listed name lives there)
             try { this.hz36HideFindAll(this,names,this.hzHideCache); } finally { this.hz44Skip = null; }   // one tree walk for the whole list
+            try { this.hz36HideGhost(); } catch(eGh:Error) { }   // unnamed blurred backing on RightMeters_mc is not in the name list
             this.hzHideMiss = this.hzHideMissing(names,this.hzHideCache);
             this.hzHideMissN = this.hzHideMiss ? this.hzHideMissCount(names,this.hzHideCache,rbRetry) : this.hzHideMissReset();
             if(this.hzWlOn) { try { this.hzWlRbDiff(wlOld,this.hzHideCache,wlWhy); } catch(eWr:Error) { } }
@@ -25963,6 +25964,44 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             i++;
          }
          return left;
+      }
+      // Purpose: hide the vanilla right-meter backing that has no script name.
+      // RightMeters_mc (BottomRightGroup) fades in one blurred symbol behind the
+      // weapon and health readouts. The symbol has no instance name, so the named
+      // hide list never finds it. It stays on screen when the weapon is holstered
+      // and the equipment card is hidden. That is the faint dark patch in a bright
+      // place, above the weapon indicator. Only the direct children of that clip
+      // are checked, and only while the hide list is rebuilt (the same edge as the
+      // named clips). The frame tick already forces those entries hidden.
+      // Inputs: RightMeters_mc, hzHideVanillaAmmo. Outputs: extra hzHideCache entries.
+      // Dependencies: hz36HideTick. Author: Moragar. Last modified: 2026-12-12.
+      private function hz36HideGhost() : void
+      {
+         if(!this.hzHideVanillaAmmo) { return; }
+         var c:DisplayObjectContainer = this.RightMeters_mc;
+         if(c == null) { return; }
+         var i:int = 0;
+         var ch:DisplayObject = null;
+         while(i < c.numChildren)
+         {
+            ch = c.getChildAt(i);
+            if(ch != null && this.hz36GhostName(ch.name))
+            {
+               try { ch.visible = false; ch.alpha = 0; ch.filters = []; } catch(eGf:Error) { }
+               this.hzHideCache.push({"p":c,"n":ch.name,"d":ch});
+            }
+            i++;
+         }
+      }
+      // Purpose: the blurred backing is the only right-meter child with no script name.
+      // Flash leaves that name empty, or assigns instance plus a number. A named readout
+      // (health, ammo, power, grenade) is not this clip.
+      // Inputs: the child name. Outputs: true when the child is the unnamed backing.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-12.
+      private function hz36GhostName(n:String) : Boolean
+      {
+         if(n == null || n.length == 0) { return true; }
+         return n.length >= 8 && n.substr(0,8) == "instance";
       }
       private function hz36HideTick() : void
       {
