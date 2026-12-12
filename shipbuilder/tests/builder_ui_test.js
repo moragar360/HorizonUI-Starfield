@@ -253,6 +253,12 @@ function barHub(t, extra) {
 		dControls: [],
 		padUi: 0,
 		docUi: 4294967295,
+		padAssign: "auto",
+		padAssignEvent: "",
+		keyAssign: "N",
+		assignOn: false,
+		dirty: {},
+		settle() {},
 		debugOn: false,
 		host: {},
 		marks: 0,
@@ -431,6 +437,218 @@ scenario("Horizon's own keyboard keys show no cap with a controller, and a popup
 	// The category grid's hint line names the key that leaves it.
 	const word = (hsb) => t.Browser.proto.closeWord.call({ hsb });
 	expect(word({ padOn: false }) === "Esc" && word({ padOn: true, closeCap: () => "B" }) === "B" && word({ padOn: true, closeCap: () => "\u25CB" }) === "CIRCLE", "the category grid's hint says Esc, or the controller's Cancel button as a word (" + [word({ padOn: true, closeCap: () => "\u25CB" })].join() + ")");
+});
+
+// ---- 1c. ASSIGN on the prompt bar ---------------------------------------------------------
+
+// Purpose: the bar's hub with the Selected Module card as well, and a browser stand-in
+//    whose answer to "which part does the card show" the test sets (w.part).
+function assignHub(t, extra) {
+	const w = barHub(t, Object.assign({
+		card: screen.build(t.Box, null, [t.kit]),
+		dModule: { bShowWidget: true, sModuleName: "Test Hab", aStats: [], sDescription: "A part.", aRequiredAttributes: [], iModuleCost: 100, iModuleMass: 5 },
+		dStats: null,
+		dCost: null,
+		exchange() {},
+		hotkeysAllowed: () => true,
+		capturing: () => false,
+		heldEvents: {},
+		frame: () => 100,
+		textGrace: () => false,
+		lastTextEnd: -100,
+		opened: 0,
+		openAssign() { this.opened++; },
+	}, extra || {}));
+	w.part = { id: "0x1" };
+	w.targets = 0;
+	w.hub.browser = { variantLine: () => "", previewCard: () => null, assignTarget: () => { w.targets++; return w.part; }, keysHeld: false };
+	w.texts = () => screen.textsOf(w.hub.hints).map((x) => x.text);
+	w.spot = (word) => { const x = screen.textsOf(w.hub.hints).find((s) => s.text === word); return x ? x.x : -1; };
+	return w;
+}
+
+scenario("ASSIGN is on the prompt bar while the Selected Module card shows a part", () => {
+	const t = load();
+	const w = assignHub(t);
+	w.hub.onControlMap(KEYBOARD_MAP);
+	// Nothing described yet: the bar is the game's.
+	w.hub.dModule = null;
+	w.hub.dirty = { Module: true, Hints: true };
+	w.hub.paintDirty();
+	expect(w.hub.assignOn === false && w.texts().indexOf("ASSIGN") < 0 && !w.hub.hints.hits.some((h) => h.id === "assign"), "with no module on the card the bar has no ASSIGN");
+	const bare = BAR_HELP.map((h) => w.spot(h.sText.toUpperCase()));
+	const bareW = w.hub.hints.boxW;
+	// The game describes a module (a placed part selected or hovered, or a list row).
+	w.hub.dModule = { bShowWidget: true, sModuleName: "Test Hab", aStats: [], sDescription: "A part.", aRequiredAttributes: [], iModuleCost: 100, iModuleMass: 5 };
+	w.hub.dirty = { Module: true };
+	w.targets = 0;
+	w.hub.paintDirty();
+	const texts = w.texts();
+	expect(w.hub.assignOn === true && texts[texts.length - 1] === "ASSIGN" && texts[texts.length - 2] === "N", "the card shows a part: ASSIGN is the last prompt, with its key (" + JSON.stringify(texts.slice(-3)) + ")");
+	expect(w.targets === 1, "the part is asked for once, by the card; the bar and the key reuse the answer (" + w.targets + ")");
+	expect(same(BAR_HELP.map((h) => w.spot(h.sText.toUpperCase())), bare) && w.hub.hints.boxW > bareW, "no game prompt moved; the bar grew to the right");
+	const hit = w.hub.hints.hits.find((h) => h.id === "assign");
+	const lab = screen.textsOf(w.hub.hints).find((x) => x.text === "ASSIGN");
+	expect(hit !== undefined && hit.x <= lab.x && hit.x + hit.w >= lab.x + lab.width - 12 && hit.x + hit.w <= w.hub.hints.boxW, "the prompt takes a press over its key and its word");
+	expect(w.hub.hints.hits.filter((h) => h.id === "hint").length === BAR_HELP.length, "each game prompt still takes its own press");
+	const sameLook = screen.textsOf(w.hub.hints).find((x) => x.text === "EXIT");
+	expect(lab.y === sameLook.y && lab.height === sameLook.height, "ASSIGN is drawn like the prompts beside it");
+	// The press opens Assign, as the card's button does.
+	t.Hub.proto.act.call(w.hub, w.hub.hints, "assign", undefined);
+	expect(w.hub.opened === 1, "a press on the prompt opens Assign");
+	// An idle pass paints nothing; a card that goes away takes ASSIGN with it.
+	let paints = 0;
+	const real = w.hub.paintHints;
+	w.hub.paintHints = function () { paints++; real.call(this); };
+	w.hub.dirty = {};
+	w.hub.paintDirty();
+	w.hub.dirty = { Module: true };
+	w.hub.paintDirty();
+	expect(paints === 0, "the bar is not painted again while the answer is the same");
+	w.hub.vis.Module = false;
+	w.hub.dirty = { Module: true };
+	w.hub.paintDirty();
+	expect(paints === 1 && w.hub.assignOn === false && w.texts().indexOf("ASSIGN") < 0 && w.hub.hints.boxW === bareW, "the game hid its card: ASSIGN leaves the bar, which is painted once");
+	// A card with no part name has nothing to assign.
+	w.hub.vis.Module = true;
+	w.part = null;
+	w.hub.dirty = { Module: true };
+	w.hub.paintDirty();
+	expect(w.hub.assignOn === false && w.texts().indexOf("ASSIGN") < 0, "a card with no part to assign puts no ASSIGN on the bar");
+	// The folded bar is the KEYS tab, as before.
+	w.part = { id: "0x1" };
+	w.hub.collapsed = { Hints: true };
+	w.hub.dirty = { Module: true, Hints: true };
+	w.hub.paintDirty();
+	expect(w.hub.assignOn === true && same(w.texts(), ["?", "KEYS"]), "the folded bar is unchanged");
+});
+
+scenario("the ASSIGN prompt shows the key or the button that opens it, and none when there is none", () => {
+	const t = load();
+	const w = assignHub(t);
+	const cap = () => { w.hub.dirty = { Module: true, Hints: true }; w.hub.paintDirty(); const x = w.texts(); const at = x.indexOf("ASSIGN"); return at > 0 && BAR_HELP.every((h) => h.sText.toUpperCase() !== x[at - 1]) ? x[at - 1] : ""; };
+	w.hub.onControlMap(KEYBOARD_MAP);
+	expect(cap() === "N", "the default key is N");
+	w.hub.keyAssign = "K";
+	expect(cap() === "K", "a key set in Settings shows");
+	w.hub.keyAssign = "0";
+	expect(cap() === "" && w.texts().indexOf("ASSIGN") > 0, "with the key off the prompt has no cap and still takes a press");
+	w.hub.keyAssign = "J";
+	expect(w.hub.keyClash("J") === "Color" && cap() === "", "a key the game uses in this menu shows no cap (the game keeps it)");
+	// A controller: no keyboard key; a button only when the game leaves one free.
+	w.hub.keyAssign = "N";
+	w.hub.onControlMap(PAD_MAP);
+	expect(w.hub.padAssignEvent === "" && cap() === "" && w.texts().indexOf("ASSIGN") > 0, "with a controller and no free button the prompt has no cap");
+	expect(same(w.notes.filter((n) => n.indexOf("ASSIGN pad") === 0), []), "nothing is logged while no button is in use");
+	const free = { uiController: 1, vMappedEvents: PAD_MAP.vMappedEvents.concat(mapRows([["R3", "Xenon_R3"], ["Select", "Xenon_Select"]])) };
+	w.hub.onControlMap(free);
+	expect(w.hub.padAssignEvent === "R3" && cap() === "R3", "the right stick's click is taken when the game's map lists it and gives it to nothing else (" + cap() + ")");
+	expect(same(w.notes.filter((n) => n.indexOf("ASSIGN pad") === 0), ["ASSIGN pad=R3 set=auto"]), "the choice is logged once");
+	w.hub.onControlMap(free);
+	expect(w.notes.filter((n) => n.indexOf("ASSIGN pad") === 0).length === 1, "the same map again logs nothing");
+	// R3 is another action's button: View is next; it is Options' button in this map, so it is not free either.
+	const taken = { uiController: 1, vMappedEvents: PAD_MAP.vMappedEvents.concat(mapRows([["R3", "Xenon_R3"], ["Flip", "Xenon_R3"], ["Select", "Xenon_Select"]])) };
+	w.hub.onControlMap(taken);
+	expect(w.hub.padAssignEvent === "" && cap() === "", "a button the game gives to another action is never taken");
+	const view = { uiController: 1, vMappedEvents: mapRows([["Accept", "Xenon_A"], ["Cancel", "Xenon_B"], ["R3", "Xenon_R3"], ["Zoom", "", ""], ["Select", "Xenon_Select"]]) };
+	view.vMappedEvents[3].aButtonName = ["Xenon_L2", "Xenon_R3"];
+	w.hub.onControlMap(view);
+	expect(w.hub.padAssignEvent === "Select" && cap() === "VIEW", "a button that is one of a pair elsewhere is not free; the View button is next (" + cap() + ")");
+	// The setting: off, or an event the player named.
+	t.Hub.proto.applyKey.call(w.hub, "padassign", "0");
+	expect(w.hub.padAssignEvent === "" && cap() === "", "AssignPad=0 turns the button off");
+	t.Hub.proto.applyKey.call(w.hub, "padassign", "Accept");
+	expect(w.hub.padAssignEvent === "Accept" && cap() === "A", "an event the player named is used as given");
+	t.Hub.proto.applyKey.call(w.hub, "padassign", "bad name;x");
+	expect(w.hub.padAssign === "auto" && w.hub.padAssignEvent === "Select", "a value that is not one plain word is the default");
+	t.Hub.proto.applyKey.call(w.hub, "padassign", "A".repeat(25));
+	expect(w.hub.padAssign === "auto", "nor is a word longer than 24 characters");
+	// Back on the keyboard the controller's event is dropped.
+	w.hub.onControlMap(KEYBOARD_MAP);
+	expect(w.hub.padAssignEvent === "" && cap() === "N", "with the keyboard the key is back and no controller event is held");
+	const lines = w.notes.filter((n) => n.indexOf("ASSIGN pad") === 0);
+	expect(lines.every((n) => /^ASSIGN pad=(none|[A-Za-z0-9_]+) set=(auto|0|[A-Za-z0-9_]+)$/.test(n)), "each line holds an event name and the setting, nothing else (" + JSON.stringify(lines) + ")");
+});
+
+scenario("the Assign key and the controller's button open Assign only while the bar shows ASSIGN", () => {
+	const t = load();
+	const w = assignHub(t, { pops: [], dueLater: [], textOwner: null, arrange: null, lastKey: "", lastKeyAt: 0, topPop: () => null });
+	const key = (token) => t.Hub.proto.onKey.call(w.hub, token);
+	w.hub.assignOn = false;
+	key("assign");
+	expect(w.hub.opened === 0, "the key does nothing while the bar shows no ASSIGN");
+	w.hub.assignOn = true;
+	key("assign");
+	expect(w.hub.opened === 1 && w.notes[w.notes.length - 1] === "ASSIGN by=key", "with ASSIGN on the bar the key opens Assign, and the log says how");
+	w.hub.hotkeysAllowed = () => false;
+	key("assign");
+	expect(w.hub.opened === 1, "not while Horizon's keys are off (a name being typed, the hangar page, another builder mod)");
+	w.hub.hotkeysAllowed = () => true;
+	w.hub.dueLater = [() => {}];
+	key("assign");
+	w.hub.dueLater = [];
+	expect(w.hub.opened === 1, "not while a popup is on its way");
+
+	// The line the plugin reads: the key's code only while ASSIGN is on the bar.
+	const state = (on, allowed) => {
+		const lines = [];
+		const hub = Object.assign(Object.create(t.Hub.proto), { arrange: null, hotkeysAllowed: () => allowed !== false, updateScrim() {}, capturing: () => false, textOwner: null, viewText: () => "0,0,1920,1080",
+			keyArrange: "L", keyHide: "H", keyFind: "/", keyAssign: "N", assignOn: on, dControls: [], padUi: 0, wheelOurs: () => 1, lines, hotText: () => "none", hot: "none" });
+		t.env.stage = null;
+		hub.pushState();
+		return lines[0];
+	};
+	expect(/ find=47 assign=78 wheel=1$/.test(state(true)), "STATE names the key while ASSIGN is on the bar (" + state(true) + ")");
+	expect(/ find=47 assign=0 wheel=1$/.test(state(false)), "and 0 while it is not, so the key is then the game's");
+	expect(/ hide=0 find=0 assign=0 wheel=1$/.test(state(true, false)), "and 0 with every Horizon key while they are off");
+
+	// The controller: the event resolved for it, on its press, outside popups.
+	const ev = (name, down) => t.Hub.proto.wantsEvent.call(w.hub, name, down);
+	w.hub.padAssignEvent = "R3";
+	w.hub.opened = 0;
+	expect(ev("R3", true) === true && w.hub.opened === 1 && w.notes[w.notes.length - 1] === "ASSIGN by=pad", "the button's press opens Assign and is kept from the game");
+	expect(ev("R3", false) === true && w.hub.opened === 1, "its release is kept too and opens nothing more");
+	expect(ev("Select", true) === false && ev("Select", false) === false && w.hub.opened === 1, "another button is the game's");
+	w.hub.assignOn = false;
+	expect(ev("R3", true) === false && ev("R3", false) === false && w.hub.opened === 1, "with no ASSIGN on the bar the button is the game's");
+	w.hub.assignOn = true;
+	w.hub.hotkeysAllowed = () => false;
+	expect(ev("R3", true) === false && w.hub.opened === 1, "and while Horizon's keys are off");
+	ev("R3", false);
+	w.hub.hotkeysAllowed = () => true;
+	w.hub.padAssignEvent = "";
+	expect(ev("", true) === false && ev("R3", true) === false && w.hub.opened === 1, "with no event in use nothing is taken");
+	ev("", false); ev("R3", false);
+	w.hub.padAssignEvent = "R3";
+	w.hub.capturing = () => true;
+	w.hub.padEvent = () => {};
+	expect(ev("R3", true) === true && w.hub.opened === 1, "inside a popup the press is the popup's and opens nothing");
+});
+
+scenario("Settings has a key row for Assign, saved under Keys", () => {
+	const t = load();
+	const hub = barHub(t).hub;
+	hub.onControlMap(KEYBOARD_MAP);
+	const saved = [];
+	hub.setSetting = (section, key, value) => saved.push(section + "." + key + "=" + value);
+	const s = screen.build(t.Box, t.Settings, [t.kit], false);
+	s.hsb = hub;
+	s.editing = "";
+	const rows = t.Settings.statics.ROWS || (t.Settings.statics.catalog(), t.Settings.statics.ROWS);
+	const row = rows.find((r) => r.k === "keyassign");
+	expect(row !== undefined && row.p === "keys" && row.kind === "key" && row.n === "ASSIGN", "the KEYS page lists ASSIGN as a key row");
+	expect(rows.findIndex((r) => r.k === "keyassign") === rows.findIndex((r) => r.k === "keyfind") + 1, "under FIND");
+	expect(s.keyText("keyassign") === "N" && s.keyText("keyhide") === "H" && s.keyText("keyfind") === "/", "each key row shows its own key");
+	s.setKey("keyassign", "K");
+	expect(hub.keyAssign === "K" && hub.keyHide === "H" && hub.keyFind === "/" && s.keyText("keyassign") === "K", "a new key changes Assign alone");
+	s.setKey("keyassign", "0");
+	expect(s.keyText("keyassign") === "Off", "the key can be turned off");
+	// A key the game uses is flagged, as for the other rows.
+	s.setKey("keyassign", "J");
+	s.paintKey(400, 100, "keyassign");
+	expect(screen.textsOf(s).some((x) => x.text === "Game also uses this key"), "a key the game uses in this menu is flagged");
+	s.applyDefault("Keys", "Assign", "N");
+	expect(hub.keyAssign === "N", "the default is N");
 });
 
 // ---- 2. the column chooser ---------------------------------------------------------------

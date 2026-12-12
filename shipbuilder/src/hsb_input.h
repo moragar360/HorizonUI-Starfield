@@ -127,6 +127,8 @@ struct InputState {
 	bool wheel = true;
 	int hideChar = 0;
 	int findChar = 0;
+	// The Assign key: not 0 only while the movie's prompt bar shows ASSIGN.
+	int assignChar = 0;
 	StageView view{};
 	int stageW = 1920;
 	int stageH = 1080;
@@ -182,8 +184,10 @@ inline InputState ParseState(std::string_view line, InputState prev)
 	s.wheel = StateInt(line, "wheel", prev.wheel ? 1 : 0) == 1;
 	const int hide = StateInt(line, "hide", prev.hideChar);
 	const int find = StateInt(line, "find", prev.findChar);
+	const int assign = StateInt(line, "assign", prev.assignChar);
 	s.hideChar = hide >= 0 && hide < 128 ? hide : 0;
 	s.findChar = find >= 0 && find < 128 ? find : 0;
+	s.assignChar = assign >= 0 && assign < 128 ? assign : 0;
 	const auto st = line.find(" stage=");
 	if (st != std::string_view::npos) {
 		const auto start = st + 7;
@@ -300,8 +304,9 @@ struct KeyCall {
 //    or Arrange is open every other key is swallowed and navigation keys become tokens (a text
 //    field gets its letters as characters, not here). Slash while a popup is open and no field
 //    is typing becomes "find" so Settings search can open. Otherwise only Horizon's own keys are
-//    taken: Ctrl+L for Arrange (when enabled), and the hide and find keys the movie names in
-//    STATE (0 when off or when the game maps the same key).
+//    taken: Ctrl+L for Arrange (when enabled), and the hide, find and assign keys the movie
+//    names in STATE (0 when off or when the game maps the same key; the assign key is also 0
+//    while the movie shows no part to assign, so the key is then the game's).
 inline KeyCall KeyPress(unsigned vk, int ch, bool ctrl, bool alt, bool shift, bool repeat, const InputState& s)
 {
 	KeyCall call;
@@ -334,6 +339,9 @@ inline KeyCall KeyPress(unsigned vk, int ch, bool ctrl, bool alt, bool shift, bo
 		} else if (s.findChar != 0 && ch == s.findChar) {
 			call.eat = true;
 			call.token = "find";
+		} else if (s.assignChar != 0 && ch == s.assignChar) {
+			call.eat = true;
+			call.token = "assign";
 		}
 	}
 	return call;

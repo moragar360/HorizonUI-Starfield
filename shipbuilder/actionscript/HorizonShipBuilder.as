@@ -217,6 +217,25 @@ package
       internal var columnSets:Object;
       internal var keyHide:String = "H";
       internal var keyFind:String = "/";
+      // Keys/Assign: the keyboard key that opens Assign for the part the Selected
+      // Module card shows (the ASSIGN prompt on the bottom bar). "0" is off.
+      internal var keyAssign:String = "N";
+      // Keys/AssignPad: the controller's road to the same prompt. "auto" takes the
+      // first user event of PAD_ASSIGN_EVENTS whose button the game's control map
+      // gives to nothing else, "0" is off, any other value is a user event name the
+      // player chose. padAssignEvent is the event in use now ("" for none).
+      internal var padAssign:String = "auto";
+      internal var padAssignEvent:String = "";
+      // The game's generic controller events tried for "auto", in order: the right
+      // stick's click, then the View button. The game's published ship builder
+      // controls bind neither.
+      private static const PAD_ASSIGN_EVENTS:Array = ["R3","Select"];
+      // True while the Selected Module card shows a part Assign can open for
+      // (paintCard). The prompt bar shows ASSIGN then, and its key and button act.
+      internal var assignOn:Boolean = false;
+      // What the prompt bar last drew for it (paintHints), so the bar is painted
+      // again only when the answer changed (paintDirty).
+      private var assignDrawn:Boolean = false;
       internal var keyArrange:String = "L";
       internal var showConflict:Boolean = true;
       // Layout/HangarRestyle: 1 draws the hangar page, anything else leaves it to the game.
@@ -638,6 +657,15 @@ package
          {
             // The press is Horizon's, and so is its release.
             this.heldEvents[param1] = this.frame();
+            return true;
+         }
+         // The controller's Assign button, while the bar shows ASSIGN. The press is
+         // Horizon's, and so is its release; at any other time it is the game's.
+         if(param2 && !capture && this.assignOn && param1.length > 0 && param1 == this.padAssignEvent && this.hotkeysAllowed())
+         {
+            this.heldEvents[param1] = this.frame();
+            this.note("ASSIGN by=pad");
+            this.openAssign();
             return true;
          }
          // Just after a text field ended, its Enter or Esc is still the field's (TEXT_GRACE).
@@ -2164,6 +2192,12 @@ package
             case "hangar": this.hangarRestyle = v == "1"; break;
             case "keyhide": this.keyHide = v; break;
             case "keyfind": this.keyFind = v; break;
+            case "keyassign": this.keyAssign = v; break;
+            case "padassign":
+               // A user event name is a plain word; anything else is the default.
+               this.padAssign = /^[A-Za-z0-9_]{1,24}$/.test(v) ? v : "auto";
+               this.resolveAssignPad();
+               break;
             case "keyarrange": this.keyArrange = v; break;
             case "ArrangeBarX": this.barDx = Number(v); break;
             case "ArrangeBarY": this.barDy = Number(v); break;
@@ -2481,6 +2515,7 @@ package
          this.dControls = param1.vMappedEvents as Array;
          if(this.dControls == null) { this.dControls = []; }
          this.setPad(uint(param1.uiController),"feed");
+         this.resolveAssignPad();
          this.markAll();
       }
 
@@ -2547,6 +2582,7 @@ package
          }
          catch(err2:Error) { }
          this.setPad(ui,"doc");
+         this.resolveAssignPad();
          this.markAll();
       }
 
@@ -2581,6 +2617,82 @@ package
                lines++;
             }
          }
+      }
+
+      // Purpose: choose the controller event that opens Assign from the prompt bar.
+      // Inputs: none; reads padAssign (Keys/AssignPad), padUi and the control map.
+      // Outputs: padAssignEvent. "" with the keyboard, when the setting is "0", or
+      //    when "auto" finds no free event; a change writes one log line
+      //    (ASSIGN pad=<event|none> set=<setting>) and marks the prompt bar.
+      //    An event the player named is taken as given: the player chose it.
+      // Dependencies: padFree, note, mark. Runs when the control map, the device or
+      //    the setting changes. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function resolveAssignPad():void
+      {
+         var ev:String = "";
+         if(this.padUi > 0 && this.padAssign != "0" && this.padAssign.length > 0)
+         {
+            if(this.padAssign != "auto") { ev = this.padAssign; }
+            else
+            {
+               var i:int = 0;
+               while(i < PAD_ASSIGN_EVENTS.length && ev.length == 0)
+               {
+                  if(this.padFree(String(PAD_ASSIGN_EVENTS[i]))) { ev = String(PAD_ASSIGN_EVENTS[i]); }
+                  i++;
+               }
+            }
+         }
+         if(ev == this.padAssignEvent) { return; }
+         this.padAssignEvent = ev;
+         this.note("ASSIGN pad=" + (ev.length > 0 ? ev : "none") + " set=" + this.padAssign);
+         this.mark("Hints");
+      }
+
+      // Purpose: tell whether a controller event is free for Horizon in this menu.
+      // Inputs: a user event name. Outputs: true when the game's control map lists
+      //    the event with a button and gives that button to no other event, in any
+      //    context the map lists. An event the map does not list is not free: the
+      //    game would have no button to show for it.
+      // Dependencies: ControlMapData (dControls). Called by resolveAssignPad.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function padFree(param1:String):Boolean
+      {
+         var rows:Array = this.dControls != null ? this.dControls : [];
+         var button:String = "";
+         var i:int = 0;
+         while(i < rows.length && button.length == 0)
+         {
+            if(rows[i] != null && String(rows[i].strUserEventName) == param1 && rows[i].strButtonName != null) { button = String(rows[i].strButtonName); }
+            i++;
+         }
+         if(button.length == 0) { return false; }
+         i = 0;
+         while(i < rows.length)
+         {
+            var row:Object = rows[i];
+            if(row != null && String(row.strUserEventName) != param1)
+            {
+               var names:Array = row.aButtonName as Array;
+               if(String(row.strButtonName) == button || (names != null && names.indexOf(button) >= 0)) { return false; }
+            }
+            i++;
+         }
+         return true;
+      }
+
+      // Purpose: the key cap of the ASSIGN prompt on the bottom bar. Inputs: none.
+      // Outputs: with a controller, the button of padAssignEvent ("" when none or
+      //    when the control map names no button for it); with the keyboard, the
+      //    Assign key, or "" when it is off or the game uses that key in this menu.
+      // Dependencies: keyName, keyClash. Runs when the prompt bar is painted.
+      // Author: Moragar. Last modified: 2026-12-12.
+      internal function assignCap():String
+      {
+         if(this.padUi > 0) { return this.padAssignEvent.length > 0 ? this.keyName(this.padAssignEvent) : ""; }
+         if(this.keyAssign == null || this.keyAssign.length != 1 || this.keyAssign == "0") { return ""; }
+         return this.keyClash(this.keyAssign).length > 0 ? "" : this.keyAssign;
       }
 
       // Purpose: the key cap a Horizon popup shows on its close button. Inputs: none.
@@ -3171,6 +3283,13 @@ package
             try { this.paint(key); painted++; }
             catch(err:Error) { this.note("PAINT " + key + " fault " + err.errorID); }
          }
+         // The card decides whether ASSIGN is on the prompt bar. When its answer
+         // changed and the bar was painted before it, or not at all, the bar follows.
+         if(this.assignOn != this.assignDrawn)
+         {
+            try { this.paint("Hints"); painted++; }
+            catch(err2:Error) { this.note("PAINT Hints fault " + err2.errorID); }
+         }
          // A new map only when something was marked; an idle pass allocates nothing.
          if(seen > 0) { this.dirty = {}; }
          if(painted > 0 && !this.fieldsNoted && this.fontStripOn) { this.noteFieldsLate(); }
@@ -3663,6 +3782,9 @@ package
          b.wipe();
          var data:Object = this.cardData();
          b.visible = this.shown("Module") && data != null;
+         // One answer for the card's button, the prompt bar and the Assign key: the
+         // card (or its tab) is up and shows a part.
+         this.assignOn = b.visible && this.browser != null && this.browser.assignTarget() != null;
          if(!b.visible) { return; }
          var own:Boolean = data.hsbRow != null;
          var k:HsbKit = this.kit;
@@ -3728,7 +3850,7 @@ package
          // assign: the button is then dim, with one line. The button stands clear of the
          // title lines by CARD_ASSIGN_GAP; everything under it moves down by the same.
          y += CARD_ASSIGN_GAP;
-         var assignable:Boolean = this.browser != null && this.browser.assignTarget() != null;
+         var assignable:Boolean = this.assignOn;
          var assignW:Number = k.button(b,pad,y,"ASSIGN",assignable ? "accentOutline" : "dim","assign");
          if(!assignable)
          {
@@ -4172,11 +4294,21 @@ package
          return t.height;
       }
 
-      // The game's own hint list, with its live key names. A click sends the same event the
-      // vanilla button sends (ShipEditor_OnHintButtonActivated with the hint's event).
+      // Purpose: the bottom prompt bar: the game's own hint list with its live key
+      //    names, then Horizon's ASSIGN while the Selected Module card shows a part
+      //    (assignOn).
+      // Inputs: dHelp, the control map, assignOn. Outputs: the bar. A press on a
+      //    game hint sends the event the game's own button sends
+      //    (ShipEditor_OnHintButtonActivated with the hint's event); a press on
+      //    ASSIGN opens Assign, as the card's button does (act "assign"). ASSIGN
+      //    is drawn last, so no game prompt moves when it comes and goes, with the
+      //    key or controller button that opens it (assignCap) when there is one.
+      // Dependencies: keyName, assignCap, HsbKit. Painted when marked, never per
+      //    frame. Author: Moragar. Last modified: 2026-12-12.
       private function paintHints():void
       {
          var b:HsbBox = this.hints;
+         this.assignDrawn = this.assignOn;
          b.wipe();
          b.visible = this.shown("Hints");
          if(!b.visible) { return; }
@@ -4223,6 +4355,13 @@ package
             }
             i++;
          }
+         if(this.assignOn)
+         {
+            var assignLab:TextField = k.text(13,HsbKit.TEXT,false,1.5);
+            k.put(assignLab,"ASSIGN");
+            k.fit(assignLab);
+            items.push({"cap":this.assignCap(),"lab":assignLab,"event":"","assign":true});
+         }
          i = 0;
          while(i < items.length)
          {
@@ -4234,7 +4373,8 @@ package
             }
             b.add(it.lab as TextField,x,(h - (it.lab as TextField).height) / 2);
             x += (it.lab as TextField).width + 18;
-            b.hit(start - 4,0,x - start - 10,h,"hint",it.event);
+            if(it.assign == true) { b.hit(start - 4,0,x - start - 10,h,"assign"); }
+            else { b.hit(start - 4,0,x - start - 10,h,"hint",it.event); }
             i++;
          }
          var w:Number = Math.max(k.u(200),x + k.u(22) + 6);
@@ -4389,7 +4529,7 @@ package
          var arranging:Boolean = this.arrange != null && this.arrange.visible;
          var hotkeys:Boolean = this.hotkeysAllowed();
          this.updateScrim();
-         var line:String = "STATE capture=" + (this.capturing() ? 1 : 0) + " text=" + (this.textOwner != null ? 1 : 0) + " arrange=" + (arranging ? 1 : 0) + " stage=" + w + "x" + h + " view=" + this.viewText() + " keys=" + (hotkeys && this.keyArrange != "0" ? 1 : 0) + " hide=" + (hotkeys ? this.keyCode(this.keyHide) : 0) + " find=" + (hotkeys ? this.keyCode(this.keyFind) : 0) + " wheel=" + this.wheelOurs();
+         var line:String = "STATE capture=" + (this.capturing() ? 1 : 0) + " text=" + (this.textOwner != null ? 1 : 0) + " arrange=" + (arranging ? 1 : 0) + " stage=" + w + "x" + h + " view=" + this.viewText() + " keys=" + (hotkeys && this.keyArrange != "0" ? 1 : 0) + " hide=" + (hotkeys ? this.keyCode(this.keyHide) : 0) + " find=" + (hotkeys ? this.keyCode(this.keyFind) : 0) + " assign=" + (hotkeys && this.assignOn ? this.keyCode(this.keyAssign) : 0) + " wheel=" + this.wheelOurs();
          this.lines.unshift(line);
          var nextHot:String = this.hotText();
          if(nextHot != this.hot)
@@ -4579,6 +4719,11 @@ package
          if(param1 == "open") { this.openArrange(); return; }
          if(param1 == "hide") { this.toggleHide(); return; }
          if(param1 == "find" && this.shown("Browser") && !this.folded("Browser")) { this.browser.startFind(); return; }
+         if(param1 == "assign" && this.assignOn)
+         {
+            this.note("ASSIGN by=key");
+            this.openAssign();
+         }
       }
 
       // Purpose: whether Horizon's own hotkeys (Hide all, Find, Ctrl+L for Arrange) may act.

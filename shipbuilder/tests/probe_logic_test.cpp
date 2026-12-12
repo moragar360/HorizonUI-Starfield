@@ -354,6 +354,9 @@ static void CheckInput()
 	hsb::InputState prev;
 	hsb::InputState s = hsb::ParseState("STATE capture=1 text=0 arrange=0 stage=2560x1440 view=0,0,1920,1080 keys=1 hide=72 find=47", prev);
 	Expect(s.capture && !s.text && !s.arrange && s.arrangeKey && s.hideChar == 72 && s.findChar == 47, "STATE flags and keys parse");
+	Expect(s.assignChar == 0 && hsb::ParseState("STATE capture=0 hide=72 find=47 assign=78 wheel=1", s).assignChar == 78 &&
+			hsb::ParseState("STATE capture=0 assign=0", hsb::ParseState("STATE assign=78", s)).assignChar == 0 && hsb::ParseState("STATE assign=400", s).assignChar == 0,
+		"the assign key is off until the movie names it, follows each STATE line, and a bad code is off");
 	Expect(s.stageW == 2560 && s.stageH == 1440 && s.view.w == 1920 && s.view.h == 1080, "STATE stage and view parse");
 	hsb::InputState t = hsb::ParseState("STATE text=1 hide=999 find=x view=0,0,50,50", s);
 	Expect(t.capture && t.text && t.hideChar == 0 && t.findChar == 47 && t.view.w == 1920, "a missing or bad field keeps or clears safely");
@@ -431,6 +434,20 @@ static void CheckInput()
 	hsb::InputState off = idle;
 	off.hideChar = 0;
 	Expect(!press('H', 'H', false, false, false, false, off).eat, "a hide key the game uses (sent as 0) reaches the game");
+	// The Assign key: taken only while the movie names it (the prompt bar shows ASSIGN).
+	Expect(!press('N', 'N', false, false, false, false, idle).eat, "N reaches the game while the bar shows no ASSIGN");
+	hsb::InputState assignOn = idle;
+	assignOn.assignChar = 'N';
+	k = press('N', 'N', false, false, false, false, assignOn);
+	Expect(k.eat && std::string(k.token) == "assign", "the assign key is taken while the bar shows ASSIGN");
+	Expect(!press('N', 'N', false, false, false, true, assignOn).eat && !press('N', 'N', true, false, false, false, assignOn).eat && !press('N', 'N', false, true, false, false, assignOn).eat,
+		"a held, Ctrl or Alt N is not the assign key");
+	k = press('H', 'H', false, false, false, false, assignOn);
+	Expect(k.eat && std::string(k.token) == "hide", "the other keys are as before beside it");
+	hsb::InputState assignCap = assignOn;
+	assignCap.capture = true;
+	k = press('N', 'N', false, false, false, false, assignCap);
+	Expect(k.eat && std::string(k.token).empty(), "in a popup N is swallowed and is not the assign key");
 
 	hsb::InputState cap;
 	cap.capture = true;
@@ -531,6 +548,12 @@ static void CheckSettings()
 		Accepts("Keys", "Find", "/", "/", 1) && Accepts("Keys", "Find", "\\", "\\", 0) && Accepts("Keys", "Find", "=", "=", 0), "hotkeys are one bindable key or 0");
 	Expect(!Accepts("Keys", "HideAll", ";") && !Accepts("Keys", "HideAll", "#") && !Accepts("Keys", "HideAll", "HH") && !Accepts("Keys", "Other", "J"),
 		"hotkeys refuse ini comment characters, words and other names");
+	Expect(Accepts("Keys", "Assign", "n", "N", 1) && Accepts("Keys", "Assign", "K", "K", 0) && Accepts("Keys", "Assign", "0", "0", 0) && !Accepts("Keys", "Assign", ";") && !Accepts("Keys", "Assign", "NN"),
+		"the Assign key is one bindable key or 0, N by default");
+	Expect(Accepts("Keys", "AssignPad", "AUTO", "auto", 1) && Accepts("Keys", "AssignPad", "0", "0", 0) && Accepts("Keys", "AssignPad", "R3", "R3", 0) && Accepts("Keys", "AssignPad", "Some_Event2", "Some_Event2", 0) &&
+			!Accepts("Keys", "AssignPad", "") && !Accepts("Keys", "AssignPad", "R 3") && !Accepts("Keys", "AssignPad", "R3;x") && !Accepts("Keys", "AssignPad", "a=b") &&
+			!Accepts("Keys", "AssignPad", std::string(25, 'A').c_str()) && Accepts("Keys", "AssignPad", std::string(24, 'A').c_str(), std::string(24, 'A').c_str(), 0),
+		"the controller's Assign event is auto, 0 or one plain word of at most 24 characters");
 	Expect(Accepts("Columns", "Habs", "", "", 1) && Accepts("Columns", "Habs", "Value,Mass", "Value,Mass", 0) && Accepts("Columns", "HabsSort", "Value-", "Value-", 0),
 		"Columns holds column lists and sorts");
 	Expect(!Accepts("Columns", "Habs", "Value,,Mass") && !Accepts("Columns", "Habs", "a,b,c,d,e,f,g,h,i") && !Accepts("Columns", "HabsSort", "Value--") &&
@@ -1223,7 +1246,7 @@ static void CheckMovie(const fs::path& root)
 		Has(FunctionBody(hub, "onToken"), "if(kind == \"C\" && bits.length >= 2) { this.onChar(int(bits[1])); return; }"),
 		"the movie reads every feed token the plugin writes");
 	Expect(Has(FunctionBody(hub, "pushState"),
-			R"AS("STATE capture=" + (this.capturing() ? 1 : 0) + " text=" + (this.textOwner != null ? 1 : 0) + " arrange=" + (arranging ? 1 : 0) + " stage=" + w + "x" + h + " view=" + this.viewText() + " keys=" + (hotkeys && this.keyArrange != "0" ? 1 : 0) + " hide=" + (hotkeys ? this.keyCode(this.keyHide) : 0) + " find=" + (hotkeys ? this.keyCode(this.keyFind) : 0) + " wheel=" + this.wheelOurs();)AS") &&
+			R"AS("STATE capture=" + (this.capturing() ? 1 : 0) + " text=" + (this.textOwner != null ? 1 : 0) + " arrange=" + (arranging ? 1 : 0) + " stage=" + w + "x" + h + " view=" + this.viewText() + " keys=" + (hotkeys && this.keyArrange != "0" ? 1 : 0) + " hide=" + (hotkeys ? this.keyCode(this.keyHide) : 0) + " find=" + (hotkeys ? this.keyCode(this.keyFind) : 0) + " assign=" + (hotkeys && this.assignOn ? this.keyCode(this.keyAssign) : 0) + " wheel=" + this.wheelOurs();)AS") &&
 			Has(FunctionBody(hub, "wheelOurs"), "return this.hangar != null && this.hangar.showing ? 0 : 1;"),
 		"STATE carries every field the plugin reads");
 	{
@@ -1280,6 +1303,15 @@ static void CheckMovie(const fs::path& root)
             this.heldEvents[param1] = this.frame();
             return true;
          }
+         // The controller's Assign button, while the bar shows ASSIGN. The press is
+         // Horizon's, and so is its release; at any other time it is the game's.
+         if(param2 && !capture && this.assignOn && param1.length > 0 && param1 == this.padAssignEvent && this.hotkeysAllowed())
+         {
+            this.heldEvents[param1] = this.frame();
+            this.note("ASSIGN by=pad");
+            this.openAssign();
+            return true;
+         }
          // Just after a text field ended, its Enter or Esc is still the field's (TEXT_GRACE).
          var open:Boolean = capture || this.textGrace(param1);
          if(param2)
@@ -1303,7 +1335,7 @@ static void CheckMovie(const fs::path& root)
          if(param1 == "Accept" || param1 == "Enter") { if(this.lastOk < pressed && !late) { this.acceptTop("pad"); } return true; }
          return true;
       }
-)AS", "controller events are consumed only while Horizon captures (or in the text grace after a field ends, or a Down the parts list took), Accept and Cancel act once on release");
+)AS", "controller events are consumed only while Horizon captures (or in the text grace after a field ends, a Down the parts list took, or the Assign button while ASSIGN is on the bar), Accept and Cancel act once on release");
 	Expect(Has(FunctionBody(hub, "cancelTop", "internal"), "if(this.popDue || this.frame() - this.lastCancel < DOUBLE_FRAMES) { return; }") &&
 		Has(FunctionBody(hub, "acceptTop", "internal"), "if(this.popDue || this.frame() - this.lastOk < DOUBLE_FRAMES) { return; }"), "a cancel or accept acts once per press, and not at all while a popup is asked for and not built yet");
 	Expect(Has(FunctionBody(hub, "cancelTop", "internal"), "if(this.browserKeys()) { this.browser.releaseKeys(\"cancel\"); }") &&
@@ -1375,14 +1407,14 @@ static void CheckMovie(const fs::path& root)
 				else if (key == "BrowserWidth") sample = "640";
 				else if (key == "UiScale") sample = "1.10";
 				else if (key == "Density") sample = "detailed";
-				else if (key == "HideAll" || key == "Find") sample = "J";
+				else if (key == "HideAll" || key == "Find" || key == "Assign") sample = "J";
 				hsb::Setting out;
 				Expect(hsb::CheckSetting(section, key, sample, out), "the plugin accepts the movie's setting " + section + "." + key);
 				found.insert(section + "." + key);
 			}
 		}
 		for (const char* need : {"Style.AccentColor", "Style.AccentHex", "Style.CardOpacity", "Layout.ScreenMargin", "Layout.UiScale", "Layout.Density",
-								 "Layout.GroupByMaker", "Layout.RememberLayout", "Notices.ShowConflictNotice", "Keys.HideAll", "Keys.Find"}) {
+								 "Layout.GroupByMaker", "Layout.RememberLayout", "Notices.ShowConflictNotice", "Keys.HideAll", "Keys.Find", "Keys.Assign"}) {
 			Expect(found.count(need) > 0, std::string("the movie still writes ") + need);
 		}
 		Expect(Has(settings, "h.setSetting(\"Panels\",id,isOpen ? \"1\" : \"0\");") && Has(settings, "h.setSetting(\"Columns\",key,"),
@@ -1416,8 +1448,8 @@ static void CheckMovie(const fs::path& root)
 				++pairs;
 			}
 		}
-		// Twelve fixed settings plus Debug ProbeOverlay (the probe's panel, off by default).
-		Expect(pairs == 13, "Settings reset covers every fixed setting");
+		// Thirteen fixed settings plus Debug ProbeOverlay (the probe's panel, off by default).
+		Expect(pairs == 14, "Settings reset covers every fixed setting");
 	}
 	Expect(Has(hub, "private static const FILE_QUEUE_MAX:int = 64;"), "the movie's file queue matches the plugin's cap");
 	Expect(Has(FunctionBody(hub, "applyKey"), "case \"keyhide\": this.keyHide = v; break;") && Has(FunctionBody(hub, "applyKey"), "case \"starfiles\":") &&
@@ -2360,7 +2392,7 @@ static void CheckPlugin(const fs::path& root)
 		Has(apply, "hsb::SettingOr(ini, \"Debug\", \"FontStrip\""),
 		"FontStrip comes from the player ini, then the installed default, then off");
 	for (const char* key : {"accent=", "hex=", "core=", "coreaccent=", "corehex=", "probe=", "fontstrip=", "margin=", "conflict=", "starfiles=", "keys=", "opacity=", "scale=",
-			 "density=", "bymaker=", "remember=", "notice=", "keyhide=", "keyfind=", "panel.", "col.", "ArrangeBarX=", "ArrangeBarY="}) {
+			 "density=", "bymaker=", "remember=", "notice=", "keyhide=", "keyfind=", "keyassign=", "padassign=", "panel.", "col.", "ArrangeBarX=", "ArrangeBarY="}) {
 		Expect(Has(apply, std::string("\"") + key), std::string("the plugin applies ") + key);
 	}
 	Expect(Has(plugin, "hsb::MergeSettings(") && Has(plugin, "Fact(\"ini\", \"user file merged n=\""), "the user ini is merged through the whitelist");
@@ -3634,7 +3666,7 @@ static void CheckV7Stats(const fs::path& root)
 	Expect(InOrder(FunctionBody(hub, "statValue"), {"var size:int = STAT_VALUE_SIZE;", "while(size > STAT_VALUE_MIN && t.width > param2)", "size -= 2;"}) &&
 			Has(FunctionBody(hub, "statTitle"), "this.kit.fit(t,param3 - 6);"),
 		"a value too wide for a narrow column steps down, and a long title ends in an ellipsis");
-	Expect(InOrder(FunctionBody(hub, "paintCard"), {"var assignable:Boolean = this.browser != null && this.browser.assignTarget() != null;",
+	Expect(InOrder(FunctionBody(hub, "paintCard"), {"this.assignOn = b.visible && this.browser != null && this.browser.assignTarget() != null;", "if(!b.visible) { return; }", "var assignable:Boolean = this.assignOn;",
 				"k.button(b,pad,y,\"ASSIGN\",assignable ? \"accentOutline\" : \"dim\",\"assign\");", "if(!assignable)"}) &&
 			Has(hub, "private static const CARD_ASSIGN_GAP:Number = 10;") && CountOf(hub, "y += CARD_ASSIGN_GAP;") == 1 &&
 			InOrder(FunctionBody(hub, "paintCard"), {"y += subT.height + 4;", "y += CARD_ASSIGN_GAP;", "var assignW:Number = k.button(b,pad,y,\"ASSIGN\"", "y += k.u(28) + 6;"}) &&
@@ -6066,6 +6098,61 @@ static void CheckController(const fs::path& root)
 		"the readme says how the prompts follow the device, what is logged, and how to check it in game");
 }
 
+// ASSIGN on the bottom prompt bar: one answer from the card, a key the plugin watches only
+// while the prompt is up, and a controller event the game leaves free.
+static void CheckBarAssign(const fs::path& root)
+{
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	const std::string settings = ReadFile(root / "actionscript" / "HsbSettings.as");
+	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
+	const std::string input = ReadFile(root / "src" / "hsb_input.h");
+	const std::string ini = ReadFile(root / "Interface" / "HorizonUI" / "shipbuilder" / "HorizonShipBuilder.default.ini");
+	const std::string readme = ReadFile(root / "README_P0.md");
+
+	const std::string hints = FunctionBody(hub, "paintHints");
+	Expect(InOrder(hints, {"this.assignDrawn = this.assignOn;", "b.wipe();", "items.push({\"cap\":cap,\"lab\":lab,\"event\":String(hint.sEvent),\"idx\":i});", "if(this.assignOn)", "k.put(assignLab,\"ASSIGN\");",
+				"items.push({\"cap\":this.assignCap(),\"lab\":assignLab,\"event\":\"\",\"assign\":true});", "if(it.assign == true) { b.hit(start - 4,0,x - start - 10,h,\"assign\"); }",
+				"else { b.hit(start - 4,0,x - start - 10,h,\"hint\",it.event); }"}) &&
+			!Has(hints, "assignTarget") && Has(FunctionBody(hub, "act", "internal"), "case \"assign\": this.openAssign(); break;"),
+		"ASSIGN is the last prompt on the bar, drawn from the card's answer, and a press on it opens Assign");
+	const std::string dirty = FunctionBody(hub, "paintDirty");
+	Expect(InOrder(dirty, {"try { this.paint(key); painted++; }", "if(this.assignOn != this.assignDrawn)", "try { this.paint(\"Hints\"); painted++; }", "if(seen > 0) { this.dirty = {}; }"}) &&
+			CountOf(hub, "this.browser.assignTarget()") == 1 && CountOf(hub, "this.assignOn = ") == 1,
+		"the bar is painted again only when the card's answer changed, and the part is looked up in one place");
+	Expect(InOrder(FunctionBody(hub, "assignCap", "internal"), {"if(this.padUi > 0) { return this.padAssignEvent.length > 0 ? this.keyName(this.padAssignEvent) : \"\"; }",
+				"return this.keyClash(this.keyAssign).length > 0 ? \"\" : this.keyAssign;"}) &&
+			InOrder(FunctionBody(hub, "onKey"), {"if(!this.hotkeysAllowed()) { return; }", "if(param1 == \"assign\" && this.assignOn)", "this.note(\"ASSIGN by=key\");", "this.openAssign();"}) &&
+			Has(hub, "internal var keyAssign:String = \"N\";") && Has(FunctionBody(hub, "applyKey"), "case \"keyassign\": this.keyAssign = v; break;"),
+		"the Assign key shows on the prompt unless the game uses it, and acts only while the prompt is up and Horizon's keys are allowed");
+	const std::string resolve = FunctionBody(hub, "resolveAssignPad");
+	Expect(Has(hub, "private static const PAD_ASSIGN_EVENTS:Array = [\"R3\",\"Select\"];") && Has(hub, "internal var padAssign:String = \"auto\";") &&
+			InOrder(resolve, {"if(this.padUi > 0 && this.padAssign != \"0\" && this.padAssign.length > 0)", "if(this.padAssign != \"auto\") { ev = this.padAssign; }",
+				"if(this.padFree(String(PAD_ASSIGN_EVENTS[i]))) { ev = String(PAD_ASSIGN_EVENTS[i]); }", "if(ev == this.padAssignEvent) { return; }",
+				"this.note(\"ASSIGN pad=\" + (ev.length > 0 ? ev : \"none\") + \" set=\" + this.padAssign);", "this.mark(\"Hints\");"}) &&
+			InOrder(FunctionBody(hub, "padFree"), {"if(button.length == 0) { return false; }", "if(row != null && String(row.strUserEventName) != param1)",
+				"if(String(row.strButtonName) == button || (names != null && names.indexOf(button) >= 0)) { return false; }", "return true;"}) &&
+			CountOf(hub, "this.resolveAssignPad();") == 3 &&
+			Has(FunctionBody(hub, "applyKey"), "this.padAssign = /^[A-Za-z0-9_]{1,24}$/.test(v) ? v : \"auto\";"),
+		"the controller's Assign event is one the game's control map leaves free, chosen when the map, the device or the setting changes");
+	Expect(InOrder(input, {"int assignChar = 0;", "const int assign = StateInt(line, \"assign\", prev.assignChar);", "s.assignChar = assign >= 0 && assign < 128 ? assign : 0;",
+				"} else if (s.assignChar != 0 && ch == s.assignChar) {", "call.token = \"assign\";"}) &&
+			Has(plugin, "blob += \"keyassign=\" + hsb::SettingOr(ini, \"Keys\", \"Assign\", hsb::kAssignKeyDefault) + \"\\n\";") &&
+			InOrder(plugin, {"const bool padOk = hsb::CheckSetting(\"Keys\", \"AssignPad\", hsb::SettingOr(ini, \"Keys\", \"AssignPad\", hsb::kAssignPadDefault), pad);",
+				"blob += std::string(\"padassign=\") + (padOk ? pad.value : std::string(hsb::kAssignPadDefault)) + \"\\n\";"}) &&
+			std::string(hsb::kAssignKeyDefault) == "N" && std::string(hsb::kAssignPadDefault) == "auto" &&
+			hsb::SettingOr(ini, "Keys", "Assign", "") == hsb::kAssignKeyDefault && hsb::SettingOr(ini, "Keys", "AssignPad", "") == hsb::kAssignPadDefault,
+		"the plugin watches the key the movie names, hands both settings to the movie through the whitelist, and the installed defaults agree");
+	Expect(Has(settings, "{p:\"keys\",k:\"keyassign\",n:\"ASSIGN\",d:\"Opens Assign for the part on the Selected Module card.\"") &&
+			InOrder(FunctionBody(settings, "keyOf"), {"if(param1 == \"keyhide\") { return this.hsb.keyHide; }", "if(param1 == \"keyassign\") { return this.hsb.keyAssign; }", "return this.hsb.keyFind;"}) &&
+			CountOf(settings, "this.keyOf(") == 2 && Has(FunctionBody(settings, "setKey"), "else if(param1 == \"keyassign\") { this.hsb.keyAssign = param2; }") &&
+			Has(settings, "if(String(b.keyassign) != h.keyAssign) { h.setSetting(\"Keys\",\"Assign\",h.keyAssign); }") && Has(settings, "h.keyAssign = String(b.keyassign);") &&
+			Has(FunctionBody(settings, "applyDefault"), "else if(param2 == \"Assign\") { h.keyAssign = param3; }") && !Has(settings, "AssignPad"),
+		"Settings has the Assign key row, saves it, puts it back on Cancel and resets it; the controller event is set by hand");
+	Expect(Has(readme, "The same Assign is on the bottom prompt bar") && Has(readme, "`ASSIGN pad=<event|none> set=<setting>`") && Has(readme, "`ASSIGN by=<key|pad>`") &&
+			Has(readme, "was not seen in game before this was written: when none is found the prompt shows no button on a controller") && Has(readme, "the bottom prompt bar ends with ASSIGN and its key"),
+		"the readme says how ASSIGN on the bar works with the mouse, the key and the controller, what is not confirmed, and how to check it in game");
+}
+
 static void CheckCardPreview(const fs::path& root)
 {
 	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
@@ -6214,6 +6301,7 @@ int main()
 	CheckCardPreview(root);
 	CheckPlacedAssign(root);
 	CheckController(root);
+	CheckBarAssign(root);
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";

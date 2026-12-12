@@ -3716,6 +3716,13 @@ void BuildApply()
 	blob += "notice=" + hsb::SettingOr(ini, "Notices", "ShowConflictNotice", "1") + "\n";
 	blob += "keyhide=" + hsb::SettingOr(ini, "Keys", "HideAll", "H") + "\n";
 	blob += "keyfind=" + hsb::SettingOr(ini, "Keys", "Find", "/") + "\n";
+	blob += "keyassign=" + hsb::SettingOr(ini, "Keys", "Assign", hsb::kAssignKeyDefault) + "\n";
+	{
+		// A hand-written value goes through the whitelist before the movie sees it.
+		hsb::Setting pad;
+		const bool padOk = hsb::CheckSetting("Keys", "AssignPad", hsb::SettingOr(ini, "Keys", "AssignPad", hsb::kAssignPadDefault), pad);
+		blob += std::string("padassign=") + (padOk ? pad.value : std::string(hsb::kAssignPadDefault)) + "\n";
+	}
 	for (const auto& s : hsb::SectionSettings(ini, "Panels")) blob += "panel." + s.key + "=" + s.value + "\n";
 	for (const auto& s : hsb::SectionSettings(ini, "Columns")) blob += "col." + s.key + "=" + s.value + "\n";
 	const char* panels[] = { "Power", "Module", "Credits", "Browser", "Stats", "Hints", "Cluster" };

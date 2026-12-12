@@ -44,6 +44,13 @@ inline constexpr std::size_t kMaxSettingUpdates = 128;
 // The keys the movie's key picker can bind (HsbSettings BINDABLE). ; and # would read as
 // an ini comment, and the plugin matches hotkeys by the unshifted key character.
 inline constexpr std::string_view kBindableKeys = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/\\.,-=[]'`";
+// Keys/Assign: the key that opens Assign from the prompt bar. N is free in the game's
+// ship builder and hangar bindings.
+inline constexpr const char* kAssignKeyDefault = "N";
+// Keys/AssignPad: "auto" lets the movie pick a controller event the game leaves free.
+inline constexpr const char* kAssignPadDefault = "auto";
+// The longest user event name AssignPad takes.
+inline constexpr std::size_t kPadEventMax = 24;
 
 struct Setting {
 	std::string section;
@@ -335,11 +342,31 @@ inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std
 			out.isDefault = v == "L";
 			return true;
 		}
-		if (EqualsFold(key, "HideAll") || EqualsFold(key, "Find")) {
+		if (EqualsFold(key, "HideAll") || EqualsFold(key, "Find") || EqualsFold(key, "Assign")) {
 			if (v.size() != 1 || (v != "0" && kBindableKeys.find(v[0]) == std::string_view::npos)) return false;
-			out.key = EqualsFold(key, "HideAll") ? "HideAll" : "Find";
+			out.key = EqualsFold(key, "HideAll") ? "HideAll" : (EqualsFold(key, "Find") ? "Find" : "Assign");
 			out.value = v;
-			out.isDefault = v == (out.key == "HideAll" ? "H" : "/");
+			out.isDefault = v == (out.key == "HideAll" ? "H" : (out.key == "Find" ? "/" : kAssignKeyDefault));
+			return true;
+		}
+		if (EqualsFold(key, "AssignPad")) {
+			// The controller event that opens Assign from the prompt bar: "auto" (the
+			// movie picks a free one), "0" (off), or a user event name the player
+			// chose. Set by hand in the player file; Settings has no row for it. A
+			// name is letters, digits and underscores only, so it can never carry an
+			// ini comment or a line break into the file or the log.
+			if (EqualsFold(value, "auto")) {
+				out.value = "auto";
+			} else {
+				if (value.empty() || value.size() > kPadEventMax) return false;
+				for (const char c : value) {
+					const bool word = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+					if (!word) return false;
+				}
+				out.value = value;
+			}
+			out.key = "AssignPad";
+			out.isDefault = out.value == kAssignPadDefault;
 			return true;
 		}
 		return false;
