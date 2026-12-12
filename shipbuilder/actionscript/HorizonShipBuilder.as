@@ -123,10 +123,6 @@ package
       internal static const STAT_VALUE_MIN:int = 16;
       internal static const HINTS_HEIGHT:Number = 43;
       internal static const BAR_GAP:Number = 11;
-      // Panels with a collapsed tab. Hide all folds these to their tabs (mockup 12); Colors and
-      // Flight Check have no tab, so Hide all removes them.
-      private static const TABBED:Object = {"Power":true,"Module":true,"Credits":true,"Stats":true,"Hints":true,"Browser":true};
-
       private var host:Object;
       internal var kit:HsbKit;
       private var lines:Array;
@@ -3361,17 +3357,26 @@ package
          if(painted > 0) { this.exchange(); }
       }
 
+      // Purpose: whether a panel is on screen. Inputs: the panel's key.
+      // Outputs: true while the game shows what the panel stands for (vis) and Hide
+      //    all is off. Hide all takes every panel off the screen, a panel folded to
+      //    its tab included: it used to fold the open ones to their tabs and leave
+      //    every tab up, which is not what its name says. Only the header's gear
+      //    and SHOW ALL button stay (paintCluster does not ask here), so there is
+      //    always a button to bring the panels back, beside the Hide all key.
+      // Dependencies: vis (adapt), hideAll (toggleHide). Asked when a panel is
+      //    painted and when a key is routed, not per frame.
+      // Author: Moragar. Last modified: 2026-12-12.
       private function shown(param1:String):Boolean
       {
-         if(this.vis[param1] != true) { return false; }
-         return !this.hideAll || TABBED[param1] == true;
+         return this.vis[param1] == true && !this.hideAll;
       }
 
-      // A panel draws as its tab when the player collapsed it or while Hide all is on; Show all
-      // brings back each panel's own state.
+      // A panel draws as its tab when the player collapsed it. Hide all does not change
+      // that: Show all brings each panel back as it was, open or folded.
       private function folded(param1:String):Boolean
       {
-         return this.collapsed[param1] == true || this.hideAll;
+         return this.collapsed[param1] == true;
       }
 
       private function paint(param1:String):void
@@ -4890,8 +4895,6 @@ package
 
       internal function setCollapsed(param1:String, param2:Boolean):void
       {
-         // Opening any tab while everything is folded means Show all.
-         if(!param2 && this.hideAll) { this.toggleHide(); }
          if(param2) { this.collapsed[param1] = true; }
          else { delete this.collapsed[param1]; }
          this.mark(param1);
@@ -4904,11 +4907,24 @@ package
          }
       }
 
+      // Purpose: Hide all and Show all, for the header button and the Hide all key.
+      // Inputs: none. Outputs: hideAll flipped and every panel marked, so the next
+      //    settle frame takes every panel and tab off the screen, or puts each back
+      //    as it was (shown). One log line, HIDEALL <0|1> panels=<n>: how many
+      //    panels the game has up now, which is how many this hides or brings back.
+      // Dependencies: shown, markAll, note. Runs on the press or the key only.
+      // Author: Moragar. Last modified: 2026-12-12.
       internal function toggleHide():void
       {
          this.hideAll = !this.hideAll;
          this.markAll();
-         this.note("HIDEALL " + (this.hideAll ? 1 : 0));
+         var up:int = 0;
+         var key:String;
+         for(key in this.vis)
+         {
+            if(this.vis[key] == true && key != "Cluster") { up++; }
+         }
+         this.note("HIDEALL " + (this.hideAll ? 1 : 0) + " panels=" + up);
       }
 
       internal function beginText(param1:HsbBox):void

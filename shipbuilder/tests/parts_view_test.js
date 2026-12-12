@@ -2353,6 +2353,19 @@ scenario("where the part menu does not apply, a press is what it was", () => {
 	ro.browser.onAct("leaf", "22");
 	ro.frame();
 	expect(ro.menus.length === 0 && ro.game.placed.length === 0, "a read-only list opens no menu and places nothing");
+	// The browser is off the screen (Hide all) or folded to its tab: a menu would open
+	// under a row that is not drawn, so Enter is the game's and it places the part.
+	for (const how of ["hidden", "folded"]) {
+		const off = menuWorld(true);
+		off.gameMoves(1);
+		if (how === "hidden") off.browser.visible = false; else off.browser.collapsed = true;
+		off.reset();
+		expect(off.enterUp() === false && off.menus.length === 0 && !off.hub.capturing() && same(off.game.placed, [22]), "with the browser " + how + ", Enter opens no menu and the game places the part (placed " + JSON.stringify(off.game.placed) + ")");
+		expect(off.notes.every((n) => n.indexOf("PART menu") !== 0), "and no menu is logged");
+		if (how === "hidden") off.browser.visible = true; else off.browser.collapsed = false;
+		off.reset();
+		expect(off.enterUp() === true && (off.frame(), off.menus.length === 1), "back on screen, Enter opens the menu again");
+	}
 	// A row the game does not list on the open tab.
 	const gone = menuWorld(true);
 	gone.reset();

@@ -604,6 +604,108 @@ scenario("the ASSIGN prompt shows the key or the button that opens it, and none 
 		"each line holds an event name, a button name, the setting and the reason, nothing else (" + JSON.stringify(w.padNotes) + ")");
 });
 
+// Purpose: a hub with every builder panel up and the real paints, key and press code,
+//    for Hide all. Outputs: the hub, its log, the panels by name, and frame(): the
+//    paints a settle frame runs.
+function hideHub(t) {
+	const box = () => screen.build(t.Box, null, [t.kit]);
+	const w = assignHub(t, {
+		pops: [], dueLater: [], textOwner: null, arrange: null, lastKey: "", lastKeyAt: 0, topPop: () => null,
+		markAll: t.Hub.proto.markAll,
+		collapseButton: t.Hub.proto.collapseButton,
+		power: box(), credits: box(), stats: box(), notice: box(), upgrade: null,
+		colors: Object.assign(box(), { paints: 0, paint() { this.paints++; } }),
+		flight: Object.assign(box(), { paints: 0, paint() { this.paints++; } }),
+		hangar: { touchAll() {}, show() {}, owns: () => false, paintPage() {} },
+		dPower: { iWeapon1: 1, iEngine: 2, iReactor: 12 },
+		dStats: { iReactorPower: 12, iHealth: 100, iShield: 50, iCargo: 300, iCrew: 2 },
+		dCost: { uTotalCredits: 100, uPlayerCredits: 5000, bBuying: true },
+	});
+	const finds = [];
+	Object.assign(w.hub.browser, { visible: false, collapsed: false, ended: [], finds, invalidate() {}, endFind(why) { this.ended.push("find:" + why); }, endKeys(why) { this.ended.push("keys:" + why); }, startFind() { finds.push(1); } });
+	w.hub.vis = { Power: true, Module: true, Credits: true, Browser: true, Stats: true, Hints: true, Cluster: true, Colors: true, Flight: true };
+	// The player folded the stats bar to its tab before; the rest are open.
+	w.hub.collapsed = { Stats: true };
+	w.panels = { Power: w.hub.power, Module: w.hub.card, Credits: w.hub.credits, Stats: w.hub.stats, Hints: w.hub.hints, Browser: w.hub.browser, Colors: w.hub.colors, Flight: w.hub.flight };
+	w.frame = () => w.hub.paintDirty();
+	// What each drawn panel shows: its texts and what it takes a press on.
+	w.look = () => ["Power", "Module", "Credits", "Stats", "Hints"].map((name) => name + ":" + screen.textsOf(w.panels[name]).map((f) => f.text).join("|") + "#" + w.panels[name].hits.map((h) => h.id).join(","));
+	w.up = () => Object.keys(w.panels).filter((name) => w.panels[name].visible === true);
+	w.clusterTexts = () => screen.textsOf(w.hub.cluster).map((f) => f.text);
+	w.key = (token) => t.Hub.proto.onKey.call(w.hub, token);
+	w.press = () => t.Hub.proto.act.call(w.hub, w.hub.cluster, "hide", undefined);
+	w.hub.onControlMap(KEYBOARD_MAP);
+	w.hub.markAll();
+	w.frame();
+	return w;
+}
+
+scenario("Hide all takes every panel and every tab off the screen, and Show all puts each back as it was", () => {
+	const t = load();
+	const w = hideHub(t);
+	const all = Object.keys(w.panels);
+	expect(same(w.up(), all), "before: every panel the game has up is on screen (" + w.up().join(",") + ")");
+	expect(same(w.clusterTexts(), ["HIDE ALL", "H"]) && w.hub.assignOn === true, "the header button reads HIDE ALL with its key, and ASSIGN is on the bar");
+	const before = w.look();
+	const statsTab = before.find((s) => s.indexOf("Stats:") === 0);
+	expect(statsTab.indexOf("stats.open") > 0 && before.find((s) => s.indexOf("Power:") === 0).indexOf("power.close") > 0, "the stats bar is its tab, as the player left it, and the power panel is open (" + statsTab + ")");
+	// The key.
+	w.notes.length = 0;
+	w.key("hide");
+	expect(w.hub.hideAll === true && same(w.notes, ["HIDEALL 1 panels=8"]), "the key turns Hide all on, and the log counts the panels (" + JSON.stringify(w.notes) + ")");
+	w.frame();
+	expect(w.up().length === 0, "not one panel is left on screen: no open panel and no tab (" + w.up().join(",") + ")");
+	expect(["Power", "Module", "Credits", "Stats", "Hints"].every((name) => w.panels[name].hits.length === 0 && screen.textsOf(w.panels[name]).length === 0), "the hidden panels draw nothing and take no press");
+	expect(w.hub.browser.collapsed === false && w.hub.browser.ended.join(",") === "find:hidden,keys:hidden", "the parts list is hidden, not folded to its tab, and gives up Find and the keys");
+	expect(w.hub.cluster.visible === true && same(w.clusterTexts(), ["SHOW ALL", "H"]) && w.hub.cluster.hits.map((h) => h.id).join(",") === "gear,hide", "only the gear and the button stay, and the button reads SHOW ALL (" + JSON.stringify(w.clusterTexts()) + ")");
+	expect(w.hub.assignOn === false, "with the card hidden there is no ASSIGN to open");
+	w.key("assign");
+	w.key("find");
+	expect(w.hub.opened === 0 && w.hub.browser.finds.length === 0, "and neither the Assign key nor the Find key acts on a hidden panel");
+	// The game brings a panel up while everything is hidden: it stays hidden.
+	w.hub.vis.Power = false;
+	w.hub.dirty = { Power: true };
+	w.frame();
+	w.hub.vis.Power = true;
+	w.hub.dirty = { Power: true, Module: true, Stats: true, Hints: true };
+	w.frame();
+	expect(w.up().length === 0, "a panel the game shows or repaints while Hide all is on stays hidden (" + w.up().join(",") + ")");
+	// The key again.
+	w.notes.length = 0;
+	w.key("hide");
+	w.frame();
+	expect(w.hub.hideAll === false && same(w.notes, ["HIDEALL 0 panels=8"]) && same(w.up(), all), "the key brings every panel back (" + w.up().join(",") + ")");
+	expect(same(w.look(), before), "each as it was: the open panels open, the folded one still its tab, with the same presses");
+	expect(same(w.clusterTexts(), ["HIDE ALL", "H"]) && w.hub.assignOn === true && w.hub.browser.collapsed === false, "the button reads HIDE ALL again and ASSIGN is back");
+	// The header button does the same, both ways, and mixes with the key.
+	w.press();
+	w.frame();
+	expect(w.hub.hideAll === true && w.up().length === 0 && same(w.clusterTexts(), ["SHOW ALL", "H"]), "the header button hides every panel and tab too");
+	w.press();
+	w.frame();
+	expect(w.hub.hideAll === false && same(w.up(), all) && same(w.look(), before), "and brings them back as they were");
+	w.press();
+	w.frame();
+	w.key("hide");
+	w.frame();
+	expect(same(w.up(), all) && same(w.look(), before), "hidden with the button and shown with the key");
+	// With a controller the button has no key cap, and still works.
+	w.hub.onControlMap(PAD_MAP);
+	w.press();
+	w.frame();
+	expect(w.up().length === 0 && same(w.clusterTexts(), ["SHOW ALL"]), "with a controller the button hides everything and shows no key");
+	w.press();
+	w.frame();
+	expect(same(w.up(), all), "and shows it again");
+	// Folding and opening a panel is its own state and never turns Hide all on or off.
+	t.Hub.proto.setCollapsed.call(Object.assign(w.hub, { rememberLayout: false, mark(key) { this.dirty[key] = true; } }), "Power", true);
+	w.frame();
+	expect(w.hub.hideAll === false && w.hub.power.visible === true && w.hub.power.hits.some((h) => h.id === "power.open"), "a panel folded by its own button is still a tab on screen");
+	// Nothing here runs per frame.
+	const src = String(t.Hub.proto.toggleHide) + String(t.Hub.proto.shown) + String(t.Hub.proto.folded);
+	expect(!/ENTER_FRAME|Timer|addEventListener/.test(src), "Hide all adds no timer, no listener and no per-frame work");
+});
+
 scenario("the Assign key and the controller's button open Assign only while the bar shows ASSIGN", () => {
 	const t = load();
 	const w = assignHub(t, { pops: [], dueLater: [], textOwner: null, arrange: null, lastKey: "", lastKeyAt: 0, topPop: () => null });

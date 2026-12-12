@@ -2190,14 +2190,26 @@ static void CheckMovie(const fs::path& root)
 			"the read-only list offers no pills, sort, columns, category steps or Find");
 	}
 
-	// Hide all folds the tabbed panels to their tabs (mockup 12), and opening any tab shows all.
+	// Hide all takes every panel off the screen, tabs included; a panel's own fold is kept.
 	{
-		Expect(Has(FunctionBody(hub, "shown"), "return !this.hideAll || TABBED[param1] == true;") &&
-				Has(FunctionBody(hub, "folded"), "return this.collapsed[param1] == true || this.hideAll;") &&
-				!Has(hub, "this.collapsed[\"Browser\"] == true") && Has(hub, "this.browser.collapsed = this.folded(\"Browser\");"),
-			"Hide all leaves each panel's tab on screen");
-		Expect(InOrder(FunctionBody(hub, "setCollapsed", "internal"), {"if(!param2 && this.hideAll) { this.toggleHide(); }", "if(param2) { this.collapsed[param1] = true; }"}),
-			"opening a tab while everything is folded brings every panel back");
+		const std::string hideReadme = ReadFile(root / "README_P0.md");
+		const std::string hubPaints = FunctionBody(hub, "paintPower") + FunctionBody(hub, "paintCard") + FunctionBody(hub, "paintCredits") + FunctionBody(hub, "paintStats") +
+			FunctionBody(hub, "paintHints") + FunctionBody(hub, "paint") + FunctionBody(hub, "paintUpgrade");
+		Expect(Has(FunctionBody(hub, "shown"), "return this.vis[param1] == true && !this.hideAll;") &&
+				Has(FunctionBody(hub, "folded"), "return this.collapsed[param1] == true;") && !Has(hub, "TABBED") &&
+				!Has(hub, "this.collapsed[\"Browser\"] == true") && Has(hub, "this.browser.collapsed = this.folded(\"Browser\");") &&
+				CountOf(hubPaints, "this.shown(\"") == 10 && !Has(hubPaints, "this.vis[") &&
+				InOrder(FunctionBody(hub, "paintCluster"), {"b.visible = this.vis[\"Cluster\"] == true;", "k.put(label,this.hideAll ? \"SHOW ALL\" : \"HIDE ALL\");", "b.hit(bx,0,bw,h,\"hide\");"}),
+			"Hide all hides every panel and tab, each paint asks the one place that knows, and only the header button stays");
+		Expect(InOrder(FunctionBody(hub, "toggleHide", "internal"), {"this.hideAll = !this.hideAll;", "this.markAll();", "this.note(\"HIDEALL \" + (this.hideAll ? 1 : 0) + \" panels=\" + up);"}) &&
+				CountOf(hub, "this.toggleHide()") == 2 && Has(FunctionBody(hub, "onKey"), "if(param1 == \"hide\") { this.toggleHide(); return; }") &&
+				Has(FunctionBody(hub, "act", "internal"), "case \"hide\": this.toggleHide(); break;") &&
+				!Has(FunctionBody(hub, "setCollapsed", "internal"), "hideAll"),
+			"the key and the header button are one switch, every panel is marked once, and folding a panel is its own state");
+		Expect(InOrder(FunctionBody(browser, "openPart"), {"if(!this.visible || this.collapsed) { return false; }", "if(this.rowById(param1) == null) { return false; }"}) &&
+				Has(hideReadme, "H takes every Horizon panel off the screen, the parts list and every panel that was folded to its tab included") &&
+				Has(hideReadme, "`HIDEALL <0|1> panels=<n>`"),
+			"a hidden or folded parts list opens no part menu, and the readme says what Hide all does");
 	}
 
 	const std::string probe = ReadFile(as / "HorizonShipBuilderProbe.as");

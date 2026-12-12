@@ -1712,8 +1712,9 @@ package
       // Inputs: the row's list id (its form id), and true when a key or the
       //    controller asked. Outputs: false, and nothing done, when the menu does not
       //    apply: the setting is off (Layout/PartMenu), the list is read only, the
-      //    lap or a saved tab is shown, the list is the Upgrade screen's, or the id
-      //    is not on the open list. The caller then places the part as the game
+      //    lap or a saved tab is shown, the list is the Upgrade screen's, the id
+      //    is not on the open list, or the browser is hidden (Hide all) or folded
+      //    to its tab, where a menu would open under a row that is not on screen. The caller then places the part as the game
       //    does. Else true: the part is selected, so the game previews it and the
       //    Selected Module card shows it, and a menu is asked for under its row:
       //    Place part (placePart, the same call a press made before), Assign (the
@@ -1730,6 +1731,7 @@ package
       private function openPart(param1:String, param2:Boolean = false):Boolean
       {
          if(!this.hsb.partMenu || this.lap != null || this.readOnly || this.browseTab.length > 0 || this.upgrade) { return false; }
+         if(!this.visible || this.collapsed) { return false; }
          if(this.rowById(param1) == null) { return false; }
          var self:HsbBrowser = this;
          this.movedSel = "";
