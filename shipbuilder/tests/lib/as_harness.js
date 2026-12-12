@@ -81,6 +81,27 @@ function matchClose(text, open, openCh, closeCh) {
 	throw new Error("unbalanced " + openCh);
 }
 
+// The index of the semicolon that ends the statement starting at from, skipping
+// strings; the end of the text when there is none.
+function endOfStatement(text, from) {
+	let i = from;
+	while (i < text.length) {
+		const ch = text[i];
+		if (ch === "\"" || ch === "'") {
+			let j = i + 1;
+			while (j < text.length && text[j] !== ch) {
+				if (text[j] === "\\") j++;
+				j++;
+			}
+			i = j + 1;
+			continue;
+		}
+		if (ch === ";") return i;
+		i++;
+	}
+	return text.length;
+}
+
 function splitTop(text) {
 	const out = [];
 	let depth = 0;
@@ -194,9 +215,17 @@ function parseClass(file) {
 	}
 	rest += body.substring(at);
 	const fields = [];
-	const fre = /(?:private|internal|public|protected)\s+(static\s+)?(var|const)\s+(\w+)\s*:\s*(\*|[\w.]+)\s*(?:=\s*([^;]+))?;/g;
+	const fre = /(?:private|internal|public|protected)\s+(static\s+)?(var|const)\s+(\w+)\s*:\s*(\*|[\w.]+)\s*(=|;)/g;
 	while ((m = fre.exec(rest)) !== null) {
-		fields.push({ isStatic: Boolean(m[1]), name: m[3], type: m[4], init: m[5] ? m[5].trim() : null });
+		let init = null;
+		if (m[5] === "=") {
+			// The initial value ends at the first semicolon that is not inside a string.
+			const from = m.index + m[0].length;
+			const stop = endOfStatement(rest, from);
+			init = rest.substring(from, stop).trim();
+			fre.lastIndex = stop + 1;
+		}
+		fields.push({ isStatic: Boolean(m[1]), name: m[3], type: m[4], init: init });
 	}
 	return { name: head[1], methods, getters, fields };
 }
