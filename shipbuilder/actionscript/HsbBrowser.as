@@ -1205,6 +1205,10 @@ package
       // the release of Enter, which is also how the controller's Accept reaches it.
       private static const KEY_RELEASE:String = "keyUp";
       private static const ENTER_KEY:uint = 13;
+
+      // True from an Enter press that found a Horizon popup holding the input to
+      // that key's release (onListKey, acceptKey).
+      private var enterTaken:Boolean = false;
       private static const ARROW_UP:uint = 38;
       private static const ARROW_DOWN:uint = 40;
       // The parent of the game's list that is listened to for arrow keys, and the
@@ -1471,10 +1475,14 @@ package
       //    Up that gave the keys back must not also move the list). Any other arrow
       //    is the list's at once, also right after the keys changed hands. The
       //    release of Enter is kept from the list when the part menu takes it
-      //    (acceptKey). Every other key goes on to the list untouched.
-      // Dependencies: HorizonShipBuilder.browserStep. One comparison for a key that
-      //    is not an arrow. Runs on a key press only.
-      // Author: Moragar. Last modified: 2026-12-10.
+      //    (acceptKey). An Enter pressed while a Horizon popup holds the input is
+      //    remembered (enterTaken), so its release is that popup's however long the
+      //    key is held; the press itself goes on. Every other key goes on to the
+      //    list untouched.
+      // Dependencies: HorizonShipBuilder.browserStep, partMenu and acceptBusy. One
+      //    comparison for a key that is not an arrow or Enter. Runs on a key press
+      //    and on a key release, never per frame.
+      // Author: Moragar. Last modified: 2026-12-12.
       private function onListKey(param1:Object):void
       {
          try
@@ -1484,6 +1492,11 @@ package
             {
                // Enter let go on the list: the part menu, not the game's placement.
                if(code == ENTER_KEY && this.acceptKey()) { param1.stopImmediatePropagation(); }
+               return;
+            }
+            if(code == ENTER_KEY)
+            {
+               if(this.hsb.partMenu && this.hsb.acceptBusy()) { this.enterTaken = true; }
                return;
             }
             if(code != ARROW_DOWN && code != ARROW_UP) { return; }
@@ -1756,18 +1769,21 @@ package
       //    Accept reaches it. The game's list places its selected part there.
       // Inputs: none; reads the game list's selected entry. Outputs: true when the
       //    release must not reach the list: with the part menu on, the release
-      //    belongs to an open Horizon popup or to one that just acted on it
-      //    (HorizonShipBuilder.acceptBusy; the menu's own Place part would else
-      //    place twice or open the menu again), or it opened the part menu for the
-      //    selected part (openPart). False leaves the game's placement as it is:
-      //    always with the part menu off.
-      // Dependencies: HorizonShipBuilder.partMenu and acceptBusy, nativeList,
-      //    entryId, openPart. Runs on an Enter release only.
+      //    belongs to an open Horizon popup, to one that just acted on it
+      //    (HorizonShipBuilder.acceptBusy) or to one that was open when the key
+      //    went down (enterTaken; the menu's own Place part would else place twice
+      //    or open the menu again), or it opened the part menu for the selected
+      //    part (openPart). False leaves the game's placement as it is: always
+      //    with the part menu off.
+      // Dependencies: HorizonShipBuilder.partMenu and acceptBusy, enterTaken,
+      //    nativeList, entryId, openPart. Runs on an Enter release only.
       // Author: Moragar. Last modified: 2026-12-12.
       private function acceptKey():Boolean
       {
+         var taken:Boolean = this.enterTaken;
+         this.enterTaken = false;
          if(!this.hsb.partMenu) { return false; }
-         if(this.hsb.acceptBusy()) { return true; }
+         if(taken || this.hsb.acceptBusy()) { return true; }
          var id:String = "";
          try
          {

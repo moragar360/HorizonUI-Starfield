@@ -2254,6 +2254,12 @@ function menuWorld(on, extra) {
 		return kept;
 	};
 	w.enterUp = () => { w.env.clock += 10; return w.enterUpNow(); };
+	// Enter going down on the list; false when the press went on to the list.
+	w.enterDown = () => {
+		const ev = { type: "keyDown", keyCode: 13, kept: false, stopImmediatePropagation() { this.kept = true; } };
+		if (w.list.parent.keyHeard) w.list.parent.keyHeard(ev);
+		return ev.kept;
+	};
 	w.labels = () => { const m = w.menus[w.menus.length - 1]; return m ? m.items.map((it) => String(it.label)) : []; };
 	// The open menu takes Accept as the real one does: it closes and acts on its focused row.
 	w.acts = (data) => { const m = w.menus[w.menus.length - 1]; m.onKey = (k) => { if (k === "ok") { w.hub.closePop(m); m.pick(data); } }; return m; };
@@ -2384,6 +2390,37 @@ scenario("Enter or the controller's Accept on the list opens the part menu with 
 	w.hub.wantsEvent("Accept", false);
 	w.frame();
 	expect(same(w.game.placed, [22]) && w.hub.pops.indexOf(menu2) < 0, "and the release then places the part once");
+
+	// A key that acts on its press and is held: the plugin's key token places the part
+	// while Enter is still down, and the release comes long after the menu closed.
+	const h = menuWorld(true);
+	h.gameMoves(1);
+	h.reset();
+	expect(h.enterDown() === false && h.enterUp() === true && h.menus.length === 1, "Enter pressed and let go on the list opens the menu; the press itself goes on to the list");
+	h.acts("place");
+	h.reset();
+	h.env.clock += 10;
+	expect(h.enterDown() === false, "with the menu open the press of Enter still goes on to the list");
+	h.hub.onKey("ok");
+	expect(same(h.game.placed, [22]) && !h.hub.capturing(), "the key token places the part on the press");
+	h.env.clock += 150;
+	expect(h.enterDown() === false, "the held key repeats");
+	h.env.clock += 650;
+	expect(h.enterUpNow() === true && same(h.game.placed, [22]) && h.menus.length === 1, "let go much later, that Enter is still the menu's: nothing is placed twice and no menu opens (placed " + JSON.stringify(h.game.placed) + ", menus " + h.menus.length + ")");
+	h.reset();
+	expect(h.enterDown() === false && h.enterUp() === true && h.menus.length === 2 && h.game.placed.length === 0, "the next press and release open the menu again");
+	// With the menu off nothing is remembered: Enter is the game's, press and release.
+	const o = menuWorld(false);
+	o.gameMoves(0);
+	o.browser.onAct("group", o.browser.flat.find((x) => x.type === "group" && String(x.key).indexOf("c:") === 0).key);
+	o.browser.onAct("leaf", String(o.movedId()));
+	o.frame();
+	expect(o.menus.length === 1 && o.hub.capturing(), "with the part menu off a Moved-here row still opens its menu");
+	o.enterDown();
+	o.hub.closePop(o.menus[0]);
+	o.reset();
+	o.env.clock += 800;
+	expect(o.enterUpNow() === false && o.game.placed.length === 1, "and an Enter let go on the list is the game's, as it was before the part menu");
 
 	// Other keys on the list are untouched, and an arrow's release steps nothing.
 	const k = menuWorld(true);

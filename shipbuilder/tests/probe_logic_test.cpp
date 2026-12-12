@@ -6180,10 +6180,12 @@ static void CheckPartMenu(const fs::path& root)
 	Expect(InOrder(FunctionBody(browser, "onAct", "override internal"), {"if(movedPick != null) { this.openMoved(movedPick); }", "else if(!this.openPart(String(param2)))", "this.movedSel = \"\";", "this.placePart(String(param2));"}) &&
 			CountOf(browser, "this.placePart(") == 2,
 		"a press on a part opens the part menu, or places the part as before when the menu is off or does not apply");
-	Expect(InOrder(FunctionBody(browser, "acceptKey"), {"if(!this.hsb.partMenu) { return false; }", "if(this.hsb.acceptBusy()) { return true; }", "id = this.entryId(list != null ? list.selectedEntry : null);",
-				"return id.length > 0 && this.openPart(id,true);"}) &&
+	Expect(InOrder(FunctionBody(browser, "acceptKey"), {"var taken:Boolean = this.enterTaken;", "this.enterTaken = false;", "if(!this.hsb.partMenu) { return false; }", "if(taken || this.hsb.acceptBusy()) { return true; }",
+				"id = this.entryId(list != null ? list.selectedEntry : null);", "return id.length > 0 && this.openPart(id,true);"}) &&
+			InOrder(FunctionBody(browser, "onListKey"), {"if(code == ENTER_KEY)", "if(this.hsb.partMenu && this.hsb.acceptBusy()) { this.enterTaken = true; }", "return;", "if(code != ARROW_DOWN && code != ARROW_UP) { return; }"}) &&
+			CountOf(browser, "this.enterTaken = true;") == 1 &&
 			Has(FunctionBody(hub, "acceptBusy", "internal"), "return this.capturing() || this.frame() - this.lastOk < DOUBLE_FRAMES;") && CountOf(browser, "this.acceptKey()") == 1,
-		"Enter let go on the game's list opens the part menu; with the menu off it is the game's, and a popup's own Accept never acts on the list too");
+		"Enter let go on the game's list opens the part menu; with the menu off it is the game's, and a popup's own Accept never acts on the list too, however long the key is held");
 	Expect(InOrder(FunctionBody(browser, "resetRow"), {"if(this.saveAssign([this.assignLine(param1,\"\",\"\",\"\",\"\",\"R\")]))", "this.hsb.note(\"PART reset\");", "this.assignFailed();"}) &&
 			InOrder(FunctionBody(browser, "assignFailed"), {"this.jumpHintAt = this.tabName;", "this.jumpHint = this.assignFailText();", "this.invalidate();"}) &&
 			Has(FunctionBody(browser, "moveBack"), "this.assignFailed();") && CountOf(browser, "this.jumpHint = this.assignFailText();") == 1 &&
