@@ -3238,6 +3238,8 @@
                case "clockformat": if(!isNaN(nv)) { this.hzClockFmt = Math.max(0,Math.min(1,int(nv))); try { this.hzPpLayout(); } catch(eClk:Error) { } } break;
                case "tempunit": if(!isNaN(nv)) { this.hzTempUnit = Math.max(0,Math.min(1,int(nv))); } break;
                case "afflictionlayout": if(!isNaN(nv)) { this.hzAfLayout = this.hzAfLayClamp(int(nv)); } break;
+               case "afflictionmaxchips": if(!isNaN(nv)) { this.hzAfMax = this.hzAfMaxClamp(int(nv)); } break;
+               case "afflictionsustenance": if(!isNaN(nv)) { this.hzAfSus = this.hzAfSusClamp(int(nv)); } break;
                case "afflictioncolormode": if(!isNaN(nv)) { this.hzAfColMode = Math.max(0,Math.min(2,int(nv))); } break;
                case "afflictioncolorhex": this.hzAfColHexTake(v); break;
                case "planetdetails": this.hzPlanDetails = bv; break;
@@ -4062,7 +4064,7 @@
             case 3: return this.hzWeaponOut();
             case 4: return this.hzJetCharge >= 0 && this.hzJetCharge < 0.999;
             case 5: return this.hzVitHpF < 0.995 || this.hzVitO2F < 0.995;
-            case 6: return this.hzAfflCount > 0;
+            case 6: return this.hzAfflCount > 0 || this.hzAfPosShow == true;
          }
          return true;
       }
@@ -6380,6 +6382,8 @@
             case "ShowAfflictions": return "Turns the afflictions card on or off.";
             case "AfflictionsRule": return "When the afflictions card appears. Only when afflicted shows it while you have an injury or effect.";
             case "AfflictionLayout": return "How affliction chips are arranged: a column of cards, a row of cards, a column of icons, or a row of icons.";
+            case "AfflictionMaxChips": return "How many affliction chips show before the rest collapse into +N more. The range is 1 to 10. 4 matches the card you have now. A higher number shows that chip directly instead of +1 more. Text size stays the same.";
+            case "AfflictionSustenance": return "Which sustenance effects appear on the afflictions card. Good and bad shows benefits such as Fed and Hydrated and problems such as Malnourished and Dehydrated. Debuffs only hides the benefits and keeps the problems. Off hides every sustenance effect. With Show when set to Only when afflicted, a hidden sustenance effect does not open the card. A benefit that is set to show does open the card while it is active. Injuries and environmental hazards still do.";
             case "AfflictionColorMode": return "How affliction chips are colored. Dynamic: green for a benefit such as Fed or Hydrated, red for an injury, amber for a mild environmental hazard or being overweight. Single color: one color for every chip (the hex below, or the accent if the hex is empty). Vanilla red: every chip is red. The color changes when the list or this setting changes. Fed and Hydrated are not base-game afflictions. The green benefit chips apply when a survival or needs mod adds those positive effects. Vanilla afflictions use red or amber.";
             case "AfflictionColorHex": return "The color used when Affliction color is Single color. Example: #FF8800. Empty uses the accent. An invalid value keeps the last good color.";
             case "HazardStatus": return "A small card that turns red while a hazard is hurting you and green while suit protection is restoring.";
@@ -6903,6 +6907,8 @@
          {
             picked.push({"k":"EdgePulse","l":"LOW HEALTH / O2 SCREEN-EDGE PULSE","t":"b","h":"WARNINGS"});
             picked.push({"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICON COLUMN","ICON ROW"],"ids":[0,1,2,3],"sub":true});
+            picked.push({"k":"AfflictionMaxChips","l":"MAX SHOWN","t":"n","mn":1,"mx":10,"st":1,"sub":true});
+            picked.push({"k":"AfflictionSustenance","l":"SUSTENANCE","t":"r","opts":["GOOD & BAD","DEBUFFS ONLY","OFF"],"ids":[0,1,2],"sub":true});
             picked.push({"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","SINGLE COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true});
             picked.push({"k":"AfflictionColorHex","l":"CUSTOM AFFLICTION COLOR","t":"h","hex":"AfflictionColorHex","sub":true});
             picked.push({"k":"AutoCenterVitals","l":"AUTO-CENTER WHEN EQUIPMENT HIDDEN","t":"b","sub":true});
@@ -6957,6 +6963,8 @@
             this.hz51AddCard(rows,"ShowJetpack","JETPACK","JETPACK","JetpackRule",[0,4,1,2],"JetpackScale","", []);
             this.hz51AddCard(rows,"ShowAfflictions","AFFLICTIONS","AFFLICTIONS","AfflictionsRule",[0,6,1,2],"AfflictionsScale","", [
                {"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICON COLUMN","ICON ROW"],"ids":[0,1,2,3],"sub":true},
+               {"k":"AfflictionMaxChips","l":"MAX SHOWN","t":"n","mn":1,"mx":10,"st":1,"sub":true},
+               {"k":"AfflictionSustenance","l":"SUSTENANCE","t":"r","opts":["GOOD & BAD","DEBUFFS ONLY","OFF"],"ids":[0,1,2],"sub":true},
                {"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","SINGLE COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true},
                {"k":"AfflictionColorHex","l":"CUSTOM AFFLICTION COLOR","t":"h","hex":"AfflictionColorHex","sub":true}
             ]);
@@ -9388,22 +9396,41 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          else if(k.indexOf("Afflict") == 0)
          {
+            // The mock card is about 148 by 44. Marks scale to the pending cap so 10
+            // chips stay inside it. This does not change the HUD chip text size.
             var lay:int = this.hzAfLayClamp(p != null ? int(p.AfflictionLayout) : 0);
+            var capMini:int = this.hzAfMaxClamp(p != null && p.AfflictionMaxChips != undefined ? int(p.AfflictionMaxChips) : this.hzAfMax);
+            var susMini:int = this.hzAfSus;
+            this.hzAfSus = this.hzAfSusClamp(p != null && p.AfflictionSustenance != undefined ? int(p.AfflictionSustenance) : this.hzAfSus);
+            var keptN:int = 0;
+            for each(var sm:Object in this.hzAfPvList()) { if(this.hzAfSusKeep(sm)) { keptN++; } }
+            this.hzAfSus = susMini;
+            var shownN:int = this.hzAfShownCount(keptN, capMini);
+            var moreN:int = keptN - shownN;
+            var across:Boolean = lay == 1 || lay == 3;
+            var slot:Number = across ? Math.min(18,(cw - 16) / Math.max(1,shownN)) : Math.min(16,(ch - 10) / Math.max(1,shownN));
             var ai:int = 0;
-            while(ai < 2)
+            while(ai < shownN)
             {
-               var ax:Number = cx + 8 + (lay == 1 ? ai * 36 : 0);
-               var ay:Number = cy + 6 + (lay == 1 ? 0 : ai * 16);
                if(lay >= 2)
                {
-                  var ix:Number = cx + 16 + (lay == 3 ? ai * 18 : 0);
-                  var iy:Number = cy + ch / 2 + (lay == 2 ? (ai == 0 ? -8 : 8) : 0);
-                  g.beginFill(acc,0.9); g.drawCircle(ix,iy,5); g.endFill();
+                  var rr:Number = Math.max(2,slot * 0.28);
+                  var ix:Number = across ? cx + 10 + ai * slot + rr : cx + 18;
+                  var iy:Number = across ? cy + ch / 2 : cy + 8 + ai * slot + rr;
+                  g.beginFill(acc,0.9); g.drawCircle(ix,iy,rr); g.endFill();
                }
-               else { g.beginFill(acc,0.2); g.drawRoundRect(ax,ay,32,12,4,4); g.endFill(); this.hz51T(b,ai == 0 ? "BURN" : "COLD",ax + 4,ay + 1,28,8,"sb",acc,0.6); }
+               else
+               {
+                  var rw:Number = across ? Math.max(8,slot - 4) : Math.min(36,cw - 20);
+                  var rh:Number = across ? Math.max(8,ch - 16) : Math.max(4,slot - 3);
+                  var ax:Number = across ? cx + 8 + ai * slot : cx + 8;
+                  var ay:Number = across ? cy + 6 : cy + 4 + ai * slot;
+                  g.beginFill(acc,0.22); g.drawRoundRect(ax,ay,rw,rh,3,3); g.endFill();
+               }
                ai++;
             }
-            this.hz51T(b,lay == 3 ? "ICON ROW" : (lay == 2 ? "ICON COLUMN" : (lay == 1 ? "ROW" : "COLUMN")),cx + 8,cy + ch + 4,cw,8,"sb",uint(T.lab),0.4);
+            var layName:String = lay == 3 ? "ICON ROW" : (lay == 2 ? "ICON COLUMN" : (lay == 1 ? "ROW" : "COLUMN"));
+            this.hz51T(b,layName + "  " + String(capMini) + (moreN > 0 ? "  +" + String(moreN) : ""),cx + 8,cy + ch + 4,cw,8,"sb",uint(T.lab),0.4);
          }
          else if(k.indexOf("Scale") > 0 || k.indexOf("Compact") > 0)
          {
@@ -9708,7 +9735,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       private function hzSetCurrent() : Object
       {
-         var cur:Object = {"ShowJetpack":this.hzShowJetpack,"JetpackAutoHide":this.hzJetpackAutoHide,"ShowVitals":this.hzShowVitals,"ShowPlanet":this.hzShowPlanet,"ShowAfflictions":this.hzShowAfflictions,"AfflictionsAutoHide":this.hzAfflAutoHide,"ShowAmmo":this.hzShowAmmo,"AmmoOnlyWhenDrawn":this.hzAmmoOnlyWhenDrawn,"ShowQuests":this.hzShowQuests,"ShowCompass":this.hzShowCompass,"VehicleExitPill":this.hzVehOn,"CompassMarkers":this.hzShowCompassMarkers,"CardOpacity":this.hzCardOpacity,"CardBgOpacity":this.hzCardBgOpacity,"CardShadow":this.hzCardShadow,"ContainerOpacity":this.hzContOpacity,"SettingsOpacity":this.hzSetWinOpacity,"AccentColor":Math.max(0,Math.min(this.hzAccPal().length - 1,this.hzAccentChoice)),"Margin":this.hzMargin,"Compact":this.hzCompact,"SmoothBars":this.hzSmoothBars,"FadeCards":this.hzFadeCards,"CombatDim":this.hzCombatDim,"DimOpacity":this.hzDimAlpha,"HazardAlert":this.hzHazardAlert,"CardColor":Math.max(0,Math.min(this.hzCardPal().length - 1,this.hzCardColor)),"HudScale":this.hzHudScale,"AutoCenterVitals":this.hzAutoCenterVitals,"JetpackRule":this.hzRuleJetpack,"VitalsRule":this.hzRuleVitals,"PlanetRule":this.hzRulePlanet,"AfflictionsRule":this.hzRuleAffl,"AmmoRule":this.hzRuleAmmo,"QuestsRule":this.hzRuleQuests,"CompassRule":this.hzRuleCompass,"SettingsKey":this.hzSettingsKeyName,"ShowFollowers":this.hzCmpFollowers,"TextTone":this.hzTextTone,"FontFace":this.hzFontFace,"Font":this.hzFontFam,"PlanetDetails":this.hzPlanDetails,"ShowTarget":this.hzShowTarget,"TargetAnchor":this.hzTgAnchor,"TargetShowValue":this.hzTgShowValue,"ShowLocations":this.hzCmpLocations,"ShowShip":this.hzCmpShip,"ShowEnemies":this.hzCmpEnemies,"ShowPlayerMarker":this.hzCmpPlayerMark,"TextScale":this.hzTextScale,"TextOpacity":this.hzTextOpacity,"ContainerScale":this.hzTgScale,"ScreenHeight":this.hzScrH,"CrosshairStyle":this.hzXhStyle,"ObjectRing":this.hzObjRing,"ObjectRingColor":this.hzObjRingCol,"HeaderStyle":this.hzHeaderStyle,"TextShadow":this.hzTextShadow,"TimeLine1":this.hzTimeLine1,"TimeLine2":this.hzTimeLine2,"TimeDisplay":this.hzTimeLegacyOf(this.hzTimeLine1,this.hzTimeLine2),"ClockFormat":this.hzClockFmt,"TempUnit":this.hzTempUnit,"AfflictionLayout":this.hzAfLayout,"AfflictionColorMode":this.hzAfColMode,"AfflictionColorHex":this.hzAfColHex >= 0 ? this.hzHex(this.hzAfColHex) : ""};
+         var cur:Object = {"ShowJetpack":this.hzShowJetpack,"JetpackAutoHide":this.hzJetpackAutoHide,"ShowVitals":this.hzShowVitals,"ShowPlanet":this.hzShowPlanet,"ShowAfflictions":this.hzShowAfflictions,"AfflictionsAutoHide":this.hzAfflAutoHide,"ShowAmmo":this.hzShowAmmo,"AmmoOnlyWhenDrawn":this.hzAmmoOnlyWhenDrawn,"ShowQuests":this.hzShowQuests,"ShowCompass":this.hzShowCompass,"VehicleExitPill":this.hzVehOn,"CompassMarkers":this.hzShowCompassMarkers,"CardOpacity":this.hzCardOpacity,"CardBgOpacity":this.hzCardBgOpacity,"CardShadow":this.hzCardShadow,"ContainerOpacity":this.hzContOpacity,"SettingsOpacity":this.hzSetWinOpacity,"AccentColor":Math.max(0,Math.min(this.hzAccPal().length - 1,this.hzAccentChoice)),"Margin":this.hzMargin,"Compact":this.hzCompact,"SmoothBars":this.hzSmoothBars,"FadeCards":this.hzFadeCards,"CombatDim":this.hzCombatDim,"DimOpacity":this.hzDimAlpha,"HazardAlert":this.hzHazardAlert,"CardColor":Math.max(0,Math.min(this.hzCardPal().length - 1,this.hzCardColor)),"HudScale":this.hzHudScale,"AutoCenterVitals":this.hzAutoCenterVitals,"JetpackRule":this.hzRuleJetpack,"VitalsRule":this.hzRuleVitals,"PlanetRule":this.hzRulePlanet,"AfflictionsRule":this.hzRuleAffl,"AmmoRule":this.hzRuleAmmo,"QuestsRule":this.hzRuleQuests,"CompassRule":this.hzRuleCompass,"SettingsKey":this.hzSettingsKeyName,"ShowFollowers":this.hzCmpFollowers,"TextTone":this.hzTextTone,"FontFace":this.hzFontFace,"Font":this.hzFontFam,"PlanetDetails":this.hzPlanDetails,"ShowTarget":this.hzShowTarget,"TargetAnchor":this.hzTgAnchor,"TargetShowValue":this.hzTgShowValue,"ShowLocations":this.hzCmpLocations,"ShowShip":this.hzCmpShip,"ShowEnemies":this.hzCmpEnemies,"ShowPlayerMarker":this.hzCmpPlayerMark,"TextScale":this.hzTextScale,"TextOpacity":this.hzTextOpacity,"ContainerScale":this.hzTgScale,"ScreenHeight":this.hzScrH,"CrosshairStyle":this.hzXhStyle,"ObjectRing":this.hzObjRing,"ObjectRingColor":this.hzObjRingCol,"HeaderStyle":this.hzHeaderStyle,"TextShadow":this.hzTextShadow,"TimeLine1":this.hzTimeLine1,"TimeLine2":this.hzTimeLine2,"TimeDisplay":this.hzTimeLegacyOf(this.hzTimeLine1,this.hzTimeLine2),"ClockFormat":this.hzClockFmt,"TempUnit":this.hzTempUnit,"AfflictionLayout":this.hzAfLayout,"AfflictionMaxChips":this.hzAfMax,"AfflictionSustenance":this.hzAfSus,"AfflictionColorMode":this.hzAfColMode,"AfflictionColorHex":this.hzAfColHex >= 0 ? this.hzHex(this.hzAfColHex) : ""};
          try { this.hz26SetCur(cur); } catch(err26:Error) { }
          try { this.hz31SetCur(cur); } catch(err31:Error) { }
          try { this.hz34SetCur(cur); } catch(err34:Error) { }
@@ -11827,6 +11854,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hzPpLayout();
          }
          if(p.AfflictionLayout != undefined && this.hzAfLayout != int(p.AfflictionLayout)) { this.hzAfLayout = this.hzAfLayClamp(int(p.AfflictionLayout)); this.hzAfSync(); this.hzLaidOut = false; }
+         if(p.AfflictionMaxChips != undefined) { var nAfMax:int = this.hzAfMaxClamp(int(p.AfflictionMaxChips)); if(nAfMax != this.hzAfMax) { this.hzAfMax = nAfMax; this.hzAfSync(); this.hzLaidOut = false; } }
+         if(p.AfflictionSustenance != undefined) { var nAfSus:int = this.hzAfSusClamp(int(p.AfflictionSustenance)); if(nAfSus != this.hzAfSus) { this.hzAfSus = nAfSus; this.hzAfSync(); this.hzLaidOut = false; } }
          if(p.AfflictionColorMode != undefined && this.hzAfColMode != int(p.AfflictionColorMode)) { this.hzAfColMode = Math.max(0,Math.min(2,int(p.AfflictionColorMode))); this.hzAfSync(); }
          if(p.AfflictionColorHex != undefined) { var afhx:int = this.hzAfColHex; this.hzAfColHexTake(String(p.AfflictionColorHex)); if(this.hzAfColHex != afhx) { this.hzAfSync(); } }
          if(p.PlanetDetails != undefined && this.hzPlanDetails != Boolean(p.PlanetDetails)) { this.hzPlanDetails = Boolean(p.PlanetDetails); this.hzPpLayout(); }
@@ -12017,6 +12046,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("TempUnit=" + int(p.TempUnit != undefined ? p.TempUnit : this.hzTempUnit));
          a.push("; Afflictions: 0 column of cards, 1 row of cards, 2 column of icons, 3 row of icons. A saved 2 stays a column of icons.");
          a.push("AfflictionLayout=" + int(p.AfflictionLayout));
+         a.push("; How many affliction chips show before +N more. 1 to 10. 4 is the card from before this setting. Text size stays the same.");
+         a.push("AfflictionMaxChips=" + this.hzAfMaxClamp(int(p.AfflictionMaxChips != undefined ? p.AfflictionMaxChips : this.hzAfMax)));
+         a.push("; Sustenance on the afflictions card: 0 good and bad, 1 debuffs only, 2 off. A hidden effect does not open the card when Show when is Only when afflicted.");
+         a.push("AfflictionSustenance=" + this.hzAfSusClamp(int(p.AfflictionSustenance != undefined ? p.AfflictionSustenance : this.hzAfSus)));
          a.push("; Affliction chip color: 0 dynamic (green benefit, red injury, amber mild hazard or overweight), 1 one color, 2 vanilla red");
          a.push("AfflictionColorMode=" + int(p.AfflictionColorMode));
          a.push("; Used when AfflictionColorMode=1. Example #FF8800. Empty uses the accent. A bad value such as #GG0000 keeps the last good color. Applied when the list or this setting changes, not every frame");
@@ -12198,7 +12231,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_SET_SCRH:Array = [0,720,900,1080,1200,1440,1600,2160];
       private static const HZ_SET_SCRH_N:Array = ["OFF","720","900","1080","1200","1440","1600","2160"];
       // shipped HorizonUI.ini defaults: a value shown in the accent color = differs from the default
-      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeLine1":1,"TimeLine2":3,"TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"AfflictionColorMode":0,"AfflictionColorHex":"","TextScale":1,"TextOpacity":100,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
+      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeLine1":1,"TimeLine2":3,"TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"AfflictionMaxChips":4,"AfflictionSustenance":0,"AfflictionColorMode":0,"AfflictionColorHex":"","TextScale":1,"TextOpacity":100,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
       private var hzSetScroll:int = 0;
       private var hzSetMaxScroll:int = 0;
       private var hzSetPv:Sprite = null;
@@ -12803,34 +12836,50 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       // Afflictions preview: two sample chips (an injury + an environmental hazard with exposure) in the pending layout,
       // drawn with the afflictions card's own panel / disc / glyph code
-      private function hzSetPvAfDraw(b:Sprite, g:*, px:Number, py:Number, T:Object) : void
+      // Purpose: make sure the afflictions preview has enough chip sprites for the cap.
+      // Sprites are created when F11 draws the preview, then reused. Not a HUD-frame cost.
+      // Text fields use the same 13px chip format as the card. Inputs: how many slots.
+      // Outputs: the preview sprite. Dependencies: hzT, hzVit13. Author: Moragar. Last modified: 2026-12-12.
+      private function hzSetPvAfEnsure(n:int) : Sprite
       {
-         var P:Object = this.hzSetPend ? this.hzSetPend : {};
-         var mode:int = this.hzAfLayClamp(P.AfflictionLayout != undefined ? int(P.AfflictionLayout) : this.hzAfLayout);
-         this.hzSetPvFrame(b,g,px,py,T,"AFFLICTIONS",["Sample: one affliction and one","environmental hazard (exposure bar).","Layout: " + String(HZ_AFLAY_NAMES[mode]).toLowerCase() + "."]);
          if(!this.hzSetPvAf)
          {
             var p:Sprite = new Sprite();
             p.mouseEnabled = false; p.mouseChildren = false;
             this.hzSetPvAf = p;
-            var i:int = 0;
-            while(i < 2)
-            {
-               var c:Sprite = new Sprite(); p.addChild(c);
-               var body:Sprite = new Sprite(); c.addChild(body);
-               var lb:TextField = this.hzT(c,"",48,8,240,13,"sb","acc",2);
-               this.hzHdr19(lb);
-               this.hzVit13(lb);
-               var sb:TextField = this.hzT(c,"",48,24,200,13,"sb","col",0.6);
-               this.hzVit13(sb);
-               this.hzSetPvAfCh.push({"c":c,"b":body,"l":lb,"s":sb});
-               i++;
-            }
          }
-         var pv:Sprite = this.hzSetPvAf;
+         while(this.hzSetPvAfCh.length < n)
+         {
+            var c:Sprite = new Sprite(); this.hzSetPvAf.addChild(c);
+            var body:Sprite = new Sprite(); c.addChild(body);
+            var lb:TextField = this.hzT(c,"",48,8,240,13,"sb","acc",2);
+            this.hzHdr19(lb);
+            this.hzVit13(lb);
+            var sb:TextField = this.hzT(c,"",48,24,200,13,"sb","col",0.6);
+            this.hzVit13(sb);
+            this.hzSetPvAfCh.push({"c":c,"b":body,"l":lb,"s":sb});
+         }
+         return this.hzSetPvAf;
+      }
+      private function hzSetPvAfDraw(b:Sprite, g:*, px:Number, py:Number, T:Object) : void
+      {
+         var P:Object = this.hzSetPend ? this.hzSetPend : {};
+         var mode:int = this.hzAfLayClamp(P.AfflictionLayout != undefined ? int(P.AfflictionLayout) : this.hzAfLayout);
+         var cap:int = this.hzAfMaxClamp(P.AfflictionMaxChips != undefined ? int(P.AfflictionMaxChips) : this.hzAfMax);
+         var susSaved:int = this.hzAfSus;
+         this.hzAfSus = this.hzAfSusClamp(P.AfflictionSustenance != undefined ? int(P.AfflictionSustenance) : this.hzAfSus);
+         var samples:Array = [];
+         for each(var src:Object in this.hzAfPvList()) { if(this.hzAfSusKeep(src)) { samples.push(src); } }
+         var susNow:int = this.hzAfSus;
+         this.hzAfSus = susSaved;
+         var shown:int = this.hzAfShownCount(samples.length, cap);
+         var more:int = samples.length - shown;
+         var slots:int = shown + (more > 0 ? 1 : 0);
+         var susWord:String = susNow == 2 ? "off" : (susNow == 1 ? "debuffs only" : "good and bad");
+         this.hzSetPvFrame(b,g,px,py,T,"AFFLICTIONS",["Max shown " + String(cap) + ". Sustenance " + susWord + ".","Layout: " + String(HZ_AFLAY_NAMES[mode]).toLowerCase() + ".", more > 0 ? ("+" + String(more) + " more") : "Every sample chip is visible."]);
+         var pv:Sprite = this.hzSetPvAfEnsure(Math.max(1,slots));
          if(pv.parent != this.HorizonSettings_mc) { this.HorizonSettings_mc.addChild(pv); }
          this.HorizonSettings_mc.setChildIndex(pv,this.HorizonSettings_mc.numChildren - 1);
-         var samples:Array = [{"name":"Affliction","kind":"injury","env":false},{"name":"Radiation","kind":"radiation","env":true}];
          var soak:Number = 0.45;
          var icons:Boolean = mode >= 2;
          var bg:uint = this.hzDarkText() ? this.hzMix(this.hzPanelFill(),0x000000,0.14) : 0x060A0E;
@@ -12846,55 +12895,76 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          while(j < this.hzSetPvAfCh.length)
          {
             var ch:Object = this.hzSetPvAfCh[j];
-            var a:Object = samples[j];
+            var cs:Sprite = Sprite(ch.c);
+            if(j >= slots) { cs.visible = false; j++; continue; }
+            cs.visible = true;
+            var isMore:Boolean = more > 0 && j == shown;
             var cg:* = Sprite(ch.b).graphics;
             cg.clear();
             var lt:TextField = TextField(ch.l);
             var st:TextField = TextField(ch.s);
-            var col:uint = this.hzAfChipCol(a);
-            var ic:uint = this.hzIconCol(col);
-            var two:Boolean = a.env;
+            var w:Number;
             var h:Number = 48;
-            lt.visible = !icons;
-            st.visible = !icons && a.env;
-            if(!icons)
+            if(isMore)
             {
-               lt.text = this.hzUC(String(a.name));
-               this.hzTxtTint(lt,col);
-               if(a.env)
+               lt.visible = true; st.visible = false;
+               lt.text = icons ? ("+" + String(more)) : ("+" + String(more) + " MORE");
+               w = icons ? 48 : Math.max(96,Math.ceil(this.hzTW(lt)) + 32);
+               this.hzPanel(cg,w,h,16);
+            }
+            else
+            {
+               var a:Object = samples[j];
+               var col:uint = this.hzAfChipCol(a);
+               var ic:uint = this.hzIconCol(col);
+               var two:Boolean = a.env == true || (a.sub != null && String(a.sub).length > 0);
+               lt.visible = !icons;
+               st.visible = !icons && two;
+               if(!icons)
                {
-                  st.text = "Exposure " + Math.round(soak * 100) + "%";
-                  this.hzTxtTop(lt,7);
-                  this.hzTxtTop(st,23 + grow);
-                  var box:Number = 0;
-                  try { if(st.height > 1) { box = st.y + st.height; } } catch(ePvBox:Error) { box = 0; }
-                  barY = this.hzAfBarTop(23 + grow, sz13, box);
-                  h = Math.max(48, barY + 9);
+                  lt.text = this.hzUC(String(a.name));
+                  this.hzTxtTint(lt,col);
+                  if(a.env)
+                  {
+                     st.text = "Exposure " + Math.round(soak * 100) + "%";
+                     this.hzTxtTop(lt,7);
+                     this.hzTxtTop(st,23 + grow);
+                     var box:Number = 0;
+                     try { if(st.height > 1) { box = st.y + st.height; } } catch(ePvBox:Error) { box = 0; }
+                     barY = this.hzAfBarTop(23 + grow, sz13, box);
+                     h = Math.max(48, barY + 9);
+                  }
+                  else if(two)
+                  {
+                     st.text = String(a.sub);
+                     this.hzTxtTint(st,col);
+                     this.hzTxtTop(lt,7);
+                     this.hzTxtTop(st,23 + grow);
+                  }
+                  else { this.hzTxtTop(lt,15); }
                }
-               else { this.hzTxtTop(lt,15); }
+               w = icons ? 48 : Math.max(190,Math.max(this.hzTW(lt),two ? this.hzTW(st) : 0) + 48 + 18);
+               this.hzPanel(cg,w,h,16);
+               this.hzTileDisc(cg,24,24,16,-1);
+               cg.lineStyle(1.2,ic,0.55,true); cg.drawCircle(24,24,16); cg.lineStyle();
+               this.hzGlyph(cg,String(a.kind),24,24,ic,bg);
+               if(a.env && !icons)
+               {
+                  var bw:Number = w - 48 - 14;
+                  var tr:uint = this.hzDarkText() ? 0x000000 : 0xFFFFFF;
+                  cg.beginFill(tr,0.14); cg.drawRoundRect(48,barY,bw,4,4,4); cg.endFill();
+                  cg.beginFill(ic,1); cg.drawRoundRect(48,barY,Math.max(4,bw * soak),4,4,4); cg.endFill();
+               }
             }
-            var w:Number = icons ? 48 : Math.max(190,Math.max(this.hzTW(lt),a.env ? this.hzTW(st) : 0) + 48 + 18);
-            this.hzPanel(cg,w,h,16);
-            this.hzTileDisc(cg,24,24,16,-1);
-            cg.lineStyle(1.2,ic,0.55,true); cg.drawCircle(24,24,16); cg.lineStyle();
-            this.hzGlyph(cg,String(a.kind),24,24,ic,bg);
-            if(a.env && !icons)
-            {
-               var bw:Number = w - 48 - 14;
-               var tr:uint = this.hzDarkText() ? 0x000000 : 0xFFFFFF;
-               cg.beginFill(tr,0.14); cg.drawRoundRect(48,barY,bw,4,4,4); cg.endFill();
-               cg.beginFill(ic,1); cg.drawRoundRect(48,barY,Math.max(4,bw * soak),4,4,4); cg.endFill();
-            }
-            var cs:Sprite = Sprite(ch.c);
             cs.x = x; cs.y = y;
             if(mode == 1 || mode == 3) { x += w + 8; maxW = x - 8; if(h > rowH) { rowH = h; } }
             else { y += h + 8; maxW = Math.max(maxW,w); }
             j++;
          }
-         var th:Number = (mode == 1 || mode == 3) ? rowH : y - 8;
+         var th:Number = slots == 0 ? 48 : ((mode == 1 || mode == 3) ? rowH : Math.max(48,y - 8));
          var sc:Number = Math.min(0.9,206 / Math.max(1,maxW),170 / Math.max(1,th));
          pv.scaleX = pv.scaleY = sc;
-         pv.x = Math.round(px + (226 - maxW * sc) / 2);
+         pv.x = Math.round(px + (226 - Math.max(1,maxW) * sc) / 2);
          pv.y = Math.round(py + 40 + (180 - th * sc) / 2);
          pv.visible = true;
       }
@@ -15210,6 +15280,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_CLOCK_NAMES:Array = ["12 H","24 H"];
       private static const HZ_TEMP_NAMES:Array = ["°C","°F"];
       private static const HZ_AFLAY_NAMES:Array = ["COLUMN","ROW","ICON COLUMN","ICON ROW"];
+      // Purpose: the most chips one afflictions card may draw, including the room for +N more.
+      // 10 visible chips plus one more-chip. The pool is built once with the card.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private static const HZ_AF_CAP:int = 10;
       // Purpose: keep AfflictionLayout inside the four shipped choices.
       // 0 column of cards, 1 row of cards, 2 column of icons, 3 row of icons.
       // A saved 2 (the old icons-only value) stays a column of icons.
@@ -15219,6 +15293,34 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          if(v < 0) { return 0; }
          return v > 3 ? 3 : v;
+      }
+      // Purpose: keep AfflictionMaxChips inside 1 through 10. 4 is the shipped card.
+      // A saved 0 or a blank becomes 1, not a hidden card. Above 10 stays 10.
+      // Inputs: the raw value. Outputs: 1 through 10. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function hzAfMaxClamp(v:int) : int
+      {
+         if(v < 1) { return 1; }
+         return v > HZ_AF_CAP ? HZ_AF_CAP : v;
+      }
+      // Purpose: keep AfflictionSustenance inside the three choices.
+      // 0 good and bad, 1 debuffs only, 2 off.
+      // Inputs: the raw value. Outputs: 0 through 2. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function hzAfSusClamp(v:int) : int
+      {
+         if(v < 0) { return 0; }
+         return v > 2 ? 2 : v;
+      }
+      // Purpose: how many chips of a sorted list draw before +N more.
+      // Inputs: list length, and an optional cap (negative uses the saved setting).
+      // Outputs: the visible count. Dependencies: hzAfMaxClamp, hzAfMax.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function hzAfShownCount(n:int, cap:int = -1) : int
+      {
+         var c:int = cap >= 0 ? this.hzAfMaxClamp(cap) : this.hzAfMaxClamp(this.hzAfMax);
+         if(n < 0) { n = 0; }
+         return n < c ? n : c;
       }
       public var hzTimeLine1:int = 1;   // 0 Off, 1 Local, 2 UT, 3 PC. Default Local.
       public var hzTimeLine2:int = 3;   // Default PC, so a new file matches the old TimeDisplay=3 pair.
@@ -15281,6 +15383,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       public var hzClockFmt:int = 0;
       public var hzTempUnit:int = 0;
       public var hzAfLayout:int = 0;
+      public var hzAfMax:int = 4;       // AfflictionMaxChips. 4 matches the card from before this setting.
+      public var hzAfSus:int = 0;       // AfflictionSustenance. 0 good and bad, 1 debuffs only, 2 off.
+      private var hzAfPosShow:Boolean = false;   // a kept positive sustenance chip should open Show when: Only when afflicted
       public var hzAfColMode:int = 0;   // 0 dynamic, 1 one color, 2 vanilla red
       public var hzAfColHex:int = -1;    // AfflictionColorHex; -1 = the accent when mode is 1
       private var hzSz:Array = [];
@@ -16838,7 +16943,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzAfNew = new Sprite();
          this.HorizonAffl_mc.addChild(this.hzAfNew);
          var i:int = 0;
-         while(i < 5)
+         while(i < HZ_AF_CAP + 1)
          {
             var c:Sprite = new Sprite();
             this.hzAfNew.addChild(c);
@@ -17030,6 +17135,58 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return "";
       }
 
+      // Purpose: true when a chip is food or drink sustenance, not an injury or a hazard.
+      // Fed, Hydrated, Malnourished, and Dehydrated qualify. Overweight and exposure do not.
+      // Inputs: one chip from the personal or environment list. Outputs: true for sustenance.
+      // Dependencies: hzAfNamePos, hzAfNameKey. Author: Moragar. Last modified: 2026-12-12.
+      private function hzAfIsSust(o:Object) : Boolean
+      {
+         if(o == null || o.env === true || o.ow === true) { return false; }
+         var kind:String = o.kind != null ? String(o.kind) : "";
+         if(kind == "food" || kind == "drink") { return true; }
+         var icon:String = o.icon != null ? String(o.icon) : "";
+         if(icon.indexOf("Sustenance") >= 0 || icon.indexOf("Food") >= 0 || icon.indexOf("Drink") >= 0 || icon.indexOf("Water") >= 0) { return true; }
+         var nm:String = o.name != null ? String(o.name) : "";
+         if(this.hzAfNamePos(nm)) { return true; }
+         var nk:String = this.hzAfNameKey(nm);
+         if(nk == "malnourished" || nk == "dehydrated" || nk == "hungry" || nk == "thirsty" || nk == "satiated") { return true; }
+         var sub:String = o.sub != null ? String(o.sub) : "";
+         if(sub.indexOf("Sustenance") >= 0) { return true; }
+         return false;
+      }
+      // Purpose: decide whether one chip is drawn and can open the card.
+      // Good and bad keeps every sustenance chip. Debuffs only drops benefits.
+      // Off drops every sustenance chip. Injuries, hazards, and overweight always stay.
+      // Inputs: one chip. Outputs: true when it stays. Dependencies: hzAfIsSust, hzAfSusClamp, hzAfSus.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function hzAfSusKeep(o:Object) : Boolean
+      {
+         if(!this.hzAfIsSust(o)) { return true; }
+         var mode:int = this.hzAfSusClamp(this.hzAfSus);
+         if(mode == 2) { return false; }
+         if(mode == 1 && o != null && o.pos === true) { return false; }
+         return true;
+      }
+      // Purpose: the sample chips for the afflictions live preview. Ten distinct marks.
+      // The preview filters this list with the pending sustenance choice, then caps it.
+      // Inputs: none. Outputs: the sample list. Dependencies: hzAfSusKeep.
+      // Called only while F11 is drawing the preview, not on a HUD frame.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function hzAfPvList() : Array
+      {
+         return [
+            {"name":"Affliction","kind":"injury","env":false,"pos":false},
+            {"name":"Radiation","kind":"radiation","env":true,"pos":false},
+            {"name":"Burns","kind":"burn","env":false,"pos":false,"sub":"Blisters"},
+            {"name":"Hydrated","kind":"drink","env":false,"pos":true,"sub":"Sustenance Drink"},
+            {"name":"Fed","kind":"food","env":false,"pos":true,"sub":"Sustenance Food"},
+            {"name":"Dehydrated","kind":"drink","env":false,"pos":false},
+            {"name":"Malnourished","kind":"food","env":false,"pos":false},
+            {"name":"Fracture","kind":"bone","env":false,"pos":false},
+            {"name":"Concussion","kind":"nerve","env":false,"pos":false},
+            {"name":"Lung Damage","kind":"lung","env":false,"pos":false}
+         ];
+      }
       private function hzAfSortFn(a:Object, b:Object) : int
       {
          if(a.sev != b.sev) { return a.sev > b.sev ? -1 : 1; }
@@ -17044,22 +17201,27 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var live:Object = {};
          var crit:Boolean = this.hzAfSoak >= 0.66;
          var nAff:int = 0;   // Afflictions P0: buffs are listed but are not afflictions
+         var showPos:Boolean = false;
          var hz27src:Array = this.hzAfEnv.concat(this.hz27PersSafe());
          for each(var o:Object in hz27src)
          {
+            // A filtered sustenance chip is not drawn and does not open the card.
+            if(!this.hzAfSusKeep(o)) { continue; }
             live[o.key] = true;
             if(this.hzAfSeen[o.key] == undefined) { this.hzAfSeen[o.key] = this.hzFrameN; }
             o.seen = int(this.hzAfSeen[o.key]);
             o.sev = o.env ? (crit ? 2 : 1) : (o.pos === true ? 0 : 3);
             if(o.pos !== true) { nAff++; }
+            else if(this.hzAfIsSust(o)) { showPos = true; }
             all.push(o);
          }
          try { if(this.hz26OwInAffl()) { nAff++; live["w:ow"] = true; all.push({"key":"w:ow","name":"Overweight","kind":"weight","env":false,"ow":true,"sev":2,"seen":0}); } } catch(errOw:Error) { }
          for(var k:String in this.hzAfSeen) { if(!live[k]) { delete this.hzAfSeen[k]; } }
          all.sort(this.hzAfSortFn);
          var persAff:Boolean = false;
-         for each(var pa:Object in this.hzAfPers) { if(pa.pos !== true) { persAff = true; break; } }
+         for each(var pa:Object in this.hzAfPers) { if(this.hzAfSusKeep(pa) && pa.pos !== true) { persAff = true; break; } }
          this.hzAfflCount = this.hzV19() ? nAff : (persAff ? 1 : 0);
+         this.hzAfPosShow = this.hzV19() && showPos;
          this.hzAfLayoutChips(all);
          this.hzRefreshVisibility();
       }
@@ -17163,7 +17325,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hz31AfLast = all;
          this.hzAfRemeasure = false;
          var mode:int = this.hzAfLayout;
-         var shown:int = Math.min(4,all.length);
+         var shown:int = this.hzAfShownCount(all.length);
          var more:int = all.length - shown;
          var none:Boolean = all.length == 0;
          var icons:Boolean = mode >= 2;

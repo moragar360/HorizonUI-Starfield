@@ -1040,6 +1040,8 @@
             case "ShowAfflictions": return "Turns the afflictions card on or off.";
             case "AfflictionsRule": return "When the afflictions card appears. Only when afflicted shows it while you have an injury or effect.";
             case "AfflictionLayout": return "How affliction chips are arranged: a column of cards, a row of cards, a column of icons, or a row of icons.";
+            case "AfflictionMaxChips": return "How many affliction chips show before the rest collapse into +N more. The range is 1 to 10. 4 matches the card you have now. A higher number shows that chip directly instead of +1 more. Text size stays the same.";
+            case "AfflictionSustenance": return "Which sustenance effects appear on the afflictions card. Good and bad shows benefits such as Fed and Hydrated and problems such as Malnourished and Dehydrated. Debuffs only hides the benefits and keeps the problems. Off hides every sustenance effect. With Show when set to Only when afflicted, a hidden sustenance effect does not open the card. A benefit that is set to show does open the card while it is active. Injuries and environmental hazards still do.";
             case "AfflictionColorMode": return "How affliction chips are colored. Dynamic: green for a benefit such as Fed or Hydrated, red for an injury, amber for a mild environmental hazard or being overweight. Single color: one color for every chip (the hex below, or the accent if the hex is empty). Vanilla red: every chip is red. The color changes when the list or this setting changes. Fed and Hydrated are not base-game afflictions. The green benefit chips apply when a survival or needs mod adds those positive effects. Vanilla afflictions use red or amber.";
             case "AfflictionColorHex": return "The color used when Affliction color is Single color. Example: #FF8800. Empty uses the accent. An invalid value keeps the last good color.";
             case "HazardStatus": return "A small card that turns red while a hazard is hurting you and green while suit protection is restoring.";
@@ -1561,6 +1563,8 @@
          {
             picked.push({"k":"EdgePulse","l":"LOW HEALTH / O2 SCREEN-EDGE PULSE","t":"b","h":"WARNINGS"});
             picked.push({"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICON COLUMN","ICON ROW"],"ids":[0,1,2,3],"sub":true});
+            picked.push({"k":"AfflictionMaxChips","l":"MAX SHOWN","t":"n","mn":1,"mx":10,"st":1,"sub":true});
+            picked.push({"k":"AfflictionSustenance","l":"SUSTENANCE","t":"r","opts":["GOOD & BAD","DEBUFFS ONLY","OFF"],"ids":[0,1,2],"sub":true});
             picked.push({"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","SINGLE COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true});
             picked.push({"k":"AfflictionColorHex","l":"CUSTOM AFFLICTION COLOR","t":"h","hex":"AfflictionColorHex","sub":true});
             picked.push({"k":"AutoCenterVitals","l":"AUTO-CENTER WHEN EQUIPMENT HIDDEN","t":"b","sub":true});
@@ -1615,6 +1619,8 @@
             this.hz51AddCard(rows,"ShowJetpack","JETPACK","JETPACK","JetpackRule",[0,4,1,2],"JetpackScale","", []);
             this.hz51AddCard(rows,"ShowAfflictions","AFFLICTIONS","AFFLICTIONS","AfflictionsRule",[0,6,1,2],"AfflictionsScale","", [
                {"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICON COLUMN","ICON ROW"],"ids":[0,1,2,3],"sub":true},
+               {"k":"AfflictionMaxChips","l":"MAX SHOWN","t":"n","mn":1,"mx":10,"st":1,"sub":true},
+               {"k":"AfflictionSustenance","l":"SUSTENANCE","t":"r","opts":["GOOD & BAD","DEBUFFS ONLY","OFF"],"ids":[0,1,2],"sub":true},
                {"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","SINGLE COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true},
                {"k":"AfflictionColorHex","l":"CUSTOM AFFLICTION COLOR","t":"h","hex":"AfflictionColorHex","sub":true}
             ]);

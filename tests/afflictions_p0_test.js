@@ -57,12 +57,12 @@ function bindAll(h, src, names) {
 	return h;
 }
 const common = { int: (n) => { n = Number(n); return isNaN(n) ? 0 : (n < 0 ? Math.ceil(n) : Math.floor(n)); }, Number: Number, String: String, Math: Math, Boolean: Boolean, RegExp: RegExp, Error: Error };
-const FN = ["hzAfSetPers", "hzAfIsPos", "hzAfIconKind", "hzAfNameKey", "hzAfNamePos", "hzAfNameKind", "hzAfGroupSub", "hzAfAlertSub", "hzAfLayClamp", "hzGlyph", "hzAfSync", "hzAfSortFn", "hzPretty", "hzSplitCamel", "hzJoinEffects", "hz27OnPersAlerts", "hz27PersMerge", "hz27PersSafe"];
+const FN = ["hzAfSetPers", "hzAfIsPos", "hzAfIconKind", "hzAfNameKey", "hzAfNamePos", "hzAfNameKind", "hzAfGroupSub", "hzAfAlertSub", "hzAfLayClamp", "hzAfMaxClamp", "hzAfSusClamp", "hzAfShownCount", "hzAfIsSust", "hzAfSusKeep", "hzAfPvList", "hzGlyph", "hzAfSync", "hzAfSortFn", "hzPretty", "hzSplitCamel", "hzJoinEffects", "hz27OnPersAlerts", "hz27PersMerge", "hz27PersSafe", "hzRuleOk"];
 
 // one host = the card state; clock in ms
 function host(src) {
 	const h = Object.assign({}, common, {
-		clock: 0, laid: null, hzAfEnv: [], hzAfPers: [], hzAfSeen: {}, hzAfSoak: 0, hzFrameN: 1, hzAfflCount: 0, hz27Alerts: [], hzAfNew: {}, hzDebug: false, hz26Dbg: {},
+		clock: 0, laid: null, hzAfEnv: [], hzAfPers: [], hzAfSeen: {}, hzAfSoak: 0, hzFrameN: 1, hzAfflCount: 0, hzAfMax: 4, hzAfSus: 0, hzAfPosShow: false, HZ_AF_CAP: 10, hz27Alerts: [], hzAfNew: {}, hzDebug: false, hz26Dbg: {},
 		hz26Now: function() { return this.clock; }, hz26Log: () => {}, hz26OwInAffl: () => false, hzV19: () => true, hzRefreshVisibility: () => {},
 		hzAfLayoutChips: function(a) { this.laid = a; }
 	});
@@ -83,7 +83,8 @@ const SKIN = "PersonalEffect_Skin_Negative";
 	h.effects([F_POS, W_POS]);
 	const L = h.laid;
 	expect(L.length === 2 && L.every((o) => o.pos === true && o.name === "Buff") && L[0].kind === "food" && L[1].kind === "drink", "(a) Food and Water positives are a fork and a drop, both still buffs");
-	expect(h.hzAfflCount === 0, "(a) buffs alone do not count as afflicted (AfflictionsRule 6 stays hidden)");
+	expect(h.hzAfflCount === 0, "(a) buffs alone do not increment the affliction count");
+	expect(h.hzAfPosShow === true && h.hzRuleOk(6) === true, "(a) Good and bad sustenance benefits open Only when afflicted while they are active");
 	h.effects([F_POS, SKIN]);
 	expect(h.hzAfflCount === 1, "(a) one affliction next to a buff counts 1");
 	expect(h.laid[0].icon === SKIN && h.laid[1].icon === F_POS, "(a) the affliction sorts before the buff (buffs go to +N MORE first)");
@@ -234,6 +235,37 @@ function alertNames(h) { return h.hz27Alerts.map((a) => a.txt).join("|"); }
 	expect(/var icons:Boolean = mode >= 2;/.test(lay) && /mode == 1 \|\| mode == 3/.test(lay), "icon column and icon row hide the title; icon row sits beside the card row");
 	expect(lay.indexOf("hzAf13Sz") >= 0 && !/\.size\s*=/.test(lay), "the layout still uses the existing chip text size");
 	expect(h.hzAfLayClamp(2) === 2 && h.hzAfLayClamp(3) === 3 && h.hzAfLayClamp(9) === 3 && h.hzAfLayClamp(-1) === 0, "a saved icons-only value stays the icon column, and 3 is the icon row");
+	expect(h.hzAfMaxClamp(4) === 4 && h.hzAfMaxClamp(1) === 1 && h.hzAfMaxClamp(10) === 10 && h.hzAfMaxClamp(0) === 1 && h.hzAfMaxClamp(99) === 10, "max shown stays inside 1 through 10, and the shipped card is 4");
+	expect(h.hzAfSusClamp(0) === 0 && h.hzAfSusClamp(1) === 1 && h.hzAfSusClamp(2) === 2 && h.hzAfSusClamp(-3) === 0 && h.hzAfSusClamp(8) === 2, "sustenance stays inside good and bad, debuffs only, and off");
+	expect(h.hzAfShownCount(6) === 4 && h.hzAfShownCount(6, 10) === 6 && h.hzAfShownCount(2, 10) === 2, "the cap hides the tail, and a higher cap shows it");
+	expect(/this\.hzAfShownCount\(all\.length\)/.test(lay) && !/Math\.min\(4,\s*all\.length\)/.test(lay), "the card uses the max-shown setting instead of a fixed 4");
+	{
+		const cap = host(as);
+		cap.hzAfMax = 10;
+		cap.effects([F_POS, F_NEG, W_POS, W_NEG, SKIN, dig]);
+		expect(cap.laid.length === 6 && cap.hzAfShownCount(cap.laid.length) === 6, "ten slots show six chips with no remainder");
+		cap.hzAfMax = 4;
+		expect(cap.hzAfShownCount(cap.laid.length) === 4, "the default cap of 4 leaves the last two for +N more");
+		cap.hzAfSus = 1;
+		cap.effects([F_POS, F_NEG, W_POS, W_NEG, SKIN]);
+		const names = cap.laid.map((o) => o.icon);
+		expect(names.indexOf(F_POS) < 0 && names.indexOf(W_POS) < 0 && names.indexOf(F_NEG) >= 0 && names.indexOf(W_NEG) >= 0 && names.indexOf(SKIN) >= 0, "debuffs only hides Fed and Hydrated and keeps the sustenance problems and the injury");
+		expect(cap.hzAfPosShow === false && cap.hzAfflCount === 3 && cap.hzRuleOk(6) === true, "debuffs only: hidden benefits do not open the card; the problems do");
+		cap.effects([F_POS, W_POS]);
+		expect(cap.laid.length === 0 && cap.hzAfPosShow === false && cap.hzRuleOk(6) === false, "debuffs only: benefits alone do not appear and do not open the card");
+		cap.hzAfSus = 2;
+		cap.effects([F_POS, F_NEG, W_NEG, SKIN]);
+		expect(cap.laid.length === 1 && cap.laid[0].icon === SKIN && cap.hzAfflCount === 1, "off hides every sustenance chip and the injury still opens the card");
+		cap.effects([F_NEG, W_POS]);
+		expect(cap.laid.length === 0 && cap.hzRuleOk(6) === false, "off: sustenance alone does not appear and does not open the card");
+		cap.hzAfSus = 0;
+		cap.effects(["PersonalEffect_Misc_Positive"]);
+		expect(cap.laid.length === 1 && cap.laid[0].kind === "buff" && cap.hzAfPosShow === false && cap.hzRuleOk(6) === false, "a body-system benefit is not sustenance and does not open Only when afflicted");
+		const pv = cap.hzAfPvList();
+		expect(pv.length === 10, "the live preview has one sample for every slot at the maximum");
+		cap.hzAfSus = 2;
+		expect(pv.filter((o) => cap.hzAfSusKeep(o)).every((o) => o.kind !== "food" && o.kind !== "drink"), "the preview drops sustenance samples when sustenance is off");
+	}
 	function Gfx() { this.ops = []; }
 	const n = (v) => Math.round(Number(v));
 	const rec = (name) => function() { this.ops.push(name); };

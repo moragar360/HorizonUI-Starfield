@@ -810,7 +810,7 @@ if (base) {
 		let laid = null;
 		const h = Object.assign({}, common, { hzPpKind: kind, hzCompact: compact, hzPlanetCompact: pc, hzAfEnv: [], hzAfPers: [], hzAfSeen: {}, hzAfSoak: 0, hzFrameN: 7, hzAfflCount: 0,
 			hz27PersSafe: () => [], hz26OwInAffl: () => false, hzRefreshVisibility: () => {}, hzAfLayoutChips: (a) => { laid = a; } });
-		bindAll(h, as, ["hzAfSetEnv", "hzAfSync", "hzPretty", "hzAfKind", "hzAfSortFn", "hzV19"]);
+		bindAll(h, as, ["hzAfSetEnv", "hzAfSync", "hzAfSusKeep", "hzAfIsSust", "hzAfSusClamp", "hzPretty", "hzAfKind", "hzAfSortFn", "hzV19"]);
 		h.hzAfSetEnv([{ sEffectIcon: "HazardEffect_Radiation" }, { sEffectIcon: "HazardEffect_RestoreSoak" }], 0.4);
 		const env = (laid || []).filter((o) => o.env);
 		if (env.length !== 1 || h.hzAfflCount < 1) bad = kind + " compact=" + compact + " planetCompact=" + pc + " env=" + env.length;
