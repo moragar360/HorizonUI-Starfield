@@ -2743,7 +2743,7 @@ static void CheckV6f(const fs::path& root)
 		bool noTopTest = true;
 		bool noDirectMenu = true;
 		for (const char* name : { "HorizonShipBuilder.as", "HsbBrowser.as", "HsbDialog.as", "HsbAssign.as", "HsbBulk.as", "HsbPillEditor.as", "HsbPillImport.as",
-				     "HsbSettings.as", "HsbColumns.as", "HsbBox.as", "HsbHangar.as", "HsbUpgrade.as", "HsbKit.as", "HsbArrange.as", "HsbColors.as", "HsbFlight.as", "HsbPillModel.as",
+				     "HsbSettings.as", "HsbColumns.as", "HsbBox.as", "HsbHangar.as", "HsbUpgrade.as", "HsbRename.as", "HsbKit.as", "HsbArrange.as", "HsbColors.as", "HsbFlight.as", "HsbPillModel.as",
 				     "HsbJson.as", "HorizonShipBuilderProbe.as" }) {
 			const std::string body = ReadFile(asRoot / name);
 			if (body.empty() || Has(body, "getTopMostEntity") || Has(body, "topName")) noTopTest = false;
@@ -6019,6 +6019,129 @@ static void CheckUpgradeStrip(const fs::path& repo, const fs::path& root)
 		"the plan says how the strip follows the game, what the log shows and what is not verified in the game");
 }
 
+// Purpose: pins for the Rename Ship card: it is drawn over the game's own screen, reads
+//    the game's name field, takes no key, listens to the game's screen only while it is
+//    up, and hands a press to the game's own handler.
+// Inputs: the repository and the shipbuilder folder. Outputs: Expect lines.
+// Dependencies: FunctionBody, InOrder, CountOf. The behavior is run in hangar_ui_test.js.
+// Author: Moragar. Last modified: 2026-12-12.
+static void CheckRenameCard(const fs::path& repo, const fs::path& root)
+{
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	const std::string card = ReadFile(root / "actionscript" / "HsbRename.as");
+	Expect(!card.empty() && Has(card, "public class HsbRename extends HsbBox"), "the rename card is a Horizon box");
+
+	// 0.43.4 baseline: change-driven only (ScanTree already refuses a timer in any source file).
+	bool quiet = true;
+	for (const char* bad : { "ENTER_FRAME", "URLLoader", "getTimer", "callDll", "fileOp", "saveSettings", "setSetting", ".note(", "wantsEvent", "onKey", "onChar", "textOwner", "stage.focus", ".focus =" }) {
+		if (Has(card, bad)) quiet = false;
+	}
+	Expect(quiet, "the rename card has no frame handler, timer, file or settings call, takes no key or character, never moves the keyboard focus and writes no log line of its own");
+	Expect(!Has(card, "new TextFormat") && !Has(card, "embedFonts") && !Has(card, "Exo") && !Has(card, "new TextField"),
+		"the rename card takes every text field and its face from the kit, as the builder's panels do");
+	Expect(Has(card, "internal static const CLIP:String = \"ShipRename_mc\";") &&
+			Has(card, "internal static const NAME_PATH:Array = [\"ShipName_mc\",\"Text_mc\",\"text_tf\"];") &&
+			Has(card, "internal static const FEEDS:Array = [\"ShipRenameInitialization\",\"ShipRenameData\",\"ShipRenameDisplayUpdate\"];") &&
+			Has(card, "private static const PROMPTS:Array = [[RENAME,\"$RENAME\",\"RENAME\"],[ACCEPT,\"$CONFIRM\",\"CONFIRM\"],[CANCEL,\"$CANCEL\",\"CANCEL\"]];") &&
+			Has(card, "internal static const RENAME:String = \"Rename\";") && Has(card, "internal static const ACCEPT:String = \"Accept\";") &&
+			Has(card, "internal static const CANCEL:String = \"Cancel\";") && Has(card, "private static const HEADER_KEY:String = \"$ShipRenameHeader\";"),
+		"the card reads the game's own screen and name field, and names the game's three feeds, three prompt events and its header");
+
+	// The listeners: on the game's screen only while the card is up, and they only wake the hub.
+	const std::string watch = FunctionBody(card, "watch");
+	Expect(CountOf(card, "addEventListener(") == 1 && CountOf(card, "removeEventListener(") == 1 &&
+			InOrder(watch, { "if(param1 == this.watched) { return; }", "this.watched.removeEventListener(String(WATCHED[i]),this.heard);", "this.watched = null;", "if(param1 == null) { return; }",
+				"if(this.heard == null) { this.heard = function(param2:Event):void { self.hsb.settle(); }; }", "param1.addEventListener(String(WATCHED[i]),this.heard,false,0,true);", "this.watched = param1;" }) &&
+			Has(card, "private static const WATCHED:Array = [\"keyDown\",\"keyUp\",\"change\"];") && CountOf(card, "this.watch(") == 1 &&
+			Has(FunctionBody(card, "show", "internal"), "this.watch(param1 ? HsbHangar.child(this.hsb.hostClip(),CLIP) : null);"),
+		"the card listens to the game's screen from show only, takes the old listeners off first, and a heard event only arms the hub's settle");
+	Expect(Has(FunctionBody(card, "moved", "internal"), "return this.showing && stamp(state(HsbHangar.child(this.hsb.hostClip(),CLIP))) != this.drawn;") &&
+			CountOf(hub, "this.rename.moved()") == 1,
+		"the game's field is read again only from adapt, while the card is drawn");
+
+	// Presses go to the game's own handler; the card sends no event of its own making.
+	const std::string act = FunctionBody(card, "onAct", "override internal");
+	Expect(InOrder(act, { "case \"press\":", "if(this.hsb.pressNative(clip,String(param2))) { this.hsb.mark(\"Rename\"); }", "case \"field\":",
+				"if(state(clip).edit == true) { this.caretTo(nameField(clip)); }", "else if(this.hsb.pressNative(clip,RENAME)) { this.hsb.mark(\"Rename\"); }" }) &&
+			!Has(card, "dispatchEvent") && !Has(card, "BSUIDataManager") && !Has(card, "ShipEditor_") && !Has(card, ".text =") && !Has(card, ".type ="),
+		"a press on a prompt or on the name is handed to the game's screen; the card sends no event of its own and never writes the game's field");
+	const std::string press = FunctionBody(hub, "pressNative", "internal");
+	Expect(InOrder(press, { "if(param1 == null || param2 == null || param2.length == 0) { return false; }", "param1.ProcessUserEvent(param2,true);", "param1.ProcessUserEvent(param2,false);",
+				"if(this.debugOn) { this.note(\"NATIVE event \" + param2); }", "return true;", "this.note(\"NATIVE event fault \" + param2 + \" \" + err.errorID);", "return false;" }),
+		"the hub hands the game's screen the press and then the release of the prompt's own event, and logs the event's name only");
+
+	// The feeds: three subscriptions that only mark the card.
+	const std::string feeds = FunctionBody(hub, "listenRename");
+	Expect(CountOf(feeds, "this.sub(") == 1 && Has(feeds, "this.sub(String(HsbRename.FEEDS[i]),function(param1:Object):void { self.mark(\"Rename\"); });") &&
+			InOrder(FunctionBody(hub, "listen"), { "this.listenUpgrade();", "this.listenRename();" }) && !Has(hub, "\"ShipRenameData\""),
+		"the hub subscribes to the game's rename feeds, which only mark the card and keep nothing");
+
+	// The gate and the cover: drawn only over the game's own screen, decided before the hangar page.
+	const std::string adapt = FunctionBody(hub, "adapt");
+	Expect(InOrder(adapt, { "var renameUp:Boolean = this.rename != null && this.nativeOn(HsbRename.CLIP);", "if(!renameUp) { this.renameWhy = \"-\"; }",
+				"want.Rename = renameUp && this.renameReady();", "if(want.Rename == true && this.rename.moved()) { this.dirty.Rename = true; }",
+				"var styled:Boolean = hangar && this.hangarReady();", "this.coverAll(hangar);", "this.paintDirty();" }),
+		"the card is wanted only while the game shows its own screen and the gate passes; what the game's field changed marks it; the hangar page is decided after it");
+	Expect(Has(FunctionBody(hub, "hangarYield"), "if(this.wantVis.Rename == true && param1 == HsbRename.CLIP) { return false; }") && Has(hub, "\"ShipRename_mc\",\"ExitConfirmation_mc\""),
+		"the hangar page stays Horizon's under Horizon's rename card and still yields to the game's own rename screen");
+	const std::string ready = FunctionBody(hub, "renameReady");
+	Expect(InOrder(ready, { "if(!this.hangarRestyle) { why = \"off\"; }", "else if(this.renameFault) { why = \"fault\"; }", "else { why = HsbRename.gate(modal); }",
+				"if(why != this.renameWhy)", "this.note(why.length == 0 ? \"RENAME styled\" : \"RENAME vanilla why=\" + why);",
+				"if(this.debugOn) { this.noteNames(\"RENAME clips screen=\",HsbHangar.childNames(modal)); }", "return why.length == 0;" }),
+		"the card's gate logs one line when its answer changes, and the clip names with Probe=1");
+	Expect(Has(hub, "\"Rename\":[\"ShipRename_mc\"]") && Has(FunctionBody(hub, "coverAll"), "if(key == \"Rename\") { on = this.vis.Rename == true; }"),
+		"the game's rename screen is covered only while Horizon draws its own, on any page");
+	const std::string paint = FunctionBody(hub, "paintRename");
+	Expect(InOrder(paint, { "if(this.rename == null) { return; }", "var on:Boolean = this.vis.Rename == true && !this.renameFault;", "this.rename.show(on);", "if(!on) { return; }",
+				"this.rename.paintCard(Number(view.width) / sc,Number(view.height) / sc);", "catch(err:Error)", "this.renameFault = true;", "this.rename.show(false);",
+				"this.note(\"RENAME fault \" + err.errorID);", "this.settle();" }) &&
+			!Has(paint, "this.shown(") && Has(FunctionBody(hub, "paint"), "case \"Rename\": this.paintRename(); break;"),
+		"a card that fails to draw is hidden, logged once and left to the game; Hide all does not hide the game's question");
+	Expect(InOrder(FunctionBody(hub, "build"), { "this.notice = this.box(\"HsbNotice\");", "this.rename = new HsbRename(this.kit,this);", "this.layer.addChild(this.rename);", "this.popLayer = new Sprite();" }) &&
+			Has(FunctionBody(hub, "place", "internal"), "this.placeRename(r,sc);") && Has(FunctionBody(hub, "markAll", "internal"), "\"Rename\":true") &&
+			Has(FunctionBody(hub, "standDown"), "if(this.rename != null) { this.rename.show(false); }"),
+		"the card is built once as the last panel, placed with the others, repainted on a restyle and put away when Horizon stands down");
+
+	// Input: every press is held while the card is up, no key is.
+	const std::string hot = FunctionBody(hub, "hotText");
+	const std::string capture = FunctionBody(hub, "capturing", "internal");
+	Expect(InOrder(hot, { "if(this.capturing()) { return \"all\"; }", "if(this.renameUp()) { return \"all\"; }", "var out:Array = [];" }) &&
+			InOrder(FunctionBody(hub, "boxAt"), { "if(i >= 0) { return this.pops[i] as HsbBox; }", "if(this.renameUp()) { return this.rename.contains2(param1,param2) ? this.rename : null; }", "var boxes:Array" }) &&
+			Has(FunctionBody(hub, "renameUp"), "return this.rename != null && this.rename.showing && !this.callbackHeld;"),
+		"while the card is up the plugin holds every press and only the card takes one");
+	Expect(!Has(capture, "rename") && !Has(FunctionBody(hub, "wantsEvent", "public"), "rename") && !Has(FunctionBody(hub, "pushState"), "rename") &&
+			Has(FunctionBody(hub, "hotkeysAllowed"), "if(this.nativeOn(\"ShipRename_mc\") || this.nativeOn(\"HangarInfoPanel_mc\")) { return false; }"),
+		"the card holds no key: capture and the key route do not know it, and Horizon's own hotkeys stay off while the game's screen is up");
+
+	// No ship name reaches the log.
+	bool plain = true;
+	std::size_t at = 0;
+	std::size_t lines = 0;
+	while ((at = hub.find("this.note(", at)) != std::string::npos) {
+		const std::size_t end = hub.find('\n', at);
+		const std::string line = hub.substr(at, end == std::string::npos ? std::string::npos : end - at);
+		if (Has(line, "RENAME") || Has(line, "NATIVE event")) {
+			++lines;
+			for (const char* bad : { ".text", "sShipName", "shownText", "state(", "stamp(" }) {
+				if (Has(line, bad)) plain = false;
+			}
+		}
+		at += 10;
+	}
+	Expect(lines == 5 && plain && Has(paint, "this.note(\"RENAME drawn edit=\" + (this.rename.editing ? 1 : 0) + \" len=\" + this.rename.nameLength + \" hits=\" + this.rename.hits.length);"),
+		"the card's log lines carry reasons, clip names, event names and counts, never the ship's name");
+
+	const std::string readme = ReadFile(root / "README_P0.md");
+	const std::string plan = ReadFile(repo / "docs" / "mockups" / "ship_services_plan.md");
+	const std::string ini = ReadFile(root / "Interface" / "HorizonUI" / "shipbuilder" / "HorizonShipBuilder.default.ini");
+	Expect(Has(readme, "The Rename Ship screen (`HsbRename.as`)") && Has(readme, "`RENAME vanilla why=<reason>`") && Has(readme, "Horizon takes no key there.") &&
+			Has(readme, "No log line holds the ship's name.") && Has(readme, "`HangarRestyle=0` turns the card off together with the hangar page") && Has(readme, "23. Rename Ship."),
+		"the readme says what the card is, that typing stays the game's, when the game's own screen shows, how to turn it off and how to check it in the game");
+	Expect(Has(plan, "## The Rename Ship screen") && Has(plan, "`RENAME drawn edit=<0|1> len=<n> hits=<n>`") && Has(plan, "Not verified in the game: that the game's field keeps the keyboard") &&
+			Has(ini, "; The same switch draws the Upgrade Ship screen's row of systems and the Rename Ship screen."),
+		"the plan says how the card follows the game, what the log shows and what is not verified in the game; the default ini names the switch");
+}
+
 // The Selected Module card for a part the pointer or the keys are on.
 // Purpose: pins for Assign on a module selected on the ship. The game's card names the
 //    module and carries no form id, so the part is found by name. The card itself
@@ -6452,6 +6575,7 @@ int main()
 	CheckTagDropdown(root);
 	CheckHangar(root);
 	CheckUpgradeStrip(repo, root);
+	CheckRenameCard(repo, root);
 	CheckCardPreview(root);
 	CheckPlacedAssign(root);
 	CheckController(root);

@@ -34,12 +34,12 @@ package
    //    It does not call the plugin on an idle frame.
    // Dependencies: the vanilla SpaceshipEditorMenu document class (spliced, see
    //    document_splice.as), HsbKit, HsbBox, HsbBrowser, HsbSettings, HsbPillModel, HsbPillEditor,
-   //    HsbPillImport, HsbDialog, HsbColors, HsbFlight, HsbArrange, HsbJson,
-   //    HorizonShipBuilderProbe (debug only).
+   //    HsbPillImport, HsbDialog, HsbColors, HsbFlight, HsbArrange, HsbJson, HsbHangar,
+   //    HsbUpgrade, HsbRename, HorizonShipBuilderProbe (debug only).
    // Why the pointer comes from the DLL: in-game logs (p5) showed presses over the ship view go
    //    to the editor before Scaleform, so Scaleform CLICK never fired on Horizon controls. The
    //    DLL feeds every pointer event and swallows the ones over the rectangles we publish.
-   // Author: Moragar. Last modified: 2026-12-09.
+   // Author: Moragar. Last modified: 2026-12-12.
    public class HorizonShipBuilder extends Sprite
    {
       internal static const VERSION:String = "0.2.0.0";
@@ -73,7 +73,8 @@ package
          "Colors":["ColorPicker_mc"],
          "Flight":["FlightCheck_mc"],
          "Hangar":["HangarInfoPanel_mc"],
-         "Upgrade":["SystemUpgrade_mc"]
+         "Upgrade":["SystemUpgrade_mc"],
+         "Rename":["ShipRename_mc"]
       };
       private static const LOG_CAP:int = 200;
       // Private font strip height: two probe rows, then one row of clone cells.
@@ -266,6 +267,11 @@ package
       private var upgradeWhy:String = "-";
       // The strip failed to draw: it stays with the game until the menu closes.
       private var upgradeFault:Boolean = false;
+      // Why the Rename Ship screen is the game's own right now ("" while Horizon draws it,
+      // "-" while the game does not show it). Logged when it changes.
+      private var renameWhy:String = "-";
+      // The rename card failed to draw: the screen stays with the game until the menu closes.
+      private var renameFault:Boolean = false;
       internal var conflict:Boolean = false;
       internal var starFiles:Boolean = false;
       internal var lay:Object;
@@ -323,6 +329,7 @@ package
       internal var flight:HsbFlight;
       internal var hangar:HsbHangar;
       internal var upgrade:HsbUpgrade;
+      internal var rename:HsbRename;
       internal var pills:HsbPillModel;
       private var layer:Sprite;
       private var popLayer:Sprite;
@@ -388,7 +395,7 @@ package
          this.lay = {};
          this.collapsed = {};
          this.vis = {};
-         this.wantVis = {"Power":false,"Module":false,"Credits":false,"Browser":false,"Stats":false,"Hints":false,"Cluster":false,"Colors":false,"Flight":false,"Hangar":false,"Upgrade":false};
+         this.wantVis = {"Power":false,"Module":false,"Credits":false,"Browser":false,"Stats":false,"Hints":false,"Cluster":false,"Colors":false,"Flight":false,"Hangar":false,"Upgrade":false,"Rename":false};
          this.hangarShapes = {};
          this.covered = {};
          this.dirty = {};
@@ -2252,7 +2259,7 @@ package
 
       internal function markAll():void
       {
-         this.dirty = {"Power":true,"Module":true,"Credits":true,"Browser":true,"Stats":true,"Hints":true,"Cluster":true,"Colors":true,"Flight":true,"Notice":true,"Hangar":true,"Upgrade":true};
+         this.dirty = {"Power":true,"Module":true,"Credits":true,"Browser":true,"Stats":true,"Hints":true,"Cluster":true,"Colors":true,"Flight":true,"Notice":true,"Hangar":true,"Upgrade":true,"Rename":true};
          if(this.hangar != null) { this.hangar.touchAll(); }
          if(this.browser != null) { this.browser.invalidate(); }
          this.settle();
@@ -2301,6 +2308,9 @@ package
          this.upgrade = new HsbUpgrade(this.kit,this);
          this.layer.addChild(this.upgrade);
          this.notice = this.box("HsbNotice");
+         // Last on the panel layer: the game asks its rename question over every panel.
+         this.rename = new HsbRename(this.kit,this);
+         this.layer.addChild(this.rename);
          this.popLayer = new Sprite();
          this.popLayer.name = "HsbPopups";
          this.popLayer.mouseEnabled = false;
@@ -2342,6 +2352,7 @@ package
          this.sub("HangarData",function(param1:Object):void { dHangar = param1; });
          this.listenHangar();
          this.listenUpgrade();
+         this.listenRename();
          // Vanilla hides ButtonBar_mc here. The feed only arms a settle, so the Hints mirror follows.
          this.sub("ExitConfirmationData",function(param1:Object):void { });
          this.sub("PartEntries",function(param1:Object):void { browser.onParts(param1); });
@@ -2422,6 +2433,31 @@ package
          catch(err:Error)
          {
             this.note("NATIVE over fault " + err.errorID);
+         }
+         return false;
+      }
+
+      // Purpose: press one of a covered vanilla panel's own prompt buttons, so the vanilla
+      //    handler runs as if the player pressed the button's key and the game answers as
+      //    it does for that key. Inputs: the vanilla clip and the button's user event.
+      // Outputs: true when delivered. The clip gets the press and then the release
+      //    through its own ProcessUserEvent, the road the game's document uses for it;
+      //    its buttons act on the release. With Probe=1 one line with the event's name.
+      // Dependencies: none. Called on a pointer press only.
+      // Author: Moragar. Last modified: 2026-12-12.
+      internal function pressNative(param1:Object, param2:String):Boolean
+      {
+         if(param1 == null || param2 == null || param2.length == 0) { return false; }
+         try
+         {
+            param1.ProcessUserEvent(param2,true);
+            param1.ProcessUserEvent(param2,false);
+            if(this.debugOn) { this.note("NATIVE event " + param2); }
+            return true;
+         }
+         catch(err:Error)
+         {
+            this.note("NATIVE event fault " + param2 + " " + err.errorID);
          }
          return false;
       }
@@ -3024,6 +3060,25 @@ package
          this.sub("SystemUpgradeData",function(param1:Object):void { self.dUpgrade = param1; self.mark("Upgrade"); });
       }
 
+      // Purpose: subscribe to the three feeds of the Rename Ship screen, the ones the
+      //    game's own screen reads: it opens or closes, typing starts or ends, the name
+      //    changed. Inputs: none. Outputs: the rename card marked for a repaint; nothing
+      //    of a feed is kept, because the card reads the game's own name field, which the
+      //    game has filled from the feed first (it subscribed first).
+      // Dependencies: sub (each feed arms a settle; a feed the game does not have is
+      //    logged once as LISTEN miss), mark, HsbRename.FEEDS.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function listenRename():void
+      {
+         var self:HorizonShipBuilder = this;
+         var i:int = 0;
+         while(i < HsbRename.FEEDS.length)
+         {
+            this.sub(String(HsbRename.FEEDS[i]),function(param1:Object):void { self.mark("Rename"); });
+            i++;
+         }
+      }
+
       // Purpose: one feed of the hangar page arrived.
       // Inputs: the hangar card it changes (name, credits, systems, info, prompts); the
       //    feed's name and data for the Probe=1 log ("" and null for a feed the builder
@@ -3075,7 +3130,8 @@ package
       // so it counts as shown only when it is not faded out (hangarYield).
       private static const REPAIR_CLIP:String = "RepairMeter_mc";
       // Other pages and controls of the movie that can be up over the hangar page. While one
-      // shows, the hangar page stays the game's own, so the two never mix. The last two are
+      // shows, the hangar page stays the game's own, so the two never mix (the rename screen
+      // only while it is the game's own, see hangarYield). The last two are
       // the game's Repair hold button and its wait spinner: Horizon's cards take every press
       // on them and are drawn over the game's clips, so under a card the button could not be
       // held and the spinner could not be seen.
@@ -3107,12 +3163,16 @@ package
       // Purpose: whether one of the game's other pages or controls (HANGAR_YIELDS) is up, so
       //    the hangar page must stay the game's own.
       // Inputs: the clip's name. Outputs: true when the game shows it: visible itself and
-      //    in every parent, and for the Repair hold button also not faded out.
+      //    in every parent, and for the Repair hold button also not faded out. The rename
+      //    screen does not count while Horizon draws it (wantVis.Rename, which adapt
+      //    decides first on the same pass): the page and the card are then both Horizon's.
       // Dependencies: nativeOn, clip. Called from hangarReady only, on settle frames.
-      // Author: Moragar. Last modified: 2026-12-10.
+      // Author: Moragar. Last modified: 2026-12-12.
       private function hangarYield(param1:String):Boolean
       {
          if(!this.nativeOn(param1)) { return false; }
+         // The rename screen Horizon draws itself sits over the page as Horizon's own card.
+         if(this.wantVis.Rename == true && param1 == HsbRename.CLIP) { return false; }
          if(param1 != REPAIR_CLIP) { return true; }
          var c:DisplayObject = this.clip(param1);
          return c != null && c.alpha > 0;
@@ -3197,6 +3257,15 @@ package
          want.Cluster = (builder || colorOn) && !hangar;
          want.Colors = colorOn && !hangar;
          want.Flight = flightOn && !hangar;
+         // The Rename Ship screen, in the builder and on the hangar page: drawn only while
+         // the game shows its own and everything the card reads is there; otherwise it
+         // is the game's screen. Decided before the hangar page, which stays Horizon's
+         // under a rename card Horizon draws and goes back to the game under the game's.
+         var renameUp:Boolean = this.rename != null && this.nativeOn(HsbRename.CLIP);
+         if(!renameUp) { this.renameWhy = "-"; }
+         want.Rename = renameUp && this.renameReady();
+         // A letter typed, the caret or the mark moved: the card follows the game's field.
+         if(want.Rename == true && this.rename.moved()) { this.dirty.Rename = true; }
          // The hangar page: Horizon draws it only when everything its cards read is there;
          // otherwise it is the game's own page, as before.
          var styled:Boolean = hangar && this.hangarReady();
@@ -3267,6 +3336,8 @@ package
             else if(param1 && key == "Module") { on = this.vis.Hangar == true && this.hangar.cardOn; }
             // The game's system strip is covered only while Horizon draws its own.
             if(key == "Upgrade") { on = !param1 && this.vis.Upgrade == true; }
+            // The game's rename screen is covered only while Horizon draws its own, on any page.
+            if(key == "Rename") { on = this.vis.Rename == true; }
             var names:Array = COVERS[key] as Array;
             var i:int = 0;
             while(i < names.length)
@@ -3310,6 +3381,8 @@ package
          if(this.stoodDown) { return; }
          this.stoodDown = true;
          if(this.browser != null) { this.browser.endKeys("stand down"); }
+         // The rename card goes with the panels, and stops listening to the game's clip.
+         if(this.rename != null) { this.rename.show(false); }
          var key:String;
          for(key in COVERS)
          {
@@ -3412,6 +3485,7 @@ package
                break;
             case "Hangar": this.paintHangar(); break;
             case "Upgrade": this.paintUpgrade(); break;
+            case "Rename": this.paintRename(); break;
             case "Notice": this.paintNotice(); break;
          }
          this.place();
@@ -3474,6 +3548,82 @@ package
             this.upgradeFault = true;
             this.upgrade.show(false);
             this.note("UPGRADE fault " + err.errorID);
+            this.settle();
+         }
+      }
+
+      // True while Horizon's rename card is on the screen in place of the game's screen.
+      // Not while the plugin's callback is down: the game's own screen is then uncovered
+      // and takes the presses itself (callbackDown).
+      private function renameUp():Boolean
+      {
+         return this.rename != null && this.rename.showing && !this.callbackHeld;
+      }
+
+      // Purpose: whether Horizon draws the Rename Ship screen on this pass.
+      // Inputs: none (the HangarRestyle setting, which also turns the hangar page and the
+      //    upgrade strip off, and the game's rename clip).
+      // Outputs: true when the setting is on, the card did not fail to draw this visit and
+      //    HsbRename.gate finds the name field and the call the card uses. When the answer
+      //    or its reason changes, one log line: "RENAME styled" or "RENAME vanilla
+      //    why=<what is missing>"; with Probe=1 also the clip names of the game's screen
+      //    (names only). The ship's name is never logged.
+      // Dependencies: called from adapt() only while the game shows ShipRename_mc, so it
+      //    runs on settle frames after an event, never on an idle frame.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function renameReady():Boolean
+      {
+         var modal:Object = this.clip(HsbRename.CLIP);
+         var why:String = "";
+         if(!this.hangarRestyle) { why = "off"; }
+         else if(this.renameFault) { why = "fault"; }
+         else { why = HsbRename.gate(modal); }
+         if(why != this.renameWhy)
+         {
+            this.renameWhy = why;
+            this.note(why.length == 0 ? "RENAME styled" : "RENAME vanilla why=" + why);
+            if(this.debugOn) { this.noteNames("RENAME clips screen=",HsbHangar.childNames(modal)); }
+         }
+         return why.length == 0;
+      }
+
+      // Purpose: show, hide or repaint the Rename Ship card.
+      // Inputs: none (vis.Rename, set by adapt). Hide all does not hide it: it is a
+      //    question the game is asking, and its keys would act on a screen nobody sees.
+      // Outputs: the card drawn or emptied. A card that fails to draw is logged once and
+      //    the screen goes back to the game until the menu closes (renameReady), so a
+      //    half-drawn card never sits over the game's hidden one. With Probe=1, one line
+      //    per paint with counts only: whether the player is typing, how many letters the
+      //    name has and how many controls take a press. Never the name.
+      //    When the card comes up, the panel under the pointer is told the pointer left.
+      // Dependencies: HsbRename.show and paintCard; viewRect and uiScale (the sheet
+      //    behind the card covers the screen); adapt runs again on the armed settle.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function paintRename():void
+      {
+         if(this.rename == null) { return; }
+         var on:Boolean = this.vis.Rename == true && !this.renameFault;
+         // The box under the pointer stops its hover when the card comes up: a dwell must
+         // not pick a part behind the game's question (as under a popup, openPop).
+         if(on && !this.rename.showing && this.hoverBox != null)
+         {
+            this.hoverBox.onHover(-1,-1);
+            this.hoverBox = null;
+         }
+         this.rename.show(on);
+         if(!on) { return; }
+         try
+         {
+            var view:Object = this.viewRect();
+            var sc:Number = this.uiScale > 0 ? this.uiScale : 1;
+            this.rename.paintCard(Number(view.width) / sc,Number(view.height) / sc);
+            if(this.debugOn) { this.note("RENAME drawn edit=" + (this.rename.editing ? 1 : 0) + " len=" + this.rename.nameLength + " hits=" + this.rename.hits.length); }
+         }
+         catch(err:Error)
+         {
+            this.renameFault = true;
+            this.rename.show(false);
+            this.note("RENAME fault " + err.errorID);
             this.settle();
          }
       }
@@ -3603,6 +3753,7 @@ package
          this.anchorAll(r);
          if(this.hangar != null) { this.hangar.layout(r,dm,sc,extra); }
          this.placeUpgrade(r,left,bottom,sc);
+         this.placeRename(r,sc);
          if(this.notice.visible)
          {
             this.notice.x = r.x + (r.width - this.notice.boxW) / 2;
@@ -4611,11 +4762,16 @@ package
 
       // The rectangles the DLL swallows presses and wheel in: every visible Horizon box, or the
       // whole screen while a popup, dialog, text field, the category grid or Arrange is open,
-      // or while the keys stand on a Moved-here row of the parts list.
+      // while the keys stand on a Moved-here row of the parts list, or while the rename card
+      // is up.
       private function hotText():String
       {
          if(this.conflict || this.kit == null) { return "none"; }
          if(this.capturing()) { return "all"; }
+         // The rename card is a question the game asks over everything: no press reaches
+         // the ship or a panel behind it, and none reaches the game's field, which keeps
+         // the keyboard. Keys are not held (capturing is false): typing stays the game's.
+         if(this.renameUp()) { return "all"; }
          var out:Array = [];
          var boxes:Array = [this.power,this.card,this.flight,this.cluster,this.credits,this.browser,this.colors,this.hints,this.stats];
          // The hangar page's cards take presses too, so a click on one never reaches the ship.
@@ -4659,11 +4815,14 @@ package
          if(kind == "LEAK") { this.leaks++; }
       }
 
-      // Which box gets a point: popups first (topmost), then Arrange, then panels.
+      // Which box gets a point: popups first (topmost), then the rename card alone while it
+      // is up, then Arrange, then panels.
       private function boxAt(param1:Number, param2:Number):HsbBox
       {
          var i:int = this.pops.length - 1;
          if(i >= 0) { return this.pops[i] as HsbBox; }
+         // Under the rename card no panel takes a press: the card or nothing.
+         if(this.renameUp()) { return this.rename.contains2(param1,param2) ? this.rename : null; }
          var boxes:Array = [this.cluster,this.browser,this.colors,this.credits,this.power,this.card,this.flight,this.hints,this.stats];
          if(this.hangar != null) { boxes.push(this.hangar,this.hangar.nameBox,this.hangar.creditsBox,this.hangar.infoBox,this.hangar.promptBox); }
          if(this.upgrade != null) { boxes.push(this.upgrade); }
@@ -5010,6 +5169,22 @@ package
          if(this.hints.visible && !this.folded("Hints") && this.hints.boxW > 0 && x + w > this.hints.x - BAR_GAP) { x = this.hints.x - BAR_GAP - w; }
          strip.x = Math.max(param2,x);
          strip.y = floor - strip.boxH * param4;
+      }
+
+      // Purpose: place the Rename Ship card: in the middle of the screen, where the game
+      //    asks its own question. Inputs: the visible screen rectangle and the UI scale.
+      // Outputs: the card's position and scale. The sheet the card draws behind itself
+      //    is the screen around the card's middle, so it covers the screen from here.
+      // Dependencies: called from place(); HsbRename.paintCard set the card's size.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function placeRename(param1:Object, param2:Number):void
+      {
+         var box:HsbRename = this.rename;
+         if(box == null || !box.visible) { return; }
+         box.scaleX = param2;
+         box.scaleY = param2;
+         box.x = param1.x + (param1.width - box.boxW * param2) / 2;
+         box.y = param1.y + (param1.height - box.boxH * param2) / 2;
       }
 
       private function placePops(param1:Object):void

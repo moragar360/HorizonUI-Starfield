@@ -1,11 +1,11 @@
 # Ship Services first screen in the Horizon style: mapping, what was built, what to check
 
-Last modified: 2026-12-11.
+Last modified: 2026-12-12.
 
 - Mockup: `docs/mockups/ship_services_hangar.html` (open it in a browser; one file, styles inside it).
 - Render of the mockup: `docs/mockups/ship_services_hangar.png` (1920 x 1080).
 - Code: `shipbuilder/actionscript/HsbHangar.as` (the cards), `HsbUpgrade.as` (the Upgrade
-  Ship screen's system strip) and their wiring in
+  Ship screen's system strip), `HsbRename.as` (the Rename Ship screen) and their wiring in
   `shipbuilder/actionscript/HorizonShipBuilder.as`.
 - Tests: `shipbuilder/tests/hangar_ui_test.js`, and `CheckHangar` in
   `shipbuilder/tests/probe_logic_test.cpp`.
@@ -135,6 +135,55 @@ engine, shield, grav drive and so on) was still the game's own strip, `SystemUpg
   are checked at run time only. If this game version names them differently the log says
   `UPGRADE vanilla why=...` and the game's strip shows as before.
 
+## The Rename Ship screen
+
+The game asks for a ship's new name on its own small screen, `ShipRename_mc`: a header, the
+name, and the prompts Rename, Confirm and Cancel. It shows it over the builder and over the
+hangar page, and it was still the game's own gray box among Horizon's cards.
+
+In plain words: Horizon now draws that box in its own look, and the game still does the
+renaming. The game's box stays where it is, only unseen, so the keyboard still types into the
+game's own name field and the game's keys still confirm and cancel. Horizon's card shows what
+that field shows.
+
+- `HsbRename.as` draws one card in the middle of the screen: the game's header in the
+  accent color, the name in a rounded field with the diamond mark, and the three prompts as
+  key caps with the game's words, on a sheet that dims the rest of the screen. While the
+  player types, the field's edge is lit, the caret or the marked part of the name shows, and
+  the letters used of the game's limit (`n / 14`).
+- The card holds no text of its own. It reads the game's name field
+  (`ShipName_mc.Text_mc.text_tf`): its text, whether the game made it an input field, its
+  caret, its marked part and its limit.
+- When it is repainted: on the feeds `ShipRenameInitialization`, `ShipRenameData` and
+  `ShipRenameDisplayUpdate`, and, while the card is up, after a `keyDown`, `keyUp` or
+  `change` event that passes through the game's screen. Those three listeners are added
+  when the card comes up and taken off when it goes; each only arms the hub's settle, and
+  the card is painted again only when the field no longer shows what was drawn. Nothing
+  runs on an idle frame, on a timer or per frame, and no file is read.
+- Keys: Horizon takes none (`STATE capture=0`, and its own hotkeys are off while the screen
+  is up, as before). Rename, Confirm, Cancel, Enter and Esc are the game's, on the keyboard
+  and on a controller.
+- Pointer: a click on a prompt hands the game's screen that prompt's own user event through
+  its `ProcessUserEvent` (`Rename`, `Accept`, `Cancel`: the press, then the release, on
+  which the game's button acts). A click on the name starts the rename, or, while the player
+  types, puts the game's caret at the clicked letter. The plugin is told to hold every click
+  while the card is up (`HOT all`), so none reaches a panel, the ship or the game's field.
+- The game's screen is covered (alpha 0) only while Horizon's card is drawn. Hide all does
+  not hide the card.
+- On the hangar page the page stays Horizon's under Horizon's card. Under the game's own
+  rename screen it goes back to the game (`page:ShipRename_mc`), as before.
+- Fallback, with one log line when the answer changes, `RENAME styled` or `RENAME vanilla
+  why=<reason>`: `off` (`HangarRestyle=0` turns the card off with the hangar page),
+  `clip:<name>`, `field:text`, `field:type`, `call:ProcessUserEvent` and `fault`
+  (`RENAME fault <error number>`, the screen then stays the game's until the menu closes).
+  With `Probe=1` the log also has the clip names of the game's screen, one line per paint
+  with counts only, `RENAME drawn edit=<0|1> len=<n> hits=<n>`, and `NATIVE event <name>`
+  for a click handed to the game. No line holds the ship's name.
+- Not verified in the game: that the game's field keeps the keyboard while its screen is at
+  alpha 0, and that every key and change in the field reaches the three listeners. If a
+  letter shows late or not at all, the game's own screen is one line away
+  (`HangarRestyle=0`). A click cannot mark a part of the name by dragging; the keyboard can.
+
 ## Fallback
 
 The page is drawn only when all of this holds; otherwise Horizon shows nothing there and the
@@ -150,7 +199,7 @@ game's own page is in view, as before. The log gets one line when the answer cha
 | `name:<field>`, `count:<field>`, `stats:<field>`, `power:<field>` | a provider did not send a field the cards read (`-`: the provider never sent anything) |
 | `stats:weapons` | the weapon groups are not lists |
 | `noship` | the game says there is no ship; it has its own card for that |
-| `page:<clip>` | another page or control of the game is up: the Upgrade Ship strip, rename, the exit question, a builder page, the Repair hold button (`page:RepairMeter_mc`, while the game offers a repair) or the wait spinner (`page:Spinner_mc`, while the game loads a ship). Horizon's cards take every press on them and are drawn over the game's clips, so under a card the Repair button could not be held and the spinner could not be seen |
+| `page:<clip>` | another page or control of the game is up: the Upgrade Ship strip, the game's own rename screen (not Horizon's rename card, which sits on Horizon's page), the exit question, a builder page, the Repair hold button (`page:RepairMeter_mc`, while the game offers a repair) or the wait spinner (`page:Spinner_mc`, while the game loads a ship). Horizon's cards take every press on them and are drawn over the game's clips, so under a card the Repair button could not be held and the spinner could not be seen |
 | `fault` | a card failed to draw (`HANGAR fault <error number>`); the page stays the game's until the menu closes |
 
 A provider the game does not have at all is logged once as `LISTEN miss <name>`.
@@ -269,7 +318,8 @@ Use a throwaway save. Do each step on the normal movie and on the large-text mov
    card shows there instead of Horizon's, send the `HANGAR data ModuleInfo` line. Go back to
    the overview. Hover and click a row with the mouse.
 5. Inspect, Ship Builder, Upgrade Ship, rename and Exit, each by key and by clicking its
-   prompt. Each does what it does with the switch off.
+   prompt. Each does what it does with the switch off. Rename: Horizon's rename card shows
+   over Horizon's page (gate 23 of `shipbuilder/README_P0.md` has the steps).
    Repair, with a damaged ship: while the game offers the repair the page is the game's own
    (the log has `HANGAR vanilla why=page:RepairMeter_mc`), so the Repair button shows and can
    be held with the key and with the mouse. After the repair the cards return. If the cards

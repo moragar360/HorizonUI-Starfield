@@ -1,7 +1,7 @@
-// Purpose: tests for the hangar page (the first Ship Services screen) and for the system
-//    strip of the Upgrade Ship screen. They run the movie's own code (HsbHangar.as,
-//    HsbUpgrade.as, HsbKit.as, HsbBox.as and their wiring in HorizonShipBuilder.as) under
-//    Node on a stand-in screen with a toy game.
+// Purpose: tests for the hangar page (the first Ship Services screen), for the system
+//    strip of the Upgrade Ship screen and for the Rename Ship card. They run the movie's
+//    own code (HsbHangar.as, HsbUpgrade.as, HsbRename.as, HsbKit.as, HsbBox.as and their
+//    wiring in HorizonShipBuilder.as) under Node on a stand-in screen with a toy game.
 // What is proven:
 //    1. the page is drawn only with the setting on and when every clip and field its cards
 //       read is there; anything missing, another page on top, the game's Repair hold
@@ -25,7 +25,15 @@
 //    7. in the builder the hub keeps the Selected Module card up for a part Horizon
 //       describes itself, paints it when that part changes, and never on this page;
 //    8. the Selected Module card follows the game's own card: it shows what the game
-//       describes and hides when the game hides its card.
+//       describes and hides when the game hides its card;
+//    9. the Rename Ship card is drawn only over the game's own rename screen and when
+//       its name field can be read; it shows the game's name, caret, marked letters and
+//       letter limit, and its three prompts with the keys of the device in use; a press
+//       goes to the game's own rename event or places the game's caret; no key is taken,
+//       so typing stays the game's; it listens on the game's screen only while it is up
+//       and repaints only when the name or the typing state changed; nothing behind it
+//       takes a press; it ignores Hide all; a fault or a missing piece gives the screen
+//       back to the game; no log line holds the name.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript).
 // Run: node shipbuilder/tests/hangar_ui_test.js
 // Dependencies: lib/as_harness.js, lib/as_screen.js. Text is measured by a fixed rule
@@ -1736,6 +1744,584 @@ scenario("the strip sits in the middle above the stats bar and clears the prompt
 	const before = w.u.x;
 	placeUpgrade.call(w.hub, { x: 0, y: 0, width: 1280, height: 720 }, 33, 683, 1);
 	expect(w.u.x === before, "a hidden strip is not placed");
+});
+
+// ---- 9. the Rename Ship screen ---------------------------------------------------------------
+
+// The card's class, read on top of the page's classes. A source tree without it fails here,
+// inside the scenario that asked.
+function loadRename(large) {
+	const t = load(large);
+	t.Rename = harness.loadClass(path.join(asDir, "HsbRename.as"), t.env);
+	return t;
+}
+
+const RENAME_KEYS = { Rename: "G", Accept: "E", Cancel: "Esc" };
+const RENAME_PAD = { Rename: "X", Accept: "A", Cancel: "B" };
+// The most letters the game takes for a name while the player types.
+const NAME_LIMIT = 14;
+
+// Purpose: the game's own rename screen on the toy document, as plain objects: the name
+//    field inside ShipName_mc.Text_mc, and the screen's ProcessUserEvent, which answers the
+//    way the game does on the release of a prompt's event: Rename starts typing (an input
+//    field with the whole name marked and the game's limit), Confirm and Cancel end it
+//    (Cancel puts the old name back). It keeps every event it got and its listeners.
+// Inputs: the toy document and the ship's name. Outputs: the screen, shown.
+function toyRename(host, shipName) {
+	const modal = host.ShipRename_mc;
+	modal.visible = true;
+	const field = { name: "text_tf", text: shipName, type: "dynamic", caretIndex: 0, selectionBeginIndex: 0, selectionEndIndex: 0, maxChars: 0, selections: [] };
+	field.setSelection = (a, b) => { field.selectionBeginIndex = a; field.selectionEndIndex = b; field.caretIndex = b; field.selections.push([a, b]); };
+	modal.Header_mc = { name: "Header_mc", text_tf: { text: "NAME" } };
+	modal.ShipName_mc = { name: "ShipName_mc", Text_mc: { name: "Text_mc", text_tf: field } };
+	modal.ButtonBar_mc = { name: "ButtonBar_mc" };
+	modal.FullscreenBG_mc = { name: "FullscreenBG_mc" };
+	const kids = [modal.FullscreenBG_mc, modal.Header_mc, modal.ShipName_mc, modal.ButtonBar_mc];
+	modal.numChildren = kids.length;
+	modal.getChildAt = (i) => kids[i];
+	modal.listeners = {};
+	modal.addEventListener = (type, fn) => { (modal.listeners[type] = modal.listeners[type] || []).push(fn); };
+	modal.removeEventListener = (type, fn) => { modal.listeners[type] = (modal.listeners[type] || []).filter((f) => f !== fn); };
+	modal.fire = (type) => { for (const fn of (modal.listeners[type] || []).slice()) fn({ type }); };
+	modal.listening = () => Object.keys(modal.listeners).filter((type) => modal.listeners[type].length > 0).sort();
+	let before = shipName;
+	modal.ProcessUserEvent = (ev, pressed) => {
+		modal.events.push(ev + (pressed ? ":down" : ":up"));
+		if (pressed) return true;
+		const typing = field.type === "input";
+		if (ev === "Rename" && !typing) {
+			before = field.text;
+			field.type = "input";
+			field.maxChars = NAME_LIMIT;
+			field.setSelection(0, field.text.length);
+		} else if ((ev === "Accept" || ev === "Cancel") && typing) {
+			if (ev === "Cancel") field.text = before;
+			field.type = "dynamic";
+			field.maxChars = 0;
+			field.setSelection(0, 0);
+		}
+		return true;
+	};
+	return modal;
+}
+
+// What the player does in the game's field: the game changes the field, then its clip
+// passes the event on, which is all the card hears.
+function typeInto(modal, text, caret) {
+	const field = modal.ShipName_mc.Text_mc.text_tf;
+	field.text = text;
+	field.caretIndex = caret === undefined ? text.length : caret;
+	field.selectionBeginIndex = field.caretIndex;
+	field.selectionEndIndex = field.caretIndex;
+	modal.fire("change");
+}
+
+// Purpose: the card with a stand-in hub. Outputs: the card, the toy game with its rename
+//    screen up, and what the card asked the hub to do.
+function renameCard(t, shipName, keys) {
+	const host = toyGame();
+	const modal = toyRename(host, shipName === undefined ? "Test Ship" : shipName);
+	const calls = [];
+	const hub = {
+		keyName: (ev) => (keys || RENAME_KEYS)[ev] || "",
+		hostClip: () => host,
+		pressNative: (clip, ev) => { if (!clip) return false; calls.push("press:" + ev); clip.ProcessUserEvent(ev, true); clip.ProcessUserEvent(ev, false); return true; },
+		mark: (key) => calls.push("mark:" + key),
+		settle: () => calls.push("settle"),
+	};
+	const c = screen.build(t.Box, t.Rename, [t.kit, hub]);
+	// The hub puts the card on its panel layer.
+	new screen.Sprite().addChild(c);
+	return { c, hub, host, modal, calls, field: modal.ShipName_mc.Text_mc.text_tf };
+}
+
+const VIEW = { x: 0, y: 0, width: 1920, height: 1080 };
+
+function shownCard(t, shipName, keys) {
+	const r = renameCard(t, shipName, keys);
+	r.c.show(true);
+	r.c.paintCard(VIEW.width, VIEW.height);
+	return r;
+}
+
+scenario("the rename card's gate passes with the name field and the screen's call, and names the first thing missing", () => {
+	const t = loadRename();
+	const gate = t.Rename.statics.gate;
+	const fresh = () => toyRename(toyGame(), "Test Ship");
+	expect(gate(fresh()) === "", "everything is there: the card may be drawn");
+	const cases = [
+		["no rename screen", () => null, "clip:ShipRename_mc"],
+		["no name holder", () => { const m = fresh(); delete m.ShipName_mc; return m; }, "clip:ShipName_mc"],
+		["no text holder", () => { const m = fresh(); delete m.ShipName_mc.Text_mc; return m; }, "clip:Text_mc"],
+		["no name field", () => { const m = fresh(); delete m.ShipName_mc.Text_mc.text_tf; return m; }, "clip:text_tf"],
+		["a field without text", () => { const m = fresh(); delete m.ShipName_mc.Text_mc.text_tf.text; return m; }, "field:text"],
+		["a field that does not say whether it is typed into", () => { const m = fresh(); delete m.ShipName_mc.Text_mc.text_tf.type; return m; }, "field:type"],
+		["a screen that takes no user event", () => { const m = fresh(); delete m.ProcessUserEvent; return m; }, "call:ProcessUserEvent"],
+	];
+	for (const [what, make, word] of cases) expect(gate(make()) === word, what + ": " + word);
+	const empty = fresh();
+	empty.ShipName_mc.Text_mc.text_tf.text = "";
+	expect(gate(empty) === "", "an empty name is still a name field");
+});
+
+scenario("the card reads the game's own field: the name, typing, the caret and the mark", () => {
+	const t = loadRename();
+	const state = t.Rename.statics.state;
+	const modal = toyRename(toyGame(), "Test Ship");
+	const field = modal.ShipName_mc.Text_mc.text_tf;
+	expect(same(state(modal), { text: "Test Ship", edit: false, caret: -1, begin: 0, end: 0, max: 0 }), "before typing: the name, no caret, nothing marked, no limit");
+	modal.ProcessUserEvent("Rename", false);
+	expect(same(state(modal), { text: "Test Ship", edit: true, caret: 9, begin: 0, end: 9, max: NAME_LIMIT }), "the game started typing: the whole name is marked and the game's limit is read");
+	field.setSelection(4, 4);
+	expect(same(state(modal), { text: "Test Ship", edit: true, caret: 4, begin: 4, end: 4, max: NAME_LIMIT }), "the caret where the game has it");
+	field.caretIndex = 99; field.selectionBeginIndex = -3; field.selectionEndIndex = 99;
+	expect(same(state(modal), { text: "Test Ship", edit: true, caret: 9, begin: 0, end: 9, max: NAME_LIMIT }), "an index outside the name is kept inside it");
+	delete field.caretIndex; delete field.selectionBeginIndex; delete field.selectionEndIndex; delete field.maxChars;
+	expect(same(state(modal), { text: "Test Ship", edit: true, caret: 9, begin: 9, end: 9, max: 0 }), "a field that names no caret: the caret is at the end, nothing marked, no limit shown");
+	expect(same(state(null), { text: "", edit: false, caret: -1, begin: 0, end: 0, max: 0 }), "no screen: an empty answer, no fault");
+	const stamp = t.Rename.statics.stamp;
+	modal.ProcessUserEvent("Cancel", false);
+	const a = stamp(state(modal));
+	field.text = "Test Shi";
+	expect(stamp(state(modal)) !== a, "another name gives another stamp");
+});
+
+scenario("the card shows the game's header, the name in a field and the three prompts with their keys", () => {
+	const t = loadRename();
+	const r = shownCard(t);
+	const c = r.c;
+	const texts = words(c);
+	expect(texts[0] === "NAME", "the header is the game's own word, in capitals");
+	expect(texts.includes("Test Ship"), "the name is drawn as the game has it, not in capitals");
+	expect(same(texts.filter((x) => ["RENAME", "CONFIRM", "CANCEL"].includes(x)), ["RENAME", "CONFIRM", "CANCEL"]), "the three prompts, in the game's order");
+	expect(same(texts.filter((x) => ["G", "E", "ESC"].includes(x.toUpperCase())).map((x) => x.toUpperCase()), ["G", "E", "ESC"]), "each with the key the game has it on");
+	expect(same(hitsOf(c, "press").map((h) => h.data), ["Rename", "Accept", "Cancel"]) && hitsOf(c, "field").length === 1, "the name and each prompt take a press");
+	expect(!texts.some((x) => x.indexOf("|") >= 0) && !texts.some((x) => x.indexOf(" / ") >= 0), "before typing: no caret and no letter count");
+	const header = screen.textsOf(c)[0];
+	expect(header.format.color === t.kit.accent && header.format.size >= 13, "the header is in the accent color, as on the builder's cards");
+	// The dark rounded card, with the sheet under it.
+	const own = c.graphics.shapes();
+	const sheet = own[0];
+	expect(sheet.op === "rect" && sheet.fill.color === 0 && sheet.fill.alpha > 0 && sheet.fill.alpha < 1 && !sheet.round, "a translucent dark sheet is drawn first");
+	expect(sheet.w === VIEW.width && sheet.h === VIEW.height && Math.abs(sheet.x + sheet.w / 2 - c.boxW / 2) < 0.01 && Math.abs(sheet.y + sheet.h / 2 - c.boxH / 2) < 0.01, "it is the whole screen around the card's middle");
+	const body = own.filter((s) => s.round && s.fill && s.fill.color === t.Kit.statics.FILL && s.x === 0 && s.y === 0);
+	expect(body.length === 1 && body[0].w === c.boxW && body[0].h === c.boxH && body[0].fill.alpha < 1, "then the builder's translucent rounded card");
+	const fieldHit = hitsOf(c, "field")[0];
+	const box = fills(c, t.Kit.statics.FIELD).filter((s) => s.round);
+	expect(box.length === 1 && box[0].x === fieldHit.x && box[0].w === fieldHit.w, "the name sits in a rounded field");
+	expect(fills(c, t.Kit.statics.EDGE_HI).length > 0 && fills(c, t.kit.accent).filter((s) => s.y === Math.round(fieldHit.y)).length === 0, "the field has the quiet edge while nobody types");
+	for (const f of screen.textsOf(c)) expect(f.x >= 0 && f.x + f.width <= c.boxW + 0.5 && f.y >= 0 && f.y + f.height <= c.boxH + 0.5, "\"" + f.text + "\" is inside the card");
+	for (const h of c.hits) expect(h.x >= 0 && h.x + h.w <= c.boxW && h.y >= 0 && h.y + h.h <= c.boxH, "the " + h.id + " control is inside the card");
+	const prompts = hitsOf(c, "press");
+	expect(prompts[0].x + prompts[0].w <= prompts[1].x + 0.01 && prompts[1].x + prompts[1].w <= prompts[2].x + 0.01, "the prompts do not overlap");
+	expect(Math.abs((prompts[0].x + prompts[2].x + prompts[2].w) / 2 - c.boxW / 2) < 0.01, "and stand in the middle of the card");
+});
+
+scenario("while the player types, the field is lit and shows the mark or the caret, and the letter count", () => {
+	const t = loadRename();
+	const r = shownCard(t);
+	const c = r.c;
+	r.modal.ProcessUserEvent("Rename", false);
+	c.paintCard(VIEW.width, VIEW.height);
+	const fieldHit = hitsOf(c, "field")[0];
+	expect(fills(c, t.kit.accent).some((s) => s.y === Math.round(fieldHit.y)), "the field's edge is in the accent color");
+	const markColor = t.kit.accentDim(0.45);
+	let mark = fills(c, markColor);
+	const nameField = () => screen.textsOf(c).find((f) => f.text.replace("|", "") === r.field.text);
+	expect(mark.length === 1 && Math.abs(mark[0].w - 2 - nameField().textWidth) < 0.01, "the whole name is marked, as the game marks it when typing starts");
+	expect(mark[0].x >= nameField().x && mark[0].y > fieldHit.y && mark[0].y + mark[0].h < fieldHit.y + fieldHit.h, "the mark is behind the name, inside the field");
+	expect(!words(c).some((x) => x.indexOf("|") >= 0), "a marked name shows no caret");
+	expect(words(c).includes("9 / 14"), "the letters used of the game's limit are shown");
+	r.field.setSelection(2, 6);
+	c.paintCard(VIEW.width, VIEW.height);
+	mark = fills(c, markColor);
+	const letter = nameField().textWidth / 9;
+	expect(mark.length === 1 && Math.abs(mark[0].w - 2 - 4 * letter) < 0.01 && Math.abs(mark[0].x + 1 - (nameField().x + 2 + 2 * letter)) < 0.01, "a part of the name marked: the mark is behind those letters only");
+	typeInto(r.modal, "Test Shi");
+	c.paintCard(VIEW.width, VIEW.height);
+	expect(words(c).includes("Test Shi|") && fills(c, markColor).length === 0 && words(c).includes("8 / 14"), "after a letter was deleted: the caret at the end, no mark, the new count");
+	typeInto(r.modal, "Test Shi", 4);
+	c.paintCard(VIEW.width, VIEW.height);
+	expect(words(c).includes("Test| Shi"), "the caret stands where the game's caret is");
+	typeInto(r.modal, "");
+	c.paintCard(VIEW.width, VIEW.height);
+	expect(words(c).includes("|") && words(c).includes("0 / 14"), "an empty name shows the caret alone");
+	r.modal.ProcessUserEvent("Cancel", false);
+	c.paintCard(VIEW.width, VIEW.height);
+	expect(words(c).includes("Test Ship") && !words(c).some((x) => x.indexOf("|") >= 0) && !words(c).includes("9 / 14") && !fills(c, t.kit.accent).some((s) => s.y === Math.round(hitsOf(c, "field")[0].y)), "typing ended: the plain field with the game's name again");
+});
+
+scenario("the prompts show the controller's buttons with a controller, and stay without a key cap when the game names none", () => {
+	const t = loadRename();
+	const pad = shownCard(t, "Test Ship", RENAME_PAD);
+	const caps = words(pad.c).filter((x) => ["X", "A", "B"].includes(x));
+	expect(same(caps, ["X", "A", "B"]), "with a controller the three prompts show its buttons");
+	expect(same(hitsOf(pad.c, "press").map((h) => h.data), ["Rename", "Accept", "Cancel"]), "and send the same three events");
+	const bare = shownCard(t, "Test Ship", { Accept: "E", Cancel: "Esc" });
+	expect(words(bare.c).includes("RENAME") && !words(bare.c).includes("G"), "an event the control map does not name is drawn without a key cap");
+	expect(hitsOf(bare.c, "press").length === 3 && hitsOf(bare.c, "press")[0].w > 0, "and still takes a press");
+});
+
+scenario("a press on a prompt or on the name goes to the game's own screen", () => {
+	const t = loadRename();
+	const r = shownCard(t);
+	const c = r.c;
+	c.onAct("press", "Accept");
+	expect(same(r.modal.events, ["Accept:down", "Accept:up"]), "CONFIRM hands the game's screen its own event, the press and then the release");
+	c.onAct("press", "Cancel");
+	expect(same(r.modal.events.slice(2), ["Cancel:down", "Cancel:up"]), "CANCEL does the same");
+	expect(same(r.calls, ["press:Accept", "mark:Rename", "press:Cancel", "mark:Rename"]), "each press goes through the hub and marks the card, so it follows the game's answer");
+	r.modal.events.length = 0;
+	c.onAct("field", undefined);
+	expect(same(r.modal.events, ["Rename:down", "Rename:up"]) && r.field.type === "input", "a press on the name starts the rename, as the RENAME prompt does");
+	// While the player types, a press on the name moves the game's caret and sends nothing.
+	r.modal.events.length = 0;
+	r.field.selections.length = 0;
+	typeInto(r.modal, "Test Ship", 9);
+	c.paintCard(VIEW.width, VIEW.height);
+	const drawn = screen.textsOf(c).find((f) => f.text === "Test Ship|");
+	const letter = drawn.textWidth / 10;
+	const hit = hitsOf(c, "field")[0];
+	const pressAt = (lx) => { c.onPress(hit, c.x + lx, c.y + hit.y + 5); c.onAct("field", undefined); };
+	pressAt(drawn.x + 2 + 4 * letter + 1);
+	expect(same(r.field.selections, [[4, 4]]) && r.modal.events.length === 0, "a press between the fourth and the fifth letter puts the game's caret there, and sends no event");
+	pressAt(drawn.x - 20);
+	expect(same(r.field.selections[1], [0, 0]), "a press left of the name puts the caret before the first letter");
+	pressAt(hit.x + hit.w - 2);
+	expect(same(r.field.selections[2], [9, 9]), "a press right of the name puts it after the last");
+	// With the caret drawn inside the name, a letter after it is still found.
+	typeInto(r.modal, "Test Ship", 2);
+	c.paintCard(VIEW.width, VIEW.height);
+	const mid = screen.textsOf(c).find((f) => f.text === "Te|st Ship");
+	r.field.selections.length = 0;
+	pressAt(mid.x + 2 + 7 * letter);
+	expect(same(r.field.selections, [[6, 6]]), "the drawn caret is not counted as a letter of the name");
+	expect(c.onPress(hit, 0, 0) === false, "a press never starts a drag");
+	// A screen that is gone takes nothing and faults nothing.
+	delete r.host.ShipRename_mc;
+	const before = r.calls.length;
+	c.onAct("press", "Accept");
+	expect(r.calls.length === before, "with the game's screen gone a press does nothing");
+});
+
+scenario("the card listens to the game's screen only while it is up, and a heard event only wakes the hub", () => {
+	const t = loadRename();
+	const r = renameCard(t);
+	expect(r.modal.listening().length === 0 && r.c.visible === false, "a card that is not shown listens to nothing");
+	r.c.show(true);
+	expect(same(r.modal.listening(), ["change", "keyDown", "keyUp"]), "shown: it hears the keys and the changes of the game's screen");
+	r.c.show(true);
+	r.c.paintCard(VIEW.width, VIEW.height);
+	expect(["change", "keyDown", "keyUp"].every((type) => r.modal.listeners[type].length === 1), "shown again: still one listener each");
+	const drawn = r.c.gfx;
+	r.calls.length = 0;
+	r.modal.fire("keyDown");
+	r.modal.fire("keyUp");
+	r.modal.fire("change");
+	expect(same(r.calls, ["settle", "settle", "settle"]) && r.c.gfx === drawn, "a key or a change arms the hub's settle and nothing else: no paint, no event to the game");
+	expect(r.modal.events.length === 0, "nothing is sent to the game for a heard key");
+	r.c.show(false);
+	expect(r.modal.listening().length === 0, "hidden: every listener is taken off the game's screen");
+	expect(r.c.visible === false && r.c.hits.length === 0 && words(r.c).length === 0 && r.c.boxW === 0, "and the card keeps no name and takes no press");
+	r.calls.length = 0;
+	r.modal.fire("keyDown");
+	expect(r.calls.length === 0, "a key after that reaches nothing of Horizon");
+});
+
+scenario("the card is repainted only when the game's field no longer shows what was drawn", () => {
+	const t = loadRename();
+	const r = renameCard(t);
+	expect(r.c.moved() === false, "a hidden card never asks for a paint");
+	r.c.show(true);
+	r.c.paintCard(VIEW.width, VIEW.height);
+	expect(r.c.moved() === false, "just painted: nothing moved");
+	r.modal.ProcessUserEvent("Rename", false);
+	expect(r.c.moved() === true, "the game started typing: the card must follow");
+	r.c.paintCard(VIEW.width, VIEW.height);
+	expect(r.c.moved() === false, "painted again: in step");
+	r.field.setSelection(3, 3);
+	expect(r.c.moved() === true, "the caret moved");
+	r.c.paintCard(VIEW.width, VIEW.height);
+	typeInto(r.modal, "Test Ships");
+	expect(r.c.moved() === true, "a letter was typed");
+	r.c.paintCard(VIEW.width, VIEW.height);
+	expect(r.c.moved() === false && words(r.c).includes("Test Ships|"), "and the card shows it after the paint");
+});
+
+scenario("the large-text movie grows the rename card with the text", () => {
+	const t = loadRename();
+	const big = loadRename(true);
+	const a = shownCard(t).c;
+	const b = shownCard(big).c;
+	expect(b.boxW > a.boxW && b.boxH > a.boxH, "the card is larger");
+	expect(hitsOf(b, "field")[0].h > hitsOf(a, "field")[0].h, "and so is its field");
+	for (const f of screen.textsOf(b)) expect(f.x >= 0 && f.x + f.width <= b.boxW + 0.5 && f.y + f.height <= b.boxH + 0.5, "\"" + f.text + "\" is inside the larger card");
+	for (const f of screen.textsOf(a)) expect(f.format.size >= 13, "\"" + f.text + "\" is not under the 13 px floor");
+});
+
+// Purpose: the hub with the game's rename screen up and the real card: in the builder, or
+//    on the hangar page (onHangar). Outputs: hubWith's world plus the card (c), the game's
+//    screen (modal) and its name field.
+function renameWorld(t, onHangar, settingOn) {
+	const w = hubWith(t, undefined, settingOn);
+	if (!onHangar) {
+		w.host.HangarInfoPanel_mc.visible = false;
+		w.host.PowerAllocation_mc.visible = true;
+	}
+	w.modal = toyRename(w.host, "Test Ship");
+	w.field = w.modal.ShipName_mc.Text_mc.text_tf;
+	w.hub.keyName = (ev) => RENAME_KEYS[ev] || KEYS[ev] || "";
+	w.hub.viewRect = () => VIEW;
+	w.hub.uiScale = 1;
+	w.hub.pops = [];
+	w.hub.dueLater = [];
+	w.hub.textOwner = null;
+	w.hub.arrange = null;
+	w.hub.browserKeys = () => false;
+	const c = screen.build(t.Box, t.Rename, [t.kit, w.hub]);
+	new screen.Sprite().addChild(c);
+	w.hub.rename = c;
+	w.hub.renameWhy = "-";
+	w.hub.renameFault = false;
+	w.c = c;
+	return w;
+}
+
+const renameLines = (w) => w.notes.filter((n) => n.indexOf("RENAME") === 0);
+
+scenario("the hub draws the rename card over the game's own screen, from a complete screen only", () => {
+	const t = loadRename();
+	const w = renameWorld(t);
+	w.hub.adapt();
+	expect(w.hub.vis.Rename === true && w.c.visible === true && words(w.c).includes("Test Ship") && hitsOf(w.c, "press").length === 3, "the card is drawn");
+	expect(same(renameLines(w), ["RENAME styled"]), "one log line says so");
+	expect(w.covers.ShipRename_mc === true, "the game's own screen is covered");
+	expect(w.modal.visible === true, "and stays shown to the game, so its field keeps the keyboard and its keys work");
+	expect(same(w.modal.listening(), ["change", "keyDown", "keyUp"]), "the card hears the game's screen");
+	const drawn = w.c.gfx;
+	w.notes.length = 0;
+	w.hub.adapt();
+	w.hub.adapt();
+	expect(w.notes.length === 0 && w.c.gfx === drawn, "later passes log nothing and repaint nothing");
+	const cases = [
+		["no name field", (x) => { delete x.modal.ShipName_mc.Text_mc.text_tf; }, "RENAME vanilla why=clip:text_tf"],
+		["a screen that takes no user event", (x) => { delete x.modal.ProcessUserEvent; }, "RENAME vanilla why=call:ProcessUserEvent"],
+		["the setting turned off", (x) => { t.Hub.proto.applyKey.call(x.hub, "hangar", "0"); }, "RENAME vanilla why=off"],
+	];
+	for (const [what, breakIt, line] of cases) {
+		const x = renameWorld(t);
+		x.hub.adapt();
+		x.notes.length = 0;
+		breakIt(x);
+		x.hub.adapt();
+		expect(x.hub.vis.Rename === false && x.c.visible === false && x.covers.ShipRename_mc === false && x.c.hits.length === 0, what + ": the game's own screen is in view, uncovered, and Horizon draws none");
+		expect(x.modal.listening().length === 0, what + ": the game's screen is no longer listened to");
+		expect(same(renameLines(x), [line]), what + ": one line says why (" + line + ")");
+		expect(x.notes.join(" ").indexOf("Test Ship") < 0, what + ": the ship name is not logged");
+	}
+	const off = renameWorld(t, false, false);
+	off.hub.adapt();
+	expect(off.hub.vis.Rename === false && off.covers.ShipRename_mc === false && same(renameLines(off), ["RENAME vanilla why=off"]), "with the setting never turned on the screen is the game's own from the start");
+});
+
+scenario("the rename card comes and goes with the game's screen", () => {
+	const t = loadRename();
+	const w = renameWorld(t);
+	w.modal.visible = false;
+	w.hub.adapt();
+	expect(w.hub.vis.Rename === false && w.c.visible === false && w.covers.ShipRename_mc === false && renameLines(w).length === 0 && w.modal.listening().length === 0, "the game shows no rename screen: nothing is drawn, covered, heard or logged");
+	w.modal.visible = true;
+	w.hub.adapt();
+	expect(w.hub.vis.Rename === true && w.covers.ShipRename_mc === true && w.hub.places > 0, "the game opens it: Horizon's card is drawn over it and placed");
+	w.modal.visible = false;
+	w.hub.adapt();
+	expect(w.hub.vis.Rename === false && w.c.visible === false && w.c.hits.length === 0 && words(w.c).length === 0 && w.covers.ShipRename_mc === false, "the game closes it: the card is emptied and the cover lifted");
+	expect(w.modal.listening().length === 0, "and the game's screen is no longer listened to");
+	w.notes.length = 0;
+	w.modal.visible = true;
+	w.hub.adapt();
+	expect(same(renameLines(w), ["RENAME styled"]), "opened again: drawn again, and logged again for the new visit");
+});
+
+scenario("what the player types in the game's field shows on the card on the next pass", () => {
+	const t = loadRename();
+	const w = renameWorld(t);
+	w.hub.adapt();
+	const settles = w.hub.settles || 0;
+	// The game starts typing on its own key (G): nothing of Horizon is asked.
+	w.modal.ProcessUserEvent("Rename", false);
+	w.modal.fire("keyUp");
+	expect(w.hub.settles === settles + 1, "the key the game's screen heard arms one settle");
+	w.hub.adapt();
+	expect(words(w.c).includes("9 / 14") && fills(w.c, t.kit.accentDim(0.45)).length === 1, "the pass after it shows the field being typed into, the name marked");
+	typeInto(w.modal, "N");
+	w.hub.adapt();
+	expect(words(w.c).includes("N|") && words(w.c).includes("1 / 14"), "a typed letter replaces the marked name, as in the game's field");
+	typeInto(w.modal, "New Name");
+	w.hub.adapt();
+	expect(words(w.c).includes("New Name|"), "and the card follows letter by letter");
+	const drawn = w.c.gfx;
+	w.modal.fire("keyUp");
+	w.hub.adapt();
+	expect(w.c.gfx === drawn, "a key that changed nothing repaints nothing");
+	// The game accepts on its own key (E or Enter).
+	w.modal.ProcessUserEvent("Accept", false);
+	w.modal.fire("keyUp");
+	w.hub.adapt();
+	expect(words(w.c).includes("New Name") && !words(w.c).some((x) => x.indexOf("|") >= 0), "after the game's Confirm the card shows the new name, no longer typed into");
+	expect(same(w.modal.events, ["Rename:up", "Accept:up"]), "the game's screen got only the game's own events: the card sent none");
+	expect(t.Hub.proto.capturing.call(w.hub) === false, "Horizon holds no key while the card is up: typing stays the game's");
+	expect(t.Hub.proto.hotkeysAllowed.call(w.hub) === false, "and Horizon's own hotkeys stay off, so their letters reach the name");
+});
+
+scenario("the rename feeds mark the card, and a press reaches the game through the hub", () => {
+	const t = loadRename();
+	const w = renameWorld(t);
+	t.Hub.proto.listenRename.call(w.hub);
+	const feeds = ["ShipRenameInitialization", "ShipRenameData", "ShipRenameDisplayUpdate"];
+	expect(feeds.every((f) => typeof w.subs[f] === "function"), "the hub listens to the three feeds the game's own screen reads");
+	w.hub.mark = function (key) { this.dirty[key] = true; };
+	w.hub.adapt();
+	for (const f of feeds) {
+		w.hub.dirty = {};
+		const settles = w.hub.settles || 0;
+		w.send(f, { bVisible: true, bEditText: false, sShipName: "Other Name" });
+		expect(w.hub.dirty.Rename === true && w.hub.settles === settles + 1, f + " marks the card and arms a settle");
+	}
+	// A name the game set itself (a controller's keyboard): the card reads the game's field.
+	w.field.text = "Pad Name";
+	w.send("ShipRenameDisplayUpdate", { sShipName: "Pad Name" });
+	w.hub.adapt();
+	expect(words(w.c).includes("Pad Name") && !words(w.c).includes("Other Name"), "the card shows what the game's field shows after the feed");
+	t.Hub.proto.act.call(w.hub, w.c, "press", "Rename");
+	expect(same(w.modal.events, ["Rename:down", "Rename:up"]), "a press on RENAME reaches the game's own screen as its event");
+	w.hub.adapt();
+	expect(words(w.c).includes("8 / 14"), "and the next pass shows the game's answer: the field is typed into");
+	t.Hub.proto.act.call(w.hub, w.c, "press", "Cancel");
+	w.hub.adapt();
+	expect(same(w.modal.events.slice(2), ["Cancel:down", "Cancel:up"]) && !words(w.c).includes("8 / 14"), "CANCEL ends the typing through the game's screen");
+	expect(w.notes.join(" ").indexOf("Pad Name") < 0 && w.notes.join(" ").indexOf("Test Ship") < 0, "no ship name is logged");
+	// A screen that faults on the event: logged with the event's name, nothing else happens.
+	w.modal.ProcessUserEvent = () => { const e = new Error("x"); e.errorID = 1006; throw e; };
+	w.notes.length = 0;
+	expect(t.Hub.proto.pressNative.call(w.hub, w.modal, "Accept") === false && same(w.notes, ["NATIVE event fault Accept 1006"]), "a fault in the game's handler is logged once, with the event's name");
+	expect(t.Hub.proto.pressNative.call(w.hub, null, "Accept") === false && t.Hub.proto.pressNative.call(w.hub, w.modal, "") === false, "no screen or no event: nothing is sent");
+});
+
+scenario("under the rename card no panel takes a press, and no press reaches the game", () => {
+	const t = loadRename();
+	const w = renameWorld(t);
+	const other = screen.build(t.Box, null, [t.kit]);
+	new screen.Sprite().addChild(other);
+	other.boxW = 300; other.boxH = 200; other.x = 30; other.y = 30;
+	// The builder's other panels, none of them under the pointer.
+	for (const name of ["cluster", "browser", "colors", "credits", "card", "flight", "hints", "stats"]) w.hub[name] = Object.assign(w.hub[name] || {}, { visible: false, contains2: () => false });
+	w.hub.power = other;
+	const boxAt = (x, y) => t.Hub.proto.boxAt.call(w.hub, x, y);
+	const hot = () => t.Hub.proto.hotText.call(w.hub);
+	w.hub.localToGlobal = (p) => p;
+	expect(boxAt(100, 100) === other && hot() !== "all" && hot() !== "none", "before the game asks: a panel takes its press and only the panels' rectangles are held");
+	const hovers = [];
+	other.onHover = (x, y) => hovers.push([x, y]);
+	w.hub.hoverBox = other;
+	w.hub.adapt();
+	w.hub.dirty.Rename = true;
+	w.hub.adapt();
+	t.Hub.proto.placeRename.call(w.hub, VIEW, 1);
+	expect(Math.abs(w.c.x + w.c.boxW / 2 - 960) < 0.01 && Math.abs(w.c.y + w.c.boxH / 2 - 540) < 0.01, "the card is placed in the middle of the screen");
+	const sheet = w.c.graphics.shapes()[0];
+	expect(Math.abs(w.c.x + sheet.x) < 0.01 && Math.abs(w.c.y + sheet.y) < 0.01 && sheet.w === 1920 && sheet.h === 1080, "from there its sheet covers the whole screen");
+	expect(boxAt(960, 540) === w.c, "a press on the card is the card's");
+	expect(same(hovers, [[-1, -1]]) && w.hub.hoverBox === null, "the panel the pointer rested on was told the pointer left when the card came up, once");
+	expect(boxAt(100, 100) === null, "a press on a panel behind it is nobody's");
+	expect(hot() === "all", "the plugin is told to hold every press, so none reaches the ship or the game's field");
+	expect(t.Hub.proto.capturing.call(w.hub) === false, "keys are not held with them");
+	t.Hub.proto.placeRename.call(w.hub, VIEW, 1.2);
+	expect(w.c.scaleX === 1.2 && Math.abs(w.c.x + w.c.boxW * 1.2 / 2 - 960) < 0.01, "the UI scale is applied and the card stays in the middle");
+	// The plugin's callback is down: the game's own screen is uncovered and takes its presses itself.
+	w.hub.callbackHeld = true;
+	expect(hot() !== "all" && boxAt(100, 100) === other, "while the plugin's callback is down the card holds nothing");
+	w.hub.callbackHeld = false;
+	w.modal.visible = false;
+	w.hub.adapt();
+	expect(boxAt(100, 100) === other && hot() !== "all", "the game closes its screen: the panels take presses again");
+	const before = w.c.x;
+	t.Hub.proto.placeRename.call(w.hub, { x: 0, y: 0, width: 1280, height: 720 }, 1);
+	expect(w.c.x === before, "a hidden card is not placed");
+});
+
+scenario("a rename card that fails to draw goes back to the game for the rest of the visit", () => {
+	const t = loadRename();
+	const w = renameWorld(t);
+	w.c.paintCard = () => { const e = new Error("x"); e.errorID = 1009; throw e; };
+	w.hub.adapt();
+	expect(w.notes.includes("RENAME fault 1009") && w.c.visible === false && w.modal.listening().length === 0, "the fault is logged once, the card is hidden and stops listening");
+	w.hub.adapt();
+	expect(w.hub.vis.Rename === false && w.covers.ShipRename_mc === false && w.notes.includes("RENAME vanilla why=fault"), "the game's own screen is uncovered, with the reason");
+	w.notes.length = 0;
+	w.hub.adapt();
+	expect(w.notes.length === 0, "and nothing more is logged");
+});
+
+scenario("Hide all leaves the rename card up, and Probe=1 logs counts only", () => {
+	const t = loadRename();
+	const w = renameWorld(t);
+	w.hub.adapt();
+	w.hub.hideAll = true;
+	w.hub.dirty.Rename = true;
+	w.hub.adapt();
+	expect(w.c.visible === true && hitsOf(w.c, "press").length === 3 && w.covers.ShipRename_mc === true, "Hide all: the question the game asks stays on the screen, in Horizon's look");
+	const p = renameWorld(t);
+	p.hub.debugOn = true;
+	p.hub.adapt();
+	p.modal.ProcessUserEvent("Rename", false);
+	p.hub.adapt();
+	t.Hub.proto.act.call(p.hub, p.c, "press", "Accept");
+	const lines = p.notes.filter((n) => n.indexOf("RENAME") === 0 || n.indexOf("NATIVE") === 0);
+	expect(lines[0] === "RENAME styled" && lines[1] === "RENAME clips screen=FullscreenBG_mc,Header_mc,ShipName_mc,ButtonBar_mc", "Probe=1 lists the game screen's clip names");
+	expect(lines[2] === "RENAME drawn edit=0 len=9 hits=4" && lines[3] === "RENAME drawn edit=1 len=9 hits=4", "one line of counts per paint (" + lines[2] + " / " + lines[3] + ")");
+	expect(lines[4] === "NATIVE event Accept" && lines.length === 5, "and the name of an event a press handed to the game");
+	expect(!p.notes.some((n) => /Test Ship/i.test(n)), "the ship's name is in no line");
+});
+
+scenario("on the hangar page the page stays Horizon's under Horizon's rename card, and goes back to the game under the game's", () => {
+	const t = loadRename();
+	const w = renameWorld(t, true);
+	w.hub.adapt();
+	expect(w.hub.vis.Hangar === true && w.h.visible === true && w.hub.vis.Rename === true && w.c.visible === true, "both are Horizon's: the page and the card over it");
+	expect(w.covers.HangarInfoPanel_mc === true && w.covers.ShipRename_mc === true, "the game's page and its rename screen are both covered");
+	expect(w.notes.includes("HANGAR styled") && w.notes.includes("RENAME styled") && !w.notes.some((n) => n.indexOf("vanilla") >= 0), "and the log says so");
+	t.Hub.proto.placeRename.call(w.hub, VIEW, 1);
+	w.h.nameBox.x = 33; w.h.nameBox.y = 38;
+	expect(w.h.nameBox.visible === true && w.h.nameBox.contains2(40, 45) && t.Hub.proto.boxAt.call(w.hub, 40, 45) === null, "the page's cards take no press under the card");
+	// The game's screen lacks what the card reads: the two are the game's own, as before.
+	const x = renameWorld(t, true);
+	delete x.modal.ShipName_mc.Text_mc;
+	x.hub.adapt();
+	expect(x.hub.vis.Rename === false && x.hub.vis.Hangar === false && x.h.visible === false, "a rename screen Horizon cannot draw: neither the card nor the page is drawn");
+	expect(x.covers.ShipRename_mc === false && x.covers.HangarInfoPanel_mc === false, "nothing of the game is covered");
+	expect(x.notes.includes("RENAME vanilla why=clip:Text_mc") && x.notes.includes("HANGAR vanilla why=page:ShipRename_mc"), "and both lines say why");
+	// The game closes its screen: the page is Horizon's again.
+	x.modal.visible = false;
+	x.hub.adapt();
+	expect(x.hub.vis.Hangar === true && x.notes.includes("HANGAR styled"), "after the game closes its screen the page is drawn again");
+});
+
+scenario("when Horizon stands down the rename card goes with the panels", () => {
+	const t = loadRename();
+	const w = renameWorld(t);
+	w.hub.adapt();
+	const covers = [];
+	w.hub.cover = (name, on) => { covers.push(name + ":" + on); };
+	w.hub.layer = new screen.Sprite();
+	w.hub.notice = screen.build(t.Box, null, [t.kit]);
+	w.hub.layer.addChild(w.c);
+	w.hub.paintStepAside = () => {};
+	w.hub.stoodDown = false;
+	t.Hub.proto.standDown.call(w.hub);
+	expect(covers.includes("ShipRename_mc:false"), "the game's rename screen is uncovered with every other game clip");
+	expect(w.c.visible === false && w.c.hits.length === 0 && w.modal.listening().length === 0, "the card is emptied, hidden and stops listening");
+	expect(t.Hub.proto.renameUp.call(w.hub) === false, "and holds no press");
 });
 
 console.log("");
