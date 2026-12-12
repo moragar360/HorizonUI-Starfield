@@ -49,7 +49,8 @@ inline constexpr const char* kPartMenuDefault = "1";
 // Keys/Assign: the key that opens Assign from the prompt bar. N is free in the game's
 // ship builder and hangar bindings.
 inline constexpr const char* kAssignKeyDefault = "N";
-// Keys/AssignPad: "auto" lets the movie pick a controller event the game leaves free.
+// Keys/AssignPad: "auto" lets the movie take the View button (the game's Select event)
+// when the game's control map leaves it free in the ship builder.
 inline constexpr const char* kAssignPadDefault = "auto";
 // The longest user event name AssignPad takes.
 inline constexpr std::size_t kPadEventMax = 24;

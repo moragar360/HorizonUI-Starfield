@@ -227,6 +227,15 @@ const BAR_HELP = [
 const mapRows = (list) => list.map((r) => ({ strUserEventName: r[0], strButtonName: r[1], aButtonName: [r[1]], sContextName: r[2] || "" }));
 const KEYBOARD_MAP = { uiController: 0, vMappedEvents: mapRows([["Options", "LCtrl"], ["Pan", "Mouse3"], ["Color", "j"], ["Delete", "Delete"], ["Accept", "Space"], ["Cancel", "Tab"], ["PrevCategory", "q"], ["NextCategory", "t"]]) };
 const PAD_MAP = { uiController: 1, vMappedEvents: mapRows([["Options", "Xenon_Select", "ShipBuilder"], ["Pan", "Xenon_LS"], ["Color", "Xenon_L3"], ["Delete", "Xenon_X"], ["Accept", "Xenon_A"], ["Cancel", "Xenon_B"], ["PrevCategory", "Xenon_L1"], ["NextCategory", "Xenon_R1"]]) };
+// The builder's controller bindings as a probe log listed them (PADMAP): context, event
+// and button names only.
+const BUILDER_PAD_ROWS = [
+	["Flip", "Xenon_Y", "ShipBuilder_Add"], ["Change", "Xenon_X", "ShipBuilder_Add"], ["PrevCategory", "Xenon_L1", "ShipBuilder_Add"], ["NextCategory", "Xenon_R1", "ShipBuilder_Add"],
+	["PrevVariant", "DPad_Left", "ShipBuilder_Add"], ["NextVariant", "DPad_Right", "ShipBuilder_Add"],
+	["Pan", "Xenon_LS", "SpaceshipEditor"], ["Options", "Xenon_L2", "SpaceshipEditor"], ["FloorDown", "Xenon_L1", "SpaceshipEditor"], ["FloorUp", "Xenon_R1", "SpaceshipEditor"], ["Rotate", "Xenon_RS", "SpaceshipEditor"],
+	["Accept", "Xenon_A", "BasicMenuNav"], ["Cancel", "Xenon_B", "BasicMenuNav"], ["Up", "DPad_Up", "BasicMenuNav"], ["Down", "DPad_Down", "BasicMenuNav"], ["Left", "DPad_Left", "BasicMenuNav"], ["Right", "DPad_Right", "BasicMenuNav"],
+	["Select", "Xenon_Select", "VirtualController"], ["L3", "Xenon_L3", "VirtualController"], ["R3", "Xenon_R3", "VirtualController"], ["RTrigger", "Xenon_R2", "VirtualController"], ["LTrigger", "Xenon_L2", "VirtualController"],
+];
 const KEYBOARD_CAPS = ["L Ctrl", "Mouse3", "J", "Delete", "Space", "Tab"];
 const PAD_CAPS = ["VIEW", "LS", "L3", "X", "A", "B"];
 
@@ -238,6 +247,8 @@ function barHub(t, extra) {
 	t.env.HsbBrowser = t.Browser.statics;
 	t.env.GlobalFunc.NameToTextMap = Object.assign({}, t.env.GlobalFunc.NameToTextMap, { PCLCtrl: "L Ctrl", PCMouse3: "Mouse3", PCDelete: "Delete", PCSpace: "Space", PCTab: "Tab" });
 	const notes = [];
+	// The lines about the controller's Assign button are kept apart from the rest.
+	const padNotes = [];
 	const hub = Object.create(t.Hub.proto);
 	Object.assign(hub, {
 		kit: t.kit,
@@ -255,6 +266,9 @@ function barHub(t, extra) {
 		docUi: 4294967295,
 		padAssign: "auto",
 		padAssignEvent: "",
+		padAssignButton: "",
+		padAssignNoted: "",
+		padWhy: "",
 		keyAssign: "N",
 		assignOn: false,
 		dirty: {},
@@ -262,14 +276,14 @@ function barHub(t, extra) {
 		debugOn: false,
 		host: {},
 		marks: 0,
-		note: (line) => notes.push(line),
+		note: (line) => (String(line).indexOf("ASSIGN pad=") === 0 ? padNotes : notes).push(line),
 		markAll() { this.marks++; },
 		collapseButton() {},
 		place() {},
 	}, extra || {});
 	const words = BAR_HELP.map((h) => h.sText.toUpperCase()).concat(["ASSIGN"]);
 	const caps = () => { hub.paintHints(); return screen.textsOf(hub.hints).map((f) => f.text).filter((s) => words.indexOf(s) < 0); };
-	return { hub, notes, caps };
+	return { hub, notes, padNotes, caps };
 }
 
 scenario("with a controller in use every prompt on the bar is a controller button", () => {
@@ -282,13 +296,15 @@ scenario("with a controller in use every prompt on the bar is a controller butto
 	w.hub.onControlMap(PAD_MAP);
 	expect(same(w.caps(), PAD_CAPS), "with a controller the same prompts show its buttons (" + JSON.stringify(w.caps()) + ")");
 	expect(KEYBOARD_CAPS.every((c) => w.caps().indexOf(c) < 0), "and not one keyboard or mouse name is left on the bar");
-	expect(w.hub.padOn === true && w.hub.marks === 2 && same(w.notes, ["PAD ui=1 src=feed rows=8"]), "one log line says the device changed, and every panel is marked for a repaint (" + JSON.stringify(w.notes) + ")");
+	const padLines = () => w.notes.filter((n) => n.indexOf("PAD ") === 0);
+	expect(w.hub.padOn === true && w.hub.marks === 2 && same(padLines(), ["PAD ui=1 src=feed rows=8"]), "one log line says the device changed, and every panel is marked for a repaint (" + JSON.stringify(w.notes) + ")");
 	// The same map again (the game sends it for other reasons too): no second line.
+	const logged = w.notes.length;
 	w.hub.onControlMap(PAD_MAP);
-	expect(w.notes.length === 1 && w.hub.marks === 3, "a feed that changes no device logs nothing");
+	expect(w.notes.length === logged && w.hub.marks === 3, "a feed that changes no device logs nothing");
 	// Back to the mouse.
 	w.hub.onControlMap(KEYBOARD_MAP);
-	expect(same(w.caps(), KEYBOARD_CAPS) && w.hub.padOn === false && w.notes[1] === "PAD ui=0 src=feed rows=8", "back on the keyboard and mouse the keys come back (" + JSON.stringify(w.caps()) + ")");
+	expect(same(w.caps(), KEYBOARD_CAPS) && w.hub.padOn === false && padLines()[1] === "PAD ui=0 src=feed rows=8", "back on the keyboard and mouse the keys come back (" + JSON.stringify(w.caps()) + ")");
 	// A PlayStation controller: the game's own button names, drawn as shapes.
 	const ps = { uiController: 3, vMappedEvents: mapRows([["Options", "PSN_Select"], ["Pan", "PSN_LS"], ["Color", "PSN_L3"], ["Delete", "PSN_X"], ["Accept", "PSN_A"], ["Cancel", "PSN_B"]]) };
 	w.hub.onControlMap(ps);
@@ -535,39 +551,57 @@ scenario("the ASSIGN prompt shows the key or the button that opens it, and none 
 	expect(cap() === "" && w.texts().indexOf("ASSIGN") > 0, "with the key off the prompt has no cap and still takes a press");
 	w.hub.keyAssign = "J";
 	expect(w.hub.keyClash("J") === "Color" && cap() === "", "a key the game uses in this menu shows no cap (the game keeps it)");
-	// A controller: no keyboard key; a button only when the game leaves one free.
+	expect(w.padNotes.length === 0, "on the keyboard nothing is logged about the controller's button");
+	// A controller: no keyboard key. The builder's own map, as the game reports it: the
+	// View button is the game's Select event and no builder action is on it.
 	w.hub.keyAssign = "N";
+	const builder = { uiController: 1, vMappedEvents: mapRows(BUILDER_PAD_ROWS) };
+	w.hub.onControlMap(builder);
+	expect(w.hub.padAssignEvent === "Select" && w.hub.padAssignButton === "Xenon_Select", "with the builder's own controller map, auto takes the View button (" + w.hub.padAssignEvent + ", " + w.hub.padAssignButton + ")");
+	expect(cap() === "VIEW" && w.texts().indexOf("ASSIGN") === w.texts().length - 1, "and the ASSIGN prompt shows that button (" + cap() + ")");
+	expect(same(w.padNotes, ["ASSIGN pad=Select button=Xenon_Select set=auto"]), "the choice is logged once, with the event and the button (" + JSON.stringify(w.padNotes) + ")");
+	w.hub.onControlMap(builder);
+	expect(w.padNotes.length === 1, "the same map again logs nothing");
+	// A map that does not list the View button: no button, and the log says why, once.
 	w.hub.onControlMap(PAD_MAP);
-	expect(w.hub.padAssignEvent === "" && cap() === "" && w.texts().indexOf("ASSIGN") > 0, "with a controller and no free button the prompt has no cap");
-	expect(same(w.notes.filter((n) => n.indexOf("ASSIGN pad") === 0), []), "nothing is logged while no button is in use");
-	const free = { uiController: 1, vMappedEvents: PAD_MAP.vMappedEvents.concat(mapRows([["R3", "Xenon_R3"], ["Select", "Xenon_Select"]])) };
-	w.hub.onControlMap(free);
-	expect(w.hub.padAssignEvent === "R3" && cap() === "R3", "the right stick's click is taken when the game's map lists it and gives it to nothing else (" + cap() + ")");
-	expect(same(w.notes.filter((n) => n.indexOf("ASSIGN pad") === 0), ["ASSIGN pad=R3 set=auto"]), "the choice is logged once");
-	w.hub.onControlMap(free);
-	expect(w.notes.filter((n) => n.indexOf("ASSIGN pad") === 0).length === 1, "the same map again logs nothing");
-	// R3 is another action's button: View is next; it is Options' button in this map, so it is not free either.
-	const taken = { uiController: 1, vMappedEvents: PAD_MAP.vMappedEvents.concat(mapRows([["R3", "Xenon_R3"], ["Flip", "Xenon_R3"], ["Select", "Xenon_Select"]])) };
+	expect(w.hub.padAssignEvent === "" && w.hub.padAssignButton === "" && cap() === "" && w.texts().indexOf("ASSIGN") > 0, "when the game's map does not list the View button the prompt has no cap");
+	expect(w.padNotes[1] === "ASSIGN pad=none button=none set=auto why=unlisted", "and the log says the map does not list it (" + w.padNotes[1] + ")");
+	w.hub.onControlMap(PAD_MAP);
+	expect(w.padNotes.length === 2, "once");
+	// The View button is another action's too: never taken, and no other button stands in,
+	// though the stick clicks and the right trigger are listed and free.
+	const taken = { uiController: 1, vMappedEvents: mapRows(BUILDER_PAD_ROWS.concat([["Duplicate", "Xenon_Select", "ShipBuilder_Selected"]])) };
 	w.hub.onControlMap(taken);
-	expect(w.hub.padAssignEvent === "" && cap() === "", "a button the game gives to another action is never taken");
-	const view = { uiController: 1, vMappedEvents: mapRows([["Accept", "Xenon_A"], ["Cancel", "Xenon_B"], ["R3", "Xenon_R3"], ["Zoom", "", ""], ["Select", "Xenon_Select"]]) };
-	view.vMappedEvents[3].aButtonName = ["Xenon_L2", "Xenon_R3"];
-	w.hub.onControlMap(view);
-	expect(w.hub.padAssignEvent === "Select" && cap() === "VIEW", "a button that is one of a pair elsewhere is not free; the View button is next (" + cap() + ")");
+	expect(w.hub.padAssignEvent === "" && cap() === "", "a button the game gives to another action is never taken, and auto takes no stick click or trigger in its place");
+	expect(w.padNotes[2] === "ASSIGN pad=none button=none set=auto why=shared:Duplicate", "the log names the action that has the button (" + w.padNotes[2] + ")");
+	const pair = { uiController: 1, vMappedEvents: mapRows(BUILDER_PAD_ROWS.concat([["Zoom", "", "SpaceshipEditor"]])) };
+	pair.vMappedEvents[pair.vMappedEvents.length - 1].aButtonName = ["Xenon_R2", "Xenon_Select"];
+	w.hub.onControlMap(pair);
+	expect(w.hub.padAssignEvent === "" && w.padNotes[3] === "ASSIGN pad=none button=none set=auto why=shared:Zoom", "a button that is one of a pair elsewhere is not free either");
+	// The event listed in two contexts: the button that is its alone is the one used and shown.
+	const twice = { uiController: 1, vMappedEvents: mapRows([["Accept", "Xenon_A", "BasicMenuNav"], ["Select", "Xenon_A", "SomeMenu"]].concat(BUILDER_PAD_ROWS)) };
+	w.hub.onControlMap(twice);
+	expect(w.hub.padAssignEvent === "Select" && w.hub.padAssignButton === "Xenon_Select" && cap() === "VIEW", "an event listed twice is taken with the button no other action has (" + cap() + ")");
 	// The setting: off, or an event the player named.
+	w.hub.onControlMap(builder);
 	t.Hub.proto.applyKey.call(w.hub, "padassign", "0");
 	expect(w.hub.padAssignEvent === "" && cap() === "", "AssignPad=0 turns the button off");
-	t.Hub.proto.applyKey.call(w.hub, "padassign", "Accept");
-	expect(w.hub.padAssignEvent === "Accept" && cap() === "A", "an event the player named is used as given");
+	t.Hub.proto.applyKey.call(w.hub, "padassign", "R3");
+	expect(w.hub.padAssignEvent === "R3" && cap() === "R3", "an event the player named is used as given, with its own button (" + cap() + ")");
+	t.Hub.proto.applyKey.call(w.hub, "padassign", "LTrigger");
+	expect(w.hub.padAssignEvent === "LTrigger" && w.hub.padAssignButton === "" && cap() === "LT", "also one whose button another action has: the player chose it, and the map's button is shown (" + cap() + ")");
+	t.Hub.proto.applyKey.call(w.hub, "padassign", "SomeModEvent");
+	expect(w.hub.padAssignEvent === "SomeModEvent" && cap() === "" && w.texts().indexOf("ASSIGN") > 0, "and one the map does not list acts with no cap on the prompt");
 	t.Hub.proto.applyKey.call(w.hub, "padassign", "bad name;x");
 	expect(w.hub.padAssign === "auto" && w.hub.padAssignEvent === "Select", "a value that is not one plain word is the default");
 	t.Hub.proto.applyKey.call(w.hub, "padassign", "A".repeat(25));
 	expect(w.hub.padAssign === "auto", "nor is a word longer than 24 characters");
 	// Back on the keyboard the controller's event is dropped.
 	w.hub.onControlMap(KEYBOARD_MAP);
-	expect(w.hub.padAssignEvent === "" && cap() === "N", "with the keyboard the key is back and no controller event is held");
-	const lines = w.notes.filter((n) => n.indexOf("ASSIGN pad") === 0);
-	expect(lines.every((n) => /^ASSIGN pad=(none|[A-Za-z0-9_]+) set=(auto|0|[A-Za-z0-9_]+)$/.test(n)), "each line holds an event name and the setting, nothing else (" + JSON.stringify(lines) + ")");
+	expect(w.hub.padAssignEvent === "" && w.hub.padAssignButton === "" && cap() === "N", "with the keyboard the key is back and no controller event is held");
+	expect(w.padNotes[w.padNotes.length - 1] === "ASSIGN pad=none button=none set=auto", "and the log says so");
+	expect(w.padNotes.every((n) => /^ASSIGN pad=(none|[A-Za-z0-9_]+) button=(none|[A-Za-z0-9_]+) set=(auto|0|[A-Za-z0-9_]+)( why=(unlisted|shared:[A-Za-z0-9_]+))?$/.test(n)),
+		"each line holds an event name, a button name, the setting and the reason, nothing else (" + JSON.stringify(w.padNotes) + ")");
 });
 
 scenario("the Assign key and the controller's button open Assign only while the bar shows ASSIGN", () => {
@@ -603,26 +637,32 @@ scenario("the Assign key and the controller's button open Assign only while the 
 	expect(/ hide=0 find=0 assign=0 wheel=1$/.test(state(true, false)), "and 0 with every Horizon key while they are off");
 
 	// The controller: the event resolved for it, on its press, outside popups.
+	// The controller: the View button's event as the game's map resolves it, on its
+	// press, outside popups.
 	const ev = (name, down) => t.Hub.proto.wantsEvent.call(w.hub, name, down);
-	w.hub.padAssignEvent = "R3";
+	w.hub.onControlMap({ uiController: 1, vMappedEvents: mapRows(BUILDER_PAD_ROWS) });
+	w.hub.assignOn = true;
 	w.hub.opened = 0;
-	expect(ev("R3", true) === true && w.hub.opened === 1 && w.notes[w.notes.length - 1] === "ASSIGN by=pad", "the button's press opens Assign and is kept from the game");
-	expect(ev("R3", false) === true && w.hub.opened === 1, "its release is kept too and opens nothing more");
-	expect(ev("Select", true) === false && ev("Select", false) === false && w.hub.opened === 1, "another button is the game's");
+	expect(w.hub.padAssignEvent === "Select", "with the builder's controller map the View button's event is the one in use");
+	expect(ev("Select", true) === true && w.hub.opened === 1 && w.notes[w.notes.length - 1] === "ASSIGN by=pad", "the button's press opens Assign and is kept from the game");
+	expect(ev("Select", false) === true && w.hub.opened === 1, "its release is kept too and opens nothing more");
+	for (const other of ["R3", "L3", "RTrigger", "LTrigger", "Unmapped", "DISABLED", "Accept", "Options"]) {
+		expect(ev(other, true) === false && ev(other, false) === false && w.hub.opened === 1, other + " is the game's");
+	}
 	w.hub.assignOn = false;
-	expect(ev("R3", true) === false && ev("R3", false) === false && w.hub.opened === 1, "with no ASSIGN on the bar the button is the game's");
+	expect(ev("Select", true) === false && ev("Select", false) === false && w.hub.opened === 1, "with no ASSIGN on the bar the button is the game's");
 	w.hub.assignOn = true;
 	w.hub.hotkeysAllowed = () => false;
-	expect(ev("R3", true) === false && w.hub.opened === 1, "and while Horizon's keys are off");
-	ev("R3", false);
+	expect(ev("Select", true) === false && w.hub.opened === 1, "and while Horizon's keys are off");
+	ev("Select", false);
 	w.hub.hotkeysAllowed = () => true;
-	w.hub.padAssignEvent = "";
-	expect(ev("", true) === false && ev("R3", true) === false && w.hub.opened === 1, "with no event in use nothing is taken");
-	ev("", false); ev("R3", false);
-	w.hub.padAssignEvent = "R3";
+	w.hub.onControlMap(KEYBOARD_MAP);
+	expect(w.hub.padAssignEvent === "" && ev("", true) === false && ev("Select", true) === false && w.hub.opened === 1, "with the keyboard in use no controller event is taken");
+	ev("", false); ev("Select", false);
+	w.hub.onControlMap({ uiController: 1, vMappedEvents: mapRows(BUILDER_PAD_ROWS) });
 	w.hub.capturing = () => true;
 	w.hub.padEvent = () => {};
-	expect(ev("R3", true) === true && w.hub.opened === 1, "inside a popup the press is the popup's and opens nothing");
+	expect(ev("Select", true) === true && w.hub.opened === 1, "inside a popup the press is the popup's and opens nothing");
 });
 
 scenario("Settings has a key row for Assign, saved under Keys", () => {

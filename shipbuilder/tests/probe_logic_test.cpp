@@ -6124,21 +6124,29 @@ static void CheckBarAssign(const fs::path& root)
 	Expect(InOrder(dirty, {"try { this.paint(key); painted++; }", "if(this.assignOn != this.assignDrawn)", "try { this.paint(\"Hints\"); painted++; }", "if(seen > 0) { this.dirty = {}; }"}) &&
 			CountOf(hub, "this.browser.assignTarget()") == 1 && CountOf(hub, "this.assignOn = ") == 1,
 		"the bar is painted again only when the card's answer changed, and the part is looked up in one place");
-	Expect(InOrder(FunctionBody(hub, "assignCap", "internal"), {"if(this.padUi > 0) { return this.padAssignEvent.length > 0 ? this.keyName(this.padAssignEvent) : \"\"; }",
+	Expect(InOrder(FunctionBody(hub, "assignCap", "internal"), {"if(this.padUi > 0)", "if(this.padAssignEvent.length == 0) { return \"\"; }",
+				"return this.padAssignButton.length > 0 ? buttonLabel(this.padAssignButton,true) : this.keyName(this.padAssignEvent);",
 				"return this.keyClash(this.keyAssign).length > 0 ? \"\" : this.keyAssign;"}) &&
 			InOrder(FunctionBody(hub, "onKey"), {"if(!this.hotkeysAllowed()) { return; }", "if(param1 == \"assign\" && this.assignOn)", "this.note(\"ASSIGN by=key\");", "this.openAssign();"}) &&
 			Has(hub, "internal var keyAssign:String = \"N\";") && Has(FunctionBody(hub, "applyKey"), "case \"keyassign\": this.keyAssign = v; break;"),
 		"the Assign key shows on the prompt unless the game uses it, and acts only while the prompt is up and Horizon's keys are allowed");
 	const std::string resolve = FunctionBody(hub, "resolveAssignPad");
-	Expect(Has(hub, "private static const PAD_ASSIGN_EVENTS:Array = [\"R3\",\"Select\"];") && Has(hub, "internal var padAssign:String = \"auto\";") &&
-			InOrder(resolve, {"if(this.padUi > 0 && this.padAssign != \"0\" && this.padAssign.length > 0)", "if(this.padAssign != \"auto\") { ev = this.padAssign; }",
-				"if(this.padFree(String(PAD_ASSIGN_EVENTS[i]))) { ev = String(PAD_ASSIGN_EVENTS[i]); }", "if(ev == this.padAssignEvent) { return; }",
-				"this.note(\"ASSIGN pad=\" + (ev.length > 0 ? ev : \"none\") + \" set=\" + this.padAssign);", "this.mark(\"Hints\");"}) &&
-			InOrder(FunctionBody(hub, "padFree"), {"if(button.length == 0) { return false; }", "if(row != null && String(row.strUserEventName) != param1)",
-				"if(String(row.strButtonName) == button || (names != null && names.indexOf(button) >= 0)) { return false; }", "return true;"}) &&
+	Expect(Has(hub, "private static const PAD_ASSIGN_EVENTS:Array = [\"Select\"];") && Has(hub, "internal var padAssign:String = \"auto\";") &&
+			Has(hub, "internal var padAssignButton:String = \"\";") && !Has(hub, "padFree") &&
+			InOrder(resolve, {"if(this.padUi > 0 && this.padAssign != \"0\" && this.padAssign.length > 0)", "var names:Array = auto ? PAD_ASSIGN_EVENTS : [this.padAssign];",
+				"button = this.padButton(String(names[i]));", "if(button.length > 0 || !auto) { ev = String(names[i]); }", "else { why = this.padWhy; }",
+				"var changed:Boolean = ev != this.padAssignEvent || button != this.padAssignButton;",
+				"var line:String = \"ASSIGN pad=\" + (ev.length > 0 ? ev : \"none\") + \" button=\" + (button.length > 0 ? button : \"none\") + \" set=\" + this.padAssign + (why.length > 0 ? \" why=\" + why : \"\");",
+				"if(!changed && (!(this.padUi > 0) || line == this.padAssignNoted)) { return; }", "this.note(line);", "this.mark(\"Hints\");"}) &&
+			InOrder(FunctionBody(hub, "padButton"), {"this.padWhy = \"unlisted\";", "if(row != null && String(row.strUserEventName) == param1 && row.strButtonName != null && String(row.strButtonName).length > 0)",
+				"var other:String = this.padSharer(String(row.strButtonName),param1);", "if(other.length == 0)", "return String(row.strButtonName);", "this.padWhy = \"shared:\" + other;", "return \"\";"}) &&
+			InOrder(FunctionBody(hub, "padSharer"), {"if(row != null && String(row.strUserEventName) != param2)",
+				"if(String(row.strButtonName) == param1 || (names != null && names.indexOf(param1) >= 0)) { return String(row.strUserEventName); }", "return \"\";"}) &&
 			CountOf(hub, "this.resolveAssignPad();") == 3 &&
 			Has(FunctionBody(hub, "applyKey"), "this.padAssign = /^[A-Za-z0-9_]{1,24}$/.test(v) ? v : \"auto\";"),
-		"the controller's Assign event is one the game's control map leaves free, chosen when the map, the device or the setting changes");
+		"the controller's Assign event is the View button's when the game's control map leaves that button free, chosen when the map, the device or the setting changes");
+	Expect(InOrder(FunctionBody(hub, "wantsEvent", "public"), {"if(param2 && !capture && this.assignOn && param1.length > 0 && param1 == this.padAssignEvent && this.hotkeysAllowed())", "this.note(\"ASSIGN by=pad\");", "this.openAssign();"}) && Has(hub, "\"Xenon_Select\":\"VIEW\""),
+		"the event's press opens Assign in front of the game's own handling, and its button has a label for the prompt");
 	Expect(InOrder(input, {"int assignChar = 0;", "const int assign = StateInt(line, \"assign\", prev.assignChar);", "s.assignChar = assign >= 0 && assign < 128 ? assign : 0;",
 				"} else if (s.assignChar != 0 && ch == s.assignChar) {", "call.token = \"assign\";"}) &&
 			Has(plugin, "blob += \"keyassign=\" + hsb::SettingOr(ini, \"Keys\", \"Assign\", hsb::kAssignKeyDefault) + \"\\n\";") &&
@@ -6153,9 +6161,11 @@ static void CheckBarAssign(const fs::path& root)
 			Has(settings, "if(String(b.keyassign) != h.keyAssign) { h.setSetting(\"Keys\",\"Assign\",h.keyAssign); }") && Has(settings, "h.keyAssign = String(b.keyassign);") &&
 			Has(FunctionBody(settings, "applyDefault"), "else if(param2 == \"Assign\") { h.keyAssign = param3; }") && !Has(settings, "AssignPad"),
 		"Settings has the Assign key row, saves it, puts it back on Cancel and resets it; the controller event is set by hand");
-	Expect(Has(readme, "The same Assign is on the bottom prompt bar") && Has(readme, "`ASSIGN pad=<event|none> set=<setting>`") && Has(readme, "`ASSIGN by=<key|pad>`") &&
-			Has(readme, "was not seen in game before this was written: when none is found the prompt shows no button on a controller") && Has(readme, "the bottom prompt bar ends with ASSIGN and its key"),
-		"the readme says how ASSIGN on the bar works with the mouse, the key and the controller, what is not confirmed, and how to check it in game");
+	Expect(Has(readme, "The same Assign is on the bottom prompt bar") && Has(readme, "`ASSIGN pad=<event|none> button=<name|none> set=<setting>`") && Has(readme, "`ASSIGN by=<key|pad>`") &&
+			Has(readme, "takes the View button, which is the game's Select event") && Has(readme, "the same log showed a press of it reaching this menu under that name") &&
+			Has(readme, "the prompt shows no button on a controller and Assign is reached from the part menu of the parts list") && !Has(readme, "Whether the game hands either of those events") &&
+			Has(ini, "auto takes the View button (the game's Select event)") && Has(readme, "the bottom prompt bar ends with ASSIGN and its key"),
+		"the readme says how ASSIGN on the bar works with the mouse, the key and the controller, why the View button was picked, and how to check it in game");
 }
 
 // The part menu of the parts list: a press or Accept on a part opens it when the setting

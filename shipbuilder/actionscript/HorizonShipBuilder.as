@@ -225,15 +225,26 @@ package
       // Module card shows (the ASSIGN prompt on the bottom bar). "0" is off.
       internal var keyAssign:String = "N";
       // Keys/AssignPad: the controller's road to the same prompt. "auto" takes the
-      // first user event of PAD_ASSIGN_EVENTS whose button the game's control map
-      // gives to nothing else, "0" is off, any other value is a user event name the
-      // player chose. padAssignEvent is the event in use now ("" for none).
+      // first user event of PAD_ASSIGN_EVENTS that has a button the game's control
+      // map gives to nothing else, "0" is off, any other value is a user event name
+      // the player chose. padAssignEvent is the event in use now ("" for none) and
+      // padAssignButton the control map's name of its button ("" when the map names
+      // none that is the event's alone).
       internal var padAssign:String = "auto";
       internal var padAssignEvent:String = "";
-      // The game's generic controller events tried for "auto", in order: the right
-      // stick's click, then the View button. The game's published ship builder
-      // controls bind neither.
-      private static const PAD_ASSIGN_EVENTS:Array = ["R3","Select"];
+      internal var padAssignButton:String = "";
+      // The game's generic controller events tried for "auto". Select is the View
+      // button: in the builder the game's control map lists it under its own name
+      // with a button no builder action uses, and a probe log showed its press
+      // reaching this menu under that name. The stick clicks and the triggers are
+      // left out: the left trigger is the game's Options here, and no log has shown
+      // a press of the others reaching the menu under its own name. A player can
+      // still name one with Keys/AssignPad.
+      private static const PAD_ASSIGN_EVENTS:Array = ["Select"];
+      // Why padButton last found no button: "unlisted", or "shared:<event>".
+      private var padWhy:String = "";
+      // The last ASSIGN pad line written, so the same answer is logged once.
+      private var padAssignNoted:String = "";
       // True while the Selected Module card shows a part Assign can open for
       // (paintCard). The prompt bar shows ASSIGN then, and its key and button act.
       internal var assignOn:Boolean = false;
@@ -2626,76 +2637,112 @@ package
 
       // Purpose: choose the controller event that opens Assign from the prompt bar.
       // Inputs: none; reads padAssign (Keys/AssignPad), padUi and the control map.
-      // Outputs: padAssignEvent. "" with the keyboard, when the setting is "0", or
-      //    when "auto" finds no free event; a change writes one log line
-      //    (ASSIGN pad=<event|none> set=<setting>) and marks the prompt bar.
-      //    An event the player named is taken as given: the player chose it.
-      // Dependencies: padFree, note, mark. Runs when the control map, the device or
-      //    the setting changes. Not per frame.
+      // Outputs: padAssignEvent and padAssignButton. No event with the keyboard,
+      //    when the setting is "0", or when "auto" finds no event with a button of
+      //    its own. An event the player named is taken as given, with or without
+      //    such a button: the player chose it. One log line when the answer
+      //    changes, and one when a controller comes into use and has no button
+      //    for it, with the reason (ASSIGN pad=<event|none> button=<name|none>
+      //    set=<setting> [why=<unlisted|shared:event>]); the prompt bar is marked.
+      //    Event and button names only.
+      // Dependencies: padButton, note, mark. Runs when the control map, the device
+      //    or the setting changes. Not per frame.
       // Author: Moragar. Last modified: 2026-12-12.
       private function resolveAssignPad():void
       {
          var ev:String = "";
+         var button:String = "";
+         var why:String = "";
          if(this.padUi > 0 && this.padAssign != "0" && this.padAssign.length > 0)
          {
-            if(this.padAssign != "auto") { ev = this.padAssign; }
-            else
+            var auto:Boolean = this.padAssign == "auto";
+            var names:Array = auto ? PAD_ASSIGN_EVENTS : [this.padAssign];
+            var i:int = 0;
+            while(i < names.length && ev.length == 0)
             {
-               var i:int = 0;
-               while(i < PAD_ASSIGN_EVENTS.length && ev.length == 0)
-               {
-                  if(this.padFree(String(PAD_ASSIGN_EVENTS[i]))) { ev = String(PAD_ASSIGN_EVENTS[i]); }
-                  i++;
-               }
+               button = this.padButton(String(names[i]));
+               if(button.length > 0 || !auto) { ev = String(names[i]); }
+               else { why = this.padWhy; }
+               i++;
             }
          }
-         if(ev == this.padAssignEvent) { return; }
+         var changed:Boolean = ev != this.padAssignEvent || button != this.padAssignButton;
          this.padAssignEvent = ev;
-         this.note("ASSIGN pad=" + (ev.length > 0 ? ev : "none") + " set=" + this.padAssign);
+         this.padAssignButton = button;
+         var line:String = "ASSIGN pad=" + (ev.length > 0 ? ev : "none") + " button=" + (button.length > 0 ? button : "none") + " set=" + this.padAssign + (why.length > 0 ? " why=" + why : "");
+         if(!changed && (!(this.padUi > 0) || line == this.padAssignNoted)) { return; }
+         this.padAssignNoted = line;
+         this.note(line);
          this.mark("Hints");
       }
 
-      // Purpose: tell whether a controller event is free for Horizon in this menu.
-      // Inputs: a user event name. Outputs: true when the game's control map lists
-      //    the event with a button and gives that button to no other event, in any
-      //    context the map lists. An event the map does not list is not free: the
-      //    game would have no button to show for it.
-      // Dependencies: ControlMapData (dControls). Called by resolveAssignPad.
-      // Author: Moragar. Last modified: 2026-12-12.
-      private function padFree(param1:String):Boolean
+      // Purpose: the button a controller event is on, when the button is that
+      //    event's alone in this menu.
+      // Inputs: a user event name. Outputs: the first button the game's control map
+      //    lists for the event and gives to no other event, in any context the map
+      //    lists (an event may be listed in more than one context); "" when the
+      //    map does not list the event with a button (padWhy "unlisted": the game
+      //    would have no button to show for it) or every button of it is another
+      //    event's too (padWhy "shared:<that event>").
+      // Dependencies: ControlMapData (dControls), padSharer. Called by
+      //    resolveAssignPad. Author: Moragar. Last modified: 2026-12-12.
+      private function padButton(param1:String):String
       {
          var rows:Array = this.dControls != null ? this.dControls : [];
-         var button:String = "";
+         this.padWhy = "unlisted";
          var i:int = 0;
-         while(i < rows.length && button.length == 0)
-         {
-            if(rows[i] != null && String(rows[i].strUserEventName) == param1 && rows[i].strButtonName != null) { button = String(rows[i].strButtonName); }
-            i++;
-         }
-         if(button.length == 0) { return false; }
-         i = 0;
          while(i < rows.length)
          {
             var row:Object = rows[i];
-            if(row != null && String(row.strUserEventName) != param1)
+            if(row != null && String(row.strUserEventName) == param1 && row.strButtonName != null && String(row.strButtonName).length > 0)
             {
-               var names:Array = row.aButtonName as Array;
-               if(String(row.strButtonName) == button || (names != null && names.indexOf(button) >= 0)) { return false; }
+               var other:String = this.padSharer(String(row.strButtonName),param1);
+               if(other.length == 0)
+               {
+                  this.padWhy = "";
+                  return String(row.strButtonName);
+               }
+               this.padWhy = "shared:" + other;
             }
             i++;
          }
-         return true;
+         return "";
+      }
+
+      // The first other event the control map has on a button, alone or as one of a
+      // pair; "" when the button is on no event but the one named.
+      private function padSharer(param1:String, param2:String):String
+      {
+         var rows:Array = this.dControls != null ? this.dControls : [];
+         var i:int = 0;
+         while(i < rows.length)
+         {
+            var row:Object = rows[i];
+            if(row != null && String(row.strUserEventName) != param2)
+            {
+               var names:Array = row.aButtonName as Array;
+               if(String(row.strButtonName) == param1 || (names != null && names.indexOf(param1) >= 0)) { return String(row.strUserEventName); }
+            }
+            i++;
+         }
+         return "";
       }
 
       // Purpose: the key cap of the ASSIGN prompt on the bottom bar. Inputs: none.
-      // Outputs: with a controller, the button of padAssignEvent ("" when none or
-      //    when the control map names no button for it); with the keyboard, the
-      //    Assign key, or "" when it is off or the game uses that key in this menu.
-      // Dependencies: keyName, keyClash. Runs when the prompt bar is painted.
-      // Author: Moragar. Last modified: 2026-12-12.
+      // Outputs: with a controller, the label of padAssignButton, the button that
+      //    is the event's alone; for an event the player named that has no such
+      //    button, the button the control map names for it, or "" when it names
+      //    none. "" with no event in use. With the keyboard, the Assign key, or ""
+      //    when it is off or the game uses that key in this menu.
+      // Dependencies: buttonLabel, keyName, keyClash. Runs when the prompt bar is
+      //    painted. Author: Moragar. Last modified: 2026-12-12.
       internal function assignCap():String
       {
-         if(this.padUi > 0) { return this.padAssignEvent.length > 0 ? this.keyName(this.padAssignEvent) : ""; }
+         if(this.padUi > 0)
+         {
+            if(this.padAssignEvent.length == 0) { return ""; }
+            return this.padAssignButton.length > 0 ? buttonLabel(this.padAssignButton,true) : this.keyName(this.padAssignEvent);
+         }
          if(this.keyAssign == null || this.keyAssign.length != 1 || this.keyAssign == "0") { return ""; }
          return this.keyClash(this.keyAssign).length > 0 ? "" : this.keyAssign;
       }
