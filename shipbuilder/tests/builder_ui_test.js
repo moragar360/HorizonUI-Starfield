@@ -34,6 +34,9 @@
 //    14. the Hide all key is Horizon's unless a builder context has it, so H (a
 //    gameplay key) is named to the plugin and toggles Hide all, and never while
 //    Find types or the Rename Ship screen is up.
+// For Find while a pill is on: 15. a switch under the Find field (FIND IN) is drawn
+//    with the pill and the categories as its two sides, the chosen one filled, a
+//    press on each, and nothing where the list has no such choice.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/builder_ui_test.js
@@ -1300,6 +1303,75 @@ scenario("the category tiles, their hint and Find's scope are drawn in Add Parts
 	expect(same(up.hits, ["find", "collapse"]), "no category tile, grid or scope switch takes a press there (" + up.hits.join(",") + ")");
 	expect(up.texts.every((s) => s.indexOf("category") < 0 && s.indexOf("categories") < 0), "and no line tells the player to pick a category");
 	expect(up.height < add.height, "the strip is shorter by the rows it does not draw (" + up.height + " against " + add.height + ")");
+});
+
+// ---- 4c. where Find looks while a pill is on -----------------------------------------------
+
+// Purpose: the strip's title row and, under it, the FIND IN switch, painted by the
+//    browser's own code on a stand-in browser. Inputs: the pills that are on and any
+//    other state. Outputs: the row's texts and presses, the Find field's hint, and the
+//    y the row starts and ends at.
+function findScopeRow(t, on, extra) {
+	t.env.HorizonShipBuilder = t.Hub.statics;
+	const b = screen.build(t.Box, t.Browser, [t.kit], false);
+	new screen.Sprite().addChild(b);
+	Object.assign(b, {
+		hsb: { padOn: false, keyFind: "/", keyName: () => "", closeCap: () => "Esc", pills: { onFor: () => on }, note() {}, debugging: false },
+		data: {}, readOnly: false, upgrade: false, tabName: "Engines", tabId: "Engines", horizonCat: "", browseTab: "", customNames: [], rows: [], lap: null,
+		findAll: true, findPill: true, findOn: false, findText: "", findShown: "", ringList: [], catIndex: 0, catTotal: 3, partCacheN: 3, catalog: null, seenCount: 0,
+	}, extra || {});
+	b.wipe();
+	const top = b.paintStripTop(501, 16, 14, false);
+	const hint = screen.textsOf(b).map((f) => String(f.text)).find((s) => s.indexOf("Find ") === 0);
+	const textsBefore = screen.textsOf(b).length;
+	const hitsBefore = b.hits.length;
+	const end = b.paintFindScope(501, 16, top);
+	const fields = screen.textsOf(b).slice(textsBefore);
+	const chosen = fields.filter((f) => Number(f.format.color) === t.Kit.statics.INK_ON_ACCENT).map((f) => String(f.text));
+	return { b, top, end, hint, fields, texts: fields.map((f) => String(f.text)), chosen, hits: b.hits.slice(hitsBefore) };
+}
+
+scenario("under the Find field a switch says where Find looks while a pill is on", () => {
+	const t = load();
+	const deimos = [{ id: "p1", name: "Deimos" }];
+	// No pill on: no row, and Find is every category as before.
+	const none = findScopeRow(t, []);
+	expect(none.end === none.top && none.texts.length === 0 && none.hits.length === 0 && none.hint.indexOf("Find every") === 0, "with no pill on nothing is drawn and the strip keeps its height (" + none.hint + ")");
+	// One pill on. The stand-in screen's Find field is narrow and cuts its hint, so only
+	// the hint's start is compared.
+	const one = findScopeRow(t, deimos);
+	expect(same(one.texts, ["FIND IN", "DEIMOS", "ALL CATEGORIES", "Within this pill"]), "with a pill on the row reads FIND IN, the pill, ALL CATEGORIES and what the chosen side does (" + JSON.stringify(one.texts) + ")");
+	expect(same(one.chosen, ["DEIMOS"]) && one.hint.indexOf("Find in De") === 0, "the pill's side is the chosen one and the Find field says so (" + one.hint + ")");
+	expect(same(one.hits.map((h) => [String(h.id), Number(h.data)]), [["findscope", 0], ["findscope", 1]]), "each side takes a press: 0 for the pill, 1 for the categories");
+	expect(one.end === one.top + t.kit.u(26) + 8, "the row is one control high (" + (one.end - one.top) + ")");
+	const inside = (r) => r.fields.every((f) => f.x >= 16 && f.x + f.width <= 501 - 16 + 0.5) && r.hits.every((h) => h.x >= 16 && h.x + h.w <= 501 - 16 + 0.5);
+	expect(inside(one) && one.hits[0].x + one.hits[0].w <= one.hits[1].x + 0.5, "everything is inside the panel and the two sides do not overlap");
+	// A press on the categories side.
+	one.b.invalidate = () => {};
+	one.b.onAct("findscope", 1);
+	expect(one.b.findPill === false, "a press on ALL CATEGORIES sets Find to the categories");
+	const cats = findScopeRow(t, deimos, { findPill: false });
+	expect(same(cats.chosen, ["ALL CATEGORIES"]) && cats.texts[3] === "Pill left out" && cats.hint.indexOf("Find every") === 0, "then that side is the chosen one, the note says the pill is left out, and the field says every category (" + JSON.stringify(cats.texts) + ")");
+	cats.b.invalidate = () => {};
+	cats.b.onAct("findscope", 0);
+	expect(cats.b.findPill === true, "and a press on the pill's side sets it back");
+	// The categories side names what the title is set to, and what can be searched.
+	const here = findScopeRow(t, deimos, { findAll: false, findPill: false });
+	expect(same(here.texts.slice(0, 3), ["FIND IN", "DEIMOS", "ENGINES"]) && same(here.chosen, ["ENGINES"]) && here.hint.indexOf("Find eng") === 0, "with the title on this category the second side is that category (" + JSON.stringify(here.texts) + ")");
+	const alone = findScopeRow(t, deimos, { partCacheN: 0 });
+	expect(alone.texts[2] === "ENGINES", "and so it is while no other category can be searched yet (" + alone.texts[2] + ")");
+	// Several pills.
+	const three = findScopeRow(t, [{ id: "a", name: "A" }, { id: "b", name: "B" }, { id: "c", name: "C" }]);
+	expect(same(three.texts, ["FIND IN", "3 PILLS", "ALL CATEGORIES", "Within these pills"]) && three.hint.indexOf("Find in 3") === 0, "several pills are counted (" + JSON.stringify(three.texts) + ")");
+	// Long names are cut, the segments tighten, and the note gives way first.
+	const long = findScopeRow(t, [{ id: "p9", name: "Reinforced structural bracing" }], { findAll: false, tabName: "Structural components" });
+	expect(long.texts[1] === "REINFORCED STRU\u2026" && long.texts[2] === "STRUCTURAL COMP\u2026" && long.texts.length === 3, "a long pill name and a long category name are cut with an ellipsis, and the note is left out (" + JSON.stringify(long.texts) + ")");
+	expect(inside(long), "and the row still ends inside the panel (" + Math.round(long.hits[1].x + long.hits[1].w) + " of 485)");
+	// Lists with no such choice.
+	for (const [what, extra] of [["the Upgrade Ship list", { upgrade: true }], ["Flight Check's read-only list", { readOnly: true }], ["a saved tab", { browseTab: "Habs" }]]) {
+		const off = findScopeRow(t, deimos, extra);
+		expect(off.end === off.top && off.texts.length === 0 && off.hits.length === 0 && off.hint.indexOf("Find in ") !== 0, "no switch above " + what + " (" + off.hint + ")");
+	}
 });
 
 // ---- 5. a pick menu and the keys ---------------------------------------------------------

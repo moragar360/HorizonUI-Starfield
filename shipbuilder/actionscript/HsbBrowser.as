@@ -137,6 +137,15 @@ package
       private var findShown:String = "";
       // True searches every category. False stays on the open tab.
       private var findAll:Boolean = true;
+      // Where Find looks while a pill is on (the FIND IN switch under the Find field):
+      // true narrows the parts the pills list, false searches the categories as
+      // findAll sets them and leaves the pills out of that search. Kept in memory
+      // only, like findAll, so every visit starts in the pills.
+      private var findPill:Boolean = true;
+      // The longest pill or category name on the FIND IN switch before it is cut.
+      private static const SCOPE_NAME_MAX:int = 16;
+      // What passes tests when a Find search leaves the pills out.
+      private static const NO_PILLS:Array = [];
       private var findWait:int = 0;
       // Name, game tab and maker from the maker list. Asked once per visit.
       private var catalog:Array = null;
@@ -851,9 +860,59 @@ package
 
       // Whether Find looks in every category. Never for the Upgrade list: its Find
       // narrows the game's upgrades, and a part of another category is not an upgrade.
+      // Not while Find is set to look in the pills that are on (findInPills).
       private function findEverywhere():Boolean
       {
-         return this.findAll && !this.upgrade;
+         return this.findAll && !this.upgrade && !this.findInPills();
+      }
+
+      // Purpose: whether Find has the choice between the pills and the categories,
+      //    which is when the FIND IN switch is drawn.
+      // Inputs: the pills on in the open tab when the caller has them, else null.
+      // Outputs: true while a pill of the open tab is on and the list is one the
+      //    strip draws those pills for. Not the Upgrade list (its Find narrows the
+      //    upgrades, pills included), Flight Check's read-only list or a saved tab
+      //    (the pills that apply there are the saved tab's, not the ones drawn).
+      // Dependencies: HsbPillModel.onFor. Called on a rebuild and a paint.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function pillScope(param1:Array = null):Boolean
+      {
+         if(this.upgrade || this.readOnly || this.browseTab.length > 0) { return false; }
+         return (param1 != null ? param1 : this.hsb.pills.onFor(this.tabId)).length > 0;
+      }
+
+      // True while Find narrows what the pills list: the choice is offered and set to the pills.
+      private function findInPills():Boolean
+      {
+         return this.findPill && this.pillScope();
+      }
+
+      // True while a Find text searches the categories and leaves the pills out of it.
+      // With no text the pills filter the list as always. param1 as for pillScope.
+      private function pillsOut(param1:Array = null):Boolean
+      {
+         return !this.findPill && this.findText.length > 0 && this.pillScope(param1);
+      }
+
+      // A name cut to param2 characters, the last one an ellipsis.
+      private static function cutName(param1:String, param2:int):String
+      {
+         return param1.length > param2 ? param1.substring(0,param2 - 1) + "\u2026" : param1;
+      }
+
+      // Purpose: the two labels of the FIND IN switch. Outputs: first the pill that
+      //    is on, by name, or how many are; then where Find looks without them:
+      //    ALL CATEGORIES, or the viewed category when the title is set to it or no
+      //    other category can be searched yet (findPool). In capitals, cut to
+      //    SCOPE_NAME_MAX. Dependencies: HsbPillModel.onFor, viewName, findPool.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function scopeLabels():Array
+      {
+         var on:Array = this.hsb.pills.onFor(this.tabId);
+         var view:String = this.viewName();
+         var pills:String = on.length == 1 ? cutName(String(on[0].name).toUpperCase(),SCOPE_NAME_MAX) : on.length + " PILLS";
+         var cats:String = this.findAll && this.findPool() > 0 ? "ALL CATEGORIES" : (view.length > 0 ? cutName(view.toUpperCase(),SCOPE_NAME_MAX) : "THIS CATEGORY");
+         return [pills,cats];
       }
 
       // ---- saved part lists ----------------------------------------------------------------
@@ -1434,7 +1493,9 @@ package
       {
          this.reachTotal = 0;
          this.reachUnsure = 0;
-         if(!this.reachView()) { return []; }
+         // A Find search of the categories leaves the pills out, and with them the
+         // parts of other tabs that only a pill brings here.
+         if(!this.reachView() || this.pillsOut()) { return []; }
          var on:Array = this.hsb.pills.onFor(this.tabId);
          var reaching:Boolean = false;
          var i:int = 0;
@@ -2918,6 +2979,7 @@ package
       private function passes(param1:Object, param2:Object, param3:String = null):Boolean
       {
          var on:Array = this.hsb.pills.onFor(param3 != null ? param3 : this.tabId);
+         if(this.pillsOut(on)) { on = NO_PILLS; }
          var i:int = 0;
          var unknown:Boolean = false;
          while(i < on.length)
@@ -3020,7 +3082,7 @@ package
             i++;
          }
          this.movedAwayAll = awayAll;
-         if(shown.length == 0 && this.rows.length > 0 && this.hsb.debugging) { this.notePillsEmpty(c); }
+         if(shown.length == 0 && this.rows.length > 0 && this.hsb.debugging && !this.pillsOut()) { this.notePillsEmpty(c); }
          var self:HsbBrowser = this;
          shown.sort(function(a:Object, b:Object):int { return self.compare(a,b); });
          this.shownRows = shown;
@@ -4882,6 +4944,11 @@ package
       internal function findMissText():String
       {
          var shown:String = this.findText.length > 24 ? this.findText.substring(0,23) + "\u2026" : this.findText;
+         if(this.findInPills())
+         {
+            var on:Array = this.hsb.pills.onFor(this.tabId);
+            return "No matches for \u201C" + shown + "\u201D in " + (on.length == 1 ? cutName(String(on[0].name),24) : "the " + on.length + " pills that are on");
+         }
          if(this.findEverywhere() && this.findPool() > 0)
          {
             return "No matches for \u201C" + shown + "\u201D in any category";
@@ -5076,6 +5143,9 @@ package
             {
                var formId:String = this.leaves[i].formId != null ? String(this.leaves[i].formId) : "";
                var again:Boolean = this.findListed() && formId.length > 0 && formId == this.selId && this.rowById(formId) != null;
+               // The results of a search of every category stay listed on the tab the
+               // pick opens: with a pill on there, Find stays on the categories.
+               if(this.findListed()) { this.findPill = false; }
                this.beginJump(String(this.leaves[i].findTab), String(this.leaves[i].findName), formId, this.leaves[i].findOnly != true || again);
                return;
             }
@@ -5593,6 +5663,14 @@ package
                this.findAll = !this.findAll;
                this.rebuild();
                this.invalidate();
+               break;
+            case "findscope":
+               // The FIND IN switch: 0 is the pills that are on, 1 the categories.
+               this.findPill = int(param2) == 0;
+               if(this.hsb.debugging) { this.hsb.note("FIND scope=" + (this.findPill ? "pills" : "categories")); }
+               // With no text the list is the same either way: only the switch is drawn again.
+               if(this.findText.length > 0) { this.afterFilter(); }
+               else { this.invalidate(); }
                break;
             case "grid":
                this.grid = !this.grid;
@@ -6822,8 +6900,15 @@ package
          var fx:Number = titleX + Math.max(k.u(70),title.width + 8);
          var collapseW:Number = k.u(30);
          var fw:Number = param1 - param2 - fx - collapseW - 6;
-         // The field names where Find looks: the Upgrade list's Find looks in that list.
-         this.findBox(fx,y,fw,k.u(32),this.findEverywhere() ? "Find every category" : (viewName.length > 0 ? "Find " + viewName.toLowerCase() : "Find parts"));
+         // The field names where Find looks: the Upgrade list's Find looks in that list,
+         // and with the FIND IN switch on the pills it looks in what they list.
+         var findHint:String = this.findEverywhere() ? "Find every category" : (viewName.length > 0 ? "Find " + viewName.toLowerCase() : "Find parts");
+         if(this.findInPills())
+         {
+            var pillsOn:Array = this.hsb.pills.onFor(this.tabId);
+            findHint = "Find in " + (pillsOn.length == 1 ? String(pillsOn[0].name) : pillsOn.length + " pills");
+         }
+         this.findBox(fx,y,fw,k.u(32),findHint);
          var cb:Number = k.u(22);
          // While the player types in Find, the button beside the field applies the text (as
          // ENTER does) instead of folding the browser away: players read it as the field's
@@ -6838,13 +6923,55 @@ package
          return lineY + 6 + TITLE_ROW_GAP;
       }
 
-      // Mockup 1, below the title: pills; status; sort, columns, by maker, density; column
-      // headers.
+      // Purpose: the FIND IN switch, drawn under the Find field while a pill is on:
+      //    the player picks whether Find narrows the parts the pill lists or
+      //    searches the categories without it.
+      // Inputs: the panel width, the side padding and the y to draw at. Outputs: the
+      //    y below the row; the same y, with nothing drawn, while no pill is on or the
+      //    list has no such choice (pillScope). The row is the caption, the kit's
+      //    segmented control (the chosen side filled; a press sends "findscope" with
+      //    0 for the pills and 1 for the categories) and, when it fits whole, a short
+      //    note of what the chosen side does.
+      // Dependencies: pillScope, scopeLabels, HsbKit.segments and segmentsWidth.
+      //    Called by paintStrip, so on a paint only.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function paintFindScope(param1:Number, param2:Number, param3:Number):Number
+      {
+         var on:Array = this.hsb.pills.onFor(this.tabId);
+         if(!this.pillScope(on)) { return param3; }
+         var k:HsbKit = this.kit;
+         var h:Number = k.u(26);
+         var cap:TextField = k.text(13,HsbKit.LABEL,false,1);
+         k.put(cap,"FIND IN");
+         k.fit(cap);
+         this.add(cap,param2,param3 + (h - cap.height) / 2);
+         var labels:Array = this.scopeLabels();
+         var sx:Number = param2 + cap.width + 8;
+         var segPad:Number = 20;
+         var segSpace:Number = 1.2;
+         // A long pill name beside a long category name: tighter segments, as the
+         // pill import dialog does, before anything runs past the panel.
+         if(k.segmentsWidth(labels) > param1 - param2 - sx)
+         {
+            segPad = 14;
+            segSpace = 0.6;
+         }
+         var sw:Number = k.segments(this,sx,param3,labels,this.findPill ? 0 : 1,"findscope",h,true,segPad,segSpace);
+         var one:Boolean = on.length == 1;
+         var note:TextField = k.text(13,HsbKit.MUTED);
+         k.put(note,this.findPill ? (one ? "Within this pill" : "Within these pills") : (one ? "Pill left out" : "Pills left out"));
+         k.fit(note);
+         if(sx + sw + 10 + note.width <= param1 - param2) { this.add(note,sx + sw + 10,param3 + (h - note.height) / 2); }
+         return param3 + h + 8;
+      }
+
+      // Mockup 1, below the title: Find's scope while a pill is on; pills; status; sort,
+      // columns, by maker, density; column headers.
       private function paintStrip(param1:Number, param2:Number, param3:Number):Number
       {
          var k:HsbKit = this.kit;
          var g:Graphics = this.gfx;
-         var y:Number = this.paintPills(param1,param2,param3);
+         var y:Number = this.paintPills(param1,param2,this.paintFindScope(param1,param2,param3));
          var showing:TextField = k.text(14,HsbKit.TEXT);
          k.put(showing,"Showing " + this.shownCount() + " of " + this.rows.length + this.hiddenText() + this.gatedText());
          k.fit(showing);
@@ -7511,7 +7638,12 @@ package
             if(findMiss)
             {
                var how:TextField = k.text(13,HsbKit.MUTED);
-               if(searching && this.findEverywhere())
+               if(this.findInPills())
+               {
+                  var onePill:Boolean = this.hsb.pills.onFor(this.tabId).length == 1;
+                  k.put(how,"Find looked in what the " + (onePill ? "pill lists" : "pills list") + " \u00B7 " + String(this.scopeLabels()[1]) + " above searches without " + (onePill ? "it" : "them"));
+               }
+               else if(searching && this.findEverywhere())
                {
                   k.put(how,"Searched every category: the maker list and every tab opened");
                }

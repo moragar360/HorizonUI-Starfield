@@ -2983,7 +2983,7 @@ static void CheckV7Pills(const fs::path& root)
 	Expect(Has(FunctionBody(browser, "ctx"), "\"statId\":this.statId") &&
 			Has(FunctionBody(model, "ruleState", "internal static"), "if(have == null && param3.statId != null && id == String(param3.statId) && !isNaN(Number(param2.stat1))) { have = Number(param2.stat1); }"),
 		"a rule on the tab's list stat reads the list value every row carries");
-	Expect(InOrder(FunctionBody(browser, "rebuild"), {"if(shown.length == 0 && this.rows.length > 0 && this.hsb.debugging) { this.notePillsEmpty(c); }", "shown.sort("}) &&
+	Expect(InOrder(FunctionBody(browser, "rebuild"), {"if(shown.length == 0 && this.rows.length > 0 && this.hsb.debugging && !this.pillsOut()) { this.notePillsEmpty(c); }", "shown.sort("}) &&
 			Has(FunctionBody(browser, "notePillsEmpty"), "this.hsb.note(\"PILLS empty tab=\""),
 		"with Probe=1 an empty list logs which pill or filter emptied it");
 }
@@ -4173,7 +4173,7 @@ static void CheckCategoryCache(const fs::path& root)
 		"a category click sends one offset, the difference of two reported indices, and the lap ends when the start tab comes back");
 	Expect(Has(FunctionBody(browser, "rebuild"), "if(this.findListed())") &&
 			Has(FunctionBody(browser, "findListed"), "this.findShown.length > 0 && this.findEverywhere() && this.findPool() > 0") &&
-			Has(FunctionBody(browser, "findEverywhere"), "return this.findAll && !this.upgrade;") &&
+			Has(FunctionBody(browser, "findEverywhere"), "return this.findAll && !this.upgrade && !this.findInPills();") &&
 			Has(FunctionBody(browser, "onAct", "override internal"), "case \"scope\":") &&
 			Has(FunctionBody(browser, "onAct", "override internal"), "this.findAll = !this.findAll;") &&
 			!Has(FunctionBody(browser, "onAct", "override internal"), "this.findAll = true;") &&
@@ -6083,7 +6083,7 @@ static void CheckUpgradeList(const fs::path& repo, const fs::path& root)
 			Has(rebuild, "var key:String = this.groupKey((mode == \"maker\" ? \"s:\" : \"k:\") + maker + \"|\" + sg.size);") &&
 			CountOf(FunctionBody(browser, "ensureVisible"), "this.openGroup(this.groupKey(") == 3,
 		"the groups of the upgrade list are open until closed and keep their flags apart from the Add Parts groups");
-	Expect(Has(FunctionBody(browser, "reachView"), "!this.upgrade") && Has(FunctionBody(browser, "findEverywhere"), "return this.findAll && !this.upgrade;") &&
+	Expect(Has(FunctionBody(browser, "reachView"), "!this.upgrade") && Has(FunctionBody(browser, "findEverywhere"), "return this.findAll && !this.upgrade && !this.findInPills();") &&
 			Has(FunctionBody(browser, "paintList"), "if(searching && this.findEverywhere())") &&
 			InOrder(FunctionBody(browser, "paintStripTop"), {"if(!this.upgrade)", "Pick a category", "if(!this.upgrade && live) { allW = k.button(", "this.findEverywhere() ? \"Find every category\" :"}),
 		"no part of another tab joins the upgrades by a pill or by Find, and the category hint is not drawn above them");
@@ -6121,6 +6121,43 @@ static void CheckUpgradeList(const fs::path& repo, const fs::path& root)
 // Inputs: the repository and the shipbuilder folder. Outputs: Expect lines.
 // Dependencies: FunctionBody, InOrder, CountOf. The behavior is run in hangar_ui_test.js.
 // Author: Moragar. Last modified: 2026-12-12.
+// Where Find looks while a pill is on: inside the pills, or in the categories without
+// them, chosen on a switch under the Find field.
+static void CheckFindScope(const fs::path& root)
+{
+	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
+	const std::string readme = ReadFile(root / "README_P0.md");
+	Expect(Has(browser, "private var findPill:Boolean = true;") && Has(browser, "private static const SCOPE_NAME_MAX:int = 16;") &&
+			InOrder(FunctionBody(browser, "pillScope"), {"if(this.upgrade || this.readOnly || this.browseTab.length > 0) { return false; }",
+				"return (param1 != null ? param1 : this.hsb.pills.onFor(this.tabId)).length > 0;"}) &&
+			Has(FunctionBody(browser, "findInPills"), "return this.findPill && this.pillScope();") &&
+			Has(FunctionBody(browser, "pillsOut"), "return !this.findPill && this.findText.length > 0 && this.pillScope(param1);"),
+		"Find has the choice only while a pill of the open tab is on, never in the Upgrade list, Flight Check's list or a saved tab, and it starts on the pills");
+	Expect(InOrder(FunctionBody(browser, "passes"), {"var on:Array = this.hsb.pills.onFor(param3 != null ? param3 : this.tabId);", "if(this.pillsOut(on)) { on = NO_PILLS; }", "while(i < on.length)",
+				"if(this.findText.length > 0)"}) &&
+			Has(FunctionBody(browser, "findListed"), "this.findShown.length > 0 && this.findEverywhere() && this.findPool() > 0") &&
+			Has(FunctionBody(browser, "jumpFind"), "if(this.findListed()) { this.findPill = false; }"),
+		"inside the pills every pill and the text hold for a part; in the categories the pills are left out of the search, and a pick from its results keeps them listed");
+	const std::string row = FunctionBody(browser, "paintFindScope");
+	Expect(InOrder(row, {"var on:Array = this.hsb.pills.onFor(this.tabId);", "if(!this.pillScope(on)) { return param3; }", "k.put(cap,\"FIND IN\");", "var labels:Array = this.scopeLabels();",
+				"if(k.segmentsWidth(labels) > param1 - param2 - sx)", "k.segments(this,sx,param3,labels,this.findPill ? 0 : 1,\"findscope\",h,true,segPad,segSpace);",
+				"if(sx + sw + 10 + note.width <= param1 - param2)", "return param3 + h + 8;"}) &&
+			Has(FunctionBody(browser, "paintStrip"), "var y:Number = this.paintPills(param1,param2,this.paintFindScope(param1,param2,param3));") &&
+			CountOf(browser, "this.paintFindScope(") == 1 &&
+			InOrder(FunctionBody(browser, "scopeLabels"), {"on.length == 1 ? cutName(String(on[0].name).toUpperCase(),SCOPE_NAME_MAX) : on.length + \" PILLS\";",
+				"this.findAll && this.findPool() > 0 ? \"ALL CATEGORIES\" :"}),
+		"the switch is the kit's segmented control under the Find field, drawn from one place, fitted to the panel, with the pill and the categories as its sides");
+	Expect(InOrder(FunctionBody(browser, "onAct", "override internal"), {"case \"findscope\":", "this.findPill = int(param2) == 0;", "if(this.findText.length > 0) { this.afterFilter(); }", "else { this.invalidate(); }"}) &&
+			InOrder(FunctionBody(browser, "paintStripTop"), {"if(this.findInPills())", "findHint = \"Find in \" +", "this.findBox(fx,y,fw,k.u(32),findHint);"}) &&
+			InOrder(FunctionBody(browser, "findMissText", "internal"), {"if(this.findInPills())", "if(this.findEverywhere() && this.findPool() > 0)"}) &&
+			InOrder(FunctionBody(browser, "paintList"), {"if(this.findInPills())", "else if(searching && this.findEverywhere())"}) &&
+			!Has(row, "getTimer") && !Has(row, "addEventListener") && !Has(browser, "setSetting(\"Find") && !Has(row, "note("),
+		"a press on a side sets where Find looks and rebuilds only when there is a text; the field and the empty list say where Find looked; nothing is saved, timed or listened for");
+	Expect(Has(readme, "Find and pills. While a pill of the open tab is on") && Has(readme, "`FIND IN`") && Has(readme, "`FIND scope=<pills|categories>`") &&
+			Has(readme, "25. Find inside a pill."),
+		"the readme says how the choice works, what it logs and how to check it in game");
+}
+
 static void CheckRenameCard(const fs::path& repo, const fs::path& root)
 {
 	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
@@ -6508,7 +6545,7 @@ static void CheckPillReach(const fs::path& root)
 	Expect(Has(view, "return !this.grid && !this.readOnly && !this.upgrade && this.lap == null && this.horizonCat.length == 0 && this.browseTab.length == 0 && this.tabName.length > 0 && this.partCacheTabs.length > 0;"),
 		"only the game's own tab as a plain list shows parts of other tabs");
 	const std::string reach = FunctionBody(browser, "pillReach");
-	Expect(InOrder(reach, {"if(!this.reachView()) { return []; }", "var on:Array = this.hsb.pills.onFor(this.tabId);", "reaching = HsbPillModel.reaches(on[i]);", "if(!reaching) { return []; }",
+	Expect(InOrder(reach, {"if(!this.reachView() || this.pillsOut()) { return []; }", "var on:Array = this.hsb.pills.onFor(this.tabId);", "reaching = HsbPillModel.reaches(on[i]);", "if(!reaching) { return []; }",
 							 "var pool:Array = this.reachPoolRows();", "pillsKey(on);", "if(this.reachMemo == null || this.reachKey != key)", "var hits:Array = this.reachScan(on,pool,credits);",
 							 "hits.length > REACH_CAP ? hits.slice(0,REACH_CAP) : hits;", "this.reachKey = key;", "return this.reachMemo.rows as Array;"}),
 		"no saved list is read unless a pill that is on reaches other tabs, and the answer is kept until an input changes");
@@ -6698,6 +6735,7 @@ int main()
 	CheckUpgradeStrip(repo, root);
 	CheckRenameCard(repo, root);
 	CheckUpgradeList(repo, root);
+	CheckFindScope(root);
 	CheckCardPreview(root);
 	CheckPlacedAssign(root);
 	CheckController(root);

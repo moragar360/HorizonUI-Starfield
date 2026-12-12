@@ -81,6 +81,13 @@
 //    player gave a part, or a Moved-here row. A pill narrows it only while it is on,
 //    and the status line counts what it hides. The keys, the pointer and a press go
 //    through the game's own list, preview and apply. Add Parts is as before after it.
+// Section 14 covers where Find looks while a pill is on. It starts inside the pill:
+//    the text narrows the parts the pill lists, the ones of other tabs included, and
+//    finds no part the pill leaves out. The FIND IN switch sets it to the categories:
+//    every category, or the open one when the title is set to it, with the pill left
+//    out of the search and still on. With no text the pill filters either way. The
+//    choice is kept across tabs, a pick from the every-category results keeps them
+//    listed on a tab where a pill is on, and the Upgrade Ship list has no such choice.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
@@ -3959,6 +3966,122 @@ scenario("in the Upgrade Ship list a pill narrows only by the player's press and
 	w.browser.onAct("clear");
 	expect(same(w.browser.leaves.map((r) => String(r.name)), ["Engine A", "Engine C", "Engine B", "Engine D", "Engine E"]) && w.status().indexOf("hidden") < 0, "Clear turns the pill off and all five upgrades are listed, none hidden (" + w.lines().join(" | ") + ")");
 	expect(w.list.entries.length === 5, "and the game's list holds all five again");
+});
+
+// ---- 14. where Find looks while a pill is on -----------------------------------------------
+
+// Types a Find text the way the field does, applies it as the typing pause does, and
+// ends the typing.
+function typeFind(w, text) {
+	w.browser.onAct("findclear");
+	w.browser.onAct("find");
+	for (const ch of text) w.browser.onChar(ch.charCodeAt(0));
+	w.browser.applyFind();
+	w.browser.endFind("test");
+}
+const leafNames = (w) => w.browser.leaves.map((r) => String(r.name));
+const PILL_LIST = ["Hab A", "[From Cockpits 1]", "Cockpit A", "[From Engines 2]", "Engine A", "Engine C"];
+
+scenario("with a pill on, Find narrows the parts the pill lists", () => {
+	const w = reachWorld();
+	expect(w.browser.pillScope() === false && w.browser.findInPills() === false && w.browser.findEverywhere() === true, "with no pill on there is no choice to make: Find looks in every category, as before");
+	w.add(deimosPill());
+	w.press("p1");
+	expect(same(w.lines(), PILL_LIST) && w.browser.pillScope() === true && w.browser.findInPills() === true, "with the pill on the choice is offered and starts on the pill");
+	typeFind(w, "engine");
+	expect(same(w.lines(), ["[From Engines 2]", "Engine A", "Engine C"]), "Find for engine lists the pill's two engines and nothing else (" + w.lines().join(" | ") + ")");
+	expect(leafNames(w).indexOf("Engine B") < 0 && w.browser.findListed() === false, "the engine of another maker is not listed: the search stayed inside the pill");
+	expect(w.hub.pills.isOn("p1") === true && w.browser.findText === "engine", "the pill is still on and the text is still in the field");
+	typeFind(w, "a");
+	expect(same(w.lines(), ["Hab A", "[From Cockpits 1]", "Cockpit A", "[From Engines 1]", "Engine A"]), "a text that fits parts on three tabs narrows each of them (" + w.lines().join(" | ") + ")");
+	typeFind(w, "hab b");
+	expect(w.browser.flat.length === 0 && w.browser.findMissText() === "No matches for \u201Chab b\u201D in Deimos", "a part the pill does not list is not found, and the list says where it looked (" + w.browser.findMissText() + ")");
+	w.browser.onAct("findclear");
+	expect(same(w.lines(), PILL_LIST), "with the text emptied the pill's list is back");
+});
+
+scenario("the FIND IN switch searches the categories without the pill, and back", () => {
+	const w = reachWorld();
+	w.add(deimosPill());
+	w.press("p1");
+	typeFind(w, "engine");
+	w.reset();
+	w.browser.onAct("findscope", 1);
+	expect(w.browser.findPill === false && w.browser.findInPills() === false && w.browser.findEverywhere() === true && w.browser.findListed() === true, "the categories side turns the every-category search on");
+	expect(same(leafNames(w).sort(), ["Engine A", "Engine B", "Engine C"]) && w.browser.leaves.every((r) => String(r.id).indexOf("find:") === 0), "Find for engine now lists every engine, the other maker's included (" + w.lines().join(" | ") + ")");
+	expect(w.hub.pills.isOn("p1") === true && w.browser.findText === "engine", "the pill stays on and the text stays: only where Find looks changed");
+	expect(w.notes.indexOf("FIND scope=categories") >= 0 && w.notes.join("\n").indexOf("Deimos") < 0, "the log has the choice and no pill name (" + JSON.stringify(w.notes.filter((n) => n.indexOf("FIND scope") === 0)) + ")");
+	w.browser.onAct("findscope", 0);
+	expect(w.browser.findPill === true && same(w.lines(), ["[From Engines 2]", "Engine A", "Engine C"]), "the pill side narrows the pill's parts again (" + w.lines().join(" | ") + ")");
+	// The categories side with the title set to the open category: that category, without the pill.
+	w.browser.onAct("findscope", 1);
+	w.browser.onAct("scope");
+	typeFind(w, "hab");
+	expect(w.browser.findAll === false && same(w.lines(), ["Hab A", "Hab B", "Hab C"]) && w.reach().length === 0, "with the title on this category Find lists the category's matches, pill or no pill, and no part of another tab (" + w.lines().join(" | ") + ")");
+	typeFind(w, "hab b");
+	expect(same(w.lines(), ["Hab B"]), "so a part the pill does not list is found there (" + w.lines().join(" | ") + ")");
+	// With no text the pill filters the list whichever side is chosen.
+	w.browser.onAct("findclear");
+	expect(w.browser.findPill === false && same(w.lines(), PILL_LIST), "with no text the list is the pill's on either side (" + w.lines().join(" | ") + ")");
+	w.list.feeds = 0;
+	w.tests = 0;
+	w.browser.onAct("findscope", 0);
+	w.browser.onAct("findscope", 1);
+	expect(w.list.feeds === 0 && w.tests === 0 && same(w.lines(), PILL_LIST), "and a press on the switch then builds and feeds nothing");
+	// The choice is kept on another tab, where the same pill is on.
+	w.browser.onAct("scope");
+	w.browser.onAct("cat", String(w.tile(["Engines"]).id));
+	typeFind(w, "cockpit");
+	expect(w.browser.findPill === false && same(leafNames(w).sort(), ["Cockpit A", "Cockpit B"]), "the choice is kept on the next tab (" + w.lines().join(" | ") + ")");
+	// Clear all turns the pill off: the choice is gone and Find is every category, as before.
+	w.browser.onAct("clear");
+	expect(w.browser.pillScope() === false && w.browser.findEverywhere() === true, "with the pill off the switch is gone");
+	const src = String(w.Browser.proto.pillScope) + String(w.Browser.proto.findInPills) + String(w.Browser.proto.pillsOut) + String(w.Browser.proto.scopeLabels) + String(w.Browser.proto.paintFindScope);
+	expect(!/ENTER_FRAME|Timer|addEventListener|getTimer/.test(src), "the switch adds no timer, no listener and no per-frame work");
+});
+
+scenario("several pills: Find narrows what all of them list, or leaves all of them out", () => {
+	const w = reachWorld();
+	w.add(deimosPill());
+	w.add(favoritePill());
+	w.press("p1");
+	w.press("p2");
+	expect(same(w.lines(), ["[From Engines 1]", "Engine A"]), "two pills on: the one part both name (" + w.lines().join(" | ") + ")");
+	typeFind(w, "cockpit");
+	expect(w.browser.flat.length === 0 && w.browser.findMissText() === "No matches for \u201Ccockpit\u201D in the 2 pills that are on", "a part only one pill names is not found inside the two (" + w.browser.findMissText() + ")");
+	w.browser.onAct("findscope", 1);
+	expect(same(leafNames(w).sort(), ["Cockpit A", "Cockpit B"]), "the categories side finds both cockpits (" + w.lines().join(" | ") + ")");
+	expect(same(w.browser.scopeLabels(), ["2 PILLS", "ALL CATEGORIES"]), "the switch names how many pills and where else Find can look (" + JSON.stringify(w.browser.scopeLabels()) + ")");
+});
+
+scenario("a pick from the every-category results keeps them listed on a tab where a pill is on", () => {
+	const w = reachWorld();
+	// A pill for the Engines tab alone, left on there. On Habs no pill is on.
+	w.add(Object.assign({}, deimosPill(), { id: "eng", tabs: ["Engines"] }));
+	w.hub.pills.toggle("eng");
+	expect(w.browser.pillScope() === false, "on Habs no pill is on, so Find has no choice to offer");
+	typeFind(w, "engine");
+	expect(same(leafNames(w).sort(), ["Engine A", "Engine B", "Engine C"]), "Find lists the three engines from every category");
+	const hit = w.browser.leaves.find((r) => String(r.name) === "Engine B");
+	w.browser.onAct("leaf", String(hit.id));
+	expect(w.game.index === 1 && w.browser.pillScope() === true, "the pick opens Engines, where the pill is on");
+	expect(w.browser.findPill === false && same(leafNames(w).sort(), ["Engine A", "Engine B", "Engine C"]) && w.browser.findListed() === true, "the results stay listed there: Find stays on the categories (" + w.lines().join(" | ") + ")");
+});
+
+scenario("the Upgrade Ship list has no such choice: a pill and Find both narrow the upgrades", () => {
+	const w = reachWorld();
+	w.add(deimosPill());
+	w.press("p1");
+	w.browser.onAct("findscope", 1);
+	const upgrades = [part(31, "Engine A"), part(33, "Engine C"), part(32, "Engine B"), part(51, "Engine D")];
+	w.game.hide();
+	w.game.tabs = [{ name: "ENGINES", parts: upgrades, stat: "$THRUST" }];
+	w.game.index = 0;
+	w.game.upgrade = true;
+	w.game.show();
+	expect(w.browser.pillScope() === false && w.browser.pillsOut() === false && w.browser.findEverywhere() === false, "above the upgrades the choice is not offered");
+	typeFind(w, "c");
+	expect(same(w.lines(), ["Engine C"]), "the pill and the text both narrow the upgrades, whatever the switch was left on (" + w.lines().join(" | ") + ")");
 });
 
 console.log("");
