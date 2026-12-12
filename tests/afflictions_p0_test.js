@@ -57,7 +57,7 @@ function bindAll(h, src, names) {
 	return h;
 }
 const common = { int: (n) => { n = Number(n); return isNaN(n) ? 0 : (n < 0 ? Math.ceil(n) : Math.floor(n)); }, Number: Number, String: String, Math: Math, Boolean: Boolean, RegExp: RegExp, Error: Error };
-const FN = ["hzAfSetPers", "hzAfIsPos", "hzAfSync", "hzAfSortFn", "hzPretty", "hzSplitCamel", "hzJoinEffects", "hz27OnPersAlerts", "hz27PersMerge", "hz27PersSafe"];
+const FN = ["hzAfSetPers", "hzAfIsPos", "hzAfIconKind", "hzAfNameKind", "hzAfGroupSub", "hzAfAlertSub", "hzAfSync", "hzAfSortFn", "hzPretty", "hzSplitCamel", "hzJoinEffects", "hz27OnPersAlerts", "hz27PersMerge", "hz27PersSafe"];
 
 // one host = the card state; clock in ms
 function host(src) {
@@ -107,7 +107,7 @@ const SKIN = "PersonalEffect_Skin_Negative";
 }
 {
 	const h = host(as);
-	for (const [ic, want] of [[F_POS, true], [F_NEG, false], ["PersonalEffect_Food", false], ["_Positive", false], ["X_Positive_2", false], ["PersonalEffect_Food_positive", false], ["", false]]) {
+	for (const [ic, want] of [[F_POS, true], [F_NEG, false], ["PersonalEffect_Food", false], ["_Positive", false], ["X_Positive_2", true], ["PersonalEffect_SustenanceDrink_Positive_1", true], ["PersonalEffect_Sustenance_Food_Positive_1", true], ["PersonalEffect_SustenanceFood_Negative_1", false], ["PersonalEffect_Food_positive", false], ["", false]]) {
 		expect(h.hzAfIsPos(ic) === want, "(a) hzAfIsPos(\"" + ic + "\") = " + want);
 	}
 }
@@ -190,6 +190,37 @@ function alertNames(h) { return h.hz27Alerts.map((a) => a.txt).join("|"); }
 	const h = host(as);
 	h.effects([SKIN]); h.alerts([[SKIN, "Lacerations"], [SKIN, "Burns"]]);
 	expect(alertNames(h) === "Lacerations|Burns", "(c) two alerts on one icon with different text both stay while listed");
+}
+{
+	// 0.44.2: sustenance icons carry a rank after Positive, and an alert chip was always the injury glyph.
+	// Concussion and Burns arrive on the wrong body-group icon. A real symptom is kept.
+	const h = host(as);
+	const drink = "PersonalEffect_SustenanceDrink_Positive_1";
+	const food = "PersonalEffect_Sustenance_Food_Positive_1";
+	const dig = "PersonalEffect_DigestiveImmune_Negative";
+	const skel = "PersonalEffect_SkeletalMuscular_Negative";
+	expect(h.hzPretty(drink) === "Sustenance Drink" && h.hzPretty(food) === "Sustenance Food", "a ranked Positive icon drops the rank from the label");
+	h.effects([drink, food, dig, skel]);
+	h.alerts([[dig, "Concussion"], [skel, "Burns", "Blisters"], [drink, "Hydrated"], [food, "Fed"]]);
+	const by = {};
+	for (const o of h.laid) by[o.name] = o;
+	expect(by.Hydrated && by.Hydrated.pos === true && by.Hydrated.kind === "buff" && by.Hydrated.sub === "Sustenance Drink", "Hydrated is a green buff, subtitle Sustenance Drink");
+	expect(by.Fed && by.Fed.pos === true && by.Fed.kind === "buff" && by.Fed.sub === "Sustenance Food", "Fed is a green buff, subtitle Sustenance Food");
+	expect(by.Concussion && by.Concussion.pos === false && by.Concussion.kind === "nerve" && by.Concussion.sub === "Nervous System", "Concussion is the nervous-system glyph, not Digestive Immune");
+	expect(by.Burns && by.Burns.kind === "burn" && by.Burns.sub === "Blisters", "Burns keeps the symptom Blisters and is not the bone glyph");
+	const h2 = host(as);
+	h2.effects([skel]);
+	h2.alerts([[skel, "Burns"]]);
+	expect(h2.laid[0].name === "Burns" && h2.laid[0].kind === "burn" && (h2.laid[0].sub == null || h2.laid[0].sub === ""), "Burns with only the skeletal label drops that wrong line");
+	const h3 = host(as);
+	h3.effects([drink, food, dig, skel]);
+	h3.alerts([[dig, "Concussion", "Digestive Immune"], [skel, "Burns", "Skeletal Muscular"], [drink, "Hydrated", "Sustenance Drink Positive 1"], [food, "Fed", "Sustenance Food Positive 1"]]);
+	const raw = {};
+	for (const o of h3.laid) raw[o.name] = o;
+	expect(raw.Hydrated.pos === true && raw.Hydrated.sub === "Sustenance Drink", "the Positive rank on the game subtitle is not the chip line");
+	expect(raw.Fed.pos === true && raw.Fed.sub === "Sustenance Food", "Fed drops Positive 1 from the game subtitle");
+	expect(raw.Concussion.kind === "nerve" && raw.Concussion.sub === "Nervous System", "the Digestive Immune subtitle is replaced for Concussion");
+	expect(raw.Burns.kind === "burn" && (raw.Burns.sub == null || raw.Burns.sub === ""), "the Skeletal Muscular subtitle is dropped for Burns");
 }
 
 {

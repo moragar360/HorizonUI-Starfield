@@ -2175,7 +2175,7 @@
          if(lo.indexOf("airborne") >= 0) { return "Airborne"; }
          if(lo.indexOf("corros") >= 0) { return "Corrosive"; }
          s = s.replace(/^(PersonalEffect_|Personal_|HazardEffect_|Hazard_)/,"");
-         s = s.replace(/_(Negative|Positive)$/,"");
+         s = s.replace(/_(Negative|Positive)(_[0-9]+)?$/,"");
          s = s.replace(/_/g," ");
          s = this.hzSplitCamel(s);
          return s;
@@ -15752,12 +15752,40 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                g.drawRoundRect(cx - 10,cy - 2,20,4,4,4);
                g.endFill();
                break;
+            case "bone":
             case "injury":
                g.beginFill(col,1);
                g.drawRoundRect(cx - 2,cy - 10,4,20,4,4);
                g.drawRoundRect(cx - 10,cy - 2,20,4,4,4);
                g.endFill();
                g.lineStyle(2,bg,1); g.moveTo(cx - 9,cy + 9); g.lineTo(cx + 9,cy - 9); g.lineStyle();
+               break;
+            case "nerve":
+               g.beginFill(col,1);
+               g.drawCircle(cx - 6,cy - 4,2.2); g.drawCircle(cx + 5,cy - 5,2.2); g.drawCircle(cx,cy + 5,2.2);
+               g.endFill();
+               break;
+            case "burn":
+               g.beginFill(col,1);
+               g.moveTo(cx,cy - 9); g.lineTo(cx + 6,cy + 2); g.curveTo(cx + 6,cy + 9,cx,cy + 9); g.curveTo(cx - 6,cy + 9,cx - 6,cy + 2); g.lineTo(cx,cy - 9);
+               g.endFill();
+               break;
+            case "bandage":
+               g.lineStyle(2.2,col,1,true);
+               g.drawRoundRect(cx - 8,cy - 5,16,10,4,4);
+               g.moveTo(cx - 8,cy); g.lineTo(cx + 8,cy);
+               g.lineStyle();
+               break;
+            case "pill":
+               g.beginFill(col,1);
+               g.drawRoundRect(cx - 8,cy - 4,16,8,8,8);
+               g.endFill();
+               g.beginFill(bg,1); g.drawRect(cx - 1,cy - 4,2,8); g.endFill();
+               break;
+            case "need":
+               g.beginFill(col,1);
+               g.drawRoundRect(cx - 8,cy - 2,16,4,4,4);
+               g.endFill();
                break;
             case "bolt":
                g.beginFill(col,1);
@@ -16820,16 +16848,106 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                if(sys.length == 0 || keys.indexOf(icon) >= 0) { continue; }
                keys.push(icon);
                var pos:Boolean = this.hzAfIsPos(icon);
-               out.push({"key":"p:" + icon,"name":pos ? "Buff" : "Affliction","sub":sys,"kind":pos ? "buff" : "injury","env":false,"pos":pos,"icon":icon,"cat":icon.replace(new RegExp("_(Negative|Positive)$"),"")});
+               var kind:String = pos ? "buff" : this.hzAfIconKind(icon);
+               out.push({"key":"p:" + icon,"name":pos ? "Buff" : "Affliction","sub":sys,"kind":kind,"env":false,"pos":pos,"icon":icon,"cat":icon.replace(new RegExp("_(Negative|Positive)$"),"")});
             }
          }
          this.hzAfPers = out;
          this.hzAfSync();
       }
-      // Afflictions P0: polarity from the icon's own suffix (the only polarity the PersonalEffectsData entries carry).
+      // Purpose: a personal effect is a benefit when its icon carries _Positive.
+      // Fed and Hydrated are PersonalEffect_SustenanceFood_Positive_1 and
+      // PersonalEffect_SustenanceDrink_Positive_1 (a rank after Positive). Ending exactly
+      // on _Positive missed that rank, so Dynamic color stayed red and the chip used the
+      // injury glyph. A body-system cure is still _Positive with no rank; that path is unchanged.
+      // Inputs: sEffectIcon. Outputs: true for _Positive or _Positive_<digits>.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-12.
       private function hzAfIsPos(icon:String) : Boolean
       {
-         return icon != null && icon.length > 9 && icon.substr(icon.length - 9) == "_Positive";
+         if(icon == null || icon.length < 10) { return false; }
+         var i:int = icon.lastIndexOf("_Positive");
+         if(i < 1) { return false; }
+         var rest:String = icon.substr(i + 9);
+         if(rest.length == 0) { return true; }
+         if(rest.charAt(0) != "_" || rest.length < 2) { return false; }
+         var k:int = 1;
+         while(k < rest.length)
+         {
+            var c:int = rest.charCodeAt(k);
+            if(c < 48 || c > 57) { return false; }
+            k++;
+         }
+         return true;
+      }
+      // Purpose: the treatment glyph for an effect icon when the alert has no known name.
+      // The five vanilla body groups are the icon id (Cardio, Skeletal, Nervous, Digestive, Misc).
+      // Anything else stays the generic injury mark. Inputs: sEffectIcon. Outputs: a hzGlyph kind.
+      // Dependencies: hzGlyph. Author: Moragar. Last modified: 2026-12-12.
+      private function hzAfIconKind(icon:String) : String
+      {
+         if(icon == null) { return "injury"; }
+         if(icon.indexOf("SkeletalMuscular") >= 0) { return "bone"; }
+         if(icon.indexOf("DigestiveImmune") >= 0) { return "pill"; }
+         if(icon.indexOf("NervousSystem") >= 0) { return "nerve"; }
+         if(icon.indexOf("CardioRespiratory") >= 0) { return "bandage"; }
+         return "injury";
+      }
+      // Purpose: the treatment group for an affliction the game named in sAlertText.
+      // The icon id is the body-group frame, and that frame does not match the status page:
+      // Concussion arrives on DigestiveImmune, Burns on SkeletalMuscular. The name is the
+      // affliction (Concussion, Burns, Fed). The group is the remedy the status page uses
+      // (hypospray, ointment, bandage, immobilizer, antibiotics) plus sustenance.
+      // A parenthetical rank such as " (Acute)" is ignored. An unknown name returns "".
+      // Inputs: the alert title. Outputs: buff, need, burn, nerve, bandage, bone, pill, or "".
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-12.
+      private function hzAfNameKind(nm:String) : String
+      {
+         if(nm == null) { return ""; }
+         var k:String = nm.toLowerCase();
+         var p:int = k.indexOf(" (");
+         if(p > 0) { k = k.substr(0,p); }
+         if(k == "fed" || k == "hydrated") { return "buff"; }
+         if(k == "malnourished" || k == "dehydrated") { return "need"; }
+         if(k == "burns" || k == "frostbite") { return "burn"; }
+         if(k == "concussion" || k == "brain injury" || k == "heatstroke" || k == "hernia" || k == "hypothermia" || k == "lung damage" || k == "poisoning" || k == "radiation poisoning") { return "nerve"; }
+         if(k == "contusion" || k == "lacerations" || k == "puncture wound" || k == "puncture wounds") { return "bandage"; }
+         if(k == "dislocated limb" || k == "fractured limb" || k == "fractured skull" || k == "sprain" || k == "torn muscle") { return "bone"; }
+         if(k == "addiction" || k == "bone infection" || k == "cellulitis" || k == "encephalitis" || k == "gastroenteritis") { return "pill"; }
+         return "";
+      }
+      // Purpose: true when a subtitle is the icon's own label, not a symptom such as Blisters.
+      // Empty, a body-group label, or a string that still says Positive or Negative is that label.
+      // Inputs: the subtitle. Outputs: true when it should be replaced. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function hzAfGroupSub(s:String) : Boolean
+      {
+         if(s == null || s.length == 0) { return true; }
+         if(s.indexOf("Positive") >= 0 || s.indexOf("Negative") >= 0) { return true; }
+         return s == "Cardio Respiratory Circulatory" || s == "Skeletal Muscular" || s == "Nervous System" || s == "Digestive Immune" || s == "Misc";
+      }
+      // Purpose: the second line of an alert chip.
+      // A real symptom (Blisters, Soreness) is kept. A body-group label that disagrees with the
+      // affliction name is replaced. Burns and Frostbite drop that wrong line. Fed and Hydrated
+      // use the cleaned icon label (Sustenance Drink), without the Positive rank.
+      // Inputs: alert title, cleaned icon label, the game's subtitle or that label, polarity.
+      // Outputs: the subtitle, or "" when the chip is one line.
+      // Dependencies: hzAfNameKind, hzAfGroupSub. Author: Moragar. Last modified: 2026-12-12.
+      private function hzAfAlertSub(nm:String, sys:String, gameSub:String, pos:Boolean) : String
+      {
+         var kind:String = this.hzAfNameKind(nm);
+         var sub:String = gameSub != null ? gameSub : "";
+         if(pos || kind == "buff")
+         {
+            if(this.hzAfGroupSub(sub) || sub == sys) { return sys; }
+            return sub;
+         }
+         if(kind.length == 0) { return sub.length > 0 ? sub : sys; }
+         if(!this.hzAfGroupSub(sub) && sub.length > 0) { return sub; }
+         if(kind == "nerve") { return "Nervous System"; }
+         if(kind == "bandage") { return "Cardio Respiratory Circulatory"; }
+         if(kind == "bone") { return "Skeletal Muscular"; }
+         if(kind == "pill") { return "Digestive Immune"; }
+         return "";
       }
 
       private function hzAfSortFn(a:Object, b:Object) : int
@@ -24253,7 +24371,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var sb:String = String(b.sub).length > 0 ? String(b.sub) : sys;
             if(sb.toLowerCase() == nm.toLowerCase()) { sb = (sys.length > 0 && sys.toLowerCase() != nm.toLowerCase()) ? sys : ""; }
             if(nm.length == 0) { continue; }
-            out.push({"key":"a:" + String(b.icon) + ":" + nm,"name":nm,"sub":sb.length > 0 ? sb : null,"kind":"injury","env":false,"icon":String(b.icon),"cat":String(b.cat)});
+            var posA:Boolean = this.hzAfIsPos(String(b.icon)) || this.hzAfNameKind(nm) == "buff";
+            var kindA:String = posA ? "buff" : this.hzAfNameKind(nm);
+            if(kindA.length == 0) { kindA = this.hzAfIconKind(String(b.icon)); }
+            var subA:String = this.hzAfAlertSub(nm,sys,sb,posA);
+            out.push({"key":"a:" + String(b.icon) + ":" + nm,"name":nm,"sub":subA.length > 0 ? subA : null,"kind":kindA,"env":false,"pos":posA,"icon":String(b.icon),"cat":String(b.cat)});
             used.push(String(b.icon));
          }
          for each(var q:Object in pers) { if(used.indexOf(String(q.icon)) < 0) { out.push(q); } }
