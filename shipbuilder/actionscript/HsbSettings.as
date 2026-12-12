@@ -1336,6 +1336,7 @@ package
          if(param1 == "keyhide") { this.hsb.keyHide = param2; }
          else if(param1 == "keyassign") { this.hsb.keyAssign = param2; }
          else { this.hsb.keyFind = param2; }
+         this.hsb.noteKeys();
          this.hsb.markAll();
       }
 
@@ -1480,6 +1481,7 @@ package
          h.keyHide = String(b.keyhide);
          h.keyFind = String(b.keyfind);
          h.keyAssign = String(b.keyassign);
+         h.noteKeys();
          var i:int = 0;
          while(i < PANEL_ROWS.length)
          {
@@ -1526,6 +1528,7 @@ package
          else if(param2 == "HideAll") { h.keyHide = param3; }
          else if(param2 == "Find") { h.keyFind = param3; }
          else if(param2 == "Assign") { h.keyAssign = param3; }
+         if(param1 == "Keys") { h.noteKeys(); }
       }
 
       private function askReset():void

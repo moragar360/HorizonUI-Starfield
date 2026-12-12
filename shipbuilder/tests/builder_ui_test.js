@@ -30,7 +30,10 @@
 //    upgrades, where there are no categories to pick.
 // For the game's control map, which lists every input context of the game: 13. the
 //    controller's ASSIGN button is free when no event of the builder's contexts has
-//    it, so a gameplay action on the View button does not take the VIEW cap away.
+//    it, so a gameplay action on the View button does not take the VIEW cap away;
+//    14. the Hide all key is Horizon's unless a builder context has it, so H (a
+//    gameplay key) is named to the plugin and toggles Hide all, and never while
+//    Find types or the Rename Ship screen is up.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/builder_ui_test.js
@@ -217,7 +220,7 @@ scenario("the bound key of an event is always a label the cap can show", () => {
 	const oddPad = { padUi: 1, dControls: rows([["Odd", "Xenon_\u0436"], ["Paddle", "Xenon_Paddle2"]]) };
 	expect(keyName(oddPad, "Odd") === "" && keyName(oddPad, "Paddle") === "Paddle2", "a controller name is checked the same way (" + JSON.stringify([keyName(oddPad, "Odd"), keyName(oddPad, "Paddle")]) + ")");
 	// A key Horizon binds is still compared by its letter, and an unshowable key clashes with none.
-	const clash = (hub, key) => t.Hub.proto.keyClash.call(hub, key);
+	const clash = (hub, key) => t.Hub.proto.keyClash.call(Object.assign(Object.create(t.Hub.proto), hub), key);
 	expect(clash(odd, "q") === "Letter" && clash(odd, "h") === "" && clash(odd, "\u0436") === "", "the clash check for Horizon's own keys is unchanged (" + JSON.stringify([clash(odd, "q"), clash(odd, "h")]) + ")");
 });
 
@@ -396,7 +399,7 @@ scenario("with the probe on, a switch to the controller writes the controller's 
 	quiet.hub.onControlMap(feed);
 	const keys = barHub(t, { debugOn: true });
 	keys.hub.onControlMap(KEYBOARD_MAP);
-	expect(same(quiet.notes, ["PAD ui=1 src=feed rows=25"]) && keys.notes.length === 0, "no bindings are written without the probe, or for the keyboard");
+	expect(same(quiet.notes, ["PAD ui=1 src=feed rows=25"]) && same(keys.notes, ["KEYS hide=H find=/ assign=N"]), "no bindings are written without the probe, or for the keyboard (only the line about Horizon's own keys: " + JSON.stringify(keys.notes) + ")");
 });
 
 scenario("Horizon's own keyboard keys show no cap with a controller, and a popup closes on the game's Cancel button", () => {
@@ -773,6 +776,114 @@ scenario("Hide all takes every panel and every tab off the screen, and Show all 
 	// Nothing here runs per frame.
 	const src = String(t.Hub.proto.toggleHide) + String(t.Hub.proto.shown) + String(t.Hub.proto.folded);
 	expect(!/ENTER_FRAME|Timer|addEventListener/.test(src), "Hide all adds no timer, no listener and no per-frame work");
+});
+
+// The keyboard's bindings of the builder with their contexts, and one key the game has
+// on a gameplay action: the control map lists every context of the game.
+const BUILDER_KEY_ROWS = [
+	["Options", "LCtrl", "SpaceshipEditor"], ["Pan", "Mouse3", "SpaceshipEditor"], ["Color", "j", "ShipBuilder"], ["Delete", "Delete", "ShipBuilder_Selected"],
+	["Accept", "Space", "BasicMenuNav"], ["Cancel", "Tab", "BasicMenuNav"], ["PrevCategory", "q", "ShipBuilder_Add"], ["NextCategory", "t", "ShipBuilder_Add"],
+];
+const GAMEPLAY_H_ROW = ["GameplayAction", "h", "MainGameplay"];
+
+scenario("the Hide all key acts when the game has H only outside the builder, and never while a text field types", () => {
+	const t = load();
+	const w = hideHub(t);
+	Object.assign(w.hub, { updateScrim() {}, viewText: () => "0,0,1920,1080", keyArrange: "L", wheelOurs: () => 1, lines: [], hotText: () => "none", hot: "none", debugOn: true, keysNoted: "", conflict: false });
+	t.env.stage = null;
+	const state = () => { w.hub.lines = []; w.hub.pushState(); return w.hub.lines[0]; };
+	const field = (line, name) => Number(new RegExp(" " + name + "=(\\d+)").exec(line)[1]);
+	// What the plugin does with a letter key, from the STATE line alone (hsb_input.h
+	// KeyPress, proven in probe_logic_test.cpp): a field or a popup gets the letter;
+	// else the key is Horizon's when STATE names its character, and the game's when not.
+	const typed = [];
+	const pressKey = (ch) => {
+		const line = state();
+		const code = ch.toUpperCase().charCodeAt(0);
+		if (field(line, "capture") === 1 || field(line, "text") === 1 || field(line, "arrange") === 1) { typed.push(ch); t.Hub.proto.onChar.call(w.hub, ch.charCodeAt(0)); return "typed"; }
+		for (const name of ["hide", "find", "assign"]) {
+			if (field(line, name) === code) { w.key(name); return name; }
+		}
+		return "game";
+	};
+	const keysLines = () => w.notes.filter((n) => n.indexOf("KEYS ") === 0);
+	const settingsNote = () => {
+		const s = screen.build(t.Box, t.Settings, [t.kit], false);
+		s.hsb = w.hub;
+		s.editing = "";
+		s.paintKey(400, 100, "keyhide");
+		return screen.textsOf(s).some((x) => x.text === "Game also uses this key");
+	};
+
+	// The reported case: H is a gameplay key, and no builder context has it.
+	w.hub.onControlMap({ uiController: 0, vMappedEvents: mapRows([GAMEPLAY_H_ROW].concat(BUILDER_KEY_ROWS)) });
+	w.frame();
+	expect(w.hub.keyClash("H") === "" && w.hub.keyClash("h") === "", "H on a gameplay action is not a clash in the builder (" + JSON.stringify(w.hub.keyClash("H")) + ")");
+	expect(field(state(), "hide") === 72 && field(state(), "find") === 47 && field(state(), "assign") === 78, "STATE tells the plugin to watch for H, with / and N as before (" + state() + ")");
+	expect(same(w.clusterTexts(), ["HIDE ALL", "H"]) && settingsNote() === false, "the header button shows its key and Settings does not flag it");
+	expect(same(keysLines(), ["KEYS hide=H find=/ assign=N outside=H:MainGameplay:GameplayAction"]), "with the probe on the log says the key is Horizon's and where else the game has it (" + JSON.stringify(keysLines()) + ")");
+	w.notes.length = 0;
+	expect(pressKey("h") === "hide" && w.hub.hideAll === true && same(w.notes, ["HIDEALL 1 panels=8"]), "pressing H turns Hide all on (" + JSON.stringify(w.notes) + ")");
+	w.frame();
+	expect(w.up().length === 0 && same(w.clusterTexts(), ["SHOW ALL", "H"]), "every panel is off the screen and the button reads SHOW ALL");
+	expect(pressKey("H") === "hide" && w.hub.hideAll === false && w.notes[1] === "HIDEALL 0 panels=8", "pressing H again shows them (" + JSON.stringify(w.notes) + ")");
+	w.frame();
+	expect(w.up().length === 8, "all eight panels are back");
+	// The same map again: no second line. A key the game binds elsewhere is the game's when not Horizon's.
+	w.hub.onControlMap({ uiController: 0, vMappedEvents: mapRows([GAMEPLAY_H_ROW].concat(BUILDER_KEY_ROWS)) });
+	expect(keysLines().length === 0 && pressKey("g") === "game" && w.hub.hideAll === false, "the same map writes no second line, and another letter is the game's");
+
+	// While Find types, h is a letter of the search and nothing else.
+	const finder = Object.assign(Object.create(t.Browser.proto), { naming: "", findOn: true, findText: "", hsb: w.hub, got: [], onChar(c) { this.got.push(String.fromCharCode(c)); }, scheduleFind() {} });
+	w.hub.textOwner = finder;
+	expect(field(state(), "text") === 1 && pressKey("h") === "typed" && pressKey("H") === "typed" && same(finder.got, ["h", "H"]) && w.hub.hideAll === false, "typed in Find, h goes to the field and Hide all stays as it was (" + finder.got.join("") + ")");
+	// A hide token that was on its way when typing began is the field's too.
+	w.key("hide");
+	expect(w.hub.hideAll === false && w.notes.length === 2, "and a hide token that arrives while Find types does nothing");
+	w.hub.textOwner = null;
+
+	// While the Rename Ship screen is up Horizon's keys are off: the letter is the name's.
+	w.hub.hotkeysAllowed = t.Hub.proto.hotkeysAllowed;
+	w.hub.nativeOn = (name) => name === "ShipRename_mc";
+	expect(field(state(), "hide") === 0 && field(state(), "find") === 0 && field(state(), "assign") === 0, "with the rename screen up STATE names no Horizon key (" + state() + ")");
+	expect(pressKey("h") === "game" && w.hub.hideAll === false, "so h reaches the name being typed");
+	w.key("hide");
+	expect(w.hub.hideAll === false, "and a hide token that arrives then does nothing");
+	w.hub.nativeOn = () => false;
+	expect(pressKey("h") === "hide" && w.hub.hideAll === true, "with the screen closed H is the Hide all key again");
+	pressKey("h");
+	w.frame();
+
+	// A key a builder context has is still the game's: no cap, the Settings note, and the log says whose it is.
+	w.notes.length = 0;
+	w.hub.onControlMap({ uiController: 0, vMappedEvents: mapRows(BUILDER_KEY_ROWS.concat([["BuilderAction", "h", "SpaceshipEditor"], GAMEPLAY_H_ROW])) });
+	w.frame();
+	expect(w.hub.keyClash("H") === "BuilderAction" && field(state(), "hide") === 0 && field(state(), "assign") === 78, "H on a builder action is left to the game (" + state() + ")");
+	expect(same(w.clusterTexts(), ["HIDE ALL"]) && settingsNote() === true, "the header button shows no key and Settings says the game also uses it");
+	expect(same(keysLines(), ["KEYS hide=game:BuilderAction find=/ assign=N outside=H:MainGameplay:GameplayAction"]), "the log names the builder action (" + JSON.stringify(keysLines()) + ")");
+	expect(pressKey("h") === "game" && w.hub.hideAll === false, "pressing H is then the game's");
+	w.press();
+	expect(w.hub.hideAll === true, "and the header button still hides everything");
+	w.press();
+	// Another key, the key off, and a controller.
+	w.notes.length = 0;
+	t.Hub.proto.applyKey.call(w.hub, "keyhide", "K");
+	expect(field(state(), "hide") === 75 && pressKey("k") === "hide" && w.hub.hideAll === true, "a free key chosen in its place works");
+	pressKey("k");
+	t.Hub.proto.applyKey.call(w.hub, "keyhide", "0");
+	expect(field(state(), "hide") === 0 && pressKey("h") === "game", "a key turned off is watched for by no one");
+	t.Hub.proto.applyKey.call(w.hub, "keyhide", "H");
+	w.hub.onControlMap(PAD_MAP);
+	expect(same(keysLines(), ["KEYS hide=K find=/ assign=N", "KEYS hide=off find=/ assign=N", "KEYS hide=game:BuilderAction find=/ assign=N outside=H:MainGameplay:GameplayAction", "KEYS hide=H find=/ assign=N"]),
+		"each change of a key or of the device writes one line (" + JSON.stringify(keysLines()) + ")");
+	expect(keysLines().every((n) => /^KEYS hide=(off|game:[A-Za-z0-9_]+|\S) find=(off|game:[A-Za-z0-9_]+|\S) assign=(off|game:[A-Za-z0-9_]+|\S)( outside=\S:[A-Za-z0-9_]*:[A-Za-z0-9_]+(,\S:[A-Za-z0-9_]*:[A-Za-z0-9_]+)*)?$/.test(n)), "in one fixed form: key, event and context names only");
+	// Without the probe nothing is read or written.
+	const quiet = hideHub(t);
+	quiet.hub.onControlMap({ uiController: 0, vMappedEvents: mapRows([GAMEPLAY_H_ROW].concat(BUILDER_KEY_ROWS)) });
+	t.Hub.proto.applyKey.call(quiet.hub, "keyhide", "K");
+	expect(quiet.notes.every((n) => n.indexOf("KEYS ") !== 0), "without the probe no KEYS line is written");
+	const src = String(t.Hub.proto.keyRow) + String(t.Hub.proto.keyClash) + String(t.Hub.proto.noteKeys);
+	expect(!/ENTER_FRAME|Timer|addEventListener/.test(src), "the key check adds no timer, no listener and no per-frame work");
 });
 
 scenario("the Assign key and the controller's button open Assign only while the bar shows ASSIGN", () => {

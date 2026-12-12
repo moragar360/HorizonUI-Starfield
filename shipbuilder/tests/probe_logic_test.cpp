@@ -434,6 +434,17 @@ static void CheckInput()
 	hsb::InputState off = idle;
 	off.hideChar = 0;
 	Expect(!press('H', 'H', false, false, false, false, off).eat, "a hide key the game uses (sent as 0) reaches the game");
+	// The line the movie sends when the game has H only outside the builder: H is watched.
+	const hsb::InputState told = hsb::ParseState("STATE capture=0 text=0 arrange=0 stage=1920x1080 view=0,0,1920,1080 keys=1 hide=72 find=47 assign=0 wheel=1", hsb::InputState{});
+	k = press('H', 'H', false, false, false, false, told);
+	Expect(told.hideChar == 'H' && k.eat && std::string(k.token) == "hide", "H named in STATE is taken as the hide key");
+	// While a text field types (Find, a name) the same key is a letter for the field.
+	const hsb::InputState typingNow = hsb::ParseState("STATE capture=0 text=1 arrange=0 keys=1 hide=72 find=47 assign=0 wheel=1", told);
+	k = press('H', 'H', false, false, false, false, typingNow);
+	Expect(typingNow.text && k.eat && std::string(k.token ? k.token : "") != "hide", "while a text field types, H is never the hide key");
+	// With the rename screen up the movie names no key, and H reaches the game's field.
+	const hsb::InputState renaming = hsb::ParseState("STATE capture=0 text=0 arrange=0 keys=0 hide=0 find=0 assign=0 wheel=1", told);
+	Expect(!press('H', 'H', false, false, false, false, renaming).eat, "with no key named (the rename screen) H reaches the game");
 	// The Assign key: taken only while the movie names it (the prompt bar shows ASSIGN).
 	Expect(!press('N', 'N', false, false, false, false, idle).eat, "N reaches the game while the bar shows no ASSIGN");
 	hsb::InputState assignOn = idle;
@@ -1454,7 +1465,7 @@ static void CheckMovie(const fs::path& root)
 		Expect(pairs == 15, "Settings reset covers every fixed setting");
 	}
 	Expect(Has(hub, "private static const FILE_QUEUE_MAX:int = 64;"), "the movie's file queue matches the plugin's cap");
-	Expect(Has(FunctionBody(hub, "applyKey"), "case \"keyhide\": this.keyHide = v; break;") && Has(FunctionBody(hub, "applyKey"), "case \"starfiles\":") &&
+	Expect(Has(FunctionBody(hub, "applyKey"), "case \"keyhide\": this.keyHide = v; this.noteKeys(); break;") && Has(FunctionBody(hub, "applyKey"), "case \"starfiles\":") &&
 		Has(FunctionBody(hub, "applyKey"), "if(param1.indexOf(\"panel.\") == 0)") && Has(FunctionBody(hub, "applyKey"), "else if(param1.indexOf(\"col.\") == 0)"),
 		"the movie reads the keys the plugin applies");
 
@@ -6305,7 +6316,7 @@ static void CheckController(const fs::path& root)
 			CountOf(hub, "this.notePadMap();") == 1,
 		"the controller's bindings are written by name, capped, from one place");
 	Expect(InOrder(FunctionBody(hub, "closeCap", "internal"), {"if(!(this.padUi > 0)) { return \"ESC\"; }", "var cap:String = this.keyName(\"Cancel\");", "return cap.length > 0 ? cap : \"B\";"}) &&
-			Has(FunctionBody(hub, "paintCluster"), "var capLabel:String = !this.padOn && this.keyHide.length > 0 && this.keyHide != \"0\" ? this.keyHide : \"\";") &&
+			Has(FunctionBody(hub, "paintCluster"), "var capLabel:String = !this.padOn && this.keyHide.length > 0 && this.keyHide != \"0\" && this.keyClash(this.keyHide).length == 0 ? this.keyHide : \"\";") &&
 			Has(FunctionBody(browser, "findBox"), "var key:String = !this.hsb.padOn && this.hsb.keyFind.length > 0 && this.hsb.keyFind != \"0\" ? this.hsb.keyFind : \"\";") &&
 			Has(FunctionBody(browser, "closeWord"), "return this.hsb.padOn ? HsbKit.capWords(this.hsb.closeCap()) : \"Esc\";") && CountOf(browser, "this.closeWord() + \" returns to the parts\"") == 2 &&
 			InOrder(FunctionBody(kit, "closeCap", "internal"), {"param4 == \"ESC\" ? param2 : param2 + this.keycapWidth(\"ESC\",param5) - this.keycapWidth(param4,param5);", "return this.keycap(param1,x,param3,param4,LABEL,param5);"}),
@@ -6349,7 +6360,7 @@ static void CheckBarAssign(const fs::path& root)
 				"return this.padAssignButton.length > 0 ? buttonLabel(this.padAssignButton,true) : this.keyName(this.padAssignEvent);",
 				"return this.keyClash(this.keyAssign).length > 0 ? \"\" : this.keyAssign;"}) &&
 			InOrder(FunctionBody(hub, "onKey"), {"if(!this.hotkeysAllowed()) { return; }", "if(param1 == \"assign\" && this.assignOn)", "this.note(\"ASSIGN by=key\");", "this.openAssign();"}) &&
-			Has(hub, "internal var keyAssign:String = \"N\";") && Has(FunctionBody(hub, "applyKey"), "case \"keyassign\": this.keyAssign = v; break;"),
+			Has(hub, "internal var keyAssign:String = \"N\";") && Has(FunctionBody(hub, "applyKey"), "case \"keyassign\": this.keyAssign = v; this.noteKeys(); break;"),
 		"the Assign key shows on the prompt unless the game uses it, and acts only while the prompt is up and Horizon's keys are allowed");
 	const std::string resolve = FunctionBody(hub, "resolveAssignPad");
 	Expect(Has(hub, "private static const PAD_ASSIGN_EVENTS:Array = [\"Select\"];") && Has(hub, "internal var padAssign:String = \"auto\";") &&
@@ -6373,6 +6384,23 @@ static void CheckBarAssign(const fs::path& root)
 				"if(context == String(BUILDER_CONTEXTS[i]).toLowerCase()) { return true; }", "if(context.indexOf(String(BUILDER_CONTEXT_STEMS[i]).toLowerCase()) == 0) { return true; }", "return false;"}) &&
 			Has(readme, "only the contexts the game runs in the builder are asked") && Has(readme, "an event of `MainGameplay` is never the reason"),
 		"a button is free for ASSIGN when no event of the builder's contexts has it: a gameplay binding on the same button is not asked");
+	// The same for Horizon's keyboard keys: H is a gameplay key, and that is no clash here.
+	const std::string keyRow = FunctionBody(hub, "keyRow");
+	const std::string noteKeys = FunctionBody(hub, "noteKeys", "internal");
+	Expect(InOrder(keyRow, {"if(param1 == null || param1.length != 1 || param1 == \"0\" || this.dControls == null || this.padUi > 0) { return null; }",
+				"if(row != null && pcLabel(String(row.strButtonName)).toUpperCase() == want && builderRow(row) == param2) { return row; }", "return null;"}) &&
+			InOrder(FunctionBody(hub, "keyClash", "internal"), {"var row:Object = this.keyRow(param1,true);", "return row != null ? String(row.strUserEventName) : \"\";"}) &&
+			InOrder(FunctionBody(hub, "keyCode"), {"if(this.keyClash(param1).length > 0) { return 0; }", "return param1.toUpperCase().charCodeAt(0);"}) &&
+			Has(FunctionBody(hub, "pushState"), "\" hide=\" + (hotkeys ? this.keyCode(this.keyHide) : 0)"),
+		"a Horizon key is given up only to an event of the builder's contexts, and STATE names it to the plugin otherwise");
+	Expect(InOrder(noteKeys, {"if(!this.debugOn) { return; }", "var row:Object = live ? this.keyRow(key,true) : null;", "var other:Object = live ? this.keyRow(key,false) : null;",
+				"if(line == this.keysNoted) { return; }", "this.keysNoted = line;", "this.note(line);"}) &&
+			CountOf(hub, "this.noteKeys();") == 6 && CountOf(settings, "noteKeys();") == 3 && !Has(FunctionBody(hub, "pushState"), "noteKeys") && !Has(FunctionBody(hub, "paintCluster"), "noteKeys") &&
+			!Has(noteKeys, "getTimer") && !Has(keyRow, "getTimer"),
+		"the KEYS line is written with the probe on, when the map, the device or a key changes, and never from a paint or the state line");
+	Expect(Has(readme, "`KEYS hide=<key|off|game:event> find=<...> assign=<...>`") && Has(readme, "H is a gameplay key of the game") &&
+			Has(readme, "Type an h in Find and in the Rename Ship field"),
+		"the readme says why H did nothing, what the KEYS line shows and how to check the key in game");
 	Expect(InOrder(FunctionBody(hub, "wantsEvent", "public"), {"if(param2 && !capture && this.assignOn && param1.length > 0 && param1 == this.padAssignEvent && this.hotkeysAllowed())", "this.note(\"ASSIGN by=pad\");", "this.openAssign();"}) && Has(hub, "\"Xenon_Select\":\"VIEW\""),
 		"the event's press opens Assign in front of the game's own handling, and its button has a label for the prompt");
 	Expect(InOrder(input, {"int assignChar = 0;", "const int assign = StateInt(line, \"assign\", prev.assignChar);", "s.assignChar = assign >= 0 && assign < 128 ? assign : 0;",

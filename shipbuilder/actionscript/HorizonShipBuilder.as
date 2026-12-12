@@ -251,6 +251,8 @@ package
       private var padWhy:String = "";
       // The last ASSIGN pad line written, so the same answer is logged once.
       private var padAssignNoted:String = "";
+      // The last KEYS line written (noteKeys), so the log gets one only on a change.
+      private var keysNoted:String = "";
       // True while the Selected Module card shows a part Assign can open for
       // (paintCard). The prompt bar shows ASSIGN then, and its key and button act.
       internal var assignOn:Boolean = false;
@@ -557,6 +559,7 @@ package
          this.settle();
          if(int(param1) != 1) { return; }
          this.debugOn = true;
+         this.noteKeys();
          if(this.probe == null)
          {
             this.probe = new HorizonShipBuilderProbe(this.host,true);
@@ -2218,9 +2221,9 @@ package
             case "autoflight": this.autoFlight = v != "0"; break;
             case "notice": this.showConflict = v != "0"; break;
             case "hangar": this.hangarRestyle = v == "1"; break;
-            case "keyhide": this.keyHide = v; break;
-            case "keyfind": this.keyFind = v; break;
-            case "keyassign": this.keyAssign = v; break;
+            case "keyhide": this.keyHide = v; this.noteKeys(); break;
+            case "keyfind": this.keyFind = v; this.noteKeys(); break;
+            case "keyassign": this.keyAssign = v; this.noteKeys(); break;
             case "padassign":
                // A user event name is a plain word; anything else is the default.
                this.padAssign = /^[A-Za-z0-9_]{1,24}$/.test(v) ? v : "auto";
@@ -2573,6 +2576,7 @@ package
          if(this.dControls == null) { this.dControls = []; }
          this.setPad(uint(param1.uiController),"feed");
          this.resolveAssignPad();
+         this.noteKeys();
          this.markAll();
       }
 
@@ -2640,6 +2644,7 @@ package
          catch(err2:Error) { }
          this.setPad(ui,"doc");
          this.resolveAssignPad();
+         this.noteKeys();
          this.markAll();
       }
 
@@ -2845,21 +2850,76 @@ package
          return cap.length > 0 ? cap : "B";
       }
 
-      // Purpose: tell whether a Horizon key is also mapped by the game in this menu.
-      // Inputs: a one-character key label. Outputs: the game's event name, or "" when free.
-      // Dependencies: ControlMapData (dControls); keyboard names only.
-      internal function keyClash(param1:String):String
+      // Purpose: the first row of the game's control map that has a keyboard key.
+      // Inputs: a one-character key label; true for a row of the builder's contexts
+      //    (builderRow), false for a row of any other context. Outputs: the row, or
+      //    null when no such row has the key, the key is off ("0") or a controller is
+      //    in use (the map then names controller buttons).
+      // Dependencies: ControlMapData (dControls), pcLabel, builderRow. Called by
+      //    keyClash and noteKeys. Author: Moragar. Last modified: 2026-12-12.
+      private function keyRow(param1:String, param2:Boolean):Object
       {
-         if(param1 == null || param1.length != 1 || param1 == "0" || this.dControls == null || this.padUi > 0) { return ""; }
+         if(param1 == null || param1.length != 1 || param1 == "0" || this.dControls == null || this.padUi > 0) { return null; }
          var want:String = param1.toUpperCase();
          var i:int = 0;
          while(i < this.dControls.length)
          {
             var row:Object = this.dControls[i];
-            if(row != null && pcLabel(String(row.strButtonName)).toUpperCase() == want) { return String(row.strUserEventName); }
+            if(row != null && pcLabel(String(row.strButtonName)).toUpperCase() == want && builderRow(row) == param2) { return row; }
             i++;
          }
-         return "";
+         return null;
+      }
+
+      // Purpose: tell whether a Horizon key is also mapped by the game in this menu.
+      // Inputs: a one-character key label. Outputs: the game's event name, or "" when
+      //    free. Only the contexts the game runs in the ship builder count: the control
+      //    map lists gameplay and flight keys too, and a key bound there does nothing
+      //    while the builder is open. (Asking every context gave the Hide all key, H,
+      //    to a gameplay action, so the plugin was never told to watch for it.)
+      // Dependencies: keyRow; keyboard names only.
+      // Author: Moragar. Last modified: 2026-12-12.
+      internal function keyClash(param1:String):String
+      {
+         var row:Object = this.keyRow(param1,true);
+         return row != null ? String(row.strUserEventName) : "";
+      }
+
+      // Purpose: with the probe on, one log line that says which of Horizon's three
+      //    keys are live, so a key that does nothing can be explained from the log
+      //    alone. Nothing is read or written without the probe, as for the
+      //    controller's bindings (notePadMap).
+      // Inputs: none; reads the three key settings and the control map. Outputs: when
+      //    the answer changed, KEYS hide=<key|off|game:event> find=<...> assign=<...>
+      //    [outside=<key>:<context>:<event>,...]: the key Horizon watches for, off for
+      //    a key turned off, game:<event> for a key left to the game because a builder
+      //    context has it. outside= lists a key another context of the game has too,
+      //    which does not take it from Horizon. Key, event and context names only.
+      // Dependencies: keyRow, note. Called when the control map, the device or a key
+      //    setting changes, and when the probe is turned on. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-12.
+      internal function noteKeys():void
+      {
+         if(!this.debugOn) { return; }
+         var names:Array = ["hide","find","assign"];
+         var keys:Array = [this.keyHide,this.keyFind,this.keyAssign];
+         var line:String = "KEYS";
+         var outside:Array = [];
+         var i:int = 0;
+         while(i < keys.length)
+         {
+            var key:String = String(keys[i]);
+            var live:Boolean = key.length == 1 && key != "0";
+            var row:Object = live ? this.keyRow(key,true) : null;
+            line += " " + names[i] + "=" + (!live ? "off" : (row != null ? "game:" + String(row.strUserEventName) : key.toUpperCase()));
+            var other:Object = live ? this.keyRow(key,false) : null;
+            if(other != null) { outside.push(key.toUpperCase() + ":" + String(other.sContextName) + ":" + String(other.strUserEventName)); }
+            i++;
+         }
+         if(outside.length > 0) { line += " outside=" + outside.join(","); }
+         if(line == this.keysNoted) { return; }
+         this.keysNoted = line;
+         this.note(line);
       }
 
       // The character code the DLL watches for a Horizon key; 0 when off or taken by the game.
@@ -4321,8 +4381,9 @@ package
          k.put(label,this.hideAll ? "SHOW ALL" : "HIDE ALL");
          k.fit(label);
          // Hide all has a keyboard key and no controller button: with a controller in
-         // use the button is drawn without a key cap.
-         var capLabel:String = !this.padOn && this.keyHide.length > 0 && this.keyHide != "0" ? this.keyHide : "";
+         // use the button is drawn without a key cap. So is a key the game has in the
+         // builder: that key is the game's, and a cap would name a key that does nothing.
+         var capLabel:String = !this.padOn && this.keyHide.length > 0 && this.keyHide != "0" && this.keyClash(this.keyHide).length == 0 ? this.keyHide : "";
          var bw:Number = 12 + k.u(18) + 8 + label.width + (capLabel.length > 0 ? 10 + k.u(24) : 0) + 12;
          k.card(g,bx,0,bw,h,7);
          if(this.hideAll) { k.outline(g,bx,0,bw,h,7,k.accent,1); }

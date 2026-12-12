@@ -305,7 +305,7 @@ struct KeyCall {
 //    field gets its letters as characters, not here). Slash while a popup is open and no field
 //    is typing becomes "find" so Settings search can open. Otherwise only Horizon's own keys are
 //    taken: Ctrl+L for Arrange (when enabled), and the hide, find and assign keys the movie
-//    names in STATE (0 when off or when the game maps the same key; the assign key is also 0
+//    names in STATE (0 when off or when the game maps the same key in the ship builder; the assign key is also 0
 //    while the movie shows no part to assign, so the key is then the game's).
 inline KeyCall KeyPress(unsigned vk, int ch, bool ctrl, bool alt, bool shift, bool repeat, const InputState& s)
 {
