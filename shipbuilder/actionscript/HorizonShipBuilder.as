@@ -256,7 +256,17 @@ package
       internal var dVariant:Object;
       internal var dHelp:Array;
       internal var dControls:Array;
+      // The device the game says is in use (its uiController): 0 is keyboard and
+      // mouse, anything above is a controller (setPad).
       internal var padUi:uint = 0;
+      // The game's value for "no device told yet".
+      private static const PAD_UNSET:uint = 4294967295;
+      // The device the game's menu object last showed (syncPad); PAD_UNSET until seen.
+      internal var docUi:uint = PAD_UNSET;
+      // How many "event=button" pairs one PADMAP log line carries, and the most lines
+      // written for one switch to the controller (notePadMap).
+      private static const PADMAP_PER_LINE:int = 10;
+      private static const PADMAP_LINES:int = 16;
       internal var dFlight:Object;
       internal var dColorInit:Object;
       internal var dColorSel:Object;
@@ -2274,7 +2284,7 @@ package
          this.sub("ModuleInfo",function(param1:Object):void { onModuleInfo(param1); });
          this.sub("ModuleVariant",function(param1:Object):void { dVariant = param1; mark("Module"); browser.invalidate(); });
          this.sub("ShipBuilderHelpList",function(param1:Object):void { dHelp = param1.aHelpList as Array; if(dHelp == null) { dHelp = []; } mark("Hints"); hangarFeed("prompts","",null); });
-         this.sub("ControlMapData",function(param1:Object):void { dControls = param1.vMappedEvents as Array; if(dControls == null) { dControls = []; } padUi = uint(param1.uiController); markAll(); });
+         this.sub("ControlMapData",function(param1:Object):void { onControlMap(param1); });
          this.sub("FlightCheckData",function(param1:Object):void { dFlight = param1; mark("Flight"); });
          this.sub("ColorInitializationData",function(param1:Object):void { dColorInit = param1; colors.onInit(param1); mark("Colors"); });
          this.sub("ColorSelectionData",function(param1:Object):void { dColorSel = param1; colors.onSelection(param1); mark("Colors"); });
@@ -2456,6 +2466,133 @@ package
          this.browser.learn(param1);
          this.mark("Module");
          this.hangarModule(param1);
+      }
+
+      // Purpose: the game's ControlMapData feed: which button each user event is on,
+      //    and which device is in use. The game sends it again when the player goes
+      //    from the keyboard and mouse to a controller or back.
+      // Inputs: the feed's data (vMappedEvents, uiController). Outputs: dControls and
+      //    padUi; every panel is marked, so each key cap is drawn again with the
+      //    labels of the device in use.
+      // Dependencies: setPad, markAll. Runs once per feed, not per frame.
+      // Author: Moragar. Last modified: 2026-12-12.
+      internal function onControlMap(param1:Object):void
+      {
+         this.dControls = param1.vMappedEvents as Array;
+         if(this.dControls == null) { this.dControls = []; }
+         this.setPad(uint(param1.uiController),"feed");
+         this.markAll();
+      }
+
+      // True while the game says a controller is in use. Horizon's own keyboard keys
+      // (Hide all, Find) are then drawn without a key cap, and a popup's close cap is
+      // the game's Cancel button (closeCap).
+      internal function get padOn():Boolean
+      {
+         return this.padUi > 0;
+      }
+
+      // Purpose: take the device the game reports. Inputs: its uiController value and
+      //    where it was read ("feed": the ControlMapData feed, "doc": the game's own
+      //    menu object, syncPad). Outputs: padUi. A change between the keyboard and a
+      //    controller writes one log line (PAD ui= src= rows=), and with the probe on
+      //    the controller's bindings (notePadMap). No button or key name is logged
+      //    without the probe.
+      // Dependencies: note, notePadMap. Runs on a feed or a settle frame that found a
+      //    change.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function setPad(param1:uint, param2:String):void
+      {
+         var ui:uint = param1 == PAD_UNSET ? 0 : param1;
+         var changed:Boolean = (ui > 0) != (this.padUi > 0);
+         this.padUi = ui;
+         if(!changed) { return; }
+         this.note("PAD ui=" + ui + " src=" + param2 + " rows=" + (this.dControls != null ? this.dControls.length : 0));
+         if(this.debugOn && ui > 0) { this.notePadMap(); }
+      }
+
+      // Purpose: follow the game's device between ControlMapData feeds. The game's
+      //    menu object keeps the device in use too (uiController). When that value
+      //    changes to the other kind of device than the feed last told Horizon, the
+      //    bar would show the other device's keys until the next feed.
+      // Inputs: none; reads host.uiController. Outputs: when the menu object's value
+      //    changed since it was last seen and names the other kind of device, the
+      //    control map is read again from the game's data (the same ControlMapData
+      //    the feed carries), padUi follows, and every panel is marked. The latest
+      //    change wins: a value that did not change never overrides a later feed, so
+      //    the two cannot flip each other back and forth. The first value seen counts
+      //    only when it names a controller (a menu object the game never updates
+      //    stays on its first value and must not turn a controller's prompts off).
+      //    Nothing when the menu object has no such value or the game has not set it.
+      // Dependencies: setPad, markAll, BSUIDataManager.GetDataFromClient. Called from
+      //    adapt, so on settle frames only: one read and one comparison there.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function syncPad():void
+      {
+         var ui:uint = PAD_UNSET;
+         try
+         {
+            var told:* = this.host != null ? this.host["uiController"] : null;
+            if(told != null) { ui = uint(told); }
+         }
+         catch(err:Error) { ui = PAD_UNSET; }
+         if(ui == PAD_UNSET || ui == this.docUi) { return; }
+         var first:Boolean = this.docUi == PAD_UNSET;
+         this.docUi = ui;
+         if((ui > 0) == (this.padUi > 0) || (first && ui == 0)) { return; }
+         try
+         {
+            var live:Object = BSUIDataManager.GetDataFromClient("ControlMapData").data;
+            if(live != null && live.vMappedEvents is Array) { this.dControls = live.vMappedEvents as Array; }
+         }
+         catch(err2:Error) { }
+         this.setPad(ui,"doc");
+         this.markAll();
+      }
+
+      // Purpose: with the probe on, write which button the game has each user event
+      //    on while a controller is in use, so the bindings of this menu can be read
+      //    from one log. Inputs: none; reads dControls. Outputs: PADMAP lines of
+      //    "context:event=button" pairs, PADMAP_PER_LINE to a line and at most
+      //    PADMAP_LINES lines. Event, context and button names only.
+      // Dependencies: note. Called by setPad on a switch to the controller, with the
+      //    probe on. Author: Moragar. Last modified: 2026-12-12.
+      private function notePadMap():void
+      {
+         var rows:Array = this.dControls != null ? this.dControls : [];
+         var pairs:Array = [];
+         var lines:int = 0;
+         var i:int = 0;
+         while(i < rows.length && lines < PADMAP_LINES)
+         {
+            var row:Object = rows[i];
+            if(row != null)
+            {
+               var names:Array = row.aButtonName as Array;
+               var button:String = names != null && names.length > 1 ? names.join("+") : String(row.strButtonName);
+               var context:String = row.sContextName != null ? String(row.sContextName) : "";
+               pairs.push((context.length > 0 ? context + ":" : "") + String(row.strUserEventName) + "=" + button);
+            }
+            i++;
+            if(pairs.length == PADMAP_PER_LINE || (i == rows.length && pairs.length > 0))
+            {
+               this.note("PADMAP " + pairs.join(" "));
+               pairs = [];
+               lines++;
+            }
+         }
+      }
+
+      // Purpose: the key cap a Horizon popup shows on its close button. Inputs: none.
+      // Outputs: "ESC" with the keyboard, as before; with a controller the button the
+      //    game has Cancel on, or "B" when the control map does not name one.
+      // Dependencies: padUi, keyName. Runs when a popup is painted.
+      // Author: Moragar. Last modified: 2026-12-12.
+      internal function closeCap():String
+      {
+         if(!(this.padUi > 0)) { return "ESC"; }
+         var cap:String = this.keyName("Cancel");
+         return cap.length > 0 ? cap : "B";
       }
 
       // Purpose: tell whether a Horizon key is also mapped by the game in this menu.
@@ -2869,6 +3006,7 @@ package
             return;
          }
          if(this.callbackHeld) { return; }
+         this.syncPad();
          var hangar:Boolean = this.nativeOn("HangarInfoPanel_mc");
          var builder:Boolean = this.nativeOn("PowerAllocation_mc");
          var colorOn:Boolean = this.nativeOn("ColorPicker_mc");
@@ -3798,7 +3936,9 @@ package
          var label:TextField = k.text(13,HsbKit.TEXT,true,1.5);
          k.put(label,this.hideAll ? "SHOW ALL" : "HIDE ALL");
          k.fit(label);
-         var capLabel:String = this.keyHide.length > 0 && this.keyHide != "0" ? this.keyHide : "";
+         // Hide all has a keyboard key and no controller button: with a controller in
+         // use the button is drawn without a key cap.
+         var capLabel:String = !this.padOn && this.keyHide.length > 0 && this.keyHide != "0" ? this.keyHide : "";
          var bw:Number = 12 + k.u(18) + 8 + label.width + (capLabel.length > 0 ? 10 + k.u(24) : 0) + 12;
          k.card(g,bx,0,bw,h,7);
          if(this.hideAll) { k.outline(g,bx,0,bw,h,7,k.accent,1); }

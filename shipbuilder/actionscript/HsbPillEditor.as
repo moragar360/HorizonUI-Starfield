@@ -64,7 +64,7 @@ package
          var y:Number = 24;
          var title:TextField = k.label(this,pad,y,this.orig == null ? "NEW PILL" : "EDIT PILL",18,HsbKit.TEXT,true,3);
          k.label(this,pad + title.width + 10,y + (title.height - k.u(20)) / 2 + 1,(this.tabName + " list").toUpperCase(),13,HsbKit.MUTED,false,2,k.u(240));
-         var capW:Number = k.keycap(this,w - pad - k.u(40),y - 2,"ESC",HsbKit.LABEL,k.u(24));
+         var capW:Number = k.closeCap(this,w - pad - k.u(40),y - 2,this.hsb.closeCap(),k.u(24));
          this.hit(w - pad - capW - 4,y - 6,capW + 8,k.u(32),"close");
          y = 80;
          k.label(this,pad,y,"NAME",13,k.accent,true,2);

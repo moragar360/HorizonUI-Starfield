@@ -368,7 +368,7 @@ package
          var pad:Number = 18;
          var w:Number = k.u(413);
          k.label(this,pad,16,this.title,12,k.accent,true,2);
-         var capW:Number = k.keycap(this,w - pad - k.u(40),12,"ESC",HsbKit.LABEL,k.u(22));
+         var capW:Number = k.closeCap(this,w - pad - k.u(40),12,this.hsb.closeCap(),k.u(22));
          this.hit(w - pad - capW - 4,8,capW + 8,k.u(30),"close");
          var y:Number = 16 + k.u(30);
          k.icon(g,"diamond",pad,y + 3,14,k.accent,1);

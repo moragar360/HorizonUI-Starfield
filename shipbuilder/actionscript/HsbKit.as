@@ -932,6 +932,20 @@ package
          return Math.max(h,tf.textWidth + this.u(12));
       }
 
+      // Purpose: the close cap in a popup's corner. With the keyboard it is "ESC",
+      //    drawn where it always was. With a controller the label is the game's
+      //    Cancel button, which is narrower: it is moved right so its right edge is
+      //    where ESC's would be, and the press area the popup records still covers it.
+      // Inputs: the sprite, the x the ESC cap starts at, y, the label
+      //    (HorizonShipBuilder.closeCap) and the cap height. Outputs: the cap width.
+      // Dependencies: keycap, keycapWidth. Runs when a popup is painted.
+      // Author: Moragar. Last modified: 2026-12-12.
+      internal function closeCap(param1:Sprite, param2:Number, param3:Number, param4:String, param5:Number):Number
+      {
+         var x:Number = param4 == "ESC" ? param2 : param2 + this.keycapWidth("ESC",param5) - this.keycapWidth(param4,param5);
+         return this.keycap(param1,x,param3,param4,LABEL,param5);
+      }
+
       // Diff chip: green when higher, red when lower, as the game's HigherValue/LowerValue frames.
       internal function diffChip(param1:Sprite, param2:Number, param3:Number, param4:String, param5:Boolean, param6:Number = 0):Number
       {

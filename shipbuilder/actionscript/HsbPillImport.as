@@ -193,7 +193,7 @@ package
          var h:Number = Math.min(k.u(717),Number(r.height) - 40);
          var pad:Number = 22;
          k.label(this,pad,18,"IMPORT PILLS",18,HsbKit.TEXT,true,3);
-         var capW:Number = k.keycap(this,w - pad - k.u(40),16,"ESC",HsbKit.LABEL,k.u(24));
+         var capW:Number = k.closeCap(this,w - pad - k.u(40),16,this.hsb.closeCap(),k.u(24));
          this.hit(w - pad - capW - 4,12,capW + 8,k.u(32),"close");
          k.label(this,pad,50,"Files found in " + FOLDER_TEXT,13,HsbKit.LABEL,false,0,w - pad * 2);
          var top:Number = 50 + k.u(26);

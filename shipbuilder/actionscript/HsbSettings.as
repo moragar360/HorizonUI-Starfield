@@ -692,15 +692,22 @@ package
          while(i < 6) { k.fill(g,param1 + 14 + i * 16,param2 + 48,10,10,2,k.accent,1); i++; }
       }
 
+      // Purpose: the foot of the window: which keys work it, then CANCEL and OK.
+      // Inputs: the window's width and height. Outputs: the legend of the device in
+      //    use: the keyboard's keys, or with a controller the D-pad and the buttons
+      //    the game has Accept and Cancel on (footKeys).
+      // Dependencies: footKeys, HsbKit. Runs when the window is painted.
+      // Author: Moragar. Last modified: 2026-12-12.
       private function paintFoot(param1:Number, param2:Number):void
       {
          var k:HsbKit = this.kit;
          var g:Graphics = this.gfx;
          var fy:Number = param2 - this.px(46);
          k.hline(g,0,fy,param1,HsbKit.TEXT,0.1);
-         k.label(this,16,fy + 16,"KEYBOARD",9,HsbKit.MUTED,true,1,90);
+         var pad:Boolean = this.hsb.padOn;
+         k.label(this,16,fy + 16,pad ? "CONTROLLER" : "KEYBOARD",9,HsbKit.MUTED,true,1,90);
          var x:Number = 108;
-         var pairs:Array = [["UP/DN","SELECT"],["L/R","CHANGE"],["ENTER","OK"],["ESC","CANCEL"],["/","SEARCH"]];
+         var pairs:Array = pad ? this.footKeys() : [["UP/DN","SELECT"],["L/R","CHANGE"],["ENTER","OK"],["ESC","CANCEL"],["/","SEARCH"]];
          var i:int = 0;
          while(i < pairs.length && x < param1 - 220)
          {
@@ -724,6 +731,18 @@ package
          var canW:Number = k.buttonWidth("CANCEL",44);
          k.button(this,param1 - 16 - okW,fy + 9,"OK","accent","ok",null,28,okW);
          k.button(this,param1 - 16 - okW - 8 - canW,fy + 9,"CANCEL","outline","cancel",null,28,canW);
+      }
+
+      // Purpose: the foot's legend with a controller. Inputs: none. Outputs: pairs of
+      //    a button and what it does here. The buttons are the ones the game has
+      //    Accept and Cancel on, as words the label face can show; search has no
+      //    controller button and is left out.
+      // Dependencies: HorizonShipBuilder.keyName and closeCap, HsbKit.capWords.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function footKeys():Array
+      {
+         var ok:String = this.hsb.keyName("Accept");
+         return [["D-PAD","SELECT / CHANGE"],[HsbKit.capWords(ok.length > 0 ? ok : "A"),"OK"],[HsbKit.capWords(this.hsb.closeCap()),"CANCEL"]];
       }
 
       private function paintFind():void

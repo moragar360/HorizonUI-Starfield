@@ -87,7 +87,7 @@ package
          k.fill(g,chipX,chipY,chip.width + 16,chipH,chipH / 2,k.accentDim(0.18),1);
          k.outline(g,chipX,chipY,chip.width + 16,chipH,chipH / 2,k.accent,saved ? 1 : 0.5);
          this.add(chip,chipX + 8,chipY + (chipH - chip.height) / 2);
-         var capW:Number = k.keycap(this,w - pad - k.u(38),chipY - 1,"ESC",HsbKit.LABEL,k.u(24));
+         var capW:Number = k.closeCap(this,w - pad - k.u(38),chipY - 1,this.hsb.closeCap(),k.u(24));
          this.hit(w - pad - capW - 4,chipY - 5,capW + 8,k.u(32),"close");
          y += title.height + 10;
          k.label(this,pad,y,"Pick up to " + HsbPillModel.MAX_COLUMNS + ". Drag to reorder. Name is always first.",13,HsbKit.LABEL,false,0,w - pad * 2);

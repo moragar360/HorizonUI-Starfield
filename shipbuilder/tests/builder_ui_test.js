@@ -93,8 +93,9 @@ function load() {
 	const Columns = harness.loadClass(path.join(asDir, "HsbColumns.as"), env);
 	const Colors = harness.loadClass(path.join(asDir, "HsbColors.as"), env);
 	const Dialog = harness.loadClass(path.join(asDir, "HsbDialog.as"), env);
+	const Settings = harness.loadClass(path.join(asDir, "HsbSettings.as"), env);
 	const kit = Kit.create();
-	return { env, Kit, Box, Hub, Browser, Columns, Colors, Dialog, kit };
+	return { env, Kit, Box, Hub, Browser, Columns, Colors, Dialog, Settings, kit };
 }
 
 // The filled rectangles a panel drew, in drawing order.
@@ -214,6 +215,224 @@ scenario("the bound key of an event is always a label the cap can show", () => {
 	expect(clash(odd, "q") === "Letter" && clash(odd, "h") === "" && clash(odd, "\u0436") === "", "the clash check for Horizon's own keys is unchanged (" + JSON.stringify([clash(odd, "q"), clash(odd, "h")]) + ")");
 });
 
+// ---- 1b. the controller ------------------------------------------------------------------
+
+// The game's prompt list in the builder with a module selected, and the two control maps
+// the game sends for it: the keyboard and mouse, and a controller.
+const BAR_HELP = [
+	{ sText: "Options", sEvent: "Options", bDisplayed: true }, { sText: "Pan", sEvent: "Pan", bDisplayed: true },
+	{ sText: "Color", sEvent: "Color", bDisplayed: true }, { sText: "Delete", sEvent: "Delete", bDisplayed: true },
+	{ sText: "Attach", sEvent: "Accept", bDisplayed: true }, { sText: "Exit", sEvent: "Cancel", bDisplayed: true },
+];
+const mapRows = (list) => list.map((r) => ({ strUserEventName: r[0], strButtonName: r[1], aButtonName: [r[1]], sContextName: r[2] || "" }));
+const KEYBOARD_MAP = { uiController: 0, vMappedEvents: mapRows([["Options", "LCtrl"], ["Pan", "Mouse3"], ["Color", "j"], ["Delete", "Delete"], ["Accept", "Space"], ["Cancel", "Tab"], ["PrevCategory", "q"], ["NextCategory", "t"]]) };
+const PAD_MAP = { uiController: 1, vMappedEvents: mapRows([["Options", "Xenon_Select", "ShipBuilder"], ["Pan", "Xenon_LS"], ["Color", "Xenon_L3"], ["Delete", "Xenon_X"], ["Accept", "Xenon_A"], ["Cancel", "Xenon_B"], ["PrevCategory", "Xenon_L1"], ["NextCategory", "Xenon_R1"]]) };
+const KEYBOARD_CAPS = ["L Ctrl", "Mouse3", "J", "Delete", "Space", "Tab"];
+const PAD_CAPS = ["VIEW", "LS", "L3", "X", "A", "B"];
+
+// Purpose: a hub with the real prompt bar, cluster and control-map code and stand-ins
+//    for the rest. Outputs: the hub, its log, and caps(): the key caps on the bar, in
+//    order (every text on the bar that is not a prompt's own word).
+function barHub(t, extra) {
+	t.env.HorizonShipBuilder = t.Hub.statics;
+	t.env.HsbBrowser = t.Browser.statics;
+	t.env.GlobalFunc.NameToTextMap = Object.assign({}, t.env.GlobalFunc.NameToTextMap, { PCLCtrl: "L Ctrl", PCMouse3: "Mouse3", PCDelete: "Delete", PCSpace: "Space", PCTab: "Tab" });
+	const notes = [];
+	const hub = Object.create(t.Hub.proto);
+	Object.assign(hub, {
+		kit: t.kit,
+		hints: screen.build(t.Box, null, [t.kit]),
+		cluster: screen.build(t.Box, null, [t.kit]),
+		vis: { Hints: true, Cluster: true, Module: true },
+		wantVis: {},
+		collapsed: {},
+		hideAll: false,
+		keyHide: "H",
+		keyFind: "/",
+		dHelp: BAR_HELP,
+		dControls: [],
+		padUi: 0,
+		docUi: 4294967295,
+		debugOn: false,
+		host: {},
+		marks: 0,
+		note: (line) => notes.push(line),
+		markAll() { this.marks++; },
+		collapseButton() {},
+		place() {},
+	}, extra || {});
+	const words = BAR_HELP.map((h) => h.sText.toUpperCase()).concat(["ASSIGN"]);
+	const caps = () => { hub.paintHints(); return screen.textsOf(hub.hints).map((f) => f.text).filter((s) => words.indexOf(s) < 0); };
+	return { hub, notes, caps };
+}
+
+scenario("with a controller in use every prompt on the bar is a controller button", () => {
+	const t = load();
+	const w = barHub(t);
+	w.hub.onControlMap(KEYBOARD_MAP);
+	expect(same(w.caps(), KEYBOARD_CAPS), "with the keyboard and mouse the bar shows their keys (" + JSON.stringify(w.caps()) + ")");
+	expect(w.hub.padOn === false && w.notes.length === 0 && w.hub.marks === 1, "the keyboard is what the bar starts on: nothing is logged, and the feed marks every panel");
+	// The player picks up the controller: the game sends its control map again.
+	w.hub.onControlMap(PAD_MAP);
+	expect(same(w.caps(), PAD_CAPS), "with a controller the same prompts show its buttons (" + JSON.stringify(w.caps()) + ")");
+	expect(KEYBOARD_CAPS.every((c) => w.caps().indexOf(c) < 0), "and not one keyboard or mouse name is left on the bar");
+	expect(w.hub.padOn === true && w.hub.marks === 2 && same(w.notes, ["PAD ui=1 src=feed rows=8"]), "one log line says the device changed, and every panel is marked for a repaint (" + JSON.stringify(w.notes) + ")");
+	// The same map again (the game sends it for other reasons too): no second line.
+	w.hub.onControlMap(PAD_MAP);
+	expect(w.notes.length === 1 && w.hub.marks === 3, "a feed that changes no device logs nothing");
+	// Back to the mouse.
+	w.hub.onControlMap(KEYBOARD_MAP);
+	expect(same(w.caps(), KEYBOARD_CAPS) && w.hub.padOn === false && w.notes[1] === "PAD ui=0 src=feed rows=8", "back on the keyboard and mouse the keys come back (" + JSON.stringify(w.caps()) + ")");
+	// A PlayStation controller: the game's own button names, drawn as shapes.
+	const ps = { uiController: 3, vMappedEvents: mapRows([["Options", "PSN_Select"], ["Pan", "PSN_LS"], ["Color", "PSN_L3"], ["Delete", "PSN_X"], ["Accept", "PSN_A"], ["Cancel", "PSN_B"]]) };
+	w.hub.onControlMap(ps);
+	w.hub.paintHints();
+	expect(w.hub.padOn === true && screen.textsOf(w.hub.hints).every((f) => inFace(f.text)) && pathsOf(w.hub.hints).length > 0, "a PlayStation controller's buttons are shapes and words the label face has");
+	// A feed with no device value (not told yet) is the keyboard, as before.
+	const none = barHub(t);
+	none.hub.onControlMap({ vMappedEvents: KEYBOARD_MAP.vMappedEvents });
+	none.hub.onControlMap({ uiController: 4294967295, vMappedEvents: KEYBOARD_MAP.vMappedEvents });
+	expect(none.hub.padOn === false && none.notes.length === 0, "a feed that names no device is taken as the keyboard");
+});
+
+scenario("the bar follows the game's own device flag between feeds", () => {
+	const t = load();
+	const w = barHub(t);
+	let reads = 0;
+	t.env.BSUIDataManager = { GetDataFromClient: (name) => { reads++; return name === "ControlMapData" ? { data: PAD_MAP } : null; } };
+	w.hub.onControlMap(KEYBOARD_MAP);
+	w.hub.marks = 0;
+	// The game's menu object agrees with the feed, or has nothing to say: nothing happens.
+	w.hub.host = { uiController: 0 };
+	w.hub.syncPad();
+	w.hub.host = {};
+	w.hub.syncPad();
+	w.hub.host = { uiController: 4294967295 };
+	w.hub.syncPad();
+	w.hub.host = null;
+	w.hub.syncPad();
+	expect(w.hub.marks === 0 && reads === 0 && w.notes.length === 0 && w.hub.padOn === false, "while the game's menu agrees with the feed, or says nothing, nothing is read, marked or logged");
+	w.hub.host = { uiController: 0 };
+	// The menu object is on the controller and the feed's listener was not told.
+	w.hub.host = { uiController: 1 };
+	w.hub.syncPad();
+	expect(w.hub.padOn === true && w.hub.dControls === PAD_MAP.vMappedEvents && reads === 1, "when the game's menu is on the controller, the control map is read again from the game's data");
+	expect(w.hub.marks === 1 && same(w.notes, ["PAD ui=1 src=doc rows=8"]), "every panel is marked once and the log says where the change was seen (" + JSON.stringify(w.notes) + ")");
+	expect(same(w.caps(), PAD_CAPS), "and the bar shows the controller's buttons (" + JSON.stringify(w.caps()) + ")");
+	w.hub.syncPad();
+	expect(w.hub.marks === 1 && reads === 1 && w.notes.length === 1, "the next settle frame finds them equal and does nothing");
+	// The game's data cannot be read: the device still follows, with the map Horizon has.
+	t.env.BSUIDataManager = { GetDataFromClient: () => { throw new Error("no provider"); } };
+	w.hub.host = { uiController: 0 };
+	w.hub.syncPad();
+	expect(w.hub.padOn === false && w.hub.dControls === PAD_MAP.vMappedEvents && w.notes[1] === "PAD ui=0 src=doc rows=8", "a failed read of the game's data changes the device and keeps the map");
+	// A value that did not change never overrides a later feed.
+	w.hub.onControlMap(PAD_MAP);
+	const before = w.hub.marks;
+	w.hub.syncPad();
+	w.hub.syncPad();
+	expect(w.hub.padOn === true && w.hub.marks === before && w.notes.length === 3, "a later feed wins over a menu value that did not change: the two never flip each other");
+	// The first value seen counts only when it names a controller.
+	const stale = barHub(t, { host: { uiController: 0 } });
+	stale.hub.onControlMap(PAD_MAP);
+	stale.hub.syncPad();
+	expect(stale.hub.padOn === true && stale.notes.length === 1, "a menu object first seen on the keyboard does not turn a controller's prompts off");
+	t.env.BSUIDataManager = { GetDataFromClient: () => ({ data: PAD_MAP }) };
+	const late = barHub(t, { host: { uiController: 2 } });
+	late.hub.onControlMap(KEYBOARD_MAP);
+	late.hub.syncPad();
+	expect(late.hub.padOn === true && same(late.notes, ["PAD ui=2 src=doc rows=8"]) && same(late.caps(), PAD_CAPS), "a menu object first seen on a controller turns them on");
+	// adapt calls it on a settle frame, before anything is painted.
+	const adapt = String(t.Hub.proto.adapt);
+	expect(adapt.indexOf("syncPad()") > 0 && adapt.indexOf("syncPad()") < adapt.indexOf("paintDirty()"), "the check runs in adapt, ahead of the paints");
+});
+
+scenario("with the probe on, a switch to the controller writes the controller's bindings, names only", () => {
+	const t = load();
+	const w = barHub(t, { debugOn: true });
+	const many = [];
+	for (let i = 0; i < 23; i++) many.push(["Event" + i, "Xenon_A", i % 2 ? "ShipBuilder" : ""]);
+	const feed = { uiController: 1, vMappedEvents: mapRows(many).concat([{ strUserEventName: "Zoom", strButtonName: "", aButtonName: ["Xenon_L2", "Xenon_R2"], sContextName: "" }, null]) };
+	w.hub.onControlMap(feed);
+	const lines = w.notes.filter((n) => n.indexOf("PADMAP ") === 0);
+	expect(w.notes[0] === "PAD ui=1 src=feed rows=25" && lines.length === 3, "the device line, then the bindings ten to a line (" + w.notes.length + " lines)");
+	expect(lines[0].indexOf("PADMAP Event0=Xenon_A ShipBuilder:Event1=Xenon_A ") === 0 && lines[2] === "PADMAP Event20=Xenon_A ShipBuilder:Event21=Xenon_A Event22=Xenon_A Zoom=Xenon_L2+Xenon_R2", "each pair is context:event=button, and two buttons on one event are joined (" + lines[2] + ")");
+	// Capped: a very long map cannot fill the log.
+	const huge = [];
+	for (let i = 0; i < 400; i++) huge.push(["E" + i, "Xenon_B"]);
+	const big = barHub(t, { debugOn: true });
+	big.hub.onControlMap({ uiController: 1, vMappedEvents: mapRows(huge) });
+	expect(big.notes.filter((n) => n.indexOf("PADMAP ") === 0).length === 16, "at most sixteen lines are written for one switch");
+	// Without the probe, and on the keyboard, none.
+	const quiet = barHub(t);
+	quiet.hub.onControlMap(feed);
+	const keys = barHub(t, { debugOn: true });
+	keys.hub.onControlMap(KEYBOARD_MAP);
+	expect(same(quiet.notes, ["PAD ui=1 src=feed rows=25"]) && keys.notes.length === 0, "no bindings are written without the probe, or for the keyboard");
+});
+
+scenario("Horizon's own keyboard keys show no cap with a controller, and a popup closes on the game's Cancel button", () => {
+	const t = load();
+	const w = barHub(t);
+	const clusterTexts = () => { w.hub.paintCluster(); return screen.textsOf(w.hub.cluster).map((f) => f.text); };
+	w.hub.onControlMap(KEYBOARD_MAP);
+	const wide = (() => { w.hub.paintCluster(); return w.hub.cluster.boxW; })();
+	expect(same(clusterTexts(), ["HIDE ALL", "H"]), "with the keyboard Hide all shows its key (" + JSON.stringify(clusterTexts()) + ")");
+	expect(w.hub.closeCap() === "ESC", "and a popup's close cap is ESC, as before");
+	w.hub.onControlMap(PAD_MAP);
+	expect(same(clusterTexts(), ["HIDE ALL"]) && w.hub.cluster.boxW < wide, "with a controller the button has no key cap and is that much narrower (" + JSON.stringify(clusterTexts()) + ")");
+	expect(w.hub.cluster.hits.some((h) => h.id === "hide") && w.hub.cluster.hits.some((h) => h.id === "gear"), "both buttons still take a press");
+	expect(w.hub.closeCap() === "B", "a popup's close cap is the button the game has Cancel on");
+	w.hub.onControlMap({ uiController: 3, vMappedEvents: mapRows([["Cancel", "PSN_B"]]) });
+	expect(w.hub.closeCap() === "\u25CB" && t.Kit.statics.capShapes(w.hub.closeCap()) !== null, "on a PlayStation controller it is the circle, drawn as a shape");
+	w.hub.onControlMap({ uiController: 1, vMappedEvents: [] });
+	expect(w.hub.closeCap() === "B", "a control map with no Cancel still gives a button to show");
+
+	// The column chooser's close cap follows the device.
+	const pc = chooser(t, 4);
+	const pad = chooser(t, 4);
+	const capOf = (c) => { c.pop.paint(); const close = c.pop.hits.find((h) => h.id === "close"); return screen.textsOf(c.pop).filter((f) => f.x >= close.x && f.x <= close.x + close.w && f.y >= close.y - 2 && f.y <= close.y + close.h).map((f) => f.text); };
+	Object.assign(pad.hub, { padUi: 1, dControls: PAD_MAP.vMappedEvents });
+	expect(same(capOf(pc), ["ESC"]) && same(capOf(pad), ["B"]), "the column chooser shows ESC with the keyboard and B with a controller (" + JSON.stringify([capOf(pc), capOf(pad)]) + ")");
+	// The narrower cap ends where ESC ends, inside the area that takes the press.
+	const edges = (c, label) => {
+		const field = screen.textsOf(c.pop).find((x) => x.text === label);
+		const capW = t.kit.keycapWidth(label, t.kit.u(24));
+		const mid = field.x + field.width / 2;
+		const close = c.pop.hits.find((h) => h.id === "close");
+		return { left: mid - capW / 2, right: mid + capW / 2, hitLeft: close.x, hitRight: close.x + close.w };
+	};
+	const esc = edges(pc, "ESC");
+	const b = edges(pad, "B");
+	expect(Math.abs(esc.right - b.right) < 0.01 && b.left > esc.left, "the controller's cap ends where ESC ends (" + esc.right.toFixed(1) + " / " + b.right.toFixed(1) + ")");
+	expect(b.left >= b.hitLeft && b.right <= b.hitRight && esc.left >= esc.hitLeft && esc.right <= esc.hitRight, "and each cap lies inside its press area");
+
+	// The Settings window's legend.
+	const foot = (hsb) => {
+		const s = screen.build(t.Box, t.Settings, [t.kit], false);
+		s.hsb = hsb;
+		s.paintFoot(1000, 600);
+		return screen.textsOf(s).map((f) => f.text);
+	};
+	const hubOn = (map) => { const h = barHub(t).hub; h.onControlMap(map); return h; };
+	expect(same(foot(hubOn(KEYBOARD_MAP)), ["KEYBOARD", "UP/DN", "SELECT", "L/R", "CHANGE", "ENTER", "OK", "ESC", "CANCEL", "/", "SEARCH", "OK", "CANCEL"]), "the Settings legend is the keyboard's, word for word as before");
+	expect(same(foot(hubOn(PAD_MAP)), ["CONTROLLER", "D-PAD", "SELECT / CHANGE", "A", "OK", "B", "CANCEL", "OK", "CANCEL"]), "with a controller it names the D-pad and the game's Accept and Cancel buttons (" + JSON.stringify(foot(hubOn(PAD_MAP))) + ")");
+	const psFoot = foot(hubOn({ uiController: 3, vMappedEvents: mapRows([["Accept", "PSN_A"], ["Cancel", "PSN_B"]]) }));
+	expect(psFoot[3] === "CROSS" && psFoot[5] === "CIRCLE" && psFoot.every((s) => inFace(s)), "PlayStation buttons are spelled out, since the legend is text (" + JSON.stringify(psFoot) + ")");
+
+	// The Find field's key cap.
+	const find = (padOn) => {
+		const b = screen.build(t.Box, t.Browser, [t.kit], false);
+		Object.assign(b, { hsb: { padOn, keyFind: "/" }, findOn: false, findText: "", readOnly: false });
+		b.findBox(10, 10, 300, 34, "Find a part");
+		return screen.textsOf(b).map((f) => f.text);
+	};
+	expect(same(find(false), ["Find a part", "/"]) && same(find(true), ["Find a part"]), "the Find field shows its key with the keyboard only (" + JSON.stringify([find(false), find(true)]) + ")");
+	// The category grid's hint line names the key that leaves it.
+	const word = (hsb) => t.Browser.proto.closeWord.call({ hsb });
+	expect(word({ padOn: false }) === "Esc" && word({ padOn: true, closeCap: () => "B" }) === "B" && word({ padOn: true, closeCap: () => "\u25CB" }) === "CIRCLE", "the category grid's hint says Esc, or the controller's Cancel button as a word (" + [word({ padOn: true, closeCap: () => "\u25CB" })].join() + ")");
+});
+
 // ---- 2. the column chooser ---------------------------------------------------------------
 
 // Purpose: the chooser over a browser stub. Inputs: how many columns the tab offers, the
@@ -228,6 +447,10 @@ function chooser(t, count, viewH, scale, shown) {
 		viewRect: () => ({ x: 0, y: 0, width: 1920, height: viewH || 1080 }),
 		closePop: (pop, ok) => { pop.onClose(ok); },
 		note() {},
+		padUi: 0,
+		dControls: [],
+		keyName(ev) { return t.Hub.proto.keyName.call(this, ev); },
+		closeCap() { return t.Hub.proto.closeCap.call(this); },
 	};
 	const browser = {
 		tabColumns: () => state.shown.slice(),

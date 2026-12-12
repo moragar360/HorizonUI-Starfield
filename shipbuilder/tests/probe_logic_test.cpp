@@ -6022,6 +6022,50 @@ static void CheckPlacedAssign(const fs::path& root)
 		"the log and the readme say how a module on the ship is assigned, that the card hides with the game's own, and how to check both in game");
 }
 
+// The device in use: the bar's key caps follow the game's control map and its menu object,
+// with no listener, timer or file of Horizon's own.
+static void CheckController(const fs::path& root)
+{
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
+	const std::string kit = ReadFile(root / "actionscript" / "HsbKit.as");
+	const std::string readme = ReadFile(root / "README_P0.md");
+
+	Expect(Has(FunctionBody(hub, "listen"), "this.sub(\"ControlMapData\",function(param1:Object):void { onControlMap(param1); });") &&
+			InOrder(FunctionBody(hub, "onControlMap", "internal"), {"this.dControls = param1.vMappedEvents as Array;", "this.setPad(uint(param1.uiController),\"feed\");", "this.markAll();"}) &&
+			InOrder(FunctionBody(hub, "setPad"), {"var ui:uint = param1 == PAD_UNSET ? 0 : param1;", "var changed:Boolean = (ui > 0) != (this.padUi > 0);", "this.padUi = ui;", "if(!changed) { return; }",
+				"this.note(\"PAD ui=\" + ui + \" src=\" + param2 + \" rows=\"", "if(this.debugOn && ui > 0) { this.notePadMap(); }"}),
+		"the control map feed sets the device, and only a change of device is logged (the bindings only with the probe)");
+	const std::string sync = FunctionBody(hub, "syncPad");
+	Expect(InOrder(sync, {"this.host[\"uiController\"]", "if(ui == PAD_UNSET || ui == this.docUi) { return; }", "var first:Boolean = this.docUi == PAD_UNSET;", "this.docUi = ui;",
+				"if((ui > 0) == (this.padUi > 0) || (first && ui == 0)) { return; }", "BSUIDataManager.GetDataFromClient(\"ControlMapData\").data;", "this.setPad(ui,\"doc\");", "this.markAll();"}) &&
+			CountOf(hub, "this.syncPad();") == 1 && InOrder(FunctionBody(hub, "adapt"), {"if(this.callbackHeld) { return; }", "this.syncPad();", "this.paintDirty();"}) &&
+			!Has(sync, "addEventListener") && !Has(sync, "callDll") && !Has(sync, ".send("),
+		"between feeds the device follows the game's menu object, on settle frames only, when its value changed; nothing is listened for or sent");
+	const std::string map = FunctionBody(hub, "notePadMap");
+	Expect(InOrder(map, {"while(i < rows.length && lines < PADMAP_LINES)", "String(row.strUserEventName) + \"=\" + button", "this.note(\"PADMAP \" + pairs.join(\" \"));"}) &&
+			CountOf(hub, "this.notePadMap();") == 1,
+		"the controller's bindings are written by name, capped, from one place");
+	Expect(InOrder(FunctionBody(hub, "closeCap", "internal"), {"if(!(this.padUi > 0)) { return \"ESC\"; }", "var cap:String = this.keyName(\"Cancel\");", "return cap.length > 0 ? cap : \"B\";"}) &&
+			Has(FunctionBody(hub, "paintCluster"), "var capLabel:String = !this.padOn && this.keyHide.length > 0 && this.keyHide != \"0\" ? this.keyHide : \"\";") &&
+			Has(FunctionBody(browser, "findBox"), "var key:String = !this.hsb.padOn && this.hsb.keyFind.length > 0 && this.hsb.keyFind != \"0\" ? this.hsb.keyFind : \"\";") &&
+			Has(FunctionBody(browser, "closeWord"), "return this.hsb.padOn ? HsbKit.capWords(this.hsb.closeCap()) : \"Esc\";") && CountOf(browser, "this.closeWord() + \" returns to the parts\"") == 2 &&
+			InOrder(FunctionBody(kit, "closeCap", "internal"), {"param4 == \"ESC\" ? param2 : param2 + this.keycapWidth(\"ESC\",param5) - this.keycapWidth(param4,param5);", "return this.keycap(param1,x,param3,param4,LABEL,param5);"}),
+		"with a controller Horizon's keyboard keys show no cap, and a popup's close cap is the game's Cancel button, ending where ESC ends");
+	for(const char* name : {"HsbDialog.as", "HsbPillEditor.as", "HsbColumns.as", "HsbPillImport.as"})
+	{
+		const std::string pop = ReadFile(root / "actionscript" / name);
+		Expect(CountOf(pop, "k.closeCap(this,") == 1 && Has(pop, "this.hsb.closeCap(),") && !Has(pop, "\"ESC\",HsbKit.LABEL"), std::string(name) + " draws its close cap from the device in use");
+	}
+	const std::string settings = ReadFile(root / "actionscript" / "HsbSettings.as");
+	Expect(InOrder(FunctionBody(settings, "paintFoot"), {"var pad:Boolean = this.hsb.padOn;", "pad ? \"CONTROLLER\" : \"KEYBOARD\"",
+				"pad ? this.footKeys() : [[\"UP/DN\",\"SELECT\"],[\"L/R\",\"CHANGE\"],[\"ENTER\",\"OK\"],[\"ESC\",\"CANCEL\"],[\"/\",\"SEARCH\"]];"}) &&
+			Has(FunctionBody(settings, "footKeys"), "[[\"D-PAD\",\"SELECT / CHANGE\"],[HsbKit.capWords(ok.length > 0 ? ok : \"A\"),\"OK\"],[HsbKit.capWords(this.hsb.closeCap()),\"CANCEL\"]]"),
+		"the Settings legend is the keyboard's as before, and the controller's with a controller");
+	Expect(Has(readme, "- The device in use.") && Has(readme, "`PAD ui=<n> src=<feed|doc> rows=<n>`") && Has(readme, "`PADMAP`") && Has(readme, "20. Controller prompts."),
+		"the readme says how the prompts follow the device, what is logged, and how to check it in game");
+}
+
 static void CheckCardPreview(const fs::path& root)
 {
 	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
@@ -6169,6 +6213,7 @@ int main()
 	CheckUpgradeStrip(repo, root);
 	CheckCardPreview(root);
 	CheckPlacedAssign(root);
+	CheckController(root);
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";

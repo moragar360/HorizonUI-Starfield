@@ -4686,6 +4686,13 @@ package
          this.invalidate();
       }
 
+      // The key that closes the category grid, as a word in a hint line: Esc with the
+      // keyboard, the game's Cancel button with a controller (hsb.closeCap).
+      private function closeWord():String
+      {
+         return this.hsb.padOn ? HsbKit.capWords(this.hsb.closeCap()) : "Esc";
+      }
+
       internal function startFind():void
       {
          if(this.readOnly) { return; }
@@ -6225,7 +6232,7 @@ package
          var stepLb:String = HsbKit.capWords(this.hsb.keyName("PrevCategory"));
          var stepRb:String = HsbKit.capWords(this.hsb.keyName("NextCategory"));
          var hint:TextField = k.text(13,HsbKit.MUTED);
-         k.put(hint,"Pick a category \u00B7 " + (stepLb.length > 0 ? stepLb : "LB") + " / " + (stepRb.length > 0 ? stepRb : "RB") + " step \u00B7 Esc returns to the parts");
+         k.put(hint,"Pick a category \u00B7 " + (stepLb.length > 0 ? stepLb : "LB") + " / " + (stepRb.length > 0 ? stepRb : "RB") + " step \u00B7 " + this.closeWord() + " returns to the parts");
          k.fit(hint,param1 - param2 * 2);
          this.add(hint,param2,y);
          y += hint.height + 2;
@@ -6398,7 +6405,8 @@ package
          var clearS:Number = k.u(22);
          k.fit(t,param3 - 80 - (hasText ? clearS + 6 : 0));
          this.add(t,param1 + 34,param2 + (param4 - t.height) / 2);
-         var key:String = this.hsb.keyFind.length > 0 && this.hsb.keyFind != "0" ? this.hsb.keyFind : "";
+         // Find has a keyboard key and no controller button: no cap with a controller.
+         var key:String = !this.hsb.padOn && this.hsb.keyFind.length > 0 && this.hsb.keyFind != "0" ? this.hsb.keyFind : "";
          var capX:Number = param1 + param3 - 10 - k.u(26);
          if(key.length > 0 && live) { k.keycap(this,capX,param2 + (param4 - k.u(22)) / 2,key,HsbKit.LABEL); }
          if(live) { this.hit(param1,param2,param3,param4,"find"); }
@@ -7767,7 +7775,7 @@ package
          var hint:TextField = this.gridHint;
          var lb:String = HsbKit.capWords(this.hsb.keyName("PrevCategory"));
          var rb:String = HsbKit.capWords(this.hsb.keyName("NextCategory"));
-         k.put(hint,"Pick a category \u00B7 " + (lb.length > 0 ? lb : "LB") + " / " + (rb.length > 0 ? rb : "RB") + " step \u00B7 Esc returns to the parts");
+         k.put(hint,"Pick a category \u00B7 " + (lb.length > 0 ? lb : "LB") + " / " + (rb.length > 0 ? rb : "RB") + " step \u00B7 " + this.closeWord() + " returns to the parts");
          k.fit(hint,param1 - param2 * 2);
          hint.x = param2;
          hint.y = y;
