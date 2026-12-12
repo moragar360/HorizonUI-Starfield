@@ -223,8 +223,8 @@ package
       internal var keyAssign:String = "N";
       // Keys/AssignPad: the controller's road to the same prompt. "auto" takes the
       // first user event of PAD_ASSIGN_EVENTS that has a button the game's control
-      // map gives to nothing else, "0" is off, any other value is a user event name
-      // the player chose. padAssignEvent is the event in use now ("" for none) and
+      // map gives to nothing else in the builder, "0" is off, any other value is a
+      // user event name the player chose. padAssignEvent is the event in use now ("" for none) and
       // padAssignButton the control map's name of its button ("" when the map names
       // none that is the event's alone).
       internal var padAssign:String = "auto";
@@ -238,6 +238,15 @@ package
       // a press of the others reaching the menu under its own name. A player can
       // still name one with Keys/AssignPad.
       private static const PAD_ASSIGN_EVENTS:Array = ["Select"];
+      // The game's control map lists every input context of the game, not only the
+      // ones it runs while the ship builder is up: a probe log had the View button
+      // on Select in VirtualController and on a gameplay action in MainGameplay.
+      // What is bound outside the builder cannot act here, so only these contexts
+      // are asked whether a button or a key is taken (builderRow): the builder's
+      // own, by the start of their names, and the two the game runs under every
+      // menu. Compared without case, as the game's own prompt code does.
+      private static const BUILDER_CONTEXT_STEMS:Array = ["ShipBuilder","SpaceshipEditor"];
+      private static const BUILDER_CONTEXTS:Array = ["BasicMenuNav","VirtualController"];
       // Why padButton last found no button: "unlisted", or "shared:<event>".
       private var padWhy:String = "";
       // The last ASSIGN pad line written, so the same answer is logged once.
@@ -2708,15 +2717,45 @@ package
          this.mark("Hints");
       }
 
+      // Purpose: whether a row of the game's control map belongs to the ship builder.
+      // Inputs: one row of ControlMapData.vMappedEvents. Outputs: true for a row of
+      //    one of the builder's contexts (BUILDER_CONTEXT_STEMS, BUILDER_CONTEXTS) and
+      //    for a row that names no context (it cannot be told apart, so it counts);
+      //    false for every other context: its bindings do not act while the builder
+      //    is up.
+      // Dependencies: none. Called by padButton, padSharer and keyClash, which run
+      //    when the control map, the device or a key setting changes, or a key state
+      //    is published. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private static function builderRow(param1:Object):Boolean
+      {
+         var context:String = param1.sContextName != null ? String(param1.sContextName).toLowerCase() : "";
+         if(context.length == 0) { return true; }
+         var i:int = 0;
+         while(i < BUILDER_CONTEXTS.length)
+         {
+            if(context == String(BUILDER_CONTEXTS[i]).toLowerCase()) { return true; }
+            i++;
+         }
+         i = 0;
+         while(i < BUILDER_CONTEXT_STEMS.length)
+         {
+            if(context.indexOf(String(BUILDER_CONTEXT_STEMS[i]).toLowerCase()) == 0) { return true; }
+            i++;
+         }
+         return false;
+      }
+
       // Purpose: the button a controller event is on, when the button is that
       //    event's alone in this menu.
       // Inputs: a user event name. Outputs: the first button the game's control map
-      //    lists for the event and gives to no other event, in any context the map
-      //    lists (an event may be listed in more than one context); "" when the
-      //    map does not list the event with a button (padWhy "unlisted": the game
-      //    would have no button to show for it) or every button of it is another
-      //    event's too (padWhy "shared:<that event>").
-      // Dependencies: ControlMapData (dControls), padSharer. Called by
+      //    lists for the event in a context of the builder (builderRow; an event
+      //    may be listed in more than one) and gives to no other event there; ""
+      //    when the map does not list the event with a button in such a context
+      //    (padWhy "unlisted": the game would have no button to show for it) or
+      //    every button of it is another builder event's too (padWhy
+      //    "shared:<that event>").
+      // Dependencies: ControlMapData (dControls), builderRow, padSharer. Called by
       //    resolveAssignPad. Author: Moragar. Last modified: 2026-12-12.
       private function padButton(param1:String):String
       {
@@ -2726,7 +2765,7 @@ package
          while(i < rows.length)
          {
             var row:Object = rows[i];
-            if(row != null && String(row.strUserEventName) == param1 && row.strButtonName != null && String(row.strButtonName).length > 0)
+            if(row != null && String(row.strUserEventName) == param1 && row.strButtonName != null && String(row.strButtonName).length > 0 && builderRow(row))
             {
                var other:String = this.padSharer(String(row.strButtonName),param1);
                if(other.length == 0)
@@ -2741,8 +2780,10 @@ package
          return "";
       }
 
-      // The first other event the control map has on a button, alone or as one of a
-      // pair; "" when the button is on no event but the one named.
+      // The first other event the control map has on a button in a context of the
+      // builder (builderRow), alone or as one of a pair; "" when the button is on no
+      // event there but the one named. A binding outside the builder is not asked:
+      // the View button is a gameplay action's too, and that action is not live here.
       private function padSharer(param1:String, param2:String):String
       {
          var rows:Array = this.dControls != null ? this.dControls : [];
@@ -2750,7 +2791,7 @@ package
          while(i < rows.length)
          {
             var row:Object = rows[i];
-            if(row != null && String(row.strUserEventName) != param2)
+            if(row != null && String(row.strUserEventName) != param2 && builderRow(row))
             {
                var names:Array = row.aButtonName as Array;
                if(String(row.strButtonName) == param1 || (names != null && names.indexOf(param1) >= 0)) { return String(row.strUserEventName); }

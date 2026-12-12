@@ -6359,13 +6359,20 @@ static void CheckBarAssign(const fs::path& root)
 				"var changed:Boolean = ev != this.padAssignEvent || button != this.padAssignButton;",
 				"var line:String = \"ASSIGN pad=\" + (ev.length > 0 ? ev : \"none\") + \" button=\" + (button.length > 0 ? button : \"none\") + \" set=\" + this.padAssign + (why.length > 0 ? \" why=\" + why : \"\");",
 				"if(!changed && (!(this.padUi > 0) || line == this.padAssignNoted)) { return; }", "this.note(line);", "this.mark(\"Hints\");"}) &&
-			InOrder(FunctionBody(hub, "padButton"), {"this.padWhy = \"unlisted\";", "if(row != null && String(row.strUserEventName) == param1 && row.strButtonName != null && String(row.strButtonName).length > 0)",
+			InOrder(FunctionBody(hub, "padButton"), {"this.padWhy = \"unlisted\";", "if(row != null && String(row.strUserEventName) == param1 && row.strButtonName != null && String(row.strButtonName).length > 0 && builderRow(row))",
 				"var other:String = this.padSharer(String(row.strButtonName),param1);", "if(other.length == 0)", "return String(row.strButtonName);", "this.padWhy = \"shared:\" + other;", "return \"\";"}) &&
-			InOrder(FunctionBody(hub, "padSharer"), {"if(row != null && String(row.strUserEventName) != param2)",
+			InOrder(FunctionBody(hub, "padSharer"), {"if(row != null && String(row.strUserEventName) != param2 && builderRow(row))",
 				"if(String(row.strButtonName) == param1 || (names != null && names.indexOf(param1) >= 0)) { return String(row.strUserEventName); }", "return \"\";"}) &&
 			CountOf(hub, "this.resolveAssignPad();") == 3 &&
 			Has(FunctionBody(hub, "applyKey"), "this.padAssign = /^[A-Za-z0-9_]{1,24}$/.test(v) ? v : \"auto\";"),
 		"the controller's Assign event is the View button's when the game's control map leaves that button free, chosen when the map, the device or the setting changes");
+	// The control map lists every context of the game; only the builder's are asked.
+	Expect(Has(hub, "private static const BUILDER_CONTEXT_STEMS:Array = [\"ShipBuilder\",\"SpaceshipEditor\"];") &&
+			Has(hub, "private static const BUILDER_CONTEXTS:Array = [\"BasicMenuNav\",\"VirtualController\"];") && !Has(hub, "\"MainGameplay\"") &&
+			InOrder(FunctionBody(hub, "builderRow", "private static"), {"var context:String = param1.sContextName != null ? String(param1.sContextName).toLowerCase() : \"\";", "if(context.length == 0) { return true; }",
+				"if(context == String(BUILDER_CONTEXTS[i]).toLowerCase()) { return true; }", "if(context.indexOf(String(BUILDER_CONTEXT_STEMS[i]).toLowerCase()) == 0) { return true; }", "return false;"}) &&
+			Has(readme, "only the contexts the game runs in the builder are asked") && Has(readme, "an event of `MainGameplay` is never the reason"),
+		"a button is free for ASSIGN when no event of the builder's contexts has it: a gameplay binding on the same button is not asked");
 	Expect(InOrder(FunctionBody(hub, "wantsEvent", "public"), {"if(param2 && !capture && this.assignOn && param1.length > 0 && param1 == this.padAssignEvent && this.hotkeysAllowed())", "this.note(\"ASSIGN by=pad\");", "this.openAssign();"}) && Has(hub, "\"Xenon_Select\":\"VIEW\""),
 		"the event's press opens Assign in front of the game's own handling, and its button has a label for the prompt");
 	Expect(InOrder(input, {"int assignChar = 0;", "const int assign = StateInt(line, \"assign\", prev.assignChar);", "s.assignChar = assign >= 0 && assign < 128 ? assign : 0;",

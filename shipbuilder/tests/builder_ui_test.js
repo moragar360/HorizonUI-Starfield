@@ -28,6 +28,9 @@
 // For the Upgrade Ship list: 12. the strip above the list draws the category tiles,
 //    their hint and Find's scope switch in Add Parts and none of them above the
 //    upgrades, where there are no categories to pick.
+// For the game's control map, which lists every input context of the game: 13. the
+//    controller's ASSIGN button is free when no event of the builder's contexts has
+//    it, so a gameplay action on the View button does not take the VIEW cap away.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/builder_ui_test.js
@@ -585,6 +588,29 @@ scenario("the ASSIGN prompt shows the key or the button that opens it, and none 
 	const twice = { uiController: 1, vMappedEvents: mapRows([["Accept", "Xenon_A", "BasicMenuNav"], ["Select", "Xenon_A", "SomeMenu"]].concat(BUILDER_PAD_ROWS)) };
 	w.hub.onControlMap(twice);
 	expect(w.hub.padAssignEvent === "Select" && w.hub.padAssignButton === "Xenon_Select" && cap() === "VIEW", "an event listed twice is taken with the button no other action has (" + cap() + ")");
+	// The game's map lists every context of the game, not only the builder's. As a probe
+	// log had it: the View button is Select in VirtualController and a gameplay action in
+	// MainGameplay. The gameplay action is not live in the builder and takes nothing here.
+	const outside = [["TogglePOV", "Xenon_Select", "MainGameplay"], ["Jump", "Xenon_Y", "MainGameplay"], ["Sprint", "Xenon_L3", "MainGameplay"]];
+	for (const [how, rows] of [["listed before the builder's rows", outside.concat(BUILDER_PAD_ROWS)], ["listed after them", BUILDER_PAD_ROWS.concat(outside)],
+		["named in another case", [["TogglePOV", "Xenon_Select", "MAINGAMEPLAY"]].concat(BUILDER_PAD_ROWS)]]) {
+		w.hub.onControlMap(PAD_MAP);
+		const before = w.padNotes.length;
+		w.hub.onControlMap({ uiController: 1, vMappedEvents: mapRows(rows) });
+		expect(w.hub.padAssignEvent === "Select" && w.hub.padAssignButton === "Xenon_Select", "the View button is a gameplay action's too, " + how + ": auto still takes Select (" + w.hub.padAssignEvent + ", " + w.hub.padAssignButton + ")");
+		expect(cap() === "VIEW" && w.texts().indexOf("ASSIGN") === w.texts().length - 1, "and the ASSIGN prompt shows the VIEW cap (" + cap() + ")");
+		expect(w.padNotes.length === before + 1 && w.padNotes[before] === "ASSIGN pad=Select button=Xenon_Select set=auto", "the log names the event and the button, with no reason against it (" + w.padNotes[before] + ")");
+	}
+	// Every context of the builder still counts, whatever its case.
+	for (const context of ["ShipBuilder_Selected", "ShipBuilder", "SpaceshipEditor", "spaceshipeditor", "BasicMenuNav", "VirtualController", ""]) {
+		w.hub.onControlMap({ uiController: 1, vMappedEvents: mapRows(outside.concat(BUILDER_PAD_ROWS, [["Duplicate", "Xenon_Select", context]])) });
+		expect(w.hub.padAssignEvent === "" && cap() === "" && w.padNotes[w.padNotes.length - 1] === "ASSIGN pad=none button=none set=auto why=shared:Duplicate",
+			"a builder action on the View button still keeps it (context " + (context.length > 0 ? context : "not named") + ": " + w.padNotes[w.padNotes.length - 1] + ")");
+	}
+	// Select bound only outside the builder is no button to show here.
+	const away = BUILDER_PAD_ROWS.filter((r) => r[0] !== "Select").concat([["Select", "Xenon_Select", "MainGameplay"]]);
+	w.hub.onControlMap({ uiController: 1, vMappedEvents: mapRows(away) });
+	expect(w.hub.padAssignEvent === "" && cap() === "" && w.padNotes[w.padNotes.length - 1] === "ASSIGN pad=none button=none set=auto why=unlisted", "an event the map lists only outside the builder is not taken (" + w.padNotes[w.padNotes.length - 1] + ")");
 	// The setting: off, or an event the player named.
 	w.hub.onControlMap(builder);
 	t.Hub.proto.applyKey.call(w.hub, "padassign", "0");
