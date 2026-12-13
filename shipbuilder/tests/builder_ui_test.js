@@ -1067,6 +1067,57 @@ scenario("every Settings info icon has its i centered inside its ring, in both m
 	}
 });
 
+// Item: what the COMPACT switch in the Settings header is wired to. It is the parts
+//    list's row density, a third control for Layout/Density beside the DENSITY row and
+//    the two density buttons on the list's table bar. It is not a dead switch.
+// Purpose: the whole Settings window on the stand-in screen, over a hub stand-in.
+// Inputs: hub fields to set over the defaults. Outputs: the window s (painted once),
+//    the hub, the settings it queued (saved) and the panels it marked (marks).
+function settingsWindow(t, extra) {
+	t.env.HsbBrowser = t.Browser.statics;
+	t.env.HorizonShipBuilder = t.Hub.statics;
+	const saved = [];
+	const marks = [];
+	const fields = { accent: 9, accentHex: "", follow: false, coreFound: false, opacity: 1, margin: 34, browserWidth: 0, browserHeight: 0, uiScale: 1, density: "compact", groupMode: "both",
+		rememberLayout: true, partMenu: true, showConflict: true, probeOverlay: false, keyHide: "H", keyFind: "/", keyAssign: "N", collapsed: {}, startOpen: {}, columnSets: {}, lay: {}, browser: null, padOn: false };
+	// Any hub method the window calls on the way does nothing.
+	const hub = new Proxy(Object.assign(fields, { setSetting: (section, key, value) => saved.push(section + "." + key + "=" + value), mark: (key) => marks.push(String(key)),
+		groupCaption: t.Hub.proto.groupCaption, accentColor: () => 0xE8C547, keyClash: () => "", viewRect: () => ({ x: 0, y: 0, width: 1920, height: 1080 }) }, extra || {}),
+	{ get(target, name) { return name in target ? target[name] : () => {}; } });
+	const s = screen.build(t.Box, t.Settings, [t.kit], false);
+	s.hsb = hub;
+	s.editing = "";
+	s.findHits = [];
+	s.rowYs = [];
+	// The keyboard ring is HsbBox's (a super call the harness does not convert); rows
+	// and the sidebar show focus with their own fill, which is what these tests read.
+	s.drawFocus = () => {};
+	s.before = s.snapshot();
+	s.paint();
+	return { s, hub, saved, marks };
+}
+
+scenario("the Settings header COMPACT switch is the parts list's row density, saved as Layout/Density", () => {
+	const t = load();
+	const { s, hub, saved, marks } = settingsWindow(t);
+	const press = s.hits.find((x) => String(x.id) === "compact");
+	const label = screen.textsOf(s).find((f) => String(f.text) === "COMPACT");
+	expect(press !== undefined && label !== undefined && label.x >= press.x && label.x + label.lineWidth <= press.x + press.w, "the header has the COMPACT switch");
+	// ON is compact rows; a press makes the list detailed, marks the parts window, and reads OFF.
+	const state = () => { const f = screen.textsOf(s).find((x) => (String(x.text) === "ON" || String(x.text) === "OFF") && x.y < 40 && x.x > press.x && x.x < press.x + press.w); return f ? String(f.text) : "none"; };
+	expect(state() === "ON" && hub.density === "compact", "it reads ON while the list's rows are compact (" + state() + ")");
+	s.onAct("compact", null);
+	expect(hub.density === "detailed" && marks.indexOf("Browser") >= 0 && state() === "OFF", "a press sets the list to detailed rows, repaints the parts window, and reads OFF (" + hub.density + ", " + state() + ")");
+	expect(s.valueText("density") === "Detailed", "the DENSITY row of PARTS, LIST shows the same value");
+	s.commit();
+	expect(same(saved, ["Layout.Density=detailed"]), "OK saves it as Layout.Density, the key the DENSITY row and the table bar's buttons write (" + JSON.stringify(saved) + ")");
+	s.onAct("compact", null);
+	expect(hub.density === "compact" && state() === "ON", "a second press is compact again");
+	s.setDrop("density", "detailed");
+	s.paint();
+	expect(state() === "OFF", "and the DENSITY row moves the header switch, since the two are one setting");
+});
+
 // ---- 2. the column chooser ---------------------------------------------------------------
 
 // Purpose: the chooser over a browser stub. Inputs: how many columns the tab offers, the

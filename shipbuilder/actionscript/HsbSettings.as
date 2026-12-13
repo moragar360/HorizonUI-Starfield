@@ -273,6 +273,13 @@ package
          k.fill(g,ax,11,aw,30,6,k.accent,1);
          this.add(arr,ax + 14,18);
          this.hit(ax,11,aw,30,"arrange");
+         // The COMPACT switch is not a leftover of the HUD's header, where it sets
+         // compact HUD cards: here it is the parts list's row density (ON is the
+         // 37 px compact rows, OFF the 50 px detailed ones), the same value as
+         // PARTS > LIST > DENSITY and the two density buttons on the list's table
+         // bar, saved as Layout/Density. It changes nothing on screen while the
+         // parts window shows the category grid or Flight Check, whose rows have
+         // one height, and the Settings window covers most of the list.
          var cw:Number = 156;
          var cx:Number = ax - 8 - cw;
          k.fill(g,cx,11,cw,30,15,HsbKit.TEXT,0.04);

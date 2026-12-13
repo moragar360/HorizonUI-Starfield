@@ -541,6 +541,19 @@ static void CheckSettings()
 	Expect(!Accepts("Layout", "UiScale", "1.31") && !Accepts("Layout", "UiScale", "0.79"), "UiScale refuses others");
 	Expect(Accepts("Layout", "Density", "compact", "compact", 1) && Accepts("Layout", "Density", "Detailed", "detailed", 0) && !Accepts("Layout", "Density", "big"),
 		"Density is compact or detailed");
+	{
+		// The COMPACT switch in the Settings header is this setting: it steps the
+		// DENSITY row, whose only effect is the parts list's row height. The category
+		// grid and the Flight Check list have one row height, so it shows nothing there.
+		const std::string st = ReadFile(root / "actionscript" / "HsbSettings.as");
+		const std::string br = ReadFile(root / "actionscript" / "HsbBrowser.as");
+		Expect(InOrder(FunctionBody(st, "paintHead"), {"\"COMPACT\"", "this.switchAt(cx + cw - 8,26,this.hsb.density != \"detailed\",true);", "this.hit(cx,11,cw,30,\"compact\");"}) &&
+				Has(FunctionBody(st, "onAct", "override internal"), "case \"compact\": this.flip(\"compact\"); break;") &&
+				Has(FunctionBody(st, "flip"), "else if(param1 == \"compact\") { this.step(\"density\",1); }") &&
+				Has(FunctionBody(st, "commit"), "if(String(b.density) != h.density) { h.setSetting(\"Layout\",\"Density\",h.density); }") &&
+				Has(FunctionBody(br, "paint", "internal"), "this.pitch = this.hsb.density == \"detailed\" || this.grid || this.readOnly ? k.u(50) : k.u(37);"),
+			"the Settings header's COMPACT switch is the parts list's row density (Layout/Density), not a dead control");
+	}
 	Expect(Accepts("Layout", "GroupByMaker", "0", "off", 0) && Accepts("Layout", "GroupByMaker", "1", "maker", 0) &&
 			Accepts("Layout", "GroupByMaker", "type", "type", 0) && Accepts("Layout", "GroupByMaker", "Both", "both", 1) &&
 			Accepts("Layout", "GroupByMaker", "tag", "tag", 0) && Accepts("Layout", "GroupByMaker", "TAG", "tag", 0) &&
