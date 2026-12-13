@@ -827,8 +827,8 @@ pin("p >= 97 && p <= 122 && c >= 65 && c <= 90", "the camel split is a lowercase
 expect(src.indexOf('"$1 $2"') < 0, "the HUD does not pass $1 $2 to replace");
 pin('var sb:String = String(b.sub).length > 0 ? String(b.sub) : sys;', "a game subtitle is kept, and an empty one falls back to the body system");
 pin('var nm:String = String(b.txt).length > 0 ? String(b.txt) : "Affliction";', "an alert without a name uses Affliction");
-pin('out.push({"key":"p:" + icon,"name":pos ? "Buff" : "Affliction","sub":sys,"kind":kind,"env":false,"pos":pos,"icon":icon,"cat":icon.replace(new RegExp("_(Negative|Positive)$"),"")});', "a plain effect chip is Affliction plus the body system (a _Positive buff is Buff; the glyph follows the icon)");
-pin('{"name":"Affliction","kind":"injury","env":false}', "the F11 preview uses Affliction as the fallback title");
+pin('out.push({"key":"p:" + icon,"name":nm,"sub":subOut.length > 0 ? subOut : null,"kind":kind,"env":false,"pos":pos,"icon":icon,"cat":icon.replace(new RegExp("_(Negative|Positive)$"),"")});', "a plain injury uses the body group as its title and does not repeat it");
+pin('{"name":"Affliction","kind":"injury","env":false,"pos":false}', "the F11 preview uses Affliction as the fallback title");
 pin('var lab:TextField = this.hzT(p,this.hzLt(i == 0 ? "HEALTH" : "OXYGEN"),50,y + 9,150,13,"sb","acc",2);', "the Vitals labels are SemiBold 13 / acc / 2");
 	pin('this.hzHdr19(lab);', "the Vitals labels still go through hzHdr19");
 	pin('this.hzT(p,"--",HZ_VN_W - 14 - 160,y + 4,160,20,"sb","main",1,"right");', "the Vitals value text hzVnHp / hzVnO2 is SemiBold 20 / main / 1");
@@ -910,7 +910,7 @@ pin('try { this.hzPpLayout(); this.hzV19Redraw(); } catch(err3:Error) { }\n     
 pin("if(o != null && (o.af13 || o.vit13 || o.chipMin))", "every chip-family and Vitals-copied field is reformatted after a scale change");
 pin("var j:int = 0;\n         this.hzAfFmt13();", "the F11 preview also reformats af13 fields");
 pin('try { this.hzAfRetryLayout(); } catch(errAfS:Error) { }\n         this.hzLaidOut = this.hzLayout();', "the main layout runs after the chip relayout");
-pin("Sample: one affliction and one", "the F11 preview caption says affliction");
+pin('["Max shown " + String(cap) + ". Sustenance "', "the F11 preview caption names the max shown and the sustenance filter");
 expect(src.indexOf("Sample: one injury and one") < 0, "the F11 preview caption no longer says injury");
 pin("var barY:int = this.hzAfBarTop(23 + grow, sz13, 0);", "the exposure bar starts under the field, before its height is known");
 pin("return int(Math.ceil(box) + 2);", "the bar starts two pixels under the text field, which clips the glyphs");
@@ -1178,7 +1178,8 @@ function hzCapH(ts, hs, lrg) {
 }
 function hzAfPlainPers(icon) {
 	const sys = hzPretty(icon);
-	return { name: "Affliction", sub: sys };
+	if (sys && sys.length > 0) return { name: sys, sub: null };
+	return { name: "Affliction", sub: null };
 }
 function hzAfAlertChip(txt, sub, icon) {
 	const sys = hzPretty(icon);
@@ -1191,7 +1192,7 @@ function hzAfAlertChip(txt, sub, icon) {
 }
 {
 	const plain = hzAfPlainPers("PersonalEffect_CardioRespiratoryCirculatory_Negative");
-	expect(plain.name === "Affliction" && plain.sub === "Cardio Respiratory Circulatory", "after a load the plain chip is Affliction / body system");
+	expect(plain.name === "Cardio Respiratory Circulatory" && plain.sub == null, "after a load the plain chip uses the body group as the title");
 	const named = hzAfAlertChip("Contusions", "", "PersonalEffect_CardioRespiratoryCirculatory_Negative");
 	expect(named.name === "Contusions" && named.sub === "Cardio Respiratory Circulatory" && named.two, "a session alert keeps Contusions and the body system");
 	const empty = hzAfAlertChip("", "", "PersonalEffect_SkeletalMuscular_Negative");

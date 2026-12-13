@@ -89,7 +89,7 @@ const SKIN = "PersonalEffect_Skin_Negative";
 	expect(h.hzAfflCount === 1, "(a) one affliction next to a buff counts 1");
 	expect(h.laid[0].icon === SKIN && h.laid[1].icon === F_POS, "(a) the affliction sorts before the buff (buffs go to +N MORE first)");
 	const neg = h.laid.find((o) => o.icon === SKIN);
-	expect(neg.name === "Affliction" && neg.kind === "injury" && neg.pos === false, "(a) a _Negative effect is still a red Affliction chip");
+	expect(neg.name === "Skin" && (neg.sub == null || neg.sub === "") && neg.kind === "injury" && neg.pos === false, "(a) a body-group injury uses the category as the title and does not repeat it");
 	expect(h.hzJoinEffects([{ sEffectIcon: F_POS }, { sEffectIcon: SKIN }], true) === "Skin", "(a) the classic card text lists afflictions only");
 	expect(h.hzJoinEffects([{ sEffectIcon: F_POS }], true) === "None", "(a) classic card text with only a buff reads None");
 	h.hzV19 = () => false; h.effects([W_POS]);
@@ -97,7 +97,7 @@ const SKIN = "PersonalEffect_Skin_Negative";
 	h.effects([W_NEG]);
 	expect(h.hzAfflCount === 1, "(a) classic card: a debuff counts");
 	// Draw path: green for buffs, red for afflictions. The choice moved into hzAfChipCol
-	// so F11 can pick Dynamic, Single color, or Vanilla red. Dynamic still uses this
+	// so F11 can pick Dynamic, Custom color, or Vanilla red. Dynamic still uses this
 	// same green/red pair. The layout asks for that color once and uses it for the
 	// ring and the title, instead of repeating the pair in the layout body.
 	const lay = fnText(as, "hzAfLayoutChips").body;
@@ -295,6 +295,11 @@ function alertNames(h) { return h.hz27Alerts.map((a) => a.txt).join("|"); }
 	const after = {};
 	for (const o of named.laid) after[o.icon] = o;
 	expect(after["PersonalEffect_SustenanceDrink_Positive_1"].name === "Refreshed" && after["PersonalEffect_SustenanceFood_Positive_2"].name === "Fed", "a live alert replaces only its own sustenance title");
+	const nerve = host(as);
+	nerve.effects(["PersonalEffect_NervousSystem_Negative"]);
+	expect(nerve.laid.length === 1 && nerve.laid[0].name === "Nervous System" && (nerve.laid[0].sub == null || nerve.laid[0].sub === "") && nerve.laid[0].kind === "nerve", "a save reload titles a nervous-system icon with the category, not Affliction");
+	nerve.alerts([["PersonalEffect_NervousSystem_Negative", "Sprain"]]);
+	expect(nerve.laid[0].name === "Sprain", "a live Sprain alert still replaces the category title");
 }
 
 {

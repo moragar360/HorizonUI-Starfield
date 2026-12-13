@@ -3242,6 +3242,9 @@
                case "afflictionsustenance": if(!isNaN(nv)) { this.hzAfSus = this.hzAfSusClamp(int(nv)); } break;
                case "afflictioncolormode": if(!isNaN(nv)) { this.hzAfColMode = Math.max(0,Math.min(2,int(nv))); } break;
                case "afflictioncolorhex": this.hzAfColHexTake(v); break;
+               case "afflictioncolorgoodhex": this.hzAfColGoodTake(v); break;
+               case "afflictionsustenancecolor": if(!isNaN(nv)) { this.hzAfSusCol = Math.max(0,Math.min(1,int(nv))); } break;
+               case "afflictionsustenancecolorhex": this.hzAfSusHexTake(v); break;
                case "planetdetails": this.hzPlanDetails = bv; break;
                case "showtarget":
                   if(this.hzShowTarget && !bv) { this.hz38GiveBackVanilla(); }
@@ -6385,8 +6388,11 @@
             case "AfflictionLayout": return "How affliction chips are arranged: a column of cards, a row of cards, a column of icons, or a row of icons.";
             case "AfflictionMaxChips": return "How many affliction chips show before the rest collapse into +N more. The range is 1 to 10. 4 matches the card you have now. A higher number shows that chip directly instead of +1 more. Text size stays the same.";
             case "AfflictionSustenance": return "Which sustenance effects appear on the afflictions card. Good and bad shows benefits such as Fed and Hydrated and problems such as Malnourished and Dehydrated. Debuffs only hides the benefits and keeps the problems. Off hides every sustenance effect. With Show when set to Only when afflicted, a hidden sustenance effect does not open the card. A benefit that is set to show does open the card while it is active. Injuries and environmental hazards still do.";
-            case "AfflictionColorMode": return "How affliction chips are colored. Dynamic: green for a benefit such as Fed or Hydrated, red for an injury, amber for a mild environmental hazard or being overweight. Single color: one color for every chip (the hex below, or the accent if the hex is empty). Vanilla red: every chip is red. The color changes when the list or this setting changes. Fed and Hydrated are not base-game afflictions. The green benefit chips apply when a survival or needs mod adds those positive effects. Vanilla afflictions use red or amber.";
-            case "AfflictionColorHex": return "The color used when Affliction color is Single color. Example: #FF8800. Empty uses the accent. An invalid value keeps the last good color.";
+            case "AfflictionColorMode": return "How affliction chips are colored. Dynamic: green for a benefit, red for an injury, amber for a mild hazard or overweight. Custom color: the bad color for an injury, hazard, or debuff, and the good color for a benefit. An empty good color uses the bad color, so an older single-color choice stays one color. Vanilla red paints every injury and hazard red. Sustenance chips follow Sustenance color. The color changes when the list or this setting changes.";
+            case "AfflictionColorHex": return "The bad color when Affliction color is Custom color. Injuries, hazards, debuffs, and overweight use it. Example: #FF8800. Empty uses the accent. An older single-color value stays this bad color. An invalid value keeps the last good color.";
+            case "AfflictionColorGoodHex": return "The good color when Affliction color is Custom color. Benefits other than sustenance use it. Empty uses the bad color, so an older one-color choice stays one color. Example: #5EE3A1. An invalid value keeps the last good color.";
+            case "AfflictionSustenanceColor": return "The color of Fed, Hydrated, Malnourished, and Dehydrated. Dynamic keeps green for a benefit and red for a problem. Custom uses one sustenance color for every sustenance chip. This stays separate from Affliction color.";
+            case "AfflictionSustenanceColorHex": return "The color when Sustenance color is Custom. One color covers every sustenance chip. Example: #3DDCFF. Empty uses the accent. An invalid value keeps the last good color.";
             case "HazardStatus": return "A small card that turns red while a hazard is hurting you and green while suit protection is restoring.";
             case "EdgePulse": return "A soft pulse at the edges of the screen when health or oxygen is very low. The center of the view stays clear.";
             case "ShowAmmo": return "Turns the equipment card (weapon, ammo, grenades, Starborn power) on or off.";
@@ -6910,8 +6916,11 @@
             picked.push({"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICON COLUMN","ICON ROW"],"ids":[0,1,2,3],"sub":true});
             picked.push({"k":"AfflictionMaxChips","l":"MAX SHOWN","t":"n","mn":1,"mx":10,"st":1,"sub":true});
             picked.push({"k":"AfflictionSustenance","l":"SUSTENANCE","t":"r","opts":["GOOD & BAD","DEBUFFS ONLY","OFF"],"ids":[0,1,2],"sub":true});
-            picked.push({"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","SINGLE COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true});
-            picked.push({"k":"AfflictionColorHex","l":"CUSTOM AFFLICTION COLOR","t":"h","hex":"AfflictionColorHex","sub":true});
+            picked.push({"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","CUSTOM COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true});
+            picked.push({"k":"AfflictionColorHex","l":"BAD COLOR","t":"h","hex":"AfflictionColorHex","sub":true});
+            picked.push({"k":"AfflictionColorGoodHex","l":"GOOD COLOR","t":"h","hex":"AfflictionColorGoodHex","sub":true});
+            picked.push({"k":"AfflictionSustenanceColor","l":"SUSTENANCE COLOR","t":"r","opts":["DYNAMIC","CUSTOM"],"ids":[0,1],"sub":true});
+            picked.push({"k":"AfflictionSustenanceColorHex","l":"CUSTOM SUSTENANCE COLOR","t":"h","hex":"AfflictionSustenanceColorHex","sub":true});
             picked.push({"k":"AutoCenterVitals","l":"AUTO-CENTER WHEN EQUIPMENT HIDDEN","t":"b","sub":true});
             picked.push({"k":"RegenSliver","l":"HEALING REGEN SLIVER","t":"b","sub":true});
             // SHOW WHEN lives on the old RULES tab, not hz34CardRows; pick cannot restore it.
@@ -6966,8 +6975,11 @@
                {"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICON COLUMN","ICON ROW"],"ids":[0,1,2,3],"sub":true},
                {"k":"AfflictionMaxChips","l":"MAX SHOWN","t":"n","mn":1,"mx":10,"st":1,"sub":true},
                {"k":"AfflictionSustenance","l":"SUSTENANCE","t":"r","opts":["GOOD & BAD","DEBUFFS ONLY","OFF"],"ids":[0,1,2],"sub":true},
-               {"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","SINGLE COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true},
-               {"k":"AfflictionColorHex","l":"CUSTOM AFFLICTION COLOR","t":"h","hex":"AfflictionColorHex","sub":true}
+               {"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","CUSTOM COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true},
+               {"k":"AfflictionColorHex","l":"BAD COLOR","t":"h","hex":"AfflictionColorHex","sub":true},
+               {"k":"AfflictionColorGoodHex","l":"GOOD COLOR","t":"h","hex":"AfflictionColorGoodHex","sub":true},
+               {"k":"AfflictionSustenanceColor","l":"SUSTENANCE COLOR","t":"r","opts":["DYNAMIC","CUSTOM"],"ids":[0,1],"sub":true},
+               {"k":"AfflictionSustenanceColorHex","l":"CUSTOM SUSTENANCE COLOR","t":"h","hex":"AfflictionSustenanceColorHex","sub":true}
             ]);
             this.hz51AddCard(rows,"HazardStatus","HAZARD STATUS","HAZARD STATUS","",null,"HazardScale","HazardCompact", []);
             rows.push({"k":"EdgePulse","l":"LOW HEALTH / O2 SCREEN-EDGE PULSE","t":"b","h":"WARNINGS"});
@@ -7672,6 +7684,8 @@
          else if(this.hzSetHexK == "ObjectRingCustomColor") { this.hzObjRingHex = n; this.hzSetPend.ObjectRingColor = this.hzRingMax(); }
          else if(this.hzSetHexK == "ScanAccentHex") { this.hzSetPend.ScanAccIdx = this.hz40AccPal().length - 1; }
          else if(this.hzSetHexK == "AfflictionColorHex") { this.hzAfColHex = n; this.hzSetPend.AfflictionColorMode = 1; }
+         else if(this.hzSetHexK == "AfflictionColorGoodHex") { this.hzAfColGood = n; this.hzSetPend.AfflictionColorMode = 1; }
+         else if(this.hzSetHexK == "AfflictionSustenanceColorHex") { this.hzAfSusHex = n; this.hzSetPend.AfflictionSustenanceColor = 1; }
          this.hzSetLive(this.hzSetPend);
       }
       private function hz51QmClear() : void
@@ -9403,22 +9417,26 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var capMini:int = this.hzAfMaxClamp(p != null && p.AfflictionMaxChips != undefined ? int(p.AfflictionMaxChips) : this.hzAfMax);
             var susMini:int = this.hzAfSus;
             this.hzAfSus = this.hzAfSusClamp(p != null && p.AfflictionSustenance != undefined ? int(p.AfflictionSustenance) : this.hzAfSus);
-            var keptN:int = 0;
-            for each(var sm:Object in this.hzAfPvList()) { if(this.hzAfSusKeep(sm)) { keptN++; } }
+            var keptPv:Array = [];
+            for each(var sm:Object in this.hzAfPvList()) { if(this.hzAfSusKeep(sm)) { keptPv.push(sm); } }
             this.hzAfSus = susMini;
-            var shownN:int = this.hzAfShownCount(keptN, capMini);
-            var moreN:int = keptN - shownN;
+            var colPrev:Object = this.hzAfColPeek(p);
+            try
+            {
+            var shownN:int = this.hzAfShownCount(keptPv.length, capMini);
+            var moreN:int = keptPv.length - shownN;
             var across:Boolean = lay == 1 || lay == 3;
             var slot:Number = across ? Math.min(18,(cw - 16) / Math.max(1,shownN)) : Math.min(16,(ch - 10) / Math.max(1,shownN));
             var ai:int = 0;
             while(ai < shownN)
             {
+               var mk:uint = this.hzAfChipCol(keptPv[ai]);
                if(lay >= 2)
                {
                   var rr:Number = Math.max(2,slot * 0.28);
                   var ix:Number = across ? cx + 10 + ai * slot + rr : cx + 18;
                   var iy:Number = across ? cy + ch / 2 : cy + 8 + ai * slot + rr;
-                  g.beginFill(acc,0.9); g.drawCircle(ix,iy,rr); g.endFill();
+                  g.beginFill(mk,0.9); g.drawCircle(ix,iy,rr); g.endFill();
                }
                else
                {
@@ -9426,10 +9444,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                   var rh:Number = across ? Math.max(8,ch - 16) : Math.max(4,slot - 3);
                   var ax:Number = across ? cx + 8 + ai * slot : cx + 8;
                   var ay:Number = across ? cy + 6 : cy + 4 + ai * slot;
-                  g.beginFill(acc,0.22); g.drawRoundRect(ax,ay,rw,rh,3,3); g.endFill();
+                  g.beginFill(mk,0.55); g.drawRoundRect(ax,ay,rw,rh,3,3); g.endFill();
                }
                ai++;
             }
+            }
+            finally { this.hzAfColPut(colPrev); }
             var layName:String = lay == 3 ? "ICON ROW" : (lay == 2 ? "ICON COLUMN" : (lay == 1 ? "ROW" : "COLUMN"));
             this.hz51T(b,layName + "  " + String(capMini) + (moreN > 0 ? "  +" + String(moreN) : ""),cx + 8,cy + ch + 4,cw,8,"sb",uint(T.lab),0.4);
          }
@@ -9736,7 +9756,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       private function hzSetCurrent() : Object
       {
-         var cur:Object = {"ShowJetpack":this.hzShowJetpack,"JetpackAutoHide":this.hzJetpackAutoHide,"ShowVitals":this.hzShowVitals,"ShowPlanet":this.hzShowPlanet,"ShowAfflictions":this.hzShowAfflictions,"AfflictionsAutoHide":this.hzAfflAutoHide,"ShowAmmo":this.hzShowAmmo,"AmmoOnlyWhenDrawn":this.hzAmmoOnlyWhenDrawn,"ShowQuests":this.hzShowQuests,"ShowCompass":this.hzShowCompass,"VehicleExitPill":this.hzVehOn,"CompassMarkers":this.hzShowCompassMarkers,"CardOpacity":this.hzCardOpacity,"CardBgOpacity":this.hzCardBgOpacity,"CardShadow":this.hzCardShadow,"ContainerOpacity":this.hzContOpacity,"SettingsOpacity":this.hzSetWinOpacity,"AccentColor":Math.max(0,Math.min(this.hzAccPal().length - 1,this.hzAccentChoice)),"Margin":this.hzMargin,"Compact":this.hzCompact,"SmoothBars":this.hzSmoothBars,"FadeCards":this.hzFadeCards,"CombatDim":this.hzCombatDim,"DimOpacity":this.hzDimAlpha,"HazardAlert":this.hzHazardAlert,"CardColor":Math.max(0,Math.min(this.hzCardPal().length - 1,this.hzCardColor)),"HudScale":this.hzHudScale,"AutoCenterVitals":this.hzAutoCenterVitals,"JetpackRule":this.hzRuleJetpack,"VitalsRule":this.hzRuleVitals,"PlanetRule":this.hzRulePlanet,"AfflictionsRule":this.hzRuleAffl,"AmmoRule":this.hzRuleAmmo,"QuestsRule":this.hzRuleQuests,"CompassRule":this.hzRuleCompass,"SettingsKey":this.hzSettingsKeyName,"ShowFollowers":this.hzCmpFollowers,"TextTone":this.hzTextTone,"FontFace":this.hzFontFace,"Font":this.hzFontFam,"PlanetDetails":this.hzPlanDetails,"ShowTarget":this.hzShowTarget,"TargetAnchor":this.hzTgAnchor,"TargetShowValue":this.hzTgShowValue,"ShowLocations":this.hzCmpLocations,"ShowShip":this.hzCmpShip,"ShowEnemies":this.hzCmpEnemies,"ShowPlayerMarker":this.hzCmpPlayerMark,"TextScale":this.hzTextScale,"TextOpacity":this.hzTextOpacity,"ContainerScale":this.hzTgScale,"ScreenHeight":this.hzScrH,"CrosshairStyle":this.hzXhStyle,"ObjectRing":this.hzObjRing,"ObjectRingColor":this.hzObjRingCol,"HeaderStyle":this.hzHeaderStyle,"TextShadow":this.hzTextShadow,"TimeLine1":this.hzTimeLine1,"TimeLine2":this.hzTimeLine2,"TimeDisplay":this.hzTimeLegacyOf(this.hzTimeLine1,this.hzTimeLine2),"ClockFormat":this.hzClockFmt,"TempUnit":this.hzTempUnit,"AfflictionLayout":this.hzAfLayout,"AfflictionMaxChips":this.hzAfMax,"AfflictionSustenance":this.hzAfSus,"AfflictionColorMode":this.hzAfColMode,"AfflictionColorHex":this.hzAfColHex >= 0 ? this.hzHex(this.hzAfColHex) : ""};
+         var cur:Object = {"ShowJetpack":this.hzShowJetpack,"JetpackAutoHide":this.hzJetpackAutoHide,"ShowVitals":this.hzShowVitals,"ShowPlanet":this.hzShowPlanet,"ShowAfflictions":this.hzShowAfflictions,"AfflictionsAutoHide":this.hzAfflAutoHide,"ShowAmmo":this.hzShowAmmo,"AmmoOnlyWhenDrawn":this.hzAmmoOnlyWhenDrawn,"ShowQuests":this.hzShowQuests,"ShowCompass":this.hzShowCompass,"VehicleExitPill":this.hzVehOn,"CompassMarkers":this.hzShowCompassMarkers,"CardOpacity":this.hzCardOpacity,"CardBgOpacity":this.hzCardBgOpacity,"CardShadow":this.hzCardShadow,"ContainerOpacity":this.hzContOpacity,"SettingsOpacity":this.hzSetWinOpacity,"AccentColor":Math.max(0,Math.min(this.hzAccPal().length - 1,this.hzAccentChoice)),"Margin":this.hzMargin,"Compact":this.hzCompact,"SmoothBars":this.hzSmoothBars,"FadeCards":this.hzFadeCards,"CombatDim":this.hzCombatDim,"DimOpacity":this.hzDimAlpha,"HazardAlert":this.hzHazardAlert,"CardColor":Math.max(0,Math.min(this.hzCardPal().length - 1,this.hzCardColor)),"HudScale":this.hzHudScale,"AutoCenterVitals":this.hzAutoCenterVitals,"JetpackRule":this.hzRuleJetpack,"VitalsRule":this.hzRuleVitals,"PlanetRule":this.hzRulePlanet,"AfflictionsRule":this.hzRuleAffl,"AmmoRule":this.hzRuleAmmo,"QuestsRule":this.hzRuleQuests,"CompassRule":this.hzRuleCompass,"SettingsKey":this.hzSettingsKeyName,"ShowFollowers":this.hzCmpFollowers,"TextTone":this.hzTextTone,"FontFace":this.hzFontFace,"Font":this.hzFontFam,"PlanetDetails":this.hzPlanDetails,"ShowTarget":this.hzShowTarget,"TargetAnchor":this.hzTgAnchor,"TargetShowValue":this.hzTgShowValue,"ShowLocations":this.hzCmpLocations,"ShowShip":this.hzCmpShip,"ShowEnemies":this.hzCmpEnemies,"ShowPlayerMarker":this.hzCmpPlayerMark,"TextScale":this.hzTextScale,"TextOpacity":this.hzTextOpacity,"ContainerScale":this.hzTgScale,"ScreenHeight":this.hzScrH,"CrosshairStyle":this.hzXhStyle,"ObjectRing":this.hzObjRing,"ObjectRingColor":this.hzObjRingCol,"HeaderStyle":this.hzHeaderStyle,"TextShadow":this.hzTextShadow,"TimeLine1":this.hzTimeLine1,"TimeLine2":this.hzTimeLine2,"TimeDisplay":this.hzTimeLegacyOf(this.hzTimeLine1,this.hzTimeLine2),"ClockFormat":this.hzClockFmt,"TempUnit":this.hzTempUnit,"AfflictionLayout":this.hzAfLayout,"AfflictionMaxChips":this.hzAfMax,"AfflictionSustenance":this.hzAfSus,"AfflictionColorMode":this.hzAfColMode,"AfflictionColorHex":this.hzAfColHex >= 0 ? this.hzHex(this.hzAfColHex) : "","AfflictionColorGoodHex":this.hzAfColGood >= 0 ? this.hzHex(this.hzAfColGood) : "","AfflictionSustenanceColor":this.hzAfSusCol,"AfflictionSustenanceColorHex":this.hzAfSusHex >= 0 ? this.hzHex(this.hzAfSusHex) : ""};
          try { this.hz26SetCur(cur); } catch(err26:Error) { }
          try { this.hz31SetCur(cur); } catch(err31:Error) { }
          try { this.hz34SetCur(cur); } catch(err34:Error) { }
@@ -11859,6 +11879,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(p.AfflictionSustenance != undefined) { var nAfSus:int = this.hzAfSusClamp(int(p.AfflictionSustenance)); if(nAfSus != this.hzAfSus) { this.hzAfSus = nAfSus; this.hzAfSync(); this.hzLaidOut = false; } }
          if(p.AfflictionColorMode != undefined && this.hzAfColMode != int(p.AfflictionColorMode)) { this.hzAfColMode = Math.max(0,Math.min(2,int(p.AfflictionColorMode))); this.hzAfSync(); }
          if(p.AfflictionColorHex != undefined) { var afhx:int = this.hzAfColHex; this.hzAfColHexTake(String(p.AfflictionColorHex)); if(this.hzAfColHex != afhx) { this.hzAfSync(); } }
+         if(p.AfflictionColorGoodHex != undefined) { var afgx:int = this.hzAfColGood; this.hzAfColGoodTake(String(p.AfflictionColorGoodHex)); if(this.hzAfColGood != afgx) { this.hzAfSync(); } }
+         if(p.AfflictionSustenanceColor != undefined && this.hzAfSusCol != int(p.AfflictionSustenanceColor)) { this.hzAfSusCol = Math.max(0,Math.min(1,int(p.AfflictionSustenanceColor))); this.hzAfSync(); }
+         if(p.AfflictionSustenanceColorHex != undefined) { var afsx:int = this.hzAfSusHex; this.hzAfSusHexTake(String(p.AfflictionSustenanceColorHex)); if(this.hzAfSusHex != afsx) { this.hzAfSync(); } }
          if(p.PlanetDetails != undefined && this.hzPlanDetails != Boolean(p.PlanetDetails)) { this.hzPlanDetails = Boolean(p.PlanetDetails); this.hzPpLayout(); }
          if(rd) { this.hzRedrawBodies(); if(this.hzEqKind.length > 0) { this.hzEqDrawWeapIcon(this.hzEqKind); } this.hzEqDrawAmmoIcon(); }
          this.hzCmpLocations = p.ShowLocations;
@@ -12051,10 +12074,16 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("AfflictionMaxChips=" + this.hzAfMaxClamp(int(p.AfflictionMaxChips != undefined ? p.AfflictionMaxChips : this.hzAfMax)));
          a.push("; Sustenance on the afflictions card: 0 good and bad, 1 debuffs only, 2 off. A hidden effect does not open the card when Show when is Only when afflicted.");
          a.push("AfflictionSustenance=" + this.hzAfSusClamp(int(p.AfflictionSustenance != undefined ? p.AfflictionSustenance : this.hzAfSus)));
-         a.push("; Affliction chip color: 0 dynamic (green benefit, red injury, amber mild hazard or overweight), 1 one color, 2 vanilla red");
+         a.push("; Affliction chip color: 0 dynamic (green benefit, red injury, amber mild hazard or overweight), 1 custom color, 2 vanilla red. Value 1 is the old single-color choice.");
          a.push("AfflictionColorMode=" + int(p.AfflictionColorMode));
-         a.push("; Used when AfflictionColorMode=1. Example #FF8800. Empty uses the accent. A bad value such as #GG0000 keeps the last good color. Applied when the list or this setting changes, not every frame");
+         a.push("; Bad color when AfflictionColorMode=1. Example #FF8800. Empty uses the accent. An older single-color value stays this bad color. A bad value such as #GG0000 keeps the last good color. Applied when the list or this setting changes, not every frame");
          a.push("AfflictionColorHex=" + (this.hzAfColHex >= 0 ? this.hzHex(this.hzAfColHex) : ""));
+         a.push("; Good color when AfflictionColorMode=1. Empty uses the bad color, so an older one-color choice stays one color.");
+         a.push("AfflictionColorGoodHex=" + (this.hzAfColGood >= 0 ? this.hzHex(this.hzAfColGood) : ""));
+         a.push("; Sustenance chip color: 0 dynamic (green benefit, red problem), 1 one custom color. Separate from AfflictionColorMode.");
+         a.push("AfflictionSustenanceColor=" + int(p.AfflictionSustenanceColor != undefined ? p.AfflictionSustenanceColor : this.hzAfSusCol));
+         a.push("; Used when AfflictionSustenanceColor=1. One color for Fed, Hydrated, Malnourished, and Dehydrated. Empty uses the accent.");
+         a.push("AfflictionSustenanceColorHex=" + (this.hzAfSusHex >= 0 ? this.hzHex(this.hzAfSusHex) : ""));
          a.push("; 0 cyan, 1 teal, 2 amber, 3 violet, 4 lime, 5 white, 6 rose, 7 orange, 8 sky, 9 gold, 10 mint, 11 steel, 12 deep blue, 13 custom (AccentHex)");
          a.push("AccentColor=" + int(p.AccentColor));
          a.push("; Optional custom accent, e.g. AccentHex=#FF8800 (leave empty for none)");
@@ -12232,7 +12261,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_SET_SCRH:Array = [0,720,900,1080,1200,1440,1600,2160];
       private static const HZ_SET_SCRH_N:Array = ["OFF","720","900","1080","1200","1440","1600","2160"];
       // shipped HorizonUI.ini defaults: a value shown in the accent color = differs from the default
-      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeLine1":1,"TimeLine2":3,"TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"AfflictionMaxChips":4,"AfflictionSustenance":0,"AfflictionColorMode":0,"AfflictionColorHex":"","TextScale":1,"TextOpacity":100,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
+      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeLine1":1,"TimeLine2":3,"TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"AfflictionMaxChips":4,"AfflictionSustenance":0,"AfflictionColorMode":0,"AfflictionColorHex":"","AfflictionColorGoodHex":"","AfflictionSustenanceColor":0,"AfflictionSustenanceColorHex":"","TextScale":1,"TextOpacity":100,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
       private var hzSetScroll:int = 0;
       private var hzSetMaxScroll:int = 0;
       private var hzSetPv:Sprite = null;
@@ -12893,6 +12922,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var barY:int = this.hzAfBarTop(23 + grow, sz13, 0);
          var j:int = 0;
          this.hzAfFmt13();
+         var colPrevPv:Object = this.hzAfColPeek(P);
+         try
+         {
          while(j < this.hzSetPvAfCh.length)
          {
             var ch:Object = this.hzSetPvAfCh[j];
@@ -12962,6 +12994,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             else { y += h + 8; maxW = Math.max(maxW,w); }
             j++;
          }
+         }
+         finally { this.hzAfColPut(colPrevPv); }
          var th:Number = slots == 0 ? 48 : ((mode == 1 || mode == 3) ? rowH : Math.max(48,y - 8));
          var sc:Number = Math.min(0.9,206 / Math.max(1,maxW),170 / Math.max(1,th));
          pv.scaleX = pv.scaleY = sc;
@@ -15387,8 +15421,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       public var hzAfMax:int = 4;       // AfflictionMaxChips. 4 matches the card from before this setting.
       public var hzAfSus:int = 0;       // AfflictionSustenance. 0 good and bad, 1 debuffs only, 2 off.
       private var hzAfPosShow:Boolean = false;   // a kept positive sustenance chip should open Show when: Only when afflicted
-      public var hzAfColMode:int = 0;   // 0 dynamic, 1 one color, 2 vanilla red
-      public var hzAfColHex:int = -1;    // AfflictionColorHex; -1 = the accent when mode is 1
+      public var hzAfColMode:int = 0;   // 0 dynamic, 1 custom color, 2 vanilla red. 1 is the old single-color value.
+      public var hzAfColHex:int = -1;    // AfflictionColorHex, the bad color. -1 = the accent. An empty good color uses this too.
+      public var hzAfColGood:int = -1;   // AfflictionColorGoodHex. -1 = use the bad color.
+      public var hzAfSusCol:int = 0;     // AfflictionSustenanceColor. 0 dynamic, 1 one custom color.
+      public var hzAfSusHex:int = -1;    // AfflictionSustenanceColorHex. -1 = the accent when sustenance color is custom.
       private var hzSz:Array = [];
       private var hzFontOkMap:Object = {};
       private var hzFontRetry:int = 0;
@@ -15886,7 +15923,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                g.endFill();
                g.beginFill(bg,1); g.drawCircle(cx - 2,cy + 2,1.4); g.endFill();
                break;
-            case "thirst":  // hollow drop with a crack. Dehydrated. The crack is the icon color, so Single color still differs from Hydrated.
+            case "thirst":  // hollow drop with a crack. Dehydrated. The crack is the icon color, so Custom color still differs from Hydrated.
                g.lineStyle(1.7,col,1,true);
                g.moveTo(cx,cy - 9); g.curveTo(cx + 8,cy - 1,cx + 5,cy + 4); g.curveTo(cx + 3,cy + 9,cx,cy + 9); g.curveTo(cx - 3,cy + 9,cx - 5,cy + 4); g.curveTo(cx - 8,cy - 1,cx,cy - 9);
                g.lineStyle(2.2,col,1);
@@ -15901,7 +15938,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                g.moveTo(cx - 5,cy - 9); g.lineTo(cx - 2,cy - 5);
                g.lineStyle();
                break;
-            case "hunger":  // the same utensils with a bar through them. Malnourished stays distinct in Single color.
+            case "hunger":  // the same utensils with a bar through them. Malnourished stays distinct in Custom color.
                g.lineStyle(1.8,col,1,true);
                g.moveTo(cx - 7,cy - 8); g.lineTo(cx + 6,cy + 8);
                g.moveTo(cx + 7,cy - 8); g.lineTo(cx - 6,cy + 8);
@@ -17025,7 +17062,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return this.hzAfIsPos(icon) ? "Fed" : "Malnourished";
       }
       // Purpose: the glyph id for icon-only mode. Hydrated and Fed stay the solid marks.
-      // Dehydrated and Malnourished use a cracked drop and a barred fork so Single color
+      // Dehydrated and Malnourished use a cracked drop and a barred fork so Custom color
       // can still tell them apart. Other categories keep their own marks.
       // Inputs: the chip kind and whether it is a benefit. Outputs: a hzGlyph id.
       // Dependencies: none. Author: Moragar. Last modified: 2026-12-13.
@@ -17043,6 +17080,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hzAfTitle(nm:String) : String
       {
          if(nm == "Hydrated" || nm == "Dehydrated" || nm == "Fed" || nm == "Malnourished") { return this.hzLt(nm); }
+         if(nm == "Nervous System" || nm == "Skeletal Muscular" || nm == "Digestive Immune" || nm == "Cardio Respiratory Circulatory" || nm == "Cardio Respiratory" || nm == "Skin" || nm == "Misc") { return this.hzLt(nm); }
          return nm != null ? nm : "";
       }
       // Afflictions P0: one chip per exact effect icon (suffix included), so a buff and its matching debuff never merge.
@@ -17067,7 +17105,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                if(kind == "injury" && pos) { kind = "buff"; }
                var nm:String = this.hzAfSustName(icon);
                if(nm.length == 0) { nm = pos ? "Buff" : "Affliction"; }
-               out.push({"key":"p:" + icon,"name":nm,"sub":sys,"kind":kind,"env":false,"pos":pos,"icon":icon,"cat":icon.replace(new RegExp("_(Negative|Positive)$"),"")});
+               var subOut:String = sys;
+               if(!pos && nm == "Affliction" && sys.length > 0) { nm = sys; subOut = ""; }
+               out.push({"key":"p:" + icon,"name":nm,"sub":subOut.length > 0 ? subOut : null,"kind":kind,"env":false,"pos":pos,"icon":icon,"cat":icon.replace(new RegExp("_(Negative|Positive)$"),"")});
             }
          }
          this.hzAfPers = out;
@@ -17334,30 +17374,93 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
 
       // Purpose: one color for an affliction chip.
-      // Inputs: the chip (pos = icon ends in _Positive, env = environmental hazard, ow = overweight) and AfflictionColorMode.
-      // Outputs: green, red, amber, the custom hex, or the accent. No allocation.
-      // A personal effect is a benefit only when its icon ends in _Positive (Fed, Hydrated). There is no milder personal rank in the feed, so amber is only the environmental soak below 66 percent and the overweight chip.
-      // Dependencies: hzAfColMode, hzAfColHex, hzAccentOf. Called from the chip layout, which runs when the list or the setting changes.
-      // Author: Moragar. Last modified: 2026-11-30.
+      // Inputs: the chip and the affliction and sustenance color settings.
+      // Outputs: green, red, amber, a custom hex, or the accent. No allocation.
+      // Sustenance uses its own mode. Dynamic keeps green and red. Custom uses one color.
+      // Custom affliction color uses the bad hex for an injury, hazard, or debuff.
+      // A benefit uses the good hex. An empty good hex uses the bad hex, so an older single-color save stays one color.
+      // Dynamic amber is only the environmental soak below 66 percent and the overweight chip.
+      // Dependencies: hzAfColMode, hzAfColHex, hzAfColGood, hzAfSusCol, hzAfSusHex, hzAfIsSust, hzAccentOf.
+      // Called from the chip layout, which runs when the list or the setting changes.
+      // Author: Moragar. Last modified: 2026-12-13.
       private function hzAfChipCol(a:Object) : uint
       {
+         if(a != null && this.hzAfIsSust(a))
+         {
+            if(int(this.hzAfSusCol) == 1) { return this.hzAfSusHex >= 0 ? uint(this.hzAfSusHex) : uint(this.hzAccentOf(this.hzAccentChoice)); }
+            return (a.pos === true) ? HZ_GREEN : HZ_RED;
+         }
          if(int(this.hzAfColMode) == 2) { return HZ_RED; }
-         if(int(this.hzAfColMode) == 1) { return this.hzAfColHex >= 0 ? uint(this.hzAfColHex) : uint(this.hzAccentOf(this.hzAccentChoice)); }
+         if(int(this.hzAfColMode) == 1)
+         {
+            var bad:int = this.hzAfColHex;
+            var goodChip:Boolean = a != null && a.pos === true && a.env != true && a.ow != true;
+            if(goodChip && this.hzAfColGood >= 0) { return uint(this.hzAfColGood); }
+            return bad >= 0 ? uint(bad) : uint(this.hzAccentOf(this.hzAccentChoice));
+         }
          if(a != null && a.ow) { return HZ_AMB; }
          if(a != null && a.env) { return this.hzAfSoak >= 0.66 ? HZ_RED : HZ_AMB; }
          return (a != null && a.pos === true) ? HZ_GREEN : HZ_RED;
       }
-      // Purpose: store AfflictionColorHex. Empty after trim clears to -1 (Single color then uses the accent).
+      // Purpose: store AfflictionColorHex, the bad color. Empty after trim clears to -1 (Custom color then uses the accent).
       // A valid six-digit color is stored. Any other non-empty value keeps the last good color.
       // Inputs: the raw value. Outputs: none. Does not read AccentHex.
-      // Author: Moragar. Last modified: 2026-11-30.
+      // Author: Moragar. Last modified: 2026-12-13.
       private function hzAfColHexTake(v:String) : void
+      {
+         this.hzAfColHex = this.hzAfHexKeep(v, this.hzAfColHex);
+      }
+      // Purpose: store AfflictionColorGoodHex. Empty means benefits use the bad color.
+      // Inputs: the raw value. Outputs: none. Dependencies: hzAfHexKeep.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function hzAfColGoodTake(v:String) : void
+      {
+         this.hzAfColGood = this.hzAfHexKeep(v, this.hzAfColGood);
+      }
+      // Purpose: store AfflictionSustenanceColorHex. Empty uses the accent when sustenance color is custom.
+      // Inputs: the raw value. Outputs: none. Dependencies: hzAfHexKeep.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function hzAfSusHexTake(v:String) : void
+      {
+         this.hzAfSusHex = this.hzAfHexKeep(v, this.hzAfSusHex);
+      }
+      // Purpose: parse one affliction hex. Empty clears to -1. Invalid keeps the previous value.
+      // Inputs: the raw string and the value to keep. Outputs: the stored int.
+      // Dependencies: hzParseHex. Author: Moragar. Last modified: 2026-12-13.
+      private function hzAfHexKeep(v:String, keep:int) : int
       {
          if(v == null) { v = ""; }
          var t:String = v.replace(/^\s+|\s+$/g,"");
-         if(t.length == 0) { this.hzAfColHex = -1; return; }
+         if(t.length == 0) { return -1; }
          var n:int = this.hzParseHex(t);
-         if(n >= 0) { this.hzAfColHex = n; }
+         return n >= 0 ? n : keep;
+      }
+      // Purpose: copy the pending color choices onto the live fields for one F11 preview paint.
+      // The caller restores them. This runs while Settings is drawing, not on a HUD frame.
+      // Inputs: the pending settings object. Outputs: the previous field values.
+      // Dependencies: the hex readers. Author: Moragar. Last modified: 2026-12-13.
+      private function hzAfColPeek(p:Object) : Object
+      {
+         var prev:Object = {"m":this.hzAfColMode,"h":this.hzAfColHex,"g":this.hzAfColGood,"s":this.hzAfSusCol,"x":this.hzAfSusHex};
+         if(p == null) { return prev; }
+         if(p.AfflictionColorMode != undefined) { this.hzAfColMode = Math.max(0,Math.min(2,int(p.AfflictionColorMode))); }
+         if(p.AfflictionColorHex != undefined) { this.hzAfColHexTake(String(p.AfflictionColorHex)); }
+         if(p.AfflictionColorGoodHex != undefined) { this.hzAfColGoodTake(String(p.AfflictionColorGoodHex)); }
+         if(p.AfflictionSustenanceColor != undefined) { this.hzAfSusCol = Math.max(0,Math.min(1,int(p.AfflictionSustenanceColor))); }
+         if(p.AfflictionSustenanceColorHex != undefined) { this.hzAfSusHexTake(String(p.AfflictionSustenanceColorHex)); }
+         return prev;
+      }
+      // Purpose: put the color fields back after a preview paint.
+      // Inputs: the object from hzAfColPeek. Outputs: none. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function hzAfColPut(prev:Object) : void
+      {
+         if(prev == null) { return; }
+         this.hzAfColMode = int(prev.m);
+         this.hzAfColHex = int(prev.h);
+         this.hzAfColGood = int(prev.g);
+         this.hzAfSusCol = int(prev.s);
+         this.hzAfSusHex = int(prev.x);
       }
       // Purpose: put the exposure bar under the Exposure field, not on the glyphs.
       // The field clips the line, including the thickened descender of Exposure. textHeight
