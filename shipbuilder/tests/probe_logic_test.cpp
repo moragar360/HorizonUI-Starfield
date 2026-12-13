@@ -4409,9 +4409,14 @@ static void CheckSettingsNav(const fs::path& root)
 		{0, 0, "POWER", "The power pips card starts open."},
 		{0, 0, "SELECTED MODULE", "The card for the part under the cursor starts open."},
 		{0, 0, "CREDITS", "The credits card starts open."},
-		{0, 0, "BROWSER", "The parts browser starts open."},
 		{0, 0, "STATS", "The stats bar starts open."},
 		{0, 0, "HINTS", "The hints card starts open."},
+		{0, 0, "BROWSER", "The parts browser starts open."},
+		{0, 0, "PARTS WINDOW WIDTH", "How wide the parts window is. Default is the built-in width."},
+		{0, 0, "PARTS WINDOW HEIGHT", "How tall the parts window is. Fill ends it just above the prompt bar."},
+		{0, 0, "CATEGORIES", "The Categories part of the parts window is open."},
+		{0, 0, "SEARCH", "The Search part of the parts window is open."},
+		{0, 0, "PILLS", "The Pills part of the parts window is open."},
 		{0, 1, "OPEN FLIGHT CHECK ON ERRORS", "Shown off. There is no game signal for this yet."},
 		{0, 2, "SCREEN MARGIN", "Space between the panels and the screen edge."},
 		{0, 2, "UI SCALE", "Size of every builder panel. Default 1.0."},
@@ -4421,7 +4426,7 @@ static void CheckSettingsNav(const fs::path& root)
 		{1, 0, "CUSTOM HEX", "Six digits. Enter applies it."},
 		{1, 1, "CARD OPACITY", "How solid the builder cards are. Default 1."},
 		{2, 0, "DENSITY", "Compact or Detailed rows in the parts list."},
-		{2, 0, "GROUP BY", "Type, then maker. Also Maker, Type, or Off."},
+		{2, 0, "GROUP BY", "Type, then maker. Also Maker, Type, Tag, or Off."},
 		{2, 0, "ASSIGN PARTS ON THIS TAB", "Name the maker for parts on the open tab."},
 		{2, 1, "PER-TAB SETS ARE EDITED IN THE BUILDER.", "The open category's columns are listed in the builder."},
 		{3, 0, "HIDE ALL", "Folds every panel to its tab."},
@@ -4546,7 +4551,7 @@ static void CheckSettingsNav(const fs::path& root)
 	Nav nav;
 	move(nav, 1);
 	Expect(nav.kind == RowKind && nav.at == 1 && nav.page == 0, "down moves from the first row to the next row");
-	for (int i = 0; i < 5; ++i) move(nav, 1);
+	for (int i = 0; i < 10; ++i) move(nav, 1);
 	Expect(nav.kind == Cancel, "down past the last row lands on Cancel");
 	move(nav, 1);
 	Expect(nav.kind == Ok, "down from Cancel lands on OK");
@@ -4704,6 +4709,51 @@ static void CheckSettingsNav(const fs::path& root)
 				Has(FunctionBody(st, "commit"), "if(String(b.density) != h.density) { h.setSetting(\"Layout\",\"Density\",h.density); }") &&
 				Has(FunctionBody(br, "paint", "internal"), "this.pitch = this.hsb.density == \"detailed\" || this.grid || this.readOnly ? k.u(50) : k.u(37);"),
 			"the Settings header's COMPACT switch is the parts list's row density (Layout/Density), not a dead control");
+	}
+	{
+		// Settings, PANELS: sections as in the HUD's Settings (a row with h starts
+		// one), with the parts window in its own section: its switch, its width and
+		// height, and the three parts of its header.
+		const std::string hubSrc = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+		Expect(Has(settings, "private static const SECTION_H:Number = 36;") &&
+				InOrder(settings, {"{p:\"panels\",h:\"CARDS AND BARS\",k:\"Power\"", "{p:\"panels\",k:\"Module\"", "{p:\"panels\",k:\"Credits\"", "{p:\"panels\",k:\"Stats\"",
+									  "{p:\"panels\",k:\"Hints\"", "{p:\"panels\",h:\"PARTS WINDOW\",k:\"Browser\"", "{p:\"panels\",k:\"browserw\"", "{p:\"panels\",k:\"browserh\"",
+									  "{p:\"panels\",k:\"BrowserCategories\",n:\"CATEGORIES\"", "{p:\"panels\",k:\"BrowserSearch\",n:\"SEARCH\"", "{p:\"panels\",k:\"BrowserPills\",n:\"PILLS\"",
+									  "{p:\"checks\",k:\"flight\""}) &&
+				!Has(settings, "{p:\"place\",k:\"browserw\"") && !Has(settings, "{p:\"place\",k:\"browserh\"") &&
+				Has(hubSrc, "internal static const SUBPANELS:Array = [FOLD_CATEGORIES,FOLD_SEARCH,FOLD_PILLS];") &&
+				Has(hubSrc, "internal static const FOLD_CATEGORIES:String = \"BrowserCategories\";") && Has(hubSrc, "internal static const FOLD_SEARCH:String = \"BrowserSearch\";") &&
+				Has(hubSrc, "internal static const FOLD_PILLS:String = \"BrowserPills\";"),
+			"Settings PANELS has two sections, CARDS AND BARS and PARTS WINDOW, and the parts window's width, height and header parts are in the second");
+		Expect(InOrder(FunctionBody(settings, "sectionAt"), {"if(row != null && row.h != null) { return String(row.h); }", "return param1 == 0 ? String(PAGES[this.page].l) : \"\";"}) &&
+				InOrder(FunctionBody(settings, "paintBody"), {"var section:String = this.sectionAt(ri);", "this.paintSection(section,x0,y,w,listY,bottom,this.sectionRowsH(ri));", "y += this.px(SECTION_H);",
+																		  "if(y >= listY && y + rh <= bottom)", "if(ri < n - 1 && this.sectionAt(ri + 1).length == 0) { k.hline(g,x0,y + rh - 1,w,HsbKit.TEXT,0.08); }"}) &&
+				InOrder(FunctionBody(settings, "paintSection"), {"if(param3 >= param5 && param3 + this.px(SECTION_H) <= param6)", "var head:TextField = k.text(10,k.accent,true,1.4);",
+																			 "k.hline(g,param2 + head.width + 12,param3 + 16,Math.max(16,param4 - head.width - 12),k.accent,0.28);",
+																			 "var boxTop:Number = Math.max(boxY,param5);", "var boxBot:Number = Math.min(boxY + param7,param6);",
+																			 "k.fill(g,param2,boxTop,param4,boxBot - boxTop,6,0x060A0E,0.55);", "k.outline(g,param2,boxTop,param4,boxBot - boxTop,6,k.accent,0.18,1);"}),
+			"a section is the HUD's: a 10 px accent caption with a 0.28 rule, 36 px, then a radius 6 box with a 0.18 accent ring, cut to the list");
+		Expect(InOrder(FunctionBody(settings, "rowTop"), {"if(this.sectionAt(i).length > 0) { y += this.px(SECTION_H); }", "if(i < param1) { y += this.rowH(this.rowAt(i)); }"}) &&
+				Has(FunctionBody(settings, "contentH"), "var h:Number = this.rowTop(n);") &&
+				InOrder(FunctionBody(settings, "keepFocusVisible"), {"var at:Number = this.rowTop(this.selAt);", "var lead:Number = this.sectionAt(this.selAt).length > 0 ? this.px(SECTION_H) : 0;",
+																				 "if(y - lead < top) { this.scroll = Math.max(0,at - lead); }", "else if(y + rh > bottom) { this.scroll += y + rh - bottom; }"}) &&
+				InOrder(FunctionBody(settings, "goRow"), {"this.scroll = 0;", "this.keepFocusVisible();"}) && !Has(settings, "rowYs"),
+			"the list's height, the focus scroll and a search jump use one layout (rowTop), so a row under the fold is scrolled to before the page is painted");
+		Expect(InOrder(FunctionBody(settings, "setSub"), {"if(HorizonShipBuilder.SUBPANELS.indexOf(param1) < 0) { return; }", "if(param2) { delete h.collapsed[param1]; }", "else { h.collapsed[param1] = true; }",
+																		"if(h.browser != null) { h.browser.invalidate(); }"}) &&
+				!Has(FunctionBody(settings, "setSub"), "setSetting") && !Has(FunctionBody(settings, "setSub"), "saveSettings") && !Has(FunctionBody(settings, "setSub"), "setFolds") &&
+				Has(FunctionBody(settings, "changeRow"), "else if(kind == \"sub\") { this.setSub(key,this.hsb.collapsed[key] == true); }") &&
+				Has(FunctionBody(settings, "activate"), "else if(kind == \"sub\") { this.setSub(key,this.hsb.collapsed[key] == true); }") &&
+				Has(FunctionBody(settings, "paintControl"), "if(kind == \"panel\" || kind == \"sub\") { this.switchAt(param4,cy,this.hsb.collapsed[key] != true,true); }") &&
+				Has(FunctionBody(settings, "commit"), "if((b.open[sub] == true) != (h.collapsed[sub] != true)) { h.setSetting(\"Panels\",sub,h.collapsed[sub] != true ? \"1\" : \"0\"); }") &&
+				InOrder(FunctionBody(settings, "revert"), {"var sub:String = String(HorizonShipBuilder.SUBPANELS[i]);", "if(b.open[sub] == true) { delete h.collapsed[sub]; }", "else { h.collapsed[sub] = true; }"}),
+			"a sub-panel switch in Settings changes memory only: OK writes Panels/<id> when it differs, Cancel puts it back, and nothing is saved on the press");
+		// The new code adds no timer, listener or per-frame work.
+		for (const char* fn : {"sectionAt", "sectionRowsH", "paintSection", "rowTop", "keepFocusVisible", "setSub"}) {
+			const std::string body = FunctionBody(settings, fn);
+			Expect(!body.empty() && !Has(body, "addEventListener") && !Has(body, "Timer") && !Has(body, "ENTER_FRAME"),
+				std::string("Settings ") + fn + " adds no listener or timer");
+		}
 	}
 	for (const Row& row : rows) Expect(Has(settings, std::string("\"") + row.name + "\""), std::string("settings still has ") + row.name);
 	Expect(InOrder(FunctionBody(settings, "slots"), {"out.push({k:\"side\",i:n});", "out.push({k:\"row\",i:i});", "out.push({k:\"cancel\",i:0});", "out.push({k:\"ok\",i:0});"}),

@@ -1088,7 +1088,6 @@ function settingsWindow(t, extra) {
 	s.hsb = hub;
 	s.editing = "";
 	s.findHits = [];
-	s.rowYs = [];
 	// The keyboard ring is HsbBox's (a super call the harness does not convert); rows
 	// and the sidebar show focus with their own fill, which is what these tests read.
 	s.drawFocus = () => {};
@@ -1116,6 +1115,159 @@ scenario("the Settings header COMPACT switch is the parts list's row density, sa
 	s.setDrop("density", "detailed");
 	s.paint();
 	expect(state() === "OFF", "and the DENSITY row moves the header switch, since the two are one setting");
+});
+
+// Item: Settings, PANELS is divided into sections, as the HUD's Settings divides a
+//    page: a small accent caption with a rule, then one rounded box of rows. PARTS
+//    WINDOW is its own section: the window's switch, its width and height, and the
+//    three parts of its header (Categories, Search, Pills).
+// Purpose: what the open page shows. Outputs: the captions, the boxes and the row
+//    names that are on screen, top to bottom, and the list's top and bottom.
+function settingsPage(s) {
+	const listY = s.bodyTop();
+	const bottom = s.winH - 46 - 8;
+	const x0 = 248 + 20;
+	const texts = screen.textsOf(s);
+	const names = ((s.constructor && s.constructor.ROWS) || []).map((r) => r.n);
+	const boxes = s.gfx.shapes().filter((o) => o.op === "rect" && o.round === true && o.fill !== null && o.fill.color === 0x060A0E && Math.abs(o.fill.alpha - 0.55) < 0.001);
+	const rows = s.hits.filter((h) => String(h.id) === "row").map((h) => ({ at: Number(h.data), y: h.y, h: h.h, name: String(s.rowName(s.rowAt(Number(h.data)))) }));
+	const caps = texts.filter((f) => f.x === x0 && f.y >= listY && f.y < bottom && Number(f.format.color) === (s.kit.accent >>> 0) && rows.every((r) => !(f.y >= r.y && f.y < r.y + r.h)))
+		.map((f) => ({ text: String(f.text), y: f.y, size: f.size(), right: f.x + f.lineWidth }));
+	return { listY, bottom, x0, boxes, rows, caps, names };
+}
+
+scenario("Settings PANELS is divided into CARDS AND BARS and PARTS WINDOW, each a caption, a rule and its own box", () => {
+	const t = load();
+	const rows = t.Settings.statics.ROWS || (t.Settings.statics.catalog(), t.Settings.statics.ROWS);
+	const on = (page) => rows.filter((r) => r.p === page).map((r) => r.k);
+	expect(same(on("panels"), ["Power", "Module", "Credits", "Stats", "Hints", "Browser", "browserw", "browserh", "BrowserCategories", "BrowserSearch", "BrowserPills"]),
+		"PANELS lists the five cards and bars, then the parts window with its width, height and the three parts of its header (" + on("panels").join(",") + ")");
+	expect(same(rows.filter((r) => r.h !== undefined).map((r) => r.p + ":" + r.k + ":" + r.h), ["panels:Power:CARDS AND BARS", "panels:Browser:PARTS WINDOW"]), "two rows start a section: POWER and BROWSER");
+	expect(same(on("place"), ["margin", "scale", "remember"]), "PLACE keeps the screen margin, the UI scale and Remember my layout (" + on("place").join(",") + ")");
+	expect(same(t.Hub.statics.SUBPANELS, ["BrowserCategories", "BrowserSearch", "BrowserPills"]), "the three switches use the hub's sub-panel ids");
+	for (const lrg of [false, true]) {
+		const tag = lrg ? "large-text movie: " : "";
+		const tt = load();
+		if (lrg) tt.kit.lrg = true;
+		const { s } = settingsWindow(tt);
+		const v = settingsPage(s);
+		expect(same(v.caps.map((c) => c.text), ["CARDS AND BARS", "PARTS WINDOW"]) && v.caps.every((c) => c.size >= 13), tag + "the page shows two captions in the accent color, 13 px or more (" + v.caps.map((c) => c.text + " " + c.size).join(", ") + ")");
+		// Each caption has a rule on its line, to its right, ending at the list's right edge.
+		const right = s.winW - 196 - 14;
+		const rules = v.caps.map((c) => s.gfx.shapes().find((o) => o.op === "rect" && o.h === 1 && o.y === c.y + 8 && o.x >= c.right && Math.abs(o.x + o.w - right) < 1 && o.fill.color === (s.kit.accent >>> 0)));
+		expect(rules.every((r) => r !== undefined), tag + "each caption has an accent rule to its right, out to the list's edge");
+		// One box per section, 36 px under the section's top, and no wider or narrower than the list.
+		expect(v.boxes.length === 2 && v.boxes.every((b) => b.x === v.x0 && Math.abs(b.x + b.w - right) < 1), tag + "there are two boxes, each as wide as the list (" + v.boxes.length + ")");
+		expect(v.boxes[0].y === v.listY + 36 && v.boxes[0].h === 5 * 48 && v.caps[0].y === v.listY + 8, tag + "the first box holds five 48 px rows under its caption (" + v.boxes[0].y + ", " + v.boxes[0].h + ")");
+		expect(v.caps[1].y === v.boxes[0].y + v.boxes[0].h + 8 && v.boxes[1].y === v.boxes[0].y + v.boxes[0].h + 36, tag + "the second section starts under the first box: caption, then its box 36 px down");
+		expect(v.boxes[1].y + v.boxes[1].h <= v.bottom, tag + "the second box ends inside the list (" + (v.boxes[1].y + v.boxes[1].h) + " <= " + v.bottom + ")");
+		const first = v.rows.filter((r) => r.y >= v.boxes[0].y && r.y + r.h <= v.boxes[0].y + v.boxes[0].h).map((r) => r.name);
+		const second = v.rows.filter((r) => r.y >= v.boxes[1].y).map((r) => r.name);
+		expect(same(first, ["POWER", "SELECTED MODULE", "CREDITS", "STATS", "HINTS"]), tag + "CARDS AND BARS holds Power, Selected module, Credits, Stats and Hints (" + first.join(", ") + ")");
+		expect(same(second.slice(0, 3), ["BROWSER", "PARTS WINDOW WIDTH", "PARTS WINDOW HEIGHT"]) && v.rows.every((r) => r.y >= v.listY && r.y + r.h <= v.bottom),
+			tag + "PARTS WINDOW starts with the window's switch, its width and its height, and every row drawn is whole (" + second.join(", ") + ")");
+		// No hairline under a section's last row: the box's own edge ends it.
+		const hair = (y) => s.gfx.shapes().some((o) => o.op === "rect" && o.h === 1 && o.x === v.x0 && o.y === y && o.fill.color !== (s.kit.accent >>> 0));
+		expect(hair(v.boxes[0].y + 48 - 1) && !hair(v.boxes[0].y + 5 * 48 - 1), tag + "rows of one box are split by a hairline, and the last row of a box has none");
+	}
+});
+
+scenario("Settings PANELS scrolls to the rest of PARTS WINDOW, with the wheel and with the keys", () => {
+	const t = load();
+	const { s } = settingsWindow(t);
+	const names = () => settingsPage(s).rows.map((r) => r.name);
+	const whole = () => { const v = settingsPage(s); return v.rows.every((r) => r.y >= v.listY && r.y + r.h <= v.bottom) && v.boxes.every((b) => b.y >= v.listY && b.y + b.h <= v.bottom) && v.caps.every((c) => c.y >= v.listY && c.y + 20 <= v.bottom); };
+	expect(s.contentH() === 36 + 5 * 48 + 36 + 6 * 48 && s.contentH() > settingsPage(s).bottom - settingsPage(s).listY, "the page is taller than the list: two captions and eleven rows (" + s.contentH() + ")");
+	expect(names().indexOf("PILLS") < 0 && whole(), "at the top the last rows are below the list, and nothing is drawn outside it");
+	// The wheel: down to the end, then back.
+	for (let i = 0; i < 6; i++) s.onWheel(-1, 0, 0);
+	const end = names();
+	expect(same(end.slice(-6), ["BROWSER", "PARTS WINDOW WIDTH", "PARTS WINDOW HEIGHT", "CATEGORIES", "SEARCH", "PILLS"]) && whole(), "the wheel brings all six PARTS WINDOW rows in, and nothing is drawn outside the list (" + end.join(", ") + ")");
+	expect(settingsPage(s).caps.some((c) => c.text === "PARTS WINDOW"), "with its caption");
+	const bar = s.gfx.shapes().filter((o) => o.op === "rect" && o.w === 4 && o.x === s.winW - 196 - 14 + 6);
+	expect(bar.length === 2 && bar[1].y + bar[1].h === bar[0].y + bar[0].h, "the scroll bar is drawn, with its thumb at the bottom");
+	for (let i = 0; i < 6; i++) s.onWheel(1, 0, 0);
+	expect(s.scroll === 0 && names()[0] === "POWER", "the wheel goes back to the top");
+	// The keys: every row, down and up, is drawn when it has the focus.
+	s.selKind = "row";
+	s.selAt = 0;
+	let lost = "";
+	const focused = () => { s.paint(); const v = settingsPage(s); return v.rows.some((r) => r.at === s.selAt); };
+	for (let i = 0; i < 10; i++) { s.moveSel(1); if (!focused() && lost === "") lost = "down " + s.selAt; }
+	expect(s.selAt === 10 && lost === "" && names().slice(-1)[0] === "PILLS", "Down reaches PILLS with each focused row in view (" + (lost || "all in view") + ")");
+	for (let i = 0; i < 5; i++) { s.moveSel(-1); if (!focused() && lost === "") lost = "up " + s.selAt; }
+	expect(s.selAt === 5 && lost === "" && settingsPage(s).caps.some((c) => c.text === "PARTS WINDOW"), "Up to BROWSER, the section's first row, shows the PARTS WINDOW caption above it");
+	for (let i = 0; i < 5; i++) { s.moveSel(-1); if (!focused() && lost === "") lost = "up " + s.selAt; }
+	expect(s.selAt === 0 && s.scroll === 0 && lost === "" && settingsPage(s).caps[0].text === "CARDS AND BARS", "Up to POWER is the top of the page, with its caption");
+	// A search jump to a row below the list scrolls to it before the first paint of the page.
+	s.page = 2;
+	s.selAt = 0;
+	s.paint();
+	const rows = t.Settings.statics.ROWS;
+	s.goRow(rows.find((r) => r.k === "BrowserPills"));
+	s.paint();
+	expect(s.page === 0 && s.selAt === 10 && settingsPage(s).rows.some((r) => r.name === "PILLS"), "a search jump to PILLS opens PANELS scrolled to that row");
+});
+
+scenario("the CATEGORIES, SEARCH and PILLS switches fold the parts window's header; OK saves and Cancel puts back", () => {
+	const t = load();
+	let repaints = 0;
+	const { s, hub, saved } = settingsWindow(t, { browser: { invalidate() { repaints++; }, afterPills() {}, heightRoom: () => 846, tabLabel: () => "" } });
+	const rows = t.Settings.statics.ROWS;
+	const state = (key) => {
+		const at = rows.filter((r) => r.p === "panels").findIndex((r) => r.k === key);
+		s.selKind = "row";
+		s.selAt = at;
+		s.keepFocusVisible();
+		s.paint();
+		const hit = s.hits.find((h) => String(h.id) === "row" && Number(h.data) === at);
+		const f = hit === undefined ? undefined : screen.textsOf(s).find((x) => (String(x.text) === "ON" || String(x.text) === "OFF") && x.y >= hit.y && x.y < hit.y + hit.h);
+		return f ? String(f.text) : "none";
+	};
+	for (const [key, name] of [["BrowserCategories", "CATEGORIES"], ["BrowserSearch", "SEARCH"], ["BrowserPills", "PILLS"]]) {
+		const row = rows.find((r) => r.k === key);
+		expect(row !== undefined && row.n === name && row.kind === "sub" && /parts window/.test(row.d) && /chip/.test(row.more), name + " is a switch for that part of the parts window");
+		expect(state(key) === "ON", name + " reads ON while that part is open (" + state(key) + ")");
+		repaints = 0;
+		s.activate();
+		expect(hub.collapsed[key] === true && repaints === 1 && state(key) === "OFF", "a press folds it, asks the parts window for one repaint, and reads OFF");
+		expect(saved.length === 0, "nothing is saved before OK");
+		s.changeRow(1);
+		expect(hub.collapsed[key] !== true && state(key) === "ON", "Left or Right flips it back");
+		s.activate();
+	}
+	expect(hub.collapsed.Browser !== true, "the window's own switch is untouched");
+	s.commit();
+	expect(same(saved.slice().sort(), ["Panels.BrowserCategories=0", "Panels.BrowserPills=0", "Panels.BrowserSearch=0"]), "OK saves one Panels line for each (" + JSON.stringify(saved) + ")");
+	// Cancel puts back what OK last saved; Reset all opens the three.
+	s.selAt = rows.filter((r) => r.p === "panels").findIndex((r) => r.k === "BrowserSearch");
+	s.activate();
+	expect(hub.collapsed.BrowserSearch !== true, "a press opens Search again");
+	s.revert();
+	expect(hub.collapsed.BrowserSearch === true && hub.collapsed.BrowserCategories === true, "Cancel puts the folds back");
+	s.resetAll();
+	expect(t.Hub.statics.SUBPANELS.every((id) => hub.collapsed[id] !== true), "Reset all opens the three");
+	s.setSub("Power", false);
+	expect(hub.collapsed.Power !== true, "an id that is not a sub-panel is left alone");
+});
+
+scenario("a Settings page with no sections is drawn as before: its name, a rule and one box", () => {
+	const t = load();
+	const { s } = settingsWindow(t);
+	const pages = t.Settings.statics.PAGES;
+	for (let i = 0; i < pages.length; i++) {
+		if (pages[i].id === "panels") continue;
+		s.tab = pages[i].tab;
+		s.page = i;
+		s.scroll = 0;
+		s.selKind = "side";
+		s.paint();
+		const v = settingsPage(s);
+		const n = s.rowCount();
+		const tall = pages[i].id === "accent" || pages[i].id === "columns";
+		expect(v.caps.length >= 1 && v.caps[0].text === String(pages[i].l) && v.caps[0].y === v.listY + 8 && v.boxes.length === 1 && v.boxes[0].y === v.listY + 36 && (tall || v.boxes[0].h === n * 48) && (tall || v.rows.length === n),
+			pages[i].l + ": one caption with the page's name and one box of its " + n + " rows (" + v.caps.map((c) => c.text).join(",") + "; " + v.boxes.length + " boxes)");
+	}
 });
 
 // ---- 2. the column chooser ---------------------------------------------------------------

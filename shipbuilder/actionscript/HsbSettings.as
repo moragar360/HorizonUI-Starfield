@@ -29,6 +29,8 @@ package
       private static const ROW_H:Number = 48;
       private static const SIDE_ROW:Number = 44;
       private static const SWATCH_ROW:Number = 72;
+      // A section's caption and rule above its box: the HUD's HZ51_SEC (hz51_insert.as).
+      private static const SECTION_H:Number = 36;
       // The (i) beside a row's name: a 12 px disc, as the HUD's HZ51_INFO_R of 6.
       // HsbKit's "info" icon draws its ring at 0.42 of its square, so a 14 px
       // square gives that disc; the square is set 1 px up and left of the disc.
@@ -62,7 +64,6 @@ package
       private var findText:String = "";
       private var findHi:int = 0;
       private var findHits:Array;
-      private var rowYs:Array;
       private var resetPending:Boolean = false;
       private var winW:Number = 1260;
       private var winH:Number = 726;
@@ -72,7 +73,6 @@ package
          super(param1,"HsbSettings");
          this.hsb = param2;
          this.findHits = [];
-         this.rowYs = [];
          HsbSettings.catalog();
          this.before = this.snapshot();
          this.paint();
@@ -83,9 +83,9 @@ package
       {
          if(PAGES != null) { return; }
          PAGES = [
-            {tab:0,g:"BUILDER",id:"panels",l:"PANELS",s:"Power \u00B7 Selected module \u00B7 Credits \u00B7 Browser \u00B7 Stats \u00B7 Hints",pv:"power"},
+            {tab:0,g:"BUILDER",id:"panels",l:"PANELS",s:"Cards and bars \u00B7 Parts window",pv:"power"},
             {tab:0,g:"BUILDER",id:"checks",l:"CHECKS",s:"Open Flight Check on errors",pv:"power"},
-            {tab:0,g:"LAYOUT",id:"place",l:"PLACE",s:"Screen margin \u00B7 UI scale \u00B7 Parts window width and height \u00B7 Remember my layout",pv:"place"},
+            {tab:0,g:"LAYOUT",id:"place",l:"PLACE",s:"Screen margin \u00B7 UI scale \u00B7 Remember my layout",pv:"place"},
             {tab:1,g:"LOOK",id:"accent",l:"ACCENT",s:"Accent \u00B7 Follow Horizon HUD accent \u00B7 Custom hex",pv:"accent"},
             {tab:1,g:"LOOK",id:"cards",l:"CARDS",s:"Card opacity",pv:"accent"},
             {tab:2,g:"BROWSER",id:"list",l:"LIST",s:"Density \u00B7 Group by \u00B7 Part menu \u00B7 Assign parts on this tab",pv:"list"},
@@ -96,18 +96,23 @@ package
             {tab:4,g:"DEBUG",id:"debug",l:"DEBUG",s:"Probe overlay",pv:"keys"}
          ];
          ROWS = [
-            {p:"panels",k:"Power",n:"POWER",d:"The power pips card starts open.",more:"The power pips card starts open when you enter the ship builder.",kind:"panel"},
+            // A row with h starts a section of its page: a caption, a rule and its own box
+            // (paintBody), as a row with h does in the HUD's Settings (hz51_draw.as).
+            {p:"panels",h:"CARDS AND BARS",k:"Power",n:"POWER",d:"The power pips card starts open.",more:"The power pips card starts open when you enter the ship builder.",kind:"panel"},
             {p:"panels",k:"Module",n:"SELECTED MODULE",d:"The card for the part under the cursor starts open.",more:"The card for the part under the cursor starts open.",kind:"panel"},
             {p:"panels",k:"Credits",n:"CREDITS",d:"The credits card starts open.",more:"The credits card starts open.",kind:"panel"},
-            {p:"panels",k:"Browser",n:"BROWSER",d:"The parts browser starts open.",more:"The parts browser starts open.",kind:"panel"},
             {p:"panels",k:"Stats",n:"STATS",d:"The stats bar starts open.",more:"The stats bar starts open.",kind:"panel"},
             {p:"panels",k:"Hints",n:"HINTS",d:"The hints card starts open.",more:"The hints card starts open.",kind:"panel"},
+            {p:"panels",h:"PARTS WINDOW",k:"Browser",n:"BROWSER",d:"The parts browser starts open.",more:"The parts browser starts open.",kind:"panel"},
+            {p:"panels",k:"browserw",n:"PARTS WINDOW WIDTH",d:"How wide the parts window is. Default is the built-in width.",more:"How wide the parts window is. Each step adds about one column. Default is the built-in width. It stays on the screen.",kind:"step"},
+            {p:"panels",k:"browserh",n:"PARTS WINDOW HEIGHT",d:"How tall the parts window is. Fill ends it just above the prompt bar.",more:"How tall the parts window is. Default is the built-in height. Each step shows about two more rows. Fill takes all the room down to the prompt bar, and more when the Stats bar is folded. It never covers the prompt bar.",kind:"step"},
+            {p:"panels",k:"BrowserCategories",n:"CATEGORIES",d:"The Categories part of the parts window is open.",more:"The Categories part of the parts window's header is open. Off folds it to a chip in the header. The same as its own fold arrow.",kind:"sub"},
+            {p:"panels",k:"BrowserSearch",n:"SEARCH",d:"The Search part of the parts window is open.",more:"The Search part of the parts window's header is open. Off folds it to a chip in the header. Find opens it again.",kind:"sub"},
+            {p:"panels",k:"BrowserPills",n:"PILLS",d:"The Pills part of the parts window is open.",more:"The Pills part of the parts window's header is open. Off folds it to a chip in the header. Your pills stay as they are.",kind:"sub"},
             {p:"checks",k:"flight",n:"OPEN FLIGHT CHECK ON ERRORS",d:"Shown off. There is no game signal for this yet.",more:"Shown off. There is no game signal for this yet.",kind:"locked"},
             {p:"place",k:"margin",n:"SCREEN MARGIN",d:"Space between the panels and the screen edge.",more:"Space between the panels and the screen edge.",kind:"step"},
             {p:"place",k:"scale",n:"UI SCALE",d:"Size of every builder panel. Default 1.0.",more:"Size of every builder panel. Default 1.0.",kind:"step"},
             {p:"place",k:"remember",n:"REMEMBER MY LAYOUT",d:"Keeps panel positions for the next visit.",more:"Keeps panel positions for the next visit.",kind:"toggle"},
-            {p:"place",k:"browserw",n:"PARTS WINDOW WIDTH",d:"How wide the parts window is. Default is the built-in width.",more:"How wide the parts window is. Each step adds about one column. Default is the built-in width. It stays on the screen.",kind:"step"},
-            {p:"place",k:"browserh",n:"PARTS WINDOW HEIGHT",d:"How tall the parts window is. Fill ends it just above the prompt bar.",more:"How tall the parts window is. Default is the built-in height. Each step shows about two more rows. Fill takes all the room down to the prompt bar, and more when the Stats bar is folded. It never covers the prompt bar.",kind:"step"},
             {p:"accent",k:"accent",n:"ACCENT",d:"Buttons, the open tab, and highlights.",more:"Buttons, the open tab, and highlights. GOLD is the default. CUSTOM shows a hex box.",kind:"drop"},
             {p:"accent",k:"follow",n:"FOLLOW HORIZON HUD ACCENT",d:"Uses the main mod's accent when that menu is loaded.",more:"Uses the main mod's accent when that menu is loaded.",kind:"toggle"},
             {p:"accent",k:"hex",n:"CUSTOM HEX",d:"Six digits. Enter applies it.",more:"Six digits. Enter applies it. Shown when Accent is CUSTOM.",kind:"hex"},
@@ -391,30 +396,18 @@ package
          if(this.scroll < 0) { this.scroll = 0; }
          this.fullH = content;
          var y:Number = listY - this.scroll;
-         var head:TextField = k.text(10,k.accent,true,1.4);
-         k.put(head,String(p.l));
-         k.fit(head);
-         if(y + 28 > listY && y < bottom)
-         {
-            this.add(head,x0,y + 8);
-            k.hline(g,x0 + head.width + 12,y + 16,Math.max(16,w - head.width - 12),k.accent,0.28);
-         }
-         y += this.px(36);
          var n:int = this.rowCount();
-         var boxY:Number = y;
-         var boxH:Number = 0;
          var ri:int = 0;
-         while(ri < n) { boxH += this.rowH(this.rowAt(ri)); ri++; }
-         var boxTop:Number = Math.max(boxY,listY);
-         var boxBot:Number = Math.min(boxY + boxH,bottom);
-         if(boxBot - boxTop > 2) { k.fill(g,x0,boxTop,w,boxBot - boxTop,6,0x060A0E,0.55); k.outline(g,x0,boxTop,w,boxBot - boxTop,6,k.accent,0.18,1); }
-         this.rowYs.length = 0;
-         ri = 0;
          while(ri < n)
          {
             var row:Object = this.rowAt(ri);
             var rh:Number = this.rowH(row);
-            this.rowYs.push(y + this.scroll);
+            var section:String = this.sectionAt(ri);
+            if(section.length > 0)
+            {
+               this.paintSection(section,x0,y,w,listY,bottom,this.sectionRowsH(ri));
+               y += this.px(SECTION_H);
+            }
             var focus:Boolean = this.selKind == "row" && this.selAt == ri;
             if(y >= listY && y + rh <= bottom)
             {
@@ -423,7 +416,8 @@ package
                this.paintRowText(row,x0 + 16,y,w - 280,focus,rh);
                this.hit(x0,y,w,rh,"row",ri);
                this.paintControl(row,x0,y,right - 16,rh);
-               if(ri < n - 1) { k.hline(g,x0,y + rh - 1,w,HsbKit.TEXT,0.08); }
+               // A hairline between two rows of one box; a section's last row has none.
+               if(ri < n - 1 && this.sectionAt(ri + 1).length == 0) { k.hline(g,x0,y + rh - 1,w,HsbKit.TEXT,0.08); }
             }
             y += rh;
             ri++;
@@ -435,6 +429,67 @@ package
             var ty:Number = listY + (well - thumb) * (this.scroll / maxScroll);
             k.fill(g,right + 6,listY,4,well,2,HsbKit.TEXT,0.14);
             k.fill(g,right + 6,ty,4,thumb,2,k.accent,0.9);
+         }
+      }
+
+      // Purpose: the name of the section that starts at a row of the open page.
+      // Inputs: the row's index on the page. Outputs: the row's h; for the first
+      //    row of a page with no h, the page's name (one section per page, as
+      //    before); "" for a row inside a section.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function sectionAt(param1:int):String
+      {
+         var row:Object = this.rowAt(param1);
+         if(row != null && row.h != null) { return String(row.h); }
+         return param1 == 0 ? String(PAGES[this.page].l) : "";
+      }
+
+      // Purpose: the height of the rows of the section that starts at a row.
+      // Inputs: the index of the section's first row. Outputs: the sum of the
+      //    row heights up to the next section, which is the height of its box.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function sectionRowsH(param1:int):Number
+      {
+         var n:int = this.rowCount();
+         var h:Number = 0;
+         var i:int = param1;
+         while(i < n && (i == param1 || this.sectionAt(i).length == 0))
+         {
+            h += this.rowH(this.rowAt(i));
+            i++;
+         }
+         return h;
+      }
+
+      // Purpose: one section of a Settings page, drawn as the HUD's Settings draws
+      //    one (hz51DrawList): a small accent caption with a hairline rule to its
+      //    right, then one rounded box behind the section's rows.
+      // Inputs: the caption, the list's left, the section's top (scrolled), the
+      //    list's width, the list's top and bottom, and the height of the rows.
+      // Outputs: the caption and rule when they are wholly inside the list, and
+      //    the box cut to the list, so a scrolled section never draws over the
+      //    page title or the foot. The rows are drawn over the box by paintBody.
+      // Dependencies: HsbKit. Runs when the window is painted.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function paintSection(param1:String, param2:Number, param3:Number, param4:Number, param5:Number, param6:Number, param7:Number):void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         if(param3 >= param5 && param3 + this.px(SECTION_H) <= param6)
+         {
+            var head:TextField = k.text(10,k.accent,true,1.4);
+            k.put(head,param1);
+            k.fit(head);
+            this.add(head,param2,param3 + 8);
+            k.hline(g,param2 + head.width + 12,param3 + 16,Math.max(16,param4 - head.width - 12),k.accent,0.28);
+         }
+         var boxY:Number = param3 + this.px(SECTION_H);
+         var boxTop:Number = Math.max(boxY,param5);
+         var boxBot:Number = Math.min(boxY + param7,param6);
+         if(boxBot - boxTop > 2)
+         {
+            k.fill(g,param2,boxTop,param4,boxBot - boxTop,6,0x060A0E,0.55);
+            k.outline(g,param2,boxTop,param4,boxBot - boxTop,6,k.accent,0.18,1);
          }
       }
 
@@ -522,7 +577,7 @@ package
          var kind:String = String(param1.kind);
          var cy:Number = param3 + param5 / 2;
          var key:String = String(param1.k);
-         if(kind == "panel") { this.switchAt(param4,cy,this.hsb.collapsed[key] != true,true); }
+         if(kind == "panel" || kind == "sub") { this.switchAt(param4,cy,this.hsb.collapsed[key] != true,true); }
          else if(kind == "toggle") { this.switchAt(param4,cy,this.toggleOn(key),key != "follow" || this.hsb.coreFound); }
          else if(kind == "locked")
          {
@@ -814,12 +869,30 @@ package
 
       private function contentH():Number
       {
-         var h:Number = this.px(36);
-         var i:int = 0;
          var n:int = this.rowCount();
-         while(i < n) { h += this.rowH(this.rowAt(i)); i++; }
+         var h:Number = this.rowTop(n);
          if(String(PAGES[this.page].id) == "columns" && this.hsb.browser != null && this.hsb.browser.tabLabel().length > 0) { h += this.px(24); }
          return h;
+      }
+
+      // Purpose: where a row of the open page starts, from the top of the list.
+      // Inputs: the row's index; the row count gives the height of all rows.
+      // Outputs: the heights of the rows before it and of every section caption
+      //    down to its own. paintBody lays the page out the same way, so this is
+      //    right before the page is first painted (a search jump, a new page).
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function rowTop(param1:int):Number
+      {
+         var n:int = this.rowCount();
+         var y:Number = 0;
+         var i:int = 0;
+         while(i < n && i <= param1)
+         {
+            if(this.sectionAt(i).length > 0) { y += this.px(SECTION_H); }
+            if(i < param1) { y += this.rowH(this.rowAt(i)); }
+            i++;
+         }
+         return y;
       }
 
       private function rowH(param1:Object):Number
@@ -963,15 +1036,22 @@ package
          this.keepFocusVisible();
       }
 
+      // Purpose: scroll the list so the focused row is in view.
+      // Inputs: the focused row. Outputs: scroll. A row that starts a section is
+      //    shown with its caption, so moving up to it never leaves a box with no name.
+      // Dependencies: rowTop (the page's layout, known without a paint).
+      // Author: Moragar. Last modified: 2026-12-13.
       private function keepFocusVisible():void
       {
          var top:Number = this.bodyTop();
          if(this.selKind != "row") { return; }
-         if(this.selAt < 0 || this.selAt >= this.rowYs.length) { return; }
-         var y:Number = Number(this.rowYs[this.selAt]) - this.scroll;
+         if(this.selAt < 0 || this.selAt >= this.rowCount()) { return; }
+         var at:Number = this.rowTop(this.selAt);
+         var lead:Number = this.sectionAt(this.selAt).length > 0 ? this.px(SECTION_H) : 0;
+         var y:Number = top + at - this.scroll;
          var bottom:Number = this.winH - this.px(46) - 8;
          var rh:Number = this.rowH(this.rowAt(this.selAt));
-         if(y < top) { this.scroll = Math.max(0,Number(this.rowYs[this.selAt]) - top); }
+         if(y - lead < top) { this.scroll = Math.max(0,at - lead); }
          else if(y + rh > bottom) { this.scroll += y + rh - bottom; }
       }
 
@@ -1074,6 +1154,26 @@ package
          else { h.collapsed[param1] = true; }
          h.startOpen[param1] = param2;
          h.mark(param1);
+      }
+
+      // Purpose: open or fold one part of the parts window's header (Categories,
+      //    Search, Pills) from its row in PANELS > PARTS WINDOW.
+      // Inputs: the sub-panel id (HorizonShipBuilder.SUBPANELS) and true for open.
+      // Outputs: collapsed, and one repaint request for the parts window.
+      // Like setPanel, nothing is written here: OK (commit) queues Panels/<id>
+      //    when it differs from the open snapshot and Cancel (revert) puts it
+      //    back. HorizonShipBuilder.setFolds is for a press in the window's own
+      //    header, which saves at once, so it is not used from Settings.
+      // Dependencies: HsbBrowser.invalidate. Runs on a press or a key only.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function setSub(param1:String, param2:Boolean):void
+      {
+         var h:HorizonShipBuilder = this.hsb;
+         if(HorizonShipBuilder.SUBPANELS.indexOf(param1) < 0) { return; }
+         if(param2) { delete h.collapsed[param1]; }
+         else { h.collapsed[param1] = true; }
+         if(h.browser != null) { h.browser.invalidate(); }
+         if(h.debugging) { h.note("SETTINGS fold " + param1 + "=" + (param2 ? "0" : "1")); }
       }
 
       private function cycleGroup(param1:int):void
@@ -1416,6 +1516,7 @@ package
          var kind:String = String(row.kind);
          var key:String = String(row.k);
          if(kind == "panel") { this.setPanel(key,this.hsb.collapsed[key] == true); }
+         else if(kind == "sub") { this.setSub(key,this.hsb.collapsed[key] == true); }
          else if(kind == "toggle") { this.flip(key); }
          else if(kind == "swatch") { this.shiftAccent(param1); }
          else if(kind == "step" || kind == "drop") { this.step(key,param1); }
@@ -1429,6 +1530,7 @@ package
          var kind:String = String(row.kind);
          var key:String = String(row.k);
          if(kind == "panel") { this.setPanel(key,this.hsb.collapsed[key] == true); }
+         else if(kind == "sub") { this.setSub(key,this.hsb.collapsed[key] == true); }
          else if(kind == "toggle") { this.flip(key); }
          else if(kind == "step" || kind == "drop") { this.openDrop(key); }
          else if(kind == "hex")
@@ -1686,6 +1788,8 @@ package
             i++;
          }
          this.scroll = 0;
+         // A page can be taller than the list (PANELS has two sections), so the row is scrolled to.
+         this.keepFocusVisible();
       }
 
       private function startFind():void
