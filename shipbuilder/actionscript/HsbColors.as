@@ -23,8 +23,10 @@ package
    //    brightness (marked with ~). Applying a scheme steps the
    //    picker through its slots one frame at a time, waits for the game to confirm each slot
    //    switch, then returns to the slot and control the player had, also when the walk starts
-   //    while another is still running.
-   // Author: Moragar. Last modified: 2026-11-10.
+   //    while another is still running. The walk ends by reading each slot back from the
+   //    game and sends a slot the game does not show once more (applySlots, checkApply), so
+   //    one press of a scheme or APPLY TAKEN is enough.
+   // Author: Moragar. Last modified: 2026-12-13.
    public class HsbColors extends HsbBox
    {
       // The key box inside a cap button: room around the key's name, and the widest a
@@ -37,6 +39,13 @@ package
       private static const BRIGHTNESS:int = 2;
       private static const RECENT:int = 3;
       private static const TAB_WAIT_FRAMES:int = 20;
+      // How often an apply walk sends again the slots the game does not show after it. One:
+      // the walk is a few queued steps after a press, never a loop.
+      private static const APPLY_RESENDS:int = 1;
+      // How far red, green or blue (0..255) may be from the color asked for and still count
+      // as that color: the game may round a slider value, and one hundredth of the hue
+      // slider is up to 15 of 255 on one channel.
+      private static const COLOR_SLACK:int = 16;
       private static const SCHEME_FOLDER:String = "Data\\Interface\\HorizonUI\\shipbuilder\\schemes\\user\\";
       private static const NAME_MAX:int = 32;
       private static const STARTERS:Array = [["Frontier blue",[0x2E5E8C,0xE4E8EC,0x2B3036]],["Militia red",[0xA8322D,0xD9D4CC,0x2B2B2E]],["Stealth black",[0x1E2124,0x3A3D33,0x7A7F85]],["Corporate white",[0xF0F2F4,0x9EA4AA,0xC9A43A]]];
@@ -53,6 +62,9 @@ package
       private var before:Object;
       private var exported:Object;
       private var steps:Array;
+      // The apply walk in flight: {slots: the colors asked for, tries: resends so far}.
+      // Null when no scheme, taken colors or cancel is being applied.
+      private var job:Object = null;
       private var waitTab:int = -1;
       private var waitUntil:int = 0;
       // The slot and control the player had when the running walk began. While a walk runs, sel
@@ -141,10 +153,24 @@ package
          this.grads[param1] = param2;
       }
 
-      // Learn every slot's color once: visit each slot, then return to the one in use.
+      // Purpose: learn every slot's color once: visit each slot not read yet, then return
+      //    to the one in use. Inputs: tabs, slots, sel. Outputs: the queued slot visits
+      //    (steps), which tick sends one per settle frame. An apply walk in flight is left
+      //    as it is. Dependencies: tick, loadSchemes. Called when the picker comes up
+      //    (tick) and on ColorInitializationData (onInit); never per frame.
+      // Author: Moragar. Last modified: 2026-12-13.
       private function discover():void
       {
          if(this.tabs.length == 0) { return; }
+         // An apply in flight is kept. The game can send ColorInitializationData while a
+         // preview's walk runs (onInit calls this); with every slot already read, the queue
+         // was emptied here, and the preview then showed as running with part of it unsent.
+         if(this.job != null && this.walking())
+         {
+            this.hsb.note("COLORS walk kept left=" + this.steps.length);
+            if(!this.listed) { this.loadSchemes(); }
+            return;
+         }
          if(!this.walking()) { this.walkHome = this.sel != null ? int(this.sel.iSelectedTab) : 0; }
          var home:int = this.walkHome;
          this.steps = [];
@@ -197,6 +223,7 @@ package
          }
          else if(s.kind == "ctl") { this.hsb.send("ShipEditor_OnColorPickerControlChanged",{"control":int(s.v)}); }
          else if(s.kind == "val") { this.hsb.send("ShipEditor_OnColorSliderMouseInput",{"sliderValue":Number(s.v)}); }
+         else if(s.kind == "check") { this.checkApply(); }
          if(this.steps.length == 0) { this.hsb.mark("Colors"); }
          // One queued step per settle frame: keep the settle while steps remain.
          else { this.hsb.settle(); }
@@ -205,6 +232,9 @@ package
       private function closed():void
       {
          this.previewing = false;
+         // A walk cut short by the picker going away is named in the log (counts only).
+         if(this.job != null) { this.hsb.note("COLORS apply dropped left=" + this.steps.length); }
+         this.job = null;
          this.steps = [];
          this.waitTab = -1;
          this.openSlot = -1;
@@ -335,8 +365,20 @@ package
          return out;
       }
 
-      // Queue the vanilla picker inputs that set every slot of a scheme, then return to the slot
-      // and control the player had.
+      // Purpose: show these slot colors on the selected parts (a scheme, the taken colors,
+      //    or the colors from before a preview on CANCEL).
+      // Inputs: one [hue, saturation, brightness] per slot; null leaves a slot alone.
+      // Outputs: the queue of vanilla picker inputs (steps) that sets every slot, reads
+      //    each back, checks it (checkApply) and returns to the slot and control the
+      //    player had; job holds the colors asked for until the check has passed.
+      // Why the read-back: the walk was sent once and never looked at. A walk the game
+      //    took only part of (reported from play: TAKE FROM PART, select a part, preview;
+      //    nothing changed until a second press) left the preview badge up over a ship
+      //    that had not changed. The check does that second press itself, once, and only
+      //    for the slots that differ.
+      // Dependencies: queueSlots, tick. Runs on a press; the queue is worked off by the
+      //    hub's settle, one step per frame, and ends. No timer and no listener.
+      // Author: Moragar. Last modified: 2026-12-13.
       private function applySlots(param1:Array):void
       {
          if(!this.walking())
@@ -344,9 +386,22 @@ package
             this.walkHome = this.sel != null ? int(this.sel.iSelectedTab) : 0;
             this.walkCtl = this.sel != null ? int(this.sel.iSelectedControl) : HUE;
          }
+         this.job = {"slots":param1,"tries":0};
+         this.steps = [];
+         this.queueSlots(param1);
+      }
+
+      // Purpose: queue one pass of an apply walk.
+      // Inputs: the slot colors to set (null skips a slot). Outputs: steps gets, for each
+      //    slot, its tab, then the three controls with their values; then the read-back
+      //    and the check (queueReadBack); then the way home (walkHome, walkCtl). With no
+      //    way to read a slot back (one slot only) the pass is not checked.
+      // Dependencies: queueReadBack. Author: Moragar. Last modified: 2026-12-13.
+      private function queueSlots(param1:Array):void
+      {
          var home:int = this.walkHome;
          var ctl:int = this.walkCtl;
-         this.steps = [];
+         var set:Array = [];
          var i:int = 0;
          while(i < param1.length && i < this.tabs.length)
          {
@@ -361,11 +416,109 @@ package
                   this.steps.push({"kind":"val","v":clamp01(Number(c[k]))});
                   k++;
                }
+               set.push(i);
             }
             i++;
          }
+         if(!this.queueReadBack(set)) { this.job = null; }
          this.steps.push({"kind":"tab","v":home});
          this.steps.push({"kind":"ctl","v":ctl});
+      }
+
+      // Purpose: queue the read-back of the slots a pass has set, then the check.
+      // Inputs: the indexes of the slots set, in the order set. Outputs: true when the
+      //    visits and the check were queued. The game reports a slot's colors when the
+      //    picker switches to it (discover reads the slots the same way), and the picker
+      //    stands on the last slot set, so each slot is entered again from another one;
+      //    a single slot is left through any other slot first. False with nothing set
+      //    or no second slot to leave through.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function queueReadBack(param1:Array):Boolean
+      {
+         if(param1.length == 0) { return false; }
+         if(param1.length == 1)
+         {
+            var other:int = -1;
+            var t:int = 0;
+            while(t < this.tabs.length && other < 0)
+            {
+               if(t != int(param1[0]) && this.tabs[t].enabled == true) { other = t; }
+               t++;
+            }
+            if(other < 0) { return false; }
+            this.steps.push({"kind":"tab","v":other});
+         }
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            this.steps.push({"kind":"tab","v":int(param1[i])});
+            i++;
+         }
+         this.steps.push({"kind":"check"});
+         return true;
+      }
+
+      // Purpose: the end of an apply pass: does the game show the colors asked for?
+      // Inputs: job (the colors asked for) and slots (what the game reported on the
+      //    read-back). Outputs: nothing more when every slot matches (sameColor), or
+      //    when a slot still differs after APPLY_RESENDS resends; otherwise one more
+      //    pass for the slots that differ, in place of the rest of the queue (the way
+      //    home, which the new pass ends with). One log line either way, with counts
+      //    only: COLORS apply ok resends=<n>, COLORS apply resend slots=<n>, or
+      //    COLORS apply differs slots=<n>.
+      // Dependencies: queueSlots, sameColor. Runs as one step of the walk (tick).
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function checkApply():void
+      {
+         var job:Object = this.job;
+         if(job == null) { return; }
+         var want:Array = job.slots as Array;
+         var again:Array = [];
+         var bad:int = 0;
+         var i:int = 0;
+         while(i < want.length && i < this.tabs.length)
+         {
+            var differs:Boolean = want[i] != null && this.tabs[i].enabled == true && this.slots[i] != null && !sameColor(want[i] as Array,this.slots[i] as Array);
+            again.push(differs ? want[i] : null);
+            if(differs) { bad++; }
+            i++;
+         }
+         if(bad == 0)
+         {
+            this.hsb.note("COLORS apply ok resends=" + int(job.tries));
+            this.job = null;
+            return;
+         }
+         if(int(job.tries) >= APPLY_RESENDS)
+         {
+            this.hsb.note("COLORS apply differs slots=" + bad);
+            this.job = null;
+            return;
+         }
+         job.tries = int(job.tries) + 1;
+         this.hsb.note("COLORS apply resend slots=" + bad);
+         this.steps = [];
+         this.queueSlots(again);
+      }
+
+      // Purpose: whether two slot colors are one color on screen.
+      // Inputs: two [hue, saturation, brightness] arrays, each 0..1. Outputs: true when
+      //    red, green and blue are each within COLOR_SLACK of 255. Compared as RGB: hue
+      //    wraps (0 is 1) and means nothing for a gray or a black, and the game may round
+      //    a slider value. A missing color matches nothing.
+      // Dependencies: HsbKit.hsb. Author: Moragar. Last modified: 2026-12-13.
+      internal static function sameColor(param1:Array, param2:Array):Boolean
+      {
+         if(param1 == null || param2 == null) { return false; }
+         var a:uint = HsbKit.hsb(clamp01(Number(param1[0])),clamp01(Number(param1[1])),clamp01(Number(param1[2])));
+         var b:uint = HsbKit.hsb(clamp01(Number(param2[0])),clamp01(Number(param2[1])),clamp01(Number(param2[2])));
+         var shift:int = 0;
+         while(shift <= 16)
+         {
+            if(Math.abs(int((a >> shift) & 255) - int((b >> shift) & 255)) > COLOR_SLACK) { return false; }
+            shift += 8;
+         }
+         return true;
       }
 
       private function preview(param1:int):void

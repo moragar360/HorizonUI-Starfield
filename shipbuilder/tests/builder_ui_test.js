@@ -1479,6 +1479,199 @@ scenario("the key label of a Colors preview button sits inside the button", () =
 	expect(rectsOf(bare).length === 1 && screen.textsOf(bare).length === 1, "with no key bound the button is the label alone");
 });
 
+// Item: Colors, TAKE FROM PART, select a part, preview: nothing changed until a second
+//    press. An apply walk was sent once and never looked at. It now ends by reading each
+//    slot back from the game and sends a slot the game does not show once more, and a
+//    ColorInitializationData that arrives while it runs no longer empties its queue.
+// Purpose: a stand-in for the game's color picker, driven by the events HsbColors sends.
+// Inputs: the selected part's slot colors, and how this game behaves:
+//    ignoreSame  a slider value equal to the picker's own value changes nothing (and
+//                the picker's values for the open slot are stale after selectPart);
+//    initOnValue the game sends ColorInitializationData again on the first slider input;
+//    stuck       the game never takes a slider value (the part keeps its colors);
+//    slots       how many slots the part has (3).
+// Outputs: the Colors panel over that game, with run() to work the queue off as the hub's
+//    settle does (one tick per frame; the game's reports arrive on the next frame).
+function colorGame(t, part, opt) {
+	opt = opt || {};
+	const n = opt.slots || 3;
+	const g = { part: part.map((c) => c.slice()), cache: part.map((c) => c.slice()), tab: 0, ctl: 0, sent: [], notes: [], frame: 0, pending: [], inited: false, settles: 0 };
+	const names = ["Primary", "Secondary", "Detail"].slice(0, n);
+	const init = () => ({ aTabs: names.map((x) => ({ sText: x, bEnabled: true })), aSelection: { iSelectedTab: g.tab, iSelectedControl: g.ctl }, bVisible: true });
+	const report = () => g.pending.push({ iSelectedTab: g.tab, iSelectedControl: g.ctl, fHue: g.cache[g.tab][0], fSaturation: g.cache[g.tab][1], fBrightness: g.cache[g.tab][2] });
+	let colors = null;
+	const hub = new Proxy({
+		browser: null, dModule: null,
+		frame: () => g.frame,
+		settle() { g.settles++; },
+		note: (line) => g.notes.push(String(line)),
+		keyName: () => "",
+		hintEvent: () => "",
+		textActive: () => false,
+		send(ev, data) {
+			g.sent.push(ev.replace("ShipEditor_On", "") + ":" + JSON.stringify(data));
+			if (ev === "ShipEditor_OnColorPickerTabChanged") {
+				if (data.tabIndex === g.tab) return;
+				g.tab = data.tabIndex;
+				// The picker shows the selected part's colors for the slot it opens.
+				g.cache[g.tab] = g.part[g.tab].slice();
+				report();
+			} else if (ev === "ShipEditor_OnColorPickerControlChanged") {
+				g.ctl = data.control;
+			} else if (ev === "ShipEditor_OnColorSliderMouseInput") {
+				if (opt.initOnValue && !g.inited) { g.inited = true; colors.onInit(init()); }
+				if (opt.stuck) return;
+				if (opt.ignoreSame && Math.abs(g.cache[g.tab][g.ctl] - data.sliderValue) < 1e-9) return;
+				g.cache[g.tab][g.ctl] = data.sliderValue;
+				g.part[g.tab][g.ctl] = data.sliderValue;
+				report();
+			}
+		},
+	}, { get(target, name) { return name in target ? target[name] : () => {}; } });
+	t.env.HsbKit = t.Kit.statics;
+	t.env.HorizonShipBuilder = t.Hub.statics;
+	colors = screen.build(t.Box, t.Colors, [t.kit, hub]);
+	colors.listed = true;
+	// One settle frame: the game's reports of the last frame, then the panel's tick.
+	const frame = () => {
+		g.frame++;
+		const due = g.pending;
+		g.pending = [];
+		for (const d of due) colors.onSelection(d);
+		colors.tick();
+	};
+	// Works the queue off. Outputs: the frames it took; -1 when it did not end in 600.
+	const run = () => {
+		let n = 0;
+		while (n < 600) {
+			frame();
+			n++;
+			if (!colors.walking() && g.pending.length === 0) return n;
+		}
+		return -1;
+	};
+	const open = () => { colors.visible = true; g.cache[g.tab] = g.part[g.tab].slice(); colors.onInit(init()); report(); return run(); };
+	const close = () => { colors.visible = false; frame(); };
+	// Another part is selected. A game that keeps the picker's values (ignoreSame) says nothing.
+	const selectPart = (next) => { g.part = next.map((c) => c.slice()); if (!opt.ignoreSame) { g.cache[g.tab] = g.part[g.tab].slice(); report(); } };
+	const near = (a, b) => a.every((c, i) => t.Colors.statics.sameColor(c, b[i]));
+	return { g, hub, colors, run, frame, open, close, selectPart, near };
+}
+
+const PART_A = [[0.58, 0.67, 0.55], [0.08, 0.10, 0.92], [0.60, 0.15, 0.20]];
+const PART_B = [[0.02, 0.80, 0.70], [0.33, 0.50, 0.40], [0.75, 0.30, 0.85]];
+
+scenario("TAKE FROM PART, another part, APPLY TAKEN: one press shows the taken colors, and the walk is checked", () => {
+	const t = load();
+	const w = colorGame(t, PART_A);
+	expect(w.open() > 0 && w.colors.allKnown(), "Colors opens and reads the three slots of the first part");
+	w.colors.onAct("take", null);
+	expect(w.colors.taken !== null && w.near(w.colors.taken, PART_A), "TAKE FROM PART keeps the first part's colors");
+	w.close();
+	w.g.part = PART_B.map((c) => c.slice());
+	expect(w.open() > 0 && w.near(w.colors.currentSlots(), PART_B), "with the second part selected, Colors reads that part's colors");
+	w.g.sent.length = 0;
+	w.g.notes.length = 0;
+	w.colors.onAct("applytaken", null);
+	const frames = w.run();
+	expect(frames > 0 && w.near(w.g.part, PART_A), "one press of APPLY TAKEN puts the taken colors on the second part (" + JSON.stringify(w.g.part) + ")");
+	expect(w.colors.previewing === true && w.colors.job === null && w.g.tab === 0 && w.g.ctl === 0, "the preview is up, the walk is over, and the picker is back on the player's slot and control");
+	expect(same(w.g.notes.filter((x) => /^COLORS apply /.test(x)), ["COLORS apply taken", "COLORS apply ok resends=0"]), "the log says the game shows the colors, with no resend (" + JSON.stringify(w.g.notes) + ")");
+	// The walk: each slot set (a tab, three controls, three values), each read back, then home.
+	const tabs = w.g.sent.filter((x) => /^ColorPickerTabChanged/.test(x)).map((x) => JSON.parse(x.split(":").slice(1).join(":")).tabIndex);
+	expect(same(tabs, [0, 1, 2, 0, 1, 2, 0]) && w.g.sent.filter((x) => /^ColorSliderMouseInput/.test(x)).length === 9, "the walk sets the three slots, visits each again to read it back, and goes home (" + tabs.join(",") + ")");
+	// It ends: more frames send nothing.
+	const sentN = w.g.sent.length;
+	for (let i = 0; i < 60; i++) w.frame();
+	expect(w.g.sent.length === sentN && frames < 80, "the walk ends (" + frames + " frames) and nothing is sent after it");
+	// CANCEL puts the second part's own colors back, the same checked way.
+	w.g.notes.length = 0;
+	w.colors.onAct("pvcancel", null);
+	w.run();
+	expect(w.near(w.g.part, PART_B) && w.colors.previewing === false && w.g.notes.indexOf("COLORS apply ok resends=0") >= 0, "CANCEL puts the part's own colors back and checks them too");
+});
+
+scenario("a game that drops part of the first walk gets the missing slot once more, with no second press", () => {
+	const t = load();
+	// The picker keeps its own values when another part is selected, and a slider value
+	// equal to the picker's changes nothing: the taken colors are exactly those values.
+	const w = colorGame(t, PART_A, { ignoreSame: true });
+	w.open();
+	w.colors.onAct("take", null);
+	w.selectPart(PART_B);
+	w.g.notes.length = 0;
+	w.g.sent.length = 0;
+	w.colors.onAct("applytaken", null);
+	const frames = w.run();
+	expect(frames > 0 && w.near(w.g.part, PART_A), "one press still ends with the taken colors on every slot of the new part (" + JSON.stringify(w.g.part) + ")");
+	expect(same(w.g.notes.filter((x) => /^COLORS apply (ok|resend|differs)/.test(x)), ["COLORS apply resend slots=1", "COLORS apply ok resends=1"]),
+		"the read-back finds the one slot the game did not take, sends it again, and then finds it right (" + JSON.stringify(w.g.notes) + ")");
+	expect(w.g.sent.filter((x) => /^ColorSliderMouseInput/.test(x)).length === 12 && w.g.tab === 0 && w.g.ctl === 0 && w.colors.job === null, "the resend is that slot's three values only, and the picker goes home");
+	// A scheme pressed once behaves the same way.
+	w.g.notes.length = 0;
+	w.colors.onAct("scheme", 1);
+	w.run();
+	const scheme = w.colors.schemes[1].slots;
+	expect(w.near(w.g.part, scheme) && w.g.notes.indexOf("COLORS apply ok resends=0") >= 0, "a scheme pressed once is on the part");
+});
+
+scenario("ColorInitializationData during a preview's walk no longer empties its queue", () => {
+	const t = load();
+	const w = colorGame(t, PART_A, { initOnValue: true });
+	w.open();
+	w.g.notes.length = 0;
+	w.colors.onAct("scheme", 0);
+	const frames = w.run();
+	const scheme = w.colors.schemes[0].slots;
+	expect(frames > 0 && w.near(w.g.part, scheme), "the scheme is on every slot after one press (" + JSON.stringify(w.g.part) + ")");
+	expect(w.g.notes.some((x) => /^COLORS walk kept left=\d+$/.test(x)) && w.g.notes.indexOf("COLORS apply ok resends=0") >= 0, "the log says the walk was kept, and that the game shows the colors (" + JSON.stringify(w.g.notes) + ")");
+	// With no apply in flight, the same data still starts the slot walk, as before.
+	w.close();
+	expect(w.colors.job === null && w.colors.steps.length === 0 && w.colors.previewing === false, "closing Colors ends the preview and empties the queue");
+	w.open();
+	expect(w.colors.allKnown(), "and the next visit reads the slots again");
+});
+
+scenario("an apply walk the game never takes is sent twice and then left: it cannot loop", () => {
+	const t = load();
+	const w = colorGame(t, PART_B, { stuck: true });
+	w.open();
+	w.g.sent.length = 0;
+	w.g.notes.length = 0;
+	w.colors.onAct("scheme", 2);
+	const frames = w.run();
+	expect(frames > 0 && frames < 160, "the walk ends (" + frames + " frames)");
+	expect(same(w.g.notes.filter((x) => /^COLORS apply (ok|resend|differs)/.test(x)), ["COLORS apply resend slots=3", "COLORS apply differs slots=3"]), "one resend, then the log says the colors differ (" + JSON.stringify(w.g.notes) + ")");
+	expect(w.g.sent.filter((x) => /^ColorSliderMouseInput/.test(x)).length === 18 && w.colors.job === null && w.g.tab === 0, "the values went out twice, no more, and the picker is home");
+	const sentN = w.g.sent.length;
+	for (let i = 0; i < 60; i++) w.frame();
+	expect(w.g.sent.length === sentN, "nothing is sent after that");
+	// Closing in the middle of a walk drops it and says so.
+	w.g.notes.length = 0;
+	w.colors.onAct("scheme", 1);
+	for (let i = 0; i < 4; i++) w.frame();
+	w.close();
+	expect(w.g.notes.some((x) => /^COLORS apply dropped left=\d+$/.test(x)) && w.colors.steps.length === 0 && w.colors.job === null, "a walk cut short by the picker closing is dropped and named in the log");
+	expect(w.g.notes.every((x) => !/[#"]/.test(x) && !/Stealth|Militia|Frontier|Corporate/.test(x)), "the log lines hold counts only, no scheme name and no color");
+});
+
+scenario("a part with one color slot is set without a read-back, and colors are compared as they look", () => {
+	const t = load();
+	const w = colorGame(t, [PART_A[0]], { slots: 1 });
+	w.open();
+	w.g.sent.length = 0;
+	w.colors.onAct("scheme", 0);
+	const frames = w.run();
+	expect(frames > 0 && w.near(w.g.part, [w.colors.schemes[0].slots[0]]) && w.colors.job === null, "the one slot gets the scheme's first color");
+	expect(w.g.sent.filter((x) => /^ColorPickerTabChanged/.test(x)).length === 2 && w.g.notes.every((x) => !/^COLORS apply (ok|resend|differs)/.test(x)), "with no second slot to read it back through, the walk is the old one: set, then home");
+	const sameColor = t.Colors.statics.sameColor;
+	expect(sameColor([0, 0.8, 0.7], [1, 0.8, 0.7]), "hue 0 and hue 1 are one red");
+	expect(sameColor([0.1, 0, 0.5], [0.7, 0, 0.5]) && sameColor([0.2, 0.9, 0], [0.8, 0.1, 0]), "a gray or a black is the same whatever its hue");
+	expect(sameColor([0.58, 0.67, 0.55], [0.584, 0.674, 0.546]), "a value the game rounded is the same color");
+	expect(!sameColor([0.58, 0.67, 0.55], [0.02, 0.80, 0.70]) && !sameColor([0.58, 0.67, 0.55], [0.58, 0.67, 0.75]) && !sameColor([0.58, 0.67, 0.55], [0.68, 0.67, 0.55]), "another hue or brightness is not");
+	expect(!sameColor(null, [0, 0, 0]) && !sameColor([0, 0, 0], null), "a missing color matches nothing");
+});
+
 // ---- 4. the list header's dividers -------------------------------------------------------
 
 scenario("the list header has a divider per column that takes a drag", () => {

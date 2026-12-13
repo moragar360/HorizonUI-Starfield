@@ -2136,12 +2136,48 @@ static void CheckMovie(const fs::path& root)
 	// preview, or Export ending the preview) must still return to the player's slot and control.
 	Expect(Has(FunctionBody(colors, "walking"), "return this.steps.length > 0 || this.waitTab >= 0;") &&
 			InOrder(FunctionBody(colors, "applySlots"), {"if(!this.walking())", "this.walkHome = this.sel != null ? int(this.sel.iSelectedTab) : 0;",
-				"this.walkCtl = this.sel != null ? int(this.sel.iSelectedControl) : HUE;", "var home:int = this.walkHome;", "var ctl:int = this.walkCtl;",
+				"this.walkCtl = this.sel != null ? int(this.sel.iSelectedControl) : HUE;", "this.steps = [];", "this.queueSlots(param1);"}) &&
+			InOrder(FunctionBody(colors, "queueSlots"), {"var home:int = this.walkHome;", "var ctl:int = this.walkCtl;",
 				"this.steps.push({\"kind\":\"tab\",\"v\":home});", "this.steps.push({\"kind\":\"ctl\",\"v\":ctl});"}) &&
 			InOrder(FunctionBody(colors, "discover"), {"if(!this.walking()) { this.walkHome =", "var home:int = this.walkHome;"}) &&
 			InOrder(FunctionBody(colors, "onAct", "override internal"), {"case \"slot\":", "this.walkHome = at;", "this.steps.push({\"kind\":\"tab\",\"v\":at});"}) &&
 			Has(FunctionBody(colors, "onPress", "override internal"), "this.walkCtl = this.sliderKind;"),
 		"a color walk started while another runs returns to the player's slot and control, not the walk's");
+	// Colors: TAKE FROM PART, select a part, preview took a second press. An apply walk
+	// is now checked: each slot it set is read back from the game, and a slot the game
+	// does not show is sent once more; ColorInitializationData during the walk keeps it.
+	Expect(Has(colors, "private var job:Object = null;") && Has(colors, "private static const APPLY_RESENDS:int = 1;") && Has(colors, "private static const COLOR_SLACK:int = 16;") &&
+			InOrder(FunctionBody(colors, "applySlots"), {"this.job = {\"slots\":param1,\"tries\":0};", "this.steps = [];", "this.queueSlots(param1);"}) &&
+			InOrder(FunctionBody(colors, "queueSlots"), {"this.steps.push({\"kind\":\"tab\",\"v\":i});", "this.steps.push({\"kind\":\"ctl\",\"v\":k});",
+				"this.steps.push({\"kind\":\"val\",\"v\":clamp01(Number(c[k]))});", "set.push(i);", "if(!this.queueReadBack(set)) { this.job = null; }",
+				"this.steps.push({\"kind\":\"tab\",\"v\":home});"}) &&
+			InOrder(FunctionBody(colors, "queueReadBack"), {"if(param1.length == 0) { return false; }", "if(other < 0) { return false; }", "this.steps.push({\"kind\":\"tab\",\"v\":other});",
+				"this.steps.push({\"kind\":\"tab\",\"v\":int(param1[i])});", "this.steps.push({\"kind\":\"check\"});", "return true;"}) &&
+			Has(FunctionBody(colors, "tick", "internal"), "else if(s.kind == \"check\") { this.checkApply(); }"),
+		"an apply walk sets each slot, reads each back by entering it again, and ends with a check before it goes home");
+	Expect(InOrder(FunctionBody(colors, "checkApply"), {"if(job == null) { return; }",
+				"var differs:Boolean = want[i] != null && this.tabs[i].enabled == true && this.slots[i] != null && !sameColor(want[i] as Array,this.slots[i] as Array);",
+				"if(bad == 0)", "this.hsb.note(\"COLORS apply ok resends=\" + int(job.tries));", "this.job = null;",
+				"if(int(job.tries) >= APPLY_RESENDS)", "this.hsb.note(\"COLORS apply differs slots=\" + bad);", "this.job = null;",
+				"job.tries = int(job.tries) + 1;", "this.hsb.note(\"COLORS apply resend slots=\" + bad);", "this.steps = [];", "this.queueSlots(again);"}) &&
+			InOrder(FunctionBody(colors, "sameColor", "internal static"), {"if(param1 == null || param2 == null) { return false; }", "HsbKit.hsb(clamp01(Number(param1[0]))",
+				"if(Math.abs(int((a >> shift) & 255) - int((b >> shift) & 255)) > COLOR_SLACK) { return false; }"}),
+		"the check sends the slots the game does not show once more, at most once, and logs counts only; colors are compared as RGB with slack");
+	Expect(InOrder(FunctionBody(colors, "discover"), {"if(this.tabs.length == 0) { return; }", "if(this.job != null && this.walking())", "this.hsb.note(\"COLORS walk kept left=\" + this.steps.length);",
+				"return;", "if(!this.walking()) { this.walkHome =", "this.steps = [];"}) &&
+			InOrder(FunctionBody(colors, "closed"), {"if(this.job != null) { this.hsb.note(\"COLORS apply dropped left=\" + this.steps.length); }", "this.job = null;", "this.steps = [];"}) &&
+			InOrder(FunctionBody(colors, "cancelPreview"), {"this.applySlots(this.before.slots as Array);", "this.previewing = false;"}),
+		"ColorInitializationData during an apply walk keeps the walk; closing Colors drops it; CANCEL goes back the same checked way");
+	// The checked walk is steps on the queue the settle already works off: no timer,
+	// no listener, and nothing that runs when no walk is queued.
+	for (const char* fn : {"applySlots", "queueSlots", "queueReadBack", "checkApply", "sameColor", "discover"}) {
+		const std::string body = FunctionBody(colors, fn, std::string(fn) == "sameColor" ? "internal static" : "private");
+		Expect(!body.empty() && !Has(body, "addEventListener") && !Has(body, "Timer") && !Has(body, "ENTER_FRAME") && !Has(body, "fileOp") && !Has(body, "this.hsb.settle()"),
+			std::string("Colors ") + fn + " adds no listener, timer, file call or settle of its own");
+	}
+	Expect(InOrder(FunctionBody(colors, "tick", "internal"), {"if(this.steps.length == 0) { return; }", "var s:Object = this.steps.shift();", "if(this.steps.length == 0) { this.hsb.mark(\"Colors\"); }",
+				"else { this.hsb.settle(); }"}),
+		"the settle is kept only while steps remain: an idle Colors panel does no frame work");
 	Expect(Has(FunctionBody(ReadFile(as / "HsbDialog.as"), "safeFileName", "internal static"), "return device ? out + \"_\" : out;"),
 		"an exported name is never a Windows device name");
 	// Review B3: an export or a saved scheme never replaces a player's file of the same name.
