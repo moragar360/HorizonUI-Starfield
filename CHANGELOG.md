@@ -8,6 +8,8 @@ Only published releases are listed. 0.40.0, 0.40.1 and 0.40.3 were never publish
 
 File version, F11 header, movie build labels, and the FOMOD read 0.44.2.0. The settings schema (`HZF::kVersion` and `HZ_VERSION`) stays 0.43.5.0, so existing `HorizonUI.user.ini` files and saved presets are not marked older.
 
+F11 names the two custom affliction colors Debuff color and Buff color. Debuff color (`AfflictionColorHex`) is injuries, hazards, debuffs, and overweight. Buff color (`AfflictionColorGoodHex`) is benefits other than sustenance. The setting keys and the empty defaults are unchanged.
+
 ## [0.44.1.0-alpha] - unreleased
 
 File version, F11 header, movie build labels, and the FOMOD read 0.44.1.0. The settings schema (`HZF::kVersion` and `HZ_VERSION`) stays 0.43.5.0, so existing `HorizonUI.user.ini` files and saved presets are not marked older.

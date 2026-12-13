@@ -114,7 +114,7 @@ expect(lay.indexOf("if(this.hzAfSoak > 0.005)") >= 0 && lay.indexOf("bw * this.h
 expect(fnText(as, "hzAfBarTop").body.indexOf("hzAfSoak") < 0, "bar placement does not read or write the soak");
 expect(fnText(as, "hzAfSetEnv").body.indexOf("this.hzAfSoak = isNaN(soak) ? 0 : Math.max(0,Math.min(1,soak))") >= 0, "soak is the game value, clamped from 0 to 1");
 expect(fnText(as, "hzSetLive").body.indexOf("AfflictionColorMode") >= 0 && fnText(as, "hzSetLive").body.indexOf("hzAfColHexTake") >= 0, "OK and live apply store the mode and the hex");
-expect(as.indexOf('{"k":"AfflictionColorMode"') >= 0 && as.indexOf('{"k":"AfflictionColorHex"') >= 0 && as.indexOf('{"k":"AfflictionColorGoodHex"') >= 0 && as.indexOf('{"k":"AfflictionSustenanceColor"') >= 0 && as.indexOf('"CUSTOM COLOR"') >= 0, "F11 has custom color, good and bad, and sustenance color");
+expect(as.indexOf('{"k":"AfflictionColorMode"') >= 0 && as.indexOf('{"k":"AfflictionColorHex"') >= 0 && as.indexOf('{"k":"AfflictionColorGoodHex"') >= 0 && as.indexOf('{"k":"AfflictionSustenanceColor"') >= 0 && as.indexOf('"CUSTOM COLOR"') >= 0 && as.indexOf('"DEBUFF COLOR"') >= 0 && as.indexOf('"BUFF COLOR"') >= 0 && as.indexOf('"BAD COLOR"') < 0 && as.indexOf('"GOOD COLOR"') < 0, "F11 has custom color, debuff color, buff color, and sustenance color");
 expect(as.indexOf("hzAfColPeek") >= 0 && fnText(as, "hz51PvCard").body.indexOf("hzAfChipCol") >= 0, "the live preview paints the pending colors");
 
 if (failed) { console.error(failed + " FAILED"); process.exit(1); }
