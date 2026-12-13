@@ -6190,6 +6190,7 @@
             try { this.hz26CharSync(); } catch(eCh:Error) { }
             try { this.hzE19Sync(); } catch(eEq:Error) { }
             try { this.hzPpLayout(); } catch(ePp:Error) { }
+            try { if(this.hzAfNew) { this.hzAfSync(); } } catch(eAfN:Error) { }   // sustenance titles, once on language change
             this.hzT19Sig = "";
             this.hz41VLay = "";
             this.hz41VSig = "";
@@ -12922,7 +12923,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                st.visible = !icons && two;
                if(!icons)
                {
-                  lt.text = this.hzUC(String(a.name));
+                  lt.text = this.hzUC(this.hzAfTitle(String(a.name)));
                   this.hzTxtTint(lt,col);
                   if(a.env)
                   {
@@ -12947,7 +12948,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                this.hzPanel(cg,w,h,16);
                this.hzTileDisc(cg,24,24,16,-1);
                cg.lineStyle(1.2,ic,0.55,true); cg.drawCircle(24,24,16); cg.lineStyle();
-               this.hzGlyph(cg,String(a.kind),24,24,ic,bg);
+               this.hzGlyph(cg,this.hzAfMark(String(a.kind),a.pos === true),24,24,ic,bg);
                if(a.env && !icons)
                {
                   var bw:Number = w - 48 - 14;
@@ -15879,18 +15880,35 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                g.endFill();
                g.lineStyle(2,bg,1); g.moveTo(cx - 9,cy + 9); g.lineTo(cx + 9,cy - 9); g.lineStyle();
                break;
-            case "drink":   // water drop. Hydrated and Dehydrated share it; color carries the polarity
+            case "drink":   // solid drop. Hydrated. Dehydrated is "thirst" so icon-only mode does not rely on color.
                g.beginFill(col,1);
                g.moveTo(cx,cy - 9); g.curveTo(cx + 8,cy - 1,cx + 5,cy + 4); g.curveTo(cx + 3,cy + 9,cx,cy + 9); g.curveTo(cx - 3,cy + 9,cx - 5,cy + 4); g.curveTo(cx - 8,cy - 1,cx,cy - 9);
                g.endFill();
                g.beginFill(bg,1); g.drawCircle(cx - 2,cy + 2,1.4); g.endFill();
                break;
-            case "food":   // fork crossed with a knife. Fed and Malnourished share it
+            case "thirst":  // hollow drop with a crack. Dehydrated. The crack is the icon color, so Single color still differs from Hydrated.
+               g.lineStyle(1.7,col,1,true);
+               g.moveTo(cx,cy - 9); g.curveTo(cx + 8,cy - 1,cx + 5,cy + 4); g.curveTo(cx + 3,cy + 9,cx,cy + 9); g.curveTo(cx - 3,cy + 9,cx - 5,cy + 4); g.curveTo(cx - 8,cy - 1,cx,cy - 9);
+               g.lineStyle(2.2,col,1);
+               g.moveTo(cx - 5,cy + 6); g.lineTo(cx + 5,cy - 3);
+               g.lineStyle();
+               break;
+            case "food":   // fork crossed with a knife. Fed. Malnourished is "hunger".
                g.lineStyle(1.8,col,1,true);
                g.moveTo(cx - 7,cy - 8); g.lineTo(cx + 6,cy + 8);
                g.moveTo(cx + 7,cy - 8); g.lineTo(cx - 6,cy + 8);
                g.moveTo(cx - 8,cy - 8); g.lineTo(cx - 5,cy - 4);
                g.moveTo(cx - 5,cy - 9); g.lineTo(cx - 2,cy - 5);
+               g.lineStyle();
+               break;
+            case "hunger":  // the same utensils with a bar through them. Malnourished stays distinct in Single color.
+               g.lineStyle(1.8,col,1,true);
+               g.moveTo(cx - 7,cy - 8); g.lineTo(cx + 6,cy + 8);
+               g.moveTo(cx + 7,cy - 8); g.lineTo(cx - 6,cy + 8);
+               g.moveTo(cx - 8,cy - 8); g.lineTo(cx - 5,cy - 4);
+               g.moveTo(cx - 5,cy - 9); g.lineTo(cx - 2,cy - 5);
+               g.lineStyle(2.4,col,1);
+               g.moveTo(cx - 8,cy + 1); g.lineTo(cx + 8,cy + 1);
                g.lineStyle();
                break;
             case "bone":   // a bone, not the slashed plus. Skeletal and limb injuries
@@ -16992,9 +17010,45 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzAfSync();
       }
 
+      // Purpose: the English title for a sustenance icon when no alert has arrived.
+      // PersonalEffectsData has no display name. These four icons are Fed, Hydrated,
+      // Malnourished, and Dehydrated. A later PersonalAlertsData row still replaces this title.
+      // Inputs: sEffectIcon. Outputs: Hydrated, Dehydrated, Fed, Malnourished, or "".
+      // Dependencies: hzAfIsPos. Author: Moragar. Last modified: 2026-12-13.
+      private function hzAfSustName(icon:String) : String
+      {
+         if(icon == null || icon.indexOf("Sustenance") < 0) { return ""; }
+         var drink:Boolean = icon.indexOf("SustenanceDrink") >= 0 || icon.indexOf("Sustenance_Drink") >= 0;
+         var food:Boolean = icon.indexOf("SustenanceFood") >= 0 || icon.indexOf("Sustenance_Food") >= 0;
+         if(!drink && !food) { return ""; }
+         if(drink) { return this.hzAfIsPos(icon) ? "Hydrated" : "Dehydrated"; }
+         return this.hzAfIsPos(icon) ? "Fed" : "Malnourished";
+      }
+      // Purpose: the glyph id for icon-only mode. Hydrated and Fed stay the solid marks.
+      // Dehydrated and Malnourished use a cracked drop and a barred fork so Single color
+      // can still tell them apart. Other categories keep their own marks.
+      // Inputs: the chip kind and whether it is a benefit. Outputs: a hzGlyph id.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-13.
+      private function hzAfMark(kind:String, pos:Boolean) : String
+      {
+         if(kind == "drink") { return pos ? "drink" : "thirst"; }
+         if(kind == "food") { return pos ? "food" : "hunger"; }
+         return kind != null ? kind : "injury";
+      }
+      // Purpose: localize the four sustenance titles. Any other chip title, including a
+      // live alert, is left as the game sent it. Looked up when the card is laid out
+      // or the language changes, not on a HUD frame.
+      // Inputs: the chip title. Outputs: the translated title, or the same string.
+      // Dependencies: hzLt. Author: Moragar. Last modified: 2026-12-13.
+      private function hzAfTitle(nm:String) : String
+      {
+         if(nm == "Hydrated" || nm == "Dehydrated" || nm == "Fed" || nm == "Malnourished") { return this.hzLt(nm); }
+         return nm != null ? nm : "";
+      }
       // Afflictions P0: one chip per exact effect icon (suffix included), so a buff and its matching debuff never merge.
-      // An icon ending in _Positive is a buff: it keeps its own chip, styled as a buff (green, "Buff"), sorts after every
-      // affliction and hazard, and does not count as afflicted for AfflictionsRule 6. Everything else stays an affliction.
+      // An icon ending in _Positive is a buff: it keeps its own chip, styled green, sorts after every affliction and
+      // hazard, and does not count as afflicted for AfflictionsRule 6. Sustenance drink and food icons are titled
+      // Hydrated, Fed, Dehydrated, or Malnourished before any popup. Everything else stays Buff or Affliction until an alert arrives.
       private function hzAfSetPers(a:Array) : void
       {
          var out:Array = [];
@@ -17011,7 +17065,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                var pos:Boolean = this.hzAfIsPos(icon);
                var kind:String = this.hzAfIconKind(icon);
                if(kind == "injury" && pos) { kind = "buff"; }
-               out.push({"key":"p:" + icon,"name":pos ? "Buff" : "Affliction","sub":sys,"kind":kind,"env":false,"pos":pos,"icon":icon,"cat":icon.replace(new RegExp("_(Negative|Positive)$"),"")});
+               var nm:String = this.hzAfSustName(icon);
+               if(nm.length == 0) { nm = pos ? "Buff" : "Affliction"; }
+               out.push({"key":"p:" + icon,"name":nm,"sub":sys,"kind":kind,"env":false,"pos":pos,"icon":icon,"cat":icon.replace(new RegExp("_(Negative|Positive)$"),"")});
             }
          }
          this.hzAfPers = out;
@@ -17385,7 +17441,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                {
                   // v0.31: final format first (font, TextScale, tint, header case), then measure, cap + ellipsis, and size
                   // the field and the chip from that measurement in this same call (no one-frame overflow)
-                  lb.text = this.hzUC(String(a.name));
+                  lb.text = this.hzUC(this.hzAfTitle(String(a.name)));
                   this.hzTxtTint(lb,col);
                   this.hzTxtTint(sb,(a.env && !a.ow && int(this.hzAfColMode) == 0) ? null : col);
                   sb.text = two ? (a.ow ? this.hz26OwText() : (a.env ? "Exposure " + Math.round(this.hzAfSoak * 100) + "%" : String(a.sub))) : "";
@@ -17424,7 +17480,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                this.hzPanel(g,w,h,16);
                this.hzTileDisc(g,24,24,16,-1);
                g.lineStyle(1.2,ic,0.55,true); g.drawCircle(24,24,16); g.lineStyle();
-               if(a.ow) { this.hz26Weight(g,24,25,ic,0.85); } else { this.hzGlyph(g,String(a.kind),24,24,ic,bg); }
+               if(a.ow) { this.hz26Weight(g,24,25,ic,0.85); } else { this.hzGlyph(g,this.hzAfMark(String(a.kind),a.pos === true),24,24,ic,bg); }
                if(a.env && !icons)
                {
                   var bw:Number = w - 48 - 14;

@@ -57,7 +57,7 @@ function bindAll(h, src, names) {
 	return h;
 }
 const common = { int: (n) => { n = Number(n); return isNaN(n) ? 0 : (n < 0 ? Math.ceil(n) : Math.floor(n)); }, Number: Number, String: String, Math: Math, Boolean: Boolean, RegExp: RegExp, Error: Error };
-const FN = ["hzAfSetPers", "hzAfIsPos", "hzAfIconKind", "hzAfNameKey", "hzAfNamePos", "hzAfNameKind", "hzAfGroupSub", "hzAfAlertSub", "hzAfLayClamp", "hzAfMaxClamp", "hzAfSusClamp", "hzAfShownCount", "hzAfIsSust", "hzAfSusKeep", "hzAfPvList", "hzGlyph", "hzAfSync", "hzAfSortFn", "hzPretty", "hzSplitCamel", "hzJoinEffects", "hz27OnPersAlerts", "hz27PersMerge", "hz27PersSafe", "hzRuleOk"];
+const FN = ["hzAfSetPers", "hzAfIsPos", "hzAfIconKind", "hzAfSustName", "hzAfMark", "hzAfNameKey", "hzAfNamePos", "hzAfNameKind", "hzAfGroupSub", "hzAfAlertSub", "hzAfLayClamp", "hzAfMaxClamp", "hzAfSusClamp", "hzAfShownCount", "hzAfIsSust", "hzAfSusKeep", "hzAfPvList", "hzGlyph", "hzAfSync", "hzAfSortFn", "hzPretty", "hzSplitCamel", "hzJoinEffects", "hz27OnPersAlerts", "hz27PersMerge", "hz27PersSafe", "hzRuleOk"];
 
 // one host = the card state; clock in ms
 function host(src) {
@@ -278,11 +278,23 @@ function alertNames(h) { return h.hz27Alerts.map((a) => a.txt).join("|"); }
 	Gfx.prototype.drawCircle = function(x, y, r) { this.ops.push("o" + n(x) + "," + n(y) + "," + n(r)); };
 	Gfx.prototype.drawRoundRect = function(x, y, w, h) { this.ops.push("r" + n(w) + "x" + n(h)); };
 	Gfx.prototype.drawRect = function(x, y, w, h) { this.ops.push("b" + n(w) + "x" + n(h)); };
-	const marks = ["drink", "food", "bone", "burn", "nerve", "lung", "bandage", "gut", "infect", "pill", "injury", "buff", "thermal", "radiation", "airborne", "corrosive"];
+	const marks = ["drink", "thirst", "food", "hunger", "bone", "burn", "nerve", "lung", "bandage", "gut", "infect", "pill", "injury", "buff", "thermal", "radiation", "airborne", "corrosive"];
 	const drawn = {};
 	for (const k of marks) { const g = new Gfx(); h.hzGlyph(g, k, 24, 24, 1, 0); drawn[k] = g.ops.join(""); }
 	const uniq = new Set(Object.values(drawn));
-	expect(uniq.size === marks.length && drawn.drink !== drawn.food && drawn.bone !== drawn.injury && drawn.burn !== drawn.drink && drawn.lung !== drawn.bandage && drawn.infect !== drawn.gut && drawn.infect !== drawn.radiation, "each affliction category draws a different mark");
+	expect(uniq.size === marks.length && drawn.drink !== drawn.food && drawn.drink !== drawn.thirst && drawn.food !== drawn.hunger && drawn.bone !== drawn.injury && drawn.burn !== drawn.drink && drawn.lung !== drawn.bandage && drawn.infect !== drawn.gut && drawn.infect !== drawn.radiation, "each affliction category draws a different mark, including the two sustenance pairs");
+	expect(h.hzAfMark("drink", true) === "drink" && h.hzAfMark("drink", false) === "thirst" && h.hzAfMark("food", true) === "food" && h.hzAfMark("food", false) === "hunger" && h.hzAfMark("bone", false) === "bone", "icon-only mode picks a shape from the sustenance polarity");
+	const named = host(as);
+	named.effects(["PersonalEffect_SustenanceDrink_Positive_1", "PersonalEffect_SustenanceDrink_Negative", "PersonalEffect_SustenanceFood_Positive_2", "PersonalEffect_Sustenance_Food_Negative_1"]);
+	const byIcon = {};
+	for (const o of named.laid) byIcon[o.icon] = o;
+	expect(byIcon["PersonalEffect_SustenanceDrink_Positive_1"].name === "Hydrated" && byIcon["PersonalEffect_SustenanceDrink_Positive_1"].pos === true && byIcon["PersonalEffect_SustenanceDrink_Positive_1"].kind === "drink", "a drink benefit is Hydrated before any popup");
+	expect(byIcon["PersonalEffect_SustenanceDrink_Negative"].name === "Dehydrated" && byIcon["PersonalEffect_SustenanceDrink_Negative"].pos === false, "a drink problem is Dehydrated before any popup");
+	expect(byIcon["PersonalEffect_SustenanceFood_Positive_2"].name === "Fed" && byIcon["PersonalEffect_Sustenance_Food_Negative_1"].name === "Malnourished", "food benefit and problem use Fed and Malnourished");
+	named.alerts([["PersonalEffect_SustenanceDrink_Positive_1", "Refreshed"]]);
+	const after = {};
+	for (const o of named.laid) after[o.icon] = o;
+	expect(after["PersonalEffect_SustenanceDrink_Positive_1"].name === "Refreshed" && after["PersonalEffect_SustenanceFood_Positive_2"].name === "Fed", "a live alert replaces only its own sustenance title");
 }
 
 {

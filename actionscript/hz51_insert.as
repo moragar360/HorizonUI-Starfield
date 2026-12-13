@@ -848,6 +848,7 @@
             try { this.hz26CharSync(); } catch(eCh:Error) { }
             try { this.hzE19Sync(); } catch(eEq:Error) { }
             try { this.hzPpLayout(); } catch(ePp:Error) { }
+            try { if(this.hzAfNew) { this.hzAfSync(); } } catch(eAfN:Error) { }   // sustenance titles, once on language change
             this.hzT19Sig = "";
             this.hz41VLay = "";
             this.hz41VSig = "";
