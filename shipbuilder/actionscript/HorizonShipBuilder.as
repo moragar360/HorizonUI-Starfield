@@ -792,6 +792,9 @@ package
             if(this.browserKeys() && this.topPop() == null && !this.popDue && !(this.arrange != null && this.arrange.visible) && this.textOwner == null) { this.browser.stickStep(param2 == STICK_DOWN ? 1 : -1); }
             return true;
          }
+         // The weapon list still takes the step. Marking repaints the highlight on that step,
+         // not on a frame, and the step is not consumed here.
+         if(this.flight != null && this.flight.weaponsOn) { this.mark("Flight"); }
          return this.browserStep(param2 == STICK_DOWN ? 1 : -1,true);
       }
 
@@ -3466,12 +3469,14 @@ package
 
       private function coverAll(param1:Boolean):void
       {
-         var weapons:Boolean = this.dFlight != null && Boolean(this.dFlight.bShowWeapons);
+         // Weapons stay the game's panel only when it sent no group list. With aWeaponGroups
+         // the card draws the rows and this clip stays covered, the same as the messages.
+         var bare:Boolean = this.dFlight != null && Boolean(this.dFlight.bShowWeapons) && (this.flight == null || !this.flight.coversVanilla(this.dFlight));
          var key:String;
          for(key in COVERS)
          {
             var on:Boolean = !param1;
-            if(key == "Flight" && weapons) { on = false; }
+            if(key == "Flight" && bare) { on = false; }
             // The hangar page: its own panel is covered only while Horizon draws the page,
             // and the three clips it shares with the builder only while their card is up.
             if(key == "Hangar") { on = param1 && this.vis.Hangar == true; }

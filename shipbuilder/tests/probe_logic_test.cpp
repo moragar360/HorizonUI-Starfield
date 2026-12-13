@@ -1120,6 +1120,7 @@ static const std::set<std::string>& VanillaEvents()
 	static const std::set<std::string> names = {
 		"ShipEditor_ChangeModuleCategory", "ShipEditor_OnColorPickerControlChanged", "ShipEditor_OnColorPickerTabChanged",
 		"ShipEditor_OnColorSliderMouseInput", "ShipEditor_OnFlightCheckTabChanged", "ShipEditor_OnHintButtonActivated",
+		"ShipEditor_OnWeaponGroupChanged",
 		"ShipEditor_OnRecentColorSwatchClicked", "ShipEditor_PreviewShipPart", "ShipEditor_SelectedShipPart",
 	};
 	return names;
@@ -1289,9 +1290,12 @@ static void CheckMovie(const fs::path& root)
             if(this.browserKeys() && this.topPop() == null && !this.popDue && !(this.arrange != null && this.arrange.visible) && this.textOwner == null) { this.browser.stickStep(param2 == STICK_DOWN ? 1 : -1); }
             return true;
          }
+         // The weapon list still takes the step. Marking repaints the highlight on that step,
+         // not on a frame, and the step is not consumed here.
+         if(this.flight != null && this.flight.weaponsOn) { this.mark("Flight"); }
          return this.browserStep(param2 == STICK_DOWN ? 1 : -1,true);
       }
-)AS", "the stick is consumed only while Horizon captures, or for a step the parts list took or had just taken");
+)AS", "the stick is consumed only while Horizon captures, or for a step the parts list took or had just taken; a weapon-list step is repainted and still reaches the game");
 	// The game's own values for a stick step (Shared.BSInputDefines), and the two
 	// arguments are optional so a movie spliced with the earlier line still runs.
 	Expect(Has(hub, "private static const STICK_UP:uint = 1;") && Has(hub, "private static const STICK_DOWN:uint = 3;"),
@@ -2130,7 +2134,8 @@ static void CheckMovie(const fs::path& root)
 			"percentage stats are cached, compared and shown in percent, as the game card shows them");
 	}
 
-	Expect(Has(colors, "if(!isNaN(hsbNow[0]) && !isNaN(hsbNow[1]) && !isNaN(hsbNow[2])) { this.slots[tab] = hsbNow; }") &&
+	Expect(Has(colors, "var got:Boolean = !isNaN(hsbNow[0]) && !isNaN(hsbNow[1]) && !isNaN(hsbNow[2]);") &&
+		Has(colors, "if(got)") && Has(colors, "this.slots[tab] = hsbNow;") &&
 		Has(FunctionBody(colors, "clamp01", "private static"), "if(isNaN(param1)) { return 0; }"), "a slot color is never NaN");
 	// While a scheme walk runs, sel is the slot the walk is on: a walk started then (another
 	// preview, or Export ending the preview) must still return to the player's slot and control.
@@ -2149,14 +2154,16 @@ static void CheckMovie(const fs::path& root)
 	Expect(Has(colors, "private var job:Object = null;") && Has(colors, "private static const APPLY_RESENDS:int = 1;") && Has(colors, "private static const COLOR_SLACK:int = 16;") &&
 			InOrder(FunctionBody(colors, "applySlots"), {"this.job = {\"slots\":param1,\"tries\":0};", "this.steps = [];", "this.queueSlots(param1);"}) &&
 			InOrder(FunctionBody(colors, "queueSlots"), {"this.steps.push({\"kind\":\"tab\",\"v\":i});", "this.steps.push({\"kind\":\"ctl\",\"v\":k});",
-				"this.steps.push({\"kind\":\"val\",\"v\":clamp01(Number(c[k]))});", "set.push(i);", "if(!this.queueReadBack(set)) { this.job = null; }",
-				"this.steps.push({\"kind\":\"tab\",\"v\":home});"}) &&
-			InOrder(FunctionBody(colors, "queueReadBack"), {"if(param1.length == 0) { return false; }", "if(other < 0) { return false; }", "this.steps.push({\"kind\":\"tab\",\"v\":other});",
-				"this.steps.push({\"kind\":\"tab\",\"v\":int(param1[i])});", "this.steps.push({\"kind\":\"check\"});", "return true;"}) &&
+				"this.steps.push({\"kind\":\"val\",\"v\":sent});", "set.push(i);", "if(pass == 0 && !this.queueReadBack(set)) { this.job = null; }",
+				"if(pass > 0) { this.job = null; }", "this.steps.push({\"kind\":\"tab\",\"v\":home});"}) &&
+			InOrder(FunctionBody(colors, "queueReadBack"), {"if(param1.length == 0) { return false; }", "if(other < 0) { return false; }", "this.steps.push({\"kind\":\"mark\"});",
+				"this.steps.push({\"kind\":\"tab\",\"v\":other,\"read\":true});", "this.steps.push({\"kind\":\"tab\",\"v\":int(param1[i]),\"read\":true});",
+				"this.steps.push({\"kind\":\"check\"});", "return true;"}) &&
 			Has(FunctionBody(colors, "tick", "internal"), "else if(s.kind == \"check\") { this.checkApply(); }"),
 		"an apply walk sets each slot, reads each back by entering it again, and ends with a check before it goes home");
 	Expect(InOrder(FunctionBody(colors, "checkApply"), {"if(job == null) { return; }",
-				"var differs:Boolean = want[i] != null && this.tabs[i].enabled == true && this.slots[i] != null && !sameColor(want[i] as Array,this.slots[i] as Array);",
+				"var fresh:Boolean = this.slots[i] != null && int(this.seen[i]) > stamp;",
+				"var differs:Boolean = want[i] != null && this.tabs[i].enabled == true && (!fresh || !sameColor(want[i] as Array,this.slots[i] as Array));",
 				"if(bad == 0)", "this.hsb.note(\"COLORS apply ok resends=\" + int(job.tries));", "this.job = null;",
 				"if(int(job.tries) >= APPLY_RESENDS)", "this.hsb.note(\"COLORS apply differs slots=\" + bad);", "this.job = null;",
 				"job.tries = int(job.tries) + 1;", "this.hsb.note(\"COLORS apply resend slots=\" + bad);", "this.steps = [];", "this.queueSlots(again);"}) &&
@@ -2247,6 +2254,11 @@ static void CheckMovie(const fs::path& root)
 			"the hub presses the vanilla control with a plain click");
 		Expect(Has(FunctionBody(flight, "nativeTabs"), "return host.FlightCheck_mc.FlightCheckCategories_mc;") &&
 			Has(FunctionBody(flight, "selectedTab"), "var n:int = int(bar.selectedIndex);"), "the highlighted tab is the game's selected tab");
+		Expect(Has(FunctionBody(flight, "coversVanilla", "internal"), "if(Boolean(param1.bShowWeapons)) { return (param1.aWeaponGroups as Array) != null; }") &&
+				Has(FunctionBody(hub, "coverAll"), "if(key == \"Flight\" && bare) { on = false; }") &&
+				InOrder(act, {"if(param1 == \"weapon\")", "this.hsb.send(\"ShipEditor_OnWeaponGroupChanged\",{\"groupNum\":int(picked.uGroupNum),\"value\":int(picked.uValue)});"}) &&
+				Has(FunctionBody(flight, "paintWeapons"), "k.label(this,textX,y + (rowH - 4 - k.u(20)) / 2,label,15,k.accent,true,1,40);"),
+			"weapon groups from FlightCheckData are drawn here and a row sends the game's own assignment event; without that list the game's panel stays up");
 		const std::string readOnly = FunctionBody(browser, "setReadOnly", "internal");
 		Expect(Has(hub, "this.browser.setReadOnly(flightOn);") && !Has(hub, "this.browser.readOnly =") &&
 				InOrder(readOnly, {"if(this.readOnly == param1) { return; }", "this.endFind(\"read only\");", "this.endKeys(\"read only\");", "this.closeGrid();", "this.invalidate();"}),
@@ -2700,7 +2712,7 @@ static void CheckV6Colors(const fs::path& root)
 	Expect(!hub.empty() && !colors.empty() && !kit.empty(), "v6c sources read");
 	Expect(Has(FunctionBody(colors, "onInit", "internal"), "if(Boolean(param1.bVisible) && this.visible) { this.discover(); }") &&
 			InOrder(FunctionBody(colors, "tick", "internal"), {"if(!on && this.wasOn) { this.closed(); }", "if(on && !this.wasOn) { this.discover(); }",
-					   "this.wasOn = on;", "if(!on) { return; }", "COLORS slot wait timeout"}),
+					   "this.wasOn = on;", "if(!on) { return; }", "COLORS slot unread"}),
 		"the slot walk runs only while the color picker is up, so a hidden picker never times out");
 	Expect(!Has(colors, "\"applyto\"") && Has(colors, "\"THE PARTS YOU SELECTED\"") && Has(colors, "\"APPLIES TO\""),
 		"the Apply to row states the target instead of offering buttons the game cannot act on");

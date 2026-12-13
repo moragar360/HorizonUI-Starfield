@@ -116,10 +116,11 @@ function load() {
 	const Browser = harness.loadClass(path.join(asDir, "HsbBrowser.as"), env);
 	const Columns = harness.loadClass(path.join(asDir, "HsbColumns.as"), env);
 	const Colors = harness.loadClass(path.join(asDir, "HsbColors.as"), env);
+	const Flight = harness.loadClass(path.join(asDir, "HsbFlight.as"), env);
 	const Dialog = harness.loadClass(path.join(asDir, "HsbDialog.as"), env);
 	const Settings = harness.loadClass(path.join(asDir, "HsbSettings.as"), env);
 	const kit = Kit.create();
-	return { env, Kit, Box, Hub, Browser, Columns, Colors, Dialog, Settings, kit };
+	return { env, Kit, Box, Hub, Browser, Columns, Colors, Flight, Dialog, Settings, kit };
 }
 
 // The filled rectangles a panel drew, in drawing order.
@@ -1489,15 +1490,23 @@ scenario("the key label of a Colors preview button sits inside the button", () =
 //                the picker's values for the open slot are stale after selectPart);
 //    initOnValue the game sends ColorInitializationData again on the first slider input;
 //    stuck       the game never takes a slider value (the part keeps its colors);
-//    slots       how many slots the part has (3).
+//    slots       how many slots the part has (3);
+//    startTab    the slot the picker opens on;
+//    skipOpenReport  the opening selection carries no color (the game reports one on arrival);
+//    disabled    tab indexes the part does not use;
+//    holdTabs    once Colors is open, a tab switch reports the tab index and no color;
+//    echoFirst   the first N slider values are echoed as the slot's color and do not
+//                change the part. Later slider values do. This is the in-game miss:
+//                the walk's own echo looked like a match, and the read-back never arrived.
 // Outputs: the Colors panel over that game, with run() to work the queue off as the hub's
 //    settle does (one tick per frame; the game's reports arrive on the next frame).
 function colorGame(t, part, opt) {
 	opt = opt || {};
 	const n = opt.slots || 3;
-	const g = { part: part.map((c) => c.slice()), cache: part.map((c) => c.slice()), tab: 0, ctl: 0, sent: [], notes: [], frame: 0, pending: [], inited: false, settles: 0 };
+	const g = { part: part.map((c) => c.slice()), cache: part.map((c) => c.slice()), echo: part.map((c) => c.slice()), tab: opt.startTab || 0, ctl: 0, sent: [], notes: [], frame: 0, pending: [], inited: false, settles: 0, live: false, sliderN: 0 };
 	const names = ["Primary", "Secondary", "Detail"].slice(0, n);
-	const init = () => ({ aTabs: names.map((x) => ({ sText: x, bEnabled: true })), aSelection: { iSelectedTab: g.tab, iSelectedControl: g.ctl }, bVisible: true });
+	const off = opt.disabled || [];
+	const init = () => ({ aTabs: names.map((x, i) => ({ sText: x, bEnabled: off.indexOf(i) < 0 })), aSelection: { iSelectedTab: g.tab, iSelectedControl: g.ctl }, bVisible: true });
 	const report = () => g.pending.push({ iSelectedTab: g.tab, iSelectedControl: g.ctl, fHue: g.cache[g.tab][0], fSaturation: g.cache[g.tab][1], fBrightness: g.cache[g.tab][2] });
 	let colors = null;
 	const hub = new Proxy({
@@ -1513,6 +1522,11 @@ function colorGame(t, part, opt) {
 			if (ev === "ShipEditor_OnColorPickerTabChanged") {
 				if (data.tabIndex === g.tab) return;
 				g.tab = data.tabIndex;
+				// A tab index alone: the in-game read-back named the tab and carried no color.
+				if (opt.holdTabs && g.live) {
+					g.pending.push({ iSelectedTab: g.tab, iSelectedControl: g.ctl });
+					return;
+				}
 				// The picker shows the selected part's colors for the slot it opens.
 				g.cache[g.tab] = g.part[g.tab].slice();
 				report();
@@ -1520,10 +1534,18 @@ function colorGame(t, part, opt) {
 				g.ctl = data.control;
 			} else if (ev === "ShipEditor_OnColorSliderMouseInput") {
 				if (opt.initOnValue && !g.inited) { g.inited = true; colors.onInit(init()); }
+				g.sliderN++;
 				if (opt.stuck) return;
 				if (opt.ignoreSame && Math.abs(g.cache[g.tab][g.ctl] - data.sliderValue) < 1e-9) return;
+				// The first sends echo the asked-for color and leave the part alone.
+				if (opt.echoFirst && g.sliderN <= opt.echoFirst) {
+					g.echo[g.tab][g.ctl] = data.sliderValue;
+					g.pending.push({ iSelectedTab: g.tab, iSelectedControl: g.ctl, fHue: g.echo[g.tab][0], fSaturation: g.echo[g.tab][1], fBrightness: g.echo[g.tab][2] });
+					return;
+				}
 				g.cache[g.tab][g.ctl] = data.sliderValue;
 				g.part[g.tab][g.ctl] = data.sliderValue;
+				g.echo[g.tab][g.ctl] = data.sliderValue;
 				report();
 			}
 		},
@@ -1550,7 +1572,16 @@ function colorGame(t, part, opt) {
 		}
 		return -1;
 	};
-	const open = () => { colors.visible = true; g.cache[g.tab] = g.part[g.tab].slice(); colors.onInit(init()); report(); return run(); };
+	const open = () => {
+		colors.visible = true;
+		g.tab = opt.startTab || 0;
+		g.cache[g.tab] = g.part[g.tab].slice();
+		colors.onInit(init());
+		if (!opt.skipOpenReport) report();
+		const n = run();
+		g.live = true;
+		return n;
+	};
 	const close = () => { colors.visible = false; frame(); };
 	// Another part is selected. A game that keeps the picker's values (ignoreSame) says nothing.
 	const selectPart = (next) => { g.part = next.map((c) => c.slice()); if (!opt.ignoreSame) { g.cache[g.tab] = g.part[g.tab].slice(); report(); } };
@@ -1604,8 +1635,8 @@ scenario("a game that drops part of the first walk gets the missing slot once mo
 	w.colors.onAct("applytaken", null);
 	const frames = w.run();
 	expect(frames > 0 && w.near(w.g.part, PART_A), "one press still ends with the taken colors on every slot of the new part (" + JSON.stringify(w.g.part) + ")");
-	expect(same(w.g.notes.filter((x) => /^COLORS apply (ok|resend|differs)/.test(x)), ["COLORS apply resend slots=1", "COLORS apply ok resends=1"]),
-		"the read-back finds the one slot the game did not take, sends it again, and then finds it right (" + JSON.stringify(w.g.notes) + ")");
+	expect(same(w.g.notes.filter((x) => /^COLORS apply (ok|resend|differs)/.test(x)), ["COLORS apply resend slots=1"]),
+		"the read-back finds the one slot the game did not take and sends it again, without a second tour (" + JSON.stringify(w.g.notes) + ")");
 	expect(w.g.sent.filter((x) => /^ColorSliderMouseInput/.test(x)).length === 12 && w.g.tab === 0 && w.g.ctl === 0 && w.colors.job === null, "the resend is that slot's three values only, and the picker goes home");
 	// A scheme pressed once behaves the same way.
 	w.g.notes.length = 0;
@@ -1641,7 +1672,7 @@ scenario("an apply walk the game never takes is sent twice and then left: it can
 	w.colors.onAct("scheme", 2);
 	const frames = w.run();
 	expect(frames > 0 && frames < 160, "the walk ends (" + frames + " frames)");
-	expect(same(w.g.notes.filter((x) => /^COLORS apply (ok|resend|differs)/.test(x)), ["COLORS apply resend slots=3", "COLORS apply differs slots=3"]), "one resend, then the log says the colors differ (" + JSON.stringify(w.g.notes) + ")");
+	expect(same(w.g.notes.filter((x) => /^COLORS apply (ok|resend|differs)/.test(x)), ["COLORS apply resend slots=3"]), "one resend, and it does not claim the colors landed (" + JSON.stringify(w.g.notes) + ")");
 	expect(w.g.sent.filter((x) => /^ColorSliderMouseInput/.test(x)).length === 18 && w.colors.job === null && w.g.tab === 0, "the values went out twice, no more, and the picker is home");
 	const sentN = w.g.sent.length;
 	for (let i = 0; i < 60; i++) w.frame();
@@ -1670,6 +1701,86 @@ scenario("a part with one color slot is set without a read-back, and colors are 
 	expect(sameColor([0.58, 0.67, 0.55], [0.584, 0.674, 0.546]), "a value the game rounded is the same color");
 	expect(!sameColor([0.58, 0.67, 0.55], [0.02, 0.80, 0.70]) && !sameColor([0.58, 0.67, 0.55], [0.58, 0.67, 0.75]) && !sameColor([0.58, 0.67, 0.55], [0.68, 0.67, 0.55]), "another hue or brightness is not");
 	expect(!sameColor(null, [0, 0, 0]) && !sameColor([0, 0, 0], null), "a missing color matches nothing");
+});
+
+// In-game (scheme 8, one selected part): the walk sent one slot, the read-back's tab
+// switches carried no color, and the log said COLORS apply ok while the part did not
+// change. A slider echo had filled the slot, and a null or stale read was not a mismatch.
+scenario("a one-slot preview whose read-back never reports a color is sent again, and that second send changes the part", () => {
+	const t = load();
+	const w = colorGame(t, PART_A, { holdTabs: true, echoFirst: 3 });
+	expect(w.open() > 0 && w.colors.allKnown(), "Colors opens and reads the three slots before the preview");
+	const idx = w.colors.schemes.length;
+	w.colors.schemes.push({ name: "Test6", source: "user", author: "", file: "t.ini", slots: [[0.1, 0.2, 0.3], null, null] });
+	w.g.notes.length = 0;
+	w.colors.onAct("scheme", idx);
+	const frames = w.run();
+	expect(frames > 0 && Math.abs(w.g.part[0][0] - 0.1) < 1e-9 && Math.abs(w.g.part[0][1] - 0.2) < 1e-9 && Math.abs(w.g.part[0][2] - 0.3) < 1e-9, "the one color the scheme stored is on the part (" + JSON.stringify(w.g.part[0]) + ")");
+	expect(w.g.part[1][0] === PART_A[1][0] && w.g.part[2][0] === PART_A[2][0], "slots the scheme does not store are left as they were");
+	expect(same(w.g.notes.filter((x) => /^COLORS apply (ok|resend|differs)/.test(x)), ["COLORS apply resend slots=1"]), "a read that never arrived is not logged as ok (" + JSON.stringify(w.g.notes) + ")");
+	expect(w.g.notes.indexOf("COLORS set slots=1") >= 0 && w.colors.job === null, "the log counts the one slot, and the walk ends");
+});
+
+scenario("the slot the picker opened on is read, and a channel the part does not use says Off", () => {
+	const t = load();
+	const home = colorGame(t, PART_A, { startTab: 2, skipOpenReport: true });
+	expect(home.open() > 0 && home.colors.allKnown() && home.near(home.colors.currentSlots(), PART_A), "opening on the third slot still reads it (" + JSON.stringify(home.colors.currentSlots()) + ")");
+	// The other two are known. Only the open slot is unread: the old walk never left it.
+	home.colors.slots[2] = null;
+	home.colors.sel = { iSelectedTab: 2, iSelectedControl: 0 };
+	home.colors.steps = [];
+	home.colors.waitTab = -1;
+	home.colors.wasOn = false;
+	home.g.live = false;
+	expect(home.run() > 0 && home.colors.slots[2] != null && home.near([home.colors.slots[2]], [PART_A[2]]), "the only unread slot, which is the one on screen, is read by leaving and coming back");
+	const off = colorGame(t, PART_A, { disabled: [2] });
+	expect(off.open() > 0 && off.colors.allKnown(), "a disabled third channel does not block a preview");
+	off.colors.paint();
+	const texts = screen.textsOf(off.colors).map((f) => f.text);
+	expect(texts.indexOf("Off") >= 0 && texts.every((x) => x.indexOf("Reading") < 0), "a disabled channel says Off, not Reading (" + texts.filter((x) => x === "Off" || x.indexOf("Reading") >= 0 || x.indexOf("Detail") >= 0).join(", ") + ")");
+});
+
+scenario("Flight Check weapons are drawn as Horizon rows and a weapon press sends the game's assignment event", () => {
+	const t = load();
+	const sent = [];
+	const hub = {
+		keyName: () => "Q",
+		hostClip: () => null,
+		send: (ev, data) => sent.push(ev + ":" + JSON.stringify(data)),
+		mark() {},
+		clickNative: () => false,
+		viewRect: () => ({ x: 0, y: 0, width: 1920, height: 1080 }),
+	};
+	const flight = screen.build(t.Box, t.Flight, [t.kit, hub]);
+	const data = {
+		bShowWeapons: true,
+		bShowMessages: false,
+		aFlightCheckTabs: [{ sName: "Messages", iTabType: 0 }, { sName: "Weapons", iTabType: 1 }],
+		aWeaponGroups: [
+			{ uGroupNum: 0, sText: "Laser", uValue: 1, aWeapons: [{ sText: "Pulse", uGroupNum: 0, uValue: 3 }, { sText: "None", uGroupNum: 0, uValue: 0 }] },
+			{ uGroupNum: 1, sText: "Unassigned", uValue: 0, aWeapons: [] },
+			{ uGroupNum: 2, sText: "Ballistic", uValue: 2, aWeapons: [{ sText: "Cannon", uGroupNum: 2, uValue: 4 }] },
+		],
+	};
+	expect(flight.coversVanilla(data) === true && flight.coversVanilla({ bShowWeapons: true }) === false && flight.coversVanilla({ bShowMessages: true }) === true, "the game's panel stays up only when weapons sent no group list");
+	flight.paint(data);
+	const closed = screen.textsOf(flight).map((f) => f.text);
+	expect(closed.indexOf("FLIGHT CHECK") >= 0 && closed.indexOf("W0") >= 0 && closed.indexOf("W1") >= 0 && closed.indexOf("W2") >= 0, "the three groups are labeled W0, W1 and W2");
+	expect(closed.indexOf("Pulse") < 0 && closed.indexOf("Cannon") < 0, "a group starts closed, so its weapons are not listed yet");
+	expect(flight.boxW > 0 && flight.weaponsOn === true, "the card is up and a stick step will repaint it");
+	const groupHit = flight.hits.find((h) => h.id === "wgroup");
+	flight.onAct("wgroup", groupHit.data);
+	flight.paint(data);
+	const open = screen.textsOf(flight).map((f) => f.text);
+	expect(open.indexOf("Pulse") >= 0 && open.indexOf("None") >= 0, "pressing W0 lists that group's weapons");
+	const weaponHit = flight.hits.find((h) => h.id === "weapon");
+	flight.onAct("weapon", weaponHit.data);
+	expect(sent.length === 1 && sent[0] === "ShipEditor_OnWeaponGroupChanged:" + JSON.stringify({ groupNum: 0, value: 3 }), "the weapon press sends the game's own event (" + sent.join(" ") + ")");
+	flight.paint({ bShowMessages: true, bShowWeapons: false, aFlightCheckTabs: data.aFlightCheckTabs, aMessages: [{ uMessageType: 2, sHeaderText: "No grav drive", sBodyText: "" }] });
+	const msgs = screen.textsOf(flight).map((f) => f.text);
+	expect(flight.weaponsOn === false && msgs.indexOf("No grav drive") >= 0 && msgs.indexOf("W0") < 0, "the messages tab is the messages card");
+	flight.paint({ bShowWeapons: true, bShowMessages: false, aFlightCheckTabs: data.aFlightCheckTabs });
+	expect(flight.boxW === 0 && flight.weaponsOn === false, "weapons with no group list draw nothing, so the game's own panel can show");
 });
 
 // ---- 4. the list header's dividers -------------------------------------------------------

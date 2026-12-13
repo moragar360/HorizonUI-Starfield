@@ -12,12 +12,17 @@ package
    //    sBodyText}]}; pointer and wheel routed by the builder.
    // Outputs: a tab click clicks the same tab of the game's own (hidden) tab bar, which selects
    //    it and sends ShipEditor_OnFlightCheckTabChanged {tabType} itself, so the bar, its keys
-   //    and the game agree on the tab. Without that bar the event is sent directly.
-   // Dependencies: HorizonShipBuilder (send, clickNative, keyName, hostClip), HsbKit, the vanilla
-   //    FlightCheck_mc.FlightCheckCategories_mc (BSTabbedSelection: selectedIndex, GetClipByIndex).
-   // Backend limits: the game gives no fix actions per message, so none are drawn; the
-   //    Weapons tab shows the game's own weapon groups panel (Horizon steps aside for it).
-   // Author: Moragar. Last modified: 2026-11-07.
+   //    and the game agree on the tab. Without that bar the event is sent directly. A weapon
+   //    row sends ShipEditor_OnWeaponGroupChanged {groupNum, value}, the same event the game's
+   //    own WeaponAssignment list sends when that row is pressed.
+   // Dependencies: HorizonShipBuilder (send, clickNative, keyName, hostClip, mark), HsbKit, the vanilla
+   //    FlightCheck_mc.FlightCheckCategories_mc (BSTabbedSelection: selectedIndex, GetClipByIndex)
+   //    and FlightCheck_mc.WeaponAssignment_mc (selectedEntry, so the controller highlight follows
+   //    the game's list). Q and T stay on that tab bar; the stick and Accept stay on the list.
+   // Backend limits: the game gives no fix actions per message, so none are drawn. The weapon
+   //    groups are FlightCheckData.aWeaponGroups inside this movie. Choosing a weapon can open
+   //    WeaponGroupAssignmentMenu, a separate menu and SWF; that screen is not drawn here.
+   // Author: Moragar. Last modified: 2026-12-13.
    public class HsbFlight extends HsbBox
    {
       private static const NOMINAL:uint = 0;
@@ -27,7 +32,14 @@ package
       private var hsb:HorizonShipBuilder;
       private var scroll:int = 0;
       private var lastCount:int = -1;
+      private var lastMode:int = -1;
       private var tabTypes:Array = [];
+      // Which weapon groups are open. The game's list keeps its own open flags; this is the
+      // mouse dropdown. A group the controller has moved into a weapon of is opened too.
+      private var openGroups:Object = {};
+      private var weaponRows:Array = [];
+      // True while this card is drawing weapon groups, so a stick step repaints the highlight.
+      internal var weaponsOn:Boolean = false;
 
       public function HsbFlight(param1:HsbKit, param2:HorizonShipBuilder)
       {
@@ -35,15 +47,31 @@ package
          this.hsb = param2;
       }
 
+      // Purpose: whether Horizon should cover the game's Flight Check clip.
+      // Inputs: FlightCheckData. Outputs: true when this card draws that state. Weapons
+      //    with no aWeaponGroups stay the game's own panel (the field is how this movie
+      //    learns the rows). Dependencies: paint, HorizonShipBuilder.coverAll.
+      // Author: Moragar. Last modified: 2026-12-13.
+      internal function coversVanilla(param1:Object):Boolean
+      {
+         if(param1 == null) { return false; }
+         if(Boolean(param1.bShowWeapons)) { return (param1.aWeaponGroups as Array) != null; }
+         return Boolean(param1.bShowMessages);
+      }
+
       internal function paint(param1:Object):void
       {
          this.wipe();
-         if(param1 == null || !Boolean(param1.bShowMessages))
+         this.weaponsOn = false;
+         var groups:Array = param1 != null ? param1.aWeaponGroups as Array : null;
+         var weapons:Boolean = param1 != null && Boolean(param1.bShowWeapons) && groups != null;
+         if(param1 == null || (!Boolean(param1.bShowMessages) && !weapons))
          {
             this.boxW = 0;
             this.boxH = 0;
             return;
          }
+         this.weaponsOn = weapons;
          var k:HsbKit = this.kit;
          var g:Graphics = this.gfx;
          var w:Number = k.lrg ? 390 : 350;
@@ -52,6 +80,21 @@ package
          k.label(this,pad,y,"FLIGHT CHECK",16,HsbKit.TEXT,true,3);
          y += k.u(34);
          y = this.paintTabs(param1,pad,y,w);
+         var mode:int = weapons ? 1 : 0;
+         if(mode != this.lastMode)
+         {
+            this.lastMode = mode;
+            this.scroll = 0;
+         }
+         if(weapons)
+         {
+            y = this.paintWeapons(groups,pad,y,w);
+            y += 8;
+            k.card(this.graphics,0,0,w,y);
+            this.boxW = w;
+            this.boxH = y;
+            return;
+         }
          var msgs:Array = param1.aMessages as Array;
          if(msgs == null) { msgs = []; }
          if(msgs.length != this.lastCount)
@@ -226,6 +269,133 @@ package
          return param3 + Number(param1.h);
       }
 
+      // Purpose: draw the weapon groups the game sent, in the same card as the messages.
+      // Inputs: aWeaponGroups [{uGroupNum, uValue, sText, aWeapons: [{uGroupNum, uValue, sText}]}].
+      //    The row the game's own list has selected (nativeWeapon) is the highlighted one,
+      //    so the stick and Accept, which still move that list, match what is drawn.
+      // Outputs: the y under the last row; hits wgroup (open or close that group) and
+      //    weapon (send the group's event). Dependencies: nativeWeapon, HsbKit.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function paintWeapons(param1:Array, param2:Number, param3:Number, param4:Number):Number
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var sel:Object = this.nativeWeapon();
+         var bottom:Number = this.listBottom();
+         var rowH:Number = k.u(36);
+         var y:Number = param3;
+         this.weaponRows = [];
+         if(param1.length == 0)
+         {
+            k.label(this,param2,y,"No weapon groups from the game yet.",13,HsbKit.MUTED);
+            return y + k.u(24);
+         }
+         var flat:Array = [];
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            var group:Object = param1[i];
+            var num:int = int(group.uGroupNum);
+            var kids:Array = group.aWeapons as Array;
+            var open:Boolean = this.openGroups[num] == true || this.childSelected(sel,num);
+            flat.push({"kind":"g","group":group,"open":open,"num":num});
+            if(open && kids != null)
+            {
+               var j:int = 0;
+               while(j < kids.length)
+               {
+                  flat.push({"kind":"w","group":group,"weapon":kids[j],"num":num});
+                  j++;
+               }
+            }
+            i++;
+         }
+         var drawn:int = 0;
+         var at:int = this.scroll;
+         if(at > flat.length) { at = 0; this.scroll = 0; }
+         i = at;
+         while(i < flat.length)
+         {
+            if(y + rowH > bottom && drawn > 0) { break; }
+            var row:Object = flat[i];
+            var weaponRow:Boolean = String(row.kind) == "w";
+            var data:Object = weaponRow ? row.weapon : row.group;
+            var on:Boolean = this.rowOn(sel,data,!weaponRow);
+            var x:Number = param2 + (weaponRow ? 28 : 0);
+            var rw:Number = param4 - param2 - x;
+            if(on)
+            {
+               k.fill(g,x,y,rw,rowH - 4,8,HsbKit.SELECT,1);
+               k.fill(g,x - 6,y + 8,3,rowH - 20,1.5,k.accent,1);
+            }
+            else { k.fill(g,x,y,rw,rowH - 4,8,HsbKit.ROW,1); }
+            var label:String = weaponRow ? "" : "W" + int(row.num);
+            var textX:Number = x + 12;
+            if(!weaponRow)
+            {
+               k.icon(g,row.open == true ? "chevD" : "chevR",x + 10,y + (rowH - 4 - 16) / 2,16,HsbKit.LABEL,1);
+               textX = x + 32;
+               k.label(this,textX,y + (rowH - 4 - k.u(20)) / 2,label,15,k.accent,true,1,40);
+               textX += 44;
+            }
+            var name:String = data.sText != null ? String(data.sText) : "";
+            k.label(this,textX,y + (rowH - 4 - k.u(18)) / 2,name,13,on ? HsbKit.TEXT : HsbKit.LABEL,false,0,x + rw - textX - 8);
+            var id:int = this.weaponRows.length;
+            this.weaponRows.push(row);
+            this.hit(x,y,rw,rowH - 4,weaponRow ? "weapon" : "wgroup",id);
+            y += rowH;
+            drawn++;
+            i++;
+         }
+         var left:int = flat.length - i;
+         if(left > 0 || this.scroll > 0)
+         {
+            k.label(this,param2,y + 2,(left > 0 ? left + " more \u00B7 " : "") + "scroll for more",12,HsbKit.MUTED);
+            y += k.u(22);
+         }
+         return y;
+      }
+
+      // The bottom of the card, in this panel's own coordinates. A hub with no view uses a tall fallback.
+      private function listBottom():Number
+      {
+         var r:Object = null;
+         try { r = this.hsb.viewRect(); }
+         catch(err:Error) { r = null; }
+         if(r == null || r.height == null) { return 2000; }
+         return Number(r.height) / Math.max(0.5,this.scaleY) - (this.y - Number(r.y)) / Math.max(0.5,this.scaleY) - 30;
+      }
+
+      // The game's weapon list is under the card (alpha 0) and still takes the stick and Accept.
+      private function nativeWeapon():Object
+      {
+         try
+         {
+            var host:Object = this.hsb.hostClip();
+            if(host != null && host.FlightCheck_mc != null && host.FlightCheck_mc.WeaponAssignment_mc != null)
+            {
+               return host.FlightCheck_mc.WeaponAssignment_mc.selectedEntry;
+            }
+         }
+         catch(err:Error) { }
+         return null;
+      }
+
+      // A selected weapon (no aWeapons of its own) opens its group so the row is on screen.
+      private function childSelected(param1:Object, param2:int):Boolean
+      {
+         if(param1 == null || param1.aWeapons != null) { return false; }
+         return int(param1.uGroupNum) == param2;
+      }
+
+      // param3 true when this row is a group. The game's selected entry matches on group and value.
+      private function rowOn(param1:Object, param2:Object, param3:Boolean):Boolean
+      {
+         if(param1 == null || param2 == null) { return false; }
+         if(param3 != (param1.aWeapons != null)) { return false; }
+         return int(param1.uGroupNum) == int(param2.uGroupNum) && int(param1.uValue) == int(param2.uValue);
+      }
+
       override internal function onWheel(param1:Number, param2:Number, param3:Number):void
       {
          this.scroll = HorizonShipBuilder.clampInt(this.scroll - int(param1),0,Math.max(0,this.lastCount - 1));
@@ -234,6 +404,28 @@ package
 
       override internal function onAct(param1:String, param2:*):void
       {
+         if(param1 == "wgroup")
+         {
+            var grow:Object = this.weaponRows[int(param2)];
+            if(grow != null)
+            {
+               var gnum:int = int(grow.num);
+               this.openGroups[gnum] = this.openGroups[gnum] == true ? false : true;
+            }
+            this.hsb.mark("Flight");
+            return;
+         }
+         if(param1 == "weapon")
+         {
+            var wrow:Object = this.weaponRows[int(param2)];
+            var picked:Object = wrow != null ? wrow.weapon : null;
+            if(picked != null)
+            {
+               this.hsb.send("ShipEditor_OnWeaponGroupChanged",{"groupNum":int(picked.uGroupNum),"value":int(picked.uValue)});
+            }
+            this.hsb.mark("Flight");
+            return;
+         }
          if(param1 != "tab") { return; }
          var index:int = int(param2);
          var entry:EventDispatcher = null;
