@@ -4,6 +4,10 @@ All notable changes to Horizon UI are listed here, newest first. The format foll
 
 Only published releases are listed. 0.40.0, 0.40.1 and 0.40.3 were never published; 0.41.0 replaced 0.40.3, and its entry includes the changes prepared for 0.40.3.
 
+## [0.44.2.0-alpha] - unreleased
+
+File version, F11 header, movie build labels, and the FOMOD read 0.44.2.0. The settings schema (`HZF::kVersion` and `HZ_VERSION`) stays 0.43.5.0, so existing `HorizonUI.user.ini` files and saved presets are not marked older.
+
 ## [0.44.1.0-alpha] - unreleased
 
 File version, F11 header, movie build labels, and the FOMOD read 0.44.1.0. The settings schema (`HZF::kVersion` and `HZ_VERSION`) stays 0.43.5.0, so existing `HorizonUI.user.ini` files and saved presets are not marked older.
