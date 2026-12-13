@@ -25,24 +25,36 @@
 //    Assign panel draws the line that says what a save does for a module selected on
 //    the ship, and moves its controls down by exactly that line; 11. a key opens the
 //    Tag dropdown on the part's own tag, or on the first tag in use when it has none.
-// For the Upgrade Ship list: 12. the strip above the list draws the category tiles,
-//    their hint and Find's scope switch in Add Parts and none of them above the
-//    upgrades, where there are no categories to pick.
+// For the Upgrade Ship list: 12. the header above the list draws the Categories
+//    sub-panel and Find's scope switch in Add Parts and neither above the upgrades,
+//    where there are no categories to pick.
 // For the game's control map, which lists every input context of the game: 13. the
 //    controller's ASSIGN button is free when no event of the builder's contexts has
 //    it, so a gameplay action on the View button does not take the VIEW cap away;
 //    14. the Hide all key is Horizon's unless a builder context has it, so H (a
 //    gameplay key) is named to the plugin and toggles Hide all, and never while
 //    Find types or the Rename Ship screen is up.
-// For Find while a pill is on: 15. a switch under the Find field (FIND IN) is drawn
-//    with the pill and the categories as its two sides, the chosen one filled, a
-//    press on each, and nothing where the list has no such choice.
+// For where Find looks: 15. one switch under the Find field (FIND IN) is drawn with
+//    the category shown and ALL CATEGORIES as its sides and, while a pill is on, the
+//    pill before them; the chosen one is filled, each takes a press, and there is
+//    nothing where the list has no such choice.
+// For the parts window's header (the Categories-first layout): 16. the sub-panels
+//    come in the order Categories, Search, Pills, then the table bar, each text at
+//    13 px or larger, with no "Pick a category" line; 17. the pills bar is three
+//    pinned pills, More, a round plus and the gear on one row inside the panel, and
+//    a pill that is on and not pinned shows as a badge inside More, never as a
+//    second chip; 18. the More list draws every pill with a pin, counts the pins,
+//    and a pin press changes the bar and leaves the list open; 19. each sub-panel
+//    folds to a chip, COLLAPSE ALL leaves one strip over the table bar, EXPAND ALL
+//    opens all three, and the folds are read back from the settings lines; 20. the
+//    table bar keeps every control whole in the 550 window (615 in the large-text
+//    movie), which is the built-in width the browser, the hub and Settings use.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/builder_ui_test.js
 // Dependencies: lib/as_harness.js, lib/as_screen.js. Text is measured by a fixed rule
 //    there, so these are layout rules, not pixel positions in the game.
-// Author: Moragar. Last modified: 2026-12-12.
+// Author: Moragar. Last modified: 2026-12-13.
 "use strict";
 
 const path = require("path");
@@ -1272,106 +1284,451 @@ scenario("the list header has a divider per column that takes a drag", () => {
 	expect(Math.abs(widthOf("mass") - (massBefore + 40)) < 0.01, "and the width stays");
 });
 
-// ---- 4b. the strip above the list, in Add Parts and above the upgrades --------------------
+// ---- 4b. the header above the list: its sub-panels, in Add Parts and above the upgrades ----
 
-// Purpose: the strip above the parts list as the browser draws it.
-// Inputs: upgrade, true for the Upgrade Ship list. Outputs: the texts drawn, in order,
-//    the ids of the controls recorded, and the height used.
-function stripTop(t, upgrade) {
+// The parts window's built-in width, and the padding its header rows keep at each side.
+const PANEL_W = 550;
+const PANEL_PAD = 16;
+
+// Purpose: a pill for the header fixtures. Inputs: id, name, whether it is pinned,
+//    and false for a pill with no game data behind it. Outputs: the pill.
+function barPill(id, name, pinned, usable) {
+	return { id, name, tabs: ["*"], match: "all", inRow: pinned === true, rules: [{ field: usable === false ? "onMyShip" : "class", op: "anyOf", values: ["A"] }], columns: null };
+}
+// Seven pills, three of them pinned.
+const SEVEN = () => [barPill("a", "Class A", true), barPill("b", "Can afford", true), barPill("c", "Deimos", true), barPill("d", "Stroud-Eklund", false),
+	barPill("e", "Light parts", false), barPill("f", "On my ship", false, false), barPill("g", "Nova Galactic", false)];
+
+// Purpose: the parts window's header as the browser draws it, on the stand-in screen,
+//    with the real pill model behind it.
+// Inputs: opt.pills (default: the shipped pills), opt.on (ids of pills that are on),
+//    opt.folded (sub-panel ids), opt.lrg (the large-text movie), and any browser
+//    field to set (upgrade, readOnly, findText, sortCol, tabName, ...); opt.unsorted is
+//    the count of unsorted parts.
+// Outputs: the browser b, its hub stand-in, the kit and the panel width w, with
+//    top() to paint the header above the pills (paintStripTop) and all() to paint the
+//    whole header down to the column heads (paintStripTop, then paintStrip). Both
+//    give the texts and presses drawn and the y the header ends at.
+function header(t, opt) {
+	opt = opt || {};
 	t.env.HorizonShipBuilder = t.Hub.statics;
-	const b = screen.build(t.Box, t.Browser, [t.kit], false);
+	if (!t.Model) {
+		t.Model = harness.loadClass(path.join(asDir, "HsbPillModel.as"), t.env);
+		t.env.HsbPillModel = t.Model.statics;
+	}
+	const kit = opt.lrg ? Object.assign(t.Kit.create(), { lrg: true }) : t.kit;
+	const pills = t.Model.create();
+	pills.__super = function () {};
+	pills.HsbPillModel();
+	if (opt.pills) pills.pills = opt.pills;
+	for (const id of opt.on || []) pills.on[id] = true;
+	const collapsed = {};
+	for (const id of opt.folded || []) collapsed[id] = true;
+	const notes = [];
+	const settings = [];
+	const hub = {
+		padOn: false, keyFind: "F", keyName: (ev) => (ev === "PrevCategory" ? "Q" : ev === "NextCategory" ? "T" : ""), closeCap: () => "Esc",
+		pills, collapsed, rememberLayout: true, debugging: false, density: "compact", columnSets: {}, browserWidth: 0, margin: 34, uiScale: 1,
+		note: (line) => { notes.push(String(line)); }, groupsBy: () => true, groupLabel: () => "BY MAKER", savePills: () => true,
+		setSetting: (section, key, value) => { settings.push(section + "." + key + "=" + value); }, saveSettings() {}, settle() {}, beginText() {}, endText() {},
+		viewRect: () => ({ x: 0, y: 0, width: 1920, height: 1080 }), setFolds: t.Hub.proto.setFolds,
+	};
+	const b = screen.build(t.Box, t.Browser, [kit], false);
 	new screen.Sprite().addChild(b);
+	hub.browser = b;
+	const fields = Object.assign({}, opt);
+	for (const key of ["pills", "on", "folded", "lrg", "unsorted"]) delete fields[key];
 	Object.assign(b, {
-		hsb: { padOn: false, keyFind: "F", keyName: (ev) => (ev === "PrevCategory" ? "A" : ev === "NextCategory" ? "D" : ""), closeCap: () => "Esc", pills: { onFor: () => [] }, note() {} },
-		data: { sPrevCategoryName: "Cockpits", sNextCategoryName: "Habs" }, readOnly: false, upgrade, tabName: "Engines", tabId: "Engines",
-		horizonCat: "", browseTab: "", customNames: [], rows: [], findAll: true, findOn: false, findText: "", findShown: "", ringList: [], catIndex: 0, catTotal: 3,
-	});
-	b.wipe();
-	const height = b.paintStripTop(501, 16, 14, false) - 14;
-	return { texts: screen.textsOf(b).map((f) => String(f.text)), hits: b.hits.map((h) => String(h.id)), height };
+		hsb: hub, data: { sPrevCategoryName: "Cockpits", sNextCategoryName: "Habs" }, readOnly: false, upgrade: false, tabName: "Engines", tabId: "Engines",
+		horizonCat: "", browseTab: "", customNames: [], rows: new Array(48).fill({}), shownRows: new Array(48).fill({}), lap: null,
+		findAll: true, findPill: true, findOn: false, findText: "", findShown: "", ringList: [], catIndex: 0, catTotal: 3, partCacheN: 3, catalog: null, seenCount: 0,
+		statId: "hull", statName: "Hull", sortCol: "", sortDesc: true, columnPreview: null, statLabels: {}, colsPop: null,
+	}, fields);
+	b.unsortedCount = () => opt.unsorted || 0;
+	b.hiddenText = () => "";
+	b.gatedText = () => "";
+	b.afterFilter = () => {};
+	b.invalidate = () => {};
+	const w = t.Browser.statics.builtWidth(opt.lrg === true);
+	const drawn = (end) => ({ end, fields: screen.textsOf(b), texts: screen.textsOf(b).map((f) => String(f.text)), hits: b.hits.slice(), ids: b.hits.map((h) => String(h.id)) });
+	const top = () => { b.wipe(); return drawn(b.paintStripTop(w, PANEL_PAD, 14, false)); };
+	const all = () => { b.wipe(); return drawn(b.paintStrip(w, PANEL_PAD, b.paintStripTop(w, PANEL_PAD, 14, false))); };
+	return { b, hub, kit, pills, notes, settings, w, top, all };
 }
 
-scenario("the category tiles, their hint and Find's scope are drawn in Add Parts and not above the upgrades", () => {
+// The texts and presses of one row: everything whose box crosses the y of a press.
+function rowOf(drawn, hit) {
+	const crosses = (y, h) => y < hit.y + hit.h && y + h > hit.y;
+	return { fields: drawn.fields.filter((f) => crosses(f.y, f.height)), hits: drawn.hits.filter((h) => crosses(h.y, h.h)) };
+}
+// True when no two presses of a row overlap and each, with every text, is inside the panel's padding.
+function rowFits(row, w) {
+	const hits = row.hits.slice().sort((a, b) => a.x - b.x);
+	const apart = hits.every((h, i) => i === 0 || hits[i - 1].x + hits[i - 1].w <= h.x + 0.5);
+	const inside = hits.every((h) => h.x >= PANEL_PAD - 4.5 && h.x + h.w <= w - PANEL_PAD + 4.5) && row.fields.every((f) => f.x >= PANEL_PAD - 0.5 && f.x + f.lineWidth <= w - PANEL_PAD + 0.5);
+	return apart && inside;
+}
+const cutTexts = (fields) => fields.map((f) => String(f.text)).filter((s) => s.indexOf("\u2026") >= 0);
+
+scenario("the header is Categories, then Search, then Pills, then the table bar, with no hint line", () => {
 	const t = load();
-	const add = stripTop(t, false);
-	const hint = add.texts.find((s) => s.indexOf("Pick a category") === 0);
-	expect(hint !== undefined && hint.indexOf("returns to the parts") > 0, "Add Parts draws the category hint (" + JSON.stringify(hint) + ")");
-	expect(add.hits.indexOf("tab") >= 0 && add.hits.indexOf("grid") >= 0 && add.hits.indexOf("scope") >= 0, "with the category tiles, the grid and Find's scope switch (" + add.hits.join(",") + ")");
-	expect(add.texts.indexOf("All categories") >= 0 && add.texts.some((s) => s.indexOf("Find every") === 0), "and Find says it searches every category (" + JSON.stringify(add.texts) + ")");
-	const up = stripTop(t, true);
-	expect(same(up.texts, ["ENGINES", "Find engines", "F"]), "above the upgrades the strip is the list's name and its Find (" + JSON.stringify(up.texts) + ")");
-	expect(same(up.hits, ["find", "collapse"]), "no category tile, grid or scope switch takes a press there (" + up.hits.join(",") + ")");
-	expect(up.texts.every((s) => s.indexOf("category") < 0 && s.indexOf("categories") < 0), "and no line tells the player to pick a category");
-	expect(up.height < add.height, "the strip is shorter by the rows it does not draw (" + up.height + " against " + add.height + ")");
+	const h = header(t, { pills: SEVEN() });
+	const add = h.all();
+	const cap = (name) => add.fields.find((f) => String(f.text) === name);
+	const order = ["CATEGORIES", "SEARCH", "PILLS", "SORT"].map(cap);
+	expect(order.every((f) => f !== undefined) && order.every((f, i) => i === 0 || order[i - 1].y < f.y), "the captions come in that order, top to bottom (" + order.map((f) => (f ? Math.round(f.y) : "none")).join(", ") + ")");
+	const firstOf = (id) => add.hits.find((x) => String(x.id) === id);
+	expect(firstOf("tab").y < firstOf("find").y && firstOf("find").y < firstOf("findscope").y && firstOf("findscope").y < firstOf("more").y && firstOf("more").y < firstOf("sort").y,
+		"and so do their controls: the category tiles, the Find field, FIND IN, the pills bar, the table bar");
+	expect(add.texts.every((s) => s.indexOf("Pick a category") < 0 && s.indexOf("returns to the parts") < 0), "no line tells the player to pick a category or which key steps");
+	expect(add.ids.indexOf("scope") < 0, "the category title and its press are gone: FIND IN is the one control for where Find looks");
+	// The Categories toolbar: the step keys beside the three tiles on one row, and under them All categories, the place and the count.
+	const tiles = add.hits.filter((x) => String(x.id) === "tab");
+	const tileRow = rowOf(add, tiles[0]);
+	expect(tiles.length === 4 && tiles.every((x) => x.y === tiles[0].y) && same(tileRow.fields.map((f) => String(f.text)), ["Q", "T", "COCKPITS", "ENGINES", "HABS"]), "one row holds the two step keys and the previous, current and next category (" + JSON.stringify(tileRow.fields.map((f) => String(f.text))) + ")");
+	expect(same(tiles.map((x) => x.data), [-1, 1, -1, 1]) && rowFits(tileRow, h.w), "the keys and the side tiles step, and the row is inside the panel");
+	const grid = firstOf("grid");
+	const navRow = rowOf(add, grid);
+	expect(same(navRow.fields.map((f) => String(f.text)), ["All categories", "Category 1 of 3"]) && grid.y > tiles[0].y, "under it: All categories and the category's place (" + JSON.stringify(navRow.fields.map((f) => String(f.text))) + ")");
+	expect(header(t, { pills: SEVEN(), unsorted: 4 }).top().texts.indexOf("Category 1 of 3 \u00B7 4 unsorted") >= 0, "with the count of unsorted parts beside it");
+	expect(add.fields.every((f) => f.size() >= 13), "every text of the header is 13 px or larger (" + Math.min(...add.fields.map((f) => f.size())) + ")");
 });
 
-// ---- 4c. where Find looks while a pill is on -----------------------------------------------
+scenario("the Categories sub-panel is drawn in Add Parts and not above the upgrades", () => {
+	const t = load();
+	const add = header(t, {}).top();
+	expect(add.ids.indexOf("tab") >= 0 && add.ids.indexOf("grid") >= 0 && add.ids.indexOf("findscope") >= 0, "Add Parts has the category tiles, the grid and Find's scope switch (" + add.ids.join(",") + ")");
+	expect(add.texts.indexOf("All categories") >= 0 && add.texts.some((s) => s.indexOf("Find every") === 0), "and Find says it searches every category (" + JSON.stringify(add.texts) + ")");
+	const up = header(t, { upgrade: true }).top();
+	expect(same(up.texts, ["SEARCH", "COLLAPSE ALL", "ENGINES", "Find engines", "F"]), "above the upgrades the header starts with Search: the list's name and its Find (" + JSON.stringify(up.texts) + ")");
+	expect(same(up.ids, ["fold", "collapse", "foldall", "find"]), "no category tile, grid or scope switch takes a press there (" + up.ids.join(",") + ")");
+	expect(up.texts.every((s) => s.indexOf("category") < 0 && s.indexOf("categories") < 0 && s !== "CATEGORIES"), "and nothing there names a category to pick");
+	expect(up.end < add.end, "the header is shorter by the sub-panel it does not draw (" + up.end + " against " + add.end + ")");
+	// Flight Check's read-only list keeps its categories, with no live press on them.
+	const ro = header(t, { readOnly: true }).top();
+	expect(ro.texts.indexOf("CATEGORIES") >= 0 && ro.ids.indexOf("tab") < 0 && ro.ids.indexOf("grid") < 0 && ro.ids.indexOf("find") < 0, "the read-only list shows its categories and takes no step, grid or Find press (" + ro.ids.join(",") + ")");
+});
 
-// Purpose: the strip's title row and, under it, the FIND IN switch, painted by the
-//    browser's own code on a stand-in browser. Inputs: the pills that are on and any
-//    other state. Outputs: the row's texts and presses, the Find field's hint, and the
-//    y the row starts and ends at.
-function findScopeRow(t, on, extra) {
-	t.env.HorizonShipBuilder = t.Hub.statics;
-	const b = screen.build(t.Box, t.Browser, [t.kit], false);
-	new screen.Sprite().addChild(b);
-	Object.assign(b, {
-		hsb: { padOn: false, keyFind: "/", keyName: () => "", closeCap: () => "Esc", pills: { onFor: () => on }, note() {}, debugging: false },
-		data: {}, readOnly: false, upgrade: false, tabName: "Engines", tabId: "Engines", horizonCat: "", browseTab: "", customNames: [], rows: [], lap: null,
-		findAll: true, findPill: true, findOn: false, findText: "", findShown: "", ringList: [], catIndex: 0, catTotal: 3, partCacheN: 3, catalog: null, seenCount: 0,
-	}, extra || {});
-	b.wipe();
-	const top = b.paintStripTop(501, 16, 14, false);
-	const hint = screen.textsOf(b).map((f) => String(f.text)).find((s) => s.indexOf("Find ") === 0);
-	const textsBefore = screen.textsOf(b).length;
-	const hitsBefore = b.hits.length;
-	const end = b.paintFindScope(501, 16, top);
-	const fields = screen.textsOf(b).slice(textsBefore);
-	const chosen = fields.filter((f) => Number(f.format.color) === t.Kit.statics.INK_ON_ACCENT).map((f) => String(f.text));
-	return { b, top, end, hint, fields, texts: fields.map((f) => String(f.text)), chosen, hits: b.hits.slice(hitsBefore) };
+// ---- 4c. where Find looks: the FIND IN switch ------------------------------------------------
+
+// Purpose: the FIND IN row as the Search sub-panel draws it. Inputs: the header
+//    fixture's options. Outputs: the fixture, the row's texts and presses, the side
+//    drawn as chosen and the Find field's hint.
+function findScopeRow(t, opt) {
+	const h = header(t, opt);
+	const drawn = h.top();
+	const hint = drawn.texts.find((s) => s.indexOf("Find ") === 0);
+	const cap = drawn.fields.find((f) => String(f.text) === "FIND IN");
+	if (cap === undefined) return { h, drawn, hint, texts: [], chosen: [], hits: [], row: { fields: [], hits: [] } };
+	const row = rowOf(drawn, { y: cap.y + cap.height / 2, h: 1 });
+	const chosen = row.fields.filter((f) => Number(f.format.color) === t.Kit.statics.INK_ON_ACCENT).map((f) => String(f.text));
+	return { h, drawn, hint, row, texts: row.fields.map((f) => String(f.text)), chosen, hits: row.hits.filter((x) => String(x.id) === "findscope") };
 }
 
-scenario("under the Find field a switch says where Find looks while a pill is on", () => {
+scenario("under the Find field one switch says where Find looks: the pills, the category, every category", () => {
 	const t = load();
-	const deimos = [{ id: "p1", name: "Deimos" }];
-	// No pill on: no row, and Find is every category as before.
-	const none = findScopeRow(t, []);
-	expect(none.end === none.top && none.texts.length === 0 && none.hits.length === 0 && none.hint.indexOf("Find every") === 0, "with no pill on nothing is drawn and the strip keeps its height (" + none.hint + ")");
-	// One pill on. The stand-in screen's Find field is narrow and cuts its hint, so only
-	// the hint's start is compared.
-	const one = findScopeRow(t, deimos);
-	expect(same(one.texts, ["FIND IN", "DEIMOS", "ALL CATEGORIES", "Within this pill"]), "with a pill on the row reads FIND IN, the pill, ALL CATEGORIES and what the chosen side does (" + JSON.stringify(one.texts) + ")");
+	const deimos = [barPill("p1", "Deimos", true)];
+	const sides = (r) => r.hits.map((x) => Number(x.data));
+	// No pill on: the two categories sides.
+	const none = findScopeRow(t, { pills: deimos });
+	expect(same(none.texts, ["FIND IN", "ENGINES", "ALL CATEGORIES"]) && same(none.chosen, ["ALL CATEGORIES"]) && same(sides(none), [0, 1]), "with no pill on the row reads FIND IN, the category and ALL CATEGORIES, which is the chosen side (" + JSON.stringify(none.texts) + ")");
+	expect(none.hint.indexOf("Find every") === 0, "and the field says every category (" + none.hint + ")");
+	none.h.b.onAct("findscope", 0);
+	expect(none.h.b.findAll === false, "a press on the first side sets Find to the category shown");
+	none.h.b.onAct("findscope", 1);
+	expect(none.h.b.findAll === true, "and one on the second to every category");
+	const here = findScopeRow(t, { pills: deimos, findAll: false });
+	expect(same(here.chosen, ["ENGINES"]) && here.hint.indexOf("Find eng") === 0, "set to the category, that side is filled and the field names the category (" + here.hint + ")");
+	// One pill on: its side comes first and is the chosen one.
+	const one = findScopeRow(t, { pills: deimos, on: ["p1"] });
+	expect(same(one.texts, ["FIND IN", "DEIMOS", "ENGINES", "ALL CATEGORIES", "Within this pill"]), "with a pill on the row reads FIND IN, the pill, the category, ALL CATEGORIES and what the chosen side does (" + JSON.stringify(one.texts) + ")");
 	expect(same(one.chosen, ["DEIMOS"]) && one.hint.indexOf("Find in De") === 0, "the pill's side is the chosen one and the Find field says so (" + one.hint + ")");
-	expect(same(one.hits.map((h) => [String(h.id), Number(h.data)]), [["findscope", 0], ["findscope", 1]]), "each side takes a press: 0 for the pill, 1 for the categories");
-	expect(one.end === one.top + t.kit.u(26) + 8, "the row is one control high (" + (one.end - one.top) + ")");
-	const inside = (r) => r.fields.every((f) => f.x >= 16 && f.x + f.width <= 501 - 16 + 0.5) && r.hits.every((h) => h.x >= 16 && h.x + h.w <= 501 - 16 + 0.5);
-	expect(inside(one) && one.hits[0].x + one.hits[0].w <= one.hits[1].x + 0.5, "everything is inside the panel and the two sides do not overlap");
-	// A press on the categories side.
-	one.b.invalidate = () => {};
-	one.b.onAct("findscope", 1);
-	expect(one.b.findPill === false, "a press on ALL CATEGORIES sets Find to the categories");
-	const cats = findScopeRow(t, deimos, { findPill: false });
-	expect(same(cats.chosen, ["ALL CATEGORIES"]) && cats.texts[3] === "Pill left out" && cats.hint.indexOf("Find every") === 0, "then that side is the chosen one, the note says the pill is left out, and the field says every category (" + JSON.stringify(cats.texts) + ")");
-	cats.b.invalidate = () => {};
-	cats.b.onAct("findscope", 0);
-	expect(cats.b.findPill === true, "and a press on the pill's side sets it back");
-	// The categories side names what the title is set to, and what can be searched.
-	const here = findScopeRow(t, deimos, { findAll: false, findPill: false });
-	expect(same(here.texts.slice(0, 3), ["FIND IN", "DEIMOS", "ENGINES"]) && same(here.chosen, ["ENGINES"]) && here.hint.indexOf("Find eng") === 0, "with the title on this category the second side is that category (" + JSON.stringify(here.texts) + ")");
-	const alone = findScopeRow(t, deimos, { partCacheN: 0 });
-	expect(alone.texts[2] === "ENGINES", "and so it is while no other category can be searched yet (" + alone.texts[2] + ")");
+	expect(same(sides(one), [0, 1, 2]), "each side takes a press: 0 the pill, 1 the category, 2 every category");
+	expect(rowFits(one.row, one.h.w) && one.hits.every((x) => x.h === t.kit.u(24)), "the three sides do not overlap, the row is inside the panel and one control high");
+	one.h.b.onAct("findscope", 2);
+	expect(one.h.b.findPill === false && one.h.b.findAll === true, "a press on ALL CATEGORIES sets Find to every category");
+	const cats = findScopeRow(t, { pills: deimos, on: ["p1"], findPill: false });
+	expect(same(cats.chosen, ["ALL CATEGORIES"]) && cats.texts[4] === "Pill left out" && cats.hint.indexOf("Find every") === 0, "then that side is the chosen one, the note says the pill is left out, and the field says every category (" + JSON.stringify(cats.texts) + ")");
+	cats.h.b.onAct("findscope", 1);
+	expect(cats.h.b.findPill === false && cats.h.b.findAll === false, "a press on the category's side sets Find to the category, without the pill");
+	cats.h.b.onAct("findscope", 0);
+	expect(cats.h.b.findPill === true && cats.h.b.findAll === false, "and a press on the pill's side sets it back to the pill");
+	const alone = findScopeRow(t, { pills: deimos, on: ["p1"], findPill: false, findAll: false });
+	expect(same(alone.chosen, ["ENGINES"]) && alone.hint.indexOf("Find eng") === 0, "the category's side is drawn chosen when Find is set to it (" + JSON.stringify(alone.chosen) + ")");
 	// Several pills.
-	const three = findScopeRow(t, [{ id: "a", name: "A" }, { id: "b", name: "B" }, { id: "c", name: "C" }]);
-	expect(same(three.texts, ["FIND IN", "3 PILLS", "ALL CATEGORIES", "Within these pills"]) && three.hint.indexOf("Find in 3") === 0, "several pills are counted (" + JSON.stringify(three.texts) + ")");
+	const three = findScopeRow(t, { pills: [barPill("a", "A", true), barPill("b", "B", true), barPill("c", "C", true)], on: ["a", "b", "c"] });
+	// (The longer note, "Within these pills", is drawn when it fits whole; this screen's wide letters leave it out.)
+	expect(same(three.texts.slice(0, 4), ["FIND IN", "3 PILLS", "ENGINES", "ALL CATEGORIES"]) && same(three.chosen, ["3 PILLS"]) && three.hint.indexOf("Find in 3") === 0 && rowFits(three.row, three.h.w), "several pills are counted (" + JSON.stringify(three.texts) + ")");
 	// Long names are cut, the segments tighten, and the note gives way first.
-	const long = findScopeRow(t, [{ id: "p9", name: "Reinforced structural bracing" }], { findAll: false, tabName: "Structural components" });
-	expect(long.texts[1] === "REINFORCED STRU\u2026" && long.texts[2] === "STRUCTURAL COMP\u2026" && long.texts.length === 3, "a long pill name and a long category name are cut with an ellipsis, and the note is left out (" + JSON.stringify(long.texts) + ")");
-	expect(inside(long), "and the row still ends inside the panel (" + Math.round(long.hits[1].x + long.hits[1].w) + " of 485)");
-	// Lists with no such choice.
-	for (const [what, extra] of [["the Upgrade Ship list", { upgrade: true }], ["Flight Check's read-only list", { readOnly: true }], ["a saved tab", { browseTab: "Habs" }]]) {
-		const off = findScopeRow(t, deimos, extra);
-		expect(off.end === off.top && off.texts.length === 0 && off.hits.length === 0 && off.hint.indexOf("Find in ") !== 0, "no switch above " + what + " (" + off.hint + ")");
+	const long = findScopeRow(t, { pills: [barPill("p9", "Reinforced structural bracing", true)], on: ["p9"], findAll: false, tabName: "Structural components" });
+	expect(cutTexts(long.row.fields).length === 2 && long.texts.length === 4 && long.texts[3] === "ALL CATEGORIES", "a long pill name and a long category name are cut with an ellipsis, and the note is left out (" + JSON.stringify(long.texts) + ")");
+	expect(rowFits(long.row, long.h.w), "and the row still ends inside the panel (" + Math.round(long.hits[2].x + long.hits[2].w) + " of " + (long.h.w - PANEL_PAD) + ")");
+	// Lists with no pills side, or no switch at all.
+	for (const [what, extra] of [["the Upgrade Ship list", { upgrade: true }], ["Flight Check's read-only list", { readOnly: true }]]) {
+		const off = findScopeRow(t, Object.assign({ pills: deimos, on: ["p1"] }, extra));
+		expect(off.texts.length === 0 && off.drawn.ids.indexOf("findscope") < 0 && off.hint.indexOf("Find in ") !== 0, "no switch above " + what + " (" + off.hint + ")");
 	}
+	const savedTab = findScopeRow(t, { pills: deimos, on: ["p1"], browseTab: "Habs" });
+	expect(same(savedTab.texts, ["FIND IN", "HABS", "ALL CATEGORIES"]) && same(sides(savedTab), [0, 1]), "a saved tab has the two categories sides and no pills side (" + JSON.stringify(savedTab.texts) + ")");
+});
+
+// ---- 4d. the pills bar: three pinned pills, More, the round plus and the gear ---------------
+
+// The pills bar's row of a painted header: its texts and presses.
+function pillsBar(drawn) {
+	const gear = drawn.hits.find((x) => String(x.id) === "pillgear");
+	return Object.assign(rowOf(drawn, gear), { gear });
+}
+
+scenario("the pills bar is three pinned pills, More, a round plus and the gear, on one row", () => {
+	const t = load();
+	expect(t.Browser.statics.builtWidth(false) === PANEL_W, "the bar is laid out at the built-in width (" + t.Browser.statics.builtWidth(false) + ")");
+	const h = header(t, { pills: SEVEN() });
+	const bar = pillsBar(h.all());
+	const ids = bar.hits.map((x) => String(x.id));
+	expect(same(ids, ["pill", "pill", "pill", "more", "newpill", "pillgear"]), "the row's controls, left to right: three pills, More, New pill, the gear (" + ids.join(",") + ")");
+	expect(same(bar.hits.slice(0, 3).map((x) => String(x.data)), ["a", "b", "c"]) && same(bar.fields.map((f) => String(f.text)), ["Class A", "Can afford", "Deimos", "More"]), "the three pinned pills by name, and More (" + JSON.stringify(bar.fields.map((f) => String(f.text))) + ")");
+	expect(bar.hits.every((x) => x.y === bar.gear.y && x.h === bar.gear.h) && rowFits(bar, h.w), "all six are on one row, none overlaps another, and the row is inside the panel");
+	expect(cutTexts(bar.fields).length === 0 && bar.fields.every((f) => f.size() >= 13), "no name is cut and every text is 13 px or larger");
+	const plus = bar.hits[4];
+	const s = t.kit.u(28);
+	expect(plus.w === s && plus.h === s && bar.gear.w === s && bar.gear.h === s, "New pill and the gear are round buttons of one size (" + plus.w + " x " + plus.h + ")");
+	expect(Math.abs(bar.gear.x + bar.gear.w - (h.w - PANEL_PAD)) < 0.01 && Math.abs(plus.x + plus.w + 7 - bar.gear.x) < 0.01, "the gear ends the row and the plus sits beside it");
+	expect(bar.fields.every((f) => f.x + f.lineWidth <= plus.x) && h.all().texts.every((x) => x.indexOf("New pill") < 0 && !/^\+ \d+ More$/.test(x)), "the plus has no words, and no \"+ N More\" or \"New pill\" text is left");
+	const circles = screen.shapesOf(h.b).filter((x) => x.op === "rect" && x.round === true && Math.abs(x.x - plus.x) < 0.01 && Math.abs(x.y - plus.y) < 0.01 && x.w === s && x.h === s);
+	expect(circles.length >= 1 && pathsOf(h.b).some((p) => p.points.every((pt) => pt[0] >= plus.x && pt[0] <= plus.x + s && pt[1] >= plus.y && pt[1] <= plus.y + s)), "it is drawn as a circle with the plus sign inside it");
+	// The presses.
+	const acts = [];
+	h.b.openEditor = (p) => { acts.push("editor:" + (p === null ? "new" : "edit")); };
+	h.b.openPillTools = () => { acts.push("tools"); };
+	h.b.openMore = () => { acts.push("more"); };
+	h.b.onAct("newpill", null);
+	h.b.onAct("pillgear", null);
+	h.b.onAct("more", null);
+	expect(same(acts, ["editor:new", "tools", "more"]), "the plus opens the New pill editor, the gear its menu, More its list (" + acts.join(",") + ")");
+});
+
+scenario("a pill that is on and not pinned shows through More, never as a second chip", () => {
+	const t = load();
+	const plain = pillsBar(header(t, { pills: SEVEN() }).all());
+	const h = header(t, { pills: SEVEN(), on: ["a", "d"] });
+	const bar = pillsBar(h.all());
+	const ids = bar.hits.map((x) => String(x.id));
+	expect(same(ids, ["pill", "pill", "pill", "more", "newpill", "pillgear"]), "with an unpinned pill on the row has the same six controls: no chip was added for it (" + ids.join(",") + ")");
+	const more = bar.hits[3];
+	const badge = bar.fields.find((f) => String(f.text).indexOf("Stroud") === 0);
+	expect(badge !== undefined && badge.x >= more.x && badge.x + badge.lineWidth <= more.x + more.w && Number(badge.format.color) === t.Kit.statics.INK_ON_ACCENT, "its name is in a badge inside the More button (" + (badge ? badge.text : "none") + ")");
+	expect(more.w > plain.hits[3].w && bar.fields.filter((f) => String(f.text).indexOf("Stroud") === 0).length === 1, "More is wider by the badge, and the name is drawn once");
+	expect(rowFits(bar, h.w) && bar.fields.filter((f) => ["Class A", "Can afford", "Deimos"].indexOf(String(f.text)) >= 0).length === 3, "the row still fits and no pinned name was cut for it: the badge's name gives way first (" + JSON.stringify(bar.fields.map((f) => String(f.text))) + ")");
+	// Two unpinned pills on: a count.
+	const two = pillsBar(header(t, { pills: SEVEN(), on: ["d", "e"] }).all());
+	expect(two.fields.some((f) => String(f.text) === "2 on") && two.hits.filter((x) => String(x.id) === "pill").length === 3, "several are counted in the badge (" + JSON.stringify(two.fields.map((f) => String(f.text))) + ")");
+	// A pinned pill that is on is drawn on the bar and adds no badge.
+	const pinnedOn = pillsBar(header(t, { pills: SEVEN(), on: ["b"] }).all());
+	expect(pinnedOn.hits[3].w === plain.hits[3].w && pinnedOn.fields.length === plain.fields.length, "a pinned pill that is on changes nothing on More");
+	// Long names: every pinned pill stays, cut; the row still fits.
+	const longPills = [barPill("a", "Reinforced structural bracing", true), barPill("b", "Affordable class C reactors", true), barPill("c", "Deimos and Stroud-Eklund", true), barPill("d", "Nova Galactic landing gear", false)];
+	const lh = header(t, { pills: longPills, on: ["a", "d"] });
+	const long = pillsBar(lh.all());
+	const longPillHits = long.hits.filter((x) => String(x.id) === "pill");
+	expect(longPillHits.length === 3 && long.hits.filter((x) => String(x.id) === "more").length === 1 && cutTexts(long.fields).length === 4, "long names are cut with an ellipsis and none of the three pinned pills leaves the bar (" + JSON.stringify(long.fields.map((f) => String(f.text))) + ")");
+	expect(rowFits(long, lh.w) && longPillHits.every((x) => x.w >= t.kit.u(60) - 0.01), "the row still fits, and no pill is cut under its smallest width (" + longPillHits.map((x) => Math.round(x.w)).join(",") + ")");
+	// A new player's bar: nothing pinned yet. A tab with no pill at all has no More.
+	const fresh = pillsBar(header(t, {}).all());
+	expect(same(fresh.hits.map((x) => String(x.id)), ["more", "newpill", "pillgear"]), "with nothing pinned the bar is More, the plus and the gear (" + fresh.hits.map((x) => String(x.id)).join(",") + ")");
+	const empty = pillsBar(header(t, { pills: [] }).all());
+	expect(same(empty.hits.map((x) => String(x.id)), ["newpill", "pillgear"]), "with no pill on the tab there is no More");
+	// The large-text movie.
+	const big = header(t, { pills: SEVEN(), on: ["a", "d"], lrg: true });
+	const bigBar = pillsBar(big.all());
+	expect(big.w === 615 && rowFits(bigBar, big.w) && bigBar.hits.filter((x) => String(x.id) === "pill").length === 3, "the large-text movie's bar fits its 615 the same way");
+});
+
+// ---- 4e. the More list: every pill with its pin ---------------------------------------------
+
+// The More list as the browser opens it: a real menu on the stand-in screen, with the
+// browser's own rows and pin handler.
+function moreMenu(t, h) {
+	const closed = [];
+	const picked = [];
+	const d = screen.build(t.Box, t.Dialog, [h.kit, { closePop: (pop, ok) => { closed.push(ok); }, note() {} }, "menu", "PILLS"]);
+	new screen.Sprite().addChild(d);
+	d.items = h.b.moreItems();
+	d.pick = (id, data) => { picked.push(String(id) + ":" + String(data)); };
+	d.pinFn = (id) => h.b.togglePin(String(id));
+	d.lightDismiss = true;
+	d.paint();
+	const texts = () => screen.textsOf(d).map((f) => String(f.text));
+	const pins = () => d.hits.filter((x) => String(x.id) === "pin").map((x) => String(d.items[Number(x.data)].data));
+	return { d, closed, picked, texts, pins };
+}
+
+scenario("the More list shows every pill with a pin, counts the pins and stays open on a pin press", () => {
+	const t = load();
+	const h = header(t, { pills: SEVEN(), on: ["a", "d"] });
+	const saves = [];
+	h.hub.savePills = () => { saves.push(h.pills.pinned("Engines").map((p) => p.id).join(",")); return true; };
+	const m = moreMenu(t, h);
+	expect(m.texts().indexOf("PILLS") >= 0 && m.texts().indexOf("3/3 pinned") >= 0, "the title line counts the pins (" + JSON.stringify(m.texts().slice(0, 2)) + ")");
+	expect(m.texts().indexOf("PINNED TO THE BAR") >= 0 && m.texts().indexOf("NOT PINNED") >= 0 && m.texts().indexOf("Unpin one to pin another.") >= 0, "the two captions and, with the bar full, the line that says how to pin another");
+	const rows = m.d.hits.filter((x) => String(x.id) === "row");
+	expect(rows.length === 6 && m.d.hits.every((x) => m.d.items[Number(x.data)].head !== true), "every usable pill is a row that takes a press; a caption and a dim pill take none (" + rows.length + ")");
+	expect(same(m.pins(), ["a", "b", "c"]), "with three pinned only their pins take a press: the others are closed (" + m.pins().join(",") + ")");
+	const pinOf = (id) => m.d.hits.find((x) => String(x.id) === "pin" && String(m.d.items[Number(x.data)].data) === id);
+	const rowHit = (id) => m.d.hits.find((x) => String(x.id) === "row" && String(m.d.items[Number(x.data)].data) === id);
+	const pc = pinOf("c");
+	expect(pc.x + pc.w <= m.d.boxW && pc.x > rowHit("c").x + rowHit("c").w / 2 && m.d.hitAt(pc.x + pc.w / 2, pc.y + pc.h / 2) === pc && String(m.d.hitAt(rowHit("c").x + 20, pc.y + pc.h / 2).id) === "row",
+		"the pin sits at the row's right end: a press on it is the pin's, a press on the name the row's");
+	// Unpin Deimos: the list stays open and is drawn again.
+	m.d.onAct("pin", pc.data);
+	expect(m.closed.length === 0 && m.picked.length === 0 && same(saves, ["a,b"]), "a pin press unpins, saves once, and neither closes the list nor toggles the pill (" + JSON.stringify(saves) + ")");
+	expect(m.texts().indexOf("2/3 pinned") >= 0 && m.texts().indexOf("Pin up to 3 pills to the bar.") >= 0 && same(m.pins(), ["a", "b", "c", "d", "e", "f", "g"]), "the list now counts two and every pin is open (" + m.pins().join(",") + ")");
+	const names = m.texts();
+	expect(names.indexOf("Deimos") > names.indexOf("NOT PINNED"), "the unpinned pill moved under NOT PINNED");
+	// Pin another; then the bar is full again.
+	m.d.onAct("pin", pinOf("g").data);
+	expect(same(saves, ["a,b", "a,b,g"]) && m.texts().indexOf("3/3 pinned") >= 0 && same(m.pins(), ["a", "b", "g"]), "pinning another fills the bar again (" + saves[1] + ")");
+	const bar = pillsBar(h.all());
+	expect(same(bar.hits.filter((x) => String(x.id) === "pill").map((x) => String(x.data)), ["a", "b", "g"]), "and the bar shows the three now pinned (" + bar.hits.filter((x) => String(x.id) === "pill").map((x) => x.data).join(",") + ")");
+	// The keys: the focus stays with the row whose pin was pressed.
+	m.d.focusAt = m.d.hits.indexOf(pinOf("b"));
+	m.d.onAct("pin", pinOf("b").data);
+	const ring = m.d.focusedHit();
+	expect(ring !== null && String(ring.id) === "pin" && String(m.d.items[Number(ring.data)].data) === "b", "after a pin press by key the focus is on the same pill's pin in its new place");
+	// A press on a row is the old behavior: it picks the pill and closes the list.
+	m.d.onAct("row", rowHit("d").data);
+	expect(same(m.picked, ["pill:d"]) && m.closed.length === 1, "a press on a row still toggles its pill and closes the list (" + JSON.stringify(m.picked) + ")");
+	// A menu without pins is drawn as before: no count, no foot line.
+	const plain = pickMenu(t, [{ label: "Place part", id: "moved", data: "place" }, { label: "Reset part", id: "moved", data: "reset", accent: true }]);
+	expect(screen.textsOf(plain.d).every((f) => String(f.text).indexOf("pinned") < 0 && String(f.text).indexOf("Pin up") < 0) && plain.d.hits.every((x) => String(x.id) === "row"), "a menu whose rows have no pin has no pin count, foot line or pin press");
+});
+
+// ---- 4f. folding the sub-panels: one, any, all ----------------------------------------------
+
+scenario("each sub-panel folds to a chip from its caption, and COLLAPSE ALL leaves one strip", () => {
+	const t = load();
+	const FOLDS = t.Hub.statics.SUBPANELS;
+	const h = header(t, { pills: SEVEN(), on: ["a", "d"] });
+	const open = h.all();
+	const openBarY = h.b.ctrlY;
+	const folds = (drawn) => drawn.hits.filter((x) => String(x.id) === "fold").map((x) => String(x.data));
+	const foldAll = (drawn) => drawn.hits.filter((x) => String(x.id) === "foldall").map((x) => x.data);
+	expect(same(folds(open), FOLDS) && same(foldAll(open), [true]) && open.ids.indexOf("collapse") >= 0, "open, each caption folds its own sub-panel, and the corner has COLLAPSE ALL and the window's button (" + folds(open).join(",") + ")");
+	expect(open.texts.indexOf("COLLAPSE ALL") >= 0 && open.texts.indexOf("EXPAND ALL") < 0, "with nothing folded there is no EXPAND ALL");
+	// Fold Categories by its caption.
+	h.b.onAct("fold", "BrowserCategories");
+	const one = h.all();
+	expect(one.texts.indexOf("CATEGORIES") < 0 && one.ids.indexOf("tab") < 0 && one.ids.indexOf("grid") < 0, "folded, Categories draws no tiles and no caption");
+	const chipRow = rowOf(one, one.hits.find((x) => String(x.id) === "fold"));
+	const chipTexts = chipRow.fields.map((f) => String(f.text));
+	expect(chipTexts.indexOf("ENGINES") >= 0 && chipTexts.indexOf("1/3") === chipTexts.indexOf("ENGINES") + 1 && folds(one)[0] === "BrowserCategories" && chipRow.hits[0].y < one.fields.find((f) => String(f.text) === "SEARCH").y && rowFits(chipRow, h.w),
+		"its chip, at the top, names the category and its place and opens it again (" + JSON.stringify(chipTexts) + ")");
+	expect(same(foldAll(one), [true, false]) && one.texts.indexOf("EXPAND ALL") >= 0 && one.texts.indexOf("COLLAPSE ALL") >= 0 && one.ids.indexOf("find") >= 0 && one.ids.indexOf("more") >= 0, "Search and Pills stay open under it, and the corner offers both COLLAPSE ALL and EXPAND ALL");
+	expect(h.b.ctrlY < openBarY && same(h.settings, ["Panels.BrowserCategories=0"]), "the table bar moves up by the folded sub-panel, and the fold is written to [Panels] (" + JSON.stringify(h.settings) + ")");
+	// Fold all three.
+	h.b.findText = "eng";
+	h.b.onAct("foldall", true);
+	const all = h.all();
+	const strip = rowOf(all, all.hits.find((x) => String(x.id) === "fold"));
+	expect(same(strip.fields.map((f) => String(f.text)), ["ENGINES", "1/3", "SEARCH", "ON", "PILLS", "2 ON"]), "all folded, one strip holds three chips: the category and its place, SEARCH with ON while Find holds text, PILLS with the count of pills on (" + JSON.stringify(strip.fields.map((f) => String(f.text))) + ")");
+	expect(same(folds(all), FOLDS) && same(foldAll(all), [false]) && all.ids.indexOf("collapse") >= 0, "each chip opens its sub-panel, EXPAND ALL opens all three, and the window's button stays");
+	expect(["tab", "grid", "find", "findscope", "pill", "more", "newpill", "pillgear", "clear"].every((id) => all.ids.indexOf(id) < 0), "nothing of the three sub-panels is drawn");
+	expect(rowFits(strip, h.w) && strip.fields.every((f) => f.size() >= 13), "the strip fits the panel with no chip over another or over the corner controls");
+	const sortHit = all.hits.find((x) => String(x.id) === "sort");
+	expect(sortHit !== undefined && sortHit.y === h.b.ctrlY && h.b.ctrlY - strip.hits[0].y < t.kit.u(24) + 12 && openBarY - h.b.ctrlY > 200, "the table bar comes straight under the strip: the list gains " + Math.round(openBarY - h.b.ctrlY) + " units");
+	expect(same(h.settings.slice(1), ["Panels.BrowserSearch=0", "Panels.BrowserPills=0"]), "COLLAPSE ALL wrote the two that changed (" + JSON.stringify(h.settings.slice(1)) + ")");
+	// A long category name gives way to the other chips and the corner.
+	h.b.tabName = "Structural components and bracing";
+	const longStrip = h.all();
+	const lrow = rowOf(longStrip, longStrip.hits.find((x) => String(x.id) === "fold"));
+	expect(cutTexts(lrow.fields).length === 1 && rowFits(lrow, h.w) && same(folds(longStrip), FOLDS), "a long category name is cut in its chip and the strip still fits (" + cutTexts(lrow.fields)[0] + ")");
+	h.b.tabName = "Engines";
+	// Open one from its chip, then all.
+	h.b.onAct("fold", "BrowserPills");
+	const pillsOpen = h.all();
+	expect(pillsOpen.texts.indexOf("PILLS") >= 0 && pillsOpen.ids.indexOf("more") >= 0 && pillsOpen.ids.indexOf("find") < 0 && same(foldAll(pillsOpen), [true, false]), "a press on the PILLS chip opens Pills alone");
+	h.b.onAct("foldall", false);
+	const back = h.all();
+	expect(same(folds(back), FOLDS) && h.b.ctrlY === openBarY && back.texts.indexOf("EXPAND ALL") < 0, "EXPAND ALL opens all three and the header is as it was");
+	// The Upgrade list has no Categories chip, the read-only list no Pills chip.
+	const up = header(t, { pills: SEVEN(), upgrade: true, folded: FOLDS }).top();
+	expect(same(folds(up), ["BrowserSearch", "BrowserPills"]), "above the upgrades the strip has no Categories chip (" + folds(up).join(",") + ")");
+	const ro = header(t, { pills: SEVEN(), readOnly: true, folded: FOLDS }).top();
+	expect(same(folds(ro), ["BrowserCategories", "BrowserSearch"]), "and Flight Check's list no Pills chip (" + folds(ro).join(",") + ")");
+});
+
+scenario("the folds come back from the settings file, and the hub keeps them under [Panels]", () => {
+	const t = load();
+	// The hub reads the plugin's settings lines: panel.<id>=0 is a folded sub-panel.
+	const hub = Object.assign(t.Hub.create(), { startOpen: {}, collapsed: {}, lay: {}, columnSets: {}, applied: false, pillsLock: "", settle() {}, restyle() {}, note() {} });
+	hub.apply("panel.BrowserSearch=0\npanel.BrowserPills=0\npanel.BrowserCategories=1\npanel.Power=0\n");
+	expect(hub.collapsed.BrowserSearch === true && hub.collapsed.BrowserPills === true && hub.collapsed.BrowserCategories === undefined && hub.collapsed.Power === true,
+		"Search and Pills start folded as they were left, Categories open, and a window's fold is read as before");
+	const fresh = Object.assign(t.Hub.create(), { startOpen: {}, collapsed: {}, lay: {}, columnSets: {}, applied: false, pillsLock: "", settle() {}, restyle() {}, note() {} });
+	fresh.apply("scale=1.00\n");
+	expect(t.Hub.statics.SUBPANELS.every((id) => fresh.collapsed[id] === undefined), "with nothing saved all three start open");
+	// A header painted on those folds.
+	const h = header(t, { pills: SEVEN(), folded: Object.keys(hub.collapsed).filter((id) => t.Hub.statics.SUBPANELS.indexOf(id) >= 0) });
+	const drawn = h.all();
+	expect(drawn.texts.indexOf("CATEGORIES") >= 0 && drawn.ids.indexOf("find") < 0 && drawn.ids.indexOf("more") < 0, "and the header is drawn with those two folded");
+});
+
+// ---- 4g. the table bar and the window's width ------------------------------------------------
+
+scenario("the table bar keeps every control whole at 13 px in the 550 window", () => {
+	const t = load();
+	for (const lrg of [false, true]) {
+		const h = header(t, { pills: SEVEN(), sortCol: "mass", unsorted: 4, lrg });
+		const drawn = h.all();
+		const bar = rowOf(drawn, drawn.hits.find((x) => String(x.id) === "sort"));
+		const what = lrg ? "large-text movie: " : "";
+		expect(same(bar.hits.map((x) => String(x.id)), ["density", "density", "bymaker", "nextunsorted", "sort", "columns"]), what + "the bar has the density pair, the grouping switch, NEXT, the sort box and COLUMNS (" + bar.hits.map((x) => String(x.id)).join(",") + ")");
+		expect(same(bar.fields.map((f) => String(f.text)).sort(), ["3", "BY MAKER", "COLUMNS", "Mass", "NEXT", "SORT"]), what + "with the SORT caption, the sorted column, COLUMNS and its count, NEXT and the grouping's name (" + JSON.stringify(bar.fields.map((f) => String(f.text))) + ")");
+		expect(cutTexts(bar.fields).length === 0 && bar.fields.every((f) => f.size() >= (lrg ? 15 : 13)), what + "nothing is cut and every text is at the full size (" + Math.min(...bar.fields.map((f) => f.size())) + " px)");
+		expect(rowFits(bar, h.w), what + "no control overlaps another and the bar is inside the panel");
+		const sl = bar.fields.find((f) => String(f.text) === "SORT");
+		const sortHit = bar.hits.find((x) => String(x.id) === "sort");
+		expect(sl.x + sl.lineWidth <= sortHit.x, what + "the caption stands clear of the sort box");
+	}
+	// The same bar in the 501 window the builder had: the caption gave way there.
+	const h = header(t, { pills: SEVEN(), sortCol: "mass", unsorted: 4 });
+	h.b.wipe();
+	h.b.paintStrip(501, PANEL_PAD, 14);
+	expect(screen.textsOf(h.b).map((f) => String(f.text)).indexOf("SORT") < 0, "at the old 501 this bar had no room for the SORT caption; at 550 it has");
+});
+
+scenario("the parts window is 550 wide by default, and the width setting starts there", () => {
+	const t = load();
+	const B = t.Browser.statics;
+	expect(B.BUILT_W === 550 && B.BUILT_W_LRG === 615 && B.MAX_W === 980 && B.builtWidth(false) === 550 && B.builtWidth(true) === 615, "the built-in width is 550, and 615 in the large-text movie; the widest is 980");
+	// The browser's own clamp.
+	const h = header(t, {});
+	expect(h.b.clampWidth(B.builtWidth(false)) === 550, "with no saved width the window is 550");
+	h.hub.browserWidth = 710;
+	expect(h.b.clampWidth(550) === 710, "a saved wider width is used");
+	h.hub.browserWidth = 520;
+	expect(h.b.clampWidth(550) === 550, "a saved width under the built-in one gives the built-in one");
+	h.hub.browserWidth = 2000;
+	expect(h.b.clampWidth(550) === 980, "and one past the widest gives 980");
+	// The hub's reading of the settings line.
+	const hub = Object.assign(t.Hub.create(), { startOpen: {}, collapsed: {}, lay: {}, columnSets: {}, applied: true, pillsLock: "", settle() {}, restyle() {}, note() {} });
+	const read = (v) => { hub.apply("browserw=" + v + "\n"); return hub.browserWidth; };
+	expect(read("0") === 0 && read("501") === 550 && read("549") === 550 && read("630") === 630 && read("980") === 980 && read("4000") === 980, "browserw: 0 stays the built-in width, an old 501 reads as 550, and the range is 550 to 980");
+	// Settings: the dropdown starts at the built-in width and steps by 80.
+	t.env.HsbBrowser = B;
+	const s = screen.build(t.Box, t.Settings, [t.kit], false);
+	// Any hub method the window calls on the way does nothing.
+	const shub = new Proxy({ browserWidth: 0, browser: null }, { get(target, name) { return name in target ? target[name] : () => {}; } });
+	s.hsb = shub;
+	const options = s.dropOptions("browserw");
+	expect(options[0].label === "Default (550)" && options[0].value === 0 && same(options.slice(1).map((o) => o.value), [630, 710, 790, 870, 950]), "PARTS WINDOW WIDTH offers Default (550) and five steps of 80 up to 950 (" + options.map((o) => o.value).join(",") + ")");
+	s.setDrop("browserw", 630);
+	expect(shub.browserWidth === 630, "a wider choice is kept");
+	s.setDrop("browserw", 550);
+	expect(shub.browserWidth === 0, "and the built-in width is saved as 0, the default");
+	const big = screen.build(t.Box, t.Settings, [Object.assign(t.Kit.create(), { lrg: true })], false);
+	big.hsb = shub;
+	expect(big.dropOptions("browserw")[0].label === "Default (615)", "the large-text movie's list starts at its own 615");
 });
 
 // ---- 5. a pick menu and the keys ---------------------------------------------------------

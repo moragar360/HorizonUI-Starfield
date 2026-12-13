@@ -548,8 +548,8 @@ static void CheckSettings()
 	Expect(Accepts("Layout", "RememberLayout", "1", "1", 1) && Accepts("Layout", "RememberLayout", "0", "0", 0), "RememberLayout is 0 or 1");
 	Expect(Accepts("Layout", "PartMenu", "1", "1", 1) && Accepts("Layout", "PartMenu", "0", "0", 0) && Accepts("layout", "partmenu", "0", "0", 0) && !Accepts("Layout", "PartMenu", "2") && !Accepts("Layout", "PartMenu", ""),
 		"PartMenu is a 0 or 1 flag, on by default");
-	Expect(Accepts("Panels", "power", "0", "0", 0) && Accepts("Panels", "Cluster", "1", "1", 1) && !Accepts("Panels", "Colors", "0") && !Accepts("Panels", "Power", "yes"),
-		"Panels holds the seven panel ids as 0 or 1");
+	Expect(Accepts("Panels", "power", "0", "0", 0) && Accepts("Panels", "Cluster", "1", "1", 1) && Accepts("Panels", "BrowserPills", "0", "0", 0) && !Accepts("Panels", "Colors", "0") && !Accepts("Panels", "Power", "yes"),
+		"Panels holds the panel ids and the sub-panel ids as 0 or 1");
 	{
 		hsb::Setting p;
 		Expect(hsb::CheckSetting("Panels", "power", "0", p) && p.key == "Power", "panel ids are written in canonical case");
@@ -1686,7 +1686,7 @@ static void CheckMovie(const fs::path& root)
 				!Has(outline, "drawRoundRect") && !Has(outline, "lineStyle(param9") &&
 				InOrder(quarter, {"param1.beginFill(param7,param8);", "param1.moveTo(", "i = n;", "param1.lineTo(param2 + Math.cos(param6 * Math.PI / 180) * param4,", "param1.endFill();"}) &&
 				Has(FunctionBody(kit, "card", "internal"), "this.outline(param1,param2,param3,param4,param5,param6,0xFFFFFF,CARD_EDGE_ALPHA,1);") &&
-				Has(FunctionBody(browser, "paintPills"), "k.outline(g,x,param3,newW,ph,ph / 2,HsbKit.MUTED,1);") && !Has(browser, "k.dashed(g,x,param3,newW"),
+				Has(FunctionBody(browser, "paintPills"), "k.outline(g,plusX,param3,ph,ph,ph / 2,HsbKit.MUTED,1);") && !Has(browser, "k.dashed(g,plusX"),
 			"every outline is a closed ring and the New pill has a solid edge");
 	}
 	// v5 item 2: makers come from the card logo (sLogoID) of any described module, are kept by
@@ -1722,7 +1722,8 @@ static void CheckMovie(const fs::path& root)
 	// v5 item 8: the conflict notice leaves the title and Find row in place; the field has a
 	// clear (x) that empties it like Esc.
 	Expect(InOrder(FunctionBody(browser, "paint", "internal"), {"if(banner) { y = this.paintBanner(w,pad,y,this.stripTopHeight()); }", "y = this.paintStripTop(w,pad,y,banner);"}) &&
-			Has(FunctionBody(browser, "paintStripTop"), "if(!this.upgrade && !param4)") &&
+			InOrder(FunctionBody(browser, "paintStripTop"), {"var cats:Boolean = !this.upgrade && !param4;", "var catsOpen:Boolean = cats && !this.subFolded(HorizonShipBuilder.FOLD_CATEGORIES);",
+				"if(catsOpen)", "y = this.paintCats(param1,param2,y,corner);", "if(findOpen) { y = this.paintFind(param1,param2,y,corner); }"}) &&
 			InOrder(FunctionBody(browser, "findBox"), {"this.hit(param1,param2,param3,param4,\"find\");", "this.hit(clx - 2,param2,clearS + 4,param4,\"findclear\");"}) &&
 			Has(FunctionBody(browser, "onAct", "override internal"), "case \"findclear\": this.clearFind(); break;") &&
 			Has(FunctionBody(browser, "onKey", "override internal"), "this.clearFind();") &&
@@ -1950,17 +1951,24 @@ static void CheckMovie(const fs::path& root)
 		// is always in the row; More shows only while pills are left out of it.
 		{
 			const std::string pillRow = FunctionBody(browser, "paintPills");
-			Expect(InOrder(pillRow, {"var gearW:Number = ph;", "var moreW:Number = last ? 0 : this.pillWidth((more + row.length - i) + \" More\",PILL_BUTTON) + gap;",
-					   "if(x + pw + gap + moreW + newW + gap + gearW > limit)", "if(more > 0)", "this.hit(x,param3,mw,ph,\"more\");",
-					   "this.hit(x,param3,newW,ph,\"newpill\");", "k.icon(g,\"gear\",", "this.hit(x,param3,gearW,ph,\"pillgear\");"}) &&
-					CountOf(pillRow, "\"more\")") == 1 && CountOf(pillRow, "\"pillgear\")") == 1 &&
+			// The bar: the pinned pills, More, and at the row's end a round plus and the gear. A
+			// pill that is on and not pinned has no chip: More carries it in a badge.
+			Expect(InOrder(pillRow, {"var row:Array = this.hsb.pills.pinned(this.tabId);", "var gearX:Number = param1 - param2 - ph;", "k.icon(g,\"gear\",gearX + (ph - 14) / 2,",
+					   "var plusX:Number = gearX - gap - ph;", "k.icon(g,\"plus\",plusX + (ph - 14) / 2,",
+					   "if(row.indexOf(list[i]) < 0 && this.hsb.pills.isOn(String(list[i].id)))", "k.put(badgeT,loose == 1 ? looseName : loose + \" on\");",
+					   "k.fit(badgeT,Math.max(k.u(MORE_BADGE_MIN),Math.min(k.u(MORE_BADGE_MAX),room - natural - 10)));", "var cap:Number = this.pillCap(row,room);",
+					   "var pw:Number = Math.min(cap,this.pillWidth(String(p.name),on ? PILL_ON : PILL_OFF));", "this.hit(x,param3,pw,ph,\"pill\",String(p.id));",
+					   "this.hit(x,param3,moreW,ph,\"more\");", "this.hit(plusX,param3,ph,ph,\"newpill\");", "this.hit(gearX,param3,ph,ph,\"pillgear\");", "return param3 + ph;"}) &&
+					CountOf(pillRow, "\"more\")") == 1 && CountOf(pillRow, "\"pill\",String(p.id));") == 1 && !Has(pillRow, " More\"") && !Has(pillRow, "New pill\"") &&
+					!Has(browser, "PILL_BUTTON") && !Has(browser, "this.overflow") &&
+					Has(FunctionBody(browser, "pillCap"), "return Math.max(this.kit.u(PILL_MIN),cap);") &&
 					!Has(FunctionBody(browser, "openMore"), "Import pills") && !Has(FunctionBody(browser, "openMore"), "Manage pills") &&
 					InOrder(FunctionBody(browser, "openPillTools"), {"items.push({\"label\":\"Import pills\\u2026\",\"id\":\"import\"});",
 								     "items.push({\"label\":\"Export / Share\\u2026\",\"id\":\"export\"});",
 								     "items.push({\"label\":\"Manage pills\\u2026\",\"id\":\"manage\"});", "HsbPillImport.openFor(self.kit,self.hsb,self);",
 								     "self.openManage(param1 == \"export\");", "self.anchorBelow(param9,\"pillgear\");"}) &&
 					Has(FunctionBody(browser, "onAct", "override internal"), "case \"pillgear\": this.openPillTools(); break;"),
-				"the pills gear holds Import, Export and Manage, and More lists only pills that did not fit");
+				"the pills gear holds Import, Export and Manage; the bar is the pinned pills, More, a round plus and the gear, and More carries an unpinned pill that is on");
 		}
 		// Review B3 SHOULD-FIX 1: vanilla hides only the palette clip, so a re-feed while the game
 		// hides it must not call the list's selection handler, which would send a part preview.
@@ -2196,7 +2204,9 @@ static void CheckMovie(const fs::path& root)
 		Expect(InOrder(readOnly, {"if(param1)", "else", "this.rebuild();", "this.refeed();", "this.ensureVisible(this.selId);", "this.invalidate();"}),
 			"leaving Flight Check rebuilds the grouped rows and feeds the hidden list again");
 		Expect(Has(FunctionBody(browser, "paint", "internal"), "if(!this.readOnly) { y = this.paintStrip(w,pad,y); }") &&
-				Has(FunctionBody(browser, "paintStripTop"), "if(!this.upgrade && live) { this.hit(titleX,y,title.width + 6,k.u(32),\"scope\"); }") &&
+				InOrder(FunctionBody(browser, "paintCats"), {"var live:Boolean = !this.readOnly;", "if(live) { this.hit(param2 - 4,y,14 + qT.width + 6,tileH,stepAct,-1); }",
+					"if(live) { this.hit(tx - 2,y,tT.width + 12 + 6,tileH,stepAct,1); }", "live && t != 1,stepAct,t - 1);", "if(live)", "\"grid\");"}) &&
+				Has(FunctionBody(browser, "paintFindScope"), "if(this.upgrade || this.readOnly) { return param3; }") &&
 				Has(FunctionBody(browser, "findBox"), "if(live) { this.hit(param1,param2,param3,param4,\"find\"); }"),
 			"the read-only list offers no pills, sort, columns, category steps or Find");
 	}
@@ -2545,11 +2555,14 @@ static void CheckV6Keys(const fs::path& root)
 			InOrder(FunctionBody(browser, "clearFind"), {"this.findText = \"\";", "if(this.findOn) { this.stopFind(); }", "this.afterFilter();"}) &&
 			InOrder(FunctionBody(browser, "endFind", "internal"), {"if(this.findOn) { this.stopFind(); }"}),
 		"every way out of Find goes through stopFind, which ends the text field (and starts the grace)");
-	const std::string strip = FunctionBody(browser, "paintStripTop");
-	Expect(Has(strip, "var applies:Boolean = this.findOn;") &&
-			Has(strip, "this.hit(param1 - param2 - cb - 4,y,cb + 8,k.u(32),applies ? \"findapply\" : \"collapse\");") &&
-			Has(strip, "k.icon(g,applies ? \"check\" : \"dockR\","),
-		"while typing in Find the button beside the field applies the text instead of folding the browser");
+	// The button that folds the browser is on the header's corner now, away from the field:
+	// beside it, players read it as the search button and a press closed the parts window.
+	const std::string strip = FunctionBody(browser, "paintFind");
+	Expect(InOrder(strip, {"var applies:Boolean = this.findOn;", "var fw:Number = param1 - param2 - fx - (applies ? cb + 6 : 0);", "if(applies)", "k.icon(g,\"check\",",
+				"this.hit(param1 - param2 - cb - 4,y,cb + 8,k.u(32),\"findapply\");"}) &&
+			!Has(strip, "\"collapse\"") && !Has(strip, "dockR") &&
+			InOrder(FunctionBody(browser, "paintCorner"), {"k.icon(g,\"dockR\",", "this.hit(x - 3,param2 - cb / 2,cb + 6,cb,\"collapse\");"}),
+		"while typing in Find a check button at the field's end applies the text, and the button that folds the browser is on the header's corner, away from the field");
 	Expect(Has(FunctionBody(browser, "onAct", "override internal"), "case \"findapply\": this.endFind(\"apply\"); break;") &&
 			!Has(FunctionBody(browser, "endFind", "internal"), "setCollapsed"),
 		"the apply button keeps the filter and never folds the browser");
@@ -3591,21 +3604,25 @@ static void CheckV7Categories(const fs::path& root)
 	Expect(!browser.empty() && !kit.empty(), "v7 category sources read");
 	Expect(Has(browser, "internal static const TILE_H:Number = 30;") && Has(browser, "internal static const CAT_TEAL:uint = 0x4FD1BE;") &&
 			Has(browser, "internal static const GRID_TILE_H:Number = 48;") && Has(browser, "internal static const GRID_COLS:int = 4;") &&
-			Has(browser, "return this.upgrade ? 0 : k.u(TILE_H) + CAROUSEL_GAP + k.u(NAV_H) + NAV_GAP;"),
+			InOrder(FunctionBody(browser, "stripTopHeight"), {"if(this.upgrade || this.subFolded(HorizonShipBuilder.FOLD_CATEGORIES)) { return 0; }",
+				"return FRAME_LINE + FRAME_TOP + k.u(TILE_H) + CAROUSEL_GAP + k.u(NAV_H) + FRAME_BOTTOM + FRAME_GAP;"}),
 		"slim 30 px carousel tiles, teal accent, 48 px overlay tiles four to a row");
 	const std::string tile = FunctionBody(browser, "catTile");
 	Expect(InOrder(tile, {"if(param6)", "k.fill(g,param1,param2,param3,param4,8,CAT_TEAL,TEAL_FILL_ALPHA);", "var tab:TextField = k.text(13,ink,param6,1);",
 				   "k.icon(g,this.catIcon(param5),gx,param2 + (param4 - iconS) / 2,iconS", "this.add(tab,gx + (empty ? 0 : iconS + 6),param2 + (param4 - tab.height) / 2);"}),
 		"a carousel tile puts the icon left of the label in one row; the current one is teal");
-	const std::string top = FunctionBody(browser, "paintStripTop");
-	Expect(InOrder(top, {"this.catTile(param2 + t * (tileW + TILE_GAP),y,tileW,tileH,String(names[t]),t == 1,live && t != 1,stepAct,t - 1);",
-				   "this.hit(param2 - 4,y - 2,14 + qT.width + 8,navH + 4,stepAct,-1);",
-				   "this.hit(tx - 4,y - 2,tT.width + 14 + 8,navH + 4,stepAct,1);",
-				   "k.put(cl,this.catLabel());", "this.paintDots(",
-				   "k.button(this,param2,y + (k.u(32) - k.u(28)) / 2,\"All categories\",\"accentOutline\",\"grid\",null,k.u(28));",
-				   "k.hline(g,param2,lineY,param1 - param2 * 2,HsbKit.EDGE,1);"}) &&
-			!Has(top, "grid4"),
-		"carousel side tiles and the Q/T keys step categories; All categories is a labeled button; a line sits under Find");
+	// Option B's toolbar: the step keys stand beside the three tiles on one row; under it All
+	// categories (a link with the grid icon), the page dots and the category's place.
+	const std::string top = FunctionBody(browser, "paintCats");
+	Expect(InOrder(top, {"var y:Number = this.frameHead(param1,param3,\"CATEGORIES\",HorizonShipBuilder.FOLD_CATEGORIES,param4);",
+				   "if(live) { this.hit(param2 - 4,y,14 + qT.width + 6,tileH,stepAct,-1); }", "if(live) { this.hit(tx - 2,y,tT.width + 12 + 6,tileH,stepAct,1); }",
+				   "var tilesX:Number = param2 + 14 + qT.width + TILE_GAP;", "var tileW:Number = (tx - TILE_GAP - tilesX - TILE_GAP * 2) / 3;",
+				   "this.catTile(tilesX + t * (tileW + TILE_GAP),y,tileW,tileH,String(names[t]),t == 1,live && t != 1,stepAct,t - 1);",
+				   "k.icon(g,\"grid4\",param2,y + (navH - 14) / 2,14,k.accent,1);", "k.put(all,\"All categories\");", "this.hit(param2 - 4,y - 2,18 + all.width + 8,navH + 4,\"grid\");",
+				   "k.put(cl,this.catLabel() + (unsortedN > 0 ? \" \\u00B7 \" + unsortedN + \" unsorted\" : \"\"));", "this.paintDots(navX,clx - 12,y + navH / 2);",
+				   "return this.frameEnd(param1,y);"}) &&
+			!Has(top, "Pick a category") && !Has(top, "k.button(this,param2,y + (k.u(32)"),
+		"the step keys stand beside the three category tiles on one row; All categories, the page dots and the category's place are on the row under it");
 	Expect(Has(FunctionBody(browser, "catLabel", "internal"), "return \"Category \" + Math.min(at,this.catTotal) + \" of \" + this.catTotal;"),
 		"the label reads Category X of N once the ring was read");
 	const std::string grid = FunctionBody(browser, "paintGridTop");
@@ -4159,10 +4176,14 @@ static void CheckCategoryCache(const fs::path& root)
 	Expect(!Has(FunctionBody(hub, "paintCard"), "Scanning parts") && !Has(hub, "dismissScan") &&
 			InOrder(FunctionBody(browser, "hidePalette"), {"this.endLap(\"hidden\");", "this.clearRing();", "this.clearJump();"}),
 		"the module card does not carry the scan sentence, and a hidden palette ends the lap and empties the ring table");
-	Expect(InOrder(FunctionBody(browser, "paintStripTop"), {"Pick a category", " unsorted", "k.hline(g,param2,y,param1 - param2 * 2,HsbKit.EDGE,1);", "this.findBox("}) &&
+	// The header's own hint line is gone (the Categories sub-panel says the keys on its
+	// row and counts the unsorted parts beside the category's place); the ALL CATEGORIES
+	// overlay keeps its hint and divider.
+	Expect(!Has(FunctionBody(browser, "paintStripTop"), "Pick a category") && !Has(FunctionBody(browser, "paintCats"), "Pick a category") &&
+			!Has(FunctionBody(browser, "paintFind"), "Pick a category") && CountOf(browser, "\"Pick a category") == 1 &&
 			InOrder(FunctionBody(browser, "paintGridTop"), {"Pick a category", " unsorted", "k.hline(g,param2,y,param1 - param2 * 2,HsbKit.EDGE,1);"}) &&
 			!Has(FunctionBody(browser, "paintGridTop"), "this.findBox"),
-		"a divider sits under the category hint and the unsorted line, above search");
+		"the header has no category hint line; the All categories overlay keeps its hint, the unsorted line and the divider under them");
 	Expect(!Has(FunctionBody(browser, "paintStripTop"), "scanLine()") &&
 			Has(FunctionBody(browser, "goIndex"), "this.sendCategory(param1 - this.catIndex);") &&
 			CountOf(FunctionBody(browser, "goIndex"), "sendCategory(") == 1 &&
@@ -4174,10 +4195,10 @@ static void CheckCategoryCache(const fs::path& root)
 	Expect(Has(FunctionBody(browser, "rebuild"), "if(this.findListed())") &&
 			Has(FunctionBody(browser, "findListed"), "this.findShown.length > 0 && this.findEverywhere() && this.findPool() > 0") &&
 			Has(FunctionBody(browser, "findEverywhere"), "return this.findAll && !this.upgrade && !this.findInPills();") &&
-			Has(FunctionBody(browser, "onAct", "override internal"), "case \"scope\":") &&
-			Has(FunctionBody(browser, "onAct", "override internal"), "this.findAll = !this.findAll;") &&
+			!Has(FunctionBody(browser, "onAct", "override internal"), "case \"scope\":") && !Has(browser, ",\"scope\")") &&
+			Has(FunctionBody(browser, "onAct", "override internal"), "if(side > 0) { this.findAll = side == 2; }") &&
 			!Has(FunctionBody(browser, "onAct", "override internal"), "this.findAll = true;") &&
-			Has(FunctionBody(browser, "paintStripTop"), "\"scope\"") &&
+			Has(FunctionBody(browser, "paintFindScope"), "var chosen:int = this.findInPills() ? 0 : (withPills ? 1 : 0) + (this.findAll ? 1 : 0);") &&
 			Has(FunctionBody(browser, "findMissText", "internal"), "this.findEverywhere() && this.findPool() > 0"),
 		"Find searches every category or only the open one, and the choice is shown");
 	Expect(Has(FunctionBody(browser, "buildGridTiles"), "\"custom\":true") &&
@@ -4269,10 +4290,24 @@ static void CheckCategoryCache(const fs::path& root)
 	Expect(hsb::CheckSetting("Layout", "BrowserWidth", "0", widthDefault) && widthDefault.isDefault, "a default parts width is not stored");
 	hsb::Setting wide;
 	Expect(hsb::CheckSetting("Layout", "BrowserWidth", "640", wide) && !wide.isDefault && wide.value == "640", "a parts width in range is kept");
-	Expect(hsb::CheckSetting("Layout", "BrowserWidth", "980", wide) && wide.value == "980", "the widest parts window is kept");
-	Expect(!hsb::CheckSetting("Layout", "BrowserWidth", "500", wide) && !hsb::CheckSetting("Layout", "BrowserWidth", "981", wide), "a parts width outside the default-to-wide range is refused");
+	Expect(hsb::CheckSetting("Layout", "BrowserWidth", "550", wide) && wide.value == "550" && hsb::CheckSetting("Layout", "BrowserWidth", "980", wide) && wide.value == "980",
+		"the built-in width and the widest parts window are kept");
+	Expect(!hsb::CheckSetting("Layout", "BrowserWidth", "549", wide) && !hsb::CheckSetting("Layout", "BrowserWidth", "501", wide) && !hsb::CheckSetting("Layout", "BrowserWidth", "981", wide),
+		"a parts width outside the default-to-wide range is refused, the old 501 included");
+	// One built-in width, 550 (615 in the large-text movie), read from one place by the
+	// browser, the hub and Settings, and the same number as the plugin's lower bound.
+	Expect(hsb::kBrowserWidthMin == 550 && hsb::kBrowserWidthMax == 980 &&
+			Has(browser, "internal static const BUILT_W:int = 550;") && Has(browser, "internal static const BUILT_W_LRG:int = 615;") && Has(browser, "internal static const MAX_W:int = 980;") &&
+			Has(FunctionBody(browser, "builtWidth", "internal static"), "return param1 ? BUILT_W_LRG : BUILT_W;") &&
+			Has(FunctionBody(browser, "paint", "internal"), "var w:Number = this.clampWidth(builtWidth(k.lrg));") &&
+			!Has(browser, "k.lrg ? 560 : 501") && !Has(ReadFile(root / "actionscript" / "HsbSettings.as"), "? 560 : 501") &&
+			Has(ReadFile(root / "actionscript" / "HorizonShipBuilder.as"), "case \"browserw\": this.browserWidth = int(v) == 0 ? 0 : clampInt(int(v),HsbBrowser.BUILT_W,HsbBrowser.MAX_W); break;") &&
+			Has(FunctionBody(ReadFile(root / "actionscript" / "HorizonShipBuilder.as"), "place", "internal"), "var slot:Number = HsbBrowser.builtWidth(this.kit.lrg) * sc;") &&
+			InOrder(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "setDrop"), {"var built:int = HsbBrowser.builtWidth(this.kit.lrg);",
+				"h.browserWidth = int(param2) <= built ? 0 : HorizonShipBuilder.clampInt(int(param2),built,HsbBrowser.MAX_W);"}),
+		"the parts window's built-in width is 550 (615 large), from one function, and the plugin's range starts there");
 	Expect(Has(FunctionBody(browser, "clampWidth"), "if(w > maxW) { w = maxW; }") &&
-			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "dropOptions"), "while(built + add * 80 <= 980)") &&
+			InOrder(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "dropOptions"), {"var built:int = HsbBrowser.builtWidth(this.kit.lrg);", "while(built + add * 80 <= HsbBrowser.MAX_W)"}) &&
 			Has(ReadFile(root / "actionscript" / "HsbSettings.as"), "PARTS WINDOW WIDTH") &&
 			!Has(FunctionBody(browser, "paint"), "\"resize\"") &&
 			!Has(browser, "settingsHeld"),
@@ -4657,18 +4692,18 @@ static void CheckRound6(const fs::path& root)
 	// 1. The carousel names the shown view (a custom category or a saved tab) and steps
 	//    through Horizon's order there, not the game's ring.
 	{
-		const std::string top = FunctionBody(browser, "paintStripTop");
+		const std::string top = FunctionBody(browser, "paintCats");
 		Expect(Has(top, "var viewing:Boolean = this.viewName() != this.tabName;") &&
 				   Has(top, "[this.viewStepName(-1),this.viewName(),this.viewStepName(1)]") &&
 				   Has(top, "live && t != 1,stepAct,t - 1);") && !Has(top, "live && t != 1,\"tab\",t - 1);") &&
-				   Has(top, "navH + 4,stepAct,-1);") && Has(top, "navH + 4,stepAct,1);"),
+				   Has(top, "tileH,stepAct,-1);") && Has(top, "tileH,stepAct,1);"),
 			"the category strip centers on the shown category and its side tiles and LB/RB step from it");
 		const std::string step = FunctionBody(browser, "viewStep");
 		Expect(InOrder(step, {"this.gridTiles()", "String(tiles[i].name) == cur", "(at + param1 + tiles.length) % tiles.length"}),
 			"a view step wraps through the All categories order");
 		const std::string act = FunctionBody(browser, "onAct", "override internal");
 		Expect(InOrder(act, {"case \"vstep\":", "this.viewStep(int(param2))", "stepTile.custom == true", "this.horizonCat = String(stepTile.name);",
-							   "this.afterFilter();", "this.horizonCat = \"\";", "this.pickTile(String(stepTile.id));", "case \"scope\":"}),
+							   "this.afterFilter();", "this.horizonCat = \"\";", "this.pickTile(String(stepTile.id));", "case \"findscope\":"}),
 			"a step to a custom category opens it at once; a step to a game tab picks it as a tile does");
 	}
 
@@ -4988,11 +5023,14 @@ static void CheckRound5(const fs::path& root)
 			Has(FunctionBody(browser, "rebuild"), "var moved:Array = this.upgrade ? [] : this.movedHere();") &&
 			Has(FunctionBody(browser, "countCategory"), "if(this.partCacheN > 0) { return this.savedCount(param1); }"),
 		"a moved part leaves its tab's list and shows under its new category");
-	Expect(Has(FunctionBody(browser, "paintStripTop"), "k.put(title,viewName.toUpperCase());") &&
-			Has(FunctionBody(browser, "paintStripTop"), "if(!this.findAll) { k.fill(g,titleX,") &&
-			!Has(FunctionBody(browser, "paintStripTop"), "k.fill(g,param2,y + k.u(32) - 2,allW,2,0,k.accent,1);") &&
+	// The big title is drawn above the Upgrade list only (it has no category tiles); in Add
+	// Parts the current tile, the Find hint and FIND IN name the category shown.
+	Expect(InOrder(FunctionBody(browser, "paintFind"), {"var viewName:String = this.viewName();", "if(this.upgrade)", "k.put(title,viewName.toUpperCase());",
+				"this.findEverywhere() ? \"Find every category\" : (viewName.length > 0 ? \"Find \" + viewName.toLowerCase() : \"Find parts\");"}) &&
+			!Has(browser, "if(!this.findAll) { k.fill(g,titleX,") && !Has(browser, "allW,2,0,k.accent,1);") &&
+			Has(FunctionBody(browser, "scopeLabels"), "out.push(view.length > 0 ? cutName(view.toUpperCase(),param1) : \"THIS CATEGORY\");") &&
 			InOrder(FunctionBody(browser, "viewName", "internal"), {"this.horizonCat", "this.browseTab", "return this.tabName;"}),
-		"the title names the category shown, and All categories has no underline");
+		"the Upgrade list's title, the Find hint and FIND IN name the category shown, and nothing is underlined");
 
 	// Assign: input fields with a caret and editing keys, a free tag, and the Tag pill field.
 	Expect(Has(FunctionBody(assign, "onKey", "override internal"), "(param1 == \"bksp\" || param1 == \"del\" || param1 == \"left\" || param1 == \"right\")") &&
@@ -6085,8 +6123,10 @@ static void CheckUpgradeList(const fs::path& repo, const fs::path& root)
 		"the groups of the upgrade list are open until closed and keep their flags apart from the Add Parts groups");
 	Expect(Has(FunctionBody(browser, "reachView"), "!this.upgrade") && Has(FunctionBody(browser, "findEverywhere"), "return this.findAll && !this.upgrade && !this.findInPills();") &&
 			Has(FunctionBody(browser, "paintList"), "if(searching && this.findEverywhere())") &&
-			InOrder(FunctionBody(browser, "paintStripTop"), {"if(!this.upgrade)", "Pick a category", "if(!this.upgrade && live) { allW = k.button(", "this.findEverywhere() ? \"Find every category\" :"}),
-		"no part of another tab joins the upgrades by a pill or by Find, and the category hint is not drawn above them");
+			Has(FunctionBody(browser, "paintStripTop"), "var cats:Boolean = !this.upgrade && !param4;") &&
+			Has(FunctionBody(browser, "stripTopHeight"), "if(this.upgrade || this.subFolded(HorizonShipBuilder.FOLD_CATEGORIES)) { return 0; }") &&
+			Has(FunctionBody(browser, "paintFind"), "this.findEverywhere() ? \"Find every category\" :"),
+		"no part of another tab joins the upgrades by a pill or by Find, and the Categories sub-panel is not drawn above them");
 
 	// The log: counts and fixed words. 0.43.4 baseline: once per list the game sends.
 	Expect(InOrder(count, {"if(!this.upgrade) { return; }", "\"PARTS upgrade tab=\" + this.tabName + \" game=\" + (param1 != null ? param1.length : 0) + \" listed=\" + this.rows.length + \" shown=\" + this.shownCount()",
@@ -6139,22 +6179,27 @@ static void CheckFindScope(const fs::path& root)
 			Has(FunctionBody(browser, "jumpFind"), "if(this.findListed()) { this.findPill = false; }"),
 		"inside the pills every pill and the text hold for a part; in the categories the pills are left out of the search, and a pick from its results keeps them listed");
 	const std::string row = FunctionBody(browser, "paintFindScope");
-	Expect(InOrder(row, {"var on:Array = this.hsb.pills.onFor(this.tabId);", "if(!this.pillScope(on)) { return param3; }", "k.put(cap,\"FIND IN\");", "var labels:Array = this.scopeLabels();",
-				"if(k.segmentsWidth(labels) > param1 - param2 - sx)", "k.segments(this,sx,param3,labels,this.findPill ? 0 : 1,\"findscope\",h,true,segPad,segSpace);",
-				"if(sx + sw + 10 + note.width <= param1 - param2)", "return param3 + h + 8;"}) &&
-			Has(FunctionBody(browser, "paintStrip"), "var y:Number = this.paintPills(param1,param2,this.paintFindScope(param1,param2,param3));") &&
+	Expect(InOrder(row, {"if(this.upgrade || this.readOnly) { return param3; }", "var on:Array = this.hsb.pills.onFor(this.tabId);", "var withPills:Boolean = this.pillScope(on);",
+				"k.put(cap,\"FIND IN\");", "var labels:Array = this.scopeLabels(SCOPE_NAME_MAX);", "if(k.segmentsWidth(labels) > param1 - param2 - sx)",
+				"if(k.segmentsWidth(labels,segPad,segSpace) > param1 - param2 - sx) { labels = this.scopeLabels(SCOPE_NAME_MIN); }",
+				"var chosen:int = this.findInPills() ? 0 : (withPills ? 1 : 0) + (this.findAll ? 1 : 0);", "k.segments(this,sx,param3,labels,chosen,\"findscope\",h,true,segPad,segSpace);",
+				"if(withPills)", "if(sx + sw + 10 + note.width <= param1 - param2)", "return param3 + h;"}) &&
+			InOrder(FunctionBody(browser, "paintFind"), {"this.findBox(fx,y,fw,k.u(32),findHint);", "var scopeEnd:Number = this.paintFindScope(param1,param2,scopeY);", "return this.frameEnd(param1,y);"}) &&
 			CountOf(browser, "this.paintFindScope(") == 1 &&
-			InOrder(FunctionBody(browser, "scopeLabels"), {"on.length == 1 ? cutName(String(on[0].name).toUpperCase(),SCOPE_NAME_MAX) : on.length + \" PILLS\";",
-				"this.findAll && this.findPool() > 0 ? \"ALL CATEGORIES\" :"}),
-		"the switch is the kit's segmented control under the Find field, drawn from one place, fitted to the panel, with the pill and the categories as its sides");
-	Expect(InOrder(FunctionBody(browser, "onAct", "override internal"), {"case \"findscope\":", "this.findPill = int(param2) == 0;", "if(this.findText.length > 0) { this.afterFilter(); }", "else { this.invalidate(); }"}) &&
-			InOrder(FunctionBody(browser, "paintStripTop"), {"if(this.findInPills())", "findHint = \"Find in \" +", "this.findBox(fx,y,fw,k.u(32),findHint);"}) &&
+			InOrder(FunctionBody(browser, "scopeLabels"), {"if(this.pillScope(on)) { out.push(on.length == 1 ? cutName(String(on[0].name).toUpperCase(),param1) : on.length + \" PILLS\"); }",
+				"out.push(view.length > 0 ? cutName(view.toUpperCase(),param1) : \"THIS CATEGORY\");", "out.push(\"ALL CATEGORIES\");"}),
+		"the switch is the kit's segmented control under the Find field, drawn from one place, fitted to the panel: the pills while one is on, then the category shown and every category");
+	Expect(InOrder(FunctionBody(browser, "onAct", "override internal"), {"case \"findscope\":", "var withPills:Boolean = this.pillScope();", "var side:int = int(param2) + (withPills ? 0 : 1);", "var wasAll:Boolean = this.findAll;",
+				"if(withPills) { this.findPill = side == 0; }", "if(side > 0) { this.findAll = side == 2; }",
+				"this.hsb.note(\"FIND scope=\" + (side == 0 ? \"pills\" : (side == 2 ? \"categories\" : \"category\")));",
+				"if(this.findText.length > 0 || wasAll != this.findAll) { this.afterFilter(); }", "else { this.invalidate(); }"}) &&
+			InOrder(FunctionBody(browser, "paintFind"), {"if(this.findInPills())", "findHint = \"Find in \" +", "this.findBox(fx,y,fw,k.u(32),findHint);"}) &&
 			InOrder(FunctionBody(browser, "findMissText", "internal"), {"if(this.findInPills())", "if(this.findEverywhere() && this.findPool() > 0)"}) &&
 			InOrder(FunctionBody(browser, "paintList"), {"if(this.findInPills())", "else if(searching && this.findEverywhere())"}) &&
 			!Has(row, "getTimer") && !Has(row, "addEventListener") && !Has(browser, "setSetting(\"Find") && !Has(row, "note("),
-		"a press on a side sets where Find looks and rebuilds only when there is a text; the field and the empty list say where Find looked; nothing is saved, timed or listened for");
-	Expect(Has(readme, "Find and pills. While a pill of the open tab is on") && Has(readme, "`FIND IN`") && Has(readme, "`FIND scope=<pills|categories>`") &&
-			Has(readme, "25. Find inside a pill."),
+		"a press on a side sets where Find looks and rebuilds only when there is a text or the categories side changed; the field and the empty list say where Find looked; nothing is saved, timed or listened for");
+	Expect(Has(readme, "Find and pills. A switch under the Find field, `FIND IN`, sets where Find looks.") && Has(readme, "while a pill of the open tab is on a third side stands before them") &&
+			Has(readme, "`FIND scope=<pills|category|categories>`") && Has(readme, "25. Find inside a pill."),
 		"the readme says how the choice works, what it logs and how to check it in game");
 }
 
@@ -6355,7 +6400,7 @@ static void CheckController(const fs::path& root)
 	Expect(InOrder(FunctionBody(hub, "closeCap", "internal"), {"if(!(this.padUi > 0)) { return \"ESC\"; }", "var cap:String = this.keyName(\"Cancel\");", "return cap.length > 0 ? cap : \"B\";"}) &&
 			Has(FunctionBody(hub, "paintCluster"), "var capLabel:String = !this.padOn && this.keyHide.length > 0 && this.keyHide != \"0\" && this.keyClash(this.keyHide).length == 0 ? this.keyHide : \"\";") &&
 			Has(FunctionBody(browser, "findBox"), "var key:String = !this.hsb.padOn && this.hsb.keyFind.length > 0 && this.hsb.keyFind != \"0\" ? this.hsb.keyFind : \"\";") &&
-			Has(FunctionBody(browser, "closeWord"), "return this.hsb.padOn ? HsbKit.capWords(this.hsb.closeCap()) : \"Esc\";") && CountOf(browser, "this.closeWord() + \" returns to the parts\"") == 2 &&
+			Has(FunctionBody(browser, "closeWord"), "return this.hsb.padOn ? HsbKit.capWords(this.hsb.closeCap()) : \"Esc\";") && CountOf(browser, "this.closeWord() + \" returns to the parts\"") == 1 &&
 			InOrder(FunctionBody(kit, "closeCap", "internal"), {"param4 == \"ESC\" ? param2 : param2 + this.keycapWidth(\"ESC\",param5) - this.keycapWidth(param4,param5);", "return this.keycap(param1,x,param3,param4,LABEL,param5);"}),
 		"with a controller Horizon's keyboard keys show no cap, and a popup's close cap is the game's Cancel button, ending where ESC ends");
 	for(const char* name : {"HsbDialog.as", "HsbPillEditor.as", "HsbColumns.as", "HsbPillImport.as"})
@@ -6682,6 +6727,127 @@ static void CheckTagDropdown(const fs::path& root)
 		"the readme says what the Tag dropdown lists, how the keys work it and what the log holds");
 }
 
+// The parts window's header as three sub-panels the player folds one by one, the pills
+// bar with three pinned pills, the pins in More's list, and what each of them stores.
+// Purpose: pins the lines that make the header change-driven and its settings safe.
+// Inputs: the shipbuilder folder. Outputs: Expect failures. Dependencies: hsb_settings.h,
+// HsbBrowser.as, HsbDialog.as, HsbPillModel.as, HsbKit.as, HorizonShipBuilder.as,
+// HsbSettings.as, HsbPillEditor.as, README_P0.md.
+static void CheckHeaderSubPanels(const fs::path& root)
+{
+	const std::string browser = ReadFile(root / "actionscript" / "HsbBrowser.as");
+	const std::string dialog = ReadFile(root / "actionscript" / "HsbDialog.as");
+	const std::string model = ReadFile(root / "actionscript" / "HsbPillModel.as");
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	const std::string settings = ReadFile(root / "actionscript" / "HsbSettings.as");
+	const std::string kit = ReadFile(root / "actionscript" / "HsbKit.as");
+	const std::string editor = ReadFile(root / "actionscript" / "HsbPillEditor.as");
+	const std::string readme = ReadFile(root / "README_P0.md");
+
+	// The plugin keeps a fold only for a name it knows, as 0 or 1, like the other panels.
+	for (const char* id : {"BrowserCategories", "BrowserSearch", "BrowserPills"}) {
+		hsb::Setting fold;
+		Expect(hsb::CheckSetting("Panels", id, "0", fold) && !fold.isDefault && fold.value == "0", std::string("a folded sub-panel is kept: ") + id);
+		Expect(hsb::CheckSetting("Panels", id, "1", fold) && fold.isDefault, std::string("an open sub-panel is the default: ") + id);
+		Expect(!hsb::CheckSetting("Panels", id, "2", fold) && !hsb::CheckSetting("Panels", id, "", fold), std::string("a sub-panel fold is 0 or 1 only: ") + id);
+	}
+	hsb::Setting other;
+	Expect(!hsb::CheckSetting("Panels", "BrowserTable", "0", other) && !hsb::CheckSetting("Panels", "BrowserSearch2", "0", other) &&
+			hsb::CheckSetting("Panels", "browsersearch", "0", other) && other.key == "BrowserSearch",
+		"a sub-panel name the plugin does not know is refused, and a known one is written in canonical case");
+
+	// The hub: the three ids, read back like any panel, written in one save per press.
+	const std::string folds = FunctionBody(hub, "setFolds", "internal");
+	Expect(Has(hub, "internal static const FOLD_CATEGORIES:String = \"BrowserCategories\";") && Has(hub, "internal static const FOLD_SEARCH:String = \"BrowserSearch\";") &&
+			Has(hub, "internal static const FOLD_PILLS:String = \"BrowserPills\";") && Has(hub, "internal static const SUBPANELS:Array = [FOLD_CATEGORIES,FOLD_SEARCH,FOLD_PILLS];") &&
+			Has(hub, "if(this.startOpen[String(SUBPANELS[k])] === false) { this.collapsed[String(SUBPANELS[k])] = true; }") &&
+			Has(hub, "if(param1.indexOf(\"panel.\") == 0) { this.startOpen[param1.substring(6)] = v != \"0\"; }"),
+		"the three sub-panel ids are the setting's key names and start folded when the settings say so");
+	Expect(InOrder(folds, {"if(SUBPANELS.indexOf(id) < 0 || (this.collapsed[id] == true) == param2) { continue; }", "if(param2) { this.collapsed[id] = true; }", "else { delete this.collapsed[id]; }",
+				"if(this.rememberLayout) { this.setSetting(\"Panels\",id,param2 ? \"0\" : \"1\"); }", "if(this.debugging) { this.note(\"FOLD \" + id + \"=\" + (param2 ? \"1\" : \"0\")); }",
+				"if(changed == 0) { return; }", "if(this.rememberLayout) { this.saveSettings(); }", "if(this.browser != null) { this.browser.invalidate(); }"}) &&
+			CountOf(folds, "this.saveSettings()") == 1 && CountOf(folds, "this.browser.invalidate()") == 1,
+		"a fold press changes only a sub-panel whose state differs, writes the settings once while the layout is remembered, and repaints once");
+
+	// The browser: a press folds, COLLAPSE ALL and EXPAND ALL fold the three at once, the
+	// folded ones stand as chips, and Find opens a folded Search.
+	const std::string act = FunctionBody(browser, "onAct", "override internal");
+	Expect(InOrder(act, {"case \"fold\":", "this.foldSubs([String(param2)],!this.subFolded(String(param2)));", "case \"foldall\":", "this.foldSubs(HorizonShipBuilder.SUBPANELS,param2 == true);"}) &&
+			Has(FunctionBody(browser, "subFolded"), "return this.hsb.collapsed != null && this.hsb.collapsed[param1] == true;") &&
+			InOrder(FunctionBody(browser, "foldSubs"), {"if(param2 && this.findOn && param1.indexOf(HorizonShipBuilder.FOLD_SEARCH) >= 0) { this.endFind(\"folded\"); }", "this.hsb.setFolds(param1,param2);"}) &&
+			Has(FunctionBody(browser, "startFind", "internal"), "if(this.subFolded(HorizonShipBuilder.FOLD_SEARCH)) { this.hsb.setFolds([HorizonShipBuilder.FOLD_SEARCH],false); }"),
+		"a caption or chip press folds one sub-panel, the corner control folds or opens all three, folding Search ends typing and Find opens a folded Search");
+	Expect(InOrder(FunctionBody(browser, "frameHead"), {"k.icon(this.gfx,\"chevD\",cx,lineY - 6,12,HsbKit.LABEL,1);", "this.hit(cx - 4,param2,cap.width + 22,FRAME_LINE * 2,\"fold\",param4);",
+				"this.frameCorner0 = param5 ? this.paintCorner(param1 - FRAME_IN - 8,lineY,true,false,this.frameCap1 + 8) : this.frameCorner1;"}) &&
+			InOrder(FunctionBody(browser, "paintChips"), {"catT = this.chipText(view.length > 0 ? view.toUpperCase() : \"CATEGORIES\",HsbKit.TEXT);",
+				"var findT:TextField = param5 ? this.chipText(\"SEARCH\",HsbKit.TEXT) : null;", "var findB:TextField = param5 && this.findText.length > 0 ? this.chipText(\"ON\",HsbKit.INK_ON_ACCENT) : null;",
+				"var pillT:TextField = param6 ? this.chipText(\"PILLS\",HsbKit.TEXT) : null;", "var pillB:TextField = onN > 0 ? this.chipText(onN + \" ON\",HsbKit.INK_ON_ACCENT) : null;",
+				"var right:Number = this.paintCorner(param1 - param2,param3 + h / 2,param7,true,chipsEnd + 4);",
+				"this.paintChip(x,param3,h,catT,catN,null,HorizonShipBuilder.FOLD_CATEGORIES)", "this.paintChip(x,param3,h,findT,null,findB,HorizonShipBuilder.FOLD_SEARCH)",
+				"this.paintChip(x,param3,h,pillT,null,pillB,HorizonShipBuilder.FOLD_PILLS)"}) &&
+			Has(FunctionBody(browser, "paintChip"), "this.hit(param1,param2,w,param3,\"fold\",param7);") &&
+			InOrder(FunctionBody(browser, "cornerButton"), {"if(left >= param6)", "this.hit(left - 3,param2 - 10,param1 - left + 6,20,\"foldall\",param5);",
+				"k.outline(g,left,param2 - cb / 2,cb,cb,5,HsbKit.EDGE_HI,1);", "this.hit(left - 3,param2 - cb / 2,cb + 6,cb,\"foldall\",param5);"}),
+		"an open sub-panel folds from its caption, a folded one is a chip (its category, SEARCH with ON, PILLS with the count on) in sub-panel order, and the corner control keeps its press when its words do not fit");
+	Expect(InOrder(FunctionBody(browser, "paintStrip"), {"if(!this.subFolded(HorizonShipBuilder.FOLD_PILLS)) { y = this.paintPillBox(param1,param2,y); }", "this.ctrlY = y;"}) &&
+			InOrder(FunctionBody(browser, "paintStripTop"), {"y = this.paintChips(", "y = this.paintCats(", "y = this.paintFind("}) &&
+			Has(kit, "internal function frame(param1:Graphics, param2:Number, param3:Number, param4:Number, param5:Number, param6:Number, param7:uint, param8:Number = 0, param9:Number = 0, param10:Number = 0, param11:Number = 0):void"),
+		"the header is the chips of what is folded, then Categories, Search and Pills, then the table bar; each open one is in the kit's frame");
+
+	// Settings: Cancel puts the folds back, Save writes what changed, Reset opens them.
+	Expect(Has(FunctionBody(settings, "snapshot"), "open[String(HorizonShipBuilder.SUBPANELS[i])] = h.collapsed[String(HorizonShipBuilder.SUBPANELS[i])] != true;") &&
+			Has(FunctionBody(settings, "commit"), "if((b.open[sub] == true) != (h.collapsed[sub] != true)) { h.setSetting(\"Panels\",sub,h.collapsed[sub] != true ? \"1\" : \"0\"); }") &&
+			InOrder(FunctionBody(settings, "revert"), {"var sub:String = String(HorizonShipBuilder.SUBPANELS[i]);", "if(b.open[sub] == true) { delete h.collapsed[sub]; }", "else { h.collapsed[sub] = true; }"}) &&
+			Has(FunctionBody(settings, "resetAll"), "delete h.collapsed[String(HorizonShipBuilder.SUBPANELS[i])];"),
+		"Settings counts the sub-panels in its snapshot, its Save, its Cancel and Reset all settings");
+
+	// The pins: a pill's own flag in the profile, three per tab, changed by one function.
+	Expect(Has(model, "internal static const MAX_PINNED:int = 3;") &&
+			InOrder(FunctionBody(model, "pinned", "internal"), {"var list:Array = this.forTab(param1);", "while(i < list.length && out.length < MAX_PINNED)", "if(list[i].inRow == true) { out.push(list[i]); }"}) &&
+			InOrder(FunctionBody(model, "setPin", "internal"), {"var now:Array = this.pinned(param2);", "if(has == param3) { return false; }", "if(param3 && now.length >= MAX_PINNED) { return false; }",
+				"if(list[i].inRow == true && now.indexOf(list[i]) < 0) { list[i].inRow = false; }", "p.inRow = param3;", "return true;"}) &&
+			Has(FunctionBody(model, "clean", "internal static"), "out.inRow = param1.inRow != false;") && Has(model, "\"inRow\":false"),
+		"three pills at most are pinned per tab, a fourth is refused, a profile with more flagged shows its first three, and the flag is read from the profile as before");
+	const std::string toggle = FunctionBody(browser, "togglePin");
+	Expect(InOrder(toggle, {"var want:Boolean = !pills.isPinned(param1,this.tabId);", "if(pills.setPin(param1,this.tabId,want))", "if(!this.hsb.savePills()) { pills.setPin(param1,this.tabId,!want); }",
+				"this.hsb.note(\"PILLS pinned=\" + pills.pinned(this.tabId).length + \" of \" + HsbPillModel.MAX_PINNED);", "this.invalidate();", "return this.moreItems();"}) &&
+			CountOf(toggle, "savePills()") == 1 && !Has(toggle, ".name") &&
+			InOrder(FunctionBody(browser, "moreItems"), {"\"PINNED TO THE BAR\"", "\"NOT PINNED\""}) && Has(FunctionBody(browser, "moreItems"), "\"pin\":") &&
+			InOrder(FunctionBody(browser, "openMore"), {"HsbDialog.menuLater(this.kit,this.hsb,\"PILLS\",this.moreItems(),", "self.hsb.pills.toggle(String(param2));",
+				"param9.pinFn = function(param3:*):Array", "return self.togglePin(String(param3));", "self.anchorBelow(param9,\"more\");"}),
+		"a pin press writes the profile once, is put back when the profile cannot be written, logs a count and no name, and More lists every pill of the tab under its two captions");
+	const std::string menu = FunctionBody(dialog, "paintMenu");
+	const std::string dact = FunctionBody(dialog, "onAct", "override internal");
+	Expect(Has(dialog, "internal var pinFn:Function = null;") &&
+			InOrder(menu, {"pinned += it.pin == \"on\" ? 1 : 0;", "var full:Boolean = pinned >= HsbPillModel.MAX_PINNED;", "k.put(count,pinned + \"/\" + HsbPillModel.MAX_PINNED + \" pinned\");",
+				"full ? \"Unpin one to pin another.\" : \"Pin up to \" + HsbPillModel.MAX_PINNED + \" pills to the bar.\"", "if(row.head == true)",
+				"k.icon(g,isPin ? \"pin\" : \"pinOff\",px + 4,py + 4,pinS - 8,isPin ? k.accent : (canPin ? HsbKit.LABEL : HsbKit.DIM),1);", "if(canPin) { this.hit(px - 2,y,pinS + 4,rowH,\"pin\",i); }"}) &&
+			InOrder(dact, {"if(param1 == \"pin\")", "var next:Array = pinRow != null && this.pinFn != null ? this.pinFn(pinRow.data) as Array : null;", "this.items = next;", "this.paint();",
+				"if(follow) { this.focusData(pinRow.data); }", "return;", "if(param1 != \"row\") { return; }", "if(row == null || row.dim == true || row.head == true) { return; }", "this.hsb.closePop(this,true);"}) &&
+			Has(kit, "case \"pin\":") && Has(kit, "case \"pinOff\":") && Has(kit, "case \"chevDD\":"),
+		"More's list counts the pins on its title line, draws a filled pin for a pinned pill and an outline for the rest, takes no pin press at three, and a pin press leaves the list open with the keys on the same pill");
+	Expect(Has(editor, "\"PIN TO PILLS BAR\"") && Has(editor, "\"Up to \" + HsbPillModel.MAX_PINNED + \" per tab\"") && !Has(editor, "SHOW IN PILL ROW"),
+		"the pill editor names the flag as the pin it is now");
+
+	// Nothing here runs on a clock or a frame: a press or a paint only.
+	for (const char* name : {"paintStripTop", "frameHead", "frameEnd", "paintCorner", "cornerButton", "paintChips", "paintChip", "paintCats", "paintFind", "paintFindScope", "paintPillBox",
+			 "paintStrip", "paintPills", "pillCap", "moreItems", "togglePin", "openMore", "foldSubs", "subFolded"}) {
+		const std::string body = FunctionBody(browser, name);
+		Expect(!body.empty() && !Has(body, "Timer") && !Has(body, "ENTER_FRAME") && !Has(body, "addEventListener") && !Has(body, "saveSettings") && !Has(body, "loadText") &&
+				   (std::string(name) == "togglePin" || !Has(body, "savePills")),
+			std::string("the header painter or handler has no timer, listener or file work of its own: ") + name);
+	}
+	Expect(!Has(folds, "Timer") && !Has(folds, "ENTER_FRAME") && !Has(folds, "addEventListener") && !Has(FunctionBody(model, "setPin", "internal"), "save") &&
+			!Has(FunctionBody(model, "pinned", "internal"), "save"),
+		"the fold and pin functions keep no timer or listener, and the model writes no file");
+
+	const std::string defaults = ReadFile(root / "Interface" / "HorizonUI" / "shipbuilder" / "HorizonShipBuilder.default.ini");
+	Expect(InOrder(defaults, {"[Panels]", "BrowserCategories=1", "BrowserSearch=1", "BrowserPills=1", "[Notices]"}), "the default ini lists the three sub-panels, open");
+	Expect(Has(readme, "The header's sub-panels.") && Has(readme, "The pills bar.") && Has(readme, "The parts window's width.") && Has(readme, "26. Header sub-panels, pins and width.") &&
+			Has(readme, "`PILLS pinned=<n> of 3`") && Has(readme, "`FOLD <id>=<0|1>`"),
+		"the readme says how the sub-panels fold, how pills are pinned, what the width is and what the log holds");
+}
+
 int main()
 {
 	CheckGuard();
@@ -6742,6 +6908,7 @@ int main()
 	CheckBarAssign(root);
 	CheckPartMenu(root);
 	CheckPillReach(root);
+	CheckHeaderSubPanels(root);
 
 	if (g_fails) {
 		std::cerr << g_fails << " failed\n";

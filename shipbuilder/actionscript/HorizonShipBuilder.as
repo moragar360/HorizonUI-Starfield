@@ -45,6 +45,13 @@ package
       internal static const VERSION:String = "0.2.0.0";
       internal static const ACCENTS:Array = [0x3FD0E0,0x4FD1B8,0xF2B45F,0xB59CF2,0xA8E86F,0xE8F2F5,0xF2839F,0xF28A4F,0x6FB0F2,0xE8C547,0x9FF2D0,0x3E6478,0x1E4A8C];
       internal static const PANELS:Array = ["Power","Module","Credits","Browser","Stats","Hints","Cluster"];
+      // The parts window's header sub-panels that fold on their own: Categories, Search
+      // and Pills. Their state is kept with the panels' (collapsed, [Panels] in the
+      // player file), under these ids; the plugin's CanonPanelId lists the same names.
+      internal static const FOLD_CATEGORIES:String = "BrowserCategories";
+      internal static const FOLD_SEARCH:String = "BrowserSearch";
+      internal static const FOLD_PILLS:String = "BrowserPills";
+      internal static const SUBPANELS:Array = [FOLD_CATEGORIES,FOLD_SEARCH,FOLD_PILLS];
       // Mapped names. They are not embedded in this movie. A non-empty enumerateFonts
       // list is never allowed to fall through to one of them.
       private static const FACES:Array = ["$NB_Grotesk_Semibold","$MAIN_Font_Bold","$MAIN_Font"];
@@ -613,6 +620,13 @@ package
             {
                var id:String = String(PANELS[k]);
                if(this.startOpen[id] === false) { this.collapsed[id] = true; }
+               k++;
+            }
+            // The header sub-panels of the parts window start as they were left.
+            k = 0;
+            while(k < SUBPANELS.length)
+            {
+               if(this.startOpen[String(SUBPANELS[k])] === false) { this.collapsed[String(SUBPANELS[k])] = true; }
                k++;
             }
             this.note("SETTINGS applied scale=" + this.uiScale + " density=" + this.density + " maker=" + this.groupMode);
@@ -2208,7 +2222,7 @@ package
                else { this.clearFontProbe(); }
                break;
             case "margin": this.margin = clampInt(int(v),0,200); break;
-            case "browserw": this.browserWidth = int(v) == 0 ? 0 : clampInt(int(v),501,980); break;
+            case "browserw": this.browserWidth = int(v) == 0 ? 0 : clampInt(int(v),HsbBrowser.BUILT_W,HsbBrowser.MAX_W); break;
             case "conflict": if(v == "1") { this.conflict = true; } break;
             case "starfiles": this.starFiles = v == "1"; break;
             case "keys": if(v == "0") { this.keyArrange = "0"; } break;
@@ -3801,6 +3815,8 @@ package
 
       // The gold mockups at 1920x1080: power 33,38; card 33,290; cluster 807,37; credits
       // 1012,38; browser 1388,37 (501x846); hints right edge 1888 at y 893; stats 424,947.
+      // The browser has since grown to HsbBrowser.builtWidth (550) from the same right
+      // edge, so it starts at 1339 and the credits card and the cluster sit 49 further left.
       // Edges follow the screen margin; Arrange anchors (L/R/C, T/B/C plus offset) win.
       internal function place():void
       {
@@ -3840,7 +3856,8 @@ package
          if(this.browser.collapsed) { this.browser.x = r.x + r.width - 12 - this.browser.boxW * sc; }
          this.colors.x = right - this.colors.boxW * sc;
          this.colors.y = top;
-         var slot:Number = (this.kit.lrg ? 560 : 501) * sc;
+         // The credits card sits left of the parts window's built-in width.
+         var slot:Number = HsbBrowser.builtWidth(this.kit.lrg) * sc;
          this.credits.x = right - slot - 13 - this.credits.boxW * sc;
          this.credits.y = top + 1;
          if(this.folded("Credits")) { this.credits.x = right - slot - 13 - (this.kit.lrg ? 400 : 363) * sc; }
@@ -5168,6 +5185,36 @@ package
             this.setSetting("Panels",param1,param2 ? "0" : "1");
             this.saveSettings();
          }
+      }
+
+      // Purpose: fold or open sub-panels of the parts window's header (Categories,
+      //    Search, Pills), one or several at once, and keep the choice.
+      // Inputs: the sub-panel ids (SUBPANELS) and true to fold. Outputs: collapsed
+      //    for each id that changes; with Remember my layout on, one Panels line per
+      //    changed id and one write of the player file for the whole call, as
+      //    setCollapsed does for a panel. Nothing is queued when no id changes. With
+      //    the probe on, one log line: FOLD <id>=<0|1> per change.
+      // Dependencies: setSetting, saveSettings, HsbBrowser.invalidate. Runs on a
+      //    press only: no timer and nothing per frame.
+      // Author: Moragar. Last modified: 2026-12-13.
+      internal function setFolds(param1:Array, param2:Boolean):void
+      {
+         var changed:int = 0;
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            var id:String = String(param1[i]);
+            i++;
+            if(SUBPANELS.indexOf(id) < 0 || (this.collapsed[id] == true) == param2) { continue; }
+            if(param2) { this.collapsed[id] = true; }
+            else { delete this.collapsed[id]; }
+            changed++;
+            if(this.rememberLayout) { this.setSetting("Panels",id,param2 ? "0" : "1"); }
+            if(this.debugging) { this.note("FOLD " + id + "=" + (param2 ? "1" : "0")); }
+         }
+         if(changed == 0) { return; }
+         if(this.rememberLayout) { this.saveSettings(); }
+         if(this.browser != null) { this.browser.invalidate(); }
       }
 
       // Purpose: Hide all and Show all, for the header button and the Hide all key.

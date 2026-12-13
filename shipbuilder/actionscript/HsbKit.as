@@ -780,6 +780,50 @@ package
          param1.endFill();
       }
 
+      // Purpose: the frame of a sub-panel: outline() at 1 px with up to two openings in
+      //    its top line, where a caption or a control sits on the line.
+      // Inputs: graphics, x, y, w, h, corner radius, color, then the left and right x
+      //    of the first opening and of the second (equal ends: no opening). The
+      //    openings lie between the two top corners.
+      // Outputs: the drawing only. The same pixel-snapped filled pieces as outline()
+      //    (bars and quarter rings, no strokes), for the reasons given there.
+      // Dependencies: quarterRing. Runs when a panel is painted. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-13.
+      internal function frame(param1:Graphics, param2:Number, param3:Number, param4:Number, param5:Number, param6:Number, param7:uint, param8:Number = 0, param9:Number = 0, param10:Number = 0, param11:Number = 0):void
+      {
+         var x:Number = Math.round(param2);
+         var y:Number = Math.round(param3);
+         var w:Number = Math.round(param2 + param4) - x;
+         var h:Number = Math.round(param3 + param5) - y;
+         if(!(w > 2) || !(h > 2) || isNaN(x) || isNaN(y)) { return; }
+         var r:Number = Math.max(1,Math.min(param6,w / 2,h / 2));
+         var from:Number = x + r;
+         var to:Number = x + w - r;
+         // The top line in up to three runs: before, between and after the openings.
+         var cuts:Array = [from,to];
+         if(param9 > param8) { cuts = [from,Math.round(param8),Math.round(param9),to]; }
+         if(param11 > param10) { cuts.splice(cuts.length - 1,0,Math.round(param10),Math.round(param11)); }
+         param1.lineStyle();
+         var i:int = 0;
+         while(i + 1 < cuts.length)
+         {
+            var a:Number = Math.max(from,Number(cuts[i]));
+            var b:Number = Math.min(to,Number(cuts[i + 1]));
+            if(b > a) { param1.beginFill(param7,1); param1.drawRect(a,y,b - a,1); param1.endFill(); }
+            i += 2;
+         }
+         if(to > from) { param1.beginFill(param7,1); param1.drawRect(from,y + h - 1,to - from,1); param1.endFill(); }
+         if(h - 2 * r > 0)
+         {
+            param1.beginFill(param7,1); param1.drawRect(x,y + r,1,h - 2 * r); param1.endFill();
+            param1.beginFill(param7,1); param1.drawRect(x + w - 1,y + r,1,h - 2 * r); param1.endFill();
+         }
+         this.quarterRing(param1,x + r,y + r,r,1,180,param7,1);
+         this.quarterRing(param1,x + w - r,y + r,r,1,270,param7,1);
+         this.quarterRing(param1,x + w - r,y + h - r,r,1,0,param7,1);
+         this.quarterRing(param1,x + r,y + h - r,r,1,90,param7,1);
+      }
+
       // 38 x 18 switch, as Horizon's F11 window draws it.
       internal function toggle(param1:Graphics, param2:Number, param3:Number, param4:Boolean, param5:Boolean = true):void
       {
@@ -1250,6 +1294,40 @@ package
                param1.moveTo(param3 + s * 0.25,param4 + s * 0.74);
                param1.lineTo(cx,param4 + s * 0.52);
                param1.lineTo(param3 + s * 0.75,param4 + s * 0.74);
+               break;
+            case "chevDD":
+               param1.moveTo(param3 + s * 0.25,param4 + s * 0.26);
+               param1.lineTo(cx,param4 + s * 0.48);
+               param1.lineTo(param3 + s * 0.75,param4 + s * 0.26);
+               param1.moveTo(param3 + s * 0.25,param4 + s * 0.5);
+               param1.lineTo(cx,param4 + s * 0.72);
+               param1.lineTo(param3 + s * 0.75,param4 + s * 0.5);
+               break;
+            case "pin":
+            case "pinOff":
+               // A thumbtack: the head and body as one shape, then the needle. "pin"
+               // is filled (a pinned pill), "pinOff" is the same shape in outline.
+               if(param2 == "pin")
+               {
+                  param1.lineStyle();
+                  param1.beginFill(param6,param7);
+               }
+               param1.moveTo(param3 + s * 0.3,param4 + s * 0.1);
+               param1.lineTo(param3 + s * 0.7,param4 + s * 0.1);
+               param1.lineTo(param3 + s * 0.63,param4 + s * 0.2);
+               param1.lineTo(param3 + s * 0.63,param4 + s * 0.42);
+               param1.lineTo(param3 + s * 0.78,param4 + s * 0.58);
+               param1.lineTo(param3 + s * 0.22,param4 + s * 0.58);
+               param1.lineTo(param3 + s * 0.37,param4 + s * 0.42);
+               param1.lineTo(param3 + s * 0.37,param4 + s * 0.2);
+               param1.lineTo(param3 + s * 0.3,param4 + s * 0.1);
+               if(param2 == "pin")
+               {
+                  param1.endFill();
+                  param1.lineStyle(t,param6,param7,true,"normal","round","round");
+               }
+               param1.moveTo(cx,param4 + s * 0.58);
+               param1.lineTo(cx,param4 + s * 0.92);
                break;
             case "dockU":
                param1.moveTo(param3 + s * 0.22,param4 + s * 0.24);

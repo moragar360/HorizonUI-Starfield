@@ -4,7 +4,7 @@ package
    import flash.text.TextField;
 
    // Purpose: the pill editor from gold mockup 2: name, up to eight rules, match all or any,
-   //    which tabs, whether the pill sits in the pill row, and a live "Matches N parts" count.
+   //    which tabs, whether the pill is pinned to the pills bar, and a live "Matches N parts" count.
    // Inputs: the pill to edit (null for a new one); the browser's parts, makers, sizes and stat
    //    names for the current tab; pointer, keys and typed characters routed by the builder.
    // Outputs: Save writes the pill list through the DLL (PROFILE WRITE, which keeps a .bak);
@@ -14,7 +14,7 @@ package
    //    HsbDialog (menus, confirm), HorizonShipBuilder (popups, text input, savePills).
    // Backend limits shown in the editor: "Fits reactor" and "On my ship" have no game data, so
    //    they are listed but cannot be picked; a rule already holding one says it is skipped.
-   // Author: Moragar. Last modified: 2026-12-12.
+   // Author: Moragar. Last modified: 2026-12-13.
    public class HsbPillEditor extends HsbBox
    {
       private static const CLASSES:Array = ["A","B","C","M"];
@@ -146,7 +146,10 @@ package
             if(moreN > 0) { k.label(this,pad + k.u(120),y + 6,applies == 1 ? "Adds " + moreN + " from other tabs" : "ALL TABS adds " + moreN,12,HsbKit.MUTED,false,0,w - pad * 2 - aW - k.u(130)); }
          }
          y += k.u(40);
-         k.label(this,pad,y + 2,"SHOW IN PILL ROW",13,k.accent,true,2);
+         // The flag is the pill's pin: the pills bar holds HsbPillModel.MAX_PINNED pinned
+         // pills a tab and lists the others under More, where the pins are set too.
+         var pinL:TextField = k.label(this,pad,y + 2,"PIN TO PILLS BAR",13,k.accent,true,2);
+         k.label(this,pad + pinL.width + 10,y + 2,"Up to " + HsbPillModel.MAX_PINNED + " per tab",12,HsbKit.MUTED,false,0,w - pad * 2 - pinL.width - 10 - k.u(38) - 60);
          var inRow:Boolean = this.draft.inRow != false;
          var tw:Number = k.u(38);
          var onT:TextField = k.text(13,HsbKit.LABEL,true,1,"right");

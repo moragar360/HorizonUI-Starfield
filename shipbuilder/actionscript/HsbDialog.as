@@ -6,13 +6,15 @@ package
    // Purpose: the builder's small popups: pick menus (Sort, More, Manage, rule fields and
    //    values; gold mockup 14), the pill export note (mockup 15) and the confirm dialog
    //    (mockup 16).
-   // Inputs: a title and item rows {label, id, data, on, dim, note, accent, right} from the
-   //    owner; pointer and keys routed by HorizonShipBuilder.
+   // Inputs: a title and item rows {label, id, data, on, dim, note, accent, right, head, pin}
+   //    from the owner; pointer and keys routed by HorizonShipBuilder. A head row is a
+   //    caption between rows and takes no press. A row with a pin ("on", "off" or "full")
+   //    has a pin button at its right end, which calls pinFn and leaves the menu open.
    // Outputs: the chosen row through the owner's callback(id, data); the export writes one
    //    new pill file through the DLL's file job (PILLS WRITE user <file>), never over one.
    // Dependencies: HsbBox, HsbKit, HsbPillModel (pill file text), HorizonShipBuilder (openPop,
    //    closePop, writeShare).
-   // Author: Moragar. Last modified: 2026-12-09.
+   // Author: Moragar. Last modified: 2026-12-13.
    public class HsbDialog extends HsbBox
    {
       private static const PILL_FOLDER:String = "Data\\Interface\\HorizonUI\\shipbuilder\\pills\\user\\";
@@ -40,6 +42,11 @@ package
       private var menuAt:int = 0;
       private var menuPlaced:Boolean = false;
       private static const MENU_VIS:int = 12;
+      // A menu whose rows carry pins (the pills' More list): called with the row's
+      // data on a pin press, it changes the pin and returns the rows as they are
+      // now, which the menu draws without closing. Set by the owner before the menu
+      // opens (menuLater's place function).
+      internal var pinFn:Function = null;
 
       public function HsbDialog(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:String)
       {
@@ -99,6 +106,32 @@ package
       {
          if(this.focusAt >= 0) { return; }
          this.moveFocus(1);
+      }
+
+      // Purpose: after a pin press redrew the menu, put the keys' focus back on the
+      //    row the press was on: its pin while that takes a press, else the row.
+      // Inputs: the row's data (the pill id). Outputs: the focus ring there; the focus
+      //    stays where the repaint left it when the row is not on the page shown.
+      // Dependencies: the "pin" and "row" hits of paintMenu, HsbBox.drawFocus.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function focusData(param1:*):void
+      {
+         var rowAt:int = -1;
+         var i:int = 0;
+         while(i < this.hits.length)
+         {
+            var id:String = String(this.hits[i].id);
+            var item:Object = id == "pin" || id == "row" ? this.items[int(this.hits[i].data)] : null;
+            if(item != null && item.data == param1)
+            {
+               if(id == "pin") { rowAt = i; break; }
+               rowAt = i;
+            }
+            i++;
+         }
+         if(rowAt < 0) { return; }
+         this.focusAt = rowAt;
+         this.drawFocus();
       }
 
       // Purpose: put the keyboard and controller focus on the row of one item, so a
@@ -274,6 +307,10 @@ package
          var rowH:Number = k.u(32);
          var widest:Number = k.u(200);
          var probe:TextField = k.text(14,HsbKit.TEXT);
+         // A menu of pinnable rows says how many are pinned beside its title and, under
+         // the rows, what a pin does.
+         var pins:Boolean = false;
+         var pinned:int = 0;
          var i:int = 0;
          while(i < this.items.length)
          {
@@ -281,6 +318,12 @@ package
             k.put(probe,String(it.label));
             var extra:Number = it.right != null || (it.note != null && String(it.note).length > 0) ? k.u(90) : (it.on == true ? k.u(30) : 0);
             if(it.swatch != null) { extra += 22; }
+            if(it.pin != null)
+            {
+               extra += k.u(22) + 8 + (it.on == true ? 0 : k.u(30));
+               pinned += it.pin == "on" ? 1 : 0;
+               pins = true;
+            }
             widest = Math.max(widest,probe.textWidth + extra);
             i++;
          }
@@ -309,9 +352,20 @@ package
             if(this.items[i].accent == true && i > 0 && this.items[i - 1].accent != true) { ruleAt = i; break; }
             i++;
          }
-         var h:Number = titleH + (vis > 0 ? vis : 1) * rowH + (ruleAt >= 0 ? 9 : 0) + 8;
+         var footH:Number = pins ? k.u(30) : 0;
+         var h:Number = titleH + (vis > 0 ? vis : 1) * rowH + (ruleAt >= 0 ? 9 : 0) + 8 + footH;
          k.card(this.graphics,0,0,w,h,10);
          if(this.title.length > 0) { k.label(this,pad,12,this.title.toUpperCase(),12,k.accent,true,2); }
+         if(pins)
+         {
+            var full:Boolean = pinned >= HsbPillModel.MAX_PINNED;
+            var count:TextField = k.text(12,full ? k.accent : HsbKit.LABEL,true,0,"right");
+            k.put(count,pinned + "/" + HsbPillModel.MAX_PINNED + " pinned");
+            count.width = k.u(110);
+            this.add(count,w - pad - k.u(110),12);
+            k.hline(g,pad,h - footH - 2,w - pad * 2,HsbKit.EDGE,1);
+            k.label(this,pad,h - footH + 3,full ? "Unpin one to pin another." : "Pin up to " + HsbPillModel.MAX_PINNED + " pills to the bar.",12,HsbKit.MUTED,false,0,w - pad * 2);
+         }
          var y:Number = titleH;
          if(this.items.length == 0) { k.label(this,pad,y + 6,"Nothing here yet",13,HsbKit.MUTED); }
          i = this.menuAt;
@@ -324,7 +378,19 @@ package
                k.hline(g,pad,y + 4,w - pad * 2,HsbKit.EDGE,1);
                y += 9;
             }
+            if(row.head == true)
+            {
+               // A caption between rows: it takes no press and no focus.
+               k.label(this,pad,y + (rowH - k.u(22)) / 2 + 3,String(row.label),12,HsbKit.MUTED,true,1.5,w - pad * 2);
+               y += rowH;
+               i++;
+               shown++;
+               continue;
+            }
             var dim:Boolean = row.dim == true;
+            // The room a pin button takes at the row's right end.
+            var pinS:Number = k.u(22);
+            var pinRoom:Number = row.pin != null ? pinS + 8 : 0;
             if(i == this.hoverAt && !dim) { k.fill(g,6,y,w - 12,rowH,6,HsbKit.SELECT,1); }
             var color:uint = dim ? HsbKit.DIM : (row.accent == true ? k.accent : HsbKit.TEXT);
             var lx:Number = pad;
@@ -334,7 +400,7 @@ package
                k.fill(g,pad,y + (rowH - 14) / 2,14,14,3,uint(row.swatch),1);
                lx = pad + 22;
             }
-            k.label(this,lx,y + (rowH - k.u(22)) / 2,String(row.label),14,color,row.on == true,0,w - pad * 2 - k.u(90) - (lx - pad));
+            k.label(this,lx,y + (rowH - k.u(22)) / 2,String(row.label),14,color,row.on == true,0,w - pad * 2 - (row.pin != null && !dim ? k.u(30) : k.u(90)) - pinRoom - (lx - pad));
             if(row.right != null)
             {
                var rt:TextField = k.text(12,k.accent,true,1.5,"right");
@@ -347,10 +413,24 @@ package
                var nt:TextField = k.text(12,HsbKit.MUTED,false,0,"right");
                k.put(nt,String(row.note));
                nt.width = k.u(120);
-               this.add(nt,w - pad - k.u(120),y + (rowH - nt.height) / 2 + 1);
+               this.add(nt,w - pad - pinRoom - k.u(120),y + (rowH - nt.height) / 2 + 1);
             }
-            else if(row.on == true) { k.icon(g,"check",w - pad - 16,y + (rowH - 16) / 2,16,k.accent,1); }
+            else if(row.on == true) { k.icon(g,"check",w - pad - pinRoom - 16,y + (rowH - 16) / 2,16,k.accent,1); }
             if(!dim) { this.hit(6,y,w - 12,rowH,"row",i); }
+            if(row.pin != null)
+            {
+               // The pin: filled in the accent for a pinned row, an outline for one that
+               // can be pinned, and dim with no press while every place is taken. It is
+               // recorded after the row, so a press on it is the pin's, not the row's.
+               var px:Number = w - pad - pinS;
+               var py:Number = y + (rowH - pinS) / 2;
+               var isPin:Boolean = row.pin == "on";
+               var canPin:Boolean = isPin || row.pin == "off";
+               k.fill(g,px,py,pinS,pinS,5,isPin ? k.accentDim(0.22) : 0x1A2128,1);
+               k.outline(g,px,py,pinS,pinS,5,isPin ? k.accent : (canPin ? HsbKit.EDGE_HI : HsbKit.EDGE),1);
+               k.icon(g,isPin ? "pin" : "pinOff",px + 4,py + 4,pinS - 8,isPin ? k.accent : (canPin ? HsbKit.LABEL : HsbKit.DIM),1);
+               if(canPin) { this.hit(px - 2,y,pinS + 4,rowH,"pin",i); }
+            }
             y += rowH;
             i++;
             shown++;
@@ -645,9 +725,26 @@ package
             if(param1 == "ok" || param1 == "cancel") { this.answer(param1); }
             return;
          }
+         if(param1 == "pin")
+         {
+            // The pin beside a row: the owner changes it and hands back the rows as
+            // they are now. The menu stays open on the same page.
+            var pinRow:Object = this.items[int(param2)];
+            var next:Array = pinRow != null && this.pinFn != null ? this.pinFn(pinRow.data) as Array : null;
+            if(next != null)
+            {
+               // The rows change places (a pinned row moves up): the keys' focus goes
+               // with the row whose pin was pressed.
+               var follow:Boolean = this.focusAt >= 0;
+               this.items = next;
+               this.paint();
+               if(follow) { this.focusData(pinRow.data); }
+            }
+            return;
+         }
          if(param1 != "row") { return; }
          var row:Object = this.items[int(param2)];
-         if(row == null || row.dim == true) { return; }
+         if(row == null || row.dim == true || row.head == true) { return; }
          var cb:Function = this.pick;
          this.hsb.closePop(this,true);
          if(cb != null) { cb(String(row.id),row.data); }

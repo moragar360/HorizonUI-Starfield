@@ -21,8 +21,11 @@ namespace hsb {
 inline constexpr int kMarginMax = 120;
 // 0 keeps the built-in parts width. A chosen width starts at the compact
 // default and stops once several extra columns fit. The movie also keeps
-// it on the screen.
-inline constexpr int kBrowserWidthMin = 501;
+// it on the screen. The minimum is the movie's built-in width
+// (HsbBrowser.BUILT_W): 550 since the header's sub-panels, which need the
+// room for three pinned pills, More, New pill and the pills gear on one row;
+// it was 501. A width saved below it is not kept and reads as the built-in one.
+inline constexpr int kBrowserWidthMin = 550;
 inline constexpr int kBrowserWidthMax = 980;
 // Layout/HangarRestyle when no file sets it: "1" draws the hangar page (the first Ship
 // Services screen) in the Horizon style, "0" leaves it to the game. It is "1": the page is
@@ -123,7 +126,11 @@ inline bool ParseFlag(std::string_view text, std::string& out)
 
 inline bool CanonPanelId(std::string_view key, std::string& out)
 {
-	static constexpr std::string_view kPanels[] = {"Power", "Module", "Credits", "Browser", "Stats", "Hints", "Cluster"};
+	// The last three are the parts window's header sub-panels (Categories, Search,
+	// Pills), which fold on their own; the movie's HorizonShipBuilder.SUBPANELS
+	// lists the same names. 0 is folded and 1 (the default, not stored) is open.
+	static constexpr std::string_view kPanels[] = {"Power", "Module", "Credits", "Browser", "Stats", "Hints", "Cluster",
+		"BrowserCategories", "BrowserSearch", "BrowserPills"};
 	for (const auto name : kPanels) {
 		if (EqualsFold(key, name)) {
 			out = std::string(name);

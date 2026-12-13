@@ -18,6 +18,8 @@ package
    public class HsbPillModel
    {
       internal static const MAX_PILLS:int = 20;
+      // How many pills one tab's pills bar holds (pinned); the rest are under More.
+      internal static const MAX_PINNED:int = 3;
       internal static const MAX_RULES:int = 8;
       internal static const MAX_NAME:int = 24;
       internal static const MAX_COLUMNS:int = 4;
@@ -178,6 +180,68 @@ package
          var list:Array = this.forTab(param1);
          var i:int = 0;
          while(i < list.length) { delete this.on[String(list[i].id)]; i++; }
+      }
+
+      // Purpose: the pills pinned to the pills bar of one tab.
+      // Inputs: the tab key. Outputs: the tab's pills whose "show in the row" flag
+      //    (inRow) is set, in list order, MAX_PINNED at most. A profile from before
+      //    the limit may flag more: the ones past the limit read as not pinned and
+      //    are listed under More, and nothing in the file changes until the player
+      //    pins or unpins (setPin).
+      // Dependencies: forTab. Author: Moragar. Last modified: 2026-12-13.
+      internal function pinned(param1:String):Array
+      {
+         var out:Array = [];
+         var list:Array = this.forTab(param1);
+         var i:int = 0;
+         while(i < list.length && out.length < MAX_PINNED)
+         {
+            if(list[i].inRow == true) { out.push(list[i]); }
+            i++;
+         }
+         return out;
+      }
+
+      // True when the pill is one of the tab's pinned pills (pinned).
+      internal function isPinned(param1:String, param2:String):Boolean
+      {
+         var list:Array = this.pinned(param2);
+         var i:int = 0;
+         while(i < list.length)
+         {
+            if(String(list[i].id) == param1) { return true; }
+            i++;
+         }
+         return false;
+      }
+
+      // Purpose: pin a pill to the pills bar of a tab, or take it off.
+      // Inputs: the pill id, the tab key, true to pin. Outputs: true when the pill's
+      //    flag changed; false for an unknown pill, a pill already as asked, or a pin
+      //    asked for while the tab has MAX_PINNED pinned. The flag is the pill's
+      //    inRow, which the profile already saves, so the file format is unchanged;
+      //    the caller saves (HorizonShipBuilder.savePills).
+      //    Before the change, the tab's pills flagged past the limit lose the flag:
+      //    they were drawn as not pinned, and without this an unpin would put one of
+      //    them on the bar in the place just freed.
+      // Dependencies: pinned, forTab, byId. Author: Moragar. Last modified: 2026-12-13.
+      internal function setPin(param1:String, param2:String, param3:Boolean):Boolean
+      {
+         var p:Object = this.byId(param1);
+         if(p == null) { return false; }
+         var now:Array = this.pinned(param2);
+         var has:Boolean = now.indexOf(p) >= 0;
+         if(has == param3) { return false; }
+         if(param3 && now.length >= MAX_PINNED) { return false; }
+         var list:Array = this.forTab(param2);
+         var i:int = 0;
+         while(i < list.length)
+         {
+            if(list[i].inRow == true && now.indexOf(list[i]) < 0) { list[i].inRow = false; }
+            i++;
+         }
+         p.inRow = param3;
+         return true;
       }
 
       internal function newId():String

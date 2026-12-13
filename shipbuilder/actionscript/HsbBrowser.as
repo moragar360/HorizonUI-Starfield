@@ -71,16 +71,43 @@ package
       private static const MAX_SAVED_WIDTHS:int = 8;
       // Maker rows are taller than part rows in the compact list (41 against 37 in mockup 1).
       private static const GROUP_EXTRA:Number = 4;
-      // Gap under the title row (mockup 1).
-      private static const TITLE_ROW_GAP:Number = 14;
-      // v7 category carousel (the approved slim design): three tiles half the mockup's height,
-      // icon left of the label, then the row with Q / T, the page dots, "Category X of N" and
-      // the grid button.
+      // The parts window's built-in width in layout units, and in the large-text
+      // movie. 550 since the header's sub-panels (it was 501; 560 became 615): three
+      // pinned pills, More, New pill and the pills gear fit one row, and the table
+      // bar (SORT, COLUMNS, NEXT, the grouping switch, density) fits at 13 px.
+      // Settings' PARTS WINDOW WIDTH steps up from this to MAX_W; the plugin's
+      // kBrowserWidthMin and kBrowserWidthMax are the same two ends.
+      internal static const BUILT_W:int = 550;
+      internal static const BUILT_W_LRG:int = 615;
+      internal static const MAX_W:int = 980;
+      // The header's sub-panels (Categories, Search, Pills): a frame FRAME_IN from the
+      // panel's edge whose top line is FRAME_LINE under the sub-panel's top, so the
+      // caption and the corner controls sit on the line; the contents start FRAME_TOP
+      // under the line and end FRAME_BOTTOM above the frame's bottom; FRAME_GAP to the
+      // next. A folded sub-panel is a chip CHIP_H high in one strip above the others.
+      private static const FRAME_IN:Number = 8;
+      private static const FRAME_LINE:Number = 10;
+      private static const FRAME_TOP:Number = 12;
+      private static const FRAME_BOTTOM:Number = 6;
+      private static const FRAME_GAP:Number = 6;
+      private static const FRAME_EDGE:uint = 0x2A3238;
+      private static const CHIP_H:Number = 24;
+      // The badge inside the More button (the name of an unpinned pill that is on):
+      // as wide as its name up to MAX while the pinned pills leave the room, and cut
+      // down to MIN before a pinned name is cut.
+      private static const MORE_BADGE_MAX:Number = 110;
+      private static const MORE_BADGE_MIN:Number = 44;
+      // The narrowest a pinned pill is cut to when the bar is short of room.
+      private static const PILL_MIN:Number = 60;
+      // Category carousel (Option B's toolbar): the two step keys beside three tiles in
+      // one row, icon left of the label; under it All categories, the page dots and
+      // "Category X of N".
       internal static const TILE_H:Number = 30;
       internal static const TILE_GAP:Number = 8;
       internal static const CAROUSEL_GAP:Number = 6;
       internal static const NAV_H:Number = 20;
-      internal static const NAV_GAP:Number = 8;
+      // The widest a step key's name is drawn beside the tiles before it is cut.
+      private static const CAP_MAX:Number = 56;
       internal static const MAX_DOTS:int = 20;
       // The design's teal for the active category (a fill at low alpha and a fine edge).
       internal static const CAT_TEAL:uint = 0x4FD1BE;
@@ -98,7 +125,6 @@ package
       internal static const LAP_SHOW_CAP:int = 3;
       private static const PILL_ON:int = 0;
       private static const PILL_OFF:int = 1;
-      private static const PILL_BUTTON:int = 2;
 
       private var hsb:HorizonShipBuilder;
       internal var collapsed:Boolean = false;
@@ -137,13 +163,16 @@ package
       private var findShown:String = "";
       // True searches every category. False stays on the open tab.
       private var findAll:Boolean = true;
-      // Where Find looks while a pill is on (the FIND IN switch under the Find field):
+      // Where Find looks (the FIND IN switch under the Find field). While a pill is on:
       // true narrows the parts the pills list, false searches the categories as
-      // findAll sets them and leaves the pills out of that search. Kept in memory
-      // only, like findAll, so every visit starts in the pills.
+      // findAll sets them and leaves the pills out of that search. The switch's other
+      // two sides set findAll. Kept in memory only, like findAll, so every visit
+      // starts in the pills.
       private var findPill:Boolean = true;
-      // The longest pill or category name on the FIND IN switch before it is cut.
+      // The longest pill or category name on the FIND IN switch before it is cut, and
+      // the shorter cut used when three sides still do not fit the row.
       private static const SCOPE_NAME_MAX:int = 16;
+      private static const SCOPE_NAME_MIN:int = 10;
       // What passes tests when a Find search leaves the pills out.
       private static const NO_PILLS:Array = [];
       private var findWait:int = 0;
@@ -394,7 +423,7 @@ package
          this.shownRows = [];
          this.leaves = [];
          this.open = {};
-         this.boxW = param1.lrg ? 560 : 501;
+         this.boxW = builtWidth(param1.lrg);
          this.boxH = 846;
       }
 
@@ -867,7 +896,7 @@ package
       }
 
       // Purpose: whether Find has the choice between the pills and the categories,
-      //    which is when the FIND IN switch is drawn.
+      //    which is when the FIND IN switch has its pills side.
       // Inputs: the pills on in the open tab when the caller has them, else null.
       // Outputs: true while a pill of the open tab is on and the list is one the
       //    strip draws those pills for. Not the Upgrade list (its Find narrows the
@@ -900,19 +929,22 @@ package
          return param1.length > param2 ? param1.substring(0,param2 - 1) + "\u2026" : param1;
       }
 
-      // Purpose: the two labels of the FIND IN switch. Outputs: first the pill that
-      //    is on, by name, or how many are; then where Find looks without them:
-      //    ALL CATEGORIES, or the viewed category when the title is set to it or no
-      //    other category can be searched yet (findPool). In capitals, cut to
-      //    SCOPE_NAME_MAX. Dependencies: HsbPillModel.onFor, viewName, findPool.
-      // Author: Moragar. Last modified: 2026-12-12.
-      private function scopeLabels():Array
+      // Purpose: the labels of the FIND IN switch, in the order of its sides.
+      // Inputs: the longest a name may be, in characters. Outputs: while a pill of
+      //    the open tab is on, first that pill by name, or how many are on; then the
+      //    category shown (THIS CATEGORY when it has no name); then ALL CATEGORIES.
+      //    Names in capitals, cut to param1.
+      // Dependencies: pillScope, HsbPillModel.onFor, viewName.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function scopeLabels(param1:int):Array
       {
          var on:Array = this.hsb.pills.onFor(this.tabId);
          var view:String = this.viewName();
-         var pills:String = on.length == 1 ? cutName(String(on[0].name).toUpperCase(),SCOPE_NAME_MAX) : on.length + " PILLS";
-         var cats:String = this.findAll && this.findPool() > 0 ? "ALL CATEGORIES" : (view.length > 0 ? cutName(view.toUpperCase(),SCOPE_NAME_MAX) : "THIS CATEGORY");
-         return [pills,cats];
+         var out:Array = [];
+         if(this.pillScope(on)) { out.push(on.length == 1 ? cutName(String(on[0].name).toUpperCase(),param1) : on.length + " PILLS"); }
+         out.push(view.length > 0 ? cutName(view.toUpperCase(),param1) : "THIS CATEGORY");
+         out.push("ALL CATEGORIES");
+         return out;
       }
 
       // ---- saved part lists ----------------------------------------------------------------
@@ -4957,6 +4989,20 @@ package
          return "No matches for \u201C" + shown + "\u201D in " + cat;
       }
 
+      // Purpose: the second line of the empty list while Find looked inside the pills
+      //    that are on: it names the FIND IN side that searches without them.
+      // Inputs: none. Outputs: the sentence. It names the switch's last side (every
+      //    category): the part is not in the pills, so the widest search is the one
+      //    most likely to find it.
+      // Dependencies: scopeLabels, HsbPillModel.onFor.
+      // Author: Moragar. Last modified: 2026-12-13.
+      internal function findPillHint():String
+      {
+         var onePill:Boolean = this.hsb.pills.onFor(this.tabId).length == 1;
+         var sides:Array = this.scopeLabels(SCOPE_NAME_MAX);
+         return "Find looked in what the " + (onePill ? "pill lists" : "pills list") + " \u00B7 " + String(sides[sides.length - 1]) + " above searches without " + (onePill ? "it" : "them");
+      }
+
       // Purpose: ask once for the maker list's names and game tabs.
       // Inputs: none. Outputs: catalog, or null when the plugin has no rows.
       // Dependencies: hsbDll "catalog". No file is opened here. Not per keystroke.
@@ -5322,6 +5368,9 @@ package
             this.gridFocus = -1;
             this.findAll = true;
          }
+         // The Find key and the SEARCH chip both land here: typing needs the field on
+         // screen, so a folded Search sub-panel opens first.
+         if(this.subFolded(HorizonShipBuilder.FOLD_SEARCH)) { this.hsb.setFolds([HorizonShipBuilder.FOLD_SEARCH],false); }
          this.findOn = true;
          this.hsb.beginText(this);
          this.invalidate();
@@ -5658,19 +5707,30 @@ package
                this.horizonCat = "";
                this.pickTile(String(stepTile.id));
                break;
-            case "scope":
-               // The category title switches Find between this tab and every category.
-               this.findAll = !this.findAll;
-               this.rebuild();
-               this.invalidate();
-               break;
             case "findscope":
-               // The FIND IN switch: 0 is the pills that are on, 1 the categories.
-               this.findPill = int(param2) == 0;
-               if(this.hsb.debugging) { this.hsb.note("FIND scope=" + (this.findPill ? "pills" : "categories")); }
-               // With no text the list is the same either way: only the switch is drawn again.
-               if(this.findText.length > 0) { this.afterFilter(); }
+               // The FIND IN switch. Its sides are 0 the pills that are on, 1 the
+               // category shown and 2 every category. With no pill on, the pills'
+               // side is not drawn and the press counts from the second; findPill is
+               // then left alone, so a pill turned on later still starts Find inside it.
+               var withPills:Boolean = this.pillScope();
+               var side:int = int(param2) + (withPills ? 0 : 1);
+               var wasAll:Boolean = this.findAll;
+               if(withPills) { this.findPill = side == 0; }
+               if(side > 0) { this.findAll = side == 2; }
+               if(this.hsb.debugging) { this.hsb.note("FIND scope=" + (side == 0 ? "pills" : (side == 2 ? "categories" : "category"))); }
+               // With no text the list is the same on the pills' side: only the switch
+               // is drawn again. A change between the category and every category is
+               // a new search.
+               if(this.findText.length > 0 || wasAll != this.findAll) { this.afterFilter(); }
                else { this.invalidate(); }
+               break;
+            case "fold":
+               // A sub-panel's caption folds it; its chip in the strip opens it again.
+               this.foldSubs([String(param2)],!this.subFolded(String(param2)));
+               break;
+            case "foldall":
+               // COLLAPSE ALL (true) and EXPAND ALL (false).
+               this.foldSubs(HorizonShipBuilder.SUBPANELS,param2 == true);
                break;
             case "grid":
                this.grid = !this.grid;
@@ -6152,30 +6212,92 @@ package
          },function(param9:HsbDialog):void { self.anchorBelow(param9,"makermore"); });
       }
 
-      private function openMore():void
+      // Purpose: the rows of the More list: every pill of the open tab, the pinned
+      //    ones first under PINNED TO THE BAR, the others under NOT PINNED.
+      // Inputs: none. Outputs: menu rows for HsbDialog. A pill row toggles the pill
+      //    ("pill" with its id) and carries its pin: "on" for a pinned pill, "off"
+      //    for one that can be pinned, "full" while the bar's places are all taken.
+      // Dependencies: HsbPillModel.forTab, pinned, isOn and usable.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function moreItems():Array
       {
          var items:Array = [];
          var list:Array = this.hsb.pills.forTab(this.tabId);
-         var i:int = 0;
-         while(i < list.length)
+         var pins:Array = this.hsb.pills.pinned(this.tabId);
+         var full:Boolean = pins.length >= HsbPillModel.MAX_PINNED;
+         var pass:int = 0;
+         while(pass < 2)
          {
-            var p:Object = list[i];
-            if(p.inRow != true || this.overflow.indexOf(String(p.id)) >= 0)
+            var want:Boolean = pass == 0;
+            var headed:Boolean = false;
+            var i:int = 0;
+            while(i < list.length)
             {
-               var ok:Boolean = HsbPillModel.usable(p);
-               items.push({"label":String(p.name),"id":"pill","data":String(p.id),"on":this.hsb.pills.isOn(String(p.id)),"dim":!ok,"note":ok ? "" : "Not available"});
+               var p:Object = list[i];
+               if((pins.indexOf(p) >= 0) == want)
+               {
+                  if(!headed)
+                  {
+                     items.push({"label":want ? "PINNED TO THE BAR" : "NOT PINNED","head":true});
+                     headed = true;
+                  }
+                  var ok:Boolean = HsbPillModel.usable(p);
+                  items.push({"label":String(p.name),"id":"pill","data":String(p.id),"on":this.hsb.pills.isOn(String(p.id)),"dim":!ok,"note":ok ? "" : "Not available","pin":want ? "on" : (full ? "full" : "off")});
+               }
+               i++;
             }
-            i++;
+            pass++;
          }
+         return items;
+      }
+
+      // Purpose: the pin beside a pill in the More list: pin the pill to the bar of
+      //    the open tab, or take it off.
+      // Inputs: the pill id. Outputs: the More list's rows as they are now, for the
+      //    open menu to draw (it stays open). A change is saved with the pill
+      //    profile and the bar is painted again; a pin asked for while the bar is
+      //    full changes nothing, and neither does one the profile cannot save now.
+      //    With the probe on, one log line with the count only:
+      //    PILLS pinned=<n> of <max>. A pill's name is never logged.
+      // Dependencies: HsbPillModel.setPin and isPinned, HorizonShipBuilder.savePills.
+      //    Runs on a press only.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function togglePin(param1:String):Array
+      {
+         var pills:HsbPillModel = this.hsb.pills;
+         var want:Boolean = !pills.isPinned(param1,this.tabId);
+         if(pills.setPin(param1,this.tabId,want))
+         {
+            // The profile cannot be written while it is still loading or was set
+            // aside (the hub then shows its warning): the pin is put back, so the bar
+            // never shows what the file does not hold.
+            if(!this.hsb.savePills()) { pills.setPin(param1,this.tabId,!want); }
+            else if(this.hsb.debugging) { this.hsb.note("PILLS pinned=" + pills.pinned(this.tabId).length + " of " + HsbPillModel.MAX_PINNED); }
+            this.invalidate();
+         }
+         return this.moreItems();
+      }
+
+      // Purpose: open the More list under its button: the tab's pills, each with
+      //    its pin. A row turns its pill on or off and closes the list; a pin
+      //    changes the bar and leaves the list open (HsbDialog.pinFn).
+      // Dependencies: moreItems, togglePin, HsbDialog.menuLater, anchorBelow.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function openMore():void
+      {
          var self:HsbBrowser = this;
-         HsbDialog.menuLater(this.kit,this.hsb,"MORE",items,function(param1:String, param2:*):void
+         HsbDialog.menuLater(this.kit,this.hsb,"PILLS",this.moreItems(),function(param1:String, param2:*):void
          {
             if(param1 == "pill") { self.hsb.pills.toggle(String(param2)); self.afterPills(); }
-         },function(param9:HsbDialog):void { self.anchorBelow(param9,"more"); });
+         },function(param9:HsbDialog):void
+         {
+            param9.pinFn = function(param3:*):Array { return self.togglePin(String(param3)); };
+            self.anchorBelow(param9,"more");
+         });
       }
 
       // Purpose: the pills gear: Import, Export / Share and Manage in one menu, so the More
-      //    chip only lists pills that did not fit the row. Dependencies: HsbPillImport,
+      //    list holds only pills and their pins. Dependencies: HsbPillImport,
       //    openManage (which anchors under the same gear).
       private function openPillTools():void
       {
@@ -6440,8 +6562,15 @@ package
 
       // ---- paint ---------------------------------------------------------------------------
 
-      private var overflow:Array = [];
       private var ctrlY:Number = 0;
+      // The sub-panel frame being painted: its top line's y, and the two openings in
+      // that line (the caption's, and the corner controls' when it carries them).
+      // Set by frameHead and read by frameEnd within one paint.
+      private var frameY:Number = 0;
+      private var frameCap0:Number = 0;
+      private var frameCap1:Number = 0;
+      private var frameCorner0:Number = 0;
+      private var frameCorner1:Number = 0;
 
       internal function paint():void
       {
@@ -6454,7 +6583,7 @@ package
          this.wipe();
          if(!this.visible) { this.clearLoading(); return; }
          var k:HsbKit = this.kit;
-         var w:Number = this.clampWidth(k.lrg ? 560 : 501);
+         var w:Number = this.clampWidth(builtWidth(k.lrg));
          if(this.collapsed)
          {
             this.clearLoading();
@@ -6512,21 +6641,32 @@ package
          this.lastPaint = this.hsb.frame();
       }
 
+      // Purpose: the parts window's built-in width.
+      // Inputs: true in the large-text movie (HsbKit.lrg). Outputs: BUILT_W or
+      //    BUILT_W_LRG, in layout units. The one place the width is chosen: the
+      //    browser, Settings' PARTS WINDOW WIDTH row and the hub's layout (the credits
+      //    card sits left of it) all ask here.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-13.
+      internal static function builtWidth(param1:Boolean):int
+      {
+         return param1 ? BUILT_W_LRG : BUILT_W;
+      }
+
       // Purpose: the parts-browser width from Settings, kept on the screen.
-      // Inputs: the built-in width (501, or 560 in the large movie). A saved
-      //    width of 0 uses that. Outputs: never narrower than the built-in
-      //    width unless the view is smaller, and never wider than the view
-      //    or 980. Dependencies: browserWidth, viewRect. Not called per frame.
-      // Author: Moragar. Last modified: 2026-12-06.
+      // Inputs: the built-in width (builtWidth). A saved width of 0 uses that.
+      //    Outputs: never narrower than the built-in width unless the view is
+      //    smaller, and never wider than the view or MAX_W.
+      //    Dependencies: browserWidth, viewRect. Not called per frame.
+      // Author: Moragar. Last modified: 2026-12-13.
       private function clampWidth(param1:Number):Number
       {
          var w:Number = this.hsb.browserWidth > 0 ? this.hsb.browserWidth : param1;
          if(w < param1) { w = param1; }
-         if(w > 980) { w = 980; }
+         if(w > MAX_W) { w = MAX_W; }
          var r:Object = this.hsb.viewRect();
          var sc:Number = this.hsb.uiScale > 0 ? this.hsb.uiScale : 1;
          var maxW:Number = (r.width - this.hsb.margin * 2) / sc - 40;
-         if(maxW > 980) { maxW = 980; }
+         if(maxW > MAX_W) { maxW = MAX_W; }
          if(maxW < 280) { maxW = 280; }
          if(w > maxW) { w = maxW; }
          return Math.round(w);
@@ -6715,11 +6855,13 @@ package
          return this.tabName;
       }
 
-      // Height of paintStripTop()'s tab and pager rows, which the conflict notice stands in for.
+      // Height of the Categories sub-panel (paintCats: frame, tiles and pager row), which
+      // the conflict notice stands in for. None above the Upgrade list or while folded.
       private function stripTopHeight():Number
       {
          var k:HsbKit = this.kit;
-         return this.upgrade ? 0 : k.u(TILE_H) + CAROUSEL_GAP + k.u(NAV_H) + NAV_GAP;
+         if(this.upgrade || this.subFolded(HorizonShipBuilder.FOLD_CATEGORIES)) { return 0; }
+         return FRAME_LINE + FRAME_TOP + k.u(TILE_H) + CAROUSEL_GAP + k.u(NAV_H) + FRAME_BOTTOM + FRAME_GAP;
       }
 
       // "Category X of N" (N once the ring was read; mods can add categories), else "Category X".
@@ -6801,105 +6943,354 @@ package
          if(param7 && !empty) { this.hit(param1,param2,param3,param4,param8,param9); }
       }
 
-      // Mockup 1, top rows: LB, previous / current / next, RB; pager; title and find.
-      // param4: the conflict notice took the tab and pager rows, so only the title row is drawn.
+      // True while the player has folded a header sub-panel (HorizonShipBuilder.SUBPANELS).
+      private function subFolded(param1:String):Boolean
+      {
+         return this.hsb.collapsed != null && this.hsb.collapsed[param1] == true;
+      }
+
+      // Purpose: fold or open header sub-panels on a press.
+      // Inputs: the sub-panel ids and true to fold. Outputs: the state, through
+      //    HorizonShipBuilder.setFolds, which keeps it in the player file and asks
+      //    for the repaint. Folding Search ends typing in Find first: a folded
+      //    sub-panel has no field, and Find would hold the keys with none on screen.
+      // Dependencies: endFind, HorizonShipBuilder.setFolds. Runs on a press only.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function foldSubs(param1:Array, param2:Boolean):void
+      {
+         if(param2 && this.findOn && param1.indexOf(HorizonShipBuilder.FOLD_SEARCH) >= 0) { this.endFind("folded"); }
+         this.hsb.setFolds(param1,param2);
+      }
+
+      // Purpose: the header above the pills. First the strip of folded sub-panels,
+      //    when one is folded; then Categories and Search, each in its frame while
+      //    open. Categories comes first, Search second; Pills (paintStrip) third.
+      // Inputs: the panel width, the side padding, the y to start at, and true while
+      //    the conflict notice stands in for the Categories sub-panel (param4).
+      // Outputs: the y under what was drawn. The Upgrade list has no Categories
+      //    sub-panel and Flight Check's read-only list no Pills one, so neither is
+      //    drawn or offered as a chip there. The corner controls (COLLAPSE ALL,
+      //    EXPAND ALL and the button that folds the whole window) go on the first
+      //    thing drawn: the strip, else the first open frame.
+      // Dependencies: subFolded, paintChips, paintCats, paintFind. On a paint only.
+      // Author: Moragar. Last modified: 2026-12-13.
       private function paintStripTop(param1:Number, param2:Number, param3:Number, param4:Boolean = false):Number
+      {
+         var y:Number = param3;
+         var cats:Boolean = !this.upgrade && !param4;
+         var pills:Boolean = !this.readOnly;
+         var catsOpen:Boolean = cats && !this.subFolded(HorizonShipBuilder.FOLD_CATEGORIES);
+         var findOpen:Boolean = !this.subFolded(HorizonShipBuilder.FOLD_SEARCH);
+         var pillsOpen:Boolean = pills && !this.subFolded(HorizonShipBuilder.FOLD_PILLS);
+         var corner:Boolean = true;
+         if((cats && !catsOpen) || !findOpen || (pills && !pillsOpen))
+         {
+            y = this.paintChips(param1,param2,y,cats && !catsOpen,!findOpen,pills && !pillsOpen,catsOpen || findOpen || pillsOpen);
+            corner = false;
+         }
+         if(catsOpen)
+         {
+            y = this.paintCats(param1,param2,y,corner);
+            corner = false;
+         }
+         if(findOpen) { y = this.paintFind(param1,param2,y,corner); }
+         return y;
+      }
+
+      // Purpose: start a header sub-panel: its caption and fold arrow on the frame's
+      //    top line and, on the first frame drawn, the corner controls.
+      // Inputs: the panel width, the sub-panel's top y, the caption, the sub-panel id
+      //    (the "fold" press sends it) and whether this frame carries the corner
+      //    controls.
+      // Outputs: the y the contents start at. The frame is drawn by frameEnd once
+      //    the contents' height is known; the openings in its top line are kept for
+      //    it in frameCap0 to frameCorner1.
+      // Dependencies: paintCorner, HsbKit.icon. Called on a paint only.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function frameHead(param1:Number, param2:Number, param3:String, param4:String, param5:Boolean):Number
+      {
+         var k:HsbKit = this.kit;
+         var lineY:Number = param2 + FRAME_LINE;
+         var cx:Number = FRAME_IN + 10;
+         var cap:TextField = k.text(12,HsbKit.LABEL,true,1.5);
+         k.put(cap,param3);
+         k.fit(cap);
+         k.icon(this.gfx,"chevD",cx,lineY - 6,12,HsbKit.LABEL,1);
+         this.add(cap,cx + 14,lineY - cap.height / 2);
+         this.hit(cx - 4,param2,cap.width + 22,FRAME_LINE * 2,"fold",param4);
+         this.frameY = lineY;
+         this.frameCap0 = cx - 4;
+         this.frameCap1 = cx + 14 + cap.width + 4;
+         this.frameCorner1 = param1 - FRAME_IN - 6;
+         this.frameCorner0 = param5 ? this.paintCorner(param1 - FRAME_IN - 8,lineY,true,false,this.frameCap1 + 8) : this.frameCorner1;
+         return lineY + FRAME_TOP;
+      }
+
+      // Purpose: close the sub-panel frameHead started: draw its frame around the
+      //    contents. Inputs: the panel width and the y the contents end at.
+      // Outputs: the y the next sub-panel starts at. Dependencies: HsbKit.frame.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function frameEnd(param1:Number, param2:Number):Number
+      {
+         var bottom:Number = param2 + FRAME_BOTTOM;
+         this.kit.frame(this.gfx,FRAME_IN,this.frameY,param1 - FRAME_IN * 2,bottom - this.frameY,8,FRAME_EDGE,this.frameCap0,this.frameCap1,this.frameCorner0,this.frameCorner1);
+         return bottom + FRAME_GAP;
+      }
+
+      // Purpose: the header's corner controls, laid out leftward from a right edge:
+      //    the button that folds the whole parts window to its tab, then COLLAPSE
+      //    ALL while a sub-panel is open and EXPAND ALL while one is folded.
+      // Inputs: the right edge, the y they are centered on, whether to draw
+      //    COLLAPSE ALL and EXPAND ALL, and the x their words must stay right of.
+      // Outputs: the x left of the controls. Presses: "collapse" for the window's
+      //    button (as before), "foldall" with true to fold every sub-panel and false
+      //    to open them all.
+      // Dependencies: cornerButton. Called on a paint only.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function paintCorner(param1:Number, param2:Number, param3:Boolean, param4:Boolean, param5:Number):Number
       {
          var k:HsbKit = this.kit;
          var g:Graphics = this.gfx;
-         var y:Number = param3;
+         var cb:Number = k.u(20);
+         var x:Number = param1 - cb;
+         k.fill(g,x,param2 - cb / 2,cb,cb,5,0x1A2128,1);
+         k.outline(g,x,param2 - cb / 2,cb,cb,5,HsbKit.EDGE_HI,1);
+         k.icon(g,"dockR",x + 3,param2 - cb / 2 + 3,cb - 6,HsbKit.LABEL,1);
+         this.hit(x - 3,param2 - cb / 2,cb + 6,cb,"collapse");
+         x -= 10;
+         if(param3) { x = this.cornerButton(x,param2,"COLLAPSE ALL","chevUU",true,param5); }
+         if(param4) { x = this.cornerButton(x,param2,"EXPAND ALL","chevDD",false,param5); }
+         return x + 4;
+      }
+
+      // One of the two fold-all controls: its words with a double arrow after them
+      // or, when the words would cross param6 (the chips took the room), the arrow
+      // alone in a box like the window's button beside it. Returns the x left of it.
+      private function cornerButton(param1:Number, param2:Number, param3:String, param4:String, param5:Boolean, param6:Number):Number
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var s:Number = 14;
+         var t:TextField = k.text(12,HsbKit.LABEL,true,1);
+         k.put(t,param3);
+         k.fit(t);
+         var left:Number = param1 - s - 2 - t.width;
+         if(left >= param6)
+         {
+            k.icon(g,param4,param1 - s,param2 - s / 2,s,HsbKit.LABEL,1);
+            this.add(t,left,param2 - t.height / 2);
+            this.hit(left - 3,param2 - 10,param1 - left + 6,20,"foldall",param5);
+            return left - 10;
+         }
+         var cb:Number = k.u(20);
+         left = param1 + 4 - cb;
+         k.fill(g,left,param2 - cb / 2,cb,cb,5,0x1A2128,1);
+         k.outline(g,left,param2 - cb / 2,cb,cb,5,HsbKit.EDGE_HI,1);
+         k.icon(g,param4,left + (cb - s) / 2,param2 - s / 2,s,HsbKit.LABEL,1);
+         this.hit(left - 3,param2 - cb / 2,cb + 6,cb,"foldall",param5);
+         return left - 10;
+      }
+
+      // A chip's text: 12 px bold with the chips' letter spacing, fitted to its text.
+      private function chipText(param1:String, param2:uint):TextField
+      {
+         var t:TextField = this.kit.text(12,param2,true,1);
+         this.kit.put(t,param1);
+         this.kit.fit(t);
+         return t;
+      }
+
+      // The width paintChip gives these fields (the count and the badge may be null).
+      private static function chipWidth(param1:TextField, param2:TextField, param3:TextField):Number
+      {
+         return 19 + param1.width + (param2 != null ? 2 + param2.width : 0) + (param3 != null ? 4 + param3.width + 8 : 0) + 8;
+      }
+
+      // One chip of the folded strip: an arrow, the sub-panel's name, a muted count
+      // and an accent badge (either may be null). A press opens the sub-panel.
+      private function paintChip(param1:Number, param2:Number, param3:Number, param4:TextField, param5:TextField, param6:TextField, param7:String):Number
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var w:Number = chipWidth(param4,param5,param6);
+         k.fill(g,param1,param2,w,param3,6,0x1A2128,1);
+         k.outline(g,param1,param2,w,param3,6,HsbKit.EDGE_HI,1);
+         k.icon(g,"chevR",param1 + 5,param2 + (param3 - 12) / 2,12,HsbKit.LABEL,1);
+         var lx:Number = param1 + 19;
+         this.add(param4,lx,param2 + (param3 - param4.height) / 2);
+         lx += param4.width;
+         if(param5 != null)
+         {
+            this.add(param5,lx + 2,param2 + (param3 - param5.height) / 2);
+            lx += 2 + param5.width;
+         }
+         if(param6 != null)
+         {
+            k.fill(g,lx + 4,param2 + 3,param6.width + 8,param3 - 6,(param3 - 6) / 2,k.accent,1);
+            this.add(param6,lx + 8,param2 + (param3 - param6.height) / 2);
+         }
+         this.hit(param1,param2,w,param3,"fold",param7);
+         return w;
+      }
+
+      // Purpose: the strip of folded sub-panels: one chip each, in the sub-panels'
+      //    order, and the corner controls at its right end.
+      // Inputs: the panel width, the side padding, the y, which of Categories,
+      //    Search and Pills are folded (param4 to param6), and whether a sub-panel
+      //    is still open (COLLAPSE ALL is drawn then).
+      // Outputs: the y under the strip. The Categories chip names the category
+      //    shown and its place ("9/20"); the Search chip has an ON badge while Find
+      //    holds text; the Pills chip counts the pills that are on ("2 ON"). A long
+      //    category name is cut to the room the other chips and the corner leave.
+      // Dependencies: chipText, chipWidth, paintChip, paintCorner. On a paint only.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function paintChips(param1:Number, param2:Number, param3:Number, param4:Boolean, param5:Boolean, param6:Boolean, param7:Boolean):Number
+      {
+         var k:HsbKit = this.kit;
+         var h:Number = k.u(CHIP_H);
+         var gap:Number = 6;
+         var catT:TextField = null;
+         var catN:TextField = null;
+         if(param4)
+         {
+            var view:String = this.viewName();
+            catT = this.chipText(view.length > 0 ? view.toUpperCase() : "CATEGORIES",HsbKit.TEXT);
+            var at:int = this.tilePlace() + 1;
+            if(this.catTotal > 0 && at > 0) { catN = this.chipText(Math.min(at,this.catTotal) + "/" + this.catTotal,HsbKit.MUTED); }
+         }
+         var findT:TextField = param5 ? this.chipText("SEARCH",HsbKit.TEXT) : null;
+         var findB:TextField = param5 && this.findText.length > 0 ? this.chipText("ON",HsbKit.INK_ON_ACCENT) : null;
+         var pillT:TextField = param6 ? this.chipText("PILLS",HsbKit.TEXT) : null;
+         var onN:int = param6 ? this.hsb.pills.onFor(this.tabId).length : 0;
+         var pillB:TextField = onN > 0 ? this.chipText(onN + " ON",HsbKit.INK_ON_ACCENT) : null;
+         var rest:Number = (findT != null ? chipWidth(findT,null,findB) + gap : 0) + (pillT != null ? chipWidth(pillT,null,pillB) + gap : 0);
+         var chipsEnd:Number = param2 + rest + (catT != null ? chipWidth(catT,catN,null) + gap : 0);
+         var right:Number = this.paintCorner(param1 - param2,param3 + h / 2,param7,true,chipsEnd + 4);
+         var x:Number = param2;
+         if(catT != null)
+         {
+            // The name gives way to the other chips and the corner controls.
+            var room:Number = right - 4 - param2 - rest - (chipWidth(catT,catN,null) - catT.width);
+            if(catT.width > room) { k.fit(catT,Math.max(k.u(30),room)); }
+            x += this.paintChip(x,param3,h,catT,catN,null,HorizonShipBuilder.FOLD_CATEGORIES) + gap;
+         }
+         if(findT != null) { x += this.paintChip(x,param3,h,findT,null,findB,HorizonShipBuilder.FOLD_SEARCH) + gap; }
+         if(pillT != null) { x += this.paintChip(x,param3,h,pillT,null,pillB,HorizonShipBuilder.FOLD_PILLS) + gap; }
+         return param3 + h + 8;
+      }
+
+      // Purpose: the Categories sub-panel (Option B's toolbar). One row: the key
+      //    that steps back, the previous, current and next category, the key that
+      //    steps on. Under it: All categories, the page dots and "Category X of N"
+      //    with the count of unsorted parts. A custom category adds Rename and Delete.
+      // Inputs: the panel width, the side padding, the sub-panel's top y, and
+      //    whether its frame carries the corner controls.
+      // Outputs: the y the next sub-panel starts at. Flight Check takes the category
+      //    keys while it is open (they switch its tabs), so the read-only list shows
+      //    its categories without live keys, hits or the All categories press.
+      // Dependencies: frameHead, frameEnd, catTile, paintDots, catLabel.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function paintCats(param1:Number, param2:Number, param3:Number, param4:Boolean):Number
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
          var d:Object = this.data != null ? this.data : {};
-         // Flight Check takes the category keys while it is open (they switch its tabs), so the
-         // read-only list shows its categories without live keys or hits.
          var live:Boolean = !this.readOnly;
          var capInk:uint = live ? HsbKit.LABEL : HsbKit.DIM;
-         if(!this.upgrade && !param4)
+         var y:Number = this.frameHead(param1,param3,"CATEGORIES",HorizonShipBuilder.FOLD_CATEGORIES,param4);
+         // These key names go into text fields, so a symbol is spelled out (capWords).
+         var lb:String = HsbKit.capWords(this.hsb.keyName("PrevCategory"));
+         var rb:String = HsbKit.capWords(this.hsb.keyName("NextCategory"));
+         // Carousel: previous, current and next category; a press on a side tile steps there.
+         // A custom category or a saved tab is what the list shows, so the carousel
+         // centers on it and steps through Horizon's category order instead of the
+         // game's ring.
+         var viewing:Boolean = this.viewName() != this.tabName;
+         var stepAct:String = viewing ? "vstep" : "tab";
+         var names:Array = viewing ? [this.viewStepName(-1),this.viewName(),this.viewStepName(1)] : [this.cleanText(d.sPrevCategoryName),this.tabName,this.cleanText(d.sNextCategoryName)];
+         var tileH:Number = k.u(TILE_H);
+         var qT:TextField = k.text(13,capInk,true);
+         k.put(qT,lb.length > 0 ? lb : "LB");
+         k.fit(qT,k.u(CAP_MAX));
+         k.icon(g,"chevL",param2,y + (tileH - 12) / 2,12,capInk,1);
+         this.add(qT,param2 + 14,y + (tileH - qT.height) / 2);
+         if(live) { this.hit(param2 - 4,y,14 + qT.width + 6,tileH,stepAct,-1); }
+         var tT:TextField = k.text(13,capInk,true);
+         k.put(tT,rb.length > 0 ? rb : "RB");
+         k.fit(tT,k.u(CAP_MAX));
+         var tx:Number = param1 - param2 - 12 - tT.width;
+         this.add(tT,tx,y + (tileH - tT.height) / 2);
+         k.icon(g,"chevR",tx + tT.width,y + (tileH - 12) / 2,12,capInk,1);
+         if(live) { this.hit(tx - 2,y,tT.width + 12 + 6,tileH,stepAct,1); }
+         var tilesX:Number = param2 + 14 + qT.width + TILE_GAP;
+         var tileW:Number = (tx - TILE_GAP - tilesX - TILE_GAP * 2) / 3;
+         var t:int = 0;
+         while(t < 3)
          {
-            // These key names go into text fields, so a symbol is spelled out (capWords).
-            var lb:String = HsbKit.capWords(this.hsb.keyName("PrevCategory"));
-            var rb:String = HsbKit.capWords(this.hsb.keyName("NextCategory"));
-            // Carousel: previous, current and next category; a press on a side tile steps there.
-            // A custom category or a saved tab is what the list shows, so the carousel
-            // centers on it and steps through Horizon's category order instead of the
-            // game's ring.
-            var viewing:Boolean = this.viewName() != this.tabName;
-            var stepAct:String = viewing ? "vstep" : "tab";
-            var names:Array = viewing ? [this.viewStepName(-1),this.viewName(),this.viewStepName(1)] : [this.cleanText(d.sPrevCategoryName),this.tabName,this.cleanText(d.sNextCategoryName)];
-            var tileH:Number = k.u(TILE_H);
-            var tileW:Number = (param1 - param2 * 2 - TILE_GAP * 2) / 3;
-            var t:int = 0;
-            while(t < 3)
-            {
-               this.catTile(param2 + t * (tileW + TILE_GAP),y,tileW,tileH,String(names[t]),t == 1,live && t != 1,stepAct,t - 1);
-               t++;
-            }
-            y += tileH + CAROUSEL_GAP;
-            var navH:Number = k.u(NAV_H);
-            var qT:TextField = k.text(13,capInk,true);
-            k.put(qT,lb.length > 0 ? lb : "LB");
-            k.fit(qT);
-            k.icon(g,"chevL",param2,y + (navH - 12) / 2,12,capInk,1);
-            this.add(qT,param2 + 14,y + (navH - qT.height) / 2);
-            if(live) { this.hit(param2 - 4,y - 2,14 + qT.width + 8,navH + 4,stepAct,-1); }
-            var gx:Number = param1 - param2;
-            var tT:TextField = k.text(13,capInk,true);
-            k.put(tT,rb.length > 0 ? rb : "RB");
-            k.fit(tT);
-            var tx:Number = gx - 10 - 14 - tT.width;
-            this.add(tT,tx,y + (navH - tT.height) / 2);
-            k.icon(g,"chevR",tx + tT.width,y + (navH - 12) / 2,12,capInk,1);
-            if(live) { this.hit(tx - 4,y - 2,tT.width + 14 + 8,navH + 4,stepAct,1); }
-            var cl:TextField = k.text(13,HsbKit.MUTED);
-            k.put(cl,this.catLabel());
-            k.fit(cl);
-            var clx:Number = tx - 12 - cl.width;
-            this.add(cl,clx,y + (navH - cl.height) / 2);
-            this.paintDots(param2 + 14 + qT.width + 12,clx - 12,y + navH / 2);
-            y += navH + NAV_GAP;
+            this.catTile(tilesX + t * (tileW + TILE_GAP),y,tileW,tileH,String(names[t]),t == 1,live && t != 1,stepAct,t - 1);
+            t++;
          }
-         // The category hint goes with the category tiles: the Upgrade list has neither,
-         // and its two step keys move through the ship's systems instead.
-         if(!this.upgrade)
+         y += tileH + CAROUSEL_GAP;
+         var navH:Number = k.u(NAV_H);
+         var navX:Number = param2;
+         if(live)
          {
-            var stepLb:String = HsbKit.capWords(this.hsb.keyName("PrevCategory"));
-            var stepRb:String = HsbKit.capWords(this.hsb.keyName("NextCategory"));
-            var hint:TextField = k.text(13,HsbKit.MUTED);
-            k.put(hint,"Pick a category \u00B7 " + (stepLb.length > 0 ? stepLb : "LB") + " / " + (stepRb.length > 0 ? stepRb : "RB") + " step \u00B7 " + this.closeWord() + " returns to the parts");
-            k.fit(hint,param1 - param2 * 2);
-            this.add(hint,param2,y);
-            y += hint.height + 2;
-         }
-         if(this.isCustom(this.horizonCat))
-         {
-            var rw:Number = k.button(this,param2,y,"Rename","outline","renamecat",null,k.u(28));
-            k.button(this,param2 + rw + 8,y,"Delete","outline","deletecat",null,k.u(28));
-            y += k.u(28) + 4;
+            k.icon(g,"grid4",param2,y + (navH - 14) / 2,14,k.accent,1);
+            var all:TextField = k.text(13,k.accent,true);
+            k.put(all,"All categories");
+            k.fit(all);
+            this.add(all,param2 + 18,y + (navH - all.height) / 2);
+            this.hit(param2 - 4,y - 2,18 + all.width + 8,navH + 4,"grid");
+            navX = param2 + 18 + all.width + 12;
          }
          var unsortedN:int = this.unsortedCount();
-         if(unsortedN > 0)
+         var cl:TextField = k.text(13,HsbKit.MUTED);
+         k.put(cl,this.catLabel() + (unsortedN > 0 ? " \u00B7 " + unsortedN + " unsorted" : ""));
+         k.fit(cl,param1 - param2 - navX);
+         var clx:Number = param1 - param2 - cl.width;
+         this.add(cl,clx,y + (navH - cl.height) / 2);
+         this.paintDots(navX,clx - 12,y + navH / 2);
+         y += navH;
+         if(this.isCustom(this.horizonCat))
          {
-            var un:TextField = k.text(13,HsbKit.MUTED);
-            k.put(un,unsortedN + " unsorted");
-            k.fit(un,param1 - param2 * 2);
-            this.add(un,param2,y);
-            y += un.height + 2;
+            y += 6;
+            var rw:Number = k.button(this,param2,y,"Rename","outline","renamecat",null,k.u(28));
+            k.button(this,param2 + rw + 8,y,"Delete","outline","deletecat",null,k.u(28));
+            y += k.u(28);
          }
-         k.hline(g,param2,y,param1 - param2 * 2,HsbKit.EDGE,1);
-         y += 6;
-         var allW:Number = 0;
-         if(!this.upgrade && live) { allW = k.button(this,param2,y + (k.u(32) - k.u(28)) / 2,"All categories","accentOutline","grid",null,k.u(28)); }
-         var title:TextField = k.text(20,this.findAll ? HsbKit.TEXT : k.accent,true,3);
+         return this.frameEnd(param1,y);
+      }
+
+      // Purpose: the Search sub-panel: the Find field over its whole width and,
+      //    under it, the FIND IN switch.
+      // Inputs: the panel width, the side padding, the sub-panel's top y, and
+      //    whether its frame carries the corner controls.
+      // Outputs: the y the next sub-panel starts at. The Upgrade list has no
+      //    category tiles, so its name is drawn left of the field. While the player
+      //    types, a check button at the field's end applies the text as ENTER does;
+      //    the button that folds the window is on the header's corner, away from it
+      //    (beside the field, players read it as the search button and a press there
+      //    closed the parts window).
+      // Dependencies: frameHead, frameEnd, findBox, paintFindScope.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function paintFind(param1:Number, param2:Number, param3:Number, param4:Boolean):Number
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         var y:Number = this.frameHead(param1,param3,"SEARCH",HorizonShipBuilder.FOLD_SEARCH,param4);
          var viewName:String = this.viewName();
-         k.put(title,viewName.toUpperCase());
-         k.fit(title,k.u(120));
-         var titleX:Number = param2 + (allW > 0 ? allW + 8 : 2);
-         this.add(title,titleX,y + (k.u(32) - title.height) / 2);
-         if(!this.upgrade && live) { this.hit(titleX,y,title.width + 6,k.u(32),"scope"); }
-         // The All categories button has no underline; the title's marks a this-tab Find.
-         if(!this.findAll) { k.fill(g,titleX,y + k.u(32) - 2,title.width,2,0,k.accent,1); }
-         var fx:Number = titleX + Math.max(k.u(70),title.width + 8);
-         var collapseW:Number = k.u(30);
-         var fw:Number = param1 - param2 - fx - collapseW - 6;
+         var fx:Number = param2;
+         if(this.upgrade)
+         {
+            var title:TextField = k.text(20,HsbKit.TEXT,true,3);
+            k.put(title,viewName.toUpperCase());
+            k.fit(title,k.u(160));
+            this.add(title,param2 + 2,y + (k.u(32) - title.height) / 2);
+            fx = param2 + 2 + Math.max(k.u(70),title.width + 8);
+         }
+         var applies:Boolean = this.findOn;
+         var cb:Number = k.u(22);
+         var fw:Number = param1 - param2 - fx - (applies ? cb + 6 : 0);
          // The field names where Find looks: the Upgrade list's Find looks in that list,
          // and with the FIND IN switch on the pills it looks in what they list.
          var findHint:String = this.findEverywhere() ? "Find every category" : (viewName.length > 0 ? "Find " + viewName.toLowerCase() : "Find parts");
@@ -6909,83 +7300,111 @@ package
             findHint = "Find in " + (pillsOn.length == 1 ? String(pillsOn[0].name) : pillsOn.length + " pills");
          }
          this.findBox(fx,y,fw,k.u(32),findHint);
-         var cb:Number = k.u(22);
-         // While the player types in Find, the button beside the field applies the text (as
-         // ENTER does) instead of folding the browser away: players read it as the field's
-         // search button, and a press there closed the parts window.
-         var applies:Boolean = this.findOn;
-         k.fill(g,param1 - param2 - cb,y + (k.u(32) - cb) / 2,cb,cb,5,applies ? k.accent : 0x1A2128,1);
-         k.outline(g,param1 - param2 - cb,y + (k.u(32) - cb) / 2,cb,cb,5,applies ? k.accent : HsbKit.EDGE_HI,1);
-         k.icon(g,applies ? "check" : "dockR",param1 - param2 - cb + 3,y + (k.u(32) - cb) / 2 + 3,cb - 6,applies ? HsbKit.INK_ON_ACCENT : HsbKit.LABEL,1);
-         this.hit(param1 - param2 - cb - 4,y,cb + 8,k.u(32),applies ? "findapply" : "collapse");
-         var lineY:Number = y + k.u(32) + 4;
-         k.hline(g,param2,lineY,param1 - param2 * 2,HsbKit.EDGE,1);
-         return lineY + 6 + TITLE_ROW_GAP;
+         if(applies)
+         {
+            k.fill(g,param1 - param2 - cb,y + (k.u(32) - cb) / 2,cb,cb,5,k.accent,1);
+            k.icon(g,"check",param1 - param2 - cb + 3,y + (k.u(32) - cb) / 2 + 3,cb - 6,HsbKit.INK_ON_ACCENT,1);
+            this.hit(param1 - param2 - cb - 4,y,cb + 8,k.u(32),"findapply");
+         }
+         y += k.u(32);
+         var scopeY:Number = y + 6;
+         var scopeEnd:Number = this.paintFindScope(param1,param2,scopeY);
+         if(scopeEnd > scopeY) { y = scopeEnd; }
+         return this.frameEnd(param1,y);
       }
 
-      // Purpose: the FIND IN switch, drawn under the Find field while a pill is on:
-      //    the player picks whether Find narrows the parts the pill lists or
-      //    searches the categories without it.
+      // Purpose: the FIND IN switch under the Find field: one three-way control
+      //    that says where Find looks. Its sides are the pills that are on (only
+      //    while one is), the category shown, and ALL CATEGORIES.
       // Inputs: the panel width, the side padding and the y to draw at. Outputs: the
-      //    y below the row; the same y, with nothing drawn, while no pill is on or the
-      //    list has no such choice (pillScope). The row is the caption, the kit's
-      //    segmented control (the chosen side filled; a press sends "findscope" with
-      //    0 for the pills and 1 for the categories) and, when it fits whole, a short
-      //    note of what the chosen side does.
+      //    y under the row; the same y, with nothing drawn, above the Upgrade list
+      //    and Flight Check's read-only list, whose Find has no such choice. The row
+      //    is the caption, the kit's segmented control (the chosen side filled; a
+      //    press sends "findscope" with the side's place in the row) and, while a
+      //    pill is on and it fits whole, a short note of what the chosen side does
+      //    with the pills. Long names tighten the segments, then are cut shorter.
       // Dependencies: pillScope, scopeLabels, HsbKit.segments and segmentsWidth.
-      //    Called by paintStrip, so on a paint only.
-      // Author: Moragar. Last modified: 2026-12-12.
+      //    Called by paintFind, so on a paint only.
+      // Author: Moragar. Last modified: 2026-12-13.
       private function paintFindScope(param1:Number, param2:Number, param3:Number):Number
       {
+         if(this.upgrade || this.readOnly) { return param3; }
          var on:Array = this.hsb.pills.onFor(this.tabId);
-         if(!this.pillScope(on)) { return param3; }
+         var withPills:Boolean = this.pillScope(on);
          var k:HsbKit = this.kit;
-         var h:Number = k.u(26);
+         var h:Number = k.u(24);
          var cap:TextField = k.text(13,HsbKit.LABEL,false,1);
          k.put(cap,"FIND IN");
          k.fit(cap);
          this.add(cap,param2,param3 + (h - cap.height) / 2);
-         var labels:Array = this.scopeLabels();
+         var labels:Array = this.scopeLabels(SCOPE_NAME_MAX);
          var sx:Number = param2 + cap.width + 8;
          var segPad:Number = 20;
          var segSpace:Number = 1.2;
          // A long pill name beside a long category name: tighter segments, as the
-         // pill import dialog does, before anything runs past the panel.
+         // pill import dialog does, then shorter names, before anything runs past
+         // the panel.
          if(k.segmentsWidth(labels) > param1 - param2 - sx)
          {
             segPad = 14;
             segSpace = 0.6;
+            if(k.segmentsWidth(labels,segPad,segSpace) > param1 - param2 - sx) { labels = this.scopeLabels(SCOPE_NAME_MIN); }
          }
-         var sw:Number = k.segments(this,sx,param3,labels,this.findPill ? 0 : 1,"findscope",h,true,segPad,segSpace);
-         var one:Boolean = on.length == 1;
-         var note:TextField = k.text(13,HsbKit.MUTED);
-         k.put(note,this.findPill ? (one ? "Within this pill" : "Within these pills") : (one ? "Pill left out" : "Pills left out"));
-         k.fit(note);
-         if(sx + sw + 10 + note.width <= param1 - param2) { this.add(note,sx + sw + 10,param3 + (h - note.height) / 2); }
-         return param3 + h + 8;
+         var chosen:int = this.findInPills() ? 0 : (withPills ? 1 : 0) + (this.findAll ? 1 : 0);
+         var sw:Number = k.segments(this,sx,param3,labels,chosen,"findscope",h,true,segPad,segSpace);
+         if(withPills)
+         {
+            var one:Boolean = on.length == 1;
+            var note:TextField = k.text(13,HsbKit.MUTED);
+            k.put(note,this.findPill ? (one ? "Within this pill" : "Within these pills") : (one ? "Pill left out" : "Pills left out"));
+            k.fit(note);
+            if(sx + sw + 10 + note.width <= param1 - param2) { this.add(note,sx + sw + 10,param3 + (h - note.height) / 2); }
+         }
+         return param3 + h;
       }
 
-      // Mockup 1, below the title: Find's scope while a pill is on; pills; status; sort,
-      // columns, by maker, density; column headers.
+      // Purpose: the Pills sub-panel: the pills bar, and under it what the list
+      //    shows ("Showing N of M"), what narrows it and CLEAR ALL.
+      // Inputs: the panel width, the side padding and the sub-panel's top y.
+      // Outputs: the y the table bar starts at.
+      // Dependencies: frameHead, frameEnd, paintPills, clearButton.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function paintPillBox(param1:Number, param2:Number, param3:Number):Number
+      {
+         var k:HsbKit = this.kit;
+         var y:Number = this.paintPills(param1,param2,this.frameHead(param1,param3,"PILLS",HorizonShipBuilder.FOLD_PILLS,false)) + 8;
+         var rowH:Number = k.u(24);
+         var on:Array = this.hsb.pills.onFor(this.tabId);
+         var narrowed:Boolean = on.length > 0 || this.findText.length > 0;
+         var clearW:Number = narrowed ? this.clearButton(param1 - param2,y) + 10 : 0;
+         var showing:TextField = k.text(14,HsbKit.TEXT);
+         k.put(showing,"Showing " + this.shownCount() + " of " + this.rows.length + this.hiddenText() + this.gatedText());
+         k.fit(showing,param1 - param2 * 2 - clearW);
+         this.add(showing,param2,y + (rowH - showing.height) / 2);
+         if(narrowed)
+         {
+            // What narrows the list, when the row has the room beside the count.
+            var room:Number = param1 - param2 * 2 - showing.width - clearW - 10;
+            if(room >= k.u(48))
+            {
+               var what:TextField = k.text(13,k.accent);
+               k.put(what,on.length == 1 ? String(on[0].name) + " is on" : (on.length > 1 ? on.length + " pills are on" : "Find is on"));
+               k.fit(what,room);
+               this.add(what,param1 - param2 - clearW - what.width,y + (rowH - what.height) / 2);
+            }
+         }
+         return this.frameEnd(param1,y + rowH);
+      }
+
+      // The header under Search: the Pills sub-panel while it is open; then the table
+      // bar (sort, columns, next unsorted, grouping, density) and the column headers.
       private function paintStrip(param1:Number, param2:Number, param3:Number):Number
       {
          var k:HsbKit = this.kit;
          var g:Graphics = this.gfx;
-         var y:Number = this.paintPills(param1,param2,this.paintFindScope(param1,param2,param3));
-         var showing:TextField = k.text(14,HsbKit.TEXT);
-         k.put(showing,"Showing " + this.shownCount() + " of " + this.rows.length + this.hiddenText() + this.gatedText());
-         k.fit(showing);
-         this.add(showing,param2,y + 2);
-         var on:Array = this.hsb.pills.onFor(this.tabId);
-         if(on.length > 0 || this.findText.length > 0)
-         {
-            var clearW:Number = this.clearButton(param1 - param2,y);
-            var what:TextField = k.text(13,k.accent);
-            k.put(what,on.length == 1 ? String(on[0].name) + " is on" : (on.length > 1 ? on.length + " pills are on" : "Find is on"));
-            k.fit(what,param1 - param2 * 2 - showing.width - clearW - 20);
-            this.add(what,param1 - param2 - clearW - 10 - what.width,y + 3);
-         }
-         y += k.u(35);
+         var y:Number = param3;
+         if(!this.subFolded(HorizonShipBuilder.FOLD_PILLS)) { y = this.paintPillBox(param1,param2,y); }
+         y += 2;
          this.ctrlY = y;
          var rh:Number = k.u(28);
          // Laid out from the right edge first (density pair, BY MAKER switch, its label) so the
@@ -7121,47 +7540,90 @@ package
          return bw;
       }
 
-      // Pills in the row: on pills solid, off pills dashed, then "+ N More" and "+ New pill".
-      // The More chip is always there, as "+ More" when no pill is hidden: Import, Export and
-      // Manage (mocks 3, 14, 15 and 16) open only from its menu.
+      // Purpose: the pills bar: the tab's pinned pills (HsbPillModel.MAX_PINNED at
+      //    most), then More, and at the row's end the round New pill and gear buttons.
+      // Inputs: the panel width, the side padding and the y. Outputs: the y under the
+      //    row. On pills are solid, off pills dashed, as before. Every other pill of
+      //    the tab is in the More list. A pill that is on and not pinned gets no
+      //    chip of its own (two controls side by side read as two menus): More shows
+      //    it instead, in an accent badge with its name, or "N on" for several, and
+      //    More's edge and arrow take the accent. A tab with no pill has no More.
+      //    When the row is short of room the longest pinned names are cut; no pill
+      //    drops out of the row. The two round buttons keep their place at the
+      //    right end whatever the pills are.
+      // Dependencies: HsbPillModel.pinned and forTab, pillWidth, pillCap. Hits: "pill"
+      //    with the id, "more", "newpill", "pillgear". Called on a paint only.
+      // Author: Moragar. Last modified: 2026-12-13.
       private function paintPills(param1:Number, param2:Number, param3:Number):Number
       {
          var k:HsbKit = this.kit;
          var g:Graphics = this.gfx;
          var ph:Number = k.u(28);
+         var gap:Number = 7;
          var list:Array = this.hsb.pills.forTab(this.tabId);
-         var row:Array = [];
-         var more:int = 0;
+         var row:Array = this.hsb.pills.pinned(this.tabId);
+         // The pills gear (Import, Export / Share, Manage) is the last button of the row.
+         var gearX:Number = param1 - param2 - ph;
+         k.fill(g,gearX,param3,ph,ph,ph / 2,0x1A2128,1);
+         k.outline(g,gearX,param3,ph,ph,ph / 2,HsbKit.EDGE_HI,1);
+         k.icon(g,"gear",gearX + (ph - 14) / 2,param3 + (ph - 14) / 2,14,HsbKit.TEXT,1);
+         // New pill is a round plus, left of the gear.
+         var plusX:Number = gearX - gap - ph;
+         k.fill(g,plusX,param3,ph,ph,ph / 2,0x1A2128,1);
+         k.outline(g,plusX,param3,ph,ph,ph / 2,HsbKit.MUTED,1);
+         k.icon(g,"plus",plusX + (ph - 14) / 2,param3 + (ph - 14) / 2,14,HsbKit.TEXT,1);
+         if(list.length == 0)
+         {
+            this.hit(plusX,param3,ph,ph,"newpill");
+            this.hit(gearX,param3,ph,ph,"pillgear");
+            return param3 + ph;
+         }
+         // The pills that are on with no place on the bar: More stands for them.
+         var loose:int = 0;
+         var looseName:String = "";
          var i:int = 0;
          while(i < list.length)
          {
-            if(list[i].inRow == true) { row.push(list[i]); }
-            else { more++; }
+            if(row.indexOf(list[i]) < 0 && this.hsb.pills.isOn(String(list[i].id)))
+            {
+               loose++;
+               if(loose == 1) { looseName = String(list[i].name); }
+            }
             i++;
          }
+         var moreT:TextField = k.text(13,HsbKit.TEXT);
+         k.put(moreT,"More");
+         k.fit(moreT);
+         // More without a badge: its ends, its word and its arrow.
+         var moreW:Number = 10 + moreT.width + 16 + 6;
+         // The room the pinned pills and More's badge share.
+         var room:Number = plusX - gap - moreW - param2 - row.length * gap;
+         var badgeT:TextField = null;
+         if(loose > 0)
+         {
+            // The badge's name gives way before a pinned name is cut: it has what the
+            // pinned pills leave, between MORE_BADGE_MIN and MORE_BADGE_MAX.
+            var natural:Number = 0;
+            i = 0;
+            while(i < row.length)
+            {
+               natural += this.pillWidth(String(row[i].name),this.hsb.pills.isOn(String(row[i].id)) ? PILL_ON : PILL_OFF);
+               i++;
+            }
+            badgeT = k.text(12,HsbKit.INK_ON_ACCENT,true);
+            k.put(badgeT,loose == 1 ? looseName : loose + " on");
+            k.fit(badgeT,Math.max(k.u(MORE_BADGE_MIN),Math.min(k.u(MORE_BADGE_MAX),room - natural - 10)));
+            moreW += 2 + badgeT.width + 8;
+            room -= 2 + badgeT.width + 8;
+         }
+         var cap:Number = this.pillCap(row,room);
          var x:Number = param2;
-         var limit:Number = param1 - param2;
-         var gap:Number = 7;
-         var newW:Number = this.pillWidth("New pill",PILL_BUTTON);
-         // The pills gear (Import, Export / Share, Manage) is a round button after New pill.
-         var gearW:Number = ph;
-         this.overflow = [];
          i = 0;
          while(i < row.length)
          {
             var p:Object = row[i];
             var on:Boolean = this.hsb.pills.isOn(String(p.id));
-            var pw:Number = this.pillWidth(String(p.name),on ? PILL_ON : PILL_OFF);
-            var last:Boolean = i == row.length - 1 && more == 0;
-            // The More chip shows only while pills are left out of the row.
-            var moreW:Number = last ? 0 : this.pillWidth((more + row.length - i) + " More",PILL_BUTTON) + gap;
-            if(x + pw + gap + moreW + newW + gap + gearW > limit)
-            {
-               var r:int = i;
-               while(r < row.length) { this.overflow.push(String(row[r].id)); r++; }
-               more += row.length - i;
-               break;
-            }
+            var pw:Number = Math.min(cap,this.pillWidth(String(p.name),on ? PILL_ON : PILL_OFF));
             var ok:Boolean = HsbPillModel.usable(p);
             if(on) { k.fill(g,x,param3,pw,ph,ph / 2,k.accent,1); }
             else { k.dashed(g,x,param3,pw,ph,ph / 2,ok ? k.accent : HsbKit.DIM,1); }
@@ -7177,45 +7639,78 @@ package
             lx += 13;
             var t:TextField = k.text(13,on ? HsbKit.INK_ON_ACCENT : (ok ? HsbKit.TEXT : HsbKit.DIM));
             k.put(t,String(p.name));
-            k.fit(t);
+            // The name's room is the pill less its glyphs and ends; a whole pill is not cut.
+            k.fit(t,pw - (lx - x) - 6);
             this.add(t,lx,param3 + (ph - t.height) / 2);
             if(ok) { this.hit(x,param3,pw,ph,"pill",String(p.id)); }
             x += pw + gap;
             i++;
          }
-         if(more > 0)
+         var lit:Boolean = loose > 0;
+         k.fill(g,x,param3,moreW,ph,ph / 2,0x1A2128,1);
+         k.outline(g,x,param3,moreW,ph,ph / 2,lit ? k.accent : HsbKit.EDGE_HI,1);
+         this.add(moreT,x + 10,param3 + (ph - moreT.height) / 2);
+         if(badgeT != null)
          {
-            var moreText:String = more + " More";
-            var mw:Number = this.pillWidth(moreText,PILL_BUTTON);
-            k.fill(g,x,param3,mw,ph,ph / 2,0x1A2128,1);
-            k.outline(g,x,param3,mw,ph,ph / 2,HsbKit.EDGE_HI,1);
-            k.icon(g,"plus",x + 8,param3 + (ph - 12) / 2,12,HsbKit.TEXT,1);
-            var mt:TextField = k.text(13,HsbKit.TEXT);
-            k.put(mt,moreText);
-            k.fit(mt);
-            this.add(mt,x + 24,param3 + (ph - mt.height) / 2);
-            this.hit(x,param3,mw,ph,"more");
-            x += mw + gap;
+            var bx:Number = x + 10 + moreT.width + 2;
+            k.fill(g,bx,param3 + 4,badgeT.width + 8,ph - 8,(ph - 8) / 2,k.accent,1);
+            this.add(badgeT,bx + 4,param3 + (ph - badgeT.height) / 2);
          }
-         // A closed outline like "+ More" (the dashed edge read as a broken border); off pills
-         // keep their dashes, which mark them as off.
-         k.outline(g,x,param3,newW,ph,ph / 2,HsbKit.MUTED,1);
-         k.icon(g,"plus",x + 8,param3 + (ph - 12) / 2,12,HsbKit.TEXT,1);
-         var nt:TextField = k.text(13,HsbKit.TEXT);
-         k.put(nt,"New pill");
-         k.fit(nt);
-         this.add(nt,x + 24,param3 + (ph - nt.height) / 2);
-         this.hit(x,param3,newW,ph,"newpill");
-         x += newW + gap;
-         k.fill(g,x,param3,gearW,ph,ph / 2,0x1A2128,1);
-         k.outline(g,x,param3,gearW,ph,ph / 2,HsbKit.EDGE_HI,1);
-         k.icon(g,"gear",x + (gearW - 14) / 2,param3 + (ph - 14) / 2,14,HsbKit.TEXT,1);
-         this.hit(x,param3,gearW,ph,"pillgear");
-         return param3 + ph + 10;
+         k.icon(g,"chevD",x + moreW - 6 - 14,param3 + (ph - 14) / 2,14,lit ? k.accent : HsbKit.LABEL,1);
+         this.hit(x,param3,moreW,ph,"more");
+         // After More, so the arrows and Tab reach the row's controls left to right.
+         this.hit(plusX,param3,ph,ph,"newpill");
+         this.hit(gearX,param3,ph,ph,"pillgear");
+         return param3 + ph;
       }
 
-      // Mockup 1 pill sizes around the name: on pills hold a check and a diamond, off pills a
-      // diamond, the More and New pill buttons a plus.
+      // Purpose: the widest a pinned pill may be so the pinned pills fit the bar.
+      // Inputs: the pinned pills and the room they share (gaps taken off). Outputs:
+      //    a width no pill is drawn past: Number.MAX_VALUE when they fit as they
+      //    are; else the cap that shares the room, where a pill narrower than its
+      //    share leaves the rest to the longer ones; never under PILL_MIN.
+      // Dependencies: pillWidth, HsbPillModel.isOn. At most MAX_PINNED pills, so the
+      //    passes are a handful of sums. Called by paintPills, on a paint only.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function pillCap(param1:Array, param2:Number):Number
+      {
+         var n:int = param1.length;
+         if(n == 0) { return Number.MAX_VALUE; }
+         var cap:Number = Number.MAX_VALUE;
+         var pass:int = 0;
+         while(pass <= n)
+         {
+            var kept:Number = 0;
+            var wide:int = 0;
+            var i:int = 0;
+            while(i < n)
+            {
+               var w:Number = this.pillWidth(String(param1[i].name),this.hsb.pills.isOn(String(param1[i].id)) ? PILL_ON : PILL_OFF);
+               if(w <= cap) { kept += w; }
+               else { wide++; }
+               i++;
+            }
+            // First pass: everything fits as it is. Later passes: the pills wider
+            // than the cap share what the narrower ones leave, until that settles.
+            if(pass == 0)
+            {
+               if(kept <= param2) { return Number.MAX_VALUE; }
+               cap = param2 / n;
+            }
+            else
+            {
+               if(wide == 0) { break; }
+               var next:Number = (param2 - kept) / wide;
+               if(next <= cap + 0.01) { break; }
+               cap = next;
+            }
+            pass++;
+         }
+         return Math.max(this.kit.u(PILL_MIN),cap);
+      }
+
+      // Mockup 1 pill sizes around the name: on pills hold a check and a diamond, off
+      // pills a diamond.
       private function pillWidth(param1:String, param2:int):Number
       {
          // One measuring field for every pill, not a new one per pill per paint.
@@ -7223,8 +7718,7 @@ package
          var t:TextField = this.pillMeasure;
          this.kit.put(t,param1);
          if(param2 == PILL_ON) { return t.textWidth + 52; }
-         if(param2 == PILL_OFF) { return t.textWidth + 36; }
-         return t.textWidth + 37;
+         return t.textWidth + 36;
       }
 
       // ---- column widths --------------------------------------------------------------------
@@ -7640,8 +8134,7 @@ package
                var how:TextField = k.text(13,HsbKit.MUTED);
                if(this.findInPills())
                {
-                  var onePill:Boolean = this.hsb.pills.onFor(this.tabId).length == 1;
-                  k.put(how,"Find looked in what the " + (onePill ? "pill lists" : "pills list") + " \u00B7 " + String(this.scopeLabels()[1]) + " above searches without " + (onePill ? "it" : "them"));
+                  k.put(how,this.findPillHint());
                }
                else if(searching && this.findEverywhere())
                {

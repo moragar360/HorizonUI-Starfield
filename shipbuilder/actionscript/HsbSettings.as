@@ -99,7 +99,7 @@ package
             {p:"place",k:"margin",n:"SCREEN MARGIN",d:"Space between the panels and the screen edge.",more:"Space between the panels and the screen edge.",kind:"step"},
             {p:"place",k:"scale",n:"UI SCALE",d:"Size of every builder panel. Default 1.0.",more:"Size of every builder panel. Default 1.0.",kind:"step"},
             {p:"place",k:"remember",n:"REMEMBER MY LAYOUT",d:"Keeps panel positions for the next visit.",more:"Keeps panel positions for the next visit.",kind:"toggle"},
-            {p:"place",k:"browserw",n:"PARTS WINDOW WIDTH",d:"How wide the parts window is. Default is the current width.",more:"How wide the parts window is. Each step adds about one column. Default is the current width. It stays on the screen.",kind:"step"},
+            {p:"place",k:"browserw",n:"PARTS WINDOW WIDTH",d:"How wide the parts window is. Default is the built-in width.",more:"How wide the parts window is. Each step adds about one column. Default is the built-in width. It stays on the screen.",kind:"step"},
             {p:"accent",k:"accent",n:"ACCENT",d:"Buttons, the open tab, and highlights.",more:"Buttons, the open tab, and highlights. GOLD is the default. CUSTOM shows a hex box.",kind:"drop"},
             {p:"accent",k:"follow",n:"FOLLOW HORIZON HUD ACCENT",d:"Uses the main mod's accent when that menu is loaded.",more:"Uses the main mod's accent when that menu is loaded.",kind:"toggle"},
             {p:"accent",k:"hex",n:"CUSTOM HEX",d:"Six digits. Enter applies it.",more:"Six digits. Enter applies it. Shown when Accent is CUSTOM.",kind:"hex"},
@@ -132,6 +132,13 @@ package
             var id:String = String(PANEL_ROWS[i][0]);
             open[id] = h.collapsed[id] != true;
             start[id] = h.startOpen[id] != false;
+            i++;
+         }
+         // The parts window's header sub-panels: Reset opens them, Cancel puts them back.
+         i = 0;
+         while(i < HorizonShipBuilder.SUBPANELS.length)
+         {
+            open[String(HorizonShipBuilder.SUBPANELS[i])] = h.collapsed[String(HorizonShipBuilder.SUBPANELS[i])] != true;
             i++;
          }
          return {"accent":h.accent,"hex":h.accentHex,"follow":h.follow,"opacity":h.opacity,"margin":h.margin,"browserw":h.browserWidth,"scale":h.uiScale,"density":h.density,"bymaker":h.groupMode,"remember":h.rememberLayout,"partmenu":h.partMenu,"notice":h.showConflict,"probeui":h.probeOverlay,"keyhide":h.keyHide,"keyfind":h.keyFind,"keyassign":h.keyAssign,"open":open,"start":start,"cols":this.copyFields(h.columnSets),"lay":this.copyFields(h.lay),"barDx":h.barDx,"barDy":h.barDy};
@@ -1097,7 +1104,7 @@ package
       // Purpose: the options of one value row. Inputs: the row key.
       // Outputs: {label, value} rows, in order. Each width is about one more list
       //    column; margins and scales are steps you can see.
-      // Dependencies: HsbKit.lrg for the built-in browser width.
+      // Dependencies: HsbBrowser.builtWidth for the built-in browser width.
       // Author: Moragar. Last modified: 2026-12-07.
       private function dropOptions(param1:String):Array
       {
@@ -1105,10 +1112,10 @@ package
          var i:int;
          if(param1 == "browserw")
          {
-            var built:int = this.kit.lrg ? 560 : 501;
+            var built:int = HsbBrowser.builtWidth(this.kit.lrg);
             out.push({"label":"Default (" + built + ")","value":0});
             var add:int = 1;
-            while(built + add * 80 <= 980)
+            while(built + add * 80 <= HsbBrowser.MAX_W)
             {
                out.push({"label":(built + add * 80) + "  \u00B7  +" + add + (add == 1 ? " column" : " columns"),"value":built + add * 80});
                add++;
@@ -1222,8 +1229,8 @@ package
          else if(param1 == "browserw")
          {
             // 0 is the built-in width; the window never goes narrower than that.
-            var built:int = this.kit.lrg ? 560 : 501;
-            h.browserWidth = int(param2) <= built ? 0 : HorizonShipBuilder.clampInt(int(param2),built,980);
+            var built:int = HsbBrowser.builtWidth(this.kit.lrg);
+            h.browserWidth = int(param2) <= built ? 0 : HorizonShipBuilder.clampInt(int(param2),built,HsbBrowser.MAX_W);
             if(h.browser != null) { h.browser.invalidate(); }
          }
          else if(param1 == "scale")
@@ -1434,6 +1441,13 @@ package
             if(wasOpen != isOpen) { h.setSetting("Panels",id,isOpen ? "1" : "0"); }
             i++;
          }
+         i = 0;
+         while(i < HorizonShipBuilder.SUBPANELS.length)
+         {
+            var sub:String = String(HorizonShipBuilder.SUBPANELS[i]);
+            if((b.open[sub] == true) != (h.collapsed[sub] != true)) { h.setSetting("Panels",sub,h.collapsed[sub] != true ? "1" : "0"); }
+            i++;
+         }
          this.commitColumns(b);
          if(this.resetPending) { h.clearLayoutSaved(); }
          h.saveSettings();
@@ -1488,6 +1502,14 @@ package
             var id:String = String(PANEL_ROWS[i][0]);
             this.setPanel(id,b.open[id] == true);
             h.startOpen[id] = b.start[id] != false;
+            i++;
+         }
+         i = 0;
+         while(i < HorizonShipBuilder.SUBPANELS.length)
+         {
+            var sub:String = String(HorizonShipBuilder.SUBPANELS[i]);
+            if(b.open[sub] == true) { delete h.collapsed[sub]; }
+            else { h.collapsed[sub] = true; }
             i++;
          }
          this.restoreFields(h.columnSets,b.cols);
@@ -1558,6 +1580,12 @@ package
             var id:String = String(PANEL_ROWS[i][0]);
             if(h.collapsed[id] == true) { delete h.collapsed[id]; }
             h.startOpen[id] = true;
+            i++;
+         }
+         i = 0;
+         while(i < HorizonShipBuilder.SUBPANELS.length)
+         {
+            delete h.collapsed[String(HorizonShipBuilder.SUBPANELS[i])];
             i++;
          }
          this.restoreFields(h.columnSets,{});

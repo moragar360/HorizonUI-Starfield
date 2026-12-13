@@ -83,16 +83,22 @@
 //    through the game's own list, preview and apply. Add Parts is as before after it.
 // Section 14 covers where Find looks while a pill is on. It starts inside the pill:
 //    the text narrows the parts the pill lists, the ones of other tabs included, and
-//    finds no part the pill leaves out. The FIND IN switch sets it to the categories:
+//    finds no part the pill leaves out. The FIND IN switch (the pill, the category
+//    shown, every category) sets it to the categories:
 //    every category, or the open one when the title is set to it, with the pill left
 //    out of the search and still on. With no text the pill filters either way. The
 //    choice is kept across tabs, a pick from the every-category results keeps them
 //    listed on a tab where a pill is on, and the Upgrade Ship list has no such choice.
+// Section 15 covers the header of the parts window: three pills can be pinned to the
+//    bar of a tab, the pins are the pills' inRow flags and are saved with the profile,
+//    the More list has every pill with its pin and stays open on a pin press, and
+//    each of the Categories, Search and Pills sub-panels folds on its own or all at
+//    once, with the choice written to [Panels] of the settings file.
 // Inputs: HSB_AS_DIR, the folder with the .as files (default: ../actionscript), so the
 //    same test can be pointed at another revision's sources.
 // Run: node shipbuilder/tests/parts_view_test.js
 // Dependencies: lib/as_harness.js. No game, no Flash player, no network.
-// Author: Moragar. Last modified: 2026-12-12.
+// Author: Moragar. Last modified: 2026-12-13.
 "use strict";
 
 const path = require("path");
@@ -165,7 +171,7 @@ function makeWorld(opt) {
 	env.HsbDialog = {
 		menuLater: (kit, hsb, title, items, cb, place) => {
 			hsb.later(() => {
-				const menu = { title, items, boxW: 200, anchorX: -1, anchorY: -1, focused: false, focusFirst() { this.focused = true; }, pick: (data) => cb("moved", data) };
+				const menu = { title, items, boxW: 200, anchorX: -1, anchorY: -1, focused: false, focusFirst() { this.focused = true; }, pick: (data, id) => cb(id || "moved", data) };
 				menus.push(menu);
 				if (place) place(menu);
 				hsb.openPop(menu);
@@ -3996,6 +4002,8 @@ scenario("with a pill on, Find narrows the parts the pill lists", () => {
 	expect(same(w.lines(), ["Hab A", "[From Cockpits 1]", "Cockpit A", "[From Engines 1]", "Engine A"]), "a text that fits parts on three tabs narrows each of them (" + w.lines().join(" | ") + ")");
 	typeFind(w, "hab b");
 	expect(w.browser.flat.length === 0 && w.browser.findMissText() === "No matches for \u201Chab b\u201D in Deimos", "a part the pill does not list is not found, and the list says where it looked (" + w.browser.findMissText() + ")");
+	expect(w.browser.findPillHint() === "Find looked in what the pill lists \u00B7 ALL CATEGORIES above searches without it",
+		"the line under it names the side of FIND IN that searches without the pill (" + w.browser.findPillHint() + ")");
 	w.browser.onAct("findclear");
 	expect(same(w.lines(), PILL_LIST), "with the text emptied the pill's list is back");
 });
@@ -4006,18 +4014,20 @@ scenario("the FIND IN switch searches the categories without the pill, and back"
 	w.press("p1");
 	typeFind(w, "engine");
 	w.reset();
-	w.browser.onAct("findscope", 1);
-	expect(w.browser.findPill === false && w.browser.findInPills() === false && w.browser.findEverywhere() === true && w.browser.findListed() === true, "the categories side turns the every-category search on");
+	// With a pill on the switch has three sides: 0 the pill, 1 the category shown, 2 every category.
+	w.browser.onAct("findscope", 2);
+	expect(w.browser.findPill === false && w.browser.findInPills() === false && w.browser.findEverywhere() === true && w.browser.findListed() === true, "the ALL CATEGORIES side turns the every-category search on");
 	expect(same(leafNames(w).sort(), ["Engine A", "Engine B", "Engine C"]) && w.browser.leaves.every((r) => String(r.id).indexOf("find:") === 0), "Find for engine now lists every engine, the other maker's included (" + w.lines().join(" | ") + ")");
 	expect(w.hub.pills.isOn("p1") === true && w.browser.findText === "engine", "the pill stays on and the text stays: only where Find looks changed");
 	expect(w.notes.indexOf("FIND scope=categories") >= 0 && w.notes.join("\n").indexOf("Deimos") < 0, "the log has the choice and no pill name (" + JSON.stringify(w.notes.filter((n) => n.indexOf("FIND scope") === 0)) + ")");
 	w.browser.onAct("findscope", 0);
 	expect(w.browser.findPill === true && same(w.lines(), ["[From Engines 2]", "Engine A", "Engine C"]), "the pill side narrows the pill's parts again (" + w.lines().join(" | ") + ")");
-	// The categories side with the title set to the open category: that category, without the pill.
+	// The side of the category shown: that category, without the pill.
+	w.reset();
 	w.browser.onAct("findscope", 1);
-	w.browser.onAct("scope");
 	typeFind(w, "hab");
-	expect(w.browser.findAll === false && same(w.lines(), ["Hab A", "Hab B", "Hab C"]) && w.reach().length === 0, "with the title on this category Find lists the category's matches, pill or no pill, and no part of another tab (" + w.lines().join(" | ") + ")");
+	expect(w.browser.findPill === false && w.browser.findAll === false && same(w.lines(), ["Hab A", "Hab B", "Hab C"]) && w.reach().length === 0, "on the category's side Find lists the category's matches, pill or no pill, and no part of another tab (" + w.lines().join(" | ") + ")");
+	expect(w.notes.indexOf("FIND scope=category") >= 0, "and the log names that side (" + JSON.stringify(w.notes.filter((n) => n.indexOf("FIND scope") === 0)) + ")");
 	typeFind(w, "hab b");
 	expect(same(w.lines(), ["Hab B"]), "so a part the pill does not list is found there (" + w.lines().join(" | ") + ")");
 	// With no text the pill filters the list whichever side is chosen.
@@ -4027,15 +4037,32 @@ scenario("the FIND IN switch searches the categories without the pill, and back"
 	w.tests = 0;
 	w.browser.onAct("findscope", 0);
 	w.browser.onAct("findscope", 1);
-	expect(w.list.feeds === 0 && w.tests === 0 && same(w.lines(), PILL_LIST), "and a press on the switch then builds and feeds nothing");
+	expect(w.list.feeds === 0 && w.tests === 0 && same(w.lines(), PILL_LIST), "and a press between the pill and the category then builds and feeds nothing");
 	// The choice is kept on another tab, where the same pill is on.
-	w.browser.onAct("scope");
+	w.browser.onAct("findscope", 2);
+	expect(w.browser.findAll === true && w.browser.findPill === false, "ALL CATEGORIES sets Find to every category again");
 	w.browser.onAct("cat", String(w.tile(["Engines"]).id));
 	typeFind(w, "cockpit");
 	expect(w.browser.findPill === false && same(leafNames(w).sort(), ["Cockpit A", "Cockpit B"]), "the choice is kept on the next tab (" + w.lines().join(" | ") + ")");
 	// Clear all turns the pill off: the choice is gone and Find is every category, as before.
 	w.browser.onAct("clear");
-	expect(w.browser.pillScope() === false && w.browser.findEverywhere() === true, "with the pill off the switch is gone");
+	expect(w.browser.pillScope() === false && w.browser.findEverywhere() === true, "with the pill off the pill's side is gone");
+	// With no pill on the switch has the two categories sides: 0 the category shown, 1 every category.
+	expect(same(w.browser.scopeLabels(16), ["ENGINES", "ALL CATEGORIES"]), "the switch then reads the category and ALL CATEGORIES (" + JSON.stringify(w.browser.scopeLabels(16)) + ")");
+	w.reset();
+	w.browser.onAct("findscope", 0);
+	expect(w.browser.findAll === false && w.browser.findEverywhere() === false && w.notes.indexOf("FIND scope=category") >= 0, "its first side is then the category shown");
+	w.browser.onAct("findscope", 1);
+	expect(w.browser.findAll === true && w.browser.findEverywhere() === true && w.notes.indexOf("FIND scope=categories") >= 0, "and its second every category");
+	// A press on the two-sided switch is no choice to leave the pills: a pill turned on after it starts Find inside the pill.
+	const fresh = reachWorld();
+	fresh.add(deimosPill());
+	fresh.browser.onAct("findscope", 0);
+	fresh.browser.onAct("findscope", 1);
+	expect(fresh.browser.findPill === true && fresh.browser.findAll === true, "with no pill on, the switch's presses leave the pills' side as it was");
+	fresh.press("p1");
+	expect(fresh.browser.pillScope() === true && fresh.browser.findInPills() === true, "so the pill turned on next is where Find looks first");
+	expect(String(w.Browser.proto.onAct).indexOf('"scope"') < 0, "the press on the category title is gone: the switch is the one control for it");
 	const src = String(w.Browser.proto.pillScope) + String(w.Browser.proto.findInPills) + String(w.Browser.proto.pillsOut) + String(w.Browser.proto.scopeLabels) + String(w.Browser.proto.paintFindScope);
 	expect(!/ENTER_FRAME|Timer|addEventListener|getTimer/.test(src), "the switch adds no timer, no listener and no per-frame work");
 });
@@ -4049,9 +4076,11 @@ scenario("several pills: Find narrows what all of them list, or leaves all of th
 	expect(same(w.lines(), ["[From Engines 1]", "Engine A"]), "two pills on: the one part both name (" + w.lines().join(" | ") + ")");
 	typeFind(w, "cockpit");
 	expect(w.browser.flat.length === 0 && w.browser.findMissText() === "No matches for \u201Ccockpit\u201D in the 2 pills that are on", "a part only one pill names is not found inside the two (" + w.browser.findMissText() + ")");
-	w.browser.onAct("findscope", 1);
-	expect(same(leafNames(w).sort(), ["Cockpit A", "Cockpit B"]), "the categories side finds both cockpits (" + w.lines().join(" | ") + ")");
-	expect(same(w.browser.scopeLabels(), ["2 PILLS", "ALL CATEGORIES"]), "the switch names how many pills and where else Find can look (" + JSON.stringify(w.browser.scopeLabels()) + ")");
+	expect(w.browser.findPillHint() === "Find looked in what the pills list \u00B7 ALL CATEGORIES above searches without them",
+		"with two pills on the line under it speaks of them both (" + w.browser.findPillHint() + ")");
+	w.browser.onAct("findscope", 2);
+	expect(same(leafNames(w).sort(), ["Cockpit A", "Cockpit B"]), "the ALL CATEGORIES side finds both cockpits (" + w.lines().join(" | ") + ")");
+	expect(same(w.browser.scopeLabels(16), ["2 PILLS", "HABS", "ALL CATEGORIES"]), "the switch names how many pills and where else Find can look (" + JSON.stringify(w.browser.scopeLabels(16)) + ")");
 });
 
 scenario("a pick from the every-category results keeps them listed on a tab where a pill is on", () => {
@@ -4082,6 +4111,175 @@ scenario("the Upgrade Ship list has no such choice: a pill and Find both narrow 
 	expect(w.browser.pillScope() === false && w.browser.pillsOut() === false && w.browser.findEverywhere() === false, "above the upgrades the choice is not offered");
 	typeFind(w, "c");
 	expect(same(w.lines(), ["Engine C"]), "the pill and the text both narrow the upgrades, whatever the switch was left on (" + w.lines().join(" | ") + ")");
+});
+
+// ---- 15. pinned pills, the More list and the header's sub-panels ---------------------------
+
+// Purpose: reachWorld with what section 15 needs from the hub: the real sub-panel ids
+//    and setFolds, a pill profile "file" that records each save, and the folds map.
+// Outputs: the world; w.files is every profile text saved, w.repaints counts invalidate.
+function headerWorld() {
+	const w = reachWorld();
+	w.env.HorizonShipBuilder = Object.assign({}, w.env.HorizonShipBuilder, {
+		FOLD_CATEGORIES: w.Hub.statics.FOLD_CATEGORIES, FOLD_SEARCH: w.Hub.statics.FOLD_SEARCH, FOLD_PILLS: w.Hub.statics.FOLD_PILLS, SUBPANELS: w.Hub.statics.SUBPANELS,
+	});
+	// The profile's writer uses an ActionScript operator this harness does not convert,
+	// so Node's own writer stands in for it; the reader is the movie's.
+	const json = w.env.HsbJson;
+	w.env.HsbJson = new Proxy({}, { get: (target, name) => (name === "stringify" ? (value) => JSON.stringify(value) : json[name]) });
+	w.files = [];
+	w.saveOk = true;
+	Object.assign(w.hub, {
+		collapsed: {}, rememberLayout: true, browser: w.browser, setFolds: w.Hub.proto.setFolds,
+		savePills: () => { if (!w.saveOk) return false; w.files.push(w.hub.pills.save()); return true; },
+	});
+	// Nothing is painted in this world, so the More button has no place to hang its list from.
+	if (!w.browser.hits) w.browser.hits = [];
+	w.repaints = 0;
+	const invalidate = w.browser.invalidate;
+	w.browser.invalidate = function () { w.repaints++; invalidate.call(this); };
+	// Five pills of the player's own, none pinned, after the four shipped ones.
+	for (const id of ["a", "b", "c", "d", "e"]) w.add({ id, name: "Pill " + id.toUpperCase(), inRow: false, rules: [{ field: "maker", op: "anyOf", values: ["Deimos"] }] });
+	w.pinnedIds = (tab) => w.hub.pills.pinned(tab || "Habs").map((p) => String(p.id));
+	return w;
+}
+
+scenario("the pills bar holds three pinned pills a tab, and the pins are saved with the pills", () => {
+	const w = headerWorld();
+	const m = w.hub.pills;
+	expect(w.Model.statics.MAX_PINNED === 3, "three pills can be pinned (" + w.Model.statics.MAX_PINNED + ")");
+	expect(w.pinnedIds().length === 0 && w.Model.statics.starters().every((p) => p.inRow === false), "the shipped pills start unpinned, as before");
+	expect(m.setPin("a", "Habs", true) && m.setPin("b", "Habs", true) && m.setPin("c", "Habs", true) && same(w.pinnedIds(), ["a", "b", "c"]), "three pins are taken (" + w.pinnedIds().join(",") + ")");
+	expect(m.setPin("d", "Habs", true) === false && m.byId("d").inRow === false && same(w.pinnedIds(), ["a", "b", "c"]), "a fourth is refused and changes nothing");
+	expect(m.isPinned("b", "Habs") === true && m.isPinned("d", "Habs") === false, "isPinned tells them apart");
+	expect(m.setPin("a", "Habs", true) === false && m.setPin("d", "Habs", false) === false && m.setPin("nope", "Habs", true) === false, "a pin already as asked, or of no pill, reports no change");
+	expect(m.setPin("a", "Habs", false) === true && m.setPin("d", "Habs", true) === true && same(w.pinnedIds(), ["b", "c", "d"]), "with one taken off another can be pinned; the bar keeps the pills' own order (" + w.pinnedIds().join(",") + ")");
+	// The pins are the pills' inRow flags, so the profile text holds them. (The loader
+	// keeps a flag as it was written, HsbPillModel.clean; this harness cannot run the
+	// loader, so tests/probe_logic_test.cpp holds that line.)
+	const saved = JSON.parse(m.save());
+	expect(same(saved.pills.filter((p) => p.inRow === true).map((p) => p.id), ["b", "c", "d"]) && saved.pills.filter((p) => p.inRow === false).length === saved.pills.length - 3, "the saved profile flags the three pinned pills and no other (" + saved.pills.filter((p) => p.inRow === true).map((p) => p.id).join(",") + ")");
+	expect(saved.version === w.Model.statics.VERSION && same(Object.keys(saved).sort(), ["pills", "type", "version"]) && saved.pills.every((p) => same(Object.keys(p).sort(), ["columns", "id", "inRow", "match", "name", "rules", "tabs"])), "the file's version and keys are unchanged: no new key and no new file");
+	// A pill of one tab is pinned there only.
+	w.add({ id: "eng", name: "Engines only", tabs: ["Engines"], inRow: false, rules: [{ field: "maker", op: "anyOf", values: ["Deimos"] }] });
+	expect(m.setPin("eng", "Engines", true) === false, "a pill of another tab cannot be pinned past the three of that tab");
+	m.setPin("b", "Engines", false);
+	expect(m.setPin("eng", "Engines", true) === true && same(w.pinnedIds("Engines"), ["c", "d", "eng"]) && same(w.pinnedIds("Habs"), ["c", "d"]), "pinned on its tab, it takes no place on another (" + w.pinnedIds("Engines").join(",") + " | " + w.pinnedIds("Habs").join(",") + ")");
+});
+
+scenario("a profile from before with more than three pills flagged shows the first three", () => {
+	const w = headerWorld();
+	const m = w.hub.pills;
+	for (const id of ["a", "b", "c", "d", "e"]) m.byId(id).inRow = true;
+	expect(same(w.pinnedIds(), ["a", "b", "c"]) && m.isPinned("d", "Habs") === false, "the first three are the pinned ones (" + w.pinnedIds().join(",") + ")");
+	expect(m.setPin("d", "Habs", true) === false, "the bar is full, so a fourth is refused");
+	expect(m.setPin("a", "Habs", false) === true && same(w.pinnedIds(), ["b", "c"]), "taking one off leaves two: no flagged pill slips into its place (" + w.pinnedIds().join(",") + ")");
+	expect(m.byId("d").inRow === false && m.byId("e").inRow === false, "the flags past the three were dropped with that change");
+});
+
+scenario("the More list has every pill of the tab with its pin, and a pin press keeps it open", () => {
+	const w = headerWorld();
+	const m = w.hub.pills;
+	for (const id of ["a", "b", "c"]) m.setPin(id, "Habs", true);
+	w.press("d");
+	const rows = w.browser.moreItems();
+	const heads = rows.filter((r) => r.head === true).map((r) => String(r.label));
+	expect(same(heads, ["PINNED TO THE BAR", "NOT PINNED"]), "the list has its two captions (" + JSON.stringify(heads) + ")");
+	const at = (list, id) => list.find((r) => r.data === id);
+	const headAt = rows.findIndex((r) => r.label === "NOT PINNED");
+	expect(same(rows.slice(1, headAt).map((r) => r.data), ["a", "b", "c"]) && rows.slice(1, headAt).every((r) => r.pin === "on" && r.id === "pill"), "the three pinned pills come first, each with a filled pin");
+	expect(same(rows.slice(headAt + 1).map((r) => r.data), ["s-afford", "s-onship", "s-reactor", "s-class", "d", "e"]) && rows.slice(headAt + 1).every((r) => r.pin === "full"), "then every other pill of the tab, the shipped ones included; with three pinned their pins are closed");
+	expect(at(rows, "d").on === true && at(rows, "a").on === false && at(rows, "s-onship").dim === true && at(rows, "s-onship").note === "Not available", "a row says whether its pill is on, and a pill with no game data behind it is dim");
+	// A pin press: the pill leaves the bar, the profile is saved once, the bar is drawn again.
+	w.reset();
+	w.repaints = 0;
+	const after = w.browser.togglePin("c");
+	expect(same(w.pinnedIds(), ["a", "b"]) && w.files.length === 1 && w.repaints === 1, "unpinning saves the profile once and asks for one repaint (" + w.files.length + ", " + w.repaints + ")");
+	expect(at(after, "c").pin === "off" && at(after, "e").pin === "off" && at(after, "a").pin === "on" && after.findIndex((r) => r.data === "c") > after.findIndex((r) => r.label === "NOT PINNED"), "the rows handed back have the pill under NOT PINNED and the pins open again");
+	expect(same(w.notes.filter((n) => n.indexOf("PILLS pinned") === 0), ["PILLS pinned=2 of 3"]) && w.notes.join("\n").indexOf("Pill ") < 0, "the log has the count and no pill name (" + JSON.stringify(w.notes.filter((n) => n.indexOf("PILLS pinned") === 0)) + ")");
+	expect(JSON.parse(w.files[0]).pills.filter((p) => p.inRow === true).map((p) => p.id).join(",") === "a,b", "and the saved profile has the two pins");
+	w.browser.togglePin("d");
+	expect(same(w.pinnedIds(), ["a", "b", "d"]) && w.files.length === 2, "a pin press on an open pin pins it (" + w.pinnedIds().join(",") + ")");
+	const full = w.browser.togglePin("e");
+	expect(same(w.pinnedIds(), ["a", "b", "d"]) && w.files.length === 2 && at(full, "e").pin === "full", "with three pinned a fourth press changes and saves nothing");
+	// A profile that cannot be written now keeps no pin in memory either.
+	w.saveOk = false;
+	w.browser.togglePin("d");
+	expect(same(w.pinnedIds(), ["a", "b", "d"]) && w.files.length === 2, "a pin the profile cannot save is put back");
+	w.saveOk = true;
+	// The list as the More button opens it.
+	w.menus.length = 0;
+	w.browser.onAct("more");
+	const menu = w.menus[0];
+	expect(menu !== undefined && menu.title === "PILLS" && same(menu.items.map((r) => r.data), w.browser.moreItems().map((r) => r.data)) && typeof menu.pinFn === "function", "More opens the PILLS list with the pin handler set");
+	const handed = menu.pinFn("d");
+	expect(same(w.pinnedIds(), ["a", "b"]) && Array.isArray(handed) && at(handed, "d").pin === "off", "the list's pin press goes through the same handler and gets the new rows");
+	expect(m.isOn("d") === true, "a pin press does not turn the pill on or off");
+	menu.pick("d", "pill");
+	expect(m.isOn("d") === false && w.files.length === 3, "a press on the row turns the pill off, as before, and saves nothing more");
+	const src = String(w.Browser.proto.moreItems) + String(w.Browser.proto.togglePin) + String(w.Browser.proto.openMore) + String(w.Model.proto.setPin) + String(w.Model.proto.pinned);
+	expect(!/ENTER_FRAME|Timer|addEventListener|getTimer/.test(src), "pins add no timer, no listener and no per-frame work");
+});
+
+scenario("each header sub-panel folds on its own, all three at once, and the choice is saved", () => {
+	const w = headerWorld();
+	const ids = w.Hub.statics.SUBPANELS;
+	expect(same(ids, ["BrowserCategories", "BrowserSearch", "BrowserPills"]), "the sub-panels are Categories, Search and Pills, in that order (" + ids.join(",") + ")");
+	const panelSets = () => w.settings.filter((s) => s.section === "Panels").map((s) => s.key + "=" + s.value);
+	w.reset();
+	w.settings.length = 0;
+	w.saves = 0;
+	w.repaints = 0;
+	w.browser.onAct("fold", "BrowserCategories");
+	expect(w.hub.collapsed.BrowserCategories === true && w.browser.subFolded("BrowserCategories") === true && w.browser.subFolded("BrowserSearch") === false, "a press on the Categories caption folds Categories alone");
+	expect(same(panelSets(), ["BrowserCategories=0"]) && w.saves === 1 && w.repaints === 1, "one setting is written, the file is saved once and one repaint is asked for (" + JSON.stringify(panelSets()) + ", " + w.saves + ", " + w.repaints + ")");
+	expect(w.notes.indexOf("FOLD BrowserCategories=1") >= 0, "the log has the fold");
+	w.browser.onAct("fold", "BrowserCategories");
+	expect(w.hub.collapsed.BrowserCategories === undefined && same(panelSets(), ["BrowserCategories=0", "BrowserCategories=1"]) && w.saves === 2, "a press on its chip opens it again and saves that");
+	// Any combination.
+	w.browser.onAct("fold", "BrowserPills");
+	w.browser.onAct("fold", "BrowserSearch");
+	expect(w.browser.subFolded("BrowserPills") && w.browser.subFolded("BrowserSearch") && !w.browser.subFolded("BrowserCategories"), "Search and Pills fold while Categories stays open");
+	// COLLAPSE ALL writes only what changes, in one save.
+	w.settings.length = 0;
+	w.saves = 0;
+	w.repaints = 0;
+	w.browser.onAct("foldall", true);
+	expect(ids.every((id) => w.browser.subFolded(id)) && same(panelSets(), ["BrowserCategories=0"]) && w.saves === 1 && w.repaints === 1, "COLLAPSE ALL folds the one still open: one setting, one save, one repaint (" + JSON.stringify(panelSets()) + ")");
+	w.browser.onAct("foldall", true);
+	expect(w.saves === 1 && w.repaints === 1 && panelSets().length === 1, "pressed again it changes nothing, so it writes nothing and draws nothing");
+	w.settings.length = 0;
+	w.saves = 0;
+	w.browser.onAct("foldall", false);
+	expect(ids.every((id) => !w.browser.subFolded(id)) && same(panelSets(), ["BrowserCategories=1", "BrowserSearch=1", "BrowserPills=1"]) && w.saves === 1, "EXPAND ALL opens all three with one save (" + JSON.stringify(panelSets()) + ")");
+	// Only the sub-panels: a window's id is not a sub-panel.
+	w.hub.setFolds(["Power", "Browser"], true);
+	expect(w.hub.collapsed.Power === undefined && w.hub.collapsed.Browser === undefined && w.saves === 1, "setFolds takes sub-panel ids only");
+	// With Remember my layout off the folds work and nothing is written.
+	w.hub.rememberLayout = false;
+	w.settings.length = 0;
+	w.saves = 0;
+	w.browser.onAct("fold", "BrowserPills");
+	expect(w.browser.subFolded("BrowserPills") && w.settings.length === 0 && w.saves === 0, "with Remember my layout off a fold is not written to the file");
+	w.hub.rememberLayout = true;
+	const src = String(w.Hub.proto.setFolds) + String(w.Browser.proto.foldSubs) + String(w.Browser.proto.subFolded);
+	expect(!/ENTER_FRAME|Timer|addEventListener|getTimer|callDll/.test(src), "a fold adds no timer, no listener, no per-frame work and no call to the plugin beyond the settings save");
+});
+
+scenario("Find opens a folded Search, and folding Search ends typing", () => {
+	const w = headerWorld();
+	w.browser.onAct("fold", "BrowserSearch");
+	expect(w.browser.subFolded("BrowserSearch") === true && w.browser.findOn === false, "Search is folded");
+	w.browser.onAct("find");
+	expect(w.browser.subFolded("BrowserSearch") === false && w.browser.findOn === true, "the Find key (or the SEARCH chip's field) opens Search and starts typing");
+	w.browser.onChar("h".charCodeAt(0));
+	w.browser.applyFind();
+	w.browser.onAct("fold", "BrowserSearch");
+	expect(w.browser.subFolded("BrowserSearch") === true && w.browser.findOn === false && w.browser.findText === "h", "folding Search ends typing and keeps the text (the SEARCH chip then says ON)");
+	w.browser.onAct("foldall", true);
+	w.browser.onAct("find");
+	w.browser.onAct("foldall", true);
+	expect(w.browser.findOn === false && w.browser.subFolded("BrowserSearch") === true, "COLLAPSE ALL ends typing too");
 });
 
 console.log("");
