@@ -43,8 +43,48 @@ package
          this.draft = param4 != null ? HsbPillModel.clean(param4) : null;
          if(this.draft == null) { this.draft = {"id":"","name":"","tabs":[this.tabId],"match":"all","inRow":true,"rules":[],"columns":null}; }
          if(this.draft.rules == null) { this.draft.rules = []; }
+         this.startPin();
          this.paint();
          if(param4 == null) { this.startName(); }
+      }
+
+      // Purpose: set the pin switch as the bar has the pill when the editor opens.
+      // Inputs: orig and draft. Outputs: draft.inRow. A new pill starts pinned only
+      //    while its tab's bar has a place; it used to start pinned always, so a
+      //    fourth was saved as pinned and never shown. A pill whose flag is past the
+      //    limit (drawn as not pinned on the bar) opens with the switch off.
+      // Dependencies: pinBlocked, HsbPillModel.isPinned and pinTab.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function startPin():void
+      {
+         if(this.orig == null) { this.draft.inRow = this.pinBlocked().length == 0; }
+         else { this.draft.inRow = this.hsb.pills.isPinned(String(this.draft.id),HsbPillModel.pinTab(this.draft,this.tabId)); }
+      }
+
+      // Purpose: the PIN TO PILLS BAR switch. Inputs: none. Outputs: draft.inRow
+      //    flipped; a pin that has no place on a bar the pill would show on is
+      //    refused and problem holds the warning, so the fourth pin is never taken
+      //    silently. Dependencies: pinBlocked. Runs on a press only.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function pressPin():void
+      {
+         if(this.draft.inRow == false && this.pinBlocked().length > 0) { this.problem = this.pinBlocked(); }
+         else { this.draft.inRow = this.draft.inRow == false; }
+      }
+
+      // Purpose: the APPLIES TO choice. Inputs: true for ALL TABS, false for the
+      //    open tab. Outputs: draft.tabs. The pin goes with the pill to the bars of
+      //    its new tabs: when one of them is full the pin comes off and problem
+      //    holds the warning. Dependencies: pinBlocked. Runs on a press only.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function setScope(param1:Boolean):void
+      {
+         this.draft.tabs = param1 ? ["*"] : [this.tabId];
+         if(this.draft.inRow != false && this.pinBlocked().length > 0)
+         {
+            this.draft.inRow = false;
+            this.problem = this.pinBlocked();
+         }
       }
 
       private function rules():Array
@@ -166,10 +206,15 @@ package
          {
             var pt:TextField = k.text(13,HsbKit.RED,true);
             k.put(pt,this.problem);
-            k.fit(pt,w - pad * 2 - k.u(300));
+            // A notice too long to stand beside the buttons (a pin warning that names
+            // another tab) takes the row above them, so it is read whole.
+            var beside:Number = w - pad * 2 - k.u(300);
+            var above:Boolean = pt.textWidth > beside;
+            k.fit(pt,above ? w - pad * 2 - 34 : beside);
             k.fill(g,pad,y,pt.width + 34,bh,bh / 2,HsbKit.RED_BG,1);
             k.icon(g,"warn",pad + 10,y + (bh - 14) / 2,14,HsbKit.RED,1);
             this.add(pt,pad + 28,y + (bh - pt.height) / 2);
+            if(above) { y += bh + 10; }
          }
          else
          {
@@ -444,8 +489,8 @@ package
             case "name": this.startName(); return;
             case "num": this.startNumber(int(param2)); return;
             case "match": this.draft.match = int(param2) == 1 ? "any" : "all"; break;
-            case "applies": this.draft.tabs = int(param2) == 1 ? ["*"] : [this.tabId]; break;
-            case "inrow": this.draft.inRow = this.draft.inRow == false; break;
+            case "applies": this.setScope(int(param2) == 1); break;
+            case "inrow": this.pressPin(); break;
             case "bool": if(rule != null) { rule.value = rule.value == false; } break;
             case "rmrule": if(rule != null) { this.rules().splice(int(param2),1); } break;
             case "chipx":
@@ -581,6 +626,8 @@ package
          else if(this.rules().length == 0) { this.problem = "Add at least one rule"; }
          else if(this.orig == null && model.pills.length >= HsbPillModel.MAX_PILLS) { this.problem = "20 pills is the most; remove one first"; }
          else { this.problem = this.emptyRule(); }
+         // The last guard of the pin limit: nothing saved here can put a fourth pin on a bar.
+         if(this.problem.length == 0 && this.draft.inRow != false) { this.problem = this.pinBlocked(); }
          if(this.problem.length > 0)
          {
             this.paint();
@@ -609,6 +656,19 @@ package
          }
          this.browser.afterPills();
          this.hsb.closePop(this,true);
+      }
+
+      // Purpose: the warning to show when this pill cannot be pinned because a pills
+      //    bar it would show on is full.
+      // Inputs: the draft (its id and tabs). Outputs: "" when a pin fits; else the
+      //    warning ("Max 3 pinned ... unpin one first"), which names the full tab when
+      //    that is not the open one. Dependencies: HsbPillModel.pinBlock and pinTab,
+      //    HsbBrowser.pinWarning. Runs on a press only.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function pinBlocked():String
+      {
+         var tab:String = this.hsb.pills.pinBlock(this.draft,HsbPillModel.pinTab(this.draft,this.tabId));
+         return tab != null ? this.browser.pinWarning(tab) : "";
       }
 
       private function emptyRule():String

@@ -9,7 +9,8 @@ package
    // Inputs: a title and item rows {label, id, data, on, dim, note, accent, right, head, pin}
    //    from the owner; pointer and keys routed by HorizonShipBuilder. A head row is a
    //    caption between rows and takes no press. A row with a pin ("on", "off" or "full")
-   //    has a pin button at its right end, which calls pinFn and leaves the menu open.
+   //    has a pin button at its right end, which calls pinFn and leaves the menu open; a
+   //    pin the owner refused shows the owner's warning (pinNote) under the rows.
    // Outputs: the chosen row through the owner's callback(id, data); the export writes one
    //    new pill file through the DLL's file job (PILLS WRITE user <file>), never over one.
    // Dependencies: HsbBox, HsbKit, HsbPillModel (pill file text), HorizonShipBuilder (openPop,
@@ -47,6 +48,14 @@ package
       // now, which the menu draws without closing. Set by the owner before the menu
       // opens (menuLater's place function).
       internal var pinFn:Function = null;
+      // The warning of the last pin press the owner refused ("Max 3 pinned ..."),
+      // drawn under the rows in place of the hint; "" when the last press changed a
+      // pin. Set by the owner inside pinFn.
+      internal var pinNote:String = "";
+      // False for a menu whose rows are pills of more than one tab (Manage Pills):
+      // the "n/3 pinned" count beside the title would add up several bars, so it is
+      // left out and the hint speaks of each tab's bar.
+      internal var pinTally:Boolean = true;
 
       public function HsbDialog(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:String)
       {
@@ -78,6 +87,10 @@ package
             var d:HsbDialog = menu(param1,param2,param3,param4,param5);
             param2.trail("menu place");
             if(param6 != null) { param6(d); }
+            // The menu was painted before its owner set the pin function: a menu of
+            // pins is painted once more, so a pin on a full bar takes its press and
+            // the pin count follows pinTally. Its size does not change.
+            if(d.pinFn != null) { d.paint(); }
             param2.trail("menu open");
             param2.openPop(d);
          });
@@ -327,6 +340,24 @@ package
             widest = Math.max(widest,probe.textWidth + extra);
             i++;
          }
+         // The line under a menu of pins is never cut short: the menu is at least as
+         // wide as its hint and as the limit's warning, so it keeps its width when a
+         // refused pin shows the warning. A warning that names another tab is longer
+         // and may widen it (onAct places the menu again).
+         var hint:String = "";
+         if(pins)
+         {
+            hint = this.pinTally && pinned >= HsbPillModel.MAX_PINNED ? "Unpin one to pin another." : "Pin up to " + HsbPillModel.MAX_PINNED + " pills to " + (this.pinTally ? "the bar." : "each tab's bar.");
+            var foot:TextField = k.text(12,HsbKit.MUTED);
+            var lines:Array = [hint,HsbPillModel.pinWarning(""),this.pinNote];
+            var f:int = 0;
+            while(f < lines.length)
+            {
+               k.put(foot,String(lines[f]));
+               widest = Math.max(widest,foot.textWidth - 6);
+               f++;
+            }
+         }
          var w:Number = Math.min(k.u(380),widest + pad * 2 + 12);
          var titleH:Number = this.title.length > 0 ? k.u(34) : 8;
          var vis:int = this.items.length < MENU_VIS ? this.items.length : MENU_VIS;
@@ -358,13 +389,18 @@ package
          if(this.title.length > 0) { k.label(this,pad,12,this.title.toUpperCase(),12,k.accent,true,2); }
          if(pins)
          {
-            var full:Boolean = pinned >= HsbPillModel.MAX_PINNED;
-            var count:TextField = k.text(12,full ? k.accent : HsbKit.LABEL,true,0,"right");
-            k.put(count,pinned + "/" + HsbPillModel.MAX_PINNED + " pinned");
-            count.width = k.u(110);
-            this.add(count,w - pad - k.u(110),12);
+            var full:Boolean = this.pinTally && pinned >= HsbPillModel.MAX_PINNED;
+            if(this.pinTally)
+            {
+               var count:TextField = k.text(12,full ? k.accent : HsbKit.LABEL,true,0,"right");
+               k.put(count,pinned + "/" + HsbPillModel.MAX_PINNED + " pinned");
+               count.width = k.u(110);
+               this.add(count,w - pad - k.u(110),12);
+            }
             k.hline(g,pad,h - footH - 2,w - pad * 2,HsbKit.EDGE,1);
-            k.label(this,pad,h - footH + 3,full ? "Unpin one to pin another." : "Pin up to " + HsbPillModel.MAX_PINNED + " pills to the bar.",12,HsbKit.MUTED,false,0,w - pad * 2);
+            // A refused pin says why, in the warning color, until the next pin press.
+            var warned:Boolean = this.pinNote.length > 0;
+            k.label(this,pad,h - footH + 3,warned ? this.pinNote : hint,12,warned ? HsbKit.ORANGE : HsbKit.MUTED,false,0,w - pad * 2);
          }
          var y:Number = titleH;
          if(this.items.length == 0) { k.label(this,pad,y + 6,"Nothing here yet",13,HsbKit.MUTED); }
@@ -400,13 +436,13 @@ package
                k.fill(g,pad,y + (rowH - 14) / 2,14,14,3,uint(row.swatch),1);
                lx = pad + 22;
             }
-            k.label(this,lx,y + (rowH - k.u(22)) / 2,String(row.label),14,color,row.on == true,0,w - pad * 2 - (row.pin != null && !dim ? k.u(30) : k.u(90)) - pinRoom - (lx - pad));
+            k.label(this,lx,y + (rowH - k.u(22)) / 2,String(row.label),14,color,row.on == true,0,w - pad * 2 - (row.pin != null && row.right == null && !dim ? k.u(30) : k.u(90)) - pinRoom - (lx - pad));
             if(row.right != null)
             {
                var rt:TextField = k.text(12,k.accent,true,1.5,"right");
                k.put(rt,String(row.right));
                rt.width = k.u(90);
-               this.add(rt,w - pad - k.u(90),y + (rowH - rt.height) / 2 + 1);
+               this.add(rt,w - pad - pinRoom - k.u(90),y + (rowH - rt.height) / 2 + 1);
             }
             else if(dim && row.note != null && String(row.note).length > 0)
             {
@@ -420,8 +456,10 @@ package
             if(row.pin != null)
             {
                // The pin: filled in the accent for a pinned row, an outline for one that
-               // can be pinned, and dim with no press while every place is taken. It is
-               // recorded after the row, so a press on it is the pin's, not the row's.
+               // can be pinned, and dim while every place is taken. A dim pin still takes
+               // the press: the owner refuses it and its warning shows under the rows,
+               // where a dead button would leave the player guessing. It is recorded
+               // after the row, so a press on it is the pin's, not the row's.
                var px:Number = w - pad - pinS;
                var py:Number = y + (rowH - pinS) / 2;
                var isPin:Boolean = row.pin == "on";
@@ -429,7 +467,7 @@ package
                k.fill(g,px,py,pinS,pinS,5,isPin ? k.accentDim(0.22) : 0x1A2128,1);
                k.outline(g,px,py,pinS,pinS,5,isPin ? k.accent : (canPin ? HsbKit.EDGE_HI : HsbKit.EDGE),1);
                k.icon(g,isPin ? "pin" : "pinOff",px + 4,py + 4,pinS - 8,isPin ? k.accent : (canPin ? HsbKit.LABEL : HsbKit.DIM),1);
-               if(canPin) { this.hit(px - 2,y,pinS + 4,rowH,"pin",i); }
+               if(canPin || this.pinFn != null) { this.hit(px - 2,y,pinS + 4,rowH,"pin",i); }
             }
             y += rowH;
             i++;
@@ -736,8 +774,11 @@ package
                // The rows change places (a pinned row moves up): the keys' focus goes
                // with the row whose pin was pressed.
                var follow:Boolean = this.focusAt >= 0;
+               var wide:Number = this.boxW;
                this.items = next;
                this.paint();
+               // A warning that names a tab can widen the menu: it is kept on the screen.
+               if(this.boxW != wide) { this.hsb.place(); }
                if(follow) { this.focusData(pinRow.data); }
             }
             return;

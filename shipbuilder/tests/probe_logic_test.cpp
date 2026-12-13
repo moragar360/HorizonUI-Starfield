@@ -6809,23 +6809,64 @@ static void CheckHeaderSubPanels(const fs::path& root)
 			Has(FunctionBody(model, "clean", "internal static"), "out.inRow = param1.inRow != false;") && Has(model, "\"inRow\":false"),
 		"three pills at most are pinned per tab, a fourth is refused, a profile with more flagged shows its first three, and the flag is read from the profile as before");
 	const std::string toggle = FunctionBody(browser, "togglePin");
-	Expect(InOrder(toggle, {"var want:Boolean = !pills.isPinned(param1,this.tabId);", "if(pills.setPin(param1,this.tabId,want))", "if(!this.hsb.savePills()) { pills.setPin(param1,this.tabId,!want); }",
-				"this.hsb.note(\"PILLS pinned=\" + pills.pinned(this.tabId).length + \" of \" + HsbPillModel.MAX_PINNED);", "this.invalidate();", "return this.moreItems();"}) &&
+	Expect(InOrder(toggle, {"this.pinNotice = \"\";", "var tab:String = HsbPillModel.pinTab(p,this.tabId);", "var want:Boolean = !pills.isPinned(param1,tab);",
+				"var block:String = want ? pills.pinBlock(p,tab) : null;", "this.pinNotice = this.pinWarning(block);", "else if(pills.setPin(param1,tab,want))",
+				"if(!this.hsb.savePills()) { pills.setPin(param1,tab,!want); }",
+				"this.hsb.note(\"PILLS pinned=\" + pills.pinned(tab).length + \" of \" + HsbPillModel.MAX_PINNED);", "this.invalidate();",
+				"return param2 ? this.manageItems(false) : this.moreItems();"}) &&
 			CountOf(toggle, "savePills()") == 1 && !Has(toggle, ".name") &&
 			InOrder(FunctionBody(browser, "moreItems"), {"\"PINNED TO THE BAR\"", "\"NOT PINNED\""}) && Has(FunctionBody(browser, "moreItems"), "\"pin\":") &&
 			InOrder(FunctionBody(browser, "openMore"), {"HsbDialog.menuLater(this.kit,this.hsb,\"PILLS\",this.moreItems(),", "self.hsb.pills.toggle(String(param2));",
-				"param9.pinFn = function(param3:*):Array", "return self.togglePin(String(param3));", "self.anchorBelow(param9,\"more\");"}),
+				"param9.pinFn = function(param3:*):Array", "var rows:Array = self.togglePin(String(param3));", "param9.pinNote = self.pinNotice;", "self.anchorBelow(param9,\"more\");"}),
 		"a pin press writes the profile once, is put back when the profile cannot be written, logs a count and no name, and More lists every pill of the tab under its two captions");
 	const std::string menu = FunctionBody(dialog, "paintMenu");
 	const std::string dact = FunctionBody(dialog, "onAct", "override internal");
 	Expect(Has(dialog, "internal var pinFn:Function = null;") &&
-			InOrder(menu, {"pinned += it.pin == \"on\" ? 1 : 0;", "var full:Boolean = pinned >= HsbPillModel.MAX_PINNED;", "k.put(count,pinned + \"/\" + HsbPillModel.MAX_PINNED + \" pinned\");",
-				"full ? \"Unpin one to pin another.\" : \"Pin up to \" + HsbPillModel.MAX_PINNED + \" pills to the bar.\"", "if(row.head == true)",
-				"k.icon(g,isPin ? \"pin\" : \"pinOff\",px + 4,py + 4,pinS - 8,isPin ? k.accent : (canPin ? HsbKit.LABEL : HsbKit.DIM),1);", "if(canPin) { this.hit(px - 2,y,pinS + 4,rowH,\"pin\",i); }"}) &&
+			InOrder(menu, {"pinned += it.pin == \"on\" ? 1 : 0;", "this.pinTally && pinned >= HsbPillModel.MAX_PINNED ? \"Unpin one to pin another.\" : \"Pin up to \" + HsbPillModel.MAX_PINNED + \" pills to \"",
+				"var full:Boolean = this.pinTally && pinned >= HsbPillModel.MAX_PINNED;", "k.put(count,pinned + \"/\" + HsbPillModel.MAX_PINNED + \" pinned\");",
+				"if(row.head == true)",
+				"k.icon(g,isPin ? \"pin\" : \"pinOff\",px + 4,py + 4,pinS - 8,isPin ? k.accent : (canPin ? HsbKit.LABEL : HsbKit.DIM),1);", "if(canPin || this.pinFn != null) { this.hit(px - 2,y,pinS + 4,rowH,\"pin\",i); }"}) &&
 			InOrder(dact, {"if(param1 == \"pin\")", "var next:Array = pinRow != null && this.pinFn != null ? this.pinFn(pinRow.data) as Array : null;", "this.items = next;", "this.paint();",
 				"if(follow) { this.focusData(pinRow.data); }", "return;", "if(param1 != \"row\") { return; }", "if(row == null || row.dim == true || row.head == true) { return; }", "this.hsb.closePop(this,true);"}) &&
 			Has(kit, "case \"pin\":") && Has(kit, "case \"pinOff\":") && Has(kit, "case \"chevDD\":"),
-		"More's list counts the pins on its title line, draws a filled pin for a pinned pill and an outline for the rest, takes no pin press at three, and a pin press leaves the list open with the keys on the same pill");
+		"More's list counts the pins on its title line, draws a filled pin for a pinned pill and an outline for the rest, and a pin press leaves the list open with the keys on the same pill");
+
+	// The pin limit holds in every place a pin can be set: More, Manage Pills and the
+	// pill editor all ask one function, and a refused pin says why.
+	const std::string block = FunctionBody(model, "pinBlock", "internal");
+	const std::string eact = FunctionBody(editor, "onAct", "override internal");
+	Expect(InOrder(block, {"var every:Boolean = own == null || own.indexOf(\"*\") >= 0;", "if(onTab(param1,param2)) { tabs.push(param2); }",
+				"if(every && tabs.indexOf(\"\") < 0) { tabs.push(\"\"); }", "var list:Array = this.pinned(String(tabs[t]));", "if(String(list[i].id) != id) { others++; }",
+				"if(others >= MAX_PINNED) { return String(tabs[t]); }", "return null;"}) &&
+			Has(FunctionBody(model, "setPin", "internal"), "if(param3 && this.pinBlock(p,param2) != null) { return false; }") &&
+			InOrder(FunctionBody(model, "pinTab", "internal static"), {"if(onTab(param1,param2)) { return param2; }", "return tabs.length > 0 ? String(tabs[0]) : param2;"}),
+		"a pin is refused while any bar the pill would show on already holds three other pinned pills, the open tab's first");
+	Expect(Has(FunctionBody(model, "pinWarning", "internal static"), "return \"Max \" + MAX_PINNED + \" pinned\" + param1 + \" \\u2014 unpin one first\";") &&
+			Has(FunctionBody(browser, "pinWarning", "internal"), "return HsbPillModel.pinWarning(where);") &&
+			Has(FunctionBody(browser, "pinWarning", "internal"), "\" on \" + this.tabNameFor(param1)") &&
+			Has(FunctionBody(browser, "moreItems"), "this.hsb.pills.pinBlock(p,this.tabId) != null ? \"full\" : \"off\"") &&
+			InOrder(FunctionBody(browser, "manageItems"), {"\"right\":param1 ? \"EXPORT\" : \"EDIT\"", "if(!param1)", "var tab:String = HsbPillModel.pinTab(p,this.tabId);",
+				"row.pin = pills.isPinned(String(p.id),tab) ? \"on\" : (pills.pinBlock(p,tab) != null ? \"full\" : \"off\");"}) &&
+			InOrder(FunctionBody(browser, "openManage", "internal"), {"this.manageItems(param1)", "else { self.openEditor(p); }", "param9.pinTally = false;",
+				"var rows:Array = self.togglePin(String(param4),true);", "param9.pinNote = self.pinNotice;", "self.anchorBelow(param9,\"pillgear\");"}) &&
+			!Has(FunctionBody(browser, "pinWarning", "internal"), ".name") && Has(toggle, "this.hsb.note(\"PILLS pin refused full=\" + HsbPillModel.MAX_PINNED);"),
+		"Manage Pills has a pin beside EDIT on every row, and a pin refused for a full bar gives one warning that names the tab, with counts only in the log");
+	Expect(Has(dialog, "internal var pinNote:String = \"\";") && Has(dialog, "internal var pinTally:Boolean = true;") &&
+			InOrder(menu, {"var lines:Array = [hint,HsbPillModel.pinWarning(\"\"),this.pinNote];", "widest = Math.max(widest,foot.textWidth - 6);", "if(this.pinTally)", "var warned:Boolean = this.pinNote.length > 0;",
+				"k.label(this,pad,h - footH + 3,warned ? this.pinNote : hint,12,warned ? HsbKit.ORANGE : HsbKit.MUTED,false,0,w - pad * 2);"}) &&
+			InOrder(dact, {"var wide:Number = this.boxW;", "this.paint();", "if(this.boxW != wide) { this.hsb.place(); }"}) &&
+			Has(menu, "this.add(rt,w - pad - pinRoom - k.u(90),y + (rowH - rt.height) / 2 + 1);") &&
+			InOrder(FunctionBody(dialog, "menuLater", "internal static"), {"if(param6 != null) { param6(d); }", "if(d.pinFn != null) { d.paint(); }", "param2.openPop(d);"}),
+		"the menu shows a refused pin's warning under its rows, keeps EDIT clear of the pin, and is painted with its pin settings before it opens");
+	Expect(InOrder(editor, {"if(this.draft.rules == null) { this.draft.rules = []; }", "this.startPin();", "this.paint();"}) &&
+			InOrder(FunctionBody(editor, "startPin"), {"if(this.orig == null) { this.draft.inRow = this.pinBlocked().length == 0; }",
+				"else { this.draft.inRow = this.hsb.pills.isPinned(String(this.draft.id),HsbPillModel.pinTab(this.draft,this.tabId)); }"}) &&
+			InOrder(eact, {"this.problem = \"\";", "case \"applies\": this.setScope(int(param2) == 1); break;", "case \"inrow\": this.pressPin(); break;"}) &&
+			InOrder(FunctionBody(editor, "setScope"), {"this.draft.tabs = param1 ? [\"*\"] : [this.tabId];", "if(this.draft.inRow != false && this.pinBlocked().length > 0)", "this.draft.inRow = false;", "this.problem = this.pinBlocked();"}) &&
+			InOrder(FunctionBody(editor, "pressPin"), {"if(this.draft.inRow == false && this.pinBlocked().length > 0) { this.problem = this.pinBlocked(); }", "else { this.draft.inRow = this.draft.inRow == false; }"}) &&
+			Has(FunctionBody(editor, "save"), "if(this.problem.length == 0 && this.draft.inRow != false) { this.problem = this.pinBlocked(); }") &&
+			InOrder(FunctionBody(editor, "pinBlocked"), {"this.hsb.pills.pinBlock(this.draft,HsbPillModel.pinTab(this.draft,this.tabId));", "return tab != null ? this.browser.pinWarning(tab) : \"\";"}),
+		"the pill editor refuses a fourth pin with the warning, takes the pin off when a new scope has no place, starts a new pill unpinned on a full bar, and checks again at Save");
 	Expect(Has(editor, "\"PIN TO PILLS BAR\"") && Has(editor, "\"Up to \" + HsbPillModel.MAX_PINNED + \" per tab\"") && !Has(editor, "SHOW IN PILL ROW"),
 		"the pill editor names the flag as the pin it is now");
 

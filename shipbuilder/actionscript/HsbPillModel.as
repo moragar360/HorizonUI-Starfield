@@ -215,16 +215,94 @@ package
          return false;
       }
 
+      // Purpose: the tab a pill is judged pinned on: the open tab when the pill is
+      //    for it, else the first tab the pill names. Manage Pills lists the pills of
+      //    every tab, and the pill editor can open one of another tab.
+      // Inputs: the pill (or an editor draft) and the open tab's key. Outputs: a tab
+      //    key. Dependencies: onTab. Author: Moragar. Last modified: 2026-12-13.
+      internal static function pinTab(param1:Object, param2:String):String
+      {
+         if(onTab(param1,param2)) { return param2; }
+         var tabs:Array = param1.tabs as Array;
+         return tabs.length > 0 ? String(tabs[0]) : param2;
+      }
+
+      // Purpose: whether a new pin for a pill has a place on every bar the pill
+      //    would show on. The limit is per tab, and a pill for several tabs (or for
+      //    all of them) takes a place on each of their bars.
+      // Inputs: the pill, or an editor draft (its id and tabs are read; a new pill
+      //    has no id yet), and the open tab's key. Outputs: null when the pin fits;
+      //    else the key of the first tab whose bar already holds MAX_PINNED other
+      //    pinned pills, the open tab first. "" is a tab that no pill names.
+      // Dependencies: pinned. Runs on a press or when a pill list is built, never
+      //    per frame; MAX_PILLS bounds the work.
+      // Author: Moragar. Last modified: 2026-12-13.
+      internal function pinBlock(param1:Object, param2:String):String
+      {
+         var id:String = param1 != null && param1.id != null ? String(param1.id) : "";
+         var own:Array = param1 != null ? param1.tabs as Array : null;
+         var every:Boolean = own == null || own.indexOf("*") >= 0;
+         var tabs:Array = [];
+         if(onTab(param1,param2)) { tabs.push(param2); }
+         var i:int = 0;
+         // A pill for all tabs is checked on each tab any pill names, and on a tab
+         // none names (""), where only the pills for all tabs show.
+         var from:Array = every ? this.pills : [param1];
+         while(i < from.length)
+         {
+            var named:Array = from[i].tabs as Array;
+            var n:int = 0;
+            while(named != null && n < named.length)
+            {
+               var key:String = String(named[n]);
+               if(key != "*" && tabs.indexOf(key) < 0) { tabs.push(key); }
+               n++;
+            }
+            i++;
+         }
+         if(every && tabs.indexOf("") < 0) { tabs.push(""); }
+         var t:int = 0;
+         while(t < tabs.length)
+         {
+            // Only the pills the bar shows count (pinned): a flag past the limit, from
+            // a profile older than the limit, takes no place.
+            var list:Array = this.pinned(String(tabs[t]));
+            var others:int = 0;
+            i = 0;
+            while(i < list.length)
+            {
+               if(String(list[i].id) != id) { others++; }
+               i++;
+            }
+            if(others >= MAX_PINNED) { return String(tabs[t]); }
+            t++;
+         }
+         return null;
+      }
+
+      // Purpose: the words shown when a pin is refused because a pills bar is full:
+      //    one wording for the More list, Manage Pills and the pill editor.
+      // Inputs: "" for the open tab's bar, or " on <tab name>" for another tab's.
+      // Outputs: "Max 3 pinned - unpin one first", with an em dash.
+      // Author: Moragar. Last modified: 2026-12-13.
+      internal static function pinWarning(param1:String):String
+      {
+         return "Max " + MAX_PINNED + " pinned" + param1 + " \u2014 unpin one first";
+      }
+
       // Purpose: pin a pill to the pills bar of a tab, or take it off.
       // Inputs: the pill id, the tab key, true to pin. Outputs: true when the pill's
       //    flag changed; false for an unknown pill, a pill already as asked, or a pin
       //    asked for while the tab has MAX_PINNED pinned. The flag is the pill's
       //    inRow, which the profile already saves, so the file format is unchanged;
       //    the caller saves (HorizonShipBuilder.savePills).
+      //    A pill for several tabs, or for all of them, takes a place on each of
+      //    their bars, so a pin is also refused while any of those is full (pinBlock).
       //    Before the change, the tab's pills flagged past the limit lose the flag:
       //    they were drawn as not pinned, and without this an unpin would put one of
       //    them on the bar in the place just freed.
-      // Dependencies: pinned, forTab, byId. Author: Moragar. Last modified: 2026-12-13.
+      // Dependencies: pinned, pinBlock, forTab, byId.
+      // Author: Moragar. Last modified: 2026-12-13.
       internal function setPin(param1:String, param2:String, param3:Boolean):Boolean
       {
          var p:Object = this.byId(param1);
@@ -233,6 +311,7 @@ package
          var has:Boolean = now.indexOf(p) >= 0;
          if(has == param3) { return false; }
          if(param3 && now.length >= MAX_PINNED) { return false; }
+         if(param3 && this.pinBlock(p,param2) != null) { return false; }
          var list:Array = this.forTab(param2);
          var i:int = 0;
          while(i < list.length)

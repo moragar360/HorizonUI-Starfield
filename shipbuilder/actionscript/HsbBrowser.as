@@ -332,6 +332,9 @@ package
       // The last part-list summary logged (debugging only), so only a change is logged.
       private var viewNoted:String = "";
       private var findCapNoted:String = "";
+      // The warning of the last pin press that was refused because a pills bar is
+      // full; "" after a press that changed a pin. Set by togglePin for the open menu.
+      internal var pinNotice:String = "";
       // The pill maker list and the state it was built from (S-4).
       private var pillMakers:Array = null;
       private var pillMakersKey:String = "";
@@ -6216,15 +6219,15 @@ package
       //    ones first under PINNED TO THE BAR, the others under NOT PINNED.
       // Inputs: none. Outputs: menu rows for HsbDialog. A pill row toggles the pill
       //    ("pill" with its id) and carries its pin: "on" for a pinned pill, "off"
-      //    for one that can be pinned, "full" while the bar's places are all taken.
-      // Dependencies: HsbPillModel.forTab, pinned, isOn and usable.
+      //    for one that can be pinned, "full" while a bar it would show on has no
+      //    place left (a press on that pin shows the warning, pinWarning).
+      // Dependencies: HsbPillModel.forTab, pinned, pinBlock, isOn and usable.
       // Author: Moragar. Last modified: 2026-12-13.
       private function moreItems():Array
       {
          var items:Array = [];
          var list:Array = this.hsb.pills.forTab(this.tabId);
          var pins:Array = this.hsb.pills.pinned(this.tabId);
-         var full:Boolean = pins.length >= HsbPillModel.MAX_PINNED;
          var pass:int = 0;
          while(pass < 2)
          {
@@ -6242,7 +6245,7 @@ package
                      headed = true;
                   }
                   var ok:Boolean = HsbPillModel.usable(p);
-                  items.push({"label":String(p.name),"id":"pill","data":String(p.id),"on":this.hsb.pills.isOn(String(p.id)),"dim":!ok,"note":ok ? "" : "Not available","pin":want ? "on" : (full ? "full" : "off")});
+                  items.push({"label":String(p.name),"id":"pill","data":String(p.id),"on":this.hsb.pills.isOn(String(p.id)),"dim":!ok,"note":ok ? "" : "Not available","pin":want ? "on" : (this.hsb.pills.pinBlock(p,this.tabId) != null ? "full" : "off")});
                }
                i++;
             }
@@ -6251,31 +6254,60 @@ package
          return items;
       }
 
-      // Purpose: the pin beside a pill in the More list: pin the pill to the bar of
-      //    the open tab, or take it off.
-      // Inputs: the pill id. Outputs: the More list's rows as they are now, for the
-      //    open menu to draw (it stays open). A change is saved with the pill
-      //    profile and the bar is painted again; a pin asked for while the bar is
-      //    full changes nothing, and neither does one the profile cannot save now.
-      //    With the probe on, one log line with the count only:
-      //    PILLS pinned=<n> of <max>. A pill's name is never logged.
-      // Dependencies: HsbPillModel.setPin and isPinned, HorizonShipBuilder.savePills.
-      //    Runs on a press only.
+      // Purpose: the pin beside a pill in the More list or in Manage Pills: pin the
+      //    pill to the pills bar, or take it off.
+      // Inputs: the pill id; true when the press came from Manage Pills. Outputs: the
+      //    list's rows as they are now, for the open menu to draw (it stays open),
+      //    and pinNotice: "" after a change, or the warning to show when the pin was
+      //    refused because a bar is full (pinWarning). A change is saved with the pill
+      //    profile and the bar is painted again; a refused pin changes nothing, and
+      //    neither does one the profile cannot save now.
+      //    With the probe on, one log line with counts only:
+      //    PILLS pinned=<n> of <max>, or PILLS pin refused full=<max>. A pill's name
+      //    is never logged.
+      // Dependencies: HsbPillModel.setPin, isPinned, pinTab and pinBlock,
+      //    HorizonShipBuilder.savePills. Runs on a press only.
       // Author: Moragar. Last modified: 2026-12-13.
-      private function togglePin(param1:String):Array
+      private function togglePin(param1:String, param2:Boolean = false):Array
       {
          var pills:HsbPillModel = this.hsb.pills;
-         var want:Boolean = !pills.isPinned(param1,this.tabId);
-         if(pills.setPin(param1,this.tabId,want))
+         var p:Object = pills.byId(param1);
+         this.pinNotice = "";
+         if(p != null)
          {
-            // The profile cannot be written while it is still loading or was set
-            // aside (the hub then shows its warning): the pin is put back, so the bar
-            // never shows what the file does not hold.
-            if(!this.hsb.savePills()) { pills.setPin(param1,this.tabId,!want); }
-            else if(this.hsb.debugging) { this.hsb.note("PILLS pinned=" + pills.pinned(this.tabId).length + " of " + HsbPillModel.MAX_PINNED); }
-            this.invalidate();
+            // A pill of another tab (Manage Pills lists them all) is pinned on its own tab.
+            var tab:String = HsbPillModel.pinTab(p,this.tabId);
+            var want:Boolean = !pills.isPinned(param1,tab);
+            var block:String = want ? pills.pinBlock(p,tab) : null;
+            if(block != null)
+            {
+               this.pinNotice = this.pinWarning(block);
+               if(this.hsb.debugging) { this.hsb.note("PILLS pin refused full=" + HsbPillModel.MAX_PINNED); }
+            }
+            else if(pills.setPin(param1,tab,want))
+            {
+               // The profile cannot be written while it is still loading or was set
+               // aside (the hub then shows its warning): the pin is put back, so the bar
+               // never shows what the file does not hold.
+               if(!this.hsb.savePills()) { pills.setPin(param1,tab,!want); }
+               else if(this.hsb.debugging) { this.hsb.note("PILLS pinned=" + pills.pinned(tab).length + " of " + HsbPillModel.MAX_PINNED); }
+               this.invalidate();
+            }
          }
-         return this.moreItems();
+         return param2 ? this.manageItems(false) : this.moreItems();
+      }
+
+      // Purpose: the words shown when a pin is refused because a pills bar is full.
+      //    One wording for the More list, Manage Pills and the pill editor.
+      // Inputs: the key of the full tab (HsbPillModel.pinBlock). Outputs: the
+      //    warning; it names the tab when that is not the open one, so the player
+      //    knows where to unpin. Dependencies: HsbPillModel.pinWarning, tabNameFor.
+      // Author: Moragar. Last modified: 2026-12-13.
+      internal function pinWarning(param1:String):String
+      {
+         var where:String = "";
+         if(param1 != this.tabId) { where = param1.length > 0 ? " on " + this.tabNameFor(param1) : " on another tab"; }
+         return HsbPillModel.pinWarning(where);
       }
 
       // Purpose: open the More list under its button: the tab's pills, each with
@@ -6291,7 +6323,12 @@ package
             if(param1 == "pill") { self.hsb.pills.toggle(String(param2)); self.afterPills(); }
          },function(param9:HsbDialog):void
          {
-            param9.pinFn = function(param3:*):Array { return self.togglePin(String(param3)); };
+            param9.pinFn = function(param3:*):Array
+            {
+               var rows:Array = self.togglePin(String(param3));
+               param9.pinNote = self.pinNotice;
+               return rows;
+            };
             self.anchorBelow(param9,"more");
          });
       }
@@ -6313,24 +6350,66 @@ package
          },function(param9:HsbDialog):void { self.anchorBelow(param9,"pillgear"); });
       }
 
-      internal function openManage(param1:Boolean):void
+      // Purpose: the rows of Manage Pills and of Export / Share: every pill of
+      //    every tab.
+      // Inputs: true for the export list. Outputs: menu rows for HsbDialog. A Manage
+      //    row opens the pill editor ("edit") and carries the pill's pin beside EDIT,
+      //    as the More list does: "on", "off", or "full" while a bar the pill would
+      //    show on has no place left. An export row has no pin.
+      // Dependencies: HsbPillModel.pinTab, isPinned and pinBlock.
+      // Author: Moragar. Last modified: 2026-12-13.
+      private function manageItems(param1:Boolean):Array
       {
          var items:Array = [];
-         var list:Array = this.hsb.pills.pills;
+         var pills:HsbPillModel = this.hsb.pills;
+         var list:Array = pills.pills;
          var i:int = 0;
          while(i < list.length)
          {
-            items.push({"label":String(list[i].name),"id":param1 ? "export" : "edit","data":String(list[i].id),"right":param1 ? "EXPORT" : "EDIT"});
+            var p:Object = list[i];
+            var row:Object = {"label":String(p.name),"id":param1 ? "export" : "edit","data":String(p.id),"right":param1 ? "EXPORT" : "EDIT"};
+            if(!param1)
+            {
+               var tab:String = HsbPillModel.pinTab(p,this.tabId);
+               row.pin = pills.isPinned(String(p.id),tab) ? "on" : (pills.pinBlock(p,tab) != null ? "full" : "off");
+            }
+            items.push(row);
             i++;
          }
+         return items;
+      }
+
+      // Purpose: open Manage Pills (or Export / Share) under the pills gear. A
+      //    Manage row opens the pill editor; the pin beside EDIT pins the pill or
+      //    takes it off and leaves the list open (HsbDialog.pinFn), and a pin
+      //    refused because the bar is full shows the warning under the rows.
+      // Inputs: true for the export list. Dependencies: manageItems, togglePin,
+      //    HsbDialog.menuLater, anchorBelow.
+      // Author: Moragar. Last modified: 2026-12-13.
+      internal function openManage(param1:Boolean):void
+      {
          var self:HsbBrowser = this;
-         HsbDialog.menuLater(this.kit,this.hsb,param1 ? "EXPORT / SHARE" : "MANAGE PILLS",items,function(param2:String, param3:*):void
+         HsbDialog.menuLater(this.kit,this.hsb,param1 ? "EXPORT / SHARE" : "MANAGE PILLS",this.manageItems(param1),function(param2:String, param3:*):void
          {
             var p:Object = self.hsb.pills.byId(String(param3));
             if(p == null) { return; }
             if(param2 == "export") { HsbDialog.exportPill(self.kit,self.hsb,p); }
             else { self.openEditor(p); }
-         },function(param9:HsbDialog):void { self.anchorBelow(param9,"pillgear"); });
+         },function(param9:HsbDialog):void
+         {
+            if(!param1)
+            {
+               // The rows are pills of every tab, so the list shows no pin count.
+               param9.pinTally = false;
+               param9.pinFn = function(param4:*):Array
+               {
+                  var rows:Array = self.togglePin(String(param4),true);
+                  param9.pinNote = self.pinNotice;
+                  return rows;
+               };
+            }
+            self.anchorBelow(param9,"pillgear");
+         });
       }
 
       // Purpose: open the pill editor. Inputs: the pill to edit, or null for a new

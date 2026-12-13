@@ -1555,13 +1555,36 @@ function moreMenu(t, h) {
 	new screen.Sprite().addChild(d);
 	d.items = h.b.moreItems();
 	d.pick = (id, data) => { picked.push(String(id) + ":" + String(data)); };
-	d.pinFn = (id) => h.b.togglePin(String(id));
+	d.pinFn = (id) => { const rows = h.b.togglePin(String(id)); d.pinNote = h.b.pinNotice; return rows; };
 	d.lightDismiss = true;
 	d.paint();
 	const texts = () => screen.textsOf(d).map((f) => String(f.text));
 	const pins = () => d.hits.filter((x) => String(x.id) === "pin").map((x) => String(d.items[Number(x.data)].data));
 	return { d, closed, picked, texts, pins };
 }
+
+// Manage Pills as the browser opens it: the pills of every tab, EDIT and a pin on each row.
+function manageMenu(t, h) {
+	const closed = [];
+	const picked = [];
+	const placed = [];
+	const d = screen.build(t.Box, t.Dialog, [h.kit, { closePop: (pop, ok) => { closed.push(ok); }, note() {}, place() { placed.push(1); } }, "menu", "MANAGE PILLS"]);
+	new screen.Sprite().addChild(d);
+	d.items = h.b.manageItems(false);
+	d.pick = (id, data) => { picked.push(String(id) + ":" + String(data)); };
+	d.pinTally = false;
+	d.pinFn = (id) => { const rows = h.b.togglePin(String(id), true); d.pinNote = h.b.pinNotice; return rows; };
+	d.lightDismiss = true;
+	d.paint();
+	const fields = () => screen.textsOf(d);
+	const texts = () => fields().map((f) => String(f.text));
+	const pinOf = (id) => d.hits.find((x) => String(x.id) === "pin" && String(d.items[Number(x.data)].data) === id);
+	const rowHit = (id) => d.hits.find((x) => String(x.id) === "row" && String(d.items[Number(x.data)].data) === id);
+	const stateOf = (id) => String(d.items.find((it) => String(it.data) === id).pin);
+	return { d, closed, picked, placed, fields, texts, pinOf, rowHit, stateOf };
+}
+
+const MAX_PIN_WARNING = "Max 3 pinned \u2014 unpin one first";
 
 scenario("the More list shows every pill with a pin, counts the pins and stays open on a pin press", () => {
 	const t = load();
@@ -1573,21 +1596,30 @@ scenario("the More list shows every pill with a pin, counts the pins and stays o
 	expect(m.texts().indexOf("PINNED TO THE BAR") >= 0 && m.texts().indexOf("NOT PINNED") >= 0 && m.texts().indexOf("Unpin one to pin another.") >= 0, "the two captions and, with the bar full, the line that says how to pin another");
 	const rows = m.d.hits.filter((x) => String(x.id) === "row");
 	expect(rows.length === 6 && m.d.hits.every((x) => m.d.items[Number(x.data)].head !== true), "every usable pill is a row that takes a press; a caption and a dim pill take none (" + rows.length + ")");
-	expect(same(m.pins(), ["a", "b", "c"]), "with three pinned only their pins take a press: the others are closed (" + m.pins().join(",") + ")");
+	expect(same(m.pins(), ["a", "b", "c", "d", "e", "f", "g"]), "every pin takes a press, the dim ones of a full bar too (" + m.pins().join(",") + ")");
 	const pinOf = (id) => m.d.hits.find((x) => String(x.id) === "pin" && String(m.d.items[Number(x.data)].data) === id);
 	const rowHit = (id) => m.d.hits.find((x) => String(x.id) === "row" && String(m.d.items[Number(x.data)].data) === id);
 	const pc = pinOf("c");
 	expect(pc.x + pc.w <= m.d.boxW && pc.x > rowHit("c").x + rowHit("c").w / 2 && m.d.hitAt(pc.x + pc.w / 2, pc.y + pc.h / 2) === pc && String(m.d.hitAt(rowHit("c").x + 20, pc.y + pc.h / 2).id) === "row",
 		"the pin sits at the row's right end: a press on it is the pin's, a press on the name the row's");
-	// Unpin Deimos: the list stays open and is drawn again.
-	m.d.onAct("pin", pc.data);
+	// A fourth pin on the full bar: refused, nothing saved, and the list says why.
+	m.d.onAct("pin", pinOf("d").data);
+	const warn = screen.textsOf(m.d).find((f) => String(f.text) === MAX_PIN_WARNING);
+	expect(saves.length === 0 && same(h.pills.pinned("Engines").map((p) => p.id), ["a", "b", "c"]) && m.closed.length === 0 && m.texts().indexOf("3/3 pinned") >= 0,
+		"a fourth pin on a full bar changes nothing, saves nothing and leaves the list open (" + JSON.stringify(saves) + ")");
+	expect(warn !== undefined && Number(warn.format.color) === t.Kit.statics.ORANGE && m.texts().indexOf("Unpin one to pin another.") < 0 && warn.x + warn.lineWidth <= m.d.boxW - 16 + 0.5,
+		"and the list shows the warning in place of its hint: " + JSON.stringify(warn ? String(warn.text) : m.texts().slice(-2)));
+	// Unpin Deimos: the list stays open and is drawn again, without the warning.
+	m.d.onAct("pin", pinOf("c").data);
+	expect(m.texts().indexOf(MAX_PIN_WARNING) < 0, "the warning goes with the next pin press that changes a pin");
 	expect(m.closed.length === 0 && m.picked.length === 0 && same(saves, ["a,b"]), "a pin press unpins, saves once, and neither closes the list nor toggles the pill (" + JSON.stringify(saves) + ")");
 	expect(m.texts().indexOf("2/3 pinned") >= 0 && m.texts().indexOf("Pin up to 3 pills to the bar.") >= 0 && same(m.pins(), ["a", "b", "c", "d", "e", "f", "g"]), "the list now counts two and every pin is open (" + m.pins().join(",") + ")");
 	const names = m.texts();
 	expect(names.indexOf("Deimos") > names.indexOf("NOT PINNED"), "the unpinned pill moved under NOT PINNED");
 	// Pin another; then the bar is full again.
 	m.d.onAct("pin", pinOf("g").data);
-	expect(same(saves, ["a,b", "a,b,g"]) && m.texts().indexOf("3/3 pinned") >= 0 && same(m.pins(), ["a", "b", "g"]), "pinning another fills the bar again (" + saves[1] + ")");
+	expect(same(saves, ["a,b", "a,b,g"]) && m.texts().indexOf("3/3 pinned") >= 0 && same(m.d.items.filter((it) => it.pin === "full").map((it) => String(it.data)), ["c", "d", "e", "f"]),
+		"pinning another fills the bar again, and the other pins are dim (" + saves[1] + ")");
 	const bar = pillsBar(h.all());
 	expect(same(bar.hits.filter((x) => String(x.id) === "pill").map((x) => String(x.data)), ["a", "b", "g"]), "and the bar shows the three now pinned (" + bar.hits.filter((x) => String(x.id) === "pill").map((x) => x.data).join(",") + ")");
 	// The keys: the focus stays with the row whose pin was pressed.
@@ -1601,6 +1633,155 @@ scenario("the More list shows every pill with a pin, counts the pins and stays o
 	// A menu without pins is drawn as before: no count, no foot line.
 	const plain = pickMenu(t, [{ label: "Place part", id: "moved", data: "place" }, { label: "Reset part", id: "moved", data: "reset", accent: true }]);
 	expect(screen.textsOf(plain.d).every((f) => String(f.text).indexOf("pinned") < 0 && String(f.text).indexOf("Pin up") < 0) && plain.d.hits.every((x) => String(x.id) === "row"), "a menu whose rows have no pin has no pin count, foot line or pin press");
+});
+
+// ---- 4e2. the pin limit in Manage Pills and in the pill editor --------------------------------
+
+scenario("Manage Pills has a pin beside EDIT on each row and refuses a fourth pin with a warning", () => {
+	const t = load();
+	// Engines has three pinned pills of its own and one more; Habs has one pinned pill.
+	const own = (id, name, tab, pinned) => Object.assign(barPill(id, name, pinned), { tabs: [tab] });
+	const pills = [own("a", "Class A", "Engines", true), own("b", "Can afford", "Engines", true), own("c", "Deimos", "Engines", true), own("d", "Stroud-Eklund", "Engines", false),
+		own("h", "Big habs", "Habs", true), own("i", "Small habs", "Habs", false), barPill("s", "Light parts", false)];
+	const h = header(t, { pills });
+	const saves = [];
+	h.hub.savePills = () => { saves.push(pills.filter((p) => p.inRow === true).map((p) => p.id).join(",")); return true; };
+	const m = manageMenu(t, h);
+	expect(m.d.items.length === 7 && m.d.items.every((it) => it.right === "EDIT" && it.id === "edit" && typeof it.pin === "string"), "every pill of every tab is a row with EDIT and a pin (" + m.d.items.map((it) => it.pin).join(",") + ")");
+	expect(same(pills.map((p) => m.stateOf(p.id)), ["on", "on", "on", "full", "on", "off", "full"]),
+		"a pin shows the bar of the pill's own tab: three pinned on Engines, the fourth and the all-tabs pill dim, the Habs pills by the Habs bar (" + pills.map((p) => m.stateOf(p.id)).join(",") + ")");
+	expect(m.texts().every((x) => !/\d\/3 pinned/.test(x)) && m.texts().indexOf("Pin up to 3 pills to each tab's bar.") >= 0, "the list has no pin count, since its rows are pills of several tabs, and its hint speaks of each tab's bar");
+	// EDIT sits left of the pin, and neither covers the other or the name.
+	for (const p of pills) {
+		const pin = m.pinOf(p.id);
+		const row = m.rowHit(p.id);
+		const edit = m.fields().find((f) => String(f.text) === "EDIT" && f.y >= row.y && f.y < row.y + row.h);
+		const name = m.fields().find((f) => String(f.text) === p.name);
+		const editLeft = edit.x + edit.width - edit.lineWidth;
+		expect(pin !== undefined && edit !== undefined && edit.x + edit.width <= pin.x + 2.5 && name.x + name.lineWidth <= editLeft && pin.x + pin.w <= m.d.boxW,
+			p.name + ": the name, EDIT and the pin stand side by side (" + Math.round(name.x + name.lineWidth) + " <= " + Math.round(editLeft) + ", " + Math.round(edit.x + edit.width) + " <= " + Math.round(pin.x) + ")");
+	}
+	// A fourth pin on Engines, the open tab.
+	m.d.onAct("pin", m.pinOf("d").data);
+	expect(saves.length === 0 && pills[3].inRow === false && m.closed.length === 0 && m.picked.length === 0, "a fourth pin on the open tab changes nothing and opens nothing");
+	expect(m.texts().indexOf(MAX_PIN_WARNING) >= 0 && Number(m.fields().find((f) => String(f.text) === MAX_PIN_WARNING).format.color) === t.Kit.statics.ORANGE, "and the list shows: " + MAX_PIN_WARNING);
+	// The pill for all tabs: Engines, one of its bars, is full.
+	m.d.onAct("pin", m.pinOf("s").data);
+	expect(saves.length === 0 && pills[6].inRow === false && m.texts().indexOf(MAX_PIN_WARNING) >= 0, "a pill for all tabs is refused while one of its bars is full");
+	// A Habs pill is pinned on the Habs bar, which has room.
+	m.d.onAct("pin", m.pinOf("i").data);
+	expect(same(saves, ["a,b,c,h,i"]) && m.stateOf("i") === "on" && m.texts().indexOf(MAX_PIN_WARNING) < 0 && m.closed.length === 0, "a pill of another tab is pinned on its own bar, saved once, and the warning is gone (" + JSON.stringify(saves) + ")");
+	// Unpin one on Engines: the fourth can be pinned now.
+	m.d.onAct("pin", m.pinOf("a").data);
+	expect(m.stateOf("a") === "off" && m.stateOf("d") === "off" && m.stateOf("s") === "off", "after an unpin the dim pins open again");
+	m.d.onAct("pin", m.pinOf("d").data);
+	expect(same(h.pills.pinned("Engines").map((p) => p.id), ["b", "c", "d"]) && saves.length === 3, "and the fourth takes the freed place (" + h.pills.pinned("Engines").map((p) => p.id).join(",") + ")");
+	// A press on the row itself still opens the editor.
+	m.d.onAct("row", m.rowHit("b").data);
+	expect(same(m.picked, ["edit:b"]) && m.closed.length === 1, "a press on the row still opens the pill for editing");
+	// The warning names a full bar that is not the open tab's.
+	const far = header(t, { pills: [own("h1", "H1", "Habs", true), own("h2", "H2", "Habs", true), own("h3", "H3", "Habs", true), own("h4", "H4", "Habs", false)] });
+	far.b.tabNameFor = (k) => String(k);
+	const fm = manageMenu(t, far);
+	fm.d.onAct("pin", fm.pinOf("h4").data);
+	expect(fm.texts().indexOf("Max 3 pinned on Habs \u2014 unpin one first") >= 0 && far.pills.pills[3].inRow === false, "a full bar of another tab is named in the warning (" + fm.texts().slice(-1)[0] + ")");
+	// The export list has no pins.
+	expect(far.b.manageItems(true).every((it) => it.pin === undefined && it.right === "EXPORT"), "the Export / Share list has no pins");
+	// The log holds counts only.
+	const logged = header(t, { pills: SEVEN() });
+	logged.hub.debugging = true;
+	logged.b.togglePin("d", true);
+	logged.b.togglePin("a", true);
+	expect(same(logged.notes, ["PILLS pin refused full=3", "PILLS pinned=2 of 3"]), "with the probe on the log has counts and no pill name (" + JSON.stringify(logged.notes) + ")");
+});
+
+scenario("the pill editor refuses a fourth pin with the warning instead of taking it silently", () => {
+	const t = load();
+	harness.loadClass(path.join(asDir, "HsbJson.as"), t.env);
+	const Editor = harness.loadClass(path.join(asDir, "HsbPillEditor.as"), t.env);
+	t.env.HsbBrowser = t.Browser.statics;
+	const own = (id, name, tab, pinned) => Object.assign(barPill(id, name, pinned), { tabs: [tab] });
+	const world = (list) => {
+		const h = header(t, { pills: list });
+		h.b.tabNameFor = (k) => String(k);
+		h.b.tabKeyNow = () => "Engines";
+		h.b.tabLabel = () => "Engines";
+		h.b.countMatches = () => 2;
+		h.b.countShown = () => 2;
+		h.b.countReach = () => 0;
+		h.b.statNames = () => ({});
+		const saves = [];
+		const closed = [];
+		const hub = Object.assign({}, h.hub, { beginText() {}, endText() {}, note() {}, settle() {}, syncLog() {}, padUi: 0, dControls: [], kit: t.kit, textOwner: null,
+			savePills: () => { saves.push(h.pills.pills.filter((p) => p.inRow === true).map((p) => p.id).join(",")); return true; }, closePop: (pop, ok) => { closed.push(ok); } });
+		h.b.afterPills = () => {};
+		// The editor as its constructor leaves it. The harness cannot run HsbPillModel.clean
+		// (it uses the is operator), so the draft is a plain copy, as clean returns for these pills.
+		t.Model.statics.clean = (p) => JSON.parse(JSON.stringify(p));
+		const open = (pill) => {
+			const ed = screen.build(t.Box, Editor, [t.kit], false);
+			const draft = pill !== null ? JSON.parse(JSON.stringify(pill)) : { id: "", name: "New", tabs: ["Engines"], match: "all", inRow: true, rules: [{ field: "class", op: "anyOf", values: ["A"] }], columns: null };
+			Object.assign(ed, { kit: t.kit, hsb: hub, browser: h.b, orig: pill, draft, tabId: "Engines", tabName: "Engines" });
+			ed.startPin();
+			ed.paint();
+			const texts = () => screen.textsOf(ed).map((f) => String(f.text));
+			// A press as onAct takes it (the harness cannot run onAct, which uses the is
+			// operator): the old notice is cleared, the control acts, the editor is painted.
+			const press = (id, data) => { ed.problem = ""; if (id === "inrow") ed.pressPin(); else ed.setScope(data === 1); ed.paint(); };
+			return { ed, texts, press, sw: () => (texts().indexOf("ON") >= 0 ? "ON" : "OFF") };
+		};
+		return { h, hub, saves, closed, open };
+	};
+	const full = () => [own("a", "Class A", "Engines", true), own("b", "Can afford", "Engines", true), own("c", "Deimos", "Engines", true), own("d", "Stroud-Eklund", "Engines", false), own("h", "Big habs", "Habs", true)];
+	// The fourth pill of a full bar.
+	const w = world(full());
+	const e = w.open(w.h.pills.byId("d"));
+	expect(e.sw() === "OFF" && e.texts().indexOf("Matches 2 parts") >= 0, "a pill that is not pinned opens with the switch off");
+	e.press("inrow", null);
+	expect(e.sw() === "OFF" && e.ed.draft.inRow === false && e.texts().indexOf(MAX_PIN_WARNING) >= 0 && e.texts().indexOf("Matches 2 parts") < 0,
+		"the pin switch stays off and the editor shows: " + MAX_PIN_WARNING + " (" + e.texts().filter((x) => /pinned|Matches/.test(x)).join(" | ") + ")");
+	const warn = screen.textsOf(e.ed).find((f) => String(f.text) === MAX_PIN_WARNING);
+	expect(Number(warn.format.color) === t.Kit.statics.RED && warn.x + warn.lineWidth <= e.ed.hits.find((x) => String(x.id) === "delete").x, "the warning is drawn in the editor's notice color, clear of the buttons");
+	expect(e.ed.pinBlocked() === MAX_PIN_WARNING, "Save asks the same question, so a fourth pin cannot be saved either");
+	e.press("applies", 0);
+	expect(e.texts().indexOf(MAX_PIN_WARNING) < 0 && e.texts().indexOf("Matches 2 parts") >= 0, "the warning goes with the next press");
+	// A pinned pill can be taken off and put back.
+	const w2 = world(full());
+	const e2 = w2.open(w2.h.pills.byId("b"));
+	expect(e2.sw() === "ON", "a pinned pill opens with the switch on");
+	e2.press("inrow", null);
+	expect(e2.sw() === "OFF" && e2.texts().indexOf(MAX_PIN_WARNING) < 0, "an unpin is taken at once, with no warning");
+	e2.press("inrow", null);
+	expect(e2.sw() === "ON" && e2.texts().indexOf(MAX_PIN_WARNING) < 0, "and the pill's own place is still free to pin it again");
+	// A new pill on a full bar starts unpinned; on a bar with room it starts pinned.
+	const e3 = w2.open(null);
+	expect(e3.sw() === "OFF" && e3.ed.draft.inRow === false, "a new pill on a full bar starts with the pin off");
+	e3.press("inrow", null);
+	expect(e3.sw() === "OFF" && e3.texts().indexOf(MAX_PIN_WARNING) >= 0, "and its pin is refused with the warning");
+	const w3 = world(full().slice(1));
+	const e4 = w3.open(null);
+	expect(e4.sw() === "ON" && e4.ed.draft.inRow === true, "a new pill on a bar with room starts pinned, as before");
+	// A wider scope: the Habs pill is pinned, Engines is full, so ALL TABS takes the pin off and says why.
+	const e5 = w2.open(w2.h.pills.byId("h"));
+	expect(e5.sw() === "ON", "a pinned pill of another tab opens with the switch on");
+	e5.press("applies", 1);
+	expect(e5.sw() === "OFF" && e5.ed.draft.inRow === false && e5.texts().indexOf(MAX_PIN_WARNING) >= 0, "ALL TABS on a pinned pill takes the pin off when a bar it would join is full, with the warning (" + e5.texts().filter((x) => /pinned/.test(x)).join(" | ") + ")");
+	// A full bar of another tab is named, and the longer warning takes its own row above the buttons.
+	const w5 = world([own("h1", "H1", "GravDrives", true), own("h2", "H2", "GravDrives", true), own("h3", "H3", "GravDrives", true), own("h4", "H4", "GravDrives", false)]);
+	const e8 = w5.open(w5.h.pills.byId("h4"));
+	e8.press("inrow", null);
+	const named = screen.textsOf(e8.ed).find((f) => String(f.text) === "Max 3 pinned on GravDrives \u2014 unpin one first");
+	const saveHit = e8.ed.hits.find((x) => String(x.id) === "save");
+	expect(named !== undefined && e8.sw() === "OFF" && named.y + named.height <= saveHit.y && named.x + named.lineWidth <= e8.ed.boxW - 28,
+		"a full bar of another tab is named, and the warning is drawn whole above the buttons (" + (named ? Math.round(named.y) + " above " + Math.round(saveHit.y) : e8.texts().filter((x) => /pinned/.test(x)).join("|")) + ")");
+	// A profile older than the limit: four flagged, the fourth is drawn as not pinned.
+	const old = full();
+	old[3].inRow = true;
+	const w4 = world(old);
+	const e6 = w4.open(w4.h.pills.byId("d"));
+	expect(e6.sw() === "OFF", "a pill flagged past the limit opens with the switch off, as the bar draws it");
+	const e7 = w4.open(w4.h.pills.byId("b"));
+	expect(e7.sw() === "ON" && e7.ed.pinBlocked() === "", "and a pinned pill of that tab is still pinned, with nothing for Save to refuse");
 });
 
 // ---- 4f. folding the sub-panels: one, any, all ----------------------------------------------
