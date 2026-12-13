@@ -29,6 +29,11 @@ package
       private static const ROW_H:Number = 48;
       private static const SIDE_ROW:Number = 44;
       private static const SWATCH_ROW:Number = 72;
+      // The (i) beside a row's name: a 12 px disc, as the HUD's HZ51_INFO_R of 6.
+      // HsbKit's "info" icon draws its ring at 0.42 of its square, so a 14 px
+      // square gives that disc; the square is set 1 px up and left of the disc.
+      private static const INFO_DISC:Number = 12;
+      private static const INFO_ICON:Number = 14;
       internal static const TABS:Array = ["PANELS","APPEARANCE","PARTS","SYSTEM","DEBUG"];
       // The Horizon HUD's accent names, in the order of HorizonShipBuilder.ACCENTS; CUSTOM is 13.
       internal static const ACCENT_NAMES:Array = ["CYAN","TEAL","AMBER","VIOLET","LIME","WHITE","ROSE","ORANGE","SKY","GOLD","MINT","STEEL","DEEP BLUE"];
@@ -464,13 +469,23 @@ package
          var top:Number = Math.round(param3 + (rh - block) / 2) - 2;
          lab.y = top;
          var ix:Number = lab.x + Math.min(lab.textWidth,param4 - 20) + 8;
-         var iy:Number = top + 2 + Math.round((lab.textHeight - 12) / 2);
-         k.outline(g,ix,iy,12,12,6,k.accent,1,1);
-         var mark:TextField = k.text(13,k.accent,true,0,"center");
-         k.put(mark,"i");
-         mark.width = 12;
-         this.add(mark,ix,iy - 2);
+         var iy:Number = top + 2 + Math.round((lab.textHeight - INFO_DISC) / 2);
+         this.infoMark(ix,iy);
          this.add(desc,param2,top + lab.textHeight + gap);
+      }
+
+      // Purpose: the (i) beside a setting's name.
+      // Inputs: the left and top of its 12 px disc. Outputs: the ring with the i
+      //    drawn as shapes on the ring's center line (HsbKit's "info" icon).
+      // The i was a 13 px text field in the 12 px ring: text is never smaller than
+      //    13 px in this movie (HsbKit.size), so the letter was taller than its ring
+      //    and stood where the font's metrics put it, low and off center, in both
+      //    movies. Shapes have no font metrics, so the i is centered by construction.
+      // Dependencies: HsbKit.icon. Author: Moragar. Last modified: 2026-12-13.
+      private function infoMark(param1:Number, param2:Number):void
+      {
+         var inset:Number = (INFO_ICON - INFO_DISC) / 2;
+         this.kit.icon(this.gfx,"info",param1 - inset,param2 - inset,INFO_ICON,this.kit.accent,1);
       }
 
       private function rowName(param1:Object):String

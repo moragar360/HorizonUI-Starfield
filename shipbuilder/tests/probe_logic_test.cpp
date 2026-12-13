@@ -4305,6 +4305,10 @@ static void CheckCategoryCache(const fs::path& root)
 	Expect(Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintSide"), "if(on && this.selKind == \"side\")") &&
 			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintSide"), "k.text(10,HsbKit.MUTED,true,1.4)") &&
 			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintRowText"), "var top:Number = Math.round(param3 + (rh - block) / 2) - 2;") &&
+			// The (i) is the kit's vector icon, not a letter in a ring: no font metric places it.
+			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintRowText"), "this.infoMark(ix,iy);") &&
+			!Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintRowText"), "k.put(mark,\"i\")") &&
+			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "infoMark"), "this.kit.icon(this.gfx,\"info\",param1 - inset,param2 - inset,INFO_ICON,this.kit.accent,1);") &&
 			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintDrop"), "var w:Number = 148;"),
 		"one selected sidebar row, row text centered on its control, and one control column");
 	Expect(Has(ReadFile(root / "actionscript" / "HsbPillModel.as"), "\"category\"") &&

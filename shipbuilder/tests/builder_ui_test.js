@@ -1027,6 +1027,46 @@ scenario("Settings has a switch for the part menu, on by default and saved under
 	expect(hub.partMenu === true, "the default is on");
 });
 
+// Item: the (i) beside each setting's name. It was a 13 px letter in a 12 px ring,
+//    placed by font metrics; it is now the kit's vector icon, centered by construction.
+scenario("every Settings info icon has its i centered inside its ring, in both movies", () => {
+	const t = load();
+	t.env.HsbBrowser = t.Browser.statics;
+	t.env.HorizonShipBuilder = t.Hub.statics;
+	for (const lrg of [false, true]) {
+		const kit = lrg ? Object.assign(t.Kit.create(), { lrg: true }) : t.kit;
+		const s = screen.build(t.Box, t.Settings, [kit], false);
+		s.hsb = new Proxy({ browser: null, coreFound: false, accent: 9, follow: false }, { get(target, name) { return name in target ? target[name] : () => {}; } });
+		s.editing = "";
+		const rows = t.Settings.statics.ROWS || (t.Settings.statics.catalog(), t.Settings.statics.ROWS);
+		let checked = 0;
+		let bad = "";
+		for (const row of rows) {
+			s.wipe();
+			kit.flat = true;
+			try { s.paintRowText(row, 300, 200, 420, false, 48); } finally { kit.flat = false; }
+			const shapes = s.gfx.shapes();
+			const rings = shapes.filter((o) => o.op === "circle");
+			const strokes = shapes.filter((o) => o.op === "path");
+			const letters = screen.textsOf(s).filter((f) => String(f.text) === "i");
+			if (rings.length !== 1 || strokes.length !== 2 || letters.length !== 0) { bad = row.k + ": rings " + rings.length + " strokes " + strokes.length + " letters " + letters.length; break; }
+			const ring = rings[0];
+			const xs = strokes.flatMap((p) => p.points.map((pt) => pt[0]));
+			const ys = strokes.flatMap((p) => p.points.map((pt) => pt[1]));
+			const mid = (Math.min(...ys) + Math.max(...ys)) / 2;
+			const half = (Math.max(...ys) - Math.min(...ys)) / 2;
+			// A name too long for the row is cut with an ellipsis; the ring still stands after it.
+			const name = screen.textsOf(s).find((f) => String(f.text) === s.rowName(row) || String(f.text).indexOf("\u2026") > 0);
+			const ok = xs.every((x) => Math.abs(x - ring.x) < 0.001) && Math.abs(mid - ring.y) < 0.001 && half + 1 < ring.r && Math.abs(ring.r * 2 - 12) < 0.5 &&
+				name !== undefined && ring.x - ring.r >= name.x + Math.min(name.textWidth, 400) + 6;
+			if (!ok) { bad = row.k + ": ring " + ring.x + "," + ring.y + " r" + ring.r + " i x " + xs.join("/") + " y " + Math.min(...ys) + ".." + Math.max(...ys); break; }
+			checked++;
+		}
+		expect(bad === "" && checked === rows.length && checked > 20,
+			(lrg ? "large-text movie: " : "") + "each of the " + rows.length + " rows has one 12 px ring with the i's dot and stem on its center line, centered top to bottom, inside it, and no letter (" + (bad || checked + " checked") + ")");
+	}
+});
+
 // ---- 2. the column chooser ---------------------------------------------------------------
 
 // Purpose: the chooser over a browser stub. Inputs: how many columns the tab offers, the
