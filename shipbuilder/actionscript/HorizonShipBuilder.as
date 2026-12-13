@@ -185,6 +185,13 @@ package
       internal var margin:int = 34;
       // 0 uses the built-in parts-browser width. A saved width is in card pixels.
       internal var browserWidth:int = 0;
+      // The parts window's height from Settings (Layout/BrowserHeight): 0 is the
+      // built-in height, else HsbBrowser.BUILT_H to MAX_H. HsbBrowser.fitHeight keeps
+      // it above the prompt bar.
+      internal var browserHeight:int = 0;
+      // Whether the Stats bar was folded when the parts window's height was last
+      // settled (paintDirty). The window's room depends on that fold.
+      private var statsFoldSeen:Boolean = false;
       internal var uiScale:Number = 1;
       internal var density:String = "compact";
       // off, maker, type, or both. Saved as Layout/GroupByMaker. 0 and 1 still mean off and maker.
@@ -2242,6 +2249,7 @@ package
                break;
             case "margin": this.margin = clampInt(int(v),0,200); break;
             case "browserw": this.browserWidth = int(v) == 0 ? 0 : clampInt(int(v),HsbBrowser.BUILT_W,HsbBrowser.MAX_W); break;
+            case "browserh": this.browserHeight = int(v) == 0 ? 0 : clampInt(int(v),HsbBrowser.BUILT_H,HsbBrowser.MAX_H); break;
             case "conflict": if(v == "1") { this.conflict = true; } break;
             case "starfiles": this.starFiles = v == "1"; break;
             case "keys": if(v == "0") { this.keyArrange = "0"; } break;
@@ -3546,6 +3554,16 @@ package
          var key:String;
          var painted:int = 0;
          var seen:int = 0;
+         // Folding the Stats bar drops the prompt bar to the bottom edge, which
+         // changes the room the parts window and the Colors card end above
+         // (HsbBrowser.heightRoom). Every way to fold it marks Stats, so the two are
+         // marked with it here, once a change of the fold, and never on a stats feed.
+         if(this.dirty.Stats == true && this.folded("Stats") != this.statsFoldSeen)
+         {
+            this.statsFoldSeen = this.folded("Stats");
+            this.dirty.Browser = true;
+            this.dirty.Colors = true;
+         }
          for(key in this.dirty)
          {
             seen++;

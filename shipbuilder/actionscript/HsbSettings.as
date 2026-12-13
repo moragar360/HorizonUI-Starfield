@@ -23,6 +23,8 @@ package
       private static const SCALE_MIN:Number = 0.8;
       private static const SCALE_MAX:Number = 1.3;
       private static const STEP:Number = 0.05;
+      // One step of PARTS WINDOW HEIGHT, in layout units: about two rows of the list.
+      private static const HEIGHT_STEP:int = 80;
       // HUD Settings metrics (horizon_block.as): list row 48 (HZ51_ROW), sidebar row 44.
       private static const ROW_H:Number = 48;
       private static const SIDE_ROW:Number = 44;
@@ -78,7 +80,7 @@ package
          PAGES = [
             {tab:0,g:"BUILDER",id:"panels",l:"PANELS",s:"Power \u00B7 Selected module \u00B7 Credits \u00B7 Browser \u00B7 Stats \u00B7 Hints",pv:"power"},
             {tab:0,g:"BUILDER",id:"checks",l:"CHECKS",s:"Open Flight Check on errors",pv:"power"},
-            {tab:0,g:"LAYOUT",id:"place",l:"PLACE",s:"Screen margin \u00B7 UI scale \u00B7 Parts window width \u00B7 Remember my layout",pv:"place"},
+            {tab:0,g:"LAYOUT",id:"place",l:"PLACE",s:"Screen margin \u00B7 UI scale \u00B7 Parts window width and height \u00B7 Remember my layout",pv:"place"},
             {tab:1,g:"LOOK",id:"accent",l:"ACCENT",s:"Accent \u00B7 Follow Horizon HUD accent \u00B7 Custom hex",pv:"accent"},
             {tab:1,g:"LOOK",id:"cards",l:"CARDS",s:"Card opacity",pv:"accent"},
             {tab:2,g:"BROWSER",id:"list",l:"LIST",s:"Density \u00B7 Group by \u00B7 Part menu \u00B7 Assign parts on this tab",pv:"list"},
@@ -100,6 +102,7 @@ package
             {p:"place",k:"scale",n:"UI SCALE",d:"Size of every builder panel. Default 1.0.",more:"Size of every builder panel. Default 1.0.",kind:"step"},
             {p:"place",k:"remember",n:"REMEMBER MY LAYOUT",d:"Keeps panel positions for the next visit.",more:"Keeps panel positions for the next visit.",kind:"toggle"},
             {p:"place",k:"browserw",n:"PARTS WINDOW WIDTH",d:"How wide the parts window is. Default is the built-in width.",more:"How wide the parts window is. Each step adds about one column. Default is the built-in width. It stays on the screen.",kind:"step"},
+            {p:"place",k:"browserh",n:"PARTS WINDOW HEIGHT",d:"How tall the parts window is. Fill ends it just above the prompt bar.",more:"How tall the parts window is. Default is the built-in height. Each step shows about two more rows. Fill takes all the room down to the prompt bar, and more when the Stats bar is folded. It never covers the prompt bar.",kind:"step"},
             {p:"accent",k:"accent",n:"ACCENT",d:"Buttons, the open tab, and highlights.",more:"Buttons, the open tab, and highlights. GOLD is the default. CUSTOM shows a hex box.",kind:"drop"},
             {p:"accent",k:"follow",n:"FOLLOW HORIZON HUD ACCENT",d:"Uses the main mod's accent when that menu is loaded.",more:"Uses the main mod's accent when that menu is loaded.",kind:"toggle"},
             {p:"accent",k:"hex",n:"CUSTOM HEX",d:"Six digits. Enter applies it.",more:"Six digits. Enter applies it. Shown when Accent is CUSTOM.",kind:"hex"},
@@ -141,7 +144,7 @@ package
             open[String(HorizonShipBuilder.SUBPANELS[i])] = h.collapsed[String(HorizonShipBuilder.SUBPANELS[i])] != true;
             i++;
          }
-         return {"accent":h.accent,"hex":h.accentHex,"follow":h.follow,"opacity":h.opacity,"margin":h.margin,"browserw":h.browserWidth,"scale":h.uiScale,"density":h.density,"bymaker":h.groupMode,"remember":h.rememberLayout,"partmenu":h.partMenu,"notice":h.showConflict,"probeui":h.probeOverlay,"keyhide":h.keyHide,"keyfind":h.keyFind,"keyassign":h.keyAssign,"open":open,"start":start,"cols":this.copyFields(h.columnSets),"lay":this.copyFields(h.lay),"barDx":h.barDx,"barDy":h.barDy};
+         return {"accent":h.accent,"hex":h.accentHex,"follow":h.follow,"opacity":h.opacity,"margin":h.margin,"browserw":h.browserWidth,"browserh":h.browserHeight,"scale":h.uiScale,"density":h.density,"bymaker":h.groupMode,"remember":h.rememberLayout,"partmenu":h.partMenu,"notice":h.showConflict,"probeui":h.probeOverlay,"keyhide":h.keyHide,"keyfind":h.keyFind,"keyassign":h.keyAssign,"open":open,"start":start,"cols":this.copyFields(h.columnSets),"lay":this.copyFields(h.lay),"barDx":h.barDx,"barDy":h.barDy};
       }
 
       private function copyFields(param1:Object):Object
@@ -999,6 +1002,7 @@ package
          var h:HorizonShipBuilder = this.hsb;
          if(param1 == "margin") { return String(h.margin); }
          if(param1 == "browserw") { return h.browserWidth > 0 ? String(h.browserWidth) : "Default"; }
+         if(param1 == "browserh") { return h.browserHeight >= HsbBrowser.MAX_H ? "Fill" : (h.browserHeight > 0 ? String(h.browserHeight) : "Default"); }
          if(param1 == "scale") { return h.uiScale.toFixed(2).replace(/0$/,""); }
          if(param1 == "density") { return h.density == "detailed" ? "Detailed" : "Compact"; }
          if(param1 == "bymaker") { return h.groupCaption(); }
@@ -1093,9 +1097,11 @@ package
 
       // Purpose: the options of one value row. Inputs: the row key.
       // Outputs: {label, value} rows, in order. Each width is about one more list
-      //    column; margins and scales are steps you can see.
-      // Dependencies: HsbBrowser.builtWidth for the built-in browser width.
-      // Author: Moragar. Last modified: 2026-12-07.
+      //    column and each height about two more rows; margins and scales are steps
+      //    you can see.
+      // Dependencies: HsbBrowser.builtWidth for the built-in browser width, and
+      //    HsbBrowser.heightRoom for the heights this view has room for.
+      // Author: Moragar. Last modified: 2026-12-13.
       private function dropOptions(param1:String):Array
       {
          var out:Array = [];
@@ -1110,6 +1116,21 @@ package
                out.push({"label":(built + add * 80) + "  \u00B7  +" + add + (add == 1 ? " column" : " columns"),"value":built + add * 80});
                add++;
             }
+         }
+         else if(param1 == "browserh")
+         {
+            // Default, then the steps this view has room for, then Fill. A step past
+            // the room would draw the same window as Fill, so it is not offered; a
+            // saved one still shows (includeCurrent).
+            out.push({"label":"Default (" + HsbBrowser.BUILT_H + ")","value":0});
+            var room:Number = this.hsb.browser != null ? this.hsb.browser.heightRoom() : 0;
+            var tall:int = HsbBrowser.BUILT_H + HEIGHT_STEP;
+            while(tall < room && tall < HsbBrowser.MAX_H)
+            {
+               out.push({"label":String(tall),"value":tall});
+               tall += HEIGHT_STEP;
+            }
+            out.push({"label":"Fill  \u00B7  down to the prompt bar","value":HsbBrowser.MAX_H});
          }
          else if(param1 == "margin")
          {
@@ -1176,7 +1197,7 @@ package
          while(i < param2.length)
          {
             var v:Number = Number(param2[i].value);
-            if(param1 == "browserw" && v == 0) { i++; continue; }
+            if((param1 == "browserw" || param1 == "browserh") && v == 0) { i++; continue; }
             if(v > n) { param2.splice(i,0,row); return; }
             i++;
          }
@@ -1187,6 +1208,7 @@ package
       {
          var h:HorizonShipBuilder = this.hsb;
          if(param1 == "browserw") { return h.browserWidth; }
+         if(param1 == "browserh") { return h.browserHeight; }
          if(param1 == "margin") { return h.margin; }
          if(param1 == "scale") { return h.uiScale; }
          if(param1 == "density") { return h.density == "detailed" ? "detailed" : "compact"; }
@@ -1222,6 +1244,12 @@ package
             // 0 is the built-in width; the window never goes narrower than that.
             var built:int = HsbBrowser.builtWidth(this.kit.lrg);
             h.browserWidth = int(param2) <= built ? 0 : HorizonShipBuilder.clampInt(int(param2),built,HsbBrowser.MAX_W);
+            if(h.browser != null) { h.browser.invalidate(); }
+         }
+         else if(param1 == "browserh")
+         {
+            // 0 is the built-in height; the setting never makes the window shorter.
+            h.browserHeight = int(param2) <= HsbBrowser.BUILT_H ? 0 : HorizonShipBuilder.clampInt(int(param2),HsbBrowser.BUILT_H,HsbBrowser.MAX_H);
             if(h.browser != null) { h.browser.invalidate(); }
          }
          else if(param1 == "scale")
@@ -1413,6 +1441,7 @@ package
          if(Number(b.opacity) != h.opacity) { h.setSetting("Style","CardOpacity",h.opacity.toFixed(2)); }
          if(int(b.margin) != h.margin) { h.setSetting("Layout","ScreenMargin",String(h.margin)); }
          if(int(b.browserw) != h.browserWidth) { h.setSetting("Layout","BrowserWidth",h.browserWidth > 0 ? String(h.browserWidth) : "0"); }
+         if(int(b.browserh) != h.browserHeight) { h.setSetting("Layout","BrowserHeight",h.browserHeight > 0 ? String(h.browserHeight) : "0"); }
          if(Number(b.scale) != h.uiScale) { h.setSetting("Layout","UiScale",h.uiScale.toFixed(2)); }
          if(String(b.density) != h.density) { h.setSetting("Layout","Density",h.density); }
          if(String(b.bymaker) != h.groupMode) { h.setSetting("Layout","GroupByMaker",h.groupMode); }
@@ -1476,6 +1505,7 @@ package
          h.opacity = Number(b.opacity);
          h.margin = int(b.margin);
          h.browserWidth = int(b.browserw);
+         h.browserHeight = int(b.browserh);
          h.uiScale = Number(b.scale);
          h.density = String(b.density);
          h.groupMode = String(b.bymaker);
@@ -1526,6 +1556,7 @@ package
          else if(param2 == "CardOpacity") { h.opacity = Number(param3); }
          else if(param2 == "ScreenMargin") { h.margin = int(param3); }
          else if(param2 == "BrowserWidth") { h.browserWidth = int(param3); }
+         else if(param2 == "BrowserHeight") { h.browserHeight = int(param3); }
          else if(param2 == "UiScale")
          {
             h.uiScale = Number(param3);
@@ -1557,7 +1588,7 @@ package
       // The pairs are the whitelist defaults; applyDefault only changes memory.
       private function resetAll():void
       {
-         var pairs:Array = [["Style","AccentColor","9"],["Style","AccentHex",""],["Style","CardOpacity","1.00"],["Layout","ScreenMargin","34"],["Layout","BrowserWidth","0"],["Layout","UiScale","1.00"],["Layout","Density","compact"],["Layout","GroupByMaker","both"],["Layout","RememberLayout","1"],["Layout","PartMenu","1"],["Notices","ShowConflictNotice","1"],["Debug","ProbeOverlay","0"],["Keys","HideAll","H"],["Keys","Find","/"],["Keys","Assign","N"]];
+         var pairs:Array = [["Style","AccentColor","9"],["Style","AccentHex",""],["Style","CardOpacity","1.00"],["Layout","ScreenMargin","34"],["Layout","BrowserWidth","0"],["Layout","BrowserHeight","0"],["Layout","UiScale","1.00"],["Layout","Density","compact"],["Layout","GroupByMaker","both"],["Layout","RememberLayout","1"],["Layout","PartMenu","1"],["Notices","ShowConflictNotice","1"],["Debug","ProbeOverlay","0"],["Keys","HideAll","H"],["Keys","Find","/"],["Keys","Assign","N"]];
          var h:HorizonShipBuilder = this.hsb;
          var p:int = 0;
          while(p < pairs.length)

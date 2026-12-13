@@ -27,6 +27,13 @@ inline constexpr int kMarginMax = 120;
 // it was 501. A width saved below it is not kept and reads as the built-in one.
 inline constexpr int kBrowserWidthMin = 550;
 inline constexpr int kBrowserWidthMax = 980;
+// Layout/BrowserHeight: 0 keeps the built-in parts window height. A chosen
+// height runs from that built-in height (HsbBrowser.BUILT_H) to
+// HsbBrowser.MAX_H, which is what Settings saves for "Fill". The movie never
+// draws the window past the room above the prompt bar, whatever is saved, so
+// the largest value needs no knowledge of the screen here.
+inline constexpr int kBrowserHeightMin = 846;
+inline constexpr int kBrowserHeightMax = 2000;
 // Layout/HangarRestyle when no file sets it: "1" draws the hangar page (the first Ship
 // Services screen) in the Horizon style, "0" leaves it to the game. It is "1": the page is
 // on unless the player file says HangarRestyle=0. The shipped default ini must say the same
@@ -309,6 +316,16 @@ inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std
 			n = ParseInt(value, ok);
 			if (!ok || (n != 0 && (n < kBrowserWidthMin || n > kBrowserWidthMax))) return false;
 			out.key = "BrowserWidth";
+			out.value = std::to_string(n);
+			out.isDefault = n == 0;
+			return true;
+		}
+		if (EqualsFold(key, "BrowserHeight")) {
+			// 0 means the built-in height. A taller choice is kept. The movie
+			// also keeps it above the prompt bar when it paints.
+			n = ParseInt(value, ok);
+			if (!ok || (n != 0 && (n < kBrowserHeightMin || n > kBrowserHeightMax))) return false;
+			out.key = "BrowserHeight";
 			out.value = std::to_string(n);
 			out.isDefault = n == 0;
 			return true;

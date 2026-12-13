@@ -80,6 +80,16 @@ package
       internal static const BUILT_W:int = 550;
       internal static const BUILT_W_LRG:int = 615;
       internal static const MAX_W:int = 980;
+      // The parts window's height in layout units: BUILT_H is the built-in one
+      // (mockup 1) and the least the PARTS WINDOW HEIGHT setting takes, MAX_H the
+      // most ("Fill": taller than any view's room, so the window always ends above
+      // the prompt bar), MIN_H the least the window is drawn at in a small view. The
+      // plugin's kBrowserHeightMin and kBrowserHeightMax are BUILT_H and MAX_H.
+      internal static const BUILT_H:int = 846;
+      internal static const MAX_H:int = 2000;
+      internal static const MIN_H:int = 420;
+      // The gap fitHeight leaves between the window and the prompt (hints) bar.
+      internal static const PROMPT_GAP:int = 10;
       // The header's sub-panels (Categories, Search, Pills): a frame FRAME_IN from the
       // panel's edge whose top line is FRAME_LINE under the sub-panel's top, so the
       // caption and the corner controls sit on the line; the contents start FRAME_TOP
@@ -6797,18 +6807,37 @@ package
          if(moved) { this.hsb.place(); }
       }
 
-      // Purpose: the browser's height, which the Colors card shares. Outputs: 846 (mockup 1) at
-      //    most and 420 at least; in between the browser ends 10 px above the hints bar. The
-      //    bars' heights come from the hub, so the large movie's taller bars, a wider screen
-      //    margin and the UI scale keep that room.
+      // Purpose: the browser's height, which the Colors card shares.
+      // Inputs: none. Outputs: the height the player chose (Layout/BrowserHeight,
+      //    PARTS WINDOW HEIGHT in Settings), or BUILT_H (846, mockup 1) when none is
+      //    chosen; never more than the room above the prompt bar (heightRoom), so a
+      //    taller choice, "Fill" included, ends 10 px above that bar; MIN_H at least.
+      // Dependencies: heightRoom, the hub's browserHeight. Asked when the window is
+      //    painted, not per frame.
+      // Author: Moragar. Last modified: 2026-12-13.
       internal function fitHeight():Number
+      {
+         var want:Number = this.hsb.browserHeight > BUILT_H ? Math.min(Number(this.hsb.browserHeight),MAX_H) : BUILT_H;
+         return Math.max(MIN_H,Math.min(want,this.heightRoom()));
+      }
+
+      // Purpose: the most height the parts window can take in this view.
+      // Inputs: none. Outputs: layout units from the window's top edge down to
+      //    PROMPT_GAP above the prompt (hints) bar. The bars' heights come from the
+      //    hub, so the large movie's taller bars, a wider screen margin and the UI
+      //    scale keep that room. With the Stats bar folded to its tab the prompt bar
+      //    sits on the bottom edge (HorizonShipBuilder.place), and the room reaches
+      //    down to it there; the hub repaints this window when that fold changes.
+      // Dependencies: viewRect, margin, uiScale, the fold map. Not called per frame.
+      // Author: Moragar. Last modified: 2026-12-13.
+      internal function heightRoom():Number
       {
          var r:Object = this.hsb.viewRect();
          var edge:Number = this.hsb.margin + 3;
          var sc:Number = this.hsb.uiScale > 0 ? this.hsb.uiScale : 1;
-         var bars:Number = this.kit.u(HorizonShipBuilder.STATS_HEIGHT) + this.kit.u(HorizonShipBuilder.HINTS_HEIGHT);
-         var room:Number = (r.height - edge * 2 - HorizonShipBuilder.BAR_GAP - 10) / sc - bars;
-         return Math.max(420,Math.min(846,room));
+         var bars:Number = this.kit.u(HorizonShipBuilder.HINTS_HEIGHT);
+         if(!this.subFolded("Stats")) { bars += this.kit.u(HorizonShipBuilder.STATS_HEIGHT) + HorizonShipBuilder.BAR_GAP / sc; }
+         return (r.height - edge * 2 - PROMPT_GAP) / sc - bars;
       }
 
       private function shownCount():int

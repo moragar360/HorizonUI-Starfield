@@ -1419,6 +1419,7 @@ static void CheckMovie(const fs::path& root)
 				else if (key == "CardOpacity") sample = "0.85";
 				else if (key == "ScreenMargin") sample = "40";
 				else if (key == "BrowserWidth") sample = "640";
+				else if (key == "BrowserHeight") sample = "926";
 				else if (key == "UiScale") sample = "1.10";
 				else if (key == "Density") sample = "detailed";
 				else if (key == "HideAll" || key == "Find" || key == "Assign") sample = "J";
@@ -1462,8 +1463,9 @@ static void CheckMovie(const fs::path& root)
 				++pairs;
 			}
 		}
-		// Fourteen fixed settings plus Debug ProbeOverlay (the probe's panel, off by default).
-		Expect(pairs == 15, "Settings reset covers every fixed setting");
+		// Fifteen fixed settings (BrowserHeight is the newest) plus Debug ProbeOverlay
+		// (the probe's panel, off by default).
+		Expect(pairs == 16, "Settings reset covers every fixed setting");
 	}
 	Expect(Has(hub, "private static const FILE_QUEUE_MAX:int = 64;"), "the movie's file queue matches the plugin's cap");
 	Expect(Has(FunctionBody(hub, "applyKey"), "case \"keyhide\": this.keyHide = v; this.noteKeys(); break;") && Has(FunctionBody(hub, "applyKey"), "case \"starfiles\":") &&
@@ -1812,9 +1814,23 @@ static void CheckMovie(const fs::path& root)
 		"a failed pill save is shown on screen and clears on the next save that succeeds");
 	// The browser (and the Colors card, which shares its height) ends 10 px above the hints bar
 	// on both movies: the large movie's bars are taller than the normal movie's.
+	// The height is the player's choice (Layout/BrowserHeight) or the built-in 846, and
+	// never more than the room; with the Stats bar folded the room reaches down to the
+	// prompt bar on the bottom edge.
 	const std::string fit = FunctionBody(browser, "fitHeight", "internal");
-	Expect(Has(fit, "var bars:Number = this.kit.u(HorizonShipBuilder.STATS_HEIGHT) + this.kit.u(HorizonShipBuilder.HINTS_HEIGHT);") &&
-			Has(fit, "var room:Number = (r.height - edge * 2 - HorizonShipBuilder.BAR_GAP - 10) / sc - bars;") &&
+	const std::string room = FunctionBody(browser, "heightRoom", "internal");
+	Expect(Has(browser, "internal static const BUILT_H:int = 846;") && Has(browser, "internal static const MAX_H:int = 2000;") && Has(browser, "internal static const MIN_H:int = 420;") &&
+			Has(browser, "internal static const PROMPT_GAP:int = 10;") &&
+			InOrder(fit, {"var want:Number = this.hsb.browserHeight > BUILT_H ? Math.min(Number(this.hsb.browserHeight),MAX_H) : BUILT_H;", "return Math.max(MIN_H,Math.min(want,this.heightRoom()));"}) &&
+			InOrder(room, {"var bars:Number = this.kit.u(HorizonShipBuilder.HINTS_HEIGHT);",
+				"if(!this.subFolded(\"Stats\")) { bars += this.kit.u(HorizonShipBuilder.STATS_HEIGHT) + HorizonShipBuilder.BAR_GAP / sc; }",
+				"return (r.height - edge * 2 - PROMPT_GAP) / sc - bars;"}) &&
+			hsb::kBrowserHeightMin == 846 && hsb::kBrowserHeightMax == 2000 &&
+			Has(hub, "case \"browserh\": this.browserHeight = int(v) == 0 ? 0 : clampInt(int(v),HsbBrowser.BUILT_H,HsbBrowser.MAX_H); break;") &&
+			Has(ReadFile(root / "src" / "probe.cpp"), "blob += \"browserh=\" + hsb::SettingOr(ini, \"Layout\", \"BrowserHeight\", \"0\") + \"\\n\";") &&
+			InOrder(FunctionBody(hub, "paintDirty"), {"if(this.dirty.Stats == true && this.folded(\"Stats\") != this.statsFoldSeen)", "this.statsFoldSeen = this.folded(\"Stats\");",
+				"this.dirty.Browser = true;", "this.dirty.Colors = true;", "for(key in this.dirty)"}) &&
+			Has(FunctionBody(ReadFile(as / "HsbColors.as"), "paint", "internal"), "this.hsb.browser.fitHeight()") &&
 			Has(hub, "var h:Number = k.u(STATS_HEIGHT);") && Has(hub, "var h:Number = k.u(HINTS_HEIGHT);") &&
 			Has(FunctionBody(hub, "place", "internal"), "this.stats.y - BAR_GAP - this.hints.boxH * sc"),
 		"the browser keeps clear of the hints and stats bars on both movies");
@@ -4305,6 +4321,24 @@ static void CheckCategoryCache(const fs::path& root)
 		"the built-in width and the widest parts window are kept");
 	Expect(!hsb::CheckSetting("Layout", "BrowserWidth", "549", wide) && !hsb::CheckSetting("Layout", "BrowserWidth", "501", wide) && !hsb::CheckSetting("Layout", "BrowserWidth", "981", wide),
 		"a parts width outside the default-to-wide range is refused, the old 501 included");
+	hsb::Setting tall;
+	Expect(hsb::CheckSetting("Layout", "BrowserHeight", "0", tall) && tall.isDefault && tall.key == "BrowserHeight", "a default parts height is not stored");
+	Expect(hsb::CheckSetting("Layout", "browserheight", "926", tall) && !tall.isDefault && tall.value == "926" && tall.key == "BrowserHeight" &&
+			hsb::CheckSetting("Layout", "BrowserHeight", "846", tall) && tall.value == "846" && hsb::CheckSetting("Layout", "BrowserHeight", "2000", tall) && tall.value == "2000",
+		"a parts height from the built-in 846 to 2000 (Fill) is kept");
+	Expect(!hsb::CheckSetting("Layout", "BrowserHeight", "845", tall) && !hsb::CheckSetting("Layout", "BrowserHeight", "2001", tall) && !hsb::CheckSetting("Layout", "BrowserHeight", "-1", tall) &&
+			!hsb::CheckSetting("Layout", "BrowserHeight", "tall", tall) && !hsb::CheckSetting("Layout", "BrowserHeight", "", tall) && !hsb::CheckSetting("Layout", "BrowserHeight", "900px", tall),
+		"a parts height outside the range, or one that is not a number, is refused");
+	{
+		const std::string st = ReadFile(root / "actionscript" / "HsbSettings.as");
+		Expect(Has(st, "PARTS WINDOW HEIGHT") &&
+				Has(FunctionBody(st, "commit"), "if(int(b.browserh) != h.browserHeight) { h.setSetting(\"Layout\",\"BrowserHeight\",h.browserHeight > 0 ? String(h.browserHeight) : \"0\"); }") &&
+				Has(FunctionBody(st, "revert"), "h.browserHeight = int(b.browserh);") &&
+				Has(FunctionBody(st, "resetAll"), "[\"Layout\",\"BrowserHeight\",\"0\"]") &&
+				Has(FunctionBody(st, "setDrop"), "h.browserHeight = int(param2) <= HsbBrowser.BUILT_H ? 0 : HorizonShipBuilder.clampInt(int(param2),HsbBrowser.BUILT_H,HsbBrowser.MAX_H);") &&
+				InOrder(FunctionBody(st, "dropOptions"), {"var room:Number = this.hsb.browser != null ? this.hsb.browser.heightRoom() : 0;", "while(tall < room && tall < HsbBrowser.MAX_H)", "\"value\":HsbBrowser.MAX_H});"}),
+			"PARTS WINDOW HEIGHT is saved on OK, put back on Cancel, reset with the rest, and offers only heights the view has room for, then Fill");
+	}
 	// One built-in width, 550 (615 in the large-text movie), read from one place by the
 	// browser, the hub and Settings, and the same number as the plugin's lower bound.
 	Expect(hsb::kBrowserWidthMin == 550 && hsb::kBrowserWidthMax == 980 &&

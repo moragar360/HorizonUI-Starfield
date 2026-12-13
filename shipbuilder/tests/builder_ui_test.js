@@ -992,7 +992,7 @@ scenario("Settings has a switch for the part menu, on by default and saved under
 	const t = load();
 	const saved = [];
 	const calls = [];
-	const fields = { accent: 9, accentHex: "", follow: false, coreFound: false, opacity: 1, margin: 34, browserWidth: 0, uiScale: 1, density: "compact", groupMode: "both", rememberLayout: true,
+	const fields = { accent: 9, accentHex: "", follow: false, coreFound: false, opacity: 1, margin: 34, browserWidth: 0, browserHeight: 0, uiScale: 1, density: "compact", groupMode: "both", rememberLayout: true,
 		showConflict: true, probeOverlay: false, keyHide: "H", keyFind: "/", keyAssign: "N", collapsed: {}, startOpen: {}, columnSets: {}, lay: {}, browser: null };
 	// Any hub method the window calls on the way is recorded and does nothing.
 	const hub = new Proxy(Object.assign(fields, { partMenu: t.Hub.create().partMenu, setSetting: (section, key, value) => saved.push(section + "." + key + "=" + value) }), {
@@ -1955,6 +1955,142 @@ scenario("the parts window is 550 wide by default, and the width setting starts 
 	const big = screen.build(t.Box, t.Settings, [Object.assign(t.Kit.create(), { lrg: true })], false);
 	big.hsb = shub;
 	expect(big.dropOptions("browserw")[0].label === "Default (615)", "the large-text movie's list starts at its own 615");
+});
+
+// Item: the parts window's height. Layout/BrowserHeight (PARTS WINDOW HEIGHT in
+//    Settings): 0 is the built-in 846; a taller choice is used up to the room above the
+//    prompt bar, which is larger while the Stats bar is folded.
+scenario("the parts window's height follows the setting and always ends above the prompt bar", () => {
+	const t = load();
+	const B = t.Browser.statics;
+	expect(B.BUILT_H === 846 && B.MAX_H === 2000 && B.MIN_H === 420 && B.PROMPT_GAP === 10, "built-in 846, at most 2000 (Fill), at least 420, 10 above the prompt bar");
+	const view = (height, scale, opt) => {
+		const h = header(t, opt || {});
+		h.hub.viewRect = () => ({ x: 0, y: 0, width: 1920, height });
+		h.hub.uiScale = scale;
+		h.hub.browserHeight = 0;
+		return h;
+	};
+	// Where the hub puts the bars for this view, to check the gap in screen pixels.
+	const promptTop = (h, height, statsFolded) => {
+		const sc = h.hub.uiScale;
+		const bottom = height - 37 - (h.hub.margin - 34);
+		const hints = t.Hub.statics.HINTS_HEIGHT * sc;
+		return statsFolded ? bottom - hints : bottom - t.Hub.statics.STATS_HEIGHT * sc - t.Hub.statics.BAR_GAP - hints;
+	};
+	const bottomOf = (h) => 37 + (h.hub.margin - 34) + h.b.fitHeight() * h.hub.uiScale;
+
+	// 1920x1080, scale 1: the built-in height is exactly the room, so no setting changes it.
+	let h = view(1080, 1);
+	expect(h.b.heightRoom() === 846 && h.b.fitHeight() === 846, "at 1080 and scale 1 the room is the built-in 846 (" + h.b.heightRoom() + ")");
+	h.hub.browserHeight = 2000;
+	expect(h.b.fitHeight() === 846 && Math.abs(promptTop(h, 1080, false) - bottomOf(h) - 10) < 0.01, "Fill changes nothing there: the window still ends 10 px above the prompt bar");
+	// The Stats bar folded: the prompt bar is on the bottom edge and the room reaches down to it.
+	h.hub.collapsed.Stats = true;
+	expect(h.b.heightRoom() === 953, "with the Stats bar folded the room is 953 (" + h.b.heightRoom() + ")");
+	expect(h.b.fitHeight() === 953 && Math.abs(promptTop(h, 1080, true) - bottomOf(h) - 10) < 0.01, "Fill takes it, and ends 10 px above the prompt bar on the bottom edge (" + h.b.fitHeight() + ")");
+	h.hub.browserHeight = 926;
+	expect(h.b.fitHeight() === 926, "a step under the room is used as it is");
+	h.hub.browserHeight = 0;
+	expect(h.b.fitHeight() === 846, "and with no height chosen the window stays at the built-in 846, folded bar or not");
+
+	// A taller view (16:10) and a smaller UI scale leave room under the built-in window.
+	h = view(1200, 1);
+	expect(h.b.heightRoom() === 966 && h.b.fitHeight() === 846, "at 1200 high the room is 966 and the default window leaves 120 spare");
+	h.hub.browserHeight = 926;
+	expect(h.b.fitHeight() === 926, "a chosen 926 is used");
+	h.hub.browserHeight = 2000;
+	expect(h.b.fitHeight() === 966 && Math.abs(promptTop(h, 1200, false) - bottomOf(h) - 10) < 0.01, "Fill is the whole room, 10 px above the prompt bar");
+	h.hub.browserHeight = 1006;
+	expect(h.b.fitHeight() === 966, "a saved height past the room stops at the room");
+	h = view(1080, 0.8);
+	h.hub.browserHeight = 2000;
+	expect(Math.abs(h.b.heightRoom() - (996 / 0.8 - 139 - 11 / 0.8)) < 0.01 && h.b.fitHeight() === h.b.heightRoom(), "at UI scale 0.8 Fill is the scaled room (" + h.b.heightRoom().toFixed(1) + ")");
+	expect(Math.abs(promptTop(h, 1080, false) - bottomOf(h) - 10) < 0.01, "which on the screen is again 10 px above the prompt bar");
+	// The large-text movie's taller bars, and a small view.
+	h = view(1080, 1, { lrg: true });
+	h.hub.browserHeight = 2000;
+	expect(h.b.fitHeight() < 846 && h.b.fitHeight() === h.b.heightRoom(), "the large-text movie's taller bars leave less room, and Fill keeps to it (" + h.b.fitHeight().toFixed(1) + ")");
+	h = view(600, 1);
+	h.hub.browserHeight = 2000;
+	expect(h.b.fitHeight() === 420, "a very small view still gets the 420 minimum");
+
+	// The hub's reading of the settings line.
+	const hub = Object.assign(t.Hub.create(), { startOpen: {}, collapsed: {}, lay: {}, columnSets: {}, applied: true, pillsLock: "", settle() {}, restyle() {}, note() {} });
+	const read = (v) => { hub.apply("browserh=" + v + "\n"); return hub.browserHeight; };
+	expect(read("0") === 0 && read("926") === 926 && read("500") === 846 && read("2000") === 2000 && read("9000") === 2000, "browserh: 0 is the built-in height, and the range is 846 to 2000");
+});
+
+scenario("folding the Stats bar repaints the parts window and the Colors card once, not on every stats change", () => {
+	const t = load();
+	const hub = Object.assign(t.Hub.create(), { collapsed: {}, dirty: {}, assignOn: false, assignDrawn: false, fontStripOn: false, fieldsNoted: true, statsFoldSeen: false });
+	const painted = [];
+	hub.paint = (key) => { painted.push(String(key)); };
+	hub.exchange = () => {};
+	hub.note = () => {};
+	const run = (keys) => { painted.length = 0; hub.dirty = {}; for (const k of keys) hub.dirty[k] = true; hub.paintDirty(); return painted.slice().sort(); };
+	expect(same(run(["Stats"]), ["Stats"]), "a stats change with the bar open paints the bar alone (" + painted.join(",") + ")");
+	hub.collapsed.Stats = true;
+	expect(same(run(["Stats"]), ["Browser", "Colors", "Stats"]), "folding the bar paints the parts window and the Colors card with it (" + painted.join(",") + ")");
+	expect(same(run(["Stats"]), ["Stats"]), "the next stats change paints the bar alone again");
+	expect(same(run(["Hints"]), ["Hints"]), "and another panel's paint never brings the window along");
+	delete hub.collapsed.Stats;
+	expect(same(run(["Stats"]), ["Browser", "Colors", "Stats"]), "opening the bar again paints them once more");
+});
+
+scenario("Settings PARTS WINDOW HEIGHT offers Default, the steps the view has room for, then Fill", () => {
+	const t = load();
+	t.env.HsbBrowser = t.Browser.statics;
+	t.env.HorizonShipBuilder = t.Hub.statics;
+	const s = screen.build(t.Box, t.Settings, [t.kit], false);
+	const saved = [];
+	let room = 846;
+	const fields = { accent: 9, accentHex: "", follow: false, coreFound: false, opacity: 1, margin: 34, browserWidth: 0, browserHeight: 0, uiScale: 1, density: "compact", groupMode: "both",
+		rememberLayout: true, partMenu: true, showConflict: true, probeOverlay: false, keyHide: "H", keyFind: "/", keyAssign: "N", collapsed: {}, startOpen: {}, columnSets: {}, lay: {} };
+	const shub = new Proxy(Object.assign(fields, { browser: { heightRoom: () => room, invalidate() {}, afterPills() {} }, setSetting: (section, key, value) => saved.push(section + "." + key + "=" + value) }),
+		{ get(target, name) { return name in target ? target[name] : () => {}; } });
+	s.hsb = shub;
+	const rows = t.Settings.statics.ROWS || (t.Settings.statics.catalog(), t.Settings.statics.ROWS);
+	const row = rows.find((r) => r.k === "browserh");
+	expect(row !== undefined && row.n === "PARTS WINDOW HEIGHT" && /prompt bar/.test(row.d) && /Stats bar is folded/.test(row.more), "the row is PARTS WINDOW HEIGHT and says where Fill ends");
+	const values = () => s.dropOptions("browserh").map((o) => o.value);
+	expect(same(values(), [0, 2000]) && s.dropOptions("browserh")[0].label === "Default (846)" && /^Fill/.test(s.dropOptions("browserh")[1].label), "with no spare room the list is Default (846) and Fill (" + values().join(",") + ")");
+	room = 953;
+	expect(same(values(), [0, 926, 2000]), "with 953 of room: Default, 926, Fill (" + values().join(",") + ")");
+	room = 1200;
+	expect(same(values(), [0, 926, 1006, 1086, 1166, 2000]), "with 1200 of room: steps of 80 under it, then Fill (" + values().join(",") + ")");
+	expect(s.valueText("browserh") === "Default", "the row reads Default");
+	s.setDrop("browserh", 1006);
+	expect(shub.browserHeight === 1006 && s.valueText("browserh") === "1006", "a step is kept and shown");
+	s.setDrop("browserh", 2000);
+	expect(shub.browserHeight === 2000 && s.valueText("browserh") === "Fill", "Fill is saved as the largest height and reads Fill");
+	s.setDrop("browserh", 846);
+	expect(shub.browserHeight === 0, "the built-in height is saved as 0, the default");
+	s.setDrop("browserh", 5000);
+	expect(shub.browserHeight === 2000, "a value past the range is clamped");
+	// A saved height the view has no room for still shows as the current choice.
+	shub.browserHeight = 1100;
+	room = 953;
+	expect(same(values(), [0, 926, 1100, 2000]), "a saved height past the room is listed in its place (" + values().join(",") + ")");
+	// L/R step through the same list, and stop at its ends.
+	shub.browserHeight = 0;
+	room = 1010;
+	const walk = [];
+	for (let i = 0; i < 4; i++) { s.step("browserh", 1); walk.push(shub.browserHeight); }
+	expect(same(walk, [926, 1006, 2000, 2000]), "right steps Default, 926, 1006, Fill and stops (" + walk.join(",") + ")");
+	s.step("browserh", -1);
+	expect(shub.browserHeight === 1006, "left steps back");
+	// OK writes it; Cancel puts it back; Reset all clears it.
+	shub.browserHeight = 0;
+	s.before = s.snapshot();
+	s.setDrop("browserh", 926);
+	s.commit();
+	expect(same(saved.filter((x) => /BrowserHeight/.test(x)), ["Layout.BrowserHeight=926"]), "OK saves Layout.BrowserHeight (" + JSON.stringify(saved) + ")");
+	s.setDrop("browserh", 2000);
+	s.revert();
+	expect(shub.browserHeight === 926, "Cancel puts the height back");
+	s.applyDefault("Layout", "BrowserHeight", "0");
+	expect(shub.browserHeight === 0, "the default is 0, the built-in height");
 });
 
 // ---- 5. a pick menu and the keys ---------------------------------------------------------
