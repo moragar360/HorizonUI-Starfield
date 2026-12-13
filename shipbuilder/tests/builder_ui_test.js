@@ -1878,6 +1878,51 @@ scenario("the table bar keeps every control whole at 13 px in the 550 window", (
 	expect(screen.textsOf(h.b).map((f) => String(f.text)).indexOf("SORT") < 0, "at the old 501 this bar had no room for the SORT caption; at 550 it has");
 });
 
+scenario("every grouping name, BY TAG among them, fits the table bar at 13 px in the 550 window", () => {
+	const t = load();
+	const real = Object.assign(t.Hub.create(), { groupMode: "off" });
+	const names = [];
+	for (let i = 0; i < t.Hub.statics.GROUP_MODES.length; i++) { real.nextGroup = t.Hub.proto.nextGroup; real.setSetting = () => {}; real.nextGroup(1); names.push(real.groupLabel()); }
+	expect(same(names, ["BY MAKER", "BY TYPE", "TYPE + MAKER", "BY TAG", "GROUP"]), "the switch names its five states (" + names.join(", ") + ")");
+	for (const lrg of [false, true]) {
+		for (const name of names) {
+			// The fullest bar: a sort on the longest column name, and NEXT for unsorted parts.
+			const h = header(t, { pills: SEVEN(), sortCol: "variants", unsorted: 4, lrg });
+			h.hub.groupLabel = () => name;
+			h.hub.groupsBy = () => name !== "GROUP";
+			const drawn = h.all();
+			const bar = rowOf(drawn, drawn.hits.find((x) => String(x.id) === "sort"));
+			const label = bar.fields.find((f) => String(f.text) === name);
+			const what = (lrg ? "large-text movie, " : "") + name + ": ";
+			expect(label !== undefined && label.size() >= (lrg ? 15 : 13) && cutTexts(bar.fields).length === 0, what + "the name is whole at the full size (" + JSON.stringify(bar.fields.map((f) => String(f.text))) + ")");
+			expect(rowFits(bar, h.w), what + "the bar fits, no control over another");
+			// The SORT caption gives way only to the longest name with the longest sort; BY TAG keeps it.
+			if (name !== "TYPE + MAKER") expect(bar.fields.some((f) => String(f.text) === "SORT"), what + "and the SORT caption is kept");
+		}
+	}
+});
+
+scenario("Settings GROUP BY offers Tag and steps in the same order as the switch on the list", () => {
+	const t = load();
+	t.env.HorizonShipBuilder = t.Hub.statics;
+	const s = screen.build(t.Box, t.Settings, [t.kit], false);
+	const shub = new Proxy({ groupMode: "both", browser: null, groupCaption: t.Hub.proto.groupCaption }, { get(target, name) { return name in target ? target[name] : () => {}; } });
+	s.hsb = shub;
+	const options = s.dropOptions("bymaker");
+	expect(same(options.map((o) => o.label + "=" + o.value), ["Off=off", "Maker=maker", "Type=type", "Type, then maker=both", "Tag=tag"]), "the list is Off, Maker, Type, Type then maker, Tag (" + options.map((o) => o.label).join(", ") + ")");
+	expect(same(options.map((o) => String(o.value)), Array.from({ length: t.Hub.statics.GROUP_MODES.length }, (_, i) => String(t.Hub.statics.GROUP_MODES[i]))), "in the order of the hub's one list of modes");
+	s.setDrop("bymaker", "tag");
+	expect(shub.groupMode === "tag" && s.valueText("bymaker") === "Tag", "choosing Tag sets the mode, and the row reads Tag (" + s.valueText("bymaker") + ")");
+	const seen = [];
+	for (let i = 0; i < 5; i++) { s.cycleGroup(1); seen.push(shub.groupMode); }
+	expect(same(seen, ["off", "maker", "type", "both", "tag"]), "left and right step through the same five (" + seen.join(",") + ")");
+	s.cycleGroup(-1);
+	expect(shub.groupMode === "both", "and back");
+	const rows = t.Settings.statics.ROWS || (t.Settings.statics.catalog(), t.Settings.statics.ROWS);
+	const row = rows.find((r) => r.k === "bymaker");
+	expect(/Tag/.test(row.d) && /Tag puts parts with no tag last/.test(row.more), "the row's text names Tag (" + row.d + ")");
+});
+
 scenario("the parts window is 550 wide by default, and the width setting starts there", () => {
 	const t = load();
 	const B = t.Browser.statics;

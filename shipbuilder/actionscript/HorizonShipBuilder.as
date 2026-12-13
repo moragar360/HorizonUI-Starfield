@@ -2148,18 +2148,25 @@ package
          return String(fmt.font);
       }
 
-      // off, maker, type, or both. 0 and 1 are the older off and maker values.
+      // The ways the parts list groups, in the order the list's switch and Settings
+      // step through them. Each names the one field of a part its group headers come
+      // from: maker, type, both (the type, with the makers inside each), tag. The
+      // plugin accepts the same words (hsb_settings.h).
+      internal static const GROUP_MODES:Array = ["off","maker","type","both","tag"];
+
+      // off, maker, type, both, or tag. 0 and 1 are the older off and maker values.
       internal static function groupWord(param1:String):String
       {
          if(param1 == "1" || param1 == "maker") { return "maker"; }
          if(param1 == "type") { return "type"; }
          if(param1 == "both") { return "both"; }
+         if(param1 == "tag") { return "tag"; }
          return "off";
       }
 
       internal function groupsBy():Boolean
       {
-         return this.groupMode == "maker" || this.groupMode == "type" || this.groupMode == "both";
+         return this.groupMode == "maker" || this.groupMode == "type" || this.groupMode == "both" || this.groupMode == "tag";
       }
 
       internal function groupLabel():String
@@ -2167,6 +2174,7 @@ package
          if(this.groupMode == "maker") { return "BY MAKER"; }
          if(this.groupMode == "type") { return "BY TYPE"; }
          if(this.groupMode == "both") { return "TYPE + MAKER"; }
+         if(this.groupMode == "tag") { return "BY TAG"; }
          return "GROUP";
       }
 
@@ -2175,7 +2183,29 @@ package
          if(this.groupMode == "maker") { return "Maker"; }
          if(this.groupMode == "type") { return "Type"; }
          if(this.groupMode == "both") { return "Type, then maker"; }
+         if(this.groupMode == "tag") { return "Tag"; }
          return "Off";
+      }
+
+      // Purpose: the group mode param2 steps after param1 in GROUP_MODES, wrapping at
+      //    both ends. Inputs: a mode word and a step (1 next, -1 previous, 0 none).
+      // Outputs: the mode word. The list's switch and Settings share it, so the two
+      //    always step through the same modes in the same order.
+      // Dependencies: GROUP_MODES. Author: Moragar. Last modified: 2026-12-13.
+      internal static function groupAfter(param1:String, param2:int):String
+      {
+         var count:int = GROUP_MODES.length;
+         var at:int = 0;
+         var i:int = 0;
+         while(i < count)
+         {
+            if(String(GROUP_MODES[i]) == param1) { at = i; }
+            i++;
+         }
+         var n:int = at + param2;
+         while(n < 0) { n += count; }
+         while(n >= count) { n -= count; }
+         return String(GROUP_MODES[n]);
       }
 
       // Purpose: cycle how the parts list groups, and save that choice.
@@ -2184,18 +2214,7 @@ package
       // Dependencies: setSetting. The caller rebuilds the list. This is not per frame.
       internal function nextGroup(param1:int):void
       {
-         var order:Array = ["off","maker","type","both"];
-         var at:int = 0;
-         var i:int = 0;
-         while(i < order.length)
-         {
-            if(String(order[i]) == this.groupMode) { at = i; }
-            i++;
-         }
-         var n:int = at + param1;
-         while(n < 0) { n += 4; }
-         while(n >= 4) { n -= 4; }
-         this.groupMode = String(order[n]);
+         this.groupMode = groupAfter(this.groupMode,param1);
          this.setSetting("Layout","GroupByMaker",this.groupMode);
       }
 

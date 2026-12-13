@@ -288,13 +288,15 @@ inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std
 		}
 		if (EqualsFold(key, "GroupByMaker")) {
 			// 0 and 1 stay valid so an older player file still loads. The movie
-			// cycles off, maker, type, and both. Grouping is applied when the
-			// list rebuilds, not on a timer.
+			// cycles off, maker, type, both, and tag (HorizonShipBuilder
+			// GROUP_MODES). Grouping is applied when the list rebuilds, not on
+			// a timer.
 			std::string mode;
 			if (value == "0" || EqualsFold(value, "off")) mode = "off";
 			else if (value == "1" || EqualsFold(value, "maker")) mode = "maker";
 			else if (EqualsFold(value, "type")) mode = "type";
 			else if (EqualsFold(value, "both")) mode = "both";
+			else if (EqualsFold(value, "tag")) mode = "tag";
 			else return false;
 			out.key = "GroupByMaker";
 			out.value = std::move(mode);

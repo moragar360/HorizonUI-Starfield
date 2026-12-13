@@ -275,6 +275,9 @@ package
       private var tileKey:String = "";
       private var landName:String = "";
       private var colsPop:HsbColumns;
+      // The header of the parts with no tag when the list groups by tag.
+      internal static const NO_TAG:String = "No tag";
+
       private var sortCol:String = "";
       private var sortDesc:Boolean = false;
       private var makerChip:String = "";
@@ -3153,7 +3156,7 @@ package
             i = 0;
             while(i < rest.length)
             {
-               var m:String = mode == "type" || mode == "both" ? this.kindOf(rest[i]) : String(rest[i].maker);
+               var m:String = this.groupName(rest[i],mode);
                if(groups[m] == null) { groups[m] = []; makers.push(m); }
                (groups[m] as Array).push(rest[i]);
                i++;
@@ -3162,8 +3165,8 @@ package
             {
                if(a == "Unsorted") { return 1; }
                if(b == "Unsorted") { return -1; }
-               if(a == "Other") { return 1; }
-               if(b == "Other") { return -1; }
+               if(a == "Other" || a == NO_TAG) { return 1; }
+               if(b == "Other" || b == NO_TAG) { return -1; }
                return a.toLowerCase() < b.toLowerCase() ? -1 : (a.toLowerCase() > b.toLowerCase() ? 1 : 0);
             });
             var g:int = 0;
@@ -4013,10 +4016,12 @@ package
                var mode:String = this.hsb.groupMode;
                if(movedName.length == 0 && String(r.maker) != "Unsorted" && mode != "off" && !this.grid)
                {
-                  var gname:String = mode == "type" ? this.kindOf(r) : String(r.maker);
+                  // The same names and keys rebuild gives its groups: the top group by
+                  // the mode's column, then the size or the maker group inside it.
+                  var gname:String = this.groupName(r,mode);
                   this.openGroup(this.groupKey("m:" + gname));
-                  if(mode == "maker" && this.sizesOnTab) { this.openGroup(this.groupKey("s:" + String(r.maker) + "|" + String(r.size))); }
-                  else if(mode == "both") { this.openGroup(this.groupKey("k:" + String(r.maker) + "|" + this.kindOf(r))); }
+                  if(mode == "maker" && this.sizesOnTab) { this.openGroup(this.groupKey("s:" + gname + "|" + String(r.size))); }
+                  else if(mode == "both") { this.openGroup(this.groupKey("k:" + gname + "|" + String(r.maker))); }
                }
                break;
             }
@@ -4722,17 +4727,46 @@ package
          return subtypeForTab(this.tabName);
       }
 
-      // A hab or weapon uses its room or weapon class. Anything else uses the type.
+      // Purpose: the Type group of a part, for the BY TYPE and TYPE + MAKER modes.
+      // Inputs: a row. Outputs: the part's type, the word Assign shows as its Type
+      //    ("Hab", "Weapon"); "Other" when it has none. A part the player
+      //    gave a category goes by that name, and a part with no maker by "Unsorted".
+      // The tag (subtype) is not used here. It was once, when a part had one, so a
+      //    hab tagged "Mercury Mod" stood under a MERCURY MOD header beside the HAB
+      //    group of the untagged habs, in a mode named for the type. A header now
+      //    always comes from the one field the mode names; tags have BY TAG (tagOf).
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-13.
       private function kindOf(param1:Object):String
       {
          var cat:String = param1 != null && param1.category != null ? String(param1.category) : "";
          if(cat.length > 0) { return cat; }
          if(param1 != null && String(param1.maker) == "Unsorted") { return "Unsorted"; }
-         var sub:String = param1 != null && param1.subtype != null ? String(param1.subtype) : "";
-         if(sub.length > 0) { return sub; }
          var kind:String = param1 != null && param1.partType != null ? String(param1.partType) : "";
          if(kind.length > 0) { return kind; }
          return "Other";
+      }
+
+      // Purpose: the Tag group of a part, for the BY TAG mode.
+      // Inputs: a row. Outputs: its tag (the Tag column: a hab's room, a weapon's
+      //    class, or the tag the player gave it in Assign), or NO_TAG, the last group.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-13.
+      private function tagOf(param1:Object):String
+      {
+         var tag:String = param1 != null && param1.subtype != null ? String(param1.subtype) : "";
+         return tag.length > 0 ? tag : NO_TAG;
+      }
+
+      // Purpose: the name of the top group a part stands in. Inputs: a row and the
+      //    group mode (HorizonShipBuilder.GROUP_MODES). Outputs: the value of the one
+      //    field the mode names (Maker, Type or Tag), so a header is never a mix of two.
+      // rebuild and ensureVisible both ask here, so the group the list builds and the
+      //    group a selection opens are always the same one.
+      // Dependencies: kindOf, tagOf. Author: Moragar. Last modified: 2026-12-13.
+      private function groupName(param1:Object, param2:String):String
+      {
+         if(param2 == "tag") { return this.tagOf(param1); }
+         if(param2 == "type" || param2 == "both") { return this.kindOf(param1); }
+         return String(param1.maker);
       }
 
       // Purpose: take the plugin's once-per-open index.
@@ -6187,6 +6221,9 @@ package
             items.push({"label":this.columnLabel(String(cols[i])),"id":"sort","data":String(cols[i]),"on":this.sortCol == String(cols[i])});
             i++;
          }
+         // Tag is always offered, as Name is: a tab that does not show the Tag column
+         // can still be sorted by it. Parts with no tag come last either way (compare).
+         if(cols.indexOf("tag") < 0) { items.push({"label":this.columnLabel("tag"),"id":"sort","data":"tag","on":this.sortCol == "tag"}); }
          items.push({"label":"Name","id":"sort","data":"name","on":this.sortCol == "name"});
          var self:HsbBrowser = this;
          HsbDialog.menuLater(this.kit,this.hsb,"SORT",items,function(param1:String, param2:*):void

@@ -1690,6 +1690,114 @@ scenario("Tag is a column", () => {
 	expect(String(w.browser.sortCol) === "tag" && same(order, ["22", "21"]), "a press on its header sorts by tag (" + w.browser.sortCol + ", " + JSON.stringify(order) + ")");
 });
 
+// Item: the group modes. Each mode's headers come from the one field it names.
+//    A hab tagged "Mercury Mod" once stood under a MERCURY MOD header in TYPE + MAKER
+//    (the tag took the type's place when a part had one) beside the HAB group of the
+//    untagged habs. The type modes now use the type alone, and BY TAG groups by tag.
+function tagWorld(mode) {
+	const tabs = [{ name: "Habs", parts: [part(21, "Mercury Hab A"), part(22, "Mercury Hab B"), part(23, "Deimos Armory"), part(24, "Nova Hab"), part(25, "Deimos Workshop")] }];
+	const makers = { 21: "Mercury\tHab\tMercury Mod\t", 22: "Mercury\tHab\tMercury Mod\t", 23: "Deimos\tHab\tArmory\t", 24: "Nova Galactic\tHab\t\t", 25: "Deimos\tHab\tWorkshop\t" };
+	const w = makeWorld({ tabs, start: 0, answerAll: true, makers });
+	w.hub.groupMode = mode;
+	w.game.show();
+	w.heads = () => w.browser.flat.filter((f) => f.type !== "leaf").map((f) => "  ".repeat(Number(f.depth)) + f.label + " " + f.rows.length);
+	w.openAll = () => {
+		for (let pass = 0; pass < 3; pass++) {
+			for (const f of w.browser.flat.filter((x) => x.type !== "leaf" && x.open !== true)) w.browser.onAct("group", String(f.key));
+		}
+	};
+	w.lines = () => w.browser.flat.map((f) => (f.type === "leaf" ? String(f.row.name) : "[" + f.label + " " + f.rows.length + "]"));
+	// Nothing is drawn here, so a menu has no control to stand under.
+	w.browser.anchorBelow = () => {};
+	return w;
+}
+
+scenario("a group header comes from the one field its mode names: type modes never show a tag", () => {
+	const type = tagWorld("type");
+	expect(same(type.heads(), ["Hab 5"]), "BY TYPE: the habs are one HAB group, tagged or not (" + type.heads().join(" | ") + ")");
+	const both = tagWorld("both");
+	both.openAll();
+	expect(same(both.heads(), ["Hab 5", "  Mercury 2", "  Deimos 2", "  Nova Galactic 1"]), "TYPE + MAKER: HAB, then its makers; no MERCURY MOD header (" + both.heads().join(" | ") + ")");
+	expect(both.heads().every((h) => h.indexOf("Mercury Mod") < 0 && h.indexOf("Armory") < 0), "no tag is a header in a type mode");
+	const maker = tagWorld("maker");
+	expect(same(maker.heads(), ["Deimos 2", "Mercury 2", "Nova Galactic 1"]), "BY MAKER is the makers, as before (" + maker.heads().join(" | ") + ")");
+});
+
+scenario("BY TAG groups by tag, with the untagged parts in a last group", () => {
+	const w = tagWorld("tag");
+	expect(same(w.heads(), ["Armory 1", "Mercury Mod 2", "Workshop 1", "No tag 1"]), "one group a tag in A to Z order, then No tag (" + w.heads().join(" | ") + ")");
+	w.openAll();
+	expect(same(w.lines(), ["[Armory 1]", "Deimos Armory", "[Mercury Mod 2]", "Mercury Hab A", "Mercury Hab B", "[Workshop 1]", "Deimos Workshop", "[No tag 1]", "Nova Hab"]),
+		"each part stands under its tag (" + w.lines().join(" | ") + ")");
+	expect(w.browser.flat.every((f) => f.type !== "sub"), "a tag group has no groups inside it");
+	expect(same(w.shownIds().slice().sort(), ["21", "22", "23", "24", "25"]), "every part is still fed to the game's list (" + w.shownIds().join(",") + ")");
+	// A part with no maker keeps its Unsorted group after the tag groups.
+	const tabs = [{ name: "Habs", parts: [part(21, "Tagged Hab"), part(22, "Loose Hab")] }];
+	const u = makeWorld({ tabs, start: 0, answerAll: true, makers: { 21: "Deimos\tHab\tArmory\t", 22: "\tHab\tArmory\t" } });
+	u.hub.groupMode = "tag";
+	u.game.show();
+	const heads = u.browser.flat.filter((f) => f.type !== "leaf").map((f) => String(f.label));
+	expect(same(heads, ["Armory", "Unsorted"]), "a part with no maker is still in Unsorted, after the tag groups (" + heads.join(" | ") + ")");
+});
+
+scenario("the game's selection opens the group its part is in, in every mode", () => {
+	for (const mode of ["maker", "type", "both", "tag"]) {
+		const w = tagWorld(mode);
+		// BY TYPE has one group here (every part is a hab), which the first selection opened.
+		if (mode !== "type") expect(w.lines().indexOf("Deimos Armory") < 0, mode + ": the part's group starts closed");
+		w.list.sel = w.list.entries.findIndex((e) => String(e.uFormID) === "23");
+		w.browser.syncList();
+		expect(w.lines().indexOf("Deimos Armory") >= 0, mode + ": the selected part's row is in view (" + w.lines().join(" | ") + ")");
+	}
+});
+
+scenario("the group switch steps off, BY MAKER, BY TYPE, TYPE + MAKER, BY TAG and round again", () => {
+	const w = tagWorld("off");
+	const hub = { groupMode: "off", saved: [], setSetting(section, key, value) { this.saved.push(section + "/" + key + "=" + value); } };
+	for (const name of ["nextGroup", "groupLabel", "groupCaption", "groupsBy"]) hub[name] = w.Hub.proto[name];
+	const seen = [];
+	for (let i = 0; i < 6; i++) { hub.nextGroup(1); seen.push(hub.groupMode + ":" + hub.groupLabel() + ":" + hub.groupCaption() + ":" + hub.groupsBy()); }
+	expect(same(seen, ["maker:BY MAKER:Maker:true", "type:BY TYPE:Type:true", "both:TYPE + MAKER:Type, then maker:true", "tag:BY TAG:Tag:true", "off:GROUP:Off:false", "maker:BY MAKER:Maker:true"]),
+		"forward through the five modes (" + seen.join(" | ") + ")");
+	expect(same(hub.saved.slice(0, 5), ["Layout/GroupByMaker=maker", "Layout/GroupByMaker=type", "Layout/GroupByMaker=both", "Layout/GroupByMaker=tag", "Layout/GroupByMaker=off"]), "each step is saved (" + hub.saved.join(",") + ")");
+	hub.groupMode = "off";
+	hub.nextGroup(-1);
+	expect(hub.groupMode === "tag", "and back from off is BY TAG (" + hub.groupMode + ")");
+	const word = w.Hub.statics.groupWord;
+	expect(word("tag") === "tag" && word("both") === "both" && word("1") === "maker" && word("0") === "off" && word("tags") === "off", "the saved word tag loads as BY TAG; an unknown word is off");
+});
+
+scenario("SORT offers Tag on every tab, and untagged parts sort last both ways", () => {
+	const w = tagWorld("off");
+	expect(w.browser.columns().indexOf("tag") < 0, "the tab does not show the Tag column (" + w.browser.columns().join(",") + ")");
+	w.browser.openSort();
+	let menu = w.menus[w.menus.length - 1];
+	const labels = menu.items.map((i) => String(i.label));
+	expect(menu.title === "SORT" && labels[0] === "Game order" && labels[labels.length - 1] === "Name" && labels[labels.length - 2] === "Tag" && labels.filter((l) => l === "Tag").length === 1,
+		"the SORT list ends ... Tag, Name (" + labels.join(", ") + ")");
+	menu.pick("tag", "sort");
+	expect(String(w.browser.sortCol) === "tag" && w.browser.sortDesc === false, "picking it sorts by tag, A to Z");
+	expect(same(w.shownIds(), ["23", "21", "22", "25", "24"]), "Armory, Mercury Mod (in game order), Workshop, then the untagged part (" + w.shownIds().join(",") + ")");
+	expect(w.settings.some((x) => x.section === "Columns" && x.key === "HabsSort" && x.value === "tag"), "the sort is saved for the tab (" + JSON.stringify(w.settings.filter((x) => x.section === "Columns")) + ")");
+	w.browser.openSort();
+	menu = w.menus[w.menus.length - 1];
+	expect(menu.items.find((i) => String(i.label) === "Tag").on === true, "the list marks Tag as the sort in use");
+	menu.pick("tag", "sort");
+	expect(w.browser.sortDesc === true && same(w.shownIds(), ["25", "21", "22", "23", "24"]), "picking it again reverses the tags; the untagged part is still last (" + w.shownIds().join(",") + ")");
+	expect(w.settings.some((x) => x.key === "HabsSort" && x.value === "tag-"), "and that is saved too");
+	// A tab that shows the Tag column lists it once, in its column's place.
+	w.hub.columnSets.Habs = "tag,mass";
+	w.browser.openSort();
+	menu = w.menus[w.menus.length - 1];
+	expect(menu.items.filter((i) => String(i.label) === "Tag").length === 1, "a tab that shows the Tag column offers Tag once (" + menu.items.map((i) => i.label).join(", ") + ")");
+	// Sorted by tag inside maker groups: each maker's parts are in tag order.
+	const g = tagWorld("maker");
+	g.browser.openSort();
+	g.menus[g.menus.length - 1].pick("tag", "sort");
+	g.openAll();
+	expect(same(g.lines().slice(0, 3), ["[Deimos 2]", "Deimos Armory", "Deimos Workshop"]), "with groups on, the sort orders the parts inside each group (" + g.lines().join(" | ") + ")");
+});
+
 scenario("a column's width follows a drag on its divider and is saved on release", () => {
 	const w = makeWorld({ tabs: [{ name: "Engines", parts: [part(31, "Engine A")] }], start: 0 });
 	w.game.show();

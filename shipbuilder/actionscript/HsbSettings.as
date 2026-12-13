@@ -105,7 +105,7 @@ package
             {p:"accent",k:"hex",n:"CUSTOM HEX",d:"Six digits. Enter applies it.",more:"Six digits. Enter applies it. Shown when Accent is CUSTOM.",kind:"hex"},
             {p:"cards",k:"opacity",n:"CARD OPACITY",d:"How solid the builder cards are. Default 1.",more:"How solid the builder cards are. Default 1.",kind:"slider"},
             {p:"list",k:"density",n:"DENSITY",d:"Compact or Detailed rows in the parts list.",more:"Compact or Detailed rows in the parts list.",kind:"drop"},
-            {p:"list",k:"bymaker",n:"GROUP BY",d:"Type, then maker. Also Maker, Type, or Off.",more:"Type, then maker. Also Maker, Type, or Off.",kind:"drop"},
+            {p:"list",k:"bymaker",n:"GROUP BY",d:"Type, then maker. Also Maker, Type, Tag, or Off.",more:"Each choice groups by the column it names. Tag puts parts with no tag last.",kind:"drop"},
             {p:"list",k:"partmenu",n:"PART MENU",d:"A click on a part opens a menu: Place part, Assign, Reset part.",more:"A click or Accept on a part of the list opens a menu: Place part, Assign, Reset part. Off places the part at once, as the game does.",kind:"toggle"},
             {p:"list",k:"assign",n:"ASSIGN PARTS ON THIS TAB",d:"Name the maker for parts on the open tab.",more:"Name the maker for parts on the open tab.",kind:"assign"},
             {p:"list",k:"newcat",n:"NEW CATEGORY",d:"A Horizon grouping. It does not change the game's tabs.",more:"A Horizon grouping. It does not change the game's tabs.",kind:"newcat"},
@@ -1053,18 +1053,8 @@ package
       private function cycleGroup(param1:int):void
       {
          var h:HorizonShipBuilder = this.hsb;
-         var order:Array = ["off","maker","type","both"];
-         var at:int = 0;
-         var i:int = 0;
-         while(i < order.length)
-         {
-            if(String(order[i]) == h.groupMode) { at = i; }
-            i++;
-         }
-         var n:int = at + param1;
-         while(n < 0) { n += 4; }
-         while(n >= 4) { n -= 4; }
-         h.groupMode = String(order[n]);
+         // The same order as the switch on the parts list (one list of modes, in the hub).
+         h.groupMode = HorizonShipBuilder.groupAfter(h.groupMode,param1);
          if(h.browser != null) { h.browser.afterPills(); }
       }
 
@@ -1153,6 +1143,7 @@ package
             out.push({"label":"Maker","value":"maker"});
             out.push({"label":"Type","value":"type"});
             out.push({"label":"Type, then maker","value":"both"});
+            out.push({"label":"Tag","value":"tag"});
          }
          else if(param1 == "accent")
          {

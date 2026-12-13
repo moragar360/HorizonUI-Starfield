@@ -543,8 +543,9 @@ static void CheckSettings()
 		"Density is compact or detailed");
 	Expect(Accepts("Layout", "GroupByMaker", "0", "off", 0) && Accepts("Layout", "GroupByMaker", "1", "maker", 0) &&
 			Accepts("Layout", "GroupByMaker", "type", "type", 0) && Accepts("Layout", "GroupByMaker", "Both", "both", 1) &&
-			!Accepts("Layout", "GroupByMaker", "2"),
-		"GroupByMaker is off, maker, type, or both; both (type, then maker) is the default, and 0 and 1 still mean off and maker");
+			Accepts("Layout", "GroupByMaker", "tag", "tag", 0) && Accepts("Layout", "GroupByMaker", "TAG", "tag", 0) &&
+			!Accepts("Layout", "GroupByMaker", "2") && !Accepts("Layout", "GroupByMaker", "tags"),
+		"GroupByMaker is off, maker, type, both, or tag; both (type, then maker) is the default, and 0 and 1 still mean off and maker");
 	Expect(Accepts("Layout", "RememberLayout", "1", "1", 1) && Accepts("Layout", "RememberLayout", "0", "0", 0), "RememberLayout is 0 or 1");
 	Expect(Accepts("Layout", "PartMenu", "1", "1", 1) && Accepts("Layout", "PartMenu", "0", "0", 0) && Accepts("layout", "partmenu", "0", "0", 0) && !Accepts("Layout", "PartMenu", "2") && !Accepts("Layout", "PartMenu", ""),
 		"PartMenu is a 0 or 1 flag, on by default");
@@ -3248,6 +3249,16 @@ static void CheckV7Makers(const fs::path& root)
 			Has(ask, "this.catByForm[String(bits[0])]") &&
 			Has(FunctionBody(browser, "kindOf"), "param1.category") &&
 			Has(FunctionBody(browser, "kindOf"), "Unsorted") &&
+			// A header comes from the one field the mode names: the type modes never
+			// read the tag, and BY TAG reads nothing else.
+			!Has(FunctionBody(browser, "kindOf"), "subtype") && Has(FunctionBody(browser, "kindOf"), "param1.partType") &&
+			Has(FunctionBody(browser, "tagOf"), "return tag.length > 0 ? tag : NO_TAG;") &&
+			InOrder(FunctionBody(browser, "groupName"), {"if(param2 == \"tag\") { return this.tagOf(param1); }", "if(param2 == \"type\" || param2 == \"both\") { return this.kindOf(param1); }", "return String(param1.maker);"}) &&
+			Has(FunctionBody(browser, "rebuild"), "var m:String = this.groupName(rest[i],mode);") &&
+			Has(FunctionBody(browser, "rebuild"), "if(a == \"Other\" || a == NO_TAG) { return 1; }") &&
+			InOrder(FunctionBody(browser, "ensureVisible"), {"var gname:String = this.groupName(r,mode);", "this.openGroup(this.groupKey(\"m:\" + gname));",
+				"else if(mode == \"both\") { this.openGroup(this.groupKey(\"k:\" + gname + \"|\" + String(r.maker))); }"}) &&
+			Has(FunctionBody(browser, "openSort"), "if(cols.indexOf(\"tag\") < 0) { items.push({\"label\":this.columnLabel(\"tag\"),\"id\":\"sort\",\"data\":\"tag\",\"on\":this.sortCol == \"tag\"}); }") &&
 			Has(FunctionBody(browser, "rebuild"), "this.appendBucket(out,order,moved,\"c:\")") &&
 			Has(FunctionBody(browser, "rebuild"), "this.hsb.groupMode") &&
 			!Has(FunctionBody(browser, "tick", "internal"), "groupMode") &&
@@ -4646,7 +4657,9 @@ static void CheckSettingsNav(const fs::path& root)
 	for (const Row& row : rows) Expect(Has(settings, std::string("\"") + row.name + "\""), std::string("settings still has ") + row.name);
 	Expect(InOrder(FunctionBody(settings, "slots"), {"out.push({k:\"side\",i:n});", "out.push({k:\"row\",i:i});", "out.push({k:\"cancel\",i:0});", "out.push({k:\"ok\",i:0});"}),
 		"up and down walk the sidebar, then the rows, then Cancel, then OK");
-	Expect(Has(FunctionBody(settings, "cycleGroup"), "var order:Array = [\"off\",\"maker\",\"type\",\"both\"];") &&
+	Expect(Has(FunctionBody(settings, "cycleGroup"), "h.groupMode = HorizonShipBuilder.groupAfter(h.groupMode,param1);") &&
+			Has(ReadFile(root / "actionscript" / "HorizonShipBuilder.as"), "internal static const GROUP_MODES:Array = [\"off\",\"maker\",\"type\",\"both\",\"tag\"];") &&
+			Has(FunctionBody(ReadFile(root / "actionscript" / "HorizonShipBuilder.as"), "nextGroup", "internal"), "this.groupMode = groupAfter(this.groupMode,param1);") &&
 			Has(FunctionBody(settings, "fillHits"), "if(q.length == 0) { return; }") &&
 			Has(FunctionBody(settings, "fillHits"), "name.indexOf(q)") && Has(FunctionBody(settings, "fillHits"), "desc.indexOf(q)"),
 		"group order and search match the navigation model, and search reads no file");
