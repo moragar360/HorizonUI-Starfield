@@ -3,7 +3,7 @@
 // The type comes from HUDRolloverActivationData the HUD already stores:
 // uDoorIcon, uMode, a lock level after a line break, and the button verb.
 // Flora and fauna stay on the scanner card. A dead lootable creature is a container.
-// Author: Moragar. Last modified: 2026-12-06.
+// Author: Moragar. Last modified: 2026-12-14.
 "use strict";
 
 const fs = require("fs");
@@ -74,6 +74,7 @@ const H = {
 	hzTgVSh: constString("HZ_TG_CTX_SHIP"), hzTgVVe: constString("HZ_TG_CTX_VEHICLE"), hzTgVPe: constString("HZ_TG_CTX_PERSON"),
 	hzTgVBx: constString("HZ_TG_CTX_BOX"), hzTgVTk: constString("HZ_TG_CTX_TAKE"), hzTgVTe: constString("HZ_TG_CTX_TERMINAL"),
 	hzTgVDo: constString("HZ_TG_VERB_DOOR"),
+	hzTgVTu: constString("HZ_TG_CTX_TURRET"),
 	HZ_TG_CTX_S: 18,
 	hzTgCtxDoor: -999,
 	hzTgCtxFoe: -1,
@@ -133,6 +134,22 @@ expect(!H.hzTgCtxLiveOf(act(3, [btn("$HARVEST")])) && H.hzTgCtxPick(act(3, [btn(
 expect(!H.hzTgCtxLiveOf(act(5, [btn("Open")])) && H.hzTgCtxPick(act(5, [btn("Open")]), false) === "", "scanner inventory mode is not the hover card");
 expect(H.hzTgCtxPick(act(0, [btn("Harvest")]), false) === "generic", "a harvest verb does not grow a flora icon");
 expect(H.hzTgCtxPick(act(0, [btn("Bioscan")]), false) === "generic", "a bioscan verb does not grow a fauna icon");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "Ballistic Turret" }), false) === "turret", "an owned outpost turret with no activate verb is the turret icon, not the old circle");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "TURRET" }), false) === "turret", "a header that is only TURRET is the turret icon");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "Laser Turret Mk I" }), false) === "turret" && H.hzTgCtxPick(act(0, [], { sHeaderText: "Tick Turret" }), false) === "turret", "laser and tick turrets use the same icon");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "Tourelle balistique" }), false) === "turret", "a French turret name is the turret icon");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "Ballistisches Gesch\u00fctz" }), false) === "turret", "a German turret name is the turret icon");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "Torreta bal\u00edstica" }), false) === "turret", "a Spanish or Portuguese turret name is the turret icon");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "Torretta balistica" }), false) === "turret", "an Italian turret name is the turret icon");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "Wie\u017cyczka balistyczna" }), false) === "turret", "a Polish turret name is the turret icon");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "\u30bf\u30ec\u30c3\u30c8" }), false) === "turret", "a Japanese turret name is the turret icon");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "\u70ae\u5854" }), false) === "turret", "a Chinese turret name is the turret icon");
+expect(H.hzTgCtxPick(act(0, [btn("Use")], { sHeaderText: "Turret Control" }), false) === "terminal", "USE on a turret-control terminal stays the terminal icon");
+expect(H.hzTgCtxPick(act(0, [btn("Open")], { sHeaderText: "Turret Crate" }), false) === "container", "OPEN stays a container when the name contains turret");
+expect(H.hzTgCtxPick(act(0, [btn("Talk")], { sHeaderText: "Turret" }), false) === "person", "TALK stays a person when the name contains turret");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "Turret" }), true) === "person", "a foe with no verb stays a person, even when the name says turret");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "Storage Crate" }), false) === "generic", "a prompt with no verb and a name that is not a turret stays the old circle");
+expect(H.hzTgCtxPick(act(0, [btn("Harvest")], { sHeaderText: "Wild Root" }), false) === "generic", "a harvest prompt whose name is not a turret stays the old circle");
 expect(H.hzTgCtxPick(act(0, [btn("Talk", { bVisible: false }), btn("Sit")]), false) === "terminal", "a hidden TALK button is not a person");
 expect(H.hzTgCtxPick({ bShowRolloverActivation: false, uMode: 0, aButtons: [btn("Sit")] }, false) === "", "no live prompt is the only empty result");
 expect(!H.hzTgCtxLiveOf({ bShowRolloverActivation: false, uMode: 0, aButtons: [btn("Talk")] }), "a hidden prompt has no ring");
@@ -183,7 +200,9 @@ const blockEnd = as.indexOf("private var hzTgAimR", blockStart);
 const block = as.slice(blockStart, blockEnd);
 expect(!/addEventListener|Subscribe\(/.test(block), "the icon adds no listener");
 { const cf = fnText(as, "hzT19CtxFill").body; const keys = (as.match(/HZ_TG_CTX_KEYS:Array = \[([^\]]*)\]/) || [, ""])[1].split(",").map((k) => k.replace(/"/g, "").trim());
-	expect(keys.length === 10 && keys.indexOf("generic") >= 0 && /key == "generic"/.test(fnText(as, "hzTgCtxArt").body) && keys.filter((k) => k !== "generic").every((k) => cf.indexOf('kind == "' + k + '"') >= 0) && /hzT19CtxFill\(g,key,0,0,HZ_TG_CTX_S,col\)/.test(fnText(as, "hzTgCtxArt").body), "each type has its own drawing, including the locked door, the vehicle, and the terminal; the generic one has its own draw function"); }
+	expect(keys.length === 11 && keys.indexOf("turret") >= 0 && keys.indexOf("generic") >= 0 && /key == "generic"/.test(fnText(as, "hzTgCtxArt").body) && keys.filter((k) => k !== "generic").every((k) => cf.indexOf('kind == "' + k + '"') >= 0) && /hzT19CtxFill\(g,key,0,0,HZ_TG_CTX_S,col\)/.test(fnText(as, "hzTgCtxArt").body), "each type has its own drawing, including the turret; the generic one has its own draw function"); }
+expect(fnText(as, "hzTgCtxGenericArt").body.indexOf("drawCircle") >= 0 && fnText(as, "hzTgCtxGenericArt").body.indexOf("turret") < 0, "the old circle draw is unchanged and is not the turret");
+expect(fnText(as, "hzTgCtxPick").body.indexOf('return "turret"') > fnText(as, "hzTgCtxPick").body.indexOf('return "terminal"') && fnText(as, "hzT19Tick").body.indexOf("hzTgVTu") < 0 && /sHeaderText/.test(fnText(as, "hzT19ActPay").body), "the turret name is read only in the change-driven picker; the payload stamp already includes the header");
 expect(!/ctxFlora|ctxFauna|flora|fauna/.test(fnText(as, "hzTgCtxArt").body), "the ring art has no flora or fauna icon");
 expect(/this\.hzT19G\.addChild\(host\)/.test(fnText(as, "hzTgCtxEnsure").body) && !/RolloverWidget/.test(fnText(as, "hzTgCtxEnsure").body), "0.44.1: the icon layer is a child of Horizon's card sprite, not the game's RolloverWidget");
 expect((fnText(as, "hzTgCtxIcon").body.match(/this\.hzIcon\(/g) || []).length === 1 && /if\(sp != null\) \{ return sp; \}/.test(fnText(as, "hzTgCtxIcon").body), "0.44.1: each type sprite is drawn once and then reused");

@@ -10,6 +10,8 @@ File version, F11 header, movie build labels, and the FOMOD read 0.44.2.0. The s
 
 F11 names the two custom affliction colors Debuff color and Buff color. Debuff color (`AfflictionColorHex`) is injuries, hazards, debuffs, and overweight. Buff color (`AfflictionColorGoodHex`) is benefits other than sustenance. The Sustenance list says Buff & Debuff instead of Good & Bad. The setting keys and the saved values are unchanged.
 
+Looking at an owned outpost turret uses the turret icon. The hover payload has no form type and no keyword, and a turret sends no activate verb, so the icon used to fall through to the old circle. The name already on that payload is matched when the target changes. Doors, containers, people, ships, and terminals keep their icons.
+
 ## [0.44.1.0-alpha] - unreleased
 
 File version, F11 header, movie build labels, and the FOMOD read 0.44.1.0. The settings schema (`HZF::kVersion` and `HZ_VERSION`) stays 0.43.5.0, so existing `HorizonUI.user.ini` files and saved presets are not marked older.

@@ -20430,14 +20430,15 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // Vehicles (DRIVE / RIDE ...) show the vehicle icon. Terminals, kiosks and furniture (USE,
       // ACTIVATE, SIT ...) show the terminal icon. CLOSE (a transit car, an elevator, a door) shows
       // the door, including when uDoorIcon is 0. A verb no list knows shows the generic icon
-      // (hzTgCtxGenericArt; HZ_TG_CTX_GENERIC_ICON turns it off).
-      // These are vector sprites, not font glyphs. The ten faces never have to cover an icon
+      // (hzTgCtxGenericArt; HZ_TG_CTX_GENERIC_ICON turns it off), unless the header names a turret.
+      // These are vector sprites, not font glyphs. The faces never have to cover an icon
       // character. Vanilla types, and the sprite each one uses:
       //   person (TALK / TRADE / a foe), item (TAKE, uMode 1 or 2), container and locked container
       //   (OPEN / SEARCH / TRANSFER / uMode 4, a lock line), door and locked door (uDoorIcon 1 load door,
       //   including a transit car, an elevator, or a location entrance such as OPEN on a cryo lab,
       //   uDoorIcon 2 cell door, or CLOSE), ship (BOARD),
-      //   vehicle (DRIVE), terminal (USE / ACTIVATE / SIT), generic (anything else).
+      //   vehicle (DRIVE), terminal (USE / ACTIVATE / SIT), turret (the header names one and no
+      //   verb above matched), generic (anything else).
       // A single rounded rect reads as an empty box (transit CLOSE, and STORAGE / TRANSFER).
       // Every type is a closed line path, a circle, or both. drawRoundRect is not used.
       // Round 2: the verb lists are the English words plus the game's own words, because the
@@ -20448,7 +20449,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // differs. The payload carries only one table. Typographic apostrophes are folded to ASCII.
       // Inputs: the activation payload the HUD already stored. Outputs: hzTgCtxKind.
       // Dependencies: hzIconDraw, HUDRolloverActivationData, HudEnemyData.
-      // Author: Moragar. Last modified: 2026-12-06.
+      // Author: Moragar. Last modified: 2026-12-14.
       private static const HZ_TG_CTX_S:Number = 18;
       // 0.44.1 round 4: the full prompt card (NameHover=1) draws the same cached icons in its 46 px tile at this scale
       // (the neutral icon's inner ring then matches the old tile's 7 px ring).
@@ -20475,10 +20476,14 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // CLOSE in the ten shipped languages (en, de, fr, it, es / es-mx, ja, pl, pt-br, zh-cn). A transit car,
       // an elevator, and a door that does not set uDoorIcon still use this list. OPEN stays a container.
       private static const HZ_TG_VERB_DOOR:String = "|CLOSE|SCHLIESSEN|FERMER|CHIUDERE|CHIUDI|CERRAR|\u9589\u3058\u308B|ZAMKNIJ|FECHAR|\u5173\u95ED|";
+      // Header words for an outpost or facility turret, in the ten shipped languages. Not a verb:
+      // the game sends the object name (Ballistic Turret, Tourelle, Geschütz, ...) and no activate
+      // word. Kept outside the generated verb block. Matched only inside hzTgCtxPick.
+      private static const HZ_TG_CTX_TURRET:String = "|TURRET|GESCH\u00dcTZ|GESCHUETZ|TOURELLE|TORRETA|TORRETTA|WIE\u017BYCZKA|WIEZYCZKA|\u30BF\u30EC\u30C3\u30C8|\u70AE\u5854|";
       // The generic look is one choice: false draws no icon for an unmatched type (the slot stays, so the name does not move).
       private static const HZ_TG_CTX_GENERIC_ICON:Boolean = true;
-      private static const HZ_TG_CTX_KINDS:Array = ["ctxPerson","ctxItem","ctxContainer","ctxContainerLock","ctxDoor","ctxDoorLock","ctxShip","ctxVehicle","ctxTerminal","ctxGeneric"];
-      private static const HZ_TG_CTX_KEYS:Array = ["person","item","container","containerLock","door","doorLock","ship","vehicle","terminal","generic"];
+      private static const HZ_TG_CTX_KINDS:Array = ["ctxPerson","ctxItem","ctxContainer","ctxContainerLock","ctxDoor","ctxDoorLock","ctxShip","ctxVehicle","ctxTerminal","ctxTurret","ctxGeneric"];
+      private static const HZ_TG_CTX_KEYS:Array = ["person","item","container","containerLock","door","doorLock","ship","vehicle","terminal","turret","generic"];
       // the lists in use: every shipped language (rebuilt only by hzTgVerbBuild)
       private var hzTgVSh:String = HZ_TG_VERB_SHIP;
       private var hzTgVVe:String = HZ_TG_VERB_VEHICLE;
@@ -20487,6 +20492,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzTgVTk:String = HZ_TG_VERB_TAKE;
       private var hzTgVTe:String = HZ_TG_VERB_TERMINAL;
       private var hzTgVDo:String = HZ_TG_VERB_DOOR;
+      private var hzTgVTu:String = HZ_TG_CTX_TURRET;   // turret header words; not rebuilt on a hover
 
       // Purpose: fold typographic apostrophes (U+2019, U+02BC) to the ASCII mark.
       // Used by the list build and by hzTgCtxVerb. Two indexOf checks; split only when one is present.
@@ -20672,8 +20678,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       // Purpose: the icon type for this activation. "" only when no target card prompt is live.
       // Inputs: activation data, and whether the crosshair enemy counts as a person.
-      // Outputs: person, item, container, containerLock, door, doorLock, ship, vehicle, terminal, or "".
-      // Dependencies: hzTgCtxLiveOf, hzTgCtxScan. Author: Moragar. Last modified: 2026-12-06.
+      // Outputs: person, item, container, containerLock, door, doorLock, ship, vehicle, terminal, turret, or "".
+      // Dependencies: hzTgCtxLiveOf, hzTgCtxScan. Author: Moragar. Last modified: 2026-12-14.
       private function hzTgCtxPick(a:Object, foe:Boolean) : String
       {
          if(!this.hzTgCtxLiveOf(a)) { return ""; }
@@ -20694,7 +20700,30 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(sc.box || sc.locked) { return sc.locked ? "containerLock" : "container"; }
          if(foe && !sc.other) { return "person"; }
          if(sc.terminal) { return "terminal"; }   // kiosks, terminals, furniture (USE, ACTIVATE, SIT ...)
-         return "generic";   // a verb no list knows
+         // 0.44.2: an owned outpost turret is not a foe and has no activate verb (it fires on its own).
+         // HUDRolloverActivationData has no form type and no keyword, so the name already on the payload
+         // is the signal. A verb above still wins (USE on a turret-control terminal stays a terminal).
+         // Runs only on a target change: hzTgCtxOnAct returns before this when the payload stamp,
+         // the door icon, and the foe bit are unchanged. The header is already part of that stamp.
+         if(a.sHeaderText != null)
+         {
+            var hn:String = String(a.sHeaderText);
+            if(hn.length > 0)
+            {
+               hn = hn.toUpperCase();
+               var tu:String = this.hzTgVTu != null ? this.hzTgVTu : "";
+               var ti:int = 0;
+               while(ti < tu.length)
+               {
+                  if(tu.charAt(ti) == "|") { ti++; continue; }
+                  var tj:int = tu.indexOf("|", ti);
+                  if(tj < 0) { break; }
+                  if(tj > ti && hn.indexOf(tu.substring(ti, tj)) >= 0) { return "turret"; }
+                  ti = tj + 1;
+               }
+            }
+         }
+         return "generic";   // a verb no list knows, and the header is not a turret: the old circle
       }
 
       // Purpose: choose the type when the target changed. A repeat of the same payload,
@@ -21270,7 +21299,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // Drawn on the content edge only, in place of the circle, for a known target type.
       // Inputs: graphics, type key, center, height in pixels, accent color.
       // Outputs: solid shapes. An unknown key draws nothing (the caller keeps the circle).
-      // Dependencies: none. Author: Moragar. Last modified: 2026-12-10.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-14.
       private function hzT19CtxFill(g:*, kind:String, cx:Number, cy:Number, s:Number, col:uint) : void
       {
          if(kind == null || kind.length == 0 || !(s > 0)) { return; }
@@ -21431,6 +21460,31 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             g.lineTo(cx + 4.0 * u,cy + 6.2 * u);
             g.lineTo(cx - 4.0 * u,cy + 6.2 * u);
             g.lineTo(cx - 4.0 * u,cy + 4.6 * u);
+         }
+         else if(kind == "turret")
+         {
+            // A gun on a stand: a base, a body, and a barrel. Each is its own fill so one path
+            // cannot punch a hole in the next. Same 14-unit box as the other faces. Drawn once
+            // when the cached sprite is created, not on a frame.
+            g.moveTo(cx - 5.4 * u,cy + 3.6 * u);
+            g.lineTo(cx + 5.4 * u,cy + 3.6 * u);
+            g.lineTo(cx + 4.2 * u,cy + 5.8 * u);
+            g.lineTo(cx - 4.2 * u,cy + 5.8 * u);
+            g.lineTo(cx - 5.4 * u,cy + 3.6 * u);
+            g.endFill();
+            g.beginFill(col,1);
+            g.moveTo(cx - 2.2 * u,cy - 0.4 * u);
+            g.lineTo(cx + 2.2 * u,cy - 0.4 * u);
+            g.lineTo(cx + 2.2 * u,cy + 3.6 * u);
+            g.lineTo(cx - 2.2 * u,cy + 3.6 * u);
+            g.lineTo(cx - 2.2 * u,cy - 0.4 * u);
+            g.endFill();
+            g.beginFill(col,1);
+            g.moveTo(cx - 0.2 * u,cy - 0.6 * u);
+            g.lineTo(cx + 5.6 * u,cy - 5.2 * u);
+            g.lineTo(cx + 6.6 * u,cy - 4.0 * u);
+            g.lineTo(cx + 0.8 * u,cy + 0.6 * u);
+            g.lineTo(cx - 0.2 * u,cy - 0.6 * u);
          }
          g.endFill();
       }
