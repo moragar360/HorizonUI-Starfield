@@ -108,23 +108,39 @@ const s = pill("IRON");
 expect(s.tf.text === "IRON" && !s.tf.wordWrap && s.o.lines === 1, "a name that fits: one line, no wrap state");
 const H1 = s.r.H;
 expect(H1 === 52 && s.panel.H === 52 && s.panel.r === 26, "one-line pill height 52, corner radius 26");
-// ---- 2. long name wraps whole at the same size ----
-const longName = "HUNTING STONEWALL TAILWHIP ALPHA";   // 32 chars = 256 px, past the 220 px name cap
+// ---- 2. a name past the old 220 px cap stays one line while the pill has room ----
+const longName = "HUNTING STONEWALL TAILWHIP ALPHA";   // 32 chars = 256 px, past the old 220 px cap
 const L = pill(longName);
-expect(L.tf.wordWrap && L.tf.multiline && L.tf.numLines === 2 && L.o.lines === 2, "a name that would be cut wraps to two lines");
-expect(L.tf.text === longName && L.tf.text.indexOf("...") < 0, "the wrapped name is whole (no ...)");
+expect(!L.tf.wordWrap && L.tf.numLines === 1 && L.o.lines === 1, "a name past 220 px stays one line while the pill has room");
+expect(L.tf.text === longName && L.tf.text.indexOf("...") < 0, "that name is whole (no ...)");
 expect(L.o.fs === 14 && L.o.size === 14, "same font size as one line (never shrunk)");
-expect(L.r.H === H1 + 19 && L.panel.H === H1 + 19, "the pill grows by exactly one line (" + L.r.H + " = " + H1 + " + 19)");
+expect(L.r.H === H1 && L.panel.H === H1, "the pill stays one line tall");
 expect(L.panel.r === 26, "the corner radius stays the one-line radius");
-expect(L.r.W === s.r.W || L.r.W > s.r.W, "the width rule is unchanged (name room capped as before)");
+expect(L.r.W > s.r.W && L.r.W <= 640, "the pill grows with the name and stays within 640 (" + L.r.W + ")");
+const wrapName = "HUNTING STONEWALL TAILWHIP ALPHA OF THE NORTHERN RIDGE PACK AND DEN";
+const Wrp = pill(wrapName);
+expect(Wrp.tf.wordWrap && Wrp.tf.multiline && Wrp.tf.numLines === 2 && Wrp.o.lines === 2, "a name that does not fit the pill wraps to two lines");
+expect(Wrp.tf.text === wrapName && Wrp.tf.text.indexOf("...") < 0, "the wrapped name is whole (no ...)");
+expect(Wrp.o.fs === 14 && Wrp.o.size === 14, "the wrapped name stays 14 px");
+expect(Wrp.r.H === H1 + 19 && Wrp.panel.H === H1 + 19, "the pill grows by exactly one line (" + Wrp.r.H + " = " + H1 + " + 19)");
+expect(Wrp.panel.r === 26, "the wrapped pill keeps the one-line corner radius");
+{
+	const h = host();
+	h.hzTW = function (tf) { this.twN++; return tf.text === "ABANDONED CRYO LAB" ? 230 : tf.text.length * CW; };
+	const tf = mkTf();
+	const o = { tf, fs: 14, size: 14, lines: 1 };
+	const r = h.hzT19PromptPill({}, { bStealing: false }, {}, o, tf, "ABANDONED CRYO LAB", true, 120);
+	expect(!tf.wordWrap && tf.numLines === 1 && o.lines === 1 && o.fs === 14 && tf.text === "ABANDONED CRYO LAB", "ABANDONED CRYO LAB measured at 230 px stays one line at 14 px");
+	expect(r.W <= 640 && r.H === H1, "that name grows the pill within 640 and does not add a line (" + r.W + ")");
+}
 // ---- 3. two lines, then ... (never a third, never a one-character column) ----
-const three = "HUNTING STONEWALKER STALKER ALPHA MALE OF THE NORTHERN RIDGE";
+const three = "HUNTING STONEWALKER STALKER ALPHA MALE OF THE NORTHERN RIDGE AND THE FAR WESTERN PACKS BEYOND THE GLASS RIDGE WHERE THE OLD HUNTERS STILL WALK";
 const T = pill(three);
 expect(T.tf.numLines === 2 && /\.\.\.$/.test(T.tf.text) && T.tf.text.length < three.length, "a name too long for two lines ends line two in ... (" + T.tf.text + ")");
 expect(T.r.H === H1 + 19 && T.panel.H === H1 + 19 && T.panel.r === 26, "the pill grows by one line and no more");
 expect(T.o.fs === 14, "same font size on two lines");
 expect(T.tf.width >= 180, "the name field stays at a readable width (" + T.tf.width + ")");
-const huge = "VERY LONG NAME OF A CONTAINER THAT GOES ON AND ON AND ON AND ON AND ON AND ON PAST THREE LINES OF TEXT";
+const huge = "VERY LONG NAME OF A CONTAINER THAT GOES ON AND ON AND ON AND ON AND ON AND ON PAST THREE LINES OF TEXT AND STILL HAS MORE WORDS THAN TWO LINES OF THE PILL CAN HOLD";
 const X = pill(huge);
 expect(X.tf.numLines === 2 && /\.\.\.$/.test(X.tf.text) && X.tf.text.length < huge.length, "past two lines: line two ends in ... (" + X.tf.text + ")");
 expect(X.r.H === H1 + 19, "never a third line");
@@ -161,11 +177,11 @@ expect(/HZ_T19_NAME_MIN:int = 180;/.test(as) && !/room < 36/.test(as), "the name
 	expect(tf.text === "A*B" && !tf.wordWrap, "a name that fits still gets Horizon Stellar punctuation");
 }
 {
-	const compound = "DONAUDAMPFSCHIFFAHRTSGESELLSCHAFTSKAPITÄNSMÜTZEUNDWERFTANLAGE";
+	const compound = "DONAUDAMPFSCHIFFAHRTSGESELLSCHAFTSKAPITÄNSMÜTZEUNDWERFTANLAGE".repeat(3);
 	const C = pill(compound);
 	expect(C.tf.numLines === 2 && C.tf.text.indexOf("\n") >= 0 && /\.\.\.$/.test(C.tf.text), "a name the font never breaks uses two lines and an ellipsis (" + C.tf.text + ")");
 	expect(C.o.lines === 2 && C.r.H === H1 + 19, "the unbreakable name stays inside the two-line cap");
-	const cjk = "这是一个非常非常非常非常非常非常非常非常非常非常长的储物箱名字不会在这一行里断开所以必须换成两行并且以省略号结束才算合格的名字";
+	const cjk = "这是一个非常非常非常非常非常非常非常非常非常非常长的储物箱名字不会在这一行里断开所以必须换成两行并且以省略号结束才算合格的名字".repeat(2);
 	const K = pill(cjk);
 	expect(K.tf.numLines === 2 && /\.\.\.$/.test(K.tf.text) && K.tf.text !== cjk, "CJK that never wraps is capped at two lines with an ellipsis");
 	const h = host();

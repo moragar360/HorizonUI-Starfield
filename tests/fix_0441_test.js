@@ -89,10 +89,10 @@ block("item 1", () => {
 		if (shown.length !== 1 || shown[0] !== want) bad = "step " + i + " want " + want + " shown " + shown.join("+");
 		if (h.hzTgCtx.kids.length === nBefore && h.hzTgCtx.kids.reduce((a, s) => a + s.draws, 0) !== drawsBefore) bad = "step " + i + ": a cached sprite was drawn again";
 		if (h.hzT19Sig !== "sig") bad = "step " + i + ": hzT19Sig changed";
-		if (h.hzTgCtx.kids.length > 10) bad = "step " + i + ": " + h.hzTgCtx.kids.length + " sprites (a type sprite was made again)";
+		if (h.hzTgCtx.kids.length > h.HZ_TG_CTX_KEYS.length) bad = "step " + i + ": " + h.hzTgCtx.kids.length + " sprites (a type sprite was made again)";
 	}
 	expect(!bad, "item 1: 3000 random type changes show exactly the stored type's sprite, never redraw a cached one, never touch hzT19Sig" + (bad ? " -- " + bad : ""));
-	expect(h.hzTgCtx.kids.length <= 10 && sprites === 1 + h.hzTgCtx.kids.length, "item 1: one sprite per type, made once (" + h.hzTgCtx.kids.length + " type sprites + 1 layer)");
+	expect(h.hzTgCtx.kids.length <= h.HZ_TG_CTX_KEYS.length && sprites === 1 + h.hzTgCtx.kids.length, "item 1: one sprite per type, made once (" + h.hzTgCtx.kids.length + " type sprites + 1 layer)");
 	expect(maxVisW <= 2, "item 1: a type change is at most two visibility writes (old off, new on)");
 	h.hzShowTarget = false; h.hzTgCtxApply();
 	expect(!h.hzTgCtx.visible && Object.keys(h.hzTgCtxIc).every((x) => !h.hzTgCtxIc[x].visible), "item 1: Show Target off hides the icon layer");
@@ -106,7 +106,7 @@ block("item 1", () => {
 block("item 2", () => {
 	expect(constOf(AS, "HZ_TG_CTX_S") === 18, "item 2: the icon is 18 card units (the name's cap height)");
 	expect(/this\.hzTgCtxSlot\(true,padL \+ iconS \/ 2,/.test(body(AS, "hzT19PromptPill")), "item 2: the icon slot is centered before the name (padL + 9, name at padL + 28)");
-	const g = { pts: [], beginFill() {}, endFill() {}, moveTo(x, y) { this.pts.push([x, y]); }, lineTo(x, y) { this.pts.push([x, y]); }, curveTo(a, b, x, y) { this.pts.push([a, b], [x, y]); },
+	const g = { pts: [], beginFill() {}, endFill() {}, lineStyle() {}, moveTo(x, y) { this.pts.push([x, y]); }, lineTo(x, y) { this.pts.push([x, y]); }, curveTo(a, b, x, y) { this.pts.push([a, b], [x, y]); },
 		drawCircle(x, y, r) { this.pts.push([x - r, y - r], [x + r, y + r]); }, drawRect(x, y, w, hh) { this.pts.push([x, y], [x + w, y + hh]); }, drawRoundRect(x, y, w, hh) { this.pts.push([x, y], [x + w, y + hh]); } };
 	const h = R.baseHost({ HZ_TG_CTX_S: 18 });
 	R.bind(h, AS, "hzTgCtxArt"); R.bind(h, AS, "hzT19CtxFill");

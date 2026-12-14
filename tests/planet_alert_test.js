@@ -36,7 +36,7 @@ function pin(snippet, msg) {
 }
 
 pin('private static const HZ_VERSION:String = "0.43.5.0";', "schema version is 0.43.5.0 (0.43.5 adds [Scanner] ScanReach) (= HZF::kVersion)");
-pin('private static const HZ_BUILD:String = "0.44.1.0";', "HUD build id is 0.44.1.0");
+pin('private static const HZ_BUILD:String = "0.44.2.0";', "HUD build id is 0.44.2.0");
 pin('lb.text = this.hzL("hud.hud_label.local_game","LOCAL");', "planet local row label is LOCAL");
 expect(src.indexOf("tf.text = this.hzFmtLocGame(uh,um,true);") < 0, "a missing local day is not drawn as LOCAL");
 pin("tf.text = this.hzFmtUT(uh,um);", "a missing local day uses the UT clock");
@@ -594,7 +594,7 @@ for (let i = 0; i < scopeFiles.length; i++) {
 	const loneCr = stripped.includes("\r");
 	if (wantCrlf) expect(hasCrlf && !loneLf && !loneCr, rel + " stays CRLF");
 	else expect((!hasCrlf && !loneCr && loneLf) || (hasCrlf && !loneLf && !loneCr), rel + " stays LF or a CRLF checkout");
-	expect(body.indexOf('private static const HZP_BUILD:String = "0.44.1.0";') >= 0, rel + " build is 0.44.1.0");
+	expect(body.indexOf('private static const HZP_BUILD:String = "0.44.2.0";') >= 0, rel + " build is 0.44.2.0");
 	expect(body.indexOf("private static const HZP_KEX:Number = 16;") >= 0, rel + " key cap adds 16");
 	expect(body.indexOf("ktw = this.hzpKeyW(kt,HZP_KEX);") >= 0, rel + " only the key field gets that extra");
 	expect(body.indexOf("var w:Number = this.hzpKeyW(t);") >= 0, rel + " the label slot does not get the key extra");
@@ -827,8 +827,8 @@ pin("p >= 97 && p <= 122 && c >= 65 && c <= 90", "the camel split is a lowercase
 expect(src.indexOf('"$1 $2"') < 0, "the HUD does not pass $1 $2 to replace");
 pin('var sb:String = String(b.sub).length > 0 ? String(b.sub) : sys;', "a game subtitle is kept, and an empty one falls back to the body system");
 pin('var nm:String = String(b.txt).length > 0 ? String(b.txt) : "Affliction";', "an alert without a name uses Affliction");
-pin('out.push({"key":"p:" + icon,"name":pos ? "Buff" : "Affliction","sub":sys,"kind":pos ? "buff" : "injury","env":false,"pos":pos,"icon":icon,"cat":icon.replace(new RegExp("_(Negative|Positive)$"),"")});', "a plain effect chip is Affliction plus the body system (a _Positive buff is Buff; Afflictions P0)");
-pin('{"name":"Affliction","kind":"injury","env":false}', "the F11 preview uses Affliction as the fallback title");
+pin('out.push({"key":"p:" + icon,"name":nm,"sub":subOut.length > 0 ? subOut : null,"kind":kind,"env":false,"pos":pos,"icon":icon,"cat":icon.replace(new RegExp("_(Negative|Positive)$"),"")});', "a plain injury uses the body group as its title and does not repeat it");
+pin('{"name":"Affliction","kind":"injury","env":false,"pos":false}', "the F11 preview uses Affliction as the fallback title");
 pin('var lab:TextField = this.hzT(p,this.hzLt(i == 0 ? "HEALTH" : "OXYGEN"),50,y + 9,150,13,"sb","acc",2);', "the Vitals labels are SemiBold 13 / acc / 2");
 	pin('this.hzHdr19(lab);', "the Vitals labels still go through hzHdr19");
 	pin('this.hzT(p,"--",HZ_VN_W - 14 - 160,y + 4,160,20,"sb","main",1,"right");', "the Vitals value text hzVnHp / hzVnO2 is SemiBold 20 / main / 1");
@@ -910,9 +910,17 @@ pin('try { this.hzPpLayout(); this.hzV19Redraw(); } catch(err3:Error) { }\n     
 pin("if(o != null && (o.af13 || o.vit13 || o.chipMin))", "every chip-family and Vitals-copied field is reformatted after a scale change");
 pin("var j:int = 0;\n         this.hzAfFmt13();", "the F11 preview also reformats af13 fields");
 pin('try { this.hzAfRetryLayout(); } catch(errAfS:Error) { }\n         this.hzLaidOut = this.hzLayout();', "the main layout runs after the chip relayout");
-pin("Sample: one affliction and one", "the F11 preview caption says affliction");
+pin('["Max shown " + String(cap) + ". Sustenance "', "the F11 preview caption names the max shown and the sustenance filter");
 expect(src.indexOf("Sample: one injury and one") < 0, "the F11 preview caption no longer says injury");
-pin("var barY:int = 23 + grow + sz13 + 3;", "the exposure bar sits under the second-line baseline");
+pin("var barY:int = this.hzAfBarTop(23 + grow, sz13, 0);", "the exposure bar starts under the field, before its height is known");
+pin("return int(Math.ceil(box) + 2);", "the bar starts two pixels under the text field, which clips the glyphs");
+pin("if(sb.height > 1) { box = sb.y + sb.height; }", "the live bar uses the Exposure field's bottom");
+pin("if(st.height > 1) { box = st.y + st.height; }", "the F11 preview bar uses the Exposure field's bottom");
+pin("barY = this.hzAfBarTop(23 + grow, sz13, box);", "the F11 preview bar moves from the measured field");
+pin("barY = this.hzAfBarTop(23 + grow, sz13, box);", "the live environmental chip uses the same field bottom");
+pin("if(ink > 1 && under + 4 > h) { h = under + 4; }", "a two-line injury chip grows only when the measured line would meet the bottom");
+pin("y += h + 8;", "chips stay 8 px apart, so a bar cannot enter the next chip or a count above the stack");
+expect(src.indexOf("var barY:int = 23 + grow + sz13 + 3;") < 0, "the bar is no longer placed at the em box");
 pin("g.drawRoundRect(48,barY,bw,4,4,4)", "the live exposure bar uses barY");
 pin("cg.drawRoundRect(48,barY,bw,4,4,4)", "the F11 preview exposure bar uses barY");
 pin("Math.max(48, barY + 9)", "a chip with a bar grows to hold the bar");
@@ -943,9 +951,13 @@ function hzAfChipH(two, fs, textScale, hudScale) {
 	const grow = Math.max(0, sz - 13);
 	return Math.max(48, 23 + grow + sz + 6);
 }
+function hzAfBarTop(subTop, sz, measured) {
+	const box = measured > subTop + 1 ? measured : (subTop + (sz + 5) + 6);
+	return Math.ceil(box) + 2;
+}
 function hzAfBarY(sz) {
 	const grow = Math.max(0, sz - 13);
-	return 23 + grow + sz + 3;
+	return hzAfBarTop(23 + grow, sz, 0);
 }
 function hzAfSubBase(sz) {
 	const grow = Math.max(0, sz - 13);
@@ -974,7 +986,10 @@ function hzAfEnvH(sz) {
 	expect(hzAfChipH(true, 13, 1.3, 1) === 50, "a two-line chip is 50 at TextScale 1.3");
 	expect(hzAfChipH(true, 13, 1, 0.6) === 48, "a two-line affliction chip stays 48 at HudScale 0.6 (no floor)");
 	expect(hzAfChipH(false, 13, 1, 0.6) === 48, "a one-line chip stays 48 at scale 0.6");
-	expect(hzAfEnvH(13) === 48 && hzAfEnvH(17) === 56 && hzAfEnvH(22) === 66, "an env chip is 48 / 56 / 66 at 13 / 17 / 22");
+	expect(hzAfEnvH(13) === 58 && hzAfEnvH(17) === 66 && hzAfEnvH(22) === 76, "an env chip is 58 / 66 / 76 at 13 / 17 / 22 when the field height is not measured yet");
+	expect(hzAfBarTop(23, 13, 47) === 49, "a field ending at 47 puts the bar at 49");
+	expect(hzAfBarTop(23, 13, 47) >= 47, "the bar starts at or below the text field");
+	expect(23 + 13 + 3 < 47, "the old em-box bar crossed a field that ends at 47");
 	function hzVitSz(fs, textScale) {
 		let ts = textScale;
 		if (!(ts > 0)) ts = 1;
@@ -1024,8 +1039,10 @@ function hzAfEnvH(sz) {
 	for (let sz = 13; sz <= 22; sz++) {
 		const barY = hzAfBarY(sz);
 		const base = hzAfSubBase(sz);
-		expect(barY >= base, "live bar top at size " + sz + " is " + barY + ", baseline " + base);
-		expect(barY >= base, "preview bar top at size " + sz + " is " + barY + ", baseline " + base);
+		expect(barY >= base + 2, "live bar top at size " + sz + " is " + barY + ", below the em box " + base);
+		const sub = 23 + Math.max(0, sz - 13);
+		const fieldBottom = sub + (sz + 5) + 6 + 4;
+		expect(hzAfBarTop(sub, sz, fieldBottom) === Math.ceil(fieldBottom) + 2, "a field taller than the formatter box still puts the bar under it at size " + sz);
 	}
 }
 const hzChipLines = [
@@ -1161,7 +1178,8 @@ function hzCapH(ts, hs, lrg) {
 }
 function hzAfPlainPers(icon) {
 	const sys = hzPretty(icon);
-	return { name: "Affliction", sub: sys };
+	if (sys && sys.length > 0) return { name: sys, sub: null };
+	return { name: "Affliction", sub: null };
 }
 function hzAfAlertChip(txt, sub, icon) {
 	const sys = hzPretty(icon);
@@ -1174,7 +1192,7 @@ function hzAfAlertChip(txt, sub, icon) {
 }
 {
 	const plain = hzAfPlainPers("PersonalEffect_CardioRespiratoryCirculatory_Negative");
-	expect(plain.name === "Affliction" && plain.sub === "Cardio Respiratory Circulatory", "after a load the plain chip is Affliction / body system");
+	expect(plain.name === "Cardio Respiratory Circulatory" && plain.sub == null, "after a load the plain chip uses the body group as the title");
 	const named = hzAfAlertChip("Contusions", "", "PersonalEffect_CardioRespiratoryCirculatory_Negative");
 	expect(named.name === "Contusions" && named.sub === "Cardio Respiratory Circulatory" && named.two, "a session alert keeps Contusions and the body system");
 	const empty = hzAfAlertChip("", "", "PersonalEffect_SkeletalMuscular_Negative");
@@ -1559,12 +1577,11 @@ pin("function hzMlIsTop", "hzMlIsTop is the shared Message Log top-layer test");
 pin("function hzMsglogOverlayLayer", "overlays draw into a child Sprite added last");
 pin("function hzTakeMsglogIni", "the movie exposes a MessageLog-only take");
 
-// Compact name pill. Verbs are measured in full and never shortened. A name at or under 220 px
-// gets 8 px of slack. The pill grows up to 640 px; past that, only the name gives up space.
+// Compact name pill. Verbs are measured in full and never shortened. The name is its measured
+// width plus 8 px. The pill grows up to 640 px; past that, only the name gives up space.
 function hzPillNameWant(measured) {
 	if (!(measured > 0)) return 0;
-	if (measured <= 220) return measured + 8;
-	return 224;
+	return measured + 8;
 }
 function hzPillEllipsizes(measured, nameRoom) {
 	const room = nameRoom == null ? hzPillNameWant(measured) : nameRoom;
@@ -1598,9 +1615,10 @@ function hzPillLayout(namePx, btnPx) {
 expect("VASCO\r\n".replace(/\r\n/g, "\n").indexOf("VASCO\n") === 0, "a CRLF source scan matches the LF pin");
 {
 	const pill = src.slice(src.indexOf("private function hzT19PromptPill"), src.indexOf("private function hzT19Content"));
-	expect(pill.indexOf("var nmCap:Number = 220;") >= 0, "the pill name cap is 220");
 	expect(pill.indexOf("var nmSlack:Number = 8;") >= 0, "the pill name field keeps 8 px of slack");
-	expect(pill.indexOf("measured <= nmCap ? measured + nmSlack : nmCap + 4") >= 0, "a name past 220 is capped before the verb row is considered");
+	expect(pill.indexOf("nameWant = measured + nmSlack") >= 0, "the name field is the measured width plus slack");
+	expect(pill.indexOf("nmCap") < 0, "the pill does not cap the name at 220 px");
+	expect(pill.indexOf("var lineFs:Number = 14;") >= 0, "the pill name size stays 14 px");
 	expect(pill.indexOf("var pillMax:Number = 640;") >= 0, "the pill grows only up to 640 px for the name");
 	expect(pill.indexOf("var lineFs:Number = 14;") >= 0, "the pill name, key, and verb share one size");
 	expect(pill.indexOf("hzCapTop(nmTf,cy)") >= 0, "the pill name uses the keycap center");
@@ -1640,7 +1658,7 @@ expect("VASCO\r\n".replace(/\r\n/g, "\n").indexOf("VASCO\n") === 0, "a CRLF sour
 			const btn = k === 0 ? 0 : 90;
 			const lay = hzPillLayout(px, btn);
 			const who = label + (btn ? " with a keycap" : " without a keycap");
-			expect(lay.ellipsis === (px > 220), who + " ellipsizes only past the 220 px cap");
+			expect(lay.ellipsis === false, who + " stays one line while the pill has room");
 			expect(lay.w <= 640 && lay.w >= 196, who + " stays inside the pill width");
 			expect(lay.verbsCut === false, who + " does not cut the verbs");
 			expect(lay.nameX > lay.iconRight, who + " keeps the name clear of the icon");
@@ -1657,7 +1675,9 @@ expect("VASCO\r\n".replace(/\r\n/g, "\n").indexOf("VASCO\n") === 0, "a CRLF sour
 	expect(wide.btnX > wide.iconRight && wide.btnX >= wide.nameX + wide.nameRoom, "a wide verb row does not cover the icon or the name");
 	expect(wide.w <= 640 && wide.w > 520, "a wide verb row grows the pill past 520 and stays within 640");
 	expect(hzPillEllipsizes(220) === false, "a name of exactly 220 px is not cut");
-	expect(hzPillEllipsizes(221) === true, "a name of 221 px is cut");
+	expect(hzPillLayout(230, 90).ellipsis === false && hzPillLayout(230, 90).w <= 640, "a name just past 220 px stays one line beside a short verb");
+	const overflow = hzPillLayout(600, 90);
+	expect(overflow.ellipsis === true && overflow.nameRoom >= 180 && overflow.verbsCut === false && overflow.w <= 640, "a name that does not fit the 640 px pill wraps and the verb stays whole");
 	function hzVerbPx(label) { return 40 + label.length * 11; }
 	function hzTwoVerbs(a, b) { return hzVerbPx(a) + 16 + hzVerbPx(b); }
 	const verbNames = ["Trade", "Recycle", "Use", "Talk", "Steal", "Search", "Open"];
@@ -1672,7 +1692,7 @@ expect("VASCO\r\n".replace(/\r\n/g, "\n").indexOf("VASCO\n") === 0, "a CRLF sour
 		}
 	}
 	const workbench = hzPillLayout(280, hzTwoVerbs("Use", "Recycle"));
-	expect(workbench.fitBw === hzTwoVerbs("Use", "Recycle") && workbench.ellipsis === true, "a long workbench name shortens and Use plus Recycle stay whole");
+	expect(workbench.fitBw === hzTwoVerbs("Use", "Recycle") && workbench.ellipsis === false, "a 280 px workbench name stays one line and Use plus Recycle stay whole");
 	expect(workbench.w > 520 && workbench.w <= 640, "Use plus Recycle on a long name grows the pill within 640");
 	const crowded = hzPillLayout(360, 450);
 	expect(crowded.fitBw === 450 && crowded.verbsCut === false && crowded.ellipsis === true && crowded.nameRoom === 180 && crowded.w > 640, "past 640 the name stays 180 px and the pill grows so the verb stays whole");

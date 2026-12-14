@@ -57,12 +57,12 @@ function bindAll(h, src, names) {
 	return h;
 }
 const common = { int: (n) => { n = Number(n); return isNaN(n) ? 0 : (n < 0 ? Math.ceil(n) : Math.floor(n)); }, Number: Number, String: String, Math: Math, Boolean: Boolean, RegExp: RegExp, Error: Error };
-const FN = ["hzAfSetPers", "hzAfIsPos", "hzAfSync", "hzAfSortFn", "hzPretty", "hzSplitCamel", "hzJoinEffects", "hz27OnPersAlerts", "hz27PersMerge", "hz27PersSafe"];
+const FN = ["hzAfSetPers", "hzAfIsPos", "hzAfIconKind", "hzAfSustName", "hzAfMark", "hzAfNameKey", "hzAfNamePos", "hzAfNameKind", "hzAfGroupSub", "hzAfAlertSub", "hzAfLayClamp", "hzAfMaxClamp", "hzAfSusClamp", "hzAfShownCount", "hzAfIsSust", "hzAfSusKeep", "hzAfPvList", "hzGlyph", "hzAfSync", "hzAfSortFn", "hzPretty", "hzSplitCamel", "hzJoinEffects", "hz27OnPersAlerts", "hz27PersMerge", "hz27PersSafe", "hzRuleOk"];
 
 // one host = the card state; clock in ms
 function host(src) {
 	const h = Object.assign({}, common, {
-		clock: 0, laid: null, hzAfEnv: [], hzAfPers: [], hzAfSeen: {}, hzAfSoak: 0, hzFrameN: 1, hzAfflCount: 0, hz27Alerts: [], hzAfNew: {}, hzDebug: false, hz26Dbg: {},
+		clock: 0, laid: null, hzAfEnv: [], hzAfPers: [], hzAfSeen: {}, hzAfSoak: 0, hzFrameN: 1, hzAfflCount: 0, hzAfMax: 4, hzAfSus: 0, hzAfPosShow: false, HZ_AF_CAP: 10, hz27Alerts: [], hzAfNew: {}, hzDebug: false, hz26Dbg: {},
 		hz26Now: function() { return this.clock; }, hz26Log: () => {}, hz26OwInAffl: () => false, hzV19: () => true, hzRefreshVisibility: () => {},
 		hzAfLayoutChips: function(a) { this.laid = a; }
 	});
@@ -82,13 +82,14 @@ const SKIN = "PersonalEffect_Skin_Negative";
 	const h = host(as);
 	h.effects([F_POS, W_POS]);
 	const L = h.laid;
-	expect(L.length === 2 && L.every((o) => o.pos === true && o.name === "Buff" && o.kind === "buff"), "(a) Fed and Hydrated (_Positive) are buff chips named Buff, kind buff");
-	expect(h.hzAfflCount === 0, "(a) buffs alone do not count as afflicted (AfflictionsRule 6 stays hidden)");
+	expect(L.length === 2 && L.every((o) => o.pos === true && o.name === "Buff") && L[0].kind === "food" && L[1].kind === "drink", "(a) Food and Water positives are a fork and a drop, both still buffs");
+	expect(h.hzAfflCount === 0, "(a) buffs alone do not increment the affliction count");
+	expect(h.hzAfPosShow === true && h.hzRuleOk(6) === true, "(a) Good and bad sustenance benefits open Only when afflicted while they are active");
 	h.effects([F_POS, SKIN]);
 	expect(h.hzAfflCount === 1, "(a) one affliction next to a buff counts 1");
 	expect(h.laid[0].icon === SKIN && h.laid[1].icon === F_POS, "(a) the affliction sorts before the buff (buffs go to +N MORE first)");
 	const neg = h.laid.find((o) => o.icon === SKIN);
-	expect(neg.name === "Affliction" && neg.kind === "injury" && neg.pos === false, "(a) a _Negative effect is still a red Affliction chip");
+	expect(neg.name === "Skin" && (neg.sub == null || neg.sub === "") && neg.kind === "injury" && neg.pos === false, "(a) a body-group injury uses the category as the title and does not repeat it");
 	expect(h.hzJoinEffects([{ sEffectIcon: F_POS }, { sEffectIcon: SKIN }], true) === "Skin", "(a) the classic card text lists afflictions only");
 	expect(h.hzJoinEffects([{ sEffectIcon: F_POS }], true) === "None", "(a) classic card text with only a buff reads None");
 	h.hzV19 = () => false; h.effects([W_POS]);
@@ -96,7 +97,7 @@ const SKIN = "PersonalEffect_Skin_Negative";
 	h.effects([W_NEG]);
 	expect(h.hzAfflCount === 1, "(a) classic card: a debuff counts");
 	// Draw path: green for buffs, red for afflictions. The choice moved into hzAfChipCol
-	// so F11 can pick Dynamic, Single color, or Vanilla red. Dynamic still uses this
+	// so F11 can pick Dynamic, Custom color, or Vanilla red. Dynamic still uses this
 	// same green/red pair. The layout asks for that color once and uses it for the
 	// ring and the title, instead of repeating the pair in the layout body.
 	const lay = fnText(as, "hzAfLayoutChips").body;
@@ -107,7 +108,7 @@ const SKIN = "PersonalEffect_Skin_Negative";
 }
 {
 	const h = host(as);
-	for (const [ic, want] of [[F_POS, true], [F_NEG, false], ["PersonalEffect_Food", false], ["_Positive", false], ["X_Positive_2", false], ["PersonalEffect_Food_positive", false], ["", false]]) {
+	for (const [ic, want] of [[F_POS, true], [F_NEG, false], ["PersonalEffect_Food", false], ["_Positive", false], ["X_Positive_2", true], ["PersonalEffect_SustenanceDrink_Positive_1", true], ["PersonalEffect_Sustenance_Food_Positive_1", true], ["PersonalEffect_SustenanceFood_Negative_1", false], ["PersonalEffect_Food_positive", false], ["", false]]) {
 		expect(h.hzAfIsPos(ic) === want, "(a) hzAfIsPos(\"" + ic + "\") = " + want);
 	}
 }
@@ -190,6 +191,136 @@ function alertNames(h) { return h.hz27Alerts.map((a) => a.txt).join("|"); }
 	const h = host(as);
 	h.effects([SKIN]); h.alerts([[SKIN, "Lacerations"], [SKIN, "Burns"]]);
 	expect(alertNames(h) === "Lacerations|Burns", "(c) two alerts on one icon with different text both stay while listed");
+}
+{
+	// 0.44.2: sustenance icons carry a rank after Positive, and an alert chip was always the injury glyph.
+	// Concussion and Burns arrive on the wrong body-group icon. A real symptom is kept.
+	const h = host(as);
+	const drink = "PersonalEffect_SustenanceDrink_Positive_1";
+	const food = "PersonalEffect_Sustenance_Food_Positive_1";
+	const dig = "PersonalEffect_DigestiveImmune_Negative";
+	const skel = "PersonalEffect_SkeletalMuscular_Negative";
+	expect(h.hzPretty(drink) === "Sustenance Drink" && h.hzPretty(food) === "Sustenance Food", "a ranked Positive icon drops the rank from the label");
+	h.effects([drink, food, dig, skel]);
+	h.alerts([[dig, "Concussion"], [skel, "Burns", "Blisters"], [drink, "Hydrated"], [food, "Fed"]]);
+	const by = {};
+	for (const o of h.laid) by[o.name] = o;
+	expect(by.Hydrated && by.Hydrated.pos === true && by.Hydrated.kind === "drink" && by.Hydrated.sub === "Sustenance Drink", "Hydrated is a green drop, subtitle Sustenance Drink");
+	expect(by.Fed && by.Fed.pos === true && by.Fed.kind === "food" && by.Fed.sub === "Sustenance Food", "Fed is a green fork, subtitle Sustenance Food");
+	expect(by.Concussion && by.Concussion.pos === false && by.Concussion.kind === "nerve" && by.Concussion.sub === "Nervous System", "Concussion is the nervous-system glyph, not Digestive Immune");
+	expect(by.Burns && by.Burns.kind === "burn" && by.Burns.sub === "Blisters", "Burns keeps the symptom Blisters and is not the bone glyph");
+	const h2 = host(as);
+	h2.effects([skel]);
+	h2.alerts([[skel, "Burns"]]);
+	expect(h2.laid[0].name === "Burns" && h2.laid[0].kind === "burn" && (h2.laid[0].sub == null || h2.laid[0].sub === ""), "Burns with only the skeletal label drops that wrong line");
+	const h3 = host(as);
+	h3.effects([drink, food, dig, skel]);
+	h3.alerts([[dig, "Concussion", "Digestive Immune"], [skel, "Burns", "Skeletal Muscular"], [drink, "Hydrated", "Sustenance Drink Positive 1"], [food, "Fed", "Sustenance Food Positive 1"]]);
+	const raw = {};
+	for (const o of h3.laid) raw[o.name] = o;
+	expect(raw.Hydrated.pos === true && raw.Hydrated.sub === "Sustenance Drink", "the Positive rank on the game subtitle is not the chip line");
+	expect(raw.Fed.pos === true && raw.Fed.sub === "Sustenance Food", "Fed drops Positive 1 from the game subtitle");
+	expect(raw.Concussion.kind === "nerve" && raw.Concussion.sub === "Nervous System", "the Digestive Immune subtitle is replaced for Concussion");
+	expect(raw.Burns.kind === "burn" && (raw.Burns.sub == null || raw.Burns.sub === ""), "the Skeletal Muscular subtitle is dropped for Burns");
+	const kinds = {
+		Hydrated: "drink", Dehydrated: "drink", Fed: "food", Malnourished: "food",
+		Burns: "burn", Frostbite: "burn", Concussion: "nerve", "Lung Damage": "lung",
+		Lacerations: "bandage", "Fractured Limb": "bone", Gastroenteritis: "gut",
+		"Bone Infection": "infect", Addiction: "pill"
+	};
+	for (const nm of Object.keys(kinds)) expect(h.hzAfNameKind(nm) === kinds[nm], nm + " uses the " + kinds[nm] + " mark");
+	expect(h.hzAfNameKind("Hydrated") !== h.hzAfNameKind("Fed"), "Hydrated and Fed do not share a mark");
+	expect(h.hzAfIconKind("HazardEffect_Thermal_Negative") === "injury", "a hazard icon is not a body-group mark");
+	const lay = fnText(as, "hzAfLayoutChips").body;
+	expect(/var icons:Boolean = mode >= 2;/.test(lay) && /mode == 1 \|\| mode == 3/.test(lay), "icon column and icon row hide the title; icon row sits beside the card row");
+	expect(/this\.hzAfLayNow\(\)/.test(lay), "the chip layout reads the compact helper");
+	const layNow = fnText(as, "hzAfLayNow").body;
+	expect(/this\.hzCompact/.test(layNow) && !/PlanetCompact|hz34C\(/.test(layNow), "global Compact chooses the icon row; the planet card compact does not");
+	{
+		const now = host(as);
+		bindAll(now, as, ["hzAfLayNow"]);
+		now.hzCompact = false;
+		now.hzAfLayout = 0;
+		expect(now.hzAfLayNow() === 0, "compact off keeps the saved column");
+		now.hzAfLayout = 1;
+		expect(now.hzAfLayNow() === 1, "compact off keeps the saved row of cards");
+		now.hzCompact = true;
+		expect(now.hzAfLayNow() === 3 && now.hzAfLayout === 1, "compact shows an icon row and does not write the saved layout");
+		now.hzAfLayout = 2;
+		expect(now.hzAfLayNow() === 3, "compact stays an icon row when the saved layout is an icon column");
+	}
+	expect(/cmAf != this\.hzCompact\) \{ try \{ this\.hzAfSync\(\)/.test(fnText(as, "hzSetLive").body), "a compact click relayouts the chips once");
+	const pvDraw = fnText(as, "hzSetPvAfDraw").body;
+	expect(/var mode:int = this\.hzAfLayNow\(\)/.test(pvDraw), "the F11 preview uses the live compact layout, including the icon row");
+	expect(!/AfflictionLayout\s*=/.test(pvDraw), "the preview does not write AfflictionLayout");
+	expect(/case "Afflictions": ok = this\.hzShowAfflictions;/.test(fnText(as, "hzArrList").body), "arrange still lists the affliction card while compact is on");
+	expect(lay.indexOf("hzAf13Sz") >= 0 && !/\.size\s*=/.test(lay), "the layout still uses the existing chip text size");
+	expect(h.hzAfLayClamp(2) === 2 && h.hzAfLayClamp(3) === 3 && h.hzAfLayClamp(9) === 3 && h.hzAfLayClamp(-1) === 0, "a saved icons-only value stays the icon column, and 3 is the icon row");
+	expect(h.hzAfMaxClamp(4) === 4 && h.hzAfMaxClamp(1) === 1 && h.hzAfMaxClamp(10) === 10 && h.hzAfMaxClamp(0) === 1 && h.hzAfMaxClamp(99) === 10, "max shown stays inside 1 through 10, and the shipped card is 4");
+	expect(h.hzAfSusClamp(0) === 0 && h.hzAfSusClamp(1) === 1 && h.hzAfSusClamp(2) === 2 && h.hzAfSusClamp(-3) === 0 && h.hzAfSusClamp(8) === 2, "sustenance stays inside good and bad, debuffs only, and off");
+	expect(h.hzAfShownCount(6) === 4 && h.hzAfShownCount(6, 10) === 6 && h.hzAfShownCount(2, 10) === 2, "the cap hides the tail, and a higher cap shows it");
+	expect(/this\.hzAfShownCount\(all\.length\)/.test(lay) && !/Math\.min\(4,\s*all\.length\)/.test(lay), "the card uses the max-shown setting instead of a fixed 4");
+	{
+		const cap = host(as);
+		cap.hzAfMax = 10;
+		cap.effects([F_POS, F_NEG, W_POS, W_NEG, SKIN, dig]);
+		expect(cap.laid.length === 6 && cap.hzAfShownCount(cap.laid.length) === 6, "ten slots show six chips with no remainder");
+		cap.hzAfMax = 4;
+		expect(cap.hzAfShownCount(cap.laid.length) === 4, "the default cap of 4 leaves the last two for +N more");
+		cap.hzAfSus = 1;
+		cap.effects([F_POS, F_NEG, W_POS, W_NEG, SKIN]);
+		const names = cap.laid.map((o) => o.icon);
+		expect(names.indexOf(F_POS) < 0 && names.indexOf(W_POS) < 0 && names.indexOf(F_NEG) >= 0 && names.indexOf(W_NEG) >= 0 && names.indexOf(SKIN) >= 0, "debuffs only hides Fed and Hydrated and keeps the sustenance problems and the injury");
+		expect(cap.hzAfPosShow === false && cap.hzAfflCount === 3 && cap.hzRuleOk(6) === true, "debuffs only: hidden benefits do not open the card; the problems do");
+		cap.effects([F_POS, W_POS]);
+		expect(cap.laid.length === 0 && cap.hzAfPosShow === false && cap.hzRuleOk(6) === false, "debuffs only: benefits alone do not appear and do not open the card");
+		cap.hzAfSus = 2;
+		cap.effects([F_POS, F_NEG, W_NEG, SKIN]);
+		expect(cap.laid.length === 1 && cap.laid[0].icon === SKIN && cap.hzAfflCount === 1, "off hides every sustenance chip and the injury still opens the card");
+		cap.effects([F_NEG, W_POS]);
+		expect(cap.laid.length === 0 && cap.hzRuleOk(6) === false, "off: sustenance alone does not appear and does not open the card");
+		cap.hzAfSus = 0;
+		cap.effects(["PersonalEffect_Misc_Positive"]);
+		expect(cap.laid.length === 1 && cap.laid[0].kind === "buff" && cap.hzAfPosShow === false && cap.hzRuleOk(6) === false, "a body-system benefit is not sustenance and does not open Only when afflicted");
+		const pv = cap.hzAfPvList();
+		expect(pv.length === 10, "the live preview has one sample for every slot at the maximum");
+		cap.hzAfSus = 2;
+		expect(pv.filter((o) => cap.hzAfSusKeep(o)).every((o) => o.kind !== "food" && o.kind !== "drink"), "the preview drops sustenance samples when sustenance is off");
+	}
+	function Gfx() { this.ops = []; }
+	const n = (v) => Math.round(Number(v));
+	const rec = (name) => function() { this.ops.push(name); };
+	Gfx.prototype.beginFill = rec("f");
+	Gfx.prototype.endFill = rec("e");
+	Gfx.prototype.lineStyle = rec("s");
+	Gfx.prototype.moveTo = function(x, y) { this.ops.push("m" + n(x) + "," + n(y)); };
+	Gfx.prototype.lineTo = function(x, y) { this.ops.push("l" + n(x) + "," + n(y)); };
+	Gfx.prototype.curveTo = function(x1, y1, x2, y2) { this.ops.push("c" + n(x2) + "," + n(y2)); };
+	Gfx.prototype.drawCircle = function(x, y, r) { this.ops.push("o" + n(x) + "," + n(y) + "," + n(r)); };
+	Gfx.prototype.drawRoundRect = function(x, y, w, h) { this.ops.push("r" + n(w) + "x" + n(h)); };
+	Gfx.prototype.drawRect = function(x, y, w, h) { this.ops.push("b" + n(w) + "x" + n(h)); };
+	const marks = ["drink", "thirst", "food", "hunger", "bone", "burn", "nerve", "lung", "bandage", "gut", "infect", "pill", "injury", "buff", "thermal", "radiation", "airborne", "corrosive"];
+	const drawn = {};
+	for (const k of marks) { const g = new Gfx(); h.hzGlyph(g, k, 24, 24, 1, 0); drawn[k] = g.ops.join(""); }
+	const uniq = new Set(Object.values(drawn));
+	expect(uniq.size === marks.length && drawn.drink !== drawn.food && drawn.drink !== drawn.thirst && drawn.food !== drawn.hunger && drawn.bone !== drawn.injury && drawn.burn !== drawn.drink && drawn.lung !== drawn.bandage && drawn.infect !== drawn.gut && drawn.infect !== drawn.radiation, "each affliction category draws a different mark, including the two sustenance pairs");
+	expect(h.hzAfMark("drink", true) === "drink" && h.hzAfMark("drink", false) === "thirst" && h.hzAfMark("food", true) === "food" && h.hzAfMark("food", false) === "hunger" && h.hzAfMark("bone", false) === "bone", "icon-only mode picks a shape from the sustenance polarity");
+	const named = host(as);
+	named.effects(["PersonalEffect_SustenanceDrink_Positive_1", "PersonalEffect_SustenanceDrink_Negative", "PersonalEffect_SustenanceFood_Positive_2", "PersonalEffect_Sustenance_Food_Negative_1"]);
+	const byIcon = {};
+	for (const o of named.laid) byIcon[o.icon] = o;
+	expect(byIcon["PersonalEffect_SustenanceDrink_Positive_1"].name === "Hydrated" && byIcon["PersonalEffect_SustenanceDrink_Positive_1"].pos === true && byIcon["PersonalEffect_SustenanceDrink_Positive_1"].kind === "drink", "a drink benefit is Hydrated before any popup");
+	expect(byIcon["PersonalEffect_SustenanceDrink_Negative"].name === "Dehydrated" && byIcon["PersonalEffect_SustenanceDrink_Negative"].pos === false, "a drink problem is Dehydrated before any popup");
+	expect(byIcon["PersonalEffect_SustenanceFood_Positive_2"].name === "Fed" && byIcon["PersonalEffect_Sustenance_Food_Negative_1"].name === "Malnourished", "food benefit and problem use Fed and Malnourished");
+	named.alerts([["PersonalEffect_SustenanceDrink_Positive_1", "Refreshed"]]);
+	const after = {};
+	for (const o of named.laid) after[o.icon] = o;
+	expect(after["PersonalEffect_SustenanceDrink_Positive_1"].name === "Refreshed" && after["PersonalEffect_SustenanceFood_Positive_2"].name === "Fed", "a live alert replaces only its own sustenance title");
+	const nerve = host(as);
+	nerve.effects(["PersonalEffect_NervousSystem_Negative"]);
+	expect(nerve.laid.length === 1 && nerve.laid[0].name === "Nervous System" && (nerve.laid[0].sub == null || nerve.laid[0].sub === "") && nerve.laid[0].kind === "nerve", "a save reload titles a nervous-system icon with the category, not Affliction");
+	nerve.alerts([["PersonalEffect_NervousSystem_Negative", "Sprain"]]);
+	expect(nerve.laid[0].name === "Sprain", "a live Sprain alert still replaces the category title");
 }
 
 {

@@ -9,7 +9,7 @@
       // a new movie for every open). arch-fixes Fix 2: no 2 s re-read while it is open: F11 opens from the main HUD only
       // (never while scanning), so a save always lands before the next open, which re-reads. 0.43.4: the open frame
       // (hzsOnOpened) no longer reads the files a second time right after the start read.
-      private static const HZS_VERSION:String = "0.44.1.0";   // 0.43.5.0: the scanner movie's build version (= the DLL file version); bump here only
+      private static const HZS_VERSION:String = "0.44.2.0";   // 0.43.5.0: the scanner movie's build version (= the DLL file version); bump here only
       private static const HZS_LRG:Boolean = __HZS_LRG__;
       private static const HZS_SCALE:Number = HZS_LRG ? 1.07 : 1;
       // design tokens 0.3.1 (exotic purple added in v0.40)
@@ -336,11 +336,15 @@
       // inside the movie's advance (the Comms stall mechanism). It now reads only when this movie has no read running
       // and none finished in the last HZS_REREAD_MS (so a movie kept across opens would still pick up a save made in
       // between). A save cannot happen while the scanner is open: F11 opens from the main HUD only.
+      // The loot box is closed before those two returns. hzsInit already read the settings a few frames
+      // earlier, so a normal open hits one of them and would otherwise leave the vanilla loot frame up.
+      // The close does not open a file. The settings read stays behind the same two checks.
       private static const HZS_REREAD_MS:int = 3000;
       private var hzsReadT:int = -1;          // 0.43.4: getTimer() when this movie's last settings read finished
       private var hzsOpenReads:int = 0;       // 0.43.4: settings reads started by the open frame (diagnostic count, never shown)
       private function hzsOnOpened() : void
       {
+         try { this.hzsCloseLoot(null); } catch(eOpenL:Error) { }
          if(this.hzsReading) { return; }
          if(this.hzsReadT >= 0 && getTimer() - this.hzsReadT < HZS_REREAD_MS) { return; }
          this.hzsOpenReads++;
@@ -517,6 +521,22 @@
          }
       }
       private function hzsOnPD(e:FromClientDataEvent) : void { try { this.hzsPD = e.data; this.hzsGot.pd = 1; } catch(x:Error) { } }
+      // Purpose: close the vanilla loot box the scanner opens on a container or a loose item.
+      // MonocleMenu_StartContainerView is the inventory container. While the hand scanner is up it
+      // opens as an empty frame next to the object, and the hover point it leaves behind hides later
+      // object names. Horizon already draws the name. Stop is sent on the pick that would have opened
+      // the box, and once when the scanner finishes opening. It is not sent on a frame.
+      // Inputs: the applied pick, or null to use the pick the menu already has.
+      // Outputs: one MonocleMenu_StopContainerView when the pick is a container or a loose item card.
+      // Dependencies: STOP_CONTAINER_VIEW, PICK_TYPE_CONTAINER, PICK_TYPE_LOOSE_ITEM.
+      // Author: Moragar. Last modified: 2026-12-12.
+      private function hzsCloseLoot(d:Object) : void
+      {
+         var t:uint = d != null ? uint(d.uPickRefType) : uint(this.CurrentPickRefType);
+         var item:Boolean = d != null ? d.bUseItemCard === true : this.UseItemCard === true;
+         if(t != uint(this.PICK_TYPE_CONTAINER) && !(t == uint(this.PICK_TYPE_LOOSE_ITEM) && item)) { return; }
+         try { BSUIDataManager.dispatchEvent(new Event(this.STOP_CONTAINER_VIEW)); } catch(eL:Error) { }
+      }
       // v0.40.2: called by the hook at the very end of the game's onPickDataUpdate, i.e. only when the game has applied a pick
       // (its own 5-frame pick delay returns before that line). The provider object is reused for every update, so the
       // values are copied here (arrays too) and everything the pick drives is drawn now, from this copy.
@@ -528,6 +548,8 @@
             var c:Object = {};
             for(var k:String in d) { var v:* = d[k]; c[k] = v is Array ? (v as Array).slice() : v; }
             if(c.uPickRefType === undefined) { c = d; }   // v0.40.3: a copy with nothing in it never blanks the pick panels
+            else if((c.sName == null || String(c.sName).length == 0) && d.sName != null && String(d.sName).length > 0) { c.sName = String(d.sName); }
+            try { this.hzsCloseLoot(c); } catch(ePickL:Error) { }
             this.hzsPA = c;
             this.hzsDirty = true;
             var pid:String = uint(c.uFormID) + "|" + uint(c.uHandle) + "|" + uint(c.uPickRefType);
@@ -537,9 +559,10 @@
             this.hzsAimFromPick(c);
             // A person pick has no screen point of its own. Retest the hover point we already have, so the
             // root-to-head span follows the pick type. Same call the rollover event makes. Not a frame tick.
-            // 0.44.1 round 7b: a new person with no hover point since the previous pick was applied is not judged
-            // by that older point (it belongs to the previous target); the next point decides.
-            if(idNew && uint(c.uPickRefType) == this.PICK_TYPE_NPC && !this.hzsRollFresh) { this.hzsAimStale = true; this.hzsAim = true; this.hzsRetSig = null; }
+            // A new pick with no hover point since the previous one is not judged by that older point. The loot
+            // box leaves a point off the crosshair and then stops sending points, which hid every later object
+            // name. A follower was spared because only a person skipped that stale point. The next real point decides.
+            if(idNew && !this.hzsRollFresh) { this.hzsAimStale = true; this.hzsAim = true; this.hzsRetSig = null; }
             else if(this.hzsRollHave) { this.hzsAimApply(); }
             if(idNew) { this.hzsRollFresh = false; }
             // v0.40.3: drawn at once only when the pick itself changes (form, handle, type, bounty); progress updates of the

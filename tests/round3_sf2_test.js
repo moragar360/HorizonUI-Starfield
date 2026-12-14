@@ -1,7 +1,7 @@
 // 0.43.6 round 3 review SF-2: mutation-strength tests for steps B and C1.
-// C1: the low-ammo pulse still drives the visible glow on hzE19Cnt (hzEqTick advances hzEqPulse; hzE19Tick turns it
-// into the GlowFilter alpha). A frozen phase, or the pulse alpha written onto hzE19Cnt.alpha, fails here. hzEqCount
-// (always hidden, detached) no longer gets alpha writes.
+// C1: the low-ammo pulse still advances hzEqPulse, and hzE19Tick turns it into the visible count's alpha.
+// A GlowFilter on that count paints past the card, so the pulse must not build one. hzEqCount
+// (always hidden, detached) gets no alpha writes.
 // B: hzSetFree empties only the drawn F11 body; a dropped saved value, hzSetPend or hzSetOrig fails here.
 // Run: node tests/round3_sf2_test.js
 // Author: Moragar. Last modified: 2026-11-22.
@@ -18,12 +18,12 @@ function watched(base, log, tag) {
 function eqHost(log) {
 	const cnt = watched({ text: "3", filters: [] }, log, "hzE19Cnt");
 	const eqCount = watched({ text: "3" }, log, "hzEqCount");
-	function GlowFilter(color, alpha) { this.color = color; this.alpha = alpha; }
+	function GlowFilter() { throw new Error("equipment pulse must not construct a GlowFilter"); }
 	const h = baseHost({ hzEqNew: {}, hzArrange: false, hzFrameN: 100, hzEqExpandUntil: 0, hzEqExpanded: false, hzEqLow: true,
-		hzEqCount: eqCount, hzEqPulse: 0, hzEq19: { visible: true }, hzE19Cm: false, hzE19Cnt: cnt, hzE19Glow: null, hzE19GlowA: null,
-		hzE19GlowK: -1, hzTextShadow: false, HZ_AMB: 0xF2B45F, GlowFilter, Math,
+		hzEqCount: eqCount, hzEqPulse: 0, hzEq19: { visible: true }, hzE19Cm: false, hzE19Cnt: cnt, hzTextShadow: false,
+		HZ_AMB: 0xF2B45F, GlowFilter, Math,
 		hz34C: () => false, hzE19Sync: () => { log.push("sync"); }, hzEqLayout: () => {}, hzDarkText: () => false,
-		hzIconCol: (c) => c, hzTyFilters: () => [] });
+		hzTextA: () => 1, hzIconCol: (c) => c, hzTyFilters: () => [] });
 	bind(h, as, "hzEqTick"); bind(h, as, "hzE19Tick");
 	return h;
 }
@@ -31,14 +31,14 @@ function eqHost(log) {
 	const log = [];
 	const h = eqHost(log);
 	const alphas = [], phases = [];
-	for (let i = 0; i < 26; i++) { h.hzEqTick(); phases.push(h.hzEqPulse); alphas.push(h.hzE19Glow ? h.hzE19Glow.alpha : NaN); }
+	for (let i = 0; i < 26; i++) { h.hzEqTick(); phases.push(h.hzEqPulse); alphas.push(h.hzE19Cnt.alpha); }
 	expect(phases.every((p, i) => Math.abs(p - 0.25 * (i + 1)) < 1e-9), "low ammo: hzEqPulse advances 0.25 per tick");
 	const distinct = new Set(alphas.map((a) => a.toFixed(4))).size;
 	const lo = Math.min(...alphas), hi = Math.max(...alphas);
-	expect(distinct > 10 && lo < 0.4 && hi > 0.75, "the visible glow alpha pulses across ticks (" + lo.toFixed(2) + ".." + hi.toFixed(2) + ", " + distinct + " values)");
-	expect(alphas.every((a, i) => Math.abs(a - (0.35 + 0.45 * (0.5 + 0.5 * Math.sin(phases[i])))) < 1e-9), "glow alpha follows the phase (same curve as before)");
-	expect(h.hzE19Cnt.filters === h.hzE19GlowA && h.hzE19GlowA[0] === h.hzE19Glow, "the glow filter is applied to the visible count");
-	expect(!log.some((w) => w === "hzE19Cnt.alpha"), "the pulse alpha is never written onto hzE19Cnt.alpha");
+	expect(distinct > 10 && lo < 0.4 && hi > 0.75, "the count alpha pulses across ticks (" + lo.toFixed(2) + ".." + hi.toFixed(2) + ", " + distinct + " values)");
+	expect(alphas.every((a, i) => Math.abs(a - (0.35 + 0.45 * (0.5 + 0.5 * Math.sin(phases[i])))) < 1e-9), "count alpha follows the phase (same curve as the old glow)");
+	expect(h.hzE19Cnt.filters.length === 0, "the pulse does not build a glow filter");
+	expect(log.some((w) => w === "hzE19Cnt.alpha"), "the pulse is the visible count's alpha");
 	expect(!log.some((w) => w === "hzEqCount.alpha"), "the detached hzEqCount gets no alpha writes");
 	h.hzEqLow = false; const p = h.hzEqPulse; h.hzEqTick();
 	expect(h.hzEqPulse === p, "ammo not low: the phase holds");

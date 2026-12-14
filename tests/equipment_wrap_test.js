@@ -72,6 +72,7 @@ function makeHost() {
 		hz34C(k) { return k === "Equipment" && this.cmp; },
 		hzTxtObj(tf) { return tf ? tf._o : null; },
 		hzApplyFmt(o) { o.fmtN = (o.fmtN | 0) + 1; this.fmts++; },
+		hzTextA() { return 1; },
 		hzTW(tf) { return tf.text.length * tf.cw(); },
 		hzUC(s) { return String(s).toUpperCase(); },
 		hzTxtTop(tf, y) { tf.y = y; }, hzTxtTint() {}, hzIconCol(c) { return c; }, hzTyFilters() { return []; }, hzDarkText() { return false; },

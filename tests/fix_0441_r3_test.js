@@ -42,8 +42,10 @@ function mkHost(tab) {
 		HZ_TG_VERB_SHIP: constOf("HZ_TG_VERB_SHIP") || constOf("HZ_TG_CTX_SHIP"), HZ_TG_VERB_VEHICLE: constOf("HZ_TG_VERB_VEHICLE") || constOf("HZ_TG_CTX_VEHICLE"),
 		HZ_TG_VERB_PERSON: constOf("HZ_TG_VERB_PERSON") || constOf("HZ_TG_CTX_PERSON"), HZ_TG_VERB_BOX: constOf("HZ_TG_VERB_BOX") || constOf("HZ_TG_CTX_BOX"),
 		HZ_TG_VERB_TAKE: constOf("HZ_TG_VERB_TAKE") || constOf("HZ_TG_CTX_TAKE"), HZ_TG_VERB_TERMINAL: constOf("HZ_TG_VERB_TERMINAL") || constOf("HZ_TG_CTX_TERMINAL"),
+		HZ_TG_VERB_DOOR: constOf("HZ_TG_VERB_DOOR") || "|CLOSE|",
 		hzTgVSh: constOf("HZ_TG_CTX_SHIP"), hzTgVVe: constOf("HZ_TG_CTX_VEHICLE"), hzTgVPe: constOf("HZ_TG_CTX_PERSON"),
 		hzTgVBx: constOf("HZ_TG_CTX_BOX"), hzTgVTk: constOf("HZ_TG_CTX_TAKE"), hzTgVTe: constOf("HZ_TG_CTX_TERMINAL"),
+		hzTgVDo: constOf("HZ_TG_VERB_DOOR") || "|CLOSE|",
 		hzTgCtxScanR: null, hzTgCtxPay: "stamp", hzL10n: tab || null
 	});
 	for (const n of ["hzL", "hzTgCtxLiveOf", "hzTgCtxLockText", "hzTgCtxVerb", "hzTgCtxVerbFlag", "hzTgCtxVerbHit", "hzTgCtxScan", "hzTgCtxPick"]) {

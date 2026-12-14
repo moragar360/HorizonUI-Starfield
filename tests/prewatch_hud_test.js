@@ -47,7 +47,7 @@ expect(vis.indexOf("this.hz44GrpTick(false);") >= 0, "group hide still runs at t
 expect(/this\.hzHsCard\(cardBase\); this\.hzHsSync\(\)/.test(vis), "hazard status still follows the watch base");
 expect(/HorizonEnv_mc[\s\S]{0,180}cardBase/.test(vis), "planet card still follows the watch base");
 expect(/HorizonCompass_mc,cardBase/.test(vis), "compass still follows the watch base");
-expect(/HorizonAffl_mc,full/.test(vis), "afflictions stay on the watch base");
+expect(/HorizonAffl_mc,cardBase && this\.hzShowAfflictions/.test(vis) && !/HorizonAffl_mc,full/.test(vis), "afflictions stay on the watch base, and COMPACT does not hide them");
 expect(/hzFootOk\(this\.hzHudRight\)/.test(vis), "jetpack and vitals follow the right-meter bit");
 expect(/hzFootOk\(this\.hzHudQuest\)/.test(vis) && /questBase && this\.hzShowQuests/.test(vis), "quests follow the quest-marker bit");
 expect(/hzFootOk\(this\.hzHudCenter\)/.test(vis) && /ammoBase && this\.hzShowAmmo/.test(vis), "ammo follows the center bit");

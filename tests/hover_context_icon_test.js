@@ -3,7 +3,7 @@
 // The type comes from HUDRolloverActivationData the HUD already stores:
 // uDoorIcon, uMode, a lock level after a line break, and the button verb.
 // Flora and fauna stay on the scanner card. A dead lootable creature is a container.
-// Author: Moragar. Last modified: 2026-12-06.
+// Author: Moragar. Last modified: 2026-12-14.
 "use strict";
 
 const fs = require("fs");
@@ -50,7 +50,8 @@ function argNames(sig) {
 function constString(name) {
 	const m = as.match(new RegExp("const " + name + ":String = \"([^\"]*)\""));
 	if (!m) throw new Error("missing const " + name);
-	return m[1];
+	// The game compiles \u escapes. The picker matches the characters, not the source spelling.
+	return m[1].replace(/\\u([0-9A-Fa-f]{4})/g, function (_, h) { return String.fromCharCode(parseInt(h, 16)); });
 }
 
 const H = {
@@ -72,6 +73,9 @@ const H = {
 	hzTgCtxPay: null,
 	hzTgVSh: constString("HZ_TG_CTX_SHIP"), hzTgVVe: constString("HZ_TG_CTX_VEHICLE"), hzTgVPe: constString("HZ_TG_CTX_PERSON"),
 	hzTgVBx: constString("HZ_TG_CTX_BOX"), hzTgVTk: constString("HZ_TG_CTX_TAKE"), hzTgVTe: constString("HZ_TG_CTX_TERMINAL"),
+	hzTgVDo: constString("HZ_TG_VERB_DOOR"),
+	hzTgVTu: constString("HZ_TG_CTX_TURRET"),
+	HZ_TG_CTX_S: 18,
 	hzTgCtxDoor: -999,
 	hzTgCtxFoe: -1,
 	hzTgCtxKind: "",
@@ -112,7 +116,16 @@ expect(H.hzTgCtxPick(act(4, [btn("Unlock\nNovice")]), false) === "containerLock"
 expect(H.hzTgCtxPick(act(0, [btn("Unlock\nFortgeschritten")]), false) === "containerLock", "the lock level after the break is not an English word");
 expect(H.hzTgCtxPick(act(0, [btn("Open")]), false) === "container", "OPEN is a container");
 expect(H.hzTgCtxPick(act(0, [btn("Open"), btn("Unlock\r\nMaster")]), false) === "containerLock", "a hold line can carry the lock level");
+expect(H.hzTgCtxPick(act(0, [btn("Close")]), false) === "door", "CLOSE (transit car, elevator, door) is a door even with uDoorIcon 0");
+expect(H.hzTgCtxPick(act(0, [btn("Schliessen")]), false) === "door", "German SCHLIESSEN is the same door");
+expect(H.hzTgCtxPick(act(0, [btn("Fermer")]), false) === "door" && H.hzTgCtxPick(act(0, [btn("Cerrar")]), false) === "door" && H.hzTgCtxPick(act(0, [btn("Fechar")]), false) === "door", "French, Spanish, and Portuguese CLOSE are doors");
+expect(H.hzTgCtxPick(act(0, [btn("Chiudere")]), false) === "door" && H.hzTgCtxPick(act(0, [btn("Zamknij")]), false) === "door", "Italian and Polish CLOSE are doors");
+expect(H.hzTgCtxPick(act(0, [btn("\u9589\u3058\u308B")]), false) === "door" && H.hzTgCtxPick(act(0, [btn("\u5173\u95ED")]), false) === "door", "Japanese and Chinese CLOSE are doors");
+expect(H.hzTgCtxPick(act(0, [btn("Close\nNovice")]), false) === "doorLock", "CLOSE plus a lock level is a locked door");
+expect(H.hzTgCtxPick(act(0, [btn("Board"), btn("Close")]), false) === "ship", "a ship verb still wins over CLOSE");
 expect(H.hzTgCtxPick(act(0, [btn("Open")], { uDoorIcon: 1 }), false) === "door", "uDoorIcon 1 is a load door");
+expect(H.hzTgCtxPick(act(0, [btn("Open")], { uDoorIcon: 1, sHeaderText: "Abandoned Cryo Lab" }), false) === "door", "a location entrance that says OPEN (a cryo lab) uses the door icon");
+expect(H.hzTgCtxPick(act(0, [btn("Open")], { uDoorIcon: 0, sHeaderText: "Abandoned Cryo Lab" }), false) === "container", "OPEN without the door bit stays a container, even when the name is a place");
 expect(H.hzTgCtxPick(act(0, [btn("Ouvrir\nExpert")], { uDoorIcon: 2 }), false) === "doorLock", "uDoorIcon 2 plus a lock level is a locked door");
 expect(H.hzTgCtxPick(act(0, [btn("Talk")], { uDoorIcon: 1 }), false) === "door", "a door icon wins over TALK");
 expect(H.hzTgCtxPick(act(0, [btn("Board")]), false) === "ship", "BOARD is a ship");
@@ -121,6 +134,22 @@ expect(!H.hzTgCtxLiveOf(act(3, [btn("$HARVEST")])) && H.hzTgCtxPick(act(3, [btn(
 expect(!H.hzTgCtxLiveOf(act(5, [btn("Open")])) && H.hzTgCtxPick(act(5, [btn("Open")]), false) === "", "scanner inventory mode is not the hover card");
 expect(H.hzTgCtxPick(act(0, [btn("Harvest")]), false) === "generic", "a harvest verb does not grow a flora icon");
 expect(H.hzTgCtxPick(act(0, [btn("Bioscan")]), false) === "generic", "a bioscan verb does not grow a fauna icon");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "Ballistic Turret" }), false) === "turret", "an owned outpost turret with no activate verb is the turret icon, not the old circle");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "TURRET" }), false) === "turret", "a header that is only TURRET is the turret icon");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "Laser Turret Mk I" }), false) === "turret" && H.hzTgCtxPick(act(0, [], { sHeaderText: "Tick Turret" }), false) === "turret", "laser and tick turrets use the same icon");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "Tourelle balistique" }), false) === "turret", "a French turret name is the turret icon");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "Ballistisches Gesch\u00fctz" }), false) === "turret", "a German turret name is the turret icon");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "Torreta bal\u00edstica" }), false) === "turret", "a Spanish or Portuguese turret name is the turret icon");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "Torretta balistica" }), false) === "turret", "an Italian turret name is the turret icon");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "Wie\u017cyczka balistyczna" }), false) === "turret", "a Polish turret name is the turret icon");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "\u30bf\u30ec\u30c3\u30c8" }), false) === "turret", "a Japanese turret name is the turret icon");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "\u70ae\u5854" }), false) === "turret", "a Chinese turret name is the turret icon");
+expect(H.hzTgCtxPick(act(0, [btn("Use")], { sHeaderText: "Turret Control" }), false) === "terminal", "USE on a turret-control terminal stays the terminal icon");
+expect(H.hzTgCtxPick(act(0, [btn("Open")], { sHeaderText: "Turret Crate" }), false) === "container", "OPEN stays a container when the name contains turret");
+expect(H.hzTgCtxPick(act(0, [btn("Talk")], { sHeaderText: "Turret" }), false) === "person", "TALK stays a person when the name contains turret");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "Turret" }), true) === "person", "a foe with no verb stays a person, even when the name says turret");
+expect(H.hzTgCtxPick(act(0, [], { sHeaderText: "Storage Crate" }), false) === "generic", "a prompt with no verb and a name that is not a turret stays the old circle");
+expect(H.hzTgCtxPick(act(0, [btn("Harvest")], { sHeaderText: "Wild Root" }), false) === "generic", "a harvest prompt whose name is not a turret stays the old circle");
 expect(H.hzTgCtxPick(act(0, [btn("Talk", { bVisible: false }), btn("Sit")]), false) === "terminal", "a hidden TALK button is not a person");
 expect(H.hzTgCtxPick({ bShowRolloverActivation: false, uMode: 0, aButtons: [btn("Sit")] }, false) === "", "no live prompt is the only empty result");
 expect(!H.hzTgCtxLiveOf({ bShowRolloverActivation: false, uMode: 0, aButtons: [btn("Talk")] }), "a hidden prompt has no ring");
@@ -171,7 +200,9 @@ const blockEnd = as.indexOf("private var hzTgAimR", blockStart);
 const block = as.slice(blockStart, blockEnd);
 expect(!/addEventListener|Subscribe\(/.test(block), "the icon adds no listener");
 { const cf = fnText(as, "hzT19CtxFill").body; const keys = (as.match(/HZ_TG_CTX_KEYS:Array = \[([^\]]*)\]/) || [, ""])[1].split(",").map((k) => k.replace(/"/g, "").trim());
-	expect(keys.length === 10 && keys.indexOf("generic") >= 0 && /key == "generic"/.test(fnText(as, "hzTgCtxArt").body) && keys.filter((k) => k !== "generic").every((k) => cf.indexOf('kind == "' + k + '"') >= 0) && /hzT19CtxFill\(g,key,0,0,HZ_TG_CTX_S,col\)/.test(fnText(as, "hzTgCtxArt").body), "each type has its own drawing, including the locked door, the vehicle, and the terminal; the generic one has its own draw function"); }
+	expect(keys.length === 11 && keys.indexOf("turret") >= 0 && keys.indexOf("generic") >= 0 && /key == "generic"/.test(fnText(as, "hzTgCtxArt").body) && keys.filter((k) => k !== "generic").every((k) => cf.indexOf('kind == "' + k + '"') >= 0) && /hzT19CtxFill\(g,key,0,0,HZ_TG_CTX_S,col\)/.test(fnText(as, "hzTgCtxArt").body), "each type has its own drawing, including the turret; the generic one has its own draw function"); }
+expect(fnText(as, "hzTgCtxGenericArt").body.indexOf("drawCircle") >= 0 && fnText(as, "hzTgCtxGenericArt").body.indexOf("turret") < 0, "the old circle draw is unchanged and is not the turret");
+expect(fnText(as, "hzTgCtxPick").body.indexOf('return "turret"') > fnText(as, "hzTgCtxPick").body.indexOf('return "terminal"') && fnText(as, "hzT19Tick").body.indexOf("hzTgVTu") < 0 && /sHeaderText/.test(fnText(as, "hzT19ActPay").body), "the turret name is read only in the change-driven picker; the payload stamp already includes the header");
 expect(!/ctxFlora|ctxFauna|flora|fauna/.test(fnText(as, "hzTgCtxArt").body), "the ring art has no flora or fauna icon");
 expect(/this\.hzT19G\.addChild\(host\)/.test(fnText(as, "hzTgCtxEnsure").body) && !/RolloverWidget/.test(fnText(as, "hzTgCtxEnsure").body), "0.44.1: the icon layer is a child of Horizon's card sprite, not the game's RolloverWidget");
 expect((fnText(as, "hzTgCtxIcon").body.match(/this\.hzIcon\(/g) || []).length === 1 && /if\(sp != null\) \{ return sp; \}/.test(fnText(as, "hzTgCtxIcon").body), "0.44.1: each type sprite is drawn once and then reused");
@@ -248,6 +279,49 @@ const pill = fnText(as, "hzT19PromptPill").body;
 expect(/this\.hzTgCtxSlot\(true,/.test(pill) && !/hzT19CtxFill|hzT19Tile/.test(pill) && /beginFill\(col,1\)/.test(fnText(as, "hzT19CtxFill").body), "0.44.1: the compact prompt shows the cached filled icon in its slot and draws no icon itself");
 expect(/HZ_TG_CTX_S:Number = 18;/.test(as) && /var iconS:Number = HZ_TG_CTX_S;/.test(pill), "0.44.1: the icon is 18 card units, the name's cap height");
 expect(fnText(as, "hzOnTgRoll").body.indexOf("hzTgCtx") < 0, "a rollover position event does not move the icon");
+
+// Every vanilla activate-icon type. These are vectors. None is a font glyph, and none is one empty rounded rect.
+function iconGfx() {
+	const ops = [];
+	return {
+		ops,
+		lineStyle() { ops.push("line"); },
+		beginFill() { ops.push("fill"); },
+		endFill() { ops.push("end"); },
+		moveTo() { ops.push("move"); },
+		lineTo() { ops.push("lineTo"); },
+		curveTo() { ops.push("curve"); },
+		drawCircle() { ops.push("circle"); },
+		drawRoundRect() { ops.push("round"); },
+		drawRect() { ops.push("rect"); },
+		drawEllipse() { ops.push("ellipse"); }
+	};
+}
+bind("hzT19CtxFill");
+bind("hzTgCtxGenericArt");
+const iconKeys = ["person", "item", "container", "containerLock", "door", "doorLock", "ship", "vehicle", "terminal", "generic"];
+for (const key of iconKeys) {
+	const g = iconGfx();
+	if (key === "generic") H.hzTgCtxGenericArt(g, 0xFFFFFF);
+	else H.hzT19CtxFill(g, key, 0, 0, 18, 0xFFFFFF);
+	const ink = g.ops.filter((o) => o === "lineTo" || o === "circle" || o === "round" || o === "rect" || o === "curve").length;
+	expect(g.ops.indexOf("fill") >= 0 && ink > 0, key + " draws filled ink");
+}
+const doorArt = iconGfx();
+H.hzT19CtxFill(doorArt, "door", 0, 0, 18, 1);
+expect(doorArt.ops.indexOf("round") < 0 && doorArt.ops.filter((o) => o === "lineTo").length >= 8 && doorArt.ops.filter((o) => o === "end").length >= 2, "the door is a frame, a window, and a handle, not one rounded rect");
+expect(H.hzTgCtxPick(act(0, [btn("Transfer")]), false) === "container", "TRANSFER, including a storage crate, is a container");
+const fillBody = fnText(as, "hzT19CtxFill").body;
+expect(fillBody.indexOf("drawRoundRect") < 0 && fillBody.indexOf("drawRect") < 0, "no activate icon uses drawRoundRect or drawRect");
+for (const slab of ["item", "container", "containerLock", "vehicle", "terminal"]) {
+	const g = iconGfx();
+	H.hzT19CtxFill(g, slab, 0, 0, 18, 1);
+	expect(g.ops.indexOf("round") < 0 && g.ops.indexOf("rect") < 0 && g.ops.filter((o) => o === "lineTo").length >= 4, slab + " is a closed line path, not a rounded rect");
+}
+const crate = iconGfx();
+H.hzT19CtxFill(crate, "container", 0, 0, 18, 1);
+expect(crate.ops.filter((o) => o === "end").length >= 3, "the crate is a body, a lid, and a clasp");
+expect(fnText(as, "hzIconDraw").body.indexOf('if(kind.indexOf("ctx") == 0)') < fnText(as, "hzIconDraw").body.indexOf("lineStyle(1.3"), "context icons return before the shared stroke");
 
 console.log((failed ? "FAILED " : "PASSED ") + passed + " ok, " + failed + " FAIL");
 process.exit(failed ? 1 : 0);

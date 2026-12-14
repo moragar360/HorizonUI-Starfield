@@ -106,7 +106,7 @@ function makeHost(src) {
 	h.hzFontLive = "Exo2";
 	h.hzFontName = () => "Exo 2";   // the name measure cache key (a90e3eb) reads the resolved face name
 	h.hzTgCtxOn = false; h.hzTgCtxSlot = () => { };   // the context icon layer (95752f3) only places a cached sprite; it draws no card geometry
-	const want = ["hzT19Content", "hzT19PromptPill", "hzT19Buttons", "hzT19Label", "hzT19OneLine", "hzT19Trim", "hzT19RowFace", "hzT19WrapN", "hzT19LineAdv", "hz38PromptW", "hz38PromptY", "hzFontText"];
+	const want = ["hzT19Content", "hzT19PromptPill", "hzT19Buttons", "hzT19Label", "hzT19OneLine", "hzT19Trim", "hzT19RowFace", "hzT19WrapN", "hzT19LineAdv", "hz38PromptW", "hz38PromptY", "hzFontText", "hzT19Hdr", "hzT19Laser", "hzT19NumMark", "hzT19NumEnd", "hzT19Tail"];
 	for (const n of want) { try { h[n] = toJs(src, n).bind(h); } catch (e) { if (!/missing/.test(e.message)) throw e; } }
 	// optional helpers a newer source may add
 	for (const n of (src.match(/private function (hzT19Row\w*|hzT19Full\w*|hzT19Steal\w*|hzT19Pill\w*|hzT19Lbl\w*)\(/g) || []).map((s) => s.replace(/private function |\(/g, ""))) { if (!h[n] || n === "hzT19PillCap") { if (n !== "hzT19PillCap") h[n] = toJs(src, n).bind(h); } }
