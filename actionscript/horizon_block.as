@@ -12280,7 +12280,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzSetPvTg:Sprite = null;     // v0.24 preview: crosshair + sample crosshair card (TargetScale / CrosshairStyle / ObjectRing / ScreenHeight)
       private var hzSetPvTgCard:Sprite = null;
       private var hzSetPvTgTf:Object = null;
-      private var hzSetPvAf:Sprite = null;     // v0.24 preview: sample affliction chips in the pending AfflictionLayout
+      private var hzSetPvAf:Sprite = null;     // v0.24 preview: sample chips. Global Compact uses the live icon row; otherwise the saved layout.
       private var hzSetPvAfCh:Array = [];
       private var hzSetPvOp:Sprite = null;     // v0.25 preview: HUD card (CardOpacity) vs container card (ContainerOpacity)
 
@@ -12901,7 +12901,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hzSetPvAfDraw(b:Sprite, g:*, px:Number, py:Number, T:Object) : void
       {
          var P:Object = this.hzSetPend ? this.hzSetPend : {};
-         var mode:int = this.hzAfLayClamp(P.AfflictionLayout != undefined ? int(P.AfflictionLayout) : this.hzAfLayout);
+         // Same choice as the live card. Compact shows the icon row and does not write AfflictionLayout.
+         var mode:int = this.hzAfLayNow();
          var cap:int = this.hzAfMaxClamp(P.AfflictionMaxChips != undefined ? int(P.AfflictionMaxChips) : this.hzAfMax);
          var susSaved:int = this.hzAfSus;
          this.hzAfSus = this.hzAfSusClamp(P.AfflictionSustenance != undefined ? int(P.AfflictionSustenance) : this.hzAfSus);
@@ -15340,7 +15341,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // The global COMPACT switch at the top of F11 (hzSetPend.Compact, hit id "compact",
       // INI key Compact) used to hide this card in hzRefreshVisibility. While that switch is on,
       // the chips use the existing icon row (layout 3). The saved AfflictionLayout is not written.
-      // Off uses the saved value. The planet card compact (PlanetCompact / hz34C("Planet")) is separate
+      // Off uses the saved value. The F11 preview calls this too, so it shows the icon row while
+      // Compact is on. The planet card compact (PlanetCompact / hz34C("Planet")) is separate
       // and does not change this layout.
       // Inputs: hzCompact, hzAfLayout. Outputs: 0 through 3.
       // Dependencies: hzAfLayClamp. Author: Moragar. Last modified: 2026-12-14.
@@ -18867,19 +18869,48 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // (Creation-Hub HUDRolloverHeader.as). Horizon hides that header, so a badge that is only a
       // number (the Entangled power-interlock laser) never reached the card. A second line of the
       // header is kept on the same line. An element symbol such as Fe is left off, so a resource
-      // name stays the name. Change-driven: callers are the content edge and the busy-name read.
-      // Inputs: HUDRolloverActivationData. Outputs: the display name. Dependencies: hzT19Xl, hzT19OneLine.
+      // name stays the name. The badge is skipped only when the name already ends with that number
+      // as its own word, so "Sector 17" still shows laser 7. Change-driven: callers are the content
+      // edge and the busy-name read.
+      // Inputs: HUDRolloverActivationData. Outputs: the display name.
+      // Dependencies: hzT19Xl, hzT19OneLine, hzT19Laser, hzT19NumEnd.
       // Author: Moragar. Last modified: 2026-12-14.
       private function hzT19Hdr(a:Object) : String
       {
          if(a == null || a.sHeaderText == null) { return ""; }
          var s:String = this.hzT19OneLine(this.hzT19Xl(String(a.sHeaderText)));
-         if(a.uResourceColor == undefined || int(a.uResourceColor) == 0 || a.sResourceSymbol == null) { return s; }
+         if(!this.hzT19Laser(a)) { return s; }
          var sym:String = this.hzT19OneLine(this.hzT19Xl(String(a.sResourceSymbol)));
-         if(!this.hzT19NumMark(sym)) { return s; }
-         if(s.length > 0 && s.toUpperCase().indexOf(sym.toUpperCase()) >= 0) { return s; }
+         if(this.hzT19NumEnd(s, sym)) { return s; }
          if(s.length == 0) { return sym; }
          return s + "  " + sym;
+      }
+      // Purpose: the Entangled power interlock is the target whose resource badge is a 1-2 digit number.
+      // A number-only second line on any other activate button stays off the label.
+      // Inputs: HUDRolloverActivationData. Outputs: true when the badge is that laser number.
+      // Dependencies: hzT19Xl, hzT19OneLine, hzT19NumMark. Author: Moragar. Last modified: 2026-12-14.
+      private function hzT19Laser(a:Object) : Boolean
+      {
+         if(a == null || a.uResourceColor == undefined || int(a.uResourceColor) == 0 || a.sResourceSymbol == null) { return false; }
+         return this.hzT19NumMark(this.hzT19OneLine(this.hzT19Xl(String(a.sResourceSymbol))));
+      }
+      // Purpose: the badge digits are already the name's last word, so they are not printed again.
+      // "Sector 17" does not end with the word "7". "Power Interlock 4" does end with "4".
+      // Inputs: the display name and the badge text (an optional leading #). Outputs: true when the
+      // name ends with those digits as their own word. Dependencies: none.
+      // Author: Moragar. Last modified: 2026-12-14.
+      private function hzT19NumEnd(name:String, sym:String) : Boolean
+      {
+         if(name == null || sym == null || sym.length == 0) { return false; }
+         var digits:String = sym.charAt(0) == "#" ? sym.substr(1) : sym;
+         var n:int = digits.length;
+         if(n == 0 || name.length < n) { return false; }
+         if(name.substr(name.length - n) != digits) { return false; }
+         if(name.length == n) { return true; }
+         var p:int = name.charCodeAt(name.length - n - 1);
+         if(p >= 48 && p <= 57) { return false; }
+         if((p >= 65 && p <= 90) || (p >= 97 && p <= 122)) { return false; }
+         return true;
       }
       // Purpose: a 1 or 2 digit badge, optional leading #. Not an element symbol.
       // Inputs: the resource-badge text. Outputs: true when it is a short number.
@@ -18914,7 +18945,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // button label: aButtons text, or the translated vanilla label when the text is a $ key; never shows a "$" string
       // 0.43.3.1: inner line breaks become one space (the game puts the lock level after a break, e.g. "Unlock" + the
       // level; the keycap label is one line, so the part after the break was never seen on the full or compact card)
-      private function hzT19Label(aw:Object, t:int, hold:Boolean, raw:*) : String
+      private function hzT19Label(aw:Object, t:int, hold:Boolean, raw:*, act:Object = null) : String
       {
          var s:String = this.hzT19Trim(raw);
          if(s.length == 0) { return ""; }
@@ -18922,12 +18953,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(v.length > 0 && v.indexOf("$") < 0)
          {
             var vo:String = this.hzT19OneLine(v);
-            // The widget label is one line. A short number after a break (the interlock) is still on the payload.
-            if(s.indexOf("\n") >= 0 || s.indexOf("\r") >= 0)
+            // The widget label is one line. Only an interlock keeps a 1-2 digit tail the widget dropped.
+            if((s.indexOf("\n") >= 0 || s.indexOf("\r") >= 0) && this.hzT19Laser(act))
             {
                var src:String = s.indexOf("$") < 0 ? this.hzLt(s) : this.hzT19Trim(this.hzT19Xl(s));
                var tail:String = this.hzT19Tail(src);
-               if(this.hzT19NumMark(tail) && vo.toUpperCase().indexOf(tail.toUpperCase()) < 0) { return vo + "  " + tail; }
+               if(this.hzT19NumMark(tail) && !this.hzT19NumEnd(vo, tail)) { return vo + "  " + tail; }
             }
             return vo;
          }
@@ -19082,8 +19113,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(!b || b.bVisible === false) { continue; }
             var t:int = b.iType != undefined ? int(b.iType) : -1;
             if(t < 0) { continue; }
-            var press:String = b.bPressAndRelease === false ? "" : this.hzT19Label(aw,t,false,b.sTextPressAndRelease);
-            var hold:String = b.bPressAndHold === false ? "" : this.hzT19Label(aw,t,true,b.sTextHold);
+            var press:String = b.bPressAndRelease === false ? "" : this.hzT19Label(aw,t,false,b.sTextPressAndRelease,a);
+            var hold:String = b.bPressAndHold === false ? "" : this.hzT19Label(aw,t,true,b.sTextHold,a);
             if(press.length == 0 && hold.length == 0) { continue; }
             var lng:Boolean = false;
             if(ownRow)

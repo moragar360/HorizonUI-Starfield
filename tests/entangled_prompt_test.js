@@ -45,20 +45,25 @@ function bind(name) {
 	const f = fnText(as, name);
 	H[name] = Function.apply(null, argNames(f.sig).concat(["with(this){\n" + toJs(f.body) + "\n}"])).bind(H);
 }
-["hzT19Trim", "hzT19OneLine", "hzT19NumMark", "hzT19Tail", "hzT19Hdr", "hzT19Label"].forEach(bind);
+["hzT19Trim", "hzT19OneLine", "hzT19NumMark", "hzT19NumEnd", "hzT19Tail", "hzT19Laser", "hzT19Hdr", "hzT19Label"].forEach(bind);
 
 const laser = { sHeaderText: "Power Interlock", uResourceColor: 0x3FD0E0, sResourceSymbol: "7", bShowRolloverActivation: true, uMode: 0, aButtons: [{ iType: 0, bVisible: true, bEnabled: true, bPressAndRelease: true, sTextPressAndRelease: "Disengage\n7" }] };
 expect(H.hzT19Hdr(laser) === "Power Interlock  7", "a numbered resource badge is kept on the interlock name");
 expect(H.hzT19Hdr({ sHeaderText: "Power Interlock", uResourceColor: 0, sResourceSymbol: "7" }) === "Power Interlock", "a badge with no color is not the vanilla number");
 expect(H.hzT19Hdr({ sHeaderText: "Iron", uResourceColor: 0xC4A46A, sResourceSymbol: "Fe" }) === "Iron", "an element symbol is not added to a resource name");
 expect(H.hzT19Hdr({ sHeaderText: "Power Interlock\n7", uResourceColor: 0 }) === "Power Interlock 7", "a second header line is kept on the same line");
-expect(H.hzT19Hdr({ sHeaderText: "Power Interlock 4", uResourceColor: 1, sResourceSymbol: "4" }) === "Power Interlock 4", "a number already in the name is not repeated");
+expect(H.hzT19Hdr({ sHeaderText: "Power Interlock 4", uResourceColor: 1, sResourceSymbol: "4" }) === "Power Interlock 4", "a trailing number word is not repeated");
+expect(H.hzT19Hdr({ sHeaderText: "Sector 17", uResourceColor: 1, sResourceSymbol: "7" }) === "Sector 17  7", "digits inside a longer number do not hide the laser");
+expect(H.hzT19Hdr({ sHeaderText: "Sector 17", uResourceColor: 1, sResourceSymbol: "17" }) === "Sector 17", "the name's own trailing number is not repeated");
 expect(H.hzT19Hdr({ sHeaderText: "Power Interlock", uResourceColor: 1, sResourceSymbol: "#3" }) === "Power Interlock  #3", "a # badge is a laser number");
 
 H.van = "Disengage";
-expect(H.hzT19Label(null, 0, false, "Disengage\n7") === "Disengage  7", "the activate label keeps a number the widget line dropped");
+expect(H.hzT19Label(null, 0, false, "Disengage\n7") === "Disengage", "a number-only second line stays off a button that is not an interlock");
+expect(H.hzT19Label(null, 0, false, "Disengage\n7", laser) === "Disengage  7", "the interlock activate label keeps the laser number");
 H.van = "Desengager";
-expect(H.hzT19Label(null, 0, false, "Disengage\n7") === "Desengager  7", "a translated first line still gains the number");
+expect(H.hzT19Label(null, 0, false, "Disengage\n7", laser) === "Desengager  7", "a translated first line still gains the number");
+H.van = "Open";
+expect(H.hzT19Label(null, 0, false, "Open\n2", { sHeaderText: "Door", uResourceColor: 1, sResourceSymbol: "Fe" }) === "Open", "an element badge is not an interlock");
 H.van = "Unlock\nAdvanced";
 expect(H.hzT19Label(null, 0, false, "Unlock\nAdvanced") === "Unlock Advanced", "a lock level the widget already holds is not doubled");
 H.van = "Open";

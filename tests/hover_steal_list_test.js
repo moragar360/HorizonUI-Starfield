@@ -110,6 +110,7 @@ function makeHost() {
 	for (const m of (SRC.match(/private static const (HZ_T19_\w+|HZ38_\w+):(?:Number|int) = ([\d.]+);/g) || [])) { const mm = /const (\w+):\w+ = ([\d.]+)/.exec(m); h[mm[1]] = Number(mm[2]); }
 	h.hzChip = toJs(SRC, "hzChip").bind(h);
 	h.hzT19Content = toJs(SRC, "hzT19Content").bind(h);
+	for (const n of ["hzT19OneLine", "hzT19Hdr", "hzT19Laser", "hzT19NumMark", "hzT19NumEnd", "hzT19Tail", "hzT19Label"]) h[n] = toJs(SRC, n).bind(h);
 	const chip = h.hzChip;
 	h.hzChip = function (gg, tf, x, y, txt, col, solid) {
 		const w = chip(gg, tf, x, y, txt, col, solid);

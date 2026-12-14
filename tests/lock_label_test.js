@@ -82,7 +82,8 @@ const callers = (as.match(/this\.hzT19OneLine\(/g) || []).length;
 const lbl = fnText(as, "hzT19Label").body;
 const hdrN = (fnText(as, "hzT19Hdr").body.match(/this\.hzT19OneLine\(/g) || []).length;
 const tailN = (fnText(as, "hzT19Tail").body.match(/this\.hzT19OneLine\(/g) || []).length;
-expect(callers === 6 && (lbl.match(/this\.hzT19OneLine\(/g) || []).length === 3 && hdrN === 2 && tailN === 1, "hzT19OneLine stays on the label, the header name, and the button tail: " + callers);
+const laserN = (fnText(as, "hzT19Laser").body.match(/this\.hzT19OneLine\(/g) || []).length;
+expect(callers === 7 && (lbl.match(/this\.hzT19OneLine\(/g) || []).length === 3 && hdrN === 2 && tailN === 1 && laserN === 1, "hzT19OneLine stays on the label, the header name, the interlock badge, and the button tail: " + callers);
 expect(/^[\x00-\x7f]*$/.test(ol + lbl), "plain ASCII");
 
 console.log((failed ? "FAILED " : "PASSED ") + passed + " ok, " + failed + " FAIL");

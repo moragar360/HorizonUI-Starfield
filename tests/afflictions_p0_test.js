@@ -250,6 +250,9 @@ function alertNames(h) { return h.hz27Alerts.map((a) => a.txt).join("|"); }
 		expect(now.hzAfLayNow() === 3, "compact stays an icon row when the saved layout is an icon column");
 	}
 	expect(/cmAf != this\.hzCompact\) \{ try \{ this\.hzAfSync\(\)/.test(fnText(as, "hzSetLive").body), "a compact click relayouts the chips once");
+	const pvDraw = fnText(as, "hzSetPvAfDraw").body;
+	expect(/var mode:int = this\.hzAfLayNow\(\)/.test(pvDraw), "the F11 preview uses the live compact layout, including the icon row");
+	expect(!/AfflictionLayout\s*=/.test(pvDraw), "the preview does not write AfflictionLayout");
 	expect(/case "Afflictions": ok = this\.hzShowAfflictions;/.test(fnText(as, "hzArrList").body), "arrange still lists the affliction card while compact is on");
 	expect(lay.indexOf("hzAf13Sz") >= 0 && !/\.size\s*=/.test(lay), "the layout still uses the existing chip text size");
 	expect(h.hzAfLayClamp(2) === 2 && h.hzAfLayClamp(3) === 3 && h.hzAfLayClamp(9) === 3 && h.hzAfLayClamp(-1) === 0, "a saved icons-only value stays the icon column, and 3 is the icon row");

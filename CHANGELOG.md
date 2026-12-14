@@ -10,11 +10,11 @@ File version, F11 header, movie build labels, and the FOMOD read 0.44.2.0. The s
 
 F11 names the two custom affliction colors Debuff color and Buff color. Debuff color (`AfflictionColorHex`) is injuries, hazards, debuffs, and overweight. Buff color (`AfflictionColorGoodHex`) is benefits other than sustenance. The Sustenance list says Buff & Debuff instead of Good & Bad. The setting keys and the saved values are unchanged.
 
-Pointing at an Entangled power interlock keeps the laser number. Vanilla draws that number in the header badge (or on a second line of the name or the activate label). The target card now keeps a 1-2 digit badge and a second line. A resource element symbol is not added to the name.
+Pointing at an Entangled power interlock keeps the laser number. Vanilla draws that number in the header badge (or on a second line of the name or the activate label). The target card keeps a 1-2 digit badge, and the activate label keeps a numeric second line only for that interlock. A name that merely contains those digits, such as Sector 17, still shows laser 7. A resource element symbol is not added to the name.
 
 F11 puts Sustenance color and Custom sustenance color directly under Sustenance. The setting keys and the saved values are unchanged.
 
-The global COMPACT switch at the top of F11 keeps the affliction card and shows its chips as an icon row. Turning that switch off uses the saved layout again. The saved layout value is not changed. The planet card's own compact does not do this.
+The global COMPACT switch at the top of F11 keeps the affliction card and shows its chips as an icon row. The F11 preview shows that same icon row while Compact is on. Turning that switch off uses the saved layout again. The saved layout value is not changed. The planet card's own compact does not do this.
 
 Looking at an owned outpost turret uses the turret icon. The hover payload has no form type and no keyword, and a turret sends no activate verb, so the icon used to fall through to the old circle. The name already on that payload is matched when the target changes. Doors, containers, people, ships, and terminals keep their icons.
 
