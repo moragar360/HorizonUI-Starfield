@@ -4295,7 +4295,9 @@
          if(this.HorizonVitals_mc) { this.hzShow(this.HorizonVitals_mc,vitFull && this.hzShowVitals && this.hzRuleOk(this.hzRuleVitals)); }
          // planet pill is compact-friendly: also shown in compact mode
          if(this.HorizonEnv_mc) { this.hzShow(this.HorizonEnv_mc,(this.hzPillOn() ? cardBase : full) && this.hzShowPlanet && this.hzRuleOk(this.hzRulePlanet)); }
-         if(this.HorizonAffl_mc) { this.hzShow(this.HorizonAffl_mc,full && this.hzShowAfflictions && this.hzRuleOk(this.hzRuleAffl)); }
+         // 0.44.2: COMPACT keeps the affliction card. The chips switch to an icon row in hzAfLayNow.
+         // The watch base (cardBase) still hides them in the hand scanner and when the HUD is hidden.
+         if(this.HorizonAffl_mc) { this.hzShow(this.HorizonAffl_mc,cardBase && this.hzShowAfflictions && this.hzRuleOk(this.hzRuleAffl)); }
          if(this.HorizonQuest_mc) { this.hzShow(this.HorizonQuest_mc,!this.hz34C("Quests") && questBase && this.hzShowQuests && this.hzRuleOk(this.hzRuleQuests)); }
          if(this.HorizonCompactQuest_mc) { this.hzShow(this.HorizonCompactQuest_mc,this.hz34C("Quests") && questBase && this.hzShowQuests && this.hzRuleOk(this.hzRuleQuests)); }
          // the Equipment card also shows in compact mode (layout C); the old compact ammo strip stays hidden
@@ -11889,7 +11891,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzCmpEnemies = p.ShowEnemies;
          this.hzCmpPlayerMark = p.ShowPlayerMarker;
          this.hzMargin = Number(p.Margin);
-         this.hzCompact = p.Compact;
+         var cmAf:Boolean = this.hzCompact;
+         this.hzCompact = Boolean(p.Compact);
+         // Compact is a settings edge. Relayout once so the chips become an icon row, or go back
+         // to the saved layout. Idle frames do not call this.
+         if(cmAf != this.hzCompact) { try { this.hzAfSync(); } catch(eAfC:Error) { } }
          this.hzSmoothBars = p.SmoothBars;
          this.hzFadeCards = p.FadeCards;
          this.hzCombatDim = p.CombatDim;
@@ -13292,7 +13298,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                case "Jetpack": ok = !merged && this.hzShowJetpack; break;
                case "Vitals": ok = !merged && this.hzShowVitals; break;
                case "Planet": ok = (!this.hzCompact || this.hzPillOn()) && this.hzShowPlanet; break;
-               case "Afflictions": ok = !this.hzCompact && this.hzShowAfflictions; break;
+               case "Afflictions": ok = this.hzShowAfflictions; break;
                case "Ammo": ok = this.hzShowAmmo; break;
                case "Quests": ok = this.hzShowQuests; break;
                case "Compass": ok = this.hzShowCompass; break;
@@ -15328,6 +15334,16 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          if(v < 0) { return 0; }
          return v > 3 ? 3 : v;
+      }
+      // Purpose: the layout the live chips use.
+      // The F11 COMPACT button (the clock bar) used to hide the card. It now shows the existing
+      // icon-row chips (layout 3) and leaves the saved AfflictionLayout alone. Off uses that saved value.
+      // Inputs: hzCompact, hzAfLayout. Outputs: 0 through 3.
+      // Dependencies: hzAfLayClamp. Author: Moragar. Last modified: 2026-12-14.
+      private function hzAfLayNow() : int
+      {
+         if(this.hzCompact) { return 3; }
+         return this.hzAfLayClamp(this.hzAfLayout);
       }
       // Purpose: keep AfflictionMaxChips inside 1 through 10. 4 is the shipped card.
       // A saved 0 or a blank becomes 1, not a hidden card. Above 10 stays 10.
@@ -17483,7 +17499,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(!this.hzAfNew) { return; }
          this.hz31AfLast = all;
          this.hzAfRemeasure = false;
-         var mode:int = this.hzAfLayout;
+         var mode:int = this.hzAfLayNow();
          var shown:int = this.hzAfShownCount(all.length);
          var more:int = all.length - shown;
          var none:Boolean = all.length == 0;

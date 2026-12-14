@@ -233,6 +233,22 @@ function alertNames(h) { return h.hz27Alerts.map((a) => a.txt).join("|"); }
 	expect(h.hzAfIconKind("HazardEffect_Thermal_Negative") === "injury", "a hazard icon is not a body-group mark");
 	const lay = fnText(as, "hzAfLayoutChips").body;
 	expect(/var icons:Boolean = mode >= 2;/.test(lay) && /mode == 1 \|\| mode == 3/.test(lay), "icon column and icon row hide the title; icon row sits beside the card row");
+	expect(/this\.hzAfLayNow\(\)/.test(lay), "the chip layout reads the compact helper");
+	{
+		const now = host(as);
+		bindAll(now, as, ["hzAfLayNow"]);
+		now.hzCompact = false;
+		now.hzAfLayout = 0;
+		expect(now.hzAfLayNow() === 0, "compact off keeps the saved column");
+		now.hzAfLayout = 1;
+		expect(now.hzAfLayNow() === 1, "compact off keeps the saved row of cards");
+		now.hzCompact = true;
+		expect(now.hzAfLayNow() === 3 && now.hzAfLayout === 1, "compact shows an icon row and does not write the saved layout");
+		now.hzAfLayout = 2;
+		expect(now.hzAfLayNow() === 3, "compact stays an icon row when the saved layout is an icon column");
+	}
+	expect(/cmAf != this\.hzCompact\) \{ try \{ this\.hzAfSync\(\)/.test(fnText(as, "hzSetLive").body), "a compact click relayouts the chips once");
+	expect(/case "Afflictions": ok = this\.hzShowAfflictions;/.test(fnText(as, "hzArrList").body), "arrange still lists the affliction card while compact is on");
 	expect(lay.indexOf("hzAf13Sz") >= 0 && !/\.size\s*=/.test(lay), "the layout still uses the existing chip text size");
 	expect(h.hzAfLayClamp(2) === 2 && h.hzAfLayClamp(3) === 3 && h.hzAfLayClamp(9) === 3 && h.hzAfLayClamp(-1) === 0, "a saved icons-only value stays the icon column, and 3 is the icon row");
 	expect(h.hzAfMaxClamp(4) === 4 && h.hzAfMaxClamp(1) === 1 && h.hzAfMaxClamp(10) === 10 && h.hzAfMaxClamp(0) === 1 && h.hzAfMaxClamp(99) === 10, "max shown stays inside 1 through 10, and the shipped card is 4");
