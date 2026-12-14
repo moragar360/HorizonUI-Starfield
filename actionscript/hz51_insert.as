@@ -1042,7 +1042,7 @@
             case "AfflictionsRule": return "When the afflictions card appears. Only when afflicted shows it while you have an injury or effect.";
             case "AfflictionLayout": return "How affliction chips are arranged: a column of cards, a row of cards, a column of icons, or a row of icons.";
             case "AfflictionMaxChips": return "How many affliction chips show before the rest collapse into +N more. The range is 1 to 10. 4 matches the card you have now. A higher number shows that chip directly instead of +1 more. Text size stays the same.";
-            case "AfflictionSustenance": return "Which sustenance effects appear on the afflictions card. Good and bad shows benefits such as Fed and Hydrated and problems such as Malnourished and Dehydrated. Debuffs only hides the benefits and keeps the problems. Off hides every sustenance effect. With Show when set to Only when afflicted, a hidden sustenance effect does not open the card. A benefit that is set to show does open the card while it is active. Injuries and environmental hazards still do.";
+            case "AfflictionSustenance": return "Which sustenance effects appear on the afflictions card. Buff and debuff shows benefits such as Fed and Hydrated and problems such as Malnourished and Dehydrated. Debuffs only hides the benefits and keeps the problems. Off hides every sustenance effect. With Show when set to Only when afflicted, a hidden sustenance effect does not open the card. A benefit that is set to show does open the card while it is active. Injuries and environmental hazards still do.";
             case "AfflictionColorMode": return "How affliction chips are colored. Dynamic: green for a benefit, red for an injury, amber for a mild hazard or overweight. Custom color: the debuff color for an injury, hazard, or debuff, and the buff color for a benefit. An empty buff color uses the debuff color, so an older single-color choice stays one color. Vanilla red paints every injury and hazard red. Sustenance chips follow Sustenance color. The color changes when the list or this setting changes.";
             case "AfflictionColorHex": return "The debuff color when Affliction color is Custom color. Injuries, hazards, debuffs, and overweight use it. Example: #FF8800. Empty uses the accent. An older single-color value stays this debuff color. An invalid value keeps the last good color.";
             case "AfflictionColorGoodHex": return "The buff color when Affliction color is Custom color. Benefits other than sustenance use it. Empty uses the debuff color, so an older one-color choice stays one color. Example: #5EE3A1. An invalid value keeps the last good color.";
@@ -1568,7 +1568,7 @@
             picked.push({"k":"EdgePulse","l":"LOW HEALTH / O2 SCREEN-EDGE PULSE","t":"b","h":"WARNINGS"});
             picked.push({"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICON COLUMN","ICON ROW"],"ids":[0,1,2,3],"sub":true});
             picked.push({"k":"AfflictionMaxChips","l":"MAX SHOWN","t":"n","mn":1,"mx":10,"st":1,"sub":true});
-            picked.push({"k":"AfflictionSustenance","l":"SUSTENANCE","t":"r","opts":["GOOD & BAD","DEBUFFS ONLY","OFF"],"ids":[0,1,2],"sub":true});
+            picked.push({"k":"AfflictionSustenance","l":"SUSTENANCE","t":"r","opts":["BUFF & DEBUFF","DEBUFFS ONLY","OFF"],"ids":[0,1,2],"sub":true});
             picked.push({"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","CUSTOM COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true});
             picked.push({"k":"AfflictionColorHex","l":"DEBUFF COLOR","t":"h","hex":"AfflictionColorHex","sub":true});
             picked.push({"k":"AfflictionColorGoodHex","l":"BUFF COLOR","t":"h","hex":"AfflictionColorGoodHex","sub":true});
@@ -1627,7 +1627,7 @@
             this.hz51AddCard(rows,"ShowAfflictions","AFFLICTIONS","AFFLICTIONS","AfflictionsRule",[0,6,1,2],"AfflictionsScale","", [
                {"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICON COLUMN","ICON ROW"],"ids":[0,1,2,3],"sub":true},
                {"k":"AfflictionMaxChips","l":"MAX SHOWN","t":"n","mn":1,"mx":10,"st":1,"sub":true},
-               {"k":"AfflictionSustenance","l":"SUSTENANCE","t":"r","opts":["GOOD & BAD","DEBUFFS ONLY","OFF"],"ids":[0,1,2],"sub":true},
+               {"k":"AfflictionSustenance","l":"SUSTENANCE","t":"r","opts":["BUFF & DEBUFF","DEBUFFS ONLY","OFF"],"ids":[0,1,2],"sub":true},
                {"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","CUSTOM COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true},
                {"k":"AfflictionColorHex","l":"DEBUFF COLOR","t":"h","hex":"AfflictionColorHex","sub":true},
                {"k":"AfflictionColorGoodHex","l":"BUFF COLOR","t":"h","hex":"AfflictionColorGoodHex","sub":true},

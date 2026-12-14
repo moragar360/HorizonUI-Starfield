@@ -6387,7 +6387,7 @@
             case "AfflictionsRule": return "When the afflictions card appears. Only when afflicted shows it while you have an injury or effect.";
             case "AfflictionLayout": return "How affliction chips are arranged: a column of cards, a row of cards, a column of icons, or a row of icons.";
             case "AfflictionMaxChips": return "How many affliction chips show before the rest collapse into +N more. The range is 1 to 10. 4 matches the card you have now. A higher number shows that chip directly instead of +1 more. Text size stays the same.";
-            case "AfflictionSustenance": return "Which sustenance effects appear on the afflictions card. Good and bad shows benefits such as Fed and Hydrated and problems such as Malnourished and Dehydrated. Debuffs only hides the benefits and keeps the problems. Off hides every sustenance effect. With Show when set to Only when afflicted, a hidden sustenance effect does not open the card. A benefit that is set to show does open the card while it is active. Injuries and environmental hazards still do.";
+            case "AfflictionSustenance": return "Which sustenance effects appear on the afflictions card. Buff and debuff shows benefits such as Fed and Hydrated and problems such as Malnourished and Dehydrated. Debuffs only hides the benefits and keeps the problems. Off hides every sustenance effect. With Show when set to Only when afflicted, a hidden sustenance effect does not open the card. A benefit that is set to show does open the card while it is active. Injuries and environmental hazards still do.";
             case "AfflictionColorMode": return "How affliction chips are colored. Dynamic: green for a benefit, red for an injury, amber for a mild hazard or overweight. Custom color: the debuff color for an injury, hazard, or debuff, and the buff color for a benefit. An empty buff color uses the debuff color, so an older single-color choice stays one color. Vanilla red paints every injury and hazard red. Sustenance chips follow Sustenance color. The color changes when the list or this setting changes.";
             case "AfflictionColorHex": return "The debuff color when Affliction color is Custom color. Injuries, hazards, debuffs, and overweight use it. Example: #FF8800. Empty uses the accent. An older single-color value stays this debuff color. An invalid value keeps the last good color.";
             case "AfflictionColorGoodHex": return "The buff color when Affliction color is Custom color. Benefits other than sustenance use it. Empty uses the debuff color, so an older one-color choice stays one color. Example: #5EE3A1. An invalid value keeps the last good color.";
@@ -6915,7 +6915,7 @@
             picked.push({"k":"EdgePulse","l":"LOW HEALTH / O2 SCREEN-EDGE PULSE","t":"b","h":"WARNINGS"});
             picked.push({"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICON COLUMN","ICON ROW"],"ids":[0,1,2,3],"sub":true});
             picked.push({"k":"AfflictionMaxChips","l":"MAX SHOWN","t":"n","mn":1,"mx":10,"st":1,"sub":true});
-            picked.push({"k":"AfflictionSustenance","l":"SUSTENANCE","t":"r","opts":["GOOD & BAD","DEBUFFS ONLY","OFF"],"ids":[0,1,2],"sub":true});
+            picked.push({"k":"AfflictionSustenance","l":"SUSTENANCE","t":"r","opts":["BUFF & DEBUFF","DEBUFFS ONLY","OFF"],"ids":[0,1,2],"sub":true});
             picked.push({"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","CUSTOM COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true});
             picked.push({"k":"AfflictionColorHex","l":"DEBUFF COLOR","t":"h","hex":"AfflictionColorHex","sub":true});
             picked.push({"k":"AfflictionColorGoodHex","l":"BUFF COLOR","t":"h","hex":"AfflictionColorGoodHex","sub":true});
@@ -6974,7 +6974,7 @@
             this.hz51AddCard(rows,"ShowAfflictions","AFFLICTIONS","AFFLICTIONS","AfflictionsRule",[0,6,1,2],"AfflictionsScale","", [
                {"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICON COLUMN","ICON ROW"],"ids":[0,1,2,3],"sub":true},
                {"k":"AfflictionMaxChips","l":"MAX SHOWN","t":"n","mn":1,"mx":10,"st":1,"sub":true},
-               {"k":"AfflictionSustenance","l":"SUSTENANCE","t":"r","opts":["GOOD & BAD","DEBUFFS ONLY","OFF"],"ids":[0,1,2],"sub":true},
+               {"k":"AfflictionSustenance","l":"SUSTENANCE","t":"r","opts":["BUFF & DEBUFF","DEBUFFS ONLY","OFF"],"ids":[0,1,2],"sub":true},
                {"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","CUSTOM COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true},
                {"k":"AfflictionColorHex","l":"DEBUFF COLOR","t":"h","hex":"AfflictionColorHex","sub":true},
                {"k":"AfflictionColorGoodHex","l":"BUFF COLOR","t":"h","hex":"AfflictionColorGoodHex","sub":true},
@@ -12072,7 +12072,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("AfflictionLayout=" + int(p.AfflictionLayout));
          a.push("; How many affliction chips show before +N more. 1 to 10. 4 is the card from before this setting. Text size stays the same.");
          a.push("AfflictionMaxChips=" + this.hzAfMaxClamp(int(p.AfflictionMaxChips != undefined ? p.AfflictionMaxChips : this.hzAfMax)));
-         a.push("; Sustenance on the afflictions card: 0 good and bad, 1 debuffs only, 2 off. A hidden effect does not open the card when Show when is Only when afflicted.");
+         a.push("; Sustenance on the afflictions card: 0 buff and debuff, 1 debuffs only, 2 off. A hidden effect does not open the card when Show when is Only when afflicted.");
          a.push("AfflictionSustenance=" + this.hzAfSusClamp(int(p.AfflictionSustenance != undefined ? p.AfflictionSustenance : this.hzAfSus)));
          a.push("; Affliction chip color: 0 dynamic (green benefit, red injury, amber mild hazard or overweight), 1 custom color, 2 vanilla red. Value 1 is the old single-color choice.");
          a.push("AfflictionColorMode=" + int(p.AfflictionColorMode));
@@ -12905,7 +12905,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var shown:int = this.hzAfShownCount(samples.length, cap);
          var more:int = samples.length - shown;
          var slots:int = shown + (more > 0 ? 1 : 0);
-         var susWord:String = susNow == 2 ? "off" : (susNow == 1 ? "debuffs only" : "good and bad");
+         var susWord:String = susNow == 2 ? "off" : (susNow == 1 ? "debuffs only" : "buff and debuff");
          this.hzSetPvFrame(b,g,px,py,T,"AFFLICTIONS",["Max shown " + String(cap) + ". Sustenance " + susWord + ".","Layout: " + String(HZ_AFLAY_NAMES[mode]).toLowerCase() + ".", more > 0 ? ("+" + String(more) + " more") : "Every sample chip is visible."]);
          var pv:Sprite = this.hzSetPvAfEnsure(Math.max(1,slots));
          if(pv.parent != this.HorizonSettings_mc) { this.HorizonSettings_mc.addChild(pv); }
@@ -15339,7 +15339,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return v > HZ_AF_CAP ? HZ_AF_CAP : v;
       }
       // Purpose: keep AfflictionSustenance inside the three choices.
-      // 0 good and bad, 1 debuffs only, 2 off.
+      // 0 buff and debuff, 1 debuffs only, 2 off.
       // Inputs: the raw value. Outputs: 0 through 2. Dependencies: none.
       // Author: Moragar. Last modified: 2026-12-12.
       private function hzAfSusClamp(v:int) : int
@@ -15419,7 +15419,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       public var hzTempUnit:int = 0;
       public var hzAfLayout:int = 0;
       public var hzAfMax:int = 4;       // AfflictionMaxChips. 4 matches the card from before this setting.
-      public var hzAfSus:int = 0;       // AfflictionSustenance. 0 good and bad, 1 debuffs only, 2 off.
+      public var hzAfSus:int = 0;       // AfflictionSustenance. 0 buff and debuff, 1 debuffs only, 2 off.
       private var hzAfPosShow:Boolean = false;   // a kept positive sustenance chip should open Show when: Only when afflicted
       public var hzAfColMode:int = 0;   // 0 dynamic, 1 custom color, 2 vanilla red. 1 is the old single-color value.
       public var hzAfColHex:int = -1;    // AfflictionColorHex, the bad color. -1 = the accent. An empty good color uses this too.
@@ -17251,7 +17251,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return false;
       }
       // Purpose: decide whether one chip is drawn and can open the card.
-      // Good and bad keeps every sustenance chip. Debuffs only drops benefits.
+      // Buff and debuff keeps every sustenance chip. Debuffs only drops benefits.
       // Off drops every sustenance chip. Injuries, hazards, and overweight always stay.
       // Inputs: one chip. Outputs: true when it stays. Dependencies: hzAfIsSust, hzAfSusClamp, hzAfSus.
       // Author: Moragar. Last modified: 2026-12-12.

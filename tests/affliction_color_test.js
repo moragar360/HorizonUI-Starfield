@@ -1,7 +1,7 @@
 // Affliction color mode. Dynamic uses the icon suffix. Custom color uses the
 // bad hex, the good hex, or the accent. Vanilla red is red for every non-sustenance chip. Nothing here is per frame.
 // Run: node tests/affliction_color_test.js
-// Author: Moragar. Last modified: 2026-11-30.
+// Author: Moragar. Last modified: 2026-12-14.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -116,6 +116,35 @@ expect(fnText(as, "hzAfSetEnv").body.indexOf("this.hzAfSoak = isNaN(soak) ? 0 : 
 expect(fnText(as, "hzSetLive").body.indexOf("AfflictionColorMode") >= 0 && fnText(as, "hzSetLive").body.indexOf("hzAfColHexTake") >= 0, "OK and live apply store the mode and the hex");
 expect(as.indexOf('{"k":"AfflictionColorMode"') >= 0 && as.indexOf('{"k":"AfflictionColorHex"') >= 0 && as.indexOf('{"k":"AfflictionColorGoodHex"') >= 0 && as.indexOf('{"k":"AfflictionSustenanceColor"') >= 0 && as.indexOf('"CUSTOM COLOR"') >= 0 && as.indexOf('"DEBUFF COLOR"') >= 0 && as.indexOf('"BUFF COLOR"') >= 0 && as.indexOf('"BAD COLOR"') < 0 && as.indexOf('"GOOD COLOR"') < 0, "F11 has custom color, debuff color, buff color, and sustenance color");
 expect(as.indexOf("hzAfColPeek") >= 0 && fnText(as, "hz51PvCard").body.indexOf("hzAfChipCol") >= 0, "the live preview paints the pending colors");
+
+// The Sustenance list is the same choice the color rows name Buff and Debuff.
+// A leftover Good/Bad option, in the movie or in any of the ten languages, fails here.
+const insert = fs.readFileSync(path.join(root, "actionscript", "hz51_insert.as"), "utf8");
+const ini = fs.readFileSync(path.join(root, "Interface", "HorizonUI", "HorizonUI.default.ini"), "utf8");
+expect(as.indexOf('"BUFF & DEBUFF"') >= 0 && insert.indexOf('"BUFF & DEBUFF"') >= 0, "the Sustenance list says BUFF & DEBUFF");
+expect(as.indexOf("GOOD & BAD") < 0 && insert.indexOf("GOOD & BAD") < 0, "the movie no longer offers GOOD & BAD");
+expect(as.indexOf("Good and bad shows") < 0 && insert.indexOf("Good and bad shows") < 0, "the Sustenance help no longer says Good and bad");
+expect(ini.indexOf("0 buff and debuff") >= 0 && ini.indexOf("0 good and bad") < 0, "the default.ini comment names buff and debuff");
+const sustOpt = {
+	en: "BUFF & DEBUFF",
+	de: "BUFF & DEBUFF",
+	fr: "BUFF ET DEBUFF",
+	es: "BUFF Y DEBUFF",
+	"es-mx": "BUFF Y DEBUFF",
+	it: "BUFF E DEBUFF",
+	"pt-br": "BUFF E DEBUFF",
+	pl: "BUFF I DEBUFF",
+	ja: "バフとデバフ",
+	"zh-cn": "增益和减益",
+};
+const oldOpt = ["GOOD & BAD", "GUT & SCHLECHT", "BON ET MAUVAIS", "BUENO Y MALO", "BENE E MALE", "BOM E RUIM", "DOBRE I ZŁE", "良いと悪い", "好坏都显示"];
+for (const code of Object.keys(sustOpt)) {
+	const table = JSON.parse(fs.readFileSync(path.join(root, "Data", "SFSE", "Plugins", "HorizonUI", "Localization", code + ".json"), "utf8"));
+	const flat = JSON.stringify(table);
+	expect(table.hud.option.buff_debuff === sustOpt[code] && table.hud.hud_label.buff_debuff === sustOpt[code], code + " Sustenance option is " + sustOpt[code]);
+	expect(flat.indexOf('"good_bad"') < 0, code + " has no leftover good_bad key");
+	for (const old of oldOpt) expect(flat.indexOf(old) < 0, code + " does not still say " + old);
+}
 
 if (failed) { console.error(failed + " FAILED"); process.exit(1); }
 console.log("affliction_color_test passed (" + passed + ")");
