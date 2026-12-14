@@ -14635,7 +14635,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var s:String = "";
          try
          {
-            if(this.hzTgAct != null && this.hzTgAct.sHeaderText != null) { s = String(this.hzTgAct.sHeaderText); }
+            if(this.hzTgAct != null) { s = this.hzT19Hdr(this.hzTgAct); }
          }
          catch(e:Error) { return ""; }
          var o:String = "";
@@ -14675,7 +14675,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             cg.drawRoundRect(w - 14 - cw,10,cw,Math.round(9 * ts) + 8,8,8);
             cg.endFill();
          }
-         var nm:String = a.sHeaderText != null ? String(a.sHeaderText) : "";
+         var nm:String = this.hzT19Hdr(a);
          this.hzFitText(this.hzTgName,nm.toUpperCase(),w - 32 - (cw > 0 ? cw + 8 : 0));
          this.hzTxtTop(this.hzTgName,8);
          var y:Number = 8 + Math.round(15 * ts) + 8;
@@ -18862,6 +18862,55 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return r;
       }
 
+      // Purpose: the name the target card prints. Vanilla HUDRolloverHeader.ApplyData prints sHeaderText
+      // on Name_tf and, when uResourceColor is not 0, sResourceSymbol in the badge beside it
+      // (Creation-Hub HUDRolloverHeader.as). Horizon hides that header, so a badge that is only a
+      // number (the Entangled power-interlock laser) never reached the card. A second line of the
+      // header is kept on the same line. An element symbol such as Fe is left off, so a resource
+      // name stays the name. Change-driven: callers are the content edge and the busy-name read.
+      // Inputs: HUDRolloverActivationData. Outputs: the display name. Dependencies: hzT19Xl, hzT19OneLine.
+      // Author: Moragar. Last modified: 2026-12-14.
+      private function hzT19Hdr(a:Object) : String
+      {
+         if(a == null || a.sHeaderText == null) { return ""; }
+         var s:String = this.hzT19OneLine(this.hzT19Xl(String(a.sHeaderText)));
+         if(a.uResourceColor == undefined || int(a.uResourceColor) == 0 || a.sResourceSymbol == null) { return s; }
+         var sym:String = this.hzT19OneLine(this.hzT19Xl(String(a.sResourceSymbol)));
+         if(!this.hzT19NumMark(sym)) { return s; }
+         if(s.length > 0 && s.toUpperCase().indexOf(sym.toUpperCase()) >= 0) { return s; }
+         if(s.length == 0) { return sym; }
+         return s + "  " + sym;
+      }
+      // Purpose: a 1 or 2 digit badge, optional leading #. Not an element symbol.
+      // Inputs: the resource-badge text. Outputs: true when it is a short number.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-14.
+      private function hzT19NumMark(s:String) : Boolean
+      {
+         if(s == null || s.length == 0) { return false; }
+         var t:String = s.charAt(0) == "#" ? s.substr(1) : s;
+         if(t.length < 1 || t.length > 2) { return false; }
+         var i:int = 0;
+         while(i < t.length)
+         {
+            var c:int = t.charCodeAt(i);
+            if(c < 48 || c > 57) { return false; }
+            i++;
+         }
+         return true;
+      }
+      // Purpose: the text after the first line break, already one line. Empty when there is none.
+      // Inputs: a button or header string. Outputs: the tail, or "".
+      // Dependencies: hzT19Trim, hzT19OneLine. Author: Moragar. Last modified: 2026-12-14.
+      private function hzT19Tail(raw:String) : String
+      {
+         if(raw == null) { return ""; }
+         var n:int = raw.length;
+         var i:int = 0;
+         while(i < n && raw.charAt(i) != "\n" && raw.charAt(i) != "\r") { i++; }
+         if(i >= n) { return ""; }
+         return this.hzT19OneLine(this.hzT19Trim(raw.substr(i)));
+      }
+
       // button label: aButtons text, or the translated vanilla label when the text is a $ key; never shows a "$" string
       // 0.43.3.1: inner line breaks become one space (the game puts the lock level after a break, e.g. "Unlock" + the
       // level; the keycap label is one line, so the part after the break was never seen on the full or compact card)
@@ -18870,13 +18919,24 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var s:String = this.hzT19Trim(raw);
          if(s.length == 0) { return ""; }
          var v:String = this.hzT19Trim(this.hzT19VanLbl(aw,t,hold));
-         if(v.length > 0 && v.indexOf("$") < 0) { return this.hzT19OneLine(v); }
+         if(v.length > 0 && v.indexOf("$") < 0)
+         {
+            var vo:String = this.hzT19OneLine(v);
+            // The widget label is one line. A short number after a break (the interlock) is still on the payload.
+            if(s.indexOf("\n") >= 0 || s.indexOf("\r") >= 0)
+            {
+               var src:String = s.indexOf("$") < 0 ? this.hzLt(s) : this.hzT19Trim(this.hzT19Xl(s));
+               var tail:String = this.hzT19Tail(src);
+               if(this.hzT19NumMark(tail) && vo.toUpperCase().indexOf(tail.toUpperCase()) < 0) { return vo + "  " + tail; }
+            }
+            return vo;
+         }
          if(s.indexOf("$") < 0) { return this.hzT19OneLine(this.hzLt(s)); }
          return this.hzT19OneLine(this.hzT19Trim(this.hzT19Xl(s)));
       }
 
       // 0.43.3.1: "\r\n", "\r" and "\n" (with the spaces around them, and runs of breaks) -> one space; the ends trimmed.
-      // A label with no break is returned as it is (one indexOf each). Runs only where hzT19Label runs (edges / row draws).
+      // A label with no break is returned as it is (one indexOf each). Runs on the label edge and the header-name edge.
       private function hzT19OneLine(s:String) : String
       {
          if(s == null || (s.indexOf("\n") < 0 && s.indexOf("\r") < 0)) { return s; }
@@ -20260,7 +20320,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hzT19ActPay(a:Object) : String
       {
          if(!a) { return this.hzT19Tok("0"); }
-         var s:String = this.hzT19B(Boolean(a.bShowRolloverActivation)) + this.hzT19Tok(int(a.uMode)) + this.hzT19Tok(a.sHeaderText) + this.hzT19B(Boolean(a.bStealing)) + this.hzT19B(Boolean(a.bContraband)) + this.hzT19Tok(int(a.uRarity)) + this.hzT19Tok(a.iSingleItemValue) + this.hzT19Tok(a.fSingleItemWeight) + this.hzT19Tok(a.uWeightPrecision) + this.hzT19B(Boolean(a.bShouldCompareItems));
+         var s:String = this.hzT19B(Boolean(a.bShowRolloverActivation)) + this.hzT19Tok(int(a.uMode)) + this.hzT19Tok(a.sHeaderText) + this.hzT19Tok(a.sResourceSymbol) + this.hzT19Tok(int(a.uResourceColor)) + this.hzT19B(Boolean(a.bStealing)) + this.hzT19B(Boolean(a.bContraband)) + this.hzT19Tok(int(a.uRarity)) + this.hzT19Tok(a.iSingleItemValue) + this.hzT19Tok(a.fSingleItemWeight) + this.hzT19Tok(a.uWeightPrecision) + this.hzT19B(Boolean(a.bShouldCompareItems));
          s += this.hzT19ItemPay(a.ItemData) + this.hzT19ItemPay(a.CompareItemData);
          var list:Array = (a.aButtons is Array) ? a.aButtons as Array : [];
          s += this.hzT19Tok(list.length);
@@ -21967,7 +22027,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var o:Object = this.hzTxtObj(nmTf);
          if(o != null) { o.chipCard = null; o.chipMin = 0; o.tone = "main"; o.lines = 1; }
          if(nmTf.wordWrap) { nmTf.wordWrap = false; nmTf.multiline = false; }   // 0.43.3.2: only a wrapped pill name sets these
-         var hdrTxt:String = a && a.sHeaderText != null ? this.hzT19Xl(String(a.sHeaderText)) : "";
+         var hdrTxt:String = this.hzT19Hdr(a);
          var rar:int = a && a.uRarity != undefined ? int(a.uRarity) : 0;
          var nh:int = hv == 0 ? this.hzNameHover : ((hv & 2) != 0 ? 1 : ((hv & 4) != 0 ? 0 : this.hzNameHover));
          var bw:Number = a ? (hv != 0 && (hv & 8) != 0 && kind == "prompt" && nh != 1 ? 1 : this.hzT19Buttons(null,a,aw,0,0,acol,0,0,true)) : 0;
