@@ -81,7 +81,8 @@ package
          "Flight":["FlightCheck_mc"],
          "Hangar":["HangarInfoPanel_mc"],
          "Upgrade":["SystemUpgrade_mc"],
-         "Rename":["ShipRename_mc"]
+         "Rename":["ShipRename_mc"],
+         "Exit":["ExitConfirmation_mc"]
       };
       private static const LOG_CAP:int = 200;
       // Private font strip height: two probe rows, then one row of clone cells.
@@ -297,6 +298,11 @@ package
       private var renameWhy:String = "-";
       // The rename card failed to draw: the screen stays with the game until the menu closes.
       private var renameFault:Boolean = false;
+      // Why the exit question is the game's own right now ("" while Horizon draws it,
+      // "-" while the game does not show it). Logged when it changes.
+      private var exitWhy:String = "-";
+      // The exit card failed to draw: the question stays with the game until the menu closes.
+      private var exitFault:Boolean = false;
       internal var conflict:Boolean = false;
       internal var starFiles:Boolean = false;
       internal var lay:Object;
@@ -355,6 +361,10 @@ package
       internal var hangar:HsbHangar;
       internal var upgrade:HsbUpgrade;
       internal var rename:HsbRename;
+      internal var exit:HsbExit;
+      // The latest ExitConfirmationData. The card reads the message type from it.
+      // The words stay on the game's clip. Never logged.
+      internal var dExit:Object;
       internal var pills:HsbPillModel;
       private var layer:Sprite;
       private var popLayer:Sprite;
@@ -420,7 +430,7 @@ package
          this.lay = {};
          this.collapsed = {};
          this.vis = {};
-         this.wantVis = {"Power":false,"Module":false,"Credits":false,"Browser":false,"Stats":false,"Hints":false,"Cluster":false,"Colors":false,"Flight":false,"Hangar":false,"Upgrade":false,"Rename":false};
+         this.wantVis = {"Power":false,"Module":false,"Credits":false,"Browser":false,"Stats":false,"Hints":false,"Cluster":false,"Colors":false,"Flight":false,"Hangar":false,"Upgrade":false,"Rename":false,"Exit":false};
          this.hangarShapes = {};
          this.covered = {};
          this.dirty = {};
@@ -2315,7 +2325,7 @@ package
 
       internal function markAll():void
       {
-         this.dirty = {"Power":true,"Module":true,"Credits":true,"Browser":true,"Stats":true,"Hints":true,"Cluster":true,"Colors":true,"Flight":true,"Notice":true,"Hangar":true,"Upgrade":true,"Rename":true};
+         this.dirty = {"Power":true,"Module":true,"Credits":true,"Browser":true,"Stats":true,"Hints":true,"Cluster":true,"Colors":true,"Flight":true,"Notice":true,"Hangar":true,"Upgrade":true,"Rename":true,"Exit":true};
          if(this.hangar != null) { this.hangar.touchAll(); }
          if(this.browser != null) { this.browser.invalidate(); }
          this.settle();
@@ -2364,9 +2374,12 @@ package
          this.upgrade = new HsbUpgrade(this.kit,this);
          this.layer.addChild(this.upgrade);
          this.notice = this.box("HsbNotice");
-         // Last on the panel layer: the game asks its rename question over every panel.
+         // Last on the panel layer: the game's questions over every panel. The exit
+         // question is the later of the two, so it draws over the rename card.
          this.rename = new HsbRename(this.kit,this);
          this.layer.addChild(this.rename);
+         this.exit = new HsbExit(this.kit,this);
+         this.layer.addChild(this.exit);
          this.popLayer = new Sprite();
          this.popLayer.name = "HsbPopups";
          this.popLayer.mouseEnabled = false;
@@ -2409,8 +2422,11 @@ package
          this.listenHangar();
          this.listenUpgrade();
          this.listenRename();
-         // Vanilla hides ButtonBar_mc here. The feed only arms a settle, so the Hints mirror follows.
-         this.sub("ExitConfirmationData",function(param1:Object):void { });
+         // The game fills its own exit clip from this feed first (it subscribed first),
+         // then hides its prompt bar. The message type is kept for the card; the words
+         // stay on the clip. The feed also arms a settle, so the card follows.
+         var exitSelf:HorizonShipBuilder = this;
+         this.sub("ExitConfirmationData",function(param1:Object):void { exitSelf.dExit = param1; exitSelf.mark("Exit"); });
          this.sub("PartEntries",function(param1:Object):void { browser.onParts(param1); });
          this.sub("UpgradeEntries",function(param1:Object):void { browser.onParts(param1); });
       }
@@ -3311,15 +3327,18 @@ package
       //    the hangar page must stay the game's own.
       // Inputs: the clip's name. Outputs: true when the game shows it: visible itself and
       //    in every parent, and for the Repair hold button also not faded out. The rename
-      //    screen does not count while Horizon draws it (wantVis.Rename, which adapt
-      //    decides first on the same pass): the page and the card are then both Horizon's.
+      //    screen and the exit question do not count while Horizon draws them (wantVis,
+      //    which adapt decides first on the same pass): the page and the card are then
+      //    both Horizon's.
       // Dependencies: nativeOn, clip. Called from hangarReady only, on settle frames.
-      // Author: Moragar. Last modified: 2026-12-12.
+      // Author: Moragar. Last modified: 2026-12-14.
       private function hangarYield(param1:String):Boolean
       {
          if(!this.nativeOn(param1)) { return false; }
-         // The rename screen Horizon draws itself sits over the page as Horizon's own card.
+         // The rename screen and the exit question Horizon draws sit over the page as
+         // Horizon's own cards. The game's own of either still yields the page.
          if(this.wantVis.Rename == true && param1 == HsbRename.CLIP) { return false; }
+         if(this.wantVis.Exit == true && param1 == HsbExit.CLIP) { return false; }
          if(param1 != REPAIR_CLIP) { return true; }
          var c:DisplayObject = this.clip(param1);
          return c != null && c.alpha > 0;
@@ -3413,6 +3432,12 @@ package
          want.Rename = renameUp && this.renameReady();
          // A letter typed, the caret or the mark moved: the card follows the game's field.
          if(want.Rename == true && this.rename.moved()) { this.dirty.Rename = true; }
+         // The exit question, in the builder and on the hangar page: drawn only while
+         // the game shows its own and everything the card reads is there. Decided
+         // before the hangar page, which stays Horizon's under a card Horizon draws.
+         var exitOn:Boolean = this.exit != null && this.nativeOn(HsbExit.CLIP);
+         if(!exitOn) { this.exitWhy = "-"; }
+         want.Exit = exitOn && this.exitReady();
          // The hangar page: Horizon draws it only when everything its cards read is there;
          // otherwise it is the game's own page, as before.
          var styled:Boolean = hangar && this.hangarReady();
@@ -3487,6 +3512,9 @@ package
             if(key == "Upgrade") { on = !param1 && this.vis.Upgrade == true; }
             // The game's rename screen is covered only while Horizon draws its own, on any page.
             if(key == "Rename") { on = this.vis.Rename == true; }
+            // The game's exit question, the same way. Hiding it with visible would stop
+            // the game routing keys to it, so the cover is alpha only (cover).
+            if(key == "Exit") { on = this.vis.Exit == true; }
             var names:Array = COVERS[key] as Array;
             var i:int = 0;
             while(i < names.length)
@@ -3530,8 +3558,9 @@ package
          if(this.stoodDown) { return; }
          this.stoodDown = true;
          if(this.browser != null) { this.browser.endKeys("stand down"); }
-         // The rename card goes with the panels, and stops listening to the game's clip.
+         // The rename card and the exit card go with the panels.
          if(this.rename != null) { this.rename.show(false); }
+         if(this.exit != null) { this.exit.show(false); }
          var key:String;
          for(key in COVERS)
          {
@@ -3645,6 +3674,7 @@ package
             case "Hangar": this.paintHangar(); break;
             case "Upgrade": this.paintUpgrade(); break;
             case "Rename": this.paintRename(); break;
+            case "Exit": this.paintExit(); break;
             case "Notice": this.paintNotice(); break;
          }
          this.place();
@@ -3787,6 +3817,73 @@ package
          }
       }
 
+      // True while Horizon's exit card is on the screen in place of the game's question.
+      // Not while the plugin's callback is down: the game's own question is then uncovered.
+      private function exitUp():Boolean
+      {
+         return this.exit != null && this.exit.showing && !this.callbackHeld;
+      }
+
+      // Purpose: whether Horizon draws the exit question on this pass.
+      // Inputs: none (the game's clip and the latest ExitConfirmationData). There is no
+      //    setting: the card is on whenever the game asks and the gate passes.
+      // Outputs: true when the card did not fail to draw this visit and HsbExit.gate
+      //    finds the fields, the call and a message type. When the answer or its reason
+      //    changes, one log line: "EXIT styled" or "EXIT vanilla why=<what is missing>".
+      //    The message is never logged.
+      // Dependencies: called from adapt() only while the game shows ExitConfirmation_mc,
+      //    so it runs on settle frames after an event, never on an idle frame.
+      // Author: Moragar. Last modified: 2026-12-14.
+      private function exitReady():Boolean
+      {
+         var modal:Object = this.clip(HsbExit.CLIP);
+         var why:String = "";
+         if(this.exitFault) { why = "fault"; }
+         else { why = HsbExit.gate(modal,this.dExit); }
+         if(why != this.exitWhy)
+         {
+            this.exitWhy = why;
+            this.note(why.length == 0 ? "EXIT styled" : "EXIT vanilla why=" + why);
+         }
+         return why.length == 0;
+      }
+
+      // Purpose: show, hide or repaint the exit card.
+      // Inputs: none (vis.Exit, set by adapt). Hide all does not hide it: it is a
+      //    question the game is asking, and its keys would act on a screen nobody sees.
+      // Outputs: the card drawn or emptied. A card that fails to draw is logged once and
+      //    the question goes back to the game until the menu closes (exitReady).
+      //    With Probe=1, one line per paint with counts only: the message type and how
+      //    many choices take a press. Never the message.
+      // Dependencies: HsbExit.show and paintCard; viewRect and uiScale.
+      // Author: Moragar. Last modified: 2026-12-14.
+      private function paintExit():void
+      {
+         if(this.exit == null) { return; }
+         var on:Boolean = this.vis.Exit == true && !this.exitFault;
+         if(on && !this.exit.showing && this.hoverBox != null)
+         {
+            this.hoverBox.onHover(-1,-1);
+            this.hoverBox = null;
+         }
+         this.exit.show(on);
+         if(!on) { return; }
+         try
+         {
+            var view:Object = this.viewRect();
+            var sc:Number = this.uiScale > 0 ? this.uiScale : 1;
+            this.exit.paintCard(Number(view.width) / sc,Number(view.height) / sc);
+            if(this.debugOn) { this.note("EXIT drawn kind=" + this.exit.kind + " save=" + (this.exit.kind < 2 ? 1 : 0) + " hits=" + this.exit.hits.length); }
+         }
+         catch(err:Error)
+         {
+            this.exitFault = true;
+            this.exit.show(false);
+            this.note("EXIT fault " + err.errorID);
+            this.settle();
+         }
+      }
+
       // Purpose: show, hide or repaint the hangar page's cards.
       // Inputs: none (vis.Hangar, set by adapt). Hide all does not apply here: its key is
       //    off on this page, so a page hidden in the builder would have no way back.
@@ -3916,6 +4013,7 @@ package
          if(this.hangar != null) { this.hangar.layout(r,dm,sc,extra); }
          this.placeUpgrade(r,left,bottom,sc);
          this.placeRename(r,sc);
+         this.placeExit(r,sc);
          if(this.notice.visible)
          {
             this.notice.x = r.x + (r.width - this.notice.boxW) / 2;
@@ -4935,6 +5033,8 @@ package
          // the ship or a panel behind it, and none reaches the game's field, which keeps
          // the keyboard. Keys are not held (capturing is false): typing stays the game's.
          if(this.renameUp()) { return "all"; }
+         // The exit question, the same: presses are held, keys are not.
+         if(this.exitUp()) { return "all"; }
          var out:Array = [];
          var boxes:Array = [this.power,this.card,this.flight,this.cluster,this.credits,this.browser,this.colors,this.hints,this.stats];
          // The hangar page's cards take presses too, so a click on one never reaches the ship.
@@ -4986,6 +5086,8 @@ package
          if(i >= 0) { return this.pops[i] as HsbBox; }
          // Under the rename card no panel takes a press: the card or nothing.
          if(this.renameUp()) { return this.rename.contains2(param1,param2) ? this.rename : null; }
+         // Under the exit question no panel takes a press: the card or nothing.
+         if(this.exitUp()) { return this.exit.contains2(param1,param2) ? this.exit : null; }
          var boxes:Array = [this.cluster,this.browser,this.colors,this.credits,this.power,this.card,this.flight,this.hints,this.stats];
          if(this.hangar != null) { boxes.push(this.hangar,this.hangar.nameBox,this.hangar.creditsBox,this.hangar.infoBox,this.hangar.promptBox); }
          if(this.upgrade != null) { boxes.push(this.upgrade); }
@@ -5127,6 +5229,7 @@ package
       {
          if(this.conflict || this.kit == null) { return false; }
          if(this.nativeOn("ShipRename_mc") || this.nativeOn("HangarInfoPanel_mc")) { return false; }
+         if(this.nativeOn("ExitConfirmation_mc")) { return false; }
          var focus:InteractiveObject = stage != null ? stage.focus : null;
          var field:TextField = focus as TextField;
          if(field != null && field.type == TextFieldType.INPUT && !this.contains(field)) { return false; }
@@ -5373,6 +5476,22 @@ package
       private function placeRename(param1:Object, param2:Number):void
       {
          var box:HsbRename = this.rename;
+         if(box == null || !box.visible) { return; }
+         box.scaleX = param2;
+         box.scaleY = param2;
+         box.x = param1.x + (param1.width - box.boxW * param2) / 2;
+         box.y = param1.y + (param1.height - box.boxH * param2) / 2;
+      }
+
+      // Purpose: place the exit card: in the middle of the screen, where the game asks
+      //    its own question. Inputs: the visible screen rectangle and the UI scale.
+      // Outputs: the card's position and scale. The sheet the card draws behind itself
+      //    is the screen around the card's middle, so it covers the screen from here.
+      // Dependencies: called from place(); HsbExit.paintCard set the card's size.
+      // Author: Moragar. Last modified: 2026-12-14.
+      private function placeExit(param1:Object, param2:Number):void
+      {
+         var box:HsbExit = this.exit;
          if(box == null || !box.visible) { return; }
          box.scaleX = param2;
          box.scaleY = param2;

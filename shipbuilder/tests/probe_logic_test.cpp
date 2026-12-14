@@ -1271,13 +1271,14 @@ static void CheckMovie(const fs::path& root)
       {
          if(this.conflict || this.kit == null) { return false; }
          if(this.nativeOn("ShipRename_mc") || this.nativeOn("HangarInfoPanel_mc")) { return false; }
+         if(this.nativeOn("ExitConfirmation_mc")) { return false; }
          var focus:InteractiveObject = stage != null ? stage.focus : null;
          var field:TextField = focus as TextField;
          if(field != null && field.type == TextFieldType.INPUT && !this.contains(field)) { return false; }
          return true;
       }
 )AS",
-			"hide, find and Arrange keys reach the game while a vanilla text field or the rename screen is up");
+			"hide, find and Arrange keys reach the game while a vanilla text field, the rename screen or the exit question is up");
 		Expect(InOrder(FunctionBody(hub, "onKey"), {"if(!this.hotkeysAllowed()) { return; }", "if(param1 == \"open\")", "if(param1 == \"hide\")", "if(param1 == \"find\""}),
 			"a hotkey token that arrives late is ignored when hotkeys stand aside");
 	}
@@ -2834,7 +2835,7 @@ static void CheckV6f(const fs::path& root)
 		bool noTopTest = true;
 		bool noDirectMenu = true;
 		for (const char* name : { "HorizonShipBuilder.as", "HsbBrowser.as", "HsbDialog.as", "HsbAssign.as", "HsbBulk.as", "HsbPillEditor.as", "HsbPillImport.as",
-				     "HsbSettings.as", "HsbColumns.as", "HsbBox.as", "HsbHangar.as", "HsbUpgrade.as", "HsbRename.as", "HsbKit.as", "HsbArrange.as", "HsbColors.as", "HsbFlight.as", "HsbPillModel.as",
+				     "HsbSettings.as", "HsbColumns.as", "HsbBox.as", "HsbHangar.as", "HsbUpgrade.as", "HsbRename.as", "HsbExit.as", "HsbKit.as", "HsbArrange.as", "HsbColors.as", "HsbFlight.as", "HsbPillModel.as",
 				     "HsbJson.as", "HorizonShipBuilderProbe.as" }) {
 			const std::string body = ReadFile(asRoot / name);
 			if (body.empty() || Has(body, "getTopMostEntity") || Has(body, "topName")) noTopTest = false;
@@ -6484,6 +6485,60 @@ static void CheckRenameCard(const fs::path& repo, const fs::path& root)
 		"the plan says how the card follows the game, what the log shows and what is not verified in the game; the default ini names the switch");
 }
 
+// The ship editor's exit question, drawn as a Horizon card over ExitConfirmation_mc.
+// Purpose: the card presents the game's own question and routes each choice to the
+//    game's clip. It sends no exit event, takes no key, and has no setting.
+// Inputs: the repository and the shipbuilder folder. Outputs: Expect lines.
+// Dependencies: FunctionBody. Author: Moragar. Last modified: 2026-12-14.
+static void CheckExitCard(const fs::path& repo, const fs::path& root)
+{
+	(void)repo;
+	const std::string hub = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
+	const std::string card = ReadFile(root / "actionscript" / "HsbExit.as");
+	Expect(!card.empty() && Has(card, "public class HsbExit extends HsbBox"), "the exit card is a Horizon box");
+	Expect(Has(card, "internal static const CLIP:String = \"ExitConfirmation_mc\";") &&
+			Has(card, "private static const CHOICES:Array = [[ACCEPT,\"$ACCEPT\",\"ACCEPT\"],[EXIT,\"$CANCEL MODIFICATION\",\"CANCEL MODIFICATION\"],[CANCEL,\"$BACK\",\"BACK\"]];") &&
+			Has(card, "private static const HEADER_KEY:String = \"$ExitConfirmHeader\";"),
+		"the choices and the header are the game's own string keys, in the game's order");
+	Expect(!Has(card, "dispatchEvent") && !Has(card, "BSUIDataManager") && !Has(card, "ShipEditor_") && !Has(card, "addEventListener") && !Has(card, "ENTER_FRAME"),
+		"the card sends no event, listens to nothing and does no per-frame work");
+	const std::string act = FunctionBody(card, "onAct", "override internal");
+	Expect(InOrder(act, { "if(param1 != \"press\") { return; }", "if(this.hsb.pressNative(clip,String(param2))) { this.hsb.mark(\"Exit\"); }" }),
+		"a press is handed to the game's question as that choice's user event");
+	Expect(Has(FunctionBody(hub, "listen"), "this.sub(\"ExitConfirmationData\",function(param1:Object):void { exitSelf.dExit = param1; exitSelf.mark(\"Exit\"); });"),
+		"the exit feed is kept for the message type and only marks the card");
+	Expect(InOrder(FunctionBody(hub, "adapt"), { "var exitOn:Boolean = this.exit != null && this.nativeOn(HsbExit.CLIP);", "if(!exitOn) { this.exitWhy = \"-\"; }",
+				"want.Exit = exitOn && this.exitReady();", "var styled:Boolean = hangar && this.hangarReady();" }),
+		"the card is wanted only while the game shows its question, and the hangar page is decided after it");
+	Expect(Has(FunctionBody(hub, "hangarYield"), "if(this.wantVis.Exit == true && param1 == HsbExit.CLIP) { return false; }"),
+		"the hangar page stays Horizon's under Horizon's exit card");
+	Expect(Has(hub, "\"Exit\":[\"ExitConfirmation_mc\"]") && Has(FunctionBody(hub, "coverAll"), "if(key == \"Exit\") { on = this.vis.Exit == true; }"),
+		"the game's question is covered only while Horizon draws its own, on any page");
+	Expect(InOrder(FunctionBody(hub, "exitReady"), { "if(this.exitFault) { why = \"fault\"; }", "else { why = HsbExit.gate(modal,this.dExit); }",
+				"this.note(why.length == 0 ? \"EXIT styled\" : \"EXIT vanilla why=\" + why);", "return why.length == 0;" }) &&
+			!Has(FunctionBody(hub, "exitReady"), "hangarRestyle"),
+		"the card is on by default: no setting turns it off, and the gate logs one line when its answer changes");
+	Expect(InOrder(FunctionBody(hub, "paintExit"), { "var on:Boolean = this.vis.Exit == true && !this.exitFault;", "this.exit.show(on);", "if(!on) { return; }",
+				"this.exit.paintCard(Number(view.width) / sc,Number(view.height) / sc);", "this.exitFault = true;", "this.note(\"EXIT fault \" + err.errorID);" }) &&
+			!Has(FunctionBody(hub, "paintExit"), "this.shown("),
+		"a card that fails to draw is hidden and left to the game; Hide all does not hide the question");
+	Expect(InOrder(FunctionBody(hub, "hotText"), { "if(this.renameUp()) { return \"all\"; }", "if(this.exitUp()) { return \"all\"; }" }) &&
+			InOrder(FunctionBody(hub, "boxAt"), { "if(this.renameUp()) { return this.rename.contains2(param1,param2) ? this.rename : null; }",
+				"if(this.exitUp()) { return this.exit.contains2(param1,param2) ? this.exit : null; }" }) &&
+			!Has(FunctionBody(hub, "capturing", "internal"), "exit") && !Has(FunctionBody(hub, "wantsEvent", "public"), "Exit") &&
+			Has(FunctionBody(hub, "hotkeysAllowed"), "if(this.nativeOn(\"ExitConfirmation_mc\")) { return false; }"),
+		"while the card is up presses are held and keys stay with the game, and Horizon's own hotkeys stay off");
+	Expect(Has(FunctionBody(hub, "place", "internal"), "this.placeExit(r,sc);") &&
+			Has(FunctionBody(hub, "build"), "this.exit = new HsbExit(this.kit,this);") &&
+			Has(FunctionBody(hub, "standDown"), "if(this.exit != null) { this.exit.show(false); }") &&
+			Has(FunctionBody(hub, "paint"), "case \"Exit\": this.paintExit(); break;"),
+		"the card is built with the panels, placed, painted and put away when Horizon stands down");
+	const std::string readme = ReadFile(root / "README_P0.md");
+	Expect(Has(readme, "The exit question (`HsbExit.as`)") && Has(readme, "`EXIT vanilla why=<reason>`") && Has(readme, "Horizon takes no key there") &&
+			Has(readme, "not to the game's MessageBoxMenu") && Has(readme, "There is no setting"),
+		"the readme says the card replaces only the ship editor's question, that keys stay the game's, and that it has no switch");
+}
+
 // The Selected Module card for a part the pointer or the keys are on.
 // Purpose: pins for Assign on a module selected on the ship. The game's card names the
 //    module and carries no form id, so the part is found by name. The card itself
@@ -7105,6 +7160,7 @@ int main()
 	CheckHangar(root);
 	CheckUpgradeStrip(repo, root);
 	CheckRenameCard(repo, root);
+	CheckExitCard(repo, root);
 	CheckUpgradeList(repo, root);
 	CheckFindScope(root);
 	CheckCardPreview(root);

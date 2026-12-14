@@ -2324,6 +2324,241 @@ scenario("when Horizon stands down the rename card goes with the panels", () => 
 	expect(t.Hub.proto.renameUp.call(w.hub) === false, "and holds no press");
 });
 
+// ---- 10. the exit question -------------------------------------------------------------------
+
+// The card's class, on top of the page's classes.
+function loadExit(large) {
+	const t = load(large);
+	t.Exit = harness.loadClass(path.join(asDir, "HsbExit.as"), t.env);
+	return t;
+}
+
+const EXIT_KEYS = { Accept: "E", Exit: "R", Cancel: "Esc" };
+
+// Purpose: the game's exit question on the toy document. The message fields hold the
+//    words the game already translated. ProcessUserEvent records the press and the
+//    release and does not save or leave: that is the game's button, and the test
+//    checks only that the card asked it.
+function toyExit(host, message) {
+	const modal = host.ExitConfirmation_mc;
+	modal.visible = true;
+	const msg = message || {};
+	modal.Header_mc = { name: "Header_mc", text_tf: { text: msg.title != null ? msg.title : "CONFIRM" } };
+	modal.Content_mc = {
+		name: "Content_mc",
+		ExitConfirmMessage_mc: {
+			name: "ExitConfirmMessage_mc",
+			Header_mc: { name: "Header_mc", text_tf: { text: msg.head != null ? msg.head : "Unsaved changes" } },
+			Body_mc: { name: "Body_mc", text_tf: { text: msg.body != null ? msg.body : "Save the ship before leaving?" } },
+		},
+		ButtonBar_mc: { name: "ButtonBar_mc" },
+	};
+	modal.FullscreenBG_mc = { name: "FullscreenBG_mc" };
+	const kids = [modal.FullscreenBG_mc, modal.Header_mc, modal.Content_mc];
+	modal.numChildren = kids.length;
+	modal.getChildAt = (i) => kids[i];
+	modal.events = [];
+	modal.ProcessUserEvent = (ev, pressed) => {
+		modal.events.push(ev + (pressed ? ":down" : ":up"));
+		return true;
+	};
+	return modal;
+}
+
+function exitCard(t, message, data, keys) {
+	const host = toyGame();
+	const modal = toyExit(host, message);
+	const calls = [];
+	const hub = {
+		keyName: (ev) => (keys || EXIT_KEYS)[ev] || "",
+		hostClip: () => host,
+		dExit: data || { uType: 0, sHeaderText: "", sBodyText: "" },
+		pressNative: (clip, ev) => {
+			if (!clip || typeof clip.ProcessUserEvent !== "function") return false;
+			calls.push("press:" + ev);
+			clip.ProcessUserEvent(ev, true);
+			clip.ProcessUserEvent(ev, false);
+			return true;
+		},
+		mark: (key) => calls.push("mark:" + key),
+	};
+	const c = screen.build(t.Box, t.Exit, [t.kit, hub]);
+	new screen.Sprite().addChild(c);
+	return { c, hub, host, modal, calls };
+}
+
+function shownExit(t, message, data, keys) {
+	const r = exitCard(t, message, data, keys);
+	r.c.show(true);
+	r.c.paintCard(VIEW.width, VIEW.height);
+	return r;
+}
+
+function exitWorld(t, onHangar, data) {
+	const w = hubWith(t);
+	if (!onHangar) {
+		w.host.HangarInfoPanel_mc.visible = false;
+		w.host.PowerAllocation_mc.visible = true;
+	}
+	w.modal = toyExit(w.host, data && data.message);
+	w.hub.dExit = { uType: data && data.uType != null ? data.uType : 0, sHeaderText: "Unsaved changes", sBodyText: "Save the ship before leaving?" };
+	w.hub.keyName = (ev) => EXIT_KEYS[ev] || KEYS[ev] || "";
+	w.hub.viewRect = () => VIEW;
+	w.hub.uiScale = 1;
+	w.hub.pops = [];
+	w.hub.dueLater = [];
+	w.hub.textOwner = null;
+	w.hub.arrange = null;
+	w.hub.browserKeys = () => false;
+	w.hub.heldEvents = {};
+	w.hub.exitWhy = "-";
+	w.hub.exitFault = false;
+	const c = screen.build(t.Box, t.Exit, [t.kit, w.hub]);
+	new screen.Sprite().addChild(c);
+	w.hub.exit = c;
+	w.c = c;
+	return w;
+}
+
+const exitLines = (w) => w.notes.filter((n) => n.indexOf("EXIT") === 0);
+
+scenario("the exit card's gate passes with the message fields, the call and a message type", () => {
+	const t = loadExit();
+	const gate = t.Exit.statics.gate;
+	const fresh = () => toyExit(toyGame(), {});
+	const data = { uType: 0 };
+	expect(gate(fresh(), data) === "", "everything is there: the card may be drawn");
+	const cases = [
+		["no question", () => null, "clip:ExitConfirmation_mc"],
+		["no header", () => { const m = fresh(); delete m.Header_mc; return m; }, "clip:Header_mc"],
+		["no message", () => { const m = fresh(); delete m.Content_mc.ExitConfirmMessage_mc; return m; }, "clip:ExitConfirmMessage_mc"],
+		["no message body", () => { const m = fresh(); delete m.Content_mc.ExitConfirmMessage_mc.Body_mc; return m; }, "clip:Body_mc"],
+		["a field without text", () => { const m = fresh(); delete m.Header_mc.text_tf.text; return m; }, "field:text"],
+		["a question that takes no user event", () => { const m = fresh(); delete m.ProcessUserEvent; return m; }, "call:ProcessUserEvent"],
+	];
+	for (const [what, make, word] of cases) expect(gate(make(), data) === word, what + ": " + word);
+	expect(gate(fresh(), null) === "data", "no feed: data");
+	expect(gate(fresh(), {}) === "data:uType", "a feed with no message type: data:uType");
+	expect(gate(fresh(), { uType: 2 }) === "", "an error is still a message type");
+});
+
+scenario("the card reads the game's message and offers Accept only when the game does", () => {
+	const t = loadExit();
+	const state = t.Exit.statics.state;
+	const modal = toyExit(toyGame(), { title: "QUITTER", head: "Modifications non enregistrees", body: "Enregistrer avant de quitter?" });
+	expect(same(state(modal, { uType: 0, sHeaderText: "$IGNORED", sBodyText: "$IGNORED" }), {
+		kind: 0, save: true, title: "QUITTER", head: "Modifications non enregistrees", body: "Enregistrer avant de quitter?",
+	}), "the game's own words win, and a nominal message keeps Accept");
+	expect(state(modal, { uType: 1 }).save === true && state(modal, { uType: 2 }).save === false, "a warning keeps Accept; an error does not");
+	expect(state(modal, { uType: 9 }).kind === 2 && state(modal, {}).kind === 2, "any other type, and a missing type, is the game's error case");
+	modal.Content_mc.ExitConfirmMessage_mc.Body_mc.text_tf.text = "";
+	expect(state(modal, { uType: 0, sBodyText: "$LeaveBody" }).body === "$LeaveBody", "an empty field falls back to the feed, which may still be a string key");
+});
+
+scenario("the exit card uses the builder's card, the flight-check message colors, and the game's words", () => {
+	const t = loadExit();
+	const r = shownExit(t, { title: "QUITTER", head: "Modifications", body: "Enregistrer?" }, { uType: 1 });
+	const texts = words(r.c);
+	expect(texts.includes("QUITTER") && texts.includes("Modifications") && texts.includes("Enregistrer?"), "the header and the message are the game's own words");
+	expect(same(texts.filter((x) => ["ACCEPT", "CANCEL MODIFICATION", "BACK"].includes(x)), ["ACCEPT", "CANCEL MODIFICATION", "BACK"]), "the three choices, in the game's order, from the game's string keys");
+	expect(same(hitsOf(r.c, "press").map((h) => h.data), ["Accept", "Exit", "Cancel"]), "each choice takes a press for the game's own user event");
+	expect(same(texts.filter((x) => ["E", "R", "ESC"].includes(x.toUpperCase())).map((x) => x.toUpperCase()), ["E", "R", "ESC"]), "each with the key the game bound");
+	const head = screen.textsOf(r.c).find((f) => f.text === "QUITTER");
+	expect(head.format.color === t.kit.accent, "the header is the builder's accent");
+	const msg = screen.textsOf(r.c).find((f) => f.text === "Modifications");
+	expect(msg.format.color === t.Kit.statics.ORANGE, "a warning uses the flight-check orange");
+	const own = r.c.graphics.shapes();
+	expect(own[0].op === "rect" && own[0].fill.color === 0 && own[0].fill.alpha > 0 && own[0].fill.alpha < 1, "a translucent dark sheet is drawn first");
+	const body = own.filter((s) => s.round && s.fill && s.fill.color === t.Kit.statics.FILL && s.x === 0 && s.y === 0);
+	expect(body.length === 1 && body[0].w === r.c.boxW, "then the builder's rounded card");
+	for (const f of screen.textsOf(r.c)) expect(f.x >= -8 && f.x + f.width <= r.c.boxW + 8 && f.y >= 0 && f.y + f.height <= r.c.boxH + 0.5, "\"" + f.text + "\" stays on the card");
+
+	const realPut = t.kit.put;
+	t.kit.put = function (field, text, size) {
+		const map = { "$ExitConfirmHeader": "Quitter", "$ACCEPT": "Valider", "$CANCEL MODIFICATION": "Annuler la modification", "$BACK": "Retour", "$LeaveBody": "Parte ora" };
+		return realPut.call(this, field, map[text] || text, size);
+	};
+	const translated = shownExit(t, { title: "", head: "", body: "" }, { uType: 0, sHeaderText: "", sBodyText: "$LeaveBody" });
+	delete t.kit.put;
+	const got = words(translated.c);
+	expect(got.includes("QUITTER") && got.includes("VALIDER") && got.includes("ANNULER LA MODIFICATION") && got.includes("RETOUR") && got.includes("Parte ora"), "a game that knows the keys shows its own words (" + got.join(" | ") + ")");
+	expect(!got.includes("EXIT") && !got.includes("ACCEPT") && !got.includes("BACK") && !got.includes("CANCEL MODIFICATION"), "and not the English fallback");
+
+	const err = shownExit(t, { head: "Cannot save", body: "A part is missing." }, { uType: 2 });
+	expect(same(hitsOf(err.c, "press").map((h) => h.data), ["Exit", "Cancel"]), "an error hides Accept, which the game has disabled");
+	expect(screen.textsOf(err.c).find((f) => f.text === "Cannot save").format.color === t.Kit.statics.RED, "and the message is the flight-check red");
+	expect(!words(err.c).includes("ACCEPT"), "Accept's label is not drawn");
+});
+
+scenario("a press hands the game its own user event and does not save or leave by itself", () => {
+	const t = loadExit();
+	const r = shownExit(t);
+	for (const ev of ["Accept", "Exit", "Cancel"]) {
+		r.modal.events = [];
+		r.calls.length = 0;
+		r.c.onAct("press", ev);
+		expect(same(r.modal.events, [ev + ":down", ev + ":up"]) && same(r.calls, ["press:" + ev, "mark:Exit"]), ev + " is the press and the release of the game's own event");
+	}
+	expect(!r.calls.some((c) => c.indexOf("ShipEditor_") >= 0) && !r.modal.events.some((e) => e.indexOf("ShipEditor_") >= 0), "the card sends no exit event of its own");
+});
+
+scenario("the hub draws the exit card over the game's question and leaves a broken one to the game", () => {
+	const t = loadExit();
+	const w = exitWorld(t, false);
+	w.hub.adapt();
+	expect(w.hub.vis.Exit === true && w.c.visible === true && hitsOf(w.c, "press").length === 3, "the card is drawn with the three choices");
+	expect(same(exitLines(w), ["EXIT styled"]), "one log line says so");
+	expect(w.covers.ExitConfirmation_mc === true && w.modal.visible === true, "the game's question is covered and stays visible, so its keys still reach it");
+	expect(!w.notes.some((n) => n.indexOf("Unsaved") >= 0 || n.indexOf("Save the ship") >= 0), "the message is not logged");
+	const drawn = w.c.gfx;
+	w.notes.length = 0;
+	w.hub.adapt();
+	expect(w.notes.length === 0 && w.c.gfx === drawn, "later passes log nothing and repaint nothing");
+	w.hub.hideAll = true;
+	w.hub.dirty.Exit = true;
+	w.hub.adapt();
+	expect(w.c.visible === true && hitsOf(w.c, "press").length === 3, "Hide all does not hide the game's question");
+	expect(t.Hub.proto.capturing.call(w.hub) === false, "the card holds no key");
+	w.hub.debugOn = false;
+	w.hub.textOwner = null;
+	w.hub.lastCancel = 0;
+	w.hub.lastOk = 0;
+	w.hub.lastTextEnd = -1000;
+	w.hub.assignOn = false;
+	w.hub.padAssignEvent = "";
+	const took = t.Hub.proto.wantsEvent.call(w.hub, "Accept", true);
+	expect(took === false, "Accept still belongs to the game's question");
+
+	const broken = exitWorld(t, true);
+	delete broken.modal.ProcessUserEvent;
+	broken.hub.adapt();
+	expect(broken.hub.vis.Exit === false && broken.c.visible === false && broken.covers.ExitConfirmation_mc === false, "a question Horizon cannot read stays the game's, uncovered");
+	expect(broken.hub.vis.Hangar === false && broken.notes.includes("EXIT vanilla why=call:ProcessUserEvent") && broken.notes.includes("HANGAR vanilla why=page:ExitConfirmation_mc"), "and the hangar page yields to it, with both reasons");
+
+	const styled = exitWorld(t, true, { uType: 2 });
+	styled.hub.adapt();
+	expect(styled.hub.vis.Hangar === true && styled.hub.vis.Exit === true && styled.c.visible === true, "a question Horizon draws sits on Horizon's hangar page");
+	expect(same(hitsOf(styled.c, "press").map((h) => h.data), ["Exit", "Cancel"]), "the error type still hides Accept");
+	expect(styled.covers.HangarInfoPanel_mc === true && styled.covers.ExitConfirmation_mc === true && styled.modal.visible === true, "the page and the question are covered, and the question stays visible");
+});
+
+scenario("when Horizon stands down the exit card goes with the panels", () => {
+	const t = loadExit();
+	const w = exitWorld(t, false);
+	w.hub.adapt();
+	const covers = [];
+	w.hub.cover = (name, on) => { covers.push(name + ":" + on); };
+	w.hub.layer = new screen.Sprite();
+	w.hub.notice = screen.build(t.Box, null, [t.kit]);
+	w.hub.layer.addChild(w.c);
+	w.hub.paintStepAside = () => {};
+	w.hub.stoodDown = false;
+	t.Hub.proto.standDown.call(w.hub);
+	expect(covers.includes("ExitConfirmation_mc:false"), "the game's question is uncovered with every other game clip");
+	expect(w.c.visible === false && w.c.hits.length === 0, "the card is emptied and hidden");
+	expect(t.Hub.proto.exitUp.call(w.hub) === false, "and holds no press");
+});
+
 console.log("");
 if (failed > 0) {
 	console.log("hangar_ui_test FAILED (" + failed + " of " + (failed + passed) + " checks)");
