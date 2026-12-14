@@ -234,6 +234,8 @@ function alertNames(h) { return h.hz27Alerts.map((a) => a.txt).join("|"); }
 	const lay = fnText(as, "hzAfLayoutChips").body;
 	expect(/var icons:Boolean = mode >= 2;/.test(lay) && /mode == 1 \|\| mode == 3/.test(lay), "icon column and icon row hide the title; icon row sits beside the card row");
 	expect(/this\.hzAfLayNow\(\)/.test(lay), "the chip layout reads the compact helper");
+	const layNow = fnText(as, "hzAfLayNow").body;
+	expect(/this\.hzCompact/.test(layNow) && !/PlanetCompact|hz34C\(/.test(layNow), "global Compact chooses the icon row; the planet card compact does not");
 	{
 		const now = host(as);
 		bindAll(now, as, ["hzAfLayNow"]);

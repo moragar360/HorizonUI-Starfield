@@ -4295,7 +4295,8 @@
          if(this.HorizonVitals_mc) { this.hzShow(this.HorizonVitals_mc,vitFull && this.hzShowVitals && this.hzRuleOk(this.hzRuleVitals)); }
          // planet pill is compact-friendly: also shown in compact mode
          if(this.HorizonEnv_mc) { this.hzShow(this.HorizonEnv_mc,(this.hzPillOn() ? cardBase : full) && this.hzShowPlanet && this.hzRuleOk(this.hzRulePlanet)); }
-         // 0.44.2: COMPACT keeps the affliction card. The chips switch to an icon row in hzAfLayNow.
+         // 0.44.2: the global F11 COMPACT switch (hzCompact) keeps the affliction card.
+         // The chips switch to an icon row in hzAfLayNow. The planet card's own compact does not.
          // The watch base (cardBase) still hides them in the hand scanner and when the HUD is hidden.
          if(this.HorizonAffl_mc) { this.hzShow(this.HorizonAffl_mc,cardBase && this.hzShowAfflictions && this.hzRuleOk(this.hzRuleAffl)); }
          if(this.HorizonQuest_mc) { this.hzShow(this.HorizonQuest_mc,!this.hz34C("Quests") && questBase && this.hzShowQuests && this.hzRuleOk(this.hzRuleQuests)); }
@@ -15336,8 +15337,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return v > 3 ? 3 : v;
       }
       // Purpose: the layout the live chips use.
-      // The F11 COMPACT button (the clock bar) used to hide the card. It now shows the existing
-      // icon-row chips (layout 3) and leaves the saved AfflictionLayout alone. Off uses that saved value.
+      // The global COMPACT switch at the top of F11 (hzSetPend.Compact, hit id "compact",
+      // INI key Compact) used to hide this card in hzRefreshVisibility. While that switch is on,
+      // the chips use the existing icon row (layout 3). The saved AfflictionLayout is not written.
+      // Off uses the saved value. The planet card compact (PlanetCompact / hz34C("Planet")) is separate
+      // and does not change this layout.
       // Inputs: hzCompact, hzAfLayout. Outputs: 0 through 3.
       // Dependencies: hzAfLayClamp. Author: Moragar. Last modified: 2026-12-14.
       private function hzAfLayNow() : int
