@@ -3431,6 +3431,7 @@ hsb::ProfileState g_profileState;
 //    when that fails, writes are refused for the rest of the visit. A share file with a NUL
 //    byte is refused, as no reply may carry one. A share write makes a new file and never
 //    replaces one: a name already taken fails with "exists" (hsb::kShareExists).
+//    SCHEMES STATE replaces only .HorizonSchemeState.ini (pins and deleted scheme names).
 // Logging: kind, verb and result only.
 // Purpose: the reply for a request whose run threw: a failure the movie reads as "not saved",
 //    or nothing when the request has no id. Never throws.
@@ -3477,6 +3478,66 @@ private:
 
 void EnsureDocs();
 
+// Purpose: read the scheme pin and deletion list.
+// Inputs: the Documents schemes\user folder. The file name is hsb::kSchemeStateName,
+//    not a name from the movie. Outputs: the file text (empty when there is no file
+//    yet) and true on success. A missing file is success. A path that fails the gate
+//    is refused. Dependencies: ShareDirs, BuilderFileMayTouch, ReadCapped.
+//    Called from the file job, not from a frame.
+// Author: Moragar. Last modified: 2026-12-14.
+bool ReadSchemeState(std::string& payload, std::string& fail)
+{
+	payload.clear();
+	fail.clear();
+	const auto dirs = ShareDirs("SCHEMES", "user");
+	if (dirs.empty()) {
+		fail = "waiting";
+		return false;
+	}
+	const std::wstring path = dirs.front() + WidenAscii(hsb::kSchemeStateName);
+	if (!hsb::BuilderFileMayTouch(NarrowPath(path), false)) {
+		fail = "refused";
+		return false;
+	}
+	if (!FileExists(path)) return true;
+	if (!ReadCapped(path, hsb::kMaxShareBytes, payload) || hsb::HasNul(payload)) {
+		payload.clear();
+		fail = "unreadable";
+		return false;
+	}
+	return true;
+}
+
+// Purpose: replace the scheme pin and deletion list. Scheme files are not replaced.
+// Inputs: the new body. Outputs: true when the flushed .tmp rename replaced the state
+//    file. An unprintable body or a path outside the user schemes folder is refused.
+// Dependencies: WriteReplace, BuilderFileMayTouch. The caller holds the write slot.
+// Author: Moragar. Last modified: 2026-12-14.
+bool WriteSchemeState(const std::string& body, std::string& fail)
+{
+	fail.clear();
+	if (!hsb::BodyPrintable(body) || body.size() > hsb::kMaxShareBytes) {
+		fail = "unprintable";
+		return false;
+	}
+	const auto dirs = ShareDirs("SCHEMES", "user");
+	if (dirs.empty()) {
+		fail = "waiting";
+		return false;
+	}
+	const std::wstring path = dirs.front() + WidenAscii(hsb::kSchemeStateName);
+	if (!hsb::BuilderFileMayTouch(NarrowPath(path), true)) {
+		fail = "refused";
+		return false;
+	}
+	EnsureDirsFor(path);
+	if (!WriteReplace(path, body)) {
+		fail = "failed";
+		return false;
+	}
+	return true;
+}
+
 std::string RunFileRequest(const std::string& line)
 {
 	try {
@@ -3487,7 +3548,7 @@ std::string RunFileRequest(const std::string& line)
 			return id.empty() ? std::string() : hsb::FileReply(id, false, "");
 		}
 		const hsb::FileVerb verb = hsb::CheckRequest(r);
-		const bool writes = verb == hsb::FileVerb::kProfileWrite || verb == hsb::FileVerb::kProfileBad || verb == hsb::FileVerb::kWrite;
+		const bool writes = verb == hsb::FileVerb::kProfileWrite || verb == hsb::FileVerb::kProfileBad || verb == hsb::FileVerb::kWrite || verb == hsb::FileVerb::kSchemeStateWrite;
 		NativeWrite guard("file", writes);
 		if (!guard.ok()) return hsb::FileReply(r.id, false, "busy");
 		bool ok = false;
@@ -3557,6 +3618,14 @@ std::string RunFileRequest(const std::string& line)
 			ok = wrote == hsb::MoveResult::kOk;
 			if (ok) payload = r.args[1];
 			else if (wrote == hsb::MoveResult::kExists) failReason = std::string(hsb::kShareExists);
+			break;
+		}
+		case hsb::FileVerb::kSchemeStateRead:
+			ok = ReadSchemeState(payload, failReason);
+			break;
+		case hsb::FileVerb::kSchemeStateWrite: {
+			const std::string body = hsb::UnescapeText(r.body);
+			ok = WriteSchemeState(body, failReason);
 			break;
 		}
 		case hsb::FileVerb::kBad:

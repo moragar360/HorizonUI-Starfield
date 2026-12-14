@@ -4918,10 +4918,17 @@ package
 
       // True while Horizon holds every press and key: a popup is open or was asked for
       // and is built on the next settle frame (later), a text field is typing, Arrange
-      // is up, or the browser holds the keys.
+      // is up, the browser holds the keys, or Colors is asking before a delete.
       internal function capturing():Boolean
       {
-         return this.pops.length > 0 || this.dueLater.length > 0 || this.textOwner != null || (this.arrange != null && this.arrange.visible) || this.browserKeys();
+         return this.pops.length > 0 || this.dueLater.length > 0 || this.textOwner != null || (this.arrange != null && this.arrange.visible) || this.browserKeys() || this.colorsAsking();
+      }
+
+      // True while the Colors delete question is up. The scrim stays down: the question
+      // is drawn in the Colors card, and this only holds Enter, Tab and the controller.
+      private function colorsAsking():Boolean
+      {
+         return this.colors != null && this.colors.asking == true;
       }
 
       // True while the browser holds the keys and the controller with no popup open:
@@ -5188,6 +5195,8 @@ package
                this.syncLog("enter");
                return;
             }
+            // Tab is the game's Cancel on a keyboard. While Colors asks, it cancels the delete.
+            if((param1 == "tab" || param1 == "tabprev") && this.colorsAsking()) { this.cancelTop("key"); return; }
          }
          if(this.arrange != null && this.arrange.visible)
          {
@@ -5273,6 +5282,7 @@ package
             if(!top.onKey("cancel")) { this.closePop(top,false); }
             return;
          }
+         if(this.colorsAsking()) { this.colors.onKey("cancel"); return; }
          if(this.browserKeys()) { this.browser.releaseKeys("cancel"); }
       }
 
@@ -5284,6 +5294,7 @@ package
          if(this.arrange != null && this.arrange.visible) { this.arrange.ok(); return; }
          var top:HsbBox = this.topPop();
          if(top != null) { top.onKey("ok"); return; }
+         if(this.colorsAsking()) { this.colors.onKey("ok"); return; }
          if(this.browserKeys()) { this.browser.onKey("ok"); }
       }
 

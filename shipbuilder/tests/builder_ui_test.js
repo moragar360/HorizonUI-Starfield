@@ -108,6 +108,24 @@ function load() {
 			tabKey: (s) => String(s).replace(/[^A-Za-z0-9]/g, ""),
 			spokenName: (s) => String(s),
 			words: (s) => String(s),
+			trim: (s) => String(s == null ? "" : s).replace(/^\s+|\s+$/g, ""),
+			safeName: (s, n) => {
+				const refused = "\"\\|;=[]#";
+				let out = "";
+				let space = false;
+				const src = String(s == null ? "" : s);
+				const cap = n == null ? 32 : n;
+				for (let i = 0; i < src.length && out.length < cap; i++) {
+					const code = src.charCodeAt(i);
+					if (code === 32 || code === 9 || code === 0xA0) { space = true; continue; }
+					const keep = code >= 32 && code !== 127 && !(code >= 0x80 && code < 0xA0) && !(code >= 0xD800 && code <= 0xDFFF) && code < 0xFFFE && refused.indexOf(src.charAt(i)) < 0;
+					if (!keep) continue;
+					if (space && out.length > 0 && out.length < cap - 1) out += " ";
+					space = false;
+					out += src.charAt(i);
+				}
+				return out;
+			},
 		},
 	});
 	const Kit = harness.loadClass(path.join(asDir, "HsbKit.as"), env);
@@ -1648,6 +1666,73 @@ scenario("choosing a scheme after leaving and reopening clears taken colors and 
 	w.colors.onAct("pvcancel", null);
 	w.run();
 	expect(w.near(w.g.part, PART_B) && w.colors.previewing === false && w.colors.taken === null, "CANCEL restores the ship and does not bring the taken colors back");
+});
+
+// Pins sort to the top in pin order. Delete is only for a scheme of yours, asks first,
+// and cancelling the previewed scheme puts the ship's colors back. The state file holds
+// the pins and the deletions; an exported scheme does not.
+scenario("pin any scheme, and delete only yours after a confirm that restores a preview", () => {
+	const t = load();
+	const w = colorGame(t, PART_A);
+	expect(w.open() > 0, "Colors opens");
+	const names = () => w.colors.schemes.map((s) => s.name);
+	expect(names().slice(0, 4).join("|") === "Frontier blue|Militia red|Stealth black|Corporate white", "starters stay in their built-in order (" + names().slice(0, 4).join("|") + ")");
+	w.colors.schemes.push({ name: "Darkish", source: "user", author: "", file: "Darkish.ini", slots: [[0.2, 0.3, 0.4], [0.1, 0.2, 0.3], [0.5, 0.1, 0.2]] });
+	w.colors.schemes.push({ name: "Yellowish", source: "user", author: "", file: "Yellowish.ini", slots: [[0.15, 0.8, 0.9], [0.14, 0.2, 0.8], [0.12, 0.1, 0.7]] });
+	w.colors.paint();
+	const hits = (id) => w.colors.hits.filter((h) => h.id === id).map((h) => h.data);
+	const dark = names().indexOf("Darkish");
+	const corp = names().indexOf("Corporate white");
+	expect(hits("schemepin").indexOf(corp) >= 0 && hits("schemepin").indexOf(dark) >= 0, "every scheme row has a pin");
+	expect(hits("schemedel").indexOf(dark) >= 0 && hits("schemedel").indexOf(corp) < 0, "only a scheme of yours has a delete mark");
+	w.colors.onAct("schemedel", corp);
+	expect(w.colors.asking === false && names().indexOf("Corporate white") >= 0, "a starter is not deleted and no question opens");
+	const writes = [];
+	w.hub.fileOp = (kind, args, body, cb) => {
+		writes.push({ kind, args: args.slice(), body });
+		if (cb) cb(true, "");
+	};
+	w.colors.onAct("schemepin", corp);
+	expect(names()[0] === "Corporate white", "the first pin moves to the top (" + names().join("|") + ")");
+	w.colors.onAct("schemepin", names().indexOf("Stealth black"));
+	expect(names()[0] === "Corporate white" && names()[1] === "Stealth black", "the next pin follows it, and the first stays first (" + names().slice(0, 3).join("|") + ")");
+	expect(writes.length === 2 && writes.every((x) => x.kind === "SCHEMES" && x.args[0] === "STATE" && x.args[1] === "WRITE" && x.body.indexOf("Pin=") >= 0 && x.body.indexOf("Slot") < 0),
+		"each pin writes the state file and not a scheme");
+	const exported = t.Colors.statics.schemeText({ name: "Corporate white", author: "", slots: w.colors.schemes[0].slots, pin: 1 });
+	expect(exported.indexOf("Pin=") < 0 && exported.indexOf("[Scheme]") === 0, "an export has no pin line");
+	w.colors.onAct("scheme", names().indexOf("Darkish"));
+	w.run();
+	expect(w.colors.previewing === true, "Darkish is previewed");
+	const before = w.g.part.map((c) => c.slice());
+	w.colors.onAct("schemedel", names().indexOf("Darkish"));
+	expect(w.colors.asking === true && w.colors.previewing === true, "delete asks and leaves the preview up");
+	w.colors.paint();
+	const said = screen.textsOf(w.colors).map((f) => f.text);
+	expect(said.indexOf("Delete Darkish?") >= 0 && said.indexOf("This can't be undone.") >= 0 && said.indexOf("DELETE") >= 0 && said.indexOf("CANCEL") >= 0,
+		"the card asks in the Accept/Cancel style (" + said.filter((s) => /Delete|undone|DELETE|CANCEL/.test(s)).join(" | ") + ")");
+	w.hub.keyName = (ev) => ev === "Accept" ? "Enter" : (ev === "Cancel" ? "Tab" : "");
+	w.colors.paint();
+	expect(screen.textsOf(w.colors).some((f) => f.text === "Enter") && screen.textsOf(w.colors).some((f) => f.text === "Tab"), "Enter deletes and Tab cancels");
+	w.colors.onKey("tab");
+	expect(w.colors.asking === false && w.colors.previewing === true && names().indexOf("Darkish") >= 0, "Tab cancels the question and keeps the scheme and the preview");
+	w.colors.onAct("schemedel", names().indexOf("Darkish"));
+	w.g.notes.length = 0;
+	w.colors.onKey("ok");
+	w.run();
+	expect(names().indexOf("Darkish") < 0 && w.colors.previewing === false && w.colors.asking === false, "Enter deletes Darkish and ends the preview");
+	expect(w.near(w.g.part, PART_A) && w.g.notes.indexOf("COLORS preview cancel") >= 0, "the ship's colors come back (" + JSON.stringify(w.g.part) + ")");
+	expect(writes[writes.length - 1].body.indexOf("Gone=Darkish.ini") >= 0 && writes[writes.length - 1].body.indexOf("Pin=Corporate white") >= 0, "the deletion is stored with the pins");
+	const round = t.Colors.statics.parseState(writes[writes.length - 1].body);
+	expect(round.gone.join("|") === "Darkish.ini" && round.pins[0] === "Corporate white", "the state file reads back");
+	w.colors.gone = round.gone;
+	w.hub.fileOp = (kind, args, body, cb) => {
+		if (cb) cb(true, "[Scheme]\nName=Darkish\nSlot1=0.2000,0.3000,0.4000\n");
+	};
+	w.colors.readScheme("user", "Darkish.ini");
+	expect(names().indexOf("Darkish") < 0, "reading the folder again does not bring a deleted scheme back");
+	expect(t.Colors.statics.phrase("de", "yes", "") !== "DELETE" && t.Colors.statics.phrase("ja", "body", "") !== "This can't be undone." && t.Colors.statics.mapLang("zhhans") === "zh-cn" && t.Colors.statics.mapLang("nope") === "en",
+		"the other languages have their own words, and an unknown language is English");
+	expect(before.length === 3, "the preview snapshot was taken");
 });
 
 scenario("a game that drops part of the first walk gets the missing slot once more, with no second press", () => {

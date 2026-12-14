@@ -1968,7 +1968,7 @@ function padWorld(extra) {
 		boxAt: (x) => (x < 500 ? w.browser : null),
 		act: (box, id, data) => { box.onAct(id, data); },
 	});
-	for (const name of ["wantsEvent", "wantsStick", "capturing", "browserKeys", "browserStep", "padEvent", "acceptTop", "cancelTop", "onKey", "onPointer", "onWheel", "topPop", "textGrace", "later", "runLater", "trail"]) w.hub[name] = P[name];
+	for (const name of ["wantsEvent", "wantsStick", "capturing", "colorsAsking", "browserKeys", "browserStep", "padEvent", "acceptTop", "cancelTop", "onKey", "onPointer", "onWheel", "topPop", "textGrace", "later", "runLater", "trail"]) w.hub[name] = P[name];
 	// The hub's real queue of popups asked for: nothing is built until a frame runs.
 	w.hub.dueLater = [];
 	// The probe's marks (trail) are off, as with Probe=0: no plugin callback, no host.

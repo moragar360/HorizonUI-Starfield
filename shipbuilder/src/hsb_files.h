@@ -8,9 +8,11 @@
 //    "user" only; names are letters, digits, space, dash and underscore with the kind's
 //    extension; sizes are capped. Nothing is ever deleted; a profile write keeps a .bak copy
 //    (see hsb_profile.h); a shared file is never replaced: a WRITE to a name already taken
-//    fails with kShareExists. No reply carries a NUL byte.
+//    fails with kShareExists. The one exception is SCHEMES STATE, which reads and replaces
+//    only .HorizonSchemeState.ini (pin order and deleted scheme file names). That name is
+//    not a legal scheme file name, so a scheme write cannot reach it. No reply carries a NUL byte.
 // Dependencies: hsb_guard.h (path folding); no game or Windows calls.
-// Author: Moragar. Last modified: 2026-11-08.
+// Author: Moragar. Last modified: 2026-12-14.
 
 #include "hsb_guard.h"
 
@@ -181,7 +183,11 @@ inline bool SafeShareName(std::string_view name, std::string_view kind)
 	return true;
 }
 
-enum class FileVerb { kBad, kProfileRead, kProfileWrite, kProfileBad, kList, kRead, kWrite };
+enum class FileVerb { kBad, kProfileRead, kProfileWrite, kProfileBad, kList, kRead, kWrite, kSchemeStateRead, kSchemeStateWrite };
+
+// The pin and deletion list. A leading dot keeps it out of SafeShareName, so LIST and
+// scheme WRITE never treat it as a scheme. It lives in schemes\user next to the schemes.
+inline constexpr std::string_view kSchemeStateName = ".HorizonSchemeState.ini";
 
 // Purpose: check a request against the rules above. Outputs: what to do, or kBad.
 inline FileVerb CheckRequest(const FileRequest& r)
@@ -195,6 +201,13 @@ inline FileVerb CheckRequest(const FileRequest& r)
 	}
 	if (r.kind != "PILLS" && r.kind != "SCHEMES") return FileVerb::kBad;
 	if (r.verb == "LIST") return r.args.empty() ? FileVerb::kList : FileVerb::kBad;
+	// STATE names no file. The plugin reads and replaces only kSchemeStateName.
+	if (r.verb == "STATE") {
+		if (r.kind != "SCHEMES" || r.args.size() != 1) return FileVerb::kBad;
+		if (r.args[0] == "READ") return r.body.empty() ? FileVerb::kSchemeStateRead : FileVerb::kBad;
+		if (r.args[0] == "WRITE") return r.body.size() <= kMaxShareBytes * 2 ? FileVerb::kSchemeStateWrite : FileVerb::kBad;
+		return FileVerb::kBad;
+	}
 	if (r.args.size() != 2 || !FolderOk(r.args[0]) || !SafeShareName(r.args[1], r.kind)) return FileVerb::kBad;
 	if (r.verb == "READ") return FileVerb::kRead;
 	if (r.verb == "WRITE") {

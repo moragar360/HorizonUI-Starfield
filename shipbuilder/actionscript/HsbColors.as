@@ -1,6 +1,7 @@
 package
 {
    import flash.display.Graphics;
+   import flash.system.Capabilities;
    import flash.text.TextField;
 
    // Purpose: the Colors panel from gold mockups 6 and 7, in the browser's slot while the game's
@@ -21,7 +22,11 @@ package
    //    is not selected, so TAKE FROM PART copies the colors of the parts selected now and
    //    APPLY TAKEN previews them later. Closing Colors keeps that copy, so other parts can
    //    be selected and Colors opened again. Choosing a scheme drops the copy: the scheme
-   //    is then what applies, and APPLY TAKEN is hidden. Hex values are worked out from hue, saturation and
+   //    is then what applies, and APPLY TAKEN is hidden. Any scheme can be pinned; pinned
+   //    rows sort to the top in pin order. A scheme of yours can be deleted after a
+   //    confirm; a starter cannot. Pins and those deletions are kept in
+   //    schemes\user\.HorizonSchemeState.ini. Scheme files are never rewritten or removed.
+   //    Hex values are worked out from hue, saturation and
    //    brightness (marked with ~). Applying a scheme steps the
    //    picker through its slots one frame at a time, waits until the game reports that
    //    slot's hue, saturation and brightness (a tab index alone is not a color), then
@@ -99,6 +104,16 @@ package
       // scheme is then what applies. Null until something was taken, and after a scheme.
       private var taken:Array = null;
       private var takenNote:String = "";
+      // Pin order (scheme names) and the user scheme files removed from the list.
+      // Kept in memory across a close, and in the schemes state file across a visit.
+      private var pins:Array;
+      private var gone:Array;
+      // True while the delete question is up. The hub then holds Enter and Tab.
+      internal var asking:Boolean = false;
+      private var askAt:int = -1;
+      private var stateReady:Boolean = false;
+      // The player's language, read once. Empty until the first phrase is drawn.
+      private var lang:String = "";
       private var nameText:String = "";
       private var listed:Boolean = false;
       private var note1:String = "";
@@ -121,6 +136,8 @@ package
          this.grads = {};
          this.steps = [];
          this.schemes = [];
+         this.pins = [];
+         this.gone = [];
          var i:int = 0;
          while(i < STARTERS.length)
          {
@@ -313,6 +330,11 @@ package
          this.openSlot = -1;
          this.naming = false;
          this.nameMode = "save";
+         // The question holds Enter and Tab. Closing the picker must let them go on the next settle.
+         var wasAsking:Boolean = this.asking;
+         this.asking = false;
+         this.askAt = -1;
+         if(wasAsking) { this.hsb.mark("Colors"); }
          this.exported = null;
          this.slots = {};
          // A slider value held for the next tick must not reach the next Colors visit.
@@ -326,6 +348,7 @@ package
       private function loadSchemes():void
       {
          this.listed = true;
+         this.loadState();
          var self:HsbColors = this;
          this.hsb.fileOp("SCHEMES",["LIST"],"",function(param1:Boolean, param2:String):void
          {
@@ -351,9 +374,12 @@ package
             if(s == null) { return; }
             s.source = param1 == "user" ? "user" : "pack";
             s.file = param2;
+            // A scheme the player deleted stays gone, even when its file is still in the folder.
+            if(param1 == "user" && self.isGone(param2)) { return; }
             var at:int = self.schemeByName(String(s.name));
             if(at >= 0 && String(self.schemes[at].source) != "starter") { self.schemes[at] = s; }
             else if(at < 0) { self.schemes.push(s); }
+            if(self.stateReady) { self.orderSchemes(); }
             self.hsb.mark("Colors");
          });
       }
@@ -777,6 +803,374 @@ package
          });
       }
 
+      // ---- pin and delete ------------------------------------------------------------------
+
+      // The ten interface languages. American English is the source. A code the game does
+      // not use falls back to English. {name} is the scheme's name.
+      private static const WORDS:Object = {
+         "en":{"ask":"Delete {name}?","body":"This can't be undone.","yes":"DELETE","no":"CANCEL"},
+         "de":{"ask":"{name} l\u00f6schen?","body":"Das kann nicht r\u00fcckg\u00e4ngig gemacht werden.","yes":"L\u00d6SCHEN","no":"ABBRECHEN"},
+         "fr":{"ask":"Supprimer {name} ?","body":"Cette action est d\u00e9finitive.","yes":"SUPPRIMER","no":"ANNULER"},
+         "it":{"ask":"Eliminare {name}?","body":"L'operazione non pu\u00f2 essere annullata.","yes":"ELIMINA","no":"ANNULLA"},
+         "es":{"ask":"\u00bfEliminar {name}?","body":"Esto no se puede deshacer.","yes":"ELIMINAR","no":"CANCELAR"},
+         "es-mx":{"ask":"\u00bfEliminar {name}?","body":"Esto no se puede deshacer.","yes":"ELIMINAR","no":"CANCELAR"},
+         "ja":{"ask":"{name} \u3092\u524a\u9664\u3057\u307e\u3059\u304b?","body":"\u3053\u306e\u64cd\u4f5c\u306f\u53d6\u308a\u6d88\u305b\u307e\u305b\u3093\u3002","yes":"\u524a\u9664","no":"\u30ad\u30e3\u30f3\u30bb\u30eb"},
+         "pl":{"ask":"Usun\u0105\u0107 {name}?","body":"Tej operacji nie mo\u017cna cofn\u0105\u0107.","yes":"USU\u0143","no":"ANULUJ"},
+         "pt-br":{"ask":"Excluir {name}?","body":"Isso n\u00e3o pode ser desfeito.","yes":"EXCLUIR","no":"CANCELAR"},
+         "zh-cn":{"ask":"\u5220\u9664 {name}?","body":"\u6b64\u64cd\u4f5c\u65e0\u6cd5\u64a4\u9500\u3002","yes":"\u5220\u9664","no":"\u53d6\u6d88"}
+      };
+
+      // Purpose: map a game language code onto one of the ten tables.
+      // Inputs: a code such as en, de, jp, ptbr, zhhans, es-mx. Outputs: a WORDS key.
+      //    Unknown codes are English. Dependencies: none. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-14.
+      internal static function mapLang(param1:String):String
+      {
+         var code:String = param1 == null ? "" : String(param1).toLowerCase();
+         if(code == "jp") { return "ja"; }
+         if(code == "pt" || code == "ptbr" || code == "pt_br") { return "pt-br"; }
+         if(code == "zh" || code == "zhhans" || code == "zh_cn" || code == "zh-hans") { return "zh-cn"; }
+         if(code == "esmx" || code == "latam" || code == "es_mx") { return "es-mx"; }
+         return WORDS[code] != null ? code : "en";
+      }
+
+      // Purpose: one phrase in the player's language, with the scheme name filled in.
+      // Inputs: language code, phrase id (ask, body, yes, no), scheme name or "".
+      // Outputs: the phrase. A missing table or id uses English. Dependencies: WORDS, mapLang.
+      // Author: Moragar. Last modified: 2026-12-14.
+      internal static function phrase(param1:String, param2:String, param3:String):String
+      {
+         var table:Object = WORDS[mapLang(param1)];
+         if(table == null) { table = WORDS["en"]; }
+         var text:String = table[param2] != null ? String(table[param2]) : "";
+         if(text.length == 0 && WORDS["en"][param2] != null) { text = String(WORDS["en"][param2]); }
+         var name:String = param3 != null ? param3 : "";
+         return text.split("{name}").join(name);
+      }
+
+      // The language, the first time a phrase is drawn. Capabilities is the player's
+      // game language. A player without it sees English. Not read again after that.
+      private function playerLang():String
+      {
+         if(this.lang.length > 0) { return this.lang; }
+         var raw:String = "";
+         try { raw = String(Capabilities.language); }
+         catch(err:*) { raw = ""; }
+         this.lang = mapLang(raw);
+         return this.lang;
+      }
+
+      private function words(param1:String, param2:String = ""):String
+      {
+         return phrase(this.playerLang(),param1,param2);
+      }
+
+      // A user scheme file name: the same letters the DLL accepts, plus .ini.
+      private static function fileOk(param1:String):Boolean
+      {
+         if(param1 == null || param1.length < 5 || param1.length > 44) { return false; }
+         if(param1.substring(param1.length - 4) != ".ini") { return false; }
+         var stem:String = param1.substring(0,param1.length - 4);
+         if(stem.length == 0 || stem.charAt(0) == " " || stem.charAt(stem.length - 1) == " ") { return false; }
+         var i:int = 0;
+         while(i < stem.length)
+         {
+            var c:int = stem.charCodeAt(i);
+            var ok:Boolean = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 32 || c == 45 || c == 95;
+            if(!ok) { return false; }
+            i++;
+         }
+         return true;
+      }
+
+      private function nameAt(param1:Array, param2:String):int
+      {
+         if(param1 == null) { return -1; }
+         var want:String = param2.toLowerCase();
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            if(String(param1[i]).toLowerCase() == want) { return i; }
+            i++;
+         }
+         return -1;
+      }
+
+      private function isGone(param1:String):Boolean
+      {
+         return this.nameAt(this.gone,param1) >= 0;
+      }
+
+      private function pinIndex(param1:String):int
+      {
+         return this.nameAt(this.pins,param1);
+      }
+
+      // Purpose: the state file text. Pin lines are scheme names in pin order. Gone
+      //    lines are user scheme file names. Export of a scheme does not use this.
+      // Inputs: the pin names and the gone file names. Outputs: an ini body. Names
+      //    that are not safe are left out. Dependencies: fileOk, safeName.
+      // Author: Moragar. Last modified: 2026-12-14.
+      internal static function stateText(param1:Array, param2:Array):String
+      {
+         var out:String = "[State]\n";
+         var i:int = 0;
+         var n:int = 0;
+         while(param1 != null && i < param1.length && n < 48)
+         {
+            var name:String = HsbPillModel.safeName(String(param1[i]),NAME_MAX);
+            if(name.length > 0) { out += "Pin=" + name + "\n"; n++; }
+            i++;
+         }
+         i = 0;
+         n = 0;
+         while(param2 != null && i < param2.length && n < 64)
+         {
+            var file:String = String(param2[i]);
+            if(fileOk(file)) { out += "Gone=" + file + "\n"; n++; }
+            i++;
+         }
+         return out;
+      }
+
+      // Purpose: read the state file text back into pin order and gone file names.
+      // Inputs: the file body. Outputs: {pins, gone}. A missing or huge body is empty.
+      //    Pin= and Gone= are the only keys. Dependencies: safeName, fileOk.
+      // Author: Moragar. Last modified: 2026-12-14.
+      internal static function parseState(param1:String):Object
+      {
+         var pins:Array = [];
+         var gone:Array = [];
+         var out:Object = {"pins":pins,"gone":gone};
+         if(param1 == null || param1.length == 0 || param1.length > 8000) { return out; }
+         var lines:Array = param1.split("\r").join("").split("\n");
+         var i:int = 0;
+         while(i < lines.length && i < 200)
+         {
+            var line:String = HsbPillModel.trim(String(lines[i]));
+            i++;
+            if(line.length == 0 || line.charAt(0) == ";" || line.charAt(0) == "[") { continue; }
+            var eq:int = line.indexOf("=");
+            if(eq < 1) { continue; }
+            var key:String = HsbPillModel.trim(line.substring(0,eq)).toLowerCase();
+            var val:String = HsbPillModel.trim(line.substring(eq + 1));
+            if(key == "pin" && pins.length < 48)
+            {
+               var name:String = HsbPillModel.safeName(val,NAME_MAX);
+               if(name.length > 0)
+               {
+                  var seen:Boolean = false;
+                  var p:int = 0;
+                  while(p < pins.length) { if(String(pins[p]).toLowerCase() == name.toLowerCase()) { seen = true; } p++; }
+                  if(!seen) { pins.push(name); }
+               }
+            }
+            else if(key == "gone" && gone.length < 64 && fileOk(val))
+            {
+               var have:Boolean = false;
+               var g:int = 0;
+               while(g < gone.length) { if(String(gone[g]).toLowerCase() == val.toLowerCase()) { have = true; } g++; }
+               if(!have) { gone.push(val); }
+            }
+         }
+         return out;
+      }
+
+      // Purpose: read the pin and deletion list once per scheme listing.
+      // Inputs: none. Outputs: pins, gone, and the list reordered when the reply arrives.
+      //    A missing file is an empty list. The read is one file request, not a frame.
+      // Dependencies: fileOp, parseState, applyGone, orderSchemes.
+      // Author: Moragar. Last modified: 2026-12-14.
+      private function loadState():void
+      {
+         var self:HsbColors = this;
+         this.hsb.fileOp("SCHEMES",["STATE","READ"],"",function(param1:Boolean, param2:String):void
+         {
+            if(!param1)
+            {
+               self.stateReady = true;
+               self.hsb.note("SCHEMES state failed");
+               self.hsb.mark("Colors");
+               return;
+            }
+            var parsed:Object = parseState(param2);
+            self.pins = parsed.pins as Array;
+            self.gone = parsed.gone as Array;
+            if(self.pins == null) { self.pins = []; }
+            if(self.gone == null) { self.gone = []; }
+            self.stateReady = true;
+            self.applyGone();
+            self.orderSchemes();
+            self.hsb.mark("Colors");
+            self.hsb.note("SCHEMES state n=" + self.pins.length + " gone=" + self.gone.length);
+         });
+      }
+
+      // Purpose: write pins and deletions after a pin or a delete. Nothing else writes it.
+      // Inputs: pins, gone. Outputs: one STATE WRITE. The DLL replaces that one file.
+      //    The log is a count, never a name or the file body.
+      // Dependencies: fileOp, stateText. Author: Moragar. Last modified: 2026-12-14.
+      private function saveState():void
+      {
+         if(this.pins == null) { this.pins = []; }
+         if(this.gone == null) { this.gone = []; }
+         var text:String = stateText(this.pins,this.gone);
+         var self:HsbColors = this;
+         this.hsb.fileOp("SCHEMES",["STATE","WRITE"],text,function(param1:Boolean, param2:String):void
+         {
+            self.hsb.note(param1 ? "SCHEMES state saved" : "SCHEMES state failed");
+         });
+      }
+
+      // Drop user schemes whose files were deleted, and keep the chosen scheme if it remains.
+      private function applyGone():void
+      {
+         var keep:String = "";
+         if(this.chosen >= 0 && this.chosen < this.schemes.length && this.schemes[this.chosen] != null && !this.isGone(String(this.schemes[this.chosen].file)))
+         {
+            keep = String(this.schemes[this.chosen].name);
+         }
+         var i:int = this.schemes.length - 1;
+         while(i >= 0)
+         {
+            var s:Object = this.schemes[i];
+            if(s != null && String(s.source) == "user" && this.isGone(String(s.file))) { this.schemes.splice(i,1); }
+            i--;
+         }
+         this.chosen = keep.length > 0 ? this.schemeByName(keep) : -1;
+      }
+
+      // Purpose: pinned schemes first, in pin order, then the others in their old order.
+      // Inputs: pins, schemes, chosen. Outputs: schemes reordered and chosen following
+      //    the same scheme. Dependencies: schemeByName. Called when a pin changes, a
+      //    scheme arrives, or the state file is read. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-14.
+      private function orderSchemes():void
+      {
+         if(this.pins == null) { this.pins = []; }
+         var keep:String = "";
+         if(this.chosen >= 0 && this.chosen < this.schemes.length && this.schemes[this.chosen] != null) { keep = String(this.schemes[this.chosen].name); }
+         var next:Array = [];
+         var used:Object = {};
+         var i:int = 0;
+         while(i < this.pins.length)
+         {
+            var at:int = this.schemeByName(String(this.pins[i]));
+            if(at >= 0 && used[at] != true)
+            {
+               next.push(this.schemes[at]);
+               used[at] = true;
+            }
+            i++;
+         }
+         i = 0;
+         while(i < this.schemes.length)
+         {
+            if(used[i] != true) { next.push(this.schemes[i]); }
+            i++;
+         }
+         this.schemes = next;
+         this.chosen = keep.length > 0 ? this.schemeByName(keep) : -1;
+      }
+
+      // Purpose: pin or unpin the scheme at this index. A pin is added at the end of
+      //    the pin order, so the first pin stays at the top. Starters and yours both pin.
+      // Inputs: the scheme index. Outputs: pins, the reordered list, one state write.
+      // Dependencies: orderSchemes, saveState. Author: Moragar. Last modified: 2026-12-14.
+      private function togglePin(param1:int):void
+      {
+         var s:Object = param1 >= 0 && param1 < this.schemes.length ? this.schemes[param1] : null;
+         if(s == null) { return; }
+         if(this.pins == null) { this.pins = []; }
+         var name:String = String(s.name);
+         var at:int = this.pinIndex(name);
+         if(at >= 0) { this.pins.splice(at,1); }
+         else { this.pins.push(name); }
+         this.scroll = 0;
+         this.orderSchemes();
+         this.saveState();
+         this.hsb.note("SCHEMES pin n=" + this.pins.length);
+      }
+
+      private function dropPin(param1:String):void
+      {
+         var at:int = this.pinIndex(param1);
+         if(at >= 0) { this.pins.splice(at,1); }
+      }
+
+      private function addGone(param1:String):void
+      {
+         if(!fileOk(param1)) { return; }
+         if(this.gone == null) { this.gone = []; }
+         if(this.isGone(param1) || this.gone.length >= 64) { return; }
+         this.gone.push(param1);
+      }
+
+      // Purpose: ask before deleting a scheme of yours. Starters and packs are refused.
+      // Inputs: the scheme index. Outputs: the confirm card (asking). No file write yet.
+      // Dependencies: fileOk. Author: Moragar. Last modified: 2026-12-14.
+      private function askDelete(param1:int):void
+      {
+         var s:Object = param1 >= 0 && param1 < this.schemes.length ? this.schemes[param1] : null;
+         if(s == null || String(s.source) != "user" || !fileOk(String(s.file))) { return; }
+         if(this.naming)
+         {
+            this.naming = false;
+            this.nameMode = "save";
+            this.hsb.endText(this);
+         }
+         this.askAt = param1;
+         this.asking = true;
+         this.hsb.note("SCHEMES delete ask");
+         // One settle publishes capture, so Enter and Tab reach this question. It is not a frame loop.
+         this.hsb.mark("Colors");
+      }
+
+      private function dismissDelete():void
+      {
+         if(!this.asking) { return; }
+         this.asking = false;
+         this.askAt = -1;
+         this.hsb.note("SCHEMES delete cancel");
+         this.hsb.mark("Colors");
+      }
+
+      // Purpose: delete the scheme the player confirmed.
+      // Inputs: askAt. Outputs: the scheme leaves the list; its file name is recorded
+      //    as gone; one state write. When that scheme is the preview, the preview is
+      //    cancelled first so the ship's colors come back. A starter never reaches here.
+      // Dependencies: cancelPreview, saveState, orderSchemes.
+      // Author: Moragar. Last modified: 2026-12-14.
+      private function commitDelete():void
+      {
+         if(!this.asking) { return; }
+         var at:int = this.askAt;
+         this.asking = false;
+         this.askAt = -1;
+         var s:Object = at >= 0 && at < this.schemes.length ? this.schemes[at] : null;
+         if(s == null || String(s.source) != "user" || !fileOk(String(s.file)))
+         {
+            this.hsb.note("SCHEMES delete refused");
+            return;
+         }
+         var previewed:Boolean = this.previewing && this.chosen == at;
+         var keep:String = "";
+         if(!previewed && this.chosen >= 0 && this.chosen != at && this.schemes[this.chosen] != null) { keep = String(this.schemes[this.chosen].name); }
+         var name:String = String(s.name);
+         var file:String = String(s.file);
+         if(previewed) { this.cancelPreview(); }
+         this.chosen = -1;
+         this.schemes.splice(at,1);
+         this.dropPin(name);
+         this.addGone(file);
+         this.orderSchemes();
+         if(keep.length > 0) { this.chosen = this.schemeByName(keep); }
+         this.saveState();
+         this.hsb.note("SCHEMES delete ok");
+         // The preview restore is steps on the settle that is already used for a color walk.
+         this.hsb.mark("Colors");
+      }
+
       // ---- paint ---------------------------------------------------------------------------
 
       internal function paint():void
@@ -879,7 +1273,7 @@ package
          this.iconButton(ex,y,"export","EXPORT","export");
          this.iconButton(ex - 10 - this.iconButtonWidth("IMPORT"),y,"import","IMPORT","import");
          y += k.u(26) + 14;
-         var boxH:Number = this.previewing || this.exported != null || this.note1.length > 0 ? k.u(132) : 0;
+         var boxH:Number = this.asking || this.previewing || this.exported != null || this.note1.length > 0 ? k.u(132) : 0;
          var listBottom:Number = h - 16 - boxH;
          var rowH:Number = k.u(52);
          this.rowsShown = Math.max(1,int((listBottom - y) / rowH));
@@ -1094,14 +1488,31 @@ package
          var src:String = String(s.source) == "starter" ? "Starter" : (String(s.source) == "user" ? "Yours" : "Imported" + (String(s.author).length > 0 ? " \u00B7 by " + String(s.author) : ""));
          k.label(this,param2 + 88,param3 + 4,String(s.name),15,HsbKit.TEXT,true,0,param4 - 88 - 130);
          k.label(this,param2 + 88,param3 + 4 + k.u(21),src,13,HsbKit.MUTED,false,0,param4 - 88 - 130);
+         // The pin and, for a scheme of yours, the delete mark sit in the gutter the
+         // status word already reserved. The name's size and width are unchanged.
+         var userRow:Boolean = String(s.source) == "user" && fileOk(String(s.file));
+         var pinned:Boolean = this.pinIndex(String(s.name)) >= 0;
+         var mark:Number = 14;
+         var reserve:Number = mark + 8 + (userRow ? mark + 6 : 0);
          if(sel)
          {
             var tag:TextField = k.text(13,this.previewing ? k.accent : HsbKit.GREEN,true,1.5,"right");
             k.put(tag,this.previewing ? "PREVIEWING" : "EXPORTED");
-            tag.width = 130;
-            this.add(tag,param2 + param4 - 12 - 130,param3 + (param5 - tag.height) / 2);
+            var tagW:Number = 130 - reserve;
+            if(tagW < 40) { tagW = 40; }
+            tag.width = tagW;
+            this.add(tag,param2 + param4 - 12 - reserve - tagW,param3 + (param5 - tag.height) / 2);
+         }
+         var iy:Number = param3 + (param5 - mark) / 2;
+         var pinX:Number = param2 + param4 - 12 - reserve;
+         k.icon(g,pinned ? "pin" : "pinOff",pinX,iy,mark,pinned ? k.accent : HsbKit.MUTED,1);
+         if(userRow)
+         {
+            k.icon(g,"x",pinX + mark + 6,iy,mark,HsbKit.RED,1);
          }
          if(this.allKnown() || this.tabs.length > 0) { this.hit(param2,param3,param4,param5,"scheme",param1); }
+         this.hit(pinX - 4,param3,mark + 8,param5,"schemepin",param1);
+         if(userRow) { this.hit(pinX + mark + 2,param3,mark + 10,param5,"schemedel",param1); }
       }
 
       // Mockup 6 (preview), mockup 7 (exported) or a failure note.
@@ -1110,6 +1521,20 @@ package
          var k:HsbKit = this.kit;
          var g:Graphics = this.gfx;
          var pad:Number = 16;
+         if(this.asking)
+         {
+            var target:Object = this.askAt >= 0 && this.askAt < this.schemes.length ? this.schemes[this.askAt] : null;
+            var who:String = target != null ? String(target.name) : "";
+            k.fill(g,param1,param2,param3,param4,10,0x14181C,1);
+            k.outline(g,param1,param2,param3,param4,10,k.accentDim(0.55),1);
+            k.label(this,param1 + pad,param2 + 14,this.words("ask",who),15,HsbKit.TEXT,true,0,param3 - pad * 2);
+            k.label(this,param1 + pad,param2 + 14 + k.u(24),this.words("body"),13,HsbKit.LABEL,false,0,param3 - pad * 2);
+            var dh:Number = k.u(30);
+            var dy:Number = param2 + param4 - dh - 12;
+            var dw:Number = this.capButton(param1 + param3 - pad,dy,this.hsb.keyName("Accept"),this.words("yes"),"deleteyes",true);
+            this.capButton(param1 + param3 - pad - dw - 10,dy,this.hsb.keyName("Cancel"),this.words("no"),"deleteno",false);
+            return;
+         }
          if(this.previewing)
          {
             var what:String = this.chosen >= 0 && this.schemes[this.chosen] != null ? String(this.schemes[this.chosen].name) : "Taken colors";
@@ -1234,6 +1659,7 @@ package
 
       override internal function onWheel(param1:Number, param2:Number, param3:Number):void
       {
+         if(this.asking) { return; }
          this.scroll = HorizonShipBuilder.clampInt(this.scroll - int(param1),0,Math.max(0,this.schemes.length - this.rowsShown));
          this.paint();
       }
@@ -1254,6 +1680,14 @@ package
 
       override internal function onKey(param1:String):Boolean
       {
+         // Enter confirms the delete. Tab, Esc and the game's Cancel leave it.
+         if(this.asking)
+         {
+            if(param1 == "ok") { this.commitDelete(); }
+            else if(param1 == "cancel" || param1 == "tab" || param1 == "tabprev") { this.dismissDelete(); }
+            this.paint();
+            return true;
+         }
          if(!this.naming) { return false; }
          if(param1 == "bksp") { this.nameText = this.nameText.substring(0,Math.max(0,this.nameText.length - 1)); }
          else if(param1 == "ok") { this.onAct("namesave",null); return true; }
@@ -1264,6 +1698,13 @@ package
 
       override internal function onAct(param1:String, param2:*):void
       {
+         if(this.asking)
+         {
+            if(param1 == "deleteyes") { this.commitDelete(); }
+            else if(param1 == "deleteno") { this.dismissDelete(); }
+            this.paint();
+            return;
+         }
          switch(param1)
          {
             case "slot":
@@ -1284,6 +1725,8 @@ package
                if(!this.allKnown()) { this.note1 = "Reading the current colors \u00B7 try again in a moment"; break; }
                this.preview(int(param2));
                break;
+            case "schemepin": this.togglePin(int(param2)); break;
+            case "schemedel": this.askDelete(int(param2)); break;
             case "accept": this.acceptPreview(); break;
             case "pvcancel": this.cancelPreview(); break;
             case "save":

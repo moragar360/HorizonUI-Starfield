@@ -699,6 +699,12 @@ static void CheckFiles()
 		"writes go to user only");
 	Expect(verb("13\tPILLS\tREAD\tsaves\ta.json\t") == hsb::FileVerb::kBad && verb("14\tOTHER\tREAD\tuser\ta.json\t") == hsb::FileVerb::kBad &&
 		verb("15\tPILLS\tDELETE\tuser\ta.json\t") == hsb::FileVerb::kBad, "other folders, kinds and verbs are refused");
+	Expect(verb("19\tSCHEMES\tSTATE\tREAD\t") == hsb::FileVerb::kSchemeStateRead && verb("20\tSCHEMES\tSTATE\tWRITE\t[State]\n") == hsb::FileVerb::kSchemeStateWrite,
+		"scheme state is a read or a replace of the one state file");
+	Expect(verb("21\tPILLS\tSTATE\tREAD\t") == hsb::FileVerb::kBad && verb("22\tSCHEMES\tSTATE\tREAD\textra\t") == hsb::FileVerb::kBad &&
+		verb("23\tSCHEMES\tSTATE\tWRITE\tuser\tx.ini\t") == hsb::FileVerb::kBad && verb("24\tSCHEMES\tWRITE\tuser\t.HorizonSchemeState.ini\t[State]\n") == hsb::FileVerb::kBad,
+		"state cannot name a scheme file, and a scheme write cannot name the state file");
+	Expect(!hsb::SafeShareName(std::string(hsb::kSchemeStateName), "SCHEMES"), "the state file name is not a scheme file name");
 	Expect(verb("16\tPILLS\tWRITE\tuser\ta.json\t" + std::string(hsb::kMaxShareBytes * 2 + 1, 'x')) == hsb::FileVerb::kBad, "share writes are capped");
 	{
 		hsb::FileRequest big;
@@ -729,8 +735,10 @@ static void CheckFiles()
 	Expect(hsb::BuilderFileMayTouch(docs + "ShipBuilderPills.json", true) && hsb::BuilderFileMayTouch(docs + "ShipBuilderPills.json.tmp", true) &&
 		hsb::BuilderFileMayTouch(docs + "ShipBuilderPills.bak", true) && hsb::BuilderFileMayTouch(docs + "ShipBuilderPills.bad.json", true),
 		"the profile, its temp, backup and bad copy may be written in Documents");
-	Expect(hsb::BuilderFileMayTouch(docs + "pills\\user\\a.json", true) && hsb::BuilderFileMayTouch(docs + "schemes\\user\\b.ini", true),
-		"user shares may be written in Documents");
+	Expect(hsb::BuilderFileMayTouch(docs + "pills\\user\\a.json", true) && hsb::BuilderFileMayTouch(docs + "schemes\\user\\b.ini", true) &&
+		hsb::BuilderFileMayTouch(docs + "schemes\\user\\" + std::string(hsb::kSchemeStateName), true) &&
+		!hsb::BuilderFileMayTouch(game + "schemes\\user\\" + std::string(hsb::kSchemeStateName), true),
+		"user shares and the scheme state file may be written in Documents, never in the game folder");
 	Expect(!hsb::BuilderFileMayTouch(docs + "pills\\packs\\a.json", true) && hsb::BuilderFileMayTouch(docs + "pills\\packs\\a.json", false),
 		"packs are read only");
 	Expect(!hsb::BuilderFileMayTouch(game + "pills\\user\\a.json", true) && hsb::BuilderFileMayTouch(game + "pills\\packs\\a.json", false),
@@ -2200,10 +2208,14 @@ static void CheckMovie(const fs::path& root)
 			shareWrites += CountOf(text, "[\"WRITE\",\"user\",");
 		}
 		const std::string share = FunctionBody(hub, "writeShare", "internal");
-		Expect(writes == 2 && shareWrites == 1 &&
+		const std::string stateWrite = FunctionBody(ReadFile(as / "HsbColors.as"), "saveState");
+		Expect(writes == 3 && shareWrites == 1 &&
 				Has(share, "self.fileOp(param1,[\"WRITE\",\"user\",file],String(param5(n)),function(param7:Boolean, param8:String):void") &&
-				Has(FunctionBody(hub, "savePills", "internal"), "this.fileOp(\"PROFILE\",[\"WRITE\"],text,"),
-			"the movie writes in two places only: the pills profile, and new shared files through writeShare");
+				Has(FunctionBody(hub, "savePills", "internal"), "this.fileOp(\"PROFILE\",[\"WRITE\"],text,") &&
+				Has(stateWrite, "this.hsb.fileOp(\"SCHEMES\",[\"STATE\",\"WRITE\"],text,") &&
+				Has(stateWrite, "var text:String = stateText(this.pins,this.gone);") &&
+				!Has(stateWrite, "[\"WRITE\",\"user\""),
+			"the movie writes in three places only: the pills profile, new shared files through writeShare, and the scheme state file");
 		Expect(InOrder(share, {"var n:int = param3;", "var file:String = String(param4(n)) + param2;", "self.fileOp(param1,[\"WRITE\",\"user\",file],String(param5(n)),",
 					   "if(!param7 && param8 == \"exists\" && n < SHARE_TRIES)", "n++;", "attempt();", "return;",
 					   "param6(param7,param7 && param8.length > 0 ? param8 : file,param7 ? n : (param8 == \"exists\" ? -1 : 0));"}) &&
@@ -2685,7 +2697,7 @@ static void CheckV6Names(const fs::path& root)
 			!hsb::BodyPrintable("a\x01" "b") && !hsb::BodyPrintable("a\x7f") && hsb::BodyPrintable("caf\xc3\xa9"),
 		"a written body keeps tab, CR, LF and UTF-8 and refuses NUL, other control bytes and DEL");
 	const std::string runFile = CppBody(plugin, "std::string RunFileRequest(");
-	Expect(InOrder(runFile, {"const bool writes = verb == hsb::FileVerb::kProfileWrite || verb == hsb::FileVerb::kProfileBad || verb == hsb::FileVerb::kWrite;",
+	Expect(InOrder(runFile, {"const bool writes = verb == hsb::FileVerb::kProfileWrite || verb == hsb::FileVerb::kProfileBad || verb == hsb::FileVerb::kWrite || verb == hsb::FileVerb::kSchemeStateWrite;",
 				   "NativeWrite guard(\"file\", writes);", "if (!guard.ok()) return hsb::FileReply(r.id, false, \"busy\");"}) &&
 			CountOf(runFile, "if (!hsb::BodyPrintable(body)) {") == 2,
 		"every file write holds the write slot and refuses an unprintable body");
@@ -2733,6 +2745,32 @@ static void CheckV6Colors(const fs::path& root)
 	Expect(Has(FunctionBody(kit, "drawFault", "internal"), "this.drawErr = id;") &&
 			Has(FunctionBody(hub, "proveFace"), "if(draw == -2) { this.note(\"FONT draw fault id=\" + this.kit.drawErr); }"),
 		"a draw sample that throws something other than 2077 logs its id");
+	Expect(Has(colors, "\"en\":{\"ask\":\"Delete {name}?\"") && Has(colors, "\"de\":") && Has(colors, "\"fr\":") && Has(colors, "\"it\":") &&
+			Has(colors, "\"es\":") && Has(colors, "\"es-mx\":") && Has(colors, "\"ja\":") && Has(colors, "\"pl\":") &&
+			Has(colors, "\"pt-br\":") && Has(colors, "\"zh-cn\":") && Has(FunctionBody(colors, "mapLang", "internal static"), "return WORDS[code] != null ? code : \"en\";"),
+		"the delete question has a phrase for each of the ten languages, and an unknown language is English");
+	Expect(Has(FunctionBody(colors, "schemeText", "internal static"), "\"[Scheme]\\nName=\"") && !Has(FunctionBody(colors, "schemeText", "internal static"), "Pin=") &&
+			Has(FunctionBody(colors, "stateText", "internal static"), "out += \"Pin=\"") && Has(FunctionBody(colors, "stateText", "internal static"), "out += \"Gone=\""),
+		"an exported scheme has no pin line; pins and deletions live in the state text");
+	Expect(Has(FunctionBody(colors, "askDelete"), "String(s.source) != \"user\"") && Has(FunctionBody(colors, "commitDelete"), "if(previewed) { this.cancelPreview(); }") &&
+			Has(FunctionBody(colors, "commitDelete"), "this.saveState();") && Has(FunctionBody(colors, "togglePin"), "this.saveState();") &&
+			!Has(FunctionBody(colors, "paint", "internal"), "saveState") && !Has(FunctionBody(colors, "tick", "internal"), "saveState") &&
+			!Has(FunctionBody(colors, "closed"), "this.taken"),
+		"only a scheme of yours can be deleted, deleting the preview restores the ship, and the state file is written on that action");
+	Expect(Has(FunctionBody(colors, "paintScheme"), "k.icon(g,pinned ? \"pin\" : \"pinOff\"") && Has(FunctionBody(colors, "paintScheme"), "\"schemedel\"") &&
+			Has(FunctionBody(colors, "paintBox"), "this.words(\"ask\",who)") && Has(FunctionBody(colors, "paintBox"), "keyName(\"Accept\")") &&
+			Has(FunctionBody(colors, "paintBox"), "keyName(\"Cancel\")") && Has(FunctionBody(colors, "onKey", "override internal"), "if(param1 == \"ok\") { this.commitDelete(); }") &&
+			Has(FunctionBody(colors, "onKey", "override internal"), "this.dismissDelete();"),
+		"the row shows a pin, yours can be deleted, and the confirm card uses Enter to delete and Tab to cancel");
+	Expect(Has(FunctionBody(hub, "capturing", "internal"), "this.colorsAsking()") &&
+			Has(FunctionBody(hub, "acceptTop", "internal"), "if(this.colorsAsking()) { this.colors.onKey(\"ok\"); return; }") &&
+			Has(FunctionBody(hub, "cancelTop", "internal"), "if(this.colorsAsking()) { this.colors.onKey(\"cancel\"); return; }") &&
+			Has(FunctionBody(hub, "onKey"), "if((param1 == \"tab\" || param1 == \"tabprev\") && this.colorsAsking()) { this.cancelTop(\"key\"); return; }"),
+		"while the delete question is up, Enter, Tab and the controller's Accept and Cancel reach it");
+	const std::string plugin = ReadFile(root / "src" / "probe.cpp");
+	Expect(Has(plugin, "ok = ReadSchemeState(payload, failReason);") && Has(plugin, "ok = WriteSchemeState(body, failReason);") &&
+			Has(plugin, "hsb::kSchemeStateName") && !Has(plugin, std::string("Delete") + "File"),
+		"the state file is read and replaced by name, and no scheme file is deleted");
 }
 
 // v6d: pins for paths that mutants showed unguarded (the v5 review's SF-T list and the v6 Find
