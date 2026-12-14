@@ -146,5 +146,15 @@ for (const code of Object.keys(sustOpt)) {
 	for (const old of oldOpt) expect(flat.indexOf(old) < 0, code + " does not still say " + old);
 }
 
+function sustOrder(src) {
+	const re = /\{"k":"(AfflictionSustenance|AfflictionSustenanceColor|AfflictionSustenanceColorHex|AfflictionColorMode)"/g;
+	const hits = [];
+	let m;
+	while ((m = re.exec(src))) hits.push(m[1]);
+	return hits.join(",");
+}
+const wantOrder = "AfflictionSustenance,AfflictionSustenanceColor,AfflictionSustenanceColorHex,AfflictionColorMode,AfflictionSustenance,AfflictionSustenanceColor,AfflictionSustenanceColorHex,AfflictionColorMode";
+expect(sustOrder(as) === wantOrder && sustOrder(insert) === wantOrder, "Sustenance color sits directly under Sustenance, ahead of Affliction color");
+
 if (failed) { console.error(failed + " FAILED"); process.exit(1); }
 console.log("affliction_color_test passed (" + passed + ")");

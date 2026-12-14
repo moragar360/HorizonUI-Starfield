@@ -6918,11 +6918,11 @@
             picked.push({"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICON COLUMN","ICON ROW"],"ids":[0,1,2,3],"sub":true});
             picked.push({"k":"AfflictionMaxChips","l":"MAX SHOWN","t":"n","mn":1,"mx":10,"st":1,"sub":true});
             picked.push({"k":"AfflictionSustenance","l":"SUSTENANCE","t":"r","opts":["BUFF & DEBUFF","DEBUFFS ONLY","OFF"],"ids":[0,1,2],"sub":true});
+            picked.push({"k":"AfflictionSustenanceColor","l":"SUSTENANCE COLOR","t":"r","opts":["DYNAMIC","CUSTOM"],"ids":[0,1],"sub":true});
+            picked.push({"k":"AfflictionSustenanceColorHex","l":"CUSTOM SUSTENANCE COLOR","t":"h","hex":"AfflictionSustenanceColorHex","sub":true});
             picked.push({"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","CUSTOM COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true});
             picked.push({"k":"AfflictionColorHex","l":"DEBUFF COLOR","t":"h","hex":"AfflictionColorHex","sub":true});
             picked.push({"k":"AfflictionColorGoodHex","l":"BUFF COLOR","t":"h","hex":"AfflictionColorGoodHex","sub":true});
-            picked.push({"k":"AfflictionSustenanceColor","l":"SUSTENANCE COLOR","t":"r","opts":["DYNAMIC","CUSTOM"],"ids":[0,1],"sub":true});
-            picked.push({"k":"AfflictionSustenanceColorHex","l":"CUSTOM SUSTENANCE COLOR","t":"h","hex":"AfflictionSustenanceColorHex","sub":true});
             picked.push({"k":"AutoCenterVitals","l":"AUTO-CENTER WHEN EQUIPMENT HIDDEN","t":"b","sub":true});
             picked.push({"k":"RegenSliver","l":"HEALING REGEN SLIVER","t":"b","sub":true});
             // SHOW WHEN lives on the old RULES tab, not hz34CardRows; pick cannot restore it.
@@ -6977,11 +6977,11 @@
                {"k":"AfflictionLayout","l":"LAYOUT","t":"r","opts":["COLUMN","ROW","ICON COLUMN","ICON ROW"],"ids":[0,1,2,3],"sub":true},
                {"k":"AfflictionMaxChips","l":"MAX SHOWN","t":"n","mn":1,"mx":10,"st":1,"sub":true},
                {"k":"AfflictionSustenance","l":"SUSTENANCE","t":"r","opts":["BUFF & DEBUFF","DEBUFFS ONLY","OFF"],"ids":[0,1,2],"sub":true},
+               {"k":"AfflictionSustenanceColor","l":"SUSTENANCE COLOR","t":"r","opts":["DYNAMIC","CUSTOM"],"ids":[0,1],"sub":true},
+               {"k":"AfflictionSustenanceColorHex","l":"CUSTOM SUSTENANCE COLOR","t":"h","hex":"AfflictionSustenanceColorHex","sub":true},
                {"k":"AfflictionColorMode","l":"AFFLICTION COLOR","t":"r","opts":["DYNAMIC","CUSTOM COLOR","VANILLA RED"],"ids":[0,1,2],"sub":true},
                {"k":"AfflictionColorHex","l":"DEBUFF COLOR","t":"h","hex":"AfflictionColorHex","sub":true},
-               {"k":"AfflictionColorGoodHex","l":"BUFF COLOR","t":"h","hex":"AfflictionColorGoodHex","sub":true},
-               {"k":"AfflictionSustenanceColor","l":"SUSTENANCE COLOR","t":"r","opts":["DYNAMIC","CUSTOM"],"ids":[0,1],"sub":true},
-               {"k":"AfflictionSustenanceColorHex","l":"CUSTOM SUSTENANCE COLOR","t":"h","hex":"AfflictionSustenanceColorHex","sub":true}
+               {"k":"AfflictionColorGoodHex","l":"BUFF COLOR","t":"h","hex":"AfflictionColorGoodHex","sub":true}
             ]);
             this.hz51AddCard(rows,"HazardStatus","HAZARD STATUS","HAZARD STATUS","",null,"HazardScale","HazardCompact", []);
             rows.push({"k":"EdgePulse","l":"LOW HEALTH / O2 SCREEN-EDGE PULSE","t":"b","h":"WARNINGS"});
