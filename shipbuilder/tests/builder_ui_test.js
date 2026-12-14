@@ -1620,6 +1620,34 @@ scenario("TAKE FROM PART, another part, APPLY TAKEN: one press shows the taken c
 	w.colors.onAct("pvcancel", null);
 	w.run();
 	expect(w.near(w.g.part, PART_B) && w.colors.previewing === false && w.g.notes.indexOf("COLORS apply ok resends=0") >= 0, "CANCEL puts the part's own colors back and checks them too");
+	expect(w.colors.taken !== null, "CANCEL of an APPLY TAKEN preview keeps the taken colors");
+});
+
+// From play: take colors, leave Colors, come back, pick a scheme. APPLY TAKEN was still
+// drawn. The copy is kept across a close (that is how it reaches other parts) and dropped
+// when a scheme is chosen, so the scheme is what applies. Cancel still restores the ship.
+scenario("choosing a scheme after leaving and reopening clears taken colors and hides APPLY TAKEN", () => {
+	const t = load();
+	const w = colorGame(t, PART_A);
+	expect(w.open() > 0 && w.colors.allKnown(), "Colors opens and reads the part");
+	w.colors.onAct("take", null);
+	expect(w.colors.taken !== null, "TAKE FROM PART keeps a copy");
+	w.close();
+	w.g.part = PART_B.map((c) => c.slice());
+	expect(w.open() > 0 && w.colors.taken !== null && w.near(w.colors.taken, PART_A), "leaving and reopening keeps the taken colors");
+	w.colors.paint();
+	expect(w.colors.hits.some((h) => h.id === "applytaken") && screen.textsOf(w.colors).some((f) => f.text === "APPLY TAKEN"), "APPLY TAKEN is still offered after reopening");
+	w.g.notes.length = 0;
+	w.colors.onAct("scheme", 0);
+	const frames = w.run();
+	const scheme = w.colors.schemes[0].slots;
+	expect(frames > 0 && w.near(w.g.part, scheme), "the scheme is what applies (" + JSON.stringify(w.g.part) + ")");
+	expect(w.colors.taken === null && w.g.notes.indexOf("COLORS taken cleared") >= 0, "choosing the scheme clears the taken colors");
+	expect(w.colors.hits.every((h) => h.id !== "applytaken") && screen.textsOf(w.colors).every((f) => f.text !== "APPLY TAKEN"), "APPLY TAKEN is hidden");
+	w.g.notes.length = 0;
+	w.colors.onAct("pvcancel", null);
+	w.run();
+	expect(w.near(w.g.part, PART_B) && w.colors.previewing === false && w.colors.taken === null, "CANCEL restores the ship and does not bring the taken colors back");
 });
 
 scenario("a game that drops part of the first walk gets the missing slot once more, with no second press", () => {

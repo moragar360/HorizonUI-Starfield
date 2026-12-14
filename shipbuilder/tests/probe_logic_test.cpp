@@ -2721,8 +2721,10 @@ static void CheckV6Colors(const fs::path& root)
 			Has(FunctionBody(colors, "onAct", "override internal"), "case \"applytaken\": this.applyTaken(); break;") &&
 			Has(FunctionBody(colors, "takeColors"), "this.taken = this.currentSlots();") &&
 			Has(FunctionBody(colors, "applyTaken"), "this.previewSlots(this.taken);") &&
-			!Has(FunctionBody(colors, "closed"), "this.taken"),
-		"TAKE FROM PART is live once the colors are read and keeps them for APPLY TAKEN on other parts");
+			!Has(FunctionBody(colors, "closed"), "this.taken") &&
+			InOrder(FunctionBody(colors, "preview"), {"if(s == null) { return; }", "this.taken = null;", "this.takenNote = \"\";", "this.previewSlots(s.slots as Array);"}) &&
+			!Has(FunctionBody(colors, "applyTaken"), "this.taken = null"),
+		"TAKE FROM PART keeps its copy across a close and for APPLY TAKEN; choosing a scheme drops it");
 	Expect(InOrder(FunctionBody(colors, "onAct", "override internal"), {"case \"namesave\":", "var forExport:Boolean = this.nameMode == \"export\";",
 				   "if(forExport) { this.exportAs(name); }", "else { this.saveScheme(name); }"}) &&
 			Has(FunctionBody(colors, "paintBox"), "if(this.previewing)\n         {"),

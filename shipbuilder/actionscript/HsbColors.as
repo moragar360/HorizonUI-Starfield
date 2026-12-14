@@ -19,7 +19,9 @@ package
    // Backend limits shown in the panel: the game has no "apply to" choice (colors go to the
    //    parts selected before color mode, which the row states) and no way to read a part that
    //    is not selected, so TAKE FROM PART copies the colors of the parts selected now and
-   //    APPLY TAKEN previews them later; hex values are worked out from hue, saturation and
+   //    APPLY TAKEN previews them later. Closing Colors keeps that copy, so other parts can
+   //    be selected and Colors opened again. Choosing a scheme drops the copy: the scheme
+   //    is then what applies, and APPLY TAKEN is hidden. Hex values are worked out from hue, saturation and
    //    brightness (marked with ~). Applying a scheme steps the
    //    picker through its slots one frame at a time, waits until the game reports that
    //    slot's hue, saturation and brightness (a tab index alone is not a color), then
@@ -28,7 +30,7 @@ package
    //    again. A report from before that read, or no report, is not a match, so the slot
    //    is sent once more and that second pass does not tour the tabs again (the tour was
    //    reverting the color on the first click). applySlots, checkApply.
-   // Author: Moragar. Last modified: 2026-12-13.
+   // Author: Moragar. Last modified: 2026-12-14.
    public class HsbColors extends HsbBox
    {
       // The key box inside a cap button: room around the key's name, and the widest a
@@ -92,8 +94,9 @@ package
       private var naming:Boolean = false;
       // What the name field is for: "save" (SAVE AS SCHEME) or "export" (EXPORT, named copy).
       private var nameMode:String = "save";
-      // The colors TAKE FROM PART copied: kept across Colors visits in this builder session, so
-      // they can be applied to other parts (APPLY TAKEN). Null until something was taken.
+      // The colors TAKE FROM PART copied. Kept when Colors closes, so they can be applied to
+      // other parts (APPLY TAKEN). Cleared when a scheme is chosen (preview), because that
+      // scheme is then what applies. Null until something was taken, and after a scheme.
       private var taken:Array = null;
       private var takenNote:String = "";
       private var nameText:String = "";
@@ -619,11 +622,25 @@ package
          return true;
       }
 
+      // Purpose: preview one scheme on the selected parts.
+      // Inputs: the scheme's index in the list. Outputs: the apply walk (previewSlots),
+      //    and the taken-colors copy dropped so APPLY TAKEN hides. Closing the palette
+      //    does not do this: the copy has to survive a close so it can be applied to
+      //    other parts. Cancel still restores the ship from the preview snapshot.
+      // Dependencies: previewSlots. Author: Moragar. Last modified: 2026-12-14.
       private function preview(param1:int):void
       {
          var s:Object = this.schemes[param1];
          if(s == null) { return; }
          this.chosen = param1;
+         // The button and its note are the taken state. A scheme replaces them; the
+         // colors themselves are not logged.
+         if(this.taken != null)
+         {
+            this.taken = null;
+            this.takenNote = "";
+            this.hsb.note("COLORS taken cleared");
+         }
          this.previewSlots(s.slots as Array);
          this.hsb.note("COLORS preview scheme=" + param1);
       }
