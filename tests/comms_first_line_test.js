@@ -5,6 +5,10 @@
 // A line that arrives before the card sprites exist is held and drawn once.
 // A face-to-face conversation still keeps its line across a clear
 // (KeepInDialogue) and still replaces it when the next line arrives.
+// bAlwaysActive=0 stops the movie while the window is not active, so the
+// show and the clear of an intercom's first line arrive in one getTimer()
+// wake, before a frame is painted. That clear must not erase the line.
+// A later wake still hides it. Leaving dialogue still clears an older line.
 // Run: node tests/comms_first_line_test.js
 // Author: Moragar. Last modified: 2026-12-16.
 "use strict";
@@ -19,7 +23,7 @@ const FILES = [
 	path.join(root, "actionscript", "imp", "imp-Lrg", "scripts", "HUDMessagesMenu.as"),
 ];
 const TAGS = ["hzc_block", "HUDMessagesMenu", "HUDMessagesMenu_lrg"];
-const NAMES = ["hzcSubCopy", "hzcSubApply", "hzcSubFlush", "hzcSubPrime", "hzcOnSub"];
+const NAMES = ["hzcSubCopy", "hzcSubApply", "hzcSubFlush", "hzcSubPrime", "hzcOnSub", "hzcSubFresh", "hzcOnMode"];
 
 function load(file) {
 	return stripComments(fs.readFileSync(file, "utf8").replace(/\r\n/g, "\n"));
@@ -47,6 +51,9 @@ function host(extra) {
 		BottomCenterGroup_mc: { SubtitleText_mc: vanilla },
 		vanilla: vanilla,
 		hzcActive() { return (this.int(this.hzcCfg.Subtitles) === 1) && !(this.int(this.hzcCfg.SubAutoPause) === 1 && this.hzcProbe.es === 1); },
+		now: 1000,
+		getTimer() { return this.now; },
+		hzcSubTick: -1,
 		hzcShowLine() { this.shows++; this.hzcShown = this.hzcLine.length > 0; },
 		hzcHideCards() { this.hides++; this.hzcShown = false; },
 	}, extra || {}));
@@ -122,9 +129,14 @@ FILES.forEach((file, fi) => {
 			tag + ": an intercom line already playing at first watch is shown once");
 		h.hzcOnSub(ev({ bShouldDisplay: true, sSpeakerName: "Frontier Intercom", sSubtitleText: "Please remain seated." }));
 		expect(h.hzcLine === "Please remain seated." && h.shows === 2, tag + ": the next intercom line replaces it");
+		const shownAt = h.now;
+		h.hzcOnSub(ev({ bShouldDisplay: false }));
+		expect(h.hzcLine === "Please remain seated." && h.hides === 0 && h.vanilla.alpha === 0 && h.now === shownAt,
+			tag + ": a clear in the same wake as the intercom show does not erase that line");
+		h.now = shownAt + 16;
 		h.hzcOnSub(ev({ bShouldDisplay: false }));
 		expect(h.hzcLine === "" && h.hides === 1 && h.vanilla.alpha === 1,
-			tag + ": a clear after the card is live hides an intercom line (it is not a conversation)");
+			tag + ": a clear on a later wake hides an intercom line (it is not a conversation)");
 	}
 
 	// 3. Face-to-face. The provider was already watched, so Subscribe delivers
@@ -164,6 +176,45 @@ FILES.forEach((file, fi) => {
 		h.FromClientDataEvent = function (p) { this.data = p.data; };
 		h.hzcSubPrime();
 		expect(h.shows === 0 && h.hzcLine === "" && h.vanilla.alpha === 1, tag + ": an empty shuttle at startup does not hide vanilla or open a card");
+	}
+
+	// The game was not advancing, so "left dialogue" and the first intercom
+	// line are one wake. The line stays. An older conversation line still
+	// clears when dialogue actually ends on a later wake.
+	{
+		const h = bindAll(host({
+			hzcSubLive: true,
+			hzcSub: {},
+			hzcInDlg: true,
+			hzcIniPush: true,
+			hzcIniState: 1,
+			hzcLayer: { visible: true },
+			hzcScan: false,
+			hzcDllOn: false,
+			HUDUtils: { MODE_COUNT: 3, BOTTOM_CENTER_GROUP_ADJUST_VERTICALLY: 0, BOTTOM_CENTER_GROUP: 1, QUEST_UPDATES: 2 },
+		}), src);
+		h.hzcDllFresh = function () { return false; };
+		h.hzcRefreshAlphas = function () { };
+		h.hzcLayout = function () { };
+		h.hzcToastVis = function () { };
+		h.hzcReload = function () { this.reloads = (this.reloads || 0) + 1; };
+		const mode = function (dlg) {
+			const m = [{ bVisible: dlg }, { bVisible: true }, { bVisible: true }];
+			h.hzcOnMode({ data: { ModeVisibilityA: m } });
+		};
+		h.hzcOnSub(ev({ bShouldDisplay: true, sSpeakerName: "GalBank PA", sSubtitleText: "Hands up.", bRemoteSpeaker: true }));
+		expect(h.shows === 1 && h.hzcLine === "Hands up.", tag + ": the intercom line is drawn before the stalled mode event");
+		mode(false);
+		expect(h.hzcLine === "Hands up." && h.hides === 0 && h.hzcInDlg === false && h.vanilla.alpha === 0,
+			tag + ": leaving dialogue in that same wake does not erase the intercom line");
+		h.now += 16;
+		h.hzcInDlg = true;
+		h.hzcSubTick = h.now - 1000;
+		h.hzcLine = "We should talk.";
+		h.hzcShown = true;
+		mode(false);
+		expect(h.hzcLine === "" && h.hides === 1 && h.hzcInDlg === false,
+			tag + ": leaving dialogue on a later wake still clears the conversation line");
 	}
 });
 

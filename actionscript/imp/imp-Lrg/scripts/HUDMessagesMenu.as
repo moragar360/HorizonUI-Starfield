@@ -641,6 +641,7 @@ package
       private var hzcSubLive:Boolean = false; // subtitle card sprites exist; earlier payloads wait in hzcSubHold
       private var hzcSubPend:Boolean = false; // a payload arrived before the card could draw it
       private var hzcSubHold:Object = null;   // copy of that payload (the shuttle reuses one object)
+      private var hzcSubTick:int = -1;        // getTimer() when the line now on screen was drawn
       private var hzcGameFont:String = null;
       private var hzcFontOk:Object = {};
       private var hzcL10n:Object = null;
@@ -1001,7 +1002,7 @@ package
       // still keeps the last line when the game clears the flag (KeepInDialogue).
       // An intercom is not a conversation: hzcInDlg stays false, so a real
       // clear hides the card. Inputs: payload or null. Outputs: card shown or
-      // hidden, vanilla alpha. Dependencies: hzcActive, hzcShowLine, hzcHideCards.
+      // hidden, vanilla alpha. Dependencies: hzcActive, hzcShowLine, hzcHideCards, hzcSubFresh.
       // Author: Moragar. Last modified: 2026-12-16.
       private function hzcSubApply(d:Object) : void
       {
@@ -1010,6 +1011,10 @@ package
          if(d == null || d.bShouldDisplay != true)
          {
             if(this.hzcInDlg && int(this.hzcCfg.KeepInDialogue) == 1 && this.hzcLine.length > 0) { vanilla.alpha = 0; return; }
+            // Not a conversation. A clear in the same wake as the show has not
+            // been painted yet (the game was not advancing). Keep that line.
+            // A face-to-face clear does not come through here while KeepInDialogue holds it.
+            if(!this.hzcInDlg && this.hzcSubFresh()) { vanilla.alpha = 0; return; }
             this.hzcLine = "";
             this.hzcHideCards();
             vanilla.alpha = 1;
@@ -1018,7 +1023,19 @@ package
          vanilla.alpha = 0;   // the vanilla Subtitles clip (text + its line backgrounds); vanilla only drives its visible
          this.hzcWho = d.sSpeakerName != null ? String(d.sSpeakerName) : "";
          this.hzcLine = d.sSubtitleText != null ? String(d.sSubtitleText) : "";
+         this.hzcSubTick = getTimer();
          this.hzcShowLine();
+      }
+      // Purpose: the line on screen was drawn in this same getTimer() wake.
+      // bAlwaysActive=0 lets Starfield stop advancing while the window is not
+      // the active one. The subtitle feed then delivers the show and the clear
+      // together, before a frame is painted, and the clear used to erase the
+      // first intercom line. A later wake still has a different getTimer().
+      // Inputs: none. Outputs: true when that line should survive this wake.
+      // Dependencies: getTimer. Author: Moragar. Last modified: 2026-12-16.
+      private function hzcSubFresh() : Boolean
+      {
+         return this.hzcLine.length > 0 && getTimer() == this.hzcSubTick;
       }
       // Purpose: show a payload that arrived before the card sprites existed.
       // Inputs: none. Outputs: one apply, or none. Dependencies: hzcSubApply.
@@ -1099,7 +1116,11 @@ package
             // v0.40.1 safety clear: the HUD group going away (menu, death, cutscene) ends the scan state
             if(gvWas && !this.hzcGroupVis && this.hzcScan && !(this.hzcDllFresh() && this.hzcDllOn)) { this.hzcScan = false; this.hzcRefreshAlphas(); this.hzcToastVis(); }   // v0.41.0: not while the DLL says the scanner is open
             this.hzcLayer.visible = this.hzcGroupVis;
-            if(was && !this.hzcInDlg) { this.hzcLine = ""; this.hzcHideCards(); }
+            // Leaving dialogue clears the conversation line. A line drawn in
+            // this same wake is the intercom that arrived while that mode
+            // event was waiting (the game was not advancing). It is not the
+            // conversation we just left.
+            if(was && !this.hzcInDlg && !this.hzcSubFresh()) { this.hzcLine = ""; this.hzcHideCards(); }
             // 0.43.6 r4: with the DLL's settings-saved push (hzcIniSaved) every write already re-reads once; a HUD mode
             // change re-reads (three file loads and a 25 KB merge) only for an older DLL that never announced it, or
             // while no settings text has landed yet (the old retry).
