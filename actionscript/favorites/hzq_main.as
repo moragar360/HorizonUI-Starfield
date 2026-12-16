@@ -56,8 +56,6 @@
       private static const HZQ_GLYPH:String = "$Controller_Buttons";   // the game's controller glyph face (fontconfig map)
       // ---- generated font coverage (tools/build_font_coverage.js) ----
       private static const HZ_FONT_COVER:Object = {"en":31,"de":31,"fr":31,"it":31,"es":31,"es-mx":31,"ja":31,"pl":31,"pt-br":31,"zh-cn":31};
-      private static const HZ_ORB_FROM:Array = [171,183,187,8222];
-      private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
       // ---- end generated font coverage ----
       private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","HorizonStellar"];
       private var hzqFontLive:String = "Exo2";
@@ -763,29 +761,6 @@
       {
          this.hzqFontLive = this.hzqFontFamLive();
       }
-      private function hzqFontText(s:String) : String
-      {
-         if(s == null || s.length == 0) { return s; }
-         if(this.hzqFontLive != "HorizonStellar") { return s; }
-         var n:int = HZ_ORB_FROM.length;
-         if(n <= 0) { return s; }
-         var o:String = "";
-         var i:int = 0;
-         while(i < s.length)
-         {
-            var c:int = s.charCodeAt(i);
-            var j:int = 0;
-            var hit:Boolean = false;
-            while(j < n)
-            {
-               if(c == int(HZ_ORB_FROM[j])) { o += String(HZ_ORB_TO[j]); hit = true; break; }
-               j++;
-            }
-            if(!hit) { o += s.charAt(i); }
-            i++;
-         }
-         return o;
-      }
       private function hzqFontHorizonBase() : String
       {
          var fam:String = this.hzqFontLive;
@@ -850,7 +825,7 @@
          f.letterSpacing = cjk ? 0 : (hdr && this.hzqS != null && int(this.hzqS.HeaderStyle) == 1 ? 0 : Math.round(fs * tr * 10) / 10);
          t.embedFonts = true;
          t.defaultTextFormat = f;
-         t.text = this.hzqFontText(s);
+         t.text = s;
          t.setTextFormat(f);
          t.filters = this.hzqS.TextShadow ? [this.hzqDarkText() ? new DropShadowFilter(1.5,90,0xFFFFFF,0.75,2,2,1.6,2) : new DropShadowFilter(1.5,60,0x000000,1,2.5,2.5,2,2)] : [];
       }
@@ -2405,7 +2380,7 @@
          f.letterSpacing = Math.round(fs * 0.04 * 10) / 10;
          t.embedFonts = true;
          t.defaultTextFormat = f;
-         t.text = this.hzqFontText(s);
+         t.text = s;
          t.setTextFormat(f);
       }
       // Purpose: size the extra-slot key chip to Slot Scale, then shrink the font if a long name

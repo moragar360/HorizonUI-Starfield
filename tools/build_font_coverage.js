@@ -124,7 +124,6 @@ if (swfPath) {
 }
 
 const data = cover.compute(ROOT);
-const orbFrom = Object.keys(data.orbSub).map((k) => Number(k)).sort((a, b) => a - b);
 const asCover = {};
 for (const code of data.langs) asCover[code] = data.cover[code].bits;
 
@@ -133,27 +132,20 @@ const json = {
 	families: data.families,
 	bits: data.bits,
 	cover: {},
-	orb_sub: {},
 	chrome: cover.AS_CHROME
 };
 for (const code of data.langs) {
 	const c = data.cover[code];
 	json.cover[code] = { bits: c.bits, offer: c.offer, hide: c.hide, fallback: c.fallback };
 }
-for (const from of orbFrom) json.orb_sub[String(from)] = data.orbSub[from];
 
 const jsonPath = path.join(ROOT, "Interface", "HorizonUI", "fonts", "font_cover.json");
 fs.writeFileSync(jsonPath, JSON.stringify(json, null, "\t") + "\n");
 console.log("wrote " + path.relative(ROOT, jsonPath));
 
-function asEsc(cp) {
-	return "\"\\u" + cp.toString(16).toUpperCase().padStart(4, "0") + "\"";
-}
 const asBlock = [
 	"      " + START,
 	"      private static const HZ_FONT_COVER:Object = " + JSON.stringify(asCover) + ";",
-	"      private static const HZ_ORB_FROM:Array = [" + orbFrom.join(",") + "];",
-	"      private static const HZ_ORB_TO:Array = [" + orbFrom.map((c) => asEsc(data.orbSub[c])).join(",") + "];",
 	"      " + END
 ].join("\n");
 
@@ -238,16 +230,12 @@ function patch(rel, anchor) {
 
 for (const t of targets) patch(t.rel, t.anchor);
 
-console.log("\nOffered after Horizon Stellar punctuation sub (non-CJK JSON + AS chrome):");
+console.log("\nOffered (non-CJK JSON + AS chrome, no substitution):");
 for (const code of data.langs) {
 	const c = data.cover[code];
 	const hide = c.hide.length ? " hide=" + c.hide.join(",") : "";
 	console.log("  " + code + "  offer=" + c.offer.join(",") + hide + "  bits=" + c.bits);
 }
-console.log("Horizon Stellar sub: " + orbFrom.map((c) => {
-	const to = data.orbSub[c];
-	return "U+" + c.toString(16).toUpperCase().padStart(4, "0") + "->" + "U+" + to.toString(16).toUpperCase().padStart(4, "0");
-}).join(" "));
 for (const row of data.rows) {
 	if (row.name !== "HorizonStellar") continue;
 	for (const code of data.langs) {

@@ -116,13 +116,10 @@ expect(data.fallback[0] === "Saira" && data.fallback[1] === "Titillium",
 for (const code of ["en", "de", "fr", "it", "es", "es-mx", "pl", "pt-br"]) {
 	expect(data.cover[code].offer.indexOf("Exo2") >= 0, code + " offers Exo 2 as a default face");
 	expect(data.cover[code].offer.indexOf("HorizonStellar") >= 0 || (code === "pl" && !plStellar),
-		code + " offers Horizon Stellar after punctuation substitution (Polish once packed)");
+		code + " offers Horizon Stellar with no punctuation substitution (Polish once packed)");
 }
 
-const orbSub = data.orbSub;
-expect(orbSub[0x00B7] === 0x2022 || orbSub[0x00B7] === 0x002D, "Horizon Stellar substitutes middot");
-expect(orbSub[0x201E] === 0x0022 && orbSub[0x00AB] === 0x0022 && orbSub[0x00BB] === 0x0022,
-	"Horizon Stellar substitutes „ « » with ASCII quotes");
+expect(data.orbSub === undefined && cover.ORB_SUB_PREF === undefined, "no family has a punctuation substitution table");
 
 for (const code of data.langs) {
 	for (const fam of data.cover[code].offer) {

@@ -50,8 +50,6 @@
       private static const HZS_SEMI:String = "$NB_Grotesk_Semibold";   // the game's own semibold face: run-time name only, never shown
       // ---- generated font coverage (tools/build_font_coverage.js) ----
       private static const HZ_FONT_COVER:Object = {"en":31,"de":31,"fr":31,"it":31,"es":31,"es-mx":31,"ja":31,"pl":31,"pt-br":31,"zh-cn":31};
-      private static const HZ_ORB_FROM:Array = [171,183,187,8222];
-      private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
       // ---- end generated font coverage ----
       private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","HorizonStellar"];
       private var hzsFontLive:String = "Exo2";
@@ -1006,29 +1004,6 @@
       {
          this.hzsFontLive = this.hzsFontFamLive();
       }
-      private function hzsFontText(s:String) : String
-      {
-         if(s == null || s.length == 0) { return s; }
-         if(this.hzsFontLive != "HorizonStellar") { return s; }
-         var n:int = HZ_ORB_FROM.length;
-         if(n <= 0) { return s; }
-         var o:String = "";
-         var i:int = 0;
-         while(i < s.length)
-         {
-            var c:int = s.charCodeAt(i);
-            var j:int = 0;
-            var hit:Boolean = false;
-            while(j < n)
-            {
-               if(c == int(HZ_ORB_FROM[j])) { o += String(HZ_ORB_TO[j]); hit = true; break; }
-               j++;
-            }
-            if(!hit) { o += s.charAt(i); }
-            i++;
-         }
-         return o;
-      }
       private function hzsFontHorizonBase() : String
       {
          var fam:String = this.hzsFontLive;
@@ -1181,7 +1156,6 @@
       private function hzsTSet(t:TextField, str:String, f:TextFormat, maxW:Number, wrap:Boolean = false) : void
       {
          // Horizon Stellar substitution before wrap or ellipsis, so the measured lines are the text that is drawn.
-         str = this.hzsFontText(str);
          t.wordWrap = false;
          t.multiline = false;
          t.text = str;

@@ -103,25 +103,24 @@ expect(/function hzFontFamLive/.test(as) && /HZ_FONT_FALLBACK/.test(fnText(as, "
 	&& /return "Saira"/.test(fnText(as, "hzFontFamLive").body)
 	&& !/return "Exo2"/.test(fnText(as, "hzFontFamLive").body),
 	"uncovered Font= live-falls back to Saira then Titillium, not Exo 2 blindly");
-expect(/function hzFontText/.test(as) && /hzFontLive != "HorizonStellar"/.test(fnText(as, "hzFontText").body)
-	&& !/hzFontFamLive\(\)/.test(fnText(as, "hzFontText").body),
-	"punctuation substitution reads the cached live family, not a coverage resolve");
-expect(/t\.text = this\.hzFontText\(txt\)/.test(fnText(as, "hzT").body)
-	&& /full = this\.hzFontText\(full\)/.test(fnText(as, "hzFitText").body)
-	&& /t\.text = this\.hzFontText\(txt\)/.test(fnText(as, "hzWT").body),
-	"Horizon Stellar substitution is at set-text time (hzT / hzWT / hzFitText)");
-expect(/hzCmpCenter\.text = HZ_CARD\[idx\] \+ " " \+ this\.hzMid/.test(as),
-	"compass ticks use a cached hzMid, not hzFontText");
+for (const [rel, src] of [["horizon_block.as", as], ["hz51_insert.as", insert], ["hzc_block.as", hzc], ["hzd_block.as", hzd], ["hzs_block.as", hzs], ["hzq_main.as", hzq]]) {
+	expect(!/FontText\(/.test(src) && !/HZ_ORB_(FROM|TO)/.test(src),
+		rel + ": no punctuation substitution; strings render as written");
+}
+expect(/t\.text = txt;/.test(fnText(as, "hzT").body) && /t\.text = txt;/.test(fnText(as, "hzWT").body),
+	"hzT / hzWT set the localized string unchanged");
+expect(/hzCmpCenter\.text = HZ_CARD\[idx\] \+ " \\u00B7 " \+ ds/.test(as),
+	"compass ticks use the real middle dot in every family");
 {
 	const i = as.indexOf("this.hzCmpCenter.text = HZ_CARD");
 	expect(i >= 0 && as.slice(i, i + 160).indexOf("hzFontText") < 0,
 		"compass heading assign does not walk the string");
 }
-expect(/private var hzMid:String/.test(as) && /private function hzDot\(d:Sprite, col:uint\)/.test(as),
-	"middot cache is hzMid; status-dot painter stays hzDot");
+expect(!/hzMid/.test(as) && /private function hzDot\(d:Sprite, col:uint\)/.test(as),
+	"no middot cache is needed; status-dot painter stays hzDot");
 expect(!/this\.hzDot\s*=/.test(as), "painter slot is never assigned a string");
 expect(/function hzFontApply/.test(as) && /hzFontApply\(\)/.test(fnText(insert, "hzSetL10n").body),
-	"language apply refreshes the live family and hzMid once");
+	"language apply refreshes the live family once");
 expect(/this\.hzFontApply\(\);/.test(fnText(as, "hzOnIni").body),
 	"INI load resolves the live family once after the whole file");
 expect(/if\(fontDirty\) \{ this\.hzFontApply\(\); \}/.test(fnText(as, "hzSetLive").body)
@@ -133,13 +132,12 @@ expect(!/hzFontFamLive\(\)/.test(fnText(as, "hzFontHorizonBase").body)
 expect(/hz51FontUnavailNote/.test(fnText(as, "hz30FontRows").body)
 	&& /Using \{font\}/.test(fnText(as, "hz51FontUnavailNote").body),
 	"uncovered FONT note names the cached live face");
-expect(/HZ_FONT_COVER:Object/.test(as) && /HZ_ORB_FROM:Array/.test(as),
+expect(/HZ_FONT_COVER:Object/.test(as) && !/HZ_ORB_FROM:Array/.test(as),
 	"HUD carries the generated coverage table");
 expect(/function hzcFontFamLive/.test(hzc) && /function hzdFontFamLive/.test(hzd)
 	&& /function hzsFontFamLive/.test(hzs) && /function hzqFontFamLive/.test(hzq),
 	"modules live-resolve Font= from the same table");
-expect(/function hzcFontApply/.test(hzc) && /hzcFontLive != "HorizonStellar"/.test(fnText(hzc, "hzcFontText").body)
-	&& /function hzsFontApply/.test(hzs) && /hzsFontLive != "HorizonStellar"/.test(fnText(hzs, "hzsFontText").body)
+expect(/function hzcFontApply/.test(hzc) && /function hzsFontApply/.test(hzs)
 	&& /function hzdFontApply/.test(hzd) && /function hzqFontApply/.test(hzq),
 	"modules cache the covering family on INI/language apply, not per set-text");
 expect(/k == "used"/.test(fnText(hzc, "hzcSetL10n").body) && /k == "used"/.test(fnText(hzd, "hzdSetL10n").body),
@@ -250,7 +248,7 @@ expect(/FONT dropdown/.test(rd("docs/localization/LOCALIZATION_PLAN.md"))
 
 const pick = fnText(as, "hzFontHorizonBase").body + fnText(as, "hzFontFamNorm").body
 	+ fnText(as, "hzFontFamLive").body + fnText(as, "hzFontCovered").body
-	+ fnText(as, "hzFontText").body + fnText(as, "hzFontApply").body
+	+ fnText(as, "hzFontApply").body
 	+ fnText(as, "hzFontPickId").body + fnText(as, "hzFontPickApply").body
 	+ fnText(as, "hzFontPickCur").body + fnText(as, "hzSetRowVal").body
 	+ fnText(as, "hzSetLive").body + fnText(as, "hz30FontRows").body;
@@ -260,7 +258,7 @@ expect(!/new Timer/.test(pick) && !/setInterval/.test(pick) && !/URLLoader/.test
 expect(!/parseCmap|readUInt16BE|readFile/.test(pick),
 	"section 13: coverage is a const table, no UI-thread font I/O");
 expect(/hzFontLive = this\.hzFontFamLive/.test(fnText(as, "hzFontApply").body)
-	&& !/hzFontFamLive\(\)/.test(fnText(as, "hzFontText").body + fnText(as, "hzFontHorizonBase").body),
+	&& !/hzFontFamLive\(\)/.test(fnText(as, "hzFontHorizonBase").body),
 	"section 13: covering font is resolved in hzFontApply and read from hzFontLive");
 expect(!/charCodeAt/.test(fnText(as, "hzFontCovered").body) && /b & 2/.test(fnText(as, "hzFontCovered").body),
 	"section 13: coverage lookup is a cached bitmask compare, not a glyph scan");

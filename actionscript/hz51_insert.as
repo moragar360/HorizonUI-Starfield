@@ -230,7 +230,7 @@
          var f:TextFormat = new TextFormat(String(r.font), int(r.sz));
          f.letterSpacing = Number(r.ls);
          this.hz51MeasTf.defaultTextFormat = f;
-         this.hz51MeasTf.text = this.hzFontText(s);
+         this.hz51MeasTf.text = s;
          this.hz51MeasTf.setTextFormat(f);
          return this.hzTW(this.hz51MeasTf);
       }
@@ -817,7 +817,7 @@
       private function hzL10nTf(tf:TextField, en:String, key:String = null) : void
       {
          if(tf == null || en == null) { return; }
-         tf.text = this.hzFontText(key != null && key.length > 0 ? this.hzL(key, en) : this.hzLt(en));
+         tf.text = key != null && key.length > 0 ? this.hzL(key, en) : this.hzLt(en);
          var o:Object = this.hzTxtObj(tf);
          if(o != null) { this.hzApplyFmt(o); }
       }

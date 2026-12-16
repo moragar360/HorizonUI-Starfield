@@ -98,7 +98,7 @@ const ES = "Puesto avanzado de investigacion cientifica";
 {
 	const sig = fnText(AS, "hzsT").sig;
 	expect(/wrap:Boolean = false/.test(sig), "hzsT wrap defaults false (trunc identity for the 0.43.4 pool)");
-	expect(/hzsFontText\(str\)/.test(fnText(AS, "hzsTSet").body), "wrap and ellipsis measure the font-adjusted string");
+	expect(!/FontText\(/.test(fnText(AS, "hzsTSet").body), "wrap and ellipsis measure the string as written");
 	expect(/this\.hzsCs\(/.test(fnText(AS, "hzsBiomeWord").body), "biome wrap text is a localized label");
 	expect(!/new Sprite/.test(fnText(AS, "hzsDPlanet").body) && !/new Sprite/.test(fnText(AS, "hzsDBio").body), "planet and bioscan wrap do not make a scratch clip");
 	expect(/font:String = null, wrap:Boolean = false/.test(sig), "wrap is the last argument, after font");

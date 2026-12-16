@@ -209,14 +209,11 @@
       private static const HZ_FONT_PICK_NAMES:Array = ["GAME FONT","EXO 2","SAIRA","HORIZON STELLAR","TITILLIUM WEB","HORIZON AEROSPACE","ROBOTO","GAME FONT (SEMIBOLD)"];
       // ---- generated font coverage (tools/build_font_coverage.js) ----
       private static const HZ_FONT_COVER:Object = {"en":31,"de":31,"fr":31,"it":31,"es":31,"es-mx":31,"ja":31,"pl":31,"pt-br":31,"zh-cn":31};
-      private static const HZ_ORB_FROM:Array = [171,183,187,8222];
-      private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
       // ---- end generated font coverage ----
       // When Font= is uncovered, pick the first of these that the bitmask offers.
       // Prefer Saira, then Titillium. Never Exo 2 blindly. Cached in hzFontLive.
       private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","HorizonStellar"];
       private var hzFontLive:String = "Exo2"; // coverage-resolved family; INI Font= is hzFontFam
-      private var hzMid:String = "\u00B7";    // compass separator; Horizon Stellar may be U+2022. Not hzDot: that name is the status-dot painter.
       private var hzFontOk:int = -1; // -1 unknown, 0 missing, 1 available
       public var hzPlanDetails:Boolean = false;
       public var hzShowTarget:Boolean = true;
@@ -948,7 +945,6 @@
          var o:Object = {"tf":t,"size":size,"col":col,"right":right,"role":role,"keep":keepCol,"y0":y,"raw":null};
          if(role == "hdr") { o.raw = txt; }
          this.hzTexts.push(o);
-         txt = this.hzFontText(txt);
          t.text = role == "hdr" ? this.hzHdrCase(txt) : txt;
          this.hzApplyFmt(o);
          return t;
@@ -978,7 +974,6 @@
       private function hzSetHdr(tf:TextField, s:String) : void
       {
          if(!tf) { return; }
-         s = this.hzFontText(s);
          for each(var o:Object in this.hzTexts)
          {
             if(o.tf == tf) { o.raw = s; break; }
@@ -1175,39 +1170,12 @@
          if(String(r.k) == "FontFace") { return this.hzFontPickCur(); }
          return this.hzSetPend[r.k];
       }
-      // Purpose: Horizon Stellar punctuation substitutes at set-text time. Never from a
-      // HUD tick. Reads the cached live family; does not re-resolve coverage.
-      private function hzFontText(s:String) : String
-      {
-         if(s == null || s.length == 0) { return s; }
-         if(this.hzFontLive != "HorizonStellar") { return s; }
-         var n:int = HZ_ORB_FROM.length;
-         if(n <= 0) { return s; }
-         var o:String = "";
-         var i:int = 0;
-         while(i < s.length)
-         {
-            var c:int = s.charCodeAt(i);
-            var j:int = 0;
-            var hit:Boolean = false;
-            while(j < n)
-            {
-               if(c == int(HZ_ORB_FROM[j])) { o += String(HZ_ORB_TO[j]); hit = true; break; }
-               j++;
-            }
-            if(!hit) { o += s.charAt(i); }
-            i++;
-         }
-         return o;
-      }
       // Purpose: resolve the covering family ONCE and cache it. Call after INI
       // + language load, and when F11 Language or Font is applied. Never from a
-      // HUD tick, card build, set-text, or periodic check. Writes hzMid, never
-      // the hzDot painter.
+      // HUD tick, card build, set-text, or periodic check.
       private function hzFontApply() : void
       {
          this.hzFontLive = this.hzFontFamLive();
-         this.hzMid = this.hzFontLive == "HorizonStellar" ? this.hzFontText("\u00B7") : "\u00B7";
       }
       // Purpose: Scaleform alias prefix for FontFace 1. Extra families are fontconfig maps, not a second SWF load.
       // Reads hzFontLive (cached). Does not call hzFontFamLive.
@@ -1524,7 +1492,7 @@
                var idx:int = int(Math.round(deg / 45)) % 8;
                var ds:String = String(hi);
                while(ds.length < 3) { ds = "0" + ds; }
-               this.hzCmpCenter.text = HZ_CARD[idx] + " " + this.hzMid + " " + ds + "°";
+               this.hzCmpCenter.text = HZ_CARD[idx] + " \u00B7 " + ds + "°";
             }
          }
          this.hzCmpDeg = deg;
@@ -5580,7 +5548,7 @@
          var f:TextFormat = new TextFormat(String(r.font), int(r.sz));
          f.letterSpacing = Number(r.ls);
          this.hz51MeasTf.defaultTextFormat = f;
-         this.hz51MeasTf.text = this.hzFontText(s);
+         this.hz51MeasTf.text = s;
          this.hz51MeasTf.setTextFormat(f);
          return this.hzTW(this.hz51MeasTf);
       }
@@ -6168,7 +6136,7 @@
       private function hzL10nTf(tf:TextField, en:String, key:String = null) : void
       {
          if(tf == null || en == null) { return; }
-         tf.text = this.hzFontText(key != null && key.length > 0 ? this.hzL(key, en) : this.hzLt(en));
+         tf.text = key != null && key.length > 0 ? this.hzL(key, en) : this.hzLt(en);
          var o:Object = this.hzTxtObj(tf);
          if(o != null) { this.hzApplyFmt(o); }
       }
@@ -12222,7 +12190,6 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(role == "hdr") { col = HZ_ACCENT; al = Number(HZ_TY_ALPHA.hdr); txt = this.hzHdrCase(txt); }
          else if(role == "lbl") { al = Number(HZ_TY_ALPHA.lbl); }
          else if(role == "sec") { al = Number(HZ_TY_ALPHA.sec); }
-         txt = this.hzFontText(txt);
          t.width = w; t.height = sz + 10; t.x = x; t.y = y - (sz - size) / 2;
          var f:TextFormat = new TextFormat(this.hzFontName(),sz,col);
          f.align = align;
@@ -12327,7 +12294,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          t.defaultTextFormat = f;
          t.width = Math.round(w);
          t.height = sz + 10;
-         t.text = this.hzFontText(txt);
+         t.text = txt;
          t.setTextFormat(f);
          t.textColor = col;
          if(align == "right") { t.x = Math.round(x - w + 2); }
@@ -13865,7 +13832,6 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // ellipsis-fit by measuring textWidth (never wider than the field)
       private function hzFitText(tf:TextField, full:String, maxW:Number) : void
       {
-         full = this.hzFontText(full);
          tf.text = full;
          if(this.hzTW(tf) <= maxW - 4 || full.length < 2) { return; }
          var lo:int = 1;
@@ -15613,7 +15579,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var o:Object = {"tf":t,"size":fs,"fs":fs,"face":face,"tone":tone,"col":col,"ls":ls,"right":align == "right","center":align == "center","y0":y,"raw":null,"role":null,"keep":true};
          if(cmpL) { o.cmpL = true; }   // compass strip letter: hzCmpTick19 owns alpha, so text opacity must not write it
          this.hzTexts.push(o);
-         t.text = this.hzFontText(txt);
+         t.text = txt;
          this.hzApplyFmt(o);
          return t;
       }
@@ -21773,7 +21739,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(stealName) { o.tone = "main"; o.tint = HZ_RED; }
          else { o.tone = "acc"; o.tint = null; }
          this.hzApplyFmt(o);
-         var shown:String = this.hzFontText(this.hzUC(hdrTxt));
+         var shown:String = this.hzUC(hdrTxt);
          var nmSlack:Number = 8;
          var measKey:String = shown + "\n" + this.hzFontName() + "\n" + this.hzFontLive + "\n" + this.hzL10nUsed + "\n" + this.hzLanguage + "\n" + String(this.hzFontFace) + "\n" + String(this.hzTextScale) + "\n" + String(this.hzHeaderStyle) + "\n" + lineFs;
          var measured:Number = 0;

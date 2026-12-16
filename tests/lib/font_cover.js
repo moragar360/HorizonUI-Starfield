@@ -27,14 +27,8 @@ const BITS = { Exo2: 1, Saira: 2, HorizonStellar: 4, Titillium: 8, HorizonAerosp
 const FALLBACK = ["Saira", "Titillium", "Exo2", "HorizonStellar"];
 // Compass / F11 / scanner chrome always stamp these, even when JSON does not.
 const AS_CHROME = [0x00B7, 0x00B0];
-// Horizon Stellar punctuation gaps. The outlines are the modified Orbitron subset.
-// First substitute that exists in the cmap wins.
-const ORB_SUB_PREF = {
-	0x00B7: [0x2022, 0x002D],
-	0x201E: [0x0022],
-	0x00AB: [0x0022],
-	0x00BB: [0x0022]
-};
+// No family has a punctuation substitute: a character a family lacks hides that
+// family for the language (Horizon Stellar now has its own · « » „ glyphs).
 
 function flatten(obj, prefix, out) {
 	if (obj == null || typeof obj !== "object" || Array.isArray(obj)) {
@@ -202,26 +196,10 @@ function loadLangLatin(root) {
 	return locCp;
 }
 
-function pickOrbSub(cmap) {
-	const sub = {};
-	for (const [fromStr, prefs] of Object.entries(ORB_SUB_PREF)) {
-		const from = Number(fromStr);
-		for (const to of prefs) {
-			if (cmap.has(to)) { sub[from] = to; break; }
-		}
-	}
-	return sub;
-}
-
-function applySub(cp, sub) {
-	return sub[cp] != null ? sub[cp] : cp;
-}
-
-function missingAfter(cmap, set, sub) {
+function missingAfter(cmap, set) {
 	const out = [];
 	for (const cp of set) {
-		const use = sub ? applySub(cp, sub) : cp;
-		if (!cmap.has(use)) out.push(cp);
+		if (!cmap.has(cp)) out.push(cp);
 	}
 	out.sort((a, b) => a - b);
 	return out;
@@ -241,17 +219,15 @@ function compute(root, embedOverride) {
 	const embed = embedOverride || loaded.embed;
 	const snap = loaded ? loaded.snap : null;
 	const locCp = loadLangLatin(root);
-	const orbSub = pickOrbSub(embed.HorizonStellar);
 	const rows = [];
 	const ttfRows = [];
 	for (const [name] of FAMILIES) {
 		const row = { name };
 		const ttfRow = { name };
 		for (const code of LANGS) {
-			const sub = name === "HorizonStellar" ? orbSub : null;
-			const miss = missingAfter(embed[name], locCp[code].latin, sub);
+			const miss = missingAfter(embed[name], locCp[code].latin);
 			row[code] = { miss, n: miss.length };
-			const ttfMiss = missingAfter(cmap[name], locCp[code].latin, sub);
+			const ttfMiss = missingAfter(cmap[name], locCp[code].latin);
 			ttfRow[code] = { miss: ttfMiss, n: ttfMiss.length };
 		}
 		rows.push(row);
@@ -270,14 +246,14 @@ function compute(root, embedOverride) {
 		cover[code] = { bits, offer, hide, fallback: firstCovering(bits) };
 	}
 	return {
-		cmap, sizes, embed, snap, locCp, orbSub, rows, ttfRows, cover,
+		cmap, sizes, embed, snap, locCp, rows, ttfRows, cover,
 		langs: LANGS, families: FAMILIES.map((f) => f[0]), bits: BITS, fallback: FALLBACK
 	};
 }
 
 module.exports = {
-	FAMILIES, LANGS, BITS, FALLBACK, AS_CHROME, ORB_SUB_PREF,
+	FAMILIES, LANGS, BITS, FALLBACK, AS_CHROME,
 	flatten, isCjk, parseCmap, codepoints, show,
-	loadCmaps, loadEmbed, loadLangLatin, pickOrbSub, missingAfter,
+	loadCmaps, loadEmbed, loadLangLatin, missingAfter,
 	firstCovering, compute, swfFont
 };

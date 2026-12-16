@@ -314,7 +314,7 @@ TextField.prototype.getTextFormat = function() { return cloneFmt(this._fmt); };
 Object.defineProperty(TextField.prototype, "length", { get: function() { return this._text.length; } });
 
 // ---- hosts ----
-const QFUNCS = ["hzDistFit", "hzTxtObj", "hzFitText", "hzTW", "hzUC", "hzTxtTop", "hz27QLayout", "hzFontFamNorm", "hzFontCovered", "hzFontFamLive", "hzFontText", "hzFontHorizonBase", "hzFontName", "hzApplyFmt", "hzApplyFmt19", "hzTextSz19",
+const QFUNCS = ["hzDistFit", "hzTxtObj", "hzFitText", "hzTW", "hzUC", "hzTxtTop", "hz27QLayout", "hzFontFamNorm", "hzFontCovered", "hzFontFamLive", "hzFontHorizonBase", "hzFontName", "hzApplyFmt", "hzApplyFmt19", "hzTextSz19",
 	"hzVitTextSz", "hzChipSz", "hzChipSzOn", "hzHdrCase", "hzHdr19", "hzSetSz", "hzLayNow", "hzT", "hz27QBuild", "hzQSync"];   // 0.43.4: hzSetSz calls hzLayNow on a size change
 const QNEW_ONLY = ["hzQsSame", "hzQsKeep", "hzQsTops", "hzQsField", "hzQOneLine", "hzQOneOff", "hzQWrapTo", "hzQWrapStd", "hzQWrapCmp", "hzCQW", "hzCQSize"];
 const QCHANGED = ["hzTxtObj", "hzApplyFmt", "hzQSync"];
@@ -334,7 +334,6 @@ function makeQHost(kind, env) {
 			for (const code of Object.keys(table.cover)) bits[code] = table.cover[code].bits;
 			return bits;
 		})(),
-		HZ_ORB_FROM: [171,183,187,8222], HZ_ORB_TO: ["\u0022","\u2022","\u0022","\u0022"],
 		hz30Mod: { font: 1 }, hzFontOk: 0,
 		hzFontOkMap: {}, hzAfRemeasure: false, hzAfRemeasureAt: 0, hzFrameN: 1, hzTextScale: 1, hzHeaderStyle: 0, hzTextShadow: false,
 		hz30Hover: 1, hz30TgSc: 0, hzLaidOut: true, hzDark: false,
