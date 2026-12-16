@@ -206,30 +206,49 @@ for (const code of fc.LANGS) {
 		code + ".json names Horizon Aerospace");
 }
 
-// ---- pack slot (no pack build: a scratch copy of the committed SWF) ----
+// ---- pack slot (no pack build: scratch copies only) ----
+// Before the rebuild, fonts_horizon.swf had no id 16 and the slot was empty.
+// After it, id 16 is the embedded Horizon Aerospace face, and add_font_slot
+// must leave the SWF unchanged.
 const slot = require("../tools/add_font_slot");
 const work = path.join(root, "build", "aerospace-slot-test");
 fs.mkdirSync(work, { recursive: true });
 try {
 	const raw = fs.readFileSync(path.join(root, "Interface/HorizonUI/fonts/fonts_horizon.swf"));
+	const embedded = fc.swfFont.dumpSwf(path.join(root, "Interface/HorizonUI/fonts/fonts_horizon.swf")).find((x) => x.id === 16);
 	const res = slot.addSlot(raw);
-	expect(res.changed, "add_font_slot adds id 16 to a SWF without it");
 	const again = slot.addSlot(res.buf);
 	expect(!again.changed && again.buf.equals(res.buf), "add_font_slot is safe to run again");
-	const before = slot.parseTags(raw).tags.filter((t) => t.code === 75 || t.code === 88);
+	if (!embedded) {
+		expect(res.changed, "add_font_slot adds id 16 to a SWF without it");
+		const before = slot.parseTags(raw).tags.filter((t) => t.code === 75 || t.code === 88);
+		const after = slot.parseTags(res.buf).tags.filter((t) => t.code === 75 || t.code === 88);
+		expect(before.every((t, k) => t.raw.equals(after[k].raw)), "existing font tags are copied byte for byte");
+	} else {
+		expect(!res.changed && res.buf.equals(raw), "fonts_horizon.swf already has id 16; add_font_slot leaves it unchanged");
+	}
 	const after = slot.parseTags(res.buf).tags.filter((t) => t.code === 75 || t.code === 88);
-	expect(before.every((t, k) => t.raw.equals(after[k].raw)), "existing font tags are copied byte for byte");
 	const f16 = after.find((t) => t.code === 75 && t.data.readUInt16LE(0) === 16);
 	expect(!!f16 && (f16.data[2] & 0x01) === 0 && f16.data.toString("utf8", 5, 5 + f16.data[4]) === "Horizon Aerospace Regular",
 		"id 16 is Horizon Aerospace Regular with no bold flag");
 	const exp = slot.exportsOf(slot.parseTags(res.buf).tags.find((t) => t.code === 56).data);
 	expect(["$Horizon_Font_Aerospace", "$Horizon_Font_Aerospace_Regular", "$Horizon_Font_Aerospace_Bold"].every((n) => exp.some((e) => e.id === 16 && e.name === n)),
 		"the three Aerospace export names all point at the one face");
-	const p = path.join(work, "fonts_horizon.swf");
-	fs.writeFileSync(p, res.buf);
-	const fonts = fc.swfFont.dumpSwf(p);
-	const f = fonts.find((x) => x.id === 16);
-	expect(!!f && f.codes.length === 1 && f.codes[0] === 32, "the slot parses as a DefineFont3 with only the space glyph");
+	if (embedded) {
+		const codes = new Set(embedded.codes);
+		const want = [...cmap.HorizonAerospace].filter((cp) => cp > 0x20);
+		const miss = want.filter((cp) => !codes.has(cp));
+		expect(miss.length === 0, "embedded id 16 carries every Horizon Aerospace character (" + want.length + " checked)" + (miss.length ? ": missing " + fc.show(miss) : ""));
+		for (const code of fc.LANGS) {
+			expect(data.embed.HorizonAerospace.size > 0 && data.cover[code].offer.indexOf("HorizonAerospace") >= 0,
+				code + ": F11 offers Horizon Aerospace from the packed codes");
+		}
+	} else {
+		const p = path.join(work, "fonts_horizon.swf");
+		fs.writeFileSync(p, res.buf);
+		const f = fc.swfFont.dumpSwf(p).find((x) => x.id === 16);
+		expect(!!f && f.codes.length === 1 && f.codes[0] === 32, "the slot parses as a DefineFont3 with only the space glyph");
+	}
 } finally {
 	fs.rmSync(work, { recursive: true, force: true });
 }
