@@ -43,7 +43,7 @@ FILES.forEach((file, fi) => {
 		const h = baseHost(Object.assign({
 			HUDUtils: HUDUtils, Boolean: Boolean,
 			hzcInDlg: false, hzcGroupVis: true, hzcScan: false, hzcDllOn: false, hzcShown: false, hzcLine: "x",
-			hzcSubTick: -1, getTimer() { return 0; },
+			hzcSubTick: -1, hzcSubDlg: true, getTimer() { return 0; },
 			hzcIniPush: false, hzcIniState: 1, hzcLayer: { visible: true },
 			reloads: 0, layouts: 0, toasts: 0, hides: 0, alphas: 0,
 			hzcReload() { this.reloads++; }, hzcLayout() { this.layouts++; }, hzcToastVis() { this.toasts++; },

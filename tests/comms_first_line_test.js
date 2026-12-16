@@ -8,7 +8,10 @@
 // bAlwaysActive=0 stops the movie while the window is not active, so the
 // show and the clear of an intercom's first line arrive in one getTimer()
 // wake, before a frame is painted. That clear must not erase the line.
-// A later wake still hides it. Leaving dialogue still clears an older line.
+// A later wake still hides it. Leaving dialogue still clears a line that
+// was drawn during that conversation. A dialogue-camera mod holds the
+// conversation bit open, so the greeting survives there. Without the mod
+// the bit only flashes, and that flash must not erase an intercom line.
 // Run: node tests/comms_first_line_test.js
 // Author: Moragar. Last modified: 2026-12-16.
 "use strict";
@@ -54,6 +57,7 @@ function host(extra) {
 		now: 1000,
 		getTimer() { return this.now; },
 		hzcSubTick: -1,
+		hzcSubDlg: true,
 		hzcShowLine() { this.shows++; this.hzcShown = this.hzcLine.length > 0; },
 		hzcHideCards() { this.hides++; this.hzcShown = false; },
 	}, extra || {}));
@@ -211,10 +215,57 @@ FILES.forEach((file, fi) => {
 		h.hzcInDlg = true;
 		h.hzcSubTick = h.now - 1000;
 		h.hzcLine = "We should talk.";
+		h.hzcSubDlg = true;
 		h.hzcShown = true;
 		mode(false);
 		expect(h.hzcLine === "" && h.hides === 1 && h.hzcInDlg === false,
 			tag + ": leaving dialogue on a later wake still clears the conversation line");
+	}
+
+	// No conversation-camera mod. The greeting menu flashes the dialogue bit
+	// after the intercom line is already up. The line was not part of that
+	// flash, so it stays. A real clear on a later wake still hides a bark.
+	{
+		const h = bindAll(host({ hzcSubLive: true, hzcSub: {}, hzcInDlg: false }), src);
+		h.hzcOnSub(ev({ bShouldDisplay: true, sSpeakerName: "GalBank PA", sSubtitleText: "This is a holdup.", bRemoteSpeaker: true }));
+		expect(h.hzcSubDlg === false && h.hzcInDlg === false, tag + ": an intercom line is not marked as conversation dialogue");
+		h.now += 16;
+		h.hzcInDlg = true;
+		const mOff = [{ bVisible: false }, { bVisible: true }, { bVisible: true }];
+		h.HUDUtils = { MODE_COUNT: 3, BOTTOM_CENTER_GROUP_ADJUST_VERTICALLY: 0, BOTTOM_CENTER_GROUP: 1, QUEST_UPDATES: 2 };
+		h.hzcLayer = { visible: true };
+		h.hzcDllFresh = function () { return false; };
+		h.hzcRefreshAlphas = function () { };
+		h.hzcLayout = function () { };
+		h.hzcToastVis = function () { };
+		h.hzcReload = function () { };
+		h.hzcOnMode({ data: { ModeVisibilityA: mOff } });
+		expect(h.hzcLine === "This is a holdup." && h.hides === 0 && h.hzcSubDlg === false,
+			tag + ": a later dialogue-bit flash does not erase an intercom line");
+		h.now += 16;
+		h.hzcOnSub(ev({ bShouldDisplay: false, sSpeakerName: "", sSubtitleText: "" }));
+		expect(h.hzcLine === "" && h.hides === 1 && h.vanilla.alpha === 1,
+			tag + ": a later clear still hides a line that is not part of a conversation");
+	}
+
+	// With the dialogue mods the bit is already on, so the line belongs to
+	// the conversation. KeepInDialogue holds it, and leaving later clears it.
+	{
+		const h = bindAll(host({ hzcSubLive: true, hzcSub: {}, hzcInDlg: true }), src);
+		h.hzcOnSub(ev({ bShouldDisplay: true, sSpeakerName: "Sarah Morgan", sSubtitleText: "We should talk." }));
+		expect(h.hzcSubDlg === true, tag + ": a line drawn during a conversation belongs to that conversation");
+		h.now += 16;
+		h.hzcOnSub(ev({ bShouldDisplay: false }));
+		expect(h.hzcLine === "We should talk." && h.hides === 0, tag + ": KeepInDialogue still holds a conversation line");
+		h.HUDUtils = { MODE_COUNT: 3, BOTTOM_CENTER_GROUP_ADJUST_VERTICALLY: 0, BOTTOM_CENTER_GROUP: 1, QUEST_UPDATES: 2 };
+		h.hzcLayer = { visible: true };
+		h.hzcDllFresh = function () { return false; };
+		h.hzcRefreshAlphas = function () { };
+		h.hzcLayout = function () { };
+		h.hzcToastVis = function () { };
+		h.hzcReload = function () { };
+		h.hzcOnMode({ data: { ModeVisibilityA: [{ bVisible: false }, { bVisible: true }, { bVisible: true }] } });
+		expect(h.hzcLine === "" && h.hides === 1, tag + ": leaving that conversation on a later wake still clears its line");
 	}
 });
 
