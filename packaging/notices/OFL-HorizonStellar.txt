@@ -1,5 +1,12 @@
 Horizon Stellar: Based on Orbitron, originally designed by Matt McInerney. Modified and adapted for Horizon UI's Scaleform interface. Distributed under the SIL Open Font License 1.1. Horizon Stellar is not endorsed by the original author.
 
+Horizon Stellar modifications (Moragar, for the Horizon UI project): added Polish
+letters (Ą ą Ć ć Ę ę Ł ł Ń ń Ś ś Ź ź Ż ż), guillemets (« » ‹ ›), low quotes („ ‚) and
+the middle dot (·), built from the font's own glyphs in every weight of the
+variable font; renamed the family to Horizon Stellar so the Reserved Font Name is
+not used. Existing glyphs, advances and metrics are unchanged. The variable
+version of the original credits Eli Heuer as a contributor.
+
 Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), with Reserved Font Name: "Orbitron"
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.

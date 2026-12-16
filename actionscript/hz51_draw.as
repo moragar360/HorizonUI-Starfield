@@ -1550,6 +1550,7 @@
                if(famPv == "Saira") { face = "SAIRA"; }
                else if(famPv == "HorizonStellar") { face = "HORIZON STELLAR"; }
                else if(famPv == "Titillium") { face = "TITILLIUM WEB"; }
+               else if(famPv == "HorizonAerospace") { face = "HORIZON AEROSPACE"; }
             }
          }
          var ts:Number = p != null && !isNaN(Number(p.TextScale)) ? Number(p.TextScale) : 1;

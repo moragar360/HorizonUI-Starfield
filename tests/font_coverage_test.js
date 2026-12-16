@@ -2,10 +2,12 @@
 // chrome. The committed table (font_cover.json and HZ_FONT_COVER) must match
 // a fresh compute from font_embed_codes.json, and that snapshot must match
 // Interface/HorizonUI/fonts/fonts_horizon.swf. Exo 2 covers en/de/fr/es/es-mx/pl.
-// Horizon Stellar stays hidden for Polish. Fallback is still Saira, then Titillium Web.
+// Polish offers Horizon Stellar only when the packed SWF covers it (the derivative
+// has the letters; the committed SWF predates it). Fallback is still Saira, then Titillium Web.
+// Horizon Aerospace is offered only once fonts_horizon.swf embeds slot 16.
 // CJK stays the game FontLib (Option A). Run:
 //   node tests/font_coverage_test.js
-// Author: Moragar. Last modified: 2026-11-28.
+// Author: Moragar. Last modified: 2026-12-15.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -96,7 +98,14 @@ for (const [name] of cover.FAMILIES) {
 		name + " does not claim CJK (Option A: game FontLib)");
 }
 
-expect(data.cover.pl.hide.indexOf("HorizonStellar") >= 0, "Polish does not offer Horizon Stellar");
+const plStellar = data.rows.find((r) => r.name === "HorizonStellar").pl.n === 0;
+expect((data.cover.pl.offer.indexOf("HorizonStellar") >= 0) === plStellar && (data.cover.pl.hide.indexOf("HorizonStellar") >= 0) === !plStellar,
+	"Polish offers Horizon Stellar exactly when the packed codes cover Polish (" + (plStellar ? "covered" : "not yet packed") + ")");
+for (const code of data.langs) {
+	const n = data.rows.find((r) => r.name === "HorizonAerospace")[code].n;
+	expect((data.cover[code].offer.indexOf("HorizonAerospace") >= 0) === (n === 0) && (data.embed.HorizonAerospace.size > 0 || n > 0),
+		code + ": Horizon Aerospace follows the packed codes (hidden while slot 16 is not packed)");
+}
 expect(data.cover.pl.offer.indexOf("Exo2") >= 0, "Polish offers Exo 2");
 expect(data.cover.pl.offer.indexOf("Saira") >= 0 && data.cover.pl.offer.indexOf("Titillium") >= 0,
 	"Polish offers Saira and Titillium Web");
@@ -106,8 +115,8 @@ expect(data.fallback[0] === "Saira" && data.fallback[1] === "Titillium",
 	"fallback chain prefers Saira then Titillium, not Exo 2 blindly");
 for (const code of ["en", "de", "fr", "it", "es", "es-mx", "pl", "pt-br"]) {
 	expect(data.cover[code].offer.indexOf("Exo2") >= 0, code + " offers Exo 2 as a default face");
-	expect(data.cover[code].offer.indexOf("HorizonStellar") >= 0 || code === "pl",
-		code + " offers Horizon Stellar after punctuation substitution, except Polish");
+	expect(data.cover[code].offer.indexOf("HorizonStellar") >= 0 || (code === "pl" && !plStellar),
+		code + " offers Horizon Stellar after punctuation substitution (Polish once packed)");
 }
 
 const orbSub = data.orbSub;

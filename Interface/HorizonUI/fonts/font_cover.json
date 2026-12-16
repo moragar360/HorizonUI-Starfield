@@ -4,13 +4,15 @@
 		"Exo2",
 		"Saira",
 		"HorizonStellar",
-		"Titillium"
+		"Titillium",
+		"HorizonAerospace"
 	],
 	"bits": {
 		"Exo2": 1,
 		"Saira": 2,
 		"HorizonStellar": 4,
-		"Titillium": 8
+		"Titillium": 8,
+		"HorizonAerospace": 16
 	},
 	"cover": {
 		"en": {
@@ -21,7 +23,9 @@
 				"HorizonStellar",
 				"Titillium"
 			],
-			"hide": [],
+			"hide": [
+				"HorizonAerospace"
+			],
 			"fallback": "Saira"
 		},
 		"de": {
@@ -32,7 +36,9 @@
 				"HorizonStellar",
 				"Titillium"
 			],
-			"hide": [],
+			"hide": [
+				"HorizonAerospace"
+			],
 			"fallback": "Saira"
 		},
 		"fr": {
@@ -43,7 +49,9 @@
 				"HorizonStellar",
 				"Titillium"
 			],
-			"hide": [],
+			"hide": [
+				"HorizonAerospace"
+			],
 			"fallback": "Saira"
 		},
 		"it": {
@@ -54,7 +62,9 @@
 				"HorizonStellar",
 				"Titillium"
 			],
-			"hide": [],
+			"hide": [
+				"HorizonAerospace"
+			],
 			"fallback": "Saira"
 		},
 		"es": {
@@ -65,7 +75,9 @@
 				"HorizonStellar",
 				"Titillium"
 			],
-			"hide": [],
+			"hide": [
+				"HorizonAerospace"
+			],
 			"fallback": "Saira"
 		},
 		"es-mx": {
@@ -76,7 +88,9 @@
 				"HorizonStellar",
 				"Titillium"
 			],
-			"hide": [],
+			"hide": [
+				"HorizonAerospace"
+			],
 			"fallback": "Saira"
 		},
 		"ja": {
@@ -87,7 +101,9 @@
 				"HorizonStellar",
 				"Titillium"
 			],
-			"hide": [],
+			"hide": [
+				"HorizonAerospace"
+			],
 			"fallback": "Saira"
 		},
 		"pl": {
@@ -98,7 +114,8 @@
 				"Titillium"
 			],
 			"hide": [
-				"HorizonStellar"
+				"HorizonStellar",
+				"HorizonAerospace"
 			],
 			"fallback": "Saira"
 		},
@@ -110,7 +127,9 @@
 				"HorizonStellar",
 				"Titillium"
 			],
-			"hide": [],
+			"hide": [
+				"HorizonAerospace"
+			],
 			"fallback": "Saira"
 		},
 		"zh-cn": {
@@ -121,7 +140,9 @@
 				"HorizonStellar",
 				"Titillium"
 			],
-			"hide": [],
+			"hide": [
+				"HorizonAerospace"
+			],
 			"fallback": "Saira"
 		}
 	},

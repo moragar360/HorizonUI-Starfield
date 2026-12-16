@@ -10,7 +10,7 @@
 # Outputs: HorizonUI-<file version>-FOMOD.zip, or the TESTONLY name, then the notice check.
 # Dependencies: git, node, tools/license_pack_common.ps1, tools/check_fomod_notices.js.
 # Does not change gameplay files, ModuleConfig.xml behavior, or the DLL.
-# Author: Moragar. Last modified: 2026-12-02.
+# Author: Moragar. Last modified: 2026-12-15.
 param(
     [Parameter(Mandatory = $true)][string]$StagingDir,
     [Parameter(Mandatory = $true)][string]$OutDir,
@@ -87,6 +87,8 @@ try {
     Copy-Item -LiteralPath (Join-Path $fontSrc "saira/OFL.txt") -Destination (Join-Path $coreFonts "OFL-Saira.txt") -Force
     Copy-Item -LiteralPath (Join-Path $repo "packaging/notices/OFL-HorizonStellar.txt") -Destination (Join-Path $coreFonts "OFL-HorizonStellar.txt") -Force
     Copy-Item -LiteralPath (Join-Path $fontSrc "titilliumweb/OFL.txt") -Destination (Join-Path $coreFonts "OFL-TitilliumWeb.txt") -Force
+    # Horizon Aerospace is CC0 1.0 Universal, not OFL. Same placement as the OFL notices.
+    Copy-Item -LiteralPath (Join-Path $repo "packaging/notices/CC0-HorizonAerospace.txt") -Destination (Join-Path $coreFonts "CC0-HorizonAerospace.txt") -Force
 
     # Notices for the optional font module are added only when that module is
     # already in the staging folder. Creating an empty module would install
@@ -95,7 +97,7 @@ try {
     if (Test-Path -LiteralPath $fontModRoot) {
         $fontMod = Join-Path $fontModRoot "Interface/HorizonUI"
         New-Item -ItemType Directory -Force -Path $fontMod | Out-Null
-        foreach ($name in @("OFL-Saira.txt", "OFL-HorizonStellar.txt", "OFL-TitilliumWeb.txt")) {
+        foreach ($name in @("OFL-Saira.txt", "OFL-HorizonStellar.txt", "OFL-TitilliumWeb.txt", "CC0-HorizonAerospace.txt")) {
             Copy-Item -LiteralPath (Join-Path $coreFonts $name) -Destination (Join-Path $fontMod $name) -Force
         }
     }

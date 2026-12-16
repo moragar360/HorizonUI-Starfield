@@ -5,7 +5,7 @@
 // snapshot or bitmasks do not match that SWF. Source TTF cmaps are a
 // diagnostic only. Run from repo root:
 //   node tools/build_font_coverage.js --swf <fonts_horizon.swf> [--check]
-// Author: Moragar. Last modified: 2026-11-28.
+// Author: Moragar. Last modified: 2026-12-15.
 "use strict";
 
 const fs = require("fs");
@@ -59,6 +59,12 @@ if (swfPath) {
 		const live = cover.compute(ROOT, liveEmbed);
 		const table = JSON.parse(fs.readFileSync(path.join(ROOT, "Interface", "HorizonUI", "fonts", "font_cover.json"), "utf8"));
 		let stale = false;
+		const pending = swfFont.missingPending(fonts);
+		if (pending.length) {
+			console.error("SWF is missing pending DefineFont3 slots: " + pending.join(", "));
+			console.error("Run tools/add_font_slot.js (and the pack) before --check on a new SWF.");
+			stale = true;
+		}
 		for (const name of Object.keys(snap.families)) {
 			const a = snap.families[name].join(",");
 			const b = (committed.families && committed.families[name] ? committed.families[name] : []).join(",");
@@ -95,8 +101,11 @@ if (swfPath) {
 				stale = true;
 			}
 		}
-		if (live.cover.pl.hide.indexOf("HorizonStellar") < 0) {
-			console.error("Polish still offers Horizon Stellar");
+		// Horizon Stellar is offered for Polish only when its packed codes cover
+		// Polish (0.44.3 adds the Polish letters to the Horizon Stellar build).
+		const stellarPl = live.rows.find((r) => r.name === "HorizonStellar").pl.n;
+		if (live.cover.pl.offer.indexOf("HorizonStellar") >= 0 && stellarPl !== 0) {
+			console.error("Polish offers Horizon Stellar without full Polish coverage");
 			stale = true;
 		}
 		if (live.fallback[0] !== "Saira" || live.fallback[1] !== "Titillium") {
@@ -151,7 +160,7 @@ const asBlock = [
 const targets = [
 	{
 		rel: "actionscript/horizon_block.as",
-		anchor: "private static const HZ_FONT_FAM_NAMES:Array = [\"EXO 2\",\"SAIRA\",\"HORIZON STELLAR\",\"TITILLIUM WEB\"];"
+		anchor: "private static const HZ_FONT_FAM_NAMES:Array = [\"EXO 2\",\"SAIRA\",\"HORIZON STELLAR\",\"TITILLIUM WEB\",\"HORIZON AEROSPACE\"];"
 	},
 	{
 		rel: "actionscript/comms/hzc_block.as",

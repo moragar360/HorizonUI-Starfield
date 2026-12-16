@@ -18,11 +18,20 @@
 ; map "$Horizon_Font_Titillium" = "Titillium Web SemiBold" Normal
 ; map "$Horizon_Font_Titillium_Regular" = "Titillium Web Regular" Normal
 ; map "$Horizon_Font_Titillium_Bold" = "Titillium Web Bold" Normal
+; Horizon Aerospace has one weight. All three aliases name the same face, so
+; headers use the Regular outlines (nothing is faked bold).
+; map "$Horizon_Font_Aerospace" = "Horizon Aerospace Regular" Normal
+; map "$Horizon_Font_Aerospace_Regular" = "Horizon Aerospace Regular" Normal
+; map "$Horizon_Font_Aerospace_Bold" = "Horizon Aerospace Regular" Normal
 ;
 ; Source OFL files (SIL Open Font License 1.1) live next to this file:
 ;   exo2/     Exo 2 (already the FontFace 1 default)
 ;   saira/    Saira
-;   orbitron/  upstream Orbitron outlines, registered as Horizon Stellar
+;   orbitron/  upstream Orbitron outlines, unmodified (build input only)
+;   horizon-stellar/  Horizon Stellar, the OFL derivative of orbitron/ that the pack embeds
 ;   titilliumweb/ Titillium Web
+; CC0 1.0 Universal (not OFL, not GPL):
+;   nasal/    upstream Nasal by Raymond Larabie, Typodermic Fonts, unmodified (build input only)
+;   horizon-aerospace/  Horizon Aerospace, the CC0 derivative of nasal/ that the pack embeds
 ;
 ; Simplified Chinese text requires Starfield itself to be set to Simplified Chinese; otherwise CJK characters cannot render.

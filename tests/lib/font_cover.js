@@ -3,7 +3,7 @@
 // TTF cmaps are a diagnostic only. The pack writes fonts_horizon.swf, dumps
 // its DefineFont3 codes, and this module turns those codes into the bitmask.
 // Used by tools/build_font_coverage.js and tests/font_coverage_test.js.
-// Never loaded at HUD runtime. Author: Moragar. Last modified: 2026-12-02.
+// Never loaded at HUD runtime. Author: Moragar. Last modified: 2026-12-15.
 "use strict";
 
 const fs = require("fs");
@@ -13,11 +13,15 @@ const swfFont = require("./swf_font");
 const FAMILIES = [
 	["Exo2", "Interface/HorizonUI/fonts/exo2/Exo2-Variable.ttf"],
 	["Saira", "Interface/HorizonUI/fonts/saira/Saira-Variable.ttf"],
-	["HorizonStellar", "Interface/HorizonUI/fonts/orbitron/Orbitron-Variable.ttf"],
-	["Titillium", "Interface/HorizonUI/fonts/titilliumweb/TitilliumWeb-Regular.ttf"]
+	["HorizonStellar", "Interface/HorizonUI/fonts/horizon-stellar/HorizonStellar-Variable.ttf"],
+	["Titillium", "Interface/HorizonUI/fonts/titilliumweb/TitilliumWeb-Regular.ttf"],
+	["HorizonAerospace", "Interface/HorizonUI/fonts/horizon-aerospace/HorizonAerospace.otf"]
 ];
+// Source cmaps are the derivative files the pack embeds (Horizon Stellar is built
+// from orbitron/Orbitron-Variable.ttf, Horizon Aerospace from nasal/Nasal.otf).
+// They stay a diagnostic: offers come from the packed SWF codes only.
 const LANGS = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
-const BITS = { Exo2: 1, Saira: 2, HorizonStellar: 4, Titillium: 8 };
+const BITS = { Exo2: 1, Saira: 2, HorizonStellar: 4, Titillium: 8, HorizonAerospace: 16 };
 // Live fallback when the saved Font= is uncovered. Prefer Saira, then Titillium
 // Web; never Exo 2 blindly. HUD resolves this once at apply, not per glyph.
 const FALLBACK = ["Saira", "Titillium", "Exo2", "HorizonStellar"];
