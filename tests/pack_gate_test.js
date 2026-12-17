@@ -31,8 +31,8 @@ expect(/build_fonts_horizon\.ps1/.test(pack) && /pack_gate\.ps1/.test(pack) && /
 	"pack.ps1 builds the font SWF and requires the movie gate");
 expect(/instantiate_ofl_fonts\.py/.test(build) && /subset_exo2\.py/.test(build),
 	"font build instantiates OFL faces and subsets Exo 2");
-expect(/-replace/.test(build) && /"1"/.test(build) && /"2"/.test(build) && /"3"/.test(build),
-	"font build ffdec-replaces FontLib ids 1 2 3");
+expect(/-replace/.test(build) && !/"[123]", \(Join-Path \$ttfDir "Exo2-/.test(build) && /Find-FontFlags/.test(build),
+	"font build ffdec-replaces FontLib ids 10 11 12 16 and keeps Exo 2 ids 1 2 3 unchanged");
 expect(/build_font_coverage\.js/.test(build) && /--check/.test(build) && /-Update/.test(build),
 	"font build checks the committed table against the SWF and can refresh it");
 expect(/as_trait_collision_test\.js/.test(gate) && /dump_abc_traits\.cjs/.test(gate) && /--dir/.test(gate),
