@@ -19236,6 +19236,211 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_T19_SLACK:Number = 0.15;
       private var hzT19RowsN:int = 1;
       private var hzT19RowsH:Number = 0;
+      // 0.44.3 round 3: scanner cards (option 1). A scanner card wider than HZ_SC_WRAPW is drawn HZ_SC_WRAPW wide, and its
+      // key rows wrap: a key with its label that does not fit beside the previous one starts a new row, and a label wider
+      // than a whole row wraps onto more lines at the same size (13 px or more). The card gets taller, not wider.
+      // Content edge only (hzT19Content), like hzT19Buttons. g == null only measures. Returns the width used.
+      private static const HZ_SC_WRAPW:Number = 270;
+      private var hzScDraw:Boolean = false;     // the card drawn now is a scanner card
+      private var hzScWrapOn:Boolean = false;   // the last key draw was the wrapped scanner layout
+      private var hzScListVis:int = 5;          // container list rows shown on a scanner card (1..5)
+      private var hzScListDrawn:int = 5;
+      private var hzScKeysH:Number = 0;
+      private function hzScKeys(g:*, a:Object, aw:Object, x0:Number, y:Number, col:uint, maxW:Number) : Number
+      {
+         var u:Number = this.hzT19U();
+         var kh:Number = this.hzT19CapH();
+         var dk:Boolean = this.hzDarkText();
+         var c:uint = this.hzIconCol(col);
+         var list:Array = (a && a.aButtons is Array) ? a.aButtons as Array : [];
+         // pieces: [slot, isHold, key, text, holdPrefix]
+         var pcs:Array = [];
+         var used:int = 0;
+         for each(var b:Object in list)
+         {
+            if(used >= this.hzT19Btn.length) { break; }
+            if(!b || b.bVisible === false) { continue; }
+            var t:int = b.iType != undefined ? int(b.iType) : -1;
+            if(t < 0) { continue; }
+            var press:String = b.bPressAndRelease === false ? "" : this.hzT19Label(aw,t,false,b.sTextPressAndRelease,a);
+            var hold:String = b.bPressAndHold === false ? "" : this.hzT19Label(aw,t,true,b.sTextHold,a);
+            if(press.length == 0 && hold.length == 0) { continue; }
+            var slot:Object = this.hzT19Btn[used];
+            slot.t = t;
+            slot.on = b.bEnabled !== false;
+            used++;
+            if(press.length > 0) { pcs.push([slot,false,String(TextField(slot.kp).text),press.toUpperCase(),false]); }
+            if(hold.length > 0) { pcs.push([slot,true,String(TextField(slot.kh).text),hold.toUpperCase(),true]); }
+         }
+         if(g != null)
+         {
+            for each(var clr:Object in this.hzT19Btn) { clr.holdOn = false; }
+         }
+         var x:Number = x0;
+         var rowTop:Number = y;
+         var rowH:Number = kh;
+         var rowMax:Number = 0;
+         var adv:Number = 0;
+         var i:int = 0;
+         while(i < pcs.length)
+         {
+            var pc:Array = pcs[i];
+            var sl:Object = pc[0] as Object;
+            var isH:Boolean = Boolean(pc[1]);
+            var kt:TextField = TextField(isH ? sl.kh : sl.kp);
+            var lt:TextField = TextField(isH ? sl.lh : sl.lp);
+            this.hzT19RowFace(sl,0);
+            kt.text = String(pc[2]);
+            var kw:Number = this.hzSnapU(Math.max(26,this.hzTW(kt) + 16),u);
+            var pre:Number = 0;
+            if(Boolean(pc[4]))
+            {
+               var hp:TextField = TextField(sl.hh);
+               pre = this.hzTW(hp) + 6;
+            }
+            var txt:String = String(pc[3]);
+            if(lt.width < 480) { lt.width = 480; }
+            lt.text = txt;
+            var lw:Number = this.hzTW(lt);
+            var fixed:Number = pre + kw + 7;
+            var gapX:Number = x > x0 ? 16 : 0;
+            var lines:Array = [txt];
+            if(x > x0 && gapX + fixed + lw > maxW - (x - x0) + 0.01)
+            {
+               // does not fit beside the previous piece: new row
+               if(x - x0 > rowMax) { rowMax = x - x0; }
+               x = x0;
+               rowTop += rowH + HZ_T19_ROWGAP;
+               rowH = kh;
+               gapX = 0;
+            }
+            var room:Number = maxW - (x - x0) - gapX - fixed;
+            if(lw > room && room > 20)
+            {
+               lines = this.hzScWrapLines(lt,txt,room);
+            }
+            if(adv <= 0 && lines.length > 1) { adv = Math.round(13 * Math.max(0.8,Math.min(1.3,this.hzTextScale)) * 1.25); }
+            var pieceH:Number = lines.length > 1 ? kh + (lines.length - 1) * adv : kh;
+            if(pieceH > rowH) { rowH = pieceH; }
+            if(g != null)
+            {
+               var px:Number = x + gapX;
+               var ky:Number = this.hzSnapU(rowTop + (pieceH - kh) / 2,u);
+               var kcy:Number = ky + kh / 2;
+               if(pre > 0)
+               {
+                  var ht:TextField = TextField(sl.hh);
+                  ht.visible = true;
+                  ht.x = this.hzSnapU(px,u); this.hzTxtTopU(ht,this.hzCapTop(ht,kcy),u);
+                  px += pre;
+               }
+               var on:Boolean = sl.on !== false;
+               var kc:uint = !on ? this.hzMix(c,this.hzPanelFill(),0.45) : c;
+               this.hzTxtTint(kt,kc);
+               px = this.hzSnapU(px,u);
+               this.hzKeycap(g,px,ky,kw,kh,kc,u,this.hzT19KeyOv());
+               kt.visible = true;
+               kt.width = Math.round(this.hzTW(kt) + 5);
+               kt.x = this.hzSnapU(px + (kw - this.hzTW(kt)) / 2 - 2,u);
+               this.hzTxtTopU(kt,this.hzCapTop(kt,kcy),u);
+               if(isH)
+               {
+                  sl.holdOn = true;
+                  sl.holdX = px;
+                  sl.holdY = ky + kh - 3;
+                  sl.holdW = kw;
+                  sl.holdH = 3;
+                  sl.holdC = kc;
+                  sl.holdT = int(sl.t);
+               }
+               px += kw + 7;
+               var lo:Object = this.hzTxtObj(lt);
+               this.hzTxtTint(lt,!on ? 0xA8B6BE : (col == HZ_ACCENT ? null : col));
+               if(lo != null && lines.length > 1)
+               {
+                  lo.lines = lines.length;
+                  lt.multiline = true;
+                  this.hzApplyFmt(lo);
+               }
+               lt.text = lines.join("\n");
+               lt.visible = true;
+               lt.x = this.hzSnapU(px,u);
+               this.hzTxtTopU(lt,this.hzCapTop(lt,kcy) - (lines.length > 1 ? (lines.length - 1) * adv / 2 : 0),u);
+               this.hzScWrapOn = true;
+            }
+            x += gapX + fixed + (lines.length > 1 ? room : lw);
+            i++;
+         }
+         if(x - x0 > rowMax) { rowMax = x - x0; }
+         this.hzScKeysH = pcs.length > 0 ? rowTop - y + rowH : 0;
+         this.hzT19RowsH = this.hzScKeysH;
+         return rowMax;
+      }
+      // the label broken into lines no wider than room, at spaces (a word wider than room is broken by characters)
+      private function hzScWrapLines(lt:TextField, txt:String, room:Number) : Array
+      {
+         var out:Array = [];
+         var words:Array = txt.split(" ");
+         var cur:String = "";
+         var i:int = 0;
+         while(i < words.length)
+         {
+            var w:String = String(words[i]);
+            var cand:String = cur.length > 0 ? cur + " " + w : w;
+            lt.text = cand;
+            if(this.hzTW(lt) <= room || (cur.length == 0 && w.length <= 1))
+            {
+               cur = cand;
+            }
+            else
+            {
+               if(cur.length > 0) { out.push(cur); cur = ""; }
+               lt.text = w;
+               if(this.hzTW(lt) <= room) { cur = w; }
+               else
+               {
+                  // one word wider than the row: break it by characters
+                  var part:String = "";
+                  var k:int = 0;
+                  while(k < w.length)
+                  {
+                     var nx:String = part + w.charAt(k);
+                     lt.text = nx;
+                     if(part.length > 0 && this.hzTW(lt) > room) { out.push(part); part = w.charAt(k); }
+                     else { part = nx; }
+                     k++;
+                  }
+                  cur = part;
+               }
+            }
+            i++;
+         }
+         if(cur.length > 0) { out.push(cur); }
+         if(out.length == 0) { out.push(txt); }
+         return out;
+      }
+      // true when a card of W x H at scale s finds a free spot (hzScCardAt), possibly drawn smaller down to the 13 px floor
+      private var hzScLeastOn:Boolean = false;
+      private function hzScFitsCard(W:Number, H:Number, s:Number, vr:Rectangle) : Boolean
+      {
+         this.hzScCardAt(W,H,s,vr);
+         return !this.hzScLeastOn;
+      }
+
+      // round 3: the scanner container list's placement inputs as one string (layout, visible rect, HudScale, Margin,
+      // vitals strip). Part of the content signature while such a list is shown, so a change redraws the list and its
+      // row count is chosen again. Numbers only in the raw compare (an object there always counts as changed).
+      private var hzScListKey:String = "";
+      private var hzScLK:Object = null;
+      private var hzScListN:int = 0;
+      private function hzScLayoutKey(vr:Rectangle) : String
+      {
+         var k:String = this.hzT19Tok(this.hzHudScale) + this.hzT19Tok(this.hzMargin);
+         if(vr != null) { k += this.hzT19Tok(vr.x) + this.hzT19Tok(vr.y) + this.hzT19Tok(vr.width) + this.hzT19Tok(vr.height); }
+         var vb:Rectangle = this.hz41VBox;
+         if(vb != null && this.hz41V != null && this.hz41V.visible) { k += this.hzT19Tok(vb.x) + this.hzT19Tok(vb.y) + this.hzT19Tok(vb.width) + this.hzT19Tok(vb.height); }
+         return k;
+      }
       private function hzT19LblLong(slot:Object, press:String, hold:String) : Boolean
       {
          var two:Array = [[slot.lp,press],[slot.lh,hold]];
@@ -20288,7 +20493,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       // Length-prefixed tokens so game names that contain | or : cannot collide. Exact char count, then payload.
       // H5 signature inputs (hzT19Tick): 12 key values, 3 font names, 30 more inputs
-      private static const HZ_T19_RAWN:int = 45;
+      private static const HZ_T19_RAWN:int = 46;
       private var hzT19Raw:Array = null;       // this frame's inputs
       private var hzT19RawP:Array = null;      // inputs of the last built signature
       private var hzT19RawPN:int = -1;
@@ -21037,6 +21242,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_SC_MODEG:Number = 12;    // mode gap below (hzsPlace)
       private static const HZ_SC_HINTW:Number = 800;  // hints width with room for long localized hints (hzsDHints2)
       private static const HZ_SC_HINTH:Number = 40;    // hints height (hzsDHints2)
+      private static const HZ_SC_HINTHX:Number = 2;    // extra hints height kept clear below the top stack (round 3)
       private static const HZ_SC_LH:Number = 494;      // left stack, panel units: planet 260 + gap 14 + bioscan 220 (generous)
       private static const HZ_SC_RH:Number = 634;      // right stack, panel units: signals 340 + gap 14 + traits 280 (generous)
       private static const HZ_SC_PANELS:Array = ["Planet","Bioscan","Signals","Traits"];
@@ -21172,7 +21378,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var yc:Number = vr.y + HZ_SC_TOP;
          var ymode:Number = yc + HZ_SC_CMP * kc;
          var yhint:Number = ymode + (HZ_SC_MODEH + HZ_SC_MODEG) * km;
-         var ybot:Number = yhint + HZ_SC_HINTH * kh;
+         // round 3: the hints card can be drawn up to HZ_SC_HINTHX taller than HZS hints height 40 (its keycaps)
+         var ybot:Number = yhint + (HZ_SC_HINTH + HZ_SC_HINTHX) * kh;
          var tw:Number = Math.max(HZ_SC_CMPW * kc,HZ_SC_HINTW * kh);
          if(this.hzScMovedY(c,"Compass") || this.hzScMovedY(c,"Mode") || this.hzScMovedY(c,"Hints") || String(c.ScanCompassX) != "-1" || String(c.ScanModeX) != "-1" || String(c.ScanHintsX) != "-1")
          {
@@ -21180,7 +21387,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hzScAdd(o,this.hzScPX(c,"Compass",cx - cw / 2,cw,vr,M),this.hzScPY(c,"Compass",yc,HZ_SC_CMP * kc,vr,M),cw,HZ_SC_CMP * kc);
             this.hzScAdd(o,this.hzScPX(c,"Mode",cx - cw / 2,cw,vr,M),this.hzScPY(c,"Mode",ymode,HZ_SC_MODEH * km,vr,M),cw,HZ_SC_MODEH * km);
             var hw:Number = HZ_SC_HINTW * kh;
-            this.hzScAdd(o,this.hzScPX(c,"Hints",cx - hw / 2,hw,vr,M),this.hzScPY(c,"Hints",yhint,HZ_SC_HINTH * kh,vr,M),hw,HZ_SC_HINTH * kh);
+            this.hzScAdd(o,this.hzScPX(c,"Hints",cx - hw / 2,hw,vr,M),this.hzScPY(c,"Hints",yhint,(HZ_SC_HINTH + HZ_SC_HINTHX) * kh,vr,M),hw,(HZ_SC_HINTH + HZ_SC_HINTHX) * kh);
          }
          else { this.hzScAdd(o,cx - tw / 2,yc,tw,ybot - yc); }
          // world tag with its flag chips and wrap room above
@@ -21249,6 +21456,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzScPH = H;
          this.hzScPS = s;
          this.hzScPOk = true;
+         this.hzScLeastOn = false;
          var fmin:Number = s > 1 ? 1 / s : 1;
          var f:Number = 1;
          while(f >= fmin - 0.0001)
@@ -21258,6 +21466,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          if(f + 0.025 > fmin + 0.0001 && this.hzScTry(W * s * fmin,H * s * fmin,vr)) { this.hzScFit = fmin; return p; }
          this.hzScFit = fmin;
+         this.hzScLeastOn = true;
          this.hzScLeast(W * s * fmin,H * s * fmin,vr);
          return p;
       }
@@ -21473,7 +21682,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var a:Object = this.hzTgAct;
          var show:Boolean = a != null && Boolean(a.bShowRolloverActivation) && aw != null && rw != null && Boolean(rw.visible);
          var m:int = show ? int(a.uMode) : -1;
-         var scCard:Boolean = show && this.hzScOwn(m);   // 0.44.3: the scanner item card / container list, drawn as 2 / 4
+         var scCard:Boolean = show && this.hzScOwn(m);
+         this.hzScDraw = scCard;   // round 3: the content draw wraps a scanner card. // 0.44.3: the scanner item card / container list, drawn as 2 / 4
          if(scCard) { m = this.hzScMode(m); }
          var rb:Boolean = aw != null && this.hzT19BtnSync(aw);   // perf round 2 Fix 5: the 4 button clips, once per tick
          this.hzT19Edge(aw,show,m,rb);
@@ -21580,6 +21790,17 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          rw0[rn++] = kind; rw0[rn++] = m; rw0[rn++] = sel; rw0[rn++] = start; rw0[rn++] = this.hzT19Ver; rw0[rn++] = this.hzT19ActCached; rw0[rn++] = this.hzT19ItemsCached;
          rw0[rn++] = this.hzTgEnName; rw0[rn++] = this.hzTgRank; rw0[rn++] = this.hzTgLeg; rw0[rn++] = this.hzTextScale; rw0[rn++] = this.hzCardColor; rw0[rn++] = this.hzContOpacity;
          rw0[rn++] = HZ_ACCENT; rw0[rn++] = this.hzTextTone; rw0[rn++] = this.hzTgShowValue; rw0[rn++] = this.hzFontFace; rw0[rn++] = show; rw0[rn++] = this.hzTgScale; rw0[rn++] = this.hz30Hover;
+         // round 3: a scanner container list also follows its placement inputs (row cap); the [Scanner] layout object
+         // is compared by identity here and enters the signature string below
+         var scLk:String = "";
+         var scLc:Object = null;
+         if(scCard && kind == "list")
+         {
+            scLc = this.hz40Cfg();
+            if(scLc !== this.hzScLK) { this.hzScLK = scLc; this.hzScListKey = this.hzT19Tok(this.hzScListN = this.hzScListN + 1); }
+            scLk = this.hzScListKey + this.hzScLayoutKey(this.hzVis());
+         }
+         rw0[rn++] = scLk;
          rw0[rn++] = this.hzScrH; rw0[rn++] = this.hzNameHover; rw0[rn++] = int(this.hzCardBgOpacity); rw0[rn++] = int(this.hzCardShadow); rw0[rn++] = this.hzTextShadow; rw0[rn++] = this.hzHeaderStyle; rw0[rn++] = stealSig;
          var sig:String = this.hzT19Sig;
          if(this.hzT19Sig !== this.hzT19SigMine || this.hzT19RawDiff(rw0,rn))
@@ -21587,7 +21808,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var keys:String = "";
             if(show) { kk = 0; while(kk < 12) { keys += this.hzT19Tok(rw0[kk]); kk++; } }
             var fontSig:String = this.hzT19Tok(rw0[12]) + this.hzT19Tok(rw0[13]) + this.hzT19Tok(rw0[14]);
-            sig = this.hzT19Tok(kind) + this.hzT19Tok(m) + this.hzT19Tok(sel) + this.hzT19Tok(start) + this.hzT19Tok(this.hzT19Ver) + this.hzT19ActCached + this.hzT19ItemsCached + this.hzT19Tok(this.hzTgEnName) + this.hzT19Tok(this.hzTgRank) + this.hzT19B(this.hzTgLeg) + this.hzT19Tok(this.hzTextScale) + this.hzT19Tok(this.hzCardColor) + this.hzT19Tok(this.hzContOpacity) + this.hzT19Tok(HZ_ACCENT) + this.hzT19Tok(this.hzTextTone) + this.hzT19Tok(this.hzTgShowValue) + this.hzT19Tok(this.hzFontFace) + keys + this.hzT19B(show) + this.hzT19Tok(this.hzTgScale) + this.hzT19Tok(this.hz30Hover) + this.hzT19Tok(this.hzScrH) + this.hzT19Tok(this.hzNameHover) + this.hzT19Tok(int(this.hzCardBgOpacity)) + this.hzT19Tok(int(this.hzCardShadow)) + this.hzT19B(this.hzTextShadow) + this.hzT19Tok(this.hzHeaderStyle) + this.hzT19Tok(stealSig) + fontSig;
+            sig = this.hzT19Tok(kind) + this.hzT19Tok(m) + this.hzT19Tok(sel) + this.hzT19Tok(start) + this.hzT19Tok(this.hzT19Ver) + this.hzT19ActCached + this.hzT19ItemsCached + this.hzT19Tok(this.hzTgEnName) + this.hzT19Tok(this.hzTgRank) + this.hzT19B(this.hzTgLeg) + this.hzT19Tok(this.hzTextScale) + this.hzT19Tok(this.hzCardColor) + this.hzT19Tok(this.hzContOpacity) + this.hzT19Tok(HZ_ACCENT) + this.hzT19Tok(this.hzTextTone) + this.hzT19Tok(this.hzTgShowValue) + this.hzT19Tok(this.hzFontFace) + keys + this.hzT19B(show) + this.hzT19Tok(this.hzTgScale) + this.hzT19Tok(this.hz30Hover) + this.hzT19Tok(this.hzScrH) + this.hzT19Tok(this.hzNameHover) + this.hzT19Tok(int(this.hzCardBgOpacity)) + this.hzT19Tok(int(this.hzCardShadow)) + this.hzT19B(this.hzTextShadow) + this.hzT19Tok(this.hzHeaderStyle) + this.hzT19Tok(stealSig) + fontSig + scLk;
             this.hzT19SigMine = sig;
             this.hzT19RawKeep(rw0,rn);
             if(this.hzPerfOn) { this.hzPcSigB++; }
@@ -22458,6 +22679,21 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var o:Object = this.hzTxtObj(nmTf);
          if(o != null) { o.chipCard = null; o.chipMin = 0; o.tone = "main"; o.lines = 1; }
          if(nmTf.wordWrap) { nmTf.wordWrap = false; nmTf.multiline = false; }   // 0.43.3.2: only a wrapped pill name sets these
+         if(this.hzScWrapOn)
+         {
+            // round 3: key labels wrapped on the last scanner card go back to one line
+            this.hzScWrapOn = false;
+            for each(var uw:Object in this.hzT19Btn)
+            {
+               for each(var uf:* in [uw.lp,uw.lh])
+               {
+                  var utf:TextField = TextField(uf);
+                  var uo:Object = this.hzTxtObj(utf);
+                  if(utf.multiline) { utf.multiline = false; utf.wordWrap = false; }
+                  if(uo != null && uo.lines != undefined && int(uo.lines) > 1) { uo.lines = 1; this.hzApplyFmt(uo); }
+               }
+            }
+         }
          var hdrTxt:String = this.hzT19Hdr(a);
          var rar:int = a && a.uRarity != undefined ? int(a.uRarity) : 0;
          var nh:int = hv == 0 ? this.hzNameHover : ((hv & 2) != 0 ? 1 : ((hv & 4) != 0 ? 0 : this.hzNameHover));
@@ -22536,6 +22772,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(it && it.uRarity != undefined) { rar = int(it.uRarity); }
             var nm:String = it && it.sName != null ? this.hzT19Xl(String(it.sName)) : hdrTxt;
             W = Math.max(kind == "cmp" ? 330 : 300,Math.round(bw + 36));
+            var scWr:Boolean = this.hzScDraw && W > HZ_SC_WRAPW;
+            if(scWr)
+            {
+               // round 3: narrower card, key rows wrap (hzScKeys)
+               W = HZ_SC_WRAPW;
+               if(hasBtn) { this.hzScKeys(null,a,aw,0,0,acol,W - 36); rowsH = this.hzScKeysH; }
+            }
             o.center = false; o.right = false; o.ls = 2; o.fs = 16; o.size = 16;
             nmTf.visible = true;
             nmTf.x = 18; nmTf.width = W - 32;
@@ -22622,7 +22865,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(hasBtn)
             {
                this.hzT19Line(g,bodyEnd + 2,W,steal);
-               this.hzT19Buttons(g,a,aw,18,bodyEnd + 12,acol,0,0,true);
+               if(scWr) { this.hzScKeys(g,a,aw,18,bodyEnd + 12,acol,W - 36); }
+               else { this.hzT19Buttons(g,a,aw,18,bodyEnd + 12,acol,0,0,true); }
             }
          }
          else if(kind == "list")
@@ -22630,6 +22874,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var items:Array = this.hzTgItems;
             var n:int = items.length;
             W = Math.max(340,Math.round(bw + 28));
+            var scWl:Boolean = this.hzScDraw && W > HZ_SC_WRAPW;
+            if(scWl)
+            {
+               W = HZ_SC_WRAPW;
+               if(hasBtn) { this.hzScKeys(null,a,aw,0,0,acol,W - 28); rowsH = this.hzScKeysH; }
+            }
             o.center = false; o.right = false; o.ls = 2; o.fs = 16; o.size = 16;
             nmTf.visible = true;
             nmTf.x = 14;
@@ -22657,6 +22907,30 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hzFitText(nmTf,this.hzUC(hdrTxt),hroom);
             this.hzTxtTop(nmTf,11);
             var vis:int = Math.min(5,n);
+            var st0:int = start;
+            if(scWl)
+            {
+               // round 3: fewer rows when the list would not find a free spot at this size and layout
+               var vrS:Rectangle = this.hzVis();
+               var sS:Number = HZ_SCALE * this.hz30TgSc;
+               if(vrS != null)
+               {
+                  while(vis > 1)
+                  {
+                     var hTry:Number = hasBtn ? 58 + vis * 28 + 42 + rowsH + 14 : 58 + vis * 28 + 30;
+                     if(this.hzScFitsCard(W,hTry,sS,vrS)) { break; }
+                     vis--;
+                  }
+               }
+               this.hzScListVis = vis;
+               this.hzScListDrawn = vis;
+               if(n > vis)
+               {
+                  var back:int = int(Math.floor((vis - 1) / 2));
+                  st0 = Math.max(0,Math.min(n - vis,(sel < 0 ? 0 : sel) - back));
+               }
+               else { st0 = 0; }
+            }
             var RH:Number = 28;
             var y0:Number = 48;
             var bot:Number = y0 + vis * RH;
@@ -22686,7 +22960,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             i = 0;
             while(i < vis)
             {
-               var idx:int = start + i;
+               var idx:int = st0 + i;
                var e:Object = items[idx];
                var r:Object = this.hzT19Rows[i];
                var y:Number = y0 + i * RH;
@@ -22736,15 +23010,15 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                }
                i++;
             }
-            if(n > 5)
+            if(n > vis)
             {
                var sxx:Number = W - 13;
                var mc:uint = this.hzMainCol();
-               g.beginFill(mc,start > 0 ? 0.7 : 0.2); g.moveTo(sxx - 4,y0 + 6); g.lineTo(sxx + 4,y0 + 6); g.lineTo(sxx,y0 + 1); g.lineTo(sxx - 4,y0 + 6); g.endFill();
-               g.beginFill(mc,start + 5 < n ? 0.7 : 0.2); g.moveTo(sxx - 4,bot - 6); g.lineTo(sxx + 4,bot - 6); g.lineTo(sxx,bot - 1); g.lineTo(sxx - 4,bot - 6); g.endFill();
+               g.beginFill(mc,st0 > 0 ? 0.7 : 0.2); g.moveTo(sxx - 4,y0 + 6); g.lineTo(sxx + 4,y0 + 6); g.lineTo(sxx,y0 + 1); g.lineTo(sxx - 4,y0 + 6); g.endFill();
+               g.beginFill(mc,st0 + vis < n ? 0.7 : 0.2); g.moveTo(sxx - 4,bot - 6); g.lineTo(sxx + 4,bot - 6); g.lineTo(sxx,bot - 1); g.lineTo(sxx - 4,bot - 6); g.endFill();
                var tl:Number = bot - y0 - 16;
-               var th:Number = Math.max(10,tl * 5 / n);
-               var tpos:Number = (tl - th) * start / Math.max(1,n - 5);
+               var th:Number = Math.max(10,tl * vis / n);
+               var tpos:Number = (tl - th) * st0 / Math.max(1,n - vis);
                g.beginFill(mc,0.12); g.drawRect(sxx - 1,y0 + 8,2,tl); g.endFill();
                g.beginFill(mc,0.7); g.drawRect(sxx - 1,y0 + 8 + tpos,2,th); g.endFill();
             }
@@ -22767,7 +23041,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(hasBtn)
             {
                this.hzT19Line(g,fy + 32,W,steal);
-               this.hzT19Buttons(g,a,aw,14,fy + 42,acol,0,0,true);
+               if(scWl) { this.hzScKeys(g,a,aw,14,fy + 42,acol,W - 28); }
+               else { this.hzT19Buttons(g,a,aw,14,fy + 42,acol,0,0,true); }
             }
          }
          // every tag text field on the device-pixel grid too (no half-pixel glyph origins at 1.5x)

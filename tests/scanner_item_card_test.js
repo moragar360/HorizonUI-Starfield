@@ -130,7 +130,7 @@ const NEW2 = ["hzScOwn", "hzScMode", "hzScK", "hzScAdd", "hzScPX", "hzScMovedY",
 function hudHost(scale, hudScale, cfg) {
 	const h = R.baseHost(Object.assign({ HZ_SCALE: scale, hzHudScale: hudScale, hzMargin: 40, Math, Number, String, Point, Array,
 		hz30Mod: { scanner: 1 }, hzScO: null, hzScV: null, hzScN: 0, hzScBC: null, hzScBV: null, hzScBH: NaN, hzScBM: NaN, hzScPt: null,
-		hzScFit: 1, hzScFitA: 1, hzScPW: NaN, hzScPH: NaN, hzScPS: NaN, hzScPVx: NaN, hzScPVy: NaN, hzScPVw: NaN, hzScPVh: NaN, hzScPVv: false, hzScPOk: false,
+		hzScFit: 1, hzScFitA: 1, hzScPW: NaN, hzScPH: NaN, hzScPS: NaN, hzScPVx: NaN, hzScPVy: NaN, hzScPVw: NaN, hzScPVh: NaN, hzScPVv: false, hzScPOk: false, hzScLeastOn: false,
 		hz41V: null, hz41VBox: null }, HC));
 	h.hz40C = Object.assign({ ScanMargin: -1 }, POS_DEF, cfg || {});
 	h.hz40Cfg = () => h.hz40C;
@@ -163,6 +163,7 @@ function scanRects(lrg, hudScale, cfg, vw) {
 }
 function hit(a, b) { return a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01; }
 const LAYOUT = { cases: 0, shrunk: 0, least: 0, worst: [] };
+let SILENT = false;
 function layoutCase(lrg, hs, cfg, vp, kind, W, Hh, sc, vw) {
 	vw = vw || 1920;
 	const k0 = lrg ? 1.07 : 1;
@@ -184,20 +185,44 @@ function layoutCase(lrg, hs, cfg, vp, kind, W, Hh, sc, vw) {
 	const tag = (vw !== 1920 ? vw + "w " : "") + (lrg ? "lrg" : "std") + " HudScale " + hs + " " + JSON.stringify(cfg) + " vitals " + vp + " " + kind + ": card at " + Math.round(c.x) + "," + Math.round(c.y) + " " + Math.round(c.w) + "x" + Math.round(c.h) + " fit " + f.toFixed(3);
 	LAYOUT.cases++;
 	if (f < 0.9999) LAYOUT.shrunk++;
-	expect(bad.length === 0 && inside, tag + " on screen, clear of the scanner panels, top stack, world tag, reticle, RANGE pill and vitals" + (bad.length ? " (hits " + bad.join(",") + ")" : "") + (inside ? "" : " (off screen)"));
-	expect(f >= floor - 0.0001 && f <= 1.0001, tag + ": shrink stays at or above the 13 px floor (" + floor.toFixed(3) + ")");
+	if (!SILENT) expect(bad.length === 0 && inside, tag + " on screen, clear of the scanner panels, top stack, world tag, reticle, RANGE pill and vitals" + (bad.length ? " (hits " + bad.join(",") + ")" : "") + (inside ? "" : " (off screen)"));
+	if (!SILENT) expect(f >= floor - 0.0001 && f <= 1.0001, tag + ": shrink stays at or above the 13 px floor (" + floor.toFixed(3) + ")");
 	return { H, c, f, tag };
 }
+// round 3: scanner cards wider than the 270 wrap width are drawn 270 wide (long key rows wrap, the card grows taller).
+// A wrapped wide list is modeled with its key rows on extra rows: +32 per extra key row (one keycap row 24 + gap 6,
+// rounded up), for 1 and 2 extra rows. A container list that finds no free spot shows fewer rows (28 per row).
+const WRAPW = 270;
+function wrapped(kind, W, Hh, sc) {
+	const w = Math.min(W, WRAPW);
+	const wide = W > WRAPW;
+	if (!/list/.test(kind) || !wide) return [[kind + (wide ? " wrapped" : ""), w, Hh, sc, /list/.test(kind)]];
+	return [[kind + " wrapped, 1 extra key row", w, Hh + 32, sc, true], [kind + " wrapped, 2 extra key rows", w, Hh + 64, sc, true]];
+}
+const ROWCUT = { cases: 0, cut: 0, minVis: 5 };
 block("layout", () => {
-	const cards = [["item", 300, 150, 1], ["compare", 330, 260, 1], ["list", 340, 290, 1.125], ["wide list", 420, 290, 1.125], ["list at max size", 360, 290, 1.6], ["wide list at max size", 460, 290, 1.6]];
+	const cards = [["item", 300, 150, 1], ["compare", 330, 260, 1], ["list", 340, 290, 1.125], ["wide list", 420, 290, 1.125], ["list at max size", 360, 290, 1.6], ["wide list at max size", 460, 290, 1.6], ["wide item", 420, 150, 1], ["wide compare", 460, 260, 1.6]];
 	const layouts = [{}, { ScanTraitsX: "C+300" }, { ScanSignalsScale: 1.4 }, { ScanSignalsX: "C+120", ScanTraitsX: "C+120" }, { ScanSignalsScale: 1.6, ScanTraitsScale: 1.6 }, { ScanWorldTagScale: 1.6 }, { ScanSignalsY: "T+300" }];
-	for (const lrg of [false, true]) for (const hs of [0.8, 1, 1.25, 1.4]) for (const cfg of layouts) for (const vp of ["bottom", "top"]) for (const [kind, W, Hh, sc] of cards) layoutCase(lrg, hs, cfg, vp, kind, W, Hh, sc);
+	const run = (lrg, hs, cfg, vp, kind, W, Hh, sc, vw) => {
+		let vis = 5, h = Hh, r;
+		for (;;) {
+			SILENT = true;
+			r = layoutCase(lrg, hs, cfg, vp, kind + (vis < 5 ? " (" + vis + " rows)" : ""), W, h, sc, vw);
+			if (!r.H.hzScLeastOn || vis <= 1 || !/list/.test(kind)) break;
+			vis--; h -= 28; ROWCUT.cut++;
+		}
+		SILENT = false;
+		r = layoutCase(lrg, hs, cfg, vp, kind + (vis < 5 ? " (" + vis + " rows)" : ""), W, h, sc, vw);
+		ROWCUT.minVis = Math.min(ROWCUT.minVis, vis);
+		return r;
+	};
+	for (const vw of [1920]) for (const lrg of [false, true]) for (const hs of [0.7, 0.8, 1, 1.25, 1.4]) for (const cfg of layouts) for (const vp of ["bottom", "top"]) for (const c of cards) for (const [kind, W, Hh, sc] of wrapped(c[0], c[1], c[2], c[3])) run(lrg, hs, cfg, vp, kind, W, Hh, sc, vw);
 	const d = layoutCase(false, 1, {}, "bottom", "list", 340, 290, 1.125);
 	expect(d.f === 1 && d.c.x >= 960 + 53, "default list keeps its own size, right of the reticle (" + d.tag + ")");
-	const e = layoutCase(true, 1, {}, "bottom", "wide list", 420, 290, 1.125);
+	const e = layoutCase(true, 1, {}, "bottom", "wide list wrapped", WRAPW, 290, 1.125);
 	expect(e.c.x + e.c.w <= 1920, "default large UI wide list is on screen (" + e.tag + ")");
-	expect(e.c.x >= 960, "default large UI wide list stays right of center (" + e.tag + ")");
-	console.log("layout cases " + LAYOUT.cases + ", shrunk " + LAYOUT.shrunk);
+	expect(e.f === 1, "default large UI wide list keeps its own size (" + e.tag + ")");
+	console.log("layout cases " + LAYOUT.cases + ", shrunk " + LAYOUT.shrunk + ", row cuts " + ROWCUT.cut + ", fewest rows " + ROWCUT.minVis);
 });
 
 // ---------------------------------------------------------------- copied sizes: the HZ_SC_* constants match the scanner source
