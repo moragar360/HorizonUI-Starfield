@@ -12002,7 +12002,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("VehicleExitPill=" + this.hzB(p.VehicleExitPill !== undefined ? p.VehicleExitPill : this.hzVehOn));
          a.push("; Planet pill: extra GRAV / AIR line");
          a.push("PlanetDetails=" + this.hzB(p.PlanetDetails));
-         a.push("; Target card (restyled activate prompt). 0 = vanilla prompt untouched. Scanner / inventory prompts always stay vanilla");
+         a.push("; Target card (restyled activate prompt). 0 = vanilla prompt untouched. Scanner item and container cards use this style; other scanner / inventory prompts stay vanilla");
          a.push("ShowTarget=" + this.hzB(p.ShowTarget));
          a.push("; Target anchor: 0 crosshair, 1 follow the target on screen, 2 the vanilla leader-line end (a fixed point). Only 2 sits on that point");
          a.push("TargetAnchor=" + int(p.TargetAnchor));
@@ -19207,6 +19207,211 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_T19_SLACK:Number = 0.15;
       private var hzT19RowsN:int = 1;
       private var hzT19RowsH:Number = 0;
+      // 0.44.3 round 3: scanner cards (option 1). A scanner card wider than HZ_SC_WRAPW is drawn HZ_SC_WRAPW wide, and its
+      // key rows wrap: a key with its label that does not fit beside the previous one starts a new row, and a label wider
+      // than a whole row wraps onto more lines at the same size (13 px or more). The card gets taller, not wider.
+      // Content edge only (hzT19Content), like hzT19Buttons. g == null only measures. Returns the width used.
+      private static const HZ_SC_WRAPW:Number = 270;
+      private var hzScDraw:Boolean = false;     // the card drawn now is a scanner card
+      private var hzScWrapOn:Boolean = false;   // the last key draw was the wrapped scanner layout
+      private var hzScListVis:int = 5;          // container list rows shown on a scanner card (1..5)
+      private var hzScListDrawn:int = 5;
+      private var hzScKeysH:Number = 0;
+      private function hzScKeys(g:*, a:Object, aw:Object, x0:Number, y:Number, col:uint, maxW:Number) : Number
+      {
+         var u:Number = this.hzT19U();
+         var kh:Number = this.hzT19CapH();
+         var dk:Boolean = this.hzDarkText();
+         var c:uint = this.hzIconCol(col);
+         var list:Array = (a && a.aButtons is Array) ? a.aButtons as Array : [];
+         // pieces: [slot, isHold, key, text, holdPrefix]
+         var pcs:Array = [];
+         var used:int = 0;
+         for each(var b:Object in list)
+         {
+            if(used >= this.hzT19Btn.length) { break; }
+            if(!b || b.bVisible === false) { continue; }
+            var t:int = b.iType != undefined ? int(b.iType) : -1;
+            if(t < 0) { continue; }
+            var press:String = b.bPressAndRelease === false ? "" : this.hzT19Label(aw,t,false,b.sTextPressAndRelease,a);
+            var hold:String = b.bPressAndHold === false ? "" : this.hzT19Label(aw,t,true,b.sTextHold,a);
+            if(press.length == 0 && hold.length == 0) { continue; }
+            var slot:Object = this.hzT19Btn[used];
+            slot.t = t;
+            slot.on = b.bEnabled !== false;
+            used++;
+            if(press.length > 0) { pcs.push([slot,false,String(TextField(slot.kp).text),press.toUpperCase(),false]); }
+            if(hold.length > 0) { pcs.push([slot,true,String(TextField(slot.kh).text),hold.toUpperCase(),true]); }
+         }
+         if(g != null)
+         {
+            for each(var clr:Object in this.hzT19Btn) { clr.holdOn = false; }
+         }
+         var x:Number = x0;
+         var rowTop:Number = y;
+         var rowH:Number = kh;
+         var rowMax:Number = 0;
+         var adv:Number = 0;
+         var i:int = 0;
+         while(i < pcs.length)
+         {
+            var pc:Array = pcs[i];
+            var sl:Object = pc[0] as Object;
+            var isH:Boolean = Boolean(pc[1]);
+            var kt:TextField = TextField(isH ? sl.kh : sl.kp);
+            var lt:TextField = TextField(isH ? sl.lh : sl.lp);
+            this.hzT19RowFace(sl,0);
+            kt.text = String(pc[2]);
+            var kw:Number = this.hzSnapU(Math.max(26,this.hzTW(kt) + 16),u);
+            var pre:Number = 0;
+            if(Boolean(pc[4]))
+            {
+               var hp:TextField = TextField(sl.hh);
+               pre = this.hzTW(hp) + 6;
+            }
+            var txt:String = String(pc[3]);
+            if(lt.width < 480) { lt.width = 480; }
+            lt.text = txt;
+            var lw:Number = this.hzTW(lt);
+            var fixed:Number = pre + kw + 7;
+            var gapX:Number = x > x0 ? 16 : 0;
+            var lines:Array = [txt];
+            if(x > x0 && gapX + fixed + lw > maxW - (x - x0) + 0.01)
+            {
+               // does not fit beside the previous piece: new row
+               if(x - x0 > rowMax) { rowMax = x - x0; }
+               x = x0;
+               rowTop += rowH + HZ_T19_ROWGAP;
+               rowH = kh;
+               gapX = 0;
+            }
+            var room:Number = maxW - (x - x0) - gapX - fixed;
+            if(lw > room && room > 20)
+            {
+               lines = this.hzScWrapLines(lt,txt,room);
+            }
+            if(adv <= 0 && lines.length > 1) { adv = Math.round(13 * Math.max(0.8,Math.min(1.3,this.hzTextScale)) * 1.25); }
+            var pieceH:Number = lines.length > 1 ? kh + (lines.length - 1) * adv : kh;
+            if(pieceH > rowH) { rowH = pieceH; }
+            if(g != null)
+            {
+               var px:Number = x + gapX;
+               var ky:Number = this.hzSnapU(rowTop + (pieceH - kh) / 2,u);
+               var kcy:Number = ky + kh / 2;
+               if(pre > 0)
+               {
+                  var ht:TextField = TextField(sl.hh);
+                  ht.visible = true;
+                  ht.x = this.hzSnapU(px,u); this.hzTxtTopU(ht,this.hzCapTop(ht,kcy),u);
+                  px += pre;
+               }
+               var on:Boolean = sl.on !== false;
+               var kc:uint = !on ? this.hzMix(c,this.hzPanelFill(),0.45) : c;
+               this.hzTxtTint(kt,kc);
+               px = this.hzSnapU(px,u);
+               this.hzKeycap(g,px,ky,kw,kh,kc,u,this.hzT19KeyOv());
+               kt.visible = true;
+               kt.width = Math.round(this.hzTW(kt) + 5);
+               kt.x = this.hzSnapU(px + (kw - this.hzTW(kt)) / 2 - 2,u);
+               this.hzTxtTopU(kt,this.hzCapTop(kt,kcy),u);
+               if(isH)
+               {
+                  sl.holdOn = true;
+                  sl.holdX = px;
+                  sl.holdY = ky + kh - 3;
+                  sl.holdW = kw;
+                  sl.holdH = 3;
+                  sl.holdC = kc;
+                  sl.holdT = int(sl.t);
+               }
+               px += kw + 7;
+               var lo:Object = this.hzTxtObj(lt);
+               this.hzTxtTint(lt,!on ? 0xA8B6BE : (col == HZ_ACCENT ? null : col));
+               if(lo != null && lines.length > 1)
+               {
+                  lo.lines = lines.length;
+                  lt.multiline = true;
+                  this.hzApplyFmt(lo);
+               }
+               lt.text = lines.join("\n");
+               lt.visible = true;
+               lt.x = this.hzSnapU(px,u);
+               this.hzTxtTopU(lt,this.hzCapTop(lt,kcy) - (lines.length > 1 ? (lines.length - 1) * adv / 2 : 0),u);
+               this.hzScWrapOn = true;
+            }
+            x += gapX + fixed + (lines.length > 1 ? room : lw);
+            i++;
+         }
+         if(x - x0 > rowMax) { rowMax = x - x0; }
+         this.hzScKeysH = pcs.length > 0 ? rowTop - y + rowH : 0;
+         this.hzT19RowsH = this.hzScKeysH;
+         return rowMax;
+      }
+      // the label broken into lines no wider than room, at spaces (a word wider than room is broken by characters)
+      private function hzScWrapLines(lt:TextField, txt:String, room:Number) : Array
+      {
+         var out:Array = [];
+         var words:Array = txt.split(" ");
+         var cur:String = "";
+         var i:int = 0;
+         while(i < words.length)
+         {
+            var w:String = String(words[i]);
+            var cand:String = cur.length > 0 ? cur + " " + w : w;
+            lt.text = cand;
+            if(this.hzTW(lt) <= room || (cur.length == 0 && w.length <= 1))
+            {
+               cur = cand;
+            }
+            else
+            {
+               if(cur.length > 0) { out.push(cur); cur = ""; }
+               lt.text = w;
+               if(this.hzTW(lt) <= room) { cur = w; }
+               else
+               {
+                  // one word wider than the row: break it by characters
+                  var part:String = "";
+                  var k:int = 0;
+                  while(k < w.length)
+                  {
+                     var nx:String = part + w.charAt(k);
+                     lt.text = nx;
+                     if(part.length > 0 && this.hzTW(lt) > room) { out.push(part); part = w.charAt(k); }
+                     else { part = nx; }
+                     k++;
+                  }
+                  cur = part;
+               }
+            }
+            i++;
+         }
+         if(cur.length > 0) { out.push(cur); }
+         if(out.length == 0) { out.push(txt); }
+         return out;
+      }
+      // true when a card of W x H at scale s finds a free spot (hzScCardAt), possibly drawn smaller down to the 13 px floor
+      private var hzScLeastOn:Boolean = false;
+      private function hzScFitsCard(W:Number, H:Number, s:Number, vr:Rectangle) : Boolean
+      {
+         this.hzScCardAt(W,H,s,vr);
+         return !this.hzScLeastOn;
+      }
+
+      // round 3: the scanner container list's placement inputs as one string (layout, visible rect, HudScale, Margin,
+      // vitals strip). Part of the content signature while such a list is shown, so a change redraws the list and its
+      // row count is chosen again. Numbers only in the raw compare (an object there always counts as changed).
+      private var hzScListKey:String = "";
+      private var hzScLK:Object = null;
+      private var hzScListN:int = 0;
+      private function hzScLayoutKey(vr:Rectangle) : String
+      {
+         var k:String = this.hzT19Tok(this.hzHudScale) + this.hzT19Tok(this.hzMargin);
+         if(vr != null) { k += this.hzT19Tok(vr.x) + this.hzT19Tok(vr.y) + this.hzT19Tok(vr.width) + this.hzT19Tok(vr.height); }
+         var vb:Rectangle = this.hz41VBox;
+         if(vb != null && this.hz41V != null && this.hz41V.visible) { k += this.hzT19Tok(vb.x) + this.hzT19Tok(vb.y) + this.hzT19Tok(vb.width) + this.hzT19Tok(vb.height); }
+         return k;
+      }
       private function hzT19LblLong(slot:Object, press:String, hold:String) : Boolean
       {
          var two:Array = [[slot.lp,press],[slot.lh,hold]];
@@ -20259,7 +20464,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       // Length-prefixed tokens so game names that contain | or : cannot collide. Exact char count, then payload.
       // H5 signature inputs (hzT19Tick): 12 key values, 3 font names, 30 more inputs
-      private static const HZ_T19_RAWN:int = 45;
+      private static const HZ_T19_RAWN:int = 46;
       private var hzT19Raw:Array = null;       // this frame's inputs
       private var hzT19RawP:Array = null;      // inputs of the last built signature
       private var hzT19RawPN:int = -1;
@@ -20636,14 +20841,15 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return 0;
       }
 
-      // Purpose: the activation payload is one the target card owns. Scanner modes are not.
+      // Purpose: the activation payload is one the target card owns. Scanner modes are not, unless
+      // Horizon's scanner module draws them (0.44.3, hzScOwn).
       // Inputs: HUDRolloverActivationData. Outputs: true when a hover ring may show.
-      // Dependencies: none. Author: Moragar. Last modified: 2026-12-06.
+      // Dependencies: hz30Mod (the hzScOwn test, inline). Author: Moragar. Last modified: 2026-12-17.
       private function hzTgCtxLiveOf(a:Object) : Boolean
       {
          if(a == null || !Boolean(a.bShowRolloverActivation)) { return false; }
          var m:int = a.uMode != undefined ? int(a.uMode) : -1;
-         if(m == 3 || m == 5) { return false; }
+         if(m == 3 || m == 5) { return this.hz30Mod != null && this.hz30Mod["scanner"] === 1; }   // = hzScOwn (kept inline: pure)
          return m >= 0 && m <= 4;
       }
 
@@ -20766,6 +20972,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          if(!this.hzTgCtxLiveOf(a)) { return ""; }
          var m:int = int(a.uMode);
+         if(m == 3) { m = 2; } else if(m == 5) { m = 4; }   // 0.44.3: a live scanner card (hzTgCtxLiveOf) is the item card or the list
          var door:int = (a.uDoorIcon != undefined && a.uDoorIcon !== null) ? int(a.uDoorIcon) : 0;
          var sc:Object = this.hzTgCtxScan(a);
          // 0.44.1 round 4: a ship's boarding ramp is a load door (uDoorIcon 1), so the door test came first and
@@ -20954,6 +21161,378 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          g.drawCircle(0,0,s * 0.11);
          g.endFill();
       }
+      // ---------- 0.44.3: the scanner item card and container list ----------
+      // Purpose: Horizon's target card also draws the game's scanner item card (uMode 3, SCANNER_SINGLE_ITEM_WITH_CARD)
+      // and scanner container list (uMode 5, SCANNER_INVENTORY) while Horizon's scanner module is installed. They are
+      // drawn as the item card (2) and the container list (4), with the same panel, colors, fonts and text sizes. The
+      // game's widget is not replaced: it stays live under the same mask as the other cards, so TAKE and TRANSFER
+      // (QCAButton / QCXButton, keyboard and controller) still reach it. Without the scanner module the game's own
+      // scanner card is left as it is.
+      // Inputs: the uMode of the activation payload. Outputs: true when Horizon draws that scanner card.
+      // Dependencies: hz30Mod. Author: Moragar. Last modified: 2026-12-17.
+      private function hzScOwn(mode:int) : Boolean
+      {
+         return (mode == 3 || mode == 5) && this.hz30Mod != null && this.hz30Mod["scanner"] === 1;
+      }
+      // Purpose: the target card mode a scanner card is drawn as: 3 -> 2 (item card), 5 -> 4 (container list).
+      // Inputs: a uMode. Outputs: the mode to draw. Any other mode, or no scanner module, is returned as it is.
+      // Dependencies: hzScOwn. Author: Moragar. Last modified: 2026-12-17.
+      private function hzScMode(mode:int) : int
+      {
+         if(!this.hzScOwn(mode)) { return mode; }
+         return mode == 3 ? 2 : 4;
+      }
+      // Purpose: the free room for the scanner card, from the [Scanner] layout the HUD already holds (hz40Cfg). The
+      // side panels (planet, bioscan, signals, traits / social) are bottom-anchored stacks, so each is an obstacle
+      // rectangle at its own x (custom "L/R/C+n" X parsed like hzsAt), from a conservative top down to the screen
+      // bottom: left stack planet 480 + bioscan 220 + gaps, right stack signals 500 + traits 300 + gaps (panel units,
+      // times the panel scale). A panel moved vertically (custom Y) counts as a full-height column. The top stack
+      // (compass, heading, mode, hints) is a centered box down to its bottom (hzsPlace), or at its own spot when moved.
+      // The world tag (hzsDrawRet) includes its flag chips and one wrapped name line above it. The reticle ring, its
+      // RANGE pill and the kept vitals strip are obstacles too. Every obstacle is grown by the scanner's HZS_GAP.
+      // hzScO holds the layout obstacles; hzScV / hzScN add the vitals strip when it shows.
+      // Cached: rebuilt only when the [Scanner] values, the visible rect, HudScale or Margin change; the vitals part
+      // only when the strip's box or visibility changes. No file read, no display-list search.
+      // Inputs: the visible rect. Outputs: hzScO / hzScV / hzScN. Author: Moragar. Last modified: 2026-12-17.
+      private static const HZ_SC_CW:Number = 400;      // the scanner's side panel width (HZS_CW)
+      private static const HZ_SC_KMIN:Number = 0.78;   // the scanner's smallest panel scale (HZS_KMIN)
+      private static const HZ_SC_GAP:Number = 14;      // = the scanner's HZS_GAP (space between scanner panels)
+      private static const HZ_SC_RR:Number = 53;       // reticle ring radius 52 + its 2 px stroke (hzsDrawRet)
+      private static const HZ_SC_PT:Number = 88;       // RANGE pill top below the center (hzsDrawRet)
+      private static const HZ_SC_PH:Number = 28;       // RANGE pill height (hzsDrawRet)
+      private static const HZ_SC_PW:Number = 120;      // RANGE pill half width with room for a long localized label
+      private static const HZ_SC_TAGX:Number = 370;    // world tag left offset from the center (hzsDrawRet)
+      private static const HZ_SC_TAGY:Number = 34;     // world tag top below the center (hzsDrawRet)
+      private static const HZ_SC_TAGW:Number = 250;    // world tag width (hzsDrawRet)
+      private static const HZ_SC_TAGH:Number = 96;     // world tag height with its sub line (hzsDrawRet)
+      private static const HZ_SC_TAGUP:Number = 58;    // flag chips (-28) and one wrapped name line above the tag (hzsDrawRet)
+      private static const HZ_SC_TOP:Number = 36;      // compass top from the screen top (hzsPlace)
+      private static const HZ_SC_CMPW:Number = 640;    // compass width (hzsDrawCompassIfMoved)
+      private static const HZ_SC_CMP:Number = 92;      // compass 58 + 6 + heading pill 28 (hzsPlace)
+      private static const HZ_SC_MODEH:Number = 32;    // mode height (hzsDMode2)
+      private static const HZ_SC_MODEG:Number = 12;    // mode gap below (hzsPlace)
+      private static const HZ_SC_HINTW:Number = 800;  // hints width with room for long localized hints (hzsDHints2)
+      private static const HZ_SC_HINTH:Number = 40;    // hints height (hzsDHints2)
+      private static const HZ_SC_HINTHX:Number = 2;    // extra hints height kept clear below the top stack (round 3)
+      private static const HZ_SC_LH:Number = 494;      // left stack, panel units: planet 260 + gap 14 + bioscan 220 (generous)
+      private static const HZ_SC_RH:Number = 634;      // right stack, panel units: signals 340 + gap 14 + traits 280 (generous)
+      private static const HZ_SC_PANELS:Array = ["Planet","Bioscan","Signals","Traits"];
+      private static const HZ_SC_RIGHT:Array = [false,false,true,true];
+      private var hzScO:Array = null;
+      private var hzScV:Array = null;
+      private var hzScN:int = 0;
+      private var hzScBC:Object = null;
+      private var hzScBV:Rectangle = null;
+      private var hzScBH:Number = NaN;
+      private var hzScBM:Number = NaN;
+      private var hzScPt:Point = null;
+      private var hzScFit:Number = 1;        // scale factor of the last placement (1 = the card's own size)
+      private var hzScFitA:Number = 1;       // the factor applied to the card now
+      private var hzScPW:Number = NaN;       // placement cache key: card size, scale, vitals box
+      private var hzScPH:Number = NaN;
+      private var hzScPS:Number = NaN;
+      private var hzScPVx:Number = NaN;
+      private var hzScPVy:Number = NaN;
+      private var hzScPVw:Number = NaN;
+      private var hzScPVh:Number = NaN;
+      private var hzScPVv:Boolean = false;
+      private var hzScPOk:Boolean = false;
+      private var hzScWas:Boolean = false;   // the last card shown was a scanner card (it closes without the fade)
+      private var hz41VBox:Rectangle = null;   // the kept vitals strip on screen, written where hz41VitTick places it
+      private function hzScK(c:Object, panel:String) : Number
+      {
+         var v:Number = Number(c["Scan" + panel + "Scale"]);
+         if(isNaN(v) || v <= 0) { v = this.hzHudScale; }
+         if(isNaN(v) || v <= 0) { v = 1; }
+         return Math.max(HZ_SC_KMIN,HZ_SCALE * Math.max(0.6,v));
+      }
+      // one obstacle, grown by the gap; o = [x0,y0,x1,y1]
+      private function hzScAdd(a:Array, x:Number, y:Number, w:Number, h:Number) : void
+      {
+         a.push([x - HZ_SC_GAP,y - HZ_SC_GAP,x + w + HZ_SC_GAP,y + h + HZ_SC_GAP]);
+      }
+      // a panel's x from its default spot and its custom "L/R/C+n" X, clamped like hzsAt
+      private function hzScPX(c:Object, key:String, dx:Number, w:Number, vr:Rectangle, M:Number) : Number
+      {
+         var x:Number = dx;
+         var px:String = String(c["Scan" + key + "X"]);
+         if(px != "-1" && px.length > 1)
+         {
+            var nx:Number = Number(px.substr(1));
+            var ax:String = px.charAt(0);
+            if(!isNaN(nx)) { x = ax == "L" ? vr.x + M + nx : (ax == "R" ? vr.x + vr.width - M - nx - w : vr.x + vr.width / 2 - w / 2 + nx); }
+            var x0:Number = vr.x + M;
+            var x1:Number = vr.x + vr.width - M - w;
+            if(x1 >= x0) { x = Math.max(x0,Math.min(x1,x)); }
+         }
+         return x;
+      }
+      private function hzScMovedY(c:Object, key:String) : Boolean
+      {
+         var py:String = String(c["Scan" + key + "Y"]);
+         return py != "-1" && py.length > 1 && !isNaN(Number(py.substr(1)));
+      }
+      // a top-stack panel's y when it has a custom "T/B/C+n" Y, clamped like hzsAt
+      private function hzScPY(c:Object, key:String, dy:Number, h:Number, vr:Rectangle, M:Number) : Number
+      {
+         var y:Number = dy;
+         if(this.hzScMovedY(c,key))
+         {
+            var py:String = String(c["Scan" + key + "Y"]);
+            var ny:Number = Number(py.substr(1));
+            var ay:String = py.charAt(0);
+            y = ay == "T" ? vr.y + M + ny : (ay == "B" ? vr.y + vr.height - M - ny - h : vr.y + vr.height / 2 - h / 2 + ny);
+            var y0:Number = vr.y + M;
+            var y1:Number = vr.y + vr.height - M - h;
+            if(y1 >= y0) { y = Math.max(y0,Math.min(y1,y)); }
+         }
+         return y;
+      }
+      private function hzScBand(vr:Rectangle) : void
+      {
+         var c:Object = this.hz40Cfg();
+         if(this.hzScO != null && this.hzScBC === c && this.hzScBV === vr && this.hzScBH == this.hzHudScale && this.hzScBM == this.hzMargin)
+         {
+            this.hzScVit(vr);
+            return;
+         }
+         this.hzScBC = c;
+         this.hzScBV = vr;
+         this.hzScBH = this.hzHudScale;
+         this.hzScBM = this.hzMargin;
+         this.hzScPOk = false;
+         var o:Array = [];
+         var M:Number = Number(c.ScanMargin);
+         if(isNaN(M) || M < 0) { M = this.hzMargin; }
+         if(isNaN(M)) { M = 40; }
+         var cx:Number = vr.x + vr.width / 2;
+         var bot:Number = vr.y + vr.height;
+         var i:int = 0;
+         while(i < HZ_SC_PANELS.length)
+         {
+            var pn:String = String(HZ_SC_PANELS[i]);
+            var k:Number = this.hzScK(c,pn);
+            var w:Number = HZ_SC_CW * k;
+            var right:Boolean = Boolean(HZ_SC_RIGHT[i]);
+            var x:Number = this.hzScPX(c,pn,right ? vr.x + vr.width - M - w : vr.x + M,w,vr,M);
+            var moved:Boolean = this.hzScMovedY(c,pn);
+            if(pn == "Traits")
+            {
+               // the social strip takes the traits card's spot; either may be the wider or moved one
+               var ks:Number = this.hzScK(c,"Social");
+               var ws:Number = HZ_SC_CW * ks;
+               var xs:Number = String(c.ScanSocialX) != "-1" ? this.hzScPX(c,"Social",vr.x + vr.width - M - ws,ws,vr,M) : vr.x + vr.width - M - ws;
+               if(this.hzScMovedY(c,"Social")) { moved = true; }
+               var e1:Number = Math.max(x + w,xs + ws);
+               x = Math.min(x,xs);
+               w = e1 - x;
+            }
+            var top:Number = vr.y;
+            if(!moved)
+            {
+               var kk:Number = pn == "Traits" ? Math.max(k,this.hzScK(c,"Social")) : k;
+               var st:Number = right ? HZ_SC_RH : HZ_SC_LH;
+               if(pn == "Bioscan") { st = 220; }
+               
+               top = bot - M - st * kk;
+               // a stack whose lower panel is moved up or down carries the upper one with it
+               var low:String = right ? "Traits" : "Bioscan";
+               if((pn == "Planet" || pn == "Signals") && this.hzScMovedY(c,low)) { top = vr.y; }
+            }
+            this.hzScAdd(o,x,top,w,bot - top);
+            i++;
+         }
+         // top stack
+         var kc:Number = this.hzScK(c,"Compass");
+         var km:Number = this.hzScK(c,"Mode");
+         var kh:Number = this.hzScK(c,"Hints");
+         var yc:Number = vr.y + HZ_SC_TOP;
+         var ymode:Number = yc + HZ_SC_CMP * kc;
+         var yhint:Number = ymode + (HZ_SC_MODEH + HZ_SC_MODEG) * km;
+         // round 3: the hints card can be drawn up to HZ_SC_HINTHX taller than HZS hints height 40 (its keycaps)
+         var ybot:Number = yhint + (HZ_SC_HINTH + HZ_SC_HINTHX) * kh;
+         var tw:Number = Math.max(HZ_SC_CMPW * kc,HZ_SC_HINTW * kh);
+         if(this.hzScMovedY(c,"Compass") || this.hzScMovedY(c,"Mode") || this.hzScMovedY(c,"Hints") || String(c.ScanCompassX) != "-1" || String(c.ScanModeX) != "-1" || String(c.ScanHintsX) != "-1")
+         {
+            var cw:Number = HZ_SC_CMPW * kc;
+            this.hzScAdd(o,this.hzScPX(c,"Compass",cx - cw / 2,cw,vr,M),this.hzScPY(c,"Compass",yc,HZ_SC_CMP * kc,vr,M),cw,HZ_SC_CMP * kc);
+            this.hzScAdd(o,this.hzScPX(c,"Mode",cx - cw / 2,cw,vr,M),this.hzScPY(c,"Mode",ymode,HZ_SC_MODEH * km,vr,M),cw,HZ_SC_MODEH * km);
+            var hw:Number = HZ_SC_HINTW * kh;
+            this.hzScAdd(o,this.hzScPX(c,"Hints",cx - hw / 2,hw,vr,M),this.hzScPY(c,"Hints",yhint,(HZ_SC_HINTH + HZ_SC_HINTHX) * kh,vr,M),hw,(HZ_SC_HINTH + HZ_SC_HINTHX) * kh);
+         }
+         else { this.hzScAdd(o,cx - tw / 2,yc,tw,ybot - yc); }
+         // world tag with its flag chips and wrap room above
+         var tk:Number = this.hzScK(c,"WorldTag");
+         var cy:Number = vr.y + vr.height / 2;
+         var tagL:Number = Math.max(vr.x + 8,cx - HZ_SC_TAGX * HZ_SCALE);
+         var tagT:Number = cy + HZ_SC_TAGY * HZ_SCALE;
+         this.hzScAdd(o,tagL,tagT - HZ_SC_TAGUP * tk,HZ_SC_TAGW * tk,HZ_SC_TAGUP * tk + HZ_SC_TAGH * tk);
+         // reticle ring and RANGE pill (drawn at HZS_SCALE)
+         this.hzScAdd(o,cx - HZ_SC_RR * HZ_SCALE,cy - HZ_SC_RR * HZ_SCALE,2 * HZ_SC_RR * HZ_SCALE,2 * HZ_SC_RR * HZ_SCALE);
+         this.hzScAdd(o,cx - HZ_SC_PW * HZ_SCALE,cy + HZ_SC_PT * HZ_SCALE,2 * HZ_SC_PW * HZ_SCALE,HZ_SC_PH * HZ_SCALE);
+         this.hzScO = o;
+         this.hzScV = o.concat();
+         this.hzScN = o.length;
+         this.hzScPVv = false;
+         this.hzScVit(vr);
+      }
+      // the kept vitals strip, wherever it was moved (above center too)
+      private function hzScVit(vr:Rectangle) : void
+      {
+         var vb:Rectangle = this.hz41VBox;
+         var vis:Boolean = vb != null && this.hz41V != null && this.hz41V.visible;
+         if(vis == this.hzScPVv && (!vis || (this.hzScPVx == vb.x && this.hzScPVy == vb.y && this.hzScPVw == vb.width && this.hzScPVh == vb.height))) { return; }
+         this.hzScPOk = false;
+         this.hzScPVv = vis;
+         var v:Array = this.hzScO.concat();
+         if(vis)
+         {
+            this.hzScPVx = vb.x; this.hzScPVy = vb.y; this.hzScPVw = vb.width; this.hzScPVh = vb.height;
+            this.hzScAdd(v,vb.x,vb.y,vb.width,vb.height);
+         }
+         this.hzScV = v;
+         this.hzScN = v.length;
+      }
+      private function hzScFits(x:Number, y:Number, w:Number, h:Number, vr:Rectangle) : Boolean
+      {
+         if(x < vr.x || y < vr.y || x + w > vr.x + vr.width || y + h > vr.y + vr.height) { return false; }
+         var v:Array = this.hzScV;
+         var i:int = 0;
+         while(i < this.hzScN)
+         {
+            var o:Array = v[i] as Array;
+            if(x < Number(o[2]) && Number(o[0]) < x + w && y < Number(o[3]) && Number(o[1]) < y + h) { return false; }
+            i++;
+         }
+         return true;
+      }
+      // Purpose: the scanner card's top-left, and its scale factor in hzScFit. Candidate spots are the corners made by
+      // the obstacle edges and the screen edges; a spot is free when the whole card is on screen and meets no obstacle
+      // (side panels, top stack, world tag, reticle ring, RANGE pill, kept vitals strip). Of the free spots the one
+      // nearest the reticle wins, with a preference for the right of the reticle. If no spot holds the card at its own
+      // size, the card is placed smaller, down to the size where its 13 px text is still 13 px (factor 1 / scale, not
+      // above 1). Last resort, only for layouts with almost no free room (very large margins and panel sizes): the
+      // smallest overlap with the obstacles, never off screen.
+      // Cached: the search runs only when the layout, visible rect, HudScale, Margin, card size or scale, or the vitals
+      // strip changes. Per frame otherwise: compares on cached numbers and one reused Point.
+      // Inputs: the card's size at scale 1, the card's scale, the visible rect. Outputs: a reused Point; hzScFit.
+      // Author: Moragar. Last modified: 2026-12-17.
+      private function hzScCardAt(W:Number, H:Number, s:Number, vr:Rectangle) : Point
+      {
+         this.hzScBand(vr);
+         var p:Point = this.hzScPt;
+         if(p == null) { p = this.hzScPt = new Point(0,0); }
+         if(this.hzScPOk && this.hzScPW == W && this.hzScPH == H && this.hzScPS == s) { return p; }
+         this.hzScPW = W;
+         this.hzScPH = H;
+         this.hzScPS = s;
+         this.hzScPOk = true;
+         this.hzScLeastOn = false;
+         var fmin:Number = s > 1 ? 1 / s : 1;
+         var f:Number = 1;
+         while(f >= fmin - 0.0001)
+         {
+            if(this.hzScTry(W * s * f,H * s * f,vr)) { this.hzScFit = f; return p; }
+            f -= 0.025;
+         }
+         if(f + 0.025 > fmin + 0.0001 && this.hzScTry(W * s * fmin,H * s * fmin,vr)) { this.hzScFit = fmin; return p; }
+         this.hzScFit = fmin;
+         this.hzScLeastOn = true;
+         this.hzScLeast(W * s * fmin,H * s * fmin,vr);
+         return p;
+      }
+      // best free spot for a card of w x h; writes hzScPt
+      private function hzScTry(w:Number, h:Number, vr:Rectangle) : Boolean
+      {
+         var cx:Number = vr.x + vr.width / 2;
+         var cy:Number = vr.y + vr.height / 2;
+         var v:Array = this.hzScV;
+         var n:int = this.hzScN;
+         var xs:Array = [vr.x,vr.x + vr.width - w,cx + (HZ_SC_RR + HZ_SC_GAP) * HZ_SCALE];
+         var ys:Array = [vr.y,vr.y + vr.height - h,cy - h / 2];
+         var i:int = 0;
+         while(i < n)
+         {
+            var o:Array = v[i] as Array;
+            xs.push(Number(o[2]));
+            xs.push(Number(o[0]) - w);
+            ys.push(Number(o[3]));
+            ys.push(Number(o[1]) - h);
+            i++;
+         }
+         var bx:Number = NaN;
+         var by:Number = NaN;
+         var bd:Number = 0;
+         var a:int = 0;
+         while(a < xs.length)
+         {
+            var x:Number = Number(xs[a]);
+            var b:int = 0;
+            while(b < ys.length)
+            {
+               var y:Number = Number(ys[b]);
+               if(this.hzScFits(x,y,w,h,vr))
+               {
+                  var dx:Number = x + w / 2 - cx;
+                  var dy:Number = y + h / 2 - cy;
+                  var d:Number = Math.sqrt(dx * dx + dy * dy) + (dx < 0 ? 160 : 0);
+                  if(isNaN(bx) || d < bd) { bx = x; by = y; bd = d; }
+               }
+               b++;
+            }
+            a++;
+         }
+         if(isNaN(bx)) { return false; }
+         this.hzScPt.x = bx;
+         this.hzScPt.y = by;
+         return true;
+      }
+      // last resort: the on-screen spot with the smallest overlap area
+      private function hzScLeast(w:Number, h:Number, vr:Rectangle) : void
+      {
+         var v:Array = this.hzScV;
+         var n:int = this.hzScN;
+         var xs:Array = [vr.x,vr.x + vr.width - w];
+         var ys:Array = [vr.y,vr.y + vr.height - h];
+         var i:int = 0;
+         while(i < n)
+         {
+            var o:Array = v[i] as Array;
+            xs.push(Math.max(vr.x,Math.min(vr.x + vr.width - w,Number(o[2]))));
+            xs.push(Math.max(vr.x,Math.min(vr.x + vr.width - w,Number(o[0]) - w)));
+            ys.push(Math.max(vr.y,Math.min(vr.y + vr.height - h,Number(o[3]))));
+            ys.push(Math.max(vr.y,Math.min(vr.y + vr.height - h,Number(o[1]) - h)));
+            i++;
+         }
+         var bx:Number = vr.x;
+         var by:Number = vr.y;
+         var best:Number = Number.MAX_VALUE;
+         var a:int = 0;
+         while(a < xs.length)
+         {
+            var x:Number = Number(xs[a]);
+            var b:int = 0;
+            while(b < ys.length)
+            {
+               var y:Number = Number(ys[b]);
+               var sum:Number = 0;
+               var j:int = 0;
+               while(j < n)
+               {
+                  var q:Array = v[j] as Array;
+                  var ow:Number = Math.min(x + w,Number(q[2])) - Math.max(x,Number(q[0]));
+                  var oh:Number = Math.min(y + h,Number(q[3])) - Math.max(y,Number(q[1]));
+                  if(ow > 0 && oh > 0) { sum += ow * oh; }
+                  j++;
+               }
+               if(sum < best) { best = sum; bx = x; by = y; }
+               b++;
+            }
+            a++;
+         }
+         this.hzScPt.x = bx;
+         this.hzScPt.y = by;
+      }
       private var hzTgAimR:Object = null;
       // Purpose: the point the hover card uses. Crosshair is the reticle.
       // Follow is the object's screen point, or the reticle when that point is
@@ -21074,6 +21653,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var a:Object = this.hzTgAct;
          var show:Boolean = a != null && Boolean(a.bShowRolloverActivation) && aw != null && rw != null && Boolean(rw.visible);
          var m:int = show ? int(a.uMode) : -1;
+         var scCard:Boolean = show && this.hzScOwn(m);
+         this.hzScDraw = scCard;   // round 3: the content draw wraps a scanner card. // 0.44.3: the scanner item card / container list, drawn as 2 / 4
+         if(scCard) { m = this.hzScMode(m); }
          var rb:Boolean = aw != null && this.hzT19BtnSync(aw);   // perf round 2 Fix 5: the 4 button clips, once per tick
          this.hzT19Edge(aw,show,m,rb);
          var base:Boolean = this.hzShowTarget && this.hzFootOk(this.hzHudQuick) && !this.hzArrange;
@@ -21100,19 +21682,31 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          // card is on screen (drawn this frame without an error, or still fading out). v0.37 hid it whenever ShowTarget
          // was on, so any prompt Horizon did not draw (kind "", a draw error, an unexpected uMode) left the player with
          // no prompt at all - the "could not select anyone for a minute" report. Scanner modes (3, 5) and the user
-         // toggle hand it back to vanilla as before.
+         // toggle hand it back to vanilla as before. 0.44.3: with Horizon's scanner module installed, the scanner
+         // item card and container list are Horizon's (hzScOwn); m already holds them as 2 and 4.
          var lastMode:int = a != null && a.uMode != undefined ? int(a.uMode) : -1;
-         var scan:Boolean = lastMode == 3 || lastMode == 5;
+         var scan:Boolean = (lastMode == 3 || lastMode == 5) && !this.hzScOwn(lastMode);
          var mine:Boolean = this.hzShowTarget && !this.hzUserHidden && !scan && rw != null && aw != null;
          var prompt:Boolean = show && m != 3 && m != 5;
          if(!mine && (this.hzTgHidden.length > 0 || (this.hzTgOrig != null && this.hzTgOrig.length > 0) || this.hzVanMasks.length > 0)) { this.hzTgRestore(); }
          if(kind == "")
          {
-            this.hzT19FadeOut();
+            // 0.44.3 round 2: a scanner card closes with the scanner's pick, so it goes at once instead of fading
+            // over the frames after the game's own card is gone
+            if(this.hzScWas)
+            {
+               this.hzScWas = false;
+               if(this.hzTg19) { this.hzTg19.visible = false; }
+               this.HorizonTarget_mc.visible = false;
+               this.hzT19A = 0;
+               this.hzT19ResetPay();
+            }
+            else { this.hzT19FadeOut(); }
             if(mine) { this.hz38Vanilla(rw,aw,kind,prompt,Boolean(this.HorizonTarget_mc.visible)); }
             return;
          }
          this.hzT19A = 1;
+         this.hzScWas = scCard;
          // v0.30: ContainerScale = the full container list; HoverScale = prompt / item / compare / foe hover cards
          this.hz30TgSc = kind == "list" ? this.hz34Eff(this.hzTgScale) : this.hz34Eff(this.hz30Hover);   // v0.34: -1 = HudScale
          var s:Number = HZ_SCALE * this.hz30TgSc;   // independent of HudScale
@@ -21167,6 +21761,17 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          rw0[rn++] = kind; rw0[rn++] = m; rw0[rn++] = sel; rw0[rn++] = start; rw0[rn++] = this.hzT19Ver; rw0[rn++] = this.hzT19ActCached; rw0[rn++] = this.hzT19ItemsCached;
          rw0[rn++] = this.hzTgEnName; rw0[rn++] = this.hzTgRank; rw0[rn++] = this.hzTgLeg; rw0[rn++] = this.hzTextScale; rw0[rn++] = this.hzCardColor; rw0[rn++] = this.hzContOpacity;
          rw0[rn++] = HZ_ACCENT; rw0[rn++] = this.hzTextTone; rw0[rn++] = this.hzTgShowValue; rw0[rn++] = this.hzFontFace; rw0[rn++] = show; rw0[rn++] = this.hzTgScale; rw0[rn++] = this.hz30Hover;
+         // round 3: a scanner container list also follows its placement inputs (row cap); the [Scanner] layout object
+         // is compared by identity here and enters the signature string below
+         var scLk:String = "";
+         var scLc:Object = null;
+         if(scCard && kind == "list")
+         {
+            scLc = this.hz40Cfg();
+            if(scLc !== this.hzScLK) { this.hzScLK = scLc; this.hzScListKey = this.hzT19Tok(this.hzScListN = this.hzScListN + 1); }
+            scLk = this.hzScListKey + this.hzScLayoutKey(this.hzVis());
+         }
+         rw0[rn++] = scLk;
          rw0[rn++] = this.hzScrH; rw0[rn++] = this.hzNameHover; rw0[rn++] = int(this.hzCardBgOpacity); rw0[rn++] = int(this.hzCardShadow); rw0[rn++] = this.hzTextShadow; rw0[rn++] = this.hzHeaderStyle; rw0[rn++] = stealSig;
          var sig:String = this.hzT19Sig;
          if(this.hzT19Sig !== this.hzT19SigMine || this.hzT19RawDiff(rw0,rn))
@@ -21174,7 +21779,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var keys:String = "";
             if(show) { kk = 0; while(kk < 12) { keys += this.hzT19Tok(rw0[kk]); kk++; } }
             var fontSig:String = this.hzT19Tok(rw0[12]) + this.hzT19Tok(rw0[13]) + this.hzT19Tok(rw0[14]);
-            sig = this.hzT19Tok(kind) + this.hzT19Tok(m) + this.hzT19Tok(sel) + this.hzT19Tok(start) + this.hzT19Tok(this.hzT19Ver) + this.hzT19ActCached + this.hzT19ItemsCached + this.hzT19Tok(this.hzTgEnName) + this.hzT19Tok(this.hzTgRank) + this.hzT19B(this.hzTgLeg) + this.hzT19Tok(this.hzTextScale) + this.hzT19Tok(this.hzCardColor) + this.hzT19Tok(this.hzContOpacity) + this.hzT19Tok(HZ_ACCENT) + this.hzT19Tok(this.hzTextTone) + this.hzT19Tok(this.hzTgShowValue) + this.hzT19Tok(this.hzFontFace) + keys + this.hzT19B(show) + this.hzT19Tok(this.hzTgScale) + this.hzT19Tok(this.hz30Hover) + this.hzT19Tok(this.hzScrH) + this.hzT19Tok(this.hzNameHover) + this.hzT19Tok(int(this.hzCardBgOpacity)) + this.hzT19Tok(int(this.hzCardShadow)) + this.hzT19B(this.hzTextShadow) + this.hzT19Tok(this.hzHeaderStyle) + this.hzT19Tok(stealSig) + fontSig;
+            sig = this.hzT19Tok(kind) + this.hzT19Tok(m) + this.hzT19Tok(sel) + this.hzT19Tok(start) + this.hzT19Tok(this.hzT19Ver) + this.hzT19ActCached + this.hzT19ItemsCached + this.hzT19Tok(this.hzTgEnName) + this.hzT19Tok(this.hzTgRank) + this.hzT19B(this.hzTgLeg) + this.hzT19Tok(this.hzTextScale) + this.hzT19Tok(this.hzCardColor) + this.hzT19Tok(this.hzContOpacity) + this.hzT19Tok(HZ_ACCENT) + this.hzT19Tok(this.hzTextTone) + this.hzT19Tok(this.hzTgShowValue) + this.hzT19Tok(this.hzFontFace) + keys + this.hzT19B(show) + this.hzT19Tok(this.hzTgScale) + this.hzT19Tok(this.hz30Hover) + this.hzT19Tok(this.hzScrH) + this.hzT19Tok(this.hzNameHover) + this.hzT19Tok(int(this.hzCardBgOpacity)) + this.hzT19Tok(int(this.hzCardShadow)) + this.hzT19B(this.hzTextShadow) + this.hzT19Tok(this.hzHeaderStyle) + this.hzT19Tok(stealSig) + fontSig + scLk;
             this.hzT19SigMine = sig;
             this.hzT19RawKeep(rw0,rn);
             if(this.hzPerfOn) { this.hzPcSigB++; }
@@ -21251,10 +21856,26 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                y = Math.max(safeT, Math.min(safeB - H * s, y));
             }
          }
+         // 0.44.3: a scanner card sits in the free band right of the scanner reticle (hzScCardAt), whatever the anchor
+         if(scCard && vr)
+         {
+            var scAt:Point = this.hzScCardAt(W, H, s, vr);
+            x = scAt.x;
+            y = scAt.y;
+            onLine = false;
+            // 0.44.3 round 2: a card that fits nowhere at its own size is drawn smaller (hzScFit, text still >= 13 px)
+            if(this.hzScFit != 1 || this.hzScFitA != 1)
+            {
+               this.hzScFitA = this.hzScFit;
+               this.HorizonTarget_mc.scaleX = this.HorizonTarget_mc.scaleY = s * this.hzScFit;
+               s = s * this.hzScFit;
+            }
+         }
          // v0.38: keep the card clear of the game's object ring (ObjectRing CONTAINERS ONLY / VANILLA)
          var ry:Number = NaN;
          // Sitting on the line end: do not push the card off that point to clear the ring.
-         if(!onLine) { try { ry = this.hz38RingClear(rw,kind,x,y,W * s,H * s,vr); } catch(eRc:Error) { ry = NaN; } }
+         // 0.44.3: the scanner card keeps its band (the game hides the ring in the scanner modes).
+         if(!onLine && !scCard) { try { ry = this.hz38RingClear(rw,kind,x,y,W * s,H * s,vr); } catch(eRc:Error) { ry = NaN; } }
          if(!isNaN(ry)) { y = ry; }
          // whole device pixels: stage units per pixel = 1080 / ScreenHeight (0.75 at 1440p)
          var pu:Number = this.hzScrH >= 360 ? 1080 / this.hzScrH : 1;
@@ -22029,6 +22650,21 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var o:Object = this.hzTxtObj(nmTf);
          if(o != null) { o.chipCard = null; o.chipMin = 0; o.tone = "main"; o.lines = 1; }
          if(nmTf.wordWrap) { nmTf.wordWrap = false; nmTf.multiline = false; }   // 0.43.3.2: only a wrapped pill name sets these
+         if(this.hzScWrapOn)
+         {
+            // round 3: key labels wrapped on the last scanner card go back to one line
+            this.hzScWrapOn = false;
+            for each(var uw:Object in this.hzT19Btn)
+            {
+               for each(var uf:* in [uw.lp,uw.lh])
+               {
+                  var utf:TextField = TextField(uf);
+                  var uo:Object = this.hzTxtObj(utf);
+                  if(utf.multiline) { utf.multiline = false; utf.wordWrap = false; }
+                  if(uo != null && uo.lines != undefined && int(uo.lines) > 1) { uo.lines = 1; this.hzApplyFmt(uo); }
+               }
+            }
+         }
          var hdrTxt:String = this.hzT19Hdr(a);
          var rar:int = a && a.uRarity != undefined ? int(a.uRarity) : 0;
          var nh:int = hv == 0 ? this.hzNameHover : ((hv & 2) != 0 ? 1 : ((hv & 4) != 0 ? 0 : this.hzNameHover));
@@ -22107,6 +22743,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(it && it.uRarity != undefined) { rar = int(it.uRarity); }
             var nm:String = it && it.sName != null ? this.hzT19Xl(String(it.sName)) : hdrTxt;
             W = Math.max(kind == "cmp" ? 330 : 300,Math.round(bw + 36));
+            var scWr:Boolean = this.hzScDraw && W > HZ_SC_WRAPW;
+            if(scWr)
+            {
+               // round 3: narrower card, key rows wrap (hzScKeys)
+               W = HZ_SC_WRAPW;
+               if(hasBtn) { this.hzScKeys(null,a,aw,0,0,acol,W - 36); rowsH = this.hzScKeysH; }
+            }
             o.center = false; o.right = false; o.ls = 2; o.fs = 16; o.size = 16;
             nmTf.visible = true;
             nmTf.x = 18; nmTf.width = W - 32;
@@ -22193,7 +22836,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(hasBtn)
             {
                this.hzT19Line(g,bodyEnd + 2,W,steal);
-               this.hzT19Buttons(g,a,aw,18,bodyEnd + 12,acol,0,0,true);
+               if(scWr) { this.hzScKeys(g,a,aw,18,bodyEnd + 12,acol,W - 36); }
+               else { this.hzT19Buttons(g,a,aw,18,bodyEnd + 12,acol,0,0,true); }
             }
          }
          else if(kind == "list")
@@ -22201,6 +22845,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var items:Array = this.hzTgItems;
             var n:int = items.length;
             W = Math.max(340,Math.round(bw + 28));
+            var scWl:Boolean = this.hzScDraw && W > HZ_SC_WRAPW;
+            if(scWl)
+            {
+               W = HZ_SC_WRAPW;
+               if(hasBtn) { this.hzScKeys(null,a,aw,0,0,acol,W - 28); rowsH = this.hzScKeysH; }
+            }
             o.center = false; o.right = false; o.ls = 2; o.fs = 16; o.size = 16;
             nmTf.visible = true;
             nmTf.x = 14;
@@ -22228,6 +22878,30 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hzFitText(nmTf,this.hzUC(hdrTxt),hroom);
             this.hzTxtTop(nmTf,11);
             var vis:int = Math.min(5,n);
+            var st0:int = start;
+            if(scWl)
+            {
+               // round 3: fewer rows when the list would not find a free spot at this size and layout
+               var vrS:Rectangle = this.hzVis();
+               var sS:Number = HZ_SCALE * this.hz30TgSc;
+               if(vrS != null)
+               {
+                  while(vis > 1)
+                  {
+                     var hTry:Number = hasBtn ? 58 + vis * 28 + 42 + rowsH + 14 : 58 + vis * 28 + 30;
+                     if(this.hzScFitsCard(W,hTry,sS,vrS)) { break; }
+                     vis--;
+                  }
+               }
+               this.hzScListVis = vis;
+               this.hzScListDrawn = vis;
+               if(n > vis)
+               {
+                  var back:int = int(Math.floor((vis - 1) / 2));
+                  st0 = Math.max(0,Math.min(n - vis,(sel < 0 ? 0 : sel) - back));
+               }
+               else { st0 = 0; }
+            }
             var RH:Number = 28;
             var y0:Number = 48;
             var bot:Number = y0 + vis * RH;
@@ -22257,7 +22931,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             i = 0;
             while(i < vis)
             {
-               var idx:int = start + i;
+               var idx:int = st0 + i;
                var e:Object = items[idx];
                var r:Object = this.hzT19Rows[i];
                var y:Number = y0 + i * RH;
@@ -22307,15 +22981,15 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                }
                i++;
             }
-            if(n > 5)
+            if(n > vis)
             {
                var sxx:Number = W - 13;
                var mc:uint = this.hzMainCol();
-               g.beginFill(mc,start > 0 ? 0.7 : 0.2); g.moveTo(sxx - 4,y0 + 6); g.lineTo(sxx + 4,y0 + 6); g.lineTo(sxx,y0 + 1); g.lineTo(sxx - 4,y0 + 6); g.endFill();
-               g.beginFill(mc,start + 5 < n ? 0.7 : 0.2); g.moveTo(sxx - 4,bot - 6); g.lineTo(sxx + 4,bot - 6); g.lineTo(sxx,bot - 1); g.lineTo(sxx - 4,bot - 6); g.endFill();
+               g.beginFill(mc,st0 > 0 ? 0.7 : 0.2); g.moveTo(sxx - 4,y0 + 6); g.lineTo(sxx + 4,y0 + 6); g.lineTo(sxx,y0 + 1); g.lineTo(sxx - 4,y0 + 6); g.endFill();
+               g.beginFill(mc,st0 + vis < n ? 0.7 : 0.2); g.moveTo(sxx - 4,bot - 6); g.lineTo(sxx + 4,bot - 6); g.lineTo(sxx,bot - 1); g.lineTo(sxx - 4,bot - 6); g.endFill();
                var tl:Number = bot - y0 - 16;
-               var th:Number = Math.max(10,tl * 5 / n);
-               var tpos:Number = (tl - th) * start / Math.max(1,n - 5);
+               var th:Number = Math.max(10,tl * vis / n);
+               var tpos:Number = (tl - th) * st0 / Math.max(1,n - vis);
                g.beginFill(mc,0.12); g.drawRect(sxx - 1,y0 + 8,2,tl); g.endFill();
                g.beginFill(mc,0.7); g.drawRect(sxx - 1,y0 + 8 + tpos,2,th); g.endFill();
             }
@@ -22338,7 +23012,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(hasBtn)
             {
                this.hzT19Line(g,fy + 32,W,steal);
-               this.hzT19Buttons(g,a,aw,14,fy + 42,acol,0,0,true);
+               if(scWl) { this.hzScKeys(g,a,aw,14,fy + 42,acol,W - 28); }
+               else { this.hzT19Buttons(g,a,aw,14,fy + 42,acol,0,0,true); }
             }
          }
          // every tag text field on the device-pixel grid too (no half-pixel glyph origins at 1.5x)
@@ -29620,6 +30295,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var pt:Point = this.hz41Pos("Vitals",W,H,vr.x + (vr.width - W) / 2,vr.bottom - M - H,true);
             this.hz41V.x = pt.x;
             this.hz41V.y = pt.y;
+            if(this.hz41VBox == null) { this.hz41VBox = new Rectangle(0,0,0,0); }   // 0.44.3: the scanner card keeps clear of it (hzScCardAt)
+            this.hz41VBox.x = pt.x; this.hz41VBox.y = pt.y; this.hz41VBox.width = W; this.hz41VBox.height = H;
             }
          }
          this.hz41V.alpha = this.hz41Op;   // r2: the game's HUD opacity
