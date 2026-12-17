@@ -43,12 +43,15 @@ FILES.forEach((file, fi) => {
 		const h = baseHost(Object.assign({
 			HUDUtils: HUDUtils, Boolean: Boolean,
 			hzcInDlg: false, hzcGroupVis: true, hzcScan: false, hzcDllOn: false, hzcShown: false, hzcLine: "x",
+			hzcSubTick: -1, hzcSubDlg: true, getTimer() { return 0; },
 			hzcIniPush: false, hzcIniState: 1, hzcLayer: { visible: true },
 			reloads: 0, layouts: 0, toasts: 0, hides: 0, alphas: 0,
 			hzcReload() { this.reloads++; }, hzcLayout() { this.layouts++; }, hzcToastVis() { this.toasts++; },
 			hzcHideCards() { this.hides++; }, hzcRefreshAlphas() { this.alphas++; }, hzcDllFresh() { return false; },
 		}, o || {}));
 		h.hzcOnMode = mkFn(h, argNames(f.sig), f.body);
+		const fresh = fnText(src, "hzcSubFresh");
+		h.hzcSubFresh = mkFn(h, argNames(fresh.sig), fresh.body);
 		return h;
 	}
 	// an older DLL that never announced hzcIniSaved: every mode event re-reads, as before
