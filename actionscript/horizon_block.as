@@ -12029,7 +12029,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("VehicleExitPill=" + this.hzB(p.VehicleExitPill !== undefined ? p.VehicleExitPill : this.hzVehOn));
          a.push("; Planet pill: extra GRAV / AIR line");
          a.push("PlanetDetails=" + this.hzB(p.PlanetDetails));
-         a.push("; Target card (restyled activate prompt). 0 = vanilla prompt untouched. Scanner / inventory prompts always stay vanilla");
+         a.push("; Target card (restyled activate prompt). 0 = vanilla prompt untouched. Scanner item and container cards use this style; other scanner / inventory prompts stay vanilla");
          a.push("ShowTarget=" + this.hzB(p.ShowTarget));
          a.push("; Target anchor: 0 crosshair, 1 follow the target on screen, 2 the vanilla leader-line end (a fixed point). Only 2 sits on that point");
          a.push("TargetAnchor=" + int(p.TargetAnchor));
@@ -21006,39 +21006,61 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(!this.hzScOwn(mode)) { return mode; }
          return mode == 3 ? 2 : 4;
       }
-      // Purpose: the free room for the scanner card, from the [Scanner] layout the HUD already holds (hz40Cfg). The side
-      // panels (planet, bioscan, signals, traits) count as full-height columns at the scanner's own width and size
-      // (HZS_CW x hzsK, the same formula and edge distance as hzsAt), so a moved or resized panel is respected without
-      // knowing its height. The top stack (compass, mode, hints), the world tag, the reticle and its RANGE pill use the
-      // scanner's own sizes (hzsPlace, hzsDrawRet). The person strip and the scanned-creature card are not shown for an
-      // item or a container.
-      // Cached: recomputed only when the [Scanner] values, the visible rect, HudScale or Margin change (identity and
-      // number compares; no allocation on a hit). No file read, no display-list search.
-      // Inputs: the visible rect. Outputs: {lc, l, r, cx, cy, t, b, tagL, tagT, tagB} in HUD units.
-      // Author: Moragar. Last modified: 2026-12-17.
+      // Purpose: the free room for the scanner card, from the [Scanner] layout the HUD already holds (hz40Cfg). The
+      // side panels (planet, bioscan, signals, traits / social) are bottom-anchored stacks, so each is an obstacle
+      // rectangle at its own x (custom "L/R/C+n" X parsed like hzsAt), from a conservative top down to the screen
+      // bottom: left stack planet 480 + bioscan 220 + gaps, right stack signals 500 + traits 300 + gaps (panel units,
+      // times the panel scale). A panel moved vertically (custom Y) counts as a full-height column. The top stack
+      // (compass, heading, mode, hints) is a centered box down to its bottom (hzsPlace), or at its own spot when moved.
+      // The world tag (hzsDrawRet) includes its flag chips and one wrapped name line above it. The reticle ring, its
+      // RANGE pill and the kept vitals strip are obstacles too. Every obstacle is grown by the scanner's HZS_GAP.
+      // hzScO holds the layout obstacles; hzScV / hzScN add the vitals strip when it shows.
+      // Cached: rebuilt only when the [Scanner] values, the visible rect, HudScale or Margin change; the vitals part
+      // only when the strip's box or visibility changes. No file read, no display-list search.
+      // Inputs: the visible rect. Outputs: hzScO / hzScV / hzScN. Author: Moragar. Last modified: 2026-12-17.
       private static const HZ_SC_CW:Number = 400;      // the scanner's side panel width (HZS_CW)
       private static const HZ_SC_KMIN:Number = 0.78;   // the scanner's smallest panel scale (HZS_KMIN)
-      private static const HZ_SC_GAP:Number = 12;
-      private static const HZ_SC_RET:Number = 64;      // reticle ring radius (52) and its stroke, plus a gap (hzsDrawRet)
-      private static const HZ_SC_PILLT:Number = 80;    // RANGE pill top (88) less a gap, below the center (hzsDrawRet)
-      private static const HZ_SC_PILL:Number = 120;    // RANGE pill half width with room for a long localized label
-      private static const HZ_SC_PILLB:Number = 128;   // RANGE pill bottom (88 + 28) plus a gap (hzsDrawRet)
-      private static const HZ_SC_TAGH:Number = 96;     // world tag height with its sub line (hzsDrawRet)
+      private static const HZ_SC_GAP:Number = 14;      // = the scanner's HZS_GAP (space between scanner panels)
+      private static const HZ_SC_RR:Number = 53;       // reticle ring radius 52 + its 2 px stroke (hzsDrawRet)
+      private static const HZ_SC_PT:Number = 88;       // RANGE pill top below the center (hzsDrawRet)
+      private static const HZ_SC_PH:Number = 28;       // RANGE pill height (hzsDrawRet)
+      private static const HZ_SC_PW:Number = 120;      // RANGE pill half width with room for a long localized label
       private static const HZ_SC_TAGX:Number = 370;    // world tag left offset from the center (hzsDrawRet)
       private static const HZ_SC_TAGY:Number = 34;     // world tag top below the center (hzsDrawRet)
       private static const HZ_SC_TAGW:Number = 250;    // world tag width (hzsDrawRet)
+      private static const HZ_SC_TAGH:Number = 96;     // world tag height with its sub line (hzsDrawRet)
+      private static const HZ_SC_TAGUP:Number = 58;    // flag chips (-28) and one wrapped name line above the tag (hzsDrawRet)
       private static const HZ_SC_TOP:Number = 36;      // compass top from the screen top (hzsPlace)
-      private static const HZ_SC_TOPC:Number = 102;    // compass 58 + 6 + heading 28 + 10 (hzsPlace)
-      private static const HZ_SC_TOPM:Number = 44;     // mode 32 + 12 (hzsPlace)
-      private static const HZ_SC_TOPH:Number = 40;     // hints (hzsDHints2)
+      private static const HZ_SC_CMPW:Number = 640;    // compass width (hzsDrawCompassIfMoved)
+      private static const HZ_SC_CMP:Number = 92;      // compass 58 + 6 + heading pill 28 (hzsPlace)
+      private static const HZ_SC_MODEH:Number = 32;    // mode height (hzsDMode2)
+      private static const HZ_SC_MODEG:Number = 12;    // mode gap below (hzsPlace)
+      private static const HZ_SC_HINTW:Number = 800;  // hints width with room for long localized hints (hzsDHints2)
+      private static const HZ_SC_HINTH:Number = 40;    // hints height (hzsDHints2)
+      private static const HZ_SC_LH:Number = 494;      // left stack, panel units: planet 260 + gap 14 + bioscan 220 (generous)
+      private static const HZ_SC_RH:Number = 634;      // right stack, panel units: signals 340 + gap 14 + traits 280 (generous)
       private static const HZ_SC_PANELS:Array = ["Planet","Bioscan","Signals","Traits"];
       private static const HZ_SC_RIGHT:Array = [false,false,true,true];
-      private var hzScB:Object = null;
+      private var hzScO:Array = null;
+      private var hzScV:Array = null;
+      private var hzScN:int = 0;
       private var hzScBC:Object = null;
       private var hzScBV:Rectangle = null;
       private var hzScBH:Number = NaN;
       private var hzScBM:Number = NaN;
       private var hzScPt:Point = null;
+      private var hzScFit:Number = 1;        // scale factor of the last placement (1 = the card's own size)
+      private var hzScFitA:Number = 1;       // the factor applied to the card now
+      private var hzScPW:Number = NaN;       // placement cache key: card size, scale, vitals box
+      private var hzScPH:Number = NaN;
+      private var hzScPS:Number = NaN;
+      private var hzScPVx:Number = NaN;
+      private var hzScPVy:Number = NaN;
+      private var hzScPVw:Number = NaN;
+      private var hzScPVh:Number = NaN;
+      private var hzScPVv:Boolean = false;
+      private var hzScPOk:Boolean = false;
+      private var hzScWas:Boolean = false;   // the last card shown was a scanner card (it closes without the fade)
       private var hz41VBox:Rectangle = null;   // the kept vitals strip on screen, written where hz41VitTick places it
       private function hzScK(c:Object, panel:String) : Number
       {
@@ -21047,103 +21069,289 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(isNaN(v) || v <= 0) { v = 1; }
          return Math.max(HZ_SC_KMIN,HZ_SCALE * Math.max(0.6,v));
       }
-      private function hzScBand(vr:Rectangle) : Object
+      // one obstacle, grown by the gap; o = [x0,y0,x1,y1]
+      private function hzScAdd(a:Array, x:Number, y:Number, w:Number, h:Number) : void
+      {
+         a.push([x - HZ_SC_GAP,y - HZ_SC_GAP,x + w + HZ_SC_GAP,y + h + HZ_SC_GAP]);
+      }
+      // a panel's x from its default spot and its custom "L/R/C+n" X, clamped like hzsAt
+      private function hzScPX(c:Object, key:String, dx:Number, w:Number, vr:Rectangle, M:Number) : Number
+      {
+         var x:Number = dx;
+         var px:String = String(c["Scan" + key + "X"]);
+         if(px != "-1" && px.length > 1)
+         {
+            var nx:Number = Number(px.substr(1));
+            var ax:String = px.charAt(0);
+            if(!isNaN(nx)) { x = ax == "L" ? vr.x + M + nx : (ax == "R" ? vr.x + vr.width - M - nx - w : vr.x + vr.width / 2 - w / 2 + nx); }
+            var x0:Number = vr.x + M;
+            var x1:Number = vr.x + vr.width - M - w;
+            if(x1 >= x0) { x = Math.max(x0,Math.min(x1,x)); }
+         }
+         return x;
+      }
+      private function hzScMovedY(c:Object, key:String) : Boolean
+      {
+         var py:String = String(c["Scan" + key + "Y"]);
+         return py != "-1" && py.length > 1 && !isNaN(Number(py.substr(1)));
+      }
+      // a top-stack panel's y when it has a custom "T/B/C+n" Y, clamped like hzsAt
+      private function hzScPY(c:Object, key:String, dy:Number, h:Number, vr:Rectangle, M:Number) : Number
+      {
+         var y:Number = dy;
+         if(this.hzScMovedY(c,key))
+         {
+            var py:String = String(c["Scan" + key + "Y"]);
+            var ny:Number = Number(py.substr(1));
+            var ay:String = py.charAt(0);
+            y = ay == "T" ? vr.y + M + ny : (ay == "B" ? vr.y + vr.height - M - ny - h : vr.y + vr.height / 2 - h / 2 + ny);
+            var y0:Number = vr.y + M;
+            var y1:Number = vr.y + vr.height - M - h;
+            if(y1 >= y0) { y = Math.max(y0,Math.min(y1,y)); }
+         }
+         return y;
+      }
+      private function hzScBand(vr:Rectangle) : void
       {
          var c:Object = this.hz40Cfg();
-         if(this.hzScB != null && this.hzScBC === c && this.hzScBV === vr && this.hzScBH == this.hzHudScale && this.hzScBM == this.hzMargin) { return this.hzScB; }
-         var b:Object = this.hzScB;
-         if(b == null) { b = this.hzScB = {}; }
+         if(this.hzScO != null && this.hzScBC === c && this.hzScBV === vr && this.hzScBH == this.hzHudScale && this.hzScBM == this.hzMargin)
+         {
+            this.hzScVit(vr);
+            return;
+         }
          this.hzScBC = c;
          this.hzScBV = vr;
          this.hzScBH = this.hzHudScale;
          this.hzScBM = this.hzMargin;
+         this.hzScPOk = false;
+         var o:Array = [];
          var M:Number = Number(c.ScanMargin);
          if(isNaN(M) || M < 0) { M = this.hzMargin; }
          if(isNaN(M)) { M = 40; }
          var cx:Number = vr.x + vr.width / 2;
-         var l:Number = vr.x + 8;
-         var r:Number = vr.x + vr.width - 8;
+         var bot:Number = vr.y + vr.height;
          var i:int = 0;
          while(i < HZ_SC_PANELS.length)
          {
             var pn:String = String(HZ_SC_PANELS[i]);
-            var w:Number = HZ_SC_CW * this.hzScK(c,pn);
-            var x:Number = HZ_SC_RIGHT[i] ? vr.x + vr.width - M - w : vr.x + M;
-            var px:String = String(c["Scan" + pn + "X"]);
-            if(px != "-1" && px.length > 1)
+            var k:Number = this.hzScK(c,pn);
+            var w:Number = HZ_SC_CW * k;
+            var right:Boolean = Boolean(HZ_SC_RIGHT[i]);
+            var x:Number = this.hzScPX(c,pn,right ? vr.x + vr.width - M - w : vr.x + M,w,vr,M);
+            var moved:Boolean = this.hzScMovedY(c,pn);
+            if(pn == "Traits")
             {
-               var nx:Number = Number(px.substr(1));
-               var ax:String = px.charAt(0);
-               if(!isNaN(nx)) { x = ax == "L" ? vr.x + M + nx : (ax == "R" ? vr.x + vr.width - M - nx - w : cx - w / 2 + nx); }
-               var x0:Number = vr.x + M;
-               var x1:Number = vr.x + vr.width - M - w;
-               if(x1 >= x0) { x = Math.max(x0,Math.min(x1,x)); }
+               // the social strip takes the traits card's spot; either may be the wider or moved one
+               var ks:Number = this.hzScK(c,"Social");
+               var ws:Number = HZ_SC_CW * ks;
+               var xs:Number = String(c.ScanSocialX) != "-1" ? this.hzScPX(c,"Social",vr.x + vr.width - M - ws,ws,vr,M) : vr.x + vr.width - M - ws;
+               if(this.hzScMovedY(c,"Social")) { moved = true; }
+               var e1:Number = Math.max(x + w,xs + ws);
+               x = Math.min(x,xs);
+               w = e1 - x;
             }
-            if(x + w / 2 >= cx) { r = Math.min(r,x - HZ_SC_GAP); }
-            else { l = Math.max(l,x + w + HZ_SC_GAP); }
+            var top:Number = vr.y;
+            if(!moved)
+            {
+               var kk:Number = pn == "Traits" ? Math.max(k,this.hzScK(c,"Social")) : k;
+               var st:Number = right ? HZ_SC_RH : HZ_SC_LH;
+               if(pn == "Bioscan") { st = 220; }
+               
+               top = bot - M - st * kk;
+               // a stack whose lower panel is moved up or down carries the upper one with it
+               var low:String = right ? "Traits" : "Bioscan";
+               if((pn == "Planet" || pn == "Signals") && this.hzScMovedY(c,low)) { top = vr.y; }
+            }
+            this.hzScAdd(o,x,top,w,bot - top);
             i++;
          }
+         // top stack
+         var kc:Number = this.hzScK(c,"Compass");
+         var km:Number = this.hzScK(c,"Mode");
+         var kh:Number = this.hzScK(c,"Hints");
+         var yc:Number = vr.y + HZ_SC_TOP;
+         var ymode:Number = yc + HZ_SC_CMP * kc;
+         var yhint:Number = ymode + (HZ_SC_MODEH + HZ_SC_MODEG) * km;
+         var ybot:Number = yhint + HZ_SC_HINTH * kh;
+         var tw:Number = Math.max(HZ_SC_CMPW * kc,HZ_SC_HINTW * kh);
+         if(this.hzScMovedY(c,"Compass") || this.hzScMovedY(c,"Mode") || this.hzScMovedY(c,"Hints") || String(c.ScanCompassX) != "-1" || String(c.ScanModeX) != "-1" || String(c.ScanHintsX) != "-1")
+         {
+            var cw:Number = HZ_SC_CMPW * kc;
+            this.hzScAdd(o,this.hzScPX(c,"Compass",cx - cw / 2,cw,vr,M),this.hzScPY(c,"Compass",yc,HZ_SC_CMP * kc,vr,M),cw,HZ_SC_CMP * kc);
+            this.hzScAdd(o,this.hzScPX(c,"Mode",cx - cw / 2,cw,vr,M),this.hzScPY(c,"Mode",ymode,HZ_SC_MODEH * km,vr,M),cw,HZ_SC_MODEH * km);
+            var hw:Number = HZ_SC_HINTW * kh;
+            this.hzScAdd(o,this.hzScPX(c,"Hints",cx - hw / 2,hw,vr,M),this.hzScPY(c,"Hints",yhint,HZ_SC_HINTH * kh,vr,M),hw,HZ_SC_HINTH * kh);
+         }
+         else { this.hzScAdd(o,cx - tw / 2,yc,tw,ybot - yc); }
+         // world tag with its flag chips and wrap room above
+         var tk:Number = this.hzScK(c,"WorldTag");
+         var cy:Number = vr.y + vr.height / 2;
          var tagL:Number = Math.max(vr.x + 8,cx - HZ_SC_TAGX * HZ_SCALE);
-         var tagR:Number = tagL + HZ_SC_TAGW * this.hzScK(c,"WorldTag");
-         b.lc = l;
-         b.l = Math.max(l,tagR + HZ_SC_GAP);
-         b.r = r;
-         b.cx = cx;
-         b.cy = vr.y + vr.height / 2;
-         b.t = vr.y + HZ_SC_TOP + HZ_SC_TOPC * this.hzScK(c,"Compass") + HZ_SC_TOPM * this.hzScK(c,"Mode") + HZ_SC_TOPH * this.hzScK(c,"Hints") + HZ_SC_GAP;
-         b.b = vr.y + vr.height - 8;
-         b.tagL = tagL;
-         b.tagT = Number(b.cy) + HZ_SC_TAGY * HZ_SCALE;
-         b.tagB = Number(b.tagT) + HZ_SC_TAGH * this.hzScK(c,"WorldTag");
-         return b;
+         var tagT:Number = cy + HZ_SC_TAGY * HZ_SCALE;
+         this.hzScAdd(o,tagL,tagT - HZ_SC_TAGUP * tk,HZ_SC_TAGW * tk,HZ_SC_TAGUP * tk + HZ_SC_TAGH * tk);
+         // reticle ring and RANGE pill (drawn at HZS_SCALE)
+         this.hzScAdd(o,cx - HZ_SC_RR * HZ_SCALE,cy - HZ_SC_RR * HZ_SCALE,2 * HZ_SC_RR * HZ_SCALE,2 * HZ_SC_RR * HZ_SCALE);
+         this.hzScAdd(o,cx - HZ_SC_PW * HZ_SCALE,cy + HZ_SC_PT * HZ_SCALE,2 * HZ_SC_PW * HZ_SCALE,HZ_SC_PH * HZ_SCALE);
+         this.hzScO = o;
+         this.hzScV = o.concat();
+         this.hzScN = o.length;
+         this.hzScPVv = false;
+         this.hzScVit(vr);
       }
-      // Purpose: the scanner card's top-left. Tried in order, the first spot that holds the whole card wins:
-      //   1. right of the reticle, above the RANGE pill (centered on the reticle when it is short enough);
-      //   2. right of the reticle and clear of the widest RANGE pill, centered on the reticle;
-      //   3. left of the reticle, above the world tag;
-      //   4. centered above the reticle, under the top stack;
-      //   5. centered below the RANGE pill and the world tag, kept right of the tag.
-      // Each spot stays inside the side-panel columns and below the top stack. If none holds it (very large panel or
-      // card sizes), spot 1 is clamped into the room (documented limit). The kept vitals strip, when it shows, lowers the room's bottom.
-      // Per frame only while a scanner card shows (the target card's existing placement step): compares on cached
-      // numbers, one reused Point, no allocation, no search.
-      // Inputs: the card's on-screen size and the visible rect. Outputs: a reused Point. Author: Moragar. Last modified: 2026-12-17.
-      private function hzScCardAt(w:Number, h:Number, vr:Rectangle) : Point
+      // the kept vitals strip, wherever it was moved (above center too)
+      private function hzScVit(vr:Rectangle) : void
       {
-         var b:Object = this.hzScBand(vr);
+         var vb:Rectangle = this.hz41VBox;
+         var vis:Boolean = vb != null && this.hz41V != null && this.hz41V.visible;
+         if(vis == this.hzScPVv && (!vis || (this.hzScPVx == vb.x && this.hzScPVy == vb.y && this.hzScPVw == vb.width && this.hzScPVh == vb.height))) { return; }
+         this.hzScPOk = false;
+         this.hzScPVv = vis;
+         var v:Array = this.hzScO.concat();
+         if(vis)
+         {
+            this.hzScPVx = vb.x; this.hzScPVy = vb.y; this.hzScPVw = vb.width; this.hzScPVh = vb.height;
+            this.hzScAdd(v,vb.x,vb.y,vb.width,vb.height);
+         }
+         this.hzScV = v;
+         this.hzScN = v.length;
+      }
+      private function hzScFits(x:Number, y:Number, w:Number, h:Number, vr:Rectangle) : Boolean
+      {
+         if(x < vr.x || y < vr.y || x + w > vr.x + vr.width || y + h > vr.y + vr.height) { return false; }
+         var v:Array = this.hzScV;
+         var i:int = 0;
+         while(i < this.hzScN)
+         {
+            var o:Array = v[i] as Array;
+            if(x < Number(o[2]) && Number(o[0]) < x + w && y < Number(o[3]) && Number(o[1]) < y + h) { return false; }
+            i++;
+         }
+         return true;
+      }
+      // Purpose: the scanner card's top-left, and its scale factor in hzScFit. Candidate spots are the corners made by
+      // the obstacle edges and the screen edges; a spot is free when the whole card is on screen and meets no obstacle
+      // (side panels, top stack, world tag, reticle ring, RANGE pill, kept vitals strip). Of the free spots the one
+      // nearest the reticle wins, with a preference for the right of the reticle. If no spot holds the card at its own
+      // size, the card is placed smaller, down to the size where its 13 px text is still 13 px (factor 1 / scale, not
+      // above 1). Last resort, only for layouts with almost no free room (very large margins and panel sizes): the
+      // smallest overlap with the obstacles, never off screen.
+      // Cached: the search runs only when the layout, visible rect, HudScale, Margin, card size or scale, or the vitals
+      // strip changes. Per frame otherwise: compares on cached numbers and one reused Point.
+      // Inputs: the card's size at scale 1, the card's scale, the visible rect. Outputs: a reused Point; hzScFit.
+      // Author: Moragar. Last modified: 2026-12-17.
+      private function hzScCardAt(W:Number, H:Number, s:Number, vr:Rectangle) : Point
+      {
+         this.hzScBand(vr);
          var p:Point = this.hzScPt;
          if(p == null) { p = this.hzScPt = new Point(0,0); }
-         var l:Number = Number(b.l);
-         var r:Number = Number(b.r);
-         var cx:Number = Number(b.cx);
-         var cy:Number = Number(b.cy);
-         var t:Number = Number(b.t);
-         var bot:Number = Number(b.b);
-         var vb:Rectangle = this.hz41VBox;
-         if(vb != null && this.hz41V != null && this.hz41V.visible && vb.y > cy) { bot = Math.min(bot,vb.y - HZ_SC_GAP); }
-         var x:Number = Math.max(l,cx + HZ_SC_RET * HZ_SCALE);
-         var pillT:Number = cy + HZ_SC_PILLT * HZ_SCALE;
-         var y:Number = Math.max(t,Math.min(cy - h / 2,pillT - h));
-         if(x + w <= r && y + h <= pillT) { p.x = x; p.y = y; return p; }
-         x = Math.max(l,cx + HZ_SC_PILL * HZ_SCALE);
-         y = Math.max(t,Math.min(cy - h / 2,bot - h));
-         if(x + w <= r && y + h <= bot) { p.x = x; p.y = y; return p; }
-         var tagT:Number = Number(b.tagT) - HZ_SC_GAP;
-         x = cx - HZ_SC_RET * HZ_SCALE - w;
-         y = Math.max(t,Math.min(cy - h / 2,tagT - h));
-         if(x >= Number(b.lc) && y + h <= tagT) { p.x = x; p.y = y; return p; }
-         var lc:Number = Number(b.lc);
-         x = Math.max(lc,Math.min(r - w,cx - w / 2));
-         y = cy - HZ_SC_RET * HZ_SCALE - h;
-         if(x >= lc && x + w <= r && y >= t) { p.x = x; p.y = y; return p; }
-         x = Math.max(l,Math.min(r - w,cx - w / 2));
-         y = Math.max(cy + HZ_SC_PILLB * HZ_SCALE,Number(b.tagB) + HZ_SC_GAP);
-         if(x >= l && x + w <= r && y + h <= bot) { p.x = x; p.y = y; return p; }
-         x = Math.max(l,Math.min(cx + HZ_SC_RET * HZ_SCALE,r - w));
-         y = Math.max(t,Math.min(cy - h / 2,pillT - h,bot - h));   // keeps the RANGE readout uncovered when the room allows
-         p.x = x;
-         p.y = y;
+         if(this.hzScPOk && this.hzScPW == W && this.hzScPH == H && this.hzScPS == s) { return p; }
+         this.hzScPW = W;
+         this.hzScPH = H;
+         this.hzScPS = s;
+         this.hzScPOk = true;
+         var fmin:Number = s > 1 ? 1 / s : 1;
+         var f:Number = 1;
+         while(f >= fmin - 0.0001)
+         {
+            if(this.hzScTry(W * s * f,H * s * f,vr)) { this.hzScFit = f; return p; }
+            f -= 0.025;
+         }
+         if(f + 0.025 > fmin + 0.0001 && this.hzScTry(W * s * fmin,H * s * fmin,vr)) { this.hzScFit = fmin; return p; }
+         this.hzScFit = fmin;
+         this.hzScLeast(W * s * fmin,H * s * fmin,vr);
          return p;
+      }
+      // best free spot for a card of w x h; writes hzScPt
+      private function hzScTry(w:Number, h:Number, vr:Rectangle) : Boolean
+      {
+         var cx:Number = vr.x + vr.width / 2;
+         var cy:Number = vr.y + vr.height / 2;
+         var v:Array = this.hzScV;
+         var n:int = this.hzScN;
+         var xs:Array = [vr.x,vr.x + vr.width - w,cx + (HZ_SC_RR + HZ_SC_GAP) * HZ_SCALE];
+         var ys:Array = [vr.y,vr.y + vr.height - h,cy - h / 2];
+         var i:int = 0;
+         while(i < n)
+         {
+            var o:Array = v[i] as Array;
+            xs.push(Number(o[2]));
+            xs.push(Number(o[0]) - w);
+            ys.push(Number(o[3]));
+            ys.push(Number(o[1]) - h);
+            i++;
+         }
+         var bx:Number = NaN;
+         var by:Number = NaN;
+         var bd:Number = 0;
+         var a:int = 0;
+         while(a < xs.length)
+         {
+            var x:Number = Number(xs[a]);
+            var b:int = 0;
+            while(b < ys.length)
+            {
+               var y:Number = Number(ys[b]);
+               if(this.hzScFits(x,y,w,h,vr))
+               {
+                  var dx:Number = x + w / 2 - cx;
+                  var dy:Number = y + h / 2 - cy;
+                  var d:Number = Math.sqrt(dx * dx + dy * dy) + (dx < 0 ? 160 : 0);
+                  if(isNaN(bx) || d < bd) { bx = x; by = y; bd = d; }
+               }
+               b++;
+            }
+            a++;
+         }
+         if(isNaN(bx)) { return false; }
+         this.hzScPt.x = bx;
+         this.hzScPt.y = by;
+         return true;
+      }
+      // last resort: the on-screen spot with the smallest overlap area
+      private function hzScLeast(w:Number, h:Number, vr:Rectangle) : void
+      {
+         var v:Array = this.hzScV;
+         var n:int = this.hzScN;
+         var xs:Array = [vr.x,vr.x + vr.width - w];
+         var ys:Array = [vr.y,vr.y + vr.height - h];
+         var i:int = 0;
+         while(i < n)
+         {
+            var o:Array = v[i] as Array;
+            xs.push(Math.max(vr.x,Math.min(vr.x + vr.width - w,Number(o[2]))));
+            xs.push(Math.max(vr.x,Math.min(vr.x + vr.width - w,Number(o[0]) - w)));
+            ys.push(Math.max(vr.y,Math.min(vr.y + vr.height - h,Number(o[3]))));
+            ys.push(Math.max(vr.y,Math.min(vr.y + vr.height - h,Number(o[1]) - h)));
+            i++;
+         }
+         var bx:Number = vr.x;
+         var by:Number = vr.y;
+         var best:Number = Number.MAX_VALUE;
+         var a:int = 0;
+         while(a < xs.length)
+         {
+            var x:Number = Number(xs[a]);
+            var b:int = 0;
+            while(b < ys.length)
+            {
+               var y:Number = Number(ys[b]);
+               var sum:Number = 0;
+               var j:int = 0;
+               while(j < n)
+               {
+                  var q:Array = v[j] as Array;
+                  var ow:Number = Math.min(x + w,Number(q[2])) - Math.max(x,Number(q[0]));
+                  var oh:Number = Math.min(y + h,Number(q[3])) - Math.max(y,Number(q[1]));
+                  if(ow > 0 && oh > 0) { sum += ow * oh; }
+                  j++;
+               }
+               if(sum < best) { best = sum; bx = x; by = y; }
+               b++;
+            }
+            a++;
+         }
+         this.hzScPt.x = bx;
+         this.hzScPt.y = by;
       }
       private var hzTgAimR:Object = null;
       // Purpose: the point the hover card uses. Crosshair is the reticle.
@@ -21302,11 +21510,22 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(!mine && (this.hzTgHidden.length > 0 || (this.hzTgOrig != null && this.hzTgOrig.length > 0) || this.hzVanMasks.length > 0)) { this.hzTgRestore(); }
          if(kind == "")
          {
-            this.hzT19FadeOut();
+            // 0.44.3 round 2: a scanner card closes with the scanner's pick, so it goes at once instead of fading
+            // over the frames after the game's own card is gone
+            if(this.hzScWas)
+            {
+               this.hzScWas = false;
+               if(this.hzTg19) { this.hzTg19.visible = false; }
+               this.HorizonTarget_mc.visible = false;
+               this.hzT19A = 0;
+               this.hzT19ResetPay();
+            }
+            else { this.hzT19FadeOut(); }
             if(mine) { this.hz38Vanilla(rw,aw,kind,prompt,Boolean(this.HorizonTarget_mc.visible)); }
             return;
          }
          this.hzT19A = 1;
+         this.hzScWas = scCard;
          // v0.30: ContainerScale = the full container list; HoverScale = prompt / item / compare / foe hover cards
          this.hz30TgSc = kind == "list" ? this.hz34Eff(this.hzTgScale) : this.hz34Eff(this.hz30Hover);   // v0.34: -1 = HudScale
          var s:Number = HZ_SCALE * this.hz30TgSc;   // independent of HudScale
@@ -21448,10 +21667,17 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          // 0.44.3: a scanner card sits in the free band right of the scanner reticle (hzScCardAt), whatever the anchor
          if(scCard && vr)
          {
-            var scAt:Point = this.hzScCardAt(W * s, H * s, vr);
+            var scAt:Point = this.hzScCardAt(W, H, s, vr);
             x = scAt.x;
             y = scAt.y;
             onLine = false;
+            // 0.44.3 round 2: a card that fits nowhere at its own size is drawn smaller (hzScFit, text still >= 13 px)
+            if(this.hzScFit != 1 || this.hzScFitA != 1)
+            {
+               this.hzScFitA = this.hzScFit;
+               this.HorizonTarget_mc.scaleX = this.HorizonTarget_mc.scaleY = s * this.hzScFit;
+               s = s * this.hzScFit;
+            }
          }
          // v0.38: keep the card clear of the game's object ring (ObjectRing CONTAINERS ONLY / VANILLA)
          var ry:Number = NaN;

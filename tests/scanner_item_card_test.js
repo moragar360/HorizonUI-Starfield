@@ -32,7 +32,7 @@ function consts(src, re) {
 	return o;
 }
 const NO_POLL = /ENTER_FRAME|addEventListener|Timer|setTimeout|setInterval|getTimer|getBounds|getRect|getChildAt|getChildByName|URLLoader|URLRequest|\.load\(|Subscribe|hzL\(|hzLt\(/;
-const NEW_FNS = ["hzScOwn", "hzScMode", "hzScK", "hzScBand", "hzScCardAt"];
+const NEW_FNS = ["hzScOwn", "hzScMode", "hzScK", "hzScAdd", "hzScPX", "hzScMovedY", "hzScPY", "hzScBand", "hzScVit", "hzScFits", "hzScCardAt", "hzScTry", "hzScLeast"];
 
 // ---------------------------------------------------------------- scanner movie: the close is gone
 block("scanner close", () => {
@@ -61,7 +61,7 @@ block("hud hooks", () => {
 	const t = body(HUD, "hzT19Tick");
 	expect(/var scCard:Boolean = show && this\.hzScOwn\(m\);/.test(t) && /if\(scCard\) \{ m = this\.hzScMode\(m\); \}/.test(t), "hzT19Tick draws an owned scanner card as the item card / container list");
 	expect(/var scan:Boolean = \(lastMode == 3 \|\| lastMode == 5\) && !this\.hzScOwn\(lastMode\);/.test(t), "an owned scanner card is Horizon's (masked vanilla); without the module it stays vanilla");
-	expect(/if\(scCard && vr\)[\s\S]*?this\.hzScCardAt\(W \* s, H \* s, vr\)/.test(t), "the scanner card is placed by hzScCardAt");
+	expect(/if\(scCard && vr\)[\s\S]*?this\.hzScCardAt\(W, H, s, vr\)/.test(t), "the scanner card is placed by hzScCardAt");
 	expect(/if\(!onLine && !scCard\)/.test(t), "the scanner card skips the object-ring push (the game hides that ring in the scanner modes)");
 	expect(/private static const HZ_SCALE:Number = __HZ_SCALE__;/.test(HUD), "one HUD source for hudmenu and hudmenu_lrg (HZ_SCALE token: 1 and 1.07), so both get the scanner card");
 	expect(t.indexOf("hz38Vanilla(rw,aw,kind,prompt,okCard)") >= 0 && body(HUD, "hz38HideVanilla").indexOf("hzVanMaskOn") >= 0, "the game's widget is hidden by the existing mask only (it is not replaced and still takes input)");
@@ -116,107 +116,157 @@ block("modes", () => {
 	expect(!on.hzTgCtxLiveOf({ bShowRolloverActivation: false, uMode: 5 }), "no card when the game hides the prompt");
 });
 
-// ---------------------------------------------------------------- layout: no overlap with the scanner's own placement
+// ---------------------------------------------------------------- layout: zero overlap with everything Horizon's scanner draws
+// Hard requirement: the placed card (after any shrink) never meets a scanner side panel, the top stack (compass,
+// heading, mode, hints), the world tag with its flag chips, the reticle ring, the RANGE pill, or the kept vitals strip,
+// and stays on screen. Obstacles come from the scanner's own hzsAt / hzsPlace on realistic panel sizes. Every case is
+// required; there is no known-limit bucket.
 const HC = consts(HUD_RAW, "HZ_SC_\\w+");
-const SC = consts(HZS_RAW, "HZS_(?:GAP|CW|KMIN)");
-function vrect() { return { x: 0, y: 0, width: 1920, height: 1080, left: 0, top: 0, right: 1920, bottom: 1080 }; }
+function vrect(w, h) { w = w || 1920; h = h || 1080; return { x: 0, y: 0, width: w, height: h, left: 0, top: 0, right: w, bottom: h }; }
 class Point { constructor(x, y) { this.x = x; this.y = y; } }
+const POS_DEF = {};
+for (const n of ["Planet", "Bioscan", "Signals", "Traits", "Social", "Compass", "Mode", "Hints", "Info"]) { POS_DEF["Scan" + n + "X"] = "-1"; POS_DEF["Scan" + n + "Y"] = "-1"; }
+const NEW2 = ["hzScOwn", "hzScMode", "hzScK", "hzScAdd", "hzScPX", "hzScMovedY", "hzScPY", "hzScBand", "hzScVit", "hzScFits", "hzScCardAt", "hzScTry", "hzScLeast"];
 function hudHost(scale, hudScale, cfg) {
-	const h = R.baseHost(Object.assign({ HZ_SCALE: scale, hzHudScale: hudScale, hzMargin: 40, Math, Number, String, Point,
-		hz30Mod: { scanner: 1 }, hzScB: null, hzScBC: null, hzScBV: null, hzScBH: NaN, hzScBM: NaN, hzScPt: null, hz41V: null, hz41VBox: null }, HC));
-	h.hz40C = Object.assign({ ScanMargin: -1 }, cfg || {});
+	const h = R.baseHost(Object.assign({ HZ_SCALE: scale, hzHudScale: hudScale, hzMargin: 40, Math, Number, String, Point, Array,
+		hz30Mod: { scanner: 1 }, hzScO: null, hzScV: null, hzScN: 0, hzScBC: null, hzScBV: null, hzScBH: NaN, hzScBM: NaN, hzScPt: null,
+		hzScFit: 1, hzScFitA: 1, hzScPW: NaN, hzScPH: NaN, hzScPS: NaN, hzScPVx: NaN, hzScPVy: NaN, hzScPVw: NaN, hzScPVh: NaN, hzScPVv: false, hzScPOk: false,
+		hz41V: null, hz41VBox: null }, HC));
+	h.hz40C = Object.assign({ ScanMargin: -1 }, POS_DEF, cfg || {});
 	h.hz40Cfg = () => h.hz40C;
-	for (const n of NEW_FNS) R.bind(h, HUD, n);
+	for (const n of NEW2) R.bind(h, HUD, n);
 	return h;
 }
-// the scanner's own placement, run from the shipped hzsAt / hzsPlace with realistic panel sizes
-function scanRects(lrg, hudScale, cfg) {
+// the scanner's own placement, run from the shipped hzsAt / hzsPlace
+function scanRects(lrg, hudScale, cfg, vw) {
 	const k0 = lrg ? 1.07 : 1;
 	const P = {};
 	for (const n of ["Planet", "Bioscan", "Signals", "Traits", "Social", "Compass", "Head", "Mode", "Hints", "Info"]) P[n] = { x: 0, y: 0, scaleX: 1, scaleY: 1, visible: true };
-	const h = R.baseHost(Object.assign({ HZS_SCALE: k0, HZS_LRG: lrg, Math, Number, String, hzsP: P, hzsVr: vrect(),
-		hzsS: { HudScale: hudScale, Margin: 40 }, hzsC: Object.assign({ ScanMargin: -1 }, cfg || {}),
-		hzsSz: { Planet: [400, 236], Bioscan: [400, 190], Signals: [400, 250], Traits: [400, 230], Social: null, Info: null, Compass: [560, 44], Head: [80, 28], Mode: [220, 32], Hints: [640, 40] } }, SC));
+	const h = R.baseHost({ HZS_SCALE: k0, HZS_LRG: lrg, HZS_GAP: 14, HZS_CW: 400, HZS_KMIN: 0.78, Math, Number, String, hzsP: P, hzsVr: vrect(vw),
+		hzsS: { HudScale: hudScale, Margin: 40 }, hzsC: Object.assign({ ScanMargin: -1 }, POS_DEF, cfg || {}) });
 	for (const n of ["hzsF", "hzsK", "hzsMargin", "hzsKeyOf", "hzsAt", "hzsPlace"]) R.bind(h, HZS, n);
+	// generous panel sizes (8 signals, long trait lists), stacked as the scanner stacks them
+	const sizes = { Planet: [400, 250], Bioscan: [400, 210], Signals: [400, 300], Traits: [400, 260], Social: null, Info: null, Compass: [640, 58], Head: [80, 28], Mode: [220, 32], Hints: [760, 40] };
+	h.hzsSz = sizes;
 	h.hzsPlace();
 	const out = [];
 	for (const n of ["Planet", "Bioscan", "Signals", "Traits", "Compass", "Head", "Mode", "Hints"]) {
-		const sz = h.hzsSz[n], k = n === "Head" ? h.hzsK("Compass") : h.hzsK(n);
+		const sz = sizes[n], k = n === "Head" ? h.hzsK("Compass") : h.hzsK(n);
 		out.push({ n, x: P[n].x, y: P[n].y, w: sz[0] * k, h: sz[1] * k });
 	}
-	// world tag, reticle ring and RANGE pill (hzsDrawRet): generous boxes
-	const cx = 960, cy = 540, tk = h.hzsK("WorldTag");
-	out.push({ n: "WorldTag", x: Math.round(Math.max(8, cx - 370 * k0)), y: Math.round(cy + 34 * k0), w: 250 * tk, h: 90 * tk });
-	out.push({ n: "Reticle", x: cx - 54 * k0, y: cy - 54 * k0, w: 108 * k0, h: 108 * k0 });
-	out.push({ n: "Range", x: cx - 110 * k0, y: cy + 88 * k0, w: 220 * k0, h: 28 * k0 });   // room for a long localized label
+	// world tag (with its flag chips, 28 above, and one wrapped name line), reticle ring, RANGE pill (hzsDrawRet)
+	const cx = (vw || 1920) / 2, cy = 540, tk = h.hzsK("WorldTag");
+	out.push({ n: "WorldTag", x: Math.round(Math.max(8, cx - 370 * k0)), y: Math.round(cy + 34 * k0) - 52 * tk, w: 250 * tk, h: 52 * tk + 96 * tk });
+	out.push({ n: "Reticle", x: cx - 53 * k0, y: cy - 53 * k0, w: 106 * k0, h: 106 * k0 });
+	out.push({ n: "Range", x: cx - 110 * k0, y: cy + 88 * k0, w: 220 * k0, h: 28 * k0 });
 	return out;
 }
-function hit(a, b) { return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h; }
-// Hard: never over the scanner's panels, top stack, world tag or the kept vitals strip, on screen, in every case.
-// Soft: clear of Horizon's reticle ring and RANGE pill too. Required for the default layout (std and lrg, HudScale
-// 0.8 and 1) with the item, compare and five-row list cards; elsewhere listed as a known limit when room runs out.
-const SOFT = ["Reticle", "Range"];
-const limits = [];
-block("layout", () => {
-	const cards = [["item", 300, 150, 1], ["compare", 330, 260, 1], ["list", 340, 290, 1.125], ["wide list", 400, 290, 1.125]];   // list: 48 + 5 rows x 28 + 10 + 42 + keys + 14, at ContainerScale 1.125; wide = long key row
-	for (const lrg of [false, true]) {
-		for (const hs of [0.8, 1, 1.25]) {
-			for (const cfg of [{}, { ScanTraitsX: "C+300" }, { ScanSignalsScale: 1.4 }]) {
-				const H = hudHost(lrg ? 1.07 : 1, hs, cfg);
-				const obs = scanRects(lrg, hs, cfg);
-				// the kept vitals strip (HUD): bottom center
-				const vw = 420 * (lrg ? 1.07 : 1) * hs, vh = 64 * (lrg ? 1.07 : 1) * hs;
-				H.hz41V = { visible: true };
-				H.hz41VBox = { x: 960 - vw / 2, y: 1080 - 40 - vh, width: vw, height: vh };
-				obs.push({ n: "Vitals", x: H.hz41VBox.x, y: H.hz41VBox.y, w: vw, h: vh });
-				for (const [kind, W, Hh, sc] of cards) {
-					const s = (lrg ? 1.07 : 1) * sc;
-					const p = H.hzScCardAt(W * s, Hh * s, vrect());
-					const c = { x: p.x, y: p.y, w: W * s, h: Hh * s };
-					const all = obs.filter((o) => hit(c, o)).map((o) => o.n);
-					const hard = all.filter((n) => SOFT.indexOf(n) < 0);
-					const inside = c.x >= 0 && c.y >= 0 && c.x + c.w <= 1920 && c.y + c.h <= 1080;
-					const tag = (lrg ? "lrg" : "std") + " HudScale " + hs + " " + JSON.stringify(cfg) + " " + kind + ": card at " + Math.round(c.x) + "," + Math.round(c.y) + " " + Math.round(c.w) + "x" + Math.round(c.h);
-					expect(hard.length === 0 && inside, tag + " on screen, clear of the scanner panels, top stack, world tag and vitals" + (hard.length ? " (hits " + hard.join(",") + ")" : ""));
-					const must = Object.keys(cfg).length === 0 && hs <= 1 && kind !== "wide list";
-					if (must) expect(all.length === 0, tag + " also clear of the reticle and RANGE pill" + (all.length ? " (hits " + all.join(",") + ")" : ""));
-					else if (all.length) limits.push(tag + " touches " + all.join(","));
-				}
-			}
-		}
+function hit(a, b) { return a.x < b.x + b.w - 0.01 && b.x < a.x + a.w - 0.01 && a.y < b.y + b.h - 0.01 && b.y < a.y + a.h - 0.01; }
+const LAYOUT = { cases: 0, shrunk: 0, least: 0, worst: [] };
+function layoutCase(lrg, hs, cfg, vp, kind, W, Hh, sc, vw) {
+	vw = vw || 1920;
+	const k0 = lrg ? 1.07 : 1;
+	const H = hudHost(k0, hs, cfg);
+	const obs = scanRects(lrg, hs, cfg, vw);
+	const vscale = k0 * hs, vwid = 420 * vscale, vh = 64 * vscale;
+	if (vp !== "none") {
+		H.hz41V = { visible: true };
+		H.hz41VBox = { x: vw / 2 - vwid / 2, y: vp === "bottom" ? 1080 - 40 - vh : 40, width: vwid, height: vh };
+		obs.push({ n: "Vitals", x: H.hz41VBox.x, y: H.hz41VBox.y, w: vwid, h: vh });
 	}
-	const H = hudHost(1, 1, {});
-	const p = H.hzScCardAt(300, 150, vrect());
-	expect(p.x >= 960 + 64 && Math.abs(p.y + 150 / 2 - 540) < 1, "default item card: right of the reticle, vertically centered on it (" + Math.round(p.x) + "," + Math.round(p.y) + ")");
-	const q = H.hzScCardAt(340 * 1.125, 290 * 1.125, vrect());
-	expect(q.x >= 960 + 64 && q.y + 290 * 1.125 <= 540 + 80 + 0.5, "default list: right of the reticle, its bottom above the RANGE pill (" + Math.round(q.x) + "," + Math.round(q.y) + ")");
-	console.log("known limit (" + limits.length + " of 72 cases, reticle / RANGE only):");
-	for (const l of limits) console.log("  " + l);
+	const s = k0 * sc;
+	const p = H.hzScCardAt(W, Hh, s, vrect(vw));
+	const f = H.hzScFit;
+	const c = { x: p.x, y: p.y, w: W * s * f, h: Hh * s * f };
+	const bad = obs.filter((o) => hit(c, o)).map((o) => o.n);
+	const inside = c.x >= -0.01 && c.y >= -0.01 && c.x + c.w <= vw + 0.01 && c.y + c.h <= 1080.01;
+	const floor = s > 1 ? 1 / s : 1;
+	const tag = (vw !== 1920 ? vw + "w " : "") + (lrg ? "lrg" : "std") + " HudScale " + hs + " " + JSON.stringify(cfg) + " vitals " + vp + " " + kind + ": card at " + Math.round(c.x) + "," + Math.round(c.y) + " " + Math.round(c.w) + "x" + Math.round(c.h) + " fit " + f.toFixed(3);
+	LAYOUT.cases++;
+	if (f < 0.9999) LAYOUT.shrunk++;
+	expect(bad.length === 0 && inside, tag + " on screen, clear of the scanner panels, top stack, world tag, reticle, RANGE pill and vitals" + (bad.length ? " (hits " + bad.join(",") + ")" : "") + (inside ? "" : " (off screen)"));
+	expect(f >= floor - 0.0001 && f <= 1.0001, tag + ": shrink stays at or above the 13 px floor (" + floor.toFixed(3) + ")");
+	return { H, c, f, tag };
+}
+block("layout", () => {
+	const cards = [["item", 300, 150, 1], ["compare", 330, 260, 1], ["list", 340, 290, 1.125], ["wide list", 420, 290, 1.125], ["list at max size", 360, 290, 1.6], ["wide list at max size", 460, 290, 1.6]];
+	const layouts = [{}, { ScanTraitsX: "C+300" }, { ScanSignalsScale: 1.4 }, { ScanSignalsX: "C+120", ScanTraitsX: "C+120" }, { ScanSignalsScale: 1.6, ScanTraitsScale: 1.6 }, { ScanWorldTagScale: 1.6 }, { ScanSignalsY: "T+300" }];
+	for (const lrg of [false, true]) for (const hs of [0.8, 1, 1.25, 1.4]) for (const cfg of layouts) for (const vp of ["bottom", "top"]) for (const [kind, W, Hh, sc] of cards) layoutCase(lrg, hs, cfg, vp, kind, W, Hh, sc);
+	const d = layoutCase(false, 1, {}, "bottom", "list", 340, 290, 1.125);
+	expect(d.f === 1 && d.c.x >= 960 + 53, "default list keeps its own size, right of the reticle (" + d.tag + ")");
+	const e = layoutCase(true, 1, {}, "bottom", "wide list", 420, 290, 1.125);
+	expect(e.c.x + e.c.w <= 1920, "default large UI wide list is on screen (" + e.tag + ")");
+	expect(e.c.x >= 960, "default large UI wide list stays right of center (" + e.tag + ")");
+	console.log("layout cases " + LAYOUT.cases + ", shrunk " + LAYOUT.shrunk);
 });
 
-// ---------------------------------------------------------------- change-driven: cached band, reused point
+// ---------------------------------------------------------------- copied sizes: the HZ_SC_* constants match the scanner source
+block("constants", () => {
+	const num = (re, src) => { const m = src.match(re); return m ? Number(m[1]) : NaN; };
+	const S = HZS_RAW;
+	const has = (re) => re.test(S);
+	const C = HC;
+	expect(C.HZ_SC_CW === num(/HZS_CW:Number = ([\d.]+)/, S), "HZ_SC_CW = HZS_CW (" + C.HZ_SC_CW + ")");
+	expect(C.HZ_SC_KMIN === num(/HZS_KMIN:Number = ([\d.]+)/, S), "HZ_SC_KMIN = HZS_KMIN (" + C.HZ_SC_KMIN + ")");
+	expect(C.HZ_SC_GAP === num(/HZS_GAP:Number = ([\d.]+)/, S), "HZ_SC_GAP = HZS_GAP (" + C.HZ_SC_GAP + ")");
+	const rr = num(/Math.cos\(an\);\s*var ay:Number = c.y \+ ([\d.]+) \* k \* Math.sin/, S);
+	expect(C.HZ_SC_RR >= rr && C.HZ_SC_RR <= rr + 2 && has(/g.lineStyle\(2,acc,200 \/ 255,true\);\s*var st:int = 0;/), "HZ_SC_RR covers the reticle ring radius " + rr + " and its stroke (" + C.HZ_SC_RR + ")");
+	const pt = num(/rp.y = Math.round\(c.y \+ ([\d.]+) \* k\);/, S);
+	expect(C.HZ_SC_PT === pt, "HZ_SC_PT = RANGE pill top " + pt);
+	const ph = num(/this.hzsCard\(rp.graphics,w,([\d.]+),HZS_R_STRIP,-1\);/, S);
+	expect(C.HZ_SC_PH === ph, "HZ_SC_PH = RANGE pill height " + ph);
+	expect(C.HZ_SC_TAGX === num(/c.x - ([\d.]+) \* k\)\);/, S), "HZ_SC_TAGX = world tag left offset");
+	expect(C.HZ_SC_TAGY === num(/var tpy:Number = Math.round\(c.y \+ ([\d.]+) \* k\);/, S), "HZ_SC_TAGY = world tag top offset");
+	expect(C.HZ_SC_TAGW === num(/var tw:Number = ([\d.]+);/, S), "HZ_SC_TAGW = world tag width");
+	const chip = num(/this.hzsRR\(tg,fx0,(-?[\d.]+),fcw,[\d.]+,/, S);
+	expect(C.HZ_SC_TAGUP >= -chip + 20, "HZ_SC_TAGUP covers the flag chips (" + chip + ") and a wrapped line (" + C.HZ_SC_TAGUP + ")");
+	expect(C.HZ_SC_TOP === num(/y = vr.top \+ ([\d.]+);/, S), "HZ_SC_TOP = compass top");
+	const cmp = num(/var hh:Number = cmp \? [\d.]+ : ([\d.]+);/, S);
+	const stack = S.match(/y \+= \(sz\[1\] \+ ([\d.]+) \+ ([\d.]+) \+ ([\d.]+)\) \* k;/);
+	expect(C.HZ_SC_CMP === cmp + Number(stack[1]) + Number(stack[2]), "HZ_SC_CMP = compass " + cmp + " + gaps and heading (" + C.HZ_SC_CMP + ")");
+	expect(C.HZ_SC_CMPW === num(/var wd:Number = ([\d.]+);/, S), "HZ_SC_CMPW = compass width");
+	const modeH = num(/this.hzsCard\(g,w,([\d.]+),HZS_R_SMALL,-1\);/, S);
+	expect(C.HZ_SC_MODEH === modeH, "HZ_SC_MODEH = mode height " + modeH);
+	const mg = S.match(/y \+= \(sz\[1\] \+ ([\d.]+)\) \* k;/);
+	expect(C.HZ_SC_MODEG === Number(mg[1]), "HZ_SC_MODEG = mode gap " + mg[1]);
+	const hintH = num(/this.hzsCard\(p.graphics,w,([\d.]+),HZS_R_STRIP,-1\);/, S);
+	expect(C.HZ_SC_HINTH === hintH, "HZ_SC_HINTH = hints height " + hintH);
+	expect(C.HZ_SC_TAGH >= 52 + 30, "HZ_SC_TAGH covers the tag with its sub line (" + C.HZ_SC_TAGH + ")");
+});
+
+// ---------------------------------------------------------------- change-driven: cached obstacles and placement
 block("cache", () => {
 	const H = hudHost(1, 1, {});
 	const vr = vrect();
 	let n = 0;
 	const k = H.hzScK;
 	H.hzScK = function () { n++; return k.apply(H, arguments); };
-	const b1 = H.hzScBand(vr);
-	const first = n;
-	const b2 = H.hzScBand(vr);
-	expect(first > 0 && n === first && b1 === b2, "the band is computed once and reused while nothing changed (" + first + " size reads, then 0)");
-	const p1 = H.hzScCardAt(300, 150, vr), p2 = H.hzScCardAt(310, 160, vr);
-	expect(p1 === p2 && n === first, "placement reuses one Point and the cached band (no allocation per frame)");
+	let tries = 0;
+	const tr = H.hzScTry;
+	H.hzScTry = function () { tries++; return tr.apply(H, arguments); };
+	H.hzScCardAt(340, 290, 1.125, vr);
+	const first = n, t1 = tries;
+	const p1 = H.hzScPt;
+	const p2 = H.hzScCardAt(340, 290, 1.125, vr);
+	expect(first > 0 && n === first && t1 > 0 && tries === t1 && p1 === p2, "placement is computed once and reused while nothing changed (" + first + " size reads, " + t1 + " searches, then 0)");
+	H.hzScCardAt(341, 290, 1.125, vr);
+	expect(tries === t1 + 1 && n === first, "a card size change (list size) runs the placement again, not the obstacle rebuild");
 	H.hzHudScale = 1.25;
-	H.hzScBand(vr);
-	expect(n > first, "a HudScale change recomputes the band");
+	const t2 = tries;
+	H.hzScCardAt(341, 290, 1.125, vr);
+	expect(n > first && tries === t2 + 1, "a HudScale change rebuilds the obstacles and the placement");
 	const m = n;
-	H.hz40C = { ScanMargin: -1 };
-	H.hzScBand(vr);
-	expect(n > m, "a settings reload (new [Scanner] values) recomputes the band");
+	H.hz40C = Object.assign({ ScanMargin: -1 }, POS_DEF);
+	H.hzScCardAt(341, 290, 1.125, vr);
+	expect(n > m, "a settings reload (new [Scanner] values) rebuilds the obstacles");
 	const q = n;
-	H.hzScBand(vrect());
-	expect(n > q, "a new visible rect recomputes the band");
+	H.hzScCardAt(341, 290, 1.125, vrect());
+	expect(n > q, "a new visible rect rebuilds the obstacles");
+	const t3 = tries;
+	H.hz41V = { visible: true };
+	H.hz41VBox = { x: 700, y: 40, width: 400, height: 64 };
+	H.hzScCardAt(341, 290, 1.125, H.hzScBV);
+	expect(tries === t3 + 1, "a vitals strip that appears (here moved above center) runs the placement again");
 });
 
 R.finish("scanner_item_card");
