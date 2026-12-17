@@ -55,9 +55,7 @@
       private static const HZQ_ICBOUND:Number = 60;       // vanilla Icon_mc BoundClip_mc (FavoritesEntry timeline)
       private static const HZQ_GLYPH:String = "$Controller_Buttons";   // the game's controller glyph face (fontconfig map)
       // ---- generated font coverage (tools/build_font_coverage.js) ----
-      private static const HZ_FONT_COVER:Object = {"en":15,"de":15,"fr":15,"it":15,"es":15,"es-mx":15,"ja":15,"pl":11,"pt-br":15,"zh-cn":15};
-      private static const HZ_ORB_FROM:Array = [171,183,187,8222];
-      private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
+      private static const HZ_FONT_COVER:Object = {"en":31,"de":31,"fr":31,"it":31,"es":31,"es-mx":31,"ja":31,"pl":31,"pt-br":31,"zh-cn":31};
       // ---- end generated font coverage ----
       private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","HorizonStellar"];
       private var hzqFontLive:String = "Exo2";
@@ -727,6 +725,7 @@
          if(s == "saira") { return "Saira"; }
          if(s == "orbitron" || s == "horizonstellar") { return "HorizonStellar"; }
          if(s == "titillium" || s == "titilliumweb") { return "Titillium"; }
+         if(s == "horizonaerospace" || s == "aerospace") { return "HorizonAerospace"; }
          return "Exo2";
       }
       private function hzqFontCovered(fam:String) : Boolean
@@ -740,6 +739,7 @@
          if(f == "Saira") { return (b & 2) != 0; }
          if(f == "HorizonStellar") { return (b & 4) != 0; }
          if(f == "Titillium") { return (b & 8) != 0; }
+         if(f == "HorizonAerospace") { return (b & 16) != 0; }
          return (b & 1) != 0;
       }
       // Purpose: covering family for saved Font=. Bitmask only. Called from
@@ -761,35 +761,13 @@
       {
          this.hzqFontLive = this.hzqFontFamLive();
       }
-      private function hzqFontText(s:String) : String
-      {
-         if(s == null || s.length == 0) { return s; }
-         if(this.hzqFontLive != "HorizonStellar") { return s; }
-         var n:int = HZ_ORB_FROM.length;
-         if(n <= 0) { return s; }
-         var o:String = "";
-         var i:int = 0;
-         while(i < s.length)
-         {
-            var c:int = s.charCodeAt(i);
-            var j:int = 0;
-            var hit:Boolean = false;
-            while(j < n)
-            {
-               if(c == int(HZ_ORB_FROM[j])) { o += String(HZ_ORB_TO[j]); hit = true; break; }
-               j++;
-            }
-            if(!hit) { o += s.charAt(i); }
-            i++;
-         }
-         return o;
-      }
       private function hzqFontHorizonBase() : String
       {
          var fam:String = this.hzqFontLive;
          if(fam == "Saira") { return "$Horizon_Font_Saira"; }
          if(fam == "HorizonStellar") { return "$Horizon_Font_Stellar"; }
          if(fam == "Titillium") { return "$Horizon_Font_Titillium"; }
+         if(fam == "HorizonAerospace") { return "$Horizon_Font_Aerospace"; }
          return "$Horizon_Font";
       }
       // FontFace: 1 $Horizon_Font family (Font=), 2 $Horizon_Font_Alt (both wait for font.marker), 0 the game font, 3 the game face of the slot key field
@@ -847,7 +825,7 @@
          f.letterSpacing = cjk ? 0 : (hdr && this.hzqS != null && int(this.hzqS.HeaderStyle) == 1 ? 0 : Math.round(fs * tr * 10) / 10);
          t.embedFonts = true;
          t.defaultTextFormat = f;
-         t.text = this.hzqFontText(s);
+         t.text = s;
          t.setTextFormat(f);
          t.filters = this.hzqS.TextShadow ? [this.hzqDarkText() ? new DropShadowFilter(1.5,90,0xFFFFFF,0.75,2,2,1.6,2) : new DropShadowFilter(1.5,60,0x000000,1,2.5,2.5,2,2)] : [];
       }
@@ -2402,7 +2380,7 @@
          f.letterSpacing = Math.round(fs * 0.04 * 10) / 10;
          t.embedFonts = true;
          t.defaultTextFormat = f;
-         t.text = this.hzqFontText(s);
+         t.text = s;
          t.setTextFormat(f);
       }
       // Purpose: size the extra-slot key chip to Slot Scale, then shrink the font if a long name

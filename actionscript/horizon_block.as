@@ -201,22 +201,19 @@
       public var hzFontFam:String = "Exo2";
       private static const HZ_FONT_NAMES:Array = ["EXO 2","ROBOTO","GAME FONT","GAME FONT (SEMIBOLD)"];
       private static const HZ_FONT_IDS:Array = [1,2,0,3];
-      private static const HZ_FONT_FAM_IDS:Array = ["Exo2","Saira","HorizonStellar","Titillium"];
-      private static const HZ_FONT_FAM_NAMES:Array = ["EXO 2","SAIRA","HORIZON STELLAR","TITILLIUM WEB"];
-      // Unified F11 FONT tokens. Game / Exo2 / Saira / Horizon Stellar / Titillium are the
+      private static const HZ_FONT_FAM_IDS:Array = ["Exo2","Saira","HorizonStellar","Titillium","HorizonAerospace"];
+      private static const HZ_FONT_FAM_NAMES:Array = ["EXO 2","SAIRA","HORIZON STELLAR","TITILLIUM WEB","HORIZON AEROSPACE"];
+      // Unified F11 FONT tokens. Game / Exo2 / Saira / Horizon Stellar / Titillium / Horizon Aerospace are the
       // listed faces. Roboto and Semi stay so FontFace 2/3 remain selectable.
-      private static const HZ_FONT_PICK_IDS:Array = ["Game","Exo2","Saira","HorizonStellar","Titillium","Roboto","Semi"];
-      private static const HZ_FONT_PICK_NAMES:Array = ["GAME FONT","EXO 2","SAIRA","HORIZON STELLAR","TITILLIUM WEB","ROBOTO","GAME FONT (SEMIBOLD)"];
+      private static const HZ_FONT_PICK_IDS:Array = ["Game","Exo2","Saira","HorizonStellar","Titillium","HorizonAerospace","Roboto","Semi"];
+      private static const HZ_FONT_PICK_NAMES:Array = ["GAME FONT","EXO 2","SAIRA","HORIZON STELLAR","TITILLIUM WEB","HORIZON AEROSPACE","ROBOTO","GAME FONT (SEMIBOLD)"];
       // ---- generated font coverage (tools/build_font_coverage.js) ----
-      private static const HZ_FONT_COVER:Object = {"en":15,"de":15,"fr":15,"it":15,"es":15,"es-mx":15,"ja":15,"pl":11,"pt-br":15,"zh-cn":15};
-      private static const HZ_ORB_FROM:Array = [171,183,187,8222];
-      private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
+      private static const HZ_FONT_COVER:Object = {"en":31,"de":31,"fr":31,"it":31,"es":31,"es-mx":31,"ja":31,"pl":31,"pt-br":31,"zh-cn":31};
       // ---- end generated font coverage ----
       // When Font= is uncovered, pick the first of these that the bitmask offers.
       // Prefer Saira, then Titillium. Never Exo 2 blindly. Cached in hzFontLive.
       private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","HorizonStellar"];
       private var hzFontLive:String = "Exo2"; // coverage-resolved family; INI Font= is hzFontFam
-      private var hzMid:String = "\u00B7";    // compass separator; Horizon Stellar may be U+2022. Not hzDot: that name is the status-dot painter.
       private var hzFontOk:int = -1; // -1 unknown, 0 missing, 1 available
       public var hzPlanDetails:Boolean = false;
       public var hzShowTarget:Boolean = true;
@@ -948,7 +945,6 @@
          var o:Object = {"tf":t,"size":size,"col":col,"right":right,"role":role,"keep":keepCol,"y0":y,"raw":null};
          if(role == "hdr") { o.raw = txt; }
          this.hzTexts.push(o);
-         txt = this.hzFontText(txt);
          t.text = role == "hdr" ? this.hzHdrCase(txt) : txt;
          this.hzApplyFmt(o);
          return t;
@@ -978,7 +974,6 @@
       private function hzSetHdr(tf:TextField, s:String) : void
       {
          if(!tf) { return; }
-         s = this.hzFontText(s);
          for each(var o:Object in this.hzTexts)
          {
             if(o.tf == tf) { o.raw = s; break; }
@@ -1054,7 +1049,8 @@
       }
 
       // FontFace 1: Horizon family from fonts_horizon.swf. Font=Exo2 uses $Horizon_Font (SemiBold, _Regular, _Bold).
-      // Font=Saira / Horizon Stellar / Titillium use $Horizon_Font_Saira / _Stellar / _Titillium with the same suffixes.
+      // Font=Saira / Horizon Stellar / Titillium / Horizon Aerospace use $Horizon_Font_Saira / _Stellar / _Titillium / _Aerospace with the same suffixes.
+      // Horizon Aerospace has one weight: its three aliases map to the same Regular face (no faked bold).
       // Each face falls back to that family's base, then Exo 2, then the game font, so a missing install never shows empty text.
       // Scaleform fontconfig loads those aliases at movie start (same as Roboto). F11 only switches the alias; there is
       // no extra SWF load on pick (a runtime FontLib load would be new I/O). Probe cache is hzFontProbe.
@@ -1075,7 +1071,7 @@
          return this.hzFont ? this.hzFont : "$MAIN_Font";
       }
       // Purpose: canonical [Style] Font= token. Exo2 is the default. Unknown values keep Exo 2.
-      // Inputs: INI or F11 string. Outputs: Exo2, Saira, HorizonStellar, or Titillium.
+      // Inputs: INI or F11 string. Outputs: Exo2, Saira, HorizonStellar, Titillium, or HorizonAerospace.
       // Font=Orbitron (any case, spaces stripped) is the old token and loads as HorizonStellar.
       // Author: Moragar. Last modified: 2026-12-02.
       private function hzFontFamNorm(v:String) : String
@@ -1093,6 +1089,7 @@
          if(s == "saira") { return "Saira"; }
          if(s == "orbitron" || s == "horizonstellar") { return "HorizonStellar"; }
          if(s == "titillium" || s == "titilliumweb") { return "Titillium"; }
+         if(s == "horizonaerospace" || s == "aerospace") { return "HorizonAerospace"; }
          return "Exo2";
       }
       // Purpose: true when the build-time coverage table offers this family for
@@ -1109,6 +1106,7 @@
          if(f == "Saira") { return (b & 2) != 0; }
          if(f == "HorizonStellar") { return (b & 4) != 0; }
          if(f == "Titillium") { return (b & 8) != 0; }
+         if(f == "HorizonAerospace") { return (b & 16) != 0; }
          return (b & 1) != 0;
       }
       // Purpose: covering family for the saved Font= and hzL10nUsed. Bitmask
@@ -1172,39 +1170,12 @@
          if(String(r.k) == "FontFace") { return this.hzFontPickCur(); }
          return this.hzSetPend[r.k];
       }
-      // Purpose: Horizon Stellar punctuation substitutes at set-text time. Never from a
-      // HUD tick. Reads the cached live family; does not re-resolve coverage.
-      private function hzFontText(s:String) : String
-      {
-         if(s == null || s.length == 0) { return s; }
-         if(this.hzFontLive != "HorizonStellar") { return s; }
-         var n:int = HZ_ORB_FROM.length;
-         if(n <= 0) { return s; }
-         var o:String = "";
-         var i:int = 0;
-         while(i < s.length)
-         {
-            var c:int = s.charCodeAt(i);
-            var j:int = 0;
-            var hit:Boolean = false;
-            while(j < n)
-            {
-               if(c == int(HZ_ORB_FROM[j])) { o += String(HZ_ORB_TO[j]); hit = true; break; }
-               j++;
-            }
-            if(!hit) { o += s.charAt(i); }
-            i++;
-         }
-         return o;
-      }
       // Purpose: resolve the covering family ONCE and cache it. Call after INI
       // + language load, and when F11 Language or Font is applied. Never from a
-      // HUD tick, card build, set-text, or periodic check. Writes hzMid, never
-      // the hzDot painter.
+      // HUD tick, card build, set-text, or periodic check.
       private function hzFontApply() : void
       {
          this.hzFontLive = this.hzFontFamLive();
-         this.hzMid = this.hzFontLive == "HorizonStellar" ? this.hzFontText("\u00B7") : "\u00B7";
       }
       // Purpose: Scaleform alias prefix for FontFace 1. Extra families are fontconfig maps, not a second SWF load.
       // Reads hzFontLive (cached). Does not call hzFontFamLive.
@@ -1214,6 +1185,7 @@
          if(fam == "Saira") { return "$Horizon_Font_Saira"; }
          if(fam == "HorizonStellar") { return "$Horizon_Font_Stellar"; }
          if(fam == "Titillium") { return "$Horizon_Font_Titillium"; }
+         if(fam == "HorizonAerospace") { return "$Horizon_Font_Aerospace"; }
          return "$Horizon_Font";
       }
       private function hzFontName(face:String = null) : String
@@ -1520,7 +1492,7 @@
                var idx:int = int(Math.round(deg / 45)) % 8;
                var ds:String = String(hi);
                while(ds.length < 3) { ds = "0" + ds; }
-               this.hzCmpCenter.text = HZ_CARD[idx] + " " + this.hzMid + " " + ds + "°";
+               this.hzCmpCenter.text = HZ_CARD[idx] + " \u00B7 " + ds + "°";
             }
          }
          this.hzCmpDeg = deg;
@@ -5576,7 +5548,7 @@
          var f:TextFormat = new TextFormat(String(r.font), int(r.sz));
          f.letterSpacing = Number(r.ls);
          this.hz51MeasTf.defaultTextFormat = f;
-         this.hz51MeasTf.text = this.hzFontText(s);
+         this.hz51MeasTf.text = s;
          this.hz51MeasTf.setTextFormat(f);
          return this.hzTW(this.hz51MeasTf);
       }
@@ -6164,7 +6136,7 @@
       private function hzL10nTf(tf:TextField, en:String, key:String = null) : void
       {
          if(tf == null || en == null) { return; }
-         tf.text = this.hzFontText(key != null && key.length > 0 ? this.hzL(key, en) : this.hzLt(en));
+         tf.text = key != null && key.length > 0 ? this.hzL(key, en) : this.hzLt(en);
          var o:Object = this.hzTxtObj(tf);
          if(o != null) { this.hzApplyFmt(o); }
       }
@@ -6469,7 +6441,7 @@
             case "CardBgOpacity": return "How see-through the card fill is, from clear at 0 to solid at 100. This is direct transparency and is separate from Card opacity, which can go above 1.00.";
             case "CardShadow": return "Strength of the shadow under HUD cards. 0 is none. 12 is the built-in look. 100 is a strong shadow.";
             case "SettingsOpacity": return "How see-through this settings window is. 30 is the lightest. 100 is solid.";
-            case "FontFace": return "Font for Horizon text. Game font is the game's own face. Exo 2 is the default for English, German, French, Spanish, and Polish. Saira, Horizon Stellar, and Titillium Web are other Horizon faces. Families the active language cannot cover are hidden. A saved choice this language cannot draw keeps your setting and uses Saira, then Titillium Web. Horizon Stellar stays for English, German, French, and Spanish (a few punctuation marks are substituted). Polish does not offer Horizon Stellar. Roboto and Game font (semibold) stay on this list. If a Horizon font is not installed, the game font is used and your choice is kept.";
+            case "FontFace": return "Font for Horizon text. Game font is the game's own face. Exo 2 is the default for English, German, French, Spanish, and Polish. Saira, Horizon Stellar, Titillium Web, and Horizon Aerospace are other Horizon faces. Families the active language cannot cover are hidden. A saved choice this language cannot draw keeps your setting and uses Saira, then Titillium Web. Horizon Stellar stays for English, German, French, and Spanish (a few punctuation marks are substituted). Polish does not offer Horizon Stellar. Roboto and Game font (semibold) stay on this list. If a Horizon font is not installed, the game font is used and your choice is kept.";
             case "TextScale": return "Size of Horizon text, on top of HUD scale.";
             case "TextOpacity": return "How see-through the words on Horizon cards are, from light at 20 to solid at 100. 100 is the same as today. This does not change the card fill.";
             case "TextTone": return "Auto uses dark text on light card colors. Light and Dark force one tone.";
@@ -9349,6 +9321,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                if(famPv == "Saira") { face = "SAIRA"; }
                else if(famPv == "HorizonStellar") { face = "HORIZON STELLAR"; }
                else if(famPv == "Titillium") { face = "TITILLIUM WEB"; }
+               else if(famPv == "HorizonAerospace") { face = "HORIZON AEROSPACE"; }
             }
          }
          var ts:Number = p != null && !isNaN(Number(p.TextScale)) ? Number(p.TextScale) : 1;
@@ -12062,7 +12035,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("TextTone=" + int(p.TextTone));
          a.push("; Font: 1 Exo 2 (default), 2 Roboto, 0 game font, 3 game font semibold (built into the game, nothing to install). Exo 2 / Roboto need Interface/fonts_horizon.swf + fontconfig; the game font is used if missing");
          a.push("FontFace=" + int(p.FontFace));
-         a.push("; Horizon family when FontFace=1: Exo2 (default), Saira, HorizonStellar, Titillium. SIL OFL. An older Font=Orbitron value loads as HorizonStellar. Missing faces fall back to Exo 2, then the game font.");
+         a.push("; Horizon family when FontFace=1: Exo2 (default), Saira, HorizonStellar, Titillium (SIL OFL), HorizonAerospace (CC0). An older Font=Orbitron value loads as HorizonStellar. Missing faces fall back to Exo 2, then the game font.");
          a.push("Font=" + this.hzFontFamNorm(p.Font != undefined ? String(p.Font) : this.hzFontFam));
          a.push("; Planet card clocks. TimeLine1 and TimeLine2: 0 Off, 1 Local, 2 UT, 3 PC.");
          a.push("; Time Line 1 is the first clock. Time Line 2 is the second. Both Off hides the time. The same choice on both lines shows once.");
@@ -12217,7 +12190,6 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(role == "hdr") { col = HZ_ACCENT; al = Number(HZ_TY_ALPHA.hdr); txt = this.hzHdrCase(txt); }
          else if(role == "lbl") { al = Number(HZ_TY_ALPHA.lbl); }
          else if(role == "sec") { al = Number(HZ_TY_ALPHA.sec); }
-         txt = this.hzFontText(txt);
          t.width = w; t.height = sz + 10; t.x = x; t.y = y - (sz - size) / 2;
          var f:TextFormat = new TextFormat(this.hzFontName(),sz,col);
          f.align = align;
@@ -12322,7 +12294,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          t.defaultTextFormat = f;
          t.width = Math.round(w);
          t.height = sz + 10;
-         t.text = this.hzFontText(txt);
+         t.text = txt;
          t.setTextFormat(f);
          t.textColor = col;
          if(align == "right") { t.x = Math.round(x - w + 2); }
@@ -13860,7 +13832,6 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // ellipsis-fit by measuring textWidth (never wider than the field)
       private function hzFitText(tf:TextField, full:String, maxW:Number) : void
       {
-         full = this.hzFontText(full);
          tf.text = full;
          if(this.hzTW(tf) <= maxW - 4 || full.length < 2) { return; }
          var lo:int = 1;
@@ -15608,7 +15579,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var o:Object = {"tf":t,"size":fs,"fs":fs,"face":face,"tone":tone,"col":col,"ls":ls,"right":align == "right","center":align == "center","y0":y,"raw":null,"role":null,"keep":true};
          if(cmpL) { o.cmpL = true; }   // compass strip letter: hzCmpTick19 owns alpha, so text opacity must not write it
          this.hzTexts.push(o);
-         t.text = this.hzFontText(txt);
+         t.text = txt;
          this.hzApplyFmt(o);
          return t;
       }
@@ -21768,7 +21739,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(stealName) { o.tone = "main"; o.tint = HZ_RED; }
          else { o.tone = "acc"; o.tint = null; }
          this.hzApplyFmt(o);
-         var shown:String = this.hzFontText(this.hzUC(hdrTxt));
+         var shown:String = this.hzUC(hdrTxt);
          var nmSlack:Number = 8;
          var measKey:String = shown + "\n" + this.hzFontName() + "\n" + this.hzFontLive + "\n" + this.hzL10nUsed + "\n" + this.hzLanguage + "\n" + String(this.hzFontFace) + "\n" + String(this.hzTextScale) + "\n" + String(this.hzHeaderStyle) + "\n" + lineFs;
          var measured:Number = 0;

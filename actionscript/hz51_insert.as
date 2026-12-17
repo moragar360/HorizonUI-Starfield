@@ -230,7 +230,7 @@
          var f:TextFormat = new TextFormat(String(r.font), int(r.sz));
          f.letterSpacing = Number(r.ls);
          this.hz51MeasTf.defaultTextFormat = f;
-         this.hz51MeasTf.text = this.hzFontText(s);
+         this.hz51MeasTf.text = s;
          this.hz51MeasTf.setTextFormat(f);
          return this.hzTW(this.hz51MeasTf);
       }
@@ -817,7 +817,7 @@
       private function hzL10nTf(tf:TextField, en:String, key:String = null) : void
       {
          if(tf == null || en == null) { return; }
-         tf.text = this.hzFontText(key != null && key.length > 0 ? this.hzL(key, en) : this.hzLt(en));
+         tf.text = key != null && key.length > 0 ? this.hzL(key, en) : this.hzLt(en);
          var o:Object = this.hzTxtObj(tf);
          if(o != null) { this.hzApplyFmt(o); }
       }
@@ -1120,7 +1120,7 @@
             case "CardBgOpacity": return "How see-through the card fill is, from clear at 0 to solid at 100. This is direct transparency and is separate from Card opacity, which can go above 1.00.";
             case "CardShadow": return "Strength of the shadow under HUD cards. 0 is none. 12 is the built-in look. 100 is a strong shadow.";
             case "SettingsOpacity": return "How see-through this settings window is. 30 is the lightest. 100 is solid.";
-            case "FontFace": return "Font for Horizon text. Game font is the game's own face. Exo 2 is the default for English, German, French, Spanish, and Polish. Saira, Horizon Stellar, and Titillium Web are other Horizon faces. Families the active language cannot cover are hidden. A saved choice this language cannot draw keeps your setting and uses Saira, then Titillium Web. Horizon Stellar stays for English, German, French, and Spanish (a few punctuation marks are substituted). Polish does not offer Horizon Stellar. Roboto and Game font (semibold) stay on this list. If a Horizon font is not installed, the game font is used and your choice is kept.";
+            case "FontFace": return "Font for Horizon text. Game font is the game's own face. Exo 2 is the default for English, German, French, Spanish, and Polish. Saira, Horizon Stellar, Titillium Web, and Horizon Aerospace are other Horizon faces. Families the active language cannot cover are hidden. A saved choice this language cannot draw keeps your setting and uses Saira, then Titillium Web. Horizon Stellar stays for English, German, French, and Spanish (a few punctuation marks are substituted). Polish does not offer Horizon Stellar. Roboto and Game font (semibold) stay on this list. If a Horizon font is not installed, the game font is used and your choice is kept.";
             case "TextScale": return "Size of Horizon text, on top of HUD scale.";
             case "TextOpacity": return "How see-through the words on Horizon cards are, from light at 20 to solid at 100. 100 is the same as today. This does not change the card fill.";
             case "TextTone": return "Auto uses dark text on light card colors. Light and Dark force one tone.";

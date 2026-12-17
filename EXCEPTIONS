@@ -34,3 +34,31 @@ this Program grant you additional permission to convey the resulting work.
 Corresponding Source for a non-source form of such a combination shall
 include the source code for the parts of Modding Libraries used as well as
 that of the covered work.
+
+          Third-party fonts
+
+         Additional permission under GNU GPL version 3 section 7
+
+The typeface files listed below, and the glyph outlines in
+fonts_horizon.swf that were converted from those files, are not
+covered by the GNU General Public License. Each typeface remains
+under the license named with it. Using, extracting, or sharing that
+typeface on its own follows that license. Doing so does not place
+the typeface under the GPL, and it does not require a GPL notice on
+the typeface.
+
+Horizon Aerospace, a modified version of Nasal by Raymond Larabie of
+Typodermic Fonts, is distributed under CC0 1.0 Universal:
+https://creativecommons.org/publicdomain/zero/1.0/
+The original Nasal file is Interface/HorizonUI/fonts/nasal/Nasal.otf.
+The modified file is
+Interface/HorizonUI/fonts/horizon-aerospace/HorizonAerospace.otf.
+The notice shipped with Horizon UI is CC0-HorizonAerospace.txt.
+
+Exo 2, Roboto, Saira, Titillium Web, and Horizon Stellar (a modified
+version of Orbitron) remain under the SIL Open Font License 1.1, as
+stated in their OFL notices. This permission does not change those
+notices.
+
+This permission covers the typeface data only. Horizon UI's code
+stays under GPL-3.0-or-later plus the exceptions above.

@@ -5,7 +5,7 @@
 // snapshot or bitmasks do not match that SWF. Source TTF cmaps are a
 // diagnostic only. Run from repo root:
 //   node tools/build_font_coverage.js --swf <fonts_horizon.swf> [--check]
-// Author: Moragar. Last modified: 2026-11-28.
+// Author: Moragar. Last modified: 2026-12-15.
 "use strict";
 
 const fs = require("fs");
@@ -59,6 +59,12 @@ if (swfPath) {
 		const live = cover.compute(ROOT, liveEmbed);
 		const table = JSON.parse(fs.readFileSync(path.join(ROOT, "Interface", "HorizonUI", "fonts", "font_cover.json"), "utf8"));
 		let stale = false;
+		const pending = swfFont.missingPending(fonts);
+		if (pending.length) {
+			console.error("SWF is missing pending DefineFont3 slots: " + pending.join(", "));
+			console.error("Run tools/add_font_slot.js (and the pack) before --check on a new SWF.");
+			stale = true;
+		}
 		for (const name of Object.keys(snap.families)) {
 			const a = snap.families[name].join(",");
 			const b = (committed.families && committed.families[name] ? committed.families[name] : []).join(",");
@@ -95,8 +101,11 @@ if (swfPath) {
 				stale = true;
 			}
 		}
-		if (live.cover.pl.hide.indexOf("HorizonStellar") < 0) {
-			console.error("Polish still offers Horizon Stellar");
+		// Horizon Stellar is offered for Polish only when its packed codes cover
+		// Polish (0.44.3 adds the Polish letters to the Horizon Stellar build).
+		const stellarPl = live.rows.find((r) => r.name === "HorizonStellar").pl.n;
+		if (live.cover.pl.offer.indexOf("HorizonStellar") >= 0 && stellarPl !== 0) {
+			console.error("Polish offers Horizon Stellar without full Polish coverage");
 			stale = true;
 		}
 		if (live.fallback[0] !== "Saira" || live.fallback[1] !== "Titillium") {
@@ -115,7 +124,6 @@ if (swfPath) {
 }
 
 const data = cover.compute(ROOT);
-const orbFrom = Object.keys(data.orbSub).map((k) => Number(k)).sort((a, b) => a - b);
 const asCover = {};
 for (const code of data.langs) asCover[code] = data.cover[code].bits;
 
@@ -124,34 +132,27 @@ const json = {
 	families: data.families,
 	bits: data.bits,
 	cover: {},
-	orb_sub: {},
 	chrome: cover.AS_CHROME
 };
 for (const code of data.langs) {
 	const c = data.cover[code];
 	json.cover[code] = { bits: c.bits, offer: c.offer, hide: c.hide, fallback: c.fallback };
 }
-for (const from of orbFrom) json.orb_sub[String(from)] = data.orbSub[from];
 
 const jsonPath = path.join(ROOT, "Interface", "HorizonUI", "fonts", "font_cover.json");
 fs.writeFileSync(jsonPath, JSON.stringify(json, null, "\t") + "\n");
 console.log("wrote " + path.relative(ROOT, jsonPath));
 
-function asEsc(cp) {
-	return "\"\\u" + cp.toString(16).toUpperCase().padStart(4, "0") + "\"";
-}
 const asBlock = [
 	"      " + START,
 	"      private static const HZ_FONT_COVER:Object = " + JSON.stringify(asCover) + ";",
-	"      private static const HZ_ORB_FROM:Array = [" + orbFrom.join(",") + "];",
-	"      private static const HZ_ORB_TO:Array = [" + orbFrom.map((c) => asEsc(data.orbSub[c])).join(",") + "];",
 	"      " + END
 ].join("\n");
 
 const targets = [
 	{
 		rel: "actionscript/horizon_block.as",
-		anchor: "private static const HZ_FONT_FAM_NAMES:Array = [\"EXO 2\",\"SAIRA\",\"HORIZON STELLAR\",\"TITILLIUM WEB\"];"
+		anchor: "private static const HZ_FONT_FAM_NAMES:Array = [\"EXO 2\",\"SAIRA\",\"HORIZON STELLAR\",\"TITILLIUM WEB\",\"HORIZON AEROSPACE\"];"
 	},
 	{
 		rel: "actionscript/comms/hzc_block.as",
@@ -229,16 +230,12 @@ function patch(rel, anchor) {
 
 for (const t of targets) patch(t.rel, t.anchor);
 
-console.log("\nOffered after Horizon Stellar punctuation sub (non-CJK JSON + AS chrome):");
+console.log("\nOffered (non-CJK JSON + AS chrome, no substitution):");
 for (const code of data.langs) {
 	const c = data.cover[code];
 	const hide = c.hide.length ? " hide=" + c.hide.join(",") : "";
 	console.log("  " + code + "  offer=" + c.offer.join(",") + hide + "  bits=" + c.bits);
 }
-console.log("Horizon Stellar sub: " + orbFrom.map((c) => {
-	const to = data.orbSub[c];
-	return "U+" + c.toString(16).toUpperCase().padStart(4, "0") + "->" + "U+" + to.toString(16).toUpperCase().padStart(4, "0");
-}).join(" "));
 for (const row of data.rows) {
 	if (row.name !== "HorizonStellar") continue;
 	for (const code of data.langs) {
