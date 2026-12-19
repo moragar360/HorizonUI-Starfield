@@ -3797,6 +3797,7 @@ void BuildApply()
 	}
 	for (const auto& s : hsb::SectionSettings(ini, "Panels")) blob += "panel." + s.key + "=" + s.value + "\n";
 	for (const auto& s : hsb::SectionSettings(ini, "Columns")) blob += "col." + s.key + "=" + s.value + "\n";
+	for (const auto& s : hsb::SectionSettings(ini, "Categories")) blob += "catpin." + s.key + "=" + s.value + "\n";
 	const char* panels[] = { "Power", "Module", "Credits", "Browser", "Stats", "Hints", "Cluster" };
 	for (const char* name : panels) {
 		for (const char* axis : { "X", "Y" }) {

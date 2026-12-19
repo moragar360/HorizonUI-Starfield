@@ -3405,6 +3405,189 @@ scenario("Compact parts window, Detailed density: both lines of each two-line ro
 	}
 });
 
+// ---- ALL CATEGORIES: alphabetical tiles and the 4-slot PINNED bar ----
+
+// The ALL CATEGORIES overlay painted on the stand-in screen, with a ring of categories,
+// optional saved tabs and custom categories, and the hub's saved pins.
+function catGrid(t, opt) {
+	opt = opt || {};
+	const h = header(t, { pills: [], lrg: opt.lrg === true });
+	const b = h.b;
+	if (opt.lrg) b.kit.lrg = true;
+	const saved = [];
+	Object.assign(h.hub, { bannerWanted: () => false, pillsWarning: () => "", frame: () => 0, browserHeight: 0, groupsBy: () => false, place: () => {}, callDll: () => "",
+		catPins: (opt.pins || []).slice(), setSetting: (section, key, value) => { saved.push(section + "." + key + "=" + value); }, saveSettings: () => { saved.push("END"); } });
+	b.grid = true; b.scroll = 0; b.visible = true; b.rebuild = () => {}; b.loadingTab = "";
+	h.hub.isCompact = () => opt.compact === true;
+	b.ringList = (opt.names || []).map((n, i) => ({ name: Array.isArray(n) ? n[0] : n, index: Array.isArray(n) ? n[1] : i, count: 3, locked: 0 }));
+	b.partCacheTabs = opt.savedTabs || [];
+	b.partCache = {};
+	for (const s of b.partCacheTabs) b.partCache[s] = { rows: [] };
+	b.customNames = opt.custom || [];
+	b.catTotal = 0;
+	b.tileCache = null; b.tileGen = (b.tileGen || 0) + 1;
+	const paint = () => { try { b.paint(); } catch (err) { /* sized() runs last; the overlay is drawn before it */ } };
+	paint();
+	return { h, b, hub: h.hub, saved, paint, w: b.boxW };
+}
+const GRID_NAMES = ["Weapons", "engines", "Habs", "Cockpits", "CARGO", "Structural", "Gear", "Bay", "Docker", "Fuel Tanks", "Equipment", "Reactors", "Grav Drives", "Shields", "Landing Bay", "Zeta", "alpha"];
+
+scenario("ALL CATEGORIES lists its tiles alphabetically, ignoring case, and each tile keeps its game index", () => {
+	const t = load();
+	const c = catGrid(t, { names: GRID_NAMES, custom: ["My Stuff"] });
+	const plain = c.b.gridTiles().map((x) => String(x.name));
+	const sorted = c.b.gridTilesSorted();
+	const labels = sorted.map((x) => String(x.label));
+	const want = labels.slice().sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : a.toLowerCase() > b.toLowerCase() ? 1 : 0);
+	expect(same(labels, want), "the tiles are in alphabetical order ignoring case (" + labels.join(", ") + ")");
+	expect(labels[0] === "alpha" && labels.indexOf("engines") < labels.indexOf("Equipment"), "lower-case names sort with the upper-case ones");
+	expect(same(plain, GRID_NAMES.concat(["My Stuff"])), "gridTiles itself keeps the game's order, which the category step follows (" + plain.join(", ") + ")");
+	expect(sorted.every((x) => { const o = c.b.gridTiles().find((y) => y.id === x.id); return o && o.index === x.index && o.name === x.name; }), "every sorted tile keeps its id, name and game index");
+	const drawn = screen.textsOf(c.b).filter((f) => f.visible !== false);
+	const tileHits = c.b.hits.filter((x) => String(x.id) === "cat");
+	expect(same(tileHits.map((x) => String(x.data)), sorted.map((x) => String(x.id))), "the drawn tiles follow the alphabetical order and carry their own ids (" + tileHits.map((x) => String(x.data)).join(",") + ")");
+	const engines = tileHits.find((x) => String(x.data) === "idx:1");
+	expect(engines !== undefined, "the engines tile carries idx:1, its real game index");
+	const cargo = tileHits.find((x) => String(x.data) === "idx:4");
+	expect(cargo !== undefined && drawn.some((f) => String(f.text) === "Cargo"), "CARGO is shown as Cargo and keeps idx:4");
+});
+
+scenario("ALL CATEGORIES: pin and unpin from a tile's pin icon and from the PINNED bar, saved in the user ini", () => {
+	const t = load();
+	const c = catGrid(t, { names: GRID_NAMES });
+	const pinHit = (name) => c.b.hits.find((x) => String(x.id) === "catpin" && String(x.data) === name);
+	const tileHit = (id) => c.b.hits.find((x) => String(x.id) === "cat" && String(x.data) === id);
+	const hp = pinHit("Habs");
+	const ht = tileHit("idx:2");
+	expect(hp !== undefined && ht !== undefined && hp.x === ht.x && hp.y === ht.y && hp.w < ht.w && hp.h < ht.h, "each tile has a small pin target in its corner");
+	const top = c.b.hitAt(hp.x + 2, hp.y + 2);
+	const body = c.b.hitAt(ht.x + ht.w / 2, ht.y + ht.h / 2);
+	expect(top && String(top.id) === "catpin" && body && String(body.id) === "cat", "a press on the pin icon reaches the pin, a press on the rest of the tile opens the category");
+	expect(screen.textsOf(c.b).filter((f) => String(f.text) === "Empty").length === 4 && screen.textsOf(c.b).some((f) => String(f.text) === "PINNED"), "with no pins the PINNED bar shows 4 empty slots");
+	c.b.onAct("catpin", "Habs");
+	expect(same(c.hub.catPins, ["Habs"]) && c.b.grid === true, "a pin press pins the category and stays in ALL CATEGORIES (" + JSON.stringify(c.hub.catPins) + ")");
+	expect(same(c.saved, ["Categories.Pin1=Habs", "Categories.Pin2=", "Categories.Pin3=", "Categories.Pin4=", "END"]), "the pin is saved as [Categories] Pin1 (" + JSON.stringify(c.saved) + ")");
+	c.b.onAct("catpin", "engines");
+	c.paint();
+	expect(same(c.hub.catPins, ["Habs", "engines"]), "a second pin follows the first, in pin order");
+	const opens = c.b.hits.filter((x) => String(x.id) === "pinopen");
+	expect(opens.length === 2 && screen.textsOf(c.b).filter((f) => String(f.text) === "Empty").length === 2, "the PINNED bar shows the 2 pinned categories and 2 empty slots");
+	c.saved.length = 0;
+	c.b.onAct("catpin", "habs");
+	expect(same(c.hub.catPins, ["engines"]) && same(c.saved, ["Categories.Pin1=engines", "Categories.Pin2=", "Categories.Pin3=", "Categories.Pin4=", "END"]), "the tile pin icon unpins a pinned category, ignoring case (" + JSON.stringify(c.hub.catPins) + ")");
+	c.paint();
+	c.b.onAct("catpin", "Gear");
+	c.paint();
+	c.saved.length = 0;
+	const un = c.b.hits.filter((x) => String(x.id) === "pinunpin");
+	const op = c.b.hits.filter((x) => String(x.id) === "pinopen");
+	expect(un.length === 2 && op.length === 2 && String(c.b.hitAt(un[0].x + 5, un[0].y + 5).id) === "pinunpin", "each filled slot has an unpin button on top of the slot");
+	c.b.onAct("pinunpin", un[0].data);
+	expect(same(c.hub.catPins, ["Gear"]) && c.saved[0] === "Categories.Pin1=Gear", "the unpin button on the bar removes that pin (" + JSON.stringify(c.hub.catPins) + ")");
+});
+
+scenario("ALL CATEGORIES: a pinned slot opens its category's real game index", () => {
+	const t = load();
+	const c = catGrid(t, { names: [["Weapons", 0], ["Habs", 7], ["engines", 3]], pins: ["engines"] });
+	const went = [];
+	c.b.goIndex = (idx, name) => { went.push([idx, String(name)]); };
+	c.b.catIndex = 0;
+	c.b.onAct("pinopen", 0);
+	expect(went.length === 1 && went[0][0] === 3 && went[0][1] === "engines" && c.b.grid === false, "pressing the pinned engines slot goes to game index 3 (" + JSON.stringify(went) + ")");
+});
+
+scenario("ALL CATEGORIES: the PINNED bar holds 4 categories and never drops one for a fifth", () => {
+	const t = load();
+	const c = catGrid(t, { names: GRID_NAMES, pins: ["Bay", "Gear", "Habs", "Zeta"] });
+	expect(screen.textsOf(c.b).some((f) => String(f.text) === "4 of 4 pinned"), "with 4 pins the bar says 4 of 4 pinned");
+	const fifth = c.b.onAct.bind(c.b);
+	fifth("catpin", "Weapons");
+	expect(same(c.hub.catPins, ["Bay", "Gear", "Habs", "Zeta"]) && c.saved.length === 0, "pinning a fifth category changes nothing and saves nothing (" + JSON.stringify(c.hub.catPins) + ")");
+	const wh = c.b.hits.find((x) => String(x.id) === "catpin" && String(x.data) === "Weapons");
+	const gh = c.b.hits.find((x) => String(x.id) === "catpin" && String(x.data) === "Gear");
+	expect(wh === undefined && gh !== undefined, "while 4 are pinned, an unpinned tile has no pin target, and a pinned tile can still be unpinned");
+	c.b.onAct("catpin", "Gear");
+	c.paint();
+	c.b.onAct("catpin", "Weapons");
+	expect(same(c.hub.catPins, ["Bay", "Habs", "Zeta", "Weapons"]), "after unpinning one, another category can be pinned (" + JSON.stringify(c.hub.catPins) + ")");
+});
+
+scenario("ALL CATEGORIES pins: saved by name, loaded from the settings, and a missing category is kept but not drawn", () => {
+	const t = load();
+	const B = t.Browser.statics;
+	for (const name of ["Habs", "Taiyo; Crew", "100% Parts", " Pad ", "A=B", "Semi;colon;"]) {
+		expect(B.decodePin(B.encodePin(name)) === name && B.encodePin(name).indexOf(";") < 0, "a pin name survives the ini encoding: " + JSON.stringify(name) + " -> " + B.encodePin(name));
+	}
+	const hub = Object.assign(t.Hub.create(), { startOpen: {}, collapsed: {}, lay: {}, columnSets: {}, applied: false, pillsLock: "", settle() {}, restyle() {}, note() {} });
+	hub.apply("scale=1.00\ncatpin.Pin1=Habs\ncatpin.Pin3=Taiyo%3B Crew\ncatpin.Pin2=engines\n");
+	expect(same(hub.catPins, ["Habs", "engines", "Taiyo; Crew"]), "the hub reads catpin.Pin1..Pin4 in slot order and decodes names (" + JSON.stringify(hub.catPins) + ")");
+	hub.apply("catpin.Pin1=Gear\n");
+	expect(same(hub.catPins, ["Gear"]), "a later settings apply replaces the pins");
+	const c = catGrid(t, { names: GRID_NAMES, pins: ["Nope Mod", "HABS", "Gone"] });
+	const opens = c.b.hits.filter((x) => String(x.id) === "pinopen");
+	const labels = screen.textsOf(c.b).filter((f) => f.visible !== false).map((f) => String(f.text));
+	expect(opens.length === 1 && labels.filter((s) => s === "Empty").length === 3 && labels.indexOf("Nope Mod") < 0, "pins whose category is not offered now are left out of the bar, with no broken slot (" + opens.length + ")");
+	c.b.onAct("catpin", "Bay");
+	expect(same(c.hub.catPins, ["Nope Mod", "HABS", "Gone", "Bay"]) && c.saved.indexOf("Categories.Pin1=Nope Mod") >= 0 && c.saved.indexOf("Categories.Pin3=Gone") >= 0,
+		"pinning another category keeps the missing pins in the saved list (" + JSON.stringify(c.hub.catPins) + ")");
+	const d = catGrid(t, { names: GRID_NAMES, pins: ["Nope Mod", "HABS", "Gone", "Bay"] });
+	d.b.onAct("catpin", "Gear");
+	expect(same(d.hub.catPins, ["Gear", "HABS", "Gone", "Bay"]), "with 4 saved and only 2 shown, a new pin takes the slot of the first missing pin (" + JSON.stringify(d.hub.catPins) + ")");
+	const e = catGrid(t, { names: GRID_NAMES, pins: ["nope mod"] });
+	expect(e.b.hits.filter((x) => String(x.id) === "pinopen").length === 0, "a missing pin draws nothing");
+});
+
+scenario("ALL CATEGORIES PINNED bar: 10 languages", () => {
+	const t = load();
+	const B = t.Browser.statics;
+	const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
+	const keys = ["pinned", "empty", "full", "hint"];
+	for (const lang of langs) {
+		const tbl = B.PIN_WORDS[lang];
+		expect(tbl !== undefined && keys.every((k) => typeof tbl[k] === "string" && tbl[k].length > 0), lang + ": has all " + keys.length + " PINNED bar strings");
+		if (lang !== "en") expect(B.pinPhrase(lang, "pinned") !== B.PIN_WORDS.en.pinned && B.pinPhrase(lang, "empty") !== B.PIN_WORDS.en.empty, lang + ": translates the PINNED caption and the empty slot");
+	}
+	expect(B.pinPhrase("xx", "pinned") === "PINNED" && B.pinPhrase("jp", "pinned") === B.PIN_WORDS.ja.pinned, "an unknown language falls back to English, and jp is Japanese");
+});
+
+scenario("ALL CATEGORIES PINNED bar and alphabetical grid: layout in Normal, Compact, standard and large-text movies", () => {
+	const t = load();
+	const many = GRID_NAMES.concat(["Mod A", "Mod B", "Mod C", "Mod D", "Mod E", "Mod F", "Mod G", "Mod H", "Mod I", "Mod J", "Mod K", "Mod L"]);
+	for (const lrg of [false, true]) for (const compact of [false, true]) {
+		const what = (lrg ? "large-text movie, " : "") + (compact ? "Compact" : "Normal") + ": ";
+		const floor = lrg ? 15 : 13;
+		const c = catGrid(t, { names: many, pins: ["Habs", "Zeta"], lrg, compact });
+		const b = c.b;
+		const fields = screen.textsOf(b).filter((f) => f.visible !== false);
+		const slots = b.hits.filter((x) => String(x.id) === "pinopen").map((x) => ({ x: x.x, y: x.y, w: x.w, h: x.h }));
+		const tiles = b.hits.filter((x) => String(x.id) === "cat").map((x) => ({ x: x.x, y: x.y, w: x.w, h: x.h }));
+		expect(slots.length === 2 && tiles.length > 4, what + "the bar shows 2 pinned slots and the grid shows tiles (" + slots.length + ", " + tiles.length + ")");
+		const barBottom = Math.max(...b.hits.filter((x) => String(x.id) === "pinopen" || String(x.id) === "pinunpin").map((x) => x.y + x.h));
+		expect(tiles.every((r) => r.y >= barBottom), what + "every grid tile starts below the PINNED bar");
+		const cap = fields.find((f) => String(f.text) === "PINNED");
+		expect(cap !== undefined && slots.every((s) => cap.y + cap.height <= s.y + 0.01), what + "the PINNED caption sits above the slots");
+		const all = slots.concat(tiles);
+		expect(all.every((r) => r.x >= 0 && r.x + r.w <= b.boxW + 0.01 && r.y + r.h <= b.boxH), what + "slots and tiles stay inside the parts window (" + b.boxW + "x" + b.boxH + ")");
+		let overlap = false;
+		for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+			const a = all[i], d = all[j];
+			if (a.x < d.x + d.w - 0.01 && d.x < a.x + a.w - 0.01 && a.y < d.y + d.h - 0.01 && d.y < a.y + a.h - 0.01) overlap = true;
+		}
+		expect(!overlap, what + "no slot or tile overlaps another");
+		const small = fields.filter((f) => f.size() < floor).map((f) => String(f.text));
+		expect(small.length === 0, what + "every text is at least " + floor + " px (" + small.join(", ") + ")");
+		const inside = fields.filter((f) => f.x < -0.5 || f.x + f.width > b.boxW + 0.5);
+		expect(inside.length === 0, what + "every text stays inside the window (" + inside.map((f) => String(f.text)).join(", ") + ")");
+		// labels inside their own slot or tile
+		const labelOut = fields.filter((f) => many.indexOf(String(f.text)) >= 0 || ["Cargo"].indexOf(String(f.text)) >= 0).filter((f) => {
+			const cx = f.x + f.width / 2, cy = f.y + f.height / 2;
+			return !all.some((r) => cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h);
+		});
+		expect(labelOut.length === 0, what + "every category label sits inside its slot or tile (" + labelOut.map((f) => String(f.text)).join(", ") + ")");
+		expect(b.gridVis >= 1 && tiles.length < many.length ? b.gridVis * 4 >= tiles.length : true, what + "the grid below the bar keeps whole rows that scroll (" + b.gridVis + " rows visible)");
+	}
+});
+
 scenario("Compact mode localization covers all 10 supported languages", () => {
 	const t = load();
 	const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];

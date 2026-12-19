@@ -4,6 +4,7 @@ package
    import flash.display.Graphics;
    import flash.display.Sprite;
    import flash.events.Event;
+   import flash.system.Capabilities;
    import flash.text.TextField;
 
    // Purpose: the Parts Browser from gold mockups 1, 4, 5, 8, 11, 12, 13 and 14: category tabs
@@ -399,6 +400,14 @@ package
       // card before a wipe so the wipe does not throw the fields away.
       private var gridHold:Sprite = null;
       private var gridPool:Array = null;
+      // ALL CATEGORIES pins and the alphabetical order: caches rebuilt only when the
+      // tiles or the pins change, never per frame.
+      private var gridSortCache:Array = null;
+      private var gridSortKey:String = "";
+      private var pinShowCache:Array = null;
+      private var pinShowKey:String = "";
+      private var pinFields:Array = null;
+      private var gridLang:String = "";
       // Parts-list labels, reused across paints. One pool per role, so a row
       // only gets new text and color. The holder is taken off the card before
       // a wipe, as gridHold is.
@@ -5519,7 +5528,7 @@ package
 
       private function gridKey(param1:String):Boolean
       {
-         var tiles:Array = this.gridTiles();
+         var tiles:Array = this.gridTilesSorted();
          if(tiles.length == 0) { return false; }
          if(this.gridFocus < 0) { this.gridFocus = Math.max(0,this.gridActive()); }
          var step:int = 0;
@@ -5548,7 +5557,7 @@ package
       // The tile of the open category, -1 when the ring has not shown it yet.
       private function gridActive():int
       {
-         var tiles:Array = this.gridTiles();
+         var tiles:Array = this.gridTilesSorted();
          var i:int = 0;
          while(i < tiles.length)
          {
@@ -5710,7 +5719,7 @@ package
       {
          if(this.grid)
          {
-            var tiles:Array = this.gridTiles();
+            var tiles:Array = this.gridTilesSorted();
             var rows:int = int(Math.ceil(tiles.length / GRID_COLS));
             var maxScroll:int = rows > this.gridVis ? rows - this.gridVis : 0;
             this.scroll = HorizonShipBuilder.clampInt(this.scroll - int(param1),0,maxScroll);
@@ -5788,6 +5797,23 @@ package
                this.gridFocus = -1;
                this.afterFilter();
                break;
+            case "catpin":
+               this.toggleCatPin(String(param2));
+               break;
+            case "pinunpin":
+            {
+               var shownPins:Array = this.pinnedShown();
+               var slotAt:int = int(param2);
+               if(slotAt >= 0 && slotAt < shownPins.length) { this.toggleCatPin(String(shownPins[slotAt].pin)); }
+               break;
+            }
+            case "pinopen":
+            {
+               var openPins:Array = this.pinnedShown();
+               var openAt:int = int(param2);
+               if(openAt >= 0 && openAt < openPins.length) { this.onAct("cat",String(openPins[openAt].tile.id)); }
+               break;
+            }
             case "cat":
                if(this.isCustom(String(param2)))
                {
@@ -8566,6 +8592,253 @@ package
          return this.tileCache;
       }
 
+      // Purpose: the ALL CATEGORIES tiles in display order: alphabetical by the label
+      //    the tile shows, ignoring case, ties kept in the original order (a stable
+      //    sort). Each tile keeps its own id and game index, so a press still opens
+      //    the category it names. gridTiles itself keeps the game's order, which the
+      //    category step (viewStep) follows.
+      // Inputs: none. Outputs: a sorted copy of gridTiles. Cached per tile list.
+      // Dependencies: gridTiles. Called when the overlay paints or takes a key.
+      // Author: Moragar. Last modified: 2026-12-19.
+      internal function gridTilesSorted():Array
+      {
+         var tiles:Array = this.gridTiles();
+         var key:String = this.tileKey;
+         if(this.gridSortCache != null && this.gridSortKey == key) { return this.gridSortCache; }
+         var deco:Array = [];
+         var i:int = 0;
+         while(i < tiles.length)
+         {
+            var t:Object = tiles[i];
+            deco.push({"t":t,"k":String(t.label != null ? t.label : t.name).toLowerCase(),"i":i});
+            i++;
+         }
+         deco.sort(HsbBrowser.compareTiles);
+         var out:Array = [];
+         i = 0;
+         while(i < deco.length) { out.push(deco[i].t); i++; }
+         this.gridSortCache = out;
+         this.gridSortKey = key;
+         return out;
+      }
+
+      private static function compareTiles(param1:Object, param2:Object):Number
+      {
+         var a:String = String(param1.k);
+         var b:String = String(param2.k);
+         if(a < b) { return -1; }
+         if(a > b) { return 1; }
+         return int(param1.i) - int(param2.i);
+      }
+
+      // ---- ALL CATEGORIES pins -------------------------------------------------------------
+
+      internal static const PIN_SLOTS:int = 4;
+      private static const PIN_LABEL_H:Number = 20;
+
+      // Ten interface languages for the ALL CATEGORIES pinned bar. American English is the source.
+      internal static const PIN_WORDS:Object = {
+         "en":{"pinned":"PINNED","empty":"Empty","full":"4 of 4 pinned","hint":"Pin icon pins a category"},
+         "de":{"pinned":"ANGEHEFTET","empty":"Leer","full":"4 von 4 angeheftet","hint":"Stecknadel heftet eine Kategorie an"},
+         "fr":{"pinned":"\u00c9PINGL\u00c9S","empty":"Vide","full":"4 sur 4 \u00e9pingl\u00e9es","hint":"L'\u00e9pingle fixe une cat\u00e9gorie"},
+         "it":{"pinned":"FISSATE","empty":"Vuoto","full":"4 di 4 fissate","hint":"La puntina fissa una categoria"},
+         "es":{"pinned":"FIJADAS","empty":"Vac\u00edo","full":"4 de 4 fijadas","hint":"El pin fija una categor\u00eda"},
+         "es-mx":{"pinned":"FIJADAS","empty":"Vac\u00edo","full":"4 de 4 fijadas","hint":"El pin fija una categor\u00eda"},
+         "ja":{"pinned":"\u30d4\u30f3\u7559\u3081","empty":"\u7a7a\u304d","full":"4/4 \u30d4\u30f3\u7559\u3081","hint":"\u30d4\u30f3\u3067\u30ab\u30c6\u30b4\u30ea\u3092\u56fa\u5b9a"},
+         "pl":{"pinned":"PRZYPI\u0118TE","empty":"Puste","full":"Przypi\u0119te 4 z 4","hint":"Pinezka przypina kategori\u0119"},
+         "pt-br":{"pinned":"FIXADAS","empty":"Vazio","full":"4 de 4 fixadas","hint":"O alfinete fixa uma categoria"},
+         "zh-cn":{"pinned":"\u5df2\u56fa\u5b9a","empty":"\u7a7a","full":"\u5df2\u56fa\u5b9a 4/4","hint":"\u70b9\u51fb\u56fe\u9489\u56fa\u5b9a\u7c7b\u522b"}
+      };
+
+      internal static function pinPhrase(param1:String, param2:String):String
+      {
+         var code:String = HsbSettings.mapLang(param1);
+         var table:Object = PIN_WORDS[code];
+         if(table == null) { table = PIN_WORDS["en"]; }
+         var text:String = table[param2] != null ? String(table[param2]) : "";
+         if(text.length == 0 && PIN_WORDS["en"][param2] != null) { text = String(PIN_WORDS["en"][param2]); }
+         return text;
+      }
+
+      // The player's game language, read once. English when it cannot be read.
+      private function pinWord(param1:String):String
+      {
+         if(this.gridLang.length == 0)
+         {
+            var raw:String = "";
+            try { raw = String(Capabilities.language); }
+            catch(err:Error) { raw = ""; }
+            this.gridLang = HsbSettings.mapLang(raw);
+         }
+         return pinPhrase(this.gridLang,param1);
+      }
+
+      // Purpose: a category name as stored in the user ini. "%", ";" and outer spaces
+      //    are percent-encoded, so the ini reader never cuts the name at a comment.
+      internal static function encodePin(param1:String):String
+      {
+         var s:String = param1 == null ? "" : String(param1);
+         var out:String = "";
+         var i:int = 0;
+         while(i < s.length)
+         {
+            var c:String = s.charAt(i);
+            var edge:Boolean = c == " " && (i == 0 || i == s.length - 1);
+            if(c == "%") { out += "%25"; }
+            else if(c == ";") { out += "%3B"; }
+            else if(edge) { out += "%20"; }
+            else { out += c; }
+            i++;
+         }
+         return out;
+      }
+
+      internal static function decodePin(param1:String):String
+      {
+         var s:String = param1 == null ? "" : String(param1);
+         var out:String = "";
+         var i:int = 0;
+         while(i < s.length)
+         {
+            if(s.charAt(i) == "%" && i + 2 < s.length)
+            {
+               var hex:String = s.substr(i + 1,2).toUpperCase();
+               if(hex == "25") { out += "%"; i += 3; continue; }
+               if(hex == "3B") { out += ";"; i += 3; continue; }
+               if(hex == "20") { out += " "; i += 3; continue; }
+            }
+            out += s.charAt(i);
+            i++;
+         }
+         return out;
+      }
+
+      // True when the list holds the name, ignoring case.
+      internal static function pinListed(param1:Array, param2:String):Boolean
+      {
+         return pinIndexOf(param1,param2) >= 0;
+      }
+
+      private static function pinIndexOf(param1:Array, param2:String):int
+      {
+         if(param1 == null || param2 == null) { return -1; }
+         var want:String = String(param2).toLowerCase();
+         var i:int = 0;
+         while(i < param1.length)
+         {
+            if(String(param1[i]).toLowerCase() == want) { return i; }
+            i++;
+         }
+         return -1;
+      }
+
+      private function savedPins():Array
+      {
+         if(this.hsb == null || this.hsb.catPins == null) { return []; }
+         return this.hsb.catPins;
+      }
+
+      // Purpose: the pinned categories that are tiles now, in pin order, at most 4.
+      //    A saved pin whose category is not offered now is left out of the bar and
+      //    kept in the saved list. Outputs: [{pin, tile}]. Cached per tile list and pins.
+      // Dependencies: gridTiles, savedPins. Called when the overlay paints.
+      // Author: Moragar. Last modified: 2026-12-19.
+      private function pinnedShown():Array
+      {
+         var tiles:Array = this.gridTiles();
+         var pins:Array = this.savedPins();
+         var key:String = this.tileKey + "\t" + pins.join("\u0001");
+         if(this.pinShowCache != null && this.pinShowKey == key) { return this.pinShowCache; }
+         var out:Array = [];
+         var p:int = 0;
+         while(p < pins.length && out.length < PIN_SLOTS)
+         {
+            var i:int = 0;
+            while(i < tiles.length)
+            {
+               if(String(tiles[i].name).toLowerCase() == String(pins[p]).toLowerCase())
+               {
+                  out.push({"pin":String(pins[p]),"tile":tiles[i]});
+                  break;
+               }
+               i++;
+            }
+            p++;
+         }
+         this.pinShowCache = out;
+         this.pinShowKey = key;
+         return out;
+      }
+
+      // Purpose: pin or unpin one category by name, then save the pins.
+      //    Unpinning removes the saved name. Pinning a name not saved yet adds it at
+      //    the end, unless 4 shown pins already fill the bar: then nothing changes.
+      //    Saved pins whose category is not offered now are kept.
+      // Inputs: the category name. Outputs: pins changed and saved, or not.
+      // Dependencies: savedPins, pinnedShown, savePins. On a press only.
+      // Author: Moragar. Last modified: 2026-12-19.
+      internal function toggleCatPin(param1:String):Boolean
+      {
+         var name:String = param1 == null ? "" : String(param1);
+         if(name.length == 0 || this.hsb == null) { return false; }
+         var pins:Array = this.savedPins().concat();
+         var at:int = pinIndexOf(pins,name);
+         if(at >= 0) { pins.splice(at,1); }
+         else
+         {
+            if(this.pinnedShown().length >= PIN_SLOTS) { return false; }
+            if(pins.length < PIN_SLOTS) { pins.push(name); }
+            else
+            {
+               // Four saved pins, fewer shown: a saved pin whose category is not
+               // offered now gives up its slot, and only then.
+               var gone:int = this.firstMissingPin(pins);
+               if(gone < 0) { return false; }
+               pins[gone] = name;
+            }
+         }
+         this.hsb.catPins = pins;
+         this.pinShowCache = null;
+         this.savePins();
+         this.invalidate();
+         return true;
+      }
+
+      // The first saved pin whose category is not a tile now, or -1.
+      private function firstMissingPin(param1:Array):int
+      {
+         var tiles:Array = this.gridTiles();
+         var p:int = 0;
+         while(p < param1.length)
+         {
+            var found:Boolean = false;
+            var i:int = 0;
+            while(i < tiles.length)
+            {
+               if(String(tiles[i].name).toLowerCase() == String(param1[p]).toLowerCase()) { found = true; break; }
+               i++;
+            }
+            if(!found) { return p; }
+            p++;
+         }
+         return -1;
+      }
+
+      // Purpose: write the saved pins as [Categories] Pin1..Pin4 in the user ini.
+      //    Slots past the last pin are written empty, which removes them. Runs only
+      //    after a pin or unpin, on the plugin's job thread later; never per frame.
+      private function savePins():void
+      {
+         var pins:Array = this.savedPins();
+         var slot:int = 0;
+         while(slot < PIN_SLOTS)
+         {
+            this.hsb.setSetting("Categories","Pin" + (slot + 1),slot < pins.length ? encodePin(String(pins[slot])) : "");
+            slot++;
+         }
+         this.hsb.saveSettings();
+      }
+
       // Purpose: build the category tiles.
       // Inputs: the ring table, the saved lists, customNames.
       // Outputs: [{id, name, label, index, count, locked, active, custom?}] in this order:
@@ -9053,6 +9326,85 @@ package
          return this.gridPool[param1];
       }
 
+      // Purpose: the PINNED bar at the top of ALL CATEGORIES: a caption row, then 4
+      //    slots. A filled slot shows its category; a press on its body opens that
+      //    category (its own tile id and game index), and the x in its top right
+      //    corner unpins it. An empty slot says so. When all 4 are filled the caption
+      //    says "4 of 4 pinned", and the tiles' pin icons are dimmed.
+      // Inputs: width, pad, top, and the tile size of the grid below.
+      // Outputs: the y under the bar. Dependencies: pinnedShown, pinWord.
+      //    Drawn only when the overlay paints.
+      // Author: Moragar. Last modified: 2026-12-19.
+      private function paintPinnedBar(param1:Number, param2:Number, param3:Number, param4:Number, param5:Number):Number
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.gfx;
+         this.ensureGridChrome();
+         if(this.pinFields == null)
+         {
+            this.pinFields = [];
+            var f:int = 0;
+            while(f < PIN_SLOTS + 2)
+            {
+               var nf:TextField = k.text(13,HsbKit.LABEL,false,0.5);
+               this.gridHold.addChild(nf);
+               this.pinFields.push(nf);
+               f++;
+            }
+         }
+         var shown:Array = this.pinnedShown();
+         var y:Number = param3;
+         var labelH:Number = k.u(PIN_LABEL_H);
+         var cap:TextField = this.pinFields[0] as TextField;
+         k.put(cap,this.pinWord("pinned"),HsbKit.MUTED);
+         k.fit(cap);
+         cap.x = param2;
+         cap.y = y + (labelH - cap.height) / 2;
+         var note:TextField = this.pinFields[1] as TextField;
+         k.put(note,shown.length >= PIN_SLOTS ? this.pinWord("full") : this.pinWord("hint"),shown.length >= PIN_SLOTS ? k.accent : HsbKit.MUTED);
+         k.fit(note,param1 - param2 * 2 - cap.width - 12);
+         note.x = param1 - param2 - note.width;
+         note.y = y + (labelH - note.height) / 2;
+         y += labelH + 2;
+         var slotH:Number = param5;
+         var s:int = 0;
+         while(s < PIN_SLOTS)
+         {
+            var sx:Number = param2 + s * (param4 + GRID_GAP);
+            var tf:TextField = this.pinFields[2 + s] as TextField;
+            if(s < shown.length)
+            {
+               var cat:Object = shown[s].tile;
+               var active:Boolean = cat.active == true;
+               k.fill(g,sx,y,param4,slotH,8,active ? CAT_TEAL : k.accent,active ? TEAL_FILL_ALPHA : 0.10);
+               k.outline(g,sx,y,param4,slotH,8,active ? CAT_TEAL : k.accent,0.7);
+               k.icon(g,"pin",sx + 4,y + 3,14,k.accent,1);
+               var ink:uint = active ? HsbKit.TEXT : HsbKit.LABEL;
+               k.icon(g,this.catIcon(String(cat.name)),sx + (param4 - 18) / 2,y + 5,18,active ? CAT_TEAL : ink,1);
+               tf.visible = true;
+               k.put(tf,String(cat.label != null ? cat.label : cat.name),ink);
+               k.fit(tf,param4 - 8);
+               tf.x = sx + (param4 - tf.width) / 2;
+               tf.y = y + slotH - tf.height - 2;
+               if(int(cat.count) >= 0) { this.hit(sx,y,param4,slotH,"pinopen",s); }
+               var ux:Number = sx + param4 - 18;
+               k.icon(g,"x",ux + 2,y + 3,12,HsbKit.MUTED,1);
+               this.hit(ux - 2,y,20,20,"pinunpin",s);
+            }
+            else
+            {
+               k.outline(g,sx,y,param4,slotH,8,HsbKit.EDGE_HI,0.6);
+               tf.visible = true;
+               k.put(tf,this.pinWord("empty"),HsbKit.DIM);
+               k.fit(tf,param4 - 8);
+               tf.x = sx + (param4 - tf.width) / 2;
+               tf.y = y + (slotH - tf.height) / 2;
+            }
+            s++;
+         }
+         return y + slotH + GRID_GAP + 4;
+      }
+
       // Purpose: the ALL CATEGORIES overlay inside the browser.
       //    A header, then small icon tiles, four to a row. Rows past the card scroll
       //    on the wheel and on arrow keys. A tile opens its category. The tile
@@ -9074,6 +9426,7 @@ package
          var allW:Number = k.buttonWidth("Close");
          k.button(this,param1 - param2 - allW,y + (headH - k.u(28)) / 2,"Close","accentOutline","grid",null,k.u(28));
          var tiles:Array = this.gridTiles();
+         var pinsShown:int = this.pinnedShown().length;
          var count:TextField = this.gridCount;
          k.put(count,this.naming.length > 0 ? (this.naming == "rename" ? "Rename: " : "Name: ") + this.nameText : (this.catTotal > 0 ? this.catTotal : tiles.length) + " categories");
          k.fit(count);
@@ -9086,6 +9439,8 @@ package
          var tileH:Number = k.u(GRID_TILE_H);
          var tileW:Number = (param1 - param2 * 2 - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS;
          var pitch:Number = tileH + GRID_GAP;
+         y = this.paintPinnedBar(param1,param2,y,tileW,tileH);
+         tiles = this.gridTilesSorted();
          var viewTop:Number = y;
          var viewH:Number = param4 - viewTop - 28;
          if(viewH < tileH) { viewH = tileH; }
@@ -9143,6 +9498,13 @@ package
             }
             else { lt.visible = false; }
             if(!empty) { this.hit(tx,ty,tileW,tileH,"cat",String(cat.id)); }
+            // The pin target sits in the tile's top left corner, over the tile, so a
+            // press there pins or unpins and does not open the category.
+            var pinnedHere:Boolean = pinListed(this.savedPins(),String(cat.name));
+            var pinS:Number = 14;
+            var canPin:Boolean = pinnedHere || pinsShown < PIN_SLOTS;
+            k.icon(g,pinnedHere ? "pin" : "pinOff",tx + 4,ty + 3,pinS,pinnedHere ? k.accent : (canPin ? HsbKit.MUTED : HsbKit.DIM),canPin ? 1 : 0.45);
+            if(canPin) { this.hit(tx,ty,pinS + 8,pinS + 6,"catpin",String(cat.name)); }
             i++;
             n++;
          }

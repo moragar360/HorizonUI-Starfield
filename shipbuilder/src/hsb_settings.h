@@ -50,6 +50,8 @@ inline constexpr std::size_t kMaxColumnKey = kMaxTabKey + 4;
 inline constexpr std::size_t kMaxColumnId = 32;
 inline constexpr std::size_t kMaxColumns = 8;
 inline constexpr std::size_t kMaxSettingUpdates = 128;
+// A pinned category name, percent-encoded (up to three bytes per character).
+inline constexpr std::size_t kMaxCategoryPin = 300;
 
 // The keys the movie's key picker can bind (HsbSettings BINDABLE). ; and # would read as
 // an ini comment, and the plugin matches hotkeys by the unshifted key character.
@@ -469,6 +471,21 @@ inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std
 		if (!ParseFlag(value, out.value)) return false;
 		out.key = EqualsFold(key, "Probe") ? "Probe" : (EqualsFold(key, "FontStrip") ? "FontStrip" : "ProbeOverlay");
 		out.isDefault = out.value == "0";
+		return true;
+	}
+	if (EqualsFold(section, "Categories")) {
+		// Pin1..Pin4: the ALL CATEGORIES pinned categories, by name, in pin order. The
+		// movie percent-encodes "%", ";" and outer spaces, so a name is never cut at an
+		// ini comment. An empty value removes the key.
+		out.section = "Categories";
+		if (key.size() != 4 || !EqualsFold(key.substr(0, 3), "Pin") || key[3] < '1' || key[3] > '4') return false;
+		out.key = std::string("Pin") + key[3];
+		if (value.size() > kMaxCategoryPin) return false;
+		for (const unsigned char c : value) {
+			if (c < 0x20 || c == 0x7F || c == ';') return false;
+		}
+		out.value = value;
+		out.isDefault = value.empty();
 		return true;
 	}
 	if (EqualsFold(section, "Arrange")) {

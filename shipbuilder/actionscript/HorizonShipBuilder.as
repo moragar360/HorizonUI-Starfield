@@ -239,6 +239,9 @@ package
       internal var startOpen:Object;
       internal var autoFlight:Boolean = true;
       internal var columnSets:Object;
+      private var catPinSlots:Array = null;
+      // ALL CATEGORIES pins: up to 4 category names in pin order, from [Categories] Pin1..Pin4.
+      internal var catPins:Array = [];
       internal var keyHide:String = "H";
       internal var keyFind:String = "/";
       // Keys/Assign: the keyboard key that opens Assign for the part the Selected
@@ -622,6 +625,8 @@ package
       public function apply(param1:String):void
       {
          this.settle();
+         this.catPinSlots = null;
+         this.catPins = [];
          if(param1 == null) { return; }
          var rows:Array = param1.split("\n");
          var i:int = 0;
@@ -2336,6 +2341,25 @@ package
                   else { this.startOpen[pkey] = v != "0"; }
                }
                else if(param1.indexOf("col.") == 0) { if(HsbJson.safeKey(param1.substring(4))) { this.columnSets[param1.substring(4)] = v; } }
+               else if(param1.indexOf("catpin.Pin") == 0 && param1.length == 11)
+               {
+                  // Slots arrive as Pin1..Pin4 in file order; a repeated slot keeps its first value.
+                  var slot:int = int(param1.charAt(10));
+                  if(slot >= 1 && slot <= 4)
+                  {
+                     if(this.catPinSlots == null) { this.catPinSlots = ["","","",""]; }
+                     if(String(this.catPinSlots[slot - 1]).length == 0) { this.catPinSlots[slot - 1] = HsbBrowser.decodePin(v); }
+                     var pins:Array = [];
+                     var q:int = 0;
+                     while(q < 4)
+                     {
+                        var pn:String = String(this.catPinSlots[q]);
+                        if(pn.length > 0 && !HsbBrowser.pinListed(pins,pn)) { pins.push(pn); }
+                        q++;
+                     }
+                     this.catPins = pins;
+                  }
+               }
                else { this.lay[param1] = v; }
          }
       }
