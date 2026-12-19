@@ -4464,6 +4464,170 @@ scenario("the PART MENU setting changes what the next press on a part does, with
 	expect(fresh.partMenu === false, "Layout/PartMenu=0 in the player file turns it off");
 });
 
+// ---- category-specific sort options ------------------------------------------------------
+
+function sortPart(id, name, stat) { return { id, name, stat: stat || 0 }; }
+function sortWorld() {
+	const tabs = [
+		{ name: "Reactors", stat: "Power Generated", parts: [sortPart(1, "R Alpha", 20), sortPart(2, "R Beta", 40), sortPart(3, "R Gamma", 30), sortPart(4, "R Delta", 10)] },
+		{ name: "Reactors (Supplemental)", stat: "Power Generated", parts: [sortPart(11, "S One", 7), sortPart(12, "S Two", 3), sortPart(13, "S Three", 5)] },
+		{ name: "Habs", stat: "$VALUE", parts: [sortPart(21, "Hab A", 5), sortPart(22, "Hab B", 9), sortPart(23, "Hab C", 7)] },
+		{ name: "Engines", stat: "Engine Thrust", parts: [sortPart(31, "E One", 100), sortPart(32, "E Two", 300), sortPart(33, "E Three", 200)] },
+	];
+	const w = makeWorld({ tabs, start: 0 });
+	w.game.show();
+	w.browser.anchorBelow = () => {};
+	w.preview = (id, name, stats, skills, cls) => {
+		w.browser.selectPart(String(id));
+		const info = { bShowWidget: true, sModuleName: name, aStats: (cls ? [{ text: "$CLASS", fValue: cls.charCodeAt(0) }] : []).concat(stats.map((x) => ({ text: x[0], fValue: x[1] }))), aRequiredAttributes: (skills || []).map((x) => ({ sName: x[0], uRank: x[1], bHasSkill: true })) };
+		w.hub.dModule = info;
+		w.browser.learn(info);
+	};
+	w.order = () => w.browser.shownRows.map((r) => String(r.name)).join(", ");
+	w.menu = () => { w.browser.openSort(); return w.menus[w.menus.length - 1].items.map((i) => String(i.data)); };
+	w.go = (name) => { const t = w.browser.gridTiles().find((x) => String(x.name) === name); w.browser.onAct("cat", String(t.id)); };
+	return w;
+}
+
+scenario("Reactors: the SORT menu offers Power Generated, Class, Crew Capacity and Required Skill once the parts carry them", () => {
+	const w = sortWorld();
+	const b = w.browser;
+	expect(b.sortFamily() === "reactor", "the Reactors tab is the reactor family (" + b.sortFamily() + ")");
+	const before = w.menu();
+	expect(before.indexOf("powergenerated") >= 0 && before.indexOf("crewcapacity") < 0 && before.indexOf("reqskill") < 0,
+		"before any preview, Power Generated (the tab stat) is offered, and card-only stats are not (" + before.join(",") + ")");
+	w.preview(1, "R Alpha", [["POWER GENERATED", 20], ["CREW CAPACITY", 2]], [["Piloting", 4]], "B");
+	w.preview(2, "R Beta", [["POWER GENERATED", 40], ["CREW CAPACITY", 6]], [["Starship Design", 1]], "A");
+	w.preview(3, "R Gamma", [["POWER GENERATED", 30], ["CREW CAPACITY", 2]], [["Piloting", 2]], "C");
+	const ids = w.menu();
+	expect(["powergenerated", "class", "crewcapacity", "reqskill"].every((id) => ids.indexOf(id) >= 0), "after previews the menu offers all four reactor sorts (" + ids.join(",") + ")");
+	expect(ids[0] === "" && ids.filter((x, i) => ids.indexOf(x) !== i).length === 0, "Game order stays first and no sort is listed twice (" + ids.join(",") + ")");
+	const labels = w.menus[w.menus.length - 1].items.map((i) => String(i.label));
+	expect(["Power Generated", "Class", "Crew Capacity", "Required Skill"].every((l) => labels.indexOf(l) >= 0), "with their labels (" + labels.join(", ") + ")");
+	const base = ["", "mass", "value", "tag", "name"];
+	expect(base.every((id) => ids.indexOf(id) >= 0), "the base sort options are unchanged (" + ids.join(",") + ")");
+});
+
+scenario("Reactors: sorting by Power Generated, Class, Crew Capacity and Required Skill with rank", () => {
+	const w = sortWorld();
+	const b = w.browser;
+	w.preview(1, "R Alpha", [["POWER GENERATED", 20], ["CREW CAPACITY", 2]], [["Piloting", 4]], "B");
+	w.preview(2, "R Beta", [["POWER GENERATED", 40], ["CREW CAPACITY", 6]], [["Starship Design", 1]], "A");
+	w.preview(3, "R Gamma", [["POWER GENERATED", 30], ["CREW CAPACITY", 2]], [["Piloting", 2]], "C");
+	b.setSort("powergenerated", false);
+	expect(w.order() === "R Delta, R Alpha, R Gamma, R Beta", "Power Generated, low to high (" + w.order() + ")");
+	b.setSort("powergenerated", true);
+	expect(w.order() === "R Beta, R Gamma, R Alpha, R Delta", "Power Generated, high to low (" + w.order() + ")");
+	b.setSort("class", false);
+	expect(w.order() === "R Beta, R Alpha, R Gamma, R Delta", "Class A, B, C, and the part with no class last (" + w.order() + ")");
+	b.setSort("crewcapacity", true);
+	expect(w.order() === "R Beta, R Alpha, R Gamma, R Delta", "Crew Capacity, high to low; equal values keep game order; no value last (" + w.order() + ")");
+	b.setSort("crewcapacity", false);
+	expect(w.order() === "R Alpha, R Gamma, R Beta, R Delta", "Crew Capacity, low to high, no value still last (" + w.order() + ")");
+	b.setSort("reqskill", false);
+	expect(w.order() === "R Gamma, R Alpha, R Beta, R Delta", "Required Skill by skill name, then rank: Piloting 2, Piloting 4, Starship Design 1, none last (" + w.order() + ")");
+	b.setSort("reqskill", true);
+	expect(w.order() === "R Beta, R Alpha, R Gamma, R Delta", "Required Skill reversed, none still last (" + w.order() + ")");
+	expect(w.settings.some((x) => x.section === "Columns" && x.key === "ReactorsSort" && x.value === "reqskill-"), "the category sort is saved for the tab like any other sort (" + JSON.stringify(w.settings) + ")");
+	b.openSort();
+	const on = w.menus[w.menus.length - 1].items.filter((i) => i.on).map((i) => String(i.data));
+	expect(same(on, ["reqskill"]), "the menu marks Required Skill as the sort in use (" + on.join(",") + ")");
+});
+
+scenario("Supplemental and variant categories get their base category sorts, by name or by stat", () => {
+	const w = sortWorld();
+	const b = w.browser;
+	w.go("Reactors (Supplemental)");
+	expect(b.tabName === "Reactors (Supplemental)" && b.sortFamily() === "reactor", "Reactors (Supplemental) is the reactor family (" + b.sortFamily() + ")");
+	w.preview(11, "S One", [["CREW CAPACITY", 3]], [["Piloting", 1]], "A");
+	w.preview(12, "S Two", [["CREW CAPACITY", 1]], [], "C");
+	const ids = w.menu();
+	expect(["powergenerated", "class", "crewcapacity", "reqskill"].every((id) => ids.indexOf(id) >= 0), "and offers the reactor sorts (" + ids.join(",") + ")");
+	b.setSort("crewcapacity", false);
+	expect(w.order() === "S Two, S One, S Three", "Crew Capacity sorts the supplemental reactors (" + w.order() + ")");
+	b.tabName = "Habs (Shells)";
+	expect(b.sortFamily() === "hab", "Habs (Shells) is the hab family");
+	b.tabName = "Fuel Tanks (Booster)";
+	expect(b.sortFamily() === "fuel", "Fuel Tanks (Booster) is the fuel family");
+	b.tabName = "cockpits (supplemental)";
+	expect(b.sortFamily() === "cockpit", "matching ignores case");
+	b.tabName = "Reaktory";
+	b.statId = "hull";
+	b.statLabels = {};
+	for (const r of b.rows) r.stats = null;
+	expect(b.sortFamily() === "", "a translated name with no family stat is not guessed (" + b.sortFamily() + ")");
+	b.statId = "powergenerated";
+	expect(b.sortFamily() === "reactor", "a translated name is matched by its headline stat, Power Generated");
+	b.tabName = "Mod Reactors Plus";
+	expect(b.sortFamily() === "reactor", "a name with the family word anywhere matches");
+});
+
+scenario("Other main categories offer their own stat sorts, only when backed by data", () => {
+	const w = sortWorld();
+	const b = w.browser;
+	w.go("Engines");
+	expect(b.sortFamily() === "engine", "Engines is the engine family");
+	let ids = b.categorySorts().map((x) => String(x[0]));
+	expect(same(ids, ["enginethrust"]), "before previews only Engine Thrust, the tab stat (" + ids.join(",") + ")");
+	w.preview(31, "E One", [["MANEUVERING THRUST", 50], ["MAX POWER", 2]], [], "A");
+	w.preview(32, "E Two", [["MANEUVERING THRUST", 30], ["MAX POWER", 3]], [["Piloting", 3]], "B");
+	ids = b.categorySorts().map((x) => String(x[0]));
+	expect(same(ids, ["enginethrust", "maneuveringthrust", "maxpower", "class", "reqskill"]), "after previews Engine Thrust, Maneuvering Thrust, Max Power, Class, Required Skill (" + ids.join(",") + ")");
+	b.setSort("maneuveringthrust", true);
+	expect(w.order() === "E One, E Two, E Three", "Maneuvering Thrust high to low, the part without it last (" + w.order() + ")");
+	const cases = [
+		["Grav Drives", "grav", ["gravjumpthrust", "class", "maxpower", "reqskill"], [["GRAV JUMP THRUST", 20], ["MAX POWER", 3]]],
+		["Shields", "shield", ["shieldmaxhealth", "shieldregen", "maxpower", "class", "reqskill"], [["SHIELD MAX HEALTH", 500], ["SHIELD REGEN", 5], ["MAX POWER", 3]]],
+		["Cargo", "cargo", ["cargo", "shieldedcargo"], [["CARGO", 300], ["SHIELDED CARGO", 40]]],
+		["Weapons", "weapon", ["dps", "hulldamage", "shielddamage", "range", "maxpower", "class", "reqskill"], [["DPS", 30], ["HULL DAMAGE", 20], ["SHIELD DAMAGE", 10], ["RANGE", 4], ["MAX POWER", 2]]],
+		["Fuel Tanks (Booster)", "fuel", ["fuel"], [["FUEL", 200]]],
+		["Cockpits (Supplemental)", "cockpit", ["crewstations", "cargo"], [["CREW STATIONS", 2], ["CARGO", 150]]],
+		["Habs (Shells)", "hab", ["crewstations", "hull"], [["CREW STATIONS", 3], ["HULL", 50]]],
+	];
+	for (const [name, fam, want, stats] of cases) {
+		b.tabName = name;
+		b.statId = "zz";
+		b.statLabels = {};
+		for (const r of b.rows) { r.stats = {}; for (const [label, v] of stats) r.stats[label.toLowerCase().replace(/[^a-z0-9]/g, "")] = v; r.cls = "B"; }
+		if (b.seen == null) b.seen = {};
+		for (const r of b.rows) b.seen[String(r.id)] = Object.assign({}, b.seen[String(r.id)], { info: { aRequiredAttributes: [{ sName: "Piloting", uRank: 1 }] } });
+		const got = b.categorySorts().map((x) => String(x[0]));
+		expect(b.sortFamily() === fam && same(got, want), name + ": family " + b.sortFamily() + ", sorts " + got.join(","));
+	}
+});
+
+scenario("A category sort that the open category does not offer falls back to Game order", () => {
+	const w = sortWorld();
+	const b = w.browser;
+	w.preview(1, "R Alpha", [["CREW CAPACITY", 2]], [], "B");
+	w.preview(2, "R Beta", [["CREW CAPACITY", 6]], [], "A");
+	b.setSort("crewcapacity", true);
+	expect(String(b.sortCol) === "crewcapacity", "Reactors sorted by Crew Capacity");
+	w.go("Habs");
+	expect(String(b.sortCol) === "" && String(b.activeSort()) === "", "Habs has its own sort, Game order (" + b.sortCol + ")");
+	b.sortCol = "crewcapacity";
+	b.sortDesc = true;
+	expect(String(b.activeSort()) === "", "a Crew Capacity sort saved on Habs is not in use");
+	expect(w.order() === "Hab A, Hab B, Hab C", "and the list stays in game order (" + w.order() + ")");
+	expect(w.menu().indexOf("crewcapacity") < 0, "Habs does not offer Crew Capacity");
+	w.go("Reactors");
+	expect(String(b.sortCol) === "crewcapacity" && String(b.activeSort()) === "crewcapacity" && b.sortDesc === true, "back on Reactors the saved Crew Capacity sort is in use again (" + b.sortCol + ")");
+});
+
+scenario("Category sort labels are in all 10 languages", () => {
+	const w = sortWorld();
+	const B = w.Browser.statics;
+	const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
+	const keys = Object.keys(B.SORT_WORDS.en);
+	expect(keys.length === 20, "20 category sort labels (" + keys.length + ")");
+	for (const lang of langs) {
+		const tbl = B.SORT_WORDS[lang];
+		expect(tbl !== undefined && keys.every((k) => typeof tbl[k] === "string" && tbl[k].length > 0), lang + ": has all " + keys.length + " sort labels");
+		if (lang !== "en") expect(keys.filter((k) => tbl[k] !== B.SORT_WORDS.en[k]).length >= keys.length - 2, lang + ": translates the labels");
+	}
+	expect(B.sortPhrase("xx", "reqskill") === "Required Skill" && B.sortPhrase("jp", "class") === B.SORT_WORDS.ja["class"], "an unknown language falls back to English, and jp is Japanese");
+});
+
 if (failed > 0) {
 	console.log("parts_view_test FAILED: " + failed + " failed, " + passed + " passed");
 	process.exit(1);

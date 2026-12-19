@@ -1352,6 +1352,7 @@ package
             i++;
          }
          var self:HsbBrowser = this;
+         this.prepareSort();
          shown.sort(function(a:Object, b:Object):int { return self.compare(a,b); });
          this.shownRows = shown;
          var out:Array = [];
@@ -2948,6 +2949,8 @@ package
 
       internal function columnLabel(param1:String):String
       {
+         if(param1 == "reqskill") { return this.sortWord("reqskill"); }
+         if(isCategorySort(param1) && param1 != this.statId && this.statLabels[param1] == null && param1 != "class") { return this.sortWord(param1); }
          if(param1 == this.statId) { return this.statName.length > 0 ? this.statName : "Stat"; }
          var map:Object = {"name":"Name","value":"Value","mass":"Mass","variants":"Variants","maker":"Maker","size":"Size","class":"Class","category":"Category","tag":"Tag"};
          if(map[param1] != null) { return String(map[param1]); }
@@ -3078,11 +3081,324 @@ package
          this.hsb.note("PILLS empty tab=" + this.tabId + " rows=" + this.rows.length + " on=" + bits.join(",") + " find=" + this.findText.length + " chip=" + (this.grid && this.makerChip.length > 0 ? 1 : 0));
       }
 
+      // ---- category-specific sorts ---------------------------------------------------------
+
+      // Sort ids for stats the card of a part shows, by the English stat name as the
+      // column id (HsbPillModel.columnId). "class" is the class letter of the part, and
+      // "reqskill" is the required skill and rank from the card (aRequiredAttributes).
+      // Each family lists [sort id, English label]. A family is recognized by its
+      // English category name, or by a stat only that family of parts carries.
+      private static const SORT_FAMILIES:Object = {
+         "reactor":[["powergenerated","Power Generated"],["class","Class"],["crewcapacity","Crew Capacity"],["reqskill","Required Skill"]],
+         "grav":[["gravjumpthrust","Grav Jump Thrust"],["class","Class"],["maxpower","Max Power"],["reqskill","Required Skill"]],
+         "engine":[["enginethrust","Engine Thrust"],["maneuveringthrust","Maneuvering Thrust"],["maxpower","Max Power"],["class","Class"],["reqskill","Required Skill"]],
+         "shield":[["shieldmaxhealth","Shield Max Health"],["shieldregen","Shield Regen"],["maxpower","Max Power"],["class","Class"],["reqskill","Required Skill"]],
+         "cargo":[["cargo","Cargo"],["shieldedcargo","Shielded Cargo"]],
+         "weapon":[["dps","DPS"],["hulldamage","Hull Damage"],["shielddamage","Shield Damage"],["range","Range"],["maxpower","Max Power"],["class","Class"],["reqskill","Required Skill"]],
+         "fuel":[["fuel","Fuel"]],
+         "cockpit":[["crewstations","Crew Stations"],["cargo","Cargo"]],
+         "hab":[["crewstations","Crew Stations"],["hull","Hull"],["crew","Crew"]]
+      };
+      private static const SORT_FAMILY_NAMES:Object = {"reactor":"reactor","grav":"grav","engine":"engine","thruster":"engine","shield":"shield","cargo":"cargo","weapon":"weapon","fuel":"fuel","cockpit":"cockpit","hab":"hab"};
+      // Stats that name one family. Stats shared by several families (max power, class) do not.
+      private static const SORT_FAMILY_STATS:Object = {"powergenerated":"reactor","gravjumpthrust":"grav","enginethrust":"engine","maneuveringthrust":"engine","shieldmaxhealth":"shield","shieldhealth":"shield","shieldedcargo":"cargo","hulldamage":"weapon","shielddamage":"weapon","dps":"weapon","fuel":"fuel"};
+      private static const SORT_STAT_ALIASES:Object = {"shieldregen":["shieldregen","shieldregeneration","regen","regeneration","shieldregenrate"],"shieldmaxhealth":["shieldmaxhealth","shieldhealth","maxshieldhealth"],"crewcapacity":["crewcapacity","crew"],"fuel":["fuel","fuelcapacity"],"range":["range","weaponrange"],"enginethrust":["enginethrust","thrust"]};
+
+      // Ten interface languages for the category-specific sort labels. American English is the source.
+      internal static const SORT_WORDS:Object = {
+         "en":{"powergenerated":"Power Generated","class":"Class","crewcapacity":"Crew Capacity","reqskill":"Required Skill","gravjumpthrust":"Grav Jump Thrust","maxpower":"Max Power","enginethrust":"Engine Thrust","maneuveringthrust":"Maneuvering Thrust","shieldmaxhealth":"Shield Max Health","shieldregen":"Shield Regen","cargo":"Cargo","shieldedcargo":"Shielded Cargo","dps":"DPS","hulldamage":"Hull Damage","shielddamage":"Shield Damage","range":"Range","fuel":"Fuel","crewstations":"Crew Stations","hull":"Hull","crew":"Crew"},
+         "de":{"powergenerated":"Erzeugte Energie","class":"Klasse","crewcapacity":"Crew-Kapazit\u00e4t","reqskill":"Ben\u00f6tigte F\u00e4higkeit","gravjumpthrust":"Grav-Sprungschub","maxpower":"Max. Energie","enginethrust":"Triebwerksschub","maneuveringthrust":"Man\u00f6vrierschub","shieldmaxhealth":"Max. Schildst\u00e4rke","shieldregen":"Schildregeneration","cargo":"Fracht","shieldedcargo":"Abgeschirmte Fracht","dps":"DPS","hulldamage":"H\u00fcllenschaden","shielddamage":"Schildschaden","range":"Reichweite","fuel":"Treibstoff","crewstations":"Crew-Stationen","hull":"H\u00fclle","crew":"Crew"},
+         "fr":{"powergenerated":"\u00c9nergie g\u00e9n\u00e9r\u00e9e","class":"Classe","crewcapacity":"Capacit\u00e9 d'\u00e9quipage","reqskill":"Comp\u00e9tence requise","gravjumpthrust":"Pouss\u00e9e de saut grav","maxpower":"\u00c9nergie max.","enginethrust":"Pouss\u00e9e moteur","maneuveringthrust":"Pouss\u00e9e de man\u0153uvre","shieldmaxhealth":"Sant\u00e9 max. du bouclier","shieldregen":"R\u00e9g\u00e9n. du bouclier","cargo":"Soute","shieldedcargo":"Soute blind\u00e9e","dps":"DPS","hulldamage":"D\u00e9g\u00e2ts de coque","shielddamage":"D\u00e9g\u00e2ts de bouclier","range":"Port\u00e9e","fuel":"Carburant","crewstations":"Postes d'\u00e9quipage","hull":"Coque","crew":"\u00c9quipage"},
+         "it":{"powergenerated":"Energia generata","class":"Classe","crewcapacity":"Capacit\u00e0 equipaggio","reqskill":"Abilit\u00e0 richiesta","gravjumpthrust":"Spinta salto grav","maxpower":"Energia max.","enginethrust":"Spinta motore","maneuveringthrust":"Spinta di manovra","shieldmaxhealth":"Salute max. scudo","shieldregen":"Rigenerazione scudo","cargo":"Carico","shieldedcargo":"Carico schermato","dps":"DPS","hulldamage":"Danni scafo","shielddamage":"Danni scudo","range":"Gittata","fuel":"Carburante","crewstations":"Postazioni equipaggio","hull":"Scafo","crew":"Equipaggio"},
+         "es":{"powergenerated":"Energ\u00eda generada","class":"Clase","crewcapacity":"Capacidad de tripulaci\u00f3n","reqskill":"Habilidad requerida","gravjumpthrust":"Empuje de salto grav","maxpower":"Energ\u00eda m\u00e1x.","enginethrust":"Empuje de motor","maneuveringthrust":"Empuje de maniobra","shieldmaxhealth":"Salud m\u00e1x. del escudo","shieldregen":"Regeneraci\u00f3n del escudo","cargo":"Carga","shieldedcargo":"Carga blindada","dps":"DPS","hulldamage":"Da\u00f1o al casco","shielddamage":"Da\u00f1o al escudo","range":"Alcance","fuel":"Combustible","crewstations":"Puestos de tripulaci\u00f3n","hull":"Casco","crew":"Tripulaci\u00f3n"},
+         "es-mx":{"powergenerated":"Energ\u00eda generada","class":"Clase","crewcapacity":"Capacidad de tripulaci\u00f3n","reqskill":"Habilidad requerida","gravjumpthrust":"Empuje de salto grav","maxpower":"Energ\u00eda m\u00e1x.","enginethrust":"Empuje de motor","maneuveringthrust":"Empuje de maniobra","shieldmaxhealth":"Salud m\u00e1x. del escudo","shieldregen":"Regeneraci\u00f3n del escudo","cargo":"Carga","shieldedcargo":"Carga blindada","dps":"DPS","hulldamage":"Da\u00f1o al casco","shielddamage":"Da\u00f1o al escudo","range":"Alcance","fuel":"Combustible","crewstations":"Puestos de tripulaci\u00f3n","hull":"Casco","crew":"Tripulaci\u00f3n"},
+         "ja":{"powergenerated":"\u751f\u6210\u30d1\u30ef\u30fc","class":"\u30af\u30e9\u30b9","crewcapacity":"\u30af\u30eb\u30fc\u5b9a\u54e1","reqskill":"\u5fc5\u8981\u30b9\u30ad\u30eb","gravjumpthrust":"\u30b0\u30e9\u30f4\u30b8\u30e3\u30f3\u30d7\u63a8\u529b","maxpower":"\u6700\u5927\u30d1\u30ef\u30fc","enginethrust":"\u30a8\u30f3\u30b8\u30f3\u63a8\u529b","maneuveringthrust":"\u6a5f\u52d5\u63a8\u529b","shieldmaxhealth":"\u30b7\u30fc\u30eb\u30c9\u6700\u5927\u5024","shieldregen":"\u30b7\u30fc\u30eb\u30c9\u56de\u5fa9","cargo":"\u8ca8\u7269","shieldedcargo":"\u906e\u853d\u8ca8\u7269","dps":"DPS","hulldamage":"\u8239\u4f53\u30c0\u30e1\u30fc\u30b8","shielddamage":"\u30b7\u30fc\u30eb\u30c9\u30c0\u30e1\u30fc\u30b8","range":"\u5c04\u7a0b","fuel":"\u71c3\u6599","crewstations":"\u30af\u30eb\u30fc\u30b9\u30c6\u30fc\u30b7\u30e7\u30f3","hull":"\u8239\u4f53","crew":"\u30af\u30eb\u30fc"},
+         "pl":{"powergenerated":"Wytwarzana energia","class":"Klasa","crewcapacity":"Pojemno\u015b\u0107 za\u0142ogi","reqskill":"Wymagana umiej\u0119tno\u015b\u0107","gravjumpthrust":"Ci\u0105g skoku grav","maxpower":"Maks. energia","enginethrust":"Ci\u0105g silnika","maneuveringthrust":"Ci\u0105g manewrowy","shieldmaxhealth":"Maks. wytrzyma\u0142o\u015b\u0107 tarczy","shieldregen":"Regeneracja tarczy","cargo":"\u0141adunek","shieldedcargo":"\u0141adunek ekranowany","dps":"DPS","hulldamage":"Obra\u017cenia kad\u0142uba","shielddamage":"Obra\u017cenia tarczy","range":"Zasi\u0119g","fuel":"Paliwo","crewstations":"Stanowiska za\u0142ogi","hull":"Kad\u0142ub","crew":"Za\u0142oga"},
+         "pt-br":{"powergenerated":"Energia gerada","class":"Classe","crewcapacity":"Capacidade da tripula\u00e7\u00e3o","reqskill":"Habilidade necess\u00e1ria","gravjumpthrust":"Impulso de salto grav","maxpower":"Energia m\u00e1x.","enginethrust":"Impulso do motor","maneuveringthrust":"Impulso de manobra","shieldmaxhealth":"Sa\u00fade m\u00e1x. do escudo","shieldregen":"Regenera\u00e7\u00e3o do escudo","cargo":"Carga","shieldedcargo":"Carga blindada","dps":"DPS","hulldamage":"Dano ao casco","shielddamage":"Dano ao escudo","range":"Alcance","fuel":"Combust\u00edvel","crewstations":"Postos da tripula\u00e7\u00e3o","hull":"Casco","crew":"Tripula\u00e7\u00e3o"},
+         "zh-cn":{"powergenerated":"\u751f\u6210\u80fd\u91cf","class":"\u7b49\u7ea7","crewcapacity":"\u8239\u5458\u5bb9\u91cf","reqskill":"\u6240\u9700\u6280\u80fd","gravjumpthrust":"\u5f15\u529b\u8df3\u8dc3\u63a8\u529b","maxpower":"\u6700\u5927\u80fd\u91cf","enginethrust":"\u5f15\u64ce\u63a8\u529b","maneuveringthrust":"\u673a\u52a8\u63a8\u529b","shieldmaxhealth":"\u62a4\u76fe\u6700\u5927\u503c","shieldregen":"\u62a4\u76fe\u6062\u590d","cargo":"\u8d27\u8231","shieldedcargo":"\u5c4f\u853d\u8d27\u8231","dps":"DPS","hulldamage":"\u8239\u4f53\u4f24\u5bb3","shielddamage":"\u62a4\u76fe\u4f24\u5bb3","range":"\u5c04\u7a0b","fuel":"\u71c3\u6599","crewstations":"\u8239\u5458\u5c97\u4f4d","hull":"\u8239\u4f53","crew":"\u8239\u5458"}
+      };
+
+      internal static function sortLang(param1:String):String
+      {
+         var code:String = param1 == null ? "" : String(param1).toLowerCase();
+         if(code == "jp") { return "ja"; }
+         if(code == "pt" || code == "ptbr" || code == "pt_br") { return "pt-br"; }
+         if(code == "zh" || code == "zhhans" || code == "zh_cn" || code == "zh-hans") { return "zh-cn"; }
+         if(code == "esmx" || code == "latam" || code == "es_mx") { return "es-mx"; }
+         return SORT_WORDS[code] != null ? code : "en";
+      }
+
+      internal static function sortPhrase(param1:String, param2:String):String
+      {
+         var table:Object = SORT_WORDS[sortLang(param1)];
+         if(table == null) { table = SORT_WORDS["en"]; }
+         var text:String = table[param2] != null ? String(table[param2]) : "";
+         if(text.length == 0 && SORT_WORDS["en"][param2] != null) { text = String(SORT_WORDS["en"][param2]); }
+         return text;
+      }
+
+      private function sortWord(param1:String):String
+      {
+         if(this.gridLang.length == 0)
+         {
+            var raw:String = "";
+            try { raw = String(Capabilities.language); }
+            catch(err:Error) { raw = ""; }
+            this.gridLang = sortLang(raw);
+         }
+         return sortPhrase(this.gridLang,param1);
+      }
+
+      // Purpose: the category family of the open list, or "".
+      //    1. The English category name, by word: "Reactors", "Reactors (Supplemental)",
+      //       "Fuel Tanks (Booster)", "Habs (Shells)" and the like share the family
+      //       sorts. "Shielded Cargo" is cargo.
+      //    2. Otherwise a stat the parts of the list carry that only one family has (the
+      //       headline stat of the tab, or a card stat read this visit), so a category with
+      //       another name, a translated one included, still gets the sorts of its family.
+      // Inputs: tabName, statId, statLabels, rows. Outputs: a SORT_FAMILIES key or "".
+      // Dependencies: SORT_FAMILY_NAMES, SORT_FAMILY_STATS. Called when the sort menu
+      //    opens, the sort label is drawn, or a saved sort is checked. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-19.
+      // The lower-case letter runs of a category name: "Reactors (Supplemental)" gives
+      // ["reactors","supplemental"].
+      private static function nameWords(param1:String):Array
+      {
+         var out:Array = [];
+         var cur:String = "";
+         var lower:String = param1.toLowerCase();
+         var i:int = 0;
+         while(i <= lower.length)
+         {
+            var c:String = i < lower.length ? lower.charAt(i) : " ";
+            if(c >= "a" && c <= "z") { cur += c; }
+            else if(cur.length > 0) { out.push(cur); cur = ""; }
+            i++;
+         }
+         return out;
+      }
+
+      internal function sortFamily():String
+      {
+         var words:Array = HsbBrowser.nameWords(String(this.tabName));
+         var w:int = 0;
+         while(w < words.length)
+         {
+            var word:String = String(words[w]);
+            if(word.length > 3 && word.charAt(word.length - 1) == "s") { word = word.substr(0,word.length - 1); }
+            if(SORT_FAMILY_NAMES[word] != null) { return String(SORT_FAMILY_NAMES[word]); }
+            w++;
+         }
+         if(SORT_FAMILY_STATS[this.statId] != null) { return String(SORT_FAMILY_STATS[this.statId]); }
+         var sid:String;
+         for(sid in this.statLabels)
+         {
+            if(SORT_FAMILY_STATS[sid] != null) { return String(SORT_FAMILY_STATS[sid]); }
+         }
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            var st:Object = this.rows[i].stats;
+            if(st != null)
+            {
+               for(sid in st)
+               {
+                  if(SORT_FAMILY_STATS[sid] != null) { return String(SORT_FAMILY_STATS[sid]); }
+               }
+            }
+            i++;
+         }
+         return "";
+      }
+
+      // The card notice kept for a row, or null when the part was not previewed yet.
+      private function rowInfo(param1:Object):Object
+      {
+         if(param1 == null || this.seen == null) { return null; }
+         var c:Object = this.seen[String(param1.id)];
+         if(c == null && param1.formId != null) { c = this.seen[String(param1.formId)]; }
+         return c != null && c.info != null ? c.info : null;
+      }
+
+      // Purpose: the required skill and rank as one sortable text: the skill
+      //    name, then the rank padded to 3 digits, so Piloting 2 comes before
+      //    Piloting 4 and skills group by name. Inputs: a row. Outputs: the text,
+      //    or null when the part needs no skill or was not previewed yet.
+      private function skillKey(param1:Object):*
+      {
+         var info:Object = this.rowInfo(param1);
+         var skills:Array = info != null ? info.aRequiredAttributes as Array : null;
+         if(skills == null || skills.length == 0 || skills[0] == null) { return null; }
+         var name:String = skills[0].sName != null ? String(skills[0].sName) : "";
+         if(name.length == 0) { return null; }
+         var rank:int = int(skills[0].uRank);
+         var pad:String = rank < 10 ? "00" : (rank < 100 ? "0" : "");
+         return name.toLowerCase() + "\t" + pad + rank;
+      }
+
+      // True when any part of the list was previewed and needs a skill.
+      private function anySkill():Boolean
+      {
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            if(this.skillKey(this.rows[i]) != null) { return true; }
+            i++;
+         }
+         return false;
+      }
+
+      // Purpose: the category-specific sorts the open list offers, as [id, label].
+      //    A stat sort is offered only when it is backed by data: it is the tab
+      //    headline stat, or some part of the list carries it from its card. Class
+      //    is offered when the class of a part is known, Required Skill when the required skill of a part is known. A sort the menu already lists is left out.
+      // Inputs: the family, rows, statId. Outputs: [[id, label]]. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-19.
+      internal function categorySorts():Array
+      {
+         var out:Array = [];
+         var fam:String = this.sortFamily();
+         if(fam.length == 0) { return out; }
+         var list:Array = SORT_FAMILIES[fam] as Array;
+         var i:int = 0;
+         while(list != null && i < list.length)
+         {
+            var id:String = String(list[i][0]);
+            if(this.sortBacked(id)) { out.push([id,this.sortWord(id)]); }
+            i++;
+         }
+         return out;
+      }
+
+      private function sortBacked(param1:String):Boolean
+      {
+         if(param1 == "reqskill") { return this.anySkill(); }
+         if(param1 == "class")
+         {
+            var c:int = 0;
+            while(c < this.rows.length)
+            {
+               if(this.rows[c].cls != null && String(this.rows[c].cls).length > 0) { return true; }
+               c++;
+            }
+            return false;
+         }
+         var ids:Array = SORT_STAT_ALIASES[param1] != null ? SORT_STAT_ALIASES[param1] as Array : [param1];
+         var a:int = 0;
+         while(a < ids.length)
+         {
+            if(String(ids[a]) == this.statId) { return true; }
+            a++;
+         }
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            var st:Object = this.rows[i].stats;
+            if(st != null)
+            {
+               a = 0;
+               while(a < ids.length)
+               {
+                  if(st[String(ids[a])] != null) { return true; }
+                  a++;
+               }
+            }
+            i++;
+         }
+         return false;
+      }
+
+      // The stat id a category sort reads on this list: the alias some part carries,
+      // else the sort id itself.
+      private function sortStatId(param1:String):String
+      {
+         var ids:Array = SORT_STAT_ALIASES[param1] != null ? SORT_STAT_ALIASES[param1] as Array : null;
+         if(ids == null) { return param1; }
+         var a:int = 0;
+         while(a < ids.length)
+         {
+            if(String(ids[a]) == this.statId) { return String(ids[a]); }
+            a++;
+         }
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            var st:Object = this.rows[i].stats;
+            if(st != null)
+            {
+               a = 0;
+               while(a < ids.length)
+               {
+                  if(st[String(ids[a])] != null) { return String(ids[a]); }
+                  a++;
+               }
+            }
+            i++;
+         }
+         return param1;
+      }
+
+      internal static function isCategorySort(param1:String):Boolean
+      {
+         var fam:String;
+         for(fam in SORT_FAMILIES)
+         {
+            var list:Array = SORT_FAMILIES[fam] as Array;
+            var i:int = 0;
+            while(i < list.length)
+            {
+               if(String(list[i][0]) == param1) { return true; }
+               i++;
+            }
+         }
+         return false;
+      }
+
+      // Purpose: a saved category sort that the open list does not offer (another
+      //    sort of another category, or its stats not read yet) shows and sorts as Game order,
+      //    without changing what is saved. Outputs: the sort id in use.
+      private function activeSort():String
+      {
+         if(this.sortCol.length == 0 || !isCategorySort(this.sortCol)) { return this.sortCol; }
+         var cols:Array = this.columns();
+         if(cols.indexOf(this.sortCol) >= 0 || (this.sortCol == "class" && cols.indexOf("class") >= 0)) { return this.sortCol; }
+         var offered:Array = this.categorySorts();
+         var i:int = 0;
+         while(i < offered.length)
+         {
+            if(String(offered[i][0]) == this.sortCol) { return this.sortCol; }
+            i++;
+         }
+         return "";
+      }
+
+      // The value a category sort compares for one row.
+      private function categorySortValue(param1:Object, param2:String):*
+      {
+         if(param2 == "reqskill") { return this.skillKey(param1); }
+         if(param2 == "class") { return param1.cls; }
+         var sid:String = this.sortNowStat;
+         if(sid == this.statId) { return isNaN(Number(param1.stat1)) ? null : Number(param1.stat1); }
+         return param1.stats != null && param1.stats[sid] != null ? param1.stats[sid] : null;
+      }
+
+      // Resolves the sort in use once before a sort, so each comparison only reads it.
+      private var sortNow:String = "";
+      private var sortNowStat:String = "";
+
+      private function prepareSort():void
+      {
+         this.sortNow = this.activeSort();
+         this.sortNowStat = isCategorySort(this.sortNow) && this.sortNow != "reqskill" && this.sortNow != "class" ? this.sortStatId(this.sortNow) : this.sortNow;
+      }
+
       private function compare(param1:Object, param2:Object):int
       {
-         if(this.sortCol.length == 0) { return int(param1.order) - int(param2.order); }
-         var a:* = this.cellValue(param1,this.sortCol);
-         var b:* = this.cellValue(param2,this.sortCol);
+         var sortId:String = this.sortNow;
+         if(sortId.length == 0) { return int(param1.order) - int(param2.order); }
+         var catSort:Boolean = isCategorySort(sortId);
+         var a:* = catSort ? this.categorySortValue(param1,sortId) : this.cellValue(param1,sortId);
+         var b:* = catSort ? this.categorySortValue(param2,sortId) : this.cellValue(param2,sortId);
          if(a == null && b == null) { return int(param1.order) - int(param2.order); }
          if(a == null) { return 1; }
          if(b == null) { return -1; }
@@ -3144,6 +3460,7 @@ package
          this.movedAwayAll = awayAll;
          if(shown.length == 0 && this.rows.length > 0 && this.hsb.debugging && !this.pillsOut()) { this.notePillsEmpty(c); }
          var self:HsbBrowser = this;
+         this.prepareSort();
          shown.sort(function(a:Object, b:Object):int { return self.compare(a,b); });
          this.shownRows = shown;
          var out:Array = [];
@@ -6233,7 +6550,7 @@ package
       private function sortBy(param1:String):void
       {
          if(this.sortCol == param1) { this.setSort(param1,!this.sortDesc); }
-         else { this.setSort(param1,param1 == "value" || param1 == "mass" || param1 == this.statId); }
+         else { this.setSort(param1,param1 == "value" || param1 == "mass" || param1 == this.statId || (isCategorySort(param1) && param1 != "class" && param1 != "reqskill")); }
       }
 
       // Purpose: set the tab's sort and remember it. Inputs: param1, a column id, "name", or ""
@@ -6264,6 +6581,18 @@ package
          // can still be sorted by it. Parts with no tag come last either way (compare).
          if(cols.indexOf("tag") < 0) { items.push({"label":this.columnLabel("tag"),"id":"sort","data":"tag","on":this.sortCol == "tag"}); }
          items.push({"label":"Name","id":"sort","data":"name","on":this.sortCol == "name"});
+         // Category-specific sorts backed by data on this list, not already listed.
+         var extra:Array = this.categorySorts();
+         var e:int = 0;
+         while(e < extra.length)
+         {
+            var eid:String = String(extra[e][0]);
+            var listed:Boolean = false;
+            var m:int = 0;
+            while(m < items.length) { if(String(items[m].data) == eid) { listed = true; } m++; }
+            if(!listed) { items.push({"label":String(extra[e][1]),"id":"sort","data":eid,"on":this.activeSort() == eid}); }
+            e++;
+         }
          var self:HsbBrowser = this;
          HsbDialog.menuLater(this.kit,this.hsb,"SORT",items,function(param1:String, param2:*):void
          {
@@ -7679,11 +8008,12 @@ package
          k.put(colN,String(this.columns().length));
          k.fit(colN);
          var cw:Number = k.u(22) + colT.textWidth + 7 + colN.textWidth + 8;
-         var sorted:Boolean = this.sortCol.length > 0;
+         var sortShown:String = this.activeSort();
+         var sorted:Boolean = sortShown.length > 0;
          // Box chrome around the label: 11 in, the direction arrow when sorted, the chevron.
          var chrome:Number = sorted ? k.u(46) : k.u(37);
          var sortT:TextField = k.text(13,HsbKit.TEXT);
-         k.put(sortT,sorted ? this.columnLabel(this.sortCol) : "Game order");
+         k.put(sortT,sorted ? this.columnLabel(sortShown) : "Game order");
          k.fit(sortT);
          var sl:TextField = k.text(13,HsbKit.LABEL,false,1);
          k.put(sl,"SORT");
@@ -8668,7 +8998,7 @@ package
             var raw:String = "";
             try { raw = String(Capabilities.language); }
             catch(err:Error) { raw = ""; }
-            this.gridLang = HsbSettings.mapLang(raw);
+            this.gridLang = sortLang(raw);
          }
          return pinPhrase(this.gridLang,param1);
       }

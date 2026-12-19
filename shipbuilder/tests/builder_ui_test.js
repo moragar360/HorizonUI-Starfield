@@ -3605,6 +3605,89 @@ scenario("Compact mode localization covers all 10 supported languages", () => {
 		"mapLang normalizes aliases and falls back to en");
 });
 
+// ---- category-specific sort options: layout ------------------------------------------------
+
+// Rows of the open list that carry every weapon card stat, a class and a required skill.
+function weaponRows(t, b) {
+	const ids = ["dps", "hulldamage", "shielddamage", "range", "maxpower"];
+	b.seen = {};
+	b.rows = ids.map((x, i) => ({ id: String(100 + i), name: "W" + i, stats: { dps: 10 + i, hulldamage: 5 + i, shielddamage: 3 + i, range: 2 + i, maxpower: 1 + i }, cls: "ABC"[i % 3] }));
+	for (const r of b.rows) b.seen[r.id] = { info: { aRequiredAttributes: [{ sName: "Starship Design", uRank: 2 }] } };
+	b.shownRows = b.rows.slice();
+}
+
+scenario("Category sort labels keep the table bar inside the panel, without overlap, at 13 px or more, in Normal and Compact, standard and large-text movies", () => {
+	const t = load();
+	const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
+	const keys = Object.keys(t.Browser.statics.SORT_WORDS.en);
+	const weaponKeys = ["dps", "hulldamage", "shielddamage", "range", "maxpower", "class", "reqskill"];
+	for (const lrg of [false, true]) {
+		for (const compact of [false, true]) {
+			for (const lang of langs) {
+				for (const key of weaponKeys) {
+					const h = header(t, { pills: SEVEN(), unsorted: 4, lrg, tabName: "Weapons", tabId: "Weapons", statId: "dps", statName: "DPS" });
+					h.hub.isCompact = (card) => compact && card === "Browser";
+					weaponRows(t, h.b);
+					h.b.gridLang = lang;
+					h.b.sortCol = key;
+					const drawn = h.all();
+					const sortHit = drawn.hits.find((x) => String(x.id) === "sort");
+					const bar = rowOf(drawn, sortHit);
+					// Class is an existing column, and its label stays the column's own English "Class".
+					const label = key === "class" ? "Class" : t.Browser.statics.sortPhrase(lang, key);
+					// The box may shorten a long label with an ellipsis, as it does for any long column name.
+					const stem = (x) => String(x).replace(/\u2026$/, "");
+					const shown = bar.fields.find((f) => stem(f.text).length >= 1 && label.indexOf(stem(f.text)) === 0);
+					const what = (lrg ? "large-text " : "") + (compact ? "Compact" : "Normal") + " " + lang + " " + key + ": ";
+					expect(String(h.b.activeSort()) === key, what + "the category sort is in use");
+					expect(shown !== undefined && shown.size() >= (lrg ? 15 : 13), what + "the sort box shows the label at the full size (" + JSON.stringify(bar.fields.map((f) => String(f.text))) + ")");
+					expect(rowFits(bar, h.w), what + "the table bar fits with no overlap");
+				}
+			}
+		}
+	}
+});
+
+scenario("The SORT menu with every weapon sort stays inside the window and keeps its rows at 13 px or more", () => {
+	const t = load();
+	const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
+	for (const lrg of [false, true]) {
+		for (const compact of [false, true]) {
+			for (const lang of langs) {
+				const kit = lrg ? Object.assign(t.Kit.create(), { lrg: true }) : t.kit;
+				const h = header(t, { pills: SEVEN(), lrg, tabName: "Weapons", tabId: "Weapons", statId: "dps", statName: "DPS" });
+				h.hub.isCompact = (card) => compact && card === "Browser";
+				weaponRows(t, h.b);
+				h.b.gridLang = lang;
+				h.b.columns = () => ["name", "dps", "value", "mass"];
+				h.all();
+				h.b.hits = h.b.hits || [];
+				let items = null;
+				const due = [];
+				t.env.HsbDialog = { menuLater: (k, hub, title, its, cb, place) => { items = its; } };
+				h.b.openSort();
+				const ids = items.map((i) => String(i.data));
+				const what = (lrg ? "large-text " : "") + (compact ? "Compact" : "Normal") + " " + lang + ": ";
+				expect(["class", "hulldamage", "shielddamage", "range", "maxpower", "reqskill"].every((id) => ids.indexOf(id) >= 0), what + "the menu lists the weapon sorts (" + ids.join(",") + ")");
+				const d = screen.build(t.Box, t.Dialog, [kit, { closePop() {}, note() {} }, "menu", "SORT"]);
+				d.items = items;
+				d.pick = () => {};
+				d.lightDismiss = true;
+				d.paint();
+				const fields = screen.textsOf(d);
+				const rows = fields.filter((f) => String(f.text) !== "SORT");
+				const cut = rows.filter((f) => String(f.text).indexOf("\u2026") >= 0).map((f) => String(f.text));
+				expect(rows.length > 0 && rows.every((f) => f.size() >= 13), what + "every menu row is 13 px or larger (" + Math.min(...rows.map((f) => f.size())) + ")");
+				expect(cut.every((c) => c.replace(/\u2026$/, "").length >= 6), what + "a shortened menu label keeps its start (" + cut.join(", ") + ")");
+				expect(rows.every((f) => f.x >= 0 && f.x + f.lineWidth <= d.boxW + 0.5 && f.y >= 0 && f.y + f.height <= d.boxH + 0.5), what + "every label is inside the menu (" + d.boxW + "x" + d.boxH + ")");
+				expect(items.length <= 12 || d.boxH <= 34 + 12 * kit.u(32) + 20, what + "a long menu shows at most 12 rows and scrolls the rest (" + items.length + " items, h " + d.boxH + ")");
+				const vh = 1080;
+				expect(d.boxH <= vh && d.boxW <= (lrg ? 615 : 550) + 40, what + "the menu is smaller than the screen and about the window width (" + d.boxW + "x" + d.boxH + ")");
+			}
+		}
+	}
+});
+
 if (failed > 0) {
 	console.log("builder_ui_test FAILED: " + failed + " failed, " + passed + " passed");
 	process.exit(1);
