@@ -3782,7 +3782,9 @@ scenario("the pill editor says what the list will show from other tabs", () => {
 	const w = reachWorld();
 	const draft = (extra) => Object.assign({ id: "", name: "Draft", match: "all", inRow: true, columns: null, tabs: ["*"] }, extra);
 	const deimos = draft({ rules: deimosPill().rules });
-	expect(w.browser.countMatches(deimos) === 1 && w.browser.countReach(deimos, "") === 3, "a draft for all tabs that names a maker: one part here, three from other tabs");
+	const here0 = draft({ rules: deimosPill().rules, tabs: ["Habs"] });
+	expect(w.browser.countMatches(deimos) === 4 && w.browser.countReach(deimos, "") === 3, "a draft for all tabs that names a maker: one part here and three from other tabs, four in all (" + w.browser.countMatches(deimos) + ")");
+	expect(w.browser.countMatches(here0) === 1, "the same draft for this tab alone matches the one part here (" + w.browser.countMatches(here0) + ")");
 	const here = draft({ rules: deimosPill().rules, tabs: ["Habs"] });
 	expect(w.browser.countReach(here, "") === 3 && w.Model.statics.reaches(here) === false, "the same draft for this tab alone is counted as ALL TABS would list it, so the editor can say what ALL TABS adds");
 	expect(w.browser.countReach(draft({ rules: [{ field: "class", op: "anyOf", values: ["A"] }] }), "") === 0, "a draft of limits only adds nothing from other tabs");
@@ -4391,6 +4393,77 @@ scenario("Find opens a folded Search, and folding Search ends typing", () => {
 });
 
 console.log("");
+// ---- the pill editor's "Matches N parts" count -------------------------------------------
+
+scenario("the pill editor's Matches count includes the parts of other tabs an ALL TABS pill brings here", () => {
+	// Robert's case: on Grav Drives, "PDY with Habs" (MATCH ANY: Tag PDY or Category Habs,
+	// ALL TABS) said "Matches 0 parts" beside "Adds 145 from other tabs", though turning the
+	// pill on lists those parts.
+	const tabs = [
+		{ name: "Grav Drives", parts: [part(11, "Grav Drive A"), part(12, "Grav Drive B")] },
+		{ name: "Habs", parts: [part(21, "Hab A"), part(22, "Hab B"), part(23, "Hab C")] },
+		{ name: "Engines", parts: [part(31, "Engine A"), part(32, "Engine B")] },
+	];
+	const makers = {
+		11: "Nova Galactic\tGrav Drive\t\t", 12: "Nova Galactic\tGrav Drive\t\t",
+		21: "Deimos\tHab\t\t", 22: "Deimos\tHab\tPDY\t", 23: "Nova Galactic\tHab\t\t",
+		31: "Deimos\tEngine\tPDY\t", 32: "Slayton Aerospace\tEngine\t\t",
+	};
+	const w = makeWorld({ tabs, start: 0, store: true, makers, shipped: {} });
+	const Json = harness.loadClass(path.join(asDir, "HsbJson.as"), w.env);
+	const Model = harness.loadClass(path.join(asDir, "HsbPillModel.as"), w.env);
+	Object.assign(w.env, { HsbJson: Json.statics, HsbPillModel: Model.statics, HsbBrowser: w.Browser.statics });
+	const pills = Model.create();
+	pills.__super = function () {};
+	pills.HsbPillModel();
+	w.hub.pills = pills;
+	w.game.show();
+	for (const name of ["Habs", "Engines", "Grav Drives"]) w.browser.onAct("cat", String(w.tile([name]).id));
+	const pdy = { id: "p1", name: "PDY with Habs", match: "any", inRow: true, columns: null, tabs: ["*"],
+		rules: [{ field: "tag", op: "anyOf", values: ["PDY"] }, { field: "category", op: "anyOf", values: ["Habs"] }] };
+	// Other tabs: Hab A, B, C (Habs) and Engine A (PDY) = 4; none on Grav Drives.
+	expect(w.browser.countMatches(pdy) === 4, "MATCH ANY, ALL TABS: the count is the four parts of the other tabs (" + w.browser.countMatches(pdy) + ")");
+	expect(w.browser.countReach(pdy, "") === 4, "the same four the line beside APPLIES TO says it adds");
+	expect(w.browser.countShown(pdy, "") === 4, "and with no other filter the list shows those four (" + w.browser.countShown(pdy, "") + ")");
+	pills.pills.push(pdy);
+	w.browser.onAct("pill", "p1");
+	const listed = w.browser.leaves.filter((r) => String(r.id).indexOf("find:p") === 0).length;
+	expect(listed === 4, "turning the pill on lists those four parts (" + listed + ")");
+	const hereOnly = Object.assign({}, pdy, { tabs: ["GravDrives"] });
+	expect(w.browser.countMatches(hereOnly) === 0, "the same pill for this tab alone brings nothing from other tabs (" + w.browser.countMatches(hereOnly) + ")");
+});
+
+scenario("a new pill with no rules yet matches 0 parts", () => {
+	const w = reachWorld();
+	const empty = { id: "", name: "", match: "all", inRow: true, columns: null, tabs: ["Habs"], rules: [] };
+	expect(w.browser.countMatches(empty) === 0, "no rules: Matches 0 parts, not every part of the tab (" + w.browser.countMatches(empty) + ")");
+	expect(w.browser.countShown(empty, "") === 0, "and 0 with the other filters (" + w.browser.countShown(empty, "") + ")");
+	const allTabs = Object.assign({}, empty, { tabs: ["*"] });
+	expect(w.browser.countMatches(allTabs) === 0 && w.browser.countShown(allTabs, "") === 0, "also for a new pill set to ALL TABS");
+	const one = { id: "", name: "", match: "all", inRow: true, columns: null, tabs: ["Habs"], rules: [{ field: "maker", op: "anyOf", values: ["Deimos"] }] };
+	expect(w.browser.countMatches(one) === 1, "once a rule is added the count is back (" + w.browser.countMatches(one) + ")");
+});
+
+scenario("the PART MENU setting changes what the next press on a part does, without reopening the builder", () => {
+	const w = menuWorld(true);
+	const P = w.Hub.proto;
+	// Settings, LIST, PART MENU off (the flip sets h.partMenu at once; OK saves it).
+	w.hub.partMenu = false;
+	w.reset();
+	w.browser.onAct("leaf", "22");
+	w.frame();
+	expect(same(w.game.placed, [22]) && w.menus.length === 0, "off: a press places the part at once, as the game does (placed " + JSON.stringify(w.game.placed) + ")");
+	w.hub.partMenu = true;
+	w.reset();
+	w.browser.onAct("leaf", "21");
+	w.frame();
+	expect(w.game.placed.length === 0 && w.menus.length === 1 && same(w.labels(), ["Place part", "Assign\u2026", "Reset part"]), "on again: the next press opens the part menu");
+	const fresh = w.Hub.create();
+	expect(fresh.partMenu === true, "the part menu is on by default");
+	P.applyKey.call(fresh, "partmenu", "0");
+	expect(fresh.partMenu === false, "Layout/PartMenu=0 in the player file turns it off");
+});
+
 if (failed > 0) {
 	console.log("parts_view_test FAILED: " + failed + " failed, " + passed + " passed");
 	process.exit(1);

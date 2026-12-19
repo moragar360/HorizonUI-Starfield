@@ -6523,6 +6523,10 @@ package
       // this tab (-1) filters nothing in the list, so it matches every part here too.
       internal function countMatches(param1:Object):int
       {
+         // A draft with no rules yet matches nothing: the pill is not saved until it
+         // has a rule (Add at least one rule), so the count must not promise every part.
+         var rules:Array = param1 != null ? param1.rules as Array : null;
+         if(rules == null || rules.length == 0) { return 0; }
          var c:Object = this.ctx();
          var n:int = 0;
          var i:int = 0;
@@ -6530,6 +6534,34 @@ package
          {
             var t:int = HsbPillModel.test(param1,this.rows[i],c);
             if(t != 0) { n++; }
+            i++;
+         }
+         // A pill that reaches other tabs lists their parts too when it is on, so
+         // they are part of what selecting it matches.
+         return n + this.countReachOwn(param1);
+      }
+
+      // Purpose: for the editor's "Matches N parts" line: the parts of other tabs the
+      //    draft itself names, without the other pills or Find (those belong to the
+      //    "with your other filters" count). Inputs: the draft. Outputs: 0 unless the
+      //    draft reaches other tabs (HsbPillModel.reaches) and applies on the open
+      //    tab; else how many pool rows of the draft's tabs pass it. Dependencies:
+      //    reachView, reachPoolRows, HsbPillModel.onTab and test. Called when the
+      //    editor is painted, not per frame.
+      // Author: Moragar. Last modified: 2026-12-19.
+      private function countReachOwn(param1:Object):int
+      {
+         if(!this.reachView() || !HsbPillModel.reaches(param1) || !HsbPillModel.onTab(param1,this.tabId)) { return 0; }
+         var pool:Array = this.reachPoolRows();
+         var credits:Number = Number(this.hsb.partCredits());
+         var n:int = 0;
+         var i:int = 0;
+         while(i < pool.length)
+         {
+            var r:Object = pool[i];
+            var c:Object = r.reachCtx;
+            c.credits = credits;
+            if(HsbPillModel.onTab(param1,String(c.tabKey)) && HsbPillModel.test(param1,r,c) != 0) { n++; }
             i++;
          }
          return n;
@@ -6545,6 +6577,8 @@ package
       internal function countShown(param1:Object, param2:String):int
       {
          if(!HsbPillModel.onTab(param1,this.tabId)) { return -1; }
+         var rules:Array = param1 != null ? param1.rules as Array : null;
+         if(rules == null || rules.length == 0) { return 0; }
          var c:Object = this.ctx();
          var on:Array = this.hsb.pills.onFor(this.tabId);
          var n:int = 0;
@@ -6562,6 +6596,9 @@ package
             if(ok) { n++; }
             i++;
          }
+         // With a pill that reaches other tabs on, the list also shows the parts of
+         // other tabs it names that pass the other pills and Find (countReach).
+         if(HsbPillModel.reaches(param1)) { n += this.countReach(param1,param2); }
          return n;
       }
 
