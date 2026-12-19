@@ -2,6 +2,7 @@ package
 {
    import flash.display.Graphics;
    import flash.text.TextField;
+   import flash.system.Capabilities;
 
    // Purpose: Ship Builder settings in the Horizon Settings 2.0 shell. Top bar, tabs, a left
    //    section list, the open section's rows, a live preview, setting details, and a keyboard
@@ -40,6 +41,57 @@ package
       // The Horizon HUD's accent names, in the order of HorizonShipBuilder.ACCENTS; CUSTOM is 13.
       internal static const ACCENT_NAMES:Array = ["CYAN","TEAL","AMBER","VIOLET","LIME","WHITE","ROSE","ORANGE","SKY","GOLD","MINT","STEEL","DEEP BLUE"];
       private static const BINDABLE:String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/\\.,-=[]'`";
+      // Ten interface languages for Compact mode settings strings. American English is the source.
+      internal static const COMPACT_WORDS:Object = {
+         "en":{"compact":"COMPACT","optGlobal":"Global","optNormal":"Normal","optCompact":"Compact","powerCompact":"POWER LAYOUT","moduleCompact":"SELECTED MODULE LAYOUT","creditsCompact":"CREDITS LAYOUT","statsCompact":"BOTTOM BAR LAYOUT","browserCompact":"PARTS WINDOW LAYOUT","cardDesc":"Global follows the Compact toggle at the top. Normal or Compact overrides it.","cardMore":"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card."},
+         "de":{"compact":"KOMPAKT","optGlobal":"Global","optNormal":"Normal","optCompact":"Kompakt","powerCompact":"ENERGIE-LAYOUT","moduleCompact":"MODUL-LAYOUT","creditsCompact":"CREDITS-LAYOUT","statsCompact":"UNTERE LEISTE","browserCompact":"TEILEFENSTER-LAYOUT","cardDesc":"Global folgt dem Kompakt-Schalter oben. Normal oder Kompakt \u00fcberschreibt ihn.","cardMore":"Global folgt dem KOMPAKT-Schalter oben in den Einstellungen. Normal nutzt immer die volle Karte. Kompakt nutzt immer die kompakte Karte."},
+         "fr":{"compact":"COMPACT","optGlobal":"Global","optNormal":"Normal","optCompact":"Compact","powerCompact":"AFFICHAGE \u00c9NERGIE","moduleCompact":"AFFICHAGE MODULE","creditsCompact":"AFFICHAGE CR\u00c9DITS","statsCompact":"AFFICHAGE BARRE BAS","browserCompact":"AFFICHAGE PI\u00c8CES","cardDesc":"Global suit le bouton Compact en haut. Normal ou Compact le remplace.","cardMore":"Global suit le bouton COMPACT en haut des param\u00e8tres. Normal affiche toujours la carte compl\u00e8te. Compact affiche toujours la carte compacte."},
+         "it":{"compact":"COMPATTO","optGlobal":"Globale","optNormal":"Normale","optCompact":"Compatto","powerCompact":"LAYOUT ENERGIA","moduleCompact":"LAYOUT MODULO","creditsCompact":"LAYOUT CREDITI","statsCompact":"LAYOUT BARRA INFERIORE","browserCompact":"LAYOUT FINESTRA PARTI","cardDesc":"Globale segue l'interruttore Compatto in alto. Normale o Compatto lo sostituisce.","cardMore":"Globale segue l'interruttore COMPATTO in cima alle impostazioni. Normale usa sempre la scheda completa. Compatto usa sempre la scheda compatta."},
+         "es":{"compact":"COMPACTO","optGlobal":"Global","optNormal":"Normal","optCompact":"Compacto","powerCompact":"DISE\u00d1O DE ENERG\u00cdA","moduleCompact":"DISE\u00d1O DE M\u00d3DULO","creditsCompact":"DISE\u00d1O DE CR\u00c9DITOS","statsCompact":"DISE\u00d1O BARRA INFERIOR","browserCompact":"DISE\u00d1O DE PIEZAS","cardDesc":"Global sigue el interruptor Compacto arriba. Normal o Compacto lo anula.","cardMore":"Global sigue el interruptor COMPACTO arriba en Ajustes. Normal siempre usa la tarjeta completa. Compacto siempre usa la tarjeta compacta."},
+         "es-mx":{"compact":"COMPACTO","optGlobal":"Global","optNormal":"Normal","optCompact":"Compacto","powerCompact":"DISE\u00d1O DE ENERG\u00cdA","moduleCompact":"DISE\u00d1O DE M\u00d3DULO","creditsCompact":"DISE\u00d1O DE CR\u00c9DITOS","statsCompact":"DISE\u00d1O BARRA INFERIOR","browserCompact":"DISE\u00d1O DE PIEZAS","cardDesc":"Global sigue el interruptor Compacto arriba. Normal o Compacto lo anula.","cardMore":"Global sigue el interruptor COMPACTO en la parte superior de Ajustes. Normal siempre usa la tarjeta completa. Compacto siempre usa la tarjeta compacta."},
+         "ja":{"compact":"\u30b3\u30f3\u30d1\u30af\u30c8","optGlobal":"\u30b0\u30ed\u30fc\u30d0\u30eb","optNormal":"\u901a\u5e38","optCompact":"\u30b3\u30f3\u30d1\u30af\u30c8","powerCompact":"\u30d1\u30ef\u30fc\u8868\u793a","moduleCompact":"\u9078\u629e\u30e2\u30b8\u30e5\u30fc\u30eb\u8868\u793a","creditsCompact":"\u30af\u30ec\u30b8\u30c3\u30c8\u8868\u793a","statsCompact":"\u4e0b\u90e8\u30d0\u30fc\u8868\u793a","browserCompact":"\u30d1\u30fc\u30c4\u4e00\u89a7\u8868\u793a","cardDesc":"\u30b0\u30ed\u30fc\u30d0\u30eb\u306f\u4e0a\u90e8\u306e\u30b3\u30f3\u30d1\u30af\u30c8\u8a2d\u5b9a\u306b\u5f93\u3044\u307e\u3059\u3002\u901a\u5e38\u307e\u305f\u306f\u30b3\u30f3\u30d1\u30af\u30c8\u3067\u500b\u5225\u8a2d\u5b9a\u3067\u304d\u307e\u3059\u3002","cardMore":"\u30b0\u30ed\u30fc\u30d0\u30eb\u306f\u8a2d\u5b9a\u4e0a\u90e8\u306e\u30b3\u30f3\u30d1\u30af\u30c8\u5207\u66ff\u306b\u5f93\u3044\u307e\u3059\u3002\u901a\u5e38\u306f\u5e38\u306b\u901a\u5e38\u30ab\u30fc\u30c9\u3001\u30b3\u30f3\u30d1\u30af\u30c8\u306f\u5e38\u306b\u30b3\u30f3\u30d1\u30af\u30c8\u30ab\u30fc\u30c9\u3092\u4f7f\u3044\u307e\u3059\u3002"},
+         "pl":{"compact":"KOMPAKT","optGlobal":"Globalnie","optNormal":"Normalny","optCompact":"Kompaktowy","powerCompact":"UK\u0141AD ZASILANIA","moduleCompact":"UK\u0141AD MODU\u0141U","creditsCompact":"UK\u0141AD KREDYT\u00d3W","statsCompact":"UK\u0141AD DOLNEGO PASKA","browserCompact":"UK\u0141AD OKNA CZ\u0118\u015aCI","cardDesc":"Globalnie pod\u0105\u017ca za prze\u0142\u0105cznikiem Kompakt u g\u00f3ry. Normalny lub Kompaktowy go nadpisuje.","cardMore":"Globalnie pod\u0105\u017ca za prze\u0142\u0105cznikiem KOMPAKT u g\u00f3ry ustawie\u0144. Normalny zawsze u\u017cywa pe\u0142nej karty. Kompaktowy zawsze u\u017cywa karty kompaktowej."},
+         "pt-br":{"compact":"COMPACTO","optGlobal":"Global","optNormal":"Normal","optCompact":"Compacto","powerCompact":"LAYOUT DE ENERGIA","moduleCompact":"LAYOUT DO M\u00d3DULO","creditsCompact":"LAYOUT DE CR\u00c9DITOS","statsCompact":"LAYOUT BARRA INFERIOR","browserCompact":"LAYOUT DE PE\u00c7AS","cardDesc":"Global segue o bot\u00e3o Compacto no topo. Normal ou Compacto substitui para este cart\u00e3o.","cardMore":"Global segue o bot\u00e3o COMPACTO no topo das configura\u00e7\u00f5es. Normal sempre usa o cart\u00e3o completo. Compacto sempre usa o cart\u00e3o compacto."},
+         "zh-cn":{"compact":"\u7d27\u51d1","optGlobal":"\u5168\u5c40","optNormal":"\u6807\u51c6","optCompact":"\u7d27\u51d1","powerCompact":"\u80fd\u91cf\u5361\u5e03\u5c40","moduleCompact":"\u6240\u9009\u6a21\u5757\u5e03\u5c40","creditsCompact":"\u4fe1\u7528\u70b9\u5e03\u5c40","statsCompact":"\u5e95\u90e8\u72b6\u6001\u680f\u5e03\u5c40","browserCompact":"\u90e8\u4ef6\u7a97\u53e3\u5e03\u5c40","cardDesc":"\u5168\u5c40\u8ddf\u968f\u9876\u90e8\u7684\u7d27\u51d1\u5f00\u5173\u3002\u6807\u51c6\u6216\u7d27\u51d1\u53ef\u4e3a\u6b64\u5361\u7247\u5355\u72ec\u8986\u76d6\u3002","cardMore":"\u5168\u5c40\u8ddf\u968f\u8bbe\u7f6e\u9876\u90e8\u7684\u7d27\u51d1\u5f00\u5173\u3002\u6807\u51c6\u59cb\u7ec8\u4f7f\u7528\u5b8c\u6574\u5361\u7247\uff0c\u7d27\u51d1\u59cb\u7ec8\u4f7f\u7528\u7d27\u51d1\u5361\u7247\u3002"}
+      };
+
+      internal static function mapLang(param1:String):String
+      {
+         var code:String = param1 == null ? "" : String(param1).toLowerCase();
+         if(code == "jp") { return "ja"; }
+         if(code == "pt" || code == "ptbr" || code == "pt_br") { return "pt-br"; }
+         if(code == "zh" || code == "zhhans" || code == "zh_cn" || code == "zh-hans") { return "zh-cn"; }
+         if(code == "esmx" || code == "latam" || code == "es_mx") { return "es-mx"; }
+         return COMPACT_WORDS[code] != null ? code : "en";
+      }
+
+      internal static function phrase(param1:String, param2:String):String
+      {
+         var table:Object = COMPACT_WORDS[mapLang(param1)];
+         if(table == null) { table = COMPACT_WORDS["en"]; }
+         var text:String = table[param2] != null ? String(table[param2]) : "";
+         if(text.length == 0 && COMPACT_WORDS["en"][param2] != null) { text = String(COMPACT_WORDS["en"][param2]); }
+         return text;
+      }
+
+      private var lang:String = "";
+
+      private function playerLang():String
+      {
+         if(this.lang.length > 0) { return this.lang; }
+         var raw:String = "";
+         try { raw = String(Capabilities.language); }
+         catch(e:Error) { raw = ""; }
+         this.lang = mapLang(raw);
+         return this.lang;
+      }
+
+      private function tr(param1:String):String
+      {
+         return phrase(this.playerLang(),param1);
+      }
+
+
       private static var PAGES:Array;
       private static var ROWS:Array;
 
@@ -99,11 +151,16 @@ package
             // A row with h starts a section of its page: a caption, a rule and its own box
             // (paintBody), as a row with h does in the HUD's Settings (hz51_draw.as).
             {p:"panels",h:"CARDS AND BARS",k:"Power",n:"POWER",d:"The power pips card starts open.",more:"The power pips card starts open when you enter the ship builder.",kind:"panel"},
+            {p:"panels",k:"PowerCompact",n:"POWER LAYOUT",trKey:"powerCompact",d:"Global follows the Compact toggle at the top. Normal or Compact overrides it.",more:"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card.",kind:"drop"},
             {p:"panels",k:"Module",n:"SELECTED MODULE",d:"The card for the part under the cursor starts open.",more:"The card for the part under the cursor starts open.",kind:"panel"},
+            {p:"panels",k:"ModuleCompact",n:"SELECTED MODULE LAYOUT",trKey:"moduleCompact",d:"Global follows the Compact toggle at the top. Normal or Compact overrides it.",more:"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card.",kind:"drop"},
             {p:"panels",k:"Credits",n:"CREDITS",d:"The credits card starts open.",more:"The credits card starts open.",kind:"panel"},
+            {p:"panels",k:"CreditsCompact",n:"CREDITS LAYOUT",trKey:"creditsCompact",d:"Global follows the Compact toggle at the top. Normal or Compact overrides it.",more:"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card.",kind:"drop"},
             {p:"panels",k:"Stats",n:"STATS",d:"The stats bar starts open.",more:"The stats bar starts open.",kind:"panel"},
+            {p:"panels",k:"StatsCompact",n:"BOTTOM BAR LAYOUT",trKey:"statsCompact",d:"Global follows the Compact toggle at the top. Normal or Compact overrides it.",more:"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card.",kind:"drop"},
             {p:"panels",k:"Hints",n:"HINTS",d:"The hints card starts open.",more:"The hints card starts open.",kind:"panel"},
             {p:"panels",h:"PARTS WINDOW",k:"Browser",n:"BROWSER",d:"The parts browser starts open.",more:"The parts browser starts open.",kind:"panel"},
+            {p:"panels",k:"BrowserCompact",n:"PARTS WINDOW LAYOUT",trKey:"browserCompact",d:"Global follows the Compact toggle at the top. Normal or Compact overrides it.",more:"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card.",kind:"drop"},
             {p:"panels",k:"browserw",n:"PARTS WINDOW WIDTH",d:"How wide the parts window is. Default is the built-in width.",more:"How wide the parts window is. Each step adds about one column. Default is the built-in width. It stays on the screen.",kind:"step"},
             {p:"panels",k:"browserh",n:"PARTS WINDOW HEIGHT",d:"How tall the parts window is. Fill ends it just above the prompt bar.",more:"How tall the parts window is. Default is the built-in height. Each step shows about two more rows. Fill takes all the room down to the prompt bar, and more when the Stats bar is folded. It never covers the prompt bar.",kind:"step"},
             {p:"panels",k:"BrowserCategories",n:"CATEGORIES",d:"The Categories part of the parts window is open.",more:"The Categories part of the parts window's header is open. Off folds it to a chip in the header. The same as its own fold arrow.",kind:"sub"},
@@ -154,7 +211,7 @@ package
             open[String(HorizonShipBuilder.SUBPANELS[i])] = h.collapsed[String(HorizonShipBuilder.SUBPANELS[i])] != true;
             i++;
          }
-         return {"accent":h.accent,"hex":h.accentHex,"follow":h.follow,"opacity":h.opacity,"margin":h.margin,"browserw":h.browserWidth,"browserh":h.browserHeight,"scale":h.uiScale,"density":h.density,"bymaker":h.groupMode,"remember":h.rememberLayout,"partmenu":h.partMenu,"notice":h.showConflict,"probeui":h.probeOverlay,"keyhide":h.keyHide,"keyfind":h.keyFind,"keyassign":h.keyAssign,"open":open,"start":start,"cols":this.copyFields(h.columnSets),"lay":this.copyFields(h.lay),"barDx":h.barDx,"barDy":h.barDy};
+         return {"accent":h.accent,"hex":h.accentHex,"follow":h.follow,"opacity":h.opacity,"compact":h.compact == true,"cardCompact":this.copyFields(h.cardCompact),"margin":h.margin,"browserw":h.browserWidth,"browserh":h.browserHeight,"scale":h.uiScale,"density":h.density,"bymaker":h.groupMode,"remember":h.rememberLayout,"partmenu":h.partMenu,"notice":h.showConflict,"probeui":h.probeOverlay,"keyhide":h.keyHide,"keyfind":h.keyFind,"keyassign":h.keyAssign,"open":open,"start":start,"cols":this.copyFields(h.columnSets),"lay":this.copyFields(h.lay),"barDx":h.barDx,"barDy":h.barDy};
       }
 
       private function copyFields(param1:Object):Object
@@ -289,8 +346,8 @@ package
          var cx:Number = ax - 8 - cw;
          k.fill(g,cx,11,cw,30,15,HsbKit.TEXT,0.04);
          k.outline(g,cx,11,cw,30,15,HsbKit.TEXT,0.16,1);
-         k.label(this,cx + 12,18,"COMPACT",11,HsbKit.LABEL,true,0.8);
-         this.switchAt(cx + cw - 8,26,this.hsb.density != "detailed",true);
+         k.label(this,cx + 12,18,this.tr("compact"),11,HsbKit.LABEL,true,0.8);
+         this.switchAt(cx + cw - 8,26,this.hsb.compact == true,true);
          this.hit(cx,11,cw,30,"compact");
          var fw:Number = Math.min(220,Math.max(120,cx - pillX - pillW - 24));
          var fx:Number = pillX + pillW + 16;
@@ -552,6 +609,7 @@ package
 
       private function rowName(param1:Object):String
       {
+         if(param1.trKey != null) { return this.tr(String(param1.trKey)); }
          if(String(param1.k) == "about") { return "HORIZON SHIP BUILDER  \u00B7  " + HorizonShipBuilder.VERSION; }
          if(String(param1.k) == "sources")
          {
@@ -562,6 +620,7 @@ package
 
       private function rowDesc(param1:Object):String
       {
+         if(param1.trKey != null) { return this.tr("cardDesc"); }
          if(String(param1.k) == "newcat")
          {
             if(this.editing == "newcat") { return this.editText.length > 0 ? this.editText : "Type a name, then Enter"; }
@@ -741,7 +800,7 @@ package
          k.hline(g,x + 14 + hd.width + 8,dy + 16,Math.max(8,this.px(196) - 36 - hd.width),k.accent,0.28);
          var name:String = row != null ? this.rowName(row) : String(PAGES[this.page].l);
          k.label(this,x + 14,dy + 28,name,13,HsbKit.TEXT,true,0.6,this.px(196) - 36);
-         var more:String = row != null ? String(row.more) : String(PAGES[this.page].s);
+         var more:String = row != null ? (row.trKey != null ? this.tr("cardMore") : String(row.more)) : String(PAGES[this.page].s);
          if(this.selKind == "ok") { more = "OK writes the changes into your settings."; }
          if(this.selKind == "cancel") { more = "Cancel puts back the settings from when this window opened."; }
          var body:TextField = k.text(13,HsbKit.LABEL,false,0);
@@ -1107,6 +1166,12 @@ package
          if(param1 == "browserh") { return h.browserHeight >= HsbBrowser.MAX_H ? "Fill" : (h.browserHeight > 0 ? String(h.browserHeight) : "Default"); }
          if(param1 == "scale") { return h.uiScale.toFixed(2).replace(/0$/,""); }
          if(param1 == "density") { return h.density == "detailed" ? "Detailed" : "Compact"; }
+         var cid:String = HorizonShipBuilder.compactCardKey(param1);
+         if(cid.length > 0)
+         {
+            var cv:int = h.cardCompact != null && h.cardCompact[cid] != null ? int(h.cardCompact[cid]) : -1;
+            return cv == 1 ? this.tr("optCompact") : (cv == 0 ? this.tr("optNormal") : this.tr("optGlobal"));
+         }
          if(param1 == "bymaker") { return h.groupCaption(); }
          if(param1 == "accent")
          {
@@ -1280,6 +1345,12 @@ package
             out.push({"label":"Compact","value":"compact"});
             out.push({"label":"Detailed","value":"detailed"});
          }
+         else if(HorizonShipBuilder.compactCardKey(param1).length > 0)
+         {
+            out.push({"label":this.tr("optGlobal"),"value":-1});
+            out.push({"label":this.tr("optNormal"),"value":0});
+            out.push({"label":this.tr("optCompact"),"value":1});
+         }
          else if(param1 == "bymaker")
          {
             out.push({"label":"Off","value":"off"});
@@ -1310,7 +1381,7 @@ package
       // Dependencies: dropValue, dropIndex. Author: Moragar. Last modified: 2026-12-07.
       private function includeCurrent(param1:String, param2:Array):void
       {
-         if(param1 == "density" || param1 == "bymaker" || param1 == "accent") { return; }
+         if(param1 == "density" || param1 == "bymaker" || param1 == "accent" || HorizonShipBuilder.compactCardKey(param1).length > 0) { return; }
          if(this.dropIndex(param1,param2) >= 0) { return; }
          var n:Number = Number(this.dropValue(param1));
          if(isNaN(n)) { return; }
@@ -1334,6 +1405,8 @@ package
          if(param1 == "margin") { return h.margin; }
          if(param1 == "scale") { return h.uiScale; }
          if(param1 == "density") { return h.density == "detailed" ? "detailed" : "compact"; }
+         var cid:String = HorizonShipBuilder.compactCardKey(param1);
+         if(cid.length > 0) { return h.cardCompact != null && h.cardCompact[cid] != null ? int(h.cardCompact[cid]) : -1; }
          if(param1 == "bymaker") { return h.groupMode; }
          if(param1 == "accent") { return h.follow && h.coreFound ? -1 : h.accent; }
          return null;
@@ -1384,6 +1457,15 @@ package
          {
             h.density = String(param2) == "detailed" ? "detailed" : "compact";
             h.mark("Browser");
+         }
+         else if(HorizonShipBuilder.compactCardKey(param1).length > 0)
+         {
+            var cid:String = HorizonShipBuilder.compactCardKey(param1);
+            var cv:int = int(param2);
+            if(cv < -1 || cv > 1) { cv = -1; }
+            if(h.cardCompact == null) { h.cardCompact = {}; }
+            h.cardCompact[cid] = cv;
+            if(h.syncCompactCache != null) { h.syncCompactCache(); }
          }
          else if(param1 == "bymaker")
          {
@@ -1476,7 +1558,13 @@ package
             if(h.browser != null) { h.browser.invalidate(); }
          }
          else if(param1 == "probeui") { h.setProbeOverlay(!h.probeOverlay); }
-         else if(param1 == "compact") { this.step("density",1); }
+         else if(param1 == "compact")
+         {
+            h.compact = !h.compact;
+            if(h.syncCompactCache != null) { h.syncCompactCache(); }
+            h.restyle();
+            h.place();
+         }
       }
 
       private function setKey(param1:String, param2:String):void
@@ -1566,6 +1654,16 @@ package
          if(int(b.margin) != h.margin) { h.setSetting("Layout","ScreenMargin",String(h.margin)); }
          if(int(b.browserw) != h.browserWidth) { h.setSetting("Layout","BrowserWidth",h.browserWidth > 0 ? String(h.browserWidth) : "0"); }
          if(int(b.browserh) != h.browserHeight) { h.setSetting("Layout","BrowserHeight",h.browserHeight > 0 ? String(h.browserHeight) : "0"); }
+         if((b.compact == true) != (h.compact == true)) { h.setSetting("Style","Compact",h.compact ? "1" : "0"); }
+         var ci:int = 0;
+         while(ci < HorizonShipBuilder.COMPACT_CARDS.length)
+         {
+            var cid:String = String(HorizonShipBuilder.COMPACT_CARDS[ci]);
+            var wasC:int = b.cardCompact != null && b.cardCompact[cid] != null ? int(b.cardCompact[cid]) : -1;
+            var nowC:int = h.cardCompact != null && h.cardCompact[cid] != null ? int(h.cardCompact[cid]) : -1;
+            if(wasC != nowC) { h.setSetting("Panels",cid + "Compact",String(nowC)); }
+            ci++;
+         }
          if(Number(b.scale) != h.uiScale) { h.setSetting("Layout","UiScale",h.uiScale.toFixed(2)); }
          if(String(b.density) != h.density) { h.setSetting("Layout","Density",h.density); }
          if(String(b.bymaker) != h.groupMode) { h.setSetting("Layout","GroupByMaker",h.groupMode); }
@@ -1627,6 +1725,9 @@ package
          h.accentHex = String(b.hex);
          h.follow = b.follow == true;
          h.opacity = Number(b.opacity);
+         h.compact = b.compact == true;
+         this.restoreFields(h.cardCompact,b.cardCompact);
+         if(h.syncCompactCache != null) { h.syncCompactCache(); }
          h.margin = int(b.margin);
          h.browserWidth = int(b.browserw);
          h.browserHeight = int(b.browserh);
@@ -1678,6 +1779,12 @@ package
          if(param2 == "AccentColor") { h.accent = int(param3); h.follow = false; }
          else if(param2 == "AccentHex") { h.accentHex = param3; }
          else if(param2 == "CardOpacity") { h.opacity = Number(param3); }
+         else if(param2 == "Compact") { h.compact = param3 == "1"; }
+         else if(HorizonShipBuilder.compactCardKey(param2).length > 0)
+         {
+            if(h.cardCompact == null) { h.cardCompact = {}; }
+            h.cardCompact[HorizonShipBuilder.compactCardKey(param2)] = int(param3);
+         }
          else if(param2 == "ScreenMargin") { h.margin = int(param3); }
          else if(param2 == "BrowserWidth") { h.browserWidth = int(param3); }
          else if(param2 == "BrowserHeight") { h.browserHeight = int(param3); }
@@ -1712,7 +1819,7 @@ package
       // The pairs are the whitelist defaults; applyDefault only changes memory.
       private function resetAll():void
       {
-         var pairs:Array = [["Style","AccentColor","9"],["Style","AccentHex",""],["Style","CardOpacity","1.00"],["Layout","ScreenMargin","34"],["Layout","BrowserWidth","0"],["Layout","BrowserHeight","0"],["Layout","UiScale","1.00"],["Layout","Density","compact"],["Layout","GroupByMaker","both"],["Layout","RememberLayout","1"],["Layout","PartMenu","1"],["Notices","ShowConflictNotice","1"],["Debug","ProbeOverlay","0"],["Keys","HideAll","H"],["Keys","Find","/"],["Keys","Assign","N"]];
+         var pairs:Array = [["Style","AccentColor","9"],["Style","AccentHex",""],["Style","CardOpacity","1.00"],["Style","Compact","0"],["Panels","PowerCompact","-1"],["Panels","ModuleCompact","-1"],["Panels","CreditsCompact","-1"],["Panels","StatsCompact","-1"],["Panels","BrowserCompact","-1"],["Layout","ScreenMargin","34"],["Layout","BrowserWidth","0"],["Layout","BrowserHeight","0"],["Layout","UiScale","1.00"],["Layout","Density","compact"],["Layout","GroupByMaker","both"],["Layout","RememberLayout","1"],["Layout","PartMenu","1"],["Notices","ShowConflictNotice","1"],["Debug","ProbeOverlay","0"],["Keys","HideAll","H"],["Keys","Find","/"],["Keys","Assign","N"]];
          var h:HorizonShipBuilder = this.hsb;
          var p:int = 0;
          while(p < pairs.length)
@@ -1741,6 +1848,7 @@ package
          this.resetPending = true;
          this.scaleX = 1;
          this.scaleY = 1;
+         if(h.syncCompactCache != null) { h.syncCompactCache(); }
          h.restyle();
          if(h.browser != null) { h.browser.afterPills(); }
          h.place();

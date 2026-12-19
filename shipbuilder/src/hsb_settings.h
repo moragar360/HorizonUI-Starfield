@@ -131,6 +131,27 @@ inline bool ParseFlag(std::string_view text, std::string& out)
 	return false;
 }
 
+inline bool ParseCompactChoice(std::string_view text, std::string& out)
+{
+	if (text == "-1" || text == "0" || text == "1") {
+		out = std::string(text);
+		return true;
+	}
+	return false;
+}
+
+inline bool CanonCompactPanelId(std::string_view key, std::string& out)
+{
+	static constexpr std::string_view kCompactPanels[] = {"PowerCompact", "ModuleCompact", "CreditsCompact", "StatsCompact", "BrowserCompact"};
+	for (const auto name : kCompactPanels) {
+		if (EqualsFold(key, name)) {
+			out = std::string(name);
+			return true;
+		}
+	}
+	return false;
+}
+
 inline bool CanonPanelId(std::string_view key, std::string& out)
 {
 	// The last three are the parts window's header sub-panels (Categories, Search,
@@ -267,6 +288,12 @@ inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std
 			out.isDefault = n == 100;
 			return true;
 		}
+		if (EqualsFold(key, "Compact")) {
+			if (!ParseFlag(value, out.value)) return false;
+			out.key = "Compact";
+			out.isDefault = out.value == "0";
+			return true;
+		}
 		return false;
 	}
 	if (EqualsFold(section, "Layout")) {
@@ -358,6 +385,11 @@ inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std
 	}
 	if (EqualsFold(section, "Panels")) {
 		out.section = "Panels";
+		if (CanonCompactPanelId(key, out.key)) {
+			if (!ParseCompactChoice(value, out.value)) return false;
+			out.isDefault = out.value == "-1";
+			return true;
+		}
 		if (!CanonPanelId(key, out.key) || !ParseFlag(value, out.value)) return false;
 		out.isDefault = out.value == "1";
 		return true;

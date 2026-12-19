@@ -125,6 +125,10 @@ package
       // them (mockup 1: 96, 43 and 11 px). HsbBrowser.fitHeight reads them to end the browser
       // 10 px above the hints, as the mockup does (883 and 893).
       internal static const STATS_HEIGHT:Number = 96;
+      internal static const STATS_HEIGHT_COMPACT:Number = 54;
+      internal static const STAT_TITLE_SIZE_COMPACT:int = 13;
+      internal static const STAT_VALUE_SIZE_COMPACT:int = 16;
+      internal static const COMPACT_CARDS:Array = ["Power","Module","Credits","Stats","Browser"];
       // The stats bar's titles and values (v7: larger, both centered in each column). The
       // value steps down to fit a narrow column, never below STAT_VALUE_MIN.
       internal static const STAT_TITLE_SIZE:int = 14;
@@ -183,6 +187,10 @@ package
       internal var coreAccent:int = -1;
       internal var coreHex:String = "";
       internal var opacity:Number = 1;
+      // Style/Compact (global default off) and per-card overrides (-1 = Global, 0 = Normal, 1 = Compact).
+      internal var compact:Boolean = false;
+      internal var cardCompact:Object = {"Power":-1,"Module":-1,"Credits":-1,"Stats":-1,"Browser":-1};
+      private var compactResolved:Object = {"Power":false,"Module":false,"Credits":false,"Stats":false,"Browser":false};
       internal var margin:int = 34;
       // 0 uses the built-in parts-browser width. A saved width is in card pixels.
       internal var browserWidth:int = 0;
@@ -2238,6 +2246,33 @@ package
          this.setSetting("Layout","GroupByMaker",this.groupMode);
       }
 
+      // Purpose: map a [Panels] compact override key (e.g. "PowerCompact") to its card id.
+      internal static function compactCardKey(param1:String):String
+      {
+         if(param1 == null || param1.length <= 7 || param1.substr(param1.length - 7) != "Compact") { return ""; }
+         var id:String = param1.substring(0,param1.length - 7);
+         return COMPACT_CARDS.indexOf(id) >= 0 ? id : "";
+      }
+
+      // Purpose: recompute the cached per-card compact flags once when settings change.
+      // Never called per frame; paint functions read compactResolved directly.
+      internal function syncCompactCache():void
+      {
+         var i:int = 0;
+         while(i < COMPACT_CARDS.length)
+         {
+            var id:String = String(COMPACT_CARDS[i]);
+            var v:int = this.cardCompact != null && this.cardCompact[id] != null ? int(this.cardCompact[id]) : -1;
+            this.compactResolved[id] = v == 1 || (v < 0 && this.compact);
+            i++;
+         }
+      }
+
+      internal function isCompact(param1:String):Boolean
+      {
+         return this.compactResolved != null && this.compactResolved[param1] == true;
+      }
+
       private function applyKey(param1:String, param2:String):void
       {
          var v:String = param2;
@@ -2267,6 +2302,7 @@ package
             case "starfiles": this.starFiles = v == "1"; break;
             case "keys": if(v == "0") { this.keyArrange = "0"; } break;
             case "opacity": this.opacity = clampNum(Number(v),0.4,1,1); break;
+            case "compact": this.compact = v == "1"; this.syncCompactCache(); break;
             case "scale": this.uiScale = clampNum(Number(v),0.8,1.3,1); break;
             case "density": this.density = v == "detailed" ? "detailed" : "compact"; break;
             case "bymaker": this.groupMode = groupWord(v); break;
@@ -2287,7 +2323,18 @@ package
             case "ArrangeBarX": this.barDx = Number(v); break;
             case "ArrangeBarY": this.barDy = Number(v); break;
             default:
-               if(param1.indexOf("panel.") == 0) { this.startOpen[param1.substring(6)] = v != "0"; }
+               if(param1.indexOf("panel.") == 0)
+               {
+                  var pkey:String = param1.substring(6);
+                  var cid:String = compactCardKey(pkey);
+                  if(cid.length > 0)
+                  {
+                     var cv:int = v == "1" ? 1 : (v == "0" ? 0 : -1);
+                     this.cardCompact[cid] = cv;
+                     this.syncCompactCache();
+                  }
+                  else { this.startOpen[pkey] = v != "0"; }
+               }
                else if(param1.indexOf("col.") == 0) { if(HsbJson.safeKey(param1.substring(4))) { this.columnSets[param1.substring(4)] = v; } }
                else { this.lay[param1] = v; }
          }
@@ -3995,14 +4042,32 @@ package
          if(this.browser.collapsed) { this.browser.x = r.x + r.width - 12 - this.browser.boxW * sc; }
          this.colors.x = right - this.colors.boxW * sc;
          this.colors.y = top;
-         // The credits card sits left of the parts window's built-in width.
-         var slot:Number = HsbBrowser.builtWidth(this.kit.lrg) * sc;
-         this.credits.x = right - slot - 13 - this.credits.boxW * sc;
-         this.credits.y = top + 1;
-         if(this.folded("Credits")) { this.credits.x = right - slot - 13 - (this.kit.lrg ? 400 : 363) * sc; }
-         this.cluster.x = this.credits.x - 5 - this.cluster.boxW * sc;
-         if(this.folded("Credits")) { this.cluster.x = this.credits.x - 5 - this.cluster.boxW * sc; }
-         this.cluster.y = top;
+         // The credits card sits left of the parts window's built-in width in Normal mode.
+         // In Compact mode, Credits tucks beside Power and the top cluster centers cleanly.
+         var slot:Number = HsbBrowser.builtWidth(this.kit.lrg,this.isCompact("Browser")) * sc;
+         if(this.isCompact("Credits") && !this.folded("Credits"))
+         {
+            var crX:Number = this.power.visible ? this.power.x + this.power.boxW * sc + 12 : left;
+            this.credits.x = crX;
+            this.credits.y = top + 1;
+            var clW:Number = this.cluster.boxW * sc;
+            var clX:Number = r.x + (r.width - clW) / 2;
+            var minClX:Number = this.credits.x + this.credits.boxW * sc + 12;
+            var maxClX:Number = right - slot - 12 - clW;
+            if(clX < minClX) { clX = minClX; }
+            if(maxClX >= minClX && clX > maxClX) { clX = maxClX; }
+            this.cluster.x = clX;
+            this.cluster.y = top;
+         }
+         else
+         {
+            this.credits.x = right - slot - 13 - this.credits.boxW * sc;
+            this.credits.y = top + 1;
+            if(this.folded("Credits")) { this.credits.x = right - slot - 13 - (this.kit.lrg ? 400 : 363) * sc; }
+            this.cluster.x = this.credits.x - 5 - this.cluster.boxW * sc;
+            if(this.folded("Credits")) { this.cluster.x = this.credits.x - 5 - this.cluster.boxW * sc; }
+            this.cluster.y = top;
+         }
          this.stats.x = right + 1 - this.stats.boxW * sc;
          this.stats.y = bottom - this.stats.boxH * sc;
          if(this.folded("Stats")) { this.stats.x = r.x + (r.width - this.stats.boxW * sc) / 2; this.stats.y = r.y + r.height - 28 - this.stats.boxH * sc; }
@@ -4125,6 +4190,11 @@ package
             b.boxH = pillH;
             return;
          }
+         if(this.isCompact("Power"))
+         {
+            this.paintPowerCompact(b,p,s,names,assigned,total);
+            return;
+         }
          var h:Number = k.u(240);
          k.card(b.graphics,0,0,w,h);
          var title:TextField = k.text(14,k.accent,true,2);
@@ -4197,6 +4267,124 @@ package
          b.add(el,ev.x - 8 - el.width + 2,rowY + 2);
          b.boxW = w;
          b.boxH = h;
+      }
+
+      // Purpose: Compact Power card (~36% shorter): shorter 12-pip meters and one slim footer
+      //    merging the reactor pips strip with class / REACTOR / EQUIP.
+      private function paintPowerCompact(param1:HsbBox, param2:Object, param3:Object, param4:Array, param5:int, param6:int):void
+      {
+         var k:HsbKit = this.kit;
+         var w:Number = k.lrg ? 368 : 330;
+         var h:Number = k.u(155);
+         k.card(param1.graphics,0,0,w,h);
+         var title:TextField = k.text(14,k.accent,true,1.6);
+         k.putCaps(title,"$POWER","POWER");
+         k.fit(title);
+         param1.add(title,14,10);
+         var btnX:Number = w - 12 - k.u(22);
+         this.collapseButton(param1,btnX,8,"dockU","power.close");
+         var aside:TextField = k.text(13,HsbKit.MUTED,false,0);
+         k.put(aside,param5 + " of " + param6 + " assigned");
+         k.fit(aside,Math.max(40,btnX - (title.x + title.width + 10) - 8));
+         param1.add(aside,title.x + title.width + 10,11);
+         var english:Array = ["W1","W2","W3","ENG","SHD","GRV"];
+         var mx:Number = 20;
+         var colW:Number = 32;
+         var step:Number = (w - 40 - colW) / 5;
+         var meterH:Number = k.u(64);
+         var my:Number = 34;
+         var i:int = 0;
+         while(i < param4.length)
+         {
+            var value:int = int(param2[param4[i]]);
+            var diff:int = int(param2[param4[i] + "Diff"]);
+            var x:Number = mx + i * step;
+            if(value > 0) { this.meterCompact(param1.gfx,x,my,colW,meterH,12,value,diff); }
+            else
+            {
+               k.outline(param1.gfx,x,my,colW,meterH,4,HsbKit.EDGE_HI,0.7);
+               k.hline(param1.gfx,x + 11,my + meterH / 2,10,HsbKit.DIM,1);
+            }
+            var lab:TextField = k.text(13,value > 0 ? HsbKit.TEXT : HsbKit.MUTED,value > 0,0.8,"center");
+            k.put(lab,english[i]);
+            lab.width = 48;
+            param1.add(lab,x + colW / 2 - 24,my + meterH + 3);
+            i++;
+         }
+         // Slim merged footer: divider, mini reactor pips strip on left, C / REACTOR / EQUIP on right.
+         var footH:Number = k.u(30);
+         var divY:Number = h - footH;
+         k.hline(param1.gfx,12,divY,w - 24,k.accent,0.16);
+         var midY:Number = divY + footH / 2;
+         var equip:Number = Number(param3.iWeaponPower) + Number(param3.iEnginePower) + Number(param3.iShieldPower);
+         var ev:TextField = k.text(13,HsbKit.TEXT,true);
+         k.put(ev,isNaN(equip) ? "" : HsbKit.num(equip));
+         k.fit(ev);
+         param1.add(ev,w - 14 - ev.width,midY - ev.height / 2);
+         var el:TextField = k.text(13,HsbKit.LABEL,false,0.6);
+         k.put(el,"EQUIP");
+         k.fit(el);
+         param1.add(el,ev.x - 5 - el.width,midY - el.height / 2);
+         var dot:TextField = k.text(13,HsbKit.MUTED,false,0);
+         k.put(dot,"·");
+         k.fit(dot);
+         param1.add(dot,el.x - 6 - dot.width,midY - dot.height / 2);
+         var rv:TextField = k.text(13,HsbKit.TEXT,true);
+         k.put(rv,HsbKit.num(param3.iReactorPower));
+         k.fit(rv);
+         param1.add(rv,dot.x - 6 - rv.width,midY - rv.height / 2);
+         var rl:TextField = k.text(13,HsbKit.LABEL,false,0.6);
+         k.putCaps(rl,"$REACTOR","REACTOR");
+         k.fit(rl);
+         param1.add(rl,rv.x - 5 - rl.width,midY - rl.height / 2);
+         var cls:String = this.reactorClass(int(param3.iReactorClass));
+         var leftLimit:Number = rl.x - 8;
+         if(cls.length > 0)
+         {
+            var capSz:Number = k.u(18);
+            var chipX:Number = rl.x - capSz - 6;
+            k.keycap(param1,chipX,midY - capSz / 2,cls,k.accent,capSz);
+            leftLimit = chipX - 8;
+         }
+         var stripW:Number = Math.max(0,leftLimit - 14);
+         var pips:int = Math.min(30,Math.max(0,param6));
+         if(pips > 0 && stripW >= 16)
+         {
+            var pipGap:Number = 1.4;
+            var pipW:Number = Math.max(1.5,Math.min(3,(stripW - (pips - 1) * pipGap) / pips));
+            var drawn:int = Math.min(pips,int((stripW + pipGap) / (pipW + pipGap)));
+            i = 0;
+            while(i < drawn)
+            {
+               k.fill(param1.gfx,14 + i * (pipW + pipGap),midY - 4.5,pipW,9,1,i < param5 ? k.accent : k.accentDim(0.22),1);
+               i++;
+            }
+         }
+         param1.boxW = w;
+         param1.boxH = h;
+      }
+
+      private function meterCompact(param1:Graphics, param2:Number, param3:Number, param4:Number, param5:Number, param6:int, param7:int, param8:int):void
+      {
+         var lit:int = param8 > 0 ? param7 - param8 : param7;
+         var extra:int = Math.abs(param8);
+         if(lit + extra > param6)
+         {
+            if(lit > param6) { lit = param6; }
+            extra = param6 - lit;
+         }
+         var gap:Number = 1.6;
+         var barH:Number = (param5 - (param6 - 1) * gap) / param6;
+         var n:int = 0;
+         while(n < param6)
+         {
+            var color:uint = this.kit.accentDim(0.22);
+            if(n < lit) { color = this.kit.accent; }
+            else if(n < lit + extra) { color = param8 < 0 ? HsbKit.RED : HsbKit.GREEN; }
+            var by:Number = param3 + param5 - (n + 1) * barH - n * gap;
+            this.kit.fill(param1,param2 + 2,by,param4 - 4,barH,1,color,1);
+            n++;
+         }
       }
 
       // The vanilla meter: value-diff bars lit, |diff| bars as the add or remove state, the rest
@@ -4286,6 +4474,11 @@ package
             b.hit(0,0,pw,ph,"module.open");
             b.boxW = pw;
             b.boxH = ph;
+            return;
+         }
+         if(this.isCompact("Module"))
+         {
+            this.paintCardCompact(b,data,own);
             return;
          }
          var inner:Number = w - pad * 2;
@@ -4477,6 +4670,152 @@ package
          b.boxH = h;
       }
 
+      // Purpose: Compact Selected Module card (~49% shorter): inline ASSIGN pill,
+      //    dense 2-column stat grid (VALUE and MASS folded in), no flavor description,
+      //    slim change-cost footer.
+      private function paintCardCompact(param1:HsbBox, param2:Object, param3:Boolean):void
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = param1.gfx;
+         var w:Number = k.lrg ? 368 : 330;
+         var pad:Number = 14;
+         var inner:Number = w - pad * 2;
+         var head:TextField = k.text(13,k.accent,true,1.6);
+         k.putCaps(head,"$SELECTED MODULE","SELECTED MODULE");
+         k.fit(head);
+         param1.add(head,pad,10);
+         this.collapseButton(param1,w - pad - k.u(22),8,"dockL","module.close");
+         var y:Number = 10 + head.height + 6;
+         // Module name + inline ASSIGN pill on the right.
+         var assignW:Number = k.buttonWidth("ASSIGN",58);
+         var assignH:Number = k.u(24);
+         var nameW:Number = Math.max(80,inner - 10 - assignW - 8);
+         var name:TextField = k.text(15,HsbKit.TEXT,true);
+         k.put(name,param2.sModuleName);
+         k.fit(name,nameW);
+         var rowH:Number = Math.max(name.height,assignH);
+         k.fill(g,pad,y + (rowH - k.u(18)) / 2,3,k.u(18),1,k.accent,1);
+         param1.add(name,pad + 10,y + (rowH - name.height) / 2);
+         k.button(param1,w - pad - assignW,y + (rowH - assignH) / 2,"ASSIGN",this.assignOn ? "accentOutline" : "dim","assign",null,assignH,assignW);
+         y += rowH + 8;
+         k.hline(g,pad,y,inner,k.accent,0.16);
+         y += 6;
+         // Build 2-column grid items: stats + folded VALUE & MASS (when known).
+         var items:Array = [];
+         var rows:Array = param2.aStats as Array;
+         var count:int = rows == null ? 0 : Math.min(rows.length,10);
+         var i:int = 0;
+         while(i < count)
+         {
+            var stObj:Object = rows[i];
+            var rawLab:String = String(stObj.text != null ? stObj.text : "");
+            if(rawLab.length > 0 && rawLab.charAt(0) != "$") { rawLab = rawLab.toUpperCase(); }
+            items.push({"lab":rawLab,"val":statText(stObj),"chip":param3 ? "" : diffText(stObj),"good":Number(stObj.fDiff) > 0});
+            i++;
+         }
+         var hasCostMass:Boolean = !(param3 && param2.iModuleCost == null && param2.iModuleMass == null);
+         if(hasCostMass)
+         {
+            items.push({"lab":"$VALUE","fallback":"VALUE","val":HsbKit.numSep(param2.iModuleCost),"chip":"","good":true});
+            var st:Object = this.dStats;
+            var mChip:String = "";
+            var mGood:Boolean = true;
+            if(!param3 && st != null && Boolean(st.bShowingPreview) && Number(st.iMassDiff) != 0)
+            {
+               var md:Number = Number(st.iMassDiff);
+               mChip = (md > 0 ? "+" : "-") + HsbKit.num(Math.abs(md));
+               mGood = md < 0;
+            }
+            items.push({"lab":"$MASS","fallback":"MASS","val":HsbKit.num(param2.iModuleMass),"chip":mChip,"good":mGood});
+         }
+         // Lay out in 2 balanced columns (left half, then right half, matching the mockup).
+         var colGap:Number = 14;
+         var colW:Number = Math.floor((inner - colGap) / 2);
+         var pitch:Number = k.u(26);
+         var halfN:int = Math.ceil(items.length / 2);
+         var r:int = 0;
+         while(r < halfN)
+         {
+            var c:int = 0;
+            while(c < 2)
+            {
+               var idx:int = c == 0 ? r : halfN + r;
+               if(idx < items.length)
+               {
+                  var it:Object = items[idx];
+                  var cx:Number = pad + c * (colW + colGap);
+                  var chipStr:String = String(it.chip);
+                  var chipRoom:Number = 0;
+                  if(chipStr.length > 0)
+                  {
+                     var ct:TextField = k.text(13,it.good == true ? HsbKit.GREEN : HsbKit.RED,true);
+                     k.put(ct,chipStr);
+                     k.fit(ct,42);
+                     param1.add(ct,cx + colW - ct.width,y + (pitch - ct.height) / 2);
+                     chipRoom = ct.width + 4;
+                  }
+                  var vt:TextField = k.text(14,HsbKit.TEXT,true);
+                  k.put(vt,String(it.val));
+                  k.fit(vt,Math.max(30,colW * 0.55 - chipRoom));
+                  var vx:Number = cx + colW - chipRoom - vt.width;
+                  param1.add(vt,vx,y + (pitch - vt.height) / 2);
+                  var lt:TextField = k.text(13,0xB4C0C6,false,0.6);
+                  if(it.fallback != null) { k.putCaps(lt,String(it.lab),String(it.fallback)); }
+                  else { k.put(lt,String(it.lab)); }
+                  k.fit(lt,Math.max(28,vx - cx - 6));
+                  param1.add(lt,cx,y + (pitch - lt.height) / 2);
+                  if(r < halfN - 1) { k.hline(g,cx,y + pitch - 1,colW,HsbKit.TEXT,0.08); }
+               }
+               c++;
+            }
+            y += pitch;
+            r++;
+         }
+         // Required skills (if any) stay visible as compact rows.
+         var skills:Array = param2.aRequiredAttributes as Array;
+         var need:int = skills == null ? 0 : Math.min(skills.length,2);
+         if(need > 0)
+         {
+            y += 4;
+            k.hline(g,pad,y,inner,k.accent,0.14);
+            y += 4;
+            var s:int = 0;
+            while(s < need)
+            {
+               var srow:Object = skills[s];
+               var has:Boolean = Boolean(srow.bHasSkill);
+               var sk:TextField = k.text(13,has ? 0xF4F0E4 : HsbKit.RED);
+               k.put(sk,srow.sName);
+               k.fit(sk,inner - 90);
+               param1.add(sk,pad,y);
+               var rk:TextField = k.text(13,has ? HsbKit.LABEL : HsbKit.RED,false,0,"right");
+               k.put(rk,"$(Rank #)");
+               k.put(rk,GlobalFunc.DoSubstitutions(rk.text,[srow.uRank]));
+               rk.width = 86;
+               param1.add(rk,w - pad - 86,y);
+               y += k.u(22);
+               s++;
+            }
+         }
+         // Slim change-cost footer.
+         var cost:Object = this.dCost;
+         if(!param3 && cost != null && Number(cost.uTotalCredits) != 0)
+         {
+            y += 6;
+            k.hline(g,pad,y,inner,k.accent,0.16);
+            y += 6;
+            var cl:TextField = k.text(13,HsbKit.MUTED);
+            k.put(cl,"Total change cost: " + (Boolean(cost.bBuying) ? "+" : "-") + HsbKit.numSep(cost.uTotalCredits));
+            k.fit(cl,inner);
+            param1.add(cl,pad,y);
+            y += cl.height + 6;
+         }
+         else { y += 8; }
+         k.card(param1.graphics,0,0,w,y);
+         param1.boxW = w;
+         param1.boxH = y;
+      }
+
       internal static function statText(param1:Object):String
       {
          if(String(param1.text) == "$CLASS") { return String.fromCharCode(param1.fValue); }
@@ -4584,7 +4923,47 @@ package
             b.boxH = ph;
             return;
          }
-         var w:Number = k.lrg ? 400 : 363;
+         if(this.isCompact("Credits"))
+         {
+            var cw:Number = k.lrg ? 250 : 225;
+            var cp:Number = k.u(26);
+            var cvendor:Boolean = d.uVendorCredits != null;
+            var crows:Array = [["VENDOR",HsbKit.numSep(d.uVendorCredits)],["YOU",HsbKit.numSep(d.uPlayerCredits)]];
+            var cy:Number = 8;
+            var cValRight:Number = cw - 12 - k.u(22) - 8;
+            this.collapseButton(b,cw - 12 - k.u(22),cy + (cp - k.u(22)) / 2,"dockU","credits.close");
+            var ci:int = 0;
+            while(ci < crows.length)
+            {
+               if(ci == 0 && !cvendor) { ci++; continue; }
+               var clab:TextField = k.text(13,0xB4C0C6,false,1);
+               k.put(clab,String(crows[ci][0]));
+               k.fit(clab);
+               b.add(clab,14,cy + (cp - clab.height) / 2);
+               var cval:TextField = k.text(14,HsbKit.TEXT,true,0,"right");
+               k.put(cval,String(crows[ci][1]));
+               cval.width = Math.max(60,cValRight - (14 + clab.width + 6));
+               b.add(cval,cValRight - cval.width,cy + (cp - cval.height) / 2);
+               cy += cp;
+               ci++;
+            }
+            k.hline(g,14,cy,cw - 28,k.accent,0.18);
+            cy += 2;
+            var ct1:TextField = k.text(13,k.accent,true,1);
+            k.putCaps(ct1,"$TOTAL","TOTAL");
+            k.fit(ct1);
+            b.add(ct1,14,cy + (cp - ct1.height) / 2);
+            var ct2:TextField = k.text(14,refund ? HsbKit.GREEN : k.accent,true,0,"right");
+            k.put(ct2,HsbKit.numSep(d.uTotalCredits));
+            ct2.width = Math.max(60,cw - 14 - (14 + ct1.width + 6));
+            b.add(ct2,cw - 14 - ct2.width,cy + (cp - ct2.height) / 2);
+            cy += cp + 6;
+            k.card(b.graphics,0,0,cw,cy);
+            b.boxW = cw;
+            b.boxH = cy;
+            return;
+         }
+                  var w:Number = k.lrg ? 400 : 363;
          var pitch:Number = k.u(30);
          var vendor:Boolean = d.uVendorCredits != null;
          var rows:Array = [["$VENDOR CREDITS","VENDOR CREDITS",HsbKit.num(d.uVendorCredits)],["$YOUR CREDITS","YOUR CREDITS",HsbKit.num(d.uPlayerCredits)]];
@@ -4690,11 +5069,12 @@ package
          }
          var r:Object = this.viewRect();
          var w:Number = Math.min(1464,r.width - (this.margin + 391 + 31));
-         var h:Number = k.u(STATS_HEIGHT);
+         var cmp:Boolean = this.isCompact("Stats");
+         var h:Number = k.u(cmp ? STATS_HEIGHT_COMPACT : STATS_HEIGHT);
          k.card(g,0,0,w,h);
          var cols:int = defs.length + 1;
          var cw:Number = (w - 40) / cols;
-         var wl:TextField = this.statTitle("$WEAPON GROUPS","WEAPON GROUPS",cw);
+         var wl:TextField = this.statTitle(cmp ? "$WEAPONS" : "$WEAPON GROUPS",cmp ? "WEAPONS" : "WEAPON GROUPS",cw,cmp);
          var groups:Array = d.aWeaponGroupNames as Array;
          var dmg:Array = d.aWeaponGroupsDmg as Array;
          var wtext:Array = [];
@@ -4710,22 +5090,23 @@ package
          k.put(wv,wtext.length > 0 ? wtext.join(" \u00B7 ") : "\u2014");
          k.fit(wv,cw - 8);
          // Title and value sit as one block in the middle of the bar, each centered in its column.
-         var vh:Number = this.statValueHeight();
-         var top:Number = Math.round((h - (wl.height + 2 + vh)) / 2);
-         var valY:Number = top + wl.height + 2;
+         var vh:Number = this.statValueHeight(cmp);
+         var vgap:Number = cmp ? 1 : 2;
+         var top:Number = Math.round((h - (wl.height + vgap + vh)) / 2);
+         var valY:Number = top + wl.height + vgap;
          b.add(wl,20 + (cw - wl.width) / 2,top);
          b.add(wv,20 + (cw - wv.width) / 2,valY + (vh - wv.height) / 2);
          var i:int = 0;
          while(i < defs.length)
          {
             var x:Number = 20 + (i + 1) * cw;
-            k.vline(g,x,14,h - 28,0x222A30,1);
-            var lab:TextField = this.statTitle(String(defs[i][0]),String(defs[i][1]),cw);
+            k.vline(g,x,cmp ? 8 : 14,h - (cmp ? 16 : 28),0x222A30,1);
+            var lab:TextField = this.statTitle(String(defs[i][0]),String(defs[i][1]),cw,cmp);
             b.add(lab,x + (cw - lab.width) / 2,top);
             var diff:Number = Number(d[defs[i][2] + "Diff"]);
             var value:Number = Number(d[defs[i][2]]);
             var chipW:Number = preview && diff != 0 ? k.u(30) + 6 : 0;
-            var val:TextField = this.statValue(HsbKit.num(preview && diff != 0 ? value - diff : value) + String(defs[i][4]),cw - 8 - chipW);
+            var val:TextField = this.statValue(HsbKit.num(preview && diff != 0 ? value - diff : value) + String(defs[i][4]),cw - 8 - chipW,cmp);
             var vx:Number = x + (cw - val.width - chipW) / 2;
             b.add(val,vx,valY + (vh - val.height) / 2);
             if(chipW > 0)
@@ -4735,29 +5116,30 @@ package
             }
             i++;
          }
-         this.collapseButton(b,w - 12 - k.u(22),10,"chevD","stats.close");
+         this.collapseButton(b,w - 12 - k.u(22),cmp ? (h - k.u(22)) / 2 : 10,"chevD","stats.close");
          b.boxW = w;
          b.boxH = h;
       }
 
       // A stats title, caps, centered by its measured width; cut with an ellipsis if the
       // column is narrower than the word.
-      private function statTitle(param1:String, param2:String, param3:Number):TextField
+      private function statTitle(param1:String, param2:String, param3:Number, param4:Boolean = false):TextField
       {
-         var t:TextField = this.kit.text(STAT_TITLE_SIZE,HsbKit.MUTED,false,1.5);
+         var t:TextField = this.kit.text(param4 ? STAT_TITLE_SIZE_COMPACT : STAT_TITLE_SIZE,HsbKit.MUTED,false,param4 ? 0.8 : 1.5);
          this.kit.putCaps(t,param1,param2);
          this.kit.fit(t,param3 - 6);
          return t;
       }
 
-      // A stats value at STAT_VALUE_SIZE, stepped down by 2 until it fits param2.
-      private function statValue(param1:String, param2:Number):TextField
+      // A stats value at STAT_VALUE_SIZE (or STAT_VALUE_SIZE_COMPACT), stepped down by 2 until it fits param2.
+      private function statValue(param1:String, param2:Number, param3:Boolean = false):TextField
       {
-         var size:int = STAT_VALUE_SIZE;
+         var size:int = param3 ? STAT_VALUE_SIZE_COMPACT : STAT_VALUE_SIZE;
+         var minSize:int = param3 ? 13 : STAT_VALUE_MIN;
          var t:TextField = this.kit.text(size,HsbKit.TEXT,true);
          this.kit.put(t,param1);
          this.kit.fit(t);
-         while(size > STAT_VALUE_MIN && t.width > param2)
+         while(size > minSize && t.width > param2)
          {
             size -= 2;
             t = this.kit.text(size,HsbKit.TEXT,true);
@@ -4768,9 +5150,9 @@ package
       }
 
       // The height a full-size value takes, so every column's values share one middle line.
-      private function statValueHeight():Number
+      private function statValueHeight(param1:Boolean = false):Number
       {
-         var t:TextField = this.kit.text(STAT_VALUE_SIZE,HsbKit.TEXT,true);
+         var t:TextField = this.kit.text(param1 ? STAT_VALUE_SIZE_COMPACT : STAT_VALUE_SIZE,HsbKit.TEXT,true);
          this.kit.put(t,"0");
          this.kit.fit(t);
          return t.height;

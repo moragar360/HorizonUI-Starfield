@@ -1146,6 +1146,27 @@ package
          return GlobalFunc.FormatNumberToString(n,param2);
       }
 
+      // Whole number with thousands commas for compact cards (Credits, Selected Module VALUE).
+      internal static function numSep(param1:*):String
+      {
+         var raw:String = num(param1,0);
+         if(raw.length <= 3 || raw.indexOf(",") >= 0) { return raw; }
+         var neg:Boolean = raw.charAt(0) == "-";
+         var digits:String = neg ? raw.substring(1) : raw;
+         if(!/^\d+$/.test(digits)) { return raw; }
+         var out:String = "";
+         var i:int = digits.length;
+         var n:int = 0;
+         while(i > 0)
+         {
+            i--;
+            if(n > 0 && n % 3 == 0) { out = "," + out; }
+            out = digits.charAt(i) + out;
+            n++;
+         }
+         return neg ? "-" + out : out;
+      }
+
       // Two ends that print the same (12.2 and 12.7 at no places) show as one number.
       internal static function range(param1:Number, param2:Number, param3:uint = 0):String
       {

@@ -539,6 +539,11 @@ static void CheckSettings()
 	Expect(Accepts("Layout", "UiScale", "1.00", "1.00", 1) && Accepts("Layout", "UiScale", "0.8", "0.80", 0) && Accepts("Layout", "UiScale", "1.3", "1.30", 0),
 		"UiScale is 0.80 to 1.30");
 	Expect(!Accepts("Layout", "UiScale", "1.31") && !Accepts("Layout", "UiScale", "0.79"), "UiScale refuses others");
+	Expect(Accepts("Style", "Compact", "0", "0", 1) && Accepts("Style", "Compact", "1", "1", 0) && !Accepts("Style", "Compact", "2") && !Accepts("Style", "Compact", "yes"),
+		"Style/Compact is 0 (default) or 1");
+	Expect(Accepts("Panels", "PowerCompact", "-1", "-1", 1) && Accepts("Panels", "PowerCompact", "0", "0", 0) && Accepts("Panels", "PowerCompact", "1", "1", 0) && !Accepts("Panels", "PowerCompact", "2") &&
+			Accepts("Panels", "ModuleCompact", "-1", "-1", 1) && Accepts("Panels", "CreditsCompact", "1", "1", 0) && Accepts("Panels", "StatsCompact", "0", "0", 0) && Accepts("Panels", "BrowserCompact", "1", "1", 0),
+		"per-card compact overrides accept -1 (Global default), 0 (Normal), or 1 (Compact)");
 	Expect(Accepts("Layout", "Density", "compact", "compact", 1) && Accepts("Layout", "Density", "Detailed", "detailed", 0) && !Accepts("Layout", "Density", "big"),
 		"Density is compact or detailed");
 	Expect(Accepts("Layout", "GroupByMaker", "0", "off", 0) && Accepts("Layout", "GroupByMaker", "1", "maker", 0) &&
@@ -4792,12 +4797,13 @@ static void CheckSettingsNav(const fs::path& root)
 		// grid and the Flight Check list have one row height, so it shows nothing there.
 		const std::string& st = settings;
 		const std::string br = ReadFile(root / "actionscript" / "HsbBrowser.as");
-		Expect(InOrder(FunctionBody(st, "paintHead"), {"\"COMPACT\"", "this.switchAt(cx + cw - 8,26,this.hsb.density != \"detailed\",true);", "this.hit(cx,11,cw,30,\"compact\");"}) &&
+		Expect(InOrder(FunctionBody(st, "paintHead"), {"this.tr(\"compact\")", "this.switchAt(cx + cw - 8,26,this.hsb.compact == true,true);", "this.hit(cx,11,cw,30,\"compact\");"}) &&
 				Has(FunctionBody(st, "onAct", "override internal"), "case \"compact\": this.flip(\"compact\"); break;") &&
-				Has(FunctionBody(st, "flip"), "else if(param1 == \"compact\") { this.step(\"density\",1); }") &&
-				Has(FunctionBody(st, "commit"), "if(String(b.density) != h.density) { h.setSetting(\"Layout\",\"Density\",h.density); }") &&
-				Has(FunctionBody(br, "paint", "internal"), "this.pitch = this.hsb.density == \"detailed\" || this.grid || this.readOnly ? k.u(50) : k.u(37);"),
-			"the Settings header's COMPACT switch is the parts list's row density (Layout/Density), not a dead control");
+				Has(FunctionBody(st, "flip"), "h.compact = !h.compact;") &&
+				Has(FunctionBody(st, "commit"), "h.setSetting(\"Style\",\"Compact\",h.compact ? \"1\" : \"0\");") &&
+				Has(st, "\"en\":") && Has(st, "\"de\":") && Has(st, "\"fr\":") && Has(st, "\"it\":") && Has(st, "\"es\":") &&
+				Has(st, "\"es-mx\":") && Has(st, "\"ja\":") && Has(st, "\"pl\":") && Has(st, "\"pt-br\":") && Has(st, "\"zh-cn\":"),
+			"the Settings header's COMPACT switch is the global Compact mode toggle (Style/Compact) with 10-language localization");
 	}
 	{
 		// Settings, PANELS: sections as in the HUD's Settings (a row with h starts

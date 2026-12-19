@@ -3773,6 +3773,7 @@ void BuildApply()
 	blob += std::string("starfiles=") + (!conflict && StarUiFilesPresent(g_docsRoot) ? "1" : "0") + "\n";
 	blob += std::string("keys=") + (hsb::SettingOr(ini, "Keys", "Arrange", "L") == "0" ? "0" : "1") + "\n";
 	blob += "opacity=" + hsb::SettingOr(ini, "Style", "CardOpacity", "1.00") + "\n";
+	blob += "compact=" + hsb::SettingOr(ini, "Style", "Compact", "0") + "\n";
 	blob += "scale=" + hsb::SettingOr(ini, "Layout", "UiScale", "1.00") + "\n";
 	blob += "density=" + hsb::SettingOr(ini, "Layout", "Density", "compact") + "\n";
 	blob += "bymaker=" + hsb::SettingOr(ini, "Layout", "GroupByMaker", hsb::SettingOr(shipped, "Layout", "GroupByMaker", "both")) + "\n";

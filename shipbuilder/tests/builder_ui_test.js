@@ -1011,7 +1011,7 @@ scenario("Settings has a switch for the part menu, on by default and saved under
 	const t = load();
 	const saved = [];
 	const calls = [];
-	const fields = { accent: 9, accentHex: "", follow: false, coreFound: false, opacity: 1, margin: 34, browserWidth: 0, browserHeight: 0, uiScale: 1, density: "compact", groupMode: "both", rememberLayout: true,
+	const fields = { accent: 9, accentHex: "", follow: false, coreFound: false, opacity: 1, compact: false, cardCompact: { Power: -1, Module: -1, Credits: -1, Stats: -1, Browser: -1 }, compactResolved: { Power: false, Module: false, Credits: false, Stats: false, Browser: false }, margin: 34, browserWidth: 0, browserHeight: 0, uiScale: 1, density: "compact", groupMode: "both", rememberLayout: true,
 		showConflict: true, probeOverlay: false, keyHide: "H", keyFind: "/", keyAssign: "N", collapsed: {}, startOpen: {}, columnSets: {}, lay: {}, browser: null };
 	// Any hub method the window calls on the way is recorded and does nothing.
 	const hub = new Proxy(Object.assign(fields, { partMenu: t.Hub.create().partMenu, setSetting: (section, key, value) => saved.push(section + "." + key + "=" + value) }), {
@@ -1097,10 +1097,10 @@ function settingsWindow(t, extra) {
 	t.env.HorizonShipBuilder = t.Hub.statics;
 	const saved = [];
 	const marks = [];
-	const fields = { accent: 9, accentHex: "", follow: false, coreFound: false, opacity: 1, margin: 34, browserWidth: 0, browserHeight: 0, uiScale: 1, density: "compact", groupMode: "both",
+	const fields = { accent: 9, accentHex: "", follow: false, coreFound: false, opacity: 1, compact: false, cardCompact: { Power: -1, Module: -1, Credits: -1, Stats: -1, Browser: -1 }, compactResolved: { Power: false, Module: false, Credits: false, Stats: false, Browser: false }, margin: 34, browserWidth: 0, browserHeight: 0, uiScale: 1, density: "compact", groupMode: "both",
 		rememberLayout: true, partMenu: true, showConflict: true, probeOverlay: false, keyHide: "H", keyFind: "/", keyAssign: "N", collapsed: {}, startOpen: {}, columnSets: {}, lay: {}, browser: null, padOn: false };
 	// Any hub method the window calls on the way does nothing.
-	const hub = new Proxy(Object.assign(fields, { setSetting: (section, key, value) => saved.push(section + "." + key + "=" + value), mark: (key) => marks.push(String(key)),
+	const hub = new Proxy(Object.assign(fields, { setSetting: (section, key, value) => saved.push(section + "." + key + "=" + value), mark: (key) => marks.push(String(key)), syncCompactCache: t.Hub.proto.syncCompactCache, isCompact: t.Hub.proto.isCompact,
 		groupCaption: t.Hub.proto.groupCaption, accentColor: () => 0xE8C547, keyClash: () => "", viewRect: () => ({ x: 0, y: 0, width: 1920, height: 1080 }) }, extra || {}),
 	{ get(target, name) { return name in target ? target[name] : () => {}; } });
 	const s = screen.build(t.Box, t.Settings, [t.kit], false);
@@ -1115,25 +1115,22 @@ function settingsWindow(t, extra) {
 	return { s, hub, saved, marks };
 }
 
-scenario("the Settings header COMPACT switch is the parts list's row density, saved as Layout/Density", () => {
+scenario("the Settings header COMPACT switch is the global Compact mode toggle, saved as Style/Compact", () => {
 	const t = load();
-	const { s, hub, saved, marks } = settingsWindow(t);
+	const { s, hub, saved } = settingsWindow(t);
 	const press = s.hits.find((x) => String(x.id) === "compact");
 	const label = screen.textsOf(s).find((f) => String(f.text) === "COMPACT");
 	expect(press !== undefined && label !== undefined && label.x >= press.x && label.x + label.lineWidth <= press.x + press.w, "the header has the COMPACT switch");
-	// ON is compact rows; a press makes the list detailed, marks the parts window, and reads OFF.
 	const state = () => { const f = screen.textsOf(s).find((x) => (String(x.text) === "ON" || String(x.text) === "OFF") && x.y < 40 && x.x > press.x && x.x < press.x + press.w); return f ? String(f.text) : "none"; };
-	expect(state() === "ON" && hub.density === "compact", "it reads ON while the list's rows are compact (" + state() + ")");
+	expect(state() === "OFF" && hub.compact === false, "global Compact defaults to OFF (" + state() + ")");
 	s.onAct("compact", null);
-	expect(hub.density === "detailed" && marks.indexOf("Browser") >= 0 && state() === "OFF", "a press sets the list to detailed rows, repaints the parts window, and reads OFF (" + hub.density + ", " + state() + ")");
-	expect(s.valueText("density") === "Detailed", "the DENSITY row of PARTS, LIST shows the same value");
+	expect(hub.compact === true && state() === "ON", "a press turns global Compact ON and updates the switch (" + hub.compact + ", " + state() + ")");
+	expect(hub.isCompact("Power") && hub.isCompact("Module") && hub.isCompact("Credits") && hub.isCompact("Stats") && hub.isCompact("Browser"), "all five cards set to Global follow the global Compact toggle");
+	expect(hub.density === "compact", "PARTS > LIST > DENSITY stays independent of global Compact");
 	s.commit();
-	expect(same(saved, ["Layout.Density=detailed"]), "OK saves it as Layout.Density, the key the DENSITY row and the table bar's buttons write (" + JSON.stringify(saved) + ")");
+	expect(same(saved, ["Style.Compact=1"]), "OK saves it as Style.Compact=1 (" + JSON.stringify(saved) + ")");
 	s.onAct("compact", null);
-	expect(hub.density === "compact" && state() === "ON", "a second press is compact again");
-	s.setDrop("density", "detailed");
-	s.paint();
-	expect(state() === "OFF", "and the DENSITY row moves the header switch, since the two are one setting");
+	expect(hub.compact === false && state() === "OFF" && !hub.isCompact("Power"), "a second press turns global Compact back OFF");
 });
 
 // Item: Settings, PANELS is divided into sections, as the HUD's Settings divides a
@@ -1159,8 +1156,8 @@ scenario("Settings PANELS is divided into CARDS AND BARS and PARTS WINDOW, each 
 	const t = load();
 	const rows = t.Settings.statics.ROWS || (t.Settings.statics.catalog(), t.Settings.statics.ROWS);
 	const on = (page) => rows.filter((r) => r.p === page).map((r) => r.k);
-	expect(same(on("panels"), ["Power", "Module", "Credits", "Stats", "Hints", "Browser", "browserw", "browserh", "BrowserCategories", "BrowserSearch", "BrowserPills"]),
-		"PANELS lists the five cards and bars, then the parts window with its width, height and the three parts of its header (" + on("panels").join(",") + ")");
+	expect(same(on("panels"), ["Power", "PowerCompact", "Module", "ModuleCompact", "Credits", "CreditsCompact", "Stats", "StatsCompact", "Hints", "Browser", "BrowserCompact", "browserw", "browserh", "BrowserCategories", "BrowserSearch", "BrowserPills"]),
+		"PANELS lists the cards, bars, and per-card layout rows, then the parts window section (" + on("panels").join(",") + ")");
 	expect(same(rows.filter((r) => r.h !== undefined).map((r) => r.p + ":" + r.k + ":" + r.h), ["panels:Power:CARDS AND BARS", "panels:Browser:PARTS WINDOW"]), "two rows start a section: POWER and BROWSER");
 	expect(same(on("place"), ["margin", "scale", "remember"]), "PLACE keeps the screen margin, the UI scale and Remember my layout (" + on("place").join(",") + ")");
 	expect(same(t.Hub.statics.SUBPANELS, ["BrowserCategories", "BrowserSearch", "BrowserPills"]), "the three switches use the hub's sub-panel ids");
@@ -1177,17 +1174,15 @@ scenario("Settings PANELS is divided into CARDS AND BARS and PARTS WINDOW, each 
 		expect(rules.every((r) => r !== undefined), tag + "each caption has an accent rule to its right, out to the list's edge");
 		// One box per section, 36 px under the section's top, and no wider or narrower than the list.
 		expect(v.boxes.length === 2 && v.boxes.every((b) => b.x === v.x0 && Math.abs(b.x + b.w - right) < 1), tag + "there are two boxes, each as wide as the list (" + v.boxes.length + ")");
-		expect(v.boxes[0].y === v.listY + 36 && v.boxes[0].h === 5 * 48 && v.caps[0].y === v.listY + 8, tag + "the first box holds five 48 px rows under its caption (" + v.boxes[0].y + ", " + v.boxes[0].h + ")");
+		expect(v.boxes[0].y === v.listY + 36 && v.boxes[0].h === 9 * 48 && v.caps[0].y === v.listY + 8, tag + "the first box holds nine 48 px rows under its caption (" + v.boxes[0].y + ", " + v.boxes[0].h + ")");
 		expect(v.caps[1].y === v.boxes[0].y + v.boxes[0].h + 8 && v.boxes[1].y === v.boxes[0].y + v.boxes[0].h + 36, tag + "the second section starts under the first box: caption, then its box 36 px down");
 		expect(v.boxes[1].y + v.boxes[1].h <= v.bottom, tag + "the second box ends inside the list (" + (v.boxes[1].y + v.boxes[1].h) + " <= " + v.bottom + ")");
 		const first = v.rows.filter((r) => r.y >= v.boxes[0].y && r.y + r.h <= v.boxes[0].y + v.boxes[0].h).map((r) => r.name);
-		const second = v.rows.filter((r) => r.y >= v.boxes[1].y).map((r) => r.name);
-		expect(same(first, ["POWER", "SELECTED MODULE", "CREDITS", "STATS", "HINTS"]), tag + "CARDS AND BARS holds Power, Selected module, Credits, Stats and Hints (" + first.join(", ") + ")");
-		expect(same(second.slice(0, 3), ["BROWSER", "PARTS WINDOW WIDTH", "PARTS WINDOW HEIGHT"]) && v.rows.every((r) => r.y >= v.listY && r.y + r.h <= v.bottom),
-			tag + "PARTS WINDOW starts with the window's switch, its width and its height, and every row drawn is whole (" + second.join(", ") + ")");
+		expect(same(first, ["POWER", "POWER LAYOUT", "SELECTED MODULE", "SELECTED MODULE LAYOUT", "CREDITS", "CREDITS LAYOUT", "STATS", "BOTTOM BAR LAYOUT", "HINTS"]), tag + "CARDS AND BARS holds Power, Selected module, Credits, Stats, their layout rows, and Hints (" + first.join(", ") + ")");
+		expect(v.rows.every((r) => r.y >= v.listY && r.y + r.h <= v.bottom), tag + "every row drawn is whole");
 		// No hairline under a section's last row: the box's own edge ends it.
 		const hair = (y) => s.gfx.shapes().some((o) => o.op === "rect" && o.h === 1 && o.x === v.x0 && o.y === y && o.fill.color !== (s.kit.accent >>> 0));
-		expect(hair(v.boxes[0].y + 48 - 1) && !hair(v.boxes[0].y + 5 * 48 - 1), tag + "rows of one box are split by a hairline, and the last row of a box has none");
+		expect(hair(v.boxes[0].y + 48 - 1) && !hair(v.boxes[0].y + 9 * 48 - 1), tag + "rows of one box are split by a hairline, and the last row of a box has none");
 	}
 });
 
@@ -1196,27 +1191,27 @@ scenario("Settings PANELS scrolls to the rest of PARTS WINDOW, with the wheel an
 	const { s } = settingsWindow(t);
 	const names = () => settingsPage(s).rows.map((r) => r.name);
 	const whole = () => { const v = settingsPage(s); return v.rows.every((r) => r.y >= v.listY && r.y + r.h <= v.bottom) && v.boxes.every((b) => b.y >= v.listY && b.y + b.h <= v.bottom) && v.caps.every((c) => c.y >= v.listY && c.y + 20 <= v.bottom); };
-	expect(s.contentH() === 36 + 5 * 48 + 36 + 6 * 48 && s.contentH() > settingsPage(s).bottom - settingsPage(s).listY, "the page is taller than the list: two captions and eleven rows (" + s.contentH() + ")");
+	expect(s.contentH() === 36 + 9 * 48 + 36 + 7 * 48 && s.contentH() > settingsPage(s).bottom - settingsPage(s).listY, "the page is taller than the list: two captions and sixteen rows (" + s.contentH() + ")");
 	expect(names().indexOf("PILLS") < 0 && whole(), "at the top the last rows are below the list, and nothing is drawn outside it");
 	// The wheel: down to the end, then back.
-	for (let i = 0; i < 6; i++) s.onWheel(-1, 0, 0);
+	for (let i = 0; i < 12; i++) s.onWheel(-1, 0, 0);
 	const end = names();
-	expect(same(end.slice(-6), ["BROWSER", "PARTS WINDOW WIDTH", "PARTS WINDOW HEIGHT", "CATEGORIES", "SEARCH", "PILLS"]) && whole(), "the wheel brings all six PARTS WINDOW rows in, and nothing is drawn outside the list (" + end.join(", ") + ")");
+	expect(same(end.slice(-7), ["BROWSER", "PARTS WINDOW LAYOUT", "PARTS WINDOW WIDTH", "PARTS WINDOW HEIGHT", "CATEGORIES", "SEARCH", "PILLS"]) && whole(), "the wheel brings all seven PARTS WINDOW rows in, and nothing is drawn outside the list (" + end.join(", ") + ")");
 	expect(settingsPage(s).caps.some((c) => c.text === "PARTS WINDOW"), "with its caption");
 	const bar = s.gfx.shapes().filter((o) => o.op === "rect" && o.w === 4 && o.x === s.winW - 196 - 14 + 6);
 	expect(bar.length === 2 && bar[1].y + bar[1].h === bar[0].y + bar[0].h, "the scroll bar is drawn, with its thumb at the bottom");
-	for (let i = 0; i < 6; i++) s.onWheel(1, 0, 0);
+	for (let i = 0; i < 12; i++) s.onWheel(1, 0, 0);
 	expect(s.scroll === 0 && names()[0] === "POWER", "the wheel goes back to the top");
 	// The keys: every row, down and up, is drawn when it has the focus.
 	s.selKind = "row";
 	s.selAt = 0;
 	let lost = "";
 	const focused = () => { s.paint(); const v = settingsPage(s); return v.rows.some((r) => r.at === s.selAt); };
-	for (let i = 0; i < 10; i++) { s.moveSel(1); if (!focused() && lost === "") lost = "down " + s.selAt; }
-	expect(s.selAt === 10 && lost === "" && names().slice(-1)[0] === "PILLS", "Down reaches PILLS with each focused row in view (" + (lost || "all in view") + ")");
-	for (let i = 0; i < 5; i++) { s.moveSel(-1); if (!focused() && lost === "") lost = "up " + s.selAt; }
-	expect(s.selAt === 5 && lost === "" && settingsPage(s).caps.some((c) => c.text === "PARTS WINDOW"), "Up to BROWSER, the section's first row, shows the PARTS WINDOW caption above it");
-	for (let i = 0; i < 5; i++) { s.moveSel(-1); if (!focused() && lost === "") lost = "up " + s.selAt; }
+	for (let i = 0; i < 15; i++) { s.moveSel(1); if (!focused() && lost === "") lost = "down " + s.selAt; }
+	expect(s.selAt === 15 && lost === "" && names().slice(-1)[0] === "PILLS", "Down reaches PILLS with each focused row in view (" + (lost || "all in view") + ")");
+	for (let i = 0; i < 6; i++) { s.moveSel(-1); if (!focused() && lost === "") lost = "up " + s.selAt; }
+	expect(s.selAt === 9 && lost === "" && settingsPage(s).caps.some((c) => c.text === "PARTS WINDOW"), "Up to BROWSER, the section's first row, shows the PARTS WINDOW caption above it");
+	for (let i = 0; i < 9; i++) { s.moveSel(-1); if (!focused() && lost === "") lost = "up " + s.selAt; }
 	expect(s.selAt === 0 && s.scroll === 0 && lost === "" && settingsPage(s).caps[0].text === "CARDS AND BARS", "Up to POWER is the top of the page, with its caption");
 	// A search jump to a row below the list scrolls to it before the first paint of the page.
 	s.page = 2;
@@ -1225,7 +1220,7 @@ scenario("Settings PANELS scrolls to the rest of PARTS WINDOW, with the wheel an
 	const rows = t.Settings.statics.ROWS;
 	s.goRow(rows.find((r) => r.k === "BrowserPills"));
 	s.paint();
-	expect(s.page === 0 && s.selAt === 10 && settingsPage(s).rows.some((r) => r.name === "PILLS"), "a search jump to PILLS opens PANELS scrolled to that row");
+	expect(s.page === 0 && s.selAt === 15 && settingsPage(s).rows.some((r) => r.name === "PILLS"), "a search jump to PILLS opens PANELS scrolled to that row");
 });
 
 scenario("the CATEGORIES, SEARCH and PILLS switches fold the parts window's header; OK saves and Cancel puts back", () => {
@@ -2705,7 +2700,7 @@ scenario("Settings PARTS WINDOW HEIGHT offers Default, the steps the view has ro
 	const s = screen.build(t.Box, t.Settings, [t.kit], false);
 	const saved = [];
 	let room = 846;
-	const fields = { accent: 9, accentHex: "", follow: false, coreFound: false, opacity: 1, margin: 34, browserWidth: 0, browserHeight: 0, uiScale: 1, density: "compact", groupMode: "both",
+	const fields = { accent: 9, accentHex: "", follow: false, coreFound: false, opacity: 1, compact: false, cardCompact: { Power: -1, Module: -1, Credits: -1, Stats: -1, Browser: -1 }, compactResolved: { Power: false, Module: false, Credits: false, Stats: false, Browser: false }, margin: 34, browserWidth: 0, browserHeight: 0, uiScale: 1, density: "compact", groupMode: "both",
 		rememberLayout: true, partMenu: true, showConflict: true, probeOverlay: false, keyHide: "H", keyFind: "/", keyAssign: "N", collapsed: {}, startOpen: {}, columnSets: {}, lay: {} };
 	const shub = new Proxy(Object.assign(fields, { browser: { heightRoom: () => room, invalidate() {}, afterPills() {} }, setSetting: (section, key, value) => saved.push(section + "." + key + "=" + value) }),
 		{ get(target, name) { return name in target ? target[name] : () => {}; } });
@@ -3206,6 +3201,167 @@ scenario("a key opens the Tag dropdown on the part's tag, or on the first tag in
 });
 
 console.log("");
+// ---- Ship Builder Compact mode: settings, geometry for all 5 cards, and 10-language l10n ----
+
+scenario("Compact mode global + per-card Global/Normal/Compact resolution, live update, commit, revert, and reset", () => {
+	const t = load();
+	const { s, hub, saved } = settingsWindow(t);
+	const cards = ["Power", "Module", "Credits", "Stats", "Browser"];
+	expect(hub.compact === false && cards.every((c) => hub.cardCompact[c] === -1 && !hub.isCompact(c)), "defaults: global OFF, all 5 cards Global -> Normal");
+	s.setDrop("PowerCompact", 1);
+	s.setDrop("CreditsCompact", 1);
+	expect(hub.isCompact("Power") && hub.isCompact("Credits") && !hub.isCompact("Module") && !hub.isCompact("Stats") && !hub.isCompact("Browser"),
+		"per-card Compact overrides global OFF for Power and Credits only");
+	s.onAct("compact", null);
+	s.setDrop("ModuleCompact", 0);
+	expect(hub.compact === true && hub.isCompact("Power") && !hub.isCompact("Module") && hub.isCompact("Credits") && hub.isCompact("Stats") && hub.isCompact("Browser"),
+		"global ON makes Global cards Compact while per-card Normal (0) overrides it");
+	expect(s.valueText("PowerCompact") === "Compact" && s.valueText("ModuleCompact") === "Normal" && s.valueText("StatsCompact") === "Global",
+		"valueText reports Compact / Normal / Global");
+	s.commit();
+	expect(saved.includes("Style.Compact=1") && saved.includes("Panels.PowerCompact=1") && saved.includes("Panels.ModuleCompact=0") && saved.includes("Panels.CreditsCompact=1") && !saved.some((x) => x.startsWith("Panels.StatsCompact=")),
+		"commit persists Style.Compact and changed Panels.*Compact keys (" + JSON.stringify(saved) + ")");
+	s.onAct("compact", null);
+	s.setDrop("BrowserCompact", 0);
+	expect(!hub.isCompact("Browser"), "Browser overridden to Normal before Cancel");
+	s.revert();
+	expect(hub.compact === true && hub.cardCompact.Browser === -1 && hub.isCompact("Browser"), "revert restores global Compact and per-card overrides");
+	s.resetAll();
+	expect(hub.compact === false && cards.every((c) => hub.cardCompact[c] === -1 && !hub.isCompact(c)), "resetAll restores defaults");
+	const h = Object.create(t.Hub.proto);
+	h.compact = false;
+	h.cardCompact = { Power: -1, Module: -1, Credits: -1, Stats: -1, Browser: -1 };
+	h.compactResolved = { Power: false, Module: false, Credits: false, Stats: false, Browser: false };
+	h.startOpen = {};
+	h.columnSets = {};
+	h.lay = {};
+	h.applyKey("compact", "1");
+	h.applyKey("panel.ModuleCompact", "0");
+	h.applyKey("panel.PowerCompact", "-1");
+	expect(h.compact === true && h.isCompact("Power") && !h.isCompact("Module") && h.isCompact("Browser"), "applyKey round-trips compact and panel.*Compact");
+});
+
+scenario("Compact layout geometry for all 5 main Ship Builder cards (Normal unchanged, Compact smaller, zero clipping)", () => {
+	const t = load();
+	t.env.HsbBrowser = t.Browser.statics;
+	t.env.HorizonShipBuilder = t.Hub.statics;
+	const makeHub = () => {
+		const h = Object.create(t.Hub.proto);
+		h.kit = t.kit;
+		h.compact = false;
+		h.cardCompact = { Power: -1, Module: -1, Credits: -1, Stats: -1, Browser: -1 };
+		h.compactResolved = { Power: false, Module: false, Credits: false, Stats: false, Browser: false };
+		h.collapsed = {};
+		h.startOpen = {};
+		h.lay = {};
+		h.margin = 34;
+		h.uiScale = 1;
+		h.density = "compact";
+		h.browserWidth = 0;
+		h.browserHeight = 0;
+		h.fontStripH = 0;
+		h.shown = () => true;
+		h.folded = () => false;
+		h.viewRect = () => ({ x: 0, y: 0, width: 1920, height: 1080 });
+		h.power = screen.build(t.Box, null, [t.kit]);
+		h.card = screen.build(t.Box, null, [t.kit]);
+		h.credits = screen.build(t.Box, null, [t.kit]);
+		h.stats = screen.build(t.Box, null, [t.kit]);
+		h.hints = screen.build(t.Box, null, [t.kit]);
+		h.cluster = screen.build(t.Box, null, [t.kit]);
+		h.flight = screen.build(t.Box, null, [t.kit]);
+		h.colors = screen.build(t.Box, null, [t.kit]);
+		h.notice = screen.build(t.Box, null, [t.kit]);
+		h.notice.visible = false;
+		h.pops = [];
+		h.hangar = null;
+		h.upgrade = null;
+		h.rename = null;
+		h.exitCard = null;
+		h.browser = screen.build(t.Box, null, [t.kit]);
+		h.browser.boxW = 550; h.browser.boxH = 846; h.browser.collapsed = false;
+		h.browser.previewCard = () => null;
+		h.browser.assignTarget = () => ({ id: "1" });
+		h.browser.variantLine = () => "";
+		h.cluster.boxW = 140; h.cluster.boxH = 34;
+		h.hints.boxW = 320; h.hints.boxH = 43;
+		h.dPower = { iWeapon1: 12, iWeapon2: 8, iWeapon3: 0, iEngine: 12, iShield: 12, iGravDrive: 12, iReactor: 45 };
+		h.dStats = { iReactorPower: 45, iReactorClass: 2, iWeaponPower: 20, iEnginePower: 12, iShieldPower: 12, iHealth: 1663, iHealthDiff: 15, iShield: 1450, iCargo: 870, iCrew: 10, iJumpRange: 30, iJumpRangeDiff: -10, iMobility: 100, iSpeed: 165, iMass: 1072, iMassDiff: 28, bShowingPreview: true, aWeaponGroupNames: ["W1", "W2"], aWeaponGroupsDmg: [75, 82] };
+		h.dCost = { uVendorCredits: 1902957, uPlayerCredits: 642082, uTotalCredits: 359, bBuying: false };
+		h.dModule = { sModuleName: "SPE SEGD-1000 Grav Drive", sDescription: "A Graviton Loop Array, or Grav Drive, allows your ship to jump to other star systems.", iModuleCost: 6840, iModuleMass: 35, aStats: [{ text: "$CLASS", fValue: 65, fDiff: 0 }, { text: "MAX POWER", fValue: 9, fDiff: 0 }, { text: "GRAV JUMP THRUST", fValue: 22, fDiff: 0 }, { text: "GRAV DRIVE HEALTH", fValue: 100, fDiff: 0 }, { text: "HULL", fValue: 15, fDiff: 0 }] };
+		return h;
+	};
+	const inBounds = (box) => screen.textsOf(box).every((f) => f.x >= -1 && f.y >= -1 && f.x + Math.min(f.lineWidth, f.width) <= box.boxW + 2 && f.y + f.height <= box.boxH + 4);
+	const h = makeHub();
+	h.paintPower();
+	const pwN = h.power.boxW, phN = h.power.boxH;
+	expect(pwN === 350 && phN === 240, "Power Normal stays 350x240 (" + pwN + "x" + phN + ")");
+	h.compact = true; h.syncCompactCache();
+	h.paintPower();
+	const pwC = h.power.boxW, phC = h.power.boxH;
+	const pTexts = screen.textsOf(h.power).map((f) => String(f.text));
+	expect(pwC === 330 && phC === 155 && phC < phN * 0.70, "Power Compact is 330x155, >30% shorter (" + pwC + "x" + phC + ")");
+	expect(pTexts.includes("POWER") && pTexts.includes("REACTOR") && pTexts.includes("EQUIP") && inBounds(h.power), "Power Compact keeps key labels in bounds (" + pTexts.join(", ") + ")");
+
+	h.compact = false; h.syncCompactCache();
+	h.paintCredits();
+	const cwN = h.credits.boxW, chN = h.credits.boxH;
+	expect(cwN === 363 && chN === 110, "Credits Normal stays 363x110 (" + cwN + "x" + chN + ")");
+	h.compact = true; h.syncCompactCache();
+	h.paintCredits();
+	const cwC = h.credits.boxW, chC = h.credits.boxH;
+	const cTexts = screen.textsOf(h.credits).map((f) => String(f.text));
+	expect(cwC === 225 && chC < chN && cwC < cwN * 0.70, "Credits Compact is 225 wide and shorter (" + cwC + "x" + chC + ")");
+	expect(cTexts.includes("VENDOR") && cTexts.includes("YOU") && cTexts.includes("TOTAL") && cTexts.includes("1,902,957") && cTexts.includes("642,082") && inBounds(h.credits),
+		"Credits Compact uses short labels and thousands separators in bounds (" + cTexts.join(", ") + ")");
+	h.place();
+	expect(h.credits.x === h.power.x + h.power.boxW + 12, "place() tucks Compact Credits beside Power");
+
+	h.compact = false; h.syncCompactCache();
+	h.paintCard();
+	const mwN = h.card.boxW, mhN = h.card.boxH;
+	const mTextsN = screen.textsOf(h.card).map((f) => String(f.text));
+	expect(mwN === 350 && mTextsN.some((s) => s.includes("Graviton Loop Array")), "Selected Module Normal shows description and 350 width");
+	h.compact = true; h.syncCompactCache();
+	h.paintCard();
+	const mwC = h.card.boxW, mhC = h.card.boxH;
+	const mTextsC = screen.textsOf(h.card).map((f) => String(f.text));
+	expect(mwC === 330 && mhC < mhN * 0.65, "Selected Module Compact is 330 wide and >35% shorter (" + mhC + " vs " + mhN + ")");
+	expect(!mTextsC.some((s) => s.includes("Graviton Loop Array")) && mTextsC.includes("ASSIGN") && mTextsC.includes("VALUE") && mTextsC.includes("MASS") && mTextsC.includes("6,840") && inBounds(h.card),
+		"Selected Module Compact hides description, folds VALUE/MASS into grid, keeps inline ASSIGN in bounds");
+
+	h.compact = false; h.syncCompactCache();
+	h.paintStats();
+	const shN = h.stats.boxH;
+	expect(shN === 96, "Bottom Stats Bar Normal stays 96 px tall (" + shN + ")");
+	h.compact = true; h.syncCompactCache();
+	h.paintStats();
+	const shC = h.stats.boxH;
+	const sTextsC = screen.textsOf(h.stats).map((f) => String(f.text));
+	expect(shC === 54 && shC < shN * 0.60, "Bottom Stats Bar Compact is 54 px tall, >40% shorter (" + shC + ")");
+	expect(sTextsC.includes("WEAPONS") && sTextsC.includes("HULL") && sTextsC.includes("MASS") && inBounds(h.stats), "Bottom Stats Bar Compact keeps columns in bounds");
+
+	expect(t.Browser.statics.builtWidth(false, false) === 550 && t.Browser.statics.builtWidth(false, true) === 472, "Parts Window Compact built-in width is 472 vs 550 Normal");
+	expect(t.Browser.statics.builtWidth(true, false) === 615 && t.Browser.statics.builtWidth(true, true) === 528, "Parts Window Compact large-text width is 528 vs 615 Normal");
+});
+
+scenario("Compact mode localization covers all 10 supported languages", () => {
+	const t = load();
+	const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
+	const keys = ["compact", "optGlobal", "optNormal", "optCompact", "powerCompact", "moduleCompact", "creditsCompact", "statsCompact", "browserCompact", "cardDesc", "cardMore"];
+	const words = t.Settings.statics.COMPACT_WORDS;
+	for (const lang of langs) {
+		const tbl = words[lang];
+		expect(tbl !== undefined && keys.every((k) => typeof tbl[k] === "string" && tbl[k].length > 0), lang + ": has all " + keys.length + " Compact mode strings");
+		if (lang !== "en") {
+			expect(t.Settings.statics.phrase(lang, "powerCompact") !== words.en.powerCompact && t.Settings.statics.phrase(lang, "cardDesc") !== words.en.cardDesc,
+				lang + ": translates labels and descriptions");
+		}
+	}
+	expect(t.Settings.statics.mapLang("jp") === "ja" && t.Settings.statics.mapLang("ptbr") === "pt-br" && t.Settings.statics.mapLang("zhhans") === "zh-cn" && t.Settings.statics.mapLang("latam") === "es-mx" && t.Settings.statics.mapLang("xx") === "en",
+		"mapLang normalizes aliases and falls back to en");
+});
+
 if (failed > 0) {
 	console.log("builder_ui_test FAILED: " + failed + " failed, " + passed + " passed");
 	process.exit(1);

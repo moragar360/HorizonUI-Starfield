@@ -79,6 +79,9 @@ package
       // kBrowserWidthMin and kBrowserWidthMax are the same two ends.
       internal static const BUILT_W:int = 550;
       internal static const BUILT_W_LRG:int = 615;
+      // Compact Parts Window width (~14-18% narrower than BUILT_W, leaving more of the ship visible).
+      internal static const BUILT_W_COMPACT:int = 472;
+      internal static const BUILT_W_COMPACT_LRG:int = 528;
       internal static const MAX_W:int = 980;
       // The parts window's height in layout units: BUILT_H is the built-in one
       // (mockup 1) and the least the PARTS WINDOW HEIGHT setting takes, MAX_H the
@@ -6746,7 +6749,8 @@ package
          this.wipe();
          if(!this.visible) { this.clearLoading(); return; }
          var k:HsbKit = this.kit;
-         var w:Number = this.clampWidth(builtWidth(k.lrg));
+         var cmp:Boolean = this.compactOn();
+         var w:Number = this.clampWidth(builtWidth(k.lrg,cmp));
          if(this.collapsed)
          {
             this.clearLoading();
@@ -6756,8 +6760,8 @@ package
          var g:Graphics = this.gfx;
          var h:Number = this.fitHeight();
          k.card(this.graphics,0,0,w,h);
-         var pad:Number = 16;
-         var y:Number = 14;
+         var pad:Number = cmp ? 12 : 16;
+         var y:Number = cmp ? 8 : 14;
          if(this.grid) { y = this.paintGridTop(w,pad,y,h - k.u(30) - 8); }
          else
          {
@@ -6782,8 +6786,9 @@ package
          // A negative y is above the panel, and the panel's top is 37px from
          // the view, so that card was clipped off the screen.
          if(!this.grid) { y = this.paintScanBanner(w,pad,y); }
-         this.pitch = this.hsb.density == "detailed" || this.grid || this.readOnly ? k.u(50) : k.u(37);
-         var footH:Number = k.u(30);
+         var detailed:Boolean = this.hsb.density == "detailed" || this.grid || this.readOnly;
+         this.pitch = cmp ? (detailed ? k.u(42) : k.u(29)) : (detailed ? k.u(50) : k.u(37));
+         var footH:Number = k.u(cmp ? 24 : 30);
          this.listTop = y;
          this.listH = h - y - footH - 8;
          // The ALL CATEGORIES overlay stands in for the list until a tile is picked.
@@ -6810,9 +6815,20 @@ package
       //    browser, Settings' PARTS WINDOW WIDTH row and the hub's layout (the credits
       //    card sits left of it) all ask here.
       // Dependencies: none. Author: Moragar. Last modified: 2026-12-13.
-      internal static function builtWidth(param1:Boolean):int
+      internal static function builtWidth(param1:Boolean, param2:Boolean = false):int
       {
+         if(param2) { return param1 ? BUILT_W_COMPACT_LRG : BUILT_W_COMPACT; }
          return param1 ? BUILT_W_LRG : BUILT_W;
+      }
+
+      private function compactOn():Boolean
+      {
+         return this.hsb != null && this.hsb.isCompact != null && this.hsb.isCompact("Browser");
+      }
+
+      private function statsCompactOn():Boolean
+      {
+         return this.hsb != null && this.hsb.isCompact != null && this.hsb.isCompact("Stats");
       }
 
       // Purpose: the parts-browser width from Settings, kept on the screen.
@@ -6873,7 +6889,7 @@ package
          var edge:Number = this.hsb.margin + 3;
          var sc:Number = this.hsb.uiScale > 0 ? this.hsb.uiScale : 1;
          var bars:Number = this.kit.u(HorizonShipBuilder.HINTS_HEIGHT);
-         if(!this.subFolded("Stats")) { bars += this.kit.u(HorizonShipBuilder.STATS_HEIGHT) + HorizonShipBuilder.BAR_GAP / sc; }
+         if(!this.subFolded("Stats")) { bars += this.kit.u(this.statsCompactOn() ? HorizonShipBuilder.STATS_HEIGHT_COMPACT : HorizonShipBuilder.STATS_HEIGHT) + HorizonShipBuilder.BAR_GAP / sc; }
          return (r.height - edge * 2 - PROMPT_GAP) / sc - bars;
       }
 
@@ -7205,7 +7221,7 @@ package
          this.frameCap1 = cx + 14 + cap.width + 4;
          this.frameCorner1 = param1 - FRAME_IN - 6;
          this.frameCorner0 = param5 ? this.paintCorner(param1 - FRAME_IN - 8,lineY,true,false,this.frameCap1 + 8) : this.frameCorner1;
-         return lineY + FRAME_TOP;
+         return lineY + (this.compactOn() ? 7 : FRAME_TOP);
       }
 
       // Purpose: close the sub-panel frameHead started: draw its frame around the
@@ -7214,9 +7230,10 @@ package
       // Author: Moragar. Last modified: 2026-12-13.
       private function frameEnd(param1:Number, param2:Number):Number
       {
-         var bottom:Number = param2 + FRAME_BOTTOM;
+         var cmp:Boolean = this.compactOn();
+         var bottom:Number = param2 + (cmp ? 4 : FRAME_BOTTOM);
          this.kit.frame(this.gfx,FRAME_IN,this.frameY,param1 - FRAME_IN * 2,bottom - this.frameY,8,FRAME_EDGE,this.frameCap0,this.frameCap1,this.frameCorner0,this.frameCorner1);
-         return bottom + FRAME_GAP;
+         return bottom + (cmp ? 4 : FRAME_GAP);
       }
 
       // Purpose: the header's corner controls, laid out leftward from a right edge:
@@ -7390,7 +7407,8 @@ package
          var viewing:Boolean = this.viewName() != this.tabName;
          var stepAct:String = viewing ? "vstep" : "tab";
          var names:Array = viewing ? [this.viewStepName(-1),this.viewName(),this.viewStepName(1)] : [this.cleanText(d.sPrevCategoryName),this.tabName,this.cleanText(d.sNextCategoryName)];
-         var tileH:Number = k.u(TILE_H);
+         var cmp:Boolean = this.compactOn();
+         var tileH:Number = k.u(cmp ? 24 : TILE_H);
          var qT:TextField = k.text(13,capInk,true);
          k.put(qT,lb.length > 0 ? lb : "LB");
          k.fit(qT,k.u(CAP_MAX));
@@ -7412,8 +7430,8 @@ package
             this.catTile(tilesX + t * (tileW + TILE_GAP),y,tileW,tileH,String(names[t]),t == 1,live && t != 1,stepAct,t - 1);
             t++;
          }
-         y += tileH + CAROUSEL_GAP;
-         var navH:Number = k.u(NAV_H);
+         y += tileH + (cmp ? 3 : CAROUSEL_GAP);
+         var navH:Number = k.u(cmp ? 16 : NAV_H);
          var navX:Number = param2;
          if(live)
          {
