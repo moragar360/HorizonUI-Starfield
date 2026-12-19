@@ -6787,7 +6787,9 @@ package
          // the view, so that card was clipped off the screen.
          if(!this.grid) { y = this.paintScanBanner(w,pad,y); }
          var detailed:Boolean = this.hsb.density == "detailed" || this.grid || this.readOnly;
-         this.pitch = cmp ? (detailed ? k.u(42) : k.u(29)) : (detailed ? k.u(50) : k.u(37));
+         // Detailed rows draw two lines (name, then maker, size and variants), so Compact keeps
+         // the Normal detailed pitch: with k.u(42) the second line ran into the next row.
+         this.pitch = cmp ? (detailed ? k.u(50) : k.u(29)) : (detailed ? k.u(50) : k.u(37));
          var footH:Number = k.u(cmp ? 24 : 30);
          this.listTop = y;
          this.listH = h - y - footH - 8;

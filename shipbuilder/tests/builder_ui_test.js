@@ -3345,6 +3345,66 @@ scenario("Compact layout geometry for all 5 main Ship Builder cards (Normal unch
 	expect(t.Browser.statics.builtWidth(true, false) === 615 && t.Browser.statics.builtWidth(true, true) === 528, "Parts Window Compact large-text width is 528 vs 615 Normal");
 });
 
+scenario("Compact parts window, Detailed density: both lines of each two-line row fit inside the row box and clear the next row", () => {
+	const t = load();
+	for (const lrg of [false, true]) {
+		const what = lrg ? "large-text movie: " : "";
+		const floor = lrg ? 15 : 13;
+		for (const cmp of [true, false]) {
+			const mode = cmp ? "Compact" : "Normal";
+			const h = header(t, { pills: [], lrg });
+			const b = h.b;
+			if (lrg) b.kit.lrg = true;
+			const rows = [1, 2, 3, 4, 5, 6].map((i) => ({ id: String(i), formId: String(i), name: "Part " + i, maker: "Nova Galactic", size: "2x1", variants: 2, disabled: false }));
+			Object.assign(h.hub, { bannerWanted: () => false, pillsWarning: () => "", frame: () => 0, browserHeight: 0, groupsBy: () => false, place: () => {} });
+			b.grid = false; b.readOnly = false; b.scroll = 0; b.visible = true; b.rebuild = () => {}; b.loadingTab = "";
+			h.hub.density = "detailed";
+			h.hub.isCompact = () => cmp;
+			b.flat = rows.map((r, i) => ({ type: "leaf", row: r, depth: 0, short: "Part " + (i + 1) }));
+			// sized() runs last in paint; the rows are already drawn if a hub stub is missing.
+			try { b.paint(); } catch (err) { /* checked below by what was drawn */ }
+			const boxes = b.hits.filter((x) => String(x.id) === "leaf").map((x) => ({ y: x.y, h: x.h })).sort((a, c) => a.y - c.y);
+			const fields = screen.textsOf(b).filter((f) => f.visible !== false);
+			const pitch = b.pitch;
+			expect(boxes.length >= 3, what + mode + " parts window paints Detailed rows (" + boxes.length + " row boxes, pitch " + pitch + ")");
+			let inside = 0, clear = 0, lines = 0, small = 0, bad = "";
+			for (let i = 0; i < boxes.length; i++) {
+				const box = boxes[i];
+				const mine = fields.filter((f) => f.y >= box.y && f.y < box.y + pitch);
+				const name = mine.find((f) => String(f.text).indexOf("Part " + (i + 1)) === 0);
+				const second = mine.find((f) => String(f.text).indexOf("Nova Galactic") === 0);
+				if (!name || !second) { bad = bad || "row " + (i + 1) + " is missing a line"; continue; }
+				lines++;
+				if (name.size() < floor || second.size() < floor) small++;
+				const bottom = second.y + second.height;
+				if (name.y >= box.y && bottom <= box.y + box.h + 0.01) inside++;
+				else bad = bad || "row " + (i + 1) + " text " + name.y.toFixed(1) + ".." + bottom.toFixed(1) + " outside box " + box.y + ".." + (box.y + box.h);
+				const nextTop = i + 1 < boxes.length ? boxes[i + 1].y : box.y + pitch;
+				if (bottom <= nextTop + 0.01) clear++;
+				else bad = bad || "row " + (i + 1) + " second line ends " + bottom.toFixed(1) + ", next row starts " + nextTop;
+			}
+			expect(lines === boxes.length && lines >= 3, what + mode + " Detailed: every painted row has its name and its second line (" + lines + "/" + boxes.length + ")");
+			expect(lines > 0 && inside === lines, what + mode + " Detailed: both lines fit inside the row box (" + inside + "/" + lines + (bad ? "; " + bad : "") + ")");
+			expect(lines > 0 && clear === lines, what + mode + " Detailed: no second line runs into the next row (" + clear + "/" + lines + (bad ? "; " + bad : "") + ")");
+			expect(lines > 0 && small === 0, what + mode + " Detailed: row text stays at " + floor + " px or larger");
+			if (cmp) {
+				expect(pitch === (lrg ? 57 : 50), what + "Compact Detailed rows keep the Normal detailed pitch (" + pitch + ")");
+			}
+		}
+		// Single-line Compact density is unchanged.
+		const h = header(t, { pills: [], lrg });
+		const b = h.b;
+		if (lrg) b.kit.lrg = true;
+		Object.assign(h.hub, { bannerWanted: () => false, pillsWarning: () => "", frame: () => 0, browserHeight: 0, groupsBy: () => false, place: () => {} });
+		b.grid = false; b.readOnly = false; b.scroll = 0; b.visible = true; b.rebuild = () => {}; b.loadingTab = "";
+		h.hub.density = "compact";
+		h.hub.isCompact = () => true;
+		b.flat = [1, 2, 3].map((i) => ({ type: "leaf", row: { id: String(i), formId: String(i), name: "Part " + i, maker: "Nova Galactic", size: "2x1", variants: 1, disabled: false }, depth: 0, short: "Part " + i }));
+		try { b.paint(); } catch (err) { /* rows are drawn before sized() */ }
+		expect(b.pitch === (lrg ? 33 : 29), what + "Compact single-line density keeps its pitch (" + b.pitch + ")");
+	}
+});
+
 scenario("Compact mode localization covers all 10 supported languages", () => {
 	const t = load();
 	const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
