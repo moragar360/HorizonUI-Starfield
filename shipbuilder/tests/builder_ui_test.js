@@ -3824,6 +3824,259 @@ scenario("Settings UI spacing: CARD OPACITY slider sits cleanly below its descri
 	}
 });
 
+scenario("Settings top-bar BULK ASSIGN entry: reachable on all 5 tabs, old row removed, no overlap/clipping across all 10 languages and both movies", () => {
+	const t = load();
+	const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
+	// Reachable on all 5 Settings tabs and opens HsbBulk on click.
+	let bulkOpened = 0;
+	const { s, hub } = settingsWindow(t, { lrg: false });
+	// Old ASSIGN PARTS ON THIS TAB row is removed from Settings -> PARTS -> LIST.
+	const listRows = t.Settings.statics.ROWS.filter((r) => r.p === "list");
+	expect(listRows.every((r) => r.k !== "assign" && r.n !== "ASSIGN PARTS ON THIS TAB"), "old ASSIGN PARTS ON THIS TAB row is removed from Settings -> PARTS -> LIST");
+	const origBulk = t.env.HsbBulk;
+	t.env.HsbBulk = { open: () => { bulkOpened++; } };
+	try {
+		for (let tab = 0; tab < 5; tab++) {
+			s.tab = tab;
+			s.paint();
+			const hit = s.hits.find((x) => String(x.id) === "assignparts");
+			expect(hit !== undefined && hit.y < 52, "tab " + tab + " (" + t.Settings.statics.TABS[tab] + ") shows top-bar BULK ASSIGN hit");
+		}
+		s.onAct("assignparts", "");
+		expect(bulkOpened === 1, "clicking top-bar BULK ASSIGN calls HsbBulk.open once (" + bulkOpened + ")");
+	} finally {
+		t.env.HsbBulk = origBulk;
+	}
+	// Zero overlap/clipping across all 10 languages and both standard/large-text movies (and min width 1000).
+	for (const lrg of [false, true]) {
+		for (const lang of langs) {
+			const w = settingsWindow(t, { lrg });
+			w.s.lang = lang;
+			w.s.paint();
+			const fields = screen.textsOf(w.s);
+			const bulkHit = w.s.hits.find((x) => String(x.id) === "assignparts");
+			const cmpHit = w.s.hits.find((x) => String(x.id) === "compact");
+			const arrHit = w.s.hits.find((x) => String(x.id) === "arrange");
+			const findHit = w.s.hits.find((x) => String(x.id) === "findbox");
+			const bulkText = t.Settings.statics.phrase(lang, "bulkAssign");
+			const bulkLab = fields.find((f) => f.y < 52 && f.x >= bulkHit.x && f.x <= bulkHit.x + bulkHit.w);
+			const what = (lrg ? "large-text " : "standard ") + lang + ": ";
+			expect(bulkHit !== undefined && bulkLab !== undefined, what + "BULK ASSIGN pill and label drawn in top bar");
+			expect(bulkLab.size() >= 13, what + "BULK ASSIGN text >= 13 px (" + bulkLab.size() + ")");
+			expect(findHit.x + findHit.w <= bulkHit.x - 4, what + "Search stays clear of BULK ASSIGN (" + Math.round(findHit.x + findHit.w) + " <= " + Math.round(bulkHit.x) + ")");
+			expect(bulkHit.x + bulkHit.w <= cmpHit.x - 4, what + "BULK ASSIGN stays clear of COMPACT (" + Math.round(bulkHit.x + bulkHit.w) + " <= " + Math.round(cmpHit.x) + ")");
+			expect(cmpHit.x + cmpHit.w <= arrHit.x - 4, what + "COMPACT stays clear of ARRANGE PANELS");
+			expect(String(bulkLab.text).length > 0 && bulkText.length > 0, what + "localized BULK ASSIGN string present");
+		}
+	}
+});
+
+scenario("Bulk Assign window: scopes, TAB dropdown, search, toggles, 4 real Assign dropdowns, Keep existing, (none), custom values, Cancel vs Apply, pooling & 10-language layout", () => {
+	const t = load();
+	const Assign = harness.loadClass(path.join(asDir, "HsbAssign.as"), Object.assign({}, t.env, {
+		HsbDialog: { menuLater: () => {}, askName: () => {}, confirm: () => {} },
+	}));
+	const menus = [];
+	const asks = [];
+	const MockDialog = {
+		menuLater: (kit, hsb, title, items, onPick, onOpen) => {
+			menus.push({ title, items, onPick, onOpen });
+		},
+		askName: (kit, hsb, title, onOk) => {
+			asks.push({ title, onOk });
+		},
+	};
+	const Bulk = harness.loadClass(path.join(asDir, "HsbBulk.as"), Object.assign({}, t.env, {
+		HsbAssign: Assign.statics,
+		HsbDialog: MockDialog,
+		Capabilities: { language: "en" },
+	}));
+
+	const makeBulk = (opts = {}) => {
+		const habRows = [
+			{ id: "0x101", formId: "0x101", name: "All-in-One Berth 3x1", maker: "Deimos", partType: "Hab", subtype: "All-in-One", category: "" },
+			{ id: "0x102", formId: "0x102", name: "Cargo Hall 2x3", maker: "Nova Galactic", partType: "Hab", subtype: "Cargo Hall", category: "" },
+			{ id: "0x103", formId: "0x103", name: "Cargo Hall 3x2", maker: "Unsorted", partType: "", subtype: "", category: "" },
+			{ id: "0x104", formId: "0x104", name: "Infirmary 2x1", maker: "Deimos", partType: "Hab", subtype: "Infirmary", category: "" },
+		];
+		const structRows = [
+			{ id: "0x201", formId: "0x201", name: "Deimos Cowling Fore", maker: "Deimos", partType: "Structural", subtype: "", category: "" },
+			{ id: "0x202", formId: "0x202", name: "Stroud Cap A", maker: "Stroud-Eklund", partType: "Structural", subtype: "", category: "" },
+		];
+		const allRows = habRows.concat(structRows);
+		const savedCalls = [];
+		const addedMakers = [];
+		const addedCats = [];
+		let closed = 0;
+		let closedOk = null;
+		const browser = {
+			viewName: () => "Habs",
+			partRows: () => habRows.slice(),
+			bulkTabs: () => [{ name: "Habs", count: habRows.length }, { name: "Structural", count: structRows.length }],
+			bulkRows: (scope, tab) => {
+				if (scope === "all") return allRows.slice();
+				if (scope === "filtered") return [habRows[1], habRows[2]];
+				if (tab === "Structural") return structRows.slice();
+				return habRows.slice();
+			},
+			customMakerNames: () => ["CustomYard"],
+			customCategoryNames: () => ["My Favorites"],
+			categoryChoices: () => ["Habs", "Structural", "Weapons", "My Favorites"],
+			tagNames: () => ["All-in-One", "Cargo Hall", "Infirmary", "PDY"],
+			addMaker: (nm) => { addedMakers.push(nm); return nm; },
+			addCustom: (nm) => { addedCats.push(nm); return true; },
+			assignLine: (r, maker, type, sub, cat, flags) => [String(r.id), maker, type, sub, cat, String(r.name), flags].join("\t"),
+			saveAssign: (lines) => {
+				savedCalls.push(lines.slice());
+				for (const ln of lines) {
+					const [id, mk, tp, sb, ct, , fl] = ln.split("\t");
+					const target = allRows.find((x) => x.id === id);
+					if (target) {
+						if (fl.indexOf("M") >= 0) target.maker = mk || "Unsorted";
+						if (fl.indexOf("T") >= 0) target.partType = tp;
+						if (fl.indexOf("S") >= 0) target.subtype = sb;
+						if (fl.indexOf("C") >= 0) target.category = ct;
+					}
+				}
+				return true;
+			},
+		};
+		const hub = {
+			browser,
+			viewRect: () => ({ width: 1920, height: 1080 }),
+			beginText: () => {},
+			endText: () => {},
+			note: () => {},
+			closePop: (box, ok) => { closed++; closedOk = ok; },
+		};
+		const kit = t.Kit.create();
+		kit.lrg = !!opts.lrg;
+		const b = screen.build(t.Box, Bulk, [kit, hub]);
+		if (opts.lang) b.lang = opts.lang;
+		b.paint();
+		return { b, hub, browser, savedCalls, addedMakers, addedCats, getClosed: () => ({ closed, closedOk }) };
+	};
+
+	// 1. Scopes & in-modal TAB dropdown switching
+	const m = makeBulk();
+	expect(m.b.rows.length === 4, "starts on THIS TAB (Habs) with 4 rows");
+	m.b.onAct("scope", "filtered");
+	expect(m.b.rows.length === 2, "CURRENT PILL / FIND scope loads the 2 filtered rows");
+	m.b.onAct("scope", "all");
+	expect(m.b.rows.length === 6, "ALL CATEGORIES scope loads all 6 rows across tabs");
+	menus.length = 0;
+	m.b.onAct("tabdrop", "");
+	expect(menus.length === 1 && menus[0].items.length === 2, "TAB dropdown opens with both tabs");
+	menus[0].onPick("tab", "Structural");
+	expect(m.b.scope === "tab" && m.b.activeTab === "Structural" && m.b.rows.length === 2, "picking Structural in TAB dropdown switches tab in-modal");
+	// Switch back to Habs
+	menus.length = 0;
+	m.b.onAct("tabdrop", "");
+	menus[0].onPick("tab", "Habs");
+	expect(m.b.rows.length === 4, "switching back to Habs restores 4 rows");
+
+	// 2. Search filter, SELECT ALL, CLEAR, toggle switches, SPACE key
+	m.b.onAct("search", "");
+	m.b.onChar("C".charCodeAt(0));
+	m.b.onChar("a".charCodeAt(0));
+	m.b.onChar("r".charCodeAt(0));
+	expect(m.b.shown().length === 2, "Filter parts... 'Car' narrows list to 2 Cargo Halls");
+	m.b.onAct("all", "");
+	expect(m.b.selectedCount() === 2, "SELECT ALL selects the 2 filtered parts");
+	// Clear search via bksp, check badge
+	m.b.onAct("search", "");
+	m.b.onKey("bksp"); m.b.onKey("bksp"); m.b.onKey("bksp");
+	m.b.onKey("cancel"); // exits search without closing modal
+	expect(m.getClosed().closed === 0 && m.b.shown().length === 4, "first ESC exits search typing without closing modal");
+	m.b.onAct("none", "");
+	expect(m.b.selectedCount() === 0, "CLEAR clears selection to 0");
+	m.b.onAct("row", 0);
+	m.b.onAct("row", 2);
+	expect(m.b.selectedCount() === 2, "clicking row toggles selects 2 parts");
+	m.b.onKey("down");
+	m.b.onChar(32); // SPACE toggles rowAt (index 3)
+	expect(m.b.selectedCount() === 3, "SPACE toggles focused row to 3 selected");
+
+	// 3. Apply is a no-op while all 4 fields are on Keep existing
+	m.b.onAct("apply", "");
+	expect(m.savedCalls.length === 0, "APPLY is a no-op when all 4 dropdowns are on Keep existing");
+
+	// 4. All 4 Assign dropdowns: Keep existing semantics + Maker & Tag set -> only flags MS sent
+	menus.length = 0;
+	m.b.onAct("maker", "");
+	expect(menus.length === 1 && menus[0].items.some((x) => x.id === "keep") && menus[0].items.some((x) => x.id === "none") && menus[0].items.some((x) => x.id === "newmaker"),
+		"Maker dropdown offers Keep existing, (none), Type a new maker, and real makers");
+	menus[0].onPick("maker", "Deimos");
+	menus.length = 0;
+	m.b.onAct("tag", "");
+	expect(menus.length === 1 && menus[0].items.some((x) => x.data === "PDY") && menus[0].items.some((x) => x.id === "custom"),
+		"Tag dropdown offers Keep existing, (none), existing tags, and Custom...");
+	menus[0].onPick("tag", "PDY");
+	const previewTexts = screen.textsOf(m.b).map((f) => String(f.text));
+	expect(previewTexts.some((tx) => tx.indexOf("Will change:") === 0 && tx.indexOf("Deimos") >= 0 && tx.indexOf("PDY") >= 0),
+		"live Will change: preview shows Maker -> Deimos and Tag -> PDY");
+	m.b.onAct("apply", "");
+	expect(m.savedCalls.length === 1 && m.savedCalls[0].length === 3, "APPLY saves 3 selected parts in one saveAssign call");
+	expect(m.savedCalls[0].every((ln) => ln.split("\t")[6] === "MS"), "Keep existing omits T and C flags (only MS sent)");
+	expect(m.b.rows[2].maker === "Deimos" && m.b.rows[2].subtype === "PDY", "applied Maker and Tag refresh immediately on the part list");
+
+	// 5. (none) clears fields, and Custom Maker / Tag / Category work
+	menus.length = 0;
+	m.b.onAct("tag", "");
+	menus[0].onPick("none", "");
+	menus.length = 0;
+	m.b.onAct("type", "");
+	menus[0].onPick("type", "Hab");
+	menus.length = 0;
+	m.b.onAct("category", "");
+	expect(menus.length === 1 && menus[0].items.some((x) => x.data === "My Favorites") && menus[0].items.some((x) => x.id === "custom"),
+		"Move to category dropdown lists real categories and Custom...");
+	asks.length = 0;
+	menus[0].onPick("custom", "");
+	expect(asks.length === 1, "Custom category opens askName dialog");
+	asks[0].onOk("Shipyard Picks");
+	expect(m.addedCats.indexOf("Shipyard Picks") >= 0 && m.b.catVal === "Shipyard Picks", "custom category is added and selected");
+	// Custom maker
+	menus.length = 0; asks.length = 0;
+	m.b.onAct("maker", "");
+	menus[0].onPick("newmaker", "");
+	asks[0].onOk("Ares Yards");
+	expect(m.addedMakers.indexOf("Ares Yards") >= 0 && m.b.makerVal === "Ares Yards", "custom maker is added via addMaker and selected");
+	m.b.onAct("apply", "");
+	expect(m.savedCalls.length === 2, "second APPLY saves updated Maker, Type, cleared Tag, and custom Category");
+	const sampleCols = m.savedCalls[1][0].split("\t");
+	expect(sampleCols[1] === "Ares Yards" && sampleCols[2] === "Hab" && sampleCols[3] === "" && sampleCols[4] === "Shipyard Picks" && sampleCols[6] === "MTSC",
+		"saved line has Maker=Ares Yards, Type=Hab, Tag='' (cleared), Category=Shipyard Picks, flags=MTSC");
+
+	// 6. CANCEL, ESC, and close X discard without saving
+	const m2 = makeBulk();
+	m2.b.onAct("row", 0);
+	m2.b.onAct("cancel", "");
+	expect(m2.savedCalls.length === 0 && m2.getClosed().closed === 1 && m2.getClosed().closedOk === false, "CANCEL closes without calling saveAssign");
+	const m3 = makeBulk();
+	m3.b.onKey("cancel");
+	expect(m3.savedCalls.length === 0 && m3.getClosed().closed === 1 && m3.getClosed().closedOk === false, "ESC closes without calling saveAssign");
+
+	// 7. Pooling & zero child growth across repaints
+	const childCount0 = m.b.numChildren;
+	for (let r = 0; r < 10; r++) m.b.paint();
+	expect(m.b.numChildren === childCount0, "repeated paint() calls reuse pooled chrome/rows with zero child growth (" + childCount0 + " == " + m.b.numChildren + ")");
+
+	// 8. All 10 languages & both standard/large-text movies: >= 13 px text & inside bounds
+	const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
+	for (const lrg of [false, true]) {
+		for (const lang of langs) {
+			const ml = makeBulk({ lrg, lang });
+			const fs = screen.textsOf(ml.b).filter((f) => f.visible !== false && String(f.text).length > 0);
+			const under = fs.filter((f) => f.size() < 13);
+			const out = fs.filter((f) => f.x < -1 || f.y < -1 || f.x + Math.min(f.width, f.lineWidth) > ml.b.boxW + 2 || f.y + f.height > ml.b.boxH + 2);
+			const what = (lrg ? "large-text " : "standard ") + lang + ": ";
+			expect(under.length === 0, what + "all Bulk Assign text >= 13 px (" + under.length + " under)");
+			expect(out.length === 0, what + "all Bulk Assign text stays inside window bounds (" + out.length + " out)");
+		}
+	}
+});
+
 if (failed > 0) {
 	console.log("builder_ui_test FAILED: " + failed + " failed, " + passed + " passed");
 	process.exit(1);

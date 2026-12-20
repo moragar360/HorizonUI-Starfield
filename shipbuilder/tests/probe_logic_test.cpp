@@ -4816,6 +4816,20 @@ static void CheckSettingsNav(const fs::path& root)
 			"the Settings header's COMPACT switch is the global Compact mode toggle (Style/Compact) with 10-language localization");
 	}
 	{
+		// Bulk Assign entry lives in the Settings top bar beside COMPACT (reachable on
+		// every tab), and the old ASSIGN PARTS ON THIS TAB row is removed from PARTS > LIST.
+		const std::string& st = settings;
+		const std::string bk = ReadFile(root / "actionscript" / "HsbBulk.as");
+		Expect(InOrder(FunctionBody(st, "paintHead"), {"this.tr(\"bulkAssign\")", "this.hit(bx,11,bw,30,\"assignparts\");"}) &&
+				Has(FunctionBody(st, "onAct", "override internal"), "case \"assignparts\":") &&
+				!Has(st, "ASSIGN PARTS ON THIS TAB") &&
+				Has(bk, "\"en\":") && Has(bk, "\"de\":") && Has(bk, "\"fr\":") && Has(bk, "\"it\":") && Has(bk, "\"es\":") &&
+				Has(bk, "\"es-mx\":") && Has(bk, "\"ja\":") && Has(bk, "\"pl\":") && Has(bk, "\"pt-br\":") && Has(bk, "\"zh-cn\":") &&
+				Has(bk, "openTabMenu") && Has(bk, "openMakerMenu") && Has(bk, "openTypeMenu") && Has(bk, "openTagMenu") && Has(bk, "openCategoryMenu") &&
+				!Has(bk, "ENTER_FRAME") && !Has(bk, "Timer") && !Has(bk, "wipe("),
+			"Bulk Assign opens from the Settings top bar with 10-language UI, pooled rows, all four Assign dropdowns, and no per-frame work");
+	}
+	{
 		// Settings, PANELS: sections as in the HUD's Settings (a row with h starts
 		// one), with the parts window in its own section: its switch, its width and
 		// height, and the three parts of its header.

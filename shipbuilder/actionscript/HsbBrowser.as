@@ -6371,6 +6371,111 @@ package
          return out;
       }
 
+      // Purpose: tabs and custom categories with counts for the Bulk Assign TAB dropdown.
+      // Inputs: none. Outputs: [{name, count}], open tab included. Not per frame.
+      internal function bulkTabs():Array
+      {
+         var choices:Array = this.categoryChoices();
+         if(this.tabName.length > 0 && choices.indexOf(this.tabName) < 0) { choices.unshift(this.tabName); }
+         var out:Array = [];
+         var i:int = 0;
+         while(i < choices.length)
+         {
+            var name:String = String(choices[i]);
+            var cnt:int = name == this.tabName ? this.rows.length : this.poolSource(name,this.isCustom(name)).length;
+            out.push({"name":name,"count":cnt});
+            i++;
+         }
+         return out;
+      }
+
+      // Purpose: part rows for Bulk Assign scopes ("tab", "filtered", "all").
+      // Inputs: scope and optional tab name (for "tab"). Outputs: rows with stable
+      //    form ids and live maker/type/tag/category fields. Not per frame.
+      internal function bulkRows(param1:String, param2:String = ""):Array
+      {
+         var out:Array = [];
+         var seenId:Object = {};
+         var i:int = 0;
+         if(param1 == "filtered")
+         {
+            while(i < this.leaves.length)
+            {
+               var lf:Object = this.leaves[i];
+               var fid:String = lf.formId != null && String(lf.formId).length > 0 ? String(lf.formId) : String(lf.id);
+               if(fid.length > 0 && seenId[fid] != true)
+               {
+                  seenId[fid] = true;
+                  var live:Object = this.rowById(fid);
+                  if(live != null) { out.push(live); }
+                  else
+                  {
+                     var tabSrc:String = lf.findTab != null ? String(lf.findTab) : (lf.tab != null ? String(lf.tab) : this.tabName);
+                     var pr:Object = this.poolRow({"id":fid,"name":String(lf.name),"stat1":Number(lf.stat1),"variants":int(lf.variants),"disabled":Boolean(lf.disabled)},tabSrc,out.length);
+                     pr.id = fid;
+                     pr.formId = fid;
+                     out.push(pr);
+                  }
+               }
+               i++;
+            }
+            return out;
+         }
+         if(param1 == "all")
+         {
+            this.askPoolMakers();
+            while(i < this.rows.length)
+            {
+               var r0:Object = this.rows[i];
+               var id0:String = String(r0.id);
+               if(id0.length > 0 && seenId[id0] != true) { seenId[id0] = true; out.push(r0); }
+               i++;
+            }
+            var t:int = 0;
+            while(t < this.partCacheTabs.length)
+            {
+               var tname:String = String(this.partCacheTabs[t]);
+               var blk:Object = this.partCache[tname];
+               var saved:Array = blk != null ? blk.rows as Array : null;
+               i = 0;
+               while(saved != null && i < saved.length)
+               {
+                  var sid:String = String(saved[i].id);
+                  if(sid.length > 0 && seenId[sid] != true)
+                  {
+                     seenId[sid] = true;
+                     var pr2:Object = this.poolRow(saved[i],tname,out.length);
+                     pr2.id = sid;
+                     pr2.formId = sid;
+                     out.push(pr2);
+                  }
+                  i++;
+               }
+               t++;
+            }
+            return out;
+         }
+         var want:String = param2 != null && param2.length > 0 ? param2 : this.tabName;
+         if(want.length == 0 || want == this.tabName) { return this.partRows(); }
+         var src:Array = this.poolSource(want,this.isCustom(want));
+         i = 0;
+         while(i < src.length)
+         {
+            var entry:Object = src[i];
+            var eid:String = String(entry.row.id);
+            if(eid.length > 0 && seenId[eid] != true)
+            {
+               seenId[eid] = true;
+               var pr3:Object = this.poolRow(entry.row,String(entry.tab),out.length);
+               pr3.id = eid;
+               pr3.formId = eid;
+               out.push(pr3);
+            }
+            i++;
+         }
+         return out;
+      }
+
       internal function selectedRow():Object
       {
          var i:int = 0;

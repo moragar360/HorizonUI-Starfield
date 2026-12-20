@@ -44,16 +44,16 @@ package
       private static const BINDABLE:String = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/\\.,-=[]'`";
       // Ten interface languages for Compact mode settings strings. American English is the source.
       internal static const COMPACT_WORDS:Object = {
-         "en":{"compact":"COMPACT","optGlobal":"Global","optNormal":"Normal","optCompact":"Compact","powerCompact":"POWER LAYOUT","moduleCompact":"SELECTED MODULE LAYOUT","creditsCompact":"CREDITS LAYOUT","statsCompact":"BOTTOM BAR LAYOUT","browserCompact":"PARTS WINDOW LAYOUT","cardDesc":"Global follows the Compact toggle at the top. Normal or Compact overrides it.","cardMore":"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card."},
-         "de":{"compact":"KOMPAKT","optGlobal":"Global","optNormal":"Normal","optCompact":"Kompakt","powerCompact":"ENERGIE-LAYOUT","moduleCompact":"MODUL-LAYOUT","creditsCompact":"CREDITS-LAYOUT","statsCompact":"UNTERE LEISTE","browserCompact":"TEILEFENSTER-LAYOUT","cardDesc":"Global folgt dem Kompakt-Schalter oben. Normal oder Kompakt ersetzt ihn.","cardMore":"Global folgt dem KOMPAKT-Schalter oben in den Einstellungen. Normal nutzt immer die volle Karte. Kompakt nutzt immer die kompakte Karte."},
-         "fr":{"compact":"COMPACT","optGlobal":"Global","optNormal":"Normal","optCompact":"Compact","powerCompact":"AFFICHAGE \u00c9NERGIE","moduleCompact":"AFFICHAGE MODULE","creditsCompact":"AFFICHAGE CR\u00c9DITS","statsCompact":"AFFICHAGE BARRE BAS","browserCompact":"AFFICHAGE PI\u00c8CES","cardDesc":"Global suit le bouton Compact en haut. Normal ou Compact le remplace.","cardMore":"Global suit le bouton COMPACT en haut des param\u00e8tres. Normal affiche toujours la carte compl\u00e8te. Compact affiche toujours la carte compacte."},
-         "it":{"compact":"COMPATTO","optGlobal":"Globale","optNormal":"Normale","optCompact":"Compatto","powerCompact":"LAYOUT ENERGIA","moduleCompact":"LAYOUT MODULO","creditsCompact":"LAYOUT CREDITI","statsCompact":"LAYOUT BARRA INFERIORE","browserCompact":"LAYOUT FINESTRA PARTI","cardDesc":"Globale segue l'interruttore Compatto in alto. Normale o Compatto lo sostituisce.","cardMore":"Globale segue l'interruttore COMPATTO in cima alle impostazioni. Normale usa sempre la scheda completa. Compatto usa sempre la scheda compatta."},
-         "es":{"compact":"COMPACTO","optGlobal":"Global","optNormal":"Normal","optCompact":"Compacto","powerCompact":"DISE\u00d1O DE ENERG\u00cdA","moduleCompact":"DISE\u00d1O DE M\u00d3DULO","creditsCompact":"DISE\u00d1O DE CR\u00c9DITOS","statsCompact":"DISE\u00d1O BARRA INFERIOR","browserCompact":"DISE\u00d1O DE PIEZAS","cardDesc":"Global sigue el interruptor Compacto arriba. Normal o Compacto lo anula.","cardMore":"Global sigue el interruptor COMPACTO arriba en Ajustes. Normal siempre usa la tarjeta completa. Compacto siempre usa la tarjeta compacta."},
-         "es-mx":{"compact":"COMPACTO","optGlobal":"Global","optNormal":"Normal","optCompact":"Compacto","powerCompact":"DISE\u00d1O DE ENERG\u00cdA","moduleCompact":"DISE\u00d1O DE M\u00d3DULO","creditsCompact":"DISE\u00d1O DE CR\u00c9DITOS","statsCompact":"DISE\u00d1O BARRA INFERIOR","browserCompact":"DISE\u00d1O DE PIEZAS","cardDesc":"Global sigue el interruptor Compacto arriba. Normal o Compacto lo anula.","cardMore":"Global sigue el interruptor COMPACTO en la parte superior de Ajustes. Normal siempre usa la tarjeta completa. Compacto siempre usa la tarjeta compacta."},
-         "ja":{"compact":"\u30b3\u30f3\u30d1\u30af\u30c8","optGlobal":"\u30b0\u30ed\u30fc\u30d0\u30eb","optNormal":"\u901a\u5e38","optCompact":"\u30b3\u30f3\u30d1\u30af\u30c8","powerCompact":"\u30d1\u30ef\u30fc\u8868\u793a","moduleCompact":"\u9078\u629e\u30e2\u30b8\u30e5\u30fc\u30eb\u8868\u793a","creditsCompact":"\u30af\u30ec\u30b8\u30c3\u30c8\u8868\u793a","statsCompact":"\u4e0b\u90e8\u30d0\u30fc\u8868\u793a","browserCompact":"\u30d1\u30fc\u30c4\u4e00\u89a7\u8868\u793a","cardDesc":"\u30b0\u30ed\u30fc\u30d0\u30eb\u306f\u4e0a\u90e8\u306e\u30b3\u30f3\u30d1\u30af\u30c8\u8a2d\u5b9a\u306b\u5f93\u3044\u307e\u3059\u3002\u901a\u5e38\u307e\u305f\u306f\u30b3\u30f3\u30d1\u30af\u30c8\u3067\u500b\u5225\u8a2d\u5b9a\u3067\u304d\u307e\u3059\u3002","cardMore":"\u30b0\u30ed\u30fc\u30d0\u30eb\u306f\u8a2d\u5b9a\u4e0a\u90e8\u306e\u30b3\u30f3\u30d1\u30af\u30c8\u5207\u66ff\u306b\u5f93\u3044\u307e\u3059\u3002\u901a\u5e38\u306f\u5e38\u306b\u901a\u5e38\u30ab\u30fc\u30c9\u3001\u30b3\u30f3\u30d1\u30af\u30c8\u306f\u5e38\u306b\u30b3\u30f3\u30d1\u30af\u30c8\u30ab\u30fc\u30c9\u3092\u4f7f\u3044\u307e\u3059\u3002"},
-         "pl":{"compact":"KOMPAKT","optGlobal":"Globalnie","optNormal":"Normalny","optCompact":"Kompaktowy","powerCompact":"UK\u0141AD ZASILANIA","moduleCompact":"UK\u0141AD MODU\u0141U","creditsCompact":"UK\u0141AD KREDYT\u00d3W","statsCompact":"UK\u0141AD DOLNEGO PASKA","browserCompact":"UK\u0141AD OKNA CZ\u0118\u015aCI","cardDesc":"Globalnie pod\u0105\u017ca za prze\u0142\u0105cznikiem Kompakt u g\u00f3ry. Normalny lub Kompaktowy go nadpisuje.","cardMore":"Globalnie pod\u0105\u017ca za prze\u0142\u0105cznikiem KOMPAKT u g\u00f3ry ustawie\u0144. Normalny zawsze u\u017cywa pe\u0142nej karty. Kompaktowy zawsze u\u017cywa karty kompaktowej."},
-         "pt-br":{"compact":"COMPACTO","optGlobal":"Global","optNormal":"Normal","optCompact":"Compacto","powerCompact":"LAYOUT DE ENERGIA","moduleCompact":"LAYOUT DO M\u00d3DULO","creditsCompact":"LAYOUT DE CR\u00c9DITOS","statsCompact":"LAYOUT BARRA INFERIOR","browserCompact":"LAYOUT DE PE\u00c7AS","cardDesc":"Global segue o bot\u00e3o Compacto no topo. Normal ou Compacto substitui para este cart\u00e3o.","cardMore":"Global segue o bot\u00e3o COMPACTO no topo das configura\u00e7\u00f5es. Normal sempre usa o cart\u00e3o completo. Compacto sempre usa o cart\u00e3o compacto."},
-         "zh-cn":{"compact":"\u7d27\u51d1","optGlobal":"\u5168\u5c40","optNormal":"\u6807\u51c6","optCompact":"\u7d27\u51d1","powerCompact":"\u80fd\u91cf\u5361\u5e03\u5c40","moduleCompact":"\u6240\u9009\u6a21\u5757\u5e03\u5c40","creditsCompact":"\u4fe1\u7528\u70b9\u5e03\u5c40","statsCompact":"\u5e95\u90e8\u72b6\u6001\u680f\u5e03\u5c40","browserCompact":"\u90e8\u4ef6\u7a97\u53e3\u5e03\u5c40","cardDesc":"\u5168\u5c40\u8ddf\u968f\u9876\u90e8\u7684\u7d27\u51d1\u5f00\u5173\u3002\u6807\u51c6\u6216\u7d27\u51d1\u53ef\u4e3a\u6b64\u5361\u7247\u5355\u72ec\u8986\u76d6\u3002","cardMore":"\u5168\u5c40\u8ddf\u968f\u8bbe\u7f6e\u9876\u90e8\u7684\u7d27\u51d1\u5f00\u5173\u3002\u6807\u51c6\u59cb\u7ec8\u4f7f\u7528\u5b8c\u6574\u5361\u7247\uff0c\u7d27\u51d1\u59cb\u7ec8\u4f7f\u7528\u7d27\u51d1\u5361\u7247\u3002"}
+         "en":{"compact":"COMPACT","bulkAssign":"BULK ASSIGN","optGlobal":"Global","optNormal":"Normal","optCompact":"Compact","powerCompact":"POWER LAYOUT","moduleCompact":"SELECTED MODULE LAYOUT","creditsCompact":"CREDITS LAYOUT","statsCompact":"BOTTOM BAR LAYOUT","browserCompact":"PARTS WINDOW LAYOUT","cardDesc":"Global follows the Compact toggle at the top. Normal or Compact overrides it.","cardMore":"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card."},
+         "de":{"compact":"KOMPAKT","bulkAssign":"SAMMELZUWEISUNG","optGlobal":"Global","optNormal":"Normal","optCompact":"Kompakt","powerCompact":"ENERGIE-LAYOUT","moduleCompact":"MODUL-LAYOUT","creditsCompact":"CREDITS-LAYOUT","statsCompact":"UNTERE LEISTE","browserCompact":"TEILEFENSTER-LAYOUT","cardDesc":"Global folgt dem Kompakt-Schalter oben. Normal oder Kompakt ersetzt ihn.","cardMore":"Global folgt dem KOMPAKT-Schalter oben in den Einstellungen. Normal nutzt immer die volle Karte. Kompakt nutzt immer die kompakte Karte."},
+         "fr":{"compact":"COMPACT","bulkAssign":"AFFECTATION LOT","optGlobal":"Global","optNormal":"Normal","optCompact":"Compact","powerCompact":"AFFICHAGE \u00c9NERGIE","moduleCompact":"AFFICHAGE MODULE","creditsCompact":"AFFICHAGE CR\u00c9DITS","statsCompact":"AFFICHAGE BARRE BAS","browserCompact":"AFFICHAGE PI\u00c8CES","cardDesc":"Global suit le bouton Compact en haut. Normal ou Compact le remplace.","cardMore":"Global suit le bouton COMPACT en haut des param\u00e8tres. Normal affiche toujours la carte compl\u00e8te. Compact affiche toujours la carte compacte."},
+         "it":{"compact":"COMPATTO","bulkAssign":"ASSEGNA IN BLOCCO","optGlobal":"Globale","optNormal":"Normale","optCompact":"Compatto","powerCompact":"LAYOUT ENERGIA","moduleCompact":"LAYOUT MODULO","creditsCompact":"LAYOUT CREDITI","statsCompact":"LAYOUT BARRA INFERIORE","browserCompact":"LAYOUT FINESTRA PARTI","cardDesc":"Globale segue l'interruttore Compatto in alto. Normale o Compatto lo sostituisce.","cardMore":"Globale segue l'interruttore COMPATTO in cima alle impostazioni. Normale usa sempre la scheda completa. Compatto usa sempre la scheda compatta."},
+         "es":{"compact":"COMPACTO","bulkAssign":"ASIGNACI\u00d3N MASIVA","optGlobal":"Global","optNormal":"Normal","optCompact":"Compacto","powerCompact":"DISE\u00d1O DE ENERG\u00cdA","moduleCompact":"DISE\u00d1O DE M\u00d3DULO","creditsCompact":"DISE\u00d1O DE CR\u00c9DITOS","statsCompact":"DISE\u00d1O BARRA INFERIOR","browserCompact":"DISE\u00d1O DE PIEZAS","cardDesc":"Global sigue el interruptor Compacto arriba. Normal o Compacto lo anula.","cardMore":"Global sigue el interruptor COMPACTO arriba en Ajustes. Normal siempre usa la tarjeta completa. Compacto siempre usa la tarjeta compacta."},
+         "es-mx":{"compact":"COMPACTO","bulkAssign":"ASIGNACI\u00d3N MASIVA","optGlobal":"Global","optNormal":"Normal","optCompact":"Compacto","powerCompact":"DISE\u00d1O DE ENERG\u00cdA","moduleCompact":"DISE\u00d1O DE M\u00d3DULO","creditsCompact":"DISE\u00d1O DE CR\u00c9DITOS","statsCompact":"DISE\u00d1O BARRA INFERIOR","browserCompact":"DISE\u00d1O DE PIEZAS","cardDesc":"Global sigue el interruptor Compacto arriba. Normal o Compacto lo anula.","cardMore":"Global sigue el interruptor COMPACTO en la parte superior de Ajustes. Normal siempre usa la tarjeta completa. Compacto siempre usa la tarjeta compacta."},
+         "ja":{"compact":"\u30b3\u30f3\u30d1\u30af\u30c8","bulkAssign":"\u4e00\u62ec\u5272\u308a\u5f53\u3066","optGlobal":"\u30b0\u30ed\u30fc\u30d0\u30eb","optNormal":"\u901a\u5e38","optCompact":"\u30b3\u30f3\u30d1\u30af\u30c8","powerCompact":"\u30d1\u30ef\u30fc\u8868\u793a","moduleCompact":"\u9078\u629e\u30e2\u30b8\u30e5\u30fc\u30eb\u8868\u793a","creditsCompact":"\u30af\u30ec\u30b8\u30c3\u30c8\u8868\u793a","statsCompact":"\u4e0b\u90e8\u30d0\u30fc\u8868\u793a","browserCompact":"\u30d1\u30fc\u30c4\u4e00\u89a7\u8868\u793a","cardDesc":"\u30b0\u30ed\u30fc\u30d0\u30eb\u306f\u4e0a\u90e8\u306e\u30b3\u30f3\u30d1\u30af\u30c8\u8a2d\u5b9a\u306b\u5f93\u3044\u307e\u3059\u3002\u901a\u5e38\u307e\u305f\u306f\u30b3\u30f3\u30d1\u30af\u30c8\u3067\u500b\u5225\u8a2d\u5b9a\u3067\u304d\u307e\u3059\u3002","cardMore":"\u30b0\u30ed\u30fc\u30d0\u30eb\u306f\u8a2d\u5b9a\u4e0a\u90e8\u306e\u30b3\u30f3\u30d1\u30af\u30c8\u5207\u66ff\u306b\u5f93\u3044\u307e\u3059\u3002\u901a\u5e38\u306f\u5e38\u306b\u901a\u5e38\u30ab\u30fc\u30c9\u3001\u30b3\u30f3\u30d1\u30af\u30c8\u306f\u5e38\u306b\u30b3\u30f3\u30d1\u30af\u30c8\u30ab\u30fc\u30c9\u3092\u4f7f\u3044\u307e\u3059\u3002"},
+         "pl":{"compact":"KOMPAKT","bulkAssign":"PRZYPISZ ZBIORCZO","optGlobal":"Globalnie","optNormal":"Normalny","optCompact":"Kompaktowy","powerCompact":"UK\u0141AD ZASILANIA","moduleCompact":"UK\u0141AD MODU\u0141U","creditsCompact":"UK\u0141AD KREDYT\u00d3W","statsCompact":"UK\u0141AD DOLNEGO PASKA","browserCompact":"UK\u0141AD OKNA CZ\u0118\u015aCI","cardDesc":"Globalnie pod\u0105\u017ca za prze\u0142\u0105cznikiem Kompakt u g\u00f3ry. Normalny lub Kompaktowy go nadpisuje.","cardMore":"Globalnie pod\u0105\u017ca za prze\u0142\u0105cznikiem KOMPAKT u g\u00f3ry ustawie\u0144. Normalny zawsze u\u017cywa pe\u0142nej karty. Kompaktowy zawsze u\u017cywa karty kompaktowej."},
+         "pt-br":{"compact":"COMPACTO","bulkAssign":"ATRIBUIR EM LOTE","optGlobal":"Global","optNormal":"Normal","optCompact":"Compacto","powerCompact":"LAYOUT DE ENERGIA","moduleCompact":"LAYOUT DO M\u00d3DULO","creditsCompact":"LAYOUT DE CR\u00c9DITOS","statsCompact":"LAYOUT BARRA INFERIOR","browserCompact":"LAYOUT DE PE\u00c7AS","cardDesc":"Global segue o bot\u00e3o Compacto no topo. Normal ou Compacto substitui para este cart\u00e3o.","cardMore":"Global segue o bot\u00e3o COMPACTO no topo das configura\u00e7\u00f5es. Normal sempre usa o cart\u00e3o completo. Compacto sempre usa o cart\u00e3o compacto."},
+         "zh-cn":{"compact":"\u7d27\u51d1","bulkAssign":"\u6279\u91cf\u5206\u914d","optGlobal":"\u5168\u5c40","optNormal":"\u6807\u51c6","optCompact":"\u7d27\u51d1","powerCompact":"\u80fd\u91cf\u5361\u5e03\u5c40","moduleCompact":"\u6240\u9009\u6a21\u5757\u5e03\u5c40","creditsCompact":"\u4fe1\u7528\u70b9\u5e03\u5c40","statsCompact":"\u5e95\u90e8\u72b6\u6001\u680f\u5e03\u5c40","browserCompact":"\u90e8\u4ef6\u7a97\u53e3\u5e03\u5c40","cardDesc":"\u5168\u5c40\u8ddf\u968f\u9876\u90e8\u7684\u7d27\u51d1\u5f00\u5173\u3002\u6807\u51c6\u6216\u7d27\u51d1\u53ef\u4e3a\u6b64\u5361\u7247\u5355\u72ec\u8986\u76d6\u3002","cardMore":"\u5168\u5c40\u8ddf\u968f\u8bbe\u7f6e\u9876\u90e8\u7684\u7d27\u51d1\u5f00\u5173\u3002\u6807\u51c6\u59cb\u7ec8\u4f7f\u7528\u5b8c\u6574\u5361\u7247\uff0c\u7d27\u51d1\u59cb\u7ec8\u4f7f\u7528\u7d27\u51d1\u5361\u7247\u3002"}
       };
 
       internal static function mapLang(param1:String):String
@@ -141,7 +141,7 @@ package
             {tab:0,g:"LAYOUT",id:"place",l:"PLACE",s:"Screen margin \u00B7 UI scale \u00B7 Remember my layout",pv:"place"},
             {tab:1,g:"LOOK",id:"accent",l:"ACCENT",s:"Accent \u00B7 Follow Horizon HUD accent \u00B7 Custom hex",pv:"accent"},
             {tab:1,g:"LOOK",id:"cards",l:"CARDS",s:"Card opacity",pv:"accent"},
-            {tab:2,g:"BROWSER",id:"list",l:"LIST",s:"Density \u00B7 Group by \u00B7 Part menu \u00B7 Assign parts on this tab",pv:"list"},
+            {tab:2,g:"BROWSER",id:"list",l:"LIST",s:"Density \u00B7 Group by \u00B7 Part menu",pv:"list"},
             {tab:2,g:"BROWSER",id:"columns",l:"COLUMNS",s:"Per-tab sets are edited in the builder.",pv:"list"},
             {tab:3,g:"GENERAL",id:"keys",l:"KEYS",s:"Hide all \u00B7 Find \u00B7 Assign",pv:"keys"},
             {tab:3,g:"GENERAL",id:"notices",l:"NOTICES",s:"Warn if another ship builder mod is found",pv:"keys"},
@@ -178,7 +178,6 @@ package
             {p:"list",k:"density",n:"DENSITY",d:"Compact or Detailed rows in the parts list.",more:"Compact or Detailed rows in the parts list.",kind:"drop"},
             {p:"list",k:"bymaker",n:"GROUP BY",d:"Type, then maker. Also Maker, Type, Tag, or Off.",more:"Each choice groups by the column it names. Tag puts parts with no tag last.",kind:"drop"},
             {p:"list",k:"partmenu",n:"PART MENU",d:"A click on a part opens a menu: Place part, Assign, Reset part.",more:"A click or Accept on a part of the list opens a menu: Place part, Assign, Reset part. Off places the part at once, as the game does.",kind:"toggle"},
-            {p:"list",k:"assign",n:"ASSIGN PARTS ON THIS TAB",d:"Name the maker for parts on the open tab.",more:"Name the maker for parts on the open tab.",kind:"assign"},
             {p:"list",k:"newcat",n:"NEW CATEGORY",d:"A Horizon grouping. It does not change the game's tabs.",more:"A Horizon grouping. It does not change the game's tabs.",kind:"newcat"},
             {p:"columns",k:"columns",n:"PER-TAB SETS ARE EDITED IN THE BUILDER.",d:"The open category's columns are listed in the builder.",more:"Column sets are edited in the builder, one category at a time.",kind:"text"},
             {p:"keys",k:"keyhide",n:"HIDE ALL",d:"Folds every panel to its tab.",more:"Folds every panel to its tab.",kind:"key"},
@@ -353,9 +352,28 @@ package
          this.add(cmpLab,cx + 12,11 + (30 - cmpLab.height) / 2);
          this.switchAt(cx + cw - 8,26,this.hsb.compact == true,true);
          this.hit(cx,11,cw,30,"compact");
-         var fw:Number = Math.min(220,Math.max(120,cx - pillX - pillW - 24));
-         var fx:Number = pillX + pillW + 16;
-         if(fx + fw > cx - 8) { fw = Math.max(80,cx - 8 - fx); }
+         var bulkLab:TextField = k.text(11,k.accent,true,0.8);
+         k.put(bulkLab,this.tr("bulkAssign"));
+         k.fit(bulkLab);
+         var fx:Number = pillX + pillW + 14;
+         var maxBulkW:Number = Math.max(108,cx - 8 - fx - 90);
+         var bw:Number = Math.ceil(12 + 12 + 6 + bulkLab.width + 12);
+         if(bw > maxBulkW)
+         {
+            k.fit(bulkLab,Math.max(60,maxBulkW - 42));
+            bw = Math.ceil(12 + 12 + 6 + bulkLab.width + 12);
+         }
+         var bx:Number = cx - 8 - bw;
+         k.fill(g,bx,11,bw,30,15,k.accent,0.08);
+         k.outline(g,bx,11,bw,30,15,k.accent,0.55,1);
+         k.fill(g,bx + 12,20,5,5,1,k.accent,1);
+         k.fill(g,bx + 19,20,5,5,1,k.accent,1);
+         k.fill(g,bx + 12,27,5,5,1,k.accent,1);
+         k.fill(g,bx + 19,27,5,5,1,k.accent,1);
+         this.add(bulkLab,bx + 30,11 + (30 - bulkLab.height) / 2);
+         this.hit(bx,11,bw,30,"assignparts");
+         var fw:Number = Math.min(220,Math.max(80,bx - 10 - fx));
+         if(fx + fw > bx - 8) { fw = Math.max(64,bx - 8 - fx); }
          k.fill(g,fx,11,fw,30,6,HsbKit.FIELD,1);
          k.outline(g,fx,11,fw,30,6,this.findOn ? k.accent : HsbKit.TEXT,this.findOn ? 0.7 : 0.28,1);
          var shown:String = this.findOn && this.findText.length > 0 ? this.findText : "Search settings...";
@@ -663,11 +681,11 @@ package
             bw = this.kit.buttonWidth(word,52);
             this.kit.button(this,param4 - bw,cy - 11,word,"outline","newcat");
          }
-         else if(kind == "assign" || kind == "reset")
+         else if(kind == "reset")
          {
-            var word:String = kind == "assign" ? "OPEN" : "RESET";
-            var bw:Number = this.kit.buttonWidth(word,52);
-            this.kit.button(this,param4 - bw,cy - 11,word,"outline",kind == "assign" ? "assignparts" : "reset");
+            word = "RESET";
+            bw = this.kit.buttonWidth(word,52);
+            this.kit.button(this,param4 - bw,cy - 11,word,"outline","reset");
          }
          if(kind == "toggle" && key == "follow" && !this.hsb.coreFound) { this.noteAt(param4 - 150,cy,"HUD not found"); }
       }
@@ -1639,7 +1657,6 @@ package
             this.editText = "";
             this.hsb.beginText(this);
          }
-         else if(kind == "assign") { HsbBulk.open(this.kit,this.hsb); }
          else if(kind == "newcat")
          {
             if(this.hsb.browser != null) { this.hsb.browser.promptCategory(); }
