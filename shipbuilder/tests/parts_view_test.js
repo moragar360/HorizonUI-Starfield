@@ -3682,15 +3682,19 @@ scenario("every pill that is on holds for a part of another tab, as it does on t
 	w.add({ id: "lim", name: "Strong", rules: [{ field: "stat:thrust", op: "atLeast", value: 40 }] });
 	w.press("p1");
 	w.press("lim");
-	// Engines list their thrust for every row; the cockpits' cards were not read.
-	expect(same(w.reachNames(), ["Cockpit A", "Engine C"]), "a part a second pill is known to fail is left out; one it cannot check yet stays, as on the open tab (" + w.reachNames().join(", ") + ")");
-	expect(w.browser.unchecked === 1 && w.scans()[w.scans().length - 1] === "PILLS reach on=2 pool=5 hits=2 listed=2 unsure=1", "and is counted with the parts not checked yet (" + w.browser.unchecked + ", " + w.scans()[w.scans().length - 1] + ")");
+	// A pill is a view: pressing the second pill turned the first off.
+	expect(!w.hub.pills.isOn("p1") && w.hub.pills.isOn("lim") && w.hub.pills.onFor("Habs").length === 1, "pressing a second pill turns the first off, so one pill is on");
 	w.press("lim");
+	w.press("p1");
+	// Engines list their thrust for every row; the cockpits' cards were not read.
+	expect(same(w.reachNames(), ["Cockpit A", "Engine A", "Engine C"]), "Deimos again: its parts of other tabs, and a part whose card is not read yet stays (" + w.reachNames().join(", ") + ")");
 	// A pill for this tab alone keeps the list on this tab.
 	w.add({ id: "here", name: "Named A", tabs: ["Habs"], rules: [{ field: "maker", op: "anyOf", values: ["Deimos", "Nova Galactic"] }] });
+	w.press("p1");
 	w.press("here");
-	expect(same(w.lines(), ["Hab A"]) && w.reach().length === 0, "with a pill for this tab alone also on, no part of another tab is listed");
+	expect(!w.hub.pills.isOn("p1") && w.reach().length === 0, "a pill for this tab alone replaces the pill that was on, and no part of another tab is listed (" + w.lines().join(" | ") + ")");
 	w.press("here");
+	w.press("p1");
 	// Find in this tab narrows them like the tab's own rows.
 	w.browser.findAll = false;
 	w.browser.findText = "engine c";
@@ -4177,20 +4181,35 @@ scenario("the FIND IN switch searches the categories without the pill, and back"
 	expect(!/ENTER_FRAME|Timer|addEventListener|getTimer/.test(src), "the switch adds no timer, no listener and no per-frame work");
 });
 
-scenario("several pills: Find narrows what all of them list, or leaves all of them out", () => {
+scenario("single-select pills: pressing a pill switches the view to it, and pressing it again shows all parts", () => {
 	const w = reachWorld();
 	w.add(deimosPill());
 	w.add(favoritePill());
 	w.press("p1");
 	w.press("p2");
-	expect(same(w.lines(), ["[From Engines 1]", "Engine A"]), "two pills on: the one part both name (" + w.lines().join(" | ") + ")");
+	expect(!w.hub.pills.isOn("p1") && w.hub.pills.isOn("p2"), "pressing Favorites selects it and deselects Deimos");
 	typeFind(w, "cockpit");
-	expect(w.browser.flat.length === 0 && w.browser.findMissText() === "No matches for \u201Ccockpit\u201D in the 2 pills that are on", "a part only one pill names is not found inside the two (" + w.browser.findMissText() + ")");
-	expect(w.browser.findPillHint() === "Find looked in what the pills list \u00B7 ALL CATEGORIES above searches without them",
-		"with two pills on the line under it speaks of them both (" + w.browser.findPillHint() + ")");
-	w.browser.onAct("findscope", 2);
-	expect(same(leafNames(w).sort(), ["Cockpit A", "Cockpit B"]), "the ALL CATEGORIES side finds both cockpits (" + w.lines().join(" | ") + ")");
-	expect(same(w.browser.scopeLabels(16), ["2 PILLS", "HABS", "ALL CATEGORIES"]), "the switch names how many pills and where else Find can look (" + JSON.stringify(w.browser.scopeLabels(16)) + ")");
+	expect(w.browser.findPillHint() === "Find looked in what the pill lists \u00B7 ALL CATEGORIES above searches without it",
+		"the line under Find speaks of the one pill (" + w.browser.findPillHint() + ")");
+	expect(same(w.browser.scopeLabels(16), ["FAVORITES", "HABS", "ALL CATEGORIES"]), "the switch names the one pill (" + JSON.stringify(w.browser.scopeLabels(16)) + ")");
+	w.press("p2");
+	expect(!w.hub.pills.isOn("p1") && !w.hub.pills.isOn("p2") && w.hub.pills.onFor("Habs").length === 0, "pressing the pill that is on again deselects it");
+	w.browser.findText = "";
+	w.browser.findShown = "";
+	w.browser.afterFilter();
+	expect(same(w.lines(), ["Hab A", "Hab B", "Hab C"]), "with no pill on the tab lists all its parts (" + w.lines().join(" | ") + ")");
+});
+
+scenario("rules inside one pill still combine with AND or OR", () => {
+	const w = reachWorld();
+	w.add({ id: "both", name: "Deimos favorite", match: "all", rules: [{ field: "maker", op: "anyOf", values: ["Deimos"] }, { field: "tag", op: "anyOf", values: ["Favorite"] }] });
+	w.add({ id: "either", name: "Deimos or favorite", match: "any", rules: [{ field: "maker", op: "anyOf", values: ["Deimos"] }, { field: "tag", op: "anyOf", values: ["Favorite"] }] });
+	w.browser.onAct("cat", String(w.tile(["Engines"]).id));
+	w.press("both");
+	expect(same(w.lines(), ["Engine A"]), "match all: only the engine that is Deimos and a favorite (" + w.lines().join(" | ") + ")");
+	w.press("either");
+	expect(!w.hub.pills.isOn("both"), "match any: pressing it replaces the pill that was on");
+	expect(w.lines().indexOf("Engine B") < 0 && w.lines().indexOf("Engine A") >= 0 && w.lines().indexOf("Engine C") >= 0, "and leaves out the engine that is neither");
 });
 
 scenario("a pick from the every-category results keeps them listed on a tab where a pill is on", () => {

@@ -247,13 +247,31 @@ inline PointerCall PointerEdge(bool press, bool release, bool wheel, bool inside
 	return call;
 }
 
-// Moves are never swallowed: the game never saw a press we took, so a move cannot drag the
-// ship, and the camera keeps its normal feel. They are fed while the menu is open.
-inline PointerCall MoveEdge()
+// Moves are always fed while the menu is open, so Horizon's rows, buttons, tooltips and
+// scrollbars keep their hover. They reach the game unless the pointer rests over a Horizon
+// panel (HOT) with no mouse button held: then the game's 3D view would highlight the ship
+// part under the panel. While any mouse button is held the move passes, so a camera drag
+// that crosses a panel keeps turning the ship. Outside the panels the game sees every move.
+inline PointerCall MoveEdge(bool inside, bool buttonHeld)
 {
 	PointerCall call;
 	call.feed = true;
+	call.eat = inside && !buttonHeld;
 	return call;
+}
+
+// Purpose: the physical state of the mouse buttons carried by a raw motion record.
+// Inputs: the record's button flags, the buttons down before it (held, bits 1..5).
+// Outputs: the buttons down after it. Dependencies: the RI_MOUSE_* button flags.
+inline unsigned RawMotionButtons(unsigned flags, unsigned held)
+{
+	const unsigned down[5] = {0x0001, 0x0004, 0x0010, 0x0040, 0x0100};
+	const unsigned up[5] = {0x0002, 0x0008, 0x0020, 0x0080, 0x0200};
+	for (unsigned i = 0; i < 5; ++i) {
+		if ((flags & down[i]) != 0) held |= 1u << i;
+		if ((flags & up[i]) != 0) held &= ~(1u << i);
+	}
+	return held;
 }
 
 inline constexpr unsigned kVkBackKey = 0x08;

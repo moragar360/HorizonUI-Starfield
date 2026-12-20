@@ -3690,7 +3690,7 @@ scenario("The SORT menu with every weapon sort stays inside the window and keeps
 
 // ---- a89acc7 follow-up fixes: auto-open browser, pills status line, Settings spacing ------
 
-scenario("Parts browser starts open: Panels/Browser=1 sends the Add hint once on entering Ship Builder, and Panels/Browser=0 does not", () => {
+scenario("Entering Ship Builder never sends the Add hint by itself, with Panels/Browser=1 or 0, so no ship part under the cursor is picked", () => {
 	const t = load();
 	function makeAdaptHub(browserOpen) {
 		const sent = [];
@@ -3734,11 +3734,15 @@ scenario("Parts browser starts open: Panels/Browser=1 sends the Add hint once on
 	on.clips.HangarInfoPanel_mc.visible = false;
 	on.clips.PowerAllocation_mc.visible = true;
 	try { t.Hub.proto.adapt.call(on.h); } catch (e) {}
-	expect(on.sent.length === 1 && on.sent[0].ev === "ShipEditor_OnHintButtonActivated" && on.sent[0].data.buttonAction === "Add",
-		"entering Ship Builder with Browser=1 sends ShipEditor_OnHintButtonActivated Add once (" + JSON.stringify(on.sent) + ")");
+	expect(on.sent.length === 0, "entering Ship Builder with Browser=1 sends no Add hint (" + JSON.stringify(on.sent) + ")");
+	// The ship is centered under the 3D cursor on entry, so a part can be under it.
+	on.clips.ModuleInfoCard_mc.visible = true;
+	try { t.Hub.proto.adapt.call(on.h); } catch (e) {}
+	expect(on.sent.length === 0, "nor when a ship part is under the cursor (" + JSON.stringify(on.sent) + ")");
+	on.clips.ModuleInfoCard_mc.visible = false;
 	// Second adapt while palette is closed in same session: must NOT re-open.
 	try { t.Hub.proto.adapt.call(on.h); } catch (e) {}
-	expect(on.sent.length === 1, "closing the browser in the same session does not auto-reopen it (" + on.sent.length + ")");
+	expect(on.sent.length === 0, "a later pass in the same session sends none either (" + on.sent.length + ")");
 	// Returning to Hangar and re-entering Ship Builder opens it again.
 	on.clips.HangarInfoPanel_mc.visible = true;
 	on.clips.PowerAllocation_mc.visible = false;
@@ -3746,12 +3750,15 @@ scenario("Parts browser starts open: Panels/Browser=1 sends the Add hint once on
 	on.clips.HangarInfoPanel_mc.visible = false;
 	on.clips.PowerAllocation_mc.visible = true;
 	try { t.Hub.proto.adapt.call(on.h); } catch (e) {}
-	expect(on.sent.length === 2, "re-entering Ship Builder from Hangar opens it again (" + on.sent.length + ")");
+	expect(on.sent.length === 0, "re-entering Ship Builder from Hangar sends none either (" + on.sent.length + ")");
 
 	// With Panels/Browser=0: must NOT send Add hint.
 	const off = makeAdaptHub(false);
 	try { t.Hub.proto.adapt.call(off.h); } catch (e) {}
-	expect(off.sent.length === 0, "with Panels/Browser=0, entering Ship Builder does not auto-open the parts browser (" + off.sent.length + ")");
+	expect(off.sent.length === 0, "with Panels/Browser=0, entering Ship Builder sends no Add hint (" + off.sent.length + ")");
+	expect(off.h.collapsed.Browser === true && on.h.collapsed.Browser !== true, "Panels/Browser still decides whether the browser is folded when the player opens it");
+	const hubSrc = require("fs").readFileSync(path.join(asDir, "HorizonShipBuilder.as"), "utf8");
+	expect(!/browserAutoOpened/.test(hubSrc) && !/sendHint\(addEv\)/.test(hubSrc), "the auto-open flag and the entry Add are gone from the hub");
 });
 
 scenario("PILLS status line wraps cleanly onto two rows when long so active pill name and CLEAR ALL are never clipped or crowded", () => {
@@ -4524,6 +4531,51 @@ scenario("Bulk Assign CLEAR clears Filter parts..., Filter parts... shows vector
 		"Parts Window CLEAR ALL exits Find typing mode via stopFind/endText (findOn=" + br.findOn + ", endText=" + brEndText + ")");
 });
 
+
+
+scenario("single-select pills: one pill on at a time, switching and deselecting, and the Bulk Assign PILL / FIND label names that one pill", () => {
+	const t = load();
+	const Json = harness.loadClass(path.join(asDir, "HsbJson.as"), t.env);
+	t.env.HsbJson = Json.statics;
+	const Model = harness.loadClass(path.join(asDir, "HsbPillModel.as"), t.env);
+	const m = Model.create();
+	m.__super = function () {};
+	m.HsbPillModel();
+	m.pills = [
+		{ id: "a", name: "Deimos", match: "all", inRow: true, columns: null, tabs: ["*"], rules: [{ field: "maker", op: "anyOf", values: ["Deimos"] }] },
+		{ id: "b", name: "Favorites", match: "all", inRow: true, columns: null, tabs: ["*"], rules: [{ field: "tag", op: "anyOf", values: ["Favorite"] }] },
+		{ id: "c", name: "Either", match: "any", inRow: true, columns: null, tabs: ["*"], rules: [{ field: "maker", op: "anyOf", values: ["Nova"] }, { field: "tag", op: "anyOf", values: ["Favorite"] }] },
+	];
+	const onIds = () => m.pills.filter((p) => m.isOn(p.id)).map((p) => p.id).join(",");
+	m.toggle("a");
+	expect(onIds() === "a", "clicking a pill turns it on (" + onIds() + ")");
+	m.toggle("b");
+	expect(onIds() === "b", "clicking another pill selects it and turns the first off (" + onIds() + ")");
+	m.toggle("c");
+	expect(onIds() === "c", "clicking a third pill leaves only it on (" + onIds() + ")");
+	m.toggle("c");
+	expect(onIds() === "", "clicking the pill that is on again turns it off, so every part shows (" + onIds() + ")");
+	m.toggle("a");
+	m.onOnly("b");
+	expect(onIds() === "b", "a new pill saved in the editor becomes the only pill on (" + onIds() + ")");
+	expect(m.pills[2].match === "any" && m.pills[0].match === "all", "the AND / OR match inside a pill is unchanged");
+	const editorSrc = require("fs").readFileSync(path.join(asDir, "HsbPillEditor.as"), "utf8");
+	expect(editorSrc.indexOf("model.onOnly(String(clean.id));") >= 0 && editorSrc.indexOf("model.on[String(clean.id)] = true;") < 0, "the pill editor turns a new pill on through onOnly");
+
+	// The Bulk Assign label comes from the browser's own bulkFilterLabel.
+	const label = (on) => {
+		const b = Object.create(t.Browser.proto);
+		b.tabId = "Habs";
+		b.findText = "";
+		b.hsb = { pills: { onFor: () => on } };
+		return String(t.Browser.proto.bulkFilterLabel.call(b));
+	};
+	m.toggle("b");
+	m.toggle("a");
+	const one = m.pills.filter((p) => m.isOn(p.id));
+	expect(one.length === 1 && label(one) === "DEIMOS", "PILL / FIND names the one pill that is on (" + label(one) + ")");
+	expect(label(one).indexOf(" + ") < 0, "the PILL / FIND label never joins several pill names");
+});
 
 if (failed > 0) {
 	console.log("builder_ui_test FAILED: " + failed + " failed, " + passed + " passed");

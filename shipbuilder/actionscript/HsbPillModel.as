@@ -156,10 +156,25 @@ package
          return this.on[param1] == true;
       }
 
+      // A pill is a view, not one of several sorting options: one pill is on at a time.
+      // Turning a pill on turns every other pill off; turning the pill that is on off
+      // leaves no pill on (all parts). Rules inside one pill keep their AND / OR match.
       internal function toggle(param1:String):void
       {
-         if(this.on[param1] == true) { delete this.on[param1]; }
-         else { this.on[param1] = true; }
+         if(this.on[param1] == true)
+         {
+            delete this.on[param1];
+            return;
+         }
+         this.onOnly(param1);
+      }
+
+      // Purpose: make one pill the only pill that is on (a new pill saved in the editor).
+      internal function onOnly(param1:String):void
+      {
+         var key:String = "";
+         for(key in this.on) { delete this.on[key]; }
+         this.on[param1] = true;
       }
 
       internal function onFor(param1:String):Array

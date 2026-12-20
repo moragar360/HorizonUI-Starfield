@@ -395,7 +395,15 @@ static void CheckInput()
 	c = hsb::PointerEdge(false, false, true, false, false);
 	Expect(!c.eat && c.feed, "the wheel over the ship reaches the game");
 	Expect(!hsb::PointerEdge(false, false, false, true, true).feed, "nothing else is fed");
-	Expect(hsb::MoveEdge().feed && !hsb::MoveEdge().eat, "moves are fed and never swallowed");
+	Expect(hsb::MoveEdge(false, false).feed && !hsb::MoveEdge(false, false).eat, "moves over the ship are fed and reach the game");
+	Expect(hsb::MoveEdge(true, false).feed && hsb::MoveEdge(true, false).eat, "a move over a Horizon panel with no button held is fed to Horizon and kept from the game");
+	Expect(hsb::MoveEdge(true, true).feed && !hsb::MoveEdge(true, true).eat, "a move over a panel while a mouse button is held passes, so a camera drag keeps turning the ship");
+	Expect(!hsb::MoveEdge(false, true).eat, "a held drag over the ship reaches the game");
+	Expect(hsb::RawMotionButtons(0x0001, 0) == 1u && hsb::RawMotionButtons(0x0002, 1u) == 0u, "raw left button down and up are tracked");
+	Expect(hsb::RawMotionButtons(0x0004, 0) == 2u && hsb::RawMotionButtons(0x0010, 2u) == 6u && hsb::RawMotionButtons(0x0020, 6u) == 2u,
+		"raw right and middle buttons are tracked beside each other");
+	Expect(hsb::RawMotionButtons(0x0040 | 0x0100, 0) == 24u && hsb::RawMotionButtons(0x0080, 24u) == 16u, "raw side buttons are tracked");
+	Expect(hsb::RawMotionButtons(0x0400, 3u) == 3u, "a raw wheel step leaves the buttons as they are");
 
 	const struct {
 		unsigned vk;
@@ -2375,8 +2383,15 @@ static void CheckPlugin(const fs::path& root)
 	Expect(InOrder(input, {"if (!repeat) g_keysEaten.Set(vk, call.eat);", "const bool eat = call.eat || (repeat && g_keysEaten.Held(vk));", "return eat;"}),
 		"the repeats of a key Horizon took stay Horizon's until its release");
 	Expect(Has(input, "case WM_INPUT: {\n\t\tg_cRaw.fetch_add(1);\n\t\tconst bool eat = RawInputEaten(hwnd, lp, in, hot);"), "raw input is counted and follows the raw rules");
-	Expect(Has(input, "case WM_MOUSEMOVE:") && Has(input, "if (hsb::MoveEdge().feed) Feed(\"M M \"") && Has(input, "return false;\n\t}\n\tcase WM_LBUTTONDOWN:"),
-		"moves are fed and never swallowed");
+	Expect(Has(input, "case WM_MOUSEMOVE:") && InOrder(input, {"case WM_MOUSEMOVE: {", "const bool held = (wp & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON | MK_XBUTTON1 | MK_XBUTTON2)) != 0 || g_mouseDown != 0;",
+			"const hsb::PointerCall move = hsb::MoveEdge(hsb::HotContains(hot, sx, sy), held);", "if (move.feed) Feed(\"M M \"", "return move.eat;"}),
+		"moves are fed to Horizon first, then kept from the game over a panel unless a button is held");
+	Expect(InOrder(CppBody(plugin, "bool RawInputEaten("), {"if (flags == 0) {", "if (g_mouseDown != 0) return false;", "return hsb::MoveEdge(hsb::HotContains(hot, mx, my), false).eat;",
+			"g_mouseDown = hsb::RawMotionButtons(flags, g_mouseDown);", "hsb::RawMouseEdge(flags, modal"}),
+		"raw motion only over a panel with no button held is kept from the game; button records update the held mask first");
+	Expect(InOrder(CppBody(plugin, "LRESULT CALLBACK ProbeWnd("), {"case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: g_mouseDown |= 1u; break;", "case WM_LBUTTONUP: g_mouseDown &= ~1u; break;",
+			"case WM_RBUTTONUP: g_mouseDown &= ~2u; break;", "case WM_MBUTTONUP: g_mouseDown &= ~4u; break;", "case WM_XBUTTONUP:", "g_mouseDown = 0;"}),
+		"window button messages track held buttons whether or not Horizon ate them, and focus loss clears them");
 	Expect(Has(plugin, "// Window thread only.\nhsb::PressLedger g_keysEaten;\nhsb::PressLedger g_buttonsEaten;\n") &&
 		CountOf(plugin, "g_keysEaten.") == CountOf(input, "g_keysEaten.") + CountOf(wnd, "g_keysEaten.") &&
 		CountOf(plugin, "g_buttonsEaten.") == CountOf(input, "g_buttonsEaten.") + CountOf(wnd, "g_buttonsEaten."), "only the window thread touches the press ledgers");

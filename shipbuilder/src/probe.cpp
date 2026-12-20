@@ -194,6 +194,9 @@ hsb::PressLedger g_buttonsEaten;
 // threads ask for the open reset through g_rawResetGen; the window thread applies it.
 std::array<hsb::RawHeld, 256> g_rawKeys{};
 unsigned g_rawButtons = 0;
+// Mouse buttons down now (bits 1..5), from raw button flags, whether or not Horizon ate the
+// press. Read only to let a held drag pass over Horizon panels. Window thread only.
+unsigned g_mouseDown = 0;
 unsigned g_rawSeenGen = 0;
 std::atomic<unsigned> g_rawResetGen{ 0 };
 int g_wheelRest = 0;
@@ -515,7 +518,17 @@ bool RawInputEaten(HWND hwnd, LPARAM lp, const hsb::InputState& in, const hsb::H
 	}
 	if (raw.header.dwType == RIM_TYPEMOUSE) {
 		const unsigned flags = static_cast<unsigned>(raw.data.mouse.usButtonFlags);
-		if (flags == 0) return false;
+		if (flags == 0) {
+			// Motion only. Over a Horizon panel with no button held it stays with Horizon
+			// (hsb::MoveEdge); otherwise the game gets it.
+			if (g_mouseDown != 0) return false;
+			POINT mpt{};
+			int mx = -1;
+			int my = -1;
+			if (GetCursorPos(&mpt) && ScreenToClient(hwnd, &mpt)) ToStage(hwnd, mpt.x, mpt.y, in, mx, my);
+			return hsb::MoveEdge(hsb::HotContains(hot, mx, my), false).eat;
+		}
+		g_mouseDown = hsb::RawMotionButtons(flags, g_mouseDown);
 		POINT pt{};
 		int sx = -1;
 		int sy = -1;
@@ -551,8 +564,11 @@ bool HandleBuilderInput(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 		int sx = 0;
 		int sy = 0;
 		ToStage(hwnd, GET_X_LPARAM(lp), GET_Y_LPARAM(lp), in, sx, sy);
-		if (hsb::MoveEdge().feed) Feed("M M " + std::to_string(sx) + " " + std::to_string(sy), true);
-		return false;
+		const bool held = (wp & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON | MK_XBUTTON1 | MK_XBUTTON2)) != 0 || g_mouseDown != 0;
+		const hsb::PointerCall move = hsb::MoveEdge(hsb::HotContains(hot, sx, sy), held);
+		// Horizon's movie is fed before the game is denied the move, so its hover still works.
+		if (move.feed) Feed("M M " + std::to_string(sx) + " " + std::to_string(sy), true);
+		return move.eat;
 	}
 	case WM_LBUTTONDOWN:
 	case WM_LBUTTONDBLCLK:
@@ -660,10 +676,24 @@ LRESULT CALLBACK ProbeWnd(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 		g_rawSeenGen = rawGen;
 		RawLedgerRefresh();
 	}
+	// Every mouse button message counts, swallowed or not and with the menu open or closed,
+	// so a drag that began on the ship still passes over Horizon panels.
+	switch (msg) {
+	case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: g_mouseDown |= 1u; break;
+	case WM_LBUTTONUP: g_mouseDown &= ~1u; break;
+	case WM_RBUTTONDOWN: case WM_RBUTTONDBLCLK: g_mouseDown |= 2u; break;
+	case WM_RBUTTONUP: g_mouseDown &= ~2u; break;
+	case WM_MBUTTONDOWN: case WM_MBUTTONDBLCLK: g_mouseDown |= 4u; break;
+	case WM_MBUTTONUP: g_mouseDown &= ~4u; break;
+	case WM_XBUTTONDOWN: case WM_XBUTTONDBLCLK: g_mouseDown |= GET_XBUTTON_WPARAM(wp) == XBUTTON1 ? 8u : 16u; break;
+	case WM_XBUTTONUP: g_mouseDown &= ~(GET_XBUTTON_WPARAM(wp) == XBUTTON1 ? 8u : 16u); break;
+	default: break;
+	}
 	// Focus loss: no raw release is left to eat and no stale entry decides a later press.
 	if ((msg == WM_ACTIVATEAPP && wp == FALSE) || msg == WM_KILLFOCUS || (msg == WM_ACTIVATE && LOWORD(wp) == WA_INACTIVE)) {
 		hsb::RawLedgerFocusLost(g_rawKeys.data(), g_rawKeys.size());
 		g_rawButtons = 0;
+		g_mouseDown = 0;
 	} else if ((msg == WM_ACTIVATEAPP && wp != FALSE) || msg == WM_SETFOCUS) {
 		RawLedgerRefresh();
 	}

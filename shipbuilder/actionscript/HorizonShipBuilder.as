@@ -237,8 +237,6 @@ package
       // On unless the player turned it off in Settings (LIST).
       internal var partMenu:Boolean = true;
       internal var startOpen:Object;
-      // True once the parts browser was auto-opened (or seen open) on this builder entry.
-      private var browserAutoOpened:Boolean = false;
       internal var autoFlight:Boolean = true;
       internal var columnSets:Object;
       private var catPinSlots:Array = null;
@@ -3532,20 +3530,11 @@ package
          var exitOn:Boolean = this.exit != null && this.nativeOn(HsbExit.CLIP);
          if(!exitOn) { this.exitWhy = "-"; }
          want.Exit = exitOn && this.exitReady();
-         if(hangar) { this.browserAutoOpened = false; }
-         else if(builder && !colorOn && !flightOn && !renameUp && !exitOn && !(this.upgrade != null && this.nativeOn(HsbUpgrade.CLIP)))
-         {
-            if(this.nativeOn("ModulePalette_mc")) { this.browserAutoOpened = true; }
-            else if(!this.browserAutoOpened && this.applied && this.startOpen["Browser"] !== false && !this.folded("Browser"))
-            {
-               var addEv:String = this.addHintEvent();
-               if(addEv.length > 0)
-               {
-                  this.browserAutoOpened = true;
-                  this.sendHint(addEv);
-               }
-            }
-         }
+         // Entering Ship Builder never opens the parts list by itself: the game centers the
+         // ship under the 3D cursor on entry, so an Add sent here would open the list on the
+         // snap point under the cursor and narrow the category ring. The list opens when the
+         // player presses Add, as in vanilla. "The parts browser starts open" still decides
+         // whether the browser is unfolded when the player opens it.
          // The hangar page: Horizon draws it only when everything its cards read is there;
          // otherwise it is the game's own page, as before.
          var styled:Boolean = hangar && this.hangarReady();

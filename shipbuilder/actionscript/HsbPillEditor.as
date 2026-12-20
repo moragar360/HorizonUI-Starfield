@@ -639,7 +639,7 @@ package
          {
             clean.id = model.newId();
             model.pills.push(clean);
-            model.on[String(clean.id)] = true;
+            model.onOnly(String(clean.id));
          }
          else
          {
