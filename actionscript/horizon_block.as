@@ -6506,7 +6506,7 @@
             case "HideQuestPopupsWhileScanning": return "Hides quest popups and the mission toast while you scan. This belongs with messages and works even when the scanner add-on is not installed.";
             case "DimTraitPopupDuringBioscan": return "Dims the trait popup while you scan. This belongs with messages and works even when the scanner add-on is not installed.";
             case "TraitPopupDim": return "How dim the trait popup is while you scan.";
-            case "_hz41arrscan": return "Opens a mock scanner on the HUD so you can drag panels and the kept vitals, then save.";
+            case "_hz41arrscan": return "Opens a mock scanner on the HUD so you can drag panels, the kept vitals, and the item card, then save.";
             case "_hz40rstlay": return "Puts scanner panel spots, sizes, and compact forms back to their defaults. Other Horizon settings are kept.";
             case "_hz40rstall": return "Puts every scanner setting back to its default. Cards, look, and message settings are kept.";
             case "_goto_hudscale": return "Opens Size and Placement so you can change the shared HUD scale.";
@@ -21222,7 +21222,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // hzScO holds the layout obstacles; hzScV / hzScN add the vitals strip when it shows.
       // Cached: rebuilt only when the [Scanner] values, the visible rect, HudScale or Margin change; the vitals part
       // only when the strip's box or visibility changes. No file read, no display-list search.
-      // Inputs: the visible rect. Outputs: hzScO / hzScV / hzScN. Author: Moragar. Last modified: 2026-12-17.
+      // Inputs: the visible rect. Outputs: hzScO / hzScV / hzScN. Author: Moragar. Last modified: 2026-12-20.
       private static const HZ_SC_CW:Number = 400;      // the scanner's side panel width (HZS_CW)
       private static const HZ_SC_KMIN:Number = 0.78;   // the scanner's smallest panel scale (HZS_KMIN)
       private static const HZ_SC_GAP:Number = 14;      // = the scanner's HZS_GAP (space between scanner panels)
@@ -21266,8 +21266,28 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzScPVh:Number = NaN;
       private var hzScPVv:Boolean = false;
       private var hzScPOk:Boolean = false;
+      private var hzScPKX:String = "";       // placement cache: saved ScanCardX / ScanCardY
+      private var hzScPKY:String = "";
       private var hzScWas:Boolean = false;   // the last card shown was a scanner card (it closes without the fade)
       private var hz41VBox:Rectangle = null;   // the kept vitals strip on screen, written where hz41VitTick places it
+      // Purpose: the [Scanner] values the card placement reads. Live play uses the loaded table. ARRANGE SCANNER
+      // uses the pending F11 values so the mock card follows unsaved panel moves. Inputs: none. Outputs: the table.
+      // Dependencies: hz40Cfg, hzSetPend, hz41SA. Author: Moragar. Last modified: 2026-12-20.
+      private function hzScCfg() : Object
+      {
+         if(this.hz41SA && this.hzSetPend != null) { return this.hzSetPend; }
+         return this.hz40Cfg();
+      }
+      // Purpose: the edge inset the scanner card keeps from the screen, the same ScanMargin / Margin rule as the
+      // scanner panels. Inputs: none. Outputs: inset in HUD units. Author: Moragar. Last modified: 2026-12-20.
+      private function hzScM() : Number
+      {
+         var c:Object = this.hzScCfg();
+         var M:Number = Number(c.ScanMargin);
+         if(isNaN(M) || M < 0) { M = this.hzMargin; }
+         if(isNaN(M) || M < 0) { M = 40; }
+         return M;
+      }
       private function hzScK(c:Object, panel:String) : Number
       {
          var v:Number = Number(c["Scan" + panel + "Scale"]);
@@ -21319,7 +21339,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
       private function hzScBand(vr:Rectangle) : void
       {
-         var c:Object = this.hz40Cfg();
+         var c:Object = this.hzScCfg();
          if(this.hzScO != null && this.hzScBC === c && this.hzScBV === vr && this.hzScBH == this.hzHudScale && this.hzScBM == this.hzMargin)
          {
             this.hzScVit(vr);
@@ -21424,7 +21444,14 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
       private function hzScFits(x:Number, y:Number, w:Number, h:Number, vr:Rectangle) : Boolean
       {
-         if(x < vr.x || y < vr.y || x + w > vr.x + vr.width || y + h > vr.y + vr.height) { return false; }
+         // Keep the default card inside the scanner edge distance so it is not flush with the bezel.
+         var M:Number = this.hzScM();
+         var x0:Number = vr.x;
+         var y0:Number = vr.y;
+         var x1:Number = vr.x + vr.width;
+         var y1:Number = vr.y + vr.height;
+         if(vr.width > M * 2 && vr.height > M * 2) { x0 += M; y0 += M; x1 -= M; y1 -= M; }
+         if(x < x0 || y < y0 || x + w > x1 || y + h > y1) { return false; }
          var v:Array = this.hzScV;
          var i:int = 0;
          while(i < this.hzScN)
@@ -21436,49 +21463,101 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return true;
       }
       // Purpose: the scanner card's top-left, and its scale factor in hzScFit. Candidate spots are the corners made by
-      // the obstacle edges and the screen edges; a spot is free when the whole card is on screen and meets no obstacle
-      // (side panels, top stack, world tag, reticle ring, RANGE pill, kept vitals strip). Of the free spots the one
-      // nearest the reticle wins, with a preference for the right of the reticle. If no spot holds the card at its own
-      // size, the card is placed smaller, down to the size where its 13 px text is still 13 px (factor 1 / scale, not
-      // above 1). Last resort, only for layouts with almost no free room (very large margins and panel sizes): the
-      // smallest overlap with the obstacles, never off screen.
+      // the obstacle edges and the inset screen edges; a spot is free when the whole card stays inside ScanMargin and
+      // meets no obstacle (side panels, top stack, world tag, reticle ring, RANGE pill, kept vitals strip). Of the free
+      // spots the one nearest the reticle wins, with a preference for the right of the reticle. If no spot holds the
+      // card at its own size, the card is placed smaller, down to the size where its 13 px text is still 13 px (factor
+      // 1 / scale, not above 1). Last resort, only for layouts with almost no free room: the smallest overlap with the
+      // obstacles, still inside the edge distance. A saved ScanCardX / ScanCardY from ARRANGE SCANNER replaces that
+      // default spot, axis by axis, and keeps the card's own size.
       // Cached: the search runs only when the layout, visible rect, HudScale, Margin, card size or scale, or the vitals
       // strip changes. Per frame otherwise: compares on cached numbers and one reused Point.
       // Inputs: the card's size at scale 1, the card's scale, the visible rect. Outputs: a reused Point; hzScFit.
-      // Author: Moragar. Last modified: 2026-12-17.
+      // Author: Moragar. Last modified: 2026-12-20.
       private function hzScCardAt(W:Number, H:Number, s:Number, vr:Rectangle) : Point
       {
          this.hzScBand(vr);
          var p:Point = this.hzScPt;
          if(p == null) { p = this.hzScPt = new Point(0,0); }
-         if(this.hzScPOk && this.hzScPW == W && this.hzScPH == H && this.hzScPS == s) { return p; }
+         var cfg:Object = this.hzScCfg();
+         var pkx:String = String(cfg.ScanCardX);
+         var pky:String = String(cfg.ScanCardY);
+         if(this.hzScPOk && this.hzScPW == W && this.hzScPH == H && this.hzScPS == s && this.hzScPKX == pkx && this.hzScPKY == pky) { return p; }
          this.hzScPW = W;
          this.hzScPH = H;
          this.hzScPS = s;
+         this.hzScPKX = pkx;
+         this.hzScPKY = pky;
          this.hzScPOk = true;
          this.hzScLeastOn = false;
-         var fmin:Number = s > 1 ? 1 / s : 1;
+         // A saved ARRANGE SCANNER spot keeps the card at its own size. The unset axis still uses the free spot.
+         var cust:Boolean = (pkx != "-1" && pkx.length > 1) || (pky != "-1" && pky.length > 1);
+         var fmin:Number = cust ? 1 : (s > 1 ? 1 / s : 1);
          var f:Number = 1;
+         var placed:Boolean = false;
          while(f >= fmin - 0.0001)
          {
-            if(this.hzScTry(W * s * f,H * s * f,vr)) { this.hzScFit = f; return p; }
+            if(this.hzScTry(W * s * f,H * s * f,vr)) { this.hzScFit = f; placed = true; break; }
             f -= 0.025;
          }
-         if(f + 0.025 > fmin + 0.0001 && this.hzScTry(W * s * fmin,H * s * fmin,vr)) { this.hzScFit = fmin; return p; }
-         this.hzScFit = fmin;
-         this.hzScLeastOn = true;
-         this.hzScLeast(W * s * fmin,H * s * fmin,vr);
+         if(!placed && f + 0.025 > fmin + 0.0001 && this.hzScTry(W * s * fmin,H * s * fmin,vr)) { this.hzScFit = fmin; placed = true; }
+         if(!placed)
+         {
+            this.hzScFit = fmin;
+            this.hzScLeastOn = true;
+            this.hzScLeast(W * s * fmin,H * s * fmin,vr);
+         }
+         if(cust) { this.hzScUserAt(W * s,H * s,vr); }
          return p;
+      }
+      // Purpose: apply a saved ARRANGE SCANNER spot (ScanCardX / ScanCardY) over the default placement. -1 keeps the
+      // default axis. The card stays inside the edge distance. A saved spot keeps the card at its own size.
+      // Inputs: the drawn card size and the visible rect. Outputs: hzScPt, and hzScFit when a spot is saved.
+      // Dependencies: hzScCfg, hzScM. Author: Moragar. Last modified: 2026-12-20.
+      private function hzScUserAt(w:Number, h:Number, vr:Rectangle) : void
+      {
+         var c:Object = this.hzScCfg();
+         var px:String = String(c.ScanCardX);
+         var py:String = String(c.ScanCardY);
+         var x:Number = this.hzScPt.x;
+         var y:Number = this.hzScPt.y;
+         var M:Number = this.hzScM();
+         var cust:Boolean = false;
+         if(px != "-1" && px.length > 1)
+         {
+            var nx:Number = Number(px.substr(1));
+            var ax:String = px.charAt(0);
+            if(!isNaN(nx)) { x = ax == "L" ? vr.x + M + nx : (ax == "R" ? vr.x + vr.width - M - nx - w : vr.x + vr.width / 2 - w / 2 + nx); cust = true; }
+         }
+         if(py != "-1" && py.length > 1)
+         {
+            var ny:Number = Number(py.substr(1));
+            var ay:String = py.charAt(0);
+            if(!isNaN(ny)) { y = ay == "T" ? vr.y + M + ny : (ay == "B" ? vr.y + vr.height - M - ny - h : vr.y + vr.height / 2 - h / 2 + ny); cust = true; }
+         }
+         if(!cust) { return; }
+         this.hzScFit = 1;
+         this.hzScLeastOn = false;
+         if(vr.width - M * 2 >= w) { x = Math.max(vr.x + M,Math.min(vr.x + vr.width - M - w,x)); }
+         if(vr.height - M * 2 >= h) { y = Math.max(vr.y + M,Math.min(vr.y + vr.height - M - h,y)); }
+         this.hzScPt.x = x;
+         this.hzScPt.y = y;
       }
       // best free spot for a card of w x h; writes hzScPt
       private function hzScTry(w:Number, h:Number, vr:Rectangle) : Boolean
       {
          var cx:Number = vr.x + vr.width / 2;
          var cy:Number = vr.y + vr.height / 2;
+         var M:Number = this.hzScM();
+         var x0:Number = vr.x;
+         var y0:Number = vr.y;
+         var x1:Number = vr.x + vr.width;
+         var y1:Number = vr.y + vr.height;
+         if(vr.width > M * 2 && vr.height > M * 2) { x0 += M; y0 += M; x1 -= M; y1 -= M; }
          var v:Array = this.hzScV;
          var n:int = this.hzScN;
-         var xs:Array = [vr.x,vr.x + vr.width - w,cx + (HZ_SC_RR + HZ_SC_GAP) * HZ_SCALE];
-         var ys:Array = [vr.y,vr.y + vr.height - h,cy - h / 2];
+         var xs:Array = [x0,x1 - w,cx + (HZ_SC_RR + HZ_SC_GAP) * HZ_SCALE];
+         var ys:Array = [y0,y1 - h,cy - h / 2];
          var i:int = 0;
          while(i < n)
          {
@@ -21516,25 +21595,31 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzScPt.y = by;
          return true;
       }
-      // last resort: the on-screen spot with the smallest overlap area
+      // last resort: the spot inside the edge distance with the smallest overlap area
       private function hzScLeast(w:Number, h:Number, vr:Rectangle) : void
       {
          var v:Array = this.hzScV;
          var n:int = this.hzScN;
-         var xs:Array = [vr.x,vr.x + vr.width - w];
-         var ys:Array = [vr.y,vr.y + vr.height - h];
+         var M:Number = this.hzScM();
+         var x0:Number = vr.x;
+         var y0:Number = vr.y;
+         var x1:Number = vr.x + vr.width;
+         var y1:Number = vr.y + vr.height;
+         if(vr.width > M * 2 && vr.height > M * 2) { x0 += M; y0 += M; x1 -= M; y1 -= M; }
+         var xs:Array = [x0,x1 - w];
+         var ys:Array = [y0,y1 - h];
          var i:int = 0;
          while(i < n)
          {
             var o:Array = v[i] as Array;
-            xs.push(Math.max(vr.x,Math.min(vr.x + vr.width - w,Number(o[2]))));
-            xs.push(Math.max(vr.x,Math.min(vr.x + vr.width - w,Number(o[0]) - w)));
-            ys.push(Math.max(vr.y,Math.min(vr.y + vr.height - h,Number(o[3]))));
-            ys.push(Math.max(vr.y,Math.min(vr.y + vr.height - h,Number(o[1]) - h)));
+            xs.push(Math.max(x0,Math.min(x1 - w,Number(o[2]))));
+            xs.push(Math.max(x0,Math.min(x1 - w,Number(o[0]) - w)));
+            ys.push(Math.max(y0,Math.min(y1 - h,Number(o[3]))));
+            ys.push(Math.max(y0,Math.min(y1 - h,Number(o[1]) - h)));
             i++;
          }
-         var bx:Number = vr.x;
-         var by:Number = vr.y;
+         var bx:Number = x0;
+         var by:Number = y0;
          var best:Number = Number.MAX_VALUE;
          var a:int = 0;
          while(a < xs.length)
@@ -29468,8 +29553,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // The scanner movie (monoclemenu.swf / _lrg) reads the same [Scanner] keys itself; this movie writes them (F11) and
       // hides its own cards while the Horizon scanner is open. Types: b 0/1, i int, f float, z size, o -1 or a number,
       // p position (-1, L/R/C+n, T/B/C+n), s hex.
-      private static const HZ40_SCAN_KEYS:Array = [["ScanLayoutVersion","i",1,1,99],["ScanShowPlanet","b",1,0,1],["ScanShowBioscan","b",1,0,1],["ScanShowSignals","b",1,0,1],["ScanShowTraits","b",1,0,1],["ScanShowCompass","b",1,0,1],["ScanShowMode","b",1,0,1],["ScanShowHints","b",1,0,1],["ScanShowWorldTags","b",1,0,1],["ScanShowInfo","b",1,0,1],["ScanWorldMarkers","b",1,0,1],["ScanShowBodyType","b",0,0,1],["ScanShowShip","b",1,0,1],["ScanPlanetX","p","-1",0,0],["ScanPlanetY","p","-1",0,0],["ScanBioscanX","p","-1",0,0],["ScanBioscanY","p","-1",0,0],["ScanSignalsX","p","-1",0,0],["ScanSignalsY","p","-1",0,0],["ScanTraitsX","p","-1",0,0],["ScanTraitsY","p","-1",0,0],["ScanSocialX","p","-1",0,0],["ScanSocialY","p","-1",0,0],["ScanCompassX","p","-1",0,0],["ScanCompassY","p","-1",0,0],["ScanModeX","p","-1",0,0],["ScanModeY","p","-1",0,0],["ScanHintsX","p","-1",0,0],["ScanHintsY","p","-1",0,0],["ScanInfoX","p","-1",0,0],["ScanInfoY","p","-1",0,0],["ScanVitalsX","p","-1",0,0],["ScanVitalsY","p","-1",0,0],["ScanPlanetScale","z",-1,0.6,1.6],["ScanBioscanScale","z",-1,0.6,1.6],["ScanSignalsScale","z",-1,0.6,1.6],["ScanTraitsScale","z",-1,0.6,1.6],["ScanSocialScale","z",-1,0.6,1.6],["ScanCompassScale","z",-1,0.6,1.6],["ScanModeScale","z",-1,0.6,1.6],["ScanHintsScale","z",-1,0.6,1.6],["ScanInfoScale","z",-1,0.6,1.6],["ScanWorldTagScale","z",-1,0.6,1.6],["ScanPlanetCompact","i",-1,-1,1],["ScanBioscanCompact","i",-1,-1,1],["ScanSignalsCompact","i",-1,-1,1],["ScanTraitsCompact","i",-1,-1,1],["ScanCompassCompact","i",-1,-1,1],["ScanCompactAll","i",-1,-1,1],["ScanOpacity","o",-1,0.2,1.6],["ScanAccent","i",-1,-1,13],["ScanAccentHex","s","",0,0],["ScanTextCase","i",-1,-1,1],["ScanFont","i",-1,-1,3],["ScanMargin","o",-1,20,200],["ScanUnits","i",0,0,1],["ScanMaxSignals","i",5,1,8],["ScanHazardWarn","i",50,5,95],["ScanHazardCrit","i",85,10,100],["ScanCompleteFlash","b",1,0,1],["ScanLeftToFind","b",1,0,1],["ScanHideBioscanDone","b",0,0,1],["ScanMinRarity","i",0,0,4],["ScanNearestUnscanned","b",1,0,1],["ScanHighlightArea","i",1,0,5],["ScanOutlineThickness","i",0,0,2],["ScanReach","i",0,0,3],["HideMainHudWhileScanning","b",1,0,1],["ScanShowVitalsHealth","b",1,0,1],["ScanShowVitalsO2","b",1,0,1],["ScanShowVitalsBoost","b",1,0,1],["ScanVitalsCompact","b",0,0,1],["ScanVitalsLayout","i",0,0,1],["HideWatchWhileScanning","b",0,0,1],["HideQuestPopupsWhileScanning","b",1,0,1],["DimTraitPopupDuringBioscan","b",0,0,1],["TraitPopupDim","f",0.4,0.1,0.9]];
-      private static const HZ40_SCAN_CM:Object = {"ScanLayoutVersion":["Layout version (written by the HUD; do not edit)"],"ScanShowPlanet":["---- panels: 1 = shown, 0 = hidden (the other panels of a stack close up) ----"],"ScanShowWorldTags":["1 = name tag next to the picked object; ScanWorldMarkers = markers on points of interest in the view (0 also hides the HUD's floating quest markers while scanning)"],"ScanShowInfo":["1 = scanned plant or creature notes (temperament, details, harvest) on the current target; hidden until that target is scanned. Move the card in ARRANGE SCANNER"],"ScanShowBodyType":["1 = body type (planet, moon, ...) after the system name in the planet card"],"ScanShowShip":["1 = YOUR SHIP and YOUR VEHICLE rows in the signals list (only when the game gives the distance); 0 = your own ship and vehicle are left out of the signals list"],"ScanSocialX":["ScanSocialX / ScanSocialY / ScanSocialScale = the social strip (social skills, bounty) shown instead of the traits card while you scan someone (-1 = the traits card's spot / size)"],"ScanPlanetX":["---- positions: -1 = default spot, L/R/C+n (X) and T/B/C+n (Y) = 1080p units from that screen edge or the center, inside the edge distance ----","(set here, by a preset or with F11 > SCANNER > ARRANGE SCANNER)"],"ScanVitalsX":["ScanVitalsX / ScanVitalsY = the vitals the HUD keeps while scanning (-1 = bottom center)"],"ScanPlanetScale":["---- sizes: -1 = [Style] HudScale (GLOBAL), 0.60 - 1.60 = this panel's own size ----","(the text scales with the panel, as on the HUD cards: below 1.00 it draws under 13 px at 1080p, about 10.4 px at 0.80)"],"ScanWorldTagScale":["World tag size (-1 = GLOBAL); the tag follows the picked object, so it has no position keys"],"ScanPlanetCompact":["---- compact form: -1 = ScanCompactAll, 0 = full card, 1 = slim strip ----"],"ScanCompactAll":["Compact all panels: -1 = [Style] Compact (GLOBAL), 0 = off, 1 = on"],"ScanOpacity":["---- look ----","Panel opacity: -1 = [Style] CardOpacity, 0.20 - 1.60"],"ScanAccent":["Accent color: -1 = the HUD accent, 0 - 12 accent palette, 13 = ScanAccentHex (#RRGGBB)"],"ScanTextCase":["Text case of Horizon's own labels: -1 = [Style] HeaderStyle, 0 = CAPS, 1 = Title (game names are never re-cased to Title)"],"ScanFont":["Font: -1 = [Style] FontFace, 1 Exo 2, 2 Roboto, 0 game font, 3 game font (semibold)"],"ScanMargin":["Edge distance: -1 = [Style] Margin, 20 - 200 (1080p units)"],"ScanUnits":["Distances: 0 = auto (m / km), 1 = meters only"],"ScanMaxSignals":["---- lists and alerts ----","Signals listed (1 - 8); the quest objective row is always kept"],"ScanHazardWarn":["Hazard rows of the planet card: amber at this exposure % (5 - 95), red at ScanHazardCrit (10 - 100, at least amber + 5)"],"ScanCompleteFlash":["---- extras ----","1 = the bioscan card flashes green when a scan is complete"],"ScanLeftToFind":["1 = 'N FAUNA LEFT / N FLORA LEFT' (planet totals) under the bioscan rows"],"ScanHideBioscanDone":["1 = no bioscan card once the planet is fully scanned (every fauna, flora, resource and trait found). Default 0"],"ScanMinRarity":["Resources listed: 0 all, 1 uncommon and up, 2 rare and up, 3 exotic and up, 4 unique only"],"ScanNearestUnscanned":["1 = highlight the nearest undiscovered signal in the signals list"],"ScanHighlightArea":["Highlight area of the hand scanner (the game's own pick-up cone and outline radius, set by the DLL; not the scan distance): 0 = Small (half the game's circle),","1 = Vanilla (default: Horizon writes nothing; the game, StarfieldCustom.ini or another highlight-radius mod stays), 4 = Large, 5 = Wide, 2 = Full screen (3, the old Max, reads as 2). A change writes once; not on scanner open"],"ScanOutlineThickness":["Outline thickness of the hand scanner highlight (the game's own [Monocle] outline settings, set by the DLL): 0 = Vanilla","(default: the game's own values, nothing is changed), 1 = Thick (1.5x), 2 = Thicker (2x). Applies the next time you open the scanner"],"ScanReach":["Scan reach (changes gameplay; the game's own hand scanner range settings, set by the DLL): 0 = Vanilla (default: nothing is changed, range mods keep theirs),","1 = x2, 2 = x3, 3 = x5 of the game's highlight distance (50 m) and scan distance (10 m); the Surveying bonus still adds on top; never more than 500 m. Applies the next time you open the scanner"],"HideMainHudWhileScanning":["---- main HUD ----","1 = hide the Horizon HUD cards while the Horizon scanner is open (needs the Scanner module). The item card, container list,","activate prompt and combat feedback always stay. Whatever this is set to, the vanilla bottom-left planet name / type always","hides while scanning, and the floating quest markers hide while scanning only when ScanWorldMarkers=0 (POI MARKERS off)."],"ScanShowVitalsHealth":["Vitals kept on screen while HideMainHudWhileScanning hides the HUD: 1 = shown, 0 = hidden","(health, O2, boost; these replace ScanShowVitals: an old ScanShowVitals=0 still turns all three off)"],"ScanVitalsCompact":["Kept vitals form: 0 = full card, 1 = slim strip"],"ScanVitalsLayout":["Kept vitals layout: 0 = vertical stack (one stat per row), 1 = horizontal row"],"HideQuestPopupsWhileScanning":["---- scanner popups (done by the Comms HUD Messages file) ----","1 = hide quest popups and the mission toast for the whole scan"],"DimTraitPopupDuringBioscan":["1 = dim the trait popup while scanning; TraitPopupDim = its opacity (0.10 - 0.90)"],"HideWatchWhileScanning":["1 = the watch hides while the hand scanner is open, in every WatchStyle that shows one. With EnemyBar, StealthMeter or","EdgePulse on, the whole bottom-left watch corner hides, planet / bio alerts and the vanilla enemy ring too. With all","three off, only the watch pieces and the env / bio alert text hide (1 / 2 vanilla: the watch; 3 / 4 Horizon: the face","and its marker icons); the alert icons and the enemy ring still show. 0 = shown (default)"]};
+      private static const HZ40_SCAN_KEYS:Array = [["ScanLayoutVersion","i",1,1,99],["ScanShowPlanet","b",1,0,1],["ScanShowBioscan","b",1,0,1],["ScanShowSignals","b",1,0,1],["ScanShowTraits","b",1,0,1],["ScanShowCompass","b",1,0,1],["ScanShowMode","b",1,0,1],["ScanShowHints","b",1,0,1],["ScanShowWorldTags","b",1,0,1],["ScanShowInfo","b",1,0,1],["ScanWorldMarkers","b",1,0,1],["ScanShowBodyType","b",0,0,1],["ScanShowShip","b",1,0,1],["ScanPlanetX","p","-1",0,0],["ScanPlanetY","p","-1",0,0],["ScanBioscanX","p","-1",0,0],["ScanBioscanY","p","-1",0,0],["ScanSignalsX","p","-1",0,0],["ScanSignalsY","p","-1",0,0],["ScanTraitsX","p","-1",0,0],["ScanTraitsY","p","-1",0,0],["ScanSocialX","p","-1",0,0],["ScanSocialY","p","-1",0,0],["ScanCompassX","p","-1",0,0],["ScanCompassY","p","-1",0,0],["ScanModeX","p","-1",0,0],["ScanModeY","p","-1",0,0],["ScanHintsX","p","-1",0,0],["ScanHintsY","p","-1",0,0],["ScanInfoX","p","-1",0,0],["ScanInfoY","p","-1",0,0],["ScanVitalsX","p","-1",0,0],["ScanVitalsY","p","-1",0,0],["ScanCardX","p","-1",0,0],["ScanCardY","p","-1",0,0],["ScanPlanetScale","z",-1,0.6,1.6],["ScanBioscanScale","z",-1,0.6,1.6],["ScanSignalsScale","z",-1,0.6,1.6],["ScanTraitsScale","z",-1,0.6,1.6],["ScanSocialScale","z",-1,0.6,1.6],["ScanCompassScale","z",-1,0.6,1.6],["ScanModeScale","z",-1,0.6,1.6],["ScanHintsScale","z",-1,0.6,1.6],["ScanInfoScale","z",-1,0.6,1.6],["ScanWorldTagScale","z",-1,0.6,1.6],["ScanPlanetCompact","i",-1,-1,1],["ScanBioscanCompact","i",-1,-1,1],["ScanSignalsCompact","i",-1,-1,1],["ScanTraitsCompact","i",-1,-1,1],["ScanCompassCompact","i",-1,-1,1],["ScanCompactAll","i",-1,-1,1],["ScanOpacity","o",-1,0.2,1.6],["ScanAccent","i",-1,-1,13],["ScanAccentHex","s","",0,0],["ScanTextCase","i",-1,-1,1],["ScanFont","i",-1,-1,3],["ScanMargin","o",-1,20,200],["ScanUnits","i",0,0,1],["ScanMaxSignals","i",5,1,8],["ScanHazardWarn","i",50,5,95],["ScanHazardCrit","i",85,10,100],["ScanCompleteFlash","b",1,0,1],["ScanLeftToFind","b",1,0,1],["ScanHideBioscanDone","b",0,0,1],["ScanMinRarity","i",0,0,4],["ScanNearestUnscanned","b",1,0,1],["ScanHighlightArea","i",1,0,5],["ScanOutlineThickness","i",0,0,2],["ScanReach","i",0,0,3],["HideMainHudWhileScanning","b",1,0,1],["ScanShowVitalsHealth","b",1,0,1],["ScanShowVitalsO2","b",1,0,1],["ScanShowVitalsBoost","b",1,0,1],["ScanVitalsCompact","b",0,0,1],["ScanVitalsLayout","i",0,0,1],["HideWatchWhileScanning","b",0,0,1],["HideQuestPopupsWhileScanning","b",1,0,1],["DimTraitPopupDuringBioscan","b",0,0,1],["TraitPopupDim","f",0.4,0.1,0.9]];
+      private static const HZ40_SCAN_CM:Object = {"ScanLayoutVersion":["Layout version (written by the HUD; do not edit)"],"ScanShowPlanet":["---- panels: 1 = shown, 0 = hidden (the other panels of a stack close up) ----"],"ScanShowWorldTags":["1 = name tag next to the picked object; ScanWorldMarkers = markers on points of interest in the view (0 also hides the HUD's floating quest markers while scanning)"],"ScanShowInfo":["1 = scanned plant or creature notes (temperament, details, harvest) on the current target; hidden until that target is scanned. Move the card in ARRANGE SCANNER"],"ScanShowBodyType":["1 = body type (planet, moon, ...) after the system name in the planet card"],"ScanShowShip":["1 = YOUR SHIP and YOUR VEHICLE rows in the signals list (only when the game gives the distance); 0 = your own ship and vehicle are left out of the signals list"],"ScanSocialX":["ScanSocialX / ScanSocialY / ScanSocialScale = the social strip (social skills, bounty) shown instead of the traits card while you scan someone (-1 = the traits card's spot / size)"],"ScanPlanetX":["---- positions: -1 = default spot, L/R/C+n (X) and T/B/C+n (Y) = 1080p units from that screen edge or the center, inside the edge distance ----","(set here, by a preset or with F11 > SCANNER > ARRANGE SCANNER)"],"ScanVitalsX":["ScanVitalsX / ScanVitalsY = the vitals the HUD keeps while scanning (-1 = bottom center)"],"ScanCardX":["ScanCardX / ScanCardY = the scanner item card and container list (-1 = the free spot by the reticle, kept inside the edge distance). Move it in ARRANGE SCANNER"],"ScanPlanetScale":["---- sizes: -1 = [Style] HudScale (GLOBAL), 0.60 - 1.60 = this panel's own size ----","(the text scales with the panel, as on the HUD cards: below 1.00 it draws under 13 px at 1080p, about 10.4 px at 0.80)"],"ScanWorldTagScale":["World tag size (-1 = GLOBAL); the tag follows the picked object, so it has no position keys"],"ScanPlanetCompact":["---- compact form: -1 = ScanCompactAll, 0 = full card, 1 = slim strip ----"],"ScanCompactAll":["Compact all panels: -1 = [Style] Compact (GLOBAL), 0 = off, 1 = on"],"ScanOpacity":["---- look ----","Panel opacity: -1 = [Style] CardOpacity, 0.20 - 1.60"],"ScanAccent":["Accent color: -1 = the HUD accent, 0 - 12 accent palette, 13 = ScanAccentHex (#RRGGBB)"],"ScanTextCase":["Text case of Horizon's own labels: -1 = [Style] HeaderStyle, 0 = CAPS, 1 = Title (game names are never re-cased to Title)"],"ScanFont":["Font: -1 = [Style] FontFace, 1 Exo 2, 2 Roboto, 0 game font, 3 game font (semibold)"],"ScanMargin":["Edge distance: -1 = [Style] Margin, 20 - 200 (1080p units)"],"ScanUnits":["Distances: 0 = auto (m / km), 1 = meters only"],"ScanMaxSignals":["---- lists and alerts ----","Signals listed (1 - 8); the quest objective row is always kept"],"ScanHazardWarn":["Hazard rows of the planet card: amber at this exposure % (5 - 95), red at ScanHazardCrit (10 - 100, at least amber + 5)"],"ScanCompleteFlash":["---- extras ----","1 = the bioscan card flashes green when a scan is complete"],"ScanLeftToFind":["1 = 'N FAUNA LEFT / N FLORA LEFT' (planet totals) under the bioscan rows"],"ScanHideBioscanDone":["1 = no bioscan card once the planet is fully scanned (every fauna, flora, resource and trait found). Default 0"],"ScanMinRarity":["Resources listed: 0 all, 1 uncommon and up, 2 rare and up, 3 exotic and up, 4 unique only"],"ScanNearestUnscanned":["1 = highlight the nearest undiscovered signal in the signals list"],"ScanHighlightArea":["Highlight area of the hand scanner (the game's own pick-up cone and outline radius, set by the DLL; not the scan distance): 0 = Small (half the game's circle),","1 = Vanilla (default: Horizon writes nothing; the game, StarfieldCustom.ini or another highlight-radius mod stays), 4 = Large, 5 = Wide, 2 = Full screen (3, the old Max, reads as 2). A change writes once; not on scanner open"],"ScanOutlineThickness":["Outline thickness of the hand scanner highlight (the game's own [Monocle] outline settings, set by the DLL): 0 = Vanilla","(default: the game's own values, nothing is changed), 1 = Thick (1.5x), 2 = Thicker (2x). Applies the next time you open the scanner"],"ScanReach":["Scan reach (changes gameplay; the game's own hand scanner range settings, set by the DLL): 0 = Vanilla (default: nothing is changed, range mods keep theirs),","1 = x2, 2 = x3, 3 = x5 of the game's highlight distance (50 m) and scan distance (10 m); the Surveying bonus still adds on top; never more than 500 m. Applies the next time you open the scanner"],"HideMainHudWhileScanning":["---- main HUD ----","1 = hide the Horizon HUD cards while the Horizon scanner is open (needs the Scanner module). The item card, container list,","activate prompt and combat feedback always stay. Whatever this is set to, the vanilla bottom-left planet name / type always","hides while scanning, and the floating quest markers hide while scanning only when ScanWorldMarkers=0 (POI MARKERS off)."],"ScanShowVitalsHealth":["Vitals kept on screen while HideMainHudWhileScanning hides the HUD: 1 = shown, 0 = hidden","(health, O2, boost; these replace ScanShowVitals: an old ScanShowVitals=0 still turns all three off)"],"ScanVitalsCompact":["Kept vitals form: 0 = full card, 1 = slim strip"],"ScanVitalsLayout":["Kept vitals layout: 0 = vertical stack (one stat per row), 1 = horizontal row"],"HideQuestPopupsWhileScanning":["---- scanner popups (done by the Comms HUD Messages file) ----","1 = hide quest popups and the mission toast for the whole scan"],"DimTraitPopupDuringBioscan":["1 = dim the trait popup while scanning; TraitPopupDim = its opacity (0.10 - 0.90)"],"HideWatchWhileScanning":["1 = the watch hides while the hand scanner is open, in every WatchStyle that shows one. With EnemyBar, StealthMeter or","EdgePulse on, the whole bottom-left watch corner hides, planet / bio alerts and the vanilla enemy ring too. With all","three off, only the watch pieces and the env / bio alert text hide (1 / 2 vanilla: the watch; 3 / 4 Horizon: the face","and its marker icons); the alert icons and the enemy ring still show. 0 = shown (default)"]};
       private static const HZ40_POPUP:Array = ["HideQuestPopupsWhileScanning","DimTraitPopupDuringBioscan","TraitPopupDim"];
       private static const HZ40_OPA_V:Array = [-1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1,1.1,1.2,1.3,1.4,1.5,1.6];
       private static const HZ40_OPA_N:Array = ["FOLLOW HUD","0.20","0.30","0.40","0.50","0.60","0.70","0.80","0.90","1.00","1.10","1.20","1.30","1.40","1.50","1.60"];
@@ -29892,8 +29977,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ41_VIT_KEYS:Array = ["ScanShowVitalsHealth","ScanShowVitalsO2","ScanShowVitalsBoost"];
       private static const HZ41_VIT_IDS:Array = ["hp","o2","bo"];
       private static const HZ41_VIT_LBL:Array = ["HEALTH","O2","BOOST"];
-      private static const HZ41_SA_PANELS:Array = ["Planet","Bioscan","Signals","Traits","Social","Compass","Mode","Hints","Info","Vitals"];
-      private static const HZ41_SA_NAMES:Array = ["PLANET","BIOSCAN","SIGNALS","TRAITS + RESOURCES","PERSON","COMPASS","MODE","BUTTON HINTS","SCANNED INFO","VITALS"];
+      private static const HZ41_SA_PANELS:Array = ["Planet","Bioscan","Signals","Traits","Social","Compass","Mode","Hints","Info","Card","Vitals"];
+      private static const HZ41_SA_NAMES:Array = ["PLANET","BIOSCAN","SIGNALS","TRAITS + RESOURCES","PERSON","COMPASS","MODE","BUTTON HINTS","SCANNED INFO","ITEM CARD","VITALS"];
       private static const HZ41_SA_CMP:Array = ["Planet","Bioscan","Signals","Traits","Compass"];
       private var hz41V:Sprite = null;
       private var hz41VSig:String = "";
@@ -30153,7 +30238,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // F11 SCANNER: LAYOUT and MAIN HUD come first (v0.41.0)
       private function hz41TopRows() : Array
       {
-         var arr:Object = {"k":"_hz41arrscan","l":"ARRANGE SCANNER","t":"x","btn":"ARRANGE","h":"LAYOUT","note":"Mock scanner on the HUD: drag the panels and the kept vitals, then SAVE"};
+         var arr:Object = {"k":"_hz41arrscan","l":"ARRANGE SCANNER","t":"x","btn":"ARRANGE","h":"LAYOUT"};
          if(this.hz40Scan) { arr.dis = true; arr.dv = 0; arr.note = "Close the scanner first"; }
          var rows:Array = [arr,
             {"k":"HideMainHudWhileScanning","l":"HIDE HORIZON HUD WHILE SCANNING","t":"b","h":"MAIN HUD","note":"Item card, container list, activate prompt and combat feedback always stay"},
@@ -30404,7 +30489,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hz41SAOn(pn:String) : Boolean
       {
          if(pn == "Vitals") { return this.hz41B(this.hz40Val("HideMainHudWhileScanning")) && this.hz41VitSt(false).length > 0; }   // r2: never shown in game without the hide
-         if(pn == "Social") { return true; }   // r5: the person strip has no show key (it shows whenever a person is picked)
+         if(pn == "Social" || pn == "Card") { return true; }   // r5: the person strip has no show key; the item card always shows while scanning
          return this.hz41B(this.hz40Val("ScanShow" + pn));
       }
       private function hz41SACmp(pn:String) : Boolean
@@ -30420,6 +30505,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hz41SAK(pn:String) : Number
       {
          if(pn == "Vitals") { return HZ_SCALE * this.hzHudScale; }
+         if(pn == "Card") { return HZ_SCALE * this.hz34Eff(this.hzTgScale); }   // the container list size (ContainerScale)
          var v:Number = Number(this.hz40Val("Scan" + pn + "Scale"));
          if(pn == "Social" && (isNaN(v) || v <= 0)) { v = Number(this.hz40Val("ScanTraitsScale")); }   // r5: -1 = the traits card's size
          if(isNaN(v) || v <= 0) { v = this.hzHudScale; }
@@ -30445,7 +30531,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          else
          {
             var bioH:Number = Math.max(44,Math.round(44 + (Math.max(1,this.hzTextScale) - 1) * 40));
-            var sz:Object = {"Planet":[400,cmp ? 44 : 338],"Bioscan":[400,cmp ? bioH : 220],"Signals":[400,cmp ? 44 : 296],"Traits":[400,cmp ? 44 : 250],"Compass":[640,cmp ? 46 : 58],"Mode":[240,32],"Hints":[560,40],"Info":[340,120]};
+            var sz:Object = {"Planet":[400,cmp ? 44 : 338],"Bioscan":[400,cmp ? bioH : 220],"Signals":[400,cmp ? 44 : 296],"Traits":[400,cmp ? 44 : 250],"Compass":[640,cmp ? 46 : 58],"Mode":[240,32],"Hints":[560,40],"Info":[340,120],"Card":[270,168]};
             wh = sz[pn] as Array;
             var w:Number = Number(wh[0]);
             var h:Number = Number(wh[1]);
@@ -30522,6 +30608,17 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(p != null) { pt = this.hz41Pos("Hints",p.width,p.height,cx - p.width / 2,y,false); this.hzPlace(p,pt.x,pt.y); }
          p = this.hz41SAP.Vitals as Sprite;
          if(p != null) { pt = this.hz41Pos("Vitals",p.width,p.height,cx - p.width / 2,vr.bottom - M - p.height,false); this.hzPlace(p,pt.x,pt.y); }
+         // the item card / container list: default from the live placement, then ScanCardX / ScanCardY
+         p = this.hz41SAP.Card as Sprite;
+         if(p != null)
+         {
+            this.hzScBC = null;
+            this.hzScPOk = false;
+            var ck:Number = p.scaleX > 0 ? p.scaleX : 1;
+            pt = this.hzScCardAt(p.width / ck,p.height / ck,ck,vr);
+            pt = this.hz41Pos("Card",p.width,p.height,pt.x,pt.y,false);
+            this.hzPlace(p,pt.x,pt.y);
+         }
       }
       private function hz41SAList() : Array
       {
@@ -30530,7 +30627,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          while(i < HZ41_SA_PANELS.length)
          {
             var p:Sprite = this.hz41SAP[HZ41_SA_PANELS[i]] as Sprite;
-            if(p != null) { r.push({"k":"S_" + HZ41_SA_PANELS[i],"n":HZ41_SA_NAMES[i],"c":p}); }
+            if(p != null) { r.push({"k":"S_" + HZ41_SA_PANELS[i],"n":this.hzLt(String(HZ41_SA_NAMES[i])),"c":p}); }
             i++;
          }
          return r;
