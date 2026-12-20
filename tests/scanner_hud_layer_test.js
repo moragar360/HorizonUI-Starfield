@@ -50,8 +50,34 @@ for (const rel of HOSTS) {
 // DLL bridge: pull on the scanner movie, push on the HUD, only when the revision changes
 expect(/void ScanHostPull\(\)/.test(DLL) && /void ScanHostPush\(\)/.test(DLL), "the DLL copies the host pack");
 expect(/hzsHostRev/.test(DLL) && /hzHudScanPack/.test(DLL), "the DLL reads hzsHostRev and calls hzHudScanPack");
-expect(/nowRev == g_scanHostRev/.test(DLL), "an unchanged revision does not copy the pack again");
+expect(/nowRev == g_scanHostRevPub/.test(DLL), "an unchanged revision does not copy the pack again");
 expect(/g_scanHostRev == g_scanHostSent/.test(DLL), "an unchanged revision does not push the pack again");
+expect(/public function hzsHostRev\(\) : int/.test(HOST), "the host revision is an AS3 int");
+expect(/a_rev\.IsInt\(\)/.test(DLL) && /a_rev\.GetInt\(\)/.test(DLL), "the DLL reads an AS3 int revision as VT_Int");
+expect(/a_rev\.IsUInt\(\)/.test(DLL) && /a_rev\.IsNumber\(\)/.test(DLL), "the DLL also accepts a uint or number revision");
+expect(!/Invoke\("hzsHostRev"[\s\S]{0,180}rev\.IsNumber\(\)/.test(DLL), "a Number-only revision read cannot drop the AS3 int");
+expect(/scanner: pack open len=\{\} md=\{\} pa=\{\} hud=\{\}/.test(DLL), "each scanner open logs pack length, planet, target, and HUD accept once");
+expect(/ScanPackOpenLog\(1\)/.test(DLL) && /ScanPackOpenLog\(0\)/.test(DLL), "the open log records a HUD accept or a close with no accept");
+
+// Scaleform AS3 returns hzsHostRev as VT_Int. A Number-only read leaves rev at -1.
+// sent starts at -1, so rev == sent and hzHudScanPack is never called. The mode pill still draws.
+{
+	function readRev(kind, value) {
+		if (kind === "int" || kind === "uint" || kind === "number") return value | 0;
+		return -1;
+	}
+	function numberOnly(kind, value) { return kind === "number" ? value | 0 : -1; }
+	const sent0 = -1;
+	const broken = numberOnly("int", 1);
+	expect(broken === sent0, "a Number-only read of the first AS3 int revision stays at the unsent sentinel");
+	const packHeld = true;
+	const pushSkipped = packHeld && broken === sent0;
+	expect(pushSkipped, "that sentinel makes the push skip hzHudScanPack");
+	const fixed = readRev("int", 1);
+	expect(fixed === 1 && fixed !== sent0, "reading VT_Int keeps the first revision different from the unsent sentinel");
+	expect(readRev("number", 4) === 4 && readRev("uint", 2) === 2, "a number or uint revision still copies");
+	expect(/void ScanPackOpenReset\(\)/.test(DLL) && /ScanPackOpenReset\(\)/.test(DLL), "a new scanner open resets the one-line pack log");
+}
 expect(/try \{ ScanHostPull\(\); \}/.test(DLL) && /try \{ ScanHostPush\(\); \}/.test(DLL), "pull runs on the scanner advance and push runs on the HUD poll");
 expect(!/Timer|setTimeout|ENTER_FRAME/.test(DLL.slice(DLL.indexOf("void ScanHostPull"), DLL.indexOf("void ScanHostPull") + 1800)), "the host bridge adds no timer");
 

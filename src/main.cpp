@@ -2029,6 +2029,9 @@ namespace HZ
 	}
 
 	void ScanHostResend();
+	void ScanPackOpenReset();
+	void ScanPackOpenLog(int a_hud);
+	std::atomic<bool> g_scanPackHave{false};
 
 	// Purpose: HUDMenu hz41DllScan from the HUD AdvanceFrame only.
 	void ScanPushHud(RE::UI* a_ui, ULONGLONG a_now)
@@ -2048,6 +2051,8 @@ namespace HZ
 		// A pack that arrived before the HUD open edge, or a layer reopened without its pack,
 		// must be sent again. The needs-pack check is the existing 100 ms scan push, not a new poll.
 		if (open) {
+			// A pack pulled after the movie was created already belongs to this open.
+			if (!g_pushOpenHud && !g_scanPackHave.load(std::memory_order_acquire)) ScanPackOpenReset();
 			bool need = !g_pushOpenHud;
 			if (!need) {
 				if (auto hud = MenuLive(a_ui, "HUDMenu", "hzsHudNeedsPack"); hud && hud->menuObj.HasMember("hzsHudNeedsPack")) {
@@ -2057,6 +2062,10 @@ namespace HZ
 				}
 			}
 			if (need) ScanHostResend();
+		} else if (g_pushOpenHud) {
+			// The open ended. If the HUD never accepted a pack, this is the one line for that open.
+			ScanPackOpenLog(0);
+			g_scanPackHave.store(false, std::memory_order_release);
 		}
 		g_pushOpenHud = open;
 	}
@@ -2073,7 +2082,52 @@ namespace HZ
 	std::atomic<int>  g_scanHostRevPub{-1};
 	std::atomic<bool> g_scanHostHave{false};
 	std::atomic<bool> g_scanHostNeedPush{false};
-	bool        g_scanHostLogged = false;
+	std::atomic<bool> g_scanPackLogged{false};
+	std::atomic<int>  g_scanPackLen{0};
+	std::atomic<int>  g_scanPackMd{0};
+	std::atomic<int>  g_scanPackPa{0};
+
+	// Purpose: read hzsHostRev from a Scaleform Invoke result.
+	// Starfield's Scaleform AS3 VM returns an AS3 int as VT_Int. IsNumber() is true only for VT_Number,
+	// so a Number-only read leaves the revision at -1. The sent revision also starts at -1, and the
+	// push then treats the pack as already delivered.
+	// Inputs: the Invoke result. Outputs: the revision, or -1 when the value is not numeric.
+	// Author: Moragar. Last modified: 2026-12-20.
+	int ScanHostRevOf(const GValue& a_rev)
+	{
+		if (a_rev.IsInt()) return static_cast<int>(a_rev.GetInt());
+		if (a_rev.IsUInt()) return static_cast<int>(a_rev.GetUInt());
+		if (a_rev.IsNumber()) return static_cast<int>(a_rev.GetNumber());
+		return -1;
+	}
+
+	// Purpose: true when a pack line is a filled object, such as md or pa. Names are not read.
+	// Inputs: the pack and the line key. Outputs: true when that line starts with an object.
+	// Author: Moragar. Last modified: 2026-12-20.
+	bool ScanPackHasObject(const std::string& a_pack, const char* a_key)
+	{
+		const std::string line = std::string(a_key) + "\to{";
+		size_t at = 0;
+		while ((at = a_pack.find(line, at)) != std::string::npos) {
+			if (at == 0 || a_pack[at - 1] == '\n') return true;
+			at += line.size();
+		}
+		return false;
+	}
+
+	// Purpose: one log line for this scanner open. Later frames stay quiet.
+	// Inputs: hud 1 when the HUD accepted the pack, 0 when the open ended without that accept.
+	// Outputs: one HorizonUI.log line with pack length and whether planet or target data was present.
+	// Author: Moragar. Last modified: 2026-12-20.
+	void ScanPackOpenLog(int a_hud)
+	{
+		if (g_scanPackLogged.exchange(true, std::memory_order_acq_rel)) return;
+		REX::INFO("scanner: pack open len={} md={} pa={} hud={}",
+			g_scanPackLen.load(std::memory_order_relaxed),
+			g_scanPackMd.load(std::memory_order_relaxed),
+			g_scanPackPa.load(std::memory_order_relaxed),
+			a_hud);
+	}
 
 	// Purpose: drop a pack that belonged to a previous scanner movie.
 	// Inputs: none. Outputs: empty handoff state. Author: Moragar. Last modified: 2026-12-20.
@@ -2086,6 +2140,19 @@ namespace HZ
 		g_scanHostRevPub.store(-1, std::memory_order_release);
 		g_scanHostHave.store(false, std::memory_order_release);
 		g_scanHostNeedPush.store(false, std::memory_order_release);
+	}
+
+	// Purpose: start a new scanner open with a quiet pack log.
+	// Inputs: none. Outputs: the one-line pack log can fire again for this open.
+	// The movie clear can run before the close line, so the log flags are not reset there.
+	// Author: Moragar. Last modified: 2026-12-20.
+	void ScanPackOpenReset()
+	{
+		g_scanPackLogged.store(false, std::memory_order_release);
+		g_scanPackHave.store(false, std::memory_order_release);
+		g_scanPackLen.store(0, std::memory_order_release);
+		g_scanPackMd.store(0, std::memory_order_release);
+		g_scanPackPa.store(0, std::memory_order_release);
 	}
 
 	// Purpose: send the current pack again after the HUD scanner layer opens.
@@ -2110,22 +2177,24 @@ namespace HZ
 		if (!menu->menuObj.HasMember("hzsHostPack")) return;
 		GValue rev;
 		int nowRev = -1;
-		if (menu->menuObj.HasMember("hzsHostRev") && menu->menuObj.Invoke("hzsHostRev", &rev, nullptr, 0) && rev.IsNumber())
-			nowRev = static_cast<int>(rev.GetNumber());
+		if (menu->menuObj.HasMember("hzsHostRev") && menu->menuObj.Invoke("hzsHostRev", &rev, nullptr, 0))
+			nowRev = ScanHostRevOf(rev);
 		if (nowRev >= 0 && nowRev == g_scanHostRevPub.load(std::memory_order_acquire) && g_scanHostHave.load(std::memory_order_acquire)) return;
 		GValue pack;
 		if (!menu->menuObj.Invoke("hzsHostPack", &pack, nullptr, 0) || !pack.IsString() || !pack.GetString()) return;
+		const std::string snap = pack.GetString();
 		{
 			std::lock_guard<std::mutex> lock(g_scanHostMu);
-			g_scanHostPack = pack.GetString();
+			g_scanHostPack = snap;
 			g_scanHostRev = nowRev;
 			g_scanHostRevPub.store(nowRev, std::memory_order_release);
 			g_scanHostHave.store(true, std::memory_order_release);
 			g_scanHostNeedPush.store(g_scanHostRev != g_scanHostSent, std::memory_order_release);
 		}
-		if (!g_scanHostLogged) {
-			REX::INFO("scanner: HUD layer host pack ready");
-			g_scanHostLogged = true;
+		if (!g_scanPackHave.exchange(true, std::memory_order_acq_rel)) {
+			g_scanPackLen.store(static_cast<int>(snap.size()), std::memory_order_relaxed);
+			g_scanPackMd.store(ScanPackHasObject(snap, "md") ? 1 : 0, std::memory_order_relaxed);
+			g_scanPackPa.store((ScanPackHasObject(snap, "pa") || ScanPackHasObject(snap, "pd")) ? 1 : 0, std::memory_order_relaxed);
 		}
 	}
 
@@ -2153,9 +2222,12 @@ namespace HZ
 			GValue applied;
 			// The HUD returns false when the layer is still closed. That pack is not delivered.
 			if (hud->menuObj.Invoke("hzHudScanPack", &applied, &arg, 1) && applied.IsBoolean() && applied.GetBoolean()) {
-				std::lock_guard<std::mutex> lock(g_scanHostMu);
-				if (g_scanHostRev == rev) g_scanHostSent = rev;
-				g_scanHostNeedPush.store(g_scanHostRev != g_scanHostSent && !g_scanHostPack.empty(), std::memory_order_release);
+				{
+					std::lock_guard<std::mutex> lock(g_scanHostMu);
+					if (g_scanHostRev == rev) g_scanHostSent = rev;
+					g_scanHostNeedPush.store(g_scanHostRev != g_scanHostSent && !g_scanHostPack.empty(), std::memory_order_release);
+				}
+				ScanPackOpenLog(1);
 			}
 		}
 	}
