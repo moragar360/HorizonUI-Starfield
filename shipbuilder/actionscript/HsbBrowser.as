@@ -6371,6 +6371,48 @@ package
          return out;
       }
 
+      // Purpose: the open game tab's parts as its list shows them, for Bulk Assign.
+      // Inputs: none. Outputs: the open tab's rows without parts the player moved to
+      //    another category, then the saved rows moved here from other tabs, each
+      //    form id once. Dependencies: catFromIndex, poolSource, poolRow. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-19.
+      private function bulkOpenRows():Array
+      {
+         var out:Array = [];
+         var seen:Object = {};
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            var r:Object = this.rows[i];
+            var id:String = String(r.id);
+            var cat:String = this.catFromIndex(id);
+            if(cat.length == 0 || cat == this.tabName)
+            {
+               if(seen[id] != true) { seen[id] = true; out.push(r); }
+            }
+            i++;
+         }
+         if(this.partCacheTabs.length > 0 && this.tabName.length > 0)
+         {
+            var src:Array = this.poolSource(this.tabName,false);
+            i = 0;
+            while(i < src.length)
+            {
+               var sid:String = String(src[i].row.id);
+               if(String(src[i].tab) != this.tabName && sid.length > 0 && seen[sid] != true)
+               {
+                  seen[sid] = true;
+                  var pr:Object = this.poolRow(src[i].row,String(src[i].tab),out.length);
+                  pr.id = sid;
+                  pr.formId = sid;
+                  out.push(pr);
+               }
+               i++;
+            }
+         }
+         return out;
+      }
+
       // Purpose: tabs and custom categories with counts for the Bulk Assign TAB dropdown.
       // Inputs: none. Outputs: [{name, count}], open tab included. Not per frame.
       internal function bulkTabs():Array
@@ -6382,7 +6424,7 @@ package
          while(i < choices.length)
          {
             var name:String = String(choices[i]);
-            var cnt:int = name == this.tabName ? this.rows.length : this.poolSource(name,this.isCustom(name)).length;
+            var cnt:int = name == this.tabName ? this.bulkOpenRows().length : this.poolSource(name,this.isCustom(name)).length;
             out.push({"name":name,"count":cnt});
             i++;
          }
@@ -6456,7 +6498,7 @@ package
             return out;
          }
          var want:String = param2 != null && param2.length > 0 ? param2 : this.tabName;
-         if(want.length == 0 || want == this.tabName) { return this.partRows(); }
+         if(want.length == 0 || want == this.tabName) { return this.bulkOpenRows(); }
          var src:Array = this.poolSource(want,this.isCustom(want));
          i = 0;
          while(i < src.length)

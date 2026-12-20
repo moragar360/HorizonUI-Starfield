@@ -659,6 +659,8 @@ package
          var kind:String = String(param1.kind);
          var cy:Number = param3 + param5 / 2;
          var key:String = String(param1.k);
+         var word:String = "";
+         var bw:Number = 0;
          if(kind == "panel" || kind == "sub") { this.switchAt(param4,cy,this.hsb.collapsed[key] != true,true); }
          else if(kind == "toggle") { this.switchAt(param4,cy,this.toggleOn(key),key != "follow" || this.hsb.coreFound); }
          else if(kind == "locked")

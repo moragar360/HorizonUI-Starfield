@@ -4077,6 +4077,137 @@ scenario("Bulk Assign window: scopes, TAB dropdown, search, toggles, 4 real Assi
 	}
 });
 
+scenario("Review fixes: HsbSettings paintControl declares word and bw, Bulk Maker (none) stores Unsorted, mouse wheel scrolls the part list", () => {
+	const t = load();
+	const stSrc = require("fs").readFileSync(path.join(asDir, "HsbSettings.as"), "utf8");
+	const pcStart = stSrc.indexOf("private function paintControl(");
+	const pcEnd = stSrc.indexOf("\n      }\n", pcStart);
+	const pc = stSrc.substring(pcStart, pcEnd);
+	expect(/var word:String\b/.test(pc), "HsbSettings.paintControl declares var word:String");
+	expect(/var bw:Number\b/.test(pc), "HsbSettings.paintControl declares var bw:Number");
+	const sw = settingsWindow(t, { lrg: false });
+	const listIdx = t.Settings.statics.PAGES.findIndex((pg) => pg.id === "list");
+	sw.s.tab = t.Settings.statics.PAGES[listIdx].tab;
+	sw.s.page = listIdx;
+	sw.s.paint();
+	expect(sw.s.hits.some((x) => String(x.id) === "newcat"), "PARTS > LIST still draws the NEW CATEGORY button");
+
+	const Assign = harness.loadClass(path.join(asDir, "HsbAssign.as"), Object.assign({}, t.env, { HsbDialog: { menuLater: () => {}, askName: () => {}, confirm: () => {} } }));
+	const menus = [];
+	const Bulk = harness.loadClass(path.join(asDir, "HsbBulk.as"), Object.assign({}, t.env, {
+		HsbAssign: Assign.statics,
+		HsbDialog: { menuLater: (kit, hsb, title, items, onPick) => { menus.push({ title, items, onPick }); }, askName: () => {} },
+		Capabilities: { language: "en" },
+	}));
+	const many = [];
+	for (let i = 0; i < 40; i++) many.push({ id: String(1000 + i), formId: String(1000 + i), name: "Part " + String(i).padStart(2, "0"), maker: i % 2 ? "Deimos" : "Nova Galactic", partType: "Hab", subtype: "", category: "" });
+	const mk = (opts = {}) => {
+		const saved = [];
+		const browser = {
+			viewName: () => "Habs",
+			partRows: () => many.slice(),
+			bulkTabs: () => [{ name: "Habs", count: many.length }],
+			bulkRows: () => many.slice(),
+			customMakerNames: () => [],
+			categoryChoices: () => ["Habs"],
+			tagNames: () => [],
+			assignLine: (r, maker, type, sub, cat, flags) => [String(r.id), maker, type, sub, cat, String(r.name), flags].join("\t"),
+			// Mirrors hsb::ParseAssignLine: an empty maker under M is refused (nomaker).
+			saveAssign: (lines) => {
+				saved.push(lines.slice());
+				return lines.every((ln) => { const c = ln.split("\t"); return !(c[6].indexOf("M") >= 0 && c[1] === ""); });
+			},
+		};
+		const hub = { browser, viewRect: () => ({ width: opts.w || 1920, height: opts.h || 1080 }), beginText: () => {}, endText: () => {}, note: () => {}, closePop: () => {} };
+		const kit = t.Kit.create();
+		const b = screen.build(t.Box, Bulk, [kit, hub]);
+		b.paint();
+		return { b, saved };
+	};
+	const m = mk();
+	m.b.onAct("row", 0);
+	m.b.onAct("row", 1);
+	menus.length = 0;
+	m.b.onAct("maker", "");
+	menus[0].onPick("none", "");
+	expect(m.b.makerMode === "none", "Maker (none) is picked");
+	m.b.onAct("apply", "");
+	expect(m.saved.length === 1, "APPLY with Maker (none) calls saveAssign once (" + m.saved.length + ")");
+	const cols = m.saved[0].map((ln) => ln.split("\t"));
+	expect(cols.length === 2 && cols.every((c) => c[6] === "M" && c[1] === "Unsorted"), "Maker (none) sends M with the Unsorted no-maker placeholder, never an empty maker (" + JSON.stringify(m.saved[0]) + ")");
+	expect(String(m.b.saveNote).indexOf("2") >= 0, "the save is accepted and reported (" + m.b.saveNote + ")");
+
+	for (const size of [{ w: 1920, h: 1080 }, { w: 984, h: 560 }, { w: 984, h: 520 }]) {
+		const q = mk(size);
+		const names = () => screen.textsOf(q.b).filter((f) => /^Part \d\d$/.test(String(f.text)) && f.visible !== false).map((f) => Number(String(f.text).slice(5))).sort((a, b) => a - b);
+		const label = size.w + "x" + size.h + ": ";
+		const first = names();
+		const vis = first.length;
+		expect(first[0] === 0, label + "starts at Part 00 (" + first.join(",") + ")");
+		if (size.h < 600) expect(vis < 12, label + "fewer than 12 rows fit (" + vis + ")");
+		for (let k = 0; k < 3; k++) q.b.onWheel(-1, 0, 0);
+		const down3 = names();
+		expect(down3[0] > 0, label + "wheel down moves the visible rows down (first visible " + down3[0] + ")");
+		q.b.onWheel(1, 0, 0);
+		const up1 = names();
+		expect(up1[0] < down3[0], label + "wheel up moves the visible rows back up (" + up1[0] + " < " + down3[0] + ")");
+		for (let k = 0; k < 60; k++) q.b.onWheel(-1, 0, 0);
+		const end = names();
+		expect(end.indexOf(39) >= 0, label + "wheel reaches the last row, Part 39 (" + end.join(",") + ")");
+		expect(end.length === vis, label + "the last page is full (" + end.length + " of " + vis + ")");
+		for (let k = 0; k < 60; k++) q.b.onWheel(1, 0, 0);
+		expect(names()[0] === 0, label + "wheel back up returns to Part 00");
+		for (let k = 0; k < 39; k++) q.b.onKey("down");
+		expect(names().indexOf(39) >= 0, label + "DOWN 39 times keeps the focused last row visible");
+		q.b.onKey("up");
+		expect(names().indexOf(38) >= 0, label + "UP keeps the focused row visible");
+		for (let k = 0; k < 60; k++) q.b.onWheel(1, 0, 0);
+		for (let k = 0; k < 5; k++) q.b.onWheel(-1, 0, 0);
+		const before = names();
+		q.b.onKey("down");
+		const after = names();
+		expect(after[0] >= before[0] && after[0] <= before[0] + 1, label + "DOWN after a wheel scroll does not jump back (" + before[0] + " -> " + after[0] + ")");
+	}
+	const z = mk();
+	z.b.paintAll = () => { throw new Error("boom"); };
+	try { z.b.paint(); } catch (e) {}
+	expect(z.b.kit.flat !== true, "kit.flat is restored after a paint fault");
+});
+
+scenario("Bulk Assign THIS TAB on the open game tab leaves out parts moved away and adds parts moved in", () => {
+	const t = load();
+	const b = screen.build(t.Box, t.Browser, [t.kit], false);
+	b.tabName = "Habs";
+	b.rows = [
+		{ id: "1", name: "Hab A", maker: "Deimos" },
+		{ id: "2", name: "Hab B", maker: "Deimos" },
+		{ id: "3", name: "Hab C moved away", maker: "Deimos" },
+	];
+	b.catByForm = { "3": "Structural", "9": "Habs" };
+	b.partCacheTabs = ["Habs", "Structural"];
+	b.partCache = {
+		Habs: { rows: [{ id: "1", name: "Hab A" }, { id: "2", name: "Hab B" }, { id: "3", name: "Hab C moved away" }] },
+		Structural: { rows: [{ id: "9", name: "Brace moved in" }, { id: "8", name: "Brace stays" }] },
+	};
+	b.customNames = [];
+	b.horizonCat = "";
+	b.browseTab = "";
+	b.ringList = [{ index: 0, name: "Habs" }, { index: 1, name: "Structural" }];
+	b.poolAsked = {};
+	b.seen = {};
+	b.hsb = { callDll: () => "-", note: () => {}, hostClip: () => null };
+	const ids = (arr) => arr.map((r) => String(r.id)).sort().join(",");
+	const open = b.bulkRows("tab", "Habs");
+	expect(ids(open) === "1,2,9", "THIS TAB on the open tab = Hab A, Hab B and the moved-in Brace, without Hab C moved away (" + ids(open) + ")");
+	const dflt = b.bulkRows("tab", "");
+	expect(ids(dflt) === "1,2,9", "THIS TAB with no tab named uses the open tab the same way (" + ids(dflt) + ")");
+	const tabs = b.bulkTabs();
+	const habs = tabs.find((x) => String(x.name) === "Habs");
+	expect(habs !== undefined && Number(habs.count) === 3, "the TAB dropdown counts the open tab the same way (" + JSON.stringify(tabs) + ")");
+	const other = b.bulkRows("tab", "Structural");
+	expect(ids(other) === "3,8", "another tab still lists its own rows plus parts moved to it (" + ids(other) + ")");
+});
+
 if (failed > 0) {
 	console.log("builder_ui_test FAILED: " + failed + " failed, " + passed + " passed");
 	process.exit(1);

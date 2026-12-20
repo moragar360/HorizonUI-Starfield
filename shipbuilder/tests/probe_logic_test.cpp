@@ -4531,7 +4531,6 @@ static void CheckSettingsNav(const fs::path& root)
 		{1, 1, "CARD OPACITY", "How solid the builder cards are. Default 1."},
 		{2, 0, "DENSITY", "Compact or Detailed rows in the parts list."},
 		{2, 0, "GROUP BY", "Type, then maker. Also Maker, Type, Tag, or Off."},
-		{2, 0, "ASSIGN PARTS ON THIS TAB", "Name the maker for parts on the open tab."},
 		{2, 1, "PER-TAB SETS ARE EDITED IN THE BUILDER.", "The open category's columns are listed in the builder."},
 		{3, 0, "HIDE ALL", "Folds every panel to its tab."},
 		{3, 0, "FIND", "Opens Find in the parts browser."},

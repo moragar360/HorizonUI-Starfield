@@ -493,6 +493,10 @@ package
       private var catVal:String = "";
       private var rowAt:int = 0;
       private var scroll:int = 0;
+      // Rows the list showed on the last paint, and whether the next paint moves
+      // the view to the focused row (false right after a mouse-wheel scroll).
+      private var visRows:int = POOL;
+      private var followFocus:Boolean = true;
       private var saveNote:String = "";
       private var winW:Number = 1040;
       private var winH:Number = 650;
@@ -748,8 +752,8 @@ package
       override internal function paint():void
       {
          this.kit.flat = true;
-         this.paintAll();
-         this.kit.flat = false;
+         try { this.paintAll(); }
+         finally { this.kit.flat = false; }
       }
 
       private function paintAll():void
@@ -925,8 +929,15 @@ package
          var list:Array = this.shown();
          var visRows:int = Math.min(POOL,Math.max(4,Math.floor((bodyH - 28) / ROW)));
          if(this.rowAt >= list.length) { this.rowAt = list.length > 0 ? list.length - 1 : 0; }
-         if(this.rowAt < this.scroll) { this.scroll = this.rowAt; }
-         if(this.rowAt >= this.scroll + visRows) { this.scroll = this.rowAt - visRows + 1; }
+         // Only a focus change (keys, a click, a new list) pulls the view to the
+         // focused row. A mouse-wheel paint leaves the view where the wheel put it.
+         if(this.followFocus)
+         {
+            if(this.rowAt < this.scroll) { this.scroll = this.rowAt; }
+            if(this.rowAt >= this.scroll + visRows) { this.scroll = this.rowAt - visRows + 1; }
+         }
+         this.followFocus = true;
+         this.visRows = visRows;
          if(this.scroll < 0) { this.scroll = 0; }
          var maxScroll:int = list.length > visRows ? list.length - visRows : 0;
          if(this.scroll > maxScroll) { this.scroll = maxScroll; }
@@ -1526,11 +1537,25 @@ package
          this.paint();
       }
 
+      // Purpose: scroll the part list with the mouse wheel.
+      // Inputs: the wheel delta. Outputs: scroll moved, clamped to the rows that
+      //    fit now (visRows from the last paint, not the pool size), and the
+      //    focused row kept inside the visible rows so a later key step starts
+      //    from what is on screen. The next paint does not pull the view back.
+      // Dependencies: shown, visRows. Runs on a wheel event only.
+      // Author: Moragar. Last modified: 2026-12-19.
       override internal function onWheel(param1:Number, param2:Number, param3:Number):void
       {
          var n:int = this.shown().length;
-         var maxScroll:int = n > POOL ? n - POOL : 0;
+         var vis:int = this.visRows > 0 ? this.visRows : POOL;
+         var maxScroll:int = n > vis ? n - vis : 0;
          this.scroll = HorizonShipBuilder.clampInt(this.scroll - int(param1),0,maxScroll);
+         if(n > 0)
+         {
+            if(this.rowAt < this.scroll) { this.rowAt = this.scroll; }
+            if(this.rowAt >= this.scroll + vis) { this.rowAt = Math.min(n - 1,this.scroll + vis - 1); }
+         }
+         this.followFocus = false;
          this.paint();
       }
 
@@ -1580,7 +1605,10 @@ package
          var cat:String = "";
          if(this.makerMode != "keep")
          {
-            maker = this.makerMode == "none" ? "" : this.makerVal;
+            // The plugin refuses an empty maker under M. "Unsorted" is its
+            // placeholder for "no maker" (kNoMakerLabel), which every reader takes
+            // as no maker, so Maker (none) stores the part as Unsorted.
+            maker = this.makerMode == "none" ? "Unsorted" : this.makerVal;
             flags += "M";
          }
          if(this.typeMode != "keep")
