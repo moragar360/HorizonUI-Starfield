@@ -219,7 +219,7 @@ for (const k of ["ScanShowInfo", "ScanInfoX", "ScanInfoY", "ScanInfoScale"]) {
 expect(a[a.indexOf("ScanShowWorldTags") + 1] === "ScanShowInfo" && b[b.indexOf("ScanShowWorldTags") + 1] === "ScanShowInfo", "ScanShowInfo follows the world-tag switch in both tables");
 expect(a[a.indexOf("ScanHintsY") + 1] === "ScanInfoX" && b[b.indexOf("ScanHintsY") + 1] === "ScanInfoX", "the info position follows the hint position");
 expect(a[a.indexOf("ScanHintsScale") + 1] === "ScanInfoScale" && b[b.indexOf("ScanHintsScale") + 1] === "ScanInfoScale", "the info size follows the hint size");
-expect(hud.indexOf('"Info","Vitals"') >= 0 && hud.indexOf('"SCANNED INFO","VITALS"') >= 0, "ARRANGE SCANNER includes the info card");
+expect(hud.indexOf('"Info","Card","Vitals"') >= 0 && hud.indexOf('"SCANNED INFO","ITEM CARD","VITALS"') >= 0, "ARRANGE SCANNER includes the info card");
 expect(hud.indexOf('{"k":"ScanShowInfo"') >= 0, "F11 has the show switch");
 
 if (failed) { console.error(failed + " FAILED"); process.exit(1); }
