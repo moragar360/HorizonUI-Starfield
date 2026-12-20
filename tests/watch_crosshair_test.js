@@ -3164,7 +3164,7 @@ expect(preset.indexOf("WatchX") < 0 && preset.indexOf("WatchY") < 0, "Moragar's 
 	const cm1 = mkClr(mN1); cm1.hz40Clear(false);
 	expect(cm1.n.a === 0 && cm1.n.f === 0, "r9b mutant (N-1 syncs removed): the art stays in its scan state, so the N-1 check above FAILS on it");
 	const fr = funcBody(as, "hz40Frame");
-	expect((fr.match(/this\.hz40Clear\(false\)/g) || []).length === 2 && /\(this\.hz40Hide \|\| this\.hz40Scan\)\) \{ this\.hz40Scan = false;/.test(fr), "r9b N-1: the two safety-net callers are unchanged (guarded by hide / scan, which they clear: one call per event)");
+	expect((fr.match(/this\.hz40Clear\(false\)/g) || []).length === 2 && /\(this\.hz40Hide \|\| this\.hz40Scan\)/.test(fr) && /this\.hz40Scan = false;/.test(fr), "r9b N-1: the two safety-net callers are unchanged (guarded by hide / scan, which they clear: one call per event)");
 
 	// 6. N-3: a new BottomLeftGroup instance: the late listener re-orders itself once
 	const mkEnv = (src) => {

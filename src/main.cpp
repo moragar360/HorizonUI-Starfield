@@ -2045,8 +2045,19 @@ namespace HZ
 			ok = hud->menuObj.Invoke("hz41DllScan", nullptr, &arg, 1);
 		if (t0) HzPerfNote(hzperf::kScanPush, t0);
 		ScanPushLog(open, ok, true);
-		// A pack that arrived before the HUD open edge must be sent again once the layer is shown.
-		if (open && !g_pushOpenHud) ScanHostResend();
+		// A pack that arrived before the HUD open edge, or a layer reopened without its pack,
+		// must be sent again. The needs-pack check is the existing 100 ms scan push, not a new poll.
+		if (open) {
+			bool need = !g_pushOpenHud;
+			if (!need) {
+				if (auto hud = MenuLive(a_ui, "HUDMenu", "hzsHudNeedsPack"); hud && hud->menuObj.HasMember("hzsHudNeedsPack")) {
+					GValue live;
+					if (hud->menuObj.Invoke("hzsHudNeedsPack", &live, nullptr, 0) && live.IsBoolean() && live.GetBoolean())
+						need = true;
+				}
+			}
+			if (need) ScanHostResend();
+		}
 		g_pushOpenHud = open;
 	}
 
@@ -2136,10 +2147,12 @@ namespace HZ
 			rev = g_scanHostRev;
 		}
 		auto ui = RE::UI::GetSingleton();
-		if (!ui) return;
+		if (!ui || !ui->IsMenuOpen("MonocleMenu")) return;
 		if (auto hud = MenuLive(ui, "HUDMenu", "hzHudScanPack"); hud && hud->menuObj.HasMember("hzHudScanPack")) {
 			GValue arg(pack.c_str());
-			if (hud->menuObj.Invoke("hzHudScanPack", nullptr, &arg, 1)) {
+			GValue applied;
+			// The HUD returns false when the layer is still closed. That pack is not delivered.
+			if (hud->menuObj.Invoke("hzHudScanPack", &applied, &arg, 1) && applied.IsBoolean() && applied.GetBoolean()) {
 				std::lock_guard<std::mutex> lock(g_scanHostMu);
 				if (g_scanHostRev == rev) g_scanHostSent = rev;
 				g_scanHostNeedPush.store(g_scanHostRev != g_scanHostSent && !g_scanHostPack.empty(), std::memory_order_release);

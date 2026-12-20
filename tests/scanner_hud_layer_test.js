@@ -28,7 +28,8 @@ expect(!/hzsRead\(/.test(body(DRAW, "hzsInit")) && !/hzs37IniRead/.test(body(DRA
 expect(!/font\.marker/.test(body(DRAW, "hzsInit")), "HUD scanner init does not probe font.marker");
 expect(/this\.hzsCfgFromHud\(\)/.test(body(DRAW, "hzsInit")) && /this\.hzsPoolWarm\(\)/.test(body(DRAW, "hzsInit")), "HUD ready copies cached config and warms the text pool");
 expect(/if\(!this\.hzsScanOn && this\.hzsAlpha <= 0\.01\) \{ return; \}/.test(body(DRAW, "hzsTick")), "a hidden scanner layer returns before draw work");
-expect(/if\(!this\.hzsScanOn\) \{ return; \}/.test(body(DRAW, "hzHudScanPack")), "a pack that arrives after close is ignored");
+expect(/if\(!this\.hzsScanOn\) \{ return false; \}/.test(body(DRAW, "hzHudScanPack")), "a pack that arrives after close is not marked delivered");
+expect(/applied\.GetBoolean\(\)/.test(DLL) && /hzsHudNeedsPack/.test(DLL), "the DLL resends a pack the open scanner layer has not applied");
 expect(/this\.hzsTrTf == null/.test(body(DRAW, "hzsTr")), "translation reuses one TextField");
 expect(/this\.hzFontProbe\(n\)/.test(body(DRAW, "hzsProbe")), "font probes use the HUD cache");
 
@@ -103,6 +104,33 @@ expect(/this\.hzsHudClose\(\)/.test(body(HUD, "hz40Clear")), "hz40Clear hides th
 expect(/this\.hzsHudClose\(\)/.test(body(HUD, "hzSessionClear")), "hzSessionClear hides the scanner layer");
 expect(/else if\(!this\.hz41DllOn\)/.test(body(HUD, "hz41DllScan")) && /this\.hzsHudClose\(\)/.test(body(HUD, "hz41DllScan")), "a DLL close still hides the layer when hz40Scan was already cleared");
 
+// fnText stops at a brace inside a string, and the pack parser contains "}".
+function fnBody(src, name) {
+	let i = src.indexOf("function " + name + "(");
+	if (i < 0) throw new Error("missing " + name);
+	const brace = src.indexOf("{", i);
+	let depth = 0, q = null;
+	for (let p = brace; p < src.length; p++) {
+		const ch = src[p];
+		if (q) { if (ch === "\\") { p++; continue; } if (ch === q) q = null; continue; }
+		if (ch === '"' || ch === "'") { q = ch; continue; }
+		if (ch === "{") depth++;
+		else if (ch === "}") { depth--; if (depth === 0) return src.slice(brace + 1, p); }
+	}
+	throw new Error("unbalanced " + name);
+}
+function bindAs(host, src, name) {
+	const body = fnBody(src, name)
+		.replace(/catch\s*\(\s*([A-Za-z_]\w*)\s*:\s*[\w.*]+\s*\)/g, "catch($1)")
+		.replace(/var\s+([A-Za-z_]\w*)\s*:\s*[\w.*<>]+/g, "var $1")
+		.replace(/\s+as\s+[A-Za-z_][\w.]*/g, "");
+	host[name] = Function("box", "s", "with(this){\n" + body + "\n}").bind(host);
+	// pack functions use their own argument names; rebuild with the real signature
+	const sig = src.slice(src.indexOf("function " + name + "("), src.indexOf("{", src.indexOf("function " + name + "(")));
+	const args = (sig.match(/\(([^)]*)\)/)[1] || "").split(",").map((a) => a.trim().split(":")[0].trim()).filter(Boolean);
+	host[name] = Function.apply(null, args.concat(["with(this){\n" + body + "\n}"])).bind(host);
+}
+
 function scanHud() {
 	const layer = { visible: true, alpha: 1 };
 	const h = R.baseHost({
@@ -164,6 +192,67 @@ function scanHud() {
 	h.hzsL.visible = true;
 	h.hz41DllScan(false);
 	expect(h.hzsScanOn === false && h.hzsL.visible === false, "a DLL close after a safety-net close does not leave hzsScanOn stuck true");
+}
+{
+	const h = scanHud();
+	h.hz41DllFresh = () => true;
+	h.hz41DllOn = true;
+	h.hzsHostLive = true;
+	h.hzsMD = { bShowPlanetInfo: true, fSurveyPercentage: 0.4 };
+	h.hz40Frame(2500);
+	expect(h.hzsScanOn === true && h.hz40Scan === true && h.hzsHostLive === true && h.hzsMD != null, "a stall while the DLL scan is open keeps the scanner layer and its pack");
+}
+
+// host pack round trip: planet data must survive serialize, parse, and a reopen
+{
+	const host = R.baseHost({
+		hzsHostRevN: 1,
+		hzsHostCacheRev: -1,
+		hzsHostCache: null,
+		hzsHostMD: { bShowPlanetInfo: true, fSurveyPercentage: 0.42, aPlanetTraits: [1, 2] },
+		hzsHostFD: null, hzsHostPD: null, hzsHostPA: null, hzsHostRD: null,
+		hzsHostEnv: { sBodyName: "Jemison" }, hzsHostFx: null, hzsHostLoc: null, hzsHostEnvF: null, hzsHostCmp: null,
+		hzsHostGot: { md: 1 },
+		hzsHostFlash: 0,
+		hzsHostGame: "$MAIN_Font",
+		isMenuClosing: false,
+		CurrentPickRefType: 0,
+		PICK_TYPE_NONE: 0, PICK_TYPE_RESOURCE: 1, PICK_TYPE_FLORA: 2, PICK_TYPE_FAUNA: 3, PICK_TYPE_NPC: 4, PICK_TYPE_MAP_MARKER: 6,
+		bDoingSocialScan: false, bPickHasBounty: false, bPickBountyAccepted: false,
+		hzsHostGameFont() { return "$MAIN_Font"; },
+		hzsHostButtons() { return {}; },
+		hzsHostMarks() { return []; },
+	});
+	for (const n of ["hzsHostPack", "hzsHostSer", "hzsHostSerAt", "hzsHostEsc"]) R.bind(host, HOST, n);
+	const pack = host.hzsHostPack();
+	expect(pack.indexOf("#hzs1") === 0 && pack.indexOf("Jemison") >= 0, "the host pack carries planet data");
+
+	const hud = R.baseHost({
+		int: (v) => Number(v) | 0,
+		uint: (v) => Number(v) >>> 0,
+		hzsScanOn: false,
+		hzsHostLive: false,
+		hzsGot: {},
+		hzsSig: {},
+		hzsC: { ScanCompleteFlash: 0 },
+		hzs41RA: false,
+		hzsOnPickApplied() {},
+	});
+	for (const n of ["hzHudScanPack", "hzsHudNeedsPack", "hzsHostParse", "hzsHostParseAt", "hzsHudOpen", "hzsHudClose"]) {
+		bindAs(hud, DRAW, n);
+	}
+	hud.hz30Mod = { scanner: 1 };
+	hud.hzsL = { visible: false, alpha: 0 };
+	hud.hzsCfgFromHud = () => {};
+	expect(hud.hzHudScanPack(pack) === false && hud.hzsMD == null, "a pack sent before the layer opens is refused");
+	hud.hzsHudOpen();
+	expect(hud.hzsHudNeedsPack() === true, "an open layer with no pack asks for the pack again");
+	expect(hud.hzHudScanPack(pack) === true && hud.hzsMD != null && hud.hzsMD.bShowPlanetInfo === true && hud.hzsEnv.sBodyName === "Jemison", "the open layer applies planet data from the host pack");
+	expect(hud.hzsHudNeedsPack() === false, "an applied pack stops the resend");
+	hud.hzsHudClose();
+	hud.hzsHudOpen();
+	expect(hud.hzsHudNeedsPack() === true && hud.hzsMD == null, "reopening the layer asks for the pack again");
+	expect(hud.hzHudScanPack(pack.replace(/\n/g, "\r\n")) === true && hud.hzsMD.fSurveyPercentage === 0.42, "a CRLF pack still restores the planet card data");
 }
 
 R.finish("scanner_hud_layer");

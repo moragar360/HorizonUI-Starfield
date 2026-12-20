@@ -29935,7 +29935,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hz40Frame(now0:Number = -1) : void
       {
          var now:Number = now0 >= 0 ? now0 : new Date().getTime();   // now0: the frame's clock from hzOnFrame
-         if(this.hz40LastT > 0 && now - this.hz40LastT > 1000 && (this.hz40Hide || this.hz40Scan)) { this.hz40Scan = false; this.hz40Latch = false; this.hz40Clear(false); }   // v0.40.3: a latched scan / HideMainHudWhileScanning=0 too
+         if(this.hz40LastT > 0 && now - this.hz40LastT > 1000 && (this.hz40Hide || this.hz40Scan) && !(this.hz41DllFresh() && this.hz41DllOn)) { this.hz40Scan = false; this.hz40Latch = false; this.hz40Clear(false); }   // a live DLL scan stays open: closing the layer here drops the host pack and the cards
          this.hz40LastT = now;
          var gv:int = this.hzGroupVisible ? 1 : 0;
          if(gv != this.hz40LastGV)
@@ -36012,20 +36012,27 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzsSig = {};
          this.hzsDirty = true;
       }
+      // Purpose: true when the scanner layer is open and still has no host pack.
+      // Inputs: none. Outputs: true when the DLL must send the pack again. Author: Moragar. Last modified: 2026-12-20.
+      public function hzsHudNeedsPack() : Boolean
+      {
+         return this.hzsScanOn && !this.hzsHostLive;
+      }
       // Purpose: apply one host pack from the scanner movie. Called on the HUD advance only.
-      // Inputs: the pack string. Outputs: provider fields and one dirty flag when the pack changed.
+      // Inputs: the pack string. Outputs: true when the pack was applied; false when the layer is closed or the pack is not ours.
       // Dependencies: hzsHostParse. Author: Moragar. Last modified: 2026-12-20.
-      public function hzHudScanPack(s:String) : void
+      public function hzHudScanPack(s:String) : Boolean
       {
          try
          {
-            if(!this.hzsScanOn) { return; }
-            if(s == null || s.indexOf("#hzs1") != 0) { return; }
+            if(!this.hzsScanOn) { return false; }
+            if(s == null || s.indexOf("#hzs1") != 0) { return false; }
             var lines:Array = String(s).split("\n");
             var i:int = 1;
             while(i < lines.length)
             {
                var ln:String = String(lines[i]);
+               if(ln.length > 0 && ln.charAt(ln.length - 1) == "\r") { ln = ln.substr(0,ln.length - 1); }
                var tab:int = ln.indexOf("\t");
                if(tab > 0)
                {
@@ -36081,8 +36088,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hzsHostLive = true;
             this.hzsDirty = true;
             if(this.hzsPA != null) { try { this.hzsOnPickApplied(this.hzsPA); } catch(ePk:Error) { } }
+            return true;
          }
          catch(e:Error) { }
+         return false;
       }
       private function hzsHostParse(s:String) : *
       {
@@ -39601,3 +39610,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzs37N.length > 0 && this.hzs37Step == 0) { this.hzs37Q = this.hzs37N; this.hzs37N = []; this.hzs37Begin(); }
       }
       // =================== end shared settings reader ===================
+
+
+
+
