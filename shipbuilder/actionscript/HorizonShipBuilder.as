@@ -3634,20 +3634,25 @@ package
                row = {"alpha":c.alpha,"kids":c is DisplayObjectContainer ? (c as DisplayObjectContainer).mouseChildren : false,"hit":c.mouseEnabled};
                this.covered[param1] = row;
             }
-            if(c.alpha != 0) { c.alpha = 0; }
-            // Most covered clips take no mouse: Horizon draws those panels. The parts
-            // palette is the exception. With its children off the mouse the clip has
-            // no hit area, the ship view treats the parts-list rectangle as the ship,
-            // and a catalog part placed from Horizon's list attaches to the snap
-            // under the cursor. Leaving the palette's children on the mouse keeps
-            // that rectangle UI, so an open-space Add holds the part in open space.
-            // Presses over the browser stay swallowed, so the unseen list does not
-            // take the click.
+            // Most covered clips are unseen at alpha 0. The parts palette stays at
+            // the alpha it had. Mouse moves still reach the game, and leaving the
+            // palette's mouse flags on did not stop a Parts List pick from attaching
+            // while the clip was at alpha 0. Vanilla leaves that clip drawn, and a
+            // pick from its list places in open space. Horizon's browser draws over
+            // the restored clip. Presses over the browser stay swallowed.
+            if(param1 == "ModulePalette_mc")
+            {
+               if(c.alpha != Number(row.alpha)) { c.alpha = Number(row.alpha); }
+            }
+            else if(c.alpha != 0) { c.alpha = 0; }
             if(c is DisplayObjectContainer)
             {
                (c as DisplayObjectContainer).mouseChildren = param1 == "ModulePalette_mc";
             }
             if(!c.mouseEnabled) { c.mouseEnabled = true; }
+            // The palette stays drawn under Horizon. Keep Horizon's own layers in
+            // front so the covered list does not paint over the parts window.
+            if(param1 == "ModulePalette_mc") { this.raiseHorizon(); }
          }
          else if(row != null)
          {
@@ -3656,6 +3661,22 @@ package
             c.mouseEnabled = row.hit == true;
             delete this.covered[param1];
          }
+      }
+
+      // Purpose: keep Horizon's panel and popup layers above the covered game clips.
+      // Inputs: none. Outputs: the layers moved to the front of this movie, popups last.
+      //    Only Horizon's own sprites move. Game clips stay where the menu put them.
+      // Dependencies: build. Called when the parts palette is covered, not per frame
+      //    beyond the settle that already runs cover.
+      // Author: Moragar. Last modified: 2026-12-20.
+      private function raiseHorizon():void
+      {
+         try
+         {
+            if(this.layer != null && this.layer.parent == this) { this.setChildIndex(this.layer,this.numChildren - 1); }
+            if(this.popLayer != null && this.popLayer.parent == this) { this.setChildIndex(this.popLayer,this.numChildren - 1); }
+         }
+         catch(err:Error) { }
       }
 
       // Another ship builder's DLL is loaded: Horizon steps aside, restores every vanilla clip and

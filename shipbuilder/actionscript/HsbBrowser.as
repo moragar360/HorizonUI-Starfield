@@ -808,7 +808,10 @@ package
          this.noteView();
          this.noteUpgrade(list);
          this.refeed();
-         this.ensureVisible(this.selId);
+         // A refresh of the list already on screen keeps the scroll. Scrolling the
+         // kept pick into view would yank its type bucket to the top whenever the
+         // player had scrolled that pick off the top of the list.
+         if(!sameList) { this.ensureVisible(this.selId); }
          this.selectLanded();
          this.invalidate();
          this.inParts = false;
@@ -3754,8 +3757,16 @@ package
          // Search rows and saved rows are not game entries. Feeding them would replace
          // the tab's parts, so a saved tab leaves the game list as it is.
          if(this.findShown.length > 0 || this.browseTab.length > 0) { return; }
+         // InitializeEntries resets the game list's selection and can fire CHANGE.
+         // syncList must not treat that reset as the player moving the selection.
+         var held:Boolean = this.syncing;
+         this.syncing = true;
          var list:Object = this.nativeList();
-         if(list == null || this.readOnly) { return; }
+         if(list == null || this.readOnly)
+         {
+            if(!held) { this.syncing = false; }
+            return;
+         }
          var ids:Array = [];
          var entries:Array = [];
          var i:int = 0;
@@ -3778,6 +3789,7 @@ package
                this.fedCount = 0;
                this.fedHead = 0;
                this.fedTail = 0;
+               if(!held) { this.syncing = false; }
                return;
             }
             if(this.fedEmpty)
@@ -3820,6 +3832,7 @@ package
          {
             this.hsb.note("REFEED fault " + err.errorID);
          }
+         if(!held) { this.syncing = false; }
       }
 
       // Purpose: true when the game list already holds these form ids in this order.
@@ -3858,12 +3871,28 @@ package
             if(n <= 0) { return false; }
             var head:Number = formNum(this.entryId(param1.GetDataForEntry(0)));
             var tail:Number = formNum(this.entryId(param1.GetDataForEntry(n - 1)));
-            return head != this.fedHead || tail != this.fedTail;
+            if(head != this.fedHead || tail != this.fedTail) { return true; }
+            // A grouped list can keep the same ends and still be rewritten in the
+            // middle. One pass, only when the list reports a change.
+            return !this.listHolds(param1,this.fedIds());
          }
          catch(err:Error)
          {
             return false;
          }
+      }
+
+      // The form ids of the last feed, in Horizon's order. Empty before the first feed.
+      private function fedIds():Array
+      {
+         var ids:Array = [];
+         var i:int = 0;
+         while(i < this.leaves.length)
+         {
+            if(!isSaved(this.leaves[i])) { ids.push(String(this.leaves[i].id)); }
+            i++;
+         }
+         return ids;
       }
 
       // A search hit or a saved row: shown in the list, never fed to the game's list.
@@ -4273,26 +4302,37 @@ package
          this.syncing = true;
          try
          {
-            var se:Object = list.selectedEntry;
-            var id:String = this.entryId(se);
-            var idNum:Number = formNum(id);
-            if(idNum > 0 && idNum != this.nativeSelNum)
+            // The game rewrites its list in its own order and puts the selection back
+            // on the first entry. That is not the player moving the selection. Feeding
+            // Horizon's order and pick back leaves the scroll where the player left it.
+            // Following the reset first would scroll that first part, and its type
+            // bucket, to the top of the list.
+            if(this.fedSig == "fed" && this.listMoved(list))
             {
-               this.nativeSelNum = idNum;
-               this.nativeSel = id;
-               this.selId = id;
-               this.previewId = id;
-               this.notePick(id,"game");
-               // The game's selection moved: the keys are its list's again. A first
-               // Down that waits on the last row (keyStep) goes on waiting when the
-               // move is the list's wrap to its first row, which that same Down made.
-               var armed:String = this.endArmed;
-               this.endKeys("list");
-               if(armed.length > 0 && armed != id && idNum == this.firstGameRow()) { this.endArmed = armed; }
-               this.ensureVisible(id);
-               this.invalidate();
+               this.refeed();
             }
-            if(this.fedSig == "fed" && this.listMoved(list)) { this.refeed(); }
+            else
+            {
+               var se:Object = list.selectedEntry;
+               var id:String = this.entryId(se);
+               var idNum:Number = formNum(id);
+               if(idNum > 0 && idNum != this.nativeSelNum)
+               {
+                  this.nativeSelNum = idNum;
+                  this.nativeSel = id;
+                  this.selId = id;
+                  this.previewId = id;
+                  this.notePick(id,"game");
+                  // The game's selection moved: the keys are its list's again. A first
+                  // Down that waits on the last row (keyStep) goes on waiting when the
+                  // move is the list's wrap to its first row, which that same Down made.
+                  var armed:String = this.endArmed;
+                  this.endKeys("list");
+                  if(armed.length > 0 && armed != id && idNum == this.firstGameRow()) { this.endArmed = armed; }
+                  this.ensureVisible(id);
+                  this.invalidate();
+               }
+            }
          }
          catch(err:Error)
          {

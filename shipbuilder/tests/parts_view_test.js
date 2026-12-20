@@ -4721,6 +4721,69 @@ scenario("clicking a part in an open group leaves the list where it was scrolled
 	expect(w.browser.scroll === w.browser.flat.indexOf(above), "a row above the view scrolls only far enough to show it (scroll " + w.browser.scroll + ")");
 });
 
+scenario("expanding a type bucket and clicking a part leaves that bucket where it was scrolled", () => {
+	// Game order is this insertion order. Type buckets sort A to Z, so a refill puts
+	// the game list back in a different order from the grouped feed.
+	const types = ["Weapon", "Shield", "Hab", "Engine", "Cargo", "Ballistic", "Reactor", "Structural"];
+	const parts = [];
+	const makers = {};
+	let id = 200;
+	for (const t of types) {
+		for (let n = 1; n <= 6; n++) {
+			parts.push(part(id, t + " Part " + n));
+			makers[id] = "Deimos\t" + t + "\t\t";
+			id++;
+		}
+	}
+	const w = makeWorld({ tabs: [{ name: "Weapons", parts }], start: 0, makers, answerAll: true });
+	w.hub.groupMode = "both";
+	w.hub.partMenu = true;
+	const heard = [];
+	w.list.addEventListener = (type, fn) => { heard.push(fn); };
+	const fire = () => { for (const fn of heard) fn({}); };
+	Object.defineProperty(w.list, "selectedIndex", {
+		get() { return this.sel; },
+		set(v) { this.sel = v; w.palette.onListSelectionChanged(); fire(); },
+	});
+	const fill = w.list.fill.bind(w.list);
+	w.list.fill = function (entries) { fill(entries); fire(); };
+	const init = w.list.InitializeEntries.bind(w.list);
+	w.list.InitializeEntries = function (entries) { init(entries); fire(); };
+	w.game.show();
+	w.browser.listH = 220;
+	w.browser.pitch = 37;
+	const shield = w.browser.flat.find((f) => f.type === "group" && f.label === "Shield");
+	w.browser.onAct("group", String(shield.key));
+	w.browser.listH = 220;
+	const bucket = () => w.browser.flat.findIndex((f) => f.type === "group" && f.label === "Shield");
+	w.browser.scroll = Math.max(0, bucket() - 2);
+	const kept = w.browser.scroll;
+	const leaf = w.browser.flat.find((f) => f.type === "leaf" && String(f.row.name) === "Shield Part 3");
+	w.browser.onAct("leaf", String(leaf.row.id));
+	expect(w.browser.scroll === kept && String(w.browser.selId) === String(leaf.row.id), "the click leaves the Shield bucket where it was scrolled (scroll " + w.browser.scroll + ")");
+	// The game refills its list, puts the selection back on the first entry, and
+	// sends the same tab again. That rewrite must not scroll the first type bucket
+	// to the top.
+	const data = w.game.payload();
+	w.list.fill(data.aPartList);
+	w.browser.listH = 220;
+	w.browser.syncList();
+	expect(w.browser.scroll === kept && String(w.browser.selId) === String(leaf.row.id), "a list rewrite keeps the picked part and the scroll (scroll " + w.browser.scroll + ", selected " + w.browser.selId + ")");
+	w.browser.onParts(data);
+	expect(w.browser.scroll === kept && String(w.browser.selId) === String(leaf.row.id) && bucket() === kept + 2, "the same tab sent again leaves the Shield bucket where it was (scroll " + w.browser.scroll + ", bucket " + bucket() + ")");
+	// Expanding another bucket does not move the scroll either.
+	const engine = w.browser.flat.find((f) => f.type === "group" && f.label === "Engine");
+	w.browser.onAct("group", String(engine.key));
+	expect(w.browser.scroll === kept, "expanding a type bucket does not move the scroll (scroll " + w.browser.scroll + ")");
+	// A real move of the game's selection still follows, and only scrolls when that row is off screen.
+	w.browser.scroll = kept;
+	const first = w.browser.flat.find((f) => f.type === "leaf");
+	w.list.sel = w.list.entries.findIndex((e) => String(e.uFormID) === String(first.row.id));
+	w.browser.syncList();
+	const firstAt = w.browser.flat.findIndex((f) => f.type === "leaf" && String(f.row.id) === String(first.row.id));
+	expect(String(w.browser.selId) === String(first.row.id) && firstAt >= w.browser.scroll, "an arrow move of the game list still brings that row into view (scroll " + w.browser.scroll + ", row " + firstAt + ")");
+});
+
 if (failed > 0) {
 	console.log("parts_view_test FAILED: " + failed + " failed, " + passed + " passed");
 	process.exit(1);
