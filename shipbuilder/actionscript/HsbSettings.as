@@ -30,6 +30,7 @@ package
       private static const ROW_H:Number = 48;
       private static const SIDE_ROW:Number = 44;
       private static const SWATCH_ROW:Number = 72;
+      private static const SLIDER_ROW:Number = 76;
       // A section's caption and rule above its box: the HUD's HZ51_SEC (hz51_insert.as).
       private static const SECTION_H:Number = 36;
       // The (i) beside a row's name: a 12 px disc, as the HUD's HZ51_INFO_R of 6.
@@ -44,7 +45,7 @@ package
       // Ten interface languages for Compact mode settings strings. American English is the source.
       internal static const COMPACT_WORDS:Object = {
          "en":{"compact":"COMPACT","optGlobal":"Global","optNormal":"Normal","optCompact":"Compact","powerCompact":"POWER LAYOUT","moduleCompact":"SELECTED MODULE LAYOUT","creditsCompact":"CREDITS LAYOUT","statsCompact":"BOTTOM BAR LAYOUT","browserCompact":"PARTS WINDOW LAYOUT","cardDesc":"Global follows the Compact toggle at the top. Normal or Compact overrides it.","cardMore":"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card."},
-         "de":{"compact":"KOMPAKT","optGlobal":"Global","optNormal":"Normal","optCompact":"Kompakt","powerCompact":"ENERGIE-LAYOUT","moduleCompact":"MODUL-LAYOUT","creditsCompact":"CREDITS-LAYOUT","statsCompact":"UNTERE LEISTE","browserCompact":"TEILEFENSTER-LAYOUT","cardDesc":"Global folgt dem Kompakt-Schalter oben. Normal oder Kompakt \u00fcberschreibt ihn.","cardMore":"Global folgt dem KOMPAKT-Schalter oben in den Einstellungen. Normal nutzt immer die volle Karte. Kompakt nutzt immer die kompakte Karte."},
+         "de":{"compact":"KOMPAKT","optGlobal":"Global","optNormal":"Normal","optCompact":"Kompakt","powerCompact":"ENERGIE-LAYOUT","moduleCompact":"MODUL-LAYOUT","creditsCompact":"CREDITS-LAYOUT","statsCompact":"UNTERE LEISTE","browserCompact":"TEILEFENSTER-LAYOUT","cardDesc":"Global folgt dem Kompakt-Schalter oben. Normal oder Kompakt ersetzt ihn.","cardMore":"Global folgt dem KOMPAKT-Schalter oben in den Einstellungen. Normal nutzt immer die volle Karte. Kompakt nutzt immer die kompakte Karte."},
          "fr":{"compact":"COMPACT","optGlobal":"Global","optNormal":"Normal","optCompact":"Compact","powerCompact":"AFFICHAGE \u00c9NERGIE","moduleCompact":"AFFICHAGE MODULE","creditsCompact":"AFFICHAGE CR\u00c9DITS","statsCompact":"AFFICHAGE BARRE BAS","browserCompact":"AFFICHAGE PI\u00c8CES","cardDesc":"Global suit le bouton Compact en haut. Normal ou Compact le remplace.","cardMore":"Global suit le bouton COMPACT en haut des param\u00e8tres. Normal affiche toujours la carte compl\u00e8te. Compact affiche toujours la carte compacte."},
          "it":{"compact":"COMPATTO","optGlobal":"Globale","optNormal":"Normale","optCompact":"Compatto","powerCompact":"LAYOUT ENERGIA","moduleCompact":"LAYOUT MODULO","creditsCompact":"LAYOUT CREDITI","statsCompact":"LAYOUT BARRA INFERIORE","browserCompact":"LAYOUT FINESTRA PARTI","cardDesc":"Globale segue l'interruttore Compatto in alto. Normale o Compatto lo sostituisce.","cardMore":"Globale segue l'interruttore COMPATTO in cima alle impostazioni. Normale usa sempre la scheda completa. Compatto usa sempre la scheda compatta."},
          "es":{"compact":"COMPACTO","optGlobal":"Global","optNormal":"Normal","optCompact":"Compacto","powerCompact":"DISE\u00d1O DE ENERG\u00cdA","moduleCompact":"DISE\u00d1O DE M\u00d3DULO","creditsCompact":"DISE\u00d1O DE CR\u00c9DITOS","statsCompact":"DISE\u00d1O BARRA INFERIOR","browserCompact":"DISE\u00d1O DE PIEZAS","cardDesc":"Global sigue el interruptor Compacto arriba. Normal o Compacto lo anula.","cardMore":"Global sigue el interruptor COMPACTO arriba en Ajustes. Normal siempre usa la tarjeta completa. Compacto siempre usa la tarjeta compacta."},
@@ -342,11 +343,14 @@ package
          // bar, saved as Layout/Density. It changes nothing on screen while the
          // parts window shows the category grid or Flight Check, whose rows have
          // one height, and the Settings window covers most of the list.
-         var cw:Number = 156;
+         var cmpLab:TextField = k.text(11,HsbKit.LABEL,true,0.8);
+         k.put(cmpLab,this.tr("compact"));
+         k.fit(cmpLab);
+         var cw:Number = Math.max(156,Math.ceil(12 + cmpLab.width + 14 + 82 + 8));
          var cx:Number = ax - 8 - cw;
          k.fill(g,cx,11,cw,30,15,HsbKit.TEXT,0.04);
          k.outline(g,cx,11,cw,30,15,HsbKit.TEXT,0.16,1);
-         k.label(this,cx + 12,18,this.tr("compact"),11,HsbKit.LABEL,true,0.8);
+         this.add(cmpLab,cx + 12,11 + (30 - cmpLab.height) / 2);
          this.switchAt(cx + cw - 8,26,this.hsb.compact == true,true);
          this.hit(cx,11,cw,30,"compact");
          var fw:Number = Math.min(220,Math.max(120,cx - pillX - pillW - 24));
@@ -470,7 +474,8 @@ package
             {
                // One style for the focused row: the HUD's 10% accent fill (no bar, no ring).
                if(focus) { k.fill(g,x0 + 1,y,w - 2,rh,0,k.accent,0.1); }
-               this.paintRowText(row,x0 + 16,y,w - 280,focus,rh);
+               var textW:Number = String(row.kind) == "slider" ? w - 32 : w - 280;
+               this.paintRowText(row,x0 + 16,y,textW,focus,rh);
                this.hit(x0,y,w,rh,"row",ri);
                this.paintControl(row,x0,y,right - 16,rh);
                // A hairline between two rows of one box; a section's last row has none.
@@ -585,7 +590,7 @@ package
          var gap:Number = 2;
          // TextField text starts 2 px below its y; the block is the two text heights.
          var block:Number = lab.textHeight + gap + line;
-         var top:Number = Math.round(param3 + (rh - block) / 2) - 2;
+         var top:Number = String(param1.kind) == "slider" ? param3 + 8 : Math.round(param3 + (rh - block) / 2) - 2;
          lab.y = top;
          var ix:Number = lab.x + Math.min(lab.textWidth,param4 - 20) + 8;
          var iy:Number = top + 2 + Math.round((lab.textHeight - INFO_DISC) / 2);
@@ -645,7 +650,7 @@ package
          }
          else if(kind == "swatch") { this.paintSwatches(param4,param3); }
          else if(kind == "hex") { this.paintHex(param4,cy); }
-         else if(kind == "slider") { this.paintSlider(param2 + 16,param4,cy); }
+         else if(kind == "slider") { this.paintSlider(param2 + 16,param4,param3 + param5 - 16); }
          else if(kind == "step" || kind == "drop")
          {
             this.paintDrop(param4,cy,this.valueText(key),key);
@@ -726,7 +731,7 @@ package
       {
          var k:HsbKit = this.kit;
          var g:Graphics = this.gfx;
-         this.trackX = param1 + 170;
+         this.trackX = param1 + 6;
          this.trackW = Math.max(40,param2 - 56 - this.trackX);
          var frac:Number = (this.hsb.opacity - OPACITY_MIN) / (1 - OPACITY_MIN);
          k.fill(g,this.trackX,param3 - 2,this.trackW,4,2,HsbKit.TEXT,0.14);
@@ -957,6 +962,7 @@ package
       private function rowH(param1:Object):Number
       {
          if(param1 != null && String(param1.kind) == "swatch") { return this.px(SWATCH_ROW); }
+         if(param1 != null && String(param1.kind) == "slider") { return this.px(SLIDER_ROW); }
          return this.px(ROW_H);
       }
 

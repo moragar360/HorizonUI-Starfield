@@ -4628,6 +4628,25 @@ scenario("Category sort labels are in all 10 languages", () => {
 	expect(B.sortPhrase("xx", "reqskill") === "Required Skill" && B.sortPhrase("jp", "class") === B.SORT_WORDS.ja["class"], "an unknown language falls back to English, and jp is Japanese");
 });
 
+// ---- PART MENU off click-to-place settle frame --------------------------------------------
+
+scenario("PART MENU off: clicking an unselected part previews first and places on the next settle frame", () => {
+	const w = menuWorld(false);
+	w.hub.stage = {};
+	w.reset();
+	// List currently stands on index 0 (form id 21); click unselected part 22.
+	w.browser.onAct("leaf", "22");
+	expect(w.list.sel === 1 && same(w.game.previews, [22]), "the click immediately selects and previews part 22 (sel " + w.list.sel + ", previews " + JSON.stringify(w.game.previews) + ")");
+	expect(w.game.placed.length === 0 && w.hub.capturing(), "placement waits one settle frame so the game processes the preview first (placed " + JSON.stringify(w.game.placed) + ")");
+	w.frame();
+	expect(same(w.game.placed, [22]) && w.menus.length === 0, "the next settle frame places part 22 with no part menu opened (placed " + JSON.stringify(w.game.placed) + ")");
+
+	// Clicking an already-selected part (e.g. after hover preview) places immediately.
+	w.reset();
+	w.browser.onAct("leaf", "22");
+	expect(same(w.game.placed, [22]) && w.menus.length === 0, "an already-selected part places at once (placed " + JSON.stringify(w.game.placed) + ")");
+});
+
 if (failed > 0) {
 	console.log("parts_view_test FAILED: " + failed + " failed, " + passed + " passed");
 	process.exit(1);

@@ -237,6 +237,8 @@ package
       // On unless the player turned it off in Settings (LIST).
       internal var partMenu:Boolean = true;
       internal var startOpen:Object;
+      // True once the parts browser was auto-opened (or seen open) on this builder entry.
+      private var browserAutoOpened:Boolean = false;
       internal var autoFlight:Boolean = true;
       internal var columnSets:Object;
       private var catPinSlots:Array = null;
@@ -2616,6 +2618,27 @@ package
       // Inputs: candidate event names in order of preference. Outputs: the first displayed
       //    hint's event that matches, or "" when the game shows none of them.
       // Dependencies: ShipBuilderHelpList (dHelp).
+      // Purpose: find the game's Add-part hint event in ShipBuilderHelpList so
+      //    Panels/Browser=1 ("The parts browser starts open") can open the palette once
+      //    on entering Ship Builder. Inputs: dHelp. Outputs: the event name or "".
+      internal function addHintEvent():String
+      {
+         var ev:String = this.hintEvent(["Add","AddModule","AddPart"]);
+         if(ev.length > 0) { return ev; }
+         var k:int = 0;
+         while(this.dHelp != null && k < this.dHelp.length)
+         {
+            var hint:Object = this.dHelp[k];
+            if(hint != null && hint.bDisplayed != false && hint.sEvent != null && hint.sText != null)
+            {
+               var txt:String = String(hint.sText).toLowerCase();
+               if(txt == "$add" || txt == "add") { return String(hint.sEvent); }
+            }
+            k++;
+         }
+         return "";
+      }
+
       internal function hintEvent(param1:Array):String
       {
          var i:int = 0;
@@ -3509,6 +3532,20 @@ package
          var exitOn:Boolean = this.exit != null && this.nativeOn(HsbExit.CLIP);
          if(!exitOn) { this.exitWhy = "-"; }
          want.Exit = exitOn && this.exitReady();
+         if(hangar) { this.browserAutoOpened = false; }
+         else if(builder && !colorOn && !flightOn && !renameUp && !exitOn && !(this.upgrade != null && this.nativeOn(HsbUpgrade.CLIP)))
+         {
+            if(this.nativeOn("ModulePalette_mc")) { this.browserAutoOpened = true; }
+            else if(!this.browserAutoOpened && this.applied && this.startOpen["Browser"] !== false && !this.folded("Browser"))
+            {
+               var addEv:String = this.addHintEvent();
+               if(addEv.length > 0)
+               {
+                  this.browserAutoOpened = true;
+                  this.sendHint(addEv);
+               }
+            }
+         }
          // The hangar page: Horizon draws it only when everything its cards read is there;
          // otherwise it is the game's own page, as before.
          var styled:Boolean = hangar && this.hangarReady();

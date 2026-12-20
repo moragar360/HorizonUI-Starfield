@@ -1278,7 +1278,7 @@ scenario("a Settings page with no sections is drawn as before: its name, a rule 
 		s.paint();
 		const v = settingsPage(s);
 		const n = s.rowCount();
-		const tall = pages[i].id === "accent" || pages[i].id === "columns";
+		const tall = pages[i].id === "accent" || pages[i].id === "columns" || pages[i].id === "cards";
 		expect(v.caps.length >= 1 && v.caps[0].text === String(pages[i].l) && v.caps[0].y === v.listY + 8 && v.boxes.length === 1 && v.boxes[0].y === v.listY + 36 && (tall || v.boxes[0].h === n * 48) && (tall || v.rows.length === n),
 			pages[i].l + ": one caption with the page's name and one box of its " + n + " rows (" + v.caps.map((c) => c.text).join(",") + "; " + v.boxes.length + " boxes)");
 	}
@@ -3683,6 +3683,142 @@ scenario("The SORT menu with every weapon sort stays inside the window and keeps
 				expect(items.length <= 12 || d.boxH <= 34 + 12 * kit.u(32) + 20, what + "a long menu shows at most 12 rows and scrolls the rest (" + items.length + " items, h " + d.boxH + ")");
 				const vh = 1080;
 				expect(d.boxH <= vh && d.boxW <= (lrg ? 615 : 550) + 40, what + "the menu is smaller than the screen and about the window width (" + d.boxW + "x" + d.boxH + ")");
+			}
+		}
+	}
+});
+
+// ---- a89acc7 follow-up fixes: auto-open browser, pills status line, Settings spacing ------
+
+scenario("Parts browser starts open: Panels/Browser=1 sends the Add hint once on entering Ship Builder, and Panels/Browser=0 does not", () => {
+	const t = load();
+	function makeAdaptHub(browserOpen) {
+		const sent = [];
+		const clips = {
+			HangarInfoPanel_mc: { visible: false },
+			PowerAllocation_mc: { visible: true },
+			ColorPicker_mc: { visible: false },
+			FlightCheck_mc: { visible: false },
+			ModulePalette_mc: { visible: false },
+			ModuleInfoCard_mc: { visible: false },
+			CostSummary_mc: { visible: true },
+			ShipStatsFooter_mc: { visible: true },
+			ButtonBar_mc: { visible: true },
+		};
+		const h = Object.assign(t.Hub.create(), {
+			conflict: false, callbackHeld: false, applied: true, browserAutoOpened: false,
+			startOpen: { Power: true, Module: true, Credits: true, Browser: browserOpen, Stats: true, Hints: true },
+			collapsed: browserOpen ? {} : { Browser: true },
+			wantVis: {}, dirty: {}, rename: null, exit: null, upgrade: null,
+			hangar: { creditsOn: false, promptsOn: false, ready: () => false },
+			dCost: null, dHelp: [{ sText: "Add", sEvent: "Add", bDisplayed: true }, { sText: "Exit", sEvent: "Cancel", bDisplayed: true }],
+			browser: { previewMoved: () => false, previewRow: () => null },
+			syncPad() {}, hangarReady: () => false, nativeOn: (name) => Boolean(clips[name] && clips[name].visible),
+			folded: (id) => Boolean(h.collapsed[id]),
+			send: (ev, data) => sent.push({ ev, data }),
+			sendHint: t.Hub.proto.sendHint, hintEvent: t.Hub.proto.hintEvent, addHintEvent: t.Hub.proto.addHintEvent,
+			cover() {}, paintDirty() {}, place() {},
+		});
+		// Intercept adapt's tail after wantVis/auto-open by keeping a minimal stand-in for rest of adapt
+		return { h, clips, sent };
+	}
+	const on = makeAdaptHub(true);
+	// Run addHintEvent + adapt logic
+	expect(on.h.addHintEvent() === "Add", "addHintEvent finds the Add hint (" + on.h.addHintEvent() + ")");
+	// Simulate Hangar first: must NOT open browser on Hangar.
+	on.clips.HangarInfoPanel_mc.visible = true;
+	on.clips.PowerAllocation_mc.visible = false;
+	try { t.Hub.proto.adapt.call(on.h); } catch (e) {}
+	expect(on.sent.length === 0, "on Hangar, Add hint is not sent (" + on.sent.length + ")");
+	// Enter Ship Builder: must send Add hint once.
+	on.clips.HangarInfoPanel_mc.visible = false;
+	on.clips.PowerAllocation_mc.visible = true;
+	try { t.Hub.proto.adapt.call(on.h); } catch (e) {}
+	expect(on.sent.length === 1 && on.sent[0].ev === "ShipEditor_OnHintButtonActivated" && on.sent[0].data.buttonAction === "Add",
+		"entering Ship Builder with Browser=1 sends ShipEditor_OnHintButtonActivated Add once (" + JSON.stringify(on.sent) + ")");
+	// Second adapt while palette is closed in same session: must NOT re-open.
+	try { t.Hub.proto.adapt.call(on.h); } catch (e) {}
+	expect(on.sent.length === 1, "closing the browser in the same session does not auto-reopen it (" + on.sent.length + ")");
+	// Returning to Hangar and re-entering Ship Builder opens it again.
+	on.clips.HangarInfoPanel_mc.visible = true;
+	on.clips.PowerAllocation_mc.visible = false;
+	try { t.Hub.proto.adapt.call(on.h); } catch (e) {}
+	on.clips.HangarInfoPanel_mc.visible = false;
+	on.clips.PowerAllocation_mc.visible = true;
+	try { t.Hub.proto.adapt.call(on.h); } catch (e) {}
+	expect(on.sent.length === 2, "re-entering Ship Builder from Hangar opens it again (" + on.sent.length + ")");
+
+	// With Panels/Browser=0: must NOT send Add hint.
+	const off = makeAdaptHub(false);
+	try { t.Hub.proto.adapt.call(off.h); } catch (e) {}
+	expect(off.sent.length === 0, "with Panels/Browser=0, entering Ship Builder does not auto-open the parts browser (" + off.sent.length + ")");
+});
+
+scenario("PILLS status line wraps cleanly onto two rows when long so active pill name and CLEAR ALL are never clipped or crowded", () => {
+	const t = load();
+	const pills = [barPill("p1", "SPE", true), barPill("p2", "Test4", true), barPill("p3", "PDY with Habs", true)];
+	for (const lrg of [false, true]) {
+		for (const compact of [false, true]) {
+			const h = header(t, { pills, on: ["p3"], lrg, rows: new Array(10).fill({}), shownRows: [] });
+			h.hub.isCompact = (card) => compact && card === "Browser";
+			h.b.hiddenText = () => " \u00B7 10 hidden by pills or Find";
+			h.b.gatedText = () => " \u00B7 153 from other tabs";
+			const drawn = h.all();
+			const showF = drawn.fields.find((f) => String(f.text).indexOf("Showing 0 of 10") === 0);
+			const pillF = drawn.fields.find((f) => String(f.text) === "PDY with Habs is on");
+			const clearHit = drawn.hits.find((x) => String(x.id) === "clear");
+			const what = (lrg ? "large-text " : "") + (compact ? "Compact" : "Normal") + ": ";
+			expect(showF !== undefined && pillF !== undefined && clearHit !== undefined, what + "Showing, active pill label and CLEAR ALL are all drawn whole");
+			expect(pillF.y > showF.y + showF.height - 2, what + "active pill label stacks cleanly on a second row below the long Showing line (" + Math.round(showF.y) + " vs " + Math.round(pillF.y) + ")");
+			expect(pillF.x + pillF.lineWidth <= clearHit.x - 4, what + "active pill label stays clear of CLEAR ALL (" + Math.round(pillF.x + pillF.lineWidth) + " <= " + Math.round(clearHit.x) + ")");
+			expect(showF.size() >= 13 && pillF.size() >= 13, what + "status texts stay >= 13 px");
+			expect(showF.x >= PANEL_PAD - 0.5 && showF.x + showF.lineWidth <= h.w - PANEL_PAD + 0.5 && clearHit.x + clearHit.w <= h.w - PANEL_PAD + 1, what + "all elements stay inside panel bounds");
+		}
+	}
+});
+
+scenario("Settings UI spacing: CARD OPACITY slider sits cleanly below its description, and top-bar COMPACT has a clear gap before ON/OFF in all 10 languages", () => {
+	const t = load();
+	const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
+	// 1. Slider card description clearance in both movies.
+	for (const lrg of [false, true]) {
+		const { s } = settingsWindow(t, { lrg });
+		const cardsIdx = t.Settings.statics.PAGES.findIndex((p) => p.id === "cards");
+		s.tab = t.Settings.statics.PAGES[cardsIdx].tab;
+		s.page = cardsIdx;
+		s.paint();
+		const fields = screen.textsOf(s);
+		const desc = fields.find((f) => String(f.text).indexOf("How solid the builder cards are") === 0);
+		const hit = s.hits.find((x) => String(x.id) === "opacity");
+		const what = (lrg ? "large-text: " : "standard: ");
+		expect(desc !== undefined && hit !== undefined, what + "CARD OPACITY description and slider hit exist");
+		const trackCenterY = hit.y + hit.h / 2;
+		const knobTopY = trackCenterY - 6;
+		const descBotY = desc.y + desc.textHeight + 2;
+		expect(knobTopY - descBotY >= 4, what + "slider knob sits cleanly below description (descBot=" + Math.round(descBotY) + ", knobTop=" + Math.round(knobTopY) + ")");
+		expect(desc.size() >= 13, what + "description font size >= 13 px (" + desc.size() + ")");
+	}
+	// 2. Top-bar COMPACT pill spacing in all 10 languages, ON and OFF, both movies.
+	for (const lrg of [false, true]) {
+		for (const on of [false, true]) {
+			for (const lang of langs) {
+				const { s, hub } = settingsWindow(t, { lrg });
+				hub.compact = on;
+				s.lang = lang;
+				s.paint();
+				const fields = screen.textsOf(s);
+				const cmpText = t.Settings.statics.phrase(lang, "compact");
+				const cmpLab = fields.find((f) => String(f.text) === cmpText && f.y < 52);
+				const stateWord = on ? "ON" : "OFF";
+				const cmpHit = s.hits.find((x) => String(x.id) === "compact");
+				const arrHit = s.hits.find((x) => String(x.id) === "arrange");
+				const findHit = s.hits.find((x) => String(x.id) === "findbox");
+				const stateLab = fields.find((f) => String(f.text) === stateWord && f.y < 52 && f.x >= cmpHit.x && f.x <= cmpHit.x + cmpHit.w);
+				const what = (lrg ? "large-text " : "") + (on ? "ON " : "OFF ") + lang + ": ";
+				expect(cmpLab !== undefined && stateLab !== undefined && cmpHit !== undefined, what + "COMPACT label and ON/OFF state exist in header");
+				const gap = stateLab.x - (cmpLab.x + cmpLab.textWidth);
+				expect(gap >= 8, what + "clear horizontal gap between COMPACT and " + stateWord + " (" + Math.round(gap) + " px)");
+				expect(cmpHit.x + cmpHit.w <= arrHit.x - 4 && findHit.x + findHit.w <= cmpHit.x - 4, what + "COMPACT pill stays clear of Search and ARRANGE PANELS");
 			}
 		}
 	}

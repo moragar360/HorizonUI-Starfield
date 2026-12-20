@@ -1431,6 +1431,16 @@ static void CheckMovie(const fs::path& root)
 				if (e2 == std::string::npos) continue;
 				const std::string section = src.substr(s1, e1 - s1);
 				const std::string key = src.substr(e1 + 3, e2 - e1 - 3);
+				const bool concat = e2 + 1 < src.size() && (src[e2 + 1] == ' ' || src[e2 + 1] == '+');
+				if (concat && section == "Categories" && key == "Pin") {
+					for (int slot = 1; slot <= 4; ++slot) {
+						const std::string slotKey = "Pin" + std::to_string(slot);
+						hsb::Setting out;
+						Expect(hsb::CheckSetting(section, slotKey, "Reactors", out), "the plugin accepts the movie's setting " + section + "." + slotKey);
+						found.insert(section + "." + slotKey);
+					}
+					continue;
+				}
 				std::string sample = "1";
 				if (key == "AccentColor") sample = "3";
 				else if (key == "AccentHex") sample = "A1B2C3";
@@ -1481,9 +1491,9 @@ static void CheckMovie(const fs::path& root)
 				++pairs;
 			}
 		}
-		// Fifteen fixed settings (BrowserHeight is the newest) plus Debug ProbeOverlay
-		// (the probe's panel, off by default).
-		Expect(pairs == 16, "Settings reset covers every fixed setting");
+		// Twenty-one fixed settings (including Style.Compact and the five per-card
+		// *Compact overrides) plus Debug ProbeOverlay (off by default).
+		Expect(pairs == 22, "Settings reset covers every fixed setting");
 	}
 	Expect(Has(hub, "private static const FILE_QUEUE_MAX:int = 64;"), "the movie's file queue matches the plugin's cap");
 	Expect(Has(FunctionBody(hub, "applyKey"), "case \"keyhide\": this.keyHide = v; this.noteKeys(); break;") && Has(FunctionBody(hub, "applyKey"), "case \"starfiles\":") &&
@@ -1841,7 +1851,7 @@ static void CheckMovie(const fs::path& root)
 			Has(browser, "internal static const PROMPT_GAP:int = 10;") &&
 			InOrder(fit, {"var want:Number = this.hsb.browserHeight > BUILT_H ? Math.min(Number(this.hsb.browserHeight),MAX_H) : BUILT_H;", "return Math.max(MIN_H,Math.min(want,this.heightRoom()));"}) &&
 			InOrder(room, {"var bars:Number = this.kit.u(HorizonShipBuilder.HINTS_HEIGHT);",
-				"if(!this.subFolded(\"Stats\")) { bars += this.kit.u(HorizonShipBuilder.STATS_HEIGHT) + HorizonShipBuilder.BAR_GAP / sc; }",
+				"if(!this.subFolded(\"Stats\")) { bars += this.kit.u(this.statsCompactOn() ? HorizonShipBuilder.STATS_HEIGHT_COMPACT : HorizonShipBuilder.STATS_HEIGHT) + HorizonShipBuilder.BAR_GAP / sc; }",
 				"return (r.height - edge * 2 - PROMPT_GAP) / sc - bars;"}) &&
 			hsb::kBrowserHeightMin == 846 && hsb::kBrowserHeightMax == 2000 &&
 			Has(hub, "case \"browserh\": this.browserHeight = int(v) == 0 ? 0 : clampInt(int(v),HsbBrowser.BUILT_H,HsbBrowser.MAX_H); break;") &&
@@ -1849,7 +1859,7 @@ static void CheckMovie(const fs::path& root)
 			InOrder(FunctionBody(hub, "paintDirty"), {"if(this.dirty.Stats == true && this.folded(\"Stats\") != this.statsFoldSeen)", "this.statsFoldSeen = this.folded(\"Stats\");",
 				"this.dirty.Browser = true;", "this.dirty.Colors = true;", "for(key in this.dirty)"}) &&
 			Has(FunctionBody(ReadFile(as / "HsbColors.as"), "paint", "internal"), "this.hsb.browser.fitHeight()") &&
-			Has(hub, "var h:Number = k.u(STATS_HEIGHT);") && Has(hub, "var h:Number = k.u(HINTS_HEIGHT);") &&
+			Has(hub, "var h:Number = k.u(cmp ? STATS_HEIGHT_COMPACT : STATS_HEIGHT);") && Has(hub, "var h:Number = k.u(HINTS_HEIGHT);") &&
 			Has(FunctionBody(hub, "place", "internal"), "this.stats.y - BAR_GAP - this.hints.boxH * sc"),
 		"the browser keeps clear of the hints and stats bars on both movies");
 	Expect(Has(FunctionBody(ReadFile(as / "HsbArrange.as"), "paintBar"), "var w:Number = Math.max(k.u(680),30 + how.width + 6 + bw * 3 + 16 + 14);"),
@@ -3820,13 +3830,13 @@ static void CheckV7Stats(const fs::path& root)
 			Has(hub, "internal static const STAT_VALUE_MIN:int = 16;") && Has(hub, "internal static const STATS_HEIGHT:Number = 96;"),
 		"stats titles 14 px and values 24 px (never below 16) in the same 96 px bar");
 	const std::string stats = FunctionBody(hub, "paintStats");
-	Expect(InOrder(stats, {"var wl:TextField = this.statTitle(\"$WEAPON GROUPS\",\"WEAPON GROUPS\",cw);", "var vh:Number = this.statValueHeight();",
-				   "var top:Number = Math.round((h - (wl.height + 2 + vh)) / 2);", "b.add(wl,20 + (cw - wl.width) / 2,top);",
-				   "var lab:TextField = this.statTitle(String(defs[i][0]),String(defs[i][1]),cw);", "b.add(lab,x + (cw - lab.width) / 2,top);",
+	Expect(InOrder(stats, {"var wl:TextField = this.statTitle(cmp ? \"$WEAPONS\" : \"$WEAPON GROUPS\",cmp ? \"WEAPONS\" : \"WEAPON GROUPS\",cw,cmp);", "var vh:Number = this.statValueHeight(cmp);",
+				   "var top:Number = Math.round((h - (wl.height + vgap + vh)) / 2);", "b.add(wl,20 + (cw - wl.width) / 2,top);",
+				   "var lab:TextField = this.statTitle(String(defs[i][0]),String(defs[i][1]),cw,cmp);", "b.add(lab,x + (cw - lab.width) / 2,top);",
 				   "var val:TextField = this.statValue(", "var vx:Number = x + (cw - val.width - chipW) / 2;", "b.add(val,vx,valY + (vh - val.height) / 2);"}) &&
 			!Has(stats, "k.text(12,"),
 		"each title and value is centered in its column, as one block in the middle of the bar, with no 12 px text");
-	Expect(InOrder(FunctionBody(hub, "statValue"), {"var size:int = STAT_VALUE_SIZE;", "while(size > STAT_VALUE_MIN && t.width > param2)", "size -= 2;"}) &&
+	Expect(InOrder(FunctionBody(hub, "statValue"), {"var size:int = param3 ? STAT_VALUE_SIZE_COMPACT : STAT_VALUE_SIZE;", "var minSize:int = param3 ? 13 : STAT_VALUE_MIN;", "while(size > minSize && t.width > param2)", "size -= 2;"}) &&
 			Has(FunctionBody(hub, "statTitle"), "this.kit.fit(t,param3 - 6);"),
 		"a value too wide for a narrow column steps down, and a long title ends in an ellipsis");
 	Expect(InOrder(FunctionBody(hub, "paintCard"), {"this.assignOn = b.visible && this.browser != null && this.browser.assignTarget() != null;", "if(!b.visible) { return; }", "var assignable:Boolean = this.assignOn;",
@@ -4445,7 +4455,7 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(browser, "paint", "internal"), "var w:Number = this.clampWidth(builtWidth(k.lrg));") &&
 			!Has(browser, "k.lrg ? 560 : 501") && !Has(ReadFile(root / "actionscript" / "HsbSettings.as"), "? 560 : 501") &&
 			Has(ReadFile(root / "actionscript" / "HorizonShipBuilder.as"), "case \"browserw\": this.browserWidth = int(v) == 0 ? 0 : clampInt(int(v),HsbBrowser.BUILT_W,HsbBrowser.MAX_W); break;") &&
-			Has(FunctionBody(ReadFile(root / "actionscript" / "HorizonShipBuilder.as"), "place", "internal"), "var slot:Number = HsbBrowser.builtWidth(this.kit.lrg) * sc;") &&
+			Has(FunctionBody(ReadFile(root / "actionscript" / "HorizonShipBuilder.as"), "place", "internal"), "var slot:Number = HsbBrowser.builtWidth(this.kit.lrg,this.isCompact(\"Browser\")) * sc;") &&
 			InOrder(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "setDrop"), {"var built:int = HsbBrowser.builtWidth(this.kit.lrg);",
 				"h.browserWidth = int(param2) <= built ? 0 : HorizonShipBuilder.clampInt(int(param2),built,HsbBrowser.MAX_W);"}),
 		"the parts window's built-in width is 550 (615 large), from one function, and the plugin's range starts there");
@@ -5205,7 +5215,7 @@ static void CheckRound5(const fs::path& root)
 			!Has(FunctionBody(browser, "holdJump"), "was placed") && !Has(FunctionBody(browser, "holdJump"), "placePart") &&
 			InOrder(FunctionBody(browser, "selectLanded"), {"if(this.rowById(formId) != null) { hit = formId; }", "this.selectPart(hit);", "if(place) { this.placePart(hit); }"}) &&
 			InOrder(FunctionBody(browser, "placePart"), {"if(this.rowById(param1) == null)", "return;", "this.selectPart(param1);", "if(held == param1)",
-				"this.palette().onListEntrySelected();", "this.hsb.send(\"ShipEditor_SelectedShipPart\",{\"uFormID\":uint(formNum(param1))});"}),
+				"self.palette().onListEntrySelected();", "self.hsb.send(\"ShipEditor_SelectedShipPart\",{\"uFormID\":uint(formNum(param1))});"}),
 		"a saved part is placed after its one category change, by its own form id, and only when the game lists it there");
 	// S-3: nothing is sent for a part the game is not listing. The landing finds the part
 	// by its form id on the list the game sent, or says it is not offered here.
@@ -7024,7 +7034,7 @@ static void CheckHeaderSubPanels(const fs::path& root)
 	Expect(Has(hub, "internal static const FOLD_CATEGORIES:String = \"BrowserCategories\";") && Has(hub, "internal static const FOLD_SEARCH:String = \"BrowserSearch\";") &&
 			Has(hub, "internal static const FOLD_PILLS:String = \"BrowserPills\";") && Has(hub, "internal static const SUBPANELS:Array = [FOLD_CATEGORIES,FOLD_SEARCH,FOLD_PILLS];") &&
 			Has(hub, "if(this.startOpen[String(SUBPANELS[k])] === false) { this.collapsed[String(SUBPANELS[k])] = true; }") &&
-			Has(hub, "if(param1.indexOf(\"panel.\") == 0) { this.startOpen[param1.substring(6)] = v != \"0\"; }"),
+			InOrder(FunctionBody(hub, "applyKey"), {"if(param1.indexOf(\"panel.\") == 0)", "var pkey:String = param1.substring(6);", "else { this.startOpen[pkey] = v != \"0\"; }"}),
 		"the three sub-panel ids are the setting's key names and start folded when the settings say so");
 	Expect(InOrder(folds, {"if(SUBPANELS.indexOf(id) < 0 || (this.collapsed[id] == true) == param2) { continue; }", "if(param2) { this.collapsed[id] = true; }", "else { delete this.collapsed[id]; }",
 				"if(this.rememberLayout) { this.setSetting(\"Panels\",id,param2 ? \"0\" : \"1\"); }", "if(this.debugging) { this.note(\"FOLD \" + id + \"=\" + (param2 ? \"1\" : \"0\")); }",

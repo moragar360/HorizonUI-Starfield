@@ -3982,29 +3982,43 @@ package
             this.hsb.note("PLACE skipped, not on the open list");
             return;
          }
-         this.selectPart(param1);
-         var held:String = "";
+         var wasHeld:String = "";
          try
          {
-            var list:Object = this.nativeList();
-            var se:Object = list != null ? list.selectedEntry : null;
-            held = this.entryId(se);
+            var list0:Object = this.nativeList();
+            wasHeld = this.entryId(list0 != null ? list0.selectedEntry : null);
          }
-         catch(err:Error) { held = ""; }
-         if(held == param1)
+         catch(err0:Error) { wasHeld = ""; }
+         this.selectPart(param1);
+         var self:HsbBrowser = this;
+         var finish:Function = function():void
          {
-            try { this.palette().onListEntrySelected(); }
-            catch(err2:Error) { this.hsb.note("PLACE fault " + err2.errorID); }
-            return;
-         }
-         if(this.upgrade)
-         {
-            this.hsb.note("PLACE skipped, the upgrade list stands on another entry");
-            return;
-         }
-         this.notePick(param1,"id");
-         this.hsb.send("ShipEditor_SelectedShipPart",{"uFormID":uint(formNum(param1))});
-         if(this.hsb.debugging) { this.hsb.note("PLACE by id, the game list stood on another entry"); }
+            if(self.lap != null || self.readOnly || self.browseTab.length > 0 || self.rowById(param1) == null) { return; }
+            var held:String = "";
+            try
+            {
+               var list:Object = self.nativeList();
+               var se:Object = list != null ? list.selectedEntry : null;
+               held = self.entryId(se);
+            }
+            catch(err:Error) { held = ""; }
+            if(held == param1)
+            {
+               try { self.palette().onListEntrySelected(); }
+               catch(err2:Error) { self.hsb.note("PLACE fault " + err2.errorID); }
+               return;
+            }
+            if(self.upgrade)
+            {
+               self.hsb.note("PLACE skipped, the upgrade list stands on another entry");
+               return;
+            }
+            self.notePick(param1,"id");
+            self.hsb.send("ShipEditor_SelectedShipPart",{"uFormID":uint(formNum(param1))});
+            if(self.hsb.debugging) { self.hsb.note("PLACE by id, the game list stood on another entry"); }
+         };
+         if(wasHeld != param1 && this.hsb.stage != null) { this.hsb.later(finish); }
+         else { finish(); }
       }
 
       // Purpose: keep the one record of the part the player is looking at.
@@ -7931,26 +7945,41 @@ package
          var k:HsbKit = this.kit;
          var y:Number = this.paintPills(param1,param2,this.frameHead(param1,param3,"PILLS",HorizonShipBuilder.FOLD_PILLS,false)) + 8;
          var rowH:Number = k.u(24);
+         var avail:Number = param1 - param2 * 2;
          var on:Array = this.hsb.pills.onFor(this.tabId);
          var narrowed:Boolean = on.length > 0 || this.findText.length > 0;
-         var clearW:Number = narrowed ? this.clearButton(param1 - param2,y) + 10 : 0;
          var showing:TextField = k.text(14,HsbKit.TEXT);
          k.put(showing,"Showing " + this.shownCount() + " of " + this.rows.length + this.hiddenText() + this.gatedText());
-         k.fit(showing,param1 - param2 * 2 - clearW);
-         this.add(showing,param2,y + (rowH - showing.height) / 2);
-         if(narrowed)
+         k.fit(showing);
+         if(!narrowed)
          {
-            // What narrows the list, when the row has the room beside the count.
-            var room:Number = param1 - param2 * 2 - showing.width - clearW - 10;
-            if(room >= k.u(48))
-            {
-               var what:TextField = k.text(13,k.accent);
-               k.put(what,on.length == 1 ? String(on[0].name) + " is on" : (on.length > 1 ? on.length + " pills are on" : "Find is on"));
-               k.fit(what,room);
-               this.add(what,param1 - param2 - clearW - what.width,y + (rowH - what.height) / 2);
-            }
+            k.fit(showing,avail);
+            this.add(showing,param2,y + (rowH - showing.height) / 2);
+            return this.frameEnd(param1,y + rowH);
          }
-         return this.frameEnd(param1,y + rowH);
+         var what:TextField = k.text(13,k.accent);
+         k.put(what,on.length == 1 ? String(on[0].name) + " is on" : (on.length > 1 ? on.length + " pills are on" : "Find is on"));
+         k.fit(what);
+         var clearMeasure:TextField = k.text(12,HsbKit.TEXT,true,1.5);
+         k.put(clearMeasure,"CLEAR ALL");
+         k.fit(clearMeasure);
+         var clearNeed:Number = 10 + 10 + 6 + clearMeasure.width + 10 + 10;
+         if(showing.width + 12 + what.width + clearNeed <= avail)
+         {
+            var clearW:Number = this.clearButton(param1 - param2,y) + 10;
+            this.add(showing,param2,y + (rowH - showing.height) / 2);
+            this.add(what,param1 - param2 - clearW - what.width,y + (rowH - what.height) / 2);
+            return this.frameEnd(param1,y + rowH);
+         }
+         // Stack onto two rows when the status line, active pill name and CLEAR ALL
+         // do not all fit whole on one row, so none of them are clipped or crowded.
+         k.fit(showing,avail);
+         this.add(showing,param2,y + (rowH - showing.height) / 2);
+         var y2:Number = y + rowH + 4;
+         var clearW2:Number = this.clearButton(param1 - param2,y2) + 10;
+         k.fit(what,Math.max(k.u(60),avail - clearW2));
+         this.add(what,param2,y2 + (rowH - what.height) / 2);
+         return this.frameEnd(param1,y2 + rowH);
       }
 
       // The header under Search: the Pills sub-panel while it is open; then the table
