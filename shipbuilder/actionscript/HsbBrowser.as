@@ -6189,6 +6189,7 @@ package
                this.findText = "";
                this.findShown = "";
                this.findWait = 0;
+               if(this.findOn) { this.stopFind(); }
                this.afterPills();
                break;
             case "sort": this.openSort(); break;

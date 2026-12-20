@@ -4414,6 +4414,117 @@ scenario("Bulk Assign browser helpers: tags across categories with counts, tag r
 });
 
 
+scenario("Bulk Assign CLEAR clears Filter parts..., Filter parts... shows vector x clear button, and Parts Window CLEAR ALL exits Find typing mode", () => {
+	const t = load();
+	const Assign = harness.loadClass(path.join(asDir, "HsbAssign.as"), Object.assign({}, t.env, {
+		HsbDialog: { menuLater: () => {}, askName: () => {}, confirm: () => {} },
+	}));
+	const Bulk = harness.loadClass(path.join(asDir, "HsbBulk.as"), Object.assign({}, t.env, {
+		HsbAssign: Assign.statics,
+		HsbDialog: { menuLater: () => {}, askName: () => {} },
+		Capabilities: { language: "en" },
+	}));
+	const rows = [
+		{ id: "1", formId: "1", name: "All-in-One Berth 2x1", maker: "Deimos", partType: "Hab", subtype: "All-in-One", category: "" },
+		{ id: "2", formId: "2", name: "Cargo Hall 2x3", maker: "Nova Galactic", partType: "Hab", subtype: "Cargo Hall", category: "" },
+		{ id: "3", formId: "3", name: "Cargo Hall 3x2", maker: "Stroud-Eklund", partType: "Hab", subtype: "Cargo Hall", category: "" },
+	];
+	let textBegins = 0;
+	let textEnds = 0;
+	const browser = {
+		viewName: () => "Habs",
+		partRows: () => rows.slice(),
+		bulkTabs: () => [{ name: "Habs", count: rows.length }],
+		bulkTags: () => [{ name: "All-in-One", count: 1 }, { name: "Cargo Hall", count: 2 }],
+		hasBulkFilter: () => false,
+		bulkFilterLabel: () => "",
+		bulkRows: () => rows.slice(),
+		categoryChoices: () => ["Habs"],
+		customMakerNames: () => [],
+		tagNames: () => [],
+		assignLine: (r, mk, tp, sb, ct, fl) => [String(r.id), mk, tp, sb, ct, String(r.name), fl].join("\t"),
+		saveAssign: () => true,
+	};
+	const hub = {
+		browser,
+		viewRect: () => ({ width: 1920, height: 1080 }),
+		beginText: () => { textBegins++; },
+		endText: () => { textEnds++; },
+		note: () => {},
+		closePop: () => {},
+	};
+	const b = screen.build(t.Box, Bulk, [t.kit, hub]);
+	b.paint();
+
+	// 1. Filter parts... has no x clear button while empty.
+	expect(!b.hits.some((h) => h.id === "searchclear"), "no searchclear hit when Filter parts... is empty");
+
+	// 2. Typing into Filter parts... shows vector x clear button with non-overlapping text padding.
+	b.onAct("search", "");
+	for (const ch of "Cargo Hall very long query text") b.onChar(ch.charCodeAt(0));
+	const scHit = b.hits.find((h) => h.id === "searchclear");
+	const sHit = b.hits.find((h) => h.id === "search");
+	expect(scHit !== undefined && sHit !== undefined, "searchclear hit appears inside search box when non-empty");
+	expect(scHit.x >= sHit.x && scHit.x + scHit.w <= sHit.x + sHit.w + 2, "searchclear sits inside the search box");
+	// hitAt on the x button resolves to searchclear, not search.
+	b.parent = new screen.Sprite(); const picked = b.hitAt(scHit.x + scHit.w / 2, scHit.y + scHit.h / 2);
+	expect(picked !== null && picked.id === "searchclear", "clicking inside the x button resolves to searchclear");
+	// Filter text stops before the x button.
+	const sf = screen.textsOf(b).find((f) => String(f.text).indexOf("Cargo") === 0);
+	expect(sf !== undefined && sf.x + Math.min(sf.width, sf.lineWidth) <= scHit.x + 2.5, "typed filter text does not overlap the x button (" + (sf && (sf.x + sf.width).toFixed(1)) + " <= " + scHit.x.toFixed(1) + ")");
+	// Vector x icon is drawn as two crossing 2-point line segments inside scHit.
+	const xLines = screen.shapesOf(b).filter((s) => s.op === "path" && s.points && s.points.length === 2 &&
+		s.points[0][0] >= scHit.x && s.points[0][0] <= scHit.x + scHit.w &&
+		s.points[0][1] >= scHit.y && s.points[0][1] <= scHit.y + scHit.h);
+	expect(xLines.length >= 2, "vector x icon is drawn inside searchclear (" + xLines.length + " strokes)");
+
+	// Clicking searchclear clears filter text, exits typing mode, and preserves toggles.
+	b.onAct("search", "");
+	b.search = "Cargo";
+	b.paint();
+	b.onAct("all", ""); // selects the 2 Cargo Halls
+	expect(b.selectedCount() === 2 && b.shown().length === 2, "2 Cargo Halls selected while filtered");
+	b.onAct("search", ""); // focus typing again
+	const endsBefore = textEnds;
+	b.onAct("searchclear", "");
+	expect(b.search === "" && b.searchOn === false && textEnds === endsBefore + 1, "searchclear clears filter text and exits typing mode");
+	expect(b.shown().length === 3 && b.selectedCount() === 2, "searchclear restores all 3 rows while keeping the 2 selected toggles");
+	expect(!b.hits.some((h) => h.id === "searchclear"), "searchclear hit disappears once filter is empty");
+
+	// 3. Bulk Assign CLEAR button clears both toggles and Filter parts... and exits typing mode.
+	b.onAct("search", "");
+	for (const ch of "Cargo") b.onChar(ch.charCodeAt(0));
+	expect(b.search === "Cargo" && b.searchOn === true && b.shown().length === 2, "filtered to 2 rows while typing");
+	const endsBeforeClear = textEnds;
+	b.onAct("none", "");
+	expect(b.selectedCount() === 0 && b.search === "" && b.searchOn === false && textEnds === endsBeforeClear + 1 && b.shown().length === 3,
+		"CLEAR clears toggles, clears Filter parts..., exits typing mode, and restores all 3 rows");
+
+	// 4. Parts Window CLEAR ALL exits Find typing mode cleanly.
+	const br = screen.build(t.Box, t.Browser, [t.kit], false);
+	let clearedTab = "";
+	let brEndText = 0;
+	let brAfter = 0;
+	br.tabId = "Habs";
+	br.findOn = true;
+	br.findText = "deimos";
+	br.findShown = "deimos";
+	br.findWait = 3;
+	br.hsb = {
+		pills: { clearTab: (tab) => { clearedTab = tab; } },
+		endText: (owner) => { if (owner === br) brEndText++; },
+		note: () => {},
+	};
+	br.afterPills = () => { brAfter++; };
+	br.invalidate = () => {};
+	br.onAct("clear", null);
+	expect(clearedTab === "Habs" && br.findText === "" && br.findShown === "" && br.findWait === 0,
+		"Parts Window CLEAR ALL clears pills and Find text");
+	expect(br.findOn === false && brEndText === 1 && brAfter === 1,
+		"Parts Window CLEAR ALL exits Find typing mode via stopFind/endText (findOn=" + br.findOn + ", endText=" + brEndText + ")");
+});
+
+
 if (failed > 0) {
 	console.log("builder_ui_test FAILED: " + failed + " failed, " + passed + " passed");
 	process.exit(1);

@@ -1045,13 +1045,25 @@ package
 
          k.fill(g,sBarX,sBarY,srchW,barH,6,HsbKit.FIELD,1);
          k.outline(g,sBarX,sBarY,srchW,barH,6,this.searchOn ? k.accent : HsbKit.TEXT,this.searchOn ? 0.75 : 0.22,1);
-         var srchShown:String = this.search.length > 0 ? (this.searchOn ? this.search + "|" : this.search) : this.tr("filterHint");
+         var hasSearch:Boolean = this.search.length > 0;
+         var clearS:Number = 18;
+         var srchShown:String = hasSearch ? (this.searchOn ? this.search + "|" : this.search) : this.tr("filterHint");
          k.put(this.searchF,srchShown);
-         k.fit(this.searchF,Math.max(40,srchW - 18));
-         this.setTone(this.searchF,this.search.length > 0 ? HsbKit.TEXT : HsbKit.MUTED);
+         k.fit(this.searchF,Math.max(40,srchW - (hasSearch ? 18 + clearS + 4 : 18)));
+         this.setTone(this.searchF,hasSearch ? HsbKit.TEXT : HsbKit.MUTED);
          this.searchF.x = sBarX + 10;
          this.searchF.y = sBarY + (barH - this.searchF.height) / 2;
          this.hit(sBarX,sBarY,srchW,barH,"search");
+         // Clear (x) inside the filter field while it holds text, matching HsbBrowser's Find clear.
+         if(hasSearch)
+         {
+            var clx:Number = sBarX + srchW - 6 - clearS;
+            var cly:Number = sBarY + (barH - clearS) / 2;
+            k.fill(g,clx,cly,clearS,clearS,clearS / 2,0x1A2128,1);
+            k.outline(g,clx,cly,clearS,clearS,clearS / 2,HsbKit.EDGE_HI,1);
+            k.icon(g,"x",clx + (clearS - 10) / 2,cly + (clearS - 10) / 2,10,HsbKit.TEXT,1);
+            this.hit(clx - 2,sBarY,clearS + 4,barH,"searchclear");
+         }
 
          k.fill(g,sAllX,sBarY,sAllW,barH,6,HsbKit.TEXT,0.05);
          k.outline(g,sAllX,sBarY,sAllW,barH,6,HsbKit.TEXT,0.2,1);
@@ -1634,6 +1646,14 @@ package
          }
          this.endSearch();
          this.saveNote = "";
+         if(param1 == "searchclear")
+         {
+            this.search = "";
+            this.scroll = 0;
+            this.rowAt = 0;
+            this.paint();
+            return;
+         }
          if(param1 == "scope")
          {
             if(String(param2) == "filtered" && !this.filterOn()) { this.paint(); return; }
@@ -1787,6 +1807,10 @@ package
       private function clearAll():void
       {
          this.checks = {};
+         this.search = "";
+         this.scroll = 0;
+         this.rowAt = 0;
+         this.endSearch();
          this.paint();
       }
 
