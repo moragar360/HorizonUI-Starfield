@@ -4408,7 +4408,7 @@ static void CheckCategoryCache(const fs::path& root)
 		"settings text uses the main Settings 2.0 sizes at 13 px in both movies, and nothing draws under 13");
 	Expect(Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintSide"), "if(on && this.selKind == \"side\")") &&
 			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintSide"), "k.text(10,HsbKit.MUTED,true,1.4)") &&
-			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintRowText"), "var top:Number = Math.round(param3 + (rh - block) / 2) - 2;") &&
+			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintRowText"), "var top:Number = String(param1.kind) == \"slider\" ? param3 + 8 : Math.round(param3 + (rh - block) / 2) - 2;") &&
 			// The (i) is the kit's vector icon, not a letter in a ring: no font metric places it.
 			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintRowText"), "this.infoMark(ix,iy);") &&
 			!Has(FunctionBody(ReadFile(root / "actionscript" / "HsbSettings.as"), "paintRowText"), "k.put(mark,\"i\")") &&
@@ -4452,7 +4452,7 @@ static void CheckCategoryCache(const fs::path& root)
 	Expect(hsb::kBrowserWidthMin == 550 && hsb::kBrowserWidthMax == 980 &&
 			Has(browser, "internal static const BUILT_W:int = 550;") && Has(browser, "internal static const BUILT_W_LRG:int = 615;") && Has(browser, "internal static const MAX_W:int = 980;") &&
 			Has(FunctionBody(browser, "builtWidth", "internal static"), "return param1 ? BUILT_W_LRG : BUILT_W;") &&
-			Has(FunctionBody(browser, "paint", "internal"), "var w:Number = this.clampWidth(builtWidth(k.lrg));") &&
+			Has(FunctionBody(browser, "paint", "internal"), "var w:Number = this.clampWidth(builtWidth(k.lrg,cmp));") &&
 			!Has(browser, "k.lrg ? 560 : 501") && !Has(ReadFile(root / "actionscript" / "HsbSettings.as"), "? 560 : 501") &&
 			Has(ReadFile(root / "actionscript" / "HorizonShipBuilder.as"), "case \"browserw\": this.browserWidth = int(v) == 0 ? 0 : clampInt(int(v),HsbBrowser.BUILT_W,HsbBrowser.MAX_W); break;") &&
 			Has(FunctionBody(ReadFile(root / "actionscript" / "HorizonShipBuilder.as"), "place", "internal"), "var slot:Number = HsbBrowser.builtWidth(this.kit.lrg,this.isCompact(\"Browser\")) * sc;") &&
