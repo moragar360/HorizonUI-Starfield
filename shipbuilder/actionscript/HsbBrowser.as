@@ -6413,6 +6413,130 @@ package
          return out;
       }
 
+      // Purpose: every part Bulk Assign can reach, each form id once: the open game
+      //    tab's rows as its list shows them, then the saved rows of the other tabs.
+      // Inputs: none. Outputs: rows with live maker, type, tag and category fields.
+      // Dependencies: bulkOpenRows, poolRow, askPoolMakers. Runs on demand, not per frame.
+      // Author: Moragar. Last modified: 2026-12-20.
+      private function bulkEveryRow():Array
+      {
+         var out:Array = [];
+         var seenId:Object = {};
+         this.askPoolMakers();
+         var open:Array = this.bulkOpenRows();
+         var i:int = 0;
+         while(i < open.length)
+         {
+            var id0:String = open[i].formId != null && String(open[i].formId).length > 0 ? String(open[i].formId) : String(open[i].id);
+            if(id0.length > 0 && seenId[id0] != true) { seenId[id0] = true; out.push(open[i]); }
+            i++;
+         }
+         var t:int = 0;
+         while(t < this.partCacheTabs.length)
+         {
+            var tname:String = String(this.partCacheTabs[t]);
+            var blk:Object = this.partCache[tname] != null ? this.partCache[tname] : null;
+            var saved:Array = blk != null ? blk.rows as Array : null;
+            i = 0;
+            while(saved != null && i < saved.length)
+            {
+               var sid:String = String(saved[i].id);
+               if(sid.length > 0 && seenId[sid] != true)
+               {
+                  seenId[sid] = true;
+                  var pr:Object = this.poolRow(saved[i],tname,out.length);
+                  pr.id = sid;
+                  pr.formId = sid;
+                  out.push(pr);
+               }
+               i++;
+            }
+            t++;
+         }
+         return out;
+      }
+
+      // A row's tag: its own subtype, else the tag the maker list read for it.
+      private function bulkTagOf(param1:Object):String
+      {
+         var own:String = param1.subtype != null ? String(param1.subtype) : "";
+         if(own.length > 0) { return own; }
+         var id:String = param1.formId != null && String(param1.formId).length > 0 ? String(param1.formId) : String(param1.id);
+         return this.subFromIndex(id);
+      }
+
+      // Purpose: tags used by parts across all categories, with part counts, for the
+      //    Bulk Assign TAG dropdown.
+      // Inputs: none. Outputs: [{name, count}], sorted by name ignoring case. Empty
+      //    when no part has a tag. Dependencies: bulkEveryRow, bulkTagOf.
+      //    One pass over the parts, on demand, not per frame.
+      // Author: Moragar. Last modified: 2026-12-20.
+      internal function bulkTags():Array
+      {
+         var all:Array = this.bulkEveryRow();
+         var names:Array = [];
+         var counts:Object = {};
+         var spell:Object = {};
+         var i:int = 0;
+         while(i < all.length)
+         {
+            var tag:String = this.bulkTagOf(all[i]);
+            if(tag.length > 0)
+            {
+               var key:String = tag.toLowerCase();
+               if(counts[key] == null) { counts[key] = 0; spell[key] = tag; names.push(key); }
+               counts[key] = int(counts[key]) + 1;
+            }
+            i++;
+         }
+         names.sort(Array.CASEINSENSITIVE);
+         var out:Array = [];
+         i = 0;
+         while(i < names.length)
+         {
+            out.push({"name":String(spell[names[i]]),"count":int(counts[names[i]])});
+            i++;
+         }
+         return out;
+      }
+
+      // Purpose: whether a pill or Find text is active in the Parts Window, so Bulk
+      //    Assign can offer the PILL / FIND scope only when it narrows the list.
+      // Inputs: none. Outputs: true while a pill of the open tab is on or Find has text.
+      // Dependencies: HsbPillModel.onFor. Author: Moragar. Last modified: 2026-12-20.
+      internal function hasBulkFilter():Boolean
+      {
+         if(this.findText.length > 0) { return true; }
+         return this.hsb != null && this.hsb.pills != null && this.hsb.pills.onFor(this.tabId).length > 0;
+      }
+
+      // Purpose: short text naming the active pills and Find text, for the Bulk
+      //    Assign list header. Inputs: none. Outputs: "" when nothing is active,
+      //    else the pill names joined by " + ", the Find text in quotes, or both.
+      // Dependencies: HsbPillModel.onFor. Author: Moragar. Last modified: 2026-12-20.
+      internal function bulkFilterLabel():String
+      {
+         var parts:Array = [];
+         if(this.hsb != null && this.hsb.pills != null)
+         {
+            var on:Array = this.hsb.pills.onFor(this.tabId);
+            var i:int = 0;
+            while(i < on.length)
+            {
+               var nm:String = on[i] != null && on[i].name != null ? String(on[i].name) : "";
+               if(nm.length > 0) { parts.push(nm.toUpperCase()); }
+               i++;
+            }
+         }
+         var out:String = parts.join(" + ");
+         if(this.findText.length > 0)
+         {
+            var q:String = "\"" + this.findText + "\"";
+            out = out.length > 0 ? out + " \u00B7 " + q : q;
+         }
+         return out;
+      }
+
       // Purpose: tabs and custom categories with counts for the Bulk Assign TAB dropdown.
       // Inputs: none. Outputs: [{name, count}], open tab included. Not per frame.
       internal function bulkTabs():Array
@@ -6494,6 +6618,19 @@ package
                   i++;
                }
                t++;
+            }
+            return out;
+         }
+         if(param1 == "tag")
+         {
+            var wantTag:String = param2 != null ? param2.toLowerCase() : "";
+            if(wantTag.length == 0) { return out; }
+            var every:Array = this.bulkEveryRow();
+            i = 0;
+            while(i < every.length)
+            {
+               if(this.bulkTagOf(every[i]).toLowerCase() == wantTag) { out.push(every[i]); }
+               i++;
             }
             return out;
          }

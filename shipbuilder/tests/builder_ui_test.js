@@ -4208,6 +4208,212 @@ scenario("Bulk Assign THIS TAB on the open game tab leaves out parts moved away 
 	expect(ids(other) === "3,8", "another tab still lists its own rows plus parts moved to it (" + ids(other) + ")");
 });
 
+scenario("Bulk Assign polish: drawn chevrons, wrapped Move to category note, CATEGORY/TAG/PILL-FIND/ALL scopes, tag dropdown, PILL / FIND off without a filter", () => {
+	const fs = require("fs");
+	const bulkSrc = fs.readFileSync(path.join(asDir, "HsbBulk.as"), "utf8");
+	const settingsSrc = fs.readFileSync(path.join(asDir, "HsbSettings.as"), "utf8");
+	expect(bulkSrc.indexOf("\\u25BE") < 0, "HsbBulk.as has no \\u25BE chevron glyph");
+	const symbols = [...bulkSrc.matchAll(/\\u([0-9A-Fa-f]{4})/g)].map((m) => parseInt(m[1], 16))
+		.filter((c) => (c >= 0x2000 && c <= 0x2BFF && c !== 0x2014 && c !== 0x201C && c !== 0x201D && c !== 0x2026) || (c >= 0xE000 && c <= 0xF8FF));
+	expect(symbols.length === 0, "HsbBulk.as has no arrow or geometric symbol glyphs (" + symbols.map((c) => c.toString(16)).join(", ") + ")");
+	expect(!/[^\x00-\x7F]/.test(bulkSrc), "HsbBulk.as is ASCII with \\u escapes only");
+	const bulkAdds = settingsSrc.split("\n").filter((l) => /bulkAssign/i.test(l));
+	expect(bulkAdds.every((l) => !/\\u2[0-9A-F]{3}|\\u21[0-9A-F]{2}/i.test(l)), "the Settings BULK ASSIGN strings use no symbol glyphs");
+
+	const t = load();
+	const Assign = harness.loadClass(path.join(asDir, "HsbAssign.as"), Object.assign({}, t.env, {
+		HsbDialog: { menuLater: () => {}, askName: () => {}, confirm: () => {} },
+	}));
+	const menus = [];
+	const Bulk = harness.loadClass(path.join(asDir, "HsbBulk.as"), Object.assign({}, t.env, {
+		HsbAssign: Assign.statics,
+		HsbDialog: { menuLater: (kit, hsb, title, items, onPick, onOpen) => menus.push({ title, items, onPick }), askName: () => {} },
+		Capabilities: { language: "en" },
+	}));
+	const hab = [
+		{ id: "1", formId: "1", name: "Hab A", maker: "Deimos", partType: "Hab", subtype: "All-in-One", category: "" },
+		{ id: "2", formId: "2", name: "Hab B", maker: "Deimos", partType: "Hab", subtype: "Cargo Hall", category: "" },
+		{ id: "3", formId: "3", name: "Hab C", maker: "Nova Galactic", partType: "Hab", subtype: "", category: "" },
+	];
+	const weap = [
+		{ id: "7", formId: "7", name: "Laser", maker: "Deimos", partType: "Weapon", subtype: "all-in-one", category: "" },
+		{ id: "8", formId: "8", name: "Cannon", maker: "Deimos", partType: "Weapon", subtype: "Ballistic", category: "" },
+	];
+	const saved = [];
+	const make = (opts = {}) => {
+		const tags = opts.noTags ? [] : [{ name: "All-in-One", count: 2 }, { name: "Ballistic", count: 1 }, { name: "Cargo Hall", count: 1 }];
+		const browser = {
+			viewName: () => "Habs",
+			partRows: () => hab.slice(),
+			bulkTabs: () => [{ name: "Habs", count: 3 }, { name: "Weapons", count: 2 }],
+			bulkTags: () => tags.slice(),
+			hasBulkFilter: () => !!opts.filter,
+			bulkFilterLabel: () => opts.filterLabel || "",
+			bulkRows: (scope, key) => {
+				if (scope === "all") return hab.concat(weap);
+				if (scope === "filtered") return [hab[0]];
+				if (scope === "tag") return hab.concat(weap).filter((r) => String(r.subtype).toLowerCase() === String(key).toLowerCase());
+				if (key === "Weapons") return weap.slice();
+				return hab.slice();
+			},
+			categoryChoices: () => ["Habs", "Weapons"],
+			customMakerNames: () => [],
+			tagNames: () => ["All-in-One"],
+			assignLine: (r, maker, type, sub, cat, flags) => [String(r.id), maker, type, sub, cat, String(r.name), flags].join("\t"),
+			saveAssign: (lines) => { saved.push(lines.slice()); return true; },
+		};
+		const hub = { browser, viewRect: () => ({ width: opts.w || 1920, height: opts.h || 1080 }), beginText() {}, endText() {}, note() {}, closePop() {} };
+		const kit = t.Kit.create();
+		kit.lrg = !!opts.lrg;
+		const b = screen.build(t.Box, Bulk, [kit, hub]);
+		if (opts.lang) b.lang = opts.lang;
+		b.paint();
+		return b;
+	};
+	const texts = (b) => screen.textsOf(b).filter((f) => f.visible !== false && String(f.text).length > 0);
+	const find = (b, s) => texts(b).find((f) => String(f.text) === s);
+	const chevrons = (b) => screen.shapesOf(b).filter((s) => s.op === "path" && s.points && s.points.length === 3 && Math.abs(s.points[0][1] - s.points[2][1]) < 0.01 && s.points[1][1] > s.points[0][1]);
+	const hitIds = (b) => b.hits.map((h) => h.id + (h.data !== undefined && h.data !== null ? ":" + h.data : ""));
+
+	// 1. Chevrons are drawn, and no text holds the missing glyph.
+	const b0 = make();
+	const shown0 = texts(b0).map((f) => String(f.text));
+	expect(shown0.every((s) => s.indexOf("\u25BE") < 0), "no drawn text contains the missing chevron glyph");
+	expect(shown0.includes("CATEGORY") && shown0.includes("TAG") && shown0.includes("PILL / FIND") && shown0.includes("ALL"), "scope pills read CATEGORY, TAG, PILL / FIND, ALL (" + shown0.filter((s) => /CATEGORY|TAG|PILL|^ALL$|TAB/.test(s)).join(" | ") + ")");
+	expect(!shown0.some((s) => /THIS TAB|^TAB\b|ALL CATEGORIES|CURRENT PILL/.test(s)), "no THIS TAB, TAB prefix, CURRENT PILL / FIND or ALL CATEGORIES pill wording is left");
+	const drop0 = texts(b0).find((f) => /^CATEGORY  Habs \(3\)$/.test(String(f.text)));
+	expect(drop0 !== undefined, "CATEGORY scope shows the category dropdown CATEGORY  Habs (3)");
+	const cv0 = chevrons(b0);
+	expect(cv0.length === 5, "5 drawn chevrons: the category dropdown and the 4 assign dropdowns (" + cv0.length + ")");
+	if (drop0) {
+		const near = cv0.find((c) => c.points[0][1] > drop0.y - 12 && c.points[0][1] < drop0.y + 24 && c.points[0][0] > drop0.x);
+		expect(near !== undefined && drop0.x + Math.min(drop0.width, drop0.textWidth + 6) <= near.points[0][0] + 0.5, "the category dropdown text ends before its chevron");
+	}
+	for (const lbl of ["Keep existing"]) {
+		for (const f of texts(b0).filter((x) => String(x.text) === lbl)) {
+			const c = cv0.find((k) => k.points[0][0] > f.x && Math.abs(k.points[0][1] - f.y) < 24);
+			expect(c !== undefined && f.x + Math.min(f.width, f.textWidth + 6) <= c.points[0][0] + 0.5, "assign dropdown '" + lbl + "' text ends before its chevron");
+		}
+	}
+	expect(shown0.some((s) => s === "SELECT   PART \u00B7 CATEGORY: HABS"), "list header names the active category (" + shown0.filter((s) => s.indexOf("PART") >= 0).join(" | ") + ")");
+
+	// 2. PILL / FIND is disabled without a filter, enabled with one.
+	expect(!hitIds(b0).includes("scope:filtered"), "PILL / FIND takes no click while no pill or Find text is active");
+	const pf = find(b0, "PILL / FIND");
+	expect(pf !== undefined && pf.alpha < 1, "PILL / FIND is dimmed while no pill or Find text is active");
+	b0.onAct("scope", "filtered");
+	expect(b0.scope === "tab", "a PILL / FIND action without a filter is ignored");
+	const b1 = make({ filter: true, filterLabel: 'DEIMOS \u00B7 "hab"' });
+	expect(hitIds(b1).includes("scope:filtered"), "PILL / FIND is clickable while a pill or Find text is active");
+	b1.onAct("scope", "filtered");
+	expect(b1.scope === "filtered" && b1.rows.length === 1, "PILL / FIND loads the filtered rows when a filter is active");
+	const h1 = texts(b1).map((f) => String(f.text)).find((s) => s.indexOf("PART \u00B7 ") >= 0);
+	expect(h1 !== undefined && h1.indexOf("PILL / FIND: DEIMOS \u00B7 ") >= 0, "list header shows the active pill and Find text (" + h1 + ")");
+	const hf = texts(b1).find((f) => String(f.text) === h1);
+	expect(hf !== undefined && hf.width > 300, "the header uses the room left of CURRENT MAKER, not a fixed 55% (" + (hf && hf.width.toFixed(0)) + ")");
+
+	// 3. TAG scope and tag dropdown.
+	expect(hitIds(b0).includes("scope:tag"), "TAG is clickable when parts have tags");
+	menus.length = 0;
+	b0.onAct("scope", "tag");
+	expect(b0.scope === "tag" && b0.activeTag === "All-in-One" && b0.rows.map((r) => r.id).join(",") === "1,7", "TAG lists every part with the first tag across categories (" + b0.rows.map((r) => r.id).join(",") + ")");
+	const tagDrop = texts(b0).find((f) => String(f.text) === "TAG  All-in-One (2)");
+	expect(tagDrop !== undefined && chevrons(b0).length === 5, "TAG scope shows the tag dropdown TAG  All-in-One (2) with a drawn chevron");
+	expect(texts(b0).some((f) => String(f.text).indexOf("PART \u00B7 TAG: ALL-IN-ONE") >= 0), "list header shows the active tag");
+	b0.onAct("tabdrop", "");
+	const tm = menus[menus.length - 1];
+	expect(menus.length === 1 && tm.items.map((x) => x.label).join("|") === "All-in-One (2)|Ballistic (1)|Cargo Hall (1)", "tag dropdown lists every used tag with its count (" + (tm ? tm.items.map((x) => x.label).join("|") : "") + ")");
+	tm.onPick("tagscope", "Ballistic");
+	expect(b0.scope === "tag" && b0.activeTag === "Ballistic" && b0.rows.map((r) => r.id).join(",") === "8", "picking Ballistic lists the parts with that tag");
+	b0.onAct("all", "");
+	menus.length = 0;
+	b0.onAct("maker", "");
+	menus[menus.length - 1].onPick("maker", "Nova Galactic");
+	saved.length = 0;
+	b0.onAct("apply", "");
+	expect(saved.length === 1 && saved[0].length === 1 && saved[0][0].split("\t")[0] === "8" && saved[0][0].split("\t")[1] === "Nova Galactic", "APPLY changes the selected parts of the tag scope (" + JSON.stringify(saved) + ")");
+	b0.onAct("scope", "all");
+	expect(!texts(b0).some((f) => /^(CATEGORY|TAG)  /.test(String(f.text))) && chevrons(b0).length === 4, "ALL shows no category or tag dropdown");
+	expect(texts(b0).some((f) => String(f.text).indexOf("PART \u00B7 ALL CATEGORIES") >= 0), "ALL header reads ALL CATEGORIES");
+
+	// Empty tags: TAG disabled.
+	const bn = make({ noTags: true });
+	expect(!hitIds(bn).includes("scope:tag"), "TAG takes no click when no part has a tag");
+	bn.onAct("scope", "tag");
+	expect(bn.scope === "tab", "a TAG action with no tags is ignored");
+	const tn = find(bn, "TAG");
+	expect(tn !== undefined && tn.alpha < 1, "TAG is dimmed when no part has a tag");
+
+	// 4. Move to category note wraps fully and stays above Will change:.
+	const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
+	for (const lrg of [false, true]) {
+		for (const lang of langs) {
+			for (const size of [[1920, 1080], [1280, 720]]) {
+				const b = make({ lrg, lang, w: size[0], h: size[1] });
+				const note = texts(b).find((f) => String(f.text) === Bulk.statics.phrase(lang, "catNote"));
+				const will = texts(b).find((f) => String(f.text) === Bulk.statics.phrase(lang, "noChanges"));
+				const what = (lrg ? "large-text " : "standard ") + lang + " " + size.join("x") + ": ";
+				expect(note !== undefined && note.wordWrap === true && note.multiline === true, what + "the Move to category note wraps");
+				expect(note !== undefined && note.height >= note.textHeight + 4, what + "the note field is tall enough for all its lines (h " + (note && note.height.toFixed(1)) + ", text " + (note && note.textHeight.toFixed(1)) + ")");
+				expect(note !== undefined && will !== undefined && note.y + note.textHeight <= will.y + 0.5, what + "the note ends above Will change:");
+				const fs2 = texts(b);
+				const under = fs2.filter((f) => f.size() < 13);
+				const out = fs2.filter((f) => f.x < -1 || f.y < -1 || f.x + Math.min(f.width, f.lineWidth) > b.boxW + 2 || f.y + f.height > b.boxH + 2);
+				expect(under.length === 0 && out.length === 0, what + "all text >= 13 px and inside the window (" + under.length + " under, " + out.length + " out)");
+				// Toolbar: scope pills, dropdown, search and buttons do not overlap.
+				const bar = b.hits.filter((h) => h.y >= 60 && h.y < 140 && h.id !== "row");
+				let clash = 0;
+				for (let i = 0; i < bar.length; i++) for (let j = i + 1; j < bar.length; j++) {
+					const a = bar[i], c = bar[j];
+					if (a.x < c.x + c.w - 0.5 && c.x < a.x + a.w - 0.5 && a.y < c.y + c.h - 0.5 && c.y < a.y + a.h - 0.5) clash++;
+				}
+				expect(clash === 0 && bar.every((h) => h.x >= 0 && h.x + h.w <= b.boxW + 0.5), what + "toolbar controls do not overlap or clip (" + clash + " overlaps)");
+			}
+		}
+	}
+});
+
+
+scenario("Bulk Assign browser helpers: tags across categories with counts, tag rows, and the active pill / Find label", () => {
+	const t = load();
+	const b = screen.build(t.Box, t.Browser, [t.kit], false);
+	b.tabName = "Habs";
+	b.rows = [
+		{ id: "1", name: "Hab A", maker: "Deimos", subtype: "All-in-One" },
+		{ id: "2", name: "Hab B", maker: "Deimos", subtype: "Cargo Hall" },
+		{ id: "3", name: "Hab C moved away", maker: "Deimos", subtype: "Ballistic" },
+	];
+	b.catByForm = { "3": "Structural", "9": "Habs" };
+	b.subByForm = { "9": "all-in-one", "8": "Ballistic" };
+	b.partCacheTabs = ["Habs", "Structural"];
+	b.partCache = {
+		Habs: { rows: [{ id: "1", name: "Hab A" }, { id: "2", name: "Hab B" }, { id: "3", name: "Hab C moved away" }] },
+		Structural: { rows: [{ id: "9", name: "Brace moved in" }, { id: "8", name: "Brace stays" }] },
+	};
+	b.customNames = [];
+	b.horizonCat = "";
+	b.browseTab = "";
+	b.ringList = [{ index: 0, name: "Habs" }, { index: 1, name: "Structural" }];
+	b.poolAsked = {};
+	b.seen = {};
+	b.hsb = { callDll: () => "-", note: () => {}, hostClip: () => null, pills: { on: [], onFor() { return this.on; } } };
+	const ids = (arr) => arr.map((r) => String(r.id)).sort().join(",");
+	const tags = b.bulkTags();
+	expect(tags.map((x) => x.name + ":" + x.count).join("|") === "All-in-One:2|Ballistic:1|Cargo Hall:1", "bulkTags lists each used tag once, ignoring case, with its part count (" + JSON.stringify(tags) + ")");
+	expect(ids(b.bulkRows("tag", "ALL-IN-ONE")) === "1,9", "the TAG scope lists parts with that tag across categories, including a part moved in (" + ids(b.bulkRows("tag", "ALL-IN-ONE")) + ")");
+	expect(ids(b.bulkRows("tag", "Ballistic")) === "8", "a part moved to another category is listed once, under its tag (" + ids(b.bulkRows("tag", "Ballistic")) + ")");
+	expect(b.bulkRows("tag", "").length === 0, "the TAG scope with no tag lists nothing");
+	b.findText = "";
+	expect(b.hasBulkFilter() === false && b.bulkFilterLabel() === "", "no pill and no Find text: no bulk filter");
+	b.hsb.pills.on = [{ name: "Deimos" }, { name: "Hab" }];
+	expect(b.hasBulkFilter() === true && b.bulkFilterLabel() === "DEIMOS + HAB", "pills on: the label names them (" + b.bulkFilterLabel() + ")");
+	b.findText = "berth";
+	expect(b.bulkFilterLabel() === 'DEIMOS + HAB \u00B7 "berth"', "pills and Find text: both are named (" + b.bulkFilterLabel() + ")");
+	b.hsb.pills.on = [];
+	expect(b.hasBulkFilter() === true && b.bulkFilterLabel() === '"berth"', "Find text alone counts as a filter (" + b.bulkFilterLabel() + ")");
+});
+
+
 if (failed > 0) {
 	console.log("builder_ui_test FAILED: " + failed + " failed, " + passed + " passed");
 	process.exit(1);

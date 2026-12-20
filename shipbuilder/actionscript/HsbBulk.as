@@ -27,10 +27,16 @@ package
             "title":"BULK ASSIGN",
             "subtitle":"Set Maker, Type, Tag and Category for many parts at once",
             "scope":"SCOPE",
-            "scopeTab":"THIS TAB",
-            "scopeFiltered":"CURRENT PILL / FIND",
-            "scopeAll":"ALL CATEGORIES",
-            "tabPrefix":"TAB",
+            "scopeTab":"CATEGORY",
+            "scopeFiltered":"PILL / FIND",
+            "scopeAll":"ALL",
+            "allCats":"ALL CATEGORIES",
+            "tabPrefix":"CATEGORY",
+            "scopeTag":"TAG",
+            "tagPrefix":"TAG",
+            "noTags":"No parts have a tag yet.",
+            "filterPill":"Pill",
+            "filterFind":"Find",
             "filterHint":"Filter parts...",
             "selectAll":"SELECT ALL",
             "clear":"CLEAR",
@@ -54,7 +60,7 @@ package
             "noneCat":"(none) \u2014 clears the category",
             "custom":"Custom\u2026",
             "newMaker":"Type a new maker\u2026",
-            "catNote":"The parts move to this category in Horizon's list and Find. The game places them from their own tab.",
+            "catNote":"The parts move to this category in Horizon's list and Find. The game places them from their own category.",
             "willChange":"Will change:",
             "noChanges":"No fields set to change yet.",
             "staySame":"Stay as they are on each part:",
@@ -70,10 +76,16 @@ package
             "title":"SAMMELZUWEISUNG",
             "subtitle":"Hersteller, Typ, Tag und Kategorie f\u00fcr viele Teile gleichzeitig festlegen",
             "scope":"BEREICH",
-            "scopeTab":"DIESER TAB",
-            "scopeFiltered":"AKTIVER FILTER / SUCHE",
-            "scopeAll":"ALLE KATEGORIEN",
-            "tabPrefix":"TAB",
+            "scopeTab":"KATEGORIE",
+            "scopeFiltered":"FILTER / SUCHE",
+            "scopeAll":"ALLE",
+            "allCats":"ALLE KATEGORIEN",
+            "tabPrefix":"KATEGORIE",
+            "scopeTag":"TAG",
+            "tagPrefix":"TAG",
+            "noTags":"Noch hat kein Teil einen Tag.",
+            "filterPill":"Filter",
+            "filterFind":"Suche",
             "filterHint":"Teile filtern...",
             "selectAll":"ALLE W\u00c4HLEN",
             "clear":"LEEREN",
@@ -97,7 +109,7 @@ package
             "noneCat":"(keine) \u2014 entfernt Kategorie",
             "custom":"Benutzerdefiniert\u2026",
             "newMaker":"Neuen Hersteller eingeben\u2026",
-            "catNote":"Die Teile erscheinen in dieser Kategorie in Horizons Liste und Suche. Das Spiel platziert sie aus ihrem eigenen Tab.",
+            "catNote":"Die Teile erscheinen in dieser Kategorie in Horizons Liste und Suche. Das Spiel platziert sie aus ihrer eigenen Kategorie.",
             "willChange":"\u00c4ndert sich:",
             "noChanges":"Noch keine Felder ge\u00e4ndert.",
             "staySame":"Bleiben unver\u00e4ndert:",
@@ -113,10 +125,16 @@ package
             "title":"AFFECTATION LOT",
             "subtitle":"D\u00e9finir Fabricant, Type, Tag et Cat\u00e9gorie pour plusieurs pi\u00e8ces",
             "scope":"PORT\u00c9E",
-            "scopeTab":"CET ONGLET",
+            "scopeTab":"CAT\u00c9GORIE",
             "scopeFiltered":"FILTRE / RECHERCHE",
-            "scopeAll":"TOUTES CAT\u00c9GORIES",
-            "tabPrefix":"ONGLET",
+            "scopeAll":"TOUTES",
+            "allCats":"TOUTES CAT\u00c9GORIES",
+            "tabPrefix":"CAT\u00c9GORIE",
+            "scopeTag":"TAG",
+            "tagPrefix":"TAG",
+            "noTags":"Aucune pi\u00e8ce n'a encore de tag.",
+            "filterPill":"Filtre",
+            "filterFind":"Recherche",
             "filterHint":"Filtrer les pi\u00e8ces...",
             "selectAll":"TOUT S\u00c9L.",
             "clear":"EFFACER",
@@ -140,7 +158,7 @@ package
             "noneCat":"(aucun) \u2014 efface la cat\u00e9gorie",
             "custom":"Personnalis\u00e9\u2026",
             "newMaker":"Nouveau fabricant\u2026",
-            "catNote":"Les pi\u00e8ces s'affichent dans cette cat\u00e9gorie dans la liste et la recherche Horizon. Le jeu les place depuis leur onglet d'origine.",
+            "catNote":"Les pi\u00e8ces s'affichent dans cette cat\u00e9gorie dans la liste et la recherche Horizon. Le jeu les place depuis leur cat\u00e9gorie d'origine.",
             "willChange":"Modifications :",
             "noChanges":"Aucun champ modifi\u00e9.",
             "staySame":"Restent inchang\u00e9s :",
@@ -156,10 +174,16 @@ package
             "title":"ASSEGNA IN BLOCCO",
             "subtitle":"Imposta Produttore, Tipo, Tag e Categoria per pi\u00f9 parti",
             "scope":"AMBITO",
-            "scopeTab":"QUESTA SCHEDA",
+            "scopeTab":"CATEGORIA",
             "scopeFiltered":"FILTRO / CERCA",
-            "scopeAll":"TUTTE LE CATEGORIE",
-            "tabPrefix":"SCHEDA",
+            "scopeAll":"TUTTE",
+            "allCats":"TUTTE LE CATEGORIE",
+            "tabPrefix":"CATEGORIA",
+            "scopeTag":"TAG",
+            "tagPrefix":"TAG",
+            "noTags":"Nessuna parte ha ancora un tag.",
+            "filterPill":"Filtro",
+            "filterFind":"Cerca",
             "filterHint":"Filtra parti...",
             "selectAll":"SELEZ. TUTTO",
             "clear":"PULISCI",
@@ -183,7 +207,7 @@ package
             "noneCat":"(nessuno) \u2014 cancella categoria",
             "custom":"Personalizzato\u2026",
             "newMaker":"Nuovo produttore\u2026",
-            "catNote":"Le parti si spostano in questa categoria nella lista e ricerca Horizon. Il gioco le posiziona dalla loro scheda.",
+            "catNote":"Le parti si spostano in questa categoria nella lista e ricerca Horizon. Il gioco le posiziona dalla loro categoria.",
             "willChange":"Cambier\u00e0:",
             "noChanges":"Nessun campo da modificare.",
             "staySame":"Restano invariati:",
@@ -199,10 +223,16 @@ package
             "title":"ASIGNACI\u00d3N MASIVA",
             "subtitle":"Define Fabricante, Tipo, Etiqueta y Categor\u00eda para varias piezas",
             "scope":"ALCANCE",
-            "scopeTab":"ESTA PESTA\u00d1A",
+            "scopeTab":"CATEGOR\u00cdA",
             "scopeFiltered":"FILTRO / BUSCAR",
-            "scopeAll":"TODAS CATEGOR\u00cdAS",
-            "tabPrefix":"PESTA\u00d1A",
+            "scopeAll":"TODAS",
+            "allCats":"TODAS LAS CATEGOR\u00cdAS",
+            "tabPrefix":"CATEGOR\u00cdA",
+            "scopeTag":"ETIQUETA",
+            "tagPrefix":"ETIQUETA",
+            "noTags":"Ninguna pieza tiene etiqueta todav\u00eda.",
+            "filterPill":"Filtro",
+            "filterFind":"Buscar",
             "filterHint":"Filtrar piezas...",
             "selectAll":"SELEC. TODO",
             "clear":"LIMPIAR",
@@ -226,7 +256,7 @@ package
             "noneCat":"(ninguno) \u2014 borra la categor\u00eda",
             "custom":"Personalizado\u2026",
             "newMaker":"Nuevo fabricante\u2026",
-            "catNote":"Las piezas se mueven a esta categor\u00eda en la lista y b\u00fasqueda de Horizon. El juego las coloca desde su propia pesta\u00f1a.",
+            "catNote":"Las piezas se mueven a esta categor\u00eda en la lista y b\u00fasqueda de Horizon. El juego las coloca desde su propia categor\u00eda.",
             "willChange":"Cambiar\u00e1:",
             "noChanges":"Ning\u00fan campo marcado para cambiar.",
             "staySame":"Se mantienen igual:",
@@ -242,10 +272,16 @@ package
             "title":"ASIGNACI\u00d3N MASIVA",
             "subtitle":"Define Fabricante, Tipo, Etiqueta y Categor\u00eda para varias piezas",
             "scope":"ALCANCE",
-            "scopeTab":"ESTA PESTA\u00d1A",
+            "scopeTab":"CATEGOR\u00cdA",
             "scopeFiltered":"FILTRO / BUSCAR",
-            "scopeAll":"TODAS CATEGOR\u00cdAS",
-            "tabPrefix":"PESTA\u00d1A",
+            "scopeAll":"TODAS",
+            "allCats":"TODAS LAS CATEGOR\u00cdAS",
+            "tabPrefix":"CATEGOR\u00cdA",
+            "scopeTag":"ETIQUETA",
+            "tagPrefix":"ETIQUETA",
+            "noTags":"Ninguna pieza tiene etiqueta todav\u00eda.",
+            "filterPill":"Filtro",
+            "filterFind":"Buscar",
             "filterHint":"Filtrar piezas...",
             "selectAll":"SELEC. TODO",
             "clear":"LIMPIAR",
@@ -269,7 +305,7 @@ package
             "noneCat":"(ninguno) \u2014 borra la categor\u00eda",
             "custom":"Personalizado\u2026",
             "newMaker":"Nuevo fabricante\u2026",
-            "catNote":"Las piezas se mueven a esta categor\u00eda en la lista y b\u00fasqueda de Horizon. El juego las coloca desde su propia pesta\u00f1a.",
+            "catNote":"Las piezas se mueven a esta categor\u00eda en la lista y b\u00fasqueda de Horizon. El juego las coloca desde su propia categor\u00eda.",
             "willChange":"Cambiar\u00e1:",
             "noChanges":"Ning\u00fan campo marcado para cambiar.",
             "staySame":"Se mantienen igual:",
@@ -285,10 +321,16 @@ package
             "title":"\u4e00\u62ec\u5272\u308a\u5f53\u3066",
             "subtitle":"\u8907\u6570\u306e\u30d1\u30fc\u30c4\u306b\u30e1\u30fc\u30ab\u30fc\u30fb\u30bf\u30a4\u30d7\u30fb\u30bf\u30b0\u30fb\u30ab\u30c6\u30b4\u30ea\u3092\u307e\u3068\u3081\u3066\u8a2d\u5b9a",
             "scope":"\u7bc4\u56f2",
-            "scopeTab":"\u3053\u306e\u30bf\u30d6",
-            "scopeFiltered":"\u73fe\u5728\u306e\u30d5\u30a3\u30eb\u30bf / \u691c\u7d22",
-            "scopeAll":"\u3059\u3079\u3066\u306e\u30ab\u30c6\u30b4\u30ea",
-            "tabPrefix":"\u30bf\u30d6",
+            "scopeTab":"\u30ab\u30c6\u30b4\u30ea",
+            "scopeFiltered":"\u30d5\u30a3\u30eb\u30bf / \u691c\u7d22",
+            "scopeAll":"\u3059\u3079\u3066",
+            "allCats":"\u3059\u3079\u3066\u306e\u30ab\u30c6\u30b4\u30ea",
+            "tabPrefix":"\u30ab\u30c6\u30b4\u30ea",
+            "scopeTag":"\u30bf\u30b0",
+            "tagPrefix":"\u30bf\u30b0",
+            "noTags":"\u30bf\u30b0\u306e\u3042\u308b\u30d1\u30fc\u30c4\u306f\u307e\u3060\u3042\u308a\u307e\u305b\u3093\u3002",
+            "filterPill":"\u30d5\u30a3\u30eb\u30bf",
+            "filterFind":"\u691c\u7d22",
             "filterHint":"\u30d1\u30fc\u30c4\u3092\u7d5e\u308a\u8fbc\u307f...",
             "selectAll":"\u3059\u3079\u3066\u9078\u629e",
             "clear":"\u30af\u30ea\u30a2",
@@ -312,7 +354,7 @@ package
             "noneCat":"(\u306a\u3057) \u2014 \u30ab\u30c6\u30b4\u30ea\u3092\u30af\u30ea\u30a2",
             "custom":"\u30ab\u30b9\u30bf\u30e0\u2026",
             "newMaker":"\u65b0\u3057\u3044\u30e1\u30fc\u30ab\u30fc\u3092\u5165\u529b\u2026",
-            "catNote":"\u30d1\u30fc\u30c4\u306fHorizon\u306e\u4e00\u89a7\u3068\u691c\u7d22\u3067\u3053\u306e\u30ab\u30c6\u30b4\u30ea\u306b\u79fb\u52d5\u3057\u307e\u3059\u3002\u30b2\u30fc\u30e0\u306f\u5143\u306e\u30bf\u30d6\u304b\u3089\u914d\u7f6e\u3057\u307e\u3059\u3002",
+            "catNote":"\u30d1\u30fc\u30c4\u306fHorizon\u306e\u4e00\u89a7\u3068\u691c\u7d22\u3067\u3053\u306e\u30ab\u30c6\u30b4\u30ea\u306b\u79fb\u52d5\u3057\u307e\u3059\u3002\u30b2\u30fc\u30e0\u306f\u5143\u306e\u30ab\u30c6\u30b4\u30ea\u304b\u3089\u914d\u7f6e\u3057\u307e\u3059\u3002",
             "willChange":"\u5909\u66f4\u5185\u5bb9:",
             "noChanges":"\u5909\u66f4\u3059\u308b\u9805\u76ee\u304c\u3042\u308a\u307e\u305b\u3093\u3002",
             "staySame":"\u5909\u66f4\u3057\u306a\u3044\u9805\u76ee:",
@@ -328,10 +370,16 @@ package
             "title":"PRZYPISZ ZBIORCZO",
             "subtitle":"Ustaw Producenta, Typ, Tag i Kategori\u0119 dla wielu cz\u0119\u015bci",
             "scope":"ZAKRES",
-            "scopeTab":"TA KARTA",
-            "scopeFiltered":"AKTYWNY FILTR / SZUKAJ",
-            "scopeAll":"WSZYSTKIE KATEGORIE",
-            "tabPrefix":"KARTA",
+            "scopeTab":"KATEGORIA",
+            "scopeFiltered":"FILTR / SZUKAJ",
+            "scopeAll":"WSZYSTKIE",
+            "allCats":"WSZYSTKIE KATEGORIE",
+            "tabPrefix":"KATEGORIA",
+            "scopeTag":"TAG",
+            "tagPrefix":"TAG",
+            "noTags":"\u017badna cz\u0119\u015b\u0107 nie ma jeszcze tagu.",
+            "filterPill":"Filtr",
+            "filterFind":"Szukaj",
             "filterHint":"Filtruj cz\u0119\u015bci...",
             "selectAll":"ZAZN. WSZ.",
             "clear":"WYCZY\u015a\u0106",
@@ -355,7 +403,7 @@ package
             "noneCat":"(brak) \u2014 czy\u015bci kategori\u0119",
             "custom":"W\u0142asny\u2026",
             "newMaker":"Nowy producent\u2026",
-            "catNote":"Cz\u0119\u015bci przenosz\u0105 si\u0119 do tej kategorii na li\u015bcie i w wyszukiwarce Horizon. Gra umieszcza je z w\u0142asnej karty.",
+            "catNote":"Cz\u0119\u015bci przenosz\u0105 si\u0119 do tej kategorii na li\u015bcie i w wyszukiwarce Horizon. Gra umieszcza je z ich w\u0142asnej kategorii.",
             "willChange":"Zmiany:",
             "noChanges":"Brak p\u00f3l do zmiany.",
             "staySame":"Bez zmian:",
@@ -371,10 +419,16 @@ package
             "title":"ATRIBUIR EM LOTE",
             "subtitle":"Defina Fabricante, Tipo, Tag e Categoria para v\u00e1rias pe\u00e7as",
             "scope":"ESCOPO",
-            "scopeTab":"ESTA ABA",
+            "scopeTab":"CATEGORIA",
             "scopeFiltered":"FILTRO / BUSCA",
-            "scopeAll":"TODAS CATEGORIAS",
-            "tabPrefix":"ABA",
+            "scopeAll":"TODAS",
+            "allCats":"TODAS AS CATEGORIAS",
+            "tabPrefix":"CATEGORIA",
+            "scopeTag":"TAG",
+            "tagPrefix":"TAG",
+            "noTags":"Nenhuma pe\u00e7a tem tag ainda.",
+            "filterPill":"Filtro",
+            "filterFind":"Busca",
             "filterHint":"Filtrar pe\u00e7as...",
             "selectAll":"SELEC. TUDO",
             "clear":"LIMPAR",
@@ -398,7 +452,7 @@ package
             "noneCat":"(nenhum) \u2014 limpa categoria",
             "custom":"Personalizado\u2026",
             "newMaker":"Novo fabricante\u2026",
-            "catNote":"As pe\u00e7as v\u00e3o para esta categoria na lista e busca do Horizon. O jogo as coloca pela aba original.",
+            "catNote":"As pe\u00e7as v\u00e3o para esta categoria na lista e busca do Horizon. O jogo as coloca pela categoria original.",
             "willChange":"Vai mudar:",
             "noChanges":"Nenhum campo alterado.",
             "staySame":"Permanecem iguais:",
@@ -414,10 +468,16 @@ package
             "title":"\u6279\u91cf\u5206\u914d",
             "subtitle":"\u4e00\u6b21\u4e3a\u591a\u4e2a\u90e8\u4ef6\u8bbe\u7f6e\u5236\u9020\u5546\u3001\u7c7b\u578b\u3001\u6807\u7b7e\u548c\u5206\u7c7b",
             "scope":"\u8303\u56f4",
-            "scopeTab":"\u5f53\u524d\u6807\u7b7e",
-            "scopeFiltered":"\u5f53\u524d\u7b5b\u9009 / \u641c\u7d22",
-            "scopeAll":"\u6240\u6709\u5206\u7c7b",
-            "tabPrefix":"\u6807\u7b7e",
+            "scopeTab":"\u5206\u7c7b",
+            "scopeFiltered":"\u7b5b\u9009 / \u641c\u7d22",
+            "scopeAll":"\u5168\u90e8",
+            "allCats":"\u6240\u6709\u5206\u7c7b",
+            "tabPrefix":"\u5206\u7c7b",
+            "scopeTag":"\u6807\u7b7e",
+            "tagPrefix":"\u6807\u7b7e",
+            "noTags":"\u5c1a\u65e0\u90e8\u4ef6\u8bbe\u7f6e\u6807\u7b7e\u3002",
+            "filterPill":"\u7b5b\u9009",
+            "filterFind":"\u641c\u7d22",
             "filterHint":"\u7b5b\u9009\u90e8\u4ef6...",
             "selectAll":"\u5168\u9009",
             "clear":"\u6e05\u7a7a",
@@ -441,7 +501,7 @@ package
             "noneCat":"(\u65e0) \u2014 \u6e05\u9664\u5206\u7c7b",
             "custom":"\u81ea\u5b9a\u4e49\u2026",
             "newMaker":"\u8f93\u5165\u65b0\u5236\u9020\u5546\u2026",
-            "catNote":"\u90e8\u4ef6\u5c06\u5728 Horizon \u5217\u8868\u548c\u641c\u7d22\u4e2d\u79fb\u5230\u6b64\u5206\u7c7b\u3002\u6e38\u620f\u4ecd\u4ece\u539f\u6807\u7b7e\u653e\u7f6e\u5b83\u4eec\u3002",
+            "catNote":"\u90e8\u4ef6\u5c06\u5728 Horizon \u5217\u8868\u548c\u641c\u7d22\u4e2d\u79fb\u5230\u6b64\u5206\u7c7b\u3002\u6e38\u620f\u4ecd\u4ece\u539f\u5206\u7c7b\u653e\u7f6e\u5b83\u4eec\u3002",
             "willChange":"\u5c06\u66f4\u6539:",
             "noChanges":"\u5c1a\u672a\u8bbe\u7f6e\u8981\u66f4\u6539\u7684\u5b57\u6bb5\u3002",
             "staySame":"\u4fdd\u6301\u4e0d\u53d8:",
@@ -478,6 +538,8 @@ package
       private var lang:String = "";
       private var scope:String = "tab";
       private var activeTab:String = "";
+      // The tag chosen in the TAG scope ("" until the scope is first opened).
+      private var activeTag:String = "";
       private var rows:Array;
       private var checks:Object;
       private var search:String = "";
@@ -513,6 +575,7 @@ package
       private var scopeTabF:TextField;
       private var scopeFiltF:TextField;
       private var scopeAllF:TextField;
+      private var scopeTagF:TextField;
       private var tabDropF:TextField;
       private var searchF:TextField;
       private var selAllF:TextField;
@@ -584,7 +647,16 @@ package
       private function loadRows():Array
       {
          if(this.hsb == null || this.hsb.browser == null) { return []; }
-         if(this.hsb.browser.bulkRows != null) { return this.hsb.browser.bulkRows(this.scope,this.activeTab); }
+         if(this.hsb.browser.bulkRows != null)
+         {
+            if(this.scope == "tag")
+            {
+               var tg:String = this.tagShown();
+               this.activeTag = tg;
+               return tg.length > 0 ? this.hsb.browser.bulkRows("tag",tg) : [];
+            }
+            return this.hsb.browser.bulkRows(this.scope,this.activeTab);
+         }
          return this.hsb.browser.partRows();
       }
 
@@ -595,6 +667,58 @@ package
             return this.hsb.browser.bulkTabs();
          }
          return this.activeTab.length > 0 ? [{"name":this.activeTab,"count":this.rows.length}] : [];
+      }
+
+      // Tags used across all categories, with part counts: [{name, count}].
+      // Asked when the window paints or the tag menu opens, never per frame.
+      private function tagList():Array
+      {
+         if(this.hsb != null && this.hsb.browser != null && this.hsb.browser.bulkTags != null)
+         {
+            var got:Array = this.hsb.browser.bulkTags();
+            return got != null ? got : [];
+         }
+         return [];
+      }
+
+      // The tag the TAG scope lists: the chosen one while it is still used, else the first.
+      private function tagShown():String
+      {
+         var tags:Array = this.tagList();
+         var i:int = 0;
+         while(i < tags.length)
+         {
+            if(String(tags[i].name) == this.activeTag) { return this.activeTag; }
+            i++;
+         }
+         return tags.length > 0 ? String(tags[0].name) : "";
+      }
+
+      private function tagCountFor(param1:String):int
+      {
+         var tags:Array = this.tagList();
+         var i:int = 0;
+         while(i < tags.length)
+         {
+            if(String(tags[i].name) == param1) { return int(tags[i].count); }
+            i++;
+         }
+         return 0;
+      }
+
+      // True while a pill or Find text is active in the Parts Window. A browser
+      // without the helper counts as active, so the scope stays usable.
+      private function filterOn():Boolean
+      {
+         if(this.hsb == null || this.hsb.browser == null || this.hsb.browser.hasBulkFilter == null) { return true; }
+         return this.hsb.browser.hasBulkFilter() == true;
+      }
+
+      private function filterLabel():String
+      {
+         if(this.hsb == null || this.hsb.browser == null || this.hsb.browser.bulkFilterLabel == null) { return ""; }
+         var got:String = String(this.hsb.browser.bulkFilterLabel());
+         return got != null ? got : "";
       }
 
       private function tabCountFor(param1:String):int
@@ -655,6 +779,7 @@ package
          this.scopeTabF = k.text(13,HsbKit.TEXT,true,0.6);
          this.scopeFiltF = k.text(13,HsbKit.TEXT,true,0.6);
          this.scopeAllF = k.text(13,HsbKit.TEXT,true,0.6);
+         this.scopeTagF = k.text(13,HsbKit.TEXT,true,0.6);
          this.tabDropF = k.text(13,HsbKit.TEXT);
          this.searchF = k.text(13,HsbKit.TEXT);
          this.selAllF = k.text(13,HsbKit.TEXT,true,0.6);
@@ -678,7 +803,7 @@ package
          this.keyHintsF = k.text(13,HsbKit.MUTED);
          this.cancelF = k.text(13,HsbKit.TEXT,true,1.0);
          this.applyF = k.text(13,HsbKit.INK_ON_ACCENT,true,1.0);
-         var singles:Array = [this.brandF,this.titleF,this.subF,this.closeF,this.scopeLblF,this.scopeTabF,this.scopeFiltF,this.scopeAllF,this.tabDropF,this.searchF,this.selAllF,this.clearF,this.badgeF,this.colLeftF,this.colRightF,this.emptyF,this.panelTitleF,this.panelSubF,this.catNoteF,this.preview1F,this.preview2F,this.saveNoteF,this.keyHintsF,this.cancelF,this.applyF];
+         var singles:Array = [this.brandF,this.titleF,this.subF,this.closeF,this.scopeLblF,this.scopeTabF,this.scopeFiltF,this.scopeAllF,this.scopeTagF,this.tabDropF,this.searchF,this.selAllF,this.clearF,this.badgeF,this.colLeftF,this.colRightF,this.emptyF,this.panelTitleF,this.panelSubF,this.catNoteF,this.preview1F,this.preview2F,this.saveNoteF,this.keyHintsF,this.cancelF,this.applyF];
          var s:int = 0;
          while(s < singles.length) { this.addChild(singles[s] as TextField); s++; }
          this.fieldLblF = [];
@@ -813,8 +938,19 @@ package
          k.fit(this.scopeFiltF);
          k.put(this.scopeAllF,this.tr("scopeAll"));
          k.fit(this.scopeAllF);
+         k.put(this.scopeTagF,this.tr("scopeTag"));
+         k.fit(this.scopeTagF);
          var tabShownName:String = this.activeTab.length > 0 ? this.activeTab : this.tr("scopeTab");
-         var tabLabel:String = this.tr("tabPrefix") + "  " + tabShownName + " (" + this.tabCountFor(this.activeTab) + ") \u25BE";
+         var tagsUsed:Array = this.tagList();
+         var hasTags:Boolean = tagsUsed.length > 0;
+         var filtOn:Boolean = this.filterOn();
+         if(this.scope == "filtered" && !filtOn) { this.scope = "tab"; this.rows = this.loadRows(); }
+         if(this.scope == "tag" && !hasTags) { this.scope = "tab"; this.rows = this.loadRows(); }
+         var tagShownName:String = this.scope == "tag" ? this.tagShown() : "";
+         // The scope dropdown shows the category while CATEGORY is active and the tag
+         // while TAG is active. Its chevron is drawn (chevD), not a font glyph.
+         var dropShown:Boolean = this.scope == "tab" || this.scope == "tag";
+         var tabLabel:String = this.scope == "tag" ? this.tr("tagPrefix") + "  " + tagShownName + " (" + this.tagCountFor(tagShownName) + ")" : this.tr("tabPrefix") + "  " + tabShownName + " (" + this.tabCountFor(this.activeTab) + ")";
          k.put(this.tabDropF,tabLabel);
          k.fit(this.tabDropF);
          k.put(this.selAllF,this.tr("selectAll"));
@@ -827,13 +963,15 @@ package
          var pTabW:Number = Math.ceil(this.scopeTabF.width + 18);
          var pFiltW:Number = Math.ceil(this.scopeFiltF.width + 18);
          var pAllW:Number = Math.ceil(this.scopeAllF.width + 18);
-         var tDropW:Number = Math.min(210,Math.ceil(this.tabDropF.width + 20));
+         var pTagW:Number = Math.ceil(this.scopeTagF.width + 18);
+         var chevRoom:Number = 26;
+         var tDropW:Number = dropShown ? Math.min(230,Math.ceil(this.tabDropF.width + 12 + chevRoom)) : 0;
          var sAllW:Number = Math.ceil(this.selAllF.width + 18);
          var clrW:Number = Math.ceil(this.clearF.width + 18);
          var bdgW:Number = Math.ceil(this.badgeF.width + 22);
          var minSearchW:Number = 130;
          var availBar:Number = w - pad * 2;
-         var scopeGroupW:Number = Math.ceil(this.scopeLblF.width) + 8 + pTabW + 4 + pFiltW + 4 + pAllW + 8 + tDropW;
+         var scopeGroupW:Number = Math.ceil(this.scopeLblF.width) + 8 + pTabW + 4 + pTagW + 4 + pFiltW + 4 + pAllW + (dropShown ? 8 + tDropW : 0);
          var rightGroupW:Number = minSearchW + 8 + sAllW + 6 + clrW + 10 + bdgW;
          var twoRows:Boolean = scopeGroupW + 8 + rightGroupW > availBar;
 
@@ -846,38 +984,48 @@ package
 
          // Scope pills
          var scopeDefs:Array = [
-            {"id":"tab","f":this.scopeTabF,"w":pTabW},
-            {"id":"filtered","f":this.scopeFiltF,"w":pFiltW},
-            {"id":"all","f":this.scopeAllF,"w":pAllW}
+            {"id":"tab","f":this.scopeTabF,"w":pTabW,"on":true},
+            {"id":"tag","f":this.scopeTagF,"w":pTagW,"on":hasTags},
+            {"id":"filtered","f":this.scopeFiltF,"w":pFiltW,"on":filtOn},
+            {"id":"all","f":this.scopeAllF,"w":pAllW,"on":true}
          ];
          var si:int = 0;
          while(si < scopeDefs.length)
          {
             var sd:Object = scopeDefs[si];
             var sAct:Boolean = this.scope == String(sd.id);
+            var sOn:Boolean = sd.on == true;
             var sw:Number = Number(sd.w);
             var sf:TextField = sd.f as TextField;
-            k.fill(g,cx,barY,sw,barH,6,sAct ? k.accent : HsbKit.TEXT,sAct ? 0.16 : 0.04);
-            k.outline(g,cx,barY,sw,barH,6,sAct ? k.accent : HsbKit.TEXT,sAct ? 0.7 : 0.16,1);
-            this.setTone(sf,sAct ? k.accent : HsbKit.LABEL);
+            k.fill(g,cx,barY,sw,barH,6,sAct ? k.accent : HsbKit.TEXT,sAct ? 0.16 : (sOn ? 0.04 : 0.02));
+            k.outline(g,cx,barY,sw,barH,6,sAct ? k.accent : HsbKit.TEXT,sAct ? 0.7 : (sOn ? 0.16 : 0.08),1);
+            this.setTone(sf,sAct ? k.accent : (sOn ? HsbKit.LABEL : HsbKit.MUTED));
+            sf.alpha = sOn ? 1 : 0.45;
             sf.x = cx + (sw - sf.width) / 2;
             sf.y = barY + (barH - sf.height) / 2;
-            this.hit(cx,barY,sw,barH,"scope",String(sd.id));
+            // A disabled scope (no tag used yet, or no pill or Find active) takes no click.
+            if(sOn) { this.hit(cx,barY,sw,barH,"scope",String(sd.id)); }
             cx += sw + 4;
             si++;
          }
          cx += 4;
 
-         // TAB dropdown pill
-         var tabMaxW:Number = twoRows ? Math.max(100,w - pad - bdgW - 10 - cx) : tDropW;
-         var tdW:Number = Math.min(tDropW,tabMaxW);
-         k.fit(this.tabDropF,Math.max(50,tdW - 18));
-         k.fill(g,cx,barY,tdW,barH,6,HsbKit.FIELD,1);
-         k.outline(g,cx,barY,tdW,barH,6,this.scope == "tab" ? k.accent : HsbKit.TEXT,this.scope == "tab" ? 0.45 : 0.22,1);
-         this.tabDropF.x = cx + 10;
-         this.tabDropF.y = barY + (barH - this.tabDropF.height) / 2;
-         this.hit(cx,barY,tdW,barH,"tabdrop");
-         this.dropBox["tabdrop"] = {"x":cx,"y":barY + barH + 4,"w":tdW};
+         // CATEGORY or TAG dropdown pill
+         var tdW:Number = 0;
+         this.tabDropF.visible = dropShown;
+         if(dropShown)
+         {
+            var tabMaxW:Number = twoRows ? Math.max(100,w - pad - bdgW - 10 - cx) : tDropW;
+            tdW = Math.min(tDropW,tabMaxW);
+            k.fit(this.tabDropF,Math.max(50,tdW - 10 - chevRoom));
+            k.fill(g,cx,barY,tdW,barH,6,HsbKit.FIELD,1);
+            k.outline(g,cx,barY,tdW,barH,6,k.accent,0.45,1);
+            this.tabDropF.x = cx + 10;
+            this.tabDropF.y = barY + (barH - this.tabDropF.height) / 2;
+            k.icon(g,"chevD",cx + tdW - chevRoom + 4,barY + (barH - 14) / 2,14,HsbKit.LABEL,1);
+            this.hit(cx,barY,tdW,barH,"tabdrop");
+            this.dropBox["tabdrop"] = {"x":cx,"y":barY + barH + 4,"w":tdW};
+         }
 
          // N SELECTED badge (always right-aligned on row 1)
          var bdgX:Number = w - pad - bdgW;
@@ -889,7 +1037,7 @@ package
 
          // Search + SELECT ALL + CLEAR
          var sBarY:Number = twoRows ? barY + barH + 8 : barY;
-         var sBarX:Number = twoRows ? pad : cx + tdW + 8;
+         var sBarX:Number = twoRows ? pad : cx + tdW + (dropShown ? 8 : 0);
          var sBarEnd:Number = twoRows ? w - pad : bdgX - 10;
          var clrX:Number = sBarEnd - clrW;
          var sAllX:Number = clrX - 6 - sAllW;
@@ -942,13 +1090,20 @@ package
          var maxScroll:int = list.length > visRows ? list.length - visRows : 0;
          if(this.scroll > maxScroll) { this.scroll = maxScroll; }
 
-         var scopeTitle:String = this.scope == "all" ? this.tr("scopeAll") : (this.scope == "filtered" ? this.tr("scopeFiltered") : tabShownName.toUpperCase());
-         k.put(this.colLeftF,this.tr("colSelect") + "   " + this.tr("colPart") + " \u00B7 " + scopeTitle);
-         k.fit(this.colLeftF,leftW * 0.55);
-         this.colLeftF.x = pad + 4;
-         this.colLeftF.y = bodyY;
+         var scopeTitle:String = this.tr("tabPrefix") + ": " + tabShownName.toUpperCase();
+         if(this.scope == "all") { scopeTitle = this.tr("allCats"); }
+         else if(this.scope == "tag") { scopeTitle = this.tr("tagPrefix") + ": " + tagShownName.toUpperCase(); }
+         else if(this.scope == "filtered")
+         {
+            var fl2:String = this.filterLabel();
+            scopeTitle = this.tr("scopeFiltered") + (fl2.length > 0 ? ": " + fl2 : "");
+         }
          k.put(this.colRightF,this.tr("colCurrent"));
          k.fit(this.colRightF,leftW * 0.44);
+         k.put(this.colLeftF,this.tr("colSelect") + "   " + this.tr("colPart") + " \u00B7 " + scopeTitle);
+         k.fit(this.colLeftF,Math.max(leftW * 0.55,leftW - 12 - this.colRightF.width - 10));
+         this.colLeftF.x = pad + 4;
+         this.colLeftF.y = bodyY;
          this.colRightF.x = pad + leftW - this.colRightF.width - 8;
          this.colRightF.y = bodyY;
          k.hline(g,pad,bodyY + 22,leftW,HsbKit.TEXT,0.1);
@@ -1069,7 +1224,7 @@ package
          if(list.length == 0)
          {
             this.emptyF.visible = true;
-            k.put(this.emptyF,this.tr("empty"));
+            k.put(this.emptyF,this.scope == "tag" && this.tagList().length == 0 ? this.tr("noTags") : this.tr("empty"));
             k.fit(this.emptyF,leftW - 24);
             this.emptyF.x = pad + 12;
             this.emptyF.y = listTop + 16;
@@ -1125,8 +1280,9 @@ package
             fl.y = ry2 + (32 - fl.height) / 2;
             k.fill(g,boxX,ry2,boxW,32,6,HsbKit.FIELD,1);
             k.outline(g,boxX,ry2,boxW,32,6,changed ? k.accent : HsbKit.TEXT,changed ? 0.65 : 0.22,1);
-            k.put(fv,String(dd.val) + "  \u25BE");
-            k.fit(fv,Math.max(40,boxW - 18));
+            k.put(fv,String(dd.val));
+            k.fit(fv,Math.max(40,boxW - 10 - 26));
+            k.icon(g,"chevD",boxX + boxW - 22,ry2 + (32 - 14) / 2,14,changed ? k.accent : HsbKit.LABEL,1);
             this.setTone(fv,changed ? k.accent : HsbKit.MUTED);
             fv.x = boxX + 10;
             fv.y = ry2 + (32 - fv.height) / 2;
@@ -1137,22 +1293,25 @@ package
          }
 
          // Category helper note
+         // The note wraps inside the dropdown width. Its field is only one line tall
+         // by default, so its height follows the wrapped text.
          k.put(this.catNoteF,this.tr("catNote"));
          this.catNoteF.width = boxW;
+         this.catNoteF.height = Math.ceil(this.catNoteF.textHeight) + 6;
          this.catNoteF.x = boxX;
          this.catNoteF.y = ry2 - 4;
-         ry2 += Math.ceil(this.catNoteF.textHeight) + 16;
+         ry2 += Math.ceil(this.catNoteF.height) + 12;
 
          // Live "Will change:" preview summary
          var chParts:Array = [];
          var keepParts:Array = [];
-         if(this.makerMode != "keep") { chParts.push(this.tr("maker") + " \u2192 " + this.fieldShown(this.makerMode,this.makerVal,this.tr("none"))); }
+         if(this.makerMode != "keep") { chParts.push(this.tr("maker") + " -> " + this.fieldShown(this.makerMode,this.makerVal,this.tr("none"))); }
          else { keepParts.push(this.tr("maker")); }
-         if(this.typeMode != "keep") { chParts.push(this.tr("type") + " \u2192 " + this.fieldShown(this.typeMode,this.typeVal,this.tr("none"))); }
+         if(this.typeMode != "keep") { chParts.push(this.tr("type") + " -> " + this.fieldShown(this.typeMode,this.typeVal,this.tr("none"))); }
          else { keepParts.push(this.tr("type")); }
-         if(this.tagMode != "keep") { chParts.push(this.tr("tag") + " \u2192 " + this.fieldShown(this.tagMode,this.tagVal,this.tr("none"))); }
+         if(this.tagMode != "keep") { chParts.push(this.tr("tag") + " -> " + this.fieldShown(this.tagMode,this.tagVal,this.tr("none"))); }
          else { keepParts.push(this.tr("tag")); }
-         if(this.catMode != "keep") { chParts.push(this.tr("moveCat") + " \u2192 " + this.fieldShown(this.catMode,this.catVal,this.tr("none"))); }
+         if(this.catMode != "keep") { chParts.push(this.tr("moveCat") + " -> " + this.fieldShown(this.catMode,this.catVal,this.tr("none"))); }
          else { keepParts.push(this.tr("moveCat")); }
 
          var prevTop:Number = Math.max(ry2,bodyY + bodyH - 86);
@@ -1227,6 +1386,39 @@ package
             param1.anchorX = this.x + 80;
             param1.anchorY = this.y + 100;
          }
+      }
+
+      // Purpose: tag menu of the TAG scope: every tag used across categories, with
+      //    its part count. Picking one lists every part with that tag.
+      // Dependencies: tagList, HsbDialog.menuLater.
+      // Author: Moragar. Last modified: 2026-12-20.
+      private function openTagScopeMenu():void
+      {
+         var tags:Array = this.tagList();
+         if(tags.length == 0) { return; }
+         var cur:String = this.tagShown();
+         var items:Array = [];
+         var i:int = 0;
+         while(i < tags.length)
+         {
+            var nm:String = String(tags[i].name);
+            items.push({"label":nm + " (" + int(tags[i].count) + ")","id":"tagscope","data":nm,"on":nm == cur});
+            i++;
+         }
+         var self:HsbBulk = this;
+         HsbDialog.menuLater(this.kit,this.hsb,this.tr("tagPrefix"),items,function(param1:String, param2:*):void
+         {
+            self.scope = "tag";
+            self.activeTag = String(param2);
+            self.scroll = 0;
+            self.rowAt = 0;
+            self.saveNote = "";
+            self.rows = self.loadRows();
+            self.paint();
+         },function(param9:HsbDialog):void
+         {
+            self.anchorMenu(param9,"tabdrop");
+         });
       }
 
       private function openTabMenu():void
@@ -1444,6 +1636,8 @@ package
          this.saveNote = "";
          if(param1 == "scope")
          {
+            if(String(param2) == "filtered" && !this.filterOn()) { this.paint(); return; }
+            if(String(param2) == "tag" && this.tagList().length == 0) { this.paint(); return; }
             this.scope = String(param2);
             this.scroll = 0;
             this.rowAt = 0;
@@ -1451,7 +1645,12 @@ package
             this.paint();
             return;
          }
-         if(param1 == "tabdrop") { this.openTabMenu(); return; }
+         if(param1 == "tabdrop")
+         {
+            if(this.scope == "tag") { this.openTagScopeMenu(); }
+            else { this.openTabMenu(); }
+            return;
+         }
          if(param1 == "all") { this.setAll(true); return; }
          if(param1 == "none") { this.clearAll(); return; }
          if(param1 == "row")
