@@ -6442,6 +6442,7 @@
             case "GameCardTitle": return "Small label above the game's other notices. None shows just the message. Data or Misc adds that label. Applies from the next message.";
             case "AccentColor": return "Color of highlights, switches, selected rows, and this window. Pick a named color for a ready-made look, or Custom to mix your own. The whole settings screen follows this color as soon as you change it. Use a brighter accent if cards feel hard to see, or a calmer one for long play sessions.";
             case "AccentHex": return "Your own accent color as six digits (red, green, then blue). Type them after the hash. An incomplete or invalid color keeps the last good one. Use this when none of the named colors match what you want. This is not a file name and not a setting key — it is only the color.";
+            case "SpeakerHex": return "Your own speaker name color as six digits (red, green, then blue). Type them after the hash. An incomplete or invalid color keeps the last good one. The speaker name uses it when Speaker Name Color is Custom. The HUD accent does not change.";
             case "CardColor": return "Fill color of HUD cards and this window. Pick a named color, or Custom to mix your own. Light fills switch the text to dark so labels stay readable. Use a dark fill for night scenes and a light fill if you want a paper look.";
             case "CardOpacity": return "How solid HUD cards are. Values above 1.00 stay fully solid and then push the fill darker or brighter. This is not the same as Card background.";
             case "CardBgOpacity": return "How see-through the card fill is, from clear at 0 to solid at 100. This is direct transparency and is separate from Card opacity, which can go above 1.00.";
@@ -6664,7 +6665,7 @@
             if((k == "PerfMode" || k == "PerfDump") && !this.hz51On("PerfDiag"))
             {
                mute = true;
-               r.note = "Turn on Advanced Performance Timing first. Your saved choice is kept.";
+               r.note = "Turn on Advanced Performance Timing first. These turn off with it.";
                r.n13 = true;
             }
             if(!locked && mute)
@@ -7307,7 +7308,7 @@
             return this.hz51WrapMod(rows, "comms", miss);
          }
          if(id == "sub") { keys = ["Subtitles","SubSize","SubWidth","SubBgOpacity","SubPosition","SubOffsetY","SubOffsetX","SubAlign","SubCard","TxtColIdx","KeepInDialogue","FixedInDialogue","SubMaxLines","SubFont"]; }
-         else if(id == "spk") { keys = ["ShowSpeaker","SpkColIdx","SpeakerCard"]; }
+         else if(id == "spk") { keys = ["ShowSpeaker","SpkColIdx","SpeakerHex","SpeakerCard"]; }
          else if(id == "dly") { keys = ["Dialogue","DlgLayout","DlgVisible","DlgMoreHint","DlgScale","DlgOffsetX","DlgOffsetY"]; }
          else if(id == "dlap") { keys = ["DlgTextSize","DlgFont","DlgCard","DlgBgColor","DlgBgOpacity","DlgTxtIdx","DlgAnim"]; }
          else { keys = ["DlgNumberKeys","DlgWheel","DlgHoverScroll","DlgInputDelay","DlgRolloverSound","DlgButtonBar","DlgQuickPickHint","DlgSelectHint"]; }
@@ -7667,6 +7668,7 @@
          else if(this.hzSetHexK == "AfflictionColorHex") { this.hzAfColHex = n; this.hzSetPend.AfflictionColorMode = 1; }
          else if(this.hzSetHexK == "AfflictionColorGoodHex") { this.hzAfColGood = n; this.hzSetPend.AfflictionColorMode = 1; }
          else if(this.hzSetHexK == "AfflictionSustenanceColorHex") { this.hzAfSusHex = n; this.hzSetPend.AfflictionSustenanceColor = 1; }
+         else if(this.hzSetHexK == "SpeakerHex") { this.hzSetPend.SpkColIdx = this.hz31SpkPal().length - 1; }
          this.hzSetLive(this.hzSetPend);
       }
       private function hz51QmClear() : void
@@ -8875,7 +8877,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(k.indexOf("QuickMenu") == 0) { return "qm"; }
          if(k.indexOf("XpToast") == 0) { return "xp"; }
          if(k.indexOf("MissionToast") == 0 || k == "ReactionCard" || k == "GameCardTitle") { return "toast"; }
-         if(k == "ShowSpeaker" || k == "SpeakerCard" || k == "SpkColIdx") { return "speaker"; }
+         if(k == "ShowSpeaker" || k == "SpeakerCard" || k == "SpkColIdx" || k == "SpeakerHex") { return "speaker"; }
          if(k == "Subtitles" || k.indexOf("Sub") == 0 || k == "TxtColIdx" || k == "KeepInDialogue" || k == "FixedInDialogue") { return "subtitle"; }
          if(k == "Dialogue" || k.indexOf("Dlg") == 0) { return "dialogue"; }
          if(k.indexOf("Scan") == 0 || (k.indexOf("Hide") == 0 && k.indexOf("Scan") > 0) || k == "DimTraitPopupDuringBioscan" || k == "TraitPopupDim" || k == "HideQuestPopupsWhileScanning" || k == "HideMainHudWhileScanning" || k == "HideWatchWhileScanning") { return "scanner"; }
@@ -9217,7 +9219,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hz51PvSubtitle(b:Sprite, g:*, T:Object, acc:uint, x:Number, y:Number, w:Number, h:Number, p:Object, k:String) : void
       {
          if(k == "Subtitles" && !this.hz51On("Subtitles")) { this.hz51PvOff(b,T,x,y,w,h,"Game subtitles"); return; }
-         if(!this.hz51On("Subtitles") && k != "Subtitles" && k != "ShowSpeaker" && k != "SpeakerCard" && k != "SpkColIdx") { this.hz51PvOff(b,T,x,y,w,h,"Game subtitles"); return; }
+         if(!this.hz51On("Subtitles") && k != "Subtitles" && k != "ShowSpeaker" && k != "SpeakerCard" && k != "SpkColIdx" && k != "SpeakerHex") { this.hz51PvOff(b,T,x,y,w,h,"Game subtitles"); return; }
          var widthPct:Number = p != null && !isNaN(Number(p.SubWidth)) ? Number(p.SubWidth) : 70;
          if(widthPct > 1) { widthPct = widthPct / 100; }
          if(isNaN(widthPct) || widthPct <= 0) { widthPct = 0.7; }
@@ -9260,7 +9262,21 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                this.hz34Ring(b,sx - 2,sy - 2,64,14,4,acc,0.8,1);
             }
             var spkCol:uint = acc;
-            try { if(p != null && p.SpkColIdx != undefined) { var spal:Array = HZ_ACCENTS; var si:int = int(p.SpkColIdx); if(spal != null && si >= 0 && si < spal.length) { spkCol = uint(spal[si]); } } } catch(eSpk:Error) { }
+            try
+            {
+               if(p != null && p.SpkColIdx != undefined)
+               {
+                  var si:int = int(p.SpkColIdx);
+                  if(si <= 0) { spkCol = acc; }
+                  else if(si >= 14)
+                  {
+                     var shx:int = this.hzParseHex(String(p.SpeakerHex != undefined ? p.SpeakerHex : ""));
+                     if(shx >= 0) { spkCol = uint(shx); }
+                  }
+                  else if(HZ_ACCENTS != null && si - 1 < HZ_ACCENTS.length) { spkCol = uint(HZ_ACCENTS[si - 1]); }
+               }
+            }
+            catch(eSpk:Error) { }
             this.hz51T(b,"ANDREJA",sx,sy,barW - 16,8,"sb",spkCol,0.8);
             this.hz51T(b,"We should keep moving.",bx + 8,by + 18,barW - 16,fs,"rg",uint(T.txt),0.2);
          }
@@ -11534,7 +11550,16 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(r.t == "z") { this.hz34ZStep(String(r.k),dir); return; }
          var k:String = r.k;
          if(k == "_hz31page") { this.hz31Page = 1 - this.hz31Page; this.hzSetPend[k] = this.hz31Page; this.hzSetScroll = 0; return; }
-         if(r.t == "b") { this.hzSetPend[k] = !this.hzSetPend[k]; }
+         if(r.t == "b")
+         {
+            this.hzSetPend[k] = !this.hzSetPend[k];
+            // Turning Advanced performance timing off also turns off its sub-options.
+            if(k == "PerfDiag" && !(this.hzSetPend.PerfDiag === true || Number(this.hzSetPend.PerfDiag) >= 0.5))
+            {
+               this.hzSetPend.PerfDump = false;
+               this.hzSetPend.PerfMode = 0;
+            }
+         }
          else if(r.t == "n")
          {
             var v:Number = Number(this.hzSetPend[k]) + dir * r.st;
@@ -14529,6 +14554,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          try { rw = this.RolloverWidget_mc; aw = rw ? rw.RolloverActivation_mc : null; } catch(err:Error) { aw = null; }
          var m:int = this.hzTgMode();
          var on:Boolean = this.hzShowTarget && aw != null && m >= 0 && rw.visible && this.hzFootOk(this.hzHudQuick) && !this.hzArrange && this.hzTgPressLive;
+         if(this.hz41SA)
+         {
+            this.hz41SAHideVanilla();
+            this.HorizonTarget_mc.visible = false;
+            return;
+         }
          if(!on)
          {
             if(this.hzTgHidden.length > 0 || (this.hzTgOrig != null && this.hzTgOrig.length > 0) || this.hzVanMasks.length > 0) { this.hzTgRestore(); }
@@ -19468,6 +19499,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hzPerfApply() : void
       {
          this.hzPerfOn = this.hzPerfDiag === true;
+         if(!this.hzPerfOn)
+         {
+            this.hzPerfDumpIni = false;
+            this.hzPerfMode = 0;
+            if(this.hzSetPend != null) { this.hzSetPend.PerfDump = false; this.hzSetPend.PerfMode = 0; }
+         }
          if(this.hzPerfOn) { this.hzPbInit(); }
          if(this.hzPerfOn && this.hzPerfN == null) { this.hzPerfResetN(); }
          if(!this.hzPerfOn) { this.hzPerfDumpSeen = false; }
@@ -21722,6 +21759,14 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                this.hzT19GiveRing();
                this.hz38StockLive();
             }
+            return;
+         }
+         // ARRANGE SCANNER hides the Horizon card (hzArrange), so the vanilla rule would show the game card.
+         // Hide that card on this same tick. The next tick after Arrange ends restores the normal rule.
+         if(this.hz41SA)
+         {
+            if(this.HorizonTarget_mc && this.HorizonTarget_mc.visible) { this.hzT19Off(); }
+            this.hz41SAHideVanilla();
             return;
          }
          if(this.hzPerfSkipTarget())
@@ -26332,7 +26377,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          ["SubBgOpacity","f",0.7,0,1,"comms"],["SubPosition","i",0,0,2,"comms"],["SubOffsetY","i",0,-300,300,"comms"],["SubAlign","i",0,0,1,"comms"],
          ["SubTextColor","i",-1,-1,13,"comms"],["SubTextHex","s","",0,0,"comms"],["SubCard","b",1,0,1,"comms"],["SubOffsetX","i",0,-600,600,"comms"],
          ["ShowSpeaker","b",1,0,1,"comms"],["SpeakerColor","i",-1,-1,13,"comms"],["SpeakerHex","s","",0,0,"comms"],["SpeakerCard","b",1,0,1,"comms"],
-         ["KeepInDialogue","b",1,0,1,"comms"],["FixedInDialogue","b",1,0,1,"comms"],["SubMaxLines","i",3,2,5,"comms"],["SubFont","i",-1,-1,3,"comms"],
+         ["KeepInDialogue","b",1,0,1,"comms"],["FixedInDialogue","b",1,0,1,"comms"],["SubMaxLines","i",3,2,5,"comms"],["SubFont","i",-1,-1,7,"comms"],
          ["MissionToast","b",1,0,1,"comms"],["MissionToastTime","i",5,2,15,"comms"],["MissionToastMax","i",3,1,5,"comms"],["MissionToastSound","b",1,0,1,"comms"],["MissionToastScale","z",-1,0.6,1.6,"comms"],["ReactionCard","b",1,0,1,"comms"],["GameCardTitle","i",0,0,3,"comms"],["TutorialCard","b",1,0,1,"comms"],
          ["Dialogue","b",1,0,1,"comms"],["DlgAutoPause","b",1,0,1,"comms"],["DlgLayout","i",0,0,2,"comms"],["DlgVisible","i",0,0,12,"comms"],
          ["DlgMoreHint","b",1,0,1,"comms"],["DlgTextSize","f",1,0.8,1.6,"comms"],["DlgFont","i",-1,-1,3,"comms"],["DlgBgOpacity","f",0.85,0,1,"comms"],
@@ -26428,7 +26473,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var c:Object = this.hz31Cfg();
          for each(var d:Array in HZ31_KEYS)
          {
-            if(d[0] == "SpeakerColor" || d[0] == "SpeakerHex" || d[0] == "SubTextColor" || d[0] == "SubTextHex" || d[0] == "DlgTextColor" || d[0] == "DlgTextHex" || d[0] == "DlgBgHex") { continue; }
+            if(d[0] == "SpeakerColor" || d[0] == "SubTextColor" || d[0] == "SubTextHex" || d[0] == "DlgTextColor" || d[0] == "DlgTextHex" || d[0] == "DlgBgHex") { continue; }
             cur[d[0]] = d[1] == "b" ? int(c[d[0]]) != 0 : c[d[0]];
          }
          cur.SpkColIdx = Math.max(0,Math.min(this.hz31SpkPal().length - 1,int(c.SpeakerColor) + 1));
@@ -26443,7 +26488,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var c:Object = this.hz31Cfg();
          for each(var d:Array in HZ31_KEYS)
          {
-            if(p[d[0]] == undefined || d[0] == "SpeakerColor" || d[0] == "SpeakerHex" || d[0] == "SubTextColor" || d[0] == "SubTextHex" || d[0] == "DlgTextColor" || d[0] == "DlgTextHex" || d[0] == "DlgBgHex") { continue; }
+            if(p[d[0]] == undefined || d[0] == "SpeakerColor" || d[0] == "SubTextColor" || d[0] == "SubTextHex" || d[0] == "DlgTextColor" || d[0] == "DlgTextHex" || d[0] == "DlgBgHex") { continue; }
             c[d[0]] = this.hz31Clamp(d,p[d[0]]);
          }
          if(p.SpkColIdx != undefined) { c.SpeakerColor = Math.max(-1,Math.min(13,int(p.SpkColIdx) - 1)); }
@@ -26454,15 +26499,42 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hz31SpkPal() : Array
       {
          var a:Array = [this.HZ_ACCENT].concat(HZ_ACCENTS);
-         var hx:int = this.hzParseHex(String(this.hz31Cfg().SpeakerHex));
-         if(hx >= 0) { a.push(uint(hx)); }
+         var hx:int = this.hzParseHex(String(this.hz31Val("SpeakerHex")));
+         a.push(hx >= 0 ? uint(hx) : uint(this.HZ_ACCENT));
          return a;
       }
       private function hz31SpkNames() : Array
       {
          var a:Array = ["ACCENT"].concat(HZ_SET_ACCNAMES);
-         if(this.hzParseHex(String(this.hz31Cfg().SpeakerHex)) >= 0) { a.push("CUSTOM"); }
+         a.push("CUSTOM");
          return a;
+      }
+      // Purpose: subtitle FONT choices. Same faces as STYLE -> FONT, plus GLOBAL.
+      // SubFont keeps the old values: -1 global, 0 game, 1 Exo 2, 2 Roboto, 3 semibold.
+      // New values: 4 Saira, 5 Horizon Stellar, 6 Titillium Web, 7 Horizon Aerospace.
+      // A face the language cannot cover is hidden unless it is the saved pick.
+      // Inputs: font pack, coverage, saved SubFont. Outputs: {ids, names} for the row.
+      // Author: Moragar. Last modified: 2026-12-20.
+      private function hz31SubFontPick() : Object
+      {
+         var ids:Array = [-1];
+         var names:Array = ["GLOBAL"];
+         var pack:Boolean = this.hz30FontAvail();
+         var saved:int = int(this.hz31Val("SubFont"));
+         var picks:Array = [[0,"GAME FONT","Game"],[1,"EXO 2","Exo2"],[4,"SAIRA","Saira"],[5,"HORIZON STELLAR","HorizonStellar"],[6,"TITILLIUM WEB","Titillium"],[7,"HORIZON AEROSPACE","HorizonAerospace"],[2,"ROBOTO","Roboto"],[3,"GAME FONT (SEMIBOLD)","Semi"]];
+         var i:int = 0;
+         while(i < picks.length)
+         {
+            var id:int = int(picks[i][0]);
+            var fam:String = String(picks[i][2]);
+            var offer:Boolean = false;
+            if(fam == "Game" || fam == "Semi") { offer = true; }
+            else if(fam == "Roboto") { offer = pack || saved == 2; }
+            else { offer = (pack && this.hzFontCovered(fam)) || saved == id; }
+            if(offer) { ids.push(id); names.push(String(picks[i][1])); }
+            i++;
+         }
+         return {"ids":ids,"names":names};
       }
       // v0.32 subtitle text color swatches: 0 OFF-WHITE (default), 1..13 the accent palette, 14 custom (SubTextHex)
       private function hz31TxtPal() : Array { return this.hz33TxtPal("SubTextHex"); }
@@ -26536,7 +26608,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             "DlgBgColor":"panel color: 0 slate, 1 graphite, 2 navy, 3 deep teal, 4 plum, 5 crimson, 6 storm gray, 7 light gray, 8 white, 9 pale blue, 10 pale amber, 11 pale mint, 12 = DlgBgHex",
             "DlgTextColor":"option text: -1 off-white (dark text on light panels), 0 - 12 accent palette, 13 = DlgTextHex",
             "SpeakerColor":"-1 accent, 0 - 12 accent palette, 13 = SpeakerHex",
-            "SubFont":"-1 global FontFace, 1 Exo 2, 2 Roboto, 0 game font, 3 game font (semibold)",
+            "SubFont":"-1 global FontFace, 1 Exo 2, 2 Roboto, 0 game font, 3 game font (semibold), 4 Saira, 5 Horizon Stellar, 6 Titillium Web, 7 Horizon Aerospace",
             "HzRev":"written by every F11 save; the Comms movies re-apply when it changes",
             "Dialogue":"Horizon dialogue list (needs the Horizon dialogue file; applies from the next conversation)",
             "DlgAutoPause":"1 = pause the Horizon dialogue list while another mod that changes the dialogue menu is installed",
@@ -26639,6 +26711,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                {"k":"TxtColIdx","l":"SUBTITLE TEXT COLOR","t":"a","pal":this.hz31TxtPal(),"names":this.hz31TxtNames(),"note":"Custom: SubTextColor=13 + SubTextHex=#RRGGBB in the ini"},
                {"k":"ShowSpeaker","l":"SPEAKER NAME","t":"b"},
                {"k":"SpkColIdx","l":"SPEAKER NAME COLOR","t":"a","pal":this.hz31SpkPal(),"names":this.hz31SpkNames(),"note":"Custom: SpeakerColor=13 + SpeakerHex=#RRGGBB in the ini"},
+               {"k":"SpeakerHex","l":"CUSTOM SPEAKER COLOR","t":"h","hex":"SpeakerHex","sub":true},
                {"k":"SpeakerCard","l":"SPEAKER CARD IN DIALOGUE","t":"b"},
                {"k":"KeepInDialogue","l":"KEEP ON SCREEN IN DIALOGUE","t":"b"},
                {"k":"FixedInDialogue","l":"FIXED POSITION IN DIALOGUE","t":"b"},
@@ -26704,8 +26777,17 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             for each(r in body)
             {
-               if((r.k == "SubFont" || r.k == "DlgFont") && !r.dis) { r.opts = ["GLOBAL","GAME FONT","GAME FONT (SEMIBOLD)"]; r.ids = [-1,0,3]; r.note = "Horizon font not installed: EXO 2 / ROBOTO need it, the game font is used (your choice is kept)."; }
+               if(r.k == "DlgFont" && !r.dis) { r.opts = ["GLOBAL","GAME FONT","GAME FONT (SEMIBOLD)"]; r.ids = [-1,0,3]; r.note = "Horizon font not installed: EXO 2 / ROBOTO need it, the game font is used (your choice is kept)."; }
             }
+         }
+         var subPick:Object = this.hz31SubFontPick();
+         for each(r in body)
+         {
+            if(r.k != "SubFont" || r.dis) { continue; }
+            r.opts = subPick.names;
+            r.ids = subPick.ids;
+            if(int(this.hz31Val("SubFont")) == 3) { r.note = this.hz34SemiNote(); }
+            else if(!fontOk) { r.note = "Horizon font not installed: the game font is used (your choice is kept)."; }
          }
          return rows.concat(body);
       }
@@ -29455,6 +29537,18 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(hd != null) { this.hzVanMaskOn(hd); }
          if(ad != null && (hd == null || !this.hzVanUnder(ad,hd))) { this.hzVanMaskOn(ad); }
          this.hzVanRing(rw,this.hzTgRingShow(kind));
+      }
+      // Purpose: hide the game's container / item rollover while ARRANGE SCANNER is open.
+      // Arrange sets hzArrange, so the Horizon card is not drawn and the vanilla rule would show the game card.
+      // Inputs: none. Reads RolloverWidget_mc. Outputs: vanilla holder, activation widget, and ring masked.
+      // Called from the existing target tick only. No new listener.
+      // Author: Moragar. Last modified: 2026-12-20.
+      private function hz41SAHideVanilla() : void
+      {
+         var aw:Object = null;
+         var rw:Object = null;
+         try { rw = this.RolloverWidget_mc; aw = rw ? rw.RolloverActivation_mc : null; } catch(err:Error) { aw = null; }
+         if(rw != null && aw != null) { this.hz38HideVanilla(rw,aw,""); }
       }
 
       // perf round 2 Fix 5. Purpose: the recorded hide walk still holds (the cover for a swapped or re-parented piece):

@@ -1,4 +1,4 @@
-      private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 hex
+private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 hex
 
       // Purpose: draw the Settings 2.0 window: 1260x726 (height locked; width cap
       // so HUD side cards stay visible), 248 sidebar, 196 preview, 48px rows, 1px
@@ -1080,7 +1080,7 @@
          if(k.indexOf("_ml") == 0 || k == "_msglog" || k == "Record" || k == "Persist" || k == "HistorySize" || k == "SettingsKey" || k == "Language" || k == "_l10nGame" || k == "StartupIntro" || k == "Debug" || k.indexOf("Perf") == 0) { return "text"; }
          if(k.indexOf("_hz40") == 0 || k.indexOf("_hz41") == 0 || k == "_hz42scrst" || k == "_qmclear" || k == "_qmkeys") { return "text"; }
          if(k == "SubAutoPause" || k == "DlgAutoPause" || k == "DlgInputDelay" || k == "DlgRolloverSound" || k == "DlgMarkers" || k == "MissionToastSound" || k == "DlgHoverScroll" || k == "DlgWheel" || k == "DlgNumberKeys" || k == "DlgSelectHint" || k == "DlgQuickPickHint") { return "text"; }
-         if(k == "ShowPlanet" || k.indexOf("Planet") == 0 || k == "HazardAlert" || k == "TimeDisplay" || k == "ClockFormat" || k == "TempUnit") { return "planet"; }
+         if(k == "ShowPlanet" || k.indexOf("Planet") == 0 || k == "HazardAlert" || k == "TimeLine1" || k == "TimeLine2" || k == "ClockFormat" || k == "TempUnit") { return "planet"; }
          if(k == "ShowCharacter" || k.indexOf("Character") == 0) { return "character"; }
          if(k.indexOf("Watch") == 0) { return "watch"; }
          if(k == "ShowVitals" || k.indexOf("Vitals") == 0 || k == "AutoCenterVitals" || k == "RegenSliver" || k == "SmoothBars" || k == "EdgePulse") { return "vitals"; }
@@ -1098,7 +1098,7 @@
          if(k.indexOf("QuickMenu") == 0) { return "qm"; }
          if(k.indexOf("XpToast") == 0) { return "xp"; }
          if(k.indexOf("MissionToast") == 0 || k == "ReactionCard" || k == "GameCardTitle") { return "toast"; }
-         if(k == "ShowSpeaker" || k == "SpeakerCard" || k == "SpkColIdx") { return "speaker"; }
+         if(k == "ShowSpeaker" || k == "SpeakerCard" || k == "SpkColIdx" || k == "SpeakerHex") { return "speaker"; }
          if(k == "Subtitles" || k.indexOf("Sub") == 0 || k == "TxtColIdx" || k == "KeepInDialogue" || k == "FixedInDialogue") { return "subtitle"; }
          if(k == "Dialogue" || k.indexOf("Dlg") == 0) { return "dialogue"; }
          if(k.indexOf("Scan") == 0 || (k.indexOf("Hide") == 0 && k.indexOf("Scan") > 0) || k == "DimTraitPopupDuringBioscan" || k == "TraitPopupDim" || k == "HideQuestPopupsWhileScanning" || k == "HideMainHudWhileScanning" || k == "HideWatchWhileScanning") { return "scanner"; }
@@ -1152,7 +1152,7 @@
          if(!compact && detOn) { this.hz51T(b,"Temperate  ·  1.0 G",cx + 48,cy + 26,cw - 56,8,"rg",uint(T.mut),0.2); }
          var hazOn:Boolean = this.hz51On("HazardAlert");
          if(hazOn) { this.hz51T(b,"HAZARD",cx + cw - 52,cy + 8,48,8,"sb",acc,0.8); }
-         if(k == "TimeDisplay" || k == "ClockFormat") { this.hz51T(b,k == "ClockFormat" ? "14:32" : "PLANET TIME",cx + 48,cy + ch - 16,cw - 56,8,"sb",acc,0.6); }
+         if(k == "ClockFormat") { this.hz51T(b,"14:32",cx + 48,cy + ch - 16,cw - 56,8,"sb",acc,0.6); }
          if(k == "TempUnit") { this.hz51T(b,p != null && int(p.TempUnit) == 1 ? "68 F" : "20 C",cx + 48,cy + ch - 16,cw - 56,8,"sb",acc,0.6); }
       }
       // Purpose: character-card Live Preview from the live character fields
@@ -1440,7 +1440,7 @@
       private function hz51PvSubtitle(b:Sprite, g:*, T:Object, acc:uint, x:Number, y:Number, w:Number, h:Number, p:Object, k:String) : void
       {
          if(k == "Subtitles" && !this.hz51On("Subtitles")) { this.hz51PvOff(b,T,x,y,w,h,"Game subtitles"); return; }
-         if(!this.hz51On("Subtitles") && k != "Subtitles" && k != "ShowSpeaker" && k != "SpeakerCard" && k != "SpkColIdx") { this.hz51PvOff(b,T,x,y,w,h,"Game subtitles"); return; }
+         if(!this.hz51On("Subtitles") && k != "Subtitles" && k != "ShowSpeaker" && k != "SpeakerCard" && k != "SpkColIdx" && k != "SpeakerHex") { this.hz51PvOff(b,T,x,y,w,h,"Game subtitles"); return; }
          var widthPct:Number = p != null && !isNaN(Number(p.SubWidth)) ? Number(p.SubWidth) : 70;
          if(widthPct > 1) { widthPct = widthPct / 100; }
          if(isNaN(widthPct) || widthPct <= 0) { widthPct = 0.7; }
@@ -1483,7 +1483,21 @@
                this.hz34Ring(b,sx - 2,sy - 2,64,14,4,acc,0.8,1);
             }
             var spkCol:uint = acc;
-            try { if(p != null && p.SpkColIdx != undefined) { var spal:Array = HZ_ACCENTS; var si:int = int(p.SpkColIdx); if(spal != null && si >= 0 && si < spal.length) { spkCol = uint(spal[si]); } } } catch(eSpk:Error) { }
+            try
+            {
+               if(p != null && p.SpkColIdx != undefined)
+               {
+                  var si:int = int(p.SpkColIdx);
+                  if(si <= 0) { spkCol = acc; }
+                  else if(si >= 14)
+                  {
+                     var shx:int = this.hzParseHex(String(p.SpeakerHex != undefined ? p.SpeakerHex : ""));
+                     if(shx >= 0) { spkCol = uint(shx); }
+                  }
+                  else if(HZ_ACCENTS != null && si - 1 < HZ_ACCENTS.length) { spkCol = uint(HZ_ACCENTS[si - 1]); }
+               }
+            }
+            catch(eSpk:Error) { }
             this.hz51T(b,"ANDREJA",sx,sy,barW - 16,8,"sb",spkCol,0.8);
             this.hz51T(b,"We should keep moving.",bx + 8,by + 18,barW - 16,fs,"rg",uint(T.txt),0.2);
          }
@@ -1616,17 +1630,47 @@
          }
          else if(k.indexOf("Afflict") == 0)
          {
-            var lay:int = p != null ? int(p.AfflictionLayout) : 0;
-            var ai:int = 0;
-            while(ai < 2)
+            // The mock card is about 148 by 44. Marks scale to the pending cap so 10
+            // chips stay inside it. This does not change the HUD chip text size.
+            var lay:int = this.hzAfLayClamp(p != null ? int(p.AfflictionLayout) : 0);
+            var capMini:int = this.hzAfMaxClamp(p != null && p.AfflictionMaxChips != undefined ? int(p.AfflictionMaxChips) : this.hzAfMax);
+            var susMini:int = this.hzAfSus;
+            this.hzAfSus = this.hzAfSusClamp(p != null && p.AfflictionSustenance != undefined ? int(p.AfflictionSustenance) : this.hzAfSus);
+            var keptPv:Array = [];
+            for each(var sm:Object in this.hzAfPvList()) { if(this.hzAfSusKeep(sm)) { keptPv.push(sm); } }
+            this.hzAfSus = susMini;
+            var colPrev:Object = this.hzAfColPeek(p);
+            try
             {
-               var ax:Number = cx + 8 + (lay == 1 ? ai * 36 : 0);
-               var ay:Number = cy + 6 + (lay == 1 ? 0 : ai * 16);
-               if(lay == 2) { g.beginFill(acc,0.9); g.drawCircle(cx + 16 + ai * 18,cy + ch / 2,5); g.endFill(); }
-               else { g.beginFill(acc,0.2); g.drawRoundRect(ax,ay,32,12,4,4); g.endFill(); this.hz51T(b,ai == 0 ? "BURN" : "COLD",ax + 4,ay + 1,28,8,"sb",acc,0.6); }
+            var shownN:int = this.hzAfShownCount(keptPv.length, capMini);
+            var moreN:int = keptPv.length - shownN;
+            var across:Boolean = lay == 1 || lay == 3;
+            var slot:Number = across ? Math.min(18,(cw - 16) / Math.max(1,shownN)) : Math.min(16,(ch - 10) / Math.max(1,shownN));
+            var ai:int = 0;
+            while(ai < shownN)
+            {
+               var mk:uint = this.hzAfChipCol(keptPv[ai]);
+               if(lay >= 2)
+               {
+                  var rr:Number = Math.max(2,slot * 0.28);
+                  var ix:Number = across ? cx + 10 + ai * slot + rr : cx + 18;
+                  var iy:Number = across ? cy + ch / 2 : cy + 8 + ai * slot + rr;
+                  g.beginFill(mk,0.9); g.drawCircle(ix,iy,rr); g.endFill();
+               }
+               else
+               {
+                  var rw:Number = across ? Math.max(8,slot - 4) : Math.min(36,cw - 20);
+                  var rh:Number = across ? Math.max(8,ch - 16) : Math.max(4,slot - 3);
+                  var ax:Number = across ? cx + 8 + ai * slot : cx + 8;
+                  var ay:Number = across ? cy + 6 : cy + 4 + ai * slot;
+                  g.beginFill(mk,0.55); g.drawRoundRect(ax,ay,rw,rh,3,3); g.endFill();
+               }
                ai++;
             }
-            this.hz51T(b,lay == 2 ? "ICONS" : (lay == 1 ? "ROW" : "COLUMN"),cx + 8,cy + ch + 4,cw,8,"sb",uint(T.lab),0.4);
+            }
+            finally { this.hzAfColPut(colPrev); }
+            var layName:String = lay == 3 ? "ICON ROW" : (lay == 2 ? "ICON COLUMN" : (lay == 1 ? "ROW" : "COLUMN"));
+            this.hz51T(b,layName + "  " + String(capMini) + (moreN > 0 ? "  +" + String(moreN) : ""),cx + 8,cy + ch + 4,cw,8,"sb",uint(T.lab),0.4);
          }
          else if(k.indexOf("Scale") > 0 || k.indexOf("Compact") > 0)
          {
@@ -1768,7 +1812,24 @@
             var thY:Number = Math.round(trT + (trH - thH) * this.hzSetDropScroll / Math.max(1,opts.length - vis));
             g.beginFill(uint(T.txt),0.14); g.drawRoundRect(trX,trT,4,trH,2,2); g.endFill();
             g.beginFill(acc,0.9); g.drawRoundRect(trX,thY,4,thH,2,2); g.endFill();
+            // 0.44.1 round 4: the bar is a hit (click or drag moves the list); it used to be paint only
+            this.hzSetHits.push({"id":"dtrk","x":x + w - 14,"y":trT,"w":14,"h":trH,"ty":trT,"th":trH,"n":opts.length,"vis":vis});
          }
+      }
+      // Purpose: the open menu's scroll bar under the mouse (0.44.1 round 4). The pointer's place on the
+      // track picks the first visible row; the highlight stays inside the window. Called on a mouse edge only.
+      // Inputs: the dtrk hit and the mouse y. Outputs: hzSetDropScroll / hzSetDropHi.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-07.
+      private function hz51DropTrack(h:Object, my:Number) : void
+      {
+         if(h == null) { return; }
+         var n:int = int(h.n);
+         var vis:int = Math.max(1,int(h.vis));
+         var maxS:int = Math.max(0,n - vis);
+         var f:Number = Math.max(0,Math.min(1,(my - Number(h.ty)) / Math.max(1,Number(h.th))));
+         this.hzSetDropScroll = Math.max(0,Math.min(maxS,int(Math.round(f * maxS))));
+         if(this.hzSetDropHi < this.hzSetDropScroll) { this.hzSetDropHi = this.hzSetDropScroll; }
+         if(this.hzSetDropHi >= this.hzSetDropScroll + vis) { this.hzSetDropHi = this.hzSetDropScroll + vis - 1; }
       }
       // Purpose: mouse wheel on an open dropdown. One option row per notch from
       // the existing wheelup/wheeldown queue (native already forwards the wheel).
@@ -1858,6 +1919,14 @@
                this.hz51DropWheel(code == "wheeldown" ? 1 : -1, opts.length);
                return true;
             }
+            if(code == "tabprev" || code == "tabnext")
+            {
+               // 0.44.1 round 4: LB / RB page a long open list (one window of rows); the draw keeps it in view
+               if(opts.length == 0) { return true; }
+               var pg:int = this.hzSetDropVis > 1 ? this.hzSetDropVis - 1 : 1;
+               this.hzSetDropHi = Math.max(0,Math.min(opts.length - 1,this.hzSetDropHi + (code == "tabnext" ? pg : -pg)));
+               return true;
+            }
             return true;
          }
          if(this.hz51TypeChar(code) == "/")
@@ -1875,6 +1944,10 @@
          var r:Object = rows[i];
          if(r.dis) { return; }
          if(r.t != "r" && r.t != "q" && r.t != "l" && r.t != "a" && r.t != "c" && r.t != "p") { return; }
+         // 0.44.1 round 4: an open hex field (Object Ring Custom Color sits under Object Ring Color) took every key and
+         // wheel notch before the dropdown branch of hz51Key, so the list could not move. Commit it, as OK does.
+         if(this.hzSetHexK.length > 0) { this.hz51HexCommit(); this.hzSetHexK = ""; }
+         this.hzSetDropDrag = false;
          this.hzSetDrop = i;
          this.hzSetDropHi = 0;
          this.hzSetDropScroll = 0;
@@ -1892,3 +1965,4 @@
          var r:Number = this.HZ_SET_W - HZ51_PREV_W - 14;
          return {"x":x,"y":y,"r":r,"w":r - x};
       }
+

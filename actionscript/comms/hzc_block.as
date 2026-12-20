@@ -1114,16 +1114,58 @@
       }
       private function hzcFontHorizonBase() : String
       {
-         var fam:String = this.hzcFontLive;
+         return this.hzcFontFamBase(this.hzcFontLive);
+      }
+      // Purpose: Scaleform alias for one Horizon family. Does not read the global Font=.
+      // Inputs: family id. Outputs: $Horizon_Font* prefix. Author: Moragar.
+      private function hzcFontFamBase(fam:String) : String
+      {
          if(fam == "Saira") { return "$Horizon_Font_Saira"; }
          if(fam == "HorizonStellar") { return "$Horizon_Font_Stellar"; }
          if(fam == "Titillium") { return "$Horizon_Font_Titillium"; }
          if(fam == "HorizonAerospace") { return "$Horizon_Font_Aerospace"; }
          return "$Horizon_Font";
       }
+      // Purpose: subtitle face. SubFont -1 follows the global HUD font.
+      // 1 forces Exo 2. 4-7 force that family. 0 / 2 / 3 keep the old FontFace meaning.
+      // An uncovered family falls back the same way as the global font, and the saved SubFont stays.
+      // Inputs: hzcCfg.SubFont, FontFace, Font. Outputs: embedded face name. Author: Moragar.
       private function hzcFont(role:String) : String
       {
-         return this.hzcFontOf(int(this.hzcCfg.SubFont) >= 0 ? int(this.hzcCfg.SubFont) : int(this.hzcCfg.FontFace), role);
+         var sf:int = int(this.hzcCfg.SubFont);
+         if(sf < 0) { return this.hzcFontOf(int(this.hzcCfg.FontFace), role); }
+         if(sf == 1) { return this.hzcFontFamOf("Exo2", role); }
+         if(sf == 4) { return this.hzcFontFamOf("Saira", role); }
+         if(sf == 5) { return this.hzcFontFamOf("HorizonStellar", role); }
+         if(sf == 6) { return this.hzcFontFamOf("Titillium", role); }
+         if(sf == 7) { return this.hzcFontFamOf("HorizonAerospace", role); }
+         return this.hzcFontOf(sf, role);
+      }
+      // Purpose: draw one named Horizon family for subtitles, without changing the HUD font.
+      private function hzcFontFamOf(fam:String, role:String) : String
+      {
+         if(this.hzcProbe.font !== 1) { return this.hzcGameFont; }
+         var use:String = fam;
+         if(!this.hzcFontCovered(use))
+         {
+            use = "Saira";
+            var i:int = 0;
+            while(i < HZ_FONT_FALLBACK.length)
+            {
+               var alt:String = String(HZ_FONT_FALLBACK[i]);
+               if(this.hzcFontCovered(alt)) { use = alt; break; }
+               i++;
+            }
+         }
+         var base:String = this.hzcFontFamBase(use);
+         if(!this.hzcFontProbe(base))
+         {
+            if(base != "$Horizon_Font" && this.hzcFontProbe("$Horizon_Font")) { base = "$Horizon_Font"; }
+            else { return this.hzcGameFont; }
+         }
+         var want:String = role == "rg" ? base + "_Regular" : base;
+         if(want != base && this.hzcFontProbe(want)) { return want; }
+         return base;
       }
       // Purpose: the face for one Font setting value (0 game, 1 Horizon family, 2 alt, 3 game semibold) and role.
       // hzcFont passes the subtitle font; the mission toast hold row passes the HUD font ([Style] FontFace).
