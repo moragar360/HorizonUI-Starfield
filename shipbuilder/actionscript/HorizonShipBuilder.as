@@ -3631,16 +3631,29 @@ package
          {
             if(row == null)
             {
-               row = {"alpha":c.alpha,"kids":c is DisplayObjectContainer ? (c as DisplayObjectContainer).mouseChildren : false};
+               row = {"alpha":c.alpha,"kids":c is DisplayObjectContainer ? (c as DisplayObjectContainer).mouseChildren : false,"hit":c.mouseEnabled};
                this.covered[param1] = row;
             }
             if(c.alpha != 0) { c.alpha = 0; }
-            if(c is DisplayObjectContainer) { (c as DisplayObjectContainer).mouseChildren = false; }
+            // Most covered clips take no mouse: Horizon draws those panels. The parts
+            // palette is the exception. With its children off the mouse the clip has
+            // no hit area, the ship view treats the parts-list rectangle as the ship,
+            // and a catalog part placed from Horizon's list attaches to the snap
+            // under the cursor. Leaving the palette's children on the mouse keeps
+            // that rectangle UI, so an open-space Add holds the part in open space.
+            // Presses over the browser stay swallowed, so the unseen list does not
+            // take the click.
+            if(c is DisplayObjectContainer)
+            {
+               (c as DisplayObjectContainer).mouseChildren = param1 == "ModulePalette_mc";
+            }
+            if(!c.mouseEnabled) { c.mouseEnabled = true; }
          }
          else if(row != null)
          {
             c.alpha = Number(row.alpha);
             if(c is DisplayObjectContainer) { (c as DisplayObjectContainer).mouseChildren = row.kids == true; }
+            c.mouseEnabled = row.hit == true;
             delete this.covered[param1];
          }
       }

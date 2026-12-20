@@ -1396,9 +1396,10 @@ static void CheckMovie(const fs::path& root)
 
 	// Vanilla panels stay alive: alpha 0 and no mouse, never invisible, moved or reparented.
 	const std::string cover = FunctionBody(hub, "cover");
-	Expect(Has(cover, "if(c.alpha != 0) { c.alpha = 0; }") && Has(cover, "(c as DisplayObjectContainer).mouseChildren = false;") &&
+	Expect(Has(cover, "if(c.alpha != 0) { c.alpha = 0; }") && Has(cover, "(c as DisplayObjectContainer).mouseChildren = param1 == \"ModulePalette_mc\";") &&
+		Has(cover, "if(!c.mouseEnabled) { c.mouseEnabled = true; }") && Has(cover, "c.mouseEnabled = row.hit == true;") &&
 		Has(cover, "c.alpha = Number(row.alpha);") && !Has(cover, "visible") && !Has(cover, "removeChild") && !Has(cover, "addChild") &&
-		!Has(cover, ".x =") && !Has(cover, ".y ="), "game panels are hidden by alpha only and restored as found");
+		!Has(cover, ".x =") && !Has(cover, ".y ="), "game panels are hidden by alpha only and restored as found, and the parts palette stays a mouse target");
 	for (const char* clip : {"ModulePalette_mc", "ModuleInfoCard_mc", "CostSummary_mc", "PowerAllocation_mc", "ColorPicker_mc", "FlightCheck_mc"}) {
 		Expect(!Has(hub, std::string(clip) + "\"].visible") && !Has(hub, std::string(clip) + ".visible"), std::string("the movie never hides ") + clip);
 	}
@@ -5247,8 +5248,10 @@ static void CheckRound5(const fs::path& root)
 			!Has(FunctionBody(browser, "holdJump"), "was placed") && !Has(FunctionBody(browser, "holdJump"), "placePart") &&
 			InOrder(FunctionBody(browser, "selectLanded"), {"if(this.rowById(formId) != null) { hit = formId; }", "this.selectPart(hit);", "if(place) { this.placePart(hit); }"}) &&
 			InOrder(FunctionBody(browser, "placePart"), {"if(this.rowById(param1) == null)", "return;", "this.selectPart(param1);", "if(held == param1)",
-				"self.palette().onListEntrySelected();", "self.hsb.send(\"ShipEditor_SelectedShipPart\",{\"uFormID\":uint(formNum(param1))});"}),
-		"a saved part is placed after its one category change, by its own form id, and only when the game lists it there");
+				"self.palette().onListEntrySelected();", "self.hsb.send(\"ShipEditor_SelectedShipPart\",{\"uFormID\":uint(formNum(param1))});"}) &&
+			!Has(FunctionBody(browser, "placePart"), "addHintEvent") && !Has(FunctionBody(browser, "placePart"), "ShipEditor_OnHintButtonActivated") &&
+			!Has(FunctionBody(browser, "openPart"), "addHintEvent"),
+		"a saved part is placed after its one category change, by its own form id, and only when the game lists it there; a list click places through the vanilla handler and never sends Add");
 	// S-3: nothing is sent for a part the game is not listing. The landing finds the part
 	// by its form id on the list the game sent, or says it is not offered here.
 	Expect(!Has(browser, "settlePlace") && !Has(browser, "was placed from the saved list") &&
@@ -6021,8 +6024,11 @@ static void CheckFindKept(const fs::path& root)
 		"the search is emptied by the field's clear, Esc or Delete in the field, Clear filters and a change between the upgrades and Add Parts, and nowhere else");
 	Expect(Has(FunctionBody(browser, "findListed"), "return this.findShown.length > 0 && this.findEverywhere() && this.findPool() > 0;") &&
 			Has(FunctionBody(browser, "rebuild"), "if(this.findListed())") &&
-			Has(FunctionBody(browser, "onParts", "internal"), "if(!this.findListed()) { this.scroll = 0; }"),
-		"a new part list leaves the kept results where they were scrolled to");
+			Has(FunctionBody(browser, "onParts", "internal"), "if(!this.findListed() && !sameList) { this.scroll = 0; }") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "var sameList:Boolean = !shownNow && this.tabName == wasTab && this.upgrade == wasUpgrade;") &&
+			Has(FunctionBody(browser, "showFlat"), "if(this.listH <= 0) { return; }") &&
+			InOrder(FunctionBody(browser, "selectPart"), {"this.nativeSelNum = formNum(param1);", "list.selectedIndex = j;"}),
+		"a new part list leaves the kept results where they were scrolled to, a same-tab refresh keeps the scroll, and a click does not yank a row to the top");
 	Expect(InOrder(FunctionBody(browser, "jumpFind"), {"var again:Boolean = this.findListed() && formId.length > 0 && formId == this.selId && this.rowById(formId) != null;",
 				"this.leaves[i].findOnly != true || again);"}) &&
 			Has(FunctionBody(browser, "rowSelected"), "return isSaved(param1) && param1.formId != null && String(param1.formId) == this.selId && this.findListed();") &&
@@ -6124,7 +6130,8 @@ static void CheckHangar(const fs::path& root)
 			Has(hub, "private static const HANGAR_SHAPE_LINES:int = 24;"),
 		"with Probe=1 each set of a feed's field names is logged once, and a session's lines are bounded");
 	const std::string cover = FunctionBody(hub, "cover");
-	Expect(Has(cover, "if(c.alpha != 0) { c.alpha = 0; }") && !Has(cover, ".visible ="), "a covered game clip stays visible to the game's own code");
+	Expect(Has(cover, "if(c.alpha != 0) { c.alpha = 0; }") && !Has(cover, ".visible =") &&
+		Has(cover, "param1 == \"ModulePalette_mc\""), "a covered game clip stays visible to the game's own code, and the parts palette stays on the mouse");
 	Expect(InOrder(FunctionBody(hub, "paintHangar"), { "var on:Boolean = this.vis.Hangar == true && !this.hangarFault;", "this.hangar.show(on);", "try { this.hangar.paintPage(); }", "catch(err:Error)", "this.hangarFault = true;",
 			"this.hangar.show(false);", "this.note(\"HANGAR fault \" + err.errorID);", "this.settle();" }) && !Has(FunctionBody(hub, "paintHangar"), "this.shown("),
 		"a card that fails to draw takes the page down, logs the error number and arms the pass that uncovers the game's clips; Hide all does not apply");

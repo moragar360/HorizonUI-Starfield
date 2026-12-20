@@ -778,6 +778,7 @@ scenario("a press places the pressed part", () => {
 	w.list.locked = false;
 
 	// A hover that the game list cannot follow previews the hovered part, not another.
+	w.game.hide();
 	w.game.show();
 	w.reset();
 	w.list.fill([{ uFormID: 11, text: "Wing Port" }, { uFormID: 13, text: "Nose Cap" }]);
@@ -4664,6 +4665,60 @@ scenario("PART MENU off: clicking an unselected part previews first and places o
 	w.reset();
 	w.browser.onAct("leaf", "22");
 	expect(same(w.game.placed, [22]) && w.menus.length === 0, "an already-selected part places at once (placed " + JSON.stringify(w.game.placed) + ")");
+});
+
+scenario("clicking a part in an open group leaves the list where it was scrolled", () => {
+	const parts = [];
+	const makers = {};
+	for (let i = 1; i <= 24; i++) {
+		parts.push(part(100 + i, "Hab " + String(i).padStart(2, "0")));
+		makers[100 + i] = (i <= 12 ? "Deimos" : "Nova Galactic") + "\tHab\t\t";
+	}
+	const w = makeWorld({ tabs: [{ name: "Habs", parts }], start: 0, makers, answerAll: true });
+	w.hub.groupMode = "maker";
+	w.hub.partMenu = true;
+	const heard = [];
+	w.list.addEventListener = (type, fn) => { heard.push(fn); };
+	Object.defineProperty(w.list, "selectedIndex", {
+		get() { return this.sel; },
+		set(v) {
+			this.sel = v;
+			w.palette.onListSelectionChanged();
+			for (const fn of heard) fn({});
+		},
+	});
+	w.game.show();
+	w.browser.listH = 400;
+	w.browser.pitch = 37;
+	for (const row of w.browser.flat.filter((f) => f.type !== "leaf" && f.open !== true)) w.browser.onAct("group", String(row.key));
+	w.browser.listH = 400;
+	w.browser.scroll = 6;
+	const leaf = w.browser.flat.find((f, i) => f.type === "leaf" && i >= 8);
+	const at = w.browser.flat.indexOf(leaf);
+	w.browser.onAct("leaf", String(leaf.row.id));
+	expect(String(w.browser.selId) === String(leaf.row.id), "the click selects the part in the open group (selected " + w.browser.selId + ")");
+	expect(w.browser.scroll === 6, "the open group stays where it was scrolled (scroll " + w.browser.scroll + ", row " + at + ")");
+	expect(w.game.placed.length === 0, "the part menu is on, so the click places nothing");
+
+	// The game sending the same tab again must not jump the list back to the top.
+	const data = w.game.payload();
+	data.iStartingIndex = w.list.entries.findIndex((e) => String(e.uFormID) === String(leaf.row.id));
+	w.browser.listH = 400;
+	w.browser.onParts(data);
+	expect(w.browser.scroll === 6 && String(w.browser.selId) === String(leaf.row.id), "the same tab sent again keeps the scroll and the picked part (scroll " + w.browser.scroll + ", selected " + w.browser.selId + ")");
+
+	// Before the list height is known, ensureVisible must not yank the row to the top.
+	w.browser.listH = 0;
+	w.browser.scroll = 6;
+	w.browser.ensureVisible(String(leaf.row.id));
+	expect(w.browser.scroll === 6, "with no list height yet the scroll stays put (scroll " + w.browser.scroll + ")");
+
+	// A row above the view still scrolls the least that brings it in, once the height is known.
+	w.browser.listH = 400;
+	w.browser.scroll = 6;
+	const above = w.browser.flat.find((f, i) => f.type === "leaf" && i < 6);
+	w.browser.ensureVisible(String(above.row.id));
+	expect(w.browser.scroll === w.browser.flat.indexOf(above), "a row above the view scrolls only far enough to show it (scroll " + w.browser.scroll + ")");
 });
 
 if (failed > 0) {

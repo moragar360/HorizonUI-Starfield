@@ -776,17 +776,33 @@ package
          this.applyColumnDefaults();
          var start:int = int(param1.iStartingIndex);
          var startRow:Object = list != null && start >= 0 && start < list.length ? list[start] : null;
-         this.previewId = this.entryId(startRow);
-         this.selId = this.previewId;
-         this.nativeSel = this.previewId;
-         this.nativeSelNum = formNum(this.previewId);
-         // The row the game starts a new list on is the part it previews.
-         if(this.selId.length > 0) { this.notePick(this.selId,"start"); }
+         // A refresh of the list already on screen (a preview, a feed, the same tab
+         // sent again) keeps the part the player picked and the scroll they left.
+         // A new show or another tab starts on the game's own row and at the top.
+         var sameList:Boolean = !shownNow && this.tabName == wasTab && this.upgrade == wasUpgrade;
+         var kept:String = this.selId;
+         if(sameList && kept.length > 0 && this.rowById(kept) != null)
+         {
+            this.previewId = kept;
+            this.nativeSel = kept;
+            this.nativeSelNum = formNum(kept);
+         }
+         else
+         {
+            this.previewId = this.entryId(startRow);
+            this.selId = this.previewId;
+            this.nativeSel = this.previewId;
+            this.nativeSelNum = formNum(this.previewId);
+            // The row the game starts a new list on is the part it previews.
+            if(this.selId.length > 0) { this.notePick(this.selId,"start"); }
+         }
          this.fedSig = "";
          this.fedCount = -1;
          // Find hits from every category are the same list on any tab: a pick that
          // opened this tab leaves the results where the player was reading them.
-         if(!this.findListed()) { this.scroll = 0; }
+         // The same list sent again does the same: a click in an open group must
+         // not jump the list back to the top.
+         if(!this.findListed() && !sameList) { this.scroll = 0; }
          this.missId = "";
          this.rebuild();
          this.noteView();
@@ -3868,7 +3884,7 @@ package
       //    A Moved-here row picked earlier is no longer the marked one.
       // Dependencies: listIndexOf, refeed, previewById, notePick. Runs on a click, a
       //    rested hover or a landing. Not per frame.
-      // Author: Moragar. Last modified: 2026-12-11.
+      // Author: Moragar. Last modified: 2026-12-20.
       private function selectPart(param1:String):void
       {
          // The lap is stepping the game through its tabs. A selection now would send a
@@ -3903,11 +3919,14 @@ package
          }
          try
          {
-            if(int(list.selectedIndex) != j) { list.selectedIndex = j; }
+            // Publish the pick before the game list moves. Setting selectedIndex fires
+            // CHANGE, and syncList would otherwise treat Horizon's own pick as the game
+            // moving its selection and scroll that row into view.
             this.selId = param1;
             this.nativeSel = param1;
             this.nativeSelNum = formNum(param1);
             this.previewId = param1;
+            if(int(list.selectedIndex) != j) { list.selectedIndex = j; }
             this.notePick(param1,"list");
             // The part looked at is this one now, not a Moved-here row picked earlier.
             this.movedSel = "";
@@ -3973,7 +3992,11 @@ package
       //    is used; when the list stands on another entry nothing is applied.
       // Dependencies: rowById, selectPart, palette().onListEntrySelected, hsb.send.
       //    Runs on a click or Enter. Not per frame.
-      // Author: Moragar. Last modified: 2026-12-08.
+      //    This is the vanilla list click, not Add. Add versus Attach is decided
+      //    when the player opens the palette: cursor in open space opens Add and
+      //    the part is held in open space; a snap under the cursor opens Attach
+      //    and the part joins that snap. Horizon does not send Add here.
+      // Author: Moragar. Last modified: 2026-12-20.
       private function placePart(param1:String):void
       {
          if(this.lap != null || this.readOnly || this.browseTab.length > 0 || param1.indexOf("find:") == 0) { return; }
@@ -4392,8 +4415,13 @@ package
       }
 
       // Scrolls the least that brings row param1 of the drawn list into view.
+      // Before the first paint the list height is still 0, so every row fails to
+      // fit and the walk would yank that row to the top. Leave the scroll alone
+      // until the height is known; a later ensureVisible can then scroll only
+      // when the row is actually off screen.
       private function showFlat(param1:int):void
       {
+         if(this.listH <= 0) { return; }
          if(param1 < this.scroll) { this.scroll = param1; }
          else { while(this.scroll < param1 && !this.fits(this.scroll,param1)) { this.scroll++; } }
       }
