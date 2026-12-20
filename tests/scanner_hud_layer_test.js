@@ -95,4 +95,75 @@ expect(/split\(","\)/.test(body(HOST, "hzsHostEsc")) && /ch == ","/.test(body(DR
 	expect(h.ready == null && h.cfg === 2, "a second open does not rebuild the layer");
 }
 
+// safety-net closes and session clear hide the persistent scanner layer
+expect(/std::mutex\s+g_scanHostMu/.test(DLL) && /lock_guard<std::mutex> lock\(g_scanHostMu\)/.test(DLL), "the host pack handoff is guarded by a mutex");
+expect(/g_scanHostNeedPush\.load/.test(DLL) && /g_scanHostRevPub\.load/.test(DLL), "unchanged scanner advances use an atomic fast path");
+expect(/ScanHostClear\(\)/.test(DLL.slice(DLL.indexOf("void TryAdoptLiveRoot"), DLL.indexOf("void TryAdoptLiveRoot") + 1800)), "adopting MonocleMenu clears the stale host pack");
+expect(/this\.hzsHudClose\(\)/.test(body(HUD, "hz40Clear")), "hz40Clear hides the scanner layer");
+expect(/this\.hzsHudClose\(\)/.test(body(HUD, "hzSessionClear")), "hzSessionClear hides the scanner layer");
+expect(/else if\(!this\.hz41DllOn\)/.test(body(HUD, "hz41DllScan")) && /this\.hzsHudClose\(\)/.test(body(HUD, "hz41DllScan")), "a DLL close still hides the layer when hz40Scan was already cleared");
+
+function scanHud() {
+	const layer = { visible: true, alpha: 1 };
+	const h = R.baseHost({
+		hzsL: layer,
+		hzsScanOn: true,
+		hzsHostLive: true,
+		hzsAlpha: 1,
+		hzsSig: {},
+		hz40Scan: true,
+		hz40Hide: false,
+		hz40Latch: false,
+		hz40LastT: 1000,
+		hz40LastGV: 1,
+		hzGroupVisible: true,
+		hz41DllOn: true,
+		hz41DllT: 0,
+		hz43ScanHideSync() {},
+		hz43FollowApply() {},
+		hz45Sync() {},
+		hzRefreshVisibility() {},
+		hz41VitTick() {},
+		hz41LocHide() {},
+		hz41QmHide() {},
+		hz41DllFresh() { return false; },
+		hzsTick() {},
+		hz27QCache: [],
+		hz27QBuf: [],
+		hz27QClearSteps() {},
+		hzQSync() {},
+		Date,
+	});
+	for (const n of ["hzsHudClose", "hz40Clear", "hz40Frame", "hzSessionClear", "hz41DllScan", "hz40SetScan", "hz40Apply", "hz40Want"]) {
+		if (R.fnText(HUD, n)) R.bind(h, HUD, n);
+	}
+	h.hz40Cfg = () => ({ HideMainHudWhileScanning: 0 });
+	h.hz30Mod = { scanner: 1 };
+	return h;
+}
+{
+	const h = scanHud();
+	h.hz40Frame(2500);
+	expect(h.hzsScanOn === false && h.hzsL.visible === false && h.hz40Scan === false, "the 1 s stall safety net hides the HUD scanner layer");
+}
+{
+	const h = scanHud();
+	h.hzGroupVisible = false;
+	h.hz40Frame(1100);
+	expect(h.hzsScanOn === false && h.hzsL.visible === false && h.hz40Scan === false, "the group-visible safety net hides the HUD scanner layer");
+}
+{
+	const h = scanHud();
+	h.hzSessionClear();
+	expect(h.hzsScanOn === false && h.hzsL.visible === false && h.hzsMD == null, "hzSessionClear closes and resets the HUD scanner layer");
+}
+{
+	const h = scanHud();
+	h.hz40Scan = false;
+	h.hzsScanOn = true;
+	h.hzsL.visible = true;
+	h.hz41DllScan(false);
+	expect(h.hzsScanOn === false && h.hzsL.visible === false, "a DLL close after a safety-net close does not leave hzsScanOn stuck true");
+}
+
 R.finish("scanner_hud_layer");

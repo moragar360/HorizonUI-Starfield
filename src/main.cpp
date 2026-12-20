@@ -2028,6 +2028,8 @@ namespace HZ
 				a_hud ? "HUD" : "HUD messages", a_ok ? "OK" : "not answered");
 	}
 
+	void ScanHostResend();
+
 	// Purpose: HUDMenu hz41DllScan from the HUD AdvanceFrame only.
 	void ScanPushHud(RE::UI* a_ui, ULONGLONG a_now)
 	{
@@ -2044,17 +2046,45 @@ namespace HZ
 		if (t0) HzPerfNote(hzperf::kScanPush, t0);
 		ScanPushLog(open, ok, true);
 		// A pack that arrived before the HUD open edge must be sent again once the layer is shown.
-		if (open && !g_pushOpenHud) g_scanHostSent = -1;
+		if (open && !g_pushOpenHud) ScanHostResend();
 		g_pushOpenHud = open;
 	}
 
 	// Host pack copied on the scanner movie's AdvanceFrame, pushed on the HUD AdvanceFrame.
-	// UI thread only. No timer and no file read.
+	// Those movies advance on different workers. The mutex guards the pack string and the
+	// revision ints. Scaleform Invoke runs outside the lock. Unchanged advances read only
+	// the atomics and take no lock. No timer and no file read.
 	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_scanRoot{nullptr};
+	std::mutex  g_scanHostMu;
 	std::string g_scanHostPack;
 	int         g_scanHostRev = -1;
 	int         g_scanHostSent = -1;
+	std::atomic<int>  g_scanHostRevPub{-1};
+	std::atomic<bool> g_scanHostHave{false};
+	std::atomic<bool> g_scanHostNeedPush{false};
 	bool        g_scanHostLogged = false;
+
+	// Purpose: drop a pack that belonged to a previous scanner movie.
+	// Inputs: none. Outputs: empty handoff state. Author: Moragar. Last modified: 2026-12-20.
+	void ScanHostClear()
+	{
+		std::lock_guard<std::mutex> lock(g_scanHostMu);
+		g_scanHostPack.clear();
+		g_scanHostRev = -1;
+		g_scanHostSent = -1;
+		g_scanHostRevPub.store(-1, std::memory_order_release);
+		g_scanHostHave.store(false, std::memory_order_release);
+		g_scanHostNeedPush.store(false, std::memory_order_release);
+	}
+
+	// Purpose: send the current pack again after the HUD scanner layer opens.
+	// Inputs: none. Outputs: need-push flag when a pack is held. Author: Moragar. Last modified: 2026-12-20.
+	void ScanHostResend()
+	{
+		std::lock_guard<std::mutex> lock(g_scanHostMu);
+		g_scanHostSent = -1;
+		g_scanHostNeedPush.store(!g_scanHostPack.empty(), std::memory_order_release);
+	}
 
 	// Purpose: read the thin scanner host snapshot. Runs only on MonocleMenu AdvanceFrame.
 	// Inputs: the live MonocleMenu document. Outputs: g_scanHostPack when the revision changed.
@@ -2071,11 +2101,17 @@ namespace HZ
 		int nowRev = -1;
 		if (menu->menuObj.HasMember("hzsHostRev") && menu->menuObj.Invoke("hzsHostRev", &rev, nullptr, 0) && rev.IsNumber())
 			nowRev = static_cast<int>(rev.GetNumber());
-		if (nowRev >= 0 && nowRev == g_scanHostRev && !g_scanHostPack.empty()) return;
+		if (nowRev >= 0 && nowRev == g_scanHostRevPub.load(std::memory_order_acquire) && g_scanHostHave.load(std::memory_order_acquire)) return;
 		GValue pack;
 		if (!menu->menuObj.Invoke("hzsHostPack", &pack, nullptr, 0) || !pack.IsString() || !pack.GetString()) return;
-		g_scanHostPack = pack.GetString();
-		g_scanHostRev = nowRev;
+		{
+			std::lock_guard<std::mutex> lock(g_scanHostMu);
+			g_scanHostPack = pack.GetString();
+			g_scanHostRev = nowRev;
+			g_scanHostRevPub.store(nowRev, std::memory_order_release);
+			g_scanHostHave.store(true, std::memory_order_release);
+			g_scanHostNeedPush.store(g_scanHostRev != g_scanHostSent, std::memory_order_release);
+		}
 		if (!g_scanHostLogged) {
 			REX::INFO("scanner: HUD layer host pack ready");
 			g_scanHostLogged = true;
@@ -2087,13 +2123,27 @@ namespace HZ
 	// Author: Moragar. Last modified: 2026-12-20.
 	void ScanHostPush()
 	{
-		if (g_scanHostPack.empty() || g_scanHostRev == g_scanHostSent) return;
+		if (!g_scanHostNeedPush.load(std::memory_order_acquire)) return;
+		std::string pack;
+		int rev = -1;
+		{
+			std::lock_guard<std::mutex> lock(g_scanHostMu);
+			if (g_scanHostPack.empty() || g_scanHostRev == g_scanHostSent) {
+				g_scanHostNeedPush.store(false, std::memory_order_release);
+				return;
+			}
+			pack = g_scanHostPack;
+			rev = g_scanHostRev;
+		}
 		auto ui = RE::UI::GetSingleton();
 		if (!ui) return;
 		if (auto hud = MenuLive(ui, "HUDMenu", "hzHudScanPack"); hud && hud->menuObj.HasMember("hzHudScanPack")) {
-			GValue arg(g_scanHostPack.c_str());
-			if (hud->menuObj.Invoke("hzHudScanPack", nullptr, &arg, 1))
-				g_scanHostSent = g_scanHostRev;
+			GValue arg(pack.c_str());
+			if (hud->menuObj.Invoke("hzHudScanPack", nullptr, &arg, 1)) {
+				std::lock_guard<std::mutex> lock(g_scanHostMu);
+				if (g_scanHostRev == rev) g_scanHostSent = rev;
+				g_scanHostNeedPush.store(g_scanHostRev != g_scanHostSent && !g_scanHostPack.empty(), std::memory_order_release);
+			}
 		}
 	}
 
@@ -6626,6 +6676,7 @@ namespace HZ
 			if (!hzlog::ShouldAdoptLiveRoot(a_this, stored, live)) return;
 			const bool fromNullHud = stored == nullptr && std::strcmp(a_name, "HUDMenu") == 0;
 			a_store.store(live, std::memory_order_release);
+			if (std::strcmp(a_name, "MonocleMenu") == 0) ScanHostClear();
 			if (fromNullHud && g_perfDumpReq.load(std::memory_order_acquire)) {
 				hzperf::UnarmWindow(g_perfCtl);
 				hzperf::BeginDump(g_perfAgg);
@@ -6840,9 +6891,7 @@ namespace HZ
 			g_scopeRoot.store(root, std::memory_order_release);
 		else if (isScan) {
 			g_scanRoot.store(root, std::memory_order_release);
-			g_scanHostPack.clear();
-			g_scanHostRev = -1;
-			g_scanHostSent = -1;
+			ScanHostClear();
 			InstallAdvanceHook(root);
 		}
 		try { QmOnFavoritesMovie(a_menu); } catch (...) {}

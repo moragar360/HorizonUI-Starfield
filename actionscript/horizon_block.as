@@ -4244,6 +4244,9 @@
          if(this.hzQTitle) { this.hzQTitle.text = "ACTIVE OBJECTIVE"; }
          try { this.hzQSync(); } catch(e0:Error) { }
          try { this.hzRefreshVisibility(); } catch(e1:Error) { }
+         this.hz40Scan = false;
+         this.hz40Latch = false;
+         try { this.hzsHudClose(); } catch(eHzsS:Error) { }
       }
 
       public function hzRefreshVisibility() : void
@@ -29859,6 +29862,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          try { this.hz43ScanHideSync(); } catch(e43s:Error) { }   // r6: the safety nets end the scan without hz40SetScan
          try { this.hz43FollowApply(); } catch(e43f:Error) { }   // r9b (N-1): and the close edge's other two syncs, once (a later
          try { this.hz45Sync(); } catch(e45s:Error) { }         // on=false dispatch is no edge any more, so hz40SetScan skips them)
+         try { this.hzsHudClose(); } catch(eHzsC:Error) { }   // safety-net close: hide the persistent scanner layer even when hz40Scan was already cleared
          if(!this.hz40Hide) { return; }
          this.hz40Hide = false;
          this.hzRefreshVisibility();
@@ -30424,6 +30428,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hz41DllT = new Date().getTime();
             this.hz41DllOn = on === true;
             if(this.hz41DllOn != this.hz40Scan) { this.hz40SetScan(this.hz41DllOn); }
+            else if(!this.hz41DllOn) { try { this.hzsHudClose(); } catch(eHzsD:Error) { } }   // a safety net already cleared hz40Scan; still hide the scanner layer
          }
          catch(e:Error) { }
       }
