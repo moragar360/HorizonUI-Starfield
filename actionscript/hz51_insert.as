@@ -1157,7 +1157,7 @@
             case "HideQuestPopupsWhileScanning": return "Hides quest popups and the mission toast while you scan. This belongs with messages and works even when the scanner add-on is not installed.";
             case "DimTraitPopupDuringBioscan": return "Dims the trait popup while you scan. This belongs with messages and works even when the scanner add-on is not installed.";
             case "TraitPopupDim": return "How dim the trait popup is while you scan.";
-            case "_hz41arrscan": return "Opens a mock scanner on the HUD so you can drag panels and the kept vitals, then save.";
+            case "_hz41arrscan": return "Opens a mock scanner on the HUD so you can drag panels, the kept vitals, and the item card, then save.";
             case "_hz40rstlay": return "Puts scanner panel spots, sizes, and compact forms back to their defaults. Other Horizon settings are kept.";
             case "_hz40rstall": return "Puts every scanner setting back to its default. Cards, look, and message settings are kept.";
             case "_goto_hudscale": return "Opens Size and Placement so you can change the shared HUD scale.";

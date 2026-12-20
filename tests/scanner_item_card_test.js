@@ -32,7 +32,7 @@ function consts(src, re) {
 	return o;
 }
 const NO_POLL = /ENTER_FRAME|addEventListener|Timer|setTimeout|setInterval|getTimer|getBounds|getRect|getChildAt|getChildByName|URLLoader|URLRequest|\.load\(|Subscribe|hzL\(|hzLt\(/;
-const NEW_FNS = ["hzScOwn", "hzScMode", "hzScK", "hzScAdd", "hzScPX", "hzScMovedY", "hzScPY", "hzScBand", "hzScVit", "hzScFits", "hzScCardAt", "hzScTry", "hzScLeast"];
+const NEW_FNS = ["hzScOwn", "hzScMode", "hzScCfg", "hzScM", "hzScK", "hzScAdd", "hzScPX", "hzScMovedY", "hzScPY", "hzScBand", "hzScVit", "hzScFits", "hzScCardAt", "hzScUserAt", "hzScTry", "hzScLeast"];
 
 // ---------------------------------------------------------------- scanner movie: the close is gone
 block("scanner close", () => {
@@ -79,24 +79,30 @@ function HUD_BASE_ENTER() {
 	return (R.stripComments(b.src).match(/addEventListener\(Event\.ENTER_FRAME/g) || []).length;
 }
 
-// ---------------------------------------------------------------- no new ini key, no new string
-block("no ini key, no string", () => {
+// ---------------------------------------------------------------- ScanCard keys, Arrange Scanner, languages
+block("ini, arrange, languages", () => {
 	const langs = ["de", "en", "es-mx", "es", "fr", "it", "ja", "pl", "pt-br", "zh-cn"];
-	const ini = G.readBase(root, BASE, "Interface/HorizonUI/HorizonUI.default.ini");
-	if (ini.skip) { expect(true, "SKIP base compare: " + ini.why); return; }
-	expect(ini.src != null, "base default ini readable (" + ini.why + ")");
-	const keys = (s) => s.split("\n").filter((l) => /^\s*[A-Za-z]\w*\s*=/.test(l)).map((l) => l.split("=")[0].trim()).join(",");
-	expect(keys(ini.src) === keys(rd("Interface/HorizonUI/HorizonUI.default.ini")), "the default ini has the same keys (no new switch: on by default)");
-	const bk = G.readBase(root, BASE).src || "";
-	const k40 = (s) => { const m = s.match(/private static const HZ40_SCAN_KEYS:Array = [^\n]*/); return m ? m[0] : ""; };
-	expect(k40(bk) === k40(HUD_RAW) && k40(HUD_RAW).length > 0, "the [Scanner] key table is unchanged");
-	let same = 0;
+	const ini = rd("Interface/HorizonUI/HorizonUI.default.ini");
+	expect(/\nScanCardX=-1\nScanCardY=-1\n/.test(ini), "default ini has ScanCardX / ScanCardY at -1 (the free spot, on by default)");
+	expect(ini.indexOf("ScanVitalsY=-1\n; ScanCardX") >= 0, "ScanCard keys follow ScanVitalsY, matching the HUD writer order");
+	expect(/\["ScanCardX","p","-1",0,0\],\["ScanCardY","p","-1",0,0\]/.test(HUD_RAW), "HUD [Scanner] table saves and loads ScanCardX / ScanCardY");
+	expect(HUD_RAW.indexOf('"ScanCardX":["ScanCardX / ScanCardY') >= 0, "the user.ini writer comments ScanCardX / ScanCardY");
+	expect(/\/\^Scan\\w\+\(X\|Y\|Scale\|Compact\)\$\//.test(body(HUD, "hz40Reset")), "RESET SCANNER LAYOUT restores ScanCardX / ScanCardY with the other Scan*X/Y keys");
+	expect(HUD_RAW.indexOf('"Info","Card","Vitals"') >= 0 && HUD_RAW.indexOf('"ITEM CARD"') >= 0, "ARRANGE SCANNER lists the item card");
+	expect(/pn == "Social" \|\| pn == "Card"/.test(body(HUD, "hz41SAOn")), "the item card mock is always shown in ARRANGE SCANNER");
+	expect(/hzScCardAt\(/.test(body(HUD, "hz41SALayout")) && /hz41Pos\("Card"/.test(body(HUD, "hz41SALayout")), "ARRANGE SCANNER places the mock card from the live spot, then ScanCardX / ScanCardY");
+	expect(/hzSetPend\["Scan" \+ pn \+ "X"\]/.test(body(HUD, "hz41SAStore")), "a drag stores ScanCardX / ScanCardY through the shared Arrange Scanner writer");
+	expect(HUD_RAW.indexOf("Opens a mock scanner on the HUD so you can drag panels, the kept vitals, and the item card, then save.") >= 0, "F11 Arrange Scanner help names the item card");
+	const item = { en: "ITEM CARD", de: "GEGENSTANDSKARTE", fr: "CARTE D'OBJET", it: "SCHEDA OGGETTO", es: "TARJETA DE OBJETO", "es-mx": "TARJETA DE OBJETO", ja: "アイテムカード", pl: "KARTA PRZEDMIOTU", "pt-br": "CARTÃO DE ITEM", "zh-cn": "物品卡片" };
 	for (const l of langs) {
-		const rel = "Data/SFSE/Plugins/HorizonUI/Localization/" + l + ".json";
-		const b = G.readBase(root, BASE, rel);
-		if (b.src != null && b.src === rd(rel)) same++;
+		const j = JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/" + l + ".json"));
+		expect(j.hud.hud_label.item_card === item[l], l + " has ITEM CARD");
+		const line = j.settings.line._hz41arrscan || "";
+		const det = j.settings.details._hz41arrscan || "";
+		const help = (j.hud.help && j.hud.help.opens_a_mock_scanner_on_the_hud_so_you_can_drag) || "";
+		expect(line.length > 20 && det === line && help === line, l + " Arrange Scanner help is updated and consistent");
+		if (l !== "en") expect(line.indexOf("item card") < 0 && det.indexOf("kept vitals, then save") < 0, l + " Arrange Scanner help is translated");
 	}
-	expect(same === 10, "all 10 language files are unchanged: no new user-facing string (" + same + "/10)");
 });
 
 // ---------------------------------------------------------------- mode mapping
@@ -125,13 +131,13 @@ const HC = consts(HUD_RAW, "HZ_SC_\\w+");
 function vrect(w, h) { w = w || 1920; h = h || 1080; return { x: 0, y: 0, width: w, height: h, left: 0, top: 0, right: w, bottom: h }; }
 class Point { constructor(x, y) { this.x = x; this.y = y; } }
 const POS_DEF = {};
-for (const n of ["Planet", "Bioscan", "Signals", "Traits", "Social", "Compass", "Mode", "Hints", "Info"]) { POS_DEF["Scan" + n + "X"] = "-1"; POS_DEF["Scan" + n + "Y"] = "-1"; }
-const NEW2 = ["hzScOwn", "hzScMode", "hzScK", "hzScAdd", "hzScPX", "hzScMovedY", "hzScPY", "hzScBand", "hzScVit", "hzScFits", "hzScCardAt", "hzScTry", "hzScLeast"];
+for (const n of ["Planet", "Bioscan", "Signals", "Traits", "Social", "Compass", "Mode", "Hints", "Info", "Card"]) { POS_DEF["Scan" + n + "X"] = "-1"; POS_DEF["Scan" + n + "Y"] = "-1"; }
+const NEW2 = ["hzScOwn", "hzScMode", "hzScCfg", "hzScM", "hzScK", "hzScAdd", "hzScPX", "hzScMovedY", "hzScPY", "hzScBand", "hzScVit", "hzScFits", "hzScCardAt", "hzScUserAt", "hzScTry", "hzScLeast"];
 function hudHost(scale, hudScale, cfg) {
 	const h = R.baseHost(Object.assign({ HZ_SCALE: scale, hzHudScale: hudScale, hzMargin: 40, Math, Number, String, Point, Array,
 		hz30Mod: { scanner: 1 }, hzScO: null, hzScV: null, hzScN: 0, hzScBC: null, hzScBV: null, hzScBH: NaN, hzScBM: NaN, hzScPt: null,
-		hzScFit: 1, hzScFitA: 1, hzScPW: NaN, hzScPH: NaN, hzScPS: NaN, hzScPVx: NaN, hzScPVy: NaN, hzScPVw: NaN, hzScPVh: NaN, hzScPVv: false, hzScPOk: false, hzScLeastOn: false,
-		hz41V: null, hz41VBox: null }, HC));
+		hzScFit: 1, hzScFitA: 1, hzScPW: NaN, hzScPH: NaN, hzScPS: NaN, hzScPKX: "", hzScPKY: "", hzScPVx: NaN, hzScPVy: NaN, hzScPVw: NaN, hzScPVh: NaN, hzScPVv: false, hzScPOk: false, hzScLeastOn: false,
+		hz41SA: false, hzSetPend: null, hz41V: null, hz41VBox: null }, HC));
 	h.hz40C = Object.assign({ ScanMargin: -1 }, POS_DEF, cfg || {});
 	h.hz40Cfg = () => h.hz40C;
 	for (const n of NEW2) R.bind(h, HUD, n);
@@ -180,12 +186,13 @@ function layoutCase(lrg, hs, cfg, vp, kind, W, Hh, sc, vw) {
 	const f = H.hzScFit;
 	const c = { x: p.x, y: p.y, w: W * s * f, h: Hh * s * f };
 	const bad = obs.filter((o) => hit(c, o)).map((o) => o.n);
-	const inside = c.x >= -0.01 && c.y >= -0.01 && c.x + c.w <= vw + 0.01 && c.y + c.h <= 1080.01;
+	const M = 40;
+	const inside = c.x >= M - 0.01 && c.y >= M - 0.01 && c.x + c.w <= vw - M + 0.01 && c.y + c.h <= 1080 - M + 0.01;
 	const floor = s > 1 ? 1 / s : 1;
 	const tag = (vw !== 1920 ? vw + "w " : "") + (lrg ? "lrg" : "std") + " HudScale " + hs + " " + JSON.stringify(cfg) + " vitals " + vp + " " + kind + ": card at " + Math.round(c.x) + "," + Math.round(c.y) + " " + Math.round(c.w) + "x" + Math.round(c.h) + " fit " + f.toFixed(3);
 	LAYOUT.cases++;
 	if (f < 0.9999) LAYOUT.shrunk++;
-	if (!SILENT) expect(bad.length === 0 && inside, tag + " on screen, clear of the scanner panels, top stack, world tag, reticle, RANGE pill and vitals" + (bad.length ? " (hits " + bad.join(",") + ")" : "") + (inside ? "" : " (off screen)"));
+	if (!SILENT) expect(bad.length === 0 && inside, tag + " inside the edge distance, clear of the scanner panels, top stack, world tag, reticle, RANGE pill and vitals" + (bad.length ? " (hits " + bad.join(",") + ")" : "") + (inside ? "" : " (flush with the bezel)"));
 	if (!SILENT) expect(f >= floor - 0.0001 && f <= 1.0001, tag + ": shrink stays at or above the 13 px floor (" + floor.toFixed(3) + ")");
 	return { H, c, f, tag };
 }
@@ -292,6 +299,66 @@ block("cache", () => {
 	H.hz41VBox = { x: 700, y: 40, width: 400, height: 64 };
 	H.hzScCardAt(341, 290, 1.125, H.hzScBV);
 	expect(tries === t3 + 1, "a vitals strip that appears (here moved above center) runs the placement again");
+	const t4 = tries;
+	H.hz40C.ScanCardY = "B80";
+	H.hzScCardAt(341, 290, 1.125, H.hzScBV);
+	expect(tries === t4 + 1, "a saved ScanCardY runs the placement again");
+	const t5 = tries;
+	H.hzScCardAt(341, 290, 1.125, H.hzScBV);
+	expect(tries === t5, "the saved spot is reused while ScanCardX / ScanCardY stay the same");
+});
+
+// ---------------------------------------------------------------- raised default Y, Moragar flush case, Arrange persist / reset
+block("raised default and arrange", () => {
+	const MORAGAR = {
+		ScanPlanetX: "L0", ScanPlanetY: "C139", ScanBioscanX: "L0", ScanBioscanY: "B0",
+		ScanSignalsX: "R0", ScanSignalsY: "C119", ScanTraitsX: "R0", ScanTraitsY: "B15",
+		ScanSocialX: "C-240", ScanSocialY: "C110", ScanModeX: "C-14", ScanModeY: "B63",
+		ScanHintsX: "C5", ScanHintsY: "T80", ScanVitalsX: "C-30", ScanVitalsY: "B0",
+		ScanPlanetScale: 0.7, ScanBioscanScale: 0.7, ScanSignalsScale: 0.7, ScanTraitsScale: 0.7, ScanCompassScale: 0.7
+	};
+	// FIRST AID-sized container list at ContainerScale 1.125: the in-game card that sat on the bottom edge next to BIOSCAN.
+	const W = 270, Hh = 210, sc = 1.125;
+	const stock = hudHost(1, 1, {});
+	const sp = stock.hzScCardAt(W, Hh, sc, vrect());
+	const sh = Hh * sc * stock.hzScFit;
+	expect(sp.y + sh <= 1080 - 40 + 0.01 && sp.y >= 40 - 0.01, "stock FIRST AID card stays inside the 40 px edge distance (y " + Math.round(sp.y) + ", bottom " + Math.round(sp.y + sh) + ")");
+	expect(sp.x >= 40 - 0.01 && sp.x + W * sc * stock.hzScFit <= 1920 - 40 + 0.01, "stock FIRST AID card stays inside the side edge distance");
+
+	const mora = hudHost(1, 0.8, MORAGAR);
+	mora.hz41V = { visible: true };
+	mora.hz41VBox = { x: 960 - 168, y: 1080 - 40 - 51, width: 336, height: 51 };
+	// ContainerScale stays 1.125; HudScale 0.8 sizes the scanner panels, not this card.
+	const mp = mora.hzScCardAt(W, Hh, sc, vrect());
+	const mh = Hh * sc * mora.hzScFit;
+	const mw = W * sc * mora.hzScFit;
+	expect(mp.y + mh <= 1080 - 40 + 0.01, "Moragar's Choice FIRST AID card is raised off the bottom bezel (old bottom 1080, now " + Math.round(mp.y + mh) + ")");
+	expect(mp.y >= 40 - 0.01, "Moragar's Choice FIRST AID card stays below the top edge distance");
+	expect(mp.y + mh < 1080 - 8, "the raised card is not flush against the bottom beside BIOSCAN (y " + Math.round(mp.y) + ")");
+	expect(mp.x >= 40 + 400 * 0.7 - 1, "the raised card stays clear of the left BIOSCAN stack (" + Math.round(mp.x) + ")");
+	expect(mp.y > 700 && mp.y < 870, "the raised Moragar card stays near the old bottom spot, moved up by the edge distance (old y 870, now " + Math.round(mp.y) + ")");
+	expect(mp.x + mw <= mora.hz41VBox.x + 0.01 || mp.x >= mora.hz41VBox.x + mora.hz41VBox.width - 0.01 || mp.y + mh <= mora.hz41VBox.y + 0.01, "the raised card stays clear of the kept vitals strip");
+	expect(mp.y > 540 + 53, "the raised card stays below the reticle ring");
+
+	// 1440p uses the same 1920x1080 HUD units (pu = 1080 / ScreenHeight). Placement math is that rect.
+	const p1440 = hudHost(1, 1, {}).hzScCardAt(W, Hh, sc, vrect());
+	expect(p1440.y + Hh * sc <= 1040.01, "16:9 / 1440p HUD units keep the card above the bottom edge distance");
+
+	const moved = hudHost(1, 1, { ScanCardX: "L120", ScanCardY: "T200" });
+	const up = moved.hzScCardAt(W, Hh, sc, vrect());
+	expect(Math.abs(up.x - (40 + 120)) < 0.6 && Math.abs(up.y - (40 + 200)) < 0.6, "ARRANGE SCANNER ScanCardX / ScanCardY place the card (got " + Math.round(up.x) + "," + Math.round(up.y) + ")");
+	expect(moved.hzScFit === 1, "a saved spot keeps the card at its own size");
+	moved.hz40C.ScanCardX = "-1";
+	moved.hz40C.ScanCardY = "-1";
+	moved.hzScPOk = false;
+	const reset = moved.hzScCardAt(W, Hh, sc, vrect());
+	expect(Math.abs(reset.x - sp.x) < 0.6 && Math.abs(reset.y - sp.y) < 0.6, "resetting ScanCardX / ScanCardY to -1 restores the default spot");
+
+	const pending = hudHost(1, 1, {});
+	pending.hz41SA = true;
+	pending.hzSetPend = Object.assign({}, pending.hz40C, { ScanCardX: "R80", ScanCardY: "B60" });
+	const live = pending.hzScCardAt(W, Hh, sc, vrect());
+	expect(Math.abs(live.x - (1920 - 40 - 80 - W * sc)) < 0.6 && Math.abs(live.y - (1080 - 40 - 60 - Hh * sc)) < 0.6, "ARRANGE SCANNER pending ScanCardX / ScanCardY move the card before SAVE");
 });
 
 R.finish("scanner_item_card");
