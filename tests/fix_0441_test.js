@@ -143,7 +143,8 @@ block("item 4", () => {
 	expect(body(HZS, "hzsDrawRet").indexOf("hzsSocShownFor") < 0 && R.fnText(HZS, "hzsSocShownFor") == null, "item 4: the world tag is never skipped for the person the card names (round 7b)");
 	expect(/tp\.y = Math\.round\(tpy - Math\.max\(0,cardH - 52\) \* tk\);/.test(HZS), "item 4: a two-line world tag grows upward from its one-line footprint, so it cannot cover the card under it");
 	const mono = fs.readFileSync(path.join(root, "actionscript", "imp", "simp_monoclemenu", "MonocleMenu.as"), "utf8");
-	expect(REV || (mono.indexOf("private function hzsSocShownFor(") < 0 && mono.indexOf("private function hzsMSocial(") >= 0), "item 4: the scanner movie twin carries the change (spliced)");
+	const hudScan = fs.readFileSync(path.join(root, "actionscript", "horizon_block.as"), "utf8");
+	expect(REV || (hudScan.indexOf("private function hzsSocShownFor(") < 0 && hudScan.indexOf("private function hzsMSocial(") >= 0 && mono.indexOf("hzsHostPack") >= 0), "item 4: the HUD scanner layer carries the change, and the scanner movie is the thin host");
 });
 
 // ============ item 5: Target card OFF after a live F11 toggle == a fresh load with it off ============

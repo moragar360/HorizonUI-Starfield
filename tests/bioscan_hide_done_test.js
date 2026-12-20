@@ -88,7 +88,8 @@ expect(/HZ40_SCAN_CM:Object = \{.*"ScanHideBioscanDone":\["1 = no bioscan card o
 expect(/\{"k":"ScanShowBioscan","l":"BIOSCAN","t":"b"\}[^\n]*\n\s*\{"k":"ScanHideBioscanDone","l":"HIDE WHEN FULLY SCANNED","t":"b","sub":true,/.test(H0), "F11 > SCANNER: HIDE WHEN FULLY SCANNED sits under BIOSCAN");
 expect(/\nScanHideBioscanDone=0\n/.test(INI), "default ini: ScanHideBioscanDone=0");
 const mb = fnText(S0, "hzsMBioscan").body;
-expect(MM.every((t) => fnText(t, "hzsMBioscan").body === mb && t.indexOf(KEY) >= 0), "both MonocleMenu.as copies carry the same hzsMBioscan and key");
+expect(fnText(H0, "hzsMBioscan").body === mb && H0.indexOf(KEY) >= 0, "the HUD scanner layer carries the same hzsMBioscan and key");
+expect(MM.every((t) => t.indexOf("hzsHostPack") >= 0 && t.indexOf("function hzsMBioscan") < 0), "both MonocleMenu.as copies are the thin host, not the bioscan card");
 expect(/^[\x09\x0a\x20-\x7e]*$/.test(mb), "plain ASCII");
 
 const mutants = [

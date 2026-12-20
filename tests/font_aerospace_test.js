@@ -185,7 +185,6 @@ const movies = [
 	"actionscript/scanner/hzs_block.as", "actionscript/favorites/hzq_main.as",
 	"actionscript/imp/imp/scripts/HUDMessagesMenu.as", "actionscript/imp/imp-Lrg/scripts/HUDMessagesMenu.as",
 	"actionscript/imp/dimp/scripts/DialogueMenu.as", "actionscript/imp/dimp-Lrg/scripts/DialogueMenu.as",
-	"actionscript/imp/simp_monoclemenu/MonocleMenu.as", "actionscript/imp/simp_monoclemenu_lrg/MonocleMenu.as",
 	"actionscript/favorites/imp/pimp_favoritesmenu/FavoritesMenu.as", "actionscript/favorites/imp/pimp_favoritesmenu_lrg/FavoritesMenu.as"
 ];
 for (const rel of movies) {

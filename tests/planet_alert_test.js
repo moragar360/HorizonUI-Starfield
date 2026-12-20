@@ -207,7 +207,8 @@ pin("if(since < 0) { this.hz41LocClear(); return false; }", "a backwards clock e
 	const perfNow = src.slice(src.indexOf("private function hzPerfNow"), src.indexOf("private function hzPerfResetN"));
 	expect(perfNow.indexOf("getTimer()") >= 0, "hzPerfNow uses unqualified getTimer");
 	expect(perfNow.indexOf("catch") >= 0 && perfNow.indexOf("new Date().getTime()") >= 0, "hzPerfNow falls back if getTimer throws");
-	expect(src.indexOf("getTimer(") === src.lastIndexOf("getTimer("), "getTimer( appears only in hzPerfNow");
+	const hudOnly = src.indexOf("// ===================== Horizon UI Scanner layer (HUD) =====================") >= 0 ? src.slice(0, src.indexOf("// ===================== Horizon UI Scanner layer (HUD) =====================")) : src;
+	expect(hudOnly.indexOf("getTimer(") === hudOnly.lastIndexOf("getTimer("), "getTimer( appears only in hzPerfNow");
 	expect(src.indexOf("flash.utils") < 0, "t37 HUD block has no flash.utils");
 }
 pin("c.visible = false;", "hide is visible only");

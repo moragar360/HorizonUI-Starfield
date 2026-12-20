@@ -2043,7 +2043,58 @@ namespace HZ
 			ok = hud->menuObj.Invoke("hz41DllScan", nullptr, &arg, 1);
 		if (t0) HzPerfNote(hzperf::kScanPush, t0);
 		ScanPushLog(open, ok, true);
+		// A pack that arrived before the HUD open edge must be sent again once the layer is shown.
+		if (open && !g_pushOpenHud) g_scanHostSent = -1;
 		g_pushOpenHud = open;
+	}
+
+	// Host pack copied on the scanner movie's AdvanceFrame, pushed on the HUD AdvanceFrame.
+	// UI thread only. No timer and no file read.
+	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_scanRoot{nullptr};
+	std::string g_scanHostPack;
+	int         g_scanHostRev = -1;
+	int         g_scanHostSent = -1;
+	bool        g_scanHostLogged = false;
+
+	// Purpose: read the thin scanner host snapshot. Runs only on MonocleMenu AdvanceFrame.
+	// Inputs: the live MonocleMenu document. Outputs: g_scanHostPack when the revision changed.
+	// Author: Moragar. Last modified: 2026-12-20.
+	void ScanHostPull()
+	{
+		auto ui = RE::UI::GetSingleton();
+		if (!ui || !ui->IsMenuOpen("MonocleMenu")) return;
+		auto menu = ui->GetMenu("MonocleMenu");
+		if (!menu || !menu->menuObj.IsObject()) return;
+		if (!menu->uiMovie || menu->uiMovie->asMovieRoot.get() != g_scanRoot.load(std::memory_order_acquire)) return;
+		if (!menu->menuObj.HasMember("hzsHostPack")) return;
+		GValue rev;
+		int nowRev = -1;
+		if (menu->menuObj.HasMember("hzsHostRev") && menu->menuObj.Invoke("hzsHostRev", &rev, nullptr, 0) && rev.IsNumber())
+			nowRev = static_cast<int>(rev.GetNumber());
+		if (nowRev >= 0 && nowRev == g_scanHostRev && !g_scanHostPack.empty()) return;
+		GValue pack;
+		if (!menu->menuObj.Invoke("hzsHostPack", &pack, nullptr, 0) || !pack.IsString() || !pack.GetString()) return;
+		g_scanHostPack = pack.GetString();
+		g_scanHostRev = nowRev;
+		if (!g_scanHostLogged) {
+			REX::INFO("scanner: HUD layer host pack ready");
+			g_scanHostLogged = true;
+		}
+	}
+
+	// Purpose: push the last host pack to the HUD scanner layer. Runs only on HUD AdvanceFrame.
+	// Inputs: g_scanHostPack. Outputs: one hzHudScanPack Invoke when the revision changed.
+	// Author: Moragar. Last modified: 2026-12-20.
+	void ScanHostPush()
+	{
+		if (g_scanHostPack.empty() || g_scanHostRev == g_scanHostSent) return;
+		auto ui = RE::UI::GetSingleton();
+		if (!ui) return;
+		if (auto hud = MenuLive(ui, "HUDMenu", "hzHudScanPack"); hud && hud->menuObj.HasMember("hzHudScanPack")) {
+			GValue arg(g_scanHostPack.c_str());
+			if (hud->menuObj.Invoke("hzHudScanPack", nullptr, &arg, 1))
+				g_scanHostSent = g_scanHostRev;
+		}
 	}
 
 	// Purpose: HUDMessagesMenu hzcDllScan from the messages AdvanceFrame only.
@@ -6297,6 +6348,7 @@ namespace HZ
 		}
 		if (auto uiPub = RE::UI::GetSingleton())
 			ScanPushHud(uiPub, now);
+		try { ScanHostPush(); } catch (...) {}
 		try { PublishCrossName(); } catch (...) {}
 		if (g_mlHudReadyReq.exchange(false))
 			MsglogOnHudReady();
@@ -6590,6 +6642,7 @@ namespace HZ
 		adopt("HUDMenu", g_hudRoot);
 		adopt("HUDMessagesMenu", g_hudMsgRoot);
 		adopt("ScopeMenu", g_scopeRoot);
+		adopt("MonocleMenu", g_scanRoot);
 		adopt("FavoritesMenu", g_favRoot);
 	}
 
@@ -6694,6 +6747,10 @@ namespace HZ
 			g_inScopePoll.store(false, std::memory_order_release);
 			return;
 		}
+		const auto scanRoot = g_scanRoot.load(std::memory_order_acquire);
+		if (a_this && scanRoot && a_this == scanRoot) {
+			try { ScanHostPull(); } catch (...) {}
+		}
 		const auto fav = g_favRoot.load(std::memory_order_acquire);
 		if (a_this && fav && a_this == fav) {
 			if (hzlog::PollAlreadyIn(g_inFavPoll.exchange(true, std::memory_order_acq_rel)))
@@ -6752,6 +6809,7 @@ namespace HZ
 		const bool isHud = a_menu->menuName == "HUDMenu";
 		const bool isMsg = a_menu->menuName == "HUDMessagesMenu";
 		const bool isScope = a_menu->menuName == "ScopeMenu";
+		const bool isScan = a_menu->menuName == "MonocleMenu";
 		auto* root = (a_menu->uiMovie && a_menu->uiMovie->asMovieRoot)
 			? a_menu->uiMovie->asMovieRoot.get() : nullptr;
 		auto hud = g_hudRoot.load(std::memory_order_acquire);
@@ -6763,6 +6821,9 @@ namespace HZ
 		auto scope = g_scopeRoot.load(std::memory_order_acquire);
 		if (hzlog::ShouldClearReusedHudRoot(scope, root, isScope))
 			g_scopeRoot.compare_exchange_strong(scope, nullptr, std::memory_order_acq_rel);
+		auto scan = g_scanRoot.load(std::memory_order_acquire);
+		if (hzlog::ShouldClearReusedHudRoot(scan, root, isScan))
+			g_scanRoot.compare_exchange_strong(scan, nullptr, std::memory_order_acq_rel);
 		if (!root) return;
 		if (isHud) {
 			g_hudRoot.store(root, std::memory_order_release);
@@ -6777,6 +6838,13 @@ namespace HZ
 			g_hudMsgRoot.store(root, std::memory_order_release);
 		else if (isScope)
 			g_scopeRoot.store(root, std::memory_order_release);
+		else if (isScan) {
+			g_scanRoot.store(root, std::memory_order_release);
+			g_scanHostPack.clear();
+			g_scanHostRev = -1;
+			g_scanHostSent = -1;
+			InstallAdvanceHook(root);
+		}
 		try { QmOnFavoritesMovie(a_menu); } catch (...) {}
 		try { PushL10nForMenu(a_menu); } catch (...) {}
 		if (!isHud && !isMsg) {

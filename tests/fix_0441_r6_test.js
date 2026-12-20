@@ -174,6 +174,8 @@ function scanScene(hzs, layout, tagFails) {
 		hzsAccent: () => 0x3FD0E0, hzsTr: (s) => s, hzsCs: (s) => String(s).toUpperCase(), hzsGs: (s) => s, hzsPickMarkName: () => "", hzsPickDisc: () => true,
 		hzsDist: (d) => d + " m", hzsSer: (m) => (m == null ? "~" : JSON.stringify(m)), hzsClr() {}, hzsTPBegin() {}, hzsTPEnd() {}, hzsK: () => 1, hzsKeyOf: (n) => n,
 		hzsBtnInfo: () => ({ vis: false, en: false, key: "", lab: "", font: "" }), hzsNum: (n) => String(n),
+		hzsHostLive: true, hzsPickType() { return this.CurrentPickRefType; }, hzsPickNone: () => 0, hzsPickRes: () => 1, hzsPickNpc: () => 4, hzsPickFlo: () => 2, hzsPickFau: () => 3, hzsPickMrk: () => 6,
+		hzsSocialScan() { return this.bDoingSocialScan === true; }, hzsHasBounty() { return this.bPickHasBounty === true; }, hzsBountyAcc() { return this.bPickBountyAccepted === true; }, hzsSpellSel: () => -1,
 		Rectangle: Rectangle, Sprite: Object,
 		hzsDSocial(p, m) { p.drawnN = m.n; return [312, 40]; },
 		socialSpellList: null, tagName: null,
@@ -243,8 +245,9 @@ block("item 2", () => {
 		const E = "      // =================== end shared settings reader ===================";
 		for (const [rel, lrg] of [["actionscript/imp/simp_monoclemenu/MonocleMenu.as", "false"], ["actionscript/imp/simp_monoclemenu_lrg/MonocleMenu.as", "true"]]) {
 			const t = fs.readFileSync(path.join(root, rel), "utf8").replace(/\r\n/g, "\n");
-			const want = blk.slice(blk.indexOf(S), blk.indexOf(E) + E.length).split("__HZS_LRG__").join(lrg);
-			expect(t.indexOf(want) > 0, "item 2: " + rel.split("/")[2] + " carries the block exactly (spliced)");
+			const hostBlk = fs.readFileSync(path.join(root, "actionscript/scanner/hzs_host.as"), "utf8").replace(/\r\n/g, "\n");
+			const want = hostBlk.slice(hostBlk.indexOf(S), hostBlk.indexOf(E) + E.length).split("__HZS_LRG__").join(lrg);
+			expect(t.indexOf(want) > 0, "item 2: " + rel.split("/")[2] + " carries the thin host exactly (spliced)");
 		}
 	}
 });

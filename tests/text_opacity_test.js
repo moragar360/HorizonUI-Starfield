@@ -92,9 +92,9 @@ expect(scan.indexOf('"TextOpacity":100') >= 0, "the scanner default is 100");
 expect(scan.indexOf('k == "textopacity" && v.length > 0 && !isNaN(nv)') >= 0, "the scanner reads TextOpacity in the existing style parse");
 expect(scan.indexOf("this.hzsTextA = Math.max(20,Math.min(100,opA)) / 100") >= 0 && scan.indexOf("t.alpha = a * this.hzsTextA") >= 0, "scanner words multiply a multiplier cached at parse");
 expect(fnText(scan, "hzsTick").body.indexOf("TextOpacity") < 0 && fnText(scan, "hzsTick").body.indexOf("hzsTextA") < 0, "the scanner tick does not read text opacity");
-for (const movie of ["actionscript/imp/simp_monoclemenu/MonocleMenu.as", "actionscript/imp/simp_monoclemenu_lrg/MonocleMenu.as"]) {
-	const src = rd(movie);
-	expect(src.indexOf("t.alpha = a * this.hzsTextA") >= 0 && src.indexOf("this.hzsTextA = Math.max(20,Math.min(100,opA)) / 100") >= 0, movie + " uses the cached scanner multiplier");
+{
+	const src = rd("actionscript/horizon_block.as");
+	expect(src.indexOf("t.alpha = a * this.hzsTextA") >= 0 && src.indexOf("this.hzsTextA = Math.max(20,Math.min(100,opA)) / 100") >= 0, "the HUD scanner layer uses the cached scanner multiplier");
 }
 
 const host = { hzTextOpacity: 100, walks: 0, hzApplyTextAlpha: function () { this.walks++; } };

@@ -45,9 +45,11 @@ block("scanner close", () => {
 	const E = "      // =================== end shared settings reader ===================";
 	for (const [rel, lrg] of [["actionscript/imp/simp_monoclemenu/MonocleMenu.as", "false"], ["actionscript/imp/simp_monoclemenu_lrg/MonocleMenu.as", "true"]]) {
 		const t = rd(rel);
-		const want = HZS_RAW.slice(HZS_RAW.indexOf(S), HZS_RAW.indexOf(E) + E.length).split("__HZS_LRG__").join(lrg);
+		const hostRaw = rd("actionscript/scanner/hzs_host.as");
+		const want = hostRaw.slice(hostRaw.indexOf(S), hostRaw.indexOf(E) + E.length).split("__HZS_LRG__").join(lrg);
 		const name = rel.split("/")[2];
-		expect(t.indexOf(want) > 0, name + " carries the scanner block exactly (spliced)");
+		expect(t.indexOf(want) > 0, name + " carries the thin scanner host exactly (spliced)");
+		expect(HUD_RAW.indexOf(HZS_RAW.slice(HZS_RAW.indexOf(S), HZS_RAW.indexOf(E) + E.length).split("__HZS_LRG__").join("HZ_SCALE > 1")) > 0, "the HUD carries the scanner drawing block exactly (spliced)");
 		const hz = t.slice(t.indexOf(S), t.indexOf(E));
 		expect(!/StopContainerView|STOP_CONTAINER_VIEW|hzsCloseLoot/.test(R.stripComments(hz)), name + ": Horizon's part sends no StopContainerView");
 		const van = R.stripComments(t.slice(0, t.indexOf(S)));

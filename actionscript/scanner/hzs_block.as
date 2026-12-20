@@ -1,14 +1,14 @@
 
       // ===================== Horizon UI Scanner (monoclemenu) =====================
-      // ORIGINAL CODE (Horizon UI) v0.41.0. apply_scanner_hooks.ps1 inserts this block into the game's own MonocleMenu
-      // class (exported from the player's monoclemenu.swf on the PC); no game script text is stored in the kit.
+      // ORIGINAL CODE (Horizon UI) v0.41.0. This block is spliced into the persistent HUD movie. The scanner movie
+      // is a thin host (hzs_host.as) that hides vanilla clips and packs provider data. apply_scanner_hooks.ps1 used
+      // to insert the drawing block into MonocleMenu; the HUD now owns the panels. No game script text is stored in the kit.
       // The game's clips stay on stage and keep working: they are only made transparent (alpha 0, never removed), the
       // game's button bar keeps handling every key, and every dispatch / user event / close path is the game's own code.
       // Horizon draws its own panels from the same data providers. Settings: [Scanner] of HorizonUI.default.ini with
       // HorizonUI.user.ini laid over (the shared reader, prefix hzs37); read when the scanner movie starts (the game makes
-      // a new movie for every open). arch-fixes Fix 2: no 2 s re-read while it is open: F11 opens from the main HUD only
-      // (never while scanning), so a save always lands before the next open, which re-reads. 0.43.4: the open frame
-      // (hzsOnOpened) no longer reads the files a second time right after the start read.
+      // HUD ready). The HUD already holds [Scanner] in hz40Cfg, so the scanner open does not read files.
+      // F11 opens from the main HUD only (never while scanning), so a save always lands before the next open.
       private static const HZS_VERSION:String = "0.44.2.0";   // 0.43.5.0: the scanner movie's build version (= the DLL file version); bump here only
       private static const HZS_LRG:Boolean = __HZS_LRG__;
       private static const HZS_SCALE:Number = HZS_LRG ? 1.07 : 1;
@@ -78,6 +78,28 @@
       private var hzsVrT:Number = NaN;
       private var hzsVrR:Number = NaN;
       private var hzsVrB:Number = NaN;
+      private var hzsHostLive:Boolean = false;   // a host pack has arrived for this scan
+      private var hzsHostPickN:uint = 0;
+      private var hzsHostNone:int = 0;
+      private var hzsHostRes:int = 1;
+      private var hzsHostFlo:int = 2;
+      private var hzsHostFau:int = 3;
+      private var hzsHostNpc:int = 4;
+      private var hzsHostMrk:int = 6;
+      private var hzsHostClose:Boolean = false;
+      private var hzsHostSoc:Boolean = false;
+      private var hzsHostBty:Boolean = false;
+      private var hzsHostBac:Boolean = false;
+      private var hzsHostSel:int = -1;
+      private var hzsTraitUnk:int = 0;
+      private var hzsHostArc:Boolean = false;
+      private var hzsHostBtn:Object = null;
+      private var hzsHostMk:Array = null;
+      private var hzsTrTf:TextField = null;      // one translation field, reused for the HUD session
+      private var hzsMeas:Sprite = null;         // one measure sprite, reused instead of throwaway probes
+      private var hzsPool:Array = null;          // TextFields built at HUD ready
+      private var hzsPoolN:int = 0;
+      private var hzsScanOn:Boolean = false;
       private var hzsMD:Object = null;      // MonocleMenuData
       private var hzsFD:Object = null;      // MonocleMenuFreqData
       private var hzsPD:Object = null;      // MonoclePickRefData as the provider holds it right now (r5: the world tag's live-pick check)
@@ -140,6 +162,7 @@
             this.hzsFontApply();
             this.hzsL10nCjk = this.hzsL10nUsed == "zh-cn" || this.hzsL10nUsed == "zhhans" || this.hzsL10nUsed == "ja" || this.hzsL10nUsed == "jp";
             this.hzsL10nC = {};
+            this.hzsTrC = {};
             this.hzsMNC = {};
             this.hzsMNUnk = null;
             this.hzsMNVeh = null;
@@ -287,6 +310,272 @@
       private static const HZS_AIM_LIFT_NEAR:Number = 1; // the lift is capped at the head's projection at this distance (meters)
 
       // ---------------------------------------------------------------- start
+
+      // Purpose: pick type from the host pack. The HUD movie has no MonocleMenu pick fields.
+      // Inputs: none. Outputs: the current pick type. Author: Moragar. Last modified: 2026-12-20.
+      private function hzsPickType() : uint { return this.hzsHostLive ? this.hzsHostPickN : 0; }
+      private function hzsPickNone() : int { return this.hzsHostLive ? this.hzsHostNone : 0; }
+      private function hzsPickRes() : int { return this.hzsHostLive ? this.hzsHostRes : 1; }
+      private function hzsPickFlo() : int { return this.hzsHostLive ? this.hzsHostFlo : 2; }
+      private function hzsPickFau() : int { return this.hzsHostLive ? this.hzsHostFau : 3; }
+      private function hzsPickNpc() : int { return this.hzsHostLive ? this.hzsHostNpc : 4; }
+      private function hzsPickMrk() : int { return this.hzsHostLive ? this.hzsHostMrk : 6; }
+      private function hzsClosing() : Boolean { return this.hzsHostClose; }
+      private function hzsSocialScan() : Boolean { return this.hzsHostSoc; }
+      private function hzsHasBounty() : Boolean { return this.hzsHostBty; }
+      private function hzsBountyAcc() : Boolean { return this.hzsHostBac; }
+      private function hzsSpellSel() : int { return this.hzsHostSel; }
+      private function hzsArcOn() : Boolean { return this.hzsHostArc; }
+      private function hzsMeasSpr() : Sprite
+      {
+         if(this.hzsMeas == null) { this.hzsMeas = new Sprite(); this.hzsMeas.mouseEnabled = false; this.hzsMeas.mouseChildren = false; }
+         while(this.hzsMeas.numChildren > 0) { this.hzsMeas.removeChildAt(0); }
+         this.hzsMeas.graphics.clear();
+         return this.hzsMeas;
+      }
+      // Purpose: copy the HUD's already-loaded [Scanner] and style values. No file read.
+      // Inputs: hz40Cfg and the HUD style fields. Outputs: hzsC / hzsS. Author: Moragar. Last modified: 2026-12-20.
+      private function hzsCfgFromHud() : void
+      {
+         var src:Object = null;
+         try { src = this.hz40Cfg(); } catch(e0:Error) { src = null; }
+         var c:Object = this.hzsDefaults();
+         if(src != null)
+         {
+            for each(var d:Array in HZS_KEYS)
+            {
+               var k:String = String(d[0]);
+               if(src[k] != undefined) { c[k] = src[k]; }
+            }
+         }
+         if(int(c.ScanHazardCrit) < int(c.ScanHazardWarn) + 5) { c.ScanHazardCrit = Math.min(100,int(c.ScanHazardWarn) + 5); }
+         this.hzsC = c;
+         var st:Object = {"HudScale":1,"CardOpacity":1,"AccentColor":0,"AccentHex":-1,"Margin":40,"Compact":0,"TextScale":1,"TextOpacity":100,"FontFace":1,"Font":"Exo2","HeaderStyle":0,"ClockFormat":0,"TempUnit":0};
+         try { st.HudScale = this.hzHudScale; } catch(e1:Error) { }
+         try { st.CardOpacity = this.hzCardOpacity; } catch(e2:Error) { }
+         try { st.AccentColor = this.hzAccentChoice; } catch(e3:Error) { }
+         try { st.AccentHex = this.hzAccentHex; } catch(e4:Error) { }
+         try { st.Margin = this.hzMargin; } catch(e5:Error) { }
+         try { st.Compact = this.hzCompact ? 1 : 0; } catch(e6:Error) { }
+         try { st.TextScale = this.hzTextScale; } catch(e7:Error) { }
+         try { st.TextOpacity = this.hzTextOpacity; } catch(e8:Error) { }
+         try { st.FontFace = this.hzFontFace; } catch(e9:Error) { }
+         try { st.Font = this.hzFontFam; } catch(e10:Error) { }
+         try { st.HeaderStyle = this.hzHeaderStyle; } catch(e11:Error) { }
+         try { st.ClockFormat = this.hzClockFmt; } catch(e12:Error) { }
+         try { st.TempUnit = this.hzTempUnit; } catch(e13:Error) { }
+         this.hzsS = st;
+         var opA:Number = Number(st.TextOpacity);
+         if(isNaN(opA)) { opA = 100; }
+         this.hzsTextA = Math.max(20,Math.min(100,opA)) / 100;
+         this.hzsFontApply();
+         this.hzsFontLib = 1;
+         this.hzsCfgRev++;
+         this.hzsSig = {};
+         this.hzsDirty = true;
+         this.hzsReady = true;
+      }
+      // Purpose: build the scanner layer once, at HUD ready. Panels stay hidden until a scan opens.
+      // Inputs: none. Outputs: hzsL and the panel sprites. Author: Moragar. Last modified: 2026-12-20.
+      private function hzsHudReady() : void
+      {
+         if(this.hzsL != null) { this.hzsCfgFromHud(); return; }
+         this.hzsInit();
+      }
+      // Purpose: show the prebuilt layer when the hand scanner opens. No rebuild.
+      // Inputs: none. Outputs: visible layer. Author: Moragar. Last modified: 2026-12-20.
+      private function hzsHudOpen() : void
+      {
+         if(this.hz30Mod == null || this.hz30Mod["scanner"] !== 1) { return; }
+         if(this.hzsL == null) { this.hzsHudReady(); }
+         this.hzsScanOn = true;
+         this.hzsCfgFromHud();
+         this.hzsAlpha = 0;
+         if(this.hzsL != null) { this.hzsL.visible = true; }
+         this.hzsDirty = true;
+      }
+      // Purpose: hide the layer and drop this scan's provider snapshot. Pools, fonts, and translations stay.
+      // Inputs: none. Outputs: hidden layer. Author: Moragar. Last modified: 2026-12-20.
+      private function hzsHudClose() : void
+      {
+         this.hzsScanOn = false;
+         this.hzsHostLive = false;
+         this.hzsHostClose = false;
+         this.hzsMD = null;
+         this.hzsFD = null;
+         this.hzsPD = null;
+         this.hzsPA = null;
+         this.hzsRD = null;
+         this.hzsGot = {};
+         this.hzsHostMk = null;
+         this.hzsHostBtn = null;
+         this.hzsAlpha = 0;
+         if(this.hzsL != null) { this.hzsL.visible = false; this.hzsL.alpha = 0; }
+         this.hzsSig = {};
+         this.hzsDirty = true;
+      }
+      // Purpose: apply one host pack from the scanner movie. Called on the HUD advance only.
+      // Inputs: the pack string. Outputs: provider fields and one dirty flag when the pack changed.
+      // Dependencies: hzsHostParse. Author: Moragar. Last modified: 2026-12-20.
+      public function hzHudScanPack(s:String) : void
+      {
+         try
+         {
+            if(!this.hzsScanOn) { return; }
+            if(s == null || s.indexOf("#hzs1") != 0) { return; }
+            var lines:Array = String(s).split("\n");
+            var i:int = 1;
+            while(i < lines.length)
+            {
+               var ln:String = String(lines[i]);
+               var tab:int = ln.indexOf("\t");
+               if(tab > 0)
+               {
+                  var k:String = ln.substr(0,tab);
+                  var v:String = ln.substr(tab + 1);
+                  if(k == "close") { this.hzsHostClose = v == "1"; }
+                  else if(k == "pick") { this.hzsHostPickN = uint(v); }
+                  else if(k == "none") { this.hzsHostNone = int(v); }
+                  else if(k == "res") { this.hzsHostRes = int(v); }
+                  else if(k == "flo") { this.hzsHostFlo = int(v); }
+                  else if(k == "fau") { this.hzsHostFau = int(v); }
+                  else if(k == "npc") { this.hzsHostNpc = int(v); }
+                  else if(k == "mrk") { this.hzsHostMrk = int(v); }
+                  else if(k == "soc") { this.hzsHostSoc = v == "1"; }
+                  else if(k == "bty") { this.hzsHostBty = v == "1"; }
+                  else if(k == "bac") { this.hzsHostBac = v == "1"; }
+                  else if(k == "sel") { this.hzsHostSel = int(v); }
+                  else if(k == "tunk") { this.hzsTraitUnk = int(v); }
+                  else if(k == "arc")
+                  {
+                     var ra:Boolean = v == "1";
+                     if(ra && !this.hzs41RA) { this.hzs41PT = getTimer(); }
+                     this.hzs41RA = ra;
+                     this.hzsHostArc = ra;
+                  }
+                  else if(k == "flash") { if(v == "1" && this.hzsC != null && int(this.hzsC.ScanCompleteFlash) == 1) { this.hzsFlashT = getTimer(); this.hzsDirty = true; } }
+                  else if(k == "font") { if(v != null && v.length > 0) { this.hzsGameFont = v; } }
+                  else if(k == "got") { var g:Object = this.hzsHostParse(v) as Object; if(g != null) { this.hzsGot = g; } }
+                  else if(k == "md") { this.hzsMD = this.hzsHostParse(v) as Object; }
+                  else if(k == "fd") { this.hzsFD = this.hzsHostParse(v) as Object; }
+                  else if(k == "pd") { this.hzsPD = this.hzsHostParse(v) as Object; }
+                  else if(k == "pa") { this.hzsPA = this.hzsHostParse(v) as Object; }
+                  else if(k == "rd") { this.hzsRD = this.hzsHostParse(v) as Object; }
+                  else if(k == "env") { this.hzsEnv = this.hzsHostParse(v) as Object; }
+                  else if(k == "fx") { this.hzsFx = this.hzsHostParse(v) as Object; }
+                  else if(k == "loc") { this.hzsLoc = this.hzsHostParse(v) as Object; }
+                  else if(k == "envf") { this.hzsEnvF = this.hzsHostParse(v) as Object; this.hzsEnvFRev++; }
+                  else if(k == "cmp")
+                  {
+                     this.hzsCmp = this.hzsHostParse(v) as Object;
+                     this.hzsCmpRev++;
+                     if(this.hzsCmp != null)
+                     {
+                        var r:Number = Number(this.hzsCmp.fDirection);
+                        if(!isNaN(r)) { var d:Number = (r * 180 / Math.PI) % 360; if(d < 0) { d += 360; } this.hzsHead = d; }
+                     }
+                  }
+                  else if(k == "btn") { this.hzsHostBtn = this.hzsHostParse(v) as Object; }
+                  else if(k == "mk") { this.hzsHostMk = this.hzsHostParse(v) as Array; }
+               }
+               i++;
+            }
+            this.hzsHostLive = true;
+            this.hzsDirty = true;
+            if(this.hzsPA != null) { try { this.hzsOnPickApplied(this.hzsPA); } catch(ePk:Error) { } }
+         }
+         catch(e:Error) { }
+      }
+      private function hzsHostParse(s:String) : *
+      {
+         var box:Object = {"i":0,"s":s == null ? "n" : s};
+         return this.hzsHostParseAt(box);
+      }
+      private function hzsHostParseAt(box:Object) : *
+      {
+         var s:String = String(box.s);
+         var i:int = int(box.i);
+         if(i >= s.length) { return null; }
+         var c:String = s.charAt(i);
+         if(c == "n") { box.i = i + 1; return null; }
+         if(c == "b") { box.i = i + 2; return s.charAt(i + 1) == "1"; }
+         if(c == "d")
+         {
+            var j:int = i + 1;
+            while(j < s.length && "0123456789+-.eE".indexOf(s.charAt(j)) >= 0) { j++; }
+            box.i = j;
+            return Number(s.substring(i + 1,j));
+         }
+         if(c == "s")
+         {
+            var r:String = "";
+            var p:int = i + 1;
+            while(p < s.length)
+            {
+               var ch:String = s.charAt(p);
+               if(ch == "\\" && p + 1 < s.length)
+               {
+                  var n:String = s.charAt(p + 1);
+                  if(n == "n") { r += "\n"; }
+                  else if(n == "t") { r += "\t"; }
+                  else { r += n; }
+                  p += 2;
+                  continue;
+               }
+               if(ch == "," || ch == ";" || ch == "]" || ch == "}" || ch == "=") { break; }
+               r += ch;
+               p++;
+            }
+            box.i = p;
+            return r;
+         }
+         if(c == "a")
+         {
+            var arr:Array = [];
+            p = i + 2;
+            box.i = p;
+            if(s.charAt(p) == "]") { box.i = p + 1; return arr; }
+            while(int(box.i) < s.length)
+            {
+               arr.push(this.hzsHostParseAt(box));
+               if(String(box.s).charAt(int(box.i)) == ",") { box.i = int(box.i) + 1; continue; }
+               if(String(box.s).charAt(int(box.i)) == "]") { box.i = int(box.i) + 1; break; }
+               break;
+            }
+            return arr;
+         }
+         if(c == "o")
+         {
+            var obj:Object = {};
+            box.i = i + 2;
+            if(String(box.s).charAt(int(box.i)) == "}") { box.i = int(box.i) + 1; return obj; }
+            while(int(box.i) < String(box.s).length)
+            {
+               var key:String = String(this.hzsHostParseAt({"i":int(box.i),"s":"s" + String(box.s).substr(int(box.i))}));
+               // key is raw escaped until '='; read it directly
+               key = "";
+               var q:int = int(box.i);
+               var src:String = String(box.s);
+               while(q < src.length)
+               {
+                  var kc:String = src.charAt(q);
+                  if(kc == "\\" && q + 1 < src.length) { key += src.charAt(q + 1); q += 2; continue; }
+                  if(kc == "=") { break; }
+                  key += kc;
+                  q++;
+               }
+               box.i = q + 1;
+               obj[key] = this.hzsHostParseAt(box);
+               if(String(box.s).charAt(int(box.i)) == ";") { box.i = int(box.i) + 1; continue; }
+               if(String(box.s).charAt(int(box.i)) == "}") { box.i = int(box.i) + 1; break; }
+               break;
+            }
+            return obj;
+         }
+         box.i = i + 1;
+         return null;
+      }
+
       private function hzsInit() : void
       {
          this.hzsT0 = getTimer();
@@ -307,21 +596,11 @@
             this.hzsL.addChild(s);
             this.hzsP[n] = s;
          }
-         this.hzsSub("MonocleMenuData",this.hzsOnMD);
-         this.hzsSub("MonocleMenuFreqData",this.hzsOnFD);
-         this.hzsSub("MonoclePickRefData",this.hzsOnPD);
-         this.hzsSub("MonocleKnownResourcesData",this.hzsOnRD);
-         this.hzsSub("MonocleEventsData",this.hzsOnEv);
-         this.hzsSub("LocalEnvironmentData",this.hzsOnEnv);
-         this.hzsSub("EnvironmentEffectsData",this.hzsOnFx);
-         this.hzsSub("HUDLocationData",this.hzsOnLoc);
-         this.hzsSub("LocalEnvData_Frequent",this.hzsOnEnvF);
-         this.hzsSub("HudCompassData",this.hzsOnCmp);
          this.hzsSub("HUDRolloverData",this.hzsOnRoll);
          this.hzsSub("HUDRolloverActivationData",this.hzsOnActAim);
-         addEventListener(Event.ENTER_FRAME,this.hzsTick);
-         try { this.hzsFontBegin(); } catch(eFont:Error) { this.hzsFontLib = 0; }
-         this.hzsRead();
+         this.hzsFontLib = 1;
+         this.hzsCfgFromHud();
+         this.hzsPoolWarm();
       }
       private function hzsSub(n:String, f:Function) : void
       {
@@ -341,10 +620,8 @@
       private var hzsOpenReads:int = 0;       // 0.43.4: settings reads started by the open frame (diagnostic count, never shown)
       private function hzsOnOpened() : void
       {
-         if(this.hzsReading) { return; }
-         if(this.hzsReadT >= 0 && getTimer() - this.hzsReadT < HZS_REREAD_MS) { return; }
-         this.hzsOpenReads++;
-         this.hzsRead();
+         // The HUD layer is already built. Open only shows it.
+         this.hzsHudOpen();
       }
       private function hzsOnMD(e:FromClientDataEvent) : void { try { this.hzsMD = e.data; this.hzsGot.md = 1; this.hzsDirty = true; } catch(x:Error) { } }
       // 0.44.1 round 7b: the scan distance feeds the person's aim span (hzsAimBody), so a whole-meter change is a new
@@ -361,7 +638,7 @@
             var dm:int = int(e.data.iScanDistance);
             if(dm == this.hzsFDDist) { return; }
             this.hzsFDDist = dm;
-            if(uint(this.CurrentPickRefType) == this.PICK_TYPE_NPC) { this.hzsAimApply(); }
+            if(uint(this.hzsPickType()) == this.hzsPickNpc()) { this.hzsAimApply(); }
          }
          catch(x:Error) { }
       }
@@ -471,7 +748,7 @@
       // Outputs: aimed or not. Runs only from hzsAimApply. Author: Moragar. Last modified: 2026-12-05.
       private function hzsAimBody(sx:Number, sy:Number) : Boolean
       {
-         if(uint(this.CurrentPickRefType) != this.PICK_TYPE_NPC) { return false; }
+         if(uint(this.hzsPickType()) != this.hzsPickNpc()) { return false; }
          var dist:Number = NaN;
          try { if(this.hzsFD != null) { dist = Number(this.hzsFD.iScanDistance); } } catch(eDist:Error) { dist = NaN; }
          if(!(dist >= 0.5)) { return false; }
@@ -580,7 +857,7 @@
          try
          {
             this.hzsGot.ev = 1;
-            if(e.data != null && uint(e.data.uType) == this.EVENT_TYPE_SCAN_FULLY_COMPLETE && int(this.hzsC.ScanCompleteFlash) == 1) { this.hzsFlashT = getTimer(); this.hzsDirty = true; }
+            if(e.data != null && e.data.bScanFullyComplete === true && int(this.hzsC.ScanCompleteFlash) == 1) { this.hzsFlashT = getTimer(); this.hzsDirty = true; }
          }
          catch(x:Error) { }
       }
@@ -739,13 +1016,12 @@
          this.hzsTk = 1;   // 0.42.0.4
          this.hzsFrame++;
          var now:int = getTimer();
-         try { this.hzsHideVanilla(); } catch(e0:Error) { }
-         try { var ra:Boolean = this.ResourceArc_mc != null && this.ResourceArc_mc.visible; if(ra && !this.hzs41RA) { this.hzs41PT = now; } this.hzs41RA = ra; } catch(e41:Error) { }   // v0.41.0 (SF-10)
-         if(!this.hzsReady && now - this.hzsT0 > 300) { this.hzsReady = true; }   // no settings yet after 300 ms: defaults
+         if(!this.hzsScanOn && this.hzsAlpha <= 0.01) { return; }
+         if(!this.hzsReady) { this.hzsReady = true; }
          if(this.hzsL == null) { return; }
-         // fade with the game's own open / close (the close animation ends in the game's CloseMenu call)
-         var want:Number = this.isMenuClosing ? 0 : (this.hzsReady ? 1 : 0);
-         this.hzsAlpha += (want - this.hzsAlpha) * (this.isMenuClosing ? 0.35 : 0.25);
+         // fade with the host close flag (the close animation ends in the game's CloseMenu call)
+         var want:Number = this.hzsClosing() || !this.hzsScanOn ? 0 : (this.hzsReady ? 1 : 0);
+         this.hzsAlpha += (want - this.hzsAlpha) * (this.hzsClosing() ? 0.35 : 0.25);
          if(Math.abs(want - this.hzsAlpha) < 0.02) { this.hzsAlpha = want; }
          this.hzsL.alpha = this.hzsAlpha;
          this.hzsL.visible = this.hzsReady && this.hzsAlpha > 0.01;
@@ -909,7 +1185,7 @@
          if(s == null || s.length == 0) { return ""; }
          var memo:Boolean = s.charCodeAt(0) == 36;   // only "$KEY" strings (never a name such as "constructor" on the Object)
          if(memo) { var c:* = this.hzsTrC[s]; if(c !== undefined) { return String(c); } }
-         try { var t:TextField = new TextField(); GlobalFunc.SetText(t,s); var r:String = t.text; if(memo) { this.hzsTrC[s] = r; } return r; } catch(e:Error) { }
+         try { if(this.hzsTrTf == null) { this.hzsTrTf = new TextField(); } GlobalFunc.SetText(this.hzsTrTf,s); var r:String = this.hzsTrTf.text; if(memo) { this.hzsTrC[s] = r; } return r; } catch(e:Error) { }
          return s;
       }
       private function hzsFontBegin() : void
@@ -984,6 +1260,9 @@
       private function hzsFontApply() : void
       {
          this.hzsFontLive = this.hzsFontFamLive();
+         this.hzsFontOk = {};
+         this.hzsSig = {};
+         this.hzsDirty = true;
       }
       private function hzsFontHorizonBase() : String
       {
@@ -1025,7 +1304,7 @@
       {
          if(this.hzsGameFont != null) { return this.hzsGameFont; }
          var f:String = "$MAIN_Font";
-         try { var t:TextField = this.range_mc.range_tf as TextField; if(t != null && t.getTextFormat().font) { f = String(t.getTextFormat().font); } } catch(e:Error) { }
+         try { if(this.hzFont) { f = String(this.hzFont); } } catch(e:Error) { }
          this.hzsGameFont = f;
          return f;
       }
@@ -1034,23 +1313,7 @@
       {
          if(this.hzsFontOk[n] != undefined) { return this.hzsFontOk[n] == 1; }
          var ok:Boolean = false;
-         try
-         {
-            var t:TextField = new TextField();
-            t.embedFonts = true;
-            var tf:TextFormat = new TextFormat(n,20,0xFFFFFF);
-            t.defaultTextFormat = tf; t.text = "WMW"; t.setTextFormat(tf);
-            ok = t.textWidth > 8;
-            if(ok)
-            {
-               var b:TextField = new TextField();
-               b.embedFonts = true;
-               var bf:TextFormat = new TextFormat("$Horizon_NoSuchFace_x",20,0xFFFFFF);
-               b.defaultTextFormat = bf; b.text = "WMW"; b.setTextFormat(bf);
-               if(b.textWidth > 0 && Math.abs(b.textWidth - t.textWidth) < 0.01) { ok = false; }
-            }
-         }
-         catch(err:Error) { ok = false; }
+         try { ok = this.hzFontProbe(n); } catch(eHud:Error) { ok = false; }
          this.hzsFontOk[n] = ok ? 1 : 0;
          return ok;
       }
@@ -1122,13 +1385,43 @@
          return f;
       }
       // a new field (the pre-0.43.4 hzsT body: same flags, same format, same order)
+
+      // Purpose: build a bank of scanner text fields once, at HUD ready.
+      // Inputs: none. Outputs: hzsPool. Author: Moragar. Last modified: 2026-12-20.
+      private function hzsPoolWarm() : void
+      {
+         if(this.hzsPool != null) { return; }
+         this.hzsPool = [];
+         var i:int = 0;
+         while(i < 96)
+         {
+            var t:TextField = new TextField();
+            t.embedFonts = true;
+            t.selectable = false;
+            t.mouseEnabled = false;
+            this.hzsPool.push(t);
+            i++;
+         }
+         this.hzsPoolN = 0;
+      }
+      private function hzsPoolTake() : TextField
+      {
+         if(this.hzsPool != null && this.hzsPoolN < this.hzsPool.length)
+         {
+            var t:TextField = this.hzsPool[this.hzsPoolN] as TextField;
+            this.hzsPoolN++;
+            return t;
+         }
+         return new TextField();
+      }
+
       private function hzsTNew(face:String, fs:Number, col:uint, ls:Number, str:String, maxW:Number, wrap:Boolean = false) : TextField
       {
-         var t:TextField = new TextField();
+         var t:TextField = this.hzsPool != null ? this.hzsPoolTake() : new TextField();
          t.embedFonts = true;
          t.selectable = false;
          t.mouseEnabled = false;
-         t.autoSize = TextFieldAutoSize.LEFT;
+         t.autoSize = flash.text.TextFieldAutoSize.LEFT;
          var f:TextFormat = this.hzsTFmt(face,fs,col,ls);
          t.defaultTextFormat = f;
          this.hzsTSet(t,str,f,maxW,wrap);
@@ -1146,7 +1439,7 @@
             t.wordWrap = true;
             t.multiline = true;
             t.width = maxW;
-            t.autoSize = TextFieldAutoSize.LEFT;
+            t.autoSize = flash.text.TextFieldAutoSize.LEFT;
             t.setTextFormat(f);
          }
          else if(maxW > 0 && t.textWidth > maxW && str.length > 1) { this.hzsTrunc(t,str,f,maxW); }
@@ -1577,7 +1870,7 @@
          if(!done) { return this.hzsCs("still some to find here"); }
          return foundOnPlanet <= 0 ? this.hzsCs("none in this biome") : this.hzsCs("nothing left to find here");
       }
-      // [known, total] planet traits (the game's own unknown value, TraitsIcon.TRAIT_UNKNOWN)
+      // [known, total] planet traits (the game's own unknown value, 0)
       private function hzsTraitState() : Array
       {
          var k:int = 0;
@@ -1586,7 +1879,7 @@
          {
             if(this.hzsMD != null && this.hzsMD.aPlanetTraits is Array)
             {
-               for each(var t:* in this.hzsMD.aPlanetTraits) { n++; if(int(t) != TraitsIcon.TRAIT_UNKNOWN) { k++; } }
+               for each(var t:* in this.hzsMD.aPlanetTraits) { n++; if(int(t) != this.hzsTraitUnk) { k++; } }
             }
          }
          catch(e:Error) { }
@@ -2008,7 +2301,7 @@
          if(!this.hzsOn("ScanShowTraits") || !this.hzsShowPlanetInfo()) { return null; }
          var tr:Array = this.hzsTraitState();
          var tiles:Array = [];
-         try { for each(var t:* in this.hzsMD.aPlanetTraits) { tiles.push(int(t) != TraitsIcon.TRAIT_UNKNOWN ? 1 : 0); } } catch(e0:Error) { }
+         try { for each(var t:* in this.hzsMD.aPlanetTraits) { tiles.push(int(t) != this.hzsTraitUnk ? 1 : 0); } } catch(e0:Error) { }
          var sites:Array = null;
          if(int(this.hzsMD.uLocationTraitRefsRequired) > 0) { sites = [int(this.hzsMD.uLocationTraitRefsScanned),int(this.hzsMD.uLocationTraitRefsRequired)]; }
          var minr:int = int(this.hzsC.ScanMinRarity);
@@ -2049,7 +2342,7 @@
       // the minimal person strip (D1): social skills (name, % success, duration) + the bounty prompt. Nothing else.
       private function hzsSocialOn() : Boolean
       {
-         return this.bDoingSocialScan || this.CurrentPickRefType == this.PICK_TYPE_NPC;
+         return this.hzsSocialScan() || this.hzsPickType() == this.hzsPickNpc();
       }
       private function hzsMSocial() : Object
       {
@@ -2059,7 +2352,7 @@
          try { if(this.hzsPA != null && this.hzsPA.sName != null) { who = this.hzsGs(String(this.hzsPA.sName)); } } catch(eWho:Error) { who = ""; }
          var rows:Array = [];
          var selIdx:int = -1;
-         try { if(this.bDoingSocialScan && this.socialSpellList.selectedEntry != null) { selIdx = int(this.socialSpellList.selectedEntry.uSpellIndex); } } catch(e0:Error) { }
+         try { if(this.hzsSocialScan()) { selIdx = this.hzsSpellSel(); } } catch(e0:Error) { }
          try
          {
             for each(var o:Object in this.hzsMD.aSocialSpells)
@@ -2070,16 +2363,16 @@
          }
          catch(e1:Error) { }
          var b:Object = null;
-         if(this.bPickHasBounty)
+         if(this.hzsHasBounty())
          {
             var amt:Number = this.hzsPA != null ? Number(this.hzsPA.uBountyAmount) : NaN;
             var bi:Object = this.hzsBtnInfo("AButton_mc");
-            b = {"acc":this.bPickBountyAccepted ? 1 : 0,"amt":isNaN(amt) || amt <= 0 ? "" : this.hzsNum(amt) + " CR","key":bi.vis && bi.en ? bi.key : "","lab":bi.lab,"font":bi.font};
+            b = {"acc":this.hzsBountyAcc() ? 1 : 0,"amt":isNaN(amt) || amt <= 0 ? "" : this.hzsNum(amt) + " CR","key":bi.vis && bi.en ? bi.key : "","lab":bi.lab,"font":bi.font};
          }
          if(rows.length == 0 && b == null)
          {
             // v0.40.2: a scanned person with nothing to act on says so (the game shows no skill list then)
-            if(uint(this.CurrentPickRefType) == this.PICK_TYPE_NPC && this.hzsPickSettled() && this.hzsPA.bIsAlive !== false) { return {"rows":[],"b":null,"n":who,"note":this.hzsCs("No bounty") + "  " + String.fromCharCode(0xB7) + "  " + this.hzsCs("no social skill to use")}; }
+            if(uint(this.hzsPickType()) == this.hzsPickNpc() && this.hzsPickSettled() && this.hzsPA.bIsAlive !== false) { return {"rows":[],"b":null,"n":who,"note":this.hzsCs("No bounty") + "  " + String.fromCharCode(0xB7) + "  " + this.hzsCs("no social skill to use")}; }
             return null;
          }
          return {"rows":rows,"b":b,"n":who};
@@ -2103,7 +2396,7 @@
       }
       private function hzsPickSettled() : Boolean
       {
-         try { return this.hzsPA != null && uint(this.hzsPA.uPickRefType) == uint(this.CurrentPickRefType); } catch(e:Error) { }
+         try { return this.hzsPA != null && uint(this.hzsPA.uPickRefType) == uint(this.hzsPickType()); } catch(e:Error) { }
          return false;
       }
       // v0.40.3: the name of a map-marker pick (PICK_TYPE_MAP_MARKER): the game's own detail line (PickRefDetailsA, what its
@@ -2174,8 +2467,8 @@
       {
          if(this.hzsAim === false) { return null; }
          if(!this.hzsOn("ScanShowInfo") || this.hzsPA == null) { return null; }
-         var t:uint = uint(this.CurrentPickRefType);
-         if(t != this.PICK_TYPE_FLORA && t != this.PICK_TYPE_FAUNA) { return null; }
+         var t:uint = uint(this.hzsPickType());
+         if(t != this.hzsPickFlo() && t != this.hzsPickFau()) { return null; }
          var d:Object = this.hzsPA;
          if(d.bIsDiscovered !== true) { return null; }
          var temp:String = this.hzsInfoLine(d.sTemperment != null ? String(d.sTemperment) : "");
@@ -2192,7 +2485,7 @@
             }
          }
          var rar:String = "";
-         if(t == this.PICK_TYPE_FLORA && d.uRarity != null)
+         if(t == this.hzsPickFlo() && d.uRarity != null)
          {
             var ri:int = int(d.uRarity);
             if(ri == 1) { rar = "RARE"; }
@@ -2274,11 +2567,11 @@
       {
          if(this.hzsAim === false) { return null; }
          if(!this.hzsOn("ScanShowWorldTags") || !this.hzsPickSettled() || !this.hzs51PickLive()) { return null; }   // r5: + the live pick
-         var t:uint = uint(this.CurrentPickRefType);
-         if(t == this.PICK_TYPE_NONE) { return null; }
+         var t:uint = uint(this.hzsPickType());
+         if(t == this.hzsPickNone()) { return null; }
          var d:Object = this.hzsPA;   // v0.40.2: the pick the game applied
-         var mk:Boolean = t == this.PICK_TYPE_MAP_MARKER;
-         var np:Boolean = t == this.PICK_TYPE_NPC;   // a person: the name only
+         var mk:Boolean = t == this.hzsPickMrk();
+         var np:Boolean = t == this.hzsPickNpc();   // a person: the name only
          var nm:String = mk ? this.hzsPickMarkName(d) : (d.sName != null ? String(d.sName) : "");
          if(nm.length == 0) { return null; }
          // The world tag keeps the person's name: the hand scanner's PERSON SCAN row is this tag,
@@ -2286,7 +2579,7 @@
          var col:uint = this.hzsAccent();
          var sym:String = "";
          var sub:String = "";
-         if(t == this.PICK_TYPE_RESOURCE)
+         if(t == this.hzsPickRes())
          {
             sym = d.sSymbol != null ? String(d.sSymbol) : "";
             if(d.uColor != undefined && uint(d.uColor) > 0) { col = uint(d.uColor); }
@@ -2296,7 +2589,7 @@
          {
             var tn:String = this.hzsTr("$" + bt);
             sub = (tn.length > 0 && tn.charAt(0) != "$" ? tn : bt);
-            if(d.uScanTypeProgressPct != undefined && t != this.PICK_TYPE_RESOURCE) { sub += "  " + String.fromCharCode(0xB7) + "  " + int(d.uScanTypeProgressPct) + "% " + this.hzsCs("SCANNED"); }
+            if(d.uScanTypeProgressPct != undefined && t != this.hzsPickRes()) { sub += "  " + String.fromCharCode(0xB7) + "  " + int(d.uScanTypeProgressPct) + "% " + this.hzsCs("SCANNED"); }
          }
          var dist:String = "";   // v0.40.2: the RANGE pill under the reticle carries the distance (once, like the game)
          // v0.40.1: the game's pick flags, same rules as its own pick card (contraband wins over stealing)
@@ -2304,9 +2597,9 @@
          if(!mk && !np && d.bIsContraband === true) { flg.push("CONTRABAND"); }
          else if(!mk && !np && d.bIsStealing === true) { flg.push("STEALING"); }
          if(!mk && !np && d.bIsTrackedForCrafting === true) { flg.push("TAGGED"); }
-         if(t == this.PICK_TYPE_FAUNA) { if(d.bIsAlive === false) { flg.push("DEAD"); } else if(d.bIsDiseased === true) { flg.push("DISEASED"); } }   // v0.41.0 (SF-9): the game's own fauna card rule
+         if(t == this.hzsPickFau()) { if(d.bIsAlive === false) { flg.push("DEAD"); } else if(d.bIsDiseased === true) { flg.push("DISEASED"); } }   // v0.41.0 (SF-9): the game's own fauna card rule
          if(mk && !this.hzsPickDisc(d)) { sub = this.hzsCs("UNDISCOVERED"); }   // an unscanned marker: second line, like the Signals rows
-         return {"sym":sym,"n":mk ? nm : this.hzsGs(nm),"sub":sub,"d":dist,"col":col,"res":t == this.PICK_TYPE_RESOURCE ? 1 : 0,"flg":flg.join(",")};
+         return {"sym":sym,"n":mk ? nm : this.hzsGs(nm),"sub":sub,"d":dist,"col":col,"res":t == this.hzsPickRes() ? 1 : 0,"flg":flg.join(",")};
       }
       private function hzsMMode() : Object
       {
@@ -2328,23 +2621,11 @@
       private function hzsBtnInfo(n:String) : Object
       {
          var o:Object = {"vis":false,"en":false,"lab":"","key":"","font":null};
-         var b:* = null;
-         try { b = this.ButtonBar_mc[n]; } catch(e0:Error) { b = null; }
-         if(b == null) { return o; }
-         try { o.vis = Boolean(b.Visible); } catch(e1:Error) { try { o.vis = Boolean(b.visible); } catch(e2:Error) { } }
-         try { o.en = Boolean(b.Enabled); } catch(e3:Error) { }
-         var lt:TextField = this.hzsTfAt(b,["Label_mc","LabelInstance_mc","Label_tf"]);
-         if(lt == null) { lt = this.hzsTfAt(b,["Label_mc","Label_tf"]); }
-         if(lt != null && lt.text != null) { o.lab = lt.text.replace(/^\s+|\s+$/g,""); }
-         var ct:TextField = this.hzsTfAt(b,["ConsoleButton_mc","ButtonInstance_mc","ConsoleButton_tf"]);
-         if(ct == null) { ct = this.hzsTfAt(b,["ConsoleButton_mc","ConsoleButton_tf"]); }
-         var pt:TextField = this.hzsTfAt(b,["PCButton_mc","ButtonInstance_mc","PCButton_tf"]);
-         if(pt == null) { pt = this.hzsTfAt(b,["PCButton_mc","PCButton_tf"]); }
-         var cs:String = ct != null && ct.text != null ? ct.text.replace(/^\s+|\s+$/g,"") : "";
-         var ps:String = pt != null && pt.text != null ? pt.text.replace(/^\s+|\s+$/g,"") : "";
-         if(cs.length > 0 && this.hzsShownIn(ct,b)) { o.key = cs; try { o.font = ct.getTextFormat().font; } catch(e4:Error) { o.font = null; } }
-         else if(ps.length > 0) { o.key = ps.toUpperCase(); }
-         if(o.lab.length == 0 || o.key.length == 0) { o.vis = false; }
+         try
+         {
+            if(this.hzsHostBtn != null && this.hzsHostBtn[n] != null) { return this.hzsHostBtn[n] as Object; }
+         }
+         catch(e0:Error) { }
          return o;
       }
       private function hzsMHints() : Object
@@ -2610,7 +2891,7 @@
             // the first one, the first one with tight tracking, the first one without the word LEFT; only then the "..." cut.
             var both:String = (m.left as Array).join("  " + String.fromCharCode(0xB7) + "  ");
             var avail:Number = lim - e - 14;
-            var probe:Sprite = new Sprite();
+            var probe:Sprite = this.hzsMeasSpr();
             var one:String = String(m.left[0]);
             var cands:Array = [[both,0.1],[one,0.1],[one,0],[one.replace(/\s+\S+$/,""),0]];
             var pick:Array = null;
@@ -2692,7 +2973,7 @@
          var yy:Number = y;
          // 0.42.0.4: the rarity column fits the widest label shown (96 - 130; the 13 px floor makes it wider at small sizes)
          var col:Number = 96;
-         var probe:Sprite = new Sprite();
+         var probe:Sprite = this.hzsMeasSpr();
          for each(var r0:Object in res) { var ri0:int = int(r0.r); col = Math.max(col,Math.ceil(this.hzsTw(this.hzsT(probe,this.hzsCs(ri0 < 0 ? "SPECIAL" : String(HZS_RAR_N[ri0])),0,0,13,HZS_WHITE,"sb",0.08))) + 10); }
          col = Math.min(130,col);
          for each(var r:Object in res)
@@ -2727,7 +3008,7 @@
          var x0:Number = HZS_PAD + 2;
          var iw:Number = w - HZS_PAD - x0;
          // measure first in a scratch sprite (rows may wrap)
-         var scratch:Sprite = new Sprite();
+         var scratch:Sprite = this.hzsMeasSpr();
          var hasT:Boolean = int(m.n) > 0 || m.sites != null;
          var ry:Number = hasT ? 96 : 18;
          var end:Number = this.hzsResRows(scratch,x0,ry + 26,iw,m.res as Array);
@@ -2846,7 +3127,7 @@
                if(String(b.key).length > 0)
                {
                   var lt:TextField = this.hzsT(p,this.hzsGs(String(b.lab)),w - HZS_PAD,by,14,HZS_WHITE,"sb",0.14,"r",1,120);
-                  var kw:TextField = this.hzsT(new Sprite(),String(b.key),0,by,13,HZS_AMB,"bd",0.08,"l",1,0,b.font != null ? String(b.font) : null);
+                  var kw:TextField = this.hzsT(this.hzsMeasSpr(),String(b.key),0,by,13,HZS_AMB,"bd",0.08,"l",1,0,b.font != null ? String(b.font) : null);
                   var kcw:Number = Math.max(26,this.hzsTw(kw) + 16);
                   rx = this.hzsKeycap(p,lt.x - 10 - kcw,by,String(b.key),HZS_AMB,false,b.font != null ? String(b.font) : null) - kcw - 10;
                }
@@ -2860,7 +3141,7 @@
       private function hzsDMode2(p:Sprite, m:Object) : Array
       {
          var acc:uint = this.hzsAccent();
-         var probe:Sprite = new Sprite();
+         var probe:Sprite = this.hzsMeasSpr();
          var e:Number = this.hzsRight(this.hzsT(probe,String(m.m),36,16,14,acc,"bd",0.16));
          var w:Number = this.hzsRight(this.hzsT(probe,String(m.a),e + 24,16,13,HZS_MUTED,"sb",0.12)) + 20;
          var g:* = p.graphics;
@@ -2875,7 +3156,7 @@
       private function hzsDHints2(p:Sprite, m:Object) : Array
       {
          var acc:uint = this.hzsAccent();
-         var probe:Sprite = new Sprite();
+         var probe:Sprite = this.hzsMeasSpr();
          var x:Number = 16;
          for each(var h0:Object in m.h)
          {
@@ -3033,7 +3314,7 @@
          var rng:String = "";
          try
          {
-            if(this.hzsFD != null && int(this.hzsFD.iScanDistance) > 0 && uint(this.CurrentPickRefType) != this.PICK_TYPE_NONE) { rng = this.hzsCs("RANGE") + " " + this.hzsDist(Number(this.hzsFD.iScanDistance)).toUpperCase(); }
+            if(this.hzsFD != null && int(this.hzsFD.iScanDistance) > 0 && uint(this.hzsPickType()) != this.hzsPickNone()) { rng = this.hzsCs("RANGE") + " " + this.hzsDist(Number(this.hzsFD.iScanDistance)).toUpperCase(); }
          }
          catch(e0:Error) { rng = ""; }
          var tag:Object = null;
@@ -3197,15 +3478,30 @@
          if(this.hzsOn("ScanShowWorldTags") && this.hzsOn("ScanWorldMarkers") && this.hzsFD != null && this.hzsFD.aScannableMarkers is Array)
          {
             var hold:DisplayObject = null;
-            try { hold = this.ScanMapMarkerHolder_mc as DisplayObject; } catch(e0:Error) { hold = null; }
+            hold = null;
             for each(var o:Object in this.hzsFD.aScannableMarkers)
             {
                if(o == null) { continue; }
                var fx:Number = Number(o.fScreenXPct);
                var fy:Number = Number(o.fScreenYPct);
                if(isNaN(fx) || isNaN(fy) || fx < 0 || fx > 1 || fy < 0 || fy > 1) { continue; }
-               var lp:Point = new Point((fx - 0.5) * stage.stageWidth,(fy - 0.5) * stage.stageHeight);
-               var gp:Point = hold != null ? hold.localToGlobal(lp) : new Point(fx * stage.stageWidth,fy * stage.stageHeight);
+               var gp:Point = new Point(fx * stage.stageWidth,fy * stage.stageHeight);
+               if(this.hzsHostMk != null)
+               {
+                  var hi:int = 0;
+                  var found:Boolean = false;
+                  for each(var mo:Object in this.hzsFD.aScannableMarkers)
+                  {
+                     if(mo === o && hi < this.hzsHostMk.length && this.hzsHostMk[hi] != null)
+                     {
+                        gp = new Point(Number(this.hzsHostMk[hi].gx),Number(this.hzsHostMk[hi].gy));
+                        found = true;
+                        break;
+                     }
+                     hi++;
+                  }
+                  if(!found) { gp = new Point(fx * stage.stageWidth,fy * stage.stageHeight); }
+               }
                var pp:Point = this.hzsL.globalToLocal(gp);
                // v0.40.3: not drawn within 24 px of the visible edge (it would be cut off)
                if(this.hzsVr != null && (pp.x < this.hzsVr.left + 24 || pp.x > this.hzsVr.right - 24 || pp.y < this.hzsVr.top + 24 || pp.y > this.hzsVr.bottom - 24)) { continue; }

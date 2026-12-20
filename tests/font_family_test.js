@@ -176,8 +176,7 @@ const hosts = [
 	["actionscript/imp/imp-Lrg/scripts/HUDMessagesMenu.as", "hzcFontHorizonBase"],
 	["actionscript/imp/dimp/scripts/DialogueMenu.as", "hzdFontHorizonBase"],
 	["actionscript/imp/dimp-Lrg/scripts/DialogueMenu.as", "hzdFontHorizonBase"],
-	["actionscript/imp/simp_monoclemenu/MonocleMenu.as", "hzsFontHorizonBase"],
-	["actionscript/imp/simp_monoclemenu_lrg/MonocleMenu.as", "hzsFontHorizonBase"],
+	["actionscript/horizon_block.as", "hzsFontHorizonBase"],
 	["actionscript/favorites/imp/pimp_favoritesmenu/FavoritesMenu.as", "hzqFontHorizonBase"],
 	["actionscript/favorites/imp/pimp_favoritesmenu_lrg/FavoritesMenu.as", "hzqFontHorizonBase"]
 ];

@@ -1273,8 +1273,7 @@ function replacementProblem(arg) {
 		"actionscript/scanner/hzs_block.as",
 		"actionscript/scope/imp/pimp_scopemenu/ScopeMenu.as",
 		"actionscript/scope/imp/pimp_scopemenu_lrg/ScopeMenu.as",
-		"actionscript/imp/simp_monoclemenu/MonocleMenu.as",
-		"actionscript/imp/simp_monoclemenu_lrg/MonocleMenu.as"
+		"actionscript/scanner/hzs_block.as"
 	];
 	for (let ii = 0; ii < iniFiles.length; ii++) {
 		const rel = iniFiles[ii];

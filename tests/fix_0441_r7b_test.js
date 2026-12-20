@@ -63,6 +63,8 @@ function scanner() {
 		hzsPickMarkName: () => "", hzsPickDisc: () => true, hzsDist: (d) => d + " m", hzsSer: (m) => (m == null ? "~" : JSON.stringify(m)),
 		hzsClr() {}, hzsTPBegin() {}, hzsTPEnd() {}, hzsK: () => 1, hzsKeyOf: (n) => n, hzsInfoLine: (s) => s, hzsNum: (n) => String(n),
 		hzsBtnInfo: () => ({ vis: false, en: false, key: "", lab: "", font: "" }),
+		hzsHostLive: true, hzsPickType() { return this.CurrentPickRefType; }, hzsPickNone: () => 0, hzsPickRes: () => 1, hzsPickFlo: () => 2, hzsPickFau: () => 3, hzsPickNpc: () => 4, hzsPickMrk: () => 6,
+		hzsSocialScan() { return this.bDoingSocialScan === true; }, hzsHasBounty() { return this.bPickHasBounty === true; }, hzsBountyAcc() { return this.bPickBountyAccepted === true; }, hzsSpellSel: () => -1,
 		hzsDSocial(p, m) { p.drawnN = m.n; return [312, 61]; },
 		hzsDInfo(p, m) { p.drawnN = m.n; return [340, 146]; },
 	});
@@ -266,6 +268,7 @@ block("other picks keep the aim gate", () => {
 	opened.getTimer = () => opened.now;
 	let reads = 0;
 	opened.hzsRead = () => { reads++; };
+	opened.hzsHudOpen = () => {};
 	opened.CurrentPickRefType = 7;
 	opened.hzsReading = true;
 	opened.hzsReadT = 100;
@@ -297,8 +300,9 @@ block("source", () => {
 		const E = "      // =================== end shared settings reader ===================";
 		for (const [rel, lrg] of [["actionscript/imp/simp_monoclemenu/MonocleMenu.as", "false"], ["actionscript/imp/simp_monoclemenu_lrg/MonocleMenu.as", "true"]]) {
 			const t = fs.readFileSync(path.join(root, rel), "utf8").replace(/\r\n/g, "\n");
-			const want = blk.slice(blk.indexOf(S), blk.indexOf(E) + E.length).split("__HZS_LRG__").join(lrg);
-			expect(t.indexOf(want) > 0, rel.split("/")[2] + " carries the block exactly (spliced)");
+			const hostBlk = fs.readFileSync(path.join(root, "actionscript/scanner/hzs_host.as"), "utf8").replace(/\r\n/g, "\n");
+			const want = hostBlk.slice(hostBlk.indexOf(S), hostBlk.indexOf(E) + E.length).split("__HZS_LRG__").join(lrg);
+			expect(t.indexOf(want) > 0, rel.split("/")[2] + " carries the thin host exactly (spliced)");
 		}
 	}
 });
