@@ -8,7 +8,7 @@
 // Inputs: window message facts (button, wheel, key, client size) and the movie's STATE and HOT
 //    lines. Outputs: eat/feed decisions, stage coordinates, token text.
 // Dependencies: none (no game or Windows calls), so the logic test can run them.
-// Author: Moragar. Last modified: 2026-12-05.
+// Author: Moragar. Last modified: 2026-12-20.
 
 #include <cstddef>
 #include <cstdint>
@@ -248,30 +248,20 @@ inline PointerCall PointerEdge(bool press, bool release, bool wheel, bool inside
 }
 
 // Moves are always fed while the menu is open, so Horizon's rows, buttons, tooltips and
-// scrollbars keep their hover. They reach the game unless the pointer rests over a Horizon
-// panel (HOT) with no mouse button held: then the game's 3D view would highlight the ship
-// part under the panel. While any mouse button is held the move passes, so a camera drag
-// that crosses a panel keeps turning the ship. Outside the panels the game sees every move.
-inline PointerCall MoveEdge(bool inside, bool buttonHeld)
+// scrollbars keep their hover. They are never swallowed. The window hook sits in front of
+// the game's window procedure: Scaleform's cursor (mouseX/mouseY) and the 3D ship-builder
+// view share that one stream, and this plugin has no later hook between them. Eating a
+// WM_MOUSEMOVE or a raw motion record over a Horizon panel would freeze Scaleform's
+// pointer at the panel edge, so Settings, pills and the engine's under-the-pointer test
+// would see a stale point while Horizon's own feed still highlighted a row. Presses and
+// the wheel over published rectangles stay swallowed. 3D hover isolation stays on the
+// Scaleform layer: each Horizon box is a mouse target, and a scrim covers the stage while
+// a popup is open. Both of those tests need the live cursor.
+inline PointerCall MoveEdge()
 {
 	PointerCall call;
 	call.feed = true;
-	call.eat = inside && !buttonHeld;
 	return call;
-}
-
-// Purpose: the physical state of the mouse buttons carried by a raw motion record.
-// Inputs: the record's button flags, the buttons down before it (held, bits 1..5).
-// Outputs: the buttons down after it. Dependencies: the RI_MOUSE_* button flags.
-inline unsigned RawMotionButtons(unsigned flags, unsigned held)
-{
-	const unsigned down[5] = {0x0001, 0x0004, 0x0010, 0x0040, 0x0100};
-	const unsigned up[5] = {0x0002, 0x0008, 0x0020, 0x0080, 0x0200};
-	for (unsigned i = 0; i < 5; ++i) {
-		if ((flags & down[i]) != 0) held |= 1u << i;
-		if ((flags & up[i]) != 0) held &= ~(1u << i);
-	}
-	return held;
 }
 
 inline constexpr unsigned kVkBackKey = 0x08;

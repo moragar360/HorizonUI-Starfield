@@ -5,7 +5,7 @@
 // Inputs: the repo tree (HSB_REPO_ROOT, else this file's location).
 // Outputs: one FAIL line per broken check; exit code 0 only when every check passes.
 // Dependencies: shipbuilder/src headers; std::filesystem (this test only).
-// Author: Moragar. Last modified: 2026-12-10.
+// Author: Moragar. Last modified: 2026-12-20.
 
 #include "hsb_arrange.h"
 #include "hsb_card.h"
@@ -346,6 +346,17 @@ static void CheckInput()
 	Expect(sx == 960 && sy == 540, "1440p client maps to the 1080p stage");
 	hsb::ClientToStage(2559, 1439, 2560, 1440, hsb::StageView{}, sx, sy);
 	Expect(sx == 1919 && sy == 1079, "the last client pixel maps inside the stage");
+	// Robert's 2560x1440 window onto the 1920x1080 Scaleform stage: panel corners stay
+	// on the same stage pixels a 1080p window would feed, so hover and Settings hit
+	// the control under the cursor.
+	hsb::ClientToStage(0, 0, 2560, 1440, hsb::StageView{}, sx, sy);
+	Expect(sx == 0 && sy == 0, "1440p top-left maps to the stage origin");
+	hsb::ClientToStage(1785, 49, 2560, 1440, hsb::StageView{}, sx, sy);
+	Expect(sx == 1338 && sy == 36, "1440p maps the parts-window corner onto the 1080p stage");
+	hsb::ClientToStage(1920, 1080, 2560, 1440, hsb::StageView{}, sx, sy);
+	Expect(sx == 1440 && sy == 810, "a 1080p stage point on a 1440p client is not treated as stage units");
+	hsb::ClientToStage(960, 540, 1920, 1080, hsb::StageView{}, sx, sy);
+	Expect(sx == 960 && sy == 540, "1080p client maps 1:1 onto the 1080p stage");
 	hsb::ClientToStage(0, 0, 3440, 1440, hsb::StageView{-330, 0, 2580, 1080}, sx, sy);
 	Expect(sx == -330 && sy == 0, "a wide view starts left of the stage");
 	hsb::ClientToStage(5, 5, 0, 0, hsb::StageView{}, sx, sy);
@@ -395,15 +406,7 @@ static void CheckInput()
 	c = hsb::PointerEdge(false, false, true, false, false);
 	Expect(!c.eat && c.feed, "the wheel over the ship reaches the game");
 	Expect(!hsb::PointerEdge(false, false, false, true, true).feed, "nothing else is fed");
-	Expect(hsb::MoveEdge(false, false).feed && !hsb::MoveEdge(false, false).eat, "moves over the ship are fed and reach the game");
-	Expect(hsb::MoveEdge(true, false).feed && hsb::MoveEdge(true, false).eat, "a move over a Horizon panel with no button held is fed to Horizon and kept from the game");
-	Expect(hsb::MoveEdge(true, true).feed && !hsb::MoveEdge(true, true).eat, "a move over a panel while a mouse button is held passes, so a camera drag keeps turning the ship");
-	Expect(!hsb::MoveEdge(false, true).eat, "a held drag over the ship reaches the game");
-	Expect(hsb::RawMotionButtons(0x0001, 0) == 1u && hsb::RawMotionButtons(0x0002, 1u) == 0u, "raw left button down and up are tracked");
-	Expect(hsb::RawMotionButtons(0x0004, 0) == 2u && hsb::RawMotionButtons(0x0010, 2u) == 6u && hsb::RawMotionButtons(0x0020, 6u) == 2u,
-		"raw right and middle buttons are tracked beside each other");
-	Expect(hsb::RawMotionButtons(0x0040 | 0x0100, 0) == 24u && hsb::RawMotionButtons(0x0080, 24u) == 16u, "raw side buttons are tracked");
-	Expect(hsb::RawMotionButtons(0x0400, 3u) == 3u, "a raw wheel step leaves the buttons as they are");
+	Expect(hsb::MoveEdge().feed && !hsb::MoveEdge().eat, "moves are fed and never swallowed, so Scaleform keeps live mouseX/mouseY over every Horizon panel");
 
 	const struct {
 		unsigned vk;
@@ -2383,15 +2386,15 @@ static void CheckPlugin(const fs::path& root)
 	Expect(InOrder(input, {"if (!repeat) g_keysEaten.Set(vk, call.eat);", "const bool eat = call.eat || (repeat && g_keysEaten.Held(vk));", "return eat;"}),
 		"the repeats of a key Horizon took stay Horizon's until its release");
 	Expect(Has(input, "case WM_INPUT: {\n\t\tg_cRaw.fetch_add(1);\n\t\tconst bool eat = RawInputEaten(hwnd, lp, in, hot);"), "raw input is counted and follows the raw rules");
-	Expect(Has(input, "case WM_MOUSEMOVE:") && InOrder(input, {"case WM_MOUSEMOVE: {", "const bool held = (wp & (MK_LBUTTON | MK_RBUTTON | MK_MBUTTON | MK_XBUTTON1 | MK_XBUTTON2)) != 0 || g_mouseDown != 0;",
-			"const hsb::PointerCall move = hsb::MoveEdge(hsb::HotContains(hot, sx, sy), held);", "if (move.feed) Feed(\"M M \"", "return move.eat;"}),
-		"moves are fed to Horizon first, then kept from the game over a panel unless a button is held");
-	Expect(InOrder(CppBody(plugin, "bool RawInputEaten("), {"if (flags == 0) {", "if (g_mouseDown != 0) return false;", "return hsb::MoveEdge(hsb::HotContains(hot, mx, my), false).eat;",
-			"g_mouseDown = hsb::RawMotionButtons(flags, g_mouseDown);", "hsb::RawMouseEdge(flags, modal"}),
-		"raw motion only over a panel with no button held is kept from the game; button records update the held mask first");
-	Expect(InOrder(CppBody(plugin, "LRESULT CALLBACK ProbeWnd("), {"case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: g_mouseDown |= 1u; break;", "case WM_LBUTTONUP: g_mouseDown &= ~1u; break;",
-			"case WM_RBUTTONUP: g_mouseDown &= ~2u; break;", "case WM_MBUTTONUP: g_mouseDown &= ~4u; break;", "case WM_XBUTTONUP:", "g_mouseDown = 0;"}),
-		"window button messages track held buttons whether or not Horizon ate them, and focus loss clears them");
+	Expect(Has(input, "case WM_MOUSEMOVE:") && Has(input, "if (hsb::MoveEdge().feed) Feed(\"M M \"") && Has(input, "return false;\n\t}\n\tcase WM_LBUTTONDOWN:"),
+		"moves are fed and never swallowed, so Scaleform still receives WM_MOUSEMOVE over Horizon panels");
+	Expect(InOrder(CppBody(plugin, "bool RawInputEaten("), {"if (flags == 0) return false;", "hsb::RawMouseEdge(flags, modal"}),
+		"raw motion always reaches the game; only button and wheel records follow the raw press rules");
+	Expect(!Has(plugin, "g_mouseDown") && !Has(plugin, "RawMotionButtons") && !Has(plugin, "move.eat"),
+		"the window hook does not keep a held-button mask for swallowing mouse motion");
+	Expect(Has(ReadFile(root / "README_P0.md"), "Moves are never swallowed") &&
+			Has(ReadFile(root / "README_P0.md"), "2560x1440 onto a 1920x1080 stage"),
+		"the README says moves reach Scaleform and that 1440p maps onto the 1080p stage");
 	Expect(Has(plugin, "// Window thread only.\nhsb::PressLedger g_keysEaten;\nhsb::PressLedger g_buttonsEaten;\n") &&
 		CountOf(plugin, "g_keysEaten.") == CountOf(input, "g_keysEaten.") + CountOf(wnd, "g_keysEaten.") &&
 		CountOf(plugin, "g_buttonsEaten.") == CountOf(input, "g_buttonsEaten.") + CountOf(wnd, "g_buttonsEaten."), "only the window thread touches the press ledgers");

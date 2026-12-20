@@ -4577,6 +4577,69 @@ scenario("single-select pills: one pill on at a time, switching and deselecting,
 	expect(label(one).indexOf(" + ") < 0, "the PILL / FIND label never joins several pill names");
 });
 
+scenario("mouse moves reach Scaleform with live stage coordinates at 1080p and 1440p, so Settings and panel hover stay under the cursor", () => {
+	const fs = require("fs");
+	const plugin = fs.readFileSync(path.join(__dirname, "..", "src", "probe.cpp"), "utf8");
+	const rules = fs.readFileSync(path.join(__dirname, "..", "src", "hsb_input.h"), "utf8");
+	const hubSrc = fs.readFileSync(path.join(asDir, "HorizonShipBuilder.as"), "utf8");
+	const boxSrc = fs.readFileSync(path.join(asDir, "HsbBox.as"), "utf8");
+	const moveAt = plugin.indexOf("case WM_MOUSEMOVE:");
+	const moveCase = plugin.slice(moveAt, plugin.indexOf("case WM_LBUTTONDOWN:", moveAt));
+	expect(moveCase.indexOf("Feed(\"M M \"") >= 0 && /return false;/.test(moveCase) && moveCase.indexOf("move.eat") < 0 && moveCase.indexOf("HotContains") < 0,
+		"WM_MOUSEMOVE is fed to Horizon and then passed on, so Scaleform still updates mouseX/mouseY");
+	expect(/if \(flags == 0\) return false;/.test(plugin) && plugin.indexOf("g_mouseDown") < 0 && plugin.indexOf("RawMotionButtons") < 0,
+		"raw mouse motion is never swallowed over a Horizon panel");
+	const moveFn = rules.slice(rules.indexOf("inline PointerCall MoveEdge()"), rules.indexOf("inline constexpr unsigned kVkBackKey"));
+	expect(/inline PointerCall MoveEdge\(\)\s*\{\s*PointerCall call;\s*call.feed = true;\s*return call;/.test(moveFn) && moveFn.indexOf("call.eat") < 0,
+		"MoveEdge feeds every move and never eats one");
+	expect(hubSrc.indexOf("this.mouseChildren = true;") >= 0 && boxSrc.indexOf("this.mouseEnabled = true;") >= 0 &&
+			hubSrc.indexOf("this.scrim.mouseEnabled = true;") >= 0,
+		"Horizon boxes and the popup scrim stay Scaleform mouse targets, which needs the live cursor");
+	expect(hubSrc.indexOf("var mp:Point = this.globalToLocal(new Point(Number(bits[2]),Number(bits[3])));") >= 0,
+		"the movie hit-tests the stage point the plugin fed, not Scaleform mouseX");
+
+	// Same integer map as hsb::ClientToStage: client pixel * view / client size.
+	function clientToStage(cx, cy, clientW, clientH, view) {
+		const cw = clientW > 0 ? clientW : 1;
+		const ch = clientH > 0 ? clientH : 1;
+		return {
+			x: view.x + Math.trunc(cx * view.w / cw),
+			y: view.y + Math.trunc(cy * view.h / ch),
+		};
+	}
+	const stage1080 = { x: 0, y: 0, w: 1920, h: 1080 };
+	const mid1440 = clientToStage(1280, 720, 2560, 1440, stage1080);
+	expect(mid1440.x === 960 && mid1440.y === 540, "2560x1440 centre maps to the 1920x1080 stage centre (" + mid1440.x + "," + mid1440.y + ")");
+	const last1440 = clientToStage(2559, 1439, 2560, 1440, stage1080);
+	expect(last1440.x === 1919 && last1440.y === 1079, "the last 1440p client pixel stays inside the stage");
+	const parts1440 = clientToStage(1785, 49, 2560, 1440, stage1080);
+	expect(parts1440.x === 1338 && parts1440.y === 36, "the parts-window corner on 1440p lands on the same stage pixel as 1080p");
+	const unscaled = clientToStage(1920, 1080, 2560, 1440, stage1080);
+	expect(unscaled.x === 1440 && unscaled.y === 810, "a 1440p client is not treated as if its pixels were already stage units");
+	const mid1080 = clientToStage(960, 540, 1920, 1080, stage1080);
+	expect(mid1080.x === 960 && mid1080.y === 540, "1920x1080 maps 1:1 onto the stage");
+
+	// The hub converts that fed stage point and hands it to hover / press. A Settings
+	// gear at stage 1600,50 is under the 1440p cursor that maps there, and missed if
+	// the plugin had forwarded raw 1440p pixels.
+	const t = load();
+	const seen = [];
+	const hub = Object.create(t.Hub.proto);
+	hub.globalToLocal = (p) => p;
+	hub.onPointer = (kind, x, y, eaten) => { seen.push({ kind: kind, x: x, y: y, eaten: eaten }); };
+	const gearClientX = Math.round(1600 * 2560 / 1920);
+	const gearClientY = Math.round(50 * 1440 / 1080);
+	const gear = clientToStage(gearClientX, gearClientY, 2560, 1440, stage1080);
+	t.Hub.proto.onToken.call(hub, "M M " + gear.x + " " + gear.y);
+	t.Hub.proto.onToken.call(hub, "M D " + gear.x + " " + gear.y + " 1");
+	expect(seen.length === 2 && seen[0].kind === "M" && seen[0].x === gear.x && seen[0].y === gear.y &&
+			seen[1].kind === "D" && seen[1].eaten === true,
+		"a 1440p move and press over the Settings gear reach the movie at the mapped stage point (" + JSON.stringify(seen) + ")");
+	expect(Math.abs(gear.x - 1600) <= 1 && Math.abs(gear.y - 50) <= 1, "that mapped point is the gear, not the unscaled 1440p pixel");
+	const rawMiss = { x: gearClientX, y: gearClientY };
+	expect(rawMiss.x !== gear.x && rawMiss.x > 1920, "feeding unscaled 1440p pixels would miss every 1080p panel, including Settings");
+});
+
 if (failed > 0) {
 	console.log("builder_ui_test FAILED: " + failed + " failed, " + passed + " passed");
 	process.exit(1);
