@@ -515,6 +515,9 @@ bool RawInputEaten(HWND hwnd, LPARAM lp, const hsb::InputState& in, const hsb::H
 	}
 	if (raw.header.dwType == RIM_TYPEMOUSE) {
 		const unsigned flags = static_cast<unsigned>(raw.data.mouse.usButtonFlags);
+		// Motion only. Always pass it: the 618e845 log ate 5517 of 7851 raw packets
+		// (rawEaten), froze Scaleform's cursor, and a Settings click then landed
+		// outside HsbSettings. Button and wheel records still follow RawMouseEdge.
 		if (flags == 0) return false;
 		POINT pt{};
 		int sx = -1;

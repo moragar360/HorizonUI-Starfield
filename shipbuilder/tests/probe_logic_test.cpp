@@ -2388,8 +2388,8 @@ static void CheckPlugin(const fs::path& root)
 	Expect(Has(input, "case WM_INPUT: {\n\t\tg_cRaw.fetch_add(1);\n\t\tconst bool eat = RawInputEaten(hwnd, lp, in, hot);"), "raw input is counted and follows the raw rules");
 	Expect(Has(input, "case WM_MOUSEMOVE:") && Has(input, "if (hsb::MoveEdge().feed) Feed(\"M M \"") && Has(input, "return false;\n\t}\n\tcase WM_LBUTTONDOWN:"),
 		"moves are fed and never swallowed, so Scaleform still receives WM_MOUSEMOVE over Horizon panels");
-	Expect(InOrder(CppBody(plugin, "bool RawInputEaten("), {"if (flags == 0) return false;", "hsb::RawMouseEdge(flags, modal"}),
-		"raw motion always reaches the game; only button and wheel records follow the raw press rules");
+	Expect(InOrder(CppBody(plugin, "bool RawInputEaten("), {"if (flags == 0) return false;", "const bool modal = in.capture || in.text || in.arrange;", "hsb::RawMouseEdge(flags, modal"}),
+		"raw motion returns before the modal press rules, so Settings capture cannot eat mouse motion");
 	Expect(!Has(plugin, "g_mouseDown") && !Has(plugin, "RawMotionButtons") && !Has(plugin, "move.eat"),
 		"the window hook does not keep a held-button mask for swallowing mouse motion");
 	Expect(Has(ReadFile(root / "README_P0.md"), "Moves are never swallowed") &&
@@ -3076,6 +3076,7 @@ static void CheckV7Input(const fs::path& root)
 	Expect(hsb::RawMouseEdge(0x0400, true, true, 0).eat && !hsb::RawMouseEdge(0x0400, true, false, 0).eat && !hsb::RawMouseEdge(0x0400, false, true, 0).eat,
 		"a raw wheel step is kept only while Horizon holds the pointer in its area");
 	Expect(hsb::CountsLine(hsb::InputCounts{}) == "presses=0 eaten=0 wheel=0 keys=0 chars=0 dropped=0 raw=0 rawEaten=0", "the close line counts kept raw records");
+	Expect(hsb::RawMouseEdge(0, true, true, 0).eat == false, "a raw record with no button or wheel flags is not a press, even while Settings holds every click");
 
 	const std::string raw = CppBody(plugin, "bool RawInputEaten(");
 	Expect(InOrder(raw, {"GetRawInputData(reinterpret_cast<HRAWINPUT>(lp), RID_INPUT, &raw, &size, sizeof(RAWINPUTHEADER))", "if (raw.header.dwType == RIM_TYPEKEYBOARD) {",

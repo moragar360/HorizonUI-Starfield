@@ -4638,6 +4638,27 @@ scenario("mouse moves reach Scaleform with live stage coordinates at 1080p and 1
 	expect(Math.abs(gear.x - 1600) <= 1 && Math.abs(gear.y - 50) <= 1, "that mapped point is the gear, not the unscaled 1440p pixel");
 	const rawMiss = { x: gearClientX, y: gearClientY };
 	expect(rawMiss.x !== gear.x && rawMiss.x > 1920, "feeding unscaled 1440p pixels would miss every 1080p panel, including Settings");
+
+	// Robert's 618e845 log, scale 0.95: Settings box=361,195,1197,689. Horizon hit-tests
+	// the fed stage point. 1561,459 is 3 px past the scaled right edge (361+1197=1558),
+	// which is what POP press outside recorded. An interior point still hits.
+	const tSet = load();
+	const settings = screen.build(tSet.Box, null, [tSet.kit]);
+	settings.visible = true;
+	settings.parent = {};
+	settings.x = 361;
+	settings.y = 195;
+	settings.scaleX = 0.95;
+	settings.scaleY = 0.95;
+	settings.boxW = 1260;
+	settings.boxH = 726;
+	expect(Math.trunc(settings.boxW * settings.scaleX) === 1197 && Math.trunc(settings.boxH * settings.scaleY) === 689,
+		"the logged Settings size is the 0.95-scaled 1260x726 window");
+	expect(settings.contains2(1561, 459) === false, "the log click at 1561,459 is outside that Settings box");
+	expect(settings.contains2(1557, 459) === true && settings.contains2(810, 225) === true && settings.contains2(543, 275) === true,
+		"the findbox and settab presses from the same visit, and a point on the right edge, stay inside Settings");
+	expect(/if \(flags == 0\) return false;/.test(plugin),
+		"raw motion still returns before any HOT or capture test, so a Settings-open visit cannot eat thousands of motion packets");
 });
 
 if (failed > 0) {

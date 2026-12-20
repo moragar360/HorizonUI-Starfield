@@ -486,6 +486,8 @@ inline bool CharForText(unsigned code, const InputState& s)
 // Counters for the close summary line. Counts only: no keys, characters or positions.
 // raw counts WM_INPUT messages: if the game reads buttons through raw input, a swallowed
 // button message would not stop the editor, and this number shows whether that path exists.
+// rawEaten counts only records the hook kept. Mouse motion must never be among them: the
+// 618e845 visit logged raw=7851 rawEaten=5517 after motion over Horizon panels was eaten.
 struct InputCounts {
 	unsigned presses = 0;
 	unsigned eaten = 0;
