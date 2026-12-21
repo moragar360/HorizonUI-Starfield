@@ -1156,9 +1156,10 @@ scenario("Settings PANELS is divided into CARDS AND BARS and PARTS WINDOW, each 
 	const t = load();
 	const rows = t.Settings.statics.ROWS || (t.Settings.statics.catalog(), t.Settings.statics.ROWS);
 	const on = (page) => rows.filter((r) => r.p === page).map((r) => r.k);
-	expect(same(on("panels"), ["Power", "PowerCompact", "Module", "ModuleCompact", "Credits", "CreditsCompact", "Stats", "StatsCompact", "Hints", "Browser", "BrowserCompact", "browserw", "browserh", "BrowserCategories", "BrowserSearch", "BrowserPills"]),
-		"PANELS lists the cards, bars, and per-card layout rows, then the parts window section (" + on("panels").join(",") + ")");
-	expect(same(rows.filter((r) => r.h !== undefined).map((r) => r.p + ":" + r.k + ":" + r.h), ["panels:Power:CARDS AND BARS", "panels:Browser:PARTS WINDOW"]), "two rows start a section: POWER and BROWSER");
+	expect(same(on("panels"), ["Power", "PowerCompact", "Module", "ModuleCompact", "Credits", "CreditsCompact", "Stats", "StatsCompact", "Hints", "BrowserCompact", "browserw", "browserh", "BrowserCategories", "BrowserSearch", "BrowserPills"]),
+		"PANELS lists the cards, bars, and per-card layout rows, then the parts window section, with no starts-open row for the parts window (" + on("panels").join(",") + ")");
+	expect(same(rows.filter((r) => r.h !== undefined).map((r) => r.p + ":" + r.k + ":" + r.h), ["panels:Power:CARDS AND BARS", "panels:BrowserCompact:PARTS WINDOW"]), "two rows start a section: POWER and PARTS WINDOW LAYOUT");
+	expect(rows.every((r) => r.k !== "newcat" && r.k !== "Browser"), "Settings has no New category row and no Browser starts-open row");
 	expect(same(on("place"), ["margin", "scale", "remember"]), "PLACE keeps the screen margin, the UI scale and Remember my layout (" + on("place").join(",") + ")");
 	expect(same(t.Hub.statics.SUBPANELS, ["BrowserCategories", "BrowserSearch", "BrowserPills"]), "the three switches use the hub's sub-panel ids");
 	for (const lrg of [false, true]) {
@@ -1191,12 +1192,12 @@ scenario("Settings PANELS scrolls to the rest of PARTS WINDOW, with the wheel an
 	const { s } = settingsWindow(t);
 	const names = () => settingsPage(s).rows.map((r) => r.name);
 	const whole = () => { const v = settingsPage(s); return v.rows.every((r) => r.y >= v.listY && r.y + r.h <= v.bottom) && v.boxes.every((b) => b.y >= v.listY && b.y + b.h <= v.bottom) && v.caps.every((c) => c.y >= v.listY && c.y + 20 <= v.bottom); };
-	expect(s.contentH() === 36 + 9 * 48 + 36 + 7 * 48 && s.contentH() > settingsPage(s).bottom - settingsPage(s).listY, "the page is taller than the list: two captions and sixteen rows (" + s.contentH() + ")");
+	expect(s.contentH() === 36 + 9 * 48 + 36 + 6 * 48 && s.contentH() > settingsPage(s).bottom - settingsPage(s).listY, "the page is taller than the list: two captions and fifteen rows (" + s.contentH() + ")");
 	expect(names().indexOf("PILLS") < 0 && whole(), "at the top the last rows are below the list, and nothing is drawn outside it");
 	// The wheel: down to the end, then back.
 	for (let i = 0; i < 12; i++) s.onWheel(-1, 0, 0);
 	const end = names();
-	expect(same(end.slice(-7), ["BROWSER", "PARTS WINDOW LAYOUT", "PARTS WINDOW WIDTH", "PARTS WINDOW HEIGHT", "CATEGORIES", "SEARCH", "PILLS"]) && whole(), "the wheel brings all seven PARTS WINDOW rows in, and nothing is drawn outside the list (" + end.join(", ") + ")");
+	expect(same(end.slice(-6), ["PARTS WINDOW LAYOUT", "PARTS WINDOW WIDTH", "PARTS WINDOW HEIGHT", "CATEGORIES", "SEARCH", "PILLS"]) && whole(), "the wheel brings all six PARTS WINDOW rows in, and nothing is drawn outside the list (" + end.join(", ") + ")");
 	expect(settingsPage(s).caps.some((c) => c.text === "PARTS WINDOW"), "with its caption");
 	const bar = s.gfx.shapes().filter((o) => o.op === "rect" && o.w === 4 && o.x === s.winW - 196 - 14 + 6);
 	expect(bar.length === 2 && bar[1].y + bar[1].h === bar[0].y + bar[0].h, "the scroll bar is drawn, with its thumb at the bottom");
@@ -1207,10 +1208,10 @@ scenario("Settings PANELS scrolls to the rest of PARTS WINDOW, with the wheel an
 	s.selAt = 0;
 	let lost = "";
 	const focused = () => { s.paint(); const v = settingsPage(s); return v.rows.some((r) => r.at === s.selAt); };
-	for (let i = 0; i < 15; i++) { s.moveSel(1); if (!focused() && lost === "") lost = "down " + s.selAt; }
-	expect(s.selAt === 15 && lost === "" && names().slice(-1)[0] === "PILLS", "Down reaches PILLS with each focused row in view (" + (lost || "all in view") + ")");
-	for (let i = 0; i < 6; i++) { s.moveSel(-1); if (!focused() && lost === "") lost = "up " + s.selAt; }
-	expect(s.selAt === 9 && lost === "" && settingsPage(s).caps.some((c) => c.text === "PARTS WINDOW"), "Up to BROWSER, the section's first row, shows the PARTS WINDOW caption above it");
+	for (let i = 0; i < 14; i++) { s.moveSel(1); if (!focused() && lost === "") lost = "down " + s.selAt; }
+	expect(s.selAt === 14 && lost === "" && names().slice(-1)[0] === "PILLS", "Down reaches PILLS with each focused row in view (" + (lost || "all in view") + ")");
+	for (let i = 0; i < 5; i++) { s.moveSel(-1); if (!focused() && lost === "") lost = "up " + s.selAt; }
+	expect(s.selAt === 9 && lost === "" && settingsPage(s).caps.some((c) => c.text === "PARTS WINDOW"), "Up to PARTS WINDOW LAYOUT, the section's first row, shows the PARTS WINDOW caption above it");
 	for (let i = 0; i < 9; i++) { s.moveSel(-1); if (!focused() && lost === "") lost = "up " + s.selAt; }
 	expect(s.selAt === 0 && s.scroll === 0 && lost === "" && settingsPage(s).caps[0].text === "CARDS AND BARS", "Up to POWER is the top of the page, with its caption");
 	// A search jump to a row below the list scrolls to it before the first paint of the page.
@@ -1220,7 +1221,7 @@ scenario("Settings PANELS scrolls to the rest of PARTS WINDOW, with the wheel an
 	const rows = t.Settings.statics.ROWS;
 	s.goRow(rows.find((r) => r.k === "BrowserPills"));
 	s.paint();
-	expect(s.page === 0 && s.selAt === 15 && settingsPage(s).rows.some((r) => r.name === "PILLS"), "a search jump to PILLS opens PANELS scrolled to that row");
+	expect(s.page === 0 && s.selAt === 14 && settingsPage(s).rows.some((r) => r.name === "PILLS"), "a search jump to PILLS opens PANELS scrolled to that row");
 });
 
 scenario("the CATEGORIES, SEARCH and PILLS switches fold the parts window's header; OK saves and Cancel puts back", () => {
@@ -2497,9 +2498,9 @@ scenario("the folds come back from the settings file, and the hub keeps them und
 	const t = load();
 	// The hub reads the plugin's settings lines: panel.<id>=0 is a folded sub-panel.
 	const hub = Object.assign(t.Hub.create(), { startOpen: {}, collapsed: {}, lay: {}, columnSets: {}, applied: false, pillsLock: "", settle() {}, restyle() {}, note() {} });
-	hub.apply("panel.BrowserSearch=0\npanel.BrowserPills=0\npanel.BrowserCategories=1\npanel.Power=0\n");
-	expect(hub.collapsed.BrowserSearch === true && hub.collapsed.BrowserPills === true && hub.collapsed.BrowserCategories === undefined && hub.collapsed.Power === true,
-		"Search and Pills start folded as they were left, Categories open, and a window's fold is read as before");
+	hub.apply("panel.BrowserSearch=0\npanel.BrowserPills=0\npanel.BrowserCategories=1\npanel.Power=0\npanel.Browser=0\n");
+	expect(hub.collapsed.BrowserSearch === true && hub.collapsed.BrowserPills === true && hub.collapsed.BrowserCategories === undefined && hub.collapsed.Power === true && hub.collapsed.Browser !== true,
+		"Search and Pills start folded as they were left, Categories open, a card's fold is read as before, and an old Browser line does not fold the parts window");
 	const fresh = Object.assign(t.Hub.create(), { startOpen: {}, collapsed: {}, lay: {}, columnSets: {}, applied: false, pillsLock: "", settle() {}, restyle() {}, note() {} });
 	fresh.apply("scale=1.00\n");
 	expect(t.Hub.statics.SUBPANELS.every((id) => fresh.collapsed[id] === undefined), "with nothing saved all three start open");
@@ -3690,7 +3691,7 @@ scenario("The SORT menu with every weapon sort stays inside the window and keeps
 
 // ---- a89acc7 follow-up fixes: auto-open browser, pills status line, Settings spacing ------
 
-scenario("Entering Ship Builder never sends the Add hint by itself, with Panels/Browser=1 or 0, so no ship part under the cursor is picked", () => {
+scenario("Entering Ship Builder never sends the Add hint by itself, so no ship part under the cursor is picked", () => {
 	const t = load();
 	function makeAdaptHub(browserOpen) {
 		const sent = [];
@@ -3755,8 +3756,10 @@ scenario("Entering Ship Builder never sends the Add hint by itself, with Panels/
 	// With Panels/Browser=0: must NOT send Add hint.
 	const off = makeAdaptHub(false);
 	try { t.Hub.proto.adapt.call(off.h); } catch (e) {}
-	expect(off.sent.length === 0, "with Panels/Browser=0, entering Ship Builder sends no Add hint (" + off.sent.length + ")");
-	expect(off.h.collapsed.Browser === true && on.h.collapsed.Browser !== true, "Panels/Browser still decides whether the browser is folded when the player opens it");
+	expect(off.sent.length === 0, "entering Ship Builder sends no Add hint when the parts window was folded (" + off.sent.length + ")");
+	const foldedIn = Object.assign(t.Hub.create(), { startOpen: {}, collapsed: {}, lay: {}, columnSets: {}, applied: false, pillsLock: "", settle() {}, restyle() {}, note() {} });
+	foldedIn.apply("panel.Browser=0\npanel.Power=0\n");
+	expect(foldedIn.collapsed.Browser !== true && foldedIn.collapsed.Power === true, "an old Panels/Browser=0 line does not fold the parts window, and Power still starts folded");
 	const hubSrc = require("fs").readFileSync(path.join(asDir, "HorizonShipBuilder.as"), "utf8");
 	expect(!/browserAutoOpened/.test(hubSrc) && !/sendHint\(addEv\)/.test(hubSrc), "the auto-open flag and the entry Add are gone from the hub");
 });
@@ -4097,7 +4100,7 @@ scenario("Review fixes: HsbSettings paintControl declares word and bw, Bulk Make
 	sw.s.tab = t.Settings.statics.PAGES[listIdx].tab;
 	sw.s.page = listIdx;
 	sw.s.paint();
-	expect(sw.s.hits.some((x) => String(x.id) === "newcat"), "PARTS > LIST still draws the NEW CATEGORY button");
+	expect(!sw.s.hits.some((x) => String(x.id) === "newcat"), "PARTS > LIST does not draw a NEW CATEGORY button");
 
 	const Assign = harness.loadClass(path.join(asDir, "HsbAssign.as"), Object.assign({}, t.env, { HsbDialog: { menuLater: () => {}, askName: () => {}, confirm: () => {} } }));
 	const menus = [];

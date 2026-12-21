@@ -17,7 +17,7 @@ package
    // Author: Moragar. Last modified: 2026-12-07.
    public class HsbSettings extends HsbBox
    {
-      private static const PANEL_ROWS:Array = [["Power","Power"],["Module","Selected module"],["Credits","Credits"],["Browser","Browser"],["Stats","Stats"],["Hints","Hints"]];
+      private static const PANEL_ROWS:Array = [["Power","Power"],["Module","Selected module"],["Credits","Credits"],["Stats","Stats"],["Hints","Hints"]];
       private static const OPACITY_MIN:Number = 0.4;
       private static const MARGIN_MAX:int = 120;
       private static const MARGIN_STEP:int = 2;
@@ -160,8 +160,7 @@ package
             {p:"panels",k:"Stats",n:"STATS",d:"The stats bar starts open.",more:"The stats bar starts open.",kind:"panel"},
             {p:"panels",k:"StatsCompact",n:"BOTTOM BAR LAYOUT",trKey:"statsCompact",d:"Global follows the Compact toggle at the top. Normal or Compact overrides it.",more:"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card.",kind:"drop"},
             {p:"panels",k:"Hints",n:"HINTS",d:"The hints card starts open.",more:"The hints card starts open.",kind:"panel"},
-            {p:"panels",h:"PARTS WINDOW",k:"Browser",n:"BROWSER",d:"The parts browser starts open.",more:"The parts browser starts open.",kind:"panel"},
-            {p:"panels",k:"BrowserCompact",n:"PARTS WINDOW LAYOUT",trKey:"browserCompact",d:"Global follows the Compact toggle at the top. Normal or Compact overrides it.",more:"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card.",kind:"drop"},
+            {p:"panels",h:"PARTS WINDOW",k:"BrowserCompact",n:"PARTS WINDOW LAYOUT",trKey:"browserCompact",d:"Global follows the Compact toggle at the top. Normal or Compact overrides it.",more:"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card.",kind:"drop"},
             {p:"panels",k:"browserw",n:"PARTS WINDOW WIDTH",d:"How wide the parts window is. Default is the built-in width.",more:"How wide the parts window is. Each step adds about one column. Default is the built-in width. It stays on the screen.",kind:"step"},
             {p:"panels",k:"browserh",n:"PARTS WINDOW HEIGHT",d:"How tall the parts window is. Fill ends it just above the prompt bar.",more:"How tall the parts window is. Default is the built-in height. Each step shows about two more rows. Fill takes all the room down to the prompt bar, and more when the Stats bar is folded. It never covers the prompt bar.",kind:"step"},
             {p:"panels",k:"BrowserCategories",n:"CATEGORIES",d:"The Categories part of the parts window is open.",more:"The Categories part of the parts window's header is open. Off folds it to a chip in the header. The same as its own fold arrow.",kind:"sub"},
@@ -178,7 +177,6 @@ package
             {p:"list",k:"density",n:"DENSITY",d:"Compact or Detailed rows in the parts list.",more:"Compact or Detailed rows in the parts list.",kind:"drop"},
             {p:"list",k:"bymaker",n:"GROUP BY",d:"Type, then maker. Also Maker, Type, Tag, or Off.",more:"Each choice groups by the column it names. Tag puts parts with no tag last.",kind:"drop"},
             {p:"list",k:"partmenu",n:"PART MENU",d:"A click on a part opens a menu: Place part, Assign, Reset part.",more:"A click or Accept on a part of the list opens a menu: Place part, Assign, Reset part. Off places the part at once, as the game does.",kind:"toggle"},
-            {p:"list",k:"newcat",n:"NEW CATEGORY",d:"A Horizon grouping. It does not change the game's tabs.",more:"A Horizon grouping. It does not change the game's tabs.",kind:"newcat"},
             {p:"columns",k:"columns",n:"PER-TAB SETS ARE EDITED IN THE BUILDER.",d:"The open category's columns are listed in the builder.",more:"Column sets are edited in the builder, one category at a time.",kind:"text"},
             {p:"keys",k:"keyhide",n:"HIDE ALL",d:"Folds every panel to its tab.",more:"Folds every panel to its tab.",kind:"key"},
             {p:"keys",k:"keyfind",n:"FIND",d:"Opens Find in the parts browser.",more:"Opens Find in the parts browser.",kind:"key"},
@@ -644,11 +642,6 @@ package
       private function rowDesc(param1:Object):String
       {
          if(param1.trKey != null) { return this.tr("cardDesc"); }
-         if(String(param1.k) == "newcat")
-         {
-            if(this.editing == "newcat") { return this.editText.length > 0 ? this.editText : "Type a name, then Enter"; }
-            return this.hsb.browser != null ? this.hsb.browser.customLabel() : "None yet";
-         }
          if(String(param1.k) == "sources") { return "Makers: part cards, then part names. Sizes: part names."; }
          if(String(param1.k) == "about") { return "Version " + HorizonShipBuilder.VERSION; }
          return String(param1.d);
@@ -677,12 +670,6 @@ package
             if(key == "accent") { this.kit.fill(this.gfx,param4 - 148 - 28,cy - 11,22,22,4,this.hsb.accentColor(),1); }
          }
          else if(kind == "key") { this.paintKey(param4,cy,key); }
-         else if(kind == "newcat")
-         {
-            word = this.editing == "newcat" ? "TYPE" : "NEW";
-            bw = this.kit.buttonWidth(word,52);
-            this.kit.button(this,param4 - bw,cy - 11,word,"outline","newcat");
-         }
          else if(kind == "reset")
          {
             word = "RESET";
@@ -1659,10 +1646,6 @@ package
             this.editText = "";
             this.hsb.beginText(this);
          }
-         else if(kind == "newcat")
-         {
-            if(this.hsb.browser != null) { this.hsb.browser.promptCategory(); }
-         }
          else if(kind == "reset") { this.askReset(); }
       }
 
@@ -1860,6 +1843,8 @@ package
             h.startOpen[id] = true;
             i++;
          }
+         // The parts window is not a starts-open row. Reset still opens it for this visit.
+         if(h.collapsed["Browser"] == true) { delete h.collapsed["Browser"]; }
          i = 0;
          while(i < HorizonShipBuilder.SUBPANELS.length)
          {
@@ -2001,15 +1986,6 @@ package
             this.paint();
             return;
          }
-         if(this.editing == "newcat")
-         {
-            if(this.editText.length >= 24) { return; }
-            var catCh:String = String.fromCharCode(param1);
-            if(catCh == "\t") { return; }
-            this.editText += catCh;
-            this.paint();
-            return;
-         }
          var c:String = String.fromCharCode(param1).toUpperCase();
          if(this.editing == "hex")
          {
@@ -2046,18 +2022,6 @@ package
             if(param1 == "cancel")
             {
                this.stopEditing();
-               this.paint();
-               return true;
-            }
-            if(this.editing == "newcat")
-            {
-               if(param1 == "bksp") { this.editText = this.editText.substring(0,Math.max(0,this.editText.length - 1)); }
-               else if(param1 == "ok")
-               {
-                  var typed:String = this.editText;
-                  this.stopEditing();
-                  if(this.hsb.browser != null) { this.hsb.browser.addCustom(typed); }
-               }
                this.paint();
                return true;
             }
@@ -2164,9 +2128,6 @@ package
                return;
             case "assignparts":
                HsbBulk.open(this.kit,h);
-               return;
-            case "newcat":
-               if(h.browser != null) { h.browser.promptCategory(); }
                return;
             case "reset":
                this.askReset();

@@ -159,7 +159,10 @@ inline bool CanonPanelId(std::string_view key, std::string& out)
 	// The last three are the parts window's header sub-panels (Categories, Search,
 	// Pills), which fold on their own; the movie's HorizonShipBuilder.SUBPANELS
 	// lists the same names. 0 is folded and 1 (the default, not stored) is open.
-	static constexpr std::string_view kPanels[] = {"Power", "Module", "Credits", "Browser", "Stats", "Hints", "Cluster",
+	// Browser is not a starts-open key. Folding the parts window lasts for the
+	// visit and is not written. BrowserCategories, BrowserSearch and BrowserPills
+	// are the header sub-panels and stay.
+	static constexpr std::string_view kPanels[] = {"Power", "Module", "Credits", "Stats", "Hints", "Cluster",
 		"BrowserCategories", "BrowserSearch", "BrowserPills"};
 	for (const auto name : kPanels) {
 		if (EqualsFold(key, name)) {

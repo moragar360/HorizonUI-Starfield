@@ -4784,6 +4784,79 @@ scenario("expanding a type bucket and clicking a part leaves that bucket where i
 	expect(String(w.browser.selId) === String(first.row.id) && firstAt >= w.browser.scroll, "an arrow move of the game list still brings that row into view (scroll " + w.browser.scroll + ", row " + firstAt + ")");
 });
 
+scenario("a From Habs row cannot open Habs when that tab is not on the ring", () => {
+	const habs = [];
+	for (let i = 0; i < 4; i++) habs.push(part(701 + i, "Base Hab " + (i + 1)));
+	const stroud = [];
+	for (let i = 0; i < 8; i++) stroud.push(part(801 + i, "Stroud Hab " + (i + 1)));
+	const tabs = [
+		{ name: "Habs", parts: habs },
+		{ name: "Habs (Stroud-Eklund)", parts: stroud },
+		{ name: "Weapons", parts: [part(1, "Gun")] },
+	];
+	const makers = {};
+	for (const p of habs.concat(stroud)) makers[p.id] = "Stroud-Eklund\tHab\t\t";
+	const w = makeWorld({ tabs, start: 0, store: true, makers, shipped: {} });
+	const Json = harness.loadClass(path.join(asDir, "HsbJson.as"), w.env);
+	const Model = harness.loadClass(path.join(asDir, "HsbPillModel.as"), w.env);
+	w.env.HsbJson = Json.statics;
+	w.env.HsbPillModel = Model.statics;
+	w.env.HsbBrowser = w.Browser.statics;
+	const pills = Model.create();
+	pills.__super = function () {};
+	pills.HsbPillModel();
+	w.hub.pills = pills;
+	w.hub.groupMode = "type";
+	w.game.show();
+	// Both hab tabs were listed, so the saved lists name their parts.
+	w.browser.onAct("cat", String(w.tile(["Habs (Stroud-Eklund)"]).id));
+	w.browser.onAct("cat", String(w.tile(["Habs"]).id));
+	w.browser.onAct("cat", String(w.tile(["Habs (Stroud-Eklund)"]).id));
+	pills.pills.push({ id: "pdy", name: "PDY with Habs", match: "all", inRow: true, columns: null, tabs: ["*"], rules: [{ field: "maker", op: "anyOf", values: ["Stroud-Eklund"] }] });
+	w.browser.onAct("pill", "pdy");
+	const lines = () => w.browser.flat.map((f) => (f.type === "group" ? "[" + f.label + " " + f.rows.length + "]" : String(f.row.name)));
+	expect(lines().some((l) => l.indexOf("From Habs") >= 0), "with both tabs on the ring the pill lists the other hab tab (" + lines().join(" | ") + ")");
+	const reach = w.browser.leaves.filter((r) => String(r.id).indexOf("find:p") === 0 && String(r.findTab) === "Habs");
+	expect(reach.length > 0, "those rows are saved Habs rows (" + reach.length + ")");
+	w.reset();
+	w.browser.onAct("leaf", String(reach[0].id));
+	expect(w.game.tabs[w.game.index].name === "Habs" && String(w.browser.jumpHint || "") === "", "while Habs is on the ring the press opens it (" + w.game.tabs[w.game.index].name + ", hint " + w.browser.jumpHint + ")");
+
+	// The ring now offers the Stroud tab and not base Habs, as a selected ship part
+	// can narrow it. The saved Habs list is still there.
+	w.browser.onAct("cat", String(w.tile(["Habs (Stroud-Eklund)"]).id));
+	w.game.tabs = [{ name: "Habs (Stroud-Eklund)", parts: stroud }, { name: "Weapons", parts: [part(1, "Gun")] }];
+	w.game.index = 0;
+	w.game.deliver();
+	if (w.browser.lap != null) w.game.pump();
+	w.browser.onAct("pill", "pdy");
+	if (!w.browser.leaves.some((r) => String(r.id).indexOf("find:p") === 0)) w.browser.onAct("pill", "pdy");
+	const again = w.browser.leaves.filter((r) => String(r.id).indexOf("find:p") === 0);
+	expect(again.length > 0, "the saved Habs parts are still listed under From Habs after the ring dropped that tab (" + lines().join(" | ") + ")");
+	const local = w.browser.leaves.find((r) => String(r.id).indexOf("find:") !== 0);
+	w.reset();
+	w.browser.onAct("leaf", String(local.id));
+	expect(w.offsets().length === 0 && w.game.tabs[w.game.index].name === "Habs (Stroud-Eklund)", "a part on the open Stroud tab selects there and sends no category change");
+	w.reset();
+	w.browser.onAct("leaf", String(again[0].id));
+	expect(String(w.browser.jumpHint || "").indexOf("Habs is not offered for the selected part") === 0, "a From Habs press stops with the ring hint (" + w.browser.jumpHint + ")");
+	expect(w.offsets().length === 0 && w.game.tabs[w.game.index].name === "Habs (Stroud-Eklund)", "and the open tab stays Habs (Stroud-Eklund)");
+	expect(w.game.placed.length === 0, "the held press places nothing");
+
+	// Horizon does not rename the tab when a list part is selected. If the game
+	// then reports the same index under the name Habs, the Stroud name leaves the ring.
+	const before = w.game.tabs[w.game.index].name;
+	w.list.selectedIndex = 0;
+	expect(w.game.tabs[w.game.index].name === before && w.offsets().length === 0, "selecting a list row does not change the category by itself");
+	w.game.tabs = [{ name: "Habs", parts: habs }, { name: "Weapons", parts: [part(1, "Gun")] }];
+	w.game.index = 0;
+	w.game.deliver();
+	expect(String(w.browser.tabName) === "Habs", "when the game reports Habs at that index the open tab is Habs (" + w.browser.tabName + ")");
+	if (w.browser.lap != null) w.game.pump();
+	const names = (w.browser.ringList || []).map((t) => String(t.name));
+	expect(names.indexOf("Habs (Stroud-Eklund)") < 0 && names.indexOf("Habs") >= 0, "the rebuilt ring has Habs and not Habs (Stroud-Eklund) (" + names.join(", ") + ")");
+});
+
 if (failed > 0) {
 	console.log("parts_view_test FAILED: " + failed + " failed, " + passed + " passed");
 	process.exit(1);

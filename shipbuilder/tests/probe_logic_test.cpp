@@ -565,8 +565,8 @@ static void CheckSettings()
 	Expect(Accepts("Layout", "RememberLayout", "1", "1", 1) && Accepts("Layout", "RememberLayout", "0", "0", 0), "RememberLayout is 0 or 1");
 	Expect(Accepts("Layout", "PartMenu", "1", "1", 1) && Accepts("Layout", "PartMenu", "0", "0", 0) && Accepts("layout", "partmenu", "0", "0", 0) && !Accepts("Layout", "PartMenu", "2") && !Accepts("Layout", "PartMenu", ""),
 		"PartMenu is a 0 or 1 flag, on by default");
-	Expect(Accepts("Panels", "power", "0", "0", 0) && Accepts("Panels", "Cluster", "1", "1", 1) && Accepts("Panels", "BrowserPills", "0", "0", 0) && !Accepts("Panels", "Colors", "0") && !Accepts("Panels", "Power", "yes"),
-		"Panels holds the panel ids and the sub-panel ids as 0 or 1");
+	Expect(Accepts("Panels", "power", "0", "0", 0) && Accepts("Panels", "Cluster", "1", "1", 1) && Accepts("Panels", "BrowserPills", "0", "0", 0) && !Accepts("Panels", "Colors", "0") && !Accepts("Panels", "Power", "yes") && !Accepts("Panels", "Browser", "0") && !Accepts("Panels", "Browser", "1"),
+		"Panels holds the panel ids and the sub-panel ids as 0 or 1, and not a parts-window starts-open key");
 	{
 		hsb::Setting p;
 		Expect(hsb::CheckSetting("Panels", "power", "0", p) && p.key == "Power", "panel ids are written in canonical case");
@@ -1396,12 +1396,12 @@ static void CheckMovie(const fs::path& root)
 
 	// Vanilla panels stay alive: alpha 0 and no mouse, never invisible, moved or reparented.
 	const std::string cover = FunctionBody(hub, "cover");
-	Expect(Has(cover, "else if(c.alpha != 0) { c.alpha = 0; }") && Has(cover, "if(c.alpha != Number(row.alpha)) { c.alpha = Number(row.alpha); }") &&
+	Expect(Has(cover, "if(c.alpha != 0) { c.alpha = 0; }") && !Has(cover, "if(c.alpha != Number(row.alpha)) { c.alpha = Number(row.alpha); }") &&
 		Has(cover, "(c as DisplayObjectContainer).mouseChildren = param1 == \"ModulePalette_mc\";") &&
 		Has(cover, "if(!c.mouseEnabled) { c.mouseEnabled = true; }") && Has(cover, "c.mouseEnabled = row.hit == true;") &&
 		Has(cover, "c.alpha = Number(row.alpha);") && !Has(cover, "visible") && !Has(cover, "removeChild") && !Has(cover, "addChild") &&
-		!Has(cover, ".x =") && !Has(cover, ".y =") && Has(FunctionBody(hub, "raiseHorizon"), "setChildIndex"),
-		"game panels are hidden by alpha only and restored as found, and the parts palette keeps its alpha and stays a mouse target");
+		!Has(cover, ".x =") && !Has(cover, ".y =") && !Has(hub, "raiseHorizon"),
+		"game panels, the parts palette included, are hidden by alpha 0 and restored as found, and the palette stays a mouse target");
 	for (const char* clip : {"ModulePalette_mc", "ModuleInfoCard_mc", "CostSummary_mc", "PowerAllocation_mc", "ColorPicker_mc", "FlightCheck_mc"}) {
 		Expect(!Has(hub, std::string(clip) + "\"].visible") && !Has(hub, std::string(clip) + ".visible"), std::string("the movie never hides ") + clip);
 	}
@@ -4366,9 +4366,9 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(browser, "addCustom", "internal"), "this.saveCategories();") &&
 			Has(FunctionBody(browser, "askDeleteCategory"), "HsbDialog.confirm(") &&
 			Has(FunctionBody(browser, "onAct", "override internal"), "case \"newcat\":") &&
-			Has(ReadFile(root / "actionscript" / "HsbSettings.as"), "kind:\"newcat\"") &&
+			!Has(ReadFile(root / "actionscript" / "HsbSettings.as"), "kind:\"newcat\"") &&
 			!Has(FunctionBody(browser, "saveCategories"), "makers.json"),
-		"a custom category is stored in the user file and shown as a Horizon grouping");
+		"a custom category is stored in the user file and shown as a Horizon grouping, and Settings has no New category row");
 	Expect(Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "openCategoryMenu") &&
 			Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "categoryChoices") &&
 			Has(ReadFile(root / "actionscript" / "HsbBulk.as"), "openCategoryMenu") &&
@@ -4406,8 +4406,8 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(dialog, "onKey", "override internal"), "this.answer(\"ok\")") &&
 			Has(FunctionBody(dialog, "onKey", "override internal"), "this.answer(\"cancel\")") &&
 			Has(FunctionBody(browser, "onAct", "override internal"), "this.promptCategory();") &&
-			Has(ReadFile(root / "actionscript" / "HsbSettings.as"), "browser.promptCategory()"),
-		"New category opens a centered dialog with a caret, OK and Cancel");
+			!Has(ReadFile(root / "actionscript" / "HsbSettings.as"), "browser.promptCategory()"),
+		"New category opens a centered dialog with a caret, OK and Cancel, from the category grid and not from Settings");
 	Expect(Has(CppBody(plugin, "std::string QueueCats("), "PreferCategoryCache"),
 		"a shorter nested walk cannot replace the stored category cache");
 	Expect(Has(ReadFile(root / "actionscript" / "HsbAssign.as"), "openFieldMenu") &&
@@ -4537,7 +4537,7 @@ static void CheckSettingsNav(const fs::path& root)
 		{0, 0, "CREDITS", "The credits card starts open."},
 		{0, 0, "STATS", "The stats bar starts open."},
 		{0, 0, "HINTS", "The hints card starts open."},
-		{0, 0, "BROWSER", "The parts browser starts open."},
+		{0, 0, "PARTS WINDOW LAYOUT", "Global follows the Compact toggle at the top. Normal or Compact overrides it."},
 		{0, 0, "PARTS WINDOW WIDTH", "How wide the parts window is. Default is the built-in width."},
 		{0, 0, "PARTS WINDOW HEIGHT", "How tall the parts window is. Fill ends it just above the prompt bar."},
 		{0, 0, "CATEGORIES", "The Categories part of the parts window is open."},
@@ -4857,7 +4857,7 @@ static void CheckSettingsNav(const fs::path& root)
 		const std::string hubSrc = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
 		Expect(Has(settings, "private static const SECTION_H:Number = 36;") &&
 				InOrder(settings, {"{p:\"panels\",h:\"CARDS AND BARS\",k:\"Power\"", "{p:\"panels\",k:\"Module\"", "{p:\"panels\",k:\"Credits\"", "{p:\"panels\",k:\"Stats\"",
-									  "{p:\"panels\",k:\"Hints\"", "{p:\"panels\",h:\"PARTS WINDOW\",k:\"Browser\"", "{p:\"panels\",k:\"browserw\"", "{p:\"panels\",k:\"browserh\"",
+									  "{p:\"panels\",k:\"Hints\"", "{p:\"panels\",h:\"PARTS WINDOW\",k:\"BrowserCompact\"", "{p:\"panels\",k:\"browserw\"", "{p:\"panels\",k:\"browserh\"",
 									  "{p:\"panels\",k:\"BrowserCategories\",n:\"CATEGORIES\"", "{p:\"panels\",k:\"BrowserSearch\",n:\"SEARCH\"", "{p:\"panels\",k:\"BrowserPills\",n:\"PILLS\"",
 									  "{p:\"checks\",k:\"flight\""}) &&
 				!Has(settings, "{p:\"place\",k:\"browserw\"") && !Has(settings, "{p:\"place\",k:\"browserh\"") &&
@@ -6134,9 +6134,9 @@ static void CheckHangar(const fs::path& root)
 			Has(hub, "private static const HANGAR_SHAPE_LINES:int = 24;"),
 		"with Probe=1 each set of a feed's field names is logged once, and a session's lines are bounded");
 	const std::string cover = FunctionBody(hub, "cover");
-	Expect(Has(cover, "else if(c.alpha != 0) { c.alpha = 0; }") && !Has(cover, ".visible =") &&
-		Has(cover, "param1 == \"ModulePalette_mc\"") && Has(cover, "c.alpha = Number(row.alpha);"),
-		"a covered game clip stays visible to the game's own code, and the parts palette keeps its alpha and stays on the mouse");
+	Expect(Has(cover, "if(c.alpha != 0) { c.alpha = 0; }") && !Has(cover, ".visible =") &&
+		Has(cover, "param1 == \"ModulePalette_mc\"") && !Has(cover, "if(c.alpha != Number(row.alpha)) { c.alpha = Number(row.alpha); }"),
+		"a covered game clip stays visible to the game's own code, and the parts palette is hidden at alpha 0 and stays on the mouse");
 	Expect(InOrder(FunctionBody(hub, "paintHangar"), { "var on:Boolean = this.vis.Hangar == true && !this.hangarFault;", "this.hangar.show(on);", "try { this.hangar.paintPage(); }", "catch(err:Error)", "this.hangarFault = true;",
 			"this.hangar.show(false);", "this.note(\"HANGAR fault \" + err.errorID);", "this.settle();" }) && !Has(FunctionBody(hub, "paintHangar"), "this.shown("),
 		"a card that fails to draw takes the page down, logs the error number and arms the pass that uncovers the game's clips; Hide all does not apply");
@@ -7078,7 +7078,7 @@ static void CheckHeaderSubPanels(const fs::path& root)
 	Expect(Has(hub, "internal static const FOLD_CATEGORIES:String = \"BrowserCategories\";") && Has(hub, "internal static const FOLD_SEARCH:String = \"BrowserSearch\";") &&
 			Has(hub, "internal static const FOLD_PILLS:String = \"BrowserPills\";") && Has(hub, "internal static const SUBPANELS:Array = [FOLD_CATEGORIES,FOLD_SEARCH,FOLD_PILLS];") &&
 			Has(hub, "if(this.startOpen[String(SUBPANELS[k])] === false) { this.collapsed[String(SUBPANELS[k])] = true; }") &&
-			InOrder(FunctionBody(hub, "applyKey"), {"if(param1.indexOf(\"panel.\") == 0)", "var pkey:String = param1.substring(6);", "else { this.startOpen[pkey] = v != \"0\"; }"}),
+			InOrder(FunctionBody(hub, "applyKey"), {"if(param1.indexOf(\"panel.\") == 0)", "var pkey:String = param1.substring(6);", "else if(pkey != \"Browser\") { this.startOpen[pkey] = v != \"0\"; }"}),
 		"the three sub-panel ids are the setting's key names and start folded when the settings say so");
 	Expect(InOrder(folds, {"if(SUBPANELS.indexOf(id) < 0 || (this.collapsed[id] == true) == param2) { continue; }", "if(param2) { this.collapsed[id] = true; }", "else { delete this.collapsed[id]; }",
 				"if(this.rememberLayout) { this.setSetting(\"Panels\",id,param2 ? \"0\" : \"1\"); }", "if(this.debugging) { this.note(\"FOLD \" + id + \"=\" + (param2 ? \"1\" : \"0\")); }",
@@ -7200,7 +7200,8 @@ static void CheckHeaderSubPanels(const fs::path& root)
 		"the fold and pin functions keep no timer or listener, and the model writes no file");
 
 	const std::string defaults = ReadFile(root / "Interface" / "HorizonUI" / "shipbuilder" / "HorizonShipBuilder.default.ini");
-	Expect(InOrder(defaults, {"[Panels]", "BrowserCategories=1", "BrowserSearch=1", "BrowserPills=1", "[Notices]"}), "the default ini lists the three sub-panels, open");
+	Expect(InOrder(defaults, {"[Panels]", "BrowserCategories=1", "BrowserSearch=1", "BrowserPills=1", "[Notices]"}) && !Has(defaults, "Browser=1") && !Has(defaults, "Browser=0"),
+		"the default ini lists the three sub-panels, open, and no parts-window starts-open line");
 	Expect(Has(readme, "The header's sub-panels.") && Has(readme, "The pills bar.") && Has(readme, "The parts window's width.") && Has(readme, "26. Header sub-panels, pins and width.") &&
 			Has(readme, "`PILLS pinned=<n> of 3`") && Has(readme, "`FOLD <id>=<0|1>`"),
 		"the readme says how the sub-panels fold, how pills are pinned, what the width is and what the log holds");

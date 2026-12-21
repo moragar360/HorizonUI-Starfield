@@ -436,7 +436,9 @@ package
          this.fieldsNoted = false;
          this.fieldTries = 0;
          this.debugOn = false;
-         this.startOpen = {"Power":true,"Module":true,"Credits":true,"Browser":true,"Stats":true,"Hints":true};
+         // Browser is not a starts-open panel. The parts window opens with the
+         // palette, and a fold of it lasts only for this visit.
+         this.startOpen = {"Power":true,"Module":true,"Credits":true,"Stats":true,"Hints":true};
          this.columnSets = {};
          this.lay = {};
          this.collapsed = {};
@@ -649,7 +651,9 @@ package
             while(k < PANELS.length)
             {
                var id:String = String(PANELS[k]);
-               if(this.startOpen[id] === false) { this.collapsed[id] = true; }
+               // The parts window has no starts-open setting. An old Panels/Browser
+               // line does not fold it.
+               if(id != "Browser" && this.startOpen[id] === false) { this.collapsed[id] = true; }
                k++;
             }
             // The header sub-panels of the parts window start as they were left.
@@ -2338,7 +2342,7 @@ package
                      this.cardCompact[cid] = cv;
                      this.syncCompactCache();
                   }
-                  else { this.startOpen[pkey] = v != "0"; }
+                  else if(pkey != "Browser") { this.startOpen[pkey] = v != "0"; }
                }
                else if(param1.indexOf("col.") == 0) { if(HsbJson.safeKey(param1.substring(4))) { this.columnSets[param1.substring(4)] = v; } }
                else if(param1.indexOf("catpin.Pin") == 0 && param1.length == 11)
@@ -2616,9 +2620,9 @@ package
       // Inputs: candidate event names in order of preference. Outputs: the first displayed
       //    hint's event that matches, or "" when the game shows none of them.
       // Dependencies: ShipBuilderHelpList (dHelp).
-      // Purpose: find the game's Add-part hint event in ShipBuilderHelpList so
-      //    Panels/Browser=1 ("The parts browser starts open") can open the palette once
-      //    on entering Ship Builder. Inputs: dHelp. Outputs: the event name or "".
+      // Purpose: find the game's Add-part hint event in ShipBuilderHelpList.
+      //    Entering the builder does not send it. Inputs: dHelp. Outputs: the event
+      //    name or "".
       internal function addHintEvent():String
       {
          var ev:String = this.hintEvent(["Add","AddModule","AddPart"]);
@@ -3533,8 +3537,7 @@ package
          // Entering Ship Builder never opens the parts list by itself: the game centers the
          // ship under the 3D cursor on entry, so an Add sent here would open the list on the
          // snap point under the cursor and narrow the category ring. The list opens when the
-         // player presses Add, as in vanilla. "The parts browser starts open" still decides
-         // whether the browser is unfolded when the player opens it.
+         // player presses Add, as in vanilla. The parts window then opens unfolded.
          // The hangar page: Horizon draws it only when everything its cards read is there;
          // otherwise it is the game's own page, as before.
          var styled:Boolean = hangar && this.hangarReady();
@@ -3634,25 +3637,18 @@ package
                row = {"alpha":c.alpha,"kids":c is DisplayObjectContainer ? (c as DisplayObjectContainer).mouseChildren : false,"hit":c.mouseEnabled};
                this.covered[param1] = row;
             }
-            // Most covered clips are unseen at alpha 0. The parts palette stays at
-            // the alpha it had. Mouse moves still reach the game, and leaving the
-            // palette's mouse flags on did not stop a Parts List pick from attaching
-            // while the clip was at alpha 0. Vanilla leaves that clip drawn, and a
-            // pick from its list places in open space. Horizon's browser draws over
-            // the restored clip. Presses over the browser stay swallowed.
-            if(param1 == "ModulePalette_mc")
-            {
-               if(c.alpha != Number(row.alpha)) { c.alpha = Number(row.alpha); }
-            }
-            else if(c.alpha != 0) { c.alpha = 0; }
+            // Every covered clip, the parts palette included, is unseen at alpha 0.
+            // Leaving the palette drawn let it show through the parts window and
+            // show in full when that window was collapsed. The palette's children
+            // stay on the mouse: with them off the clip has no hit area, and the
+            // ship view treats the parts-list rectangle as the ship. Presses over
+            // the browser stay swallowed, so the unseen list does not take the click.
+            if(c.alpha != 0) { c.alpha = 0; }
             if(c is DisplayObjectContainer)
             {
                (c as DisplayObjectContainer).mouseChildren = param1 == "ModulePalette_mc";
             }
             if(!c.mouseEnabled) { c.mouseEnabled = true; }
-            // The palette stays drawn under Horizon. Keep Horizon's own layers in
-            // front so the covered list does not paint over the parts window.
-            if(param1 == "ModulePalette_mc") { this.raiseHorizon(); }
          }
          else if(row != null)
          {
@@ -3661,22 +3657,6 @@ package
             c.mouseEnabled = row.hit == true;
             delete this.covered[param1];
          }
-      }
-
-      // Purpose: keep Horizon's panel and popup layers above the covered game clips.
-      // Inputs: none. Outputs: the layers moved to the front of this movie, popups last.
-      //    Only Horizon's own sprites move. Game clips stay where the menu put them.
-      // Dependencies: build. Called when the parts palette is covered, not per frame
-      //    beyond the settle that already runs cover.
-      // Author: Moragar. Last modified: 2026-12-20.
-      private function raiseHorizon():void
-      {
-         try
-         {
-            if(this.layer != null && this.layer.parent == this) { this.setChildIndex(this.layer,this.numChildren - 1); }
-            if(this.popLayer != null && this.popLayer.parent == this) { this.setChildIndex(this.popLayer,this.numChildren - 1); }
-         }
-         catch(err:Error) { }
       }
 
       // Another ship builder's DLL is loaded: Horizon steps aside, restores every vanilla clip and
@@ -5802,7 +5782,9 @@ package
          this.mark(param1);
          if(param1 == "Credits") { this.mark("Cluster"); }
          if(param1 == "Power") { this.mark("Module"); }
-         if(this.rememberLayout)
+         // The parts window folds for this visit only. Panels/Browser is not a
+         // setting any more, so the fold is not written.
+         if(this.rememberLayout && param1 != "Browser")
          {
             this.setSetting("Panels",param1,param2 ? "0" : "1");
             this.saveSettings();
