@@ -1672,19 +1672,19 @@ package
       private function hzcFontFamOf(fam:String, role:String) : String
       {
          if(this.hzcProbe.font !== 1) { return this.hzcGameFont; }
-         var use:String = fam;
-         if(!this.hzcFontCovered(use))
+         var famUse:String = fam;
+         if(!this.hzcFontCovered(famUse))
          {
-            use = "Saira";
+            famUse = "Saira";
             var i:int = 0;
             while(i < HZ_FONT_FALLBACK.length)
             {
                var alt:String = String(HZ_FONT_FALLBACK[i]);
-               if(this.hzcFontCovered(alt)) { use = alt; break; }
+               if(this.hzcFontCovered(alt)) { famUse = alt; break; }
                i++;
             }
          }
-         var base:String = this.hzcFontFamBase(use);
+         var base:String = this.hzcFontFamBase(famUse);
          if(!this.hzcFontProbe(base))
          {
             if(base != "$Horizon_Font" && this.hzcFontProbe("$Horizon_Font")) { base = "$Horizon_Font"; }

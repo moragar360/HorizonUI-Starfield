@@ -54,11 +54,29 @@ expect(/hz41SAHideVanilla/.test(fnText(hud, "hzTgTick").body),
 expect(/hz38VanillaRule/.test(hud) && /return prompt \? "show" : "hide"/.test(fnText(hud, "hz38VanillaRule").body),
 	"leaving Arrange still uses the normal vanilla rule on the next tick");
 
-const pick = fnText(hud, "hz31SubFontPick").body;
+const pick = fnText(hud, "hz31FontPick").body;
 for (const face of ["GAME FONT", "EXO 2", "SAIRA", "HORIZON STELLAR", "TITILLIUM WEB", "HORIZON AEROSPACE", "ROBOTO", "GAME FONT (SEMIBOLD)", "GLOBAL"]) {
 	expect(pick.indexOf(face) >= 0, "subtitle FONT offers " + face);
 }
 expect(/hzFontCovered/.test(pick), "subtitle FONT respects language coverage");
+expect(/r\.k != "SubFont" && r\.k != "DlgFont"/.test(fnText(hud, "hz31CommsRows").body),
+	"Dialogue FONT uses the same face list as Subtitles");
+expect(/\["DlgFont","i",-1,-1,7,"comms"\]/.test(hud), "DlgFont clamp accepts the new family ids 4-7");
+const dlg = rd("actionscript/comms/hzd_block.as");
+const dlgFn = fnText(dlg, "hzdFont").body;
+expect(/df == 1/.test(dlgFn) && /hzdFontFamOf\("Exo2"/.test(dlgFn),
+	"DlgFont 1 forces Exo 2 instead of following the global Font=");
+expect(/df < 0/.test(dlgFn) && /FontFace/.test(dlgFn),
+	"DlgFont -1 still follows the global HUD font");
+expect(/df == 4/.test(dlgFn) && /df == 7/.test(dlgFn),
+	"DlgFont 4-7 force the named Horizon families");
+expect(/hzdFontFamOf/.test(rd("actionscript/imp/dimp/scripts/DialogueMenu.as"))
+	&& /hzdFontFamOf/.test(rd("actionscript/imp/dimp-Lrg/scripts/DialogueMenu.as")),
+	"both DialogueMenu twins apply the dialogue font override");
+expect(/hz31FontPick\("ScanFont"\)/.test(hud) && /\["ScanFont","i",-1,-1,7\]/.test(hud),
+	"Scanner FONT uses the same faces and clamp");
+expect(/hzsFontFamOf\("Exo2"/.test(rd("actionscript/scanner/hzs_block.as")),
+	"ScanFont 1 forces Exo 2 instead of following the global Font=");
 expect(/\["SubFont","i",-1,-1,7,"comms"\]/.test(hud), "SubFont clamp accepts the new family ids 4-7");
 expect(/4 Saira, 5 Horizon Stellar, 6 Titillium Web, 7 Horizon Aerospace/.test(ini),
 	"default.ini documents the new SubFont values");
@@ -97,6 +115,23 @@ expect(/hzSetHexK == "SpeakerHex"/.test(insert) && /hzSetHexK == "SpeakerHex"/.t
 	"hex commit selects Custom speaker color");
 expect(/si >= 14/.test(draw) && /SpeakerHex/.test(draw) && /si >= 14/.test(hud),
 	"live preview paints the custom speaker hex");
+
+function walkAs(dir, out) {
+	for (const name of fs.readdirSync(dir)) {
+		const p = path.join(dir, name);
+		const st = fs.statSync(p);
+		if (st.isDirectory()) walkAs(p, out);
+		else if (name.endsWith(".as")) out.push(p);
+	}
+}
+const asFiles = [];
+walkAs(path.join(root, "actionscript"), asFiles);
+let reserved = 0;
+for (const p of asFiles) {
+	const src = fs.readFileSync(p, "utf8");
+	if (/\bvar\s+use\s*:/.test(src)) { reserved++; console.error("reserved use: " + path.relative(root, p)); }
+}
+expect(reserved === 0, "no ActionScript file declares var use:");
 
 const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
 for (const lang of langs) {

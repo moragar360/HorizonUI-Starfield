@@ -681,22 +681,65 @@
       }
       private function hzdFontHorizonBase() : String
       {
-         var fam:String = this.hzdFontLive;
+         return this.hzdFontFamBase(this.hzdFontLive);
+      }
+      // Purpose: Scaleform alias for one Horizon family. Does not read the global Font=.
+      private function hzdFontFamBase(fam:String) : String
+      {
          if(fam == "Saira") { return "$Horizon_Font_Saira"; }
          if(fam == "HorizonStellar") { return "$Horizon_Font_Stellar"; }
          if(fam == "Titillium") { return "$Horizon_Font_Titillium"; }
          if(fam == "HorizonAerospace") { return "$Horizon_Font_Aerospace"; }
          return "$Horizon_Font";
       }
+      // Purpose: dialogue face. DlgFont -1 follows the global HUD font.
+      // 1 forces Exo 2. 4-7 force that family. 0 / 2 / 3 keep the old FontFace meaning.
+      // An uncovered family falls back the same way as the global font. The saved DlgFont stays.
+      // Inputs: DlgFont, FontFace, Font, role, text. Outputs: embedded face name. Author: Moragar.
       private function hzdFont(role:String, s:String) : String
       {
-         var f:int = int(this.hzdCfg.DlgFont) >= 0 ? int(this.hzdCfg.DlgFont) : int(this.hzdCfg.FontFace);
          var i:int = 0;
          while(i < s.length) { var cc:int = s.charCodeAt(i); if(cc > 0x52F && (cc < 0x2010 || cc > 0x2026)) { return this.hzdGame(); } i++; }
+         var df:int = int(this.hzdCfg.DlgFont);
+         if(df < 0) { return this.hzdFontOf(int(this.hzdCfg.FontFace), role); }
+         if(df == 1) { return this.hzdFontFamOf("Exo2", role); }
+         if(df == 4) { return this.hzdFontFamOf("Saira", role); }
+         if(df == 5) { return this.hzdFontFamOf("HorizonStellar", role); }
+         if(df == 6) { return this.hzdFontFamOf("Titillium", role); }
+         if(df == 7) { return this.hzdFontFamOf("HorizonAerospace", role); }
+         return this.hzdFontOf(df, role);
+      }
+      private function hzdFontOf(f:int, role:String) : String
+      {
          if(f == 3) { return this.hzdFontProbe(HZD_SEMI) ? HZD_SEMI : this.hzdGame(); }
          // marker still loading or absent: game font. Bold waits until the base face renders.
          if(this.hzdProbe.font !== 1 || f <= 0 || f > 2) { return this.hzdGame(); }
          var base:String = f == 2 ? "$Horizon_Font_Alt" : this.hzdFontHorizonBase();
+         if(!this.hzdFontProbe(base))
+         {
+            if(base != "$Horizon_Font" && this.hzdFontProbe("$Horizon_Font")) { base = "$Horizon_Font"; }
+            else { return this.hzdGame(); }
+         }
+         if(role.length > 0 && this.hzdFontProbe(base + role)) { return base + role; }
+         return base;
+      }
+      // Purpose: draw one named Horizon family for dialogue, without changing the HUD font.
+      private function hzdFontFamOf(fam:String, role:String) : String
+      {
+         if(this.hzdProbe.font !== 1) { return this.hzdGame(); }
+         var famUse:String = fam;
+         if(!this.hzdFontCovered(famUse))
+         {
+            famUse = "Saira";
+            var i:int = 0;
+            while(i < HZ_FONT_FALLBACK.length)
+            {
+               var alt:String = String(HZ_FONT_FALLBACK[i]);
+               if(this.hzdFontCovered(alt)) { famUse = alt; break; }
+               i++;
+            }
+         }
+         var base:String = this.hzdFontFamBase(famUse);
          if(!this.hzdFontProbe(base))
          {
             if(base != "$Horizon_Font" && this.hzdFontProbe("$Horizon_Font")) { base = "$Horizon_Font"; }
@@ -1751,13 +1794,8 @@
       // one (Exo bold, or Roboto Alt_Bold). Face 0, face 3, a missing Font module, or a failed check use the game bold.
       private function hzdPmBold(s:String) : String
       {
-         var f:int = int(this.hzdCfg.DlgFont) >= 0 ? int(this.hzdCfg.DlgFont) : int(this.hzdCfg.FontFace);
-         if(f == 1 || f == 2)
-         {
-            var picked:String = this.hzdFont("_Bold", s);
-            var base:String = f == 2 ? "$Horizon_Font_Alt" : "$Horizon_Font";
-            if(picked == base + "_Bold") { return picked; }
-         }
+         var picked:String = this.hzdFont("_Bold", s);
+         if(picked != null && picked.length > 5 && picked.substr(picked.length - 5) == "_Bold") { return picked; }
          return "$MAIN_Font_Bold";
       }
       private function hzdPmDraw() : void
