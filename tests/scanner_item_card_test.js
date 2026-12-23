@@ -317,7 +317,8 @@ block("raised default and arrange", () => {
 		ScanSignalsX: "R0", ScanSignalsY: "C119", ScanTraitsX: "R0", ScanTraitsY: "B15",
 		ScanSocialX: "C-240", ScanSocialY: "C110", ScanModeX: "C-14", ScanModeY: "B63",
 		ScanHintsX: "C5", ScanHintsY: "T80", ScanVitalsX: "C-30", ScanVitalsY: "B0",
-		ScanPlanetScale: 0.7, ScanBioscanScale: 0.7, ScanSignalsScale: 0.7, ScanTraitsScale: 0.7, ScanCompassScale: 0.7
+		ScanPlanetScale: 0.7, ScanBioscanScale: 0.7, ScanSignalsScale: 0.7, ScanTraitsScale: 0.7, ScanCompassScale: 0.7,
+		ScanCardX: "C83", ScanCardY: "C85", ScanVitalsCompact: 1
 	};
 	// FIRST AID-sized container list at ContainerScale 1.125: the in-game card that sat on the bottom edge next to BIOSCAN.
 	const W = 270, Hh = 210, sc = 1.125;
@@ -338,9 +339,10 @@ block("raised default and arrange", () => {
 	expect(mp.y >= 40 - 0.01, "Moragar's Choice FIRST AID card stays below the top edge distance");
 	expect(mp.y + mh < 1080 - 8, "the raised card is not flush against the bottom beside BIOSCAN (y " + Math.round(mp.y) + ")");
 	expect(mp.x >= 40 + 400 * 0.7 - 1, "the raised card stays clear of the left BIOSCAN stack (" + Math.round(mp.x) + ")");
-	expect(mp.y > 700 && mp.y < 870, "the raised Moragar card stays near the old bottom spot, moved up by the edge distance (old y 870, now " + Math.round(mp.y) + ")");
+	const saved = hudHost(1, 0.8, { ScanCardX: "C83", ScanCardY: "C85" }).hzScCardAt(W, Hh, sc, vrect());
+	expect(Math.abs(mp.x - saved.x) < 0.6 && Math.abs(mp.y - saved.y) < 0.6, "Moragar's Choice uses the saved ScanCardX / ScanCardY spot (got " + Math.round(mp.x) + "," + Math.round(mp.y) + ")");
 	expect(mp.x + mw <= mora.hz41VBox.x + 0.01 || mp.x >= mora.hz41VBox.x + mora.hz41VBox.width - 0.01 || mp.y + mh <= mora.hz41VBox.y + 0.01, "the raised card stays clear of the kept vitals strip");
-	expect(mp.y > 540 + 53, "the raised card stays below the reticle ring");
+	expect(mp.x >= 40 - 0.01 && mp.x + mw <= 1920 - 40 + 0.01, "the saved Moragar card stays inside the side edge distance");
 
 	// 1440p uses the same 1920x1080 HUD units (pu = 1080 / ScreenHeight). Placement math is that rect.
 	const p1440 = hudHost(1, 1, {}).hzScCardAt(W, Hh, sc, vrect());

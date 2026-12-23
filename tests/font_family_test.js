@@ -223,7 +223,8 @@ expect(en.settings.ui.not_available_for_this_language === "Not available for thi
 expect(en.settings.ui.using_font === "Using {font}.", "en.json names the live fallback face");
 expect(en.settings.details.FontFace && /Game font/.test(en.settings.details.FontFace)
 	&& /uses Saira, then Titillium Web/.test(en.settings.details.FontFace)
-	&& !/draws Exo 2/.test(en.settings.details.FontFace) && !en.settings.details.Font,
+	&& !/draws Exo 2/.test(en.settings.details.FontFace) && !en.settings.details.Font
+	&& !/punctuation marks are substituted/.test(en.settings.details.FontFace),
 	"en.json FontFace details name the Saira then Titillium Web fallback");
 const detailLangs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
 const oldLie = /draws Exo 2|dessine Exo 2|dibuja Exo 2|zeichnet Exo 2|rysuje Exo 2|画成 Exo 2/;

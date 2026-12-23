@@ -4,7 +4,7 @@
       // and answers hzsHostPack / hzsHostRev for the HUD. No panels, no settings
       // file read, no font probe, and no translation field on open.
       // Author: Moragar. Last modified: 2026-12-20.
-      private static const HZS_VERSION:String = "0.44.2.0";
+      private static const HZS_VERSION:String = "0.44.3.0";
       private static const HZS_LRG:Boolean = __HZS_LRG__;
       private static const HZS_HIDE:Array = ["RightInfoDisplay_mc","PlanetInfo_mc","range_mc","MaxScannerRange_mc","ButtonBar_mc","NearbyPOIDisplay_mc","TraitIcon_mc","ResourceArc_mc","ScanMapMarkerHolder_mc","OuterCircle_mc"];
       private static const HZS_BTNS:Array = ["AButton_mc","XButton_mc","SurfaceMapButton_mc","PhotoModeButton_mc","ZoomButton_mc","BackButton_mc"];

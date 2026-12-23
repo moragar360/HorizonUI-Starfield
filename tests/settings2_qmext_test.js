@@ -86,8 +86,8 @@ expect(/"QuickMenuExtEmptySlots":1/.test(as) && /"QuickMenuExtPanelOpacity":92/.
 	&& /"QuickMenuExtSlotScale":1/.test(as),
 	"HZ_SET_DEF defaults match the shipped INI");
 expect(/\[Cards Extra\]/.test(preset) && /QuickMenuExtEmptySlots=1/.test(preset)
-	&& /QuickMenuExtPanelOpacity=92/.test(preset) && /QuickMenuExtSlotScale=1/.test(preset),
-	"Moragar's Choice ships the three keys at the same defaults");
+	&& /QuickMenuExtPanelOpacity=96/.test(preset) && /QuickMenuExtSlotScale=0.7/.test(preset),
+	"Moragar's Choice ships empty extras shown, panel 96, and slot scale 0.7");
 
 const host = {
 	hzQmOn: true, hzQmExt: false, hzQmCount: 24, hzQmPerRow: 6, hzQmLayout: 0,

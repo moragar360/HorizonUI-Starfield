@@ -209,7 +209,8 @@ function collisionsOf(traits) {
 	return Object.keys(slots).filter((n) => meths[n]).map((n) => ({ name: n, slot: slots[n], method: meths[n] }));
 }
 
-// Packed HUD and menu movies. hud:true also requires the hzMid slot fix.
+// Packed HUD and menu movies. hud:true checks the hzDot painter and trait collisions.
+// hzMid was the old Horizon Stellar punctuation slot. It is gone, so the pack does not require it.
 const PACK_MOVIES = [
 	{ file: "hudmenu.gfx", className: "HUDMenu", hud: true },
 	{ file: "hudmenu_lrg.gfx", className: "HUDMenu", hud: true },
@@ -270,7 +271,6 @@ function checkMovie(file, wantClass, hud) {
 		const hudCls = classes.find((c) => c.name === "HUDMenu");
 		const report = reportClass(file, hudCls);
 		console.log(JSON.stringify(report));
-		if (!report.hasHzMidSlot) { console.error(file + " HUDMenu ABC missing slot hzMid"); code = 1; }
 		if (report.hasHzDotSlot) { console.error(file + " HUDMenu ABC still has slot hzDot"); code = 1; }
 		if (!report.hasHzDotMethod) { console.error(file + " HUDMenu ABC missing method hzDot"); code = 1; }
 	} else {
@@ -322,7 +322,6 @@ if (report.collisions.length) {
 	process.exit(1);
 }
 if (wantClass === "HUDMenu") {
-	if (!report.hasHzMidSlot) { console.error("HUDMenu ABC missing slot hzMid"); process.exit(1); }
 	if (report.hasHzDotSlot) { console.error("HUDMenu ABC still has slot hzDot"); process.exit(1); }
 	if (!report.hasHzDotMethod) { console.error("HUDMenu ABC missing method hzDot"); process.exit(1); }
 }

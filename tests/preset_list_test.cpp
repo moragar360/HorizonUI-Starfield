@@ -60,11 +60,11 @@ int main()
 {
 	using namespace hzpreset;
 
-	Expect(std::string(HZ_FILE_VERSION_STR) == "0.44.2.0", "file version string");
-	// 2026-11-28: the file version is 0.44.2.0. The previous check still asked
+	Expect(std::string(HZ_FILE_VERSION_STR) == "0.44.3.0", "file version string");
+	// 2026-11-28: the file version is 0.44.3.0. The previous check still asked
 	// for 0.43.5, which is the settings schema (HZF::kVersion), not these macros.
 	// The schema check below stays 0.43.5.0. These four numbers must match the string.
-	Expect(HZ_FILE_VERSION_MAJOR == 0 && HZ_FILE_VERSION_MINOR == 44 && HZ_FILE_VERSION_PATCH == 2 && HZ_FILE_VERSION_BUILD == 0, "file version numbers");
+	Expect(HZ_FILE_VERSION_MAJOR == 0 && HZ_FILE_VERSION_MINOR == 44 && HZ_FILE_VERSION_PATCH == 3 && HZ_FILE_VERSION_BUILD == 0, "file version numbers");
 	Expect(HZ_COMMS_MSG_LOG == 0, "verbose reaction trace is off for this release");
 	Expect(HZ_HUD_MSG_CAPTURE == 0, "unfiltered HUD capture is off for this release");
 	Expect(HzFileVersionOk("0.43.1.0"), "4-part version ok");
@@ -835,7 +835,7 @@ int main()
 		Expect(ini.find("\r\n") != std::string::npos, "Moragar's Choice stays CRLF");
 		Expect(ini.find("Name=Moragar's Choice") != std::string::npos, "preset name");
 		Expect(ini.find("Author=Moragar") != std::string::npos, "preset author");
-		Expect(ini.find("Version=0.43.5.0") != std::string::npos, "preset Version is the file version");
+		Expect(ini.find("Version=0.44.3.0") != std::string::npos, "preset Version is the file version");
 		Expect(ini.find("Description=The author's own settings, matching the Nexus screenshots.") != std::string::npos, "preset description");
 		Expect(ini.find("NameHover=0") != std::string::npos, "Moragar's Choice sets NameHover");
 		Expect(ini.find("VitalsBars=0") != std::string::npos, "Moragar's Choice sets VitalsBars");
@@ -858,7 +858,9 @@ int main()
 		Expect(ini.find("VehicleExitPill") == std::string::npos, "the preset does not mirror the vehicle exit default");
 		Expect(ini.find("DlgPersuasionMeter") == std::string::npos, "the preset does not mirror the persuasion meter default");
 		Expect(ini.find("CardBgOpacity=92") != std::string::npos, "Moragar's Choice sets CardBgOpacity");
-		Expect(ini.find("SettingsOpacity=93") != std::string::npos, "Moragar's Choice sets SettingsOpacity");
+		Expect(ini.find("SettingsOpacity=92") != std::string::npos, "Moragar's Choice sets SettingsOpacity");
+		Expect(ini.find("ScanCardX=C83") != std::string::npos && ini.find("ScanCardY=C85") != std::string::npos, "Moragar's Choice sets the scanner card spot");
+		Expect(ini.find("WatchX=L-40") != std::string::npos && ini.find("WatchY=B-40") != std::string::npos, "Moragar's Choice moves the watch");
 		Expect(ini.find("CardShadow=12") != std::string::npos, "Moragar's Choice sets CardShadow");
 		Expect(ini.find("ReactionCard=1") != std::string::npos, "Moragar's Choice sets ReactionCard");
 		Expect(ini.find("ScanWorldMarkers=1") != std::string::npos, "Moragar's Choice sets ScanWorldMarkers");
@@ -885,7 +887,7 @@ int main()
 		Expect(static_cast<bool>(in), "default.ini opens");
 		std::string ini((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 		Expect(ini.find("\r\n") != std::string::npos, "default.ini stays CRLF");
-		Expect(ini.find("HorizonUI.default.ini (v0.44.2.0)") != std::string::npos,
+		Expect(ini.find("HorizonUI.default.ini (v0.44.3.0)") != std::string::npos,
 			"default.ini header is the file version");
 		const auto cards = ini.find("[Cards]");
 		const auto compass = ini.find("[Compass]");
@@ -1072,7 +1074,7 @@ int main()
 		std::ifstream in("xmake.lua");
 		Expect(static_cast<bool>(in), "xmake.lua opens");
 		std::string lua((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-		Expect(lua.find("set_version(\"0.44.2.0\")") != std::string::npos, "xmake version is the 4-part file version");
+		Expect(lua.find("set_version(\"0.44.3.0\")") != std::string::npos, "xmake version is the 4-part file version");
 		Expect(lua.find("set_version(\"0.42.0\")") == std::string::npos, "xmake version is not the 3-part schema");
 		std::ifstream cpp("res/horizonui-plugin.cpp.in");
 		Expect(static_cast<bool>(cpp), "plugin version template opens");

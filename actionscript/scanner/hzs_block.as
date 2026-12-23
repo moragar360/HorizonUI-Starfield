@@ -9,7 +9,7 @@
       // HorizonUI.user.ini laid over (the shared reader, prefix hzs37); read when the scanner movie starts (the game makes
       // HUD ready). The HUD already holds [Scanner] in hz40Cfg, so the scanner open does not read files.
       // F11 opens from the main HUD only (never while scanning), so a save always lands before the next open.
-      private static const HZS_VERSION:String = "0.44.2.0";   // 0.43.5.0: the scanner movie's build version (= the DLL file version); bump here only
+      private static const HZS_VERSION:String = "0.44.3.0";   // 0.43.5.0: the scanner movie's build version (= the DLL file version); bump here only
       private static const HZS_LRG:Boolean = __HZS_LRG__;
       private static const HZS_SCALE:Number = HZS_LRG ? 1.07 : 1;
       // design tokens 0.3.1 (exotic purple added in v0.40)

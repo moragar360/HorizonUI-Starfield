@@ -2307,7 +2307,7 @@ expect(as.indexOf('this.hz34Sz("Watch")') >= 0, "F11 has a watch size row");
 expect(placeBody.indexOf('hzLayHas("Watch")') >= 0, "a saved watch position is detected");
 expect(as.indexOf("function hz43ApplyHome") >= 0 && as.indexOf("function hz43ApplySaved") >= 0, "home and saved placement are separate");
 expect(preset.indexOf("WatchStyle=0") >= 0 && preset.indexOf("CrosshairRule=0") >= 0, "Moragar's Choice sets both rules to the default");
-expect(preset.indexOf("WatchX") < 0 && preset.indexOf("WatchY") < 0, "Moragar's Choice does not move the watch");
+expect(preset.indexOf("WatchX=L-40") >= 0 && preset.indexOf("WatchY=B-40") >= 0, "Moragar's Choice moves the watch to L-40 / B-40");
 
 // ---- r8: the scan-state watch pieces (user r7 test, 2026-11-10 18:49). The game's LocalEnvironmentData handler plays
 // FadeInPlanetInfo on the scan edge; that span adds UNNAMED art directly under BottomLeftGroup_mc, centered on the native
