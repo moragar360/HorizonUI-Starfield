@@ -37,9 +37,19 @@ expect(/this\.hzFontProbe\(n\)/.test(body(DRAW, "hzsProbe")), "font probes use t
 expect(/public function hzsHostPack\(/.test(HOST) && /public function hzsHostRev\(/.test(HOST), "the host answers pack and revision");
 expect(!/hzsDrawPanel|hzs37IniRead|font\.marker|GlobalFunc\.SetText/.test(HOST), "the host draws no panels, reads no INI, and translates no keys");
 expect(/addEventListener\(Event\.ENTER_FRAME,this\.hzsHostTick\)/.test(body(HOST, "hzsInit")), "the host keeps the existing scanner-movie frame listener");
-expect(/this\.hzsHostMarkSig\(\)/.test(body(HOST, "hzsHostTick")) && /this\.hzsHostBtnSig\(\)/.test(body(HOST, "hzsHostTick")), "marker moves and button labels bump the host revision");
-expect(/this\.hzsHostBump\(\)/.test(body(HOST, "hzsHostOnPD")), "pick data bumps the host revision");
+expect(!/hzsHostMarkSig/.test(HOST) && !/aScannableMarkers/.test(body(HOST, "hzsHostTick")), "marker screen points do not bump the host revision");
+expect(/this\.hzsHostHoldSig\(\)/.test(body(HOST, "hzsHostTick")) && /this\.hzsHostBtnSig\(\)/.test(body(HOST, "hzsHostTick")), "holder transform and button labels bump the host revision only when they change");
+expect(!/hzsHostOnFD|hzsHostOnCmp|hzsHostOnMD/.test(HOST), "the host does not subscribe to motion or planet providers");
+expect(/this\.hzsHostSub\("MonocleEventsData"/.test(body(HOST, "hzsInit")), "the host still hears the scan-complete event");
+expect(/aLegendaryMods/.test(body(HOST, "hzsOnPickApplied")) && /continue/.test(body(HOST, "hzsOnPickApplied")), "the applied pick copy drops unused legendary-mod rows");
+expect(/this\.hzsHostBump\(\)/.test(body(HOST, "hzsOnPickApplied")), "an applied pick bumps the host revision");
 expect(/this\.hzsHostBump\(\)/.test(body(HOST, "hzsOnOpened")), "open complete bumps the host revision");
+expect(/this\.hzsSub\("MonocleMenuData"/.test(body(DRAW, "hzsHudProv")) && /this\.hzsSub\("MonocleMenuFreqData"/.test(body(DRAW, "hzsHudProv")) && /this\.hzsSub\("MonoclePickRefData"/.test(body(DRAW, "hzsHudProv")) && /this\.hzsSub\("HudCompassData"/.test(body(DRAW, "hzsHudProv")), "the HUD scanner layer subscribes to the live Monocle and compass providers");
+expect(/GetDataFromClient/.test(body(DRAW, "hzsHudTake")) && /this\.hzsHudPeek\(\)/.test(body(DRAW, "hzsHudOpen")), "scanner open peeks the current provider objects");
+expect(!/this\.hzsDirty = true/.test(body(DRAW, "hzsOnFD")) && !/this\.hzsDirty = true/.test(body(DRAW, "hzsOnCmp")), "freq and compass events do not dirty the whole scanner");
+expect(!/k == "md"/.test(body(DRAW, "hzHudScanPack")) && !/k == "fd"/.test(body(DRAW, "hzHudScanPack")) && !/k == "cmp"/.test(body(DRAW, "hzHudScanPack")) && !/k == "mk"/.test(body(DRAW, "hzHudScanPack")), "the HUD pack reader ignores provider and marker-point blobs");
+expect(/if\(card\) \{ this\.hzsDirty = true; \}/.test(body(DRAW, "hzHudScanPack")), "a bridge pack dirties the scanner only when card state changed");
+expect(/if\(paLine != null && paLine != this\.hzsHostPaKey\)/.test(body(DRAW, "hzHudScanPack")), "the pick is re-applied only when the applied pick changed");
 for (const rel of HOSTS) {
 	const movie = rd(rel);
 	expect(movie.indexOf("public function hzsHostPack") > 0, path.basename(path.dirname(rel)) + " carries hzsHostPack");
@@ -110,6 +120,7 @@ expect(/split\(","\)/.test(body(HOST, "hzsHostEsc")) && /ch == ","/.test(body(DR
 		hzsScanOn: false,
 		hzsCfgFromHud() { this.cfg = (this.cfg || 0) + 1; },
 		hzsHudReady() { this.ready = (this.ready || 0) + 1; },
+		hzsHudPeek() { this.peek = (this.peek || 0) + 1; },
 	};
 	R.bind(h, DRAW, "hzsHudOpen");
 	R.bind(h, DRAW, "hzsHudClose");
@@ -235,24 +246,25 @@ function scanHud() {
 		hzsHostRevN: 1,
 		hzsHostCacheRev: -1,
 		hzsHostCache: null,
-		hzsHostMD: { bShowPlanetInfo: true, fSurveyPercentage: 0.42, aPlanetTraits: [1, 2] },
-		hzsHostFD: null, hzsHostPD: null, hzsHostPA: null, hzsHostRD: null,
-		hzsHostEnv: { sBodyName: "Jemison" }, hzsHostFx: null, hzsHostLoc: null, hzsHostEnvF: null, hzsHostCmp: null,
-		hzsHostGot: { md: 1 },
+		hzsHostPA: { uPickRefType: 4, sName: "Lorenzo", aLegendaryMods: [{ sName: "Skip" }] },
 		hzsHostFlash: 0,
 		hzsHostGame: "$MAIN_Font",
+		hzsHostHoldOk: false,
+		hzsHostHoldA: 1, hzsHostHoldB: 0, hzsHostHoldC: 0, hzsHostHoldD: 1, hzsHostHoldX: 0, hzsHostHoldY: 0,
 		isMenuClosing: false,
-		CurrentPickRefType: 0,
+		CurrentPickRefType: 4,
 		PICK_TYPE_NONE: 0, PICK_TYPE_RESOURCE: 1, PICK_TYPE_FLORA: 2, PICK_TYPE_FAUNA: 3, PICK_TYPE_NPC: 4, PICK_TYPE_MAP_MARKER: 6,
 		bDoingSocialScan: false, bPickHasBounty: false, bPickBountyAccepted: false,
 		hzsHostGameFont() { return "$MAIN_Font"; },
-		hzsHostButtons() { return {}; },
-		hzsHostMarks() { return []; },
+		hzsHostButtons() { return { AButton_mc: { vis: true, lab: "SCAN", key: "E" } }; },
+		hzsHostHoldRead() {},
 	});
 	for (const n of ["hzsHostPack", "hzsHostSer", "hzsHostSerAt", "hzsHostEsc"]) R.bind(host, HOST, n);
 	const pack = host.hzsHostPack();
-	expect(pack.indexOf("#hzs1") === 0 && pack.indexOf("Jemison") >= 0, "the host pack carries planet data");
+	expect(pack.indexOf("#hzs1") === 0 && pack.indexOf("Lorenzo") >= 0, "the host pack carries the applied pick");
+	expect(pack.indexOf("aLegendaryMods") < 0 && pack.indexOf("Jemison") < 0 && pack.indexOf("\nmd\t") < 0 && pack.indexOf("\nfd\t") < 0 && pack.indexOf("\ncmp\t") < 0 && pack.indexOf("\nmk\t") < 0, "the host pack carries no legendary mods, planet data, freq data, compass, or marker points");
 
+	let picks = 0;
 	const hud = R.baseHost({
 		int: (v) => Number(v) | 0,
 		uint: (v) => Number(v) >>> 0,
@@ -262,7 +274,12 @@ function scanHud() {
 		hzsSig: {},
 		hzsC: { ScanCompleteFlash: 0 },
 		hzs41RA: false,
-		hzsOnPickApplied() {},
+		hzsDirty: false,
+		hzsHostPaKey: "",
+		hzsHostBtnKey: "",
+		hzsOnPickApplied() { picks++; },
+		hzsHudPeek() { this.peek = (this.peek || 0) + 1; },
+		hzsHudHold() {},
 	});
 	for (const n of ["hzHudScanPack", "hzsHudNeedsPack", "hzsHostParse", "hzsHostParseAt", "hzsHudOpen", "hzsHudClose"]) {
 		bindAs(hud, DRAW, n);
@@ -270,15 +287,31 @@ function scanHud() {
 	hud.hz30Mod = { scanner: 1 };
 	hud.hzsL = { visible: false, alpha: 0 };
 	hud.hzsCfgFromHud = () => {};
-	expect(hud.hzHudScanPack(pack) === false && hud.hzsMD == null, "a pack sent before the layer opens is refused");
+	expect(hud.hzHudScanPack(pack) === false && hud.hzsPA == null, "a pack sent before the layer opens is refused");
 	hud.hzsHudOpen();
-	expect(hud.hzsHudNeedsPack() === true, "an open layer with no pack asks for the pack again");
-	expect(hud.hzHudScanPack(pack) === true && hud.hzsMD != null && hud.hzsMD.bShowPlanetInfo === true && hud.hzsEnv.sBodyName === "Jemison", "the open layer applies planet data from the host pack");
+	expect(hud.hzsHudNeedsPack() === true && hud.peek === 1, "an open layer peeks live providers and asks for the bridge pack");
+	expect(hud.hzHudScanPack(pack) === true && hud.hzsHostPickN === 4 && picks === 1, "the open layer applies the bridge pick once");
+	hud.hzsDirty = false;
+	expect(hud.hzHudScanPack(pack) === true && picks === 1 && hud.hzsDirty === false, "the same bridge pack does not re-apply the pick or dirty the scanner");
 	expect(hud.hzsHudNeedsPack() === false, "an applied pack stops the resend");
 	hud.hzsHudClose();
 	hud.hzsHudOpen();
-	expect(hud.hzsHudNeedsPack() === true && hud.hzsMD == null, "reopening the layer asks for the pack again");
-	expect(hud.hzHudScanPack(pack.replace(/\n/g, "\r\n")) === true && hud.hzsMD.fSurveyPercentage === 0.42, "a CRLF pack still restores the planet card data");
+	expect(hud.hzsHudNeedsPack() === true && hud.hzsPA == null, "reopening the layer asks for the pack again");
+	expect(hud.hzHudScanPack(pack.replace(/\n/g, "\r\n")) === true && hud.hzsHostPickN === 4, "a CRLF pack still restores the bridge pick");
+}
+{
+	const hud = R.baseHost({
+		hzsScanOn: true,
+		hzsFD: null,
+		hzsGot: {},
+		hzsFDDist: -1,
+		hzsPickType() { return 0; },
+		hzsPickNpc() { return 4; },
+		hzsAimApply() { this.aimed = (this.aimed || 0) + 1; },
+	});
+	bindAs(hud, DRAW, "hzsOnFD");
+	hud.hzsOnFD({ data: { iScanDistance: 6, aScannableMarkers: [{ fScreenXPct: 0.4 }] } });
+	expect(hud.hzsFD != null && hud.hzsFD.iScanDistance === 6 && hud.hzsDirty !== true, "a live freq event stores scan distance on the HUD without dirtying every panel");
 }
 
 R.finish("scanner_hud_layer");

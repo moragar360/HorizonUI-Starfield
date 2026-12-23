@@ -64,6 +64,7 @@ block("hud hooks", () => {
 	expect(/var scCard:Boolean = show && this\.hzScOwn\(m\);/.test(t) && /if\(scCard\) \{ m = this\.hzScMode\(m\); \}/.test(t), "hzT19Tick draws an owned scanner card as the item card / container list");
 	expect(/var scan:Boolean = \(lastMode == 3 \|\| lastMode == 5\) && !this\.hzScOwn\(lastMode\);/.test(t), "an owned scanner card is Horizon's (masked vanilla); without the module it stays vanilla");
 	expect(/if\(scCard && vr\)[\s\S]*?this\.hzScCardAt\(W, H, s, vr\)/.test(t), "the scanner card is placed by hzScCardAt");
+	expect(/if\(sig != this\.hzT19Sig\)/.test(t) && /this\.hzT19Content\(kind,show \? a : null,aw,sel,start\)/.test(t), "the scanner item card and container list rebuild on the content-change edge only");
 	expect(/if\(!onLine && !scCard\)/.test(t), "the scanner card skips the object-ring push (the game hides that ring in the scanner modes)");
 	expect(/private static const HZ_SCALE:Number = __HZ_SCALE__;/.test(HUD), "one HUD source for hudmenu and hudmenu_lrg (HZ_SCALE token: 1 and 1.07), so both get the scanner card");
 	expect(t.indexOf("hz38Vanilla(rw,aw,kind,prompt,okCard)") >= 0 && body(HUD, "hz38HideVanilla").indexOf("hzVanMaskOn") >= 0, "the game's widget is hidden by the existing mask only (it is not replaced and still takes input)");
