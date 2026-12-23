@@ -787,6 +787,14 @@ package
       {
          if(this.browser == null) { return false; }
          if(this.browser.stepEcho(param1)) { return true; }
+         // A held window is not the game's list. Every step is Horizon's, so the
+         // controller walks the rows on screen. A tab with no Moved-here row and
+         // no hold still ends here, before any other question.
+         if(this.browser.sessionHeld)
+         {
+            if(this.capturing() || !this.shown("Browser") || this.folded("Browser") || !this.hotkeysAllowed()) { return false; }
+            return this.browser.keyStep(param1,param2);
+         }
          if(!this.browser.movedListed || this.capturing() || !this.shown("Browser") || this.folded("Browser") || !this.hotkeysAllowed()) { return false; }
          return this.browser.keyStep(param1,param2);
       }

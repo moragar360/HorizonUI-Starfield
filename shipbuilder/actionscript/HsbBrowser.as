@@ -242,6 +242,47 @@ package
       private var retryIdx:int = -1;
       // The last PartEntries had the palette shown.
       private var paletteShown:Boolean = false;
+      // The command in flight. "" when the game may update the visible session,
+      // "show" for a category the player asked to see, "use" for a part whose
+      // native category is being opened without moving the window.
+      private var cmdKind:String = "";
+      // Bumped whenever a command starts or is cancelled, so a reply that arrives
+      // after that cannot place or preview.
+      private var cmdGen:int = 0;
+      // The generation the command in flight was started with.
+      private var cmdAt:int = 0;
+      // Native index and name the command is heading for.
+      private var cmdIndex:int = -1;
+      private var cmdName:String = "";
+      // Form id a UsePart command will select or place, and whether it places.
+      private var cmdForm:String = "";
+      private var cmdPlace:Boolean = false;
+      // Native index the command left, so one echo of that tab is not the landing.
+      private var cmdFrom:int = -1;
+      private var cmdEcho:int = 0;
+      // Index of a UsePart that a newer UsePart replaced. Its reply is stored and
+      // does not place.
+      private var cmdPrev:int = -1;
+      // Ring indices of UsePart commands that a newer command replaced. A late
+      // reply for one of them must not place, preview, or replace the window.
+      private var cmdStale:Object = {};
+      // Category changes Horizon has sent since this palette show opened. Probe
+      // only: 0 on the first list means Horizon had not touched the ring yet.
+      private var catsThisShow:int = 0;
+      // Saved row waiting for the part menu once its UsePart selection lands.
+      private var menuForm:String = "";
+      private var menuRow:Object = null;
+      // True after a UsePart until the player shows a category or the palette
+      // hides. The game stays on the destination category; the window does not.
+      private var sessionHold:Boolean = false;
+      // The category name the game last reported. tabName stays the name the
+      // window is showing while sessionHold is true.
+      private var nativeName:String = "";
+      // Part count of the first list of this palette show, for the probe line.
+      private var openParts:int = -1;
+      private var openIndex:int = -1;
+      // Native index the window is held away from, or -1.
+      private var holdIndex:int = -1;
       // Part count and locked count of the open tab, from the last PartEntries.
       private var tabCount:int = 0;
       private var tabLocked:int = 0;
@@ -637,6 +678,7 @@ package
             this.nativeSel = "";
             this.nativeSelNum = 0;
             this.endKeys("hidden");
+            this.dropCommand();
             this.hidePalette();
             this.invalidate();
             return;
@@ -649,6 +691,11 @@ package
          this.upgrade = Boolean(param1.bIsUpgradeMode);
          if(shownNow)
          {
+            this.sessionHold = false;
+            this.holdIndex = -1;
+            this.catsThisShow = 0;
+            this.cmdStale = {};
+            this.dropCommand();
             this.clearRing();
             this.lapWanted = !this.upgrade;
             // A new show gets its laps back, so closing the palette while it scans
@@ -661,16 +708,28 @@ package
          this.inParts = true;
          var raw:String = String(param1.sCategoryName);
          var wasTab:String = this.tabName;
-         this.tabName = this.cleanText(raw);
-         if(this.tabName != wasTab)
+         // The game's category. The window keeps its own name while a part is
+         // being used from another tab (sessionHold).
+         this.nativeName = this.cleanText(raw);
+         var hold:Boolean = this.sessionHold || this.cmdKind == "use";
+         if(!hold)
          {
-            this.movedSel = "";
-            this.endKeys("tab");
+            this.tabName = this.nativeName;
+            if(this.tabName != wasTab)
+            {
+               this.movedSel = "";
+               this.endKeys("tab");
+            }
+            this.tabId = HsbPillModel.tabKey(raw);
          }
-         this.tabId = HsbPillModel.tabKey(raw);
-         this.statName = this.cleanText(param1.sStatName1);
-         this.statId = HsbPillModel.columnId(String(param1.sStatName1)).toLowerCase();
-         if(this.statId.length == 0) { this.statId = "stat1"; }
+         // The column name belongs to the list on screen. A held window keeps the
+         // name it was showing; the game's list is recorded either way.
+         if(!hold)
+         {
+            this.statName = this.cleanText(param1.sStatName1);
+            this.statId = HsbPillModel.columnId(String(param1.sStatName1)).toLowerCase();
+            if(this.statId.length == 0) { this.statId = "stat1"; }
+         }
          var list:Array = param1.aPartList as Array;
          // The Upgrade Ship list is the game's own list for one system. Nothing of the
          // Add Parts view may stand in for it, narrow it or hold it back (upgradeList).
@@ -691,14 +750,29 @@ package
             while(list != null && q < list.length) { if(list[q] != null && Boolean(list[q].bDisabled)) { lockedHere++; } q++; }
             this.tabCount = list != null ? list.length : 0;
             this.tabLocked = lockedHere;
+            if(shownNow)
+            {
+               this.openIndex = this.catIndex;
+               this.openParts = this.tabCount;
+               if(this.hsb.debugging)
+               {
+                  var nextName:String = param1.sNextCategoryName != null ? this.cleanText(param1.sNextCategoryName) : "";
+                  var prevName:String = param1.sPrevCategoryName != null ? this.cleanText(param1.sPrevCategoryName) : "";
+                  this.hsb.note("CATEGORIES open index=" + this.catIndex + " parts=" + this.tabCount + " locked=" + lockedHere + " next=" + (nextName.length > 0 ? 1 : 0) + " prev=" + (prevName.length > 0 ? 1 : 0) + " catsent=" + this.catsThisShow);
+               }
+            }
             // The ring table takes the game's own report: this index has this name. A
             // known index under another name means the game built another ring, so
             // the table starts over and one more lap is asked for.
-            if(!this.noteRing(this.catIndex,this.tabName,this.tabCount,lockedHere))
+            if(!this.noteRing(this.catIndex,this.nativeName,this.tabCount,lockedHere))
             {
+               // A rename while a part is being used, or while the window is held on
+               // another tab, is recorded. The visible session is left alone, and the
+               // lap waits until that command has finished.
+               if(this.hsb.debugging) { this.hsb.note("CATEGORIES ring renamed index=" + this.catIndex + " now=" + this.nativeName + " during=" + (this.cmdKind.length > 0 ? this.cmdKind : (this.sessionHold ? "hold" : "view"))); }
                this.endLap("ring changed");
                this.clearRing();
-               this.noteRing(this.catIndex,this.tabName,this.tabCount,lockedHere);
+               this.noteRing(this.catIndex,this.nativeName,this.tabCount,lockedHere);
                this.lapWanted = true;
             }
             // The ring probe's +1 reached another index: the tabs share a name, and
@@ -718,7 +792,35 @@ package
             if(this.retryJump()) { this.inParts = false; this.invalidate(); return; }
          }
          else if(this.jumpLanding()) { this.inParts = false; this.invalidate(); return; }
-         else if(this.lapWanted && this.startLap()) { this.inParts = false; this.invalidate(); return; }
+         else if(this.lapWanted && this.cmdKind != "use" && this.startLap()) { this.inParts = false; this.invalidate(); return; }
+         // A part pick, or a refresh of the category the game was left on, fills the
+         // catalog and does not replace the window. The player moving the category
+         // (Q / T) is a different index with no command in flight, and that list is shown.
+         if(!this.upgrade && this.keepSession())
+         {
+            this.noteNative(list);
+            // A reply for a category a newer pick replaced is stored and then
+            // ignored. The game is treated as still on the command in flight,
+            // or on the category the window is holding.
+            if(this.cmdStale[this.catIndex] == true && this.catIndex != this.cmdIndex && this.catIndex != this.holdIndex)
+            {
+               this.catIndex = this.cmdKind == "use" ? this.cmdIndex : this.holdIndex;
+               this.inParts = false;
+               this.invalidate();
+               return;
+            }
+            if(this.cmdKind == "use") { this.finishUse(list); }
+            this.inParts = false;
+            this.invalidate();
+            return;
+         }
+         if(this.sessionHold)
+         {
+            this.sessionHold = false;
+            this.holdIndex = -1;
+            this.tabName = this.nativeName;
+            this.tabId = HsbPillModel.tabKey(this.nativeName);
+         }
          // This list is the one that gets built, so the click is no longer waiting.
          this.clearLoading();
          // The hint belongs to the tab the click stopped on. Moving on drops it.
@@ -740,14 +842,14 @@ package
                built.push({"id":rowId,"name":name,"key":partKey,"raw":e,"stat1":Number(e.iStat1),"variants":int(e.iVariants),"disabled":Boolean(e.bDisabled),"order":i});
                if(!this.upgrade)
                {
-                  this.tabByForm[rowId] = this.tabName;
+                  this.tabByForm[rowId] = this.nativeName;
                   this.idxByForm[rowId] = this.catIndex;
                   if(partKey.length > 0)
                   {
-                     this.tabByPart[partKey] = this.tabName;
+                     this.tabByPart[partKey] = this.nativeName;
                      this.idxByPart[partKey] = this.catIndex;
                      if(!this.seenParts.hasOwnProperty(partKey)) { this.seenCount++; }
-                     this.seenParts[partKey] = {"name":this.cleanText(name),"tab":this.tabName,"maker":"","id":rowId};
+                     this.seenParts[partKey] = {"name":this.cleanText(name),"tab":this.nativeName,"maker":"","id":rowId};
                   }
                }
             }
@@ -1767,6 +1869,12 @@ package
          return this.movedShown > 0;
       }
 
+      // True while the window is showing a list the game has left.
+      internal function get sessionHeld():Boolean
+      {
+         return this.sessionHold;
+      }
+
       // Purpose: give the keys back: Esc, B or a press outside the browser.
       // Inputs: why, for the log. Outputs: the Moved-here key state ended and the
       //    category grid closed without a pick, whichever is on. Both hold the keys
@@ -1903,6 +2011,9 @@ package
       // Author: Moragar. Last modified: 2026-12-10.
       internal function keyStep(param1:int, param2:Boolean):Boolean
       {
+         // The window is showing a different list than the game. The step walks
+         // the visible rows, not the native category the game is standing on.
+         if(this.sessionHold) { return this.heldStep(param1); }
          var able:Boolean = param1 > 0 && this.movedShown > 0 && this.keyRow.length == 0 && this.visible && !this.readOnly && !this.grid && this.lap == null && this.data != null && Boolean(this.data.bShowWidget);
          if(!able)
          {
@@ -1991,6 +2102,7 @@ package
       // Author: Moragar. Last modified: 2026-12-09.
       internal function stickStep(param1:int):void
       {
+         if(this.sessionHold) { this.heldStep(param1); return; }
          if(this.keyRow.length == 0) { return; }
          this.movedKey(param1 > 0 ? "down" : "up");
       }
@@ -2031,6 +2143,7 @@ package
                return;
             }
             if(code != ARROW_DOWN && code != ARROW_UP) { return; }
+            if(this.sessionHold) { this.heldStep(code == ARROW_DOWN ? 1 : -1); param1.stopImmediatePropagation(); return; }
             if(this.keyRow.length > 0 || this.hsb.browserStep(code == ARROW_DOWN ? 1 : -1,true)) { param1.stopImmediatePropagation(); }
          }
          catch(err:Error) { }
@@ -2073,7 +2186,7 @@ package
       // Author: Moragar. Last modified: 2026-12-10.
       private function syncPause():void
       {
-         var want:Boolean = this.fedEmpty || this.keyRow.length > 0;
+         var want:Boolean = this.fedEmpty || this.keyRow.length > 0 || this.sessionHold;
          var list:Object = this.nativeList();
          try
          {
@@ -2259,6 +2372,119 @@ package
       //    Accept on the game's list (acceptKey). No game call beyond the selection
       //    until a row of the menu is picked.
       // Author: Moragar. Last modified: 2026-12-12.
+      // Purpose: open the part menu for a saved or Find row the window is showing.
+      // Inputs: the visible row. Outputs: the part is selected, and the menu opens
+      //    once that selection has landed. Dependencies: beginJump, openSavedMenu.
+      // Author: Moragar. Last modified: 2026-12-21.
+      private function askSavedMenu(param1:Object):void
+      {
+         if(param1 == null) { return; }
+         var formId:String = param1.formId != null ? String(param1.formId) : "";
+         if(formId.length == 0) { return; }
+         this.menuForm = formId;
+         this.menuRow = param1;
+         if(formId == this.selId && this.nativeHas(formId)) { this.openSavedMenu(); return; }
+         this.beginJump(String(param1.findTab), String(param1.findName), formId, false);
+      }
+
+      // Purpose: the part menu for the saved row whose selection just landed.
+      // Inputs: menuRow. Outputs: the same Place, Assign and Reset menu a game row
+      //    opens. The window is not rebuilt. Dependencies: HsbDialog.menuLater.
+      // Author: Moragar. Last modified: 2026-12-21.
+      private function openSavedMenu():void
+      {
+         var row:Object = this.menuRow;
+         var formId:String = this.menuForm;
+         this.menuForm = "";
+         this.menuRow = null;
+         if(row == null || formId.length == 0 || !this.hsb.partMenu) { return; }
+         var self:HsbBrowser = this;
+         var items:Array = [
+            {"label":"Place part","id":"part","data":"place"},
+            {"label":"Assign\u2026","id":"part","data":"assign"},
+            {"label":"Reset part","id":"part","data":"reset","accent":true}
+         ];
+         HsbDialog.menuLater(this.kit,this.hsb,"PART",items,function(param1:String, param2:*):void
+         {
+            switch(String(param2))
+            {
+               case "place":
+                  self.placeVisible(formId);
+                  break;
+               case "assign":
+                  HsbAssign.open(self.kit,self.hsb,self.formRow(row));
+                  break;
+               case "reset":
+                  self.resetRow(row);
+                  break;
+            }
+         },function(param3:HsbDialog):void
+         {
+            self.anchorUnder(param3,String(row.id));
+         });
+      }
+
+      // Purpose: place the part the visible window has selected.
+      // Inputs: the form id. Outputs: the vanilla place path when the game list
+      //    holds it; otherwise one UsePart that places on landing.
+      // Dependencies: placePart, startUse. Author: Moragar. Last modified: 2026-12-21.
+      private function placeVisible(param1:String):void
+      {
+         if(this.nativeHas(param1) && this.rowById(param1) != null) { this.placePart(param1); return; }
+         var at:int = this.idxByForm.hasOwnProperty(param1) ? int(this.idxByForm[param1]) : this.catIndex;
+         this.startUse(at,this.ring[at] != null ? String(this.ring[at].name) : "",param1,true);
+      }
+
+      // Purpose: open the part menu for the row the held window has selected.
+      // Inputs: true when a key asked. Outputs: true when the menu was asked for.
+      // Dependencies: rowById, askSavedMenu, openPart.
+      // Author: Moragar. Last modified: 2026-12-21.
+      private function openVisibleMenu(param1:Boolean):Boolean
+      {
+         if(this.rowById(this.selId) != null) { return this.openPart(this.selId,param1); }
+         var i:int = 0;
+         while(i < this.leaves.length)
+         {
+            var row:Object = this.leaves[i];
+            if(row != null && row.formId != null && String(row.formId) == this.selId) { this.askSavedMenu(row); return true; }
+            i++;
+         }
+         return false;
+      }
+
+      // Purpose: move the visible selection by one row while the game list is
+      //    another category. Inputs: 1 for down, -1 for up. Outputs: true when the
+      //    step was taken. The landed row is previewed. Nothing is placed.
+      // Dependencies: leaves, selectPart, startUse, ensureVisible. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-21.
+      private function heldStep(param1:int):Boolean
+      {
+         if(!this.sessionHold || this.leaves.length == 0 || this.readOnly || this.grid) { return false; }
+         var at:int = -1;
+         var i:int = 0;
+         while(i < this.leaves.length)
+         {
+            var row:Object = this.leaves[i];
+            var id:String = row != null && row.formId != null ? String(row.formId) : (row != null ? String(row.id) : "");
+            if(id == this.selId || (row != null && String(row.id) == this.selId)) { at = i; break; }
+            i++;
+         }
+         var to:int = at < 0 ? (param1 > 0 ? 0 : this.leaves.length - 1) : at + (param1 > 0 ? 1 : -1);
+         if(to < 0 || to >= this.leaves.length) { return true; }
+         var next:Object = this.leaves[to];
+         var formId:String = next.formId != null ? String(next.formId) : String(next.id);
+         this.selId = formId;
+         this.ensureVisible(String(next.id));
+         if(this.nativeHas(formId)) { this.selectNative(formId,false); }
+         else
+         {
+            var dest:int = this.idxByForm.hasOwnProperty(formId) ? int(this.idxByForm[formId]) : -1;
+            if(dest >= 0) { this.startUse(dest,this.ring[dest] != null ? String(this.ring[dest].name) : "",formId,false); }
+         }
+         this.invalidate();
+         return true;
+      }
+
       private function openPart(param1:String, param2:Boolean = false):Boolean
       {
          if(!this.hsb.partMenu || this.lap != null || this.readOnly || this.browseTab.length > 0 || this.upgrade) { return false; }
@@ -2315,8 +2541,15 @@ package
       {
          var taken:Boolean = this.enterTaken;
          this.enterTaken = false;
-         if(!this.hsb.partMenu) { return false; }
+         if(!this.hsb.partMenu)
+         {
+            // Vanilla placement follows the game list. While the window is held,
+            // Accept places the row the window has selected.
+            if(this.sessionHold && this.selId.length > 0) { this.placeVisible(this.selId); return true; }
+            return false;
+         }
          if(taken || this.hsb.acceptBusy()) { return true; }
+         if(this.sessionHold && this.selId.length > 0) { return this.openVisibleMenu(true); }
          var id:String = "";
          try
          {
@@ -2464,10 +2697,29 @@ package
          this.syncList();
          this.lateMakers();
          if(param1 == null) { return; }
+         // A card whose name is not the previewed row is not cached. Probe builds
+         // record that once per notice, so a narrowed ring can be told from a late card.
+         if(this.hsb.debugging && Boolean(param1.bShowWidget) && this.data != null && Boolean(this.data.bShowWidget))
+         {
+            var seenId:String = this.previewId.length > 0 ? this.previewId : this.nativeSel;
+            var seenRow:Object = seenId.length > 0 ? this.rowById(seenId) : null;
+            if(seenRow == null || this.cleanText(param1.sModuleName).toLowerCase() != this.cleanText(seenRow.name).toLowerCase())
+            {
+               this.hsb.note("CATEGORIES card match=0 hold=" + (this.sessionHold ? 1 : 0));
+            }
+         }
          // The card still supplies value, mass and stats. It does not choose a maker:
          // the once-per-open scan already named every part, and a click must not regroup the list.
          var id:String = this.previewId.length > 0 ? this.previewId : this.nativeSel;
          var r:Object = id.length > 0 ? this.rowById(id) : null;
+         // The window can be showing another tab than the game. The card still
+         // belongs to the previewed form id when that id is on the game's list.
+         if(r == null && id.length > 0 && this.nativeHas(id))
+         {
+            var nativeAt:int = this.listIndexOf(this.nativeList(),id);
+            var nativeEntry:Object = nativeAt >= 0 ? this.nativeList().GetDataForEntry(nativeAt) : null;
+            if(nativeEntry != null) { r = {"id":id,"name":String(nativeEntry.text)}; }
+         }
          if(!Boolean(param1.bShowWidget) || this.data == null || !Boolean(this.data.bShowWidget) || r == null || this.cleanText(param1.sModuleName).toLowerCase() != this.cleanText(r.name).toLowerCase())
          {
             return;
@@ -2501,6 +2753,8 @@ package
             i++;
          }
          this.fill(r);
+         // rebuild reads the visible rows, which a held window keeps. The feed
+         // stays off while the game list is the destination category.
          this.rebuild();
          this.invalidate();
       }
@@ -3756,7 +4010,7 @@ package
       {
          // Search rows and saved rows are not game entries. Feeding them would replace
          // the tab's parts, so a saved tab leaves the game list as it is.
-         if(this.findShown.length > 0 || this.browseTab.length > 0) { return; }
+         if(this.findShown.length > 0 || this.browseTab.length > 0 || this.sessionHold || this.cmdKind == "use") { return; }
          // InitializeEntries resets the game list's selection and can fire CHANGE.
          // syncList must not treat that reset as the player moving the selection.
          var held:Boolean = this.syncing;
@@ -3822,11 +4076,9 @@ package
             this.nativeSel = want;
             this.nativeSelNum = formNum(want);
             this.notePick(want,"list");
-            if(want != this.previewId && was && this.data != null && Boolean(this.data.bShowWidget))
-            {
-               this.previewId = want;
-               this.palette().onListSelectionChanged();
-            }
+            // The feed sets the selection while the list is hidden, so the game sends
+            // no preview of its own. A preview here would fire on every rebuild. The
+            // player's hover, click and the game's own selection still preview.
          }
          catch(err:Error)
          {
@@ -3918,9 +4170,18 @@ package
       {
          // The lap is stepping the game through its tabs. A selection now would send a
          // preview for a list that is not the one shown.
-         if(this.lap != null) { return; }
+         if(this.lap != null || this.cmdKind == "use") { return; }
          var list:Object = this.nativeList();
          if(list == null || this.readOnly || this.browseTab.length > 0 || param1.indexOf("find:") == 0) { return; }
+         // The window is showing another tab than the game. A hover or a pick of a
+         // part the game is not listing opens that part's category and leaves the
+         // window. The game list is not fed with the window's rows.
+         if(this.sessionHold && !this.nativeHas(param1))
+         {
+            var at:int = this.idxByForm.hasOwnProperty(param1) ? int(this.idxByForm[param1]) : -1;
+            if(at >= 0) { this.startUse(at,this.ring[at] != null ? String(this.ring[at].name) : "",param1,false); }
+            return;
+         }
          // The game list's own index for this form id. Counting Horizon's rows gave the
          // wrong index when the list was rebuilt without a new feed (a part moved to
          // another category leaves Horizon's list but stays in the game's until the
@@ -4029,6 +4290,12 @@ package
       private function placePart(param1:String):void
       {
          if(this.lap != null || this.readOnly || this.browseTab.length > 0 || param1.indexOf("find:") == 0) { return; }
+         if(this.sessionHold && !this.nativeHas(param1))
+         {
+            var placeAt:int = this.idxByForm.hasOwnProperty(param1) ? int(this.idxByForm[param1]) : -1;
+            if(placeAt >= 0) { this.startUse(placeAt,this.ring[placeAt] != null ? String(this.ring[placeAt].name) : "",param1,true); }
+            return;
+         }
          if(this.rowById(param1) == null)
          {
             this.hsb.note("PLACE skipped, not on the open list");
@@ -4295,7 +4562,7 @@ package
       // Author: Moragar. Last modified: 2026-12-10.
       private function syncList():void
       {
-         if(this.syncing || !this.visible || this.readOnly || this.data == null || this.lap != null) { return; }
+         if(this.syncing || !this.visible || this.readOnly || this.data == null || this.lap != null || this.sessionHold || this.cmdKind == "use") { return; }
          var list:Object = this.nativeList();
          if(list == null) { return; }
          this.watchList(list);
@@ -4509,7 +4776,228 @@ package
       private function changeCategory(param1:int):void
       {
          if(param1 == 0 || this.upgrade) { return; }
+         this.catsThisShow++;
          this.hsb.send("ShipEditor_ChangeModuleCategory",{"iCategoryOffset":param1});
+      }
+
+      // Purpose: forget the command in flight. Inputs: none. Outputs: no UsePart or
+      //    ShowCategory is waiting, and the generation moves on so a late reply
+      //    cannot place or preview. The visible session is not changed here.
+      // Dependencies: none. Called when the palette hides, a new show starts, or a
+      //    newer command replaces this one.
+      // Author: Moragar. Last modified: 2026-12-21.
+      private function dropCommand():void
+      {
+         this.cmdGen++;
+         this.cmdKind = "";
+         this.cmdIndex = -1;
+         this.cmdName = "";
+         this.cmdForm = "";
+         this.cmdPlace = false;
+         this.cmdFrom = -1;
+         this.cmdEcho = 0;
+         this.cmdPrev = -1;
+         this.menuForm = "";
+         this.menuRow = null;
+      }
+
+      // Purpose: true when this part list must not replace the window.
+      // Inputs: the category the game just reported (catIndex) and the command in
+      //    flight. Outputs: true for a UsePart landing, one echo of the tab it left,
+      //    a stale reply of a replaced UsePart, and a refresh of the category the
+      //    game was left on. false when the player moved the category, so the
+      //    caller shows that list.
+      // Dependencies: dropCommand. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-21.
+      private function keepSession():Boolean
+      {
+         if(this.cmdKind == "use")
+         {
+            if(this.catIndex == this.cmdIndex) { return true; }
+            if(this.cmdEcho < 1 && this.catIndex == this.cmdFrom) { this.cmdEcho++; return true; }
+            if(this.cmdStale[this.catIndex] == true) { return true; }
+            // The game moved somewhere this command did not ask for.
+            this.dropCommand();
+            this.sessionHold = false;
+            this.holdIndex = -1;
+            return false;
+         }
+         if(this.sessionHold && this.cmdStale[this.catIndex] == true) { return true; }
+         return this.sessionHold && this.catIndex == this.holdIndex;
+      }
+
+      // Purpose: record the game's list in the catalog without touching the window.
+      // Inputs: the part list the game just sent. Outputs: idxByForm, the saved
+      //    list, and the ring counts. No rebuild, no feed, no preview.
+      // Dependencies: notePartCache, askPartCache. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-21.
+      private function noteNative(param1:Array):void
+      {
+         var built:Array = [];
+         var i:int = 0;
+         while(param1 != null && i < param1.length)
+         {
+            var e:Object = param1[i];
+            if(e != null && e.uFormID != null)
+            {
+               var name:String = String(e.text);
+               var partKey:String = this.cleanText(name).toLowerCase();
+               var rowId:String = this.entryId(e);
+               built.push({"id":rowId,"name":name,"key":partKey,"raw":e,"stat1":Number(e.iStat1),"variants":int(e.iVariants),"disabled":Boolean(e.bDisabled),"order":i});
+               this.tabByForm[rowId] = this.nativeName;
+               this.idxByForm[rowId] = this.catIndex;
+               if(partKey.length > 0)
+               {
+                  this.tabByPart[partKey] = this.nativeName;
+                  this.idxByPart[partKey] = this.catIndex;
+               }
+            }
+            i++;
+         }
+         this.askPartCache();
+         this.notePartCache(this.nativeName,this.cleanText(this.data != null ? this.data.sStatName1 : ""),built);
+      }
+
+      // Purpose: true when the game's list holds this form id.
+      // Inputs: the form id. Outputs: a Boolean. One pass of the game list.
+      // Dependencies: nativeList, listIndexOf. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-21.
+      private function nativeHas(param1:String):Boolean
+      {
+         var list:Object = this.nativeList();
+         return list != null && param1.length > 0 && this.listIndexOf(list,param1) >= 0;
+      }
+
+      // Purpose: select, and optionally place, a form id on the game's current list.
+      // Inputs: the form id and true to place it. Outputs: true when the list holds
+      //    the id. The selection change is the game's own preview. The window is
+      //    not scrolled and not rebuilt. A part the list does not hold is not sent.
+      // Dependencies: nativeList, listIndexOf, onListEntrySelected. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-21.
+      private function selectNative(param1:String, param2:Boolean):Boolean
+      {
+         var list:Object = this.nativeList();
+         var j:int = list != null ? this.listIndexOf(list,param1) : -1;
+         if(j < 0) { return false; }
+         this.selId = param1;
+         this.nativeSel = param1;
+         this.nativeSelNum = formNum(param1);
+         this.previewId = param1;
+         try
+         {
+            if(int(list.selectedIndex) != j) { list.selectedIndex = j; }
+            if(param2)
+            {
+               var held:String = this.entryId(list.selectedEntry);
+               if(held == param1) { this.palette().onListEntrySelected(); }
+               else if(!this.upgrade) { this.hsb.send("ShipEditor_SelectedShipPart",{"uFormID":uint(formNum(param1))}); }
+            }
+         }
+         catch(err:Error)
+         {
+            this.hsb.note("SELECT fault " + err.errorID);
+            return false;
+         }
+         return true;
+      }
+
+      // Purpose: select the first game-list entry whose cleaned name matches.
+      // Inputs: the part name of a maker-list hit, which has no form id.
+      // Outputs: true when an entry matched. Never places. Dependencies: nativeList.
+      // Author: Moragar. Last modified: 2026-12-21.
+      private function selectNativeName(param1:String):Boolean
+      {
+         var want:String = this.cleanText(param1).toLowerCase();
+         var list:Object = this.nativeList();
+         if(list == null || want.length == 0) { return false; }
+         try
+         {
+            var n:int = int(list.entryCount);
+            var i:int = 0;
+            while(i < n)
+            {
+               var d:Object = list.GetDataForEntry(i);
+               if(d != null && this.cleanText(String(d.text)).toLowerCase() == want) { return this.selectNative(this.entryId(d),false); }
+               i++;
+            }
+         }
+         catch(err:Error) { }
+         return false;
+      }
+
+      // Purpose: open the native category of a part and leave the window as it is.
+      // Inputs: the ring index, the tab name, the form id, and true to place on landing.
+      // Outputs: one category offset, or none when the game is already there. The
+      //    reply is handled by finishUse. A newer call replaces this one; the old
+      //    reply is stored and does not place.
+      // Dependencies: sendCategory, selectNative. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-21.
+      private function startUse(param1:int, param2:String, param3:String, param4:Boolean):void
+      {
+         // The game may already have been sent to the previous pick's tab, while
+         // catIndex still names the tab of the last reply. The next offset starts
+         // from the tab that command asked for.
+         var from:int = this.cmdKind == "use" ? this.cmdIndex : this.catIndex;
+         if(this.cmdKind == "use")
+         {
+            this.cmdPrev = this.cmdIndex;
+            this.cmdStale[this.cmdIndex] = true;
+         }
+         else { this.cmdPrev = -1; }
+         this.cmdGen++;
+         this.cmdAt = this.cmdGen;
+         this.cmdKind = "use";
+         this.cmdIndex = param1;
+         this.cmdName = param2 != null ? param2 : "";
+         this.cmdForm = param3 != null ? param3 : "";
+         this.cmdPlace = param4;
+         this.cmdFrom = from;
+         this.cmdEcho = 0;
+         if(this.hsb.debugging) { this.hsb.note("CATEGORIES use index=" + param1 + " place=" + (param4 ? 1 : 0)); }
+         if(param1 == from)
+         {
+            this.finishUse(this.data != null ? this.data.aPartList as Array : null);
+            return;
+         }
+         this.sendCategory(param1 - from);
+      }
+
+      // Purpose: the UsePart reply. Inputs: the game's list, already filled.
+      // Outputs: the part selected, and placed when the command asked for that,
+      //    but only when this reply is still the command in flight and the list
+      //    holds the form id. The window stays. The game stays on this category.
+      // Dependencies: selectNative, startLap. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-21.
+      private function finishUse(param1:Array):void
+      {
+         if(this.cmdKind != "use" || this.cmdAt != this.cmdGen) { return; }
+         if(this.catIndex != this.cmdIndex) { return; }
+         var formId:String = this.cmdForm;
+         var place:Boolean = this.cmdPlace;
+         var name:String = this.cmdName;
+         this.cmdKind = "";
+         this.cmdForm = "";
+         this.cmdPlace = false;
+         this.cmdPrev = -1;
+         delete this.cmdStale[this.catIndex];
+         // Hold the window only when the game is now on another tab than the one
+         // on screen. A pick on the open tab leaves the window free to refresh.
+         if(this.tabName != this.nativeName)
+         {
+            this.sessionHold = true;
+            this.holdIndex = this.catIndex;
+         }
+         var picked:Boolean = false;
+         if(formId.length > 0) { picked = this.selectNative(formId,place); }
+         else if(name.length > 0) { picked = this.selectNativeName(name); }
+         if(!picked && (formId.length > 0 || name.length > 0))
+         {
+            this.jumpHintAt = this.tabName;
+            this.jumpHint = (name.length > 0 ? name : "The part") + " is not offered here.";
+         }
+         if(this.lapWanted && this.lap == null) { this.startLap(); }
+         this.syncPause();
+         if(picked && this.menuForm.length > 0 && this.menuForm == formId) { this.openSavedMenu(); }
       }
 
       // Purpose: forget the tile click under way. Inputs: none. Outputs: every jump
@@ -4628,6 +5116,9 @@ package
       {
          if(this.paletteShown) { this.hidInCall = this.heldFromCall; }
          this.paletteShown = false;
+         this.sessionHold = false;
+         this.holdIndex = -1;
+         this.dropCommand();
          this.endLap("hidden");
          this.clearRing();
          this.clearJump();
@@ -4652,7 +5143,7 @@ package
       private function startLap():Boolean
       {
          if(this.lap != null) { return true; }
-         if(this.upgrade || this.catIndex < 0 || this.tabName.length == 0)
+         if(this.upgrade || this.catIndex < 0 || (this.sessionHold ? this.nativeName : this.tabName).length == 0)
          {
             this.lapWanted = false;
             return false;
@@ -4677,15 +5168,16 @@ package
          this.lapsThisShow++;
          // The tab is its own neighbor on both sides by name. That is a ring of one
          // tab, or tabs that share a name; the index tells them apart.
-         if(next == this.tabName && prev == this.tabName) { return this.probeRing(); }
-         this.lap = {"start":this.catIndex,"startName":this.tabName,"from":this.catIndex,"steps":0,"seen":{}};
+         var lapName:String = this.sessionHold ? this.nativeName : this.tabName;
+         if(next == lapName && prev == lapName) { return this.probeRing(); }
+         this.lap = {"start":this.catIndex,"startName":lapName,"from":this.catIndex,"steps":0,"seen":{}};
          this.lap.seen[this.catIndex] = true;
          this.lapAt = getTimer();
-         this.hsb.note("CATEGORIES lap start at=" + this.catIndex + " " + this.tabName);
+         this.hsb.note("CATEGORIES lap start at=" + this.catIndex + " " + lapName);
          // "Scanning parts..." is drawn before the first step, so it is on screen
          // while the game builds its lists. The settle keeps the stall guard alive.
          this.hsb.settle();
-         if(this.visible && !this.collapsed) { this.paint(); }
+         if(this.visible && !this.collapsed && !this.sessionHold) { this.paint(); }
          this.lapSend();
          return true;
       }
@@ -4777,7 +5269,7 @@ package
          if(this.catIndex == int(lap.from)) { return true; }
          lap.steps = int(lap.steps) + 1;
          var home:Boolean = this.catIndex == int(lap.start);
-         if(home && this.tabName == String(lap.startName))
+         if(home && (this.sessionHold ? this.nativeName : this.tabName) == String(lap.startName))
          {
             this.endLap("closed");
             this.ringClosed = true;
@@ -4788,7 +5280,7 @@ package
          {
             this.endLap("changed");
             this.clearRing();
-            this.noteRing(this.catIndex,this.tabName,this.tabCount,this.tabLocked);
+            this.noteRing(this.catIndex,this.nativeName,this.tabCount,this.tabLocked);
             this.lapWanted = true;
             return this.startLap();
          }
@@ -4811,6 +5303,7 @@ package
       {
          if(this.lap == null) { return; }
          this.hsb.note("CATEGORIES lap end " + param1 + " tabs=" + this.ringList.length + " steps=" + int(this.lap.steps));
+         if(this.hsb.debugging && param1 == "closed") { this.hsb.note("CATEGORIES open ring=" + this.ringList.length + " first=" + this.openParts + " catsent=" + this.catsThisShow); }
          this.lap = null;
          this.lapMore = false;
          this.tileGen++;
@@ -4823,14 +5316,19 @@ package
       //    showLoading, sendCategory. Author: Moragar. Last modified: 2026-12-08.
       private function goIndex(param1:int, param2:String):void
       {
+         var from:int = this.cmdKind == "use" ? this.cmdIndex : this.catIndex;
+         this.sessionHold = false;
+         this.holdIndex = -1;
+         this.dropCommand();
+         this.cmdKind = "show";
          this.jumpTab = param2;
          this.jumpIdx = param1;
-         this.jumpFromIdx = this.catIndex;
+         this.jumpFromIdx = from;
          this.jumpEchoes = 0;
          // The game builds the new list on its next update, not inside this call. The
          // card shows Loading now, so that wait reads as the game working.
          this.showLoading(param2);
-         this.sendCategory(param1 - this.catIndex);
+         this.sendCategory(param1 - from);
       }
 
       // Purpose: check a part list against the tile click under way.
@@ -4888,7 +5386,7 @@ package
          this.jumpIdx = -1;
          this.retryTab = name;
          this.clearRing();
-         this.noteRing(this.catIndex,this.tabName,this.tabCount,this.tabLocked);
+         this.noteRing(this.catIndex,this.nativeName,this.tabCount,this.tabLocked);
          this.lapWanted = true;
          if(this.startLap()) { return true; }
          return this.retryJump();
@@ -5268,7 +5766,7 @@ package
       // Author: Moragar. Last modified: 2026-12-08.
       private function paintScanBanner(param1:Number, param2:Number, param3:Number):Number
       {
-         var line:String = this.lap != null ? "Scanning parts..." : this.jumpHint;
+         var line:String = this.lap != null && !this.sessionHold ? "Scanning parts..." : this.jumpHint;
          if(line.length == 0) { return param3; }
          var k:HsbKit = this.kit;
          var t:TextField = k.text(13,HsbKit.TEXT,true);
@@ -5417,7 +5915,7 @@ package
       {
          if(param1 == null || this.selId.length == 0) { return false; }
          if(String(param1.id) == this.selId) { return true; }
-         return isSaved(param1) && param1.formId != null && String(param1.formId) == this.selId && this.findListed();
+         return isSaved(param1) && param1.formId != null && String(param1.formId) == this.selId;
       }
 
       // Purpose: how many names Find with every category can search.
@@ -5646,10 +6144,13 @@ package
             if(String(this.leaves[i].id) == param1)
             {
                var formId:String = this.leaves[i].formId != null ? String(this.leaves[i].formId) : "";
-               var again:Boolean = this.findListed() && formId.length > 0 && formId == this.selId && this.rowById(formId) != null;
+               var again:Boolean = formId.length > 0 && formId == this.selId && (this.findListed() || this.leaves[i].findOnly == true);
                // The results of a search of every category stay listed on the tab the
                // pick opens: with a pill on there, Find stays on the categories.
                if(this.findListed()) { this.findPill = false; }
+               // The first press selects, as before. The next press uses the same
+               // mode as a row of the open tab: the part menu, or placement.
+               if(again && this.hsb.partMenu) { this.askSavedMenu(this.leaves[i]); return; }
                this.beginJump(String(this.leaves[i].findTab), String(this.leaves[i].findName), formId, this.leaves[i].findOnly != true || again);
                return;
             }
@@ -5674,8 +6175,6 @@ package
          var name:String = param2 != null ? param2 : "";
          var formId:String = param3 != null ? param3 : "";
          this.clearJump();
-         this.browseTab = "";
-         this.browseNote = "";
          this.jumpHint = "";
          if(this.findOn && this.hsb.debugging) { this.hsb.note("FIND end why=pick kept=" + (this.findText.length > 0 ? 1 : 0)); }
          this.findOn = false;
@@ -5683,25 +6182,13 @@ package
          var idx:int = this.resolveIndex(param1,name,formId);
          if(idx < 0)
          {
-            this.rebuild();
-            this.refeed();
             this.holdJump(param1,"ring");
             return;
          }
-         this.landFormId = formId;
-         this.landPlace = param4 && formId.length > 0;
-         // The part is on the open tab: stay and select. There is no offset to send.
-         if(idx == this.catIndex)
-         {
-            this.landName = name;
-            this.rebuild();
-            this.refeed();
-            this.selectLanded();
-            this.invalidate();
-            return;
-         }
-         this.jumpName = name;
-         this.goIndex(idx,String(this.ring[idx].name));
+         // UsePart: the game opens the part's category. The window, its pill, its
+         // scroll and its groups stay. The game is left on that category.
+         var dest:String = this.ring[idx] != null ? String(this.ring[idx].name) : param1;
+         this.startUse(idx,dest,formId,param4 && formId.length > 0);
       }
 
       // Purpose: the ring index of the tab a Find hit or a saved row lives on.
@@ -5720,7 +6207,7 @@ package
       // Author: Moragar. Last modified: 2026-12-08.
       private function resolveIndex(param1:String, param2:String, param3:String):int
       {
-         if(param3.length > 0 && this.rowById(param3) != null) { return this.catIndex; }
+         if(param3.length > 0 && this.nativeHas(param3)) { return this.catIndex; }
          var key:String = param2.length > 0 ? this.cleanText(param2).toLowerCase() : "";
          var seenAt:int = -1;
          if(param3.length > 0) { if(this.idxByForm.hasOwnProperty(param3)) { seenAt = int(this.idxByForm[param3]); } }
@@ -6360,6 +6847,16 @@ package
          this.browseTab = "";
          if(idx == this.catIndex)
          {
+            // The game is already on this tab. After a part pick the window may
+            // still be showing another tab, so the player asking for this one
+            // shows the game's list.
+            if(this.sessionHold && this.nativeName != this.tabName && this.data != null)
+            {
+               this.sessionHold = false;
+               this.holdIndex = -1;
+               this.onParts(this.data);
+               return;
+            }
             this.afterFilter();
             return;
          }

@@ -1784,7 +1784,7 @@ static void CheckMovie(const fs::path& root)
 			Has(settings, "\"LIVE PREVIEW\"") && Has(settings, "\"SETTING DETAILS\"") && Has(settings, "\"KEYBOARD\""),
 		"settings use the Settings 2.0 shell and LB / RB or a click switch its tabs");
 	// v5b item 9: a category chip shows its locked parts (lock and +N) once it was read.
-	Expect(Has(FunctionBody(browser, "onParts", "internal"), "if(!this.noteRing(this.catIndex,this.tabName,this.tabCount,lockedHere))") &&
+	Expect(Has(FunctionBody(browser, "onParts", "internal"), "if(!this.noteRing(this.catIndex,this.nativeName,this.tabCount,lockedHere))") &&
 			Has(FunctionBody(browser, "noteRing"), "e.locked = param4;") &&
 			Has(FunctionBody(browser, "buildGridTiles"), "\"locked\":int(e.locked)") &&
 			Has(FunctionBody(browser, "paintGridTop"), "k.icon(g,\"lock\",lx,k.iconY(lt,14),14,lockInk,1);"),
@@ -2032,11 +2032,12 @@ static void CheckMovie(const fs::path& root)
 		// Review B3 SHOULD-FIX 1: vanilla hides only the palette clip, so a re-feed while the game
 		// hides it must not call the list's selection handler, which would send a part preview.
 		Expect(InOrder(FunctionBody(browser, "refeed"), {"var was:Boolean = Boolean(list.visible);", "list.visible = false;", "list.InitializeEntries(entries);",
-				   "list.visible = was;", "if(want != this.previewId && was && this.data != null && Boolean(this.data.bShowWidget))",
-				   "this.previewId = want;", "this.palette().onListSelectionChanged();"}) &&
-				CountOf(browser, "onListSelectionChanged()") == 1 &&
+				   "list.visible = was;"}) &&
+				!Has(FunctionBody(browser, "refeed"), "onListSelectionChanged()") &&
+				CountOf(browser, "onListSelectionChanged()") == 0 &&
+				Has(FunctionBody(browser, "refeed"), "this.sessionHold || this.cmdKind == \"use\"") &&
 				InOrder(FunctionBody(browser, "onParts", "internal"), {"this.data = param1;", "if(!Boolean(param1.bShowWidget))", "this.previewId = \"\";", "return;"}),
-			"a re-feed while the game hides the palette sends no part preview");
+			"a re-feed hides the list while it fills it and sends no part preview of its own");
 		// Review B4 NIT 4: a pack with many column sets keeps its list and switch inside the dialog.
 		{
 			const std::string importBox = ReadFile(as / "HsbPillImport.as");
@@ -2160,7 +2161,7 @@ static void CheckMovie(const fs::path& root)
 		Expect(InOrder(FunctionBody(browser, "onParts", "internal"), {"if(!Boolean(param1.bShowWidget))", "this.previewId = \"\";", "this.nativeSel = \"\";"}),
 			"a closed palette forgets its preview");
 		Expect(Has(browser, "private var jumpIdx:int = -1;"), "a category jump starts with nothing pending");
-		Expect(Has(FunctionBody(browser, "goIndex"), "this.sendCategory(param1 - this.catIndex);") &&
+		Expect(Has(FunctionBody(browser, "goIndex"), "this.sendCategory(param1 - from);") &&
 			CountOf(FunctionBody(browser, "goIndex"), "Category(") == 1 &&
 			!Has(FunctionBody(browser, "jumpLanding"), "Category("),
 			"a category jump sends one offset and does not walk a step per event");
@@ -3443,7 +3444,7 @@ static void CheckV7Makers(const fs::path& root)
 		"the grid uses the menu's own tab names, and the keyword list is not drawn");
 	// The review fixes of the ring lap.
 	Expect(InOrder(FunctionBody(browser, "startLap"), {"if(next.length == 0)", "if(this.lapsThisShow >= LAP_SHOW_CAP)", "this.lapsThisShow++;",
-				"if(next == this.tabName && prev == this.tabName) { return this.probeRing(); }", "this.lap = {"}) &&
+				"if(next == lapName && prev == lapName) { return this.probeRing(); }", "this.lap = {"}) &&
 			!Has(FunctionBody(browser, "startLap"), "next == this.tabName && prev == next") &&
 			CountOf(FunctionBody(browser, "probeRing"), "sendCategory(") == 1 && Has(FunctionBody(browser, "probeRing"), "this.sendCategory(1);") &&
 			Has(FunctionBody(browser, "probeRing"), "return this.heldCount != seen;") &&
@@ -3452,7 +3453,7 @@ static void CheckV7Makers(const fs::path& root)
 			InOrder(FunctionBody(browser, "lapFromProbe"), {"this.probeAt = -1;", "this.lap = {\"start\":from,\"startName\":this.probeName,\"from\":from,\"steps\":0,\"seen\":{}};",
 				"this.lapAt = getTimer();"}) &&
 			!Has(FunctionBody(browser, "lapFromProbe"), "sendCategory(") &&
-			InOrder(FunctionBody(browser, "onParts", "internal"), {"if(!this.noteRing(this.catIndex,this.tabName,this.tabCount,lockedHere))",
+			InOrder(FunctionBody(browser, "onParts", "internal"), {"if(!this.noteRing(this.catIndex,this.nativeName,this.tabCount,lockedHere))",
 				"if(this.probeAt >= 0 && this.lap == null && this.jumpIdx < 0 && this.catIndex != this.probeAt) { this.lapFromProbe(); }",
 				"if(this.lap != null) { this.noteTwinParts(list); }", "if(this.lapStep()) { this.inParts = false; this.invalidate(); return; }"}) &&
 			Has(FunctionBody(browser, "clearRing"), "this.probeAt = -1;"),
@@ -3475,7 +3476,7 @@ static void CheckV7Makers(const fs::path& root)
 			InOrder(FunctionBody(browser, "jumpAgain"), {"this.retryIdx = this.jumpIdx;", "this.jumpIdx = -1;", "this.retryTab = name;"}) &&
 			InOrder(FunctionBody(browser, "retryJump"), {"var idx:int = this.retryIdx;", "this.retryIdx = -1;", "var kept:Object = idx >= 0 ? this.ring[idx] : null;",
 				"if(kept == null || String(kept.name) != name) { idx = this.ringIndexOf(name); }", "this.sendCategory(idx - this.catIndex);"}) &&
-			InOrder(FunctionBody(browser, "resolveIndex"), {"if(param3.length > 0 && this.rowById(param3) != null) { return this.catIndex; }",
+			InOrder(FunctionBody(browser, "resolveIndex"), {"if(param3.length > 0 && this.nativeHas(param3)) { return this.catIndex; }",
 				"if(this.idxByForm.hasOwnProperty(param3)) { seenAt = int(this.idxByForm[param3]); }", "if(seenAt >= 0 && this.ring[seenAt] != null) { return seenAt; }",
 				"this.ringIndexOf(String(listed))"}) &&
 			InOrder(FunctionBody(browser, "noteTwinParts"), {"if(here == null || here.twin != true || param1 == null) { return; }", "this.idxByForm[this.entryId(e)] = this.catIndex;"}) &&
@@ -3483,7 +3484,7 @@ static void CheckV7Makers(const fs::path& root)
 			InOrder(FunctionBody(browser, "clearRing"), {"this.ringFirst = {};", "this.idxByForm = {};", "this.idxByPart = {};"}) &&
 			Has(FunctionBody(browser, "clearJump"), "this.retryIdx = -1;"),
 		"a retry keeps the index it was for and a part goes by the index it was listed at, so the second of two tabs with one name is reached");
-	Expect(InOrder(FunctionBody(browser, "selectPart"), {"if(this.lap != null) { return; }", "var list:Object = this.nativeList();"}) &&
+	Expect(InOrder(FunctionBody(browser, "selectPart"), {"if(this.lap != null || this.cmdKind == \"use\") { return; }", "var list:Object = this.nativeList();"}) &&
 			InOrder(FunctionBody(browser, "previewById"), {"if(this.lap != null) { return; }", "this.hsb.send(\"ShipEditor_PreviewShipPart\""}) &&
 			Has(FunctionBody(browser, "placePart"), "if(this.lap != null || this.readOnly || this.browseTab.length > 0 || param1.indexOf(\"find:\") == 0) { return; }") &&
 			InOrder(FunctionBody(browser, "tick", "internal"),
@@ -3819,7 +3820,7 @@ static void CheckV7Categories(const fs::path& root)
 			InOrder(FunctionBody(browser, "poolRow"), {"if(typed.length == 0) { typed = typeForTab(param2); }", "if(sub.length == 0 && typed == \"Weapon\") { sub = subtypeForTab(param2); }"}),
 		"Ballistic, Energy, Electromagnetic, Particle and Missiles are weapons, Fuel Tanks (Booster) and Reactors (Supplemental) keep their base type, and a tab that is not in the table gives its own label");
 	Expect(InOrder(FunctionBody(browser, "pickTile"), {"this.grid = false;", "this.clearJump();", "this.goIndex(idx,name);"}) &&
-			InOrder(FunctionBody(browser, "goIndex"), {"this.jumpIdx = param1;", "this.showLoading(param2);", "this.sendCategory(param1 - this.catIndex);"}) &&
+			InOrder(FunctionBody(browser, "goIndex"), {"this.jumpIdx = param1;", "this.showLoading(param2);", "this.sendCategory(param1 - from);"}) &&
 			Has(FunctionBody(browser, "sendCategory"), "this.jumpBurst = true;") &&
 			!Has(FunctionBody(browser, "sendCategory"), "this.rebuild();") &&
 			!Has(FunctionBody(browser, "sendCategory"), "this.afterFilter();") &&
@@ -3834,7 +3835,7 @@ static void CheckV7Categories(const fs::path& root)
 			Has(FunctionBody(browser, "holdJump"), "this.jumpHint = param2 == \"ring\" ? param1 + ") &&
 			Has(FunctionBody(browser, "paintScanBanner"), "this.jumpHint;") &&
 			Has(FunctionBody(browser, "scheduleFind"), "this.findWait = now == 0 ? 1 : now;") &&
-			Has(FunctionBody(browser, "refeed"), "if(this.findShown.length > 0 || this.browseTab.length > 0) { return; }") &&
+			Has(FunctionBody(browser, "refeed"), "if(this.findShown.length > 0 || this.browseTab.length > 0 || this.sessionHold || this.cmdKind == \"use\") { return; }") &&
 			Has(FunctionBody(browser, "askCatalog"), "fn.call(code, \"catalog\", \"\");"),
 		"picking a tile closes the overlay and sends one index offset, and a landing elsewhere gets one retry; Find waits, then searches the catalog without feeding those rows to the game");
 	const std::string keys = FunctionBody(browser, "gridKey");
@@ -4293,7 +4294,7 @@ static void CheckCategoryCache(const fs::path& root)
 			Has(FunctionBody(browser, "holdJump"), "is not offered for the selected part."),
 		"the selection hint is only for a tab that is not on the live ring");
 	Expect(Has(FunctionBody(browser, "noteRing"), "if(e != null && String(e.name) != param2) { return false; }") &&
-			InOrder(FunctionBody(browser, "onParts", "internal"), {"if(!this.noteRing(this.catIndex,this.tabName,this.tabCount,lockedHere))", "this.endLap(\"ring changed\");",
+			InOrder(FunctionBody(browser, "onParts", "internal"), {"if(!this.noteRing(this.catIndex,this.nativeName,this.tabCount,lockedHere))", "this.endLap(\"ring changed\");",
 				"this.clearRing();", "this.lapWanted = true;"}),
 		"an index reported under another name starts the ring table over and asks for a lap");
 	Expect(Has(FunctionBody(browser, "seedCategories"), "this.hsb.callDll(\"cats\",\"\")") &&
@@ -4304,7 +4305,7 @@ static void CheckCategoryCache(const fs::path& root)
 	Expect(Has(FunctionBody(browser, "saveCategories"), "this.hsb.callDll(\"catsave\",lines)") &&
 			!Has(FunctionBody(browser, "saveCategories"), "makers.json"),
 		"the learned tabs are saved through the plugin, not into the shipped maker list");
-	Expect(Has(FunctionBody(browser, "paintScanBanner"), "var line:String = this.lap != null ? \"Scanning parts...\" : this.jumpHint;") &&
+	Expect(Has(FunctionBody(browser, "paintScanBanner"), "var line:String = this.lap != null && !this.sessionHold ? \"Scanning parts...\" : this.jumpHint;") &&
 			!Has(browser, "Close and reopen the ship builder") &&
 			Has(FunctionBody(browser, "paint", "internal"), "this.paintScanBanner(w,pad,y);") &&
 			Has(FunctionBody(browser, "paintScanBanner"), "var y:Number = param3;") &&
@@ -4318,7 +4319,7 @@ static void CheckCategoryCache(const fs::path& root)
 		"the scan banner sits above the selector while the lap runs, draws only, and the list does not carry the sentence");
 	Expect(Has(FunctionBody(browser, "onParts", "internal"), "this.seedCategories();") &&
 			InOrder(FunctionBody(browser, "onParts", "internal"), {"var shownNow:Boolean = !this.paletteShown;", "if(shownNow)", "this.clearRing();", "this.lapWanted = !this.upgrade;",
-				"else if(this.lapWanted && this.startLap()) { this.inParts = false; this.invalidate(); return; }"}) &&
+				"else if(this.lapWanted && this.cmdKind != \"use\" && this.startLap()) { this.inParts = false; this.invalidate(); return; }"}) &&
 			Has(FunctionBody(browser, "startLap"), "if(this.readOnly) { return false; }") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "param1 == \"F\"") &&
 			!Has(FunctionBody(browser, "applyIndex", "internal"), "== \"C\"") &&
@@ -4338,11 +4339,11 @@ static void CheckCategoryCache(const fs::path& root)
 			!Has(FunctionBody(browser, "paintGridTop"), "this.findBox"),
 		"the header has no category hint line; the All categories overlay keeps its hint, the unsorted line and the divider under them");
 	Expect(!Has(FunctionBody(browser, "paintStripTop"), "scanLine()") &&
-			Has(FunctionBody(browser, "goIndex"), "this.sendCategory(param1 - this.catIndex);") &&
+			Has(FunctionBody(browser, "goIndex"), "this.sendCategory(param1 - from);") &&
 			CountOf(FunctionBody(browser, "goIndex"), "sendCategory(") == 1 &&
 			Has(FunctionBody(browser, "holdJump"), "this.clearJump();") &&
 			Has(FunctionBody(browser, "onParts", "internal"), "if(this.jumpBurst)") &&
-			InOrder(FunctionBody(browser, "lapStep"), {"if(home && this.tabName == String(lap.startName))", "this.endLap(\"closed\");", "this.ringClosed = true;", "return false;"}) &&
+			InOrder(FunctionBody(browser, "lapStep"), {"if(home && (this.sessionHold ? this.nativeName : this.tabName) == String(lap.startName))", "this.endLap(\"closed\");", "this.ringClosed = true;", "return false;"}) &&
 			Has(FunctionBody(browser, "startLap"), "if(this.lap != null) { return true; }"),
 		"a category click sends one offset, the difference of two reported indices, and the lap ends when the start tab comes back");
 	Expect(Has(FunctionBody(browser, "rebuild"), "if(this.findListed())") &&
@@ -5365,7 +5366,7 @@ static void CheckRound4(const fs::path& root)
 			InOrder(FunctionBody(browser, "paint", "internal"), {"this.parkGrid();", "this.parkRows();", "this.wipe();"}) &&
 			Has(FunctionBody(kit, "reuse", "internal"), "param1.embedFonts = "),
 		"list rows reuse their labels across paints and only take new text and color");
-	Expect(InOrder(FunctionBody(browser, "goIndex"), {"this.showLoading(param2);", "this.sendCategory(param1 - this.catIndex);"}) &&
+	Expect(InOrder(FunctionBody(browser, "goIndex"), {"this.showLoading(param2);", "this.sendCategory(param1 - from);"}) &&
 			Has(FunctionBody(browser, "showLoading"), "this.paint();") &&
 			Has(FunctionBody(browser, "showLoading"), "this.loadingAt = getTimer();") &&
 			Has(FunctionBody(browser, "clearJump"), "this.clearLoading();") &&
@@ -5385,8 +5386,8 @@ static void CheckRound4(const fs::path& root)
 		"a click shows Loading at once and the landing, a folded or read-only panel, or the settle cap clears it, with no timer");
 
 	// Item 2: Find with every category searches the maker list and every listed part.
-	Expect(Has(FunctionBody(browser, "onParts", "internal"), "this.seenParts[partKey] = {\"name\":this.cleanText(name),\"tab\":this.tabName,\"maker\":\"\",\"id\":rowId};") &&
-			Has(FunctionBody(browser, "onParts", "internal"), "this.tabByForm[rowId] = this.tabName;") &&
+	Expect(Has(FunctionBody(browser, "onParts", "internal"), "this.seenParts[partKey] = {\"name\":this.cleanText(name),\"tab\":this.nativeName,\"maker\":\"\",\"id\":rowId};") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "this.tabByForm[rowId] = this.nativeName;") &&
 			Has(FunctionBody(browser, "rebuildFind"), "for(var seenKey:String in this.seenParts)") &&
 			Has(FunctionBody(browser, "rebuildFind"), "named[seenKey] == true") &&
 			Has(FunctionBody(browser, "findPool"), "this.seenCount") &&
@@ -5655,6 +5656,7 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 	// key, the stick) or from the user event chain, where it takes two presses.
 	const std::string step = FunctionBody(browser, "keyStep", "internal");
 	Expect(InOrder(FunctionBody(hub, "browserStep", "internal"), { "if(this.browser == null) { return false; }", "if(this.browser.stepEcho(param1)) { return true; }",
+				"if(this.browser.sessionHeld)", "if(this.capturing() || !this.shown(\"Browser\") || this.folded(\"Browser\") || !this.hotkeysAllowed()) { return false; }", "return this.browser.keyStep(param1,param2);",
 				"!this.browser.movedListed || this.capturing() || !this.shown(\"Browser\") || this.folded(\"Browser\") || !this.hotkeysAllowed()", "return this.browser.keyStep(param1,param2);" }) &&
 			Has(browser, "internal function get movedListed():Boolean\n      {\n         return this.movedShown > 0;\n      }") &&
 			InOrder(step, { "param1 > 0 && this.movedShown > 0 && this.keyRow.length == 0 && this.visible && !this.readOnly && !this.grid && this.lap == null",
@@ -5678,7 +5680,7 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 	// clip it was set on, and tries again later when that write failed.
 	const std::string pause = FunctionBody(browser, "syncPause");
 	const std::string refeed = FunctionBody(browser, "refeed");
-	Expect(InOrder(pause, { "var want:Boolean = this.fedEmpty || this.keyRow.length > 0;", "var list:Object = this.nativeList();",
+	Expect(InOrder(pause, { "var want:Boolean = this.fedEmpty || this.keyRow.length > 0 || this.sessionHold;", "var list:Object = this.nativeList();",
 				"if(this.pausedList != null && (!want || this.pausedList != list))", "this.pausedList.disableInput = false;", "this.pausedList = null;",
 				"if(!want || list == null) { return; }", "list.disableInput = true;", "this.pausedList = list;" }) &&
 			CountOf(browser, "disableInput = ") == 2 && !Has(browser, "pauseGameList") &&
@@ -5702,10 +5704,11 @@ static void CheckFeedback(const fs::path& repo, const fs::path& root)
 			CountOf(browser, "removeEventListener(") == 2 && Has(browser, "private static const KEY_RELEASE:String = \"keyUp\";") && Has(browser, "private static const ENTER_KEY:uint = 13;") &&
 			Has(browser, "private static const KEY_PRESS:String = \"keyDown\";") && Has(browser, "private static const ARROW_UP:uint = 38;") && Has(browser, "private static const ARROW_DOWN:uint = 40;") &&
 			InOrder(listKey, { "if(code != ARROW_DOWN && code != ARROW_UP) { return; }",
+				"if(this.sessionHold) { this.heldStep(code == ARROW_DOWN ? 1 : -1); param1.stopImmediatePropagation(); return; }",
 				"if(this.keyRow.length > 0 || this.hsb.browserStep(code == ARROW_DOWN ? 1 : -1,true)) { param1.stopImmediatePropagation(); }" }) &&
 			InOrder(listKey, { "if(String(param1.type) == KEY_RELEASE)", "if(code == ENTER_KEY && this.acceptKey()) { param1.stopImmediatePropagation(); }", "return;",
 				"if(code != ARROW_DOWN && code != ARROW_UP) { return; }" }) &&
-			CountOf(listKey, "stopImmediatePropagation") == 2 && !Has(listKey, "TURN_FRAMES") && !Has(listKey, "stepAt") &&
+			CountOf(listKey, "stopImmediatePropagation") == 3 && !Has(listKey, "TURN_FRAMES") && !Has(listKey, "stepAt") &&
 			CountOf(browser, "addEventListener(") == 3 && !Has(browser, "ENTER_FRAME"),
 		"the Down arrow on the last game row is taken before the list wraps, by one key-press and one key-release listener on one parent and no frame listener; an arrow is kept from the list only while the keys are held or the step is Horizon's, and a release only when it is Enter and the part menu takes it");
 	// One press can arrive by more than one road (the plugin's key token, the user event,
@@ -6033,9 +6036,15 @@ static void CheckFindKept(const fs::path& root)
 			Has(FunctionBody(browser, "showFlat"), "if(this.listH <= 0) { return; }") &&
 			InOrder(FunctionBody(browser, "selectPart"), {"this.nativeSelNum = formNum(param1);", "list.selectedIndex = j;"}),
 		"a new part list leaves the kept results where they were scrolled to, a same-tab refresh keeps the scroll, and a click does not yank a row to the top");
-	Expect(InOrder(FunctionBody(browser, "jumpFind"), {"var again:Boolean = this.findListed() && formId.length > 0 && formId == this.selId && this.rowById(formId) != null;",
+	Expect(InOrder(FunctionBody(browser, "jumpFind"), {"var again:Boolean = formId.length > 0 && formId == this.selId && (this.findListed() || this.leaves[i].findOnly == true);",
 				"this.leaves[i].findOnly != true || again);"}) &&
-			Has(FunctionBody(browser, "rowSelected"), "return isSaved(param1) && param1.formId != null && String(param1.formId) == this.selId && this.findListed();") &&
+			Has(FunctionBody(browser, "beginJump"), "this.startUse(idx,dest,formId,param4 && formId.length > 0);") &&
+			Has(FunctionBody(browser, "onParts", "internal"), "if(!this.upgrade && this.keepSession())") &&
+			Has(FunctionBody(browser, "keepSession"), "return this.sessionHold && this.catIndex == this.holdIndex;") &&
+			Has(FunctionBody(browser, "finishUse"), "if(this.cmdKind != \"use\" || this.cmdAt != this.cmdGen) { return; }") &&
+			!Has(FunctionBody(browser, "finishUse"), "sendCategory") &&
+			!Has(FunctionBody(browser, "startUse"), "showLoading") &&
+			Has(FunctionBody(browser, "rowSelected"), "return isSaved(param1) && param1.formId != null && String(param1.formId) == this.selId;") &&
 			Has(FunctionBody(browser, "paintList"), "var sel:Boolean = this.rowSelected(row);") &&
 			Has(FunctionBody(browser, "paintCells"), "var sel:Boolean = leaf && this.rowSelected(param1.row);"),
 		"the hit of the selected part is drawn selected, and a press on it places the part");
@@ -6439,7 +6448,8 @@ static void CheckFindScope(const fs::path& root)
 	Expect(InOrder(FunctionBody(browser, "passes"), {"var on:Array = this.hsb.pills.onFor(param3 != null ? param3 : this.tabId);", "if(this.pillsOut(on)) { on = NO_PILLS; }", "while(i < on.length)",
 				"if(this.findText.length > 0)"}) &&
 			Has(FunctionBody(browser, "findListed"), "this.findShown.length > 0 && this.findEverywhere() && this.findPool() > 0") &&
-			Has(FunctionBody(browser, "jumpFind"), "if(this.findListed()) { this.findPill = false; }"),
+			Has(FunctionBody(browser, "jumpFind"), "if(this.findListed()) { this.findPill = false; }") &&
+			Has(FunctionBody(browser, "jumpFind"), "if(again && this.hsb.partMenu) { this.askSavedMenu(this.leaves[i]); return; }"),
 		"inside the pills every pill and the text hold for a part; in the categories the pills are left out of the search, and a pick from its results keeps them listed");
 	const std::string row = FunctionBody(browser, "paintFindScope");
 	Expect(InOrder(row, {"if(this.upgrade || this.readOnly) { return param3; }", "var on:Array = this.hsb.pills.onFor(this.tabId);", "var withPills:Boolean = this.pillScope(on);",
@@ -6844,9 +6854,9 @@ static void CheckPartMenu(const fs::path& root)
 			!Has(open, "callDll") && !Has(open, ".send(") && !Has(open, "new HsbDialog"),
 		"the part menu selects the part and asks for a menu on the next settle frame: Place part, Assign, Reset part; nothing is built or sent in the press");
 	Expect(InOrder(FunctionBody(browser, "onAct", "override internal"), {"if(movedPick != null) { this.openMoved(movedPick); }", "else if(!this.openPart(String(param2)))", "this.movedSel = \"\";", "this.placePart(String(param2));"}) &&
-			CountOf(browser, "this.placePart(") == 2,
+			CountOf(browser, "this.placePart(") == 3,
 		"a press on a part opens the part menu, or places the part as before when the menu is off or does not apply");
-	Expect(InOrder(FunctionBody(browser, "acceptKey"), {"var taken:Boolean = this.enterTaken;", "this.enterTaken = false;", "if(!this.hsb.partMenu) { return false; }", "if(taken || this.hsb.acceptBusy()) { return true; }",
+	Expect(			InOrder(FunctionBody(browser, "acceptKey"), {"var taken:Boolean = this.enterTaken;", "this.enterTaken = false;", "if(!this.hsb.partMenu)", "if(this.sessionHold && this.selId.length > 0) { this.placeVisible(this.selId); return true; }", "return false;", "if(taken || this.hsb.acceptBusy()) { return true; }", "if(this.sessionHold && this.selId.length > 0) { return this.openVisibleMenu(true); }",
 				"id = this.entryId(list != null ? list.selectedEntry : null);", "return id.length > 0 && this.openPart(id,true);"}) &&
 			InOrder(FunctionBody(browser, "onListKey"), {"if(code == ENTER_KEY)", "if(this.hsb.partMenu && this.hsb.acceptBusy()) { this.enterTaken = true; }", "return;", "if(code != ARROW_DOWN && code != ARROW_UP) { return; }"}) &&
 			CountOf(browser, "this.enterTaken = true;") == 1 &&

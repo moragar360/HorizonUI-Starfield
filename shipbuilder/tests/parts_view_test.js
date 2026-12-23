@@ -3358,6 +3358,7 @@ scenario("a press on a Find hit keeps the text and the results", () => {
 	textEnds = 0;
 	w.browser.onAct("leaf", String(hitOf(4).id));
 	expect(w.game.index === 1 && String(w.browser.selId) === "4" && w.game.placed.length === 0, "the press opens the part's tab and selects it there (tab " + w.game.index + ", selected " + w.browser.selId + ", placed " + JSON.stringify(w.game.placed) + ")");
+	expect(String(w.browser.tabName) === "Habs", "and the window stays on the tab it was showing (" + w.browser.tabName + ")");
 	expect(String(w.browser.findText) === "door" && String(w.browser.findShown) === "door", "the Find text is kept (\"" + w.browser.findText + "\")");
 	expect(hitNames() === "Door Frame|Door Hab|Door Shutter" && w.shownIds().every((id) => id.indexOf("find:") === 0), "and so are the results (" + hitNames() + ")");
 	expect(w.browser.scroll === 1, "the results stay where they were scrolled to (" + w.browser.scroll + ")");
@@ -3395,7 +3396,7 @@ scenario("a press on a Find hit keeps the text and the results", () => {
 	expect(String(w.browser.findText) === "wing" && w.game.index === 1, "a second search is kept after its pick");
 	w.browser.onAct("find");
 	expect(w.browser.findOn === true && String(w.browser.findText) === "wing", "a press on the field types on from the kept text");
-	expect(w.browser.onKey("cancel") === true && String(w.browser.findText) === "" && w.browser.findOn === false && same(w.shownIds(), ["3", "4", "5"]), "Esc in the field empties the search (" + JSON.stringify(w.shownIds()) + ")");
+	expect(w.browser.onKey("cancel") === true && String(w.browser.findText) === "" && w.browser.findOn === false && same(w.shownIds(), ["1", "2"]), "Esc in the field empties the search and the window is still the tab it was showing (" + JSON.stringify(w.shownIds()) + ")");
 });
 
 scenario("a press on a saved row keeps a Find text that filters the open tab", () => {
@@ -3627,12 +3628,18 @@ scenario("a pill for all tabs that names a maker lists that maker's parts of eve
 	w.reset();
 	const engine = w.reach().find((r) => String(r.name) === "Engine C");
 	w.browser.onAct("leaf", String(engine.id));
+	const held = w.lines().join(" | ");
+	const heldScroll = w.browser.scroll;
 	expect(w.game.index === 1 && w.offsets().length === 1 && w.game.placed.length === 0, "a press on one opens its tab with one category change and places nothing (index " + w.game.index + ", offsets " + JSON.stringify(w.offsets()) + ")");
 	expect(Number(w.list.selectedEntry.uFormID) === 33, "and the part is selected there (" + w.list.selectedEntry.uFormID + ")");
-	expect(same(w.lines(), ["Engine A", "Engine C", "[From Cockpits 1]", "Cockpit A", "[From Habs 1]", "Hab A"]), "the pill is still on: the new tab shows its own matches first, then the others' (" + w.lines().join(" | ") + ")");
+	expect(w.browser.rowSelected(engine) === true, "and that row is drawn selected while the pill stays on screen");
+	expect(String(w.browser.tabName) === "Habs" && w.lines().join(" | ") === held && w.browser.scroll === heldScroll, "the window stays on the pill it was showing (" + w.lines().join(" | ") + ")");
+	w.browser.onAct("leaf", String(engine.id));
+	expect(same(w.game.placed, [33]) && w.offsets().length === 1, "a second press on that row places it and sends no second category change (placed " + JSON.stringify(w.game.placed) + ")");
+	expect(String(w.browser.tabName) === "Habs" && w.lines().join(" | ") === held, "placing leaves the window where it was");
 	// Off again: the list is the tab's.
 	w.press("p1");
-	expect(same(w.lines(), ["Engine A", "Engine B", "Engine C"]) && w.status() === "", "with the pill off the list is the open tab's again");
+	expect(same(w.lines(), ["Hab A", "Hab B", "Hab C"]) && w.status() === "" && String(w.browser.tabName) === "Habs", "with the pill off the list is the tab the window was showing (" + w.lines().join(" | ") + ")");
 });
 
 scenario("the pill's scope and rules decide whether it reaches other tabs", () => {
@@ -4223,7 +4230,7 @@ scenario("a pick from the every-category results keeps them listed on a tab wher
 	expect(same(leafNames(w).sort(), ["Engine A", "Engine B", "Engine C"]), "Find lists the three engines from every category");
 	const hit = w.browser.leaves.find((r) => String(r.name) === "Engine B");
 	w.browser.onAct("leaf", String(hit.id));
-	expect(w.game.index === 1 && w.browser.pillScope() === true, "the pick opens Engines, where the pill is on");
+	expect(w.game.index === 1 && String(w.browser.tabName) === "Habs" && w.browser.pillScope() === false, "the pick opens Engines in the game and leaves the window on Habs, where that pill is off");
 	expect(w.browser.findPill === false && same(leafNames(w).sort(), ["Engine A", "Engine B", "Engine C"]) && w.browser.findListed() === true, "the results stay listed there: Find stays on the categories (" + w.lines().join(" | ") + ")");
 });
 
@@ -4821,6 +4828,7 @@ scenario("a From Habs row cannot open Habs when that tab is not on the ring", ()
 	w.reset();
 	w.browser.onAct("leaf", String(reach[0].id));
 	expect(w.game.tabs[w.game.index].name === "Habs" && String(w.browser.jumpHint || "") === "", "while Habs is on the ring the press opens it (" + w.game.tabs[w.game.index].name + ", hint " + w.browser.jumpHint + ")");
+	expect(String(w.browser.tabName) === "Habs (Stroud-Eklund)", "and the window stays on the tab it was showing (" + w.browser.tabName + ")");
 
 	// The ring now offers the Stroud tab and not base Habs, as a selected ship part
 	// can narrow it. The saved Habs list is still there.
@@ -4855,6 +4863,111 @@ scenario("a From Habs row cannot open Habs when that tab is not on the ring", ()
 	if (w.browser.lap != null) w.game.pump();
 	const names = (w.browser.ringList || []).map((t) => String(t.name));
 	expect(names.indexOf("Habs (Stroud-Eklund)") < 0 && names.indexOf("Habs") >= 0, "the rebuilt ring has Habs and not Habs (Stroud-Eklund) (" + names.join(", ") + ")");
+});
+
+scenario("a late category reply does not place an earlier part pick", () => {
+	const w = reachWorld();
+	w.add(deimosPill());
+	w.press("p1");
+	const engine = w.reach().find((r) => String(r.name) === "Engine C");
+	const cockpit = w.reach().find((r) => String(r.name) === "Cockpit A");
+	const held = w.lines().join(" | ");
+	w.game.sync = false;
+	w.reset();
+	w.browser.onAct("leaf", String(engine.id));
+	w.browser.onAct("leaf", String(cockpit.id));
+	w.game.pump();
+	expect(w.game.placed.length === 0, "the first reply does not place (placed " + JSON.stringify(w.game.placed) + ")");
+	w.game.pump();
+	expect(w.game.placed.length === 0 && String(w.browser.selId) === String(cockpit.formId), "the later pick is the one selected (selected " + w.browser.selId + ", placed " + JSON.stringify(w.game.placed) + ")");
+	expect(String(w.browser.tabName) === "Habs" && w.lines().join(" | ") === held, "and the window stayed on the pill (" + w.browser.tabName + ")");
+	w.game.hide();
+	w.game.deliver();
+	expect(w.game.placed.length === 0, "a reply after the palette closed places nothing");
+});
+
+// Click modes stay the same for a part of another category.
+scenario("a cross-category pick keeps the configured click mode", () => {
+	const w = reachWorld();
+	w.hub.partMenu = false;
+	w.hub.later = (fn) => fn();
+	w.hub.openPop = () => {};
+	w.add(deimosPill());
+	w.press("p1");
+	const engine = w.reach().find((r) => String(r.name) === "Engine C");
+	w.browser.onAct("leaf", String(engine.id));
+	expect(w.game.placed.length === 0 && String(w.browser.selId) === "33", "vanilla mode: the first press selects and places nothing");
+	w.browser.onAct("leaf", String(engine.id));
+	expect(same(w.game.placed, [33]), "vanilla mode: the next press places, as a same-tab press places when the menu is off");
+	const m = reachWorld();
+	m.hub.partMenu = true;
+	m.hub.later = (fn) => fn();
+	const menus = [];
+	m.env.HsbDialog.menuLater = (kit, hsb, title, items, cb) => { menus.push({ title, items, pick: (data) => cb("part", data) }); };
+	m.hub.openPop = () => {};
+	m.add(deimosPill());
+	m.press("p1");
+	const eng = m.reach().find((r) => String(r.name) === "Engine C");
+	m.browser.onAct("leaf", String(eng.id));
+	expect(m.game.placed.length === 0 && menus.length === 0, "menu mode: the first press selects and opens no menu");
+	m.browser.onAct("leaf", String(eng.id));
+	expect(m.game.placed.length === 0 && menus.length === 1 && menus[0].items.some((it) => it.data === "place") && menus[0].items.some((it) => it.data === "assign"), "menu mode: the next press opens Place and Assign and places nothing");
+	menus[0].pick("assign");
+	expect(m.game.placed.length === 0, "Assign does not place the part");
+
+	const f = makeWorld({ tabs: [
+		{ name: "Habs", parts: [part(1, "Hab A"), part(2, "Door Hab")] },
+		{ name: "Structural", parts: [part(3, "Wing Port"), part(4, "Door Frame"), part(5, "Door Shutter")] },
+	], start: 0, byIndex: true });
+	f.hub.partMenu = true;
+	f.hub.later = (fn) => fn();
+	const findMenus = [];
+	f.env.HsbDialog.menuLater = (kit, hsb, title, items, cb) => { findMenus.push({ items, pick: (data) => cb("part", data) }); };
+	f.hub.openPop = () => {};
+	f.game.show();
+	f.browser.onAct("cat", String(f.tile(["Structural"]).id));
+	f.browser.onAct("cat", String(f.tile(["Habs"]).id));
+	f.browser.onAct("find");
+	for (const ch of "door") f.browser.onChar(ch.charCodeAt(0));
+	f.browser.applyFind();
+	const hit = (f.browser.leaves || []).find((r) => String(r.formId) === "5");
+	f.browser.onAct("leaf", String(hit.id));
+	expect(f.game.placed.length === 0 && findMenus.length === 0, "Find, menu on: the first press on a hit of another tab selects and opens no menu");
+	f.browser.onAct("leaf", String(hit.id));
+	expect(f.game.placed.length === 0 && findMenus.length === 1 && findMenus[0].items.some((it) => it.data === "place") && findMenus[0].items.some((it) => it.data === "assign"), "Find, menu on: the next press opens Place and Assign");
+});
+
+scenario("the held window owns controller steps", () => {
+	const w = reachWorld();
+	w.add(deimosPill());
+	w.press("p1");
+	const engine = w.reach().find((r) => String(r.name) === "Engine C");
+	w.browser.onAct("leaf", String(engine.id));
+	expect(w.browser.sessionHeld === true, "the window is held after a cross-category pick");
+	const before = String(w.browser.selId);
+	const took = w.browser.keyStep(-1, false);
+	expect(took === true && String(w.browser.selId) !== before, "an Up step moves the visible selection (" + before + " -> " + w.browser.selId + ")");
+	expect(w.game.placed.length === 0, "the step places nothing");
+	expect(String(w.browser.tabName) === "Habs", "and the window stays on the pill");
+});
+
+scenario("a superseded category reply does not move the window", () => {
+	const w = reachWorld();
+	w.add(deimosPill());
+	w.press("p1");
+	const engine = w.reach().find((r) => String(r.name) === "Engine C");
+	const cockpit = w.reach().find((r) => String(r.name) === "Cockpit A");
+	w.game.sync = false;
+	w.browser.onAct("leaf", String(engine.id));
+	w.browser.onAct("leaf", String(cockpit.id));
+	w.game.pump();
+	w.game.pump();
+	const held = w.lines().join(" | ");
+	// A late reply for the superseded engines tab.
+	w.game.index = 1;
+	w.game.deliver();
+	expect(String(w.browser.tabName) === "Habs" && w.lines().join(" | ") === held, "the late reply leaves the window on the pill");
+	expect(String(w.browser.selId) === String(cockpit.formId) && w.game.placed.length === 0, "and the later pick stays selected, unplaced");
 });
 
 if (failed > 0) {
