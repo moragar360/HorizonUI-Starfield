@@ -36,7 +36,7 @@ function pin(snippet, msg) {
 }
 
 pin('private static const HZ_VERSION:String = "0.43.5.0";', "schema version is 0.43.5.0 (0.43.5 adds [Scanner] ScanReach) (= HZF::kVersion)");
-pin('private static const HZ_BUILD:String = "0.44.2.0";', "HUD build id is 0.44.2.0");
+pin('private static const HZ_BUILD:String = "0.44.3.0";', "HUD build id is 0.44.3.0");
 pin('lb.text = this.hzL("hud.hud_label.local_game","LOCAL");', "planet local row label is LOCAL");
 expect(src.indexOf("tf.text = this.hzFmtLocGame(uh,um,true);") < 0, "a missing local day is not drawn as LOCAL");
 pin("tf.text = this.hzFmtUT(uh,um);", "a missing local day uses the UT clock");
@@ -207,7 +207,8 @@ pin("if(since < 0) { this.hz41LocClear(); return false; }", "a backwards clock e
 	const perfNow = src.slice(src.indexOf("private function hzPerfNow"), src.indexOf("private function hzPerfResetN"));
 	expect(perfNow.indexOf("getTimer()") >= 0, "hzPerfNow uses unqualified getTimer");
 	expect(perfNow.indexOf("catch") >= 0 && perfNow.indexOf("new Date().getTime()") >= 0, "hzPerfNow falls back if getTimer throws");
-	expect(src.indexOf("getTimer(") === src.lastIndexOf("getTimer("), "getTimer( appears only in hzPerfNow");
+	const hudOnly = src.indexOf("// ===================== Horizon UI Scanner layer (HUD) =====================") >= 0 ? src.slice(0, src.indexOf("// ===================== Horizon UI Scanner layer (HUD) =====================")) : src;
+	expect(hudOnly.indexOf("getTimer(") === hudOnly.lastIndexOf("getTimer("), "getTimer( appears only in hzPerfNow");
 	expect(src.indexOf("flash.utils") < 0, "t37 HUD block has no flash.utils");
 }
 pin("c.visible = false;", "hide is visible only");
@@ -594,7 +595,7 @@ for (let i = 0; i < scopeFiles.length; i++) {
 	const loneCr = stripped.includes("\r");
 	if (wantCrlf) expect(hasCrlf && !loneLf && !loneCr, rel + " stays CRLF");
 	else expect((!hasCrlf && !loneCr && loneLf) || (hasCrlf && !loneLf && !loneCr), rel + " stays LF or a CRLF checkout");
-	expect(body.indexOf('private static const HZP_BUILD:String = "0.44.2.0";') >= 0, rel + " build is 0.44.2.0");
+	expect(body.indexOf('private static const HZP_BUILD:String = "0.44.3.0";') >= 0, rel + " build is 0.44.3.0");
 	expect(body.indexOf("private static const HZP_KEX:Number = 16;") >= 0, rel + " key cap adds 16");
 	expect(body.indexOf("ktw = this.hzpKeyW(kt,HZP_KEX);") >= 0, rel + " only the key field gets that extra");
 	expect(body.indexOf("var w:Number = this.hzpKeyW(t);") >= 0, rel + " the label slot does not get the key extra");

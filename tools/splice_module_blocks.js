@@ -40,6 +40,6 @@ splice("actionscript/imp/imp/scripts/HUDMessagesMenu.as", "actionscript/comms/hz
 splice("actionscript/imp/imp-Lrg/scripts/HUDMessagesMenu.as", "actionscript/comms/hzc_block.as", HZC_START, HZC_END, "__HZC_LRG__", "true");
 splice("actionscript/imp/dimp/scripts/DialogueMenu.as", "actionscript/comms/hzd_block.as", HZD_START, HZD_END, "__HZD_LRG__", "false");
 splice("actionscript/imp/dimp-Lrg/scripts/DialogueMenu.as", "actionscript/comms/hzd_block.as", HZD_START, HZD_END, "__HZD_LRG__", "true");
-splice("actionscript/imp/simp_monoclemenu/MonocleMenu.as", "actionscript/scanner/hzs_block.as", HZS_START, HZS_END, "__HZS_LRG__", "false");
-splice("actionscript/imp/simp_monoclemenu_lrg/MonocleMenu.as", "actionscript/scanner/hzs_block.as", HZS_START, HZS_END, "__HZS_LRG__", "true");
+splice("actionscript/imp/simp_monoclemenu/MonocleMenu.as", "actionscript/scanner/hzs_host.as", HZS_START, HZS_END, "__HZS_LRG__", "false");
+splice("actionscript/imp/simp_monoclemenu_lrg/MonocleMenu.as", "actionscript/scanner/hzs_host.as", HZS_START, HZS_END, "__HZS_LRG__", "true");
 console.log("module twins spliced");

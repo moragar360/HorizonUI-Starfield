@@ -27,7 +27,9 @@ function expect(cond, msg) { if (cond) { passed++; console.log("ok  " + msg); } 
 
 const rd = (f) => fs.readFileSync(path.join(root, f), "utf8").replace(/\r\n/g, "\n");
 const BLOCK = rd("actionscript/scanner/hzs_block.as");
+const HOSTBLK = rd("actionscript/scanner/hzs_host.as");
 const HOSTS = [["actionscript/imp/simp_monoclemenu/MonocleMenu.as", "false"], ["actionscript/imp/simp_monoclemenu_lrg/MonocleMenu.as", "true"]];
+const HUD = rd("actionscript/horizon_block.as");
 const AS = stripComments(BLOCK);
 const oldRes = readBase(root, BASE, "actionscript/scanner/hzs_block.as");
 report(oldRes, BASE, "scanner block", expect);
@@ -36,14 +38,16 @@ const OLD = oldRes.src != null ? stripComments(oldRes.src) : null;
 // ---------------------------------------------------------------- 1. splice + declarations
 for (const [f, lrg] of HOSTS) {
 	const host = rd(f);
-	const want = BLOCK.replace(/__HZS_LRG__/g, lrg);
-	expect(host.indexOf(want.replace(/\n$/, "")) >= 0, path.basename(path.dirname(f)) + ": the scanner block is spliced unchanged (HZS_LRG = " + lrg + ")");
+	const want = HOSTBLK.replace(/__HZS_LRG__/g, lrg);
+	expect(host.indexOf(want.replace(/\n$/, "")) >= 0, path.basename(path.dirname(f)) + ": the thin scanner host is spliced unchanged (HZS_LRG = " + lrg + ")");
+	expect(host.indexOf("hzsDrawPanel") < 0, path.basename(path.dirname(f)) + ": the scanner movie does not carry the drawing panels");
 	expect(fs.readFileSync(path.join(root, f), "utf8").indexOf("\r\n") >= 0, path.basename(path.dirname(f)) + ": the host keeps its CRLF line ends");
 	// the movie is made again for every open: the game never sets isMenuClosing back (why the open frame need not re-read)
 	expect((host.match(/isMenuClosing\s*=\s*false/g) || []).length === 0 && /private var isMenuClosing:Boolean = false;/.test(host), path.basename(path.dirname(f)) + ": isMenuClosing is only ever set to true (a closed scanner movie is not reused)");
 }
 {
-	const host = stripComments(rd(HOSTS[0][0]));
+	expect(HUD.indexOf(BLOCK.replace(/__HZS_LRG__/g, "HZ_SCALE > 1").replace(/\n$/, "")) >= 0, "the drawing block is spliced into the persistent HUD source");
+	const host = stripComments(HUD);
 	const decl = new Set();
 	for (const m of host.matchAll(/(?:var|const|function)\s+(hzs\w+)/g)) decl.add(m[1]);
 	for (const m of host.matchAll(/function\s+get\s+(\w+)/g)) decl.add(m[1]);
@@ -137,7 +141,7 @@ const CONST = { HZS_SCALE: 1, HZS_MINPX: 13, HZS_WHITE: 0xFFFFFF, HZS_LABEL: 0xC
 // the block's own plain number constants (sizes, radii, colors) fill in any the list above does not set
 for (const m of AS.matchAll(/private static const (HZS_\w+):(?:Number|uint|int) = (0x[0-9A-Fa-f]+|-?[0-9.]+);/g)) if (!(m[1] in CONST)) CONST[m[1]] = Number(m[2]);
 function host(src, names, extra) {
-	const G = Object.assign({ Sprite, TextField, TextFormat, Point, Rectangle, TextFieldAutoSize: { LEFT: "left" }, Math, String, Number, isNaN: (v) => Number.isNaN(Number(v)), int: (v) => Number(v) | 0, uint: (v) => Number(v) >>> 0,
+	const G = Object.assign({ Sprite, TextField, TextFormat, Point, Rectangle, TextFieldAutoSize: { LEFT: "left" }, flash: { text: { TextFieldAutoSize: { LEFT: "left" } } }, Math, String, Number, isNaN: (v) => Number.isNaN(Number(v)), int: (v) => Number(v) | 0, uint: (v) => Number(v) >>> 0,
 		hzVals: (o) => (o == null ? [] : Array.isArray(o) ? o.slice() : Object.keys(o).map((k) => o[k])), isTf: (o) => !!(o && o.__tf), stage: { stageWidth: 1920, stageHeight: 1080 }, getTimer: () => 0 }, CONST);
 	const h = Object.assign({ hzsS: { TextScale: 1 }, hzsTextA: 1, hzsTk: 1, hzsFontLib: 1, hzsCfgRev: 1, hzsVrRev: 1, hzsTPc: null, hzsTPi: 0, hzsTPMade: 0, hzsTPNew: 0,
 		hzsFontText: (s) => s,
@@ -247,7 +251,8 @@ function scanHost(src, isNew, extra) {
 	const h = host(src, names, Object.assign({ hzsP: P, hzsC: { ScanUnits: 0 }, hzsOn: () => true, hzsFD: null, hzsL: { globalToLocal: (q) => new Point(q.x, q.y) }, ScanMapMarkerHolder_mc: null,
 		hzsVr: { x: 0, y: 0, left: 0, top: 0, right: 1920, bottom: 1080, width: 1920, height: 1080 }, hzsMarkSig: "", hzsCmpSig: "", hzsRetSig: "", hzsHead: 0, hzsGot: { cmp: 1 },
 		hzsMarkName: (o) => String(o.n || ""), hzsMarkIcon: (o) => String(o.ic || "hex"), hzs41Own: (o) => String(o.own || ""), hzsCmpOn: () => false, hzsK: () => 1, hzsCmpMarks: () => "", hzsCmpMarkList: () => [],
-		hzsMTag: function () { return this.__tag || null; }, CurrentPickRefType: 1, PICK_TYPE_NONE: 0 }, extra || {}));
+		hzsMTag: function () { return this.__tag || null; }, CurrentPickRefType: 1, PICK_TYPE_NONE: 0,
+		hzsHostLive: true, hzsPickType: () => 1, hzsPickNone: () => 0 }, extra || {}));
 	return h;
 }
 function both(fn, steps, label, skip) {
@@ -350,7 +355,7 @@ if (OLD) {
 	const SOC = ["hzsDrawPanel", "hzsDSocial", "hzsSection", "hzsGs", "hzsRight", "hzsDur", "hzsKeycap", "hzsKeyOf"];
 	const mkS = (src, isNew) => {
 		const P = { Social: new Sprite() };
-		return host(src, (isNew ? NEW_T : OLD_T).concat(SOC), { hzsP: P, hzsSig: {}, hzsSz: {}, hzsK: () => 1, hzsTitle: () => false, hzsMSocial: function () { return this.__soc; }, hzsCard: (g, w, h2, r, stripe, ring, ringA) => { g.ops.push(["card", w, h2, r, stripe, ring === undefined ? 0xFFFFFF : ring, ringA === undefined ? 0.1 : ringA]); } });
+		return host(src, (isNew ? NEW_T.concat(["hzsMeasSpr"]) : OLD_T).concat(SOC), { hzsP: P, hzsSig: {}, hzsSz: {}, hzsK: () => 1, hzsTitle: () => false, hzsMeas: null, hzsMSocial: function () { return this.__soc; }, hzsCard: (g, w, h2, r, stripe, ring, ringA) => { g.ops.push(["card", w, h2, r, stripe, ring === undefined ? 0xFFFFFF : ring, ringA === undefined ? 0.1 : ringA]); } });
 	};
 	const Object_ = (o) => o;
 	const keyB = (amt, key, lab) => ({ acc: 0, amt, key, lab, font: null });
@@ -406,7 +411,7 @@ if (OLD) {
 	// every place that drops the drawn signatures also asks for an event walk
 	const sigResets = AS.split("\n").filter((l) => /this\.hzsSig = \{\};/.test(l));
 	const ok = AS.split("\n").every((l, i, a) => !/this\.hzsSig = \{\};/.test(l) || /this\.hzsDirty = true/.test(l) || /this\.hzsDirty = true/.test(a[i + 1] || ""));
-	expect(sigResets.length === 3 && ok, "poll: all three signature resets come with hzsDirty (settings, font, screen)");
+	expect(sigResets.length >= 3 && ok, "poll: every signature reset comes with hzsDirty (settings, font, screen, close)");
 	// the bioscan / planet models read only event data (no pick, button bar or marker list)
 	for (const n of ["hzsMPlanet", "hzsMBioscan", "hzsHazards", "hzsTraitState", "hzsShowPlanetInfo", "hzsClock"]) {
 		const b = fnText(AS, n).body;
@@ -419,15 +424,16 @@ if (OLD) {
 	let reads = 0, now = 0;
 	const h = host(AS, ["hzsOnOpened"], { hzsReading: false, hzsReadT: -1, hzsOpenReads: 0, hzsRead() { reads++; } });
 	h.__w.getTimer = () => now;
+	h.hzsHudOpen = function () {};
 	h.hzsReading = true; h.hzsOnOpened();
 	expect(reads === 0, "open: no read while the start read is still running");
 	h.hzsReading = false; h.hzsReadT = 100; now = 400; h.hzsOnOpened();
 	expect(reads === 0, "open: no second read right after the start read finished");
 	now = 100 + 3000; h.hzsOnOpened();
-	expect(reads === 1, "open: a movie whose last read is 3 s old reads again (a movie kept across opens)");
+	expect(reads === 0, "open: the persistent HUD layer does not read settings again");
 	h.hzsReadT = -1; h.hzsOnOpened();
-	expect(reads === 2, "open: no read yet at all: it reads");
-	expect(/this\.hzsReadT = getTimer\(\);/.test(fnText(AS, "hzsOnIni").body) && /this\.hzsRead\(\);/.test(fnText(AS, "hzsInit").body), "open: the start read still runs and stamps its finish");
+	expect(reads === 0, "open: the open frame never starts a settings read");
+	expect(!/this\.hzsRead\(\);/.test(fnText(AS, "hzsInit").body) && !/this\.hzsRead\(\);/.test(fnText(AS, "hzsOnOpened").body), "open: neither HUD ready nor the open frame reads the settings files");
 }
 
 // ---------------------------------------------------------------- static: pooled containers only get children from hzsT
@@ -436,11 +442,11 @@ if (OLD) {
 	const adders = fns.filter((n) => /\.addChild(At)?\(/.test(fnText(AS, n).body));
 	expect(same(adders.sort(), ["hzsDrawMarks", "hzsDrawRet", "hzsInit", "hzsMkSlot", "hzsT"].sort()), "pool: only hzsT adds children to panels, the compass, the pill and the tag (" + adders.join(", ") + ")");
 	const removers = fns.filter((n) => /\.removeChild(At)?\(/.test(fnText(AS, n).body));
-	expect(same(removers.sort(), ["hzsClr", "hzsT", "hzsTPEnd"].sort()), "pool: only hzsT, hzsTPEnd and hzsClr remove children (" + removers.join(", ") + ")");
+	expect(same(removers.sort(), ["hzsClr", "hzsMeasSpr", "hzsT", "hzsTPEnd"].sort()), "pool: only hzsT, hzsTPEnd, hzsClr, and the reused measure sprite remove children (" + removers.join(", ") + ")");
 	const movers = fns.filter((n) => /\.(setChildIndex|swapChildren|swapChildrenAt)\(/.test(fnText(AS, n).body));
 	const bio = fnText(AS, "hzsDBio").body; const si = bio.indexOf("p.setChildIndex(ct");
 	expect(same(movers, ["hzsDBio"]) && si > 0 && !/hzsT\(|hzsKeycap\(|hzsSection\(/.test(bio.slice(si)), "pool: the one reorder (scan complete chip on top) is the last field of its pass, so it moves nothing");
-	expect(!/\.hzsT\(p,String\(b\.key\)/.test(fnText(AS, "hzsDSocial").body) && /var kw:TextField = this\.hzsT\(new Sprite\(\),String\(b\.key\)/.test(fnText(AS, "hzsDSocial").body), "Social: the key prompt is measured on a throwaway sprite, not on the card");
+	expect(!/\.hzsT\(p,String\(b\.key\)/.test(fnText(AS, "hzsDSocial").body) && /var kw:TextField = this\.hzsT\(this\.hzsMeasSpr\(\),String\(b\.key\)/.test(fnText(AS, "hzsDSocial").body), "Social: the key prompt is measured on the reused sprite, not on the card");
 	const dp = fnText(AS, "hzsDrawPanel").body;
 	expect(/if\(m == null\) \{ this\.hzsClr\(p\);/.test(dp) && /this\.hzsTPBegin\(p\);/.test(dp) && /this\.hzsTPEnd\(\);\s*\n\s*this\.hzsTk = 1;/.test(dp), "pool: the panels open a text pass after the empty check and close it after drawing");
 	expect(!/probe/.test(fnText(AS, "hzsDrawMarks").body) && !/probe/.test(fnText(AS, "hzsDrawRet").body) && !/probe/.test(fnText(AS, "hzsDrawCompassIfMoved").body), "markers, reticle and compass measure their own fields (no probe copies)");

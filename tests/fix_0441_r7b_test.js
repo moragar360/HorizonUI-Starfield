@@ -8,9 +8,11 @@
 // Round 7d: the person's span covers the body on either side of the hover point (feet, chest or head).
 // Round 7c: the person's aim gate is kept (card and tag); the scan distance retests it, and a new person with no hover
 // point since the previous pick is not judged by the previous target's point.
+// 0.44.3: the scanner no longer closes the game's item card or container list (MonocleMenu_StopContainerView). That
+// card carries TAKE and TRANSFER in the scanner. The stale-point rule that kept later names is unchanged.
 // HZ_FIX_REV=<rev> reads the sources from that git revision (edeab0e, 7ede440 and b912f3c must fail).
 // Run: node tests/fix_0441_r7b_test.js
-// Author: Moragar. Last modified: 2026-12-07.
+// Author: Moragar. Last modified: 2026-12-17.
 "use strict";
 
 const fs = require("fs");
@@ -61,13 +63,15 @@ function scanner() {
 		hzsPickMarkName: () => "", hzsPickDisc: () => true, hzsDist: (d) => d + " m", hzsSer: (m) => (m == null ? "~" : JSON.stringify(m)),
 		hzsClr() {}, hzsTPBegin() {}, hzsTPEnd() {}, hzsK: () => 1, hzsKeyOf: (n) => n, hzsInfoLine: (s) => s, hzsNum: (n) => String(n),
 		hzsBtnInfo: () => ({ vis: false, en: false, key: "", lab: "", font: "" }),
+		hzsHostLive: true, hzsPickType() { return this.CurrentPickRefType; }, hzsPickNone: () => 0, hzsPickRes: () => 1, hzsPickFlo: () => 2, hzsPickFau: () => 3, hzsPickNpc: () => 4, hzsPickMrk: () => 6,
+		hzsSocialScan() { return this.bDoingSocialScan === true; }, hzsHasBounty() { return this.bPickHasBounty === true; }, hzsBountyAcc() { return this.bPickBountyAccepted === true; }, hzsSpellSel: () => -1,
 		hzsDSocial(p, m) { p.drawnN = m.n; return [312, 61]; },
 		hzsDInfo(p, m) { p.drawnN = m.n; return [340, 146]; },
 	});
 	h.hzsOn = (k) => k === "ScanShowWorldTags" || k === "ScanShowInfo" || k === "ScanShowMode";
 	h.BSUIDataManager = { dispatchEvent: (ev) => { h.lootStops.push(ev.type); } };
 	for (const n of ["hzsOnRoll", "hzsOnActAim", "hzsAimFromPick", "hzsAimNear", "hzsAimLift", "hzsAimBody", "hzsAimApply",
-		"hzsOnPD", "hzsOnFD", "hzsOnPickApplied", "hzsCloseLoot", "hzsSocialOn", "hzsPickSettled", "hzs51PickLive",
+		"hzsOnPD", "hzsOnFD", "hzsOnPickApplied", "hzsSocialOn", "hzsPickSettled", "hzs51PickLive",
 		"hzsMTag", "hzsMSocial", "hzsMMode", "hzsMInfo", "hzsDrawPanel"]) R.bind(h, HZS, n);
 	// older revisions carry the person-name memory and the tag skip: bind them so those revisions run to the end
 	for (const n of ["hzsSocRemember", "hzsSocKey", "hzsSocShownFor"]) { if (R.fnText(HZS, n)) R.bind(h, HZS, n); }
@@ -248,15 +252,15 @@ block("other picks keep the aim gate", () => {
 	expect(stuck.hzsAim === true && stuck.hzsP.Tag.visible && stuck.tagName === "DEAD SPACER", "the next object is not judged by the loot-box point");
 	const box = scanner();
 	box.pick({ uPickRefType: 7, sName: "First Aid Box", uFormID: 1, uHandle: 2 });
-	expect(box.lootStops.length === 1 && box.lootStops[0] === "MonocleMenu_StopContainerView", "a container pick closes the vanilla loot box");
+	expect(box.lootStops.length === 0, "a container pick leaves the game's container list open (no StopContainerView)");
 	const who = scanner();
 	who.pick(personPick());
-	expect(who.lootStops.length === 0, "a person pick does not close a loot box");
+	expect(who.lootStops.length === 0, "a person pick sends no StopContainerView");
 	const loose = scanner();
 	loose.pick({ uPickRefType: 8, sName: "Med Pack", uFormID: 3, uHandle: 4, bUseItemCard: true });
-	expect(loose.lootStops.length === 1, "a loose item that uses the item card closes the vanilla loot box");
+	expect(loose.lootStops.length === 0, "a loose item that uses the item card keeps the game's item card (no StopContainerView)");
 	// A normal open already read settings in hzsInit, a few frames before this frame, so both early
-	// returns are live. The loot box still closes. The settings files are not opened again.
+	// returns are live. Nothing is closed. The settings files are not opened again.
 	const opened = scanner();
 	R.bind(opened, HZS, "hzsOnOpened");
 	opened.HZS_REREAD_MS = 3000;
@@ -264,17 +268,18 @@ block("other picks keep the aim gate", () => {
 	opened.getTimer = () => opened.now;
 	let reads = 0;
 	opened.hzsRead = () => { reads++; };
+	opened.hzsHudOpen = () => {};
 	opened.CurrentPickRefType = 7;
 	opened.hzsReading = true;
 	opened.hzsReadT = 100;
 	opened.hzsOpenReads = 0;
 	opened.hzsOnOpened();
-	expect(opened.lootStops.length === 1 && opened.lootStops[0] === "MonocleMenu_StopContainerView", "open while a settings read is running still closes the loot box");
+	expect(opened.lootStops.length === 0, "open while a settings read is running leaves the container list open");
 	expect(reads === 0 && opened.hzsOpenReads === 0, "open while a settings read is running does not start another read");
 	opened.lootStops.length = 0;
 	opened.hzsReading = false;
 	opened.hzsOnOpened();
-	expect(opened.lootStops.length === 1 && opened.lootStops[0] === "MonocleMenu_StopContainerView", "open inside the reread window still closes the loot box");
+	expect(opened.lootStops.length === 0, "open inside the reread window leaves the container list open");
 	expect(reads === 0 && opened.hzsOpenReads === 0, "open inside the reread window does not start another read");
 });
 
@@ -287,14 +292,17 @@ block("source", () => {
 	expect(/"n":who/.test(body(HZS, "hzsMSocial")), "the person card model carries the name");
 	expect(!NO_POLL.test(body(HZS, "hzsMTag") + body(HZS, "hzsMSocial") + body(HZS, "hzsDrawRet") + body(HZS, "hzsDrawPanel")), "no bounds, timers or frame handlers added");
 	expect(body(HZS, "hzsTick").indexOf("hzsAim") < 0, "the frame tick still does not run the aim check");
+	expect(R.fnText(HZS, "hzsCloseLoot") == null && HZS.indexOf("STOP_CONTAINER_VIEW") < 0 && HZS.indexOf("StopContainerView") < 0, "0.44.3: the scanner block sends no StopContainerView (hzsCloseLoot is gone)");
+	expect(/if\(idNew && !this\.hzsRollFresh\) \{ this\.hzsAimStale = true; this\.hzsAim = true; this\.hzsRetSig = null; \}/.test(body(HZS, "hzsOnPickApplied")), "the missing-name fix stays: a new pick is not judged by an older hover point");
 	if (!REV) {
 		const blk = fs.readFileSync(path.join(root, "actionscript/scanner/hzs_block.as"), "utf8").replace(/\r\n/g, "\n");
 		const S = "      // ===================== Horizon UI Scanner (monoclemenu) =====================";
 		const E = "      // =================== end shared settings reader ===================";
 		for (const [rel, lrg] of [["actionscript/imp/simp_monoclemenu/MonocleMenu.as", "false"], ["actionscript/imp/simp_monoclemenu_lrg/MonocleMenu.as", "true"]]) {
 			const t = fs.readFileSync(path.join(root, rel), "utf8").replace(/\r\n/g, "\n");
-			const want = blk.slice(blk.indexOf(S), blk.indexOf(E) + E.length).split("__HZS_LRG__").join(lrg);
-			expect(t.indexOf(want) > 0, rel.split("/")[2] + " carries the block exactly (spliced)");
+			const hostBlk = fs.readFileSync(path.join(root, "actionscript/scanner/hzs_host.as"), "utf8").replace(/\r\n/g, "\n");
+			const want = hostBlk.slice(hostBlk.indexOf(S), hostBlk.indexOf(E) + E.length).split("__HZS_LRG__").join(lrg);
+			expect(t.indexOf(want) > 0, rel.split("/")[2] + " carries the thin host exactly (spliced)");
 		}
 	}
 });

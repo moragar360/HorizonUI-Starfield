@@ -2307,7 +2307,7 @@ expect(as.indexOf('this.hz34Sz("Watch")') >= 0, "F11 has a watch size row");
 expect(placeBody.indexOf('hzLayHas("Watch")') >= 0, "a saved watch position is detected");
 expect(as.indexOf("function hz43ApplyHome") >= 0 && as.indexOf("function hz43ApplySaved") >= 0, "home and saved placement are separate");
 expect(preset.indexOf("WatchStyle=0") >= 0 && preset.indexOf("CrosshairRule=0") >= 0, "Moragar's Choice sets both rules to the default");
-expect(preset.indexOf("WatchX") < 0 && preset.indexOf("WatchY") < 0, "Moragar's Choice does not move the watch");
+expect(preset.indexOf("WatchX=L-40") >= 0 && preset.indexOf("WatchY=B-40") >= 0, "Moragar's Choice moves the watch to L-40 / B-40");
 
 // ---- r8: the scan-state watch pieces (user r7 test, 2026-11-10 18:49). The game's LocalEnvironmentData handler plays
 // FadeInPlanetInfo on the scan edge; that span adds UNNAMED art directly under BottomLeftGroup_mc, centered on the native
@@ -3164,7 +3164,7 @@ expect(preset.indexOf("WatchX") < 0 && preset.indexOf("WatchY") < 0, "Moragar's 
 	const cm1 = mkClr(mN1); cm1.hz40Clear(false);
 	expect(cm1.n.a === 0 && cm1.n.f === 0, "r9b mutant (N-1 syncs removed): the art stays in its scan state, so the N-1 check above FAILS on it");
 	const fr = funcBody(as, "hz40Frame");
-	expect((fr.match(/this\.hz40Clear\(false\)/g) || []).length === 2 && /\(this\.hz40Hide \|\| this\.hz40Scan\)\) \{ this\.hz40Scan = false;/.test(fr), "r9b N-1: the two safety-net callers are unchanged (guarded by hide / scan, which they clear: one call per event)");
+	expect((fr.match(/this\.hz40Clear\(false\)/g) || []).length === 2 && /\(this\.hz40Hide \|\| this\.hz40Scan\)/.test(fr) && /this\.hz40Scan = false;/.test(fr), "r9b N-1: the two safety-net callers are unchanged (guarded by hide / scan, which they clear: one call per event)");
 
 	// 6. N-3: a new BottomLeftGroup instance: the late listener re-orders itself once
 	const mkEnv = (src) => {

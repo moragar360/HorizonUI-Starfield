@@ -18,8 +18,7 @@ const path = require("path");
 const root = path.join(__dirname, "..");
 const rd = (p) => fs.readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 const SCAN = [process.env.HZS_AS || path.join(root, "actionscript", "scanner", "hzs_block.as"),
-	path.join(root, "actionscript", "imp", "simp_monoclemenu", "MonocleMenu.as"),
-	path.join(root, "actionscript", "imp", "simp_monoclemenu_lrg", "MonocleMenu.as")];
+	path.join(root, "actionscript", "horizon_block.as")];
 const COMMS = [process.env.HZC_AS || path.join(root, "actionscript", "comms", "hzc_block.as"),
 	path.join(root, "actionscript", "imp", "imp", "scripts", "HUDMessagesMenu.as"),
 	path.join(root, "actionscript", "imp", "imp-Lrg", "scripts", "HUDMessagesMenu.as")];
@@ -69,11 +68,11 @@ function bind(h, src, names, G) {
 
 // ---- 1. scanner ----
 SCAN.forEach((file, fi) => {
-	const tag = ["hzs_block", "MonocleMenu", "MonocleMenu_lrg"][fi];
+	const tag = ["hzs_block", "horizon_block"][fi];
 	const src = rd(file);
 	const tick = codeOnly(fnText(src, "hzsTick").body);
 	expect(!/hzsRead\(/.test(tick) && tick.indexOf("hzsPollT") < 0 && tick.indexOf("2000") < 0, tag + ": the frame tick never re-reads the settings (no 2 s poll)");
-	expect(/this\.hzsRead\(\);/.test(fnText(src, "hzsOnOpened").body) && /this\.hzsRead\(\);/.test(fnText(src, "hzsInit").body), tag + ": settings are still read at start and on every open");
+	expect(!/this\.hzsRead\(\);/.test(fnText(src, "hzsOnOpened").body) && !/this\.hzsRead\(\);/.test(fnText(src, "hzsInit").body), tag + ": the HUD layer does not read settings at start or on open");
 	expect(src.indexOf("hzsCfgSig") < 0 && src.indexOf("hzsVrSig") < 0, tag + ": no config or visible-rect signature string is kept");
 	const sites = ["hzsDrawCompassIfMoved", "hzsDrawRet", "hzsDrawMarks"].map((n) => codeOnly(fnText(src, n).body));
 	expect(sites.every((b) => b.indexOf("this.hzsCfgRev") >= 0) && sites[0].indexOf("this.hzsVrRev") >= 0 && sites[1].indexOf("this.hzsVrRev") >= 0,
@@ -178,7 +177,7 @@ COMMS.forEach((file, fi) => {
 {
 	const one = (files, n) => files.map((p) => fnText(rd(p), n).body);
 	let same = true;
-	for (const n of ["hzsTick", "hzsOnIni", "hzsUpdVr", "hzsSer", "hzsDrawRet", "hzsDrawMarks", "hzsDrawCompassIfMoved"]) { const b = one(SCAN, n); if (b[0] !== b[1] || b[0] !== b[2]) { same = false; console.error("  differs: " + n); } }
+	for (const n of ["hzsTick", "hzsOnIni", "hzsUpdVr", "hzsSer", "hzsDrawRet", "hzsDrawMarks", "hzsDrawCompassIfMoved"]) { const b = one(SCAN, n); if (b[0] !== b[1]) { same = false; console.error("  differs: " + n); } }
 	for (const n of ["hzcApply", "hzcIniSaved", "hzcOnIniTxt", "hzcReload"]) { const b = one(COMMS, n); if (b[0] !== b[1] || b[0] !== b[2]) { same = false; console.error("  differs: " + n); } }
 	expect(same, "every changed function is the same text in the block and both movie copies");
 }

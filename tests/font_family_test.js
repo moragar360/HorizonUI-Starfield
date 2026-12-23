@@ -1,9 +1,9 @@
 // Purpose: F11 APPEARANCE FONT is one dropdown. FontFace 0/1/2/3 and [Style]
 // Font= still load and save; the row maps both keys to Game / Exo2 / Saira /
-// Horizon Stellar / Titillium / Roboto / Semi. Aliases are fontconfig maps, not a
+// Horizon Stellar / Titillium / Horizon Aerospace / Roboto / Semi. Aliases are fontconfig maps, not a
 // second SWF load. Pins section 13 (no new poll / timer / UI-thread font I/O).
 // Run: node tests/font_family_test.js
-// Author: Moragar. Last modified: 2026-11-28.
+// Author: Moragar. Last modified: 2026-12-15.
 "use strict";
 const fs = require("fs");
 const path = require("path");
@@ -43,14 +43,14 @@ const fomod = rd("fomod/ModuleConfig.xml");
 const cfg = rd("Interface/HorizonUI/fonts/fontconfig_horizon_families.txt");
 const en = JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/en.json"));
 
-expect(/HZ_FONT_FAM_IDS:Array = \["Exo2","Saira","HorizonStellar","Titillium"\]/.test(as),
-	"Font family ids are Exo2 / Saira / Horizon Stellar / Titillium");
-expect(/HZ_FONT_FAM_NAMES:Array = \["EXO 2","SAIRA","HORIZON STELLAR","TITILLIUM WEB"\]/.test(as),
-	"Font family labels keep the SIL names");
+expect(/HZ_FONT_FAM_IDS:Array = \["Exo2","Saira","HorizonStellar","Titillium","HorizonAerospace"\]/.test(as),
+	"Font family ids are Exo2 / Saira / Horizon Stellar / Titillium / Horizon Aerospace");
+expect(/HZ_FONT_FAM_NAMES:Array = \["EXO 2","SAIRA","HORIZON STELLAR","TITILLIUM WEB","HORIZON AEROSPACE"\]/.test(as),
+	"Font family labels keep the font names");
 expect(/HZ_FONT_IDS:Array = \[1,2,0,3\]/.test(as),
 	"FontFace 0/1/2/3 stay (game / Horizon family / Roboto / game semibold)");
-expect(/HZ_FONT_PICK_IDS:Array = \["Game","Exo2","Saira","HorizonStellar","Titillium","Roboto","Semi"\]/.test(as),
-	"unified FONT tokens cover Game, the four Horizon families, Roboto, and Semi");
+expect(/HZ_FONT_PICK_IDS:Array = \["Game","Exo2","Saira","HorizonStellar","Titillium","HorizonAerospace","Roboto","Semi"\]/.test(as),
+	"unified FONT tokens cover Game, the five Horizon families, Roboto, and Semi");
 expect(/public var hzFontFam:String = "Exo2"/.test(as), "HUD default family is Exo2");
 expect(/Font=Exo2/.test(ini), "default.ini [Style] Font=Exo2");
 expect(/FontFace=1/.test(ini), "default.ini FontFace=1 (Exo 2)");
@@ -67,8 +67,8 @@ expect(/s == "orbitron" \|\| s == "horizonstellar"/.test(fam) && /return "Horizo
 	"Font=Orbitron and Font=HorizonStellar both load as Horizon Stellar; a save writes HorizonStellar");
 const base = fnText(as, "hzFontHorizonBase").body;
 expect(/\$Horizon_Font_Saira/.test(base) && /\$Horizon_Font_Stellar/.test(base)
-	&& /\$Horizon_Font_Titillium/.test(base) && /return "\$Horizon_Font"/.test(base),
-	"FontFace 1 aliases are $Horizon_Font plus Saira / Horizon Stellar / Titillium");
+	&& /\$Horizon_Font_Titillium/.test(base) && /\$Horizon_Font_Aerospace/.test(base) && /return "\$Horizon_Font"/.test(base),
+	"FontFace 1 aliases are $Horizon_Font plus Saira / Horizon Stellar / Titillium / Horizon Aerospace");
 const name = fnText(as, "hzFontName").body;
 expect(/hzFontHorizonBase/.test(name) && /base != "\$Horizon_Font" && this\.hzFontProbe\("\$Horizon_Font"\)/.test(name),
 	"a missing family falls back to Exo 2 then the game font");
@@ -103,25 +103,24 @@ expect(/function hzFontFamLive/.test(as) && /HZ_FONT_FALLBACK/.test(fnText(as, "
 	&& /return "Saira"/.test(fnText(as, "hzFontFamLive").body)
 	&& !/return "Exo2"/.test(fnText(as, "hzFontFamLive").body),
 	"uncovered Font= live-falls back to Saira then Titillium, not Exo 2 blindly");
-expect(/function hzFontText/.test(as) && /hzFontLive != "HorizonStellar"/.test(fnText(as, "hzFontText").body)
-	&& !/hzFontFamLive\(\)/.test(fnText(as, "hzFontText").body),
-	"punctuation substitution reads the cached live family, not a coverage resolve");
-expect(/t\.text = this\.hzFontText\(txt\)/.test(fnText(as, "hzT").body)
-	&& /full = this\.hzFontText\(full\)/.test(fnText(as, "hzFitText").body)
-	&& /t\.text = this\.hzFontText\(txt\)/.test(fnText(as, "hzWT").body),
-	"Horizon Stellar substitution is at set-text time (hzT / hzWT / hzFitText)");
-expect(/hzCmpCenter\.text = HZ_CARD\[idx\] \+ " " \+ this\.hzMid/.test(as),
-	"compass ticks use a cached hzMid, not hzFontText");
+for (const [rel, src] of [["horizon_block.as", as], ["hz51_insert.as", insert], ["hzc_block.as", hzc], ["hzd_block.as", hzd], ["hzs_block.as", hzs], ["hzq_main.as", hzq]]) {
+	expect(!/FontText\(/.test(src) && !/HZ_ORB_(FROM|TO)/.test(src),
+		rel + ": no punctuation substitution; strings render as written");
+}
+expect(/t\.text = txt;/.test(fnText(as, "hzT").body) && /t\.text = txt;/.test(fnText(as, "hzWT").body),
+	"hzT / hzWT set the localized string unchanged");
+expect(/hzCmpCenter\.text = HZ_CARD\[idx\] \+ " \\u00B7 " \+ ds/.test(as),
+	"compass ticks use the real middle dot in every family");
 {
 	const i = as.indexOf("this.hzCmpCenter.text = HZ_CARD");
 	expect(i >= 0 && as.slice(i, i + 160).indexOf("hzFontText") < 0,
 		"compass heading assign does not walk the string");
 }
-expect(/private var hzMid:String/.test(as) && /private function hzDot\(d:Sprite, col:uint\)/.test(as),
-	"middot cache is hzMid; status-dot painter stays hzDot");
+expect(!/hzMid/.test(as) && /private function hzDot\(d:Sprite, col:uint\)/.test(as),
+	"no middot cache is needed; status-dot painter stays hzDot");
 expect(!/this\.hzDot\s*=/.test(as), "painter slot is never assigned a string");
 expect(/function hzFontApply/.test(as) && /hzFontApply\(\)/.test(fnText(insert, "hzSetL10n").body),
-	"language apply refreshes the live family and hzMid once");
+	"language apply refreshes the live family once");
 expect(/this\.hzFontApply\(\);/.test(fnText(as, "hzOnIni").body),
 	"INI load resolves the live family once after the whole file");
 expect(/if\(fontDirty\) \{ this\.hzFontApply\(\); \}/.test(fnText(as, "hzSetLive").body)
@@ -133,13 +132,12 @@ expect(!/hzFontFamLive\(\)/.test(fnText(as, "hzFontHorizonBase").body)
 expect(/hz51FontUnavailNote/.test(fnText(as, "hz30FontRows").body)
 	&& /Using \{font\}/.test(fnText(as, "hz51FontUnavailNote").body),
 	"uncovered FONT note names the cached live face");
-expect(/HZ_FONT_COVER:Object/.test(as) && /HZ_ORB_FROM:Array/.test(as),
+expect(/HZ_FONT_COVER:Object/.test(as) && !/HZ_ORB_FROM:Array/.test(as),
 	"HUD carries the generated coverage table");
 expect(/function hzcFontFamLive/.test(hzc) && /function hzdFontFamLive/.test(hzd)
 	&& /function hzsFontFamLive/.test(hzs) && /function hzqFontFamLive/.test(hzq),
 	"modules live-resolve Font= from the same table");
-expect(/function hzcFontApply/.test(hzc) && /hzcFontLive != "HorizonStellar"/.test(fnText(hzc, "hzcFontText").body)
-	&& /function hzsFontApply/.test(hzs) && /hzsFontLive != "HorizonStellar"/.test(fnText(hzs, "hzsFontText").body)
+expect(/function hzcFontApply/.test(hzc) && /function hzsFontApply/.test(hzs)
 	&& /function hzdFontApply/.test(hzd) && /function hzqFontApply/.test(hzq),
 	"modules cache the covering family on INI/language apply, not per set-text");
 expect(/k == "used"/.test(fnText(hzc, "hzcSetL10n").body) && /k == "used"/.test(fnText(hzd, "hzdSetL10n").body),
@@ -178,8 +176,7 @@ const hosts = [
 	["actionscript/imp/imp-Lrg/scripts/HUDMessagesMenu.as", "hzcFontHorizonBase"],
 	["actionscript/imp/dimp/scripts/DialogueMenu.as", "hzdFontHorizonBase"],
 	["actionscript/imp/dimp-Lrg/scripts/DialogueMenu.as", "hzdFontHorizonBase"],
-	["actionscript/imp/simp_monoclemenu/MonocleMenu.as", "hzsFontHorizonBase"],
-	["actionscript/imp/simp_monoclemenu_lrg/MonocleMenu.as", "hzsFontHorizonBase"],
+	["actionscript/horizon_block.as", "hzsFontHorizonBase"],
 	["actionscript/favorites/imp/pimp_favoritesmenu/FavoritesMenu.as", "hzqFontHorizonBase"],
 	["actionscript/favorites/imp/pimp_favoritesmenu_lrg/FavoritesMenu.as", "hzqFontHorizonBase"]
 ];
@@ -188,7 +185,7 @@ for (const [rel, fn] of hosts) {
 }
 
 expect(/\$Horizon_Font_Saira/.test(cfg) && /\$Horizon_Font_Stellar/.test(cfg)
-	&& /\$Horizon_Font_Titillium/.test(cfg),
+	&& /\$Horizon_Font_Titillium/.test(cfg) && /\$Horizon_Font_Aerospace/.test(cfg),
 	"pack-time fontconfig maps the extra family aliases");
 expect(/Do not load extra/.test(cfg) && /FontLibs at runtime/.test(cfg),
 	"fontconfig note: no runtime FontLib load");
@@ -210,6 +207,11 @@ expect(fs.existsSync(path.join(root, "Interface/HorizonUI/fonts/saira/Saira-Vari
 	"Saira TTF is bundled");
 expect(fs.existsSync(path.join(root, "Interface/HorizonUI/fonts/orbitron/Orbitron-Variable.ttf")),
 	"the upstream Orbitron TTF is bundled; the registered family is Horizon Stellar");
+expect(fs.existsSync(path.join(root, "Interface/HorizonUI/fonts/horizon-stellar/HorizonStellar-Variable.ttf")),
+	"the Horizon Stellar derivative (SIL OFL) is bundled next to it");
+expect(fs.existsSync(path.join(root, "Interface/HorizonUI/fonts/nasal/Nasal.otf"))
+	&& fs.existsSync(path.join(root, "Interface/HorizonUI/fonts/horizon-aerospace/HorizonAerospace.otf")),
+	"Nasal (CC0) and the Horizon Aerospace derivative (CC0) are bundled");
 expect(fs.existsSync(path.join(root, "Interface/HorizonUI/fonts/titilliumweb/TitilliumWeb-Regular.ttf")),
 	"Titillium Web Regular TTF is bundled");
 expect(fs.existsSync(path.join(root, "Interface/HorizonUI/fonts/exo2/Exo2-Variable.ttf")),
@@ -221,7 +223,8 @@ expect(en.settings.ui.not_available_for_this_language === "Not available for thi
 expect(en.settings.ui.using_font === "Using {font}.", "en.json names the live fallback face");
 expect(en.settings.details.FontFace && /Game font/.test(en.settings.details.FontFace)
 	&& /uses Saira, then Titillium Web/.test(en.settings.details.FontFace)
-	&& !/draws Exo 2/.test(en.settings.details.FontFace) && !en.settings.details.Font,
+	&& !/draws Exo 2/.test(en.settings.details.FontFace) && !en.settings.details.Font
+	&& !/punctuation marks are substituted/.test(en.settings.details.FontFace),
 	"en.json FontFace details name the Saira then Titillium Web fallback");
 const detailLangs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
 const oldLie = /draws Exo 2|dessine Exo 2|dibuja Exo 2|zeichnet Exo 2|rysuje Exo 2|画成 Exo 2/;
@@ -245,7 +248,7 @@ expect(/FONT dropdown/.test(rd("docs/localization/LOCALIZATION_PLAN.md"))
 
 const pick = fnText(as, "hzFontHorizonBase").body + fnText(as, "hzFontFamNorm").body
 	+ fnText(as, "hzFontFamLive").body + fnText(as, "hzFontCovered").body
-	+ fnText(as, "hzFontText").body + fnText(as, "hzFontApply").body
+	+ fnText(as, "hzFontApply").body
 	+ fnText(as, "hzFontPickId").body + fnText(as, "hzFontPickApply").body
 	+ fnText(as, "hzFontPickCur").body + fnText(as, "hzSetRowVal").body
 	+ fnText(as, "hzSetLive").body + fnText(as, "hz30FontRows").body;
@@ -255,7 +258,7 @@ expect(!/new Timer/.test(pick) && !/setInterval/.test(pick) && !/URLLoader/.test
 expect(!/parseCmap|readUInt16BE|readFile/.test(pick),
 	"section 13: coverage is a const table, no UI-thread font I/O");
 expect(/hzFontLive = this\.hzFontFamLive/.test(fnText(as, "hzFontApply").body)
-	&& !/hzFontFamLive\(\)/.test(fnText(as, "hzFontText").body + fnText(as, "hzFontHorizonBase").body),
+	&& !/hzFontFamLive\(\)/.test(fnText(as, "hzFontHorizonBase").body),
 	"section 13: covering font is resolved in hzFontApply and read from hzFontLive");
 expect(!/charCodeAt/.test(fnText(as, "hzFontCovered").body) && /b & 2/.test(fnText(as, "hzFontCovered").body),
 	"section 13: coverage lookup is a cached bitmask compare, not a glyph scan");

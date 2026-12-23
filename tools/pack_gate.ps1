@@ -5,7 +5,9 @@
 # Inputs: -MovieDir of packed hudmenu / favorites / scanner / comms / dialogue
 # movies. -RequireMovies fails when that directory is missing.
 # Outputs: exit 0 only when both checks are clean. Does not zip a FOMOD.
-# Author: Moragar. Last modified: 2026-11-28.
+# The compiled HUD check still fails on a trait collision, a hzDot slot, or a missing hzDot method.
+# It does not require the old hzMid slot. That slot went away with Horizon Stellar punctuation substitution.
+# Author: Moragar. Last modified: 2026-12-23.
 param(
     [string]$MovieDir = "",
     [switch]$RequireMovies

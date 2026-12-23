@@ -1,0 +1,284 @@
+// 0.44.3 scanner first-open rebuild.
+// The drawing layer lives on the persistent HUD movie. MonocleMenu is a thin host that packs provider data.
+// Run: node tests/scanner_hud_layer_test.js
+// Author: Moragar. Last modified: 2026-12-20.
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+const R = require("./lib/r3");
+
+const root = R.root;
+const expect = R.expect;
+function rd(rel) { return fs.readFileSync(path.join(root, rel), "utf8").replace(/\r\n/g, "\n"); }
+function body(src, name) { const f = R.fnText(src, name); return f ? f.body : ""; }
+
+const HUD = R.stripComments(rd("actionscript/horizon_block.as"));
+const DRAW = R.stripComments(rd("actionscript/scanner/hzs_block.as"));
+const HOST = R.stripComments(rd("actionscript/scanner/hzs_host.as"));
+const DLL = rd("src/main.cpp");
+const HOSTS = ["actionscript/imp/simp_monoclemenu/MonocleMenu.as", "actionscript/imp/simp_monoclemenu_lrg/MonocleMenu.as"];
+
+// persistent layer
+expect(/try \{ this\.hzsHudReady\(\); \}/.test(HUD), "HUD ready builds the scanner layer once");
+expect(/this\.hzsTick\(null\)/.test(body(HUD, "hz40Frame")), "the existing HUD frame calls the scanner tick");
+expect(/if\(on\) \{ this\.hzsHudOpen\(\); \} else \{ this\.hzsHudClose\(\); \}/.test(body(HUD, "hz40SetScan")), "scan open and close are edges on the HUD");
+expect(!/ENTER_FRAME/.test(body(DRAW, "hzsInit")), "HUD scanner init adds no ENTER_FRAME listener");
+expect(!/hzsRead\(/.test(body(DRAW, "hzsInit")) && !/hzs37IniRead/.test(body(DRAW, "hzsInit")), "HUD scanner init does not read settings files");
+expect(!/font\.marker/.test(body(DRAW, "hzsInit")), "HUD scanner init does not probe font.marker");
+expect(/this\.hzsCfgFromHud\(\)/.test(body(DRAW, "hzsInit")) && /this\.hzsPoolWarm\(\)/.test(body(DRAW, "hzsInit")), "HUD ready copies cached config and warms the text pool");
+expect(/if\(!this\.hzsScanOn && this\.hzsAlpha <= 0\.01\) \{ return; \}/.test(body(DRAW, "hzsTick")), "a hidden scanner layer returns before draw work");
+expect(/if\(!this\.hzsScanOn\) \{ return false; \}/.test(body(DRAW, "hzHudScanPack")), "a pack that arrives after close is not marked delivered");
+expect(/applied\.GetBoolean\(\)/.test(DLL) && /hzsHudNeedsPack/.test(DLL), "the DLL resends a pack the open scanner layer has not applied");
+expect(/this\.hzsTrTf == null/.test(body(DRAW, "hzsTr")), "translation reuses one TextField");
+expect(/this\.hzFontProbe\(n\)/.test(body(DRAW, "hzsProbe")), "font probes use the HUD cache");
+
+// thin host lifecycle
+expect(/public function hzsHostPack\(/.test(HOST) && /public function hzsHostRev\(/.test(HOST), "the host answers pack and revision");
+expect(!/hzsDrawPanel|hzs37IniRead|font\.marker|GlobalFunc\.SetText/.test(HOST), "the host draws no panels, reads no INI, and translates no keys");
+expect(/addEventListener\(Event\.ENTER_FRAME,this\.hzsHostTick\)/.test(body(HOST, "hzsInit")), "the host keeps the existing scanner-movie frame listener");
+expect(/this\.hzsHostMarkSig\(\)/.test(body(HOST, "hzsHostTick")) && /this\.hzsHostBtnSig\(\)/.test(body(HOST, "hzsHostTick")), "marker moves and button labels bump the host revision");
+expect(/this\.hzsHostBump\(\)/.test(body(HOST, "hzsHostOnPD")), "pick data bumps the host revision");
+expect(/this\.hzsHostBump\(\)/.test(body(HOST, "hzsOnOpened")), "open complete bumps the host revision");
+for (const rel of HOSTS) {
+	const movie = rd(rel);
+	expect(movie.indexOf("public function hzsHostPack") > 0, path.basename(path.dirname(rel)) + " carries hzsHostPack");
+	expect(movie.indexOf("hzsDrawPanel") < 0, path.basename(path.dirname(rel)) + " does not carry hzsDrawPanel");
+	expect(fs.readFileSync(path.join(root, rel), "utf8").indexOf("\r\n") >= 0, path.basename(path.dirname(rel)) + " keeps CRLF");
+}
+
+// DLL bridge: pull on the scanner movie, push on the HUD, only when the revision changes
+expect(/void ScanHostPull\(\)/.test(DLL) && /void ScanHostPush\(\)/.test(DLL), "the DLL copies the host pack");
+expect(/hzsHostRev/.test(DLL) && /hzHudScanPack/.test(DLL), "the DLL reads hzsHostRev and calls hzHudScanPack");
+expect(/nowRev == g_scanHostRevPub/.test(DLL), "an unchanged revision does not copy the pack again");
+expect(/g_scanHostRev == g_scanHostSent/.test(DLL), "an unchanged revision does not push the pack again");
+expect(/public function hzsHostRev\(\) : int/.test(HOST), "the host revision is an AS3 int");
+expect(/a_rev\.IsInt\(\)/.test(DLL) && /a_rev\.GetInt\(\)/.test(DLL), "the DLL reads an AS3 int revision as VT_Int");
+expect(/a_rev\.IsUInt\(\)/.test(DLL) && /a_rev\.IsNumber\(\)/.test(DLL), "the DLL also accepts a uint or number revision");
+expect(!/Invoke\("hzsHostRev"[\s\S]{0,180}rev\.IsNumber\(\)/.test(DLL), "a Number-only revision read cannot drop the AS3 int");
+expect(/scanner: pack open len=\{\} md=\{\} pa=\{\} hud=\{\}/.test(DLL), "each scanner open logs pack length, planet, target, and HUD accept once");
+expect(/ScanPackOpenLog\(1\)/.test(DLL) && /ScanPackOpenLog\(0\)/.test(DLL), "the open log records a HUD accept or a close with no accept");
+
+// Scaleform AS3 returns hzsHostRev as VT_Int. A Number-only read leaves rev at -1.
+// sent starts at -1, so rev == sent and hzHudScanPack is never called. The mode pill still draws.
+{
+	function readRev(kind, value) {
+		if (kind === "int" || kind === "uint" || kind === "number") return value | 0;
+		return -1;
+	}
+	function numberOnly(kind, value) { return kind === "number" ? value | 0 : -1; }
+	const sent0 = -1;
+	const broken = numberOnly("int", 1);
+	expect(broken === sent0, "a Number-only read of the first AS3 int revision stays at the unsent sentinel");
+	const packHeld = true;
+	const pushSkipped = packHeld && broken === sent0;
+	expect(pushSkipped, "that sentinel makes the push skip hzHudScanPack");
+	const fixed = readRev("int", 1);
+	expect(fixed === 1 && fixed !== sent0, "reading VT_Int keeps the first revision different from the unsent sentinel");
+	expect(readRev("number", 4) === 4 && readRev("uint", 2) === 2, "a number or uint revision still copies");
+	expect(/void ScanPackOpenReset\(\)/.test(DLL) && /ScanPackOpenReset\(\)/.test(DLL), "a new scanner open resets the one-line pack log");
+}
+expect(/try \{ ScanHostPull\(\); \}/.test(DLL) && /try \{ ScanHostPush\(\); \}/.test(DLL), "pull runs on the scanner advance and push runs on the HUD poll");
+expect(!/Timer|setTimeout|ENTER_FRAME/.test(DLL.slice(DLL.indexOf("void ScanHostPull"), DLL.indexOf("void ScanHostPull") + 1800)), "the host bridge adds no timer");
+
+// F11 Arrange, including the item card
+expect(/ScanCardX/.test(HUD) && /ScanCardY/.test(HUD), "HUD keeps ScanCardX and ScanCardY");
+expect(/this\.hzScUserAt\(/.test(body(HUD, "hzScCardAt")), "a saved item-card spot still goes through hzScUserAt");
+expect(/try \{ if\(this\.hzsL != null\) \{ this\.hzsCfgFromHud\(\); \} \}/.test(body(HUD, "hz40SetLive")), "F11 live apply recopies scanner config");
+expect(/try \{ if\(this\.hzsL != null\) \{ this\.hzsCfgFromHud\(\); \} \}/.test(body(HUD, "hz40ParseIni")), "an INI reload recopies scanner config");
+
+// font and language invalidation
+expect(/this\.hzsCfgFromHud\(\)/.test(body(HUD, "hzFontApply")), "a font change recopies scanner config");
+expect(/this\.hzsSetL10n\(s\)/.test(body(HUD, "hzSetL10n")), "a language change forwards the localization payload");
+expect(/this\.hzsTrC = \{\}/.test(body(DRAW, "hzsSetL10n")), "a language change clears the scanner translation cache");
+expect(/this\.hzsFontOk = \{\}/.test(body(DRAW, "hzsFontApply")), "a font change clears the scanner probe cache");
+
+// loot card open path
+expect(/var xs:Array = this\.hzScXs/.test(body(HUD, "hzScTry")) && /xs\.length = 0/.test(body(HUD, "hzScTry")), "placement search reuses the candidate arrays");
+expect(/var lo:int = 1/.test(HUD) && /Same row count as stepping down from 5/.test(rd("actionscript/horizon_block.as")), "container row count uses the tallest list that still fits");
+expect(/ScanCardX/.test(body(HUD, "hzScCardAt")) && /ScanCardY/.test(body(HUD, "hzScCardAt")), "loot-card placement still keys on ScanCardX and ScanCardY");
+
+// pack format: tagged serializer on the host, tagged parser on the HUD
+expect(rd("actionscript/scanner/hzs_host.as").indexOf('return "o{"') >= 0 && rd("actionscript/scanner/hzs_block.as").indexOf('if(c == "o")') >= 0, "host objects use the tagged pack the HUD parser reads");
+expect(/split\(","\)/.test(body(HOST, "hzsHostEsc")) && /ch == ","/.test(body(DRAW, "hzsHostParseAt")), "commas inside names are escaped before the pack is split");
+
+// open and close on a small HUD stand-in
+{
+	const h = {
+		hz30Mod: { scanner: 1 },
+		hzsL: { visible: false, alpha: 0 },
+		hzsScanOn: false,
+		hzsCfgFromHud() { this.cfg = (this.cfg || 0) + 1; },
+		hzsHudReady() { this.ready = (this.ready || 0) + 1; },
+	};
+	R.bind(h, DRAW, "hzsHudOpen");
+	R.bind(h, DRAW, "hzsHudClose");
+	h.hzsHudOpen();
+	expect(h.hzsScanOn === true && h.hzsL.visible === true && h.cfg === 1, "open shows the prebuilt layer and recopies config");
+	h.hzsMD = { s: 1 };
+	h.hzsHudClose();
+	expect(h.hzsScanOn === false && h.hzsL.visible === false && h.hzsMD == null && h.hzsHostLive === false, "close hides the layer and drops the scan snapshot");
+	h.hzsHudOpen();
+	expect(h.ready == null && h.cfg === 2, "a second open does not rebuild the layer");
+}
+
+// safety-net closes and session clear hide the persistent scanner layer
+expect(/std::mutex\s+g_scanHostMu/.test(DLL) && /lock_guard<std::mutex> lock\(g_scanHostMu\)/.test(DLL), "the host pack handoff is guarded by a mutex");
+expect(/g_scanHostNeedPush\.load/.test(DLL) && /g_scanHostRevPub\.load/.test(DLL), "unchanged scanner advances use an atomic fast path");
+expect(/ScanHostClear\(\)/.test(DLL.slice(DLL.indexOf("void TryAdoptLiveRoot"), DLL.indexOf("void TryAdoptLiveRoot") + 1800)), "adopting MonocleMenu clears the stale host pack");
+expect(/this\.hzsHudClose\(\)/.test(body(HUD, "hz40Clear")), "hz40Clear hides the scanner layer");
+expect(/this\.hzsHudClose\(\)/.test(body(HUD, "hzSessionClear")), "hzSessionClear hides the scanner layer");
+expect(/else if\(!this\.hz41DllOn\)/.test(body(HUD, "hz41DllScan")) && /this\.hzsHudClose\(\)/.test(body(HUD, "hz41DllScan")), "a DLL close still hides the layer when hz40Scan was already cleared");
+
+// fnText stops at a brace inside a string, and the pack parser contains "}".
+function fnBody(src, name) {
+	let i = src.indexOf("function " + name + "(");
+	if (i < 0) throw new Error("missing " + name);
+	const brace = src.indexOf("{", i);
+	let depth = 0, q = null;
+	for (let p = brace; p < src.length; p++) {
+		const ch = src[p];
+		if (q) { if (ch === "\\") { p++; continue; } if (ch === q) q = null; continue; }
+		if (ch === '"' || ch === "'") { q = ch; continue; }
+		if (ch === "{") depth++;
+		else if (ch === "}") { depth--; if (depth === 0) return src.slice(brace + 1, p); }
+	}
+	throw new Error("unbalanced " + name);
+}
+function bindAs(host, src, name) {
+	const body = fnBody(src, name)
+		.replace(/catch\s*\(\s*([A-Za-z_]\w*)\s*:\s*[\w.*]+\s*\)/g, "catch($1)")
+		.replace(/var\s+([A-Za-z_]\w*)\s*:\s*[\w.*<>]+/g, "var $1")
+		.replace(/\s+as\s+[A-Za-z_][\w.]*/g, "");
+	host[name] = Function("box", "s", "with(this){\n" + body + "\n}").bind(host);
+	// pack functions use their own argument names; rebuild with the real signature
+	const sig = src.slice(src.indexOf("function " + name + "("), src.indexOf("{", src.indexOf("function " + name + "(")));
+	const args = (sig.match(/\(([^)]*)\)/)[1] || "").split(",").map((a) => a.trim().split(":")[0].trim()).filter(Boolean);
+	host[name] = Function.apply(null, args.concat(["with(this){\n" + body + "\n}"])).bind(host);
+}
+
+function scanHud() {
+	const layer = { visible: true, alpha: 1 };
+	const h = R.baseHost({
+		hzsL: layer,
+		hzsScanOn: true,
+		hzsHostLive: true,
+		hzsAlpha: 1,
+		hzsSig: {},
+		hz40Scan: true,
+		hz40Hide: false,
+		hz40Latch: false,
+		hz40LastT: 1000,
+		hz40LastGV: 1,
+		hzGroupVisible: true,
+		hz41DllOn: true,
+		hz41DllT: 0,
+		hz43ScanHideSync() {},
+		hz43FollowApply() {},
+		hz45Sync() {},
+		hzRefreshVisibility() {},
+		hz41VitTick() {},
+		hz41LocHide() {},
+		hz41QmHide() {},
+		hz41DllFresh() { return false; },
+		hzsTick() {},
+		hz27QCache: [],
+		hz27QBuf: [],
+		hz27QClearSteps() {},
+		hzQSync() {},
+		Date,
+	});
+	for (const n of ["hzsHudClose", "hz40Clear", "hz40Frame", "hzSessionClear", "hz41DllScan", "hz40SetScan", "hz40Apply", "hz40Want"]) {
+		if (R.fnText(HUD, n)) R.bind(h, HUD, n);
+	}
+	h.hz40Cfg = () => ({ HideMainHudWhileScanning: 0 });
+	h.hz30Mod = { scanner: 1 };
+	return h;
+}
+{
+	const h = scanHud();
+	h.hz40Frame(2500);
+	expect(h.hzsScanOn === false && h.hzsL.visible === false && h.hz40Scan === false, "the 1 s stall safety net hides the HUD scanner layer");
+}
+{
+	const h = scanHud();
+	h.hzGroupVisible = false;
+	h.hz40Frame(1100);
+	expect(h.hzsScanOn === false && h.hzsL.visible === false && h.hz40Scan === false, "the group-visible safety net hides the HUD scanner layer");
+}
+{
+	const h = scanHud();
+	h.hzSessionClear();
+	expect(h.hzsScanOn === false && h.hzsL.visible === false && h.hzsMD == null, "hzSessionClear closes and resets the HUD scanner layer");
+}
+{
+	const h = scanHud();
+	h.hz40Scan = false;
+	h.hzsScanOn = true;
+	h.hzsL.visible = true;
+	h.hz41DllScan(false);
+	expect(h.hzsScanOn === false && h.hzsL.visible === false, "a DLL close after a safety-net close does not leave hzsScanOn stuck true");
+}
+{
+	const h = scanHud();
+	h.hz41DllFresh = () => true;
+	h.hz41DllOn = true;
+	h.hzsHostLive = true;
+	h.hzsMD = { bShowPlanetInfo: true, fSurveyPercentage: 0.4 };
+	h.hz40Frame(2500);
+	expect(h.hzsScanOn === true && h.hz40Scan === true && h.hzsHostLive === true && h.hzsMD != null, "a stall while the DLL scan is open keeps the scanner layer and its pack");
+}
+
+// host pack round trip: planet data must survive serialize, parse, and a reopen
+{
+	const host = R.baseHost({
+		hzsHostRevN: 1,
+		hzsHostCacheRev: -1,
+		hzsHostCache: null,
+		hzsHostMD: { bShowPlanetInfo: true, fSurveyPercentage: 0.42, aPlanetTraits: [1, 2] },
+		hzsHostFD: null, hzsHostPD: null, hzsHostPA: null, hzsHostRD: null,
+		hzsHostEnv: { sBodyName: "Jemison" }, hzsHostFx: null, hzsHostLoc: null, hzsHostEnvF: null, hzsHostCmp: null,
+		hzsHostGot: { md: 1 },
+		hzsHostFlash: 0,
+		hzsHostGame: "$MAIN_Font",
+		isMenuClosing: false,
+		CurrentPickRefType: 0,
+		PICK_TYPE_NONE: 0, PICK_TYPE_RESOURCE: 1, PICK_TYPE_FLORA: 2, PICK_TYPE_FAUNA: 3, PICK_TYPE_NPC: 4, PICK_TYPE_MAP_MARKER: 6,
+		bDoingSocialScan: false, bPickHasBounty: false, bPickBountyAccepted: false,
+		hzsHostGameFont() { return "$MAIN_Font"; },
+		hzsHostButtons() { return {}; },
+		hzsHostMarks() { return []; },
+	});
+	for (const n of ["hzsHostPack", "hzsHostSer", "hzsHostSerAt", "hzsHostEsc"]) R.bind(host, HOST, n);
+	const pack = host.hzsHostPack();
+	expect(pack.indexOf("#hzs1") === 0 && pack.indexOf("Jemison") >= 0, "the host pack carries planet data");
+
+	const hud = R.baseHost({
+		int: (v) => Number(v) | 0,
+		uint: (v) => Number(v) >>> 0,
+		hzsScanOn: false,
+		hzsHostLive: false,
+		hzsGot: {},
+		hzsSig: {},
+		hzsC: { ScanCompleteFlash: 0 },
+		hzs41RA: false,
+		hzsOnPickApplied() {},
+	});
+	for (const n of ["hzHudScanPack", "hzsHudNeedsPack", "hzsHostParse", "hzsHostParseAt", "hzsHudOpen", "hzsHudClose"]) {
+		bindAs(hud, DRAW, n);
+	}
+	hud.hz30Mod = { scanner: 1 };
+	hud.hzsL = { visible: false, alpha: 0 };
+	hud.hzsCfgFromHud = () => {};
+	expect(hud.hzHudScanPack(pack) === false && hud.hzsMD == null, "a pack sent before the layer opens is refused");
+	hud.hzsHudOpen();
+	expect(hud.hzsHudNeedsPack() === true, "an open layer with no pack asks for the pack again");
+	expect(hud.hzHudScanPack(pack) === true && hud.hzsMD != null && hud.hzsMD.bShowPlanetInfo === true && hud.hzsEnv.sBodyName === "Jemison", "the open layer applies planet data from the host pack");
+	expect(hud.hzsHudNeedsPack() === false, "an applied pack stops the resend");
+	hud.hzsHudClose();
+	hud.hzsHudOpen();
+	expect(hud.hzsHudNeedsPack() === true && hud.hzsMD == null, "reopening the layer asks for the pack again");
+	expect(hud.hzHudScanPack(pack.replace(/\n/g, "\r\n")) === true && hud.hzsMD.fSurveyPercentage === 0.42, "a CRLF pack still restores the planet card data");
+}
+
+R.finish("scanner_hud_layer");

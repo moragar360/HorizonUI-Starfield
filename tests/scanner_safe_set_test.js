@@ -98,7 +98,7 @@ const OLD = (() => {
 	const run = (host) => markers.map((m) => host.hzsMarkName(m));
 	TF_NEW = 0; const a1 = run(h); const tf1 = TF_NEW;
 	TF_NEW = 0; for (let f = 0; f < 60; f++) run(h); const tf60 = TF_NEW;
-	expect(tf1 === 6, "S1: first pass: one TextField per distinct $KEY (4) plus one per category whose key is not a $KEY (2): " + tf1);
+	expect(tf1 === 1, "S1: first pass reuses one translation TextField for every $KEY (was one field per key): " + tf1);
 	const failKeys = 1;   // "$CatX" has no translation: retried each time, as before
 	expect(tf60 <= 60 * failKeys * markers.filter((m) => m.uLocationMarkerState !== 0 && m.uType !== 7 && m.uCategory % 6 === 4).length, "S1: 60 frames: TextFields only for the untranslatable key (" + tf60 + ")");
 	const translatedOnly = markers.filter((m) => !(m.uLocationMarkerState !== 0 && m.uType !== 7 && m.uCategory % 6 === 4));
@@ -116,7 +116,7 @@ const OLD = (() => {
 		k.hzsTr("$Fauna"); TF_NEW = 0; for (let i = 0; i < 100; i++) k.hzsTr("$Fauna");
 		expect(TF_NEW === 0, "S1: the bioscan type (hzsMTag \"$\" + type) is translated once (cached by the earlier call)");
 		TF_NEW = 0; k.hzsTr("constructor"); k.hzsTr("constructor");
-		expect(TF_NEW === 2 && k.hzsTr("constructor") === "constructor", "S1: a non-$ string is never memoized (no Object prototype hit)");
+		expect(TF_NEW === 0 && k.hzsTr("constructor") === "constructor", "S1: a non-$ string is never memoized and reuses the one translation field");
 	} else { console.log("SKIP S1 old/new equality: no 0.43.3.1 body (no git history)"); }
 }
 // ---- S3: compass caches ----
@@ -161,7 +161,7 @@ const OLD = (() => {
 	const calls = { all: 0, cmp: 0 };
 	global.getTimer = () => 100000;
 	const h = {
-		hzsTk: 1, hzsFrame: 0, hzsReady: true, hzsT0: 0, hzsL: {}, isMenuClosing: false, hzsAlpha: 1, hzsVr: {}, hzsDirty: false, hzsFlashT: -1e9, hzs41PT: -1e9, hzs41PEnd: 0, ResourceArc_mc: null, hzs41RA: false,
+		hzsTk: 1, hzsFrame: 0, hzsReady: true, hzsT0: 0, hzsL: {}, isMenuClosing: false, hzsScanOn: true, hzsClosing() { return false; }, hzsAlpha: 1, hzsVr: {}, hzsDirty: false, hzsFlashT: -1e9, hzs41PT: -1e9, hzs41PEnd: 0, ResourceArc_mc: null, hzs41RA: false,
 		hzsHideVanilla() { }, hzsUpdVr() { }, hzsPerfSkipDraw() { return false; },
 		hzsDrawAll() { calls.all++; this.hzsDrawCompassIfMoved(); }, hzsDrawCompassIfMoved() { calls.cmp++; }, hzsDrawMarks() { }, hzsDrawRet() { }, hzsDrawPanel() { }, hzsPlace() { },
 	};
@@ -177,7 +177,9 @@ const OLD = (() => {
 	const blk = AS.trimEnd();
 	for (const [dir, v] of [["simp_monoclemenu", "false"], ["simp_monoclemenu_lrg", "true"]]) {
 		const m = fs.readFileSync(path.join(root, "actionscript", "imp", dir, "MonocleMenu.as"), "utf8").replace(/\r\n/g, "\n");
-		expect(m.indexOf(blk.replace("__HZS_LRG__", v)) >= 0, dir + "/MonocleMenu.as carries the same hzs_block (HZS_LRG " + v + ")");
+		const hostBlk = fs.readFileSync(path.join(root, "actionscript", "scanner", "hzs_host.as"), "utf8").replace(/\r\n/g, "\n").trimEnd();
+		expect(m.indexOf(hostBlk.replace("__HZS_LRG__", v)) >= 0, dir + "/MonocleMenu.as carries the thin scanner host (HZS_LRG " + v + ")");
+		expect(fs.readFileSync(path.join(root, "actionscript", "horizon_block.as"), "utf8").indexOf(blk.replace("__HZS_LRG__", "HZ_SCALE > 1")) >= 0, "horizon_block.as carries the scanner drawing block");
 	}
 }
 // ---- edge-only ----

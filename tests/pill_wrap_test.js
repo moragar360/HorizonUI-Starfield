@@ -170,11 +170,10 @@ expect(/HZ_T19_NAME_MIN:int = 180;/.test(as) && !/room < 36/.test(as), "the name
 {
 	const h = host();
 	h.hzFontLive = "HorizonStellar";
-	h.hzFontText = (s) => String(s).replace(/\u00B7/g, "*");
 	const tf = mkTf();
 	const o = { tf, fs: 14, size: 14, lines: 1 };
 	h.hzT19PromptPill({}, { bStealing: false }, {}, o, tf, "A\u00B7B", false, 0);
-	expect(tf.text === "A*B" && !tf.wordWrap, "a name that fits still gets Horizon Stellar punctuation");
+	expect(tf.text === "A\u00B7B" && !tf.wordWrap, "a Horizon Stellar name that fits keeps its middle dot as written");
 }
 {
 	const compound = "DONAUDAMPFSCHIFFAHRTSGESELLSCHAFTSKAPITÄNSMÜTZEUNDWERFTANLAGE".repeat(3);

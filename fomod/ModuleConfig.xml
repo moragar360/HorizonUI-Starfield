@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig5.0.xsd">
-  <moduleName>Horizon UI 0.44.2</moduleName>
+  <moduleName>Horizon UI 0.44.3</moduleName>
   <requiredInstallFiles>
     <folder source="00 Core" destination="" priority="0"/>
   </requiredInstallFiles>
@@ -27,7 +27,7 @@
         <group name="Font" type="SelectExactlyOne">
           <plugins order="Explicit">
             <plugin name="Horizon font (Exo 2 + Roboto)">
-              <description>Installs the Horizon fonts (Exo 2, Roboto, Saira, Horizon Stellar, and Titillium Web, SIL OFL 1.1): Interface\fonts_horizon.swf and Interface\fontconfig_en.txt. This replaces any other font mod's fontconfig_en.txt. Enables FONT in the F11 settings window (Game font, Exo 2, Saira, Horizon Stellar, Titillium Web, plus Roboto and Game font semibold). Simplified Chinese text requires Starfield itself to be set to Simplified Chinese; otherwise CJK characters cannot render.</description>
+              <description>Installs the Horizon fonts (Exo 2, Roboto, Saira, Horizon Stellar, and Titillium Web, SIL OFL 1.1; Horizon Aerospace, based on Nasal by Raymond Larabie of Typodermic Fonts, CC0 1.0 Universal): Interface\fonts_horizon.swf and Interface\fontconfig_en.txt. This replaces any other font mod's fontconfig_en.txt. Enables FONT in the F11 settings window (Game font, Exo 2, Saira, Horizon Stellar, Titillium Web, plus Roboto and Game font semibold). Simplified Chinese text requires Starfield itself to be set to Simplified Chinese; otherwise CJK characters cannot render.</description>
               <files>
                 <folder source="01 Horizon Font" destination="" priority="0"/>
               </files>

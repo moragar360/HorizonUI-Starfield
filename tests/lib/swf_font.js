@@ -1,12 +1,18 @@
 // Purpose: read DefineFont3 code tables from a packed fonts_horizon.swf.
 // Used by tests/lib/font_cover.js so coverage matches SHIPPED glyphs, not
 // source TTF cmaps. Never loaded at HUD runtime.
-// Author: Moragar. Last modified: 2026-12-02.
+// Author: Moragar. Last modified: 2026-12-15.
 "use strict";
 const fs = require("fs");
 const zlib = require("zlib");
 
 const FAMILY_IDS = { Exo2: 1, Saira: 7, HorizonStellar: 10, Titillium: 13 };
+// Families the next approved font pack adds as a new DefineFont3 (see
+// tools/add_font_slot.js). Until that SWF exists the family has no packed codes,
+// so the coverage rule hides it in every language. A SWF that has the id is
+// read like any other family. build_font_coverage.js --check requires the id in
+// a SWF the pack just wrote.
+const PENDING_FAMILY_IDS = { HorizonAerospace: 16 };
 
 function rectBytes(buf, off) {
 	const nBits = buf[off] >> 3;
@@ -95,6 +101,18 @@ function familySets(fonts) {
 		if (!f) throw new Error("DefineFont3 id " + id + " (" + fam + ") missing");
 		out[fam] = new Set(f.codes);
 	}
+	for (const [fam, id] of Object.entries(PENDING_FAMILY_IDS)) {
+		const f = fonts.find((x) => x.id === id);
+		out[fam] = new Set(f ? f.codes : []);
+	}
+	return out;
+}
+
+function missingPending(fonts) {
+	const out = [];
+	for (const [fam, id] of Object.entries(PENDING_FAMILY_IDS)) {
+		if (!fonts.find((x) => x.id === id)) out.push(fam + " (DefineFont3 id " + id + ")");
+	}
 	return out;
 }
 
@@ -108,9 +126,14 @@ function snapshotFromFonts(fonts) {
 		families[fam] = codes;
 		meta.push({ id: f.id, name: f.name, glyphs: f.num });
 	}
+	for (const [fam, id] of Object.entries(PENDING_FAMILY_IDS)) {
+		const f = fonts.find((x) => x.id === id);
+		families[fam] = f ? f.codes.slice().sort((a, b) => a - b) : [];
+		meta.push(f ? { id: f.id, name: f.name, glyphs: f.num } : { id, name: null, glyphs: 0, pending: true });
+	}
 	return {
 		generated_by: "tests/lib/swf_font.js",
-		note: "DefineFont3 code tables from the packed fonts_horizon.swf Regular slots (ids 1/7/10/13). HUD coverage must use this, not source TTF cmaps.",
+		note: "DefineFont3 code tables from the packed fonts_horizon.swf Regular slots (ids 1/7/10/13, and 16 once the pack adds Horizon Aerospace). HUD coverage must use this, not source TTF cmaps. A family with an empty list is not in this SWF and is never offered.",
 		families,
 		meta
 	};
@@ -128,5 +151,5 @@ function findSwf(root) {
 }
 
 module.exports = {
-	FAMILY_IDS, dumpSwf, familySets, snapshotFromFonts, findSwf, parseFont3
+	FAMILY_IDS, PENDING_FAMILY_IDS, dumpSwf, familySets, missingPending, snapshotFromFonts, findSwf, parseFont3
 };

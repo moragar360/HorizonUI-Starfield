@@ -52,6 +52,9 @@ const host = {
 	PICK_TYPE_FAUNA: 3,
 	PICK_TYPE_OBJECT: 4,
 	CurrentPickRefType: 2,
+	hzsPickType() { return this.CurrentPickRefType; },
+	hzsPickFlo() { return 2; },
+	hzsPickFau() { return 3; },
 	hzsPA: null,
 	show: true,
 	hzsOn: function (k) { return k === "ScanShowInfo" ? this.show : true; },
@@ -109,7 +112,7 @@ expect(host.hzsMInfo() != null, "the card shows again when the cached aim flag i
 const aimSrc = ["hzsOnRoll", "hzsOnActAim", "hzsAimFromPick", "hzsAimNear", "hzsAimLift", "hzsAimBody", "hzsAimApply"].map((n) => fnText(hzs, n).body).join("\n");
 expect(!/ENTER_FRAME|setInterval|aScannableMarkers|getLineMetrics/.test(aimSrc), "the aim check is not a frame loop, a marker search, or a text measure");
 expect(fnText(hzs, "hzsAimApply").body.indexOf("hzsRollShow") < 0, "the activate flag does not force the card on");
-expect(fnText(hzs, "hzsAimBody").body.indexOf("PICK_TYPE_NPC") >= 0 && fnText(hzs, "hzsAimLift").body.indexOf("Math.tan") >= 0, "only an actor is lifted, and the lift is perspective");
+expect(fnText(hzs, "hzsAimBody").body.indexOf("hzsPickNpc") >= 0 && fnText(hzs, "hzsAimLift").body.indexOf("Math.tan") >= 0, "only an actor is lifted, and the lift is perspective");
 expect(fnText(hzs, "hzsAimLift").body.indexOf("HZS_AIM_VFOV") < 0 && fnText(hzs, "hzsAimBody").body.indexOf("sx == 0 && headY == 0") >= 0, "the lift is not a linear field-of-view split, and a lifted (0, 0) is rejected");
 expect(!/\bvar x\s*:/.test(fnText(hzs, "hzsOnRoll").body), "hzsOnRoll does not declare x (AS3 function scope would collide with catch)");
 expect(fnText(hzs, "hzsTick").body.indexOf("hzsAim") < 0, "the frame tick does not run the aim check");
@@ -134,6 +137,8 @@ function aimHost(extra) {
 	const h = {
 		PICK_TYPE_NPC: PICK_NPC,
 		CurrentPickRefType: 2,
+		hzsPickType() { return this.CurrentPickRefType; },
+		hzsPickNpc() { return PICK_NPC; },
 		hzsFD: { iScanDistance: 2 },
 		hzsRollHave: true,
 		hzsRollX: 960,
@@ -201,10 +206,11 @@ expect(fnText(hzs, "hzsMInfo").body.indexOf("hzAccentHex") < 0, "the card does n
 
 const drawAll = fnText(hzs, "hzsDrawAll").body;
 expect(drawAll.indexOf('n == "Info"') >= 0 && drawAll.indexOf("!ev") >= 0, "the info card is skipped on the 6-frame poll");
-expect((hzs.match(/addEventListener\(Event\.ENTER_FRAME/g) || []).length === 1, "the scanner still has one frame listener");
+expect((hzs.match(/addEventListener\(Event\.ENTER_FRAME/g) || []).length === 0, "the HUD scanner layer adds no frame listener of its own");
+expect((read("actionscript/scanner/hzs_host.as").match(/addEventListener\(Event\.ENTER_FRAME/g) || []).length === 1, "the scanner movie host still has one frame listener");
 expect(fnText(hzs, "hzsDInfo").body.indexOf("new Sprite") < 0 && fnText(hzs, "hzsMInfo").body.indexOf("ENTER_FRAME") < 0, "the card does not make a scratch clip or its own frame listener");
 expect(fnText(hzs, "hzsDInfo").body.indexOf('hzsCs("RARITY")') >= 0 && fnText(hzs, "hzsDInfo").body.indexOf('hzsCs("RESOURCES")') >= 0, "the card labels rarity and the resource lines");
-expect(fnText(hzs, "hzsMInfo").body.indexOf("PICK_TYPE_FLORA") >= 0 && fnText(hzs, "hzsMInfo").body.indexOf("uRarity") >= 0, "rarity is read from the flora pick the game already sent");
+expect(fnText(hzs, "hzsMInfo").body.indexOf("hzsPickFlo") >= 0 && fnText(hzs, "hzsMInfo").body.indexOf("uRarity") >= 0, "rarity is read from the flora pick the game already sent");
 
 function keysOf(src, name) {
 	const m = src.match(new RegExp("private static const " + name + ":Array = (\\[.*\\]);"));
@@ -219,7 +225,7 @@ for (const k of ["ScanShowInfo", "ScanInfoX", "ScanInfoY", "ScanInfoScale"]) {
 expect(a[a.indexOf("ScanShowWorldTags") + 1] === "ScanShowInfo" && b[b.indexOf("ScanShowWorldTags") + 1] === "ScanShowInfo", "ScanShowInfo follows the world-tag switch in both tables");
 expect(a[a.indexOf("ScanHintsY") + 1] === "ScanInfoX" && b[b.indexOf("ScanHintsY") + 1] === "ScanInfoX", "the info position follows the hint position");
 expect(a[a.indexOf("ScanHintsScale") + 1] === "ScanInfoScale" && b[b.indexOf("ScanHintsScale") + 1] === "ScanInfoScale", "the info size follows the hint size");
-expect(hud.indexOf('"Info","Vitals"') >= 0 && hud.indexOf('"SCANNED INFO","VITALS"') >= 0, "ARRANGE SCANNER includes the info card");
+expect(hud.indexOf('"Info","Card","Vitals"') >= 0 && hud.indexOf('"SCANNED INFO","ITEM CARD","VITALS"') >= 0, "ARRANGE SCANNER includes the info card");
 expect(hud.indexOf('{"k":"ScanShowInfo"') >= 0, "F11 has the show switch");
 
 if (failed) { console.error(failed + " FAILED"); process.exit(1); }

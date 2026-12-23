@@ -575,9 +575,7 @@ package
       private static const HZC_STR:Object = {"SpeakerHex":1,"SubTextHex":1,"AccentHex":1,"SubtitleX":1,"SubtitleY":1,"SpeakerX":1,"SpeakerY":1,"MissionToastX":1,"MissionToastY":1,"HudMessagesX":1,"HudMessagesY":1,"Font":1};
       private static const HZC_SEMI:String = "$NB_Grotesk_Semibold";   // the game's own semibold face (run-time name only)
       // ---- generated font coverage (tools/build_font_coverage.js) ----
-      private static const HZ_FONT_COVER:Object = {"en":15,"de":15,"fr":15,"it":15,"es":15,"es-mx":15,"ja":15,"pl":11,"pt-br":15,"zh-cn":15};
-      private static const HZ_ORB_FROM:Array = [171,183,187,8222];
-      private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
+      private static const HZ_FONT_COVER:Object = {"en":31,"de":31,"fr":31,"it":31,"es":31,"es-mx":31,"ja":31,"pl":31,"pt-br":31,"zh-cn":31};
       // ---- end generated font coverage ----
       private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","HorizonStellar"];
       private var hzcFontLive:String = "Exo2";
@@ -638,6 +636,11 @@ package
       private var hzcWho:String = "";
       private var hzcLine:String = "";
       private var hzcShown:Boolean = false;
+      private var hzcSubLive:Boolean = false; // subtitle card sprites exist; earlier payloads wait in hzcSubHold
+      private var hzcSubPend:Boolean = false; // a payload arrived before the card could draw it
+      private var hzcSubHold:Object = null;   // copy of that payload (the shuttle reuses one object)
+      private var hzcSubTick:int = -1;        // getTimer() when the line now on screen was drawn
+      private var hzcSubDlg:Boolean = true;   // that line was drawn while a conversation was open
       private var hzcGameFont:String = null;
       private var hzcFontOk:Object = {};
       private var hzcL10n:Object = null;
@@ -814,7 +817,8 @@ package
          this.hzcProbeFile("edi2","Enhanced Dialogue Interface.ini");
          this.hzcProbeFile("font","HorizonUI/modules/font.marker");
          this.hzcProbeFile("scan","HorizonUI/modules/scanner.marker");   // v0.40.3: the Horizon scanner (location banner)
-         BSUIDataManager.Subscribe("CurrentSubtitleData",this.hzcOnSub);
+         this.hzcSubLive = true;
+         this.hzcSubPrime();
          BSUIDataManager.Subscribe("HudModeData",this.hzcOnMode);
          BSUIDataManager.Subscribe("HUDOpacityData",this.hzcOnOpacity);
          BSUIDataManager.Subscribe("FireForgetEventData",this.hzcOnFF);
@@ -918,7 +922,7 @@ package
          }
          else if(!on && this.hzcPoll != null) { this.hzcPoll.stop(); this.hzcPoll.removeEventListener(TimerEvent.TIMER,this.hzcOnPoll); this.hzcPoll = null; }
          this.hzcFontOk = {};
-         if(!this.hzcActive()) { this.hzcHideCards(); }
+         if(!this.hzcActive()) { try { this.BottomCenterGroup_mc.SubtitleText_mc.alpha = 1; } catch(eVan:Error) { } this.hzcHideCards(); }
          else if(this.hzcShown) { this.hzcShowLine(); }
          this.hzcXp();
          this.hzcRefreshAlphas();
@@ -960,7 +964,7 @@ package
       public function hzcProbeDone(id:String, v:int) : void
       {
          this.hzcProbe[id] = v;
-         try { if(!this.hzcActive()) { this.hzcHideCards(); } this.hzcFontOk = {}; } catch(e:Error) { }
+         try { if(!this.hzcActive()) { try { this.BottomCenterGroup_mc.SubtitleText_mc.alpha = 1; } catch(eVan:Error) { } this.hzcHideCards(); } this.hzcFontOk = {}; } catch(e:Error) { }
          if(id == "scan") { this.hzcBanner(); }
       }
       // Horizon subtitles run unless switched off, or another subtitle mod is installed and SubAutoPause=1
@@ -978,24 +982,123 @@ package
       }
 
       // ---------- data ----------
+      // Purpose: keep a copy of one CurrentSubtitleData payload. The shuttle
+      // reuses the same object, so a line held until the card exists would
+      // otherwise change into the next line.
+      // Inputs: the event data, or null. Outputs: a plain object, or null.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-16.
+      private function hzcSubCopy(d:Object) : Object
+      {
+         if(d == null) { return null; }
+         var o:Object = {};
+         o.bShouldDisplay = d.bShouldDisplay == true;
+         o.sSpeakerName = d.sSpeakerName != null ? String(d.sSpeakerName) : "";
+         o.sSubtitleText = d.sSubtitleText != null ? String(d.sSubtitleText) : "";
+         return o;
+      }
+      // Purpose: draw or clear the subtitle card from one payload. Vanilla
+      // stays visible until this card actually takes the line. A conversation
+      // still keeps the last line when the game clears the flag (KeepInDialogue).
+      // A conversation camera or a dialogue-menu mod can hold that flag for a
+      // ship hail. Without those mods the flag stays off, and a real clear
+      // still hides the card. Inputs: payload or null. Outputs: card shown or
+      // hidden, vanilla alpha. Dependencies: hzcActive, hzcShowLine, hzcHideCards, hzcSubFresh.
+      // Author: Moragar. Last modified: 2026-12-16.
+      private function hzcSubApply(d:Object) : void
+      {
+         var vanilla:DisplayObject = this.BottomCenterGroup_mc.SubtitleText_mc;
+         if(!this.hzcActive()) { vanilla.alpha = 1; this.hzcHideCards(); return; }
+         if(d == null || d.bShouldDisplay != true)
+         {
+            if(this.hzcInDlg && int(this.hzcCfg.KeepInDialogue) == 1 && this.hzcLine.length > 0) { vanilla.alpha = 0; return; }
+            // Not a conversation. A clear in the same wake as the show has not
+            // been painted yet (the game was not advancing). Keep that line.
+            // A face-to-face clear does not come through here while KeepInDialogue holds it.
+            if(!this.hzcInDlg && this.hzcSubFresh()) { vanilla.alpha = 0; return; }
+            this.hzcLine = "";
+            this.hzcHideCards();
+            vanilla.alpha = 1;
+            return;
+         }
+         vanilla.alpha = 0;   // the vanilla Subtitles clip (text + its line backgrounds); vanilla only drives its visible
+         this.hzcWho = d.sSpeakerName != null ? String(d.sSpeakerName) : "";
+         this.hzcLine = d.sSubtitleText != null ? String(d.sSubtitleText) : "";
+         this.hzcSubTick = getTimer();
+         // True only when this line itself arrived during a conversation. A later
+         // flash of the dialogue bit (the greeting menu, with or without a
+         // dialogue-camera mod) must not adopt an intercom line.
+         this.hzcSubDlg = this.hzcInDlg;
+         this.hzcShowLine();
+      }
+      // Purpose: the line on screen was drawn in this same getTimer() wake.
+      // bAlwaysActive=0 lets Starfield stop advancing while the window is not
+      // the active one. The subtitle feed then delivers the show and the clear
+      // together, before a frame is painted, and the clear used to erase the
+      // first intercom line. A later wake still has a different getTimer().
+      // Inputs: none. Outputs: true when that line should survive this wake.
+      // Dependencies: getTimer. Author: Moragar. Last modified: 2026-12-16.
+      private function hzcSubFresh() : Boolean
+      {
+         return this.hzcLine.length > 0 && getTimer() == this.hzcSubTick;
+      }
+      // Purpose: show a payload that arrived before the card sprites existed.
+      // Inputs: none. Outputs: one apply, or none. Dependencies: hzcSubApply.
+      // Author: Moragar. Last modified: 2026-12-16.
+      private function hzcSubFlush() : void
+      {
+         if(!this.hzcSubPend || !this.hzcSubLive || this.hzcSub == null) { return; }
+         this.hzcSubPend = false;
+         var d:Object = this.hzcSubHold;
+         this.hzcSubHold = null;
+         try { this.hzcSubApply(d); }
+         catch(e:Error) { try { this.BottomCenterGroup_mc.SubtitleText_mc.alpha = 1; this.hzcHideCards(); } catch(e2:Error) { } }
+      }
+      // Purpose: subscribe to CurrentSubtitleData, then hand this movie the
+      // line the game is already showing when Subscribe does not. The listener
+      // is called at once only when this movie was already watching that
+      // provider. The first watch fills the payload and dispatches CHANGE
+      // before the listener is attached, so that line never arrives. An
+      // intercom, a PA announcement, or a ship hail that started while
+      // HUDMessagesMenu was loading is that line. Later lines are ordinary
+      // changes. One read at startup. No timer, no frame listener, no file I/O.
+      // Inputs: none. Outputs: the listener, and at most one replay of a line
+      // that should be on screen now. Dependencies: BSUIDataManager, hzcOnSub,
+      // hzcSubFlush. Author: Moragar. Last modified: 2026-12-16.
+      private function hzcSubPrime() : void
+      {
+         var p:* = null;
+         var had:Boolean = false;
+         try { p = BSUIDataManager.GetDataFromClient("CurrentSubtitleData",false); had = p != null && Boolean(p.dataReady); } catch(e0:Error) { had = false; }
+         BSUIDataManager.Subscribe("CurrentSubtitleData",this.hzcOnSub);
+         if(had) { this.hzcSubFlush(); return; }
+         try { p = BSUIDataManager.GetDataFromClient("CurrentSubtitleData",false); } catch(e1:Error) { p = null; }
+         if(p != null && Boolean(p.dataReady) && p.data != null && p.data.bShouldDisplay == true)
+         {
+            var txt:String = p.data.sSubtitleText != null ? String(p.data.sSubtitleText) : "";
+            if(txt.length > 0) { this.hzcOnSub(new FromClientDataEvent(p)); return; }
+         }
+         this.hzcSubFlush();
+      }
       private function hzcOnSub(ev:FromClientDataEvent) : void
       {
          try
          {
-            var vanilla:DisplayObject = this.BottomCenterGroup_mc.SubtitleText_mc;
-            if(!this.hzcActive()) { vanilla.alpha = 1; this.hzcHideCards(); return; }
-            vanilla.alpha = 0;   // the vanilla Subtitles clip (text + its line backgrounds); vanilla only drives its visible
             var d:Object = ev != null ? ev.data : null;
-            if(d == null || !d.bShouldDisplay)
+            if(!this.hzcSubLive || this.hzcSub == null)
             {
-               if(this.hzcInDlg && int(this.hzcCfg.KeepInDialogue) == 1 && this.hzcLine.length > 0) { return; }
-               this.hzcLine = "";
-               this.hzcHideCards();
+               // The card cannot draw yet. Keep the newest line, but do not let a
+               // clear that arrives in that same window erase a line the player
+               // has not seen (the first intercom line is the one that lands here
+               // on a slow load). Once the card is live, a clear hides it as usual.
+               var c:Object = this.hzcSubCopy(d);
+               if(this.hzcSubPend && this.hzcSubHold != null && this.hzcSubHold.bShouldDisplay == true && this.hzcSubHold.sSubtitleText.length > 0 && (c == null || c.bShouldDisplay != true)) { return; }
+               this.hzcSubPend = true;
+               this.hzcSubHold = c;
                return;
             }
-            this.hzcWho = d.sSpeakerName != null ? String(d.sSpeakerName) : "";
-            this.hzcLine = d.sSubtitleText != null ? String(d.sSubtitleText) : "";
-            this.hzcShowLine();
+            this.hzcSubPend = false;
+            this.hzcSubHold = null;
+            this.hzcSubApply(d);
          }
          catch(e:Error)
          {
@@ -1017,7 +1120,15 @@ package
             // v0.40.1 safety clear: the HUD group going away (menu, death, cutscene) ends the scan state
             if(gvWas && !this.hzcGroupVis && this.hzcScan && !(this.hzcDllFresh() && this.hzcDllOn)) { this.hzcScan = false; this.hzcRefreshAlphas(); this.hzcToastVis(); }   // v0.41.0: not while the DLL says the scanner is open
             this.hzcLayer.visible = this.hzcGroupVis;
-            if(was && !this.hzcInDlg) { this.hzcLine = ""; this.hzcHideCards(); }
+            // Leaving a conversation clears the line that was drawn while that
+            // conversation was open. Cinematic Conversation Camera and Player
+            // Dialogue Overhaul hold this bit for the whole talk (PDO also
+            // films ship hails), so KeepInDialogue already kept the greeting
+            // and this clear runs when that talk actually ends. Without those
+            // mods the bit only flashes at the greeting. A line drawn while it
+            // was off is an intercom line, and the flash must not erase it.
+            // A line drawn in this same wake has not been painted yet either.
+            if(was && !this.hzcInDlg && this.hzcSubDlg && !this.hzcSubFresh()) { this.hzcLine = ""; this.hzcSubDlg = true; this.hzcHideCards(); }
             // 0.43.6 r4: with the DLL's settings-saved push (hzcIniSaved) every write already re-reads once; a HUD mode
             // change re-reads (three file loads and a 25 KB merge) only for an older DLL that never announced it, or
             // while no settings text has landed yet (the old retry).
@@ -1492,6 +1603,7 @@ package
          if(s == "saira") { return "Saira"; }
          if(s == "orbitron" || s == "horizonstellar") { return "HorizonStellar"; }
          if(s == "titillium" || s == "titilliumweb") { return "Titillium"; }
+         if(s == "horizonaerospace" || s == "aerospace") { return "HorizonAerospace"; }
          return "Exo2";
       }
       private function hzcFontCovered(fam:String) : Boolean
@@ -1505,6 +1617,7 @@ package
          if(f == "Saira") { return (b & 2) != 0; }
          if(f == "HorizonStellar") { return (b & 4) != 0; }
          if(f == "Titillium") { return (b & 8) != 0; }
+         if(f == "HorizonAerospace") { return (b & 16) != 0; }
          return (b & 1) != 0;
       }
       // Purpose: covering family for saved Font=. Bitmask only. Called from
@@ -1526,40 +1639,60 @@ package
       {
          this.hzcFontLive = this.hzcFontFamLive();
       }
-      private function hzcFontText(s:String) : String
-      {
-         if(s == null || s.length == 0) { return s; }
-         if(this.hzcFontLive != "HorizonStellar") { return s; }
-         var n:int = HZ_ORB_FROM.length;
-         if(n <= 0) { return s; }
-         var o:String = "";
-         var i:int = 0;
-         while(i < s.length)
-         {
-            var c:int = s.charCodeAt(i);
-            var j:int = 0;
-            var hit:Boolean = false;
-            while(j < n)
-            {
-               if(c == int(HZ_ORB_FROM[j])) { o += String(HZ_ORB_TO[j]); hit = true; break; }
-               j++;
-            }
-            if(!hit) { o += s.charAt(i); }
-            i++;
-         }
-         return o;
-      }
       private function hzcFontHorizonBase() : String
       {
-         var fam:String = this.hzcFontLive;
+         return this.hzcFontFamBase(this.hzcFontLive);
+      }
+      // Purpose: Scaleform alias for one Horizon family. Does not read the global Font=.
+      // Inputs: family id. Outputs: $Horizon_Font* prefix. Author: Moragar.
+      private function hzcFontFamBase(fam:String) : String
+      {
          if(fam == "Saira") { return "$Horizon_Font_Saira"; }
          if(fam == "HorizonStellar") { return "$Horizon_Font_Stellar"; }
          if(fam == "Titillium") { return "$Horizon_Font_Titillium"; }
+         if(fam == "HorizonAerospace") { return "$Horizon_Font_Aerospace"; }
          return "$Horizon_Font";
       }
+      // Purpose: subtitle face. SubFont -1 follows the global HUD font.
+      // 1 forces Exo 2. 4-7 force that family. 0 / 2 / 3 keep the old FontFace meaning.
+      // An uncovered family falls back the same way as the global font, and the saved SubFont stays.
+      // Inputs: hzcCfg.SubFont, FontFace, Font. Outputs: embedded face name. Author: Moragar.
       private function hzcFont(role:String) : String
       {
-         return this.hzcFontOf(int(this.hzcCfg.SubFont) >= 0 ? int(this.hzcCfg.SubFont) : int(this.hzcCfg.FontFace), role);
+         var sf:int = int(this.hzcCfg.SubFont);
+         if(sf < 0) { return this.hzcFontOf(int(this.hzcCfg.FontFace), role); }
+         if(sf == 1) { return this.hzcFontFamOf("Exo2", role); }
+         if(sf == 4) { return this.hzcFontFamOf("Saira", role); }
+         if(sf == 5) { return this.hzcFontFamOf("HorizonStellar", role); }
+         if(sf == 6) { return this.hzcFontFamOf("Titillium", role); }
+         if(sf == 7) { return this.hzcFontFamOf("HorizonAerospace", role); }
+         return this.hzcFontOf(sf, role);
+      }
+      // Purpose: draw one named Horizon family for subtitles, without changing the HUD font.
+      private function hzcFontFamOf(fam:String, role:String) : String
+      {
+         if(this.hzcProbe.font !== 1) { return this.hzcGameFont; }
+         var famUse:String = fam;
+         if(!this.hzcFontCovered(famUse))
+         {
+            famUse = "Saira";
+            var i:int = 0;
+            while(i < HZ_FONT_FALLBACK.length)
+            {
+               var alt:String = String(HZ_FONT_FALLBACK[i]);
+               if(this.hzcFontCovered(alt)) { famUse = alt; break; }
+               i++;
+            }
+         }
+         var base:String = this.hzcFontFamBase(famUse);
+         if(!this.hzcFontProbe(base))
+         {
+            if(base != "$Horizon_Font" && this.hzcFontProbe("$Horizon_Font")) { base = "$Horizon_Font"; }
+            else { return this.hzcGameFont; }
+         }
+         var want:String = role == "rg" ? base + "_Regular" : base;
+         if(want != base && this.hzcFontProbe(want)) { return want; }
+         return base;
       }
       // Purpose: the face for one Font setting value (0 game, 1 Horizon family, 2 alt, 3 game semibold) and role.
       // hzcFont passes the subtitle font; the mission toast hold row passes the HUD font ([Style] FontFace).
@@ -1616,7 +1749,7 @@ package
          f.align = align;
          if(role == "rg") { f.leading = Math.round(size * 0.38 - 4); }
          t.defaultTextFormat = f;
-         t.text = this.hzcFontText(s);
+         t.text = s;
          t.setTextFormat(f);
       }
       private function hzcHideCards() : void
@@ -3186,7 +3319,7 @@ package
       // ---------- 0.42.0.6: message log. HZC_MSG_LOG is the switch (false on this release). ----------
       // The DLL still writes the one-line status. Debug=0 in the ini also stops the queue.
       private static const HZC_MSG_LOG:Boolean = false;
-      private static const HZC_BUILD:String = "0.44.2.0";
+      private static const HZC_BUILD:String = "0.44.3.0";
       private var hzcRxDbgOn:Boolean = false;   // 0.42.0.14: off for release. hzcRxDbgIni still follows Debug=0.
       private var hzcRxDbgQ:Array = [];
       private var hzcRxDbgSeen:Array = [];   // {it, f}

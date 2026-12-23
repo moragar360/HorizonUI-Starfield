@@ -464,9 +464,11 @@ if (base) {
 		const A = as.split("\n"), B = new Set(base.split("\n"));
 		let pos = 0;
 		const kept = [];
+		const scanAt = as.indexOf("// ===================== Horizon UI Scanner layer (HUD) =====================");
 		for (const l of A) {
 			const inside = ringAt && pos >= ringAt.start && pos < ringAt.end;
-			if (!B.has(l) && !censusWalk.has(l) && !inside) kept.push(l);
+			const inScan = scanAt >= 0 && pos >= scanAt;
+			if (!B.has(l) && !censusWalk.has(l) && !inside && !inScan) kept.push(l);
 			pos += l.length + 1;
 		}
 		return kept.join("\n");

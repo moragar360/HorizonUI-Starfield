@@ -78,7 +78,7 @@ function argList(sig) {
 const CONST = { HZS_SCALE: 1, HZS_MINPX: 13, HZS_WHITE: 0xFFFFFF, HZS_LABEL: 0xC4D2D9, HZS_MUTED: 0x96A6AE, HZS_AMB: 0xF2A93B, HZS_RED: 0xFF5B5B, HZS_O2B: 0x4DB6FF, HZS_VIO: 0xB48CFF, HZS_BG: 0x0B1218, HZS_R_STRIP: 14, HZS_RAR_N: ["COMMON", "UNCOMMON", "RARE", "EXOTIC", "UNIQUE"], HZS_RAR_C: [0xC4D2D9, 0x5EE3A1, 0x4DB6FF, 0xB48CFF, 0xF2A93B] };
 for (const m of AS.matchAll(/private static const (HZS_\w+):(?:Number|uint|int) = (0x[0-9A-Fa-f]+|-?[0-9.]+);/g)) if (!(m[1] in CONST)) CONST[m[1]] = Number(m[2]);
 function host(names) {
-	const G = Object.assign({ Sprite, TextField, TextFormat, TextFieldAutoSize: { LEFT: "left" }, Math, String, Number, isNaN: (v) => Number.isNaN(Number(v)), int: (v) => Number(v) | 0, uint: (v) => Number(v) >>> 0, hzVals: (o) => (o == null ? [] : Array.isArray(o) ? o.slice() : Object.keys(o).map((k) => o[k])) }, CONST);
+	const G = Object.assign({ Sprite, TextField, TextFormat, TextFieldAutoSize: { LEFT: "left" }, flash: { text: { TextFieldAutoSize: { LEFT: "left" } } }, Math, String, Number, isNaN: (v) => Number.isNaN(Number(v)), int: (v) => Number(v) | 0, uint: (v) => Number(v) >>> 0, hzVals: (o) => (o == null ? [] : Array.isArray(o) ? o.slice() : Object.keys(o).map((k) => o[k])) }, CONST);
 	const h = { hzsS: { TextScale: 1 }, hzsTextA: 1, hzsTk: 1, hzsTPc: null, hzsTPi: 0, hzsTPMade: 0, hzsTPNew: 0,
 		hzsFontText: (s) => s,
 		hzsFace: (w) => "$Horizon_Font" + (w === "bd" ? "_Bold" : w === "rg" ? "_Regular" : ""),
@@ -98,7 +98,7 @@ const ES = "Puesto avanzado de investigacion cientifica";
 {
 	const sig = fnText(AS, "hzsT").sig;
 	expect(/wrap:Boolean = false/.test(sig), "hzsT wrap defaults false (trunc identity for the 0.43.4 pool)");
-	expect(/hzsFontText\(str\)/.test(fnText(AS, "hzsTSet").body), "wrap and ellipsis measure the font-adjusted string");
+	expect(!/FontText\(/.test(fnText(AS, "hzsTSet").body), "wrap and ellipsis measure the string as written");
 	expect(/this\.hzsCs\(/.test(fnText(AS, "hzsBiomeWord").body), "biome wrap text is a localized label");
 	expect(!/new Sprite/.test(fnText(AS, "hzsDPlanet").body) && !/new Sprite/.test(fnText(AS, "hzsDBio").body), "planet and bioscan wrap do not make a scratch clip");
 	expect(/font:String = null, wrap:Boolean = false/.test(sig), "wrap is the last argument, after font");
@@ -152,6 +152,7 @@ const ES = "Puesto avanzado de investigacion cientifica";
 
 function drawHost(names) {
 	const h = host(T.concat(["hzsRight"], names));
+	h.hzsMeasSpr = function () { const s = new Sprite(); return s; };
 	h.hzsOpacity = () => 0.8;
 	h.hzsTitle = () => false;
 	h.hzsCs = (s) => String(s).toUpperCase();
@@ -309,8 +310,9 @@ function cardH(p) { const c = p.graphics.ops.find((o) => o[0] === "card"); retur
 	const HOSTS = [["actionscript/imp/simp_monoclemenu/MonocleMenu.as", "false"], ["actionscript/imp/simp_monoclemenu_lrg/MonocleMenu.as", "true"]];
 	for (const [f, lrg] of HOSTS) {
 		const hostSrc = rd(f);
-		const want = BLOCK.replace(/__HZS_LRG__/g, lrg);
-		expect(hostSrc.indexOf(want.replace(/\n$/, "")) >= 0, path.basename(path.dirname(f)) + ": wrap lives in the spliced scanner block (HZS_LRG = " + lrg + ")");
+		const want = rd("actionscript/scanner/hzs_host.as").replace(/__HZS_LRG__/g, lrg);
+		expect(hostSrc.indexOf(want.replace(/\n$/, "")) >= 0, path.basename(path.dirname(f)) + ": the thin host is spliced (HZS_LRG = " + lrg + ")");
+		expect(rd("actionscript/horizon_block.as").indexOf(BLOCK.replace(/__HZS_LRG__/g, "HZ_SCALE > 1").replace(/\n$/, "")) >= 0, "wrap lives in the HUD scanner layer");
 	}
 }
 

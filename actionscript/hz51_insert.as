@@ -21,6 +21,7 @@
       private var hzSetDropMenu:Object = null;    // open menu rect {x,y,w,h}; clicks inside never fall through
       private var hzSetDropScroll:int = 0;        // first visible option when the menu is taller than the gap
       private var hzSetDropVis:int = 0;           // how many options the open menu can show
+      private var hzSetDropDrag:Boolean = false;  // 0.44.1 round 4: the open menu's scroll bar is held (mouse down on dtrk)
       private var hzSetOver:Sprite = null;        // dropdown / find layer above row text (body.graphics sits behind children)
       private var hz51FbSeen:Object = null;       // tag:page already logged this F11 open (hz51Rows runs every draw)
       private var hz51FbDbg:String = "";          // Debug Overlay lines so a fallback never looks like success
@@ -170,7 +171,11 @@
          var need:Number = Math.max(HZ51_DROP_ITEM + 8, menuH);
          var y:Number;
          var h:Number;
-         if(below >= Math.min(need, 3 * HZ51_DROP_ITEM + 8) || below >= above)
+         // 0.44.1 round 4: a long list (Object Ring Color, 16 rows) used to open below whenever three rows fit there,
+         // even with room for the whole list above, so it showed 3 - 5 rows and felt stuck. Below when the whole
+         // list fits there; else above when it fits there; else the side with more room (that one scrolls).
+         var downOk:Boolean = below >= need || (above < need && below >= above);
+         if(downOk)
          {
             y = Math.round(ctrlY + ctrlH + gap);
             h = Math.round(Math.max(HZ51_DROP_ITEM + 8, Math.min(need, Math.max(HZ51_DROP_ITEM + 8, below))));
@@ -230,7 +235,7 @@
          var f:TextFormat = new TextFormat(String(r.font), int(r.sz));
          f.letterSpacing = Number(r.ls);
          this.hz51MeasTf.defaultTextFormat = f;
-         this.hz51MeasTf.text = this.hzFontText(s);
+         this.hz51MeasTf.text = s;
          this.hz51MeasTf.setTextFormat(f);
          return this.hzTW(this.hz51MeasTf);
       }
@@ -642,6 +647,7 @@
                i++;
             }
             this.hzL10n = tab;
+            this.hzTgVerbBuild();   // 0.44.1 round 2: the target icon verb lists, once per language change (before any CJK drop)
             this.hzL10nFiles = files;
             // Probe only when the DLL says the game language loaded that face.
             // A miss is cached for the session, so an English game must not probe.
@@ -655,6 +661,7 @@
             this.hzL10nCjk = (this.hzL10nUsed == "ja" && this.hzJaFont) || (this.hzL10nUsed == "zh-cn" && this.hzZhFont);
             this.hzFontApply();
             this.hzL10nApplyHud();
+            try { if(this.hzsSetL10n != null) { this.hzsSetL10n(s); } } catch(eHzsL10n:Error) { }
             if(this.hzSetIsOpen)
             {
                try { this.hz51IndexBuild(); } catch(eIdxL:Error) { }
@@ -817,7 +824,7 @@
       private function hzL10nTf(tf:TextField, en:String, key:String = null) : void
       {
          if(tf == null || en == null) { return; }
-         tf.text = this.hzFontText(key != null && key.length > 0 ? this.hzL(key, en) : this.hzLt(en));
+         tf.text = key != null && key.length > 0 ? this.hzL(key, en) : this.hzLt(en);
          var o:Object = this.hzTxtObj(tf);
          if(o != null) { this.hzApplyFmt(o); }
       }
@@ -841,6 +848,7 @@
             this.hzL10nTf(this.hzJ19Title, "JETPACK");
             this.hzL10nTf(this.hzPpLocL, "LOCAL", "hud.hud_label.local_game");
             this.hzL10nTf(this.hzPpRealL, "PC/REAL", "hud.hud_label.pc_real");
+            this.hzPpUtWord = "";
             this.hzL10nTf(this.hz43LocL, "LOCAL", "hud.hud_label.local_game");
             this.hzL10nTf(this.hz43RealL, "PC/REAL", "hud.hud_label.pc_real");
             this.hzL10nTf(this.hz43DayT, "DAY");
@@ -852,7 +860,7 @@
             this.hzT19Sig = "";
             this.hz41VLay = "";
             this.hz41VSig = "";
-            if(!this.hzShowTarget) { this.hzT19Off(); this.hzT19GiveRing(); }
+            if(!this.hzShowTarget) { this.hzT19Off(); this.hzT19GiveRing(); this.hz38StockLive(); }
          }
          catch(eApp:Error) { }
       }
@@ -1111,16 +1119,18 @@
             case "MissionToastMax": return "How many mission toasts may stack at once.";
             case "MissionToastScale": return "Size of the mission toast. Follow HUD uses the overall HUD size.";
             case "MissionToastSound": return "The quest sound comes from the game's banner and always plays. It cannot be turned off here.";
+            case "TutorialCard": return "Shows the game's tutorial and help tips as a Horizon card. Off shows the game's tip.";
             case "ReactionCard": return "Restyles companion 'liked that' lines as a Horizon card. English game text only for now; other lines stay the game's.";
             case "GameCardTitle": return "Small label above the game's other notices. None shows just the message. Data or Misc adds that label. Applies from the next message.";
             case "AccentColor": return "Color of highlights, switches, selected rows, and this window. Pick a named color for a ready-made look, or Custom to mix your own. The whole settings screen follows this color as soon as you change it. Use a brighter accent if cards feel hard to see, or a calmer one for long play sessions.";
             case "AccentHex": return "Your own accent color as six digits (red, green, then blue). Type them after the hash. An incomplete or invalid color keeps the last good one. Use this when none of the named colors match what you want. This is not a file name and not a setting key — it is only the color.";
+            case "SpeakerHex": return "Your own speaker name color as six digits (red, green, then blue). Type them after the hash. An incomplete or invalid color keeps the last good one. The speaker name uses it when Speaker Name Color is Custom. The HUD accent does not change.";
             case "CardColor": return "Fill color of HUD cards and this window. Pick a named color, or Custom to mix your own. Light fills switch the text to dark so labels stay readable. Use a dark fill for night scenes and a light fill if you want a paper look.";
             case "CardOpacity": return "How solid HUD cards are. Values above 1.00 stay fully solid and then push the fill darker or brighter. This is not the same as Card background.";
             case "CardBgOpacity": return "How see-through the card fill is, from clear at 0 to solid at 100. This is direct transparency and is separate from Card opacity, which can go above 1.00.";
             case "CardShadow": return "Strength of the shadow under HUD cards. 0 is none. 12 is the built-in look. 100 is a strong shadow.";
             case "SettingsOpacity": return "How see-through this settings window is. 30 is the lightest. 100 is solid.";
-            case "FontFace": return "Font for Horizon text. Game font is the game's own face. Exo 2 is the default for English, German, French, Spanish, and Polish. Saira, Horizon Stellar, and Titillium Web are other Horizon faces. Families the active language cannot cover are hidden. A saved choice this language cannot draw keeps your setting and uses Saira, then Titillium Web. Horizon Stellar stays for English, German, French, and Spanish (a few punctuation marks are substituted). Polish does not offer Horizon Stellar. Roboto and Game font (semibold) stay on this list. If a Horizon font is not installed, the game font is used and your choice is kept.";
+            case "FontFace": return "Font for Horizon text. Game font is the game's own face. Exo 2 is the default for English, German, French, Spanish, and Polish. Saira, Horizon Stellar, Titillium Web, and Horizon Aerospace are other Horizon faces. Families the active language cannot cover are hidden. A saved choice this language cannot draw keeps your setting and uses Saira, then Titillium Web. Horizon Stellar stays for English, German, French, and Spanish. Polish does not offer Horizon Stellar. Roboto and Game font (semibold) stay on this list. If a Horizon font is not installed, the game font is used and your choice is kept.";
             case "TextScale": return "Size of Horizon text, on top of HUD scale.";
             case "TextOpacity": return "How see-through the words on Horizon cards are, from light at 20 to solid at 100. 100 is the same as today. This does not change the card fill.";
             case "TextTone": return "Auto uses dark text on light card colors. Light and Dark force one tone.";
@@ -1157,7 +1167,7 @@
             case "HideQuestPopupsWhileScanning": return "Hides quest popups and the mission toast while you scan. This belongs with messages and works even when the scanner add-on is not installed.";
             case "DimTraitPopupDuringBioscan": return "Dims the trait popup while you scan. This belongs with messages and works even when the scanner add-on is not installed.";
             case "TraitPopupDim": return "How dim the trait popup is while you scan.";
-            case "_hz41arrscan": return "Opens a mock scanner on the HUD so you can drag panels and the kept vitals, then save.";
+            case "_hz41arrscan": return "Opens a mock scanner on the HUD so you can drag panels, the kept vitals, and the item card, then save.";
             case "_hz40rstlay": return "Puts scanner panel spots, sizes, and compact forms back to their defaults. Other Horizon settings are kept.";
             case "_hz40rstall": return "Puts every scanner setting back to its default. Cards, look, and message settings are kept.";
             case "_goto_hudscale": return "Opens Size and Placement so you can change the shared HUD scale.";
@@ -1217,6 +1227,7 @@
          if(k == "DlgVisible") { return "How many replies show at once. All fits every option on the card. A number caps the list and can show an N more hint. Use a cap if a long list covers the speaker."; }
          if(k == "DlgButtonBar") { return "Key hints under the dialogue card. Horizon is a restyled strip. Game bar is the original. Hidden draws no strip (the keys still work). Use Hidden if you already know the keys."; }
          if(k == "MissionToast") { return "Replaces the game's quest banner with a Horizon toast. Off uses the game's banner. Move the toast in Arrange Cards. Needs the Comms module."; }
+         if(k == "TutorialCard") { return "Shows the game's tutorial and help tips as a Horizon card. Off shows the game's tip. Needs the Comms module."; }
          if(k == "ReactionCard") { return "Restyles companion 'liked that' lines as a Horizon card. English game text only for now; other languages stay the game's. Needs the Comms module."; }
          if(k.indexOf("_modban_") == 0) { return "This add-on is listed in the Horizon UI installer. Installed means its files are loaded. Not installed means the game's own look is used. Paused - conflict means another add-on was found and Horizon stepped aside. Saved choices are kept either way. You can add the add-on from the Horizon UI installer."; }
          if(k == "_cmpok") { return "No other subtitle or dialogue add-on was found. Horizon is drawing its own subtitles and dialogue."; }
@@ -1336,7 +1347,7 @@
             if((k == "PerfMode" || k == "PerfDump") && !this.hz51On("PerfDiag"))
             {
                mute = true;
-               r.note = "Turn on Advanced Performance Timing first. Your saved choice is kept.";
+               r.note = "Turn on Advanced Performance Timing first. These turn off with it.";
                r.n13 = true;
             }
             if(!locked && mute)
@@ -1930,7 +1941,8 @@
                {"k":"MissionToastMax","l":"MAX STACKED","t":"n","mn":1,"mx":5,"st":1,"sub":true},
                {"k":"MissionToastSound","l":"GAME QUEST SOUND","t":"b","dis":true,"dv":true},
                {"k":"ReactionCard","l":"COMPANION REACTION CARD","t":"b","h":"REACTIONS"},
-               {"k":"GameCardTitle","l":"NOTICE LABEL","t":"r","opts":["NONE","DATA","MISC"],"ids":[0,1,2]}];
+               {"k":"GameCardTitle","l":"NOTICE LABEL","t":"r","opts":["NONE","DATA","MISC"],"ids":[0,1,2]},
+               {"k":"TutorialCard","l":"TUTORIAL HINT CARD","t":"b","h":"TUTORIAL HINTS"}];
             return this.hz51WrapMod(rows, "comms", miss);
          }
          if(id == "cmp")
@@ -1978,7 +1990,7 @@
             return this.hz51WrapMod(rows, "comms", miss);
          }
          if(id == "sub") { keys = ["Subtitles","SubSize","SubWidth","SubBgOpacity","SubPosition","SubOffsetY","SubOffsetX","SubAlign","SubCard","TxtColIdx","KeepInDialogue","FixedInDialogue","SubMaxLines","SubFont"]; }
-         else if(id == "spk") { keys = ["ShowSpeaker","SpkColIdx","SpeakerCard"]; }
+         else if(id == "spk") { keys = ["ShowSpeaker","SpkColIdx","SpeakerHex","SpeakerCard"]; }
          else if(id == "dly") { keys = ["Dialogue","DlgLayout","DlgVisible","DlgMoreHint","DlgScale","DlgOffsetX","DlgOffsetY"]; }
          else if(id == "dlap") { keys = ["DlgTextSize","DlgFont","DlgCard","DlgBgColor","DlgBgOpacity","DlgTxtIdx","DlgAnim"]; }
          else { keys = ["DlgNumberKeys","DlgWheel","DlgHoverScroll","DlgInputDelay","DlgRolloverSound","DlgButtonBar","DlgQuickPickHint","DlgSelectHint"]; }
@@ -2267,6 +2279,13 @@
             while(i >= 0)
             {
                h = hits[i];
+               if(h != null && h.id == "dtrk" && mx >= Number(h.x) && mx <= Number(h.x) + Number(h.w) && my >= Number(h.y) && my <= Number(h.y) + Number(h.h)) { return h; }
+               i--;
+            }
+            i = hits.length - 1;
+            while(i >= 0)
+            {
+               h = hits[i];
                if(h != null && mx >= Number(h.x) && mx <= Number(h.x) + Number(h.w) && my >= Number(h.y) && my <= Number(h.y) + Number(h.h) && String(h.id).indexOf("dopt") == 0)
                {
                   return h;
@@ -2331,6 +2350,7 @@
          else if(this.hzSetHexK == "AfflictionColorHex") { this.hzAfColHex = n; this.hzSetPend.AfflictionColorMode = 1; }
          else if(this.hzSetHexK == "AfflictionColorGoodHex") { this.hzAfColGood = n; this.hzSetPend.AfflictionColorMode = 1; }
          else if(this.hzSetHexK == "AfflictionSustenanceColorHex") { this.hzAfSusHex = n; this.hzSetPend.AfflictionSustenanceColor = 1; }
+         else if(this.hzSetHexK == "SpeakerHex") { this.hzSetPend.SpkColIdx = this.hz31SpkPal().length - 1; }
          this.hzSetLive(this.hzSetPend);
       }
       private function hz51QmClear() : void

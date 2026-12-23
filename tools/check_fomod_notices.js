@@ -4,7 +4,7 @@
 // Outputs: exit 0 when the zip matches, exit 1 with one line per failure.
 // Dependencies: Node.js. Reads LICENSE, EXCEPTIONS, packaging/notices, and the
 // font OFL files from the repo that contains this script. Does not extract to disk.
-// Author: Moragar. Last modified: 2026-12-02.
+// Author: Moragar. Last modified: 2026-12-15.
 "use strict";
 
 const fs = require("fs");
@@ -81,13 +81,16 @@ function checkEntries(entries) {
 		["00 Core/Interface/HorizonUI/OFL-Saira.txt", path.join(fonts, "saira/OFL.txt")],
 		["00 Core/Interface/HorizonUI/OFL-HorizonStellar.txt", path.join(repoRoot, "packaging/notices/OFL-HorizonStellar.txt")],
 		["00 Core/Interface/HorizonUI/OFL-TitilliumWeb.txt", path.join(fonts, "titilliumweb/OFL.txt")],
+		// CC0, not OFL: Horizon Aerospace (from Nasal). Core always carries it.
+		["00 Core/Interface/HorizonUI/CC0-HorizonAerospace.txt", path.join(repoRoot, "packaging/notices/CC0-HorizonAerospace.txt")],
 	];
 	const hasFontMod = [...entries.keys()].some((name) => name.startsWith("01 Horizon Font/"));
 	if (hasFontMod) {
 		ofl.push(
 			["01 Horizon Font/Interface/HorizonUI/OFL-Saira.txt", path.join(fonts, "saira/OFL.txt")],
 			["01 Horizon Font/Interface/HorizonUI/OFL-HorizonStellar.txt", path.join(repoRoot, "packaging/notices/OFL-HorizonStellar.txt")],
-			["01 Horizon Font/Interface/HorizonUI/OFL-TitilliumWeb.txt", path.join(fonts, "titilliumweb/OFL.txt")]
+			["01 Horizon Font/Interface/HorizonUI/OFL-TitilliumWeb.txt", path.join(fonts, "titilliumweb/OFL.txt")],
+			["01 Horizon Font/Interface/HorizonUI/CC0-HorizonAerospace.txt", path.join(repoRoot, "packaging/notices/CC0-HorizonAerospace.txt")]
 		);
 		const swf = entries.get("01 Horizon Font/Interface/fonts_horizon.swf");
 		if (!swf || swf.length === 0) failures.push("missing 01 Horizon Font/Interface/fonts_horizon.swf");
@@ -122,6 +125,12 @@ function checkEntries(entries) {
 
 	for (const name of entries.keys()) {
 		if (name.toLowerCase().endsWith(".pdb")) failures.push("packed .pdb: " + name);
+		// Never ship Nasalization or the upstream originals; only the derivatives
+		// inside fonts_horizon.swf and their notices.
+		if (/nasalization/i.test(name)) failures.push("packed Nasalization path: " + name);
+		if (/(^|\/)(nasal\.otf|orbitron-variable\.ttf|horizonaerospace\.otf|horizonstellar-variable\.ttf|read-this\.html)$/i.test(name)) {
+			failures.push("packed font source file: " + name);
+		}
 	}
 	return failures;
 }

@@ -79,9 +79,7 @@ package
       private static const HZD_ACC:Array = [0x3FD0E0,0x4FD1B8,0xF2B45F,0xB59CF2,0xA8E86F,0xE8F2F5,0xF2839F,0xF28A4F,0x6FB0F2,0xE8C547,0x9FF2D0,0x3E6478,0x1E4A8C];
       private static const HZD_SEMI:String = "$NB_Grotesk_Semibold";   // the game's own semibold face (run-time name only)
       // ---- generated font coverage (tools/build_font_coverage.js) ----
-      private static const HZ_FONT_COVER:Object = {"en":15,"de":15,"fr":15,"it":15,"es":15,"es-mx":15,"ja":15,"pl":11,"pt-br":15,"zh-cn":15};
-      private static const HZ_ORB_FROM:Array = [171,183,187,8222];
-      private static const HZ_ORB_TO:Array = ["\u0022","\u2022","\u0022","\u0022"];
+      private static const HZ_FONT_COVER:Object = {"en":31,"de":31,"fr":31,"it":31,"es":31,"es-mx":31,"ja":31,"pl":31,"pt-br":31,"zh-cn":31};
       // ---- end generated font coverage ----
       private static const HZ_FONT_FALLBACK:Array = ["Saira","Titillium","Exo2","HorizonStellar"];
       private var hzdFontLive:String = "Exo2";
@@ -692,6 +690,7 @@ package
          if(s == "saira") { return "Saira"; }
          if(s == "orbitron" || s == "horizonstellar") { return "HorizonStellar"; }
          if(s == "titillium" || s == "titilliumweb") { return "Titillium"; }
+         if(s == "horizonaerospace" || s == "aerospace") { return "HorizonAerospace"; }
          return "Exo2";
       }
       private function hzdFontCovered(fam:String) : Boolean
@@ -705,6 +704,7 @@ package
          if(f == "Saira") { return (b & 2) != 0; }
          if(f == "HorizonStellar") { return (b & 4) != 0; }
          if(f == "Titillium") { return (b & 8) != 0; }
+         if(f == "HorizonAerospace") { return (b & 16) != 0; }
          return (b & 1) != 0;
       }
       // Purpose: covering family for saved Font=. Bitmask only. Called from
@@ -726,46 +726,67 @@ package
       {
          this.hzdFontLive = this.hzdFontFamLive();
       }
-      private function hzdFontText(s:String) : String
-      {
-         if(s == null || s.length == 0) { return s; }
-         if(this.hzdFontLive != "HorizonStellar") { return s; }
-         var n:int = HZ_ORB_FROM.length;
-         if(n <= 0) { return s; }
-         var o:String = "";
-         var i:int = 0;
-         while(i < s.length)
-         {
-            var c:int = s.charCodeAt(i);
-            var j:int = 0;
-            var hit:Boolean = false;
-            while(j < n)
-            {
-               if(c == int(HZ_ORB_FROM[j])) { o += String(HZ_ORB_TO[j]); hit = true; break; }
-               j++;
-            }
-            if(!hit) { o += s.charAt(i); }
-            i++;
-         }
-         return o;
-      }
       private function hzdFontHorizonBase() : String
       {
-         var fam:String = this.hzdFontLive;
+         return this.hzdFontFamBase(this.hzdFontLive);
+      }
+      // Purpose: Scaleform alias for one Horizon family. Does not read the global Font=.
+      private function hzdFontFamBase(fam:String) : String
+      {
          if(fam == "Saira") { return "$Horizon_Font_Saira"; }
          if(fam == "HorizonStellar") { return "$Horizon_Font_Stellar"; }
          if(fam == "Titillium") { return "$Horizon_Font_Titillium"; }
+         if(fam == "HorizonAerospace") { return "$Horizon_Font_Aerospace"; }
          return "$Horizon_Font";
       }
+      // Purpose: dialogue face. DlgFont -1 follows the global HUD font.
+      // 1 forces Exo 2. 4-7 force that family. 0 / 2 / 3 keep the old FontFace meaning.
+      // An uncovered family falls back the same way as the global font. The saved DlgFont stays.
+      // Inputs: DlgFont, FontFace, Font, role, text. Outputs: embedded face name. Author: Moragar.
       private function hzdFont(role:String, s:String) : String
       {
-         var f:int = int(this.hzdCfg.DlgFont) >= 0 ? int(this.hzdCfg.DlgFont) : int(this.hzdCfg.FontFace);
          var i:int = 0;
          while(i < s.length) { var cc:int = s.charCodeAt(i); if(cc > 0x52F && (cc < 0x2010 || cc > 0x2026)) { return this.hzdGame(); } i++; }
+         var df:int = int(this.hzdCfg.DlgFont);
+         if(df < 0) { return this.hzdFontOf(int(this.hzdCfg.FontFace), role); }
+         if(df == 1) { return this.hzdFontFamOf("Exo2", role); }
+         if(df == 4) { return this.hzdFontFamOf("Saira", role); }
+         if(df == 5) { return this.hzdFontFamOf("HorizonStellar", role); }
+         if(df == 6) { return this.hzdFontFamOf("Titillium", role); }
+         if(df == 7) { return this.hzdFontFamOf("HorizonAerospace", role); }
+         return this.hzdFontOf(df, role);
+      }
+      private function hzdFontOf(f:int, role:String) : String
+      {
          if(f == 3) { return this.hzdFontProbe(HZD_SEMI) ? HZD_SEMI : this.hzdGame(); }
          // marker still loading or absent: game font. Bold waits until the base face renders.
          if(this.hzdProbe.font !== 1 || f <= 0 || f > 2) { return this.hzdGame(); }
          var base:String = f == 2 ? "$Horizon_Font_Alt" : this.hzdFontHorizonBase();
+         if(!this.hzdFontProbe(base))
+         {
+            if(base != "$Horizon_Font" && this.hzdFontProbe("$Horizon_Font")) { base = "$Horizon_Font"; }
+            else { return this.hzdGame(); }
+         }
+         if(role.length > 0 && this.hzdFontProbe(base + role)) { return base + role; }
+         return base;
+      }
+      // Purpose: draw one named Horizon family for dialogue, without changing the HUD font.
+      private function hzdFontFamOf(fam:String, role:String) : String
+      {
+         if(this.hzdProbe.font !== 1) { return this.hzdGame(); }
+         var famUse:String = fam;
+         if(!this.hzdFontCovered(famUse))
+         {
+            famUse = "Saira";
+            var i:int = 0;
+            while(i < HZ_FONT_FALLBACK.length)
+            {
+               var alt:String = String(HZ_FONT_FALLBACK[i]);
+               if(this.hzdFontCovered(alt)) { famUse = alt; break; }
+               i++;
+            }
+         }
+         var base:String = this.hzdFontFamBase(famUse);
          if(!this.hzdFontProbe(base))
          {
             if(base != "$Horizon_Font" && this.hzdFontProbe("$Horizon_Font")) { base = "$Horizon_Font"; }
@@ -784,7 +805,7 @@ package
          var f:TextFormat = new TextFormat(this.hzdFont(role,s),Math.round(size),col);
          f.letterSpacing = sp; f.align = align;
          if(wrap) { f.leading = Math.round(size * 0.35 - 4); }
-         t.defaultTextFormat = f; t.text = this.hzdFontText(s); t.setTextFormat(f);
+         t.defaultTextFormat = f; t.text = s; t.setTextFormat(f);
          var lx:Number = x;
          if(!wrap && align == "right") { lx = x - t.width; }
          else if(!wrap && align == "center") { lx = x - t.width / 2; }
@@ -1820,13 +1841,8 @@ package
       // one (Exo bold, or Roboto Alt_Bold). Face 0, face 3, a missing Font module, or a failed check use the game bold.
       private function hzdPmBold(s:String) : String
       {
-         var f:int = int(this.hzdCfg.DlgFont) >= 0 ? int(this.hzdCfg.DlgFont) : int(this.hzdCfg.FontFace);
-         if(f == 1 || f == 2)
-         {
-            var picked:String = this.hzdFont("_Bold", s);
-            var base:String = f == 2 ? "$Horizon_Font_Alt" : "$Horizon_Font";
-            if(picked == base + "_Bold") { return picked; }
-         }
+         var picked:String = this.hzdFont("_Bold", s);
+         if(picked != null && picked.length > 5 && picked.substr(picked.length - 5) == "_Bold") { return picked; }
          return "$MAIN_Font_Bold";
       }
       private function hzdPmDraw() : void

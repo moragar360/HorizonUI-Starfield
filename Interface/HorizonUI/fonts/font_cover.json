@@ -4,132 +4,137 @@
 		"Exo2",
 		"Saira",
 		"HorizonStellar",
-		"Titillium"
+		"Titillium",
+		"HorizonAerospace"
 	],
 	"bits": {
 		"Exo2": 1,
 		"Saira": 2,
 		"HorizonStellar": 4,
-		"Titillium": 8
+		"Titillium": 8,
+		"HorizonAerospace": 16
 	},
 	"cover": {
 		"en": {
-			"bits": 15,
+			"bits": 31,
 			"offer": [
 				"Exo2",
 				"Saira",
 				"HorizonStellar",
-				"Titillium"
+				"Titillium",
+				"HorizonAerospace"
 			],
 			"hide": [],
 			"fallback": "Saira"
 		},
 		"de": {
-			"bits": 15,
+			"bits": 31,
 			"offer": [
 				"Exo2",
 				"Saira",
 				"HorizonStellar",
-				"Titillium"
+				"Titillium",
+				"HorizonAerospace"
 			],
 			"hide": [],
 			"fallback": "Saira"
 		},
 		"fr": {
-			"bits": 15,
+			"bits": 31,
 			"offer": [
 				"Exo2",
 				"Saira",
 				"HorizonStellar",
-				"Titillium"
+				"Titillium",
+				"HorizonAerospace"
 			],
 			"hide": [],
 			"fallback": "Saira"
 		},
 		"it": {
-			"bits": 15,
+			"bits": 31,
 			"offer": [
 				"Exo2",
 				"Saira",
 				"HorizonStellar",
-				"Titillium"
+				"Titillium",
+				"HorizonAerospace"
 			],
 			"hide": [],
 			"fallback": "Saira"
 		},
 		"es": {
-			"bits": 15,
+			"bits": 31,
 			"offer": [
 				"Exo2",
 				"Saira",
 				"HorizonStellar",
-				"Titillium"
+				"Titillium",
+				"HorizonAerospace"
 			],
 			"hide": [],
 			"fallback": "Saira"
 		},
 		"es-mx": {
-			"bits": 15,
+			"bits": 31,
 			"offer": [
 				"Exo2",
 				"Saira",
 				"HorizonStellar",
-				"Titillium"
+				"Titillium",
+				"HorizonAerospace"
 			],
 			"hide": [],
 			"fallback": "Saira"
 		},
 		"ja": {
-			"bits": 15,
+			"bits": 31,
 			"offer": [
 				"Exo2",
 				"Saira",
 				"HorizonStellar",
-				"Titillium"
+				"Titillium",
+				"HorizonAerospace"
 			],
 			"hide": [],
 			"fallback": "Saira"
 		},
 		"pl": {
-			"bits": 11,
-			"offer": [
-				"Exo2",
-				"Saira",
-				"Titillium"
-			],
-			"hide": [
-				"HorizonStellar"
-			],
-			"fallback": "Saira"
-		},
-		"pt-br": {
-			"bits": 15,
+			"bits": 31,
 			"offer": [
 				"Exo2",
 				"Saira",
 				"HorizonStellar",
-				"Titillium"
+				"Titillium",
+				"HorizonAerospace"
+			],
+			"hide": [],
+			"fallback": "Saira"
+		},
+		"pt-br": {
+			"bits": 31,
+			"offer": [
+				"Exo2",
+				"Saira",
+				"HorizonStellar",
+				"Titillium",
+				"HorizonAerospace"
 			],
 			"hide": [],
 			"fallback": "Saira"
 		},
 		"zh-cn": {
-			"bits": 15,
+			"bits": 31,
 			"offer": [
 				"Exo2",
 				"Saira",
 				"HorizonStellar",
-				"Titillium"
+				"Titillium",
+				"HorizonAerospace"
 			],
 			"hide": [],
 			"fallback": "Saira"
 		}
-	},
-	"orb_sub": {
-		"171": 34,
-		"183": 8226,
-		"187": 34,
-		"8222": 34
 	},
 	"chrome": [
 		183,

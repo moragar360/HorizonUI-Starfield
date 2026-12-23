@@ -4,9 +4,19 @@ All notable changes to Horizon UI are listed here, newest first. The format foll
 
 Only published releases are listed. 0.40.0, 0.40.1 and 0.40.3 were never published; 0.41.0 replaced 0.40.3, and its entry includes the changes prepared for 0.40.3.
 
+## [0.44.3.0-alpha] - unreleased
+
+File version, F11 header, movie build labels, and the FOMOD read 0.44.3.0. The settings schema (`HZF::kVersion` and `HZ_VERSION`) stays 0.43.5.0, so existing `HorizonUI.user.ini` files and saved presets are not marked older. A preset saved in game still records that schema version.
+
+The hand scanner draws on the persistent HUD. The scanner item card and container list stay available, and ARRANGE SCANNER hides the game's own item card. Subtitles, Dialogue, and Scanner FONT offer the same faces as STYLE -> FONT, and a chosen face changes that movie only. Advanced performance timing off also turns off its sub-options. Speaker name color Custom has a hex field.
+
+Moragar's Choice is the author's 2026-12-22 layout. `[Comms] HzRev` stays `0`.
+
 ## [0.44.2.0-alpha] - unreleased
 
 File version, F11 header, movie build labels, and the FOMOD read 0.44.2.0. The settings schema (`HZF::kVersion` and `HZ_VERSION`) stays 0.43.5.0, so existing `HorizonUI.user.ini` files and saved presets are not marked older.
+
+The hand scanner draws on the persistent HUD. Panels, the text pool, the cached `[Scanner]` settings, font probes, and translations are built when the HUD is ready. Opening the scanner shows that layer. The scanner movie hides the game clips and passes the current pick, markers, and buttons to the HUD. The scanner item card and container list keep ARRANGE SCANNER `ScanCardX` / `ScanCardY`, and the container list finds its row count without stepping down one row at a time.
 
 F11 names the two custom affliction colors Debuff color and Buff color. Debuff color (`AfflictionColorHex`) is injuries, hazards, debuffs, and overweight. Buff color (`AfflictionColorGoodHex`) is benefits other than sustenance. The Sustenance list says Buff & Debuff instead of Good & Bad. The setting keys and the saved values are unchanged.
 
