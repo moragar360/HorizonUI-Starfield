@@ -1,7 +1,9 @@
 
       // ===================== Horizon UI Scanner (monoclemenu) =====================
       // ORIGINAL CODE (Horizon UI) v0.41.0. This block is spliced into the persistent HUD movie. The scanner movie
-      // is a thin host (hzs_host.as) that hides vanilla clips and packs provider data. apply_scanner_hooks.ps1 used
+      // is a thin host (hzs_host.as) that hides vanilla clips and bridges scanner-movie-only state. Live Monocle
+      // providers stay on this HUD movie, the same way the 0.44.2 scanner movie read them. Heading, marker
+      // percents, and scan distance update in place and never cross as a pack. apply_scanner_hooks.ps1 used
       // to insert the drawing block into MonocleMenu; the HUD now owns the panels. No game script text is stored in the kit.
       // The game's clips stay on stage and keep working: they are only made transparent (alpha 0, never removed), the
       // game's button bar keeps handling every key, and every dispatch / user event / close path is the game's own code.
@@ -9,7 +11,7 @@
       // HorizonUI.user.ini laid over (the shared reader, prefix hzs37); read when the scanner movie starts (the game makes
       // HUD ready). The HUD already holds [Scanner] in hz40Cfg, so the scanner open does not read files.
       // F11 opens from the main HUD only (never while scanning), so a save always lands before the next open.
-      private static const HZS_VERSION:String = "0.44.3.0";   // 0.43.5.0: the scanner movie's build version (= the DLL file version); bump here only
+      private static const HZS_VERSION:String = "0.44.3.1";   // 0.43.5.0: the scanner movie's build version (= the DLL file version); bump here only
       private static const HZS_LRG:Boolean = __HZS_LRG__;
       private static const HZS_SCALE:Number = HZS_LRG ? 1.07 : 1;
       // design tokens 0.3.1 (exotic purple added in v0.40)
@@ -95,6 +97,16 @@
       private var hzsHostArc:Boolean = false;
       private var hzsHostBtn:Object = null;
       private var hzsHostMk:Array = null;
+      private var hzsHostHoldOk:Boolean = false;
+      private var hzsHostHoldA:Number = 1;
+      private var hzsHostHoldB:Number = 0;
+      private var hzsHostHoldC:Number = 0;
+      private var hzsHostHoldD:Number = 1;
+      private var hzsHostHoldX:Number = 0;
+      private var hzsHostHoldY:Number = 0;
+      private var hzsHostPaKey:String = "";
+      private var hzsHostBtnKey:String = "";
+      private var hzsProvOn:Boolean = false;
       private var hzsTrTf:TextField = null;      // one translation field, reused for the HUD session
       private var hzsMeas:Sprite = null;         // one measure sprite, reused instead of throwaway probes
       private var hzsPool:Array = null;          // TextFields built at HUD ready
@@ -311,15 +323,15 @@
 
       // ---------------------------------------------------------------- start
 
-      // Purpose: pick type from the host pack. The HUD movie has no MonocleMenu pick fields.
-      // Inputs: none. Outputs: the current pick type. Author: Moragar. Last modified: 2026-12-20.
+      // Purpose: pick type from the host bridge. The HUD movie has no MonocleMenu pick fields.
+      // Enum values match MonocleMenu PICK_TYPE_* (EnumHelper from 0). Author: Moragar. Last modified: 2026-12-23.
       private function hzsPickType() : uint { return this.hzsHostLive ? this.hzsHostPickN : 0; }
-      private function hzsPickNone() : int { return this.hzsHostLive ? this.hzsHostNone : 0; }
-      private function hzsPickRes() : int { return this.hzsHostLive ? this.hzsHostRes : 1; }
-      private function hzsPickFlo() : int { return this.hzsHostLive ? this.hzsHostFlo : 2; }
-      private function hzsPickFau() : int { return this.hzsHostLive ? this.hzsHostFau : 3; }
-      private function hzsPickNpc() : int { return this.hzsHostLive ? this.hzsHostNpc : 4; }
-      private function hzsPickMrk() : int { return this.hzsHostLive ? this.hzsHostMrk : 6; }
+      private function hzsPickNone() : int { return 0; }
+      private function hzsPickRes() : int { return 1; }
+      private function hzsPickFlo() : int { return 2; }
+      private function hzsPickFau() : int { return 3; }
+      private function hzsPickNpc() : int { return 4; }
+      private function hzsPickMrk() : int { return 6; }
       private function hzsClosing() : Boolean { return this.hzsHostClose; }
       private function hzsSocialScan() : Boolean { return this.hzsHostSoc; }
       private function hzsHasBounty() : Boolean { return this.hzsHostBty; }
@@ -392,6 +404,7 @@
          this.hzsCfgFromHud();
          this.hzsAlpha = 0;
          if(this.hzsL != null) { this.hzsL.visible = true; }
+         this.hzsHudPeek();
          this.hzsDirty = true;
       }
       // Purpose: hide the layer and drop this scan's provider snapshot. Pools, fonts, and translations stay.
@@ -409,6 +422,14 @@
          this.hzsGot = {};
          this.hzsHostMk = null;
          this.hzsHostBtn = null;
+         this.hzsHostHoldOk = false;
+         this.hzsHostPaKey = "";
+         this.hzsHostBtnKey = "";
+         this.hzsCmp = null;
+         this.hzsEnv = null;
+         this.hzsFx = null;
+         this.hzsLoc = null;
+         this.hzsEnvF = null;
          this.hzsAlpha = 0;
          if(this.hzsL != null) { this.hzsL.visible = false; this.hzsL.alpha = 0; }
          this.hzsSig = {};
@@ -420,15 +441,27 @@
       {
          return this.hzsScanOn && !this.hzsHostLive;
       }
-      // Purpose: apply one host pack from the scanner movie. Called on the HUD advance only.
+      // Purpose: apply one scanner-movie bridge pack. Live provider objects stay on this HUD movie.
+      // Motion fields are ignored if an older pack still carries them. A motion-only change never arrives here.
       // Inputs: the pack string. Outputs: true when the pack was applied; false when the layer is closed or the pack is not ours.
-      // Dependencies: hzsHostParse. Author: Moragar. Last modified: 2026-12-20.
+      // Dependencies: hzsHostParse. Author: Moragar. Last modified: 2026-12-23.
       public function hzHudScanPack(s:String) : Boolean
       {
          try
          {
             if(!this.hzsScanOn) { return false; }
             if(s == null || s.indexOf("#hzs1") != 0) { return false; }
+            var pickN:uint = this.hzsHostPickN;
+            var closeN:Boolean = this.hzsHostClose;
+            var socN:Boolean = this.hzsHostSoc;
+            var btyN:Boolean = this.hzsHostBty;
+            var bacN:Boolean = this.hzsHostBac;
+            var selN:int = this.hzsHostSel;
+            var arcN:Boolean = this.hzsHostArc;
+            var paLine:String = null;
+            var btnLine:String = null;
+            var holdLine:String = null;
+            var card:Boolean = !this.hzsHostLive;
             var lines:Array = String(s).split("\n");
             var i:int = 1;
             while(i < lines.length)
@@ -460,40 +493,51 @@
                      this.hzs41RA = ra;
                      this.hzsHostArc = ra;
                   }
-                  else if(k == "flash") { if(v == "1" && this.hzsC != null && int(this.hzsC.ScanCompleteFlash) == 1) { this.hzsFlashT = getTimer(); this.hzsDirty = true; } }
+                  else if(k == "flash") { if(v == "1" && this.hzsC != null && int(this.hzsC.ScanCompleteFlash) == 1) { this.hzsFlashT = getTimer(); card = true; } }
                   else if(k == "font") { if(v != null && v.length > 0) { this.hzsGameFont = v; } }
-                  else if(k == "got") { var g:Object = this.hzsHostParse(v) as Object; if(g != null) { this.hzsGot = g; } }
-                  else if(k == "md") { this.hzsMD = this.hzsHostParse(v) as Object; }
-                  else if(k == "fd") { this.hzsFD = this.hzsHostParse(v) as Object; }
-                  else if(k == "pd") { this.hzsPD = this.hzsHostParse(v) as Object; }
-                  else if(k == "pa") { this.hzsPA = this.hzsHostParse(v) as Object; }
-                  else if(k == "rd") { this.hzsRD = this.hzsHostParse(v) as Object; }
-                  else if(k == "env") { this.hzsEnv = this.hzsHostParse(v) as Object; }
-                  else if(k == "fx") { this.hzsFx = this.hzsHostParse(v) as Object; }
-                  else if(k == "loc") { this.hzsLoc = this.hzsHostParse(v) as Object; }
-                  else if(k == "envf") { this.hzsEnvF = this.hzsHostParse(v) as Object; this.hzsEnvFRev++; }
-                  else if(k == "cmp")
-                  {
-                     this.hzsCmp = this.hzsHostParse(v) as Object;
-                     this.hzsCmpRev++;
-                     if(this.hzsCmp != null)
-                     {
-                        var r:Number = Number(this.hzsCmp.fDirection);
-                        if(!isNaN(r)) { var d:Number = (r * 180 / Math.PI) % 360; if(d < 0) { d += 360; } this.hzsHead = d; }
-                     }
-                  }
-                  else if(k == "btn") { this.hzsHostBtn = this.hzsHostParse(v) as Object; }
-                  else if(k == "mk") { this.hzsHostMk = this.hzsHostParse(v) as Array; }
+                  else if(k == "pa") { paLine = v; }
+                  else if(k == "btn") { btnLine = v; }
+                  else if(k == "hold") { holdLine = v; }
                }
                i++;
             }
+            if(btnLine != null && btnLine != this.hzsHostBtnKey)
+            {
+               this.hzsHostBtn = this.hzsHostParse(btnLine) as Object;
+               this.hzsHostBtnKey = btnLine;
+               card = true;
+            }
+            if(holdLine != null) { this.hzsHudHold(holdLine); }
             this.hzsHostLive = true;
-            this.hzsDirty = true;
-            if(this.hzsPA != null) { try { this.hzsOnPickApplied(this.hzsPA); } catch(ePk:Error) { } }
+            if(pickN != this.hzsHostPickN || closeN != this.hzsHostClose || socN != this.hzsHostSoc || btyN != this.hzsHostBty || bacN != this.hzsHostBac || selN != this.hzsHostSel || arcN != this.hzsHostArc) { card = true; }
+            if(paLine != null && paLine != this.hzsHostPaKey)
+            {
+               this.hzsHostPaKey = paLine;
+               var pa:Object = this.hzsHostParse(paLine) as Object;
+               if(pa != null) { try { this.hzsOnPickApplied(pa); } catch(ePk:Error) { } }
+               card = true;
+            }
+            if(card) { this.hzsDirty = true; }
             return true;
          }
          catch(e:Error) { }
          return false;
+      }
+      // Purpose: store the marker holder transform from the bridge. Marker percents stay live.
+      // Inputs: "ok,a,b,c,d,tx,ty". Outputs: hzsHostHold*. Author: Moragar. Last modified: 2026-12-23.
+      private function hzsHudHold(s:String) : void
+      {
+         this.hzsHostHoldOk = false;
+         if(s == null) { return; }
+         var p:Array = String(s).split(",");
+         if(p.length < 7 || String(p[0]) != "1") { return; }
+         this.hzsHostHoldA = Number(p[1]);
+         this.hzsHostHoldB = Number(p[2]);
+         this.hzsHostHoldC = Number(p[3]);
+         this.hzsHostHoldD = Number(p[4]);
+         this.hzsHostHoldX = Number(p[5]);
+         this.hzsHostHoldY = Number(p[6]);
+         this.hzsHostHoldOk = !isNaN(this.hzsHostHoldA) && !isNaN(this.hzsHostHoldD);
       }
       private function hzsHostParse(s:String) : *
       {
@@ -607,6 +651,7 @@
          }
          this.hzsSub("HUDRolloverData",this.hzsOnRoll);
          this.hzsSub("HUDRolloverActivationData",this.hzsOnActAim);
+         this.hzsHudProv();
          this.hzsFontLib = 1;
          this.hzsCfgFromHud();
          this.hzsPoolWarm();
@@ -614,6 +659,47 @@
       private function hzsSub(n:String, f:Function) : void
       {
          try { BSUIDataManager.Subscribe(n,f); } catch(e:Error) { }
+      }
+      // Purpose: subscribe the HUD movie to the same named providers the 0.44.2 scanner movie used.
+      // BSUIDataManager is process-wide: HUDMenu already receives HudCompassData and LocalEnvironmentData.
+      // Inputs: none. Outputs: live provider objects on this movie. Author: Moragar. Last modified: 2026-12-23.
+      private function hzsHudProv() : void
+      {
+         if(this.hzsProvOn) { return; }
+         this.hzsProvOn = true;
+         this.hzsSub("MonocleMenuData",this.hzsOnMD);
+         this.hzsSub("MonocleMenuFreqData",this.hzsOnFD);
+         this.hzsSub("MonoclePickRefData",this.hzsOnPD);
+         this.hzsSub("MonocleKnownResourcesData",this.hzsOnRD);
+         this.hzsSub("MonocleEventsData",this.hzsOnEv);
+         this.hzsSub("LocalEnvironmentData",this.hzsOnEnv);
+         this.hzsSub("EnvironmentEffectsData",this.hzsOnFx);
+         this.hzsSub("HUDLocationData",this.hzsOnLoc);
+         this.hzsSub("LocalEnvData_Frequent",this.hzsOnEnvF);
+         this.hzsSub("HudCompassData",this.hzsOnCmp);
+      }
+      // Purpose: read the current provider objects when the scanner opens, in case an event already fired.
+      // Inputs: none. Outputs: the same stores the live handlers write. Author: Moragar. Last modified: 2026-12-23.
+      private function hzsHudPeek() : void
+      {
+         this.hzsHudTake("MonocleMenuData",this.hzsOnMD);
+         this.hzsHudTake("MonocleMenuFreqData",this.hzsOnFD);
+         this.hzsHudTake("MonoclePickRefData",this.hzsOnPD);
+         this.hzsHudTake("MonocleKnownResourcesData",this.hzsOnRD);
+         this.hzsHudTake("LocalEnvironmentData",this.hzsOnEnv);
+         this.hzsHudTake("EnvironmentEffectsData",this.hzsOnFx);
+         this.hzsHudTake("HUDLocationData",this.hzsOnLoc);
+         this.hzsHudTake("LocalEnvData_Frequent",this.hzsOnEnvF);
+         this.hzsHudTake("HudCompassData",this.hzsOnCmp);
+      }
+      private function hzsHudTake(n:String, f:Function) : void
+      {
+         try
+         {
+            var p:Object = BSUIDataManager.GetDataFromClient(n,false) as Object;
+            if(p != null) { f({"data":p}); }
+         }
+         catch(e0:Error) { }
       }
       // called by the hook in the game's open-complete frame
       // 0.43.4: the game makes a new scanner movie for every open (MonocleMenu is closed with CloseMenu and its
@@ -632,7 +718,7 @@
          // The HUD layer is already built. Open only shows it.
          this.hzsHudOpen();
       }
-      private function hzsOnMD(e:FromClientDataEvent) : void { try { this.hzsMD = e.data; this.hzsGot.md = 1; this.hzsDirty = true; } catch(x:Error) { } }
+      private function hzsOnMD(e:FromClientDataEvent) : void { try { if(this.hzsScanOn === false) { return; } this.hzsMD = e.data; this.hzsGot.md = 1; this.hzsDirty = true; } catch(x:Error) { } }
       // 0.44.1 round 7b: the scan distance feeds the person's aim span (hzsAimBody), so a whole-meter change is a new
       // sample for the stored hover point: retest it once (hzsAimApply redraws only when the flag changes). The pick
       // can be applied before the first distance arrives; without this retest the person stayed unaimed until the
@@ -642,6 +728,7 @@
       {
          try
          {
+            if(this.hzsScanOn === false) { return; }
             this.hzsFD = e.data;
             this.hzsGot.fd = 1;
             var dm:int = int(e.data.iScanDistance);
@@ -802,7 +889,7 @@
             try { this.hzsDrawRet(); } catch(e1:Error) { }
          }
       }
-      private function hzsOnPD(e:FromClientDataEvent) : void { try { this.hzsPD = e.data; this.hzsGot.pd = 1; } catch(x:Error) { } }
+      private function hzsOnPD(e:FromClientDataEvent) : void { try { if(this.hzsScanOn === false) { return; } this.hzsPD = e.data; this.hzsGot.pd = 1; } catch(x:Error) { } }
       // v0.40.2: called by the hook at the very end of the game's onPickDataUpdate, i.e. only when the game has applied a pick
       // (its own 5-frame pick delay returns before that line). The provider object is reused for every update, so the
       // values are copied here (arrays too) and everything the pick drives is drawn now, from this copy.
@@ -812,7 +899,12 @@
          {
             if(d == null) { return; }
             var c:Object = {};
-            for(var k:String in d) { var v:* = d[k]; c[k] = v is Array ? (v as Array).slice() : v; }
+            for(var k:String in d)
+            {
+               if(k == "aLegendaryMods") { continue; }
+               var v:* = d[k];
+               c[k] = v is Array ? (v as Array).slice() : v;
+            }
             if(c.uPickRefType === undefined) { c = d; }   // v0.40.3: a copy with nothing in it never blanks the pick panels
             else if((c.sName == null || String(c.sName).length == 0) && d.sName != null && String(d.sName).length > 0) { c.sName = String(d.sName); }
             this.hzsPA = c;
@@ -843,15 +935,16 @@
          }
          catch(e0:*) { }   // the hook in the game's onPickDataUpdate is a plain call: nothing may escape (any thrown value)
       }
-      private function hzsOnRD(e:FromClientDataEvent) : void { try { this.hzsRD = e.data; this.hzsGot.rd = 1; this.hzsDirty = true; } catch(x:Error) { } }
-      private function hzsOnEnv(e:FromClientDataEvent) : void { try { this.hzsEnv = e.data; this.hzsGot.env = 1; this.hzsDirty = true; } catch(x:Error) { } }
-      private function hzsOnFx(e:FromClientDataEvent) : void { try { this.hzsFx = e.data; this.hzsGot.fx = 1; this.hzsDirty = true; } catch(x:Error) { } }
-      private function hzsOnLoc(e:FromClientDataEvent) : void { try { this.hzsLoc = e.data; this.hzsGot.loc = 1; this.hzsDirty = true; } catch(x:Error) { } }
-      private function hzsOnEnvF(e:FromClientDataEvent) : void { try { this.hzsEnvF = e.data; this.hzsGot.envf = 1; this.hzsEnvFRev++; } catch(x:Error) { } }
+      private function hzsOnRD(e:FromClientDataEvent) : void { try { if(this.hzsScanOn === false) { return; } this.hzsRD = e.data; this.hzsGot.rd = 1; this.hzsDirty = true; } catch(x:Error) { } }
+      private function hzsOnEnv(e:FromClientDataEvent) : void { try { if(this.hzsScanOn === false) { return; } this.hzsEnv = e.data; this.hzsGot.env = 1; this.hzsDirty = true; } catch(x:Error) { } }
+      private function hzsOnFx(e:FromClientDataEvent) : void { try { if(this.hzsScanOn === false) { return; } this.hzsFx = e.data; this.hzsGot.fx = 1; this.hzsDirty = true; } catch(x:Error) { } }
+      private function hzsOnLoc(e:FromClientDataEvent) : void { try { if(this.hzsScanOn === false) { return; } this.hzsLoc = e.data; this.hzsGot.loc = 1; this.hzsDirty = true; } catch(x:Error) { } }
+      private function hzsOnEnvF(e:FromClientDataEvent) : void { try { if(this.hzsScanOn === false) { return; } this.hzsEnvF = e.data; this.hzsGot.envf = 1; this.hzsEnvFRev++; } catch(x:Error) { } }
       private function hzsOnCmp(e:FromClientDataEvent) : void
       {
          try
          {
+            if(this.hzsScanOn === false) { return; }
             this.hzsCmp = e.data;
             this.hzsGot.cmp = 1;
             this.hzsCmpRev++;   // 0.43.3.2: the compass list caches (hzs41CmpAll, hzsCmpMarks) follow this event
@@ -860,13 +953,14 @@
          }
          catch(x:Error) { }
       }
-      // MonocleEventsData: the scan-complete type is the game's own enum (this.EVENT_TYPE_SCAN_FULLY_COMPLETE), never a number
+      // MonocleEventsData: SCAN_FULLY_COMPLETE is 2 on MonocleMenu (NONE 0, TRAIT_DISCOVERED 1). The HUD has no that enum.
       private function hzsOnEv(e:FromClientDataEvent) : void
       {
          try
          {
+            if(this.hzsScanOn === false) { return; }
             this.hzsGot.ev = 1;
-            if(e.data != null && e.data.bScanFullyComplete === true && int(this.hzsC.ScanCompleteFlash) == 1) { this.hzsFlashT = getTimer(); this.hzsDirty = true; }
+            if(e.data != null && uint(e.data.uType) == 2 && this.hzsC != null && int(this.hzsC.ScanCompleteFlash) == 1) { this.hzsFlashT = getTimer(); this.hzsDirty = true; }
          }
          catch(x:Error) { }
       }
@@ -3537,21 +3631,11 @@
                var fy:Number = Number(o.fScreenYPct);
                if(isNaN(fx) || isNaN(fy) || fx < 0 || fx > 1 || fy < 0 || fy > 1) { continue; }
                var gp:Point = new Point(fx * stage.stageWidth,fy * stage.stageHeight);
-               if(this.hzsHostMk != null)
+               if(this.hzsHostHoldOk)
                {
-                  var hi:int = 0;
-                  var found:Boolean = false;
-                  for each(var mo:Object in this.hzsFD.aScannableMarkers)
-                  {
-                     if(mo === o && hi < this.hzsHostMk.length && this.hzsHostMk[hi] != null)
-                     {
-                        gp = new Point(Number(this.hzsHostMk[hi].gx),Number(this.hzsHostMk[hi].gy));
-                        found = true;
-                        break;
-                     }
-                     hi++;
-                  }
-                  if(!found) { gp = new Point(fx * stage.stageWidth,fy * stage.stageHeight); }
+                  var lx:Number = (fx - 0.5) * stage.stageWidth;
+                  var ly:Number = (fy - 0.5) * stage.stageHeight;
+                  gp = new Point(this.hzsHostHoldA * lx + this.hzsHostHoldC * ly + this.hzsHostHoldX,this.hzsHostHoldB * lx + this.hzsHostHoldD * ly + this.hzsHostHoldY);
                }
                var pp:Point = this.hzsL.globalToLocal(gp);
                // v0.40.3: not drawn within 24 px of the visible edge (it would be cut off)

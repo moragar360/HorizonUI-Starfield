@@ -4,6 +4,12 @@ All notable changes to Horizon UI are listed here, newest first. The format foll
 
 Only published releases are listed. 0.40.0, 0.40.1 and 0.40.3 were never published; 0.41.0 replaced 0.40.3, and its entry includes the changes prepared for 0.40.3.
 
+## [0.44.3.1-alpha] - 2026-12-23
+
+File version, F11 header, movie build labels, and the FOMOD read 0.44.3.1. The settings schema (`HZF::kVersion` and `HZ_VERSION`) stays 0.43.5.0, so existing `HorizonUI.user.ini` files and saved presets are not marked older. A preset saved in game still records that schema version.
+
+This hotfix stops the hand-scanner stutter from 0.44.3.0. While the scanner stays open, the HUD reads the live scanner data itself. Heading, marker positions, and scan distance update in place. The scanner movie still sends pick fields, buttons, the close flag, the applied pick, and the marker-holder transform, and only when those values change. Unused legendary-mod rows stay off that pack. Scanner cards, the compass, and world markers keep the 0.44.3.0 look. The scanner item card and container list still rebuild when the target changes.
+
 ## [0.44.3.0-alpha] - unreleased
 
 File version, F11 header, movie build labels, and the FOMOD read 0.44.3.0. The settings schema (`HZF::kVersion` and `HZ_VERSION`) stays 0.43.5.0, so existing `HorizonUI.user.ini` files and saved presets are not marked older. A preset saved in game still records that schema version.

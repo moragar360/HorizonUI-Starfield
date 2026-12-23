@@ -1,10 +1,12 @@
       // ===================== Horizon UI Scanner (monoclemenu) =====================
       // Thin vanilla host. Horizon draws the scanner on the persistent HUD movie.
-      // This movie still hides the game's scanner clips, keeps the provider data,
-      // and answers hzsHostPack / hzsHostRev for the HUD. No panels, no settings
-      // file read, no font probe, and no translation field on open.
-      // Author: Moragar. Last modified: 2026-12-20.
-      private static const HZS_VERSION:String = "0.44.3.0";
+      // This movie hides the game's scanner clips and answers a small bridge pack:
+      // pick fields the HUD movie does not own, button-bar state, the close flag,
+      // the applied pick, and the ScanMapMarkerHolder transform. Live Monocle
+      // providers stay on the HUD. Heading, marker percents, and scan distance
+      // never enter this pack. No panels, no settings file read, no font probe.
+      // Author: Moragar. Last modified: 2026-12-23.
+      private static const HZS_VERSION:String = "0.44.3.1";
       private static const HZS_LRG:Boolean = __HZS_LRG__;
       private static const HZS_HIDE:Array = ["RightInfoDisplay_mc","PlanetInfo_mc","range_mc","MaxScannerRange_mc","ButtonBar_mc","NearbyPOIDisplay_mc","TraitIcon_mc","ResourceArc_mc","ScanMapMarkerHolder_mc","OuterCircle_mc"];
       private static const HZS_BTNS:Array = ["AButton_mc","XButton_mc","SurfaceMapButton_mc","PhotoModeButton_mc","ZoomButton_mc","BackButton_mc"];
@@ -12,36 +14,25 @@
       private var hzsHostRevN:int = 0;
       private var hzsHostCacheRev:int = -1;
       private var hzsHostCache:String = null;
-      private var hzsHostMD:Object = null;
-      private var hzsHostFD:Object = null;
-      private var hzsHostPD:Object = null;
       private var hzsHostPA:Object = null;
-      private var hzsHostRD:Object = null;
-      private var hzsHostEnv:Object = null;
-      private var hzsHostFx:Object = null;
-      private var hzsHostLoc:Object = null;
-      private var hzsHostEnvF:Object = null;
-      private var hzsHostCmp:Object = null;
-      private var hzsHostGot:Object = {};
       private var hzsHostFlash:int = 0;
       private var hzsHostGame:String = null;
+      private var hzsHostSig:String = "";
+      private var hzsHostHoldA:Number = 1;
+      private var hzsHostHoldB:Number = 0;
+      private var hzsHostHoldC:Number = 0;
+      private var hzsHostHoldD:Number = 1;
+      private var hzsHostHoldX:Number = 0;
+      private var hzsHostHoldY:Number = 0;
+      private var hzsHostHoldOk:Boolean = false;
 
       // Purpose: start the thin host when the scanner movie is created.
-      // Inputs: none. Outputs: hidden vanilla clips on the next frames, provider data kept for the HUD.
-      // Dependencies: the game's MonocleMenu clips and BSUIDataManager. Author: Moragar. Last modified: 2026-12-20.
+      // Inputs: none. Outputs: hidden vanilla clips, and a bridge revision for the HUD.
+      // Dependencies: the game's MonocleMenu clips and BSUIDataManager. Author: Moragar. Last modified: 2026-12-23.
       private function hzsInit() : void
       {
          this.hzsHostOn = true;
-         this.hzsHostSub("MonocleMenuData",this.hzsHostOnMD);
-         this.hzsHostSub("MonocleMenuFreqData",this.hzsHostOnFD);
-         this.hzsHostSub("MonoclePickRefData",this.hzsHostOnPD);
-         this.hzsHostSub("MonocleKnownResourcesData",this.hzsHostOnRD);
          this.hzsHostSub("MonocleEventsData",this.hzsHostOnEv);
-         this.hzsHostSub("LocalEnvironmentData",this.hzsHostOnEnv);
-         this.hzsHostSub("EnvironmentEffectsData",this.hzsHostOnFx);
-         this.hzsHostSub("HUDLocationData",this.hzsHostOnLoc);
-         this.hzsHostSub("LocalEnvData_Frequent",this.hzsHostOnEnvF);
-         this.hzsHostSub("HudCompassData",this.hzsHostOnCmp);
          addEventListener(Event.ENTER_FRAME,this.hzsHostTick);
          this.hzsHostBump();
       }
@@ -50,7 +41,7 @@
          try { BSUIDataManager.Subscribe(n,f); } catch(e:Error) { }
       }
       // Purpose: the open-complete frame. Settings already live on the HUD, so this frame does not read files.
-      // Inputs: none. Outputs: one host revision bump. Author: Moragar. Last modified: 2026-12-20.
+      // Inputs: none. Outputs: one host revision bump. Author: Moragar. Last modified: 2026-12-23.
       private function hzsOnOpened() : void
       {
          this.hzsHostBump();
@@ -66,34 +57,28 @@
          this.hzsHostRevN++;
          this.hzsHostCache = null;
       }
-      private function hzsHostOnMD(e:FromClientDataEvent) : void { try { this.hzsHostMD = e.data; this.hzsHostGot.md = 1; this.hzsHostBump(); } catch(x:Error) { } }
-      private function hzsHostOnFD(e:FromClientDataEvent) : void { try { this.hzsHostFD = e.data; this.hzsHostGot.fd = 1; this.hzsHostBump(); } catch(x:Error) { } }
-      private function hzsHostOnPD(e:FromClientDataEvent) : void { try { this.hzsHostPD = e.data; this.hzsHostGot.pd = 1; this.hzsHostBump(); } catch(x:Error) { } }
-      private function hzsHostOnRD(e:FromClientDataEvent) : void { try { this.hzsHostRD = e.data; this.hzsHostGot.rd = 1; this.hzsHostBump(); } catch(x:Error) { } }
-      private function hzsHostOnEnv(e:FromClientDataEvent) : void { try { this.hzsHostEnv = e.data; this.hzsHostGot.env = 1; this.hzsHostBump(); } catch(x:Error) { } }
-      private function hzsHostOnFx(e:FromClientDataEvent) : void { try { this.hzsHostFx = e.data; this.hzsHostGot.fx = 1; this.hzsHostBump(); } catch(x:Error) { } }
-      private function hzsHostOnLoc(e:FromClientDataEvent) : void { try { this.hzsHostLoc = e.data; this.hzsHostGot.loc = 1; this.hzsHostBump(); } catch(x:Error) { } }
-      private function hzsHostOnEnvF(e:FromClientDataEvent) : void { try { this.hzsHostEnvF = e.data; this.hzsHostGot.envf = 1; this.hzsHostBump(); } catch(x:Error) { } }
-      private function hzsHostOnCmp(e:FromClientDataEvent) : void { try { this.hzsHostCmp = e.data; this.hzsHostGot.cmp = 1; this.hzsHostBump(); } catch(x:Error) { } }
       private function hzsHostOnEv(e:FromClientDataEvent) : void
       {
          try
          {
-            this.hzsHostGot.ev = 1;
-            if(e.data != null && uint(e.data.uType) == this.EVENT_TYPE_SCAN_FULLY_COMPLETE) { this.hzsHostFlash = 1; }
-            this.hzsHostBump();
+            if(e.data != null && uint(e.data.uType) == this.EVENT_TYPE_SCAN_FULLY_COMPLETE) { this.hzsHostFlash = 1; this.hzsHostBump(); }
          }
          catch(x:Error) { }
       }
-      // Purpose: freeze the pick the game applied, same copy the old scanner movie kept.
-      // Inputs: the applied pick object. Outputs: hzsHostPA. Author: Moragar. Last modified: 2026-12-20.
+      // Purpose: freeze the pick the game applied, without unused legendary-mod rows.
+      // Inputs: the applied pick object. Outputs: hzsHostPA. Author: Moragar. Last modified: 2026-12-23.
       private function hzsOnPickApplied(d:Object) : void
       {
          try
          {
             if(d == null) { return; }
             var c:Object = {};
-            for(var k:String in d) { var v:* = d[k]; c[k] = v is Array ? (v as Array).slice() : v; }
+            for(var k:String in d)
+            {
+               if(k == "aLegendaryMods") { continue; }
+               var v:* = d[k];
+               c[k] = v is Array ? (v as Array).slice() : v;
+            }
             if(c.uPickRefType === undefined) { c = d; }
             else if((c.sName == null || String(c.sName).length == 0) && d.sName != null && String(d.sName).length > 0) { c.sName = String(d.sName); }
             this.hzsHostPA = c;
@@ -101,17 +86,18 @@
          }
          catch(e0:*) { }
       }
-      private var hzsHostSig:String = "";
+      // Purpose: hide vanilla clips, and bump the bridge only when scanner-movie state changed.
+      // Heading, marker screen points, and scan distance are live on the HUD and do not bump.
+      // Inputs: the current frame. Outputs: one revision bump when the mirror changes.
+      // Author: Moragar. Last modified: 2026-12-23.
       private function hzsHostTick(e:Event) : void
       {
          try { this.hzsHideVanilla(); } catch(e0:Error) { }
-         // Buttons and the close flag can change without a provider event. Bump only when that mirror changes.
          var sig:String = (this.isMenuClosing ? "1" : "0") + "|" + uint(this.CurrentPickRefType) + "|" + (this.bDoingSocialScan ? "1" : "0");
          try { sig += "|" + (this.bPickHasBounty ? "1" : "0") + (this.bPickBountyAccepted ? "1" : "0"); } catch(eB:Error) { }
          try { if(this.bDoingSocialScan && this.socialSpellList != null && this.socialSpellList.selectedEntry != null) { sig += "|" + int(this.socialSpellList.selectedEntry.uSpellIndex); } } catch(eS:Error) { }
          try { sig += "|" + (this.ResourceArc_mc != null && this.ResourceArc_mc.visible ? "1" : "0"); } catch(eA:Error) { }
-         // Marker screen points move with the camera even when the marker list itself does not change.
-         sig += "|" + this.hzsHostMarkSig();
+         sig += "|" + this.hzsHostHoldSig();
          sig += "|" + this.hzsHostBtnSig();
          if(sig != this.hzsHostSig) { this.hzsHostSig = sig; this.hzsHostBump(); }
       }
@@ -137,9 +123,9 @@
       {
          return this.hzsHostRevN;
       }
-      // Purpose: one snapshot string for the HUD scanner layer. Rebuilt only when the revision changed.
-      // Inputs: live providers, pick, buttons, and marker holder. Outputs: the pack string.
-      // Dependencies: hzsHostSer. Author: Moragar. Last modified: 2026-12-20.
+      // Purpose: one small snapshot for scanner-movie-only state. Rebuilt only when the revision changed.
+      // Inputs: pick fields, buttons, applied pick, close flag, marker-holder transform.
+      // Outputs: the pack string. Dependencies: hzsHostSer. Author: Moragar. Last modified: 2026-12-23.
       public function hzsHostPack() : String
       {
          if(this.hzsHostCache != null && this.hzsHostCacheRev == this.hzsHostRevN) { return this.hzsHostCache; }
@@ -169,19 +155,10 @@
          a.push("flash\t" + this.hzsHostFlash);
          this.hzsHostFlash = 0;
          a.push("font\t" + this.hzsHostGameFont());
-         a.push("got\t" + this.hzsHostSer(this.hzsHostGot));
-         a.push("md\t" + this.hzsHostSer(this.hzsHostMD));
-         a.push("fd\t" + this.hzsHostSer(this.hzsHostFD));
-         a.push("pd\t" + this.hzsHostSer(this.hzsHostPD));
          a.push("pa\t" + this.hzsHostSer(this.hzsHostPA));
-         a.push("rd\t" + this.hzsHostSer(this.hzsHostRD));
-         a.push("env\t" + this.hzsHostSer(this.hzsHostEnv));
-         a.push("fx\t" + this.hzsHostSer(this.hzsHostFx));
-         a.push("loc\t" + this.hzsHostSer(this.hzsHostLoc));
-         a.push("envf\t" + this.hzsHostSer(this.hzsHostEnvF));
-         a.push("cmp\t" + this.hzsHostSer(this.hzsHostCmp));
          a.push("btn\t" + this.hzsHostSer(this.hzsHostButtons()));
-         a.push("mk\t" + this.hzsHostSer(this.hzsHostMarks()));
+         this.hzsHostHoldRead();
+         a.push("hold\t" + (this.hzsHostHoldOk ? 1 : 0) + "," + this.hzsHostHoldA + "," + this.hzsHostHoldB + "," + this.hzsHostHoldC + "," + this.hzsHostHoldD + "," + this.hzsHostHoldX + "," + this.hzsHostHoldY);
          this.hzsHostCache = a.join("\n");
          this.hzsHostCacheRev = this.hzsHostRevN;
          return this.hzsHostCache;
@@ -234,34 +211,39 @@
          }
          return o as TextField;
       }
-      // Purpose: cheap signature of marker screen points. Bumps the host revision only when a point moves.
-      // Inputs: marker percents and the marker holder. Outputs: a short signature. Author: Moragar. Last modified: 2026-12-20.
-      private function hzsHostMarkSig() : String
+      // Purpose: read the marker holder transform once. Marker percents stay on the HUD.
+      // Inputs: ScanMapMarkerHolder_mc. Outputs: cached matrix numbers. Author: Moragar. Last modified: 2026-12-23.
+      private function hzsHostHoldRead() : void
       {
-         if(this.hzsHostFD == null || !(this.hzsHostFD.aScannableMarkers is Array)) { return ""; }
-         var hold:DisplayObject = null;
-         try { hold = this.ScanMapMarkerHolder_mc as DisplayObject; } catch(e0:Error) { hold = null; }
-         var sw:Number = 1920;
-         var sh:Number = 1080;
-         try { if(this.stage != null) { sw = this.stage.stageWidth; sh = this.stage.stageHeight; } } catch(eSt:Error) { }
-         var s:String = "";
-         for each(var o:Object in this.hzsHostFD.aScannableMarkers)
+         this.hzsHostHoldOk = false;
+         this.hzsHostHoldA = 1;
+         this.hzsHostHoldB = 0;
+         this.hzsHostHoldC = 0;
+         this.hzsHostHoldD = 1;
+         this.hzsHostHoldX = 0;
+         this.hzsHostHoldY = 0;
+         try
          {
-            if(o == null) { s += "n;"; continue; }
-            var fx:Number = Number(o.fScreenXPct);
-            var fy:Number = Number(o.fScreenYPct);
-            var gp:Point = new Point(fx * sw,fy * sh);
-            try
-            {
-               if(!isNaN(fx) && !isNaN(fy) && hold != null)
-               {
-                  gp = hold.localToGlobal(new Point((fx - 0.5) * sw,(fy - 0.5) * sh));
-               }
-            }
-            catch(e1:Error) { }
-            s += int(gp.x) + "," + int(gp.y) + ";";
+            var hold:DisplayObject = this.ScanMapMarkerHolder_mc as DisplayObject;
+            if(hold == null || hold.transform == null || hold.transform.concatenatedMatrix == null) { return; }
+            var m:* = hold.transform.concatenatedMatrix;
+            this.hzsHostHoldA = Number(m.a);
+            this.hzsHostHoldB = Number(m.b);
+            this.hzsHostHoldC = Number(m.c);
+            this.hzsHostHoldD = Number(m.d);
+            this.hzsHostHoldX = Number(m.tx);
+            this.hzsHostHoldY = Number(m.ty);
+            this.hzsHostHoldOk = true;
          }
-         return s;
+         catch(e0:Error) { this.hzsHostHoldOk = false; }
+      }
+      // Purpose: cheap signature of the marker holder transform. A still holder does not bump.
+      // Inputs: the holder matrix. Outputs: a short signature. Author: Moragar. Last modified: 2026-12-23.
+      private function hzsHostHoldSig() : String
+      {
+         this.hzsHostHoldRead();
+         if(!this.hzsHostHoldOk) { return ""; }
+         return int(this.hzsHostHoldA * 1000) + "," + int(this.hzsHostHoldB * 1000) + "," + int(this.hzsHostHoldC * 1000) + "," + int(this.hzsHostHoldD * 1000) + "," + int(this.hzsHostHoldX) + "," + int(this.hzsHostHoldY);
       }
       private function hzsHostBtnSig() : String
       {
@@ -273,37 +255,7 @@
          }
          return s;
       }
-      // Purpose: marker screen points after the game's marker holder transform, so the HUD layer can place them.
-      // Inputs: MonocleMenuFreqData markers. Outputs: an array of global points. Author: Moragar. Last modified: 2026-12-20.
-      private function hzsHostMarks() : Array
-      {
-         var out:Array = [];
-         if(this.hzsHostFD == null || !(this.hzsHostFD.aScannableMarkers is Array)) { return out; }
-         var hold:DisplayObject = null;
-         try { hold = this.ScanMapMarkerHolder_mc as DisplayObject; } catch(e0:Error) { hold = null; }
-         var sw:Number = 1920;
-         var sh:Number = 1080;
-         try { if(this.stage != null) { sw = this.stage.stageWidth; sh = this.stage.stageHeight; } } catch(eSt:Error) { }
-         for each(var o:Object in this.hzsHostFD.aScannableMarkers)
-         {
-            if(o == null) { out.push(null); continue; }
-            var fx:Number = Number(o.fScreenXPct);
-            var fy:Number = Number(o.fScreenYPct);
-            var gp:Point = new Point(fx * sw,fy * sh);
-            try
-            {
-               if(!isNaN(fx) && !isNaN(fy))
-               {
-                  var lp:Point = new Point((fx - 0.5) * sw,(fy - 0.5) * sh);
-                  gp = hold != null ? hold.localToGlobal(lp) : gp;
-               }
-            }
-            catch(e1:Error) { }
-            out.push({"gx":gp.x,"gy":gp.y});
-         }
-         return out;
-      }
-      // Purpose: serialize a provider object for the HUD. Depth is capped so a cyclic game object cannot hang the frame.
+      // Purpose: serialize a bridge object for the HUD. Depth is capped so a cyclic game object cannot hang the frame.
       // Inputs: any value. Outputs: a tagged string. Author: Moragar. Last modified: 2026-12-20.
       private function hzsHostSer(v:*) : String
       {
@@ -328,7 +280,11 @@
          if(t == "object")
          {
             var ks:Array = [];
-            for(var k:String in v) { ks.push(this.hzsHostEsc(k) + "=" + this.hzsHostSerAt(v[k],d + 1)); }
+            for(var k:String in v)
+            {
+               if(k == "aLegendaryMods") { continue; }
+               ks.push(this.hzsHostEsc(k) + "=" + this.hzsHostSerAt(v[k],d + 1));
+            }
             return "o{" + ks.join(";") + "}";
          }
          return "n";
