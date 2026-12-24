@@ -6,6 +6,7 @@ const path = require("path");
 const root = path.join(__dirname, "..");
 const as = fs.readFileSync(path.join(root, "actionscript", "horizon_block.as"), "utf8");
 const cpp = fs.readFileSync(path.join(root, "src", "hz_planet_quests.cpp"), "utf8");
+const main = fs.readFileSync(path.join(root, "src", "main.cpp"), "utf8");
 const ini = fs.readFileSync(path.join(root, "Interface", "HorizonUI", "HorizonUI.default.ini"), "utf8");
 let failed = 0;
 function expect(cond, msg) {
@@ -13,17 +14,76 @@ function expect(cond, msg) {
 	failed++;
 	console.error("FAIL " + msg);
 }
+function fnText(src, name) {
+	let i = src.indexOf("private function " + name + "(");
+	if (i < 0) i = src.indexOf("public function " + name + "(");
+	if (i < 0) throw new Error("missing function " + name);
+	const brace = src.indexOf("{", i);
+	let depth = 0;
+	for (let p = brace; p < src.length; p++) {
+		if (src[p] === "{") depth++;
+		else if (src[p] === "}") { depth--; if (depth === 0) return { sig: src.slice(i, brace), body: src.slice(brace + 1, p) }; }
+	}
+	throw new Error("unbalanced " + name);
+}
+function toJs(body) {
+	return body
+		.replace(/for each\s*\(\s*var\s+(\w+)\s*:\s*[\w.*]+\s+in\s+/g, "for (var $1 of ")
+		.replace(/catch\s*\(\s*([A-Za-z_]\w*)\s*:\s*[\w.*]+\s*\)/g, "catch($1)")
+		.replace(/var\s+([A-Za-z_]\w*)\s*:\s*[\w.*]+/g, "var $1")
+		.replace(/\s+as\s+[A-Za-z_][\w.]*/g, "");
+}
+function bind(host, name) {
+	const f = fnText(as, name);
+	const args = f.sig.match(/\(([^)]*)\)/)[1].split(",").map((a) => a.trim().split(":")[0].trim()).filter(Boolean);
+	host[name] = Function.apply(null, args.concat(["with(this){\n" + toJs(f.body) + "\n}"])).bind(host);
+}
+
 expect(as.indexOf("public function hzPlanetQuests(") >= 0, "HUD accepts the Planet Quests snapshot");
-expect(as.indexOf("PlanetQuestsMode") >= 0 && as.indexOf("COMPACT STRIP") >= 0, "F11 has Expanded, Compact Strip, and Classic");
+expect(as.indexOf('opts":["DETAILED","COMPACT STRIP","SIMPLE"]') >= 0, "F11 mode options are Detailed, Compact Strip, and Simple");
+expect(as.indexOf("auto-fits up to Planet Quests Max") >= 0, "F11 help says Detailed mode auto-fits up to Planet Quests Max");
 expect(as.indexOf("OFF PLANET") >= 0 && as.indexOf("hzPqSync") >= 0, "off-planet tracked quest stays on the planet card");
-expect(as.indexOf("ENTER_FRAME") < 0 || as.indexOf("hzPqSync") >= 0, "planet card sync is event driven");
+const pqSync = fnText(as, "hzPqSync").body;
+expect(pqSync.indexOf("ENTER_FRAME") < 0 && pqSync.indexOf("setInterval") < 0 && pqSync.indexOf("addEventListener") < 0, "hzPqSync has no ENTER_FRAME, timer, or listener");
+expect(pqSync.indexOf('hzLt("ON")') < 0 && pqSync.indexOf('hzLt("LOCAL")') < 0, "Planet Quests ON and LOCAL use dotted keys");
+expect(pqSync.indexOf('hzL("hud.hud_label.on"') >= 0 && pqSync.indexOf('hzL("hud.hud_label.local"') >= 0, "Planet Quests reads hud.hud_label.on and hud.hud_label.local");
+expect(pqSync.indexOf("EXPAND") < 0 && pqSync.indexOf("hzPqMax") >= 0 && pqSync.indexOf("hzL10nUsed") >= 0, "compact cue has no EXPAND, and the signature includes max and language");
+expect(pqSync.indexOf("var local:Array = []") > pqSync.indexOf("sig == this.hzPqSig"), "unchanged compass sync does not allocate the local array");
+expect(as.indexOf("if(bt != this.hzPpBodyType)") >= 0 && /hzPpBodyType = bt;[\s\S]{0,80}hzQSync/.test(as) && /hzPpKind = pk;[\s\S]{0,80}hzQSync/.test(as), "body type and kind changes resync the planet card");
 expect(cpp.indexOf("0xC0") >= 0 && cpp.indexOf("63412") >= 0 && cpp.indexOf("0xED8") < 0, "native reads use verified 1.16.244 location path");
 expect(cpp.indexOf("kTargetCount = 0x00") >= 0 && cpp.indexOf("kTargetArray = 0x08") >= 0, "resolved targets use the verified count and array");
 expect(cpp.indexOf("QuestRunning") >= 0 && cpp.indexOf("kIdIsRunning") < 0, "running quests use verified flag reads");
 expect(cpp.indexOf("64160") >= 0 && cpp.indexOf("64162") >= 0 && cpp.indexOf("68395") >= 0, "quest event sinks use verified sources");
 expect(cpp.indexOf("ENTER_FRAME") < 0 && cpp.indexOf("setInterval") < 0, "C++ snapshot has no timer");
+expect(cpp.indexOf("kPlayerFormId = 0x14") >= 0 && cpp.indexOf("IsPlayerActor") >= 0, "cell changes are filtered to the player");
+{
+	const take = cpp.slice(cpp.indexOf("std::string TakePush()"), cpp.indexOf("void NoteSent()"));
+	expect(take.indexOf("if (!Build(snap))") >= 0 && take.indexOf("g_dirty.store(true") < 0 && take.indexOf("MarkDirty()") < 0, "a failed Build does not re-dirty every HUD frame");
+}
+expect(cpp.indexOf("g_last = text") < 0 && cpp.indexOf("void NoteSent()") >= 0, "g_last is committed only after a successful HUD invoke");
+expect(main.indexOf("hzpq::NoteSent()") >= 0, "main acknowledges a successful hzPlanetQuests invoke");
+expect(cpp.indexOf("if (form) ReleaseHandle(form)") >= 0, "LookupHandle releases a form left behind by a caught fault");
+expect(cpp.indexOf("kFormArrayStride") < 0 && cpp.indexOf("kFormArrayBase") < 0, "unused form-array constants are gone");
+expect(/g_sinkOnce = true;/.test(cpp) && cpp.indexOf("src->RegisterSink(&sink)") < cpp.indexOf("g_sinkOnce = true"), "sink registration is marked done only after the cell sink registers");
 expect(as.indexOf("hzPqSize") >= 0 && as.indexOf("hzPqHidePlanet") >= 0, "planet card redraws its panel and hides on fallback");
 expect(/PlanetQuests=1/.test(ini) && /PlanetQuestsMode=0/.test(ini) && /PlanetQuestsMax=12/.test(ini), "default ini ships Planet Quests on");
+expect(/"planetquests"/.test(fnText(as, "hz34Ini").body) && /"planetquestsmode"/.test(fnText(as, "hz34Ini").body) && /"planetquestsmax"/.test(fnText(as, "hz34Ini").body), "startup INI parser reads the Planet Quests keys");
+{
+	const h = { hzPqOn: true, hzPqMode: 0, hzPqMax: 12, hzLaidOut: true, HZ34_CARDS: [], int: (v) => Number(v) | 0, isNaN: isNaN, Math: Math };
+	bind(h, "hz34Ini");
+	expect(h.hz34Ini("planetquests", 0) === true && h.hzPqOn === false, "INI PlanetQuests=0 turns the card off");
+	expect(h.hz34Ini("planetquests", 1) === true && h.hzPqOn === true, "INI PlanetQuests=1 turns the card on");
+	expect(h.hz34Ini("planetquestsmode", 9) === true && h.hzPqMode === 2, "INI PlanetQuestsMode clamps to Simple");
+	expect(h.hz34Ini("planetquestsmode", 0) === true && h.hzPqMode === 0, "INI PlanetQuestsMode=0 stays Detailed");
+	expect(h.hz34Ini("planetquestsmax", 2) === true && h.hzPqMax === 4, "INI PlanetQuestsMax=2 clamps to 4");
+	expect(h.hz34Ini("planetquestsmax", 99) === true && h.hzPqMax === 24, "INI PlanetQuestsMax=99 clamps to 24");
+	expect(h.hz34Ini("planetquestsmax", NaN) === true && h.hzPqMax === 12, "INI PlanetQuestsMax empty uses 12");
+}
+const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
+for (const lang of langs) {
+	const j = JSON.parse(fs.readFileSync(path.join(root, "Data", "SFSE", "Plugins", "HorizonUI", "Localization", lang + ".json"), "utf8"));
+	expect(j.settings.details.PlanetQuests && j.hud.hud_label.quests && j.hud.hud_label.detailed && j.hud.hud_label.simple && j.hud.hud_label.compact_strip, lang + " Planet Quests strings exist");
+}
 const en = JSON.parse(fs.readFileSync(path.join(root, "Data", "SFSE", "Plugins", "HorizonUI", "Localization", "en.json"), "utf8"));
-expect(en.settings.details.PlanetQuests && en.hud.hud_label.quests === "QUESTS", "English Planet Quests strings exist");
+expect(en.hud.hud_label.detailed === "DETAILED" && en.hud.hud_label.simple === "SIMPLE", "English Detailed and Simple labels exist");
 if (failed) process.exit(1);

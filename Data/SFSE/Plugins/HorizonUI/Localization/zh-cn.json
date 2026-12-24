@@ -412,8 +412,8 @@
       "_cmpok": "未发现其他字幕或对话附加。Horizon 正在绘制自己的字幕和对话。",
       "modban": "此附加组件列在 Horizon UI 安装程序中。已安装表示文件已加载。未安装表示使用游戏自带外观。已暂停 - 冲突表示发现其他附加组件，Horizon 已让出。无论哪种情况都会保留已保存的选项。可从 Horizon UI 安装程序添加此附加组件。",
       "PlanetQuests": "显示你所在行星、卫星或空间站的任务。默认开启。",
-      "PlanetQuestsMode": "展开会列出当地任务。紧凑条显示追踪任务和展开提示。经典模式保留单条追踪任务卡片。",
-      "PlanetQuestsMax": "展开卡片在显示更多行之前列出的当地任务数量。"
+      "PlanetQuestsMode": "详细会列出当地任务，并自动适配到行星任务上限。紧凑条显示追踪任务和其他当地任务的数量。简洁保留单条追踪任务卡片。",
+      "PlanetQuestsMax": "详细模式在显示更多行之前列出的当地任务数量。详细模式会自动适配到这个数量。"
     },
     "line": {
       "_qmkeys": "Click a key chip to bind.",
@@ -608,7 +608,7 @@
       "_cmpok": "未发现其他字幕或对话附加。Horizon 正在绘制自己的字幕和对话。",
       "modban": "此附加组件列在 Horizon UI 安装程序中。已安装表示文件已加载。未安装表示使用游戏自带外观。已暂停 - 冲突表示发现其他附加组件，Horizon 已让出。无论哪种情况都会保留已保存的选项。可从 Horizon UI 安装程...",
       "PlanetQuests": "显示这颗行星、卫星或空间站的当地任务。",
-      "PlanetQuestsMode": "展开、紧凑条或经典。",
+      "PlanetQuestsMode": "详细、紧凑条或简洁。",
       "PlanetQuestsMax": "显示更多行之前列出的当地任务数。"
     }
   },
@@ -1333,8 +1333,11 @@
       "activities": "活动",
       "on": "位于",
       "expand": "展开",
-      "misc": "其他",
-      "more": "更多"
+      "misc": "杂项",
+      "more": "更多",
+      "detailed": "详细",
+      "simple": "简洁",
+      "compact_strip": "紧凑条"
     },
     "help": {
       "horizon_font_alt": "$Horizon_Font_Alt",

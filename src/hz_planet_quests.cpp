@@ -68,8 +68,7 @@ namespace hzpq
 		constexpr std::size_t kLocFullNameThis = 0x38;
 		constexpr std::size_t kFormId = 0x28;
 		constexpr std::size_t kFormType = 0x2E;
-		constexpr std::size_t kFormArrayStride = 0x18;
-		constexpr std::size_t kFormArrayBase = 5;
+		constexpr std::uint32_t kPlayerFormId = 0x14;
 		constexpr int kMaxParentWalk = 24;
 		constexpr int kMaxQuests = 64;
 		constexpr int kMaxObjectives = 16;
@@ -78,6 +77,8 @@ namespace hzpq
 		std::atomic<bool> g_dirty{ true };
 		std::atomic<bool> g_readyLogged{ false };
 		std::string g_last;
+		std::string g_pending;
+		bool g_havePending = false;
 		bool g_sinkOnce = false;
 
 		struct QuestRow
@@ -121,29 +122,76 @@ namespace hzpq
 			return rel.get();
 		}
 
+		// Purpose: guarded pointer read. A bad game pointer returns null instead of crashing the HUD frame.
 		void* ReadPtr(const void* a_base, std::size_t a_off)
 		{
 			if (!a_base) return nullptr;
+#if defined(_MSC_VER)
+			__try {
+				return *reinterpret_cast<void* const*>(static_cast<const std::uint8_t*>(a_base) + a_off);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return nullptr;
+			}
+#else
 			return *reinterpret_cast<void* const*>(static_cast<const std::uint8_t*>(a_base) + a_off);
+#endif
 		}
 
 		std::uint32_t ReadU32(const void* a_base, std::size_t a_off)
 		{
 			if (!a_base) return 0;
+#if defined(_MSC_VER)
+			__try {
+				return *reinterpret_cast<const std::uint32_t*>(static_cast<const std::uint8_t*>(a_base) + a_off);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return 0;
+			}
+#else
 			return *reinterpret_cast<const std::uint32_t*>(static_cast<const std::uint8_t*>(a_base) + a_off);
+#endif
 		}
 
 		std::uint8_t ReadU8(const void* a_base, std::size_t a_off)
 		{
 			if (!a_base) return 0;
+#if defined(_MSC_VER)
+			__try {
+				return *(static_cast<const std::uint8_t*>(a_base) + a_off);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return 0;
+			}
+#else
 			return *(static_cast<const std::uint8_t*>(a_base) + a_off);
+#endif
+		}
+
+		void* ReadSlot(void* const* a_arr, std::uint32_t a_i)
+		{
+			if (!a_arr) return nullptr;
+#if defined(_MSC_VER)
+			__try {
+				return const_cast<void*>(a_arr[a_i]);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return nullptr;
+			}
+#else
+			return const_cast<void*>(a_arr[a_i]);
+#endif
 		}
 
 		void* GlobalPtr(std::uintptr_t a_rva)
 		{
 			const auto base = ModuleBase();
 			if (!base) return nullptr;
+#if defined(_MSC_VER)
+			__try {
+				return *reinterpret_cast<void**>(base + a_rva);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return nullptr;
+			}
+#else
 			return *reinterpret_cast<void**>(base + a_rva);
+#endif
 		}
 
 		void CopyText(char* a_dst, std::size_t a_cap, const char* a_src)
@@ -234,8 +282,13 @@ namespace hzpq
 
 		// Purpose: keyword test for one location only. The engine helper ID 62095
 		// walks parents, which would treat a station or city as its planet.
-		// This repeats the verified first check in that helper: keyword interface
-		// at location+0x50, vtable slot +8, keyword in rdx.
+		// Re-verified on Starfield.exe 1.16.244.0: the BGSLocation constructor stores
+		// vtable RVA 0x4B8FCB8 at location+0x50. Slot +8 is 0xABD3F0, which forwards
+		// the third argument to 0x5C8ED0. That callee reads [r8], so the third
+		// argument is a pointer and must not be nullptr. Helper 0xABBEE0 passes
+		// &out (out starts null) and releases a written ref at +8. This call uses
+		// the same shape. The current HasKeyword body does not write the out slot,
+		// so the release stays a no-op unless a later path fills it.
 		bool LocHasKeywordSelf(void* a_loc, void* a_kw)
 		{
 			if (!a_loc || !a_kw) return false;
@@ -246,7 +299,6 @@ namespace hzpq
 				using Fn = bool (*)(void*, void*, void*);
 				void* out = nullptr;
 				const bool hit = reinterpret_cast<Fn>(vt[1])(iface, a_kw, &out);
-				// The verified helper releases the refcounted result at +8.
 				if (out) {
 					auto* refs = reinterpret_cast<volatile long*>(static_cast<std::uint8_t*>(out) + 8);
 					if (_InterlockedExchangeAdd(refs, -1) == 1) {
@@ -284,6 +336,8 @@ namespace hzpq
 			}
 		}
 
+		void ReleaseHandle(void* a_form);
+
 		void* LookupHandle(std::uint32_t a_handle)
 		{
 			using Fn = void (*)(void*, std::uint32_t, void*);
@@ -298,6 +352,8 @@ namespace hzpq
 			__try {
 				lookup(mgr, a_handle, pack);
 			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				// A fault after the lookup wrote the form would otherwise leak the handle ref.
+				if (form) ReleaseHandle(form);
 				return nullptr;
 			}
 			(void)release;
@@ -404,7 +460,7 @@ namespace hzpq
 			if (!targets || n == 0 || n > 32) return;
 			const auto use = n < static_cast<std::uint32_t>(kMaxTargets) ? n : static_cast<std::uint32_t>(kMaxTargets);
 			for (std::uint32_t i = 0; i < use; ++i) {
-				void* target = targets[i];
+				void* target = ReadSlot(targets, i);
 				if (!target) continue;
 				// Verified by D2DF70: target+0 is the resolved count, target+8 is the entry array.
 				// Do not call the mutating resolve helper (Address Library ID 68763).
@@ -412,7 +468,7 @@ namespace hzpq
 				void** resolved = static_cast<void**>(ReadPtr(target, kTargetArray));
 				if (!resolved || rn == 0 || rn > 16) continue;
 				for (std::uint32_t r = 0; r < rn; ++r) {
-					void* obj = resolved[r];
+					void* obj = ReadSlot(resolved, r);
 					if (!obj) continue;
 					auto handle = ReadU32(obj, kResolvedHandle);
 					if (handle == 0) handle = ReadU32(obj, kResolvedHandleAlt);
@@ -578,7 +634,7 @@ namespace hzpq
 				if (objs && oc > 0 && oc < 256) {
 					const auto use = oc < static_cast<std::uint32_t>(kMaxObjectives) ? oc : static_cast<std::uint32_t>(kMaxObjectives);
 					for (std::uint32_t i = 0; i < use; ++i) {
-						void* obj = objs[i];
+						void* obj = ReadSlot(objs, i);
 						if (!obj) continue;
 						const auto state = ReadU32(obj, kObjState);
 						if (!DisplayedState(state)) continue;
@@ -599,13 +655,33 @@ namespace hzpq
 			return true;
 		}
 
+		// Purpose: true only for the player. NPC cell traffic must not dirty the snapshot.
+		// Inputs: actor pointer from ActorCellChangeEvent. Outputs: true for form 0x14 or the player singleton.
+		bool IsPlayerActor(void* a_actor)
+		{
+			if (!a_actor) return false;
+			void* player = CallSing(kIdPlayerSingleton);
+			if (player && a_actor == player) return true;
+			return ReadU32(a_actor, kFormId) == kPlayerFormId;
+		}
+
 		class CellSink final : public RE::BSTEventSink<RE::ActorCellChangeEvent::Event>
 		{
 		public:
-			RE::BSEventNotifyControl ProcessEvent(const RE::ActorCellChangeEvent::Event&,
+			RE::BSEventNotifyControl ProcessEvent(const RE::ActorCellChangeEvent::Event& a_event,
 				RE::BSTEventSource<RE::ActorCellChangeEvent::Event>*) override
 			{
-				MarkDirty();
+				void* actor = nullptr;
+#if defined(_MSC_VER)
+				__try {
+					actor = a_event.actor.get();
+				} __except (EXCEPTION_EXECUTE_HANDLER) {
+					actor = nullptr;
+				}
+#else
+				actor = a_event.actor.get();
+#endif
+				if (IsPlayerActor(actor)) MarkDirty();
 				return RE::BSEventNotifyControl::kContinue;
 			}
 		};
@@ -662,7 +738,6 @@ namespace hzpq
 	void RegisterCellSink()
 	{
 		if (g_sinkOnce) return;
-		g_sinkOnce = true;
 		try {
 			if (!IdReady(kIdCellChangeSource)) {
 				REX::WARN("planet quests: ActorCellChangeEvent source id missing");
@@ -681,6 +756,8 @@ namespace hzpq
 			RegisterQuestSource(kIdQuestStartStopSource, &questSink, "TESQuestStartStopEvent");
 			RegisterQuestSource(kIdQuestStatusSource, &questSink, "QuestStatus");
 			RegisterQuestSource(kIdQuestEventSource, &questSink, "TESQuestEvent");
+			// Set only after the cell sink is registered, so a failed first attempt can retry.
+			g_sinkOnce = true;
 		} catch (...) {
 			REX::WARN("planet quests: event sink registration failed");
 		}
@@ -688,17 +765,31 @@ namespace hzpq
 
 	std::string TakePush()
 	{
-		if (!g_dirty.exchange(false, std::memory_order_acq_rel)) return {};
+		const bool dirty = g_dirty.exchange(false, std::memory_order_acq_rel);
+		if (!dirty) return g_havePending ? g_pending : std::string{};
 		Snap snap;
 		if (!Build(snap)) {
-			g_dirty.store(true, std::memory_order_release);
-			return {};
+			// Missing player or ids: wait for the next real event. Do not re-dirty every HUD frame.
+			return g_havePending ? g_pending : std::string{};
 		}
 		const std::string text = Encode(snap);
-		if (text == g_last) return {};
-		g_last = text;
+		if (text == g_last) {
+			g_pending.clear();
+			g_havePending = false;
+			return {};
+		}
+		g_pending = text;
+		g_havePending = true;
 		if (!g_readyLogged.exchange(true))
 			REX::INFO("planet quests: snapshot changed ({} quests)", snap.quests.size());
-		return text;
+		return g_pending;
+	}
+
+	void NoteSent()
+	{
+		if (!g_havePending) return;
+		g_last = g_pending;
+		g_pending.clear();
+		g_havePending = false;
 	}
 }

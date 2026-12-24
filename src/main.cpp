@@ -6554,7 +6554,9 @@ namespace HZ
 			const std::string pq = hzpq::TakePush();
 			if (!pq.empty()) {
 				GValue arg(pq.c_str());
-				if (!HudInvoke("hzPlanetQuests", nullptr, &arg, 1))
+				if (HudInvoke("hzPlanetQuests", nullptr, &arg, 1))
+					hzpq::NoteSent();
+				else
 					REX::WARN("planet quests: HUD Invoke hzPlanetQuests failed");
 			}
 		} catch (...) {}

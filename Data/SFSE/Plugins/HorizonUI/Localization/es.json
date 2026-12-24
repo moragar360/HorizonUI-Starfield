@@ -410,8 +410,8 @@
       "_cmpok": "No se ha detectado otro complemento de subtítulos o diálogo. Horizon muestra sus propios subtítulos y diálogos.",
       "modban": "Este complemento aparece en el instalador de Horizon UI. Instalado significa que sus archivos están cargados. No instalado significa que se usa el aspecto del juego. En pausa - conflicto significa que se encontró otro complemento y Horizon se ha hecho a un lado. Los ajustes guardados se conservan en cualquier caso. Puedes añadir el complemento desde el instalador de Horizon UI.",
       "PlanetQuests": "Muestra las misiones del planeta, luna o estación en la que estás. Activado por defecto.",
-      "PlanetQuestsMode": "Expandido lista las misiones locales. Franja compacta muestra la misión seguida y un aviso para expandir. Clásico mantiene la tarjeta de la misión seguida.",
-      "PlanetQuestsMax": "Cuántas misiones locales muestra la tarjeta expandida antes de la línea de más."
+      "PlanetQuestsMode": "Detallado lista las misiones locales y se ajusta hasta el máximo de misiones del planeta. Franja compacta muestra la misión seguida y el recuento de las demás misiones locales. Simple mantiene la tarjeta de la misión seguida.",
+      "PlanetQuestsMax": "Cuántas misiones locales muestra el modo Detallado antes de la línea de más. Detallado se ajusta hasta este número."
     },
     "line": {
       "_qmkeys": "Haz clic en una etiqueta de tecla para asignarla.",
@@ -606,7 +606,7 @@
       "_cmpok": "No se ha detectado otro complemento de subtítulos o diálogo.",
       "modban": "Este complemento aparece en el instalador de Horizon UI.",
       "PlanetQuests": "Muestra las misiones locales de este planeta, luna o estación.",
-      "PlanetQuestsMode": "Expandido, franja compacta o clásico.",
+      "PlanetQuestsMode": "Detallado, franja compacta o simple.",
       "PlanetQuestsMax": "Misiones locales antes de la línea de más."
     }
   },
@@ -1331,8 +1331,11 @@
       "activities": "ACTIVIDADES",
       "on": "EN",
       "expand": "EXPANDIR",
-      "misc": "VARIAS",
-      "more": "MÁS"
+      "misc": "VARIOS",
+      "more": "MÁS",
+      "detailed": "DETALLADO",
+      "simple": "SIMPLE",
+      "compact_strip": "FRANJA COMPACTA"
     },
     "help": {
       "horizon_font_alt": "$Horizon_Font_Alt",

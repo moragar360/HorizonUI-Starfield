@@ -109,7 +109,7 @@ if (baseAs) {
 	// the rest of HZ31_DEF is still compared with the base.
 	const def31Now = defLine(as, /private static const HZ31_DEF:Object = .*/).replace('"GameCardTitle":0,"TutorialCard":1,', '"GameCardTitle":0,');
 	expect(defNow === defBase && def31Now === defLine(baseAs, /private static const HZ31_DEF:Object = .*/), "defaults tables (HZ_SET_DEF, HZ31_DEF) unchanged except Quick Menu keys, Language, Font, ObjectRingColor, ObjectRingCustomColor, AfflictionMaxChips, AfflictionSustenance, AfflictionColorMode, AfflictionColorHex, AfflictionColorGoodHex, AfflictionSustenanceColor, AfflictionSustenanceColorHex, TextOpacity, TimeLine1 / TimeLine2, and TutorialCard");
-	const stripPq = (body) => body.replace(/[^\n]*PlanetQuests[^\n]*\n/g, "");
+	const stripPq = (body) => body.replace(/[^\n]*(PlanetQuests|planetquests)[^\n]*\n/g, "");
 	expect(stripPq(fnText(as, "hz34IniLines").body) === fnText(baseAs, "hz34IniLines").body && stripPq(fnText(as, "hz34Ini").body) === fnText(baseAs, "hz34Ini").body && stripPq(fnText(as, "hz34SetCur").body) === fnText(baseAs, "hz34SetCur").body, "the [Cards] reader, writer and current values unchanged except the Planet Quests keys");
 } else {
 	gitBase.report(baseRes, BASE, "old-vs-new row and default checks", expect);

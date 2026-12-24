@@ -410,8 +410,8 @@
       "_cmpok": "Aucun autre module de sous-titres ou de dialogue n'a été trouvé. Horizon dessine ses propres sous-titres et son dialogue.",
       "modban": "Ce module figure dans l'installateur Horizon UI. Installé signifie que ses fichiers sont chargés. Non installé signifie que l'apparence du jeu est utilisée. En pause - conflit signifie qu'un autre module a été trouvé et qu'Horizon s'est écarté. Les choix enregistrés sont conservés dans les deux cas. Vous pouvez ajouter le module depuis l'installateur Horizon UI.",
       "PlanetQuests": "Affiche les quêtes de la planète, de la lune ou de la station où vous êtes. Activé par défaut.",
-      "PlanetQuestsMode": "Développé liste les quêtes locales. Bande compacte montre la quête suivie et une invite pour développer. Classique garde la carte de la seule quête suivie.",
-      "PlanetQuestsMax": "Nombre de quêtes locales affichées avant la ligne supplémentaire."
+      "PlanetQuestsMode": "Détaillé liste les quêtes locales et s'adapte jusqu'au maximum des quêtes de planète. Bande compacte montre la quête suivie et le nombre des autres quêtes locales. Simple garde la carte de la seule quête suivie.",
+      "PlanetQuestsMax": "Nombre de quêtes locales que le mode Détaillé affiche avant la ligne supplémentaire. Détaillé s'adapte jusqu'à ce nombre."
     },
     "line": {
       "_qmkeys": "Cliquez une pastille pour l'assigner.",
@@ -606,7 +606,7 @@
       "_cmpok": "Aucun autre module de sous-titres ou de dialogue n'a été trouvé.",
       "modban": "Ce module figure dans l'installateur Horizon UI.",
       "PlanetQuests": "Affiche les quêtes locales de cette planète, lune ou station.",
-      "PlanetQuestsMode": "Développé, bande compacte ou classique.",
+      "PlanetQuestsMode": "Détaillé, bande compacte ou simple.",
       "PlanetQuestsMax": "Quêtes locales avant la ligne supplémentaire."
     }
   },
@@ -1332,7 +1332,10 @@
       "on": "SUR",
       "expand": "DÉVELOPPER",
       "misc": "DIVERS",
-      "more": "DE PLUS"
+      "more": "PLUS",
+      "detailed": "DÉTAILLÉ",
+      "simple": "SIMPLE",
+      "compact_strip": "BANDE COMPACTE"
     },
     "help": {
       "horizon_font_alt": "$Horizon_Font_Alt",

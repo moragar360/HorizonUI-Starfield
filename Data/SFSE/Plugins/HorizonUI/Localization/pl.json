@@ -410,8 +410,8 @@
       "_cmpok": "Nie znaleziono innego dodatku napisów ani dialogu. Horizon rysuje własne napisy i dialog.",
       "modban": "Ten dodatek jest na liście instalatora Horizon UI. Zainstalowano znaczy, że pliki są załadowane. Nie zainstalowano znaczy wygląd gry. Wstrzymano - konflikt znaczy, że znaleziono inny dodatek i Horizon ustąpił. Zapisane wybory zostają tak czy inaczej. Dodatek możesz dodać z instalatora Horizon UI.",
       "PlanetQuests": "Pokazuje zadania planety, księżyca lub stacji, na której jesteś. Domyślnie włączone.",
-      "PlanetQuestsMode": "Rozwinięte wypisuje lokalne zadania. Wąski pasek pokazuje śledzone zadanie i znak rozwijania. Klasyczny zostawia kartę jednego śledzonego zadania.",
-      "PlanetQuestsMax": "Ile lokalnych zadań pokazuje rozwinięta karta, zanim pojawi się wiersz więcej."
+      "PlanetQuestsMode": "Szczegółowy wypisuje lokalne zadania i dopasowuje listę do maksimum zadań planety. Wąski pasek pokazuje śledzone zadanie i liczbę pozostałych lokalnych zadań. Prosty zostawia kartę jednego śledzonego zadania.",
+      "PlanetQuestsMax": "Ile lokalnych zadań pokazuje tryb Szczegółowy, zanim pojawi się wiersz więcej. Tryb Szczegółowy dopasowuje listę do tej liczby."
     },
     "line": {
       "_qmkeys": "Kliknij pole klawisza, by przypisać.",
@@ -606,7 +606,7 @@
       "_cmpok": "Nie znaleziono innego dodatku napisów ani dialogu.",
       "modban": "Ten dodatek jest na liście instalatora Horizon UI.",
       "PlanetQuests": "Pokazuje lokalne zadania tej planety, księżyca lub stacji.",
-      "PlanetQuestsMode": "Rozwinięte, wąski pasek albo klasyczny.",
+      "PlanetQuestsMode": "Szczegółowy, wąski pasek albo prosty.",
       "PlanetQuestsMax": "Lokalne zadania przed wierszem więcej."
     }
   },
@@ -1332,7 +1332,10 @@
       "on": "NA",
       "expand": "ROZWIŃ",
       "misc": "INNE",
-      "more": "WIĘCEJ"
+      "more": "WIĘCEJ",
+      "detailed": "SZCZEGÓŁOWY",
+      "simple": "PROSTY",
+      "compact_strip": "WĄSKI PASEK"
     },
     "help": {
       "horizon_font_alt": "$Horizon_Font_Alt",

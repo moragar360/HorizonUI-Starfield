@@ -23,9 +23,15 @@ namespace hzpq
 	// Dependencies: Address Library IDs 64106, 64160, 64162, 68395, 68396.
 	void RegisterCellSink();
 
-	// Purpose: rebuild when dirty. Returns the snapshot text only when it changed.
+	// Purpose: rebuild when dirty. Returns the snapshot text only when it changed
+	// or when a previous HUD invoke has not been acknowledged yet.
 	// Call only from the HUD AdvanceFrame after the 3 s ready gate.
-	// Inputs: none. Outputs: changed snapshot, or empty when nothing should be sent.
+	// Inputs: none. Outputs: snapshot to send, or empty when nothing should be sent.
 	// Dependencies: verified 1.16.244 reads.
 	std::string TakePush();
+
+	// Purpose: record that HudInvoke("hzPlanetQuests") accepted the last TakePush text.
+	// Inputs: none. Outputs: last-sent snapshot committed. A failed invoke must not call this.
+	// Dependencies: TakePush.
+	void NoteSent();
 }
