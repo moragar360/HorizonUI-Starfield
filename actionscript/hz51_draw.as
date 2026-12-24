@@ -1149,11 +1149,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hz51T(b,nm,cx + (compact ? 30 : 48),cy + (compact ? 10 : 8),cw - 56,compact ? 9 : 11,"bd",uint(T.txt),0.4);
          var detOn:Boolean = p == null || p.PlanetDetails === undefined || Boolean(p.PlanetDetails);
          if(k == "PlanetDetails") { detOn = this.hz51On("PlanetDetails"); }
-         if(!compact && detOn) { this.hz51T(b,"Temperate  ·  1.0 G",cx + 48,cy + 26,cw - 56,8,"rg",uint(T.mut),0.2); }
+         if(!compact && detOn) { this.hz51T(b,this.hzL("hud.help.temperate","Temperate") + "  ·  1.0 " + this.hzUG.toUpperCase(),cx + 48,cy + 26,cw - 56,8,"rg",uint(T.mut),0.2); }
          var hazOn:Boolean = this.hz51On("HazardAlert");
-         if(hazOn) { this.hz51T(b,"HAZARD",cx + cw - 52,cy + 8,48,8,"sb",acc,0.8); }
+         if(hazOn) { this.hz51T(b,this.hzLt("HAZARD"),cx + cw - 52,cy + 8,48,8,"sb",acc,0.8); }
          if(k == "ClockFormat") { this.hz51T(b,"14:32",cx + 48,cy + ch - 16,cw - 56,8,"sb",acc,0.6); }
-         if(k == "TempUnit") { this.hz51T(b,p != null && int(p.TempUnit) == 1 ? "68 F" : "20 C",cx + 48,cy + ch - 16,cw - 56,8,"sb",acc,0.6); }
+         if(k == "TempUnit") { this.hz51T(b,(p != null && int(p.TempUnit) == 1 ? "68" : "20") + (p != null && int(p.TempUnit) == 1 ? this.hzUTempF : this.hzUTempC),cx + 48,cy + ch - 16,cw - 56,8,"sb",acc,0.6); }
       }
       // Purpose: character-card Live Preview from the live character fields
       // (name, LV, XP, credits, mass) the same way the old F11 cloned the planet
@@ -1169,8 +1169,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          sc = Math.max(0.6, Math.min(1.2, sc));
          var nm:String = "Character";
          try { if(this.hz26Name != null && String(this.hz26Name).length > 0) { nm = String(this.hz26Name); } } catch(ePvC:Error) { }
-         var lv:String = "LV 34";
-         try { if(this.hz26Lv >= 0) { lv = "LV " + String(this.hz26Lv); } } catch(ePvL:Error) { }
+         var lv:String = this.hzULv + " 34";
+         try { if(this.hz26Lv >= 0) { lv = this.hzULv + " " + String(this.hz26Lv); } } catch(ePvL:Error) { }
          var cw:Number = (w - 16) * sc;
          var ch:Number = (compact ? 28 : 58) * Math.max(0.85, sc);
          var cx:Number = x + 8;
@@ -1185,8 +1185,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hz51T(b,lv,cx + 8,cy + 22,60,8,"sb",acc,0.6);
             g.beginFill(uint(T.fill),0.9); g.drawRoundRect(cx + 70,cy + 26,cw - 86,5,3,3); g.endFill();
             g.beginFill(acc,1); g.drawRoundRect(cx + 70,cy + 26,Math.max(8,(cw - 86) * 0.62),5,3,3); g.endFill();
-            this.hz51T(b,"48,320 CR",cx + 8,cy + 38,cw * 0.5,8,"rg",uint(T.lab),0.2);
-            this.hz51T(b,"142 / 175 KG",cx + cw * 0.5,cy + 38,cw * 0.5 - 8,8,"rg",uint(T.lab),0.2);
+            this.hz51T(b,"48,320 " + this.hzUCr,cx + 8,cy + 38,cw * 0.5,8,"rg",uint(T.lab),0.2);
+            this.hz51T(b,"142 / 175 " + this.hzUKg,cx + cw * 0.5,cy + 38,cw * 0.5 - 8,8,"rg",uint(T.lab),0.2);
          }
          else
          {
@@ -1195,7 +1195,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(k == "CharacterShowSeconds")
          {
             var secs:Number = p != null && !isNaN(Number(p.CharacterShowSeconds)) ? Number(p.CharacterShowSeconds) : 8;
-            this.hz51T(b,"SHOWS " + String(int(secs)) + "s",cx,cy + ch + 4,cw,8,"sb",acc,0.8);
+            this.hz51T(b,this.hzL("hud.help.shows","SHOWS") + " " + String(int(secs)) + "s",cx,cy + ch + 4,cw,8,"sb",acc,0.8);
          }
       }
       private function hz51PvVitals(b:Sprite, g:*, T:Object, acc:uint, x:Number, y:Number, w:Number, h:Number, p:Object, k:String) : void
@@ -1212,15 +1212,15 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             g.beginFill(acc,0.85); g.drawRoundRect(bx,by,bw * 0.46,bh,bh,bh); g.endFill();
             g.beginFill(uint(T.lab),0.7); g.drawRoundRect(bx + bw * 0.52,by,bw * 0.46,bh,bh,bh); g.endFill();
-            this.hz51T(b,"HP",bx,by + 14,40,8,"sb",acc,0.6);
-            this.hz51T(b,"O2",bx + bw * 0.52,by + 14,40,8,"sb",uint(T.lab),0.6);
+            this.hz51T(b,this.hzLt("HP"),bx,by + 14,40,8,"sb",acc,0.6);
+            this.hz51T(b,this.hzLt("O2"),bx + bw * 0.52,by + 14,40,8,"sb",uint(T.lab),0.6);
          }
          else
          {
             g.beginFill(acc,0.85); g.drawRoundRect(bx,by,bw,bh,bh,bh); g.endFill();
             g.beginFill(uint(T.lab),0.7); g.drawRoundRect(bx,by + bh + 10,bw * 0.72,bh,bh,bh); g.endFill();
-            this.hz51T(b,"HEALTH",bx,by + bh + 2,bw,8,"sb",acc,0.6);
-            this.hz51T(b,"O2",bx,by + bh * 2 + 12,bw,8,"sb",uint(T.lab),0.6);
+            this.hz51T(b,this.hzLt("HEALTH"),bx,by + bh + 2,bw,8,"sb",acc,0.6);
+            this.hz51T(b,this.hzLt("O2"),bx,by + bh * 2 + 12,bw,8,"sb",uint(T.lab),0.6);
          }
          if(k == "RegenSliver" && this.hz51On("RegenSliver")) { g.beginFill(0x7DFFB3,0.9); g.drawRect(bx + bw * 0.62,by,3,bh); g.endFill(); }
          if(k == "EdgePulse" && this.hz51On("EdgePulse")) { this.hz34Ring(b,x + 4,y + 4,w - 8,h - 8,HZ51_BOX_R,0xC45C5C,0.55,2); }
@@ -1238,8 +1238,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hz51T(b,"W",bx + 8,by + 5,16,9,"sb",uint(T.mut),0.4);
          this.hz51T(b,"N",bx + bw / 2 - 6,by + 4,16,10,"bd",acc,0.4);
          this.hz51T(b,"E",bx + bw - 20,by + 5,16,9,"sb",uint(T.mut),0.4);
-         if(!this.hz51On("CompassMarkers") && k != "CompassMarkers") { this.hz51T(b,"MARKERS OFF",bx,by + 26,bw,8,"sb",uint(T.mut),0.8); return; }
-         if(k == "CompassMarkers" && !this.hz51On("CompassMarkers")) { this.hz51T(b,"MARKERS OFF",bx,by + 26,bw,8,"sb",uint(T.mut),0.8); return; }
+         if(!this.hz51On("CompassMarkers") && k != "CompassMarkers") { this.hz51T(b,this.hzL("hud.help.markers_off","MARKERS OFF"),bx,by + 26,bw,8,"sb",uint(T.mut),0.8); return; }
+         if(k == "CompassMarkers" && !this.hz51On("CompassMarkers")) { this.hz51T(b,this.hzL("hud.help.markers_off","MARKERS OFF"),bx,by + 26,bw,8,"sb",uint(T.mut),0.8); return; }
          var folCol:uint = acc;
          try { if(p != null && p.FollowerColor != undefined) { var pal:Array = HZ_FOL_PAL; var fi:int = int(p.FollowerColor); if(pal != null && fi >= 0 && fi < pal.length) { folCol = uint(pal[fi]); } } } catch(eFol:Error) { }
          if(this.hz51On("ShowFollowers") || k == "ShowFollowers" || k == "FollowerColor")
@@ -1279,7 +1279,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var cy:Number = y + 28;
          var style:int = p != null ? int(p.CrosshairStyle) : 1;
          if(k == "CrosshairRule" && p != null && int(p.CrosshairRule) == 2) { this.hz51PvOff(b,T,x,y,w,h,"Crosshair off"); return; }
-         if(style == 3 && (k.indexOf("Crosshair") == 0)) { this.hz51T(b,"NONE",cx,cy,w - 16,11,"bd",uint(T.mut),0.6,"center"); }
+         if(style == 3 && (k.indexOf("Crosshair") == 0)) { this.hz51T(b,this.hzLt("NONE"),cx,cy,w - 16,11,"bd",uint(T.mut),0.6,"center"); }
          else if(style == 2)
          {
             g.beginFill(acc,1); g.drawRect(cx - 8,cy - 1,6,2); g.drawRect(cx + 2,cy - 1,6,2); g.drawRect(cx - 1,cy - 8,2,6); g.drawRect(cx - 1,cy + 2,2,6); g.endFill();
@@ -1298,7 +1298,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(k.indexOf("Scope") == 0)
          {
             g.beginFill(uint(T.tile),0.9); g.drawRoundRect(x + 16,y + h - 40,w - 32,22,6,6); g.endFill();
-            this.hz51T(b,this.hz51On("ScopeHoldBreathChip") ? "HOLD BREATH" : "CHIP OFF",x,y + h - 36,w,9,"sb",acc,0.6);
+            this.hz51T(b,this.hzLt(this.hz51On("ScopeHoldBreathChip") ? "HOLD BREATH" : "CHIP OFF"),x,y + h - 36,w,9,"sb",acc,0.6);
             return;
          }
          var hoverOn:Boolean = this.hz51On("ShowTarget");
@@ -1306,8 +1306,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(k == "ObjectRing")
          {
             var ring:int = p != null ? int(p.ObjectRing) : 0;
-            if(ring == 0) { this.hz51T(b,"RING OFF",x,y + h - 18,w,8,"sb",uint(T.mut),0.8); }
-            else { g.lineStyle(1,acc,0.7); g.drawCircle(cx,cy,22); g.lineStyle(); this.hz51T(b,ring == 1 ? "CONTAINERS" : "VANILLA",x,y + h - 18,w,8,"sb",acc,0.8); }
+            if(ring == 0) { this.hz51T(b,this.hzL("hud.help.ring_off","RING OFF"),x,y + h - 18,w,8,"sb",uint(T.mut),0.8); }
+            else { g.lineStyle(1,acc,0.7); g.drawCircle(cx,cy,22); g.lineStyle(); this.hz51T(b,this.hzLt(ring == 1 ? "CONTAINERS" : "VANILLA"),x,y + h - 18,w,8,"sb",acc,0.8); }
             return;
          }
          if(hoverOn || k == "NameHover" || k == "HoverScale" || k == "TargetShowValue" || k == "ContainerScale" || k == "ContainerOpacity")
@@ -1377,8 +1377,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
       private function hz51PvOff(b:Sprite, T:Object, x:Number, y:Number, w:Number, h:Number, why:String) : void
       {
-         this.hz51T(b,"OFF",x + w / 2,y + h / 2 - 8,w - 16,12,"bd",uint(T.mut),1.2,"center");
-         this.hz51T(b,why,x + w / 2,y + h / 2 + 8,w - 16,10,"rg",uint(T.mut),0.2,"center");
+         this.hz51T(b,this.hzLt("OFF"),x + w / 2,y + h / 2 - 8,w - 16,12,"bd",uint(T.mut),1.2,"center");
+         this.hz51T(b,this.hzLt(why),x + w / 2,y + h / 2 + 8,w - 16,10,"rg",uint(T.mut),0.2,"center");
       }
       private function hz51PvDialogue(b:Sprite, g:*, T:Object, acc:uint, x:Number, y:Number, w:Number, h:Number, p:Object, k:String) : void
       {
@@ -1415,18 +1415,18 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                g.drawRoundRect(px + 6,ly,pw - 12,18,4,4);
                g.endFill();
                this.hz51T(b,String(i + 1) + "  " + String(lines[i]),px + 12,ly + 3,pw - 28,fs,"rg",dim ? uint(T.mut) : uint(T.txt),0.2);
-               if(said == 2 && i == 2) { this.hz51T(b,"SAID",px + pw - 40,ly + 4,32,8,"sb",uint(T.mut),0.8); }
+               if(said == 2 && i == 2) { this.hz51T(b,this.hzLt("SAID"),px + pw - 40,ly + 4,32,8,"sb",uint(T.mut),0.8); }
             }
             i++;
          }
-         if(more) { this.hz51T(b,(6 - n) + " MORE",px + pw / 2,py + ph - 16,pw - 12,8,"sb",acc,0.8,"center"); }
+         if(more) { this.hz51T(b,(6 - n) + " " + this.hzUMore,px + pw / 2,py + ph - 16,pw - 12,8,"sb",acc,0.8,"center"); }
          if(k == "DlgPersuadeStyle" || k == "DlgPersuadeColor" || k == "DlgPersuasionMeter")
          {
             var psStyle:int = p != null ? int(p.DlgPersuadeStyle) : 0;
             var pcol:uint = acc;
             try { if(p != null && p.DlgPersuadeColor != undefined) { var ppal:Array = HZ_ACCENTS; var pi2:int = int(p.DlgPersuadeColor); if(ppal != null && pi2 >= 0 && pi2 < ppal.length) { pcol = uint(ppal[pi2]); } } } catch(ePrs:Error) { }
-            if(psStyle == 0) { g.beginFill(pcol,0.25); g.drawRoundRect(px + pw - 56,py + 10,44,14,4,4); g.endFill(); this.hz51T(b,"PERSUADE",px + pw - 54,py + 12,42,8,"sb",pcol,0.4); }
-            else if(psStyle == 1) { this.hz51T(b,"Persuade",px + pw - 54,py + 12,50,8,"sb",pcol,0.4); }
+            if(psStyle == 0) { g.beginFill(pcol,0.25); g.drawRoundRect(px + pw - 56,py + 10,44,14,4,4); g.endFill(); this.hz51T(b,this.hzLt("PERSUADE"),px + pw - 54,py + 12,42,8,"sb",pcol,0.4); }
+            else if(psStyle == 1) { this.hz51T(b,this.hzLt("Persuade"),px + pw - 54,py + 12,50,8,"sb",pcol,0.4); }
             if(this.hz51On("DlgPersuasionMeter") || k == "DlgPersuasionMeter")
             {
                if(k != "DlgPersuasionMeter" || this.hz51On("DlgPersuasionMeter"))
@@ -1518,7 +1518,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             g.beginFill(acc,0.16); g.drawRoundRect(rx,ry + 20,64,22,11,11); g.endFill();
             this.hz34Ring(b,rx,ry + 20,64,22,11,acc,0.7,1);
-            this.hz51T(b,"SCAN",rx + 32,ry + 25,60,9,"sb",acc,0.4,"center");
+            this.hz51T(b,this.hzLt("SCAN"),rx + 32,ry + 25,60,9,"sb",acc,0.4,"center");
             return;
          }
          g.beginFill(uint(T.tile),0.92);
@@ -1526,15 +1526,15 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          g.endFill();
          this.hz34Ring(b,rx,ry,rw,28,HZ51_BOX_R,acc,0.5,1);
          g.beginFill(acc,1); g.drawCircle(rx + 12,ry + 14,4); g.endFill();
-         this.hz51T(b,"FLORA",rx + 22,ry + 5,rw - 50,9,"sb",acc,0.8);
-         this.hz51T(b,"12 m",rx + rw - 36,ry + 6,32,9,"rg",uint(T.mut),0.2);
+         this.hz51T(b,this.hzLt("FLORA"),rx + 22,ry + 5,rw - 50,9,"sb",acc,0.8);
+         this.hz51T(b,"12 " + this.hzUM,rx + rw - 36,ry + 6,32,9,"rg",uint(T.mut),0.2);
          g.beginFill(uint(T.tile),0.70);
          g.drawRoundRect(rx,ry + 34,rw,22,HZ51_BOX_R,HZ51_BOX_R);
          g.endFill();
          g.beginFill(uint(T.lab),1); g.drawCircle(rx + 12,ry + 45,3); g.endFill();
-         this.hz51T(b,"RESOURCE",rx + 22,ry + 38,rw - 50,8,"sb",uint(T.lab),0.6);
+         this.hz51T(b,this.hzLt("RESOURCE"),rx + 22,ry + 38,rw - 50,8,"sb",uint(T.lab),0.6);
          var maxN:int = p != null ? int(p.ScanMaxSignals) : 5;
-         this.hz51T(b,String(maxN) + " ON LIST",rx,ry + 62,rw,8,"sb",uint(T.mut),0.8);
+         this.hz51T(b,String(maxN) + " " + this.hzL("hud.help.on_list","ON LIST"),rx,ry + 62,rw,8,"sb",uint(T.mut),0.8);
       }
       private function hz51PvTheme(b:Sprite, g:*, T:Object, acc:uint, x:Number, y:Number, w:Number, h:Number, p:Object, k:String) : void
       {
@@ -1570,8 +1570,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var ts:Number = p != null && !isNaN(Number(p.TextScale)) ? Number(p.TextScale) : 1;
          var fs:Number = Math.max(9, Math.min(13, 11 * (ts > 0 ? ts : 1)));
          this.hz51T(b,face,cx + 10,cy + 8,cw - 20,fs,"bd",uint(T.txt),0.4);
-         this.hz51T(b,"Sample HUD text",cx + 10,cy + 28,cw - 20,9,"rg",uint(T.lab),0.2);
-         this.hz51T(b,k == "FontFace" || k == "Font" || k == "TextScale" ? "TYPOGRAPHY" : "THEME",cx + 10,cy + ch + 8,cw - 20,8,"sb",acc,0.8);
+         this.hz51T(b,this.hzLt("Sample HUD text"),cx + 10,cy + 28,cw - 20,9,"rg",uint(T.lab),0.2);
+         this.hz51T(b,this.hzLt(k == "FontFace" || k == "Font" || k == "TextScale" ? "TYPOGRAPHY" : "THEME"),cx + 10,cy + ch + 8,cw - 20,8,"sb",acc,0.8);
       }
       private function hz51PvModule(b:Sprite, g:*, T:Object, acc:uint, x:Number, y:Number, w:Number, h:Number, r:Object) : void
       {

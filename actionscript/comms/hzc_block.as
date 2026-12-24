@@ -4344,7 +4344,7 @@
          if(kind == "credits")
          {
             hdr = String(hit.title);
-            ttl = value.length > 0 ? value + " CR" : "";
+            ttl = value.length > 0 ? value + " " + this.hzcLt("CR") : "";
             ttlCol = tone;
             glyph = "credits";
          }

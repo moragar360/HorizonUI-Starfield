@@ -1838,8 +1838,9 @@
       private function hzsDist(m:Number) : String
       {
          if(isNaN(m) || m < 0) { return ""; }
-         if(int(this.hzsC.ScanUnits) == 1 || m < 1000) { return String(int(Math.round(m))) + " m"; }
-         return (Math.round(m / 100) / 10).toFixed(1) + " km";
+         // Units are cached on language change (hzUM / hzUKm). This runs on scanner redraw, not a JSON lookup.
+         if(int(this.hzsC.ScanUnits) == 1 || m < 1000) { return String(int(Math.round(m))) + " " + this.hzUM; }
+         return (Math.round(m / 100) / 10).toFixed(1) + " " + this.hzUKm;
       }
       private function hzsNum(n:Number) : String
       {
@@ -1950,13 +1951,13 @@
             if(inShip || env.fTemperature == null || hasT)
             {
                var tShown:Number = int(this.hzsS.TempUnit) == 1 ? Math.round(tv * 9 / 5 + 32) : Math.round(tv);
-               var tUnit:String = int(this.hzsS.TempUnit) == 1 ? " °F" : " °C";
+               var tUnit:String = int(this.hzsS.TempUnit) == 1 ? this.hzUTempF : this.hzUTempC;
                cond.push(["TEMPERATURE",inShip || !hasT ? "--" : String(tShown) + tUnit]);
             }
-            if(inShip || !isNaN(gv)) { cond.push(["GRAVITY",inShip ? "--" : gv.toFixed(2) + " G"]); }
+            if(inShip || !isNaN(gv)) { cond.push(["GRAVITY",inShip ? "--" : gv.toFixed(2) + " " + this.hzUG.toUpperCase()]); }
             if(inShip || !isNaN(ov)) { cond.push(["OXYGEN",inShip ? "--" : String(Math.round(ov)) + "%"]); }
          }
-         if(md.uMaxScanDistance != undefined) { cond.push(["SCAN RANGE",String(int(md.uMaxScanDistance)) + " M"]); }
+         if(md.uMaxScanDistance != undefined) { cond.push(["SCAN RANGE",String(int(md.uMaxScanDistance)) + " " + this.hzUM.toUpperCase()]); }
          var ef:Object = this.hzsEnvF;
          if(ef != null)
          {
@@ -2512,7 +2513,7 @@
          {
             var amt:Number = this.hzsPA != null ? Number(this.hzsPA.uBountyAmount) : NaN;
             var bi:Object = this.hzsBtnInfo("AButton_mc");
-            b = {"acc":this.hzsBountyAcc() ? 1 : 0,"amt":isNaN(amt) || amt <= 0 ? "" : this.hzsNum(amt) + " CR","key":bi.vis && bi.en ? bi.key : "","lab":bi.lab,"font":bi.font};
+            b = {"acc":this.hzsBountyAcc() ? 1 : 0,"amt":isNaN(amt) || amt <= 0 ? "" : this.hzsNum(amt) + " " + this.hzUCr,"key":bi.vis && bi.en ? bi.key : "","lab":bi.lab,"font":bi.font};
          }
          if(rows.length == 0 && b == null)
          {
