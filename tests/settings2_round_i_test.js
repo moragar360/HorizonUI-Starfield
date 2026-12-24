@@ -149,7 +149,7 @@ expect(/hz51PvKind/.test(paint) && /kind == "planet"/.test(paint) && /kind == "c
 	"2: Live Preview dispatches on the selected row, not the page group");
 expect(/hzPpDrawIcon/.test(fnText(as, "hz51PvPlanet").body),
 	"2: planet rows reuse the live planet-card disc renderer");
-expect(/hz26Name/.test(fnText(as, "hz51PvCharacter").body) && /LV /.test(fnText(as, "hz51PvCharacter").body),
+expect(/hz26Name/.test(fnText(as, "hz51PvCharacter").body) && /this\.hzULv/.test(fnText(as, "hz51PvCharacter").body),
 	"2: character rows reuse the live character name / LV / XP card");
 expect(/SpeakerCard/.test(fnText(as, "hz51PvSubtitle").body) && /ANDREJA/.test(fnText(as, "hz51PvSubtitle").body),
 	"2: Speaker name on vs off and Speaker card on vs off change the mini subtitle");

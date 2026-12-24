@@ -183,7 +183,7 @@ expect(/\(r\.h \? HZ51_SEC : 0\) \+ HZ51_ROW/.test(rh), "row geometry counts the
 	expect(mts.dis && mts.note && mts.n13 && !mts.inote, "a disabled row (MISSION TOAST SIZE without Comms) keeps its reason under it");
 	const infoRe = /private static const HZ35_INFO:Object = (\{[\s\S]*?\});\n/;
 	const INFO = Function("return " + infoRe.exec(as)[1])();
-	const h = { HZ35_INFO: INFO };
+	const h = { HZ35_INFO: INFO, hzL: function () { return ""; } };   // empty table: hz35InfoBase falls back to HZ35_INFO
 	const mk = (n) => { const f = fnText(as, n); return new Function(f.params.split(":")[0], f.body.replace(/var (\w+):[\w*]+/g, "let $1").replace(/([^.\w"])HZ35_INFO\b/g, "$1this.HZ35_INFO")); };
 	h.hz35InfoBase = mk("hz35InfoBase"); h.hz35InfoOf = mk("hz35InfoOf");
 	const veh = h.hz35InfoOf(byK.VehicleExitPill);

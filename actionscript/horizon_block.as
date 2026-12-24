@@ -1751,7 +1751,7 @@
       private function hzFmtDist(m:Number) : String
       {
          if(isNaN(m) || m <= 0) { return ""; }
-         return m >= 1000 ? GlobalFunc.FormatNumberToString(m / 1000,1,true) + " km" : Math.round(m) + " m";
+         return m >= 1000 ? GlobalFunc.FormatNumberToString(m / 1000,1,true) + " " + this.hzUKm : Math.round(m) + " " + this.hzUM;
       }
 
       private function hzUpdateQuests(mm:Array) : void
@@ -2195,7 +2195,7 @@
       {
          if(c == null || isNaN(c)) { return "--"; }
          var v:Number = int(this.hzTempUnit) == 1 ? Math.round(c * 9 / 5 + 32) : Math.round(c);
-         return String(v) + (int(this.hzTempUnit) == 1 ? " °F" : " °C");
+         return String(v) + (int(this.hzTempUnit) == 1 ? this.hzUTempF : this.hzUTempC);
       }
 
       private function hzOnLocalEnv(e:FromClientDataEvent) : *
@@ -2227,7 +2227,7 @@
                this.hzEnvTempC = Number(d.fTemperature);
                this.hzEnvTemp.text = this.hzTempText(this.hzEnvTempC);
             }
-            this.hzEnvGrav.text = GlobalFunc.FormatNumberToString(d.fGravity,2,true) + "g";
+            this.hzEnvGrav.text = GlobalFunc.FormatNumberToString(d.fGravity,2,true) + this.hzUG;
             this.hzEnvAir.text = d.fOxygenPercent + "%";
          }
          this.hzPpSys = sys != null ? sys : "";
@@ -2593,7 +2593,7 @@
             if(cm == 0)
             {
                this.hzHsLb.width = room;
-               this.hzFitText(this.hzHsLb,this.hzUC(this.hzHsSt == 1 ? "HAZARD STATUS" : "SUIT PROTECTION"),room);
+               this.hzFitText(this.hzHsLb,this.hzUC(this.hzHsSt == 1 ? this.hzUHsOn : this.hzUHsOff),room);
                this.hzTxtTop(this.hzHsLb,7);
                lw = this.hzTW(this.hzHsLb);
             }
@@ -4804,7 +4804,7 @@
             if(kt.height < kth) { kt.height = kth; }
             // Height stays keyBox (24). A taller text field used to stretch the cap to about 28.
          }
-         var lab:String = this.hzHdrCase("EXIT");
+         var lab:String = this.hzHdrCase(this.hzUExit);
          var lls:Number = Math.round(labFs * 0.1 * 10) / 10;
          var lt:TextField = this.hz42VehTf(p,lab,labFs,0xF2F7F9,this.hzFontName(),lls);
          var tw:Number = Number(lt.textWidth);
@@ -5354,6 +5354,35 @@
       private var hzL10nFiles:Array = null;
       private var hzL10nUsed:String = "en";
       private var hzL10nCjk:Boolean = false;
+      // Cached HUD chrome. Filled in hzL10nCacheHud on language change only.
+      // Ticks and card syncs concatenate these strings; they never call hzL / hzLt.
+      private var hzUCr:String = "CR";
+      private var hzUKg:String = "KG";
+      private var hzULv:String = "LV";
+      private var hzUXp:String = "XP";
+      private var hzUToNext:String = "TO NEXT";
+      private var hzUSkillPt:String = "SKILL PT";
+      private var hzUSkillPts:String = "SKILL PTS";
+      private var hzUBoost:String = "BOOST";
+      private var hzURech:String = "RECHARGING";
+      private var hzUDet:String = "DETECTION";
+      private var hzUEm:String = "EM";
+      private var hzUCrit:String = "CRIT";
+      private var hzUResist:String = "RESIST";
+      private var hzUItem:String = "ITEM";
+      private var hzUItems:String = "ITEMS";
+      private var hzUExit:String = "EXIT";
+      private var hzUMore:String = "MORE";
+      private var hzUNoneAf:String = "NO AFFLICTIONS";
+      private var hzUExposure:String = "Exposure";
+      private var hzUHsOn:String = "HAZARD STATUS";
+      private var hzUHsOff:String = "SUIT PROTECTION";
+      private var hzUM:String = "m";
+      private var hzUKm:String = "km";
+      private var hzUG:String = "g";
+      private var hzUTempC:String = " °C";
+      private var hzUTempF:String = " °F";
+      private var hzStNames:Array = ["HIDDEN","DETECTED","CAUTION","EVADING","DANGER"];
       private var hzJaFont:Boolean = false;   // JP_NB is loaded (game language is Japanese)
       private var hzZhFont:Boolean = false;   // DFZongYi is loaded (game language is Chinese)
       private var hzLanguage:String = "auto";
@@ -6146,6 +6175,48 @@
          var o:Object = this.hzTxtObj(tf);
          if(o != null) { this.hzApplyFmt(o); }
       }
+      // Purpose: resolve HUD unit suffixes and state words once per language
+      // change. Card ticks and syncs read these fields and never look up JSON.
+      // Inputs: the filled hzL10n table. Outputs: cached strings on this movie.
+      // Dependencies: hzL / hzLt. Author: Moragar. Last modified: 2026-12-24.
+      private function hzL10nCacheHud() : void
+      {
+         this.hzUCr = this.hzL("hud.unit.cr", "CR");
+         this.hzUKg = this.hzL("hud.unit.kg", "KG");
+         this.hzULv = this.hzL("hud.unit.lv", "LV");
+         this.hzUXp = this.hzL("hud.unit.xp", "XP");
+         this.hzUToNext = this.hzLt("TO NEXT");
+         this.hzUSkillPt = this.hzL("hud.unit.skill_pt", "SKILL PT");
+         this.hzUSkillPts = this.hzL("hud.unit.skill_pts", "SKILL PTS");
+         this.hzUBoost = this.hzLt("BOOST");
+         this.hzURech = this.hzLt("RECHARGING");
+         // hud.hud_label.detection is the stealth word. settings.ui.detection is the F11 header.
+         this.hzUDet = this.hzL("hud.hud_label.detection", "DETECTION");
+         this.hzUEm = this.hzL("hud.unit.em", "EM");
+         this.hzUCrit = this.hzLt("CRIT");
+         this.hzUResist = this.hzLt("RESIST");
+         this.hzUItem = this.hzLt("ITEM");
+         this.hzUItems = this.hzLt("ITEMS");
+         this.hzUExit = this.hzLt("EXIT");
+         this.hzUMore = this.hzLt("MORE");
+         this.hzUNoneAf = this.hzLt("NO AFFLICTIONS");
+         this.hzUExposure = this.hzL("hud.hud_label.exposure", "Exposure");
+         this.hzUHsOn = this.hzLt("HAZARD STATUS");
+         this.hzUHsOff = this.hzL("hud.hud_label.suit_protection", "SUIT PROTECTION");
+         this.hzUM = this.hzL("hud.unit.m", "m");
+         this.hzUKm = this.hzL("hud.unit.km", "km");
+         this.hzUG = this.hzL("hud.unit.g", "g");
+         this.hzUTempC = this.hzL("hud.unit.c", " °C");
+         this.hzUTempF = this.hzL("hud.unit.f", " °F");
+         // Stealth HIDDEN is not hud.hud_label.hidden (that key means a hidden UI element).
+         this.hzStNames = [
+            this.hzL("hud.stealth.hidden", "HIDDEN"),
+            this.hzL("hud.stealth.detected", "DETECTED"),
+            this.hzL("hud.stealth.caution", "CAUTION"),
+            this.hzL("hud.stealth.evading", "EVADING"),
+            this.hzL("hud.stealth.danger", "DANGER")
+         ];
+      }
       // Purpose: refresh HUD chrome that was stamped at card build. Called from
       // hzSetL10n only. Ticks keep using the TextField text already set here.
       // Never stamp player / planet / quest / credit / level fields: those hold
@@ -6171,13 +6242,22 @@
             this.hzL10nTf(this.hz43RealL, "PC/REAL", "hud.hud_label.pc_real");
             this.hzL10nTf(this.hz43DayT, "DAY");
             this.hzHsWordLoc = this.hzLt("HAZARD");
+            this.hzL10nCacheHud();
             try { this.hz26CharSync(); } catch(eCh:Error) { }
+            try { this.hz26XpSync(); } catch(eXpL:Error) { }
+            try { this.hzJ19Sync(); } catch(eJ19L:Error) { }
+            try { this.hz26StDraw(this.hz26Now()); } catch(eStL:Error) { }
+            try { this.hzHsDraw(); } catch(eHsL:Error) { }
+            try { if(this.hz26EnEmL) { this.hz26EnEmL.text = this.hzUEm; } } catch(eEmL:Error) { }
             try { this.hzE19Sync(); } catch(eEq:Error) { }
             try { this.hzPpLayout(); } catch(ePp:Error) { }
             try { if(this.hzAfNew) { this.hzAfSync(); } } catch(eAfN:Error) { }   // sustenance titles, once on language change
             this.hzT19Sig = "";
             this.hz41VLay = "";
             this.hz41VSig = "";
+            this.hz42ScSig = "";
+            this.hzVehSig = "";
+            if(this.hzArrange) { try { this.hzArrDraw(); } catch(eArrL:Error) { } }
             if(!this.hzShowTarget) { this.hzT19Off(); this.hzT19GiveRing(); this.hz38StockLive(); }
          }
          catch(eApp:Error) { }
@@ -6316,7 +6396,7 @@
             else
             {
                var lab:String = r != null && r.l != undefined ? String(r.l) : k;
-               h = "Changes " + lab.toLowerCase() + " on your HUD.";
+               h = this.hzL("settings.help.changes_hud", "Changes {0} on your HUD.").split("{0}").join(this.hzLt(lab).toLowerCase());
             }
          }
          return this.hzLt(h);
@@ -6566,7 +6646,11 @@
             // Empty notes get the short row line. Disabled rows (GAME LANGUAGE)
             // used to copy the long details string into note, which hzFitText
             // then chopped with '...'. Details stay in inote / SETTING DETAILS.
-            if(r.note == undefined || String(r.note).length == 0) { r.note = this.hz51Line(k, r); }
+            // Catalog notes used to win over settings.line and stay English.
+            // settings.note.<k> keeps the short English row line and its translations.
+            var noteLoc:String = k.length > 0 ? this.hzL("settings.note." + k, "") : "";
+            if(noteLoc.length > 0) { r.note = noteLoc; }
+            else if(r.note == undefined || String(r.note).length == 0) { r.note = this.hz51Line(k, r); }
             if(r.dis) { r.n13 = true; }
             if(this.hz37Cf == k && k.indexOf("_hz37") != 0) { r.note = this.hz37Note(k, String(r.note)); }
             if(k.length >= 7 && k.substr(k.length - 7) == "Compact" && r.opts == undefined)
@@ -8928,11 +9012,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hz51T(b,nm,cx + (compact ? 30 : 48),cy + (compact ? 10 : 8),cw - 56,compact ? 9 : 11,"bd",uint(T.txt),0.4);
          var detOn:Boolean = p == null || p.PlanetDetails === undefined || Boolean(p.PlanetDetails);
          if(k == "PlanetDetails") { detOn = this.hz51On("PlanetDetails"); }
-         if(!compact && detOn) { this.hz51T(b,"Temperate  ·  1.0 G",cx + 48,cy + 26,cw - 56,8,"rg",uint(T.mut),0.2); }
+         if(!compact && detOn) { this.hz51T(b,this.hzL("hud.help.temperate","Temperate") + "  ·  1.0 " + this.hzUG.toUpperCase(),cx + 48,cy + 26,cw - 56,8,"rg",uint(T.mut),0.2); }
          var hazOn:Boolean = this.hz51On("HazardAlert");
-         if(hazOn) { this.hz51T(b,"HAZARD",cx + cw - 52,cy + 8,48,8,"sb",acc,0.8); }
+         if(hazOn) { this.hz51T(b,this.hzLt("HAZARD"),cx + cw - 52,cy + 8,48,8,"sb",acc,0.8); }
          if(k == "ClockFormat") { this.hz51T(b,"14:32",cx + 48,cy + ch - 16,cw - 56,8,"sb",acc,0.6); }
-         if(k == "TempUnit") { this.hz51T(b,p != null && int(p.TempUnit) == 1 ? "68 F" : "20 C",cx + 48,cy + ch - 16,cw - 56,8,"sb",acc,0.6); }
+         if(k == "TempUnit") { this.hz51T(b,(p != null && int(p.TempUnit) == 1 ? "68" : "20") + (p != null && int(p.TempUnit) == 1 ? this.hzUTempF : this.hzUTempC),cx + 48,cy + ch - 16,cw - 56,8,"sb",acc,0.6); }
       }
       // Purpose: character-card Live Preview from the live character fields
       // (name, LV, XP, credits, mass) the same way the old F11 cloned the planet
@@ -8948,8 +9032,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          sc = Math.max(0.6, Math.min(1.2, sc));
          var nm:String = "Character";
          try { if(this.hz26Name != null && String(this.hz26Name).length > 0) { nm = String(this.hz26Name); } } catch(ePvC:Error) { }
-         var lv:String = "LV 34";
-         try { if(this.hz26Lv >= 0) { lv = "LV " + String(this.hz26Lv); } } catch(ePvL:Error) { }
+         var lv:String = this.hzULv + " 34";
+         try { if(this.hz26Lv >= 0) { lv = this.hzULv + " " + String(this.hz26Lv); } } catch(ePvL:Error) { }
          var cw:Number = (w - 16) * sc;
          var ch:Number = (compact ? 28 : 58) * Math.max(0.85, sc);
          var cx:Number = x + 8;
@@ -8964,8 +9048,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hz51T(b,lv,cx + 8,cy + 22,60,8,"sb",acc,0.6);
             g.beginFill(uint(T.fill),0.9); g.drawRoundRect(cx + 70,cy + 26,cw - 86,5,3,3); g.endFill();
             g.beginFill(acc,1); g.drawRoundRect(cx + 70,cy + 26,Math.max(8,(cw - 86) * 0.62),5,3,3); g.endFill();
-            this.hz51T(b,"48,320 CR",cx + 8,cy + 38,cw * 0.5,8,"rg",uint(T.lab),0.2);
-            this.hz51T(b,"142 / 175 KG",cx + cw * 0.5,cy + 38,cw * 0.5 - 8,8,"rg",uint(T.lab),0.2);
+            this.hz51T(b,"48,320 " + this.hzUCr,cx + 8,cy + 38,cw * 0.5,8,"rg",uint(T.lab),0.2);
+            this.hz51T(b,"142 / 175 " + this.hzUKg,cx + cw * 0.5,cy + 38,cw * 0.5 - 8,8,"rg",uint(T.lab),0.2);
          }
          else
          {
@@ -8974,7 +9058,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(k == "CharacterShowSeconds")
          {
             var secs:Number = p != null && !isNaN(Number(p.CharacterShowSeconds)) ? Number(p.CharacterShowSeconds) : 8;
-            this.hz51T(b,"SHOWS " + String(int(secs)) + "s",cx,cy + ch + 4,cw,8,"sb",acc,0.8);
+            this.hz51T(b,this.hzL("hud.help.shows","SHOWS") + " " + String(int(secs)) + "s",cx,cy + ch + 4,cw,8,"sb",acc,0.8);
          }
       }
       private function hz51PvVitals(b:Sprite, g:*, T:Object, acc:uint, x:Number, y:Number, w:Number, h:Number, p:Object, k:String) : void
@@ -8991,15 +9075,15 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             g.beginFill(acc,0.85); g.drawRoundRect(bx,by,bw * 0.46,bh,bh,bh); g.endFill();
             g.beginFill(uint(T.lab),0.7); g.drawRoundRect(bx + bw * 0.52,by,bw * 0.46,bh,bh,bh); g.endFill();
-            this.hz51T(b,"HP",bx,by + 14,40,8,"sb",acc,0.6);
-            this.hz51T(b,"O2",bx + bw * 0.52,by + 14,40,8,"sb",uint(T.lab),0.6);
+            this.hz51T(b,this.hzLt("HP"),bx,by + 14,40,8,"sb",acc,0.6);
+            this.hz51T(b,this.hzLt("O2"),bx + bw * 0.52,by + 14,40,8,"sb",uint(T.lab),0.6);
          }
          else
          {
             g.beginFill(acc,0.85); g.drawRoundRect(bx,by,bw,bh,bh,bh); g.endFill();
             g.beginFill(uint(T.lab),0.7); g.drawRoundRect(bx,by + bh + 10,bw * 0.72,bh,bh,bh); g.endFill();
-            this.hz51T(b,"HEALTH",bx,by + bh + 2,bw,8,"sb",acc,0.6);
-            this.hz51T(b,"O2",bx,by + bh * 2 + 12,bw,8,"sb",uint(T.lab),0.6);
+            this.hz51T(b,this.hzLt("HEALTH"),bx,by + bh + 2,bw,8,"sb",acc,0.6);
+            this.hz51T(b,this.hzLt("O2"),bx,by + bh * 2 + 12,bw,8,"sb",uint(T.lab),0.6);
          }
          if(k == "RegenSliver" && this.hz51On("RegenSliver")) { g.beginFill(0x7DFFB3,0.9); g.drawRect(bx + bw * 0.62,by,3,bh); g.endFill(); }
          if(k == "EdgePulse" && this.hz51On("EdgePulse")) { this.hz34Ring(b,x + 4,y + 4,w - 8,h - 8,HZ51_BOX_R,0xC45C5C,0.55,2); }
@@ -9017,8 +9101,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hz51T(b,"W",bx + 8,by + 5,16,9,"sb",uint(T.mut),0.4);
          this.hz51T(b,"N",bx + bw / 2 - 6,by + 4,16,10,"bd",acc,0.4);
          this.hz51T(b,"E",bx + bw - 20,by + 5,16,9,"sb",uint(T.mut),0.4);
-         if(!this.hz51On("CompassMarkers") && k != "CompassMarkers") { this.hz51T(b,"MARKERS OFF",bx,by + 26,bw,8,"sb",uint(T.mut),0.8); return; }
-         if(k == "CompassMarkers" && !this.hz51On("CompassMarkers")) { this.hz51T(b,"MARKERS OFF",bx,by + 26,bw,8,"sb",uint(T.mut),0.8); return; }
+         if(!this.hz51On("CompassMarkers") && k != "CompassMarkers") { this.hz51T(b,this.hzL("hud.help.markers_off","MARKERS OFF"),bx,by + 26,bw,8,"sb",uint(T.mut),0.8); return; }
+         if(k == "CompassMarkers" && !this.hz51On("CompassMarkers")) { this.hz51T(b,this.hzL("hud.help.markers_off","MARKERS OFF"),bx,by + 26,bw,8,"sb",uint(T.mut),0.8); return; }
          var folCol:uint = acc;
          try { if(p != null && p.FollowerColor != undefined) { var pal:Array = HZ_FOL_PAL; var fi:int = int(p.FollowerColor); if(pal != null && fi >= 0 && fi < pal.length) { folCol = uint(pal[fi]); } } } catch(eFol:Error) { }
          if(this.hz51On("ShowFollowers") || k == "ShowFollowers" || k == "FollowerColor")
@@ -9058,7 +9142,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var cy:Number = y + 28;
          var style:int = p != null ? int(p.CrosshairStyle) : 1;
          if(k == "CrosshairRule" && p != null && int(p.CrosshairRule) == 2) { this.hz51PvOff(b,T,x,y,w,h,"Crosshair off"); return; }
-         if(style == 3 && (k.indexOf("Crosshair") == 0)) { this.hz51T(b,"NONE",cx,cy,w - 16,11,"bd",uint(T.mut),0.6,"center"); }
+         if(style == 3 && (k.indexOf("Crosshair") == 0)) { this.hz51T(b,this.hzLt("NONE"),cx,cy,w - 16,11,"bd",uint(T.mut),0.6,"center"); }
          else if(style == 2)
          {
             g.beginFill(acc,1); g.drawRect(cx - 8,cy - 1,6,2); g.drawRect(cx + 2,cy - 1,6,2); g.drawRect(cx - 1,cy - 8,2,6); g.drawRect(cx - 1,cy + 2,2,6); g.endFill();
@@ -9077,7 +9161,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(k.indexOf("Scope") == 0)
          {
             g.beginFill(uint(T.tile),0.9); g.drawRoundRect(x + 16,y + h - 40,w - 32,22,6,6); g.endFill();
-            this.hz51T(b,this.hz51On("ScopeHoldBreathChip") ? "HOLD BREATH" : "CHIP OFF",x,y + h - 36,w,9,"sb",acc,0.6);
+            this.hz51T(b,this.hzLt(this.hz51On("ScopeHoldBreathChip") ? "HOLD BREATH" : "CHIP OFF"),x,y + h - 36,w,9,"sb",acc,0.6);
             return;
          }
          var hoverOn:Boolean = this.hz51On("ShowTarget");
@@ -9085,8 +9169,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(k == "ObjectRing")
          {
             var ring:int = p != null ? int(p.ObjectRing) : 0;
-            if(ring == 0) { this.hz51T(b,"RING OFF",x,y + h - 18,w,8,"sb",uint(T.mut),0.8); }
-            else { g.lineStyle(1,acc,0.7); g.drawCircle(cx,cy,22); g.lineStyle(); this.hz51T(b,ring == 1 ? "CONTAINERS" : "VANILLA",x,y + h - 18,w,8,"sb",acc,0.8); }
+            if(ring == 0) { this.hz51T(b,this.hzL("hud.help.ring_off","RING OFF"),x,y + h - 18,w,8,"sb",uint(T.mut),0.8); }
+            else { g.lineStyle(1,acc,0.7); g.drawCircle(cx,cy,22); g.lineStyle(); this.hz51T(b,this.hzLt(ring == 1 ? "CONTAINERS" : "VANILLA"),x,y + h - 18,w,8,"sb",acc,0.8); }
             return;
          }
          if(hoverOn || k == "NameHover" || k == "HoverScale" || k == "TargetShowValue" || k == "ContainerScale" || k == "ContainerOpacity")
@@ -9156,8 +9240,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       }
       private function hz51PvOff(b:Sprite, T:Object, x:Number, y:Number, w:Number, h:Number, why:String) : void
       {
-         this.hz51T(b,"OFF",x + w / 2,y + h / 2 - 8,w - 16,12,"bd",uint(T.mut),1.2,"center");
-         this.hz51T(b,why,x + w / 2,y + h / 2 + 8,w - 16,10,"rg",uint(T.mut),0.2,"center");
+         this.hz51T(b,this.hzLt("OFF"),x + w / 2,y + h / 2 - 8,w - 16,12,"bd",uint(T.mut),1.2,"center");
+         this.hz51T(b,this.hzLt(why),x + w / 2,y + h / 2 + 8,w - 16,10,"rg",uint(T.mut),0.2,"center");
       }
       private function hz51PvDialogue(b:Sprite, g:*, T:Object, acc:uint, x:Number, y:Number, w:Number, h:Number, p:Object, k:String) : void
       {
@@ -9194,18 +9278,18 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                g.drawRoundRect(px + 6,ly,pw - 12,18,4,4);
                g.endFill();
                this.hz51T(b,String(i + 1) + "  " + String(lines[i]),px + 12,ly + 3,pw - 28,fs,"rg",dim ? uint(T.mut) : uint(T.txt),0.2);
-               if(said == 2 && i == 2) { this.hz51T(b,"SAID",px + pw - 40,ly + 4,32,8,"sb",uint(T.mut),0.8); }
+               if(said == 2 && i == 2) { this.hz51T(b,this.hzLt("SAID"),px + pw - 40,ly + 4,32,8,"sb",uint(T.mut),0.8); }
             }
             i++;
          }
-         if(more) { this.hz51T(b,(6 - n) + " MORE",px + pw / 2,py + ph - 16,pw - 12,8,"sb",acc,0.8,"center"); }
+         if(more) { this.hz51T(b,(6 - n) + " " + this.hzUMore,px + pw / 2,py + ph - 16,pw - 12,8,"sb",acc,0.8,"center"); }
          if(k == "DlgPersuadeStyle" || k == "DlgPersuadeColor" || k == "DlgPersuasionMeter")
          {
             var psStyle:int = p != null ? int(p.DlgPersuadeStyle) : 0;
             var pcol:uint = acc;
             try { if(p != null && p.DlgPersuadeColor != undefined) { var ppal:Array = HZ_ACCENTS; var pi2:int = int(p.DlgPersuadeColor); if(ppal != null && pi2 >= 0 && pi2 < ppal.length) { pcol = uint(ppal[pi2]); } } } catch(ePrs:Error) { }
-            if(psStyle == 0) { g.beginFill(pcol,0.25); g.drawRoundRect(px + pw - 56,py + 10,44,14,4,4); g.endFill(); this.hz51T(b,"PERSUADE",px + pw - 54,py + 12,42,8,"sb",pcol,0.4); }
-            else if(psStyle == 1) { this.hz51T(b,"Persuade",px + pw - 54,py + 12,50,8,"sb",pcol,0.4); }
+            if(psStyle == 0) { g.beginFill(pcol,0.25); g.drawRoundRect(px + pw - 56,py + 10,44,14,4,4); g.endFill(); this.hz51T(b,this.hzLt("PERSUADE"),px + pw - 54,py + 12,42,8,"sb",pcol,0.4); }
+            else if(psStyle == 1) { this.hz51T(b,this.hzLt("Persuade"),px + pw - 54,py + 12,50,8,"sb",pcol,0.4); }
             if(this.hz51On("DlgPersuasionMeter") || k == "DlgPersuasionMeter")
             {
                if(k != "DlgPersuasionMeter" || this.hz51On("DlgPersuasionMeter"))
@@ -9297,7 +9381,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             g.beginFill(acc,0.16); g.drawRoundRect(rx,ry + 20,64,22,11,11); g.endFill();
             this.hz34Ring(b,rx,ry + 20,64,22,11,acc,0.7,1);
-            this.hz51T(b,"SCAN",rx + 32,ry + 25,60,9,"sb",acc,0.4,"center");
+            this.hz51T(b,this.hzLt("SCAN"),rx + 32,ry + 25,60,9,"sb",acc,0.4,"center");
             return;
          }
          g.beginFill(uint(T.tile),0.92);
@@ -9305,15 +9389,15 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          g.endFill();
          this.hz34Ring(b,rx,ry,rw,28,HZ51_BOX_R,acc,0.5,1);
          g.beginFill(acc,1); g.drawCircle(rx + 12,ry + 14,4); g.endFill();
-         this.hz51T(b,"FLORA",rx + 22,ry + 5,rw - 50,9,"sb",acc,0.8);
-         this.hz51T(b,"12 m",rx + rw - 36,ry + 6,32,9,"rg",uint(T.mut),0.2);
+         this.hz51T(b,this.hzLt("FLORA"),rx + 22,ry + 5,rw - 50,9,"sb",acc,0.8);
+         this.hz51T(b,"12 " + this.hzUM,rx + rw - 36,ry + 6,32,9,"rg",uint(T.mut),0.2);
          g.beginFill(uint(T.tile),0.70);
          g.drawRoundRect(rx,ry + 34,rw,22,HZ51_BOX_R,HZ51_BOX_R);
          g.endFill();
          g.beginFill(uint(T.lab),1); g.drawCircle(rx + 12,ry + 45,3); g.endFill();
-         this.hz51T(b,"RESOURCE",rx + 22,ry + 38,rw - 50,8,"sb",uint(T.lab),0.6);
+         this.hz51T(b,this.hzLt("RESOURCE"),rx + 22,ry + 38,rw - 50,8,"sb",uint(T.lab),0.6);
          var maxN:int = p != null ? int(p.ScanMaxSignals) : 5;
-         this.hz51T(b,String(maxN) + " ON LIST",rx,ry + 62,rw,8,"sb",uint(T.mut),0.8);
+         this.hz51T(b,String(maxN) + " " + this.hzL("hud.help.on_list","ON LIST"),rx,ry + 62,rw,8,"sb",uint(T.mut),0.8);
       }
       private function hz51PvTheme(b:Sprite, g:*, T:Object, acc:uint, x:Number, y:Number, w:Number, h:Number, p:Object, k:String) : void
       {
@@ -9349,8 +9433,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var ts:Number = p != null && !isNaN(Number(p.TextScale)) ? Number(p.TextScale) : 1;
          var fs:Number = Math.max(9, Math.min(13, 11 * (ts > 0 ? ts : 1)));
          this.hz51T(b,face,cx + 10,cy + 8,cw - 20,fs,"bd",uint(T.txt),0.4);
-         this.hz51T(b,"Sample HUD text",cx + 10,cy + 28,cw - 20,9,"rg",uint(T.lab),0.2);
-         this.hz51T(b,k == "FontFace" || k == "Font" || k == "TextScale" ? "TYPOGRAPHY" : "THEME",cx + 10,cy + ch + 8,cw - 20,8,"sb",acc,0.8);
+         this.hz51T(b,this.hzLt("Sample HUD text"),cx + 10,cy + 28,cw - 20,9,"rg",uint(T.lab),0.2);
+         this.hz51T(b,this.hzLt(k == "FontFace" || k == "Font" || k == "TextScale" ? "TYPOGRAPHY" : "THEME"),cx + 10,cy + ch + 8,cw - 20,8,"sb",acc,0.8);
       }
       private function hz51PvModule(b:Sprite, g:*, T:Object, acc:uint, x:Number, y:Number, w:Number, h:Number, r:Object) : void
       {
@@ -12952,7 +13036,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(isMore)
             {
                lt.visible = true; st.visible = false;
-               lt.text = icons ? ("+" + String(more)) : ("+" + String(more) + " MORE");
+               lt.text = icons ? ("+" + String(more)) : ("+" + String(more) + " " + this.hzUMore);
                w = icons ? 48 : Math.max(96,Math.ceil(this.hzTW(lt)) + 32);
                this.hzPanel(cg,w,h,16);
             }
@@ -12970,7 +13054,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                   this.hzTxtTint(lt,col);
                   if(a.env)
                   {
-                     st.text = "Exposure " + Math.round(soak * 100) + "%";
+                     st.text = this.hzUExposure + " " + Math.round(soak * 100) + "%";
                      this.hzTxtTop(lt,7);
                      this.hzTxtTop(st,23 + grow);
                      var box:Number = 0;
@@ -12980,7 +13064,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                   }
                   else if(two)
                   {
-                     st.text = String(a.sub);
+                     st.text = this.hzAfTitle(String(a.sub));
                      this.hzTxtTint(st,col);
                      this.hzTxtTop(lt,7);
                      this.hzTxtTop(st,23 + grow);
@@ -13324,7 +13408,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             }
             i++;
          }
-         try { if(this.hz42ScAvail() && this.hz42ScPx != null) { r.push({"k":HZ42_SC_KEY,"n":this.hzLt("SCOPE: HOLD BREATH"),"c":this.hz42ScPx}); } } catch(err42a:Error) { }   // v0.42.0 r2
+         try { if(this.hz42ScAvail() && this.hz42ScPx != null) { r.push({"k":HZ42_SC_KEY,"n":this.hzL("hud.arrange.scope_hold","SCOPE: HOLD BREATH"),"c":this.hz42ScPx}); } } catch(err42a:Error) { }   // v0.42.0 r2
          try { if(this.hzVehArr && this.hzVehPx != null) { r.push({"k":HZ_VEH_KEY,"n":this.hzLt("VEHICLE EXIT PILL"),"c":this.hzVehPx}); } } catch(errVhA:Error) { }   // 0.43.3.2
          return r;
       }
@@ -13577,10 +13661,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             g.endFill();
             gi++;
          }
-         this.hzSText(this.hzArr_mc,this.hz41SA ? "ARRANGE SCANNER" : "ARRANGE CARDS",tx + 24,ty + 8,300,14,HZ_VALUE,"left","hdr");
-         if(this.hz41SA) { this.hzSText(this.hzArr_mc,"Drag a panel  ·  arrows nudge  ·  C compact  ·  L layout  ·  R reset  ·  ENTER save  ·  ESC cancel",tx + 24,ty + 27,tw - 42,13,HZ_LABEL,"left","lbl"); }
-         else { this.hzSText(this.hzArr_mc,this.hzArrSel == "ScopeChip" ? "Drag the chip  ·  arrows nudge  ·  - / + size  ·  ENTER save  ·  ESC cancel" : "Drag a card  ·  arrows nudge  ·  L vitals layout  ·  ENTER save  ·  ESC cancel",tx + 24,ty + 27,tw - 42,13,HZ_LABEL,"left","lbl"); }   // v0.42.0: 13 px
-         var btn:Array = this.hz41SA ? [["reset","RESET"],["ok","SAVE"],["cancel","CANCEL"]] : [["reset","RESET"],["ok","OK"],["cancel","CANCEL"]];
+         this.hzSText(this.hzArr_mc,this.hzLt(this.hz41SA ? "ARRANGE SCANNER" : "ARRANGE CARDS"),tx + 24,ty + 8,300,14,HZ_VALUE,"left","hdr");
+         if(this.hz41SA) { this.hzSText(this.hzArr_mc,this.hzL("hud.arrange.scan_hint","Drag panel · arrows · C compact · L layout · ENTER save · ESC cancel"),tx + 24,ty + 27,tw - 42,13,HZ_LABEL,"left","lbl"); }
+         else { this.hzSText(this.hzArr_mc,this.hzArrSel == "ScopeChip" ? this.hzL("hud.arrange.scope_hint","Drag chip · arrows · - / + size · ENTER save · ESC cancel") : this.hzL("hud.arrange.hint","Drag card · arrows · L layout · ENTER save · ESC cancel"),tx + 24,ty + 27,tw - 42,13,HZ_LABEL,"left","lbl"); }   // v0.42.0: 13 px
+         var btn:Array = this.hz41SA ? [["reset",this.hzLt("RESET")],["ok",this.hzLt("SAVE")],["cancel",this.hzLt("CANCEL")]] : [["reset",this.hzLt("RESET")],["ok",this.hzLt("OK")],["cancel",this.hzLt("CANCEL")]];
          var bi:int = 0;
          while(bi < btn.length)
          {
@@ -14668,7 +14752,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var ts:Number = Math.max(0.8,Math.min(1.3,this.hzTextScale));
          var steal:Boolean = Boolean(a.bStealing);
          var contra:Boolean = Boolean(a.bContraband);
-         var chip:String = steal ? "STEAL" : (contra ? "CONTRABAND" : "");
+         var chip:String = steal ? this.hzLt("STEAL") : (contra ? this.hzLt("CONTRABAND") : "");
          var chipCol:uint = steal ? HZ_RED : 0xF2B45F;
          var cw:Number = 0;
          var cg:* = this.hzTgChipBg.graphics;
@@ -14696,8 +14780,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var val:Number = Number(a.iSingleItemValue);
             var wt:Number = Number(a.fSingleItemWeight);
             var pr:int = a.uWeightPrecision != undefined ? Math.max(0,Math.min(3,int(a.uWeightPrecision))) : 1;
-            if(!isNaN(val) && val > 0) { parts.push(String(int(val)) + " CR"); }
-            if(!isNaN(wt) && wt > 0) { parts.push(wt.toFixed(pr) + " KG"); }
+            if(!isNaN(val) && val > 0) { parts.push(String(int(val)) + " " + this.hzUCr); }
+            if(!isNaN(wt) && wt > 0) { parts.push(wt.toFixed(pr) + " " + this.hzUKg); }
             info = parts.join("  ·  ");
          }
          this.hzTgInfo.visible = info.length > 0;
@@ -16969,7 +17053,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var bg:* = this.hzJ19Bolt.graphics; bg.clear();
          if(rech) { this.hzGlyph(bg,"bolt",0,0,this.hzIconCol(HZ_AMB),0); }
          this.hzJ19Sub.x = rech ? 92 : 78;
-         this.hzJ19Sub.text = (rech ? "RECHARGING " : "BOOST ") + Math.round(f * 100) + "%";
+         this.hzJ19Sub.text = (rech ? this.hzURech : this.hzUBoost) + " " + Math.round(f * 100) + "%";
          this.hzTxtTint(this.hzJ19Sub,rech ? HZ_AMB : (f < 0.15 ? HZ_RED : null));
          var g:* = this.hzJ19Seg.graphics;
          g.clear();
@@ -17111,6 +17195,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          if(nm == "Hydrated" || nm == "Dehydrated" || nm == "Fed" || nm == "Malnourished") { return this.hzLt(nm); }
          if(nm == "Nervous System" || nm == "Skeletal Muscular" || nm == "Digestive Immune" || nm == "Cardio Respiratory Circulatory" || nm == "Cardio Respiratory" || nm == "Skin" || nm == "Misc") { return this.hzLt(nm); }
+         // Buff / debuff sub-lines that Horizon writes itself (not game item names).
+         if(nm == "Sustenance Drink" || nm == "Sustenance Food" || nm == "Blisters" || nm == "Buff" || nm == "Affliction") { return this.hzLt(nm); }
          return nm != null ? nm : "";
       }
       // Afflictions P0: one chip per exact effect icon (suffix included), so a buff and its matching debuff never merge.
@@ -17254,10 +17340,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          if(kind.length == 0) { return sub.length > 0 ? sub : sys; }
          if(!this.hzAfGroupSub(sub) && sub.length > 0) { return sub; }
-         if(kind == "nerve") { return "Nervous System"; }
-         if(kind == "bandage" || kind == "lung") { return "Cardio Respiratory Circulatory"; }
-         if(kind == "bone") { return "Skeletal Muscular"; }
-         if(kind == "pill" || kind == "gut" || kind == "infect") { return "Digestive Immune"; }
+         if(kind == "nerve") { return this.hzLt("Nervous System"); }
+         if(kind == "bandage" || kind == "lung") { return this.hzLt("Cardio Respiratory Circulatory"); }
+         if(kind == "bone") { return this.hzLt("Skeletal Muscular"); }
+         if(kind == "pill" || kind == "gut" || kind == "infect") { return this.hzLt("Digestive Immune"); }
          return "";
       }
 
@@ -17544,7 +17630,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             {
                h = icons ? 48 : 30;
                lb.visible = true; sb.visible = false;
-               lb.text = none ? "NO AFFLICTIONS" : (icons ? "+" + more : "+" + more + " MORE");
+               lb.text = none ? this.hzUNoneAf : (icons ? "+" + more : "+" + more + " " + this.hzUMore);
                if(none) { icons = false; }
                this.hzTxtTint(lb,none ? 0x96A6AE : null);
                var mo31:Object = this.hzTxtObj(lb);
@@ -17577,7 +17663,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                   lb.text = this.hzUC(this.hzAfTitle(String(a.name)));
                   this.hzTxtTint(lb,col);
                   this.hzTxtTint(sb,(a.env && !a.ow && int(this.hzAfColMode) == 0) ? null : col);
-                  sb.text = two ? (a.ow ? this.hz26OwText() : (a.env ? "Exposure " + Math.round(this.hzAfSoak * 100) + "%" : String(a.sub))) : "";
+                  sb.text = two ? (a.ow ? this.hz26OwText() : (a.env ? this.hzUExposure + " " + Math.round(this.hzAfSoak * 100) + "%" : this.hzAfTitle(String(a.sub)))) : "";
                   tw31 = this.hz31AfFit(lb,sb,two);
                   if(two)
                   {
@@ -22419,21 +22505,21 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var cd:Number = NaN;
             if(it.aElementalStats is Array) { dmg = 0; for each(var es:Object in it.aElementalStats) { if(es && !isNaN(Number(es.fValue))) { dmg += Number(es.fValue); } } }
             if(cmp && cmp.aElementalStats is Array) { cd = 0; for each(var cs:Object in cmp.aElementalStats) { if(cs && !isNaN(Number(cs.fValue))) { cd += Number(cs.fValue); } } }
-            r.push({"l":"DAMAGE","v":dmg,"c":cw ? cd : NaN,"dec":0,"low":false});
-            r.push({"l":"RATE OF FIRE","v":this.hzT19Num(wi.fRateOfFire),"c":cw ? this.hzT19Num(cw.fRateOfFire) : NaN,"dec":0,"low":false});
-            r.push({"l":"RANGE","v":this.hzT19Num(wi.fRange),"c":cw ? this.hzT19Num(cw.fRange) : NaN,"dec":0,"low":false});
-            r.push({"l":"ACCURACY","v":this.hzT19Num(wi.fAccuracy),"c":cw ? this.hzT19Num(cw.fAccuracy) : NaN,"dec":1,"low":false,"pct":true});
+            r.push({"l":this.hzLt("DAMAGE"),"v":dmg,"c":cw ? cd : NaN,"dec":0,"low":false});
+            r.push({"l":this.hzLt("RATE OF FIRE"),"v":this.hzT19Num(wi.fRateOfFire),"c":cw ? this.hzT19Num(cw.fRateOfFire) : NaN,"dec":0,"low":false});
+            r.push({"l":this.hzLt("RANGE"),"v":this.hzT19Num(wi.fRange),"c":cw ? this.hzT19Num(cw.fRange) : NaN,"dec":0,"low":false});
+            r.push({"l":this.hzLt("ACCURACY"),"v":this.hzT19Num(wi.fAccuracy),"c":cw ? this.hzT19Num(cw.fAccuracy) : NaN,"dec":1,"low":false,"pct":true});
          }
          else if(ai && isA)
          {
             for each(var ak:Array in [["THERMAL","fThermalResist"],["AIRBORNE","fAirborneResist"],["CORROSIVE","fCorrosiveResist"],["RADIATION","fRadiationResist"]])
             {
-               r.push({"l":String(ak[0]),"v":this.hzT19Num(ai[ak[1]]),"c":ca ? this.hzT19Num(ca[ak[1]]) : NaN,"dec":0,"low":false});
+               r.push({"l":this.hzLt(String(ak[0])),"v":this.hzT19Num(ai[ak[1]]),"c":ca ? this.hzT19Num(ca[ak[1]]) : NaN,"dec":0,"low":false});
             }
          }
          var pr:int = it.uWeightPrecision != undefined ? Math.max(0,Math.min(3,int(it.uWeightPrecision))) : 1;
-         r.push({"l":"MASS","v":this.hzT19Num(it.fWeight),"c":cmp ? this.hzT19Num(cmp.fWeight) : NaN,"dec":pr,"low":true});
-         r.push({"l":"VALUE","v":this.hzT19Num(it.uValue),"c":cmp ? this.hzT19Num(cmp.uValue) : NaN,"dec":0,"low":false,"int":true});
+         r.push({"l":this.hzLt("MASS"),"v":this.hzT19Num(it.fWeight),"c":cmp ? this.hzT19Num(cmp.fWeight) : NaN,"dec":pr,"low":true});
+         r.push({"l":this.hzLt("VALUE"),"v":this.hzT19Num(it.uValue),"c":cmp ? this.hzT19Num(cmp.uValue) : NaN,"dec":0,"low":false,"int":true});
          var out:Array = [];
          for each(var o:Object in r) { if(!isNaN(Number(o.v))) { out.push(o); } }
          return out.slice(0,6);
@@ -22909,8 +22995,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                var val:Number = Number(a.iSingleItemValue);
                var wt:Number = Number(a.fSingleItemWeight);
                var pr:int = a.uWeightPrecision != undefined ? Math.max(0,Math.min(3,int(a.uWeightPrecision))) : 1;
-               if(!isNaN(val) && val > 0) { meta.push(this.hzFmtInt(val) + " CR"); }
-               if(!isNaN(wt) && wt > 0) { meta.push(wt.toFixed(pr) + " KG"); }
+               if(!isNaN(val) && val > 0) { meta.push(this.hzFmtInt(val) + " " + this.hzUCr); }
+               if(!isNaN(wt) && wt > 0) { meta.push(wt.toFixed(pr) + " " + this.hzUKg); }
             }
             var anyChip:Boolean = (rar > 0 && rar < HZ_RARN.length) || steal || contra;
             var vsEq:Boolean = kind == "cmp" && cmp != null;
@@ -22924,8 +23010,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hzAccStripe(g,H,steal ? HZ_RED : HZ_ACCENT);
             var cx:Number = 18;
             if(rar > 0 && rar < HZ_RARN.length) { cx += this.hzChip(g,this.hzT19Ch1,cx,36,String(HZ_RARN[rar]),uint(HZ_RAR[rar]),false) + 6; }
-            if(steal) { cx += this.hzChip(g,this.hzT19Ch2,cx,36,"STEAL",HZ_RED,true) + 6; }
-            if(contra) { cx += this.hzChip(g,this.hzT19Ch3,cx,36,"CONTRABAND",HZ_AMB,false,true) + 6; }
+            if(steal) { cx += this.hzChip(g,this.hzT19Ch2,cx,36,this.hzLt("STEAL"),HZ_RED,true) + 6; }
+            if(contra) { cx += this.hzChip(g,this.hzT19Ch3,cx,36,this.hzLt("CONTRABAND"),HZ_AMB,false,true) + 6; }
             // right label on the chip row; never overlaps the chips (measured), hidden if there is no room
             var rl:TextField = vsEq ? this.hzT19HdrR : (meta.length > 0 ? this.hzT19Meta : null);
             if(rl)
@@ -22933,7 +23019,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                var room:Number = W - 14 - (cx + 8);
                rl.width = Math.max(20,Math.round(room));
                rl.x = Math.round(W - 14 - rl.width);
-               if(vsEq) { this.hzT19Face(rl,"sb"); rl.text = "VS EQUIPPED"; this.hzTxtTop(rl,37); }
+               if(vsEq) { this.hzT19Face(rl,"sb"); rl.text = this.hzLt("VS EQUIPPED"); this.hzTxtTop(rl,37); }
                else { this.hzFitText(rl,meta.join("  ·  "),room); this.hzTxtTop(rl,34); }
                rl.visible = this.hzTW(rl) <= room;
             }
@@ -23007,13 +23093,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             // "N ITEMS" width, or STEAL (and a long title) run into the count.
             var itemsSlot:Number = 140;
             this.hzT19HdrR.width = itemsSlot;
-            this.hzT19HdrR.text = n + (n == 1 ? " ITEM" : " ITEMS");
+            this.hzT19HdrR.text = n + " " + (n == 1 ? this.hzUItem : this.hzUItems);
             this.hzT19HdrR.x = W - 14 - itemsSlot;
             this.hzTxtTop(this.hzT19HdrR,15);
             var stw:Number = 0;
             if(steal)
             {
-               this.hzT19Ch2.text = "STEAL";
+               this.hzT19Ch2.text = this.hzLt("STEAL");
                stw = this.hzTW(this.hzT19Ch2) + 14;
             }
             else if(this.hzT19Ch2) { this.hzT19Ch2.visible = false; }
@@ -23067,8 +23153,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             {
                var sv:Number = Number(se.uValue);
                var sw:Number = Number(se.fWeight);
-               if(se.uValue != undefined && !isNaN(sv) && sv > 0) { fmeta.push(this.hzFmtInt(sv) + " CR"); }
-               if(se.fWeight != undefined && !isNaN(sw) && sw > 0) { fmeta.push(sw.toFixed(1) + " KG"); }
+               if(se.uValue != undefined && !isNaN(sv) && sv > 0) { fmeta.push(this.hzFmtInt(sv) + " " + this.hzUCr); }
+               if(se.fWeight != undefined && !isNaN(sw) && sw > 0) { fmeta.push(sw.toFixed(1) + " " + this.hzUKg); }
             }
             // v0.25: value / weight line, then a thin divider, then the keycap row a little lower (whole units)
             H = hasBtn ? fy + 42 + rowsH + 14 : fy + 30;
@@ -23079,7 +23165,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                var stx:Number = 14 + this.hzTW(nmTf) + 10;
                if(stx + stw > this.hzT19HdrR.x - 4) { stx = this.hzT19HdrR.x - stw - 8; }
                if(stx < 14) { stx = 14; }
-               this.hzChip(g,this.hzT19Ch2,stx,15,"STEAL",HZ_RED,true);
+               this.hzChip(g,this.hzT19Ch2,stx,15,this.hzLt("STEAL"),HZ_RED,true);
             }
             var ac:uint = this.hzIconCol(acol);
             this.hzT19Line(g,42,W,steal);
@@ -23108,7 +23194,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                ctf.x = Math.round(W - 30 - ctf.width);
                this.hzTxtTop(ctf,y + 4);
                var right:Number = W - 30 - (cnt > 1 ? this.hzTW(ctf) + 10 : 0);
-               var tag:String = Boolean(e.bContraband) ? "CONTRABAND" : (Boolean(e.bStolen) ? "STOLEN" : "");
+               var tag:String = Boolean(e.bContraband) ? this.hzLt("CONTRABAND") : (Boolean(e.bStolen) ? this.hzLt("STOLEN") : "");
                var ttf:TextField = TextField(r.t);
                var tagW:Number = 0;
                if(tag.length > 0) { ttf.text = tag; tagW = this.hzTW(ttf) + 14; }
@@ -23123,7 +23209,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                this.hzTxtTop(ntf,y + 3);
                if(tagW > 0)
                {
-                  var tcol:uint = tag == "STOLEN" ? HZ_RED : HZ_AMB;
+                  var tcol:uint = Boolean(e.bStolen) && !Boolean(e.bContraband) ? HZ_RED : HZ_AMB;
                   var tgx:Number = Math.round(30 + this.hzTW(ntf) + 8);
                   var tcc:uint = this.hzIconCol(tcol);
                   this.hzTxtTint(ttf,tcol);
@@ -23453,7 +23539,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       private function hz26OwText() : String
       {
-         return Math.round(this.hz26Enc) + " / " + Math.round(this.hz26EncMax) + " KG";
+         return Math.round(this.hz26Enc) + " / " + Math.round(this.hz26EncMax) + " " + this.hzUKg;
       }
 
       private function hz26OwCheck() : void
@@ -23741,9 +23827,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var xf:Number = nx > 0 && !isNaN(xp) ? Math.max(0,Math.min(1,xp / nx)) : 0;
          var hasM:Boolean = !isNaN(en) && em > 0;
          var over:Boolean = hasM && en > em + 0.0001;
-         var lvS:String = lv >= 0 ? "LV " + lv : "LV --";
-         var crS:String = isNaN(cr) ? "" : this.hzFmtInt(cr) + " CR";
-         var mS:String = hasM ? this.hzFmtInt(en) + " / " + this.hzFmtInt(em) + " KG" : "-- KG";
+         var lvS:String = lv >= 0 ? this.hzULv + " " + lv : this.hzULv + " --";
+         var crS:String = isNaN(cr) ? "" : this.hzFmtInt(cr) + " " + this.hzUCr;
+         var mS:String = hasM ? this.hzFmtInt(en) + " / " + this.hzFmtInt(em) + " " + this.hzUKg : "-- " + this.hzUKg;
          var dk:Boolean = this.hzDarkText();
          var bg:uint = dk ? this.hzMix(this.hzPanelFill(),0x000000,0.14) : 0x060A0E;
          var gF:Number = this.hz26XpGA > 0.01 ? this.hz26XpG : -1;
@@ -23763,7 +23849,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hz26ChCr.text = crS;
             this.hzTxtTop(this.hz26ChCr,15);
             var crW:Number = crS.length > 0 ? this.hzTW(this.hz26ChCr) + 12 : 0;
-            var spS:String = sp > 0 ? sp + (sp == 1 ? " SKILL PT" : " SKILL PTS") : "";
+            var spS:String = sp > 0 ? sp + " " + (sp == 1 ? this.hzUSkillPt : this.hzUSkillPts) : "";
             var chipW:Number = 0;
             if(sp > 0) { this.hz26ChSpT.text = spS; chipW = this.hzTW(this.hz26ChSpT) + 14 + 8; }
             this.hzFitText(this.hz26ChName,this.hzUC(nm),Math.max(60,W - 14 - 76 - crW - chipW));
@@ -23772,9 +23858,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(sp > 0) { this.hzChip(g,this.hz26ChSpT,Math.round(76 + this.hzTW(this.hz26ChName) + 8),17,spS,HZ_AMB,true); }
             this.hz26ChLv.text = lvS;
             this.hzTxtTop(this.hz26ChLv,43);
-            this.hz26ChXpT.text = nx > 0 && !isNaN(xp) ? this.hzFmtInt(xp) + " / " + this.hzFmtInt(nx) + " XP" : "";
+            this.hz26ChXpT.text = nx > 0 && !isNaN(xp) ? this.hzFmtInt(xp) + " / " + this.hzFmtInt(nx) + " " + this.hzUXp : "";
             this.hzTxtTop(this.hz26ChXpT,46);
-            this.hz26ChNext.text = nx > 0 && !isNaN(xp) ? this.hzFmtInt(Math.max(0,nx - xp)) + " TO NEXT" : "";
+            this.hz26ChNext.text = nx > 0 && !isNaN(xp) ? this.hzFmtInt(Math.max(0,nx - xp)) + " " + this.hzUToNext : "";
             this.hzTxtTop(this.hz26ChNext,80);
             this.hz26Bar(this.hz26ChXpBar,W - 14 - 76,6,xf,HZ_ACCENT,gF,this.hz26XpGA);
             this.hzT19Line(g,104,W,false);
@@ -23877,7 +23963,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          if(!this.HorizonXp_mc) { return; }
          var n:Number = this.hzArrange && this.hz26XpAmt <= 0 ? 120 : this.hz26XpAmt;
-         this.hz26XpT.text = "+" + this.hzFmtInt(n) + " XP";
+         this.hz26XpT.text = "+" + this.hzFmtInt(n) + " " + this.hzUXp;
          this.hzTxtTop(this.hz26XpT,7);
          var w:Number = Math.round(this.hzTW(this.hz26XpT) + 30);
          var g:* = this.hz26XpBody.graphics;
@@ -24324,7 +24410,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hz26EnPct = this.hzT(c,"",HZ_EN_W - 14 - 80,13,80,13,"sb","main",0.4,"right");
          var i:int = 0;
          while(i < 4) { var ct:TextField = this.hzT(c,"",0,0,120,10,"bd","col",0.6,"left",0xF2C14E); ct.visible = false; this.hz26EnChips.push(ct); i++; }
-         this.hz26EnEmL = this.hzT(c,"EM",14,0,40,10,"sb","col",1.2,"left",HZ_O2_BLUE);
+         this.hz26EnEmL = this.hzT(c,this.hzUEm,14,0,40,10,"sb","col",1.2,"left",HZ_O2_BLUE);
          this.hz26EnEmR = this.hzT(c,"",HZ_EN_W - 14 - 160,0,160,11,"sb","col",0.8,"right",HZ_O2_BLUE);
          addChild(c);
          c.visible = false;
@@ -24391,7 +24477,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var tint:int = int(dk ? this.hzMix(this.hzPanelFill(),HZ_RED,0.14) : 0x160B0D);
          this.hzPanel(g,W,H,18,tint,int(this.hzIconCol(HZ_RED)));
          this.hz26EnLv.visible = lvl >= 0;
-         if(lvl >= 0) { this.hzChip(g,this.hz26EnLv,14,13,"LV " + lvl,HZ_RED,false,true); }
+         if(lvl >= 0) { this.hzChip(g,this.hz26EnLv,14,13,this.hzULv + " " + lvl,HZ_RED,false,true); }
          this.hzFitText(this.hz26EnName,this.hzUC(e.sName != null ? String(e.sName) : ""),W - 220);
          this.hzTxtTop(this.hz26EnName,11);
          this.hz26EnPct.text = Math.round(hp * 100) + "%";
@@ -24432,7 +24518,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hz26EnGhost > hp + 0.002) { g.beginFill(rc,0.37); g.drawRoundRect(14,by,Math.max(8,hw * this.hz26EnGhost),8,8,8); g.endFill(); }
          if(hp > 0) { g.beginFill(rc,1); g.drawRoundRect(14,by,Math.max(8,hw * hp),8,8,8); g.endFill(); }
          this.hz26EnEmL.visible = emOn;
-         this.hz26EnEmR.visible = emOn;
+         this.hz26EnEmL.text = this.hzUEm;
+            this.hz26EnEmR.visible = emOn;
          if(emOn)
          {
             var bc:uint = this.hzIconCol(HZ_O2_BLUE);
@@ -24502,7 +24589,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var d:Object = this.hz26St;
          if(d == null || !this.hz26StOn) { d = {"uSneakMode":2,"fPercent":45,"uNextSneakMode":2}; }
          var m:int = int(d.uSneakMode);
-         var names:Array = ["HIDDEN","DETECTED","CAUTION","EVADING","DANGER"];
+         var names:Array = this.hzStNames;
          var cols:Array = [0xB2C0C7,0xFF8A5B,HZ_AMB,HZ_AMB,HZ_RED];
          if(m < 0 || m > 4) { m = 0; }
          var col:uint = this.hzIconCol(uint(cols[m]));
@@ -24514,7 +24601,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hz26StT.text = String(names[m]);
          this.hzTxtTint(this.hz26StT,uint(cols[m]));
          this.hzTxtTop(this.hz26StT,7);
-         this.hz26StD.text = "DETECTION " + Math.round(pct) + "%";
+         this.hz26StD.text = this.hzUDet + " " + Math.round(pct) + "%";
          this.hzTxtTop(this.hz26StD,subTop);
          this.hz26StT.width = Math.max(160,this.hzTW(this.hz26StT) + 8);
          this.hz26StD.width = Math.max(160,this.hzTW(this.hz26StD) + 8);
@@ -24629,7 +24716,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          tf.text = String(Math.max(1,Math.round(Number(o.fDamage))));
          var col:* = crit ? HZ_AMB : (em ? HZ_O2_BLUE : (mit ? 0x8E9CA4 : null));
          this.hzTxtTint(tf,col);
-         var tagS:String = crit ? "CRIT" : (mit ? "RESIST" : (em ? "EM" : ""));
+         var tagS:String = crit ? this.hzUCrit : (mit ? this.hzUResist : (em ? this.hzUEm : ""));
          tg.text = tagS;
          tg.visible = tagS.length > 0;
          if(tagS.length > 0) { this.hzTxtTint(tg,crit ? HZ_AMB : (em ? HZ_O2_BLUE : 0x8E9CA4)); }
@@ -26999,7 +27086,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var ty:Number = 14 * sc;
             var tcol:uint = uint(this.hz31TxtPal()[Math.max(0,Math.min(this.hz31TxtPal().length - 1,int(c.SubTextColor) + 1))]);
             if(int(c.ShowSpeaker) == 1) { this.hzSText(p,"SAM COE",28 * sc,ty,sz.x - 54 * sc,Math.round(15 * sc),acc,"left","hdr"); ty += 24.6 * sc; }
-            this.hzSText(p,"Subtitles: drag from anywhere on the card",28 * sc,ty,sz.x - 54 * sc,Math.round(24 * sc * 0.8),tcol,int(c.SubAlign) == 1 ? "center" : "left");
+            this.hzSText(p,this.hzL("hud.arrange.sub_drag","Subtitles: drag from anywhere on the card"),28 * sc,ty,sz.x - 54 * sc,Math.round(24 * sc * 0.8),tcol,int(c.SubAlign) == 1 ? "center" : "left");
          }
          else if(k == "Speaker" || k == "SpeakerD")
          {
@@ -27008,13 +27095,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             g.beginFill(acc,0.9); g.drawCircle(46 * ts,36 * ts,7 * ts); g.endFill();
             g.beginFill(acc,0.9); g.drawRoundRect(34 * ts,46 * ts,24 * ts,12 * ts,12 * ts,12 * ts); g.endFill();
             this.hzSText(p,"SAM COE",90 * ts,16 * ts,sz.x - 100 * ts,Math.round(20 * ts),0xE8F0F5,"left","hdr");
-            this.hzSText(p,"SPEAKING",90 * ts,50 * ts,sz.x - 100 * ts,13,0x8FA3AE,"left","hdr");
+            this.hzSText(p,this.hzLt("SPEAKING"),90 * ts,50 * ts,sz.x - 100 * ts,13,0x8FA3AE,"left","hdr");
          }
          else if(k == "HudMessages")
          {
             var hz:Number = sz.y / 88;   // 0.43.5: the real Comms box (the v3 card)
-            this.hzSText(p,"HUD MESSAGES",14 * hz,20 * hz,sz.x - 28 * hz,this.hzArrFs(15),acc,"left","hdr");
-            this.hzSText(p,"Cards keep this box's anchored edge",14 * hz,46 * hz,sz.x - 28 * hz,this.hzArrFs(13),0xF2F7F9,"left");
+            this.hzSText(p,this.hzLt("HUD MESSAGES"),14 * hz,20 * hz,sz.x - 28 * hz,this.hzArrFs(15),acc,"left","hdr");
+            this.hzSText(p,this.hzL("hud.arrange.msg_edge","Cards keep this box's anchored edge"),14 * hz,46 * hz,sz.x - 28 * hz,this.hzArrFs(13),0xF2F7F9,"left");
          }
          else if(k == "MissionToast")
          {
@@ -27022,9 +27109,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             g.beginFill(0x060A0E,0.92); g.drawCircle(44 * mz,44 * mz,24 * mz); g.endFill();
             g.lineStyle(1.4,acc,0.45,true); g.drawCircle(44 * mz,44 * mz,19 * mz); g.lineStyle();
             g.beginFill(acc,1); g.moveTo(44 * mz,36 * mz); g.lineTo(52 * mz,44 * mz); g.lineTo(44 * mz,52 * mz); g.lineTo(36 * mz,44 * mz); g.lineTo(44 * mz,36 * mz); g.endFill();
-            this.hzSText(p,"MISSION UPDATED",80 * mz,10 * mz,sz.x - 98 * mz,Math.round(13 * mz),acc,"left","hdr");
-            this.hzSText(p,"MISSION TOAST",80 * mz,27 * mz,sz.x - 98 * mz,Math.round(19 * mz),0xF2F7F9,"left","hdr");
-            this.hzSText(p,"Newest on top: the stack grows away from the edge",80 * mz,53 * mz,sz.x - 98 * mz,Math.round(15 * mz),0x96A6AE,"left");
+            this.hzSText(p,this.hzLt("MISSION UPDATED"),80 * mz,10 * mz,sz.x - 98 * mz,Math.round(13 * mz),acc,"left","hdr");
+            this.hzSText(p,this.hzLt("MISSION TOAST"),80 * mz,27 * mz,sz.x - 98 * mz,Math.round(19 * mz),0xF2F7F9,"left","hdr");
+            this.hzSText(p,this.hzL("hud.arrange.toast_stack","Newest on top: the stack grows away from the edge"),80 * mz,53 * mz,sz.x - 98 * mz,Math.round(15 * mz),0x96A6AE,"left");
             g.beginFill(0xFFFFFF,0.07); g.drawRect(80 * mz,sz.y - 10 * mz,sz.x - 98 * mz,2); g.endFill();
             g.beginFill(acc,0.67); g.drawRect(80 * mz,sz.y - 10 * mz,(sz.x - 98 * mz) * 0.6,2); g.endFill();
          }
@@ -27039,15 +27126,15 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var dtc:uint = uint(tpal[Math.max(0,Math.min(tpal.length - 1,int(c.DlgTextColor) + 1))]);
             if(int(c.DlgTextColor) < 0 && this.hzLum(fillc) > 0.5) { dtc = 0x0E151B; }
             var n:int = this.hz31PxRows();
-            this.hzSText(p,"RESPOND",pad + 14,16 * ds,200,Math.round(14 * this.hzTextScale * ds),acc,"left","hdr");
+            this.hzSText(p,this.hzLt("RESPOND"),pad + 14,16 * ds,200,Math.round(14 * this.hzTextScale * ds),acc,"left","hdr");
             // counter inside the header: right edge = card width - padding - title inset (same as the dialogue file)
-            this.hzSText(p,"1 OF " + (int(c.DlgVisible) <= 0 ? "ALL" : String(n)),sz.x - pad - 14 - 200,16 * ds,200,Math.round(14 * this.hzTextScale * ds),0x8FA3AE,"right","hdr");
+            this.hzSText(p,this.hzL("hud.arrange.of_all","1 OF {0}").split("{0}").join(int(c.DlgVisible) <= 0 ? this.hzLt("ALL") : String(n)),sz.x - pad - 14 - 200,16 * ds,200,Math.round(14 * this.hzTextScale * ds),0x8FA3AE,"right","hdr");
             var y:Number = ((cmp ? 12 : 16) + 21) * ds + 14 * this.hzTextScale * ds;
             var i:int = 0;
             while(i < n)
             {
                if(i == 0 && int(c.DlgLayout) != 2) { g.beginFill(acc,0.14); g.drawRoundRect(pad,y,sz.x - 2 * pad,rowH,20,20); g.endFill(); }
-               var lab:String = (int(c.DlgNumberKeys) == 1 ? String(i + 1) + "   " : "") + "Dialogue option " + String(i + 1);
+               var lab:String = (int(c.DlgNumberKeys) == 1 ? String(i + 1) + "   " : "") + this.hzL("hud.arrange.dlg_opt","Dialogue option") + " " + String(i + 1);
                this.hzSText(p,lab,pad + 14,y + (rowH - 21 * dz * 1.2) / 2,sz.x - 2 * pad - 28,Math.round((cmp ? 19 : 21) * dz * 0.8),i == 0 ? dtc : this.hzMix(dtc,fillc,0.18),int(c.DlgLayout) == 2 ? "center" : "left");
                y += rowH + 4 * ds;
                i++;
@@ -27727,10 +27814,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          if(r.info != undefined && r.info !== null) { return String(r.info); }
          var k:String = String(r.k);
+         var tip:String = k.length > 0 ? this.hzL("settings.tip." + k, "") : "";
+         if(tip.length > 0) { return tip; }
          if(HZ35_INFO[k] != undefined) { return String(HZ35_INFO[k]); }
-         if(r.t == "z") { return String(HZ35_INFO["_size"]); }
-         if(r.t == "r" && k.length > 7 && k.substr(k.length - 7) == "Compact") { return String(HZ35_INFO["_compact"]); }
-         if(r.t == "q" && k.length > 4 && k.substr(k.length - 4) == "Rule") { return String(HZ35_INFO["_rule"]); }
+         if(r.t == "z") { tip = this.hzL("settings.tip._size", ""); return tip.length > 0 ? tip : String(HZ35_INFO["_size"]); }
+         if(r.t == "r" && k.length > 7 && k.substr(k.length - 7) == "Compact") { tip = this.hzL("settings.tip._compact", ""); return tip.length > 0 ? tip : String(HZ35_INFO["_compact"]); }
+         if(r.t == "q" && k.length > 4 && k.substr(k.length - 4) == "Rule") { tip = this.hzL("settings.tip._rule", ""); return tip.length > 0 ? tip : String(HZ35_INFO["_rule"]); }
          return null;
       }
       // the "i" disc after a row label; returns its hit
@@ -29201,24 +29290,28 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hz37Msg = "";
          this.hz37MsgK = "";
       }
+      // Purpose: localized confirm / busy lines for preset and reset rows.
+      // Inputs: row key and the already-localized base note. Outputs: the line to show.
+      // Looked up when F11 rebuilds the row, not on a HUD frame.
+      // Dependencies: hzL. Author: Moragar. Last modified: 2026-12-24.
       private function hz37Note(k:String, base:String) : String
       {
          var p:Object = this.hz37Cur();
-         var pn:String = p != null ? "'" + String(p.n) + "'" : "the preset";
-         if(this.hz37Busy == k) { return "Working..."; }
+         var pn:String = p != null ? "'" + String(p.n) + "'" : this.hzL("settings.help.the_preset", "the preset");
+         if(this.hz37Busy == k) { return this.hzL("hud.help.working", "Working..."); }
          if(this.hz37Cf == k)
          {
-            if(k == "_hz37apply") { return "Replaces your settings with " + pn + ". Press again (or ENTER) to apply - any other key cancels"; }
-            if(k == "_hz37del") { return "Removes " + pn + " from this list. The file stays on disk. Press again (or ENTER) to confirm - any other key cancels"; }
-            if(k == "_hz37undo") { return "Puts back your settings from before the last preset. Press again (or ENTER) to confirm"; }
-            if(k == "_hz37bak") { return "Replaces your settings with the update backup. Press again (or ENTER) to confirm"; }
-            if(k == "_hz37save") { return "'" + this.hz37Trim(String(this.hz37Edit)) + "' already exists. Press again (or ENTER) to overwrite - ESC cancels"; }
-            if(k == "_hz40rstlay") { return "Puts scanner panel spots, sizes, and compact forms back to their defaults. Press the button again to confirm. Enter does not run this reset."; }
-            if(k == "_hz40rstall") { return "Puts every scanner setting back to its default. Press the button again to confirm. Enter does not run this reset."; }
-            if(k == "_hz42scrst") { return "Puts the hold-breath chip back at the game's spot and size. Press the button again to confirm. Enter does not run this reset."; }
-            if(k == "_qmclear") { return "Clears every extra-slot key. Press Clear all keys again to confirm. Enter does not clear keys."; }
+            if(k == "_hz37apply") { return this.hzL("settings.help.preset_apply_cf", "Replaces your settings with {0}. Press again (or ENTER) to apply - any other key cancels").split("{0}").join(pn); }
+            if(k == "_hz37del") { return this.hzL("settings.help.preset_del_cf", "Removes {0} from this list. The file stays on disk. Press again (or ENTER) to confirm - any other key cancels").split("{0}").join(pn); }
+            if(k == "_hz37undo") { return this.hzL("settings.help.preset_undo_cf", "Puts back your settings from before the last preset. Press again (or ENTER) to confirm"); }
+            if(k == "_hz37bak") { return this.hzL("settings.help.preset_bak_cf", "Replaces your settings with the update backup. Press again (or ENTER) to confirm"); }
+            if(k == "_hz37save") { return this.hzL("settings.help.preset_save_cf", "{0} already exists. Press again (or ENTER) to overwrite - ESC cancels").split("{0}").join("'" + this.hz37Trim(String(this.hz37Edit)) + "'"); }
+            if(k == "_hz40rstlay") { return this.hzL("settings.help.scan_rstlay_cf", "Puts scanner panel spots, sizes, and compact forms back to their defaults. Press the button again to confirm. Enter does not run this reset."); }
+            if(k == "_hz40rstall") { return this.hzL("settings.help.scan_rstall_cf", "Puts every scanner setting back to its default. Press the button again to confirm. Enter does not run this reset."); }
+            if(k == "_hz42scrst") { return this.hzL("settings.help.scope_rst_cf", "Puts the hold-breath chip back at the game's spot and size. Press the button again to confirm. Enter does not run this reset."); }
+            if(k == "_qmclear") { return this.hzL("settings.help.qm_clear_cf", "Clears every extra-slot key. Press Clear all keys again to confirm. Enter does not clear keys."); }
          }
-         if(k == "_hz37save" && this.hz37Edit != null) { return "Type a name - ENTER saves - ESC cancels (with a controller: confirm the suggested name)"; }
+         if(k == "_hz37save" && this.hz37Edit != null) { return this.hzL("settings.help.preset_save_name", "Type a name - ENTER saves - ESC cancels (with a controller: confirm the suggested name)"); }
          if(this.hz37MsgK == k && this.hz37Msg.length > 0) { return this.hz37Msg; }
          return base;
       }
@@ -30637,7 +30730,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var g:* = p.graphics;
             var small:Boolean = h < 60;
             this.hzSetBox(g,0,0,w,h,HZ_ACCENT,0.55,0x0B1620,0.86,small ? 24 : 36);
-            this.hzSText(p,String(HZ41_SA_NAMES[HZ41_SA_PANELS.indexOf(pn)]) + (cmp ? "  ·  COMPACT" : ""),16,small ? h / 2 - 10 : 12,w - 32,13,HZ_ACCENT,"left");
+            this.hzSText(p,this.hzLt(String(HZ41_SA_NAMES[HZ41_SA_PANELS.indexOf(pn)])) + (cmp ? "  ·  " + this.hzLt("COMPACT") : ""),16,small ? h / 2 - 10 : 12,w - 32,13,HZ_ACCENT,"left");
             if(!small)
             {
                var yy:Number = 44;
@@ -30648,7 +30741,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                   yy += 26;
                   i++;
                }
-               this.hzSText(p,"sample layout, not a live scan",16,h - 26,w - 32,13,HZ_LABEL,"left","lbl");
+               this.hzSText(p,this.hzL("hud.arrange.sample_scan","sample layout, not a live scan"),16,h - 26,w - 32,13,HZ_LABEL,"left","lbl");
             }
          }
          var k:Number = this.hz41SAK(pn);
@@ -30759,7 +30852,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var h:Number = 200;
          var g:* = p.graphics;
          this.hzSetBox(g,0,0,w,h,HZ_ACCENT,0.55,0x0B1620,0.86,36);
-         this.hzSText(p,"PERSON  ·  SOCIAL SKILLS + BOUNTY",16,12,w - 32,13,HZ_ACCENT,"left");
+         this.hzSText(p,this.hzL("hud.arrange.person_scan","PERSON  ·  SOCIAL SKILLS + BOUNTY"),16,12,w - 32,13,HZ_ACCENT,"left");
          var yy:Number = 46;
          var i:int = 0;
          while(i < 3)
@@ -30804,8 +30897,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var p:Sprite = this.hz41SAP[pn] as Sprite;
          if(p == null) { return; }
          var chips:Array = [];
-         if(pn == "Vitals" || HZ41_SA_CMP.indexOf(pn) >= 0) { chips.push(["btn_hz41cmp","C  COMPACT: " + (this.hz41SACmp(pn) ? "ON" : "OFF"),180]); }
-         if(pn == "Vitals") { chips.push(["btn_hz41lay","L  LAYOUT: " + (int(this.hz40Val("ScanVitalsLayout")) == 1 ? "HORIZONTAL" : "VERTICAL"),230]); }
+         if(pn == "Vitals" || HZ41_SA_CMP.indexOf(pn) >= 0) { chips.push(["btn_hz41cmp","C  " + this.hzLt("COMPACT") + ": " + this.hzLt(this.hz41SACmp(pn) ? "ON" : "OFF"),180]); }
+         if(pn == "Vitals") { chips.push(["btn_hz41lay","L  " + this.hzLt("LAYOUT") + ": " + this.hzLt(int(this.hz40Val("ScanVitalsLayout")) == 1 ? "HORIZONTAL" : "VERTICAL"),230]); }
          if(chips.length == 0) { return; }
          var vr:Rectangle = this.hzVis();
          var y:Number = p.y - 58;
@@ -30859,7 +30952,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hz42BarTh() : Number { return this.hzVitalsBars == 1 ? 4 : 8; }
       private function hz42VW() : Number { return this.hz42VL == 1 ? HZ_VN_W * 2 + 8 : HZ_VN_W; }
       private function hz42VH() : Number { return this.hz42VL == 1 ? this.hz42BodyH() : this.hz42Pitch() + this.hz42BodyH(); }
-      private function hz42VLName() : String { return this.hz42VL == 1 ? "HORIZONTAL" : "VERTICAL"; }
+      private function hz42VLName() : String { return this.hzLt(this.hz42VL == 1 ? "HORIZONTAL" : "VERTICAL"); }
       private function hz42UngroupVit() : void
       {
          if(!this.hzVitNew || this.hz42VRow == null) { return; }
@@ -30987,7 +31080,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          x = Math.max(vr.left + 4,Math.min(vr.right - 4 - cw,x));
          var hov:Boolean = this.hzArrHover == "btn_hz42lay";
          this.hzSetBox(g,x,y,cw,26,HZ_ACCENT,hov ? 1 : 0.8,0x0B1620,0.92,13);
-         this.hzSText(this.hzArr_mc,"L  LAYOUT: " + this.hz42VLName(),x,y + 4,cw,13,HZ_ACCENT,"center");
+         this.hzSText(this.hzArr_mc,"L  " + this.hzLt("LAYOUT") + ": " + this.hz42VLName(),x,y + 4,cw,13,HZ_ACCENT,"center");
          this.hzArrHits.push({"id":"btn_hz42lay","x":x,"y":y,"w":cw,"h":26,"c":null});
       }
       // =================== end v0.42.0 ===================
@@ -31207,11 +31300,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(isNaN(ts) || ts <= 0) { ts = 1; }
          ts = Math.max(0.9,Math.min(1.15,ts));
          var lb:int = int(this.hz42ScFs(14));
-         var lt:TextField = this.hzSText(p,"HOLD BREATH",0,0,220,int(Math.ceil(lb / ts)),0xF2F7F9,"left");
+         var lt:TextField = this.hzSText(p,this.hzLt("HOLD BREATH"),0,0,220,int(Math.ceil(lb / ts)),0xF2F7F9,"left");
          // "L-SHIFT" is the wide PC label. Same bold face as the scope key (hzpFace "bd"), same 0.04 tracking,
          // then the same field width. The label uses the chip's semibold weight.
          var want:int = int(this.hz42ScFs(13));
-         var kt:TextField = this.hzSText(p,"L-SHIFT",0,0,160,int(Math.ceil(want / ts)),HZ_ACCENT,"left");
+         var kt:TextField = this.hzSText(p,this.hzL("hud.arrange.l_shift","L-SHIFT"),0,0,160,int(Math.ceil(want / ts)),HZ_ACCENT,"left");
          var kf:TextFormat = kt.getTextFormat();
          var kfs:Number = Number(kf.size);
          if(isNaN(kfs) || kfs <= 0) { kfs = 13; }
@@ -31232,8 +31325,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var x0:Number = 7;
          var lx:Number = x0 + kw + 10;
          // Same width headroom and 0.1 tracking as the scope label. The slot is the widest label (HOLDING BREATH).
-         var hold:TextField = this.hzSText(p,"HOLDING BREATH",0,0,400,int(Math.ceil(lb / ts)),0xF2F7F9,"left");
-         var outb:TextField = this.hzSText(p,"OUT OF BREATH",0,0,400,int(Math.ceil(lb / ts)),0xF2F7F9,"left");
+         var hold:TextField = this.hzSText(p,this.hzLt("HOLDING BREATH"),0,0,400,int(Math.ceil(lb / ts)),0xF2F7F9,"left");
+         var outb:TextField = this.hzSText(p,this.hzLt("OUT OF BREATH"),0,0,400,int(Math.ceil(lb / ts)),0xF2F7F9,"left");
          var ltw:Number = this.hz42ScLblW(lt);
          var hw:Number = this.hz42ScLblW(hold);
          var ow:Number = this.hz42ScLblW(outb);
@@ -31337,7 +31430,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzSetBox(g,x + cw - 37,y + 3,34,20,HZ_ACCENT,hq ? 1 : 0.6,0x26343F,hq ? 0.6 : 0.3,10);
          this.hzSText(this.hzArr_mc,"-",x + 3,y + 4,34,14,HZ_VALUE,"center");
          this.hzSText(this.hzArr_mc,"+",x + cw - 37,y + 4,34,14,HZ_VALUE,"center");
-         this.hzSText(this.hzArr_mc,"SIZE " + this.hz42ScS.toFixed(2),x + 40,y + 4,cw - 80,13,HZ_ACCENT,"center");
+         this.hzSText(this.hzArr_mc,this.hzLt("SIZE") + " " + this.hz42ScS.toFixed(2),x + 40,y + 4,cw - 80,13,HZ_ACCENT,"center");
          this.hzArrHits.push({"id":"btn_hz42scm","x":x + 3,"y":y + 3,"w":34,"h":20,"c":null});
          this.hzArrHits.push({"id":"btn_hz42scp","x":x + cw - 37,"y":y + 3,"w":34,"h":20,"c":null});
       }
@@ -37533,8 +37626,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hzsDist(m:Number) : String
       {
          if(isNaN(m) || m < 0) { return ""; }
-         if(int(this.hzsC.ScanUnits) == 1 || m < 1000) { return String(int(Math.round(m))) + " m"; }
-         return (Math.round(m / 100) / 10).toFixed(1) + " km";
+         // Units are cached on language change (hzUM / hzUKm). This runs on scanner redraw, not a JSON lookup.
+         if(int(this.hzsC.ScanUnits) == 1 || m < 1000) { return String(int(Math.round(m))) + " " + this.hzUM; }
+         return (Math.round(m / 100) / 10).toFixed(1) + " " + this.hzUKm;
       }
       private function hzsNum(n:Number) : String
       {
@@ -37645,13 +37739,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(inShip || env.fTemperature == null || hasT)
             {
                var tShown:Number = int(this.hzsS.TempUnit) == 1 ? Math.round(tv * 9 / 5 + 32) : Math.round(tv);
-               var tUnit:String = int(this.hzsS.TempUnit) == 1 ? " °F" : " °C";
+               var tUnit:String = int(this.hzsS.TempUnit) == 1 ? this.hzUTempF : this.hzUTempC;
                cond.push(["TEMPERATURE",inShip || !hasT ? "--" : String(tShown) + tUnit]);
             }
-            if(inShip || !isNaN(gv)) { cond.push(["GRAVITY",inShip ? "--" : gv.toFixed(2) + " G"]); }
+            if(inShip || !isNaN(gv)) { cond.push(["GRAVITY",inShip ? "--" : gv.toFixed(2) + " " + this.hzUG.toUpperCase()]); }
             if(inShip || !isNaN(ov)) { cond.push(["OXYGEN",inShip ? "--" : String(Math.round(ov)) + "%"]); }
          }
-         if(md.uMaxScanDistance != undefined) { cond.push(["SCAN RANGE",String(int(md.uMaxScanDistance)) + " M"]); }
+         if(md.uMaxScanDistance != undefined) { cond.push(["SCAN RANGE",String(int(md.uMaxScanDistance)) + " " + this.hzUM.toUpperCase()]); }
          var ef:Object = this.hzsEnvF;
          if(ef != null)
          {
@@ -38207,7 +38301,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             var amt:Number = this.hzsPA != null ? Number(this.hzsPA.uBountyAmount) : NaN;
             var bi:Object = this.hzsBtnInfo("AButton_mc");
-            b = {"acc":this.hzsBountyAcc() ? 1 : 0,"amt":isNaN(amt) || amt <= 0 ? "" : this.hzsNum(amt) + " CR","key":bi.vis && bi.en ? bi.key : "","lab":bi.lab,"font":bi.font};
+            b = {"acc":this.hzsBountyAcc() ? 1 : 0,"amt":isNaN(amt) || amt <= 0 ? "" : this.hzsNum(amt) + " " + this.hzUCr,"key":bi.vis && bi.en ? bi.key : "","lab":bi.lab,"font":bi.font};
          }
          if(rows.length == 0 && b == null)
          {

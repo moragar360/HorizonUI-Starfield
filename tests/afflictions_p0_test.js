@@ -64,6 +64,7 @@ function host(src) {
 	const h = Object.assign({}, common, {
 		clock: 0, laid: null, hzAfEnv: [], hzAfPers: [], hzAfSeen: {}, hzAfSoak: 0, hzFrameN: 1, hzAfflCount: 0, hzAfMax: 4, hzAfSus: 0, hzAfPosShow: false, HZ_AF_CAP: 10, hz27Alerts: [], hzAfNew: {}, hzDebug: false, hz26Dbg: {},
 		hz26Now: function() { return this.clock; }, hz26Log: () => {}, hz26OwInAffl: () => false, hzV19: () => true, hzRefreshVisibility: () => {},
+		hzLt: (s) => s,   // English identity: alert subtitles localize body-system labels on sync
 		hzAfLayoutChips: function(a) { this.laid = a; }
 	});
 	bindAll(h, src, FN);
@@ -404,7 +405,7 @@ const hs = (src) => {
 		const i = s.indexOf(draw.body);
 		if (i >= 0) s = s.slice(0, i) + s.slice(i + draw.body.length);
 	}
-	return s.split("\n").filter((l) => /hzHs|green hold/i.test(l) && !/hzHsWordLoc/.test(l)).join("\n");
+	return s.split("\n").filter((l) => /hzHs|green hold/i.test(l) && !/hzHsWordLoc/.test(l) && !/catch\(eHsL:Error\)/.test(l)).join("\n");
 };
 const gitOut = (args) => { try { return cp.execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 1 << 26, stdio: ["ignore", "pipe", "ignore"] }); } catch (e) { return null; } };
 const asAt = (rev) => { const t = gitOut(["show", rev + ":actionscript/horizon_block.as"]); return t == null ? null : t.replace(/\r\n/g, "\n"); };
@@ -426,9 +427,10 @@ if (base) {
 		expect(drawNow && /this\.hzLt\(/.test(drawNow.body) && /this\.hzLt\("HAZARD"\)/.test(drawNow.body)
 			&& /this\.hzLt\("RADIATION HAZARD"\)/.test(drawNow.body),
 			"scope: hzHsDraw looks up labels on the state-change redraw");
-		expect((as.match(/this\.hzHsDraw\(\)/g) || []).length === 1
-			&& /this\.hzHsDraw\(\);/.test(fnText(as, "hzHsSync").body),
-			"scope: hzHsDraw is called only from hzHsSync (state change), not from ticks");
+		expect((as.match(/this\.hzHsDraw\(\)/g) || []).length === 2
+			&& /this\.hzHsDraw\(\);/.test(fnText(as, "hzHsSync").body)
+			&& /this\.hzHsDraw\(\);/.test(fnText(as, "hzL10nApplyHud").body),
+			"scope: hzHsDraw is called from hzHsSync (state change) and once from language apply, not from ticks");
 		const vit = fnText(as, "hzTickVitals");
 		expect(vit && !/hzLt\(/.test(vit.body) && !/this\.hzL\(/.test(vit.body) && !/hzHsDraw\(/.test(vit.body),
 			"scope: vitals tick does not look up translations");

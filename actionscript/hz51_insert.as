@@ -36,6 +36,35 @@
       private var hzL10nFiles:Array = null;
       private var hzL10nUsed:String = "en";
       private var hzL10nCjk:Boolean = false;
+      // Cached HUD chrome. Filled in hzL10nCacheHud on language change only.
+      // Ticks and card syncs concatenate these strings; they never call hzL / hzLt.
+      private var hzUCr:String = "CR";
+      private var hzUKg:String = "KG";
+      private var hzULv:String = "LV";
+      private var hzUXp:String = "XP";
+      private var hzUToNext:String = "TO NEXT";
+      private var hzUSkillPt:String = "SKILL PT";
+      private var hzUSkillPts:String = "SKILL PTS";
+      private var hzUBoost:String = "BOOST";
+      private var hzURech:String = "RECHARGING";
+      private var hzUDet:String = "DETECTION";
+      private var hzUEm:String = "EM";
+      private var hzUCrit:String = "CRIT";
+      private var hzUResist:String = "RESIST";
+      private var hzUItem:String = "ITEM";
+      private var hzUItems:String = "ITEMS";
+      private var hzUExit:String = "EXIT";
+      private var hzUMore:String = "MORE";
+      private var hzUNoneAf:String = "NO AFFLICTIONS";
+      private var hzUExposure:String = "Exposure";
+      private var hzUHsOn:String = "HAZARD STATUS";
+      private var hzUHsOff:String = "SUIT PROTECTION";
+      private var hzUM:String = "m";
+      private var hzUKm:String = "km";
+      private var hzUG:String = "g";
+      private var hzUTempC:String = " °C";
+      private var hzUTempF:String = " °F";
+      private var hzStNames:Array = ["HIDDEN","DETECTED","CAUTION","EVADING","DANGER"];
       private var hzJaFont:Boolean = false;   // JP_NB is loaded (game language is Japanese)
       private var hzZhFont:Boolean = false;   // DFZongYi is loaded (game language is Chinese)
       private var hzLanguage:String = "auto";
@@ -828,6 +857,48 @@
          var o:Object = this.hzTxtObj(tf);
          if(o != null) { this.hzApplyFmt(o); }
       }
+      // Purpose: resolve HUD unit suffixes and state words once per language
+      // change. Card ticks and syncs read these fields and never look up JSON.
+      // Inputs: the filled hzL10n table. Outputs: cached strings on this movie.
+      // Dependencies: hzL / hzLt. Author: Moragar. Last modified: 2026-12-24.
+      private function hzL10nCacheHud() : void
+      {
+         this.hzUCr = this.hzL("hud.unit.cr", "CR");
+         this.hzUKg = this.hzL("hud.unit.kg", "KG");
+         this.hzULv = this.hzL("hud.unit.lv", "LV");
+         this.hzUXp = this.hzL("hud.unit.xp", "XP");
+         this.hzUToNext = this.hzLt("TO NEXT");
+         this.hzUSkillPt = this.hzL("hud.unit.skill_pt", "SKILL PT");
+         this.hzUSkillPts = this.hzL("hud.unit.skill_pts", "SKILL PTS");
+         this.hzUBoost = this.hzLt("BOOST");
+         this.hzURech = this.hzLt("RECHARGING");
+         // hud.hud_label.detection is the stealth word. settings.ui.detection is the F11 header.
+         this.hzUDet = this.hzL("hud.hud_label.detection", "DETECTION");
+         this.hzUEm = this.hzL("hud.unit.em", "EM");
+         this.hzUCrit = this.hzLt("CRIT");
+         this.hzUResist = this.hzLt("RESIST");
+         this.hzUItem = this.hzLt("ITEM");
+         this.hzUItems = this.hzLt("ITEMS");
+         this.hzUExit = this.hzLt("EXIT");
+         this.hzUMore = this.hzLt("MORE");
+         this.hzUNoneAf = this.hzLt("NO AFFLICTIONS");
+         this.hzUExposure = this.hzL("hud.hud_label.exposure", "Exposure");
+         this.hzUHsOn = this.hzLt("HAZARD STATUS");
+         this.hzUHsOff = this.hzL("hud.hud_label.suit_protection", "SUIT PROTECTION");
+         this.hzUM = this.hzL("hud.unit.m", "m");
+         this.hzUKm = this.hzL("hud.unit.km", "km");
+         this.hzUG = this.hzL("hud.unit.g", "g");
+         this.hzUTempC = this.hzL("hud.unit.c", " °C");
+         this.hzUTempF = this.hzL("hud.unit.f", " °F");
+         // Stealth HIDDEN is not hud.hud_label.hidden (that key means a hidden UI element).
+         this.hzStNames = [
+            this.hzL("hud.stealth.hidden", "HIDDEN"),
+            this.hzL("hud.stealth.detected", "DETECTED"),
+            this.hzL("hud.stealth.caution", "CAUTION"),
+            this.hzL("hud.stealth.evading", "EVADING"),
+            this.hzL("hud.stealth.danger", "DANGER")
+         ];
+      }
       // Purpose: refresh HUD chrome that was stamped at card build. Called from
       // hzSetL10n only. Ticks keep using the TextField text already set here.
       // Never stamp player / planet / quest / credit / level fields: those hold
@@ -853,13 +924,22 @@
             this.hzL10nTf(this.hz43RealL, "PC/REAL", "hud.hud_label.pc_real");
             this.hzL10nTf(this.hz43DayT, "DAY");
             this.hzHsWordLoc = this.hzLt("HAZARD");
+            this.hzL10nCacheHud();
             try { this.hz26CharSync(); } catch(eCh:Error) { }
+            try { this.hz26XpSync(); } catch(eXpL:Error) { }
+            try { this.hzJ19Sync(); } catch(eJ19L:Error) { }
+            try { this.hz26StDraw(this.hz26Now()); } catch(eStL:Error) { }
+            try { this.hzHsDraw(); } catch(eHsL:Error) { }
+            try { if(this.hz26EnEmL) { this.hz26EnEmL.text = this.hzUEm; } } catch(eEmL:Error) { }
             try { this.hzE19Sync(); } catch(eEq:Error) { }
             try { this.hzPpLayout(); } catch(ePp:Error) { }
             try { if(this.hzAfNew) { this.hzAfSync(); } } catch(eAfN:Error) { }   // sustenance titles, once on language change
             this.hzT19Sig = "";
             this.hz41VLay = "";
             this.hz41VSig = "";
+            this.hz42ScSig = "";
+            this.hzVehSig = "";
+            if(this.hzArrange) { try { this.hzArrDraw(); } catch(eArrL:Error) { } }
             if(!this.hzShowTarget) { this.hzT19Off(); this.hzT19GiveRing(); this.hz38StockLive(); }
          }
          catch(eApp:Error) { }
@@ -998,7 +1078,7 @@
             else
             {
                var lab:String = r != null && r.l != undefined ? String(r.l) : k;
-               h = "Changes " + lab.toLowerCase() + " on your HUD.";
+               h = this.hzL("settings.help.changes_hud", "Changes {0} on your HUD.").split("{0}").join(this.hzLt(lab).toLowerCase());
             }
          }
          return this.hzLt(h);
@@ -1248,7 +1328,11 @@
             // Empty notes get the short row line. Disabled rows (GAME LANGUAGE)
             // used to copy the long details string into note, which hzFitText
             // then chopped with '...'. Details stay in inote / SETTING DETAILS.
-            if(r.note == undefined || String(r.note).length == 0) { r.note = this.hz51Line(k, r); }
+            // Catalog notes used to win over settings.line and stay English.
+            // settings.note.<k> keeps the short English row line and its translations.
+            var noteLoc:String = k.length > 0 ? this.hzL("settings.note." + k, "") : "";
+            if(noteLoc.length > 0) { r.note = noteLoc; }
+            else if(r.note == undefined || String(r.note).length == 0) { r.note = this.hz51Line(k, r); }
             if(r.dis) { r.n13 = true; }
             if(this.hz37Cf == k && k.indexOf("_hz37") != 0) { r.note = this.hz37Note(k, String(r.note)); }
             if(k.length >= 7 && k.substr(k.length - 7) == "Compact" && r.opts == undefined)

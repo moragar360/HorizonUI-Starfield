@@ -90,7 +90,7 @@ const keyFn = fnText(as, "hzSettingsKey").body;
 expect(keyFn.indexOf('xk == "_msglog" || xk == "_arrange"') >= 0, "Enter on x-rows activates only Message Log and Arrange");
 expect(/hzQmCap\.length > 0/.test(keyFn) && /hz51Key\(code\)/.test(keyFn), "Enter still acts locally for key capture, search, hex, and an open dropdown");
 expect(!/okRow\.t == \"x\" \|\| okRow\.t == \"b\"/.test(keyFn), "Enter does not toggle switches or fire RESET");
-expect(/rk.indexOf\("_hz37"\) == 0/.test(fnText(as, "hz37Key").body) && /Enter does not run this reset/.test(fnText(as, "hz37Note").body), "Enter confirms preset rows only; scanner and key resets stay behind a second button press");
+expect(/rk.indexOf\("_hz37"\) == 0/.test(fnText(as, "hz37Key").body) && /scan_rstlay_cf/.test(fnText(as, "hz37Note").body) && /Enter does not run this reset/.test(fnText(as, "hz37Note").body), "Enter confirms preset rows only; scanner and key resets stay behind a second button press");
 expect(/\["ENTER","OK"\]/.test(fnText(as, "hz51DrawFooter").body), "footer still labels Enter as OK (Apply)");
 
 expect(/EXTENDED SLOT KEYS/.test(qm) && /\"t\":\"kg\"/.test(qm), "Cards > Quick Menu has the EXTENDED SLOT KEYS grid");

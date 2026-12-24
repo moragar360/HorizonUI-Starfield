@@ -150,7 +150,8 @@ function host(src, names, extra) {
 		hzsIcon: (g, kind, cx, cy, col, k) => { g.ops.push(["icon", kind, cx, cy, col, k === undefined ? 1 : k, 10]); },
 		hzsCard: (g, w, h2, r, stripe, ring, ringA) => { g.ops.push(["card", w, h2, r, stripe, ring === undefined ? 0xFFFFFF : ring, ringA === undefined ? 0.1 : ringA]); },
 		hzsRR: (g, x, y, w, h2, r, col, a) => { g.ops.push(["rr", x, y, w, h2, r * 2, r * 2], ["fillc", col, a]); },
-		hzsSz: {} }, extra || {});
+		hzsSz: {},
+		hzUM: "m", hzUKm: "km", hzUCr: "CR", hzUG: "g", hzUTempC: " °C", hzUTempF: " °F" }, extra || {});   // HUD units cached on language change
 	const wrap = new Proxy(h, { get(t, k) { if (k in t) return t[k]; if (k in G) return G[k]; return undefined; }, has(t, k) { return typeof k === "string" && (k in t || k in G); }, set(t, k, v) { t[k] = v; return true; } });
 	for (const n of names) {
 		const f = fnText(src, n);
