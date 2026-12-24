@@ -40,14 +40,20 @@ function bind(host, name) {
 }
 
 expect(as.indexOf("public function hzPlanetQuests(") >= 0, "HUD accepts the Planet Quests snapshot");
-expect(as.indexOf('opts":["DETAILED","COMPACT STRIP","SIMPLE"]') >= 0, "F11 mode options are Detailed, Compact Strip, and Simple");
+expect(as.indexOf('opts":["DETAILED","SIMPLE"]') >= 0 && as.indexOf('opts":["DETAILED","COMPACT STRIP","SIMPLE"]') < 0, "F11 mode options are Detailed and Simple");
+expect(pqSyncWait(), "Detailed compact strip follows the Quests Compact toggle");
+function pqSyncWait() {
+	const body = fnText(as, "hzPqSync").body;
+	const sync = fnText(as, "hzQSync").body;
+	return body.indexOf('hz34C("Quests")') >= 0 && body.indexOf("hzPqMode == 1") < 0 && sync.indexOf("hzPqMode == 0") >= 0;
+}
 expect(as.indexOf("auto-fits up to Planet Quests Max") >= 0, "F11 help says Detailed mode auto-fits up to Planet Quests Max");
 expect(as.indexOf("OFF PLANET") >= 0 && as.indexOf("hzPqSync") >= 0, "off-planet tracked quest stays on the planet card");
 const pqSync = fnText(as, "hzPqSync").body;
 expect(pqSync.indexOf("ENTER_FRAME") < 0 && pqSync.indexOf("setInterval") < 0 && pqSync.indexOf("addEventListener") < 0, "hzPqSync has no ENTER_FRAME, timer, or listener");
 expect(pqSync.indexOf('hzLt("ON")') < 0 && pqSync.indexOf('hzLt("LOCAL")') < 0, "Planet Quests ON and LOCAL use dotted keys");
 expect(pqSync.indexOf('hzL("hud.hud_label.on"') >= 0 && pqSync.indexOf('hzL("hud.hud_label.local"') >= 0, "Planet Quests reads hud.hud_label.on and hud.hud_label.local");
-expect(pqSync.indexOf("EXPAND") < 0 && pqSync.indexOf("hzPqMax") >= 0 && pqSync.indexOf("hzL10nUsed") >= 0, "compact cue has no EXPAND, and the signature includes max and language");
+expect(pqSync.indexOf("EXPAND") < 0 && pqSync.indexOf("hzPqMax") >= 0 && pqSync.indexOf("hzL10nUsed") >= 0 && pqSync.indexOf('hz34C("Quests")') >= 0, "compact cue has no EXPAND, and the signature includes max, language, and Quests Compact");
 expect(pqSync.indexOf("var local:Array = []") > pqSync.indexOf("sig == this.hzPqSig"), "unchanged compass sync does not allocate the local array");
 expect(as.indexOf("if(bt != this.hzPpBodyType)") >= 0 && /hzPpBodyType = bt;[\s\S]{0,80}hzQSync/.test(as) && /hzPpKind = pk;[\s\S]{0,80}hzQSync/.test(as), "body type and kind changes resync the planet card");
 expect(cpp.indexOf("0xC0") >= 0 && cpp.indexOf("63412") >= 0 && cpp.indexOf("0xED8") < 0, "native reads use verified 1.16.244 location path");
@@ -73,7 +79,9 @@ expect(/"planetquests"/.test(fnText(as, "hz34Ini").body) && /"planetquestsmode"/
 	bind(h, "hz34Ini");
 	expect(h.hz34Ini("planetquests", 0) === true && h.hzPqOn === false, "INI PlanetQuests=0 turns the card off");
 	expect(h.hz34Ini("planetquests", 1) === true && h.hzPqOn === true, "INI PlanetQuests=1 turns the card on");
-	expect(h.hz34Ini("planetquestsmode", 9) === true && h.hzPqMode === 2, "INI PlanetQuestsMode clamps to Simple");
+	h.hzPqModeClamp = function (v) { if (v === null || v === undefined || String(v) === "" || isNaN(Number(v))) return 0; return (Number(v) | 0) <= 0 ? 0 : 1; };
+	expect(h.hz34Ini("planetquestsmode", 9) === true && h.hzPqMode === 1, "INI PlanetQuestsMode clamps to Simple");
+	expect(h.hz34Ini("planetquestsmode", 2) === true && h.hzPqMode === 1, "INI PlanetQuestsMode=2 from the earlier list loads as Simple");
 	expect(h.hz34Ini("planetquestsmode", 0) === true && h.hzPqMode === 0, "INI PlanetQuestsMode=0 stays Detailed");
 	expect(h.hz34Ini("planetquestsmax", 2) === true && h.hzPqMax === 4, "INI PlanetQuestsMax=2 clamps to 4");
 	expect(h.hz34Ini("planetquestsmax", 99) === true && h.hzPqMax === 24, "INI PlanetQuestsMax=99 clamps to 24");
@@ -82,7 +90,7 @@ expect(/"planetquests"/.test(fnText(as, "hz34Ini").body) && /"planetquestsmode"/
 const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
 for (const lang of langs) {
 	const j = JSON.parse(fs.readFileSync(path.join(root, "Data", "SFSE", "Plugins", "HorizonUI", "Localization", lang + ".json"), "utf8"));
-	expect(j.settings.details.PlanetQuests && j.hud.hud_label.quests && j.hud.hud_label.detailed && j.hud.hud_label.simple && j.hud.hud_label.compact_strip, lang + " Planet Quests strings exist");
+	expect(j.settings.details.PlanetQuests && j.hud.hud_label.quests && j.hud.hud_label.detailed && j.hud.hud_label.simple && j.hud.hud_label.compact_strip === undefined, lang + " Planet Quests strings exist");
 }
 const en = JSON.parse(fs.readFileSync(path.join(root, "Data", "SFSE", "Plugins", "HorizonUI", "Localization", "en.json"), "utf8"));
 expect(en.hud.hud_label.detailed === "DETAILED" && en.hud.hud_label.simple === "SIMPLE", "English Detailed and Simple labels exist");

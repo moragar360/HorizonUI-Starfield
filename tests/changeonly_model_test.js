@@ -348,7 +348,7 @@ function makeQHost(kind, env) {
 		// 0.43.3.0 quest log: the old-vs-new equivalence below runs with QuestsWrap 0 at the classic width 380 (today's
 		// one-line card); the wrap layout is covered by tests/quest_wrap_test.js
 		hzQW: 380, hzQMaxH: 160, hzQWrap: false, hzQPW: 380, hzQDW: 380, hzCQDW: 420, hzCQDT: "", hz27QLDT: ["", "", ""], hzCQH: 36, hzCQPW: 420, hzCQOMv: false, hzQsW: NaN, hzQsMh: NaN, hzQsWr: null,
-		hzPqOn: false, hzPqMode: 2, hzPqHidePlanet: function() {}, hzPqHideClassic: function() {},
+		hzPqOn: false, hzPqMode: 1, hzPqHidePlanet: function() {}, hzPqHideClassic: function() {},
 		hzQTopT: 10, hzQTopO: 37, hzQObjB: 54, hzQSubY0: 60, hzQSubN: 0, hzCQTopO: 26,
 		hzQ19L: null, hzQOffDy: 0, hzQOMv: false, hzQOY0: undefined, hzQTopL: 27, hz27ActHas: false, hz27ActOff: false,   // 0.44.1 off-planet line (off here)
 		qDraw: 0, probes: [],

@@ -410,7 +410,7 @@
       "_cmpok": "Non è stato trovato nessun altro componente di sottotitoli o dialoghi. Horizon sta disegnando i propri sottotitoli e il proprio dialogo.",
       "modban": "Questo componente è elencato nell'installatore di Horizon UI. Installato significa che i suoi file sono caricati. Non installato significa che si usa l'aspetto del gioco. In pausa - conflitto significa che è stato trovato un altro componente e Horizon si è fatto da parte. Le scelte salvate restano in ogni caso. Puoi aggiungere il componente dall'installatore di Horizon UI.",
       "PlanetQuests": "Mostra le missioni del pianeta, della luna o della stazione in cui ti trovi. Attivo per impostazione.",
-      "PlanetQuestsMode": "Dettagliato elenca le missioni locali e si adatta fino al massimo delle missioni del pianeta. Striscia compatta mostra la missione seguita e il conteggio delle altre missioni locali. Semplice tiene la scheda della sola missione seguita.",
+      "PlanetQuestsMode": "Dettagliato elenca le missioni locali e si adatta fino al massimo delle missioni del pianeta. Semplice tiene la scheda della sola missione seguita. Compatto delle missioni vale per lo stile scelto: Dettagliato usa la striscia compatta, Semplice usa la striscia compatta classica.",
       "PlanetQuestsMax": "Quante missioni locali mostra la modalità Dettagliato prima della riga altro. Dettagliato si adatta fino a questo numero."
     },
     "line": {
@@ -606,7 +606,7 @@
       "_cmpok": "Non è stato trovato nessun altro componente di sottotitoli o dialoghi.",
       "modban": "Questo componente è elencato nell'installatore di Horizon UI.",
       "PlanetQuests": "Mostra le missioni locali di questo pianeta, luna o stazione.",
-      "PlanetQuestsMode": "Dettagliato, striscia compatta o semplice.",
+      "PlanetQuestsMode": "Dettagliato o semplice.",
       "PlanetQuestsMax": "Missioni locali prima della riga altro."
     }
   },
@@ -1334,8 +1334,7 @@
       "misc": "VARIE",
       "more": "ALTRO",
       "detailed": "DETTAGLIATO",
-      "simple": "SEMPLICE",
-      "compact_strip": "STRISCIA COMPATTA"
+      "simple": "SEMPLICE"
     },
     "help": {
       "horizon_font_alt": "Carattere alternativo Horizon",

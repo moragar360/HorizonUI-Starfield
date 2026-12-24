@@ -1086,7 +1086,7 @@
             case "QuestsMaxHeight": return "How tall the quest tracker may grow. Extra lines stop at this height.";
             case "QuestsWrap": return "When on, long quest text starts a new line instead of ending in an ellipsis.";
             case "PlanetQuests": return "Shows the quests for the planet, moon, or station you are on. On by default.";
-            case "PlanetQuestsMode": return "Detailed lists the local quests and auto-fits up to Planet Quests Max. Compact Strip shows the tracked quest and a count of the other local quests. Simple keeps the single tracked quest card.";
+            case "PlanetQuestsMode": return "Detailed lists the local quests and auto-fits up to Planet Quests Max. Simple keeps the single tracked quest card. Quests Compact applies to the selected style: Detailed uses the compact strip, and Simple uses the classic compact strip.";
             case "PlanetQuestsMax": return "How many local quests Detailed mode lists before it shows a more line. Detailed mode auto-fits up to this count.";
             case "ShowPlanet": return "Turns the planet card on or off.";
             case "PlanetRule": return "When the planet card appears.";
@@ -1715,7 +1715,7 @@
                {"k":"QuestsMaxHeight","l":"MAX HEIGHT","t":"n","mn":100,"mx":300,"st":10,"sub":true},
                {"k":"QuestsWrap","l":"TEXT WRAPPING","t":"b","sub":true},
                {"k":"PlanetQuests","l":"PLANET QUESTS","t":"b","sub":true},
-               {"k":"PlanetQuestsMode","l":"PLANET QUESTS MODE","t":"r","opts":["DETAILED","COMPACT STRIP","SIMPLE"],"ids":[0,1,2],"sub":true},
+               {"k":"PlanetQuestsMode","l":"PLANET QUESTS MODE","t":"r","opts":["DETAILED","SIMPLE"],"ids":[0,1],"sub":true},
                {"k":"PlanetQuestsMax","l":"PLANET QUESTS MAX","t":"n","mn":4,"mx":24,"st":1,"sub":true}
             ]));
             rows = rows.concat(this.hz51Card("ShowPlanet","PLANET","PLANET","PlanetRule",[0,1,2],"PlanetScale","PlanetCompact", [

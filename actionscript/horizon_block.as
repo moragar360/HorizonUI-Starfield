@@ -103,7 +103,7 @@
       public var hzShowQuests:Boolean = true;
       public var hzQuestMode:int = 0; // 0 = active + this planet, 1 = active only, 2 = this planet only
       public var hzPqOn:Boolean = true;          // [Cards] PlanetQuests, shipped on
-      public var hzPqMode:int = 0;               // 0 Detailed (default), 1 Compact Strip, 2 Simple
+      public var hzPqMode:int = 0;               // 0 Detailed (default), 1 Simple. Compact is the Quests Compact toggle.
       public var hzPqMax:int = 12;               // [Cards] PlanetQuestsMax
       private var hzPqRaw:String = "";
       private var hzPqSig:String = "";
@@ -4296,7 +4296,7 @@
          // The chips switch to an icon row in hzAfLayNow. The planet card's own compact does not.
          // The watch base (cardBase) still hides them in the hand scanner and when the HUD is hidden.
          if(this.HorizonAffl_mc) { this.hzShow(this.HorizonAffl_mc,cardBase && this.hzShowAfflictions && this.hzRuleOk(this.hzRuleAffl)); }
-         // Planet Quests draws on the full quest card, including Compact Strip. Quests compact stays off while that card is live.
+         // Detailed draws on the full quest card, including the Compact strip. Simple uses the classic full card or the classic compact strip.
          if(this.HorizonQuest_mc) { this.hzShow(this.HorizonQuest_mc,(this.hzPqLive || !this.hz34C("Quests")) && questBase && this.hzShowQuests && this.hzRuleOk(this.hzRuleQuests)); }
          if(this.HorizonCompactQuest_mc) { this.hzShow(this.HorizonCompactQuest_mc,!this.hzPqLive && this.hz34C("Quests") && questBase && this.hzShowQuests && this.hzRuleOk(this.hzRuleQuests)); }
          // the Equipment card also shows in compact mode (layout C); the old compact ammo strip stays hidden
@@ -6425,7 +6425,7 @@
             case "QuestsMaxHeight": return "How tall the quest tracker may grow. Extra lines stop at this height.";
             case "QuestsWrap": return "When on, long quest text starts a new line instead of ending in an ellipsis.";
             case "PlanetQuests": return "Shows the quests for the planet, moon, or station you are on. On by default.";
-            case "PlanetQuestsMode": return "Detailed lists the local quests and auto-fits up to Planet Quests Max. Compact Strip shows the tracked quest and a count of the other local quests. Simple keeps the single tracked quest card.";
+            case "PlanetQuestsMode": return "Detailed lists the local quests and auto-fits up to Planet Quests Max. Simple keeps the single tracked quest card. Quests Compact applies to the selected style: Detailed uses the compact strip, and Simple uses the classic compact strip.";
             case "PlanetQuestsMax": return "How many local quests Detailed mode lists before it shows a more line. Detailed mode auto-fits up to this count.";
             case "ShowPlanet": return "Turns the planet card on or off.";
             case "PlanetRule": return "When the planet card appears.";
@@ -7054,7 +7054,7 @@
                {"k":"QuestsMaxHeight","l":"MAX HEIGHT","t":"n","mn":100,"mx":300,"st":10,"sub":true},
                {"k":"QuestsWrap","l":"TEXT WRAPPING","t":"b","sub":true},
                {"k":"PlanetQuests","l":"PLANET QUESTS","t":"b","sub":true},
-               {"k":"PlanetQuestsMode","l":"PLANET QUESTS MODE","t":"r","opts":["DETAILED","COMPACT STRIP","SIMPLE"],"ids":[0,1,2],"sub":true},
+               {"k":"PlanetQuestsMode","l":"PLANET QUESTS MODE","t":"r","opts":["DETAILED","SIMPLE"],"ids":[0,1],"sub":true},
                {"k":"PlanetQuestsMax","l":"PLANET QUESTS MAX","t":"n","mn":4,"mx":24,"st":1,"sub":true}
             ]));
             rows = rows.concat(this.hz51Card("ShowPlanet","PLANET","PLANET","PlanetRule",[0,1,2],"PlanetScale","PlanetCompact", [
@@ -11847,7 +11847,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzAmmoOnlyWhenDrawn = p.AmmoOnlyWhenDrawn;
          this.hzShowQuests = p.ShowQuests;
          if(p.PlanetQuests !== undefined) { this.hzPqOn = p.PlanetQuests === true || Number(p.PlanetQuests) >= 0.5; }
-         if(p.PlanetQuestsMode !== undefined) { this.hzPqMode = Math.max(0, Math.min(2, int(p.PlanetQuestsMode))); }
+         if(p.PlanetQuestsMode !== undefined) { this.hzPqMode = this.hzPqModeClamp(p.PlanetQuestsMode); }
          if(p.PlanetQuestsMax !== undefined) { this.hzPqMax = Math.max(4, Math.min(24, int(p.PlanetQuestsMax))); }
          this.hzShowCompass = p.ShowCompass;
          if(p.VehicleExitPill !== undefined) { this.hzVehOn = p.VehicleExitPill === true || Number(p.VehicleExitPill) >= 0.5; }
@@ -16737,7 +16737,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var dist:String = this.hzQDistStr != null ? this.hzQDistStr : "";
          var off:Boolean = tracked != null && tracked.off === true;
          var lang:String = this.hzL10nUsed != null ? this.hzL10nUsed : "";
-         var sig:String = String(this.hzPqMode) + "|" + body + "|" + String(localN) + "|" + dist + "|" + (off ? "1" : "0") + "|" + this.hzPqRaw + "|" + String(this.hzQW) + "|" + String(this.hzPqMax) + "|" + lang + "|" + String(this.hzPpBodyType) + "|" + this.hzPpKind + "|" + String(match);
+         var sig:String = String(this.hzPqMode) + "|" + body + "|" + String(localN) + "|" + dist + "|" + (off ? "1" : "0") + "|" + this.hzPqRaw + "|" + String(this.hzQW) + "|" + String(this.hzPqMax) + "|" + lang + "|" + String(this.hzPpBodyType) + "|" + this.hzPpKind + "|" + String(match) + "|" + (this.hz34C("Quests") ? "1" : "0");
          if(sig == this.hzPqSig) { return true; }
          this.hzPqSig = sig;
          var local:Array = [];
@@ -16758,7 +16758,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var y:Number = 8;
          var shown:int = 0;
          var cap:int = this.hzPqMax;
-         if(this.hzPqMode == 1)
+         if(this.hz34C("Quests"))
          {
             var line:String = tracked != null ? String(tracked.name) : String(firstLocal.name);
             if(off) { line += "  " + this.hzLt("OFF PLANET"); }
@@ -16875,7 +16875,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       private function hzQSync() : void
       {
-         if(this.hzPqOn && this.hzPqMode != 2)
+         if(this.hzPqOn && this.hzPqMode == 0)
          {
             try { if(this.hzPqSync()) { return; } } catch(ePqS:Error) { }
          }
@@ -28146,6 +28146,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(n == 0) { return false; }
          return this.hzCompact;
       }
+      // Purpose: Planet Quests style. 0 Detailed, 1 Simple. A saved 2 from the earlier three-mode list loads as Simple.
+      private function hzPqModeClamp(v:*) : int
+      {
+         if(v === null || v === undefined || String(v) == "" || isNaN(Number(v))) { return 0; }
+         return int(v) <= 0 ? 0 : 1;
+      }
       // ini keys (lower case, section-agnostic like the rest of the HUD parser)
       private function hz34Ini(k:String, nv:Number) : Boolean
       {
@@ -28159,7 +28165,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(k == "questswrap") { this.hzQWrap = isNaN(nv) || nv >= 0.5; this.hzLaidOut = false; return true; }
          // planetquests keys use the same clamps as hz34SetLive so a saved F11 choice survives the next launch.
          if(k == "planetquests") { this.hzPqOn = !isNaN(nv) && nv >= 0.5; this.hzLaidOut = false; return true; }
-         if(k == "planetquestsmode") { this.hzPqMode = isNaN(nv) ? 0 : Math.max(0, Math.min(2, int(nv))); this.hzLaidOut = false; return true; }
+         if(k == "planetquestsmode") { this.hzPqMode = this.hzPqModeClamp(nv); this.hzLaidOut = false; return true; }
          if(k == "planetquestsmax") { this.hzPqMax = isNaN(nv) ? 12 : Math.max(4, Math.min(24, int(nv))); this.hzLaidOut = false; return true; }
          for each(var c:Array in HZ34_CARDS)
          {
@@ -28195,6 +28201,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(p == null) { return; }
          var sd:Boolean = false;
          var cd:Boolean = false;
+         var qCmp:Boolean = false;
          for each(var c:Array in HZ34_CARDS)
          {
             var k:String = c[0];
@@ -28206,7 +28213,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(c[1] && p[k + "Compact"] !== undefined)
             {
                var nc:int = this.hz34CmClamp(p[k + "Compact"]);
-               if(nc != this.hz34CmClamp(this.hz34Cm[k])) { this.hz34Cm[k] = nc; cd = true; }
+               if(nc != this.hz34CmClamp(this.hz34Cm[k])) { this.hz34Cm[k] = nc; cd = true; if(k == "Quests") { qCmp = true; this.hzPqSig = ""; } }
             }
          }
          if(p.ModuleNoteCompact !== undefined) { this.hz34NoteCmp = Number(p.ModuleNoteCompact) >= 0.5 || p.ModuleNoteCompact === true; }
@@ -28232,9 +28239,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(p.QuestsMaxHeight !== undefined) { var qh:Number = this.hzQHClamp(p.QuestsMaxHeight); if(qh != this.hzQMaxH) { this.hzQMaxH = qh; qd = true; } }
          if(p.QuestsWrap !== undefined) { var qr:Boolean = Number(p.QuestsWrap) >= 0.5 || p.QuestsWrap === true; if(qr != this.hzQWrap) { this.hzQWrap = qr; qd = true; } }
          if(p.PlanetQuests !== undefined) { var pqOn:Boolean = p.PlanetQuests === true || Number(p.PlanetQuests) >= 0.5; if(pqOn != this.hzPqOn) { this.hzPqOn = pqOn; qd = true; } }
-         if(p.PlanetQuestsMode !== undefined) { var pqMd:int = Math.max(0, Math.min(2, int(p.PlanetQuestsMode))); if(pqMd != this.hzPqMode) { this.hzPqMode = pqMd; qd = true; } }
+         if(p.PlanetQuestsMode !== undefined) { var pqMd:int = this.hzPqModeClamp(p.PlanetQuestsMode); if(pqMd != this.hzPqMode) { this.hzPqMode = pqMd; qd = true; } }
          if(p.PlanetQuestsMax !== undefined) { var pqMx:int = Math.max(4, Math.min(24, int(p.PlanetQuestsMax))); if(pqMx != this.hzPqMax) { this.hzPqMax = pqMx; qd = true; } }
-         if(qd) { try { this.hzQDraw19(); } catch(eQd:Error) { } this.hzLaidOut = false; }
+         if(qd || qCmp) { try { this.hzQDraw19(); } catch(eQd:Error) { } this.hzLaidOut = false; }
          if(cd) { this.hz26ChSig = ""; this.hzLaidOut = false; }
          if(sd) { this.hzApplyScale(); }
       }
@@ -28257,9 +28264,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("QuestsWidth=" + String(this.hzQWClamp(p.QuestsWidth)));
          a.push("QuestsMaxHeight=" + String(this.hzQHClamp(p.QuestsMaxHeight)));
          a.push("QuestsWrap=" + (p.QuestsWrap === undefined || Number(p.QuestsWrap) >= 0.5 || p.QuestsWrap === true ? "1" : "0"));
-         a.push("; v0.45.0 Planet Quests: PlanetQuests 1 = on (default), PlanetQuestsMode 0 Detailed / 1 Compact Strip / 2 Simple, PlanetQuestsMax 4 - 24 (default 12)");
+         a.push("; v0.45.0 Planet Quests: PlanetQuests 1 = on (default), PlanetQuestsMode 0 Detailed / 1 Simple, PlanetQuestsMax 4 - 24 (default 12). Quests Compact chooses the full card or the strip.");
          a.push("PlanetQuests=" + (p.PlanetQuests === undefined || Number(p.PlanetQuests) >= 0.5 || p.PlanetQuests === true ? "1" : "0"));
-         a.push("PlanetQuestsMode=" + String(p.PlanetQuestsMode === undefined ? 0 : Math.max(0, Math.min(2, int(p.PlanetQuestsMode)))));
+         a.push("PlanetQuestsMode=" + String(p.PlanetQuestsMode === undefined ? 0 : this.hzPqModeClamp(p.PlanetQuestsMode)));
          a.push("PlanetQuestsMax=" + String(p.PlanetQuestsMax === undefined ? 12 : Math.max(4, Math.min(24, int(p.PlanetQuestsMax)))));
       }
       private function hz34ScStr(v:*) : String

@@ -410,7 +410,7 @@
       "_cmpok": "Nenhum outro mod de legendas ou de diálogo foi achado. O Horizon está desenhando as próprias legendas e o próprio diálogo.",
       "modban": "Este mod está listado no instalador do Horizon UI. Instalado significa que os arquivos dele estão carregados. Não instalado significa que o visual do próprio jogo é usado. Pausado - conflito significa que outro mod foi achado e o Horizon saiu da frente. As escolhas salvas são mantidas nos dois casos. Você pode acrescentar o mod pelo instalador do Horizon UI.",
       "PlanetQuests": "Mostra as missões do planeta, lua ou estação em que você está. Ligado por padrão.",
-      "PlanetQuestsMode": "Detalhado lista as missões locais e se ajusta até o máximo de missões do planeta. Faixa compacta mostra a missão seguida e a contagem das outras missões locais. Simples mantém o cartão da missão seguida.",
+      "PlanetQuestsMode": "Detalhado lista as missões locais e se ajusta até o máximo de missões do planeta. Simples mantém o cartão da missão seguida. Compacto das missões vale para o estilo escolhido: Detalhado usa a faixa compacta e Simples usa a faixa compacta clássica.",
       "PlanetQuestsMax": "Quantas missões locais o modo Detalhado mostra antes da linha de mais. Detalhado se ajusta até este número."
     },
     "line": {
@@ -606,7 +606,7 @@
       "_cmpok": "Nenhum outro mod de legendas ou de diálogo foi achado.",
       "modban": "Este mod está listado no instalador do Horizon UI.",
       "PlanetQuests": "Mostra as missões locais deste planeta, lua ou estação.",
-      "PlanetQuestsMode": "Detalhado, faixa compacta ou simples.",
+      "PlanetQuestsMode": "Detalhado ou simples.",
       "PlanetQuestsMax": "Missões locais antes da linha de mais."
     }
   },
@@ -1334,8 +1334,7 @@
       "misc": "DIVERSOS",
       "more": "MAIS",
       "detailed": "DETALHADO",
-      "simple": "SIMPLES",
-      "compact_strip": "FAIXA COMPACTA"
+      "simple": "SIMPLES"
     },
     "help": {
       "horizon_font_alt": "$Horizon_Font_Alt",
