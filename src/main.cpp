@@ -86,6 +86,7 @@
 #include "hz_scan_reach.h"  // 0.43.5: [Scanner] ScanReach (pure helpers, tests/scan_reach_test.cpp)
 #include "hz_l10n.h"        // P0: Localization JSON, load once / Language reload, cache forever
 #include "hz_quickslots.h"  // 0.43.5: Extended Quick Menu settings / store / use dispatch
+#include "hz_planet_quests.h"  // 0.45.0: Planet Quests snapshot
 #include "preset_dedupe.h"
 
 // v0.37: the settings-file code (HZF) replaces files through this (temp file + MoveFileExW)
@@ -6118,6 +6119,7 @@ namespace HZ
 				if (loading && st == St::kBegin && HzWlOn())
 					REX::INFO("wl nat load begin op={}", static_cast<int>(op));
 				if (loading && st == St::kBegin) {
+					hzpq::MarkDirty();
 					g_mlLoadReq.store(true);
 					g_splashArmed.store(true, std::memory_order_relaxed);
 					g_splashDefer.store(true, std::memory_order_relaxed);
@@ -6546,7 +6548,16 @@ namespace HZ
 			REX::INFO("HUD ready (stable 3s)");
 			HudOwnerCheck();
 			MsglogOnHudReady();
+			hzpq::MarkDirty();
 		}
+		try {
+			const std::string pq = hzpq::TakePush();
+			if (!pq.empty()) {
+				GValue arg(pq.c_str());
+				if (!HudInvoke("hzPlanetQuests", nullptr, &arg, 1))
+					REX::WARN("planet quests: HUD Invoke hzPlanetQuests failed");
+			}
+		} catch (...) {}
 		if (g_mlCapture.load()) {
 			static ULONGLONG s_engNext = 0;
 			if (now >= s_engNext) {
@@ -6999,6 +7010,7 @@ namespace HZ
 			// SEH does not catch that lookup. A null source or a caught fault is logged, and the game continues.
 			RegisterShowHUDMessageSink();
 			RegisterSaveLoadSink();
+			hzpq::RegisterCellSink();
 			RegisterMenuOpenCloseSink();   // perf round 2: event-kept open-menu set for the HUD menu check
 			LoadIni();
 			try { QmDetectOnce(); } catch (...) {}

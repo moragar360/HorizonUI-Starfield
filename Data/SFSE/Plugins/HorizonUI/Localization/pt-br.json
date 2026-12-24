@@ -408,7 +408,10 @@
       "DlgVisible": "Quantas respostas aparecem de uma vez. Todos faz caber todas as opções no cartão. Um número limita a lista e pode mostrar uma dica de N a mais. Use um limite se uma lista longa cobrir quem fala.",
       "DlgButtonBar": "Dicas de tecla sob o cartão de diálogo. Horizon é uma faixa reestilizada. Barra do jogo é a original. Oculto não desenha faixa (as teclas ainda funcionam). Use Oculto se você já souber as teclas.",
       "_cmpok": "Nenhum outro mod de legendas ou de diálogo foi achado. O Horizon está desenhando as próprias legendas e o próprio diálogo.",
-      "modban": "Este mod está listado no instalador do Horizon UI. Instalado significa que os arquivos dele estão carregados. Não instalado significa que o visual do próprio jogo é usado. Pausado - conflito significa que outro mod foi achado e o Horizon saiu da frente. As escolhas salvas são mantidas nos dois casos. Você pode acrescentar o mod pelo instalador do Horizon UI."
+      "modban": "Este mod está listado no instalador do Horizon UI. Instalado significa que os arquivos dele estão carregados. Não instalado significa que o visual do próprio jogo é usado. Pausado - conflito significa que outro mod foi achado e o Horizon saiu da frente. As escolhas salvas são mantidas nos dois casos. Você pode acrescentar o mod pelo instalador do Horizon UI.",
+      "PlanetQuests": "Mostra as missões do planeta, lua ou estação em que você está. Ligado por padrão.",
+      "PlanetQuestsMode": "Expandido lista as missões locais. Faixa compacta mostra a missão seguida e um aviso para expandir. Clássico mantém o cartão da missão seguida.",
+      "PlanetQuestsMax": "Quantas missões locais o cartão expandido mostra antes da linha de mais."
     },
     "line": {
       "_qmkeys": "Clique num selo de tecla para atribuir.",
@@ -601,7 +604,10 @@
       "DlgVisible": "Quantas respostas aparecem de uma vez.",
       "DlgButtonBar": "Dicas de tecla sob o cartão de diálogo.",
       "_cmpok": "Nenhum outro mod de legendas ou de diálogo foi achado.",
-      "modban": "Este mod está listado no instalador do Horizon UI."
+      "modban": "Este mod está listado no instalador do Horizon UI.",
+      "PlanetQuests": "Mostra as missões locais deste planeta, lua ou estação.",
+      "PlanetQuestsMode": "Expandido, faixa compacta ou clássico.",
+      "PlanetQuestsMax": "Missões locais antes da linha de mais."
     }
   },
   "hud": {
@@ -979,7 +985,7 @@
       "companion_reaction_card": "CARTÃO DE REAÇÃO DO COMPANHEIRO",
       "reactions": "REAÇÕES",
       "notice_label": "RÓTULO DO AVISO",
-      "misc": "DIVERSOS",
+      "misc": "DIVERSAS",
       "use_horizon": "USAR HORIZON",
       "conflicts": "CONFLITOS",
       "no_conflict": "SEM CONFLITO",
@@ -1318,7 +1324,15 @@
       "hold_breath": "PRENDER A RESPIRAÇÃO",
       "holding_breath": "PRENDENDO A RESPIRAÇÃO",
       "out_of_breath": "SEM FÔLEGO",
-      "low_o2": "O2 BAIXO"
+      "low_o2": "O2 BAIXO",
+      "quests": "MISSÕES",
+      "local": "LOCAIS",
+      "faction": "FACCAO",
+      "activities": "ATIVIDADES",
+      "on": "EM",
+      "expand": "EXPANDIR",
+      "misc": "DIVERSAS",
+      "more": "MAIS"
     },
     "help": {
       "horizon_font_alt": "$Horizon_Font_Alt",

@@ -6,7 +6,7 @@
       // providers stay on the HUD. Heading, marker percents, and scan distance
       // never enter this pack. No panels, no settings file read, no font probe.
       // Author: Moragar. Last modified: 2026-12-23.
-      private static const HZS_VERSION:String = "0.44.3.1";
+      private static const HZS_VERSION:String = "0.45.0.0";
       private static const HZS_LRG:Boolean = __HZS_LRG__;
       private static const HZS_HIDE:Array = ["RightInfoDisplay_mc","PlanetInfo_mc","range_mc","MaxScannerRange_mc","ButtonBar_mc","NearbyPOIDisplay_mc","TraitIcon_mc","ResourceArc_mc","ScanMapMarkerHolder_mc","OuterCircle_mc"];
       private static const HZS_BTNS:Array = ["AButton_mc","XButton_mc","SurfaceMapButton_mc","PhotoModeButton_mc","ZoomButton_mc","BackButton_mc"];

@@ -410,7 +410,10 @@
       "DlgVisible": "一次显示多少回复。全部会把每个选项放进卡片。数字会限制列表，并可显示“还有 N 项”。列表太长挡住说话人时用上限。",
       "DlgButtonBar": "对话卡片下方的按键提示。Horizon 是改过样式的条。游戏条是原版。隐藏不画条（按键仍有效）。已经记得按键就用隐藏。",
       "_cmpok": "未发现其他字幕或对话附加。Horizon 正在绘制自己的字幕和对话。",
-      "modban": "此附加组件列在 Horizon UI 安装程序中。已安装表示文件已加载。未安装表示使用游戏自带外观。已暂停 - 冲突表示发现其他附加组件，Horizon 已让出。无论哪种情况都会保留已保存的选项。可从 Horizon UI 安装程序添加此附加组件。"
+      "modban": "此附加组件列在 Horizon UI 安装程序中。已安装表示文件已加载。未安装表示使用游戏自带外观。已暂停 - 冲突表示发现其他附加组件，Horizon 已让出。无论哪种情况都会保留已保存的选项。可从 Horizon UI 安装程序添加此附加组件。",
+      "PlanetQuests": "显示你所在行星、卫星或空间站的任务。默认开启。",
+      "PlanetQuestsMode": "展开会列出当地任务。紧凑条显示追踪任务和展开提示。经典模式保留单条追踪任务卡片。",
+      "PlanetQuestsMax": "展开卡片在显示更多行之前列出的当地任务数量。"
     },
     "line": {
       "_qmkeys": "Click a key chip to bind.",
@@ -603,7 +606,10 @@
       "DlgVisible": "一次显示多少回复。全部会把每个选项放进卡片。数字会限制列表，并可显示“还有 N 项”。列表太长挡住说话人时用上限。",
       "DlgButtonBar": "对话卡片下方的按键提示。Horizon 是改过样式的条。游戏条是原版。隐藏不画条（按键仍有效）。已经记得按键就用隐藏。",
       "_cmpok": "未发现其他字幕或对话附加。Horizon 正在绘制自己的字幕和对话。",
-      "modban": "此附加组件列在 Horizon UI 安装程序中。已安装表示文件已加载。未安装表示使用游戏自带外观。已暂停 - 冲突表示发现其他附加组件，Horizon 已让出。无论哪种情况都会保留已保存的选项。可从 Horizon UI 安装程..."
+      "modban": "此附加组件列在 Horizon UI 安装程序中。已安装表示文件已加载。未安装表示使用游戏自带外观。已暂停 - 冲突表示发现其他附加组件，Horizon 已让出。无论哪种情况都会保留已保存的选项。可从 Horizon UI 安装程...",
+      "PlanetQuests": "显示这颗行星、卫星或空间站的当地任务。",
+      "PlanetQuestsMode": "展开、紧凑条或经典。",
+      "PlanetQuestsMax": "显示更多行之前列出的当地任务数。"
     }
   },
   "hud": {
@@ -981,7 +987,7 @@
       "companion_reaction_card": "同伴反应卡片",
       "reactions": "反应",
       "notice_label": "通知标签",
-      "misc": "杂项",
+      "misc": "其他",
       "use_horizon": "使用 Horizon",
       "conflicts": "冲突",
       "no_conflict": "无冲突",
@@ -1320,7 +1326,15 @@
       "hold_breath": "屏息",
       "holding_breath": "正在屏息",
       "out_of_breath": "气尽",
-      "low_o2": "低 O2"
+      "low_o2": "低 O2",
+      "quests": "任务",
+      "local": "当地",
+      "faction": "阵营",
+      "activities": "活动",
+      "on": "位于",
+      "expand": "展开",
+      "misc": "其他",
+      "more": "更多"
     },
     "help": {
       "horizon_font_alt": "$Horizon_Font_Alt",
