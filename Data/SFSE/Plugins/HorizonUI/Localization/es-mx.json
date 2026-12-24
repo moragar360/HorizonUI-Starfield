@@ -410,7 +410,10 @@
       "DlgVisible": "Número de respuestas visibles a la vez. Todas ajusta todas las opciones a la tarjeta. Un número limita la lista y puede mostrar una indicación de N más. Usa un límite si una lista larga tapa al interlocutor.",
       "DlgButtonBar": "Indicaciones de teclas bajo la tarjeta de diálogo. Horizon usa una barra con estilo propio. Barra del juego es la original. Oculto no muestra barra, pero las teclas siguen funcionando. Úsalo si ya conoces las teclas.",
       "_cmpok": "No se detectó otro complemento de subtítulos o diálogo. Horizon muestra sus propios subtítulos y diálogos.",
-      "modban": "Este complemento aparece en el instalador de Horizon UI. Instalado significa que sus archivos están cargados. No instalado significa que se usa el aspecto del juego. En pausa - conflicto significa que se encontró otro complemento y Horizon se hizo a un lado. Los ajustes guardados se conservan en cualquier caso. Puedes añadir el complemento desde el instalador de Horizon UI."
+      "modban": "Este complemento aparece en el instalador de Horizon UI. Instalado significa que sus archivos están cargados. No instalado significa que se usa el aspecto del juego. En pausa - conflicto significa que se encontró otro complemento y Horizon se hizo a un lado. Los ajustes guardados se conservan en cualquier caso. Puedes añadir el complemento desde el instalador de Horizon UI.",
+      "PlanetQuests": "Muestra las misiones del planeta, luna o estación en la que estás. Activado por defecto.",
+      "PlanetQuestsMode": "Detallado lista las misiones locales y se ajusta hasta el máximo de misiones del planeta. Simple mantiene la tarjeta de la misión seguida. Compacto de misiones se aplica al estilo elegido: Detallado usa la franja compacta y Simple usa la franja compacta clásica.",
+      "PlanetQuestsMax": "Cuántas misiones locales muestra el modo Detallado antes de la línea de más. Detallado se ajusta hasta este número."
     },
     "line": {
       "_qmkeys": "Haz clic en una etiqueta de tecla para asignarla.",
@@ -603,7 +606,10 @@
       "DlgVisible": "Número de respuestas visibles a la vez.",
       "DlgButtonBar": "Indicaciones de teclas bajo la tarjeta de diálogo.",
       "_cmpok": "No se detectó otro complemento de subtítulos o diálogo.",
-      "modban": "Este complemento aparece en el instalador de Horizon UI."
+      "modban": "Este complemento aparece en el instalador de Horizon UI.",
+      "PlanetQuests": "Muestra las misiones locales de este planeta, luna o estación.",
+      "PlanetQuestsMode": "Detallado o simple.",
+      "PlanetQuestsMax": "Misiones locales antes de la línea de más."
     }
   },
   "hud": {
@@ -981,7 +987,7 @@
       "companion_reaction_card": "TARJETA DE REACCIÓN DEL COMPAÑERO",
       "reactions": "REACCIONES",
       "notice_label": "ETIQUETA DE AVISO",
-      "misc": "VARIOS",
+      "misc": "VARIAS",
       "use_horizon": "USAR HORIZON",
       "conflicts": "CONFLICTOS",
       "no_conflict": "SIN CONFLICTOS",
@@ -1059,7 +1065,7 @@
       "no_preset": "SIN PREAJUSTE",
       "pending_look_cancel_reverts": "Aspecto pendiente · CANCELAR revierte los cambios",
       "said": "DICHO",
-      "more": "MÁS",
+      "more": "MAS",
       "andreja": "ANDREJA",
       "we_should_keep_moving": "Deberíamos seguir avanzando.",
       "scan": "ESCANEAR",
@@ -1320,7 +1326,17 @@
       "hold_breath": "AGUANTAR LA RESPIRACIÓN",
       "holding_breath": "AGUANTANDO LA RESPIRACIÓN",
       "out_of_breath": "SIN ALIENTO",
-      "low_o2": "POCO O2"
+      "low_o2": "POCO O2",
+      "quests": "MISIONES",
+      "local": "LOCALES",
+      "faction": "FACCION",
+      "activities": "ACTIVIDADES",
+      "on": "EN",
+      "expand": "EXPANDIR",
+      "misc": "VARIOS",
+      "more": "MÁS",
+      "detailed": "DETALLADO",
+      "simple": "SIMPLE"
     },
     "help": {
       "horizon_font_alt": "$Horizon_Font_Alt",

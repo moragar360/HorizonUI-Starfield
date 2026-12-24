@@ -408,7 +408,10 @@
       "DlgVisible": "Ile odpowiedzi widać naraz. Wszystko mieści każdą opcję na karcie. Liczba ogranicza listę i może pokazać podpowiedź N więcej. Użyj limitu, jeśli długa lista zasłania mówcę.",
       "DlgButtonBar": "Podpowiedzi klawiszy pod kartą dialogu. Horizon to wystylizowany pasek. Pasek gry to oryginał. Ukryty nie rysuje paska (klawisze działają). Ukryty, jeśli znasz klawisze.",
       "_cmpok": "Nie znaleziono innego dodatku napisów ani dialogu. Horizon rysuje własne napisy i dialog.",
-      "modban": "Ten dodatek jest na liście instalatora Horizon UI. Zainstalowano znaczy, że pliki są załadowane. Nie zainstalowano znaczy wygląd gry. Wstrzymano - konflikt znaczy, że znaleziono inny dodatek i Horizon ustąpił. Zapisane wybory zostają tak czy inaczej. Dodatek możesz dodać z instalatora Horizon UI."
+      "modban": "Ten dodatek jest na liście instalatora Horizon UI. Zainstalowano znaczy, że pliki są załadowane. Nie zainstalowano znaczy wygląd gry. Wstrzymano - konflikt znaczy, że znaleziono inny dodatek i Horizon ustąpił. Zapisane wybory zostają tak czy inaczej. Dodatek możesz dodać z instalatora Horizon UI.",
+      "PlanetQuests": "Pokazuje zadania planety, księżyca lub stacji, na której jesteś. Domyślnie włączone.",
+      "PlanetQuestsMode": "Szczegółowy wypisuje lokalne zadania i dopasowuje listę do maksimum zadań planety. Prosty zostawia kartę jednego śledzonego zadania. Kompakt zadań działa dla wybranego stylu: Szczegółowy używa wąskiego paska, Prosty używa klasycznego wąskiego paska.",
+      "PlanetQuestsMax": "Ile lokalnych zadań pokazuje tryb Szczegółowy, zanim pojawi się wiersz więcej. Tryb Szczegółowy dopasowuje listę do tej liczby."
     },
     "line": {
       "_qmkeys": "Kliknij pole klawisza, by przypisać.",
@@ -601,7 +604,10 @@
       "DlgVisible": "Ile odpowiedzi widać naraz.",
       "DlgButtonBar": "Podpowiedzi klawiszy pod kartą dialogu.",
       "_cmpok": "Nie znaleziono innego dodatku napisów ani dialogu.",
-      "modban": "Ten dodatek jest na liście instalatora Horizon UI."
+      "modban": "Ten dodatek jest na liście instalatora Horizon UI.",
+      "PlanetQuests": "Pokazuje lokalne zadania tej planety, księżyca lub stacji.",
+      "PlanetQuestsMode": "Szczegółowy albo prosty.",
+      "PlanetQuestsMax": "Lokalne zadania przed wierszem więcej."
     }
   },
   "hud": {
@@ -1057,7 +1063,7 @@
       "no_preset": "BRAK PRESETU",
       "pending_look_cancel_reverts": "Oczekujący wygląd · ANULUJ cofa",
       "said": "POWIEDZIANE",
-      "more": "WIĘCEJ",
+      "more": "WIECEJ",
       "andreja": "ANDREJA",
       "we_should_keep_moving": "Powinniśmy iść dalej.",
       "scan": "SKAN",
@@ -1318,7 +1324,17 @@
       "hold_breath": "WSTRZYMAJ ODDECH",
       "holding_breath": "WSTRZYMUJĘ",
       "out_of_breath": "BRAK TLENU",
-      "low_o2": "MAŁO O2"
+      "low_o2": "MAŁO O2",
+      "quests": "ZADANIA",
+      "local": "LOKALNE",
+      "faction": "FRAKCJA",
+      "activities": "AKTYWNOSCI",
+      "on": "NA",
+      "expand": "ROZWIŃ",
+      "misc": "INNE",
+      "more": "WIĘCEJ",
+      "detailed": "SZCZEGÓŁOWY",
+      "simple": "PROSTY"
     },
     "help": {
       "horizon_font_alt": "$Horizon_Font_Alt",

@@ -36,7 +36,7 @@ function pin(snippet, msg) {
 }
 
 pin('private static const HZ_VERSION:String = "0.43.5.0";', "schema version is 0.43.5.0 (0.43.5 adds [Scanner] ScanReach) (= HZF::kVersion)");
-pin('private static const HZ_BUILD:String = "0.44.3.1";', "HUD build id is 0.44.3.1");
+pin('private static const HZ_BUILD:String = "0.45.0.0";', "HUD build id is 0.45.0.0");
 pin('lb.text = this.hzL("hud.hud_label.local_game","LOCAL");', "planet local row label is LOCAL");
 expect(src.indexOf("tf.text = this.hzFmtLocGame(uh,um,true);") < 0, "a missing local day is not drawn as LOCAL");
 pin("tf.text = this.hzFmtUT(uh,um);", "a missing local day uses the UT clock");
@@ -595,7 +595,7 @@ for (let i = 0; i < scopeFiles.length; i++) {
 	const loneCr = stripped.includes("\r");
 	if (wantCrlf) expect(hasCrlf && !loneLf && !loneCr, rel + " stays CRLF");
 	else expect((!hasCrlf && !loneCr && loneLf) || (hasCrlf && !loneLf && !loneCr), rel + " stays LF or a CRLF checkout");
-	expect(body.indexOf('private static const HZP_BUILD:String = "0.44.3.1";') >= 0, rel + " build is 0.44.3.1");
+	expect(body.indexOf('private static const HZP_BUILD:String = "0.45.0.0";') >= 0, rel + " build is 0.45.0.0");
 	expect(body.indexOf("private static const HZP_KEX:Number = 16;") >= 0, rel + " key cap adds 16");
 	expect(body.indexOf("ktw = this.hzpKeyW(kt,HZP_KEX);") >= 0, rel + " only the key field gets that extra");
 	expect(body.indexOf("var w:Number = this.hzpKeyW(t);") >= 0, rel + " the label slot does not get the key extra");

@@ -1,0 +1,795 @@
+// Planet Quests snapshot builder for Starfield 1.16.244.
+// Every native offset and Address Library ID used here was checked against
+// Starfield.exe 1.16.244 before this file was written. CommonLibSF struct
+// layouts for TESQuest, BGSLocation, PlayerCharacter, and TESDataHandler are
+// not trusted. Calls go through verified engine functions, with null checks
+// and SEH around each engine call.
+// Author: Moragar. Last modified: 2026-12-24.
+
+#include "pch.h"
+#include "hz_planet_quests.h"
+
+#include <Windows.h>
+#include <atomic>
+#include <cstdint>
+#include <cstring>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace hzpq
+{
+	namespace
+	{
+		// Verified 1.16.244 Address Library IDs.
+		constexpr std::uint64_t kIdGetCurrentLocation = 63412;
+		constexpr std::uint64_t kIdPlayerSingleton = 922868;
+		constexpr std::uint64_t kIdDataHandlerSingleton = 937572;
+		constexpr std::uint64_t kIdGetForms = 46349;
+		constexpr std::uint64_t kIdQuestFullName = 47496;
+		constexpr std::uint64_t kIdLocFullName = 62141;
+		constexpr std::uint64_t kIdLocCStr = 48608;
+		constexpr std::uint64_t kIdHandleLookup = 139363;
+		constexpr std::uint64_t kIdHandleRelease = 38742;
+		constexpr std::uint64_t kIdCellChangeSource = 64106;
+		constexpr std::uint64_t kIdQuestStageSource = 64160;
+		constexpr std::uint64_t kIdQuestStartStopSource = 64162;
+		constexpr std::uint64_t kIdQuestStatusSource = 68395;
+		constexpr std::uint64_t kIdQuestEventSource = 68396;
+		// Verified 1.16.244 data RVAs. These are globals, not Address Library IDs.
+		constexpr std::uintptr_t kRvaQuestTypeMisc = 0x5ED54F0;
+		constexpr std::uintptr_t kRvaQuestTypeMission = 0x5ED5548;
+		constexpr std::uintptr_t kRvaQuestTypeMain = 0x5ED55A0;
+		constexpr std::uintptr_t kRvaLocTypePlanet = 0x5F00C78;
+		constexpr std::uintptr_t kRvaLocTypeMoon = 0x5F00CD0;
+		constexpr std::uintptr_t kRvaHandleMgr = 0x5E60380;
+		constexpr std::uintptr_t kRvaHandleLookupVt = 0x4AF3D50;
+
+		constexpr std::uint8_t kFormQuest = 0x5B;
+		constexpr std::uint8_t kFormKeyword = 0x04;
+		constexpr std::uint8_t kFormRefr = 0x4A;
+		constexpr std::uint8_t kFormActor = 0x4B;
+		constexpr std::uint8_t kFormLocation = 0x75;
+
+		constexpr std::size_t kQuestFlags = 0x114;
+		constexpr std::size_t kQuestType = 0x120;
+		constexpr std::size_t kQuestRunBlock = 0x338;
+		constexpr std::size_t kQuestRunByte = 0x32C;
+		constexpr std::size_t kQuestObjCount = 0x148;
+		constexpr std::size_t kQuestObjArray = 0x150;
+		constexpr std::size_t kObjTargetCount = 0x08;
+		constexpr std::size_t kObjTargetArray = 0x10;
+		constexpr std::size_t kObjState = 0x28;
+		constexpr std::size_t kTargetCount = 0x00;
+		constexpr std::size_t kTargetArray = 0x08;
+		constexpr std::size_t kResolvedHandle = 0x40;
+		constexpr std::size_t kResolvedHandleAlt = 0x44;
+		constexpr std::size_t kLocParent = 0xC0;
+		constexpr std::size_t kLocFullNameThis = 0x38;
+		constexpr std::size_t kFormId = 0x28;
+		constexpr std::size_t kFormType = 0x2E;
+		constexpr std::uint32_t kPlayerFormId = 0x14;
+		constexpr int kMaxParentWalk = 24;
+		constexpr int kMaxQuests = 64;
+		constexpr int kMaxObjectives = 16;
+		constexpr int kMaxTargets = 8;
+
+		std::atomic<bool> g_dirty{ true };
+		std::atomic<bool> g_readyLogged{ false };
+		std::string g_last;
+		std::string g_pending;
+		bool g_havePending = false;
+		bool g_sinkOnce = false;
+
+		struct QuestRow
+		{
+			std::uint32_t id = 0;
+			int group = 2;
+			bool tracked = false;
+			bool local = false;
+			std::string name;
+			std::string objective;
+			std::string poi;
+			std::vector<std::uint32_t> locIds;
+		};
+
+		struct Snap
+		{
+			int bodyKind = 0;  // 0 none, 1 planet, 2 moon
+			std::uint32_t bodyId = 0;
+			std::uint32_t stationId = 0;
+			std::string bodyName;
+			std::vector<std::uint32_t> chain;
+			std::vector<QuestRow> quests;
+		};
+
+		std::uintptr_t ModuleBase()
+		{
+			return reinterpret_cast<std::uintptr_t>(::GetModuleHandleW(nullptr));
+		}
+
+		bool IdReady(std::uint64_t a_id)
+		{
+			if (a_id == 0) return false;
+			REL::Relocation<std::uintptr_t> rel{ REL::ID(a_id) };
+			return rel.address() != 0;
+		}
+
+		template <class Fn>
+		Fn FnOf(std::uint64_t a_id)
+		{
+			REL::Relocation<Fn> rel{ REL::ID(a_id) };
+			return rel.get();
+		}
+
+		// Purpose: guarded pointer read. A bad game pointer returns null instead of crashing the HUD frame.
+		void* ReadPtr(const void* a_base, std::size_t a_off)
+		{
+			if (!a_base) return nullptr;
+#if defined(_MSC_VER)
+			__try {
+				return *reinterpret_cast<void* const*>(static_cast<const std::uint8_t*>(a_base) + a_off);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return nullptr;
+			}
+#else
+			return *reinterpret_cast<void* const*>(static_cast<const std::uint8_t*>(a_base) + a_off);
+#endif
+		}
+
+		std::uint32_t ReadU32(const void* a_base, std::size_t a_off)
+		{
+			if (!a_base) return 0;
+#if defined(_MSC_VER)
+			__try {
+				return *reinterpret_cast<const std::uint32_t*>(static_cast<const std::uint8_t*>(a_base) + a_off);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return 0;
+			}
+#else
+			return *reinterpret_cast<const std::uint32_t*>(static_cast<const std::uint8_t*>(a_base) + a_off);
+#endif
+		}
+
+		std::uint8_t ReadU8(const void* a_base, std::size_t a_off)
+		{
+			if (!a_base) return 0;
+#if defined(_MSC_VER)
+			__try {
+				return *(static_cast<const std::uint8_t*>(a_base) + a_off);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return 0;
+			}
+#else
+			return *(static_cast<const std::uint8_t*>(a_base) + a_off);
+#endif
+		}
+
+		void* ReadSlot(void* const* a_arr, std::uint32_t a_i)
+		{
+			if (!a_arr) return nullptr;
+#if defined(_MSC_VER)
+			__try {
+				return const_cast<void*>(a_arr[a_i]);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return nullptr;
+			}
+#else
+			return const_cast<void*>(a_arr[a_i]);
+#endif
+		}
+
+		void* GlobalPtr(std::uintptr_t a_rva)
+		{
+			const auto base = ModuleBase();
+			if (!base) return nullptr;
+#if defined(_MSC_VER)
+			__try {
+				return *reinterpret_cast<void**>(base + a_rva);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return nullptr;
+			}
+#else
+			return *reinterpret_cast<void**>(base + a_rva);
+#endif
+		}
+
+		void CopyText(char* a_dst, std::size_t a_cap, const char* a_src)
+		{
+			if (!a_dst || a_cap == 0) return;
+			a_dst[0] = '\0';
+			if (!a_src) return;
+			std::size_t n = 0;
+			while (n + 1 < a_cap && a_src[n]) {
+				const unsigned char c = static_cast<unsigned char>(a_src[n]);
+				if (c < 0x20 && c != '\t') break;
+				a_dst[n] = a_src[n];
+				++n;
+			}
+			a_dst[n] = '\0';
+		}
+
+#if defined(_MSC_VER)
+		const char* CallQuestName(void* a_quest)
+		{
+			using Fn = const char* (*)(void*);
+			const Fn fn = FnOf<Fn>(kIdQuestFullName);
+			if (!fn || !a_quest) return nullptr;
+			__try {
+				return fn(a_quest);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return nullptr;
+			}
+		}
+
+		const char* CallLocName(void* a_loc)
+		{
+			using NameFn = void* (*)(void*);
+			using CStrFn = const char* (*)(void*);
+			const NameFn nameFn = FnOf<NameFn>(kIdLocFullName);
+			const CStrFn cstr = FnOf<CStrFn>(kIdLocCStr);
+			if (!nameFn || !cstr || !a_loc) return nullptr;
+			__try {
+				void* slot = nameFn(static_cast<std::uint8_t*>(a_loc) + kLocFullNameThis);
+				if (!slot) return nullptr;
+				return cstr(slot);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return nullptr;
+			}
+		}
+
+		const char* CallObjText(void* a_obj)
+		{
+			using CStrFn = const char* (*)(void*);
+			const CStrFn cstr = FnOf<CStrFn>(kIdLocCStr);
+			if (!cstr || !a_obj) return nullptr;
+			__try {
+				// UI builder 0x15C0640 calls c_str on the objective pointer itself.
+				return cstr(a_obj);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return nullptr;
+			}
+		}
+
+		void* CallPlayerLoc(void* a_player)
+		{
+			using Fn = void* (*)(void*);
+			const Fn fn = FnOf<Fn>(kIdGetCurrentLocation);
+			if (!fn || !a_player) return nullptr;
+			__try {
+				return fn(a_player);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return nullptr;
+			}
+		}
+
+		// Purpose: same checks as Papyrus IsRunning (ID 119068). That native reads the
+		// quest from r8, so it is not called. Flags and the two run fields are read directly.
+		bool QuestRunning(void* a_quest)
+		{
+			if (!a_quest) return false;
+			__try {
+				const auto flags = *reinterpret_cast<const std::uint32_t*>(static_cast<const std::uint8_t*>(a_quest) + kQuestFlags);
+				if ((flags & 1u) == 0) return false;
+				if ((flags & 0x80u) != 0) return false;
+				if (*reinterpret_cast<void* const*>(static_cast<const std::uint8_t*>(a_quest) + kQuestRunBlock)) return false;
+				if (*(static_cast<const std::uint8_t*>(a_quest) + kQuestRunByte) != 0) return false;
+				return true;
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return false;
+			}
+		}
+
+		// Purpose: keyword test for one location only. The engine helper ID 62095
+		// walks parents, which would treat a station or city as its planet.
+		// Re-verified on Starfield.exe 1.16.244.0: the BGSLocation constructor stores
+		// vtable RVA 0x4B8FCB8 at location+0x50. Slot +8 is 0xABD3F0, which forwards
+		// the third argument to 0x5C8ED0. That callee reads [r8], so the third
+		// argument is a pointer and must not be nullptr. Helper 0xABBEE0 passes
+		// &out (out starts null) and releases a written ref at +8. This call uses
+		// the same shape. The current HasKeyword body does not write the out slot,
+		// so the release stays a no-op unless a later path fills it.
+		bool LocHasKeywordSelf(void* a_loc, void* a_kw)
+		{
+			if (!a_loc || !a_kw) return false;
+			__try {
+				auto* iface = static_cast<std::uint8_t*>(a_loc) + 0x50;
+				void** vt = *reinterpret_cast<void***>(iface);
+				if (!vt || !vt[1]) return false;
+				using Fn = bool (*)(void*, void*, void*);
+				void* out = nullptr;
+				const bool hit = reinterpret_cast<Fn>(vt[1])(iface, a_kw, &out);
+				if (out) {
+					auto* refs = reinterpret_cast<volatile long*>(static_cast<std::uint8_t*>(out) + 8);
+					if (_InterlockedExchangeAdd(refs, -1) == 1) {
+						void** ovt = *reinterpret_cast<void***>(out);
+						if (ovt && ovt[0]) reinterpret_cast<void (*)(void*)>(ovt[0])(out);
+					}
+				}
+				return hit;
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return false;
+			}
+		}
+
+		void* CallSing(std::uint64_t a_id)
+		{
+			using SingFn = void* (*)();
+			const SingFn sing = FnOf<SingFn>(a_id);
+			if (!sing) return nullptr;
+			__try {
+				return sing();
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return nullptr;
+			}
+		}
+
+		int CallGetForms(void* a_handler, void* a_visit)
+		{
+			using FormsFn = int (*)(void*, std::uint8_t, void*);
+			const FormsFn forms = FnOf<FormsFn>(kIdGetForms);
+			if (!forms || !a_handler || !a_visit) return 0;
+			__try {
+				return forms(a_handler, kFormQuest, a_visit);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return 0;
+			}
+		}
+
+		void ReleaseHandle(void* a_form);
+
+		void* LookupHandle(std::uint32_t a_handle)
+		{
+			using Fn = void (*)(void*, std::uint32_t, void*);
+			using Rel = void (*)(void*);
+			const Fn lookup = FnOf<Fn>(kIdHandleLookup);
+			const Rel release = FnOf<Rel>(kIdHandleRelease);
+			void* mgr = GlobalPtr(kRvaHandleMgr);
+			if (!lookup || !mgr || a_handle == 0) return nullptr;
+			void* form = nullptr;
+			void* mid = &form;
+			void* pack[2] = { reinterpret_cast<void*>(ModuleBase() + kRvaHandleLookupVt), &mid };
+			__try {
+				lookup(mgr, a_handle, pack);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				// A fault after the lookup wrote the form would otherwise leak the handle ref.
+				if (form) ReleaseHandle(form);
+				return nullptr;
+			}
+			(void)release;
+			return form;
+		}
+
+		void ReleaseHandle(void* a_form)
+		{
+			using Rel = void (*)(void*);
+			const Rel release = FnOf<Rel>(kIdHandleRelease);
+			if (!a_form || !release) return;
+			__try {
+				release(a_form);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+			}
+		}
+#else
+		const char* CallQuestName(void*) { return nullptr; }
+		const char* CallLocName(void*) { return nullptr; }
+		const char* CallObjText(void*) { return nullptr; }
+		void* CallPlayerLoc(void*) { return nullptr; }
+		bool QuestRunning(void*) { return false; }
+		bool LocHasKeywordSelf(void*, void*) { return false; }
+		void* CallSing(std::uint64_t) { return nullptr; }
+		int CallGetForms(void*, void*) { return 0; }
+		void* LookupHandle(std::uint32_t) { return nullptr; }
+		void ReleaseHandle(void*) {}
+#endif
+
+		bool KeywordForm(void* a_form)
+		{
+			return a_form && ReadU8(a_form, kFormType) == kFormKeyword;
+		}
+
+		void* KeywordOf(std::uintptr_t a_rva)
+		{
+			void* kw = GlobalPtr(a_rva);
+			return KeywordForm(kw) ? kw : nullptr;
+		}
+
+		// Purpose: walk parentLocation and cache the chain for this snapshot.
+		// Inputs: start location, cache. Outputs: form IDs from self to root.
+		void WalkChain(void* a_loc, std::unordered_map<std::uint32_t, std::vector<void*>>& a_cache,
+			std::vector<void*>& a_nodes)
+		{
+			a_nodes.clear();
+			if (!a_loc) return;
+			const auto startId = ReadU32(a_loc, kFormId);
+			const auto cached = a_cache.find(startId);
+			if (startId != 0 && cached != a_cache.end()) {
+				a_nodes = cached->second;
+				return;
+			}
+			void* cur = a_loc;
+			int guard = 0;
+			while (cur && guard < kMaxParentWalk) {
+				++guard;
+				if (ReadU8(cur, kFormType) != kFormLocation) break;
+				const auto id = ReadU32(cur, kFormId);
+				if (id == 0) break;
+				bool seen = false;
+				for (void* n : a_nodes) {
+					if (ReadU32(n, kFormId) == id) { seen = true; break; }
+				}
+				if (seen) break;
+				a_nodes.push_back(cur);
+				cur = ReadPtr(cur, kLocParent);
+			}
+			if (startId != 0 && !a_nodes.empty()) a_cache[startId] = a_nodes;
+		}
+
+		bool ChainHas(const std::vector<std::uint32_t>& a_chain, std::uint32_t a_id)
+		{
+			if (a_id == 0) return false;
+			for (auto id : a_chain) {
+				if (id == a_id) return true;
+			}
+			return false;
+		}
+
+		int GroupOf(void* a_quest)
+		{
+			void* type = ReadPtr(a_quest, kQuestType);
+			void* misc = GlobalPtr(kRvaQuestTypeMisc);
+			void* mission = GlobalPtr(kRvaQuestTypeMission);
+			void* mainq = GlobalPtr(kRvaQuestTypeMain);
+			if (type && misc && type == misc) return 1;
+			if (type && ((mission && type == mission) || (mainq && type == mainq))) return 0;
+			return 2;
+		}
+
+		bool DisplayedState(std::uint32_t a_state)
+		{
+			// Papyrus IsObjectiveDisplayed: states 1, 3, and 5.
+			return a_state == 1 || a_state == 3 || a_state == 5;
+		}
+
+		void CollectTargetLocs(void* a_obj,
+			std::unordered_map<std::uint32_t, std::vector<void*>>& a_cache,
+			std::vector<std::uint32_t>& a_ids, std::string& a_poi)
+		{
+			const auto n = ReadU32(a_obj, kObjTargetCount);
+			void** targets = static_cast<void**>(ReadPtr(a_obj, kObjTargetArray));
+			if (!targets || n == 0 || n > 32) return;
+			const auto use = n < static_cast<std::uint32_t>(kMaxTargets) ? n : static_cast<std::uint32_t>(kMaxTargets);
+			for (std::uint32_t i = 0; i < use; ++i) {
+				void* target = ReadSlot(targets, i);
+				if (!target) continue;
+				// Verified by D2DF70: target+0 is the resolved count, target+8 is the entry array.
+				// Do not call the mutating resolve helper (Address Library ID 68763).
+				const auto rn = ReadU32(target, kTargetCount);
+				void** resolved = static_cast<void**>(ReadPtr(target, kTargetArray));
+				if (!resolved || rn == 0 || rn > 16) continue;
+				for (std::uint32_t r = 0; r < rn; ++r) {
+					void* obj = ReadSlot(resolved, r);
+					if (!obj) continue;
+					auto handle = ReadU32(obj, kResolvedHandle);
+					if (handle == 0) handle = ReadU32(obj, kResolvedHandleAlt);
+					void* ref = LookupHandle(handle);
+					if (!ref) continue;
+					const auto ft = ReadU8(ref, kFormType);
+					void* loc = nullptr;
+					if (ft == kFormRefr || ft == kFormActor)
+						loc = CallPlayerLoc(ref);
+					ReleaseHandle(ref);
+					if (!loc || ReadU8(loc, kFormType) != kFormLocation) continue;
+					if (a_poi.empty()) {
+						char buf[96]{};
+						CopyText(buf, sizeof buf, CallLocName(loc));
+						if (buf[0]) a_poi = buf;
+					}
+					std::vector<void*> nodes;
+					WalkChain(loc, a_cache, nodes);
+					for (void* node : nodes) {
+						const auto id = ReadU32(node, kFormId);
+						if (id && !ChainHas(a_ids, id)) a_ids.push_back(id);
+					}
+				}
+			}
+		}
+
+		struct FormVisit
+		{
+			void** vtbl;
+			std::vector<void*>* out;
+		};
+
+		int VisitQuest(FormVisit* a_self, void* a_form)
+		{
+			if (a_self && a_self->out && a_form) a_self->out->push_back(a_form);
+			return 1;
+		}
+
+		void CollectQuests(std::vector<void*>& a_out)
+		{
+			a_out.clear();
+			if (!IdReady(kIdDataHandlerSingleton) || !IdReady(kIdGetForms)) return;
+			void* handler = CallSing(kIdDataHandlerSingleton);
+			if (!handler) return;
+			void* vtbl[3] = { nullptr, nullptr, reinterpret_cast<void*>(&VisitQuest) };
+			FormVisit visit{ vtbl, &a_out };
+			if (!CallGetForms(handler, &visit)) a_out.clear();
+		}
+
+		void AppendEsc(std::string& a_out, const std::string& a_in)
+		{
+			for (char c : a_in) {
+				if (c == '|' || c == '\n' || c == '\r') a_out.push_back(' ');
+				else a_out.push_back(c);
+			}
+		}
+
+		std::string Encode(const Snap& a_snap)
+		{
+			std::string out;
+			out += "v1|";
+			out += std::to_string(a_snap.bodyKind);
+			out += "|";
+			out += std::to_string(a_snap.bodyId);
+			out += "|";
+			out += std::to_string(a_snap.stationId);
+			out += "|";
+			AppendEsc(out, a_snap.bodyName);
+			out += "|";
+			for (std::size_t i = 0; i < a_snap.chain.size(); ++i) {
+				if (i) out += ",";
+				out += std::to_string(a_snap.chain[i]);
+			}
+			for (const auto& q : a_snap.quests) {
+				out += "\n";
+				out += std::to_string(q.id);
+				out += "|";
+				out += std::to_string(q.group);
+				out += "|";
+				out += q.tracked ? "1" : "0";
+				out += "|";
+				out += q.local ? "1" : "0";
+				out += "|";
+				AppendEsc(out, q.name);
+				out += "|";
+				AppendEsc(out, q.objective);
+				out += "|";
+				AppendEsc(out, q.poi);
+				out += "|";
+				for (std::size_t i = 0; i < q.locIds.size(); ++i) {
+					if (i) out += ",";
+					out += std::to_string(q.locIds[i]);
+				}
+			}
+			return out;
+		}
+
+		bool Build(Snap& a_snap)
+		{
+			a_snap = Snap{};
+			if (!IdReady(kIdGetCurrentLocation) || !IdReady(kIdPlayerSingleton))
+				return false;
+			void* player = CallSing(kIdPlayerSingleton);
+			if (!player) return false;
+			void* loc = CallPlayerLoc(player);
+			if (!loc || ReadU8(loc, kFormType) != kFormLocation) return true;
+
+			std::unordered_map<std::uint32_t, std::vector<void*>> cache;
+			std::vector<void*> nodes;
+			WalkChain(loc, cache, nodes);
+			for (void* n : nodes) a_snap.chain.push_back(ReadU32(n, kFormId));
+
+			void* planetKw = KeywordOf(kRvaLocTypePlanet);
+			void* moonKw = KeywordOf(kRvaLocTypeMoon);
+			void* body = nullptr;
+			for (void* n : nodes) {
+				if (moonKw && LocHasKeywordSelf(n, moonKw)) {
+					body = n;
+					a_snap.bodyKind = 2;
+					break;
+				}
+				if (planetKw && LocHasKeywordSelf(n, planetKw)) {
+					body = n;
+					a_snap.bodyKind = 1;
+					break;
+				}
+			}
+			if (body) {
+				a_snap.bodyId = ReadU32(body, kFormId);
+				char name[96]{};
+				CopyText(name, sizeof name, CallLocName(body));
+				a_snap.bodyName = name;
+				// Station candidate: the chain node whose parent is the planet or moon.
+				for (std::size_t i = 0; i + 0 < nodes.size(); ++i) {
+					void* parent = ReadPtr(nodes[i], kLocParent);
+					if (parent == body) {
+						a_snap.stationId = ReadU32(nodes[i], kFormId);
+						break;
+					}
+				}
+			}
+
+			std::vector<void*> quests;
+			CollectQuests(quests);
+			int kept = 0;
+			for (void* quest : quests) {
+				if (!quest || ReadU8(quest, kFormType) != kFormQuest) continue;
+				if (!QuestRunning(quest)) continue;
+				const auto flags = ReadU32(quest, kQuestFlags);
+				if ((flags & 0x2u) != 0) continue;
+				QuestRow row;
+				row.id = ReadU32(quest, kFormId);
+				row.group = GroupOf(quest);
+				row.tracked = (flags & (1u << 11)) != 0;
+				char name[128]{};
+				CopyText(name, sizeof name, CallQuestName(quest));
+				row.name = name;
+				if (row.name.empty()) continue;
+
+				const auto oc = ReadU32(quest, kQuestObjCount);
+				void** objs = static_cast<void**>(ReadPtr(quest, kQuestObjArray));
+				std::vector<std::uint32_t> locIds;
+				if (objs && oc > 0 && oc < 256) {
+					const auto use = oc < static_cast<std::uint32_t>(kMaxObjectives) ? oc : static_cast<std::uint32_t>(kMaxObjectives);
+					for (std::uint32_t i = 0; i < use; ++i) {
+						void* obj = ReadSlot(objs, i);
+						if (!obj) continue;
+						const auto state = ReadU32(obj, kObjState);
+						if (!DisplayedState(state)) continue;
+						if (row.objective.empty()) {
+							char text[160]{};
+							CopyText(text, sizeof text, CallObjText(obj));
+							row.objective = text;
+						}
+						CollectTargetLocs(obj, cache, row.locIds, row.poi);
+					}
+				}
+				const std::uint32_t matchId = a_snap.bodyId;
+				row.local = matchId != 0 && ChainHas(row.locIds, matchId);
+				if (!row.local && !row.tracked) continue;
+				a_snap.quests.push_back(std::move(row));
+				if (++kept >= kMaxQuests) break;
+			}
+			return true;
+		}
+
+		// Purpose: true only for the player. NPC cell traffic must not dirty the snapshot.
+		// Inputs: actor pointer from ActorCellChangeEvent. Outputs: true for form 0x14 or the player singleton.
+		bool IsPlayerActor(void* a_actor)
+		{
+			if (!a_actor) return false;
+			void* player = CallSing(kIdPlayerSingleton);
+			if (player && a_actor == player) return true;
+			return ReadU32(a_actor, kFormId) == kPlayerFormId;
+		}
+
+		class CellSink final : public RE::BSTEventSink<RE::ActorCellChangeEvent::Event>
+		{
+		public:
+			RE::BSEventNotifyControl ProcessEvent(const RE::ActorCellChangeEvent::Event& a_event,
+				RE::BSTEventSource<RE::ActorCellChangeEvent::Event>*) override
+			{
+				void* actor = nullptr;
+#if defined(_MSC_VER)
+				__try {
+					actor = a_event.actor.get();
+				} __except (EXCEPTION_EXECUTE_HANDLER) {
+					actor = nullptr;
+				}
+#else
+				actor = a_event.actor.get();
+#endif
+				if (IsPlayerActor(actor)) MarkDirty();
+				return RE::BSEventNotifyControl::kContinue;
+			}
+		};
+
+		// Quest events only mark the snapshot dirty. The payload is not read.
+		struct QuestNote {};
+		class QuestSink final : public RE::BSTEventSink<QuestNote>
+		{
+		public:
+			RE::BSEventNotifyControl ProcessEvent(const QuestNote&, RE::BSTEventSource<QuestNote>*) override
+			{
+				MarkDirty();
+				return RE::BSEventNotifyControl::kContinue;
+			}
+		};
+
+		void* CallEventSource(std::uint64_t a_id)
+		{
+			using Fn = void* (*)();
+			const Fn fn = FnOf<Fn>(a_id);
+			if (!fn) return nullptr;
+#if defined(_MSC_VER)
+			__try {
+				return fn();
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return nullptr;
+			}
+#else
+			return nullptr;
+#endif
+		}
+
+		void RegisterQuestSource(std::uint64_t a_id, QuestSink* a_sink, const char* a_name)
+		{
+			if (!IdReady(a_id)) {
+				REX::WARN("planet quests: {} source id missing", a_name);
+				return;
+			}
+			void* raw = CallEventSource(a_id);
+			if (!raw) {
+				REX::WARN("planet quests: {} source is null", a_name);
+				return;
+			}
+			reinterpret_cast<RE::BSTEventSource<QuestNote>*>(raw)->RegisterSink(a_sink);
+			REX::INFO("planet quests: {} sink registered", a_name);
+		}
+	}
+
+	void MarkDirty() noexcept
+	{
+		g_dirty.store(true, std::memory_order_release);
+	}
+
+	void RegisterCellSink()
+	{
+		if (g_sinkOnce) return;
+		try {
+			if (!IdReady(kIdCellChangeSource)) {
+				REX::WARN("planet quests: ActorCellChangeEvent source id missing");
+				return;
+			}
+			auto* src = RE::ActorCellChangeEvent::Event::GetEventSource();
+			if (!src) {
+				REX::WARN("planet quests: ActorCellChangeEvent source is null");
+				return;
+			}
+			static CellSink sink;
+			src->RegisterSink(&sink);
+			REX::INFO("planet quests: ActorCellChangeEvent sink registered");
+			static QuestSink questSink;
+			RegisterQuestSource(kIdQuestStageSource, &questSink, "TESQuestStageEvent");
+			RegisterQuestSource(kIdQuestStartStopSource, &questSink, "TESQuestStartStopEvent");
+			RegisterQuestSource(kIdQuestStatusSource, &questSink, "QuestStatus");
+			RegisterQuestSource(kIdQuestEventSource, &questSink, "TESQuestEvent");
+			// Set only after the cell sink is registered, so a failed first attempt can retry.
+			g_sinkOnce = true;
+		} catch (...) {
+			REX::WARN("planet quests: event sink registration failed");
+		}
+	}
+
+	std::string TakePush()
+	{
+		const bool dirty = g_dirty.exchange(false, std::memory_order_acq_rel);
+		if (!dirty) return g_havePending ? g_pending : std::string{};
+		Snap snap;
+		if (!Build(snap)) {
+			// Missing player or ids: wait for the next real event. Do not re-dirty every HUD frame.
+			return g_havePending ? g_pending : std::string{};
+		}
+		const std::string text = Encode(snap);
+		if (text == g_last) {
+			g_pending.clear();
+			g_havePending = false;
+			return {};
+		}
+		g_pending = text;
+		g_havePending = true;
+		if (!g_readyLogged.exchange(true))
+			REX::INFO("planet quests: snapshot changed ({} quests)", snap.quests.size());
+		return g_pending;
+	}
+
+	void NoteSent()
+	{
+		if (!g_havePending) return;
+		g_last = g_pending;
+		g_pending.clear();
+		g_havePending = false;
+	}
+}

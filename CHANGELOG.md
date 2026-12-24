@@ -4,6 +4,10 @@ All notable changes to Horizon UI are listed here, newest first. The format foll
 
 Only published releases are listed. 0.40.0, 0.40.1 and 0.40.3 were never published; 0.41.0 replaced 0.40.3, and its entry includes the changes prepared for 0.40.3.
 
+## [0.45.0.0-alpha] - 2026-12-24
+
+Planet Quests card. On a planet, moon, or station the quest tracker can list the local quests, keep an off-planet tracked quest pinned with OFF PLANET, and fall back to the classic tracked card in orbit, in space, or when nothing local is active. F11 ships Planet Quests on, with Expanded, Compact Strip, and Classic. The settings schema stays 0.43.5.0.
+
 ## [0.44.3.1-alpha] - 2026-12-23
 
 File version, F11 header, movie build labels, and the FOMOD read 0.44.3.1. The settings schema (`HZF::kVersion` and `HZ_VERSION`) stays 0.43.5.0, so existing `HorizonUI.user.ini` files and saved presets are not marked older. A preset saved in game still records that schema version.

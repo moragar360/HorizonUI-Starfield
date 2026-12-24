@@ -408,7 +408,10 @@
       "DlgVisible": "How many replies show at once. All fits every option on the card. A number caps the list and can show an N more hint. Use a cap if a long list covers the speaker.",
       "DlgButtonBar": "Key hints under the dialogue card. Horizon is a restyled strip. Game bar is the original. Hidden draws no strip (the keys still work). Use Hidden if you already know the keys.",
       "_cmpok": "No other subtitle or dialogue add-on was found. Horizon is drawing its own subtitles and dialogue.",
-      "modban": "This add-on is listed in the Horizon UI installer. Installed means its files are loaded. Not installed means the game's own look is used. Paused - conflict means another add-on was found and Horizon stepped aside. Saved choices are kept either way. You can add the add-on from the Horizon UI installer."
+      "modban": "This add-on is listed in the Horizon UI installer. Installed means its files are loaded. Not installed means the game's own look is used. Paused - conflict means another add-on was found and Horizon stepped aside. Saved choices are kept either way. You can add the add-on from the Horizon UI installer.",
+      "PlanetQuests": "Shows the quests for the planet, moon, or station you are on. On by default.",
+      "PlanetQuestsMode": "Detailed lists the local quests and auto-fits up to Planet Quests Max. Simple keeps the single tracked quest card. Quests Compact applies to the selected style: Detailed uses the compact strip, and Simple uses the classic compact strip.",
+      "PlanetQuestsMax": "How many local quests Detailed mode lists before it shows a more line. Detailed mode auto-fits up to this count."
     },
     "line": {
       "_qmkeys": "Click a key chip to bind.",
@@ -601,7 +604,10 @@
       "DlgVisible": "How many replies show at once.",
       "DlgButtonBar": "Key hints under the dialogue card.",
       "_cmpok": "No other subtitle or dialogue add-on was found.",
-      "modban": "This add-on is listed in the Horizon UI installer."
+      "modban": "This add-on is listed in the Horizon UI installer.",
+      "PlanetQuests": "Shows local quests for this planet, moon, or station.",
+      "PlanetQuestsMode": "Detailed or simple.",
+      "PlanetQuestsMax": "Local quests shown before the more line."
     }
   },
   "hud": {
@@ -1318,7 +1324,17 @@
       "hold_breath": "HOLD BREATH",
       "holding_breath": "HOLDING BREATH",
       "out_of_breath": "OUT OF BREATH",
-      "low_o2": "LOW O2"
+      "low_o2": "LOW O2",
+      "quests": "QUESTS",
+      "local": "LOCAL",
+      "faction": "FACTION",
+      "activities": "ACTIVITIES",
+      "on": "ON",
+      "expand": "EXPAND",
+      "misc": "MISC",
+      "more": "MORE",
+      "detailed": "DETAILED",
+      "simple": "SIMPLE"
     },
     "help": {
       "horizon_font_alt": "$Horizon_Font_Alt",

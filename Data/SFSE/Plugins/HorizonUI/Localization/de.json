@@ -397,7 +397,10 @@
       "DlgVisible": "Anzahl gleichzeitig sichtbarer Antworten. Alle passt jede Option auf die Karte. Eine Zahl begrenzt die Liste und kann einen Hinweis auf N weitere Optionen anzeigen. Begrenze die Liste, wenn sie den Sprecher verdeckt.",
       "DlgButtonBar": "Tastenhinweise unter der Dialogkarte. Horizon nutzt eine neu gestaltete Leiste, Spielleiste das Original. Ausgeblendet zeigt keine Leiste; die Tasten funktionieren weiterhin. Geeignet, wenn du die Tasten bereits kennst.",
       "_cmpok": "Kein anderes Untertitel- oder Dialog-Add-on gefunden. Horizon zeigt seine eigenen Untertitel und Dialoge.",
-      "modban": "Dieses Add-on steht im Horizon-UI-Installer. Installiert heißt, die Dateien sind geladen. Nicht installiert heißt, das Aussehen des Spiels wird verwendet. Pausiert – Konflikt heißt, ein anderes Add-on wurde gefunden und Horizon ist zurückgetreten. Gespeicherte Einstellungen bleiben in jedem Fall. Du kannst das Add-on über den Horizon-UI-Installer hinzufügen."
+      "modban": "Dieses Add-on steht im Horizon-UI-Installer. Installiert heißt, die Dateien sind geladen. Nicht installiert heißt, das Aussehen des Spiels wird verwendet. Pausiert – Konflikt heißt, ein anderes Add-on wurde gefunden und Horizon ist zurückgetreten. Gespeicherte Einstellungen bleiben in jedem Fall. Du kannst das Add-on über den Horizon-UI-Installer hinzufügen.",
+      "PlanetQuests": "Zeigt die Quests des Planeten, Mondes oder der Station, auf der du bist. Standardmäßig an.",
+      "PlanetQuestsMode": "Detailliert listet die lokalen Quests und passt sich bis Planet-Quests-Max an. Einfach behält die einzelne verfolgte Questkarte. Quest-Kompakt gilt für den gewählten Stil: Detailliert nutzt den Kompaktstreifen, Einfach den klassischen Kompaktstreifen.",
+      "PlanetQuestsMax": "Wie viele lokale Quests der Modus Detailliert zeigt, bevor eine Weitere-Zeile erscheint. Detailliert passt sich bis zu diesem Wert an."
     },
     "line": {
       "_qmkeys": "Click a key chip to bind.",
@@ -590,7 +593,10 @@
       "DlgVisible": "Anzahl gleichzeitig sichtbarer Antworten.",
       "DlgButtonBar": "Tastenhinweise unter der Dialogkarte.",
       "_cmpok": "Kein anderes Untertitel- oder Dialog-Add-on gefunden.",
-      "modban": "Dieses Add-on steht im Horizon-UI-Installer."
+      "modban": "Dieses Add-on steht im Horizon-UI-Installer.",
+      "PlanetQuests": "Zeigt lokale Quests für diesen Planeten, Mond oder diese Station.",
+      "PlanetQuestsMode": "Detailliert oder einfach.",
+      "PlanetQuestsMax": "Lokale Quests vor der Weitere-Zeile."
     }
   },
   "hud": {
@@ -968,7 +974,7 @@
       "companion_reaction_card": "BEGLEITERREAKTIONSKARTE",
       "reactions": "REAKTIONEN",
       "notice_label": "HINWEISBESCHRIFTUNG",
-      "misc": "SONSTIGES",
+      "misc": "SONSTIGE",
       "use_horizon": "HORIZON VERWENDEN",
       "conflicts": "KONFLIKTE",
       "no_conflict": "KEIN KONFLIKT",
@@ -1307,7 +1313,17 @@
       "hold_breath": "LUFT ANHALTEN",
       "holding_breath": "LUFT WIRD ANGEHALTEN",
       "out_of_breath": "AUSSER ATEM",
-      "low_o2": "WENIG O2"
+      "low_o2": "WENIG O2",
+      "quests": "QUESTS",
+      "local": "LOKAL",
+      "faction": "FRAKTION",
+      "activities": "AKTIVITÄTEN",
+      "on": "AUF",
+      "expand": "AUFKLAPPEN",
+      "misc": "SONSTIGES",
+      "more": "MEHR",
+      "detailed": "DETAILLIERT",
+      "simple": "EINFACH"
     },
     "help": {
       "horizon_font_alt": "$Horizon_Font_Alt",

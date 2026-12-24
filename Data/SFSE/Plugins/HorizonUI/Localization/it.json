@@ -408,7 +408,10 @@
       "DlgVisible": "Quante risposte si vedono insieme. Tutto fa stare ogni opzione sulla scheda. Un numero limita l'elenco e può mostrare un suggerimento di N in più. Usa un limite se un elenco lungo copre chi parla.",
       "DlgButtonBar": "Suggerimenti dei tasti sotto la scheda dialogo. Horizon è una striscia ridisegnata. Barra del gioco è l'originale. Nascosto non disegna la striscia (i tasti funzionano ancora). Usa Nascosto se conosci già i tasti.",
       "_cmpok": "Non è stato trovato nessun altro componente di sottotitoli o dialoghi. Horizon sta disegnando i propri sottotitoli e il proprio dialogo.",
-      "modban": "Questo componente è elencato nell'installatore di Horizon UI. Installato significa che i suoi file sono caricati. Non installato significa che si usa l'aspetto del gioco. In pausa - conflitto significa che è stato trovato un altro componente e Horizon si è fatto da parte. Le scelte salvate restano in ogni caso. Puoi aggiungere il componente dall'installatore di Horizon UI."
+      "modban": "Questo componente è elencato nell'installatore di Horizon UI. Installato significa che i suoi file sono caricati. Non installato significa che si usa l'aspetto del gioco. In pausa - conflitto significa che è stato trovato un altro componente e Horizon si è fatto da parte. Le scelte salvate restano in ogni caso. Puoi aggiungere il componente dall'installatore di Horizon UI.",
+      "PlanetQuests": "Mostra le missioni del pianeta, della luna o della stazione in cui ti trovi. Attivo per impostazione.",
+      "PlanetQuestsMode": "Dettagliato elenca le missioni locali e si adatta fino al massimo delle missioni del pianeta. Semplice tiene la scheda della sola missione seguita. Compatto delle missioni vale per lo stile scelto: Dettagliato usa la striscia compatta, Semplice usa la striscia compatta classica.",
+      "PlanetQuestsMax": "Quante missioni locali mostra la modalità Dettagliato prima della riga altro. Dettagliato si adatta fino a questo numero."
     },
     "line": {
       "_qmkeys": "Clicca un chip tasto per assegnarlo.",
@@ -601,7 +604,10 @@
       "DlgVisible": "Quante risposte si vedono insieme.",
       "DlgButtonBar": "Suggerimenti dei tasti sotto la scheda dialogo.",
       "_cmpok": "Non è stato trovato nessun altro componente di sottotitoli o dialoghi.",
-      "modban": "Questo componente è elencato nell'installatore di Horizon UI."
+      "modban": "Questo componente è elencato nell'installatore di Horizon UI.",
+      "PlanetQuests": "Mostra le missioni locali di questo pianeta, luna o stazione.",
+      "PlanetQuestsMode": "Dettagliato o semplice.",
+      "PlanetQuestsMax": "Missioni locali prima della riga altro."
     }
   },
   "hud": {
@@ -1057,7 +1063,7 @@
       "no_preset": "NESSUN PROFILO",
       "pending_look_cancel_reverts": "Aspetto in sospeso · ANNULLA ripristina",
       "said": "DETTO",
-      "more": "ALTRO",
+      "more": "ALTRE",
       "andreja": "ANDREJA",
       "we_should_keep_moving": "Dovremmo continuare a muoverci.",
       "scan": "SCANSIONA",
@@ -1318,7 +1324,17 @@
       "hold_breath": "TRATTIENI IL RESPIRO",
       "holding_breath": "RESPIRO TRATTENUTO",
       "out_of_breath": "SENZA RESPIRO",
-      "low_o2": "O2 BASSO"
+      "low_o2": "O2 BASSO",
+      "quests": "MISSIONI",
+      "local": "LOCALI",
+      "faction": "FAZIONE",
+      "activities": "ATTIVITA",
+      "on": "SU",
+      "expand": "ESPANDI",
+      "misc": "VARIE",
+      "more": "ALTRO",
+      "detailed": "DETTAGLIATO",
+      "simple": "SEMPLICE"
     },
     "help": {
       "horizon_font_alt": "Carattere alternativo Horizon",
