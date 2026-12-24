@@ -12264,7 +12264,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // ---- v0.23 settings window (settings_mockup.py): Exo 2 faces, theme follows CardColor / TextTone ----
       private static const HZ_VERSION:String = "0.43.5.0";   // settings schema = HZF::kVersion (0.43.5.0 since 2026-11-23: [Scanner] ScanReach; 0.43.3.0 from 2026-11-19, 0.42.0 before)
       // v0.42.0.4: movie build id (hzBuildId, and the F11 header until the DLL sends its file version). One constant.
-      private static const HZ_BUILD:String = "0.44.3.1";   // 0.43.5.0: combined TESTONLY (Quick Menu, message card, scanner)
+      private static const HZ_BUILD:String = "0.44.3.2";   // 0.43.5.0: combined TESTONLY (Quick Menu, message card, scanner)
       private static const HZ_SET_TOP:Number = 90;      // body top (head 52 + tabs 38)
       private static const HZ_SET_TGS:Array = [0.8,0.9,1,1.067,1.1,1.125,1.2,1.25,1.333,1.4,1.5,1.6];
       private static const HZ_SET_TGS_N:Array = ["0.80","0.90","1.00","1.07","1.10","1.125","1.20","1.25","1.33","1.40","1.50","1.60"];
@@ -35696,9 +35696,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // ===================== Horizon UI Scanner layer (HUD) =====================
       // ===================== Horizon UI Scanner (monoclemenu) =====================
       // ORIGINAL CODE (Horizon UI) v0.41.0. This block is spliced into the persistent HUD movie. The scanner movie
-      // is a thin host (hzs_host.as) that hides vanilla clips and bridges scanner-movie-only state. Live Monocle
-      // providers stay on this HUD movie, the same way the 0.44.2 scanner movie read them. Heading, marker
-      // percents, and scan distance update in place and never cross as a pack. apply_scanner_hooks.ps1 used
+      // is a thin host (hzs_host.as) that hides vanilla clips and bridges scanner-movie-only state. Compass,
+      // environment, location, and frequent env stay live on this HUD movie. The four Monocle providers arrive
+      // as content-change pack lines, because HUDMenu does not receive them. Heading stays live. Marker percents
+      // and scan distance ride the pack only when some other content already bumped. apply_scanner_hooks.ps1 used
       // to insert the drawing block into MonocleMenu; the HUD now owns the panels. No game script text is stored in the kit.
       // The game's clips stay on stage and keep working: they are only made transparent (alpha 0, never removed), the
       // game's button bar keeps handling every key, and every dispatch / user event / close path is the game's own code.
@@ -35706,7 +35707,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // HorizonUI.user.ini laid over (the shared reader, prefix hzs37); read when the scanner movie starts (the game makes
       // HUD ready). The HUD already holds [Scanner] in hz40Cfg, so the scanner open does not read files.
       // F11 opens from the main HUD only (never while scanning), so a save always lands before the next open.
-      private static const HZS_VERSION:String = "0.44.3.1";   // 0.43.5.0: the scanner movie's build version (= the DLL file version); bump here only
+      private static const HZS_VERSION:String = "0.44.3.2";   // 0.43.5.0: the scanner movie's build version (= the DLL file version); bump here only
       private static const HZS_LRG:Boolean = HZ_SCALE > 1;
       private static const HZS_SCALE:Number = HZS_LRG ? 1.07 : 1;
       // design tokens 0.3.1 (exotic purple added in v0.40)
@@ -35801,6 +35802,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private var hzsHostHoldY:Number = 0;
       private var hzsHostPaKey:String = "";
       private var hzsHostBtnKey:String = "";
+      private var hzsHostMdKey:String = "";
+      private var hzsHostFdKey:String = "";
+      private var hzsHostPdKey:String = "";
+      private var hzsHostRdKey:String = "";
       private var hzsProvOn:Boolean = false;
       private var hzsTrTf:TextField = null;      // one translation field, reused for the HUD session
       private var hzsMeas:Sprite = null;         // one measure sprite, reused instead of throwaway probes
@@ -36120,6 +36125,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzsHostHoldOk = false;
          this.hzsHostPaKey = "";
          this.hzsHostBtnKey = "";
+         this.hzsHostMdKey = "";
+         this.hzsHostFdKey = "";
+         this.hzsHostPdKey = "";
+         this.hzsHostRdKey = "";
          this.hzsCmp = null;
          this.hzsEnv = null;
          this.hzsFx = null;
@@ -36136,10 +36145,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          return this.hzsScanOn && !this.hzsHostLive;
       }
-      // Purpose: apply one scanner-movie bridge pack. Live provider objects stay on this HUD movie.
-      // Motion fields are ignored if an older pack still carries them. A motion-only change never arrives here.
+      // Purpose: apply one scanner-movie bridge pack. Compass and environment stay live on this HUD movie.
+      // Monocle card lines are applied only when that line changed. A motion-only change never arrives here.
       // Inputs: the pack string. Outputs: true when the pack was applied; false when the layer is closed or the pack is not ours.
-      // Dependencies: hzsHostParse. Author: Moragar. Last modified: 2026-12-23.
+      // Dependencies: hzsHostParse. Author: Moragar. Last modified: 2026-12-24.
       public function hzHudScanPack(s:String) : Boolean
       {
          try
@@ -36156,6 +36165,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var paLine:String = null;
             var btnLine:String = null;
             var holdLine:String = null;
+            var mdLine:String = null;
+            var fdLine:String = null;
+            var pdLine:String = null;
+            var rdLine:String = null;
             var card:Boolean = !this.hzsHostLive;
             var lines:Array = String(s).split("\n");
             var i:int = 1;
@@ -36190,6 +36203,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                   }
                   else if(k == "flash") { if(v == "1" && this.hzsC != null && int(this.hzsC.ScanCompleteFlash) == 1) { this.hzsFlashT = getTimer(); card = true; } }
                   else if(k == "font") { if(v != null && v.length > 0) { this.hzsGameFont = v; } }
+                  else if(k == "md") { mdLine = v; }
+                  else if(k == "fd") { fdLine = v; }
+                  else if(k == "pd") { pdLine = v; }
+                  else if(k == "rd") { rdLine = v; }
                   else if(k == "pa") { paLine = v; }
                   else if(k == "btn") { btnLine = v; }
                   else if(k == "hold") { holdLine = v; }
@@ -36203,6 +36220,43 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                card = true;
             }
             if(holdLine != null) { this.hzsHudHold(holdLine); }
+            if(mdLine != null && mdLine != this.hzsHostMdKey)
+            {
+               this.hzsHostMdKey = mdLine;
+               this.hzsMD = this.hzsHostParse(mdLine) as Object;
+               this.hzsGot.md = this.hzsMD != null ? 1 : 0;
+               card = true;
+            }
+            if(fdLine != null && fdLine != this.hzsHostFdKey)
+            {
+               this.hzsHostFdKey = fdLine;
+               this.hzsFD = this.hzsHostParse(fdLine) as Object;
+               this.hzsGot.fd = this.hzsFD != null ? 1 : 0;
+               card = true;
+               try
+               {
+                  var dm:int = this.hzsFD != null ? int(this.hzsFD.iScanDistance) : -1;
+                  if(dm != this.hzsFDDist)
+                  {
+                     this.hzsFDDist = dm;
+                     if(uint(this.hzsPickType()) == this.hzsPickNpc()) { this.hzsAimApply(); }
+                  }
+               }
+               catch(eFd:Error) { }
+            }
+            if(pdLine != null && pdLine != this.hzsHostPdKey)
+            {
+               this.hzsHostPdKey = pdLine;
+               this.hzsPD = this.hzsHostParse(pdLine) as Object;
+               this.hzsGot.pd = this.hzsPD != null ? 1 : 0;
+            }
+            if(rdLine != null && rdLine != this.hzsHostRdKey)
+            {
+               this.hzsHostRdKey = rdLine;
+               this.hzsRD = this.hzsHostParse(rdLine) as Object;
+               this.hzsGot.rd = this.hzsRD != null ? 1 : 0;
+               card = true;
+            }
             this.hzsHostLive = true;
             if(pickN != this.hzsHostPickN || closeN != this.hzsHostClose || socN != this.hzsHostSoc || btyN != this.hzsHostBty || bacN != this.hzsHostBac || selN != this.hzsHostSel || arcN != this.hzsHostArc) { card = true; }
             if(paLine != null && paLine != this.hzsHostPaKey)
@@ -36355,44 +36409,40 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          try { BSUIDataManager.Subscribe(n,f); } catch(e:Error) { }
       }
-      // Purpose: subscribe the HUD movie to the same named providers the 0.44.2 scanner movie used.
-      // BSUIDataManager is process-wide: HUDMenu already receives HudCompassData and LocalEnvironmentData.
-      // Inputs: none. Outputs: live provider objects on this movie. Author: Moragar. Last modified: 2026-12-23.
+      // Purpose: subscribe the HUD movie to the five providers HUDMenu already owns.
+      // MonocleMenuData, MonocleMenuFreqData, MonoclePickRefData, and MonocleKnownResourcesData
+      // stay on the scanner movie. HUDMenu does not receive those payloads.
+      // Inputs: none. Outputs: live HUD provider objects on this movie. Author: Moragar. Last modified: 2026-12-24.
       private function hzsHudProv() : void
       {
          if(this.hzsProvOn) { return; }
          this.hzsProvOn = true;
-         this.hzsSub("MonocleMenuData",this.hzsOnMD);
-         this.hzsSub("MonocleMenuFreqData",this.hzsOnFD);
-         this.hzsSub("MonoclePickRefData",this.hzsOnPD);
-         this.hzsSub("MonocleKnownResourcesData",this.hzsOnRD);
-         this.hzsSub("MonocleEventsData",this.hzsOnEv);
          this.hzsSub("LocalEnvironmentData",this.hzsOnEnv);
          this.hzsSub("EnvironmentEffectsData",this.hzsOnFx);
          this.hzsSub("HUDLocationData",this.hzsOnLoc);
          this.hzsSub("LocalEnvData_Frequent",this.hzsOnEnvF);
          this.hzsSub("HudCompassData",this.hzsOnCmp);
       }
-      // Purpose: read the current provider objects when the scanner opens, in case an event already fired.
-      // Inputs: none. Outputs: the same stores the live handlers write. Author: Moragar. Last modified: 2026-12-23.
+      // Purpose: read the current HUD provider objects when the scanner opens, in case an event already fired.
+      // Inputs: none. Outputs: the same stores the live handlers write. Author: Moragar. Last modified: 2026-12-24.
       private function hzsHudPeek() : void
       {
-         this.hzsHudTake("MonocleMenuData",this.hzsOnMD);
-         this.hzsHudTake("MonocleMenuFreqData",this.hzsOnFD);
-         this.hzsHudTake("MonoclePickRefData",this.hzsOnPD);
-         this.hzsHudTake("MonocleKnownResourcesData",this.hzsOnRD);
          this.hzsHudTake("LocalEnvironmentData",this.hzsOnEnv);
          this.hzsHudTake("EnvironmentEffectsData",this.hzsOnFx);
          this.hzsHudTake("HUDLocationData",this.hzsOnLoc);
          this.hzsHudTake("LocalEnvData_Frequent",this.hzsOnEnvF);
          this.hzsHudTake("HudCompassData",this.hzsOnCmp);
       }
+      // Purpose: hand the filled payload to a listener. GetDataFromClient returns the shuttle, not the payload.
+      // Inputs: provider name and the listener already subscribed. Outputs: one listener call when the payload is ready.
+      // Dependencies: BSUIDataManager.GetDataFromClient. Author: Moragar. Last modified: 2026-12-24.
       private function hzsHudTake(n:String, f:Function) : void
       {
          try
          {
             var p:Object = BSUIDataManager.GetDataFromClient(n,false) as Object;
-            if(p != null) { f({"data":p}); }
+            if(p == null || !Boolean(p.dataReady) || p.data == null) { return; }
+            f(new FromClientDataEvent(p));
          }
          catch(e0:Error) { }
       }
@@ -39833,6 +39883,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzs37N.length > 0 && this.hzs37Step == 0) { this.hzs37Q = this.hzs37N; this.hzs37N = []; this.hzs37Begin(); }
       }
       // =================== end shared settings reader ===================
+
+
 
 
 

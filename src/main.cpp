@@ -2118,7 +2118,7 @@ namespace HZ
 	// Purpose: one log line for this scanner open. Later frames stay quiet.
 	// Inputs: hud 1 when the HUD accepted the pack, 0 when the open ended without that accept.
 	// Outputs: one HorizonUI.log line with pack length and whether planet or target data was present.
-	// Author: Moragar. Last modified: 2026-12-20.
+	// Author: Moragar. Last modified: 2026-12-24.
 	void ScanPackOpenLog(int a_hud)
 	{
 		if (g_scanPackLogged.exchange(true, std::memory_order_acq_rel)) return;
@@ -2166,7 +2166,7 @@ namespace HZ
 
 	// Purpose: read the thin scanner host snapshot. Runs only on MonocleMenu AdvanceFrame.
 	// Inputs: the live MonocleMenu document. Outputs: g_scanHostPack when the revision changed.
-	// Author: Moragar. Last modified: 2026-12-20.
+	// Author: Moragar. Last modified: 2026-12-24.
 	void ScanHostPull()
 	{
 		auto ui = RE::UI::GetSingleton();
@@ -2189,12 +2189,15 @@ namespace HZ
 			g_scanHostRev = nowRev;
 			g_scanHostRevPub.store(nowRev, std::memory_order_release);
 			g_scanHostHave.store(true, std::memory_order_release);
+			// Record the open-log stats before need-push, so the HUD worker cannot
+			// accept this pack and print len=0 from a reset that has not been filled.
+			if (!g_scanPackHave.load(std::memory_order_relaxed)) {
+				g_scanPackLen.store(static_cast<int>(snap.size()), std::memory_order_relaxed);
+				g_scanPackMd.store(ScanPackHasObject(snap, "md") ? 1 : 0, std::memory_order_relaxed);
+				g_scanPackPa.store((ScanPackHasObject(snap, "pa") || ScanPackHasObject(snap, "pd")) ? 1 : 0, std::memory_order_relaxed);
+				g_scanPackHave.store(true, std::memory_order_release);
+			}
 			g_scanHostNeedPush.store(g_scanHostRev != g_scanHostSent, std::memory_order_release);
-		}
-		if (!g_scanPackHave.exchange(true, std::memory_order_acq_rel)) {
-			g_scanPackLen.store(static_cast<int>(snap.size()), std::memory_order_relaxed);
-			g_scanPackMd.store(ScanPackHasObject(snap, "md") ? 1 : 0, std::memory_order_relaxed);
-			g_scanPackPa.store((ScanPackHasObject(snap, "pa") || ScanPackHasObject(snap, "pd")) ? 1 : 0, std::memory_order_relaxed);
 		}
 	}
 
