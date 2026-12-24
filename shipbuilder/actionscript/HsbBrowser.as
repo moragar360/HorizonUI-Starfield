@@ -162,6 +162,9 @@ package
       // Stat ids the game marks bPercentage: cached and compared in percent, shown with "%".
       private var statPct:Object;
       private var previewId:String = "";
+      // The form id the game last previewed. previewId is the part the card shows,
+      // and a feed can set that without the game sending a preview.
+      private var nativePreviewId:String = "";
       private var selId:String = "";
       private var nativeSel:String = "";
       private var flat:Array;
@@ -269,6 +272,10 @@ package
       // Category changes Horizon has sent since this palette show opened. Probe
       // only: 0 on the first list means Horizon had not touched the ring yet.
       private var catsThisShow:int = 0;
+      // The last ring a lap read to its end. A later Add reuses it when the open
+      // tab, its neighbors, and its part counts still match, so the category bar
+      // is not walked again. A narrowed or renamed ring does not match.
+      private var savedRing:Object = null;
       // Saved row waiting for the part menu once its UsePart selection lands.
       private var menuForm:String = "";
       private var menuRow:Object = null;
@@ -477,6 +484,14 @@ package
       public function HsbBrowser(param1:HsbKit, param2:HorizonShipBuilder)
       {
          super(param1,"HsbBrowser");
+         // The ship editor's under-the-pointer test treats a topmost object that is
+         // not a button as the ship, so a held part snaps to whatever sits under the
+         // parts window. Vanilla list rows are buttons because the list adds mouse
+         // handlers. Horizon rows take no mouse listener, so the browser itself
+         // answers that test. The hand cursor stays off, the card is unchanged, and
+         // presses still come from the DLL feed.
+         this.buttonMode = true;
+         this.useHandCursor = false;
          this.hsb = param2;
          this.rows = [];
          this.ring = {};
@@ -672,9 +687,13 @@ package
             return;
          }
          this.data = param1;
+         // Vanilla Update runs before this handler and selects the start row while
+         // the list is visible, so that row is the preview the game just made.
+         if(Boolean(param1.bShowWidget)) { this.noteNativePreview(); }
          if(!Boolean(param1.bShowWidget))
          {
             this.previewId = "";
+            this.nativePreviewId = "";
             this.nativeSel = "";
             this.nativeSelNum = 0;
             this.endKeys("hidden");
@@ -771,6 +790,7 @@ package
                // lap waits until that command has finished.
                if(this.hsb.debugging) { this.hsb.note("CATEGORIES ring renamed index=" + this.catIndex + " now=" + this.nativeName + " during=" + (this.cmdKind.length > 0 ? this.cmdKind : (this.sessionHold ? "hold" : "view"))); }
                this.endLap("ring changed");
+               this.savedRing = null;
                this.clearRing();
                this.noteRing(this.catIndex,this.nativeName,this.tabCount,lockedHere);
                this.lapWanted = true;
@@ -787,12 +807,19 @@ package
          // landing that came inside that call has already been built.
          if(this.lap != null)
          {
+            // The lap builds no window, and it does record each tab's parts so a
+            // stale parent name can be matched to the live tab that lists them.
+            this.noteNative(list);
             if(this.lapStep()) { this.inParts = false; this.invalidate(); return; }
             // The lap ended on this tab. A click that was waiting for it goes on.
             if(this.retryJump()) { this.inParts = false; this.invalidate(); return; }
          }
          else if(this.jumpLanding()) { this.inParts = false; this.invalidate(); return; }
-         else if(this.lapWanted && this.cmdKind != "use" && this.startLap()) { this.inParts = false; this.invalidate(); return; }
+         else if(this.lapWanted && this.cmdKind != "use")
+         {
+            if(this.restoreRing()) { this.lapWanted = false; }
+            else if(this.startLap()) { this.inParts = false; this.invalidate(); return; }
+         }
          // A part pick, or a refresh of the category the game was left on, fills the
          // catalog and does not replace the window. The player moving the category
          // (Q / T) is a different index with no command in flight, and that list is shown.
@@ -1555,10 +1582,11 @@ package
             ids[String(this.rows[i].id)] = true;
             i++;
          }
+         var order:Array = this.cacheTabsLiveFirst();
          var t:int = 0;
-         while(t < this.partCacheTabs.length)
+         while(t < order.length)
          {
-            var tab:String = String(this.partCacheTabs[t]);
+            var tab:String = String(order[t]);
             var block:Object = this.partCache[tab];
             var saved:Array = block != null ? block.rows as Array : null;
             if(tab != this.tabName && saved != null)
@@ -2546,6 +2574,16 @@ package
             // Vanilla placement follows the game list. While the window is held,
             // Accept places the row the window has selected.
             if(this.sessionHold && this.selId.length > 0) { this.placeVisible(this.selId); return true; }
+            // The game's list places its selected part on this release. Preview
+            // that form first: the feed can leave it selected without a preview.
+            var placeId:String = "";
+            try
+            {
+               var placeList:Object = this.nativeList();
+               placeId = this.entryId(placeList != null ? placeList.selectedEntry : null);
+            }
+            catch(errPlace:Error) { placeId = ""; }
+            if(placeId.length > 0) { this.previewForPlace(placeId); }
             return false;
          }
          if(taken || this.hsb.acceptBusy()) { return true; }
@@ -4216,7 +4254,15 @@ package
             this.nativeSel = param1;
             this.nativeSelNum = formNum(param1);
             this.previewId = param1;
-            if(int(list.selectedIndex) != j) { list.selectedIndex = j; }
+            var changed:Boolean = int(list.selectedIndex) != j;
+            if(changed) { list.selectedIndex = j; }
+            // The list sends its own preview only when the selection changes and
+            // the list is visible. A feed can leave this row selected with the
+            // list hidden, so that change never happens. Place then has to send
+            // the preview itself, or select promotes the row the game previewed
+            // when the list opened.
+            if(changed && Boolean(list.visible)) { this.nativePreviewId = param1; }
+            else if(this.nativePreviewId != param1) { this.previewById(param1); }
             this.notePick(param1,"list");
             // The part looked at is this one now, not a Moved-here row picked earlier.
             this.movedSel = "";
@@ -4228,25 +4274,75 @@ package
          this.invalidate();
       }
 
+      // Purpose: remember the form the game list is standing on after vanilla
+      //    Update. Update runs first and selects that row while the list is
+      //    visible, so the game has previewed it. A later feed can move the
+      //    selection with the list hidden and leave this preview in place.
+      // Inputs: none. Outputs: nativePreviewId. Dependencies: nativeList.
+      //    Called from onParts when the palette is shown. Not per frame.
+      private function noteNativePreview():void
+      {
+         var list:Object = this.nativeList();
+         var id:String = "";
+         try { id = list != null ? this.entryId(list.selectedEntry) : ""; }
+         catch(err:Error) { id = ""; }
+         this.nativePreviewId = id;
+      }
+
+      // Purpose: send the game's own preview event for one form id.
+      // Inputs: the form id. Outputs: one ShipEditor_PreviewShipPart. The only
+      //    send site, so a hover and a Place use the same payload.
+      // Dependencies: hsb.send. Not per frame.
+      private function sendPreview(param1:String):void
+      {
+         this.hsb.send("ShipEditor_PreviewShipPart",{"uFormID":uint(formNum(param1))});
+      }
+
       // Purpose: preview a listed part the game list cannot select.
       // Inputs: the form id of a row on the open list. Outputs: one
       //    ShipEditor_PreviewShipPart with that form id, the event and payload the
       //    game's own list sends for a selection. Sent once per id: a repeat for
       //    the id already previewed does nothing. Not in upgrade mode: the upgrade
       //    list goes through the game's own handlers only. Not while the lap runs.
-      // Dependencies: hsb.send, notePick. Not per frame.
-      // Author: Moragar. Last modified: 2026-12-08.
+      //    Place does not use this path: Place always previews, because
+      //    nativePreviewId can name a row SetSelectedIndex never previewed.
+      // Dependencies: sendPreview, notePick. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-23.
       private function previewById(param1:String):void
       {
          if(this.lap != null) { return; }
-         if(this.upgrade || (this.previewId == param1 && this.selId == param1)) { return; }
+         if(this.upgrade || this.nativePreviewId == param1) { return; }
          if(this.data == null || !Boolean(this.data.bShowWidget)) { return; }
          this.selId = param1;
          this.previewId = param1;
+         this.nativePreviewId = param1;
          this.notePick(param1,"id");
-         this.hsb.send("ShipEditor_PreviewShipPart",{"uFormID":uint(formNum(param1))});
+         this.sendPreview(param1);
          if(this.hsb.debugging) { this.hsb.note("SELECT by id " + param1); }
          this.invalidate();
+      }
+
+      // Purpose: preview the exact part Place is about to select.
+      // Inputs: the form id being placed. Outputs: one ShipEditor_PreviewShipPart
+      //    for that form, sent even when nativePreviewId already names it.
+      //    SetSelectedIndex fires no change when the index stays put, and a feed
+      //    can select while the list is hidden, so the cached id is not proof the
+      //    game previewed this form. Select promotes the current preview, so Place
+      //    sends the preview itself immediately before Selected. Not in upgrade
+      //    mode, and not while the lap runs or the palette is hidden.
+      // Dependencies: sendPreview, notePick. Runs on a Place only. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-23.
+      private function previewForPlace(param1:String):void
+      {
+         if(this.lap != null || this.upgrade) { return; }
+         if(this.data == null || !Boolean(this.data.bShowWidget)) { return; }
+         if(param1.length == 0) { return; }
+         this.selId = param1;
+         this.previewId = param1;
+         this.nativePreviewId = param1;
+         this.notePick(param1,"place");
+         this.sendPreview(param1);
+         if(this.hsb.debugging) { this.hsb.note("PLACE preview " + param1); }
       }
 
       // Purpose: where a form id sits in the game list. Inputs: the list and the id.
@@ -4323,6 +4419,9 @@ package
             catch(err:Error) { held = ""; }
             if(held == param1)
             {
+               // Select promotes the current preview. The cached id is not proof
+               // the game previewed this form, so Place always sends it first.
+               self.previewForPlace(param1);
                try { self.palette().onListEntrySelected(); }
                catch(err2:Error) { self.hsb.note("PLACE fault " + err2.errorID); }
                return;
@@ -4332,6 +4431,7 @@ package
                self.hsb.note("PLACE skipped, the upgrade list stands on another entry");
                return;
             }
+            self.previewForPlace(param1);
             self.notePick(param1,"id");
             self.hsb.send("ShipEditor_SelectedShipPart",{"uFormID":uint(formNum(param1))});
             if(self.hsb.debugging) { self.hsb.note("PLACE by id, the game list stood on another entry"); }
@@ -4885,10 +4985,15 @@ package
          this.previewId = param1;
          try
          {
-            if(int(list.selectedIndex) != j) { list.selectedIndex = j; }
+            var changed:Boolean = int(list.selectedIndex) != j;
+            if(changed) { list.selectedIndex = j; }
+            if(changed && Boolean(list.visible)) { this.nativePreviewId = param1; }
+            else if(!this.upgrade && this.nativePreviewId != param1) { this.previewById(param1); }
             if(param2)
             {
                var held:String = this.entryId(list.selectedEntry);
+               // Place always previews the form it is about to select.
+               this.previewForPlace(param1);
                if(held == param1) { this.palette().onListEntrySelected(); }
                else if(!this.upgrade) { this.hsb.send("ShipEditor_SelectedShipPart",{"uFormID":uint(formNum(param1))}); }
             }
@@ -5046,6 +5151,11 @@ package
             e.count = param3;
             e.locked = param4;
          }
+         if(this.data != null)
+         {
+            e.next = this.menuTab(this.data.sNextCategoryName);
+            e.prev = this.menuTab(this.data.sPrevCategoryName);
+         }
          return true;
       }
 
@@ -5076,6 +5186,225 @@ package
       private function ringIndexOf(param1:String):int
       {
          return this.ringFirst.hasOwnProperty(param1) ? int(this.ringFirst[param1]) : -1;
+      }
+
+      // Purpose: keep the ring a lap just closed. Inputs: the live ring tables.
+      // Outputs: savedRing, copied so a later clearRing does not erase it.
+      // Dependencies: ringClosed. Once per closed lap. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-22.
+      private function rememberRing():void
+      {
+         if(!this.ringClosed || this.ringList.length == 0) { return; }
+         var ring:Object = {};
+         var list:Array = [];
+         var i:int = 0;
+         while(i < this.ringList.length)
+         {
+            var src:Object = this.ringList[i];
+            var e:Object = {"index":int(src.index),"name":String(src.name),"count":int(src.count),"locked":int(src.locked),"twin":src.twin == true,"next":src.next != null ? String(src.next) : "","prev":src.prev != null ? String(src.prev) : ""};
+            ring[int(e.index)] = e;
+            list.push(e);
+            i++;
+         }
+         var forms:Object = {};
+         var key:String;
+         for(key in this.idxByForm) { forms[key] = this.idxByForm[key]; }
+         var parts:Object = {};
+         for(key in this.idxByPart) { parts[key] = this.idxByPart[key]; }
+         var first:Object = {};
+         for(key in this.ringFirst) { first[key] = this.ringFirst[key]; }
+         this.savedRing = {"ring":ring,"list":list,"first":first,"forms":forms,"parts":parts,"total":this.ringList.length};
+      }
+
+      // Purpose: reuse the saved ring when this Add opened on the same ring.
+      // Inputs: the open tab the game just reported. Outputs: true when the saved
+      //    ring was restored and no lap is needed. The open name, neighbors, part
+      //    count and locked count must match the saved tab at this index.
+      // Dependencies: savedRing, menuTab. Once per palette show. Not per frame.
+      // Author: Moragar. Last modified: 2026-12-22.
+      private function restoreRing():Boolean
+      {
+         if(this.savedRing == null || this.upgrade || this.data == null) { return false; }
+         var saved:Object = this.savedRing.ring[this.catIndex];
+         if(saved == null || String(saved.name) != this.nativeName) { return false; }
+         if(int(saved.count) != this.tabCount || int(saved.locked) != this.tabLocked) { return false; }
+         var next:String = this.menuTab(this.data.sNextCategoryName);
+         var prev:String = this.menuTab(this.data.sPrevCategoryName);
+         if(String(saved.next) != next || String(saved.prev) != prev) { return false; }
+         // Copy the snapshot. noteRing writes count and neighbors into the live
+         // entry, and a shared object would change the saved ring under the next check.
+         var ring:Object = {};
+         var list:Array = [];
+         var i:int = 0;
+         while(i < this.savedRing.list.length)
+         {
+            var src:Object = this.savedRing.list[i];
+            var e:Object = {"index":int(src.index),"name":String(src.name),"count":int(src.count),"locked":int(src.locked),"twin":src.twin == true,"next":src.next != null ? String(src.next) : "","prev":src.prev != null ? String(src.prev) : ""};
+            ring[int(e.index)] = e;
+            list.push(e);
+            i++;
+         }
+         var forms:Object = {};
+         var parts:Object = {};
+         var first:Object = {};
+         var key:String;
+         for(key in this.savedRing.forms) { forms[key] = this.savedRing.forms[key]; }
+         for(key in this.savedRing.parts) { parts[key] = this.savedRing.parts[key]; }
+         for(key in this.savedRing.first) { first[key] = this.savedRing.first[key]; }
+         this.ring = ring;
+         this.ringList = list;
+         this.ringFirst = first;
+         this.idxByForm = forms;
+         this.idxByPart = parts;
+         this.ringClosed = true;
+         this.catTotal = int(this.savedRing.total);
+         this.tileGen++;
+         this.retireStaleTabs();
+         if(this.hsb.debugging) { this.hsb.note("CATEGORIES ring reused tabs=" + this.ringList.length + " catsent=" + this.catsThisShow); }
+         return true;
+      }
+
+      // Purpose: cache tabs with the live ring first. Inputs: none. Outputs: tab
+      //    names, live ring tabs before leftover cache tabs, so a form id listed
+      //    on a live split tab is not claimed by a stale parent name.
+      // Dependencies: ringList, partCacheTabs. Called when a pool or Find is built.
+      // Author: Moragar. Last modified: 2026-12-22.
+      private function cacheTabsLiveFirst():Array
+      {
+         var out:Array = [];
+         var seen:Object = {};
+         var i:int = 0;
+         while(i < this.ringList.length)
+         {
+            var name:String = String(this.ringList[i].name);
+            if(this.partCache[name] != null && seen[name] != true)
+            {
+               seen[name] = true;
+               out.push(name);
+            }
+            i++;
+         }
+         i = 0;
+         while(i < this.partCacheTabs.length)
+         {
+            var tab:String = String(this.partCacheTabs[i]);
+            if(seen[tab] != true)
+            {
+               seen[tab] = true;
+               out.push(tab);
+            }
+            i++;
+         }
+         return out;
+      }
+
+      // Purpose: the live ring index whose saved list holds this form id.
+      // Inputs: the form id. Outputs: the index, or -1. Dependencies: ringList, partCache.
+      // Author: Moragar. Last modified: 2026-12-22.
+      private function liveIndexForForm(param1:String):int
+      {
+         var i:int = 0;
+         while(i < this.ringList.length)
+         {
+            var name:String = String(this.ringList[i].name);
+            var block:Object = this.partCache[name];
+            if(block != null && block.byId != null && block.byId[param1] != null) { return int(this.ringList[i].index); }
+            i++;
+         }
+         return -1;
+      }
+
+      // Purpose: drop stale cache rows that a live ring tab now lists.
+      // Inputs: the closed ring and the saved lists. Outputs: a cache tab whose
+      //    exact name is absent from the ring loses each row a same-base live tab
+      //    holds. An emptied stale tab is removed. A part no live tab lists stays,
+      //    so a narrowed Attach ring can still say that tab is not offered.
+      // Dependencies: ringIndexOf, sameCategory, saveCacheTab. Once per closed lap.
+      // Author: Moragar. Last modified: 2026-12-22.
+      private function retireStaleTabs():void
+      {
+         if(!this.ringClosed) { return; }
+         var t:int = this.partCacheTabs.length - 1;
+         while(t >= 0)
+         {
+            var tab:String = String(this.partCacheTabs[t]);
+            if(this.ringIndexOf(tab) < 0)
+            {
+               var block:Object = this.partCache[tab];
+               var rows:Array = block != null ? block.rows as Array : null;
+               if(rows != null)
+               {
+                  var kept:Array = [];
+                  var byId:Object = {};
+                  var i:int = 0;
+                  var moved:Boolean = false;
+                  while(i < rows.length)
+                  {
+                     var id:String = String(rows[i].id);
+                     var live:int = this.liveIndexForForm(id);
+                     var liveName:String = live >= 0 && this.ring[live] != null ? String(this.ring[live].name) : "";
+                     if(live >= 0 && sameCategory(liveName,tab))
+                     {
+                        this.tabByForm[id] = liveName;
+                        moved = true;
+                     }
+                     else
+                     {
+                        byId[id] = kept.length;
+                        kept.push(rows[i]);
+                     }
+                     i++;
+                  }
+                  if(moved)
+                  {
+                     block.rows = kept;
+                     block.byId = byId;
+                     if(kept.length == 0)
+                     {
+                        delete this.partCache[tab];
+                        this.partCacheTabs.splice(t,1);
+                     }
+                     else { this.saveCacheTab(tab); }
+                     this.partCacheN = this.countCacheRows();
+                     this.reachPool = null;
+                  }
+               }
+            }
+            t--;
+         }
+      }
+
+      private function countCacheRows():int
+      {
+         var n:int = 0;
+         var t:int = 0;
+         while(t < this.partCacheTabs.length)
+         {
+            var rows:Array = this.partCache[String(this.partCacheTabs[t])].rows as Array;
+            if(rows != null) { n += rows.length; }
+            t++;
+         }
+         return n;
+      }
+
+      // Purpose: write one saved tab. Inputs: the tab name. Outputs: one partsave.
+      //    The plugin writes the file later. Dependencies: hsb.callDll.
+      // Author: Moragar. Last modified: 2026-12-22.
+      private function saveCacheTab(param1:String):void
+      {
+         var block:Object = this.partCache[param1];
+         if(block == null) { return; }
+         var rows:Array = block.rows as Array;
+         var lines:Array = ["T\t" + param1 + "\t" + String(block.stat)];
+         var i:int = 0;
+         while(rows != null && i < rows.length)
+         {
+            var s:Object = rows[i];
+            var stat:Number = Number(s.stat1);
+            lines.push(String(s.id) + "\t" + String(s.name) + "\t" + (isNaN(stat) ? "" : String(stat)) + "\t" + int(s.variants) + "\t" + (Boolean(s.disabled) ? "1" : "0"));
+            i++;
+         }
+         this.hsb.callDll("partsave",lines.join("\n"));
       }
 
       // Purpose: remember where a twin's parts are. Two tabs can share a name, and a
@@ -5120,6 +5449,9 @@ package
          this.holdIndex = -1;
          this.dropCommand();
          this.endLap("hidden");
+         // A lap that finished stays available for the next Add. An unfinished
+         // lap is not saved, and the next show reads the ring again.
+         if(this.ringClosed) { this.rememberRing(); }
          this.clearRing();
          this.clearJump();
          this.jumpHint = "";
@@ -5274,6 +5606,8 @@ package
             this.endLap("closed");
             this.ringClosed = true;
             this.catTotal = this.ringList.length;
+            this.rememberRing();
+            this.retireStaleTabs();
             return false;
          }
          if(home || lap.seen[this.catIndex] == true)
@@ -6032,11 +6366,12 @@ package
          var named:Object = {};
          var i:int = 0;
          if(this.partCacheN > 0) { this.askPoolMakers(); }
+         var order:Array = this.cacheTabsLiveFirst();
          var t:int = 0;
          var ids:Object = {};
-         while(t < this.partCacheTabs.length && hits.length < 48)
+         while(t < order.length && hits.length < 48)
          {
-            var cacheTab:String = String(this.partCacheTabs[t]);
+            var cacheTab:String = String(order[t]);
             var cacheRows:Array = this.partCache[cacheTab].rows as Array;
             var c:int = 0;
             while(c < cacheRows.length && hits.length < 48)
@@ -6216,6 +6551,13 @@ package
          var listed:* = param3.length > 0 ? this.tabByForm[param3] : (key.length > 0 ? this.tabByPart[key] : null);
          var at:int = listed != null ? this.ringIndexOf(String(listed)) : -1;
          if(at >= 0) { return at; }
+         // The saved name can be a parent tab a category mod later split. The live
+         // tab that lists this form id wins over that missing name.
+         if(param3.length > 0)
+         {
+            at = this.liveIndexForForm(param3);
+            if(at >= 0) { return at; }
+         }
          at = this.ringIndexOf(param1);
          if(at >= 0 || param3.length > 0) { return at; }
          if(key.length > 0 && sameCategory(this.tabName,param1) && this.partHere(param2)) { return this.catIndex; }

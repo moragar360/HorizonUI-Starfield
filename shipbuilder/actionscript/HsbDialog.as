@@ -60,6 +60,11 @@ package
       public function HsbDialog(param1:HsbKit, param2:HorizonShipBuilder, param3:String, param4:String)
       {
          super(param1,"HsbDialog");
+         // Place part is chosen on this menu, over the same ship the browser covers.
+         // The menu answers the editor's button test the same way the browser does,
+         // with no mouse listener and no hand cursor.
+         this.buttonMode = true;
+         this.useHandCursor = false;
          this.hsb = param2;
          this.kind = param3;
          this.title = param4;

@@ -255,8 +255,9 @@ inline PointerCall PointerEdge(bool press, bool release, bool wheel, bool inside
 // pointer at the panel edge, so Settings, pills and the engine's under-the-pointer test
 // would see a stale point while Horizon's own feed still highlighted a row. Presses and
 // the wheel over published rectangles stay swallowed. 3D hover isolation stays on the
-// Scaleform layer: each Horizon box is a mouse target, and a scrim covers the stage while
-// a popup is open. Both of those tests need the live cursor.
+// Scaleform layer: the parts browser, the part menu and the popup sheet answer the
+// editor as buttons, and a scrim covers the stage while a popup is open. Those tests
+// need the live cursor.
 inline PointerCall MoveEdge()
 {
 	PointerCall call;
@@ -444,9 +445,13 @@ struct RawMouseCall {
 // Inputs: the record's button flags (two bits per button: press, then release, for five
 //    buttons; then the wheels), whether a popup, text field or Arrange holds every press,
 //    whether the pointer is in the swallow area, and the buttons whose raw press was eaten
-//    (bit per button). Rules: while Horizon holds every press, a press or wheel step in the
-//    area is kept from the game; a release follows its press. A record that mixes kept and
-//    passed edges goes to the game whole, and its presses count as the game's.
+//    (bit per button). Rules: a press in the swallow area is kept from the game, including
+//    a press on the parts browser while no popup is open. The game reads buttons from raw
+//    input, so a swallowed window press alone still left the pick click as the editor's
+//    place click. A release follows its press, also after the palette closes and the
+//    browser leaves the swallow area. A wheel step is kept only while Horizon holds every
+//    press. Motion never comes here. A record that mixes kept and passed edges goes to the
+//    game whole, and its presses count as the game's.
 inline RawMouseCall RawMouseEdge(unsigned flags, bool modal, bool inside, unsigned held)
 {
 	RawMouseCall call;
@@ -458,7 +463,8 @@ inline RawMouseCall RawMouseEdge(unsigned flags, bool modal, bool inside, unsign
 		const unsigned bit = 1u << b;
 		if ((flags & (1u << (2 * b))) != 0) {
 			downs |= bit;
-			if (modal && inside) keep = true;
+			// modal covers a popup whose HOT line has not yet become "all".
+			if (modal || inside) keep = true;
 			else pass = true;
 		}
 		if ((flags & (2u << (2 * b))) != 0) {

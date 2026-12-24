@@ -1161,6 +1161,7 @@ scenario("Settings PANELS is divided into CARDS AND BARS and PARTS WINDOW, each 
 	expect(same(rows.filter((r) => r.h !== undefined).map((r) => r.p + ":" + r.k + ":" + r.h), ["panels:Power:CARDS AND BARS", "panels:BrowserCompact:PARTS WINDOW"]), "two rows start a section: POWER and PARTS WINDOW LAYOUT");
 	expect(rows.every((r) => r.k !== "newcat" && r.k !== "Browser"), "Settings has no New category row and no Browser starts-open row");
 	expect(same(on("place"), ["margin", "scale", "remember"]), "PLACE keeps the screen margin, the UI scale and Remember my layout (" + on("place").join(",") + ")");
+	expect(rows.every((r) => r.k !== "flight" && r.p !== "checks") && t.Settings.statics.PAGES.every((p) => p.id !== "checks"), "the locked Flight Check row and its CHECKS page are hidden");
 	expect(same(t.Hub.statics.SUBPANELS, ["BrowserCategories", "BrowserSearch", "BrowserPills"]), "the three switches use the hub's sub-panel ids");
 	for (const lrg of [false, true]) {
 		const tag = lrg ? "large-text movie: " : "";
@@ -1215,7 +1216,7 @@ scenario("Settings PANELS scrolls to the rest of PARTS WINDOW, with the wheel an
 	for (let i = 0; i < 9; i++) { s.moveSel(-1); if (!focused() && lost === "") lost = "up " + s.selAt; }
 	expect(s.selAt === 0 && s.scroll === 0 && lost === "" && settingsPage(s).caps[0].text === "CARDS AND BARS", "Up to POWER is the top of the page, with its caption");
 	// A search jump to a row below the list scrolls to it before the first paint of the page.
-	s.page = 2;
+	s.page = 1;
 	s.selAt = 0;
 	s.paint();
 	const rows = t.Settings.statics.ROWS;
@@ -4590,7 +4591,7 @@ scenario("mouse moves reach Scaleform with live stage coordinates at 1080p and 1
 	const moveCase = plugin.slice(moveAt, plugin.indexOf("case WM_LBUTTONDOWN:", moveAt));
 	expect(moveCase.indexOf("Feed(\"M M \"") >= 0 && /return false;/.test(moveCase) && moveCase.indexOf("move.eat") < 0 && moveCase.indexOf("HotContains") < 0,
 		"WM_MOUSEMOVE is fed to Horizon and then passed on, so Scaleform still updates mouseX/mouseY");
-	expect(/if \(flags == 0\) return false;/.test(plugin) && plugin.indexOf("g_mouseDown") < 0 && plugin.indexOf("RawMotionButtons") < 0,
+	expect(/if \(flags == 0\) \{[\s\S]*?NoteFreeAddMove\(\);[\s\S]*?return false;/.test(plugin) && plugin.indexOf("g_mouseDown") < 0 && plugin.indexOf("RawMotionButtons") < 0,
 		"raw mouse motion is never swallowed over a Horizon panel");
 	const moveFn = rules.slice(rules.indexOf("inline PointerCall MoveEdge()"), rules.indexOf("inline constexpr unsigned kVkBackKey"));
 	expect(/inline PointerCall MoveEdge\(\)\s*\{\s*PointerCall call;\s*call.feed = true;\s*return call;/.test(moveFn) && moveFn.indexOf("call.eat") < 0,
@@ -4660,7 +4661,7 @@ scenario("mouse moves reach Scaleform with live stage coordinates at 1080p and 1
 	expect(settings.contains2(1561, 459) === false, "the log click at 1561,459 is outside that Settings box");
 	expect(settings.contains2(1557, 459) === true && settings.contains2(810, 225) === true && settings.contains2(543, 275) === true,
 		"the findbox and settab presses from the same visit, and a point on the right edge, stay inside Settings");
-	expect(/if \(flags == 0\) return false;/.test(plugin),
+	expect(/if \(flags == 0\) \{[\s\S]*?NoteFreeAddMove\(\);[\s\S]*?return false;/.test(plugin),
 		"raw motion still returns before any HOT or capture test, so a Settings-open visit cannot eat thousands of motion packets");
 });
 

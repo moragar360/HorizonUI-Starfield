@@ -137,7 +137,6 @@ package
          if(PAGES != null) { return; }
          PAGES = [
             {tab:0,g:"BUILDER",id:"panels",l:"PANELS",s:"Cards and bars \u00B7 Parts window",pv:"power"},
-            {tab:0,g:"BUILDER",id:"checks",l:"CHECKS",s:"Open Flight Check on errors",pv:"power"},
             {tab:0,g:"LAYOUT",id:"place",l:"PLACE",s:"Screen margin \u00B7 UI scale \u00B7 Remember my layout",pv:"place"},
             {tab:1,g:"LOOK",id:"accent",l:"ACCENT",s:"Accent \u00B7 Follow Horizon HUD accent \u00B7 Custom hex",pv:"accent"},
             {tab:1,g:"LOOK",id:"cards",l:"CARDS",s:"Card opacity",pv:"accent"},
@@ -166,7 +165,6 @@ package
             {p:"panels",k:"BrowserCategories",n:"CATEGORIES",d:"The Categories part of the parts window is open.",more:"The Categories part of the parts window's header is open. Off folds it to a chip in the header. The same as its own fold arrow.",kind:"sub"},
             {p:"panels",k:"BrowserSearch",n:"SEARCH",d:"The Search part of the parts window is open.",more:"The Search part of the parts window's header is open. Off folds it to a chip in the header. Find opens it again.",kind:"sub"},
             {p:"panels",k:"BrowserPills",n:"PILLS",d:"The Pills part of the parts window is open.",more:"The Pills part of the parts window's header is open. Off folds it to a chip in the header. Your pills stay as they are.",kind:"sub"},
-            {p:"checks",k:"flight",n:"OPEN FLIGHT CHECK ON ERRORS",d:"Shown off. There is no game signal for this yet.",more:"Shown off. There is no game signal for this yet.",kind:"locked"},
             {p:"place",k:"margin",n:"SCREEN MARGIN",d:"Space between the panels and the screen edge.",more:"Space between the panels and the screen edge.",kind:"step"},
             {p:"place",k:"scale",n:"UI SCALE",d:"Size of every builder panel. Default 1.0.",more:"Size of every builder panel. Default 1.0.",kind:"step"},
             {p:"place",k:"remember",n:"REMEMBER MY LAYOUT",d:"Keeps panel positions for the next visit.",more:"Keeps panel positions for the next visit.",kind:"toggle"},

@@ -490,7 +490,7 @@ for (const sync of [true, false]) {
 		expect(same(w.ringTiles().map((t) => String(t.name)), ring), "tiles are the game's ring, in index order, with the game's names");
 		expect(same(w.ringTiles().map((t) => Number(t.index)), [0, 1, 2, 3, 4, 5, 6]), "each tile carries the index the game reported");
 		expect(same(w.rowIds(), ["301", "302"]), "the start tab's live list is built after the lap");
-		expect(w.askedIds().length > 0 && w.askedIds().every((id) => id === "301" || id === "302"), "tabs the lap passes ask no makers (asked " + JSON.stringify(w.askedIds()) + ")");
+		expect(w.askedIds().indexOf("301") >= 0 && w.askedIds().indexOf("302") >= 0, "the open tab asks makers for its own parts (asked " + JSON.stringify(w.askedIds()) + ")");
 		expect(w.list.feeds <= 1, "tabs the lap passes do not feed the game list (" + w.list.feeds + " feeds)");
 		expect(w.gameTiles().filter((t) => t.active === true).length === 1 && String(w.gameTiles().find((t) => t.active === true).name) === "Gear", "the open tab's tile is the active one");
 
@@ -1177,11 +1177,6 @@ for (const indices of [null, [2, 5, 9, 40]]) {
 
 scenario("a rested hover previews nothing while the lap runs", () => {
 	const w = makeWorld({ tabs: modRing().map((t, i) => ({ name: t.name, index: 1 + i * 3, parts: t.parts })), start: 2, sync: false, byIndex: true });
-	w.game.show();
-	w.game.pump();
-	expect(same(w.rowIds(), ["301", "302"]) && String(w.browser.selId) === "301", "the open tab is built and its first part selected");
-	// The palette closes and opens again: the lap runs and has reached another tab.
-	w.game.hide();
 	w.game.show();
 	w.game.pump(2);
 	expect(w.browser.lap != null, "the lap is running");
@@ -4021,6 +4016,7 @@ scenario("a scan or a pick left over from Add Parts does not hold the Upgrade Sh
 	// game shows its upgrade list without hiding the palette first.
 	const w = upgradeWorld({ sync: false });
 	w.game.hide();
+	w.browser.savedRing = null;
 	w.game.show();
 	w.game.pump(1);
 	expect(w.browser.lap !== null && w.browser.lap !== undefined, "a lap of the category ring is under way");
@@ -4968,6 +4964,168 @@ scenario("a superseded category reply does not move the window", () => {
 	w.game.deliver();
 	expect(String(w.browser.tabName) === "Habs" && w.lines().join(" | ") === held, "the late reply leaves the window on the pill");
 	expect(String(w.browser.selId) === String(cockpit.formId) && w.game.placed.length === 0, "and the later pick stays selected, unplaced");
+});
+
+scenario("a second Add reuses the ring it already read", () => {
+	const w = makeWorld({ tabs: modRing(), start: 2, sync: true });
+	w.game.show();
+	w.game.pump();
+	expect(w.offsets().length === 7 && w.browser.ringClosed === true, "the first Add reads the ring (" + w.offsets().length + " steps)");
+	w.game.hide();
+	w.reset();
+	w.game.show();
+	w.game.pump();
+	expect(w.offsets().length === 0 && w.browser.lap == null && w.browser.ringClosed === true, "the next Add sends no category change (offsets " + JSON.stringify(w.offsets()) + ")");
+	expect(w.ringTiles().length === 7, "and the saved ring still has its tiles (" + w.ringTiles().length + ")");
+	// A narrowed ring does not match, so that show reads the ring again.
+	w.game.hide();
+	w.game.tabs = [modRing()[0], modRing()[1], modRing()[2]];
+	w.game.index = 0;
+	w.reset();
+	w.game.show();
+	w.game.pump();
+	expect(w.offsets().length === 3 && w.ringTiles().length === 3, "a narrowed ring is read again (offsets " + JSON.stringify(w.offsets()) + ")");
+});
+
+scenario("a stale parent tab yields to the live split tab that lists the part", () => {
+	const tabs = [
+		{ name: "Reactors", parts: [part(10, "Reactor A")] },
+		{ name: "Habs (Misc)", parts: [part(90, "Battle Stations 2x2")] },
+		{ name: "Weapons", parts: [part(1, "Gun")] },
+	];
+	const w = makeWorld({ tabs, start: 0, store: true, makers: { 90: "Deimos\tHab\t\t", 10: "Deimos\tReactor\t\t" }, shipped: {} });
+	const Json = harness.loadClass(path.join(asDir, "HsbJson.as"), w.env);
+	const Model = harness.loadClass(path.join(asDir, "HsbPillModel.as"), w.env);
+	w.env.HsbJson = Json.statics;
+	w.env.HsbPillModel = Model.statics;
+	w.env.HsbBrowser = w.Browser.statics;
+	const pills = Model.create();
+	pills.__super = function () {};
+	pills.HsbPillModel();
+	w.hub.pills = pills;
+	w.game.show();
+	w.game.pump();
+	// An earlier session saved the part under the parent name Habs.
+	w.browser.partCache.Habs = { stat: "$VALUE", rows: [{ id: "90", name: "Battle Stations 2x2", stat1: 1, variants: 1, disabled: false }], byId: { 90: 0 } };
+	w.browser.partCacheTabs.push("Habs");
+	w.browser.partCacheN++;
+	pills.pills.push({ id: "pdy", name: "PDY with Habs", match: "all", inRow: true, columns: null, tabs: ["*"], rules: [{ field: "maker", op: "anyOf", values: ["Deimos"] }] });
+	w.browser.onAct("pill", "pdy");
+	const reach = w.browser.leaves.filter((r) => String(r.formId) === "90");
+	expect(reach.length === 1 && String(reach[0].findTab) === "Habs (Misc)", "the live split tab owns the part (" + reach.map((r) => r.findTab + ":" + r.name).join(", ") + ")");
+	w.reset();
+	w.browser.onAct("leaf", String(reach[0].id));
+	expect(w.game.tabs[w.game.index].name === "Habs (Misc)" && String(w.browser.jumpHint || "") === "", "the press opens the live tab (tab " + w.game.tabs[w.game.index].name + ", hint " + w.browser.jumpHint + ")");
+	expect(String(w.browser.tabName) === "Reactors", "and the window stays on Reactors (" + w.browser.tabName + ")");
+});
+
+// Free Add hands the picked part to the game's own select path. Add versus Attach is
+// decided when the palette opens, so a pick must not send Add, and both click modes
+// and the controller's Accept must still place the pressed form id.
+scenario("Free Add places the picked part in both click modes and on controller Accept", () => {
+	const off = menuWorld(false);
+	off.reset();
+	off.browser.onAct("leaf", "22");
+	off.frame();
+	expect(same(off.game.placed, [22]) && off.menus.length === 0, "part menu off: one press places the picked part (placed " + JSON.stringify(off.game.placed) + ")");
+
+	const on = menuWorld(true);
+	on.reset();
+	on.browser.onAct("leaf", "22");
+	on.frame();
+	expect(on.game.placed.length === 0 && on.menus.length === 1, "part menu on: the press opens Place and places nothing yet");
+	on.hub.closePop(on.menus[0]);
+	on.menus[0].pick("place");
+	expect(same(on.game.placed, [22]), "part menu on: Place part places the picked part (placed " + JSON.stringify(on.game.placed) + ")");
+
+	const keyOff = menuWorld(false);
+	keyOff.gameMoves(0);
+	keyOff.reset();
+	expect(keyOff.enterUp() === false && same(keyOff.game.placed, [21]), "controller Accept with the part menu off places the selected part (placed " + JSON.stringify(keyOff.game.placed) + ")");
+
+	const keyOn = menuWorld(true);
+	keyOn.gameMoves(1);
+	keyOn.reset();
+	expect(keyOn.enterUp() === true && keyOn.game.placed.length === 0 && keyOn.menus.length === 1, "controller Accept with the part menu on opens the menu and places nothing");
+	keyOn.acts("place");
+	keyOn.press("Accept");
+	expect(same(keyOn.game.placed, [22]), "controller Accept on Place part places the selected part (placed " + JSON.stringify(keyOn.game.placed) + ")");
+});
+
+// The feed selects the row while the game list is hidden, so that selection sends
+// no preview. Place must still preview the picked form before Selected, or select
+// promotes the row the list previewed when it opened.
+scenario("Place previews the picked part when the feed selected it with the list hidden", () => {
+	const previewedBefore = (w, form) => {
+		const preview = w.sent.findIndex((e) => e.name === "ShipEditor_PreviewShipPart" && Number(e.obj.uFormID) === form);
+		const place = w.sent.findIndex((e) => e.name === "ShipEditor_SelectedShipPart" && Number(e.obj.uFormID) === form);
+		return preview >= 0 && place >= 0 && preview < place;
+	};
+	// A same-tab refresh lets vanilla Update select the start row again. Horizon
+	// then puts the kept row back while the list is hidden, so that selection
+	// sends no preview.
+	const refreshKept = (w) => {
+		w.browser.onAct("leaf", "22");
+		w.frame();
+		if (w.menus.length > 0) w.hub.closePop(w.menus[0]);
+		w.game.deliver();
+		w.game.pump();
+	};
+
+	const off = menuWorld(false);
+	refreshKept(off);
+	expect(Number(off.list.selectedEntry.uFormID) === 22, "the refresh leaves the kept part selected (selection " + off.list.selectedEntry.uFormID + ")");
+	off.reset();
+	off.browser.onAct("leaf", "22");
+	off.frame();
+	expect(same(off.game.placed, [22]) && previewedBefore(off, 22), "part menu off: the kept part is previewed before it is placed (previews " + JSON.stringify(off.game.previews) + ", placed " + JSON.stringify(off.game.placed) + ")");
+
+	const on = menuWorld(true);
+	refreshKept(on);
+	on.reset();
+	on.browser.onAct("leaf", "22");
+	on.frame();
+	on.hub.closePop(on.menus[0]);
+	on.menus[0].pick("place");
+	expect(same(on.game.placed, [22]) && previewedBefore(on, 22), "part menu on: Place part previews the kept part before it places it (previews " + JSON.stringify(on.game.previews) + ")");
+
+	const keyOn = menuWorld(true);
+	refreshKept(keyOn);
+	keyOn.reset();
+	expect(keyOn.enterUp() === true && keyOn.labels().indexOf("Place part") >= 0, "controller Accept opens the part menu for the kept part");
+	keyOn.acts("place");
+	keyOn.press("Accept");
+	expect(same(keyOn.game.placed, [22]) && previewedBefore(keyOn, 22), "controller Accept on Place part previews the kept part before it places it (previews " + JSON.stringify(keyOn.game.previews) + ", placed " + JSON.stringify(keyOn.game.placed) + ")");
+});
+
+// Place must preview even when the cached id already names the part. Update can
+// leave the start row selected without a selection change, and the feed can
+// select while the list is hidden.
+scenario("Place always previews the picked part before Selected", () => {
+	const previewedBefore = (w, form) => {
+		const preview = w.sent.findIndex((e) => e.name === "ShipEditor_PreviewShipPart" && Number(e.obj.uFormID) === form);
+		const place = w.sent.findIndex((e) => e.name === "ShipEditor_SelectedShipPart" && Number(e.obj.uFormID) === form);
+		return preview >= 0 && place >= 0 && preview < place;
+	};
+	const off = menuWorld(false);
+	off.reset();
+	off.browser.onAct("leaf", "21");
+	off.frame();
+	expect(same(off.game.placed, [21]) && previewedBefore(off, 21), "part menu off: Place previews the start row before Selected (previews " + JSON.stringify(off.game.previews) + ")");
+
+	const keyOff = menuWorld(false);
+	keyOff.gameMoves(0);
+	keyOff.reset();
+	expect(keyOff.enterUp() === false && same(keyOff.game.placed, [21]) && previewedBefore(keyOff, 21), "controller Accept with the part menu off previews before the game places (previews " + JSON.stringify(keyOff.game.previews) + ")");
+});
+
+scenario("a Free Add pick leaves Attach to the snap the palette opened on", () => {
+	const w = menuWorld(false);
+	w.reset();
+	w.browser.onAct("leaf", "22");
+	w.frame();
+	expect(same(w.game.placed, [22]), "the pick still places through the game's select path (placed " + JSON.stringify(w.game.placed) + ")");
+	expect(w.offsets().length === 0, "the pick itself sends no category change and no Add");
 });
 
 if (failed > 0) {

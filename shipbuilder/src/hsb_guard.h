@@ -23,6 +23,14 @@ inline bool ProbePollDue(std::uint64_t now, std::uint64_t last)
 	return now >= last && now - last >= kProbePollMs;
 }
 
+// Purpose: the probe log is written only after the player ini has been read and
+//    [Debug] Probe=1. Before that read, lines may wait in memory. Probe=0 writes
+//    no file. Inputs: whether settings were read, and whether Probe is on.
+inline bool ProbeLogWrites(bool settingsRead, bool probeOn)
+{
+	return settingsRead && probeOn;
+}
+
 // A ping that does not reach the probe means a newer subclass restored
 // over it. The hook flag must clear so the next pass can install again.
 inline bool HookWasRipped(bool wasHooked, bool pingReachedProbe)

@@ -30,6 +30,7 @@
 #include "hsb_index.h"
 #include "hsb_makers.h"
 #include "hsb_partcache.h"
+#include "hsb_freeadd.h"
 #include "hsb_input.h"
 #include "hsb_profile.h"
 #include "hsb_settings.h"
@@ -46,6 +47,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <cstdio>
 #include <deque>
 #include <exception>
@@ -236,6 +238,9 @@ constexpr const char* kHudText =
 void Enqueue(std::string line)
 {
 	if (line.empty()) return;
+	// Probe=0 drops the line. Before the ini read, the line waits in memory so a
+	// later Probe=1 can still write the boot lines. Neither path opens the file.
+	if (g_settingsRead.load() && !g_probeDebug.load()) return;
 	std::lock_guard lock(g_qMu);
 	if (g_queue.size() >= 1024) return;
 	g_queue.push_back(std::move(line));
@@ -265,6 +270,8 @@ void WriteBatch(const std::deque<std::string>& batch)
 //    g_flushMu keeps two callers' batches in order.
 void FlushLog() noexcept
 {
+	// Default Probe=0: no open, no append, no flush of HorizonShipBuilder_probe.log.
+	if (!hsb::ProbeLogWrites(g_settingsRead.load(), g_probeDebug.load())) return;
 	try {
 		std::lock_guard flush(g_flushMu);
 		std::deque<std::string> batch;
@@ -301,9 +308,8 @@ void PrepareLog()
 		return;
 	}
 	g_logPath = std::move(path);
-	g_logReady.store(true);
+	// The file stays closed until the player ini says Probe=1.
 	Fact("boot", "HorizonShipBuilder " HSB_FILE_VERSION_STR);
-	FlushLog();
 }
 
 void LogCursor(const char* when)
@@ -495,6 +501,8 @@ void RawKeyOutside(LPARAM lp)
 // Inputs: the message's lParam, the movie's last STATE and HOT. Outputs: true when the game
 //    must not see the record. Reading a record does not use it up: a record we pass is read
 //    again by the game. HID and unreadable records always pass.
+void NoteFreeAddMove();
+
 bool RawInputEaten(HWND hwnd, LPARAM lp, const hsb::InputState& in, const hsb::HotArea& hot)
 {
 	RAWINPUT raw{};
@@ -517,8 +525,14 @@ bool RawInputEaten(HWND hwnd, LPARAM lp, const hsb::InputState& in, const hsb::H
 		const unsigned flags = static_cast<unsigned>(raw.data.mouse.usButtonFlags);
 		// Motion only. Always pass it: the 618e845 log ate 5517 of 7851 raw packets
 		// (rawEaten), froze Scaleform's cursor, and a Settings click then landed
-		// outside HsbSettings. Button and wheel records still follow RawMouseEdge.
-		if (flags == 0) return false;
+		// outside HsbSettings. Button records follow RawMouseEdge, which keeps a
+		// press over a Horizon rectangle from the game. Wheel records stay modal.
+		if (flags == 0) {
+			// Raw motion is the player moving. It always reaches the game. The
+			// Free Add gate uses it only to stop ignoring the recenter snap.
+			NoteFreeAddMove();
+			return false;
+		}
 		POINT pt{};
 		int sx = -1;
 		int sy = -1;
@@ -3755,6 +3769,13 @@ void BuildApply()
 	const std::string hex = hsb::SettingOr(ini, "Style", "AccentHex", "");
 	const bool probe = hsb::SettingOr(ini, "Debug", "Probe", "0") == "1";
 	g_probeDebug.store(probe);
+	if (probe && !g_logPath.empty()) {
+		g_logReady.store(true);
+	} else {
+		g_logReady.store(false);
+		std::lock_guard lock(g_qMu);
+		g_queue.clear();
+	}
 	// FontStrip is off unless the player ini or the installed default ini says 1.
 	// The private test package writes FontStrip=1 into that installed default.
 	// A public package leaves FontStrip=0, so the strip stays off.
@@ -4014,6 +4035,12 @@ void JobTick()
 			// The window thread may now log the index sample. A failed documents lookup
 			// leaves Probe off and still unblocks the one index read.
 			g_settingsRead.store(true);
+			if (!g_probeDebug.load()) {
+				std::lock_guard lock(g_qMu);
+				g_queue.clear();
+			} else {
+				FlushLog();
+			}
 		}
 		if (g_writeIni.exchange(false)) WriteIniNow();
 		RunFileJobs();
@@ -4050,6 +4077,196 @@ void JobTick()
 }
 // JOBTICK-END
 
+// Free Add snap gate. Installed once. Select and follow run on the game thread;
+// raw motion only clears the gate. No timer and no frame poll.
+hsb::FreeAddGate g_freeAdd;
+std::atomic<std::uintptr_t> g_freeView{ 0 };
+void* g_selectOrig = nullptr;
+void* g_followOrig = nullptr;
+bool g_freeHooked = false;
+
+bool ReadViewBytes(std::uintptr_t view, std::uint8_t* out, std::size_t n)
+{
+	if (!view || !out) return false;
+	__try {
+		std::memcpy(out, reinterpret_cast<const void*>(view), n);
+		return true;
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		return false;
+	}
+}
+
+// Purpose: read the view Add select uses. rdx is editor**. Null rdx or a null
+//    editor yields 0. Outputs: editor+0x3E10.
+std::uintptr_t ViewFromSelectArg(void* editorSlot)
+{
+	if (!editorSlot) return 0;
+	std::uintptr_t editor = 0;
+	if (!ReadViewBytes(reinterpret_cast<std::uintptr_t>(editorSlot), reinterpret_cast<std::uint8_t*>(&editor), sizeof(editor)))
+		return 0;
+	return hsb::ViewFromSelect(editorSlot, editor);
+}
+
+bool ReadAttach(std::uintptr_t view, int* attach)
+{
+	if (!view || !attach) return false;
+	std::uint8_t bytes[4]{};
+	if (!ReadViewBytes(view + hsb::kViewAttach, bytes, sizeof(bytes))) return false;
+	*attach = hsb::ReadI32(bytes, sizeof(bytes), 0);
+	return true;
+}
+
+void ClearSnapIfIgnored(std::uintptr_t view)
+{
+	if (!view || !g_freeAdd.IgnoreSnap()) return;
+	__try {
+		*reinterpret_cast<std::uint8_t*>(view + hsb::kViewSnap) = 0;
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+	}
+}
+
+void NoteFreeAddMove()
+{
+	g_freeAdd.OnPlayerMove();
+}
+
+// Purpose: run Add select, then arm the Free Add gate only when select returned
+//    true and the attach target is still -1. rcx is the Add state, rdx is
+//    editor**, r8 and r9b are forwarded unchanged. There are no stack arguments.
+//    Outputs: the game's own bool in al.
+bool SelectHook(void* addState, void* editorSlot, void* arg8, bool arg9)
+{
+	const auto view = ViewFromSelectArg(editorSlot);
+	const bool placed = reinterpret_cast<bool (*)(void*, void*, void*, bool)>(g_selectOrig)(addState, editorSlot, arg8, arg9);
+	int attach = 0;
+	if (!view || !ReadAttach(view, &attach)) return placed;
+	if (!hsb::FreeAddSelectArms(placed, attach)) {
+		if (placed) g_freeAdd.OnSelectEnd(attach);
+		return placed;
+	}
+	g_freeView.store(view);
+	g_freeAdd.OnSelectEnd(attach);
+	ClearSnapIfIgnored(view);
+	return placed;
+}
+
+// Purpose: run follow, then while the Free Add gate is armed clear the snap byte
+//    again. rcx is the view (editor+0x3E10). There are no other arguments. The
+//    first player raw-motion ends the gate.
+void FollowHook(void* view)
+{
+	reinterpret_cast<void (*)(void*)>(g_followOrig)(view);
+	if (!g_freeAdd.IgnoreSnap()) return;
+	auto at = reinterpret_cast<std::uintptr_t>(view);
+	if (!at) at = g_freeView.load();
+	ClearSnapIfIgnored(at);
+}
+
+bool WriteJump(std::uintptr_t at, void* to, std::size_t stolen)
+{
+	if (stolen < 14) return false;
+	std::uint8_t jump[14] = { 0xFF, 0x25, 0, 0, 0, 0 };
+	const auto dest = reinterpret_cast<std::uintptr_t>(to);
+	std::memcpy(jump + 6, &dest, 8);
+	DWORD old = 0;
+	if (!VirtualProtect(reinterpret_cast<void*>(at), stolen, PAGE_EXECUTE_READWRITE, &old)) return false;
+	std::memcpy(reinterpret_cast<void*>(at), jump, sizeof(jump));
+	// Follow steals 20 bytes. The six bytes after the jump are not executed from
+	// this entry, and nopping them keeps a stray decode off the old compare.
+	for (std::size_t i = sizeof(jump); i < stolen; ++i)
+		reinterpret_cast<std::uint8_t*>(at)[i] = 0x90;
+	VirtualProtect(reinterpret_cast<void*>(at), stolen, old, &old);
+	FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(at), stolen);
+	return true;
+}
+
+void* MakeTrampoline(std::uintptr_t at, const std::uint8_t* stolen, std::size_t n)
+{
+	auto& tramp = REL::GetTrampoline();
+	if (tramp.free_size() < n + 14) return nullptr;
+	auto* mem = static_cast<std::uint8_t*>(tramp.allocate(n + 14));
+	std::memcpy(mem, stolen, n);
+	std::uint8_t jump[14] = { 0xFF, 0x25, 0, 0, 0, 0 };
+	const auto back = at + n;
+	std::memcpy(jump + 6, &back, 8);
+	std::memcpy(mem + n, jump, sizeof(jump));
+	return mem;
+}
+
+bool RestoreFn(std::uintptr_t at, const std::uint8_t* stolen, std::size_t n)
+{
+	if (!stolen || n == 0) return false;
+	DWORD old = 0;
+	if (!VirtualProtect(reinterpret_cast<void*>(at), n, PAGE_EXECUTE_READWRITE, &old)) return false;
+	std::memcpy(reinterpret_cast<void*>(at), stolen, n);
+	VirtualProtect(reinterpret_cast<void*>(at), n, old, &old);
+	FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void*>(at), n);
+	return true;
+}
+
+bool HookFn(std::uintptr_t at, void* hook, void** orig, std::uint8_t* stolen, std::size_t* stolenN, std::size_t steal)
+{
+	if (!stolen || !stolenN || steal < 14 || steal > 32) return false;
+	*stolenN = 0;
+	if (!ReadViewBytes(at, stolen, steal)) return false;
+	*orig = MakeTrampoline(at, stolen, steal);
+	if (!*orig) return false;
+	if (!WriteJump(at, hook, steal)) return false;
+	*stolenN = steal;
+	return true;
+}
+
+// Purpose: install the Free Add select and follow hooks once, and only on
+//    Starfield 1.16.244 when the select recenter call matches the findings.
+//    A mismatch leaves the game untouched. Inputs: none. Outputs: hooks or a log line.
+void InstallFreeAddHooks()
+{
+	if (g_freeHooked) return;
+	g_freeHooked = true;
+	const auto exe = REX::FModule::GetLoadedModule(std::string_view("Starfield.exe"));
+	const auto ver = exe.GetFileVersion();
+	if (ver[0] != 1 || ver[1] != 16 || ver[2] != 244) {
+		Fact("freeadd", "hook skipped, game version is not 1.16.244");
+		return;
+	}
+	const auto base = exe.GetBaseAddress();
+	std::uint8_t call[5]{};
+	std::uint8_t selectBytes[hsb::kSelectSteal]{};
+	std::uint8_t followBytes[hsb::kFollowSteal]{};
+	if (!base || !ReadViewBytes(base + hsb::kSelectRecenterCall, call, sizeof(call)) ||
+		!hsb::BytesEqual(call, hsb::kRecenterCallBytes, sizeof(call)) ||
+		!hsb::CallTargets(call, sizeof(call), 0, hsb::kRecenterRva - hsb::kSelectRecenterCall)) {
+		// The verified call is E8 DE D6 09 02, call 0x1425561B0.
+		Fact("freeadd", "hook skipped, recenter call site did not match");
+		return;
+	}
+	if (!ReadViewBytes(base + hsb::kSelectRva, selectBytes, sizeof(selectBytes)) ||
+		!hsb::BytesEqual(selectBytes, hsb::kSelectPrologue, sizeof(selectBytes)) ||
+		hsb::StealLen(selectBytes, sizeof(selectBytes)) != hsb::kSelectSteal ||
+		!ReadViewBytes(base + hsb::kFollowRva, followBytes, sizeof(followBytes)) ||
+		!hsb::BytesEqual(followBytes, hsb::kFollowPrologue, sizeof(followBytes)) ||
+		hsb::StealLen(followBytes, sizeof(followBytes)) != hsb::kFollowSteal) {
+		Fact("freeadd", "hook skipped, prologue bytes did not match 1.16.244");
+		return;
+	}
+	std::uint8_t selectStolen[32]{};
+	std::size_t selectN = 0;
+	std::uint8_t followStolen[32]{};
+	std::size_t followN = 0;
+	if (!HookFn(base + hsb::kSelectRva, reinterpret_cast<void*>(&SelectHook), &g_selectOrig, selectStolen, &selectN, hsb::kSelectSteal) ||
+		!HookFn(base + hsb::kFollowRva, reinterpret_cast<void*>(&FollowHook), &g_followOrig, followStolen, &followN, hsb::kFollowSteal)) {
+		// A select hook without the follow hook would clear the snap once and then
+		// let the next follow raise it again. Put select back if follow did not install.
+		if (selectN) RestoreFn(base + hsb::kSelectRva, selectStolen, selectN);
+		if (followN) RestoreFn(base + hsb::kFollowRva, followStolen, followN);
+		g_selectOrig = nullptr;
+		g_followOrig = nullptr;
+		Fact("freeadd", "hook skipped, prologue was not a straight steal");
+		return;
+	}
+	Fact("freeadd", "select and follow hooks installed");
+}
+
 bool Boot()
 {
 	g_pingMsg = RegisterWindowMessageW(L"HorizonShipBuilder.ProbePing");
@@ -4065,6 +4282,7 @@ bool Boot()
 	} else {
 		Fact("boot", "no task interface");
 	}
+	InstallFreeAddHooks();
 	FlushLog();
 	return true;
 }
@@ -4079,6 +4297,6 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID)
 
 SFSE_PLUGIN_LOAD(const SFSE::LoadInterface* a_sfse)
 {
-	SFSE::Init(a_sfse);
+	SFSE::Init(a_sfse, { .trampoline = true, .trampolineSize = 1 << 10 });
 	return probe_impl::Boot();
 }

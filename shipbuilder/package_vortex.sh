@@ -102,6 +102,8 @@ ini="$root/shipbuilder/Interface/HorizonUI/shipbuilder/HorizonShipBuilder.defaul
 info="$root/shipbuilder/fomod/info.xml"
 module="$root/shipbuilder/fomod/ModuleConfig.xml"
 makers="$root/shipbuilder/SFSE/Plugins/HorizonShipBuilder/makers.json"
+license="$root/LICENSE"
+exceptions="$root/EXCEPTIONS"
 ver=$(sed -n 's/^#define HSB_FILE_VERSION_STR "\([^"]*\)".*/\1/p' "$root/shipbuilder/src/hsb_version.h")
 if [ ! -f "$ini" ]; then
 	echo "missing default ini: $ini" >&2
@@ -109,6 +111,10 @@ if [ ! -f "$ini" ]; then
 fi
 if [ ! -f "$makers" ]; then
 	echo "missing maker list: $makers" >&2
+	exit 1
+fi
+if [ ! -f "$license" ] || [ ! -f "$exceptions" ]; then
+	echo "missing LICENSE or EXCEPTIONS at the repo root" >&2
 	exit 1
 fi
 if [ ! -f "$info" ] || [ ! -f "$module" ]; then
@@ -129,6 +135,13 @@ mkdir -p "$payload/SFSE/Plugins/HorizonShipBuilder" \
 	"$stage/fomod"
 cp "$dll" "$payload/SFSE/Plugins/HorizonShipBuilder.dll"
 cp "$makers" "$payload/SFSE/Plugins/HorizonShipBuilder/makers.json"
+# Same place the Horizon FOMOD puts the notices: beside the plugin.
+cp "$license" "$payload/SFSE/Plugins/HorizonShipBuilder/LICENSE"
+cp "$exceptions" "$payload/SFSE/Plugins/HorizonShipBuilder/EXCEPTIONS"
+if ! cmp -s "$license" "$payload/SFSE/Plugins/HorizonShipBuilder/LICENSE" || ! cmp -s "$exceptions" "$payload/SFSE/Plugins/HorizonShipBuilder/EXCEPTIONS"; then
+	echo "packaged LICENSE or EXCEPTIONS does not match the repo root" >&2
+	exit 1
+fi
 cp "$normal" "$payload/Interface/spaceshipeditormenu.swf"
 cp "$large" "$payload/Interface/spaceshipeditormenu_lrg.swf"
 cp "$ini" "$payload/Interface/HorizonUI/shipbuilder/HorizonShipBuilder.default.ini"
@@ -161,6 +174,8 @@ cp "$module" "$stage/fomod/ModuleConfig.xml"
 # Installed paths, relative to the Data folder of the game root:
 # 00 Ship Builder/SFSE/Plugins/HorizonShipBuilder.dll
 # 00 Ship Builder/SFSE/Plugins/HorizonShipBuilder/makers.json
+# 00 Ship Builder/SFSE/Plugins/HorizonShipBuilder/LICENSE
+# 00 Ship Builder/SFSE/Plugins/HorizonShipBuilder/EXCEPTIONS
 # 00 Ship Builder/Interface/spaceshipeditormenu.swf
 # 00 Ship Builder/Interface/spaceshipeditormenu_lrg.swf
 # 00 Ship Builder/Interface/HorizonUI/shipbuilder/HorizonShipBuilder.default.ini
@@ -170,6 +185,8 @@ expected="00 Ship Builder/Interface/HorizonUI/shipbuilder/HorizonShipBuilder.def
 00 Ship Builder/Interface/spaceshipeditormenu.swf
 00 Ship Builder/Interface/spaceshipeditormenu_lrg.swf
 00 Ship Builder/SFSE/Plugins/HorizonShipBuilder.dll
+00 Ship Builder/SFSE/Plugins/HorizonShipBuilder/EXCEPTIONS
+00 Ship Builder/SFSE/Plugins/HorizonShipBuilder/LICENSE
 00 Ship Builder/SFSE/Plugins/HorizonShipBuilder/makers.json
 fomod/ModuleConfig.xml
 fomod/info.xml"
@@ -183,6 +200,10 @@ fi
 # replace it, or remove it. The exact list above already excludes it.
 if printf '%s\n' "$files" | grep -F -q 'makers_user.json'; then
 	echo "makers_user.json must not be packaged" >&2
+	exit 1
+fi
+if printf '%s\n' "$files" | grep -E -q '\.pdb$'; then
+	echo "a .pdb must not be packaged" >&2
 	exit 1
 fi
 

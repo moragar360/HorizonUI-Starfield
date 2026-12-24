@@ -15,6 +15,7 @@
 #include "hsb_index.h"
 #include "hsb_makers.h"
 #include "hsb_partcache.h"
+#include "hsb_freeadd.h"
 #include "hsb_input.h"
 #include "hsb_profile.h"
 #include "hsb_settings.h"
@@ -407,6 +408,41 @@ static void CheckInput()
 	Expect(!c.eat && c.feed, "the wheel over the ship reaches the game");
 	Expect(!hsb::PointerEdge(false, false, false, true, true).feed, "nothing else is fed");
 	Expect(hsb::MoveEdge().feed && !hsb::MoveEdge().eat, "moves are fed and never swallowed, so Scaleform keeps live mouseX/mouseY over every Horizon panel");
+	{
+		hsb::FreeAddGate gate;
+		gate.OnSelectEnd(-1);
+		Expect(gate.IgnoreSnap(), "a Free Add select ignores the snap the recenter can raise");
+		gate.OnPlayerMove();
+		Expect(!gate.IgnoreSnap(), "the first player move lets the next snap attach");
+		gate.OnSelectEnd(3);
+		Expect(!gate.IgnoreSnap(), "Attach mode keeps the snap the palette opened on");
+		std::uint8_t view[hsb::kViewSnap + 1]{};
+		view[hsb::kViewAttach] = 0xFF;
+		view[hsb::kViewAttach + 1] = 0xFF;
+		view[hsb::kViewAttach + 2] = 0xFF;
+		view[hsb::kViewAttach + 3] = 0xFF;
+		view[hsb::kViewSnap] = 1;
+		Expect(hsb::LooksLikeView(view, sizeof(view)), "a view with attach -1 and snap 1 is accepted");
+		view[hsb::kViewSnap] = 0;
+		Expect(hsb::LooksLikeView(view, sizeof(view)) && view[hsb::kViewSnap] == 0, "clearing the snap byte leaves a valid Free Add view");
+		Expect(hsb::StealLen(hsb::kSelectPrologue, sizeof(hsb::kSelectPrologue)) == hsb::kSelectSteal && hsb::kSelectSteal == 14,
+			"Add select is stolen through push r14, 14 bytes");
+		Expect(hsb::StealLen(hsb::kFollowPrologue, 13) == 0, "Follow's first 13 bytes are short of the 14-byte jump");
+		Expect(hsb::StealLen(hsb::kFollowPrologue, sizeof(hsb::kFollowPrologue)) == hsb::kFollowSteal && hsb::kFollowSteal == 20,
+			"Follow is stolen through cmp dword ptr [rcx+0xAD0], -1, 20 bytes");
+		const std::uint8_t jump[] = { 0xE9, 0, 0, 0, 0 };
+		Expect(hsb::StealLen(jump, sizeof(jump)) == 0, "a relative jump is not stolen");
+		Expect(hsb::BytesEqual(hsb::kRecenterCallBytes, hsb::kRecenterCallBytes, sizeof(hsb::kRecenterCallBytes)) &&
+				hsb::kRecenterCallBytes[0] == 0xE8 && hsb::kRecenterCallBytes[1] == 0xDE && hsb::kRecenterCallBytes[2] == 0xD6 &&
+				hsb::kRecenterCallBytes[3] == 0x09 && hsb::kRecenterCallBytes[4] == 0x02 &&
+				hsb::CallTargets(hsb::kRecenterCallBytes, sizeof(hsb::kRecenterCallBytes), 0, hsb::kRecenterRva - hsb::kSelectRecenterCall),
+			"the recenter call is E8 DE D6 09 02");
+		Expect(hsb::ViewFromSelect(nullptr, 0x1000) == 0 && hsb::ViewFromSelect(reinterpret_cast<const void*>(1), 0) == 0 &&
+				hsb::ViewFromSelect(reinterpret_cast<const void*>(1), 0x1000) == 0x1000 + hsb::kViewFromEditor,
+			"select reads the view from editor** and rejects a null slot or a null editor");
+		Expect(hsb::FreeAddSelectArms(true, -1) && !hsb::FreeAddSelectArms(false, -1) && !hsb::FreeAddSelectArms(true, 3),
+			"the gate arms only when select returned true and the attach target is still -1");
+	}
 
 	const struct {
 		unsigned vk;
@@ -1279,6 +1315,7 @@ static void CheckMovie(const fs::path& root)
 	// The p5 fix: no Horizon control waits for a Scaleform mouse event. Boxes take Scaleform hit
 	// tests (so the engine sees UI under the cursor) and the hub hit-tests fed points itself.
 	Expect(InOrder(box, {"this.mouseEnabled = true;", "this.mouseChildren = false;"}), "a Horizon box is one hit target");
+	Expect(!Has(box, "buttonMode"), "a plain Horizon box stays a mouse target and is not itself a button");
 	Expect(InOrder(hub, {"this.mouseEnabled = false;", "this.mouseChildren = true;"}), "the hub itself takes no hits");
 	Expect(Has(FunctionBody(hub, "onToken"), "if(kind == \"M\" && bits.length >= 4)") && Has(FunctionBody(hub, "onToken"), "if(kind == \"W\" && bits.length >= 4)") &&
 		Has(FunctionBody(hub, "onToken"), "if(kind == \"K\") { this.onKey(param1.substring(2)); return; }") &&
@@ -1414,8 +1451,8 @@ static void CheckMovie(const fs::path& root)
 	Expect(Has(colors, "\"Not in the game: colors go to the parts you selected before Colors\""), "the color target gap is shown");
 	Expect(Has(colors, "\"~#\" + HsbKit.hex6("), "a worked-out hex is marked with ~");
 	Expect(CountOf(editor, "\"note\":\"No game data\"") == 2, "pill rules without game data are marked");
-	Expect(Has(settings, "\"OPEN FLIGHT CHECK ON ERRORS\"") && Has(settings, "\"No game signal\"") && Has(settings, "kind:\"locked\""),
-		"the Flight Check setting is marked");
+	Expect(!Has(settings, "\"OPEN FLIGHT CHECK ON ERRORS\"") && !Has(settings, "id:\"checks\"") && !Has(settings, "{p:\"checks\",k:\"flight\""),
+		"the locked Flight Check row and its CHECKS page are hidden");
 
 	// Settings and files agree with the plugin.
 	{
@@ -2392,8 +2429,15 @@ static void CheckPlugin(const fs::path& root)
 	Expect(Has(input, "case WM_INPUT: {\n\t\tg_cRaw.fetch_add(1);\n\t\tconst bool eat = RawInputEaten(hwnd, lp, in, hot);"), "raw input is counted and follows the raw rules");
 	Expect(Has(input, "case WM_MOUSEMOVE:") && Has(input, "if (hsb::MoveEdge().feed) Feed(\"M M \"") && Has(input, "return false;\n\t}\n\tcase WM_LBUTTONDOWN:"),
 		"moves are fed and never swallowed, so Scaleform still receives WM_MOUSEMOVE over Horizon panels");
-	Expect(InOrder(CppBody(plugin, "bool RawInputEaten("), {"if (flags == 0) return false;", "const bool modal = in.capture || in.text || in.arrange;", "hsb::RawMouseEdge(flags, modal"}),
+	Expect(InOrder(CppBody(plugin, "bool RawInputEaten("), {"if (flags == 0) {", "NoteFreeAddMove();", "return false;", "const bool modal = in.capture || in.text || in.arrange;", "hsb::RawMouseEdge(flags, modal"}),
 		"raw motion returns before the modal press rules, so Settings capture cannot eat mouse motion");
+	Expect(Has(plugin, "InstallFreeAddHooks();") && Has(plugin, "g_freeAdd.OnSelectEnd") && Has(plugin, "ClearSnapIfIgnored") &&
+			!Has(plugin, "AdvanceFrame") && Has(ReadFile(root / "src" / "hsb_freeadd.h"), "suppress.store(attachTarget < 0") &&
+			Has(plugin, "RestoreFn(base + hsb::kSelectRva") &&
+			Has(plugin, "bool SelectHook(void* addState, void* editorSlot, void* arg8, bool arg9)") &&
+			Has(plugin, "ViewFromSelectArg(editorSlot)") && Has(plugin, "FreeAddSelectArms(placed, attach)") &&
+			Has(plugin, "void FollowHook(void* view)") && Has(plugin, "kFollowSteal") && Has(plugin, "kSelectSteal"),
+		"the Free Add gate hooks select and follow once, and raw motion still reaches the game");
 	Expect(!Has(plugin, "g_mouseDown") && !Has(plugin, "RawMotionButtons") && !Has(plugin, "move.eat"),
 		"the window hook does not keep a held-button mask for swallowing mouse motion");
 	Expect(Has(ReadFile(root / "README_P0.md"), "Moves are never swallowed") &&
@@ -2583,7 +2627,7 @@ static void CheckDocs(const fs::path& repo, const fs::path& root)
 		"the readme explains the dead-button mechanism");
 	Expect(Has(readme, "`FACT input | presses=N eaten=M ... raw=R`") && Has(readme, "`CATEGORIES lap end closed tabs=`") && Has(readme, "`CATEGORIES probe`") && Has(readme, "Known gap: a part that a DLC defines and a patch plugin both overrides and renames") && Has(readme, "FONT try=") &&
 		Has(readme, "ping=0.2.0.0") && Has(readme, "thread=menu-close"), "the readme names the log lines the gates read");
-	Expect(Has(readme, "## Backend gaps, shown in the UI") && Has(readme, "No game data") && Has(readme, "No game signal") &&
+	Expect(Has(readme, "## Backend gaps, shown in the UI") && Has(readme, "No game data") && Has(readme, "locked row is hidden in 0.2.0.0") &&
 		Has(readme, "Not in the game: colors go to the parts you selected before Colors"), "the readme lists the marked backend gaps");
 	Expect(Has(readme, "## Unknowns") && Has(readme, "Every stock language config maps all three") && Has(readme, "needs no other Horizon mod"),
 		"the readme lists the unknowns and stands alone");
@@ -2637,11 +2681,15 @@ static void CheckDocs(const fs::path& repo, const fs::path& root)
 		++keys;
 	}
 	Expect(keys >= 35, "the default ini lists every setting");
-	Expect(Has(defaults, "AccentColor=9") && Has(defaults, "Probe=0") && Has(defaults, "FontStrip=0") && Has(defaults, "HideAll=H") && Has(defaults, "Find=/"),
+	Expect(Has(defaults, "AccentColor=9") && Has(defaults, "Probe=0") && Has(defaults, "FontStrip=0") && Has(defaults, "HideAll=H") && Has(defaults, "Find=/") &&
+			Has(defaults, "0 does not open, append, or flush HorizonShipBuilder_probe.log."),
 		"default accent, probe, font strip and keys");
 	Expect(Has(vortex, "--private-test") && Has(vortex, "text.replace(old, \"FontStrip=1\", 1)") &&
 			Has(vortex, "public package must leave FontStrip=0") && Has(vortex, "if [ \"$private\" -eq 1 ]; then"),
 		"the public package leaves FontStrip off, and only --private-test turns it on");
+	Expect(Has(vortex, "SFSE/Plugins/HorizonShipBuilder/LICENSE") && Has(vortex, "SFSE/Plugins/HorizonShipBuilder/EXCEPTIONS") &&
+			Has(vortex, "a .pdb must not be packaged"),
+		"the public package carries LICENSE and EXCEPTIONS beside the plugin, and refuses a .pdb");
 }
 
 // v6a: Enter, Esc and the button beside Find end the field without reaching the vanilla menu;
@@ -3024,8 +3072,16 @@ static void CheckV6f(const fs::path& root)
 		"after a sync point the movie's lines reach the disk on the movie thread");
 	// S2
 	const std::string flush = CppBody(plugin, "void FlushLog() noexcept");
-	Expect(InOrder(flush, {"try {", "std::lock_guard flush(g_flushMu);", "batch.swap(g_queue);", "WriteBatch(batch);", "} catch (...) {"}),
+	Expect(InOrder(flush, {"if (!hsb::ProbeLogWrites(g_settingsRead.load(), g_probeDebug.load())) return;", "try {", "std::lock_guard flush(g_flushMu);", "batch.swap(g_queue);", "WriteBatch(batch);", "} catch (...) {"}),
 		"writing the log never throws, and two writers keep their order");
+	Expect(!hsb::ProbeLogWrites(false, false) && !hsb::ProbeLogWrites(false, true) && !hsb::ProbeLogWrites(true, false) && hsb::ProbeLogWrites(true, true),
+		"the probe log is written only after the ini read and only when Probe=1");
+	Expect(InOrder(CppBody(plugin, "void PrepareLog("), {"g_logPath = std::move(path);", "Fact(\"boot\""}) &&
+			!Has(CppBody(plugin, "void PrepareLog("), "FlushLog();") && !Has(CppBody(plugin, "void PrepareLog("), "g_logReady.store(true);"),
+		"plugin load names the probe log and does not open or flush it");
+	Expect(InOrder(CppBody(plugin, "void BuildApply("), {"g_probeDebug.store(probe);", "g_logReady.store(true);", "g_logReady.store(false);", "g_queue.clear();"}) &&
+			Has(CppBody(plugin, "void Enqueue("), "if (g_settingsRead.load() && !g_probeDebug.load()) return;"),
+		"Probe=1 opens the log after the ini read, and Probe=0 drops queued lines without writing");
 	Expect(Has(plugin, "~NativeWrite() noexcept") && Has(plugin, "void NoteFault(const char* where, const char* what) noexcept") &&
 			Has(plugin, "std::string FaultReply(const std::string& line) noexcept") && Has(plugin, "void IniFaultCleanup(std::vector<hsb::Setting>& updates) noexcept"),
 		"the write slot's release and the fault paths cannot throw");
@@ -3072,7 +3128,11 @@ static void CheckV7Input(const fs::path& root)
 	m = hsb::RawMouseEdge(0x0002, false, false, m.held);
 	Expect(m.eat && m.held == 0u, "its release follows it after capture ends");
 	m = hsb::RawMouseEdge(0x0001, false, true, 0);
-	Expect(!m.eat && m.held == 0u, "outside capture raw presses still reach the game");
+	Expect(m.eat && m.held == 1u, "a raw press on a Horizon rectangle is kept from the game even when no popup holds the pointer");
+	m = hsb::RawMouseEdge(0x0002, false, false, m.held);
+	Expect(m.eat && m.held == 0u, "its release follows it after the pointer leaves that rectangle");
+	m = hsb::RawMouseEdge(0x0001, false, false, 0);
+	Expect(!m.eat && m.held == 0u, "a raw press outside every Horizon rectangle still reaches the game");
 	m = hsb::RawMouseEdge(0x0002, true, true, 0);
 	Expect(!m.eat, "a release whose press the game saw goes to the game");
 	m = hsb::RawMouseEdge(0x0004 | 0x0002, true, true, 0);
@@ -3100,8 +3160,15 @@ static void CheckV7Input(const fs::path& root)
 	const std::string scrim = FunctionBody(hub, "updateScrim");
 	Expect(InOrder(scrim, {"var on:Boolean = this.pops.length > 0 || this.textOwner != null;", "g.beginFill(0x000000,SCRIM_ALPHA);", "this.scrim.visible = key.length > 0;"}) &&
 			Has(hub, "internal static const SCRIM_ALPHA:Number = 0.01;") && InOrder(FunctionBody(hub, "pushState"), {"this.updateScrim();", "var line:String = \"STATE capture=\""}) &&
-			InOrder(FunctionBody(hub, "build"), {"addChild(this.popLayer);", "this.scrim.mouseEnabled = true;", "this.popLayer.addChild(this.scrim);"}),
+			InOrder(FunctionBody(hub, "build"), {"addChild(this.popLayer);", "this.scrim.mouseEnabled = true;", "this.scrim.buttonMode = true;", "this.scrim.useHandCursor = false;", "this.popLayer.addChild(this.scrim);"}),
 		"a clear sheet under the popups covers the stage while a popup or field is open");
+	Expect(InOrder(FunctionBody(browser, "HsbBrowser", "public"), {"this.buttonMode = true;", "this.useHandCursor = false;"}) &&
+			!Has(browser, "addEventListener(MouseEvent") &&
+			InOrder(ReadFile(root / "actionscript" / "HsbDialog.as"), {"super(param1,\"HsbDialog\");", "this.buttonMode = true;", "this.useHandCursor = false;"}),
+		"the parts browser and the part menu answer the editor as buttons, with no mouse listener and no hand cursor");
+	Expect(!Has(FunctionBody(browser, "placePart"), "ShipEditor_Add") && !Has(FunctionBody(browser, "acceptKey"), "ShipEditor_Add") &&
+			Has(FunctionBody(browser, "placePart"), "onListEntrySelected"),
+		"a Free Add pick still uses the vanilla select path, and neither click mode nor Accept sends Add");
 	Expect(InOrder(FunctionBody(hub, "openPop", "internal"), {"this.browser.endFind(\"popup\");", "if(this.hoverBox != null) { this.hoverBox.onHover(-1,-1); this.hoverBox = null; }", "this.pops.push(param1);"}) &&
 			InOrder(FunctionBody(browser, "tick", "internal"), {"this.hoverId != this.selId && !this.hsb.holdsPointer())", "this.selectPart(this.hoverId);"}) &&
 			Has(FunctionBody(hub, "holdsPointer", "internal"), "return this.pops.length > 0 || (this.textOwner != null && this.textOwner != this.browser) || (this.arrange != null && this.arrange.visible);"),
@@ -3485,7 +3552,9 @@ static void CheckV7Makers(const fs::path& root)
 			Has(FunctionBody(browser, "clearJump"), "this.retryIdx = -1;"),
 		"a retry keeps the index it was for and a part goes by the index it was listed at, so the second of two tabs with one name is reached");
 	Expect(InOrder(FunctionBody(browser, "selectPart"), {"if(this.lap != null || this.cmdKind == \"use\") { return; }", "var list:Object = this.nativeList();"}) &&
-			InOrder(FunctionBody(browser, "previewById"), {"if(this.lap != null) { return; }", "this.hsb.send(\"ShipEditor_PreviewShipPart\""}) &&
+			InOrder(FunctionBody(browser, "previewById"), {"if(this.lap != null) { return; }", "this.sendPreview(param1);"}) &&
+			InOrder(FunctionBody(browser, "previewForPlace"), {"if(this.lap != null || this.upgrade) { return; }", "this.sendPreview(param1);"}) &&
+			!Has(FunctionBody(browser, "previewForPlace"), "nativePreviewId == param1") &&
 			Has(FunctionBody(browser, "placePart"), "if(this.lap != null || this.readOnly || this.browseTab.length > 0 || param1.indexOf(\"find:\") == 0) { return; }") &&
 			InOrder(FunctionBody(browser, "tick", "internal"),
 				{"if(this.lap == null && this.hoverId.indexOf(\"find:\") != 0 && this.hoverId != this.selId && !this.hsb.holdsPointer())", "this.selectPart(this.hoverId);"}) &&
@@ -4319,14 +4388,15 @@ static void CheckCategoryCache(const fs::path& root)
 		"the scan banner sits above the selector while the lap runs, draws only, and the list does not carry the sentence");
 	Expect(Has(FunctionBody(browser, "onParts", "internal"), "this.seedCategories();") &&
 			InOrder(FunctionBody(browser, "onParts", "internal"), {"var shownNow:Boolean = !this.paletteShown;", "if(shownNow)", "this.clearRing();", "this.lapWanted = !this.upgrade;",
-				"else if(this.lapWanted && this.cmdKind != \"use\" && this.startLap()) { this.inParts = false; this.invalidate(); return; }"}) &&
+				"if(this.restoreRing()) { this.lapWanted = false; }", "else if(this.startLap()) { this.inParts = false; this.invalidate(); return; }"}) &&
+			Has(FunctionBody(browser, "restoreRing"), "this.ring = ring;") && !Has(FunctionBody(browser, "restoreRing"), "this.ring = this.savedRing.ring;") &&
 			Has(FunctionBody(browser, "startLap"), "if(this.readOnly) { return false; }") &&
 			Has(FunctionBody(browser, "applyIndex", "internal"), "param1 == \"F\"") &&
 			!Has(FunctionBody(browser, "applyIndex", "internal"), "== \"C\"") &&
 			Has(FunctionBody(browser, "beginJump"), "var idx:int = this.resolveIndex(param1,name,formId);") &&
 			!Has(browser, "modelTiles") && !Has(browser, "weaponGroupOnly") && !Has(browser, "categoryOffset") && !Has(browser, "resolveTab(") &&
 			!Has(browser, "startDiscovery") && !Has(browser, "startFallback") && !Has(browser, "parentNames") && !Has(browser, "childNames"),
-		"the game's ring is the category model: every palette show asks for one lap, and no recipe list, weapon group or name walk picks an offset");
+		"the game's ring is the category model: a matching ring is reused, otherwise one lap is asked, and no recipe list, weapon group or name walk picks an offset");
 	Expect(!Has(FunctionBody(hub, "paintCard"), "Scanning parts") && !Has(hub, "dismissScan") &&
 			InOrder(FunctionBody(browser, "hidePalette"), {"this.endLap(\"hidden\");", "this.clearRing();", "this.clearJump();"}),
 		"the module card does not carry the scan sentence, and a hidden palette ends the lap and empties the ring table");
@@ -4544,10 +4614,9 @@ static void CheckSettingsNav(const fs::path& root)
 		{0, 0, "CATEGORIES", "The Categories part of the parts window is open."},
 		{0, 0, "SEARCH", "The Search part of the parts window is open."},
 		{0, 0, "PILLS", "The Pills part of the parts window is open."},
-		{0, 1, "OPEN FLIGHT CHECK ON ERRORS", "Shown off. There is no game signal for this yet."},
-		{0, 2, "SCREEN MARGIN", "Space between the panels and the screen edge."},
-		{0, 2, "UI SCALE", "Size of every builder panel. Default 1.0."},
-		{0, 2, "REMEMBER MY LAYOUT", "Keeps panel positions for the next visit."},
+		{0, 1, "SCREEN MARGIN", "Space between the panels and the screen edge."},
+		{0, 1, "UI SCALE", "Size of every builder panel. Default 1.0."},
+		{0, 1, "REMEMBER MY LAYOUT", "Keeps panel positions for the next visit."},
 		{1, 0, "ACCENT", "Buttons, the open tab, and highlights."},
 		{1, 0, "FOLLOW HORIZON HUD ACCENT", "Uses the main mod's accent when that menu is loaded."},
 		{1, 0, "CUSTOM HEX", "Six digits. Enter applies it."},
@@ -4564,7 +4633,7 @@ static void CheckSettingsNav(const fs::path& root)
 	};
 	const int rowN = int(sizeof(rows) / sizeof(rows[0]));
 	auto pagesOn = [](int tab) {
-		const int n[] = {3, 2, 2, 3};
+		const int n[] = {2, 2, 2, 3};
 		return n[tab];
 	};
 	auto rowsOn = [&](int tab, int page) {
@@ -4694,9 +4763,9 @@ static void CheckSettingsNav(const fs::path& root)
 	};
 	Nav side;
 	move(side, -1);
-	Expect(side.kind == Side && side.at == 2 && side.page == 2, "up from the first row enters the last sidebar entry and opens that page");
+	Expect(side.kind == Side && side.at == 1 && side.page == 1, "up from the first row enters the last sidebar entry and opens that page");
 	move(side, 1);
-	Expect(side.kind == RowKind && side.at == 0 && side.page == 2, "down from a sidebar entry enters that page's first row");
+	Expect(side.kind == RowKind && side.at == 0 && side.page == 1, "down from a sidebar entry enters that page's first row");
 	side.kind = Side;
 	side.at = 0;
 	side.page = 0;
@@ -4705,8 +4774,8 @@ static void CheckSettingsNav(const fs::path& root)
 	changeSide(side, -1);
 	Expect(side.page == 0 && side.at == 0, "left on the sidebar opens the previous page");
 	changeSide(side, -1);
-	Expect(side.page == 2, "the sidebar wraps from the first page to the last");
-	Expect(pagesOn(0) == 3 && pagesOn(1) == 2 && pagesOn(2) == 2 && pagesOn(3) == 3, "each tab keeps its own pages");
+	Expect(side.page == 1, "the sidebar wraps from the first page to the last");
+	Expect(pagesOn(0) == 2 && pagesOn(1) == 2 && pagesOn(2) == 2 && pagesOn(3) == 3, "each tab keeps its own pages");
 
 	Nav tabs;
 	showTab(tabs, 1);
@@ -4753,7 +4822,7 @@ static void CheckSettingsNav(const fs::path& root)
 	Expect(search("power") == 0 && rows[search("POWER")].name == std::string("POWER"), "search finds POWER and ignores case");
 	Expect(search("") == -1 && search("zzzz") == -1, "an empty or unknown search finds nothing");
 	Expect(search("hex") >= 0 && rows[search("hex")].name == std::string("CUSTOM HEX"), "search matches a description or a name");
-	Expect(search("flight") >= 0 && rows[search("flight")].tab == 0 && rows[search("flight")].page == 1, "search can land on another page");
+	Expect(search("margin") >= 0 && rows[search("margin")].tab == 0 && rows[search("margin")].page == 1, "search can land on another page");
 	Expect(search("maker") >= 0 && rows[search("maker")].name == std::string("GROUP BY"), "the first matching row wins");
 
 	auto accept = [&](Nav& who) {
@@ -4860,7 +4929,8 @@ static void CheckSettingsNav(const fs::path& root)
 				InOrder(settings, {"{p:\"panels\",h:\"CARDS AND BARS\",k:\"Power\"", "{p:\"panels\",k:\"Module\"", "{p:\"panels\",k:\"Credits\"", "{p:\"panels\",k:\"Stats\"",
 									  "{p:\"panels\",k:\"Hints\"", "{p:\"panels\",h:\"PARTS WINDOW\",k:\"BrowserCompact\"", "{p:\"panels\",k:\"browserw\"", "{p:\"panels\",k:\"browserh\"",
 									  "{p:\"panels\",k:\"BrowserCategories\",n:\"CATEGORIES\"", "{p:\"panels\",k:\"BrowserSearch\",n:\"SEARCH\"", "{p:\"panels\",k:\"BrowserPills\",n:\"PILLS\"",
-									  "{p:\"checks\",k:\"flight\""}) &&
+									  "{p:\"place\",k:\"margin\""}) &&
+				!Has(settings, "{p:\"checks\",k:\"flight\"") &&
 				!Has(settings, "{p:\"place\",k:\"browserw\"") && !Has(settings, "{p:\"place\",k:\"browserh\"") &&
 				Has(hubSrc, "internal static const SUBPANELS:Array = [FOLD_CATEGORIES,FOLD_SEARCH,FOLD_PILLS];") &&
 				Has(hubSrc, "internal static const FOLD_CATEGORIES:String = \"BrowserCategories\";") && Has(hubSrc, "internal static const FOLD_SEARCH:String = \"BrowserSearch\";") &&
@@ -5026,8 +5096,9 @@ static void CheckRound6Follow(const fs::path& root)
 	Expect(InOrder(sel, {"var j:int = this.listIndexOf(list,param1);", "if(j < 0)", "if(this.rowById(param1) == null) { return; }", "if(this.missId != param1)",
 						   "this.missId = param1;", "this.fedSig = \"\";", "this.refeed();", "j = list != null ? this.listIndexOf(list,param1) : -1;",
 						   "this.hsb.note(\"SELECT miss id=\"", "this.previewById(param1);", "list.selectedIndex = j;"}) &&
-			InOrder(FunctionBody(browser, "previewById"), {"if(this.upgrade || (this.previewId == param1 && this.selId == param1)) { return; }",
-				"this.hsb.send(\"ShipEditor_PreviewShipPart\",{\"uFormID\":uint(formNum(param1))});"}),
+			InOrder(FunctionBody(browser, "previewById"), {"if(this.upgrade || this.nativePreviewId == param1) { return; }",
+				"this.sendPreview(param1);"}) &&
+			Has(FunctionBody(browser, "sendPreview"), "this.hsb.send(\"ShipEditor_PreviewShipPart\",{\"uFormID\":uint(formNum(param1))});"),
 		"a missed form id feeds the game list once, retries and logs; a second miss previews that form id once and never the entry beside it");
 	Expect(InOrder(FunctionBody(browser, "onParts", "internal"), {"this.fedCount = -1;", "this.missId = \"\";"}),
 		"a new part list clears the missed id");
@@ -5251,7 +5322,7 @@ static void CheckRound5(const fs::path& root)
 			!Has(FunctionBody(browser, "holdJump"), "was placed") && !Has(FunctionBody(browser, "holdJump"), "placePart") &&
 			InOrder(FunctionBody(browser, "selectLanded"), {"if(this.rowById(formId) != null) { hit = formId; }", "this.selectPart(hit);", "if(place) { this.placePart(hit); }"}) &&
 			InOrder(FunctionBody(browser, "placePart"), {"if(this.rowById(param1) == null)", "return;", "this.selectPart(param1);", "if(held == param1)",
-				"self.palette().onListEntrySelected();", "self.hsb.send(\"ShipEditor_SelectedShipPart\",{\"uFormID\":uint(formNum(param1))});"}) &&
+				"self.previewForPlace(param1);", "self.palette().onListEntrySelected();", "self.previewForPlace(param1);", "self.hsb.send(\"ShipEditor_SelectedShipPart\",{\"uFormID\":uint(formNum(param1))});"}) &&
 			!Has(FunctionBody(browser, "placePart"), "addHintEvent") && !Has(FunctionBody(browser, "placePart"), "ShipEditor_OnHintButtonActivated") &&
 			!Has(FunctionBody(browser, "openPart"), "addHintEvent"),
 		"a saved part is placed after its one category change, by its own form id, and only when the game lists it there; a list click places through the vanilla handler and never sends Add");
@@ -5982,7 +6053,7 @@ static void CheckPartKeys(const fs::path& root)
 		"an entry's id is its form id, unsigned, or a name key when the game gives no usable id");
 	Expect(Has(FunctionBody(browser, "syncList"), "var id:String = this.entryId(se);") && Has(FunctionBody(browser, "syncList"), "var idNum:Number = formNum(id);") &&
 			Has(FunctionBody(browser, "gameRow"), "return formNum(this.entryId(se));") &&
-			Has(FunctionBody(browser, "previewById"), "{\"uFormID\":uint(formNum(param1))}"),
+			Has(FunctionBody(browser, "sendPreview"), "{\"uFormID\":uint(formNum(param1))}"),
 		"the game's selection, and what the game is sent, go through the same id");
 	const std::string line = FunctionBody(browser, "assignLine", "internal");
 	Expect(InOrder(line, { "param1.formId != null && String(param1.formId).length > 0 ? String(param1.formId) : String(param1.id)",
@@ -6856,7 +6927,7 @@ static void CheckPartMenu(const fs::path& root)
 	Expect(InOrder(FunctionBody(browser, "onAct", "override internal"), {"if(movedPick != null) { this.openMoved(movedPick); }", "else if(!this.openPart(String(param2)))", "this.movedSel = \"\";", "this.placePart(String(param2));"}) &&
 			CountOf(browser, "this.placePart(") == 3,
 		"a press on a part opens the part menu, or places the part as before when the menu is off or does not apply");
-	Expect(			InOrder(FunctionBody(browser, "acceptKey"), {"var taken:Boolean = this.enterTaken;", "this.enterTaken = false;", "if(!this.hsb.partMenu)", "if(this.sessionHold && this.selId.length > 0) { this.placeVisible(this.selId); return true; }", "return false;", "if(taken || this.hsb.acceptBusy()) { return true; }", "if(this.sessionHold && this.selId.length > 0) { return this.openVisibleMenu(true); }",
+	Expect(			InOrder(FunctionBody(browser, "acceptKey"), {"var taken:Boolean = this.enterTaken;", "this.enterTaken = false;", "if(!this.hsb.partMenu)", "if(this.sessionHold && this.selId.length > 0) { this.placeVisible(this.selId); return true; }", "if(placeId.length > 0) { this.previewForPlace(placeId); }", "return false;", "if(taken || this.hsb.acceptBusy()) { return true; }", "if(this.sessionHold && this.selId.length > 0) { return this.openVisibleMenu(true); }",
 				"id = this.entryId(list != null ? list.selectedEntry : null);", "return id.length > 0 && this.openPart(id,true);"}) &&
 			InOrder(FunctionBody(browser, "onListKey"), {"if(code == ENTER_KEY)", "if(this.hsb.partMenu && this.hsb.acceptBusy()) { this.enterTaken = true; }", "return;", "if(code != ARROW_DOWN && code != ARROW_UP) { return; }"}) &&
 			CountOf(browser, "this.enterTaken = true;") == 1 &&

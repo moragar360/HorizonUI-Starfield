@@ -2472,6 +2472,11 @@ package
          this.scrim.name = "HsbScrim";
          this.scrim.mouseEnabled = true;
          this.scrim.mouseChildren = false;
+         // The sheet is the topmost object while the part menu is open. A shape that
+         // is not a button does not stop the editor's hover, so the sheet answers
+         // that test. No listener, and the hand cursor stays off.
+         this.scrim.buttonMode = true;
+         this.scrim.useHandCursor = false;
          this.scrim.visible = false;
          this.popLayer.addChild(this.scrim);
          this.restyle();
