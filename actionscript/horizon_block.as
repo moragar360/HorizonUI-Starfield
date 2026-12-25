@@ -121,6 +121,17 @@
       private var hzQRows:Array = [];
       private var hzQPlanetHdr:TextField = null;
       private var hzQFooter:TextField = null;
+      private var hzPqArt:Sprite = null;
+      private var hzPqHdrName:TextField = null;
+      private var hzPqHdrCount:TextField = null;
+      private var hzPqTrackName:TextField = null;
+      private var hzPqTrackDist:TextField = null;
+      private var hzPqTrackObj:TextField = null;
+      private var hzPqCat:Array = [];
+      private var hzPqTitle:Array = [];
+      private var hzPqPoi:Array = [];
+      private var hzPqObj:Array = [];
+      private var hzPqCue:TextField = null;
       private var hzQHasAny:Boolean = false;
       private var hzPlanTitle:TextField = null;
       private var hzCmpMarks:Sprite = null;
@@ -16563,8 +16574,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var g:* = this.hzQ19Body.graphics;
             g.clear();
             this.hzPanel(g,this.hzQPW,this.hz27QH,18);
-            this.hzTileDisc(g,38,39,24,HZ_ACCENT,0.35);
-            this.hzGlyph(g,"diamond",38,39,this.hzIconCol(HZ_ACCENT),0);
+            // Detailed Planet Quests draws its own disc or compact diamond. The classic
+            // disc stays off so it cannot cover the planet card text.
+            if(!(this.hzPqOn && this.hzPqMode == 0 && this.hzPqOnBody()))
+            {
+               this.hzTileDisc(g,38,39,24,HZ_ACCENT,0.35);
+               this.hzGlyph(g,"diamond",38,39,this.hzIconCol(HZ_ACCENT),0);
+            }
          }
          if(this.hzCQ19Body)
          {
@@ -16641,16 +16657,57 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       private function hzPqEnsure() : void
       {
-         if(this.hzQNew == null || this.hzQPlanetHdr != null) { return; }
+         if(this.hzQNew == null || this.hzPqHdrName != null) { return; }
          var p:Sprite = this.hzQNew;
-         this.hzQPlanetHdr = this.hzT(p,"",16,8,440,13,"sb","acc",1);
-         var n:int = 0;
-         while(n < 40)
+         this.hzPqArt = new Sprite();
+         p.addChild(this.hzPqArt);
+         this.hzQPlanetHdr = this.hzT(p,"",74,12,280,15,"sb","main",1.2);
+         this.hzPqHdrName = this.hzQPlanetHdr;
+         this.hzPqHdrCount = this.hzT(p,"",300,13,140,14,"sb","acc",0.6,"right");
+         this.hzPqTrackName = this.hzT(p,"",86,74,240,15,"sb","main",0.8);
+         this.hzPqTrackDist = this.hzT(p,"",320,75,110,12,"sb","acc",0.4,"right");
+         this.hzPqTrackObj = this.hzT(p,"",86,96,340,13,"rg","mut");
+         var c:int = 0;
+         while(c < 4)
          {
-            this.hzQRows.push(this.hzT(p,"",16,28,440,12,"rg","main"));
+            this.hzPqCat.push(this.hzT(p,"",16,120,200,11,"sb","acc",1.1));
+            c++;
+         }
+         var n:int = 0;
+         while(n < 24)
+         {
+            this.hzPqTitle.push(this.hzT(p,"",16,140,260,13,"sb","main",0.6));
+            this.hzPqPoi.push(this.hzT(p,"",280,140,140,12,"sb","acc",0.4,"right"));
+            this.hzPqObj.push(this.hzT(p,"",16,156,420,12,"rg","mut"));
+            this.hzQRows.push(this.hzPqTitle[n]);
             n++;
          }
-         this.hzQFooter = this.hzT(p,"",16,28,440,11,"sb","acc",1);
+         this.hzQFooter = this.hzT(p,"",14,28,200,12,"sb","acc",0.8);
+         this.hzPqCue = this.hzT(p,"",74,10,280,12,"sb","main",0.6);
+      }
+
+      private function hzPqHideFields() : void
+      {
+         if(this.hzQPlanetHdr) { this.hzQPlanetHdr.visible = false; }
+         if(this.hzPqHdrCount) { this.hzPqHdrCount.visible = false; }
+         if(this.hzPqTrackName) { this.hzPqTrackName.visible = false; }
+         if(this.hzPqTrackDist) { this.hzPqTrackDist.visible = false; }
+         if(this.hzPqTrackObj) { this.hzPqTrackObj.visible = false; }
+         if(this.hzQFooter) { this.hzQFooter.visible = false; }
+         if(this.hzPqCue) { this.hzPqCue.visible = false; }
+         if(this.hzPqArt) { this.hzPqArt.graphics.clear(); }
+         var i:int = 0;
+         while(i < this.hzPqCat.length) { TextField(this.hzPqCat[i]).visible = false; i++; }
+         i = 0;
+         while(i < this.hzPqTitle.length)
+         {
+            TextField(this.hzPqTitle[i]).visible = false;
+            TextField(this.hzPqPoi[i]).visible = false;
+            TextField(this.hzPqObj[i]).visible = false;
+            i++;
+         }
+         i = 0;
+         while(i < this.hzQRows.length) { TextField(this.hzQRows[i]).visible = false; i++; }
       }
 
       private function hzPqHidePlanet() : void
@@ -16661,10 +16718,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hzPqLive = false;
             try { this.hzRefreshVisibility(); } catch(ePqV:Error) { }
          }
-         if(this.hzQPlanetHdr) { this.hzQPlanetHdr.visible = false; }
-         if(this.hzQFooter) { this.hzQFooter.visible = false; }
-         var i:int = 0;
-         while(i < this.hzQRows.length) { TextField(this.hzQRows[i]).visible = false; i++; }
+         this.hzPqHideFields();
       }
 
       private function hzPqHideClassic(hide:Boolean) : void
@@ -16685,6 +16739,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzQ19D) { this.hzQ19D.visible = false; }
          if(this.hzQ19O) { this.hzQ19O.visible = false; }
          if(this.hzQ19L) { this.hzQ19L.visible = false; }
+         if(this.hzCQ19T) { this.hzCQ19T.visible = false; }
+         if(this.hzCQ19D) { this.hzCQ19D.visible = false; }
+         if(this.hzCQ19O) { this.hzCQ19O.visible = false; }
          var i:int = 0;
          while(this.hz27QL != null && i < this.hz27QL.length)
          {
@@ -16692,6 +16749,21 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(this.hz27QLD != null && this.hz27QLD[i]) { TextField(this.hz27QLD[i]).visible = false; }
             i++;
          }
+      }
+
+      private function hzPqPlace(tf:TextField, x:Number, y:Number, w:Number) : void
+      {
+         if(tf == null) { return; }
+         tf.x = x;
+         tf.width = w;
+         this.hzTxtTop(tf, y);
+      }
+
+      private function hzPqPoiText(poi:String, body:String) : String
+      {
+         if(poi == null || poi.length == 0) { return ""; }
+         if(body != null && poi.toUpperCase() == body.toUpperCase()) { return ""; }
+         return poi;
       }
 
       private function hzPqSize(w:Number, h:Number) : void
@@ -16737,8 +16809,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var dist:String = this.hzQDistStr != null ? this.hzQDistStr : "";
          var off:Boolean = tracked != null && tracked.off === true;
          var lang:String = this.hzL10nUsed != null ? this.hzL10nUsed : "";
-         var sig:String = String(this.hzPqMode) + "|" + body + "|" + String(localN) + "|" + dist + "|" + (off ? "1" : "0") + "|" + this.hzPqRaw + "|" + String(this.hzQW) + "|" + String(this.hzPqMax) + "|" + lang + "|" + String(this.hzPpBodyType) + "|" + this.hzPpKind + "|" + String(match) + "|" + (this.hz34C("Quests") ? "1" : "0");
-         if(sig == this.hzPqSig) { return true; }
+         var sig:String = String(this.hzPqMode) + "|" + body + "|" + String(localN) + "|" + dist + "|" + (off ? "1" : "0") + "|" + this.hzPqRaw + "|" + String(this.hzQW) + "|" + String(this.hzPqMax) + "|" + String(this.hzQMaxH) + "|" + lang + "|" + String(this.hzPpBodyType) + "|" + this.hzPpKind + "|" + String(match) + "|" + (this.hz34C("Quests") ? "1" : "0");
+         if(sig == this.hzPqSig)
+         {
+            this.hzPqHideClassic(true);
+            return true;
+         }
          this.hzPqSig = sig;
          var local:Array = [];
          i = 0;
@@ -16754,72 +16830,54 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             try { this.hzRefreshVisibility(); } catch(ePqS:Error) { }
          }
          this.hzPqHideClassic(true);
+         this.hzPqHideFields();
          var w:Number = Math.max(this.hzQW, 460);
-         var y:Number = 8;
-         var shown:int = 0;
          var cap:int = this.hzPqMax;
+         var acc:uint = this.HZ_ACCENT;
          if(this.hz34C("Quests"))
          {
-            var line:String = tracked != null ? String(tracked.name) : String(firstLocal.name);
-            if(off) { line += "  " + this.hzLt("OFF PLANET"); }
-            else if(dist.length > 0) { line += "  " + dist; }
+            var focus:Object = tracked != null ? tracked : firstLocal;
+            var line:String = focus != null ? this.hzUC(String(focus.name)) : "";
+            var sub:String = "";
+            if(focus != null && focus.obj) { sub = String(focus.obj); }
+            if(off) { sub = this.hzL("hud.hud_label.off_planet", "OFF PLANET"); }
+            else if(dist.length > 0) { sub = sub.length > 0 ? sub + "  " + dist : dist; }
             var extra:int = localN;
             if(tracked != null && tracked.off !== true) { extra = Math.max(0, localN - 1); }
             // HUD text is not clickable, so the cue is a count only: +N MORE ON PLANET, or +N ON PLANET when the tracked quest is off-body.
             var cue:String = "+" + String(extra) + " " + (off ? "" : this.hzL("hud.hud_label.more", "MORE") + " ") + this.hzL("hud.hud_label.on", "ON") + " " + body.toUpperCase();
-            this.hzQPlanetHdr.visible = true;
-            this.hzQPlanetHdr.width = w - 24;
-            this.hzQPlanetHdr.textColor = this.HZ_ACCENT;
-            this.hzFitText(this.hzQPlanetHdr, this.hzUC(line), w - 24);
+            this.hzPqSize(w, 36);
+            var cg:* = this.hzPqArt.graphics;
+            cg.clear();
+            var dac:uint = this.hzIconCol(acc);
+            cg.beginFill(dac,1); cg.moveTo(20,12); cg.lineTo(26,18); cg.lineTo(20,24); cg.lineTo(14,18); cg.lineTo(20,12); cg.endFill();
+            this.hzPqCue.visible = true;
+            this.hzPqCue.textColor = 0xF2F7F9;
+            this.hzFitText(this.hzPqCue, line, Math.max(80, w * 0.38));
+            this.hzPqPlace(this.hzPqCue, 32, 10, Math.max(80, w * 0.38));
+            this.hzPqTrackObj.visible = true;
+            this.hzPqTrackObj.textColor = 0xB2C0C7;
+            this.hzFitText(this.hzPqTrackObj, sub, Math.max(60, w * 0.28));
+            this.hzPqPlace(this.hzPqTrackObj, 36 + w * 0.38, 11, Math.max(60, w * 0.28));
             this.hzQFooter.visible = true;
-            this.hzQFooter.width = w - 24;
-            this.hzFitText(this.hzQFooter, cue, w - 24);
-            this.hzTxtTop(this.hzQPlanetHdr, 8);
-            this.hzTxtTop(this.hzQFooter, 26);
-            var r0:int = 0;
-            while(r0 < this.hzQRows.length) { TextField(this.hzQRows[r0]).visible = false; r0++; }
-            this.hzPqSize(w, 48);
+            this.hzQFooter.textColor = acc;
+            this.hzFitText(this.hzQFooter, cue, Math.max(70, w * 0.30));
+            this.hzPqPlace(this.hzQFooter, w - 14 - Math.max(70, w * 0.30), 11, Math.max(70, w * 0.30));
             return true;
          }
-         var hdr:String = body.toUpperCase() + " · " + String(localN) + " " + this.hzL("hud.hud_label.quests", "QUESTS");
-         this.hzQPlanetHdr.visible = true;
-         this.hzQPlanetHdr.width = w - 24;
-         this.hzFitText(this.hzQPlanetHdr, hdr, w - 24);
-         this.hzTxtTop(this.hzQPlanetHdr, y);
-         y += 20;
-         if(tracked != null)
-         {
-            var tline:String = String(tracked.name);
-            if(tracked.obj) { tline += " — " + String(tracked.obj); }
-            if(off) { tline += "  " + this.hzLt("OFF PLANET"); }
-            else if(dist.length > 0) { tline += "  " + dist; }
-            var tf0:TextField = TextField(this.hzQRows[0]);
-            tf0.visible = true;
-            tf0.width = w - 24;
-            tf0.textColor = this.HZ_ACCENT;
-            this.hzFitText(tf0, tline, w - 24);
-            this.hzTxtTop(tf0, y);
-            y += 18;
-            shown = 1;
-         }
-         if(off)
-         {
-            var lab:TextField = TextField(this.hzQRows[shown]);
-            lab.visible = true;
-            lab.width = w - 24;
-            this.hzFitText(lab, this.hzL("hud.hud_label.on", "ON") + " " + body.toUpperCase() + " · " + String(localN) + " " + this.hzL("hud.hud_label.local", "LOCAL"), w - 24);
-            this.hzTxtTop(lab, y);
-            y += 16;
-            shown++;
-         }
-         var groups:Array = [0,1,2];
-         var g:int = 0;
+         var y:Number = 68;
+         var maxH:Number = this.hzQMaxH > 0 ? this.hzQMaxH : 160;
          var drawnLocal:int = 0;
+         var rowN:int = 0;
+         var catN:int = 0;
+         var groups:Array = [0,3,1,2];
+         var g:int = 0;
+         var pending:Array = [];
          while(g < groups.length)
          {
             var grp:int = int(groups[g]);
             g++;
-            var any:Boolean = false;
+            var bucket:Array = [];
             var j:int = 0;
             while(j < local.length)
             {
@@ -16827,49 +16885,146 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                j++;
                if(int(lq.group) != grp) { continue; }
                if(tracked != null && int(lq.id) == int(tracked.id)) { continue; }
-               if(!any)
-               {
-                  if(shown >= this.hzQRows.length || drawnLocal >= cap) { break; }
-                  var gh:TextField = TextField(this.hzQRows[shown]);
-                  gh.visible = true;
-                  gh.width = w - 24;
-                  var gkey:String = grp == 0 ? "hud.hud_label.faction" : (grp == 1 ? "hud.hud_label.misc" : "hud.hud_label.activities");
-                  var gfb:String = grp == 0 ? "FACTION" : (grp == 1 ? "MISC" : "ACTIVITIES");
-                  this.hzFitText(gh, this.hzL(gkey, gfb), w - 24);
-                  this.hzTxtTop(gh, y);
-                  y += 16;
-                  shown++;
-                  any = true;
-               }
-               if(shown >= this.hzQRows.length || drawnLocal >= cap) { break; }
-               var row:TextField = TextField(this.hzQRows[shown]);
-               row.visible = true;
-               row.width = w - 24;
-               row.textColor = 0xE8F2F5;
-               var txt:String = String(lq.name);
-               if(lq.obj) { txt += " — " + String(lq.obj); }
-               if(lq.poi) { txt += "  " + String(lq.poi); }
-               this.hzFitText(row, txt, w - 24);
-               this.hzTxtTop(row, y);
-               y += 16;
-               shown++;
+               bucket.push(lq);
+            }
+            if(bucket.length == 0) { continue; }
+            pending.push({grp:grp, rows:bucket});
+         }
+         var listTop:Number = y;
+         if(tracked != null) { listTop = y + 62; }
+         var p:int = 0;
+         while(p < pending.length)
+         {
+            var block:Object = pending[p];
+            p++;
+            if(drawnLocal >= cap || listTop + 18 > maxH) { break; }
+            listTop += 18;
+            var rows:Array = block.rows as Array;
+            var r:int = 0;
+            while(r < rows.length)
+            {
+               if(drawnLocal >= cap || listTop + 36 > maxH) { break; }
+               listTop += 36;
                drawnLocal++;
+               r++;
             }
          }
          var more:int = localN - drawnLocal - ((tracked != null && tracked.off !== true) ? 1 : 0);
          if(more < 0) { more = 0; }
-         var k:int = shown;
-         while(k < this.hzQRows.length) { TextField(this.hzQRows[k]).visible = false; k++; }
+         var cardH:Number = listTop + (more > 0 ? 28 : 12);
+         if(cardH > maxH) { cardH = maxH; }
+         if(cardH < 78) { cardH = 78; }
+         this.hzPqSize(w, cardH);
+         var ag:* = this.hzPqArt.graphics;
+         ag.clear();
+         this.hzTileDisc(ag,38,39,24,acc,0.35);
+         this.hzGlyph(ag,"diamond",38,39,this.hzIconCol(acc),0);
+         this.hzPqHdrName.visible = true;
+         this.hzPqHdrName.textColor = 0xF2F7F9;
+         this.hzFitText(this.hzPqHdrName, this.hzUC(body), w - 74 - 120);
+         this.hzPqPlace(this.hzPqHdrName, 74, 12, w - 74 - 120);
+         this.hzPqHdrCount.visible = true;
+         this.hzPqHdrCount.textColor = acc;
+         this.hzFitText(this.hzPqHdrCount, String(localN) + " " + this.hzL("hud.hud_label.quests", "QUESTS"), 108);
+         this.hzPqPlace(this.hzPqHdrCount, w - 14 - 108, 13, 108);
+         y = 68;
+         if(tracked != null)
+         {
+            var boxH:Number = 54;
+            ag.beginFill(acc, 0.08);
+            ag.drawRoundRect(12, y, w - 24, boxH, 12, 12);
+            ag.endFill();
+            ag.beginFill(acc, 1);
+            ag.drawRect(12, y, 2, boxH);
+            ag.endFill();
+            this.hzPqTrackName.visible = true;
+            this.hzPqTrackName.textColor = 0xF2F7F9;
+            this.hzFitText(this.hzPqTrackName, this.hzUC(String(tracked.name)), w - 150);
+            this.hzPqPlace(this.hzPqTrackName, 26, y + 8, w - 150);
+            this.hzPqTrackDist.visible = true;
+            this.hzPqTrackDist.textColor = acc;
+            if(off)
+            {
+               var pill:String = this.hzL("hud.hud_label.off_planet", "OFF PLANET");
+               this.hzFitText(this.hzPqTrackDist, pill, 96);
+               this.hzPqPlace(this.hzPqTrackDist, w - 118, y + 9, 96);
+               ag.lineStyle(1, acc, 0.4, true, "none");
+               ag.drawRoundRect(w - 120, y + 7, 100, 18, 8, 8);
+               ag.lineStyle();
+            }
+            else if(dist.length > 0)
+            {
+               this.hzFitText(this.hzPqTrackDist, dist, 72);
+               this.hzPqPlace(this.hzPqTrackDist, w - 90, y + 9, 72);
+            }
+            else { this.hzPqTrackDist.visible = false; }
+            this.hzPqTrackObj.visible = true;
+            this.hzPqTrackObj.textColor = 0xB2C0C7;
+            this.hzFitText(this.hzPqTrackObj, tracked.obj ? String(tracked.obj) : "", w - 48);
+            this.hzPqPlace(this.hzPqTrackObj, 26, y + 28, w - 48);
+            y += boxH + 4;
+         }
+         drawnLocal = 0;
+         p = 0;
+         while(p < pending.length)
+         {
+            var blk:Object = pending[p];
+            p++;
+            if(drawnLocal >= cap || y + 18 > maxH || catN >= this.hzPqCat.length) { break; }
+            var cat:TextField = TextField(this.hzPqCat[catN]);
+            catN++;
+            var gkey:String = int(blk.grp) == 0 ? "hud.hud_label.main" : (int(blk.grp) == 3 ? "hud.hud_label.faction" : (int(blk.grp) == 1 ? "hud.hud_label.misc" : "hud.hud_label.activities"));
+            var gfb:String = int(blk.grp) == 0 ? "MAIN" : (int(blk.grp) == 3 ? "FACTION" : (int(blk.grp) == 1 ? "MISC" : "ACTIVITIES"));
+            cat.visible = true;
+            cat.textColor = acc;
+            this.hzFitText(cat, this.hzL(gkey, gfb), w - 32);
+            this.hzPqPlace(cat, 16, y + 8, w - 32);
+            y += 22;
+            var list:Array = blk.rows as Array;
+            var n:int = 0;
+            while(n < list.length)
+            {
+               if(drawnLocal >= cap || y + 36 > maxH || rowN >= this.hzPqTitle.length) { break; }
+               var item:Object = list[n];
+               n++;
+               ag.lineStyle(1, 0xFFFFFF, 0.08, true, "none");
+               ag.moveTo(14, y);
+               ag.lineTo(w - 14, y);
+               ag.lineStyle();
+               var title:TextField = TextField(this.hzPqTitle[rowN]);
+               var poiF:TextField = TextField(this.hzPqPoi[rowN]);
+               var objF:TextField = TextField(this.hzPqObj[rowN]);
+               rowN++;
+               var poi:String = this.hzPqPoiText(item.poi != null ? String(item.poi) : "", body);
+               var poiW:Number = poi.length > 0 ? 120 : 0;
+               title.visible = true;
+               title.textColor = 0xF2F7F9;
+               this.hzFitText(title, this.hzUC(String(item.name)), w - 32 - poiW);
+               this.hzPqPlace(title, 16, y + 6, w - 32 - poiW);
+               if(poi.length > 0)
+               {
+                  poiF.visible = true;
+                  poiF.textColor = acc;
+                  this.hzFitText(poiF, poi, 116);
+                  this.hzPqPlace(poiF, w - 16 - 116, y + 7, 116);
+               }
+               objF.visible = true;
+               objF.textColor = 0xB2C0C7;
+               this.hzFitText(objF, item.obj ? String(item.obj) : "", w - 32);
+               this.hzPqPlace(objF, 16, y + 22, w - 32);
+               y += 36;
+               drawnLocal++;
+            }
+         }
+         more = localN - drawnLocal - ((tracked != null && tracked.off !== true) ? 1 : 0);
+         if(more < 0) { more = 0; }
          if(more > 0 && this.hzQFooter)
          {
             this.hzQFooter.visible = true;
-            this.hzQFooter.width = w - 24;
-            this.hzFitText(this.hzQFooter, "+" + String(more) + " " + this.hzL("hud.hud_label.more", "MORE"), w - 24);
-            this.hzTxtTop(this.hzQFooter, y);
-            y += 16;
+            this.hzQFooter.textColor = acc;
+            this.hzFitText(this.hzQFooter, "+" + String(more) + " " + this.hzL("hud.hud_label.more", "MORE"), w - 28);
+            this.hzPqPlace(this.hzQFooter, 14, y + 8, w - 28);
          }
-         else if(this.hzQFooter) { this.hzQFooter.visible = false; }
-         this.hzPqSize(w, Math.max(78, y + 10));
          return true;
       }
 
@@ -16878,6 +17033,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzPqOn && this.hzPqMode == 0)
          {
             try { if(this.hzPqSync()) { return; } } catch(ePqS:Error) { }
+            if(this.hzQ19Body)
+            {
+               this.hzTileDisc(this.hzQ19Body.graphics,38,39,24,HZ_ACCENT,0.35);
+               this.hzGlyph(this.hzQ19Body.graphics,"diamond",38,39,this.hzIconCol(HZ_ACCENT),0);
+            }
          }
          else { this.hzPqHidePlanet(); this.hzPqHideClassic(false); }
          var tQs:Number = 0;

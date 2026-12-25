@@ -52,7 +52,9 @@ expect(as.indexOf("OFF PLANET") >= 0 && as.indexOf("hzPqSync") >= 0, "off-planet
 const pqSync = fnText(as, "hzPqSync").body;
 expect(pqSync.indexOf("ENTER_FRAME") < 0 && pqSync.indexOf("setInterval") < 0 && pqSync.indexOf("addEventListener") < 0, "hzPqSync has no ENTER_FRAME, timer, or listener");
 expect(pqSync.indexOf('hzLt("ON")') < 0 && pqSync.indexOf('hzLt("LOCAL")') < 0, "Planet Quests ON and LOCAL use dotted keys");
-expect(pqSync.indexOf('hzL("hud.hud_label.on"') >= 0 && pqSync.indexOf('hzL("hud.hud_label.local"') >= 0, "Planet Quests reads hud.hud_label.on and hud.hud_label.local");
+expect(pqSync.indexOf('hzL("hud.hud_label.on"') >= 0 && pqSync.indexOf("hud.hud_label.main") >= 0, "Planet Quests reads hud.hud_label.on and hud.hud_label.main");
+expect(pqSync.indexOf("hzPqPlace(this.hzPqHdrName, 74, 12") >= 0 && pqSync.indexOf("this.hzPqSize(w, 36)") >= 0, "full header starts at x 74 and compact strip is 36 px");
+expect(as.indexOf("this.hzPqHideClassic(true)") >= 0 && fnText(as, "hzPqHideClassic").body.indexOf("hzCQ19T") >= 0, "Detailed Planet Quests hides classic quest fields");
 expect(pqSync.indexOf("EXPAND") < 0 && pqSync.indexOf("hzPqMax") >= 0 && pqSync.indexOf("hzL10nUsed") >= 0 && pqSync.indexOf('hz34C("Quests")') >= 0, "compact cue has no EXPAND, and the signature includes max, language, and Quests Compact");
 expect(pqSync.indexOf("var local:Array = []") > pqSync.indexOf("sig == this.hzPqSig"), "unchanged compass sync does not allocate the local array");
 expect(as.indexOf("if(bt != this.hzPpBodyType)") >= 0 && /hzPpBodyType = bt;[\s\S]{0,80}hzQSync/.test(as) && /hzPpKind = pk;[\s\S]{0,80}hzQSync/.test(as), "body type and kind changes resync the planet card");
@@ -62,6 +64,10 @@ expect(cpp.indexOf("QuestRunning") >= 0 && cpp.indexOf("kIdIsRunning") < 0, "run
 expect(cpp.indexOf("64160") >= 0 && cpp.indexOf("64162") >= 0 && cpp.indexOf("68395") >= 0, "quest event sinks use verified sources");
 expect(cpp.indexOf("ENTER_FRAME") < 0 && cpp.indexOf("setInterval") < 0, "C++ snapshot has no timer");
 expect(cpp.indexOf("kPlayerFormId = 0x14") >= 0 && cpp.indexOf("IsPlayerActor") >= 0, "cell changes are filtered to the player");
+expect(cpp.indexOf("IsPlayerRef") >= 0 && cpp.indexOf("kTargetAlias = 0x30") >= 0 && cpp.indexOf("kResolvedGate = 0x48") >= 0, "local matching resolves the objective alias and skips the player ref");
+expect(cpp.indexOf("if (ft == kFormRefr || ft == kFormActor)\n						loc = CallPlayerLoc(ref);") < 0 && cpp.indexOf("IsPlayerRef(a_ref)") >= 0, "quest targets skip the player before reading a ref location");
+expect(cpp.indexOf("StripMarkup") >= 0 && cpp.indexOf("kIdAliasSubst = 67657") >= 0, "objective text substitutes aliases and strips leftover markup");
+expect(cpp.indexOf("planet quests: {}") >= 0 && cpp.indexOf("matched") >= 0, "snapshot change logs matched local quest names");
 expect(cpp.indexOf("void* SingPtr(") >= 0 && cpp.indexOf("CallSing") < 0, "player and data-handler singletons are read from their storage slots");
 expect(cpp.indexOf("REL::Relocation<void**>") >= 0 && cpp.indexOf("return *stored") >= 0, "SingPtr dereferences the singleton slot instead of calling it");
 expect(cpp.indexOf("using SingFn = void* (*)()") < 0, "singleton IDs are not treated as getter functions");
@@ -96,7 +102,7 @@ expect(/"planetquests"/.test(fnText(as, "hz34Ini").body) && /"planetquestsmode"/
 const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
 for (const lang of langs) {
 	const j = JSON.parse(fs.readFileSync(path.join(root, "Data", "SFSE", "Plugins", "HorizonUI", "Localization", lang + ".json"), "utf8"));
-	expect(j.settings.details.PlanetQuests && j.hud.hud_label.quests && j.hud.hud_label.detailed && j.hud.hud_label.simple && j.hud.hud_label.compact_strip === undefined, lang + " Planet Quests strings exist");
+	expect(j.settings.details.PlanetQuests && j.hud.hud_label.quests && j.hud.hud_label.main && j.hud.hud_label.detailed && j.hud.hud_label.simple && j.hud.hud_label.compact_strip === undefined, lang + " Planet Quests strings exist");
 }
 const en = JSON.parse(fs.readFileSync(path.join(root, "Data", "SFSE", "Plugins", "HorizonUI", "Localization", "en.json"), "utf8"));
 expect(en.hud.hud_label.detailed === "DETAILED" && en.hud.hud_label.simple === "SIMPLE", "English Detailed and Simple labels exist");

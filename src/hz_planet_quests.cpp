@@ -31,6 +31,9 @@ namespace hzpq
 		constexpr std::uint64_t kIdLocCStr = 48608;
 		constexpr std::uint64_t kIdHandleLookup = 139363;
 		constexpr std::uint64_t kIdHandleRelease = 38742;
+		constexpr std::uint64_t kIdGetAlias = 68432;
+		constexpr std::uint64_t kIdAliasFill = 68421;
+		constexpr std::uint64_t kIdAliasSubst = 67657;
 		constexpr std::uint64_t kIdCellChangeSource = 64106;
 		constexpr std::uint64_t kIdQuestStageSource = 64160;
 		constexpr std::uint64_t kIdQuestStartStopSource = 64162;
@@ -64,6 +67,11 @@ namespace hzpq
 		constexpr std::size_t kTargetArray = 0x08;
 		constexpr std::size_t kResolvedHandle = 0x40;
 		constexpr std::size_t kResolvedHandleAlt = 0x44;
+		constexpr std::size_t kResolvedGate = 0x48;
+		constexpr std::size_t kTargetAlias = 0x30;
+		constexpr std::size_t kAliasId = 0x20;
+		constexpr std::size_t kLocAliasFill = 0x48;
+		constexpr std::size_t kQuestTextId = 0x70;
 		constexpr std::size_t kLocParent = 0xC0;
 		constexpr std::size_t kLocFullNameThis = 0x38;
 		constexpr std::size_t kFormId = 0x28;
@@ -92,6 +100,7 @@ namespace hzpq
 			std::string name;
 			std::string objective;
 			std::string poi;
+			std::string matchSrc;
 			std::vector<std::uint32_t> locIds;
 		};
 
@@ -251,10 +260,69 @@ namespace hzpq
 			const CStrFn cstr = FnOf<CStrFn>(kIdLocCStr);
 			if (!cstr || !a_obj) return nullptr;
 			__try {
-				// UI builder 0x15C0640 calls c_str on the objective pointer itself.
+				// UI builder 0x15C0640 calls c_str on the raw objective. The objective
+				// starts with the display BSFixedString, so this returns the template,
+				// including unresolved <Alias=...> tokens.
 				return cstr(a_obj);
 			} __except (EXCEPTION_EXECUTE_HANDLER) {
 				return nullptr;
+			}
+		}
+
+		// Purpose: run the same alias substitution the quest UI uses.
+		// Inputs: BSString template, quest, quest text id at +0x70. Outputs: true when the call returned.
+		bool CallAliasSubst(void* a_text, void* a_quest, std::uint32_t a_id)
+		{
+			using Fn = void (*)(void*, void*, std::uint32_t);
+			const Fn fn = FnOf<Fn>(kIdAliasSubst);
+			if (!fn || !a_text || !a_quest) return false;
+			__try {
+				fn(a_text, a_quest, a_id);
+				return true;
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				g_sehFault = true;
+				return false;
+			}
+		}
+
+		void* CallGetAlias(void* a_quest, std::uint32_t a_aliasId)
+		{
+			using Fn = void* (*)(void*, std::uint32_t);
+			const Fn fn = FnOf<Fn>(kIdGetAlias);
+			if (!fn || !a_quest) return nullptr;
+			__try {
+				return fn(a_quest, a_aliasId);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				g_sehFault = true;
+				return nullptr;
+			}
+		}
+
+		std::uint32_t CallAliasFill(void* a_quest, std::uint32_t a_aliasId)
+		{
+			using Fn = void* (*)(void*, std::uint32_t*, std::uint32_t);
+			const Fn fn = FnOf<Fn>(kIdAliasFill);
+			if (!fn || !a_quest) return 0;
+			std::uint32_t handle = 0;
+			__try {
+				fn(a_quest, &handle, a_aliasId);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				g_sehFault = true;
+				return 0;
+			}
+			return handle;
+		}
+
+		std::uint8_t AliasKind(void* a_alias)
+		{
+			if (!a_alias) return 0xFF;
+			__try {
+				void** vt = *reinterpret_cast<void***>(a_alias);
+				if (!vt || !vt[5]) return 0xFF;
+				using Fn = std::uint8_t (*)(void*);
+				return reinterpret_cast<Fn>(vt[5])(a_alias);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				return 0xFF;
 			}
 		}
 
@@ -388,6 +456,10 @@ namespace hzpq
 		const char* CallQuestName(void*) { return nullptr; }
 		const char* CallLocName(void*) { return nullptr; }
 		const char* CallObjText(void*) { return nullptr; }
+		bool CallAliasSubst(void*, void*, std::uint32_t) { return false; }
+		void* CallGetAlias(void*, std::uint32_t) { return nullptr; }
+		std::uint32_t CallAliasFill(void*, std::uint32_t) { return 0; }
+		std::uint8_t AliasKind(void*) { return 0xFF; }
 		void* CallPlayerLoc(void*) { return nullptr; }
 		bool QuestRunning(void*) { return false; }
 		bool LocHasKeywordSelf(void*, void*) { return false; }
@@ -454,9 +526,117 @@ namespace hzpq
 			void* misc = GlobalPtr(kRvaQuestTypeMisc);
 			void* mission = GlobalPtr(kRvaQuestTypeMission);
 			void* mainq = GlobalPtr(kRvaQuestTypeMain);
+			if (type && mainq && type == mainq) return 0;
 			if (type && misc && type == misc) return 1;
-			if (type && ((mission && type == mission) || (mainq && type == mainq))) return 0;
+			if (type && mission && type == mission) return 3;
 			return 2;
+		}
+
+		bool IsPlayerRef(void* a_ref)
+		{
+			if (!a_ref) return false;
+			if (ReadU32(a_ref, kFormId) == kPlayerFormId) return true;
+			void* player = SingPtr(kIdPlayerSingleton);
+			return player && a_ref == player;
+		}
+
+		// Purpose: location of a non-player ref. The player is rejected because
+		// GetCurrentLocation returns player+0xF38 for form 0x14, which is the city
+		// the player is standing in and is not the quest target.
+		void* RefLocation(void* a_ref)
+		{
+			if (!a_ref || IsPlayerRef(a_ref)) return nullptr;
+			const auto ft = ReadU8(a_ref, kFormType);
+			if (ft == kFormLocation) return a_ref;
+			if (ft != kFormRefr && ft != kFormActor) return nullptr;
+			void* loc = CallPlayerLoc(a_ref);
+			if (!loc || ReadU8(loc, kFormType) != kFormLocation) return nullptr;
+			return loc;
+		}
+
+		void AddLoc(void* a_loc, std::unordered_map<std::uint32_t, std::vector<void*>>& a_cache,
+			std::vector<std::uint32_t>& a_ids, std::string& a_poi, const std::string& a_body, const std::string& a_station)
+		{
+			if (!a_loc || ReadU8(a_loc, kFormType) != kFormLocation) return;
+			char buf[96]{};
+			CopyText(buf, sizeof buf, CallLocName(a_loc));
+			if (buf[0] && a_poi.empty() && a_body != buf && a_station != buf) a_poi = buf;
+			std::vector<void*> nodes;
+			WalkChain(a_loc, a_cache, nodes);
+			for (void* node : nodes) {
+				const auto id = ReadU32(node, kFormId);
+				if (id && !ChainHas(a_ids, id)) a_ids.push_back(id);
+			}
+		}
+
+		bool ResolveAliasLoc(void* a_quest, std::uint32_t a_aliasId, void*& a_loc)
+		{
+			a_loc = nullptr;
+			void* alias = CallGetAlias(a_quest, a_aliasId);
+			if (!alias) return false;
+			const auto kind = AliasKind(alias);
+			if (kind == 2) {
+				void* loc = ReadPtr(alias, kLocAliasFill);
+				if (loc && ReadU8(loc, kFormType) == kFormLocation) {
+					a_loc = loc;
+					return true;
+				}
+				return false;
+			}
+			// Ref alias type is 0 on this build. Any other kind is not a placed target.
+			if (kind != 0) return false;
+			const auto aliasId = ReadU32(alias, kAliasId);
+			const auto handle = CallAliasFill(a_quest, aliasId ? aliasId : a_aliasId);
+			void* ref = LookupHandle(handle);
+			if (!ref) return false;
+			a_loc = RefLocation(ref);
+			ReleaseHandle(ref);
+			return a_loc != nullptr;
+		}
+
+		void StripMarkup(std::string& a_text)
+		{
+			std::string out;
+			out.reserve(a_text.size());
+			for (std::size_t i = 0; i < a_text.size();) {
+				if (a_text[i] == '<') {
+					const auto end = a_text.find('>', i + 1);
+					if (end == std::string::npos) break;
+					i = end + 1;
+					continue;
+				}
+				out.push_back(a_text[i++]);
+			}
+			std::string clean;
+			clean.reserve(out.size());
+			bool space = false;
+			for (char c : out) {
+				if (c == ' ' || c == '\t') {
+					if (!clean.empty() && !space) clean.push_back(' ');
+					space = true;
+				} else {
+					clean.push_back(c);
+					space = false;
+				}
+			}
+			while (!clean.empty() && clean.back() == ' ') clean.pop_back();
+			a_text.swap(clean);
+		}
+
+		std::string ObjectiveText(void* a_quest, void* a_obj)
+		{
+			char raw[192]{};
+			CopyText(raw, sizeof raw, CallObjText(a_obj));
+			std::string text = raw;
+			if (text.empty() || !a_quest) {
+				StripMarkup(text);
+				return text;
+			}
+			RE::BSString subst(text.c_str());
+			const auto textId = ReadU32(a_quest, kQuestTextId);
+			if (CallAliasSubst(&subst, a_quest, textId) && subst.c_str()) text = subst.c_str();
+			StripMarkup(text);
+			return text;
 		}
 
 		bool DisplayedState(std::uint32_t a_state)
@@ -465,9 +645,10 @@ namespace hzpq
 			return a_state == 1 || a_state == 3 || a_state == 5;
 		}
 
-		void CollectTargetLocs(void* a_obj,
+		void CollectTargetLocs(void* a_quest, void* a_obj,
 			std::unordered_map<std::uint32_t, std::vector<void*>>& a_cache,
-			std::vector<std::uint32_t>& a_ids, std::string& a_poi)
+			std::vector<std::uint32_t>& a_ids, std::string& a_poi, std::string& a_src,
+			const std::string& a_body, const std::string& a_station)
 		{
 			const auto n = ReadU32(a_obj, kObjTargetCount);
 			void** targets = static_cast<void**>(ReadPtr(a_obj, kObjTargetArray));
@@ -476,35 +657,33 @@ namespace hzpq
 			for (std::uint32_t i = 0; i < use; ++i) {
 				void* target = ReadSlot(targets, i);
 				if (!target) continue;
+				// Objective target +0x30 is the alias id. Resolve that alias first.
+				// The player's own ref is never a local match.
+				const auto aliasId = ReadU32(target, kTargetAlias);
+				void* aliasLoc = nullptr;
+				if (ResolveAliasLoc(a_quest, aliasId, aliasLoc)) {
+					AddLoc(aliasLoc, a_cache, a_ids, a_poi, a_body, a_station);
+					if (a_src.empty()) a_src = "alias";
+					continue;
+				}
 				// Verified by D2DF70: target+0 is the resolved count, target+8 is the entry array.
-				// Do not call the mutating resolve helper (Address Library ID 68763).
+				// +0x40 is a ref handle only when entry+0x48 is null. Otherwise +0x40 is not a handle.
 				const auto rn = ReadU32(target, kTargetCount);
 				void** resolved = static_cast<void**>(ReadPtr(target, kTargetArray));
 				if (!resolved || rn == 0 || rn > 16) continue;
 				for (std::uint32_t r = 0; r < rn; ++r) {
 					void* obj = ReadSlot(resolved, r);
 					if (!obj) continue;
+					if (ReadPtr(obj, kResolvedGate)) continue;
 					auto handle = ReadU32(obj, kResolvedHandle);
 					if (handle == 0) handle = ReadU32(obj, kResolvedHandleAlt);
 					void* ref = LookupHandle(handle);
 					if (!ref) continue;
-					const auto ft = ReadU8(ref, kFormType);
-					void* loc = nullptr;
-					if (ft == kFormRefr || ft == kFormActor)
-						loc = CallPlayerLoc(ref);
+					void* loc = RefLocation(ref);
 					ReleaseHandle(ref);
-					if (!loc || ReadU8(loc, kFormType) != kFormLocation) continue;
-					if (a_poi.empty()) {
-						char buf[96]{};
-						CopyText(buf, sizeof buf, CallLocName(loc));
-						if (buf[0]) a_poi = buf;
-					}
-					std::vector<void*> nodes;
-					WalkChain(loc, a_cache, nodes);
-					for (void* node : nodes) {
-						const auto id = ReadU32(node, kFormId);
-						if (id && !ChainHas(a_ids, id)) a_ids.push_back(id);
-					}
+					if (!loc) continue;
+					AddLoc(loc, a_cache, a_ids, a_poi, a_body, a_station);
+					if (a_src.empty()) a_src = "resolved";
 				}
 			}
 		}
@@ -658,7 +837,7 @@ namespace hzpq
 
 				const auto oc = ReadU32(quest, kQuestObjCount);
 				void** objs = static_cast<void**>(ReadPtr(quest, kQuestObjArray));
-				std::vector<std::uint32_t> locIds;
+				bool displayed = false;
 				if (objs && oc > 0 && oc < 256) {
 					const auto use = oc < static_cast<std::uint32_t>(kMaxObjectives) ? oc : static_cast<std::uint32_t>(kMaxObjectives);
 					for (std::uint32_t i = 0; i < use; ++i) {
@@ -666,14 +845,12 @@ namespace hzpq
 						if (!obj) continue;
 						const auto state = ReadU32(obj, kObjState);
 						if (!DisplayedState(state)) continue;
-						if (row.objective.empty()) {
-							char text[160]{};
-							CopyText(text, sizeof text, CallObjText(obj));
-							row.objective = text;
-						}
-						CollectTargetLocs(obj, cache, row.locIds, row.poi);
+						displayed = true;
+						if (row.objective.empty()) row.objective = ObjectiveText(quest, obj);
+						CollectTargetLocs(quest, obj, cache, row.locIds, row.poi, row.matchSrc, a_snap.bodyName, a_snap.stationName);
 					}
 				}
+				if (!displayed) continue;
 				const std::uint32_t matchId = a_snap.bodyId;
 				row.local = matchId != 0 && ChainHas(row.locIds, matchId);
 				if (row.local) ++a_snap.localN;
@@ -833,6 +1010,23 @@ namespace hzpq
 		if (line != g_lastLog) {
 			g_lastLog = line;
 			REX::INFO("planet quests: {}", line);
+			std::string matched = "matched";
+			int shown = 0;
+			for (const auto& q : snap.quests) {
+				if (!q.local) continue;
+				if (shown >= 10) {
+					matched += " ...";
+					break;
+				}
+				matched += shown ? "; " : " ";
+				matched += q.name;
+				matched += " (";
+				matched += q.matchSrc.empty() ? "none" : q.matchSrc;
+				matched += ")";
+				++shown;
+			}
+			if (shown == 0) matched += " none";
+			REX::INFO("planet quests: {}", matched);
 		}
 		return g_pending;
 	}
