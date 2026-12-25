@@ -1111,6 +1111,11 @@ namespace hzpq
 			static QuestSink questSink;
 			RegisterQuestSource(kIdQuestStageSource, &questSink, "TESQuestStageEvent");
 			RegisterQuestSource(kIdQuestStartStopSource, &questSink, "TESQuestStartStopEvent");
+			// Verified on Starfield.exe 1.16.244: Papyrus Quest.IsActive reads bit 11
+			// of the flags at quest+0x114. Quest.SetActive writes that bit and then
+			// calls the TESQuestEvent notify at RVA 0xCF2750. QuestStatus is not on
+			// that path. Both sinks stay registered. DataMenu close also marks dirty
+			// in case the menu toggle reaches the HUD before this event is delivered.
 			RegisterQuestSource(kIdQuestStatusSource, &questSink, "QuestStatus");
 			RegisterQuestSource(kIdQuestEventSource, &questSink, "TESQuestEvent");
 			// Set only after the cell sink is registered, so a failed first attempt can retry.

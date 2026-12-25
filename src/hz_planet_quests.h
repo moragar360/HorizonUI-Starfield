@@ -5,7 +5,8 @@
 // from verified Starfield 1.16.244 engine reads, and push it to the HUD only
 // when the snapshot changes.
 // Inputs: HUD AdvanceFrame after the existing 3 s ready gate; dirty flags from
-// save load, HUD ready, ActorCellChangeEvent, and the verified quest event sources.
+// save load, HUD ready, DataMenu close, ActorCellChangeEvent, and the verified
+// quest event sources. TESQuestEvent fires when the active quest flag changes.
 // Outputs: one HUD Invoke of hzPlanetQuests when the snapshot text changes.
 // Dependencies: Address Library IDs verified against Starfield.exe 1.16.244.
 // Author: Moragar. Last modified: 2026-12-24.

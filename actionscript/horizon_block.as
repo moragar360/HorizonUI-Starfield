@@ -16655,8 +16655,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return this.hzPqAct;
       }
 
-      // Prefer the tracked quest whose title matches the classic tracked card.
-      // The last tracked bit in the snapshot is only the fallback.
+      // Prefer the quest whose title matches the classic tracked card.
+      // The HUD quest provider can rename the active quest before the snapshot
+      // tracked bit arrives, so a listed name match wins even when that bit is stale.
+      // The last tracked bit in the snapshot is the fallback when the provider
+      // has not named a quest that is already on the planet list.
       private function hzPqPickTracked() : Object
       {
          var named:Object = null;
@@ -16667,11 +16670,22 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             var q:Object = this.hzPqList[i];
             i++;
-            if(q == null || q.tracked !== true) { continue; }
-            last = q;
-            if(want.length > 0 && String(q.name).toUpperCase() == want) { named = q; }
+            if(q == null) { continue; }
+            if(want.length > 0 && named == null && String(q.name).toUpperCase() == want) { named = q; }
+            if(q.tracked === true) { last = q; }
          }
          return named != null ? named : last;
+      }
+
+      // Objective line for the pinned quest. When the pin is the provider's active
+      // quest, the live HUD objective is newer than the last snapshot.
+      private function hzPqPinObj(tracked:Object) : String
+      {
+         var obj:String = tracked != null && tracked.obj ? String(tracked.obj) : "";
+         if(tracked == null || this.hzQName == null) { return obj; }
+         if(String(tracked.name).toUpperCase() != String(this.hzQName).toUpperCase()) { return obj; }
+         if(this.hzQObjStr != null && String(this.hzQObjStr).length > 0) { return String(this.hzQObjStr); }
+         return obj;
       }
 
       // Draws the off-planet pill inside the pinned box.
@@ -16944,7 +16958,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var off:Boolean = tracked != null && tracked.off === true;
          var lang:String = this.hzL10nUsed != null ? this.hzL10nUsed : "";
          var safeH:Number = this.hzPqSafeH();
-         var sig:String = String(this.hzPqMode) + "|" + body + "|" + String(localN) + "|" + dist + "|" + (off ? "1" : "0") + "|" + this.hzPqRaw + "|" + String(this.hzQW) + "|" + String(this.hzPqMax) + "|" + String(safeH) + "|" + lang + "|" + String(this.hzPpBodyType) + "|" + this.hzPpKind + "|" + String(match) + "|" + (this.hz34C("Quests") ? "1" : "0") + "|" + (this.hzPqMain ? "1" : "0") + (this.hzPqFaction ? "1" : "0") + (this.hzPqMisc ? "1" : "0") + (this.hzPqAct ? "1" : "0");
+         var pinName:String = this.hzQName != null ? String(this.hzQName) : "";
+         var pinObj:String = this.hzQObjStr != null ? String(this.hzQObjStr) : "";
+         var sig:String = String(this.hzPqMode) + "|" + body + "|" + String(localN) + "|" + dist + "|" + (off ? "1" : "0") + "|" + this.hzPqRaw + "|" + String(this.hzQW) + "|" + String(this.hzPqMax) + "|" + String(safeH) + "|" + lang + "|" + String(this.hzPpBodyType) + "|" + this.hzPpKind + "|" + String(match) + "|" + (this.hz34C("Quests") ? "1" : "0") + "|" + (this.hzPqMain ? "1" : "0") + (this.hzPqFaction ? "1" : "0") + (this.hzPqMisc ? "1" : "0") + (this.hzPqAct ? "1" : "0") + "|" + pinName + "|" + pinObj + "|" + (this.hz27ActOff ? "1" : "0");
          if(sig == this.hzPqSig)
          {
             this.hzPqHideClassic(true);
@@ -16973,8 +16989,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             var focus:Object = tracked != null ? tracked : firstLocal;
             var line:String = focus != null ? this.hzUC(String(focus.name)) : "";
-            var sub:String = "";
-            if(focus != null && focus.obj) { sub = String(focus.obj); }
+            var sub:String = this.hzPqPinObj(focus);
             if(off)
             {
                var pillC:String = this.hzL("hud.hud_label.off_planet", "OFF PLANET");
@@ -17094,7 +17109,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             else { this.hzPqTrackDist.visible = false; }
             this.hzPqTrackObj.visible = true;
             this.hzPqTrackObj.textColor = 0xB2C0C7;
-            this.hzFitText(this.hzPqTrackObj, tracked.obj ? String(tracked.obj) : "", w - 48);
+            this.hzFitText(this.hzPqTrackObj, this.hzPqPinObj(tracked), w - 48);
             this.hzPqPlace(this.hzPqTrackObj, 26, y + 28, w - 48);
             y += boxH + 8;
             ag.lineStyle(1, 0xFFFFFF, 0.12, true, "none");

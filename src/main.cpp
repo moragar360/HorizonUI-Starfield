@@ -1213,6 +1213,14 @@ namespace HZ
 				// AdvanceFrame stays one relaxed load. Event path, not a poll.
 				if (!a_event.opening) {
 					try { ClearL10nPendClosed(a_event.menuName); } catch (...) {}
+					// Mission Log close is the moment the active quest choice is final.
+					// Mark the snapshot dirty here so the next HUD-ready push rebuilds
+					// the tracked quest, trackedOff, and the local list. No poll.
+					static const RE::BSFixedString* const s_data = [] { auto* n = new RE::BSFixedString{}; *n = "DataMenu"; return n; }();
+					if (a_event.menuName == *s_data) {
+						hzpq::MarkDirty();
+						REX::INFO("planet quests: DataMenu closed, snapshot marked dirty");
+					}
 				}
 				const auto& t = HzMenus();
 				for (std::size_t i = 0; i < kMenuN; ++i) {

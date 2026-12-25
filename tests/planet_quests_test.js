@@ -63,6 +63,10 @@ expect(pqSync.indexOf("PlanetQuestsMain") >= 0 || pqSync.indexOf("hzPqMain ?") >
 expect(as.indexOf("this.hzPqHideClassic(true)") >= 0 && fnText(as, "hzPqHideClassic").body.indexOf("hzCQ19T.visible = true") >= 0 && fnText(as, "hzPqHideClassic").body.indexOf("hzQsOk = false") >= 0, "Simple mode restores classic and compact quest fields and forces a classic rewrite");
 expect(fnText(as, "hzPqHideClassic").body.indexOf("hzCQ19T.visible = true") >= 0, "leaving Detailed shows the compact title again");
 expect(pqSync.indexOf("EXPAND") < 0 && pqSync.indexOf("hzPqMax") >= 0 && pqSync.indexOf("hzL10nUsed") >= 0 && pqSync.indexOf('hz34C("Quests")') >= 0, "compact cue has no EXPAND, and the signature includes max, language, and Quests Compact");
+expect(pqSync.indexOf("pinName") >= 0 && pqSync.indexOf("pinObj") >= 0 && pqSync.indexOf("hz27ActOff") >= 0, "Detailed signature includes the provider title, objective, and off-planet state");
+expect(fnText(as, "hzPqPickTracked").body.indexOf("q.tracked !== true") < 0 && fnText(as, "hzPqPickTracked").body.indexOf("named") >= 0, "the pinned quest follows the provider title even when the snapshot tracked bit is stale");
+expect(main.indexOf("DataMenu closed, snapshot marked dirty") >= 0 && main.indexOf("hzpq::MarkDirty()") >= 0, "closing DataMenu marks the Planet Quests snapshot dirty");
+expect(cpp.indexOf("Quest.SetActive writes that bit") >= 0 && cpp.indexOf("TESQuestEvent notify") >= 0 && cpp.indexOf("QuestStatus is not on") >= 0, "active-quest toggle is documented as a TESQuestEvent, and QuestStatus is not on that path");
 expect(pqSync.indexOf("var local:Array = []") > pqSync.indexOf("sig == this.hzPqSig"), "unchanged compass sync does not allocate the local array");
 expect(as.indexOf("if(bt != this.hzPpBodyType)") >= 0 && /hzPpBodyType = bt;[\s\S]{0,80}hzQSync/.test(as) && /hzPpKind = pk;[\s\S]{0,80}hzQSync/.test(as), "body type and kind changes resync the planet card");
 expect(cpp.indexOf("0xC0") >= 0 && cpp.indexOf("63412") >= 0 && cpp.indexOf("0xED8") < 0, "native reads use verified 1.16.244 location path");
@@ -151,6 +155,74 @@ expect(/"planetquests"/.test(fnText(as, "hz34Ini").body) && /"planetquestsmode"/
 	host.hz34IniLines(lines, cur);
 	const text = lines.join("\n");
 	expect(text.indexOf("PlanetQuestsFaction=0") >= 0 && text.indexOf("PlanetQuestsMain=1") >= 0 && text.indexOf("PlanetQuestsActivities=0") >= 0, "INI writer round-trips the category toggles");
+}
+{
+	function field() {
+		return { text: "", visible: false, alpha: 1, x: 0, y: 0, width: 0, height: 0, textColor: 0 };
+	}
+	const titles = [];
+	const objs = [];
+	const pois = [];
+	const cats = [];
+	for (let n = 0; n < 8; n++) { titles.push(field()); objs.push(field()); pois.push(field()); }
+	for (let n = 0; n < 4; n++) cats.push(field());
+	const gfx = { clear: function () {}, beginFill: function () {}, drawRoundRect: function () {}, endFill: function () {}, drawRect: function () {}, lineStyle: function () {}, moveTo: function () {}, lineTo: function () {} };
+	const host = {
+		hzPqOn: true, hzPqMode: 0, hzPqMax: 12, hzPqMain: true, hzPqFaction: true, hzPqMisc: true, hzPqAct: true,
+		hzPqList: [], hzPqChain: [], hzPqBodyKind: 0, hzPqBodyId: 0, hzPqStationId: 0, hzPqBodyName: "", hzPqRaw: "",
+		hzPqSig: "", hzPqLive: false, hzPpKind: "planet", hzPpBodyType: 6, hzQW: 460, hzL10nUsed: "en",
+		hzQName: "", hzQObjStr: "", hzQDistStr: "", hz27ActOff: false, hzPlanTitle: null, HZ_ACCENT: 0x7FDBFF,
+		hzQPlanetHdr: field(), hzPqHdrName: field(), hzPqHdrCount: field(),
+		hzPqTrackName: field(), hzPqTrackDist: field(), hzPqTrackObj: field(), hzPqOffBadge: field(),
+		hzQFooter: field(), hzPqCue: field(), hzPqArt: { graphics: gfx },
+		hzPqCat: cats, hzPqTitle: titles, hzPqPoi: pois, hzPqObj: objs, hzQRows: titles.slice(),
+		TextField: function (tf) { return tf; },
+		int: function (v) { return Number(v) | 0; },
+		Math: Math,
+		hz34C: function () { return false; },
+		hzL: function (k, fb) { return fb; },
+		hzUC: function (s) { return String(s).toUpperCase(); },
+		hzPqSafeH: function () { return 520; },
+		hzPqEnsure: function () {},
+		hzPqHideClassic: function () {},
+		hzPqSize: function () {},
+		hzPqPlace: function (tf, x, y) { if (tf) { tf.x = x; tf.y = y; } },
+		hzFitText: function (tf, text) { if (tf) tf.text = text != null ? String(text) : ""; },
+		hzRefreshVisibility: function () {},
+		hzPqDrawOffBadge: function () { this.hzPqOffBadge.visible = true; this.hzPqOffBadge.text = "OFF PLANET"; },
+		hzTxtTop: function () {}
+	};
+	["hzPqParse", "hzPqPickTracked", "hzPqPinObj", "hzPqCatOn", "hzPqOnBody", "hzPqMatchId", "hzPqHideFields", "hzPqHidePlanet", "hzPqPoiText", "hzPqSync"].forEach(function (name) { bind(host, name); });
+	function visibleRows() {
+		const rows = [];
+		for (let i = 0; i < host.hzPqTitle.length; i++) if (host.hzPqTitle[i].visible) rows.push(String(host.hzPqTitle[i].text));
+		return rows;
+	}
+	const localSnap = "v1|1|42|0|Jemison|42\n1|0|1|1|Into the Unknown|Find the artifact|New Atlantis|42\n2|1|0|1|The Long Haul|Deliver the cargo|Cydonia|42\n3|0|0|0|A Legacy Forged|Talk to the client|Akila|99";
+	host.hzPqParse(localSnap);
+	host.hzQName = "Into the Unknown";
+	host.hzQObjStr = "Find the artifact";
+	host.hzPqSync();
+	expect(host.hzPqTrackName.text === "INTO THE UNKNOWN", "the pinned quest starts on the active local quest");
+	expect(host.hzPqOffBadge.visible === false, "a local active quest hides the OFF PLANET badge");
+	expect(visibleRows().indexOf("THE LONG HAUL") >= 0 && visibleRows().indexOf("INTO THE UNKNOWN") < 0, "the local list leaves out the pinned local quest");
+	host.hzQName = "The Long Haul";
+	host.hzQObjStr = "Deliver the cargo";
+	host.hzQDistStr = "120 m";
+	host.hzPqSync();
+	expect(host.hzPqTrackName.text === "THE LONG HAUL" && host.hzPqTrackObj.text === "Deliver the cargo", "switching the provider title updates the pinned quest and objective before the snapshot changes");
+	expect(host.hzPqOffBadge.visible === false, "switching to another local quest keeps the OFF PLANET badge hidden");
+	expect(visibleRows().indexOf("INTO THE UNKNOWN") >= 0 && visibleRows().indexOf("THE LONG HAUL") < 0, "switching the active quest puts the previous local quest back on the list");
+	const offSnap = "v1|1|42|0|Jemison|42\n1|0|0|1|Into the Unknown|Find the artifact|New Atlantis|42\n2|1|0|1|The Long Haul|Deliver the cargo|Cydonia|42\n3|0|1|0|A Legacy Forged|Talk to the client|Akila|99";
+	host.hzPqParse(offSnap);
+	host.hzQName = "A Legacy Forged";
+	host.hzQObjStr = "Talk to the client";
+	host.hz27ActOff = true;
+	host.hzQDistStr = "OFF PLANET";
+	host.hzPqSync();
+	expect(host.hzPqTrackName.text === "A LEGACY FORGED", "switching to an off-world quest updates the pinned quest");
+	expect(host.hzPqOffBadge.visible === true && host.hzPqOffBadge.text === "OFF PLANET", "switching to an off-world quest shows the OFF PLANET badge");
+	expect(visibleRows().indexOf("INTO THE UNKNOWN") >= 0 && visibleRows().indexOf("THE LONG HAUL") >= 0 && visibleRows().indexOf("A LEGACY FORGED") < 0, "an off-world active quest leaves both local quests on the planet list");
 }
 const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
 for (const lang of langs) {
