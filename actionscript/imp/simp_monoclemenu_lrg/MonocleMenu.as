@@ -1307,11 +1307,13 @@ package
       // Thin vanilla host. Horizon draws the scanner on the persistent HUD movie.
       // This movie hides the game's scanner clips and answers a small bridge pack:
       // pick fields the HUD movie does not own, button-bar state, the close flag,
-      // the applied pick, and the ScanMapMarkerHolder transform. Live Monocle
-      // providers stay on the HUD. Heading, marker percents, and scan distance
-      // never enter this pack. No panels, no settings file read, no font probe.
-      // Author: Moragar. Last modified: 2026-12-23.
-      private static const HZS_VERSION:String = "0.44.3.1";
+      // the applied pick, the ScanMapMarkerHolder transform, and the four Monocle
+      // providers HUDMenu does not receive. Compass, environment, location, and
+      // frequent env stay live on the HUD. Heading never enters this pack. Marker
+      // screen percents and scan distance ride along only when some other content
+      // already bumped the revision. No panels, no settings file read, no font probe.
+      // Author: Moragar. Last modified: 2026-12-24.
+      private static const HZS_VERSION:String = "0.44.3.2";
       private static const HZS_LRG:Boolean = true;
       private static const HZS_HIDE:Array = ["RightInfoDisplay_mc","PlanetInfo_mc","range_mc","MaxScannerRange_mc","ButtonBar_mc","NearbyPOIDisplay_mc","TraitIcon_mc","ResourceArc_mc","ScanMapMarkerHolder_mc","OuterCircle_mc"];
       private static const HZS_BTNS:Array = ["AButton_mc","XButton_mc","SurfaceMapButton_mc","PhotoModeButton_mc","ZoomButton_mc","BackButton_mc"];
@@ -1320,6 +1322,14 @@ package
       private var hzsHostCacheRev:int = -1;
       private var hzsHostCache:String = null;
       private var hzsHostPA:Object = null;
+      private var hzsHostMD:Object = null;
+      private var hzsHostFD:Object = null;
+      private var hzsHostPD:Object = null;
+      private var hzsHostRD:Object = null;
+      private var hzsHostMdSig:String = "";
+      private var hzsHostFdSig:String = "";
+      private var hzsHostPdSig:String = "";
+      private var hzsHostRdSig:String = "";
       private var hzsHostFlash:int = 0;
       private var hzsHostGame:String = null;
       private var hzsHostSig:String = "";
@@ -1333,10 +1343,14 @@ package
 
       // Purpose: start the thin host when the scanner movie is created.
       // Inputs: none. Outputs: hidden vanilla clips, and a bridge revision for the HUD.
-      // Dependencies: the game's MonocleMenu clips and BSUIDataManager. Author: Moragar. Last modified: 2026-12-23.
+      // Dependencies: the game's MonocleMenu clips and BSUIDataManager. Author: Moragar. Last modified: 2026-12-24.
       private function hzsInit() : void
       {
          this.hzsHostOn = true;
+         this.hzsHostSub("MonocleMenuData",this.hzsHostOnMD);
+         this.hzsHostSub("MonocleMenuFreqData",this.hzsHostOnFD);
+         this.hzsHostSub("MonoclePickRefData",this.hzsHostOnPD);
+         this.hzsHostSub("MonocleKnownResourcesData",this.hzsHostOnRD);
          this.hzsHostSub("MonocleEventsData",this.hzsHostOnEv);
          addEventListener(Event.ENTER_FRAME,this.hzsHostTick);
          this.hzsHostBump();
@@ -1362,6 +1376,50 @@ package
          this.hzsHostRevN++;
          this.hzsHostCache = null;
       }
+      // Purpose: keep the latest Monocle payload and bump only when card content changed.
+      // Heading, marker screen percents, and scan distance never bump on their own.
+      // Inputs: the provider event. Outputs: stored payload, and one revision bump on a content change.
+      // Author: Moragar. Last modified: 2026-12-24.
+      private function hzsHostOnMD(e:FromClientDataEvent) : void
+      {
+         try
+         {
+            this.hzsHostMD = e.data;
+            var sig:String = this.hzsHostMdSigOf(e.data);
+            if(sig != this.hzsHostMdSig) { this.hzsHostMdSig = sig; this.hzsHostBump(); }
+         }
+         catch(x:Error) { }
+      }
+      private function hzsHostOnFD(e:FromClientDataEvent) : void
+      {
+         try
+         {
+            this.hzsHostFD = e.data;
+            var sig:String = this.hzsHostFdSigOf(e.data);
+            if(sig != this.hzsHostFdSig) { this.hzsHostFdSig = sig; this.hzsHostBump(); }
+         }
+         catch(x:Error) { }
+      }
+      private function hzsHostOnPD(e:FromClientDataEvent) : void
+      {
+         try
+         {
+            this.hzsHostPD = e.data;
+            var sig:String = this.hzsHostPdSigOf(e.data);
+            if(sig != this.hzsHostPdSig) { this.hzsHostPdSig = sig; this.hzsHostBump(); }
+         }
+         catch(x:Error) { }
+      }
+      private function hzsHostOnRD(e:FromClientDataEvent) : void
+      {
+         try
+         {
+            this.hzsHostRD = e.data;
+            var sig:String = this.hzsHostSer(e.data);
+            if(sig != this.hzsHostRdSig) { this.hzsHostRdSig = sig; this.hzsHostBump(); }
+         }
+         catch(x:Error) { }
+      }
       private function hzsHostOnEv(e:FromClientDataEvent) : void
       {
          try
@@ -1369,6 +1427,91 @@ package
             if(e.data != null && uint(e.data.uType) == this.EVENT_TYPE_SCAN_FULLY_COMPLETE) { this.hzsHostFlash = 1; this.hzsHostBump(); }
          }
          catch(x:Error) { }
+      }
+      // Purpose: cheap planet-card signature. Survey counts, traits, and social spells bump; clocks do not.
+      // Inputs: MonocleMenuData. Outputs: a short signature. Author: Moragar. Last modified: 2026-12-24.
+      private function hzsHostMdSigOf(d:Object) : String
+      {
+         if(d == null) { return ""; }
+         var s:String = String(d.bShowPlanetInfo) + "|" + String(d.fSurveyPercentage) + "|" + String(d.uMaxScanDistance);
+         s += "|" + String(d.uFaunaCurrent) + "/" + String(d.uFaunaMax) + "|" + String(d.uFloraCurrent) + "/" + String(d.uFloraMax);
+         s += "|" + String(d.uResourcesCurrent) + "/" + String(d.uResourcesMax);
+         s += "|" + String(d.bBiomeFloraComplete) + "|" + String(d.bBiomeFaunaComplete);
+         s += "|" + String(d.uLocationTraitRefsScanned) + "/" + String(d.uLocationTraitRefsRequired);
+         try { if(d.aPlanetTraits is Array) { s += "|t" + (d.aPlanetTraits as Array).join(","); } } catch(eT:Error) { }
+         try
+         {
+            if(d.aSocialSpells is Array)
+            {
+               for each(var o:Object in d.aSocialSpells)
+               {
+                  if(o == null) { s += "|n"; continue; }
+                  s += "|" + String(o.uSpellIndex) + "," + String(o.bVisible) + "," + String(o.uPercentSuccess) + "," + String(o.sName);
+               }
+            }
+         }
+         catch(eS:Error) { }
+         return s;
+      }
+      // Purpose: marker-list signature without screen percents. A look or a one-meter pick-range change does not bump.
+      // Inputs: MonocleMenuFreqData. Outputs: a short signature. Author: Moragar. Last modified: 2026-12-24.
+      private function hzsHostFdSigOf(d:Object) : String
+      {
+         if(d == null || !(d.aScannableMarkers is Array)) { return ""; }
+         var s:String = "";
+         for each(var o:Object in d.aScannableMarkers)
+         {
+            if(o == null) { s += "n;"; continue; }
+            s += String(o.uiHandle) + "," + String(o.uRangeM) + "," + (o.bIsDiscovered === true ? "1" : "0") + "," + String(o.uCategory) + "," + String(o.uType) + "," + String(o.uLocationMarkerState) + ";";
+         }
+         return s;
+      }
+      // Purpose: live-pick identity for the world-tag stale check. Inputs: MonoclePickRefData. Outputs: a short signature.
+      // Author: Moragar. Last modified: 2026-12-24.
+      private function hzsHostPdSigOf(d:Object) : String
+      {
+         if(d == null) { return ""; }
+         return String(d.uPickRefType) + "|" + String(d.uFormID) + "|" + String(d.uHandle);
+      }
+      // Purpose: compact freq snapshot for Signals, RANGE, and world markers. Percents and distance are copied, not signed.
+      // Inputs: the latest MonocleMenuFreqData. Outputs: a plain object the HUD parser can read. Author: Moragar. Last modified: 2026-12-24.
+      private function hzsHostFdPack() : Object
+      {
+         var d:Object = this.hzsHostFD;
+         if(d == null) { return null; }
+         var out:Object = {"iScanDistance":d.iScanDistance,"aScannableMarkers":[]};
+         try
+         {
+            if(d.aScannableMarkers is Array)
+            {
+               var arr:Array = [];
+               for each(var o:Object in d.aScannableMarkers)
+               {
+                  if(o == null) { arr.push(null); continue; }
+                  arr.push({
+                     "uiHandle":o.uiHandle,
+                     "uRangeM":o.uRangeM,
+                     "bIsDiscovered":o.bIsDiscovered,
+                     "uCategory":o.uCategory,
+                     "uType":o.uType,
+                     "uLocationMarkerState":o.uLocationMarkerState,
+                     "fScreenXPct":o.fScreenXPct,
+                     "fScreenYPct":o.fScreenYPct
+                  });
+               }
+               out.aScannableMarkers = arr;
+            }
+         }
+         catch(e0:Error) { }
+         return out;
+      }
+      // Purpose: compact live-pick snapshot. Inputs: MonoclePickRefData. Outputs: type, form, and handle.
+      // Author: Moragar. Last modified: 2026-12-24.
+      private function hzsHostPdPack() : Object
+      {
+         var d:Object = this.hzsHostPD;
+         if(d == null) { return null; }
+         return {"uPickRefType":d.uPickRefType,"uFormID":d.uFormID,"uHandle":d.uHandle};
       }
       // Purpose: freeze the pick the game applied, without unused legendary-mod rows.
       // Inputs: the applied pick object. Outputs: hzsHostPA. Author: Moragar. Last modified: 2026-12-23.
@@ -1392,9 +1535,9 @@ package
          catch(e0:*) { }
       }
       // Purpose: hide vanilla clips, and bump the bridge only when scanner-movie state changed.
-      // Heading, marker screen points, and scan distance are live on the HUD and do not bump.
+      // Heading stays on the HUD. Marker screen percents and scan distance do not bump here.
       // Inputs: the current frame. Outputs: one revision bump when the mirror changes.
-      // Author: Moragar. Last modified: 2026-12-23.
+      // Author: Moragar. Last modified: 2026-12-24.
       private function hzsHostTick(e:Event) : void
       {
          try { this.hzsHideVanilla(); } catch(e0:Error) { }
@@ -1429,8 +1572,8 @@ package
          return this.hzsHostRevN;
       }
       // Purpose: one small snapshot for scanner-movie-only state. Rebuilt only when the revision changed.
-      // Inputs: pick fields, buttons, applied pick, close flag, marker-holder transform.
-      // Outputs: the pack string. Dependencies: hzsHostSer. Author: Moragar. Last modified: 2026-12-23.
+      // Inputs: pick fields, buttons, applied pick, close flag, marker-holder transform, and compact Monocle card data.
+      // Outputs: the pack string. Dependencies: hzsHostSer. Author: Moragar. Last modified: 2026-12-24.
       public function hzsHostPack() : String
       {
          if(this.hzsHostCache != null && this.hzsHostCacheRev == this.hzsHostRevN) { return this.hzsHostCache; }
@@ -1460,6 +1603,10 @@ package
          a.push("flash\t" + this.hzsHostFlash);
          this.hzsHostFlash = 0;
          a.push("font\t" + this.hzsHostGameFont());
+         a.push("md\t" + this.hzsHostSer(this.hzsHostMD));
+         a.push("fd\t" + this.hzsHostSer(this.hzsHostFdPack()));
+         a.push("pd\t" + this.hzsHostSer(this.hzsHostPdPack()));
+         a.push("rd\t" + this.hzsHostSer(this.hzsHostRD));
          a.push("pa\t" + this.hzsHostSer(this.hzsHostPA));
          a.push("btn\t" + this.hzsHostSer(this.hzsHostButtons()));
          this.hzsHostHoldRead();
