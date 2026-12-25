@@ -77,7 +77,8 @@ expect(cpp.indexOf("StripMarkup") >= 0 && cpp.indexOf("kIdAliasSubst = 67657") >
 expect(cpp.indexOf("planet quests: {}") >= 0 && cpp.indexOf("matched") >= 0, "snapshot change logs matched local quest names");
 expect(cpp.indexOf("kIdQuestFullNameObj = 47393") >= 0 && cpp.indexOf("InternalQuestName") >= 0 && cpp.indexOf("misc pointer") >= 0, "quest titles use TESFullName and drop internal pointer or companion editor names");
 expect(cpp.indexOf("WrapperQuestName") >= 0 && cpp.indexOf("wrapper for ") >= 0 && cpp.indexOf("row.group = 2") >= 0, "Wrapper quests become Activities and use the objective text");
-expect(cpp.indexOf("break;") >= 0 && cpp.indexOf("Only the current displayed objective") >= 0, "local matching uses only the current displayed objective");
+expect(cpp.indexOf("ActiveDisplayedState") >= 0 && cpp.indexOf("return a_state == 1;") >= 0 && cpp.indexOf("state == 3") < 0, "local matching, objective text, and the district label use only active displayed objectives");
+expect(cpp.indexOf("IsObjectiveCompleted accepts states 2 and 3") >= 0 && cpp.indexOf("IsObjectiveFailed accepts states 4 and 5") >= 0, "completed and failed displayed objectives are excluded from the planet card");
 expect(cpp.indexOf("kRvaOrbitalLocKeyword") >= 0 && cpp.indexOf("row.surface") >= 0, "a planet surface drops orbital station targets such as The Eye");
 expect(cpp.indexOf("An off-world target such as Neon") >= 0, "the district label comes from the target that matched this body");
 expect(cpp.indexOf("void* SingPtr(") >= 0 && cpp.indexOf("CallSing") < 0, "player and data-handler singletons are read from their storage slots");

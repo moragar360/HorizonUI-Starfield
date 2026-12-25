@@ -755,10 +755,15 @@ namespace hzpq
 			return text;
 		}
 
-		bool DisplayedState(std::uint32_t a_state)
+		bool ActiveDisplayedState(std::uint32_t a_state)
 		{
-			// Papyrus IsObjectiveDisplayed: states 1, 3, and 5.
-			return a_state == 1 || a_state == 3 || a_state == 5;
+			// Verified on Starfield.exe 1.16.244.0:
+			// IsObjectiveDisplayed accepts states 1, 3, and 5.
+			// IsObjectiveCompleted accepts states 2 and 3.
+			// IsObjectiveFailed accepts states 4 and 5.
+			// Completed and failed objectives keep the displayed bit, so the Mission Log's
+			// current objective is state 1 only.
+			return a_state == 1;
 		}
 
 		void CollectTargetLocs(void* a_quest, void* a_obj,
@@ -966,13 +971,12 @@ namespace hzpq
 						void* obj = ReadSlot(objs, i);
 						if (!obj) continue;
 						const auto state = ReadU32(obj, kObjState);
-						if (!DisplayedState(state)) continue;
-						// Only the current displayed objective. A later displayed objective
-						// on another world must not pull this quest onto the local list.
+						if (!ActiveDisplayedState(state)) continue;
+						// Completed objectives stay displayed. Matching, the row text, and the
+						// district label use only objectives that are still active.
+						if (!displayed) row.objective = ObjectiveText(quest, obj);
 						displayed = true;
-						row.objective = ObjectiveText(quest, obj);
 						CollectTargetLocs(quest, obj, cache, row.locIds, row.poi, row.matchSrc, a_snap.bodyName, a_snap.stationName, a_snap.bodyId, a_snap.stationId, orbitalKw, row.orbital, row.surface);
-						break;
 					}
 				}
 				if (!displayed) continue;
