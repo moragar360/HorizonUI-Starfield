@@ -68,6 +68,10 @@
       "detected_language_override": "検出した言語 · 上書き",
       "detected_at_start_does_not_follow_the_override": "起動時に検出します。上書きには従いません。",
       "no_settings_in_this_section": "この項目に設定はありません。",
+      "planet_quests_main": "惑星クエスト メイン",
+      "planet_quests_faction": "惑星クエスト 派閥",
+      "planet_quests_misc": "惑星クエスト その他",
+      "planet_quests_activities": "惑星クエスト アクティビティ",
       "pick_a_setting": "設定を選んでください。",
       "pick_a_setting_to_see_what_it_does": "設定を選ぶと、その働きが表示されます。",
       "extended_favorites": "拡張お気に入り",
@@ -412,7 +416,11 @@
       "modban": "このアドオンはHorizon UIのインストーラーに載っています。インストール済みは、そのファイルが読み込まれていることです。未インストールは、ゲーム本来の見た目が使われることです。一時停止 - 競合は、別のアドオンが見つかり、Horizonが譲ったことです。どちらでも保存した選択は残ります。Horizon UIのインストーラーからアドオンを追加できます。",
       "PlanetQuests": "今いる惑星、衛星、ステーションのクエストを表示します。初期設定はオンです。",
       "PlanetQuestsMode": "詳細は現地のクエストを一覧し、惑星クエスト最大数まで収めます。シンプルは追跡中のクエストだけのカードを残します。クエストのコンパクトは選んだスタイルに効きます。詳細はコンパクト表示、シンプルは従来のコンパクト表示になります。",
-      "PlanetQuestsMax": "詳細モードが追加表示の行を出すまでに並べる現地クエストの数です。詳細モードはこの数まで収めます。"
+      "PlanetQuestsMax": "詳細モードが追加表示の行を出すまでに並べる現地クエストの数です。詳細モードはこの数まで収めます。",
+      "PlanetQuestsMain": "惑星カードにメインクエストを表示します。初期設定はオンです。",
+      "PlanetQuestsFaction": "惑星カードに派閥クエストを表示します。初期設定はオンです。",
+      "PlanetQuestsMisc": "惑星カードにその他のクエストを表示します。初期設定はオンです。",
+      "PlanetQuestsActivities": "惑星カードにアクティビティを表示します。初期設定はオンです。"
     },
     "line": {
       "_qmkeys": "キーチップをクリックして割り当てます。",
@@ -608,7 +616,11 @@
       "modban": "このアドオンはHorizon UIのインストーラーに載っています。",
       "PlanetQuests": "この惑星、衛星、ステーションのクエストを表示します。",
       "PlanetQuestsMode": "詳細またはシンプル。",
-      "PlanetQuestsMax": "追加表示の前に出す現地クエスト数。"
+      "PlanetQuestsMax": "追加表示の前に出す現地クエスト数。",
+      "PlanetQuestsMain": "メインクエストを表示。",
+      "PlanetQuestsFaction": "派閥クエストを表示。",
+      "PlanetQuestsMisc": "その他のクエストを表示。",
+      "PlanetQuestsActivities": "アクティビティを表示。"
     }
   },
   "hud": {

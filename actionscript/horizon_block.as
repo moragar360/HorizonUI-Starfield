@@ -105,6 +105,10 @@
       public var hzPqOn:Boolean = true;          // [Cards] PlanetQuests, shipped on
       public var hzPqMode:int = 0;               // 0 Detailed (default), 1 Simple. Compact is the Quests Compact toggle.
       public var hzPqMax:int = 12;               // [Cards] PlanetQuestsMax
+      public var hzPqMain:Boolean = true;        // [Cards] PlanetQuestsMain
+      public var hzPqFaction:Boolean = true;     // [Cards] PlanetQuestsFaction
+      public var hzPqMisc:Boolean = true;        // [Cards] PlanetQuestsMisc
+      public var hzPqAct:Boolean = true;         // [Cards] PlanetQuestsActivities
       private var hzPqRaw:String = "";
       private var hzPqSig:String = "";
       private var hzPqBodyKind:int = 0;
@@ -127,6 +131,7 @@
       private var hzPqHdrCount:TextField = null;
       private var hzPqTrackName:TextField = null;
       private var hzPqTrackDist:TextField = null;
+      private var hzPqOffBadge:TextField = null;
       private var hzPqTrackObj:TextField = null;
       private var hzPqCat:Array = [];
       private var hzPqTitle:Array = [];
@@ -6439,6 +6444,10 @@
             case "PlanetQuests": return "Shows the quests for the planet, moon, or station you are on. On by default.";
             case "PlanetQuestsMode": return "Detailed lists the local quests and auto-fits up to Planet Quests Max. Simple keeps the single tracked quest card. Quests Compact applies to the selected style: Detailed uses the compact strip, and Simple uses the classic compact strip.";
             case "PlanetQuestsMax": return "How many local quests Detailed mode lists before it shows a more line. Detailed mode auto-fits up to this count.";
+            case "PlanetQuestsMain": return "Shows Main quests on the planet card. On by default.";
+            case "PlanetQuestsFaction": return "Shows Faction quests on the planet card. On by default.";
+            case "PlanetQuestsMisc": return "Shows Misc quests on the planet card. On by default.";
+            case "PlanetQuestsActivities": return "Shows Activities on the planet card. On by default.";
             case "ShowPlanet": return "Turns the planet card on or off.";
             case "PlanetRule": return "When the planet card appears.";
             case "PlanetDetails": return "Adds a gravity and air line under the planet name.";
@@ -7067,7 +7076,11 @@
                {"k":"QuestsWrap","l":"TEXT WRAPPING","t":"b","sub":true},
                {"k":"PlanetQuests","l":"PLANET QUESTS","t":"b","sub":true},
                {"k":"PlanetQuestsMode","l":"PLANET QUESTS MODE","t":"r","opts":["DETAILED","SIMPLE"],"ids":[0,1],"sub":true},
-               {"k":"PlanetQuestsMax","l":"PLANET QUESTS MAX","t":"n","mn":4,"mx":24,"st":1,"sub":true}
+               {"k":"PlanetQuestsMax","l":"PLANET QUESTS MAX","t":"n","mn":4,"mx":24,"st":1,"sub":true},
+               {"k":"PlanetQuestsMain","l":"PLANET QUESTS MAIN","t":"b","sub":true},
+               {"k":"PlanetQuestsFaction","l":"PLANET QUESTS FACTION","t":"b","sub":true},
+               {"k":"PlanetQuestsMisc","l":"PLANET QUESTS MISC","t":"b","sub":true},
+               {"k":"PlanetQuestsActivities","l":"PLANET QUESTS ACTIVITIES","t":"b","sub":true}
             ]));
             rows = rows.concat(this.hz51Card("ShowPlanet","PLANET","PLANET","PlanetRule",[0,1,2],"PlanetScale","PlanetCompact", [
                {"k":"PlanetDetails","l":"DETAILS LINE","t":"b","sub":true},
@@ -11861,6 +11874,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(p.PlanetQuests !== undefined) { this.hzPqOn = p.PlanetQuests === true || Number(p.PlanetQuests) >= 0.5; }
          if(p.PlanetQuestsMode !== undefined) { this.hzPqMode = this.hzPqModeClamp(p.PlanetQuestsMode); }
          if(p.PlanetQuestsMax !== undefined) { this.hzPqMax = Math.max(4, Math.min(24, int(p.PlanetQuestsMax))); }
+         if(p.PlanetQuestsMain !== undefined) { this.hzPqMain = p.PlanetQuestsMain === true || Number(p.PlanetQuestsMain) >= 0.5; }
+         if(p.PlanetQuestsFaction !== undefined) { this.hzPqFaction = p.PlanetQuestsFaction === true || Number(p.PlanetQuestsFaction) >= 0.5; }
+         if(p.PlanetQuestsMisc !== undefined) { this.hzPqMisc = p.PlanetQuestsMisc === true || Number(p.PlanetQuestsMisc) >= 0.5; }
+         if(p.PlanetQuestsActivities !== undefined) { this.hzPqAct = p.PlanetQuestsActivities === true || Number(p.PlanetQuestsActivities) >= 0.5; }
          this.hzShowCompass = p.ShowCompass;
          if(p.VehicleExitPill !== undefined) { this.hzVehOn = p.VehicleExitPill === true || Number(p.VehicleExitPill) >= 0.5; }
          this.hzShowCompassMarkers = p.CompassMarkers;
@@ -12313,7 +12330,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_SET_SCRH:Array = [0,720,900,1080,1200,1440,1600,2160];
       private static const HZ_SET_SCRH_N:Array = ["OFF","720","900","1080","1200","1440","1600","2160"];
       // shipped HorizonUI.ini defaults: a value shown in the accent color = differs from the default
-      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeLine1":1,"TimeLine2":3,"TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"AfflictionMaxChips":4,"AfflictionSustenance":0,"AfflictionColorMode":0,"AfflictionColorHex":"","AfflictionColorGoodHex":"","AfflictionSustenanceColor":0,"AfflictionSustenanceColorHex":"","TextScale":1,"TextOpacity":100,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"PlanetQuests":1,"PlanetQuestsMode":0,"PlanetQuestsMax":12,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
+      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeLine1":1,"TimeLine2":3,"TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"AfflictionMaxChips":4,"AfflictionSustenance":0,"AfflictionColorMode":0,"AfflictionColorHex":"","AfflictionColorGoodHex":"","AfflictionSustenanceColor":0,"AfflictionSustenanceColorHex":"","TextScale":1,"TextOpacity":100,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"PlanetQuests":1,"PlanetQuestsMode":0,"PlanetQuestsMax":12,"PlanetQuestsMain":1,"PlanetQuestsFaction":1,"PlanetQuestsMisc":1,"PlanetQuestsActivities":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
       private var hzSetScroll:int = 0;
       private var hzSetMaxScroll:int = 0;
       private var hzSetPv:Sprite = null;
@@ -16629,6 +16646,69 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
       }
 
+      // Category toggles default on. A disabled category is left out of the list and the count.
+      private function hzPqCatOn(group:int) : Boolean
+      {
+         if(group == 0) { return this.hzPqMain; }
+         if(group == 3) { return this.hzPqFaction; }
+         if(group == 1) { return this.hzPqMisc; }
+         return this.hzPqAct;
+      }
+
+      // Prefer the tracked quest whose title matches the classic tracked card.
+      // The last tracked bit in the snapshot is only the fallback.
+      private function hzPqPickTracked() : Object
+      {
+         var named:Object = null;
+         var last:Object = null;
+         var want:String = this.hzQName != null ? String(this.hzQName).toUpperCase() : "";
+         var i:int = 0;
+         while(i < this.hzPqList.length)
+         {
+            var q:Object = this.hzPqList[i];
+            i++;
+            if(q == null || q.tracked !== true) { continue; }
+            last = q;
+            if(want.length > 0 && String(q.name).toUpperCase() == want) { named = q; }
+         }
+         return named != null ? named : last;
+      }
+
+      // Draws the off-planet pill inside the pinned box.
+      // The unit test checks text, visibility, and that the field stays inside the box.
+      private function hzPqDrawOffBadge(boxX:Number, boxY:Number, boxW:Number, boxH:Number) : void
+      {
+         if(this.hzPqOffBadge == null) { return; }
+         var label:String = this.hzL("hud.hud_label.off_planet","OFF PLANET");
+         this.hzPqOffBadge.text = label;
+         this.hzPqOffBadge.visible = true;
+         this.hzPqOffBadge.alpha = 1;
+         this.hzPqOffBadge.textColor = this.hzTextAccent();
+         var bw:Number = 120;
+         var bh:Number = 16;
+         var bx:Number = boxX + boxW - bw - 8;
+         var by:Number = boxY + 8;
+         if(bx < boxX + 8) { bx = boxX + 8; }
+         if(by + bh > boxY + boxH - 4) { by = boxY + boxH - bh - 4; }
+         this.hzPqOffBadge.x = bx;
+         this.hzPqOffBadge.y = by;
+         this.hzPqOffBadge.width = bw;
+         this.hzPqOffBadge.height = bh;
+         if(this.hzQNew != null)
+         {
+            try { this.hzQNew.setChildIndex(this.hzPqOffBadge, this.hzQNew.numChildren - 1); } catch(eBadge:Error) { }
+         }
+         if(this.hzPqArt != null)
+         {
+            var acc:uint = this.hzTextAccent();
+            this.hzPqArt.graphics.lineStyle(1, acc, 0.9);
+            this.hzPqArt.graphics.beginFill(acc, 0.22);
+            this.hzPqArt.graphics.drawRoundRect(bx - 4, by - 2, bw + 8, bh + 4, 8, 8);
+            this.hzPqArt.graphics.endFill();
+            this.hzPqArt.graphics.lineStyle();
+         }
+      }
+
       private function hzPqChainHas(locs:Array, id:int) : Boolean
       {
          if(locs == null || id == 0) { return false; }
@@ -16685,6 +16765,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          this.hzQFooter = this.hzT(p,"",14,28,200,12,"sb","acc",0.8);
          this.hzPqCue = this.hzT(p,"",74,10,280,12,"sb","main",0.6);
+         // Created last so the off-planet pill stays above the pinned quest text.
+         this.hzPqOffBadge = this.hzT(p,"",300,20,120,12,"sb","acc",0.4,"right");
+         this.hzPqOffBadge.visible = false;
       }
 
       private function hzPqHideFields() : void
@@ -16693,6 +16776,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzPqHdrCount) { this.hzPqHdrCount.visible = false; }
          if(this.hzPqTrackName) { this.hzPqTrackName.visible = false; }
          if(this.hzPqTrackDist) { this.hzPqTrackDist.visible = false; }
+         if(this.hzPqOffBadge) { this.hzPqOffBadge.visible = false; }
          if(this.hzPqTrackObj) { this.hzPqTrackObj.visible = false; }
          if(this.hzQFooter) { this.hzQFooter.visible = false; }
          if(this.hzPqCue) { this.hzPqCue.visible = false; }
@@ -16828,7 +16912,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var match:int = this.hzPqMatchId();
          // Count first. Unchanged compass ticks must not allocate a new local array.
          var localN:int = 0;
-         var tracked:Object = null;
+         var tracked:Object = this.hzPqPickTracked();
          var firstLocal:Object = null;
          var i:int = 0;
          while(i < this.hzPqList.length)
@@ -16836,15 +16920,19 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var q:Object = this.hzPqList[i];
             i++;
             if(q == null) { continue; }
-            var onBody:Boolean = this.hzPqChainHas(q.locs, match);
-            // C++ local is the snapshot truth (trackedOff). The HUD rematch can disagree when
-            // the location chain still carries the current body, and that hid the OFF PLANET badge.
-            if(q.tracked) { tracked = q; q.off = q.local !== true || !onBody; }
-            if(onBody)
+            // C++ local is the snapshot truth. Rematching the chain can keep an orbital
+            // station or a later off-world objective on the planet list.
+            if(q.local === true && this.hzPqCatOn(int(q.group)))
             {
                if(firstLocal == null) { firstLocal = q; }
                localN++;
             }
+         }
+         if(tracked != null)
+         {
+            tracked.off = tracked.local !== true;
+            // The classic tracker already knows the active quest is off planet.
+            if(!tracked.off && this.hz27ActOff && this.hzQName != null && String(tracked.name).toUpperCase() == String(this.hzQName).toUpperCase()) { tracked.off = true; }
          }
          if(localN == 0) { this.hzPqHidePlanet(); this.hzPqHideClassic(false); return false; }
          this.hzPqEnsure();
@@ -16856,7 +16944,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var off:Boolean = tracked != null && tracked.off === true;
          var lang:String = this.hzL10nUsed != null ? this.hzL10nUsed : "";
          var safeH:Number = this.hzPqSafeH();
-         var sig:String = String(this.hzPqMode) + "|" + body + "|" + String(localN) + "|" + dist + "|" + (off ? "1" : "0") + "|" + this.hzPqRaw + "|" + String(this.hzQW) + "|" + String(this.hzPqMax) + "|" + String(safeH) + "|" + lang + "|" + String(this.hzPpBodyType) + "|" + this.hzPpKind + "|" + String(match) + "|" + (this.hz34C("Quests") ? "1" : "0");
+         var sig:String = String(this.hzPqMode) + "|" + body + "|" + String(localN) + "|" + dist + "|" + (off ? "1" : "0") + "|" + this.hzPqRaw + "|" + String(this.hzQW) + "|" + String(this.hzPqMax) + "|" + String(safeH) + "|" + lang + "|" + String(this.hzPpBodyType) + "|" + this.hzPpKind + "|" + String(match) + "|" + (this.hz34C("Quests") ? "1" : "0") + "|" + (this.hzPqMain ? "1" : "0") + (this.hzPqFaction ? "1" : "0") + (this.hzPqMisc ? "1" : "0") + (this.hzPqAct ? "1" : "0");
          if(sig == this.hzPqSig)
          {
             this.hzPqHideClassic(true);
@@ -16869,7 +16957,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             var lq0:Object = this.hzPqList[i];
             i++;
-            if(lq0 != null && this.hzPqChainHas(lq0.locs, match)) { local.push(lq0); }
+            if(lq0 != null && lq0.local === true && this.hzPqCatOn(int(lq0.group))) { local.push(lq0); }
          }
          if(!this.hzPqLive)
          {
@@ -16920,6 +17008,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var drawnLocal:int = 0;
          var rowN:int = 0;
          var catN:int = 0;
+         var rowBase:Number = 36;
+         var catBase:Number = 26;
          var groups:Array = [0,3,1,2];
          var g:int = 0;
          var pending:Array = [];
@@ -16951,17 +17041,18 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             p++;
             var rows:Array = block.rows as Array;
             // A category header is counted only when at least one of its rows fits.
-            if(drawnLocal >= cap || listTop + 22 + 36 > maxH) { break; }
+            var rowH:Number = int(block.grp) == 2 ? 26 : 42;
+            if(drawnLocal >= cap || listTop + 30 + rowH > maxH) { break; }
             var fit:int = 0;
             var r:int = 0;
             while(r < rows.length)
             {
-               if(drawnLocal + fit >= cap || listTop + 22 + (fit + 1) * 36 > maxH) { break; }
+               if(drawnLocal + fit >= cap || listTop + 30 + (fit + 1) * rowH > maxH) { break; }
                fit++;
                r++;
             }
             if(fit == 0) { break; }
-            listTop += 22 + fit * 36;
+            listTop += 30 + fit * rowH;
             drawnLocal += fit;
          }
          var shownLocal:int = drawnLocal;
@@ -16986,21 +17077,17 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             ag.endFill();
             this.hzPqTrackName.visible = true;
             this.hzPqTrackName.textColor = 0xF2F7F9;
-            this.hzFitText(this.hzPqTrackName, this.hzUC(String(tracked.name)), w - 168);
-            this.hzPqPlace(this.hzPqTrackName, 26, y + 8, w - 168);
-            this.hzPqTrackDist.visible = true;
-            this.hzPqTrackDist.textColor = acc;
+            this.hzFitText(this.hzPqTrackName, this.hzUC(String(tracked.name)), off ? w - 176 : w - 168);
+            this.hzPqPlace(this.hzPqTrackName, 26, y + 8, off ? w - 176 : w - 168);
             if(off)
             {
-               var pill:String = this.hzL("hud.hud_label.off_planet", "OFF PLANET");
-               this.hzFitText(this.hzPqTrackDist, pill, 108);
-               this.hzPqPlace(this.hzPqTrackDist, w - 126, y + 9, 108);
-               ag.lineStyle(1, acc, 0.4, true, "none");
-               ag.drawRoundRect(w - 128, y + 7, 112, 18, 8, 8);
-               ag.lineStyle();
+               this.hzPqTrackDist.visible = false;
+               this.hzPqDrawOffBadge(12, y, w - 24, boxH);
             }
             else if(dist.length > 0)
             {
+               this.hzPqTrackDist.visible = true;
+               this.hzPqTrackDist.textColor = acc;
                this.hzFitText(this.hzPqTrackDist, dist, 72);
                this.hzPqPlace(this.hzPqTrackDist, w - 90, y + 9, 72);
             }
@@ -17024,7 +17111,19 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzPqHdrCount.textColor = acc;
          this.hzFitText(this.hzPqHdrCount, String(localN) + " " + this.hzL("hud.hud_label.quests", "QUESTS"), 108);
          this.hzPqPlace(this.hzPqHdrCount, w - 14 - 108, y + 1, 108);
-         y += 32;
+         y += 36;
+         var samePoi:String = "";
+         var poiSame:Boolean = local.length > 1;
+         var pi:int = 0;
+         while(pi < local.length)
+         {
+            var pq:Object = local[pi];
+            pi++;
+            var onePoi:String = this.hzPqPoiText(pq != null && pq.poi != null ? String(pq.poi) : "", body);
+            if(pi == 1) { samePoi = onePoi; }
+            else if(onePoi != samePoi) { poiSame = false; }
+         }
+         if(samePoi.length == 0) { poiSame = false; }
          drawnLocal = 0;
          p = 0;
          while(p < pending.length)
@@ -17032,10 +17131,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var blk:Object = pending[p];
             p++;
             var list:Array = blk.rows as Array;
+            var drawH:Number = int(blk.grp) == 2 ? 26 : 42;
             var nFit:int = 0;
             while(nFit < list.length)
             {
-               if(drawnLocal + nFit >= cap || y + 22 + (nFit + 1) * 36 > maxH || rowN + nFit >= this.hzPqTitle.length) { break; }
+               if(drawnLocal + nFit >= cap || y + 30 + (nFit + 1) * drawH > maxH || rowN + nFit >= this.hzPqTitle.length) { break; }
                nFit++;
             }
             if(nFit == 0 || catN >= this.hzPqCat.length) { break; }
@@ -17043,44 +17143,52 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             catN++;
             var gkey:String = int(blk.grp) == 0 ? "hud.hud_label.main" : (int(blk.grp) == 3 ? "hud.hud_label.faction" : (int(blk.grp) == 1 ? "hud.hud_label.misc" : "hud.hud_label.activities"));
             var gfb:String = int(blk.grp) == 0 ? "MAIN" : (int(blk.grp) == 3 ? "FACTION" : (int(blk.grp) == 1 ? "MISC" : "ACTIVITIES"));
+            y += 10;
             cat.visible = true;
-            cat.textColor = acc;
-            this.hzFitText(cat, this.hzL(gkey, gfb), w - 32);
-            this.hzPqPlace(cat, 16, y + 4, w - 32);
-            y += 22;
+            cat.textColor = 0x8E9CA4;
+            this.hzFitText(cat, this.hzL(gkey, gfb), w - catBase - 16);
+            this.hzPqPlace(cat, catBase, y, w - catBase - 16);
+            y += 20;
+            var guideTop:Number = y;
             var n:int = 0;
             while(n < nFit)
             {
                var item:Object = list[n];
                n++;
-               ag.lineStyle(1, 0xFFFFFF, 0.08, true, "none");
-               ag.moveTo(14, y);
-               ag.lineTo(w - 14, y);
-               ag.lineStyle();
                var title:TextField = TextField(this.hzPqTitle[rowN]);
                var poiF:TextField = TextField(this.hzPqPoi[rowN]);
                var objF:TextField = TextField(this.hzPqObj[rowN]);
                rowN++;
-               var poi:String = this.hzPqPoiText(item.poi != null ? String(item.poi) : "", body);
-               var poiW:Number = poi.length > 0 ? 120 : 0;
+               var poi:String = poiSame ? "" : this.hzPqPoiText(item.poi != null ? String(item.poi) : "", body);
+               var poiW:Number = poi.length > 0 ? 112 : 0;
+               var activity:Boolean = int(item.group) == 2;
+               var line:String = activity ? (item.obj ? String(item.obj) : String(item.name)) : this.hzUC(String(item.name));
                title.visible = true;
                title.textColor = 0xF2F7F9;
-               this.hzFitText(title, this.hzUC(String(item.name)), w - 32 - poiW);
-               this.hzPqPlace(title, 16, y + 6, w - 32 - poiW);
+               this.hzFitText(title, line, w - rowBase - 16 - poiW);
+               this.hzPqPlace(title, rowBase, y + (activity ? 4 : 6), w - rowBase - 16 - poiW);
                if(poi.length > 0)
                {
                   poiF.visible = true;
-                  poiF.textColor = acc;
-                  this.hzFitText(poiF, poi, 116);
-                  this.hzPqPlace(poiF, w - 16 - 116, y + 7, 116);
+                  poiF.textColor = 0x8E9CA4;
+                  poiF.alpha = 0.7;
+                  this.hzFitText(poiF, poi, 108);
+                  this.hzPqPlace(poiF, w - 16 - 108, y + 6, 108);
                }
-               objF.visible = true;
-               objF.textColor = 0xB2C0C7;
-               this.hzFitText(objF, item.obj ? String(item.obj) : "", w - 32);
-               this.hzPqPlace(objF, 16, y + 22, w - 32);
-               y += 36;
+               if(!activity)
+               {
+                  objF.visible = true;
+                  objF.textColor = 0xB2C0C7;
+                  this.hzFitText(objF, item.obj ? String(item.obj) : "", w - rowBase - 16);
+                  this.hzPqPlace(objF, rowBase, y + 22, w - rowBase - 16);
+               }
+               y += drawH;
                drawnLocal++;
             }
+            ag.lineStyle(1, 0xFFFFFF, 0.16, true, "none");
+            ag.moveTo(30, guideTop);
+            ag.lineTo(30, y - 4);
+            ag.lineStyle();
          }
          shownLocal = drawnLocal;
          if(tracked != null && tracked.off !== true) { shownLocal++; }
@@ -28395,6 +28503,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(k == "planetquests") { this.hzPqOn = !isNaN(nv) && nv >= 0.5; this.hzLaidOut = false; return true; }
          if(k == "planetquestsmode") { this.hzPqMode = this.hzPqModeClamp(nv); this.hzLaidOut = false; return true; }
          if(k == "planetquestsmax") { this.hzPqMax = isNaN(nv) ? 12 : Math.max(4, Math.min(24, int(nv))); this.hzLaidOut = false; return true; }
+         if(k == "planetquestsmain") { this.hzPqMain = isNaN(nv) || nv >= 0.5; this.hzLaidOut = false; return true; }
+         if(k == "planetquestsfaction") { this.hzPqFaction = isNaN(nv) || nv >= 0.5; this.hzLaidOut = false; return true; }
+         if(k == "planetquestsmisc") { this.hzPqMisc = isNaN(nv) || nv >= 0.5; this.hzLaidOut = false; return true; }
+         if(k == "planetquestsactivities") { this.hzPqAct = isNaN(nv) || nv >= 0.5; this.hzLaidOut = false; return true; }
          for each(var c:Array in HZ34_CARDS)
          {
             var n:String = String(c[0]).toLowerCase();
@@ -28417,6 +28529,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          o.PlanetQuests = this.hzPqOn ? 1 : 0;
          o.PlanetQuestsMode = this.hzPqMode;
          o.PlanetQuestsMax = this.hzPqMax;
+         o.PlanetQuestsMain = this.hzPqMain ? 1 : 0;
+         o.PlanetQuestsFaction = this.hzPqFaction ? 1 : 0;
+         o.PlanetQuestsMisc = this.hzPqMisc ? 1 : 0;
+         o.PlanetQuestsActivities = this.hzPqAct ? 1 : 0;
          o.VitalsLayout = this.hz42VL;   // v0.42.0
          o.NameHover = this.hzNameHover == 1 ? 1 : 0;
          o.VitalsBars = this.hzVitalsBars == 1 ? 1 : 0;
@@ -28469,6 +28585,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(p.PlanetQuests !== undefined) { var pqOn:Boolean = p.PlanetQuests === true || Number(p.PlanetQuests) >= 0.5; if(pqOn != this.hzPqOn) { this.hzPqOn = pqOn; qd = true; } }
          if(p.PlanetQuestsMode !== undefined) { var pqMd:int = this.hzPqModeClamp(p.PlanetQuestsMode); if(pqMd != this.hzPqMode) { this.hzPqMode = pqMd; qd = true; } }
          if(p.PlanetQuestsMax !== undefined) { var pqMx:int = Math.max(4, Math.min(24, int(p.PlanetQuestsMax))); if(pqMx != this.hzPqMax) { this.hzPqMax = pqMx; qd = true; } }
+         if(p.PlanetQuestsMain !== undefined) { var pqMn:Boolean = p.PlanetQuestsMain === true || Number(p.PlanetQuestsMain) >= 0.5; if(pqMn != this.hzPqMain) { this.hzPqMain = pqMn; qd = true; } }
+         if(p.PlanetQuestsFaction !== undefined) { var pqFc:Boolean = p.PlanetQuestsFaction === true || Number(p.PlanetQuestsFaction) >= 0.5; if(pqFc != this.hzPqFaction) { this.hzPqFaction = pqFc; qd = true; } }
+         if(p.PlanetQuestsMisc !== undefined) { var pqMs:Boolean = p.PlanetQuestsMisc === true || Number(p.PlanetQuestsMisc) >= 0.5; if(pqMs != this.hzPqMisc) { this.hzPqMisc = pqMs; qd = true; } }
+         if(p.PlanetQuestsActivities !== undefined) { var pqAc:Boolean = p.PlanetQuestsActivities === true || Number(p.PlanetQuestsActivities) >= 0.5; if(pqAc != this.hzPqAct) { this.hzPqAct = pqAc; qd = true; } }
          if(qd || qCmp) { try { this.hzQDraw19(); } catch(eQd:Error) { } this.hzLaidOut = false; }
          if(cd) { this.hz26ChSig = ""; this.hzLaidOut = false; }
          if(sd) { this.hzApplyScale(); }
@@ -28496,6 +28616,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("PlanetQuests=" + (p.PlanetQuests === undefined || Number(p.PlanetQuests) >= 0.5 || p.PlanetQuests === true ? "1" : "0"));
          a.push("PlanetQuestsMode=" + String(p.PlanetQuestsMode === undefined ? 0 : this.hzPqModeClamp(p.PlanetQuestsMode)));
          a.push("PlanetQuestsMax=" + String(p.PlanetQuestsMax === undefined ? 12 : Math.max(4, Math.min(24, int(p.PlanetQuestsMax)))));
+         a.push("PlanetQuestsMain=" + (p.PlanetQuestsMain === undefined || Number(p.PlanetQuestsMain) >= 0.5 || p.PlanetQuestsMain === true ? "1" : "0"));
+         a.push("PlanetQuestsFaction=" + (p.PlanetQuestsFaction === undefined || Number(p.PlanetQuestsFaction) >= 0.5 || p.PlanetQuestsFaction === true ? "1" : "0"));
+         a.push("PlanetQuestsMisc=" + (p.PlanetQuestsMisc === undefined || Number(p.PlanetQuestsMisc) >= 0.5 || p.PlanetQuestsMisc === true ? "1" : "0"));
+         a.push("PlanetQuestsActivities=" + (p.PlanetQuestsActivities === undefined || Number(p.PlanetQuestsActivities) >= 0.5 || p.PlanetQuestsActivities === true ? "1" : "0"));
       }
       private function hz34ScStr(v:*) : String
       {

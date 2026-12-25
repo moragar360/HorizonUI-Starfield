@@ -51,6 +51,10 @@ namespace hzpq
 		constexpr std::uintptr_t kRvaQuestTypeMain = 0x5ED55A0;
 		constexpr std::uintptr_t kRvaLocTypePlanet = 0x5F00C78;
 		constexpr std::uintptr_t kRvaLocTypeMoon = 0x5F00CD0;
+		// AutoGenMajorOrbitalLocKeyword. Init at 0x1400500E0 constructs the keyword
+		// object at 0x5E8FAC8. The live keyword pointer sits at object+0x48, the same
+		// slot layout as LocTypePlanet (object 0x5F00C30, pointer 0x5F00C78).
+		constexpr std::uintptr_t kRvaOrbitalLocKeyword = 0x5E8FB10;
 		constexpr std::uintptr_t kRvaHandleMgr = 0x5E60380;
 		constexpr std::uintptr_t kRvaHandleLookupVt = 0x4AF3D50;
 
@@ -103,6 +107,8 @@ namespace hzpq
 			int group = 2;
 			bool tracked = false;
 			bool local = false;
+			bool orbital = false;
+			bool surface = false;
 			std::string name;
 			std::string objective;
 			std::string poi;
@@ -122,6 +128,8 @@ namespace hzpq
 			int scanned = 0;
 			int localN = 0;
 			bool trackedOff = false;
+			bool trackedLocal = false;
+			std::string trackedName;
 			const char* skip = nullptr;
 		};
 
@@ -305,6 +313,11 @@ namespace hzpq
 		bool InternalQuestName(const std::string& a_name)
 		{
 			return StartsWithI(a_name, "misc pointer") || StartsWithI(a_name, "companion -");
+		}
+
+		bool WrapperQuestName(const std::string& a_name)
+		{
+			return StartsWithI(a_name, "wrapper for ");
 		}
 
 		const char* CallQuestEditorId(void* a_quest)
@@ -534,6 +547,7 @@ namespace hzpq
 #else
 		const char* CallQuestName(void*) { return nullptr; }
 		bool InternalQuestName(const std::string&) { return false; }
+		bool WrapperQuestName(const std::string&) { return false; }
 		const char* CallQuestEditorId(void*) { return nullptr; }
 		bool SameText(const char*, const char*) { return false; }
 		const char* CallLocName(void*) { return nullptr; }
@@ -636,18 +650,38 @@ namespace hzpq
 			return loc;
 		}
 
+		bool ChainHasOrbital(const std::vector<void*>& a_nodes, void* a_orbitalKw)
+		{
+			if (!a_orbitalKw) return false;
+			for (void* node : a_nodes) {
+				if (LocHasKeywordSelf(node, a_orbitalKw)) return true;
+			}
+			return false;
+		}
+
 		void AddLoc(void* a_loc, std::unordered_map<std::uint32_t, std::vector<void*>>& a_cache,
-			std::vector<std::uint32_t>& a_ids, std::string& a_poi, const std::string& a_body, const std::string& a_station)
+			std::vector<std::uint32_t>& a_ids, std::string& a_poi, const std::string& a_body, const std::string& a_station,
+			std::uint32_t a_bodyId, std::uint32_t a_stationId, void* a_orbitalKw, bool& a_orbital, bool& a_surface)
 		{
 			if (!a_loc || ReadU8(a_loc, kFormType) != kFormLocation) return;
-			char buf[96]{};
-			CopyText(buf, sizeof buf, CallLocName(a_loc));
-			if (buf[0] && a_poi.empty() && a_body != buf && a_station != buf) a_poi = buf;
 			std::vector<void*> nodes;
 			WalkChain(a_loc, a_cache, nodes);
+			const bool orbital = ChainHasOrbital(nodes, a_orbitalKw);
+			if (orbital) a_orbital = true;
+			bool onBody = false;
 			for (void* node : nodes) {
 				const auto id = ReadU32(node, kFormId);
 				if (id && !ChainHas(a_ids, id)) a_ids.push_back(id);
+				if (id != 0 && (id == a_bodyId || (a_stationId != 0 && id == a_stationId))) onBody = true;
+			}
+			// A surface hit is a target on this planet or moon whose chain is not an orbital station.
+			if (onBody && !orbital) a_surface = true;
+			// The district label comes only from a target that is actually on this body.
+			// An off-world target such as Neon must not label a Jemison row.
+			if (onBody && a_poi.empty()) {
+				char buf[96]{};
+				CopyText(buf, sizeof buf, CallLocName(a_loc));
+				if (buf[0] && a_body != buf && a_station != buf) a_poi = buf;
 			}
 		}
 
@@ -730,7 +764,8 @@ namespace hzpq
 		void CollectTargetLocs(void* a_quest, void* a_obj,
 			std::unordered_map<std::uint32_t, std::vector<void*>>& a_cache,
 			std::vector<std::uint32_t>& a_ids, std::string& a_poi, std::string& a_src,
-			const std::string& a_body, const std::string& a_station)
+			const std::string& a_body, const std::string& a_station,
+			std::uint32_t a_bodyId, std::uint32_t a_stationId, void* a_orbitalKw, bool& a_orbital, bool& a_surface)
 		{
 			const auto n = ReadU32(a_obj, kObjTargetCount);
 			void** targets = static_cast<void**>(ReadPtr(a_obj, kObjTargetArray));
@@ -744,7 +779,7 @@ namespace hzpq
 				const auto aliasId = ReadU32(target, kTargetAlias);
 				void* aliasLoc = nullptr;
 				if (ResolveAliasLoc(a_quest, aliasId, aliasLoc)) {
-					AddLoc(aliasLoc, a_cache, a_ids, a_poi, a_body, a_station);
+					AddLoc(aliasLoc, a_cache, a_ids, a_poi, a_body, a_station, a_bodyId, a_stationId, a_orbitalKw, a_orbital, a_surface);
 					if (a_src.empty()) a_src = "alias";
 					continue;
 				}
@@ -764,7 +799,7 @@ namespace hzpq
 					void* loc = RefLocation(ref);
 					ReleaseHandle(ref);
 					if (!loc) continue;
-					AddLoc(loc, a_cache, a_ids, a_poi, a_body, a_station);
+					AddLoc(loc, a_cache, a_ids, a_poi, a_body, a_station, a_bodyId, a_stationId, a_orbitalKw, a_orbital, a_surface);
 					if (a_src.empty()) a_src = "resolved";
 				}
 			}
@@ -866,6 +901,8 @@ namespace hzpq
 
 			void* planetKw = KeywordOf(kRvaLocTypePlanet);
 			void* moonKw = KeywordOf(kRvaLocTypeMoon);
+			void* orbitalKw = KeywordOf(kRvaOrbitalLocKeyword);
+			const bool playerOrbital = ChainHasOrbital(nodes, orbitalKw);
 			void* body = nullptr;
 			for (void* n : nodes) {
 				if (moonKw && LocHasKeywordSelf(n, moonKw)) {
@@ -918,6 +955,7 @@ namespace hzpq
 				// A FULL name that is only the editor id is not a Mission Log title.
 				if (!row.name.empty() && SameText(row.name.c_str(), CallQuestEditorId(quest))) row.name.clear();
 				if (InternalQuestName(row.name)) row.name.clear();
+				const bool wrapper = WrapperQuestName(row.name);
 
 				const auto oc = ReadU32(quest, kQuestObjCount);
 				void** objs = static_cast<void**>(ReadPtr(quest, kQuestObjArray));
@@ -929,22 +967,40 @@ namespace hzpq
 						if (!obj) continue;
 						const auto state = ReadU32(obj, kObjState);
 						if (!DisplayedState(state)) continue;
+						// Only the current displayed objective. A later displayed objective
+						// on another world must not pull this quest onto the local list.
 						displayed = true;
-						if (row.objective.empty()) row.objective = ObjectiveText(quest, obj);
-						CollectTargetLocs(quest, obj, cache, row.locIds, row.poi, row.matchSrc, a_snap.bodyName, a_snap.stationName);
+						row.objective = ObjectiveText(quest, obj);
+						CollectTargetLocs(quest, obj, cache, row.locIds, row.poi, row.matchSrc, a_snap.bodyName, a_snap.stationName, a_snap.bodyId, a_snap.stationId, orbitalKw, row.orbital, row.surface);
+						break;
 					}
 				}
 				if (!displayed) continue;
+				// Mission Log hides "Wrapper for ..." and lists the objective under Activities.
+				if (wrapper) {
+					row.group = 2;
+					if (!row.objective.empty()) row.name = row.objective;
+					else continue;
+				}
 				// Activities with no FULL name are listed in the Mission Log by objective text.
 				// A tracked quest with no FULL name still needs a player-facing line on the pin.
 				if (row.name.empty()) {
 					if ((row.group == 2 || row.tracked) && !row.objective.empty()) row.name = row.objective;
 					else continue;
 				}
-				const std::uint32_t matchId = a_snap.bodyId;
-				row.local = matchId != 0 && ChainHas(row.locIds, matchId);
+				if (playerOrbital && a_snap.stationId != 0) row.local = ChainHas(row.locIds, a_snap.stationId);
+				else row.local = row.surface;
+				// On a planet or moon surface, an orbital station such as The Eye is not local
+				// even though its parent chain still contains the planet.
 				if (row.local) ++a_snap.localN;
-				if (row.tracked && !row.local) a_snap.trackedOff = true;
+				if (row.tracked && !row.local) {
+					a_snap.trackedOff = true;
+					a_snap.trackedName = row.name;
+					a_snap.trackedLocal = false;
+				} else if (row.tracked && a_snap.trackedName.empty()) {
+					a_snap.trackedName = row.name;
+					a_snap.trackedLocal = row.local;
+				}
 				if (!row.local && !row.tracked) continue;
 				a_snap.quests.push_back(std::move(row));
 				if (++kept >= kMaxQuests) break;
@@ -1093,6 +1149,11 @@ namespace hzpq
 		line += std::to_string(snap.localN);
 		line += " trackedOff=";
 		line += snap.trackedOff ? "1" : "0";
+		if (!snap.trackedName.empty()) {
+			line += " tracked=";
+			line += snap.trackedName;
+			line += snap.trackedLocal ? " local=1" : " local=0";
+		}
 		if (snap.skip) {
 			line += " note=";
 			line += snap.skip;

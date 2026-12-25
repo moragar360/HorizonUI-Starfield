@@ -67,6 +67,10 @@
       "detected_language_override": "Langue détectée · Remplacement",
       "detected_at_start_does_not_follow_the_override": "Détecté au démarrage. Ne suit pas le remplacement.",
       "no_settings_in_this_section": "Aucun réglage dans cette section.",
+      "planet_quests_main": "QUÊTES PLANÈTE PRINCIPALES",
+      "planet_quests_faction": "QUÊTES PLANÈTE FACTION",
+      "planet_quests_misc": "QUÊTES PLANÈTE DIVERSES",
+      "planet_quests_activities": "QUÊTES PLANÈTE ACTIVITÉS",
       "pick_a_setting": "Choisissez un réglage.",
       "pick_a_setting_to_see_what_it_does": "Choisissez un réglage pour voir ce qu'il fait.",
       "extended_favorites": "FAVORIS ÉTENDUS",
@@ -411,7 +415,11 @@
       "modban": "Ce module figure dans l'installateur Horizon UI. Installé signifie que ses fichiers sont chargés. Non installé signifie que l'apparence du jeu est utilisée. En pause - conflit signifie qu'un autre module a été trouvé et qu'Horizon s'est écarté. Les choix enregistrés sont conservés dans les deux cas. Vous pouvez ajouter le module depuis l'installateur Horizon UI.",
       "PlanetQuests": "Affiche les quêtes de la planète, de la lune ou de la station où vous êtes. Activé par défaut.",
       "PlanetQuestsMode": "Détaillé liste les quêtes locales et s'adapte jusqu'au maximum des quêtes de planète. Simple garde la carte de la seule quête suivie. Compact des quêtes s'applique au style choisi : Détaillé utilise la bande compacte, Simple utilise la bande compacte classique.",
-      "PlanetQuestsMax": "Nombre de quêtes locales que le mode Détaillé affiche avant la ligne supplémentaire. Détaillé s'adapte jusqu'à ce nombre."
+      "PlanetQuestsMax": "Nombre de quêtes locales que le mode Détaillé affiche avant la ligne supplémentaire. Détaillé s'adapte jusqu'à ce nombre.",
+      "PlanetQuestsMain": "Affiche les quêtes principales sur la carte de planète. Activé par défaut.",
+      "PlanetQuestsFaction": "Affiche les quêtes de faction sur la carte de planète. Activé par défaut.",
+      "PlanetQuestsMisc": "Affiche les quêtes diverses sur la carte de planète. Activé par défaut.",
+      "PlanetQuestsActivities": "Affiche les activités sur la carte de planète. Activé par défaut."
     },
     "line": {
       "_qmkeys": "Cliquez une pastille pour l'assigner.",
@@ -607,7 +615,11 @@
       "modban": "Ce module figure dans l'installateur Horizon UI.",
       "PlanetQuests": "Affiche les quêtes locales de cette planète, lune ou station.",
       "PlanetQuestsMode": "Détaillé ou simple.",
-      "PlanetQuestsMax": "Quêtes locales avant la ligne supplémentaire."
+      "PlanetQuestsMax": "Quêtes locales avant la ligne supplémentaire.",
+      "PlanetQuestsMain": "Afficher les quêtes principales.",
+      "PlanetQuestsFaction": "Afficher les quêtes de faction.",
+      "PlanetQuestsMisc": "Afficher les quêtes diverses.",
+      "PlanetQuestsActivities": "Afficher les activités."
     }
   },
   "hud": {

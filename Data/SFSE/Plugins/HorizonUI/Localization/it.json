@@ -67,6 +67,10 @@
       "detected_language_override": "Lingua rilevata · Sostituzione",
       "detected_at_start_does_not_follow_the_override": "Rilevata all'avvio. Non segue la sostituzione.",
       "no_settings_in_this_section": "Nessuna impostazione in questa sezione.",
+      "planet_quests_main": "MISSIONI PIANETA PRINCIPALI",
+      "planet_quests_faction": "MISSIONI PIANETA FAZIONE",
+      "planet_quests_misc": "MISSIONI PIANETA VARIE",
+      "planet_quests_activities": "MISSIONI PIANETA ATTIVITÀ",
       "pick_a_setting": "Scegli un'impostazione.",
       "pick_a_setting_to_see_what_it_does": "Scegli un'impostazione per vedere cosa fa.",
       "extended_favorites": "PREFERITI ESTESI",
@@ -411,7 +415,11 @@
       "modban": "Questo componente è elencato nell'installatore di Horizon UI. Installato significa che i suoi file sono caricati. Non installato significa che si usa l'aspetto del gioco. In pausa - conflitto significa che è stato trovato un altro componente e Horizon si è fatto da parte. Le scelte salvate restano in ogni caso. Puoi aggiungere il componente dall'installatore di Horizon UI.",
       "PlanetQuests": "Mostra le missioni del pianeta, della luna o della stazione in cui ti trovi. Attivo per impostazione.",
       "PlanetQuestsMode": "Dettagliato elenca le missioni locali e si adatta fino al massimo delle missioni del pianeta. Semplice tiene la scheda della sola missione seguita. Compatto delle missioni vale per lo stile scelto: Dettagliato usa la striscia compatta, Semplice usa la striscia compatta classica.",
-      "PlanetQuestsMax": "Quante missioni locali mostra la modalità Dettagliato prima della riga altro. Dettagliato si adatta fino a questo numero."
+      "PlanetQuestsMax": "Quante missioni locali mostra la modalità Dettagliato prima della riga altro. Dettagliato si adatta fino a questo numero.",
+      "PlanetQuestsMain": "Mostra le missioni principali sulla scheda del pianeta. Attivo per impostazione.",
+      "PlanetQuestsFaction": "Mostra le missioni di fazione sulla scheda del pianeta. Attivo per impostazione.",
+      "PlanetQuestsMisc": "Mostra le missioni varie sulla scheda del pianeta. Attivo per impostazione.",
+      "PlanetQuestsActivities": "Mostra le attività sulla scheda del pianeta. Attivo per impostazione."
     },
     "line": {
       "_qmkeys": "Clicca un chip tasto per assegnarlo.",
@@ -607,7 +615,11 @@
       "modban": "Questo componente è elencato nell'installatore di Horizon UI.",
       "PlanetQuests": "Mostra le missioni locali di questo pianeta, luna o stazione.",
       "PlanetQuestsMode": "Dettagliato o semplice.",
-      "PlanetQuestsMax": "Missioni locali prima della riga altro."
+      "PlanetQuestsMax": "Missioni locali prima della riga altro.",
+      "PlanetQuestsMain": "Mostra le missioni principali.",
+      "PlanetQuestsFaction": "Mostra le missioni di fazione.",
+      "PlanetQuestsMisc": "Mostra le missioni varie.",
+      "PlanetQuestsActivities": "Mostra le attività."
     }
   },
   "hud": {

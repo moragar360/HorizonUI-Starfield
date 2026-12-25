@@ -1088,6 +1088,10 @@
             case "PlanetQuests": return "Shows the quests for the planet, moon, or station you are on. On by default.";
             case "PlanetQuestsMode": return "Detailed lists the local quests and auto-fits up to Planet Quests Max. Simple keeps the single tracked quest card. Quests Compact applies to the selected style: Detailed uses the compact strip, and Simple uses the classic compact strip.";
             case "PlanetQuestsMax": return "How many local quests Detailed mode lists before it shows a more line. Detailed mode auto-fits up to this count.";
+            case "PlanetQuestsMain": return "Shows Main quests on the planet card. On by default.";
+            case "PlanetQuestsFaction": return "Shows Faction quests on the planet card. On by default.";
+            case "PlanetQuestsMisc": return "Shows Misc quests on the planet card. On by default.";
+            case "PlanetQuestsActivities": return "Shows Activities on the planet card. On by default.";
             case "ShowPlanet": return "Turns the planet card on or off.";
             case "PlanetRule": return "When the planet card appears.";
             case "PlanetDetails": return "Adds a gravity and air line under the planet name.";
@@ -1716,7 +1720,11 @@
                {"k":"QuestsWrap","l":"TEXT WRAPPING","t":"b","sub":true},
                {"k":"PlanetQuests","l":"PLANET QUESTS","t":"b","sub":true},
                {"k":"PlanetQuestsMode","l":"PLANET QUESTS MODE","t":"r","opts":["DETAILED","SIMPLE"],"ids":[0,1],"sub":true},
-               {"k":"PlanetQuestsMax","l":"PLANET QUESTS MAX","t":"n","mn":4,"mx":24,"st":1,"sub":true}
+               {"k":"PlanetQuestsMax","l":"PLANET QUESTS MAX","t":"n","mn":4,"mx":24,"st":1,"sub":true},
+               {"k":"PlanetQuestsMain","l":"PLANET QUESTS MAIN","t":"b","sub":true},
+               {"k":"PlanetQuestsFaction","l":"PLANET QUESTS FACTION","t":"b","sub":true},
+               {"k":"PlanetQuestsMisc","l":"PLANET QUESTS MISC","t":"b","sub":true},
+               {"k":"PlanetQuestsActivities","l":"PLANET QUESTS ACTIVITIES","t":"b","sub":true}
             ]));
             rows = rows.concat(this.hz51Card("ShowPlanet","PLANET","PLANET","PlanetRule",[0,1,2],"PlanetScale","PlanetCompact", [
                {"k":"PlanetDetails","l":"DETAILS LINE","t":"b","sub":true},

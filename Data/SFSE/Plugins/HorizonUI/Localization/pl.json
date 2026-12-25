@@ -67,6 +67,10 @@
       "detected_language_override": "Wykryty język · Nadpisanie",
       "detected_at_start_does_not_follow_the_override": "Wykryty przy starcie. Nie śledzi wyboru poniżej.",
       "no_settings_in_this_section": "Brak ustawień w tej sekcji.",
+      "planet_quests_main": "ZADANIA PLANETY GŁÓWNE",
+      "planet_quests_faction": "ZADANIA PLANETY FRAKCJA",
+      "planet_quests_misc": "ZADANIA PLANETY RÓŻNE",
+      "planet_quests_activities": "ZADANIA PLANETY AKTYWNOŚCI",
       "pick_a_setting": "Wybierz ustawienie.",
       "pick_a_setting_to_see_what_it_does": "Wybierz ustawienie, aby zobaczyć, co robi.",
       "extended_favorites": "ROZSZERZONE ULUBIONE",
@@ -411,7 +415,11 @@
       "modban": "Ten dodatek jest na liście instalatora Horizon UI. Zainstalowano znaczy, że pliki są załadowane. Nie zainstalowano znaczy wygląd gry. Wstrzymano - konflikt znaczy, że znaleziono inny dodatek i Horizon ustąpił. Zapisane wybory zostają tak czy inaczej. Dodatek możesz dodać z instalatora Horizon UI.",
       "PlanetQuests": "Pokazuje zadania planety, księżyca lub stacji, na której jesteś. Domyślnie włączone.",
       "PlanetQuestsMode": "Szczegółowy wypisuje lokalne zadania i dopasowuje listę do maksimum zadań planety. Prosty zostawia kartę jednego śledzonego zadania. Kompakt zadań działa dla wybranego stylu: Szczegółowy używa wąskiego paska, Prosty używa klasycznego wąskiego paska.",
-      "PlanetQuestsMax": "Ile lokalnych zadań pokazuje tryb Szczegółowy, zanim pojawi się wiersz więcej. Tryb Szczegółowy dopasowuje listę do tej liczby."
+      "PlanetQuestsMax": "Ile lokalnych zadań pokazuje tryb Szczegółowy, zanim pojawi się wiersz więcej. Tryb Szczegółowy dopasowuje listę do tej liczby.",
+      "PlanetQuestsMain": "Pokazuje zadania główne na karcie planety. Domyślnie włączone.",
+      "PlanetQuestsFaction": "Pokazuje zadania frakcji na karcie planety. Domyślnie włączone.",
+      "PlanetQuestsMisc": "Pokazuje zadania różne na karcie planety. Domyślnie włączone.",
+      "PlanetQuestsActivities": "Pokazuje aktywności na karcie planety. Domyślnie włączone."
     },
     "line": {
       "_qmkeys": "Kliknij pole klawisza, by przypisać.",
@@ -607,7 +615,11 @@
       "modban": "Ten dodatek jest na liście instalatora Horizon UI.",
       "PlanetQuests": "Pokazuje lokalne zadania tej planety, księżyca lub stacji.",
       "PlanetQuestsMode": "Szczegółowy albo prosty.",
-      "PlanetQuestsMax": "Lokalne zadania przed wierszem więcej."
+      "PlanetQuestsMax": "Lokalne zadania przed wierszem więcej.",
+      "PlanetQuestsMain": "Pokaż zadania główne.",
+      "PlanetQuestsFaction": "Pokaż zadania frakcji.",
+      "PlanetQuestsMisc": "Pokaż zadania różne.",
+      "PlanetQuestsActivities": "Pokaż aktywności."
     }
   },
   "hud": {

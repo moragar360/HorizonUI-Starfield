@@ -67,6 +67,10 @@
       "detected_language_override": "Idioma detectado · Anulación",
       "detected_at_start_does_not_follow_the_override": "Detectado al iniciar. No sigue la anulación.",
       "no_settings_in_this_section": "No hay ajustes en esta sección.",
+      "planet_quests_main": "MISIONES PLANETA PRINCIPALES",
+      "planet_quests_faction": "MISIONES PLANETA FACCIÓN",
+      "planet_quests_misc": "MISIONES PLANETA VARIAS",
+      "planet_quests_activities": "MISIONES PLANETA ACTIVIDADES",
       "pick_a_setting": "Elige un ajuste.",
       "pick_a_setting_to_see_what_it_does": "Elige un ajuste para ver qué hace.",
       "extended_favorites": "FAVORITOS AMPLIADOS",
@@ -411,7 +415,11 @@
       "modban": "Este complemento aparece en el instalador de Horizon UI. Instalado significa que sus archivos están cargados. No instalado significa que se usa el aspecto del juego. En pausa - conflicto significa que se encontró otro complemento y Horizon se ha hecho a un lado. Los ajustes guardados se conservan en cualquier caso. Puedes añadir el complemento desde el instalador de Horizon UI.",
       "PlanetQuests": "Muestra las misiones del planeta, luna o estación en la que estás. Activado por defecto.",
       "PlanetQuestsMode": "Detallado lista las misiones locales y se ajusta hasta el máximo de misiones del planeta. Simple mantiene la tarjeta de la misión seguida. Compacto de misiones se aplica al estilo elegido: Detallado usa la franja compacta y Simple usa la franja compacta clásica.",
-      "PlanetQuestsMax": "Cuántas misiones locales muestra el modo Detallado antes de la línea de más. Detallado se ajusta hasta este número."
+      "PlanetQuestsMax": "Cuántas misiones locales muestra el modo Detallado antes de la línea de más. Detallado se ajusta hasta este número.",
+      "PlanetQuestsMain": "Muestra las misiones principales en la tarjeta del planeta. Activado por defecto.",
+      "PlanetQuestsFaction": "Muestra las misiones de facción en la tarjeta del planeta. Activado por defecto.",
+      "PlanetQuestsMisc": "Muestra las misiones varias en la tarjeta del planeta. Activado por defecto.",
+      "PlanetQuestsActivities": "Muestra las actividades en la tarjeta del planeta. Activado por defecto."
     },
     "line": {
       "_qmkeys": "Haz clic en una etiqueta de tecla para asignarla.",
@@ -607,7 +615,11 @@
       "modban": "Este complemento aparece en el instalador de Horizon UI.",
       "PlanetQuests": "Muestra las misiones locales de este planeta, luna o estación.",
       "PlanetQuestsMode": "Detallado o simple.",
-      "PlanetQuestsMax": "Misiones locales antes de la línea de más."
+      "PlanetQuestsMax": "Misiones locales antes de la línea de más.",
+      "PlanetQuestsMain": "Mostrar misiones principales.",
+      "PlanetQuestsFaction": "Mostrar misiones de facción.",
+      "PlanetQuestsMisc": "Mostrar misiones varias.",
+      "PlanetQuestsActivities": "Mostrar actividades."
     }
   },
   "hud": {

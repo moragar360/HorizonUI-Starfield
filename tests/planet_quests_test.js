@@ -56,7 +56,10 @@ expect(pqSync.indexOf('hzL("hud.hud_label.on"') >= 0 && pqSync.indexOf("hud.hud_
 expect(pqSync.indexOf("this.hzPqPlace(this.hzPqHdrName, 16, y") >= 0 && pqSync.indexOf("this.hzPqSize(w, 36)") >= 0, "planet header sits below the pinned quest and compact strip is 36 px");
 expect(pqSync.indexOf("hzQMaxH") < 0 && pqSync.indexOf("hzPqSafeH") >= 0, "Detailed Planet Quests ignores classic QuestsMaxHeight and uses the safe viewport height");
 expect(pqSync.indexOf("nFit == 0") >= 0 && pqSync.indexOf("localN - shownLocal") >= 0, "a category header is drawn only with a row, and MORE is local total minus shown local");
-expect(pqSync.indexOf("q.local !== true") >= 0 && pqSync.indexOf("OFF PLANET") >= 0, "the pinned quest uses the snapshot local flag for the OFF PLANET badge");
+expect(pqSync.indexOf("tracked.local !== true") >= 0 && pqSync.indexOf("hzPqDrawOffBadge") >= 0, "the pinned quest uses the snapshot local flag for the OFF PLANET badge");
+expect(pqSync.indexOf("rowBase") >= 0 && pqSync.indexOf("catBase") >= 0 && pqSync.indexOf("activity ? 4 : 6") >= 0, "Detailed rows indent past the category headers, and Activities stay on one line");
+expect(pqSync.indexOf("hzPqCatOn") >= 0 && pqSync.indexOf("hzPqMain") >= 0, "the planet list and count honor the category toggles");
+expect(pqSync.indexOf("PlanetQuestsMain") >= 0 || pqSync.indexOf("hzPqMain ?") >= 0, "the redraw signature includes the category toggles");
 expect(as.indexOf("this.hzPqHideClassic(true)") >= 0 && fnText(as, "hzPqHideClassic").body.indexOf("hzCQ19T.visible = true") >= 0 && fnText(as, "hzPqHideClassic").body.indexOf("hzQsOk = false") >= 0, "Simple mode restores classic and compact quest fields and forces a classic rewrite");
 expect(fnText(as, "hzPqHideClassic").body.indexOf("hzCQ19T.visible = true") >= 0, "leaving Detailed shows the compact title again");
 expect(pqSync.indexOf("EXPAND") < 0 && pqSync.indexOf("hzPqMax") >= 0 && pqSync.indexOf("hzL10nUsed") >= 0 && pqSync.indexOf('hz34C("Quests")') >= 0, "compact cue has no EXPAND, and the signature includes max, language, and Quests Compact");
@@ -73,6 +76,10 @@ expect(cpp.indexOf("if (ft == kFormRefr || ft == kFormActor)\n						loc = CallPl
 expect(cpp.indexOf("StripMarkup") >= 0 && cpp.indexOf("kIdAliasSubst = 67657") >= 0, "objective text substitutes aliases and strips leftover markup");
 expect(cpp.indexOf("planet quests: {}") >= 0 && cpp.indexOf("matched") >= 0, "snapshot change logs matched local quest names");
 expect(cpp.indexOf("kIdQuestFullNameObj = 47393") >= 0 && cpp.indexOf("InternalQuestName") >= 0 && cpp.indexOf("misc pointer") >= 0, "quest titles use TESFullName and drop internal pointer or companion editor names");
+expect(cpp.indexOf("WrapperQuestName") >= 0 && cpp.indexOf("wrapper for ") >= 0 && cpp.indexOf("row.group = 2") >= 0, "Wrapper quests become Activities and use the objective text");
+expect(cpp.indexOf("break;") >= 0 && cpp.indexOf("Only the current displayed objective") >= 0, "local matching uses only the current displayed objective");
+expect(cpp.indexOf("kRvaOrbitalLocKeyword") >= 0 && cpp.indexOf("row.surface") >= 0, "a planet surface drops orbital station targets such as The Eye");
+expect(cpp.indexOf("An off-world target such as Neon") >= 0, "the district label comes from the target that matched this body");
 expect(cpp.indexOf("void* SingPtr(") >= 0 && cpp.indexOf("CallSing") < 0, "player and data-handler singletons are read from their storage slots");
 expect(cpp.indexOf("REL::Relocation<void**>") >= 0 && cpp.indexOf("return *stored") >= 0, "SingPtr dereferences the singleton slot instead of calling it");
 expect(cpp.indexOf("using SingFn = void* (*)()") < 0, "singleton IDs are not treated as getter functions");
@@ -103,11 +110,51 @@ expect(/"planetquests"/.test(fnText(as, "hz34Ini").body) && /"planetquestsmode"/
 	expect(h.hz34Ini("planetquestsmax", 2) === true && h.hzPqMax === 4, "INI PlanetQuestsMax=2 clamps to 4");
 	expect(h.hz34Ini("planetquestsmax", 99) === true && h.hzPqMax === 24, "INI PlanetQuestsMax=99 clamps to 24");
 	expect(h.hz34Ini("planetquestsmax", NaN) === true && h.hzPqMax === 12, "INI PlanetQuestsMax empty uses 12");
+	h.hzPqMain = true; h.hzPqFaction = true; h.hzPqMisc = true; h.hzPqAct = true;
+	expect(h.hz34Ini("planetquestsmisc", 0) === true && h.hzPqMisc === false, "INI PlanetQuestsMisc=0 turns Misc off");
+	expect(h.hz34Ini("planetquestsactivities", 0) === true && h.hzPqAct === false, "INI PlanetQuestsActivities=0 turns Activities off");
+	expect(h.hz34Ini("planetquestsmain", 1) === true && h.hzPqMain === true, "INI PlanetQuestsMain=1 keeps Main on");
+	expect(h.hz34Ini("planetquestsfaction", NaN) === true && h.hzPqFaction === true, "INI PlanetQuestsFaction empty stays on");
+}
+{
+	const badge = { text: "", visible: false, alpha: 0, x: 0, y: 0, width: 0, height: 0, textColor: 0 };
+	const host = {
+		hzPqOffBadge: badge,
+		hzQNew: { numChildren: 3, setChildIndex: function () {} },
+		hzPqArt: { graphics: { lineStyle: function () {}, beginFill: function () {}, drawRoundRect: function () {}, endFill: function () {} } },
+		hzL: function (k, fb) { return fb; },
+		hzTextAccent: function () { return 0x7FDBFF; }
+	};
+	bind(host, "hzPqDrawOffBadge");
+	host.hzPqDrawOffBadge(12, 12, 436, 54);
+	expect(badge.visible === true && badge.alpha === 1 && badge.text === "OFF PLANET", "OFF PLANET badge is visible and reads OFF PLANET");
+	expect(badge.x >= 12 && badge.y >= 12 && badge.x + badge.width <= 12 + 436 && badge.y + badge.height <= 12 + 54, "OFF PLANET badge stays inside the pinned box");
+}
+{
+	const lines = [];
+	const host = {
+		hzPqOn: true, hzPqMode: 0, hzPqMax: 12, hzPqMain: true, hzPqFaction: false, hzPqMisc: true, hzPqAct: false,
+		HZ34_CARDS: [],
+		hz34ScStr: function () { return "-1"; },
+		hz34CmClamp: function (v) { return v; },
+		hzQWClamp: function (v) { return v == null ? 380 : v; },
+		hzQHClamp: function (v) { return v == null ? 300 : v; },
+		hzPqModeClamp: function (v) { return Number(v) >= 1 ? 1 : 0; },
+		int: function (v) { return Number(v) | 0; }
+	};
+	bind(host, "hz34SetCur");
+	bind(host, "hz34IniLines");
+	const cur = {};
+	host.hz34SetCur(cur);
+	expect(cur.PlanetQuestsFaction === 0 && cur.PlanetQuestsActivities === 0 && cur.PlanetQuestsMain === 1, "saved settings keep the category toggles");
+	host.hz34IniLines(lines, cur);
+	const text = lines.join("\n");
+	expect(text.indexOf("PlanetQuestsFaction=0") >= 0 && text.indexOf("PlanetQuestsMain=1") >= 0 && text.indexOf("PlanetQuestsActivities=0") >= 0, "INI writer round-trips the category toggles");
 }
 const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
 for (const lang of langs) {
 	const j = JSON.parse(fs.readFileSync(path.join(root, "Data", "SFSE", "Plugins", "HorizonUI", "Localization", lang + ".json"), "utf8"));
-	expect(j.settings.details.PlanetQuests && j.hud.hud_label.quests && j.hud.hud_label.main && j.hud.hud_label.detailed && j.hud.hud_label.simple && j.hud.hud_label.compact_strip === undefined, lang + " Planet Quests strings exist");
+	expect(j.settings.details.PlanetQuests && j.settings.details.PlanetQuestsMain && j.settings.details.PlanetQuestsFaction && j.settings.details.PlanetQuestsMisc && j.settings.details.PlanetQuestsActivities && j.settings.ui.planet_quests_main && j.settings.ui.planet_quests_activities && j.hud.hud_label.quests && j.hud.hud_label.main && j.hud.hud_label.detailed && j.hud.hud_label.simple && j.hud.hud_label.compact_strip === undefined, lang + " Planet Quests strings exist");
 }
 const en = JSON.parse(fs.readFileSync(path.join(root, "Data", "SFSE", "Plugins", "HorizonUI", "Localization", "en.json"), "utf8"));
 expect(en.hud.hud_label.detailed === "DETAILED" && en.hud.hud_label.simple === "SIMPLE", "English Detailed and Simple labels exist");
