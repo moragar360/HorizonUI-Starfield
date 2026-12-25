@@ -6,7 +6,13 @@ Only published releases are listed. 0.40.0, 0.40.1 and 0.40.3 were never publish
 
 ## [0.45.0.0-alpha] - 2026-12-24
 
-Planet Quests card. On a planet, moon, or station the quest tracker can list the local quests, keep an off-planet tracked quest pinned with OFF PLANET, and fall back to the classic tracked card in orbit, in space, or when nothing local is active. F11 ships Planet Quests on, with Expanded, Compact Strip, and Classic. The settings schema stays 0.43.5.0.
+Planet Quests card. On a planet, moon, or station the quest tracker can list the local quests, keep an off-planet tracked quest pinned with OFF PLANET, and fall back to the classic tracked card in orbit, in space, or when nothing local is active. F11 ships Planet Quests on, with Detailed and Simple. The settings schema stays 0.43.5.0. This build also includes the 0.44.3.2 scanner cards fix.
+
+## [0.44.3.2-alpha] - 2026-12-24
+
+File version, F11 header, movie build labels, and the FOMOD read 0.44.3.2. The settings schema (`HZF::kVersion` and `HZ_VERSION`) stays 0.43.5.0, so existing `HorizonUI.user.ini` files and saved presets are not marked older. A preset saved in game still records that schema version.
+
+This hotfix restores the scanner Planet, Bioscan, Traits, SIGNALS `IN RANGE` count, RANGE, world markers, and social spells that 0.44.3.1 left empty. HUDMenu still owns compass, environment, location, and frequent env, and those five providers stay on the HUD with no bridge traffic. The scanner movie reads the four Monocle providers HUDMenu does not receive, and packs planet, freq, pick, and known-resource content only when that content changes. Heading, marker screen percents, and scan distance do not bump the host revision. The 0.44.3.1 hover path stays the same: no new per-frame work, timers, polling, or full dumps on hover. The scanner-open log records pack length, planet, and target before the HUD can accept the pack, so `HorizonUI.log` no longer prints a misleading `len=0` line.
 
 ## [0.44.3.1-alpha] - 2026-12-23
 

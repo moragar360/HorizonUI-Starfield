@@ -50,7 +50,7 @@ target("HorizonUI")
     add_syslinks("version", "shell32", "ole32")
 
     -- xmake's semver parser rejects a 4-part numeric version. set_version is still the file version
-    -- (0.44.3.1). major.minor.patch stay the first three parts, and the fourth is the build number.
+    -- (0.45.0.0). major.minor.patch stay the first three parts, and the fourth is the build number.
     on_load(function (target)
         local semver = import("core.base.semver")
         if semver._hz4 then return end
