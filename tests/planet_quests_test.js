@@ -62,10 +62,16 @@ expect(cpp.indexOf("QuestRunning") >= 0 && cpp.indexOf("kIdIsRunning") < 0, "run
 expect(cpp.indexOf("64160") >= 0 && cpp.indexOf("64162") >= 0 && cpp.indexOf("68395") >= 0, "quest event sinks use verified sources");
 expect(cpp.indexOf("ENTER_FRAME") < 0 && cpp.indexOf("setInterval") < 0, "C++ snapshot has no timer");
 expect(cpp.indexOf("kPlayerFormId = 0x14") >= 0 && cpp.indexOf("IsPlayerActor") >= 0, "cell changes are filtered to the player");
+expect(cpp.indexOf("void* SingPtr(") >= 0 && cpp.indexOf("CallSing") < 0, "player and data-handler singletons are read from their storage slots");
+expect(cpp.indexOf("REL::Relocation<void**>") >= 0 && cpp.indexOf("return *stored") >= 0, "SingPtr dereferences the singleton slot instead of calling it");
+expect(cpp.indexOf("using SingFn = void* (*)()") < 0, "singleton IDs are not treated as getter functions");
 {
 	const take = cpp.slice(cpp.indexOf("std::string TakePush()"), cpp.indexOf("void NoteSent()"));
 	expect(take.indexOf("if (!Build(snap))") >= 0 && take.indexOf("g_dirty.store(true") < 0 && take.indexOf("MarkDirty()") < 0, "a failed Build does not re-dirty every HUD frame");
+	expect(take.indexOf("planet quests: skipped") >= 0 && take.indexOf("scanned=") >= 0 && take.indexOf("trackedOff=") >= 0, "TakePush logs skip reasons and snapshot counts only when the snapshot is rebuilt");
 }
+expect(main.indexOf("planet quests: push OK") >= 0 && main.indexOf("planet quests: push fail") >= 0 && main.indexOf("planet quests: snapshot fault") >= 0, "main logs Planet Quests push success, failure, and faults");
+expect(main.indexOf("g_pqPushFailLogged") >= 0, "a failed HUD push is logged once until a later push succeeds");
 expect(cpp.indexOf("g_last = text") < 0 && cpp.indexOf("void NoteSent()") >= 0, "g_last is committed only after a successful HUD invoke");
 expect(main.indexOf("hzpq::NoteSent()") >= 0, "main acknowledges a successful hzPlanetQuests invoke");
 expect(cpp.indexOf("if (form) ReleaseHandle(form)") >= 0, "LookupHandle releases a form left behind by a caught fault");

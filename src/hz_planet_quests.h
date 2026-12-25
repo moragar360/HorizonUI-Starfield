@@ -9,6 +9,7 @@
 // Outputs: one HUD Invoke of hzPlanetQuests when the snapshot text changes.
 // Dependencies: Address Library IDs verified against Starfield.exe 1.16.244.
 // Author: Moragar. Last modified: 2026-12-24.
+// Singleton IDs 922868 and 937572 are storage slots, not getter functions.
 
 #include <string>
 

@@ -75,11 +75,13 @@ namespace hzpq
 		constexpr int kMaxTargets = 8;
 
 		std::atomic<bool> g_dirty{ true };
-		std::atomic<bool> g_readyLogged{ false };
 		std::string g_last;
 		std::string g_pending;
 		bool g_havePending = false;
 		bool g_sinkOnce = false;
+		bool g_sehFault = false;
+		const char* g_lastSkip = nullptr;
+		std::string g_lastLog;
 
 		struct QuestRow
 		{
@@ -99,8 +101,13 @@ namespace hzpq
 			std::uint32_t bodyId = 0;
 			std::uint32_t stationId = 0;
 			std::string bodyName;
+			std::string stationName;
 			std::vector<std::uint32_t> chain;
 			std::vector<QuestRow> quests;
+			int scanned = 0;
+			int localN = 0;
+			bool trackedOff = false;
+			const char* skip = nullptr;
 		};
 
 		std::uintptr_t ModuleBase()
@@ -259,6 +266,7 @@ namespace hzpq
 			__try {
 				return fn(a_player);
 			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				g_sehFault = true;
 				return nullptr;
 			}
 		}
@@ -312,14 +320,19 @@ namespace hzpq
 			}
 		}
 
-		void* CallSing(std::uint64_t a_id)
+		// Purpose: read a singleton object. IDs 922868 and 937572 name the storage
+		// slot, the same slots CommonLib dereferences. They are not getter functions.
+		// Calling the slot as code faults, SEH returns null, and Build never runs.
+		void* SingPtr(std::uint64_t a_id)
 		{
-			using SingFn = void* (*)();
-			const SingFn sing = FnOf<SingFn>(a_id);
-			if (!sing) return nullptr;
+			if (!IdReady(a_id)) return nullptr;
+			REL::Relocation<void**> slot{ REL::ID(a_id) };
+			void** stored = slot.get();
+			if (!stored) return nullptr;
 			__try {
-				return sing();
+				return *stored;
 			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				g_sehFault = true;
 				return nullptr;
 			}
 		}
@@ -332,6 +345,7 @@ namespace hzpq
 			__try {
 				return forms(a_handler, kFormQuest, a_visit);
 			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				g_sehFault = true;
 				return 0;
 			}
 		}
@@ -377,7 +391,7 @@ namespace hzpq
 		void* CallPlayerLoc(void*) { return nullptr; }
 		bool QuestRunning(void*) { return false; }
 		bool LocHasKeywordSelf(void*, void*) { return false; }
-		void* CallSing(std::uint64_t) { return nullptr; }
+		void* SingPtr(std::uint64_t) { return nullptr; }
 		int CallGetForms(void*, void*) { return 0; }
 		void* LookupHandle(std::uint32_t) { return nullptr; }
 		void ReleaseHandle(void*) {}
@@ -511,7 +525,7 @@ namespace hzpq
 		{
 			a_out.clear();
 			if (!IdReady(kIdDataHandlerSingleton) || !IdReady(kIdGetForms)) return;
-			void* handler = CallSing(kIdDataHandlerSingleton);
+			void* handler = SingPtr(kIdDataHandlerSingleton);
 			if (!handler) return;
 			void* vtbl[3] = { nullptr, nullptr, reinterpret_cast<void*>(&VisitQuest) };
 			FormVisit visit{ vtbl, &a_out };
@@ -569,12 +583,20 @@ namespace hzpq
 		bool Build(Snap& a_snap)
 		{
 			a_snap = Snap{};
-			if (!IdReady(kIdGetCurrentLocation) || !IdReady(kIdPlayerSingleton))
+			if (!IdReady(kIdGetCurrentLocation) || !IdReady(kIdPlayerSingleton)) {
+				a_snap.skip = "address id missing";
 				return false;
-			void* player = CallSing(kIdPlayerSingleton);
-			if (!player) return false;
+			}
+			void* player = SingPtr(kIdPlayerSingleton);
+			if (!player) {
+				a_snap.skip = g_sehFault ? "player singleton SEH fault" : "player singleton is null";
+				return false;
+			}
 			void* loc = CallPlayerLoc(player);
-			if (!loc || ReadU8(loc, kFormType) != kFormLocation) return true;
+			if (!loc || ReadU8(loc, kFormType) != kFormLocation) {
+				a_snap.skip = g_sehFault ? "current location SEH fault" : "no current location";
+				return true;
+			}
 
 			std::unordered_map<std::uint32_t, std::vector<void*>> cache;
 			std::vector<void*> nodes;
@@ -606,6 +628,9 @@ namespace hzpq
 					void* parent = ReadPtr(nodes[i], kLocParent);
 					if (parent == body) {
 						a_snap.stationId = ReadU32(nodes[i], kFormId);
+						char station[96]{};
+						CopyText(station, sizeof station, CallLocName(nodes[i]));
+						a_snap.stationName = station;
 						break;
 					}
 				}
@@ -613,10 +638,13 @@ namespace hzpq
 
 			std::vector<void*> quests;
 			CollectQuests(quests);
+			if (g_sehFault && quests.empty())
+				a_snap.skip = "quest scan SEH fault";
 			int kept = 0;
 			for (void* quest : quests) {
 				if (!quest || ReadU8(quest, kFormType) != kFormQuest) continue;
 				if (!QuestRunning(quest)) continue;
+				++a_snap.scanned;
 				const auto flags = ReadU32(quest, kQuestFlags);
 				if ((flags & 0x2u) != 0) continue;
 				QuestRow row;
@@ -648,6 +676,8 @@ namespace hzpq
 				}
 				const std::uint32_t matchId = a_snap.bodyId;
 				row.local = matchId != 0 && ChainHas(row.locIds, matchId);
+				if (row.local) ++a_snap.localN;
+				if (row.tracked && !row.local) a_snap.trackedOff = true;
 				if (!row.local && !row.tracked) continue;
 				a_snap.quests.push_back(std::move(row));
 				if (++kept >= kMaxQuests) break;
@@ -660,7 +690,7 @@ namespace hzpq
 		bool IsPlayerActor(void* a_actor)
 		{
 			if (!a_actor) return false;
-			void* player = CallSing(kIdPlayerSingleton);
+			void* player = SingPtr(kIdPlayerSingleton);
 			if (player && a_actor == player) return true;
 			return ReadU32(a_actor, kFormId) == kPlayerFormId;
 		}
@@ -767,11 +797,18 @@ namespace hzpq
 	{
 		const bool dirty = g_dirty.exchange(false, std::memory_order_acq_rel);
 		if (!dirty) return g_havePending ? g_pending : std::string{};
+		g_sehFault = false;
 		Snap snap;
 		if (!Build(snap)) {
 			// Missing player or ids: wait for the next real event. Do not re-dirty every HUD frame.
+			const char* why = snap.skip ? snap.skip : "build failed";
+			if (!g_lastSkip || std::strcmp(g_lastSkip, why) != 0) {
+				g_lastSkip = why;
+				REX::WARN("planet quests: skipped ({})", why);
+			}
 			return g_havePending ? g_pending : std::string{};
 		}
+		g_lastSkip = nullptr;
 		const std::string text = Encode(snap);
 		if (text == g_last) {
 			g_pending.clear();
@@ -780,8 +817,23 @@ namespace hzpq
 		}
 		g_pending = text;
 		g_havePending = true;
-		if (!g_readyLogged.exchange(true))
-			REX::INFO("planet quests: snapshot changed ({} quests)", snap.quests.size());
+		const char* place = !snap.stationName.empty() ? snap.stationName.c_str()
+			: (!snap.bodyName.empty() ? snap.bodyName.c_str() : "(none)");
+		std::string line = place;
+		line += " scanned=";
+		line += std::to_string(snap.scanned);
+		line += " local=";
+		line += std::to_string(snap.localN);
+		line += " trackedOff=";
+		line += snap.trackedOff ? "1" : "0";
+		if (snap.skip) {
+			line += " note=";
+			line += snap.skip;
+		}
+		if (line != g_lastLog) {
+			g_lastLog = line;
+			REX::INFO("planet quests: {}", line);
+		}
 		return g_pending;
 	}
 

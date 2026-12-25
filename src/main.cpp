@@ -1543,6 +1543,7 @@ namespace HZ
 
 	ULONGLONG         g_hudSince = 0;      // when HudSafe() became continuously true (0 = not ready)
 	std::atomic<bool> g_hudReadyLogged{false};
+	bool              g_pqPushFailLogged = false;
 	bool              g_firstInvokeLogged = false;
 	std::atomic<bool> g_open{false};
 	bool      g_scanWas42 = false;   // v0.42.0: MonocleMenu was open at the last poll
@@ -6554,12 +6555,18 @@ namespace HZ
 			const std::string pq = hzpq::TakePush();
 			if (!pq.empty()) {
 				GValue arg(pq.c_str());
-				if (HudInvoke("hzPlanetQuests", nullptr, &arg, 1))
+				if (HudInvoke("hzPlanetQuests", nullptr, &arg, 1)) {
 					hzpq::NoteSent();
-				else
-					REX::WARN("planet quests: HUD Invoke hzPlanetQuests failed");
+					g_pqPushFailLogged = false;
+					REX::INFO("planet quests: push OK");
+				} else if (!g_pqPushFailLogged) {
+					g_pqPushFailLogged = true;
+					REX::WARN("planet quests: push fail");
+				}
 			}
-		} catch (...) {}
+		} catch (...) {
+			REX::WARN("planet quests: snapshot fault");
+		}
 		if (g_mlCapture.load()) {
 			static ULONGLONG s_engNext = 0;
 			if (now >= s_engNext) {
