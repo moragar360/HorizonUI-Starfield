@@ -114,6 +114,7 @@
       private var hzPqChain:Array = [];
       private var hzPqList:Array = [];
       private var hzPqLive:Boolean = false;      // planet card is on screen; the full quest card stays shown
+      private var hzPqSized:Boolean = false;     // Detailed overwrote the classic quest card size
       public var hzShowCompassMarkers:Boolean = true;
       public var HorizonQuest_mc:Sprite = null;
       private var hzQActive:TextField = null;
@@ -16721,18 +16722,38 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzPqHideFields();
       }
 
+      // Purpose: put the classic quest card back to its own width and a starting height.
+      // Detailed Planet Quests overwrites hzQPW and hz27QH. Simple mode must not keep that size,
+      // or the classic objective and sub-lines sit outside the card. hz27QLayout sets the real height.
+      private function hzPqRestoreClassicSize() : void
+      {
+         this.hzPqSized = false;
+         if(this.hzQPW == this.hzQW && this.hz27QH == 78) { return; }
+         this.hzQPW = this.hzQW;
+         this.hz27QH = 78;
+         if(this.HorizonQuest_mc) { this.hzSetSz(this.HorizonQuest_mc, this.hzQW, 78); }
+         this.hzLaidOut = false;
+      }
+
       private function hzPqHideClassic(hide:Boolean) : void
       {
          if(!hide)
          {
-            // Classic sync can skip when the quest text did not change. Show the fields the planet card hid.
-            if(this.hzQ19T && !this.hzQ19T.visible)
-            {
-               this.hzQ19T.visible = true;
-               if(this.hzQ19D) { this.hzQ19D.visible = true; }
-               if(this.hzQ19O) { this.hzQ19O.visible = true; }
-               this.hzQsOk = false;
-            }
+            // Leaving Detailed must rewrite the classic card once. Showing only the title left
+            // the objective, distance, off-planet line, sub-lines, and compact fields hidden.
+            // Later Simple ticks keep the classic change-only skip.
+            var need:Boolean = this.hzPqSized;
+            if(this.hzQ19T && !this.hzQ19T.visible) { need = true; }
+            if(this.hzCQ19T && !this.hzCQ19T.visible) { need = true; }
+            if(!need) { return; }
+            if(this.hzQ19T) { this.hzQ19T.visible = true; }
+            if(this.hzQ19D) { this.hzQ19D.visible = true; }
+            if(this.hzQ19O) { this.hzQ19O.visible = true; }
+            if(this.hzCQ19T) { this.hzCQ19T.visible = true; }
+            if(this.hzCQ19D) { this.hzCQ19D.visible = true; }
+            if(this.hzCQ19O) { this.hzCQ19O.visible = true; }
+            this.hzQsOk = false;
+            this.hzPqRestoreClassicSize();
             return;
          }
          if(this.hzQ19T) { this.hzQ19T.visible = false; }
@@ -16749,6 +16770,28 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(this.hz27QLD != null && this.hz27QLD[i]) { TextField(this.hz27QLD[i]).visible = false; }
             i++;
          }
+      }
+
+      // Purpose: Detailed Planet Quests height cap. Classic QuestsMaxHeight does not apply.
+      // The card grows with the local list up to Planet Quests Max, and stops above the bottom HUD.
+      private function hzPqSafeH() : Number
+      {
+         var cap:Number = 520;
+         try
+         {
+            var vr:Rectangle = this.hzVis();
+            if(vr != null && this.HorizonQuest_mc != null)
+            {
+               var sc:Number = this.HorizonQuest_mc.scaleY;
+               if(!(sc > 0)) { sc = 1; }
+               var limit:Number = vr.y + vr.height - this.hzMargin - 120;
+               cap = Math.floor((limit - this.HorizonQuest_mc.y) / sc);
+            }
+         }
+         catch(eSafe:Error) { cap = 520; }
+         if(cap < 120) { cap = 120; }
+         if(cap > 900) { cap = 900; }
+         return cap;
       }
 
       private function hzPqPlace(tf:TextField, x:Number, y:Number, w:Number) : void
@@ -16770,6 +16813,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          this.hzQPW = w;
          this.hz27QH = h;
+         this.hzPqSized = true;
          if(this.HorizonQuest_mc) { this.hzSetSz(this.HorizonQuest_mc, w, h); }
          this.hzLaidOut = false;
          this.hzQDraw19();
@@ -16793,7 +16837,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             i++;
             if(q == null) { continue; }
             var onBody:Boolean = this.hzPqChainHas(q.locs, match);
-            if(q.tracked) { tracked = q; q.off = !onBody; }
+            // C++ local is the snapshot truth (trackedOff). The HUD rematch can disagree when
+            // the location chain still carries the current body, and that hid the OFF PLANET badge.
+            if(q.tracked) { tracked = q; q.off = q.local !== true || !onBody; }
             if(onBody)
             {
                if(firstLocal == null) { firstLocal = q; }
@@ -16809,7 +16855,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var dist:String = this.hzQDistStr != null ? this.hzQDistStr : "";
          var off:Boolean = tracked != null && tracked.off === true;
          var lang:String = this.hzL10nUsed != null ? this.hzL10nUsed : "";
-         var sig:String = String(this.hzPqMode) + "|" + body + "|" + String(localN) + "|" + dist + "|" + (off ? "1" : "0") + "|" + this.hzPqRaw + "|" + String(this.hzQW) + "|" + String(this.hzPqMax) + "|" + String(this.hzQMaxH) + "|" + lang + "|" + String(this.hzPpBodyType) + "|" + this.hzPpKind + "|" + String(match) + "|" + (this.hz34C("Quests") ? "1" : "0");
+         var safeH:Number = this.hzPqSafeH();
+         var sig:String = String(this.hzPqMode) + "|" + body + "|" + String(localN) + "|" + dist + "|" + (off ? "1" : "0") + "|" + this.hzPqRaw + "|" + String(this.hzQW) + "|" + String(this.hzPqMax) + "|" + String(safeH) + "|" + lang + "|" + String(this.hzPpBodyType) + "|" + this.hzPpKind + "|" + String(match) + "|" + (this.hz34C("Quests") ? "1" : "0");
          if(sig == this.hzPqSig)
          {
             this.hzPqHideClassic(true);
@@ -16840,7 +16887,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var line:String = focus != null ? this.hzUC(String(focus.name)) : "";
             var sub:String = "";
             if(focus != null && focus.obj) { sub = String(focus.obj); }
-            if(off) { sub = this.hzL("hud.hud_label.off_planet", "OFF PLANET"); }
+            if(off)
+            {
+               var pillC:String = this.hzL("hud.hud_label.off_planet", "OFF PLANET");
+               sub = sub.length > 0 ? pillC + "  " + sub : pillC;
+            }
             else if(dist.length > 0) { sub = sub.length > 0 ? sub + "  " + dist : dist; }
             var extra:int = localN;
             if(tracked != null && tracked.off !== true) { extra = Math.max(0, localN - 1); }
@@ -16865,8 +16916,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hzPqPlace(this.hzQFooter, w - 14 - Math.max(70, w * 0.30), 11, Math.max(70, w * 0.30));
             return true;
          }
-         var y:Number = 68;
-         var maxH:Number = this.hzQMaxH > 0 ? this.hzQMaxH : 160;
+         var maxH:Number = safeH;
          var drawnLocal:int = 0;
          var rowN:int = 0;
          var catN:int = 0;
@@ -16890,26 +16940,33 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(bucket.length == 0) { continue; }
             pending.push({grp:grp, rows:bucket});
          }
-         var listTop:Number = y;
-         if(tracked != null) { listTop = y + 62; }
+         // Pinned tracked quest first, then the planet header, then local rows.
+         var listTop:Number = 12;
+         if(tracked != null) { listTop += 62; }
+         listTop += 40;
          var p:int = 0;
          while(p < pending.length)
          {
             var block:Object = pending[p];
             p++;
-            if(drawnLocal >= cap || listTop + 18 > maxH) { break; }
-            listTop += 18;
             var rows:Array = block.rows as Array;
+            // A category header is counted only when at least one of its rows fits.
+            if(drawnLocal >= cap || listTop + 22 + 36 > maxH) { break; }
+            var fit:int = 0;
             var r:int = 0;
             while(r < rows.length)
             {
-               if(drawnLocal >= cap || listTop + 36 > maxH) { break; }
-               listTop += 36;
-               drawnLocal++;
+               if(drawnLocal + fit >= cap || listTop + 22 + (fit + 1) * 36 > maxH) { break; }
+               fit++;
                r++;
             }
+            if(fit == 0) { break; }
+            listTop += 22 + fit * 36;
+            drawnLocal += fit;
          }
-         var more:int = localN - drawnLocal - ((tracked != null && tracked.off !== true) ? 1 : 0);
+         var shownLocal:int = drawnLocal;
+         if(tracked != null && tracked.off !== true) { shownLocal++; }
+         var more:int = localN - shownLocal;
          if(more < 0) { more = 0; }
          var cardH:Number = listTop + (more > 0 ? 28 : 12);
          if(cardH > maxH) { cardH = maxH; }
@@ -16917,17 +16974,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzPqSize(w, cardH);
          var ag:* = this.hzPqArt.graphics;
          ag.clear();
-         this.hzTileDisc(ag,38,39,24,acc,0.35);
-         this.hzGlyph(ag,"diamond",38,39,this.hzIconCol(acc),0);
-         this.hzPqHdrName.visible = true;
-         this.hzPqHdrName.textColor = 0xF2F7F9;
-         this.hzFitText(this.hzPqHdrName, this.hzUC(body), w - 74 - 120);
-         this.hzPqPlace(this.hzPqHdrName, 74, 12, w - 74 - 120);
-         this.hzPqHdrCount.visible = true;
-         this.hzPqHdrCount.textColor = acc;
-         this.hzFitText(this.hzPqHdrCount, String(localN) + " " + this.hzL("hud.hud_label.quests", "QUESTS"), 108);
-         this.hzPqPlace(this.hzPqHdrCount, w - 14 - 108, 13, 108);
-         y = 68;
+         var y:Number = 12;
          if(tracked != null)
          {
             var boxH:Number = 54;
@@ -16939,17 +16986,17 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             ag.endFill();
             this.hzPqTrackName.visible = true;
             this.hzPqTrackName.textColor = 0xF2F7F9;
-            this.hzFitText(this.hzPqTrackName, this.hzUC(String(tracked.name)), w - 150);
-            this.hzPqPlace(this.hzPqTrackName, 26, y + 8, w - 150);
+            this.hzFitText(this.hzPqTrackName, this.hzUC(String(tracked.name)), w - 168);
+            this.hzPqPlace(this.hzPqTrackName, 26, y + 8, w - 168);
             this.hzPqTrackDist.visible = true;
             this.hzPqTrackDist.textColor = acc;
             if(off)
             {
                var pill:String = this.hzL("hud.hud_label.off_planet", "OFF PLANET");
-               this.hzFitText(this.hzPqTrackDist, pill, 96);
-               this.hzPqPlace(this.hzPqTrackDist, w - 118, y + 9, 96);
+               this.hzFitText(this.hzPqTrackDist, pill, 108);
+               this.hzPqPlace(this.hzPqTrackDist, w - 126, y + 9, 108);
                ag.lineStyle(1, acc, 0.4, true, "none");
-               ag.drawRoundRect(w - 120, y + 7, 100, 18, 8, 8);
+               ag.drawRoundRect(w - 128, y + 7, 112, 18, 8, 8);
                ag.lineStyle();
             }
             else if(dist.length > 0)
@@ -16962,15 +17009,36 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             this.hzPqTrackObj.textColor = 0xB2C0C7;
             this.hzFitText(this.hzPqTrackObj, tracked.obj ? String(tracked.obj) : "", w - 48);
             this.hzPqPlace(this.hzPqTrackObj, 26, y + 28, w - 48);
-            y += boxH + 4;
+            y += boxH + 8;
+            ag.lineStyle(1, 0xFFFFFF, 0.12, true, "none");
+            ag.moveTo(14, y);
+            ag.lineTo(w - 14, y);
+            ag.lineStyle();
+            y += 8;
          }
+         this.hzPqHdrName.visible = true;
+         this.hzPqHdrName.textColor = 0xF2F7F9;
+         this.hzFitText(this.hzPqHdrName, this.hzUC(body), w - 32 - 120);
+         this.hzPqPlace(this.hzPqHdrName, 16, y, w - 32 - 120);
+         this.hzPqHdrCount.visible = true;
+         this.hzPqHdrCount.textColor = acc;
+         this.hzFitText(this.hzPqHdrCount, String(localN) + " " + this.hzL("hud.hud_label.quests", "QUESTS"), 108);
+         this.hzPqPlace(this.hzPqHdrCount, w - 14 - 108, y + 1, 108);
+         y += 32;
          drawnLocal = 0;
          p = 0;
          while(p < pending.length)
          {
             var blk:Object = pending[p];
             p++;
-            if(drawnLocal >= cap || y + 18 > maxH || catN >= this.hzPqCat.length) { break; }
+            var list:Array = blk.rows as Array;
+            var nFit:int = 0;
+            while(nFit < list.length)
+            {
+               if(drawnLocal + nFit >= cap || y + 22 + (nFit + 1) * 36 > maxH || rowN + nFit >= this.hzPqTitle.length) { break; }
+               nFit++;
+            }
+            if(nFit == 0 || catN >= this.hzPqCat.length) { break; }
             var cat:TextField = TextField(this.hzPqCat[catN]);
             catN++;
             var gkey:String = int(blk.grp) == 0 ? "hud.hud_label.main" : (int(blk.grp) == 3 ? "hud.hud_label.faction" : (int(blk.grp) == 1 ? "hud.hud_label.misc" : "hud.hud_label.activities"));
@@ -16978,13 +17046,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             cat.visible = true;
             cat.textColor = acc;
             this.hzFitText(cat, this.hzL(gkey, gfb), w - 32);
-            this.hzPqPlace(cat, 16, y + 8, w - 32);
+            this.hzPqPlace(cat, 16, y + 4, w - 32);
             y += 22;
-            var list:Array = blk.rows as Array;
             var n:int = 0;
-            while(n < list.length)
+            while(n < nFit)
             {
-               if(drawnLocal >= cap || y + 36 > maxH || rowN >= this.hzPqTitle.length) { break; }
                var item:Object = list[n];
                n++;
                ag.lineStyle(1, 0xFFFFFF, 0.08, true, "none");
@@ -17016,7 +17082,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                drawnLocal++;
             }
          }
-         more = localN - drawnLocal - ((tracked != null && tracked.off !== true) ? 1 : 0);
+         shownLocal = drawnLocal;
+         if(tracked != null && tracked.off !== true) { shownLocal++; }
+         more = localN - shownLocal;
          if(more < 0) { more = 0; }
          if(more > 0 && this.hzQFooter)
          {

@@ -27,6 +27,12 @@ namespace hzpq
 		constexpr std::uint64_t kIdDataHandlerSingleton = 937572;
 		constexpr std::uint64_t kIdGetForms = 46349;
 		constexpr std::uint64_t kIdQuestFullName = 47496;
+		// 47393 returns the TESFullName object. 47496 calls it, then falls back to the
+		// editor id when that object is null. Planet Quests uses 47393 only.
+		constexpr std::uint64_t kIdQuestFullNameObj = 47393;
+		constexpr std::uint64_t kIdQuestNameCtx = 47492;
+		constexpr std::uint64_t kIdQuestNameWord = 937685;
+		constexpr std::uint64_t kIdBsStringRelease = 37938;
 		constexpr std::uint64_t kIdLocFullName = 62141;
 		constexpr std::uint64_t kIdLocCStr = 48608;
 		constexpr std::uint64_t kIdHandleLookup = 139363;
@@ -226,13 +232,86 @@ namespace hzpq
 		}
 
 #if defined(_MSC_VER)
+		// Purpose: player-facing TESFullName only. Inputs: quest form. Outputs: display
+		// string, or null when the quest has no FULL name. The engine getter 47496 falls
+		// back to the editor id (the "<ID=...>" path), which is how "Misc pointer to ..."
+		// and "Companion - Sarah Morgan" reached the card. This call stops at 47393 and
+		// copies the string before releasing the holder. No editor-id fallback.
 		const char* CallQuestName(void* a_quest)
 		{
-			using Fn = const char* (*)(void*);
-			const Fn fn = FnOf<Fn>(kIdQuestFullName);
-			if (!fn || !a_quest) return nullptr;
+			using CtxFn = void* (*)();
+			using ObjFn = void* (*)(void*, void*, std::uint16_t, void*);
+			using RelFn = void (*)(void*);
+			const CtxFn ctxFn = FnOf<CtxFn>(kIdQuestNameCtx);
+			const ObjFn objFn = FnOf<ObjFn>(kIdQuestFullNameObj);
+			const RelFn relFn = FnOf<RelFn>(kIdBsStringRelease);
+			if (!ctxFn || !objFn || !relFn || !a_quest) return nullptr;
+			static char buf[160];
+			buf[0] = '\0';
+			void* holder[2] = { nullptr, nullptr };
 			__try {
-				return fn(a_quest);
+				void* ctx = ctxFn();
+				REL::Relocation<std::uint16_t*> word{ REL::ID(kIdQuestNameWord) };
+				objFn(a_quest, holder, *word, ctx);
+				void* nameObj = holder[0];
+				if (nameObj) {
+					void** vtbl = *reinterpret_cast<void***>(nameObj);
+					using CStrFn = const char* (*)(void*);
+					const auto cstr = vtbl ? reinterpret_cast<CStrFn>(vtbl[0x60 / sizeof(void*)]) : nullptr;
+					const char* text = cstr ? cstr(nameObj) : nullptr;
+					CopyText(buf, sizeof buf, text);
+				}
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				buf[0] = '\0';
+			}
+			__try {
+				relFn(holder);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+			}
+			return buf[0] ? buf : nullptr;
+		}
+
+		bool SameText(const char* a_left, const char* a_right)
+		{
+			if (!a_left || !a_right) return false;
+			while (*a_left && *a_right) {
+				const auto l = static_cast<unsigned char>(*a_left);
+				const auto r = static_cast<unsigned char>(*a_right);
+				const auto lc = l >= 'A' && l <= 'Z' ? l + 32 : l;
+				const auto rc = r >= 'A' && r <= 'Z' ? r + 32 : r;
+				if (lc != rc) return false;
+				++a_left;
+				++a_right;
+			}
+			return *a_left == '\0' && *a_right == '\0';
+		}
+
+		bool StartsWithI(const std::string& a_text, const char* a_prefix)
+		{
+			std::size_t i = 0;
+			while (a_prefix[i]) {
+				if (i >= a_text.size()) return false;
+				const auto l = static_cast<unsigned char>(a_text[i]);
+				const auto r = static_cast<unsigned char>(a_prefix[i]);
+				const auto lc = l >= 'A' && l <= 'Z' ? l + 32 : l;
+				const auto rc = r >= 'A' && r <= 'Z' ? r + 32 : r;
+				if (lc != rc) return false;
+				++i;
+			}
+			return true;
+		}
+
+		// Internal editor titles the Mission Log does not show as quest names.
+		bool InternalQuestName(const std::string& a_name)
+		{
+			return StartsWithI(a_name, "misc pointer") || StartsWithI(a_name, "companion -");
+		}
+
+		const char* CallQuestEditorId(void* a_quest)
+		{
+			if (!a_quest) return nullptr;
+			__try {
+				return reinterpret_cast<RE::TESForm*>(a_quest)->GetFormEditorID();
 			} __except (EXCEPTION_EXECUTE_HANDLER) {
 				return nullptr;
 			}
@@ -454,6 +533,9 @@ namespace hzpq
 		}
 #else
 		const char* CallQuestName(void*) { return nullptr; }
+		bool InternalQuestName(const std::string&) { return false; }
+		const char* CallQuestEditorId(void*) { return nullptr; }
+		bool SameText(const char*, const char*) { return false; }
 		const char* CallLocName(void*) { return nullptr; }
 		const char* CallObjText(void*) { return nullptr; }
 		bool CallAliasSubst(void*, void*, std::uint32_t) { return false; }
@@ -762,7 +844,7 @@ namespace hzpq
 		bool Build(Snap& a_snap)
 		{
 			a_snap = Snap{};
-			if (!IdReady(kIdGetCurrentLocation) || !IdReady(kIdPlayerSingleton)) {
+			if (!IdReady(kIdGetCurrentLocation) || !IdReady(kIdPlayerSingleton) || !IdReady(kIdQuestFullNameObj)) {
 				a_snap.skip = "address id missing";
 				return false;
 			}
@@ -833,7 +915,9 @@ namespace hzpq
 				char name[128]{};
 				CopyText(name, sizeof name, CallQuestName(quest));
 				row.name = name;
-				if (row.name.empty()) continue;
+				// A FULL name that is only the editor id is not a Mission Log title.
+				if (!row.name.empty() && SameText(row.name.c_str(), CallQuestEditorId(quest))) row.name.clear();
+				if (InternalQuestName(row.name)) row.name.clear();
 
 				const auto oc = ReadU32(quest, kQuestObjCount);
 				void** objs = static_cast<void**>(ReadPtr(quest, kQuestObjArray));
@@ -851,6 +935,12 @@ namespace hzpq
 					}
 				}
 				if (!displayed) continue;
+				// Activities with no FULL name are listed in the Mission Log by objective text.
+				// A tracked quest with no FULL name still needs a player-facing line on the pin.
+				if (row.name.empty()) {
+					if ((row.group == 2 || row.tracked) && !row.objective.empty()) row.name = row.objective;
+					else continue;
+				}
 				const std::uint32_t matchId = a_snap.bodyId;
 				row.local = matchId != 0 && ChainHas(row.locIds, matchId);
 				if (row.local) ++a_snap.localN;
