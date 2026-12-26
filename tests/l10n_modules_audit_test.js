@@ -73,8 +73,8 @@ expect(/hzsSection\([^)]*"HAZARDS"/.test(hzs) && /hzsSection\([^)]*"BIOSCAN"/.te
 	"section titles HAZARDS / BIOSCAN / SIGNALS / CONDITIONS go through hzsSection (hzsCs)");
 expect(hzs.indexOf('this.hzsCs(this.hzsSocialOn() ? "PERSON SCAN" : "PLANET SCAN")') >= 0 && hzs.indexOf('this.hzsCs("AUTO")') >= 0,
 	"mode pill PLANET SCAN / AUTO go through hzsCs");
-expect(/this\.hzLt\(String\(HZ41_VIT_LBL/.test(hud),
-	"scanner vitals strip HEALTH / O2 / BOOST go through hzLt at draw, not per tick");
+expect(/scan\.hud_label\./.test(hud) && /this\.hzLSlug\(labEn\)/.test(hud) && /this\.hzLt\(labEn\)/.test(hud),
+	"scanner vitals strip HEALTH / O2 / BOOST read scan.hud_label at draw, with hzLt fallback, not per tick");
 
 const tick = fnText(hzs, "hzsTick");
 expect(tick && tick.body.indexOf("hzsLt(") < 0 && tick.body.indexOf("hzsLk(") < 0,

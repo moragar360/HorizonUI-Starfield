@@ -53,7 +53,7 @@ pin('{"k":"TempUnit","l":"TEMPERATURE UNITS"', "temperature units toggle is on t
 pin("private function hzTempText(c:Number)", "planet temperature formats a unit");
 pin('if(c == null || isNaN(c)) { return "--"; }', "a missing temperature is not 0");
 pin("if(d.fTemperature == null || isNaN(Number(d.fTemperature)))", "null fTemperature is checked before Number");
-pin('return String(v) + (int(this.hzTempUnit) == 1 ? " °F" : " °C");', "Akila 11 C becomes 52 F when Fahrenheit is on");
+pin('return String(v) + (int(this.hzTempUnit) == 1 ? this.hzUTempF : this.hzUTempC);', "Akila 11 C becomes 52 F when Fahrenheit is on");
 function hzTempText(c, unit) {
 	if (c == null || Number.isNaN(c)) return "--";
 	const v = unit === 1 ? Math.round(c * 9 / 5 + 32) : Math.round(c);
@@ -75,8 +75,8 @@ expect(hzTempText(Number.NaN, 0) === "--", "a NaN temperature shows --");
 }
 pin('"HudMessages"', "HUD Messages is an arrangeable layout key");
 pin("private function hzArrFs(want:int)", "HUD Messages ghost type size is corrected once");
-pin('this.hzSText(p,"HUD MESSAGES",14 * hz,20 * hz,sz.x - 28 * hz,this.hzArrFs(15),acc,"left","hdr");', "HUD MESSAGES header uses hzArrFs");
-pin('this.hzSText(p,"Cards keep this box\'s anchored edge",14 * hz,46 * hz,sz.x - 28 * hz,this.hzArrFs(13),0xF2F7F9,"left");', "HUD MESSAGES body uses hzArrFs");
+pin('this.hzSText(p,this.hzLt("HUD MESSAGES"),14 * hz,20 * hz,sz.x - 28 * hz,this.hzArrFs(15),acc,"left","hdr");', "HUD MESSAGES header uses hzArrFs");
+pin('this.hzSText(p,this.hzL("hud.arrange.msg_edge","Cards keep this box\'s anchored edge"),14 * hz,46 * hz,sz.x - 28 * hz,this.hzArrFs(13),0xF2F7F9,"left");', "HUD MESSAGES body uses hzArrFs");
 expect(src.indexOf('Math.round(13 * hz)') < 0, "HUD MESSAGES body is not scaled twice");
 function hzArrFs(want, textScale) {
 	let ts = textScale;
@@ -509,8 +509,8 @@ function scanOnHold() {
 // On-screen px = the font hzSText stored, times the chip scale. The old label passed
 // hz42ScFs(14) straight through, so chip 0.65 and TextScale 0.9 rendered at 11.7 px.
 pin('var lb:int = int(this.hz42ScFs(14));', "HOLD BREATH starts from the 13 px chip floor");
-pin('this.hzSText(p,"HOLD BREATH",0,0,220,int(Math.ceil(lb / ts)),0xF2F7F9,"left");', "HOLD BREATH divides TextScale back out");
-pin('this.hzSText(p,"L-SHIFT",0,0,160,int(Math.ceil(want / ts)),HZ_ACCENT,"left");', "the key keeps the same TextScale correction");
+pin('this.hzSText(p,this.hzLt("HOLD BREATH"),0,0,220,int(Math.ceil(lb / ts)),0xF2F7F9,"left");', "HOLD BREATH divides TextScale back out");
+pin('this.hzSText(p,this.hzL("hud.arrange.l_shift","L-SHIFT"),0,0,160,int(Math.ceil(want / ts)),HZ_ACCENT,"left");', "the key keeps the same TextScale correction");
 pin('kf.font = this.hzFontName("bd");', "the hold-breath key uses the scope bold face");
 
 function asInt(n) {
@@ -688,7 +688,7 @@ for (let si = 0; si < chipWh.length; si++) {
 		}
 	}
 }
-pin('this.hzSText(p,"HOLDING BREATH",0,0,400,int(Math.ceil(lb / ts)),0xF2F7F9,"left");', "the F11 preview sizes the held label");
+pin('this.hzSText(p,this.hzLt("HOLDING BREATH"),0,0,400,int(Math.ceil(lb / ts)),0xF2F7F9,"left");', "the F11 preview sizes the held label");
 pin("lt.autoSize = flash.text.TextFieldAutoSize.NONE;", "the F11 label does not autosize");
 pin("lt.width = ltw;", "the F11 label uses the key headroom");
 pin("var sw:Number = Math.max(1,Math.round(this.hz42ScW * sx));", "the F11 chip snaps width after scaling");

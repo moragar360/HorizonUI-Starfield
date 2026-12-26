@@ -440,7 +440,20 @@ if (baseAs) {
 		};
 		// 0.44.1: the context icon layer is turned off at the start of a content rebuild (one line, no red bar code)
 		const undoCtx = (b) => b.replace("\n         if(this.hzTgCtxOn) { this.hzTgCtxSlot(false,0,0); }   // the pill turns it back on below", "");
-		expect(undo043(wrapReset(undoStealList(undoCtx(fnText(as, "hzT19Content").body)))) === fnText(baseAs, "hzT19Content").body && fnText(as, "hzT19ResetPay").body === fnText(baseAs, "hzT19ResetPay").body, "the loot card red bar code (hzT19Content, hzT19ResetPay) is unchanged from " + BASE);
+		// Localization caches CR / KG / ITEM and looks up STEAL / STOLEN on the content edge. Undo those labels
+		// so this check still compares the red-bar layout with the pre-localization body.
+		const undoL10n = (b) => b
+			.split('this.hzFmtInt(val) + " " + this.hzUCr').join('this.hzFmtInt(val) + " CR"')
+			.split('wt.toFixed(pr) + " " + this.hzUKg').join('wt.toFixed(pr) + " KG"')
+			.split('this.hzFmtInt(sv) + " " + this.hzUCr').join('this.hzFmtInt(sv) + " CR"')
+			.split('sw.toFixed(1) + " " + this.hzUKg').join('sw.toFixed(1) + " KG"')
+			.split('n + " " + (n == 1 ? this.hzUItem : this.hzUItems)').join('n + (n == 1 ? " ITEM" : " ITEMS")')
+			.split('this.hzLt("STEAL")').join('"STEAL"')
+			.split('this.hzLt("CONTRABAND")').join('"CONTRABAND"')
+			.split('this.hzLt("STOLEN")').join('"STOLEN"')
+			.split('this.hzLt("VS EQUIPPED")').join('"VS EQUIPPED"')
+			.split('Boolean(e.bStolen) && !Boolean(e.bContraband)').join('tag == "STOLEN"');
+		expect(undo043(wrapReset(undoStealList(undoCtx(undoL10n(fnText(as, "hzT19Content").body))))) === fnText(baseAs, "hzT19Content").body && fnText(as, "hzT19ResetPay").body === fnText(baseAs, "hzT19ResetPay").body, "the loot card red bar code (hzT19Content, hzT19ResetPay) is unchanged from " + BASE);
 		// 0.43.6 round 3 E / E2 rewrote both for allocation (reused draw list, field compare); that behavior is tested in
 		// tests/round3_e_test.js, round3_e2_test.js and target_foebar_test.js. Review SF-3: each body must still be
 		// exactly the pre-0.43.6 body or exactly the reviewed round 3 body (frozen at R3_BASE), nothing else.
