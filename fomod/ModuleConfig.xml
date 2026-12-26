@@ -159,6 +159,31 @@
                 <type name="Recommended"/>
               </typeDescriptor>
             </plugin>
+            <plugin name="Mission Log">
+              <description>Horizon-styled Mission Log (Interface\missionmenu.swf + _lrg) grouped by planet and system, with live search. Replaces the game's Mission Log and any other mod that replaces those files. Conflicts with other Mission Log mods: install one or the other. Not ticked by default if a loose missionmenu.swf or missionmenu_lrg.swf is detected. Unticked, the game Mission Log or another Mission Log mod stays in place.</description>
+              <files>
+                <folder source="50 Mission Log" destination="" priority="0"/>
+              </files>
+              <conditionFlags>
+                <flag name="MissionLog">On</flag>
+              </conditionFlags>
+              <typeDescriptor>
+                <dependencyType>
+                  <defaultType name="Recommended"/>
+                  <patterns>
+                    <!-- Any loose missionmenu.swf / _lrg. FOMOD cannot also test that
+                         mission_log.marker is ABSENT, so a previous Horizon Mission Log install also triggers this. -->
+                    <pattern>
+                      <dependencies operator="Or">
+                        <fileDependency file="Interface\missionmenu.swf" state="Active"/>
+                        <fileDependency file="Interface\missionmenu_lrg.swf" state="Active"/>
+                      </dependencies>
+                      <type name="CouldBeUsable"/>
+                    </pattern>
+                  </patterns>
+                </dependencyType>
+              </typeDescriptor>
+            </plugin>
           </plugins>
         </group>
       </optionalFileGroups>

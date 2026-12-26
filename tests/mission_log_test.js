@@ -1,0 +1,83 @@
+// Mission Log Option B pins: FOMOD independence, snapshot reuse, no frame timers,
+// localization keys, vanilla MissionMenu events, and the compact icon list.
+// Run: node tests/mission_log_test.js
+// Author: Moragar. Last modified: 2026-12-26.
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const { root, expect, finish, stripComments } = require("./lib/r3");
+
+function rd(rel) {
+	return fs.readFileSync(path.join(root, rel), "utf8").replace(/\r\n/g, "\n");
+}
+
+const as = rd("actionscript/missionlog/hzm_block.as");
+const asBody = stripComments(as);
+const cpp = rd("src/hz_planet_quests.cpp");
+const hdr = rd("src/hz_planet_quests.h");
+const main = rd("src/main.cpp");
+const cfg = rd("fomod/ModuleConfig.xml");
+const splice = rd("tools/splice_mission_log.js");
+
+expect(as.indexOf("public function hzmSetL10n") >= 0, "movie accepts hzmSetL10n");
+expect(as.indexOf("public function hzmPlanetQuests") >= 0, "movie accepts hzmPlanetQuests");
+expect(as.indexOf("ml1") >= 0, "movie parses the ml1 Mission Log payload");
+expect(as.indexOf("THIS PLANET") >= 0 && as.indexOf("THIS SYSTEM") >= 0 && as.indexOf("OFF PLANET") >= 0, "location pills include THIS PLANET, THIS SYSTEM, and OFF PLANET");
+expect(as.indexOf("if(!this.hzmPqReady)") >= 0, "location pills stay hidden until a snapshot arrives");
+expect(asBody.indexOf("ENTER_FRAME") < 0 && asBody.indexOf("setInterval") < 0 && asBody.indexOf("setTimeout") < 0, "Mission Log block has no ENTER_FRAME, setInterval, or setTimeout");
+expect(as.indexOf("MissionMenu_ToggleTrackingQuest") >= 0, "Track uses the vanilla MissionMenu_ToggleTrackingQuest event");
+expect(as.indexOf("MissionMenu_ShowItemLocation") >= 0, "Show on Map uses MissionMenu_ShowItemLocation");
+expect(as.indexOf("MissionMenu_PlotToLocation") >= 0, "Set Course uses MissionMenu_PlotToLocation");
+expect(as.indexOf("MissionMenu_ToggleQTDisplay") >= 0, "Show All Targets uses MissionMenu_ToggleQTDisplay");
+expect(as.indexOf("MissionMenu_RejectQuest") >= 0, "Reject uses MissionMenu_RejectQuest");
+expect(as.indexOf("HZM_BUILD:String = \"0.45.0\"") >= 0, "movie build stamp is 0.45.0");
+expect(as.indexOf("#l10n1") >= 0, "hzmSetL10n requires the Horizon #l10n1 payload");
+expect(as.indexOf("hzmRowsVis:int = 15") >= 0, "the compact list keeps 15 visible quest rows");
+expect(as.indexOf("36, 190, 560, 780") >= 0 && as.indexOf("612, 190, 1272, 780") >= 0, "detail sits on the left and the compact list sits on the right");
+expect(as.indexOf("hzmAttachListIcon") >= 0 && as.indexOf("QuestUtils.ShowFactionIcon") >= 0, "each list row draws the vanilla faction/quest icon");
+expect(as.indexOf("MissionInfo.GetQuestColorIcon") >= 0 && as.indexOf("FactionUtils.GetFactionName") >= 0, "the detail card uses the vanilla color icon and faction subtitle");
+expect(as.indexOf("card.graphics.drawRect(0, 0, 4, 34)") >= 0, "the tracked quest keeps a 4px accent bar");
+expect(as.indexOf("[V]") >= 0 && as.indexOf("[B]") >= 0 && as.indexOf("[R]") >= 0 && as.indexOf("[TAB]") >= 0, "the bottom keybind bar keeps V, B, R, and TAB");
+expect(as.indexOf("strFactionIconName") >= 0, "quest rows keep the vanilla Creations faction icon name");
+
+expect(hdr.indexOf("MissionLogPayload") >= 0 && hdr.indexOf("MissionLogRev") >= 0, "Planet Quests header exposes Mission Log payload and revision");
+expect(cpp.indexOf("EncodeMissionLog") >= 0 && cpp.indexOf("mlQuests") >= 0, "Mission Log rows are kept from the existing Planet Quests walk");
+expect(cpp.indexOf("out += \"v1|\"") >= 0, "HUD Planet Quests snapshot still starts with v1");
+expect(cpp.indexOf("ml1|") >= 0, "Mission Log payload starts with ml1");
+expect(cpp.indexOf("a_snap.mlQuests.push_back(row)") >= 0, "every displayed quest is copied into the Mission Log index");
+expect(cpp.indexOf("if (kept < kMaxQuests)") >= 0, "HUD card cap does not stop the Mission Log walk");
+expect((cpp.match(/GetForms/g) || []).length >= 1, "Planet Quests still walks forms once");
+
+expect(main.indexOf("kL10nPendMission") >= 0, "BSMissionMenu l10n stamp is armed");
+expect(main.indexOf("hzmSetL10n") >= 0, "DLL invokes hzmSetL10n");
+expect(main.indexOf("hzmPlanetQuests") >= 0, "DLL invokes hzmPlanetQuests");
+expect(main.indexOf("PushMissionLogOnAdvance") >= 0, "Mission Log snapshot is pushed on the movie AdvanceFrame");
+expect(main.indexOf("hzpq::TakePush()") >= 0, "HUD still owns the Planet Quests walk");
+expect(main.indexOf("MenuMovieCreated is not inside AdvanceFrame") >= 0, "create-time Invoke rule is unchanged");
+
+const opt = /<installStep name="Optional Modules">([\s\S]*?)<\/installStep>/.exec(cfg);
+expect(!!opt, "Optional Modules install step exists");
+const plug = /<plugin name="Mission Log">([\s\S]*?)<\/plugin>/.exec(opt ? opt[1] : "");
+expect(!!plug, "Optional Modules has the plugin Mission Log");
+const body = plug ? plug[1] : "";
+expect(/<folder\s+source="50 Mission Log"\s+destination=""\s+priority="0"\s*\/>/.test(body), "Mission Log installs the folder 50 Mission Log");
+expect(/<defaultType name="Recommended"\/>/.test(body), "Mission Log default type is Recommended");
+expect(/fileDependency file="Interface\\missionmenu\.swf" state="Active"/.test(body), "Mission Log conflict check looks for loose missionmenu.swf");
+expect(/fileDependency file="Interface\\missionmenu_lrg\.swf" state="Active"/.test(body), "Mission Log conflict check looks for loose missionmenu_lrg.swf");
+expect(/<type name="CouldBeUsable"\/>/.test(body), "a detected Mission Log conflict marks the plugin CouldBeUsable");
+expect(/untick Mission Log|Unticked, the game Mission Log/.test(body), "the plugin description says unticking leaves vanilla or another Mission Log mod");
+expect(!/missionmenu/.test((/<requiredInstallFiles>([\s\S]*?)<\/requiredInstallFiles>/.exec(cfg) || ["",""])[1]), "required Core install does not include missionmenu");
+
+const marker = path.join(root, "Interface", "HorizonUI", "modules", "mission_log.marker");
+expect(fs.existsSync(marker), "the repo has Interface/HorizonUI/modules/mission_log.marker");
+expect(splice.indexOf("hzmBoot") >= 0 && splice.indexOf("hzmTakeQuests") >= 0, "splice hooks boot and QuestData");
+expect(splice.indexOf("Shared.FactionUtils") >= 0, "splice imports Shared.FactionUtils for the detail faction subtitle");
+
+const en = JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/en.json"));
+expect(en.missionLog && en.missionLog.title === "MISSION LOG", "English missionLog.title is MISSION LOG");
+expect(en.missionLog.locPlanet === "THIS PLANET" && en.missionLog.locSystem === "THIS SYSTEM" && en.missionLog.locOff === "OFF PLANET", "English location pills match the Option B labels");
+const used = [...as.matchAll(/hzmT\("([A-Za-z0-9_]+)"/g)].map((m) => m[1]);
+const missing = [...new Set(used)].filter((k) => !en.missionLog[k]);
+expect(missing.length === 0, "every hzmT key exists in missionLog" + (missing.length ? " (" + missing.join(", ") + ")" : ""));
+
+finish();

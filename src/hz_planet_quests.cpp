@@ -100,6 +100,8 @@ namespace hzpq
 		bool g_sehFault = false;
 		const char* g_lastSkip = nullptr;
 		std::string g_lastLog;
+		std::string g_mlLast;
+		std::atomic<std::uint32_t> g_mlRev{ 0 };
 
 		struct QuestRow
 		{
@@ -123,8 +125,10 @@ namespace hzpq
 			std::uint32_t stationId = 0;
 			std::string bodyName;
 			std::string stationName;
+			std::string systemName;
 			std::vector<std::uint32_t> chain;
 			std::vector<QuestRow> quests;
+			std::vector<QuestRow> mlQuests;
 			int scanned = 0;
 			int localN = 0;
 			bool trackedOff = false;
@@ -881,6 +885,42 @@ namespace hzpq
 			return out;
 		}
 
+		// Purpose: Mission Log location index from the walk Build already did.
+		// Inputs: the finished snapshot. Outputs: ml1 text. Does not walk quests again.
+		std::string EncodeMissionLog(const Snap& a_snap)
+		{
+			std::string out;
+			out += "ml1|";
+			out += std::to_string(a_snap.bodyKind);
+			out += "|";
+			out += std::to_string(a_snap.bodyId);
+			out += "|";
+			out += std::to_string(a_snap.stationId);
+			out += "|";
+			AppendEsc(out, a_snap.bodyName);
+			out += "|";
+			AppendEsc(out, a_snap.systemName);
+			out += "|";
+			for (std::size_t i = 0; i < a_snap.chain.size(); ++i) {
+				if (i) out += ",";
+				out += std::to_string(a_snap.chain[i]);
+			}
+			for (const auto& q : a_snap.mlQuests) {
+				out += "\n";
+				out += std::to_string(q.id);
+				out += "|";
+				out += q.local ? "1" : "0";
+				out += "|";
+				AppendEsc(out, q.poi);
+				out += "|";
+				for (std::size_t i = 0; i < q.locIds.size(); ++i) {
+					if (i) out += ",";
+					out += std::to_string(q.locIds[i]);
+				}
+			}
+			return out;
+		}
+
 		bool Build(Snap& a_snap)
 		{
 			a_snap = Snap{};
@@ -926,6 +966,12 @@ namespace hzpq
 				char name[96]{};
 				CopyText(name, sizeof name, CallLocName(body));
 				a_snap.bodyName = name;
+				void* sys = ReadPtr(body, kLocParent);
+				if (sys && ReadU8(sys, kFormType) == kFormLocation) {
+					char sysName[96]{};
+					CopyText(sysName, sizeof sysName, CallLocName(sys));
+					a_snap.systemName = sysName;
+				}
 				// Station candidate: the chain node whose parent is the planet or moon.
 				for (std::size_t i = 0; i + 0 < nodes.size(); ++i) {
 					void* parent = ReadPtr(nodes[i], kLocParent);
@@ -997,6 +1043,7 @@ namespace hzpq
 				// On a planet or moon surface, an orbital station such as The Eye is not local
 				// even though its parent chain still contains the planet.
 				if (row.local) ++a_snap.localN;
+				a_snap.mlQuests.push_back(row);
 				if (row.tracked && !row.local) {
 					a_snap.trackedOff = true;
 					a_snap.trackedName = row.name;
@@ -1006,8 +1053,12 @@ namespace hzpq
 					a_snap.trackedLocal = row.local;
 				}
 				if (!row.local && !row.tracked) continue;
-				a_snap.quests.push_back(std::move(row));
-				if (++kept >= kMaxQuests) break;
+				// HUD card stays capped. Mission Log already copied this row, so the
+				// walk continues after the HUD list is full.
+				if (kept < kMaxQuests) {
+					a_snap.quests.push_back(row);
+					++kept;
+				}
 			}
 			return true;
 		}
@@ -1141,6 +1192,13 @@ namespace hzpq
 			return g_havePending ? g_pending : std::string{};
 		}
 		g_lastSkip = nullptr;
+		{
+			const std::string ml = EncodeMissionLog(snap);
+			if (ml != g_mlLast) {
+				g_mlLast = ml;
+				g_mlRev.fetch_add(1, std::memory_order_acq_rel);
+			}
+		}
 		const std::string text = Encode(snap);
 		if (text == g_last) {
 			g_pending.clear();
@@ -1197,5 +1255,15 @@ namespace hzpq
 		g_last = g_pending;
 		g_pending.clear();
 		g_havePending = false;
+	}
+
+	std::string MissionLogPayload()
+	{
+		return g_mlLast;
+	}
+
+	std::uint32_t MissionLogRev() noexcept
+	{
+		return g_mlRev.load(std::memory_order_acquire);
 	}
 }

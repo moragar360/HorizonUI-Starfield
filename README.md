@@ -144,17 +144,19 @@ The Message Log is a history of the messages Horizon shows on your HUD, so you c
   Without this, Starfield ignores loose interface files and you'll see the vanilla HUD.
 
 ## Install
-Download the one **FOMOD installer**, `HorizonUI-0.44.3.2-FOMOD.zip`, from [Releases](https://github.com/moragar360/HorizonUI-Starfield/releases), and install it with Vortex or Mod Organizer 2. **Core** (the HUD, the settings files, the F11 menu and `HorizonUI.dll`) is always required and installs automatically. The installer then walks you through Font, Settings Preset and the optional modules: Quick Menu (Favorites), Comms (subtitles and dialogue), Scanner, Scope and Message Log. Those modules are part of the same download, not separate mods, and they need Core.
+Download the one **FOMOD installer**, `HorizonUI-0.44.3.2-FOMOD.zip`, from [Releases](https://github.com/moragar360/HorizonUI-Starfield/releases), and install it with Vortex or Mod Organizer 2. **Core** (the HUD, the settings files, the F11 menu and `HorizonUI.dll`) is always required and installs automatically. The installer then walks you through Font, Settings Preset and the optional modules: Quick Menu (Favorites), Comms (subtitles and dialogue), Scanner, Scope, Message Log, and Mission Log. Those modules are part of the same download, not separate mods, and they need Core.
 
 **Scope:** the Scope module changes the scope view and is ticked by default. If you use another scope mod, untick Scope.
 
 **Comms:** Comms replaces subtitle mods (such as Enhanced Subtitles) and dialogue menu mods (such as Enhanced Dialogue Interface). Uninstall yours first. **StarUI HUD** replaces the same HUD file as Horizon UI, so uninstall it too.
 
+**Mission Log:** Mission Log replaces `Interface\missionmenu.swf` and `missionmenu_lrg.swf`. If you use another Mission Log mod, untick Mission Log. Unchecked, the installer leaves vanilla or the other Mission Log mod untouched.
+
 **Updating from 0.42.x or 0.44.0.0:** install 0.44.3.2 over your existing Horizon UI. Your `HorizonUI.user.ini` and saved presets are kept, and the new settings start at their defaults. The name hover is now Compact by default; to get the taller card back, choose **FULL** under NAME HOVER in F11 > CARDS. In Vortex, an update reuses your earlier installer choices; to change them, right-click the mod and choose Reinstall.
 
 **Updating to 0.44.0.0:** Quick Menu (Favorites) is a new optional module and is ticked on a fresh install. In Vortex, an update or reinstall that reuses your earlier installer choices may untick it; re-tick Quick Menu (Favorites) to keep Horizon's quick menu.
 
-For a manual install, extract the zip and copy the contents of its `00 Core` folder into `Data\`, then the folders of any parts you want (`01 Horizon Font`, `02 Preset - Moragars Choice`, `05 Quick Menu`, `10 Comms`, `11 Comms Dialogue`, `20 Scanner`, `30 Scope`, `40 Notifications` for the Message Log). Skip the `fomod` folder, and don't create `HorizonUI.user.ini` yourself; F11 makes it.
+For a manual install, extract the zip and copy the contents of its `00 Core` folder into `Data\`, then the folders of any parts you want (`01 Horizon Font`, `02 Preset - Moragars Choice`, `05 Quick Menu`, `10 Comms`, `11 Comms Dialogue`, `20 Scanner`, `30 Scope`, `40 Notifications` for the Message Log, `50 Mission Log`). Skip the `fomod` folder, and don't create `HorizonUI.user.ini` yourself; F11 makes it.
 
 If you untick Quick Menu (Favorites), or skip `05 Quick Menu` on a manual install or an MO2 Merge upgrade, also remove any leftover `Interface\favoritesmenu.swf` and `favoritesmenu_lrg.swf` left from Core. Otherwise Horizon's quick menu stays in place while F11 shows the style setting locked.
 

@@ -12,6 +12,7 @@
 // Author: Moragar. Last modified: 2026-12-24.
 // Singleton IDs 922868 and 937572 are storage slots, not getter functions.
 
+#include <cstdint>
 #include <string>
 
 namespace hzpq
@@ -36,4 +37,13 @@ namespace hzpq
 	// Inputs: none. Outputs: last-sent snapshot committed. A failed invoke must not call this.
 	// Dependencies: TakePush.
 	void NoteSent();
+
+	// Purpose: last Mission Log location index from the same Planet Quests walk.
+	// Inputs: none. Outputs: ml1 payload, or empty when no successful walk has finished.
+	// Dependencies: TakePush / Build. Does not start a second TESQuest walk.
+	std::string MissionLogPayload();
+
+	// Purpose: revision of MissionLogPayload. Increments when the ml1 text changes.
+	// Inputs: none. Outputs: generation counter. Dependencies: TakePush / Build.
+	std::uint32_t MissionLogRev() noexcept;
 }

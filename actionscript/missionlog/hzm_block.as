@@ -1,0 +1,1370 @@
+      // ===================== Horizon UI Mission Log (0.45.0 Option B) =====================
+      // Spliced into vanilla MissionMenu (missionmenu.swf / missionmenu_lrg.swf, game 1.16.244).
+      // Vanilla data subscriptions, MissionMenu_* events, and close timeline stay in the host.
+      // This block hides the vanilla list / info / tabs and draws the Horizon two-pane log:
+      // left detail card, compact right list with faction/quest icons, planet/system groups,
+      // live search, category and location pills, and the vanilla actions.
+      // Optional HorizonUI.dll Invokes: hzmSetL10n, hzmSetStyle, hzmPlanetQuests.
+      // No ENTER_FRAME, setInterval, poll, or UI-thread file I/O. Indexes build on open,
+      // QuestData push, snapshot Invoke, and player input, and drop on close.
+      private static const HZM_LRG:Boolean = __HZM_LRG__;
+      private static const HZM_BUILD:String = "0.45.0";
+      private static const HZM_ACCENT_DEF:uint = 0x3FD0E0;
+      private static const HZM_CARD_DEF:uint = 0x0B1218;
+      private static const HZM_CARD_A:Number = 0.92;
+      private var hzmOn:Boolean = false;
+      private var hzmRoot:Sprite = null;
+      private var hzmQuests:Array = null;
+      private var hzmHay:Array = null;
+      private var hzmView:Array = null;
+      private var hzmSel:int = 0;
+      private var hzmScroll:int = 0;
+      private var hzmQuery:String = "";
+      private var hzmSearchOn:Boolean = false;
+      private var hzmCat:int = 0;
+      private var hzmLoc:int = 0;
+      private var hzmSort:int = 0;
+      private var hzmHideDone:Boolean = false;
+      private var hzmShowAll:Boolean = false;
+      private var hzmCollapsed:Object = null;
+      private var hzmL10n:Object = null;
+      private var hzmAccent:uint = 0x3FD0E0;
+      private var hzmCard:uint = 0x0B1218;
+      private var hzmCardA:Number = 0.92;
+      private var hzmFont:String = "$MAIN_Font";
+      private var hzmPqReady:Boolean = false;
+      private var hzmBodyName:String = "";
+      private var hzmSystemName:String = "";
+      private var hzmPqById:Object = null;
+      private var hzmChain:Object = null;
+      private var hzmRowsVis:int = 15;
+
+      // Purpose: Horizon chrome lookup. DLL table wins; otherwise the baked English default.
+      // Inputs: key without the missionLog prefix, English fallback. Outputs: display string.
+      private function hzmT(k:String, fb:String) : String
+      {
+         if(this.hzmL10n != null)
+         {
+            var v:* = this.hzmL10n["missionLog." + k];
+            if(v != null && String(v).length > 0)
+            {
+               return String(v);
+            }
+         }
+         return fb;
+      }
+
+      // Purpose: public DLL entry. Parse the cached #l10n1 table once per push.
+      private function hzmL10nUnesc(s:String) : String
+      {
+         if(s == null) { return ""; }
+         var o:String = "";
+         var i:int = 0;
+         while(i < s.length)
+         {
+            var c:String = s.charAt(i);
+            if(c == "\\" && i + 1 < s.length)
+            {
+               var n:String = s.charAt(i + 1);
+               if(n == "n") { o += "\n"; i += 2; continue; }
+               if(n == "r") { o += "\r"; i += 2; continue; }
+               if(n == "t") { o += "\t"; i += 2; continue; }
+               if(n == "\\") { o += "\\"; i += 2; continue; }
+               o += n; i += 2; continue;
+            }
+            o += c; i++;
+         }
+         return o;
+      }
+      public function hzmSetL10n(s:String) : void
+      {
+         this.hzmL10n = {};
+         if(s == null || s.length == 0)
+         {
+            return;
+         }
+         var lines:Array = String(s).split("\n");
+         if(lines.length == 0 || String(lines[0]).indexOf("#l10n1") != 0)
+         {
+            return;
+         }
+         var i:int = 1;
+         while(i < lines.length)
+         {
+            var line:String = String(lines[i]);
+            if(line.length > 0 && line.charAt(line.length - 1) == "\r") { line = line.substr(0, line.length - 1); }
+            var tab:int = line.indexOf("\t");
+            if(tab > 0)
+            {
+               this.hzmL10n[line.substring(0, tab)] = this.hzmL10nUnesc(line.substring(tab + 1));
+            }
+            i++;
+         }
+         if(this.hzmOn)
+         {
+            this.hzmDraw();
+         }
+      }
+
+      // Purpose: public DLL entry. Style already in memory: accent|card|opacity|fontFace.
+      public function hzmSetStyle(s:String) : void
+      {
+         if(s == null || s.length == 0)
+         {
+            return;
+         }
+         var p:Array = s.split("|");
+         if(p.length > 0 && String(p[0]).length > 0)
+         {
+            this.hzmAccent = uint(parseInt(String(p[0]), 16));
+         }
+         if(p.length > 1 && String(p[1]).length > 0)
+         {
+            this.hzmCard = uint(parseInt(String(p[1]), 16));
+         }
+         if(p.length > 2)
+         {
+            var op:Number = Number(p[2]);
+            if(op >= 0 && op <= 100)
+            {
+               this.hzmCardA = op / 100;
+            }
+         }
+         if(p.length > 3 && String(p[3]) == "0")
+         {
+            this.hzmFont = "$MAIN_Font";
+         }
+         if(this.hzmOn)
+         {
+            this.hzmDraw();
+         }
+      }
+
+      // Purpose: public DLL entry. Mission Log copy of the Planet Quests walk.
+      // Format: ml1|kind|bodyId|stationId|bodyName|systemName|chain
+      // then id|local|poi|locIds. Empty payload hides location pills.
+      public function hzmPlanetQuests(s:String) : void
+      {
+         this.hzmPqReady = false;
+         this.hzmBodyName = "";
+         this.hzmSystemName = "";
+         this.hzmPqById = {};
+         this.hzmChain = {};
+         if(s != null && s.length > 0)
+         {
+            var lines:Array = s.split("\n");
+            var head:Array = String(lines[0]).split("|");
+            if(head.length >= 6 && String(head[0]) == "ml1")
+            {
+               this.hzmBodyName = String(head[4]);
+               this.hzmSystemName = String(head[5]);
+               if(head.length > 6 && String(head[6]).length > 0)
+               {
+                  var ch:Array = String(head[6]).split(",");
+                  var c:int = 0;
+                  while(c < ch.length)
+                  {
+                     this.hzmChain[String(ch[c])] = true;
+                     c++;
+                  }
+               }
+               var i:int = 1;
+               while(i < lines.length)
+               {
+                  var row:Array = String(lines[i]).split("|");
+                  if(row.length >= 2)
+                  {
+                     this.hzmPqById[String(row[0])] = {
+                        local: String(row[1]) == "1",
+                        poi: row.length > 2 ? String(row[2]) : "",
+                        locs: row.length > 3 && String(row[3]).length > 0 ? String(row[3]).split(",") : []
+                     };
+                  }
+                  i++;
+               }
+               this.hzmPqReady = this.hzmBodyName.length > 0 || this.hzmSystemName.length > 0;
+            }
+         }
+         if(this.hzmOn)
+         {
+            this.hzmRebuildHay();
+            this.hzmApply();
+            this.hzmDraw();
+         }
+      }
+
+      // Purpose: start the Horizon look once the vanilla menu is on stage.
+      private function hzmBoot() : void
+      {
+         if(this.hzmOn)
+         {
+            return;
+         }
+         this.hzmOn = true;
+         this.hzmCollapsed = {};
+         this.hzmPickFont();
+         this.hzmHideVanilla();
+         this.hzmRoot = new Sprite();
+         this.hzmRoot.name = "HorizonMissionLog_mc";
+         addChild(this.hzmRoot);
+         if(stage)
+         {
+            stage.addEventListener(KeyboardEvent.KEY_DOWN, this.hzmOnKey);
+            stage.addEventListener(MouseEvent.MOUSE_WHEEL, this.hzmOnWheel);
+         }
+         addEventListener(Event.REMOVED_FROM_STAGE, this.hzmOnGone);
+         if(this.QuestData != null)
+         {
+            this.hzmTakeQuests(this.QuestData);
+         }
+         this.hzmDraw();
+      }
+
+      private function hzmPickFont() : void
+      {
+         this.hzmFont = "$MAIN_Font";
+         try
+         {
+            var fonts:Array = Font.enumerateFonts(false);
+            var i:int = 0;
+            while(i < fonts.length)
+            {
+               var nm:String = String(fonts[i].fontName);
+               if(nm == "$Horizon_Font" || nm == "Exo 2" || nm.indexOf("Exo") >= 0)
+               {
+                  this.hzmFont = nm == "Exo 2" ? "Exo 2" : "$Horizon_Font";
+                  return;
+               }
+               i++;
+            }
+         }
+         catch(eFont:Error)
+         {
+         }
+      }
+
+      private function hzmHideVanilla() : void
+      {
+         if(this.MissionsList_mc)
+         {
+            this.MissionsList_mc.visible = false;
+         }
+         if(this.MissionInfo_mc)
+         {
+            this.MissionInfo_mc.visible = false;
+         }
+         if(this.TabbedFilterSelection_mc)
+         {
+            this.TabbedFilterSelection_mc.visible = false;
+         }
+         if(this.Vignette_mc)
+         {
+            this.Vignette_mc.visible = false;
+         }
+         if(this.PreviewSceneRect_mc)
+         {
+            this.PreviewSceneRect_mc.visible = false;
+         }
+         if(this.UniversalBackButton_mc)
+         {
+            this.UniversalBackButton_mc.visible = false;
+         }
+         if(this.ButtonBar_mc)
+         {
+            this.ButtonBar_mc.alpha = 0;
+         }
+      }
+
+      private function hzmOnGone(e:Event) : void
+      {
+         this.hzmDrop();
+      }
+
+      // Purpose: drop search indexes and listeners when the menu closes.
+      private function hzmDrop() : void
+      {
+         this.hzmQuests = null;
+         this.hzmHay = null;
+         this.hzmView = null;
+         this.hzmQuery = "";
+         this.hzmSearchOn = false;
+         if(stage)
+         {
+            stage.removeEventListener(KeyboardEvent.KEY_DOWN, this.hzmOnKey);
+            stage.removeEventListener(MouseEvent.MOUSE_WHEEL, this.hzmOnWheel);
+         }
+         removeEventListener(Event.REMOVED_FROM_STAGE, this.hzmOnGone);
+         if(this.hzmRoot && this.hzmRoot.parent)
+         {
+            this.hzmRoot.parent.removeChild(this.hzmRoot);
+         }
+         this.hzmRoot = null;
+         this.hzmOn = false;
+      }
+
+      private function hzmTakeQuests(src:Array) : void
+      {
+         this.hzmQuests = [];
+         if(src == null)
+         {
+            this.hzmRebuildHay();
+            this.hzmApply();
+            return;
+         }
+         var i:int = 0;
+         while(i < src.length)
+         {
+            var q:Object = src[i];
+            if(q != null && q.bIsMiscQuest !== true)
+            {
+               this.hzmQuests.push(q);
+            }
+            else if(q != null && q.bIsMiscQuest === true && q.aObjectives)
+            {
+               var m:int = 0;
+               while(m < q.aObjectives.length)
+               {
+                  var ob:Object = q.aObjectives[m];
+                  if(ob != null)
+                  {
+                     this.hzmQuests.push({
+                        uID: ob.uOwnerQuestFormID,
+                        uInstanceID: ob.uInstanceID,
+                        sName: ob.sName,
+                        sDescription: "",
+                        iType: 3,
+                        iFaction: 0,
+                        strFactionIconName: "",
+                        bActive: ob.bActive,
+                        bComplete: ob.bComplete,
+                        bFailed: ob.bFailed,
+                        bCanBeRejected: ob.bCanBeRejected,
+                        bIsMiscObjective: true,
+                        aObjectives: [ob]
+                     });
+                  }
+                  m++;
+               }
+            }
+            i++;
+         }
+         this.hzmRebuildHay();
+         this.hzmApply();
+      }
+
+      private function hzmLocOf(q:Object) : Object
+      {
+         var id:String = q != null ? String(q.uID) : "";
+         var hit:Object = this.hzmPqById != null ? this.hzmPqById[id] : null;
+         var planet:String = "";
+         var system:String = "";
+         var local:Boolean = false;
+         var inSystem:Boolean = false;
+         if(hit != null)
+         {
+            local = Boolean(hit.local);
+            planet = local ? this.hzmBodyName : (String(hit.poi).length > 0 ? String(hit.poi) : "");
+            var locs:Array = hit.locs as Array;
+            if(locs)
+            {
+               var i:int = 0;
+               while(i < locs.length)
+               {
+                  if(this.hzmChain != null && this.hzmChain[String(locs[i])])
+                  {
+                     inSystem = true;
+                     break;
+                  }
+                  i++;
+               }
+            }
+            if(local)
+            {
+               inSystem = true;
+            }
+            system = inSystem ? this.hzmSystemName : "";
+         }
+         return {planet: planet, system: system, local: local, inSystem: inSystem, known: hit != null};
+      }
+
+      private function hzmRebuildHay() : void
+      {
+         this.hzmHay = [];
+         if(this.hzmQuests == null)
+         {
+            return;
+         }
+         var i:int = 0;
+         while(i < this.hzmQuests.length)
+         {
+            var q:Object = this.hzmQuests[i];
+            var loc:Object = this.hzmLocOf(q);
+            var hay:String = String(q.sName != null ? q.sName : "") + " " + String(q.sDescription != null ? q.sDescription : "");
+            hay += " " + String(loc.planet) + " " + String(loc.system);
+            if(q.aObjectives)
+            {
+               var o:int = 0;
+               while(o < q.aObjectives.length)
+               {
+                  if(q.aObjectives[o] && q.aObjectives[o].sName)
+                  {
+                     hay += " " + String(q.aObjectives[o].sName);
+                  }
+                  o++;
+               }
+            }
+            this.hzmHay.push(hay.toLowerCase());
+            i++;
+         }
+      }
+
+      private function hzmCatOk(q:Object) : Boolean
+      {
+         if(this.hzmCat == 0)
+         {
+            return q.bComplete !== true;
+         }
+         if(this.hzmCat == 6)
+         {
+            return q.bComplete === true;
+         }
+         var want:int = this.hzmCat == 1 ? 1 : (this.hzmCat == 2 ? 2 : (this.hzmCat == 3 ? 3 : (this.hzmCat == 4 ? 4 : 0)));
+         return int(q.iType) == want && q.bComplete !== true;
+      }
+
+      private function hzmLocOk(q:Object) : Boolean
+      {
+         if(!this.hzmPqReady || this.hzmLoc == 0)
+         {
+            return true;
+         }
+         var loc:Object = this.hzmLocOf(q);
+         if(this.hzmLoc == 1)
+         {
+            return loc.local === true;
+         }
+         if(this.hzmLoc == 2)
+         {
+            return loc.inSystem === true;
+         }
+         if(this.hzmLoc == 3)
+         {
+            return loc.known === true && loc.local !== true;
+         }
+         return true;
+      }
+
+      private function hzmSearchOk(idx:int) : Boolean
+      {
+         if(this.hzmQuery.length == 0)
+         {
+            return true;
+         }
+         if(this.hzmHay == null || idx < 0 || idx >= this.hzmHay.length)
+         {
+            return false;
+         }
+         return String(this.hzmHay[idx]).indexOf(this.hzmQuery.toLowerCase()) >= 0;
+      }
+
+      private function hzmApply() : void
+      {
+         this.hzmView = [];
+         if(this.hzmQuests == null)
+         {
+            return;
+         }
+         var picked:Array = [];
+         var i:int = 0;
+         while(i < this.hzmQuests.length)
+         {
+            var q:Object = this.hzmQuests[i];
+            if(this.hzmCatOk(q) && this.hzmLocOk(q) && this.hzmSearchOk(i))
+            {
+               picked.push({q: q, i: i, loc: this.hzmLocOf(q)});
+            }
+            i++;
+         }
+         var selfSort:MissionMenu = this;
+         picked.sort(function(a:Object, b:Object):Number { return selfSort.hzmCmp(a, b); });
+         if(this.hzmSort == 0 && this.hzmPqReady)
+         {
+            this.hzmView = this.hzmGroup(picked);
+         }
+         else
+         {
+            i = 0;
+            while(i < picked.length)
+            {
+               this.hzmView.push({kind: "q", q: picked[i].q, loc: picked[i].loc});
+               i++;
+            }
+         }
+         if(this.hzmSel >= this.hzmView.length)
+         {
+            this.hzmSel = this.hzmView.length > 0 ? this.hzmView.length - 1 : 0;
+         }
+         this.hzmSel = this.hzmSkipHead(this.hzmSel, 1);
+         if(this.hzmScroll > this.hzmSel)
+         {
+            this.hzmScroll = this.hzmSel;
+         }
+      }
+
+      private function hzmCmp(a:Object, b:Object) : Number
+      {
+         if(this.hzmSort == 1)
+         {
+            if(Boolean(a.q.bActive) != Boolean(b.q.bActive))
+            {
+               return a.q.bActive ? -1 : 1;
+            }
+         }
+         if(this.hzmSort == 3)
+         {
+            if(int(a.q.iType) != int(b.q.iType))
+            {
+               return int(a.q.iType) - int(b.q.iType);
+            }
+         }
+         var an:String = String(a.q.sName != null ? a.q.sName : "").toLowerCase();
+         var bn:String = String(b.q.sName != null ? b.q.sName : "").toLowerCase();
+         if(an < bn)
+         {
+            return -1;
+         }
+         if(an > bn)
+         {
+            return 1;
+         }
+         return 0;
+      }
+
+      private function hzmGroup(picked:Array) : Array
+      {
+         var groups:Object = {};
+         var order:Array = [];
+         var i:int = 0;
+         while(i < picked.length)
+         {
+            var loc:Object = picked[i].loc;
+            var key:String = this.hzmT("unknown", "UNKNOWN LOCATION");
+            if(loc.local && this.hzmBodyName.length > 0)
+            {
+               key = this.hzmBodyName.toUpperCase() + (this.hzmSystemName.length > 0 ? "  ·  " + this.hzmSystemName.toUpperCase() : "");
+            }
+            else if(String(loc.planet).length > 0)
+            {
+               key = String(loc.planet).toUpperCase();
+            }
+            else if(loc.known)
+            {
+               key = this.hzmT("offPlanet", "OFF PLANET");
+            }
+            if(groups[key] == null)
+            {
+               groups[key] = [];
+               order.push(key);
+            }
+            groups[key].push(picked[i]);
+            i++;
+         }
+         var current:String = this.hzmBodyName.length > 0 ? this.hzmBodyName.toUpperCase() + (this.hzmSystemName.length > 0 ? "  ·  " + this.hzmSystemName.toUpperCase() : "") : "";
+         order.sort(function(a:String, b:String):Number
+         {
+            if(a == current)
+            {
+               return -1;
+            }
+            if(b == current)
+            {
+               return 1;
+            }
+            if(a < b)
+            {
+               return -1;
+            }
+            if(a > b)
+            {
+               return 1;
+            }
+            return 0;
+         });
+         var out:Array = [];
+         i = 0;
+         while(i < order.length)
+         {
+            var g:String = String(order[i]);
+            out.push({kind: "h", title: g, count: groups[g].length, key: g});
+            if(this.hzmCollapsed[g] !== true)
+            {
+               var r:int = 0;
+               while(r < groups[g].length)
+               {
+                  out.push({kind: "q", q: groups[g][r].q, loc: groups[g][r].loc});
+                  r++;
+               }
+            }
+            i++;
+         }
+         return out;
+      }
+
+      private function hzmSkipHead(idx:int, dir:int) : int
+      {
+         if(this.hzmView == null || this.hzmView.length == 0)
+         {
+            return 0;
+         }
+         var n:int = this.hzmView.length;
+         var i:int = idx;
+         var guard:int = 0;
+         while(guard < n)
+         {
+            if(i < 0)
+            {
+               i = n - 1;
+            }
+            if(i >= n)
+            {
+               i = 0;
+            }
+            if(this.hzmView[i].kind == "q")
+            {
+               return i;
+            }
+            i += dir;
+            guard++;
+         }
+         return 0;
+      }
+
+      private function hzmSelected() : Object
+      {
+         if(this.hzmView == null || this.hzmSel < 0 || this.hzmSel >= this.hzmView.length)
+         {
+            return null;
+         }
+         if(this.hzmView[this.hzmSel].kind != "q")
+         {
+            return null;
+         }
+         return this.hzmView[this.hzmSel].q;
+      }
+
+      private function hzmCountCat(cat:int) : int
+      {
+         if(this.hzmQuests == null)
+         {
+            return 0;
+         }
+         var save:int = this.hzmCat;
+         this.hzmCat = cat;
+         var n:int = 0;
+         var i:int = 0;
+         while(i < this.hzmQuests.length)
+         {
+            if(this.hzmCatOk(this.hzmQuests[i]))
+            {
+               n++;
+            }
+            i++;
+         }
+         this.hzmCat = save;
+         return n;
+      }
+
+      private function hzmCountLoc(loc:int) : int
+      {
+         if(this.hzmQuests == null)
+         {
+            return 0;
+         }
+         var save:int = this.hzmLoc;
+         this.hzmLoc = loc;
+         var n:int = 0;
+         var i:int = 0;
+         while(i < this.hzmQuests.length)
+         {
+            if(this.hzmLocOk(this.hzmQuests[i]) && this.hzmQuests[i].bComplete !== true)
+            {
+               n++;
+            }
+            i++;
+         }
+         this.hzmLoc = save;
+         return n;
+      }
+
+      private function hzmMatchCount() : int
+      {
+         var n:int = 0;
+         if(this.hzmView == null)
+         {
+            return 0;
+         }
+         var i:int = 0;
+         while(i < this.hzmView.length)
+         {
+            if(this.hzmView[i].kind == "q")
+            {
+               n++;
+            }
+            i++;
+         }
+         return n;
+      }
+
+      // Purpose: named game events. Search focus eats movement keys that would type.
+      private function hzmProcess(ev:String, down:Boolean) : Boolean
+      {
+         if(!this.hzmOn)
+         {
+            return false;
+         }
+         if(ev == "Cancel" && down && this.hzmSearchOn)
+         {
+            this.hzmQuery = "";
+            this.hzmSearchOn = false;
+            this.hzmApply();
+            this.hzmDraw();
+            return true;
+         }
+         if(!down)
+         {
+            return false;
+         }
+         if(ev == "YButton")
+         {
+            this.hzmShowMap();
+            return true;
+         }
+         if(ev == "XButton")
+         {
+            this.hzmPlot();
+            return true;
+         }
+         if(ev == "R3")
+         {
+            this.hzmReject();
+            return true;
+         }
+         if(ev == "Up" || ev == "Forward")
+         {
+            this.hzmMove(-1);
+            return true;
+         }
+         if(ev == "Down" || ev == "Back")
+         {
+            this.hzmMove(1);
+            return true;
+         }
+         if(ev == "Accept" || ev == "Activate")
+         {
+            this.hzmTrack();
+            return true;
+         }
+         return false;
+      }
+
+      private function hzmOnKey(e:KeyboardEvent) : void
+      {
+         if(!this.hzmOn)
+         {
+            return;
+         }
+         if(e.keyCode == 191 || e.charCode == 47)
+         {
+            this.hzmSearchOn = true;
+            this.hzmDraw();
+            return;
+         }
+         if(!this.hzmSearchOn)
+         {
+            return;
+         }
+         if(e.keyCode == Keyboard.BACKSPACE)
+         {
+            if(this.hzmQuery.length > 0)
+            {
+               this.hzmQuery = this.hzmQuery.substring(0, this.hzmQuery.length - 1);
+               this.hzmApply();
+               this.hzmDraw();
+            }
+            return;
+         }
+         if(e.keyCode == Keyboard.ESCAPE)
+         {
+            this.hzmQuery = "";
+            this.hzmSearchOn = false;
+            this.hzmApply();
+            this.hzmDraw();
+            return;
+         }
+         if(e.charCode >= 32 && e.charCode != 47)
+         {
+            this.hzmQuery += String.fromCharCode(e.charCode);
+            this.hzmApply();
+            this.hzmDraw();
+         }
+      }
+
+      private function hzmOnWheel(e:MouseEvent) : void
+      {
+         if(!this.hzmOn)
+         {
+            return;
+         }
+         this.hzmScroll += e.delta > 0 ? -1 : 1;
+         if(this.hzmScroll < 0)
+         {
+            this.hzmScroll = 0;
+         }
+         var maxS:int = this.hzmView != null ? this.hzmView.length - this.hzmRowsVis : 0;
+         if(maxS < 0)
+         {
+            maxS = 0;
+         }
+         if(this.hzmScroll > maxS)
+         {
+            this.hzmScroll = maxS;
+         }
+         this.hzmDraw();
+      }
+
+      private function hzmMove(dir:int) : void
+      {
+         if(this.hzmView == null || this.hzmView.length == 0)
+         {
+            return;
+         }
+         this.hzmSel = this.hzmSkipHead(this.hzmSel + dir, dir);
+         if(this.hzmSel < this.hzmScroll)
+         {
+            this.hzmScroll = this.hzmSel;
+         }
+         if(this.hzmSel >= this.hzmScroll + this.hzmRowsVis)
+         {
+            this.hzmScroll = this.hzmSel - this.hzmRowsVis + 1;
+         }
+         this.hzmDraw();
+      }
+
+      private function hzmTrack() : void
+      {
+         var q:Object = this.hzmSelected();
+         if(q == null || q.bComplete === true)
+         {
+            return;
+         }
+         BSUIDataManager.dispatchEvent(new CustomEvent("MissionMenu_ToggleTrackingQuest", {
+            "questID": q.uID,
+            "instanceID": q.uInstanceID
+         }));
+      }
+
+      private function hzmShowMap() : void
+      {
+         var q:Object = this.hzmSelected();
+         if(q == null)
+         {
+            return;
+         }
+         var oid:int = -1;
+         if(q.aObjectives && q.aObjectives.length > 0 && q.aObjectives[0].uIndex != null)
+         {
+            oid = int(q.aObjectives[0].uIndex);
+         }
+         BSUIDataManager.dispatchEvent(new CustomEvent("MissionMenu_ShowItemLocation", {
+            "questID": q.uID,
+            "objectiveID": oid
+         }));
+      }
+
+      private function hzmPlot() : void
+      {
+         var q:Object = this.hzmSelected();
+         if(q == null)
+         {
+            return;
+         }
+         var oid:int = -1;
+         if(q.aObjectives && q.aObjectives.length > 0 && q.aObjectives[0].uIndex != null)
+         {
+            oid = int(q.aObjectives[0].uIndex);
+         }
+         BSUIDataManager.dispatchEvent(new CustomEvent("MissionMenu_PlotToLocation", {
+            "questID": q.uID,
+            "objectiveID": oid
+         }));
+      }
+
+      private function hzmReject() : void
+      {
+         var q:Object = this.hzmSelected();
+         if(q == null || q.bCanBeRejected !== true)
+         {
+            return;
+         }
+         BSUIDataManager.dispatchEvent(new CustomEvent("MissionMenu_RejectQuest", {
+            "questID": q.uID,
+            "instanceID": q.uInstanceID
+         }));
+      }
+
+      private function hzmToggleQt() : void
+      {
+         this.hzmShowAll = !this.hzmShowAll;
+         BSUIDataManager.dispatchEvent(new Event("MissionMenu_ToggleQTDisplay"));
+         this.hzmDraw();
+      }
+
+      private function hzmText(p:Sprite, txt:String, x:Number, y:Number, w:Number, size:int, col:uint, bold:Boolean) : TextField
+      {
+         var tf:TextField = new TextField();
+         tf.defaultTextFormat = new TextFormat(this.hzmFont, size, col, bold, false, false, null, null, "left");
+         tf.embedFonts = this.hzmFont.indexOf("$") == 0;
+         tf.selectable = false;
+         tf.mouseEnabled = false;
+         tf.x = x;
+         tf.y = y;
+         tf.width = w;
+         tf.height = size + 10;
+         tf.text = txt;
+         p.addChild(tf);
+         return tf;
+      }
+
+      private function hzmBox(p:Sprite, x:Number, y:Number, w:Number, h:Number, fill:uint, fa:Number, line:uint, la:Number) : Sprite
+      {
+         var s:Sprite = new Sprite();
+         s.graphics.lineStyle(1, line, la);
+         s.graphics.beginFill(fill, fa);
+         s.graphics.drawRoundRect(0, 0, w, h, 8, 8);
+         s.graphics.endFill();
+         s.x = x;
+         s.y = y;
+         p.addChild(s);
+         return s;
+      }
+
+      private function hzmClear(p:Sprite) : void
+      {
+         while(p.numChildren > 0)
+         {
+            p.removeChildAt(0);
+         }
+         p.graphics.clear();
+      }
+
+      private function hzmDraw() : void
+      {
+         if(!this.hzmOn || this.hzmRoot == null)
+         {
+            return;
+         }
+         this.hzmClear(this.hzmRoot);
+         var W:Number = 1920;
+         var H:Number = 1080;
+         var sc:Number = HZM_LRG ? 1.07 : 1;
+         this.hzmRoot.graphics.beginFill(0x05080C, 0.94);
+         this.hzmRoot.graphics.drawRect(0, 0, W, H);
+         this.hzmRoot.graphics.endFill();
+         this.hzmText(this.hzmRoot, "HORIZON UI", 36, 18, 180, int(13 * sc), this.hzmAccent, true);
+         this.hzmText(this.hzmRoot, this.hzmT("title", "MISSION LOG"), 200, 14, 280, int(22 * sc), 0xE8F2F5, true);
+         this.hzmText(this.hzmRoot, this.hzmT("subtitle", "PLANET & SYSTEM GROUPS · L"), 470, 20, 420, int(13 * sc), 0x8AA0A8, false);
+         var now:String = this.hzmBodyName.length > 0 ? this.hzmT("nowOn", "NOW ON") + " " + this.hzmBodyName.toUpperCase() + (this.hzmSystemName.length > 0 ? " · " + this.hzmSystemName.toUpperCase() : "") : "";
+         this.hzmText(this.hzmRoot, now, 1280, 20, 600, int(13 * sc), this.hzmAccent, false);
+
+         var search:Sprite = this.hzmBox(this.hzmRoot, 36, 56, 1480, 40, this.hzmCard, this.hzmCardA, this.hzmSearchOn ? this.hzmAccent : 0x2A3A44, 0.9);
+         search.mouseEnabled = true;
+         search.addEventListener(MouseEvent.CLICK, this.hzmClickSearch);
+         var shown:String = this.hzmQuery.length > 0 ? this.hzmQuery : this.hzmT("search", "Search missions, objectives, planets, NPCs...");
+         this.hzmText(search, shown, 14, 8, 1200, int(15 * sc), this.hzmQuery.length > 0 ? 0xE8F2F5 : 0x6E828A, false);
+         if(this.hzmSearchOn)
+         {
+            search.graphics.beginFill(this.hzmAccent, 1);
+            search.graphics.drawRect(14 + Math.min(1180, this.hzmQuery.length * 8), 10, 2, 20);
+            search.graphics.endFill();
+         }
+         if(this.hzmQuery.length > 0)
+         {
+            var clr:Sprite = this.hzmBox(search, 1440, 8, 28, 24, 0x132028, 1, 0x2A3A44, 1);
+            this.hzmText(clr, "x", 8, 2, 16, 14, 0xE8F2F5, true);
+            clr.addEventListener(MouseEvent.CLICK, this.hzmClickClear);
+         }
+         var total:int = this.hzmQuests != null ? this.hzmQuests.length : 0;
+         var match:int = this.hzmMatchCount();
+         var countTxt:String = this.hzmQuery.length > 0 ? String(match) + " " + this.hzmT("of", "OF") + " " + String(total) : String(total) + " " + this.hzmT("missions", "MISSIONS");
+         this.hzmText(this.hzmRoot, countTxt, 1530, 64, 160, int(13 * sc), this.hzmAccent, true);
+         var sortLab:String = this.hzmSort == 0 ? this.hzmT("sortPlanet", "By Planet / System") : (this.hzmSort == 1 ? this.hzmT("sortActive", "Active First") : (this.hzmSort == 2 ? this.hzmT("sortAz", "A-Z") : this.hzmT("sortCat", "Category")));
+         var sortBtn:Sprite = this.hzmBox(this.hzmRoot, 1690, 56, 194, 40, this.hzmCard, this.hzmCardA, 0x2A3A44, 0.9);
+         this.hzmText(sortBtn, this.hzmT("sort", "SORT") + "  " + sortLab, 10, 10, 176, int(12 * sc), 0xE8F2F5, false);
+         sortBtn.addEventListener(MouseEvent.CLICK, this.hzmClickSort);
+
+         this.hzmDrawPills(36, 110, sc);
+         this.hzmDrawLocPills(36, 148, sc);
+
+         var hide:Sprite = this.hzmBox(this.hzmRoot, 1280, 148, 280, 28, this.hzmHideDone ? this.hzmAccent : this.hzmCard, this.hzmHideDone ? 0.25 : this.hzmCardA, 0x2A3A44, 0.9);
+         this.hzmText(hide, this.hzmT("hideCompleted", "HIDE COMPLETED OBJECTIVES"), 10, 5, 260, int(11 * sc), 0xE8F2F5, false);
+         hide.addEventListener(MouseEvent.CLICK, this.hzmClickHide);
+         var vat:Sprite = this.hzmBox(this.hzmRoot, 1570, 148, 314, 28, this.hzmShowAll ? this.hzmAccent : this.hzmCard, this.hzmShowAll ? 0.25 : this.hzmCardA, 0x2A3A44, 0.9);
+         this.hzmText(vat, this.hzmT("showAllTargets", "SHOW ALL TARGETS") + "  [V]", 10, 5, 290, int(11 * sc), 0xE8F2F5, false);
+         vat.addEventListener(MouseEvent.CLICK, this.hzmClickQt);
+
+         var left:Sprite = this.hzmBox(this.hzmRoot, 36, 190, 560, 780, this.hzmCard, this.hzmCardA, 0x2A3A44, 0.85);
+         var right:Sprite = this.hzmBox(this.hzmRoot, 612, 190, 1272, 780, this.hzmCard, this.hzmCardA, 0x2A3A44, 0.85);
+         this.hzmText(left, this.hzmT("detail", "MISSION DETAIL"), 16, 10, 400, int(12 * sc), 0x8AA0A8, true);
+         this.hzmText(right, this.hzmQuery.length > 0 ? this.hzmT("matches", "MATCHES FOR") + " \"" + this.hzmQuery.toUpperCase() + "\"" : (this.hzmSort == 0 ? this.hzmT("grouped", "GROUPED BY PLANET / SYSTEM") : this.hzmT("list", "MISSION LIST")), 16, 10, 900, int(12 * sc), 0x8AA0A8, true);
+         this.hzmDrawDetail(left, sc);
+         this.hzmDrawList(right, sc);
+         this.hzmDrawKeys(sc);
+      }
+
+      private function hzmDrawKeys(sc:Number) : void
+      {
+         var labs:Array = [
+            this.hzmT("showAllTargets", "SHOW ALL TARGETS") + "  [V]",
+            this.hzmT("showOnMap", "SHOW ON MAP") + "  [B]",
+            this.hzmT("setCourse", "SET COURSE") + "  [R]",
+            this.hzmT("back", "BACK") + "  [TAB]   " + this.hzmT("holdExit", "HOLD TO EXIT")
+         ];
+         var x:Number = 980;
+         var i:int = 0;
+         while(i < labs.length)
+         {
+            var lab:String = String(labs[i]);
+            var w:Number = 28 + lab.length * 8;
+            this.hzmText(this.hzmRoot, lab, x, 1008, w, int(12 * sc), 0xC5D4DA, false);
+            x += w + 18;
+            i++;
+         }
+      }
+
+      private function hzmAttachListIcon(parent:Sprite, q:Object, x:Number, y:Number) : void
+      {
+         try
+         {
+            var entry:MissionsListEntry = new MissionsListEntry();
+            entry.gotoAndStop("Mission");
+            var icon:MovieClip = entry.factionIcon;
+            if(icon == null)
+            {
+               return;
+            }
+            var holder:MovieClip = icon.CreationsFactionHolder_mc as MovieClip;
+            var fac:int = q != null && q.iFaction != null ? int(q.iFaction) : 0;
+            var typ:int = q != null && q.iType != null ? int(q.iType) : 3;
+            var cre:String = q != null && q.strFactionIconName != null ? String(q.strFactionIconName) : "";
+            QuestUtils.ShowFactionIcon(fac, typ, cre, icon, holder, false);
+            // Keep the list entry constructed so the reparented icon clip stays valid.
+            entry.visible = false;
+            entry.mouseEnabled = false;
+            entry.mouseChildren = false;
+            parent.addChild(entry);
+            icon.x = x;
+            icon.y = y;
+            icon.scaleX = 0.72;
+            icon.scaleY = 0.72;
+            parent.addChild(icon);
+         }
+         catch(err:Error)
+         {
+         }
+      }
+
+      private function hzmAttachDetailIcon(parent:Sprite, q:Object) : void
+      {
+         try
+         {
+            var fac:int = q != null && q.iFaction != null ? int(q.iFaction) : 0;
+            var typ:int = q != null && q.iType != null ? int(q.iType) : 3;
+            var icon:MovieClip = MissionInfo.GetQuestColorIcon(fac, typ);
+            if(icon == null)
+            {
+               return;
+            }
+            icon.x = 28;
+            icon.y = 48;
+            parent.addChild(icon);
+         }
+         catch(err:Error)
+         {
+         }
+      }
+
+      private function hzmDrawPills(x:Number, y:Number, sc:Number) : void
+      {
+         var labels:Array = [
+            this.hzmT("catAll", "ALL"),
+            this.hzmT("catMain", "MAIN"),
+            this.hzmT("catFaction", "FACTION"),
+            this.hzmT("catMisc", "MISC"),
+            this.hzmT("catMission", "MISSION"),
+            this.hzmT("catActivity", "ACTIVITY"),
+            this.hzmT("catCompleted", "COMPLETED")
+         ];
+         var i:int = 0;
+         var px:Number = x;
+         while(i < labels.length)
+         {
+            var n:int = this.hzmCountCat(i);
+            var lab:String = String(labels[i]) + "  " + String(n);
+            var w:Number = 28 + lab.length * 8;
+            var pill:Sprite = this.hzmBox(this.hzmRoot, px, y, w, 28, this.hzmCat == i ? this.hzmAccent : this.hzmCard, this.hzmCat == i ? 0.28 : this.hzmCardA, this.hzmCat == i ? this.hzmAccent : 0x2A3A44, 0.9);
+            this.hzmText(pill, lab, 8, 5, w - 10, int(11 * sc), 0xE8F2F5, this.hzmCat == i);
+            pill.name = "cat" + i;
+            pill.addEventListener(MouseEvent.CLICK, this.hzmClickCat);
+            px += w + 8;
+            i++;
+         }
+      }
+
+      private function hzmDrawLocPills(x:Number, y:Number, sc:Number) : void
+      {
+         if(!this.hzmPqReady)
+         {
+            return;
+         }
+         var labels:Array = [
+            this.hzmT("locAll", "ALL LOCATIONS"),
+            this.hzmT("locPlanet", "THIS PLANET") + (this.hzmBodyName.length > 0 ? ": " + this.hzmBodyName.toUpperCase() : ""),
+            this.hzmT("locSystem", "THIS SYSTEM") + (this.hzmSystemName.length > 0 ? ": " + this.hzmSystemName.toUpperCase() : ""),
+            this.hzmT("locOff", "OFF PLANET")
+         ];
+         var i:int = 0;
+         var px:Number = x;
+         while(i < labels.length)
+         {
+            var n:int = this.hzmCountLoc(i);
+            var lab:String = String(labels[i]) + "  " + String(n);
+            var w:Number = 28 + lab.length * 7.4;
+            var pill:Sprite = this.hzmBox(this.hzmRoot, px, y, w, 28, this.hzmLoc == i ? this.hzmAccent : this.hzmCard, this.hzmLoc == i ? 0.28 : this.hzmCardA, this.hzmLoc == i ? this.hzmAccent : 0x2A3A44, 0.9);
+            this.hzmText(pill, lab, 8, 5, w - 10, int(11 * sc), 0xE8F2F5, this.hzmLoc == i);
+            pill.name = "loc" + i;
+            pill.addEventListener(MouseEvent.CLICK, this.hzmClickLoc);
+            px += w + 8;
+            i++;
+         }
+      }
+
+      private function hzmDrawList(left:Sprite, sc:Number) : void
+      {
+         if(this.hzmView == null || this.hzmView.length == 0)
+         {
+            this.hzmText(left, this.hzmT("noMissions", "No missions match this filter."), 20, 50, 800, int(14 * sc), 0x8AA0A8, false);
+            return;
+         }
+         var y:Number = 40;
+         var i:int = this.hzmScroll;
+         var questsDrawn:int = 0;
+         while(i < this.hzmView.length && questsDrawn < this.hzmRowsVis && y < 740)
+         {
+            var row:Object = this.hzmView[i];
+            if(row.kind == "h")
+            {
+               var head:Sprite = this.hzmBox(left, 12, y, 1248, 24, 0x101820, 0.9, 0x2A3A44, 0.6);
+               var mark:String = this.hzmCollapsed[row.key] === true ? "+" : "-";
+               this.hzmText(head, mark + "  " + String(row.title), 10, 3, 900, int(12 * sc), this.hzmAccent, true);
+               this.hzmText(head, String(row.count), 1180, 3, 50, int(11 * sc), 0x8AA0A8, false);
+               head.name = "h" + i;
+               head.addEventListener(MouseEvent.CLICK, this.hzmClickHead);
+               y += 26;
+            }
+            else
+            {
+               var q:Object = row.q;
+               var sel:Boolean = i == this.hzmSel;
+               var card:Sprite = this.hzmBox(left, 12, y, 1248, 34, sel ? 0xD8DEE2 : 0x1A242C, sel ? 0.92 : 0.88, sel ? 0xD8DEE2 : 0x2A3A44, sel ? 1 : 0.55);
+               if(q.bActive)
+               {
+                  card.graphics.beginFill(this.hzmAccent, 1);
+                  card.graphics.drawRect(0, 0, 4, 34);
+                  card.graphics.endFill();
+               }
+               this.hzmAttachListIcon(card, q, 10, 3);
+               this.hzmText(card, String(q.sName != null ? q.sName : "").toUpperCase(), 46, 6, 980, int(14 * sc), sel ? 0x101820 : 0xE8F2F5, true);
+               if(row.loc && String(row.loc.planet).length > 0)
+               {
+                  this.hzmText(card, String(row.loc.planet).toUpperCase(), 980, 8, 250, int(11 * sc), sel ? 0x2A3A44 : 0x8AA0A8, false);
+               }
+               card.name = "q" + i;
+               card.addEventListener(MouseEvent.CLICK, this.hzmClickRow);
+               y += 36;
+               questsDrawn++;
+            }
+            i++;
+         }
+      }
+
+      private function hzmCatName(t:int) : String
+      {
+         if(t == 1)
+         {
+            return this.hzmT("catMain", "MAIN");
+         }
+         if(t == 2)
+         {
+            return this.hzmT("catFaction", "FACTION");
+         }
+         if(t == 3)
+         {
+            return this.hzmT("catMisc", "MISC");
+         }
+         if(t == 4)
+         {
+            return this.hzmT("catMission", "MISSION");
+         }
+         return this.hzmT("catActivity", "ACTIVITY");
+      }
+
+      private function hzmDrawDetail(right:Sprite, sc:Number) : void
+      {
+         var q:Object = this.hzmSelected();
+         if(q == null)
+         {
+            return;
+         }
+         this.hzmAttachDetailIcon(right, q);
+         this.hzmText(right, String(q.sName != null ? q.sName : ""), 88, 44, 450, int(20 * sc), 0xE8F2F5, true);
+         var facName:String = "";
+         try
+         {
+            facName = FactionUtils.GetFactionName(q.iFaction != null ? int(q.iFaction) : 0);
+         }
+         catch(facErr:Error)
+         {
+            facName = "";
+         }
+         if(facName.length == 0)
+         {
+            facName = this.hzmCatName(int(q.iType));
+         }
+         this.hzmText(right, facName, 88, 74, 450, int(13 * sc), 0x8AA0A8, false);
+         var badge:String = "";
+         if(q.bActive)
+         {
+            badge = this.hzmT("tracked", "TRACKED");
+         }
+         var loc:Object = this.hzmLocOf(q);
+         if(String(loc.planet).length > 0)
+         {
+            badge += (badge.length > 0 ? "   " : "") + String(loc.planet).toUpperCase();
+         }
+         if(String(loc.system).length > 0)
+         {
+            badge += (badge.length > 0 ? " · " : "") + String(loc.system).toUpperCase();
+         }
+         if(badge.length > 0)
+         {
+            this.hzmText(right, badge, 16, 112, 528, int(12 * sc), this.hzmAccent, false);
+         }
+         var desc:TextField = this.hzmText(right, String(q.sDescription != null ? q.sDescription : ""), 16, 140, 528, int(13 * sc), 0xC5D4DA, false);
+         desc.wordWrap = true;
+         desc.multiline = true;
+         desc.height = 150;
+         this.hzmText(right, this.hzmT("objectives", "OBJECTIVES"), 16, 300, 300, int(12 * sc), 0x8AA0A8, true);
+         var y:Number = 324;
+         if(q.aObjectives)
+         {
+            var i:int = 0;
+            while(i < q.aObjectives.length && y < 640)
+            {
+               var ob:Object = q.aObjectives[i];
+               if(ob != null && !(this.hzmHideDone && ob.bComplete === true))
+               {
+                  var mark:String = ob.bComplete === true ? "[x] " : "[ ] ";
+                  var line:TextField = this.hzmText(right, mark + String(ob.sName != null ? ob.sName : ""), 16, y, 528, int(13 * sc), ob.bComplete === true ? 0x6E828A : 0xE8F2F5, false);
+                  line.wordWrap = true;
+                  line.height = 36;
+                  y += 38;
+               }
+               i++;
+            }
+         }
+         var track:Sprite = this.hzmBox(right, 16, 700, 528, 36, this.hzmAccent, 0.22, this.hzmAccent, 1);
+         this.hzmText(track, (q.bActive ? this.hzmT("untrack", "UNTRACK") : this.hzmT("track", "TRACK")) + "  [E]", 12, 8, 500, int(13 * sc), 0xE8F2F5, true);
+         track.addEventListener(MouseEvent.CLICK, this.hzmClickTrack);
+      }
+
+      private function hzmClickSearch(e:MouseEvent) : void
+      {
+         this.hzmSearchOn = true;
+         this.hzmDraw();
+      }
+
+      private function hzmClickClear(e:MouseEvent) : void
+      {
+         e.stopPropagation();
+         this.hzmQuery = "";
+         this.hzmApply();
+         this.hzmDraw();
+      }
+
+      private function hzmClickSort(e:MouseEvent) : void
+      {
+         this.hzmSort = (this.hzmSort + 1) % 4;
+         this.hzmApply();
+         this.hzmDraw();
+      }
+
+      private function hzmClickCat(e:MouseEvent) : void
+      {
+         var nm:String = String(e.currentTarget.name);
+         this.hzmCat = int(nm.substring(3));
+         this.hzmApply();
+         this.hzmDraw();
+      }
+
+      private function hzmClickLoc(e:MouseEvent) : void
+      {
+         var nm:String = String(e.currentTarget.name);
+         this.hzmLoc = int(nm.substring(3));
+         this.hzmApply();
+         this.hzmDraw();
+      }
+
+      private function hzmClickHide(e:MouseEvent) : void
+      {
+         this.hzmHideDone = !this.hzmHideDone;
+         this.hzmDraw();
+      }
+
+      private function hzmClickQt(e:MouseEvent) : void
+      {
+         this.hzmToggleQt();
+      }
+
+      private function hzmClickTrack(e:MouseEvent) : void
+      {
+         this.hzmTrack();
+      }
+
+      private function hzmClickMap(e:MouseEvent) : void
+      {
+         this.hzmShowMap();
+      }
+
+      private function hzmClickCourse(e:MouseEvent) : void
+      {
+         this.hzmPlot();
+      }
+
+      private function hzmClickHead(e:MouseEvent) : void
+      {
+         var idx:int = int(String(e.currentTarget.name).substring(1));
+         if(this.hzmView != null && idx >= 0 && idx < this.hzmView.length)
+         {
+            var key:String = String(this.hzmView[idx].key);
+            this.hzmCollapsed[key] = this.hzmCollapsed[key] !== true;
+            this.hzmApply();
+            this.hzmDraw();
+         }
+      }
+
+      private function hzmClickRow(e:MouseEvent) : void
+      {
+         this.hzmSel = int(String(e.currentTarget.name).substring(1));
+         this.hzmDraw();
+      }
+      // =================== end Horizon UI Mission Log ===================

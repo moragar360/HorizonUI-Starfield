@@ -8,6 +8,8 @@ Only published releases are listed. 0.40.0, 0.40.1 and 0.40.3 were never publish
 
 Planet Quests card. On a planet, moon, or station the quest tracker can list the local quests, keep an off-planet tracked quest pinned with OFF PLANET, and fall back to the classic tracked card in orbit, in space, or when nothing local is active. F11 ships Planet Quests on, with Detailed and Simple. The settings schema stays 0.43.5.0. This build also includes the 0.44.3.2 scanner cards fix.
 
+Optional Mission Log module. The installer checkbox follows the Comms pattern: ticked by default, and not pre-selected when a loose `missionmenu.swf` or `missionmenu_lrg.swf` is already present. The module replaces those two movies and ships `mission_log.marker`. Unticked, vanilla or another Mission Log mod stays in place. The Horizon Mission Log groups quests by planet and system, with live search, category and location filters, and the vanilla Track / Show on Map / Set Course / Show All Targets / Reject actions. Location grouping reuses the Planet Quests snapshot. If that snapshot has not arrived yet, location pills stay hidden.
+
 ## [0.44.3.2-alpha] - 2026-12-24
 
 File version, F11 header, movie build labels, and the FOMOD read 0.44.3.2. The settings schema (`HZF::kVersion` and `HZ_VERSION`) stays 0.43.5.0, so existing `HorizonUI.user.ini` files and saved presets are not marked older. A preset saved in game still records that schema version.

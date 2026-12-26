@@ -208,6 +208,8 @@ namespace HZ
 	void PushL10nModules();
 	void PushL10nForMenu(RE::IMenu* a_menu);
 	void PushL10nOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this);
+	void PushMissionLogOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this);
+	void ArmMissionLogMenu(RE::IMenu* a_menu);
 	void ClearL10nPendClosed(const RE::BSFixedString& a_name);
 	std::string MsglogFolderPath();   // Message Log folder for F11 Folder SHOW (defined with the log helpers)
 	void RecordUiTidOnce(std::uint32_t a_tid, const char* a_src);
@@ -2973,11 +2975,16 @@ namespace HZ
 	constexpr std::uint8_t        kL10nPendComms = 1;
 	constexpr std::uint8_t        kL10nPendDlg = 2;
 	constexpr std::uint8_t        kL10nPendScan = 4;
+	constexpr std::uint8_t        kL10nPendMission = 8;
 	std::atomic<std::uint8_t>     g_l10nPendBits{0};
 	std::atomic<std::uint8_t>     g_l10nPendRetry{0};
 	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendComms{nullptr};
 	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendDlg{nullptr};
 	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendScan{nullptr};
+	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendMission{nullptr};
+	std::atomic<bool>             g_missionSnapPend{false};
+	std::atomic<bool>             g_missionSnapRetry{false};
+	std::uint32_t                 g_missionSnapRevSeen{0};
 
 	// Purpose: Data/SFSE/Plugins next to HorizonUI.dll. No user-home path.
 	std::filesystem::path L10nDir()
@@ -3293,6 +3300,11 @@ namespace HZ
 			ClearL10nPend(kL10nPendDlg, g_l10nPendDlg);
 		else if (a_name == "MonocleMenu")
 			ClearL10nPend(kL10nPendScan, g_l10nPendScan);
+		else if (a_name == "BSMissionMenu") {
+			ClearL10nPend(kL10nPendMission, g_l10nPendMission);
+			g_missionSnapPend.store(false, std::memory_order_release);
+			g_missionSnapRetry.store(false, std::memory_order_release);
+		}
 	}
 
 	// Purpose: HasMember miss / failed Invoke may retry once on the next
@@ -3396,6 +3408,7 @@ namespace HZ
 		try { PushL10nPendOne(a_this, kL10nPendComms, g_l10nPendComms, "HUDMessagesMenu", "hzcSetL10n"); } catch (...) {}
 		try { PushL10nPendOne(a_this, kL10nPendDlg, g_l10nPendDlg, "DialogueMenu", "hzdSetL10n"); } catch (...) {}
 		try { PushL10nPendOne(a_this, kL10nPendScan, g_l10nPendScan, "MonocleMenu", "hzsSetL10n"); } catch (...) {}
+		try { PushL10nPendOne(a_this, kL10nPendMission, g_l10nPendMission, "BSMissionMenu", "hzmSetL10n"); } catch (...) {}
 	}
 
 	// Purpose: push the cached table to every Horizon module movie that is
@@ -3411,6 +3424,7 @@ namespace HZ
 		try { ArmL10nPendOpen("HUDMessagesMenu", kL10nPendComms, g_l10nPendComms); } catch (...) {}
 		try { ArmL10nPendOpen("DialogueMenu", kL10nPendDlg, g_l10nPendDlg); } catch (...) {}
 		try { ArmL10nPendOpen("MonocleMenu", kL10nPendScan, g_l10nPendScan); } catch (...) {}
+		try { ArmL10nPendOpen("BSMissionMenu", kL10nPendMission, g_l10nPendMission); } catch (...) {}
 	}
 
 	// Purpose: remember a module movie at MenuMovieCreated so its first
@@ -3419,6 +3433,58 @@ namespace HZ
 	// Invoke of hzsSetL10n CTDs Scaleform (write to 0x7 in the game).
 	// Inputs: the created IMenu. Outputs: pending root. No Invoke, no disk.
 	// Author: Moragar. Last modified: 2026-11-27.
+	// Purpose: arm one Mission Log snapshot Invoke on BSMissionMenu's next
+	// AdvanceFrame. Does not walk quests. Empty payload keeps location pills hidden.
+	// Inputs: created or live menu. Outputs: pending flag. No Invoke here.
+	// Author: Moragar. Last modified: 2026-12-26.
+	void ArmMissionLogMenu(RE::IMenu* a_menu)
+	{
+		if (!a_menu || a_menu->menuName != "BSMissionMenu") return;
+		g_missionSnapPend.store(true, std::memory_order_release);
+		g_missionSnapRetry.store(false, std::memory_order_release);
+	}
+
+	// Purpose: Invoke hzmPlanetQuests on BSMissionMenu's own AdvanceFrame.
+	// Inputs: advancing root. Outputs: at most one Invoke, one retry on HasMember miss.
+	// Dependencies: hzpq::MissionLogPayload from the existing Planet Quests walk.
+	// Author: Moragar. Last modified: 2026-12-26.
+	void PushMissionLogOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this)
+	{
+		if (!a_this) return;
+		if (!g_missionSnapPend.load(std::memory_order_acquire)) return;
+		auto ui = RE::UI::GetSingleton();
+		if (!ui || !ui->IsMenuOpen("BSMissionMenu")) {
+			g_missionSnapPend.store(false, std::memory_order_release);
+			return;
+		}
+		auto menu = ui->GetMenu("BSMissionMenu");
+		if (!menu || !menu->uiMovie || menu->uiMovie->asMovieRoot.get() != a_this) return;
+		g_missionSnapPend.store(false, std::memory_order_release);
+		if (!menu->menuObj.IsObject() || !menu->menuObj.HasMember("hzmPlanetQuests")) {
+			if (!g_missionSnapRetry.exchange(true, std::memory_order_acq_rel))
+				g_missionSnapPend.store(true, std::memory_order_release);
+			return;
+		}
+		const std::string payload = hzpq::MissionLogPayload();
+		GValue arg(payload.c_str());
+		bool ok = false;
+		try {
+			ok = menu->menuObj.Invoke("hzmPlanetQuests", nullptr, &arg, 1);
+		} catch (...) {
+			REX::WARN("mission log: snapshot invoke fault");
+			return;
+		}
+		if (ok) {
+			g_missionSnapRetry.store(false, std::memory_order_release);
+			REX::INFO("mission log: snapshot push OK len={}", payload.size());
+			return;
+		}
+		if (!g_missionSnapRetry.exchange(true, std::memory_order_acq_rel))
+			g_missionSnapPend.store(true, std::memory_order_release);
+		else
+			REX::WARN("mission log: snapshot push fail");
+	}
+
 	void PushL10nForMenu(RE::IMenu* a_menu)
 	{
 		if (!a_menu) return;
@@ -3431,6 +3497,10 @@ namespace HZ
 			ArmL10nPend(kL10nPendDlg, g_l10nPendDlg, root);
 		else if (a_menu->menuName == "MonocleMenu")
 			ArmL10nPend(kL10nPendScan, g_l10nPendScan, root);
+		else if (a_menu->menuName == "BSMissionMenu") {
+			ArmL10nPend(kL10nPendMission, g_l10nPendMission, root);
+			g_missionSnapPend.store(true, std::memory_order_release);
+		}
 	}
 
 	// Purpose: job / load thread preload of versionlib and the DLL file
@@ -6578,6 +6648,13 @@ namespace HZ
 		} catch (...) {
 			REX::WARN("planet quests: snapshot fault");
 		}
+		try {
+			const auto mlRev = hzpq::MissionLogRev();
+			if (mlRev != g_missionSnapRevSeen) {
+				g_missionSnapRevSeen = mlRev;
+				g_missionSnapPend.store(true, std::memory_order_release);
+			}
+		} catch (...) {}
 		if (g_mlCapture.load()) {
 			static ULONGLONG s_engNext = 0;
 			if (now >= s_engNext) {
@@ -6824,6 +6901,7 @@ namespace HZ
 		if (orig)
 			orig(a_this, a_next);
 		try { PushL10nOnAdvance(a_this); } catch (...) {}
+		try { PushMissionLogOnAdvance(a_this); } catch (...) {}
 		if (tAdv0) {
 			HzPerfNoteRoot(tAdv0, a_next);
 			if (g_perfAgg.dumping.load(std::memory_order_acquire) == 0) {
@@ -7012,6 +7090,9 @@ namespace HZ
 		}
 		try { QmOnFavoritesMovie(a_menu); } catch (...) {}
 		try { PushL10nForMenu(a_menu); } catch (...) {}
+		try { ArmMissionLogMenu(a_menu); } catch (...) {}
+		if (a_menu->menuName == "BSMissionMenu")
+			InstallAdvanceHook(root);
 		if (!isHud && !isMsg) {
 			if (!g_menuTidHinted.exchange(true))
 				REX::INFO("thread: menu-create tid={} (hint only)", ::GetCurrentThreadId());
