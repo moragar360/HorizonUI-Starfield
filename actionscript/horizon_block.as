@@ -30500,10 +30500,16 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var id:String = String(st[i]);
             var f:Number = Number(fr[id]);
             var col:uint = this.hz41VitCol(id,f);
-            var lab:String = this.hzLt(String(HZ41_VIT_LBL[HZ41_VIT_IDS.indexOf(id)]));
+            var labEn:String = String(HZ41_VIT_LBL[HZ41_VIT_IDS.indexOf(id)]);
+            // Scanner strip uses scan.hud_label so a compact 100 px pill can keep a short HEALTH / BOOST word.
+            // Main HUD vitals still read hud.hud_label (GESUNDHEIT stays on the full card). Lookup is at draw, not per tick.
+            var lab:String = this.hzL("scan.hud_label." + this.hzLSlug(labEn), "");
+            if(lab.length == 0) { lab = this.hzLt(labEn); }
             var val:String = Math.round(f * 100) + "%";
             var lx:Number; var ly:Number; var lw:Number; var vx:Number; var vy:Number; var vw:Number; var bx:Number; var by:Number; var bw:Number; var bh:Number;
-            if(cmp && hor) { var x0:Number = 14 + i * (cw + 12); lx = x0; ly = 5; lw = cw; vx = x0; vy = 5; vw = cw; bx = x0; by = 27; bw = cw; bh = 4; }
+            // Compact row: label and percent used to share the same 100 px field, so a long word ran into 100%.
+            // Split the same pill: 58 px label, 44 px value. English HEALTH / 100% stay put. Geometry and 13 px size stay.
+            if(cmp && hor) { var x0:Number = 14 + i * (cw + 12); lx = x0; ly = 5; lw = 58; vx = x0 + 56; vy = 5; vw = 44; bx = x0; by = 27; bw = cw; bh = 4; }
             else if(cmp) { var y0:Number = 4 + i * 24; lx = 14; ly = y0; lw = 64; vx = w - 14 - 50; vy = y0; vw = 50; bx = 80; by = y0 + 9; bw = w - 80 - 64; bh = 4; }
             else if(hor) { var x1:Number = 16 + i * (cw + 16); lx = x1; ly = 10; lw = cw; vx = x1; vy = 10; vw = cw; bx = x1; by = 36; bw = cw; bh = 5; }
             else { var y1:Number = 10 + i * 36; lx = 16; ly = y1; lw = w - 32; vx = 16; vy = y1; vw = w - 32; bx = 16; by = y1 + 23; bw = w - 32; bh = 5; }
@@ -38717,11 +38723,49 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var rows:Array = m.rows as Array;
          var yy:Number = 46 + rows.length * 28;
          var ly:Number = m.lt || m.allFF ? yy + 12 : -1;
-         var by:Number = ly >= 0 ? yy + 38 : yy + 12;
          var bio:Boolean = m.hasFl || m.hasFa;
          var nk:int = (m.hasFl ? 1 : 0) + (m.hasFa ? 1 : 0);
          var extraH:Number = 0;
          var bioRows:Array = [];
+         // Left-to-find / all-found lines wrap on the card when a translation is wider than the inner width.
+         // English "9 FAUNA LEFT · 8 FLORA LEFT" still fits on one line, so that look stays. Measured at draw, not per frame.
+         var leftExtra:Number = 0;
+         var leftWrap:Boolean = false;
+         var leftAllWrap:Boolean = false;
+         var leftJoined:String = "";
+         var leftAll:Boolean = m.allFF && bio;
+         if(ly >= 0)
+         {
+            if(leftAll)
+            {
+               var allS:String = this.hzsCs("ALL FAUNA AND FLORA FOUND");
+               if(this.hzsTw(this.hzsT(this.hzsMeasSpr(),allS,0,ly,13,HZS_GRN,"sb",0.1)) > iw)
+               {
+                  var allT0:TextField = this.hzsT(p,allS,x0,ly,13,HZS_GRN,"sb",0.1,"l",1,iw,null,true);
+                  leftExtra = this.hzsTExtra(allT0,13);
+                  leftAllWrap = true;
+               }
+            }
+            else if(m.left != null && (m.left as Array).length > 0)
+            {
+               var leftW:Number = 0;
+               var lk:int = 0;
+               for each(var ls0:String in m.left)
+               {
+                  if(lk > 0) { leftW += 10 + this.hzsTw(this.hzsT(this.hzsMeasSpr(),String.fromCharCode(0xB7),0,ly,13,HZS_MUTED)) + 10; }
+                  leftW += this.hzsTw(this.hzsT(this.hzsMeasSpr(),ls0,0,ly,13,HZS_WHITE,"bd",0.1));
+                  lk++;
+               }
+               if(leftW > iw)
+               {
+                  leftJoined = (m.left as Array).join("  " + String.fromCharCode(0xB7) + "  ");
+                  var lt0:TextField = this.hzsT(p,leftJoined,x0,ly,13,HZS_WHITE,"bd",0.1,"l",1,iw,null,true);
+                  leftExtra = this.hzsTExtra(lt0,13);
+                  leftWrap = true;
+               }
+            }
+         }
+         var by:Number = (ly >= 0 ? yy + 38 : yy + 12) + leftExtra;
          if(bio)
          {
             var bl0:Number = by + 22;
@@ -38756,8 +38800,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          g.beginFill(0xFFFFFF,0.078); g.drawRect(x0,yy - 6,iw,1); g.endFill();
          if(ly >= 0)
          {
-            if(m.allFF && (m.hasFl || m.hasFa)) { this.hzsT(p,this.hzsCs("ALL FAUNA AND FLORA FOUND"),x0,ly,13,HZS_GRN,"sb",0.1); }
-            else
+            if(leftAll)
+            {
+               if(!leftAllWrap) { this.hzsT(p,this.hzsCs("ALL FAUNA AND FLORA FOUND"),x0,ly,13,HZS_GRN,"sb",0.1); }
+            }
+            else if(!leftWrap)
             {
                var e:Number = x0;
                var k:int = 0;
@@ -39019,10 +39066,23 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(m.note != null)
          {
             var noteCy:Number = 26 + shift;
-            var noteH:Number = Math.max(52,Math.round(noteCy + this.hzsTOne(13) / 2 + 10));
+            var pLab:String = this.hzsCs("PERSON");
+            var pTw:Number = this.hzsTw(this.hzsT(this.hzsMeasSpr(),pLab,0,noteCy,13,acc,"sb",0.1));
+            var noteMax:Number = Math.max(72,iw - pTw - 16);
+            var noteStr:String = String(m.note);
+            var nTw:Number = this.hzsTw(this.hzsT(this.hzsMeasSpr(),noteStr,0,noteCy,13,HZS_LABEL,"rg",0.02));
+            // One line stays the English look. A longer translation wraps onto the next line instead of chopping with "...".
+            var wrapNote:Boolean = nTw > noteMax;
+            var nExtra:Number = 0;
+            if(wrapNote)
+            {
+               nExtra = this.hzsTExtra(this.hzsT(this.hzsMeasSpr(),noteStr,0,noteCy,13,HZS_LABEL,"rg",0.02,"l",1,iw,null,true),13);
+            }
+            var noteH:Number = wrapNote ? Math.max(52,Math.round(noteCy + this.hzsTOne(13) + 8 + this.hzsTOne(13) + nExtra + 10)) : Math.max(52,Math.round(noteCy + this.hzsTOne(13) / 2 + 10));
             this.hzsCard(g,w,noteH,HZS_R_STRIP,-1,acc,100 / 255);
-            this.hzsT(p,this.hzsCs("PERSON"),x0,noteCy,13,acc,"sb",0.1);
-            this.hzsT(p,String(m.note),w - HZS_PAD,noteCy,13,HZS_LABEL,"rg",0.02,"r",1,iw - 70);
+            this.hzsT(p,pLab,x0,noteCy,13,acc,"sb",0.1);
+            if(wrapNote) { this.hzsT(p,noteStr,x0,noteCy + this.hzsTOne(13),13,HZS_LABEL,"rg",0.02,"l",1,iw,null,true); }
+            else { this.hzsT(p,noteStr,w - HZS_PAD,noteCy,13,HZS_LABEL,"rg",0.02,"r",1,noteMax); }
             return [w,noteH];
          }
          var yy:Number = 46 + shift + rows.length * 32;
@@ -39927,6 +39987,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzs37N.length > 0 && this.hzs37Step == 0) { this.hzs37Q = this.hzs37N; this.hzs37N = []; this.hzs37Begin(); }
       }
       // =================== end shared settings reader ===================
+
+
 
 
 

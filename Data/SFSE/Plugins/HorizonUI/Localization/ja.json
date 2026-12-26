@@ -2126,7 +2126,7 @@
       "oxygen": "酸素",
       "o2": "O2",
       "health": "体力",
-      "boost": "ブースト",
+      "boost": "推力",
       "scan_range": "スキャン範囲",
       "day_length": "1日の長さ",
       "local_time": "現地時間",
@@ -2189,11 +2189,11 @@
       "follower": "フォロワー",
       "discovered": "発見済み",
       "companion_ship": "コンパニオンの船",
-      "still_some_to_find_here": "ここにはまだ見つかるものがある",
+      "still_some_to_find_here": "まだ見つかるものあり",
       "none_in_this_biome": "このバイオームにはない",
-      "nothing_left_to_find_here": "ここで見つけるものは残っていない",
+      "nothing_left_to_find_here": "残りなし",
       "no_bounty": "賞金なし",
-      "no_social_skill_to_use": "使えるソーシャルスキルがない",
+      "no_social_skill_to_use": "使えるスキルなし",
       "cr": "クレジット"
     },
     "help": {

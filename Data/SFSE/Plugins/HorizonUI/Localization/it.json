@@ -2188,11 +2188,11 @@
       "follower": "Seguace",
       "discovered": "Scoperto",
       "companion_ship": "Nave del compagno",
-      "still_some_to_find_here": "qui resta ancora qualcosa da trovare",
+      "still_some_to_find_here": "resta qualcosa qui",
       "none_in_this_biome": "niente in questo bioma",
-      "nothing_left_to_find_here": "qui non resta nulla da trovare",
-      "no_bounty": "Nessuna taglia",
-      "no_social_skill_to_use": "nessuna abilità sociale da usare",
+      "nothing_left_to_find_here": "niente più da trovare",
+      "no_bounty": "No taglia",
+      "no_social_skill_to_use": "nessuna abilità",
       "cr": "CR"
     },
     "help": {

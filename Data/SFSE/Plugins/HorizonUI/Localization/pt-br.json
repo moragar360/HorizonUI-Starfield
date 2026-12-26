@@ -2125,7 +2125,7 @@
       "oxygen": "OXIGÊNIO",
       "o2": "O2",
       "health": "SAÚDE",
-      "boost": "IMPULSO",
+      "boost": "BOOST",
       "scan_range": "ALCANCE DO EXAME",
       "day_length": "DURAÇÃO DO DIA",
       "local_time": "HORA LOCAL",
@@ -2192,7 +2192,7 @@
       "none_in_this_biome": "nenhum neste bioma",
       "nothing_left_to_find_here": "nada mais para achar aqui",
       "no_bounty": "Sem recompensa",
-      "no_social_skill_to_use": "nenhuma habilidade social para usar",
+      "no_social_skill_to_use": "sem habilidade social",
       "cr": "CR"
     },
     "help": {

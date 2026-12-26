@@ -2125,7 +2125,7 @@
       "oxygen": "OXÍGENO",
       "o2": "O2",
       "health": "SALUD",
-      "boost": "IMPULSO",
+      "boost": "EMPUJE",
       "scan_range": "ALCANCE DE ESCANEO",
       "day_length": "DURACIÓN DEL DÍA",
       "local_time": "HORA LOCAL",
@@ -2188,11 +2188,11 @@
       "follower": "Seguidor",
       "discovered": "Descubierto",
       "companion_ship": "Nave compañera",
-      "still_some_to_find_here": "aún queda algo por encontrar aquí",
+      "still_some_to_find_here": "aún queda algo aquí",
       "none_in_this_biome": "nada en este bioma",
-      "nothing_left_to_find_here": "no queda nada por encontrar aquí",
+      "nothing_left_to_find_here": "nada más aquí",
       "no_bounty": "Sin recompensa",
-      "no_social_skill_to_use": "ninguna habilidad social que usar",
+      "no_social_skill_to_use": "sin habilidad social",
       "cr": "CR"
     },
     "help": {
