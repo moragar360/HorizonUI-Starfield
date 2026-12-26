@@ -8328,7 +8328,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                g.endFill();
             }
             var labX:Number = r.dis ? x0 + 32 : x0 + 16;
-            var ctrlReserve:Number = r.t == "z" ? HZ51_Z_RESERVE : 220;
+            // Toggle rows only need the 42 px switch. The old 220 px reserve clipped
+            // translated titles at the 1000 px window floor. English titles stay put.
+            var ctrlReserve:Number = r.t == "z" ? HZ51_Z_RESERVE : (r.t == "b" ? HZ51_SW_W + 22 : 220);
             var labW:Number = Math.max(80, boxW - ctrlReserve);
             var lb35:TextField = this.hz51T(b,String(r.l),labX,y + 6,labW,HZ51_TITLE_PX,"bd",uint(T.txt),0.8);
             this.hzSetHits.push({"id":"row" + i,"x":x0,"y":y,"w":boxW,"h":HZ51_ROW});
@@ -39002,11 +39004,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          var g:* = p.graphics;
          var yy:Number = y;
-         // 0.42.0.4: the rarity column fits the widest label shown (96 - 130; the 13 px floor makes it wider at small sizes)
+         // 0.42.0.4: the rarity column fits the widest label shown (96 - 140; the 13 px floor makes it wider at small sizes)
+         // 140 keeps German UNGEWÖHNLICH readable at TextScale 1.15. English labels stay inside the old 96 px floor.
          var col:Number = 96;
          var probe:Sprite = this.hzsMeasSpr();
          for each(var r0:Object in res) { var ri0:int = int(r0.r); col = Math.max(col,Math.ceil(this.hzsTw(this.hzsT(probe,this.hzsCs(ri0 < 0 ? "SPECIAL" : String(HZS_RAR_N[ri0])),0,0,13,HZS_WHITE,"sb",0.08))) + 10); }
-         col = Math.min(130,col);
+         col = Math.min(140,col);
          for each(var r:Object in res)
          {
             var ri:int = int(r.r);
@@ -39162,7 +39165,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             if(int(b.acc) == 1)
             {
-               this.hzsT(p,this.hzsCs("BOUNTY ACCEPTED"),x0,by,14,HZS_AMB,"bd",0.12);
+               var bMax:Number = iw;
+               if(String(b.amt).length > 0)
+               {
+                  var amtP:TextField = this.hzsT(this.hzsMeasSpr(),String(b.amt),0,by,15,HZS_AMB,"sb",0.04,"l");
+                  bMax = Math.max(72,iw - this.hzsTw(amtP) - 12);
+               }
+               this.hzsT(p,this.hzsCs("BOUNTY ACCEPTED"),x0,by,14,HZS_AMB,"bd",0.12,"l",1,bMax);
                if(String(b.amt).length > 0) { this.hzsT(p,String(b.amt),w - HZS_PAD,by,15,HZS_AMB,"sb",0.04,"r"); }
             }
             else

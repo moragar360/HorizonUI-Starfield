@@ -92,7 +92,7 @@
       "compact_strips_size_hud_scale_margin": "コンパクト帯の大きさ · HUD倍率 · 余白",
       "compact_strips_size": "コンパクト帯: 大きさ",
       "status": "状態",
-      "vitals_jetpack_afflictions_hazard_status": "バイタル · ジェットパック · 状態異常 · 危険状態",
+      "vitals_jetpack_afflictions_hazard_status": "バイタル · ジェット · 状態 · 危険",
       "combat": "戦闘",
       "equipment_enemy_health_stealth_scope": "装備 · 敵の体力 · ステルス · スコープ",
       "navigation": "ナビ",
@@ -1894,7 +1894,7 @@
       "dlg_opt": "会話の選択肢",
       "scope_hold": "スコープ: 息を止める",
       "l_shift": "左SHIFT",
-      "sample_scan": "見本レイアウト（実際のスキャンではありません）",
+      "sample_scan": "見本配置（実スキャンではない）",
       "person_scan": "人物  ·  社交スキル + 賞金"
     }
   },
@@ -2148,7 +2148,7 @@
       "unknown": "不明",
       "known": "既知",
       "hidden": "隠れている",
-      "scanned": "スキャン済み",
+      "scanned": "スキャン済",
       "scan_info": "スキャン情報",
       "temperament": "気質",
       "rarity": "レア度",

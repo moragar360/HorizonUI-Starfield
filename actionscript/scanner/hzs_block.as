@@ -3208,11 +3208,12 @@
       {
          var g:* = p.graphics;
          var yy:Number = y;
-         // 0.42.0.4: the rarity column fits the widest label shown (96 - 130; the 13 px floor makes it wider at small sizes)
+         // 0.42.0.4: the rarity column fits the widest label shown (96 - 140; the 13 px floor makes it wider at small sizes)
+         // 140 keeps German UNGEWÖHNLICH readable at TextScale 1.15. English labels stay inside the old 96 px floor.
          var col:Number = 96;
          var probe:Sprite = this.hzsMeasSpr();
          for each(var r0:Object in res) { var ri0:int = int(r0.r); col = Math.max(col,Math.ceil(this.hzsTw(this.hzsT(probe,this.hzsCs(ri0 < 0 ? "SPECIAL" : String(HZS_RAR_N[ri0])),0,0,13,HZS_WHITE,"sb",0.08))) + 10); }
-         col = Math.min(130,col);
+         col = Math.min(140,col);
          for each(var r:Object in res)
          {
             var ri:int = int(r.r);
@@ -3368,7 +3369,13 @@
          {
             if(int(b.acc) == 1)
             {
-               this.hzsT(p,this.hzsCs("BOUNTY ACCEPTED"),x0,by,14,HZS_AMB,"bd",0.12);
+               var bMax:Number = iw;
+               if(String(b.amt).length > 0)
+               {
+                  var amtP:TextField = this.hzsT(this.hzsMeasSpr(),String(b.amt),0,by,15,HZS_AMB,"sb",0.04,"l");
+                  bMax = Math.max(72,iw - this.hzsTw(amtP) - 12);
+               }
+               this.hzsT(p,this.hzsCs("BOUNTY ACCEPTED"),x0,by,14,HZS_AMB,"bd",0.12,"l",1,bMax);
                if(String(b.amt).length > 0) { this.hzsT(p,String(b.amt),w - HZS_PAD,by,15,HZS_AMB,"sb",0.04,"r"); }
             }
             else

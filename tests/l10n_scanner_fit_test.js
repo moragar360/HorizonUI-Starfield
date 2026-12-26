@@ -52,6 +52,11 @@ expect(en.scan.hud_label.still_some_to_find_here === "still some to find here", 
 expect(en.scan.hud_label.no_bounty === "No bounty", "English No bounty stays No bounty");
 expect(en.scan.hud_label.no_social_skill_to_use === "no social skill to use", "English social-skill note stays no social skill to use");
 expect(en.hud.hud_label.health === "HEALTH", "English HUD HEALTH stays HEALTH");
+expect(en.scan.hud_label.scan_range === "SCAN RANGE", "English SCAN RANGE stays SCAN RANGE");
+expect(en.scan.hud_label.trait_sites === "TRAIT SITES", "English TRAIT SITES stays TRAIT SITES");
+expect(en.scan.hud_label.scanned === "SCANNED", "English SCANNED stays SCANNED");
+expect(en.scan.hud_label.bounty_accepted === "BOUNTY ACCEPTED", "English BOUNTY ACCEPTED stays BOUNTY ACCEPTED");
+expect(en.scan.hud_label.uncommon === "UNCOMMON", "English UNCOMMON stays UNCOMMON");
 
 const hud = fs.readFileSync(path.join(root, "actionscript", "horizon_block.as"), "utf8");
 const scan = fs.readFileSync(path.join(root, "actionscript", "scanner", "hzs_block.as"), "utf8");
@@ -61,6 +66,10 @@ expect(/leftWrap/.test(scan) && /wrapNote/.test(scan),
 	"BIOSCAN left-to-find and the person note can wrap instead of clipping");
 expect(!/ENTER_FRAME|setInterval|new Timer/.test(scan.slice(scan.indexOf("private function hzsDBio"), scan.indexOf("private function hzsDBioC"))),
 	"BIOSCAN wrap stays on the existing draw path");
+expect(/Math\.min\(140,col\)/.test(scan) && /Math\.min\(140,col\)/.test(hud),
+	"rarity column can grow to 140 so long localized rarity words stay readable");
+expect(/bMax/.test(scan) && /BOUNTY ACCEPTED/.test(scan) && /bMax/.test(hud),
+	"BOUNTY ACCEPTED is capped before the amount so a long translation cannot collide");
 
 const IW = 362;          // HZS_CW 400 - pad 18 - x0 20
 const BIOME_MAX = IW - 88;
@@ -114,6 +123,35 @@ for (const lang of langs) {
 	const sigHead = (cjk ? sl.signals : up(sl.signals)) + "  " + "16 " + (cjk ? sl.in_range : up(sl.in_range));
 	expect(textW(cjk ? sl.signals : up(sl.signals), 13, 0.14) + 20 + textW("16 " + (cjk ? sl.in_range : up(sl.in_range)), 13, 0.06) <= IW,
 		lang + ": SIGNALS header plus IN RANGE fits the card [" + sigHead + "]");
+
+	// TextScale 1.15 uses hzsFs, so the same slots must be remeasured at the larger size.
+	for (const ts of [1, 1.15]) {
+		const s13 = Math.max(13, Math.round(13 * ts * 10) / 10);
+		const s14 = Math.max(13, Math.round(14 * ts * 10) / 10);
+		const rangeS = cjk ? sl.scan_range : up(sl.scan_range);
+		expect(textW(rangeS, s13, 0.1) <= COND_COL,
+			lang + " ts" + ts + ": SCAN RANGE fits the conditions column");
+		const sites = cjk ? sl.trait_sites : up(sl.trait_sites);
+		const remain = 400 - 18 - (20 + 236);
+		expect(textW(sites, s13, 0.1) <= remain,
+			lang + " ts" + ts + ": TRAIT SITES fits beside six trait tiles");
+		const scanned = "3 / 6 " + (cjk ? sl.scanned : up(sl.scanned));
+		expect(textW(scanned, s14, 0.04) <= remain,
+			lang + " ts" + ts + ": scanned count fits beside six trait tiles [" + scanned + "]");
+		const bounty = cjk ? sl.bounty_accepted : up(sl.bounty_accepted);
+		const amtW = textW("12,000", s14, 0.04);
+		expect(textW(bounty, s14, 0.12) + 12 + amtW <= IW,
+			lang + " ts" + ts + ": BOUNTY ACCEPTED fits beside a typical amount");
+		const unc = cjk ? sl.uncommon : up(sl.uncommon);
+		const uw = textW(unc, s13, 0.08);
+		const col = Math.min(140, Math.max(96, Math.ceil(uw) + 10));
+		expect(uw <= col - 6, lang + " ts" + ts + ": UNCOMMON '" + unc + "' fits the rarity column");
+		for (const key of ["planet", "survey", "conditions", "signals", "person", "ship", "flora", "fauna", "resource"]) {
+			if (!sl[key]) continue;
+			const lab = cjk ? sl[key] : up(sl[key]);
+			expect(textW(lab, s13, 0.1) <= IW, lang + " ts" + ts + ": " + key + " fits the scanner card");
+		}
+	}
 }
 
 if (failed) {
