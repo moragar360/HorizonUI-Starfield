@@ -64,6 +64,7 @@
       private var hzcrDirty:int = 0;
       private var hzcrSkillFilt:int = 0;
       private var hzcrSortOpen:Boolean = false;
+      private var hzcrSortDismiss:Boolean = false;
       private var hzcrSortDir:int = 1;
       private var hzcrCollapsed:Object = null;
       private var hzcrIconLib:LibraryLoader = null;
@@ -197,9 +198,17 @@
          if(clearQuery) { this.hzcrQuery = ""; }
          this.hzcrSearchOn = false;
          this.hzcrSearchRedraw = false;
+         this.hzcrSearchRefresh();
+         this.hzcrPaintSearch();
+      }
+
+      // Purpose: search changed the visible roster. Refresh the list and Crew Profile
+      // from the stable handle. List-only paints left the profile on the previous crew.
+      private function hzcrSearchRefresh() : void
+      {
          this.hzcrApply();
          this.hzcrPaintList();
-         this.hzcrPaintSearch();
+         this.hzcrPaintDetail();
       }
 
       // Purpose: typed search keys from the same QueueKey path F11 uses.
@@ -218,8 +227,7 @@
             if(this.hzcrQuery.length > 0)
             {
                this.hzcrQuery = this.hzcrQuery.substr(0, this.hzcrQuery.length - 1);
-               this.hzcrApply();
-               this.hzcrPaintList();
+               this.hzcrSearchRefresh();
                this.hzcrSearchSync();
             }
             this.hzcrNote("search", t0);
@@ -242,16 +250,15 @@
          {
             this.hzcrSearchOn = false;
             this.hzcrSearchRedraw = false;
+            this.hzcrSearchRefresh();
             this.hzcrPaintSearch();
-            this.hzcrPaintList();
             this.hzcrNote("search", t0);
             return;
          }
          if(code.indexOf("ch:") == 0 && code.length == 4)
          {
             this.hzcrQuery += code.charAt(3);
-            this.hzcrApply();
-            this.hzcrPaintList();
+            this.hzcrSearchRefresh();
             this.hzcrSearchSync();
             this.hzcrNote("search", t0);
          }
@@ -592,6 +599,22 @@
                i++;
             }
          }
+         if(picked.length == 1 && picked[0].c != null)
+         {
+            // Exactly one crew member matches. Select that handle, never a display name.
+            keep = uint(picked[0].c.uHandle);
+            found = -1;
+            i = 0;
+            while(i < this.hzcrView.length)
+            {
+               if(this.hzcrView[i].kind == "c" && this.hzcrView[i].c != null && uint(this.hzcrView[i].c.uHandle) == keep)
+               {
+                  found = i;
+                  break;
+               }
+               i++;
+            }
+         }
          if(found >= 0) { this.hzcrSel = found; }
          else
          {
@@ -909,7 +932,16 @@
             return true;
          }
          if(!down) { return false; }
+         if(this.hzcrSortOpen && ev == "Cancel")
+         {
+            this.hzcrSortOpen = false;
+            this.hzcrPaintChrome();
+            return true;
+         }
          if(ev == "Cancel") { this.onBack(); return true; }
+         // A mouse click can arrive as Accept after search has already released.
+         // Opening Assign here swallows the filter or row click that is still in progress.
+         if(ev == "Accept" && this.hzcrPtrDown) { return true; }
          if(ev == "Accept") { this.hzcrAssign(true); return true; }
          if(ev == "XButton") { this.hzcrAssign(false); return true; }
          if(ev == "R3") { this.hzcrPickSort((this.hzcrSort + 1) % 3); return true; }
@@ -937,8 +969,7 @@
                if(this.hzcrQuery.length > 0)
                {
                   this.hzcrQuery = this.hzcrQuery.substr(0, this.hzcrQuery.length - 1);
-                  this.hzcrApply();
-                  this.hzcrPaintList();
+                  this.hzcrSearchRefresh();
                   this.hzcrSearchSync();
                }
                return;
@@ -952,16 +983,22 @@
             {
                this.hzcrSearchOn = false;
                this.hzcrSearchRedraw = false;
+               this.hzcrSearchRefresh();
                this.hzcrPaintSearch();
                return;
             }
             if(e.charCode >= 32 && e.charCode != 47)
             {
                this.hzcrQuery += String.fromCharCode(e.charCode);
-               this.hzcrApply();
-               this.hzcrPaintList();
+               this.hzcrSearchRefresh();
                this.hzcrSearchSync();
             }
+            return;
+         }
+         if(e.keyCode == Keyboard.ESCAPE && this.hzcrSortOpen)
+         {
+            this.hzcrSortOpen = false;
+            this.hzcrPaintChrome();
             return;
          }
          if(e.keyCode == 49 || e.keyCode == 97) { this.hzcrSetMode(0); }
@@ -1018,6 +1055,13 @@
             this.hzcrMouseActed = true;
             this.hzcrSearchSync();
             return;
+         }
+         if(this.hzcrSortOpen && this.hzcrPressName != "hzcrSortBtn" && this.hzcrPressName.indexOf("sort") != 0)
+         {
+            // Dismiss on the press, but do not rebuild chrome. The control under the
+            // pointer must survive until mouse up. The open menu also blocks Reset Filters.
+            this.hzcrSortDismiss = true;
+            this.hzcrSortOpen = false;
          }
          if(!this.hzcrSearchOn) { return; }
          // Release typing on the press. Do not redraw, or the control is gone before mouse up.
@@ -1211,6 +1255,15 @@
          // Activate on mouse up so the first press works even when CLICK is lost.
          // Search focus already happened on mouse down and must not rebuild the box.
          var upName:String = this.hzcrHitControl(e);
+         if(this.hzcrSortDismiss)
+         {
+            this.hzcrSortDismiss = false;
+            this.hzcrPressName = "";
+            this.hzcrPtrDown = false;
+            this.hzcrDirty = 0;
+            if(this.hzcrOn) { this.hzcrPaintChrome(); }
+            return;
+         }
          if(this.hzcrPressName.length > 0 && this.hzcrPressName != "hzcrSearchBox")
          {
             // Scaleform can report a neighbor on mouse up even when the press
@@ -1571,14 +1624,23 @@
          }
          else if(kind == "ship")
          {
-            g.moveTo(m * 0.12, m * 0.58);
-            g.lineTo(m * 0.50, m * 0.22);
-            g.lineTo(m * 0.88, m * 0.58);
-            g.lineTo(m * 0.70, m * 0.58);
-            g.lineTo(m * 0.70, m * 0.78);
-            g.lineTo(m * 0.30, m * 0.78);
-            g.lineTo(m * 0.30, m * 0.58);
-            g.lineTo(m * 0.12, m * 0.58);
+            // Horizon HUD ship mark: nose up, swept wings, cockpit cut-out.
+            var u:Number = m / 14;
+            var cx:Number = m * 0.50;
+            var cy:Number = m * 0.52;
+            var sx:Array = [0,1.4,1.9,6.7,6.7,2.1,2.3,0.8,0,-0.8,-2.3,-2.1,-6.7,-6.7,-1.9,-1.4];
+            var sy:Array = [-6.8,-4.4,-1.2,2.6,4.5,3.5,6.4,6.4,5.3,6.4,6.4,3.5,4.5,2.6,-1.2,-4.4];
+            g.moveTo(cx + Number(sx[0]) * u, cy + Number(sy[0]) * u);
+            var si:int = 1;
+            while(si < sx.length) { g.lineTo(cx + Number(sx[si]) * u, cy + Number(sy[si]) * u); si++; }
+            g.lineTo(cx + Number(sx[0]) * u, cy + Number(sy[0]) * u);
+            g.moveTo(cx, cy - 4.2 * u);
+            g.lineTo(cx + 0.9 * u, cy - 3.3 * u);
+            g.lineTo(cx + 0.9 * u, cy - 2.0 * u);
+            g.lineTo(cx, cy - 1.3 * u);
+            g.lineTo(cx - 0.9 * u, cy - 2.0 * u);
+            g.lineTo(cx - 0.9 * u, cy - 3.3 * u);
+            g.lineTo(cx, cy - 4.2 * u);
          }
          else if(kind == "outpost")
          {
@@ -2043,6 +2105,31 @@
          return true;
       }
 
+      // Purpose: colorize a monochrome SkillPatches clip with the live accent.
+      // Multipliers stay 0 so the source darkness cannot survive. Offsets carry the accent.
+      // Inactive uses a softer accent that stays well above the dark well.
+      private function hzcrTintSkill(clip:MovieClip, act:int) : void
+      {
+         if(clip == null) { return; }
+         var col:uint = this.hzcrAccent;
+         var r:Number = (col >> 16) & 255;
+         var gch:Number = (col >> 8) & 255;
+         var b:Number = col & 255;
+         if(act != 1)
+         {
+            r = Math.min(255, r * 0.72 + 48);
+            gch = Math.min(255, gch * 0.72 + 48);
+            b = Math.min(255, b * 0.72 + 48);
+         }
+         else
+         {
+            r = Math.min(255, r + 28);
+            gch = Math.min(255, gch + 28);
+            b = Math.min(255, b + 28);
+         }
+         clip.transform.colorTransform = new ColorTransform(0, 0, 0, 1, r, gch, b, 0);
+      }
+
       private function hzcrSkillWell(p:Sprite, sk:Object, x:Number, y:Number, well:Number, act:int) : void
       {
          // A plain well, not the shadowed panel helper. The shadow and the old gold
@@ -2059,9 +2146,13 @@
          box.x = x;
          box.y = y;
          p.addChild(box);
-         if(!this.hzcrAttachSkillArt(box, sk, well))
+         if(this.hzcrAttachSkillArt(box, sk, well))
          {
-            this.hzcrIcon(box, this.hzcrSkillKind(sk), 6, 6, well - 12, act == 1 ? this.hzcrTextCol : this.hzcrMute);
+            this.hzcrTintSkill(box.getChildAt(box.numChildren - 1) as MovieClip, act);
+         }
+         else
+         {
+            this.hzcrIcon(box, this.hzcrSkillKind(sk), 6, 6, well - 12, act == 1 ? this.hzcrAccent : this.hzcrTextCol);
          }
          if(act == 1)
          {
@@ -2175,42 +2266,56 @@
          var head:Sprite = this.hzcrGlass(this.hzcrChrome, 28, 16, W - 56, 196);
          head.name = "hzcrHeadCard";
          this.hzcrHead = head;
-         this.hzcrRail(head, 16, 12);
+         var emblem:Sprite = new Sprite();
+         emblem.mouseEnabled = false;
+         emblem.mouseChildren = false;
+         this.hzDrawEmblem(emblem.graphics, 0, 0, 24 * sc, this.hzcrAccent);
+         emblem.x = 16;
+         emblem.y = 6;
+         head.addChild(emblem);
          var titleSize:int = int(16 * sc);
-         this.hzcrText(head, "HORIZON UI", 26, 8, 150, titleSize, this.hzcrAccent, true);
-         this.hzcrText(head, this.hzcrT("title", "CREW ROSTER"), 186, 8, 280, titleSize, this.hzcrTextCol, true);
+         this.hzcrText(head, "HORIZON UI", 48, 8, 150, titleSize, this.hzcrAccent, true);
+         head.graphics.lineStyle(1, this.hzcrAccent, 0.45);
+         head.graphics.moveTo(198, 10);
+         head.graphics.lineTo(198, 26);
+         head.graphics.lineStyle();
+         this.hzcrText(head, this.hzcrT("title", "CREW ROSTER"), 210, 8, 280, titleSize, this.hzcrTextCol, true);
          this.hzcrSummaryBadges(head, W - 56);
-         head.graphics.lineStyle(1, this.hzcrEdge(), 0.7);
+         head.graphics.lineStyle(1, this.hzcrAccent, 0.35);
          head.graphics.moveTo(18, 40);
          head.graphics.lineTo(W - 74, 40);
          head.graphics.lineStyle();
 
          var modes:Array = [this.hzcrT("viewRoster", "ROSTER"), this.hzcrT("viewBoard", "BOARD"), this.hzcrT("viewMatrix", "MATRIX")];
          var kinds:Array = ["roster", "board", "matrix"];
-         var mx:Number = 18;
          var i:int = 0;
-         var seg:Sprite = this.hzcrBox(head, 16, 78, 408, 32, 0x101820, 0.95, this.hzcrEdge(), 0.7);
          while(i < modes.length)
          {
             var on:Boolean = this.hzcrMode == i;
-            var mb:Sprite = this.hzcrPill(seg, 4 + i * 134, 2, 130, 28, on ? this.hzcrAccent : 0x101820, on ? 0.22 : 0.2, on ? this.hzcrAccent : this.hzcrEdge(), 0.5);
-            this.hzcrIcon(mb, String(kinds[i]), 8, 4, 20, on ? this.hzcrAccent : this.hzcrTextCol);
-            this.hzcrText(mb, String(modes[i]), 32, 5, 88, 12, this.hzcrTextCol, on);
+            var mb:Sprite = this.hzcrPill(head, 18 + i * 138, 78, 130, 32, on ? this.hzcrAccent : 0x101820, on ? 0.22 : 0.95, on ? this.hzcrAccent : this.hzcrEdge(), 0.9);
+            this.hzcrIcon(mb, String(kinds[i]), 8, 6, 20, on ? this.hzcrAccent : this.hzcrTextCol);
+            this.hzcrText(mb, String(modes[i]), 32, 7, 88, 12, this.hzcrTextCol, on);
             mb.name = "mode" + i;
             mb.addEventListener(MouseEvent.CLICK, this.hzcrClickMode);
             this.hzcrModeBtns.push(mb);
             i++;
          }
+         head.graphics.lineStyle(1, this.hzcrAccent, 0.28);
+         head.graphics.moveTo(18, 114);
+         head.graphics.lineTo(W - 74, 114);
+         head.graphics.lineStyle();
 
          var filts:Array = [this.hzcrT("filtAll", "ALL"), this.hzcrT("filtShip", "SHIP"), this.hzcrT("filtCurrent", "CURRENT OUTPOST"), this.hzcrT("filtOutpost", "OUTPOST"), this.hzcrT("filtUnassigned", "UNASSIGNED")];
          var fx:Number = 18;
          var f:int = 0;
          while(f < filts.length)
          {
-            var fw:Number = 42 + String(filts[f]).length * 7;
+            var fw:Number = 64 + String(filts[f]).length * 7;
             var fon:Boolean = this.hzcrFilt == f;
-            var fb:Sprite = this.hzcrPill(head, fx, 118, fw, 26, fon ? this.hzcrAccent : 0x101820, fon ? 0.22 : 0.95, fon ? this.hzcrAccent : this.hzcrEdge(), 0.9);
-            this.hzcrText(fb, String(filts[f]), 8, 4, fw - 36, 11, this.hzcrTextCol, fon);
+            var fb:Sprite = this.hzcrPill(head, fx, 122, fw, 26, fon ? this.hzcrAccent : 0x101820, fon ? 0.22 : 0.95, fon ? this.hzcrAccent : this.hzcrEdge(), 0.9);
+            var fk:String = f == 1 ? "ship" : (f == 2 || f == 3 ? "outpost" : (f == 4 ? "unassigned" : "crew"));
+            this.hzcrIcon(fb, fk, 6, 3, 18, fon ? this.hzcrAccent : this.hzcrTextCol);
+            this.hzcrText(fb, String(filts[f]), 26, 4, fw - 54, 11, this.hzcrTextCol, fon);
             var chip:Sprite = this.hzcrBox(fb, fw - 28, 4, 22, 18, 0x101820, 0.95, this.hzcrEdge(), 0.7);
             this.hzcrText(chip, String(this.hzcrCountFilt(f)), 2, 1, 18, 10, this.hzcrMute, true);
             fb.name = "filt" + f;
@@ -2224,10 +2329,12 @@
          var sk:int = 0;
          while(sk < skLabs.length)
          {
-            var sw:Number = 40 + String(skLabs[sk]).length * 7;
+            var sw:Number = 62 + String(skLabs[sk]).length * 7;
             var son:Boolean = this.hzcrSkillFilt == sk;
             var sb:Sprite = this.hzcrPill(head, sx, 156, sw, 26, son ? this.hzcrAccent : 0x101820, son ? 0.22 : 0.95, son ? this.hzcrAccent : this.hzcrEdge(), 0.9);
-            this.hzcrText(sb, String(skLabs[sk]), 8, 4, sw - 34, 11, this.hzcrTextCol, son);
+            var skKind:String = sk == 1 ? "ship" : (sk == 2 ? "pilot" : (sk == 3 ? "engine" : (sk == 4 ? "outpost" : (sk == 5 ? "science" : "crew"))));
+            this.hzcrIcon(sb, skKind, 6, 3, 18, son ? this.hzcrAccent : this.hzcrTextCol);
+            this.hzcrText(sb, String(skLabs[sk]), 26, 4, sw - 52, 11, this.hzcrTextCol, son);
             var schip:Sprite = this.hzcrBox(sb, sw - 26, 4, 20, 18, 0x101820, 0.95, this.hzcrEdge(), 0.7);
             this.hzcrText(schip, String(this.hzcrCountSkill(sk)), 2, 1, 16, 10, this.hzcrMute, true);
             sb.name = "skf" + sk;
@@ -2235,30 +2342,41 @@
             sx += sw + 8;
             sk++;
          }
-         var sortLab:String = this.hzcrT("sort", "SORT") + ": " + this.hzcrSortLabel() + (this.hzcrSortDir < 0 ? "  v" : "  ^");
-         var sortBtn:Sprite = this.hzcrBtn(head, W - 56 - 268, 78, 248, 32, 0x101820, 0.95, this.hzcrEdge(), 0.9);
+         var sortLab:String = this.hzcrT("sortBy", "SORT BY") + "  " + this.hzcrSortLabel();
+         var sortBtn:Sprite = this.hzcrBtn(head, W - 56 - 268, 78, 248, 32, this.hzcrSortOpen ? 0x142D33 : 0x101820, 0.95, this.hzcrSortOpen ? this.hzcrAccent : this.hzcrEdge(), 0.9);
          sortBtn.name = "hzcrSortBtn";
-         this.hzcrText(sortBtn, sortLab, 12, 7, 210, 12, this.hzcrTextCol, false);
+         this.hzcrText(sortBtn, sortLab, 12, 7, 190, 12, this.hzcrTextCol, false);
+         sortBtn.graphics.lineStyle(1.6, this.hzcrTextCol, 1);
+         sortBtn.graphics.moveTo(220, 12);
+         sortBtn.graphics.lineTo(226, 19);
+         sortBtn.graphics.lineTo(232, 12);
+         sortBtn.graphics.lineStyle();
          sortBtn.addEventListener(MouseEvent.CLICK, this.hzcrClickSort);
-         if(this.hzcrSortOpen)
-         {
-            var opts:Array = [this.hzcrT("colName", "NAME"), this.hzcrT("colAssign", "ASSIGNMENT"), this.hzcrT("colSkills", "SKILLS")];
-            var oi:int = 0;
-            while(oi < opts.length)
-            {
-               var ob:Sprite = this.hzcrBtn(head, W - 56 - 268, 118 + oi * 26, 248, 24, this.hzcrSort == oi ? 0x142D33 : 0x101820, 0.96, this.hzcrEdge(), 0.8);
-               ob.name = "sort" + oi;
-               this.hzcrText(ob, String(opts[oi]), 12, 4, 220, 12, this.hzcrTextCol, this.hzcrSort == oi);
-               ob.addEventListener(MouseEvent.CLICK, this.hzcrClickSortOpt);
-               oi++;
-            }
-         }
          this.hzcrPaintSearch();
          var reset:Sprite = this.hzcrBtn(head, W - 56 - 268, 156, 248, 26, 0x101820, 0.95, this.hzcrEdge(), 0.8);
          reset.name = "hzcrResetBtn";
          this.hzcrText(reset, this.hzcrT("resetFilters", "RESET FILTERS"), 12, 4, 224, 11, this.hzcrTextCol, true);
          reset.addEventListener(MouseEvent.CLICK, this.hzcrClickReset);
          this.hzcrPaintFoot(sc);
+         if(this.hzcrSortOpen) { this.hzcrDrawSortMenu(W); }
+      }
+
+      // Purpose: layered sort popup on the chrome root, above the header card and Reset Filters.
+      // Opaque fill and shadow. Hit walk visits later children first, so this menu wins.
+      private function hzcrDrawSortMenu(W:Number) : void
+      {
+         var opts:Array = [this.hzcrT("colName", "NAME"), this.hzcrT("colAssign", "ASSIGNMENT"), this.hzcrT("colSkills", "SKILLS")];
+         var menu:Sprite = this.hzcrGlass(this.hzcrChrome, W - 296, 126, 248, 16 + opts.length * 26);
+         menu.name = "hzcrSortMenu";
+         var oi:int = 0;
+         while(oi < opts.length)
+         {
+            var ob:Sprite = this.hzcrBtn(menu, 8, 8 + oi * 26, 232, 24, this.hzcrSort == oi ? 0x142D33 : 0x101820, 0.98, this.hzcrSort == oi ? this.hzcrAccent : this.hzcrEdge(), 0.85);
+            ob.name = "sort" + oi;
+            this.hzcrText(ob, String(opts[oi]), 12, 4, 208, 12, this.hzcrTextCol, this.hzcrSort == oi);
+            ob.addEventListener(MouseEvent.CLICK, this.hzcrClickSortOpt);
+            oi++;
+         }
       }
 
       // Purpose: Horizon footer card with live keycaps. Replaces the old hint line.
@@ -2276,13 +2394,16 @@
       private function hzcrFootBit(foot:Sprite, x:Number, lab:String, key:String) : Number
       {
          var probe:TextField = this.hzcrText(foot, lab, 0, 0, 360, 11, this.hzcrTextCol, true);
-         var w:Number = Math.max(90, probe.textWidth + 52);
+         var keyProbe:TextField = this.hzcrText(foot, key, 0, 0, 80, 11, this.hzcrTextCol, true);
+         var keyW:Number = Math.max(22, keyProbe.textWidth + 14);
+         if(keyProbe.parent == foot) { foot.removeChild(keyProbe); }
+         var w:Number = Math.max(90, probe.textWidth + keyW + 36);
          if(probe.parent == foot) { foot.removeChild(probe); }
          var bit:Sprite = this.hzcrBox(foot, x, 6, w, 32, 0x101820, 0.95, this.hzcrEdge(), 0.8);
          bit.mouseEnabled = false;
          bit.mouseChildren = false;
-         this.hzcrKeycap(bit, 8, 6, key, this.hzcrTextCol);
-         this.hzcrText(bit, lab, 40, 7, w - 48, 11, this.hzcrTextCol, true);
+         var kw:Number = this.hzcrKeycap(bit, 8, 6, key, this.hzcrTextCol);
+         this.hzcrText(bit, lab, 8 + kw + 10, 7, w - kw - 26, 11, this.hzcrTextCol, true);
          return x + w + 10;
       }
 
@@ -2449,7 +2570,8 @@
             clr.buttonMode = true;
             clr.mouseEnabled = true;
             clr.mouseChildren = false;
-            this.hzcrText(clr, "x", 8, 2, 14, 14, this.hzcrTextCol, true);
+            var xt:TextField = this.hzcrText(clr, "X", 0, 2, 26, 14, this.hzcrTextCol, true);
+            xt.x = (26 - xt.textWidth) / 2 - 2;
             clr.addEventListener(MouseEvent.CLICK, this.hzcrClickClear);
          }
          this.hzcrSearchPaintOn = this.hzcrSearchOn;
@@ -2475,6 +2597,11 @@
          this.hzcrClear(this.hzcrListHost);
          var g:Object = this.hzcrListGeom();
          var left:Sprite = this.hzcrGlass(this.hzcrListHost, 28, Number(g.top), Number(g.leftW), Number(g.listH));
+         var water:Sprite = new Sprite();
+         water.mouseEnabled = false;
+         water.mouseChildren = false;
+         this.hzcrOrbit(water, Number(g.leftW), Number(g.listH));
+         left.addChild(water);
          left.scrollRect = new Rectangle(0, 0, Number(g.leftW), Number(g.listH));
          var nameW:Number = Number(g.leftW) * 0.22;
          var asgW:Number = Number(g.leftW) * 0.22;

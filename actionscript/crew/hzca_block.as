@@ -361,12 +361,22 @@
          g.lineStyle(Math.max(1.2, m / 14), col, 1);
          if(kind == "ship")
          {
-            g.moveTo(m * 0.12, m * 0.58);
-            g.lineTo(m * 0.50, m * 0.22);
-            g.lineTo(m * 0.88, m * 0.58);
-            g.lineTo(m * 0.70, m * 0.78);
-            g.lineTo(m * 0.30, m * 0.78);
-            g.lineTo(m * 0.12, m * 0.58);
+            var u:Number = m / 14;
+            var cx:Number = m * 0.50;
+            var cy:Number = m * 0.52;
+            var sx:Array = [0,1.4,1.9,6.7,6.7,2.1,2.3,0.8,0,-0.8,-2.3,-2.1,-6.7,-6.7,-1.9,-1.4];
+            var sy:Array = [-6.8,-4.4,-1.2,2.6,4.5,3.5,6.4,6.4,5.3,6.4,6.4,3.5,4.5,2.6,-1.2,-4.4];
+            g.moveTo(cx + Number(sx[0]) * u, cy + Number(sy[0]) * u);
+            var si:int = 1;
+            while(si < sx.length) { g.lineTo(cx + Number(sx[si]) * u, cy + Number(sy[si]) * u); si++; }
+            g.lineTo(cx + Number(sx[0]) * u, cy + Number(sy[0]) * u);
+            g.moveTo(cx, cy - 4.2 * u);
+            g.lineTo(cx + 0.9 * u, cy - 3.3 * u);
+            g.lineTo(cx + 0.9 * u, cy - 2.0 * u);
+            g.lineTo(cx, cy - 1.3 * u);
+            g.lineTo(cx - 0.9 * u, cy - 2.0 * u);
+            g.lineTo(cx - 0.9 * u, cy - 3.3 * u);
+            g.lineTo(cx, cy - 4.2 * u);
          }
          else if(kind == "outpost")
          {

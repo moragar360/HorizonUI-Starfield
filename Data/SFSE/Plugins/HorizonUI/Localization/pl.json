@@ -2395,7 +2395,10 @@
     "xp": "PD",
     "showOnlyActiveTargets": "POKAZ TYLKO AKTYWNE CELE",
     "targetsAll": "WSZYSTKIE CELE",
-    "targetsActive": "AKTYWNE CELE"
+    "targetsActive": "AKTYWNE CELE",
+    "missionsHere": "MISJE NA TEJ PLANECIE",
+    "missionsSystem": "MISJE W TYM SYSTEMIE",
+    "sortBy": "SORTUJ WEDLUG"
   },
   "crew": {
     "title": "ZAŁOGA",
@@ -2465,6 +2468,7 @@
     "collapseAll": "ZWIŃ WSZYSTKO",
     "resetFilters": "RESETUJ FILTRY",
     "back": "WSTECZ",
-    "skillHelp": "AKTYWNE: Starfield uzywa tej umiejetnosci w biezacym przydziale. NIEAKTYWNE: czlonek ma umiejetnosc, ale teraz jej nie wykorzystuje."
+    "skillHelp": "AKTYWNE: Starfield uzywa tej umiejetnosci w biezacym przydziale. NIEAKTYWNE: czlonek ma umiejetnosc, ale teraz jej nie wykorzystuje.",
+    "sortBy": "SORTUJ WEDLUG"
   }
 }

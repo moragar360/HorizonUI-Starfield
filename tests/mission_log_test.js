@@ -68,7 +68,8 @@ expect(as.indexOf("HorizonMissionLog_mc") >= 0 && as.indexOf("this.hzmHideVanill
 expect(splice.indexOf("this.hzmHideVanilla(); this.hzmDraw();") >= 0 && splice.indexOf("ButtonBar_mc.visible = true;") >= 0, "QuestData and the vanilla button bar re-hide the vanilla clips");
 expect(splice.indexOf("this.hzmTakeQtState(); this.hzmDraw();") >= 0, "MissionMenuStateData refreshes the Horizon Show All Targets state");
 expect(as.indexOf("MissionInfo.GetQuestColorIcon") >= 0 && as.indexOf("FactionUtils.GetFactionName") >= 0, "the detail card uses the vanilla color icon and faction subtitle");
-expect(as.indexOf("card.graphics.drawRect(2, 6, 3, 20)") >= 0, "the selected and tracked rows keep a narrow left accent bar");
+expect(as.indexOf("card.graphics.drawRect(4, 6, 3, 20)") >= 0 && as.indexOf("hzmT(\"active\", \"ACTIVE\")") >= 0, "the selected row keeps an inset accent rail, and the active mission keeps an ACTIVE pill");
+expect(as.indexOf("hzDrawEmblem") >= 0 && as.indexOf("missionsHere") >= 0 && as.indexOf("hzmDrawSortMenu") >= 0, "Mission Log draws the shared emblem, the current-body count, and a layered sort menu");
 expect(as.indexOf("hzmKeyName(\"XButton\"") >= 0 && as.indexOf("hzmKeyName(\"YButton\"") >= 0 && as.indexOf("GetButtonNameForEvent") >= 0 && as.indexOf("[R]") < 0, "Set Course and Show on Map use the current keybind names");
 expect(as.indexOf("hzmSearchCapture") >= 0 && as.indexOf("hzmSearchKey") >= 0 && main.indexOf("g_missionSearch") >= 0, "Mission Log search uses the F11 key queue and releases it when search ends");
 expect(as.indexOf("hzmClickSearch") >= 0 && as.indexOf("ROLL_OVER") < 0 && as.indexOf("MOUSE_OVER") < 0 && as.indexOf("hzmOnStageDown") >= 0, "search starts only on click, never hover, and a click outside releases it");

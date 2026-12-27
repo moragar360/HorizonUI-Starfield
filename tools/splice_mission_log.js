@@ -13,6 +13,8 @@ function spliceHost(hostRel, lrg) {
 	const hostPath = path.join(root, hostRel);
 	let w = fs.readFileSync(hostPath, "utf8").replace(/\r\n/g, "\n");
 	let blk = fs.readFileSync(blockPath, "utf8").replace(/\r\n/g, "\n");
+	const emblem = fs.readFileSync(path.join(root, "actionscript", "shared", "hz_emblem.as"), "utf8").replace(/\r\n/g, "\n");
+	if (blk.indexOf("function hzDrawEmblem") < 0) blk = blk.replace("      // =================== end Horizon UI Mission Log ===================", emblem + "\n      // =================== end Horizon UI Mission Log ===================");
 	blk = blk.replace(/__HZM_LRG__/g, lrg ? "true" : "false");
 	if (blk.indexOf("__HZM_LRG__") >= 0) throw new Error("token remains");
 	const imports = [

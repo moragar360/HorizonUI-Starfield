@@ -2395,7 +2395,10 @@
     "xp": "XP",
     "showOnlyActiveTargets": "SHOW ONLY ACTIVE TARGETS",
     "targetsAll": "ALL TARGETS",
-    "targetsActive": "ACTIVE TARGETS"
+    "targetsActive": "ACTIVE TARGETS",
+    "missionsHere": "MISSIONS ON THIS PLANET",
+    "missionsSystem": "MISSIONS IN THIS SYSTEM",
+    "sortBy": "SORT BY"
   },
   "crew": {
     "title": "CREW ROSTER",
@@ -2465,6 +2468,7 @@
     "collapseAll": "COLLAPSE ALL",
     "resetFilters": "RESET FILTERS",
     "back": "BACK",
-    "skillHelp": "ACTIVE: Starfield is using this skill for the current assignment. INACTIVE: the crew member has the skill, but it is not contributing now."
+    "skillHelp": "ACTIVE: Starfield is using this skill for the current assignment. INACTIVE: the crew member has the skill, but it is not contributing now.",
+    "sortBy": "SORT BY"
   }
 }

@@ -2395,7 +2395,10 @@
     "xp": "PE",
     "showOnlyActiveTargets": "MOSTRA SOLO BERSAGLI ATTIVI",
     "targetsAll": "TUTTI I BERSAGLI",
-    "targetsActive": "BERSAGLI ATTIVI"
+    "targetsActive": "BERSAGLI ATTIVI",
+    "missionsHere": "MISSIONI SU QUESTO PIANETA",
+    "missionsSystem": "MISSIONI IN QUESTO SISTEMA",
+    "sortBy": "ORDINA PER"
   },
   "crew": {
     "title": "EQUIPAGGIO",
@@ -2465,6 +2468,7 @@
     "collapseAll": "COMPRIMI TUTTO",
     "resetFilters": "REIMPOSTA FILTRI",
     "back": "INDIETRO",
-    "skillHelp": "ATTIVO: Starfield usa questa abilita per l'incarico attuale. INATTIVO: il membro ha l'abilita, ma non contribuisce ora."
+    "skillHelp": "ATTIVO: Starfield usa questa abilita per l'incarico attuale. INATTIVO: il membro ha l'abilita, ma non contribuisce ora.",
+    "sortBy": "ORDINA PER"
   }
 }

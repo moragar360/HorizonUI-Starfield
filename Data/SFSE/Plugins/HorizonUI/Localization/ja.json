@@ -2396,7 +2396,10 @@
     "xp": "XP",
     "showOnlyActiveTargets": "アクティブな目標のみ表示",
     "targetsAll": "すべての目標",
-    "targetsActive": "アクティブな目標"
+    "targetsActive": "アクティブな目標",
+    "missionsHere": "この惑星のミッション",
+    "missionsSystem": "この星系のミッション",
+    "sortBy": "並び替え"
   },
   "crew": {
     "title": "クルー名簿",
@@ -2466,6 +2469,7 @@
     "collapseAll": "すべて折りたたむ",
     "resetFilters": "フィルターをリセット",
     "back": "戻る",
-    "skillHelp": "アクティブ: 現在の配属でこのスキルが使われています。非アクティブ: スキルは持っていますが、現在の配属では発揮されていません。"
+    "skillHelp": "アクティブ: 現在の配属でこのスキルが使われています。非アクティブ: スキルは持っていますが、現在の配属では発揮されていません。",
+    "sortBy": "並び替え"
   }
 }

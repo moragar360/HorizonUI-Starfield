@@ -2395,7 +2395,10 @@
     "xp": "XP",
     "showOnlyActiveTargets": "MOSTRAR SO ALVOS ATIVOS",
     "targetsAll": "TODOS OS ALVOS",
-    "targetsActive": "ALVOS ATIVOS"
+    "targetsActive": "ALVOS ATIVOS",
+    "missionsHere": "MISSOES NESTE PLANETA",
+    "missionsSystem": "MISSOES NESTE SISTEMA",
+    "sortBy": "ORDENAR POR"
   },
   "crew": {
     "title": "TRIPULAÇÃO",
@@ -2465,6 +2468,7 @@
     "collapseAll": "RECOLHER TUDO",
     "resetFilters": "REDEFINIR FILTROS",
     "back": "VOLTAR",
-    "skillHelp": "ATIVO: Starfield usa esta habilidade na atribuicao atual. INATIVO: o tripulante tem a habilidade, mas ela nao contribui agora."
+    "skillHelp": "ATIVO: Starfield usa esta habilidade na atribuicao atual. INATIVO: o tripulante tem a habilidade, mas ela nao contribui agora.",
+    "sortBy": "ORDENAR POR"
   }
 }

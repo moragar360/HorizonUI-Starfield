@@ -2395,7 +2395,10 @@
     "xp": "EP",
     "showOnlyActiveTargets": "NUR AKTIVE ZIELE ZEIGEN",
     "targetsAll": "ALLE ZIELE",
-    "targetsActive": "AKTIVE ZIELE"
+    "targetsActive": "AKTIVE ZIELE",
+    "missionsHere": "MISSIONEN AUF DIESEM PLANETEN",
+    "missionsSystem": "MISSIONEN IN DIESEM SYSTEM",
+    "sortBy": "SORTIEREN NACH"
   },
   "crew": {
     "title": "CREWLISTE",
@@ -2465,6 +2468,7 @@
     "collapseAll": "ALLE SCHLIESSEN",
     "resetFilters": "FILTER ZURUECKSETZEN",
     "back": "ZURUECK",
-    "skillHelp": "AKTIV: Starfield nutzt diese Fertigkeit fuer die aktuelle Zuweisung. INAKTIV: Die Figur hat die Fertigkeit, sie wirkt in der aktuellen Zuweisung aber nicht."
+    "skillHelp": "AKTIV: Starfield nutzt diese Fertigkeit fuer die aktuelle Zuweisung. INAKTIV: Die Figur hat die Fertigkeit, sie wirkt in der aktuellen Zuweisung aber nicht.",
+    "sortBy": "SORTIEREN NACH"
   }
 }

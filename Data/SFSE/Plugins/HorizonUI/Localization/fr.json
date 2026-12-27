@@ -2395,7 +2395,10 @@
     "xp": "XP",
     "showOnlyActiveTargets": "AFFICHER SEULEMENT LES CIBLES ACTIVES",
     "targetsAll": "TOUTES LES CIBLES",
-    "targetsActive": "CIBLES ACTIVES"
+    "targetsActive": "CIBLES ACTIVES",
+    "missionsHere": "MISSIONS SUR CETTE PLANETE",
+    "missionsSystem": "MISSIONS DANS CE SYSTEME",
+    "sortBy": "TRIER PAR"
   },
   "crew": {
     "title": "ÉQUIPAGE",
@@ -2465,6 +2468,7 @@
     "collapseAll": "TOUT FERMER",
     "resetFilters": "REINITIALISER LES FILTRES",
     "back": "RETOUR",
-    "skillHelp": "ACTIF : Starfield utilise cette competence pour l'affectation actuelle. INACTIF : le membre a la competence, mais elle ne contribue pas maintenant."
+    "skillHelp": "ACTIF : Starfield utilise cette competence pour l'affectation actuelle. INACTIF : le membre a la competence, mais elle ne contribue pas maintenant.",
+    "sortBy": "TRIER PAR"
   }
 }

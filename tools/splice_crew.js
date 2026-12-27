@@ -14,6 +14,8 @@ function spliceCrew(hostRel, lrg) {
 	const hostPath = path.join(root, hostRel);
 	let w = readUtf8(hostPath);
 	let blk = readUtf8(path.join(root, "actionscript", "crew", "hzcr_block.as"));
+	const emblem = readUtf8(path.join(root, "actionscript", "shared", "hz_emblem.as"));
+	if (blk.indexOf("function hzDrawEmblem") < 0) blk = blk.replace("      // =================== end Horizon UI Crew Roster ===================", emblem + "\n      // =================== end Horizon UI Crew Roster ===================");
 	blk = blk.replace(/__HZCR_LRG__/g, lrg ? "true" : "false");
 	if (blk.indexOf("__HZCR_LRG__") >= 0) throw new Error("crew token remains");
 	const imports = [
@@ -21,6 +23,7 @@ function spliceCrew(hostRel, lrg) {
 		"   import flash.display.Sprite;",
 		"   import flash.events.KeyboardEvent;",
 		"   import flash.events.MouseEvent;",
+		"   import flash.geom.ColorTransform;",
 		"   import flash.geom.Point;",
 		"   import flash.geom.Rectangle;",
 		"   import flash.text.TextField;",
@@ -34,6 +37,9 @@ function spliceCrew(hostRel, lrg) {
 	}
 	if (w.indexOf("import flash.geom.Point;") < 0) {
 		w = w.replace("   import flash.geom.Rectangle;", "   import flash.geom.Point;\n   import flash.geom.Rectangle;");
+	}
+	if (w.indexOf("import flash.geom.ColorTransform;") < 0) {
+		w = w.replace("   import flash.events.MouseEvent;", "   import flash.events.MouseEvent;\n   import flash.geom.ColorTransform;");
 	}
 	if (w.indexOf("import flash.utils.getTimer;") < 0) {
 		w = w.replace("   import flash.ui.Keyboard;", "   import flash.ui.Keyboard;\n   import flash.utils.getTimer;");

@@ -2397,7 +2397,10 @@
     "xp": "经验",
     "showOnlyActiveTargets": "仅显示活动目标",
     "targetsAll": "全部目标",
-    "targetsActive": "活动目标"
+    "targetsActive": "活动目标",
+    "missionsHere": "本星球任务",
+    "missionsSystem": "本星系任务",
+    "sortBy": "排序方式"
   },
   "crew": {
     "title": "船员名册",
@@ -2467,6 +2470,7 @@
     "collapseAll": "全部折叠",
     "resetFilters": "重置筛选",
     "back": "返回",
-    "skillHelp": "激活：星空正在当前岗位使用该技能。未激活：船员拥有该技能，但当前岗位未使其生效。"
+    "skillHelp": "激活：星空正在当前岗位使用该技能。未激活：船员拥有该技能，但当前岗位未使其生效。",
+    "sortBy": "排序方式"
   }
 }

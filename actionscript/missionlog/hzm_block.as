@@ -32,6 +32,7 @@
       private var hzmCat:int = 0;
       private var hzmLoc:int = 0;
       private var hzmSort:int = 0;
+      private var hzmSortOpen:Boolean = false;
       private var hzmHideDone:Boolean = false;
       private var hzmShowAll:Boolean = false;
       private var hzmDoneOpen:Boolean = false;
@@ -1178,6 +1179,11 @@
          }
          if(!this.hzmSearchOn)
          {
+            if(e.keyCode == Keyboard.ESCAPE && this.hzmSortOpen)
+            {
+               this.hzmSortOpen = false;
+               this.hzmDraw();
+            }
             return;
          }
          if(e.keyCode == Keyboard.BACKSPACE)
@@ -1192,6 +1198,12 @@
          }
          if(e.keyCode == Keyboard.ESCAPE)
          {
+            if(this.hzmSortOpen)
+            {
+               this.hzmSortOpen = false;
+               this.hzmDraw();
+               return;
+            }
             this.hzmSearchOff(true);
             return;
          }
@@ -1860,26 +1872,37 @@
 
          var head:Sprite = this.hzmGlass(this.hzmRoot, 28, 16, 1864, 148);
          head.name = "hzmHeadCard";
-         this.hzmRail(head, 16, 12);
+         var emblem:Sprite = new Sprite();
+         emblem.mouseEnabled = false;
+         emblem.mouseChildren = false;
+         this.hzDrawEmblem(emblem.graphics, 0, 0, 24 * sc, this.hzmAccent);
+         emblem.x = 16;
+         emblem.y = 6;
+         head.addChild(emblem);
          var titleSize:int = int(16 * sc);
-         this.hzmText(head, "HORIZON UI", 26, 8, 150, titleSize, this.hzmAccent, true);
-         this.hzmText(head, this.hzmT("title", "MISSION LOG"), 186, 8, 280, titleSize, this.hzmTextCol, true);
-         var total:int = this.hzmCountCat(0);
-         var match:int = this.hzmMatchCount();
-         var countPart:String = this.hzmQuery.length > 0 ? String(match) + " " + this.hzmT("of", "OF") + " " + String(total) + " " + this.hzmT("missions", "MISSIONS") : String(total) + " " + this.hzmT("missions", "MISSIONS");
+         this.hzmText(head, "HORIZON UI", 48, 8, 150, titleSize, this.hzmAccent, true);
+         head.graphics.lineStyle(1, this.hzmAccent, 0.45);
+         head.graphics.moveTo(198, 10);
+         head.graphics.lineTo(198, 26);
+         head.graphics.lineStyle();
+         this.hzmText(head, this.hzmT("title", "MISSION LOG"), 210, 8, 280, titleSize, this.hzmTextCol, true);
+         var localN:int = this.hzmCountLoc(1);
          var now:String = "";
          if(this.hzmBodyName.length > 0)
          {
             now = this.hzmT("nowOn", "NOW ON") + " " + this.hzmBodyName.toUpperCase();
             if(this.hzmSystemName.length > 0) { now += " | " + this.hzmSystemName.toUpperCase(); }
-            now += " | " + countPart;
+            now += " | " + String(localN) + " " + this.hzmT("missionsHere", "MISSIONS ON THIS PLANET");
          }
-         else
+         else if(this.hzmSystemName.length > 0)
          {
-            now = countPart;
+            now = this.hzmSystemName.toUpperCase() + " | " + String(this.hzmCountLoc(2)) + " " + this.hzmT("missionsSystem", "MISSIONS IN THIS SYSTEM");
          }
-         this.hzmAlignRight(this.hzmText(head, now, 900, 10, 940, int(12 * sc), this.hzmAccent, true), this.hzmAccent);
-         head.graphics.lineStyle(1, this.hzmBorder, 0.7);
+         if(now.length > 0)
+         {
+            this.hzmAlignRight(this.hzmText(head, now, 700, 10, 1140, int(12 * sc), this.hzmAccent, true), this.hzmAccent);
+         }
+         head.graphics.lineStyle(1, this.hzmAccent, 0.35);
          head.graphics.moveTo(22, 36);
          head.graphics.lineTo(1842, 36);
          head.graphics.lineStyle();
@@ -1906,13 +1929,20 @@
          {
             var clr:Sprite = this.hzmBox(search, 582, 4, 26, 24, 0x132028, 1, 0x2A3A44, 1);
             clr.name = "hzmClearBtn";
-            this.hzmText(clr, "x", 8, 2, 16, 14, this.hzmTextCol, true);
+            clr.mouseChildren = false;
+            var xt:TextField = this.hzmText(clr, "X", 0, 2, 26, 14, this.hzmTextCol, true);
+            xt.x = (26 - xt.textWidth) / 2 - 2;
             clr.addEventListener(MouseEvent.CLICK, this.hzmClickClear);
          }
-         var sortLab:String = this.hzmSort == 0 ? this.hzmT("sortPlanet", "By Planet / System") : (this.hzmSort == 1 ? this.hzmT("sortActive", "Active First") : (this.hzmSort == 2 ? this.hzmT("sortAz", "A-Z") : (this.hzmSort == 4 ? this.hzmT("sortFaction", "Group by Faction") : this.hzmT("sortCat", "Category"))));
-         var sortBtn:Sprite = this.hzmBox(head, 652, 46, 250, 32, 0x101820, 0.95, 0x2A3A44, 0.9);
+         var sortLab:String = this.hzmSortLabel();
+         var sortBtn:Sprite = this.hzmBox(head, 652, 46, 250, 32, this.hzmSortOpen ? 0x142D33 : 0x101820, 0.95, this.hzmSortOpen ? this.hzmAccent : 0x2A3A44, 0.9);
          sortBtn.name = "hzmSortBtn";
-         this.hzmText(sortBtn, this.hzmT("sort", "SORT") + "  " + sortLab, 10, 7, 230, int(12 * sc), this.hzmTextCol, false);
+         this.hzmText(sortBtn, this.hzmT("sortBy", "SORT BY") + "  " + sortLab, 10, 7, 200, int(12 * sc), this.hzmTextCol, false);
+         sortBtn.graphics.lineStyle(1.6, this.hzmTextCol, 1);
+         sortBtn.graphics.moveTo(226, 12);
+         sortBtn.graphics.lineTo(232, 19);
+         sortBtn.graphics.lineTo(238, 12);
+         sortBtn.graphics.lineStyle();
          sortBtn.addEventListener(MouseEvent.CLICK, this.hzmClickSort);
          var hide:Sprite = new Sprite();
          hide.name = "hzmHideBtn";
@@ -1927,14 +1957,28 @@
          this.hzmText(hide, this.hzmT("hideCompleted", "HIDE COMPLETED OBJECTIVES"), 46, 7, 232, int(10 * sc), this.hzmTextCol, false);
          hide.addEventListener(MouseEvent.CLICK, this.hzmClickHide);
          head.addChild(hide);
+         head.graphics.lineStyle(1, this.hzmAccent, 0.28);
+         head.graphics.moveTo(22, 82);
+         head.graphics.lineTo(1842, 82);
+         head.graphics.lineStyle();
 
-         this.hzmDrawPills(head, 22, 86, sc);
-         this.hzmDrawLocPills(head, 22, 116, sc);
+         this.hzmDrawPills(head, 22, 88, sc);
+         this.hzmDrawLocPills(head, 22, 118, sc);
 
          var listW:Number = this.hzmDetailOpen ? 1204 : 1864;
          var list:Sprite = this.hzmGlass(this.hzmRoot, 28, 176, listW, 828);
          list.name = "hzmListPane";
+         var water:Sprite = new Sprite();
+         water.mouseEnabled = false;
+         water.mouseChildren = false;
+         this.hzmOrbit(water, listW, 828);
+         list.addChildAt(water, 0);
          var listHead:String = this.hzmQuery.length > 0 ? this.hzmT("matches", "MATCHES FOR") + " \"" + this.hzmQuery.toUpperCase() + "\"" : (this.hzmSort == 4 ? this.hzmT("groupedFaction", "GROUPED BY FACTION") : (this.hzmSort == 0 ? this.hzmT("grouped", "GROUPED BY PLANET / SYSTEM") : (this.hzmSort == 3 ? this.hzmT("sortCat", "Category") : this.hzmT("list", "MISSION LIST"))));
+         var totalM:int = this.hzmCat == 6 ? this.hzmCountCat(6) : this.hzmCountCat(0);
+         var shownM:int = this.hzmMatchCount();
+         var filtered:Boolean = this.hzmQuery.length > 0 || this.hzmCat != 0 || this.hzmLoc != 0;
+         var listCount:String = filtered ? String(shownM) + " " + this.hzmT("of", "OF") + " " + String(totalM) + " " + this.hzmT("missions", "MISSIONS") : String(totalM) + " " + this.hzmT("missions", "MISSIONS");
+         listHead += "   " + listCount;
          this.hzmRail(list, 16, 12);
          var headRoom:Number = this.hzmDetailOpen ? 280 : 380;
          this.hzmText(list, listHead, 26, 10, listW - headRoom, int(12 * sc), this.hzmMute, true);
@@ -1971,6 +2015,35 @@
             this.hzmDrawDetail(detail, sc);
          }
          this.hzmDrawKeys(sc);
+         if(this.hzmSortOpen) { this.hzmDrawSortMenu(); }
+      }
+
+      private function hzmSortLabel() : String
+      {
+         if(this.hzmSort == 1) { return this.hzmT("sortActive", "Active First"); }
+         if(this.hzmSort == 2) { return this.hzmT("sortAz", "A-Z"); }
+         if(this.hzmSort == 4) { return this.hzmT("sortFaction", "Group by Faction"); }
+         if(this.hzmSort == 3) { return this.hzmT("sortCat", "Category"); }
+         return this.hzmT("sortPlanet", "By Planet / System");
+      }
+
+      // Purpose: layered sort popup. Drawn last so it sits above the header and list.
+      private function hzmDrawSortMenu() : void
+      {
+         var labs:Array = [this.hzmT("sortPlanet", "By Planet / System"), this.hzmT("sortActive", "Active First"), this.hzmT("sortAz", "A-Z"), this.hzmT("sortCat", "Category"), this.hzmT("sortFaction", "Group by Faction")];
+         var menu:Sprite = this.hzmGlass(this.hzmRoot, 680, 96, 250, 16 + labs.length * 26);
+         menu.name = "hzmSortMenu";
+         var i:int = 0;
+         while(i < labs.length)
+         {
+            var opt:Sprite = this.hzmBox(menu, 8, 8 + i * 26, 234, 24, this.hzmSort == i ? 0x142D33 : 0x101820, 0.98, this.hzmSort == i ? this.hzmAccent : 0x2A3A44, 0.8);
+            opt.name = "hzmSortOpt" + i;
+            opt.mouseEnabled = true;
+            opt.mouseChildren = false;
+            this.hzmText(opt, String(labs[i]), 10, 3, 214, 12, this.hzmTextCol, this.hzmSort == i);
+            opt.addEventListener(MouseEvent.CLICK, this.hzmClickSortOpt);
+            i++;
+         }
       }
 
       // Purpose: Horizon footer card. Actions stay available whether Mission Detail is open or hidden.
@@ -1995,7 +2068,10 @@
       {
          var text:String = state.length > 0 ? lab + "  ·  " + state : lab;
          var probe:TextField = this.hzmText(foot, text, 0, 0, 420, 11, this.hzmTextCol, true);
-         var w:Number = Math.max(120, probe.textWidth + 56);
+         var keyProbe:TextField = this.hzmText(foot, key, 0, 0, 80, 11, this.hzmTextCol, true);
+         var keyW:Number = Math.max(22, keyProbe.textWidth + 14);
+         if(keyProbe.parent == foot) { foot.removeChild(keyProbe); }
+         var w:Number = Math.max(120, probe.textWidth + keyW + 36);
          if(probe.parent == foot) { foot.removeChild(probe); }
          var btn:Sprite = this.hzmBox(foot, x, 10, w, 32, on ? 0x142D33 : 0x101820, 0.95, on ? this.hzmAccent : 0x2A3A44, 0.85);
          if(nm.length > 0)
@@ -2013,8 +2089,8 @@
             btn.mouseEnabled = false;
             btn.mouseChildren = false;
          }
-         this.hzmKeycap(btn, 8, 6, key, this.hzmTextCol);
-         this.hzmText(btn, text, 40, 7, w - 48, 11, this.hzmTextCol, true);
+         var kw:Number = this.hzmKeycap(btn, 8, 6, key, this.hzmTextCol);
+         this.hzmText(btn, text, 8 + kw + 10, 7, w - kw - 26, 11, this.hzmTextCol, true);
          return x + w + 10;
       }
 
@@ -2255,7 +2331,7 @@
                   left.graphics.drawRect(28, y + 4, 1, rowH - 10);
                   left.graphics.endFill();
                }
-               var rowFill:uint = sel ? 0x142D33 : ((drawn % 2) == 0 ? 0x181E24 : 0x1A242C);
+               var rowFill:uint = sel ? 0x142D33 : (q.bActive === true ? 0x1C2830 : ((drawn % 2) == 0 ? 0x181E24 : 0x1A242C));
                var card:Sprite = new Sprite();
                card.graphics.beginFill(rowFill, 0.96);
                card.graphics.drawRoundRect(0, 0, rowW - indent, rowH - 2, 6, 6);
@@ -2263,17 +2339,27 @@
                card.x = 16 + indent;
                card.y = y;
                left.addChild(card);
-               if(sel || q.bActive)
+               if(sel)
                {
                   card.graphics.beginFill(this.hzmAccent, 1);
-                  card.graphics.drawRect(2, 6, 3, 20);
+                  card.graphics.drawRect(4, 6, 3, 20);
                   card.graphics.endFill();
                }
-               var textX:Number = 14;
+               var textX:Number = 18;
+               var iconX:Number = 22;
+               if(q.bActive === true)
+               {
+                  var act:Sprite = this.hzmBox(card, 12, this.hzmDensity == 0 ? 5 : 8, 54, 16, 0x101820, 0.95, this.hzmAccent, 0.8);
+                  act.mouseEnabled = false;
+                  act.mouseChildren = false;
+                  this.hzmText(act, this.hzmT("active", "ACTIVE"), 4, 0, 48, 10, this.hzmAccent, true);
+                  iconX = 70;
+                  textX = 70;
+               }
                if(this.hzmSort != 4)
                {
-                  this.hzmAttachListIcon(card, q, 16, 0);
-                  textX = 42;
+                  this.hzmAttachListIcon(card, q, iconX, 0);
+                  textX = iconX + 26;
                }
                this.hzmText(card, this.hzmPlain(String(q.sName != null ? q.sName : "")).toUpperCase(), textX, this.hzmDensity == 0 ? 4 : 6, rowW - indent - textX - 180, int(13 * sc), 0xF2F4F5, true);
                var meta:String = this.hzmMetaRight(q);
@@ -2424,7 +2510,7 @@
          {
             return false;
          }
-         if(nm == "hzmSearchBox" || nm == "hzmClearBtn" || nm == "hzmSortBtn" || nm == "hzmHideBtn" || nm == "hzmQtBtn" || nm == "hzmTrackBtn" || nm == "hzmMapBtn" || nm == "hzmCourseBtn" || nm == "hzmDetailFold" || nm == "hzmScrollTrack" || nm == "hzmScrollThumb" || nm == "hzmExpandAll" || nm == "hzmCollapseAll" || nm == "hzmDoneFold")
+         if(nm == "hzmSearchBox" || nm == "hzmClearBtn" || nm == "hzmSortBtn" || nm == "hzmHideBtn" || nm == "hzmQtBtn" || nm == "hzmTrackBtn" || nm == "hzmMapBtn" || nm == "hzmCourseBtn" || nm == "hzmDetailFold" || nm == "hzmScrollTrack" || nm == "hzmScrollThumb" || nm == "hzmExpandAll" || nm == "hzmCollapseAll" || nm == "hzmDoneFold" || nm.indexOf("hzmSortOpt") == 0)
          {
             return true;
          }
@@ -2679,6 +2765,11 @@
          this.hzmMouseActed = false;
          this.hzmPressName = this.hzmControlName(e.target);
          this.hzmPressSearch = this.hzmSearchOn;
+         if(this.hzmSortOpen && this.hzmPressName != "hzmSortBtn" && this.hzmPressName.indexOf("hzmSortOpt") != 0)
+         {
+            this.hzmSortOpen = false;
+            this.hzmSearchRedraw = true;
+         }
          if(!this.hzmOn || !this.hzmSearchOn)
          {
             return;
@@ -2711,6 +2802,20 @@
          this.hzmSearchOn = false;
          this.hzmSearchRedraw = false;
          this.hzmMouseActed = true;
+         if(nm.indexOf("hzmSortOpt") == 0)
+         {
+            this.hzmSort = int(nm.substring(10));
+            this.hzmSortOpen = false;
+            this.hzmApply();
+            this.hzmDraw();
+            return;
+         }
+         if(nm == "hzmSortBtn")
+         {
+            this.hzmSortOpen = !this.hzmSortOpen;
+            this.hzmDraw();
+            return;
+         }
          if(nm.indexOf("q") == 0 && nm.length > 1)
          {
             var qIdx:int = int(nm.substring(1));
@@ -2781,7 +2886,17 @@
       {
          if(this.hzmMouseActed) { this.hzmMouseActed = false; return; }
          this.hzmSearchOn = false;
-         this.hzmSort = (this.hzmSort + 1) % 5;
+         this.hzmSortOpen = !this.hzmSortOpen;
+         this.hzmDraw();
+      }
+
+      private function hzmClickSortOpt(e:MouseEvent) : void
+      {
+         if(this.hzmMouseActed) { this.hzmMouseActed = false; return; }
+         e.stopPropagation();
+         var nm:String = String(e.currentTarget.name);
+         this.hzmSort = int(nm.substring(10));
+         this.hzmSortOpen = false;
          this.hzmApply();
          this.hzmDraw();
       }
