@@ -2416,7 +2416,7 @@
     "here": "AVANT-POSTE ACTUEL",
     "noCrew": "Aucun membre ne correspond à ce filtre.",
     "capWait": "Les places s'affichent dans la fenêtre d'assignation du jeu.",
-    "hint": "ASSIGNER ouvre la fenêtre du jeu. RETOUR ferme.",
+    "hint": "ASSIGNER ouvre la fenetre Horizon. 1 2 3 ou Y change de vue. RETOUR ferme.",
     "colName": "NOM",
     "colAssign": "AFFECTATION",
     "colSkills": "COMPÉTENCES",
@@ -2425,6 +2425,17 @@
     "cancel": "ANNULER",
     "noAssign": "Aucune affectation n'a de place libre.",
     "capBlock": "Pas assez de places libres pour ce membre d'équipage.",
-    "unassignAsk": "Retirer ce membre d'équipage de son affectation actuelle ?"
+    "unassignAsk": "Retirer ce membre d'équipage de son affectation actuelle ?",
+    "alreadyAssigned": "DEJA ASSIGNE",
+    "selected": "SELECTIONNE",
+    "available": "DISPONIBLE",
+    "unavailable": "INDISPONIBLE",
+    "total": "TOTAL",
+    "assigned": "ASSIGNE",
+    "profile": "PROFIL EQUIPAGE",
+    "confirmHint": "A / ENTREE  CONFIRMER",
+    "cancelHint": "B / ECHAP  ANNULER",
+    "commandBlock": "Augmentez la competence de commandement pour utiliser cet emplacement.",
+    "status": "STATUT"
   }
 }

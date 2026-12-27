@@ -60,7 +60,7 @@ function spliceCrew(hostRel, lrg) {
 			"         this.hzcrDrop();\n         BSUIDataManager.dispatchEvent(new Event(ShipCrewMenu_Close));"
 		);
 	}
-	const startMark = "      // ===================== Horizon UI Crew Roster (0.45.0 Phase 1.1) =====================";
+	const startMark = "      // ===================== Horizon UI Crew Roster (0.45.0 Phase 1.2) =====================";
 	const close = "\n   }\n}\n";
 	const idx = w.lastIndexOf(close);
 	if (idx < 0) throw new Error("class end missing in " + hostRel);
@@ -115,7 +115,7 @@ function spliceAssign(hostRel, lrg) {
 			"         if(this.hzcaOn && this.hzcaProcess(param1,param2)) { return true; }\n         var _loc3_:Boolean = false;\n         if(this.PopupUnassign_mc.visible)"
 		);
 	}
-	const startMark = "      // ===================== Horizon UI Crew Assign (0.45.0 Phase 1.1) =====================";
+	const startMark = "      // ===================== Horizon UI Crew Assign (0.45.0 Phase 1.2) =====================";
 	const close = "\n   }\n}\n";
 	const idx = w.lastIndexOf(close);
 	if (idx < 0) throw new Error("class end missing in " + hostRel);

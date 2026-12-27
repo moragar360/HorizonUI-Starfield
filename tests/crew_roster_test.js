@@ -30,13 +30,16 @@ expect(as.indexOf("ShipCrewAssignMenu_Assign") < 0 && as.indexOf("ShipCrewAssign
 expect(as.indexOf("PreviewSceneRect_mc") >= 0 && as.indexOf("hzcrPlacePreview") < 0, "Phase 1.1 hides the 3D preview and does not place PreviewSceneRect_mc");
 expect(as.indexOf("hzcrSkillActive") >= 0 && as.indexOf("sk.uAssignmentType") >= 0, "skill Active uses crew.uAssignmentType == skill.uAssignmentType");
 expect(as.indexOf("CREW_TYPE_NONE") >= 0, "crew type 0 maps with the native CrewListEntry rule");
-expect(as.indexOf("new SkillClip()") >= 0, "skill icons load through the vanilla SkillClip");
+expect(as.indexOf("function hzcrIcon") >= 0 && as.indexOf("new SkillClip()") < 0, "skill icons are Horizon vector marks, not runtime SkillClip loads");
 expect(as.indexOf("hzcrSearchBox") >= 0 && as.indexOf("hzcrOnStageDown") >= 0, "search captures on click and releases on click-outside");
+expect(as.indexOf("ADDED_TO_STAGE") >= 0 && as.indexOf("hzcrBindStage") >= 0, "search stage listeners bind when the menu is on stage");
+expect(as.indexOf("mouseChildren = false") >= 0 && as.indexOf("hzcrSetMode") >= 0, "hidden vanilla clips cannot swallow Board and Matrix clicks");
+expect(as.indexOf("p.length > 8") >= 0, "crew style parser reads the nine-field Horizon payload");
 expect(as.indexOf("0x3FD0E0") < 0, "crew overlay has no hardcoded cyan accent");
 expect(as.indexOf("globalToLocal") >= 0, "crew overlay fits the live stage");
 expect(as.indexOf("colName") >= 0 && as.indexOf("colAssign") >= 0 && as.indexOf("colSkills") >= 0, "roster shows Name, Assignment, and Skills columns");
 expect(asBody.indexOf("ENTER_FRAME") < 0 && asBody.indexOf("setInterval") < 0 && asBody.indexOf("setTimeout") < 0, "Crew block has no ENTER_FRAME, setInterval, or setTimeout");
-expect(as.indexOf("scrollRect") >= 0 && as.indexOf("hzcrSkillWell") >= 0, "skill icons are clamped in a well");
+expect(as.indexOf("scrollRect") >= 0 && as.indexOf("hzcrSkillWell") >= 0 && as.indexOf("hzcrSkillKind") >= 0, "skill icons are clamped in a well with a fallback category mark");
 expect(as.indexOf("bCurrent") >= 0, "Current Outpost filter uses payload bCurrent");
 expect(as.indexOf("kPlayerTeammate") < 0, "overlay does not label a follower from an unverified handle");
 expect(as.indexOf("%") < 0 || as.indexOf("toFixed") < 0, "overlay does not invent skill percentages");
@@ -45,6 +48,9 @@ expect(as.indexOf("HZCR_BUILD:String = \"0.45.0\"") >= 0, "movie build stamp is 
 expect(as.indexOf("#l10n1") >= 0, "hzcrSetL10n requires the Horizon #l10n1 payload");
 expect(as.indexOf("$Horizon_Font") >= 0, "Crew roster resolves $Horizon_Font");
 expect(splice.indexOf("this.hzcrBoot();") >= 0 && splice.indexOf("Register3DSceneRect") >= 0, "splice boots after the native 3D registration");
+const asg = rd("actionscript/crew/hzca_block.as");
+expect(asg.indexOf("uHandle") >= 0 && asg.indexOf("hzcaAlready") >= 0, "assign confirm syncs by handle and blocks the current assignment");
+expect(asg.indexOf("alreadyAssigned") >= 0, "assign popup labels Already Assigned");
 expect(splice.indexOf("hzcaBoot") >= 0 && splice.indexOf("shipcrewassignmenu") >= 0, "splice also builds the Horizon assign popup");
 expect(splice.indexOf("hzcrTakeCrew") >= 0 && splice.indexOf("hzcrProcess") >= 0 && splice.indexOf("hzcrDrop") >= 0, "splice hooks payload, input, and close");
 
@@ -54,11 +60,13 @@ expect(cpp.indexOf("safeDest") >= 0 && cpp.indexOf("slotCost") >= 0, "snapshot r
 expect(cpp.indexOf("LookupByID") >= 0, "identity keys resolve forms by id");
 expect(main.indexOf("kL10nPendCrew") >= 0 && main.indexOf("hzcrSetL10n") >= 0, "ShipCrewMenu l10n stamp is armed");
 expect(main.indexOf("PushCrewOnAdvance") >= 0 && main.indexOf("g_crewMenuLive") >= 0, "closed crew menu does no crew work");
-expect(main.indexOf("ArmCrewMenu") >= 0, "crew snapshot is armed on menu open");
+expect(main.indexOf("ArmCrewMenu") >= 0 && main.indexOf("ArmCrewMenuOpen") >= 0, "crew snapshot and search capture arm on every crew open");
+expect(main.indexOf("RestoreCrewAfterAssign") >= 0, "closing Assign restores crew input");
 expect(main.indexOf("PushCachedMenuStyle(a_menu, \"hzcrSetStyle\"") >= 0 || main.indexOf("hzcrSetStyle") >= 0, "crew style uses the cached HUD style push");
 expect(main.indexOf("hzcaSetStyle") >= 0 && main.indexOf("ShipCrewAssignMenu") >= 0, "assign popup receives the cached HUD style");
 expect(hud.indexOf("hzCrewStyle") >= 0 && hud.indexOf("[\"CARDS\",\"APPEARANCE\",\"SCANNER\",\"COMMS\",\"MENUS\",\"SYSTEM\"]") >= 0, "F11 has a MENUS tab and crew style");
 expect(hud.indexOf("crew_roster") >= 0 && hud.indexOf("mission_log") >= 0, "F11 MENUS lists Mission Log and Crew");
+expect(hud.indexOf("compact Horizon assign popup") >= 0 && hud.indexOf("live 3D preview is omitted") >= 0, "F11 Crew description drops the live 3D preview");
 
 const opt = /<installStep name="Optional Modules">([\s\S]*?)<\/installStep>/.exec(cfg);
 expect(!!opt, "Optional Modules install step exists");

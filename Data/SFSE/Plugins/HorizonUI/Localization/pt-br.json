@@ -2416,7 +2416,7 @@
     "here": "POSTO ATUAL",
     "noCrew": "Ninguém corresponde a este filtro.",
     "capWait": "As vagas aparecem na janela de designação do jogo.",
-    "hint": "DESIGNAR abre a janela do jogo. VOLTAR fecha.",
+    "hint": "DESIGNAR abre a janela Horizon. 1 2 3 ou Y troca a visao. VOLTAR fecha.",
     "colName": "NOME",
     "colAssign": "DESIGNAÇÃO",
     "colSkills": "PERÍCIAS",
@@ -2425,6 +2425,17 @@
     "cancel": "CANCELAR",
     "noAssign": "Nenhuma designação tem vaga livre.",
     "capBlock": "Não há vagas livres suficientes para este tripulante.",
-    "unassignAsk": "Remover este tripulante da designação atual?"
+    "unassignAsk": "Remover este tripulante da designação atual?",
+    "alreadyAssigned": "JA DESIGNADO",
+    "selected": "SELECIONADO",
+    "available": "DISPONIVEL",
+    "unavailable": "INDISPONIVEL",
+    "total": "TOTAL",
+    "assigned": "DESIGNADO",
+    "profile": "PERFIL DA TRIPULACAO",
+    "confirmHint": "A / ENTER  CONFIRMAR",
+    "cancelHint": "B / ESC  CANCELAR",
+    "commandBlock": "Aumente a habilidade de comando para usar esta vaga.",
+    "status": "STATUS"
   }
 }

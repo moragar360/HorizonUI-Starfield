@@ -1,8 +1,8 @@
-      // ===================== Horizon UI Crew Assign (0.45.0 Phase 1.1) =====================
+      // ===================== Horizon UI Crew Assign (0.45.0 Phase 1.2) =====================
       // Spliced into vanilla ShipCrewAssignMenu (shipcrewassignmenu.swf / _lrg, game 1.16.244).
       // Native AssignmentCategoryA, capacity checks, ConfirmFunc, and
       // ShipCrewAssignMenu_Assign / ShipCrewAssignMenu_Unassign stay on the host.
-      // This block hides the vanilla popup chrome and draws a Horizon card.
+      // This block hides the vanilla popup chrome and draws a compact Horizon card.
       private static const HZCA_LRG:Boolean = __HZCA_LRG__;
       private var hzcaOn:Boolean = false;
       private var hzcaRoot:Sprite = null;
@@ -12,6 +12,11 @@
       private var hzcaCardA:Number = 0.94;
       private var hzcaFont:String = "$MAIN_Font";
       private var hzcaFontPushed:String = "";
+      private var hzcaTextCol:uint = 0xE8F2F5;
+      private var hzcaMute:uint = 0x8AA0A8;
+      private var hzcaBorder:uint = 0x2A3A44;
+      private var hzcaSelBg:uint = 0xC5CDDA;
+      private var hzcaPanel:uint = 0x0B1218;
       private var hzcaRows:Array = null;
       private var hzcaCats:Array = null;
       private var hzcaSel:int = 0;
@@ -48,7 +53,7 @@
          if(this.hzcaOn) { this.hzcaDraw(); }
       }
 
-      // Purpose: public DLL entry. Same accent|card|opacity|fontFace payload as the roster.
+      // Purpose: public DLL entry. Same nine-field Horizon style payload as the roster.
       public function hzcaSetStyle(s:String) : void
       {
          if(s == null || s.length == 0) { return; }
@@ -65,6 +70,12 @@
             this.hzcaFontPushed = String(p[3]) == "02" ? "$MAIN_Font" : String(p[3]);
             this.hzcaFont = this.hzcaFontPushed;
          }
+         if(p.length > 4 && String(p[4]).length > 0) { this.hzcaTextCol = uint(parseInt(String(p[4]), 16)); }
+         if(p.length > 5 && String(p[5]).length > 0) { this.hzcaMute = uint(parseInt(String(p[5]), 16)); }
+         if(p.length > 6 && String(p[6]).length > 0) { this.hzcaBorder = uint(parseInt(String(p[6]), 16)); }
+         if(p.length > 7 && String(p[7]).length > 0) { this.hzcaSelBg = uint(parseInt(String(p[7]), 16)); }
+         if(p.length > 8 && String(p[8]).length > 0) { this.hzcaPanel = uint(parseInt(String(p[8]), 16)); }
+         else { this.hzcaPanel = this.hzcaCard; this.hzcaSelBg = this.hzcaAccent; this.hzcaBorder = this.hzcaAccent; }
          if(this.hzcaOn) { this.hzcaDraw(); }
       }
 
@@ -113,6 +124,8 @@
             if(ch != null && ch != this.hzcaRoot && ch != this.PopupAssign_mc && ch != this.PopupUnassign_mc)
             {
                ch.visible = false;
+               ch.mouseEnabled = false;
+               ch.mouseChildren = false;
             }
             i++;
          }
@@ -140,8 +153,8 @@
          catch(eFit:Error) { }
       }
 
-      // Purpose: collect the same destinations the native assign filter keeps.
-      // Vanilla AssignmentFilterComparitor keeps uAvailableCrewSlots > 0.
+      // Purpose: collect destinations from the live AssignmentCategoryA payload.
+      // Unavailable rows stay visible. Confirm still uses the native available-slot filter.
       private function hzcaTakeRows() : void
       {
          this.hzcaRows = [];
@@ -157,7 +170,7 @@
                while(r < rows.length)
                {
                   var d:Object = rows[r];
-                  if(d != null && Number(d.uAvailableCrewSlots) > 0) { this.hzcaRows.push(d); }
+                  if(d != null) { this.hzcaRows.push(d); }
                   r++;
                }
             }
@@ -167,21 +180,46 @@
          this.hzcaSyncNative();
       }
 
-      // Purpose: keep the native selected entry in step so capacity checks stay native.
-      private function hzcaSyncNative() : void
+      // Purpose: keep the native selected entry in step by assignment handle.
+      // Object identity can fail after the list rebuilds, which left Confirm on a stale entry.
+      private function hzcaSyncNative() : Boolean
       {
-         if(this.PopupAssign_mc == null || this.PopupAssign_mc.AssignmentList_mc == null) { return; }
-         if(this.hzcaRows == null || this.hzcaSel < 0 || this.hzcaSel >= this.hzcaRows.length) { return; }
+         if(this.PopupAssign_mc == null || this.PopupAssign_mc.AssignmentList_mc == null) { return false; }
+         if(this.hzcaRows == null || this.hzcaSel < 0 || this.hzcaSel >= this.hzcaRows.length) { return false; }
          var want:Object = this.hzcaRows[this.hzcaSel];
+         if(want == null || want.uHandle == null) { return false; }
          var list:* = this.PopupAssign_mc.AssignmentList_mc;
          var n:int = int(list.entryCount);
          var i:int = 0;
          while(i < n)
          {
             list.selectedIndex = i;
-            if(list.selectedEntry == want) { return; }
+            var cur:Object = list.selectedEntry;
+            if(cur != null && uint(cur.uHandle) == uint(want.uHandle))
+            {
+               return this.PopupAssign_mc.SelectedEntry != null && uint(this.PopupAssign_mc.SelectedEntry.uHandle) == uint(want.uHandle);
+            }
             i++;
          }
+         return false;
+      }
+
+      private function hzcaAlready(d:Object) : Boolean
+      {
+         if(d == null || this.SelectedCrew == null) { return false; }
+         if(this.SelectedCrew.uAssignmentHandle !== undefined && d.uHandle !== undefined)
+         {
+            return uint(this.SelectedCrew.uAssignmentHandle) == uint(d.uHandle);
+         }
+         return String(this.SelectedCrew.sAssignment) == String(d.sName) && String(d.sName).length > 0;
+      }
+
+      private function hzcaState(d:Object) : String
+      {
+         if(d == null) { return this.hzcaT("unavailable", "UNAVAILABLE"); }
+         if(this.hzcaAlready(d)) { return this.hzcaT("alreadyAssigned", "ALREADY ASSIGNED"); }
+         if(d.uAvailableCrewSlots === undefined || Number(d.uAvailableCrewSlots) <= 0) { return this.hzcaT("unavailable", "UNAVAILABLE"); }
+         return this.hzcaT("available", "AVAILABLE");
       }
 
       private function hzcaText(p:Sprite, txt:String, x:Number, y:Number, w:Number, size:int, col:uint, bold:Boolean) : void
@@ -201,6 +239,48 @@
          p.addChild(tf);
       }
 
+      private function hzcaIcon(p:Sprite, kind:String, x:Number, y:Number, size:Number, col:uint) : void
+      {
+         var s:Sprite = new Sprite();
+         s.mouseEnabled = false;
+         s.x = x;
+         s.y = y;
+         var g:* = s.graphics;
+         var m:Number = size;
+         g.lineStyle(Math.max(1.2, m / 14), col, 1);
+         if(kind == "ship")
+         {
+            g.moveTo(m * 0.12, m * 0.58);
+            g.lineTo(m * 0.50, m * 0.22);
+            g.lineTo(m * 0.88, m * 0.58);
+            g.lineTo(m * 0.70, m * 0.78);
+            g.lineTo(m * 0.30, m * 0.78);
+            g.lineTo(m * 0.12, m * 0.58);
+         }
+         else if(kind == "outpost")
+         {
+            g.drawRect(m * 0.22, m * 0.42, m * 0.56, m * 0.36);
+            g.moveTo(m * 0.18, m * 0.42);
+            g.lineTo(m * 0.50, m * 0.18);
+            g.lineTo(m * 0.82, m * 0.42);
+         }
+         else
+         {
+            g.drawCircle(m * 0.50, m * 0.50, m * 0.28);
+         }
+         p.addChild(s);
+      }
+
+      private function hzcaDestKind(d:Object) : String
+      {
+         if(d != null && d.uAssignmentType !== undefined)
+         {
+            if(int(d.uAssignmentType) == 1) { return "outpost"; }
+            if(int(d.uAssignmentType) == 0) { return "ship"; }
+         }
+         return "ship";
+      }
+
       private function hzcaDraw() : void
       {
          if(!this.hzcaOn || this.hzcaRoot == null) { return; }
@@ -216,8 +296,17 @@
          this.hzcaRoot.graphics.beginFill(0x000000, 0.45);
          this.hzcaRoot.graphics.drawRect(0, 0, this.hzcaSW, this.hzcaSH);
          this.hzcaRoot.graphics.endFill();
-         var cardW:Number = 720;
-         var cardH:Number = assignOn ? 560 : 280;
+         var crew:Object = this.SelectedCrew;
+         var crewName:String = crew != null && crew.sName != null ? String(crew.sName) : "";
+         var cardW:Number = 560;
+         var rowsN:int = 1;
+         if(assignOn)
+         {
+            this.hzcaTakeRows();
+            rowsN = this.hzcaRows != null && this.hzcaRows.length > 0 ? this.hzcaRows.length : 1;
+            if(rowsN > 7) { rowsN = 7; }
+         }
+         var cardH:Number = assignOn ? (148 + rowsN * 52 + 78) : 220;
          var cardX:Number = (this.hzcaSW - cardW) / 2;
          var cardY:Number = (this.hzcaSH - cardH) / 2;
          var card:Sprite = new Sprite();
@@ -228,76 +317,95 @@
          card.x = cardX;
          card.y = cardY;
          this.hzcaRoot.addChild(card);
-         var crew:Object = this.SelectedCrew;
-         var crewName:String = crew != null && crew.sName != null ? String(crew.sName) : "";
+         var confirmOn:Boolean = true;
+         var reason:String = "";
          if(unassignOn)
          {
-            this.hzcaText(card, this.hzcaT("unassign", "UNASSIGN"), 24, 20, 400, 20, this.hzcaAccent, true);
+            this.hzcaText(card, this.hzcaT("unassign", "UNASSIGN"), 24, 18, 400, 20, this.hzcaAccent, true);
             var where:String = crew != null && crew.sAssignment != null ? String(crew.sAssignment) : "";
-            this.hzcaText(card, crewName + "  ·  " + where, 24, 64, cardW - 48, 16, 0xE8F2F5, false);
-            this.hzcaText(card, this.hzcaT("unassignAsk", "Remove this crew member from the current assignment?"), 24, 100, cardW - 48, 14, 0xC5CDDA, false);
+            this.hzcaText(card, crewName + "  ·  " + where, 24, 56, cardW - 48, 16, this.hzcaTextCol, false);
+            this.hzcaText(card, this.hzcaT("unassignAsk", "Remove this crew member from the current assignment?"), 24, 92, cardW - 48, 14, this.hzcaMute, false);
          }
          else
          {
-            this.hzcaTakeRows();
-            this.hzcaText(card, this.hzcaT("assign", "ASSIGN"), 24, 18, 400, 20, this.hzcaAccent, true);
-            this.hzcaText(card, crewName, 24, 50, cardW - 48, 14, 0xC5CDDA, false);
-            var y:Number = 84;
+            this.hzcaText(card, this.hzcaT("assign", "ASSIGN"), 24, 16, 400, 20, this.hzcaAccent, true);
+            this.hzcaText(card, crewName, 24, 46, cardW - 48, 14, this.hzcaMute, false);
+            var y:Number = 76;
             var i:int = 0;
             if(this.hzcaRows == null || this.hzcaRows.length == 0)
             {
-               this.hzcaText(card, this.hzcaT("noAssign", "No assignment has a free slot."), 24, y, cardW - 48, 14, 0x8A9BA8, false);
+               this.hzcaText(card, this.hzcaT("noAssign", "No assignment has a free slot."), 24, y, cardW - 48, 14, this.hzcaMute, false);
+               confirmOn = false;
             }
-            while(this.hzcaRows != null && i < this.hzcaRows.length && y < cardH - 90)
+            while(this.hzcaRows != null && i < this.hzcaRows.length && i < 7)
             {
                var d:Object = this.hzcaRows[i];
                var sel:Boolean = i == this.hzcaSel;
                var row:Sprite = new Sprite();
-               row.graphics.lineStyle(1, sel ? this.hzcaAccent : 0x2A3A44, 0.9);
-               row.graphics.beginFill(sel ? 0x1A242C : 0x101820, 0.95);
-               row.graphics.drawRoundRect(0, 0, cardW - 48, 44, 6, 6);
+               row.graphics.lineStyle(1, sel ? this.hzcaAccent : this.hzcaBorder, 0.9);
+               row.graphics.beginFill(sel ? this.hzcaSelBg : this.hzcaPanel, sel ? 0.88 : 0.95);
+               row.graphics.drawRoundRect(0, 0, cardW - 48, 46, 6, 6);
                row.graphics.endFill();
                row.x = 24;
                row.y = y;
                row.name = "dest" + i;
-               row.addEventListener(MouseEvent.CLICK, this.hzcaClickRow);
+               row.buttonMode = true;
+               row.mouseChildren = false;
+               row.addEventListener(MouseEvent.MOUSE_DOWN, this.hzcaClickRow);
                card.addChild(row);
+               this.hzcaIcon(row, this.hzcaDestKind(d), 8, 10, 24, sel ? this.hzcaTextCol : this.hzcaAccent);
                var slots:String = "";
                if(d != null && d.uOccupiedCrewSlots !== undefined && d.uTotalCrewSlots !== undefined)
                {
                   slots = String(d.uOccupiedCrewSlots) + "/" + String(d.uTotalCrewSlots);
                }
-               this.hzcaText(row, String(d != null && d.sName != null ? d.sName : ""), 12, 4, 420, 14, 0xE8F2F5, true);
-               this.hzcaText(row, slots, cardW - 160, 12, 100, 13, this.hzcaAccent, false);
-               y += 50;
+               var loc:String = "";
+               if(d != null && d.sLocationName != null) { loc = String(d.sLocationName); }
+               else if(d != null && d.sFallbackLocationName != null) { loc = String(d.sFallbackLocationName); }
+               var state:String = sel ? this.hzcaT("selected", "SELECTED") : this.hzcaState(d);
+               this.hzcaText(row, String(d != null && d.sName != null ? d.sName : ""), 40, 4, 300, 14, this.hzcaTextCol, true);
+               this.hzcaText(row, (loc.length > 0 ? loc + "   " : "") + state, 40, 24, 300, 11, this.hzcaMute, false);
+               this.hzcaText(row, slots, cardW - 150, 12, 90, 13, this.hzcaAccent, false);
+               y += 52;
                i++;
             }
             var blocked:Boolean = this.hzcaAssignBlocked();
             if(blocked)
             {
-               this.hzcaText(card, this.hzcaT("capBlock", "Not enough free slots for this crew member."), 24, cardH - 84, cardW - 48, 12, 0xE0A0A0, false);
+               confirmOn = false;
+               reason = this.hzcaBlockReason();
+            }
+            if(reason.length > 0)
+            {
+               this.hzcaText(card, reason, 24, cardH - 78, cardW - 48, 12, 0xE0A0A0, false);
             }
          }
          var ok:Sprite = new Sprite();
-         ok.graphics.lineStyle(1, this.hzcaAccent, 1);
-         ok.graphics.beginFill(this.hzcaAccent, 0.25);
+         ok.graphics.lineStyle(1, this.hzcaAccent, confirmOn ? 1 : 0.4);
+         ok.graphics.beginFill(this.hzcaAccent, confirmOn ? 0.25 : 0.08);
          ok.graphics.drawRoundRect(0, 0, 140, 32, 6, 6);
          ok.graphics.endFill();
          ok.x = cardW - 312;
          ok.y = cardH - 48;
-         ok.addEventListener(MouseEvent.CLICK, this.hzcaClickConfirm);
+         ok.buttonMode = confirmOn;
+         ok.mouseChildren = false;
+         ok.mouseEnabled = confirmOn;
+         if(confirmOn) { ok.addEventListener(MouseEvent.MOUSE_DOWN, this.hzcaClickConfirm); }
          card.addChild(ok);
-         this.hzcaText(ok, this.hzcaT("confirm", "CONFIRM"), 16, 6, 110, 13, 0xE8F2F5, true);
+         this.hzcaText(ok, this.hzcaT("confirm", "CONFIRM"), 16, 6, 110, 13, this.hzcaTextCol, true);
          var cancel:Sprite = new Sprite();
-         cancel.graphics.lineStyle(1, 0x2A3A44, 0.9);
+         cancel.graphics.lineStyle(1, this.hzcaBorder, 0.9);
          cancel.graphics.beginFill(this.hzcaCard, 0.9);
          cancel.graphics.drawRoundRect(0, 0, 140, 32, 6, 6);
          cancel.graphics.endFill();
          cancel.x = cardW - 160;
          cancel.y = cardH - 48;
-         cancel.addEventListener(MouseEvent.CLICK, this.hzcaClickCancel);
+         cancel.buttonMode = true;
+         cancel.mouseChildren = false;
+         cancel.addEventListener(MouseEvent.MOUSE_DOWN, this.hzcaClickCancel);
          card.addChild(cancel);
-         this.hzcaText(cancel, this.hzcaT("cancel", "CANCEL"), 16, 6, 110, 13, 0xE8F2F5, true);
+         this.hzcaText(cancel, this.hzcaT("cancel", "CANCEL"), 16, 6, 110, 13, this.hzcaTextCol, true);
+         this.hzcaText(card, this.hzcaT("confirmHint", "A / ENTER  CONFIRM") + "    " + this.hzcaT("cancelHint", "B / ESC  CANCEL"), 24, cardH - 46, 220, 11, this.hzcaMute, false);
       }
 
       // Purpose: same capacity rule as ShipCrewAssignMenu.onAssignConfirm.
@@ -305,8 +413,24 @@
       {
          if(this.SelectedCrew == null || this.hzcaRows == null || this.hzcaSel < 0 || this.hzcaSel >= this.hzcaRows.length) { return true; }
          var d:Object = this.hzcaRows[this.hzcaSel];
-         if(d == null || this.SelectedCrew.uSlotCost === undefined) { return false; }
+         if(d == null) { return true; }
+         if(this.hzcaAlready(d)) { return true; }
+         if(d.uAvailableCrewSlots === undefined || Number(d.uAvailableCrewSlots) <= 0) { return true; }
+         if(this.SelectedCrew.uSlotCost === undefined) { return false; }
          return Number(d.uOccupiedCrewSlots) + Number(this.SelectedCrew.uSlotCost) > Number(d.uAvailableCrewSlots);
+      }
+
+      private function hzcaBlockReason() : String
+      {
+         if(this.hzcaRows == null || this.hzcaSel < 0 || this.hzcaSel >= this.hzcaRows.length) { return this.hzcaT("noAssign", "No assignment has a free slot."); }
+         var d:Object = this.hzcaRows[this.hzcaSel];
+         if(this.hzcaAlready(d)) { return this.hzcaT("alreadyAssigned", "ALREADY ASSIGNED"); }
+         if(d != null && d.uTotalCrewSlots !== undefined && d.uAvailableCrewSlots !== undefined && Number(d.uOccupiedCrewSlots) >= Number(d.uAvailableCrewSlots) && Number(d.uTotalCrewSlots) > Number(d.uAvailableCrewSlots))
+         {
+            return this.hzcaT("commandBlock", "Raise command skill to use this slot.");
+         }
+         if(d == null || d.uAvailableCrewSlots === undefined || Number(d.uAvailableCrewSlots) <= 0) { return this.hzcaT("unavailable", "UNAVAILABLE"); }
+         return this.hzcaT("capBlock", "Not enough free slots for this crew member.");
       }
 
       private function hzcaClickRow(e:MouseEvent) : void
@@ -324,12 +448,11 @@
             if(this.PopupUnassign_mc.ConfirmFunc != null) { this.PopupUnassign_mc.ConfirmFunc(); }
             return;
          }
-         this.hzcaSyncNative();
          if(this.hzcaAssignBlocked()) { return; }
-         if(this.PopupAssign_mc != null && this.PopupAssign_mc.ConfirmFunc != null)
-         {
-            this.PopupAssign_mc.ConfirmFunc();
-         }
+         if(!this.hzcaSyncNative()) { return; }
+         if(this.PopupAssign_mc == null || this.PopupAssign_mc.ConfirmFunc == null) { return; }
+         if(this.PopupAssign_mc.SelectedEntry == null) { return; }
+         this.PopupAssign_mc.ConfirmFunc();
       }
 
       private function hzcaClickCancel(e:MouseEvent) : void

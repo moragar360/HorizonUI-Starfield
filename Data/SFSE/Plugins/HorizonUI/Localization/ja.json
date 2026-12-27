@@ -2417,7 +2417,7 @@
     "here": "現在の前哨基地",
     "noCrew": "この条件に合うクルーはいません。",
     "capWait": "枠の数はゲームの配属画面に表示されます。",
-    "hint": "配属はゲームの画面を開きます。戻るで閉じます。",
+    "hint": "配置は Horizon のウィンドウを開きます。1 2 3 または Y で表示を切り替えます。戻るで閉じます。",
     "colName": "名前",
     "colAssign": "配属",
     "colSkills": "スキル",
@@ -2426,6 +2426,17 @@
     "cancel": "キャンセル",
     "noAssign": "空き枠のある配属先がありません。",
     "capBlock": "このクルーに必要な空き枠が足りません。",
-    "unassignAsk": "このクルーを現在の配属から外しますか？"
+    "unassignAsk": "このクルーを現在の配属から外しますか？",
+    "alreadyAssigned": "すでに配置済み",
+    "selected": "選択中",
+    "available": "利用可",
+    "unavailable": "利用不可",
+    "total": "合計",
+    "assigned": "配置済み",
+    "profile": "クループロフィール",
+    "confirmHint": "A / ENTER  決定",
+    "cancelHint": "B / ESC  キャンセル",
+    "commandBlock": "この枠を使うには指揮スキルが必要です。",
+    "status": "状態"
   }
 }

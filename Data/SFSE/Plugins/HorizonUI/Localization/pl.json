@@ -2416,7 +2416,7 @@
     "here": "BIEŻĄCA PLACÓWKA",
     "noCrew": "Nikt nie pasuje do tego filtra.",
     "capWait": "Liczba miejsc pojawia się w oknie przydziału gry.",
-    "hint": "PRZYDZIEL otwiera okno gry. WSTECZ zamyka.",
+    "hint": "PRZYDZIEL otwiera okno Horizon. 1 2 3 lub Y zmienia widok. WSTECZ zamyka.",
     "colName": "NAZWA",
     "colAssign": "PRZYDZIAŁ",
     "colSkills": "UMIEJĘTNOŚCI",
@@ -2425,6 +2425,17 @@
     "cancel": "ANULUJ",
     "noAssign": "Żaden przydział nie ma wolnego miejsca.",
     "capBlock": "Za mało wolnych miejsc dla tego członka załogi.",
-    "unassignAsk": "Zdjąć tego członka załogi z obecnego przydziału?"
+    "unassignAsk": "Zdjąć tego członka załogi z obecnego przydziału?",
+    "alreadyAssigned": "JUZ PRZYDZIELONO",
+    "selected": "WYBRANO",
+    "available": "DOSTEPNE",
+    "unavailable": "NIEDOSTEPNE",
+    "total": "RAZEM",
+    "assigned": "PRZYDZIELENI",
+    "profile": "PROFIL ZALOGI",
+    "confirmHint": "A / ENTER  POTWIERDZ",
+    "cancelHint": "B / ESC  ANULUJ",
+    "commandBlock": "Podnies umiejetnosc dowodzenia, aby uzyc tego miejsca.",
+    "status": "STATUS"
   }
 }

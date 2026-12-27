@@ -2416,7 +2416,7 @@
     "here": "AKTUELLER AUSSENPOSTEN",
     "noCrew": "Keine Crew passt zu diesem Filter.",
     "capWait": "Platzzahlen erscheinen im Zuweisungsfenster des Spiels.",
-    "hint": "ZUWEISEN öffnet das Spielfenster. ZURÜCK schließt.",
+    "hint": "ZUWEISEN oeffnet das Horizon-Fenster. 1 2 3 oder Y wechselt die Ansicht. ZURUECK schliesst.",
     "colName": "NAME",
     "colAssign": "ZUWEISUNG",
     "colSkills": "FÄHIGKEITEN",
@@ -2425,6 +2425,17 @@
     "cancel": "ABBRECHEN",
     "noAssign": "Keine Zuweisung hat einen freien Platz.",
     "capBlock": "Nicht genug freie Plätze für dieses Crewmitglied.",
-    "unassignAsk": "Dieses Crewmitglied von der aktuellen Zuweisung entfernen?"
+    "unassignAsk": "Dieses Crewmitglied von der aktuellen Zuweisung entfernen?",
+    "alreadyAssigned": "BEREITS ZUGEWIESEN",
+    "selected": "AUSGEWAEHLT",
+    "available": "VERFUEGBAR",
+    "unavailable": "NICHT VERFUEGBAR",
+    "total": "GESAMT",
+    "assigned": "ZUGEWIESEN",
+    "profile": "CREWPROFIL",
+    "confirmHint": "A / ENTER  BESTAETIGEN",
+    "cancelHint": "B / ESC  ABBRECHEN",
+    "commandBlock": "Befehlstalent erhoehen, um diesen Platz zu nutzen.",
+    "status": "STATUS"
   }
 }

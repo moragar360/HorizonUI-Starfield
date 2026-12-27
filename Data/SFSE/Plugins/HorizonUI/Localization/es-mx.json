@@ -2418,7 +2418,7 @@
     "here": "PUESTO ACTUAL",
     "noCrew": "Nadie coincide con este filtro.",
     "capWait": "Los lugares aparecen en la ventana de asignación del juego.",
-    "hint": "ASIGNAR abre la ventana del juego. ATRÁS cierra.",
+    "hint": "ASIGNAR abre la ventana Horizon. 1 2 3 o Y cambia la vista. ATRAS cierra.",
     "colName": "NOMBRE",
     "colAssign": "ASIGNACIÓN",
     "colSkills": "HABILIDADES",
@@ -2427,6 +2427,17 @@
     "cancel": "CANCELAR",
     "noAssign": "Ninguna asignación tiene un espacio libre.",
     "capBlock": "No hay suficientes espacios libres para este tripulante.",
-    "unassignAsk": "¿Quitar a este tripulante de su asignación actual?"
+    "unassignAsk": "¿Quitar a este tripulante de su asignación actual?",
+    "alreadyAssigned": "YA ASIGNADO",
+    "selected": "SELECCIONADO",
+    "available": "DISPONIBLE",
+    "unavailable": "NO DISPONIBLE",
+    "total": "TOTAL",
+    "assigned": "ASIGNADO",
+    "profile": "PERFIL DE TRIPULACION",
+    "confirmHint": "A / ENTER  CONFIRMAR",
+    "cancelHint": "B / ESC  CANCELAR",
+    "commandBlock": "Sube la habilidad de mando para usar este espacio.",
+    "status": "ESTADO"
   }
 }

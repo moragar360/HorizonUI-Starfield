@@ -7521,9 +7521,9 @@
          if(id == "crew")
          {
             var stC:Object = this.hz51ModState("crew_roster");
-            return [this.hz51ModRow("crew_roster", "Horizon crew roster with three views, a live 3D preview, and the game assign popup.", stC.inst ? "on" : ""),
+            return [this.hz51ModRow("crew_roster", "Horizon crew roster with three views, a crew profile, and a compact Horizon assign popup. The live 3D preview is omitted.", stC.inst ? "on" : ""),
                {"k":"_crewLook","l":"LOOK","t":"x","btn":"APPEARANCE","h":"SHARED","dis":true,"dv":true,"note":"Font, accent, colors, and opacity come from Appearance."},
-               {"k":"_crewSafe","l":"ASSIGNMENT","t":"x","btn":"NATIVE POPUP","h":"SAFETY","dis":true,"dv":true,"note":"Assign and Unassign still open the game popup."}];
+               {"k":"_crewSafe","l":"ASSIGNMENT","t":"x","btn":"NATIVE POPUP","h":"SAFETY","dis":true,"dv":true,"note":"Assign and Unassign open the Horizon popup. Native assignment events stay in place."}];
          }
          var stM:Object = this.hz51ModState("mission_log");
          return [this.hz51ModRow("mission_log", "Horizon Mission Log grouped by planet and system, with live search.", stM.inst ? "on" : ""),

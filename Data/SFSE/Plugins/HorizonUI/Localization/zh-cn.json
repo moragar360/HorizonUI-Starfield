@@ -2418,7 +2418,7 @@
     "here": "当前前哨站",
     "noCrew": "没有符合此筛选的船员。",
     "capWait": "席位数量会显示在游戏的分配窗口中。",
-    "hint": "分配会打开游戏窗口。返回可关闭。",
+    "hint": "分配会打开 Horizon 窗口。1 2 3 或 Y 切换视图。返回关闭。",
     "colName": "姓名",
     "colAssign": "分配",
     "colSkills": "技能",
@@ -2427,6 +2427,17 @@
     "cancel": "取消",
     "noAssign": "没有空余席位的分配目标。",
     "capBlock": "该船员所需的空余席位不足。",
-    "unassignAsk": "要将这名船员从当前分配中移除吗？"
+    "unassignAsk": "要将这名船员从当前分配中移除吗？",
+    "alreadyAssigned": "已分配",
+    "selected": "已选择",
+    "available": "可用",
+    "unavailable": "不可用",
+    "total": "总计",
+    "assigned": "已分配",
+    "profile": "船员档案",
+    "confirmHint": "A / ENTER  确认",
+    "cancelHint": "B / ESC  取消",
+    "commandBlock": "提升指挥技能后才能使用该席位。",
+    "status": "状态"
   }
 }

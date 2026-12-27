@@ -2416,7 +2416,7 @@
     "here": "CURRENT OUTPOST",
     "noCrew": "No crew match this filter.",
     "capWait": "Slot counts appear in the game assign popup.",
-    "hint": "ASSIGN opens the game popup. BACK closes.",
+    "hint": "ASSIGN opens the Horizon popup. 1 2 3 or Y switches views. BACK closes.",
     "colName": "NAME",
     "colAssign": "ASSIGNMENT",
     "colSkills": "SKILLS",
@@ -2425,6 +2425,17 @@
     "cancel": "CANCEL",
     "noAssign": "No assignment has a free slot.",
     "capBlock": "Not enough free slots for this crew member.",
-    "unassignAsk": "Remove this crew member from the current assignment?"
+    "unassignAsk": "Remove this crew member from the current assignment?",
+    "alreadyAssigned": "ALREADY ASSIGNED",
+    "selected": "SELECTED",
+    "available": "AVAILABLE",
+    "unavailable": "UNAVAILABLE",
+    "total": "TOTAL",
+    "assigned": "ASSIGNED",
+    "profile": "CREW PROFILE",
+    "confirmHint": "A / ENTER  CONFIRM",
+    "cancelHint": "B / ESC  CANCEL",
+    "commandBlock": "Raise command skill to use this slot.",
+    "status": "STATUS"
   }
 }

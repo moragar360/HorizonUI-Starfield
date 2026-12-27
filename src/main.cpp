@@ -213,6 +213,9 @@ namespace HZ
 	void ArmMissionLogMenu(RE::IMenu* a_menu);
 	void PushCrewOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this);
 	void ArmCrewMenu(RE::IMenu* a_menu);
+	void ArmCrewMenuOpen();
+	void ArmCrewAssignOpen();
+	void RestoreCrewAfterAssign();
 	void PushCrewAssignOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this);
 	void ArmCrewAssignMenu(RE::IMenu* a_menu);
 	void ClearL10nPendClosed(const RE::BSFixedString& a_name);
@@ -1218,8 +1221,16 @@ namespace HZ
 				}
 				// Close drops a module l10n stamp that never Advanced, so idle
 				// AdvanceFrame stays one relaxed load. Event path, not a poll.
+				if (a_event.opening) {
+					static const RE::BSFixedString* const s_crewOpen = [] { auto* n = new RE::BSFixedString{}; *n = "ShipCrewMenu"; return n; }();
+					static const RE::BSFixedString* const s_asgOpen = [] { auto* n = new RE::BSFixedString{}; *n = "ShipCrewAssignMenu"; return n; }();
+					if (a_event.menuName == *s_crewOpen) { try { ArmCrewMenuOpen(); } catch (...) {} }
+					if (a_event.menuName == *s_asgOpen) { try { ArmCrewAssignOpen(); } catch (...) {} }
+				}
 				if (!a_event.opening) {
 					try { ClearL10nPendClosed(a_event.menuName); } catch (...) {}
+					static const RE::BSFixedString* const s_asgClose = [] { auto* n = new RE::BSFixedString{}; *n = "ShipCrewAssignMenu"; return n; }();
+					if (a_event.menuName == *s_asgClose) { try { RestoreCrewAfterAssign(); } catch (...) {} }
 					// Mission Log close is the moment the active quest choice is final.
 					// Mark the snapshot dirty here so the next HUD-ready push rebuilds
 					// the tracked quest, trackedOff, and the local list. No poll.
@@ -3654,6 +3665,37 @@ namespace HZ
 			g_missionSnapPend.store(true, std::memory_order_release);
 		else
 			REX::WARN("mission log: snapshot push fail");
+	}
+
+	// Purpose: re-arm Crew live/style/snapshot when a cached ShipCrewMenu opens.
+	// MenuMovieCreated does not fire again for a cached movie, which left Search uncaptured.
+	// Flags only. No Scaleform Invoke. Author: Moragar. Last modified: 2026-12-26.
+	void ArmCrewMenuOpen()
+	{
+		g_crewMenuLive.store(true, std::memory_order_release);
+		g_crewSnapPend.store(true, std::memory_order_release);
+		g_crewSnapRetry.store(false, std::memory_order_release);
+		g_crewStylePend.store(true, std::memory_order_release);
+	}
+
+	// Purpose: Assign open releases Crew search so Confirm keys are not swallowed.
+	void ArmCrewAssignOpen()
+	{
+		g_assignMenuLive.store(true, std::memory_order_release);
+		g_assignStylePend.store(true, std::memory_order_release);
+		g_crewSearch.store(false, std::memory_order_release);
+		g_menuSearchRelease.store(true, std::memory_order_release);
+	}
+
+	// Purpose: after Assign closes, restore Crew live polling and drop leftover search capture.
+	void RestoreCrewAfterAssign()
+	{
+		auto ui = RE::UI::GetSingleton();
+		if (!ui || !ui->IsMenuOpen("ShipCrewMenu")) return;
+		g_crewMenuLive.store(true, std::memory_order_release);
+		g_crewStylePend.store(true, std::memory_order_release);
+		g_crewSearch.store(false, std::memory_order_release);
+		g_menuSearchRelease.store(true, std::memory_order_release);
 	}
 
 	// Purpose: arm one Crew snapshot Invoke on ShipCrewMenu's next AdvanceFrame.

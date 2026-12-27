@@ -2416,7 +2416,7 @@
     "here": "AVAMPOSTO ATTUALE",
     "noCrew": "Nessun membro corrisponde a questo filtro.",
     "capWait": "I posti compaiono nella finestra di assegnazione del gioco.",
-    "hint": "ASSEGNA apre la finestra del gioco. INDIETRO chiude.",
+    "hint": "ASSEGNA apre la finestra Horizon. 1 2 3 o Y cambia vista. INDIETRO chiude.",
     "colName": "NOME",
     "colAssign": "ASSEGNAZIONE",
     "colSkills": "ABILITÀ",
@@ -2425,6 +2425,17 @@
     "cancel": "ANNULLA",
     "noAssign": "Nessuna assegnazione ha un posto libero.",
     "capBlock": "Posti liberi insufficienti per questo membro.",
-    "unassignAsk": "Rimuovere questo membro dall'assegnazione attuale?"
+    "unassignAsk": "Rimuovere questo membro dall'assegnazione attuale?",
+    "alreadyAssigned": "GIA ASSEGNATO",
+    "selected": "SELEZIONATO",
+    "available": "DISPONIBILE",
+    "unavailable": "NON DISPONIBILE",
+    "total": "TOTALE",
+    "assigned": "ASSEGNATO",
+    "profile": "PROFILO EQUIPAGGIO",
+    "confirmHint": "A / INVIO  CONFERMA",
+    "cancelHint": "B / ESC  ANNULLA",
+    "commandBlock": "Aumenta l abilita di comando per usare questo slot.",
+    "status": "STATO"
   }
 }
