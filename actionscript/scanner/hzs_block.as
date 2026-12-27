@@ -2979,11 +2979,49 @@
          var rows:Array = m.rows as Array;
          var yy:Number = 46 + rows.length * 28;
          var ly:Number = m.lt || m.allFF ? yy + 12 : -1;
-         var by:Number = ly >= 0 ? yy + 38 : yy + 12;
          var bio:Boolean = m.hasFl || m.hasFa;
          var nk:int = (m.hasFl ? 1 : 0) + (m.hasFa ? 1 : 0);
          var extraH:Number = 0;
          var bioRows:Array = [];
+         // Left-to-find / all-found lines wrap on the card when a translation is wider than the inner width.
+         // English "9 FAUNA LEFT · 8 FLORA LEFT" still fits on one line, so that look stays. Measured at draw, not per frame.
+         var leftExtra:Number = 0;
+         var leftWrap:Boolean = false;
+         var leftAllWrap:Boolean = false;
+         var leftJoined:String = "";
+         var leftAll:Boolean = m.allFF && bio;
+         if(ly >= 0)
+         {
+            if(leftAll)
+            {
+               var allS:String = this.hzsCs("ALL FAUNA AND FLORA FOUND");
+               if(this.hzsTw(this.hzsT(this.hzsMeasSpr(),allS,0,ly,13,HZS_GRN,"sb",0.1)) > iw)
+               {
+                  var allT0:TextField = this.hzsT(p,allS,x0,ly,13,HZS_GRN,"sb",0.1,"l",1,iw,null,true);
+                  leftExtra = this.hzsTExtra(allT0,13);
+                  leftAllWrap = true;
+               }
+            }
+            else if(m.left != null && (m.left as Array).length > 0)
+            {
+               var leftW:Number = 0;
+               var lk:int = 0;
+               for each(var ls0:String in m.left)
+               {
+                  if(lk > 0) { leftW += 10 + this.hzsTw(this.hzsT(this.hzsMeasSpr(),String.fromCharCode(0xB7),0,ly,13,HZS_MUTED)) + 10; }
+                  leftW += this.hzsTw(this.hzsT(this.hzsMeasSpr(),ls0,0,ly,13,HZS_WHITE,"bd",0.1));
+                  lk++;
+               }
+               if(leftW > iw)
+               {
+                  leftJoined = (m.left as Array).join("  " + String.fromCharCode(0xB7) + "  ");
+                  var lt0:TextField = this.hzsT(p,leftJoined,x0,ly,13,HZS_WHITE,"bd",0.1,"l",1,iw,null,true);
+                  leftExtra = this.hzsTExtra(lt0,13);
+                  leftWrap = true;
+               }
+            }
+         }
+         var by:Number = (ly >= 0 ? yy + 38 : yy + 12) + leftExtra;
          if(bio)
          {
             var bl0:Number = by + 22;
@@ -3018,8 +3056,11 @@
          g.beginFill(0xFFFFFF,0.078); g.drawRect(x0,yy - 6,iw,1); g.endFill();
          if(ly >= 0)
          {
-            if(m.allFF && (m.hasFl || m.hasFa)) { this.hzsT(p,this.hzsCs("ALL FAUNA AND FLORA FOUND"),x0,ly,13,HZS_GRN,"sb",0.1); }
-            else
+            if(leftAll)
+            {
+               if(!leftAllWrap) { this.hzsT(p,this.hzsCs("ALL FAUNA AND FLORA FOUND"),x0,ly,13,HZS_GRN,"sb",0.1); }
+            }
+            else if(!leftWrap)
             {
                var e:Number = x0;
                var k:int = 0;
@@ -3167,11 +3208,12 @@
       {
          var g:* = p.graphics;
          var yy:Number = y;
-         // 0.42.0.4: the rarity column fits the widest label shown (96 - 130; the 13 px floor makes it wider at small sizes)
+         // 0.42.0.4: the rarity column fits the widest label shown (96 - 140; the 13 px floor makes it wider at small sizes)
+         // 140 keeps German UNGEWÖHNLICH readable at TextScale 1.15. English labels stay inside the old 96 px floor.
          var col:Number = 96;
          var probe:Sprite = this.hzsMeasSpr();
          for each(var r0:Object in res) { var ri0:int = int(r0.r); col = Math.max(col,Math.ceil(this.hzsTw(this.hzsT(probe,this.hzsCs(ri0 < 0 ? "SPECIAL" : String(HZS_RAR_N[ri0])),0,0,13,HZS_WHITE,"sb",0.08))) + 10); }
-         col = Math.min(130,col);
+         col = Math.min(140,col);
          for each(var r:Object in res)
          {
             var ri:int = int(r.r);
@@ -3281,10 +3323,23 @@
          if(m.note != null)
          {
             var noteCy:Number = 26 + shift;
-            var noteH:Number = Math.max(52,Math.round(noteCy + this.hzsTOne(13) / 2 + 10));
+            var pLab:String = this.hzsCs("PERSON");
+            var pTw:Number = this.hzsTw(this.hzsT(this.hzsMeasSpr(),pLab,0,noteCy,13,acc,"sb",0.1));
+            var noteMax:Number = Math.max(72,iw - pTw - 16);
+            var noteStr:String = String(m.note);
+            var nTw:Number = this.hzsTw(this.hzsT(this.hzsMeasSpr(),noteStr,0,noteCy,13,HZS_LABEL,"rg",0.02));
+            // One line stays the English look. A longer translation wraps onto the next line instead of chopping with "...".
+            var wrapNote:Boolean = nTw > noteMax;
+            var nExtra:Number = 0;
+            if(wrapNote)
+            {
+               nExtra = this.hzsTExtra(this.hzsT(this.hzsMeasSpr(),noteStr,0,noteCy,13,HZS_LABEL,"rg",0.02,"l",1,iw,null,true),13);
+            }
+            var noteH:Number = wrapNote ? Math.max(52,Math.round(noteCy + this.hzsTOne(13) + 8 + this.hzsTOne(13) + nExtra + 10)) : Math.max(52,Math.round(noteCy + this.hzsTOne(13) / 2 + 10));
             this.hzsCard(g,w,noteH,HZS_R_STRIP,-1,acc,100 / 255);
-            this.hzsT(p,this.hzsCs("PERSON"),x0,noteCy,13,acc,"sb",0.1);
-            this.hzsT(p,String(m.note),w - HZS_PAD,noteCy,13,HZS_LABEL,"rg",0.02,"r",1,iw - 70);
+            this.hzsT(p,pLab,x0,noteCy,13,acc,"sb",0.1);
+            if(wrapNote) { this.hzsT(p,noteStr,x0,noteCy + this.hzsTOne(13),13,HZS_LABEL,"rg",0.02,"l",1,iw,null,true); }
+            else { this.hzsT(p,noteStr,w - HZS_PAD,noteCy,13,HZS_LABEL,"rg",0.02,"r",1,noteMax); }
             return [w,noteH];
          }
          var yy:Number = 46 + shift + rows.length * 32;
@@ -3314,7 +3369,13 @@
          {
             if(int(b.acc) == 1)
             {
-               this.hzsT(p,this.hzsCs("BOUNTY ACCEPTED"),x0,by,14,HZS_AMB,"bd",0.12);
+               var bMax:Number = iw;
+               if(String(b.amt).length > 0)
+               {
+                  var amtP:TextField = this.hzsT(this.hzsMeasSpr(),String(b.amt),0,by,15,HZS_AMB,"sb",0.04,"l");
+                  bMax = Math.max(72,iw - this.hzsTw(amtP) - 12);
+               }
+               this.hzsT(p,this.hzsCs("BOUNTY ACCEPTED"),x0,by,14,HZS_AMB,"bd",0.12,"l",1,bMax);
                if(String(b.amt).length > 0) { this.hzsT(p,String(b.amt),w - HZS_PAD,by,15,HZS_AMB,"sb",0.04,"r"); }
             }
             else

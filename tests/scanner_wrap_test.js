@@ -168,6 +168,8 @@ function drawHost(names) {
 		if (right != null && String(right).length > 0) { this.hzsT(p, String(right), x + w, cy, 13, 0x96A6AE, "sb", 0.06, "r"); }
 	};
 	h.hzsBiomeWord = function () { return "ok"; };
+	h.hzsMeasSpr = function () { return new Sprite(); };
+	h.hzsTw = function (t) { return t ? t.textWidth : 0; };
 	return h;
 }
 function tfs(p) { return p.kids.filter((k) => k.__tf); }
@@ -239,6 +241,22 @@ function cardH(p) { const c = p.graphics.ops.find((o) => o[0] === "card"); retur
 }
 
 {
+	const h = drawHost(["hzsDBio"]);
+	const shortP = new Sprite();
+	h.hzsTPBegin(shortP);
+	const shortWh = h.hzsDBio(shortP, { rows: [["FAUNA", "fauna", 0, 9]], hasFl: true, hasFa: true, bfl: false, bfa: false, flc: 0, fac: 0, tot: 0, mx: 17, fl: 0, left: ["9 FAUNA LEFT", "8 FLORA LEFT"], allFF: false, lt: true });
+	h.hzsTPEnd();
+	const longLeft = "9 VERBLEIBENDE FAUNA XXXXXXXXXX";
+	const longP = new Sprite();
+	h.hzsTPBegin(longP);
+	const longWh = h.hzsDBio(longP, { rows: [["FAUNA", "fauna", 0, 9]], hasFl: true, hasFa: true, bfl: false, bfa: false, flc: 0, fac: 0, tot: 0, mx: 17, fl: 0, left: [longLeft, "8 VERBLEIBENDE FLORA XXXXXXXXXX"], allFF: false, lt: true });
+	h.hzsTPEnd();
+	const joined = tfs(longP).find((t) => String(t._text).indexOf(longLeft) >= 0);
+	expect(joined && joined.wordWrap === true && joined._text.indexOf("...") < 0, "an oversized BIOSCAN left-to-find line wraps whole");
+	expect(longWh[1] >= shortWh[1], "BIOSCAN card keeps or grows its height when the left-to-find line wraps");
+}
+
+{
 	const h = drawHost(["hzsResRows"]);
 	const p = new Sprite();
 	h.hzsTPBegin(p);
@@ -278,6 +296,8 @@ function cardH(p) { const c = p.graphics.ops.find((o) => o[0] === "card"); retur
 	const h = host(T.concat(["hzsBlock", "hzsCard", "hzsDSocial", "hzsDInfo"]));
 	h.hzsCs = (s) => s;
 	h.hzsOpacity = () => 0.9;
+	h.hzsMeasSpr = function () { return new Sprite(); };
+	h.hzsTw = function (t) { return t ? t.textWidth : 0; };
 	const note = "No bounty  ·  no social skill to use";
 	const bare = new Sprite();
 	const bareWh = h.hzsDSocial(bare, { note: note, rows: [], b: null });
@@ -293,6 +313,12 @@ function cardH(p) { const c = p.graphics.ops.find((o) => o[0] === "card"); retur
 	expect(nameTf && nameTf.wordWrap === true && nameTf.numLines > 1, "a long person name wraps on the person card");
 	expect(person && shortPerson && person.y > shortPerson.y && longWh[1] > shortWh[1], "the PERSON row and the card move down with the wrapped name");
 	expect(person.y + 2 >= nameTf.y + h.hzsBlock(nameTf, 15), "PERSON starts under the measured name, not on the second line");
+	const longNote = "KEIN KOPFGELD  ·  KEINE SOZIALFERTIGKEIT NUTZBAR UND NOCH MEHR TEXT";
+	const noteP = new Sprite();
+	const noteWh = h.hzsDSocial(noteP, { note: longNote, rows: [], b: null });
+	const noteTf = tfs(noteP).find((t) => t._text === longNote);
+	expect(noteTf && noteTf.wordWrap === true && noteTf._text.indexOf("...") < 0, "a long person note wraps whole instead of chopping with ...");
+	expect(noteWh[1] > 52, "the person note card grows when the status line wraps");
 	const floraA = new Sprite();
 	const floraB = new Sprite();
 	h.hzsDInfo(floraA, { n: "Moss", temp: "Docile", lines: ["Fiber"], hv: "", rar: "" });

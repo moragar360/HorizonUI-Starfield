@@ -465,7 +465,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                g.endFill();
             }
             var labX:Number = r.dis ? x0 + 32 : x0 + 16;
-            var ctrlReserve:Number = r.t == "z" ? HZ51_Z_RESERVE : 220;
+            // Toggle rows only need the 42 px switch. The old 220 px reserve clipped
+            // translated titles at the 1000 px window floor. English titles stay put.
+            var ctrlReserve:Number = r.t == "z" ? HZ51_Z_RESERVE : (r.t == "b" ? HZ51_SW_W + 22 : 220);
             var labW:Number = Math.max(80, boxW - ctrlReserve);
             var lb35:TextField = this.hz51T(b,String(r.l),labX,y + 6,labW,HZ51_TITLE_PX,"bd",uint(T.txt),0.8);
             this.hzSetHits.push({"id":"row" + i,"x":x0,"y":y,"w":boxW,"h":HZ51_ROW});
