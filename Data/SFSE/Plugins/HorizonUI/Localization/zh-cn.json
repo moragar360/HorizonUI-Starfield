@@ -18,7 +18,8 @@
       "appearance": "外观",
       "scanner": "扫描仪",
       "comms": "通讯",
-      "system": "系统"
+      "system": "系统",
+      "menus": "菜单"
     },
     "chrome": {
       "settingDetails": "设置详情",
@@ -2379,5 +2380,40 @@
     "unknown": "未知地点",
     "offPlanet": "其他行星",
     "catUnclassified": "未分类"
+  },
+  "crew": {
+    "title": "船员名册",
+    "subtitle": "名册  ·  看板  ·  技能",
+    "viewRoster": "名册",
+    "viewBoard": "看板",
+    "viewMatrix": "技能",
+    "filtAll": "全部",
+    "filtShip": "飞船",
+    "filtCurrent": "当前前哨站",
+    "filtOutpost": "前哨站",
+    "filtUnassigned": "未分配",
+    "search": "搜索船员、技能、分配...",
+    "columns": "列",
+    "unassigned": "未分配",
+    "companion": "同伴",
+    "elite": "精英",
+    "crew": "船员",
+    "unknown": "未知",
+    "detail": "船员详情",
+    "skills": "技能",
+    "rank": "等级",
+    "active": "生效",
+    "inactive": "未生效",
+    "preview": "3D预览",
+    "assign": "分配",
+    "unassign": "取消分配",
+    "slotCost": "席位",
+    "free": "空余",
+    "new": "新",
+    "locked": "无法重新分配",
+    "here": "当前前哨站",
+    "noCrew": "没有符合此筛选的船员。",
+    "capWait": "席位数量会显示在游戏的分配窗口中。",
+    "hint": "分配会打开游戏窗口。返回可关闭。"
   }
 }

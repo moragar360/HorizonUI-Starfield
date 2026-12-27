@@ -5,7 +5,8 @@
       "appearance": "DARSTELLUNG",
       "scanner": "SCANNER",
       "comms": "KOMMUNIKATION",
-      "system": "SYSTEM"
+      "system": "SYSTEM",
+      "menus": "MENÜS"
     },
     "chrome": {
       "settingDetails": "EINSTELLUNGSDETAILS",
@@ -2377,5 +2378,40 @@
     "unknown": "UNBEKANNTER ORT",
     "offPlanet": "ANDERER PLANET",
     "catUnclassified": "OHNE KATEGORIE"
+  },
+  "crew": {
+    "title": "CREWLISTE",
+    "subtitle": "LISTE  ·  TAFEL  ·  MATRIX",
+    "viewRoster": "LISTE",
+    "viewBoard": "TAFEL",
+    "viewMatrix": "MATRIX",
+    "filtAll": "ALLE",
+    "filtShip": "SCHIFF",
+    "filtCurrent": "AKTUELLER AUSSENPOSTEN",
+    "filtOutpost": "AUSSENPOSTEN",
+    "filtUnassigned": "NICHT ZUGEWIESEN",
+    "search": "Crew, Skills, Zuweisungen suchen...",
+    "columns": "SPALTEN",
+    "unassigned": "NICHT ZUGEWIESEN",
+    "companion": "BEGLEITER",
+    "elite": "ELITE",
+    "crew": "CREW",
+    "unknown": "UNBEKANNT",
+    "detail": "CREWDETAILS",
+    "skills": "SKILLS",
+    "rank": "RANG",
+    "active": "AKTIV",
+    "inactive": "INAKTIV",
+    "preview": "LIVE-VORSCHAU",
+    "assign": "ZUWEISEN",
+    "unassign": "ENTFERNEN",
+    "slotCost": "PLÄTZE",
+    "free": "FREI",
+    "new": "NEU",
+    "locked": "ZUWEISUNG GESPERRT",
+    "here": "AKTUELLER AUSSENPOSTEN",
+    "noCrew": "Keine Crew passt zu diesem Filter.",
+    "capWait": "Platzzahlen erscheinen im Zuweisungsfenster des Spiels.",
+    "hint": "ZUWEISEN öffnet das Spielfenster. ZURÜCK schließt."
   }
 }

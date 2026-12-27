@@ -16,7 +16,8 @@
       "appearance": "APPEARANCE",
       "scanner": "SCANNER",
       "comms": "COMMS",
-      "system": "SYSTEM"
+      "system": "SYSTEM",
+      "menus": "MENUS"
     },
     "chrome": {
       "settingDetails": "SETTING DETAILS",
@@ -2377,5 +2378,40 @@
     "unknown": "UNKNOWN LOCATION",
     "offPlanet": "OFF PLANET",
     "catUnclassified": "UNCLASSIFIED"
+  },
+  "crew": {
+    "title": "CREW ROSTER",
+    "subtitle": "ROSTER  ·  BOARD  ·  MATRIX",
+    "viewRoster": "ROSTER",
+    "viewBoard": "BOARD",
+    "viewMatrix": "MATRIX",
+    "filtAll": "ALL",
+    "filtShip": "SHIP",
+    "filtCurrent": "CURRENT OUTPOST",
+    "filtOutpost": "OUTPOST",
+    "filtUnassigned": "UNASSIGNED",
+    "search": "Search crew, skills, assignments...",
+    "columns": "COLUMNS",
+    "unassigned": "UNASSIGNED",
+    "companion": "COMPANION",
+    "elite": "ELITE",
+    "crew": "CREW",
+    "unknown": "UNKNOWN",
+    "detail": "CREW DETAIL",
+    "skills": "SKILLS",
+    "rank": "RANK",
+    "active": "ACTIVE",
+    "inactive": "INACTIVE",
+    "preview": "LIVE PREVIEW",
+    "assign": "ASSIGN",
+    "unassign": "UNASSIGN",
+    "slotCost": "SLOTS",
+    "free": "FREE",
+    "new": "NEW",
+    "locked": "REASSIGN DISABLED",
+    "here": "CURRENT OUTPOST",
+    "noCrew": "No crew match this filter.",
+    "capWait": "Slot counts appear in the game assign popup.",
+    "hint": "ASSIGN opens the game popup. BACK closes."
   }
 }

@@ -16,7 +16,8 @@
       "appearance": "WYGLĄD",
       "scanner": "SKANER",
       "comms": "KOMUNIKACJA",
-      "system": "SYSTEM"
+      "system": "SYSTEM",
+      "menus": "MENU"
     },
     "chrome": {
       "settingDetails": "SZCZEGÓŁY USTAWIENIA",
@@ -2377,5 +2378,40 @@
     "unknown": "NIEZNANA LOKALIZACJA",
     "offPlanet": "POZA PLANETA",
     "catUnclassified": "NIESKLASYFIKOWANE"
+  },
+  "crew": {
+    "title": "ZAŁOGA",
+    "subtitle": "LISTA  ·  TABLICA  ·  MACIERZ",
+    "viewRoster": "LISTA",
+    "viewBoard": "TABLICA",
+    "viewMatrix": "MACIERZ",
+    "filtAll": "WSZYSCY",
+    "filtShip": "STATEK",
+    "filtCurrent": "BIEŻĄCA PLACÓWKA",
+    "filtOutpost": "PLACÓWKA",
+    "filtUnassigned": "NIEPRZYDZIELENI",
+    "search": "Szukaj załogi, umiejętności, przydziałów...",
+    "columns": "KOLUMNY",
+    "unassigned": "NIEPRZYDZIELONY",
+    "companion": "TOWARZYSZ",
+    "elite": "ELITA",
+    "crew": "ZAŁOGA",
+    "unknown": "NIEZNANY",
+    "detail": "SZCZEGÓŁY",
+    "skills": "UMIEJĘTNOŚCI",
+    "rank": "RANGA",
+    "active": "AKTYWNA",
+    "inactive": "NIEAKTYWNA",
+    "preview": "PODGLĄD 3D",
+    "assign": "PRZYDZIEL",
+    "unassign": "USUŃ",
+    "slotCost": "MIEJSCA",
+    "free": "WOLNE",
+    "new": "NOWY",
+    "locked": "PRZYDZIAŁ ZABLOKOWANY",
+    "here": "BIEŻĄCA PLACÓWKA",
+    "noCrew": "Nikt nie pasuje do tego filtra.",
+    "capWait": "Liczba miejsc pojawia się w oknie przydziału gry.",
+    "hint": "PRZYDZIEL otwiera okno gry. WSTECZ zamyka."
   }
 }

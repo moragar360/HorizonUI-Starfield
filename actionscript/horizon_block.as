@@ -3657,6 +3657,11 @@
          if(op > 100) { op = 100; }
          return this.hzHex(int(this.HZ_ACCENT)).substr(1) + "|" + this.hzHex(int(this.hzCardFill())).substr(1) + "|" + String(op) + "|" + face;
       }
+      // Purpose: Crew roster style from the live HUD settings. Same shape as Mission Log.
+      public function hzCrewStyle() : String
+      {
+         return this.hzMissionLogStyle();
+      }
       public function hzSetQuestTitle(name:String) : void
       {
          var next:String = name != null ? name : "";
@@ -5354,7 +5359,7 @@
       private var hzSetSaveText:String = "";
       private var HZ_SET_W:Number = 1260;   // width cap; height 726. hz51Fit never grows past this so HUD side cards stay visible
       private var HZ_SET_H:Number = 726;
-      private static const HZ_SET_TABS:Array = ["CARDS","APPEARANCE","SCANNER","COMMS","SYSTEM"];   // Settings 2.0
+      private static const HZ_SET_TABS:Array = ["CARDS","APPEARANCE","SCANNER","COMMS","MENUS","SYSTEM"];   // Settings 2.0
       private static const HZ_SET_KEYS:Array = ["F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12","Insert","Home","End","PageUp","PageDown"];
       private static const HZ_QM_NAMED:Array = ["F1","F2","F3","F4","F5","F6","F7","F8","F9","F10","F11","F12","Insert","Home","End","PageUp","PageDown"];
       private var hzQmCap:String = "";       // QuickMenuKeyN while capturing the next key; "" = off
@@ -6319,6 +6324,7 @@
          if(tab == 1) { return [{"g":"LOOK","items":[{"id":"col","l":"COLORS","s":"Accent · Card background"},{"id":"pan","l":"PANELS","s":"Opacity · Background % · Shadow"},{"id":"typ","l":"TYPOGRAPHY","s":"Font · Size · Tone"}]},{"g":"PLACE","items":[{"id":"siz","l":"SIZE & PLACEMENT","s":"HUD scale · Margin · Pixel snap"}]},{"g":"MOTION","items":[{"id":"mot","l":"MOTION & FADING","s":"Smooth bars · Fade · Combat dim"}]},{"g":"CLOCKS","items":[{"id":"clk","l":"CLOCKS & UNITS","s":"Planet time · 12/24 · Temperature"}]}]; }
          if(tab == 2) { return [{"g":"SCANNER","items":[{"id":"ov","l":"OVERVIEW","s":"Module · Layout · Reach"},{"id":"hud","l":"HUD","s":"What stays while you scan"},{"id":"tl","l":"TOOLS","s":"Mode pill · Hints · Outlines"}]},{"g":"FINDINGS","items":[{"id":"sig","l":"SIGNALS","s":"Signals · Compass · World tags"},{"id":"sv","l":"SURVEY","s":"Planet · Bioscan · Traits"}]},{"g":"LOOK","items":[{"id":"pop","l":"POPUPS","s":"Quest and trait popups"},{"id":"ap","l":"APPEARANCE","s":"Colors · Font · Distance"}]}]; }
          if(tab == 3) { return [{"g":"CONVERSATION","items":[{"id":"sub","l":"SUBTITLES","s":"Lines · Size · Card"},{"id":"spk","l":"SPEAKER","s":"Name · Color · Card"},{"id":"dly","l":"DIALOGUE LAYOUT","s":"List · Size · Offset"},{"id":"dlap","l":"DIALOGUE APPEARANCE","s":"Font · Colors · Panel"},{"id":"prs","l":"CHOICES & PERSUASION","s":"Already-said · Tags · Meter"},{"id":"inp","l":"INPUT & HINTS","s":"Keys · Wheel · Bar"}]},{"g":"ALERTS","items":[{"id":"mst","l":"MISSION TOASTS & REACTIONS","s":"Quest banner and companion lines"}]},{"g":"MODULE","items":[{"id":"cmp","l":"COMPATIBILITY","s":"Auto-pause · Conflicts · Use Horizon"}]}]; }
+         if(tab == 4) { return [{"g":"MENUS","items":[{"id":"mlog","l":"MISSION LOG","s":"Planet groups · Search · Look from Appearance"},{"id":"crew","l":"CREW","s":"Roster · Board · Matrix · Native assign"}]}]; }
          return [{"g":"SETUP","items":[{"id":"pr","l":"PRESETS","s":"Select · Apply · Save"},{"id":"mod","l":"MODULES","s":"Enabled · Paused · Missing"}]},{"g":"DATA","items":[{"id":"ml","l":"MESSAGE LOG","s":"Record · History · Open"}]},{"g":"SESSION","items":[{"id":"loc","l":"LANGUAGE / LOCALIZATION","s":"Detected language · Override"},{"id":"ctl","l":"CONTROLS & WINDOW","s":"Menu key · Opacity"},{"id":"bak","l":"BACKUP & RESET","s":"Backup · scoped resets"},{"id":"dg","l":"DIAGNOSTICS","s":"Debug overlay"}]}];
       }
       private function hz51Pages(tab:int) : Array
@@ -6950,6 +6956,20 @@
             if(!st.inst) { st.why = "Install it from the Horizon UI installer."; }
             return st;
          }
+         if(id == "mission_log")
+         {
+            st.inst = this.hz30Mod["mission_log"] === 1;
+            st.on = st.inst;
+            if(!st.inst) { st.why = "Install it from the Horizon UI installer."; }
+            return st;
+         }
+         if(id == "crew_roster")
+         {
+            st.inst = this.hz30Mod["crew_roster"] === 1;
+            st.on = st.inst;
+            if(!st.inst) { st.why = "Install it from the Horizon UI installer."; }
+            return st;
+         }
          st.inst = this.hzMsglogModule() == 1;
          st.on = st.inst;
          if(!st.inst) { st.why = "Install it from the Horizon UI installer."; }
@@ -7015,6 +7035,7 @@
             else if(tab == 1) { rows = this.hz51Appear(id); }
             else if(tab == 2) { rows = this.hz51Scan(id); }
             else if(tab == 3) { rows = this.hz51Comms(id); }
+            else if(tab == 4) { rows = this.hz51Menus(id); }
             else { rows = this.hz51System(id); }
          }
          catch(eRows:Error)
@@ -7487,6 +7508,20 @@
          if(id == "inp" && rows.length > 0) { rows[0].h = "INPUT & HINTS"; }
          return this.hz51WrapMod(rows, "comms", miss);
       }
+      // Purpose: F11 MENUS pages for Mission Log and Crew. Look stays on APPEARANCE.
+      private function hz51Menus(id:String) : Array
+      {
+         if(id == "crew")
+         {
+            var stC:Object = this.hz51ModState("crew_roster");
+            return [this.hz51ModRow("crew_roster", "Horizon crew roster with three views, a live 3D preview, and the game assign popup.", stC.inst ? "on" : ""),
+               {"k":"_crewLook","l":"LOOK","t":"x","btn":"APPEARANCE","h":"SHARED","dis":true,"dv":true,"note":"Font, accent, colors, and opacity come from Appearance."},
+               {"k":"_crewSafe","l":"ASSIGNMENT","t":"x","btn":"NATIVE POPUP","h":"SAFETY","dis":true,"dv":true,"note":"Assign and Unassign still open the game popup."}];
+         }
+         var stM:Object = this.hz51ModState("mission_log");
+         return [this.hz51ModRow("mission_log", "Horizon Mission Log grouped by planet and system, with live search.", stM.inst ? "on" : ""),
+            {"k":"_mlogLook","l":"LOOK","t":"x","btn":"APPEARANCE","h":"SHARED","dis":true,"dv":true,"note":"Font, accent, colors, and opacity come from Appearance."}];
+      }
       private function hz51System(id:String) : Array
       {
          if(id == "pr")
@@ -7557,7 +7592,9 @@
             {"id":"comms_dialogue","l":"COMMS DIALOGUE","d":"Horizon dialogue list. Off leaves the game's dialogue menu.","swk":"Dialogue"},
             {"id":"scanner","l":"SCANNER","d":"Horizon hand scanner panels, signals, and survey."},
             {"id":"scope","l":"SCOPE","d":"Hold-breath chip while you aim down a scope."},
-            {"id":"msglog","l":"NOTIFICATIONS","d":"Message Log recording. Record on/off lives on the Message Log page."}
+            {"id":"msglog","l":"NOTIFICATIONS","d":"Message Log recording. Record on/off lives on the Message Log page."},
+            {"id":"mission_log","l":"MISSION LOG","d":"Horizon Mission Log. Install-only. Look lives on Appearance."},
+            {"id":"crew_roster","l":"CREW ROSTER","d":"Horizon crew roster. Install-only. Assign still uses the game popup."}
          ];
          var rows:Array = [{"k":"_dirinst","l":"INSTALLED, ENABLED, AND VISIBLE","t":"x","btn":"—","h":"STATUS DIRECTORY","dis":true,"dv":true}];
          rows.push(this.hz51Goto("_goto_showwhen","SHOW WHEN",0,this.hz51PageIndex(0,"sta"),"VitalsRule","RELATED"));
@@ -27896,7 +27933,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // URLLoader on the same relative path base the HUD already reads HorizonUI.ini from; a missing file / folder
       // only raises IOErrorEvent (caught). State: undefined/-1 checking, 0 absent, 1 present. Re-probed on every F11
       // open so an install / uninstall shows without restarting.
-      private static const HZ30_MODS:Array = ["scanner","comms","font","comms_dialogue","es","edi","edi2","scope","notifications","quickmenu"];   // 0.43.4: + quickmenu.marker (optional Quick Menu module)
+      private static const HZ30_MODS:Array = ["scanner","comms","font","comms_dialogue","es","edi","edi2","scope","notifications","quickmenu","mission_log","crew_roster"];   // 0.45.0: Mission Log and Crew Roster markers
       private var hz30Mod:Object = {};
       private var hz30ModLdr:Object = {};
       private var hz30ModT0:Number = 0;

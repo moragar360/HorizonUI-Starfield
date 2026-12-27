@@ -62,7 +62,7 @@ function dummyFrom(src, name) {
 }
 
 const HZ_RULE_NAMES = ["ALWAYS","COMBAT ONLY","HIDE IN SHIP","WEAPON DRAWN ONLY","IN USE / NOT FULL","WHEN NOT FULL (HP/O2)","ONLY WHEN AFFLICTED","ON XP / LEVEL / CREDITS","WHEN OVERWEIGHT","XP / LEVEL OR OVERWEIGHT"];
-const HZ_SET_TABS = ["CARDS","APPEARANCE","SCANNER","COMMS","SYSTEM"];
+const HZ_SET_TABS = ["CARDS","APPEARANCE","SCANNER","COMMS","MENUS","SYSTEM"];
 const HZ_FONT_NAMES = ["EXO 2","ROBOTO","GAME FONT","GAME FONT (SEMIBOLD)"];
 const HZ_FONT_IDS = [1,2,0,3];
 const HZ_FONT_FAM_IDS = ["Exo2","Saira","HorizonStellar","Titillium","HorizonAerospace"];
@@ -180,7 +180,7 @@ for (const n of [
 	"hz51Copy","hz51CopyArr","hzRingPal","hzRingNames","hzAccentOf","hz51ByKey","hz51Pick","hz51Help","hz51HelpMore","hz51HelpKey","hz51HelpOf","hz51Line","hz51On","hz51Mute","hz51Finish","hz51FbLog",
 	"hz51RuleRow","hz51Card","hz51AddCard","hz51Goto","hz51Unavail","hz51ModRow","hz51WrapMod","hz51ModState","hz51ModBadge",
 	"hz51Modules","hz51Msglog","hz51Quick","hz51Fallback","hz51Cards","hz51Appear","hz51Scan","hz51Comms","hz51CommsMap",
-	"hz51System","hz51Side","hz51Pages","hz51PageIndex","hz51PageClamp","hz51Rows","hz51Crumb",
+	"hz51System","hz51Menus","hz51Side","hz51Pages","hz51PageIndex","hz51PageClamp","hz51Rows","hz51Crumb",
 	"hz51LangName","hz51LangOpts","hzExo2Can","hz51Exo2Text","hz51Exo2Arr","hz51LangCode"
 ]) {
 	bind(host, n);
@@ -188,7 +188,7 @@ for (const n of [
 
 const pageRows = [];
 const keyMap = {};
-for (let tab = 0; tab < 5; tab++) {
+for (let tab = 0; tab < 6; tab++) {
 	const pages = host.hz51Pages(tab);
 	for (let p = 0; p < pages.length; p++) {
 		const id = String(pages[p].id);
@@ -272,7 +272,7 @@ for (const k of [...oldKeys].sort()) {
 expect(missing.length === 0, "every old F11 setting key maps to a Settings 2.0 row" + (missing.length ? (" missing: " + missing.join(", ")) : ""));
 expect(dupes.length === 0, "no old F11 key maps to two Settings 2.0 rows" + (dupes.length ? (" dupes: " + dupes.join("; ")) : ""));
 expect(keyMap.Compact === undefined, "Compact Mode stays in the header, not a list row");
-expect(pageRows.length === 36, "audit walked all 36 sidebar pages (found " + pageRows.length + ")");
+expect(pageRows.length === 38, "audit walked all 38 sidebar pages (found " + pageRows.length + ")");
 
 console.log("--- page row counts ---");
 for (const p of pageRows) {

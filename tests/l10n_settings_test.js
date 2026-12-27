@@ -28,7 +28,7 @@ function fnText(src, name) {
 	throw new Error("unbalanced " + name);
 }
 
-expect(/HZ_SET_TABS:Array = \["CARDS","APPEARANCE","SCANNER","COMMS","SYSTEM"\]/.test(as), "five tabs are unchanged");
+expect(/HZ_SET_TABS:Array = \["CARDS","APPEARANCE","SCANNER","COMMS","MENUS","SYSTEM"\]/.test(as), "six tabs include MENUS before SYSTEM");
 const side = fnText(as, "hz51Side").body;
 expect(/LANGUAGE \/ LOCALIZATION/.test(side), "SYSTEM sidebar has Language / Localization");
 expect(/id":"loc"/.test(side) && /Detected language/.test(side), "Language page id is loc with a detected-language blurb");

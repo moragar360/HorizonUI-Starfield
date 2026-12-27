@@ -16,7 +16,8 @@
       "appearance": "APARÊNCIA",
       "scanner": "ESCÂNER",
       "comms": "COMUNICAÇÕES",
-      "system": "SISTEMA"
+      "system": "SISTEMA",
+      "menus": "MENUS"
     },
     "chrome": {
       "settingDetails": "DETALHES DO AJUSTE",
@@ -2377,5 +2378,40 @@
     "unknown": "LOCAL DESCONHECIDO",
     "offPlanet": "FORA DO PLANETA",
     "catUnclassified": "SEM CATEGORIA"
+  },
+  "crew": {
+    "title": "TRIPULAÇÃO",
+    "subtitle": "LISTA  ·  QUADRO  ·  MATRIZ",
+    "viewRoster": "LISTA",
+    "viewBoard": "QUADRO",
+    "viewMatrix": "MATRIZ",
+    "filtAll": "TODOS",
+    "filtShip": "NAVE",
+    "filtCurrent": "POSTO ATUAL",
+    "filtOutpost": "POSTO",
+    "filtUnassigned": "SEM FUNÇÃO",
+    "search": "Buscar tripulação, perícias, funções...",
+    "columns": "COLUNAS",
+    "unassigned": "SEM FUNÇÃO",
+    "companion": "COMPANHEIRO",
+    "elite": "ELITE",
+    "crew": "TRIPULAÇÃO",
+    "unknown": "DESCONHECIDO",
+    "detail": "DETALHE",
+    "skills": "PERÍCIAS",
+    "rank": "NÍVEL",
+    "active": "ATIVA",
+    "inactive": "INATIVA",
+    "preview": "VISUAL 3D",
+    "assign": "DESIGNAR",
+    "unassign": "REMOVER",
+    "slotCost": "VAGAS",
+    "free": "LIVRES",
+    "new": "NOVO",
+    "locked": "REDESIGNAÇÃO BLOQUEADA",
+    "here": "POSTO ATUAL",
+    "noCrew": "Ninguém corresponde a este filtro.",
+    "capWait": "As vagas aparecem na janela de designação do jogo.",
+    "hint": "DESIGNAR abre a janela do jogo. VOLTAR fecha."
   }
 }

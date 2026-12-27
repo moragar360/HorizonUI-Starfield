@@ -16,7 +16,8 @@
       "appearance": "ASPETTO",
       "scanner": "SCANNER",
       "comms": "COMUNICAZIONI",
-      "system": "SISTEMA"
+      "system": "SISTEMA",
+      "menus": "MENU"
     },
     "chrome": {
       "settingDetails": "DETTAGLI IMPOSTAZIONE",
@@ -2377,5 +2378,40 @@
     "unknown": "LUOGO SCONOSCIUTO",
     "offPlanet": "FUORI PIANETA",
     "catUnclassified": "NON CLASSIFICATO"
+  },
+  "crew": {
+    "title": "EQUIPAGGIO",
+    "subtitle": "ELENCO  ·  BACHECA  ·  MATRICE",
+    "viewRoster": "ELENCO",
+    "viewBoard": "BACHECA",
+    "viewMatrix": "MATRICE",
+    "filtAll": "TUTTI",
+    "filtShip": "NAVE",
+    "filtCurrent": "AVAMPOSTO ATTUALE",
+    "filtOutpost": "AVAMPOSTO",
+    "filtUnassigned": "NON ASSEGNATO",
+    "search": "Cerca equipaggio, abilità, assegnazioni...",
+    "columns": "COLONNE",
+    "unassigned": "NON ASSEGNATO",
+    "companion": "COMPAGNO",
+    "elite": "ELITE",
+    "crew": "EQUIPAGGIO",
+    "unknown": "SCONOSCIUTO",
+    "detail": "DETTAGLIO",
+    "skills": "ABILITÀ",
+    "rank": "GRADO",
+    "active": "ATTIVO",
+    "inactive": "INATTIVO",
+    "preview": "ANTEPRIMA 3D",
+    "assign": "ASSEGNA",
+    "unassign": "RIMUOVI",
+    "slotCost": "POSTI",
+    "free": "LIBERI",
+    "new": "NUOVO",
+    "locked": "RIASSEGNAZIONE BLOCCATA",
+    "here": "AVAMPOSTO ATTUALE",
+    "noCrew": "Nessun membro corrisponde a questo filtro.",
+    "capWait": "I posti compaiono nella finestra di assegnazione del gioco.",
+    "hint": "ASSEGNA apre la finestra del gioco. INDIETRO chiude."
   }
 }

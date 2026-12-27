@@ -159,6 +159,31 @@
                 <type name="Recommended"/>
               </typeDescriptor>
             </plugin>
+            <plugin name="Crew Roster">
+              <description>Horizon-styled Crew Roster (Interface\shipcrewmenu.swf + _lrg) with Roster, Board, and Skill Matrix views, a live 3D preview, and the game assign popup. Replaces the game crew screen and any other mod that replaces those files. Conflicts with other crew menu mods: install one or the other. Not ticked by default if a loose shipcrewmenu.swf or shipcrewmenu_lrg.swf is detected. Unticked, the game crew screen or another crew mod stays in place.</description>
+              <files>
+                <folder source="60 Crew Roster" destination="" priority="0"/>
+              </files>
+              <conditionFlags>
+                <flag name="CrewRoster">On</flag>
+              </conditionFlags>
+              <typeDescriptor>
+                <dependencyType>
+                  <defaultType name="Optional"/>
+                  <patterns>
+                    <!-- Any loose shipcrewmenu.swf / _lrg. FOMOD cannot also test that
+                         crew_roster.marker is ABSENT, so a previous Horizon Crew Roster install also triggers this. -->
+                    <pattern>
+                      <dependencies operator="Or">
+                        <fileDependency file="Interface\shipcrewmenu.swf" state="Active"/>
+                        <fileDependency file="Interface\shipcrewmenu_lrg.swf" state="Active"/>
+                      </dependencies>
+                      <type name="CouldBeUsable"/>
+                    </pattern>
+                  </patterns>
+                </dependencyType>
+              </typeDescriptor>
+            </plugin>
             <plugin name="Mission Log">
               <description>Horizon-styled Mission Log (Interface\missionmenu.swf + _lrg) grouped by planet and system, with live search. Replaces the game's Mission Log and any other mod that replaces those files. Conflicts with other Mission Log mods: install one or the other. Not ticked by default if a loose missionmenu.swf or missionmenu_lrg.swf is detected. Unticked, the game Mission Log or another Mission Log mod stays in place.</description>
               <files>

@@ -1,0 +1,84 @@
+// Crew Phase 1 pins: fail-safe assign path, three views, native 3D preview,
+// no frame timers, localization keys, FOMOD optional module, closed-menu idle.
+// Run: node tests/crew_roster_test.js
+// Author: Moragar. Last modified: 2026-12-26.
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const { root, expect, finish, stripComments } = require("./lib/r3");
+
+function rd(rel) {
+	return fs.readFileSync(path.join(root, rel), "utf8").replace(/\r\n/g, "\n");
+}
+
+const as = rd("actionscript/crew/hzcr_block.as");
+const asBody = stripComments(as);
+const cpp = rd("src/hz_crew.cpp");
+const hdr = rd("src/hz_crew.h");
+const main = rd("src/main.cpp");
+const hud = rd("actionscript/horizon_block.as");
+const cfg = rd("fomod/ModuleConfig.xml");
+const splice = rd("tools/splice_crew.js");
+
+expect(as.indexOf("public function hzcrSetL10n") >= 0, "movie accepts hzcrSetL10n");
+expect(as.indexOf("public function hzcrSnapshot") >= 0, "movie accepts hzcrSnapshot");
+expect(as.indexOf("public function hzcrSetStyle") >= 0, "movie accepts hzcrSetStyle");
+expect(as.indexOf("#crew1") >= 0, "movie parses the fail-safe crew snapshot");
+expect(as.indexOf("viewRoster") >= 0 && as.indexOf("viewBoard") >= 0 && as.indexOf("viewMatrix") >= 0, "Roster, Board, and Matrix views exist");
+expect(as.indexOf("ShipCrewMenu_OpenAssignMenu") >= 0, "Assign and Unassign open the native popup");
+expect(as.indexOf("ShipCrewAssignMenu_Assign") < 0 && as.indexOf("ShipCrewAssignMenu_Unassign") < 0, "overlay never confirms a native assign from a snapshot");
+expect(as.indexOf("PreviewSceneRect_mc") >= 0 && as.indexOf("hzcrPlacePreview") >= 0, "live 3D preview keeps PreviewSceneRect_mc");
+expect(asBody.indexOf("ENTER_FRAME") < 0 && asBody.indexOf("setInterval") < 0 && asBody.indexOf("setTimeout") < 0, "Crew block has no ENTER_FRAME, setInterval, or setTimeout");
+expect(as.indexOf("scrollRect") >= 0 && as.indexOf("hzcrSkillWell") >= 0, "skill icons are clamped in a well");
+expect(as.indexOf("bCurrent") >= 0, "Current Outpost filter uses payload bCurrent");
+expect(as.indexOf("kPlayerTeammate") < 0, "overlay does not label a follower from an unverified handle");
+expect(as.indexOf("%") < 0 || as.indexOf("toFixed") < 0, "overlay does not invent skill percentages");
+expect(!/skill[^\n]{0,40}\*\s*100/.test(asBody), "overlay does not convert skill values to percentages");
+expect(as.indexOf("HZCR_BUILD:String = \"0.45.0\"") >= 0, "movie build stamp is 0.45.0");
+expect(as.indexOf("#l10n1") >= 0, "hzcrSetL10n requires the Horizon #l10n1 payload");
+expect(as.indexOf("$Horizon_Font") >= 0, "Crew roster resolves $Horizon_Font");
+expect(splice.indexOf("this.hzcrBoot();") >= 0 && splice.indexOf("Register3DSceneRect") >= 0, "splice boots after the native 3D registration");
+expect(splice.indexOf("hzcrTakeCrew") >= 0 && splice.indexOf("hzcrProcess") >= 0 && splice.indexOf("hzcrDrop") >= 0, "splice hooks payload, input, and close");
+
+expect(hdr.indexOf("IdentityKey") >= 0 && hdr.indexOf("BuildSnapshot") >= 0, "crew header exposes identity keys and the fail-safe snapshot");
+expect(cpp.indexOf("0xFFu") >= 0 && cpp.indexOf("never name") >= 0, "identity distinguishes FF refs and never uses a display name");
+expect(cpp.indexOf("safeDest") >= 0 && cpp.indexOf("slotCost") >= 0, "snapshot records fail-safe destination and slot-cost rules");
+expect(cpp.indexOf("LookupByID") >= 0, "identity keys resolve forms by id");
+expect(main.indexOf("kL10nPendCrew") >= 0 && main.indexOf("hzcrSetL10n") >= 0, "ShipCrewMenu l10n stamp is armed");
+expect(main.indexOf("PushCrewOnAdvance") >= 0 && main.indexOf("g_crewMenuLive") >= 0, "closed crew menu does no crew work");
+expect(main.indexOf("ArmCrewMenu") >= 0, "crew snapshot is armed on menu open");
+expect(hud.indexOf("hzCrewStyle") >= 0 && hud.indexOf("[\"CARDS\",\"APPEARANCE\",\"SCANNER\",\"COMMS\",\"MENUS\",\"SYSTEM\"]") >= 0, "F11 has a MENUS tab and crew style");
+expect(hud.indexOf("crew_roster") >= 0 && hud.indexOf("mission_log") >= 0, "F11 MENUS lists Mission Log and Crew");
+
+const opt = /<installStep name="Optional Modules">([\s\S]*?)<\/installStep>/.exec(cfg);
+expect(!!opt, "Optional Modules install step exists");
+const plug = /<plugin name="Crew Roster">([\s\S]*?)<\/plugin>/.exec(opt ? opt[1] : "");
+expect(!!plug, "Optional Modules has the plugin Crew Roster");
+const body = plug ? plug[1] : "";
+expect(/<folder\s+source="60 Crew Roster"\s+destination=""\s+priority="0"\s*\/>/.test(body), "Crew Roster installs the folder 60 Crew Roster");
+expect(/<defaultType name="Optional"\/>/.test(body), "Crew Roster default type is Optional");
+expect(/fileDependency file="Interface\\shipcrewmenu\.swf" state="Active"/.test(body), "Crew conflict check looks for loose shipcrewmenu.swf");
+expect(/fileDependency file="Interface\\shipcrewmenu_lrg\.swf" state="Active"/.test(body), "Crew conflict check looks for loose shipcrewmenu_lrg.swf");
+expect(!/shipcrewmenu/.test((/<requiredInstallFiles>([\s\S]*?)<\/requiredInstallFiles>/.exec(cfg) || ["",""])[1]), "required Core install does not include shipcrewmenu");
+expect(/<plugin name="Mission Log">/.test(opt ? opt[1] : ""), "Mission Log optional module is still present");
+
+const marker = path.join(root, "Interface", "HorizonUI", "modules", "crew_roster.marker");
+expect(fs.existsSync(marker), "the repo has Interface/HorizonUI/modules/crew_roster.marker");
+expect(fs.existsSync(path.join(root, "Interface", "HorizonUI", "modules", "mission_log.marker")), "Mission Log marker is unchanged");
+
+const langs = ["en","de","fr","it","es","es-mx","ja","pl","pt-br","zh-cn"];
+const en = JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/en.json"));
+expect(en.crew && en.crew.title === "CREW ROSTER", "English crew.title is CREW ROSTER");
+expect(en.settings && en.settings.tabs && en.settings.tabs.menus === "MENUS", "English MENUS tab label exists");
+expect(en.missionLog && en.missionLog.title === "MISSION LOG", "Mission Log English strings are still present");
+const used = [...as.matchAll(/hzcrT\("([A-Za-z0-9_]+)"/g)].map((m) => m[1]);
+const missing = [...new Set(used)].filter((k) => !en.crew[k]);
+expect(missing.length === 0, "every hzcrT key exists in crew" + (missing.length ? " (" + missing.join(", ") + ")" : ""));
+for (const lang of langs) {
+	const j = JSON.parse(rd("Data/SFSE/Plugins/HorizonUI/Localization/" + lang + ".json"));
+	const miss = Object.keys(en.crew).filter((k) => !j.crew || !j.crew[k]);
+	expect(miss.length === 0, lang + " has every crew key");
+	expect(j.missionLog && j.settings && j.settings.tabs && j.settings.tabs.menus, lang + " keeps Mission Log strings and the MENUS tab");
+}
+
+finish();

@@ -17,7 +17,8 @@
       "appearance": "外観",
       "scanner": "スキャナー",
       "comms": "通信",
-      "system": "システム"
+      "system": "システム",
+      "menus": "メニュー"
     },
     "chrome": {
       "settingDetails": "設定の詳細",
@@ -2378,5 +2379,40 @@
     "unknown": "不明な場所",
     "offPlanet": "惑星外",
     "catUnclassified": "未分類"
+  },
+  "crew": {
+    "title": "クルー名簿",
+    "subtitle": "名簿  ·  配置  ·  スキル",
+    "viewRoster": "名簿",
+    "viewBoard": "配置",
+    "viewMatrix": "スキル",
+    "filtAll": "すべて",
+    "filtShip": "船",
+    "filtCurrent": "現在の前哨基地",
+    "filtOutpost": "前哨基地",
+    "filtUnassigned": "未配属",
+    "search": "クルー、スキル、配属を検索...",
+    "columns": "列",
+    "unassigned": "未配属",
+    "companion": "仲間",
+    "elite": "エリート",
+    "crew": "クルー",
+    "unknown": "不明",
+    "detail": "クルー詳細",
+    "skills": "スキル",
+    "rank": "ランク",
+    "active": "有効",
+    "inactive": "無効",
+    "preview": "3Dプレビュー",
+    "assign": "配属",
+    "unassign": "解除",
+    "slotCost": "枠",
+    "free": "空き",
+    "new": "新規",
+    "locked": "再配属不可",
+    "here": "現在の前哨基地",
+    "noCrew": "この条件に合うクルーはいません。",
+    "capWait": "枠の数はゲームの配属画面に表示されます。",
+    "hint": "配属はゲームの画面を開きます。戻るで閉じます。"
   }
 }

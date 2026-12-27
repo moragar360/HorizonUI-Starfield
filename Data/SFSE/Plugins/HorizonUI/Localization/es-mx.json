@@ -18,7 +18,8 @@
       "appearance": "ASPECTO",
       "scanner": "ESCÁNER",
       "comms": "COMUNICACIONES",
-      "system": "SISTEMA"
+      "system": "SISTEMA",
+      "menus": "MENÚS"
     },
     "chrome": {
       "settingDetails": "DETALLES DEL AJUSTE",
@@ -2379,5 +2380,40 @@
     "unknown": "UBICACION DESCONOCIDA",
     "offPlanet": "FUERA DEL PLANETA",
     "catUnclassified": "SIN CLASIFICAR"
+  },
+  "crew": {
+    "title": "TRIPULACIÓN",
+    "subtitle": "LISTA  ·  TABLERO  ·  MATRIZ",
+    "viewRoster": "LISTA",
+    "viewBoard": "TABLERO",
+    "viewMatrix": "MATRIZ",
+    "filtAll": "TODOS",
+    "filtShip": "NAVE",
+    "filtCurrent": "PUESTO ACTUAL",
+    "filtOutpost": "PUESTO",
+    "filtUnassigned": "SIN ASIGNAR",
+    "search": "Buscar tripulación, habilidades, asignaciones...",
+    "columns": "COLUMNAS",
+    "unassigned": "SIN ASIGNAR",
+    "companion": "COMPAÑERO",
+    "elite": "ÉLITE",
+    "crew": "TRIPULACIÓN",
+    "unknown": "DESCONOCIDO",
+    "detail": "DETALLE",
+    "skills": "HABILIDADES",
+    "rank": "RANGO",
+    "active": "ACTIVA",
+    "inactive": "INACTIVA",
+    "preview": "VISTA 3D",
+    "assign": "ASIGNAR",
+    "unassign": "QUITAR",
+    "slotCost": "PLAZAS",
+    "free": "LIBRES",
+    "new": "NUEVO",
+    "locked": "REASIGNACIÓN BLOQUEADA",
+    "here": "PUESTO ACTUAL",
+    "noCrew": "Nadie coincide con este filtro.",
+    "capWait": "Los lugares aparecen en la ventana de asignación del juego.",
+    "hint": "ASIGNAR abre la ventana del juego. ATRÁS cierra."
   }
 }

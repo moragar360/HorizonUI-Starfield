@@ -16,7 +16,8 @@
       "appearance": "APPARENCE",
       "scanner": "SCANNER",
       "comms": "COMMS",
-      "system": "SYSTÈME"
+      "system": "SYSTÈME",
+      "menus": "MENUS"
     },
     "chrome": {
       "settingDetails": "DÉTAILS DU RÉGLAGE",
@@ -2377,5 +2378,40 @@
     "unknown": "LIEU INCONNU",
     "offPlanet": "HORS PLANETE",
     "catUnclassified": "NON CLASSE"
+  },
+  "crew": {
+    "title": "ÉQUIPAGE",
+    "subtitle": "LISTE  ·  TABLEAU  ·  MATRICE",
+    "viewRoster": "LISTE",
+    "viewBoard": "TABLEAU",
+    "viewMatrix": "MATRICE",
+    "filtAll": "TOUS",
+    "filtShip": "VAISSEAU",
+    "filtCurrent": "AVANT-POSTE ACTUEL",
+    "filtOutpost": "AVANT-POSTE",
+    "filtUnassigned": "NON ASSIGNÉ",
+    "search": "Rechercher équipage, compétences, affectations...",
+    "columns": "COLONNES",
+    "unassigned": "NON ASSIGNÉ",
+    "companion": "COMPAGNON",
+    "elite": "ÉLITE",
+    "crew": "ÉQUIPAGE",
+    "unknown": "INCONNU",
+    "detail": "DÉTAIL",
+    "skills": "COMPÉTENCES",
+    "rank": "RANG",
+    "active": "ACTIF",
+    "inactive": "INACTIF",
+    "preview": "APERÇU 3D",
+    "assign": "ASSIGNER",
+    "unassign": "RETIRER",
+    "slotCost": "PLACES",
+    "free": "LIBRE",
+    "new": "NOUVEAU",
+    "locked": "RÉAFFECTATION BLOQUÉE",
+    "here": "AVANT-POSTE ACTUEL",
+    "noCrew": "Aucun membre ne correspond à ce filtre.",
+    "capWait": "Les places s'affichent dans la fenêtre d'assignation du jeu.",
+    "hint": "ASSIGNER ouvre la fenêtre du jeu. RETOUR ferme."
   }
 }

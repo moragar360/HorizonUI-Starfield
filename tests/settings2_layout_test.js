@@ -110,8 +110,8 @@ expect(/_empty/.test(fnText(as, "hz51Rows").body) && /NO SETTINGS IN THIS SECTIO
 const side = fnText(as, "hz51Side").body;
 const pageIds = [];
 side.replace(/\"id\":\"([a-z]+)\"/g, (_, id) => { pageIds.push(id); return ""; });
-expect(pageIds.length === 36, "five tabs expose 36 sidebar pages including Language (found " + pageIds.length + ")");
-expect(/hz51Cards/.test(fnText(as, "hz51Rows").body) && /hz51Appear/.test(fnText(as, "hz51Rows").body) && /hz51Scan/.test(fnText(as, "hz51Rows").body) && /hz51Comms/.test(fnText(as, "hz51Rows").body) && /hz51System/.test(fnText(as, "hz51Rows").body), "every tab has a row builder");
+expect(pageIds.length === 38, "six tabs expose 38 sidebar pages including Language, Mission Log, and Crew (found " + pageIds.length + ")");
+expect(/hz51Cards/.test(fnText(as, "hz51Rows").body) && /hz51Appear/.test(fnText(as, "hz51Rows").body) && /hz51Scan/.test(fnText(as, "hz51Rows").body) && /hz51Comms/.test(fnText(as, "hz51Rows").body) && /hz51Menus/.test(fnText(as, "hz51Rows").body) && /hz51System/.test(fnText(as, "hz51Rows").body), "every tab has a row builder");
 
 // 5. Preview inside the panel
 expect(!/hzSetPvDraw/.test(fnText(as, "hz51DrawRight").body), "Setting Details column does not call hzSetPvDraw");

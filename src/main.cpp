@@ -87,6 +87,7 @@
 #include "hz_l10n.h"        // P0: Localization JSON, load once / Language reload, cache forever
 #include "hz_quickslots.h"  // 0.43.5: Extended Quick Menu settings / store / use dispatch
 #include "hz_planet_quests.h"  // 0.45.0: Planet Quests snapshot
+#include "hz_crew.h"           // 0.45.0: Crew Phase 1 fail-safe snapshot
 #include "preset_dedupe.h"
 
 // v0.37: the settings-file code (HZF) replaces files through this (temp file + MoveFileExW)
@@ -210,6 +211,8 @@ namespace HZ
 	void PushL10nOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this);
 	void PushMissionLogOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this);
 	void ArmMissionLogMenu(RE::IMenu* a_menu);
+	void PushCrewOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this);
+	void ArmCrewMenu(RE::IMenu* a_menu);
 	void ClearL10nPendClosed(const RE::BSFixedString& a_name);
 	std::string MsglogFolderPath();   // Message Log folder for F11 Folder SHOW (defined with the log helpers)
 	void RecordUiTidOnce(std::uint32_t a_tid, const char* a_src);
@@ -1301,6 +1304,7 @@ namespace HZ
 	// ---------------- WndProc subclass: raw-input virtual cursor + input swallowing ----------------
 	std::atomic<bool>        g_swallow{ false };  // set on main thread while settings is open & HUD safe
 	std::atomic<bool>        g_missionSearch{ false };  // Mission Log search owns the keyboard
+	std::atomic<bool>        g_crewSearch{ false };     // Crew roster search owns the keyboard
 	std::mutex               g_qLock;
 	std::vector<std::string> g_keyQueue;          // nav codes queued from window thread
 	double                   g_curX = 0.5, g_curY = 0.5;
@@ -1439,7 +1443,7 @@ namespace HZ
 
 	LRESULT CALLBACK HzWndProc(HWND a_wnd, UINT a_msg, WPARAM a_wp, LPARAM a_lp)
 	{
-		if (g_swallow.load() || g_missionSearch.load()) {
+		if (g_swallow.load() || g_missionSearch.load() || g_crewSearch.load()) {
 			switch (a_msg) {
 			case WM_INPUT:
 				{
@@ -1927,7 +1931,7 @@ namespace HZ
 		if (isOpen) g_lastOpen = a_now;
 		SetControlsBlocked(isOpen);
 
-		if (!isOpen && !g_missionSearch.load() && (g_lastOpen == 0 || a_now - g_lastOpen > 2000)) { FlushInputToHud(false); return; }
+		if (!isOpen && !g_missionSearch.load() && !g_crewSearch.load() && (g_lastOpen == 0 || a_now - g_lastOpen > 2000)) { FlushInputToHud(false); return; }
 		(void)a_wnd;
 		FlushInputToHud(isOpen);
 		PollFileAction();   // v0.37
@@ -2977,15 +2981,21 @@ namespace HZ
 	constexpr std::uint8_t        kL10nPendDlg = 2;
 	constexpr std::uint8_t        kL10nPendScan = 4;
 	constexpr std::uint8_t        kL10nPendMission = 8;
+	constexpr std::uint8_t        kL10nPendCrew = 16;
 	std::atomic<std::uint8_t>     g_l10nPendBits{0};
 	std::atomic<std::uint8_t>     g_l10nPendRetry{0};
 	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendComms{nullptr};
 	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendDlg{nullptr};
 	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendScan{nullptr};
 	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendMission{nullptr};
+	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendCrew{nullptr};
 	std::atomic<bool>             g_missionSnapPend{false};
 	std::atomic<bool>             g_missionSnapRetry{false};
 	std::atomic<bool>             g_missionStylePend{false};
+	std::atomic<bool>             g_crewSnapPend{false};
+	std::atomic<bool>             g_crewSnapRetry{false};
+	std::atomic<bool>             g_crewStylePend{false};
+	std::atomic<bool>             g_crewMenuLive{false};  // ShipCrewMenu is open; closed path does no crew work
 	std::uint32_t                 g_missionSnapRevSeen{0};
 
 	// Purpose: Data/SFSE/Plugins next to HorizonUI.dll. No user-home path.
@@ -3309,6 +3319,14 @@ namespace HZ
 			g_missionSearch.store(false, std::memory_order_release);
 			g_missionStylePend.store(false, std::memory_order_release);
 		}
+		else if (a_name == "ShipCrewMenu") {
+			ClearL10nPend(kL10nPendCrew, g_l10nPendCrew);
+			g_crewSnapPend.store(false, std::memory_order_release);
+			g_crewSnapRetry.store(false, std::memory_order_release);
+			g_crewSearch.store(false, std::memory_order_release);
+			g_crewStylePend.store(false, std::memory_order_release);
+			g_crewMenuLive.store(false, std::memory_order_release);
+		}
 	}
 
 	// Purpose: HasMember miss / failed Invoke may retry once on the next
@@ -3413,6 +3431,7 @@ namespace HZ
 		try { PushL10nPendOne(a_this, kL10nPendDlg, g_l10nPendDlg, "DialogueMenu", "hzdSetL10n"); } catch (...) {}
 		try { PushL10nPendOne(a_this, kL10nPendScan, g_l10nPendScan, "MonocleMenu", "hzsSetL10n"); } catch (...) {}
 		try { PushL10nPendOne(a_this, kL10nPendMission, g_l10nPendMission, "BSMissionMenu", "hzmSetL10n"); } catch (...) {}
+		try { PushL10nPendOne(a_this, kL10nPendCrew, g_l10nPendCrew, "ShipCrewMenu", "hzcrSetL10n"); } catch (...) {}
 	}
 
 	// Purpose: push the cached table to every Horizon module movie that is
@@ -3429,6 +3448,7 @@ namespace HZ
 		try { ArmL10nPendOpen("DialogueMenu", kL10nPendDlg, g_l10nPendDlg); } catch (...) {}
 		try { ArmL10nPendOpen("MonocleMenu", kL10nPendScan, g_l10nPendScan); } catch (...) {}
 		try { ArmL10nPendOpen("BSMissionMenu", kL10nPendMission, g_l10nPendMission); } catch (...) {}
+		try { ArmL10nPendOpen("ShipCrewMenu", kL10nPendCrew, g_l10nPendCrew); } catch (...) {}
 	}
 
 	// Purpose: remember a module movie at MenuMovieCreated so its first
@@ -3546,6 +3566,119 @@ namespace HZ
 			REX::WARN("mission log: snapshot push fail");
 	}
 
+	// Purpose: arm one Crew snapshot Invoke on ShipCrewMenu's next AdvanceFrame.
+	// Does not call the native assign builder. Inputs: created or live menu.
+	// Outputs: pending flags. No Invoke here. Author: Moragar. Last modified: 2026-12-26.
+	void ArmCrewMenu(RE::IMenu* a_menu)
+	{
+		if (!a_menu || a_menu->menuName != "ShipCrewMenu") return;
+		g_crewMenuLive.store(true, std::memory_order_release);
+		g_crewSnapPend.store(true, std::memory_order_release);
+		g_crewSnapRetry.store(false, std::memory_order_release);
+		g_crewStylePend.store(true, std::memory_order_release);
+	}
+
+	// Purpose: send queued search keys to the open crew roster. Same queue F11 uses.
+	void FlushCrewSearch()
+	{
+		if (!g_crewSearch.load(std::memory_order_acquire) || g_swallow.load(std::memory_order_acquire)) return;
+		std::vector<std::string> keys;
+		{
+			std::lock_guard l(g_qLock);
+			keys.swap(g_keyQueue);
+		}
+		auto ui = RE::UI::GetSingleton();
+		auto menu = ui ? ui->GetMenu("ShipCrewMenu") : nullptr;
+		if (!menu || !menu->menuObj.IsObject() || !menu->menuObj.HasMember("hzcrSearchKey")) return;
+		for (auto& k : keys) {
+			GValue arg(k.c_str());
+			try { menu->menuObj.Invoke("hzcrSearchKey", nullptr, &arg, 1); } catch (...) {}
+		}
+	}
+
+	// Purpose: copy the live HUD font, colors, and opacity onto the crew roster.
+	void PushCrewStyle(RE::IMenu* a_menu)
+	{
+		if (!a_menu || !a_menu->menuObj.IsObject() || !a_menu->menuObj.HasMember("hzcrSetStyle")) return;
+		GValue style;
+		if (!HudInvoke("hzCrewStyle", &style) || !style.IsString()) {
+			if (!HudInvoke("hzMissionLogStyle", &style) || !style.IsString()) return;
+		}
+		const char* text = style.GetString();
+		if (!text || !*text) return;
+		GValue arg(text);
+		try { a_menu->menuObj.Invoke("hzcrSetStyle", nullptr, &arg, 1); } catch (...) {
+			REX::WARN("crew: style invoke fault");
+		}
+	}
+
+	// Purpose: Invoke hzcrSnapshot on ShipCrewMenu's own AdvanceFrame.
+	// The payload omits destination capacities. No native builder call.
+	void PushCrewOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this)
+	{
+		if (!a_this) return;
+		// Closed menu: one relaxed load, then return. No UI lookup, no snapshot.
+		if (!g_crewMenuLive.load(std::memory_order_relaxed)
+			&& !g_crewSnapPend.load(std::memory_order_relaxed)
+			&& !g_crewStylePend.load(std::memory_order_relaxed)
+			&& !g_crewSearch.load(std::memory_order_relaxed))
+			return;
+		auto uiNow = RE::UI::GetSingleton();
+		auto menuNow = uiNow ? uiNow->GetMenu("ShipCrewMenu") : nullptr;
+		if (menuNow && menuNow->uiMovie && menuNow->uiMovie->asMovieRoot.get() == a_this && menuNow->menuObj.IsObject()) {
+			bool capture = false;
+			if (menuNow->menuObj.HasMember("hzcrSearchCapture")) {
+				GValue cap;
+				try {
+					if (menuNow->menuObj.Invoke("hzcrSearchCapture", &cap, nullptr, 0) && cap.IsBoolean())
+						capture = cap.GetBoolean();
+				} catch (...) { capture = false; }
+			}
+			if (capture != g_crewSearch.load(std::memory_order_acquire)) {
+				g_crewSearch.store(capture, std::memory_order_release);
+				std::lock_guard l(g_qLock);
+				g_keyQueue.clear();
+				REX::INFO("crew: search capture {}", capture ? "on" : "off");
+			}
+			if (g_crewStylePend.exchange(false, std::memory_order_acq_rel))
+				PushCrewStyle(menuNow.get());
+		} else if (!uiNow || !uiNow->IsMenuOpen("ShipCrewMenu")) {
+			g_crewSearch.store(false, std::memory_order_release);
+		}
+		if (!g_crewSnapPend.load(std::memory_order_acquire)) return;
+		auto ui = RE::UI::GetSingleton();
+		if (!ui || !ui->IsMenuOpen("ShipCrewMenu")) {
+			g_crewSnapPend.store(false, std::memory_order_release);
+			return;
+		}
+		auto menu = ui->GetMenu("ShipCrewMenu");
+		if (!menu || !menu->uiMovie || menu->uiMovie->asMovieRoot.get() != a_this) return;
+		g_crewSnapPend.store(false, std::memory_order_release);
+		if (!menu->menuObj.IsObject() || !menu->menuObj.HasMember("hzcrSnapshot")) {
+			if (!g_crewSnapRetry.exchange(true, std::memory_order_acq_rel))
+				g_crewSnapPend.store(true, std::memory_order_release);
+			return;
+		}
+		const std::string payload = hzcr::BuildSnapshot();
+		GValue arg(payload.c_str());
+		bool ok = false;
+		try {
+			ok = menu->menuObj.Invoke("hzcrSnapshot", nullptr, &arg, 1);
+		} catch (...) {
+			REX::WARN("crew: snapshot invoke fault");
+			return;
+		}
+		if (ok) {
+			g_crewSnapRetry.store(false, std::memory_order_release);
+			REX::INFO("crew: snapshot push OK len={}", payload.size());
+			return;
+		}
+		if (!g_crewSnapRetry.exchange(true, std::memory_order_acq_rel))
+			g_crewSnapPend.store(true, std::memory_order_release);
+		else
+			REX::WARN("crew: snapshot push fail");
+	}
+
 	void PushL10nForMenu(RE::IMenu* a_menu)
 	{
 		if (!a_menu) return;
@@ -3561,6 +3694,10 @@ namespace HZ
 		else if (a_menu->menuName == "BSMissionMenu") {
 			ArmL10nPend(kL10nPendMission, g_l10nPendMission, root);
 			g_missionSnapPend.store(true, std::memory_order_release);
+		}
+		else if (a_menu->menuName == "ShipCrewMenu") {
+			ArmL10nPend(kL10nPendCrew, g_l10nPendCrew, root);
+			g_crewSnapPend.store(true, std::memory_order_release);
 		}
 	}
 
@@ -6732,6 +6869,7 @@ namespace HZ
 		PollSettings(wnd, now);
 		if (HzWlOn()) { try { WlPoll(now); } catch (...) {} }
 		try { FlushMissionSearch(); } catch (...) {}
+		try { FlushCrewSearch(); } catch (...) {}
 		if (!skipPostCover && g_perfDumpReq.load(std::memory_order_relaxed)) {
 			try { HzPerfArmWindow(); } catch (...) {}
 			try { HzPerfDumpOnce(); } catch (...) {}
@@ -6964,6 +7102,7 @@ namespace HZ
 			orig(a_this, a_next);
 		try { PushL10nOnAdvance(a_this); } catch (...) {}
 		try { PushMissionLogOnAdvance(a_this); } catch (...) {}
+		try { PushCrewOnAdvance(a_this); } catch (...) {}
 		if (tAdv0) {
 			HzPerfNoteRoot(tAdv0, a_next);
 			if (g_perfAgg.dumping.load(std::memory_order_acquire) == 0) {
@@ -7153,7 +7292,10 @@ namespace HZ
 		try { QmOnFavoritesMovie(a_menu); } catch (...) {}
 		try { PushL10nForMenu(a_menu); } catch (...) {}
 		try { ArmMissionLogMenu(a_menu); } catch (...) {}
+		try { ArmCrewMenu(a_menu); } catch (...) {}
 		if (a_menu->menuName == "BSMissionMenu")
+			InstallAdvanceHook(root);
+		if (a_menu->menuName == "ShipCrewMenu")
 			InstallAdvanceHook(root);
 		if (!isHud && !isMsg) {
 			if (!g_menuTidHinted.exchange(true))
