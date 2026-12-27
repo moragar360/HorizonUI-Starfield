@@ -131,11 +131,15 @@
       {
          return this.hzcrOn && this.hzcrSearchOn;
       }
+      public function hzcrSearchRelease() : void
+      {
+         if(this.hzcrSearchOn) { this.hzcrSearchOn = false; this.hzcrApply(); this.hzcrDraw(); }
+      }
 
       public function hzcrSearchKey(code:String) : void
       {
          if(!this.hzcrOn || !this.hzcrSearchOn || code == null) { return; }
-         if(code == "cancel")
+         if(code == "cancel" || code == "tabnext" || code == "tabprev")
          {
             this.hzcrQuery = "";
             this.hzcrSearchOn = false;

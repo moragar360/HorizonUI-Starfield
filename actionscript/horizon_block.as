@@ -16825,7 +16825,14 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(want.length > 0 && named == null && String(q.name).toUpperCase() == want) { named = q; }
             if(q.tracked === true) { last = q; }
          }
-         return named != null ? named : last;
+         if(named != null) { return named; }
+         if(last != null) { return last; }
+         // The provider title is the live tracked quest even when the snapshot has not listed it yet.
+         if(want.length > 0)
+         {
+            return {id:0, group:0, tracked:true, local:this.hz27ActOff !== true, name:String(this.hzQName), obj:this.hzQObjStr != null ? String(this.hzQObjStr) : "", poi:"", locs:[]};
+         }
+         return null;
       }
 
       // Objective line for the pinned quest. When the pin is the provider's active
@@ -16977,6 +16984,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private function hzPqRestoreClassicSize() : void
       {
          this.hzPqSized = false;
+         this.hzPqSig = "";
          if(this.hzQPW == this.hzQW && this.hz27QH == 78) { return; }
          this.hzQPW = this.hzQW;
          this.hz27QH = 78;
@@ -16994,6 +17002,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var need:Boolean = this.hzPqSized;
             if(this.hzQ19T && !this.hzQ19T.visible) { need = true; }
             if(this.hzCQ19T && !this.hzCQ19T.visible) { need = true; }
+            // Simple must drop a leftover Detailed height even when the classic fields are already visible.
+            if(this.hz27QH != 78 || this.hzQPW != this.hzQW) { need = true; }
             if(!need) { return; }
             if(this.hzQ19T) { this.hzQ19T.visible = true; }
             if(this.hzQ19D) { this.hzQ19D.visible = true; }
@@ -17099,7 +17109,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             // The classic tracker already knows the active quest is off planet.
             if(!tracked.off && this.hz27ActOff && this.hzQName != null && String(tracked.name).toUpperCase() == String(this.hzQName).toUpperCase()) { tracked.off = true; }
          }
-         if(localN == 0) { this.hzPqHidePlanet(); this.hzPqHideClassic(false); return false; }
+         // The tracked pin stays on the Detailed card even when every local row is filtered out.
+         if(localN == 0 && tracked == null) { this.hzPqHidePlanet(); this.hzPqHideClassic(false); return false; }
          this.hzPqEnsure();
          if(this.hzQPlanetHdr == null) { return false; }
          var body:String = this.hzPqBodyName.length > 0 ? this.hzPqBodyName : "";
@@ -17388,7 +17399,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                this.hzGlyph(this.hzQ19Body.graphics,"diamond",38,39,this.hzIconCol(HZ_ACCENT),0);
             }
          }
-         else { this.hzPqHidePlanet(); this.hzPqHideClassic(false); }
+         else { this.hzPqHidePlanet(); this.hzPqHideClassic(false); this.hzPqRestoreClassicSize(); }
          var tQs:Number = 0;
          if(this.hzPerfOn) { tQs = this.hzPerfNow(); this.hzRgPush(4,tQs,0); }
          if(this.hzQsSame())
@@ -28679,7 +28690,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(k == "questswrap") { this.hzQWrap = isNaN(nv) || nv >= 0.5; this.hzLaidOut = false; return true; }
          // planetquests keys use the same clamps as hz34SetLive so a saved F11 choice survives the next launch.
          if(k == "planetquests") { this.hzPqOn = !isNaN(nv) && nv >= 0.5; this.hzLaidOut = false; return true; }
-         if(k == "planetquestsmode") { this.hzPqMode = this.hzPqModeClamp(nv); this.hzLaidOut = false; return true; }
+         if(k == "planetquestsmode") { this.hzPqMode = this.hzPqModeClamp(nv); this.hzPqSig = ""; this.hzLaidOut = false; return true; }
          if(k == "planetquestsmax") { this.hzPqMax = isNaN(nv) ? 12 : Math.max(4, Math.min(24, int(nv))); this.hzLaidOut = false; return true; }
          if(k == "planetquestsmain") { this.hzPqMain = isNaN(nv) || nv >= 0.5; this.hzLaidOut = false; return true; }
          if(k == "planetquestsfaction") { this.hzPqFaction = isNaN(nv) || nv >= 0.5; this.hzLaidOut = false; return true; }
@@ -28763,7 +28774,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(p.QuestsMaxHeight !== undefined) { var qh:Number = this.hzQHClamp(p.QuestsMaxHeight); if(qh != this.hzQMaxH) { this.hzQMaxH = qh; qd = true; } }
          if(p.QuestsWrap !== undefined) { var qr:Boolean = Number(p.QuestsWrap) >= 0.5 || p.QuestsWrap === true; if(qr != this.hzQWrap) { this.hzQWrap = qr; qd = true; } }
          if(p.PlanetQuests !== undefined) { var pqOn:Boolean = p.PlanetQuests === true || Number(p.PlanetQuests) >= 0.5; if(pqOn != this.hzPqOn) { this.hzPqOn = pqOn; qd = true; } }
-         if(p.PlanetQuestsMode !== undefined) { var pqMd:int = this.hzPqModeClamp(p.PlanetQuestsMode); if(pqMd != this.hzPqMode) { this.hzPqMode = pqMd; qd = true; } }
+         if(p.PlanetQuestsMode !== undefined) { var pqMd:int = this.hzPqModeClamp(p.PlanetQuestsMode); if(pqMd != this.hzPqMode) { this.hzPqMode = pqMd; this.hzPqSig = ""; qd = true; } }
          if(p.PlanetQuestsMax !== undefined) { var pqMx:int = Math.max(4, Math.min(24, int(p.PlanetQuestsMax))); if(pqMx != this.hzPqMax) { this.hzPqMax = pqMx; qd = true; } }
          if(p.PlanetQuestsMain !== undefined) { var pqMn:Boolean = p.PlanetQuestsMain === true || Number(p.PlanetQuestsMain) >= 0.5; if(pqMn != this.hzPqMain) { this.hzPqMain = pqMn; qd = true; } }
          if(p.PlanetQuestsFaction !== undefined) { var pqFc:Boolean = p.PlanetQuestsFaction === true || Number(p.PlanetQuestsFaction) >= 0.5; if(pqFc != this.hzPqFaction) { this.hzPqFaction = pqFc; qd = true; } }

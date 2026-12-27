@@ -149,10 +149,33 @@
       // Format: ml1|kind|bodyId|stationId|bodyName|systemName|chain
       // then id|local|poi|locIds. Empty payload hides location pills.
       // Purpose: true while Mission Log search owns the keyboard.
+      // Hover never sets this. Only a click or '/' starts typing capture.
       // The DLL reads this on the menu AdvanceFrame and swallows game keys.
       public function hzmSearchCapture() : Boolean
       {
          return this.hzmOn && this.hzmSearchOn;
+      }
+
+      // Purpose: drop typing capture when the game window loses focus. Query text stays.
+      public function hzmSearchRelease() : void
+      {
+         if(this.hzmSearchOn)
+         {
+            this.hzmSearchOff(false);
+         }
+      }
+
+      // Purpose: leave typing mode and release DLL capture. Query text stays
+      // unless the caller asks to clear it. Esc / Back clear, click-outside does not.
+      private function hzmSearchOff(clearQuery:Boolean) : void
+      {
+         if(clearQuery)
+         {
+            this.hzmQuery = "";
+         }
+         this.hzmSearchOn = false;
+         this.hzmApply();
+         this.hzmDraw();
       }
 
       // Purpose: typed search keys from the same QueueKey path F11 uses.
@@ -164,12 +187,10 @@
          {
             return;
          }
-         if(code == "cancel")
+         // Esc and Tab/Back both leave typing mode before the menu can close.
+         if(code == "cancel" || code == "tabnext" || code == "tabprev")
          {
-            this.hzmQuery = "";
-            this.hzmSearchOn = false;
-            this.hzmApply();
-            this.hzmDraw();
+            this.hzmSearchOff(true);
             return;
          }
          if(code == "bksp")
@@ -262,6 +283,7 @@
          {
             stage.addEventListener(KeyboardEvent.KEY_DOWN, this.hzmOnKey);
             stage.addEventListener(MouseEvent.MOUSE_WHEEL, this.hzmOnWheel);
+            stage.addEventListener(MouseEvent.MOUSE_DOWN, this.hzmOnStageDown);
          }
          addEventListener(Event.REMOVED_FROM_STAGE, this.hzmOnGone);
          if(this.QuestData != null)
@@ -354,6 +376,7 @@
          {
             stage.removeEventListener(KeyboardEvent.KEY_DOWN, this.hzmOnKey);
             stage.removeEventListener(MouseEvent.MOUSE_WHEEL, this.hzmOnWheel);
+            stage.removeEventListener(MouseEvent.MOUSE_DOWN, this.hzmOnStageDown);
          }
          removeEventListener(Event.REMOVED_FROM_STAGE, this.hzmOnGone);
          if(this.hzmRoot && this.hzmRoot.parent)
@@ -481,8 +504,26 @@
          }
       }
 
+      private function hzmTypeOf(q:Object) : int
+      {
+         if(q == null || q.iType == null || String(q.iType) == "")
+         {
+            return -1;
+         }
+         return int(q.iType);
+      }
+
+      private function hzmKnownType(t:int) : Boolean
+      {
+         return t >= 0 && t <= 4;
+      }
+
       private function hzmCatOk(q:Object) : Boolean
       {
+         if(q == null)
+         {
+            return false;
+         }
          if(this.hzmCat == 0)
          {
             return q.bComplete !== true;
@@ -491,8 +532,17 @@
          {
             return q.bComplete === true;
          }
+         if(q.bComplete === true)
+         {
+            return false;
+         }
+         var typ:int = this.hzmTypeOf(q);
+         if(this.hzmCat == 7)
+         {
+            return !this.hzmKnownType(typ);
+         }
          var want:int = this.hzmCat == 1 ? 1 : (this.hzmCat == 2 ? 2 : (this.hzmCat == 3 ? 3 : (this.hzmCat == 4 ? 4 : 0)));
-         return int(q.iType) == want && q.bComplete !== true;
+         return typ == want;
       }
 
       private function hzmLocOk(q:Object) : Boolean
@@ -749,7 +799,7 @@
          var i:int = 0;
          while(i < this.hzmQuests.length)
          {
-            if(this.hzmLocOk(this.hzmQuests[i]) && this.hzmQuests[i].bComplete !== true)
+            if(this.hzmQuests[i] != null && this.hzmLocOk(this.hzmQuests[i]) && this.hzmQuests[i].bComplete !== true)
             {
                n++;
             }
@@ -806,12 +856,9 @@
          }
          if(this.hzmSearchOn)
          {
-            if(ev == "Cancel" && down)
+            if(down && (ev == "Cancel" || ev == "Back"))
             {
-               this.hzmQuery = "";
-               this.hzmSearchOn = false;
-               this.hzmApply();
-               this.hzmDraw();
+               this.hzmSearchOff(true);
             }
             // Search owns the menu until it closes. Other events must not reach the game.
             return true;
@@ -881,10 +928,7 @@
          }
          if(e.keyCode == Keyboard.ESCAPE)
          {
-            this.hzmQuery = "";
-            this.hzmSearchOn = false;
-            this.hzmApply();
-            this.hzmDraw();
+            this.hzmSearchOff(true);
             return;
          }
          if(e.charCode >= 32 && e.charCode != 47)
@@ -1092,6 +1136,7 @@
          this.hzmText(this.hzmRoot, now, 1280, 20, 600, int(13 * sc), this.hzmAccent, false);
 
          var search:Sprite = this.hzmBox(this.hzmRoot, 36, 56, 1480, 40, this.hzmCard, this.hzmCardA, this.hzmSearchOn ? this.hzmAccent : 0x2A3A44, 0.9);
+         search.name = "hzmSearchBox";
          search.mouseEnabled = true;
          search.addEventListener(MouseEvent.CLICK, this.hzmClickSearch);
          var shown:String = this.hzmQuery.length > 0 ? this.hzmQuery : this.hzmT("search", "Search missions, objectives, planets, NPCs...");
@@ -1108,7 +1153,7 @@
             this.hzmText(clr, "x", 8, 2, 16, 14, 0xE8F2F5, true);
             clr.addEventListener(MouseEvent.CLICK, this.hzmClickClear);
          }
-         var total:int = this.hzmActiveCount();
+         var total:int = this.hzmCountCat(0);
          var match:int = this.hzmMatchCount();
          var countTxt:String = this.hzmQuery.length > 0 ? String(match) + " " + this.hzmT("of", "OF") + " " + String(total) : String(total) + " " + this.hzmT("missions", "MISSIONS");
          this.hzmText(this.hzmRoot, countTxt, 1530, 64, 160, int(13 * sc), this.hzmAccent, true);
@@ -1201,15 +1246,42 @@
          try
          {
             var fac:int = q != null && q.iFaction != null ? int(q.iFaction) : 0;
-            var typ:int = q != null && q.iType != null ? int(q.iType) : 3;
+            var typ:int = this.hzmTypeOf(q);
+            if(!this.hzmKnownType(typ))
+            {
+               typ = 3;
+            }
             var icon:MovieClip = MissionInfo.GetQuestColorIcon(fac, typ);
             if(icon == null)
             {
                return;
             }
-            icon.x = 28;
-            icon.y = 48;
+            // The detail icon uses its own slot under MISSION DETAIL. List-row
+            // centering must not move this clip onto the heading.
+            icon.scaleX = 0.72;
+            icon.scaleY = 0.72;
             parent.addChild(icon);
+            var ib:Object = icon.getBounds(parent);
+            if(ib != null)
+            {
+               icon.x += 20 - Number(ib.left);
+               icon.y += 36 - Number(ib.top);
+               ib = icon.getBounds(parent);
+               if(Number(ib.bottom) - Number(ib.top) > 52)
+               {
+                  var fit:Number = 52 / (Number(ib.bottom) - Number(ib.top));
+                  icon.scaleX *= fit;
+                  icon.scaleY *= fit;
+                  ib = icon.getBounds(parent);
+                  icon.x += 20 - Number(ib.left);
+                  icon.y += 36 - Number(ib.top);
+               }
+            }
+            else
+            {
+               icon.x = 20;
+               icon.y = 36;
+            }
          }
          catch(err:Error)
          {
@@ -1227,16 +1299,23 @@
             this.hzmT("catActivity", "ACTIVITY"),
             this.hzmT("catCompleted", "COMPLETED")
          ];
+         var cats:Array = [0, 1, 2, 3, 4, 5, 6];
+         if(this.hzmCountCat(7) > 0)
+         {
+            labels.push(this.hzmT("catUnclassified", "UNCLASSIFIED"));
+            cats.push(7);
+         }
          var i:int = 0;
          var px:Number = x;
          while(i < labels.length)
          {
-            var n:int = this.hzmCountCat(i);
+            var catId:int = int(cats[i]);
+            var n:int = this.hzmCountCat(catId);
             var lab:String = String(labels[i]) + "  " + String(n);
             var w:Number = 28 + lab.length * 8;
-            var pill:Sprite = this.hzmBox(this.hzmRoot, px, y, w, 28, this.hzmCat == i ? this.hzmAccent : this.hzmCard, this.hzmCat == i ? 0.28 : this.hzmCardA, this.hzmCat == i ? this.hzmAccent : 0x2A3A44, 0.9);
-            this.hzmText(pill, lab, 8, 5, w - 10, int(11 * sc), 0xE8F2F5, this.hzmCat == i);
-            pill.name = "cat" + i;
+            var pill:Sprite = this.hzmBox(this.hzmRoot, px, y, w, 28, this.hzmCat == catId ? this.hzmAccent : this.hzmCard, this.hzmCat == catId ? 0.28 : this.hzmCardA, this.hzmCat == catId ? this.hzmAccent : 0x2A3A44, 0.9);
+            this.hzmText(pill, lab, 8, 5, w - 10, int(11 * sc), 0xE8F2F5, this.hzmCat == catId);
+            pill.name = "cat" + catId;
             pill.addEventListener(MouseEvent.CLICK, this.hzmClickCat);
             px += w + 8;
             i++;
@@ -1353,7 +1432,7 @@
             return;
          }
          this.hzmAttachDetailIcon(right, q);
-         this.hzmText(right, String(q.sName != null ? q.sName : ""), 88, 44, 450, int(20 * sc), 0xE8F2F5, true);
+         this.hzmText(right, String(q.sName != null ? q.sName : ""), 84, 44, 454, int(20 * sc), 0xE8F2F5, true);
          var facName:String = "";
          try
          {
@@ -1422,6 +1501,25 @@
       {
          this.hzmSearchOn = true;
          this.hzmDraw();
+      }
+
+      // Purpose: a click outside the search box leaves typing mode. Hover never starts it.
+      private function hzmOnStageDown(e:MouseEvent) : void
+      {
+         if(!this.hzmOn || !this.hzmSearchOn)
+         {
+            return;
+         }
+         var t:* = e.target;
+         while(t)
+         {
+            if(String(t.name) == "hzmSearchBox")
+            {
+               return;
+            }
+            t = t.parent;
+         }
+         this.hzmSearchOff(false);
       }
 
       private function hzmClickClear(e:MouseEvent) : void

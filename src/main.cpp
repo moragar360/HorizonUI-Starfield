@@ -1305,6 +1305,8 @@ namespace HZ
 	std::atomic<bool>        g_swallow{ false };  // set on main thread while settings is open & HUD safe
 	std::atomic<bool>        g_missionSearch{ false };  // Mission Log search owns the keyboard
 	std::atomic<bool>        g_crewSearch{ false };     // Crew roster search owns the keyboard
+	std::atomic<bool>        g_menuSearchRelease{ false };  // focus lost while a menu search owns the keyboard
+	std::atomic<bool>        g_menuStyleDirty{ true };      // HUD accent/font changed; recache before a covered menu opens
 	std::mutex               g_qLock;
 	std::vector<std::string> g_keyQueue;          // nav codes queued from window thread
 	double                   g_curX = 0.5, g_curY = 0.5;
@@ -1443,7 +1445,16 @@ namespace HZ
 
 	LRESULT CALLBACK HzWndProc(HWND a_wnd, UINT a_msg, WPARAM a_wp, LPARAM a_lp)
 	{
-		if (g_swallow.load() || g_missionSearch.load() || g_crewSearch.load()) {
+		// Alt-tab or another window must drop search capture. The movie release runs on the next menu frame.
+		if (a_msg == WM_KILLFOCUS
+			|| (a_msg == WM_ACTIVATEAPP && a_wp == FALSE)
+			|| (a_msg == WM_ACTIVATE && LOWORD(a_wp) == WA_INACTIVE)) {
+			if (g_missionSearch.load(std::memory_order_relaxed) || g_crewSearch.load(std::memory_order_relaxed))
+				g_menuSearchRelease.store(true, std::memory_order_release);
+		}
+		const bool settingsSwallow = g_swallow.load();
+		const bool typingSwallow = g_missionSearch.load() || g_crewSearch.load();
+		if (settingsSwallow || typingSwallow) {
 			switch (a_msg) {
 			case WM_INPUT:
 				{
@@ -1454,6 +1465,10 @@ namespace HZ
 						auto* ri = reinterpret_cast<RAWINPUT*>(buf);
 						if (ri->header.dwType == RIM_TYPEKEYBOARD && IsSettingsKeyVk(ri->data.keyboard.VKey))
 							break;  // passthrough
+						// Search typing owns the keyboard only. Mouse stays with the menu so a click
+						// outside the box, or a menu close, can release capture.
+						if (!settingsSwallow && typingSwallow && ri->header.dwType == RIM_TYPEMOUSE)
+							break;
 					}
 					HandleRawInput(a_wnd, a_lp);
 					return DefWindowProcW(a_wnd, a_msg, a_wp, a_lp);  // required cleanup, game never sees it
@@ -1462,12 +1477,13 @@ namespace HZ
 			case WM_SYSKEYDOWN:
 			case WM_KEYUP:
 			case WM_SYSKEYUP:
-				if (g_swallow.load() && IsSettingsKeyVk(a_wp)) break;  // passthrough
+				if (settingsSwallow && IsSettingsKeyVk(a_wp)) break;  // passthrough
 				if (GetTickCount64() - g_lastRawKbd.load() > 1000)  // only if game doesn't feed raw keyboard
 					QueueKey(static_cast<UINT>(a_wp), a_msg == WM_KEYDOWN || a_msg == WM_SYSKEYDOWN);
 				return 0;
 			case WM_CHAR:
 			case WM_SYSCHAR:
+				return 0;
 			case WM_MOUSEMOVE:
 			case WM_LBUTTONDOWN:
 			case WM_LBUTTONUP:
@@ -1479,7 +1495,8 @@ namespace HZ
 			case WM_MOUSEHWHEEL:
 			case WM_XBUTTONDOWN:
 			case WM_XBUTTONUP:
-				return 0;
+				if (settingsSwallow) return 0;
+				break;
 			default:
 				break;
 			}
@@ -1917,6 +1934,7 @@ namespace HZ
 					g_f11PushedGen.store(pushed, std::memory_order_relaxed);
 			} else {
 				g_f11PushedGen.store(0, std::memory_order_relaxed);
+				g_menuStyleDirty.store(true, std::memory_order_release);
 			}
 		}
 		if (isOpen) {
@@ -2997,6 +3015,8 @@ namespace HZ
 	std::atomic<bool>             g_crewStylePend{false};
 	std::atomic<bool>             g_crewMenuLive{false};  // ShipCrewMenu is open; closed path does no crew work
 	std::uint32_t                 g_missionSnapRevSeen{0};
+	std::mutex                    g_menuStyleMu;
+	std::string                   g_menuStyleCache;  // last HUD style payload, read while a full-screen menu covers the HUD
 
 	// Purpose: Data/SFSE/Plugins next to HorizonUI.dll. No user-home path.
 	std::filesystem::path L10nDir()
@@ -3317,6 +3337,7 @@ namespace HZ
 			g_missionSnapPend.store(false, std::memory_order_release);
 			g_missionSnapRetry.store(false, std::memory_order_release);
 			g_missionSearch.store(false, std::memory_order_release);
+			g_menuSearchRelease.store(false, std::memory_order_release);
 			g_missionStylePend.store(false, std::memory_order_release);
 		}
 		else if (a_name == "ShipCrewMenu") {
@@ -3324,6 +3345,7 @@ namespace HZ
 			g_crewSnapPend.store(false, std::memory_order_release);
 			g_crewSnapRetry.store(false, std::memory_order_release);
 			g_crewSearch.store(false, std::memory_order_release);
+			g_menuSearchRelease.store(false, std::memory_order_release);
 			g_crewStylePend.store(false, std::memory_order_release);
 			g_crewMenuLive.store(false, std::memory_order_release);
 		}
@@ -3474,6 +3496,7 @@ namespace HZ
 	// Dependencies: hzpq::MissionLogPayload from the existing Planet Quests walk.
 	// Author: Moragar. Last modified: 2026-12-26.
 	// Purpose: send queued search keys to the open Mission Log. Same queue F11 uses.
+	// Must run on BSMissionMenu AdvanceFrame: HUD poll stops while the Mission Log covers the HUD.
 	// Inputs: g_missionSearch. Outputs: hzmSearchKey invokes. Does nothing when settings owns input.
 	void FlushMissionSearch()
 	{
@@ -3492,19 +3515,55 @@ namespace HZ
 		}
 	}
 
-	// Purpose: copy the live HUD font, colors, and opacity onto the Mission Log.
-	// Inputs: HUD hzMissionLogStyle. Outputs: one hzmSetStyle invoke. No file I/O.
-	void PushMissionLogStyle(RE::IMenu* a_menu)
+	// Purpose: remember the live HUD accent, card, opacity, and font while HUDMenu is advancing.
+	// Mission Log and Crew cannot Invoke HUDMenu after they cover it. Inputs: HUD hzMissionLogStyle.
+	// Outputs: cached payload. No file I/O. Author: Moragar. Last modified: 2026-12-26.
+	void CacheMenuStyleFromHud()
 	{
-		if (!a_menu || !a_menu->menuObj.IsObject() || !a_menu->menuObj.HasMember("hzmSetStyle")) return;
+		{
+			std::lock_guard lk(g_menuStyleMu);
+			if (!g_menuStyleDirty.load(std::memory_order_acquire) && !g_menuStyleCache.empty()) return;
+		}
 		GValue style;
 		if (!HudInvoke("hzMissionLogStyle", &style) || !style.IsString()) return;
 		const char* text = style.GetString();
 		if (!text || !*text) return;
-		GValue arg(text);
-		try { a_menu->menuObj.Invoke("hzmSetStyle", nullptr, &arg, 1); } catch (...) {
-			REX::WARN("mission log: style invoke fault");
+		std::lock_guard lk(g_menuStyleMu);
+		if (g_menuStyleCache != text) {
+			g_menuStyleCache = text;
+			REX::INFO("menu style: cached {}", g_menuStyleCache);
 		}
+		g_menuStyleDirty.store(false, std::memory_order_release);
+	}
+
+	// Purpose: copy the cached HUD font, colors, and opacity onto a full-screen Horizon menu.
+	// Inputs: cached style payload. Outputs: one SetStyle invoke. No HUD Invoke, no file I/O.
+	bool PushCachedMenuStyle(RE::IMenu* a_menu, const char* a_fn, const char* a_label)
+	{
+		if (!a_menu || !a_fn || !a_menu->menuObj.IsObject() || !a_menu->menuObj.HasMember(a_fn)) return false;
+		std::string text;
+		{
+			std::lock_guard lk(g_menuStyleMu);
+			text = g_menuStyleCache;
+		}
+		if (text.empty()) return false;
+		GValue arg(text.c_str());
+		try {
+			if (a_menu->menuObj.Invoke(a_fn, nullptr, &arg, 1)) {
+				REX::INFO("{}: style push {}", a_label ? a_label : "menu", text);
+				return true;
+			}
+		} catch (...) {
+			REX::WARN("{}: style invoke fault", a_label ? a_label : "menu");
+		}
+		return false;
+	}
+
+	// Purpose: copy the live HUD font, colors, and opacity onto the Mission Log.
+	// Inputs: cached HUD style. Outputs: one hzmSetStyle invoke. No file I/O.
+	void PushMissionLogStyle(RE::IMenu* a_menu)
+	{
+		PushCachedMenuStyle(a_menu, "hzmSetStyle", "mission log");
 	}
 
 	void PushMissionLogOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this)
@@ -3521,14 +3580,31 @@ namespace HZ
 						capture = cap.GetBoolean();
 				} catch (...) { capture = false; }
 			}
+			if (g_menuSearchRelease.load(std::memory_order_acquire) && menuNow->menuObj.HasMember("hzmSearchRelease")) {
+				try { menuNow->menuObj.Invoke("hzmSearchRelease", nullptr, nullptr, 0); } catch (...) {}
+				capture = false;
+				if (menuNow->menuObj.HasMember("hzmSearchCapture")) {
+					GValue capNow;
+					try {
+						if (menuNow->menuObj.Invoke("hzmSearchCapture", &capNow, nullptr, 0) && capNow.IsBoolean())
+							capture = capNow.GetBoolean();
+					} catch (...) { capture = false; }
+				}
+			}
 			if (capture != g_missionSearch.load(std::memory_order_acquire)) {
 				g_missionSearch.store(capture, std::memory_order_release);
 				std::lock_guard l(g_qLock);
 				g_keyQueue.clear();
 				REX::INFO("mission log: search capture {}", capture ? "on" : "off");
 			}
-			if (g_missionStylePend.exchange(false, std::memory_order_acq_rel))
-				PushMissionLogStyle(menuNow.get());
+			if (!g_missionSearch.load(std::memory_order_acquire) && !g_crewSearch.load(std::memory_order_acquire))
+				g_menuSearchRelease.store(false, std::memory_order_release);
+			if (g_missionSearch.load(std::memory_order_acquire))
+				FlushMissionSearch();
+			if (g_missionStylePend.load(std::memory_order_acquire)) {
+				if (PushCachedMenuStyle(menuNow.get(), "hzmSetStyle", "mission log"))
+					g_missionStylePend.store(false, std::memory_order_release);
+			}
 		} else if (!uiNow || !uiNow->IsMenuOpen("BSMissionMenu")) {
 			g_missionSearch.store(false, std::memory_order_release);
 		}
@@ -3596,20 +3672,10 @@ namespace HZ
 		}
 	}
 
-	// Purpose: copy the live HUD font, colors, and opacity onto the crew roster.
+	// Purpose: copy the cached HUD font, colors, and opacity onto the crew roster.
 	void PushCrewStyle(RE::IMenu* a_menu)
 	{
-		if (!a_menu || !a_menu->menuObj.IsObject() || !a_menu->menuObj.HasMember("hzcrSetStyle")) return;
-		GValue style;
-		if (!HudInvoke("hzCrewStyle", &style) || !style.IsString()) {
-			if (!HudInvoke("hzMissionLogStyle", &style) || !style.IsString()) return;
-		}
-		const char* text = style.GetString();
-		if (!text || !*text) return;
-		GValue arg(text);
-		try { a_menu->menuObj.Invoke("hzcrSetStyle", nullptr, &arg, 1); } catch (...) {
-			REX::WARN("crew: style invoke fault");
-		}
+		PushCachedMenuStyle(a_menu, "hzcrSetStyle", "crew");
 	}
 
 	// Purpose: Invoke hzcrSnapshot on ShipCrewMenu's own AdvanceFrame.
@@ -3634,14 +3700,31 @@ namespace HZ
 						capture = cap.GetBoolean();
 				} catch (...) { capture = false; }
 			}
+			if (g_menuSearchRelease.load(std::memory_order_acquire) && menuNow->menuObj.HasMember("hzcrSearchRelease")) {
+				try { menuNow->menuObj.Invoke("hzcrSearchRelease", nullptr, nullptr, 0); } catch (...) {}
+				capture = false;
+				if (menuNow->menuObj.HasMember("hzcrSearchCapture")) {
+					GValue capNow;
+					try {
+						if (menuNow->menuObj.Invoke("hzcrSearchCapture", &capNow, nullptr, 0) && capNow.IsBoolean())
+							capture = capNow.GetBoolean();
+					} catch (...) { capture = false; }
+				}
+			}
 			if (capture != g_crewSearch.load(std::memory_order_acquire)) {
 				g_crewSearch.store(capture, std::memory_order_release);
 				std::lock_guard l(g_qLock);
 				g_keyQueue.clear();
 				REX::INFO("crew: search capture {}", capture ? "on" : "off");
 			}
-			if (g_crewStylePend.exchange(false, std::memory_order_acq_rel))
-				PushCrewStyle(menuNow.get());
+			if (!g_missionSearch.load(std::memory_order_acquire) && !g_crewSearch.load(std::memory_order_acquire))
+				g_menuSearchRelease.store(false, std::memory_order_release);
+			if (g_crewSearch.load(std::memory_order_acquire))
+				FlushCrewSearch();
+			if (g_crewStylePend.load(std::memory_order_acquire)) {
+				if (PushCachedMenuStyle(menuNow.get(), "hzcrSetStyle", "crew"))
+					g_crewStylePend.store(false, std::memory_order_release);
+			}
 		} else if (!uiNow || !uiNow->IsMenuOpen("ShipCrewMenu")) {
 			g_crewSearch.store(false, std::memory_order_release);
 		}
@@ -6816,6 +6899,7 @@ namespace HZ
 		try { SplashPoll(now); } catch (...) {}
 		const bool skipPostCover = HzPerfOn() && hzperf::TakePostCover(g_perfCtl);
 		if (now - g_hudSince < 3000) {
+			try { CacheMenuStyleFromHud(); } catch (...) {}
 			if (!skipPostCover && g_perfDumpReq.load(std::memory_order_relaxed)) {
 				try { HzPerfArmWindow(); } catch (...) {}
 				try { HzPerfDumpOnce(); } catch (...) {}
@@ -6829,7 +6913,9 @@ namespace HZ
 			HudOwnerCheck();
 			MsglogOnHudReady();
 			hzpq::MarkDirty();
+			g_menuStyleDirty.store(true, std::memory_order_release);
 		}
+		try { CacheMenuStyleFromHud(); } catch (...) {}
 		try {
 			const std::string pq = hzpq::TakePush();
 			if (!pq.empty()) {

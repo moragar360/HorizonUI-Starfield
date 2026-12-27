@@ -62,6 +62,9 @@ expect(pqSync.indexOf("rowBase") >= 0 && pqSync.indexOf("catBase") >= 0 && pqSyn
 expect(pqSync.indexOf("hzPqCatOn") >= 0 && pqSync.indexOf("hzPqMain") >= 0, "the planet list and count honor the category toggles");
 expect(pqSync.indexOf("PlanetQuestsMain") >= 0 || pqSync.indexOf("hzPqMain ?") >= 0, "the redraw signature includes the category toggles");
 expect(as.indexOf("this.hzPqHideClassic(true)") >= 0 && fnText(as, "hzPqHideClassic").body.indexOf("hzCQ19T.visible = true") >= 0 && fnText(as, "hzPqHideClassic").body.indexOf("hzQsOk = false") >= 0, "Simple mode restores classic and compact quest fields and forces a classic rewrite");
+expect(fnText(as, "hzPqHideClassic").body.indexOf("this.hz27QH != 78") >= 0 && fnText(as, "hzQSync").body.indexOf("hzPqRestoreClassicSize") >= 0, "Simple mode always restores the classic card height after Detailed");
+expect(fnText(as, "hzPqSync").body.indexOf("localN == 0 && tracked == null") >= 0, "Detailed keeps the tracked pin even when the local list is empty");
+expect(fnText(as, "hzPqPickTracked").body.indexOf("this.hzQName") >= 0 && fnText(as, "hzPqPickTracked").body.indexOf("want.length > 0") >= 0, "the tracked pin falls back to the live provider title");
 expect(fnText(as, "hzPqHideClassic").body.indexOf("hzCQ19T.visible = true") >= 0, "leaving Detailed shows the compact title again");
 expect(pqSync.indexOf("EXPAND") < 0 && pqSync.indexOf("hzPqMax") >= 0 && pqSync.indexOf("hzL10nUsed") >= 0 && pqSync.indexOf('hz34C("Quests")') >= 0, "compact cue has no EXPAND, and the signature includes max, language, and Quests Compact");
 expect(pqSync.indexOf("pinName") >= 0 && pqSync.indexOf("pinObj") >= 0 && pqSync.indexOf("hz27ActOff") >= 0, "Detailed signature includes the provider title, objective, and off-planet state");
@@ -190,7 +193,7 @@ expect(cpp.indexOf("relFn(holder + 1)") >= 0 && cpp.indexOf("relFn(holder);") < 
 		hzUC: function (s) { return String(s).toUpperCase(); },
 		hzPqSafeH: function () { return 520; },
 		hzPqEnsure: function () {},
-		hzPqHideClassic: function () {},
+		hzPqHideClassic: function () {}, hzPqRestoreClassicSize: function () {},
 		hzPqSize: function () {},
 		hzPqPlace: function (tf, x, y) { if (tf) { tf.x = x; tf.y = y; } },
 		hzFitText: function (tf, text) { if (tf) tf.text = text != null ? String(text) : ""; },

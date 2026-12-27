@@ -44,9 +44,14 @@ expect(as.indexOf("MissionInfo.GetQuestColorIcon") >= 0 && as.indexOf("FactionUt
 expect(as.indexOf("card.graphics.drawRect(0, 0, 4, 34)") >= 0, "the tracked quest keeps a 4px accent bar");
 expect(as.indexOf("hzmKeyName(\"XButton\"") >= 0 && as.indexOf("hzmKeyName(\"YButton\"") >= 0 && as.indexOf("GetButtonNameForEvent") >= 0 && as.indexOf("[R]") < 0, "Set Course and Show on Map use the current keybind names");
 expect(as.indexOf("hzmSearchCapture") >= 0 && as.indexOf("hzmSearchKey") >= 0 && main.indexOf("g_missionSearch") >= 0, "Mission Log search uses the F11 key queue and releases it when search ends");
+expect(as.indexOf("hzmClickSearch") >= 0 && as.indexOf("ROLL_OVER") < 0 && as.indexOf("MOUSE_OVER") < 0 && as.indexOf("hzmOnStageDown") >= 0, "search starts only on click, never hover, and a click outside releases it");
+expect(as.indexOf("hzmSearchRelease") >= 0 && as.indexOf("code == \"tabnext\"") >= 0 && main.indexOf("WM_KILLFOCUS") >= 0 && main.indexOf("hzmSearchRelease") >= 0, "Esc, Tab Back, and lost focus release Mission Log search capture");
+expect(main.indexOf("Must run on BSMissionMenu AdvanceFrame") >= 0 && main.indexOf("FlushMissionSearch();") >= 0, "search keys flush on the Mission Log AdvanceFrame, not only the HUD poll");
+expect(main.indexOf("CacheMenuStyleFromHud") >= 0 && main.indexOf("PushCachedMenuStyle") >= 0 && main.indexOf("refuse Invoke hzMissionLogStyle") < 0, "Mission Log style is cached on the HUD and pushed without invoking HUDMenu from the covered movie");
+expect(as.indexOf("icon.y += 36 - Number(ib.top)") >= 0 && as.indexOf("icon.y = 48;") < 0, "the detail icon is clamped under MISSION DETAIL instead of sitting on the heading");
 expect(as.indexOf("hzmPlotIndex") >= 0 && as.indexOf("return -1;") >= 0, "Set Course and Show on Map pass the selected objective or -1 for the mission row");
 expect(main.indexOf("hzmSetStyle") >= 0 && main.indexOf("hzMissionLogStyle") >= 0, "the DLL pushes the live HUD font and colors into the Mission Log");
-expect(as.indexOf("hzmActiveCount") >= 0 && as.indexOf("catUnclassified") >= 0, "the Mission Log active total excludes completed quests and does not call unknown types Activities");
+expect(as.indexOf("hzmCountCat(0)") >= 0 && as.indexOf("hzmCountCat(7)") >= 0 && as.indexOf("catUnclassified") >= 0, "the Mission Log active total matches ALL and unclassified types stay out of Activities");
 expect(as.indexOf("strFactionIconName") >= 0, "quest rows keep the vanilla Creations faction icon name");
 
 expect(hdr.indexOf("MissionLogPayload") >= 0 && hdr.indexOf("MissionLogRev") >= 0, "Planet Quests header exposes Mission Log payload and revision");
