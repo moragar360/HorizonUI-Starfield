@@ -1676,7 +1676,8 @@
       "sustenance_drink": "补给饮水",
       "sustenance_food": "补给食物",
       "blisters": "水疱",
-      "buff": "增益"
+      "buff": "增益",
+      "unclassified": "未分类"
     },
     "help": {
       "horizon_font_alt": "$Horizon_Font_Alt",
@@ -2335,7 +2336,7 @@
       "quest": "任务",
       "location": "地点"
     }
-  },
+  },
   "missionLog": {
     "title": "任务日志",
     "subtitle": "行星与星系分组 · L",
@@ -2376,6 +2377,7 @@
     "track": "追踪",
     "untrack": "取消追踪",
     "unknown": "未知地点",
-    "offPlanet": "其他行星"
+    "offPlanet": "其他行星",
+    "catUnclassified": "未分类"
   }
 }

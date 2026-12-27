@@ -35,14 +35,18 @@ expect(as.indexOf("#l10n1") >= 0, "hzmSetL10n requires the Horizon #l10n1 payloa
 expect(as.indexOf("hzmRowsVis:int = 15") >= 0, "the compact list keeps 15 visible quest rows");
 expect(as.indexOf("36, 190, 560, 780") >= 0 && as.indexOf("612, 190, 1272, 780") >= 0, "detail sits on the left and the compact list sits on the right");
 expect(as.indexOf("hzmAttachListIcon") >= 0 && as.indexOf("QuestUtils.ShowFactionIcon") >= 0, "each list row draws the vanilla faction/quest icon");
-expect(as.indexOf("hzmAttachListIcon(card, q, 22, 3)") >= 0, "list row icons sit inside the list card padding");
+expect(as.indexOf("getBounds") >= 0 && as.indexOf("icon.y = 17 - mid") >= 0, "list row icons are centered in the 34 px row");
 expect(as.indexOf("$Horizon_Font") >= 0 && as.indexOf("hzmFontProbe") >= 0 && as.indexOf("enumerateFonts") < 0 && as.indexOf("Exo 2") < 0, "Mission Log resolves $Horizon_Font and never the device Exo face");
 expect(as.indexOf("tf.embedFonts = true") >= 0 && as.indexOf("tf.setTextFormat(fmt)") >= 0, "Mission Log text fields embed the Scaleform face and apply the format after the text");
 expect(as.indexOf("HorizonMissionLog_mc") >= 0 && as.indexOf("this.hzmHideVanilla();") >= 0, "the Horizon overlay re-hides vanilla MissionMenu clips");
 expect(splice.indexOf("this.hzmHideVanilla(); this.hzmDraw();") >= 0 && splice.indexOf("ButtonBar_mc.visible = true;") >= 0, "QuestData and the vanilla button bar re-hide the vanilla clips");
 expect(as.indexOf("MissionInfo.GetQuestColorIcon") >= 0 && as.indexOf("FactionUtils.GetFactionName") >= 0, "the detail card uses the vanilla color icon and faction subtitle");
 expect(as.indexOf("card.graphics.drawRect(0, 0, 4, 34)") >= 0, "the tracked quest keeps a 4px accent bar");
-expect(as.indexOf("[V]") >= 0 && as.indexOf("[B]") >= 0 && as.indexOf("[R]") >= 0 && as.indexOf("[TAB]") >= 0, "the bottom keybind bar keeps V, B, R, and TAB");
+expect(as.indexOf("hzmKeyName(\"XButton\"") >= 0 && as.indexOf("hzmKeyName(\"YButton\"") >= 0 && as.indexOf("GetButtonNameForEvent") >= 0 && as.indexOf("[R]") < 0, "Set Course and Show on Map use the current keybind names");
+expect(as.indexOf("hzmSearchCapture") >= 0 && as.indexOf("hzmSearchKey") >= 0 && main.indexOf("g_missionSearch") >= 0, "Mission Log search uses the F11 key queue and releases it when search ends");
+expect(as.indexOf("hzmPlotIndex") >= 0 && as.indexOf("return -1;") >= 0, "Set Course and Show on Map pass the selected objective or -1 for the mission row");
+expect(main.indexOf("hzmSetStyle") >= 0 && main.indexOf("hzMissionLogStyle") >= 0, "the DLL pushes the live HUD font and colors into the Mission Log");
+expect(as.indexOf("hzmActiveCount") >= 0 && as.indexOf("catUnclassified") >= 0, "the Mission Log active total excludes completed quests and does not call unknown types Activities");
 expect(as.indexOf("strFactionIconName") >= 0, "quest rows keep the vanilla Creations faction icon name");
 
 expect(hdr.indexOf("MissionLogPayload") >= 0 && hdr.indexOf("MissionLogRev") >= 0, "Planet Quests header exposes Mission Log payload and revision");

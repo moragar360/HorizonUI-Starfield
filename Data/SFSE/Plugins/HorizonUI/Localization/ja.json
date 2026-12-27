@@ -1675,7 +1675,8 @@
       "sustenance_drink": "水分補給",
       "sustenance_food": "食料補給",
       "blisters": "水ぶくれ",
-      "buff": "強化"
+      "buff": "強化",
+      "unclassified": "未分類"
     },
     "help": {
       "horizon_font_alt": "Horizonフォント代替",
@@ -2334,7 +2335,7 @@
       "quest": "クエスト",
       "location": "場所"
     }
-  },
+  },
   "missionLog": {
     "title": "ミッションログ",
     "subtitle": "惑星と星系のグループ · L",
@@ -2375,6 +2376,7 @@
     "track": "追跡",
     "untrack": "追跡解除",
     "unknown": "不明な場所",
-    "offPlanet": "惑星外"
+    "offPlanet": "惑星外",
+    "catUnclassified": "未分類"
   }
 }

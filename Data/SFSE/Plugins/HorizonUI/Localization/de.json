@@ -1663,7 +1663,8 @@
       "sustenance_drink": "Versorgungsgetränk",
       "sustenance_food": "Versorgungsnahrung",
       "blisters": "Blasen",
-      "buff": "Stärkung"
+      "buff": "Stärkung",
+      "unclassified": "OHNE KATEGORIE"
     },
     "help": {
       "horizon_font_alt": "$Horizon_Font_Alt",
@@ -2333,7 +2334,7 @@
     ],
     "schema": 1,
     "notes": "Deutsche Übersetzung. Diese Datei kopieren, alle Schlüssel beibehalten und nur Zeichenfolgenwerte ersetzen. Platzhalter sehen so aus: {0} {1} {name}. Diese beibehalten. Horizon-eigene Zeichenfolgen nicht in $-Tokens einschließen."
-  },
+  },
   "missionLog": {
     "title": "MISSIONSPROTOKOLL",
     "subtitle": "PLANETEN- UND SYSTEMGRUPPEN · L",
@@ -2374,6 +2375,7 @@
     "track": "VERFOLGEN",
     "untrack": "NICHT MEHR VERFOLGEN",
     "unknown": "UNBEKANNTER ORT",
-    "offPlanet": "ANDERER PLANET"
+    "offPlanet": "ANDERER PLANET",
+    "catUnclassified": "OHNE KATEGORIE"
   }
 }

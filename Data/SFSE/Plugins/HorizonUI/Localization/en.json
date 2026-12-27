@@ -1674,7 +1674,8 @@
       "sustenance_drink": "Sustenance Drink",
       "sustenance_food": "Sustenance Food",
       "blisters": "Blisters",
-      "buff": "Buff"
+      "buff": "Buff",
+      "unclassified": "UNCLASSIFIED"
     },
     "help": {
       "horizon_font_alt": "$Horizon_Font_Alt",
@@ -2333,7 +2334,7 @@
       "quest": "QUEST",
       "location": "LOCATION"
     }
-  },
+  },
   "missionLog": {
     "title": "MISSION LOG",
     "subtitle": "PLANET & SYSTEM GROUPS · L",
@@ -2374,6 +2375,7 @@
     "track": "TRACK",
     "untrack": "UNTRACK",
     "unknown": "UNKNOWN LOCATION",
-    "offPlanet": "OFF PLANET"
+    "offPlanet": "OFF PLANET",
+    "catUnclassified": "UNCLASSIFIED"
   }
 }

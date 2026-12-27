@@ -1674,7 +1674,8 @@
       "sustenance_drink": "Bebida de sustento",
       "sustenance_food": "Comida de sustento",
       "blisters": "Bolhas",
-      "buff": "Bônus"
+      "buff": "Bônus",
+      "unclassified": "SEM CATEGORIA"
     },
     "help": {
       "horizon_font_alt": "$Horizon_Font_Alt",
@@ -2333,7 +2334,7 @@
       "quest": "MISSÃO",
       "location": "LOCAL"
     }
-  },
+  },
   "missionLog": {
     "title": "REGISTRO DE MISSOES",
     "subtitle": "GRUPOS DE PLANETA E SISTEMA · L",
@@ -2374,6 +2375,7 @@
     "track": "RASTREAR",
     "untrack": "PARAR DE RASTREAR",
     "unknown": "LOCAL DESCONHECIDO",
-    "offPlanet": "FORA DO PLANETA"
+    "offPlanet": "FORA DO PLANETA",
+    "catUnclassified": "SEM CATEGORIA"
   }
 }

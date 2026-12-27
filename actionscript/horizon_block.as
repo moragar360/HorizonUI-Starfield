@@ -3646,6 +3646,17 @@
          this.hzPqParse(s);
          try { this.hzQSync(); } catch(ePq:Error) { }
       }
+      // Purpose: Mission Log style from the live HUD settings. No file I/O.
+      // Outputs: accentHex|cardHex|opacityPercent|fontFace. FontFace follows hzFontName,
+      // including Game font, every Horizon family, and the CJK face.
+      public function hzMissionLogStyle() : String
+      {
+         var face:String = this.hzFontName();
+         var op:int = int(Math.round(this.hzCardOpacity * 100));
+         if(op < 20) { op = 20; }
+         if(op > 100) { op = 100; }
+         return this.hzHex(int(this.HZ_ACCENT)).substr(1) + "|" + this.hzHex(int(this.hzCardFill())).substr(1) + "|" + String(op) + "|" + face;
+      }
       public function hzSetQuestTitle(name:String) : void
       {
          var next:String = name != null ? name : "";
@@ -16753,7 +16764,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(group == 3) { return this.hzPqFaction; }
          if(group == 1) { return this.hzPqMisc; }
          if(group == 4) { return this.hzPqMission; }
-         return this.hzPqAct;
+         if(group == 2) { return this.hzPqAct; }
+         // Unknown types stay visible. The Activities toggle must not hide them.
+         return true;
       }
 
       // Prefer the quest whose title matches the classic tracked card.
@@ -16864,7 +16877,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzPqTrackDist = this.hzT(p,"",320,75,110,12,"sb","acc",0.4,"right");
          this.hzPqTrackObj = this.hzT(p,"",86,96,340,13,"rg","mut");
          var c:int = 0;
-         while(c < 5)
+         while(c < 6)
          {
             this.hzPqCat.push(this.hzT(p,"",16,120,200,11,"sb","acc",1.1));
             c++;
@@ -17126,7 +17139,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var catN:int = 0;
          var rowBase:Number = 36;
          var catBase:Number = 26;
-         var groups:Array = [0,3,1,4,2];
+         var groups:Array = [0,3,1,4,2,5];
          var g:int = 0;
          var pending:Array = [];
          while(g < groups.length)
@@ -17193,7 +17206,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             ag.endFill();
             this.hzPqTrackName.visible = true;
             this.hzPqTrackName.textColor = 0xF2F7F9;
-            var pinBadge:Boolean = off || body.length > 0;
+            // The current planet is already the card title. A second planet badge
+            // overlaps the pinned title and the distance. OFF PLANET stays.
+            var pinBadge:Boolean = off;
             this.hzFitText(this.hzPqTrackName, this.hzUC(String(tracked.name)), pinBadge ? w - 176 : w - 168);
             this.hzPqPlace(this.hzPqTrackName, 26, y + 8, pinBadge ? w - 176 : w - 168);
             if(off)
@@ -17203,13 +17218,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             }
             else
             {
-               if(body.length > 0) { this.hzPqDrawOffBadge(12, y, w - 24, boxH, this.hzUC(body)); }
+               if(this.hzPqOffBadge) { this.hzPqOffBadge.visible = false; }
                if(dist.length > 0)
                {
                   this.hzPqTrackDist.visible = true;
                   this.hzPqTrackDist.textColor = acc;
                   this.hzFitText(this.hzPqTrackDist, dist, 72);
-                  this.hzPqPlace(this.hzPqTrackDist, pinBadge ? w - 214 : w - 90, y + 9, 72);
+                  this.hzPqPlace(this.hzPqTrackDist, w - 90, y + 9, 72);
                }
                else { this.hzPqTrackDist.visible = false; }
             }
@@ -17230,7 +17245,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzPqPlace(this.hzPqHdrName, 16, y, w - 32 - 120);
          this.hzPqHdrCount.visible = true;
          this.hzPqHdrCount.textColor = acc;
-         this.hzFitText(this.hzPqHdrCount, String(localN) + " " + this.hzL("hud.hud_label.quests", "QUESTS"), 108);
+         this.hzFitText(this.hzPqHdrCount, String(shownLocal) + " " + this.hzL("hud.hud_label.quests", "QUESTS"), 108);
          this.hzPqPlace(this.hzPqHdrCount, w - 14 - 108, y + 1, 108);
          y += 36;
          var samePoi:String = "";
@@ -17262,8 +17277,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(nFit == 0 || catN >= this.hzPqCat.length) { break; }
             var cat:TextField = TextField(this.hzPqCat[catN]);
             catN++;
-            var gkey:String = int(blk.grp) == 0 ? "hud.hud_label.main" : (int(blk.grp) == 3 ? "hud.hud_label.faction" : (int(blk.grp) == 1 ? "hud.hud_label.misc" : (int(blk.grp) == 4 ? "hud.hud_label.mission" : "hud.hud_label.activities")));
-            var gfb:String = int(blk.grp) == 0 ? "MAIN" : (int(blk.grp) == 3 ? "FACTION" : (int(blk.grp) == 1 ? "MISC" : (int(blk.grp) == 4 ? "MISSION" : "ACTIVITIES")));
+            var gkey:String = int(blk.grp) == 0 ? "hud.hud_label.main" : (int(blk.grp) == 3 ? "hud.hud_label.faction" : (int(blk.grp) == 1 ? "hud.hud_label.misc" : (int(blk.grp) == 4 ? "hud.hud_label.mission" : (int(blk.grp) == 5 ? "hud.hud_label.unclassified" : "hud.hud_label.activities"))));
+            var gfb:String = int(blk.grp) == 0 ? "MAIN" : (int(blk.grp) == 3 ? "FACTION" : (int(blk.grp) == 1 ? "MISC" : (int(blk.grp) == 4 ? "MISSION" : (int(blk.grp) == 5 ? "UNCLASSIFIED" : "ACTIVITIES"))));
             y += 10;
             cat.visible = true;
             cat.textColor = 0x8E9CA4;

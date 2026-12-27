@@ -1300,6 +1300,7 @@ namespace HZ
 
 	// ---------------- WndProc subclass: raw-input virtual cursor + input swallowing ----------------
 	std::atomic<bool>        g_swallow{ false };  // set on main thread while settings is open & HUD safe
+	std::atomic<bool>        g_missionSearch{ false };  // Mission Log search owns the keyboard
 	std::mutex               g_qLock;
 	std::vector<std::string> g_keyQueue;          // nav codes queued from window thread
 	double                   g_curX = 0.5, g_curY = 0.5;
@@ -1438,7 +1439,7 @@ namespace HZ
 
 	LRESULT CALLBACK HzWndProc(HWND a_wnd, UINT a_msg, WPARAM a_wp, LPARAM a_lp)
 	{
-		if (g_swallow.load()) {
+		if (g_swallow.load() || g_missionSearch.load()) {
 			switch (a_msg) {
 			case WM_INPUT:
 				{
@@ -1457,7 +1458,7 @@ namespace HZ
 			case WM_SYSKEYDOWN:
 			case WM_KEYUP:
 			case WM_SYSKEYUP:
-				if (IsSettingsKeyVk(a_wp)) break;  // passthrough
+				if (g_swallow.load() && IsSettingsKeyVk(a_wp)) break;  // passthrough
 				if (GetTickCount64() - g_lastRawKbd.load() > 1000)  // only if game doesn't feed raw keyboard
 					QueueKey(static_cast<UINT>(a_wp), a_msg == WM_KEYDOWN || a_msg == WM_SYSKEYDOWN);
 				return 0;
@@ -1926,7 +1927,7 @@ namespace HZ
 		if (isOpen) g_lastOpen = a_now;
 		SetControlsBlocked(isOpen);
 
-		if (!isOpen && (g_lastOpen == 0 || a_now - g_lastOpen > 2000)) { FlushInputToHud(false); return; }
+		if (!isOpen && !g_missionSearch.load() && (g_lastOpen == 0 || a_now - g_lastOpen > 2000)) { FlushInputToHud(false); return; }
 		(void)a_wnd;
 		FlushInputToHud(isOpen);
 		PollFileAction();   // v0.37
@@ -2984,6 +2985,7 @@ namespace HZ
 	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendMission{nullptr};
 	std::atomic<bool>             g_missionSnapPend{false};
 	std::atomic<bool>             g_missionSnapRetry{false};
+	std::atomic<bool>             g_missionStylePend{false};
 	std::uint32_t                 g_missionSnapRevSeen{0};
 
 	// Purpose: Data/SFSE/Plugins next to HorizonUI.dll. No user-home path.
@@ -3304,6 +3306,8 @@ namespace HZ
 			ClearL10nPend(kL10nPendMission, g_l10nPendMission);
 			g_missionSnapPend.store(false, std::memory_order_release);
 			g_missionSnapRetry.store(false, std::memory_order_release);
+			g_missionSearch.store(false, std::memory_order_release);
+			g_missionStylePend.store(false, std::memory_order_release);
 		}
 	}
 
@@ -3442,15 +3446,72 @@ namespace HZ
 		if (!a_menu || a_menu->menuName != "BSMissionMenu") return;
 		g_missionSnapPend.store(true, std::memory_order_release);
 		g_missionSnapRetry.store(false, std::memory_order_release);
+		g_missionStylePend.store(true, std::memory_order_release);
 	}
 
 	// Purpose: Invoke hzmPlanetQuests on BSMissionMenu's own AdvanceFrame.
 	// Inputs: advancing root. Outputs: at most one Invoke, one retry on HasMember miss.
 	// Dependencies: hzpq::MissionLogPayload from the existing Planet Quests walk.
 	// Author: Moragar. Last modified: 2026-12-26.
+	// Purpose: send queued search keys to the open Mission Log. Same queue F11 uses.
+	// Inputs: g_missionSearch. Outputs: hzmSearchKey invokes. Does nothing when settings owns input.
+	void FlushMissionSearch()
+	{
+		if (!g_missionSearch.load(std::memory_order_acquire) || g_swallow.load(std::memory_order_acquire)) return;
+		std::vector<std::string> keys;
+		{
+			std::lock_guard l(g_qLock);
+			keys.swap(g_keyQueue);
+		}
+		auto ui = RE::UI::GetSingleton();
+		auto menu = ui ? ui->GetMenu("BSMissionMenu") : nullptr;
+		if (!menu || !menu->menuObj.IsObject() || !menu->menuObj.HasMember("hzmSearchKey")) return;
+		for (auto& k : keys) {
+			GValue arg(k.c_str());
+			try { menu->menuObj.Invoke("hzmSearchKey", nullptr, &arg, 1); } catch (...) {}
+		}
+	}
+
+	// Purpose: copy the live HUD font, colors, and opacity onto the Mission Log.
+	// Inputs: HUD hzMissionLogStyle. Outputs: one hzmSetStyle invoke. No file I/O.
+	void PushMissionLogStyle(RE::IMenu* a_menu)
+	{
+		if (!a_menu || !a_menu->menuObj.IsObject() || !a_menu->menuObj.HasMember("hzmSetStyle")) return;
+		GValue style;
+		if (!HudInvoke("hzMissionLogStyle", &style) || !style.IsString()) return;
+		const char* text = style.GetString();
+		if (!text || !*text) return;
+		GValue arg(text);
+		try { a_menu->menuObj.Invoke("hzmSetStyle", nullptr, &arg, 1); } catch (...) {
+			REX::WARN("mission log: style invoke fault");
+		}
+	}
+
 	void PushMissionLogOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this)
 	{
 		if (!a_this) return;
+		auto uiNow = RE::UI::GetSingleton();
+		auto menuNow = uiNow ? uiNow->GetMenu("BSMissionMenu") : nullptr;
+		if (menuNow && menuNow->uiMovie && menuNow->uiMovie->asMovieRoot.get() == a_this && menuNow->menuObj.IsObject()) {
+			bool capture = false;
+			if (menuNow->menuObj.HasMember("hzmSearchCapture")) {
+				GValue cap;
+				try {
+					if (menuNow->menuObj.Invoke("hzmSearchCapture", &cap, nullptr, 0) && cap.IsBoolean())
+						capture = cap.GetBoolean();
+				} catch (...) { capture = false; }
+			}
+			if (capture != g_missionSearch.load(std::memory_order_acquire)) {
+				g_missionSearch.store(capture, std::memory_order_release);
+				std::lock_guard l(g_qLock);
+				g_keyQueue.clear();
+				REX::INFO("mission log: search capture {}", capture ? "on" : "off");
+			}
+			if (g_missionStylePend.exchange(false, std::memory_order_acq_rel))
+				PushMissionLogStyle(menuNow.get());
+		} else if (!uiNow || !uiNow->IsMenuOpen("BSMissionMenu")) {
+			g_missionSearch.store(false, std::memory_order_release);
+		}
 		if (!g_missionSnapPend.load(std::memory_order_acquire)) return;
 		auto ui = RE::UI::GetSingleton();
 		if (!ui || !ui->IsMenuOpen("BSMissionMenu")) {
@@ -6670,6 +6731,7 @@ namespace HZ
 		EnsureSubclass(wnd);
 		PollSettings(wnd, now);
 		if (HzWlOn()) { try { WlPoll(now); } catch (...) {} }
+		try { FlushMissionSearch(); } catch (...) {}
 		if (!skipPostCover && g_perfDumpReq.load(std::memory_order_relaxed)) {
 			try { HzPerfArmWindow(); } catch (...) {}
 			try { HzPerfDumpOnce(); } catch (...) {}

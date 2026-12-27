@@ -1674,7 +1674,8 @@
       "sustenance_drink": "Boisson de subsistance",
       "sustenance_food": "Nourriture de subsistance",
       "blisters": "Cloques",
-      "buff": "Bonus"
+      "buff": "Bonus",
+      "unclassified": "NON CLASSE"
     },
     "help": {
       "horizon_font_alt": "$Horizon_Font_Alt",
@@ -2333,7 +2334,7 @@
       "quest": "QUÊTE",
       "location": "LIEU"
     }
-  },
+  },
   "missionLog": {
     "title": "JOURNAL DE MISSIONS",
     "subtitle": "GROUPES PLANETE ET SYSTEME · L",
@@ -2374,6 +2375,7 @@
     "track": "SUIVRE",
     "untrack": "NE PLUS SUIVRE",
     "unknown": "LIEU INCONNU",
-    "offPlanet": "HORS PLANETE"
+    "offPlanet": "HORS PLANETE",
+    "catUnclassified": "NON CLASSE"
   }
 }

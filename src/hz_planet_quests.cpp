@@ -4,7 +4,7 @@
 // layouts for TESQuest, BGSLocation, PlayerCharacter, and TESDataHandler are
 // not trusted. Calls go through verified engine functions, with null checks
 // and SEH around each engine call.
-// Author: Moragar. Last modified: 2026-12-24.
+// Author: Moragar. Last modified: 2026-12-26.
 
 #include "pch.h"
 #include "hz_planet_quests.h"
@@ -49,6 +49,21 @@ namespace hzpq
 		constexpr std::uintptr_t kRvaQuestTypeMisc = 0x5ED54F0;
 		constexpr std::uintptr_t kRvaQuestTypeMission = 0x5ED5548;
 		constexpr std::uintptr_t kRvaQuestTypeMain = 0x5ED55A0;
+		// QuestData iType is the index of the quest-type keyword in runtime table 0x1A.
+		// Verified on the running 1.16.244 process: count 5, order Activities, Main,
+		// Factions, SideQuest, Mission. Misc quests substitute MiscQuestSortTypeKeyword
+		// before that lookup. These RVAs are game globals, not Mission Log caches, so
+		// the Quest Card can classify before the Mission Log has ever opened.
+		constexpr std::uintptr_t kRvaQuestTypeTableCount = 0x5ED2CA0;
+		constexpr std::uintptr_t kRvaQuestTypeTablePtrs = 0x5ED2CA8;
+		constexpr std::uintptr_t kRvaMiscSortKeyword = 0x5EFF358;
+		constexpr std::uint32_t kFormQuestTypeActivities = 0x475F8;
+		constexpr std::uint32_t kFormQuestTypeMisc = 0x475F9;
+		constexpr std::uint32_t kFormQuestTypeMain = 0x475FA;
+		constexpr std::uint32_t kFormQuestTypeFactions = 0x475FD;
+		constexpr std::uint32_t kFormQuestTypeSideQuest = 0x47600;
+		constexpr std::uint32_t kFormQuestTypeMission = 0x1E2D30;
+		constexpr int kGroupUnclassified = 5;
 		constexpr std::uintptr_t kRvaLocTypePlanet = 0x5F00C78;
 		constexpr std::uintptr_t kRvaLocTypeMoon = 0x5F00CD0;
 		// AutoGenMajorOrbitalLocKeyword. Init at 0x1400500E0 constructs the keyword
@@ -65,12 +80,8 @@ namespace hzpq
 		constexpr std::uint8_t kFormLocation = 0x75;
 
 		constexpr std::size_t kQuestFlags = 0x114;
-		// Journal type byte. Verified on Starfield.exe 1.16.244.0: getter RVA 0x4BE8B0
-		// is movzx eax, byte [rcx+0x111]. QuestUtils iType uses the same values:
-		// Activity 0, Main 1, Faction 2, Misc 3, Mission 4. The keyword pointers at
-		// +0x120 only distinguish Main, Misc, and Mission, so they mis-file Faction
-		// and Activity and the F11 category toggles do not match the journal.
-		constexpr std::size_t kQuestJournalType = 0x111;
+		// Quest type keyword. QuestData fill 0x1414F5E23 reads this pointer. +0x111 is
+		// not the Mission Log category: its getter has no QuestData caller.
 		constexpr std::size_t kQuestType = 0x120;
 		constexpr std::size_t kQuestRunBlock = 0x338;
 		constexpr std::size_t kQuestRunByte = 0x32C;
@@ -634,17 +645,56 @@ namespace hzpq
 			return false;
 		}
 
-		// Purpose: Planet Quests group from the journal type byte, matching Mission Log iType.
-		// Inputs: quest form. Outputs: 0 Main, 3 Faction, 1 Misc, 4 Mission, 2 Activity.
-		// The HUD category toggles use these same group numbers.
+		// Purpose: map one keyword-table entry to the HUD group.
+		// Inputs: keyword form. Outputs: 0 Main, 1 Misc, 2 Activities, 3 Faction,
+		// 4 Mission, or 5 Unclassified. Unknown forms never become Activities.
+		int GroupFromKeyword(void* a_kw)
+		{
+			if (!KeywordForm(a_kw)) return kGroupUnclassified;
+			const auto fid = ReadU32(a_kw, kFormId);
+			if (fid == kFormQuestTypeMain) return 0;
+			if (fid == kFormQuestTypeSideQuest || fid == kFormQuestTypeMisc) return 1;
+			if (fid == kFormQuestTypeActivities) return 2;
+			if (fid == kFormQuestTypeFactions) return 3;
+			if (fid == kFormQuestTypeMission) return 4;
+			return kGroupUnclassified;
+		}
+
+		// Purpose: Planet Quests group from the same keyword-table lookup QuestData uses.
+		// Inputs: quest form. Outputs: HUD group. Missing table, missing keyword, or an
+		// index the table does not name returns Unclassified. Does not read +0x111.
+		// Independent of Mission Log: the table is a game global filled with the forms.
 		int GroupOf(void* a_quest)
 		{
-			const auto journal = ReadU8(a_quest, kQuestJournalType);
-			if (journal == 1) return 0;
-			if (journal == 2) return 3;
-			if (journal == 3) return 1;
-			if (journal == 4) return 4;
-			return 2;
+			if (!a_quest) return kGroupUnclassified;
+			void* kw = ReadPtr(a_quest, kQuestType);
+			void* misc = KeywordOf(kRvaQuestTypeMisc);
+			if (kw && misc && kw == misc) {
+				void* sortKw = KeywordOf(kRvaMiscSortKeyword);
+				if (sortKw) kw = sortKw;
+			}
+			if (!kw) return kGroupUnclassified;
+			const auto base = ModuleBase();
+			if (!base) return kGroupUnclassified;
+			const auto count = ReadU32(reinterpret_cast<const void*>(base), kRvaQuestTypeTableCount);
+			void* table = GlobalPtr(kRvaQuestTypeTablePtrs);
+			if (!table || count == 0 || count > 16) return kGroupUnclassified;
+			static bool logged = false;
+			if (!logged) {
+				logged = true;
+				std::string forms;
+				for (std::uint32_t i = 0; i < count; ++i) {
+					void* entry = ReadPtr(table, static_cast<std::size_t>(i) * 8);
+					if (i) forms += ",";
+					forms += std::to_string(KeywordForm(entry) ? ReadU32(entry, kFormId) : 0);
+				}
+				REX::INFO("planet quests: type table count={} forms={}", count, forms);
+			}
+			for (std::uint32_t i = 0; i < count; ++i) {
+				void* entry = ReadPtr(table, static_cast<std::size_t>(i) * 8);
+				if (entry == kw) return GroupFromKeyword(entry);
+			}
+			return kGroupUnclassified;
 		}
 
 		bool IsPlayerRef(void* a_ref)

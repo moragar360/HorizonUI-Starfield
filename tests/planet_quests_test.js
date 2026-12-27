@@ -49,7 +49,7 @@ function pqSyncWait() {
 }
 expect(as.indexOf("auto-fits up to Planet Quests Max") >= 0, "F11 help says Detailed mode auto-fits up to Planet Quests Max");
 expect(as.indexOf("OFF PLANET") >= 0 && as.indexOf("hzPqSync") >= 0, "off-planet tracked quest stays on the planet card");
-expect(as.indexOf("this.hzPqDrawOffBadge(12, y, w - 24, boxH, this.hzUC(body))") >= 0, "a local pinned quest shows the current planet name badge");
+expect(as.indexOf("this.hzPqDrawOffBadge(12, y, w - 24, boxH, this.hzUC(body))") < 0, "a local pinned quest does not repeat the current planet badge");
 const pqSync = fnText(as, "hzPqSync").body;
 expect(pqSync.indexOf("ENTER_FRAME") < 0 && pqSync.indexOf("setInterval") < 0 && pqSync.indexOf("addEventListener") < 0, "hzPqSync has no ENTER_FRAME, timer, or listener");
 expect(pqSync.indexOf('hzLt("ON")') < 0 && pqSync.indexOf('hzLt("LOCAL")') < 0, "Planet Quests ON and LOCAL use dotted keys");
@@ -106,7 +106,8 @@ expect(/PlanetQuests=1/.test(ini) && /PlanetQuestsMode=0/.test(ini) && /PlanetQu
 expect(/"planetquests"/.test(fnText(as, "hz34Ini").body) && /"planetquestsmode"/.test(fnText(as, "hz34Ini").body) && /"planetquestsmax"/.test(fnText(as, "hz34Ini").body) && /"planetquestsmission"/.test(fnText(as, "hz34Ini").body), "startup INI parser reads the Planet Quests keys");
 expect(as.indexOf("PlanetQuestsMain") >= 0 && as.indexOf("PlanetQuestsFaction") >= 0 && as.indexOf("PlanetQuestsMisc") >= 0 && as.indexOf("PlanetQuestsMission") >= 0 && as.indexOf("PlanetQuestsActivities") >= 0, "F11 Quest Tracker lists every Planet Quests category toggle");
 expect(as.indexOf("Used only when Planet Quests Mode is Detailed") >= 0, "Simple mode locks Planet Quests Max and the category toggles");
-expect(cpp.indexOf("kQuestJournalType = 0x111") >= 0 && cpp.indexOf("if (journal == 4) return 4") >= 0, "Planet Quests groups use the journal type byte");
+expect(cpp.indexOf("kQuestJournalType") < 0 && cpp.indexOf("kRvaQuestTypeTableCount") >= 0 && cpp.indexOf("kGroupUnclassified") >= 0, "Planet Quests groups use the live keyword table and keep unknown types unclassified");
+expect(cpp.indexOf("return 2;") < 0 || cpp.indexOf("kFormQuestTypeActivities") >= 0, "unknown quest types are not filed as Activities");
 expect(cpp.indexOf("relFn(holder + 1)") >= 0 && cpp.indexOf("relFn(holder);") < 0, "quest name release frees holder+8, matching the official caller");
 {
 	const h = { hzPqOn: true, hzPqMode: 0, hzPqMax: 12, hzLaidOut: true, HZ34_CARDS: [], int: (v) => Number(v) | 0, isNaN: isNaN, Math: Math };
@@ -209,14 +210,14 @@ expect(cpp.indexOf("relFn(holder + 1)") >= 0 && cpp.indexOf("relFn(holder);") < 
 	host.hzQObjStr = "Find the artifact";
 	host.hzPqSync();
 	expect(host.hzPqTrackName.text === "INTO THE UNKNOWN", "the pinned quest starts on the active local quest");
-	expect(host.hzPqOffBadge.visible === true && host.hzPqOffBadge.text === "JEMISON", "a local active quest shows the planet name badge");
+	expect(host.hzPqOffBadge.visible !== true, "a local active quest does not show a second planet badge");
 	expect(visibleRows().indexOf("THE LONG HAUL") >= 0 && visibleRows().indexOf("INTO THE UNKNOWN") < 0, "the local list leaves out the pinned local quest");
 	host.hzQName = "The Long Haul";
 	host.hzQObjStr = "Deliver the cargo";
 	host.hzQDistStr = "120 m";
 	host.hzPqSync();
 	expect(host.hzPqTrackName.text === "THE LONG HAUL" && host.hzPqTrackObj.text === "Deliver the cargo", "switching the provider title updates the pinned quest and objective before the snapshot changes");
-	expect(host.hzPqOffBadge.visible === true && host.hzPqOffBadge.text === "JEMISON", "switching to another local quest keeps the planet name badge");
+	expect(host.hzPqOffBadge.visible !== true, "switching to another local quest still leaves the planet badge off");
 	expect(visibleRows().indexOf("INTO THE UNKNOWN") >= 0 && visibleRows().indexOf("THE LONG HAUL") < 0, "switching the active quest puts the previous local quest back on the list");
 	const offSnap = "v1|1|42|0|Jemison|42\n1|0|0|1|Into the Unknown|Find the artifact|New Atlantis|42\n2|1|0|1|The Long Haul|Deliver the cargo|Cydonia|42\n3|0|1|0|A Legacy Forged|Talk to the client|Akila|99";
 	host.hzPqParse(offSnap);

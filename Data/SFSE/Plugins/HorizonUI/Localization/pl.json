@@ -1674,7 +1674,8 @@
       "sustenance_drink": "Napój podtrzymujący",
       "sustenance_food": "Jedzenie podtrzymujące",
       "blisters": "Pęcherze",
-      "buff": "Wzmocnienie"
+      "buff": "Wzmocnienie",
+      "unclassified": "NIESKLASYFIKOWANE"
     },
     "help": {
       "horizon_font_alt": "$Horizon_Font_Alt",
@@ -2333,7 +2334,7 @@
       "quest": "ZADANIE",
       "location": "LOKACJA"
     }
-  },
+  },
   "missionLog": {
     "title": "DZIENNIK MISJI",
     "subtitle": "GRUPY PLANET I SYSTEMOW · L",
@@ -2374,6 +2375,7 @@
     "track": "SLEDZ",
     "untrack": "PRZESTAN SLEDZIC",
     "unknown": "NIEZNANA LOKALIZACJA",
-    "offPlanet": "POZA PLANETA"
+    "offPlanet": "POZA PLANETA",
+    "catUnclassified": "NIESKLASYFIKOWANE"
   }
 }
