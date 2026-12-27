@@ -45,6 +45,11 @@ expect(as.indexOf("hzcrHeadCard") >= 0 && as.indexOf("hzcrSortBtn") >= 0, "Crew 
 expect(as.indexOf("hzcrSkillOk") >= 0 && as.indexOf("hzcrSearchSync") >= 0, "blank skill slots are skipped and search keys update the field in place");
 expect(as.indexOf("scavenge") >= 0 && as.indexOf("kind == \"lift\"") >= 0 && as.indexOf("kind == \"astro\"") >= 0 && as.indexOf("kind == \"demo\"") >= 0, "Scavenging, Weight Lifting, Astrodynamics, and Demolitions have distinct marks");
 expect(as.indexOf("hzcrSearchRedraw") >= 0 && as.indexOf("MouseEvent.CLICK, this.hzcrClickSearch") >= 0, "search focuses on click and does not redraw away the control being pressed");
+expect(as.indexOf("hzcrActivatePress") >= 0 && as.indexOf("hzcrMouseActed") >= 0 && as.indexOf("hzcrPressSearch") >= 0, "a Search press activates the control on mouse up and ignores the trailing click");
+expect(as.indexOf("First explicit press focuses Search") >= 0, "Search focuses on the first explicit press");
+expect(as.indexOf("function hzcrPanel") >= 0 && as.indexOf("0.07") >= 0 && as.indexOf("drawRoundRect(0, 0, w, h, 28, 28)") >= 0, "Crew major cards use the radius-14 five-step shadow");
+expect(as.indexOf("hzcrT(\"sort\", \"SORT\") + \": \"") >= 0, "sort control is labeled SORT: NAME or SORT: ASSIGNMENT");
+expect(as.indexOf("leftW) * 0.18") >= 0 && as.indexOf("skillRoom") >= 0, "Skills column receives the rebalanced roster width");
 expect(as.indexOf("bCurrent") >= 0, "Current Outpost filter uses payload bCurrent");
 expect(as.indexOf("kPlayerTeammate") < 0, "overlay does not label a follower from an unverified handle");
 expect(as.indexOf("%") < 0 || as.indexOf("toFixed") < 0, "overlay does not invent skill percentages");
@@ -57,6 +62,7 @@ const asg = rd("actionscript/crew/hzca_block.as");
 expect(asg.indexOf("uHandle") >= 0 && asg.indexOf("hzcaAlready") >= 0, "assign confirm syncs by handle and blocks the current assignment");
 expect(asg.indexOf("alreadyAssigned") >= 0, "assign popup labels Already Assigned");
 expect(asg.indexOf("hzcaConfirmBtn") >= 0 && asg.indexOf("hzcaClickConfirm") >= 0 && asg.indexOf("setChildIndex") >= 0, "Assign Confirm mouse uses the same validated path as Enter");
+expect(asg.indexOf("0.07") >= 0 && asg.indexOf("28, 28") >= 0, "Assign dialog uses the radius-14 five-step shadow");
 expect(splice.indexOf("hzcaBoot") >= 0 && splice.indexOf("shipcrewassignmenu") >= 0, "splice also builds the Horizon assign popup");
 expect(splice.indexOf("hzcrTakeCrew") >= 0 && splice.indexOf("hzcrProcess") >= 0 && splice.indexOf("hzcrDrop") >= 0, "splice hooks payload, input, and close");
 

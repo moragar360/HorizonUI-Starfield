@@ -2395,6 +2395,7 @@
     "filtOutpost": "OUTPOST",
     "filtUnassigned": "UNASSIGNED",
     "search": "Search crew, skills, assignments...",
+    "sort": "SORT",
     "columns": "COLUMNS",
     "unassigned": "UNASSIGNED",
     "companion": "COMPANION",

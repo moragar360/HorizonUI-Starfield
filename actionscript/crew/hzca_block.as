@@ -1,4 +1,4 @@
-      // ===================== Horizon UI Crew Assign (0.45.0 Unified Ship Builder Step 2) =====================
+      // ===================== Horizon UI Crew Assign (0.45.0 Unified Polish Step 2) =====================
       // Spliced into vanilla ShipCrewAssignMenu (shipcrewassignmenu.swf / _lrg, game 1.16.244).
       // Native AssignmentCategoryA, capacity checks, ConfirmFunc, and
       // ShipCrewAssignMenu_Assign / ShipCrewAssignMenu_Unassign stay on the host.
@@ -357,14 +357,19 @@
          var cardX:Number = (this.hzcaSW - cardW) / 2;
          var cardY:Number = (this.hzcaSH - cardH) / 2;
          var card:Sprite = new Sprite();
-         card.graphics.beginFill(0x000000, 0.28);
-         card.graphics.drawRoundRect(2, 3, cardW, cardH, 10, 10);
-         card.graphics.endFill();
+         var sh:int = 0;
+         while(sh < 5)
+         {
+            card.graphics.beginFill(0x000000, 0.07);
+            card.graphics.drawRoundRect(-sh * 0.8, 2 + sh * 1.6, cardW + sh * 1.6, cardH + sh * 0.6, 28 + sh, 28 + sh);
+            card.graphics.endFill();
+            sh++;
+         }
          card.graphics.beginFill(this.hzcaCard, this.hzcaCardA);
-         card.graphics.drawRoundRect(0, 0, cardW, cardH, 10, 10);
+         card.graphics.drawRoundRect(0, 0, cardW, cardH, 28, 28);
          card.graphics.endFill();
-         card.graphics.lineStyle(1, this.hzcaBorder != this.hzcaAccent ? this.hzcaBorder : 0x22292E, 0.9);
-         card.graphics.drawRoundRect(1, 1, cardW - 2, cardH - 2, 8, 8);
+         card.graphics.lineStyle(1, 0x3A444B, 0.55);
+         card.graphics.drawRoundRect(1, 1, cardW - 2, cardH - 2, 26, 26);
          card.graphics.beginFill(this.hzcaAccent, 1);
          card.graphics.drawRect(0, 16, 3, cardH - 32);
          card.graphics.endFill();
