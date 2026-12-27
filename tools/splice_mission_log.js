@@ -34,6 +34,12 @@ function spliceHost(hostRel, lrg) {
 			"         this.KeyHelper = new ButtonKeyHelper();\n         this.hzmBoot();\n      }"
 		);
 	}
+	if (w.indexOf("this.hzmTakeQtState();") < 0) {
+		w = w.replace(
+			"         this.SetQTDisplayFlag(param1.data.bShowOnlyActiveQTs);\n         this.InitializeLastState();",
+			"         this.SetQTDisplayFlag(param1.data.bShowOnlyActiveQTs);\n         this.InitializeLastState();\n         if(this.hzmOn) { this.hzmTakeQtState(); this.hzmDraw(); }"
+		);
+	}
 	if (w.indexOf("this.hzmTakeQuests(this.QuestData);") < 0) {
 		w = w.replace(
 			"         this.InitializeLastState();\n      }\n      \n      public function onStickDataChanged",

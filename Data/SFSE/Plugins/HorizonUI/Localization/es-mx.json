@@ -2394,7 +2394,10 @@
     "completedObjectives": "OBJETIVOS COMPLETADOS",
     "hide": "OCULTAR",
     "detailShow": "DETALLE",
-    "xp": "PX"
+    "xp": "PX",
+    "showOnlyActiveTargets": "MOSTRAR SOLO OBJETIVOS ACTIVOS",
+    "targetsAll": "TODOS LOS OBJETIVOS",
+    "targetsActive": "OBJETIVOS ACTIVOS"
   },
   "crew": {
     "title": "TRIPULACIÓN",
@@ -2461,6 +2464,9 @@
     "skillOutpost": "AVANZADA",
     "skillScience": "CIENCIA",
     "expandAll": "EXPANDIR TODO",
-    "collapseAll": "CONTRAER TODO"
+    "collapseAll": "CONTRAER TODO",
+    "resetFilters": "RESTABLECER FILTROS",
+    "back": "ATRAS",
+    "skillHelp": "ACTIVO: Starfield usa esta habilidad en la asignacion actual. INACTIVO: el tripulante tiene la habilidad, pero no contribuye ahora."
   }
 }

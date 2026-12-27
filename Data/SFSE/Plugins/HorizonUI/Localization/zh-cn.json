@@ -2394,7 +2394,10 @@
     "completedObjectives": "已完成目标",
     "hide": "隐藏",
     "detailShow": "详情",
-    "xp": "经验"
+    "xp": "经验",
+    "showOnlyActiveTargets": "仅显示活动目标",
+    "targetsAll": "全部目标",
+    "targetsActive": "活动目标"
   },
   "crew": {
     "title": "船员名册",
@@ -2461,6 +2464,9 @@
     "skillOutpost": "前哨",
     "skillScience": "科学",
     "expandAll": "全部展开",
-    "collapseAll": "全部折叠"
+    "collapseAll": "全部折叠",
+    "resetFilters": "重置筛选",
+    "back": "返回",
+    "skillHelp": "激活：星空正在当前岗位使用该技能。未激活：船员拥有该技能，但当前岗位未使其生效。"
   }
 }

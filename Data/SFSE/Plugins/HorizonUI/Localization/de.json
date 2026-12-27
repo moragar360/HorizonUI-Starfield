@@ -2392,7 +2392,10 @@
     "completedObjectives": "ABGESCHLOSSENE ZIELE",
     "hide": "AUSBLENDEN",
     "detailShow": "DETAIL",
-    "xp": "EP"
+    "xp": "EP",
+    "showOnlyActiveTargets": "NUR AKTIVE ZIELE ZEIGEN",
+    "targetsAll": "ALLE ZIELE",
+    "targetsActive": "AKTIVE ZIELE"
   },
   "crew": {
     "title": "CREWLISTE",
@@ -2459,6 +2462,9 @@
     "skillOutpost": "AUSSENPOSTEN",
     "skillScience": "WISSENSCHAFT",
     "expandAll": "ALLE ÖFFNEN",
-    "collapseAll": "ALLE SCHLIESSEN"
+    "collapseAll": "ALLE SCHLIESSEN",
+    "resetFilters": "FILTER ZURUECKSETZEN",
+    "back": "ZURUECK",
+    "skillHelp": "AKTIV: Starfield nutzt diese Fertigkeit fuer die aktuelle Zuweisung. INAKTIV: Die Figur hat die Fertigkeit, sie wirkt in der aktuellen Zuweisung aber nicht."
   }
 }

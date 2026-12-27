@@ -30,7 +30,11 @@ expect(as.indexOf("ShipCrewAssignMenu_Assign") < 0 && as.indexOf("ShipCrewAssign
 expect(as.indexOf("PreviewSceneRect_mc") >= 0 && as.indexOf("hzcrPlacePreview") < 0, "Phase 1.1 hides the 3D preview and does not place PreviewSceneRect_mc");
 expect(as.indexOf("hzcrSkillActive") >= 0 && as.indexOf("sk.uAssignmentType") >= 0, "skill Active uses crew.uAssignmentType == skill.uAssignmentType");
 expect(as.indexOf("CREW_TYPE_NONE") >= 0, "crew type 0 maps with the native CrewListEntry rule");
-expect(as.indexOf("function hzcrIcon") >= 0 && as.indexOf("new SkillClip()") < 0, "skill icons are Horizon vector marks, not runtime SkillClip loads");
+expect(as.indexOf("function hzcrIcon") >= 0 && as.indexOf("new SkillClip()") < 0, "skill icons never instantiate the full SkillClip row");
+expect(as.indexOf("SKILL_PATCHES_LIBRARY_CONFIG") >= 0 && as.indexOf("hzcrAttachSkillArt") >= 0 && as.indexOf("function hzcrRankPill") >= 0, "native SkillPatches art is scaled into the well, with rank pills and a vector fallback");
+expect(as.indexOf("hzcrClearBtn") >= 0 && as.indexOf("hzcrResetBtn") >= 0 && as.indexOf("hzcrPressStillHit") >= 0, "Crew search has a clear control, Reset Filters, and a press that survives a neighbor hit");
+expect(as.indexOf("hzcrFootCard") >= 0 && as.indexOf("skillHelp") >= 0 && as.indexOf("hzcrSkillAct") >= 0, "Crew footer, skill help, and unknown activation state are present");
+expect(as.indexOf("titleSize") >= 0, "HORIZON UI and CREW ROSTER share one title size");
 expect(as.indexOf("hzcrSearchBox") >= 0 && as.indexOf("hzcrOnStageDown") >= 0, "search captures on click and releases on click-outside");
 expect(as.indexOf("ADDED_TO_STAGE") >= 0 && as.indexOf("hzcrBindStage") >= 0, "search stage listeners bind when the menu is on stage");
 expect(as.indexOf("mouseChildren = false") >= 0 && as.indexOf("hzcrSetMode") >= 0, "hidden vanilla clips cannot swallow Board and Matrix clicks");

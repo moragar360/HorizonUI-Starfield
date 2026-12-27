@@ -2392,7 +2392,10 @@
     "completedObjectives": "COMPLETED OBJECTIVES",
     "hide": "HIDE",
     "detailShow": "DETAIL",
-    "xp": "XP"
+    "xp": "XP",
+    "showOnlyActiveTargets": "SHOW ONLY ACTIVE TARGETS",
+    "targetsAll": "ALL TARGETS",
+    "targetsActive": "ACTIVE TARGETS"
   },
   "crew": {
     "title": "CREW ROSTER",
@@ -2459,6 +2462,9 @@
     "skillOutpost": "OUTPOST",
     "skillScience": "SCIENCE",
     "expandAll": "EXPAND ALL",
-    "collapseAll": "COLLAPSE ALL"
+    "collapseAll": "COLLAPSE ALL",
+    "resetFilters": "RESET FILTERS",
+    "back": "BACK",
+    "skillHelp": "ACTIVE: Starfield is using this skill for the current assignment. INACTIVE: the crew member has the skill, but it is not contributing now."
   }
 }

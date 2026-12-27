@@ -43,10 +43,16 @@ expect(as.indexOf("do not redraw. A redraw here destroys") >= 0 && as.indexOf("h
 expect(as.indexOf("hzmActivatePress") >= 0 && as.indexOf("hzmPressSearch") >= 0 && as.indexOf("Keyboard Enter never arrives here") >= 0 && as.indexOf("this.hzmSearchRedraw = true;") >= 0, "a search match activates on mouse up, and Accept does not redraw away the pressed row");
 expect(as.indexOf("hzmKeycap") >= 0 && as.indexOf("0.07") >= 0 && as.indexOf("hzmPlusMinus") >= 0, "detail actions use Ship Builder keycaps, and cards use the Ship Builder shadow alpha");
 expect(as.indexOf("function hzmRing") >= 0 && as.indexOf("drawRoundRect(x + 1, y + 1, w - 2, 18, 8, 8)") < 0, "Mission Log keycaps use a closed filled ring");
-expect(as.indexOf("dropped the Horizon face") >= 0 && as.indexOf("planetLab") >= 0, "the location column rebuilds the embedded face instead of drawing missing-glyph bars");
-expect(as.indexOf("hzmHideBtn") >= 0 && as.indexOf("hzmBox(head, 1560, 40, 286, 32") < 0, "Hide Completed and Show All Targets are compact toggles, not boxed buttons");
+expect(as.indexOf("Reading defaultTextFormat.color back") >= 0 && as.indexOf("planetLab") >= 0, "the location column rebuilds the embedded face with an explicit color");
+expect(as.indexOf("hzmHideBtn") >= 0 && as.indexOf("hzmBox(head, 1560, 40, 286, 32") < 0, "Hide Completed stays a compact toolbar toggle");
+expect(as.indexOf("hzmFootCard") >= 0 && as.indexOf("hzmTakeQtState") >= 0 && as.indexOf("ShowOnlyActiveQTs") >= 0 && as.indexOf("showOnlyActiveTargets") >= 0, "Show All Targets lives in the footer and mirrors the native map-marker flag");
+expect(as.indexOf("vat.y = 110") < 0 && as.indexOf("hzmQtBtn") >= 0, "the redundant top Show All Targets toggle is gone");
+expect(as.indexOf("listW - 344") >= 0 && as.indexOf("1788, 176") < 0, "Show Detail sits in the list header and no longer overlaps Collapse All");
+expect(as.indexOf("function hzmLocInk") >= 0 && as.indexOf("hzmAlignRight(tf:TextField, col:uint)") >= 0, "location text keeps an explicit readable color instead of a Scaleform color readback");
+expect(as.indexOf("function hzmMetaPill") >= 0, "Mission Detail metadata uses compact content-sized pills");
+expect(as.indexOf("titleSize") >= 0 && as.indexOf(" | ") >= 0, "HORIZON UI and MISSION LOG share one title size, and the location header is right-aligned");
 expect(as.indexOf("facName.toUpperCase() != catLab.toUpperCase()") >= 0, "Mission Detail does not repeat the category badge as a faction badge");
-expect(as.indexOf("  |  ") >= 0 && as.indexOf("hzmPlain") >= 0 && as.indexOf("GlobalFunc.SetText") >= 0, "the location badge uses an ASCII separator and faction tokens are resolved");
+expect(as.indexOf(" | ") >= 0 && as.indexOf("hzmPlain") >= 0 && as.indexOf("GlobalFunc.SetText") >= 0, "the location header uses an ASCII separator and faction tokens are resolved");
 expect(as.indexOf("hzmPlusMinus") >= 0 && as.indexOf("function hzmGlass") >= 0 && as.indexOf("function hzmPanel") < 0 && as.indexOf("private var hzmPanel:uint") >= 0 && as.indexOf("icon.mouseEnabled = false") >= 0, "group headers use a shared vector plus/minus slot, and major cards use Ship Builder shadow panels");
 expect(as.indexOf("charAt(0) == \"q\"") < 0 && as.indexOf("hzmIsSearchControl") >= 0, "search mouse-down no longer ignores tabs by a q/h name prefix");
 expect(as.indexOf("MissionsList_mc.mouseEnabled = false") >= 0 && as.indexOf("mouseChildren = false") >= 0, "hidden vanilla MissionMenu clips cannot keep mouse hits");
@@ -60,6 +66,7 @@ expect(as.indexOf("$Horizon_Font") >= 0 && as.indexOf("hzmFontProbe") >= 0 && as
 expect(as.indexOf("tf.embedFonts = true") >= 0 && as.indexOf("tf.setTextFormat(fmt)") >= 0, "Mission Log text fields embed the Scaleform face and apply the format after the text");
 expect(as.indexOf("HorizonMissionLog_mc") >= 0 && as.indexOf("this.hzmHideVanilla();") >= 0, "the Horizon overlay re-hides vanilla MissionMenu clips");
 expect(splice.indexOf("this.hzmHideVanilla(); this.hzmDraw();") >= 0 && splice.indexOf("ButtonBar_mc.visible = true;") >= 0, "QuestData and the vanilla button bar re-hide the vanilla clips");
+expect(splice.indexOf("this.hzmTakeQtState(); this.hzmDraw();") >= 0, "MissionMenuStateData refreshes the Horizon Show All Targets state");
 expect(as.indexOf("MissionInfo.GetQuestColorIcon") >= 0 && as.indexOf("FactionUtils.GetFactionName") >= 0, "the detail card uses the vanilla color icon and faction subtitle");
 expect(as.indexOf("card.graphics.drawRect(2, 6, 3, 20)") >= 0, "the selected and tracked rows keep a narrow left accent bar");
 expect(as.indexOf("hzmKeyName(\"XButton\"") >= 0 && as.indexOf("hzmKeyName(\"YButton\"") >= 0 && as.indexOf("GetButtonNameForEvent") >= 0 && as.indexOf("[R]") < 0, "Set Course and Show on Map use the current keybind names");

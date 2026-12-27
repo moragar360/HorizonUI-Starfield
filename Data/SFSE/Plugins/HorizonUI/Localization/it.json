@@ -2392,7 +2392,10 @@
     "completedObjectives": "OBIETTIVI COMPLETATI",
     "hide": "NASCONDI",
     "detailShow": "DETTAGLIO",
-    "xp": "PE"
+    "xp": "PE",
+    "showOnlyActiveTargets": "MOSTRA SOLO BERSAGLI ATTIVI",
+    "targetsAll": "TUTTI I BERSAGLI",
+    "targetsActive": "BERSAGLI ATTIVI"
   },
   "crew": {
     "title": "EQUIPAGGIO",
@@ -2459,6 +2462,9 @@
     "skillOutpost": "AVAMPOSTO",
     "skillScience": "SCIENZA",
     "expandAll": "ESPANDI TUTTO",
-    "collapseAll": "COMPRIMI TUTTO"
+    "collapseAll": "COMPRIMI TUTTO",
+    "resetFilters": "REIMPOSTA FILTRI",
+    "back": "INDIETRO",
+    "skillHelp": "ATTIVO: Starfield usa questa abilita per l'incarico attuale. INATTIVO: il membro ha l'abilita, ma non contribuisce ora."
   }
 }

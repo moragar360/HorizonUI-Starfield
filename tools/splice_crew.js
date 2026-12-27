@@ -17,6 +17,7 @@ function spliceCrew(hostRel, lrg) {
 	blk = blk.replace(/__HZCR_LRG__/g, lrg ? "true" : "false");
 	if (blk.indexOf("__HZCR_LRG__") >= 0) throw new Error("crew token remains");
 	const imports = [
+		"   import Shared.Components.ContentLoaders.LibraryLoader;",
 		"   import flash.display.Sprite;",
 		"   import flash.events.KeyboardEvent;",
 		"   import flash.events.MouseEvent;",
@@ -25,6 +26,7 @@ function spliceCrew(hostRel, lrg) {
 		"   import flash.text.TextField;",
 		"   import flash.text.TextFormat;",
 		"   import flash.ui.Keyboard;",
+		"   import flash.utils.getQualifiedClassName;",
 		"   import flash.utils.getTimer;"
 	].join("\n");
 	if (w.indexOf("import flash.display.Sprite;") < 0) {
