@@ -40,6 +40,10 @@ expect(as.indexOf("0x3A4652") >= 0 && as.indexOf("thumb:Sprite = this.hzmBox(tra
 expect(as.indexOf("hzmGroupFaction") >= 0 && as.indexOf("sortFaction") >= 0 && as.indexOf("unknownFaction") >= 0, "Group by Faction uses native faction ids and an unknown bucket");
 expect(as.indexOf("destPlace") >= 0 && as.indexOf("destSystem") >= 0, "the detail header reads the objective destination fields");
 expect(as.indexOf("do not redraw. A redraw here destroys") >= 0 && as.indexOf("hzmSearchOff(false)") >= 0, "a search click releases typing on mouse down and does not redraw before CLICK");
+expect(as.indexOf("hzmActivatePress") >= 0 && as.indexOf("hzmPressSearch") >= 0 && as.indexOf("Keyboard Enter never arrives here") >= 0 && as.indexOf("this.hzmSearchRedraw = true;") >= 0, "a search match activates on mouse up, and Accept does not redraw away the pressed row");
+expect(as.indexOf("hzmKeycap") >= 0 && as.indexOf("0.07") >= 0 && as.indexOf("chevD / chevR") >= 0, "detail actions use Ship Builder keycaps, and cards use the Ship Builder shadow alpha");
+expect(as.indexOf("  |  ") >= 0 && as.indexOf("hzmPlain") >= 0 && as.indexOf("GlobalFunc.SetText") >= 0, "the location badge uses an ASCII separator and faction tokens are resolved");
+expect(as.indexOf("hzmChevron") >= 0 && as.indexOf("hzmPanel") >= 0 && as.indexOf("icon.mouseEnabled = false") >= 0, "group headers use a vector chevron slot, and major cards use Ship Builder shadow panels");
 expect(as.indexOf("charAt(0) == \"q\"") < 0 && as.indexOf("hzmIsSearchControl") >= 0, "search mouse-down no longer ignores tabs by a q/h name prefix");
 expect(as.indexOf("MissionsList_mc.mouseEnabled = false") >= 0 && as.indexOf("mouseChildren = false") >= 0, "hidden vanilla MissionMenu clips cannot keep mouse hits");
 expect(main.indexOf("ArmMissionLogMenuOpen") >= 0 && main.indexOf("Does not touch Crew search state") >= 0, "cached Mission Log reopen re-arms snapshot and search without touching Crew");

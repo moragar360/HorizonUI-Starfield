@@ -16818,26 +16818,42 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       // tracked bit arrives, so a listed name match wins even when that bit is stale.
       // The last tracked bit in the snapshot is the fallback when the provider
       // has not named a quest that is already on the planet list.
+      // Internal wrapper titles, editor ids, and raw $TOKEN strings are not player-facing.
+      private function hzPqInternalTitle(name:String) : Boolean
+      {
+         if(name == null) { return true; }
+         var t:String = String(name);
+         if(t.length == 0 || t.charAt(0) == "$") { return true; }
+         var u:String = t.toUpperCase();
+         return u.indexOf("WRAPPER FOR ") == 0 || u.indexOf("MISC POINTER") == 0 || u.indexOf("COMPANION -") == 0;
+      }
+
       private function hzPqPickTracked() : Object
       {
          var named:Object = null;
          var last:Object = null;
          var want:String = this.hzQName != null ? String(this.hzQName).toUpperCase() : "";
+         var wantOk:Boolean = want.length > 0 && !this.hzPqInternalTitle(this.hzQName);
          var i:int = 0;
          while(i < this.hzPqList.length)
          {
             var q:Object = this.hzPqList[i];
             i++;
-            if(q == null) { continue; }
-            if(want.length > 0 && named == null && String(q.name).toUpperCase() == want) { named = q; }
+            if(q == null || this.hzPqInternalTitle(q.name)) { continue; }
+            if(wantOk && named == null && String(q.name).toUpperCase() == want) { named = q; }
             if(q.tracked === true) { last = q; }
          }
          if(named != null) { return named; }
          if(last != null) { return last; }
          // The provider title is the live tracked quest even when the snapshot has not listed it yet.
-         if(want.length > 0)
+         // A wrapper title is not shown. The snapshot objective is the player-facing line when present.
+         if(wantOk)
          {
             return {id:0, group:0, tracked:true, local:this.hz27ActOff !== true, name:String(this.hzQName), obj:this.hzQObjStr != null ? String(this.hzQObjStr) : "", poi:"", locs:[]};
+         }
+         if(this.hzQObjStr != null && !this.hzPqInternalTitle(this.hzQObjStr))
+         {
+            return {id:0, group:2, tracked:true, local:this.hz27ActOff !== true, name:String(this.hzQObjStr), obj:String(this.hzQObjStr), poi:"", locs:[]};
          }
          // Snapshot tracked bit with no provider title still pins the quest.
          // A local tracked row is otherwise easy to lose among the planet sections.
@@ -16846,7 +16862,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             var tq:Object = this.hzPqList[t];
             t++;
-            if(tq != null && tq.tracked === true && tq.name != null && String(tq.name).length > 0) { return tq; }
+            if(tq != null && tq.tracked === true && !this.hzPqInternalTitle(tq.name)) { return tq; }
          }
          return null;
       }
@@ -17122,8 +17138,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(tracked != null)
          {
             tracked.off = tracked.local !== true;
-            // The classic tracker already knows the active quest is off planet.
-            if(!tracked.off && this.hz27ActOff && this.hzQName != null && String(tracked.name).toUpperCase() == String(this.hzQName).toUpperCase()) { tracked.off = true; }
+            // A wrapper with no resolved objective target is not proof the activity is off planet.
+            // The classic tracker already knows the live tracked objective's planet state.
+            var pinLocs:Boolean = tracked.locs != null && tracked.locs.length > 0;
+            var pinPoi:Boolean = tracked.poi != null && String(tracked.poi).length > 0;
+            if(!pinLocs && !pinPoi) { tracked.off = this.hz27ActOff === true; }
+            else if(!tracked.off && this.hz27ActOff && this.hzQName != null && String(tracked.name).toUpperCase() == String(this.hzQName).toUpperCase()) { tracked.off = true; }
          }
          // The tracked pin stays on the Detailed card even when every local row is filtered out.
          if(localN == 0 && tracked == null) { this.hzPqHidePlanet(); this.hzPqHideClassic(false); return false; }
@@ -17429,12 +17449,27 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var qlErr:Boolean = false;
          var name:String = this.hzQName != null ? this.hzQName : "";
          var obj:String = this.hzQObjStr != null ? this.hzQObjStr : "";
-         var title:String = name.length > 0 ? name : (obj.length > 0 ? obj : "No active objective");
+         // Simple mode uses the same player-facing pin as Detailed. A wrapper title is replaced
+         // by the snapshot activity name, or by the live objective when the snapshot has none.
+         if(this.hzPqInternalTitle(name))
+         {
+            var pin:Object = this.hzPqPickTracked();
+            if(pin != null && !this.hzPqInternalTitle(pin.name)) { name = String(pin.name); }
+            else if(!this.hzPqInternalTitle(obj)) { name = obj; }
+            else { name = ""; }
+         }
+         var title:String = name.length > 0 ? name : (obj.length > 0 && !this.hzPqInternalTitle(obj) ? obj : "No active objective");
          var sub:String = name.length > 0 ? obj : "";
          var dist:String = this.hzQDistStr != null ? this.hzQDistStr : "";
          if(this.hzQ19T)
          {
             var offL:Boolean = this.hz27ActHas && this.hz27ActOff && dist.length > 0 && this.hzQ19L != null;
+            // A wrapper quest can report the wrong planet state. The snapshot local flag
+            // belongs to the player-facing tracked objective.
+            var snapPin:Object = this.hzPqPickTracked();
+            var snapLocs:Boolean = snapPin != null && snapPin.locs != null && snapPin.locs.length > 0;
+            var snapPoi:Boolean = snapPin != null && snapPin.poi != null && String(snapPin.poi).length > 0;
+            if(snapPin != null && (snapLocs || snapPoi)) { offL = snapPin.local !== true && this.hzQ19L != null; }
             var tsL:Number = Math.max(0.8,Math.min(1.3,this.hzTextScale));
             this.hzQOffDy = offL ? Math.round(11 * tsL) + 4 : 0;
             if(this.hzQ19L) { this.hzQ19L.visible = offL; if(offL && this.hzQ19L.text != dist) { this.hzQ19L.text = dist; } }
@@ -17565,7 +17600,14 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(!this.hzQsOk || this.hzQsR == null) { return false; }
          try
          {
-            if(this.hzQName !== this.hzQsName || this.hzQObjStr !== this.hzQsObj || this.hzQDistStr !== this.hzQsDist) { return false; }
+            var shownName:String = this.hzQName;
+            if(this.hzPqInternalTitle(shownName))
+            {
+               var facePin:Object = this.hzPqPickTracked();
+               if(facePin != null && !this.hzPqInternalTitle(facePin.name)) { shownName = String(facePin.name); }
+               else if(this.hzQObjStr != null && !this.hzPqInternalTitle(this.hzQObjStr)) { shownName = String(this.hzQObjStr); }
+            }
+            if(shownName !== this.hzQsName || this.hzQObjStr !== this.hzQsObj || this.hzQDistStr !== this.hzQsDist) { return false; }
             if(this.hzHeaderStyle != this.hzQsHdr || this.hzTextScale !== this.hzQsTs || this.hzFontFace != this.hzQsFace || this.hzFontFam !== this.hzQsFam || this.hzFontLive !== this.hzQsLive || this.hzLsMode != this.hzQsLs) { return false; }
             if(this.hzFont !== this.hzQsFont || this.hz30Mod["font"] !== this.hzQsFMod) { return false; }
             if(this.hz27QL !== this.hzQsQL || this.hz27QLD !== this.hzQsQLD || this.hz27QL.length != this.hzQsQLN) { return false; }
@@ -17623,6 +17665,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                this.hzQsSubO = new Array(3);
             }
             this.hzQsName = this.hzQName;
+            if(this.hzPqInternalTitle(this.hzQsName))
+            {
+               var savedPin:Object = this.hzPqPickTracked();
+               if(savedPin != null && !this.hzPqInternalTitle(savedPin.name)) { this.hzQsName = String(savedPin.name); }
+               else if(this.hzQObjStr != null && !this.hzPqInternalTitle(this.hzQObjStr)) { this.hzQsName = String(this.hzQObjStr); }
+            }
             this.hzQsObj = this.hzQObjStr;
             this.hzQsDist = this.hzQDistStr;
             this.hzQsHdr = this.hzHeaderStyle;

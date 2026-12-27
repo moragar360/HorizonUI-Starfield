@@ -64,7 +64,8 @@ expect(pqSync.indexOf("PlanetQuestsMain") >= 0 || pqSync.indexOf("hzPqMain ?") >
 expect(as.indexOf("this.hzPqHideClassic(true)") >= 0 && fnText(as, "hzPqHideClassic").body.indexOf("hzCQ19T.visible = true") >= 0 && fnText(as, "hzPqHideClassic").body.indexOf("hzQsOk = false") >= 0, "Simple mode restores classic and compact quest fields and forces a classic rewrite");
 expect(fnText(as, "hzPqHideClassic").body.indexOf("this.hz27QH != 78") >= 0 && fnText(as, "hzQSync").body.indexOf("hzPqRestoreClassicSize") >= 0, "Simple mode always restores the classic card height after Detailed");
 expect(fnText(as, "hzPqSync").body.indexOf("localN == 0 && tracked == null") >= 0, "Detailed keeps the tracked pin even when the local list is empty");
-expect(fnText(as, "hzPqPickTracked").body.indexOf("this.hzQName") >= 0 && fnText(as, "hzPqPickTracked").body.indexOf("want.length > 0") >= 0, "the tracked pin falls back to the live provider title");
+expect(fnText(as, "hzPqPickTracked").body.indexOf("this.hzQName") >= 0 && fnText(as, "hzPqPickTracked").body.indexOf("wantOk") >= 0, "the tracked pin falls back to the live provider title");
+expect(as.indexOf("hzPqInternalTitle") >= 0 && cpp.indexOf("PlayerFacingText") >= 0 && cpp.indexOf("Never publish an internal wrapper title") >= 0, "wrapper quests publish the player-facing objective, never the internal wrapper title");
 expect(fnText(as, "hzPqHideClassic").body.indexOf("hzCQ19T.visible = true") >= 0, "leaving Detailed shows the compact title again");
 expect(pqSync.indexOf("EXPAND") < 0 && pqSync.indexOf("hzPqMax") >= 0 && pqSync.indexOf("hzL10nUsed") >= 0 && pqSync.indexOf('hz34C("Quests")') >= 0, "compact cue has no EXPAND, and the signature includes max, language, and Quests Compact");
 expect(pqSync.indexOf("pinName") >= 0 && pqSync.indexOf("pinObj") >= 0 && pqSync.indexOf("hz27ActOff") >= 0, "Detailed signature includes the provider title, objective, and off-planet state");
@@ -88,7 +89,8 @@ expect(cpp.indexOf("StripMarkup") >= 0 && cpp.indexOf("kIdAliasSubst = 67657") >
 expect(cpp.indexOf("planet quests: {}") >= 0 && cpp.indexOf("matched") >= 0, "snapshot change logs matched local quest names");
 expect(cpp.indexOf("kIdQuestFullNameObj = 47393") >= 0 && cpp.indexOf("InternalQuestName") >= 0 && cpp.indexOf("misc pointer") >= 0, "quest titles use TESFullName and drop internal pointer or companion editor names");
 expect(cpp.indexOf("WrapperQuestName") >= 0 && cpp.indexOf("wrapper for ") >= 0 && cpp.indexOf("row.group = 2") >= 0, "Wrapper quests become Activities and use the objective text");
-expect(cpp.indexOf("ActiveDisplayedState") >= 0 && cpp.indexOf("return a_state == 1;") >= 0 && cpp.indexOf("state == 3") < 0, "local matching, objective text, and the district label use only active displayed objectives");
+expect(cpp.indexOf("ActiveDisplayedState") >= 0 && cpp.indexOf("return a_state == 1;") >= 0 && cpp.indexOf("if (!ActiveDisplayedState(state)) continue;") >= 0, "local matching, objective text, and the district label use only active displayed objectives");
+expect(cpp.indexOf("DisplayedObjectiveState") >= 0 && cpp.indexOf("Wrapper for Viewport Quest Line") >= 0, "a tracked wrapper with no active objective uses the displayed activity objective");
 expect(cpp.indexOf("IsObjectiveCompleted accepts states 2 and 3") >= 0 && cpp.indexOf("IsObjectiveFailed accepts states 4 and 5") >= 0, "completed and failed displayed objectives are excluded from the planet card");
 expect(cpp.indexOf("kRvaOrbitalLocKeyword") >= 0 && cpp.indexOf("row.surface") >= 0, "a planet surface drops orbital station targets such as The Eye");
 expect(cpp.indexOf("An off-world target such as Neon") >= 0, "the district label comes from the target that matched this body");
@@ -204,7 +206,7 @@ expect(cpp.indexOf("relFn(holder + 1)") >= 0 && cpp.indexOf("relFn(holder);") < 
 		hzPqDrawOffBadge: function (x, y, w, h, label) { this.hzPqOffBadge.visible = true; this.hzPqOffBadge.text = label != null && String(label).length > 0 ? String(label) : "OFF PLANET"; },
 		hzTxtTop: function () {}
 	};
-	["hzPqParse", "hzPqPickTracked", "hzPqPinObj", "hzPqCatOn", "hzPqOnBody", "hzPqMatchId", "hzPqHideFields", "hzPqHidePlanet", "hzPqPoiText", "hzPqSync"].forEach(function (name) { bind(host, name); });
+	["hzPqInternalTitle", "hzPqParse", "hzPqPickTracked", "hzPqPinObj", "hzPqCatOn", "hzPqOnBody", "hzPqMatchId", "hzPqHideFields", "hzPqHidePlanet", "hzPqPoiText", "hzPqSync"].forEach(function (name) { bind(host, name); });
 	function visibleRows() {
 		const rows = [];
 		for (let i = 0; i < host.hzPqTitle.length; i++) if (host.hzPqTitle[i].visible) rows.push(String(host.hzPqTitle[i].text));

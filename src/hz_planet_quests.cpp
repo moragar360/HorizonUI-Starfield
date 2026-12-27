@@ -354,6 +354,14 @@ namespace hzpq
 			return StartsWithI(a_name, "wrapper for ");
 		}
 
+		// Player-facing text only. Wrapper titles, editor ids, and raw $TOKEN strings stay hidden.
+		bool PlayerFacingText(const std::string& a_text)
+		{
+			if (a_text.empty() || a_text[0] == '$') return false;
+			if (WrapperQuestName(a_text) || InternalQuestName(a_text)) return false;
+			return true;
+		}
+
 		const char* CallQuestEditorId(void* a_quest)
 		{
 			if (!a_quest) return nullptr;
@@ -840,6 +848,15 @@ namespace hzpq
 			return a_state == 1;
 		}
 
+		// IsObjectiveDisplayed on 1.16.244 accepts the active state and the completed
+		// or failed states that are still displayed. Normal rows stay on state 1.
+		// A tracked wrapper can have no state-1 objective, and its player-facing
+		// activity text then lives on the displayed objective.
+		bool DisplayedObjectiveState(std::uint32_t a_state)
+		{
+			return a_state == 1 || a_state == 3 || a_state == 5;
+		}
+
 		// Purpose: name the objective destination from one resolved target location.
 		// Inputs: target location, parent-chain cache, planet and moon keywords.
 		// Outputs: destPlace, destBody, and destSystem on the first successful target.
@@ -1145,24 +1162,66 @@ namespace hzpq
 						// Completed objectives stay displayed. Matching, the row text, and the
 						// district label use only objectives that are still active.
 						if (!displayed) row.objective = ObjectiveText(quest, obj);
+						else if (!PlayerFacingText(row.objective)) {
+							// The first active objective can be blank. Keep looking so a
+							// later active objective can supply the player-facing line.
+							const std::string later = ObjectiveText(quest, obj);
+							if (PlayerFacingText(later)) row.objective = later;
+						}
 						displayed = true;
 						CollectTargetLocs(quest, obj, cache, row.locIds, row.poi, row.matchSrc, a_snap.bodyName, a_snap.stationName, a_snap.bodyId, a_snap.stationId, orbitalKw, row.orbital, row.surface, planetKw, moonKw, row.destPlace, row.destBody, row.destSystem);
 					}
 				}
 				if (!displayed && !row.tracked) continue;
+				// Wrapper for Viewport Quest Line is City_NA_GuardPointer_Viewport. Its FULL
+				// name is the internal wrapper title, and the walk can find no state-1
+				// objective, so the old replacement never ran and the HUD published the
+				// wrapper. The player-facing line is the displayed objective, such as
+				// "Talk to the bartender at Viewport". Targets come from that same
+				// objective so destination and OFF PLANET follow the activity.
+				if ((row.tracked || wrapper) && (!PlayerFacingText(row.objective) || row.locIds.empty()) && objs && oc > 0 && oc < 256) {
+					const auto use = oc < static_cast<std::uint32_t>(kMaxObjectives) ? oc : static_cast<std::uint32_t>(kMaxObjectives);
+					void* best = nullptr;
+					std::string bestText;
+					int bestRank = 99;
+					for (std::uint32_t i = 0; i < use; ++i) {
+						void* obj = ReadSlot(objs, i);
+						if (!obj) continue;
+						const auto shown = ReadU32(obj, kObjState);
+						if (!DisplayedObjectiveState(shown)) continue;
+						const int rank = ActiveDisplayedState(shown) ? 0 : 1;
+						if (rank > bestRank) continue;
+						std::string text = ObjectiveText(quest, obj);
+						if (!PlayerFacingText(text)) continue;
+						best = obj;
+						bestText = std::move(text);
+						bestRank = rank;
+						if (rank == 0) break;
+					}
+					if (best && !bestText.empty()) {
+						if (!PlayerFacingText(row.objective)) row.objective = bestText;
+						// Only fill locations when the active walk found none. A completed
+						// displayed objective must not replace an active destination.
+						if (row.locIds.empty()) {
+							CollectTargetLocs(quest, best, cache, row.locIds, row.poi, row.matchSrc, a_snap.bodyName, a_snap.stationName, a_snap.bodyId, a_snap.stationId, orbitalKw, row.orbital, row.surface, planetKw, moonKw, row.destPlace, row.destBody, row.destSystem);
+						}
+					}
+				}
 				// Mission Log hides "Wrapper for ..." and lists the objective under Activities.
 				if (wrapper) {
 					row.group = 2;
-					if (!row.objective.empty()) row.name = row.objective;
-					else if (!row.tracked) continue;
+					if (PlayerFacingText(row.objective)) row.name = row.objective;
+					else row.name.clear();
 				}
+				if (!PlayerFacingText(row.name)) row.name.clear();
 				// Activities with no FULL name are listed in the Mission Log by objective text.
 				// A tracked quest with no FULL name still needs a player-facing line on the pin.
 				if (row.name.empty()) {
-					if ((row.group == 2 || row.tracked) && !row.objective.empty()) row.name = row.objective;
+					if ((row.group == 2 || row.tracked) && PlayerFacingText(row.objective)) row.name = row.objective;
 					else if (!row.tracked) continue;
 				}
-				if (row.tracked && row.name.empty()) continue;
+				// Never publish an internal wrapper title, even for the tracked pin.
+				if (row.name.empty() || !PlayerFacingText(row.name)) continue;
 				if (playerOrbital && a_snap.stationId != 0) row.local = ChainHas(row.locIds, a_snap.stationId);
 				else row.local = row.surface;
 				// On a planet or moon surface, an orbital station such as The Eye is not local

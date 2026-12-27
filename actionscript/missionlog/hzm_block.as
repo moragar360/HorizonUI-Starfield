@@ -22,6 +22,9 @@
       private var hzmDetailOpen:Boolean = true;
       private var hzmDetailScroll:int = 0;
       private var hzmDetailMax:int = 0;
+      private var hzmPressName:String = "";
+      private var hzmPressSearch:Boolean = false;
+      private var hzmMouseActed:Boolean = false;
       private var hzmQuery:String = "";
       private var hzmSearchOn:Boolean = false;
       private var hzmObjIndex:int = -1;
@@ -879,7 +882,8 @@
          if(!this.hzmFactionKnown(id)) { return this.hzmT("unknownFaction", "UNKNOWN / OTHER FACTION"); }
          var name:String = "";
          try { name = FactionUtils.GetFactionName(id); } catch(facErr:Error) { name = ""; }
-         if(name == null || name.length == 0) { return this.hzmT("unknownFaction", "UNKNOWN / OTHER FACTION"); }
+         name = this.hzmPlain(name);
+         if(name.length == 0) { return this.hzmT("unknownFaction", "UNKNOWN / OTHER FACTION"); }
          return name;
       }
 
@@ -1079,7 +1083,6 @@
                this.hzmSearchOff(true);
                return true;
             }
-            // Controller and menu navigation leave typing mode and keep the query.
             if(down && (ev == "Up" || ev == "Forward"))
             {
                this.hzmSearchOn = false;
@@ -1094,11 +1097,15 @@
             }
             if(down && (ev == "Accept" || ev == "Activate"))
             {
+               // Keyboard Enter never arrives here. WndProc swallows VK_RETURN and
+               // FlushMissionSearch calls hzmSearchKey("ok"), which releases typing and redraws.
+               // A mouse click can arrive as Accept while Search still owns the menu.
+               // Redrawing on that Accept destroys the row before mouse up, so the first
+               // click does nothing until Enter has already released Search.
                this.hzmSearchOn = false;
-               this.hzmDraw();
+               this.hzmSearchRedraw = true;
                return true;
             }
-            // Search owns the menu until it closes. Other events must not reach the game.
             return true;
          }
          if(!down)
@@ -1347,6 +1354,80 @@
          return s;
       }
 
+      // Ship Builder glass card: soft static shadow, raised fill, hairline edge, radius 14.
+      private function hzmPanel(p:Sprite, x:Number, y:Number, w:Number, h:Number) : Sprite
+      {
+         var s:Sprite = new Sprite();
+         var i:int = 0;
+         while(i < 5)
+         {
+            s.graphics.beginFill(0x000000, 0.07);
+            s.graphics.drawRoundRect(-i * 0.8, 2 + i * 1.6, w + i * 1.6, h + i * 0.6, 28 + i, 28 + i);
+            s.graphics.endFill();
+            i++;
+         }
+         s.graphics.beginFill(0x12181E, 0.96);
+         s.graphics.drawRoundRect(0, 0, w, h, 28, 28);
+         s.graphics.endFill();
+         s.graphics.lineStyle(1, 0x3A444B, 0.55);
+         s.graphics.drawRoundRect(0, 0, w, h, 28, 28);
+         s.x = x;
+         s.y = y;
+         p.addChild(s);
+         return s;
+      }
+
+      private function hzmChevron(p:Sprite, x:Number, y:Number, open:Boolean, col:uint) : void
+      {
+         // Same chevD / chevR strokes as the Ship Builder parts browser, size 14.
+         var sz:Number = 14;
+         var cx:Number = x + sz / 2;
+         var cy:Number = y + sz / 2;
+         p.graphics.lineStyle(1.6, col, 1);
+         if(open)
+         {
+            p.graphics.moveTo(x + sz * 0.22, y + sz * 0.38);
+            p.graphics.lineTo(cx, y + sz * 0.64);
+            p.graphics.lineTo(x + sz * 0.78, y + sz * 0.38);
+         }
+         else
+         {
+            p.graphics.moveTo(x + sz * 0.38, y + sz * 0.22);
+            p.graphics.lineTo(x + sz * 0.64, cy);
+            p.graphics.lineTo(x + sz * 0.38, y + sz * 0.78);
+         }
+         p.graphics.lineStyle();
+      }
+
+      // Ship Builder key cap: rounded outline with the live key name. Returns the cap width.
+      private function hzmKeycap(p:Sprite, x:Number, y:Number, label:String, col:uint) : Number
+      {
+         var tf:TextField = this.hzmText(p, label, x + 4, y + 1, 36, 11, col, true);
+         var w:Number = Math.max(22, tf.textWidth + 12);
+         tf.width = w - 8;
+         p.graphics.lineStyle(1, col, 0.85);
+         p.graphics.drawRoundRect(x, y, w, 20, 8, 8);
+         p.graphics.lineStyle();
+         return w;
+      }
+
+      // Resolve a faction or category token. Raw $TOKEN strings are never shown.
+      private function hzmPlain(s:String) : String
+      {
+         if(s == null || s.length == 0) { return ""; }
+         if(s.charAt(0) != "$") { return s; }
+         try
+         {
+            var tf:TextField = new TextField();
+            GlobalFunc.SetText(tf, s);
+            if(tf.text != null && tf.text.length > 0 && tf.text.charAt(0) != "$") { return tf.text; }
+         }
+         catch(trErr:Error)
+         {
+         }
+         return "";
+      }
+
       private function hzmClear(p:Sprite) : void
       {
          while(p.numChildren > 0)
@@ -1372,11 +1453,11 @@
          this.hzmRoot.graphics.drawRect(0, 0, W, H);
          this.hzmRoot.graphics.endFill();
 
-         var head:Sprite = this.hzmBox(this.hzmRoot, 28, 20, 1864, 168, this.hzmCard, this.hzmCardA, 0x2A3A44, 0.9);
+         var head:Sprite = this.hzmPanel(this.hzmRoot, 28, 20, 1864, 168);
          head.name = "hzmHeadCard";
          this.hzmText(head, "HORIZON UI", 18, 12, 160, int(12 * sc), this.hzmAccent, true);
          this.hzmText(head, this.hzmT("title", "MISSION LOG"), 150, 8, 320, int(22 * sc), this.hzmTextCol, true);
-         var now:String = this.hzmBodyName.length > 0 ? this.hzmT("nowOn", "NOW ON") + " " + this.hzmBodyName.toUpperCase() + (this.hzmSystemName.length > 0 ? "  뿯½  " + this.hzmSystemName.toUpperCase() : "") : "";
+         var now:String = this.hzmBodyName.length > 0 ? this.hzmT("nowOn", "NOW ON") + " " + this.hzmBodyName.toUpperCase() + (this.hzmSystemName.length > 0 ? "  |  " + this.hzmSystemName.toUpperCase() : "") : "";
          if(now.length > 0)
          {
             var badge:Sprite = this.hzmBox(head, 1180, 12, 400, 26, 0x101820, 0.95, 0x2A3A44, 0.8);
@@ -1431,7 +1512,7 @@
          this.hzmDrawLocPills(46, 146, sc);
 
          var listW:Number = this.hzmDetailOpen ? 1204 : 1864;
-         var list:Sprite = this.hzmBox(this.hzmRoot, 28, 204, listW, 800, this.hzmCard, this.hzmCardA, 0x2A3A44, 0.85);
+         var list:Sprite = this.hzmPanel(this.hzmRoot, 28, 204, listW, 800);
          list.name = "hzmListPane";
          var listHead:String = this.hzmQuery.length > 0 ? this.hzmT("matches", "MATCHES FOR") + " \"" + this.hzmQuery.toUpperCase() + "\"" : (this.hzmSort == 4 ? this.hzmT("groupedFaction", "GROUPED BY FACTION") : (this.hzmSort == 0 ? this.hzmT("grouped", "GROUPED BY PLANET / SYSTEM") : (this.hzmSort == 3 ? this.hzmT("sortCat", "Category") : this.hzmT("list", "MISSION LIST"))));
          this.hzmText(list, listHead, 16, 10, listW - 180, int(12 * sc), this.hzmMute, true);
@@ -1439,7 +1520,7 @@
 
          if(this.hzmDetailOpen)
          {
-            var detail:Sprite = this.hzmBox(this.hzmRoot, 1248, 204, 644, 800, this.hzmCard, this.hzmCardA, 0x2A3A44, 0.85);
+            var detail:Sprite = this.hzmPanel(this.hzmRoot, 1248, 204, 644, 800);
             detail.name = "hzmDetailPane";
             detail.graphics.beginFill(this.hzmAccent, 1);
             detail.graphics.drawRect(0, 16, 3, 768);
@@ -1502,6 +1583,8 @@
             entry.mouseEnabled = false;
             entry.mouseChildren = false;
             parent.addChild(entry);
+            icon.mouseEnabled = false;
+            icon.mouseChildren = false;
             icon.scaleX = 0.72;
             icon.scaleY = 0.72;
             icon.x = x;
@@ -1652,17 +1735,20 @@
             {
                var head:Sprite = this.hzmBox(left, 12, y, rowW, 30, depth > 0 ? 0x1F2429 : 0x192027, 0.95, 0x2A3A44, 0.55);
                var open:Boolean = this.hzmCollapsed[row.key] !== true;
-               this.hzmText(head, open ? "v" : ">", 10 + depth * 16, 6, 16, int(12 * sc), open ? this.hzmAccent : this.hzmTextCol, true);
-               var titleX:Number = 28 + depth * 16;
+               var slot:Number = 10 + depth * 18;
+               // Fixed chevron slot. The group icon starts after it, so the two never overlap.
+               this.hzmChevron(head, slot, 8, open, open ? this.hzmAccent : this.hzmTextCol);
+               var titleX:Number = slot + 22;
                if(row.q != null)
                {
-                  this.hzmAttachHeadIcon(head, row.q);
-                  titleX += 22;
+                  this.hzmAttachHeadIcon(head, row.q, titleX);
+                  titleX += 24;
                }
-               this.hzmText(head, String(row.title), titleX, 6, rowW - titleX - 70, int(12 * sc), this.hzmTextCol, true);
+               this.hzmText(head, this.hzmPlain(String(row.title)).toUpperCase(), titleX, 6, rowW - titleX - 70, int(12 * sc), this.hzmTextCol, true);
                var chip:Sprite = this.hzmBox(head, rowW - 46, 5, 34, 20, 0x101820, 0.95, 0x2A3A44, 0.7);
                this.hzmText(chip, String(row.count), 4, 2, 28, 11, this.hzmMute, true);
                head.name = "h" + i;
+               head.mouseChildren = false;
                head.addEventListener(MouseEvent.CLICK, this.hzmClickHead);
                y += 34;
             }
@@ -1687,18 +1773,18 @@
                   card.graphics.endFill();
                }
                var textX:Number = 14;
-               // Faction headers already name the faction, so child rows skip a second emblem.
                if(this.hzmSort != 4)
                {
                   this.hzmAttachListIcon(card, q, 16, 0);
                   textX = 42;
                }
-               this.hzmText(card, String(q.sName != null ? q.sName : "").toUpperCase(), textX, 6, rowW - indent - textX - 180, int(13 * sc), 0xF2F4F5, true);
+               this.hzmText(card, this.hzmPlain(String(q.sName != null ? q.sName : "")).toUpperCase(), textX, 6, rowW - indent - textX - 180, int(13 * sc), 0xF2F4F5, true);
                if(row.loc && String(row.loc.planet).length > 0)
                {
                   this.hzmText(card, String(row.loc.planet).toUpperCase(), rowW - indent - 170, 7, 156, int(11 * sc), 0x8A9298, false);
                }
                card.name = "q" + i;
+               card.mouseChildren = false;
                card.addEventListener(MouseEvent.CLICK, this.hzmClickRow);
                y += 36;
             }
@@ -1711,24 +1797,27 @@
 
       // Purpose: compact faction icon for a group header. Keeps the vanilla icon colors.
       // The list-row icon is centered for a 34 px row and would overlap the next mission.
-      private function hzmAttachHeadIcon(parent:Sprite, q:Object) : void
+      private function hzmAttachHeadIcon(parent:Sprite, q:Object, x:Number) : void
       {
-         this.hzmAttachListIcon(parent, q, 26, 0);
+         this.hzmAttachListIcon(parent, q, x, 0);
          var i:int = parent.numChildren - 1;
          while(i >= 0)
          {
             var ch:* = parent.getChildAt(i);
-            if(ch != null && !(ch is TextField))
+            if(ch != null && !(ch is TextField) && !(ch is Sprite && String(ch.name).indexOf("h") == 0))
             {
-               ch.scaleX = 0.52;
-               ch.scaleY = 0.52;
-               var ib:Object = ch.getBounds(parent);
-               if(ib != null)
+               if(ch is MovieClip)
                {
-                  var mid:Number = (Number(ib.top) + Number(ib.bottom)) / 2;
-                  ch.y += 16 - mid;
+                  ch.scaleX = 0.48;
+                  ch.scaleY = 0.48;
+                  var ib:Object = ch.getBounds(parent);
+                  if(ib != null)
+                  {
+                     var mid:Number = (Number(ib.top) + Number(ib.bottom)) / 2;
+                     ch.y += 15 - mid;
+                  }
+                  break;
                }
-               break;
             }
             i--;
          }
@@ -1785,13 +1874,25 @@
       // Inputs: stage mouse up. Outputs: caret cleared. Does not clear the query.
       private function hzmOnSearchUp(e:MouseEvent) : void
       {
+         // A press that began while Search owned the keyboard must activate the control
+         // on mouse up. Enter releases Search through hzmSearchKey and never needed this click.
+         // Waiting for CLICK lost the first press whenever Accept or a redraw destroyed the row.
+         if(this.hzmPressSearch && this.hzmPressName.length > 0 && this.hzmPressName != "hzmSearchBox")
+         {
+            var upName:String = this.hzmControlName(e.target);
+            if(upName == this.hzmPressName || upName.length == 0)
+            {
+               this.hzmActivatePress(this.hzmPressName);
+               this.hzmPressName = "";
+               this.hzmPressSearch = false;
+               return;
+            }
+         }
+         this.hzmPressSearch = false;
          if(!this.hzmSearchRedraw)
          {
             return;
          }
-         // A redraw on mouse up would destroy the control before CLICK, same as
-         // the old mouse-down redraw. Leave named controls alone; their click
-         // handler draws. Empty space has no click handler, so redraw here.
          var t:* = e.target;
          while(t)
          {
@@ -1888,7 +1989,7 @@
          var facName:String = "";
          try
          {
-            facName = FactionUtils.GetFactionName(q.iFaction != null ? int(q.iFaction) : 0);
+            facName = this.hzmPlain(FactionUtils.GetFactionName(q.iFaction != null ? int(q.iFaction) : 0));
          }
          catch(facErr:Error)
          {
@@ -1954,15 +2055,18 @@
          y += 8;
          var track:Sprite = this.hzmBox(body, 16, y, 190, 32, this.hzmAccent, 0.22, this.hzmAccent, 0.9);
          track.name = "hzmTrackBtn";
-         this.hzmText(track, (q.bActive ? this.hzmT("untrack", "UNTRACK") : this.hzmT("track", "TRACK")) + "  [" + this.hzmKeyName("Accept", "E") + "]", 10, 7, 172, int(12 * sc), this.hzmTextCol, true);
+         this.hzmText(track, q.bActive ? this.hzmT("untrack", "UNTRACK") : this.hzmT("track", "TRACK"), 10, 7, 118, int(12 * sc), this.hzmTextCol, true);
+         this.hzmKeycap(track, 128, 6, this.hzmKeyName("Accept", "E"), this.hzmTextCol);
          track.addEventListener(MouseEvent.CLICK, this.hzmClickTrack);
          var map:Sprite = this.hzmBox(body, 216, y, 190, 32, 0x101820, 0.95, 0x2A3A44, 0.9);
          map.name = "hzmMapBtn";
-         this.hzmText(map, this.hzmT("showOnMap", "SHOW ON MAP") + "  [" + this.hzmKeyName("YButton", "R") + "]", 8, 7, 176, int(11 * sc), this.hzmTextCol, false);
+         this.hzmText(map, this.hzmT("showOnMap", "SHOW ON MAP"), 8, 7, 128, int(11 * sc), this.hzmTextCol, false);
+         this.hzmKeycap(map, 140, 6, this.hzmKeyName("YButton", "R"), this.hzmTextCol);
          map.addEventListener(MouseEvent.CLICK, this.hzmClickMap);
          var course:Sprite = this.hzmBox(body, 416, y, 208, 32, 0x101820, 0.95, 0x2A3A44, 0.9);
          course.name = "hzmCourseBtn";
-         this.hzmText(course, this.hzmT("setCourse", "SET COURSE") + "  [" + this.hzmKeyName("XButton", "V") + "]", 8, 7, 194, int(11 * sc), this.hzmTextCol, false);
+         this.hzmText(course, this.hzmT("setCourse", "SET COURSE"), 8, 7, 140, int(11 * sc), this.hzmTextCol, false);
+         this.hzmKeycap(course, 154, 6, this.hzmKeyName("XButton", "V"), this.hzmTextCol);
          course.addEventListener(MouseEvent.CLICK, this.hzmClickCourse);
          y += 48;
          this.hzmDetailMax = Math.max(0, int(y - 700));
@@ -1977,6 +2081,7 @@
 
       private function hzmClickFold(e:MouseEvent) : void
       {
+         if(this.hzmMouseActed) { this.hzmMouseActed = false; return; }
          this.hzmSearchOn = false;
          this.hzmDetailOpen = !this.hzmDetailOpen;
          this.hzmDraw();
@@ -1991,28 +2096,95 @@
       // Purpose: a click outside the search box leaves typing mode. Hover never starts it.
       private function hzmOnStageDown(e:MouseEvent) : void
       {
+         this.hzmMouseActed = false;
+         this.hzmPressName = this.hzmControlName(e.target);
+         this.hzmPressSearch = this.hzmSearchOn;
          if(!this.hzmOn || !this.hzmSearchOn)
          {
             return;
          }
-         var t:* = e.target;
-         while(t)
+         if(this.hzmPressName == "hzmSearchBox")
          {
-            if(String(t.name) == "hzmSearchBox")
-            {
-               return;
-            }
-            t = t.parent;
+            return;
          }
          // Release typing on the press, but do not redraw. A redraw here destroys
-         // the tab, pill, or button before CLICK, so the first click is lost and
-         // search capture stays on until the window loses focus.
+         // the row before mouse up, so the first click is lost.
          this.hzmSearchOn = false;
          this.hzmSearchRedraw = true;
       }
 
+      private function hzmControlName(start:*) : String
+      {
+         var t:* = start;
+         while(t)
+         {
+            var nm:String = String(t.name);
+            if(this.hzmIsSearchControl(nm)) { return nm; }
+            t = t.parent;
+         }
+         return "";
+      }
+
+      private function hzmActivatePress(nm:String) : void
+      {
+         if(nm == null || nm.length == 0) { return; }
+         this.hzmSearchOn = false;
+         this.hzmSearchRedraw = false;
+         this.hzmMouseActed = true;
+         if(nm.indexOf("q") == 0 && nm.length > 1)
+         {
+            this.hzmSel = int(nm.substring(1));
+            this.hzmObjIndex = -1;
+            this.hzmDraw();
+            return;
+         }
+         if(nm.indexOf("h") == 0 && nm.length > 1)
+         {
+            var idx:int = int(nm.substring(1));
+            if(this.hzmView != null && idx >= 0 && idx < this.hzmView.length)
+            {
+               var key:String = String(this.hzmView[idx].key);
+               this.hzmCollapsed[key] = this.hzmCollapsed[key] !== true;
+               this.hzmApply();
+               this.hzmDraw();
+            }
+            return;
+         }
+         if(nm.indexOf("cat") == 0)
+         {
+            this.hzmCat = int(nm.substring(3));
+            if(this.hzmCat == 2) { this.hzmSort = 4; }
+            this.hzmApply();
+            this.hzmDraw();
+            return;
+         }
+         if(nm.indexOf("loc") == 0)
+         {
+            this.hzmLoc = int(nm.substring(3));
+            this.hzmApply();
+            this.hzmDraw();
+            return;
+         }
+         if(nm.indexOf("obj") == 0)
+         {
+            this.hzmObjIndex = int(nm.substring(3));
+            this.hzmDraw();
+            return;
+         }
+         if(nm == "hzmSortBtn") { this.hzmSort = (this.hzmSort + 1) % 5; this.hzmApply(); this.hzmDraw(); return; }
+         if(nm == "hzmHideBtn") { this.hzmHideDone = !this.hzmHideDone; this.hzmDraw(); return; }
+         if(nm == "hzmQtBtn") { this.hzmToggleQt(); return; }
+         if(nm == "hzmTrackBtn") { this.hzmTrack(); this.hzmDraw(); return; }
+         if(nm == "hzmMapBtn") { this.hzmShowMap(); return; }
+         if(nm == "hzmCourseBtn") { this.hzmPlot(); return; }
+         if(nm == "hzmClearBtn") { this.hzmQuery = ""; this.hzmApply(); this.hzmDraw(); return; }
+         if(nm == "hzmDetailFold") { this.hzmDetailOpen = !this.hzmDetailOpen; this.hzmDraw(); return; }
+         this.hzmDraw();
+      }
+
       private function hzmClickClear(e:MouseEvent) : void
       {
+         if(this.hzmMouseActed) { this.hzmMouseActed = false; return; }
          e.stopPropagation();
          this.hzmQuery = "";
          this.hzmApply();
@@ -2021,6 +2193,7 @@
 
       private function hzmClickSort(e:MouseEvent) : void
       {
+         if(this.hzmMouseActed) { this.hzmMouseActed = false; return; }
          this.hzmSearchOn = false;
          this.hzmSort = (this.hzmSort + 1) % 5;
          this.hzmApply();
@@ -2029,6 +2202,7 @@
 
       private function hzmClickCat(e:MouseEvent) : void
       {
+         if(this.hzmMouseActed) { this.hzmMouseActed = false; return; }
          this.hzmSearchOn = false;
          var nm:String = String(e.currentTarget.name);
          this.hzmCat = int(nm.substring(3));
@@ -2040,6 +2214,7 @@
 
       private function hzmClickLoc(e:MouseEvent) : void
       {
+         if(this.hzmMouseActed) { this.hzmMouseActed = false; return; }
          this.hzmSearchOn = false;
          var nm:String = String(e.currentTarget.name);
          this.hzmLoc = int(nm.substring(3));
@@ -2049,6 +2224,7 @@
 
       private function hzmClickHide(e:MouseEvent) : void
       {
+         if(this.hzmMouseActed) { this.hzmMouseActed = false; return; }
          this.hzmSearchOn = false;
          this.hzmHideDone = !this.hzmHideDone;
          this.hzmDraw();
@@ -2056,30 +2232,35 @@
 
       private function hzmClickQt(e:MouseEvent) : void
       {
+         if(this.hzmMouseActed) { this.hzmMouseActed = false; return; }
          this.hzmSearchOn = false;
          this.hzmToggleQt();
       }
 
       private function hzmClickTrack(e:MouseEvent) : void
       {
+         if(this.hzmMouseActed) { this.hzmMouseActed = false; return; }
          this.hzmSearchOn = false;
          this.hzmTrack();
       }
 
       private function hzmClickMap(e:MouseEvent) : void
       {
+         if(this.hzmMouseActed) { this.hzmMouseActed = false; return; }
          this.hzmSearchOn = false;
          this.hzmShowMap();
       }
 
       private function hzmClickCourse(e:MouseEvent) : void
       {
+         if(this.hzmMouseActed) { this.hzmMouseActed = false; return; }
          this.hzmSearchOn = false;
          this.hzmPlot();
       }
 
       private function hzmClickHead(e:MouseEvent) : void
       {
+         if(this.hzmMouseActed) { this.hzmMouseActed = false; return; }
          this.hzmSearchOn = false;
          var idx:int = int(String(e.currentTarget.name).substring(1));
          if(this.hzmView != null && idx >= 0 && idx < this.hzmView.length)
@@ -2094,6 +2275,7 @@
 
       private function hzmClickRow(e:MouseEvent) : void
       {
+         if(this.hzmMouseActed) { this.hzmMouseActed = false; return; }
          // Leave typing mode so the detail panel can update. Keep the search text.
          this.hzmSearchOn = false;
          this.hzmSel = int(String(e.currentTarget.name).substring(1));
@@ -2103,6 +2285,7 @@
 
       private function hzmClickObj(e:MouseEvent) : void
       {
+         if(this.hzmMouseActed) { this.hzmMouseActed = false; return; }
          this.hzmSearchOn = false;
          this.hzmObjIndex = int(String(e.currentTarget.name).substring(3));
          this.hzmDraw();
