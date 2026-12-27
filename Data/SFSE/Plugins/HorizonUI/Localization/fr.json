@@ -2377,7 +2377,11 @@
     "untrack": "NE PLUS SUIVRE",
     "unknown": "LIEU INCONNU",
     "offPlanet": "HORS PLANETE",
-    "catUnclassified": "NON CLASSE"
+    "catUnclassified": "NON CLASSE",
+    "sortFaction": "Par faction",
+    "groupedFaction": "GROUPE PAR FACTION",
+    "unknownFaction": "FACTION INCONNUE / AUTRE",
+    "facCreations": "CREATIONS"
   },
   "crew": {
     "title": "ÉQUIPAGE",

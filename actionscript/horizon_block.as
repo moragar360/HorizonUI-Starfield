@@ -3647,15 +3647,22 @@
          try { this.hzQSync(); } catch(ePq:Error) { }
       }
       // Purpose: Mission Log style from the live HUD settings. No file I/O.
-      // Outputs: accentHex|cardHex|opacityPercent|fontFace. FontFace follows hzFontName,
-      // including Game font, every Horizon family, and the CJK face.
+      // Outputs: accent|cardBg|opacityPercent|font|text|muted|border|selectionBg|panelBg.
+      // The first four fields stay compatible with the Crew roster parser.
+      // Opacity is the painted card background alpha (CardBgOpacity, thinned when CardOpacity < 1).
+      // FontFace follows hzFontName, including Game font, every Horizon family, and the CJK face.
       public function hzMissionLogStyle() : String
       {
          var face:String = this.hzFontName();
-         var op:int = int(Math.round(this.hzCardOpacity * 100));
+         var op:int = int(Math.round(this.hzPanelA(1) * 100));
          if(op < 20) { op = 20; }
          if(op > 100) { op = 100; }
-         return this.hzHex(int(this.HZ_ACCENT)).substr(1) + "|" + this.hzHex(int(this.hzCardFill())).substr(1) + "|" + String(op) + "|" + face;
+         var card:uint = uint(this.hzCardFill());
+         var darkText:Boolean = this.hzDarkText();
+         var text:uint = darkText ? 0x101820 : 0xE8F2F5;
+         var muted:uint = darkText ? 0x3A4652 : 0x8AA0A8;
+         var accent:uint = uint(this.HZ_ACCENT);
+         return this.hzHex(int(accent)).substr(1) + "|" + this.hzHex(int(card)).substr(1) + "|" + String(op) + "|" + face + "|" + this.hzHex(int(text)).substr(1) + "|" + this.hzHex(int(muted)).substr(1) + "|" + this.hzHex(int(accent)).substr(1) + "|" + this.hzHex(int(accent)).substr(1) + "|" + this.hzHex(int(card)).substr(1);
       }
       // Purpose: Crew roster style from the live HUD settings. Same shape as Mission Log.
       public function hzCrewStyle() : String

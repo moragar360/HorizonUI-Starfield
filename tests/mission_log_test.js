@@ -32,7 +32,12 @@ expect(as.indexOf("MissionMenu_ToggleQTDisplay") >= 0, "Show All Targets uses Mi
 expect(as.indexOf("MissionMenu_RejectQuest") >= 0, "Reject uses MissionMenu_RejectQuest");
 expect(as.indexOf("HZM_BUILD:String = \"0.45.0\"") >= 0, "movie build stamp is 0.45.0");
 expect(as.indexOf("#l10n1") >= 0, "hzmSetL10n requires the Horizon #l10n1 payload");
-expect(as.indexOf("hzmRowsVis:int = 15") >= 0, "the compact list keeps 15 visible quest rows");
+expect(as.indexOf("hzmRowsVis:int = 15") >= 0, "the compact list keeps a 15-row visible window");
+expect(as.indexOf("questsDrawn < this.hzmRowsVis") < 0 && as.indexOf("hzmDrawBar") >= 0 && as.indexOf("hzmClampScroll") >= 0, "the list scrolls every matching row and draws a scrollbar");
+expect(as.indexOf("0xD8DEE2") < 0 && as.indexOf("hzmSelBg") >= 0, "the selected row uses the Horizon selection color");
+expect(as.indexOf("hzmGroupFaction") >= 0 && as.indexOf("sortFaction") >= 0 && as.indexOf("unknownFaction") >= 0, "Group by Faction uses native faction ids and an unknown bucket");
+expect(as.indexOf("destPlace") >= 0 && as.indexOf("destSystem") >= 0, "the detail header reads the objective destination fields");
+expect(as.indexOf("A press on a result must not redraw before CLICK") >= 0, "a search result click is not destroyed by the search mouse-down redraw");
 expect(as.indexOf("36, 190, 560, 780") >= 0 && as.indexOf("612, 190, 1272, 780") >= 0, "detail sits on the left and the compact list sits on the right");
 expect(as.indexOf("hzmAttachListIcon") >= 0 && as.indexOf("QuestUtils.ShowFactionIcon") >= 0, "each list row draws the vanilla faction/quest icon");
 expect(as.indexOf("getBounds") >= 0 && as.indexOf("icon.y = 17 - mid") >= 0, "list row icons are centered in the 34 px row");
@@ -58,6 +63,7 @@ expect(hdr.indexOf("MissionLogPayload") >= 0 && hdr.indexOf("MissionLogRev") >= 
 expect(cpp.indexOf("EncodeMissionLog") >= 0 && cpp.indexOf("mlQuests") >= 0, "Mission Log rows are kept from the existing Planet Quests walk");
 expect(cpp.indexOf("out += \"v1|\"") >= 0, "HUD Planet Quests snapshot still starts with v1");
 expect(cpp.indexOf("ml1|") >= 0, "Mission Log payload starts with ml1");
+expect(cpp.indexOf("q.destPlace") >= 0 && cpp.indexOf("NoteDest") >= 0, "Mission Log rows carry the objective destination, not the player system");
 expect(cpp.indexOf("a_snap.mlQuests.push_back(row)") >= 0, "every displayed quest is copied into the Mission Log index");
 expect(cpp.indexOf("if (kept < kMaxQuests)") >= 0, "HUD card cap does not stop the Mission Log walk");
 expect((cpp.match(/GetForms/g) || []).length >= 1, "Planet Quests still walks forms once");

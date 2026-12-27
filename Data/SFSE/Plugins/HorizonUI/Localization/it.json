@@ -2377,7 +2377,11 @@
     "untrack": "NON TRACCIARE",
     "unknown": "LUOGO SCONOSCIUTO",
     "offPlanet": "FUORI PIANETA",
-    "catUnclassified": "NON CLASSIFICATO"
+    "catUnclassified": "NON CLASSIFICATO",
+    "sortFaction": "Per fazione",
+    "groupedFaction": "RAGGRUPPATO PER FAZIONE",
+    "unknownFaction": "FAZIONE SCONOSCIUTA / ALTRA",
+    "facCreations": "CREATIONS"
   },
   "crew": {
     "title": "EQUIPAGGIO",

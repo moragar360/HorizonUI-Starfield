@@ -2378,7 +2378,11 @@
     "untrack": "追跡解除",
     "unknown": "不明な場所",
     "offPlanet": "惑星外",
-    "catUnclassified": "未分類"
+    "catUnclassified": "未分類",
+    "sortFaction": "派閥でグループ",
+    "groupedFaction": "派閥でグループ化",
+    "unknownFaction": "不明 / その他の派閥",
+    "facCreations": "CREATIONS"
   },
   "crew": {
     "title": "クルー名簿",

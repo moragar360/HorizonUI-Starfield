@@ -2377,7 +2377,11 @@
     "untrack": "UNTRACK",
     "unknown": "UNKNOWN LOCATION",
     "offPlanet": "OFF PLANET",
-    "catUnclassified": "UNCLASSIFIED"
+    "catUnclassified": "UNCLASSIFIED",
+    "sortFaction": "Group by Faction",
+    "groupedFaction": "GROUPED BY FACTION",
+    "unknownFaction": "UNKNOWN / OTHER FACTION",
+    "facCreations": "CREATIONS"
   },
   "crew": {
     "title": "CREW ROSTER",

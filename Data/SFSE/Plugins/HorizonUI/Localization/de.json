@@ -2377,7 +2377,11 @@
     "untrack": "NICHT MEHR VERFOLGEN",
     "unknown": "UNBEKANNTER ORT",
     "offPlanet": "ANDERER PLANET",
-    "catUnclassified": "OHNE KATEGORIE"
+    "catUnclassified": "OHNE KATEGORIE",
+    "sortFaction": "Nach Fraktion",
+    "groupedFaction": "GRUPPIERT NACH FRAKTION",
+    "unknownFaction": "UNBEKANNTE / ANDERE FRAKTION",
+    "facCreations": "CREATIONS"
   },
   "crew": {
     "title": "CREWLISTE",

@@ -2377,7 +2377,11 @@
     "untrack": "DEJAR DE SEGUIR",
     "unknown": "UBICACION DESCONOCIDA",
     "offPlanet": "FUERA DEL PLANETA",
-    "catUnclassified": "SIN CLASIFICAR"
+    "catUnclassified": "SIN CLASIFICAR",
+    "sortFaction": "Por faccion",
+    "groupedFaction": "AGRUPADO POR FACCION",
+    "unknownFaction": "FACCION DESCONOCIDA / OTRA",
+    "facCreations": "CREATIONS"
   },
   "crew": {
     "title": "TRIPULACIÓN",

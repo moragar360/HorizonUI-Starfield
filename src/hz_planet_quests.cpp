@@ -133,6 +133,11 @@ namespace hzpq
 			std::string poi;
 			std::string matchSrc;
 			std::vector<std::uint32_t> locIds;
+			// Destination of the first active objective target. Empty when the walk
+			// cannot name the place, planet/moon, or parent system.
+			std::string destPlace;
+			std::string destBody;
+			std::string destSystem;
 		};
 
 		struct Snap
@@ -835,11 +840,50 @@ namespace hzpq
 			return a_state == 1;
 		}
 
+		// Purpose: name the objective destination from one resolved target location.
+		// Inputs: target location, parent-chain cache, planet and moon keywords.
+		// Outputs: destPlace, destBody, and destSystem on the first successful target.
+		// A later target does not replace a destination that is already named.
+		// Dependencies: WalkChain, CallLocName, LocHasKeywordSelf. Does not use the player location.
+		void NoteDest(void* a_loc, std::unordered_map<std::uint32_t, std::vector<void*>>& a_cache,
+			void* a_planetKw, void* a_moonKw, std::string& a_place, std::string& a_body, std::string& a_system)
+		{
+			if (!a_loc || !a_place.empty()) return;
+			char place[96]{};
+			CopyText(place, sizeof place, CallLocName(a_loc));
+			if (!place[0]) return;
+			a_place = place;
+			std::vector<void*> nodes;
+			WalkChain(a_loc, a_cache, nodes);
+			void* body = nullptr;
+			for (void* node : nodes) {
+				if (a_moonKw && LocHasKeywordSelf(node, a_moonKw)) {
+					body = node;
+					break;
+				}
+				if (a_planetKw && LocHasKeywordSelf(node, a_planetKw)) {
+					body = node;
+					break;
+				}
+			}
+			if (!body) return;
+			char bodyName[96]{};
+			CopyText(bodyName, sizeof bodyName, CallLocName(body));
+			if (bodyName[0]) a_body = bodyName;
+			void* sys = ReadPtr(body, kLocParent);
+			if (sys && ReadU8(sys, kFormType) == kFormLocation) {
+				char sysName[96]{};
+				CopyText(sysName, sizeof sysName, CallLocName(sys));
+				if (sysName[0]) a_system = sysName;
+			}
+		}
+
 		void CollectTargetLocs(void* a_quest, void* a_obj,
 			std::unordered_map<std::uint32_t, std::vector<void*>>& a_cache,
 			std::vector<std::uint32_t>& a_ids, std::string& a_poi, std::string& a_src,
 			const std::string& a_body, const std::string& a_station,
-			std::uint32_t a_bodyId, std::uint32_t a_stationId, void* a_orbitalKw, bool& a_orbital, bool& a_surface)
+			std::uint32_t a_bodyId, std::uint32_t a_stationId, void* a_orbitalKw, bool& a_orbital, bool& a_surface,
+			void* a_planetKw, void* a_moonKw, std::string& a_destPlace, std::string& a_destBody, std::string& a_destSystem)
 		{
 			const auto n = ReadU32(a_obj, kObjTargetCount);
 			void** targets = static_cast<void**>(ReadPtr(a_obj, kObjTargetArray));
@@ -854,6 +898,7 @@ namespace hzpq
 				void* aliasLoc = nullptr;
 				if (ResolveAliasLoc(a_quest, aliasId, aliasLoc)) {
 					AddLoc(aliasLoc, a_cache, a_ids, a_poi, a_body, a_station, a_bodyId, a_stationId, a_orbitalKw, a_orbital, a_surface);
+					NoteDest(aliasLoc, a_cache, a_planetKw, a_moonKw, a_destPlace, a_destBody, a_destSystem);
 					if (a_src.empty()) a_src = "alias";
 					continue;
 				}
@@ -874,6 +919,7 @@ namespace hzpq
 					ReleaseHandle(ref);
 					if (!loc) continue;
 					AddLoc(loc, a_cache, a_ids, a_poi, a_body, a_station, a_bodyId, a_stationId, a_orbitalKw, a_orbital, a_surface);
+					NoteDest(loc, a_cache, a_planetKw, a_moonKw, a_destPlace, a_destBody, a_destSystem);
 					if (a_src.empty()) a_src = "resolved";
 				}
 			}
@@ -952,6 +998,8 @@ namespace hzpq
 
 		// Purpose: Mission Log location index from the walk Build already did.
 		// Inputs: the finished snapshot. Outputs: ml1 text. Does not walk quests again.
+		// Each quest row is id|local|poi|locIds|destPlace|destBody|destSystem.
+		// Destination fields come from the active objective target, not the player's current system.
 		std::string EncodeMissionLog(const Snap& a_snap)
 		{
 			std::string out;
@@ -982,6 +1030,12 @@ namespace hzpq
 					if (i) out += ",";
 					out += std::to_string(q.locIds[i]);
 				}
+				out += "|";
+				AppendEsc(out, q.destPlace);
+				out += "|";
+				AppendEsc(out, q.destBody);
+				out += "|";
+				AppendEsc(out, q.destSystem);
 			}
 			return out;
 		}
@@ -1087,7 +1141,7 @@ namespace hzpq
 						// district label use only objectives that are still active.
 						if (!displayed) row.objective = ObjectiveText(quest, obj);
 						displayed = true;
-						CollectTargetLocs(quest, obj, cache, row.locIds, row.poi, row.matchSrc, a_snap.bodyName, a_snap.stationName, a_snap.bodyId, a_snap.stationId, orbitalKw, row.orbital, row.surface);
+						CollectTargetLocs(quest, obj, cache, row.locIds, row.poi, row.matchSrc, a_snap.bodyName, a_snap.stationName, a_snap.bodyId, a_snap.stationId, orbitalKw, row.orbital, row.surface, planetKw, moonKw, row.destPlace, row.destBody, row.destSystem);
 					}
 				}
 				if (!displayed) continue;

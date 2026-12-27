@@ -2377,7 +2377,11 @@
     "untrack": "PRZESTAN SLEDZIC",
     "unknown": "NIEZNANA LOKALIZACJA",
     "offPlanet": "POZA PLANETA",
-    "catUnclassified": "NIESKLASYFIKOWANE"
+    "catUnclassified": "NIESKLASYFIKOWANE",
+    "sortFaction": "Wedlug frakcji",
+    "groupedFaction": "GRUPOWANE WEDLUG FRAKCJI",
+    "unknownFaction": "NIEZNANA / INNA FRAKCJA",
+    "facCreations": "CREATIONS"
   },
   "crew": {
     "title": "ZAŁOGA",

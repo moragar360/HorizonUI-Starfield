@@ -3528,9 +3528,10 @@ namespace HZ
 		}
 	}
 
-	// Purpose: remember the live HUD accent, card, opacity, and font while HUDMenu is advancing.
+	// Purpose: remember the live HUD accent, card, opacity, font, text, and selection colors while HUDMenu is advancing.
 	// Mission Log and Crew cannot Invoke HUDMenu after they cover it. Inputs: HUD hzMissionLogStyle.
-	// Outputs: cached payload. No file I/O. Author: Moragar. Last modified: 2026-12-26.
+	// Outputs: cached payload. Extra fields after the font are ignored by the Crew parser.
+	// No file I/O. Author: Moragar. Last modified: 2026-12-26.
 	void CacheMenuStyleFromHud()
 	{
 		{

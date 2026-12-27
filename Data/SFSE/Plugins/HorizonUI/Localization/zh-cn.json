@@ -2379,7 +2379,11 @@
     "untrack": "取消追踪",
     "unknown": "未知地点",
     "offPlanet": "其他行星",
-    "catUnclassified": "未分类"
+    "catUnclassified": "未分类",
+    "sortFaction": "按阵营分组",
+    "groupedFaction": "按阵营分组",
+    "unknownFaction": "未知 / 其他阵营",
+    "facCreations": "CREATIONS"
   },
   "crew": {
     "title": "船员名册",
