@@ -16839,6 +16839,15 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          {
             return {id:0, group:0, tracked:true, local:this.hz27ActOff !== true, name:String(this.hzQName), obj:this.hzQObjStr != null ? String(this.hzQObjStr) : "", poi:"", locs:[]};
          }
+         // Snapshot tracked bit with no provider title still pins the quest.
+         // A local tracked row is otherwise easy to lose among the planet sections.
+         var t:int = 0;
+         while(t < this.hzPqList.length)
+         {
+            var tq:Object = this.hzPqList[t];
+            t++;
+            if(tq != null && tq.tracked === true && tq.name != null && String(tq.name).length > 0) { return tq; }
+         }
          return null;
       }
 

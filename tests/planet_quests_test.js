@@ -69,6 +69,9 @@ expect(fnText(as, "hzPqHideClassic").body.indexOf("hzCQ19T.visible = true") >= 0
 expect(pqSync.indexOf("EXPAND") < 0 && pqSync.indexOf("hzPqMax") >= 0 && pqSync.indexOf("hzL10nUsed") >= 0 && pqSync.indexOf('hz34C("Quests")') >= 0, "compact cue has no EXPAND, and the signature includes max, language, and Quests Compact");
 expect(pqSync.indexOf("pinName") >= 0 && pqSync.indexOf("pinObj") >= 0 && pqSync.indexOf("hz27ActOff") >= 0, "Detailed signature includes the provider title, objective, and off-planet state");
 expect(fnText(as, "hzPqPickTracked").body.indexOf("q.tracked !== true") < 0 && fnText(as, "hzPqPickTracked").body.indexOf("named") >= 0, "the pinned quest follows the provider title even when the snapshot tracked bit is stale");
+expect(fnText(as, "hzPqPickTracked").body.indexOf("tq.tracked === true") >= 0, "a snapshot tracked row still pins the quest when the provider title is empty");
+expect(cpp.indexOf("if ((flags & 0x2u) != 0 && !tracked) continue;") >= 0 && cpp.indexOf("if (!displayed && !row.tracked) continue;") >= 0, "a tracked quest stays in the snapshot when the completed bit or a missing objective would drop a normal row");
+expect(cpp.indexOf("else if (row.tracked)") >= 0 && cpp.indexOf("kMaxQuests") >= 0, "the HUD list keeps the tracked quest even when the local cap is full");
 expect(main.indexOf("DataMenu closed, snapshot marked dirty") >= 0 && main.indexOf("hzpq::MarkDirty()") >= 0, "closing DataMenu marks the Planet Quests snapshot dirty");
 expect(cpp.indexOf("Quest.SetActive writes that bit") >= 0 && cpp.indexOf("TESQuestEvent notify") >= 0 && cpp.indexOf("QuestStatus is not on") >= 0, "active-quest toggle is documented as a TESQuestEvent, and QuestStatus is not on that path");
 expect(pqSync.indexOf("var local:Array = []") > pqSync.indexOf("sig == this.hzPqSig"), "unchanged compass sync does not allocate the local array");

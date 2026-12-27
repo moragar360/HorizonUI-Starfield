@@ -1114,11 +1114,16 @@ namespace hzpq
 				if (!QuestRunning(quest)) continue;
 				++a_snap.scanned;
 				const auto flags = ReadU32(quest, kQuestFlags);
-				if ((flags & 0x2u) != 0) continue;
+				// Bit 11 is Quest.IsActive. A tracked quest stays in the walk even when
+				// the completed bit or a missing displayed objective would drop a normal row.
+				// Otherwise the HUD pin has no snapshot row and disappears whenever the
+				// live QuestData title is empty.
+				const bool tracked = (flags & (1u << 11)) != 0;
+				if ((flags & 0x2u) != 0 && !tracked) continue;
 				QuestRow row;
 				row.id = ReadU32(quest, kFormId);
 				row.group = GroupOf(quest);
-				row.tracked = (flags & (1u << 11)) != 0;
+				row.tracked = tracked;
 				char name[128]{};
 				CopyText(name, sizeof name, CallQuestName(quest));
 				row.name = name;
@@ -1144,19 +1149,20 @@ namespace hzpq
 						CollectTargetLocs(quest, obj, cache, row.locIds, row.poi, row.matchSrc, a_snap.bodyName, a_snap.stationName, a_snap.bodyId, a_snap.stationId, orbitalKw, row.orbital, row.surface, planetKw, moonKw, row.destPlace, row.destBody, row.destSystem);
 					}
 				}
-				if (!displayed) continue;
+				if (!displayed && !row.tracked) continue;
 				// Mission Log hides "Wrapper for ..." and lists the objective under Activities.
 				if (wrapper) {
 					row.group = 2;
 					if (!row.objective.empty()) row.name = row.objective;
-					else continue;
+					else if (!row.tracked) continue;
 				}
 				// Activities with no FULL name are listed in the Mission Log by objective text.
 				// A tracked quest with no FULL name still needs a player-facing line on the pin.
 				if (row.name.empty()) {
 					if ((row.group == 2 || row.tracked) && !row.objective.empty()) row.name = row.objective;
-					else continue;
+					else if (!row.tracked) continue;
 				}
+				if (row.tracked && row.name.empty()) continue;
 				if (playerOrbital && a_snap.stationId != 0) row.local = ChainHas(row.locIds, a_snap.stationId);
 				else row.local = row.surface;
 				// On a planet or moon surface, an orbital station such as The Eye is not local
@@ -1177,6 +1183,18 @@ namespace hzpq
 				if (kept < kMaxQuests) {
 					a_snap.quests.push_back(row);
 					++kept;
+				} else if (row.tracked) {
+					// The HUD list is capped, but the tracked quest must stay on it
+					// or the pin has no snapshot row when the provider title is empty.
+					bool placed = false;
+					for (auto it = a_snap.quests.rbegin(); it != a_snap.quests.rend(); ++it) {
+						if (!it->tracked) {
+							*it = row;
+							placed = true;
+							break;
+						}
+					}
+					if (!placed && !a_snap.quests.empty()) a_snap.quests.back() = row;
 				}
 			}
 			return true;

@@ -19,6 +19,9 @@
       private var hzmView:Array = null;
       private var hzmSel:int = 0;
       private var hzmScroll:int = 0;
+      private var hzmDetailOpen:Boolean = true;
+      private var hzmDetailScroll:int = 0;
+      private var hzmDetailMax:int = 0;
       private var hzmQuery:String = "";
       private var hzmSearchOn:Boolean = false;
       private var hzmObjIndex:int = -1;
@@ -683,6 +686,10 @@
          {
             this.hzmView = this.hzmGroup(picked);
          }
+         else if(this.hzmSort == 3)
+         {
+            this.hzmView = this.hzmGroupCategory(picked);
+         }
          else
          {
             i = 0;
@@ -735,25 +742,90 @@
 
       private function hzmGroup(picked:Array) : Array
       {
+         // Nested System -> Planet / settlement -> missions, matching the Ship Builder tree.
+         var systems:Object = {};
+         var sysOrder:Array = [];
+         var i:int = 0;
+         while(i < picked.length)
+         {
+            var loc:Object = picked[i].loc;
+            var sys:String = String(loc.system).length > 0 ? String(loc.system).toUpperCase() : this.hzmT("unknown", "UNKNOWN LOCATION");
+            var planet:String = this.hzmT("unknown", "UNKNOWN LOCATION");
+            if(loc.local && this.hzmBodyName.length > 0) { planet = this.hzmBodyName.toUpperCase(); }
+            else if(String(loc.place).length > 0) { planet = String(loc.place).toUpperCase(); }
+            else if(String(loc.planet).length > 0) { planet = String(loc.planet).toUpperCase(); }
+            else if(loc.known) { planet = this.hzmT("offPlanet", "OFF PLANET"); }
+            if(systems[sys] == null)
+            {
+               systems[sys] = {order:[], planets:{}};
+               sysOrder.push(sys);
+            }
+            if(systems[sys].planets[planet] == null)
+            {
+               systems[sys].planets[planet] = [];
+               systems[sys].order.push(planet);
+            }
+            systems[sys].planets[planet].push(picked[i]);
+            i++;
+         }
+         var currentSys:String = this.hzmSystemName.length > 0 ? this.hzmSystemName.toUpperCase() : "";
+         sysOrder.sort(function(a:String, b:String):Number
+         {
+            if(a == currentSys) { return -1; }
+            if(b == currentSys) { return 1; }
+            if(a < b) { return -1; }
+            if(a > b) { return 1; }
+            return 0;
+         });
+         var out:Array = [];
+         i = 0;
+         while(i < sysOrder.length)
+         {
+            var sysName:String = String(sysOrder[i]);
+            var bucket:Object = systems[sysName];
+            var sysCount:int = 0;
+            var p:int = 0;
+            while(p < bucket.order.length)
+            {
+               sysCount += bucket.planets[bucket.order[p]].length;
+               p++;
+            }
+            var sysKey:String = "sys:" + sysName;
+            out.push({kind:"h", title:sysName, count:sysCount, key:sysKey, depth:0});
+            if(this.hzmCollapsed[sysKey] !== true)
+            {
+               p = 0;
+               while(p < bucket.order.length)
+               {
+                  var planetName:String = String(bucket.order[p]);
+                  var rows:Array = bucket.planets[planetName];
+                  var planetKey:String = sysKey + "/" + planetName;
+                  out.push({kind:"h", title:planetName, count:rows.length, key:planetKey, depth:1, q:rows.length > 0 ? rows[0].q : null});
+                  if(this.hzmCollapsed[planetKey] !== true)
+                  {
+                     var r:int = 0;
+                     while(r < rows.length)
+                     {
+                        out.push({kind:"q", q:rows[r].q, loc:rows[r].loc, depth:2});
+                        r++;
+                     }
+                  }
+                  p++;
+               }
+            }
+            i++;
+         }
+         return out;
+      }
+
+      private function hzmGroupCategory(picked:Array) : Array
+      {
          var groups:Object = {};
          var order:Array = [];
          var i:int = 0;
          while(i < picked.length)
          {
-            var loc:Object = picked[i].loc;
-            var key:String = this.hzmT("unknown", "UNKNOWN LOCATION");
-            if(loc.local && this.hzmBodyName.length > 0)
-            {
-               key = this.hzmBodyName.toUpperCase() + (this.hzmSystemName.length > 0 ? "  ·  " + this.hzmSystemName.toUpperCase() : "");
-            }
-            else if(String(loc.planet).length > 0)
-            {
-               key = String(loc.planet).toUpperCase() + (String(loc.system).length > 0 ? "  ·  " + String(loc.system).toUpperCase() : "");
-            }
-            else if(loc.known)
-            {
-               key = this.hzmT("offPlanet", "OFF PLANET");
-            }
+            var key:String = "catg:" + String(this.hzmTypeOf(picked[i].q));
             if(groups[key] == null)
             {
                groups[key] = [];
@@ -762,39 +834,19 @@
             groups[key].push(picked[i]);
             i++;
          }
-         var current:String = this.hzmBodyName.length > 0 ? this.hzmBodyName.toUpperCase() + (this.hzmSystemName.length > 0 ? "  ·  " + this.hzmSystemName.toUpperCase() : "") : "";
-         order.sort(function(a:String, b:String):Number
-         {
-            if(a == current)
-            {
-               return -1;
-            }
-            if(b == current)
-            {
-               return 1;
-            }
-            if(a < b)
-            {
-               return -1;
-            }
-            if(a > b)
-            {
-               return 1;
-            }
-            return 0;
-         });
          var out:Array = [];
          i = 0;
          while(i < order.length)
          {
             var g:String = String(order[i]);
-            out.push({kind: "h", title: g, count: groups[g].length, key: g});
+            var rows:Array = groups[g];
+            out.push({kind:"h", title:this.hzmCatName(this.hzmTypeOf(rows[0].q)), count:rows.length, key:g, depth:0, q:rows[0].q});
             if(this.hzmCollapsed[g] !== true)
             {
                var r:int = 0;
-               while(r < groups[g].length)
+               while(r < rows.length)
                {
-                  out.push({kind: "q", q: groups[g][r].q, loc: groups[g][r].loc});
+                  out.push({kind:"q", q:rows[r].q, loc:rows[r].loc, depth:1});
                   r++;
                }
             }
@@ -865,13 +917,13 @@
             var g:String = String(order[i]);
             var fid:int = g == "fX" ? -1 : int(g.substring(1));
             var sample:Object = groups[g].length > 0 ? groups[g][0].q : null;
-            out.push({kind: "h", title: this.hzmFactionTitle(fid), count: groups[g].length, key: g, fac: fid, q: sample});
+            out.push({kind: "h", title: this.hzmFactionTitle(fid), count: groups[g].length, key: g, fac: fid, q: sample, depth: 0});
             if(this.hzmCollapsed[g] !== true)
             {
                var r:int = 0;
                while(r < groups[g].length)
                {
-                  out.push({kind: "q", q: groups[g][r].q, loc: groups[g][r].loc});
+                  out.push({kind: "q", q: groups[g][r].q, loc: groups[g][r].loc, depth: 1});
                   r++;
                }
             }
@@ -1131,6 +1183,15 @@
          {
             return;
          }
+         // Wheel over the detail card scrolls that card. Everywhere else scrolls the mission list.
+         if(this.hzmDetailOpen && e.stageX >= 1248)
+         {
+            this.hzmDetailScroll += e.delta > 0 ? -28 : 28;
+            if(this.hzmDetailScroll < 0) { this.hzmDetailScroll = 0; }
+            if(this.hzmDetailScroll > this.hzmDetailMax) { this.hzmDetailScroll = this.hzmDetailMax; }
+            this.hzmDraw();
+            return;
+         }
          this.hzmScroll += e.delta > 0 ? -1 : 1;
          if(this.hzmScroll < 0)
          {
@@ -1310,60 +1371,93 @@
          this.hzmRoot.graphics.beginFill(0x05080C, 0.94);
          this.hzmRoot.graphics.drawRect(0, 0, W, H);
          this.hzmRoot.graphics.endFill();
-         this.hzmText(this.hzmRoot, "HORIZON UI", 36, 18, 180, int(13 * sc), this.hzmAccent, true);
-         this.hzmText(this.hzmRoot, this.hzmT("title", "MISSION LOG"), 200, 14, 280, int(22 * sc), this.hzmTextCol, true);
-         this.hzmText(this.hzmRoot, this.hzmT("subtitle", "PLANET & SYSTEM GROUPS · L"), 470, 20, 420, int(13 * sc), this.hzmMute, false);
-         var now:String = this.hzmBodyName.length > 0 ? this.hzmT("nowOn", "NOW ON") + " " + this.hzmBodyName.toUpperCase() + (this.hzmSystemName.length > 0 ? " · " + this.hzmSystemName.toUpperCase() : "") : "";
-         this.hzmText(this.hzmRoot, now, 1280, 20, 600, int(13 * sc), this.hzmAccent, false);
 
-         var search:Sprite = this.hzmBox(this.hzmRoot, 36, 56, 1480, 40, this.hzmCard, this.hzmCardA, this.hzmSearchOn ? this.hzmAccent : 0x2A3A44, 0.9);
+         var head:Sprite = this.hzmBox(this.hzmRoot, 28, 20, 1864, 168, this.hzmCard, this.hzmCardA, 0x2A3A44, 0.9);
+         head.name = "hzmHeadCard";
+         this.hzmText(head, "HORIZON UI", 18, 12, 160, int(12 * sc), this.hzmAccent, true);
+         this.hzmText(head, this.hzmT("title", "MISSION LOG"), 150, 8, 320, int(22 * sc), this.hzmTextCol, true);
+         var now:String = this.hzmBodyName.length > 0 ? this.hzmT("nowOn", "NOW ON") + " " + this.hzmBodyName.toUpperCase() + (this.hzmSystemName.length > 0 ? "  뿯½  " + this.hzmSystemName.toUpperCase() : "") : "";
+         if(now.length > 0)
+         {
+            var badge:Sprite = this.hzmBox(head, 1180, 12, 400, 26, 0x101820, 0.95, 0x2A3A44, 0.8);
+            this.hzmText(badge, now, 10, 4, 380, int(11 * sc), this.hzmAccent, true);
+         }
+         var total:int = this.hzmCountCat(0);
+         var match:int = this.hzmMatchCount();
+         var activeN:int = this.hzmActiveCount();
+         var countTxt:String = this.hzmQuery.length > 0 ? String(match) + " " + this.hzmT("of", "OF") + " " + String(total) : String(activeN) + " " + this.hzmT("missions", "MISSIONS");
+         this.hzmText(head, countTxt, 1600, 14, 240, int(12 * sc), this.hzmMute, true);
+
+         var search:Sprite = this.hzmBox(head, 18, 48, 980, 36, 0x0E1419, 0.96, this.hzmSearchOn ? this.hzmAccent : 0x2A3A44, 0.95);
          search.name = "hzmSearchBox";
          search.mouseEnabled = true;
          search.addEventListener(MouseEvent.CLICK, this.hzmClickSearch);
+         search.graphics.lineStyle(1.5, this.hzmSearchOn ? this.hzmAccent : 0x8AA0A8, 0.9);
+         search.graphics.drawCircle(18, 18, 6);
+         search.graphics.moveTo(22, 22);
+         search.graphics.lineTo(27, 27);
          var shown:String = this.hzmQuery.length > 0 ? this.hzmQuery : this.hzmT("search", "Search missions, objectives, planets, NPCs...");
-         this.hzmText(search, shown, 14, 8, 1200, int(15 * sc), this.hzmQuery.length > 0 ? this.hzmTextCol : this.hzmMute, false);
+         this.hzmText(search, shown, 36, 8, 860, int(14 * sc), this.hzmQuery.length > 0 ? this.hzmTextCol : this.hzmMute, false);
+         var slash:Sprite = this.hzmBox(search, 910, 6, 28, 24, 0x101820, 1, 0x2A3A44, 0.9);
+         this.hzmText(slash, "/", 8, 2, 16, 13, this.hzmMute, true);
          if(this.hzmSearchOn)
          {
             search.graphics.beginFill(this.hzmAccent, 1);
-            search.graphics.drawRect(14 + Math.min(1180, this.hzmQuery.length * 8), 10, 2, 20);
+            search.graphics.drawRect(36 + Math.min(820, this.hzmQuery.length * 8), 8, 2, 20);
             search.graphics.endFill();
          }
          if(this.hzmQuery.length > 0)
          {
-            var clr:Sprite = this.hzmBox(search, 1440, 8, 28, 24, 0x132028, 1, 0x2A3A44, 1);
+            var clr:Sprite = this.hzmBox(search, 944, 6, 26, 24, 0x132028, 1, 0x2A3A44, 1);
             clr.name = "hzmClearBtn";
             this.hzmText(clr, "x", 8, 2, 16, 14, this.hzmTextCol, true);
             clr.addEventListener(MouseEvent.CLICK, this.hzmClickClear);
          }
-         var total:int = this.hzmCountCat(0);
-         var match:int = this.hzmMatchCount();
-         var countTxt:String = this.hzmQuery.length > 0 ? String(match) + " " + this.hzmT("of", "OF") + " " + String(total) : String(total) + " " + this.hzmT("missions", "MISSIONS");
-         this.hzmText(this.hzmRoot, countTxt, 1530, 64, 160, int(13 * sc), this.hzmAccent, true);
          var sortLab:String = this.hzmSort == 0 ? this.hzmT("sortPlanet", "By Planet / System") : (this.hzmSort == 1 ? this.hzmT("sortActive", "Active First") : (this.hzmSort == 2 ? this.hzmT("sortAz", "A-Z") : (this.hzmSort == 4 ? this.hzmT("sortFaction", "Group by Faction") : this.hzmT("sortCat", "Category"))));
-         var sortBtn:Sprite = this.hzmBox(this.hzmRoot, 1690, 56, 194, 40, this.hzmCard, this.hzmCardA, 0x2A3A44, 0.9);
+         var sortBtn:Sprite = this.hzmBox(head, 1012, 48, 280, 36, 0x101820, 0.95, 0x2A3A44, 0.9);
          sortBtn.name = "hzmSortBtn";
-         this.hzmText(sortBtn, this.hzmT("sort", "SORT") + "  " + sortLab, 10, 10, 176, int(12 * sc), this.hzmTextCol, false);
+         this.hzmText(sortBtn, this.hzmT("sort", "SORT") + "  " + sortLab, 12, 8, 256, int(12 * sc), this.hzmTextCol, false);
          sortBtn.addEventListener(MouseEvent.CLICK, this.hzmClickSort);
-
-         this.hzmDrawPills(36, 110, sc);
-         this.hzmDrawLocPills(36, 148, sc);
-
-         var hide:Sprite = this.hzmBox(this.hzmRoot, 1280, 148, 280, 28, this.hzmHideDone ? this.hzmAccent : this.hzmCard, this.hzmHideDone ? 0.25 : this.hzmCardA, 0x2A3A44, 0.9);
+         var hide:Sprite = this.hzmBox(head, 1304, 48, 250, 36, this.hzmHideDone ? this.hzmAccent : 0x101820, this.hzmHideDone ? 0.22 : 0.95, 0x2A3A44, 0.9);
          hide.name = "hzmHideBtn";
-         this.hzmText(hide, this.hzmT("hideCompleted", "HIDE COMPLETED OBJECTIVES"), 10, 5, 260, int(11 * sc), this.hzmTextCol, false);
+         this.hzmText(hide, this.hzmT("hideCompleted", "HIDE COMPLETED OBJECTIVES"), 10, 9, 230, int(11 * sc), this.hzmTextCol, false);
          hide.addEventListener(MouseEvent.CLICK, this.hzmClickHide);
-         var vat:Sprite = this.hzmBox(this.hzmRoot, 1570, 148, 314, 28, this.hzmShowAll ? this.hzmAccent : this.hzmCard, this.hzmShowAll ? 0.25 : this.hzmCardA, 0x2A3A44, 0.9);
+         var vat:Sprite = this.hzmBox(head, 1566, 48, 278, 36, this.hzmShowAll ? this.hzmAccent : 0x101820, this.hzmShowAll ? 0.22 : 0.95, 0x2A3A44, 0.9);
          vat.name = "hzmQtBtn";
-         this.hzmText(vat, this.hzmT("showAllTargets", "SHOW ALL TARGETS") + "  [" + this.hzmKeyName("Select", "") + "]", 10, 5, 290, int(11 * sc), this.hzmTextCol, false);
+         this.hzmText(vat, this.hzmT("showAllTargets", "SHOW ALL TARGETS"), 10, 9, 258, int(11 * sc), this.hzmTextCol, false);
          vat.addEventListener(MouseEvent.CLICK, this.hzmClickQt);
 
-         var left:Sprite = this.hzmBox(this.hzmRoot, 36, 190, 560, 780, this.hzmCard, this.hzmCardA, 0x2A3A44, 0.85);
-         var right:Sprite = this.hzmBox(this.hzmRoot, 612, 190, 1272, 780, this.hzmCard, this.hzmCardA, 0x2A3A44, 0.85);
-         this.hzmText(left, this.hzmT("detail", "MISSION DETAIL"), 16, 10, 400, int(12 * sc), this.hzmMute, true);
-         var listHead:String = this.hzmQuery.length > 0 ? this.hzmT("matches", "MATCHES FOR") + " \"" + this.hzmQuery.toUpperCase() + "\"" : (this.hzmSort == 4 ? this.hzmT("groupedFaction", "GROUPED BY FACTION") : (this.hzmSort == 0 ? this.hzmT("grouped", "GROUPED BY PLANET / SYSTEM") : this.hzmT("list", "MISSION LIST")));
-         this.hzmText(right, listHead, 16, 10, 900, int(12 * sc), this.hzmMute, true);
-         this.hzmDrawDetail(left, sc);
-         this.hzmDrawList(right, sc);
+         this.hzmDrawPills(46, 112, sc);
+         this.hzmDrawLocPills(46, 146, sc);
+
+         var listW:Number = this.hzmDetailOpen ? 1204 : 1864;
+         var list:Sprite = this.hzmBox(this.hzmRoot, 28, 204, listW, 800, this.hzmCard, this.hzmCardA, 0x2A3A44, 0.85);
+         list.name = "hzmListPane";
+         var listHead:String = this.hzmQuery.length > 0 ? this.hzmT("matches", "MATCHES FOR") + " \"" + this.hzmQuery.toUpperCase() + "\"" : (this.hzmSort == 4 ? this.hzmT("groupedFaction", "GROUPED BY FACTION") : (this.hzmSort == 0 ? this.hzmT("grouped", "GROUPED BY PLANET / SYSTEM") : (this.hzmSort == 3 ? this.hzmT("sortCat", "Category") : this.hzmT("list", "MISSION LIST"))));
+         this.hzmText(list, listHead, 16, 10, listW - 180, int(12 * sc), this.hzmMute, true);
+         this.hzmDrawList(list, sc, listW);
+
+         if(this.hzmDetailOpen)
+         {
+            var detail:Sprite = this.hzmBox(this.hzmRoot, 1248, 204, 644, 800, this.hzmCard, this.hzmCardA, 0x2A3A44, 0.85);
+            detail.name = "hzmDetailPane";
+            detail.graphics.beginFill(this.hzmAccent, 1);
+            detail.graphics.drawRect(0, 16, 3, 768);
+            detail.graphics.endFill();
+            this.hzmText(detail, this.hzmT("detail", "MISSION DETAIL"), 18, 12, 400, int(12 * sc), this.hzmMute, true);
+            var fold:Sprite = this.hzmBox(detail, 560, 10, 68, 24, 0x101820, 0.95, 0x2A3A44, 0.8);
+            fold.name = "hzmDetailFold";
+            this.hzmText(fold, "HIDE", 16, 3, 44, 11, this.hzmMute, true);
+            fold.addEventListener(MouseEvent.CLICK, this.hzmClickFold);
+            this.hzmDrawDetail(detail, sc);
+         }
+         else
+         {
+            var show:Sprite = this.hzmBox(this.hzmRoot, 1788, 204, 104, 28, 0x101820, 0.95, 0x2A3A44, 0.8);
+            show.name = "hzmDetailFold";
+            this.hzmText(show, "DETAIL", 18, 5, 72, 11, this.hzmAccent, true);
+            show.addEventListener(MouseEvent.CLICK, this.hzmClickFold);
+         }
          this.hzmDrawKeys(sc);
       }
 
@@ -1497,10 +1591,13 @@
          {
             var catId:int = int(cats[i]);
             var n:int = this.hzmCountCat(catId);
-            var lab:String = String(labels[i]) + "  " + String(n);
-            var w:Number = 28 + lab.length * 8;
-            var pill:Sprite = this.hzmBox(this.hzmRoot, px, y, w, 28, this.hzmCat == catId ? this.hzmAccent : this.hzmCard, this.hzmCat == catId ? 0.28 : this.hzmCardA, this.hzmCat == catId ? this.hzmAccent : 0x2A3A44, 0.9);
-            this.hzmText(pill, lab, 8, 5, w - 10, int(11 * sc), this.hzmTextCol, this.hzmCat == catId);
+            var lab:String = String(labels[i]);
+            var w:Number = 22 + lab.length * 8 + 28;
+            var on:Boolean = this.hzmCat == catId;
+            var pill:Sprite = this.hzmBox(this.hzmRoot, px, y, w, 26, on ? this.hzmAccent : 0x101820, on ? 0.22 : 0.92, on ? this.hzmAccent : 0x2A3A44, 0.9);
+            this.hzmText(pill, lab, 8, 4, w - 34, int(11 * sc), this.hzmTextCol, on);
+            var chip:Sprite = this.hzmBox(pill, w - 26, 4, 20, 18, on ? this.hzmAccent : 0x1A242C, on ? 0.45 : 0.95, 0x2A3A44, 0.6);
+            this.hzmText(chip, String(n), 2, 1, 16, 10, this.hzmTextCol, true);
             pill.name = "cat" + catId;
             pill.addEventListener(MouseEvent.CLICK, this.hzmClickCat);
             px += w + 8;
@@ -1536,53 +1633,70 @@
          }
       }
 
-      private function hzmDrawList(left:Sprite, sc:Number) : void
+      private function hzmDrawList(left:Sprite, sc:Number, listW:Number) : void
       {
          if(this.hzmView == null || this.hzmView.length == 0)
          {
             this.hzmText(left, this.hzmT("noMissions", "No missions match this filter."), 20, 50, 800, int(14 * sc), this.hzmMute, false);
             return;
          }
-         var y:Number = 40;
+         var y:Number = 42;
          var i:int = this.hzmScroll;
          var drawn:int = 0;
-         // Draw every matching row that fits the pane. The old 15-quest cap hid the rest.
-         while(i < this.hzmView.length && y < 740)
+         var rowW:Number = listW - 36;
+         while(i < this.hzmView.length && y < 760)
          {
             var row:Object = this.hzmView[i];
+            var depth:int = row.depth != null ? int(row.depth) : 0;
             if(row.kind == "h")
             {
-               var head:Sprite = this.hzmBox(left, 12, y, 1228, 32, 0x101820, 0.9, 0x2A3A44, 0.6);
-               var mark:String = this.hzmCollapsed[row.key] === true ? "+" : "-";
-               var titleX:Number = 10;
+               var head:Sprite = this.hzmBox(left, 12, y, rowW, 30, depth > 0 ? 0x1F2429 : 0x192027, 0.95, 0x2A3A44, 0.55);
+               var open:Boolean = this.hzmCollapsed[row.key] !== true;
+               this.hzmText(head, open ? "v" : ">", 10 + depth * 16, 6, 16, int(12 * sc), open ? this.hzmAccent : this.hzmTextCol, true);
+               var titleX:Number = 28 + depth * 16;
                if(row.q != null)
                {
                   this.hzmAttachHeadIcon(head, row.q);
-                  titleX = 48;
+                  titleX += 22;
                }
-               this.hzmText(head, mark + "  " + String(row.title), titleX, 7, 860, int(12 * sc), this.hzmAccent, true);
-               this.hzmText(head, String(row.count), 1160, 7, 50, int(11 * sc), 0x8AA0A8, false);
+               this.hzmText(head, String(row.title), titleX, 6, rowW - titleX - 70, int(12 * sc), this.hzmTextCol, true);
+               var chip:Sprite = this.hzmBox(head, rowW - 46, 5, 34, 20, 0x101820, 0.95, 0x2A3A44, 0.7);
+               this.hzmText(chip, String(row.count), 4, 2, 28, 11, this.hzmMute, true);
                head.name = "h" + i;
                head.addEventListener(MouseEvent.CLICK, this.hzmClickHead);
-               y += 38;
+               y += 34;
             }
             else
             {
                var q:Object = row.q;
                var sel:Boolean = i == this.hzmSel;
-               var rowFill:uint = (drawn % 2) == 0 ? 0x1A242C : 0x152028;
-               var card:Sprite = this.hzmBox(left, 12, y, 1228, 34, sel ? 0xD8DEE2 : rowFill, sel ? 0.92 : 0.88, sel ? 0xD8DEE2 : 0x2A3A44, sel ? 1 : 0.55);
-               if(q.bActive)
+               var indent:Number = 16 + depth * 18;
+               if(depth > 0)
+               {
+                  left.graphics.lineStyle(1, 0x2A3238, 0.9);
+                  left.graphics.moveTo(18, y);
+                  left.graphics.lineTo(18, y + 34);
+                  left.graphics.lineStyle();
+               }
+               var rowFill:uint = sel ? 0x142D33 : ((drawn % 2) == 0 ? 0x181E24 : 0x1A242C);
+               var card:Sprite = this.hzmBox(left, 12 + indent, y, rowW - indent, 32, rowFill, 0.96, sel ? 0x142D33 : 0x2A3A44, 0.45);
+               if(sel || q.bActive)
                {
                   card.graphics.beginFill(this.hzmAccent, 1);
-                  card.graphics.drawRect(0, 0, 4, 34);
+                  card.graphics.drawRect(2, 6, 3, 20);
                   card.graphics.endFill();
                }
-               this.hzmAttachListIcon(card, q, 22, 0);
-               this.hzmText(card, String(q.sName != null ? q.sName : "").toUpperCase(), 58, 6, 948, int(14 * sc), sel ? 0x101820 : 0xE8F2F5, true);
+               var textX:Number = 14;
+               // Faction headers already name the faction, so child rows skip a second emblem.
+               if(this.hzmSort != 4)
+               {
+                  this.hzmAttachListIcon(card, q, 16, 0);
+                  textX = 42;
+               }
+               this.hzmText(card, String(q.sName != null ? q.sName : "").toUpperCase(), textX, 6, rowW - indent - textX - 180, int(13 * sc), 0xF2F4F5, true);
                if(row.loc && String(row.loc.planet).length > 0)
                {
-                  this.hzmText(card, String(row.loc.planet).toUpperCase(), 980, 8, 230, int(11 * sc), sel ? 0x2A3A44 : 0x8AA0A8, false);
+                  this.hzmText(card, String(row.loc.planet).toUpperCase(), rowW - indent - 170, 7, 156, int(11 * sc), 0x8A9298, false);
                }
                card.name = "q" + i;
                card.addEventListener(MouseEvent.CLICK, this.hzmClickRow);
@@ -1592,7 +1706,7 @@
             i++;
          }
          this.hzmVisSlots = drawn > 0 ? drawn : this.hzmRowsVis;
-         this.hzmDrawBar(left);
+         this.hzmDrawBar(left, listW);
       }
 
       // Purpose: compact faction icon for a group header. Keeps the vanilla icon colors.
@@ -1626,17 +1740,18 @@
       }
 
       // Purpose: Horizon scrollbar for the mission list. Drag updates scroll on mouse events only.
-      private function hzmDrawBar(left:Sprite) : void
+      private function hzmDrawBar(left:Sprite, listW:Number) : void
       {
          if(this.hzmView == null || this.hzmView.length <= this.hzmVisSlots)
          {
             return;
          }
-         var track:Sprite = this.hzmBox(left, 1246, 40, 12, 700, 0x101820, 0.85, 0x2A3A44, 0.7);
+         var trackX:Number = listW - 22;
+         var track:Sprite = this.hzmBox(left, trackX, 42, 12, 730, 0x101820, 0.85, 0x2A3A44, 0.7);
          track.name = "hzmScrollTrack";
          track.mouseEnabled = true;
          track.addEventListener(MouseEvent.MOUSE_DOWN, this.hzmOnBarDown);
-         var span:Number = 700;
+         var span:Number = 730;
          var thumbH:Number = Math.max(28, span * this.hzmVisSlots / this.hzmView.length);
          var maxS:int = this.hzmView.length - this.hzmVisSlots;
          var travel:Number = span - thumbH;
@@ -1699,7 +1814,7 @@
          {
             return false;
          }
-         if(nm == "hzmSearchBox" || nm == "hzmClearBtn" || nm == "hzmSortBtn" || nm == "hzmHideBtn" || nm == "hzmQtBtn" || nm == "hzmTrackBtn" || nm == "hzmScrollTrack" || nm == "hzmScrollThumb")
+         if(nm == "hzmSearchBox" || nm == "hzmClearBtn" || nm == "hzmSortBtn" || nm == "hzmHideBtn" || nm == "hzmQtBtn" || nm == "hzmTrackBtn" || nm == "hzmMapBtn" || nm == "hzmCourseBtn" || nm == "hzmDetailFold" || nm == "hzmScrollTrack" || nm == "hzmScrollThumb")
          {
             return true;
          }
@@ -1714,11 +1829,12 @@
       private function hzmBarTo(e:MouseEvent) : void
       {
          if(this.hzmView == null || this.hzmRoot == null) { return; }
-         var list:Sprite = this.hzmRoot.getChildAt(this.hzmRoot.numChildren - 1) as Sprite;
-         // The list pane is the second content box. Use stage coordinates against the pane.
-         var paneY:Number = 190 + 40;
+         var list:Sprite = this.hzmRoot.getChildByName("hzmListPane") as Sprite;
+         if(list == null) { return; }
+         // The list pane is the left Ship Builder card. Use stage coordinates against the pane.
+         var paneY:Number = 204 + 42;
          var localY:Number = e.stageY - paneY;
-         var span:Number = 700;
+         var span:Number = 730;
          var thumbH:Number = Math.max(28, span * this.hzmVisSlots / this.hzmView.length);
          var travel:Number = span - thumbH;
          var maxS:int = this.hzmView.length - this.hzmVisSlots;
@@ -1763,8 +1879,12 @@
          {
             return;
          }
-         this.hzmAttachDetailIcon(right, q);
-         this.hzmText(right, String(q.sName != null ? q.sName : ""), 84, 44, 454, int(20 * sc), this.hzmTextCol, true);
+         var body:Sprite = new Sprite();
+         body.name = "hzmDetailBody";
+         body.y = 40 - this.hzmDetailScroll;
+         right.addChild(body);
+         this.hzmAttachDetailIcon(body, q);
+         this.hzmText(body, String(q.sName != null ? q.sName : ""), 72, 8, 540, int(20 * sc), this.hzmTextCol, true);
          var facName:String = "";
          try
          {
@@ -1778,65 +1898,88 @@
          {
             facName = this.hzmCatName(int(q.iType));
          }
-         this.hzmText(right, facName, 88, 74, 450, int(13 * sc), this.hzmMute, false);
-         var badge:String = "";
+         var badge:Sprite = this.hzmBox(body, 72, 40, 220, 22, 0x101820, 0.95, 0x2A3A44, 0.7);
+         this.hzmText(badge, facName.toUpperCase(), 8, 2, 204, 11, this.hzmMute, true);
          if(q.bActive)
          {
-            badge = this.hzmT("tracked", "TRACKED");
+            var tr:Sprite = this.hzmBox(body, 300, 40, 90, 22, this.hzmAccent, 0.22, this.hzmAccent, 0.8);
+            this.hzmText(tr, this.hzmT("tracked", "TRACKED"), 8, 2, 76, 11, this.hzmAccent, true);
          }
          var loc:Object = this.hzmLocOf(q);
-         var dest:String = loc.place != null && String(loc.place).length > 0 ? String(loc.place) : String(loc.planet);
-         if(dest.length > 0)
+         var destY:Number = 74;
+         var destBox:Sprite = this.hzmBox(body, 16, destY, 608, 62, 0x101820, 0.92, 0x2A3A44, 0.7);
+         var sys:String = String(loc.system).length > 0 ? String(loc.system).toUpperCase() : this.hzmT("unknown", "UNKNOWN LOCATION");
+         var planet:String = String(loc.planet).length > 0 ? String(loc.planet).toUpperCase() : "";
+         var place:String = loc.place != null && String(loc.place).length > 0 ? String(loc.place).toUpperCase() : "";
+         this.hzmText(destBox, sys, 12, 6, 580, 12, this.hzmAccent, true);
+         this.hzmText(destBox, planet, 12, 24, 580, 12, this.hzmTextCol, false);
+         if(place.length > 0 && place != planet)
          {
-            badge += (badge.length > 0 ? "   " : "") + dest.toUpperCase();
+            this.hzmText(destBox, place, 12, 42, 580, 11, this.hzmMute, false);
          }
-         else if(loc.known === true && loc.local !== true)
-         {
-            badge += (badge.length > 0 ? "   " : "") + this.hzmT("offPlanet", "OFF PLANET");
-         }
-         else if(loc.known !== true)
-         {
-            badge += (badge.length > 0 ? "   " : "") + this.hzmT("unknown", "UNKNOWN LOCATION");
-         }
-         if(String(loc.system).length > 0)
-         {
-            badge += (badge.length > 0 ? " · " : "") + String(loc.system).toUpperCase();
-         }
-         if(badge.length > 0)
-         {
-            this.hzmText(right, badge, 16, 112, 528, int(12 * sc), this.hzmAccent, false);
-         }
-         var desc:TextField = this.hzmText(right, String(q.sDescription != null ? q.sDescription : ""), 16, 140, 528, int(13 * sc), this.hzmTextCol, false);
+         var desc:TextField = this.hzmText(body, String(q.sDescription != null ? q.sDescription : ""), 16, 148, 608, int(13 * sc), this.hzmTextCol, false);
          desc.wordWrap = true;
          desc.multiline = true;
-         desc.height = 150;
-         this.hzmText(right, this.hzmT("objectives", "OBJECTIVES"), 16, 300, 300, int(12 * sc), this.hzmMute, true);
-         var y:Number = 324;
+         desc.height = Math.max(36, desc.textHeight + 8);
+         var y:Number = 148 + desc.height + 10;
+         this.hzmText(body, this.hzmT("objectives", "OBJECTIVES"), 16, y, 300, int(12 * sc), this.hzmMute, true);
+         y += 24;
          if(q.aObjectives)
          {
             var i:int = 0;
-            while(i < q.aObjectives.length && y < 640)
+            while(i < q.aObjectives.length)
             {
                var ob:Object = q.aObjectives[i];
                if(ob != null && !(this.hzmHideDone && ob.bComplete === true))
                {
-                  var mark:String = ob.bComplete === true ? "[x] " : "[ ] ";
+                  var failed:Boolean = ob.bFailed === true;
+                  var done:Boolean = ob.bComplete === true;
                   var picked:Boolean = ob.uIndex != null && int(ob.uIndex) == this.hzmObjIndex;
-                  var line:TextField = this.hzmText(right, mark + String(ob.sName != null ? ob.sName : ""), 16, y, 528, int(13 * sc), picked ? this.hzmAccent : (ob.bComplete === true ? this.hzmMute : this.hzmTextCol), false);
-                  line.wordWrap = true;
-                  line.height = 36;
-                  line.mouseEnabled = true;
+                  var mark:String = failed ? "[!]" : (done ? "[x]" : "[ ]");
+                  var line:Sprite = this.hzmBox(body, 16, y, 608, 32, picked ? 0x142D33 : 0x181E24, 0.95, picked ? this.hzmAccent : 0x2A3A44, picked ? 0.8 : 0.4);
+                  if(picked)
+                  {
+                     line.graphics.beginFill(this.hzmAccent, 1);
+                     line.graphics.drawRect(2, 6, 3, 20);
+                     line.graphics.endFill();
+                  }
+                  this.hzmText(line, mark + "  " + String(ob.sName != null ? ob.sName : ""), 12, 6, 580, int(12 * sc), failed ? 0xFF6A6A : (done ? this.hzmMute : this.hzmTextCol), picked);
                   line.name = "obj" + String(ob.uIndex != null ? ob.uIndex : -1);
                   line.addEventListener(MouseEvent.CLICK, this.hzmClickObj);
-                  y += 38;
+                  y += 36;
                }
                i++;
             }
          }
-         var track:Sprite = this.hzmBox(right, 16, 700, 528, 36, this.hzmAccent, 0.22, this.hzmAccent, 1);
+         y += 8;
+         var track:Sprite = this.hzmBox(body, 16, y, 190, 32, this.hzmAccent, 0.22, this.hzmAccent, 0.9);
          track.name = "hzmTrackBtn";
-         this.hzmText(track, (q.bActive ? this.hzmT("untrack", "UNTRACK") : this.hzmT("track", "TRACK")) + "  [" + this.hzmKeyName("Accept", "") + "]", 12, 8, 500, int(13 * sc), this.hzmTextCol, true);
+         this.hzmText(track, (q.bActive ? this.hzmT("untrack", "UNTRACK") : this.hzmT("track", "TRACK")) + "  [" + this.hzmKeyName("Accept", "E") + "]", 10, 7, 172, int(12 * sc), this.hzmTextCol, true);
          track.addEventListener(MouseEvent.CLICK, this.hzmClickTrack);
+         var map:Sprite = this.hzmBox(body, 216, y, 190, 32, 0x101820, 0.95, 0x2A3A44, 0.9);
+         map.name = "hzmMapBtn";
+         this.hzmText(map, this.hzmT("showOnMap", "SHOW ON MAP") + "  [" + this.hzmKeyName("YButton", "R") + "]", 8, 7, 176, int(11 * sc), this.hzmTextCol, false);
+         map.addEventListener(MouseEvent.CLICK, this.hzmClickMap);
+         var course:Sprite = this.hzmBox(body, 416, y, 208, 32, 0x101820, 0.95, 0x2A3A44, 0.9);
+         course.name = "hzmCourseBtn";
+         this.hzmText(course, this.hzmT("setCourse", "SET COURSE") + "  [" + this.hzmKeyName("XButton", "V") + "]", 8, 7, 194, int(11 * sc), this.hzmTextCol, false);
+         course.addEventListener(MouseEvent.CLICK, this.hzmClickCourse);
+         y += 48;
+         this.hzmDetailMax = Math.max(0, int(y - 700));
+         if(this.hzmDetailScroll > this.hzmDetailMax) { this.hzmDetailScroll = this.hzmDetailMax; }
+         var mask:Sprite = new Sprite();
+         mask.graphics.beginFill(0x000000, 1);
+         mask.graphics.drawRect(8, 40, 628, 748);
+         mask.graphics.endFill();
+         right.addChild(mask);
+         body.mask = mask;
+      }
+
+      private function hzmClickFold(e:MouseEvent) : void
+      {
+         this.hzmSearchOn = false;
+         this.hzmDetailOpen = !this.hzmDetailOpen;
+         this.hzmDraw();
       }
 
       private function hzmClickSearch(e:MouseEvent) : void

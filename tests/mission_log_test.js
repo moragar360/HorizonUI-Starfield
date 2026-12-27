@@ -34,8 +34,8 @@ expect(as.indexOf("HZM_BUILD:String = \"0.45.0\"") >= 0, "movie build stamp is 0
 expect(as.indexOf("#l10n1") >= 0, "hzmSetL10n requires the Horizon #l10n1 payload");
 expect(as.indexOf("hzmRowsVis:int = 15") >= 0, "the compact list keeps a 15-row visible window");
 expect(as.indexOf("questsDrawn < this.hzmRowsVis") < 0 && as.indexOf("hzmDrawBar") >= 0 && as.indexOf("hzmClampScroll") >= 0, "the list scrolls every matching row and draws a scrollbar");
-expect(as.indexOf("0xD8DEE2") >= 0 && as.indexOf("sel ? this.hzmSelBg") < 0, "the selected row uses the restrained light selection, not a solid accent fill");
-expect(as.indexOf("0x2A3A44") >= 0 && as.indexOf("0x1A242C") >= 0 && as.indexOf("0x152028") >= 0, "panels and alternating rows use dark neutral surfaces");
+expect(as.indexOf("0x142D33") >= 0 && as.indexOf("0xD8DEE2") < 0 && as.indexOf("sel ? this.hzmSelBg") < 0, "the selected row uses the Ship Builder dark accent fill, not the light row");
+expect(as.indexOf("0x2A3A44") >= 0 && as.indexOf("0x1A242C") >= 0 && as.indexOf("0x181E24") >= 0 && as.indexOf("0x192027") >= 0, "panels, group headers, and alternating rows use Ship Builder dark neutral surfaces");
 expect(as.indexOf("0x3A4652") >= 0 && as.indexOf("thumb:Sprite = this.hzmBox(track, 1, thumbY, 10, thumbH, this.hzmAccent") < 0, "the scrollbar thumb stays a restrained neutral, not a solid accent bar");
 expect(as.indexOf("hzmGroupFaction") >= 0 && as.indexOf("sortFaction") >= 0 && as.indexOf("unknownFaction") >= 0, "Group by Faction uses native faction ids and an unknown bucket");
 expect(as.indexOf("destPlace") >= 0 && as.indexOf("destSystem") >= 0, "the detail header reads the objective destination fields");
@@ -43,7 +43,9 @@ expect(as.indexOf("do not redraw. A redraw here destroys") >= 0 && as.indexOf("h
 expect(as.indexOf("charAt(0) == \"q\"") < 0 && as.indexOf("hzmIsSearchControl") >= 0, "search mouse-down no longer ignores tabs by a q/h name prefix");
 expect(as.indexOf("MissionsList_mc.mouseEnabled = false") >= 0 && as.indexOf("mouseChildren = false") >= 0, "hidden vanilla MissionMenu clips cannot keep mouse hits");
 expect(main.indexOf("ArmMissionLogMenuOpen") >= 0 && main.indexOf("Does not touch Crew search state") >= 0, "cached Mission Log reopen re-arms snapshot and search without touching Crew");
-expect(as.indexOf("36, 190, 560, 780") >= 0 && as.indexOf("612, 190, 1272, 780") >= 0, "detail sits on the left and the compact list sits on the right");
+expect(as.indexOf("28, 204, listW, 800") >= 0 && as.indexOf("1248, 204, 644, 800") >= 0 && as.indexOf("hzmDetailOpen") >= 0, "the mission list sits on the left and the detail card sits on the right with a collapse toggle");
+expect(as.indexOf("hzmHeadCard") >= 0 && as.indexOf("hzmSearchBox") >= 0 && as.indexOf("drawCircle") >= 0, "the header, search, and filters sit inside a Ship Builder card");
+expect(as.indexOf("hzmGroupCategory") >= 0 && as.indexOf("depth:2") >= 0 && as.indexOf("0x2A3238") >= 0, "every grouping mode uses nested headers, child indent, and a hierarchy line");
 expect(as.indexOf("hzmAttachListIcon") >= 0 && as.indexOf("QuestUtils.ShowFactionIcon") >= 0, "each list row draws the vanilla faction/quest icon");
 expect(as.indexOf("getBounds") >= 0 && as.indexOf("icon.y = 17 - mid") >= 0, "list row icons are centered in the 34 px row");
 expect(as.indexOf("$Horizon_Font") >= 0 && as.indexOf("hzmFontProbe") >= 0 && as.indexOf("enumerateFonts") < 0 && as.indexOf("Exo 2") < 0, "Mission Log resolves $Horizon_Font and never the device Exo face");
@@ -51,7 +53,7 @@ expect(as.indexOf("tf.embedFonts = true") >= 0 && as.indexOf("tf.setTextFormat(f
 expect(as.indexOf("HorizonMissionLog_mc") >= 0 && as.indexOf("this.hzmHideVanilla();") >= 0, "the Horizon overlay re-hides vanilla MissionMenu clips");
 expect(splice.indexOf("this.hzmHideVanilla(); this.hzmDraw();") >= 0 && splice.indexOf("ButtonBar_mc.visible = true;") >= 0, "QuestData and the vanilla button bar re-hide the vanilla clips");
 expect(as.indexOf("MissionInfo.GetQuestColorIcon") >= 0 && as.indexOf("FactionUtils.GetFactionName") >= 0, "the detail card uses the vanilla color icon and faction subtitle");
-expect(as.indexOf("card.graphics.drawRect(0, 0, 4, 34)") >= 0, "the tracked quest keeps a 4px accent bar");
+expect(as.indexOf("card.graphics.drawRect(2, 6, 3, 20)") >= 0, "the selected and tracked rows keep a narrow left accent bar");
 expect(as.indexOf("hzmKeyName(\"XButton\"") >= 0 && as.indexOf("hzmKeyName(\"YButton\"") >= 0 && as.indexOf("GetButtonNameForEvent") >= 0 && as.indexOf("[R]") < 0, "Set Course and Show on Map use the current keybind names");
 expect(as.indexOf("hzmSearchCapture") >= 0 && as.indexOf("hzmSearchKey") >= 0 && main.indexOf("g_missionSearch") >= 0, "Mission Log search uses the F11 key queue and releases it when search ends");
 expect(as.indexOf("hzmClickSearch") >= 0 && as.indexOf("ROLL_OVER") < 0 && as.indexOf("MOUSE_OVER") < 0 && as.indexOf("hzmOnStageDown") >= 0, "search starts only on click, never hover, and a click outside releases it");
