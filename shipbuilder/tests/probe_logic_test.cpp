@@ -2392,6 +2392,9 @@ static void CheckPlugin(const fs::path& root)
 	Expect(Has(plugin, "ProbeMayAppend") && Has(plugin, "ShouldRestoreWndProc") && Has(plugin, "DllMain") && Has(plugin, "hsbDll") &&
 			!Has(plugin, "AdvanceFrame") && !Has(plugin, "WriteSafeData"),
 		"the plugin keeps its log guard and unhook rule and does not hook the movie frame");
+	Expect(!Has(plugin, "this line is only a test") && !Has(plugin, "TryHudOnce") && !Has(plugin, "ShowHUDMessageEvent") &&
+			!Has(plugin, "kHudText") && !Has(plugin, "g_hudTried"),
+		"the plugin does not post the leftover HUD probe toast");
 	Expect(!Has(plugin, "SendMessage") && Has(plugin, "PostMessageW"), "the job side never waits on the window");
 	Expect(Has(plugin, "if (invoked && ping.rfind(\"0.2\", 0) == 0) g_movieGen.store(kMovieGen);"), "only a 0.2 movie gets fed input");
 	Expect(Has(plugin, "constexpr std::size_t kFileQueueCap = 64;"), "the plugin's file queue matches the movie's cap");
@@ -2626,7 +2629,8 @@ static void CheckDocs(const fs::path& repo, const fs::path& root)
 	Expect(Has(readme, "## Why the 0.1 buttons were dead (p5)") && Has(readme, "23 left-button press and release pairs") && Has(readme, "MouseEvent.CLICK"),
 		"the readme explains the dead-button mechanism");
 	Expect(Has(readme, "`FACT input | presses=N eaten=M ... raw=R`") && Has(readme, "`CATEGORIES lap end closed tabs=`") && Has(readme, "`CATEGORIES probe`") && Has(readme, "Known gap: a part that a DLC defines and a patch plugin both overrides and renames") && Has(readme, "FONT try=") &&
-		Has(readme, "ping=0.2.0.0") && Has(readme, "thread=menu-close"), "the readme names the log lines the gates read");
+		Has(readme, "ping=0.2.0.0") && !Has(readme, "this line is only a test") && !Has(readme, "thread=menu-close") &&
+		!Has(readme, "HUD message"), "the readme names the log lines the gates read and does not ask for the leftover HUD probe toast");
 	Expect(Has(readme, "## Backend gaps, shown in the UI") && Has(readme, "No game data") && Has(readme, "locked row is hidden in 0.2.0.0") &&
 		Has(readme, "Not in the game: colors go to the parts you selected before Colors"), "the readme lists the marked backend gaps");
 	Expect(Has(readme, "## Unknowns") && Has(readme, "Every stock language config maps all three") && Has(readme, "needs no other Horizon mod"),

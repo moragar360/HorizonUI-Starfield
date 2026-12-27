@@ -22,7 +22,7 @@
 //    makers of the form ids in the part list. The cache is freed on close. It never writes a form.
 // Outputs: the movie calls listed at DriveMovie, the user ini, the builder's pill and scheme
 //    files, and the log. Dependencies: CommonLibSF (SFSE), Win32, and the hsb_*.h headers.
-// Author: Moragar. Last modified: 2026-12-20.
+// Author: Moragar. Last modified: 2026-12-27.
 
 #include "hsb_guard.h"
 #include "hsb_arrange.h"
@@ -80,7 +80,6 @@ std::atomic<bool> g_removeSettled{ false };
 std::atomic<bool> g_hooked{ false };
 std::atomic<std::uintptr_t> g_prev{ 0 };
 std::atomic<HWND> g_hwnd{ nullptr };
-std::atomic<bool> g_hudTried{ false };
 std::atomic<bool> g_sinkReady{ false };
 std::atomic<int> g_winOp{ 0 };
 std::atomic<bool> g_resetForms{ false };
@@ -231,9 +230,6 @@ std::atomic<std::uint32_t> g_pingSerial{ 0 };
 std::atomic<std::uint32_t> g_pingPosted{ 0 };
 std::atomic<std::uint32_t> g_pingSeen{ 0 };
 std::atomic<std::uintptr_t> g_msgHook{ 0 };
-
-constexpr const char* kHudText =
-	"Horizon Ship Builder probe: this line is only a test. Nothing was changed.";
 
 void Enqueue(std::string line)
 {
@@ -1227,49 +1223,6 @@ void QueueFileRequests(const std::string& blob)
 		++refused;
 	}
 	if (refused > 0) Fact("files", "queue full refused=" + std::to_string(refused));
-}
-
-RE::BSTEventSource<RE::ShowHUDMessageEvent>* HudSource(int* fault)
-{
-	__try {
-		return RE::ShowHUDMessageEvent::GetEventSource();
-	} __except (EXCEPTION_EXECUTE_HANDLER) {
-		*fault = 1;
-		return nullptr;
-	}
-}
-
-int HudNotify(RE::BSTEventSource<RE::ShowHUDMessageEvent>* source, RE::ShowHUDMessageEvent* event)
-{
-	__try {
-		source->Notify(*event);
-		return 1;
-	} __except (EXCEPTION_EXECUTE_HANDLER) {
-		return -1;
-	}
-}
-
-void TryHudOnce(const char* which)
-{
-	bool expected = false;
-	if (!g_hudTried.compare_exchange_strong(expected, true)) return;
-	Fact("F31", std::string("begin one HUD notify on ") + which);
-	int fault = 0;
-	auto* source = HudSource(&fault);
-	if (fault || !source) {
-		Fact("F31", fault ? "GetEventSource faulted" : "GetEventSource returned null");
-		return;
-	}
-	RE::ShowHUDMessageEvent event{};
-	event.text = kHudText;
-	event.sound = "";
-	event.canThrottle = false;
-	event.isWarning = false;
-	const int notified = HudNotify(source, &event);
-	char buf[96];
-	snprintf(buf, sizeof(buf), "notify=%d textChars=%d thread=%s",
-		notified, static_cast<int>(std::char_traits<char>::length(kHudText)), which);
-	Fact("F31", buf);
 }
 
 void DropIndex()
@@ -3259,9 +3212,8 @@ public:
 	// Purpose: track SpaceshipEditorMenu opening and closing. Inputs: the menu event.
 	// Outputs: on open, a fresh visit: input, file queues and the module index reset, and
 	//    the settings rebuilt on the next job tick (g_needApply). On close, the visit's input
-	//    counts are logged, the index is freed, and the debug HUD line posts when Probe=1.
-	//    Other sinks always see the event.
-	// Dependencies: ResetInput, ClearIndex, CountsNow, TryHudOnce, g_fileMu.
+	//    counts are logged and the index is freed. Other sinks always see the event.
+	// Dependencies: ResetInput, ClearIndex, CountsNow, g_fileMu.
 	RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent& event, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override
 	{
 		if (event.menuName == hsb::kMenuName) {
@@ -3295,7 +3247,6 @@ public:
 			} else {
 				Fact("F19", "builder closed");
 				ClearIndex();
-				if (g_probeDebug.load()) TryHudOnce("menu-close");
 			}
 			Fact("F19", event.opening ? "closeEvent opening=1" : "closeEvent opening=0");
 		}
