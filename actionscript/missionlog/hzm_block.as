@@ -1387,27 +1387,110 @@
          return tf;
       }
 
-      // Purpose: right-align a meta field so remaining time and XP sit on the row edge.
-      // Inputs: a TextField already filled by hzmText. Outputs: none.
+      // Purpose: right-align a meta field. Rebuild the format with the live embedded face.
+      // Mutating defaultTextFormat and calling setTextFormat again dropped the Horizon face
+      // in Scaleform, and the location column then drew as black missing-glyph bars.
       private function hzmAlignRight(tf:TextField) : void
       {
          if(tf == null)
          {
             return;
          }
-         var fmt:TextFormat = tf.defaultTextFormat;
-         fmt.align = "right";
+         var src:TextFormat = tf.defaultTextFormat;
+         var size:int = src != null && src.size != null ? int(src.size) : 11;
+         var col:uint = src != null && src.color != null ? uint(src.color) : this.hzmMute;
+         var bold:Boolean = src != null && src.bold == true;
+         var fmt:TextFormat = new TextFormat(this.hzmFont, size, col, bold, false, false, null, null, "right");
+         tf.embedFonts = true;
          tf.defaultTextFormat = fmt;
          tf.setTextFormat(fmt);
+      }
+
+      // Purpose: closed rounded ring drawn as filled bars and quarter corners.
+      // A stroked drawRoundRect loses its right edge in Scaleform, which left keycaps,
+      // wells, and buttons looking like open brackets.
+      private function hzmRing(g:*, x:Number, y:Number, w:Number, h:Number, r:Number, col:uint, a:Number) : void
+      {
+         if(g == null || a <= 0 || w <= 2 || h <= 2) { return; }
+         var t:Number = 1;
+         r = Math.max(t, Math.min(r, Math.min(w, h) / 2));
+         g.lineStyle();
+         g.beginFill(col, a); g.drawRect(x + r, y, w - 2 * r, t); g.endFill();
+         g.beginFill(col, a); g.drawRect(x + r, y + h - t, w - 2 * r, t); g.endFill();
+         g.beginFill(col, a); g.drawRect(x, y + r, t, h - 2 * r); g.endFill();
+         g.beginFill(col, a); g.drawRect(x + w - t, y + r, t, h - 2 * r); g.endFill();
+         this.hzmQuarter(g, x + r, y + r, r, t, 180, col, a);
+         this.hzmQuarter(g, x + w - r, y + r, r, t, 270, col, a);
+         this.hzmQuarter(g, x + w - r, y + h - r, r, t, 0, col, a);
+         this.hzmQuarter(g, x + r, y + h - r, r, t, 90, col, a);
+      }
+
+      private function hzmQuarter(g:*, cx:Number, cy:Number, r:Number, t:Number, a0:Number, col:uint, a:Number) : void
+      {
+         var n:int = 8;
+         var ri:Number = Math.max(0, r - t);
+         var i:int = 0;
+         var ang:Number = 0;
+         g.beginFill(col, a);
+         while(i <= n)
+         {
+            ang = (a0 + 90 * i / n) * Math.PI / 180;
+            if(i == 0) { g.moveTo(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r); }
+            else { g.lineTo(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r); }
+            i++;
+         }
+         i = n;
+         while(i >= 0)
+         {
+            ang = (a0 + 90 * i / n) * Math.PI / 180;
+            g.lineTo(cx + Math.cos(ang) * ri, cy + Math.sin(ang) * ri);
+            i--;
+         }
+         g.endFill();
+      }
+
+      // Purpose: short accent rail beside a section heading. Never full card height.
+      private function hzmRail(p:Sprite, x:Number, y:Number) : void
+      {
+         p.graphics.beginFill(this.hzmAccent, 1);
+         p.graphics.drawRect(x, y, 3, 14);
+         p.graphics.endFill();
+      }
+
+      // Purpose: neutral edge. The live style payload can send the accent as the border,
+      // which painted every Mission Log edge gold. A distinct configured border is kept.
+      private function hzmEdge() : uint
+      {
+         if(this.hzmBorder != this.hzmAccent) { return this.hzmBorder; }
+         return 0x2A3A44;
+      }
+
+      // Purpose: visible height of one top-level group inside the list window.
+      private function hzmGroupSpan(start:int, y:Number, rowH:Number, headH:Number) : Number
+      {
+         var span:Number = 0;
+         var i:int = start;
+         var first:Boolean = true;
+         while(i < this.hzmView.length && y + span < 790)
+         {
+            var row:Object = this.hzmView[i];
+            var depth:int = row.depth != null ? int(row.depth) : 0;
+            if(!first && row.kind == "h" && depth == 0) { break; }
+            span += row.kind == "h" ? headH + 2 : rowH;
+            first = false;
+            i++;
+         }
+         if(span < headH) { span = headH; }
+         return span;
       }
 
       private function hzmBox(p:Sprite, x:Number, y:Number, w:Number, h:Number, fill:uint, fa:Number, line:uint, la:Number) : Sprite
       {
          var s:Sprite = new Sprite();
-         s.graphics.lineStyle(1, line, la);
          s.graphics.beginFill(fill, fa);
          s.graphics.drawRoundRect(0, 0, w, h, 8, 8);
          s.graphics.endFill();
+         this.hzmRing(s.graphics, 0, 0, w, h, 4, line, la);
          s.x = x;
          s.y = y;
          p.addChild(s);
@@ -1425,45 +1508,16 @@
          while(i < 5)
          {
             s.graphics.beginFill(0x000000, 0.07);
-            s.graphics.drawRoundRect(-i * 1.2, 3 + i * 2.1, w + i * 2.4, h + i * 0.9, 28 + i, 28 + i);
+            s.graphics.drawRoundRect(-i * 0.8, 2 + i * 1.6, w + i * 1.6, h + i * 0.6, 28 + i, 28 + i);
             s.graphics.endFill();
             i++;
          }
          s.graphics.beginFill(this.hzmCard, this.hzmCardA);
          s.graphics.drawRoundRect(0, 0, w, h, 28, 28);
          s.graphics.endFill();
-         s.graphics.lineStyle(1, this.hzmBorder, 0.55);
-         s.graphics.drawRoundRect(0, 0, w, h, 28, 28);
-         s.graphics.lineStyle();
-         // Inner hairline and spacecraft corner notches. Drawn once with the card, never per frame.
-         s.graphics.lineStyle(1, 0xFFFFFF, 0.06);
-         s.graphics.drawRoundRect(2, 2, w - 4, h - 4, 24, 24);
-         s.graphics.lineStyle(1.3, this.hzmAccent, 0.55);
-         s.graphics.moveTo(10, 22);
-         s.graphics.lineTo(10, 10);
-         s.graphics.lineTo(22, 10);
-         s.graphics.moveTo(w - 22, 10);
-         s.graphics.lineTo(w - 10, 10);
-         s.graphics.lineTo(w - 10, 22);
-         s.graphics.moveTo(10, h - 22);
-         s.graphics.lineTo(10, h - 10);
-         s.graphics.lineTo(22, h - 10);
-         s.graphics.moveTo(w - 22, h - 10);
-         s.graphics.lineTo(w - 10, h - 10);
-         s.graphics.lineTo(w - 10, h - 22);
-         s.graphics.lineStyle(1, this.hzmAccent, 0.28);
-         var tick:int = 0;
-         while(tick < 7)
-         {
-            var tx:Number = 36 + tick * 18;
-            s.graphics.moveTo(tx, 8);
-            s.graphics.lineTo(tx, tick == 3 ? 14 : 11);
-            tick++;
-         }
-         s.graphics.lineStyle();
-         s.graphics.beginFill(this.hzmAccent, 1);
-         s.graphics.drawRect(10, 16, 3, Math.max(8, h - 32));
-         s.graphics.endFill();
+         // Neutral closed edge. Accent stays on selection, focus, and the short heading rail.
+         this.hzmRing(s.graphics, 0, 0, w, h, 14, this.hzmEdge(), 0.7);
+         this.hzmRing(s.graphics, 2, 2, w - 4, h - 4, 12, 0xFFFFFF, 0.06);
          s.x = x;
          s.y = y;
          p.addChild(s);
@@ -1678,9 +1732,7 @@
          var w:Number = Math.max(22, tf.textWidth + 14);
          tf.width = w;
          tf.x = x + (w - tf.textWidth) / 2 - 2;
-         p.graphics.lineStyle(1, col, 0.85);
-         p.graphics.drawRoundRect(x + 1, y + 1, w - 2, 18, 8, 8);
-         p.graphics.lineStyle();
+         this.hzmRing(p.graphics, x, y, w, 20, 5, col, 0.9);
          return w;
       }
 
@@ -1747,8 +1799,9 @@
 
          var head:Sprite = this.hzmGlass(this.hzmRoot, 28, 16, 1864, 148);
          head.name = "hzmHeadCard";
-         this.hzmText(head, "HORIZON UI", 22, 10, 140, int(11 * sc), this.hzmAccent, true);
-         this.hzmText(head, this.hzmT("title", "MISSION LOG"), 150, 6, 280, int(20 * sc), this.hzmTextCol, true);
+         this.hzmRail(head, 16, 12);
+         this.hzmText(head, "HORIZON UI", 26, 10, 140, int(11 * sc), this.hzmAccent, true);
+         this.hzmText(head, this.hzmT("title", "MISSION LOG"), 154, 6, 280, int(20 * sc), this.hzmTextCol, true);
 
          var search:Sprite = this.hzmBox(head, 22, 40, 620, 32, 0x0E1419, 0.96, this.hzmSearchOn ? this.hzmAccent : 0x2A3A44, 0.95);
          search.name = "hzmSearchBox";
@@ -1791,25 +1844,42 @@
          var activeN:int = this.hzmActiveCount();
          var countTxt:String = this.hzmQuery.length > 0 ? String(match) + " " + this.hzmT("of", "OF") + " " + String(total) : String(activeN) + " " + this.hzmT("missions", "MISSIONS");
          this.hzmText(head, countTxt, 1354, 46, 200, int(12 * sc), this.hzmMute, true);
-         var hide:Sprite = this.hzmBox(head, 1560, 40, 286, 32, 0x101820, 0.95, 0x2A3A44, 0.7);
+         var hide:Sprite = new Sprite();
          hide.name = "hzmHideBtn";
-         this.hzmToggle(hide, 8, 7, this.hzmHideDone);
-         this.hzmText(hide, this.hzmT("hideCompleted", "HIDE COMPLETED OBJECTIVES"), 52, 7, 226, int(10 * sc), this.hzmTextCol, false);
+         hide.x = 1560;
+         hide.y = 40;
+         hide.graphics.beginFill(0x000000, 0.01);
+         hide.graphics.drawRect(0, 0, 286, 32);
+         hide.graphics.endFill();
+         hide.mouseEnabled = true;
+         hide.mouseChildren = false;
+         this.hzmToggle(hide, 0, 7, this.hzmHideDone);
+         this.hzmText(hide, this.hzmT("hideCompleted", "HIDE COMPLETED OBJECTIVES"), 46, 7, 232, int(10 * sc), this.hzmTextCol, false);
          hide.addEventListener(MouseEvent.CLICK, this.hzmClickHide);
+         head.addChild(hide);
 
          this.hzmDrawPills(head, 22, 80, sc);
          this.hzmDrawLocPills(head, 22, 112, sc);
-         var vat:Sprite = this.hzmBox(head, 1560, 110, 286, 28, 0x101820, 0.95, 0x2A3A44, 0.7);
+         var vat:Sprite = new Sprite();
          vat.name = "hzmQtBtn";
-         this.hzmToggle(vat, 8, 5, this.hzmShowAll);
-         this.hzmText(vat, this.hzmT("showAllTargets", "SHOW ALL TARGETS"), 52, 5, 226, int(10 * sc), this.hzmTextCol, false);
+         vat.x = 1560;
+         vat.y = 110;
+         vat.graphics.beginFill(0x000000, 0.01);
+         vat.graphics.drawRect(0, 0, 286, 28);
+         vat.graphics.endFill();
+         vat.mouseEnabled = true;
+         vat.mouseChildren = false;
+         this.hzmToggle(vat, 0, 5, this.hzmShowAll);
+         this.hzmText(vat, this.hzmT("showAllTargets", "SHOW ALL TARGETS"), 46, 5, 232, int(10 * sc), this.hzmTextCol, false);
          vat.addEventListener(MouseEvent.CLICK, this.hzmClickQt);
+         head.addChild(vat);
 
          var listW:Number = this.hzmDetailOpen ? 1204 : 1864;
          var list:Sprite = this.hzmGlass(this.hzmRoot, 28, 176, listW, 828);
          list.name = "hzmListPane";
          var listHead:String = this.hzmQuery.length > 0 ? this.hzmT("matches", "MATCHES FOR") + " \"" + this.hzmQuery.toUpperCase() + "\"" : (this.hzmSort == 4 ? this.hzmT("groupedFaction", "GROUPED BY FACTION") : (this.hzmSort == 0 ? this.hzmT("grouped", "GROUPED BY PLANET / SYSTEM") : (this.hzmSort == 3 ? this.hzmT("sortCat", "Category") : this.hzmT("list", "MISSION LIST"))));
-         this.hzmText(list, listHead, 22, 10, listW - 280, int(12 * sc), this.hzmMute, true);
+         this.hzmRail(list, 16, 12);
+         this.hzmText(list, listHead, 26, 10, listW - 280, int(12 * sc), this.hzmMute, true);
          var exp:Sprite = this.hzmBox(list, listW - 248, 8, 108, 22, 0x101820, 0.95, 0x2A3A44, 0.7);
          exp.name = "hzmExpandAll";
          this.hzmText(exp, this.hzmT("expandAll", "EXPAND ALL"), 8, 3, 96, 10, this.hzmMute, true);
@@ -1824,7 +1894,8 @@
          {
             var detail:Sprite = this.hzmGlass(this.hzmRoot, 1248, 176, 644, 828);
             detail.name = "hzmDetailPane";
-            this.hzmText(detail, this.hzmT("detail", "MISSION DETAIL"), 22, 12, 400, int(12 * sc), this.hzmMute, true);
+            this.hzmRail(detail, 16, 14);
+            this.hzmText(detail, this.hzmT("detail", "MISSION DETAIL"), 26, 12, 400, int(12 * sc), this.hzmMute, true);
             var fold:Sprite = this.hzmBox(detail, 560, 10, 68, 24, 0x101820, 0.95, 0x2A3A44, 0.8);
             fold.name = "hzmDetailFold";
             this.hzmText(fold, this.hzmT("hide", "HIDE"), 16, 3, 44, 11, this.hzmMute, true);
@@ -2047,7 +2118,21 @@
             if(row.kind == "h")
             {
                if(depth == 0 && drawn > 0) { y += 8; }
-               var head:Sprite = this.hzmBox(left, 16, y, rowW, headH, depth > 0 ? 0x1F2429 : 0x192027, 0.95, 0x2A3A44, 0.35);
+               if(depth == 0)
+               {
+                  var span:Number = this.hzmGroupSpan(i, y, rowH, headH);
+                  var group:Sprite = new Sprite();
+                  group.mouseEnabled = false;
+                  group.graphics.beginFill(0x12181E, 0.94);
+                  group.graphics.drawRoundRect(0, 0, rowW, span, 10, 10);
+                  group.graphics.endFill();
+                  this.hzmRing(group.graphics, 0, 0, rowW, span, 5, this.hzmEdge(), 0.4);
+                  group.x = 16;
+                  group.y = y;
+                  left.addChild(group);
+               }
+               var headFill:uint = depth > 0 ? 0x1F2429 : 0x192027;
+               var head:Sprite = this.hzmBox(left, 16 + depth * 10, y, rowW - depth * 10, headH, headFill, 0.96, this.hzmEdge(), depth > 0 ? 0.2 : 0.35);
                var open:Boolean = this.hzmCollapsed[row.key] !== true;
                var slot:Number = 8 + depth * 18;
                // Fixed +/- slot. The group icon starts after it, so the two never overlap.
@@ -2061,11 +2146,11 @@
                }
                else if(glyph.length > 0 && glyph != "faction")
                {
-                  this.hzmGroupGlyph(head, titleX, (headH - 16) / 2, glyph, this.hzmAccent);
+                  this.hzmGroupGlyph(head, titleX, (headH - 16) / 2, glyph, this.hzmMute);
                   titleX += 22;
                }
                this.hzmText(head, this.hzmPlain(String(row.title)).toUpperCase(), titleX, (headH - 18) / 2, rowW - titleX - 70, int(12 * sc), this.hzmTextCol, true);
-               var chip:Sprite = this.hzmBox(head, rowW - 46, (headH - 20) / 2, 34, 20, 0x101820, 0.95, 0x2A3A44, 0.7);
+               var chip:Sprite = this.hzmBox(head, rowW - depth * 10 - 46, (headH - 20) / 2, 34, 20, 0x101820, 0.95, this.hzmEdge(), 0.7);
                this.hzmText(chip, String(row.count), 4, 2, 28, 11, this.hzmMute, true);
                head.name = "h" + i;
                head.mouseChildren = false;
@@ -2077,16 +2162,21 @@
             {
                var q:Object = row.q;
                var sel:Boolean = i == this.hzmSel;
-               var indent:Number = 16 + depth * 18;
+               var indent:Number = 22 + depth * 18;
                if(depth > 0)
                {
-                  left.graphics.lineStyle(1, 0x2A3238, 0.9);
-                  left.graphics.moveTo(22, y);
-                  left.graphics.lineTo(22, y + rowH);
-                  left.graphics.lineStyle();
+                  left.graphics.beginFill(0x2A3238, 0.7);
+                  left.graphics.drawRect(28, y + 4, 1, rowH - 10);
+                  left.graphics.endFill();
                }
                var rowFill:uint = sel ? 0x142D33 : ((drawn % 2) == 0 ? 0x181E24 : 0x1A242C);
-               var card:Sprite = this.hzmBox(left, 16 + indent, y, rowW - indent, rowH - 2, rowFill, 0.96, sel ? 0x142D33 : 0x181E24, 0.2);
+               var card:Sprite = new Sprite();
+               card.graphics.beginFill(rowFill, 0.96);
+               card.graphics.drawRoundRect(0, 0, rowW - indent, rowH - 2, 6, 6);
+               card.graphics.endFill();
+               card.x = 16 + indent;
+               card.y = y;
+               left.addChild(card);
                if(sel || q.bActive)
                {
                   card.graphics.beginFill(this.hzmAccent, 1);
@@ -2107,9 +2197,12 @@
                }
                else if(this.hzmDensity != 0 && row.loc && String(row.loc.planet).length > 0)
                {
-                  this.hzmAlignRight(this.hzmText(card, String(row.loc.planet).toUpperCase(), rowW - indent - 170, 7, 156, int(11 * sc), 0x8A9298, false));
+                  var planetLab:String = this.hzmPlain(String(row.loc.planet));
+                  if(planetLab.length == 0) { planetLab = String(row.loc.planet); }
+                  this.hzmAlignRight(this.hzmText(card, planetLab.toUpperCase(), rowW - indent - 170, 7, 156, int(11 * sc), this.hzmMute, false));
                }
                card.name = "q" + i;
+               card.mouseEnabled = true;
                card.mouseChildren = false;
                card.doubleClickEnabled = true;
                card.addEventListener(MouseEvent.CLICK, this.hzmClickRow);
@@ -2329,18 +2422,19 @@
          {
             facName = "";
          }
-         if(facName.length == 0)
-         {
-            facName = this.hzmCatName(int(q.iType));
-         }
          var catLab:String = this.hzmCatName(this.hzmTypeOf(q));
-         var badge:Sprite = this.hzmBox(body, 84, 28, 150, 20, 0x101820, 0.95, 0x2A3A44, 0.7);
+         var badge:Sprite = this.hzmBox(body, 84, 28, 150, 20, 0x101820, 0.95, this.hzmEdge(), 0.7);
          this.hzmText(badge, catLab, 8, 2, 136, 10, this.hzmMute, true);
-         var facBadge:Sprite = this.hzmBox(body, 240, 28, 180, 20, 0x101820, 0.95, 0x2A3A44, 0.7);
-         this.hzmText(facBadge, facName.toUpperCase(), 8, 2, 166, 10, this.hzmMute, true);
+         var facX:Number = 240;
+         if(facName.length > 0 && facName.toUpperCase() != catLab.toUpperCase())
+         {
+            var facBadge:Sprite = this.hzmBox(body, 240, 28, 180, 20, 0x101820, 0.95, this.hzmEdge(), 0.7);
+            this.hzmText(facBadge, facName.toUpperCase(), 8, 2, 166, 10, this.hzmMute, true);
+            facX = 428;
+         }
          if(q.bActive)
          {
-            var tr:Sprite = this.hzmBox(body, 428, 28, 86, 20, this.hzmAccent, 0.22, this.hzmAccent, 0.8);
+            var tr:Sprite = this.hzmBox(body, facX, 28, 86, 20, this.hzmAccent, 0.22, this.hzmAccent, 0.8);
             this.hzmText(tr, this.hzmT("active", "ACTIVE"), 8, 2, 72, 10, this.hzmAccent, true);
          }
          if(metaD.length > 0)
@@ -2350,9 +2444,15 @@
          var loc:Object = this.hzmLocOf(q);
          var destY:Number = 60;
          var destBox:Sprite = this.hzmBox(body, 16, destY, 608, 54, 0x101820, 0.92, 0x2A3A44, 0.7);
-         var sys:String = String(loc.system).length > 0 ? String(loc.system).toUpperCase() : this.hzmT("unknown", "UNKNOWN LOCATION");
-         var planet:String = String(loc.planet).length > 0 ? String(loc.planet).toUpperCase() : "";
-         var place:String = loc.place != null && String(loc.place).length > 0 ? String(loc.place).toUpperCase() : "";
+         var sysRaw:String = this.hzmPlain(String(loc.system));
+         if(sysRaw.length == 0) { sysRaw = String(loc.system); }
+         var planetRaw:String = this.hzmPlain(String(loc.planet));
+         if(planetRaw.length == 0) { planetRaw = String(loc.planet); }
+         var placeRaw:String = loc.place != null ? this.hzmPlain(String(loc.place)) : "";
+         if(placeRaw.length == 0 && loc.place != null) { placeRaw = String(loc.place); }
+         var sys:String = sysRaw.length > 0 ? sysRaw.toUpperCase() : this.hzmT("unknown", "UNKNOWN LOCATION");
+         var planet:String = planetRaw.length > 0 ? planetRaw.toUpperCase() : "";
+         var place:String = placeRaw.length > 0 ? placeRaw.toUpperCase() : "";
          this.hzmText(destBox, sys, 12, 4, 580, 11, this.hzmAccent, true);
          this.hzmText(destBox, planet, 12, 20, 580, 11, this.hzmTextCol, false);
          if(place.length > 0 && place != planet)
@@ -2369,7 +2469,8 @@
             desc.height = Math.max(18, desc.textHeight + 6);
             y += desc.height + 8;
          }
-         this.hzmText(body, this.hzmT("objectives", "OBJECTIVES"), 16, y, 300, int(12 * sc), this.hzmMute, true);
+         this.hzmRail(body, 12, y + 2);
+         this.hzmText(body, this.hzmT("objectives", "OBJECTIVES"), 22, y, 300, int(12 * sc), this.hzmMute, true);
          y += 22;
          var objTop:Number = y;
          var objPane:Sprite = new Sprite();

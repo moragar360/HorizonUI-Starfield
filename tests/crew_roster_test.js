@@ -91,7 +91,9 @@ const plug = /<plugin name="Crew Roster">([\s\S]*?)<\/plugin>/.exec(opt ? opt[1]
 expect(!!plug, "Optional Modules has the plugin Crew Roster");
 const body = plug ? plug[1] : "";
 expect(/<folder\s+source="60 Crew Roster"\s+destination=""\s+priority="0"\s*\/>/.test(body), "Crew Roster installs the folder 60 Crew Roster");
-expect(/<defaultType name="Optional"\/>/.test(body), "Crew Roster default type is Optional");
+expect(/<defaultType name="Recommended"\/>/.test(body), "Crew Roster default type is Recommended and stays optional");
+expect(as.indexOf("code == \"ok\"") >= 0 && as.indexOf("FlushCrewSearch calls hzcrSearchKey") >= 0, "Crew Enter releases search through hzcrSearchKey ok");
+expect(as.indexOf("function hzcrRing") >= 0 && as.indexOf("drawRoundRect(x + 1, y + 1, w - 2, 18, 8, 8)") < 0, "Crew keycaps and wells use a closed filled ring");
 expect(/fileDependency file="Interface\\shipcrewmenu\.swf" state="Active"/.test(body), "Crew conflict check looks for loose shipcrewmenu.swf");
 expect(/fileDependency file="Interface\\shipcrewmenu_lrg\.swf" state="Active"/.test(body), "Crew conflict check looks for loose shipcrewmenu_lrg.swf");
 expect(/fileDependency file="Interface\\shipcrewassignmenu\.swf" state="Active"/.test(body), "Crew conflict check looks for loose shipcrewassignmenu.swf");

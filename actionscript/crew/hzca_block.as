@@ -301,6 +301,53 @@
          p.addChild(tf);
       }
 
+      // Purpose: closed rounded ring. A stroked drawRoundRect loses its right edge in Scaleform.
+      private function hzcaRing(g:*, x:Number, y:Number, w:Number, h:Number, r:Number, col:uint, a:Number) : void
+      {
+         if(g == null || a <= 0 || w <= 2 || h <= 2) { return; }
+         var t:Number = 1;
+         r = Math.max(t, Math.min(r, Math.min(w, h) / 2));
+         g.lineStyle();
+         g.beginFill(col, a); g.drawRect(x + r, y, w - 2 * r, t); g.endFill();
+         g.beginFill(col, a); g.drawRect(x + r, y + h - t, w - 2 * r, t); g.endFill();
+         g.beginFill(col, a); g.drawRect(x, y + r, t, h - 2 * r); g.endFill();
+         g.beginFill(col, a); g.drawRect(x + w - t, y + r, t, h - 2 * r); g.endFill();
+         this.hzcaQuarter(g, x + r, y + r, r, t, 180, col, a);
+         this.hzcaQuarter(g, x + w - r, y + r, r, t, 270, col, a);
+         this.hzcaQuarter(g, x + w - r, y + h - r, r, t, 0, col, a);
+         this.hzcaQuarter(g, x + r, y + h - r, r, t, 90, col, a);
+      }
+
+      private function hzcaQuarter(g:*, cx:Number, cy:Number, r:Number, t:Number, a0:Number, col:uint, a:Number) : void
+      {
+         var n:int = 8;
+         var ri:Number = Math.max(0, r - t);
+         var i:int = 0;
+         var ang:Number = 0;
+         g.beginFill(col, a);
+         while(i <= n)
+         {
+            ang = (a0 + 90 * i / n) * Math.PI / 180;
+            if(i == 0) { g.moveTo(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r); }
+            else { g.lineTo(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r); }
+            i++;
+         }
+         i = n;
+         while(i >= 0)
+         {
+            ang = (a0 + 90 * i / n) * Math.PI / 180;
+            g.lineTo(cx + Math.cos(ang) * ri, cy + Math.sin(ang) * ri);
+            i--;
+         }
+         g.endFill();
+      }
+
+      private function hzcaEdge() : uint
+      {
+         if(this.hzcaBorder != this.hzcaAccent) { return this.hzcaBorder; }
+         return 0x2A3A44;
+      }
+
       private function hzcaIcon(p:Sprite, kind:String, x:Number, y:Number, size:Number, col:uint) : void
       {
          var s:Sprite = new Sprite();
@@ -387,35 +434,10 @@
          card.graphics.beginFill(this.hzcaCard, this.hzcaCardA);
          card.graphics.drawRoundRect(0, 0, cardW, cardH, 28, 28);
          card.graphics.endFill();
-         card.graphics.lineStyle(1, this.hzcaBorder != this.hzcaAccent ? this.hzcaBorder : 0x2A3A44, 0.55);
-         card.graphics.drawRoundRect(0, 0, cardW, cardH, 28, 28);
-         card.graphics.lineStyle(1, 0xFFFFFF, 0.06);
-         card.graphics.drawRoundRect(2, 2, cardW - 4, cardH - 4, 24, 24);
-         card.graphics.lineStyle(1.3, this.hzcaAccent, 0.55);
-         card.graphics.moveTo(10, 22);
-         card.graphics.lineTo(10, 10);
-         card.graphics.lineTo(22, 10);
-         card.graphics.moveTo(cardW - 22, 10);
-         card.graphics.lineTo(cardW - 10, 10);
-         card.graphics.lineTo(cardW - 10, 22);
-         card.graphics.moveTo(10, cardH - 22);
-         card.graphics.lineTo(10, cardH - 10);
-         card.graphics.lineTo(22, cardH - 10);
-         card.graphics.moveTo(cardW - 22, cardH - 10);
-         card.graphics.lineTo(cardW - 10, cardH - 10);
-         card.graphics.lineTo(cardW - 10, cardH - 22);
-         card.graphics.lineStyle(1, this.hzcaAccent, 0.28);
-         var tick:int = 0;
-         while(tick < 7)
-         {
-            var tx:Number = 36 + tick * 18;
-            card.graphics.moveTo(tx, 8);
-            card.graphics.lineTo(tx, tick == 3 ? 14 : 11);
-            tick++;
-         }
-         card.graphics.lineStyle();
+         this.hzcaRing(card.graphics, 0, 0, cardW, cardH, 14, this.hzcaEdge(), 0.7);
+         this.hzcaRing(card.graphics, 2, 2, cardW - 4, cardH - 4, 12, 0xFFFFFF, 0.06);
          card.graphics.beginFill(this.hzcaAccent, 1);
-         card.graphics.drawRect(10, 16, 3, cardH - 32);
+         card.graphics.drawRect(16, 20, 3, 14);
          card.graphics.endFill();
          card.x = cardX;
          card.y = cardY;
@@ -424,14 +446,14 @@
          var reason:String = "";
          if(unassignOn)
          {
-            this.hzcaText(card, this.hzcaT("unassign", "UNASSIGN"), 24, 18, 400, 20, this.hzcaAccent, true);
+            this.hzcaText(card, this.hzcaT("unassign", "UNASSIGN"), 28, 18, 400, 20, this.hzcaAccent, true);
             var where:String = crew != null && crew.sAssignment != null ? String(crew.sAssignment) : "";
             this.hzcaText(card, crewName + "  ·  " + where, 24, 56, cardW - 48, 16, this.hzcaTextCol, false);
             this.hzcaText(card, this.hzcaT("unassignAsk", "Remove this crew member from the current assignment?"), 24, 92, cardW - 48, 14, this.hzcaMute, false);
          }
          else
          {
-            this.hzcaText(card, this.hzcaT("assign", "ASSIGN"), 24, 16, 400, 20, this.hzcaAccent, true);
+            this.hzcaText(card, this.hzcaT("assign", "ASSIGN"), 28, 16, 400, 20, this.hzcaAccent, true);
             this.hzcaText(card, crewName, 24, 46, cardW - 48, 14, this.hzcaMute, false);
             var y:Number = 76;
             var i:int = 0;
@@ -445,10 +467,10 @@
                var d:Object = this.hzcaRows[i];
                var sel:Boolean = i == this.hzcaSel;
                var row:Sprite = new Sprite();
-               row.graphics.lineStyle(1, sel ? this.hzcaAccent : (this.hzcaBorder != this.hzcaAccent ? this.hzcaBorder : 0x22292E), 0.9);
                row.graphics.beginFill(sel ? 0x142D33 : this.hzcaPanel, sel ? 0.96 : 0.95);
                row.graphics.drawRoundRect(0, 0, cardW - 48, 46, 6, 6);
                row.graphics.endFill();
+               this.hzcaRing(row.graphics, 0, 0, cardW - 48, 46, 3, sel ? this.hzcaAccent : this.hzcaEdge(), 0.9);
                row.x = 24;
                row.y = y;
                row.name = "dest" + i;
@@ -461,9 +483,7 @@
                well.graphics.beginFill(this.hzcaPanel, 0.95);
                well.graphics.drawRoundRect(0, 0, 28, 28, 6, 6);
                well.graphics.endFill();
-               well.graphics.lineStyle(1, this.hzcaBorder != this.hzcaAccent ? this.hzcaBorder : 0x2A3A44, 0.85);
-               well.graphics.drawRoundRect(2, 2, 24, 24, 5, 5);
-               well.graphics.lineStyle();
+               this.hzcaRing(well.graphics, 0, 0, 28, 28, 3, this.hzcaEdge(), 0.85);
                well.x = 8;
                well.y = 9;
                row.addChild(well);
@@ -489,9 +509,7 @@
                   var fillW:Number = 80 * Number(d.uOccupiedCrewSlots) / Number(d.uTotalCrewSlots);
                   if(fillW < 0) { fillW = 0; }
                   if(fillW > 80) { fillW = 80; }
-                  row.graphics.lineStyle(1, this.hzcaBorder != this.hzcaAccent ? this.hzcaBorder : 0x2A3A44, 0.8);
-                  row.graphics.drawRoundRect(cardW - 150, 26, 80, 8, 6, 6);
-                  row.graphics.lineStyle();
+                  this.hzcaRing(row.graphics, cardW - 150, 26, 80, 8, 4, this.hzcaEdge(), 0.8);
                   row.graphics.beginFill(this.hzcaTextCol, 0.45);
                   row.graphics.drawRoundRect(cardW - 150, 26, fillW, 8, 6, 6);
                   row.graphics.endFill();
@@ -512,10 +530,10 @@
          }
          var ok:Sprite = new Sprite();
          ok.name = "hzcaConfirmBtn";
-         ok.graphics.lineStyle(1, this.hzcaAccent, confirmOn ? 1 : 0.4);
          ok.graphics.beginFill(this.hzcaAccent, confirmOn ? 0.25 : 0.08);
          ok.graphics.drawRoundRect(0, 0, 140, 32, 6, 6);
          ok.graphics.endFill();
+         this.hzcaRing(ok.graphics, 0, 0, 140, 32, 3, this.hzcaAccent, confirmOn ? 1 : 0.4);
          ok.x = cardW - 312;
          ok.y = cardH - 48;
          ok.buttonMode = true;
@@ -527,16 +545,14 @@
          ok.addEventListener(MouseEvent.MOUSE_UP, this.hzcaClickConfirm);
          card.addChild(ok);
          this.hzcaText(ok, this.hzcaT("confirm", "CONFIRM"), 12, 6, 80, 13, this.hzcaTextCol, true);
-         ok.graphics.lineStyle(1, this.hzcaTextCol, 0.85);
-         ok.graphics.drawRoundRect(107, 6, 24, 20, 8, 8);
-         ok.graphics.lineStyle();
+         this.hzcaRing(ok.graphics, 107, 6, 24, 20, 5, this.hzcaTextCol, 0.85);
          this.hzcaText(ok, "E", 112, 6, 16, 11, this.hzcaTextCol, true);
          var cancel:Sprite = new Sprite();
          cancel.name = "hzcaCancelBtn";
-         cancel.graphics.lineStyle(1, this.hzcaBorder != this.hzcaAccent ? this.hzcaBorder : 0x22292E, 0.9);
          cancel.graphics.beginFill(this.hzcaCard, 0.9);
          cancel.graphics.drawRoundRect(0, 0, 140, 32, 6, 6);
          cancel.graphics.endFill();
+         this.hzcaRing(cancel.graphics, 0, 0, 140, 32, 3, this.hzcaEdge(), 0.9);
          cancel.x = cardW - 160;
          cancel.y = cardH - 48;
          cancel.buttonMode = true;
@@ -545,9 +561,7 @@
          cancel.addEventListener(MouseEvent.MOUSE_UP, this.hzcaClickCancel);
          card.addChild(cancel);
          this.hzcaText(cancel, this.hzcaT("cancel", "CANCEL"), 12, 6, 72, 13, this.hzcaTextCol, true);
-         cancel.graphics.lineStyle(1, this.hzcaMute, 0.85);
-         cancel.graphics.drawRoundRect(96, 6, 34, 20, 8, 8);
-         cancel.graphics.lineStyle();
+         this.hzcaRing(cancel.graphics, 96, 6, 34, 20, 5, this.hzcaMute, 0.85);
          this.hzcaText(cancel, "ESC", 100, 6, 28, 11, this.hzcaMute, true);
          this.hzcaText(card, this.hzcaT("confirmHint", "A / ENTER  CONFIRM") + "    " + this.hzcaT("cancelHint", "B / ESC  CANCEL"), 24, cardH - 78, 280, 11, this.hzcaMute, false);
       }

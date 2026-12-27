@@ -224,6 +224,27 @@
             return;
          }
          if(code.indexOf("bind:") == 0) { return; }
+         // Arrows leave typing mode, keep the query, and move through the matches.
+         if(code == "up" || code == "down")
+         {
+            this.hzcrSearchOn = false;
+            this.hzcrSearchRedraw = false;
+            this.hzcrMove(code == "up" ? -1 : 1);
+            this.hzcrNote("search", t0);
+            return;
+         }
+         // Keyboard Enter never arrives as Accept. WndProc swallows VK_RETURN and
+         // FlushCrewSearch calls hzcrSearchKey("ok"). Ignoring "ok" left Search capturing,
+         // so the next click arrived as Accept and the crew row was not selected.
+         if(code == "ok")
+         {
+            this.hzcrSearchOn = false;
+            this.hzcrSearchRedraw = false;
+            this.hzcrPaintSearch();
+            this.hzcrPaintList();
+            this.hzcrNote("search", t0);
+            return;
+         }
          if(code.indexOf("ch:") == 0 && code.length == 4)
          {
             this.hzcrQuery += code.charAt(3);
@@ -913,6 +934,13 @@
                this.hzcrSearchOff(true);
                return;
             }
+            if(e.keyCode == Keyboard.ENTER)
+            {
+               this.hzcrSearchOn = false;
+               this.hzcrSearchRedraw = false;
+               this.hzcrPaintSearch();
+               return;
+            }
             if(e.charCode >= 32 && e.charCode != 47)
             {
                this.hzcrQuery += String.fromCharCode(e.charCode);
@@ -1230,8 +1258,56 @@
          return uint((r << 16) | (g << 8) | b);
       }
 
-      // Purpose: rounded panel with an inset stroke. Scaleform drops the right edge of a
-      // stroke that sits on the outer bounds, which clipped Crew borders.
+      // Purpose: closed rounded ring drawn as filled bars and quarter corners.
+      // A stroked drawRoundRect loses its right edge in Scaleform, which left keycaps
+      // and skill wells looking like open brackets.
+      private function hzcrRing(g:*, x:Number, y:Number, w:Number, h:Number, r:Number, col:uint, a:Number) : void
+      {
+         if(g == null || a <= 0 || w <= 2 || h <= 2) { return; }
+         var t:Number = 1;
+         r = Math.max(t, Math.min(r, Math.min(w, h) / 2));
+         g.lineStyle();
+         g.beginFill(col, a); g.drawRect(x + r, y, w - 2 * r, t); g.endFill();
+         g.beginFill(col, a); g.drawRect(x + r, y + h - t, w - 2 * r, t); g.endFill();
+         g.beginFill(col, a); g.drawRect(x, y + r, t, h - 2 * r); g.endFill();
+         g.beginFill(col, a); g.drawRect(x + w - t, y + r, t, h - 2 * r); g.endFill();
+         this.hzcrQuarter(g, x + r, y + r, r, t, 180, col, a);
+         this.hzcrQuarter(g, x + w - r, y + r, r, t, 270, col, a);
+         this.hzcrQuarter(g, x + w - r, y + h - r, r, t, 0, col, a);
+         this.hzcrQuarter(g, x + r, y + h - r, r, t, 90, col, a);
+      }
+
+      private function hzcrQuarter(g:*, cx:Number, cy:Number, r:Number, t:Number, a0:Number, col:uint, a:Number) : void
+      {
+         var n:int = 8;
+         var ri:Number = Math.max(0, r - t);
+         var i:int = 0;
+         var ang:Number = 0;
+         g.beginFill(col, a);
+         while(i <= n)
+         {
+            ang = (a0 + 90 * i / n) * Math.PI / 180;
+            if(i == 0) { g.moveTo(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r); }
+            else { g.lineTo(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r); }
+            i++;
+         }
+         i = n;
+         while(i >= 0)
+         {
+            ang = (a0 + 90 * i / n) * Math.PI / 180;
+            g.lineTo(cx + Math.cos(ang) * ri, cy + Math.sin(ang) * ri);
+            i--;
+         }
+         g.endFill();
+      }
+
+      // Purpose: short accent rail beside a section heading. Never full card height.
+      private function hzcrRail(p:Sprite, x:Number, y:Number) : void
+      {
+         p.graphics.beginFill(this.hzcrAccent, 1);
+         p.graphics.drawRect(x, y, 3, 14);
+         p.graphics.endFill();
+      }
 
       // Purpose: Ship Builder glass card. Five static shadow steps at alpha 0.07, radius 14.
       // Named hzcrGlass so it cannot share a trait with the hzcrPanel style color.
@@ -1243,45 +1319,15 @@
          while(i < 5)
          {
             s.graphics.beginFill(0x000000, 0.07);
-            s.graphics.drawRoundRect(-i * 1.2, 3 + i * 2.1, w + i * 2.4, h + i * 0.9, 28 + i, 28 + i);
+            s.graphics.drawRoundRect(-i * 0.8, 2 + i * 1.6, w + i * 1.6, h + i * 0.6, 28 + i, 28 + i);
             s.graphics.endFill();
             i++;
          }
          s.graphics.beginFill(this.hzcrCard, this.hzcrCardA);
          s.graphics.drawRoundRect(0, 0, w, h, 28, 28);
          s.graphics.endFill();
-         s.graphics.lineStyle(1, this.hzcrEdge(), 0.55);
-         s.graphics.drawRoundRect(0, 0, w, h, 28, 28);
-         s.graphics.lineStyle();
-         // Inner hairline and spacecraft corner notches. Drawn once with the card.
-         s.graphics.lineStyle(1, 0xFFFFFF, 0.06);
-         s.graphics.drawRoundRect(2, 2, w - 4, h - 4, 24, 24);
-         s.graphics.lineStyle(1.3, this.hzcrAccent, 0.55);
-         s.graphics.moveTo(10, 22);
-         s.graphics.lineTo(10, 10);
-         s.graphics.lineTo(22, 10);
-         s.graphics.moveTo(w - 22, 10);
-         s.graphics.lineTo(w - 10, 10);
-         s.graphics.lineTo(w - 10, 22);
-         s.graphics.moveTo(10, h - 22);
-         s.graphics.lineTo(10, h - 10);
-         s.graphics.lineTo(22, h - 10);
-         s.graphics.moveTo(w - 22, h - 10);
-         s.graphics.lineTo(w - 10, h - 10);
-         s.graphics.lineTo(w - 10, h - 22);
-         s.graphics.lineStyle(1, this.hzcrAccent, 0.28);
-         var tick:int = 0;
-         while(tick < 7)
-         {
-            var tx:Number = 36 + tick * 18;
-            s.graphics.moveTo(tx, 8);
-            s.graphics.lineTo(tx, tick == 3 ? 14 : 11);
-            tick++;
-         }
-         s.graphics.lineStyle();
-         s.graphics.beginFill(this.hzcrAccent, 1);
-         s.graphics.drawRect(10, 16, 3, Math.max(8, h - 32));
-         s.graphics.endFill();
+         this.hzcrRing(s.graphics, 0, 0, w, h, 14, this.hzcrEdge(), 0.7);
+         this.hzcrRing(s.graphics, 2, 2, w - 4, h - 4, 12, 0xFFFFFF, 0.06);
          s.x = x;
          s.y = y;
          p.addChild(s);
@@ -1343,9 +1389,7 @@
          var w:Number = Math.max(22, tf.textWidth + 14);
          tf.width = w;
          tf.x = x + (w - tf.textWidth) / 2 - 2;
-         p.graphics.lineStyle(1, col, 0.85);
-         p.graphics.drawRoundRect(x + 1, y + 1, w - 2, 18, 8, 8);
-         p.graphics.lineStyle();
+         this.hzcrRing(p.graphics, x, y, w, 20, 5, col, 0.9);
          return w;
       }
 
@@ -1380,8 +1424,7 @@
          s.graphics.beginFill(fill, fa);
          s.graphics.drawRoundRect(0, 0, w, h, 8, 8);
          s.graphics.endFill();
-         s.graphics.lineStyle(1, line, la);
-         s.graphics.drawRoundRect(1.5, 1.5, w - 3, h - 3, 6, 6);
+         this.hzcrRing(s.graphics, 0, 0, w, h, 4, line, la);
          s.x = x;
          s.y = y;
          p.addChild(s);
@@ -1406,8 +1449,7 @@
          s.graphics.beginFill(fill, fa);
          s.graphics.drawRoundRect(0, 0, w, h, rad, rad);
          s.graphics.endFill();
-         s.graphics.lineStyle(1, line, la);
-         s.graphics.drawRoundRect(1.5, 1.5, w - 3, h - 3, rad - 2, rad - 2);
+         this.hzcrRing(s.graphics, 0, 0, w, h, h / 2, line, la);
          s.x = x;
          s.y = y;
          s.buttonMode = true;
@@ -1437,7 +1479,7 @@
          var m:Number = size - Math.max(2, size * 0.12) * 2;
          if(m < 8) { m = 8; }
          // Keep the stroke inside the sprite. A stroke centered on the path clips at the well edge.
-         g.lineStyle(Math.max(1, m / 18), col, 1);
+         g.lineStyle(Math.max(1.3, m / 14), col, 1);
          if(kind == "crew" || kind == "elite" || kind == "companion")
          {
             g.drawCircle(m * 0.50, m * 0.32, m * 0.16);
@@ -1509,21 +1551,21 @@
          }
          else if(kind == "assign")
          {
-            g.drawRect(m * 0.18, m * 0.28, m * 0.40, m * 0.44);
-            g.moveTo(m * 0.48, m * 0.50);
-            g.lineTo(m * 0.82, m * 0.50);
-            g.lineTo(m * 0.68, m * 0.36);
-            g.moveTo(m * 0.82, m * 0.50);
-            g.lineTo(m * 0.68, m * 0.64);
+            g.drawCircle(m * 0.34, m * 0.30, m * 0.12);
+            g.moveTo(m * 0.16, m * 0.78);
+            g.curveTo(m * 0.34, m * 0.50, m * 0.52, m * 0.78);
+            g.moveTo(m * 0.68, m * 0.38);
+            g.lineTo(m * 0.68, m * 0.70);
+            g.moveTo(m * 0.52, m * 0.54);
+            g.lineTo(m * 0.84, m * 0.54);
          }
          else if(kind == "unassign")
          {
-            g.drawRect(m * 0.42, m * 0.28, m * 0.40, m * 0.44);
-            g.moveTo(m * 0.52, m * 0.50);
-            g.lineTo(m * 0.18, m * 0.50);
-            g.lineTo(m * 0.32, m * 0.36);
-            g.moveTo(m * 0.18, m * 0.50);
-            g.lineTo(m * 0.32, m * 0.64);
+            g.drawCircle(m * 0.34, m * 0.30, m * 0.12);
+            g.moveTo(m * 0.16, m * 0.78);
+            g.curveTo(m * 0.34, m * 0.50, m * 0.52, m * 0.78);
+            g.moveTo(m * 0.56, m * 0.54);
+            g.lineTo(m * 0.86, m * 0.54);
          }
          else if(kind == "pilot")
          {
@@ -1868,15 +1910,13 @@
          box.graphics.beginFill(this.hzcrPanel, 0.95);
          box.graphics.drawRoundRect(0, 0, well, well, 6, 6);
          box.graphics.endFill();
-         // Inset the stroke so the well border closes inside the badge.
+         // Closed filled ring. An inset stroke still lost the right edge in Scaleform.
          // Neutral well. Active state is a separate green badge, never a gold icon.
-         box.graphics.lineStyle(1, this.hzcrEdge(), 0.85);
-         box.graphics.drawRoundRect(2, 2, well - 4, well - 4, 5, 5);
-         box.graphics.lineStyle();
+         this.hzcrRing(box.graphics, 0, 0, well, well, 3, this.hzcrEdge(), 0.85);
          box.x = x;
          box.y = y;
          p.addChild(box);
-         this.hzcrIcon(box, this.hzcrSkillKind(sk), 5, 5, well - 10, active ? this.hzcrTextCol : this.hzcrMute);
+         this.hzcrIcon(box, this.hzcrSkillKind(sk), 6, 6, well - 12, active ? this.hzcrTextCol : this.hzcrMute);
          if(active)
          {
             box.graphics.beginFill(0x6FE3A6, 1);
@@ -1993,8 +2033,9 @@
          var head:Sprite = this.hzcrGlass(this.hzcrChrome, 28, 16, W - 56, 196);
          head.name = "hzcrHeadCard";
          this.hzcrHead = head;
-         this.hzcrText(head, "HORIZON UI", 22, 10, 140, int(11 * sc), this.hzcrAccent, true);
-         this.hzcrText(head, this.hzcrT("title", "CREW ROSTER"), 150, 6, 280, int(20 * sc), this.hzcrTextCol, true);
+         this.hzcrRail(head, 16, 12);
+         this.hzcrText(head, "HORIZON UI", 26, 10, 140, int(11 * sc), this.hzcrAccent, true);
+         this.hzcrText(head, this.hzcrT("title", "CREW ROSTER"), 154, 6, 280, int(20 * sc), this.hzcrTextCol, true);
          this.hzcrSummaryBadges(head, W - 56);
 
          var modes:Array = [this.hzcrT("viewRoster", "ROSTER"), this.hzcrT("viewBoard", "BOARD"), this.hzcrT("viewMatrix", "MATRIX")];
@@ -2178,9 +2219,7 @@
          box.graphics.beginFill(0x0E1419, 1);
          box.graphics.drawRoundRect(0, 0, searchW, 32, 8, 8);
          box.graphics.endFill();
-         box.graphics.lineStyle(1, this.hzcrSearchOn ? this.hzcrAccent : this.hzcrEdge(), 1);
-         box.graphics.drawRoundRect(1.5, 1.5, searchW - 3, 29, 6, 6);
-         box.graphics.lineStyle();
+         this.hzcrRing(box.graphics, 0, 0, searchW, 32, 4, this.hzcrSearchOn ? this.hzcrAccent : this.hzcrEdge(), 1);
          var shown:String = this.hzcrQuery.length > 0 ? this.hzcrQuery : (this.hzcrSearchOn ? "" : this.hzcrT("search", "Search crew, skills, assignments..."));
          this.hzcrSearchTf.text = shown;
          this.hzcrSearchTf.setTextFormat(new TextFormat(this.hzcrFont, 13, this.hzcrSearchOn || this.hzcrQuery.length > 0 ? this.hzcrTextCol : this.hzcrMute, false));
@@ -2336,8 +2375,8 @@
                   while(scan < c.aSkills.length) { if(this.hzcrSkillOk(c.aSkills[scan])) { skillN++; } scan++; }
                   var skillRoom:Number = Number(g.leftW) - sx - 28;
                   var skillW:Number = skillN > 0 ? skillRoom / skillN : 160;
-                  if(skillW < 148) { skillW = 148; }
-                  if(skillW > 210) { skillW = 210; }
+                  if(skillW < 156) { skillW = 156; }
+                  if(skillW > 240) { skillW = 240; }
                   while(s < c.aSkills.length && sx + 48 < Number(g.leftW) - 20)
                   {
                      var sk:Object = c.aSkills[s];
@@ -2346,7 +2385,7 @@
                      this.hzcrSkillWell(card, sk, sx, 8, 32, active);
                      var label:String = String(sk.sName);
                      var rank:int = sk.uRank != null ? int(sk.uRank) : 1;
-                     this.hzcrText(card, skillW >= 168 ? label : this.hzcrEllipsis(label, skillW - 52, 11), sx + 42, 6, skillW - 50, 11, active ? ink : mute, false);
+                     this.hzcrText(card, skillW >= 156 ? label : this.hzcrEllipsis(label, skillW - 52, 11), sx + 42, 6, skillW - 50, 11, active ? ink : mute, false);
                      this.hzcrRankDots(card, rank, sx + 42, 36, active);
                      sx += skillW;
                      s++;
@@ -2394,7 +2433,8 @@
             return;
          }
          var c:Object = this.hzcrSelected();
-         this.hzcrText(right, this.hzcrT("profile", "CREW PROFILE"), 22, 12, detailW - 110, 12, this.hzcrMute, true);
+         this.hzcrRail(right, 16, 14);
+         this.hzcrText(right, this.hzcrT("profile", "CREW PROFILE"), 26, 12, detailW - 110, 12, this.hzcrMute, true);
          if(c == null) { return; }
          var well:Sprite = this.hzcrBox(right, 22, 40, 52, 52, 0x101820, 0.95, this.hzcrEdge(), 0.7);
          well.mouseEnabled = false;
@@ -2417,7 +2457,8 @@
          if(c.bCurrent !== undefined && c.bCurrent !== null && Boolean(c.bCurrent)) { flags += this.hzcrT("here", "CURRENT OUTPOST") + "  "; }
          if(c.uSlotCost !== undefined && c.uSlotCost !== null) { flags += this.hzcrT("slotCost", "SLOTS") + " " + String(c.uSlotCost); }
          this.hzcrText(right, flags, 22, 208, detailW - 44, 12, this.hzcrMute, false);
-         this.hzcrText(right, this.hzcrT("skills", "SKILLS"), 22, 228, 200, 12, this.hzcrMute, true);
+         this.hzcrRail(right, 16, 230);
+         this.hzcrText(right, this.hzcrT("skills", "SKILLS"), 26, 228, 200, 12, this.hzcrMute, true);
          var y:Number = 248;
          if(c.aSkills != null)
          {
@@ -2432,7 +2473,7 @@
                var cardH:Number = desc.length > 0 ? 72 : 52;
                var card:Sprite = this.hzcrBox(right, 22, y, detailW - 44, cardH, this.hzcrPanel, 0.92, this.hzcrEdge(), 0.7);
                this.hzcrSkillWell(card, sk, 10, 8, 36, active);
-               this.hzcrText(card, String(sk.sName), 54, 8, detailW - 180, 13, this.hzcrTextCol, true);
+               this.hzcrText(card, String(sk.sName), 54, 8, detailW - 176, 13, this.hzcrTextCol, true);
                var rankN:int = sk.uRank != null ? int(sk.uRank) : 0;
                this.hzcrText(card, this.hzcrT("rank", "RANK") + " " + String(rankN), 54, 28, 90, 12, this.hzcrMute, false);
                this.hzcrRankDots(card, rankN > 0 ? rankN : 1, 148, 34, active);

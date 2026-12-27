@@ -160,7 +160,7 @@
               </typeDescriptor>
             </plugin>
             <plugin name="Crew Roster">
-              <description>Horizon-styled Crew Roster (Interface\shipcrewmenu.swf + _lrg) and Horizon assign popup (Interface\shipcrewassignmenu.swf + _lrg), with Roster, Board, and Skill Matrix views. Replaces the game crew screens and any other mod that replaces those files. Conflicts with other crew menu mods: install one or the other. Not ticked by default if a loose shipcrewmenu.swf, shipcrewmenu_lrg.swf, shipcrewassignmenu.swf, or shipcrewassignmenu_lrg.swf is detected. Unticked, the game crew screens or another crew mod stay in place.</description>
+              <description>Horizon-styled Crew Roster (Interface\shipcrewmenu.swf + _lrg) and Horizon assign popup (Interface\shipcrewassignmenu.swf + _lrg), with Roster, Board, and Skill Matrix views. Replaces the game crew screens and any other mod that replaces those files. Conflicts with other crew menu mods: install one or the other. Ticked by default, and still optional so it can be deselected. Not ticked by default if a loose shipcrewmenu.swf, shipcrewmenu_lrg.swf, shipcrewassignmenu.swf, or shipcrewassignmenu_lrg.swf is detected. Unticked, the game crew screens or another crew mod stay in place.</description>
               <files>
                 <folder source="60 Crew Roster" destination="" priority="0"/>
               </files>
@@ -169,7 +169,7 @@
               </conditionFlags>
               <typeDescriptor>
                 <dependencyType>
-                  <defaultType name="Optional"/>
+                  <defaultType name="Recommended"/>
                   <patterns>
                     <!-- Any loose shipcrewmenu.swf / _lrg. FOMOD cannot also test that
                          crew_roster.marker is ABSENT, so a previous Horizon Crew Roster install also triggers this. -->

@@ -42,6 +42,10 @@ expect(as.indexOf("destPlace") >= 0 && as.indexOf("destSystem") >= 0, "the detai
 expect(as.indexOf("do not redraw. A redraw here destroys") >= 0 && as.indexOf("hzmSearchOff(false)") >= 0, "a search click releases typing on mouse down and does not redraw before CLICK");
 expect(as.indexOf("hzmActivatePress") >= 0 && as.indexOf("hzmPressSearch") >= 0 && as.indexOf("Keyboard Enter never arrives here") >= 0 && as.indexOf("this.hzmSearchRedraw = true;") >= 0, "a search match activates on mouse up, and Accept does not redraw away the pressed row");
 expect(as.indexOf("hzmKeycap") >= 0 && as.indexOf("0.07") >= 0 && as.indexOf("hzmPlusMinus") >= 0, "detail actions use Ship Builder keycaps, and cards use the Ship Builder shadow alpha");
+expect(as.indexOf("function hzmRing") >= 0 && as.indexOf("drawRoundRect(x + 1, y + 1, w - 2, 18, 8, 8)") < 0, "Mission Log keycaps use a closed filled ring");
+expect(as.indexOf("dropped the Horizon face") >= 0 && as.indexOf("planetLab") >= 0, "the location column rebuilds the embedded face instead of drawing missing-glyph bars");
+expect(as.indexOf("hzmHideBtn") >= 0 && as.indexOf("hzmBox(head, 1560, 40, 286, 32") < 0, "Hide Completed and Show All Targets are compact toggles, not boxed buttons");
+expect(as.indexOf("facName.toUpperCase() != catLab.toUpperCase()") >= 0, "Mission Detail does not repeat the category badge as a faction badge");
 expect(as.indexOf("  |  ") >= 0 && as.indexOf("hzmPlain") >= 0 && as.indexOf("GlobalFunc.SetText") >= 0, "the location badge uses an ASCII separator and faction tokens are resolved");
 expect(as.indexOf("hzmPlusMinus") >= 0 && as.indexOf("function hzmGlass") >= 0 && as.indexOf("function hzmPanel") < 0 && as.indexOf("private var hzmPanel:uint") >= 0 && as.indexOf("icon.mouseEnabled = false") >= 0, "group headers use a shared vector plus/minus slot, and major cards use Ship Builder shadow panels");
 expect(as.indexOf("charAt(0) == \"q\"") < 0 && as.indexOf("hzmIsSearchControl") >= 0, "search mouse-down no longer ignores tabs by a q/h name prefix");
