@@ -34,10 +34,15 @@ expect(as.indexOf("HZM_BUILD:String = \"0.45.0\"") >= 0, "movie build stamp is 0
 expect(as.indexOf("#l10n1") >= 0, "hzmSetL10n requires the Horizon #l10n1 payload");
 expect(as.indexOf("hzmRowsVis:int = 15") >= 0, "the compact list keeps a 15-row visible window");
 expect(as.indexOf("questsDrawn < this.hzmRowsVis") < 0 && as.indexOf("hzmDrawBar") >= 0 && as.indexOf("hzmClampScroll") >= 0, "the list scrolls every matching row and draws a scrollbar");
-expect(as.indexOf("0xD8DEE2") < 0 && as.indexOf("hzmSelBg") >= 0, "the selected row uses the Horizon selection color");
+expect(as.indexOf("0xD8DEE2") >= 0 && as.indexOf("sel ? this.hzmSelBg") < 0, "the selected row uses the restrained light selection, not a solid accent fill");
+expect(as.indexOf("0x2A3A44") >= 0 && as.indexOf("0x1A242C") >= 0 && as.indexOf("0x152028") >= 0, "panels and alternating rows use dark neutral surfaces");
+expect(as.indexOf("0x3A4652") >= 0 && as.indexOf("thumb:Sprite = this.hzmBox(track, 1, thumbY, 10, thumbH, this.hzmAccent") < 0, "the scrollbar thumb stays a restrained neutral, not a solid accent bar");
 expect(as.indexOf("hzmGroupFaction") >= 0 && as.indexOf("sortFaction") >= 0 && as.indexOf("unknownFaction") >= 0, "Group by Faction uses native faction ids and an unknown bucket");
 expect(as.indexOf("destPlace") >= 0 && as.indexOf("destSystem") >= 0, "the detail header reads the objective destination fields");
-expect(as.indexOf("A press on a result must not redraw before CLICK") >= 0, "a search result click is not destroyed by the search mouse-down redraw");
+expect(as.indexOf("do not redraw. A redraw here destroys") >= 0 && as.indexOf("hzmSearchOff(false)") >= 0, "a search click releases typing on mouse down and does not redraw before CLICK");
+expect(as.indexOf("charAt(0) == \"q\"") < 0 && as.indexOf("hzmIsSearchControl") >= 0, "search mouse-down no longer ignores tabs by a q/h name prefix");
+expect(as.indexOf("MissionsList_mc.mouseEnabled = false") >= 0 && as.indexOf("mouseChildren = false") >= 0, "hidden vanilla MissionMenu clips cannot keep mouse hits");
+expect(main.indexOf("ArmMissionLogMenuOpen") >= 0 && main.indexOf("Does not touch Crew search state") >= 0, "cached Mission Log reopen re-arms snapshot and search without touching Crew");
 expect(as.indexOf("36, 190, 560, 780") >= 0 && as.indexOf("612, 190, 1272, 780") >= 0, "detail sits on the left and the compact list sits on the right");
 expect(as.indexOf("hzmAttachListIcon") >= 0 && as.indexOf("QuestUtils.ShowFactionIcon") >= 0, "each list row draws the vanilla faction/quest icon");
 expect(as.indexOf("getBounds") >= 0 && as.indexOf("icon.y = 17 - mid") >= 0, "list row icons are centered in the 34 px row");

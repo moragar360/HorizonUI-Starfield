@@ -211,6 +211,7 @@ namespace HZ
 	void PushL10nOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this);
 	void PushMissionLogOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this);
 	void ArmMissionLogMenu(RE::IMenu* a_menu);
+	void ArmMissionLogMenuOpen();
 	void PushCrewOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this);
 	void ArmCrewMenu(RE::IMenu* a_menu);
 	void ArmCrewMenuOpen();
@@ -1226,6 +1227,8 @@ namespace HZ
 					static const RE::BSFixedString* const s_asgOpen = [] { auto* n = new RE::BSFixedString{}; *n = "ShipCrewAssignMenu"; return n; }();
 					if (a_event.menuName == *s_crewOpen) { try { ArmCrewMenuOpen(); } catch (...) {} }
 					if (a_event.menuName == *s_asgOpen) { try { ArmCrewAssignOpen(); } catch (...) {} }
+					static const RE::BSFixedString* const s_missionOpen = [] { auto* n = new RE::BSFixedString{}; *n = "BSMissionMenu"; return n; }();
+					if (a_event.menuName == *s_missionOpen) { try { ArmMissionLogMenuOpen(); } catch (...) {} }
 				}
 				if (!a_event.opening) {
 					try { ClearL10nPendClosed(a_event.menuName); } catch (...) {}
@@ -3513,6 +3516,21 @@ namespace HZ
 		g_missionSnapPend.store(true, std::memory_order_release);
 		g_missionSnapRetry.store(false, std::memory_order_release);
 		g_missionStylePend.store(true, std::memory_order_release);
+	}
+
+	// Purpose: re-arm Mission Log snapshot/style and drop leftover search capture
+	// when a cached BSMissionMenu opens. MenuMovieCreated does not fire again.
+	// Flags only. No Scaleform Invoke. Does not touch Crew search state.
+	// Author: Moragar. Last modified: 2026-12-26.
+	void ArmMissionLogMenuOpen()
+	{
+		g_missionSnapPend.store(true, std::memory_order_release);
+		g_missionSnapRetry.store(false, std::memory_order_release);
+		g_missionStylePend.store(true, std::memory_order_release);
+		g_missionSearch.store(false, std::memory_order_release);
+		// Shared focus-release flag. Do not raise it while Crew search owns the keyboard.
+		if (!g_crewSearch.load(std::memory_order_acquire))
+			g_menuSearchRelease.store(true, std::memory_order_release);
 	}
 
 	// Purpose: Invoke hzmPlanetQuests on BSMissionMenu's own AdvanceFrame.
