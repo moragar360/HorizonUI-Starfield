@@ -49,6 +49,7 @@ function pqSyncWait() {
 }
 expect(as.indexOf("auto-fits up to Planet Quests Max") >= 0, "F11 help says Detailed mode auto-fits up to Planet Quests Max");
 expect(as.indexOf("OFF PLANET") >= 0 && as.indexOf("hzPqSync") >= 0, "off-planet tracked quest stays on the planet card");
+expect(as.indexOf("this.hzPqDrawOffBadge(12, y, w - 24, boxH, this.hzUC(body))") >= 0, "a local pinned quest shows the current planet name badge");
 const pqSync = fnText(as, "hzPqSync").body;
 expect(pqSync.indexOf("ENTER_FRAME") < 0 && pqSync.indexOf("setInterval") < 0 && pqSync.indexOf("addEventListener") < 0, "hzPqSync has no ENTER_FRAME, timer, or listener");
 expect(pqSync.indexOf('hzLt("ON")') < 0 && pqSync.indexOf('hzLt("LOCAL")') < 0, "Planet Quests ON and LOCAL use dotted keys");
@@ -102,7 +103,11 @@ expect(cpp.indexOf("kFormArrayStride") < 0 && cpp.indexOf("kFormArrayBase") < 0,
 expect(/g_sinkOnce = true;/.test(cpp) && cpp.indexOf("src->RegisterSink(&sink)") < cpp.indexOf("g_sinkOnce = true"), "sink registration is marked done only after the cell sink registers");
 expect(as.indexOf("hzPqSize") >= 0 && as.indexOf("hzPqHidePlanet") >= 0, "planet card redraws its panel and hides on fallback");
 expect(/PlanetQuests=1/.test(ini) && /PlanetQuestsMode=0/.test(ini) && /PlanetQuestsMax=12/.test(ini), "default ini ships Planet Quests on");
-expect(/"planetquests"/.test(fnText(as, "hz34Ini").body) && /"planetquestsmode"/.test(fnText(as, "hz34Ini").body) && /"planetquestsmax"/.test(fnText(as, "hz34Ini").body), "startup INI parser reads the Planet Quests keys");
+expect(/"planetquests"/.test(fnText(as, "hz34Ini").body) && /"planetquestsmode"/.test(fnText(as, "hz34Ini").body) && /"planetquestsmax"/.test(fnText(as, "hz34Ini").body) && /"planetquestsmission"/.test(fnText(as, "hz34Ini").body), "startup INI parser reads the Planet Quests keys");
+expect(as.indexOf("PlanetQuestsMain") >= 0 && as.indexOf("PlanetQuestsFaction") >= 0 && as.indexOf("PlanetQuestsMisc") >= 0 && as.indexOf("PlanetQuestsMission") >= 0 && as.indexOf("PlanetQuestsActivities") >= 0, "F11 Quest Tracker lists every Planet Quests category toggle");
+expect(as.indexOf("Used only when Planet Quests Mode is Detailed") >= 0, "Simple mode locks Planet Quests Max and the category toggles");
+expect(cpp.indexOf("kQuestJournalType = 0x111") >= 0 && cpp.indexOf("if (journal == 4) return 4") >= 0, "Planet Quests groups use the journal type byte");
+expect(cpp.indexOf("relFn(holder + 1)") >= 0 && cpp.indexOf("relFn(holder);") < 0, "quest name release frees holder+8, matching the official caller");
 {
 	const h = { hzPqOn: true, hzPqMode: 0, hzPqMax: 12, hzLaidOut: true, HZ34_CARDS: [], int: (v) => Number(v) | 0, isNaN: isNaN, Math: Math };
 	bind(h, "hz34Ini");
@@ -189,7 +194,7 @@ expect(/"planetquests"/.test(fnText(as, "hz34Ini").body) && /"planetquestsmode"/
 		hzPqPlace: function (tf, x, y) { if (tf) { tf.x = x; tf.y = y; } },
 		hzFitText: function (tf, text) { if (tf) tf.text = text != null ? String(text) : ""; },
 		hzRefreshVisibility: function () {},
-		hzPqDrawOffBadge: function () { this.hzPqOffBadge.visible = true; this.hzPqOffBadge.text = "OFF PLANET"; },
+		hzPqDrawOffBadge: function (x, y, w, h, label) { this.hzPqOffBadge.visible = true; this.hzPqOffBadge.text = label != null && String(label).length > 0 ? String(label) : "OFF PLANET"; },
 		hzTxtTop: function () {}
 	};
 	["hzPqParse", "hzPqPickTracked", "hzPqPinObj", "hzPqCatOn", "hzPqOnBody", "hzPqMatchId", "hzPqHideFields", "hzPqHidePlanet", "hzPqPoiText", "hzPqSync"].forEach(function (name) { bind(host, name); });
@@ -204,14 +209,14 @@ expect(/"planetquests"/.test(fnText(as, "hz34Ini").body) && /"planetquestsmode"/
 	host.hzQObjStr = "Find the artifact";
 	host.hzPqSync();
 	expect(host.hzPqTrackName.text === "INTO THE UNKNOWN", "the pinned quest starts on the active local quest");
-	expect(host.hzPqOffBadge.visible === false, "a local active quest hides the OFF PLANET badge");
+	expect(host.hzPqOffBadge.visible === true && host.hzPqOffBadge.text === "JEMISON", "a local active quest shows the planet name badge");
 	expect(visibleRows().indexOf("THE LONG HAUL") >= 0 && visibleRows().indexOf("INTO THE UNKNOWN") < 0, "the local list leaves out the pinned local quest");
 	host.hzQName = "The Long Haul";
 	host.hzQObjStr = "Deliver the cargo";
 	host.hzQDistStr = "120 m";
 	host.hzPqSync();
 	expect(host.hzPqTrackName.text === "THE LONG HAUL" && host.hzPqTrackObj.text === "Deliver the cargo", "switching the provider title updates the pinned quest and objective before the snapshot changes");
-	expect(host.hzPqOffBadge.visible === false, "switching to another local quest keeps the OFF PLANET badge hidden");
+	expect(host.hzPqOffBadge.visible === true && host.hzPqOffBadge.text === "JEMISON", "switching to another local quest keeps the planet name badge");
 	expect(visibleRows().indexOf("INTO THE UNKNOWN") >= 0 && visibleRows().indexOf("THE LONG HAUL") < 0, "switching the active quest puts the previous local quest back on the list");
 	const offSnap = "v1|1|42|0|Jemison|42\n1|0|0|1|Into the Unknown|Find the artifact|New Atlantis|42\n2|1|0|1|The Long Haul|Deliver the cargo|Cydonia|42\n3|0|1|0|A Legacy Forged|Talk to the client|Akila|99";
 	host.hzPqParse(offSnap);
@@ -227,7 +232,7 @@ expect(/"planetquests"/.test(fnText(as, "hz34Ini").body) && /"planetquestsmode"/
 const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
 for (const lang of langs) {
 	const j = JSON.parse(fs.readFileSync(path.join(root, "Data", "SFSE", "Plugins", "HorizonUI", "Localization", lang + ".json"), "utf8"));
-	expect(j.settings.details.PlanetQuests && j.settings.details.PlanetQuestsMain && j.settings.details.PlanetQuestsFaction && j.settings.details.PlanetQuestsMisc && j.settings.details.PlanetQuestsActivities && j.settings.ui.planet_quests_main && j.settings.ui.planet_quests_activities && j.hud.hud_label.quests && j.hud.hud_label.main && j.hud.hud_label.detailed && j.hud.hud_label.simple && j.hud.hud_label.compact_strip === undefined, lang + " Planet Quests strings exist");
+	expect(j.settings.details.PlanetQuests && j.settings.details.PlanetQuestsMain && j.settings.details.PlanetQuestsFaction && j.settings.details.PlanetQuestsMisc && j.settings.details.PlanetQuestsMission && j.settings.details.PlanetQuestsActivities && j.settings.ui.planet_quests_main && j.settings.ui.planet_quests_mission && j.settings.ui.planet_quests_activities && j.hud.hud_label.quests && j.hud.hud_label.main && j.hud.hud_label.mission && j.hud.hud_label.detailed && j.hud.hud_label.simple && j.hud.hud_label.compact_strip === undefined, lang + " Planet Quests strings exist");
 }
 const en = JSON.parse(fs.readFileSync(path.join(root, "Data", "SFSE", "Plugins", "HorizonUI", "Localization", "en.json"), "utf8"));
 expect(en.hud.hud_label.detailed === "DETAILED" && en.hud.hud_label.simple === "SIMPLE", "English Detailed and Simple labels exist");

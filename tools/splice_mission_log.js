@@ -37,7 +37,7 @@ function spliceHost(hostRel, lrg) {
 	if (w.indexOf("this.hzmTakeQuests(this.QuestData);") < 0) {
 		w = w.replace(
 			"         this.InitializeLastState();\n      }\n      \n      public function onStickDataChanged",
-			"         this.InitializeLastState();\n         if(this.hzmOn) { this.hzmTakeQuests(this.QuestData); this.hzmDraw(); }\n      }\n      \n      public function onStickDataChanged"
+			"         this.InitializeLastState();\n         if(this.hzmOn) { this.hzmTakeQuests(this.QuestData); this.hzmHideVanilla(); this.hzmDraw(); }\n      }\n      \n      public function onStickDataChanged"
 		);
 	}
 	if (w.indexOf("this.hzmProcess(param1,param2)") < 0) {
@@ -51,6 +51,9 @@ function spliceHost(hostRel, lrg) {
 			"         this.SaveMissionMenuState();\n         GlobalFunc.PlayMenuSound(\"UIMenuMissionsMenuExit\");",
 			"         this.SaveMissionMenuState();\n         this.hzmDrop();\n         GlobalFunc.PlayMenuSound(\"UIMenuMissionsMenuExit\");"
 		);
+	}
+	if (w.indexOf("ButtonBar_mc.visible = true;\n         if(this.hzmOn) { this.hzmHideVanilla(); }") < 0) {
+		w = w.split("this.ButtonBar_mc.visible = true;").join("this.ButtonBar_mc.visible = true;\n         if(this.hzmOn) { this.hzmHideVanilla(); }");
 	}
 	const close = "\n   }\n}\n";
 	const idx = w.lastIndexOf(close);

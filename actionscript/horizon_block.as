@@ -109,6 +109,7 @@
       public var hzPqFaction:Boolean = true;     // [Cards] PlanetQuestsFaction
       public var hzPqMisc:Boolean = true;        // [Cards] PlanetQuestsMisc
       public var hzPqAct:Boolean = true;         // [Cards] PlanetQuestsActivities
+      public var hzPqMission:Boolean = true;     // [Cards] PlanetQuestsMission
       private var hzPqRaw:String = "";
       private var hzPqSig:String = "";
       private var hzPqBodyKind:int = 0;
@@ -6528,6 +6529,7 @@
             case "PlanetQuestsFaction": return "Shows Faction quests on the planet card. On by default.";
             case "PlanetQuestsMisc": return "Shows Misc quests on the planet card. On by default.";
             case "PlanetQuestsActivities": return "Shows Activities on the planet card. On by default.";
+            case "PlanetQuestsMission": return "Shows Mission quests on the planet card. On by default.";
             case "ShowPlanet": return "Turns the planet card on or off.";
             case "PlanetRule": return "When the planet card appears.";
             case "PlanetDetails": return "Adds a gravity and air line under the planet name.";
@@ -6779,6 +6781,16 @@
                {
                   mute = true;
                   r.note = "Turn on Extended Mode to bind keys. Saved keys are kept.";
+                  r.n13 = true;
+               }
+            }
+            if(k == "PlanetQuestsMax" || k == "PlanetQuestsMain" || k == "PlanetQuestsFaction" || k == "PlanetQuestsMisc" || k == "PlanetQuestsMission" || k == "PlanetQuestsActivities")
+            {
+               var pqModeNow:int = this.hzSetPend != null ? int(this.hzSetPend.PlanetQuestsMode) : this.hzPqMode;
+               if(pqModeNow == 1)
+               {
+                  mute = true;
+                  r.note = "Used only when Planet Quests Mode is Detailed. Your saved choice is kept.";
                   r.n13 = true;
                }
             }
@@ -7164,6 +7176,7 @@
                {"k":"PlanetQuestsMain","l":"PLANET QUESTS MAIN","t":"b","sub":true},
                {"k":"PlanetQuestsFaction","l":"PLANET QUESTS FACTION","t":"b","sub":true},
                {"k":"PlanetQuestsMisc","l":"PLANET QUESTS MISC","t":"b","sub":true},
+               {"k":"PlanetQuestsMission","l":"PLANET QUESTS MISSION","t":"b","sub":true},
                {"k":"PlanetQuestsActivities","l":"PLANET QUESTS ACTIVITIES","t":"b","sub":true}
             ]));
             rows = rows.concat(this.hz51Card("ShowPlanet","PLANET","PLANET","PlanetRule",[0,1,2],"PlanetScale","PlanetCompact", [
@@ -11964,6 +11977,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(p.PlanetQuestsFaction !== undefined) { this.hzPqFaction = p.PlanetQuestsFaction === true || Number(p.PlanetQuestsFaction) >= 0.5; }
          if(p.PlanetQuestsMisc !== undefined) { this.hzPqMisc = p.PlanetQuestsMisc === true || Number(p.PlanetQuestsMisc) >= 0.5; }
          if(p.PlanetQuestsActivities !== undefined) { this.hzPqAct = p.PlanetQuestsActivities === true || Number(p.PlanetQuestsActivities) >= 0.5; }
+         if(p.PlanetQuestsMission !== undefined) { this.hzPqMission = p.PlanetQuestsMission === true || Number(p.PlanetQuestsMission) >= 0.5; }
          this.hzShowCompass = p.ShowCompass;
          if(p.VehicleExitPill !== undefined) { this.hzVehOn = p.VehicleExitPill === true || Number(p.VehicleExitPill) >= 0.5; }
          this.hzShowCompassMarkers = p.CompassMarkers;
@@ -12416,7 +12430,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_SET_SCRH:Array = [0,720,900,1080,1200,1440,1600,2160];
       private static const HZ_SET_SCRH_N:Array = ["OFF","720","900","1080","1200","1440","1600","2160"];
       // shipped HorizonUI.ini defaults: a value shown in the accent color = differs from the default
-      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeLine1":1,"TimeLine2":3,"TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"AfflictionMaxChips":4,"AfflictionSustenance":0,"AfflictionColorMode":0,"AfflictionColorHex":"","AfflictionColorGoodHex":"","AfflictionSustenanceColor":0,"AfflictionSustenanceColorHex":"","TextScale":1,"TextOpacity":100,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"PlanetQuests":1,"PlanetQuestsMode":0,"PlanetQuestsMax":12,"PlanetQuestsMain":1,"PlanetQuestsFaction":1,"PlanetQuestsMisc":1,"PlanetQuestsActivities":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
+      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeLine1":1,"TimeLine2":3,"TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"AfflictionMaxChips":4,"AfflictionSustenance":0,"AfflictionColorMode":0,"AfflictionColorHex":"","AfflictionColorGoodHex":"","AfflictionSustenanceColor":0,"AfflictionSustenanceColorHex":"","TextScale":1,"TextOpacity":100,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"PlanetQuests":1,"PlanetQuestsMode":0,"PlanetQuestsMax":12,"PlanetQuestsMain":1,"PlanetQuestsFaction":1,"PlanetQuestsMisc":1,"PlanetQuestsActivities":1,"PlanetQuestsMission":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
       private var hzSetScroll:int = 0;
       private var hzSetMaxScroll:int = 0;
       private var hzSetPv:Sprite = null;
@@ -16738,6 +16752,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(group == 0) { return this.hzPqMain; }
          if(group == 3) { return this.hzPqFaction; }
          if(group == 1) { return this.hzPqMisc; }
+         if(group == 4) { return this.hzPqMission; }
          return this.hzPqAct;
       }
 
@@ -16776,10 +16791,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
 
       // Draws the off-planet pill inside the pinned box.
       // The unit test checks text, visibility, and that the field stays inside the box.
-      private function hzPqDrawOffBadge(boxX:Number, boxY:Number, boxW:Number, boxH:Number) : void
+      private function hzPqDrawOffBadge(boxX:Number, boxY:Number, boxW:Number, boxH:Number, pinLabel:String = null) : void
       {
          if(this.hzPqOffBadge == null) { return; }
-         var label:String = this.hzL("hud.hud_label.off_planet","OFF PLANET");
+         var label:String = pinLabel != null && pinLabel.length > 0 ? pinLabel : this.hzL("hud.hud_label.off_planet","OFF PLANET");
          this.hzPqOffBadge.text = label;
          this.hzPqOffBadge.visible = true;
          this.hzPqOffBadge.alpha = 1;
@@ -16849,7 +16864,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          this.hzPqTrackDist = this.hzT(p,"",320,75,110,12,"sb","acc",0.4,"right");
          this.hzPqTrackObj = this.hzT(p,"",86,96,340,13,"rg","mut");
          var c:int = 0;
-         while(c < 4)
+         while(c < 5)
          {
             this.hzPqCat.push(this.hzT(p,"",16,120,200,11,"sb","acc",1.1));
             c++;
@@ -17046,7 +17061,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var safeH:Number = this.hzPqSafeH();
          var pinName:String = this.hzQName != null ? String(this.hzQName) : "";
          var pinObj:String = this.hzQObjStr != null ? String(this.hzQObjStr) : "";
-         var sig:String = String(this.hzPqMode) + "|" + body + "|" + String(localN) + "|" + dist + "|" + (off ? "1" : "0") + "|" + this.hzPqRaw + "|" + String(this.hzQW) + "|" + String(this.hzPqMax) + "|" + String(safeH) + "|" + lang + "|" + String(this.hzPpBodyType) + "|" + this.hzPpKind + "|" + String(match) + "|" + (this.hz34C("Quests") ? "1" : "0") + "|" + (this.hzPqMain ? "1" : "0") + (this.hzPqFaction ? "1" : "0") + (this.hzPqMisc ? "1" : "0") + (this.hzPqAct ? "1" : "0") + "|" + pinName + "|" + pinObj + "|" + (this.hz27ActOff ? "1" : "0");
+         var sig:String = String(this.hzPqMode) + "|" + body + "|" + String(localN) + "|" + dist + "|" + (off ? "1" : "0") + "|" + this.hzPqRaw + "|" + String(this.hzQW) + "|" + String(this.hzPqMax) + "|" + String(safeH) + "|" + lang + "|" + String(this.hzPpBodyType) + "|" + this.hzPpKind + "|" + String(match) + "|" + (this.hz34C("Quests") ? "1" : "0") + "|" + (this.hzPqMain ? "1" : "0") + (this.hzPqFaction ? "1" : "0") + (this.hzPqMisc ? "1" : "0") + (this.hzPqMission ? "1" : "0") + (this.hzPqAct ? "1" : "0") + "|" + pinName + "|" + pinObj + "|" + (this.hz27ActOff ? "1" : "0");
          if(sig == this.hzPqSig)
          {
             this.hzPqHideClassic(true);
@@ -17111,7 +17126,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var catN:int = 0;
          var rowBase:Number = 36;
          var catBase:Number = 26;
-         var groups:Array = [0,3,1,2];
+         var groups:Array = [0,3,1,4,2];
          var g:int = 0;
          var pending:Array = [];
          while(g < groups.length)
@@ -17178,21 +17193,26 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             ag.endFill();
             this.hzPqTrackName.visible = true;
             this.hzPqTrackName.textColor = 0xF2F7F9;
-            this.hzFitText(this.hzPqTrackName, this.hzUC(String(tracked.name)), off ? w - 176 : w - 168);
-            this.hzPqPlace(this.hzPqTrackName, 26, y + 8, off ? w - 176 : w - 168);
+            var pinBadge:Boolean = off || body.length > 0;
+            this.hzFitText(this.hzPqTrackName, this.hzUC(String(tracked.name)), pinBadge ? w - 176 : w - 168);
+            this.hzPqPlace(this.hzPqTrackName, 26, y + 8, pinBadge ? w - 176 : w - 168);
             if(off)
             {
                this.hzPqTrackDist.visible = false;
                this.hzPqDrawOffBadge(12, y, w - 24, boxH);
             }
-            else if(dist.length > 0)
+            else
             {
-               this.hzPqTrackDist.visible = true;
-               this.hzPqTrackDist.textColor = acc;
-               this.hzFitText(this.hzPqTrackDist, dist, 72);
-               this.hzPqPlace(this.hzPqTrackDist, w - 90, y + 9, 72);
+               if(body.length > 0) { this.hzPqDrawOffBadge(12, y, w - 24, boxH, this.hzUC(body)); }
+               if(dist.length > 0)
+               {
+                  this.hzPqTrackDist.visible = true;
+                  this.hzPqTrackDist.textColor = acc;
+                  this.hzFitText(this.hzPqTrackDist, dist, 72);
+                  this.hzPqPlace(this.hzPqTrackDist, pinBadge ? w - 214 : w - 90, y + 9, 72);
+               }
+               else { this.hzPqTrackDist.visible = false; }
             }
-            else { this.hzPqTrackDist.visible = false; }
             this.hzPqTrackObj.visible = true;
             this.hzPqTrackObj.textColor = 0xB2C0C7;
             this.hzFitText(this.hzPqTrackObj, this.hzPqPinObj(tracked), w - 48);
@@ -17242,8 +17262,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(nFit == 0 || catN >= this.hzPqCat.length) { break; }
             var cat:TextField = TextField(this.hzPqCat[catN]);
             catN++;
-            var gkey:String = int(blk.grp) == 0 ? "hud.hud_label.main" : (int(blk.grp) == 3 ? "hud.hud_label.faction" : (int(blk.grp) == 1 ? "hud.hud_label.misc" : "hud.hud_label.activities"));
-            var gfb:String = int(blk.grp) == 0 ? "MAIN" : (int(blk.grp) == 3 ? "FACTION" : (int(blk.grp) == 1 ? "MISC" : "ACTIVITIES"));
+            var gkey:String = int(blk.grp) == 0 ? "hud.hud_label.main" : (int(blk.grp) == 3 ? "hud.hud_label.faction" : (int(blk.grp) == 1 ? "hud.hud_label.misc" : (int(blk.grp) == 4 ? "hud.hud_label.mission" : "hud.hud_label.activities")));
+            var gfb:String = int(blk.grp) == 0 ? "MAIN" : (int(blk.grp) == 3 ? "FACTION" : (int(blk.grp) == 1 ? "MISC" : (int(blk.grp) == 4 ? "MISSION" : "ACTIVITIES")));
             y += 10;
             cat.visible = true;
             cat.textColor = 0x8E9CA4;
@@ -28613,6 +28633,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(k == "planetquestsfaction") { this.hzPqFaction = isNaN(nv) || nv >= 0.5; this.hzLaidOut = false; return true; }
          if(k == "planetquestsmisc") { this.hzPqMisc = isNaN(nv) || nv >= 0.5; this.hzLaidOut = false; return true; }
          if(k == "planetquestsactivities") { this.hzPqAct = isNaN(nv) || nv >= 0.5; this.hzLaidOut = false; return true; }
+         if(k == "planetquestsmission") { this.hzPqMission = isNaN(nv) || nv >= 0.5; this.hzLaidOut = false; return true; }
          for each(var c:Array in HZ34_CARDS)
          {
             var n:String = String(c[0]).toLowerCase();
@@ -28639,6 +28660,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          o.PlanetQuestsFaction = this.hzPqFaction ? 1 : 0;
          o.PlanetQuestsMisc = this.hzPqMisc ? 1 : 0;
          o.PlanetQuestsActivities = this.hzPqAct ? 1 : 0;
+         o.PlanetQuestsMission = this.hzPqMission ? 1 : 0;
          o.VitalsLayout = this.hz42VL;   // v0.42.0
          o.NameHover = this.hzNameHover == 1 ? 1 : 0;
          o.VitalsBars = this.hzVitalsBars == 1 ? 1 : 0;
@@ -28695,6 +28717,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(p.PlanetQuestsFaction !== undefined) { var pqFc:Boolean = p.PlanetQuestsFaction === true || Number(p.PlanetQuestsFaction) >= 0.5; if(pqFc != this.hzPqFaction) { this.hzPqFaction = pqFc; qd = true; } }
          if(p.PlanetQuestsMisc !== undefined) { var pqMs:Boolean = p.PlanetQuestsMisc === true || Number(p.PlanetQuestsMisc) >= 0.5; if(pqMs != this.hzPqMisc) { this.hzPqMisc = pqMs; qd = true; } }
          if(p.PlanetQuestsActivities !== undefined) { var pqAc:Boolean = p.PlanetQuestsActivities === true || Number(p.PlanetQuestsActivities) >= 0.5; if(pqAc != this.hzPqAct) { this.hzPqAct = pqAc; qd = true; } }
+         if(p.PlanetQuestsMission !== undefined) { var pqMi:Boolean = p.PlanetQuestsMission === true || Number(p.PlanetQuestsMission) >= 0.5; if(pqMi != this.hzPqMission) { this.hzPqMission = pqMi; qd = true; } }
          if(qd || qCmp) { try { this.hzQDraw19(); } catch(eQd:Error) { } this.hzLaidOut = false; }
          if(cd) { this.hz26ChSig = ""; this.hzLaidOut = false; }
          if(sd) { this.hzApplyScale(); }
@@ -28725,6 +28748,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("PlanetQuestsMain=" + (p.PlanetQuestsMain === undefined || Number(p.PlanetQuestsMain) >= 0.5 || p.PlanetQuestsMain === true ? "1" : "0"));
          a.push("PlanetQuestsFaction=" + (p.PlanetQuestsFaction === undefined || Number(p.PlanetQuestsFaction) >= 0.5 || p.PlanetQuestsFaction === true ? "1" : "0"));
          a.push("PlanetQuestsMisc=" + (p.PlanetQuestsMisc === undefined || Number(p.PlanetQuestsMisc) >= 0.5 || p.PlanetQuestsMisc === true ? "1" : "0"));
+         a.push("PlanetQuestsMission=" + (p.PlanetQuestsMission === undefined || Number(p.PlanetQuestsMission) >= 0.5 || p.PlanetQuestsMission === true ? "1" : "0"));
          a.push("PlanetQuestsActivities=" + (p.PlanetQuestsActivities === undefined || Number(p.PlanetQuestsActivities) >= 0.5 || p.PlanetQuestsActivities === true ? "1" : "0"));
       }
       private function hz34ScStr(v:*) : String

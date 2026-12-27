@@ -220,58 +220,63 @@
          this.hzmDraw();
       }
 
+      private function hzmFontProbe(n:String) : Boolean
+      {
+         try
+         {
+            var t:TextField = new TextField();
+            t.embedFonts = true;
+            var tf:TextFormat = new TextFormat(n,20,0xFFFFFF);
+            t.defaultTextFormat = tf;
+            t.text = "WMW";
+            t.setTextFormat(tf);
+            var ok:Boolean = t.textWidth > 8 && t.textHeight > 4;
+            if(ok)
+            {
+               var b:TextField = new TextField();
+               b.embedFonts = true;
+               var bf:TextFormat = new TextFormat("$Horizon_NoSuchFace_x",20,0xFFFFFF);
+               b.defaultTextFormat = bf;
+               b.text = "WMW";
+               b.setTextFormat(bf);
+               if(Math.abs(t.textWidth - b.textWidth) < 0.5 && Math.abs(t.textHeight - b.textHeight) < 0.5) { ok = false; }
+            }
+            return ok;
+         }
+         catch(eProbe:Error)
+         {
+            return false;
+         }
+      }
+
+      // Purpose: resolve the live Scaleform face the same way the Horizon HUD does.
+      // $Horizon_Font is the Horizon HUD face when fonts_horizon is loaded. Otherwise $MAIN_Font.
+      // The device face name is never used: it is not an embedded face and draws tofu.
       private function hzmPickFont() : void
       {
          this.hzmFont = "$MAIN_Font";
-         try
-         {
-            var fonts:Array = Font.enumerateFonts(false);
-            var i:int = 0;
-            while(i < fonts.length)
-            {
-               var nm:String = String(fonts[i].fontName);
-               if(nm == "$Horizon_Font" || nm == "Exo 2" || nm.indexOf("Exo") >= 0)
-               {
-                  this.hzmFont = nm == "Exo 2" ? "Exo 2" : "$Horizon_Font";
-                  return;
-               }
-               i++;
-            }
-         }
-         catch(eFont:Error)
-         {
-         }
+         if(this.hzmFontProbe("$Horizon_Font")) { this.hzmFont = "$Horizon_Font"; }
       }
 
       private function hzmHideVanilla() : void
       {
-         if(this.MissionsList_mc)
-         {
-            this.MissionsList_mc.visible = false;
-         }
-         if(this.MissionInfo_mc)
-         {
-            this.MissionInfo_mc.visible = false;
-         }
-         if(this.TabbedFilterSelection_mc)
-         {
-            this.TabbedFilterSelection_mc.visible = false;
-         }
-         if(this.Vignette_mc)
-         {
-            this.Vignette_mc.visible = false;
-         }
-         if(this.PreviewSceneRect_mc)
-         {
-            this.PreviewSceneRect_mc.visible = false;
-         }
-         if(this.UniversalBackButton_mc)
-         {
-            this.UniversalBackButton_mc.visible = false;
-         }
+         if(this.MissionsList_mc) { this.MissionsList_mc.visible = false; }
+         if(this.MissionInfo_mc) { this.MissionInfo_mc.visible = false; }
+         if(this.TabbedFilterSelection_mc) { this.TabbedFilterSelection_mc.visible = false; }
+         if(this.Vignette_mc) { this.Vignette_mc.visible = false; }
+         if(this.PreviewSceneRect_mc) { this.PreviewSceneRect_mc.visible = false; }
+         if(this.UniversalBackButton_mc) { this.UniversalBackButton_mc.visible = false; }
          if(this.ButtonBar_mc)
          {
+            this.ButtonBar_mc.visible = false;
             this.ButtonBar_mc.alpha = 0;
+         }
+         var i:int = 0;
+         while(i < this.numChildren)
+         {
+            var ch:* = this.getChildAt(i);
+            if(ch != null && String(ch.name) != "HorizonMissionLog_mc") { ch.visible = false; }
+            i++;
          }
       }
 
@@ -922,8 +927,9 @@
       private function hzmText(p:Sprite, txt:String, x:Number, y:Number, w:Number, size:int, col:uint, bold:Boolean) : TextField
       {
          var tf:TextField = new TextField();
-         tf.defaultTextFormat = new TextFormat(this.hzmFont, size, col, bold, false, false, null, null, "left");
-         tf.embedFonts = this.hzmFont.indexOf("$") == 0;
+         var fmt:TextFormat = new TextFormat(this.hzmFont, size, col, bold, false, false, null, null, "left");
+         tf.defaultTextFormat = fmt;
+         tf.embedFonts = true;
          tf.selectable = false;
          tf.mouseEnabled = false;
          tf.x = x;
@@ -931,6 +937,7 @@
          tf.width = w;
          tf.height = size + 10;
          tf.text = txt;
+         tf.setTextFormat(fmt);
          p.addChild(tf);
          return tf;
       }
@@ -963,6 +970,7 @@
          {
             return;
          }
+         this.hzmHideVanilla();
          this.hzmClear(this.hzmRoot);
          var W:Number = 1920;
          var H:Number = 1080;
@@ -1182,8 +1190,8 @@
                   card.graphics.drawRect(0, 0, 4, 34);
                   card.graphics.endFill();
                }
-               this.hzmAttachListIcon(card, q, 10, 3);
-               this.hzmText(card, String(q.sName != null ? q.sName : "").toUpperCase(), 46, 6, 980, int(14 * sc), sel ? 0x101820 : 0xE8F2F5, true);
+               this.hzmAttachListIcon(card, q, 22, 3);
+               this.hzmText(card, String(q.sName != null ? q.sName : "").toUpperCase(), 58, 6, 968, int(14 * sc), sel ? 0x101820 : 0xE8F2F5, true);
                if(row.loc && String(row.loc.planet).length > 0)
                {
                   this.hzmText(card, String(row.loc.planet).toUpperCase(), 980, 8, 250, int(11 * sc), sel ? 0x2A3A44 : 0x8AA0A8, false);

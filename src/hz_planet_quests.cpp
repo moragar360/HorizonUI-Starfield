@@ -65,6 +65,12 @@ namespace hzpq
 		constexpr std::uint8_t kFormLocation = 0x75;
 
 		constexpr std::size_t kQuestFlags = 0x114;
+		// Journal type byte. Verified on Starfield.exe 1.16.244.0: getter RVA 0x4BE8B0
+		// is movzx eax, byte [rcx+0x111]. QuestUtils iType uses the same values:
+		// Activity 0, Main 1, Faction 2, Misc 3, Mission 4. The keyword pointers at
+		// +0x120 only distinguish Main, Misc, and Mission, so they mis-file Faction
+		// and Activity and the F11 category toggles do not match the journal.
+		constexpr std::size_t kQuestJournalType = 0x111;
 		constexpr std::size_t kQuestType = 0x120;
 		constexpr std::size_t kQuestRunBlock = 0x338;
 		constexpr std::size_t kQuestRunByte = 0x32C;
@@ -249,10 +255,18 @@ namespace hzpq
 		// back to the editor id (the "<ID=...>" path), which is how "Misc pointer to ..."
 		// and "Companion - Sarah Morgan" reached the card. This call stops at 47393 and
 		// copies the string before releasing the holder. No editor-id fallback.
+		// The official caller at RVA 0x5E3E30 zero-extends the name word into r8 and
+		// releases holder+8 with 0x34ABA0. TESQuest vtable slot +0x2C0 returns null,
+		// so 47393 fills the holder from the localization fallback: holder+0 is the
+		// name object used for c_str, and holder+8 is the refcounted string.
+		// Releasing holder+0 treats that object pointer as a string and decrements
+		// object-0x20. The planet walk does this for every running quest, which
+		// corrupts the heap MQ_TutorialQuest uses. GetStageDone(ScannerTutorialStage)
+		// then returns false, and the scanner script shows the tutorial on every open.
 		const char* CallQuestName(void* a_quest)
 		{
 			using CtxFn = void* (*)();
-			using ObjFn = void* (*)(void*, void*, std::uint16_t, void*);
+			using ObjFn = void* (*)(void*, void*, std::uint32_t, void*);
 			using RelFn = void (*)(void*);
 			const CtxFn ctxFn = FnOf<CtxFn>(kIdQuestNameCtx);
 			const ObjFn objFn = FnOf<ObjFn>(kIdQuestFullNameObj);
@@ -264,7 +278,7 @@ namespace hzpq
 			__try {
 				void* ctx = ctxFn();
 				REL::Relocation<std::uint16_t*> word{ REL::ID(kIdQuestNameWord) };
-				objFn(a_quest, holder, *word, ctx);
+				objFn(a_quest, holder, static_cast<std::uint32_t>(*word), ctx);
 				void* nameObj = holder[0];
 				if (nameObj) {
 					void** vtbl = *reinterpret_cast<void***>(nameObj);
@@ -277,7 +291,7 @@ namespace hzpq
 				buf[0] = '\0';
 			}
 			__try {
-				relFn(holder);
+				relFn(holder + 1);
 			} __except (EXCEPTION_EXECUTE_HANDLER) {
 			}
 			return buf[0] ? buf : nullptr;
@@ -620,15 +634,16 @@ namespace hzpq
 			return false;
 		}
 
+		// Purpose: Planet Quests group from the journal type byte, matching Mission Log iType.
+		// Inputs: quest form. Outputs: 0 Main, 3 Faction, 1 Misc, 4 Mission, 2 Activity.
+		// The HUD category toggles use these same group numbers.
 		int GroupOf(void* a_quest)
 		{
-			void* type = ReadPtr(a_quest, kQuestType);
-			void* misc = GlobalPtr(kRvaQuestTypeMisc);
-			void* mission = GlobalPtr(kRvaQuestTypeMission);
-			void* mainq = GlobalPtr(kRvaQuestTypeMain);
-			if (type && mainq && type == mainq) return 0;
-			if (type && misc && type == misc) return 1;
-			if (type && mission && type == mission) return 3;
+			const auto journal = ReadU8(a_quest, kQuestJournalType);
+			if (journal == 1) return 0;
+			if (journal == 2) return 3;
+			if (journal == 3) return 1;
+			if (journal == 4) return 4;
 			return 2;
 		}
 
