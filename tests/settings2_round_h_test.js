@@ -198,7 +198,7 @@ expect( /HZ51_MOD_GAP:Number = 10/.test(as),
 const pv = fnText(as, "hz51PvPaint").body;
 expect(/hz51PvDialogue/.test(pv) && /hz51PvScanner/.test(pv) && /hz51PvTheme/.test(pv) && /hz51PvCard/.test(pv) && /hz51PvModule/.test(pv),
 	"7: Live Preview covers Comms, Scanner, Appearance, Cards, and System");
-expect(/ MORE"/.test(fnText(as, "hz51PvDialogue").body) && /Ask about the job/.test(fnText(as, "hz51PvDialogue").body),
+expect(/this\.hzUMore/.test(fnText(as, "hz51PvDialogue").body) && /Ask about the job/.test(fnText(as, "hz51PvDialogue").body),
 	"7: dialogue preview is a mini options card with sample text and the N MORE hint");
 expect(/FLORA/.test(fnText(as, "hz51PvScanner").body),
 	"7: scanner preview is a sample signal row");
