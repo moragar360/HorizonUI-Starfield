@@ -1355,7 +1355,9 @@
       }
 
       // Ship Builder glass card: soft static shadow, raised fill, hairline edge, radius 14.
-      private function hzmPanel(p:Sprite, x:Number, y:Number, w:Number, h:Number) : Sprite
+      // Named hzmGlass so it cannot share a trait with the hzmPanel style color.
+      // Scaleform keeps the slot, and a colliding method makes this.hzmPanel(...) fail movie init.
+      private function hzmGlass(p:Sprite, x:Number, y:Number, w:Number, h:Number) : Sprite
       {
          var s:Sprite = new Sprite();
          var i:int = 0;
@@ -1453,7 +1455,7 @@
          this.hzmRoot.graphics.drawRect(0, 0, W, H);
          this.hzmRoot.graphics.endFill();
 
-         var head:Sprite = this.hzmPanel(this.hzmRoot, 28, 20, 1864, 168);
+         var head:Sprite = this.hzmGlass(this.hzmRoot, 28, 20, 1864, 168);
          head.name = "hzmHeadCard";
          this.hzmText(head, "HORIZON UI", 18, 12, 160, int(12 * sc), this.hzmAccent, true);
          this.hzmText(head, this.hzmT("title", "MISSION LOG"), 150, 8, 320, int(22 * sc), this.hzmTextCol, true);
@@ -1512,7 +1514,7 @@
          this.hzmDrawLocPills(46, 146, sc);
 
          var listW:Number = this.hzmDetailOpen ? 1204 : 1864;
-         var list:Sprite = this.hzmPanel(this.hzmRoot, 28, 204, listW, 800);
+         var list:Sprite = this.hzmGlass(this.hzmRoot, 28, 204, listW, 800);
          list.name = "hzmListPane";
          var listHead:String = this.hzmQuery.length > 0 ? this.hzmT("matches", "MATCHES FOR") + " \"" + this.hzmQuery.toUpperCase() + "\"" : (this.hzmSort == 4 ? this.hzmT("groupedFaction", "GROUPED BY FACTION") : (this.hzmSort == 0 ? this.hzmT("grouped", "GROUPED BY PLANET / SYSTEM") : (this.hzmSort == 3 ? this.hzmT("sortCat", "Category") : this.hzmT("list", "MISSION LIST"))));
          this.hzmText(list, listHead, 16, 10, listW - 180, int(12 * sc), this.hzmMute, true);
@@ -1520,7 +1522,7 @@
 
          if(this.hzmDetailOpen)
          {
-            var detail:Sprite = this.hzmPanel(this.hzmRoot, 1248, 204, 644, 800);
+            var detail:Sprite = this.hzmGlass(this.hzmRoot, 1248, 204, 644, 800);
             detail.name = "hzmDetailPane";
             detail.graphics.beginFill(this.hzmAccent, 1);
             detail.graphics.drawRect(0, 16, 3, 768);

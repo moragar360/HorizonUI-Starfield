@@ -35,8 +35,8 @@ expect(/-replace/.test(build) && !/"[123]", \(Join-Path \$ttfDir "Exo2-/.test(bu
 	"font build ffdec-replaces FontLib ids 10 11 12 16 and keeps Exo 2 ids 1 2 3 unchanged");
 expect(/build_font_coverage\.js/.test(build) && /--check/.test(build) && /-Update/.test(build),
 	"font build checks the committed table against the SWF and can refresh it");
-expect(/as_trait_collision_test\.js/.test(gate) && /dump_abc_traits\.cjs/.test(gate) && /--dir/.test(gate),
-	"pack gate runs the trait test and the compiled ABC check");
+expect(/as_trait_collision_test\.js/.test(gate) && /dump_abc_traits\.cjs/.test(gate) && /verify_compiled_swf\.js/.test(gate) && /--dir/.test(gate),
+	"pack gate runs the trait test, the compiled ABC check, and the JPEXS SWF verify");
 expect(/indexOf\("\/imp\/"\)/.test(trait), "trait test scans imp/ hosts");
 expect(!/C:\\Users\\/.test(swf) && !/l10n_g/.test(swf), "swf_font.js has no personal or l10n_g path");
 expect(/HORIZON_FONT_SWF/.test(swf) && /fonts_horizon\.swf/.test(swf),

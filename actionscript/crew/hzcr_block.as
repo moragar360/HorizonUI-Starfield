@@ -1064,7 +1064,9 @@
       // stroke that sits on the outer bounds, which clipped Crew borders.
 
       // Purpose: Ship Builder glass card. Five static shadow steps at alpha 0.07, radius 14.
-      private function hzcrPanel(p:Sprite, x:Number, y:Number, w:Number, h:Number) : Sprite
+      // Named hzcrGlass so it cannot share a trait with the hzcrPanel style color.
+      // Scaleform keeps the slot, and a colliding method makes this.hzcrPanel(...) fail movie init.
+      private function hzcrGlass(p:Sprite, x:Number, y:Number, w:Number, h:Number) : Sprite
       {
          var s:Sprite = new Sprite();
          var i:int = 0;
@@ -1589,7 +1591,7 @@
          this.hzcrChrome.graphics.endFill();
          // One header card holds the title, search, sort, views, and filters.
          // Loose controls on the backdrop were the Ship Builder mismatch.
-         var head:Sprite = this.hzcrPanel(this.hzcrChrome, 28, 16, W - 56, 176);
+         var head:Sprite = this.hzcrGlass(this.hzcrChrome, 28, 16, W - 56, 176);
          head.name = "hzcrHeadCard";
          this.hzcrHead = head;
          this.hzcrText(head, this.hzcrT("title", "CREW ROSTER"), 18, 10, 420, int(22 * sc), this.hzcrTextCol, true);
@@ -1707,7 +1709,7 @@
          if(this.hzcrListHost == null) { return; }
          this.hzcrClear(this.hzcrListHost);
          var g:Object = this.hzcrListGeom();
-         var left:Sprite = this.hzcrPanel(this.hzcrListHost, 28, Number(g.top), Number(g.leftW), Number(g.listH));
+         var left:Sprite = this.hzcrGlass(this.hzcrListHost, 28, Number(g.top), Number(g.leftW), Number(g.listH));
          left.scrollRect = new Rectangle(0, 0, Number(g.leftW), Number(g.listH));
          left.graphics.beginFill(this.hzcrAccent, 1);
          left.graphics.drawRect(0, 16, 3, Number(g.listH) - 32);
@@ -1809,7 +1811,7 @@
          var g:Object = this.hzcrListGeom();
          var detailW:Number = Number(g.detailW);
          var rightX:Number = Number(g.rightX);
-         var right:Sprite = this.hzcrPanel(this.hzcrDetailHost, rightX, Number(g.top), detailW, Number(g.listH));
+         var right:Sprite = this.hzcrGlass(this.hzcrDetailHost, rightX, Number(g.top), detailW, Number(g.listH));
          right.scrollRect = new Rectangle(0, 0, detailW, Number(g.listH));
          right.graphics.beginFill(this.hzcrAccent, 1);
          right.graphics.drawRect(0, 14, 3, Number(g.listH) - 28);

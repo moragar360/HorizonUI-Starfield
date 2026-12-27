@@ -47,7 +47,7 @@ expect(as.indexOf("scavenge") >= 0 && as.indexOf("kind == \"lift\"") >= 0 && as.
 expect(as.indexOf("hzcrSearchRedraw") >= 0 && as.indexOf("MouseEvent.CLICK, this.hzcrClickSearch") >= 0, "search focuses on click and does not redraw away the control being pressed");
 expect(as.indexOf("hzcrActivatePress") >= 0 && as.indexOf("hzcrMouseActed") >= 0 && as.indexOf("hzcrPressSearch") >= 0, "a Search press activates the control on mouse up and ignores the trailing click");
 expect(as.indexOf("First explicit press focuses Search") >= 0, "Search focuses on the first explicit press");
-expect(as.indexOf("function hzcrPanel") >= 0 && as.indexOf("0.07") >= 0 && as.indexOf("drawRoundRect(0, 0, w, h, 28, 28)") >= 0, "Crew major cards use the radius-14 five-step shadow");
+expect(as.indexOf("function hzcrGlass") >= 0 && as.indexOf("function hzcrPanel") < 0 && as.indexOf("private var hzcrPanel:uint") >= 0 && as.indexOf("0.07") >= 0 && as.indexOf("drawRoundRect(0, 0, w, h, 28, 28)") >= 0, "Crew major cards use the radius-14 five-step shadow");
 expect(as.indexOf("hzcrT(\"sort\", \"SORT\") + \": \"") >= 0, "sort control is labeled SORT: NAME or SORT: ASSIGNMENT");
 expect(as.indexOf("leftW) * 0.18") >= 0 && as.indexOf("skillRoom") >= 0, "Skills column receives the rebalanced roster width");
 expect(as.indexOf("bCurrent") >= 0, "Current Outpost filter uses payload bCurrent");

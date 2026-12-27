@@ -6,7 +6,7 @@
 // Inputs: one movie path, or --dir <folder of packed movies>.
 // Outputs: JSON report on stdout; exit 1 on any collision or a missing movie.
 // Does not decompile. Does not modify the movie.
-// Author: Moragar. Last modified: 2026-11-28.
+// Author: Moragar. Last modified: 2026-12-27.
 "use strict";
 const fs = require("fs");
 const zlib = require("zlib");
@@ -221,7 +221,15 @@ const PACK_MOVIES = [
 	{ file: "hudmessagesmenu.gfx", className: "HUDMessagesMenu", hud: false },
 	{ file: "hudmessagesmenu_lrg.gfx", className: "HUDMessagesMenu", hud: false },
 	{ file: "dialoguemenu.swf", className: "DialogueMenu", hud: false },
-	{ file: "dialoguemenu_lrg.swf", className: "DialogueMenu", hud: false }
+	{ file: "dialoguemenu_lrg.swf", className: "DialogueMenu", hud: false },
+	{ file: "scopemenu.swf", className: "ScopeMenu", hud: false },
+	{ file: "scopemenu_lrg.swf", className: "ScopeMenu", hud: false },
+	{ file: "missionmenu.swf", className: "MissionMenu", hud: false },
+	{ file: "missionmenu_lrg.swf", className: "MissionMenu", hud: false },
+	{ file: "shipcrewmenu.swf", className: "ShipCrewMenu", hud: false },
+	{ file: "shipcrewmenu_lrg.swf", className: "ShipCrewMenu", hud: false },
+	{ file: "shipcrewassignmenu.swf", className: "ShipCrewAssignMenu", hud: false },
+	{ file: "shipcrewassignmenu_lrg.swf", className: "ShipCrewAssignMenu", hud: false }
 ];
 
 function classesIn(file) {

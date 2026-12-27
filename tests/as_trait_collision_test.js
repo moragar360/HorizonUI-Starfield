@@ -149,8 +149,10 @@ if (require.main === module) {
 	expect(files.some((p) => /hzc_block\.as$/.test(p.replace(/\\/g, "/")))
 		&& files.some((p) => /hzd_block\.as$/.test(p.replace(/\\/g, "/")))
 		&& files.some((p) => /hzs_block\.as$/.test(p.replace(/\\/g, "/")))
-		&& files.some((p) => /hzq_main\.as$/.test(p.replace(/\\/g, "/"))),
-		"scan includes comms, dialogue, scanner, and quick-menu hosts");
+		&& files.some((p) => /hzq_main\.as$/.test(p.replace(/\\/g, "/")))
+		&& files.some((p) => /hzm_block\.as$/.test(p.replace(/\\/g, "/")))
+		&& files.some((p) => /hzcr_block\.as$/.test(p.replace(/\\/g, "/"))),
+		"scan includes comms, dialogue, scanner, quick-menu, Mission Log, and Crew hosts");
 	expect(files.some((p) => p.replace(/\\/g, "/").indexOf("/imp/") >= 0),
 		"scan includes imp/ hosts the pack compiles");
 
@@ -162,7 +164,10 @@ if (require.main === module) {
 		{ name: "Dialogue", rel: ["actionscript/comms/hzd_block.as"] },
 		{ name: "Scanner", rel: ["actionscript/scanner/hzs_block.as"] },
 		{ name: "Quick Menu", rel: ["actionscript/favorites/hzq_main.as", "actionscript/favorites/hzq37_reader.as"] },
-		{ name: "Scope", rel: ["actionscript/scope/hzp_main.as", "actionscript/scope/hzp37_reader.as"] }
+		{ name: "Scope", rel: ["actionscript/scope/hzp_main.as", "actionscript/scope/hzp37_reader.as"] },
+		{ name: "Mission Log", rel: ["actionscript/missionlog/hzm_block.as"] },
+		{ name: "Crew Roster", rel: ["actionscript/crew/hzcr_block.as"] },
+		{ name: "Crew Assign", rel: ["actionscript/crew/hzca_block.as"] }
 	];
 
 	for (const abs of files) {

@@ -1,6 +1,7 @@
 # Purpose: mandatory pack gate. Runs the ActionScript trait-collision test
-# (live sources and imp/ hosts) and the compiled-ABC check on the packed HUD
-# and menu movies. Any hit fails the pack. The movies are the files the pack
+# (live sources and imp/ hosts), the compiled-ABC check, and the JPEXS
+# decompile / class / method integrity check on the packed HUD and menu
+# movies. Any hit fails the pack. The movies are the files the pack
 # compiled, not the .as sources.
 # Inputs: -MovieDir of packed hudmenu / favorites / scanner / comms / dialogue
 # movies. -RequireMovies fails when that directory is missing.
@@ -31,5 +32,6 @@ if ($RequireMovies -or $MovieDir) {
         throw "packed HUD/menus movie directory is required; the pack cannot ship without the compiled ABC check"
     }
     Run-Node @((Join-Path $PSScriptRoot "dump_abc_traits.cjs"), "--dir", $MovieDir)
+    Run-Node @((Join-Path $PSScriptRoot "verify_compiled_swf.js"), "--dir", $MovieDir)
 }
 Write-Output "PACK GATE OK"
