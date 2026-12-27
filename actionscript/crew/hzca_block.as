@@ -1,4 +1,4 @@
-      // ===================== Horizon UI Crew Assign (0.45.0 Phase 1.2) =====================
+      // ===================== Horizon UI Crew Assign (0.45.0 Phase 1.3) =====================
       // Spliced into vanilla ShipCrewAssignMenu (shipcrewassignmenu.swf / _lrg, game 1.16.244).
       // Native AssignmentCategoryA, capacity checks, ConfirmFunc, and
       // ShipCrewAssignMenu_Assign / ShipCrewAssignMenu_Unassign stay on the host.
@@ -20,6 +20,7 @@
       private var hzcaRows:Array = null;
       private var hzcaCats:Array = null;
       private var hzcaSel:int = 0;
+      private var hzcaConfirmLock:Boolean = false;
       private var hzcaSX:Number = 0;
       private var hzcaSY:Number = 0;
       private var hzcaSW:Number = 1920;
@@ -89,7 +90,44 @@
          addChild(this.hzcaRoot);
          this.hzcaHideVanilla();
          addEventListener(Event.REMOVED_FROM_STAGE, this.hzcaOnGone);
+         addEventListener(Event.ADDED_TO_STAGE, this.hzcaOnAdded);
+         this.hzcaBindStage();
          this.hzcaDraw();
+      }
+
+      private function hzcaOnAdded(e:Event) : void
+      {
+         this.hzcaBindStage();
+         if(this.hzcaOn) { this.hzcaDraw(); }
+      }
+
+      // Purpose: stage mouse-up still reaches the menu when a child misses the hit.
+      // Confirm uses the same validated path as Enter.
+      private function hzcaBindStage() : void
+      {
+         if(stage == null) { return; }
+         stage.addEventListener(MouseEvent.MOUSE_UP, this.hzcaOnStageUp);
+      }
+
+      private function hzcaOnStageUp(e:MouseEvent) : void
+      {
+         if(!this.hzcaOn || this.hzcaRoot == null) { return; }
+         var btn:* = this.hzcaFind(this.hzcaRoot, "hzcaConfirmBtn");
+         if(btn != null && btn.hitTestPoint(e.stageX, e.stageY, true)) { this.hzcaClickConfirm(e); }
+      }
+
+      private function hzcaFind(node:*, name:String) : *
+      {
+         if(node == null) { return null; }
+         if(String(node.name) == name) { return node; }
+         var i:int = 0;
+         while(node.numChildren != null && i < node.numChildren)
+         {
+            var hit:* = this.hzcaFind(node.getChildAt(i), name);
+            if(hit != null) { return hit; }
+            i++;
+         }
+         return null;
       }
 
       private function hzcaOnGone(e:Event) : void { this.hzcaDrop(); }
@@ -97,6 +135,8 @@
       private function hzcaDrop() : void
       {
          removeEventListener(Event.REMOVED_FROM_STAGE, this.hzcaOnGone);
+         removeEventListener(Event.ADDED_TO_STAGE, this.hzcaOnAdded);
+         if(stage != null) { stage.removeEventListener(MouseEvent.MOUSE_UP, this.hzcaOnStageUp); }
          if(this.hzcaRoot && this.hzcaRoot.parent) { this.hzcaRoot.parent.removeChild(this.hzcaRoot); }
          this.hzcaRoot = null;
          this.hzcaOn = false;
@@ -116,6 +156,12 @@
             this.PopupUnassign_mc.alpha = 0;
             this.PopupUnassign_mc.mouseEnabled = false;
             this.PopupUnassign_mc.mouseChildren = false;
+         }
+         // Show() leaves the native popup visible. Keep the Horizon card above it so
+         // Confirm receives the mouse. Enter already reached the Horizon path.
+         if(this.hzcaRoot != null && this.hzcaRoot.parent == this)
+         {
+            this.setChildIndex(this.hzcaRoot, this.numChildren - 1);
          }
          var i:int = 0;
          while(i < this.numChildren)
@@ -292,6 +338,7 @@
          this.hzcaRoot.graphics.clear();
          var assignOn:Boolean = this.PopupAssign_mc != null && this.PopupAssign_mc.visible;
          var unassignOn:Boolean = this.PopupUnassign_mc != null && this.PopupUnassign_mc.visible;
+         this.hzcaConfirmLock = false;
          if(!assignOn && !unassignOn) { return; }
          this.hzcaRoot.graphics.beginFill(0x000000, 0.45);
          this.hzcaRoot.graphics.drawRect(0, 0, this.hzcaSW, this.hzcaSH);
@@ -310,7 +357,7 @@
          var cardX:Number = (this.hzcaSW - cardW) / 2;
          var cardY:Number = (this.hzcaSH - cardH) / 2;
          var card:Sprite = new Sprite();
-         card.graphics.lineStyle(1, this.hzcaAccent, 0.9);
+         card.graphics.lineStyle(1, this.hzcaBorder != this.hzcaAccent ? this.hzcaBorder : 0x22292E, 0.9);
          card.graphics.beginFill(this.hzcaCard, this.hzcaCardA);
          card.graphics.drawRoundRect(0, 0, cardW, cardH, 10, 10);
          card.graphics.endFill();
@@ -342,8 +389,8 @@
                var d:Object = this.hzcaRows[i];
                var sel:Boolean = i == this.hzcaSel;
                var row:Sprite = new Sprite();
-               row.graphics.lineStyle(1, sel ? this.hzcaAccent : this.hzcaBorder, 0.9);
-               row.graphics.beginFill(sel ? this.hzcaSelBg : this.hzcaPanel, sel ? 0.88 : 0.95);
+               row.graphics.lineStyle(1, sel ? this.hzcaAccent : (this.hzcaBorder != this.hzcaAccent ? this.hzcaBorder : 0x22292E), 0.9);
+               row.graphics.beginFill(sel ? 0x142D33 : this.hzcaPanel, sel ? 0.96 : 0.95);
                row.graphics.drawRoundRect(0, 0, cardW - 48, 46, 6, 6);
                row.graphics.endFill();
                row.x = 24;
@@ -351,7 +398,7 @@
                row.name = "dest" + i;
                row.buttonMode = true;
                row.mouseChildren = false;
-               row.addEventListener(MouseEvent.MOUSE_DOWN, this.hzcaClickRow);
+               row.addEventListener(MouseEvent.CLICK, this.hzcaClickRow);
                card.addChild(row);
                this.hzcaIcon(row, this.hzcaDestKind(d), 8, 10, 24, sel ? this.hzcaTextCol : this.hzcaAccent);
                var slots:String = "";
@@ -381,20 +428,25 @@
             }
          }
          var ok:Sprite = new Sprite();
+         ok.name = "hzcaConfirmBtn";
          ok.graphics.lineStyle(1, this.hzcaAccent, confirmOn ? 1 : 0.4);
          ok.graphics.beginFill(this.hzcaAccent, confirmOn ? 0.25 : 0.08);
          ok.graphics.drawRoundRect(0, 0, 140, 32, 6, 6);
          ok.graphics.endFill();
          ok.x = cardW - 312;
          ok.y = cardH - 48;
-         ok.buttonMode = confirmOn;
+         ok.buttonMode = true;
          ok.mouseChildren = false;
-         ok.mouseEnabled = confirmOn;
-         if(confirmOn) { ok.addEventListener(MouseEvent.MOUSE_DOWN, this.hzcaClickConfirm); }
+         // Stay hittable when blocked. The click uses the same validated path as Enter,
+         // which returns without assigning when the destination is not allowed.
+         ok.mouseEnabled = true;
+         ok.addEventListener(MouseEvent.CLICK, this.hzcaClickConfirm);
+         ok.addEventListener(MouseEvent.MOUSE_UP, this.hzcaClickConfirm);
          card.addChild(ok);
          this.hzcaText(ok, this.hzcaT("confirm", "CONFIRM"), 16, 6, 110, 13, this.hzcaTextCol, true);
          var cancel:Sprite = new Sprite();
-         cancel.graphics.lineStyle(1, this.hzcaBorder, 0.9);
+         cancel.name = "hzcaCancelBtn";
+         cancel.graphics.lineStyle(1, this.hzcaBorder != this.hzcaAccent ? this.hzcaBorder : 0x22292E, 0.9);
          cancel.graphics.beginFill(this.hzcaCard, 0.9);
          cancel.graphics.drawRoundRect(0, 0, 140, 32, 6, 6);
          cancel.graphics.endFill();
@@ -402,10 +454,10 @@
          cancel.y = cardH - 48;
          cancel.buttonMode = true;
          cancel.mouseChildren = false;
-         cancel.addEventListener(MouseEvent.MOUSE_DOWN, this.hzcaClickCancel);
+         cancel.addEventListener(MouseEvent.CLICK, this.hzcaClickCancel);
          card.addChild(cancel);
          this.hzcaText(cancel, this.hzcaT("cancel", "CANCEL"), 16, 6, 110, 13, this.hzcaTextCol, true);
-         this.hzcaText(card, this.hzcaT("confirmHint", "A / ENTER  CONFIRM") + "    " + this.hzcaT("cancelHint", "B / ESC  CANCEL"), 24, cardH - 46, 220, 11, this.hzcaMute, false);
+         this.hzcaText(card, this.hzcaT("confirmHint", "A / ENTER  CONFIRM") + "    " + this.hzcaT("cancelHint", "B / ESC  CANCEL"), 24, cardH - 78, 280, 11, this.hzcaMute, false);
       }
 
       // Purpose: same capacity rule as ShipCrewAssignMenu.onAssignConfirm.
@@ -443,15 +495,18 @@
       // Purpose: confirm through the native popup functions. Does not dispatch assign events itself.
       private function hzcaClickConfirm(e:MouseEvent) : void
       {
+         // CLICK and MOUSE_UP can both arrive for one press. Confirm once.
+         if(this.hzcaConfirmLock) { return; }
+         this.hzcaConfirmLock = true;
          if(this.PopupUnassign_mc != null && this.PopupUnassign_mc.visible)
          {
             if(this.PopupUnassign_mc.ConfirmFunc != null) { this.PopupUnassign_mc.ConfirmFunc(); }
             return;
          }
-         if(this.hzcaAssignBlocked()) { return; }
-         if(!this.hzcaSyncNative()) { return; }
-         if(this.PopupAssign_mc == null || this.PopupAssign_mc.ConfirmFunc == null) { return; }
-         if(this.PopupAssign_mc.SelectedEntry == null) { return; }
+         if(this.hzcaAssignBlocked()) { this.hzcaConfirmLock = false; return; }
+         if(!this.hzcaSyncNative()) { this.hzcaConfirmLock = false; return; }
+         if(this.PopupAssign_mc == null || this.PopupAssign_mc.ConfirmFunc == null) { this.hzcaConfirmLock = false; return; }
+         if(this.PopupAssign_mc.SelectedEntry == null) { this.hzcaConfirmLock = false; return; }
          this.PopupAssign_mc.ConfirmFunc();
       }
 

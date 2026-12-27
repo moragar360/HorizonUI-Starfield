@@ -40,6 +40,9 @@ expect(as.indexOf("globalToLocal") >= 0, "crew overlay fits the live stage");
 expect(as.indexOf("colName") >= 0 && as.indexOf("colAssign") >= 0 && as.indexOf("colSkills") >= 0, "roster shows Name, Assignment, and Skills columns");
 expect(asBody.indexOf("ENTER_FRAME") < 0 && asBody.indexOf("setInterval") < 0 && asBody.indexOf("setTimeout") < 0, "Crew block has no ENTER_FRAME, setInterval, or setTimeout");
 expect(as.indexOf("scrollRect") >= 0 && as.indexOf("hzcrSkillWell") >= 0 && as.indexOf("hzcrSkillKind") >= 0, "skill icons are clamped in a well with a fallback category mark");
+expect(as.indexOf("Phase 1.3") >= 0 && as.indexOf("0x142D33") >= 0 && as.indexOf("function hzcrEdge") >= 0, "Phase 1.3 restores a neutral edge and a dark selected row");
+expect(as.indexOf("scavenge") >= 0 && as.indexOf("kind == \"lift\"") >= 0 && as.indexOf("kind == \"astro\"") >= 0 && as.indexOf("kind == \"demo\"") >= 0, "Scavenging, Weight Lifting, Astrodynamics, and Demolitions have distinct marks");
+expect(as.indexOf("hzcrSearchRedraw") >= 0 && as.indexOf("MouseEvent.CLICK, this.hzcrClickSearch") >= 0, "search focuses on click and does not redraw away the control being pressed");
 expect(as.indexOf("bCurrent") >= 0, "Current Outpost filter uses payload bCurrent");
 expect(as.indexOf("kPlayerTeammate") < 0, "overlay does not label a follower from an unverified handle");
 expect(as.indexOf("%") < 0 || as.indexOf("toFixed") < 0, "overlay does not invent skill percentages");
@@ -51,6 +54,7 @@ expect(splice.indexOf("this.hzcrBoot();") >= 0 && splice.indexOf("Register3DScen
 const asg = rd("actionscript/crew/hzca_block.as");
 expect(asg.indexOf("uHandle") >= 0 && asg.indexOf("hzcaAlready") >= 0, "assign confirm syncs by handle and blocks the current assignment");
 expect(asg.indexOf("alreadyAssigned") >= 0, "assign popup labels Already Assigned");
+expect(asg.indexOf("hzcaConfirmBtn") >= 0 && asg.indexOf("hzcaClickConfirm") >= 0 && asg.indexOf("setChildIndex") >= 0, "Assign Confirm mouse uses the same validated path as Enter");
 expect(splice.indexOf("hzcaBoot") >= 0 && splice.indexOf("shipcrewassignmenu") >= 0, "splice also builds the Horizon assign popup");
 expect(splice.indexOf("hzcrTakeCrew") >= 0 && splice.indexOf("hzcrProcess") >= 0 && splice.indexOf("hzcrDrop") >= 0, "splice hooks payload, input, and close");
 
