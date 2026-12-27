@@ -3799,6 +3799,22 @@ namespace HZ
 				if (PushCachedMenuStyle(menuNow.get(), "hzcrSetStyle", "crew"))
 					g_crewStylePend.store(false, std::memory_order_release);
 			}
+			// Search and filter timings are recorded by the movie. Log a changed
+			// profile on the existing AdvanceFrame so a slow keystroke is visible.
+			if (menuNow->menuObj.HasMember("hzcrProfile")) {
+				GValue prof;
+				try {
+					if (menuNow->menuObj.Invoke("hzcrProfile", &prof, nullptr, 0) && prof.IsString() && prof.GetString()) {
+						static std::string s_crewProf;
+						const char* text = prof.GetString();
+						if (s_crewProf != text) {
+							s_crewProf = text;
+							if (s_crewProf.rfind("search=", 0) == 0 || s_crewProf.rfind("filter=", 0) == 0 || s_crewProf.rfind("view=", 0) == 0 || s_crewProf.rfind("select=", 0) == 0)
+								REX::INFO("crew: profile {}", s_crewProf);
+						}
+					}
+				} catch (...) {}
+			}
 		} else if (!uiNow || !uiNow->IsMenuOpen("ShipCrewMenu")) {
 			g_crewSearch.store(false, std::memory_order_release);
 		}

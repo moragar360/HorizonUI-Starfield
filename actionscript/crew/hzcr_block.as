@@ -1,4 +1,4 @@
-      // ===================== Horizon UI Crew Roster (0.45.0 Phase 1.3) =====================
+      // ===================== Horizon UI Crew Roster (0.45.0 Unified Ship Builder Step 2) =====================
       // Spliced into vanilla ShipCrewMenu (shipcrewmenu.swf / _lrg, game 1.16.244).
       // Vanilla providers, OpenAssignMenu, ViewedItem, and SkillPatches stay.
       // PreviewSceneRect_mc stays registered and hidden. No 3D placement or frame work.
@@ -9,6 +9,10 @@
       private var hzcrOn:Boolean = false;
       private var hzcrRoot:Sprite = null;
       private var hzcrChrome:Sprite = null;
+      private var hzcrHead:Sprite = null;
+      private var hzcrSearchTf:TextField = null;
+      private var hzcrSearchCaret:Sprite = null;
+      private var hzcrSearchPaintOn:Boolean = false;
       private var hzcrListHost:Sprite = null;
       private var hzcrDetailHost:Sprite = null;
       private var hzcrCrew:Array = null;
@@ -205,7 +209,7 @@
                this.hzcrQuery = this.hzcrQuery.substr(0, this.hzcrQuery.length - 1);
                this.hzcrApply();
                this.hzcrPaintList();
-               this.hzcrPaintSearch();
+               this.hzcrSearchSync();
             }
             this.hzcrNote("search", t0);
             return;
@@ -216,7 +220,7 @@
             this.hzcrQuery += code.charAt(3);
             this.hzcrApply();
             this.hzcrPaintList();
-            this.hzcrPaintSearch();
+            this.hzcrSearchSync();
             this.hzcrNote("search", t0);
          }
       }
@@ -790,7 +794,7 @@
                   this.hzcrQuery = this.hzcrQuery.substr(0, this.hzcrQuery.length - 1);
                   this.hzcrApply();
                   this.hzcrPaintList();
-                  this.hzcrPaintSearch();
+                  this.hzcrSearchSync();
                }
                return;
             }
@@ -804,7 +808,7 @@
                this.hzcrQuery += String.fromCharCode(e.charCode);
                this.hzcrApply();
                this.hzcrPaintList();
-               this.hzcrPaintSearch();
+               this.hzcrSearchSync();
             }
             return;
          }
@@ -833,7 +837,7 @@
       private function hzcrNamedControl(name:String) : Boolean
       {
          if(name == null || name.length == 0) { return false; }
-         if(name == "hzcrSearchBox" || name == "hzcrAssignBtn" || name == "hzcrUnassignBtn" || name == "hzcrFoldBtn") { return true; }
+         if(name == "hzcrSearchBox" || name == "hzcrAssignBtn" || name == "hzcrUnassignBtn" || name == "hzcrFoldBtn" || name == "hzcrSortBtn") { return true; }
          if(name.indexOf("mode") == 0 || name.indexOf("filt") == 0 || name.indexOf("row") == 0) { return true; }
          return false;
       }
@@ -1314,12 +1318,36 @@
          return "skill";
       }
 
+      // Purpose: a skill slot is drawable only when the game gave it a name.
+      // Empty slots produced a ghost chip with a fallback icon and blank rank pips.
+      private function hzcrSkillOk(sk:Object) : Boolean
+      {
+         if(sk == null || sk.sName == null) { return false; }
+         var n:String = String(sk.sName);
+         while(n.length > 0 && (n.charAt(0) == " " || n.charAt(n.length - 1) == " "))
+         {
+            if(n.charAt(0) == " ") { n = n.substr(1); }
+            else { n = n.substr(0, n.length - 1); }
+         }
+         return n.length > 0;
+      }
+
       private function hzcrSkillWell(p:Sprite, sk:Object, x:Number, y:Number, well:Number, active:Boolean) : void
       {
-         var box:Sprite = this.hzcrBox(p, x, y, well, well, this.hzcrPanel, 0.95, active ? this.hzcrAccent : this.hzcrEdge(), active ? 0.9 : 0.55);
+         // A plain well, not the shadowed panel helper. The shadow and the old gold
+         // active outline were clipped by the row and read as broken icon borders.
+         var box:Sprite = new Sprite();
          box.mouseEnabled = false;
          box.mouseChildren = false;
-         this.hzcrIcon(box, this.hzcrSkillKind(sk), 3, 3, well - 6, active ? this.hzcrAccent : this.hzcrMute);
+         box.graphics.beginFill(this.hzcrPanel, 0.95);
+         box.graphics.drawRoundRect(0, 0, well, well, 6, 6);
+         box.graphics.endFill();
+         box.graphics.lineStyle(1, this.hzcrEdge(), 0.7);
+         box.graphics.drawRoundRect(1, 1, well - 2, well - 2, 5, 5);
+         box.x = x;
+         box.y = y;
+         p.addChild(box);
+         this.hzcrIcon(box, this.hzcrSkillKind(sk), 4, 4, well - 8, active ? this.hzcrAccent : this.hzcrMute);
       }
 
       private function hzcrRankDots(p:Sprite, rank:int, x:Number, y:Number, active:Boolean) : void
@@ -1417,68 +1445,111 @@
       private function hzcrPaintChrome() : void
       {
          this.hzcrClear(this.hzcrChrome);
+         this.hzcrHead = null;
+         this.hzcrSearchTf = null;
+         this.hzcrSearchCaret = null;
          this.hzcrModeBtns = [];
          this.hzcrFiltBtns = [];
          var W:Number = this.hzcrSW;
          var H:Number = this.hzcrSH;
          var sc:Number = HZCR_LRG ? 1.07 : 1;
-         var m:Number = 28;
          this.hzcrChrome.graphics.beginFill(0x05080C, 1);
          this.hzcrChrome.graphics.drawRect(0, 0, W, H);
          this.hzcrChrome.graphics.endFill();
-         this.hzcrText(this.hzcrChrome, this.hzcrT("title", "CREW ROSTER"), m, 14, 520, int(22 * sc), this.hzcrAccent, true);
-         this.hzcrText(this.hzcrChrome, this.hzcrSummary(), m, 42, W - 80, int(12 * sc), this.hzcrMute, false);
+         // One header card holds the title, search, sort, views, and filters.
+         // Loose controls on the backdrop were the Ship Builder mismatch.
+         var head:Sprite = this.hzcrBox(this.hzcrChrome, 28, 16, W - 56, 176, this.hzcrCard, this.hzcrCardA, this.hzcrEdge(), 0.9);
+         head.name = "hzcrHeadCard";
+         this.hzcrHead = head;
+         this.hzcrText(head, this.hzcrT("title", "CREW ROSTER"), 18, 10, 420, int(22 * sc), this.hzcrTextCol, true);
+         this.hzcrText(head, this.hzcrSummary(), 18, 38, W - 120, int(12 * sc), this.hzcrMute, false);
 
          var modes:Array = [this.hzcrT("viewRoster", "ROSTER"), this.hzcrT("viewBoard", "BOARD"), this.hzcrT("viewMatrix", "MATRIX")];
          var kinds:Array = ["roster", "board", "matrix"];
-         var mx:Number = m;
+         var mx:Number = 18;
          var i:int = 0;
          while(i < modes.length)
          {
             var on:Boolean = this.hzcrMode == i;
-            var mb:Sprite = this.hzcrBtn(this.hzcrChrome, mx, 68, 132, 30, this.hzcrCard, this.hzcrCardA, on ? this.hzcrAccent : this.hzcrEdge(), 0.9);
-            this.hzcrIcon(mb, String(kinds[i]), 8, 5, 20, on ? this.hzcrAccent : this.hzcrTextCol);
-            this.hzcrText(mb, String(modes[i]), 32, 6, 92, 12, this.hzcrTextCol, on);
+            var mb:Sprite = this.hzcrBtn(head, mx, 104, 128, 28, on ? this.hzcrAccent : 0x101820, on ? 0.22 : 0.95, on ? this.hzcrAccent : this.hzcrEdge(), 0.9);
+            this.hzcrIcon(mb, String(kinds[i]), 8, 4, 20, on ? this.hzcrAccent : this.hzcrTextCol);
+            this.hzcrText(mb, String(modes[i]), 32, 5, 88, 12, this.hzcrTextCol, on);
             mb.name = "mode" + i;
             mb.addEventListener(MouseEvent.CLICK, this.hzcrClickMode);
             this.hzcrModeBtns.push(mb);
-            mx += 140;
+            mx += 136;
             i++;
          }
 
          var filts:Array = [this.hzcrT("filtAll", "ALL"), this.hzcrT("filtShip", "SHIP"), this.hzcrT("filtCurrent", "CURRENT OUTPOST"), this.hzcrT("filtOutpost", "OUTPOST"), this.hzcrT("filtUnassigned", "UNASSIGNED")];
-         var fk:Array = ["roster", "ship", "outpost", "outpost", "unassigned"];
-         var fx:Number = m;
+         var fx:Number = 18;
          var f:int = 0;
          while(f < filts.length)
          {
-            var fw:Number = 36 + String(filts[f]).length * 8;
+            var fw:Number = 28 + String(filts[f]).length * 8;
             var fon:Boolean = this.hzcrFilt == f;
-            var fb:Sprite = this.hzcrBtn(this.hzcrChrome, fx, 106, fw, 26, this.hzcrCard, this.hzcrCardA, fon ? this.hzcrAccent : this.hzcrEdge(), 0.9);
-            this.hzcrIcon(fb, String(fk[f]), 4, 3, 18, fon ? this.hzcrAccent : this.hzcrMute);
-            this.hzcrText(fb, String(filts[f]), 24, 4, fw - 28, 11, this.hzcrTextCol, fon);
+            var fb:Sprite = this.hzcrBtn(head, fx, 140, fw, 26, fon ? this.hzcrAccent : 0x101820, fon ? 0.22 : 0.95, fon ? this.hzcrAccent : this.hzcrEdge(), 0.9);
+            this.hzcrText(fb, String(filts[f]), 10, 4, fw - 16, 11, this.hzcrTextCol, fon);
             fb.name = "filt" + f;
             fb.addEventListener(MouseEvent.CLICK, this.hzcrClickFilt);
             this.hzcrFiltBtns.push(fb);
             fx += fw + 8;
             f++;
          }
+         var sortLab:String = this.hzcrSort == 1 ? this.hzcrT("colAssign", "ASSIGNMENT") : this.hzcrT("colName", "NAME");
+         var sortBtn:Sprite = this.hzcrBtn(head, W - 56 - 210, 62, 192, 34, 0x101820, 0.95, this.hzcrEdge(), 0.9);
+         sortBtn.name = "hzcrSortBtn";
+         this.hzcrText(sortBtn, sortLab, 12, 8, 168, 12, this.hzcrTextCol, false);
+         sortBtn.addEventListener(MouseEvent.CLICK, this.hzcrClickSort);
          this.hzcrPaintSearch();
-         this.hzcrText(this.hzcrChrome, this.hzcrT("hint", "ASSIGN opens the Horizon popup. 1 2 3 or Y switches views. BACK closes."), m, H - 32, 1100, 12, this.hzcrMute, false);
+         this.hzcrText(this.hzcrChrome, this.hzcrT("hint", "ASSIGN opens the Horizon popup. 1 2 3 or Y switches views. BACK closes."), 28, H - 32, 1100, 12, this.hzcrMute, false);
+      }
+
+      // Purpose: update the search label and caret without rebuilding the header.
+      // A full search rebuild on every keystroke was the slow, awkward typing path.
+      private function hzcrSearchSync() : void
+      {
+         if(this.hzcrSearchTf == null || this.hzcrSearchPaintOn != this.hzcrSearchOn)
+         {
+            this.hzcrPaintSearch();
+            return;
+         }
+         var shown:String = this.hzcrQuery.length > 0 ? this.hzcrQuery : (this.hzcrSearchOn ? "" : this.hzcrT("search", "Search crew, skills, assignments..."));
+         this.hzcrSearchTf.text = shown;
+         this.hzcrSearchTf.setTextFormat(new TextFormat(this.hzcrFont, 13, this.hzcrSearchOn || this.hzcrQuery.length > 0 ? this.hzcrTextCol : this.hzcrMute, false));
+         if(this.hzcrSearchCaret != null)
+         {
+            this.hzcrSearchCaret.visible = this.hzcrSearchOn;
+            this.hzcrSearchCaret.x = 36 + Math.min(400, this.hzcrSearchTf.textWidth + 2);
+         }
       }
 
       private function hzcrPaintSearch() : void
       {
-         if(this.hzcrChrome == null) { return; }
-         var old:* = this.hzcrChrome.getChildByName("hzcrSearchBox");
-         if(old != null) { this.hzcrChrome.removeChild(old); }
-         var search:Sprite = this.hzcrBtn(this.hzcrChrome, 28, 142, 460, 32, 0x0E1419, 1, this.hzcrSearchOn ? this.hzcrAccent : this.hzcrEdge(), 1);
+         if(this.hzcrHead == null) { return; }
+         var old:* = this.hzcrHead.getChildByName("hzcrSearchBox");
+         if(old != null) { this.hzcrHead.removeChild(old); }
+         var search:Sprite = this.hzcrBtn(this.hzcrHead, 18, 62, 520, 34, 0x0E1419, 1, this.hzcrSearchOn ? this.hzcrAccent : this.hzcrEdge(), 1);
          search.name = "hzcrSearchBox";
          search.addEventListener(MouseEvent.CLICK, this.hzcrClickSearch);
-         this.hzcrIcon(search, "search", 8, 6, 20, this.hzcrSearchOn ? this.hzcrAccent : this.hzcrMute);
-         var shown:String = this.hzcrQuery.length > 0 ? this.hzcrQuery : this.hzcrT("search", "Search crew, skills, assignments...");
-         if(this.hzcrSearchOn) { shown = (this.hzcrQuery.length > 0 ? this.hzcrQuery : "") + "|"; }
-         this.hzcrText(search, shown, 34, 6, 414, 13, this.hzcrSearchOn || this.hzcrQuery.length > 0 ? this.hzcrTextCol : this.hzcrMute, false);
+         this.hzcrIcon(search, "search", 8, 7, 20, this.hzcrSearchOn ? this.hzcrAccent : this.hzcrMute);
+         var shown:String = this.hzcrQuery.length > 0 ? this.hzcrQuery : (this.hzcrSearchOn ? "" : this.hzcrT("search", "Search crew, skills, assignments..."));
+         this.hzcrSearchTf = this.hzcrText(search, shown, 34, 7, 430, 13, this.hzcrSearchOn || this.hzcrQuery.length > 0 ? this.hzcrTextCol : this.hzcrMute, false);
+         var caret:Sprite = new Sprite();
+         caret.mouseEnabled = false;
+         caret.graphics.beginFill(this.hzcrAccent, 1);
+         caret.graphics.drawRect(0, 0, 2, 18);
+         caret.graphics.endFill();
+         caret.x = 36 + Math.min(400, this.hzcrSearchTf.textWidth + 2);
+         caret.y = 8;
+         caret.visible = this.hzcrSearchOn;
+         search.addChild(caret);
+         this.hzcrSearchCaret = caret;
+         var key:Sprite = this.hzcrBox(search, 482, 5, 28, 24, 0x101820, 1, this.hzcrEdge(), 0.9);
+         key.mouseEnabled = false;
+         key.mouseChildren = false;
+         this.hzcrText(key, "/", 9, 2, 14, 13, this.hzcrMute, true);
+         this.hzcrSearchPaintOn = this.hzcrSearchOn;
       }
 
       private function hzcrListGeom() : Object
@@ -1486,7 +1557,7 @@
          var detailW:Number = this.hzcrDetailOn ? this.hzcrDetailW : 48;
          var leftW:Number = this.hzcrSW - detailW - 72;
          if(leftW < 420) { leftW = 420; }
-         var top:Number = 186;
+         var top:Number = 204;
          var listH:Number = this.hzcrSH - top - 48;
          return {"detailW":detailW,"leftW":leftW,"top":top,"listH":listH,"rightX":this.hzcrSW - detailW - 28};
       }
@@ -1562,6 +1633,7 @@
                   while(s < c.aSkills.length && sx + 40 < Number(g.leftW) - 36)
                   {
                      var sk:Object = c.aSkills[s];
+                     if(!this.hzcrSkillOk(sk)) { s++; continue; }
                      var active:Boolean = this.hzcrSkillActive(c, sk);
                      this.hzcrSkillWell(card, sk, sx, 8, 32, active);
                      var label:String = String(sk != null && sk.sName != null ? sk.sName : "");
@@ -1590,6 +1662,9 @@
          var rightX:Number = Number(g.rightX);
          var right:Sprite = this.hzcrBox(this.hzcrDetailHost, rightX, Number(g.top), detailW, Number(g.listH), this.hzcrCard, this.hzcrCardA, this.hzcrEdge(), 0.85);
          right.scrollRect = new Rectangle(0, 0, detailW, Number(g.listH));
+         right.graphics.beginFill(this.hzcrAccent, 1);
+         right.graphics.drawRect(0, 14, 3, Number(g.listH) - 28);
+         right.graphics.endFill();
          var fold:Sprite = this.hzcrBtn(this.hzcrDetailHost, rightX - 18, Number(g.top), 16, Number(g.listH), this.hzcrCard, 0.7, this.hzcrEdge(), 0.7);
          fold.name = "hzcrFoldBtn";
          fold.addEventListener(MouseEvent.CLICK, this.hzcrClickFold);
@@ -1599,53 +1674,68 @@
             return;
          }
          var c:Object = this.hzcrSelected();
-         this.hzcrText(right, this.hzcrT("profile", "CREW PROFILE"), 16, 10, detailW - 32, 12, this.hzcrMute, true);
+         this.hzcrText(right, this.hzcrT("profile", "CREW PROFILE"), 18, 10, detailW - 36, 12, this.hzcrMute, true);
          if(c == null) { return; }
-         this.hzcrIcon(right, this.hzcrTypeKind(c), 16, 34, 48, this.hzcrAccent);
-         this.hzcrText(right, String(c.sName != null ? c.sName : ""), 74, 34, detailW - 94, 20, this.hzcrTextCol, true);
-         this.hzcrText(right, this.hzcrTypeName(c), 74, 60, detailW - 94, 13, this.hzcrMute, false);
-         var status:String = int(c.uAssignmentType) == ShipCrewUtils.ASSIGNMENT_TYPE_UNASSIGNED ? this.hzcrT("unassigned", "UNASSIGNED") : this.hzcrT("assigned", "ASSIGNED");
-         this.hzcrText(right, this.hzcrT("status", "STATUS") + "  " + status, 16, 92, detailW - 32, 12, this.hzcrAccent, true);
-         this.hzcrText(right, this.hzcrLoc(c), 16, 112, detailW - 32, 12, this.hzcrMute, false);
+         this.hzcrIcon(right, this.hzcrTypeKind(c), 18, 32, 44, this.hzcrAccent);
+         this.hzcrText(right, String(c.sName != null ? c.sName : ""), 72, 32, detailW - 92, 20, this.hzcrTextCol, true);
+         this.hzcrText(right, this.hzcrTypeName(c), 72, 56, detailW - 92, 13, this.hzcrMute, false);
+         var assigned:Boolean = int(c.uAssignmentType) != ShipCrewUtils.ASSIGNMENT_TYPE_UNASSIGNED;
+         var badge:Sprite = this.hzcrBox(right, 18, 86, 150, 24, assigned ? 0x16302A : 0x1A242C, 0.95, assigned ? 0x6FE3A6 : this.hzcrEdge(), 0.8);
+         this.hzcrText(badge, assigned ? this.hzcrT("assigned", "ASSIGNED") : this.hzcrT("unassigned", "UNASSIGNED"), 10, 3, 130, 11, assigned ? 0x6FE3A6 : this.hzcrMute, true);
+         var kindBadge:Sprite = this.hzcrBox(right, 176, 86, 160, 24, 0x101820, 0.95, this.hzcrEdge(), 0.8);
+         this.hzcrIcon(kindBadge, this.hzcrAssignKind(c), 6, 2, 18, this.hzcrAccent);
+         this.hzcrText(kindBadge, String(c.sAssignment != null && String(c.sAssignment).length > 0 ? c.sAssignment : this.hzcrT("unassigned", "UNASSIGNED")), 28, 3, 124, 11, this.hzcrTextCol, false);
+         this.hzcrText(right, this.hzcrLoc(c), 18, 116, detailW - 36, 12, this.hzcrMute, false);
          var flags:String = "";
          if(Boolean(c.bNew)) { flags += this.hzcrT("new", "NEW") + "  "; }
          if(Boolean(c.bReassignDisabled)) { flags += this.hzcrT("locked", "REASSIGN DISABLED") + "  "; }
          if(c.bCurrent !== undefined && c.bCurrent !== null && Boolean(c.bCurrent)) { flags += this.hzcrT("here", "CURRENT OUTPOST") + "  "; }
          if(c.uSlotCost !== undefined && c.uSlotCost !== null) { flags += this.hzcrT("slotCost", "SLOTS") + " " + String(c.uSlotCost); }
-         this.hzcrText(right, flags, 16, 132, detailW - 32, 12, this.hzcrAccent, false);
-         this.hzcrText(right, this.hzcrT("skills", "SKILLS"), 16, 156, 200, 12, this.hzcrMute, true);
-         var y:Number = 178;
+         this.hzcrText(right, flags, 18, 134, detailW - 36, 12, this.hzcrAccent, false);
+         this.hzcrText(right, this.hzcrT("skills", "SKILLS"), 18, 156, 200, 12, this.hzcrMute, true);
+         var y:Number = 176;
          if(c.aSkills != null)
          {
             var i:int = 0;
-            while(i < c.aSkills.length && y < Number(g.listH) - 130)
+            while(i < c.aSkills.length && y < Number(g.listH) - 118)
             {
                var sk:Object = c.aSkills[i];
-               var active:Boolean = this.hzcrSkillActive(c, sk);
-               var card:Sprite = this.hzcrBox(right, 16, y, detailW - 32, 52, this.hzcrPanel, 0.9, active ? this.hzcrAccent : this.hzcrEdge(), 0.7);
-               this.hzcrSkillWell(card, sk, 8, 6, 40, active);
-               this.hzcrText(card, String(sk != null && sk.sName != null ? sk.sName : ""), 56, 6, detailW - 110, 13, this.hzcrTextCol, true);
-               var rank:String = this.hzcrT("rank", "RANK") + " " + String(sk != null && sk.uRank != null ? sk.uRank : "");
-               var act:String = active ? this.hzcrT("active", "ACTIVE") : this.hzcrT("inactive", "INACTIVE");
-               this.hzcrText(card, rank + "   " + act, 56, 26, detailW - 110, 12, active ? this.hzcrAccent : this.hzcrMute, false);
-               y += 58;
                i++;
+               if(!this.hzcrSkillOk(sk)) { continue; }
+               var active:Boolean = this.hzcrSkillActive(c, sk);
+               var desc:String = sk.sDescription != null ? String(sk.sDescription) : "";
+               var cardH:Number = desc.length > 0 ? 68 : 50;
+               var card:Sprite = this.hzcrBox(right, 18, y, detailW - 36, cardH, this.hzcrPanel, 0.92, this.hzcrEdge(), 0.7);
+               this.hzcrSkillWell(card, sk, 8, 6, 36, active);
+               this.hzcrText(card, String(sk.sName), 52, 6, detailW - 160, 13, this.hzcrTextCol, true);
+               var rankN:int = sk.uRank != null ? int(sk.uRank) : 0;
+               this.hzcrText(card, this.hzcrT("rank", "RANK") + " " + String(rankN), 52, 26, 90, 12, this.hzcrMute, false);
+               this.hzcrRankDots(card, rankN > 0 ? rankN : 1, 140, 32, active);
+               var act:Sprite = this.hzcrBox(card, detailW - 150, 12, 96, 22, active ? 0x16302A : 0x1A242C, 0.95, active ? 0x6FE3A6 : this.hzcrEdge(), 0.75);
+               this.hzcrText(act, active ? this.hzcrT("active", "ACTIVE") : this.hzcrT("inactive", "INACTIVE"), 8, 2, 82, 11, active ? 0x6FE3A6 : this.hzcrMute, true);
+               if(desc.length > 0) { this.hzcrText(card, desc, 52, 46, detailW - 100, 11, this.hzcrMute, false); }
+               y += cardH + 6;
             }
          }
-         this.hzcrText(right, this.hzcrT("assignSum", "ASSIGNMENT"), 16, y + 4, detailW - 32, 12, this.hzcrMute, true);
-         this.hzcrIcon(right, this.hzcrAssignKind(c), 16, y + 24, 20, this.hzcrAccent);
-         this.hzcrText(right, String(c.sAssignment != null && String(c.sAssignment).length > 0 ? c.sAssignment : this.hzcrT("unassigned", "UNASSIGNED")), 42, y + 24, detailW - 58, 14, this.hzcrTextCol, false);
-         var btnY:Number = Number(g.listH) - 52;
-         var asg:Sprite = this.hzcrBtn(right, 16, btnY, 150, 32, this.hzcrCard, 0.95, this.hzcrAccent, 1);
+         var btnY:Number = Number(g.listH) - 48;
+         var asg:Sprite = this.hzcrBtn(right, 18, btnY, 150, 32, this.hzcrCard, 0.95, this.hzcrAccent, 1);
          asg.name = "hzcrAssignBtn";
          this.hzcrIcon(asg, "assign", 8, 6, 20, this.hzcrTextCol);
          this.hzcrText(asg, this.hzcrT("assign", "ASSIGN"), 32, 6, 110, 13, this.hzcrTextCol, true);
          asg.addEventListener(MouseEvent.CLICK, this.hzcrClickAssign);
-         var unas:Sprite = this.hzcrBtn(right, 176, btnY, 160, 32, this.hzcrCard, 0.9, this.hzcrEdge(), 0.9);
+         var unas:Sprite = this.hzcrBtn(right, 178, btnY, 160, 32, this.hzcrCard, 0.9, this.hzcrEdge(), 0.9);
          unas.name = "hzcrUnassignBtn";
          this.hzcrIcon(unas, "unassign", 8, 6, 20, this.hzcrTextCol);
          this.hzcrText(unas, this.hzcrT("unassign", "UNASSIGN"), 32, 6, 120, 13, this.hzcrTextCol, true);
          unas.addEventListener(MouseEvent.CLICK, this.hzcrClickUnassign);
+      }
+
+      private function hzcrClickSort(e:MouseEvent) : void
+      {
+         this.hzcrSort = this.hzcrSort == 0 ? 1 : 0;
+         this.hzcrApply();
+         this.hzcrPaintChrome();
+         this.hzcrPaintList();
       }
 
       private function hzcrClickMode(e:MouseEvent) : void

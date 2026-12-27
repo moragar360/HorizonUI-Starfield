@@ -1,4 +1,4 @@
-      // ===================== Horizon UI Crew Assign (0.45.0 Phase 1.3) =====================
+      // ===================== Horizon UI Crew Assign (0.45.0 Unified Ship Builder Step 2) =====================
       // Spliced into vanilla ShipCrewAssignMenu (shipcrewassignmenu.swf / _lrg, game 1.16.244).
       // Native AssignmentCategoryA, capacity checks, ConfirmFunc, and
       // ShipCrewAssignMenu_Assign / ShipCrewAssignMenu_Unassign stay on the host.
@@ -357,9 +357,16 @@
          var cardX:Number = (this.hzcaSW - cardW) / 2;
          var cardY:Number = (this.hzcaSH - cardH) / 2;
          var card:Sprite = new Sprite();
-         card.graphics.lineStyle(1, this.hzcaBorder != this.hzcaAccent ? this.hzcaBorder : 0x22292E, 0.9);
+         card.graphics.beginFill(0x000000, 0.28);
+         card.graphics.drawRoundRect(2, 3, cardW, cardH, 10, 10);
+         card.graphics.endFill();
          card.graphics.beginFill(this.hzcaCard, this.hzcaCardA);
          card.graphics.drawRoundRect(0, 0, cardW, cardH, 10, 10);
+         card.graphics.endFill();
+         card.graphics.lineStyle(1, this.hzcaBorder != this.hzcaAccent ? this.hzcaBorder : 0x22292E, 0.9);
+         card.graphics.drawRoundRect(1, 1, cardW - 2, cardH - 2, 8, 8);
+         card.graphics.beginFill(this.hzcaAccent, 1);
+         card.graphics.drawRect(0, 16, 3, cardH - 32);
          card.graphics.endFill();
          card.x = cardX;
          card.y = cardY;
