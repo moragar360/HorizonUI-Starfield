@@ -2448,6 +2448,17 @@
     "confirmHint": "A / INTRO  CONFIRMAR",
     "cancelHint": "B / ESC  CANCELAR",
     "commandBlock": "Sube la habilidad de mando para usar esta plaza.",
-    "status": "ESTADO"
+    "status": "ESTADO",
+    "hide": "OCULTAR",
+    "destination": "DESTINO",
+    "location": "UBICACIÓN",
+    "skillAll": "TODAS",
+    "skillCombat": "COMBATE",
+    "skillPilot": "PILOTAJE",
+    "skillEngine": "INGENIERÍA",
+    "skillOutpost": "AVANZADA",
+    "skillScience": "CIENCIA",
+    "expandAll": "EXPANDIR TODO",
+    "collapseAll": "CONTRAER TODO"
   }
 }

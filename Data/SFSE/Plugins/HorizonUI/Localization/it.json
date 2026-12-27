@@ -2448,6 +2448,17 @@
     "confirmHint": "A / INVIO  CONFERMA",
     "cancelHint": "B / ESC  ANNULLA",
     "commandBlock": "Aumenta l abilita di comando per usare questo slot.",
-    "status": "STATO"
+    "status": "STATO",
+    "hide": "NASCONDI",
+    "destination": "DESTINAZIONE",
+    "location": "LUOGO",
+    "skillAll": "TUTTE",
+    "skillCombat": "COMBATTIMENTO",
+    "skillPilot": "PILOTAGGIO",
+    "skillEngine": "INGEGNERIA",
+    "skillOutpost": "AVAMPOSTO",
+    "skillScience": "SCIENZA",
+    "expandAll": "ESPANDI TUTTO",
+    "collapseAll": "COMPRIMI TUTTO"
   }
 }

@@ -2450,6 +2450,17 @@
     "confirmHint": "A / ENTER  确认",
     "cancelHint": "B / ESC  取消",
     "commandBlock": "提升指挥技能后才能使用该席位。",
-    "status": "状态"
+    "status": "状态",
+    "hide": "隐藏",
+    "destination": "分配地点",
+    "location": "当前位置",
+    "skillAll": "全部技能",
+    "skillCombat": "舰船战斗",
+    "skillPilot": "驾驶",
+    "skillEngine": "工程",
+    "skillOutpost": "前哨",
+    "skillScience": "科学",
+    "expandAll": "全部展开",
+    "collapseAll": "全部折叠"
   }
 }

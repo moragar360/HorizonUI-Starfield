@@ -2449,6 +2449,17 @@
     "confirmHint": "A / ENTER  決定",
     "cancelHint": "B / ESC  キャンセル",
     "commandBlock": "この枠を使うには指揮スキルが必要です。",
-    "status": "状態"
+    "status": "状態",
+    "hide": "隠す",
+    "destination": "配属先",
+    "location": "現在地",
+    "skillAll": "全スキル",
+    "skillCombat": "艦戦闘",
+    "skillPilot": "操縦",
+    "skillEngine": "機関",
+    "skillOutpost": "拠点",
+    "skillScience": "科学",
+    "expandAll": "すべて展開",
+    "collapseAll": "すべて折りたたむ"
   }
 }

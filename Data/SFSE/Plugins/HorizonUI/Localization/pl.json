@@ -2448,6 +2448,17 @@
     "confirmHint": "A / ENTER  POTWIERDZ",
     "cancelHint": "B / ESC  ANULUJ",
     "commandBlock": "Podnies umiejetnosc dowodzenia, aby uzyc tego miejsca.",
-    "status": "STATUS"
+    "status": "STATUS",
+    "hide": "UKRYJ",
+    "destination": "CEL",
+    "location": "MIEJSCE",
+    "skillAll": "WSZYSTKIE",
+    "skillCombat": "WALKA",
+    "skillPilot": "PILOTAŻ",
+    "skillEngine": "INŻYNIERIA",
+    "skillOutpost": "PLACÓWKA",
+    "skillScience": "NAUKA",
+    "expandAll": "ROZWIŃ WSZYSTKO",
+    "collapseAll": "ZWIŃ WSZYSTKO"
   }
 }

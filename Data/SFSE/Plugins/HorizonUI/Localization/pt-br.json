@@ -2448,6 +2448,17 @@
     "confirmHint": "A / ENTER  CONFIRMAR",
     "cancelHint": "B / ESC  CANCELAR",
     "commandBlock": "Aumente a habilidade de comando para usar esta vaga.",
-    "status": "STATUS"
+    "status": "STATUS",
+    "hide": "OCULTAR",
+    "destination": "DESTINO",
+    "location": "LOCAL",
+    "skillAll": "TODAS",
+    "skillCombat": "COMBATE",
+    "skillPilot": "PILOTAGEM",
+    "skillEngine": "ENGENHARIA",
+    "skillOutpost": "POSTO",
+    "skillScience": "CIÊNCIA",
+    "expandAll": "EXPANDIR TUDO",
+    "collapseAll": "RECOLHER TUDO"
   }
 }

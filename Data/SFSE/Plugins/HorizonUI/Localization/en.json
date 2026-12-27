@@ -2448,6 +2448,17 @@
     "confirmHint": "A / ENTER  CONFIRM",
     "cancelHint": "B / ESC  CANCEL",
     "commandBlock": "Raise command skill to use this slot.",
-    "status": "STATUS"
+    "status": "STATUS",
+    "hide": "HIDE",
+    "destination": "DESTINATION",
+    "location": "LOCATION",
+    "skillAll": "ALL SKILLS",
+    "skillCombat": "SHIP COMBAT",
+    "skillPilot": "PILOTING",
+    "skillEngine": "ENGINEERING",
+    "skillOutpost": "OUTPOST",
+    "skillScience": "SCIENCE",
+    "expandAll": "EXPAND ALL",
+    "collapseAll": "COLLAPSE ALL"
   }
 }

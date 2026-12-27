@@ -47,9 +47,14 @@ expect(as.indexOf("scavenge") >= 0 && as.indexOf("kind == \"lift\"") >= 0 && as.
 expect(as.indexOf("hzcrSearchRedraw") >= 0 && as.indexOf("MouseEvent.CLICK, this.hzcrClickSearch") >= 0, "search focuses on click and does not redraw away the control being pressed");
 expect(as.indexOf("hzcrActivatePress") >= 0 && as.indexOf("hzcrMouseActed") >= 0 && as.indexOf("hzcrPressSearch") >= 0, "a Search press activates the control on mouse up and ignores the trailing click");
 expect(as.indexOf("First explicit press focuses Search") >= 0, "Search focuses on the first explicit press");
+expect(as.indexOf("hzcrPtrDown") >= 0 && as.indexOf("hzcrHitWalk") >= 0 && as.indexOf("hzcrSearchSync();") >= 0, "Search and filters survive a mid-click redraw and a missed event target");
+expect(as.indexOf("hzcrOrbit") >= 0 && as.indexOf("hzcrPlusMinus") >= 0 && as.indexOf("0x04070B") >= 0, "Crew cards use Horizon craft marks and the deep canvas");
+expect(as.indexOf("kind == \"pain\"") >= 0 && as.indexOf("kind == \"robot\"") >= 0 && as.indexOf("kind == \"shotgun\"") >= 0 && as.indexOf("kind == \"energy\"") >= 0, "Pain Tolerance, Robotics, Energy Weapons, and Shotgun Certification have distinct marks");
+expect(as.indexOf("active ? this.hzcrAccent") < 0 && as.indexOf("0x6FE3A6") >= 0, "active skills use a green badge, not a gold icon or rank dot");
+expect(as.indexOf("skillCombat") >= 0 && as.indexOf("hzcrSortOpen") >= 0 && as.indexOf("HORIZON UI") >= 0, "toolbar has skill filters, a sort dropdown, and the Horizon header");
 expect(as.indexOf("function hzcrGlass") >= 0 && as.indexOf("function hzcrPanel") < 0 && as.indexOf("private var hzcrPanel:uint") >= 0 && as.indexOf("0.07") >= 0 && as.indexOf("drawRoundRect(0, 0, w, h, 28, 28)") >= 0, "Crew major cards use the radius-14 five-step shadow");
 expect(as.indexOf("hzcrT(\"sort\", \"SORT\") + \": \"") >= 0, "sort control is labeled SORT: NAME or SORT: ASSIGNMENT");
-expect(as.indexOf("leftW) * 0.18") >= 0 && as.indexOf("skillRoom") >= 0, "Skills column receives the rebalanced roster width");
+expect(as.indexOf("leftW) * 0.22") >= 0 && as.indexOf("skillRoom") >= 0, "Skills column receives the rebalanced roster width");
 expect(as.indexOf("bCurrent") >= 0, "Current Outpost filter uses payload bCurrent");
 expect(as.indexOf("kPlayerTeammate") < 0, "overlay does not label a follower from an unverified handle");
 expect(as.indexOf("%") < 0 || as.indexOf("toFixed") < 0, "overlay does not invent skill percentages");

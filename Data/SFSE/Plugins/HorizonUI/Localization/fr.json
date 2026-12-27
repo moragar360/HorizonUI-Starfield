@@ -2448,6 +2448,17 @@
     "confirmHint": "A / ENTREE  CONFIRMER",
     "cancelHint": "B / ECHAP  ANNULER",
     "commandBlock": "Augmentez la competence de commandement pour utiliser cet emplacement.",
-    "status": "STATUT"
+    "status": "STATUT",
+    "hide": "MASQUER",
+    "destination": "DESTINATION",
+    "location": "LIEU",
+    "skillAll": "TOUTES",
+    "skillCombat": "COMBAT",
+    "skillPilot": "PILOTAGE",
+    "skillEngine": "INGÉNIERIE",
+    "skillOutpost": "AVANT-POSTE",
+    "skillScience": "SCIENCE",
+    "expandAll": "TOUT OUVRIR",
+    "collapseAll": "TOUT FERMER"
   }
 }

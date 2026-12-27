@@ -21,6 +21,7 @@
       private var hzcaCats:Array = null;
       private var hzcaSel:int = 0;
       private var hzcaConfirmLock:Boolean = false;
+      private var hzcaCancelLock:Boolean = false;
       private var hzcaSX:Number = 0;
       private var hzcaSY:Number = 0;
       private var hzcaSW:Number = 1920;
@@ -113,7 +114,22 @@
       {
          if(!this.hzcaOn || this.hzcaRoot == null) { return; }
          var btn:* = this.hzcaFind(this.hzcaRoot, "hzcaConfirmBtn");
-         if(btn != null && btn.hitTestPoint(e.stageX, e.stageY, true)) { this.hzcaClickConfirm(e); }
+         if(btn != null && btn.hitTestPoint(e.stageX, e.stageY, true)) { this.hzcaClickConfirm(e); return; }
+         var cancel:* = this.hzcaFind(this.hzcaRoot, "hzcaCancelBtn");
+         if(cancel != null && cancel.hitTestPoint(e.stageX, e.stageY, true)) { this.hzcaClickCancel(e); return; }
+         var i:int = 0;
+         while(i < 7)
+         {
+            var row:* = this.hzcaFind(this.hzcaRoot, "dest" + i);
+            if(row != null && row.hitTestPoint(e.stageX, e.stageY, true))
+            {
+               this.hzcaSel = i;
+               this.hzcaSyncNative();
+               this.hzcaDraw();
+               return;
+            }
+            i++;
+         }
       }
 
       private function hzcaFind(node:*, name:String) : *
@@ -289,10 +305,12 @@
       {
          var s:Sprite = new Sprite();
          s.mouseEnabled = false;
-         s.x = x;
-         s.y = y;
+         var inset:Number = Math.max(2, size * 0.12);
+         s.x = x + inset;
+         s.y = y + inset;
          var g:* = s.graphics;
-         var m:Number = size;
+         var m:Number = size - inset * 2;
+         if(m < 8) { m = 8; }
          g.lineStyle(Math.max(1.2, m / 14), col, 1);
          if(kind == "ship")
          {
@@ -339,6 +357,7 @@
          var assignOn:Boolean = this.PopupAssign_mc != null && this.PopupAssign_mc.visible;
          var unassignOn:Boolean = this.PopupUnassign_mc != null && this.PopupUnassign_mc.visible;
          this.hzcaConfirmLock = false;
+         this.hzcaCancelLock = false;
          if(!assignOn && !unassignOn) { return; }
          this.hzcaRoot.graphics.beginFill(0x000000, 0.45);
          this.hzcaRoot.graphics.drawRect(0, 0, this.hzcaSW, this.hzcaSH);
@@ -368,10 +387,35 @@
          card.graphics.beginFill(this.hzcaCard, this.hzcaCardA);
          card.graphics.drawRoundRect(0, 0, cardW, cardH, 28, 28);
          card.graphics.endFill();
-         card.graphics.lineStyle(1, 0x3A444B, 0.55);
-         card.graphics.drawRoundRect(1, 1, cardW - 2, cardH - 2, 26, 26);
+         card.graphics.lineStyle(1, this.hzcaBorder != this.hzcaAccent ? this.hzcaBorder : 0x2A3A44, 0.55);
+         card.graphics.drawRoundRect(0, 0, cardW, cardH, 28, 28);
+         card.graphics.lineStyle(1, 0xFFFFFF, 0.06);
+         card.graphics.drawRoundRect(2, 2, cardW - 4, cardH - 4, 24, 24);
+         card.graphics.lineStyle(1.3, this.hzcaAccent, 0.55);
+         card.graphics.moveTo(10, 22);
+         card.graphics.lineTo(10, 10);
+         card.graphics.lineTo(22, 10);
+         card.graphics.moveTo(cardW - 22, 10);
+         card.graphics.lineTo(cardW - 10, 10);
+         card.graphics.lineTo(cardW - 10, 22);
+         card.graphics.moveTo(10, cardH - 22);
+         card.graphics.lineTo(10, cardH - 10);
+         card.graphics.lineTo(22, cardH - 10);
+         card.graphics.moveTo(cardW - 22, cardH - 10);
+         card.graphics.lineTo(cardW - 10, cardH - 10);
+         card.graphics.lineTo(cardW - 10, cardH - 22);
+         card.graphics.lineStyle(1, this.hzcaAccent, 0.28);
+         var tick:int = 0;
+         while(tick < 7)
+         {
+            var tx:Number = 36 + tick * 18;
+            card.graphics.moveTo(tx, 8);
+            card.graphics.lineTo(tx, tick == 3 ? 14 : 11);
+            tick++;
+         }
+         card.graphics.lineStyle();
          card.graphics.beginFill(this.hzcaAccent, 1);
-         card.graphics.drawRect(0, 16, 3, cardH - 32);
+         card.graphics.drawRect(10, 16, 3, cardH - 32);
          card.graphics.endFill();
          card.x = cardX;
          card.y = cardY;
@@ -412,19 +456,46 @@
                row.mouseChildren = false;
                row.addEventListener(MouseEvent.CLICK, this.hzcaClickRow);
                card.addChild(row);
-               this.hzcaIcon(row, this.hzcaDestKind(d), 8, 10, 24, sel ? this.hzcaTextCol : this.hzcaAccent);
+               var well:Sprite = new Sprite();
+               well.mouseEnabled = false;
+               well.graphics.beginFill(this.hzcaPanel, 0.95);
+               well.graphics.drawRoundRect(0, 0, 28, 28, 6, 6);
+               well.graphics.endFill();
+               well.graphics.lineStyle(1, this.hzcaBorder != this.hzcaAccent ? this.hzcaBorder : 0x2A3A44, 0.85);
+               well.graphics.drawRoundRect(2, 2, 24, 24, 5, 5);
+               well.graphics.lineStyle();
+               well.x = 8;
+               well.y = 9;
+               row.addChild(well);
+               this.hzcaIcon(well, this.hzcaDestKind(d), 3, 3, 22, this.hzcaTextCol);
                var slots:String = "";
                if(d != null && d.uOccupiedCrewSlots !== undefined && d.uTotalCrewSlots !== undefined)
                {
                   slots = String(d.uOccupiedCrewSlots) + "/" + String(d.uTotalCrewSlots);
                }
+               if(d != null && d.uAvailableCrewSlots !== undefined)
+               {
+                  slots += "  " + this.hzcaT("free", "FREE") + " " + String(d.uAvailableCrewSlots);
+               }
                var loc:String = "";
                if(d != null && d.sLocationName != null) { loc = String(d.sLocationName); }
                else if(d != null && d.sFallbackLocationName != null) { loc = String(d.sFallbackLocationName); }
                var state:String = sel ? this.hzcaT("selected", "SELECTED") : this.hzcaState(d);
-               this.hzcaText(row, String(d != null && d.sName != null ? d.sName : ""), 40, 4, 300, 14, this.hzcaTextCol, true);
-               this.hzcaText(row, (loc.length > 0 ? loc + "   " : "") + state, 40, 24, 300, 11, this.hzcaMute, false);
-               this.hzcaText(row, slots, cardW - 150, 12, 90, 13, this.hzcaAccent, false);
+               this.hzcaText(row, String(d != null && d.sName != null ? d.sName : ""), 44, 4, 280, 14, this.hzcaTextCol, true);
+               this.hzcaText(row, (loc.length > 0 ? loc + "   " : "") + state, 44, 24, 280, 11, this.hzcaMute, false);
+               this.hzcaText(row, slots, cardW - 168, 4, 112, 12, this.hzcaTextCol, false);
+               if(d != null && d.uOccupiedCrewSlots !== undefined && d.uTotalCrewSlots !== undefined && Number(d.uTotalCrewSlots) > 0)
+               {
+                  var fillW:Number = 80 * Number(d.uOccupiedCrewSlots) / Number(d.uTotalCrewSlots);
+                  if(fillW < 0) { fillW = 0; }
+                  if(fillW > 80) { fillW = 80; }
+                  row.graphics.lineStyle(1, this.hzcaBorder != this.hzcaAccent ? this.hzcaBorder : 0x2A3A44, 0.8);
+                  row.graphics.drawRoundRect(cardW - 150, 26, 80, 8, 6, 6);
+                  row.graphics.lineStyle();
+                  row.graphics.beginFill(this.hzcaTextCol, 0.45);
+                  row.graphics.drawRoundRect(cardW - 150, 26, fillW, 8, 6, 6);
+                  row.graphics.endFill();
+               }
                y += 52;
                i++;
             }
@@ -455,7 +526,11 @@
          ok.addEventListener(MouseEvent.CLICK, this.hzcaClickConfirm);
          ok.addEventListener(MouseEvent.MOUSE_UP, this.hzcaClickConfirm);
          card.addChild(ok);
-         this.hzcaText(ok, this.hzcaT("confirm", "CONFIRM"), 16, 6, 110, 13, this.hzcaTextCol, true);
+         this.hzcaText(ok, this.hzcaT("confirm", "CONFIRM"), 12, 6, 80, 13, this.hzcaTextCol, true);
+         ok.graphics.lineStyle(1, this.hzcaTextCol, 0.85);
+         ok.graphics.drawRoundRect(107, 6, 24, 20, 8, 8);
+         ok.graphics.lineStyle();
+         this.hzcaText(ok, "E", 112, 6, 16, 11, this.hzcaTextCol, true);
          var cancel:Sprite = new Sprite();
          cancel.name = "hzcaCancelBtn";
          cancel.graphics.lineStyle(1, this.hzcaBorder != this.hzcaAccent ? this.hzcaBorder : 0x22292E, 0.9);
@@ -467,8 +542,13 @@
          cancel.buttonMode = true;
          cancel.mouseChildren = false;
          cancel.addEventListener(MouseEvent.CLICK, this.hzcaClickCancel);
+         cancel.addEventListener(MouseEvent.MOUSE_UP, this.hzcaClickCancel);
          card.addChild(cancel);
-         this.hzcaText(cancel, this.hzcaT("cancel", "CANCEL"), 16, 6, 110, 13, this.hzcaTextCol, true);
+         this.hzcaText(cancel, this.hzcaT("cancel", "CANCEL"), 12, 6, 72, 13, this.hzcaTextCol, true);
+         cancel.graphics.lineStyle(1, this.hzcaMute, 0.85);
+         cancel.graphics.drawRoundRect(96, 6, 34, 20, 8, 8);
+         cancel.graphics.lineStyle();
+         this.hzcaText(cancel, "ESC", 100, 6, 28, 11, this.hzcaMute, true);
          this.hzcaText(card, this.hzcaT("confirmHint", "A / ENTER  CONFIRM") + "    " + this.hzcaT("cancelHint", "B / ESC  CANCEL"), 24, cardH - 78, 280, 11, this.hzcaMute, false);
       }
 
@@ -524,6 +604,9 @@
 
       private function hzcaClickCancel(e:MouseEvent) : void
       {
+         // CLICK, button MOUSE_UP, and stage MOUSE_UP can all arrive for one press.
+         if(this.hzcaCancelLock) { return; }
+         this.hzcaCancelLock = true;
          if(this.PopupUnassign_mc != null && this.PopupUnassign_mc.visible && this.PopupUnassign_mc.CancelFunc != null)
          {
             this.PopupUnassign_mc.CancelFunc();

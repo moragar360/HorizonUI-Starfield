@@ -2448,6 +2448,17 @@
     "confirmHint": "A / ENTER  BESTAETIGEN",
     "cancelHint": "B / ESC  ABBRECHEN",
     "commandBlock": "Befehlstalent erhoehen, um diesen Platz zu nutzen.",
-    "status": "STATUS"
+    "status": "STATUS",
+    "hide": "AUSBLENDEN",
+    "destination": "ZIEL",
+    "location": "ORT",
+    "skillAll": "ALLE FÄHIGKEITEN",
+    "skillCombat": "SCHIFFSKAMPF",
+    "skillPilot": "PILOT",
+    "skillEngine": "TECHNIK",
+    "skillOutpost": "AUSSENPOSTEN",
+    "skillScience": "WISSENSCHAFT",
+    "expandAll": "ALLE ÖFFNEN",
+    "collapseAll": "ALLE SCHLIESSEN"
   }
 }
