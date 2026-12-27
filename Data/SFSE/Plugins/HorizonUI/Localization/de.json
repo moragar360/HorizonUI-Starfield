@@ -2412,6 +2412,15 @@
     "here": "AKTUELLER AUSSENPOSTEN",
     "noCrew": "Keine Crew passt zu diesem Filter.",
     "capWait": "Platzzahlen erscheinen im Zuweisungsfenster des Spiels.",
-    "hint": "ZUWEISEN öffnet das Spielfenster. ZURÜCK schließt."
+    "hint": "ZUWEISEN öffnet das Spielfenster. ZURÜCK schließt.",
+    "colName": "NAME",
+    "colAssign": "ZUWEISUNG",
+    "colSkills": "FÄHIGKEITEN",
+    "assignSum": "ZUWEISUNG",
+    "confirm": "BESTÄTIGEN",
+    "cancel": "ABBRECHEN",
+    "noAssign": "Keine Zuweisung hat einen freien Platz.",
+    "capBlock": "Nicht genug freie Plätze für dieses Crewmitglied.",
+    "unassignAsk": "Dieses Crewmitglied von der aktuellen Zuweisung entfernen?"
   }
 }

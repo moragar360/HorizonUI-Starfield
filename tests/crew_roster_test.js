@@ -27,7 +27,14 @@ expect(as.indexOf("#crew1") >= 0, "movie parses the fail-safe crew snapshot");
 expect(as.indexOf("viewRoster") >= 0 && as.indexOf("viewBoard") >= 0 && as.indexOf("viewMatrix") >= 0, "Roster, Board, and Matrix views exist");
 expect(as.indexOf("ShipCrewMenu_OpenAssignMenu") >= 0, "Assign and Unassign open the native popup");
 expect(as.indexOf("ShipCrewAssignMenu_Assign") < 0 && as.indexOf("ShipCrewAssignMenu_Unassign") < 0, "overlay never confirms a native assign from a snapshot");
-expect(as.indexOf("PreviewSceneRect_mc") >= 0 && as.indexOf("hzcrPlacePreview") >= 0, "live 3D preview keeps PreviewSceneRect_mc");
+expect(as.indexOf("PreviewSceneRect_mc") >= 0 && as.indexOf("hzcrPlacePreview") < 0, "Phase 1.1 hides the 3D preview and does not place PreviewSceneRect_mc");
+expect(as.indexOf("hzcrSkillActive") >= 0 && as.indexOf("sk.uAssignmentType") >= 0, "skill Active uses crew.uAssignmentType == skill.uAssignmentType");
+expect(as.indexOf("CREW_TYPE_NONE") >= 0, "crew type 0 maps with the native CrewListEntry rule");
+expect(as.indexOf("new SkillClip()") >= 0, "skill icons load through the vanilla SkillClip");
+expect(as.indexOf("hzcrSearchBox") >= 0 && as.indexOf("hzcrOnStageDown") >= 0, "search captures on click and releases on click-outside");
+expect(as.indexOf("0x3FD0E0") < 0, "crew overlay has no hardcoded cyan accent");
+expect(as.indexOf("globalToLocal") >= 0, "crew overlay fits the live stage");
+expect(as.indexOf("colName") >= 0 && as.indexOf("colAssign") >= 0 && as.indexOf("colSkills") >= 0, "roster shows Name, Assignment, and Skills columns");
 expect(asBody.indexOf("ENTER_FRAME") < 0 && asBody.indexOf("setInterval") < 0 && asBody.indexOf("setTimeout") < 0, "Crew block has no ENTER_FRAME, setInterval, or setTimeout");
 expect(as.indexOf("scrollRect") >= 0 && as.indexOf("hzcrSkillWell") >= 0, "skill icons are clamped in a well");
 expect(as.indexOf("bCurrent") >= 0, "Current Outpost filter uses payload bCurrent");
@@ -38,6 +45,7 @@ expect(as.indexOf("HZCR_BUILD:String = \"0.45.0\"") >= 0, "movie build stamp is 
 expect(as.indexOf("#l10n1") >= 0, "hzcrSetL10n requires the Horizon #l10n1 payload");
 expect(as.indexOf("$Horizon_Font") >= 0, "Crew roster resolves $Horizon_Font");
 expect(splice.indexOf("this.hzcrBoot();") >= 0 && splice.indexOf("Register3DSceneRect") >= 0, "splice boots after the native 3D registration");
+expect(splice.indexOf("hzcaBoot") >= 0 && splice.indexOf("shipcrewassignmenu") >= 0, "splice also builds the Horizon assign popup");
 expect(splice.indexOf("hzcrTakeCrew") >= 0 && splice.indexOf("hzcrProcess") >= 0 && splice.indexOf("hzcrDrop") >= 0, "splice hooks payload, input, and close");
 
 expect(hdr.indexOf("IdentityKey") >= 0 && hdr.indexOf("BuildSnapshot") >= 0, "crew header exposes identity keys and the fail-safe snapshot");
@@ -47,6 +55,8 @@ expect(cpp.indexOf("LookupByID") >= 0, "identity keys resolve forms by id");
 expect(main.indexOf("kL10nPendCrew") >= 0 && main.indexOf("hzcrSetL10n") >= 0, "ShipCrewMenu l10n stamp is armed");
 expect(main.indexOf("PushCrewOnAdvance") >= 0 && main.indexOf("g_crewMenuLive") >= 0, "closed crew menu does no crew work");
 expect(main.indexOf("ArmCrewMenu") >= 0, "crew snapshot is armed on menu open");
+expect(main.indexOf("PushCachedMenuStyle(a_menu, \"hzcrSetStyle\"") >= 0 || main.indexOf("hzcrSetStyle") >= 0, "crew style uses the cached HUD style push");
+expect(main.indexOf("hzcaSetStyle") >= 0 && main.indexOf("ShipCrewAssignMenu") >= 0, "assign popup receives the cached HUD style");
 expect(hud.indexOf("hzCrewStyle") >= 0 && hud.indexOf("[\"CARDS\",\"APPEARANCE\",\"SCANNER\",\"COMMS\",\"MENUS\",\"SYSTEM\"]") >= 0, "F11 has a MENUS tab and crew style");
 expect(hud.indexOf("crew_roster") >= 0 && hud.indexOf("mission_log") >= 0, "F11 MENUS lists Mission Log and Crew");
 
@@ -59,6 +69,8 @@ expect(/<folder\s+source="60 Crew Roster"\s+destination=""\s+priority="0"\s*\/>/
 expect(/<defaultType name="Optional"\/>/.test(body), "Crew Roster default type is Optional");
 expect(/fileDependency file="Interface\\shipcrewmenu\.swf" state="Active"/.test(body), "Crew conflict check looks for loose shipcrewmenu.swf");
 expect(/fileDependency file="Interface\\shipcrewmenu_lrg\.swf" state="Active"/.test(body), "Crew conflict check looks for loose shipcrewmenu_lrg.swf");
+expect(/fileDependency file="Interface\\shipcrewassignmenu\.swf" state="Active"/.test(body), "Crew conflict check looks for loose shipcrewassignmenu.swf");
+expect(/fileDependency file="Interface\\shipcrewassignmenu_lrg\.swf" state="Active"/.test(body), "Crew conflict check looks for loose shipcrewassignmenu_lrg.swf");
 expect(!/shipcrewmenu/.test((/<requiredInstallFiles>([\s\S]*?)<\/requiredInstallFiles>/.exec(cfg) || ["",""])[1]), "required Core install does not include shipcrewmenu");
 expect(/<plugin name="Mission Log">/.test(opt ? opt[1] : ""), "Mission Log optional module is still present");
 

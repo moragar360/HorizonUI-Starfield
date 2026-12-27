@@ -2412,6 +2412,15 @@
     "here": "CURRENT OUTPOST",
     "noCrew": "No crew match this filter.",
     "capWait": "Slot counts appear in the game assign popup.",
-    "hint": "ASSIGN opens the game popup. BACK closes."
+    "hint": "ASSIGN opens the game popup. BACK closes.",
+    "colName": "NAME",
+    "colAssign": "ASSIGNMENT",
+    "colSkills": "SKILLS",
+    "assignSum": "ASSIGNMENT",
+    "confirm": "CONFIRM",
+    "cancel": "CANCEL",
+    "noAssign": "No assignment has a free slot.",
+    "capBlock": "Not enough free slots for this crew member.",
+    "unassignAsk": "Remove this crew member from the current assignment?"
   }
 }

@@ -2412,6 +2412,15 @@
     "here": "AVAMPOSTO ATTUALE",
     "noCrew": "Nessun membro corrisponde a questo filtro.",
     "capWait": "I posti compaiono nella finestra di assegnazione del gioco.",
-    "hint": "ASSEGNA apre la finestra del gioco. INDIETRO chiude."
+    "hint": "ASSEGNA apre la finestra del gioco. INDIETRO chiude.",
+    "colName": "NOME",
+    "colAssign": "ASSEGNAZIONE",
+    "colSkills": "ABILITÀ",
+    "assignSum": "ASSEGNAZIONE",
+    "confirm": "CONFERMA",
+    "cancel": "ANNULLA",
+    "noAssign": "Nessuna assegnazione ha un posto libero.",
+    "capBlock": "Posti liberi insufficienti per questo membro.",
+    "unassignAsk": "Rimuovere questo membro dall'assegnazione attuale?"
   }
 }

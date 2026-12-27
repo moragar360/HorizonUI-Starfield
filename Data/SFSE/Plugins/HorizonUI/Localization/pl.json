@@ -2412,6 +2412,15 @@
     "here": "BIEŻĄCA PLACÓWKA",
     "noCrew": "Nikt nie pasuje do tego filtra.",
     "capWait": "Liczba miejsc pojawia się w oknie przydziału gry.",
-    "hint": "PRZYDZIEL otwiera okno gry. WSTECZ zamyka."
+    "hint": "PRZYDZIEL otwiera okno gry. WSTECZ zamyka.",
+    "colName": "NAZWA",
+    "colAssign": "PRZYDZIAŁ",
+    "colSkills": "UMIEJĘTNOŚCI",
+    "assignSum": "PRZYDZIAŁ",
+    "confirm": "POTWIERDŹ",
+    "cancel": "ANULUJ",
+    "noAssign": "Żaden przydział nie ma wolnego miejsca.",
+    "capBlock": "Za mało wolnych miejsc dla tego członka załogi.",
+    "unassignAsk": "Zdjąć tego członka załogi z obecnego przydziału?"
   }
 }

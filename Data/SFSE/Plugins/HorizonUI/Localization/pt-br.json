@@ -2412,6 +2412,15 @@
     "here": "POSTO ATUAL",
     "noCrew": "Ninguém corresponde a este filtro.",
     "capWait": "As vagas aparecem na janela de designação do jogo.",
-    "hint": "DESIGNAR abre a janela do jogo. VOLTAR fecha."
+    "hint": "DESIGNAR abre a janela do jogo. VOLTAR fecha.",
+    "colName": "NOME",
+    "colAssign": "DESIGNAÇÃO",
+    "colSkills": "PERÍCIAS",
+    "assignSum": "DESIGNAÇÃO",
+    "confirm": "CONFIRMAR",
+    "cancel": "CANCELAR",
+    "noAssign": "Nenhuma designação tem vaga livre.",
+    "capBlock": "Não há vagas livres suficientes para este tripulante.",
+    "unassignAsk": "Remover este tripulante da designação atual?"
   }
 }

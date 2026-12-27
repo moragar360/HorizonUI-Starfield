@@ -2412,6 +2412,15 @@
     "here": "AVANT-POSTE ACTUEL",
     "noCrew": "Aucun membre ne correspond à ce filtre.",
     "capWait": "Les places s'affichent dans la fenêtre d'assignation du jeu.",
-    "hint": "ASSIGNER ouvre la fenêtre du jeu. RETOUR ferme."
+    "hint": "ASSIGNER ouvre la fenêtre du jeu. RETOUR ferme.",
+    "colName": "NOM",
+    "colAssign": "AFFECTATION",
+    "colSkills": "COMPÉTENCES",
+    "assignSum": "AFFECTATION",
+    "confirm": "CONFIRMER",
+    "cancel": "ANNULER",
+    "noAssign": "Aucune affectation n'a de place libre.",
+    "capBlock": "Pas assez de places libres pour ce membre d'équipage.",
+    "unassignAsk": "Retirer ce membre d'équipage de son affectation actuelle ?"
   }
 }

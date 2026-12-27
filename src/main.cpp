@@ -213,6 +213,8 @@ namespace HZ
 	void ArmMissionLogMenu(RE::IMenu* a_menu);
 	void PushCrewOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this);
 	void ArmCrewMenu(RE::IMenu* a_menu);
+	void PushCrewAssignOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this);
+	void ArmCrewAssignMenu(RE::IMenu* a_menu);
 	void ClearL10nPendClosed(const RE::BSFixedString& a_name);
 	std::string MsglogFolderPath();   // Message Log folder for F11 Folder SHOW (defined with the log helpers)
 	void RecordUiTidOnce(std::uint32_t a_tid, const char* a_src);
@@ -3000,6 +3002,7 @@ namespace HZ
 	constexpr std::uint8_t        kL10nPendScan = 4;
 	constexpr std::uint8_t        kL10nPendMission = 8;
 	constexpr std::uint8_t        kL10nPendCrew = 16;
+	constexpr std::uint8_t        kL10nPendAssign = 32;
 	std::atomic<std::uint8_t>     g_l10nPendBits{0};
 	std::atomic<std::uint8_t>     g_l10nPendRetry{0};
 	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendComms{nullptr};
@@ -3007,6 +3010,7 @@ namespace HZ
 	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendScan{nullptr};
 	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendMission{nullptr};
 	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendCrew{nullptr};
+	std::atomic<RE::Scaleform::GFx::ASMovieRootBase*> g_l10nPendAssign{nullptr};
 	std::atomic<bool>             g_missionSnapPend{false};
 	std::atomic<bool>             g_missionSnapRetry{false};
 	std::atomic<bool>             g_missionStylePend{false};
@@ -3014,6 +3018,8 @@ namespace HZ
 	std::atomic<bool>             g_crewSnapRetry{false};
 	std::atomic<bool>             g_crewStylePend{false};
 	std::atomic<bool>             g_crewMenuLive{false};  // ShipCrewMenu is open; closed path does no crew work
+	std::atomic<bool>             g_assignMenuLive{false}; // ShipCrewAssignMenu is open
+	std::atomic<bool>             g_assignStylePend{false};
 	std::uint32_t                 g_missionSnapRevSeen{0};
 	std::mutex                    g_menuStyleMu;
 	std::string                   g_menuStyleCache;  // last HUD style payload, read while a full-screen menu covers the HUD
@@ -3349,6 +3355,11 @@ namespace HZ
 			g_crewStylePend.store(false, std::memory_order_release);
 			g_crewMenuLive.store(false, std::memory_order_release);
 		}
+		else if (a_name == "ShipCrewAssignMenu") {
+			ClearL10nPend(kL10nPendAssign, g_l10nPendAssign);
+			g_assignStylePend.store(false, std::memory_order_release);
+			g_assignMenuLive.store(false, std::memory_order_release);
+		}
 	}
 
 	// Purpose: HasMember miss / failed Invoke may retry once on the next
@@ -3454,6 +3465,7 @@ namespace HZ
 		try { PushL10nPendOne(a_this, kL10nPendScan, g_l10nPendScan, "MonocleMenu", "hzsSetL10n"); } catch (...) {}
 		try { PushL10nPendOne(a_this, kL10nPendMission, g_l10nPendMission, "BSMissionMenu", "hzmSetL10n"); } catch (...) {}
 		try { PushL10nPendOne(a_this, kL10nPendCrew, g_l10nPendCrew, "ShipCrewMenu", "hzcrSetL10n"); } catch (...) {}
+		try { PushL10nPendOne(a_this, kL10nPendAssign, g_l10nPendAssign, "ShipCrewAssignMenu", "hzcaSetL10n"); } catch (...) {}
 	}
 
 	// Purpose: push the cached table to every Horizon module movie that is
@@ -3471,6 +3483,7 @@ namespace HZ
 		try { ArmL10nPendOpen("MonocleMenu", kL10nPendScan, g_l10nPendScan); } catch (...) {}
 		try { ArmL10nPendOpen("BSMissionMenu", kL10nPendMission, g_l10nPendMission); } catch (...) {}
 		try { ArmL10nPendOpen("ShipCrewMenu", kL10nPendCrew, g_l10nPendCrew); } catch (...) {}
+		try { ArmL10nPendOpen("ShipCrewAssignMenu", kL10nPendAssign, g_l10nPendAssign); } catch (...) {}
 	}
 
 	// Purpose: remember a module movie at MenuMovieCreated so its first
@@ -3754,12 +3767,50 @@ namespace HZ
 		if (ok) {
 			g_crewSnapRetry.store(false, std::memory_order_release);
 			REX::INFO("crew: snapshot push OK len={}", payload.size());
+			if (menu->menuObj.HasMember("hzcrProfile")) {
+				GValue prof;
+				try {
+					if (menu->menuObj.Invoke("hzcrProfile", &prof, nullptr, 0) && prof.IsString() && prof.GetString())
+						REX::INFO("crew: profile {}", prof.GetString());
+				} catch (...) {}
+			}
 			return;
 		}
 		if (!g_crewSnapRetry.exchange(true, std::memory_order_acq_rel))
 			g_crewSnapPend.store(true, std::memory_order_release);
 		else
 			REX::WARN("crew: snapshot push fail");
+	}
+
+	// Purpose: arm one cached style and l10n push on ShipCrewAssignMenu's next AdvanceFrame.
+	// Inputs: created assign menu. Outputs: pending flags. No Invoke here.
+	// Author: Moragar. Last modified: 2026-12-26.
+	void ArmCrewAssignMenu(RE::IMenu* a_menu)
+	{
+		if (!a_menu || a_menu->menuName != "ShipCrewAssignMenu") return;
+		g_assignMenuLive.store(true, std::memory_order_release);
+		g_assignStylePend.store(true, std::memory_order_release);
+	}
+
+	// Purpose: push the cached HUD style onto the open assign popup.
+	// Closed assign menu returns after one relaxed load. No HUD Invoke.
+	void PushCrewAssignOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this)
+	{
+		if (!a_this) return;
+		if (!g_assignMenuLive.load(std::memory_order_relaxed)
+			&& !g_assignStylePend.load(std::memory_order_relaxed))
+			return;
+		auto ui = RE::UI::GetSingleton();
+		auto menu = ui ? ui->GetMenu("ShipCrewAssignMenu") : nullptr;
+		if (!menu || !menu->uiMovie || menu->uiMovie->asMovieRoot.get() != a_this || !menu->menuObj.IsObject()) {
+			if (!ui || !ui->IsMenuOpen("ShipCrewAssignMenu"))
+				g_assignMenuLive.store(false, std::memory_order_release);
+			return;
+		}
+		if (g_assignStylePend.load(std::memory_order_acquire)) {
+			if (PushCachedMenuStyle(menu.get(), "hzcaSetStyle", "crew assign"))
+				g_assignStylePend.store(false, std::memory_order_release);
+		}
 	}
 
 	void PushL10nForMenu(RE::IMenu* a_menu)
@@ -3781,6 +3832,9 @@ namespace HZ
 		else if (a_menu->menuName == "ShipCrewMenu") {
 			ArmL10nPend(kL10nPendCrew, g_l10nPendCrew, root);
 			g_crewSnapPend.store(true, std::memory_order_release);
+		}
+		else if (a_menu->menuName == "ShipCrewAssignMenu") {
+			ArmL10nPend(kL10nPendAssign, g_l10nPendAssign, root);
 		}
 	}
 
@@ -7189,6 +7243,7 @@ namespace HZ
 		try { PushL10nOnAdvance(a_this); } catch (...) {}
 		try { PushMissionLogOnAdvance(a_this); } catch (...) {}
 		try { PushCrewOnAdvance(a_this); } catch (...) {}
+		try { PushCrewAssignOnAdvance(a_this); } catch (...) {}
 		if (tAdv0) {
 			HzPerfNoteRoot(tAdv0, a_next);
 			if (g_perfAgg.dumping.load(std::memory_order_acquire) == 0) {
@@ -7379,9 +7434,12 @@ namespace HZ
 		try { PushL10nForMenu(a_menu); } catch (...) {}
 		try { ArmMissionLogMenu(a_menu); } catch (...) {}
 		try { ArmCrewMenu(a_menu); } catch (...) {}
+		try { ArmCrewAssignMenu(a_menu); } catch (...) {}
 		if (a_menu->menuName == "BSMissionMenu")
 			InstallAdvanceHook(root);
 		if (a_menu->menuName == "ShipCrewMenu")
+			InstallAdvanceHook(root);
+		if (a_menu->menuName == "ShipCrewAssignMenu")
 			InstallAdvanceHook(root);
 		if (!isHud && !isMsg) {
 			if (!g_menuTidHinted.exchange(true))

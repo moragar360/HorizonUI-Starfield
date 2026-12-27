@@ -160,7 +160,7 @@
               </typeDescriptor>
             </plugin>
             <plugin name="Crew Roster">
-              <description>Horizon-styled Crew Roster (Interface\shipcrewmenu.swf + _lrg) with Roster, Board, and Skill Matrix views, a live 3D preview, and the game assign popup. Replaces the game crew screen and any other mod that replaces those files. Conflicts with other crew menu mods: install one or the other. Not ticked by default if a loose shipcrewmenu.swf or shipcrewmenu_lrg.swf is detected. Unticked, the game crew screen or another crew mod stays in place.</description>
+              <description>Horizon-styled Crew Roster (Interface\shipcrewmenu.swf + _lrg) and Horizon assign popup (Interface\shipcrewassignmenu.swf + _lrg), with Roster, Board, and Skill Matrix views. Replaces the game crew screens and any other mod that replaces those files. Conflicts with other crew menu mods: install one or the other. Not ticked by default if a loose shipcrewmenu.swf, shipcrewmenu_lrg.swf, shipcrewassignmenu.swf, or shipcrewassignmenu_lrg.swf is detected. Unticked, the game crew screens or another crew mod stay in place.</description>
               <files>
                 <folder source="60 Crew Roster" destination="" priority="0"/>
               </files>
@@ -177,6 +177,8 @@
                       <dependencies operator="Or">
                         <fileDependency file="Interface\shipcrewmenu.swf" state="Active"/>
                         <fileDependency file="Interface\shipcrewmenu_lrg.swf" state="Active"/>
+                        <fileDependency file="Interface\shipcrewassignmenu.swf" state="Active"/>
+                        <fileDependency file="Interface\shipcrewassignmenu_lrg.swf" state="Active"/>
                       </dependencies>
                       <type name="CouldBeUsable"/>
                     </pattern>
