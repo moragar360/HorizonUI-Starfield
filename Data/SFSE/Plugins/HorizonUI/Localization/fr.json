@@ -246,7 +246,8 @@
       "xp_toast_size": "BULLE XP : TAILLE",
       "amber_at_exposure": "AMBRE À EXPOSITION %",
       "red_at_exposure": "ROUGE À EXPOSITION %",
-      "left_to_find_counts": "COMPTEURS « RESTE À TROUVER »"
+      "left_to_find_counts": "COMPTEURS « RESTE À TROUVER »",
+      "mission_log_density": "DENSITE DU JOURNAL"
     },
     "details": {
       "_qmkeys": "Cliquez une pastille pour l'assigner. Échap annule. Retour arrière ou Suppr efface. Un conflit (autre case, touche des réglages ou commande du jeu) est signalé et ignoré. Les tuiles vont de la case 13 au nombre de cases, renvoyées par Cases par ligne. Les cases 1-12 gardent les touches favorites du jeu. Si le mode étendu est éteint ou en pause, la grille est grisée et les touches enregistrées sont conservées.",
@@ -514,7 +515,8 @@
       "ScanMargin": "SUIVRE LE HUD = MARGE (STYLE) Ce réglage est DISTANCE BORD.",
       "ScanUnits": "Règle UNITÉS DE DISTANCE sur votre HUD. Modifiez-le ici ; l'aperçu en direct suit la nouvelle valeur.",
       "ScanHazardWarn": "Règle AMBRE À EXPOSITION % sur votre HUD. Modifiez-le ici ; l'aperçu en direct suit la nouvelle valeur.",
-      "ScanHazardCrit": "Toujours au moins AMBRE + 5. Exposition : une valeur de combinaison partagée par tous les dangers actifs ; la couleur montre la gravité Ce réglage est ROUGE À EXPOSITION %."
+      "ScanHazardCrit": "Toujours au moins AMBRE + 5. Exposition : une valeur de combinaison partagée par tous les dangers actifs ; la couleur montre la gravité Ce réglage est ROUGE À EXPOSITION %.",
+      "MissionLogDensity": "Compact resserre les lignes du journal de missions. Detaille garde le nom de planete sur chaque ligne. Police, accent et couleurs viennent toujours d Apparence."
     },
     "line": {
       "_qmkeys": "Cliquez une pastille pour l'assigner.",
@@ -782,7 +784,8 @@
       "ScanMargin": "SUIVRE LE HUD = MARGE (STYLE)",
       "ScanUnits": "Règle UNITÉS DE DISTANCE.",
       "ScanHazardWarn": "Règle AMBRE À EXPOSITION %.",
-      "ScanHazardCrit": "Toujours au moins AMBRE + 5. Exposition : une valeur de combinaison partagée par tous les dangers actifs ; la couleur montre la gravité"
+      "ScanHazardCrit": "Toujours au moins AMBRE + 5. Exposition : une valeur de combinaison partagée par tous les dangers actifs ; la couleur montre la gravité",
+      "MissionLogDensity": "Lignes compactes ou detaillees."
     },
     "note": {
       "_cmpok": "Horizon affiche ses propres sous-titres et dialogues.",
@@ -2381,7 +2384,15 @@
     "sortFaction": "Par faction",
     "groupedFaction": "GROUPE PAR FACTION",
     "unknownFaction": "FACTION INCONNUE / AUTRE",
-    "facCreations": "CREATIONS"
+    "facCreations": "CREATIONS",
+    "makeActive": "RENDRE ACTIVE",
+    "active": "ACTIVE",
+    "expandAll": "TOUT DEPLIER",
+    "collapseAll": "TOUT REPLIER",
+    "completedObjectives": "OBJECTIFS TERMINES",
+    "hide": "MASQUER",
+    "detailShow": "DETAIL",
+    "xp": "XP"
   },
   "crew": {
     "title": "ÉQUIPAGE",

@@ -246,7 +246,8 @@
       "xp_toast_size": "POWIADOMIENIE PD",
       "amber_at_exposure": "BURSZTYN PRZY EKSPOZYCJI %",
       "red_at_exposure": "CZERWIEŃ PRZY EKSPOZYCJI %",
-      "left_to_find_counts": "LICZNIKI „POZOSTAŁO DO ZNALEZIENIA”"
+      "left_to_find_counts": "LICZNIKI „POZOSTAŁO DO ZNALEZIENIA”",
+      "mission_log_density": "GESTOŚĆ DZIENNIKA MISJI"
     },
     "details": {
       "_qmkeys": "Kliknij pole klawisza, by przypisać. Esc anuluje. Backspace lub Delete czyści. Konflikt (inny slot, klawisz ustawień albo sterowanie gry) wywołuje ostrzeżenie i jest ignorowany. Kafelki to sloty 13 do Liczby slotów, zawijane według Slotów w rzędzie. Sloty 1-12 zostają przy klawiszach ulubionych gry. Jeśli tryb rozszerzony jest wył. lub wstrzymany, siatka jest szara, a zapisane klawisze zostają.",
@@ -514,7 +515,8 @@
       "ScanMargin": "ZA HUD = MARGINES (STYL) To ustawienie to DYSTANS KRAWĘDZI.",
       "ScanUnits": "Ustawia JEDNOSTKI DYSTANSU na HUD. Zmień tutaj; podgląd na żywo pokaże nową wartość.",
       "ScanHazardWarn": "Ustawia BURSZTYN PRZY EKSPOZYCJI % na HUD. Zmień tutaj; podgląd na żywo pokaże nową wartość.",
-      "ScanHazardCrit": "Zawsze co najmniej BURSZTYN + 5. Narażenie: jedna wartość skafandra wspólna dla wszystkich aktywnych zagrożeń; kolor pokazuje nasilenie To ustawienie to CZERWIEŃ PRZY EKSPOZYCJI %."
+      "ScanHazardCrit": "Zawsze co najmniej BURSZTYN + 5. Narażenie: jedna wartość skafandra wspólna dla wszystkich aktywnych zagrożeń; kolor pokazuje nasilenie To ustawienie to CZERWIEŃ PRZY EKSPOZYCJI %.",
+      "MissionLogDensity": "Kompaktowy zageszcza wiersze dziennika misji. Szczegolowy zostawia nazwe planety w kazdym wierszu. Czcionka, akcent i kolory nadal pochodza z Wygladu."
     },
     "line": {
       "_qmkeys": "Kliknij pole klawisza, by przypisać.",
@@ -782,7 +784,8 @@
       "ScanMargin": "ZA HUD = MARGINES (STYL)",
       "ScanUnits": "Ustawia JEDNOSTKI DYSTANSU.",
       "ScanHazardWarn": "Ustawia BURSZTYN PRZY EKSPOZYCJI %.",
-      "ScanHazardCrit": "Zawsze co najmniej BURSZTYN + 5. Narażenie: jedna wartość skafandra wspólna dla wszystkich aktywnych zagrożeń; kolor pokazuje nasilenie"
+      "ScanHazardCrit": "Zawsze co najmniej BURSZTYN + 5. Narażenie: jedna wartość skafandra wspólna dla wszystkich aktywnych zagrożeń; kolor pokazuje nasilenie",
+      "MissionLogDensity": "Wiersze kompaktowe lub szczegolowe."
     },
     "note": {
       "_cmpok": "Horizon rysuje własne napisy i dialogi.",
@@ -2381,7 +2384,15 @@
     "sortFaction": "Wedlug frakcji",
     "groupedFaction": "GRUPOWANE WEDLUG FRAKCJI",
     "unknownFaction": "NIEZNANA / INNA FRAKCJA",
-    "facCreations": "CREATIONS"
+    "facCreations": "CREATIONS",
+    "makeActive": "USTAW AKTYWNA",
+    "active": "AKTYWNA",
+    "expandAll": "ROZWIN WSZYSTKO",
+    "collapseAll": "ZWIN WSZYSTKO",
+    "completedObjectives": "UKONCZONE CELE",
+    "hide": "UKRYJ",
+    "detailShow": "SZCZEGOLY",
+    "xp": "PD"
   },
   "crew": {
     "title": "ZAŁOGA",

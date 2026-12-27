@@ -235,7 +235,8 @@
       "xp_toast_size": "EP-HINWEIS: GRÖSSE",
       "amber_at_exposure": "GELB AB BELASTUNG %",
       "red_at_exposure": "ROT AB BELASTUNG %",
-      "left_to_find_counts": "ZÄHLER „NOCH ZU FINDEN“"
+      "left_to_find_counts": "ZÄHLER „NOCH ZU FINDEN“",
+      "mission_log_density": "MISSIONSPROTOKOLL-DICHTE"
     },
     "details": {
       "_qmkeys": "Klicke auf einen Tasten-Chip zum Belegen. Esc bricht ab. Rücktaste oder Entf löscht. Ein Konflikt (anderer Platz, Einstellungen-Taste oder Spielsteuerung) wird gewarnt und ignoriert. Die Kacheln sind die Plätze 13 bis Platzanzahl, umgebrochen nach Plätzen pro Reihe. Die Plätze 1-12 behalten die Favoritentasten des Spiels. Ist der erweiterte Modus aus oder pausiert, ist das Raster ausgegraut und gespeicherte Tasten bleiben.",
@@ -503,7 +504,8 @@
       "ScanMargin": "HUD FOLGEN = RAND (STIL) Diese Einstellung ist RANDABSTAND.",
       "ScanUnits": "Stellt ENTFERNUNGSEINHEITEN auf deinem HUD ein. Hier ändern; die Live-Vorschau zeigt den neuen Wert.",
       "ScanHazardWarn": "Stellt GELB AB BELASTUNG % auf deinem HUD ein. Hier ändern; die Live-Vorschau zeigt den neuen Wert.",
-      "ScanHazardCrit": "Immer mindestens BERNSTEIN + 5. Belastung: ein Anzugwert für alle aktiven Gefahren; die Farbe zeigt die Schwere Diese Einstellung ist ROT AB BELASTUNG %."
+      "ScanHazardCrit": "Immer mindestens BERNSTEIN + 5. Belastung: ein Anzugwert für alle aktiven Gefahren; die Farbe zeigt die Schwere Diese Einstellung ist ROT AB BELASTUNG %.",
+      "MissionLogDensity": "Kompakt macht die Zeilen im Missionsprotokoll enger. Detailliert behält Planetennamen in jeder Zeile. Schrift, Akzent und Farben kommen weiter aus Darstellung."
     },
     "line": {
       "_qmkeys": "Klicke auf einen Tasten-Chip zum Belegen.",
@@ -771,7 +773,8 @@
       "ScanMargin": "HUD FOLGEN = RAND (STIL)",
       "ScanUnits": "Stellt ENTFERNUNGSEINHEITEN ein.",
       "ScanHazardWarn": "Stellt GELB AB BELASTUNG % ein.",
-      "ScanHazardCrit": "Immer mindestens BERNSTEIN + 5. Belastung: ein Anzugwert für alle aktiven Gefahren; die Farbe zeigt die Schwere"
+      "ScanHazardCrit": "Immer mindestens BERNSTEIN + 5. Belastung: ein Anzugwert für alle aktiven Gefahren; die Farbe zeigt die Schwere",
+      "MissionLogDensity": "Kompakte oder detaillierte Zeilen."
     },
     "note": {
       "_cmpok": "Horizon zeichnet eigene Untertitel und Dialoge.",
@@ -2381,7 +2384,15 @@
     "sortFaction": "Nach Fraktion",
     "groupedFaction": "GRUPPIERT NACH FRAKTION",
     "unknownFaction": "UNBEKANNTE / ANDERE FRAKTION",
-    "facCreations": "CREATIONS"
+    "facCreations": "CREATIONS",
+    "makeActive": "AKTIV MACHEN",
+    "active": "AKTIV",
+    "expandAll": "ALLE AUFKLAPPEN",
+    "collapseAll": "ALLE ZUKLAPPEN",
+    "completedObjectives": "ABGESCHLOSSENE ZIELE",
+    "hide": "AUSBLENDEN",
+    "detailShow": "DETAIL",
+    "xp": "EP"
   },
   "crew": {
     "title": "CREWLISTE",

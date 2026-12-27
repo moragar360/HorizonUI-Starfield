@@ -110,6 +110,7 @@
       public var hzPqMisc:Boolean = true;        // [Cards] PlanetQuestsMisc
       public var hzPqAct:Boolean = true;         // [Cards] PlanetQuestsActivities
       public var hzPqMission:Boolean = true;     // [Cards] PlanetQuestsMission
+      public var hzMlDens:int = 1;               // [UI] MissionLogDensity: 0 Compact, 1 Detailed
       private var hzPqRaw:String = "";
       private var hzPqSig:String = "";
       private var hzPqBodyKind:int = 0;
@@ -3287,6 +3288,7 @@
                case "showplayermarker": this.hzCmpPlayerMark = bv; break;
                case "settingskey": if(v.length > 0) { this.hzSettingsKeyName = v; } break;
                case "language": if(v.length > 0) { this.hzLanguage = v; } break;
+               case "missionlogdensity": this.hzMlDens = isNaN(nv) || int(nv) != 0 ? 1 : 0; break;
                case "cardcolor": if(!isNaN(nv)) { this.hzCardColor = Math.max(0,Math.min(HZ_CARDCOLS.length,int(nv))); } break;
                case "hudscale": if(!isNaN(nv)) { this.hzHudScale = Math.max(0.7,Math.min(1.4,nv)); this.hzApplyScale(); } break;
                case "textscale": if(!isNaN(nv)) { this.hzTextScale = Math.max(0.8,Math.min(1.3,nv)); this.hzApplyTypo(); } break;
@@ -3662,7 +3664,7 @@
          var text:uint = darkText ? 0x101820 : 0xE8F2F5;
          var muted:uint = darkText ? 0x3A4652 : 0x8AA0A8;
          var accent:uint = uint(this.HZ_ACCENT);
-         return this.hzHex(int(accent)).substr(1) + "|" + this.hzHex(int(card)).substr(1) + "|" + String(op) + "|" + face + "|" + this.hzHex(int(text)).substr(1) + "|" + this.hzHex(int(muted)).substr(1) + "|" + this.hzHex(int(accent)).substr(1) + "|" + this.hzHex(int(accent)).substr(1) + "|" + this.hzHex(int(card)).substr(1);
+         return this.hzHex(int(accent)).substr(1) + "|" + this.hzHex(int(card)).substr(1) + "|" + String(op) + "|" + face + "|" + this.hzHex(int(text)).substr(1) + "|" + this.hzHex(int(muted)).substr(1) + "|" + this.hzHex(int(accent)).substr(1) + "|" + this.hzHex(int(accent)).substr(1) + "|" + this.hzHex(int(card)).substr(1) + "|" + String(this.hzMlDens == 0 ? 0 : 1);
       }
       // Purpose: Crew roster style from the live HUD settings. Same shape as Mission Log.
       public function hzCrewStyle() : String
@@ -6554,6 +6556,7 @@
             case "PlanetQuestsMisc": return "Shows Misc quests on the planet card. On by default.";
             case "PlanetQuestsActivities": return "Shows Activities on the planet card. On by default.";
             case "PlanetQuestsMission": return "Shows Mission quests on the planet card. On by default.";
+            case "MissionLogDensity": return "Compact tightens Mission Log rows. Detailed keeps planet names on each row. Font, accent, and colors still come from Appearance.";
             case "ShowPlanet": return "Turns the planet card on or off.";
             case "PlanetRule": return "When the planet card appears.";
             case "PlanetDetails": return "Adds a gravity and air line under the planet name.";
@@ -7527,6 +7530,7 @@
          }
          var stM:Object = this.hz51ModState("mission_log");
          return [this.hz51ModRow("mission_log", "Horizon Mission Log grouped by planet and system, with live search.", stM.inst ? "on" : ""),
+            {"k":"MissionLogDensity","l":"MISSION LOG DENSITY","t":"r","opts":["COMPACT","DETAILED"],"ids":[0,1]},
             {"k":"_mlogLook","l":"LOOK","t":"x","btn":"APPEARANCE","h":"SHARED","dis":true,"dv":true,"note":"Font, accent, colors, and opacity come from Appearance."}];
       }
       private function hz51System(id:String) : Array
@@ -9977,6 +9981,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          cur.Record = this.hzMlRecord;
          cur.Persist = this.hzMlPersist;
          cur.HistorySize = this.hzMlHistory;
+         cur.MissionLogDensity = this.hzMlDens == 0 ? 0 : 1;
          return cur;
       }
 
@@ -12033,6 +12038,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(p.PlanetQuestsMisc !== undefined) { this.hzPqMisc = p.PlanetQuestsMisc === true || Number(p.PlanetQuestsMisc) >= 0.5; }
          if(p.PlanetQuestsActivities !== undefined) { this.hzPqAct = p.PlanetQuestsActivities === true || Number(p.PlanetQuestsActivities) >= 0.5; }
          if(p.PlanetQuestsMission !== undefined) { this.hzPqMission = p.PlanetQuestsMission === true || Number(p.PlanetQuestsMission) >= 0.5; }
+         if(p.MissionLogDensity !== undefined) { this.hzMlDens = int(p.MissionLogDensity) == 0 ? 0 : 1; }
          this.hzShowCompass = p.ShowCompass;
          if(p.VehicleExitPill !== undefined) { this.hzVehOn = p.VehicleExitPill === true || Number(p.VehicleExitPill) >= 0.5; }
          this.hzShowCompassMarkers = p.CompassMarkers;
@@ -12391,6 +12397,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          a.push("ModuleNoteCompact=" + (Number(p.ModuleNoteCompact) >= 0.5 || p.ModuleNoteCompact === true ? "1" : "0"));
          a.push("; 1 = the HORIZON UI welcome splash after every save load. Accent color, no panel. It never pauses the game and never takes input. 0 = off.");
          a.push("StartupIntro=" + (Number(p.StartupIntro) >= 0.5 || p.StartupIntro === true ? "1" : "0"));
+         a.push("; Mission Log list density: 0 Compact, 1 Detailed (default).");
+         a.push("MissionLogDensity=" + String(p.MissionLogDensity === undefined ? (this.hzMlDens == 0 ? 0 : 1) : (int(p.MissionLogDensity) == 0 ? 0 : 1)));
          a.push("");
          try { this.hz31IniLines(a,p); } catch(err31w:Error) { }
          try { this.hz40ScanIniLines(a,p); } catch(err40w:Error) { }
@@ -12485,7 +12493,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       private static const HZ_SET_SCRH:Array = [0,720,900,1080,1200,1440,1600,2160];
       private static const HZ_SET_SCRH_N:Array = ["OFF","720","900","1080","1200","1440","1600","2160"];
       // shipped HorizonUI.ini defaults: a value shown in the accent color = differs from the default
-      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeLine1":1,"TimeLine2":3,"TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"AfflictionMaxChips":4,"AfflictionSustenance":0,"AfflictionColorMode":0,"AfflictionColorHex":"","AfflictionColorGoodHex":"","AfflictionSustenanceColor":0,"AfflictionSustenanceColorHex":"","TextScale":1,"TextOpacity":100,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"PlanetQuests":1,"PlanetQuestsMode":0,"PlanetQuestsMax":12,"PlanetQuestsMain":1,"PlanetQuestsFaction":1,"PlanetQuestsMisc":1,"PlanetQuestsActivities":1,"PlanetQuestsMission":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
+      private static const HZ_SET_DEF:Object = {"SettingsKey":"F11","Language":"auto","ShowJetpack":1,"ShowVitals":1,"ShowPlanet":1,"ShowAfflictions":1,"ShowAmmo":1,"ShowQuests":1,"ShowCompass":1,"VehicleExitPill":1,"VehicleExitX":0,"VehicleExitY":0,"QuickMenuHorizon":1,"QuickMenuExtended":0,"QuickMenuSlotCount":24,"QuickMenuSlotsPerRow":6,"QuickMenuExtendedLayout":0,"QuickMenuKey13":"","QuickMenuKey14":"","QuickMenuKey15":"","QuickMenuKey16":"","QuickMenuKey17":"","QuickMenuKey18":"","QuickMenuKey19":"","QuickMenuKey20":"","QuickMenuKey21":"","QuickMenuKey22":"","QuickMenuKey23":"","QuickMenuKey24":"","QuickMenuExtEmptySlots":1,"QuickMenuExtPanelOpacity":92,"QuickMenuExtSlotScale":1,"PlanetDetails":0,"ShowTarget":1,"TargetAnchor":0,"TargetShowValue":1,"CompassMarkers":1,"ShowFollowers":1,"ShowLocations":1,"ShowShip":1,"ShowEnemies":1,"ShowPlayerMarker":1,"CardOpacity":1,"CardBgOpacity":92,"CardShadow":12,"ContainerOpacity":1,"SettingsOpacity":93,"AccentColor":0,"CardColor":0,"HudScale":1,"SmoothBars":1,"FadeCards":1,"CombatDim":1,"DimOpacity":0.6,"HazardAlert":1,"Compact":0,"Margin":40,"TextTone":0,"FontFace":1,"Font":"Exo2","TimeLine1":1,"TimeLine2":3,"TimeDisplay":3,"ClockFormat":0,"TempUnit":0,"AfflictionLayout":0,"AfflictionMaxChips":4,"AfflictionSustenance":0,"AfflictionColorMode":0,"AfflictionColorHex":"","AfflictionColorGoodHex":"","AfflictionSustenanceColor":0,"AfflictionSustenanceColorHex":"","TextScale":1,"TextOpacity":100,"ContainerScale":1.125,"HoverScale":1,"ScreenHeight":1440,"CrosshairStyle":1,"ObjectRing":0,"ObjectRingColor":0,"ObjectRingCustomColor":"","HeaderStyle":0,"TextShadow":0,"JetpackRule":4,"VitalsRule":0,"PlanetRule":0,"AfflictionsRule":6,"AmmoRule":3,"QuestsRule":0,"CompassRule":0,"CharacterRule":0,"FollowerColor":0,"AutoCenterVitals":1,"ShowCharacter":1,"EnemyBar":1,"StealthMeter":1,"EquipmentExtras":1,"EdgePulse":1,"HazardStatus":1,"XpToast":1,"HitMarkers":1,"DamageNumbers":1,"DirectionRing":1,"RegenSliver":1,"ModuleNoteCompact":1,"StartupIntro":1,"JetpackScale":-1,"VitalsScale":-1,"VitalsLayout":0,"NameHover":0,"VitalsBars":0,"ScopeHoldBreathChip":1,"ScopeChipX":0,"ScopeChipY":0,"ScopeChipScale":1,"CharacterScale":-1,"CharacterCompact":-1,"XpToastScale":-1,"PlanetScale":-1,"PlanetCompact":-1,"AfflictionsScale":-1,"EquipmentScale":-1,"EquipmentCompact":-1,"QuestsScale":-1,"QuestsCompact":-1,"QuestsWidth":380,"QuestsMaxHeight":160,"QuestsWrap":1,"PlanetQuests":1,"PlanetQuestsMode":0,"PlanetQuestsMax":12,"PlanetQuestsMain":1,"PlanetQuestsFaction":1,"PlanetQuestsMisc":1,"PlanetQuestsActivities":1,"PlanetQuestsMission":1,"MissionLogDensity":1,"CompassScale":-1,"CompassCompact":-1,"EnemyScale":-1,"StealthScale":-1,"HazardScale":-1,"HazardCompact":-1,"CompactScale":-1,"WatchScale":-1,"WatchStyle":0,"CrosshairRule":0,"CharacterShowSeconds":8,"Debug":0,"PerfDiag":0,"PerfMode":0,"PerfDump":0};
       private var hzSetScroll:int = 0;
       private var hzSetMaxScroll:int = 0;
       private var hzSetPv:Sprite = null;

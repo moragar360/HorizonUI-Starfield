@@ -247,7 +247,8 @@
       "xp_toast_size": "XP通知：サイズ",
       "amber_at_exposure": "曝露％で琥珀色",
       "red_at_exposure": "曝露％で赤",
-      "left_to_find_counts": "「残り」カウント"
+      "left_to_find_counts": "「残り」カウント",
+      "mission_log_density": "ミッションログの密度"
     },
     "details": {
       "_qmkeys": "キーチップをクリックして割り当てます。Escで中止します。BackspaceまたはDeleteで消します。衝突（別のスロット、設定キー、ゲームの操作）は警告して無視します。タイルはスロット13からスロット数までで、1行のスロット数で折り返します。スロット1-12はゲーム本来のお気に入りキーのままです。拡張モードがオフまたは一時停止なら、グリッドは灰色になり、保存したキーは残ります。",
@@ -515,7 +516,8 @@
       "ScanMargin": "HUDに合わせる = 余白（スタイル） この設定は端からの距離です。",
       "ScanUnits": "HUDの距離の単位を設定します。ここで変更すると、ライブプレビューが更新されます。",
       "ScanHazardWarn": "HUDの曝露％で琥珀色を設定します。ここで変更すると、ライブプレビューが更新されます。",
-      "ScanHazardCrit": "常に少なくともアンバー + 5。曝露：作動中の危険すべてで共有するスーツ値。色が深刻さを示します この設定は曝露％で赤です。"
+      "ScanHazardCrit": "常に少なくともアンバー + 5。曝露：作動中の危険すべてで共有するスーツ値。色が深刻さを示します この設定は曝露％で赤です。",
+      "MissionLogDensity": "コンパクトはミッションログの行を詰めます。詳細は各行に惑星名を残します。フォント、アクセント、色は外観の設定を使います。"
     },
     "line": {
       "_qmkeys": "キーチップをクリックして割り当てます。",
@@ -783,7 +785,8 @@
       "ScanMargin": "HUDに合わせる = 余白（スタイル）",
       "ScanUnits": "距離の単位を設定します。",
       "ScanHazardWarn": "曝露％で琥珀色を設定します。",
-      "ScanHazardCrit": "常に少なくともアンバー + 5。曝露：作動中の危険すべてで共有するスーツ値。色が深刻さを示します"
+      "ScanHazardCrit": "常に少なくともアンバー + 5。曝露：作動中の危険すべてで共有するスーツ値。色が深刻さを示します",
+      "MissionLogDensity": "コンパクトまたは詳細な行。"
     },
     "note": {
       "_cmpok": "Horizon が独自の字幕と会話を描画しています。",
@@ -2382,7 +2385,15 @@
     "sortFaction": "派閥でグループ",
     "groupedFaction": "派閥でグループ化",
     "unknownFaction": "不明 / その他の派閥",
-    "facCreations": "CREATIONS"
+    "facCreations": "CREATIONS",
+    "makeActive": "アクティブにする",
+    "active": "アクティブ",
+    "expandAll": "すべて展開",
+    "collapseAll": "すべて折りたたむ",
+    "completedObjectives": "完了した目標",
+    "hide": "隠す",
+    "detailShow": "詳細",
+    "xp": "XP"
   },
   "crew": {
     "title": "クルー名簿",

@@ -246,7 +246,8 @@
       "xp_toast_size": "XP TOAST: SIZE",
       "amber_at_exposure": "AMBER AT EXPOSURE %",
       "red_at_exposure": "RED AT EXPOSURE %",
-      "left_to_find_counts": "\"LEFT TO FIND\" COUNTS"
+      "left_to_find_counts": "\"LEFT TO FIND\" COUNTS",
+      "mission_log_density": "MISSION LOG DENSITY"
     },
     "details": {
       "_qmkeys": "Click a key chip to bind. Esc cancels. Backspace or Delete clears. A clash (another slot, the settings key, or a game control) is warned and ignored. Tiles are slots 13 through Slot Count, wrapped by Slots per Row. Slots 1-12 keep the game's own favorite keys. If Extended Mode is off or paused, the grid is grayed and saved keys are kept.",
@@ -514,7 +515,8 @@
       "ScanMargin": "FOLLOW HUD = MARGIN (STYLE) This setting is edge distance.",
       "ScanUnits": "Sets distance units on your HUD. Change it here; the live preview updates with the new value.",
       "ScanHazardWarn": "Sets amber at exposure % on your HUD. Change it here; the live preview updates with the new value.",
-      "ScanHazardCrit": "Always at least AMBER + 5. Exposure: one suit value shared by all active hazards; the color shows the severity This setting is red at exposure %."
+      "ScanHazardCrit": "Always at least AMBER + 5. Exposure: one suit value shared by all active hazards; the color shows the severity This setting is red at exposure %.",
+      "MissionLogDensity": "Compact tightens Mission Log rows. Detailed keeps planet names on each row. Font, accent, and colors still come from Appearance."
     },
     "line": {
       "_qmkeys": "Click a key chip to bind.",
@@ -782,7 +784,8 @@
       "ScanMargin": "FOLLOW HUD = MARGIN (STYLE)",
       "ScanUnits": "Sets distance units.",
       "ScanHazardWarn": "Sets amber at exposure %.",
-      "ScanHazardCrit": "Always at least AMBER + 5. Exposure: one suit value shared by all active hazards; the color shows the severity"
+      "ScanHazardCrit": "Always at least AMBER + 5. Exposure: one suit value shared by all active hazards; the color shows the severity",
+      "MissionLogDensity": "Compact or detailed rows."
     },
     "note": {
       "_cmpok": "Horizon is drawing its own subtitles and dialogue.",
@@ -2381,7 +2384,15 @@
     "sortFaction": "Group by Faction",
     "groupedFaction": "GROUPED BY FACTION",
     "unknownFaction": "UNKNOWN / OTHER FACTION",
-    "facCreations": "CREATIONS"
+    "facCreations": "CREATIONS",
+    "makeActive": "MAKE ACTIVE",
+    "active": "ACTIVE",
+    "expandAll": "EXPAND ALL",
+    "collapseAll": "COLLAPSE ALL",
+    "completedObjectives": "COMPLETED OBJECTIVES",
+    "hide": "HIDE",
+    "detailShow": "DETAIL",
+    "xp": "XP"
   },
   "crew": {
     "title": "CREW ROSTER",

@@ -246,7 +246,8 @@
       "xp_toast_size": "AVVISO PE: DIMENSIONE",
       "amber_at_exposure": "AMBRA A ESPOSIZIONE %",
       "red_at_exposure": "ROSSO A ESPOSIZIONE %",
-      "left_to_find_counts": "CONTEGGI «ANCORA DA TROVARE»"
+      "left_to_find_counts": "CONTEGGI «ANCORA DA TROVARE»",
+      "mission_log_density": "DENSITA REGISTRO MISSIONI"
     },
     "details": {
       "_qmkeys": "Clicca un chip tasto per assegnarlo. Esc annulla. Backspace o Canc azzera. Un conflitto (un altro slot, il tasto delle impostazioni o un comando del gioco) viene segnalato e ignorato. Le tessere sono gli slot da 13 fino a Numero slot, a capo secondo Slot per riga. Gli slot 1-12 tengono i tasti preferiti del gioco. Se Modalità estesa è spenta o in pausa, la griglia è grigia e i tasti salvati restano.",
@@ -514,7 +515,8 @@
       "ScanMargin": "SEGUI HUD = MARGINE (STILE) Questa impostazione è DISTANZA DAL BORDO.",
       "ScanUnits": "Imposta UNITÀ DI DISTANZA sul tuo HUD. Cambialo qui; l'anteprima live mostra il nuovo valore.",
       "ScanHazardWarn": "Imposta AMBRA A ESPOSIZIONE % sul tuo HUD. Cambialo qui; l'anteprima live mostra il nuovo valore.",
-      "ScanHazardCrit": "Sempre almeno AMBRA + 5. Esposizione: un valore tuta condiviso da tutti i pericoli attivi; il colore mostra la gravità Questa impostazione è ROSSO A ESPOSIZIONE %."
+      "ScanHazardCrit": "Sempre almeno AMBRA + 5. Esposizione: un valore tuta condiviso da tutti i pericoli attivi; il colore mostra la gravità Questa impostazione è ROSSO A ESPOSIZIONE %.",
+      "MissionLogDensity": "Compatto stringe le righe del registro missioni. Dettagliato tiene il nome del pianeta su ogni riga. Carattere, accento e colori restano da Aspetto."
     },
     "line": {
       "_qmkeys": "Clicca un chip tasto per assegnarlo.",
@@ -782,7 +784,8 @@
       "ScanMargin": "SEGUI HUD = MARGINE (STILE)",
       "ScanUnits": "Imposta UNITÀ DI DISTANZA.",
       "ScanHazardWarn": "Imposta AMBRA A ESPOSIZIONE %.",
-      "ScanHazardCrit": "Sempre almeno AMBRA + 5. Esposizione: un valore tuta condiviso da tutti i pericoli attivi; il colore mostra la gravità"
+      "ScanHazardCrit": "Sempre almeno AMBRA + 5. Esposizione: un valore tuta condiviso da tutti i pericoli attivi; il colore mostra la gravità",
+      "MissionLogDensity": "Righe compatte o dettagliate."
     },
     "note": {
       "_cmpok": "Horizon disegna sottotitoli e dialoghi propri.",
@@ -2381,7 +2384,15 @@
     "sortFaction": "Per fazione",
     "groupedFaction": "RAGGRUPPATO PER FAZIONE",
     "unknownFaction": "FAZIONE SCONOSCIUTA / ALTRA",
-    "facCreations": "CREATIONS"
+    "facCreations": "CREATIONS",
+    "makeActive": "RENDI ATTIVA",
+    "active": "ATTIVA",
+    "expandAll": "ESPANDI TUTTO",
+    "collapseAll": "COMPRIMI TUTTO",
+    "completedObjectives": "OBIETTIVI COMPLETATI",
+    "hide": "NASCONDI",
+    "detailShow": "DETTAGLIO",
+    "xp": "PE"
   },
   "crew": {
     "title": "EQUIPAGGIO",

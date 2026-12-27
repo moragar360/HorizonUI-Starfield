@@ -248,7 +248,8 @@
       "xp_toast_size": "经验提示：大小",
       "amber_at_exposure": "暴露达到 % 时变琥珀",
       "red_at_exposure": "暴露达到 % 时变红",
-      "left_to_find_counts": "“尚待发现”计数"
+      "left_to_find_counts": "“尚待发现”计数",
+      "mission_log_density": "任务日志密度"
     },
     "details": {
       "_qmkeys": "点击按键芯片进行绑定。Esc 取消。退格或 Delete 清除。冲突（其他槽位、设置键或游戏操作）会提示并忽略。格子是槽位 13 到槽位数，按每行槽位数换行。槽位 1-12 保留游戏自身的收藏键。若扩展模式关闭或暂停，网格会变灰，已保存的按键仍保留。",
@@ -516,7 +517,8 @@
       "ScanMargin": "跟随 HUD = 边距（样式） 此设置为边缘距离。",
       "ScanUnits": "设置 HUD 上的距离单位。在此更改后，实时预览会显示新值。",
       "ScanHazardWarn": "设置 HUD 上的暴露达到 % 时变琥珀。在此更改后，实时预览会显示新值。",
-      "ScanHazardCrit": "始终至少为琥珀 + 5。暴露：所有生效危害共用一个宇航服数值；颜色表示严重程度 此设置为暴露达到 % 时变红。"
+      "ScanHazardCrit": "始终至少为琥珀 + 5。暴露：所有生效危害共用一个宇航服数值；颜色表示严重程度 此设置为暴露达到 % 时变红。",
+      "MissionLogDensity": "紧凑会收紧任务日志行距。详细会在每行保留行星名称。字体、强调色和颜色仍来自外观。"
     },
     "line": {
       "_qmkeys": "点击按键芯片进行绑定。",
@@ -784,7 +786,8 @@
       "ScanMargin": "跟随 HUD = 边距（样式）",
       "ScanUnits": "设置距离单位。",
       "ScanHazardWarn": "设置暴露达到 % 时变琥珀。",
-      "ScanHazardCrit": "始终至少为琥珀 + 5。暴露：所有生效危害共用一个宇航服数值；颜色表示严重程度"
+      "ScanHazardCrit": "始终至少为琥珀 + 5。暴露：所有生效危害共用一个宇航服数值；颜色表示严重程度",
+      "MissionLogDensity": "紧凑或详细行。"
     },
     "note": {
       "_cmpok": "Horizon 正在绘制自己的字幕和对话。",
@@ -2383,7 +2386,15 @@
     "sortFaction": "按阵营分组",
     "groupedFaction": "按阵营分组",
     "unknownFaction": "未知 / 其他阵营",
-    "facCreations": "CREATIONS"
+    "facCreations": "CREATIONS",
+    "makeActive": "设为当前",
+    "active": "当前",
+    "expandAll": "全部展开",
+    "collapseAll": "全部折叠",
+    "completedObjectives": "已完成目标",
+    "hide": "隐藏",
+    "detailShow": "详情",
+    "xp": "经验"
   },
   "crew": {
     "title": "船员名册",

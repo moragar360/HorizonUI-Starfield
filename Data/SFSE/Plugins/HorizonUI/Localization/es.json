@@ -246,7 +246,8 @@
       "xp_toast_size": "AVISO DE PX: TAMAÑO",
       "amber_at_exposure": "ÁMBAR AL % DE EXPOSICIÓN",
       "red_at_exposure": "ROJO AL % DE EXPOSICIÓN",
-      "left_to_find_counts": "RECUENTOS «QUEDA POR ENCONTRAR»"
+      "left_to_find_counts": "RECUENTOS «QUEDA POR ENCONTRAR»",
+      "mission_log_density": "DENSIDAD DEL REGISTRO"
     },
     "details": {
       "_qmkeys": "Haz clic en una etiqueta de tecla para asignarla. Esc cancela. Retroceso o Supr borra. Un conflicto (otra casilla, la tecla de ajustes o un control del juego) se notifica y se ignora. Las casillas van de la 13 al número de casillas, ajustadas por casillas por fila. Las casillas 1-12 conservan las teclas de favoritos del juego. Si el modo extendido está desactivado o en pausa, la cuadrícula se atenúa y se conservan las teclas guardadas.",
@@ -514,7 +515,8 @@
       "ScanMargin": "SEGUIR HUD = MARGEN (ESTILO) Este ajuste es DISTANCIA AL BORDE.",
       "ScanUnits": "Ajusta UNIDADES DE DISTANCIA en tu HUD. Cámbialo aquí; la vista previa en vivo muestra el nuevo valor.",
       "ScanHazardWarn": "Ajusta ÁMBAR AL % DE EXPOSICIÓN en tu HUD. Cámbialo aquí; la vista previa en vivo muestra el nuevo valor.",
-      "ScanHazardCrit": "Siempre al menos ÁMBAR + 5. Exposición: un valor del traje compartido por todos los peligros activos; el color muestra la gravedad Este ajuste es ROJO AL % DE EXPOSICIÓN."
+      "ScanHazardCrit": "Siempre al menos ÁMBAR + 5. Exposición: un valor del traje compartido por todos los peligros activos; el color muestra la gravedad Este ajuste es ROJO AL % DE EXPOSICIÓN.",
+      "MissionLogDensity": "Compacto aprieta las filas del registro de misiones. Detallado mantiene el nombre del planeta en cada fila. Fuente, acento y colores siguen viniendo de Apariencia."
     },
     "line": {
       "_qmkeys": "Haz clic en una etiqueta de tecla para asignarla.",
@@ -782,7 +784,8 @@
       "ScanMargin": "SEGUIR HUD = MARGEN (ESTILO)",
       "ScanUnits": "Ajusta UNIDADES DE DISTANCIA.",
       "ScanHazardWarn": "Ajusta ÁMBAR AL % DE EXPOSICIÓN.",
-      "ScanHazardCrit": "Siempre al menos ÁMBAR + 5. Exposición: un valor del traje compartido por todos los peligros activos; el color muestra la gravedad"
+      "ScanHazardCrit": "Siempre al menos ÁMBAR + 5. Exposición: un valor del traje compartido por todos los peligros activos; el color muestra la gravedad",
+      "MissionLogDensity": "Filas compactas o detalladas."
     },
     "note": {
       "_cmpok": "Horizon dibuja sus propios subtítulos y diálogos.",
@@ -2381,7 +2384,15 @@
     "sortFaction": "Por faccion",
     "groupedFaction": "AGRUPADO POR FACCION",
     "unknownFaction": "FACCION DESCONOCIDA / OTRA",
-    "facCreations": "CREATIONS"
+    "facCreations": "CREATIONS",
+    "makeActive": "HACER ACTIVA",
+    "active": "ACTIVA",
+    "expandAll": "EXPANDIR TODO",
+    "collapseAll": "CONTRAER TODO",
+    "completedObjectives": "OBJETIVOS COMPLETADOS",
+    "hide": "OCULTAR",
+    "detailShow": "DETALLE",
+    "xp": "PX"
   },
   "crew": {
     "title": "TRIPULACIÓN",

@@ -246,7 +246,8 @@
       "xp_toast_size": "AVISO DE XP: TAMANHO",
       "amber_at_exposure": "ÂMBAR EM EXPOSIÇÃO %",
       "red_at_exposure": "VERMELHO EM EXPOSIÇÃO %",
-      "left_to_find_counts": "CONTAGENS \"FALTA ENCONTRAR\""
+      "left_to_find_counts": "CONTAGENS \"FALTA ENCONTRAR\"",
+      "mission_log_density": "DENSIDADE DO REGISTRO"
     },
     "details": {
       "_qmkeys": "Clique num selo de tecla para atribuir. Esc cancela. Backspace ou Delete limpa. Um conflito (outro espaço, a tecla das configurações ou um controle do jogo) é avisado e ignorado. Os blocos são os espaços 13 até o Número de espaços, quebrados por Espaços por linha. Os espaços 1-12 mantêm as teclas de favorito do próprio jogo. Se o Modo estendido estiver desligado ou pausado, a grade fica cinza e as teclas salvas são mantidas.",
@@ -514,7 +515,8 @@
       "ScanMargin": "SEGUIR HUD = MARGEM (ESTILO) Esta opção é DISTÂNCIA DA BORDA.",
       "ScanUnits": "Define UNIDADES DE DISTÂNCIA no seu HUD. Altere aqui; a prévia ao vivo mostra o novo valor.",
       "ScanHazardWarn": "Define ÂMBAR EM EXPOSIÇÃO % no seu HUD. Altere aqui; a prévia ao vivo mostra o novo valor.",
-      "ScanHazardCrit": "Sempre pelo menos ÂMBAR + 5. Exposição: um valor do traje compartilhado por todos os perigos ativos; a cor mostra a gravidade Esta opção é VERMELHO EM EXPOSIÇÃO %."
+      "ScanHazardCrit": "Sempre pelo menos ÂMBAR + 5. Exposição: um valor do traje compartilhado por todos os perigos ativos; a cor mostra a gravidade Esta opção é VERMELHO EM EXPOSIÇÃO %.",
+      "MissionLogDensity": "Compacto aperta as linhas do registro de missoes. Detalhado mantem o nome do planeta em cada linha. Fonte, destaque e cores continuam vindo de Aparencia."
     },
     "line": {
       "_qmkeys": "Clique num selo de tecla para atribuir.",
@@ -782,7 +784,8 @@
       "ScanMargin": "SEGUIR HUD = MARGEM (ESTILO)",
       "ScanUnits": "Define UNIDADES DE DISTÂNCIA.",
       "ScanHazardWarn": "Define ÂMBAR EM EXPOSIÇÃO %.",
-      "ScanHazardCrit": "Sempre pelo menos ÂMBAR + 5. Exposição: um valor do traje compartilhado por todos os perigos ativos; a cor mostra a gravidade"
+      "ScanHazardCrit": "Sempre pelo menos ÂMBAR + 5. Exposição: um valor do traje compartilhado por todos os perigos ativos; a cor mostra a gravidade",
+      "MissionLogDensity": "Linhas compactas ou detalhadas."
     },
     "note": {
       "_cmpok": "O Horizon desenha as próprias legendas e diálogos.",
@@ -2381,7 +2384,15 @@
     "sortFaction": "Por faccao",
     "groupedFaction": "AGRUPADO POR FACCAO",
     "unknownFaction": "FACCAO DESCONHECIDA / OUTRA",
-    "facCreations": "CREATIONS"
+    "facCreations": "CREATIONS",
+    "makeActive": "TORNAR ATIVA",
+    "active": "ATIVA",
+    "expandAll": "EXPANDIR TUDO",
+    "collapseAll": "RECOLHER TUDO",
+    "completedObjectives": "OBJETIVOS CONCLUIDOS",
+    "hide": "OCULTAR",
+    "detailShow": "DETALHE",
+    "xp": "XP"
   },
   "crew": {
     "title": "TRIPULAÇÃO",
