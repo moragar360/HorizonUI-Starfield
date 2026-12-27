@@ -177,7 +177,7 @@ copy /Y "shipbuilder\Interface\spaceshipeditormenu.swf" "<Starfield>\Data\Interf
 copy /Y "shipbuilder\Interface\spaceshipeditormenu_lrg.swf" "<Starfield>\Data\Interface\spaceshipeditormenu_lrg.swf"
 ```
 
-With an older movie, or none, the plugin feeds no input and swallows nothing: it only logs the menu, window and HUD-message checks.
+With an older movie, or none, the plugin feeds no input and swallows nothing: it only logs the menu and window checks.
 
 Restore, after you quit the game.
 
@@ -221,7 +221,6 @@ Use a throwaway save: every ship action here is the game's own action. Run each 
 11. Arrange (mock 17), from Ctrl+L or the gear: drag panels, arrows nudge, Shift+arrows nudge further, Enter saves, Esc cancels, Reset puts panels home. Saved spots survive a reopen and a resolution change.
 12. Flight Check (mock 13): the browser list turns read-only as soon as Flight Check opens; tabs switch with the mouse and with the game's keys; the Weapons tab shows the game's own panel.
 13. Settings (mock 9): every switch and slider changes the builder at once and survives a reopen.
-14. HUD message. Close the builder once with `Probe=1` in the player file: `FACT F31 | ... thread=menu-close`.
 
 Bring back the log and a screenshot of each mock's screen on both movies.
 
