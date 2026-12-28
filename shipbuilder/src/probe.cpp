@@ -130,6 +130,13 @@ struct MakerAnswer {
 std::mutex g_makerCacheMu;
 std::unordered_map<std::uint32_t, MakerAnswer> g_makerCache;
 std::atomic<bool> g_makerCacheReady{ false };
+// Form ids the index walk saw, including parts with no maker. The published
+// index string drops those parts, so the maker cache keeps the ids separately.
+std::vector<std::uint32_t> g_makerWantIds;
+// Form ids the movie asked for that were not in the cache yet. The movie
+// thread only queues them. The job thread resolves them.
+std::vector<std::uint32_t> g_makerAskIds;
+constexpr std::size_t kMakerAskQueueCap = 4096;
 // The shipped maker list plus the optional user file. Loaded once on the job
 // thread. The movie thread only looks up. 0 until that read has finished.
 std::mutex g_makerFileMu;
@@ -675,6 +682,9 @@ void DriveFromInput();
 void TryInstallCallback();
 void TryIndex();
 void FillMakerCache(void);
+void FillAskedMakers(void);
+void RememberMakerId(std::uint32_t id);
+void QueueMakerAsk(std::uint32_t id);
 
 LRESULT CALLBACK ProbeWnd(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -1360,6 +1370,8 @@ void DropIndex()
 	{
 		std::lock_guard cache(g_makerCacheMu);
 		g_makerCache.clear();
+		g_makerWantIds.clear();
+		g_makerAskIds.clear();
 	}
 	g_makerCacheReady.store(false);
 	g_kwProbed.store(0);
@@ -2169,7 +2181,13 @@ bool BuildShipIndex(IndexResult* result)
 	std::unordered_map<std::uint32_t, std::size_t> partAt;
 	std::vector<std::string> makers;
 	auto addPart = [&](std::uint32_t formId, const std::string& maker, std::uint32_t categoryId, bool overwrite) {
-		if (formId == 0 || maker.empty()) return;
+		if (formId == 0) return;
+		// An empty maker stays out of the published index, but the maker cache
+		// still has to answer that form id. Remember it for the job-thread fill.
+		if (maker.empty()) {
+			RememberMakerId(formId);
+			return;
+		}
 		const auto found = partAt.find(formId);
 		if (found != partAt.end()) {
 			if (overwrite) parts[found->second].maker = maker;
@@ -2343,6 +2361,7 @@ bool BuildShipIndex(IndexResult* result)
 			const auto maker = hsb::MakerOf(EditorIdOf(form, nullptr));
 			if (maker.empty()) {
 				++result->unknown;
+				RememberMakerId(form->GetFormID());
 				continue;
 			}
 			addPart(form->GetFormID(), maker, 0, true);
@@ -2379,7 +2398,10 @@ bool BuildShipIndex(IndexResult* result)
 			const FormRead hit = ReadForm(runtime);
 			if (hit.fault || !hit.form || hit.form->GetFormType() != RE::FormType::kGBFM) continue;
 			auto maker = hsb::LabelOf(item.second);
-			if (maker.empty()) continue;
+			if (maker.empty()) {
+				RememberMakerId(runtime);
+				continue;
+			}
 			addPart(runtime, maker, 0, false);
 			setClass(runtime, FileClassOf(runtime));
 		}
@@ -2466,7 +2488,6 @@ void EnsureIndex()
 		const int code = CallBuildIndex(&result);
 		if (code != 1 || !g_menuOpen.load()) {
 			DropIndex();
-			FillMakerCache();
 			MarkIndexFailed();
 			char why[160];
 			if (code < 0) snprintf(why, sizeof(why), "fault");
@@ -2475,7 +2496,10 @@ void EnsureIndex()
 				result.benchVia, result.compHits, result.compFault, result.gbfmCopied);
 			Fact("index", why);
 			if (code >= 0) LogIndexSample(result);
+			// Deliver the failed index before the maker cache. The cache fill
+			// must not hold the movie on the job thread.
 			if (g_indexPending.load()) AskDrive();
+			FillMakerCache();
 			return;
 		}
 		g_indexPending.store(true);
@@ -2489,20 +2513,22 @@ void EnsureIndex()
 			result.parts, result.classA, result.classB, result.classC, result.classM, result.noClass);
 		Fact("index", klass);
 		LogIndexSample(result);
-		FillMakerCache();
+		// The movie can take the index now. It asks for makers again if the
+		// cache is not ready yet. Filling the cache first delayed that delivery.
 		AskDrive();
+		FillMakerCache();
 	} catch (const std::exception& err) {
 		DropIndex();
-		FillMakerCache();
 		MarkIndexFailed();
 		NoteFault("index", err.what());
 		if (g_indexPending.load()) AskDrive();
+		FillMakerCache();
 	} catch (...) {
 		DropIndex();
-		FillMakerCache();
 		MarkIndexFailed();
 		NoteFault("index", nullptr);
 		if (g_indexPending.load()) AskDrive();
+		FillMakerCache();
 	}
 }
 
@@ -2618,8 +2644,9 @@ hsb::MakerHit MakerFromTable(std::uint32_t formId, const char* plugin, std::stri
 // Purpose: resolve one form on the job thread and store the maker answer.
 // Inputs: runtime form id and the cleaned name, either of which may be empty.
 // Outputs: one cache row. ReadForm and ReadModuleKeywords run here, never from
-//    the movie callback. Dependencies: MakerFromTable, ReadForm, ReadModuleKeywords,
-//    ClassFromModule, FileClassOf.
+//    the movie callback. Class comes only from FileClassOf. The keyword scan
+//    stays for a missing maker, and only while KeywordReadWorth still allows it.
+// Dependencies: MakerFromTable, ReadForm, ReadModuleKeywords, FileClassOf.
 // Author: Moragar. Last modified: 2026-12-28.
 MakerAnswer ResolveOneMaker(std::uint32_t id, std::string_view name, RE::BSFixedString& keywordKey)
 {
@@ -2666,16 +2693,40 @@ MakerAnswer ResolveOneMaker(std::uint32_t id, std::string_view name, RE::BSFixed
 				}
 			}
 		}
-		if (read.form) {
-			const char letter = ClassFromModule(read.form, &keywordKey);
-			if (letter == 'A' || letter == 'B' || letter == 'C' || letter == 'M') out.cls = letter;
-		}
 	}
-	if (out.cls == 0 && id != 0) {
+	// Class is the plugin-file letter. The module keyword scan is not used
+	// here: on this game it returns nothing and held the index for every
+	// part with no class.
+	if (id != 0) {
 		const char letter = FileClassOf(id);
 		if (letter == 'A' || letter == 'B' || letter == 'C' || letter == 'M') out.cls = letter;
 	}
 	return out;
+}
+
+// Purpose: remember a form id the index walk saw, including a part with no maker.
+// Inputs: runtime form id. Outputs: g_makerWantIds, capped with the index.
+//    Job thread only writes during the index build. No form read.
+void RememberMakerId(std::uint32_t id)
+{
+	if (id == 0) return;
+	std::lock_guard cache(g_makerCacheMu);
+	if (g_makerWantIds.size() >= hsb::kIndexPartCap) return;
+	g_makerWantIds.push_back(id);
+}
+
+// Purpose: queue a form id the movie asked for and the cache does not have.
+// Inputs: runtime form id. Outputs: g_makerAskIds. The movie thread calls this
+//    and does not read a form. The job thread resolves the queue.
+void QueueMakerAsk(std::uint32_t id)
+{
+	if (id == 0) return;
+	std::lock_guard cache(g_makerCacheMu);
+	if (g_makerAskIds.size() >= kMakerAskQueueCap) return;
+	for (const auto have : g_makerAskIds) {
+		if (have == id) return;
+	}
+	g_makerAskIds.push_back(id);
 }
 
 // Purpose: fill the maker cache once per open, on the job thread.
@@ -2687,6 +2738,12 @@ void FillMakerCache()
 {
 	if (!g_menuOpen.load() || g_makerFileState.load() == 0) return;
 	std::vector<std::uint32_t> ids;
+	{
+		std::lock_guard cache(g_makerCacheMu);
+		ids = g_makerWantIds;
+		ids.insert(ids.end(), g_makerAskIds.begin(), g_makerAskIds.end());
+		g_makerAskIds.clear();
+	}
 	{
 		std::lock_guard lock(g_indexMu);
 		std::size_t at = 0;
@@ -2739,6 +2796,35 @@ void FillMakerCache()
 	}
 	g_makerCacheReady.store(true);
 	Fact("index", "maker cache ready");
+	// Asks that arrived while the cache was filling are resolved here, still
+	// on the job thread, so the movie's next makers call can hit the cache.
+	FillAskedMakers();
+}
+
+// Purpose: resolve maker asks the movie queued because the cache had no row.
+// Inputs: g_makerAskIds. Outputs: those ids added to g_makerCache.
+//    Runs on the job thread only. ReadForm stays off the movie thread.
+// Dependencies: ResolveOneMaker, g_makerCacheReady.
+void FillAskedMakers()
+{
+	if (!g_menuOpen.load() || !g_makerCacheReady.load() || g_makerFileState.load() == 0) return;
+	std::vector<std::uint32_t> ids;
+	{
+		std::lock_guard cache(g_makerCacheMu);
+		ids.swap(g_makerAskIds);
+	}
+	if (ids.empty()) return;
+	RE::BSFixedString keywordKey(kKeywordComponent);
+	for (const auto id : ids) {
+		if (!g_menuOpen.load()) return;
+		{
+			std::lock_guard cache(g_makerCacheMu);
+			if (g_makerCache.find(id) != g_makerCache.end()) continue;
+		}
+		MakerAnswer answer = ResolveOneMaker(id, {}, keywordKey);
+		std::lock_guard cache(g_makerCacheMu);
+		g_makerCache.emplace(id, std::move(answer));
+	}
 }
 
 // Purpose: name the modules whose form ids the part list already has.
@@ -2765,7 +2851,25 @@ std::string ResolveMakers(const std::string& body)
 	// The cache is built on the job thread. An answer before it is ready would
 	// stick for the visit, so the movie is told to ask again.
 	if (!g_makerCacheReady.load()) {
+		// Queue the ids so the job-thread fill can answer them. An empty reply
+		// makes the movie ask again. This thread does not read a form.
+		for (const hsb::MakerAsk& part : asked) QueueMakerAsk(part.id);
 		Fact("index", "makers asked before the maker cache was ready");
+		return {};
+	}
+	bool missing = false;
+	{
+		std::lock_guard cache(g_makerCacheMu);
+		for (const hsb::MakerAsk& part : asked) {
+			if (part.id != 0 && g_makerCache.find(part.id) == g_makerCache.end()) {
+				missing = true;
+				break;
+			}
+		}
+	}
+	if (missing) {
+		for (const hsb::MakerAsk& part : asked) QueueMakerAsk(part.id);
+		Fact("index", "makers asked for ids the cache does not have yet");
 		return {};
 	}
 
@@ -4475,6 +4579,9 @@ void JobTick()
 		// The finished index is built here, after settings, makers and class files.
 		// The window thread and the movie callback only receive that string.
 		TryIndex();
+		// Maker ids the movie asked for after the cache was ready are resolved
+		// here, on the same job tick. This is not a new poll.
+		FillAskedMakers();
 		HWND hwnd = g_hooked.load() ? g_hwnd.load() : nullptr;
 		if (!hwnd) hwnd = GameWindow();
 		const auto now = GetTickCount64();

@@ -3644,16 +3644,22 @@ static void CheckV7Makers(const fs::path& root)
 	Expect(!makers.empty() && !Has(makers, "DriveMovie") && !Has(makers, "g_makerLogged") &&
 			!Has(makers, "ReadForm") && !Has(makers, "ReadModuleKeywords") && !Has(makers, "ClassFromModule") && !Has(makers, "OwningPlugin") &&
 			Has(makers, "g_makerCacheReady") && Has(makers, "g_makerCache.find") &&
-			Has(fill, "ResolveOneMaker") && Has(one, "ReadForm") && Has(one, "ReadModuleKeywords") && Has(one, "ClassFromModule") &&
+			Has(fill, "ResolveOneMaker") && Has(one, "ReadForm") && Has(one, "ReadModuleKeywords") && !Has(one, "ClassFromModule") &&
+			Has(one, "FileClassOf") && Has(one, "KeywordReadWorth") &&
 			Has(makers, "makers ids=%d found=%d named=%d comp=%d fault=%d cached=%d sample=%s") &&
 			Has(makers, "kMakerBodyCap = 65536") &&
-			InOrder(makers, {"if (g_makerFileState.load() == 0) {", "return {};", "if (!g_makerCacheReady.load()) {", "return {};", "MakerFromTable", "reply.append(part.key);"}) &&
+			InOrder(makers, {"if (g_makerFileState.load() == 0) {", "return {};", "if (!g_makerCacheReady.load()) {", "QueueMakerAsk", "return {};", "QueueMakerAsk", "return {};", "MakerFromTable", "reply.append(part.key);"}) &&
 			!Has(makers, "if (maker.empty()) continue;") &&
-			InOrder(CppBody(plugin, "void DropIndex()"), {"g_makerCache.clear();", "g_makerCacheReady.store(false);", "g_kwProbed.store(0);", "g_kwTried.store(0);", "g_kwWith.store(0);", "g_kwFaulted.Clear();"}) &&
+			InOrder(CppBody(plugin, "void DropIndex()"), {"g_makerCache.clear();", "g_makerWantIds.clear();", "g_makerAskIds.clear();", "g_makerCacheReady.store(false);", "g_kwProbed.store(0);", "g_kwTried.store(0);", "g_kwWith.store(0);", "g_kwFaulted.Clear();"}) &&
 			Has(plugin, "hsb::FaultedForms g_kwFaulted;") &&
-			InOrder(one, {"ReadForm", "MakerFromTable", "ReadModuleKeywords", "MakerFromKeywords", "ClassFromModule"}) &&
+			InOrder(one, {"ReadForm", "MakerFromTable", "ReadModuleKeywords", "MakerFromKeywords", "FileClassOf"}) &&
 			Has(plugin, "FileClassOf") && Has(plugin, "classfile files=%d failed=%d") &&
-			Has(CppBody(plugin, "void EnsureIndex("), "FillMakerCache();") &&
+			InOrder(CppBody(plugin, "void EnsureIndex("), {"g_indexPending.store(true);", "AskDrive();", "FillMakerCache();"}) &&
+			Has(fill, "g_makerWantIds") && Has(fill, "g_makerAskIds") &&
+			Has(CppBody(plugin, "bool BuildShipIndex("), "RememberMakerId") &&
+			Has(CppBody(plugin, "void FillAskedMakers()\n"), "ResolveOneMaker") &&
+			!Has(CppBody(plugin, "void FillAskedMakers()\n"), "ClassFromModule") &&
+			!Has(makers, "ReadForm") && !Has(CppBody(plugin, "void QueueMakerAsk(std::uint32_t id)\n"), "ReadForm") &&
 			!Has(CppBody(plugin, "bool BuildShipIndex("), "ReadModuleKeywords") &&
 			!Has(CppBody(plugin, "bool BuildShipIndex("), "ClassFromModule") &&
 			Has(CppBody(plugin, "bool BuildShipIndex("), "FileClassOf") &&
@@ -3675,6 +3681,19 @@ static void CheckV7Makers(const fs::path& root)
 			Has(plugin, "FormType::kFLST") && !Has(plugin, "if (cat.count > 0)") &&
 			InOrder(plugin, {"if (kind == \"catalog\")", "heldCatalog = MakerCatalog();", "if (params.ret) *params.ret = heldCatalog.c_str();"}),
 		"every asked part is answered once the maker files are read, a part nothing names or whose keyword read faulted with an empty maker; a faulted form is not read again in the visit, and the keyword read stops once it has proven empty");
+	Expect(!Has(CppBody(plugin, "MakerAnswer ResolveOneMaker("), "ClassFromModule") &&
+			Has(CppBody(plugin, "MakerAnswer ResolveOneMaker("), "FileClassOf") &&
+			!Has(CppBody(plugin, "MakerAnswer ResolveOneMaker("), "ReadModuleKeywords(read.form, &keywordKey);\n\t\t\tconst char letter"),
+		"maker class comes from the plugin file and does not run the dead module keyword scan");
+	Expect(InOrder(CppBody(plugin, "void EnsureIndex("), {"LogIndexSample(result);", "AskDrive();", "FillMakerCache();"}) &&
+			InOrder(CppBody(plugin, "void EnsureIndex("), {"MarkIndexFailed();", "AskDrive();", "FillMakerCache();"}),
+		"the index is delivered before the maker cache fill");
+	Expect(Has(CppBody(plugin, "void FillMakerCache()\n"), "g_makerWantIds") &&
+			Has(CppBody(plugin, "bool BuildShipIndex("), "RememberMakerId") &&
+			Has(CppBody(plugin, "std::string ResolveMakers("), "QueueMakerAsk") &&
+			Has(CppBody(plugin, "void FillAskedMakers()\n"), "ResolveOneMaker") &&
+			Has(plugin, "makers asked for ids the cache does not have yet"),
+		"empty-maker part ids and later movie asks are cached on the job thread, so a makers reply does not miss them");
 	Expect(InOrder(CppBody(plugin, "void EnsureMakerFiles"), {"makers.json", "makers_user.json", "OverlayRecord"}) &&
 			Has(CppBody(plugin, "void EnsureMakerFiles"), "g_makerFileState.store(1)") &&
 			!Has(CppBody(plugin, "void EnsureMakerFiles"), "WriteFlushed") &&
