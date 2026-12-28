@@ -1628,7 +1628,9 @@ static void CheckMovie(const fs::path& root)
 		InOrder(FunctionBody(kit, "faceCheck", "internal"), {"tf.embedFonts = true;", "var fmt:TextFormat = new TextFormat(param1,13,TEXT);", "tf.defaultTextFormat = fmt;", "tf.text = \"Ab12 exo\";", "tf.setTextFormat(fmt);"}) &&
 		Has(FunctionBody(kit, "faceCheck", "internal"), "shown != \"Times New Roman\"") &&
 		Has(FunctionBody(kit, "faceCheck", "internal"), "Math.abs(per - TOFU_PER) >= 0.05") &&
-		Has(FunctionBody(kit, "useFace", "internal"), "this.face = ok ? FACE : FACE_FALLBACK;") &&
+		Has(FunctionBody(kit, "useFace", "internal"), "if(ok) { this.face = FACE; }") &&
+		Has(FunctionBody(kit, "useFace", "internal"), "$MAIN_Font_Bold") &&
+		Has(FunctionBody(kit, "faceCheck", "internal"), "$Horizon_NoSuchFace_x") &&
 		Has(FunctionBody(kit, "useFace", "internal"), "this.boldFace = \"\";") &&
 		Has(FunctionBody(hub, "onStage"), "try { this.kit.useFace(); }") &&
 		Has(FunctionBody(hub, "cloneProbe"), "if(this.kit != null && this.kit.faceNote.length > 0) { this.note(this.kit.faceNote); }") &&
@@ -1648,7 +1650,7 @@ static void CheckMovie(const fs::path& root)
 		Has(FunctionBody(hub, "retryFaces"), "if(stripOn2) { this.note(\"FONT face err=\" + this.errText(err2)); }") &&
 		CountOf(hub, "this.note(this.kit.faceNote);") == 2 && CountOf(hub, "{ this.note(this.kit.faceNote); }") == 2 &&
 		Has(FunctionBody(hub, "cloneProbe"), "if(!this.fontStripOn || param1 == null) { return; }") &&
-		Has(FunctionBody(hub, "onStage"), "this.kit.face = HsbKit.FACE_FALLBACK;") && Has(FunctionBody(hub, "onStage"), "this.kit.faceFallback = true;") &&
+		Has(FunctionBody(hub, "onStage"), "this.kit.face = \"$MAIN_Font_Bold\";") && Has(FunctionBody(hub, "onStage"), "this.kit.faceFallback = true;") &&
 		!Has(FunctionBody(hub, "onStage"), "this.noteFields();") && Has(FunctionBody(hub, "fontProbe"), "try { this.noteFields(); }") && CountOf(hub, "this.noteFields();") == 1 &&
 		Has(FunctionBody(kit, "fieldReport", "internal"), "\"FONT field kind=\" + kind + \" font=\" + shown + \" embed=\"") &&
 		Has(FunctionBody(hub, "noteFields"), "this.note(\"FONT vanilla font=\" + shown + \" embed=\" + embedBit + \" w=\" + wide + \" n=\" + count);") &&
@@ -1707,7 +1709,7 @@ static void CheckMovie(const fs::path& root)
 		NoFlagWrites(FunctionBody(kit, "fit", "internal")) && NoFlagWrites(FunctionBody(kit, "putCaps", "internal")) &&
 		InOrder(FunctionBody(kit, "refreshFaces", "internal"), {"var fmt:TextFormat = this.freshFormat(tf,-1);", "tf.embedFonts = ", "tf.defaultTextFormat = fmt;", "tf.setTextFormat(fmt);"}) &&
 		!Has(FunctionBody(kit, "refreshFaces", "internal"), "defaultTextFormat)") && !Has(FunctionBody(kit, "refreshFaces", "internal"), "= tf.defaultTextFormat;") &&
-		CountOf(kit, "setTextFormat(") == CountOf(kit, "setTextFormat(fmt);") && CountOf(kit, ".defaultTextFormat)") == 0 &&
+		CountOf(kit, "setTextFormat(") == CountOf(kit, "setTextFormat(fmt);") + CountOf(kit, "setTextFormat(missFmt);") && CountOf(kit, ".defaultTextFormat)") == 0 &&
 		CountOf(kit, "= tf.defaultTextFormat;") == 0 && CountOf(kit, "= param1.defaultTextFormat;") == 1 &&
 		Has(FunctionBody(kit, "freshFormat", "internal"), "var old:TextFormat = param1.defaultTextFormat;"),
 		"labels use the drawing-cell recipe: one new TextFormat(face,size,color), no bold/italic writes, no getter copy re-applied");
@@ -1852,7 +1854,7 @@ static void CheckMovie(const fs::path& root)
 			Has(FunctionBody(settings, "paint", "internal"), "finally { this.kit.flat = false; }"),
 		"the movie's text sizes match the twin");
 	// The labels ask for Exo 2 by the HUD's mapped name only; the movie loads no font file itself.
-	Expect(!Has(hub, "fonts_horizon") && !Has(kit, "fonts_horizon") && !Has(kit, "Roboto") && CountOf(kit, "\"$Horizon_") == 1,
+	Expect(!Has(hub, "fonts_horizon") && !Has(kit, "fonts_horizon") && !Has(kit, "Roboto") && CountOf(kit, "\"$Horizon_") == 2 && Has(kit, "$Horizon_NoSuchFace_x"),
 		"the movie asks for the HUD's Exo 2 by one mapped name and loads no font file");
 
 	// Number twins: the movie code that runs in game.
@@ -2461,7 +2463,8 @@ static void CheckPlugin(const fs::path& root)
 			Has(plugin, "callback installed") && Has(plugin, "callback wait no-code") &&
 			Has(plugin, "if (g_menuOpen.load() && !g_callbackNoted.load()) TryInstallCallback();") &&
 			Has(plugin, "if (!g_menuOpen.load() || g_indexBuilt.load() || !g_settingsRead.load()) return;") &&
-			InOrder(CppBody(plugin, "void EnsureIndex("), {"if (!g_settingsRead.load()) return;", "if (g_indexBuilt.exchange(true)) return;"}) &&
+			InOrder(CppBody(plugin, "void EnsureIndex("), {"if (!g_settingsRead.load()) return;", "if (g_makerFileState.load() == 0) return;", "if (g_indexBuilt.exchange(true)) return;"}) &&
+			Has(plugin, "index parts=%d classA=%d classB=%d classC=%d classM=%d noClass=%d") &&
 			Has(wnd, "TryIndex();"),
 		"the native function is registered on the code object, a missing one is retried without a frame poll, and the index waits for Probe before the once-per-open flag");
 	const std::string splice = ReadFile(root / "actionscript" / "document_splice.as");
@@ -3209,7 +3212,7 @@ static void CheckV7Pills(const fs::path& root)
 	Expect(Has(FunctionBody(model, "ruleState", "internal static"), "if(have != null && String(have).length == 0) { return \"fail\"; }"), "a checked empty class fails a Class rule");
 	Expect(Has(editor, "countUnchecked") && Has(browser, "not checked yet"), "the editor names parts that are not checked yet");
 	Expect(InOrder(FunctionBody(editor, "paint", "internal"), {"var shownN:int = this.browser.countShown(this.draft,this.orig != null ? String(this.orig.id) : \"\");",
-				   "(shownN != n ? \" \\u00B7 \" + shownN + \" with your other filters\" : \"\")"}),
+				   "(shownN != (n + uncheckedN) ? \" \\u00B7 \" + shownN + \" with your other filters\" : \"\")"}),
 		"the editor says when the other filters leave fewer parts than the pill matches");
 	Expect(Has(FunctionBody(browser, "ctx"), "\"statId\":this.statId") &&
 			Has(FunctionBody(model, "ruleState", "internal static"), "if(have == null && param3.statId != null && id == String(param3.statId) && !isNaN(Number(param2.stat1))) { have = Number(param2.stat1); }"),
@@ -3607,7 +3610,7 @@ static void CheckV7Makers(const fs::path& root)
 			// The one skip left is a control character in a field (the request's lines
 			// are read by hsb::ParseMakerAsks): a faulted keyword read still gets its
 			// reply line.
-			CountOf(makers, "ReadModuleKeywords(") == 1 && CountOf(makers, "continue;") == 1 &&
+			Has(makers, "ClassFromModule") && CountOf(makers, "continue;") == 1 &&
 			Has(makers, "hsb::ParseMakerAsks(std::string_view(body).substr(0, limit), kMakerAskCap)") &&
 			Has(CppBody(plugin, "hsb::MakerHit MakerFromTable("), "return hsb::FindPartMaker(g_makerTable, pluginName, formId, name, formRead);") &&
 			Has(makers, "partType") && Has(makers, "partSubtype") && Has(makers, "partCategory") &&
@@ -3652,7 +3655,7 @@ static void CheckV7Makers(const fs::path& root)
 			!Has(FunctionBody(hub, "paintPower", "private"), "$SHD") &&
 			!Has(FunctionBody(hub, "paintPower", "private"), "$GRV"),
 		"power meter labels are the words ENG, SHD and GRV, not the icon-font keys");
-	Expect(InOrder(FunctionBody(probe, "labelFormat", "private"), {"this.host.hsb.kit.face", "face = \"$Horizon_Font\";", "this.useEmbed = true;"}) &&
+	Expect(InOrder(FunctionBody(probe, "labelFormat", "private"), {"this.host.hsb.kit.face", "face = \"$MAIN_Font_Bold\";", "this.useEmbed = true;"}) &&
 			!Has(FunctionBody(probe, "labelFormat", "private"), "findVanillaField"),
 		"the probe overlay uses the panel face, not the first vanilla icon field");
 	Expect(InOrder(FunctionBody(hub, "onProfile", "private"), {"else if(param2 == \"waiting\")", "this.note(\"PILLS profile waiting\");"}) &&

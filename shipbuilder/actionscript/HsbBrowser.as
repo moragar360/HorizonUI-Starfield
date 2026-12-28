@@ -637,6 +637,13 @@ package
                this.typeByForm[String(bits[0])] = bits.length >= 3 ? String(bits[2]) : "";
                this.subByForm[String(bits[0])] = bits.length >= 4 ? String(bits[3]) : "";
                this.catByForm[String(bits[0])] = bits.length >= 5 ? String(bits[4]) : "";
+               // The sixth field is the class letter read with the maker ask.
+               // A missing or empty field leaves the part unchecked.
+               if(bits.length >= 6 && this.classLetter(String(bits[5])))
+               {
+                  if(this.classByForm == null) { this.classByForm = {}; }
+                  if(this.classByForm[String(bits[0])] == null) { this.classByForm[String(bits[0])] = String(bits[5]); }
+               }
                answered++;
                // The maker groups and the maker pill follow a named part only.
                if(maker.length > 0) { this.makerGen++; }

@@ -262,7 +262,7 @@ package
          {
             face = String(this.host.hsb.kit.face);
          }
-         if(face.length == 0) { face = "$Horizon_Font"; }
+         if(face.length == 0) { face = "$MAIN_Font_Bold"; }
          fmt.font = face;
          this.useEmbed = true;
          this.note("FONT hub=1");

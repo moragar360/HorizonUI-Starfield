@@ -223,7 +223,7 @@ package
             var uncheckedN:int = this.browser.countUnchecked(this.draft);
             var shownN:int = this.browser.countShown(this.draft,this.orig != null ? String(this.orig.id) : "");
             var mt:TextField = k.text(13,HsbKit.GREEN,true);
-            var shownT:String = shownN < 0 ? " \u00B7 not used on this tab" : (shownN != n ? " \u00B7 " + shownN + " with your other filters" : "");
+            var shownT:String = shownN < 0 ? " \u00B7 not used on this tab" : (shownN != (n + uncheckedN) ? " \u00B7 " + shownN + " with your other filters" : "");
             var waitT:String = uncheckedN > 0 ? HsbBrowser.uncheckedNote(this.matchLang(),uncheckedN) : "";
             k.put(mt,"Matches " + n + (n == 1 ? " part" : " parts") + shownT + waitT);
             k.fit(mt,w - pad * 2 - k.u(300));

@@ -912,6 +912,59 @@ FormRead ReadForm(std::uint32_t formId)
 	return out;
 }
 
+// Purpose: the runtime form id of one plugin's local record.
+// Inputs: the plugin file name and the local id (load-order byte cleared).
+// Outputs: the id LookupByID accepts, or 0 when that plugin is not loaded.
+//    Full, medium, and light plugins use the compile index the game assigned.
+// Dependencies: TESDataHandler::compiledFileCollection. Read only.
+// Author: Moragar. Last modified: 2026-12-28.
+int PluginNameMatch(const char* left, const char* right)
+{
+	if (!left || !right) return 0;
+	while (*left && *right) {
+		char a = *left;
+		char b = *right;
+		if (a >= 'A' && a <= 'Z') a = static_cast<char>(a - 'A' + 'a');
+		if (b >= 'A' && b <= 'Z') b = static_cast<char>(b - 'A' + 'a');
+		if (a != b) return 0;
+		++left;
+		++right;
+	}
+	return *left == '\0' && *right == '\0' ? 1 : 0;
+}
+
+std::uint32_t RuntimeFormId(const char* plugin, std::uint32_t localId)
+{
+	if (!plugin || !plugin[0] || localId == 0) return 0;
+	auto* data = RE::TESDataHandler::GetSingleton();
+	if (!data) return 0;
+	std::uint32_t found = 0;
+	__try {
+		RE::BSTArray<RE::TESFile*>* groups[3] = {
+			&data->compiledFileCollection.files,
+			&data->compiledFileCollection.mediumFiles,
+			&data->compiledFileCollection.smallFiles,
+		};
+		for (int g = 0; g < 3 && !found; ++g) {
+			const auto n = groups[g]->size();
+			for (std::uint32_t i = 0; i < n && !found; ++i) {
+				RE::TESFile* file = (*groups[g])[i];
+				if (!file || !PluginNameMatch(file->fileName, plugin)) continue;
+				const auto flags = static_cast<std::uint32_t>(file->fileFlags.get());
+				if ((flags & static_cast<std::uint32_t>(RE::TESFile::Flags::kSmall)) != 0)
+					found = 0xFE000000u | (static_cast<std::uint32_t>(file->fileIndex.smallIndex) << 12) | (localId & 0xFFFu);
+				else if ((flags & static_cast<std::uint32_t>(RE::TESFile::Flags::kMedium)) != 0)
+					found = 0xFD000000u | (static_cast<std::uint32_t>(file->fileIndex.mediumIndex) << 16) | (localId & 0xFFFFu);
+				else
+					found = (static_cast<std::uint32_t>(file->fileIndex.fullIndex) << 24) | (localId & 0x00FFFFFFu);
+			}
+		}
+	} __except (EXCEPTION_EXECUTE_HANDLER) {
+		return 0;
+	}
+	return found;
+}
+
 // Later values for the same key replace earlier ones; the first position is kept.
 void QueueSetting(const hsb::Setting& s)
 {
@@ -1339,6 +1392,11 @@ struct IndexResult
 	int benchVia;
 	int compHits;
 	int compFault;
+	int classA;
+	int classB;
+	int classC;
+	int classM;
+	int noClass;
 	char why[16];
 };
 
@@ -1724,6 +1782,27 @@ ModuleKeywords ReadModuleKeywords(RE::TESForm* form, const RE::BSFixedString* lo
 		return out;
 	}
 	if (auto* tmpl = TemplateOf(form)) {
+		// The module's own registry entry can be empty while the template still
+		// holds the keyword component. Ask the same verified lookup on the template
+		// before the pointer scan. path 4 is that template registry read.
+		RE::BGSKeywordForm* onTemplateForm = nullptr;
+		if (key && RE::ID::FormComponentLookup::GetForForm.offset() != 0) {
+			__try {
+				onTemplateForm = LookupKeywordComponent(tmpl, key);
+			} __except (EXCEPTION_EXECUTE_HANDLER) {
+				onTemplateForm = nullptr;
+			}
+		}
+		if (onTemplateForm) {
+			out.ptr = 1;
+			const int copied = CopyKeywordPointers(onTemplateForm, out.kw, 64);
+			if (copied > 0) {
+				out.path = 4;
+				out.count = copied;
+				return out;
+			}
+			if (copied < 0) out.count = -1;
+		}
 		const int onTemplate = ScanObjectKeywords(tmpl, static_cast<int>(sizeof(RE::BGSGenericBaseFormTemplate)), out.kw, 64);
 		if (onTemplate > 0) {
 			out.path = 3;
@@ -1783,10 +1862,44 @@ char ClassFromModule(RE::TESForm* form, const RE::BSFixedString* key)
 {
 	const auto read = ReadModuleKeywords(form, key);
 	if (read.count <= 0) return 0;
+	// Starfield.esm publishes these four keyword records. Mods reference the same
+	// records, so a form-id match works when the editor id is missing. The editor
+	// id is the fallback, and it must still be exactly ShipModuleClassA/B/C/M.
+	struct ClassKeyword
+	{
+		std::uint32_t localId;
+		const char* editor;
+		char letter;
+		RE::TESForm* form;
+	};
+	static ClassKeyword kClassKeywords[] = {
+		{ 0x0026FE57, "ShipModuleClassA", 'A', nullptr },
+		{ 0x0026FE56, "ShipModuleClassB", 'B', nullptr },
+		{ 0x0026FE55, "ShipModuleClassC", 'C', nullptr },
+		{ 0x0026FE54, "ShipModuleClassM", 'M', nullptr },
+	};
+	static int resolved = 0;
+	if (!resolved) {
+		resolved = 1;
+		for (auto& want : kClassKeywords) {
+			const auto runtime = RuntimeFormId("Starfield.esm", want.localId);
+			const FormRead hit = ReadForm(runtime ? runtime : want.localId);
+			if (hit.fault || !hit.form || hit.form->GetFormType() != RE::FormType::kKYWD) continue;
+			if (EditorIdOf(hit.form, nullptr) != want.editor) continue;
+			want.form = hit.form;
+		}
+	}
 	char found = 0;
 	for (int i = 0; i < read.count && i < 64; ++i) {
 		if (!read.kw[i]) continue;
-		const char letter = hsb::ClassLetter(EditorIdOf(read.kw[i], nullptr));
+		char letter = 0;
+		for (const auto& want : kClassKeywords) {
+			if (want.form && read.kw[i] == want.form) {
+				letter = want.letter;
+				break;
+			}
+		}
+		if (!letter) letter = hsb::ClassLetter(EditorIdOf(read.kw[i], nullptr));
 		if (!letter) continue;
 		if (found && found != letter) return 0;
 		found = letter;
@@ -2146,6 +2259,51 @@ bool BuildShipIndex(IndexResult* result)
 		}
 	}
 
+	// On 1.16.244 the constructible and module arrays are empty, so the recipe
+	// walk stores no parts. The maker list already names those parts by plugin
+	// and local id. Resolve each one once here and read its class keyword.
+	// This runs once per open, not per frame.
+	if (g_makerFileState.load() != 0) {
+		std::vector<std::pair<std::string, hsb::MakerRecord>> listed;
+		{
+			std::lock_guard lock(g_makerFileMu);
+			listed.reserve(g_makerTable.byForm.size());
+			for (const auto& item : g_makerTable.byForm) listed.push_back(item);
+		}
+		for (const auto& item : listed) {
+			const auto bar = item.first.find('|');
+			if (bar == std::string::npos || bar + 1 >= item.first.size()) continue;
+			const std::string plugin = item.first.substr(0, bar);
+			std::uint32_t local = 0;
+			for (std::size_t c = bar + 1; c < item.first.size(); ++c) {
+				const char ch = item.first[c];
+				local <<= 4;
+				if (ch >= '0' && ch <= '9') local |= static_cast<std::uint32_t>(ch - '0');
+				else if (ch >= 'A' && ch <= 'F') local |= static_cast<std::uint32_t>(ch - 'A' + 10);
+				else if (ch >= 'a' && ch <= 'f') local |= static_cast<std::uint32_t>(ch - 'a' + 10);
+				else { local = 0; break; }
+			}
+			const auto runtime = RuntimeFormId(plugin.c_str(), local);
+			if (!runtime) continue;
+			const FormRead hit = ReadForm(runtime);
+			if (hit.fault || !hit.form || hit.form->GetFormType() != RE::FormType::kGBFM) continue;
+			auto maker = hsb::LabelOf(item.second);
+			if (maker.empty()) maker = MakerFromModule(hit.form, &keywordKey, result);
+			if (maker.empty()) continue;
+			addPart(runtime, maker, 0, false);
+			setClass(runtime, ClassFromModule(hit.form, &keywordKey));
+		}
+	}
+
+	result->classA = result->classB = result->classC = result->classM = result->noClass = 0;
+	for (const auto& part : parts) {
+		if (part.cls == 'A') ++result->classA;
+		else if (part.cls == 'B') ++result->classB;
+		else if (part.cls == 'C') ++result->classC;
+		else if (part.cls == 'M') ++result->classM;
+		else ++result->noClass;
+	}
+
 	// A zero recipe count is not a reason to drop a tile. On this game the
 	// constructible array is empty, so every count stays 0. Station keywords,
 	// not-player keywords and manufacturer splits were already left out.
@@ -2201,6 +2359,9 @@ void LogIndexSample(const IndexResult& result)
 void EnsureIndex()
 {
 	if (!g_settingsRead.load()) return;
+	// The maker list is what names parts when the form arrays are empty. Wait
+	// until that one read has finished, then build the index once.
+	if (g_makerFileState.load() == 0) return;
 	if (g_indexBuilt.exchange(true)) return;
 	if (!g_menuOpen.load()) {
 		g_indexBuilt.store(false);
@@ -2227,6 +2388,10 @@ void EnsureIndex()
 		result.cats, result.dropped, result.parts, result.makers, result.unknown, result.scanCap, result.partsCap, result.childCap, result.nested,
 			result.benchVia, result.kwCopied, result.kwIds, result.cobjCopied, result.compHits, result.compFault, result.gbfmCopied);
 		Fact("index", buf);
+		char klass[160];
+		snprintf(klass, sizeof(klass), "index parts=%d classA=%d classB=%d classC=%d classM=%d noClass=%d",
+			result.parts, result.classA, result.classB, result.classC, result.classM, result.noClass);
+		Fact("index", klass);
 		LogIndexSample(result);
 	} catch (const std::exception& err) {
 		DropIndex();
@@ -2491,6 +2656,13 @@ std::string ResolveMakers(const std::string& body)
 		appendField(partSubtype);
 		reply.push_back('\t');
 		appendField(partCategory);
+		reply.push_back('\t');
+		// Sixth field: the class letter when the keyword read found exactly one.
+		// Empty leaves the part unchecked. It is not "no class".
+		if (read.form && !read.fault) {
+			const char letter = ClassFromModule(read.form, &keywordKey);
+			if (letter == 'A' || letter == 'B' || letter == 'C' || letter == 'M') reply.push_back(letter);
+		}
 		reply.push_back('\n');
 	}
 	char buf[180];

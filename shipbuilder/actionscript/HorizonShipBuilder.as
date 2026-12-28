@@ -886,7 +886,7 @@ package
          try { this.kit.useFace(); }
          catch(err:Error)
          {
-            this.kit.face = HsbKit.FACE_FALLBACK;
+            this.kit.face = "$MAIN_Font_Bold";
             this.kit.embed = true;
             this.kit.faceFallback = true;
             this.kit.faceNote = "FONT face err=" + this.errText(err) + " fallback=1";

@@ -519,16 +519,26 @@ package
          return out;
       }
 
-      // Chooses the label face once per open, after proveFace: FACE when a test field asked for
-      // it reads it back with real letter widths, else FACE_FALLBACK. Every label then uses that
-      // one embedded face with no bold or italic flag (the clone-cell recipe that draws).
-      // The fallback is checked too, so a miss of both faces shows in the same line (fbOk=0).
+      // Chooses the label face once per open, after proveFace. $Horizon_Font is used
+      // only when that mapped face really draws and does not match a name that cannot
+      // exist. Otherwise the vanilla editor faces are tried, then the embedded face
+      // proveFace already chose. A face that failed the check is never assigned, so a
+      // missing Horizon font map cannot turn every label into a tofu box.
       internal function useFace():String
       {
+         var embedded:String = this.face;
          var want:Array = this.faceCheck(FACE);
          var spare:Array = this.faceCheck(FACE_FALLBACK);
+         var bold:Array = this.faceCheck("$MAIN_Font_Bold");
+         var main:Array = this.faceCheck("$MAIN_Font");
+         var listed:Array = embedded.length > 0 ? this.faceCheck(embedded) : ["-", "0", 0];
          var ok:Boolean = want[2] == 1;
-         this.face = ok ? FACE : FACE_FALLBACK;
+         if(ok) { this.face = FACE; }
+         else if(bold[2] == 1) { this.face = "$MAIN_Font_Bold"; }
+         else if(main[2] == 1) { this.face = "$MAIN_Font"; }
+         else if(spare[2] == 1) { this.face = FACE_FALLBACK; }
+         else if(listed[2] == 1) { this.face = embedded; }
+         else { this.face = "$MAIN_Font_Bold"; }
          this.boldFace = "";
          this.faceStyle = "";
          this.boldStyle = "";
@@ -572,7 +582,21 @@ package
          }
          catch(err:Error) { shown = "x" + err.errorID; per = 0; }
          if(shown.length > 32) { shown = shown.substring(0,32); }
-         var ok:Boolean = shown != "-" && shown != "Times New Roman" && shown.charAt(0) != "x" && per > 0 && Math.abs(per - TOFU_PER) >= 0.05;
+         // A missing mapped face can silently draw another face. Compare with a name
+         // that never exists: the same width means this name did not resolve.
+         var miss:Number = 0;
+         try
+         {
+            var blank:TextField = new TextField();
+            blank.embedFonts = true;
+            var missFmt:TextFormat = new TextFormat("$Horizon_NoSuchFace_x",13,TEXT);
+            blank.defaultTextFormat = missFmt;
+            blank.text = "Ab12 exo";
+            blank.setTextFormat(missFmt);
+            miss = blank.text.length > 0 ? blank.textWidth / blank.text.length : 0;
+         }
+         catch(err2:Error) { miss = 0; }
+         var ok:Boolean = shown != "-" && shown != "Times New Roman" && shown.charAt(0) != "x" && per > 0 && Math.abs(per - TOFU_PER) >= 0.05 && (miss <= 0 || Math.abs(per - miss) >= 0.05);
          return [shown,per.toFixed(2),ok ? 1 : 0];
       }
 
