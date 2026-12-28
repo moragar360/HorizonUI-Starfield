@@ -89,7 +89,9 @@ expect(main.indexOf("PushCrewOnAdvance") >= 0 && main.indexOf("g_crewMenuLive") 
 expect(main.indexOf("ArmCrewMenu") >= 0 && main.indexOf("ArmCrewMenuOpen") >= 0, "crew snapshot and search capture arm on every crew open");
 expect(main.indexOf("RequestSearchSubclass") >= 0 && main.indexOf("void ArmCrewMenuOpen()") >= 0, "Crew open requests the search window hook");
 expect(main.indexOf("current == &HzWndProc") >= 0 && main.indexOf("prev == &HzWndProc") >= 0, "WndProc subclass install is idempotent and never stores itself as the original proc");
-expect(main.indexOf("current != g_origProc") >= 0 && main.indexOf("Do not subclass again") >= 0, "an already hooked HWND is not subclassed again when another proc is on top");
+expect(main.indexOf("if (hooked && IsWindow(hooked))") >= 0 && main.indexOf("Keep the live game window") >= 0, "a live hooked HWND is not subclassed again and is not abandoned for another window");
+expect(main.indexOf("g_origProc.store(current, std::memory_order_release)") >= 0 && main.indexOf("g_origProc.store(current, std::memory_order_release)") < main.indexOf("SetWindowLongPtrW(a_wnd, GWLP_WNDPROC"), "the saved window proc is published before the subclass install");
+expect(main.indexOf("pid != GetCurrentProcessId()") >= 0 && main.indexOf("g_subclassPend.store(false, std::memory_order_release);\n\t\t\treturn;\n\t\t}\n\t\t// Keep the live game window") >= 0, "a foreign-process HWND clears the pending subclass flag");
 expect(main.indexOf("kCrewMouseTrace") >= 0 && main.indexOf("kCrewMouseCap") >= 0 && main.indexOf("FlushCrewMouseTrace") >= 0, "Crew mouse trace is gated, bounded, and flushed on close");
 expect(main.indexOf("crew mouse: flush") >= 0 && main.indexOf("NoteCrewWinMouse") >= 0, "mouse trace records the Windows boundary and flushes off the click path");
 expect(main.indexOf("HookedCrewButton") < 0 && main.indexOf("EnsureCrewMouseTrace") < 0, "Crew open does not patch the ShipCrewMenu input vtable");
@@ -98,6 +100,8 @@ expect(wnd.indexOf("REX::INFO") < 0 && wnd.indexOf("ofstream") < 0 && wnd.indexO
 const winNote = main.slice(main.indexOf("void NoteCrewWinMouse"), main.indexOf("std::atomic<std::uint32_t> g_crewMouseSfx"));
 expect(winNote.indexOf("ui->menuStack") < 0 && winNote.indexOf("GetSingleton") < 0 && winNote.indexOf("g_coverName") >= 0, "WndProc mouse trace reads the UI-thread covering-menu name, not the live menu stack");
 expect(main.indexOf("seq=%u %s") >= 0, "stage hits are stamped with the click sequence");
+const profRead = main.slice(main.indexOf("hzcrProfile"), main.indexOf("hzcrProfile") + 900);
+expect(profRead.indexOf("if (s_crewProf != text)") >= 0 && profRead.indexOf("NoteCrewStageHit(text)") > profRead.indexOf("if (s_crewProf != text)") && profRead.indexOf("NoteCrewStageHit(text)") < profRead.indexOf("} else if"), "a stage hit is recorded only when the Crew profile text changes");
 expect(main.indexOf("RestoreCrewAfterAssign") >= 0, "closing Assign restores crew input");
 expect(main.indexOf("PushCachedMenuStyle(a_menu, \"hzcrSetStyle\"") >= 0 || main.indexOf("hzcrSetStyle") >= 0, "crew style uses the cached HUD style push");
 expect(main.indexOf("hzcaSetStyle") >= 0 && main.indexOf("ShipCrewAssignMenu") >= 0, "assign popup receives the cached HUD style");

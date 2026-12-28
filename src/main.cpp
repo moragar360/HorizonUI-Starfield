@@ -1332,8 +1332,8 @@ namespace HZ
 	double                   g_curX = 0.5, g_curY = 0.5;
 	bool                     g_lmb = false;
 	bool                     g_mouseDirty = false;
-	HWND                     g_hookedWnd = nullptr;
-	WNDPROC                  g_origProc = nullptr;
+	std::atomic<HWND>        g_hookedWnd{ nullptr };
+	std::atomic<WNDPROC>     g_origProc{ nullptr };
 	std::atomic<ULONGLONG>   g_lastRawKbd{ 0 };
 	std::atomic<bool>        g_subclassPend{ false };  // menu open asked for the WndProc hook before the window thread could install it
 	extern std::atomic<bool> g_crewMenuLive;           // defined with the crew flags; mouse trace records only while Crew is open
@@ -1656,84 +1656,82 @@ namespace HZ
 				break;
 			}
 		}
-		return CallWindowProcW(g_origProc, a_wnd, a_msg, a_wp, a_lp);
+		const auto orig = g_origProc.load(std::memory_order_acquire);
+		if (!orig) return DefWindowProcW(a_wnd, a_msg, a_wp, a_lp);
+		return CallWindowProcW(orig, a_wnd, a_msg, a_wp, a_lp);
 	}
 
 	std::mutex g_subclassLock;
 
 	// Purpose: install the Horizon WndProc once on the live game window.
-	// Idempotent: a second call on the same HWND does not subclass again.
-	// If another module later sits above HzWndProc, leave that chain alone.
-	// Rehooking on top of it makes HzWndProc call the overlay, which calls HzWndProc.
-	// Reinstall only when the window proc is the original proc we saved.
-	// Lifecycle: ignore a null or foreign HWND, drop a destroyed hook without restoring it, and
-	// restore the previous proc only when that window still points at HzWndProc.
-	// Never store HzWndProc as the original proc, which would recurse.
+	// A live hooked HWND is never subclassed again and is never abandoned for a
+	// transient foreground window. Rehooking can chain HzWndProc through an overlay
+	// and back into HzWndProc. The saved proc is published before SetWindowLongPtr
+	// so the first window message cannot call a null or stale proc.
+	// Lifecycle: ignore a null HWND, clear the pending flag for a foreign HWND,
+	// and drop the saved hook only after that window is destroyed.
+	// Never store HzWndProc as the original proc, and never adopt a window whose
+	// original proc is unknown.
 	// Inputs: game HWND. Outputs: subclass installed or left unchanged. No disk I/O.
 	void EnsureSubclass(HWND a_wnd)
 	{
 		std::lock_guard lock(g_subclassLock);
+		const HWND hooked = g_hookedWnd.load(std::memory_order_acquire);
 		if (!a_wnd || !IsWindow(a_wnd)) {
-			if (g_hookedWnd && IsWindow(g_hookedWnd))
+			if (hooked && IsWindow(hooked))
 				g_subclassPend.store(false, std::memory_order_release);
 			return;
 		}
 		DWORD pid = 0;
 		GetWindowThreadProcessId(a_wnd, &pid);
-		if (pid != GetCurrentProcessId()) return;
-		if (g_hookedWnd && !IsWindow(g_hookedWnd)) {
-			g_hookedWnd = nullptr;
-			g_origProc = nullptr;
-		}
-		const auto current = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(a_wnd, GWLP_WNDPROC));
-		if (a_wnd == g_hookedWnd && g_origProc) {
-			// Already installed on this HWND. Do not subclass again just because
-			// GetWindowLongPtr is no longer HzWndProc. Another hook may be above us.
-			if (current != g_origProc) {
-				g_subclassPend.store(false, std::memory_order_release);
-				return;
-			}
-			// The game restored the original proc. Fall through and install once more.
-		}
-		if (g_hookedWnd && g_hookedWnd != a_wnd && g_origProc && IsWindow(g_hookedWnd)) {
-			const auto hooked = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(g_hookedWnd, GWLP_WNDPROC));
-			if (hooked == &HzWndProc)
-				SetWindowLongPtrW(g_hookedWnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(g_origProc));
-			g_hookedWnd = nullptr;
-			g_origProc = nullptr;
-		}
-		if (current == &HzWndProc) {
-			g_hookedWnd = a_wnd;
+		if (pid != GetCurrentProcessId()) {
 			g_subclassPend.store(false, std::memory_order_release);
 			return;
 		}
-		auto prev = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(a_wnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&HzWndProc)));
+		// Keep the live game window. A different in-process HWND can be an overlay.
+		if (hooked && IsWindow(hooked)) {
+			g_subclassPend.store(false, std::memory_order_release);
+			return;
+		}
+		if (hooked) {
+			g_hookedWnd.store(nullptr, std::memory_order_release);
+			g_origProc.store(nullptr, std::memory_order_release);
+		}
+		const auto current = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(a_wnd, GWLP_WNDPROC));
+		if (!current || current == &HzWndProc) {
+			// Already Horizon, or no proc to chain to. Do not adopt without a saved original.
+			g_subclassPend.store(false, std::memory_order_release);
+			return;
+		}
+		// Publish the chain target before the window thread can enter HzWndProc.
+		g_origProc.store(current, std::memory_order_release);
+		const auto prev = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(a_wnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&HzWndProc)));
 		if (!prev) {
+			g_origProc.store(nullptr, std::memory_order_release);
 			REX::WARN("WndProc subclass failed ({})", GetLastError());
 			g_subclassPend.store(false, std::memory_order_release);
 			return;
 		}
 		if (prev == &HzWndProc) {
-			g_hookedWnd = a_wnd;
+			g_origProc.store(nullptr, std::memory_order_release);
 			g_subclassPend.store(false, std::memory_order_release);
 			return;
 		}
-		g_origProc = prev;
-		g_hookedWnd = a_wnd;
+		if (prev != current)
+			g_origProc.store(prev, std::memory_order_release);
+		g_hookedWnd.store(a_wnd, std::memory_order_release);
 		g_subclassPend.store(false, std::memory_order_release);
 		REX::INFO("WndProc subclassed (hwnd=0x{:X})", reinterpret_cast<std::uintptr_t>(a_wnd));
 	}
 
 	// Purpose: ask for the search keyboard hook when Crew or Mission Log opens.
-	// HUD-ready poll still calls EnsureSubclass. A repeated call does not install a second hook.
+	// HUD-ready poll still calls EnsureSubclass. A live hooked window is left unchanged.
 	void RequestSearchSubclass()
 	{
-		if (g_hookedWnd && IsWindow(g_hookedWnd)) {
-			const auto current = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(g_hookedWnd, GWLP_WNDPROC));
-			if (current != g_origProc) {
-				g_subclassPend.store(false, std::memory_order_release);
-				return;
-			}
+		const HWND hooked = g_hookedWnd.load(std::memory_order_acquire);
+		if (hooked && IsWindow(hooked)) {
+			g_subclassPend.store(false, std::memory_order_release);
+			return;
 		}
 		g_subclassPend.store(true, std::memory_order_release);
 		try { EnsureSubclass(GameWindow()); } catch (...) {}
@@ -4034,10 +4032,11 @@ namespace HZ
 							s_crewProf = text;
 							if (s_crewProf.rfind("search=", 0) == 0 || s_crewProf.rfind("filter=", 0) == 0 || s_crewProf.rfind("view=", 0) == 0 || s_crewProf.rfind("select=", 0) == 0 || s_crewProf.rfind("dbg=", 0) == 0 || s_crewProf.rfind("hit=", 0) == 0)
 								REX::INFO("crew: profile {}", s_crewProf);
+							// Only a new profile line is a stage hit. The previous hit=
+							// text stays published, and reusing it would mark a later
+							// silent click resolved.
+							try { NoteCrewStageHit(text); } catch (...) {}
 						}
-						// Same pixel can republish the same hit line. The click sequence,
-						// not the profile string, decides whether this stage hit is new.
-						try { NoteCrewStageHit(text); } catch (...) {}
 					}
 				} catch (...) {}
 			}
