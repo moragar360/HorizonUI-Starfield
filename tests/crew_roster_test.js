@@ -92,7 +92,8 @@ expect(main.indexOf("current == &HzWndProc") >= 0 && main.indexOf("prev == &HzWn
 expect(main.indexOf("if (hooked && IsWindow(hooked))") >= 0 && main.indexOf("Keep the live game window") >= 0, "a live hooked HWND is not subclassed again and is not abandoned for another window");
 expect(main.indexOf("g_origProc.store(current, std::memory_order_release)") >= 0 && main.indexOf("g_origProc.store(current, std::memory_order_release)") < main.indexOf("SetWindowLongPtrW(a_wnd, GWLP_WNDPROC"), "the saved window proc is published before the subclass install");
 expect(main.indexOf("pid != GetCurrentProcessId()") >= 0 && main.indexOf("g_subclassPend.store(false, std::memory_order_release);\n\t\t\treturn;\n\t\t}\n\t\t// Keep the live game window") >= 0, "a foreign-process HWND clears the pending subclass flag");
-expect(main.indexOf("kCrewMouseTrace") >= 0 && main.indexOf("kCrewMouseCap") >= 0 && main.indexOf("FlushCrewMouseTrace") >= 0, "Crew mouse trace is gated, bounded, and flushed on close");
+expect(main.indexOf("kCrewMouseTrace") >= 0 && main.indexOf("kCrewMouseCap = 256") >= 0 && main.indexOf("FlushCrewMouseTrace") >= 0, "Crew mouse trace is gated, holds 256 clicks, and flushes on close");
+expect(main.indexOf("kCrewMouseDetail = 192") >= 0, "a stage miss detail is long enough to keep the clip chain");
 expect(main.indexOf("crew mouse: flush") >= 0 && main.indexOf("NoteCrewWinMouse") >= 0, "mouse trace records the Windows boundary and flushes off the click path");
 expect(main.indexOf("HookedCrewButton") < 0 && main.indexOf("EnsureCrewMouseTrace") < 0, "Crew open does not patch the ShipCrewMenu input vtable");
 const wnd = main.slice(main.indexOf("LRESULT CALLBACK HzWndProc"), main.indexOf("void EnsureSubclass"));

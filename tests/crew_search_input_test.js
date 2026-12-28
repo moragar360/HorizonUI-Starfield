@@ -19,6 +19,9 @@ expect(as.indexOf("this.hzcrSel = this.hzcrView.length > 0 ? this.hzcrSkipHead(0
 expect(as.indexOf("if(ev == \"Accept\" && (this.hzcrPtrDown || this.hzcrMouseActed)) { return true; }") >= 0, "a click that arrives as Accept while the pointer is down does not open Assign");
 expect(as.indexOf("this.hzcrActivatePress(this.hzcrPressName)") >= 0, "the first mouse up activates the pressed row or filter");
 expect(as.indexOf("function hzcrClearSearch") >= 0 && as.indexOf("Assignment and skill filters stay") >= 0, "clear X keeps assignment and skill filters");
+expect(as.indexOf("this.hzcrQuery.length == 0 && this.hzcrSkillFilt > 0") >= 0, "a typed search skips the skill filter and searches every crew member");
+expect(as.slice(as.indexOf("function hzcrClearSearch"), as.indexOf("function hzcrResetFilters")).indexOf("hzcrSkillFilt") < 0, "clearing search does not reset the selected skill pill");
+expect(as.indexOf("searchAll") >= 0 && as.indexOf("scope=") >= 0 && as.indexOf("noSearch") >= 0, "search header, empty state, and log say the query covers all crew");
 expect(as.indexOf("this.hzcrFilt = 0") >= 0 && as.indexOf("this.hzcrSkillFilt = 0") >= 0 && as.indexOf("function hzcrResetFilters") >= 0, "Reset Filters restores All and All Skills");
 expect(as.indexOf("function hzcrSearchOff") >= 0 && as.indexOf("code == \"cancel\"") >= 0, "Escape and cancel release search capture");
 expect(as.indexOf("hzcrDrawSortMenu") >= 0 && as.indexOf("this.hzcrChrome, W - 296") >= 0, "the sort menu is a chrome-level popup above the header");

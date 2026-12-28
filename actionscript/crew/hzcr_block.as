@@ -300,6 +300,8 @@
       {
          var dt:int = getTimer() - t0;
          this.hzcrProf = kind + "=" + String(dt) + "ms open=" + String(this.hzcrOpenMs) + "ms rows=" + String(this.hzcrView != null ? this.hzcrView.length : 0);
+         // Search scope is logged without the query text. all means the skill pill is paused.
+         if(kind == "search") { this.hzcrProf += " scope=" + (this.hzcrQuery.length > 0 ? "all" : "filter"); }
       }
 
       // Purpose: bind stage input once the movie is actually on stage.
@@ -601,6 +603,8 @@
 
       // Purpose: match native roster tabs. Current Outpost uses bCurrent when the payload has it.
       // Vanilla Current Outpost ignores CurrentOnly, so a payload without bCurrent keeps every outpost row.
+      // A typed search looks across every crew member. The skill pill stays selected and
+      // applies again as soon as the query is cleared. Assignment tabs still apply.
       private function hzcrFiltOk(c:Object) : Boolean
       {
          if(c == null) { return false; }
@@ -613,8 +617,15 @@
          }
          if(this.hzcrFilt == 3 && t != ShipCrewUtils.ASSIGNMENT_TYPE_OUTPOST) { return false; }
          if(this.hzcrFilt == 4 && t != ShipCrewUtils.ASSIGNMENT_TYPE_UNASSIGNED) { return false; }
-         if(this.hzcrSkillFilt > 0 && !this.hzcrCrewHasSkillCat(c, this.hzcrSkillFilt)) { return false; }
+         if(this.hzcrQuery.length == 0 && this.hzcrSkillFilt > 0 && !this.hzcrCrewHasSkillCat(c, this.hzcrSkillFilt)) { return false; }
          return true;
+      }
+
+      // Purpose: empty-list copy. A search miss is not described as a filter miss.
+      private function hzcrEmptyText() : String
+      {
+         if(this.hzcrQuery.length > 0) { return this.hzcrT("noSearch", "No crew match this search."); }
+         return this.hzcrT("noCrew", "No crew match this filter.");
       }
 
       private function hzcrCrewHasSkillCat(c:Object, cat:int) : Boolean
@@ -1215,6 +1226,9 @@
          try { if(e != null && e.target != null) { tgt = String(e.target.name); } } catch(tgtErr:Error) { tgt = ""; }
          var line:String = "hit=" + kind + " name=" + nm + " x=" + String(sx) + " y=" + String(sy) + " tgt=" + tgt;
          if(nm != null && nm.length > 0) { line += " box=" + this.hzcrStageBox(nm); }
+         // A miss records the clip that actually received the event. Names and flags only.
+         // Text content is never copied, and this does not change which control is activated.
+         else { line += " miss=" + this.hzcrMissTarget(e); }
          line += " gen=" + String(this.hzcrDrawGen);
          if(kind == "up")
          {
@@ -1222,6 +1236,37 @@
             line += " redraw=" + (this.hzcrDrawGen != this.hzcrPressGen ? "1" : "0");
          }
          return line;
+      }
+
+      // Purpose: name the display object under a missed Crew click, plus its parents.
+      // Inputs: the mouse event. Outputs: clip names with visible, mouseEnabled, and alpha.
+      // Dependencies: the event target chain. Does not read text fields or change hit routing.
+      private function hzcrMissTarget(e:MouseEvent) : String
+      {
+         if(e == null || e.target == null) { return "none"; }
+         var t:* = e.target;
+         var parts:String = "";
+         var depth:int = 0;
+         while(t != null && depth < 5)
+         {
+            var nm:String = "";
+            try { nm = String(t.name); } catch(nameErr:Error) { nm = ""; }
+            if(nm == null || nm.length == 0 || nm == "null" || nm == "undefined")
+            {
+               try { nm = getQualifiedClassName(t); } catch(clsErr:Error) { nm = "?"; }
+            }
+            var vis:String = "?";
+            var mouse:String = "?";
+            var alphaPct:String = "?";
+            try { vis = t.visible ? "1" : "0"; } catch(visErr:Error) { }
+            try { mouse = t.mouseEnabled ? "1" : "0"; } catch(mouseErr:Error) { }
+            try { alphaPct = String(int(Number(t.alpha) * 100)); } catch(alphaErr:Error) { }
+            if(parts.length > 0) { parts += "/"; }
+            parts += nm + "(v" + vis + "m" + mouse + "a" + alphaPct + ")";
+            try { t = t.parent; } catch(parentErr:Error) { t = null; }
+            depth++;
+         }
+         return parts.length > 0 ? parts : "none";
       }
 
       // Purpose: stage-space bounds of one named control, after parent offsets and scale.
@@ -2942,6 +2987,15 @@
          this.hzcrText(colS, this.hzcrT("colSkills", "SKILLS"), 4, 2, 80, 11, this.hzcrMute, true);
          this.hzcrSealHit(colS);
          colS.addEventListener(MouseEvent.CLICK, this.hzcrClickCol);
+         // While a query is typed, the header count is the search result across every skill.
+         // The selected skill pill is unchanged and returns when the query is cleared.
+         if(this.hzcrQuery.length > 0)
+         {
+            var matchN:int = this.hzcrView != null ? this.hzcrView.length : 0;
+            var scopeLab:String = (this.hzcrSkillFilt > 0 ? this.hzcrT("searchAll", "ALL CREW") : this.hzcrT("searchHits", "MATCHES")) + "  " + String(matchN);
+            var scopeX:Number = this.hzcrMode != 0 ? Number(g.leftW) - 520 : Number(g.leftW) - 280;
+            this.hzcrText(left, scopeLab, scopeX, 8, 250, 11, this.hzcrMute, true);
+         }
          if(this.hzcrMode != 0)
          {
             var exp:Sprite = this.hzcrBtn(left, Number(g.leftW) - 248, 6, 108, 22, 0x101820, 0.95, this.hzcrEdge(), 0.7);
@@ -2964,7 +3018,7 @@
          left.addChild(rows);
          if(this.hzcrView == null || this.hzcrView.length == 0)
          {
-            this.hzcrText(rows, this.hzcrT("noCrew", "No crew match this filter."), 16, 8, Number(g.leftW) - 48, 14, this.hzcrMute, false);
+            this.hzcrText(rows, this.hzcrEmptyText(), 16, 8, Number(g.leftW) - 48, 14, this.hzcrMute, false);
             this.hzcrDrawBar(left, Number(g.leftW), Number(g.listH));
             return;
          }
@@ -3165,7 +3219,7 @@
          // Zero matches is a deliberate empty profile. A stale index must not hide the pane.
          if(c == null)
          {
-            this.hzcrText(right, this.hzcrT("noCrew", "No crew match this filter."), 22, 48, detailW - 44, 14, this.hzcrMute, false);
+            this.hzcrText(right, this.hzcrEmptyText(), 22, 48, detailW - 44, 14, this.hzcrMute, false);
             return;
          }
          var well:Sprite = this.hzcrBox(right, 22, 40, 52, 52, 0x101820, 0.95, this.hzcrEdge(), 0.7);

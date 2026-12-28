@@ -1342,14 +1342,15 @@ namespace HZ
 	// Gated Crew mouse trace. Set to false to compile the records out of the click path.
 	// The ring is fixed size. WndProc and AdvanceFrame only write memory. Disk flush waits for Crew close.
 	static constexpr bool          kCrewMouseTrace = true;
-	static constexpr std::uint32_t kCrewMouseCap = 48;
+	static constexpr std::uint32_t kCrewMouseCap = 256;
+	static constexpr std::size_t   kCrewMouseDetail = 192;
 	struct CrewMouseRec
 	{
 		std::uint32_t seq = 0;
 		ULONGLONG     tick = 0;
 		char          layer[12]{};
 		char          menu[28]{};
-		char          detail[96]{};
+		char          detail[kCrewMouseDetail]{};
 		int           x = 0;
 		int           y = 0;
 		int           consumed = 0;
@@ -1428,7 +1429,7 @@ namespace HZ
 		const char* yp = std::strstr(a_text, " y=");
 		if (xp) sx = std::atoi(xp + 3);
 		if (yp) sy = std::atoi(yp + 3);
-		char detail[96]{};
+		char detail[kCrewMouseDetail]{};
 		_snprintf_s(detail, _TRUNCATE, "seq=%u %s", seq, a_text);
 		NoteCrewMouse("stage", "ShipCrewMenu", detail, sx, sy, 0, 1, seq);
 		g_crewMouseSeen.store(seq, std::memory_order_release);
