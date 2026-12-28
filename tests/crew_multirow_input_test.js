@@ -44,7 +44,10 @@ expect(body.indexOf("if(!(listH >= 240))") >= 0, "a short measured viewport cann
 expect(body.indexOf("left.mask") < 0 && body.indexOf("clipMask") < 0, "the outer roster card is not masked");
 expect(body.indexOf("left.scrollRect") < 0, "the crew list does not use scrollRect");
 expect(body.indexOf("rows.name = \"hzcrRowHost\"") >= 0 && body.indexOf("this.hzcrDrawBar(left") >= 0, "rows and the scrollbar are separate from the outer card");
-expect(body.indexOf("this.hzcrRoot.addEventListener(MouseEvent.MOUSE_DOWN, this.hzcrOnStageDown)") >= 0, "Crew binds mouse down on the Horizon root as well as the stage");
+expect(body.indexOf("stage.addEventListener(MouseEvent.MOUSE_DOWN, this.hzcrOnStageDown)") >= 0 && body.indexOf("if(this.hzcrStageBound) { return; }") >= 0, "Crew binds mouse down on the stage, matching Mission Log");
+expect(body.indexOf("this.hzcrRoot.removeEventListener(MouseEvent.MOUSE_UP, this.hzcrOnUp)") >= 0, "a later stage bind removes the temporary root mouse listener so mouse up runs once");
+expect(body.indexOf("dbg=rowfault") >= 0 && body.indexOf("step=") >= 0 && body.indexOf("faultLine.length > 0") >= 0, "a row fault keeps the handle, name, step, and exception instead of the paint summary");
+expect(body.indexOf("\"tabEnabled\" in ch") >= 0, "sealing a SkillPatches shape does not assign tabEnabled");
 expect(body.indexOf("ev == \"Accept\" && (this.hzcrPtrDown || this.hzcrMouseActed)") >= 0, "a mouse Accept does not open Assign over a pill or row click");
 expect(body.indexOf("var walked:String = \"\"") >= 0, "Crew resolves the pressed control from stage bounds before the event target");
 expect(body.indexOf("search=key") >= 0 && body.indexOf("search=fault") >= 0, "a received search key and a search fault are both visible in the profile");

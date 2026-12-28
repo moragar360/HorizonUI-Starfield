@@ -211,6 +211,30 @@
                 </dependencyType>
               </typeDescriptor>
             </plugin>
+            <plugin name="Horizon Ship Builder">
+              <description>Horizon Ship Builder 0.2.0.0. Gives the ship builder the Horizon look, with a parts browser that groups parts by maker, search, saved filters, and color schemes. It is ticked by default and still optional; untick Horizon Ship Builder to keep the game's ship builder or another ship builder mod. Install either this option or standalone Horizon UI: Ship Builder, not both; if the installer finds a ship builder already installed, this option starts unticked, so re-tick it only if you want Horizon Ship Builder to replace that one.</description>
+              <files>
+                <folder source="70 Ship Builder" destination="" priority="0"/>
+              </files>
+              <conditionFlags>
+                <flag name="ShipBuilder">On</flag>
+              </conditionFlags>
+              <typeDescriptor>
+                <dependencyType>
+                  <defaultType name="Recommended"/>
+                  <patterns>
+                    <pattern>
+                      <dependencies operator="Or">
+                        <fileDependency file="Interface\spaceshipeditormenu.swf" state="Active"/>
+                        <fileDependency file="Interface\spaceshipeditormenu_lrg.swf" state="Active"/>
+                        <fileDependency file="SFSE\Plugins\HorizonShipBuilder.dll" state="Active"/>
+                      </dependencies>
+                      <type name="CouldBeUsable"/>
+                    </pattern>
+                  </patterns>
+                </dependencyType>
+              </typeDescriptor>
+            </plugin>
           </plugins>
         </group>
       </optionalFileGroups>

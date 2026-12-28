@@ -87,6 +87,7 @@ function makeHost(opt) {
 		hzQsW: NaN, hzQsMh: NaN, hzQsWr: null, HorizonQuest_mc: {}, HorizonCompactQuest_mc: {},
 		draws: 0, sz: {}, fmts: 0, hzPqOn: false, hzPqMode: 1,
 		hzPqHidePlanet: function() {}, hzPqHideClassic: function() {}, hzPqRestoreClassicSize: function() {},
+		hzPqPickTracked: function() { return null; }, hzPqPinTitle: function() { return ""; }, hzPqInternalTitle: function() { return false; }, hzPqPinDest: function() { return ""; },
 		hzTxtObj(tf) { return tf ? tf._o : null; },
 		hzApplyFmt(o) { o.fmtN = (o.fmtN | 0) + 1; this.fmts++; o.tf.height = (o.fs + 5) * (o.lines > 1 ? o.lines : 1) + 6; },
 		hzTW(tf) { COST.tw++; return tf.text.length * tf.cw(); },

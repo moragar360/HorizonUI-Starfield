@@ -26,7 +26,7 @@ const REF_8E5E702 = `      private function hzQSync() : void
          if(this.hzPerfOn) { tQs = this.hzPerfNow(); this.hzRgPush(4,tQs,0); }
          var name:String = this.hzQName != null ? this.hzQName : "";
          var obj:String = this.hzQObjStr != null ? this.hzQObjStr : "";
-         var title:String = name.length > 0 ? name : (obj.length > 0 ? obj : "No active objective");
+         var title:String = name.length > 0 ? name : "No active objective";
          var sub:String = name.length > 0 ? obj : "";
          var dist:String = this.hzQDistStr != null ? this.hzQDistStr : "";
          if(this.hzQ19T)
@@ -349,6 +349,7 @@ function makeQHost(kind, env) {
 		// one-line card); the wrap layout is covered by tests/quest_wrap_test.js
 		hzQW: 380, hzQMaxH: 160, hzQWrap: false, hzQPW: 380, hzQDW: 380, hzCQDW: 420, hzCQDT: "", hz27QLDT: ["", "", ""], hzCQH: 36, hzCQPW: 420, hzCQOMv: false, hzQsW: NaN, hzQsMh: NaN, hzQsWr: null,
 		hzPqOn: false, hzPqMode: 1, hzPqHidePlanet: function() {}, hzPqHideClassic: function() {}, hzPqRestoreClassicSize: function() {},
+		hzPqList: [], hzQActiveId: 0, hz27QList: [],
 		hzQTopT: 10, hzQTopO: 37, hzQObjB: 54, hzQSubY0: 60, hzQSubN: 0, hzCQTopO: 26,
 		hzQ19L: null, hzQOffDy: 0, hzQOMv: false, hzQOY0: undefined, hzQTopL: 27, hz27ActHas: false, hz27ActOff: false,   // 0.44.1 off-planet line (off here)
 		qDraw: 0, probes: [],
@@ -369,6 +370,8 @@ function makeQHost(kind, env) {
 	};
 	for (const f of QFUNCS) bind(h, kind === "old" && QCHANGED.indexOf(f) >= 0 ? REF_8E5E702 : as, f);
 	if (kind === "new") for (const f of QNEW_ONLY) bind(h, as, f);
+	// Current hzQSync resolves the tracked pin. The 8e5e702 pass does not call these.
+	if (kind === "new") for (const f of ["hzPqInternalTitle", "hzPqRowForLive", "hzPqPickTracked", "hzPqPinTitle", "hzPqPinDest", "hzPqDestLabel"]) bind(h, as, f);
 	return h;
 }
 const SPRITE = { addChild: function() {} };

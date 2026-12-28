@@ -17130,11 +17130,29 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          this.hzPqSized = false;
          this.hzPqSig = "";
-         if(this.hzQPW == this.hzQW && this.hz27QH == 78) { return; }
+         // Detailed leaves a tall panel on hzQ19Body. Resetting hz27QH alone does
+         // not repaint that panel, and hz27QLayout skips the redraw when the
+         // classic content height is already 78. Simple then keeps the Detailed box.
+         var stale:Boolean = this.hzQPW != this.hzQW || this.hz27QH != 78;
          this.hzQPW = this.hzQW;
          this.hz27QH = 78;
          if(this.HorizonQuest_mc) { this.hzSetSz(this.HorizonQuest_mc, this.hzQW, 78); }
+         if(stale) { this.hzPqPaintClassicPanel(); }
          this.hzLaidOut = false;
+         this.hzQsOk = false;
+      }
+
+      // Purpose: redraw the classic quest panel at the current classic size.
+      // Does not call hzQSync, so Simple mode can shrink a leftover Detailed card
+      // without re-entering the Planet Quests pass.
+      private function hzPqPaintClassicPanel() : void
+      {
+         if(!this.hzQ19Body) { return; }
+         var g:* = this.hzQ19Body.graphics;
+         g.clear();
+         this.hzPanel(g, this.hzQPW, this.hz27QH, 18);
+         this.hzTileDisc(g, 38, 39, 24, HZ_ACCENT, 0.35);
+         this.hzGlyph(g, "diamond", 38, 39, this.hzIconCol(HZ_ACCENT), 0);
       }
 
       private function hzPqHideClassic(hide:Boolean) : void
@@ -17568,8 +17586,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var name:String = this.hzQName != null ? this.hzQName : "";
          var obj:String = this.hzQObjStr != null ? this.hzQObjStr : "";
          // Simple mode uses the same resolved pin as Detailed, including a snapshot
-         // activation that arrived before the provider title. The live objective is
-         // never copied into the title when a real mission title is available.
+         // activation that arrived before the provider title. The live objective is never copied into the title when a real mission title is available.
          var pin:Object = this.hzPqPickTracked();
          var pinTitleClassic:String = this.hzPqPinTitle(pin);
          if(pinTitleClassic.length > 0) { name = pinTitleClassic; }

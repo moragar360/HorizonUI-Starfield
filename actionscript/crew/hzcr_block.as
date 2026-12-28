@@ -10,6 +10,9 @@
       private static const HZCR_DEBUG:Boolean = true;
       private var hzcrOn:Boolean = false;
       private var hzcrDbg:String = "";
+      private var hzcrPaintStep:String = "";
+      private var hzcrSkillFault:String = "";
+      private var hzcrUpBusy:Boolean = false;
       private var hzcrRoot:Sprite = null;
       private var hzcrChrome:Sprite = null;
       private var hzcrHead:Sprite = null;
@@ -179,6 +182,8 @@
       {
          // Click and search notes must survive the next list paint. The paint
          // summary is returned only when no input note is waiting.
+         // A row fault must reach HorizonUI.log even if an earlier click note is waiting.
+         if(this.hzcrDbg != null && this.hzcrDbg.indexOf("dbg=rowfault") == 0) { return this.hzcrDbg; }
          if(this.hzcrProf != null && this.hzcrProf.indexOf("dbg=") != 0 && this.hzcrProf.indexOf("open=") != 0) { return this.hzcrProf; }
          if(this.hzcrDbg != null && this.hzcrDbg.length > 0) { return this.hzcrDbg; }
          return this.hzcrProf;
@@ -297,22 +302,31 @@
       // Constructor boot often runs before stage exists, which left Search dead on first open.
       private function hzcrBindStage() : void
       {
-         // Mission Log binds the stage. ShipCrewMenu can miss that stage listener,
-         // so the Horizon root also records the press. Binding waits until stage
-         // exists. A root-only bind must not mark the stage as bound.
-         if(this.hzcrRoot != null && !this.hzcrRootBound)
+         // Mission Log binds mouse down and mouse up on the stage only. A second
+         // listener on the Horizon root delivered the same mouse up twice: the
+         // first release cleared hzcrPressName, and the second logged press=.
+         // Bind the stage when it exists. Use the root only while stage is still null.
+         if(stage != null)
          {
-            this.hzcrRoot.addEventListener(MouseEvent.MOUSE_DOWN, this.hzcrOnStageDown);
-            this.hzcrRoot.addEventListener(MouseEvent.MOUSE_UP, this.hzcrOnUp);
-            this.hzcrRootBound = true;
+            if(this.hzcrStageBound) { return; }
+            if(this.hzcrRoot != null && this.hzcrRootBound)
+            {
+               this.hzcrRoot.removeEventListener(MouseEvent.MOUSE_DOWN, this.hzcrOnStageDown);
+               this.hzcrRoot.removeEventListener(MouseEvent.MOUSE_UP, this.hzcrOnUp);
+               this.hzcrRootBound = false;
+            }
+            stage.addEventListener(KeyboardEvent.KEY_DOWN, this.hzcrOnKey);
+            stage.addEventListener(MouseEvent.MOUSE_WHEEL, this.hzcrOnWheel);
+            stage.addEventListener(MouseEvent.MOUSE_MOVE, this.hzcrOnMove);
+            stage.addEventListener(MouseEvent.MOUSE_UP, this.hzcrOnUp);
+            stage.addEventListener(MouseEvent.MOUSE_DOWN, this.hzcrOnStageDown);
+            this.hzcrStageBound = true;
+            return;
          }
-         if(stage == null || this.hzcrStageBound) { return; }
-         stage.addEventListener(KeyboardEvent.KEY_DOWN, this.hzcrOnKey);
-         stage.addEventListener(MouseEvent.MOUSE_WHEEL, this.hzcrOnWheel);
-         stage.addEventListener(MouseEvent.MOUSE_MOVE, this.hzcrOnMove);
-         stage.addEventListener(MouseEvent.MOUSE_UP, this.hzcrOnUp);
-         stage.addEventListener(MouseEvent.MOUSE_DOWN, this.hzcrOnStageDown);
-         this.hzcrStageBound = true;
+         if(this.hzcrRoot == null || this.hzcrRootBound) { return; }
+         this.hzcrRoot.addEventListener(MouseEvent.MOUSE_DOWN, this.hzcrOnStageDown);
+         this.hzcrRoot.addEventListener(MouseEvent.MOUSE_UP, this.hzcrOnUp);
+         this.hzcrRootBound = true;
       }
 
       private function hzcrOnAdded(e:Event) : void
@@ -1331,6 +1345,22 @@
 
       private function hzcrOnUp(e:MouseEvent) : void
       {
+         // One release owns the press. A duplicate mouse up must not clear it
+         // before the first release activates the pill or row.
+         if(this.hzcrUpBusy) { return; }
+         this.hzcrUpBusy = true;
+         try { this.hzcrFinishUp(e); }
+         catch(upErr:Error)
+         {
+            this.hzcrPressName = "";
+            this.hzcrPtrDown = false;
+            if(HZCR_DEBUG) { this.hzcrProf = "hit=up fault=" + String(upErr.message); }
+         }
+         this.hzcrUpBusy = false;
+      }
+
+      private function hzcrFinishUp(e:MouseEvent) : void
+      {
          if(this.hzcrDrag)
          {
             this.hzcrDrag = false;
@@ -1708,10 +1738,13 @@
             var ch:* = node.getChildAt(i);
             if(ch != null)
             {
-               ch.mouseEnabled = false;
-               ch.tabEnabled = false;
-               if(ch.mouseChildren != null) { ch.mouseChildren = false; }
-               if(ch.tabChildren != null) { ch.tabChildren = false; }
+               // SkillPatches glyphs contain flash.display.Shape children. Shape is
+               // not an InteractiveObject, so tabEnabled and tabChildren throw.
+               // mouseEnabled is safe on every display object.
+               try { ch.mouseEnabled = false; } catch(mouseErr:Error) { }
+               try { if("tabEnabled" in ch) { ch.tabEnabled = false; } } catch(tabErr:Error) { }
+               try { if(ch.mouseChildren != null) { ch.mouseChildren = false; } } catch(kidsErr:Error) { }
+               try { if("tabChildren" in ch) { ch.tabChildren = false; } } catch(tabKidsErr:Error) { }
                this.hzcrMuteKids(ch);
             }
             i++;
@@ -2247,7 +2280,9 @@
          // SkillPatches frame 1 is the skill glyph. Later rank frames add a near-black plate
          // (#0e0822). Rank stays on the RANK pill, so the well always stops on the glyph frame.
          try { clip.gotoAndStop(1); } catch(frameErr:Error) { }
-         var b:Object = clip.getBounds(clip);
+         var b:Object = null;
+         try { b = clip.getBounds(clip); }
+         catch(boundsErr:Error) { return false; }
          var bw:Number = b != null ? Number(b.width) : 0;
          var bh:Number = b != null ? Number(b.height) : 0;
          if(bw < 1 || bh < 1) { return false; }
@@ -2294,11 +2329,12 @@
       {
          if(node == null || ct == null) { return; }
          try { node.transform.colorTransform = ct; } catch(tintErr:Error) { }
-         if(node.numChildren == null) { return; }
+         var n:int = 0;
+         try { if(node.numChildren != null) { n = int(node.numChildren); } } catch(countErr:Error) { return; }
          var i:int = 0;
-         while(i < int(node.numChildren))
+         while(i < n)
          {
-            this.hzcrTintTree(node.getChildAt(i), ct);
+            try { this.hzcrTintTree(node.getChildAt(i), ct); } catch(childErr:Error) { }
             i++;
          }
       }
@@ -2322,14 +2358,29 @@
          // row cannot paint its icon over the crew above or below it.
          box.scrollRect = new Rectangle(0, 0, well, well);
          p.addChild(box);
-         if(this.hzcrAttachSkillArt(box, sk, well))
+         var artOk:Boolean = false;
+         try { artOk = this.hzcrAttachSkillArt(box, sk, well); }
+         catch(artErr:Error)
          {
-            var artClip:MovieClip = box.getChildAt(box.numChildren - 1) as MovieClip;
-            this.hzcrTintSkill(artClip, act);
-            // Bright accent mark stays under the native art. If a nested shape still
-            // resists the tint, the accent glyph remains readable in the well.
-            this.hzcrIcon(box, this.hzcrSkillKind(sk), 6, 6, well - 12, act == 1 ? this.hzcrAccent : this.hzcrTextCol);
-            if(artClip != null) { box.setChildIndex(artClip, box.numChildren - 1); }
+            artOk = false;
+            this.hzcrSkillFault = String(artErr.message);
+         }
+         if(artOk)
+         {
+            try
+            {
+               var artClip:MovieClip = box.getChildAt(box.numChildren - 1) as MovieClip;
+               this.hzcrTintSkill(artClip, act);
+               // Bright accent mark stays under the native art. If a nested shape still
+               // resists the tint, the accent glyph remains readable in the well.
+               this.hzcrIcon(box, this.hzcrSkillKind(sk), 6, 6, well - 12, act == 1 ? this.hzcrAccent : this.hzcrTextCol);
+               if(artClip != null) { box.setChildIndex(artClip, box.numChildren - 1); }
+            }
+            catch(tintErr:Error)
+            {
+               this.hzcrSkillFault = String(tintErr.message);
+               this.hzcrIcon(box, this.hzcrSkillKind(sk), 6, 6, well - 12, act == 1 ? this.hzcrAccent : this.hzcrTextCol);
+            }
          }
          else
          {
@@ -2847,6 +2898,7 @@
          var i:int = this.hzcrScroll;
          var drawn:int = 0;
          var faults:int = 0;
+         var faultLine:String = "";
          var dbgRows:String = "";
          var selInk:uint = this.hzcrTextCol;
          var rowW:Number = Number(g.leftW) - 40;
@@ -2858,6 +2910,7 @@
             // One bad skill clip must not stop the rows under it. A failed row is
             // removed and Y still advances, otherwise the next crew is painted on
             // top of the unfinished row.
+            this.hzcrPaintStep = "row";
             try
             {
             if(row.kind == "h")
@@ -2931,6 +2984,7 @@
                   }
                }
                card.name = "row" + i;
+               this.hzcrPaintStep = "seal";
                this.hzcrSealHit(card);
                card.addEventListener(MouseEvent.CLICK, this.hzcrClickRow);
             }
@@ -2939,11 +2993,13 @@
             {
                while(rows.numChildren > kidsBefore) { rows.removeChildAt(rows.numChildren - 1); }
                faults++;
-               if(HZCR_DEBUG)
+               if(HZCR_DEBUG && faultLine.length == 0)
                {
                   var faultWho:String = row != null && row.c != null && row.c.sName != null ? String(row.c.sName) : "";
                   var faultId:String = row != null && row.c != null && row.c.uHandle != null ? String(row.c.uHandle) : "";
-                  this.hzcrDbg = "dbg=rowfault i=" + String(i) + " id=" + faultId + " " + faultWho + " " + String(rowErr.message);
+                  // Keep the first fault. The paint summary used to overwrite this
+                  // line before the DLL could log the handle, name, step, and message.
+                  faultLine = "dbg=rowfault i=" + String(i) + " id=" + faultId + " name=" + faultWho + " step=" + this.hzcrPaintStep + " " + String(rowErr.message);
                }
             }
             // Y advances even when the row faulted. Sharing one Y is what stacked
@@ -2962,7 +3018,8 @@
          {
             var selNow:Object = this.hzcrSelected();
             var selName:String = selNow != null && selNow.sName != null ? String(selNow.sName) : "";
-            this.hzcrDbg = "dbg=native=" + String(this.hzcrCrew != null ? this.hzcrCrew.length : 0) + " filtered=" + String(this.hzcrView != null ? this.hzcrView.length : 0) + " alloc=" + String(drawn) + " vis=" + String(drawn) + " faults=" + String(faults) + " sel=" + String(this.hzcrSel) + " " + selName + dbgRows;
+            if(faultLine.length > 0) { this.hzcrDbg = faultLine + " faults=" + String(faults); }
+            else { this.hzcrDbg = "dbg=native=" + String(this.hzcrCrew != null ? this.hzcrCrew.length : 0) + " filtered=" + String(this.hzcrView != null ? this.hzcrView.length : 0) + " alloc=" + String(drawn) + " vis=" + String(drawn) + " faults=" + String(faults) + " sel=" + String(this.hzcrSel) + " " + selName + dbgRows; }
          }
          this.hzcrDrawBar(left, Number(g.leftW), Number(g.listH));
       }

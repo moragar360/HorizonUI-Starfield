@@ -63,6 +63,7 @@ expect(pqSync.indexOf("hzPqCatOn") >= 0 && pqSync.indexOf("hzPqMain") >= 0, "the
 expect(pqSync.indexOf("PlanetQuestsMain") >= 0 || pqSync.indexOf("hzPqMain ?") >= 0, "the redraw signature includes the category toggles");
 expect(as.indexOf("this.hzPqHideClassic(true)") >= 0 && fnText(as, "hzPqHideClassic").body.indexOf("hzCQ19T.visible = true") >= 0 && fnText(as, "hzPqHideClassic").body.indexOf("hzQsOk = false") >= 0, "Simple mode restores classic and compact quest fields and forces a classic rewrite");
 expect(fnText(as, "hzPqHideClassic").body.indexOf("this.hz27QH != 78") >= 0 && fnText(as, "hzQSync").body.indexOf("hzPqRestoreClassicSize") >= 0, "Simple mode always restores the classic card height after Detailed");
+expect(fnText(as, "hzPqRestoreClassicSize").body.indexOf("hzPqPaintClassicPanel") >= 0 && fnText(as, "hzPqPaintClassicPanel").body.indexOf("hzPanel") >= 0, "Simple mode repaints the classic panel so a leftover Detailed height cannot stay on screen");
 expect(fnText(as, "hzPqSync").body.indexOf("localN == 0 && tracked == null") >= 0, "Detailed keeps the tracked pin even when the local list is empty");
 expect(fnText(as, "hzPqPickTracked").body.indexOf("this.hzQName") >= 0 && fnText(as, "hzPqPickTracked").body.indexOf("wantOk") >= 0, "the tracked pin falls back to the live provider title");
 expect(as.indexOf("hzPqInternalTitle") >= 0 && cpp.indexOf("PlayerFacingText") >= 0 && cpp.indexOf("Never publish an internal wrapper title") >= 0, "wrapper quests publish the player-facing objective, never the internal wrapper title");

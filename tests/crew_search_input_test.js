@@ -16,7 +16,7 @@ expect(/code\.indexOf\(\"ch:\"\)[\s\S]{0,180}hzcrSearchRefresh/.test(as), "typed
 expect(as.indexOf("picked.length == 1") >= 0 && as.indexOf("uint(picked[0].c.uHandle)") >= 0, "exactly one result selects that crew member by handle");
 expect(as.indexOf("uint(this.hzcrView[i].c.uHandle) == keep") >= 0, "selection identity stays the handle, never the display name");
 expect(as.indexOf("this.hzcrSel = this.hzcrView.length > 0 ? this.hzcrSkipHead(0, 1) : 0") >= 0, "multiple results keep the previous handle or select the first visible crew row");
-expect(as.indexOf("if(ev == \"Accept\" && this.hzcrPtrDown) { return true; }") >= 0, "a click that arrives as Accept while the pointer is down does not open Assign");
+expect(as.indexOf("if(ev == \"Accept\" && (this.hzcrPtrDown || this.hzcrMouseActed)) { return true; }") >= 0, "a click that arrives as Accept while the pointer is down does not open Assign");
 expect(as.indexOf("this.hzcrActivatePress(this.hzcrPressName)") >= 0, "the first mouse up activates the pressed row or filter");
 expect(as.indexOf("function hzcrClearSearch") >= 0 && as.indexOf("Assignment and skill filters stay") >= 0, "clear X keeps assignment and skill filters");
 expect(as.indexOf("this.hzcrFilt = 0") >= 0 && as.indexOf("this.hzcrSkillFilt = 0") >= 0 && as.indexOf("function hzcrResetFilters") >= 0, "Reset Filters restores All and All Skills");
