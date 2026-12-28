@@ -215,6 +215,37 @@ if ! grep -F -q "SIL OPEN FONT LICENSE" "$font_dir/Interface/HorizonUI/OFL-Exo2.
 	echo "OFL-Exo2.txt is not the Exo 2 license" >&2
 	exit 1
 fi
+# Each family keeps the license file Horizon UI ships. A missing or rewritten
+# notice would put that family under the wrong license.
+for pair in \
+	"OFL-Exo2.txt|$font_root/Interface/HorizonUI/fonts/exo2/OFL.txt" \
+	"OFL-Roboto.txt|$font_root/packaging/notices/OFL-Roboto.txt" \
+	"OFL-Saira.txt|$font_root/Interface/HorizonUI/fonts/saira/OFL.txt" \
+	"OFL-HorizonStellar.txt|$font_root/packaging/notices/OFL-HorizonStellar.txt" \
+	"OFL-TitilliumWeb.txt|$font_root/Interface/HorizonUI/fonts/titilliumweb/OFL.txt" \
+	"CC0-HorizonAerospace.txt|$font_root/packaging/notices/CC0-HorizonAerospace.txt"; do
+	name=${pair%%|*}
+	src=${pair#*|}
+	if ! cmp -s "$src" "$font_dir/Interface/HorizonUI/$name"; then
+		echo "$name does not match the Horizon UI notice" >&2
+		exit 1
+	fi
+done
+if ! grep -F -q "Third-party fonts" "$payload/SFSE/Plugins/HorizonShipBuilder/EXCEPTIONS"; then
+	echo "EXCEPTIONS is missing the third-party font section" >&2
+	exit 1
+fi
+if ! grep -F -q "SIL OPEN FONT LICENSE" "$font_dir/Interface/HorizonUI/OFL-Saira.txt" \
+	|| ! grep -F -q "SIL OPEN FONT LICENSE" "$font_dir/Interface/HorizonUI/OFL-Roboto.txt" \
+	|| ! grep -F -q "SIL OPEN FONT LICENSE" "$font_dir/Interface/HorizonUI/OFL-HorizonStellar.txt" \
+	|| ! grep -F -q "SIL OPEN FONT LICENSE" "$font_dir/Interface/HorizonUI/OFL-TitilliumWeb.txt"; then
+	echo "a font license file is not an OFL notice" >&2
+	exit 1
+fi
+if ! grep -F -q "CC0 1.0 Universal" "$font_dir/Interface/HorizonUI/CC0-HorizonAerospace.txt"; then
+	echo "CC0-HorizonAerospace.txt is not the Aerospace notice" >&2
+	exit 1
+fi
 
 # Installed paths, relative to the Data folder of the game root:
 # 00 Ship Builder/SFSE/Plugins/HorizonShipBuilder.dll
