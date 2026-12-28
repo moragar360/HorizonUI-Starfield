@@ -58,7 +58,6 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -84,7 +83,7 @@ std::atomic<bool> g_menuOpen{ false };
 // menu open/close event, never from a timer or a frame check.
 std::atomic<bool> g_overlayOpen{ false };
 std::mutex g_overlayMu;
-std::unordered_set<std::string> g_overlayMenus;
+hsb::OverlayWatch g_overlay;
 std::atomic<bool> g_wantHook{ false };
 std::atomic<bool> g_removeSettled{ false };
 std::atomic<bool> g_hooked{ false };
@@ -583,9 +582,10 @@ bool RawInputEaten(HWND hwnd, LPARAM lp, const hsb::InputState& in, const hsb::H
 //    see the message. Dependencies: Feed (tokens for the movie), the press ledgers.
 bool HandleBuilderInput(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
-	// A menu on top of the editor, ShipCrewMenu included, owns the mouse and the
-	// keys. Passing the message through leaves the published hangar rectangles
-	// unused until that menu closes. No poll: the menu event sets the flag.
+	// Only an allowlisted menu on top of the editor, ShipCrewMenu, owns the mouse
+	// and the keys. Helper menus do not set this flag. Passing the message through
+	// leaves the published hangar rectangles unused until that menu closes.
+	// No poll: the menu event sets the flag.
 	if (g_overlayOpen.load()) return false;
 	hsb::InputState in;
 	hsb::HotArea hot;
@@ -3735,24 +3735,20 @@ public:
 	// Dependencies: ResetInput, ClearIndex, CountsNow, g_fileMu.
 	RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent& event, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override
 	{
-		if (event.menuName != hsb::kMenuName && g_menuOpen.load()) {
-			// Any menu that opens while the editor is open covers it. ShipCrewMenu
-			// is the case from Ship Services. The event is the only signal.
-			const std::string other = event.menuName.c_str() ? event.menuName.c_str() : "";
+		{
+			const std::string menu = event.menuName.c_str() ? event.menuName.c_str() : "";
+			hsb::OverlayNote note;
 			{
 				std::lock_guard lock(g_overlayMu);
-				if (event.opening) g_overlayMenus.insert(other);
-				else g_overlayMenus.erase(other);
-				g_overlayOpen.store(!g_overlayMenus.empty());
+				note = hsb::NoteOverlayEvent(g_overlay, menu, event.opening);
+				g_overlayOpen.store(g_overlay.Open());
 			}
-			Fact("F19", event.opening ? "overlay opened" : "overlay closed");
+			// One line per allowlisted overlay event. Helper menus are not logged here.
+			if (note.log) {
+				Fact("F19", std::string(note.opening ? "overlay opened name=" : "overlay closed name=") + menu + " count=" + std::to_string(note.count));
+			}
 		}
 		if (event.menuName == hsb::kMenuName) {
-			{
-				std::lock_guard lock(g_overlayMu);
-				g_overlayMenus.clear();
-				g_overlayOpen.store(false);
-			}
 			if (!event.opening && g_movieGen.load() == kMovieGen) Fact("input", CountsNow());
 			// A new visit checks the saved part rows again, on the job tick.
 			if (event.opening) g_partVisit.fetch_add(1);

@@ -14,8 +14,51 @@ namespace hsb {
 inline constexpr const char* kProbeFile = "HorizonShipBuilder_probe.log";
 inline constexpr const char* kMenuName = "SpaceshipEditorMenu";
 // Crew opens on top of the editor from Ship Services. While it is open, Ship
-// Builder must not swallow clicks meant for that menu.
+// Builder must not swallow clicks meant for that menu. Helper menus such as
+// CursorMenu, HUDMenu, and DialogueMenu are not on this list: they open with
+// the editor and do not cover its controls.
 inline constexpr const char* kCrewMenuName = "ShipCrewMenu";
+
+inline bool IsOverlayMenu(std::string_view name)
+{
+	return name == kCrewMenuName;
+}
+
+// Tracks whether an allowlisted menu is covering the editor. Menu events only.
+struct OverlayWatch {
+	bool editorOpen = false;
+	int count = 0;
+	bool Open() const { return count > 0; }
+};
+
+struct OverlayNote {
+	bool log = false;
+	bool opening = false;
+	int count = 0;
+};
+
+// Purpose: apply one menu open or close to the overlay watch.
+// Inputs: the watch, the menu name, and whether it is opening.
+// Outputs: the watch is updated. log is true only for an allowlisted menu
+//    while the editor is open, so the caller can write one line.
+// Dependencies: IsOverlayMenu. No timer and no frame check.
+// Author: Moragar. Last modified: 2026-12-28.
+inline OverlayNote NoteOverlayEvent(OverlayWatch& watch, std::string_view name, bool opening)
+{
+	OverlayNote note;
+	if (name == kMenuName) {
+		watch.editorOpen = opening;
+		watch.count = 0;
+		return note;
+	}
+	if (!watch.editorOpen || !IsOverlayMenu(name)) return note;
+	if (opening) watch.count += 1;
+	else if (watch.count > 0) watch.count -= 1;
+	note.log = true;
+	note.opening = opening;
+	note.count = watch.count;
+	return note;
+}
 inline constexpr int kFormCap = 40;
 inline constexpr std::size_t kFactCap = 480;
 inline constexpr std::uint64_t kProbePollMs = 250;

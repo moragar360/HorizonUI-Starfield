@@ -189,6 +189,29 @@ static void CheckGuard()
 	Expect(!Has(dirty, "\n") && !Has(dirty, "\r"), "facts stay on one line");
 	Expect(hsb::kMenuName == std::string("SpaceshipEditorMenu"), "menu name");
 	Expect(hsb::kCrewMenuName == std::string("ShipCrewMenu"), "crew menu name");
+	Expect(hsb::IsOverlayMenu("ShipCrewMenu") && !hsb::IsOverlayMenu("CursorMenu") && !hsb::IsOverlayMenu("HUDMenu") && !hsb::IsOverlayMenu("DialogueMenu"),
+		"only ShipCrewMenu is an overlay; CursorMenu and the other helper menus are not");
+	{
+		hsb::OverlayWatch watch;
+		hsb::HotArea cards = hsb::ParseHot("100,100,300,200");
+		hsb::NoteOverlayEvent(watch, "SpaceshipEditorMenu", true);
+		hsb::NoteOverlayEvent(watch, "CursorMenu", true);
+		hsb::NoteOverlayEvent(watch, "SomeUnknownMenu", true);
+		Expect(!watch.Open() && hsb::PressEaten(watch.Open(), cards, 150, 150),
+			"CursorMenu and an unknown menu opening after the editor leave Ship Builder presses eaten");
+		const hsb::OverlayNote crewOn = hsb::NoteOverlayEvent(watch, "ShipCrewMenu", true);
+		Expect(watch.Open() && crewOn.log && crewOn.opening && crewOn.count == 1 && !hsb::PressEaten(watch.Open(), cards, 150, 150),
+			"ShipCrewMenu opening sets the overlay flag and the hangar press is not eaten");
+		const hsb::OverlayNote crewOff = hsb::NoteOverlayEvent(watch, "ShipCrewMenu", false);
+		Expect(!watch.Open() && crewOff.log && !crewOff.opening && crewOff.count == 0 && hsb::PressEaten(watch.Open(), cards, 150, 150),
+			"ShipCrewMenu closing clears the overlay flag and the hangar press is eaten again");
+		// The in-game order: editor open, the cursor query, closeEvent opening=1, then the helper menu.
+		hsb::OverlayWatch logged;
+		hsb::NoteOverlayEvent(logged, "SpaceshipEditorMenu", true);
+		hsb::NoteOverlayEvent(logged, "CursorMenu", true);
+		Expect(!logged.Open() && hsb::PressEaten(logged.Open(), cards, 150, 150),
+			"the logged open sequence leaves Ship Builder input working");
+	}
 
 	const std::string iniPath = docs + "Data\\Interface\\HorizonUI\\shipbuilder\\HorizonShipBuilder.user.ini";
 	Expect(hsb::IniMayWrite(iniPath), "the user ini path is allowed");
@@ -2462,10 +2485,10 @@ static void CheckPlugin(const fs::path& root)
 		Expect(!Has(*body, "Fact(") && !Has(*body, "_wfopen") && !Has(*body, "Invoke") && !Has(*body, "SetWindowLongPtr"),
 			"the window thread logs nothing per message, opens no file and never calls Scaleform");
 	}
-	Expect(Has(plugin, "if (event.menuName != hsb::kMenuName && g_menuOpen.load())") &&
-			Has(plugin, "g_overlayOpen.store(!g_overlayMenus.empty());") &&
-			Has(plugin, "ShipCrewMenu"),
-		"a menu that opens over the editor, ShipCrewMenu included, sets the overlay flag from the menu event");
+	Expect(Has(plugin, "note = hsb::NoteOverlayEvent(g_overlay, menu, event.opening);") &&
+			Has(plugin, "overlay opened name=") && Has(plugin, "overlay closed name=") &&
+			Has(ReadFile(root / "src" / "hsb_guard.h"), "return name == kCrewMenuName;"),
+		"only an allowlisted menu sets the overlay flag, and the log names that menu");
 	Expect(InOrder(input, {"if (g_overlayOpen.load()) return false;", "hsb::PointerEdge(!release, release, false, hsb::HotContains(hot, sx, sy), g_buttonsEaten.Held(button));"}) &&
 		Has(input, "hsb::PointerEdge(!release, release, false, hsb::HotContains(hot, sx, sy), g_buttonsEaten.Held(button));") &&
 		Has(input, "g_buttonsEaten.Set(button, !release && call.eat);"), "buttons follow PointerEdge, and a release follows its press");
