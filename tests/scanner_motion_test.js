@@ -242,6 +242,20 @@ function Point(x, y) { this.x = x || 0; this.y = y || 0; }
 
 	const rng = "RANGE " + String(hud.hzsFD.iScanDistance).toUpperCase();
 	expect(rng.indexOf("21") >= 0, "RANGE reads the distance");
+
+	bindKeepNew(host, HOST, "hzsHostPlaceCard");
+	host.hzsHostMargin = 40;
+	host.Math = Math;
+	const info = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
+	host.hzsHostPlaceCard(info, 340, 100, "-1", "-1", 1, false);
+	expect(info.x === 40 && info.y === Math.round(1080 - 40 - 100 - 220), "default ScanInfo sits above the bottom-left Planet and Bioscan cards");
+	host.hzsHostPlaceCard(info, 340, 100, "L20", "-1", 1, false);
+	expect(info.x === 60 && info.y === Math.round(1080 - 40 - 100 - 220), "a custom ScanInfo X keeps the stacked default Y");
+	host.hzsHostPlaceCard(info, 340, 100, "-1", "B10", 1, false);
+	expect(info.x === 40 && info.y === Math.round(1080 - 40 - 10 - 100), "a custom ScanInfo Y keeps the stacked default X");
+	const social = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
+	host.hzsHostPlaceCard(social, 320, 80, "-1", "-1", 1, true);
+	expect(social.x === Math.round(1920 - 40 - 320) && social.y === Math.round(1080 - 40 - 80), "default Social stays at the bottom-right corner");
 }
 
 R.finish("scanner_motion");

@@ -2533,6 +2533,7 @@ package
          g.lineStyle();
       }
       // Purpose: place a hover card from the synced ScanInfo / ScanSocial anchors.
+      // Default ScanInfo sits above the left Planet/Bioscan stack. A missing axis keeps that stacked default.
       // Inputs: sprite, card size, anchor strings, scale, and the default corner. Outputs: sprite x/y/scale.
       // Author: Moragar. Last modified: 2026-12-27.
       private function hzsHostPlaceCard(p:Sprite, w:Number, h:Number, px:String, py:String, k:Number, defRight:Boolean) : void
@@ -2543,7 +2544,8 @@ package
          var ww:Number = w * k;
          var hh:Number = h * k;
          var x:Number = defRight ? sw - M - ww : M;
-         var y:Number = sh - M - hh;
+         // 999e0ba lifted ScanInfo by 220 so it clears the bottom-left Planet and Bioscan cards.
+         var y:Number = defRight ? sh - M - hh : sh - M - hh - 220 * k;
          if(px != null && px != "-1" && px.length > 1)
          {
             var nx:Number = Number(px.substr(1));

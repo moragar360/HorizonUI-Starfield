@@ -50,6 +50,7 @@ expect(/slot\.key = null/.test(body(HOST, "hzsHostSetStyle")) && !/hzsHostMkMap 
 expect(/hzsHostAimApply/.test(body(HOST, "hzsHostDistSample")) && /PICK_TYPE_NPC/.test(body(HOST, "hzsHostDistSample")), "an NPC distance change re-evaluates body aim");
 expect(/bPickBountyAccepted/.test(body(HOST, "hzsHostHoverSig")) && /uBountyAmount/.test(body(HOST, "hzsHostHoverSig")), "the hover signature includes bounty accepted and bounty amount");
 expect(/ScanInfoX/.test(body(DRAW, "hzsWorldMarkStyle")) && /ScanSocialX/.test(body(DRAW, "hzsWorldMarkStyle")) && /BOUNTY ACCEPTED/.test(body(DRAW, "hzsWorldMarkStyle")), "style sync carries card layout and localized hover labels");
+expect(/220 \* k/.test(body(HOST, "hzsHostPlaceCard")) && /defRight \? sh - M - hh : sh - M - hh - 220 \* k/.test(body(HOST, "hzsHostPlaceCard")), "default ScanInfo sits above the left Planet and Bioscan stack");
 expect(!/tpx \+ tw \* tk/.test(body(DRAW, "hzsDrawRet")) || /return;\s*\n\s*var tgk/.test(body(DRAW, "hzsDrawRet")), "HUD reticle draw returns before the hidden tag and does not paint a live leader");
 expect(/addEventListener\(Event\.ENTER_FRAME,this\.hzsHostTick\)/.test(body(HOST, "hzsInit")), "the host keeps the existing scanner-movie frame listener");
 expect(/this\.hzsHostDistSample\(\)/.test(body(HOST, "hzsHostTick")) && !/this\.hzsHostBump\(\)/.test(body(HOST, "hzsHostDistSample")), "the existing host tick samples RANGE distance without a content bump");
