@@ -44,7 +44,7 @@ class Sprite {
 	getChildAt(i) { return this.kids[i]; }
 	removeChildAt(i) { return this.kids.splice(i, 1)[0]; }
 }
-function TextField() { this.width = 24; this.text = ""; this.mouseEnabled = true; this.selectable = true; this.embedFonts = false; }
+function TextField() { this.width = 24; this.text = ""; this.textWidth = 30; this.textHeight = 16; this.mouseEnabled = true; this.selectable = true; this.embedFonts = false; this.setTextFormat = function () {}; }
 function TextFormat(font, size, color) { this.font = font; this.size = size; this.color = color; }
 const TextFieldAutoSize = { CENTER: "center" };
 function Point(x, y) { this.x = x || 0; this.y = y || 0; }
@@ -101,7 +101,9 @@ function Point(x, y) { this.x = x || 0; this.y = y || 0; }
 	expect(hud.hzsDirty === false, "distance apply leaves hzsDirty false");
 	expect(Number(hud.hzsFD.iScanDistance) === 21, "distance apply updates RANGE");
 
-	for (const n of ["hzsHostDrawMarks", "hzsHostMkSlot", "hzsHostMkPaint", "hzsHostMkText", "hzsHostMkKind", "hzsHostDistText", "hzsHostFaceOf", "hzsHideVanilla", "hzsHostSetStyle", "hzsHostDiag"]) bindKeepNew(host, HOST, n);
+	for (const n of ["hzsHostDrawMarks", "hzsHostMkSlot", "hzsHostMkPaint", "hzsHostMkText", "hzsHostMkKind", "hzsHostDistText", "hzsHostFaceOf", "hzsHostFontOk", "hzsHostFontListed", "hzsHostFontDiag", "hzsHideVanilla", "hzsHostSetStyle", "hzsHostDiag"]) bindKeepNew(host, HOST, n);
+	host.hzsHostFontOkMap = {};
+	host.flash = { text: { Font: { enumerateFonts: function () { return [{ fontName: "$MAIN_Font" }]; } } } };
 	host.hzsHostGameFont = function () { return "$MAIN_Font"; };
 	host.Math = Math;
 	host.MapMarkerUtils = { LMS_UNKNOWN: 0, MARKER_VEHICLE: 9, MARKER_TYPE_SHIP: 8 };
@@ -171,6 +173,10 @@ function Point(x, y) { this.x = x || 0; this.y = y || 0; }
 	host.hzsHostDrawMarks();
 	expect(String(tf.text) === "43 m" && host.hzsHostMkT.getChildAt(0).getChildAt(0) === tf, "a whole-meter change updates the existing distance field");
 	expect(host.hzsHostRebuildN === rebuilds0 && hostSlot.graphics.clears === clears0, "a whole-meter change does not rebuild marker graphics");
+	host.hzsHostSetStyle("4182240\t$Horizon_Font\tm\tkm\t0");
+	host.hzsHostFontOkMap = { "$Horizon_Font": 0, "$MAIN_Font": 1 };
+	expect(host.hzsHostFaceOf() === "$MAIN_Font", "a HUD face that MonocleMenu cannot embed falls back to the vanilla scanner font");
+	expect(host.hzsHostFontDiag().indexOf("$MAIN_Font,1,1,$Horizon_Font,0") === 0, "the font diagnostic records the chosen face, enumerateFonts hit, and embedFonts");
 	host.isMenuClosing = true;
 	host.hzsHostDrawMarks();
 	expect(host.hzsHostMkI.visible === false && host.hzsHostDiag().split(",")[5] === "1", "the close snapshot still reports that markers were shown during the scan");

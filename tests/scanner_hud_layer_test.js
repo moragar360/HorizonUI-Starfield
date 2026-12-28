@@ -50,7 +50,9 @@ expect(/public function hzsHostDiag\(/.test(HOST) && /scanner: motion close/.tes
 expect(/public function hzsHostSetMarks\(/.test(HOST) && /hzsHostMarksOn/.test(body(HOST, "hzsHostDrawMarks")), "the scanner movie draws POI markers only when the HUD marker setting is on");
 expect(/public function hzsWorldMarksOn\(/.test(DRAW) && /hzsWorldMarksOn/.test(DLL) && /hzsHostSetMarks/.test(DLL), "the DLL copies the HUD marker setting to the scanner movie");
 expect(/public function hzsWorldMarkStyle\(/.test(DRAW) && /hzsWorldMarkStyle/.test(DLL) && /public function hzsHostSetStyle\(/.test(HOST) && /hzsHostSetStyle/.test(DLL), "the DLL copies the HUD marker accent, face, and units to the scanner movie");
-expect(/embedFonts = true/.test(body(HOST, "hzsHostMkPaint")) && /hzsHostAcc/.test(body(HOST, "hzsHostMkPaint")) && /60 \* i \+ 30/.test(body(HOST, "hzsHostMkPaint")), "marker paint embeds the scanner face and draws the 0.43.4 hex");
+expect(/embedFonts = true/.test(body(HOST, "hzsHostMkPaint")) && /setTextFormat/.test(body(HOST, "hzsHostMkPaint")) && /hzsHostAcc/.test(body(HOST, "hzsHostMkPaint")) && /60 \* i \+ 30/.test(body(HOST, "hzsHostMkPaint")), "marker paint embeds the scanner face and draws the 0.43.4 hex");
+expect(/hzsHostFontOk/.test(body(HOST, "hzsHostFaceOf")) && /hzsHostGameFont/.test(body(HOST, "hzsHostFaceOf")), "marker face falls back when MonocleMenu cannot embed the HUD face");
+expect(/public function hzsHostFontDiag\(/.test(HOST) && /scanner: marker font/.test(DLL) && /enumerateFonts\(false\)/.test(HOST), "scanner open logs the marker face, enumerateFonts hit, and embedFonts");
 expect(/hzsHostMkText/.test(body(HOST, "hzsHostDrawMarks")) && !/graphics\.clear/.test(body(HOST, "hzsHostMkText")), "a distance-only change updates the existing text field and does not redraw the icon");
 expect(/needDiag/.test(DLL) && /ScanHostDiagCache/.test(DLL), "the host close snapshot is cached without a per-frame diagnostic Invoke");
 expect(!/hzsHostMarkSig/.test(HOST) && !/fScreenXPct/.test(body(HOST, "hzsHostTick")), "marker screen points do not bump the content revision");

@@ -2096,6 +2096,7 @@ namespace HZ
 	std::atomic<bool> g_scanHostDistNeedPush{false};
 	std::atomic<int> g_scanPullN{0};
 	std::atomic<bool> g_scanMotCloseLogged{false};
+	std::atomic<bool> g_scanFontLogged{false};
 	std::atomic<int> g_scanMarksOn{1};
 	std::atomic<int> g_scanMarksSent{-1};
 	std::string g_scanMarkStyle;
@@ -2193,6 +2194,7 @@ namespace HZ
 	void ScanPackOpenReset()
 	{
 		g_scanMotCloseLogged.store(false, std::memory_order_release);
+		g_scanFontLogged.store(false, std::memory_order_release);
 		g_scanPullN.store(0, std::memory_order_relaxed);
 		g_scanMarksSent.store(-1, std::memory_order_release);
 		{
@@ -2272,6 +2274,14 @@ namespace HZ
 			if (menu->menuObj.Invoke("hzsHostSetStyle", nullptr, &arg, 1)) {
 				std::lock_guard<std::mutex> lock(g_scanHostMu);
 				g_scanMarkStyleSent = style;
+			}
+		}
+		const bool styleReady = !styleSent.empty() || g_scanPullN.load(std::memory_order_relaxed) >= 30;
+		if (styleReady && !g_scanFontLogged.load(std::memory_order_acquire) && menu->menuObj.HasMember("hzsHostFontDiag")) {
+			GValue fontDiag;
+			if (menu->menuObj.Invoke("hzsHostFontDiag", &fontDiag, nullptr, 0) && fontDiag.IsString() && fontDiag.GetString()) {
+				REX::INFO("scanner: marker font {}", fontDiag.GetString());
+				g_scanFontLogged.store(true, std::memory_order_release);
 			}
 		}
 		if (!menu->menuObj.HasMember("hzsHostPack")) return;

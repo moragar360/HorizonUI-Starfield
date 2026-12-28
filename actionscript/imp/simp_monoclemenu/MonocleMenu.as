@@ -1317,8 +1317,9 @@ package
       // existing frame tick reads the live MonocleMenuFreqData payload and moves the
       // existing POI marker sprites. Marker layers are named so the unnamed-clip hide
       // cannot set their alpha to 0. A still camera writes no sprite fields. Marker
-      // text uses the HUD face with embedFonts, matching 0.43.4. A meter change updates
-      // the existing distance field only. No panels, no settings file read, no font probe.
+      // Distance text probes the face on this movie, matching 0.43.4, and falls back to the
+      // vanilla scanner font when the HUD face is not embedded here. A meter change updates
+      // the existing distance field only. No panels and no settings file read.
       // Author: Moragar. Last modified: 2026-12-27.
       private static const HZS_VERSION:String = "0.44.4.0";
       private static const HZS_LRG:Boolean = false;
@@ -1369,6 +1370,7 @@ package
       private var hzsHostDistN:int = -1;
       private var hzsHostDistRevN:int = 0;
       private var hzsHostPt:Point = null;
+      private var hzsHostFontOkMap:Object = {};
 
       // Purpose: start the thin host when the scanner movie is created.
       // Inputs: none. Outputs: hidden vanilla clips, and a bridge revision for the HUD.
@@ -1447,9 +1449,10 @@ package
       {
          this.hzsHostMarksOn = on === true;
       }
-      // Purpose: take the HUD accent, probed scanner face, and distance units.
-      // The scanner movie does not read settings or probe fonts. The DLL copies this
-      // once from HUD AdvanceFrame, then only again when the style string changes.
+      // Purpose: take the HUD accent, HUD scanner face, and distance units.
+      // The scanner movie does not read settings. It probes the face on this movie
+      // before drawing distance text. The DLL copies this once from HUD AdvanceFrame,
+      // then only again when the style string changes.
       // Inputs: "accent\tface\tm\tkm\tunits". Outputs: marker style for the next icon paint.
       // Author: Moragar. Last modified: 2026-12-27.
       public function hzsHostSetStyle(s:String) : void
@@ -1469,6 +1472,7 @@ package
          this.hzsHostUnitKm = uk.length > 0 ? uk : "km";
          this.hzsHostUnits = units;
          this.hzsHostMkK = [];
+         this.hzsHostFontOkMap = {};
       }
       // Purpose: keep the latest Monocle payload and bump only when card content changed.
       // Heading, marker screen percents, and scan distance never bump on their own.
@@ -1787,10 +1791,88 @@ package
          catch(eK:Error) { }
          return "hex";
       }
+      // Purpose: a face counts on this movie only when embedded glyphs really render.
+      // HUD can probe $Horizon_Font on HUDMenu. That result does not mean MonocleMenu has the face.
+      // 0.43.4 probed on MonocleMenu itself and fell back to the vanilla scanner font.
+      // Inputs: a font face name. Outputs: true when the embedded face renders and is not a silent fallback.
+      // Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostFontOk(n:String) : Boolean
+      {
+         if(n == null || n.length == 0) { return false; }
+         if(this.hzsHostFontOkMap[n] != undefined) { return this.hzsHostFontOkMap[n] == 1; }
+         var ok:Boolean = false;
+         try
+         {
+            var t:TextField = new TextField();
+            t.embedFonts = true;
+            var tf:TextFormat = new TextFormat(n,20,0xFFFFFF);
+            t.defaultTextFormat = tf;
+            t.text = "WMW";
+            t.setTextFormat(tf);
+            ok = t.textWidth > 8;
+            if(ok)
+            {
+               var b:TextField = new TextField();
+               b.embedFonts = true;
+               var bf:TextFormat = new TextFormat("$Horizon_NoSuchFace_x",20,0xFFFFFF);
+               b.defaultTextFormat = bf;
+               b.text = "WMW";
+               b.setTextFormat(bf);
+               if(b.textWidth > 0 && Math.abs(b.textWidth - t.textWidth) < 0.01) { ok = false; }
+            }
+         }
+         catch(eP:Error) { ok = false; }
+         this.hzsHostFontOkMap[n] = ok ? 1 : 0;
+         return ok;
+      }
+      private function hzsHostFontListed(n:String) : Boolean
+      {
+         try
+         {
+            var fonts:Array = flash.text.Font.enumerateFonts(false);
+            var i:int = 0;
+            while(i < fonts.length)
+            {
+               if(fonts[i] != null && String(fonts[i].fontName) == n) { return true; }
+               i++;
+            }
+         }
+         catch(eL:Error) { }
+         return false;
+      }
+      // Purpose: choose a marker face that MonocleMenu can actually draw.
+      // Inputs: the HUD face, then the vanilla scanner font. Outputs: the face used for distance text.
+      // Author: Moragar. Last modified: 2026-12-27.
       private function hzsHostFaceOf() : String
       {
-         if(this.hzsHostFace != null && this.hzsHostFace.length > 0) { return this.hzsHostFace; }
-         return this.hzsHostGameFont();
+         var want:String = this.hzsHostFace;
+         if(want != null && want.length > 0 && this.hzsHostFontOk(want)) { return want; }
+         var game:String = this.hzsHostGameFont();
+         if(this.hzsHostFontOk(game)) { return game; }
+         if(game != "$MAIN_Font" && this.hzsHostFontOk("$MAIN_Font")) { return "$MAIN_Font"; }
+         return game;
+      }
+      // Purpose: one scanner-open font proof. Inputs: the chosen face. Outputs: "face,listed,embedFonts,want,wantOk".
+      // Author: Moragar. Last modified: 2026-12-27.
+      public function hzsHostFontDiag() : String
+      {
+         var face:String = this.hzsHostFaceOf();
+         var want:String = this.hzsHostFace != null ? this.hzsHostFace : "";
+         var embed:int = 1;
+         try
+         {
+            if(this.hzsHostMkT != null && this.hzsHostMkT.numChildren > 0)
+            {
+               var slot:Sprite = this.hzsHostMkT.getChildAt(0) as Sprite;
+               if(slot != null && slot.numChildren > 0)
+               {
+                  var live:TextField = slot.getChildAt(0) as TextField;
+                  if(live != null) { embed = live.embedFonts ? 1 : 0; }
+               }
+            }
+         }
+         catch(eE:Error) { embed = 1; }
+         return face + "," + (this.hzsHostFontListed(face) ? "1" : "0") + "," + String(embed) + "," + want + "," + (want.length > 0 && this.hzsHostFontOk(want) ? "1" : "0");
       }
       // Purpose: paint one marker slot. Called only when discovered state, icon, accent, or face changed.
       // Inputs: icon sprite, text sprite, discovered flag, icon kind, range text.
@@ -1845,6 +1927,7 @@ package
          tf.embedFonts = true;
          tf.defaultTextFormat = fmt;
          tf.text = dist;
+         tf.setTextFormat(fmt);
          tf.x = -Math.round(tf.width / 2);
          tf.y = 12;
       }
@@ -1857,6 +1940,7 @@ package
          var tf:TextField = sx.getChildAt(0) as TextField;
          if(tf == null || tf.text == dist) { return; }
          tf.text = dist;
+         tf.setTextFormat(tf.defaultTextFormat);
          tf.x = -Math.round(tf.width / 2);
       }
       private function hzsHideVanilla() : void
