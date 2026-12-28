@@ -2398,6 +2398,11 @@
     "targetsActive": "AKTYWNE CELE",
     "missionsHere": "MISJE NA TEJ PLANECIE",
     "missionsSystem": "MISJE W TYM SYSTEMIE",
+    "sortPlanetShort": "PLANETA / SYSTEM",
+    "sortActiveShort": "AKTYWNE NAJPIERW",
+    "sortAzShort": "A-Z",
+    "sortCatShort": "KATEGORIA",
+    "sortFactionShort": "FRAKCJA",
     "sortBy": "SORTUJ WEDLUG"
   },
   "crew": {

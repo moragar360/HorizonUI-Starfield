@@ -114,14 +114,14 @@
       {
          if(!this.hzcaOn || this.hzcaRoot == null) { return; }
          var btn:* = this.hzcaFind(this.hzcaRoot, "hzcaConfirmBtn");
-         if(btn != null && btn.hitTestPoint(e.stageX, e.stageY, true)) { this.hzcaClickConfirm(e); return; }
+         if(btn != null && btn.hitTestPoint(e.stageX, e.stageY, false)) { this.hzcaClickConfirm(e); return; }
          var cancel:* = this.hzcaFind(this.hzcaRoot, "hzcaCancelBtn");
-         if(cancel != null && cancel.hitTestPoint(e.stageX, e.stageY, true)) { this.hzcaClickCancel(e); return; }
+         if(cancel != null && cancel.hitTestPoint(e.stageX, e.stageY, false)) { this.hzcaClickCancel(e); return; }
          var i:int = 0;
          while(i < 7)
          {
             var row:* = this.hzcaFind(this.hzcaRoot, "dest" + i);
-            if(row != null && row.hitTestPoint(e.stageX, e.stageY, true))
+            if(row != null && row.hitTestPoint(e.stageX, e.stageY, false))
             {
                this.hzcaSel = i;
                this.hzcaSyncNative();
@@ -485,11 +485,14 @@
                row.y = y;
                row.name = "dest" + i;
                row.buttonMode = true;
+               row.mouseEnabled = true;
                row.mouseChildren = false;
+               row.tabEnabled = false;
                row.addEventListener(MouseEvent.CLICK, this.hzcaClickRow);
                card.addChild(row);
                var well:Sprite = new Sprite();
                well.mouseEnabled = false;
+               well.mouseChildren = false;
                well.graphics.beginFill(this.hzcaPanel, 0.95);
                well.graphics.drawRoundRect(0, 0, 28, 28, 6, 6);
                well.graphics.endFill();
@@ -524,6 +527,13 @@
                   row.graphics.drawRoundRect(cardW - 150, 26, fillW, 8, 6, 6);
                   row.graphics.endFill();
                }
+               var hi:int = 0;
+               while(hi < row.numChildren)
+               {
+                  row.getChildAt(hi).mouseEnabled = false;
+                  hi++;
+               }
+               row.mouseChildren = false;
                y += 52;
                i++;
             }
@@ -551,12 +561,17 @@
          // Stay hittable when blocked. The click uses the same validated path as Enter,
          // which returns without assigning when the destination is not allowed.
          ok.mouseEnabled = true;
+         ok.tabEnabled = false;
          ok.addEventListener(MouseEvent.CLICK, this.hzcaClickConfirm);
          ok.addEventListener(MouseEvent.MOUSE_UP, this.hzcaClickConfirm);
          card.addChild(ok);
          this.hzcaText(ok, this.hzcaT("confirm", "CONFIRM"), 12, 6, 80, 13, this.hzcaTextCol, true);
+         ok.mouseChildren = false;
          this.hzcaRing(ok.graphics, 107, 6, 24, 20, 5, this.hzcaTextCol, 0.85);
          this.hzcaText(ok, "E", 112, 6, 16, 11, this.hzcaTextCol, true);
+         ok.mouseChildren = false;
+         var oi:int = 0;
+         while(oi < ok.numChildren) { ok.getChildAt(oi).mouseEnabled = false; oi++; }
          var cancel:Sprite = new Sprite();
          cancel.name = "hzcaCancelBtn";
          cancel.graphics.beginFill(this.hzcaCard, 0.9);
@@ -571,8 +586,12 @@
          cancel.addEventListener(MouseEvent.MOUSE_UP, this.hzcaClickCancel);
          card.addChild(cancel);
          this.hzcaText(cancel, this.hzcaT("cancel", "CANCEL"), 12, 6, 72, 13, this.hzcaTextCol, true);
+         cancel.mouseChildren = false;
          this.hzcaRing(cancel.graphics, 96, 6, 34, 20, 5, this.hzcaMute, 0.85);
          this.hzcaText(cancel, "ESC", 100, 6, 28, 11, this.hzcaMute, true);
+         cancel.mouseChildren = false;
+         var ci:int = 0;
+         while(ci < cancel.numChildren) { cancel.getChildAt(ci).mouseEnabled = false; ci++; }
          this.hzcaText(card, this.hzcaT("confirmHint", "A / ENTER  CONFIRM") + "    " + this.hzcaT("cancelHint", "B / ESC  CANCEL"), 24, cardH - 78, 280, 11, this.hzcaMute, false);
       }
 

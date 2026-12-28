@@ -57,7 +57,9 @@ expect(as.indexOf("hzmPlusMinus") >= 0 && as.indexOf("function hzmGlass") >= 0 &
 expect(as.indexOf("charAt(0) == \"q\"") < 0 && as.indexOf("hzmIsSearchControl") >= 0, "search mouse-down no longer ignores tabs by a q/h name prefix");
 expect(as.indexOf("MissionsList_mc.mouseEnabled = false") >= 0 && as.indexOf("mouseChildren = false") >= 0, "hidden vanilla MissionMenu clips cannot keep mouse hits");
 expect(main.indexOf("ArmMissionLogMenuOpen") >= 0 && main.indexOf("Does not touch Crew search state") >= 0, "cached Mission Log reopen re-arms snapshot and search without touching Crew");
-expect(as.indexOf("28, 176, listW, 828") >= 0 && as.indexOf("1248, 176, 644, 828") >= 0 && as.indexOf("hzmDetailOpen") >= 0, "the mission list sits on the left and the detail card sits on the right with a collapse toggle");
+expect(as.indexOf("28, 186, listW, 818") >= 0 && as.indexOf("1248, 186, 644, 818") >= 0 && as.indexOf("hzmDetailOpen") >= 0, "the mission list sits on the left and the detail card sits on the right with a collapse toggle");
+expect(as.indexOf("hzmCountCatScoped") >= 0 && as.indexOf("hzmCountLocScoped") >= 0 && as.indexOf("sortPlanetShort") >= 0, "filter pill counts follow search and the cross filter, and Sort By uses a short label");
+expect(as.indexOf("actX") >= 0 && as.indexOf("iconX = 70") < 0, "the ACTIVE pill sits after the quest name and does not shift the quest icon");
 expect(as.indexOf("hzmHeadCard") >= 0 && as.indexOf("hzmSearchBox") >= 0 && as.indexOf("drawCircle") >= 0, "the header, search, and filters sit inside a Ship Builder card");
 expect(as.indexOf("hzmGroupCategory") >= 0 && as.indexOf("depth:2") >= 0 && as.indexOf("0x2A3238") >= 0, "every grouping mode uses nested headers, child indent, and a hierarchy line");
 expect(as.indexOf("hzmAttachListIcon") >= 0 && as.indexOf("QuestUtils.ShowFactionIcon") >= 0, "each list row draws the vanilla faction/quest icon");

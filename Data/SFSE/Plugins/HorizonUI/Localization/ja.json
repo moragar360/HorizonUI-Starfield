@@ -2399,6 +2399,11 @@
     "targetsActive": "アクティブな目標",
     "missionsHere": "この惑星のミッション",
     "missionsSystem": "この星系のミッション",
+    "sortPlanetShort": "惑星 / 星系",
+    "sortActiveShort": "アクティブ優先",
+    "sortAzShort": "A-Z",
+    "sortCatShort": "カテゴリ",
+    "sortFactionShort": "派閥",
     "sortBy": "並び替え"
   },
   "crew": {

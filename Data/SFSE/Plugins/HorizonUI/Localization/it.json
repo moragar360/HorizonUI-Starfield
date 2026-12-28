@@ -2398,6 +2398,11 @@
     "targetsActive": "BERSAGLI ATTIVI",
     "missionsHere": "MISSIONI SU QUESTO PIANETA",
     "missionsSystem": "MISSIONI IN QUESTO SISTEMA",
+    "sortPlanetShort": "PIANETA / SISTEMA",
+    "sortActiveShort": "ATTIVE PRIMA",
+    "sortAzShort": "A-Z",
+    "sortCatShort": "CATEGORIA",
+    "sortFactionShort": "FAZIONE",
     "sortBy": "ORDINA PER"
   },
   "crew": {

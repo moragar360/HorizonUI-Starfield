@@ -59,7 +59,7 @@ expect(as.indexOf("skillCombat") >= 0 && as.indexOf("hzcrSortOpen") >= 0 && as.i
 expect(as.indexOf("function hzcrGlass") >= 0 && as.indexOf("function hzcrPanel") < 0 && as.indexOf("private var hzcrPanel:uint") >= 0 && as.indexOf("0.07") >= 0 && as.indexOf("drawRoundRect(0, 0, w, h, 28, 28)") >= 0, "Crew major cards use the radius-14 five-step shadow");
 expect(as.indexOf("hzcrT(\"sortBy\", \"SORT BY\")") >= 0 && as.indexOf("hzcrDrawSortMenu") >= 0, "sort control is a SORT BY dropdown drawn as a layered menu");
 expect(as.indexOf("hzcrSearchRefresh") >= 0 && as.indexOf("picked.length == 1") >= 0 && as.indexOf("hzcrPtrDown) { return true; }") >= 0, "search refreshes Crew Profile, one result selects by handle, and a mouse Accept cannot open Assign");
-expect(as.indexOf("hzcrTintSkill") >= 0 && as.indexOf("new ColorTransform(0, 0, 0, 1") >= 0, "native skill icons are colorized with the live accent");
+expect(as.indexOf("hzcrTintSkill") >= 0 && as.indexOf("new ColorTransform(0, 0, 0, 5") >= 0 && as.indexOf("clip.gotoAndStop(1)") >= 0, "native skill icons stay on the glyph frame and are colorized opaque with the live accent");
 expect(as.indexOf("6.7,6.7,2.1") >= 0, "Crew reuses the Horizon HUD ship mark");
 expect(splice.indexOf("hz_emblem.as") >= 0 && splice.indexOf("ColorTransform") >= 0, "crew splice injects the shared emblem and imports ColorTransform");
 expect(as.indexOf("leftW) * 0.22") >= 0 && as.indexOf("skillRoom") >= 0, "Skills column receives the rebalanced roster width");

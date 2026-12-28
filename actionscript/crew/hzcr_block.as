@@ -373,8 +373,15 @@
                ch.visible = false;
                ch.mouseEnabled = false;
                ch.mouseChildren = false;
+               ch.tabEnabled = false;
+               ch.tabChildren = false;
             }
             i++;
+         }
+         // A later vanilla refresh can put a native clip back above the Horizon root.
+         if(this.hzcrRoot != null && this.hzcrRoot.parent == this)
+         {
+            this.setChildIndex(this.hzcrRoot, this.numChildren - 1);
          }
          if(this.PreviewSceneRect_mc)
          {
@@ -1081,19 +1088,40 @@
          return "";
       }
 
-      // Purpose: resolve the Horizon control under the pointer. Scaleform can report
-      // a parent as the event target, so a miss walks the live hit test.
+      // Purpose: resolve the Horizon control under the pointer from stage coordinates.
+      // Scaleform can report a child, a neighbor, or a parent as the event target, so the
+      // bounds walk is the authority. The event target is only a fallback when the walk misses.
       private function hzcrHitControl(e:MouseEvent) : String
       {
-         var nm:String = this.hzcrControlName(e != null ? e.target : null);
-         if(nm.length > 0) { return nm; }
          if(e == null) { return ""; }
-         return this.hzcrHitWalk(this.hzcrRoot, e.stageX, e.stageY);
+         var walked:String = this.hzcrHitWalk(this.hzcrRoot, e.stageX, e.stageY);
+         if(walked.length > 0) { return walked; }
+         return this.hzcrControlName(e.target);
       }
 
+      // Purpose: a scrollRect clips drawing, but Scaleform hitTestPoint can still succeed
+      // outside that rectangle. Reject stage points that fall outside the clip.
+      private function hzcrClipOk(node:*, sx:Number, sy:Number) : Boolean
+      {
+         if(node == null || node.scrollRect == null) { return true; }
+         var p:Point = node.globalToLocal(new Point(sx, sy));
+         var r:Rectangle = node.scrollRect;
+         return p.x >= r.x && p.y >= r.y && p.x <= r.x + r.width && p.y <= r.y + r.height;
+      }
+
+      // Purpose: one hit target per named control. shapeFlag false uses the control bounds,
+      // not glyph pixels or a low-alpha fill. A sealed control does not let a child steal the hit.
+      // Search keeps mouseChildren on so the clear button inside it can still win.
       private function hzcrHitWalk(node:*, sx:Number, sy:Number) : String
       {
          if(node == null || node.visible === false) { return ""; }
+         if(!this.hzcrClipOk(node, sx, sy)) { return ""; }
+         var nm:String = String(node.name);
+         var named:Boolean = this.hzcrNamedControl(nm);
+         if(named && node.mouseChildren === false)
+         {
+            return node.hitTestPoint(sx, sy, false) ? nm : "";
+         }
          var i:int = node.numChildren != null ? int(node.numChildren) - 1 : -1;
          while(i >= 0)
          {
@@ -1101,8 +1129,7 @@
             if(hit.length > 0) { return hit; }
             i--;
          }
-         var nm:String = String(node.name);
-         if(this.hzcrNamedControl(nm) && node.hitTestPoint(sx, sy, true)) { return nm; }
+         if(named && node.hitTestPoint(sx, sy, false)) { return nm; }
          return "";
       }
 
@@ -1197,7 +1224,7 @@
       {
          if(e == null || this.hzcrRoot == null || this.hzcrPressName.length == 0) { return false; }
          var node:* = this.hzcrFindNamed(this.hzcrRoot, this.hzcrPressName);
-         return node != null && node.hitTestPoint(e.stageX, e.stageY, true);
+         return node != null && node.hitTestPoint(e.stageX, e.stageY, false);
       }
 
       private function hzcrFindNamed(node:*, nm:String) : *
@@ -1560,6 +1587,7 @@
          s.buttonMode = true;
          s.mouseChildren = false;
          s.mouseEnabled = true;
+         s.tabEnabled = false;
          return s;
       }
 
@@ -1577,8 +1605,42 @@
          s.buttonMode = true;
          s.mouseChildren = false;
          s.mouseEnabled = true;
+         s.tabEnabled = false;
          p.addChild(s);
          return s;
+      }
+
+      // Purpose: decorative children must not split a row or pill hit. Scaleform can still
+      // report a TextField or SkillPatches clip as the event target when mouseEnabled stays on.
+      private function hzcrMuteKids(node:*) : void
+      {
+         if(node == null || node.numChildren == null) { return; }
+         var i:int = 0;
+         while(i < int(node.numChildren))
+         {
+            var ch:* = node.getChildAt(i);
+            if(ch != null)
+            {
+               ch.mouseEnabled = false;
+               ch.tabEnabled = false;
+               if(ch.mouseChildren != null) { ch.mouseChildren = false; }
+               if(ch.tabChildren != null) { ch.tabChildren = false; }
+               this.hzcrMuteKids(ch);
+            }
+            i++;
+         }
+      }
+
+      // Purpose: seal a row or pill after its labels and icons are attached.
+      private function hzcrSealHit(s:Sprite) : void
+      {
+         if(s == null) { return; }
+         s.mouseEnabled = true;
+         s.mouseChildren = false;
+         s.buttonMode = true;
+         s.tabEnabled = false;
+         s.tabChildren = false;
+         this.hzcrMuteKids(s);
       }
 
       private function hzcrClear(p:Sprite) : void
@@ -2091,6 +2153,10 @@
          if(cls.indexOf("PatchFull_Default") >= 0 && art != "PatchFull_Default") { return false; }
          clip.mouseEnabled = false;
          clip.mouseChildren = false;
+         clip.tabEnabled = false;
+         // SkillPatches frame 1 is the skill glyph. Later rank frames add a near-black plate
+         // (#0e0822). Rank stays on the RANK pill, so the well always stops on the glyph frame.
+         try { clip.gotoAndStop(1); } catch(frameErr:Error) { }
          var b:Object = clip.getBounds(clip);
          var bw:Number = b != null ? Number(b.width) : 0;
          var bh:Number = b != null ? Number(b.height) : 0;
@@ -2105,8 +2171,9 @@
          return true;
       }
 
-      // Purpose: colorize a monochrome SkillPatches clip with the live accent.
-      // Multipliers stay 0 so the source darkness cannot survive. Offsets carry the accent.
+      // Purpose: colorize a SkillPatches glyph with the live accent and make it opaque.
+      // Frame-1 fills are #b7b7b7 at fill-opacity 0.2, so a tint that keeps alpha stays a faint silhouette.
+      // Alpha multiplier 5 lifts that 0.2 fill to full opacity. Multipliers stay 0 so the source gray cannot survive.
       // Inactive uses a softer accent that stays well above the dark well.
       private function hzcrTintSkill(clip:MovieClip, act:int) : void
       {
@@ -2127,7 +2194,23 @@
             gch = Math.min(255, gch + 28);
             b = Math.min(255, b + 28);
          }
-         clip.transform.colorTransform = new ColorTransform(0, 0, 0, 1, r, gch, b, 0);
+         clip.alpha = 1;
+         var ct:ColorTransform = new ColorTransform(0, 0, 0, 5, r, gch, b, 0);
+         // Parent-only tint left nested SkillPatches shapes unchanged. Paint every child shape.
+         this.hzcrTintTree(clip, ct);
+      }
+
+      private function hzcrTintTree(node:*, ct:ColorTransform) : void
+      {
+         if(node == null || ct == null) { return; }
+         try { node.transform.colorTransform = ct; } catch(tintErr:Error) { }
+         if(node.numChildren == null) { return; }
+         var i:int = 0;
+         while(i < int(node.numChildren))
+         {
+            this.hzcrTintTree(node.getChildAt(i), ct);
+            i++;
+         }
       }
 
       private function hzcrSkillWell(p:Sprite, sk:Object, x:Number, y:Number, well:Number, act:int) : void
@@ -2148,7 +2231,12 @@
          p.addChild(box);
          if(this.hzcrAttachSkillArt(box, sk, well))
          {
-            this.hzcrTintSkill(box.getChildAt(box.numChildren - 1) as MovieClip, act);
+            var artClip:MovieClip = box.getChildAt(box.numChildren - 1) as MovieClip;
+            this.hzcrTintSkill(artClip, act);
+            // Bright accent mark stays under the native art. If a nested shape still
+            // resists the tint, the accent glyph remains readable in the well.
+            this.hzcrIcon(box, this.hzcrSkillKind(sk), 6, 6, well - 12, act == 1 ? this.hzcrAccent : this.hzcrTextCol);
+            if(artClip != null) { box.setChildIndex(artClip, box.numChildren - 1); }
          }
          else
          {
@@ -2263,7 +2351,7 @@
          this.hzcrChrome.graphics.beginFill(0x04070B, 0.96);
          this.hzcrChrome.graphics.drawRect(0, 0, W, H);
          this.hzcrChrome.graphics.endFill();
-         var head:Sprite = this.hzcrGlass(this.hzcrChrome, 28, 16, W - 56, 196);
+         var head:Sprite = this.hzcrGlass(this.hzcrChrome, 28, 16, W - 56, 168);
          head.name = "hzcrHeadCard";
          this.hzcrHead = head;
          var emblem:Sprite = new Sprite();
@@ -2292,17 +2380,18 @@
          while(i < modes.length)
          {
             var on:Boolean = this.hzcrMode == i;
-            var mb:Sprite = this.hzcrPill(head, 18 + i * 138, 78, 130, 32, on ? this.hzcrAccent : 0x101820, on ? 0.22 : 0.95, on ? this.hzcrAccent : this.hzcrEdge(), 0.9);
+            var mb:Sprite = this.hzcrPill(head, 18 + i * 138, 48, 130, 32, on ? this.hzcrAccent : 0x101820, on ? 0.22 : 0.95, on ? this.hzcrAccent : this.hzcrEdge(), 0.9);
             this.hzcrIcon(mb, String(kinds[i]), 8, 6, 20, on ? this.hzcrAccent : this.hzcrTextCol);
             this.hzcrText(mb, String(modes[i]), 32, 7, 88, 12, this.hzcrTextCol, on);
             mb.name = "mode" + i;
+            this.hzcrSealHit(mb);
             mb.addEventListener(MouseEvent.CLICK, this.hzcrClickMode);
             this.hzcrModeBtns.push(mb);
             i++;
          }
          head.graphics.lineStyle(1, this.hzcrAccent, 0.28);
-         head.graphics.moveTo(18, 114);
-         head.graphics.lineTo(W - 74, 114);
+         head.graphics.moveTo(18, 88);
+         head.graphics.lineTo(W - 74, 88);
          head.graphics.lineStyle();
 
          var filts:Array = [this.hzcrT("filtAll", "ALL"), this.hzcrT("filtShip", "SHIP"), this.hzcrT("filtCurrent", "CURRENT OUTPOST"), this.hzcrT("filtOutpost", "OUTPOST"), this.hzcrT("filtUnassigned", "UNASSIGNED")];
@@ -2312,13 +2401,14 @@
          {
             var fw:Number = 64 + String(filts[f]).length * 7;
             var fon:Boolean = this.hzcrFilt == f;
-            var fb:Sprite = this.hzcrPill(head, fx, 122, fw, 26, fon ? this.hzcrAccent : 0x101820, fon ? 0.22 : 0.95, fon ? this.hzcrAccent : this.hzcrEdge(), 0.9);
+            var fb:Sprite = this.hzcrPill(head, fx, 96, fw, 26, fon ? this.hzcrAccent : 0x101820, fon ? 0.22 : 0.95, fon ? this.hzcrAccent : this.hzcrEdge(), 0.9);
             var fk:String = f == 1 ? "ship" : (f == 2 || f == 3 ? "outpost" : (f == 4 ? "unassigned" : "crew"));
             this.hzcrIcon(fb, fk, 6, 3, 18, fon ? this.hzcrAccent : this.hzcrTextCol);
             this.hzcrText(fb, String(filts[f]), 26, 4, fw - 54, 11, this.hzcrTextCol, fon);
             var chip:Sprite = this.hzcrBox(fb, fw - 28, 4, 22, 18, 0x101820, 0.95, this.hzcrEdge(), 0.7);
             this.hzcrText(chip, String(this.hzcrCountFilt(f)), 2, 1, 18, 10, this.hzcrMute, true);
             fb.name = "filt" + f;
+            this.hzcrSealHit(fb);
             fb.addEventListener(MouseEvent.CLICK, this.hzcrClickFilt);
             this.hzcrFiltBtns.push(fb);
             fx += fw + 8;
@@ -2331,19 +2421,20 @@
          {
             var sw:Number = 62 + String(skLabs[sk]).length * 7;
             var son:Boolean = this.hzcrSkillFilt == sk;
-            var sb:Sprite = this.hzcrPill(head, sx, 156, sw, 26, son ? this.hzcrAccent : 0x101820, son ? 0.22 : 0.95, son ? this.hzcrAccent : this.hzcrEdge(), 0.9);
+            var sb:Sprite = this.hzcrPill(head, sx, 130, sw, 26, son ? this.hzcrAccent : 0x101820, son ? 0.22 : 0.95, son ? this.hzcrAccent : this.hzcrEdge(), 0.9);
             var skKind:String = sk == 1 ? "ship" : (sk == 2 ? "pilot" : (sk == 3 ? "engine" : (sk == 4 ? "outpost" : (sk == 5 ? "science" : "crew"))));
             this.hzcrIcon(sb, skKind, 6, 3, 18, son ? this.hzcrAccent : this.hzcrTextCol);
             this.hzcrText(sb, String(skLabs[sk]), 26, 4, sw - 52, 11, this.hzcrTextCol, son);
             var schip:Sprite = this.hzcrBox(sb, sw - 26, 4, 20, 18, 0x101820, 0.95, this.hzcrEdge(), 0.7);
             this.hzcrText(schip, String(this.hzcrCountSkill(sk)), 2, 1, 16, 10, this.hzcrMute, true);
             sb.name = "skf" + sk;
+            this.hzcrSealHit(sb);
             sb.addEventListener(MouseEvent.CLICK, this.hzcrClickSkillFilt);
             sx += sw + 8;
             sk++;
          }
          var sortLab:String = this.hzcrT("sortBy", "SORT BY") + "  " + this.hzcrSortLabel();
-         var sortBtn:Sprite = this.hzcrBtn(head, W - 56 - 268, 78, 248, 32, this.hzcrSortOpen ? 0x142D33 : 0x101820, 0.95, this.hzcrSortOpen ? this.hzcrAccent : this.hzcrEdge(), 0.9);
+         var sortBtn:Sprite = this.hzcrBtn(head, W - 56 - 268, 48, 248, 32, this.hzcrSortOpen ? 0x142D33 : 0x101820, 0.95, this.hzcrSortOpen ? this.hzcrAccent : this.hzcrEdge(), 0.9);
          sortBtn.name = "hzcrSortBtn";
          this.hzcrText(sortBtn, sortLab, 12, 7, 190, 12, this.hzcrTextCol, false);
          sortBtn.graphics.lineStyle(1.6, this.hzcrTextCol, 1);
@@ -2351,11 +2442,13 @@
          sortBtn.graphics.lineTo(226, 19);
          sortBtn.graphics.lineTo(232, 12);
          sortBtn.graphics.lineStyle();
+         this.hzcrSealHit(sortBtn);
          sortBtn.addEventListener(MouseEvent.CLICK, this.hzcrClickSort);
          this.hzcrPaintSearch();
-         var reset:Sprite = this.hzcrBtn(head, W - 56 - 268, 156, 248, 26, 0x101820, 0.95, this.hzcrEdge(), 0.8);
+         var reset:Sprite = this.hzcrBtn(head, W - 56 - 268, 130, 248, 26, 0x101820, 0.95, this.hzcrEdge(), 0.8);
          reset.name = "hzcrResetBtn";
          this.hzcrText(reset, this.hzcrT("resetFilters", "RESET FILTERS"), 12, 4, 224, 11, this.hzcrTextCol, true);
+         this.hzcrSealHit(reset);
          reset.addEventListener(MouseEvent.CLICK, this.hzcrClickReset);
          this.hzcrPaintFoot(sc);
          if(this.hzcrSortOpen) { this.hzcrDrawSortMenu(W); }
@@ -2366,7 +2459,7 @@
       private function hzcrDrawSortMenu(W:Number) : void
       {
          var opts:Array = [this.hzcrT("colName", "NAME"), this.hzcrT("colAssign", "ASSIGNMENT"), this.hzcrT("colSkills", "SKILLS")];
-         var menu:Sprite = this.hzcrGlass(this.hzcrChrome, W - 296, 126, 248, 16 + opts.length * 26);
+         var menu:Sprite = this.hzcrGlass(this.hzcrChrome, W - 296, 96, 248, 16 + opts.length * 26);
          menu.name = "hzcrSortMenu";
          var oi:int = 0;
          while(oi < opts.length)
@@ -2374,6 +2467,7 @@
             var ob:Sprite = this.hzcrBtn(menu, 8, 8 + oi * 26, 232, 24, this.hzcrSort == oi ? 0x142D33 : 0x101820, 0.98, this.hzcrSort == oi ? this.hzcrAccent : this.hzcrEdge(), 0.85);
             ob.name = "sort" + oi;
             this.hzcrText(ob, String(opts[oi]), 12, 4, 208, 12, this.hzcrTextCol, this.hzcrSort == oi);
+            this.hzcrSealHit(ob);
             ob.addEventListener(MouseEvent.CLICK, this.hzcrClickSortOpt);
             oi++;
          }
@@ -2540,7 +2634,7 @@
          var old:* = this.hzcrHead.getChildByName("hzcrSearchBox");
          if(old != null) { this.hzcrHead.removeChild(old); }
          var searchW:Number = Math.max(360, this.hzcrSW - 56 - 440 - 280);
-         var search:Sprite = this.hzcrBtn(this.hzcrHead, 440, 78, searchW, 32, 0x0E1419, 1, this.hzcrSearchOn ? this.hzcrAccent : this.hzcrEdge(), 1);
+         var search:Sprite = this.hzcrBtn(this.hzcrHead, 440, 48, searchW, 32, 0x0E1419, 1, this.hzcrSearchOn ? this.hzcrAccent : this.hzcrEdge(), 1);
          search.name = "hzcrSearchBox";
          // The clear control is a child. Keep child hits on, and leave the label inert.
          search.mouseChildren = true;
@@ -2572,6 +2666,7 @@
             clr.mouseChildren = false;
             var xt:TextField = this.hzcrText(clr, "X", 0, 2, 26, 14, this.hzcrTextCol, true);
             xt.x = (26 - xt.textWidth) / 2 - 2;
+            this.hzcrSealHit(clr);
             clr.addEventListener(MouseEvent.CLICK, this.hzcrClickClear);
          }
          this.hzcrSearchPaintOn = this.hzcrSearchOn;
@@ -2584,7 +2679,7 @@
          var foldW:Number = 8;
          var leftW:Number = this.hzcrSW - detailW - 28 - gap - 28;
          if(leftW < 420) { leftW = 420; }
-         var top:Number = 228;
+         var top:Number = 200;
          var listH:Number = this.hzcrSH - top - 68;
          var foldX:Number = 28 + leftW + 4;
          var rightX:Number = 28 + leftW + gap;
@@ -2608,24 +2703,29 @@
          var colN:Sprite = this.hzcrBtn(left, 16, 6, nameW - 8, 22, 0x101820, 0.2, this.hzcrEdge(), 0.2);
          colN.name = "colh0";
          this.hzcrText(colN, this.hzcrT("colName", "NAME"), 4, 2, nameW - 16, 11, this.hzcrMute, true);
+         this.hzcrSealHit(colN);
          colN.addEventListener(MouseEvent.CLICK, this.hzcrClickCol);
          var colA:Sprite = this.hzcrBtn(left, 16 + nameW, 6, asgW - 8, 22, 0x101820, 0.2, this.hzcrEdge(), 0.2);
          colA.name = "colh1";
          this.hzcrText(colA, this.hzcrT("colAssign", "ASSIGNMENT"), 4, 2, asgW - 16, 11, this.hzcrMute, true);
+         this.hzcrSealHit(colA);
          colA.addEventListener(MouseEvent.CLICK, this.hzcrClickCol);
          var colS:Sprite = this.hzcrBtn(left, 16 + nameW + asgW, 6, 90, 22, 0x101820, 0.2, this.hzcrEdge(), 0.2);
          colS.name = "colh2";
          this.hzcrText(colS, this.hzcrT("colSkills", "SKILLS"), 4, 2, 80, 11, this.hzcrMute, true);
+         this.hzcrSealHit(colS);
          colS.addEventListener(MouseEvent.CLICK, this.hzcrClickCol);
          if(this.hzcrMode != 0)
          {
             var exp:Sprite = this.hzcrBtn(left, Number(g.leftW) - 248, 6, 108, 22, 0x101820, 0.95, this.hzcrEdge(), 0.7);
             exp.name = "hzcrExpandAll";
             this.hzcrText(exp, this.hzcrT("expandAll", "EXPAND ALL"), 8, 3, 96, 10, this.hzcrMute, true);
+            this.hzcrSealHit(exp);
             exp.addEventListener(MouseEvent.CLICK, this.hzcrClickExpand);
             var colp:Sprite = this.hzcrBtn(left, Number(g.leftW) - 132, 6, 112, 22, 0x101820, 0.95, this.hzcrEdge(), 0.7);
             colp.name = "hzcrCollapseAll";
             this.hzcrText(colp, this.hzcrT("collapseAll", "COLLAPSE ALL"), 8, 3, 100, 10, this.hzcrMute, true);
+            this.hzcrSealHit(colp);
             colp.addEventListener(MouseEvent.CLICK, this.hzcrClickCollapse);
          }
          if(this.hzcrView == null || this.hzcrView.length == 0)
@@ -2655,6 +2755,7 @@
                this.hzcrText(chip, String(row.count), 4, 2, 28, 11, this.hzcrMute, true);
                if(cap.length > 0) { this.hzcrText(head, cap, Number(g.leftW) - 220, 5, 140, 11, this.hzcrMute, false); }
                head.name = "grp" + gkey;
+               this.hzcrSealHit(head);
                head.addEventListener(MouseEvent.CLICK, this.hzcrClickGroup);
                y += 32;
             }
@@ -2714,6 +2815,7 @@
                   }
                }
                card.name = "row" + i;
+               this.hzcrSealHit(card);
                card.addEventListener(MouseEvent.CLICK, this.hzcrClickRow);
                y += rowH;
                drawn++;
@@ -2748,6 +2850,7 @@
          var fold:Sprite = this.hzcrBtn(right, detailW - 78, 10, 60, 22, 0x101820, 0.95, this.hzcrEdge(), 0.8);
          fold.name = "hzcrFoldBtn";
          this.hzcrText(fold, this.hzcrDetailOn ? this.hzcrT("hide", "HIDE") : ">", 10, 2, 44, 11, this.hzcrMute, true);
+         this.hzcrSealHit(fold);
          fold.addEventListener(MouseEvent.CLICK, this.hzcrClickFold);
          if(!this.hzcrDetailOn)
          {
@@ -2817,12 +2920,14 @@
          this.hzcrIcon(asg, "assign", 8, 6, 20, this.hzcrTextCol);
          this.hzcrText(asg, this.hzcrT("assign", "ASSIGN"), 32, 6, 80, 13, this.hzcrTextCol, true);
          this.hzcrKeycapRight(asg, 168, 6, this.hzcrKeyName("Accept", "E"), this.hzcrTextCol);
+         this.hzcrSealHit(asg);
          asg.addEventListener(MouseEvent.CLICK, this.hzcrClickAssign);
          var unas:Sprite = this.hzcrBtn(right, 200, btnY, 176, 32, this.hzcrCard, 0.9, this.hzcrEdge(), 0.9);
          unas.name = "hzcrUnassignBtn";
          this.hzcrIcon(unas, "unassign", 8, 6, 20, this.hzcrTextCol);
          this.hzcrText(unas, this.hzcrT("unassign", "UNASSIGN"), 32, 6, 88, 13, this.hzcrTextCol, true);
          this.hzcrKeycapRight(unas, 176, 6, this.hzcrKeyName("XButton", "X"), this.hzcrTextCol);
+         this.hzcrSealHit(unas);
          unas.addEventListener(MouseEvent.CLICK, this.hzcrClickUnassign);
       }
 

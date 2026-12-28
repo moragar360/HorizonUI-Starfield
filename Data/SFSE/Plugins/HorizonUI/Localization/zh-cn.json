@@ -2400,6 +2400,11 @@
     "targetsActive": "活动目标",
     "missionsHere": "本星球任务",
     "missionsSystem": "本星系任务",
+    "sortPlanetShort": "星球 / 星系",
+    "sortActiveShort": "进行中优先",
+    "sortAzShort": "A-Z",
+    "sortCatShort": "类别",
+    "sortFactionShort": "派系",
     "sortBy": "排序方式"
   },
   "crew": {
