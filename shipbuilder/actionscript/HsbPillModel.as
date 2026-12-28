@@ -13,7 +13,9 @@ package
    //    model changes only when load took in the whole file. Names from files that become keys
    //    (tab keys, column ids, pill ids) never name a member of Object (HsbJson.safeKey).
    // Backend limits: "fitsReactor" and "onMyShip" have no game data, so those rules are always
-   //    "not available"; value, class and card stats are known only for parts already previewed.
+   //    "not available"; value and card stats are known only for parts already previewed.
+   //    Class is known from the index keyword, from a preview, or as a checked empty
+   //    class on a part that has none. A null class is still unchecked.
    // Author: Moragar. Last modified: 2026-12-12.
    public class HsbPillModel
    {
@@ -458,7 +460,13 @@ package
             if(param3.sizes != true) { return "skip"; }
             have = param2.size != null && String(param2.size).length > 0 ? param2.size : "Unsized";
          }
-         else if(field == "class") { have = param2.cls; }
+         else if(field == "class")
+         {
+            have = param2.cls;
+            // "" is the checked no-class sentinel. It fails a Class rule. null stays
+            // unchecked, so an unpreviewed reactor is not hidden before its class is known.
+            if(have != null && String(have).length == 0) { return "fail"; }
+         }
          else if(field == "value") { have = param2.value; }
          else if(field == "canAfford")
          {

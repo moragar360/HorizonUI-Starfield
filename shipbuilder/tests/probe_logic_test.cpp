@@ -3204,7 +3204,10 @@ static void CheckV7Pills(const fs::path& root)
 			Has(other, "if(this.grid && this.makerChip.length > 0 && String(param1.maker) != this.makerChip) { return false; }") &&
 			Has(passes, "if(this.grid && this.makerChip.length > 0 && String(param1.maker) != this.makerChip) { return false; }"),
 		"the editor's count uses the list's own Find and maker-chip tests");
-	Expect(Has(FunctionBody(browser, "countMatches", "internal"), "if(t != 0) { n++; }"), "a pill whose rules all skip here matches every part, as the list shows");
+	Expect(Has(FunctionBody(browser, "countMatches", "internal"), "if(t == 1) { n++; }"), "the Matches count is confirmed passes only");
+	Expect(Has(FunctionBody(browser, "countUnchecked", "internal"), "HsbPillModel.test(param1,this.rows[i],c) == 2"), "unchecked parts are counted apart from Matches");
+	Expect(Has(FunctionBody(model, "ruleState", "internal static"), "if(have != null && String(have).length == 0) { return \"fail\"; }"), "a checked empty class fails a Class rule");
+	Expect(Has(editor, "countUnchecked") && Has(browser, "not checked yet"), "the editor names parts that are not checked yet");
 	Expect(InOrder(FunctionBody(editor, "paint", "internal"), {"var shownN:int = this.browser.countShown(this.draft,this.orig != null ? String(this.orig.id) : \"\");",
 				   "(shownN != n ? \" \\u00B7 \" + shownN + \" with your other filters\" : \"\")"}),
 		"the editor says when the other filters leave fewer parts than the pill matches");
@@ -3998,6 +4001,14 @@ static void CheckIndex()
 	const auto text = hsb::FormatIndex({ cat }, { part });
 	Expect(text.find("C\t0\t" + std::to_string(cat.formId) + "\tCategory_ShipMod_Bay\tBays\t3\n") != std::string::npos, "a category row is tab separated and decimal");
 	Expect(text.find("P\t4660\tDeimos\t" + std::to_string(cat.formId) + "\n") != std::string::npos, "a part row carries the form id and the maker");
+	Expect(hsb::ClassLetter("ShipModuleClassA") == 'A' && hsb::ClassLetter("ShipModuleClassB") == 'B' && hsb::ClassLetter("ShipModuleClassC") == 'C' && hsb::ClassLetter("ShipModuleClassM") == 'M',
+		"the four ShipModuleClass keywords are the class letters");
+	Expect(hsb::ClassLetter("ShipModuleManufacturerDeimos") == 0 && hsb::ClassLetter("SMA_Reactor") == 0, "a maker keyword and an editor-id prefix are not a class");
+	part.cls = 'C';
+	const auto classed = hsb::FormatIndex({ cat }, { part });
+	Expect(classed.find("P\t4660\tDeimos\t" + std::to_string(cat.formId) + "\tC\n") != std::string::npos, "a known class is the fifth field of the part row");
+	part.cls = 0;
+	Expect(hsb::FormatIndex({ cat }, { part }).find("P\t4660\tDeimos\t" + std::to_string(cat.formId) + "\n") != std::string::npos, "a part with no class keyword keeps the four-field row");
 	Expect(hsb::SanitizeIndex("a\tb\nc").find('\t') == std::string::npos && hsb::SanitizeIndex("HopeTech") == "HopeTech", "index text keeps HopeTech and drops tabs");
 	Expect(std::string_view(hsb::kRecipeListEditorId) == "ShipModuleRecipeCategories" && std::string_view(hsb::kWorkbenchEditorId) == "WorkbenchShipBuildingKeyword",
 		"the index reads the vanilla list and the ship workbench keyword");

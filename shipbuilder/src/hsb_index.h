@@ -60,7 +60,24 @@ struct IndexPart
 	std::uint32_t formId = 0;
 	std::string maker;
 	std::uint32_t categoryFormId = 0;
+	// Reactor class letter from the ShipModuleClass keyword, or 0 when that
+	// keyword is absent. 0 is not "no class": the movie leaves the part unchecked.
+	char cls = 0;
 };
+
+// Purpose: the class letter named by one keyword editor id.
+// Inputs: a keyword editor id read through the keyword component. Outputs: A, B,
+//    C or M for ShipModuleClassA/B/C/M, otherwise 0. No other editor id is a class.
+// Dependencies: none. Read only.
+// Author: Moragar. Last modified: 2026-12-28.
+inline char ClassLetter(std::string_view editor)
+{
+	if (editor == "ShipModuleClassA") return 'A';
+	if (editor == "ShipModuleClassB") return 'B';
+	if (editor == "ShipModuleClassC") return 'C';
+	if (editor == "ShipModuleClassM") return 'M';
+	return 0;
+}
 
 // Logo-frame tokens and the short tokens used in SMS_ editor ids.
 // Display text matches the card, so an indexed part and a previewed part group together.
@@ -379,6 +396,13 @@ inline std::string FormatIndex(const std::vector<IndexCategory>& cats, const std
 		out += SanitizeIndex(part.maker);
 		out += '\t';
 		out += std::to_string(part.categoryFormId);
+		// A fifth field is the class letter. It is omitted when the keyword read
+		// found none, so an older reader that stops at the category still works
+		// and a missing letter stays unchecked rather than "no class".
+		if (part.cls == 'A' || part.cls == 'B' || part.cls == 'C' || part.cls == 'M') {
+			out += '\t';
+			out += part.cls;
+		}
 		out += '\n';
 		++n;
 	}

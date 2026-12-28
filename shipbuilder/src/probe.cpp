@@ -1680,7 +1680,10 @@ struct ModuleKeywords
 	int path;
 	int ptr;
 	int count;
-	RE::BGSKeyword* kw[8];
+	// CopyKeywordPointers already refuses a list longer than 64. Vanilla ship
+	// modules carry at most 7 keywords; the wider copy keeps a later class
+	// keyword from being dropped when a mod adds more than 8.
+	RE::BGSKeyword* kw[64];
 };
 
 // Purpose: the keywords on one module.
@@ -1705,7 +1708,7 @@ ModuleKeywords ReadModuleKeywords(RE::TESForm* form, const RE::BSFixedString* lo
 	}
 	if (component) {
 		out.ptr = 1;
-		const int copied = CopyKeywordPointers(component, out.kw, 8);
+		const int copied = CopyKeywordPointers(component, out.kw, 64);
 		if (copied > 0) {
 			out.path = 1;
 			out.count = copied;
@@ -1713,7 +1716,7 @@ ModuleKeywords ReadModuleKeywords(RE::TESForm* form, const RE::BSFixedString* lo
 		}
 		if (copied < 0) out.count = -1;
 	}
-	const int scanned = ScanObjectKeywords(form, static_cast<int>(sizeof(RE::BGSGenericBaseForm)), out.kw, 8);
+	const int scanned = ScanObjectKeywords(form, static_cast<int>(sizeof(RE::BGSGenericBaseForm)), out.kw, 64);
 	if (scanned > 0) {
 		out.path = 2;
 		out.ptr = 1;
@@ -1721,7 +1724,7 @@ ModuleKeywords ReadModuleKeywords(RE::TESForm* form, const RE::BSFixedString* lo
 		return out;
 	}
 	if (auto* tmpl = TemplateOf(form)) {
-		const int onTemplate = ScanObjectKeywords(tmpl, static_cast<int>(sizeof(RE::BGSGenericBaseFormTemplate)), out.kw, 8);
+		const int onTemplate = ScanObjectKeywords(tmpl, static_cast<int>(sizeof(RE::BGSGenericBaseFormTemplate)), out.kw, 64);
 		if (onTemplate > 0) {
 			out.path = 3;
 			out.ptr = 1;
@@ -1743,7 +1746,7 @@ std::string MakerFromKeywords(const ModuleKeywords& read)
 {
 	if (read.count <= 0) return {};
 	std::string marked;
-	for (int i = 0; i < read.count && i < 8; ++i) {
+	for (int i = 0; i < read.count && i < 64; ++i) {
 		if (!read.kw[i]) continue;
 		const auto editor = EditorIdOf(read.kw[i], nullptr);
 		if (editor.empty()) continue;
@@ -1767,6 +1770,28 @@ std::string MakerFromModule(RE::TESForm* form, const RE::BSFixedString* key, Ind
 	}
 	if (read.count > 0 && result) ++result->compHits;
 	return MakerFromKeywords(read);
+}
+
+// Purpose: the reactor class on one module, from the same keyword read as the maker.
+// Inputs: the module form. Outputs: A, B, C or M when exactly one ShipModuleClass
+//    keyword is present; 0 when none is, or when two class keywords disagree.
+//    A missing keyword is not "no class". Cockpits and habs simply have none.
+// Dependencies: ReadModuleKeywords, EditorIdOf, hsb::ClassLetter. Read only.
+//    Called once per module while the index is built, never per frame.
+// Author: Moragar. Last modified: 2026-12-28.
+char ClassFromModule(RE::TESForm* form, const RE::BSFixedString* key)
+{
+	const auto read = ReadModuleKeywords(form, key);
+	if (read.count <= 0) return 0;
+	char found = 0;
+	for (int i = 0; i < read.count && i < 64; ++i) {
+		if (!read.kw[i]) continue;
+		const char letter = hsb::ClassLetter(EditorIdOf(read.kw[i], nullptr));
+		if (!letter) continue;
+		if (found && found != letter) return 0;
+		found = letter;
+	}
+	return found;
 }
 
 // Purpose: copy category keywords from the recipe list, including one nested list.
@@ -1960,6 +1985,14 @@ bool BuildShipIndex(IndexResult* result)
 		}
 		if (!seen && makers.size() < 64) makers.push_back(maker);
 	};
+	// The class letter rides on a part the maker pass already stored. A module
+	// with no maker is not in the index, so it stays unchecked in the movie.
+	auto setClass = [&](std::uint32_t formId, char cls) {
+		if (formId == 0 || (cls != 'A' && cls != 'B' && cls != 'C' && cls != 'M')) return;
+		const auto found = partAt.find(formId);
+		if (found == partAt.end()) return;
+		parts[found->second].cls = cls;
+	};
 
 	RE::BSFixedString keywordKey(kKeywordComponent);
 	struct ChildPart
@@ -1967,6 +2000,7 @@ bool BuildShipIndex(IndexResult* result)
 		std::uint32_t formId;
 		std::string editor;
 		std::string maker;
+		char cls = 0;
 	};
 	for (auto* form : recipes) {
 		if (!form || form->GetFormType() != RE::FormType::kCOBJ) continue;
@@ -2017,6 +2051,7 @@ bool BuildShipIndex(IndexResult* result)
 						char childVia = '-';
 						auto childEditor = EditorIdOf(child, &childVia);
 						auto childMaker = MakerFromModule(child, &keywordKey, result);
+						const char childCls = ClassFromModule(child, &keywordKey);
 						if (result->samplePartSeen == 0 && child->GetFormType() == RE::FormType::kGBFM && (onBench || !childMaker.empty())) {
 							result->samplePartSeen = 1;
 							result->samplePart = childEditor.empty() ? 0 : 1;
@@ -2024,7 +2059,7 @@ bool BuildShipIndex(IndexResult* result)
 							result->sampleWaitMaker = 1;
 						}
 						if (maker.empty() && !childMaker.empty()) maker = childMaker;
-						children.push_back(ChildPart{ child->GetFormID(), std::move(childEditor), std::move(childMaker) });
+						children.push_back(ChildPart{ child->GetFormID(), std::move(childEditor), std::move(childMaker), childCls });
 					}
 				}
 			}
@@ -2076,12 +2111,16 @@ bool BuildShipIndex(IndexResult* result)
 		if (slot >= 0 && cats[slot].count < 1000000) ++cats[slot].count;
 		const auto categoryId = slot >= 0 ? cats[slot].formId : 0;
 		addPart(form->GetFormID(), maker, categoryId, false);
-		if (created) addPart(created->GetFormID(), maker, categoryId, true);
+		if (created) {
+			addPart(created->GetFormID(), maker, categoryId, true);
+			setClass(created->GetFormID(), ClassFromModule(created, &keywordKey));
+		}
 		for (const auto& child : children) {
 			auto childMaker = child.maker;
 			if (childMaker.empty()) childMaker = hsb::MakerOf(child.editor);
 			if (childMaker.empty()) childMaker = maker;
 			addPart(child.formId, childMaker, categoryId, true);
+			setClass(child.formId, child.cls);
 		}
 	}
 
@@ -2103,6 +2142,7 @@ bool BuildShipIndex(IndexResult* result)
 				continue;
 			}
 			addPart(form->GetFormID(), maker, 0, true);
+			setClass(form->GetFormID(), ClassFromModule(form, &keywordKey));
 		}
 	}
 

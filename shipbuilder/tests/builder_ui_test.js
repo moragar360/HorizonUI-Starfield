@@ -681,7 +681,7 @@ scenario("the pill editor says, beside APPLIES TO, what the list shows from othe
 	const counts = { matches: 2, shown: 2, reach: 3, asked: [] };
 	const browser = {
 		tabKeyNow: () => "Habs", tabLabel: () => "Habs", tabNameFor: (k) => String(k), statNames: () => ({}),
-		countMatches: () => counts.matches, countShown: () => counts.shown,
+		countMatches: () => counts.matches, countUnchecked: () => 0, countShown: () => counts.shown,
 		countReach: (draft, id) => { counts.asked.push(String(id)); return counts.reach; },
 	};
 	const hub = Object.assign(Object.create(t.Hub.proto), { beginText() {}, endText() {}, note() {}, settle() {}, padUi: 0, dControls: [], kit: t.kit });
@@ -2364,6 +2364,7 @@ scenario("the pill editor refuses a fourth pin with the warning instead of takin
 		h.b.tabKeyNow = () => "Engines";
 		h.b.tabLabel = () => "Engines";
 		h.b.countMatches = () => 2;
+		h.b.countUnchecked = () => 0;
 		h.b.countShown = () => 2;
 		h.b.countReach = () => 0;
 		h.b.statNames = () => ({});
@@ -4090,7 +4091,7 @@ scenario("Bulk Assign window: scopes, TAB dropdown, search, toggles, 4 real Assi
 
 scenario("Review fixes: HsbSettings paintControl declares word and bw, Bulk Maker (none) stores Unsorted, mouse wheel scrolls the part list", () => {
 	const t = load();
-	const stSrc = require("fs").readFileSync(path.join(asDir, "HsbSettings.as"), "utf8");
+	const stSrc = require("fs").readFileSync(path.join(asDir, "HsbSettings.as"), "utf8").replace(/\r\n/g, "\n");
 	const pcStart = stSrc.indexOf("private function paintControl(");
 	const pcEnd = stSrc.indexOf("\n      }\n", pcStart);
 	const pc = stSrc.substring(pcStart, pcEnd);

@@ -1,6 +1,7 @@
 package
 {
    import flash.display.Graphics;
+   import flash.system.Capabilities;
    import flash.text.TextField;
 
    // Purpose: the pill editor from gold mockup 2: name, up to eight rules, match all or any,
@@ -219,10 +220,12 @@ package
          else
          {
             var n:int = this.browser.countMatches(this.draft);
+            var uncheckedN:int = this.browser.countUnchecked(this.draft);
             var shownN:int = this.browser.countShown(this.draft,this.orig != null ? String(this.orig.id) : "");
             var mt:TextField = k.text(13,HsbKit.GREEN,true);
             var shownT:String = shownN < 0 ? " \u00B7 not used on this tab" : (shownN != n ? " \u00B7 " + shownN + " with your other filters" : "");
-            k.put(mt,"Matches " + n + (n == 1 ? " part" : " parts") + shownT);
+            var waitT:String = uncheckedN > 0 ? HsbBrowser.uncheckedNote(this.matchLang(),uncheckedN) : "";
+            k.put(mt,"Matches " + n + (n == 1 ? " part" : " parts") + shownT + waitT);
             k.fit(mt,w - pad * 2 - k.u(300));
             k.fill(g,pad,y,mt.width + 34,bh,bh / 2,HsbKit.GREEN_BG,1);
             k.outline(g,pad,y,mt.width + 34,bh,bh / 2,HsbKit.mix(HsbKit.GREEN,HsbKit.FILL,0.5),1);
@@ -689,6 +692,16 @@ package
       // Mockup 16. The profile write keeps the previous file as a .bak, except in a visit that
       // started without a loaded profile: the DLL then keeps the older .bak (pillsBakKept).
       // Pill files are never deleted.
+      // Purpose: the player's language for the unchecked-count suffix.
+      // Inputs: none. Outputs: a code HsbBrowser.sortLang understands.
+      private function matchLang():String
+      {
+         var raw:String = "";
+         try { raw = String(Capabilities.language); }
+         catch(err:Error) { raw = ""; }
+         return raw;
+      }
+
       private function askDelete():void
       {
          var self:HsbPillEditor = this;

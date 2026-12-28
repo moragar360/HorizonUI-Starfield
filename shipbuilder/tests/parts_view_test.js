@@ -5128,6 +5128,39 @@ scenario("a Free Add pick leaves Attach to the snap the palette opened on", () =
 	expect(w.offsets().length === 0, "the pick itself sends no category change and no Add");
 });
 
+scenario("Class rules treat a checked no-class part as a fail, and Matches counts confirmed passes only", () => {
+	const tabs = [
+		{ name: "Habs", parts: [part(21, "Hab A"), part(22, "Hab B")] },
+		{ name: "Reactors", parts: [part(1, "R Alpha"), part(2, "R Beta"), part(3, "R Gamma")] },
+	];
+	const makers = {
+		21: "Deimos\tHab\t\t", 22: "Deimos\tHab\t\t",
+		1: "Amun Dunn\tReactor\t\t", 2: "Amun Dunn\tReactor\t\t", 3: "Amun Dunn\tReactor\t\t",
+	};
+	const w = makeWorld({ tabs, start: 0, store: true, makers, shipped: {} });
+	const Json = harness.loadClass(path.join(asDir, "HsbJson.as"), w.env);
+	const Model = harness.loadClass(path.join(asDir, "HsbPillModel.as"), w.env);
+	Object.assign(w.env, { HsbJson: Json.statics, HsbPillModel: Model.statics, HsbBrowser: w.Browser.statics });
+	w.game.show();
+	const hab = w.browser.rows.find((r) => String(r.id) === "21");
+	expect(hab && hab.cls === "", "a hab is checked as having no class before any preview (" + (hab && hab.cls) + ")");
+	const classC = { id: "c", name: "Class C", match: "all", inRow: true, columns: null, tabs: ["Habs"], rules: [{ field: "class", op: "anyOf", values: ["C"] }] };
+	expect(w.browser.countMatches(classC) === 0 && w.browser.countUnchecked(classC) === 0, "Class is any of C matches no hab, and none are left unchecked (" + w.browser.countMatches(classC) + ", " + w.browser.countUnchecked(classC) + ")");
+	expect(Model.statics.test(classC, hab, w.browser.ctx()) === 0, "the hab fails the Class rule instead of passing as unknown");
+	w.browser.onAct("cat", String(w.tile(["Reactors"]).id));
+	const reactor = w.browser.rows.find((r) => String(r.id) === "1");
+	expect(reactor && reactor.cls == null, "an unpreviewed reactor with no index letter stays unchecked");
+	const reactorC = Object.assign({}, classC, { tabs: ["Reactors"] });
+	expect(w.browser.countMatches(reactorC) === 0 && w.browser.countUnchecked(reactorC) === 3, "Class C on unchecked reactors matches 0 and leaves 3 not checked yet (" + w.browser.countMatches(reactorC) + ", " + w.browser.countUnchecked(reactorC) + ")");
+	w.browser.applyIndex("P\t1\tAmun Dunn\t0\tC\nP\t2\tAmun Dunn\t0\tA\n");
+	expect(String(w.browser.rows.find((r) => String(r.id) === "1").cls) === "C" && String(w.browser.rows.find((r) => String(r.id) === "2").cls) === "A", "the index letter fills class once, without a preview");
+	expect(w.browser.rows.find((r) => String(r.id) === "3").cls == null, "a reactor the index did not class stays unchecked");
+	expect(w.browser.countMatches(reactorC) === 1 && w.browser.countUnchecked(reactorC) === 1, "Class C then matches the confirmed reactor and leaves the unchecked one named (" + w.browser.countMatches(reactorC) + ", " + w.browser.countUnchecked(reactorC) + ")");
+	expect(w.Browser.statics.uncheckedNote("en", 2) === " + 2 not checked yet", "the English suffix names the unchecked count");
+	expect(w.Browser.statics.uncheckedNote("de", 2).indexOf("noch nicht") >= 0 && w.Browser.statics.uncheckedNote("ja", 1).length > 4, "the suffix is translated");
+	expect(w.Browser.statics.uncheckedNote("en", 0) === "", "no suffix when every part is checked");
+});
+
 if (failed > 0) {
 	console.log("parts_view_test FAILED: " + failed + " failed, " + passed + " passed");
 	process.exit(1);

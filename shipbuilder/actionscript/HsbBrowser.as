@@ -27,8 +27,13 @@ package
    //    The player's own categories keep their saved part lists and sit beside the tabs.
    // Dependencies: the vanilla ModulePalette_mc and its BSScrollingContainer ModuleEntries_mc;
    //    HsbPillModel; HsbKit; HorizonShipBuilder (settle frame, card, DLL calls).
-   // Backend limits shown in the interface: size comes from part names; value, mass,
-   //    class and card stats are known only after a part was previewed. The maker list
+   // Backend limits shown in the interface: size comes from part names; value, mass
+   //    and card stats are known only after a part was previewed. Class is filled once
+   //    per open from the plugin index when the module carries a ShipModuleClass
+   //    keyword; a previewed card still refreshes it. A part family that has no class,
+   //    and a preview whose card has no $CLASS, store a checked empty class so a Class
+   //    rule fails them. An unpreviewed class-bearing part with no index letter stays
+   //    unchecked. The maker list
    //    that ships with the mod wins, then a manufacturer keyword from the plugin.
    //    That list also carries the part type and, for a hab or a weapon, the subtype.
    //    The part list does not carry the selected card's logo id, so a row with neither
@@ -157,6 +162,9 @@ package
       private var typeByForm:Object = {};
       private var subByForm:Object = {};
       private var catByForm:Object = {};
+      // Form id -> A/B/C/M from the once-per-open index. Missing means the keyword
+      // read found no class letter, not that the part was checked as having none.
+      private var classByForm:Object = {};
       private var seen:Object;
       private var statLabels:Object;
       // Stat ids the game marks bPercentage: cached and compared in percent, shown with "%".
@@ -500,6 +508,7 @@ package
          this.typeByForm = {};
          this.subByForm = {};
          this.catByForm = {};
+         this.classByForm = {};
          this.seen = {};
          this.statLabels = {};
          this.statPct = {};
@@ -1471,6 +1480,7 @@ package
             r.cls = c.cls;
             r.stats = c.stats;
          }
+         this.applyKnownClass(r);
          return r;
       }
 
@@ -2772,11 +2782,12 @@ package
          row.mass = param1.iModuleMass != null ? Number(param1.iModuleMass) : null;
          var stats:Array = param1.aStats as Array;
          var i:int = 0;
+         var sawClass:Boolean = false;
          while(stats != null && i < stats.length)
          {
             var s:Object = stats[i];
             var raw:String = String(s.text);
-            if(raw == "$CLASS") { row.cls = String.fromCharCode(s.fValue); }
+            if(raw == "$CLASS") { row.cls = String.fromCharCode(s.fValue); sawClass = true; }
             else
             {
                var sid:String = HsbPillModel.columnId(raw).toLowerCase();
@@ -2790,6 +2801,9 @@ package
             }
             i++;
          }
+         // The card finished with no $CLASS. That is a checked "no class", not an
+         // unchecked part: a Class rule must fail it, and the column still shows a dash.
+         if(!sawClass) { row.cls = ""; }
          this.fill(r);
          // rebuild reads the visible rows, which a held window keeps. The feed
          // stays off while the game list is the destination category.
@@ -2893,6 +2907,78 @@ package
          param1.mass = c.mass;
          param1.cls = c.cls;
          param1.stats = c.stats;
+      }
+
+      // Purpose: the form id a class lookup uses. A find row's id is a list key;
+      //    its form id is the module. Outputs: the form id string.
+      private function classFormId(param1:Object):String
+      {
+         if(param1 != null && param1.formId != null && String(param1.formId).length > 0) { return String(param1.formId); }
+         return param1 != null ? String(param1.id) : "";
+      }
+
+      // Purpose: true when the text is one reactor class letter.
+      // Inputs: a letter from the index or a card. Outputs: true for A, B, C or M.
+      private function classLetter(param1:String):Boolean
+      {
+         return param1 == "A" || param1 == "B" || param1 == "C" || param1 == "M";
+      }
+
+      // Purpose: families that have no reactor class. A Class rule fails them
+      //    before any preview. Reactors, engines, shields, grav drives and weapons
+      //    are not in this list: without a letter they stay unchecked.
+      // Inputs: the row's part type. Outputs: true for a no-class family.
+      private function noClassFamily(param1:Object):Boolean
+      {
+         var kind:String = param1 != null && param1.partType != null ? String(param1.partType) : "";
+         return kind == "Cockpit" || kind == "Bay" || kind == "Docker" || kind == "Hab" || kind == "Structural" || kind == "Landing Gear" || kind == "Fuel Tank" || kind == "Cargo";
+      }
+
+      // Purpose: set the row's class once the type and the index are known.
+      // Inputs: one row. Outputs: row.cls. A preview already stored on the part wins,
+      //    including the checked empty class. Otherwise the index letter is used.
+      //    A no-class family with no letter becomes "". A class-bearing part with
+      //    neither stays null. Called when makers are assigned, never per frame.
+      // Author: Moragar. Last modified: 2026-12-28.
+      private function applyKnownClass(param1:Object):void
+      {
+         if(param1 == null) { return; }
+         var id:String = this.classFormId(param1);
+         var cached:Object = id.length > 0 && this.seen != null ? this.seen[id] : null;
+         if(cached != null && cached.cls != null) { param1.cls = cached.cls; return; }
+         if(this.classByForm != null && id.length > 0 && this.classByForm[id] != null)
+         {
+            var letter:String = String(this.classByForm[id]);
+            if(this.classLetter(letter)) { param1.cls = letter; return; }
+         }
+         if(this.noClassFamily(param1)) { param1.cls = ""; return; }
+      }
+
+      // Ten interface languages for the Edit Pill "not checked yet" count.
+      // American English is the source. The Matches line itself stays as it was.
+      internal static const UNCHECKED_WORDS:Object = {
+         "en":"not checked yet",
+         "de":"noch nicht gepr\u00fcft",
+         "fr":"pas encore v\u00e9rifi\u00e9",
+         "it":"non ancora verificato",
+         "es":"a\u00fan no comprobado",
+         "es-mx":"a\u00fan no revisado",
+         "ja":"\u672a\u78ba\u8a8d",
+         "pl":"jeszcze niesprawdzone",
+         "pt-br":"ainda n\u00e3o verificado",
+         "zh-cn":"\u5c1a\u672a\u68c0\u67e5"
+      };
+
+      // Purpose: the suffix beside Matches N when some parts are still unchecked.
+      // Inputs: a language code and the unchecked count. Outputs: "" when the count
+      //    is 0, otherwise " + M " and the localized words.
+      // Author: Moragar. Last modified: 2026-12-28.
+      internal static function uncheckedNote(param1:String, param2:int):String
+      {
+         if(param2 <= 0) { return ""; }
+         var code:String = sortLang(param1);
+         var words:String = UNCHECKED_WORDS[code] != null ? String(UNCHECKED_WORDS[code]) : String(UNCHECKED_WORDS["en"]);
+         return " + " + param2 + " " + words;
       }
 
       // ---- part ids ------------------------------------------------------------------------
@@ -3089,6 +3175,7 @@ package
             r.size = sizeOf(clean);
             if(String(r.size).length > 0) { sized++; }
             this.fill(r);
+            this.applyKnownClass(r);
             i++;
          }
          this.sizesOnTab = sized * 2 >= this.rows.length && this.rows.length > 0;
@@ -3282,7 +3369,7 @@ package
          if(param2 == "variants") { return int(param1.variants); }
          if(param2 == "maker") { return param1.maker; }
          if(param2 == "size") { return String(param1.size).length > 0 ? param1.size : null; }
-         if(param2 == "class") { return param1.cls; }
+         if(param2 == "class") { return param1.cls != null && String(param1.cls).length > 0 ? param1.cls : null; }
          if(param2 == "category") { return param1.category != null && String(param1.category).length > 0 ? param1.category : null; }
          // The tag is the part's subtype: a shipped hab room or weapon class, or the
          // text the tag editor saved.
@@ -3687,7 +3774,7 @@ package
       private function categorySortValue(param1:Object, param2:String):*
       {
          if(param2 == "reqskill") { return this.skillKey(param1); }
-         if(param2 == "class") { return param1.cls; }
+         if(param2 == "class") { return param1.cls != null && String(param1.cls).length > 0 ? param1.cls : null; }
          var sid:String = this.sortNowStat;
          if(sid == this.statId) { return isNaN(Number(param1.stat1)) ? null : Number(param1.stat1); }
          return param1.stats != null && param1.stats[sid] != null ? param1.stats[sid] : null;
@@ -6038,6 +6125,7 @@ package
       {
          if(param1 == null || param1.length == 0 || param1 == "F") { return; }
          if(this.makerByForm == null) { this.makerByForm = {}; }
+         if(this.classByForm == null) { this.classByForm = {}; }
          var partCount:int = 0;
          var rows:Array = param1.split("\n");
          var i:int = 0;
@@ -6054,6 +6142,17 @@ package
                {
                   this.makerByForm[id] = maker;
                   partCount++;
+               }
+               // The fifth field is the class letter from the ShipModuleClass keyword.
+               // A missing field leaves the part unchecked. It is not "no class".
+               if(id.length > 0 && bits.length >= 5 && this.classByForm[id] == null)
+               {
+                  var letter:String = String(bits[4]);
+                  if(this.classLetter(letter))
+                  {
+                     this.classByForm[id] = letter;
+                     partCount++;
+                  }
                }
             }
             i++;
@@ -8097,12 +8196,46 @@ package
          while(i < this.rows.length)
          {
             var t:int = HsbPillModel.test(param1,this.rows[i],c);
-            if(t != 0) { n++; }
+            // Confirmed passes only. An unchecked part (2) stays in the list until
+            // it is known, and the editor names those separately.
+            if(t == 1) { n++; }
             i++;
          }
          // A pill that reaches other tabs lists their parts too when it is on, so
          // they are part of what selecting it matches.
          return n + this.countReachOwn(param1);
+      }
+
+      // Purpose: how many parts the Matches line leaves as not checked yet.
+      // Inputs: the draft. Outputs: rows on this tab, and on other tabs the draft
+      //    reaches, whose test is 2. Called when the editor is painted, not per frame.
+      // Dependencies: ctx, reachView, reachPoolRows, HsbPillModel.test.
+      // Author: Moragar. Last modified: 2026-12-28.
+      internal function countUnchecked(param1:Object):int
+      {
+         var rules:Array = param1 != null ? param1.rules as Array : null;
+         if(rules == null || rules.length == 0) { return 0; }
+         var c:Object = this.ctx();
+         var n:int = 0;
+         var i:int = 0;
+         while(i < this.rows.length)
+         {
+            if(HsbPillModel.test(param1,this.rows[i],c) == 2) { n++; }
+            i++;
+         }
+         if(!this.reachView() || !HsbPillModel.reaches(param1) || !HsbPillModel.onTab(param1,this.tabId)) { return n; }
+         var pool:Array = this.reachPoolRows();
+         var credits:Number = Number(this.hsb.partCredits());
+         i = 0;
+         while(i < pool.length)
+         {
+            var r:Object = pool[i];
+            var rc:Object = r.reachCtx;
+            rc.credits = credits;
+            if(HsbPillModel.onTab(param1,String(rc.tabKey)) && HsbPillModel.test(param1,r,rc) == 2) { n++; }
+            i++;
+         }
+         return n;
       }
 
       // Purpose: for the editor's "Matches N parts" line: the parts of other tabs the
@@ -8125,7 +8258,7 @@ package
             var r:Object = pool[i];
             var c:Object = r.reachCtx;
             c.credits = credits;
-            if(HsbPillModel.onTab(param1,String(c.tabKey)) && HsbPillModel.test(param1,r,c) != 0) { n++; }
+            if(HsbPillModel.onTab(param1,String(c.tabKey)) && HsbPillModel.test(param1,r,c) == 1) { n++; }
             i++;
          }
          return n;
