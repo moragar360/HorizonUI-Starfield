@@ -17,12 +17,12 @@ const root = path.join(__dirname, "..");
 const FFDEC = process.env.FFDEC || "C:\\HorizonUI\\tools\\ffdec_26.3.0\\ffdec-cli.exe";
 
 const MOVIES = [
-	{ file: "hudmenu.gfx", className: "HUDMenu", need: ["HZ_BUILD", "function hzHudScanPack", "function hzHudScanMotion", "function hzsHudNeedsPack"] },
-	{ file: "hudmenu_lrg.gfx", className: "HUDMenu", need: ["HZ_BUILD", "function hzHudScanPack", "function hzHudScanMotion", "function hzsHudNeedsPack"] },
+	{ file: "hudmenu.gfx", className: "HUDMenu", need: ["HZ_BUILD", "function hzHudScanPack", "function hzHudScanMotion", "function hzsHudNeedsPack", "function hzsWorldMarksOn"] },
+	{ file: "hudmenu_lrg.gfx", className: "HUDMenu", need: ["HZ_BUILD", "function hzHudScanPack", "function hzHudScanMotion", "function hzsHudNeedsPack", "function hzsWorldMarksOn"] },
 	{ file: "favoritesmenu.swf", className: "FavoritesMenu", need: [] },
 	{ file: "favoritesmenu_lrg.swf", className: "FavoritesMenu", need: [] },
-	{ file: "monoclemenu.swf", className: "MonocleMenu", need: ["function hzsHostPack", "function hzsHostRev", "function hzsHostMotion", "function hzsHostMotRev"] },
-	{ file: "monoclemenu_lrg.swf", className: "MonocleMenu", need: ["function hzsHostPack", "function hzsHostRev", "function hzsHostMotion", "function hzsHostMotRev"] },
+	{ file: "monoclemenu.swf", className: "MonocleMenu", need: ["function hzsHostPack", "function hzsHostRev", "function hzsHostMotion", "function hzsHostMotRev", "function hzsHostDrawMarks", "function hzsHostDiag", "function hzsHostSetMarks"] },
+	{ file: "monoclemenu_lrg.swf", className: "MonocleMenu", need: ["function hzsHostPack", "function hzsHostRev", "function hzsHostMotion", "function hzsHostMotRev", "function hzsHostDrawMarks", "function hzsHostDiag", "function hzsHostSetMarks"] },
 	{ file: "hudmessagesmenu.gfx", className: "HUDMessagesMenu", need: [] },
 	{ file: "hudmessagesmenu_lrg.gfx", className: "HUDMessagesMenu", need: [] },
 	{ file: "dialoguemenu.swf", className: "DialogueMenu", need: [] },

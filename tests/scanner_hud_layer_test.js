@@ -40,6 +40,14 @@ expect(/public function hzHudScanMotion\(/.test(DRAW) && !/this\.hzsDirty = true
 expect(!/hzsDrawPanel|hzs37IniRead|font\.marker|GlobalFunc\.SetText/.test(HOST), "the host draws no panels, reads no INI, and translates no keys");
 expect(/addEventListener\(Event\.ENTER_FRAME,this\.hzsHostTick\)/.test(body(HOST, "hzsInit")), "the host keeps the existing scanner-movie frame listener");
 expect(/this\.hzsHostMotSample\(\)/.test(body(HOST, "hzsHostTick")) && !/this\.hzsHostBump\(\)/.test(body(HOST, "hzsHostMotSample")), "the existing host tick samples live marker percents onto the motion revision only");
+expect(/this\.hzsHostFdLive\(\)/.test(body(HOST, "hzsHostTick")) && /this\.hzsHostDrawMarks\(\)/.test(body(HOST, "hzsHostTick")), "the existing host tick reads the live freq payload and draws POI markers on MonocleMenu");
+expect(/GetDataFromClient\("MonocleMenuFreqData"\)/.test(body(HOST, "hzsHostFdLive")), "the host reads the live MonocleMenuFreqData payload");
+expect(/localToGlobal/.test(body(HOST, "hzsHostDrawMarks")) && /fScreenXPct/.test(body(HOST, "hzsHostDrawMarks")), "host marker draw uses the 0.43.4 holder transform and live screen percents");
+expect(!/this\.hzsDrawMarks\(\)/.test(body(DRAW, "hzsTick")) && /this\.hzsP\.Marks\.visible = false/.test(body(DRAW, "hzsTick")), "the HUD scanner tick hides HUD marker sprites and does not draw world markers");
+expect(/public function hzsHostDiag\(/.test(HOST) && /scanner: motion close/.test(DLL), "scanner close writes one motion diagnostic line");
+expect(/public function hzsHostSetMarks\(/.test(HOST) && /hzsHostMarksOn/.test(body(HOST, "hzsHostDrawMarks")), "the scanner movie draws POI markers only when the HUD marker setting is on");
+expect(/public function hzsWorldMarksOn\(/.test(DRAW) && /hzsWorldMarksOn/.test(DLL) && /hzsHostSetMarks/.test(DLL), "the DLL copies the HUD marker setting to the scanner movie");
+expect(/needDiag/.test(DLL) && /ScanHostDiagCache/.test(DLL), "the host close snapshot is cached without a per-frame diagnostic Invoke");
 expect(!/hzsHostMarkSig/.test(HOST) && !/this\.hzsHostBump\(\)/.test(body(HOST, "hzsHostTick").split("hzsHostMotSample")[0]), "marker screen points do not bump the content revision");
 expect(/this\.hzsHostHoldSig\(\)/.test(body(HOST, "hzsHostTick")) && /this\.hzsHostBtnSig\(\)/.test(body(HOST, "hzsHostTick")), "holder transform and button labels bump the host revision only when they change");
 expect(/this\.hzsHostSub\("MonocleMenuData"/.test(body(HOST, "hzsInit")) && /this\.hzsHostSub\("MonocleMenuFreqData"/.test(body(HOST, "hzsInit")) && /this\.hzsHostSub\("MonoclePickRefData"/.test(body(HOST, "hzsInit")) && /this\.hzsHostSub\("MonocleKnownResourcesData"/.test(body(HOST, "hzsInit")), "the host subscribes to the four Monocle providers HUDMenu does not receive");
@@ -73,7 +81,7 @@ expect(/a_rev\.IsInt\(\)/.test(DLL) && /a_rev\.GetInt\(\)/.test(DLL), "the DLL r
 expect(/a_rev\.IsUInt\(\)/.test(DLL) && /a_rev\.IsNumber\(\)/.test(DLL), "the DLL also accepts a uint or number revision");
 expect(!/Invoke\("hzsHostRev"[\s\S]{0,180}rev\.IsNumber\(\)/.test(DLL), "a Number-only revision read cannot drop the AS3 int");
 expect(/scanner: pack open len=\{\} md=\{\} pa=\{\} hud=\{\}/.test(DLL), "each scanner open logs pack length, planet, target, and HUD accept once");
-expect(/g_scanPackHave\.store\(true/.test(DLL.slice(DLL.indexOf("void ScanHostPull"), DLL.indexOf("void ScanHostPull") + 2200)) && /g_scanHostNeedPush\.store/.test(DLL.slice(DLL.indexOf("void ScanHostPull"), DLL.indexOf("void ScanHostPull") + 2200)), "pull records pack length, planet, and target before need-push");
+expect(/g_scanPackHave\.store\(true/.test(DLL.slice(DLL.indexOf("void ScanHostPull"), DLL.indexOf("void ScanHostPull") + 3600)) && /g_scanHostNeedPush\.store/.test(DLL.slice(DLL.indexOf("void ScanHostPull"), DLL.indexOf("void ScanHostPull") + 3600)), "pull records pack length, planet, and target before need-push");
 expect(/ScanPackOpenLog\(1\)/.test(DLL) && /ScanPackOpenLog\(0\)/.test(DLL), "the open log records a HUD accept or a close with no accept");
 
 // Scaleform AS3 returns hzsHostRev as VT_Int. A Number-only read leaves rev at -1.
@@ -96,7 +104,7 @@ expect(/ScanPackOpenLog\(1\)/.test(DLL) && /ScanPackOpenLog\(0\)/.test(DLL), "th
 	expect(/void ScanPackOpenReset\(\)/.test(DLL) && /ScanPackOpenReset\(\)/.test(DLL), "a new scanner open resets the one-line pack log");
 }
 expect(/try \{ ScanHostPull\(\); \}/.test(DLL) && /try \{ ScanHostPush\(\); \}/.test(DLL), "pull runs on the scanner advance and push runs on the HUD poll");
-expect(!/Timer|setTimeout|ENTER_FRAME/.test(DLL.slice(DLL.indexOf("void ScanHostPull"), DLL.indexOf("void ScanHostPull") + 1800)), "the host bridge adds no timer");
+expect(!/Timer|setTimeout|ENTER_FRAME/.test(DLL.slice(DLL.indexOf("void ScanHostPull"), DLL.indexOf("void ScanHostPull") + 3600)), "the host bridge adds no timer");
 
 // F11 Arrange, including the item card
 expect(/ScanCardX/.test(HUD) && /ScanCardY/.test(HUD), "HUD keeps ScanCardX and ScanCardY");

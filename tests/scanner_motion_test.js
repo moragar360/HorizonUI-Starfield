@@ -41,7 +41,12 @@ class Sprite {
 	get numChildren() { return this.kids.length; }
 	addChild(c) { this.kids.push(c); c.parent = this; return c; }
 	getChildAt(i) { return this.kids[i]; }
+	removeChildAt(i) { return this.kids.splice(i, 1)[0]; }
 }
+function TextField() { this.width = 24; this.text = ""; this.mouseEnabled = true; this.selectable = true; }
+function TextFormat() {}
+const TextFieldAutoSize = { CENTER: "center" };
+function Point(x, y) { this.x = x; this.y = y; }
 
 {
 	const host = R.baseHost({
@@ -148,9 +153,37 @@ class Sprite {
 
 	hud.hzsDrawMarks();
 	const moved = hud.hzsMkI.getChildAt(0);
-	expect(moved.x === Math.round(0.71 * 1920) && moved.y === Math.round(0.22 * 1080), "the POI marker moves to the new screen coordinates");
+	expect(moved.x === Math.round(0.71 * 1920) && moved.y === Math.round(0.22 * 1080), "the HUD marker helper still moves a sprite when percents change");
 	expect(moved.x !== x0 || moved.y !== y0, "the POI marker coordinates changed after the camera turn");
 	expect(hud.hzsDirty === false, "moving the marker does not set hzsDirty or rebuild scanner cards");
+
+	for (const n of ["hzsHostDrawMarks", "hzsHostMkSlot", "hzsHostMkPaint"]) bindKeepNew(host, HOST, n);
+	host.Sprite = Sprite;
+	host.Point = Point;
+	host.TextField = TextField;
+	host.TextFormat = TextFormat;
+	host.TextFieldAutoSize = TextFieldAutoSize;
+	host.stage = { stageWidth: 1920, stageHeight: 1080 };
+	host.ScanMapMarkerHolder_mc = { localToGlobal(p) { return { x: p.x + 960, y: p.y + 540 }; } };
+	host.addChild = function (c) { c.parent = host; return c; };
+	host.hzsHostMkI = null;
+	host.hzsHostMkT = null;
+	host.hzsHostMkK = [];
+	host.hzsHostMarksOn = true;
+	host.isMenuClosing = false;
+	host.hzsHostDrawN = 0;
+	host.hzsHostXMin = -1;
+	host.hzsHostXMax = -1;
+	host.hzsHostFD = live;
+	host.hzsHostDrawMarks();
+	const hostSlot = host.hzsHostMkI.getChildAt(0);
+	const hostX0 = hostSlot.x;
+	live.aScannableMarkers[0].fScreenXPct = 0.33;
+	live.aScannableMarkers[0].fScreenYPct = 0.44;
+	host.hzsHostDrawMarks();
+	expect(hostSlot.x === Math.round((0.33 - 0.5) * 1920 + 960) && hostSlot.y === Math.round((0.44 - 0.5) * 1080 + 540), "the scanner movie moves the POI marker from the live freq payload");
+	expect(hostSlot.x !== hostX0, "the scanner-movie marker coordinates changed after the camera turn");
+	expect(host.hzsHostMkK[0] === host.hzsHostMkK[0] && host.hzsHostMkI.getChildAt(0) === hostSlot, "a move-only frame reuses the existing marker sprite");
 
 	const rng = "RANGE " + String(hud.hzsFD.iScanDistance).toUpperCase();
 	expect(rng.indexOf("21") >= 0, "RANGE reads the motion distance");

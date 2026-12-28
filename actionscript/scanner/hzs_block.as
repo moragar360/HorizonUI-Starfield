@@ -450,6 +450,15 @@
       {
          return this.hzsScanOn && !this.hzsHostLive;
       }
+      // Purpose: POI markers are drawn on MonocleMenu. The HUD owns the settings, so the DLL
+      // reads this flag on HUD AdvanceFrame and copies it to the scanner movie.
+      // Inputs: cached ScanShowWorldTags and ScanWorldMarkers. Outputs: true when markers should draw.
+      // Author: Moragar. Last modified: 2026-12-27.
+      public function hzsWorldMarksOn() : Boolean
+      {
+         try { return this.hzsOn("ScanShowWorldTags") && this.hzsOn("ScanWorldMarkers"); }
+         catch(eMk:Error) { return true; }
+      }
       // Purpose: apply one scanner-movie bridge pack. Compass and environment stay live on this HUD movie.
       // Monocle card lines are applied only when that line changed. Marker percents and scan distance
       // arrive on hzHudScanMotion, so a camera turn does not dirty the scanner.
@@ -1257,7 +1266,9 @@
             try { this.hzsDrawAll(ev); all = true; } catch(e2:Error) { }   // a throw keeps the old second check
          }
          if(!all) { try { this.hzsDrawCompassIfMoved(); } catch(e3:Error) { } }
-         try { this.hzsDrawMarks(); } catch(e4:Error) { }
+         // POI markers are drawn on MonocleMenu. HUDMenu AdvanceFrame can stall while the
+         // scanner is open, so a HUD marker sprite would stay glued to its last screen point.
+         try { if(this.hzsP != null && this.hzsP.Marks != null) { this.hzsP.Marks.visible = false; } } catch(e4:Error) { }
          try { this.hzsDrawRet(); } catch(e5:Error) { }
          if(now - this.hzsFlashT < 2100) { try { this.hzsDrawPanel("Bioscan"); this.hzsPlace(); } catch(e6:Error) { } }
          // v0.41.0 SHOW RESOURCES pulse (r2, NIT-5): redrawn at 10 Hz, plus once when it has faded out (the clear frame)

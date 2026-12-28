@@ -2031,6 +2031,7 @@ namespace HZ
 	void ScanHostResend();
 	void ScanPackOpenReset();
 	void ScanPackOpenLog(int a_hud);
+	void ScanMotCloseLog();
 	std::atomic<bool> g_scanPackHave{false};
 
 	// Purpose: HUDMenu hz41DllScan from the HUD AdvanceFrame only.
@@ -2065,6 +2066,7 @@ namespace HZ
 		} else if (g_pushOpenHud) {
 			// The open ended. If the HUD never accepted a pack, this is the one line for that open.
 			ScanPackOpenLog(0);
+			ScanMotCloseLog();
 			g_scanPackHave.store(false, std::memory_order_release);
 		}
 		g_pushOpenHud = open;
@@ -2092,6 +2094,14 @@ namespace HZ
 	std::atomic<int>  g_scanHostMotRevPub{-1};
 	std::atomic<bool> g_scanHostMotHave{false};
 	std::atomic<bool> g_scanHostMotNeedPush{false};
+	std::atomic<int> g_scanPullN{0};
+	std::atomic<int> g_scanMotPullN{0};
+	std::atomic<int> g_scanMotPushN{0};
+	std::atomic<int> g_scanHudMotN{0};
+	std::atomic<bool> g_scanMotCloseLogged{false};
+	std::atomic<int> g_scanMarksOn{1};
+	std::atomic<int> g_scanMarksSent{-1};
+	std::string g_scanHostDiag;
 
 	// Purpose: read hzsHostRev from a Scaleform Invoke result.
 	// Starfield's Scaleform AS3 VM returns an AS3 int as VT_Int. IsNumber() is true only for VT_Number,
@@ -2152,6 +2162,31 @@ namespace HZ
 		g_scanHostMotRevPub.store(-1, std::memory_order_release);
 		g_scanHostMotHave.store(false, std::memory_order_release);
 		g_scanHostMotNeedPush.store(false, std::memory_order_release);
+		g_scanMarksSent.store(-1, std::memory_order_release);
+		// Keep the last host diag. Movie clear can run before the close line.
+	}
+
+	// Purpose: write one scanner-close line from counters kept in memory during the scan.
+	// Inputs: host diag cached on the last scanner AdvanceFrame, plus C++ pull and push counts.
+	// Outputs: one HorizonUI.log line. No per-frame log. Author: Moragar. Last modified: 2026-12-27.
+	void ScanMotCloseLog()
+	{
+		if (g_scanMotCloseLogged.exchange(true, std::memory_order_acq_rel)) return;
+		std::string diag;
+		{
+			std::lock_guard<std::mutex> lock(g_scanHostMu);
+			diag = g_scanHostDiag;
+		}
+		const auto now = GetTickCount64();
+		const auto lastHud = g_lastHudPollMs.load(std::memory_order_relaxed);
+		const auto hudAge = lastHud && now >= lastHud ? now - lastHud : 0;
+		REX::INFO("scanner: motion close host={} pulls={} motPulls={} motPush={} hudMot={} hudAge={}",
+			diag.empty() ? "-" : diag,
+			g_scanPullN.load(std::memory_order_relaxed),
+			g_scanMotPullN.load(std::memory_order_relaxed),
+			g_scanMotPushN.load(std::memory_order_relaxed),
+			g_scanHudMotN.load(std::memory_order_relaxed),
+			hudAge);
 	}
 
 	// Purpose: start a new scanner open with a quiet pack log.
@@ -2160,6 +2195,16 @@ namespace HZ
 	// Author: Moragar. Last modified: 2026-12-20.
 	void ScanPackOpenReset()
 	{
+		g_scanMotCloseLogged.store(false, std::memory_order_release);
+		g_scanPullN.store(0, std::memory_order_relaxed);
+		g_scanMotPullN.store(0, std::memory_order_relaxed);
+		g_scanMotPushN.store(0, std::memory_order_relaxed);
+		g_scanHudMotN.store(0, std::memory_order_relaxed);
+		g_scanMarksSent.store(-1, std::memory_order_release);
+		{
+			std::lock_guard<std::mutex> lock(g_scanHostMu);
+			g_scanHostDiag.clear();
+		}
 		g_scanPackLogged.store(false, std::memory_order_release);
 		g_scanPackHave.store(false, std::memory_order_release);
 		g_scanPackLen.store(0, std::memory_order_release);
@@ -2178,6 +2223,19 @@ namespace HZ
 		g_scanHostMotNeedPush.store(!g_scanHostMotion.empty(), std::memory_order_release);
 	}
 
+	// Purpose: cache the host close snapshot. Called on the first scanner pull and when motion is copied.
+	// Inputs: the live MonocleMenu document. Outputs: g_scanHostDiag. No log.
+	// Author: Moragar. Last modified: 2026-12-27.
+	void ScanHostDiagCache(RE::IMenu* a_menu)
+	{
+		if (!a_menu || !a_menu->menuObj.HasMember("hzsHostDiag")) return;
+		GValue diag;
+		if (a_menu->menuObj.Invoke("hzsHostDiag", &diag, nullptr, 0) && diag.IsString() && diag.GetString()) {
+			std::lock_guard<std::mutex> lock(g_scanHostMu);
+			g_scanHostDiag = diag.GetString();
+		}
+	}
+
 	// Purpose: read the thin scanner host snapshot. Runs only on MonocleMenu AdvanceFrame.
 	// Inputs: the live MonocleMenu document. Outputs: g_scanHostPack when the content revision changed,
 	// and g_scanHostMotion when the motion revision changed.
@@ -2189,6 +2247,24 @@ namespace HZ
 		auto menu = ui->GetMenu("MonocleMenu");
 		if (!menu || !menu->menuObj.IsObject()) return;
 		if (!menu->uiMovie || menu->uiMovie->asMovieRoot.get() != g_scanRoot.load(std::memory_order_acquire)) return;
+		g_scanPullN.fetch_add(1, std::memory_order_relaxed);
+		{
+			bool needDiag = false;
+			{
+				std::lock_guard<std::mutex> lock(g_scanHostMu);
+				needDiag = g_scanHostDiag.empty();
+			}
+			// Refresh about twice a second so the close line has a recent tick count
+			// without an extra Invoke on every scanner frame.
+			if (needDiag || (g_scanPullN.load(std::memory_order_relaxed) % 30) == 0)
+				ScanHostDiagCache(menu.get());
+		}
+		const int marksOn = g_scanMarksOn.load(std::memory_order_acquire);
+		if (marksOn != g_scanMarksSent.load(std::memory_order_acquire) && menu->menuObj.HasMember("hzsHostSetMarks")) {
+			GValue arg(marksOn != 0);
+			if (menu->menuObj.Invoke("hzsHostSetMarks", nullptr, &arg, 1))
+				g_scanMarksSent.store(marksOn, std::memory_order_release);
+		}
 		if (!menu->menuObj.HasMember("hzsHostPack")) return;
 		GValue rev;
 		int nowRev = -1;
@@ -2222,6 +2298,7 @@ namespace HZ
 		if (menu->menuObj.Invoke("hzsHostMotRev", &motRev, nullptr, 0))
 			nowMot = ScanHostRevOf(motRev);
 		if (nowMot >= 0 && nowMot == g_scanHostMotRevPub.load(std::memory_order_acquire) && g_scanHostMotHave.load(std::memory_order_acquire)) return;
+		g_scanMotPullN.fetch_add(1, std::memory_order_relaxed);
 		GValue motion;
 		if (!menu->menuObj.Invoke("hzsHostMotion", &motion, nullptr, 0) || !motion.IsString() || !motion.GetString()) return;
 		const std::string motSnap = motion.GetString();
@@ -2233,6 +2310,7 @@ namespace HZ
 			g_scanHostMotHave.store(true, std::memory_order_release);
 			g_scanHostMotNeedPush.store(g_scanHostMotRev != g_scanHostMotSent, std::memory_order_release);
 		}
+		ScanHostDiagCache(menu.get());
 	}
 
 	// Purpose: push the last host pack to the HUD scanner layer. Runs only on HUD AdvanceFrame.
@@ -2292,6 +2370,8 @@ namespace HZ
 			GValue arg(motion.c_str());
 			GValue applied;
 			if (hud->menuObj.Invoke("hzHudScanMotion", &applied, &arg, 1) && applied.IsBoolean() && applied.GetBoolean()) {
+				g_scanMotPushN.fetch_add(1, std::memory_order_relaxed);
+				g_scanHudMotN.fetch_add(1, std::memory_order_relaxed);
 				std::lock_guard<std::mutex> lock(g_scanHostMu);
 				if (g_scanHostMotRev == rev) g_scanHostMotSent = rev;
 				g_scanHostMotNeedPush.store(g_scanHostMotRev != g_scanHostMotSent && !g_scanHostMotion.empty(), std::memory_order_release);
@@ -2314,6 +2394,7 @@ namespace HZ
 			ok = msg->menuObj.Invoke("hzcDllScan", nullptr, &arg, 1);
 		if (t0) HzPerfNote(hzperf::kScanPush, t0);
 		ScanPushLog(open, ok, false);
+		if (!open && g_pushOpenMsg) ScanMotCloseLog();
 		g_pushOpenMsg = open;
 	}
 
@@ -6552,6 +6633,15 @@ namespace HZ
 			ScanPushHud(uiPub, now);
 		try { ScanHostPush(); } catch (...) {}
 		try { ScanHostMotionPush(); } catch (...) {}
+		try {
+			if (auto uiMarks = RE::UI::GetSingleton(); uiMarks && uiMarks->IsMenuOpen("MonocleMenu")) {
+				if (auto hud = MenuLive(uiMarks, "HUDMenu", "hzsWorldMarksOn"); hud && hud->menuObj.HasMember("hzsWorldMarksOn")) {
+					GValue on;
+					if (hud->menuObj.Invoke("hzsWorldMarksOn", &on, nullptr, 0) && on.IsBoolean())
+						g_scanMarksOn.store(on.GetBoolean() ? 1 : 0, std::memory_order_release);
+				}
+			}
+		} catch (...) {}
 		try { PublishCrossName(); } catch (...) {}
 		if (g_mlHudReadyReq.exchange(false))
 			MsglogOnHudReady();
