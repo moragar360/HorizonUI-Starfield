@@ -186,6 +186,7 @@ expect(cpp.indexOf("relFn(holder + 1)") >= 0 && cpp.indexOf("relFn(holder);") < 
 		hzPqList: [], hzPqChain: [], hzPqBodyKind: 0, hzPqBodyId: 0, hzPqStationId: 0, hzPqBodyName: "", hzPqRaw: "",
 		hzPqSig: "", hzPqLive: false, hzPpKind: "planet", hzPpBodyType: 6, hzQW: 460, hzL10nUsed: "en",
 		hzPqSnapTrackId: 0, hzPqSnapTrackSeen: false, hzPqSnapTrackFresh: false,
+		hzQActiveId: 0, hzPqDbg: "", hz27QList: [],
 		hzQName: "", hzQObjStr: "", hzQDistStr: "", hz27ActOff: false, hzPlanTitle: null, HZ_ACCENT: 0x7FDBFF,
 		hzQPlanetHdr: field(), hzPqHdrName: field(), hzPqHdrCount: field(),
 		hzPqTrackName: field(), hzPqTrackDist: field(), hzPqTrackObj: field(), hzPqOffBadge: field(),
@@ -207,7 +208,7 @@ expect(cpp.indexOf("relFn(holder + 1)") >= 0 && cpp.indexOf("relFn(holder);") < 
 		hzPqDrawOffBadge: function (x, y, w, h, label) { this.hzPqOffBadge.visible = true; this.hzPqOffBadge.text = label != null && String(label).length > 0 ? String(label) : "OFF PLANET"; },
 		hzTxtTop: function () {}
 	};
-	["hzPqInternalTitle", "hzPqParse", "hzPqDestLabel", "hzPqPickTracked", "hzPqPinObj", "hzPqCatOn", "hzPqOnBody", "hzPqMatchId", "hzPqHideFields", "hzPqHidePlanet", "hzPqPoiText", "hzPqSync"].forEach(function (name) { bind(host, name); });
+	["hzPqInternalTitle", "hzPqParse", "hzPqDestLabel", "hzPqRowForLive", "hzPqPinTitle", "hzPqPinDest", "hzPqPickTracked", "hzPqPinObj", "hzPqCatOn", "hzPqOnBody", "hzPqMatchId", "hzPqHideFields", "hzPqHidePlanet", "hzPqPoiText", "hzPqSync"].forEach(function (name) { bind(host, name); });
 	function visibleRows() {
 		const rows = [];
 		for (let i = 0; i < host.hzPqTitle.length; i++) if (host.hzPqTitle[i].visible) rows.push(String(host.hzPqTitle[i].text));
@@ -253,7 +254,8 @@ expect(cpp.indexOf("relFn(holder + 1)") >= 0 && cpp.indexOf("relFn(holder);") < 
 	host.hzPqSync();
 	expect(host.hzPqTrackName.text === "A LEGACY FORGED", "a new snapshot tracked id updates the pin even when the provider title is still the previous quest");
 	expect(host.hzPqOffBadge.visible === true && host.hzPqOffBadge.text === "AKILA", "a resolved off-world objective shows the destination planet");
-	host.hzQName = "A Legacy Forged";
+	host.hzQName = "Into the Unknown";
+	host.hzQObjStr = "Find the artifact";
 	host.hzPqParse(destSnap.replace("3|0|1|0|A Legacy Forged", "3|0|0|0|A Legacy Forged").replace("1|0|0|1|Into the Unknown", "1|0|1|1|Into the Unknown"));
 	host.hz27ActOff = false;
 	host.hzPqSync();

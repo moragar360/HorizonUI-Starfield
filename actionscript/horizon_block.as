@@ -119,6 +119,9 @@
       private var hzPqSnapTrackSeen:Boolean = false;
       // True after the snapshot tracked id changes, until the provider title names that quest.
       private var hzPqSnapTrackFresh:Boolean = false;
+      private var hzQActiveId:int = 0;
+      private var hzPqDbg:String = "";
+      private var hzPqLiveTitle:String = "";
       private var hzPqBodyKind:int = 0;
       private var hzPqBodyId:int = 0;
       private var hzPqStationId:int = 0;
@@ -3726,6 +3729,7 @@
                   if(q.sName)
                   {
                      name = String(q.sName);
+                     this.hzQActiveId = q.uID != null ? int(q.uID) : 0;
                      break;
                   }
                }
@@ -16857,6 +16861,64 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          return u.indexOf("WRAPPER FOR ") == 0 || u.indexOf("MISC POINTER") == 0 || u.indexOf("COMPANION -") == 0;
       }
 
+      // Purpose: snapshot row for the live provider quest. Name match first, then form id.
+      private function hzPqRowForLive() : Object
+      {
+         var want:String = this.hzQName != null ? String(this.hzQName).toUpperCase() : "";
+         var wantOk:Boolean = want.length > 0 && !this.hzPqInternalTitle(this.hzQName);
+         var i:int = 0;
+         while(i < this.hzPqList.length)
+         {
+            var q:Object = this.hzPqList[i];
+            i++;
+            if(q == null) { continue; }
+            if(wantOk && String(q.name).toUpperCase() == want) { return q; }
+            if(this.hzQActiveId != 0 && int(q.id) == this.hzQActiveId) { return q; }
+         }
+         return null;
+      }
+
+      // Purpose: player-facing card title. The live Mission Log / HUD provider title wins.
+      // A snapshot name that is only a copy of the objective is not used as the title.
+      private function hzPqPinTitle(tracked:Object) : String
+      {
+         // Pick already chose the live provider title or the newer snapshot title.
+         // Draw that resolved name. A name that is only a copy of the objective is not a title.
+         if(tracked != null && !this.hzPqInternalTitle(tracked.name))
+         {
+            var snapName:String = String(tracked.name);
+            var snapObj:String = tracked.obj != null ? String(tracked.obj) : "";
+            if(!(snapObj.length > 0 && snapName.toUpperCase() == snapObj.toUpperCase() && int(tracked.group) != 2)) { return snapName; }
+         }
+         if(!this.hzPqInternalTitle(this.hzQName)) { return String(this.hzQName); }
+         return "";
+      }
+
+      // Purpose: destination badge. Planet or place when known. SHIP only when the live
+      // objective marker is a ship. OFF PLANET is applied by the caller when this is empty.
+      private function hzPqPinDest(tracked:Object) : String
+      {
+         var lab:String = this.hzPqDestLabel(tracked);
+         if(lab.length > 0) { return lab; }
+         try
+         {
+            var mk:Object = this.hz27PickMain(this.hz27QList);
+            if(mk != null)
+            {
+               var mt:uint = uint(mk.uiMarkerIconType);
+               if(mt == MapMarkerUtils.MIT_MARKER_SHIP_PARKED || mt == MapMarkerUtils.MIT_MARKER_VEHICLE) { return "SHIP"; }
+            }
+         }
+         catch(shipErr:Error) { }
+         return "";
+      }
+
+      // Purpose: one diagnosis line for the pinned quest. Called only after a snapshot push.
+      public function hzPqDebug() : String
+      {
+         return this.hzPqDbg != null ? this.hzPqDbg : "";
+      }
+
       private function hzPqPickTracked() : Object
       {
          var named:Object = null;
@@ -16872,17 +16934,29 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(wantOk && named == null && String(q.name).toUpperCase() == want) { named = q; }
             if(q.tracked === true) { last = q; }
          }
-         // A new snapshot tracked id is the confirmed activation. The provider title
-         // can still name the previous quest on the second activation, and following
-         // that stale title left the HUD card unchanged.
          var snapId:int = last != null ? int(last.id) : 0;
-         if(this.hzPqSnapTrackSeen && snapId != this.hzPqSnapTrackId) { this.hzPqSnapTrackFresh = true; }
+         var snapChanged:Boolean = this.hzPqSnapTrackSeen && snapId != 0 && snapId != this.hzPqSnapTrackId;
+         var providerChanged:Boolean = wantOk && want != this.hzPqLiveTitle;
          this.hzPqSnapTrackSeen = true;
          this.hzPqSnapTrackId = snapId;
-         if(last != null && wantOk && String(last.name).toUpperCase() == want) { this.hzPqSnapTrackFresh = false; }
-         if(this.hzPqSnapTrackFresh && last != null) { return last; }
+         if(wantOk) { this.hzPqLiveTitle = want; }
+         // A provider title change is the Mission Log activation. Follow it even when
+         // the snapshot tracked bit is still the previous quest.
+         // A snapshot tracked-id change with an unchanged provider title is the case
+         // where the provider has not caught up yet.
+         if(wantOk && (!snapChanged || providerChanged))
+         {
+            var liveRow:Object = named != null ? named : this.hzPqRowForLive();
+            var liveObj:String = this.hzQObjStr != null ? String(this.hzQObjStr) : "";
+            if(liveRow != null)
+            {
+               return {id:int(liveRow.id), group:int(liveRow.group), tracked:true, local:liveRow.local === true, name:String(this.hzQName), obj:liveObj.length > 0 ? liveObj : String(liveRow.obj != null ? liveRow.obj : ""), poi:liveRow.poi != null ? String(liveRow.poi) : "", locs:liveRow.locs != null ? liveRow.locs : [], destPlace:liveRow.destPlace != null ? String(liveRow.destPlace) : "", destBody:liveRow.destBody != null ? String(liveRow.destBody) : "", destSystem:liveRow.destSystem != null ? String(liveRow.destSystem) : ""};
+            }
+            return {id:this.hzQActiveId, group:0, tracked:true, local:this.hz27ActOff !== true, name:String(this.hzQName), obj:liveObj, poi:"", locs:[], destPlace:"", destBody:"", destSystem:""};
+         }
+         if(snapChanged && last != null && this.hzPqPinTitle(last).length > 0) { return last; }
          if(named != null) { return named; }
-         if(last != null) { return last; }
+         if(last != null && this.hzPqPinTitle(last).length > 0) { return last; }
          // The provider title is the live tracked quest even when the snapshot has not listed it yet.
          // A wrapper title is not shown. The snapshot objective is the player-facing line when present.
          if(wantOk)
@@ -16891,7 +16965,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          }
          if(this.hzQObjStr != null && !this.hzPqInternalTitle(this.hzQObjStr))
          {
-            return {id:0, group:2, tracked:true, local:this.hz27ActOff !== true, name:String(this.hzQObjStr), obj:String(this.hzQObjStr), poi:"", locs:[]};
+            // Keep the objective on the objective line. Do not also publish it as the title.
+            return {id:0, group:2, tracked:true, local:this.hz27ActOff !== true, name:"", obj:String(this.hzQObjStr), poi:"", locs:[]};
          }
          // Snapshot tracked bit with no provider title still pins the quest.
          // A local tracked row is otherwise easy to lose among the planet sections.
@@ -17158,6 +17233,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          // Count first. Unchanged compass ticks must not allocate a new local array.
          var localN:int = 0;
          var tracked:Object = this.hzPqPickTracked();
+         this.hzPqDbg = "live=" + (this.hzQName != null ? String(this.hzQName) : "") + " liveId=" + String(this.hzQActiveId) + " liveObj=" + (this.hzQObjStr != null ? String(this.hzQObjStr) : "") + " pin=" + (tracked != null ? String(tracked.name) : "") + " pinId=" + (tracked != null ? String(tracked.id) : "0") + " pinObj=" + (tracked != null && tracked.obj != null ? String(tracked.obj) : "") + " dest=" + this.hzPqPinDest(tracked) + " snapTrack=" + String(this.hzPqSnapTrackId);
          var firstLocal:Object = null;
          var i:int = 0;
          while(i < this.hzPqList.length)
@@ -17224,11 +17300,12 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hz34C("Quests"))
          {
             var focus:Object = tracked != null ? tracked : firstLocal;
-            var line:String = focus != null ? this.hzUC(String(focus.name)) : "";
+            var pinTitleC:String = this.hzPqPinTitle(focus);
+            var line:String = pinTitleC.length > 0 ? this.hzUC(pinTitleC) : "";
             var sub:String = this.hzPqPinObj(focus);
             if(off)
             {
-               var destC:String = this.hzPqDestLabel(tracked);
+               var destC:String = this.hzPqPinDest(tracked);
                var pillC:String = destC.length > 0 ? this.hzUC(destC) : this.hzL("hud.hud_label.off_planet", "OFF PLANET");
                sub = sub.length > 0 ? pillC + "  " + sub : pillC;
             }
@@ -17332,12 +17409,13 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             // The current planet is already the card title. A second planet badge
             // overlaps the pinned title and the distance. OFF PLANET stays.
             var pinBadge:Boolean = off;
-            this.hzFitText(this.hzPqTrackName, this.hzUC(String(tracked.name)), pinBadge ? w - 176 : w - 168);
+            var pinTitle:String = this.hzPqPinTitle(tracked);
+            this.hzFitText(this.hzPqTrackName, this.hzUC(pinTitle), pinBadge ? w - 176 : w - 168);
             this.hzPqPlace(this.hzPqTrackName, 26, y + 8, pinBadge ? w - 176 : w - 168);
             if(off)
             {
                this.hzPqTrackDist.visible = false;
-               var destLab:String = this.hzPqDestLabel(tracked);
+               var destLab:String = this.hzPqPinDest(tracked);
                this.hzPqDrawOffBadge(12, y, w - 24, boxH, destLab.length > 0 ? this.hzUC(destLab) : null);
             }
             else
@@ -17489,16 +17567,14 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var qlErr:Boolean = false;
          var name:String = this.hzQName != null ? this.hzQName : "";
          var obj:String = this.hzQObjStr != null ? this.hzQObjStr : "";
-         // Simple mode uses the same player-facing pin as Detailed. A wrapper title is replaced
-         // by the snapshot activity name, or by the live objective when the snapshot has none.
-         if(this.hzPqInternalTitle(name))
-         {
-            var pin:Object = this.hzPqPickTracked();
-            if(pin != null && !this.hzPqInternalTitle(pin.name)) { name = String(pin.name); }
-            else if(!this.hzPqInternalTitle(obj)) { name = obj; }
-            else { name = ""; }
-         }
-         var title:String = name.length > 0 ? name : (obj.length > 0 && !this.hzPqInternalTitle(obj) ? obj : "No active objective");
+         // Simple mode uses the same resolved pin as Detailed, including a snapshot
+         // activation that arrived before the provider title. The live objective is
+         // never copied into the title when a real mission title is available.
+         var pin:Object = this.hzPqPickTracked();
+         var pinTitleClassic:String = this.hzPqPinTitle(pin);
+         if(pinTitleClassic.length > 0) { name = pinTitleClassic; }
+         else if(this.hzPqInternalTitle(name)) { name = ""; }
+         var title:String = name.length > 0 ? name : "No active objective";
          var sub:String = name.length > 0 ? obj : "";
          var dist:String = this.hzQDistStr != null ? this.hzQDistStr : "";
          if(this.hzQ19T)
@@ -17511,8 +17587,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var snapPoi:Boolean = snapPin != null && snapPin.poi != null && String(snapPin.poi).length > 0;
             if(snapPin != null && (snapLocs || snapPoi)) { offL = snapPin.local !== true && this.hzQ19L != null; }
             // Classic card: a resolved objective planet replaces the generic OFF PLANET tag.
-            var destClassic:String = this.hzPqDestLabel(snapPin);
+            var destClassic:String = this.hzPqPinDest(snapPin);
             if(offL && destClassic.length > 0) { dist = this.hzUC(destClassic); }
+            else if(offL && destClassic.length == 0) { dist = this.hzL("hud.hud_label.off_planet", "OFF PLANET"); }
             var tsL:Number = Math.max(0.8,Math.min(1.3,this.hzTextScale));
             this.hzQOffDy = offL ? Math.round(11 * tsL) + 4 : 0;
             if(this.hzQ19L) { this.hzQ19L.visible = offL; if(offL && this.hzQ19L.text != dist) { this.hzQ19L.text = dist; } }

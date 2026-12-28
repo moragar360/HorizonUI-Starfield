@@ -156,6 +156,9 @@ namespace hzpq
 			bool trackedOff = false;
 			bool trackedLocal = false;
 			std::string trackedName;
+			std::uint32_t trackedId = 0;
+			std::string trackedObj;
+			std::string trackedDest;
 			const char* skip = nullptr;
 		};
 
@@ -1240,9 +1243,15 @@ namespace hzpq
 					a_snap.trackedOff = true;
 					a_snap.trackedName = row.name;
 					a_snap.trackedLocal = false;
+					a_snap.trackedId = row.id;
+					a_snap.trackedObj = row.objective;
+					a_snap.trackedDest = !row.destBody.empty() ? row.destBody : row.destPlace;
 				} else if (row.tracked && a_snap.trackedName.empty()) {
 					a_snap.trackedName = row.name;
 					a_snap.trackedLocal = row.local;
+					a_snap.trackedId = row.id;
+					a_snap.trackedObj = row.objective;
+					a_snap.trackedDest = !row.destBody.empty() ? row.destBody : row.destPlace;
 				}
 				if (!row.local && !row.tracked) continue;
 				// HUD card stays capped. Mission Log already copied this row, so the
@@ -1424,6 +1433,13 @@ namespace hzpq
 			line += " tracked=";
 			line += snap.trackedName;
 			line += snap.trackedLocal ? " local=1" : " local=0";
+			// Temporary activation diagnosis. One line when the tracked summary changes.
+			line += " id=";
+			line += std::to_string(snap.trackedId);
+			line += " obj=";
+			line += snap.trackedObj;
+			line += " dest=";
+			line += snap.trackedDest.empty() ? "-" : snap.trackedDest;
 		}
 		if (snap.skip) {
 			line += " note=";

@@ -41,9 +41,14 @@ expect(scrolled.length === first.length, "wheel scroll keeps the same number of 
 expect(scrolled[0] === first[0], "scroll moves the window without collapsing it to one row");
 
 expect(body.indexOf("if(!(listH >= 240))") >= 0, "a short measured viewport cannot collapse the list to one row");
-expect(body.indexOf("left.scrollRect = new Rectangle(0, 0, Number(g.leftW), Number(g.listH));") >= 0, "the list clip is reapplied after the rows are painted");
+expect(body.indexOf("left.mask = clipMask") >= 0, "the roster viewport uses a mask, matching Mission Log's unclipped hit targets");
+expect(body.indexOf("left.scrollRect") < 0, "the crew list does not use scrollRect");
 expect(body.indexOf("catch(rowErr:Error)") >= 0, "one bad row does not stop the rest of the roster");
+expect(body.indexOf("y += step") >= 0 && body.indexOf("while(left.numChildren > kidsBefore)") >= 0, "a failed row is removed and the next row still gets its own Y");
+expect(body.indexOf("box.scrollRect = new Rectangle(0, 0, well, well)") >= 0, "skill art is clipped to its well");
 expect(body.indexOf("var named:String = this.hzcrControlName(e.target)") >= 0, "pill and row hits follow the sealed event target");
+expect(body.indexOf("if(!this.hzcrPressSearch)") >= 0, "a normal pill or row click is left for the Mission Log CLICK path");
+expect(mission.indexOf("pill.addEventListener(MouseEvent.CLICK, this.hzmClickCat)") >= 0 && body.indexOf("fb.addEventListener(MouseEvent.CLICK, this.hzcrClickFilt)") >= 0, "Crew filter pills use the same CLICK activation as Mission Log");
 expect(body.indexOf("catch(clipErr:Error)") >= 0 && body.indexOf("catch(walkErr:Error)") >= 0, "a hit-test fault cannot freeze search or drop a pill");
 expect(body.indexOf("catch(searchErr:Error)") >= 0, "a search paint fault cannot escape hzcrSearchKey");
 expect(body.indexOf("sb.name = \"skf\" + sk") >= 0 && body.indexOf("SHIP COMBAT") >= 0, "Ship Combat is a sealed skill pill");

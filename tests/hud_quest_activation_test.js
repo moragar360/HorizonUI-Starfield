@@ -15,7 +15,10 @@ const encode = cpp.slice(cpp.indexOf("std::string Encode(const Snap& a_snap)"), 
 expect(encode.indexOf("q.destBody") >= 0 && encode.indexOf("q.destPlace") >= 0 && encode.indexOf("q.destSystem") >= 0, "HUD snapshot publishes the active objective destination");
 expect(cpp.indexOf("CollectTargetLocs") >= 0 && cpp.indexOf("not the player's current system") >= 0, "destination comes from the objective target walk");
 expect(as.indexOf("destBody:p.length > 9") >= 0 && as.indexOf("function hzPqDestLabel") >= 0, "HUD parses destination fields and labels the planet");
-expect(as.indexOf("hzPqSnapTrackFresh") >= 0 && as.indexOf("snapId != this.hzPqSnapTrackId") >= 0, "a changed snapshot tracked id refreshes the pin");
+expect(as.indexOf("function hzPqPinTitle") >= 0 && as.indexOf("providerChanged") >= 0, "the card title follows the live provider quest Mission Log shows");
+expect(as.indexOf("The live objective is never copied into the title") >= 0, "classic mode does not copy the objective into the title");
+expect(as.indexOf("function hzPqPinDest") >= 0 && as.indexOf("return \"SHIP\"") >= 0, "SHIP is used only for a live ship objective marker");
+expect(cpp.indexOf("a_snap.trackedObj") >= 0 && cpp.indexOf(" obj=") >= 0, "the snapshot log records the tracked objective separately from the title");
 expect(as.indexOf("this.hzQsOk = false") >= 0 && fnText(as, "hzPlanetQuests").body.indexOf("this.hzPqSig = \"\"") >= 0, "every snapshot push clears the classic and Detailed skip caches");
 expect(main.indexOf("DataMenu closed, snapshot marked dirty") >= 0 && cpp.indexOf("TESQuestEvent") >= 0, "activation still dirties the snapshot from the quest event and DataMenu close");
 expect(as.indexOf("OFF PLANET") >= 0, "unknown off-world destinations still fall back to OFF PLANET");

@@ -3809,7 +3809,7 @@ namespace HZ
 						const char* text = prof.GetString();
 						if (s_crewProf != text) {
 							s_crewProf = text;
-							if (s_crewProf.rfind("search=", 0) == 0 || s_crewProf.rfind("filter=", 0) == 0 || s_crewProf.rfind("view=", 0) == 0 || s_crewProf.rfind("select=", 0) == 0)
+							if (s_crewProf.rfind("search=", 0) == 0 || s_crewProf.rfind("filter=", 0) == 0 || s_crewProf.rfind("view=", 0) == 0 || s_crewProf.rfind("select=", 0) == 0 || s_crewProf.rfind("dbg=", 0) == 0 || s_crewProf.rfind("hit=", 0) == 0)
 								REX::INFO("crew: profile {}", s_crewProf);
 						}
 					}
@@ -7055,6 +7055,12 @@ namespace HZ
 					hzpq::NoteSent();
 					g_pqPushFailLogged = false;
 					REX::INFO("planet quests: push OK");
+					// Temporary pin diagnosis. Invoked only after a snapshot push, not every frame.
+					GValue pinDbg;
+					try {
+						if (HudInvoke("hzPqDebug", &pinDbg, nullptr, 0) && pinDbg.IsString() && pinDbg.GetString())
+							REX::INFO("planet quests: pin {}", pinDbg.GetString());
+					} catch (...) {}
 				} else if (!g_pqPushFailLogged) {
 					g_pqPushFailLogged = true;
 					REX::WARN("planet quests: push fail");

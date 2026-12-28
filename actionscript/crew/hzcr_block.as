@@ -6,6 +6,8 @@
       // Assign / Unassign open ShipCrewAssignMenu. No ENTER_FRAME, poll, or UI-thread file I/O.
       private static const HZCR_LRG:Boolean = __HZCR_LRG__;
       private static const HZCR_BUILD:String = "0.45.0";
+      // Temporary in-game diagnosis. Logs one line per list paint or click. No frame listener.
+      private static const HZCR_DEBUG:Boolean = true;
       private var hzcrOn:Boolean = false;
       private var hzcrRoot:Sprite = null;
       private var hzcrChrome:Sprite = null;
@@ -319,7 +321,9 @@
          this.hzcrListHost = new Sprite();
          this.hzcrDetailHost = new Sprite();
          this.hzcrListHost.mouseEnabled = false;
+         this.hzcrListHost.mouseChildren = true;
          this.hzcrDetailHost.mouseEnabled = false;
+         this.hzcrDetailHost.mouseChildren = true;
          this.hzcrRoot.addChild(this.hzcrChrome);
          this.hzcrRoot.addChild(this.hzcrListHost);
          this.hzcrRoot.addChild(this.hzcrDetailHost);
@@ -882,6 +886,7 @@
       // Purpose: skill-category filter. 0 shows every skill category.
       private function hzcrSetSkillFilt(next:int) : void
       {
+         var t0:int = getTimer();
          this.hzcrSearchRelease();
          this.hzcrSkillFilt = next;
          this.hzcrScroll = 0;
@@ -889,6 +894,7 @@
          this.hzcrPaintChrome();
          this.hzcrPaintList();
          this.hzcrPaintDetail();
+         this.hzcrNote("filter", t0);
       }
 
       // Purpose: choose a sort field. Clicking the same field reverses direction.
@@ -1054,10 +1060,11 @@
       {
          this.hzcrMouseActed = false;
          this.hzcrPtrDown = true;
-         // A hit-test fault must not skip the search release below. Mission Log
-         // releases typing on the press even when the target name is empty.
+         // Mission Log records the sealed event target on mouse down and does not redraw.
+         // The bounds walk stays only when Scaleform reports the stage or a parent.
          try { this.hzcrPressName = this.hzcrHitControl(e); }
          catch(hitErr:Error) { this.hzcrPressName = this.hzcrControlName(e != null ? e.target : null); }
+         if(HZCR_DEBUG) { this.hzcrProf = "hit=down name=" + this.hzcrPressName + " search=" + (this.hzcrSearchOn ? "1" : "0"); }
          this.hzcrPressSearch = this.hzcrSearchOn;
          if(!this.hzcrOn) { return; }
          if(this.hzcrPressName == "hzcrResize")
@@ -1071,7 +1078,8 @@
             // Paint the caret on the live box. Rebuilding it here was the Search miss.
             this.hzcrSearchOn = true;
             this.hzcrSearchRedraw = false;
-            this.hzcrMouseActed = true;
+            // Mission Log does not mark the press handled here. A lost search CLICK
+            // must not swallow the next pill or row CLICK.
             this.hzcrSearchSync();
             return;
          }
@@ -1101,9 +1109,8 @@
       }
 
       // Purpose: resolve the Horizon control under the pointer.
-      // Mission Log uses the sealed event target, and that path is reliable in game.
+      // Same order as Mission Log: walk the sealed event target's parents for a control name.
       // The bounds walk is only a fallback when Scaleform reports a parent or the stage.
-      // A walk fault must not drop the click or leave search capture stuck.
       private function hzcrHitControl(e:MouseEvent) : String
       {
          if(e == null) { return ""; }
@@ -1298,9 +1305,20 @@
             this.hzcrDraw();
             return;
          }
-         // Activate on mouse up so the first press works even when CLICK is lost.
-         // Search focus already happened on mouse down and must not rebuild the box.
+         // Mission Log activates a normal pill or row on CLICK. Mouse up activates only
+         // when the press began while Search owned the keyboard, because that press
+         // releases typing and the trailing CLICK can be lost.
          var upName:String = this.hzcrHitControl(e);
+         if(HZCR_DEBUG) { this.hzcrProf = "hit=up press=" + this.hzcrPressName + " up=" + upName; }
+         if(!this.hzcrPressSearch)
+         {
+            this.hzcrPressName = "";
+            this.hzcrPtrDown = false;
+            var dirtyIdle:int = this.hzcrDirty;
+            this.hzcrDirty = 0;
+            if(dirtyIdle != 0) { this.hzcrFlush(dirtyIdle); }
+            return;
+         }
          if(this.hzcrSortDismiss)
          {
             this.hzcrSortDismiss = false;
@@ -2250,6 +2268,9 @@
          this.hzcrRing(box.graphics, 0, 0, well, well, 3, this.hzcrEdge(), 0.85);
          box.x = x;
          box.y = y;
+         // SkillPatches bounds can extend past the well. Clip the glyph to the well so a
+         // row cannot paint its icon over the crew above or below it.
+         box.scrollRect = new Rectangle(0, 0, well, well);
          p.addChild(box);
          if(this.hzcrAttachSkillArt(box, sk, well))
          {
@@ -2722,7 +2743,17 @@
          water.mouseChildren = false;
          this.hzcrOrbit(water, Number(g.leftW), Number(g.listH));
          left.addChild(water);
-         left.scrollRect = new Rectangle(0, 0, Number(g.leftW), Number(g.listH));
+         // Mission Log draws only the visible window and does not use scrollRect.
+         // A mask clips the same viewport. Scaleform scrollRect left later rows
+         // hit-testable and, with nested skill clips, able to show through other rows.
+         var clipMask:Sprite = new Sprite();
+         clipMask.mouseEnabled = false;
+         clipMask.mouseChildren = false;
+         clipMask.graphics.beginFill(0x000000, 1);
+         clipMask.graphics.drawRect(0, 0, Number(g.leftW), Number(g.listH));
+         clipMask.graphics.endFill();
+         this.hzcrListHost.addChild(clipMask);
+         left.mask = clipMask;
          var nameW:Number = Number(g.leftW) * 0.22;
          var asgW:Number = Number(g.leftW) * 0.22;
          var colN:Sprite = this.hzcrBtn(left, 16, 6, nameW - 8, 22, 0x101820, 0.2, this.hzcrEdge(), 0.2);
@@ -2764,12 +2795,17 @@
          var y:Number = 32;
          var i:int = this.hzcrScroll;
          var drawn:int = 0;
+         var faults:int = 0;
+         var dbgRows:String = "";
          var selInk:uint = this.hzcrTextCol;
          while(i < this.hzcrView.length && drawn < this.hzcrRowsVis && y + rowH < Number(g.listH) - 8)
          {
             var row:Object = this.hzcrView[i];
-            // One bad skill clip must not stop the rows under it. The viewport still
-            // shows every row that fits, and the wheel moves that window by one row.
+            var kidsBefore:int = left.numChildren;
+            var step:Number = row != null && row.kind == "h" ? 32 : rowH;
+            // One bad skill clip must not stop the rows under it. A failed row is
+            // removed and Y still advances, otherwise the next crew is painted on
+            // top of the unfinished row.
             try
             {
             if(row.kind == "h")
@@ -2786,7 +2822,6 @@
                head.name = "grp" + gkey;
                this.hzcrSealHit(head);
                head.addEventListener(MouseEvent.CLICK, this.hzcrClickGroup);
-               y += 32;
             }
             else
             {
@@ -2846,16 +2881,31 @@
                card.name = "row" + i;
                this.hzcrSealHit(card);
                card.addEventListener(MouseEvent.CLICK, this.hzcrClickRow);
-               y += rowH;
-               drawn++;
             }
             }
-            catch(rowErr:Error) { }
+            catch(rowErr:Error)
+            {
+               while(left.numChildren > kidsBefore) { left.removeChildAt(left.numChildren - 1); }
+               faults++;
+            }
+            // Y advances even when the row faulted. Sharing one Y is what stacked
+            // later crew text and skill icons under the last readable row.
+            if(HZCR_DEBUG && row != null && row.kind != "h")
+            {
+               var who:String = row.c != null && row.c.sName != null ? String(row.c.sName) : "";
+               var slot:Sprite = left.getChildByName("row" + i) as Sprite;
+               dbgRows += " [" + i + " y=" + int(y) + " h=" + int(rowH) + " vis=" + (slot != null && slot.visible ? "1" : "0") + " a=" + (slot != null ? int(slot.alpha * 100) : 0) + " " + who + "]";
+            }
+            y += step;
+            if(row == null || row.kind != "h") { drawn++; }
             i++;
          }
-         // Scaleform can keep the clip from the previous paint after nested skill
-         // tints. Reapply the same viewport rectangle after the rows exist.
-         left.scrollRect = new Rectangle(0, 0, Number(g.leftW), Number(g.listH));
+         if(HZCR_DEBUG)
+         {
+            var selNow:Object = this.hzcrSelected();
+            var selName:String = selNow != null && selNow.sName != null ? String(selNow.sName) : "";
+            this.hzcrProf = "dbg=native=" + String(this.hzcrCrew != null ? this.hzcrCrew.length : 0) + " filtered=" + String(this.hzcrView != null ? this.hzcrView.length : 0) + " alloc=" + String(drawn) + " vis=" + String(drawn) + " faults=" + String(faults) + " sel=" + String(this.hzcrSel) + " " + selName + dbgRows;
+         }
       }
 
       private function hzcrPaintDetail() : void
