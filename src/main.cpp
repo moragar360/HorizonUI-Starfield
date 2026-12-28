@@ -1389,8 +1389,10 @@ namespace HZ
 	{
 		if (!kCrewMouseTrace) return;
 		if (!g_crewMenuLive.load(std::memory_order_relaxed)) return;
-		if (a_msg != WM_LBUTTONDOWN && a_msg != WM_LBUTTONUP) return;
-		const auto seq = a_msg == WM_LBUTTONDOWN ? g_crewMouseSeq.fetch_add(1, std::memory_order_acq_rel) + 1 : g_crewMouseSeq.load(std::memory_order_acquire);
+		if (a_msg != WM_LBUTTONDOWN && a_msg != WM_LBUTTONUP && a_msg != WM_LBUTTONDBLCLK) return;
+		// A double-click is a second press. Give it its own sequence so the ring shows it.
+		const bool press = a_msg == WM_LBUTTONDOWN || a_msg == WM_LBUTTONDBLCLK;
+		const auto seq = press ? g_crewMouseSeq.fetch_add(1, std::memory_order_acq_rel) + 1 : g_crewMouseSeq.load(std::memory_order_acquire);
 		// WM_LBUTTON* lParam is already client space. Do not call ScreenToClient.
 		const int x = static_cast<short>(LOWORD(a_lp));
 		const int y = static_cast<short>(HIWORD(a_lp));
@@ -1398,8 +1400,9 @@ namespace HZ
 		// Covering-menu name is published by NoteCoveringMenu on the UI thread.
 		// Do not read UI::menuStack here: WndProc can run while that array moves.
 		const char* top = g_coverName.load(std::memory_order_acquire);
+		const char* kind = a_msg == WM_LBUTTONDOWN ? "down" : (a_msg == WM_LBUTTONDBLCLK ? "dblclk" : "up");
 		char detail[96]{};
-		_snprintf_s(detail, _TRUNCATE, "%s client=%d,%d top=%s consumed=%d", a_msg == WM_LBUTTONDOWN ? "down" : "up", x, y, top && top[0] ? top : "-", a_consumed ? 1 : 0);
+		_snprintf_s(detail, _TRUNCATE, "%s client=%d,%d top=%s consumed=%d", kind, x, y, top && top[0] ? top : "-", a_consumed ? 1 : 0);
 		NoteCrewMouse("win", top, detail, x, y, a_consumed ? 1 : 0, 0, seq);
 	}
 
@@ -1597,7 +1600,7 @@ namespace HZ
 	LRESULT CALLBACK HzWndProc(HWND a_wnd, UINT a_msg, WPARAM a_wp, LPARAM a_lp)
 	{
 		// Record the Windows click before any swallow decision. This does not consume the message.
-		if (a_msg == WM_LBUTTONDOWN || a_msg == WM_LBUTTONUP) {
+		if (a_msg == WM_LBUTTONDOWN || a_msg == WM_LBUTTONUP || a_msg == WM_LBUTTONDBLCLK) {
 			const bool settingsSwallowNow = g_swallow.load();
 			try { NoteCrewWinMouse(a_wnd, a_msg, a_lp, settingsSwallowNow); } catch (...) {}
 		}

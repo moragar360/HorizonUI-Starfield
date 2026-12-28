@@ -1883,6 +1883,45 @@
          this.hzcrMuteKids(s);
       }
 
+      // Purpose: show a hover ring on one header pill without rebuilding chrome.
+      // The ring is created once with the pill. ROLL_OVER and ROLL_OUT only change
+      // its visibility, so hover adds no paint, timer, or frame listener.
+      // The ring stays mouse-disabled so the sealed pill keeps the click hit.
+      // Inputs: sealed pill and its drawn size. Outputs: none.
+      private function hzcrBindHover(s:Sprite, w:Number, h:Number) : void
+      {
+         if(s == null) { return; }
+         var hi:Sprite = new Sprite();
+         hi.name = "hzcrHover";
+         hi.mouseEnabled = false;
+         hi.mouseChildren = false;
+         hi.tabEnabled = false;
+         hi.visible = false;
+         hi.graphics.lineStyle(2, this.hzcrAccent, 1);
+         hi.graphics.drawRoundRect(1, 1, w - 2, h - 2, h - 2, h - 2);
+         s.addChild(hi);
+         s.addEventListener(MouseEvent.ROLL_OVER, this.hzcrHoverOn);
+         s.addEventListener(MouseEvent.ROLL_OUT, this.hzcrHoverOff);
+      }
+
+      // Purpose: reveal the pre-created hover ring. Does not redraw the pill.
+      private function hzcrHoverOn(e:MouseEvent) : void
+      {
+         var s:Sprite = e != null ? e.currentTarget as Sprite : null;
+         if(s == null) { return; }
+         var hi:* = s.getChildByName("hzcrHover");
+         if(hi != null) { hi.visible = true; }
+      }
+
+      // Purpose: hide the pre-created hover ring. Does not redraw the pill.
+      private function hzcrHoverOff(e:MouseEvent) : void
+      {
+         var s:Sprite = e != null ? e.currentTarget as Sprite : null;
+         if(s == null) { return; }
+         var hi:* = s.getChildByName("hzcrHover");
+         if(hi != null) { hi.visible = false; }
+      }
+
       private function hzcrClear(p:Sprite) : void
       {
          if(p == null) { return; }
@@ -2650,6 +2689,7 @@
             this.hzcrText(mb, String(modes[i]), 32, 7, 88, 12, this.hzcrTextCol, on);
             mb.name = "mode" + i;
             this.hzcrSealHit(mb);
+            this.hzcrBindHover(mb, 130, 32);
             mb.addEventListener(MouseEvent.CLICK, this.hzcrClickMode);
             this.hzcrModeBtns.push(mb);
             i++;
@@ -2674,6 +2714,7 @@
             this.hzcrText(chip, String(this.hzcrCountFilt(f)), 2, 1, 18, 10, this.hzcrMute, true);
             fb.name = "filt" + f;
             this.hzcrSealHit(fb);
+            this.hzcrBindHover(fb, fw, 26);
             fb.addEventListener(MouseEvent.CLICK, this.hzcrClickFilt);
             this.hzcrFiltBtns.push(fb);
             fx += fw + 8;
@@ -2694,6 +2735,7 @@
             this.hzcrText(schip, String(this.hzcrCountSkill(sk)), 2, 1, 16, 10, this.hzcrMute, true);
             sb.name = "skf" + sk;
             this.hzcrSealHit(sb);
+            this.hzcrBindHover(sb, sw, 26);
             sb.addEventListener(MouseEvent.CLICK, this.hzcrClickSkillFilt);
             sx += sw + 8;
             sk++;
@@ -3342,8 +3384,11 @@
       }
       private function hzcrClickClear(e:MouseEvent) : void
       {
+         // Stop the bubble before the acted-return. Mouse up already cleared the
+         // query, and the trailing CLICK would otherwise reach hzcrClickSearch
+         // and turn typing capture back on.
+         if(e != null) { e.stopPropagation(); }
          if(this.hzcrMouseActed) { this.hzcrMouseActed = false; return; }
-         e.stopPropagation();
          this.hzcrClearSearch();
       }
       private function hzcrClickReset(e:MouseEvent) : void

@@ -31,8 +31,8 @@ const MOVIES = [
 	{ file: "scopemenu_lrg.swf", className: "ScopeMenu", need: [] },
 	{ file: "missionmenu.swf", className: "MissionMenu", need: ["function hzmGlass", "hzmActivatePress", "HZM_BUILD", "private var hzmPanel"] },
 	{ file: "missionmenu_lrg.swf", className: "MissionMenu", need: ["function hzmGlass", "hzmActivatePress", "HZM_BUILD", "private var hzmPanel"] },
-	{ file: "shipcrewmenu.swf", className: "ShipCrewMenu", need: ["function hzcrGlass", "hzcrActivatePress", "HZCR_BUILD", "private var hzcrPanel"] },
-	{ file: "shipcrewmenu_lrg.swf", className: "ShipCrewMenu", need: ["function hzcrGlass", "hzcrActivatePress", "HZCR_BUILD", "private var hzcrPanel"] },
+	{ file: "shipcrewmenu.swf", className: "ShipCrewMenu", need: ["function hzcrGlass", "hzcrActivatePress", "HZCR_BUILD", "private var hzcrPanel", "hzcrBindHover"] },
+	{ file: "shipcrewmenu_lrg.swf", className: "ShipCrewMenu", need: ["function hzcrGlass", "hzcrActivatePress", "HZCR_BUILD", "private var hzcrPanel", "hzcrBindHover"] },
 	{ file: "shipcrewassignmenu.swf", className: "ShipCrewAssignMenu", need: ["hzcaConfirmBtn"] },
 	{ file: "shipcrewassignmenu_lrg.swf", className: "ShipCrewAssignMenu", need: ["hzcaConfirmBtn"] }
 ];
