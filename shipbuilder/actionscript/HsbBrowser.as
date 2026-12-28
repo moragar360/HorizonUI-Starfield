@@ -180,6 +180,9 @@ package
       private var leaves:Array;
       private var scroll:int = 0;
       private var open:Object;
+      // Search groups keep their own closed flags. A close during Find must not
+      // change the tab list, and a close on the tab list must not hide a match.
+      private var findShut:Object;
       private var grid:Boolean = false;
       private var findText:String = "";
       private var findOn:Boolean = false;
@@ -533,6 +536,7 @@ package
          this.shownRows = [];
          this.leaves = [];
          this.open = {};
+         this.findShut = {};
          this.boxW = builtWidth(param1.lrg);
          this.boxH = 846;
       }
@@ -1130,42 +1134,42 @@ package
          return this.upgrade ? this.open[param1] != true : this.open[param1] == true;
       }
 
-      // Purpose: whether a search group is open. A match has to be in view, so an
-      //    unset flag starts the group open. After the player closes it, the flag
-      //    is the closed value for that group and the group stays closed until the
-      //    next press. Maker, type, tag and moved-here groups close on false.
-      //    Unsorted, From, and category search groups close on true.
-      // Inputs: the group key. Outputs: true when the search list shows its rows.
-      // Dependencies: groupOpen. Runs while Find has text, never per frame.
+      // Purpose: the key of a search group. The q: prefix keeps it out of the tab
+      //    list's open flags, so a close in one view cannot change the other.
+      // Inputs: the tab-list key. Outputs: the search key.
+      // Dependencies: none. Author: Moragar. Last modified: 2026-12-28.
+      private function findKey(param1:String):String
+      {
+         return "q:" + param1;
+      }
+
+      // Purpose: whether a search group is open. Search groups start open so a
+      //    match is in view. A press writes findShut, not this.open.
+      // Inputs: the search key. Outputs: true when the rows show.
+      // Dependencies: findShut. Runs while Find has text, never per frame.
       // Author: Moragar. Last modified: 2026-12-28.
       private function findOpen(param1:String):Boolean
       {
-         if(this.open[param1] == null) { return true; }
-         return this.groupOpen(param1);
+         return this.findShut == null || this.findShut[param1] != true;
       }
 
-      // Purpose: the flag a search press writes when it closes a group that Find
-      //    opened with no flag of its own. Inputs: the group key. Outputs: true
-      //    when that group's closed state is the true flag, else false.
-      // Dependencies: none. Runs on a group press only.
+      // Purpose: drop every search collapse. Called when Find is cleared and when
+      //    a new search starts, so the next results open with their matches in view.
+      // Inputs: none. Outputs: findShut is empty. this.open is left alone.
+      // Dependencies: none. Not per frame.
       // Author: Moragar. Last modified: 2026-12-28.
-      private function findClosedFlag(param1:String):Boolean
+      private function resetFindGroups():void
       {
-         if(this.upgrade) { return true; }
-         return param1.indexOf("u:") == 0 || param1.indexOf("t:") == 0 || param1.indexOf("f:") == 0 || param1.indexOf("p:") == 0;
+         this.findShut = {};
       }
 
       // Purpose: whether a search bucket (Unsorted, Moved here, From) is open.
-      //    Unset starts open. A later flag uses the same closed value the bucket
-      //    uses when Find is empty.
-      // Inputs: the bucket key and its prefix. Outputs: true when its rows show.
-      // Dependencies: none. Runs while Find has text.
+      // Inputs: the search key. Outputs: true when its rows show.
+      // Dependencies: findOpen. Runs while Find has text.
       // Author: Moragar. Last modified: 2026-12-28.
       private function findBucketOpen(param1:String, param2:String):Boolean
       {
-         if(this.open[param1] == null) { return true; }
-         if(param2 == "u:" || param2 == "t:") { return this.open[param1] != true; }
-         return this.open[param1] == true;
+         return this.findOpen(param1);
       }
 
       // Opens the group under a flag key and builds the list again, when it was closed.
@@ -4093,6 +4097,7 @@ package
             var maker:String = String(makers[g]);
             var parts:Array = groups[maker] as Array;
             var makerKey:String = this.groupKey("m:" + maker);
+            if(param5) { makerKey = this.findKey(makerKey); }
             var openG:Boolean = param5 ? this.findOpen(makerKey) : this.groupOpen(makerKey);
             param1.push({"type":"group","key":makerKey,"label":maker,"rows":parts,"open":openG,"depth":0});
             var subs:Array = param4 == "both" ? this.makerGroups(parts) : this.subGroups(parts);
@@ -4104,6 +4109,7 @@ package
                if(nest)
                {
                   var key:String = this.groupKey((param4 == "maker" ? "s:" : "k:") + maker + "|" + sg.size);
+                  if(param5) { key = this.findKey(key); }
                   var openS:Boolean = param5 ? this.findOpen(key) : this.groupOpen(key);
                   var subName:String = param4 == "maker" ? this.subLabel(sg.size) : String(sg.size);
                   if(openG) { param1.push({"type":"sub","key":key,"label":subName,"rows":sg.rows,"open":openS,"depth":1}); }
@@ -4156,7 +4162,8 @@ package
             var key:String = param4 + name;
             // Unsorted is open until the player closes it (true here means closed); the
             // group toggle flips the same flag. Find opens it while it holds a match,
-            // and a close during Find stays closed until the next press.
+            // under a search key, and a close during Find stays closed until the next press.
+            if(this.findText.length > 0) { key = this.findKey(key); }
             var openG:Boolean = this.findText.length > 0 ? this.findBucketOpen(key,param4) : (param4 == "u:" || param4 == "t:" ? this.open[key] != true : this.open[key] == true);
             param1.push({"type":"group","key":key,"label":name,"rows":parts,"open":openG,"depth":0});
             var r:int = 0;
@@ -6599,6 +6606,9 @@ package
          var text:String = this.findText;
          while(text.length > 0 && (text.charAt(0) == " " || text.charAt(0) == "\t")) { text = text.substr(1); }
          while(text.length > 0 && (text.charAt(text.length - 1) == " " || text.charAt(text.length - 1) == "\t")) { text = text.substr(0,text.length - 1); }
+         // A new query starts with every search group open. The same query applied
+         // again keeps a group the player closed.
+         if(text != this.findShown) { this.resetFindGroups(); }
          this.findShown = text;
          this.askCatalog();
          this.askPartCache();
@@ -6664,7 +6674,9 @@ package
             named[name.toLowerCase()] = true;
             if(hits.length < 48 && (name.toLowerCase().indexOf(needle) >= 0 || maker.toLowerCase().indexOf(needle) >= 0))
             {
-               hits.push({"id":"find:" + i,"name":name,"maker":maker,"category":String(src.tab),"findTab":String(src.tab),"findName":name,"order":i,"size":"","partType":"","subtype":"","stat1":NaN,"variants":0,"disabled":false,"key":name.toLowerCase()});
+               // The tab name is not a type. BY TYPE reads partType, the same word
+               // the tab list uses. Category stays empty unless the player moved the part.
+               hits.push({"id":"find:" + i,"name":name,"maker":maker,"category":"","findTab":String(src.tab),"findName":name,"order":i,"size":"","partType":typeForTab(String(src.tab)),"subtype":"","stat1":NaN,"variants":0,"disabled":false,"key":name.toLowerCase()});
             }
             i++;
          }
@@ -6685,7 +6697,10 @@ package
             var seenMaker:String = seen.maker != null ? String(seen.maker) : "";
             // The form id the part list gave, so the landing finds this part and not a
             // part with the same name. A Find hit selects on landing; it does not place.
-            hits.push({"id":"find:s" + s,"formId":seen.id != null ? String(seen.id) : "","findOnly":true,"name":String(seen.name),"maker":seenMaker,"category":String(seen.tab),"findTab":String(seen.tab),"findName":String(seen.name),"order":100000 + s,"size":"","partType":"","subtype":"","stat1":NaN,"variants":0,"disabled":false,"key":seenKey});
+            var seenId:String = seen.id != null ? String(seen.id) : "";
+            var seenType:String = seenId.length > 0 ? this.typeFromIndex(seenId) : "";
+            if(seenType.length == 0) { seenType = typeForTab(String(seen.tab)); }
+            hits.push({"id":"find:s" + s,"formId":seenId,"findOnly":true,"name":String(seen.name),"maker":seenMaker,"category":"","findTab":String(seen.tab),"findName":String(seen.name),"order":100000 + s,"size":"","partType":seenType,"subtype":"","stat1":NaN,"variants":0,"disabled":false,"key":seenKey});
             s++;
          }
          this.hsb.note("FIND every category saved=" + this.partCacheN + " list=" + (this.catalog != null ? this.catalog.length : 0) + " seen=" + this.seenCount + " hits=" + hits.length);
@@ -6726,10 +6741,10 @@ package
             {
                var catName:String = String(names[g]);
                var parts:Array = by[catName] as Array;
-               var catKey:String = "f:" + catName;
-               // Unset starts open so the matches are in view. A press that closes
-               // the header writes true, and the group stays closed until pressed again.
-               var openG:Boolean = this.open[catKey] != true;
+               var catKey:String = this.findKey("f:" + catName);
+               // Search groups start open so the matches are in view. A press closes
+               // the header in findShut, and the group stays closed until pressed again.
+               var openG:Boolean = this.findOpen(catKey);
                out.push({"type":"group","key":catKey,"label":catName,"rows":parts,"open":openG,"depth":0});
                var r:int = 0;
                while(r < parts.length)
@@ -6951,6 +6966,7 @@ package
          this.findText = "";
          this.findShown = "";
          this.findWait = 0;
+         this.resetFindGroups();
          if(this.findOn) { this.stopFind(); }
          this.afterFilter();
       }
@@ -7016,7 +7032,7 @@ package
             this.scheduleFind();
             return true;
          }
-         if(param1 == "del") { this.findText = ""; this.findShown = ""; this.findWait = 0; this.afterFilter(); return true; }
+         if(param1 == "del") { this.findText = ""; this.findShown = ""; this.findWait = 0; this.resetFindGroups(); this.afterFilter(); return true; }
          return true;
       }
 
@@ -7368,6 +7384,7 @@ package
                this.findText = "";
                this.findShown = "";
                this.findWait = 0;
+               this.resetFindGroups();
                if(this.findOn) { this.stopFind(); }
                this.afterPills();
                break;
@@ -7392,12 +7409,13 @@ package
             case "group":
                // The sole TYPE + MAKER type starts open with no flag. The first press
                // closes it; a later press uses the same flip as every other group.
-               // A search group also starts open with no flag. Its first press writes
-               // the closed flag for that group, so the next rebuild keeps it closed.
+               // A search group uses its own q: key and findShut. The press does not
+               // write this.open, so the tab list keeps the flags it had.
                var groupId:String = String(param2);
-               if(this.findText.length > 0 && this.open[groupId] == null)
+               if(groupId.indexOf("q:") == 0)
                {
-                  this.open[groupId] = this.findClosedFlag(groupId);
+                  if(this.findShut == null) { this.findShut = {}; }
+                  this.findShut[groupId] = this.findShut[groupId] != true;
                }
                else if(!this.upgrade && this.open[groupId] == null && groupId == this.soleTypeKey && this.soleTypeKey.length > 0)
                {

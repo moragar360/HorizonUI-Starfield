@@ -99,6 +99,19 @@ inline bool HotContains(const HotArea& area, int x, int y)
 	return false;
 }
 
+// Purpose: whether a left press at this point is Ship Builder's to swallow.
+// Inputs: whether another menu is open on top of the editor, the published hot
+//    area, and the stage point. Outputs: false while that menu is open, even
+//    when the point is inside a hangar card. After the menu closes, the same
+//    point follows the hot area again.
+// Dependencies: HotContains. No window calls, so the logic test can run it.
+// Author: Moragar. Last modified: 2026-12-28.
+inline bool PressEaten(bool overlayOpen, const HotArea& area, int x, int y)
+{
+	if (overlayOpen) return false;
+	return HotContains(area, x, y);
+}
+
 // The part of the stage the window shows, in stage units (Scaleform's visibleRect).
 struct StageView {
 	int x = 0;

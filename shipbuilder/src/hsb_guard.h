@@ -13,6 +13,9 @@ namespace hsb {
 
 inline constexpr const char* kProbeFile = "HorizonShipBuilder_probe.log";
 inline constexpr const char* kMenuName = "SpaceshipEditorMenu";
+// Crew opens on top of the editor from Ship Services. While it is open, Ship
+// Builder must not swallow clicks meant for that menu.
+inline constexpr const char* kCrewMenuName = "ShipCrewMenu";
 inline constexpr int kFormCap = 40;
 inline constexpr std::size_t kFactCap = 480;
 inline constexpr std::uint64_t kProbePollMs = 250;

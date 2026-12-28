@@ -188,6 +188,7 @@ static void CheckGuard()
 	const std::string dirty = hsb::FactLine("F16", "line\r\nnext");
 	Expect(!Has(dirty, "\n") && !Has(dirty, "\r"), "facts stay on one line");
 	Expect(hsb::kMenuName == std::string("SpaceshipEditorMenu"), "menu name");
+	Expect(hsb::kCrewMenuName == std::string("ShipCrewMenu"), "crew menu name");
 
 	const std::string iniPath = docs + "Data\\Interface\\HorizonUI\\shipbuilder\\HorizonShipBuilder.user.ini";
 	Expect(hsb::IniMayWrite(iniPath), "the user ini path is allowed");
@@ -395,6 +396,10 @@ static void CheckInput()
 				hsb::PointerEdge(false, false, true, hsb::WheelInside(hangar, cards, 150, 150), false).feed,
 			"a press on a hangar card is still Horizon's; a wheel step there reaches the game and is fed as not eaten");
 		Expect(hsb::WheelInside(hangar, whole, 500, 150) && hsb::WheelInside(builder, whole, 500, 150), "while Horizon holds every press the wheel is Horizon's everywhere");
+		Expect(!hsb::PressEaten(true, cards, 150, 150) && hsb::HotContains(cards, 150, 150),
+			"with a menu open over the editor, a left press inside a hangar card is not eaten");
+		Expect(hsb::PressEaten(false, cards, 150, 150),
+			"after that menu closes, the same press on the hangar card is eaten again");
 	}
 
 	hsb::PointerCall c = hsb::PointerEdge(true, false, false, true, false);
@@ -2457,7 +2462,12 @@ static void CheckPlugin(const fs::path& root)
 		Expect(!Has(*body, "Fact(") && !Has(*body, "_wfopen") && !Has(*body, "Invoke") && !Has(*body, "SetWindowLongPtr"),
 			"the window thread logs nothing per message, opens no file and never calls Scaleform");
 	}
-	Expect(Has(input, "hsb::PointerEdge(!release, release, false, hsb::HotContains(hot, sx, sy), g_buttonsEaten.Held(button));") &&
+	Expect(Has(plugin, "if (event.menuName != hsb::kMenuName && g_menuOpen.load())") &&
+			Has(plugin, "g_overlayOpen.store(!g_overlayMenus.empty());") &&
+			Has(plugin, "ShipCrewMenu"),
+		"a menu that opens over the editor, ShipCrewMenu included, sets the overlay flag from the menu event");
+	Expect(InOrder(input, {"if (g_overlayOpen.load()) return false;", "hsb::PointerEdge(!release, release, false, hsb::HotContains(hot, sx, sy), g_buttonsEaten.Held(button));"}) &&
+		Has(input, "hsb::PointerEdge(!release, release, false, hsb::HotContains(hot, sx, sy), g_buttonsEaten.Held(button));") &&
 		Has(input, "g_buttonsEaten.Set(button, !release && call.eat);"), "buttons follow PointerEdge, and a release follows its press");
 	Expect(Has(input, "hsb::PointerEdge(false, false, true, hsb::WheelInside(in, hot, sx, sy), false);") && Has(input, "hsb::WheelSteps(GET_WHEEL_DELTA_WPARAM(wp), g_wheelRest);") &&
 			CountOf(input, "hsb::HotContains(hot, sx, sy)") == 1,
@@ -5280,7 +5290,8 @@ static void CheckRound6Follow(const fs::path& root)
 							   "this.appendBucket(out,order,moved,\"c:\");", "this.closedRows = order.length - leafN;"}) &&
 			   Has(FunctionBody(browser, "appendModeGroups"), "var openG:Boolean = param5 ? this.findOpen(makerKey) : this.groupOpen(makerKey);") &&
 			   Has(FunctionBody(browser, "appendModeGroups"), "var openS:Boolean = param5 ? this.findOpen(key) : this.groupOpen(key);") &&
-			   Has(FunctionBody(browser, "findOpen"), "if(this.open[param1] == null) { return true; }") &&
+			   Has(FunctionBody(browser, "findOpen"), "return this.findShut == null || this.findShut[param1] != true;") &&
+			   Has(FunctionBody(browser, "findKey"), "return \"q:\" + param1;") &&
 			   Has(FunctionBody(browser, "groupOpen"), "return this.upgrade ? this.open[param1] != true : this.open[param1] == true;"),
 		"parts with no maker stay after the maker groups, and Find opens the groups it matches in");
 	Expect(InOrder(rebuild, {"this.closedRows = 0;", "this.unsortedShown = 0;", "this.movedAway = 0;", "this.movedAwayAll = 0;", "this.shownRows = shown;"}),
@@ -5289,9 +5300,12 @@ static void CheckRound6Follow(const fs::path& root)
 	Expect(Has(bucket, "var openG:Boolean = this.findText.length > 0 ? this.findBucketOpen(key,param4) : (param4 == \"u:\" || param4 == \"t:\" ? this.open[key] != true : this.open[key] == true);"),
 		"Unsorted and the groups from other tabs are open until the player closes them; moved-here groups stay closed until opened");
 	Expect(Has(FunctionBody(browser, "rebuildFind"), "this.appendModeGroups(out,order,rest,mode,true);") &&
-			   Has(FunctionBody(browser, "rebuildFind"), "var openG:Boolean = this.open[catKey] != true;") &&
-			   Has(FunctionBody(browser, "onAct", "override internal"), "this.open[groupId] = this.findClosedFlag(groupId);"),
-		"an every-category search uses the group mode, and a closed search group stays closed");
+			   Has(FunctionBody(browser, "rebuildFind"), "var openG:Boolean = this.findOpen(catKey);") &&
+			   Has(FunctionBody(browser, "rebuildFind"), "\"partType\":typeForTab(String(src.tab))") &&
+			   Has(FunctionBody(browser, "onAct", "override internal"), "this.findShut[groupId] = this.findShut[groupId] != true;") &&
+			   Has(FunctionBody(browser, "clearFind"), "this.resetFindGroups();") &&
+			   Has(FunctionBody(browser, "applyFind"), "if(text != this.findShown) { this.resetFindGroups(); }"),
+		"an every-category search uses the group mode, keeps its own collapse flags, and types catalog hits");
 	Expect(Has(FunctionBody(browser, "ensureVisible"), "if(this.open[\"u:Unsorted\"] == true) { this.open[\"u:Unsorted\"] = false; this.rebuild(); }"),
 		"bringing an Unsorted part into view opens the group under the open-until-closed flag");
 

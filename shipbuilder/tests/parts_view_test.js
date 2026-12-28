@@ -5284,6 +5284,96 @@ scenario("search follows BY TYPE, BY MAKER and TYPE + MAKER, and a closed search
 	}
 });
 
+scenario("search collapse stays out of the tab list, and the tab list stays out of search", () => {
+	const tabs = [{ name: "Habs", parts: [part(1, "Door Hab"), part(2, "Door Bay"), part(3, "Plain Hab")] }];
+	const makers = { 1: "Deimos\tHab\t\t", 2: "Nova Galactic\tHab\t\t", 3: "Deimos\tHab\t\t" };
+	const heads = (w) => w.browser.flat.filter((f) => f.type !== "leaf").map((f) => String(f.label) + (f.open ? "" : " closed"));
+	const leaves = (w) => w.browser.flat.filter((f) => f.type === "leaf").map((f) => String(f.row.name));
+	const search = (w, text) => {
+		w.browser.findAll = false;
+		w.browser.findPill = false;
+		w.browser.onAct("find");
+		w.browser.findText = "";
+		for (const ch of text) w.browser.onChar(ch.charCodeAt(0));
+		w.browser.applyFind();
+	};
+
+	// A group closed during search must not close the sole TYPE + MAKER group on the tab.
+	const both = makeWorld({ tabs, start: 0, makers, answerAll: true });
+	both.hub.groupMode = "both";
+	both.game.show();
+	expect(heads(both).indexOf("Hab") >= 0 && both.browser.flat.find((f) => f.type === "group").open === true, "TYPE + MAKER opens the one type on the tab (" + heads(both).join(" | ") + ")");
+	search(both, "door");
+	const searchHab = both.browser.flat.find((f) => f.type === "group");
+	both.browser.onAct("group", String(searchHab.key));
+	expect(both.browser.flat.find((f) => f.type === "group").open !== true, "the search type group closes");
+	both.browser.onAct("findclear");
+	const tabHab = both.browser.flat.find((f) => f.type === "group" && f.label === "Hab");
+	expect(tabHab !== undefined && tabHab.open === true && leaves(both).indexOf("Plain Hab") >= 0, "clearing Find leaves the tab's one type open (" + heads(both).join(" | ") + ")");
+
+	// A group reopened in search must not reopen the same group on the tab.
+	const maker = makeWorld({ tabs, start: 0, makers, answerAll: true });
+	maker.hub.groupMode = "maker";
+	maker.game.show();
+	const deimos = maker.browser.flat.find((f) => f.type === "group" && f.label === "Deimos");
+	if (deimos.open) maker.browser.onAct("group", String(deimos.key));
+	expect(maker.browser.flat.find((f) => f.label === "Deimos").open !== true, "Deimos starts closed on the tab");
+	search(maker, "door");
+	const searchDeimos = maker.browser.flat.find((f) => f.type === "group" && f.label === "Deimos");
+	expect(searchDeimos !== undefined && searchDeimos.open === true, "the closed tab group starts open in search (" + heads(maker).join(" | ") + ")");
+	maker.browser.onAct("group", String(searchDeimos.key));
+	maker.browser.onAct("group", String(searchDeimos.key));
+	expect(maker.browser.flat.find((f) => f.label === "Deimos").open === true, "reopening it in search leaves it open there");
+	maker.browser.onAct("findclear");
+	expect(maker.browser.flat.find((f) => f.label === "Deimos").open !== true && leaves(maker).indexOf("Plain Hab") < 0, "after Find, Deimos is closed on the tab again (" + heads(maker).join(" | ") + ")");
+
+	// A group closed on the tab must not hide its matches in a new search.
+	const shut = makeWorld({ tabs, start: 0, makers, answerAll: true });
+	shut.hub.groupMode = "maker";
+	shut.game.show();
+	const closed = shut.browser.flat.find((f) => f.type === "group" && f.label === "Deimos");
+	if (closed.open) shut.browser.onAct("group", String(closed.key));
+	search(shut, "door");
+	expect(leaves(shut).indexOf("Door Hab") >= 0 && shut.browser.flat.find((f) => f.label === "Deimos").open === true, "a tab group the player closed still shows its search matches (" + heads(shut).join(" | ") + ")");
+});
+
+scenario("catalog and previously seen hits group by type, not by tab name", () => {
+	const tabs = [{ name: "Habs", parts: [part(1, "Door Hab")] }];
+	const makers = { 1: "Deimos\tHab\t\t" };
+	const heads = (w) => w.browser.flat.filter((f) => f.type !== "leaf").map((f) => String(f.label));
+	for (const mode of ["type", "both"]) {
+		const w = makeWorld({ tabs, start: 0, makers, answerAll: true });
+		w.hub.groupMode = mode;
+		w.game.show();
+		w.browser.catalog = [
+			{ name: "Door Catalog Gun", tab: "Weapons", maker: "Horizon Defense" },
+			{ name: "Door Catalog Hab", tab: "Habs", maker: "Nova Galactic" },
+		];
+		w.browser.seenParts["door seen gun"] = { name: "Door Seen Gun", tab: "Weapons", maker: "Deimos", id: "" };
+		w.browser.seenCount = 1;
+		w.browser.findAll = true;
+		w.browser.findPill = false;
+		w.browser.onAct("find");
+		for (const ch of "door") w.browser.onChar(ch.charCodeAt(0));
+		w.browser.applyFind();
+		const shown = heads(w);
+		expect(shown.indexOf("Hab") >= 0 && shown.indexOf("Weapon") >= 0, mode + ": catalog and seen hits use type headers (" + shown.join(" | ") + ")");
+		expect(shown.indexOf("Habs") < 0 && shown.indexOf("Weapons") < 0, mode + ": tab names are not type headers (" + shown.join(" | ") + ")");
+		const weapon = w.browser.flat.find((f) => f.type === "group" && f.label === "Weapon");
+		const names = weapon ? weapon.rows.map((r) => String(r.name)) : [];
+		expect(names.indexOf("Door Catalog Gun") >= 0 && names.indexOf("Door Seen Gun") >= 0, mode + ": both weapon hits sit under Weapon (" + names.join(" | ") + ")");
+	}
+	const byMaker = makeWorld({ tabs, start: 0, makers, answerAll: true });
+	byMaker.hub.groupMode = "maker";
+	byMaker.game.show();
+	byMaker.browser.catalog = [{ name: "Door Catalog Gun", tab: "Weapons", maker: "Horizon Defense" }];
+	byMaker.browser.findAll = true;
+	byMaker.browser.onAct("find");
+	for (const ch of "door") byMaker.browser.onChar(ch.charCodeAt(0));
+	byMaker.browser.applyFind();
+	expect(heads(byMaker).indexOf("Horizon Defense") >= 0 && heads(byMaker).indexOf("Weapon") < 0, "BY MAKER still groups the catalog hit by maker (" + heads(byMaker).join(" | ") + ")");
+});
+
 if (failed > 0) {
 	console.log("parts_view_test FAILED: " + failed + " failed, " + passed + " passed");
 	process.exit(1);
