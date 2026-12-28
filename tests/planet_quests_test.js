@@ -185,6 +185,7 @@ expect(cpp.indexOf("relFn(holder + 1)") >= 0 && cpp.indexOf("relFn(holder);") < 
 		hzPqOn: true, hzPqMode: 0, hzPqMax: 12, hzPqMain: true, hzPqFaction: true, hzPqMisc: true, hzPqAct: true,
 		hzPqList: [], hzPqChain: [], hzPqBodyKind: 0, hzPqBodyId: 0, hzPqStationId: 0, hzPqBodyName: "", hzPqRaw: "",
 		hzPqSig: "", hzPqLive: false, hzPpKind: "planet", hzPpBodyType: 6, hzQW: 460, hzL10nUsed: "en",
+		hzPqSnapTrackId: 0, hzPqSnapTrackSeen: false, hzPqSnapTrackFresh: false,
 		hzQName: "", hzQObjStr: "", hzQDistStr: "", hz27ActOff: false, hzPlanTitle: null, HZ_ACCENT: 0x7FDBFF,
 		hzQPlanetHdr: field(), hzPqHdrName: field(), hzPqHdrCount: field(),
 		hzPqTrackName: field(), hzPqTrackDist: field(), hzPqTrackObj: field(), hzPqOffBadge: field(),
@@ -206,7 +207,7 @@ expect(cpp.indexOf("relFn(holder + 1)") >= 0 && cpp.indexOf("relFn(holder);") < 
 		hzPqDrawOffBadge: function (x, y, w, h, label) { this.hzPqOffBadge.visible = true; this.hzPqOffBadge.text = label != null && String(label).length > 0 ? String(label) : "OFF PLANET"; },
 		hzTxtTop: function () {}
 	};
-	["hzPqInternalTitle", "hzPqParse", "hzPqPickTracked", "hzPqPinObj", "hzPqCatOn", "hzPqOnBody", "hzPqMatchId", "hzPqHideFields", "hzPqHidePlanet", "hzPqPoiText", "hzPqSync"].forEach(function (name) { bind(host, name); });
+	["hzPqInternalTitle", "hzPqParse", "hzPqDestLabel", "hzPqPickTracked", "hzPqPinObj", "hzPqCatOn", "hzPqOnBody", "hzPqMatchId", "hzPqHideFields", "hzPqHidePlanet", "hzPqPoiText", "hzPqSync"].forEach(function (name) { bind(host, name); });
 	function visibleRows() {
 		const rows = [];
 		for (let i = 0; i < host.hzPqTitle.length; i++) if (host.hzPqTitle[i].visible) rows.push(String(host.hzPqTitle[i].text));
@@ -235,8 +236,28 @@ expect(cpp.indexOf("relFn(holder + 1)") >= 0 && cpp.indexOf("relFn(holder);") < 
 	host.hzQDistStr = "OFF PLANET";
 	host.hzPqSync();
 	expect(host.hzPqTrackName.text === "A LEGACY FORGED", "switching to an off-world quest updates the pinned quest");
-	expect(host.hzPqOffBadge.visible === true && host.hzPqOffBadge.text === "OFF PLANET", "switching to an off-world quest shows the OFF PLANET badge");
+	expect(host.hzPqOffBadge.visible === true && host.hzPqOffBadge.text === "OFF PLANET", "an off-world quest with no resolved planet stays OFF PLANET");
 	expect(visibleRows().indexOf("INTO THE UNKNOWN") >= 0 && visibleRows().indexOf("THE LONG HAUL") >= 0 && visibleRows().indexOf("A LEGACY FORGED") < 0, "an off-world active quest leaves both local quests on the planet list");
+	const destSnap = "v1|1|42|0|Jemison|42\n1|0|0|1|Into the Unknown|Find the artifact|New Atlantis|42|New Atlantis|Jemison|Alpha Centauri\n3|0|1|0|A Legacy Forged|Talk to the client|Akila|99|Akila City|Akila|Cheyenne";
+	host.hzPqParse(destSnap);
+	host.hzQName = "Into the Unknown";
+	host.hzPqSync();
+	host.hzQName = "Into the Unknown";
+	host.hzPqParse(destSnap.replace("1|0|0|1|Into the Unknown", "1|0|1|1|Into the Unknown").replace("3|0|1|0|A Legacy Forged", "3|0|0|0|A Legacy Forged"));
+	host.hz27ActOff = false;
+	host.hzPqSync();
+	host.hzQName = "Into the Unknown";
+	host.hzPqParse(destSnap);
+	host.hz27ActOff = true;
+	host.hzQDistStr = "OFF PLANET";
+	host.hzPqSync();
+	expect(host.hzPqTrackName.text === "A LEGACY FORGED", "a new snapshot tracked id updates the pin even when the provider title is still the previous quest");
+	expect(host.hzPqOffBadge.visible === true && host.hzPqOffBadge.text === "AKILA", "a resolved off-world objective shows the destination planet");
+	host.hzQName = "A Legacy Forged";
+	host.hzPqParse(destSnap.replace("3|0|1|0|A Legacy Forged", "3|0|0|0|A Legacy Forged").replace("1|0|0|1|Into the Unknown", "1|0|1|1|Into the Unknown"));
+	host.hz27ActOff = false;
+	host.hzPqSync();
+	expect(host.hzPqTrackName.text === "INTO THE UNKNOWN", "reactivating the previous quest updates the pin again");
 }
 const langs = ["en", "de", "fr", "it", "es", "es-mx", "ja", "pl", "pt-br", "zh-cn"];
 for (const lang of langs) {

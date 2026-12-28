@@ -1009,6 +1009,14 @@ namespace hzpq
 					if (i) out += ",";
 					out += std::to_string(q.locIds[i]);
 				}
+				// Destination of the active objective target. Empty fields stay empty.
+				// The HUD shows the planet name when destBody or destPlace is present.
+				out += "|";
+				AppendEsc(out, q.destPlace);
+				out += "|";
+				AppendEsc(out, q.destBody);
+				out += "|";
+				AppendEsc(out, q.destSystem);
 			}
 			return out;
 		}

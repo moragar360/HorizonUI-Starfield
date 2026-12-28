@@ -113,6 +113,12 @@
       public var hzMlDens:int = 1;               // [UI] MissionLogDensity: 0 Compact, 1 Detailed
       private var hzPqRaw:String = "";
       private var hzPqSig:String = "";
+      // Last snapshot tracked quest id. A change means the active quest moved,
+      // even when the HUD provider title has not caught up yet.
+      private var hzPqSnapTrackId:int = 0;
+      private var hzPqSnapTrackSeen:Boolean = false;
+      // True after the snapshot tracked id changes, until the provider title names that quest.
+      private var hzPqSnapTrackFresh:Boolean = false;
       private var hzPqBodyKind:int = 0;
       private var hzPqBodyId:int = 0;
       private var hzPqStationId:int = 0;
@@ -3646,6 +3652,10 @@
       public function hzPlanetQuests(s:String) : void
       {
          this.hzPqParse(s);
+         // A new snapshot is a confirmed quest change. Classic skip and the Detailed
+         // signature must not keep the previous active quest or destination.
+         this.hzQsOk = false;
+         this.hzPqSig = "";
          try { this.hzQSync(); } catch(ePq:Error) { }
       }
       // Purpose: Mission Log style from the live HUD settings. No file I/O.
@@ -16805,8 +16815,19 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var p:Array = String(lines[i]).split("|");
             i++;
             if(p.length < 7) { continue; }
-            this.hzPqList.push({id:int(p[0]), group:int(p[1]), tracked:String(p[2]) == "1", local:String(p[3]) == "1", name:String(p[4]), obj:String(p[5]), poi:String(p[6]), locs:p.length > 7 && String(p[7]).length > 0 ? String(p[7]).split(",") : []});
+            this.hzPqList.push({id:int(p[0]), group:int(p[1]), tracked:String(p[2]) == "1", local:String(p[3]) == "1", name:String(p[4]), obj:String(p[5]), poi:String(p[6]), locs:p.length > 7 && String(p[7]).length > 0 ? String(p[7]).split(",") : [], destPlace:p.length > 8 ? String(p[8]) : "", destBody:p.length > 9 ? String(p[9]) : "", destSystem:p.length > 10 ? String(p[10]) : ""});
          }
+      }
+
+      // Purpose: planet name of the active objective target. Empty when the walk
+      // could not name a body or place. Never invents a location.
+      private function hzPqDestLabel(tracked:Object) : String
+      {
+         if(tracked == null) { return ""; }
+         var body:String = tracked.destBody != null ? String(tracked.destBody) : "";
+         if(body.length > 0) { return body; }
+         var place:String = tracked.destPlace != null ? String(tracked.destPlace) : "";
+         return place;
       }
 
       // Category toggles default on. A disabled category is left out of the list and the count.
@@ -16851,6 +16872,15 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(wantOk && named == null && String(q.name).toUpperCase() == want) { named = q; }
             if(q.tracked === true) { last = q; }
          }
+         // A new snapshot tracked id is the confirmed activation. The provider title
+         // can still name the previous quest on the second activation, and following
+         // that stale title left the HUD card unchanged.
+         var snapId:int = last != null ? int(last.id) : 0;
+         if(this.hzPqSnapTrackSeen && snapId != this.hzPqSnapTrackId) { this.hzPqSnapTrackFresh = true; }
+         this.hzPqSnapTrackSeen = true;
+         this.hzPqSnapTrackId = snapId;
+         if(last != null && wantOk && String(last.name).toUpperCase() == want) { this.hzPqSnapTrackFresh = false; }
+         if(this.hzPqSnapTrackFresh && last != null) { return last; }
          if(named != null) { return named; }
          if(last != null) { return last; }
          // The provider title is the live tracked quest even when the snapshot has not listed it yet.
@@ -17198,7 +17228,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var sub:String = this.hzPqPinObj(focus);
             if(off)
             {
-               var pillC:String = this.hzL("hud.hud_label.off_planet", "OFF PLANET");
+               var destC:String = this.hzPqDestLabel(tracked);
+               var pillC:String = destC.length > 0 ? this.hzUC(destC) : this.hzL("hud.hud_label.off_planet", "OFF PLANET");
                sub = sub.length > 0 ? pillC + "  " + sub : pillC;
             }
             else if(dist.length > 0) { sub = sub.length > 0 ? sub + "  " + dist : dist; }
@@ -17306,7 +17337,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(off)
             {
                this.hzPqTrackDist.visible = false;
-               this.hzPqDrawOffBadge(12, y, w - 24, boxH);
+               var destLab:String = this.hzPqDestLabel(tracked);
+               this.hzPqDrawOffBadge(12, y, w - 24, boxH, destLab.length > 0 ? this.hzUC(destLab) : null);
             }
             else
             {
@@ -17478,6 +17510,9 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             var snapLocs:Boolean = snapPin != null && snapPin.locs != null && snapPin.locs.length > 0;
             var snapPoi:Boolean = snapPin != null && snapPin.poi != null && String(snapPin.poi).length > 0;
             if(snapPin != null && (snapLocs || snapPoi)) { offL = snapPin.local !== true && this.hzQ19L != null; }
+            // Classic card: a resolved objective planet replaces the generic OFF PLANET tag.
+            var destClassic:String = this.hzPqDestLabel(snapPin);
+            if(offL && destClassic.length > 0) { dist = this.hzUC(destClassic); }
             var tsL:Number = Math.max(0.8,Math.min(1.3,this.hzTextScale));
             this.hzQOffDy = offL ? Math.round(11 * tsL) + 4 : 0;
             if(this.hzQ19L) { this.hzQ19L.visible = offL; if(offL && this.hzQ19L.text != dist) { this.hzQ19L.text = dist; } }

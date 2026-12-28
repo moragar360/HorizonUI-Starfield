@@ -16,7 +16,7 @@ expect(as.indexOf("this.hzcrSealHit(card)") >= 0 && as.indexOf("card.name = \"ro
 expect(as.indexOf("this.hzcrSealHit(fb)") >= 0 && as.indexOf("this.hzcrSealHit(sb)") >= 0 && as.indexOf("this.hzcrSealHit(mb)") >= 0, "assignment pills, skill pills, and view tabs are sealed full-pill targets");
 expect(as.indexOf("this.hzcrSealHit(sortBtn)") >= 0 && as.indexOf("this.hzcrSealHit(reset)") >= 0, "Sort and Reset Filters are sealed full-button targets");
 expect(as.indexOf("hitTestPoint(sx, sy, false)") >= 0 && as.indexOf("hitTestPoint(sx, sy, true)") < 0, "hit testing uses control bounds, not shape pixels");
-expect(as.indexOf("var walked:String = this.hzcrHitWalk(this.hzcrRoot, e.stageX, e.stageY)") >= 0, "stage coordinates walk the sealed control bounds before trusting the event target");
+expect(as.indexOf("var named:String = this.hzcrControlName(e.target)") >= 0 && as.indexOf("this.hzcrHitWalk(this.hzcrRoot, e.stageX, e.stageY)") >= 0, "the sealed event target wins, and the bounds walk is only the fallback");
 expect(as.indexOf("node.mouseChildren === false") >= 0, "a sealed control does not let a child clip steal the hit");
 expect(as.indexOf("hitTestPoint(e.stageX, e.stageY, false)") >= 0, "mouse-up still-hit uses stage bounds, including after the list is clipped");
 expect(as.indexOf("hzcrClipOk") >= 0 && as.indexOf("scrollRect") >= 0 && as.indexOf("setChildIndex(this.hzcrRoot") >= 0, "scroll clips reject hits outside the pane, and the Horizon root stays above native clips");

@@ -212,7 +212,16 @@
       }
 
       // Purpose: typed search keys from the same QueueKey path F11 uses.
+      // A paint fault must not escape this call. The C++ search capture stays on
+      // until the movie reports it released, and an uncaught error leaves the menu frozen.
       public function hzcrSearchKey(code:String) : void
+      {
+         if(!this.hzcrOn || !this.hzcrSearchOn || code == null) { return; }
+         try { this.hzcrSearchKeyDo(code); }
+         catch(searchErr:Error) { }
+      }
+
+      private function hzcrSearchKeyDo(code:String) : void
       {
          if(!this.hzcrOn || !this.hzcrSearchOn || code == null) { return; }
          var t0:int = getTimer();
@@ -1045,7 +1054,10 @@
       {
          this.hzcrMouseActed = false;
          this.hzcrPtrDown = true;
-         this.hzcrPressName = this.hzcrHitControl(e);
+         // A hit-test fault must not skip the search release below. Mission Log
+         // releases typing on the press even when the target name is empty.
+         try { this.hzcrPressName = this.hzcrHitControl(e); }
+         catch(hitErr:Error) { this.hzcrPressName = this.hzcrControlName(e != null ? e.target : null); }
          this.hzcrPressSearch = this.hzcrSearchOn;
          if(!this.hzcrOn) { return; }
          if(this.hzcrPressName == "hzcrResize")
@@ -1088,25 +1100,32 @@
          return "";
       }
 
-      // Purpose: resolve the Horizon control under the pointer from stage coordinates.
-      // Scaleform can report a child, a neighbor, or a parent as the event target, so the
-      // bounds walk is the authority. The event target is only a fallback when the walk misses.
+      // Purpose: resolve the Horizon control under the pointer.
+      // Mission Log uses the sealed event target, and that path is reliable in game.
+      // The bounds walk is only a fallback when Scaleform reports a parent or the stage.
+      // A walk fault must not drop the click or leave search capture stuck.
       private function hzcrHitControl(e:MouseEvent) : String
       {
          if(e == null) { return ""; }
-         var walked:String = this.hzcrHitWalk(this.hzcrRoot, e.stageX, e.stageY);
-         if(walked.length > 0) { return walked; }
-         return this.hzcrControlName(e.target);
+         var named:String = this.hzcrControlName(e.target);
+         if(named.length > 0) { return named; }
+         try { return this.hzcrHitWalk(this.hzcrRoot, e.stageX, e.stageY); }
+         catch(walkErr:Error) { return ""; }
       }
 
       // Purpose: a scrollRect clips drawing, but Scaleform hitTestPoint can still succeed
       // outside that rectangle. Reject stage points that fall outside the clip.
+      // A transform fault returns true so the bounds test still decides the hit.
       private function hzcrClipOk(node:*, sx:Number, sy:Number) : Boolean
       {
          if(node == null || node.scrollRect == null) { return true; }
-         var p:Point = node.globalToLocal(new Point(sx, sy));
-         var r:Rectangle = node.scrollRect;
-         return p.x >= r.x && p.y >= r.y && p.x <= r.x + r.width && p.y <= r.y + r.height;
+         try
+         {
+            var p:Point = node.globalToLocal(new Point(sx, sy));
+            var r:Rectangle = node.scrollRect;
+            return p.x >= r.x && p.y >= r.y && p.x <= r.x + r.width && p.y <= r.y + r.height;
+         }
+         catch(clipErr:Error) { return true; }
       }
 
       // Purpose: one hit target per named control. shapeFlag false uses the control bounds,
@@ -2015,19 +2034,25 @@
       }
 
       // Purpose: map a crew skill name to a Horizon mark. Unknown and mod skills use the category fallback.
-      // Purpose: language-stable skill key. Asset names stay English when the UI is localized.
-      private function hzcrSkillKey(sk:Object) : String
+      // Purpose: native skill identity. The SkillPatches image name is stable across
+      // languages. Localized sName is never part of the icon key.
+      private function hzcrSkillArtName(sk:Object) : String
       {
-         var n:String = sk != null && sk.sName != null ? String(sk.sName).toLowerCase() : "";
          try
          {
             if(sk != null && sk.iconImage != null && sk.iconImage.sImageName != null)
             {
-               n += " " + String(sk.iconImage.sImageName).toLowerCase();
+               return String(sk.iconImage.sImageName);
             }
          }
          catch(imgErr:Error) { }
-         return n;
+         return "";
+      }
+
+      // Purpose: language-stable skill key for the fallback mark and the category filter.
+      private function hzcrSkillKey(sk:Object) : String
+      {
+         return this.hzcrSkillArtName(sk).toLowerCase();
       }
 
       // Purpose: map a crew skill to a distinct Horizon mark. Specific names win over
@@ -2138,12 +2163,9 @@
       private function hzcrAttachSkillArt(box:Sprite, sk:Object, well:Number) : Boolean
       {
          if(this.hzcrIconLib == null || !this.hzcrIconLib.isLoaded() || sk == null) { return false; }
-         var art:String = "";
-         try
-         {
-            if(sk.iconImage != null && sk.iconImage.sImageName != null) { art = String(sk.iconImage.sImageName); }
-         }
-         catch(imgErr:Error) { art = ""; }
+         // One native identity for Roster, Board, Matrix, and Crew Profile.
+         // LibraryLoader keeps the clip cache; this call does not key off the localized name.
+         var art:String = this.hzcrSkillArtName(sk);
          if(art.length == 0) { return false; }
          var clip:MovieClip = null;
          try { clip = this.hzcrIconLib.LoadClip(art, ""); } catch(loadErr:Error) { clip = null; }
@@ -2681,6 +2703,9 @@
          if(leftW < 420) { leftW = 420; }
          var top:Number = 200;
          var listH:Number = this.hzcrSH - top - 68;
+         // A bad stage measure must not collapse the roster to one row.
+         // 240 px still leaves the header, footer, and several 58 px rows.
+         if(!(listH >= 240)) { listH = 1080 - top - 68; }
          var foldX:Number = 28 + leftW + 4;
          var rightX:Number = 28 + leftW + gap;
          return {"detailW":detailW,"leftW":leftW,"top":top,"listH":listH,"rightX":rightX,"foldX":foldX,"foldW":foldW};
@@ -2743,6 +2768,10 @@
          while(i < this.hzcrView.length && drawn < this.hzcrRowsVis && y + rowH < Number(g.listH) - 8)
          {
             var row:Object = this.hzcrView[i];
+            // One bad skill clip must not stop the rows under it. The viewport still
+            // shows every row that fits, and the wheel moves that window by one row.
+            try
+            {
             if(row.kind == "h")
             {
                var head:Sprite = this.hzcrBtn(left, 12, y, Number(g.leftW) - 24, 28, this.hzcrPanel, 0.9, this.hzcrEdge(), 0.6);
@@ -2820,8 +2849,13 @@
                y += rowH;
                drawn++;
             }
+            }
+            catch(rowErr:Error) { }
             i++;
          }
+         // Scaleform can keep the clip from the previous paint after nested skill
+         // tints. Reapply the same viewport rectangle after the rows exist.
+         left.scrollRect = new Rectangle(0, 0, Number(g.leftW), Number(g.listH));
       }
 
       private function hzcrPaintDetail() : void
@@ -2860,7 +2894,12 @@
          var c:Object = this.hzcrSelected();
          this.hzcrRail(right, 16, 14);
          this.hzcrText(right, this.hzcrT("profile", "CREW PROFILE"), 26, 12, detailW - 110, 12, this.hzcrMute, true);
-         if(c == null) { return; }
+         // Zero matches is a deliberate empty profile. A stale index must not hide the pane.
+         if(c == null)
+         {
+            this.hzcrText(right, this.hzcrT("noCrew", "No crew match this filter."), 22, 48, detailW - 44, 14, this.hzcrMute, false);
+            return;
+         }
          var well:Sprite = this.hzcrBox(right, 22, 40, 52, 52, 0x101820, 0.95, this.hzcrEdge(), 0.7);
          well.mouseEnabled = false;
          this.hzcrIcon(well, this.hzcrTypeKind(c), 6, 6, 40, this.hzcrTextCol);
@@ -2929,6 +2968,7 @@
          this.hzcrKeycapRight(unas, 176, 6, this.hzcrKeyName("XButton", "X"), this.hzcrTextCol);
          this.hzcrSealHit(unas);
          unas.addEventListener(MouseEvent.CLICK, this.hzcrClickUnassign);
+         right.scrollRect = new Rectangle(0, 0, detailW, Number(g.listH));
       }
 
       private function hzcrClickSort(e:MouseEvent) : void
