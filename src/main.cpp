@@ -1337,6 +1337,7 @@ namespace HZ
 	std::atomic<ULONGLONG>   g_lastRawKbd{ 0 };
 	std::atomic<bool>        g_subclassPend{ false };  // menu open asked for the WndProc hook before the window thread could install it
 	extern std::atomic<bool> g_crewMenuLive;           // defined with the crew flags; mouse trace records only while Crew is open
+	extern std::atomic<const char*> g_coverName;       // written on the UI thread; WndProc must not walk the menu stack
 
 	// Gated Crew mouse trace. Set to false to compile the records out of the click path.
 	// The ring is fixed size. WndProc and AdvanceFrame only write memory. Disk flush waits for Crew close.
@@ -1383,20 +1384,6 @@ namespace HZ
 		}
 	}
 
-	const char* CrewTopMenuName()
-	{
-		try {
-			auto* ui = RE::UI::GetSingleton();
-			if (!ui || ui->menuStack.empty()) return "";
-			auto& top = ui->menuStack.back();
-			if (top && top->uiMovie) {
-				const char* name = top->GetName();
-				return name ? name : "";
-			}
-		} catch (...) {}
-		return "";
-	}
-
 	void NoteCrewWinMouse(HWND a_wnd, UINT a_msg, LPARAM a_lp, bool a_consumed)
 	{
 		if (!kCrewMouseTrace) return;
@@ -1407,53 +1394,12 @@ namespace HZ
 		const int x = static_cast<short>(LOWORD(a_lp));
 		const int y = static_cast<short>(HIWORD(a_lp));
 		(void)a_wnd;
-		const char* top = CrewTopMenuName();
+		// Covering-menu name is published by NoteCoveringMenu on the UI thread.
+		// Do not read UI::menuStack here: WndProc can run while that array moves.
+		const char* top = g_coverName.load(std::memory_order_acquire);
 		char detail[96]{};
 		_snprintf_s(detail, _TRUNCATE, "%s client=%d,%d top=%s consumed=%d", a_msg == WM_LBUTTONDOWN ? "down" : "up", x, y, top && top[0] ? top : "-", a_consumed ? 1 : 0);
 		NoteCrewMouse("win", top, detail, x, y, a_consumed ? 1 : 0, 0, seq);
-	}
-
-	// Purpose: observe ShipCrewMenu native left-button dispatch without changing the result.
-	// Inputs: BSInputEventUser at IMenu+0x10. Outputs: one ring record, then the original handler.
-	using CrewButtonFn = void (*)(RE::BSInputEventUser*, const RE::ButtonEvent*);
-	CrewButtonFn g_crewBtnOrig = nullptr;
-	void**       g_crewBtnVtbl = nullptr;
-
-	void HookedCrewButton(RE::BSInputEventUser* a_self, const RE::ButtonEvent* a_event)
-	{
-		if (g_crewBtnOrig && g_crewBtnOrig != &HookedCrewButton)
-			g_crewBtnOrig(a_self, a_event);
-		if (kCrewMouseTrace && g_crewMenuLive.load(std::memory_order_relaxed) && a_event && a_event->deviceType == RE::InputEvent::DeviceType::kMouse) {
-			const auto seq = g_crewMouseSeq.load(std::memory_order_acquire);
-			const char* name = "ShipCrewMenu";
-			try {
-				auto* menu = reinterpret_cast<RE::IMenu*>(reinterpret_cast<char*>(a_self) - 0x10);
-				if (menu && menu->GetName()) name = menu->GetName();
-			} catch (...) {}
-			char detail[96]{};
-			_snprintf_s(detail, _TRUNCATE, "native id=%d value=%.2f status=%u", a_event->idCode, a_event->value, static_cast<unsigned>(a_event->status));
-			NoteCrewMouse("native", name, detail, 0, 0, a_event->status == RE::InputEvent::Status::kStop ? 1 : 0, 0, seq);
-		}
-	}
-
-	// Purpose: patch the live ShipCrewMenu input vtable once. A second call sees the hook and returns.
-	// Does not change OnButtonEvent behavior. Inputs: live crew menu. Outputs: hook installed or unchanged.
-	void EnsureCrewMouseTrace(RE::IMenu* a_menu)
-	{
-		if (!kCrewMouseTrace || !a_menu) return;
-		auto* input = reinterpret_cast<RE::BSInputEventUser*>(reinterpret_cast<char*>(a_menu) + 0x10);
-		void** vtbl = *reinterpret_cast<void***>(input);
-		if (!vtbl) return;
-		if (vtbl[8] == reinterpret_cast<void*>(&HookedCrewButton)) return;
-		const auto orig = reinterpret_cast<CrewButtonFn>(vtbl[8]);
-		if (!orig || orig == &HookedCrewButton) return;
-		g_crewBtnOrig = orig;
-		g_crewBtnVtbl = vtbl;
-		const auto addr = reinterpret_cast<std::uintptr_t>(&vtbl[8]);
-		if (!REL::WriteSafeData(addr, reinterpret_cast<std::uintptr_t>(&HookedCrewButton))) {
-			g_crewBtnOrig = nullptr;
-			g_crewBtnVtbl = nullptr;
-		}
 	}
 
 	std::atomic<std::uint32_t> g_crewMouseSfx{ 0 };
@@ -1482,7 +1428,9 @@ namespace HZ
 		const char* yp = std::strstr(a_text, " y=");
 		if (xp) sx = std::atoi(xp + 3);
 		if (yp) sy = std::atoi(yp + 3);
-		NoteCrewMouse("stage", "ShipCrewMenu", a_text, sx, sy, 0, 1, seq);
+		char detail[96]{};
+		_snprintf_s(detail, _TRUNCATE, "seq=%u %s", seq, a_text);
+		NoteCrewMouse("stage", "ShipCrewMenu", detail, sx, sy, 0, 1, seq);
 		g_crewMouseSeen.store(seq, std::memory_order_release);
 	}
 
@@ -1711,15 +1659,25 @@ namespace HZ
 		return CallWindowProcW(g_origProc, a_wnd, a_msg, a_wp, a_lp);
 	}
 
+	std::mutex g_subclassLock;
+
 	// Purpose: install the Horizon WndProc once on the live game window.
-	// Idempotent: a second call on the same HWND returns when HzWndProc is already the window proc.
+	// Idempotent: a second call on the same HWND does not subclass again.
+	// If another module later sits above HzWndProc, leave that chain alone.
+	// Rehooking on top of it makes HzWndProc call the overlay, which calls HzWndProc.
+	// Reinstall only when the window proc is the original proc we saved.
 	// Lifecycle: ignore a null or foreign HWND, drop a destroyed hook without restoring it, and
 	// restore the previous proc only when that window still points at HzWndProc.
 	// Never store HzWndProc as the original proc, which would recurse.
 	// Inputs: game HWND. Outputs: subclass installed or left unchanged. No disk I/O.
 	void EnsureSubclass(HWND a_wnd)
 	{
-		if (!a_wnd || !IsWindow(a_wnd)) return;
+		std::lock_guard lock(g_subclassLock);
+		if (!a_wnd || !IsWindow(a_wnd)) {
+			if (g_hookedWnd && IsWindow(g_hookedWnd))
+				g_subclassPend.store(false, std::memory_order_release);
+			return;
+		}
 		DWORD pid = 0;
 		GetWindowThreadProcessId(a_wnd, &pid);
 		if (pid != GetCurrentProcessId()) return;
@@ -1727,12 +1685,15 @@ namespace HZ
 			g_hookedWnd = nullptr;
 			g_origProc = nullptr;
 		}
-		// A second call sees HzWndProc and returns. Pending stays set only when
-		// GameWindow() was null, so the next Crew or Mission Log frame can retry.
 		const auto current = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(a_wnd, GWLP_WNDPROC));
-		if (a_wnd == g_hookedWnd && current == &HzWndProc) {
-			g_subclassPend.store(false, std::memory_order_release);
-			return;
+		if (a_wnd == g_hookedWnd && g_origProc) {
+			// Already installed on this HWND. Do not subclass again just because
+			// GetWindowLongPtr is no longer HzWndProc. Another hook may be above us.
+			if (current != g_origProc) {
+				g_subclassPend.store(false, std::memory_order_release);
+				return;
+			}
+			// The game restored the original proc. Fall through and install once more.
 		}
 		if (g_hookedWnd && g_hookedWnd != a_wnd && g_origProc && IsWindow(g_hookedWnd)) {
 			const auto hooked = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(g_hookedWnd, GWLP_WNDPROC));
@@ -1747,7 +1708,11 @@ namespace HZ
 			return;
 		}
 		auto prev = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(a_wnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&HzWndProc)));
-		if (!prev) { REX::WARN("WndProc subclass failed ({})", GetLastError()); return; }
+		if (!prev) {
+			REX::WARN("WndProc subclass failed ({})", GetLastError());
+			g_subclassPend.store(false, std::memory_order_release);
+			return;
+		}
 		if (prev == &HzWndProc) {
 			g_hookedWnd = a_wnd;
 			g_subclassPend.store(false, std::memory_order_release);
@@ -1763,6 +1728,13 @@ namespace HZ
 	// HUD-ready poll still calls EnsureSubclass. A repeated call does not install a second hook.
 	void RequestSearchSubclass()
 	{
+		if (g_hookedWnd && IsWindow(g_hookedWnd)) {
+			const auto current = reinterpret_cast<WNDPROC>(GetWindowLongPtrW(g_hookedWnd, GWLP_WNDPROC));
+			if (current != g_origProc) {
+				g_subclassPend.store(false, std::memory_order_release);
+				return;
+			}
+		}
 		g_subclassPend.store(true, std::memory_order_release);
 		try { EnsureSubclass(GameWindow()); } catch (...) {}
 	}
@@ -3848,12 +3820,12 @@ namespace HZ
 	void PushMissionLogOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this)
 	{
 		if (!a_this) return;
-		if (g_subclassPend.load(std::memory_order_acquire)) {
-			try { RequestSearchSubclass(); } catch (...) {}
-		}
 		auto uiNow = RE::UI::GetSingleton();
 		auto menuNow = uiNow ? uiNow->GetMenu("BSMissionMenu") : nullptr;
 		if (menuNow && menuNow->uiMovie && menuNow->uiMovie->asMovieRoot.get() == a_this && menuNow->menuObj.IsObject()) {
+			if (g_subclassPend.load(std::memory_order_acquire)) {
+				try { RequestSearchSubclass(); } catch (...) {}
+			}
 			bool capture = false;
 			if (menuNow->menuObj.HasMember("hzmSearchCapture")) {
 				GValue cap;
@@ -4004,9 +3976,6 @@ namespace HZ
 	void PushCrewOnAdvance(RE::Scaleform::GFx::ASMovieRootBase* a_this)
 	{
 		if (!a_this) return;
-		if (g_subclassPend.load(std::memory_order_acquire)) {
-			try { RequestSearchSubclass(); } catch (...) {}
-		}
 		// Closed menu: one relaxed load, then return. No UI lookup, no snapshot.
 		if (!g_crewMenuLive.load(std::memory_order_relaxed)
 			&& !g_crewSnapPend.load(std::memory_order_relaxed)
@@ -4016,7 +3985,9 @@ namespace HZ
 		auto uiNow = RE::UI::GetSingleton();
 		auto menuNow = uiNow ? uiNow->GetMenu("ShipCrewMenu") : nullptr;
 		if (menuNow && menuNow->uiMovie && menuNow->uiMovie->asMovieRoot.get() == a_this && menuNow->menuObj.IsObject()) {
-			try { EnsureCrewMouseTrace(menuNow.get()); } catch (...) {}
+			if (g_subclassPend.load(std::memory_order_acquire)) {
+				try { RequestSearchSubclass(); } catch (...) {}
+			}
 			try { NoteCrewScaleformMouse(menuNow.get()); } catch (...) {}
 			bool capture = false;
 			if (menuNow->menuObj.HasMember("hzcrSearchCapture")) {
@@ -4063,8 +4034,10 @@ namespace HZ
 							s_crewProf = text;
 							if (s_crewProf.rfind("search=", 0) == 0 || s_crewProf.rfind("filter=", 0) == 0 || s_crewProf.rfind("view=", 0) == 0 || s_crewProf.rfind("select=", 0) == 0 || s_crewProf.rfind("dbg=", 0) == 0 || s_crewProf.rfind("hit=", 0) == 0)
 								REX::INFO("crew: profile {}", s_crewProf);
-							try { NoteCrewStageHit(s_crewProf.c_str()); } catch (...) {}
 						}
+						// Same pixel can republish the same hit line. The click sequence,
+						// not the profile string, decides whether this stage hit is new.
+						try { NoteCrewStageHit(text); } catch (...) {}
 					}
 				} catch (...) {}
 			}

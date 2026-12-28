@@ -89,10 +89,15 @@ expect(main.indexOf("PushCrewOnAdvance") >= 0 && main.indexOf("g_crewMenuLive") 
 expect(main.indexOf("ArmCrewMenu") >= 0 && main.indexOf("ArmCrewMenuOpen") >= 0, "crew snapshot and search capture arm on every crew open");
 expect(main.indexOf("RequestSearchSubclass") >= 0 && main.indexOf("void ArmCrewMenuOpen()") >= 0, "Crew open requests the search window hook");
 expect(main.indexOf("current == &HzWndProc") >= 0 && main.indexOf("prev == &HzWndProc") >= 0, "WndProc subclass install is idempotent and never stores itself as the original proc");
+expect(main.indexOf("current != g_origProc") >= 0 && main.indexOf("Do not subclass again") >= 0, "an already hooked HWND is not subclassed again when another proc is on top");
 expect(main.indexOf("kCrewMouseTrace") >= 0 && main.indexOf("kCrewMouseCap") >= 0 && main.indexOf("FlushCrewMouseTrace") >= 0, "Crew mouse trace is gated, bounded, and flushed on close");
 expect(main.indexOf("crew mouse: flush") >= 0 && main.indexOf("NoteCrewWinMouse") >= 0, "mouse trace records the Windows boundary and flushes off the click path");
+expect(main.indexOf("HookedCrewButton") < 0 && main.indexOf("EnsureCrewMouseTrace") < 0, "Crew open does not patch the ShipCrewMenu input vtable");
 const wnd = main.slice(main.indexOf("LRESULT CALLBACK HzWndProc"), main.indexOf("void EnsureSubclass"));
 expect(wnd.indexOf("REX::INFO") < 0 && wnd.indexOf("ofstream") < 0 && wnd.indexOf("fopen") < 0, "WndProc mouse trace does not write the log or a file");
+const winNote = main.slice(main.indexOf("void NoteCrewWinMouse"), main.indexOf("std::atomic<std::uint32_t> g_crewMouseSfx"));
+expect(winNote.indexOf("ui->menuStack") < 0 && winNote.indexOf("GetSingleton") < 0 && winNote.indexOf("g_coverName") >= 0, "WndProc mouse trace reads the UI-thread covering-menu name, not the live menu stack");
+expect(main.indexOf("seq=%u %s") >= 0, "stage hits are stamped with the click sequence");
 expect(main.indexOf("RestoreCrewAfterAssign") >= 0, "closing Assign restores crew input");
 expect(main.indexOf("PushCachedMenuStyle(a_menu, \"hzcrSetStyle\"") >= 0 || main.indexOf("hzcrSetStyle") >= 0, "crew style uses the cached HUD style push");
 expect(main.indexOf("hzcaSetStyle") >= 0 && main.indexOf("ShipCrewAssignMenu") >= 0, "assign popup receives the cached HUD style");
