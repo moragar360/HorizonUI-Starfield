@@ -35,11 +35,13 @@ expect(/this\.hzFontProbe\(n\)/.test(body(DRAW, "hzsProbe")), "font probes use t
 
 // thin host lifecycle
 expect(/public function hzsHostPack\(/.test(HOST) && /public function hzsHostRev\(/.test(HOST), "the host answers pack and revision");
-expect(/public function hzsHostMotion\(/.test(HOST) && /public function hzsHostMotRev\(/.test(HOST), "the host answers motion and motion revision");
-expect(/public function hzHudScanMotion\(/.test(DRAW) && !/this\.hzsDirty = true/.test(body(DRAW, "hzHudScanMotion")), "motion apply updates the HUD without dirtying scanner cards");
+expect(!/public function hzsHostMotion\(/.test(HOST) && !/public function hzsHostMotRev\(/.test(HOST), "the host no longer answers a marker motion snapshot");
+expect(/public function hzsHostDist\(/.test(HOST) && /public function hzsHostDistRev\(/.test(HOST), "the host answers RANGE distance and distance revision");
+expect(/public function hzHudScanDist\(/.test(DRAW) && !/this\.hzsDirty = true/.test(body(DRAW, "hzHudScanDist")), "distance apply updates RANGE without dirtying scanner cards");
+expect(!/function hzHudScanMotion\(/.test(DRAW) && !/hzHudScanMotion/.test(DLL) && !/ScanHostMotionPush/.test(DLL), "the C++ marker motion relay is gone");
 expect(!/hzsDrawPanel|hzs37IniRead|font\.marker|GlobalFunc\.SetText/.test(HOST), "the host draws no panels, reads no INI, and translates no keys");
 expect(/addEventListener\(Event\.ENTER_FRAME,this\.hzsHostTick\)/.test(body(HOST, "hzsInit")), "the host keeps the existing scanner-movie frame listener");
-expect(/this\.hzsHostMotSample\(\)/.test(body(HOST, "hzsHostTick")) && !/this\.hzsHostBump\(\)/.test(body(HOST, "hzsHostMotSample")), "the existing host tick samples live marker percents onto the motion revision only");
+expect(/this\.hzsHostDistSample\(\)/.test(body(HOST, "hzsHostTick")) && !/this\.hzsHostBump\(\)/.test(body(HOST, "hzsHostDistSample")), "the existing host tick samples RANGE distance only");
 expect(/this\.hzsHostFdLive\(\)/.test(body(HOST, "hzsHostTick")) && /this\.hzsHostDrawMarks\(\)/.test(body(HOST, "hzsHostTick")), "the existing host tick reads the live freq payload and draws POI markers on MonocleMenu");
 expect(/GetDataFromClient\("MonocleMenuFreqData"\)/.test(body(HOST, "hzsHostFdLive")), "the host reads the live MonocleMenuFreqData payload");
 expect(/localToGlobal/.test(body(HOST, "hzsHostDrawMarks")) && /fScreenXPct/.test(body(HOST, "hzsHostDrawMarks")), "host marker draw uses the 0.43.4 holder transform and live screen percents");
@@ -48,7 +50,7 @@ expect(/public function hzsHostDiag\(/.test(HOST) && /scanner: motion close/.tes
 expect(/public function hzsHostSetMarks\(/.test(HOST) && /hzsHostMarksOn/.test(body(HOST, "hzsHostDrawMarks")), "the scanner movie draws POI markers only when the HUD marker setting is on");
 expect(/public function hzsWorldMarksOn\(/.test(DRAW) && /hzsWorldMarksOn/.test(DLL) && /hzsHostSetMarks/.test(DLL), "the DLL copies the HUD marker setting to the scanner movie");
 expect(/needDiag/.test(DLL) && /ScanHostDiagCache/.test(DLL), "the host close snapshot is cached without a per-frame diagnostic Invoke");
-expect(!/hzsHostMarkSig/.test(HOST) && !/this\.hzsHostBump\(\)/.test(body(HOST, "hzsHostTick").split("hzsHostMotSample")[0]), "marker screen points do not bump the content revision");
+expect(!/hzsHostMarkSig/.test(HOST) && !/fScreenXPct/.test(body(HOST, "hzsHostTick")), "marker screen points do not bump the content revision");
 expect(/this\.hzsHostHoldSig\(\)/.test(body(HOST, "hzsHostTick")) && /this\.hzsHostBtnSig\(\)/.test(body(HOST, "hzsHostTick")), "holder transform and button labels bump the host revision only when they change");
 expect(/this\.hzsHostSub\("MonocleMenuData"/.test(body(HOST, "hzsInit")) && /this\.hzsHostSub\("MonocleMenuFreqData"/.test(body(HOST, "hzsInit")) && /this\.hzsHostSub\("MonoclePickRefData"/.test(body(HOST, "hzsInit")) && /this\.hzsHostSub\("MonocleKnownResourcesData"/.test(body(HOST, "hzsInit")), "the host subscribes to the four Monocle providers HUDMenu does not receive");
 expect(!/hzsHostOnCmp|hzsHostOnEnv|hzsHostOnLoc/.test(HOST), "the host does not pack compass or environment providers");
@@ -73,7 +75,8 @@ for (const rel of HOSTS) {
 // DLL bridge: pull on the scanner movie, push on the HUD, only when the revision changes
 expect(/void ScanHostPull\(\)/.test(DLL) && /void ScanHostPush\(\)/.test(DLL), "the DLL copies the host pack");
 expect(/hzsHostRev/.test(DLL) && /hzHudScanPack/.test(DLL), "the DLL reads hzsHostRev and calls hzHudScanPack");
-expect(/hzsHostMotRev/.test(DLL) && /hzHudScanMotion/.test(DLL), "the DLL reads hzsHostMotRev and calls hzHudScanMotion");
+expect(/hzsHostDistRev/.test(DLL) && /hzHudScanDist/.test(DLL), "the DLL reads hzsHostDistRev and calls hzHudScanDist");
+expect(/hzsHostMarksI/.test(HOST) && /c !== this\.hzsHostMkI/.test(body(HOST, "hzsHideVanilla")), "the unnamed-clip hide leaves the named marker layers visible");
 expect(/nowRev == g_scanHostRevPub/.test(DLL), "an unchanged revision does not copy the pack again");
 expect(/g_scanHostRev == g_scanHostSent/.test(DLL), "an unchanged revision does not push the pack again");
 expect(/public function hzsHostRev\(\) : int/.test(HOST), "the host revision is an AS3 int");

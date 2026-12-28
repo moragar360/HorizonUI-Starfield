@@ -1315,7 +1315,9 @@ package
       // frequent env stay live on the HUD. Heading never enters this pack. Marker
       // screen percents and scan distance do not bump the content revision. The
       // existing frame tick reads the live MonocleMenuFreqData payload and moves the
-      // existing POI marker sprites. No panels, no settings file read, no font probe.
+      // existing POI marker sprites. Marker layers are named so the unnamed-clip hide
+      // cannot set their alpha to 0. A still camera writes no sprite fields. No panels,
+      // no settings file read, no font probe.
       // Author: Moragar. Last modified: 2026-12-27.
       private static const HZS_VERSION:String = "0.44.4.0";
       private static const HZS_LRG:Boolean = false;
@@ -1344,18 +1346,21 @@ package
       private var hzsHostHoldX:Number = 0;
       private var hzsHostHoldY:Number = 0;
       private var hzsHostHoldOk:Boolean = false;
-      private var hzsHostMotRevN:int = 0;
-      private var hzsHostMotSig:String = "";
-      private var hzsHostMotCache:String = null;
-      private var hzsHostMotCacheRev:int = -1;
       private var hzsHostMkI:Sprite = null;
       private var hzsHostMkT:Sprite = null;
       private var hzsHostMkK:Array = [];
+      private var hzsHostMkX:Array = [];
+      private var hzsHostMkY:Array = [];
+      private var hzsHostMkV:Array = [];
       private var hzsHostMarksOn:Boolean = true;
       private var hzsHostTickN:int = 0;
-      private var hzsHostDrawN:int = 0;
+      private var hzsHostMoveN:int = 0;
+      private var hzsHostRebuildN:int = 0;
       private var hzsHostXMin:int = -1;
       private var hzsHostXMax:int = -1;
+      private var hzsHostDistN:int = -1;
+      private var hzsHostDistRevN:int = 0;
+      private var hzsHostPt:Point = null;
 
       // Purpose: start the thin host when the scanner movie is created.
       // Inputs: none. Outputs: hidden vanilla clips, and a bridge revision for the HUD.
@@ -1392,25 +1397,15 @@ package
          this.hzsHostRevN++;
          this.hzsHostCache = null;
       }
-      // Purpose: bump the motion revision when marker percents or scan distance change.
-      // Inputs: none. Outputs: a new motion revision and a cleared motion cache.
+      // Purpose: bump the RANGE revision when the whole-meter scan distance changed.
+      // Marker screen percents stay on this movie and never enter a C++ motion relay.
+      // Inputs: hzsHostFD. Outputs: one distance revision bump when the meter value changed.
       // Author: Moragar. Last modified: 2026-12-27.
-      private function hzsHostMotBump() : void
+      private function hzsHostDistSample() : void
       {
-         this.hzsHostMotRevN++;
-         this.hzsHostMotCache = null;
-      }
-      // Purpose: read the live MonocleMenuFreqData object already stored by the freq handler.
-      // The game updates fScreenXPct, fScreenYPct, and iScanDistance on that object while the
-      // camera turns. A new FromClientDataEvent is not required for those fields to change.
-      // 0.43.4 drew markers from this same live object every scanner frame. Sampling it on the
-      // existing host tick keeps POI markers locked to the world without a content rebuild.
-      // Inputs: hzsHostFD. Outputs: one motion revision bump when the motion signature changed.
-      // Author: Moragar. Last modified: 2026-12-27.
-      private function hzsHostMotSample() : void
-      {
-         var mot:String = this.hzsHostMotSigOf(this.hzsHostFD);
-         if(mot != this.hzsHostMotSig) { this.hzsHostMotSig = mot; this.hzsHostMotBump(); }
+         var d:Object = this.hzsHostFD;
+         var n:int = d != null && d.iScanDistance != undefined ? int(d.iScanDistance) : -1;
+         if(n != this.hzsHostDistN) { this.hzsHostDistN = n; this.hzsHostDistRevN++; }
       }
       // Purpose: read the live MonocleMenuFreqData payload. Watch() reuses that same object,
       // and FromClientDataEvent.data returns it. 0.43.4 stored e.data and drew from it every frame.
@@ -1426,11 +1421,13 @@ package
          catch(eFd:Error) { }
       }
       // Purpose: one close-log snapshot. Counters stay in memory during the scan.
-      // Inputs: host tick, motion, and marker draw counts, plus first-marker X range.
-      // Outputs: "ticks,motRev,draws,xMin,xMax". Author: Moragar. Last modified: 2026-12-27.
+      // Inputs: host ticks, marker moves, marker rebuilds, first-marker X range, and marker-layer visibility.
+      // Outputs: "ticks,moves,rebuilds,xMin,xMax,rootVis,rootAlpha". Author: Moragar. Last modified: 2026-12-27.
       public function hzsHostDiag() : String
       {
-         return String(this.hzsHostTickN) + "," + String(this.hzsHostMotRevN) + "," + String(this.hzsHostDrawN) + "," + String(this.hzsHostXMin) + "," + String(this.hzsHostXMax);
+         var vis:int = this.hzsHostMkI != null && this.hzsHostMkI.visible ? 1 : 0;
+         var alp:int = this.hzsHostMkI != null ? int(this.hzsHostMkI.alpha * 100) : -1;
+         return String(this.hzsHostTickN) + "," + String(this.hzsHostMoveN) + "," + String(this.hzsHostRebuildN) + "," + String(this.hzsHostXMin) + "," + String(this.hzsHostXMax) + "," + String(vis) + "," + String(alp);
       }
       // Purpose: POI MARKERS and WORLD TAGS live on the HUD. The DLL copies that flag here
       // on the scanner movie's own AdvanceFrame. Default on matches HorizonUI.default.ini.
@@ -1461,9 +1458,9 @@ package
             this.hzsHostFD = e.data;
             var sig:String = this.hzsHostFdSigOf(e.data);
             if(sig != this.hzsHostFdSig) { this.hzsHostFdSig = sig; this.hzsHostBump(); }
-            // Camera turns change screen percents and scan distance. Those stay off
-            // the content signature so a look does not rebuild scanner cards.
-            this.hzsHostMotSample();
+            // Camera turns change screen percents. Those stay on this movie.
+            // Whole-meter scan distance bumps only the RANGE revision.
+            this.hzsHostDistSample();
          }
          catch(x:Error) { }
       }
@@ -1531,27 +1528,6 @@ package
             if(o == null) { s += "n;"; continue; }
             s += String(o.uiHandle) + "," + String(o.uRangeM) + "," + (o.bIsDiscovered === true ? "1" : "0") + "," + String(o.uCategory) + "," + String(o.uType) + "," + String(o.uLocationMarkerState) + ";";
          }
-         return s;
-      }
-      // Purpose: motion signature of marker screen percents and scan distance.
-      // A camera turn changes this string and does not change the content signature.
-      // Inputs: MonocleMenuFreqData. Outputs: a short signature. Author: Moragar. Last modified: 2026-12-27.
-      private function hzsHostMotSigOf(d:Object) : String
-      {
-         if(d == null) { return ""; }
-         var s:String = String(d.iScanDistance);
-         try
-         {
-            if(d.aScannableMarkers is Array)
-            {
-               for each(var o:Object in d.aScannableMarkers)
-               {
-                  if(o == null) { s += ";n"; continue; }
-                  s += ";" + String(o.uiHandle) + "," + String(o.fScreenXPct) + "," + String(o.fScreenYPct);
-               }
-            }
-         }
-         catch(eM:Error) { }
          return s;
       }
       // Purpose: live-pick identity for the world-tag stale check. Inputs: MonoclePickRefData. Outputs: a short signature.
@@ -1622,18 +1598,18 @@ package
          }
          catch(e0:*) { }
       }
-      // Purpose: hide vanilla clips, and bump the bridge only when scanner-movie state changed.
-      // Heading stays on the HUD. Marker screen percents and scan distance are sampled here
-      // from the live freq object and bump only the motion revision.
+      // Purpose: hide vanilla clips, draw POI markers, and bump the bridge only when scanner-movie state changed.
+      // Heading stays on the HUD. Marker screen percents stay on this movie. Whole-meter scan
+      // distance is sampled here and bumps only the RANGE revision.
       // Inputs: the current frame. Outputs: one content bump when the mirror changes, and one
-      // motion bump when POI screen percents or scan distance changed.
+      // distance bump when the whole-meter scan distance changed.
       // Author: Moragar. Last modified: 2026-12-27.
       private function hzsHostTick(e:Event) : void
       {
          this.hzsHostTickN++;
          try { this.hzsHideVanilla(); } catch(e0:Error) { }
          try { this.hzsHostFdLive(); } catch(eL:Error) { }
-         try { this.hzsHostMotSample(); } catch(eM:Error) { }
+         try { this.hzsHostDistSample(); } catch(eM:Error) { }
          try { this.hzsHostDrawMarks(); } catch(eD:Error) { }
          var sig:String = (this.isMenuClosing ? "1" : "0") + "|" + uint(this.CurrentPickRefType) + "|" + (this.bDoingSocialScan ? "1" : "0");
          try { sig += "|" + (this.bPickHasBounty ? "1" : "0") + (this.bPickBountyAccepted ? "1" : "0"); } catch(eB:Error) { }
@@ -1644,8 +1620,9 @@ package
          if(sig != this.hzsHostSig) { this.hzsHostSig = sig; this.hzsHostBump(); }
       }
       // Purpose: draw POI world markers on the scanner movie from the live freq payload.
-      // Same placement as 0.43.4: holder local point, then stage position. A marker that only
-      // moved changes sprite x/y. The slot is redrawn only when discovered state or range changed.
+      // Same placement as 0.43.4: holder local point, then stage position. A still camera
+      // writes no sprite fields. A marker that only moved changes sprite x/y. The slot is
+      // redrawn only when discovered state or range changed.
       // Inputs: hzsHostFD and ScanMapMarkerHolder_mc. Outputs: marker sprites on this movie.
       // Author: Moragar. Last modified: 2026-12-27.
       private function hzsHostDrawMarks() : void
@@ -1653,26 +1630,34 @@ package
          if(this.stage == null) { return; }
          if(this.hzsHostMarksOn === false || this.isMenuClosing === true)
          {
-            if(this.hzsHostMkI != null) { this.hzsHostMkI.visible = false; }
-            if(this.hzsHostMkT != null) { this.hzsHostMkT.visible = false; }
+            if(this.hzsHostMkI != null && this.hzsHostMkI.visible) { this.hzsHostMkI.visible = false; }
+            if(this.hzsHostMkT != null && this.hzsHostMkT.visible) { this.hzsHostMkT.visible = false; }
             return;
          }
-         if(this.hzsHostMkI != null) { this.hzsHostMkI.visible = true; }
-         if(this.hzsHostMkT != null) { this.hzsHostMkT.visible = true; }
          if(this.hzsHostMkI == null || this.hzsHostMkI.parent !== this)
          {
             this.hzsHostMkI = new Sprite();
+            this.hzsHostMkI.name = "hzsHostMarksI";
             this.hzsHostMkI.mouseEnabled = false;
             this.hzsHostMkI.mouseChildren = false;
             this.hzsHostMkT = new Sprite();
+            this.hzsHostMkT.name = "hzsHostMarksT";
             this.hzsHostMkT.mouseEnabled = false;
             this.hzsHostMkT.mouseChildren = false;
             addChild(this.hzsHostMkI);
             addChild(this.hzsHostMkT);
             this.hzsHostMkK = [];
+            this.hzsHostMkX = [];
+            this.hzsHostMkY = [];
+            this.hzsHostMkV = [];
          }
+         if(!this.hzsHostMkI.visible) { this.hzsHostMkI.visible = true; }
+         if(!this.hzsHostMkT.visible) { this.hzsHostMkT.visible = true; }
+         if(this.hzsHostMkI.alpha != 1) { this.hzsHostMkI.alpha = 1; }
+         if(this.hzsHostMkT.alpha != 1) { this.hzsHostMkT.alpha = 1; }
          var hold:DisplayObject = null;
          try { hold = this.ScanMapMarkerHolder_mc as DisplayObject; } catch(eH:Error) { hold = null; }
+         if(this.hzsHostPt == null) { this.hzsHostPt = new Point(); }
          var i:int = 0;
          var d:Object = this.hzsHostFD;
          if(d != null && d.aScannableMarkers is Array)
@@ -1683,10 +1668,11 @@ package
                var fx:Number = Number(o.fScreenXPct);
                var fy:Number = Number(o.fScreenYPct);
                if(isNaN(fx) || isNaN(fy) || fx < 0 || fx > 1 || fy < 0 || fy > 1) { continue; }
-               var lp:Point = new Point((fx - 0.5) * this.stage.stageWidth,(fy - 0.5) * this.stage.stageHeight);
-               var gp:Point = hold != null ? hold.localToGlobal(lp) : new Point(fx * this.stage.stageWidth,fy * this.stage.stageHeight);
-               var px:int = Math.round(gp.x);
-               var py:int = Math.round(gp.y);
+               this.hzsHostPt.x = (fx - 0.5) * this.stage.stageWidth;
+               this.hzsHostPt.y = (fy - 0.5) * this.stage.stageHeight;
+               var gp:Point = hold != null ? hold.localToGlobal(this.hzsHostPt) : this.hzsHostPt;
+               var px:int = Math.round(hold != null ? gp.x : fx * this.stage.stageWidth);
+               var py:int = Math.round(hold != null ? gp.y : fy * this.stage.stageHeight);
                if(px < 24 || px > this.stage.stageWidth - 24 || py < 24 || py > this.stage.stageHeight - 24) { continue; }
                if(this.hzsHostXMin < 0 || px < this.hzsHostXMin) { this.hzsHostXMin = px; }
                if(px > this.hzsHostXMax) { this.hzsHostXMax = px; }
@@ -1699,20 +1685,34 @@ package
                {
                   this.hzsHostMkK[i] = key;
                   this.hzsHostMkPaint(si,sx,seen,dist);
+                  this.hzsHostRebuildN++;
                }
-               si.x = sx.x = px;
-               si.y = sx.y = py;
-               si.visible = sx.visible = true;
+               if(this.hzsHostMkX[i] !== px || this.hzsHostMkY[i] !== py)
+               {
+                  si.x = sx.x = px;
+                  si.y = sx.y = py;
+                  this.hzsHostMkX[i] = px;
+                  this.hzsHostMkY[i] = py;
+                  this.hzsHostMoveN++;
+               }
+               if(this.hzsHostMkV[i] !== true)
+               {
+                  si.visible = sx.visible = true;
+                  this.hzsHostMkV[i] = true;
+               }
                i++;
             }
          }
          while(i < this.hzsHostMkI.numChildren)
          {
-            this.hzsHostMkI.getChildAt(i).visible = false;
-            this.hzsHostMkT.getChildAt(i).visible = false;
+            if(this.hzsHostMkV[i] !== false)
+            {
+               this.hzsHostMkI.getChildAt(i).visible = false;
+               this.hzsHostMkT.getChildAt(i).visible = false;
+               this.hzsHostMkV[i] = false;
+            }
             i++;
          }
-         this.hzsHostDrawN++;
       }
       private function hzsHostMkSlot(layer:Sprite, i:int) : Sprite
       {
@@ -1765,7 +1765,8 @@ package
          while(i < numChildren)
          {
             var c:DisplayObject = getChildAt(i);
-            if(c != null && c.name != null && c.name.indexOf("instance") == 0 && c.alpha != 0) { c.alpha = 0; }
+            // Unnamed Scaleform children are named instanceN. Named Horizon marker layers stay visible.
+            if(c != null && c !== this.hzsHostMkI && c !== this.hzsHostMkT && c.name != null && c.name.indexOf("instance") == 0 && c.alpha != 0) { c.alpha = 0; }
             i++;
          }
       }
@@ -1775,37 +1776,18 @@ package
       {
          return this.hzsHostRevN;
       }
-      // Purpose: revision of the motion snapshot. The DLL reads this before it copies motion.
-      // Inputs: none. Outputs: the motion revision. Author: Moragar. Last modified: 2026-12-27.
-      public function hzsHostMotRev() : int
+      // Purpose: revision of the RANGE distance. The DLL reads this before it copies the meter value.
+      // Inputs: none. Outputs: the distance revision. Author: Moragar. Last modified: 2026-12-27.
+      public function hzsHostDistRev() : int
       {
-         return this.hzsHostMotRevN;
+         return this.hzsHostDistRevN;
       }
-      // Purpose: compact motion snapshot for POI screen percents and RANGE.
-      // Rebuilt only when the motion revision changed. Does not serialize card content.
-      // Inputs: the latest MonocleMenuFreqData. Outputs: a #hzm1 string.
+      // Purpose: whole-meter scan distance for the HUD RANGE pill. Marker percents stay on this movie.
+      // Inputs: the latest MonocleMenuFreqData. Outputs: the distance, or -1 when unknown.
       // Author: Moragar. Last modified: 2026-12-27.
-      public function hzsHostMotion() : String
+      public function hzsHostDist() : int
       {
-         if(this.hzsHostMotCache != null && this.hzsHostMotCacheRev == this.hzsHostMotRevN) { return this.hzsHostMotCache; }
-         var d:Object = this.hzsHostFD;
-         var dist:String = d != null && d.iScanDistance != undefined ? String(d.iScanDistance) : "";
-         var bits:Array = [];
-         try
-         {
-            if(d != null && d.aScannableMarkers is Array)
-            {
-               for each(var o:Object in d.aScannableMarkers)
-               {
-                  if(o == null) { continue; }
-                  bits.push(String(o.uiHandle) + "," + String(o.fScreenXPct) + "," + String(o.fScreenYPct));
-               }
-            }
-         }
-         catch(e0:Error) { }
-         this.hzsHostMotCache = "#hzm1\nd\t" + dist + "\nm\t" + bits.join(";");
-         this.hzsHostMotCacheRev = this.hzsHostMotRevN;
-         return this.hzsHostMotCache;
+         return this.hzsHostDistN;
       }
       // Purpose: one small snapshot for scanner-movie-only state. Rebuilt only when the revision changed.
       // Inputs: pick fields, buttons, applied pick, close flag, marker-holder transform, and compact Monocle card data.
@@ -1899,7 +1881,7 @@ package
          }
          return o as TextField;
       }
-      // Purpose: read the marker holder transform once. Marker percents stay on the HUD.
+      // Purpose: read the marker holder transform once. Marker percents stay on this movie.
       // Inputs: ScanMapMarkerHolder_mc. Outputs: cached matrix numbers. Author: Moragar. Last modified: 2026-12-23.
       private function hzsHostHoldRead() : void
       {

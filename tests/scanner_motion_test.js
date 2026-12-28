@@ -1,7 +1,7 @@
 // 0.44.4.0 scanner POI camera-turn drift.
-// Marker screen percents and scan distance travel on a motion-only path.
-// Changing fScreenXPct, fScreenYPct, and iScanDistance must move POI markers
-// and RANGE while hzsDirty stays false (no full card rebuild).
+// POI markers are drawn on MonocleMenu from the live freq payload.
+// A camera turn must not bump the content revision or rebuild scanner cards.
+// A still camera must not rewrite marker sprites. RANGE distance stays on the HUD.
 // Run: node tests/scanner_motion_test.js
 // Author: Moragar. Last modified: 2026-12-27.
 "use strict";
@@ -28,16 +28,17 @@ function bindKeepNew(host, src, name) {
 	host[name] = Function.apply(null, args.concat(["with(this){\n" + js + "\n}"])).bind(host);
 }
 
-expect(/public function hzsHostMotRev\(/.test(HOST) && /public function hzsHostMotion\(/.test(HOST), "the host answers motion revision and motion snapshot");
-expect(/public function hzHudScanMotion\(/.test(DRAW), "the HUD answers the motion snapshot");
-expect(/hzsHostMotRev/.test(DLL) && /hzsHostMotion/.test(DLL) && /hzHudScanMotion/.test(DLL), "the DLL copies motion on the existing scanner and HUD advances");
-expect(!/this\.hzsDirty = true/.test(R.fnText(DRAW, "hzHudScanMotion").body), "motion apply does not dirty the scanner");
-expect(!/ENTER_FRAME|setTimeout|setInterval/.test(R.fnText(DRAW, "hzHudScanMotion").body), "motion apply adds no frame listener or timer");
-expect(/iScanDistance/.test(R.fnText(HOST, "hzsHostMotSigOf").body) && /fScreenXPct/.test(R.fnText(HOST, "hzsHostMotSigOf").body), "the motion signature includes scan distance and marker screen percents");
+expect(!/public function hzsHostMotRev\(/.test(HOST) && !/public function hzsHostMotion\(/.test(HOST), "the host does not answer a marker motion snapshot");
+expect(/public function hzsHostDistRev\(/.test(HOST) && /public function hzsHostDist\(/.test(HOST), "the host answers RANGE distance");
+expect(/public function hzHudScanDist\(/.test(DRAW) && !/function hzHudScanMotion\(/.test(DRAW), "the HUD answers RANGE distance and not a marker motion snapshot");
+expect(/hzsHostDistRev/.test(DLL) && /hzHudScanDist/.test(DLL) && !/hzHudScanMotion/.test(DLL) && !/ScanHostMotionPush/.test(DLL), "the DLL copies RANGE distance and does not push marker motion");
+expect(!/this\.hzsDirty = true/.test(R.fnText(DRAW, "hzHudScanDist").body), "distance apply does not dirty the scanner");
+expect(!/ENTER_FRAME|setTimeout|setInterval/.test(R.fnText(DRAW, "hzHudScanDist").body), "distance apply adds no frame listener or timer");
 expect(!/iScanDistance/.test(R.fnText(HOST, "hzsHostFdSigOf").body) && !/fScreenXPct/.test(R.fnText(HOST, "hzsHostFdSigOf").body), "the content signature still ignores scan distance and marker screen percents");
+expect(/hzsHostMarksI/.test(HOST) && /c !== this\.hzsHostMkI/.test(R.fnText(HOST, "hzsHideVanilla").body), "marker layers are named and skipped by the unnamed-clip hide");
 
 class Sprite {
-	constructor() { this.x = 0; this.y = 0; this.visible = true; this.kids = []; this.parent = null; this.graphics = { ops: [], clear() { this.ops = []; }, lineStyle() {}, beginFill() {}, endFill() {}, moveTo() {}, lineTo() {}, drawCircle() {}, drawRoundRect() {}, drawRect() {} }; this.mouseEnabled = true; this.mouseChildren = true; this.scaleX = 1; this.scaleY = 1; }
+	constructor() { this.x = 0; this.y = 0; this.visible = true; this.alpha = 1; this.name = null; this.kids = []; this.parent = null; this.writes = 0; this.graphics = { ops: [], clears: 0, clear() { this.ops = []; this.clears++; }, lineStyle() {}, beginFill() {}, endFill() {}, moveTo() {}, lineTo() {}, drawCircle() {}, drawRoundRect() {}, drawRect() {} }; this.mouseEnabled = true; this.mouseChildren = true; this.scaleX = 1; this.scaleY = 1; }
 	get numChildren() { return this.kids.length; }
 	addChild(c) { this.kids.push(c); c.parent = this; return c; }
 	getChildAt(i) { return this.kids[i]; }
@@ -46,22 +47,19 @@ class Sprite {
 function TextField() { this.width = 24; this.text = ""; this.mouseEnabled = true; this.selectable = true; }
 function TextFormat() {}
 const TextFieldAutoSize = { CENTER: "center" };
-function Point(x, y) { this.x = x; this.y = y; }
+function Point(x, y) { this.x = x || 0; this.y = y || 0; }
 
 {
 	const host = R.baseHost({
 		hzsHostRevN: 4,
-		hzsHostMotRevN: 1,
+		hzsHostDistN: -1,
+		hzsHostDistRevN: 0,
 		hzsHostFdSig: "",
-		hzsHostMotSig: "",
 		hzsHostFD: null,
 		hzsHostCache: "old",
-		hzsHostMotCache: null,
-		hzsHostMotCacheRev: -1,
 		hzsHostBump() { this.hzsHostRevN++; this.hzsHostCache = null; },
-		hzsHostMotBump() { this.hzsHostMotRevN++; this.hzsHostMotCache = null; },
 	});
-	for (const n of ["hzsHostOnFD", "hzsHostFdSigOf", "hzsHostMotSigOf", "hzsHostMotSample", "hzsHostRev", "hzsHostMotRev", "hzsHostMotion"]) R.bind(host, HOST, n);
+	for (const n of ["hzsHostOnFD", "hzsHostFdSigOf", "hzsHostDistSample", "hzsHostRev", "hzsHostDistRev", "hzsHostDist"]) R.bind(host, HOST, n);
 
 	const first = {
 		iScanDistance: 12,
@@ -69,8 +67,7 @@ function Point(x, y) { this.x = x; this.y = y; }
 	};
 	host.hzsHostOnFD({ data: first });
 	const contentRev = host.hzsHostRev();
-	const motRev = host.hzsHostMotRev();
-	expect(contentRev > 0 && motRev > 0, "the first freq payload bumps content and motion once");
+	expect(contentRev > 0 && host.hzsHostDist() === 12, "the first freq payload bumps content and stores RANGE distance");
 
 	const turned = {
 		iScanDistance: 18,
@@ -78,27 +75,18 @@ function Point(x, y) { this.x = x; this.y = y; }
 	};
 	host.hzsHostOnFD({ data: turned });
 	expect(host.hzsHostRev() === contentRev, "a camera turn does not bump the content revision");
-	expect(host.hzsHostMotRev() === motRev + 1, "a camera turn bumps the motion revision");
+	expect(host.hzsHostDist() === 18, "a walk updates RANGE distance without a content bump");
 
-	// The game can move marker percents on the live freq object without a new event.
-	// The existing host tick must notice that and bump motion only.
 	const live = host.hzsHostFD;
 	live.iScanDistance = 21;
 	live.aScannableMarkers[0].fScreenXPct = 0.71;
 	live.aScannableMarkers[0].fScreenYPct = 0.22;
 	const contentBeforeLive = host.hzsHostRev();
-	const motBeforeLive = host.hzsHostMotRev();
-	host.hzsHostMotSample();
+	host.hzsHostDistSample();
 	expect(host.hzsHostRev() === contentBeforeLive, "a live percent change without a new freq event does not bump the content revision");
-	expect(host.hzsHostMotRev() === motBeforeLive + 1, "a live percent change without a new freq event bumps the motion revision");
-	const liveMotion = host.hzsHostMotion();
-	expect(liveMotion.indexOf("#hzm1") === 0 && liveMotion.indexOf("d\t21") >= 0 && liveMotion.indexOf("7,0.71,0.22") >= 0, "the motion snapshot reads the live freq object after the camera turn");
+	expect(host.hzsHostDist() === 21, "a live distance change updates RANGE without a content bump");
 
-	const marks = new Sprite();
 	const hud = R.baseHost({
-		Sprite,
-		Point: function (x, y) { this.x = x; this.y = y; },
-		stage: { stageWidth: 1920, stageHeight: 1080 },
 		hzsScanOn: true,
 		hzsDirty: false,
 		hzsFD: { iScanDistance: 12, aScannableMarkers: [{ uiHandle: 7, uRangeM: 42, bIsDiscovered: true, fScreenXPct: 0.40, fScreenYPct: 0.50, n: "Outpost" }] },
@@ -107,57 +95,13 @@ function Point(x, y) { this.x = x; this.y = y; }
 		hzsPickType() { return 1; },
 		hzsPickNpc() { return 4; },
 		hzsAimApply() {},
-		hzsOn() { return true; },
-		hzsP: { Marks: marks },
-		hzsL: { globalToLocal(p) { return p; } },
-		hzsHostHoldOk: false,
-		hzsVr: { left: 0, top: 0, right: 1920, bottom: 1080 },
-		hzsCfgRev: 1,
-		hzsFontLib: "",
-		hzsMkI: null,
-		hzsMkT: null,
-		hzsMkK: [],
-		hzsMkL: null,
-		hzsMkC: null,
-		hzsAccent() { return 0x3FD0E0; },
-		hzsDist(n) { return String(n); },
-		hzsMarkName(o) { return String(o.n || ""); },
-		hzsMarkIcon() { return "hex"; },
-		hzs41Own() { return ""; },
-		hzsClr() {},
-		hzsTPBegin() {},
-		hzsT() { return { textWidth: 10 }; },
-		hzsTw() { return 10; },
-		hzsTPEnd() {},
-		hzsTExtra() { return 0; },
-		hzsIcon() {},
-		HZS_POI: 0xD7E3E8,
-		HZS_BG: 0x0B1218,
-		HZS_WHITE: 0xFFFFFF,
-		HZS_O2B: 0x4DB6FF,
-		HZS_VIO: 0xB48CFF,
 	});
-	for (const n of ["hzHudScanMotion", "hzsDrawMarks", "hzsMkSlot", "hzsMkSame"]) bindKeepNew(hud, DRAW, n);
+	bindKeepNew(hud, DRAW, "hzHudScanDist");
+	expect(hud.hzHudScanDist(21) === true, "the open layer accepts the RANGE distance");
+	expect(hud.hzsDirty === false, "distance apply leaves hzsDirty false");
+	expect(Number(hud.hzsFD.iScanDistance) === 21, "distance apply updates RANGE");
 
-	hud.hzsDrawMarks();
-	const slot = hud.hzsMkI.getChildAt(0);
-	const x0 = slot.x;
-	const y0 = slot.y;
-	expect(x0 === Math.round(0.40 * 1920) && y0 === Math.round(0.50 * 1080), "the first marker draw places the POI from the packed percents");
-
-	hud.hzsDirty = false;
-	expect(hud.hzHudScanMotion(liveMotion) === true, "the open layer accepts the motion snapshot");
-	expect(hud.hzsDirty === false, "motion apply leaves hzsDirty false");
-	expect(Number(hud.hzsFD.iScanDistance) === 21, "motion apply updates RANGE distance");
-	expect(Number(hud.hzsFD.aScannableMarkers[0].fScreenXPct) === 0.71 && Number(hud.hzsFD.aScannableMarkers[0].fScreenYPct) === 0.22, "motion apply updates POI screen percents");
-
-	hud.hzsDrawMarks();
-	const moved = hud.hzsMkI.getChildAt(0);
-	expect(moved.x === Math.round(0.71 * 1920) && moved.y === Math.round(0.22 * 1080), "the HUD marker helper still moves a sprite when percents change");
-	expect(moved.x !== x0 || moved.y !== y0, "the POI marker coordinates changed after the camera turn");
-	expect(hud.hzsDirty === false, "moving the marker does not set hzsDirty or rebuild scanner cards");
-
-	for (const n of ["hzsHostDrawMarks", "hzsHostMkSlot", "hzsHostMkPaint"]) bindKeepNew(host, HOST, n);
+	for (const n of ["hzsHostDrawMarks", "hzsHostMkSlot", "hzsHostMkPaint", "hzsHideVanilla"]) bindKeepNew(host, HOST, n);
 	host.Sprite = Sprite;
 	host.Point = Point;
 	host.TextField = TextField;
@@ -165,28 +109,53 @@ function Point(x, y) { this.x = x; this.y = y; }
 	host.TextFieldAutoSize = TextFieldAutoSize;
 	host.stage = { stageWidth: 1920, stageHeight: 1080 };
 	host.ScanMapMarkerHolder_mc = { localToGlobal(p) { return { x: p.x + 960, y: p.y + 540 }; } };
-	host.addChild = function (c) { c.parent = host; return c; };
+	host.addChild = function (c) {
+		c.parent = host;
+		if (!c.name) c.name = "instance" + (this._n = (this._n || 0) + 1);
+		this._kids = this._kids || [];
+		this._kids.push(c);
+		return c;
+	};
+	host.numChildren = 0;
+	host.getChildAt = function (i) { return this._kids[i]; };
+	host.HZS_HIDE = [];
 	host.hzsHostMkI = null;
 	host.hzsHostMkT = null;
 	host.hzsHostMkK = [];
+	host.hzsHostMkX = [];
+	host.hzsHostMkY = [];
+	host.hzsHostMkV = [];
 	host.hzsHostMarksOn = true;
 	host.isMenuClosing = false;
-	host.hzsHostDrawN = 0;
+	host.hzsHostMoveN = 0;
+	host.hzsHostRebuildN = 0;
 	host.hzsHostXMin = -1;
 	host.hzsHostXMax = -1;
+	host.hzsHostPt = null;
 	host.hzsHostFD = live;
 	host.hzsHostDrawMarks();
+	expect(host.hzsHostMkI.name === "hzsHostMarksI" && host.hzsHostMkT.name === "hzsHostMarksT", "marker layers get names that the unnamed-clip hide leaves alone");
+	host.hzsHostMkI.alpha = 1;
+	host.hzsHideVanilla();
+	expect(host.hzsHostMkI.alpha === 1 && host.hzsHostMkT.alpha === 1, "the unnamed-clip hide does not set marker-layer alpha to 0");
 	const hostSlot = host.hzsHostMkI.getChildAt(0);
 	const hostX0 = hostSlot.x;
+	const rebuilds0 = host.hzsHostRebuildN;
+	const moves0 = host.hzsHostMoveN;
+	const clears0 = hostSlot.graphics.clears;
+	host.hzsHostDrawMarks();
+	expect(hostSlot.x === hostX0 && host.hzsHostMoveN === moves0 && host.hzsHostRebuildN === rebuilds0 && hostSlot.graphics.clears === clears0, "a still camera writes no marker sprite fields and redraws nothing");
 	live.aScannableMarkers[0].fScreenXPct = 0.33;
 	live.aScannableMarkers[0].fScreenYPct = 0.44;
 	host.hzsHostDrawMarks();
 	expect(hostSlot.x === Math.round((0.33 - 0.5) * 1920 + 960) && hostSlot.y === Math.round((0.44 - 0.5) * 1080 + 540), "the scanner movie moves the POI marker from the live freq payload");
 	expect(hostSlot.x !== hostX0, "the scanner-movie marker coordinates changed after the camera turn");
-	expect(host.hzsHostMkK[0] === host.hzsHostMkK[0] && host.hzsHostMkI.getChildAt(0) === hostSlot, "a move-only frame reuses the existing marker sprite");
+	expect(host.hzsHostMkI.getChildAt(0) === hostSlot, "a move-only frame reuses the existing marker sprite");
+	expect(host.hzsHostRebuildN === rebuilds0 && hostSlot.graphics.clears === clears0, "a move-only frame does not rebuild marker graphics or text");
+	expect(host.hzsHostMoveN === moves0 + 1, "a camera turn counts one marker move");
 
 	const rng = "RANGE " + String(hud.hzsFD.iScanDistance).toUpperCase();
-	expect(rng.indexOf("21") >= 0, "RANGE reads the motion distance");
+	expect(rng.indexOf("21") >= 0, "RANGE reads the distance");
 }
 
 R.finish("scanner_motion");
