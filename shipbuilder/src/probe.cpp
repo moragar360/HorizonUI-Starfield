@@ -2858,8 +2858,11 @@ void FillAskedMakers()
 // Purpose: name the modules whose form ids the part list already has.
 // Inputs: one part per line, "key" or "key<tab>name" (hsb::ParseMakerAsks), at most
 //    512 lines and 65536 characters.
-// Outputs: one answer line per asked part, read from the job-thread cache.
-//    Nothing is answered before that cache is ready, so the movie asks again.
+// Outputs: one answer line per asked part already in the job-thread cache.
+//    Before that cache is ready the reply is empty and the ids are queued.
+//    After it is ready, a missing id is queued and left out of the reply, and
+//    the cached ids in the same batch are still answered. The movie asks again
+//    for the ids that were left out.
 //    This function does not call ReadForm or ReadModuleKeywords.
 // Dependencies: g_makerCache, MakerFromTable for a name with no cached form.
 //    Read only. No file. This does not call DriveMovie.

@@ -606,10 +606,12 @@ package
       //    plugin answers each asked id once, with an empty maker when nothing names
       //    the part, so an id is not asked again in this visit and the tab bracket and
       //    the leading brand still get a turn. It answers nothing before it has read
-      //    its maker files; makersLate then asks the open tab once more (lateMakers).
+      //    its maker files, and it may answer only the ids already cached. makersLate
+      //    then asks the open tab once more (lateMakers), including after the plugin
+      //    pokes hsbMakers.
       // Dependencies: hsbDll "makers", collectFormIds. At most 512 ids per call. Runs
       //    once per built part list, not per frame. No file is opened here.
-      // Author: Moragar. Last modified: 2026-12-08.
+      // Author: Moragar. Last modified: 2026-12-28.
       private function askMakers(param1:Array = null):void
       {
          var src:Array = param1 != null ? param1 : this.rows;
