@@ -92,6 +92,9 @@ std::atomic<std::uint32_t> g_movieTid{ 0 };
 std::atomic<bool> g_drivePosted{ false };
 std::atomic<bool> g_crossLogged{ false };
 std::atomic<bool> g_indexPending{ false };
+// Set on the job thread when the maker cache, or a queued maker ask, is ready
+// for the movie to ask again. The next drive calls hsbMakers once and clears it.
+std::atomic<bool> g_makersPending{ false };
 std::atomic<bool> g_indexBuilt{ false };
 std::atomic<bool> g_callbackNoted{ false };
 std::atomic<unsigned> g_cbLogged{ 0 };
@@ -685,6 +688,7 @@ void FillMakerCache(void);
 void FillAskedMakers(void);
 void RememberMakerId(std::uint32_t id);
 void QueueMakerAsk(std::uint32_t id);
+void PokeMakers(void);
 
 LRESULT CALLBACK ProbeWnd(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -1282,7 +1286,8 @@ void PullMovieLines(RE::IMenu* menu)
 }
 
 // Purpose: hand the movie what the plugin collected since the last drive.
-// Inputs: the open menu. Outputs: hsbIndex (once per visit), hsbApply (settings),
+// Inputs: the open menu. Outputs: hsbIndex (once per visit), hsbMakers (once when
+//    the maker cache or a queued fill is ready), hsbApply (settings),
 //    hsbSetDebug, hsbFeed (input tokens), hsbSaved (ini write result), hsbFiles (file replies).
 //    Runs on the thread that asked for the drive. A nested call, from the movie calling
 //    back into hsbDll while one of these invokes is running, does nothing.
@@ -1301,6 +1306,12 @@ void DriveMovie(RE::IMenu* menu)
 			blob = g_index;
 		}
 		InvokeText(menu, "hsbIndex", 8u, blob);
+	}
+	if (g_makersPending.exchange(false)) {
+		// One notice per finished cache or queued fill. The movie asks again only
+		// while makersLate is set, and lateMakers clears that flag before it asks.
+		const int ran = CallMovie(menu, "hsbMakers", 512u, nullptr, nullptr);
+		if (ran == 0 && (g_invokeMiss.fetch_or(512u) & 512u) == 0) Fact("movie", "invoke failed hsbMakers");
 	}
 	if (g_applyPending.exchange(false)) {
 		std::string blob;
@@ -1374,6 +1385,7 @@ void DropIndex()
 		g_makerAskIds.clear();
 	}
 	g_makerCacheReady.store(false);
+	g_makersPending.store(false);
 	g_kwProbed.store(0);
 	g_kwTried.store(0);
 	g_kwWith.store(0);
@@ -2799,6 +2811,20 @@ void FillMakerCache()
 	// Asks that arrived while the cache was filling are resolved here, still
 	// on the job thread, so the movie's next makers call can hit the cache.
 	FillAskedMakers();
+	// The index may already have reached the movie, and that ask can have
+	// landed while this fill was still running. Poke once so the movie asks
+	// again without waiting for another module card.
+	PokeMakers();
+}
+
+// Purpose: tell the movie the maker cache has something new to ask for.
+// Inputs: none. Outputs: g_makersPending and one drive. The movie thread
+//    receives hsbMakers on that drive. This is not a poll and opens no file.
+void PokeMakers()
+{
+	if (!g_menuOpen.load()) return;
+	g_makersPending.store(true);
+	AskDrive();
 }
 
 // Purpose: resolve maker asks the movie queued because the cache had no row.
@@ -2825,6 +2851,8 @@ void FillAskedMakers()
 		std::lock_guard cache(g_makerCacheMu);
 		g_makerCache.emplace(id, std::move(answer));
 	}
+	// The movie may be holding makersLate from the ask that queued these ids.
+	PokeMakers();
 }
 
 // Purpose: name the modules whose form ids the part list already has.
@@ -2857,22 +2885,6 @@ std::string ResolveMakers(const std::string& body)
 		Fact("index", "makers asked before the maker cache was ready");
 		return {};
 	}
-	bool missing = false;
-	{
-		std::lock_guard cache(g_makerCacheMu);
-		for (const hsb::MakerAsk& part : asked) {
-			if (part.id != 0 && g_makerCache.find(part.id) == g_makerCache.end()) {
-				missing = true;
-				break;
-			}
-		}
-	}
-	if (missing) {
-		for (const hsb::MakerAsk& part : asked) QueueMakerAsk(part.id);
-		Fact("index", "makers asked for ids the cache does not have yet");
-		return {};
-	}
-
 	std::string reply;
 	reply.reserve(asked.size() * 24);
 	int found = 0;
@@ -2880,6 +2892,7 @@ std::string ResolveMakers(const std::string& body)
 	int comp = 0;
 	int fault = 0;
 	int cachedCount = 0;
+	bool queued = false;
 	char sample[48] = {};
 	for (const hsb::MakerAsk& part : asked) {
 		if (!g_menuOpen.load()) break;
@@ -2903,6 +2916,13 @@ std::string ResolveMakers(const std::string& body)
 				++cachedCount;
 				++found;
 			}
+		}
+		if (id != 0 && !cached) {
+			// Answer the ids already in the cache. Queue only this miss, and
+			// leave it out of the reply so the movie asks again after the fill.
+			QueueMakerAsk(id);
+			queued = true;
+			continue;
 		}
 		if (!cached) {
 			// No form read on this thread. The exact name can still match the list.
@@ -2938,6 +2958,7 @@ std::string ResolveMakers(const std::string& body)
 		if (letter == 'A' || letter == 'B' || letter == 'C' || letter == 'M') reply.push_back(letter);
 		reply.push_back('\n');
 	}
+	if (queued) Fact("index", "makers asked for ids the cache does not have yet");
 	char buf[180];
 	snprintf(buf, sizeof(buf), "makers ids=%d found=%d named=%d comp=%d fault=%d cached=%d sample=%s",
 		static_cast<int>(asked.size()), found, named, comp, fault, cachedCount, sample[0] ? sample : "-");

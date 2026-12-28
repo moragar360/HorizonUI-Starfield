@@ -706,6 +706,42 @@ scenario("maker answers: kept for the visit, asked again once when they came too
 	early.reset();
 	early.browser.learn({ bShowWidget: true, sModuleName: "Hab Cross Brace", aStats: [] });
 	expect(early.calls("makers").length === 0 && early.calls("makerlist").length === 0, "and nothing is asked on the cards after that");
+
+	// The cache can finish after the first ask, with no later module card.
+	const poked = makeWorld({ tabs: [{ name: "Habs", parts: [part(5, "Hab Cross Brace")] }], start: 0, makersReady: false, makers: { 5: "Nova Galactic\tHab\t\t" } });
+	poked.game.show();
+	expect(poked.browser.makersLate === true, "an empty maker reply arms the late ask");
+	poked.makersReady = true;
+	poked.reset();
+	poked.browser.makersReady();
+	expect(String(poked.browser.partRows()[0].maker) === "Nova Galactic", "the cache poke names the part without a module card (got \"" + poked.browser.partRows()[0].maker + "\")");
+	expect(poked.browser.makersLate === false, "the poke clears the late flag");
+	poked.reset();
+	poked.browser.makersReady();
+	expect(poked.calls("makers").length === 0, "a second poke does not ask again");
+});
+
+scenario("a partial maker reply keeps unanswered ids waiting for the cache poke", () => {
+	const makers = { 5: "Nova Galactic\tHab\t\t" };
+	const w = makeWorld({ tabs: [{ name: "Habs", parts: [part(5, "Hab A"), part(6, "Hab B")] }], start: 0, makers });
+	w.game.show();
+	const named = w.browser.partRows().find((r) => String(r.id) === "5");
+	const waiting = w.browser.partRows().find((r) => String(r.id) === "6");
+	expect(named !== undefined && String(named.maker) === "Nova Galactic", "a cached id is named from the partial reply");
+	expect(waiting !== undefined && String(waiting.maker) === "Unsorted", "an id the reply left out stays unnamed");
+	expect(w.browser.makersLate === true, "the missing id keeps the late ask armed");
+	w.reset();
+	w.browser.makersReady();
+	expect(w.browser.makersLate === true, "a poke before the missing id is cached leaves the late ask armed");
+	makers[6] = "Deimos\tHab\t\t";
+	w.reset();
+	w.browser.makersReady();
+	const filled = w.browser.partRows().find((r) => String(r.id) === "6");
+	expect(filled !== undefined && String(filled.maker) === "Deimos", "the poke fills the id that was missing (got \"" + (filled && filled.maker) + "\")");
+	expect(w.browser.makersLate === false, "the late flag clears once every asked id is answered");
+	w.reset();
+	w.browser.makersReady();
+	expect(w.calls("makers").length === 0, "a later poke does not ask again");
 });
 
 scenario("Assign saves a part that has no maker", () => {

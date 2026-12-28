@@ -108,6 +108,11 @@ package
       //       if(this.hsb != null) { this.hsb.index(param1); }
       //    }
       //
+      //    public function hsbMakers():void
+      //    {
+      //       if(this.hsb != null) { this.hsb.makers(); }
+      //    }
+      //
       //    The document class is not dynamic, so the plugin cannot add hsbDll onto it.
       //    The plugin puts the native function on the BGSCodeObj this constructor
       //    created. This method forwards to that function. If it is not there yet,

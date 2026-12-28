@@ -377,6 +377,9 @@ package
       // Index payload that arrived before the browser existed. Applied once when
       // the browser is created. Null means nothing is waiting.
       private var pendingIndex:String = null;
+      // Maker-cache notice that arrived before the browser existed. Delivered
+      // once when the browser is created. False means nothing is waiting.
+      private var pendingMakers:Boolean = false;
       internal var colors:HsbColors;
       internal var flight:HsbFlight;
       internal var hangar:HsbHangar;
@@ -729,6 +732,17 @@ package
          // letters are not dropped for the visit.
          if(this.browser != null) { this.browser.applyIndex(param1); }
          else { this.pendingIndex = param1; }
+      }
+
+      // Purpose: the plugin's one-shot notice that makers can be asked again.
+      // Inputs: none. Outputs: the browser asks again only while makersLate is set.
+      // Dependencies: HsbBrowser.makersReady. Held until the browser exists, the
+      //    same way a pending index is held.
+      public function makers():void
+      {
+         this.settle();
+         if(this.browser != null) { this.browser.makersReady(); }
+         else { this.pendingMakers = true; }
       }
 
       // Purpose: the front of the vanilla ProcessUserEvent chain. While a Horizon popup, dialog,
@@ -2488,6 +2502,11 @@ package
          {
             this.browser.applyIndex(this.pendingIndex);
             this.pendingIndex = null;
+         }
+         if(this.pendingMakers)
+         {
+            this.pendingMakers = false;
+            this.browser.makersReady();
          }
          this.colors = new HsbColors(this.kit,this);
          this.layer.addChild(this.colors);

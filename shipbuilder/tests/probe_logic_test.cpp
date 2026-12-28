@@ -1977,7 +1977,7 @@ static void CheckMovie(const fs::path& root)
 		Has(resolve, "if(edge == \"C\") { return param4 + (param5 - param3) / 2 + off; }"), "anchors resolve as the twin resolves them");
 
 	// Splice notes name every method the plugin invokes.
-	for (const char* method : {"hsbProbePing", "hsbTakeLines", "hsbProbeStage", "hsbSetDebug", "hsbApply", "hsbFeed", "hsbSaved", "hsbTakeFiles", "hsbFiles", "hsbIndex"}) {
+	for (const char* method : {"hsbProbePing", "hsbTakeLines", "hsbProbeStage", "hsbSetDebug", "hsbApply", "hsbFeed", "hsbSaved", "hsbTakeFiles", "hsbFiles", "hsbIndex", "hsbMakers"}) {
 		Expect(Has(splice, std::string("public function ") + method + "("), std::string("the splice adds ") + method);
 	}
 	Expect(Has(splice, "public function hsbNewText(param1:String, param2:Number, param3:uint, param4:String):TextField"),
@@ -2510,6 +2510,7 @@ static void CheckPlugin(const fs::path& root)
 			InOrder(splice, {"super();", "this.RepairButtonHintData = new ButtonBaseData(\"$REPAIR\",[new UserEventData(\"Repair\",this.SendRepairEvent)]);", "this.BGSCodeObj = new Object();"}) &&
 			Has(splice, "var native:Object = code != null ? code[\"hsbDll\"] : null;") &&
 			Has(splice, "this.hsb.callbackDown();") && Has(splice, "public function hsbWake():void") &&
+			Has(splice, "public function hsbMakers():void") && Has(hub, "public function makers():void") &&
 			Has(FunctionBody(hub, "adapt"), "if(this.callbackHeld) { return; }") &&
 			Has(FunctionBody(hub, "exchangeOnce"), "if(this.callbackLive) { this.dllReady = true; }") &&
 			InOrder(FunctionBody(hub, "exchangeOnce"), {"var heldFiles:Array = this.fileOut.slice();", "var files:String = this.takeFiles();", "if(!this.callbackLive)", "this.fileOut.unshift(heldFiles[back]);"}) &&
@@ -3505,8 +3506,9 @@ static void CheckV7Makers(const fs::path& root)
 		"every row carries its cleaned name, and makers are assigned when the list arrives");
 	const std::string ask = FunctionBody(browser, "askMakers");
 	Expect(InOrder(ask, {"host[\"BGSCodeObj\"]", "code[\"hsbDll\"] as Function", "fn.call(code, \"makers\", ask.join(\"\\n\"))", "if(bits.length >= 2 && String(bits[0]).length > 0)", "if(maker == \"Unsorted\") { maker = \"\"; }",
-				"this.makerByForm[String(bits[0])] = maker;", "if(maker.length > 0) { this.makerGen++; }", "if(param1 == null && answered == 0) { this.makersLate = true; }"}) &&
+				"this.makerByForm[String(bits[0])] = maker;", "if(maker.length > 0) { this.makerGen++; }", "if(param1 == null)", "this.makerByForm[askId] == null", "if(waiting) { this.makersLate = true; }"}) &&
 			InOrder(FunctionBody(browser, "lateMakers"), {"if(!this.makersLate || this.lap != null || this.data == null) { return; }", "this.makersLate = false;", "this.askMakers();"}) &&
+			Has(FunctionBody(browser, "makersReady", "internal"), "this.lateMakers();") &&
 			Has(ask, "this.typeByForm[String(bits[0])]") &&
 			Has(ask, "this.subByForm[String(bits[0])]") &&
 			Has(ask, "this.catByForm[String(bits[0])]") &&
@@ -3648,9 +3650,10 @@ static void CheckV7Makers(const fs::path& root)
 			Has(one, "FileClassOf") && Has(one, "KeywordReadWorth") &&
 			Has(makers, "makers ids=%d found=%d named=%d comp=%d fault=%d cached=%d sample=%s") &&
 			Has(makers, "kMakerBodyCap = 65536") &&
-			InOrder(makers, {"if (g_makerFileState.load() == 0) {", "return {};", "if (!g_makerCacheReady.load()) {", "QueueMakerAsk", "return {};", "QueueMakerAsk", "return {};", "MakerFromTable", "reply.append(part.key);"}) &&
+			InOrder(makers, {"if (g_makerFileState.load() == 0) {", "return {};", "if (!g_makerCacheReady.load()) {", "QueueMakerAsk", "return {};", "QueueMakerAsk", "continue;", "MakerFromTable", "reply.append(part.key);"}) &&
+			!Has(makers, "return {};\n\t}\n\tbool missing") &&
 			!Has(makers, "if (maker.empty()) continue;") &&
-			InOrder(CppBody(plugin, "void DropIndex()"), {"g_makerCache.clear();", "g_makerWantIds.clear();", "g_makerAskIds.clear();", "g_makerCacheReady.store(false);", "g_kwProbed.store(0);", "g_kwTried.store(0);", "g_kwWith.store(0);", "g_kwFaulted.Clear();"}) &&
+			InOrder(CppBody(plugin, "void DropIndex()"), {"g_makerCache.clear();", "g_makerWantIds.clear();", "g_makerAskIds.clear();", "g_makerCacheReady.store(false);", "g_makersPending.store(false);", "g_kwProbed.store(0);", "g_kwTried.store(0);", "g_kwWith.store(0);", "g_kwFaulted.Clear();"}) &&
 			Has(plugin, "hsb::FaultedForms g_kwFaulted;") &&
 			InOrder(one, {"ReadForm", "MakerFromTable", "ReadModuleKeywords", "MakerFromKeywords", "FileClassOf"}) &&
 			Has(plugin, "FileClassOf") && Has(plugin, "classfile files=%d failed=%d") &&
@@ -3694,6 +3697,16 @@ static void CheckV7Makers(const fs::path& root)
 			Has(CppBody(plugin, "void FillAskedMakers()\n"), "ResolveOneMaker") &&
 			Has(plugin, "makers asked for ids the cache does not have yet"),
 		"empty-maker part ids and later movie asks are cached on the job thread, so a makers reply does not miss them");
+	Expect(InOrder(CppBody(plugin, "void FillMakerCache()\n"), {"g_makerCacheReady.store(true);", "FillAskedMakers();", "PokeMakers();"}) &&
+			InOrder(CppBody(plugin, "void FillAskedMakers()\n"), {"ResolveOneMaker", "PokeMakers();"}) &&
+			InOrder(CppBody(plugin, "void PokeMakers()\n"), {"g_makersPending.store(true);", "AskDrive();"}) &&
+			InOrder(CppBody(plugin, "void DriveMovie("), {"g_makersPending.exchange(false)", "CallMovie(menu, \"hsbMakers\", 512u, nullptr, nullptr);"}) &&
+			Has(CppBody(plugin, "std::string ResolveMakers("), "continue;") &&
+			!Has(CppBody(plugin, "std::string ResolveMakers("), "bool missing") &&
+			InOrder(FunctionBody(ReadFile(root / "actionscript" / "HorizonShipBuilder.as"), "makers", "public"), {"this.browser.makersReady();", "this.pendingMakers = true;"}) &&
+			Has(FunctionBody(ReadFile(root / "actionscript" / "HsbBrowser.as"), "makersReady", "internal"), "this.lateMakers();") &&
+			InOrder(FunctionBody(ReadFile(root / "actionscript" / "HsbBrowser.as"), "lateMakers"), {"this.makersLate = false;", "this.askMakers();"}),
+		"a finished maker cache or queued fill pokes the movie once, and the movie asks late makers only while that flag is set");
 	Expect(InOrder(CppBody(plugin, "void EnsureMakerFiles"), {"makers.json", "makers_user.json", "OverlayRecord"}) &&
 			Has(CppBody(plugin, "void EnsureMakerFiles"), "g_makerFileState.store(1)") &&
 			!Has(CppBody(plugin, "void EnsureMakerFiles"), "WriteFlushed") &&

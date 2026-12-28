@@ -679,9 +679,31 @@ package
          if(answered > 0) { this.formGen++; }
          // Nothing came back for the open tab: the plugin has not read its maker
          // files yet. The tab is asked once more when it has.
-         // An empty reply means the maker files or the job-thread cache are not
-         // ready. The ids stay unanswered, so the next ask can fill them.
-         if(param1 == null && answered == 0) { this.makersLate = true; }
+         // An empty reply, or a reply that left an asked id unanswered, means
+         // the maker files or the job-thread cache are not ready for every id.
+         // Those ids stay unanswered, so the next ask can fill them.
+         if(param1 == null)
+         {
+            var waiting:Boolean = answered == 0;
+            var w:int = 0;
+            while(!waiting && w < ask.length)
+            {
+               var askId:String = String(ask[w]).split("\t")[0];
+               if(askId.length > 0 && this.makerByForm[askId] == null) { waiting = true; }
+               w++;
+            }
+            if(waiting) { this.makersLate = true; }
+         }
+      }
+
+      // Purpose: the plugin's one-shot notice that the maker cache, or a queued
+      //    fill, is ready. Asks again only while makersLate is set.
+      // Inputs: none. Outputs: lateMakers, which clears makersLate before it asks,
+      //    so a second notice does not loop.
+      // Dependencies: lateMakers. Called from HorizonShipBuilder.makers.
+      internal function makersReady():void
+      {
+         this.lateMakers();
       }
 
       // Purpose: ask the open tab's makers once more when the first ask came before
@@ -691,8 +713,9 @@ package
       //    list is fed again only when the regroup moved a row (shownOrder).
       // Dependencies: makersRead (the plugin's "makerlist" reply is empty until the
       //    files are read), askMakers. Called when the game sends a module card
-      //    (learn), which follows every part list; nothing polls for it.
-      // Author: Moragar. Last modified: 2026-12-08.
+      //    (learn), and when the plugin pokes hsbMakers after the cache or a
+      //    queued fill is ready. Nothing polls for it.
+      // Author: Moragar. Last modified: 2026-12-28.
       private function lateMakers():void
       {
          if(!this.makersLate || this.lap != null || this.data == null) { return; }
