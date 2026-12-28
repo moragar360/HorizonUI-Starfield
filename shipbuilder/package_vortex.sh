@@ -190,7 +190,11 @@ for f in "$font_swf" "$font_cfg" "$font_mark" \
 	"$font_root/Interface/HorizonUI/fonts/saira/OFL.txt" \
 	"$font_root/packaging/notices/OFL-HorizonStellar.txt" \
 	"$font_root/Interface/HorizonUI/fonts/titilliumweb/OFL.txt" \
-	"$font_root/packaging/notices/CC0-HorizonAerospace.txt"; do
+	"$font_root/packaging/notices/CC0-HorizonAerospace.txt" \
+	"$font_root/Interface/HorizonUI/fonts/horizon-stellar/README.md" \
+	"$font_root/Interface/HorizonUI/fonts/horizon-aerospace/README.md" \
+	"$font_root/Interface/HorizonUI/fonts/nasal/README.md" \
+	"$font_root/packaging/notices/THIRD-PARTY-NOTICES.txt"; do
 	if [ ! -f "$f" ]; then
 		echo "missing font pack file: $f" >&2
 		exit 1
@@ -207,6 +211,17 @@ cp "$font_root/Interface/HorizonUI/fonts/saira/OFL.txt" "$font_dir/Interface/Hor
 cp "$font_root/packaging/notices/OFL-HorizonStellar.txt" "$font_dir/Interface/HorizonUI/OFL-HorizonStellar.txt"
 cp "$font_root/Interface/HorizonUI/fonts/titilliumweb/OFL.txt" "$font_dir/Interface/HorizonUI/OFL-TitilliumWeb.txt"
 cp "$font_root/packaging/notices/CC0-HorizonAerospace.txt" "$font_dir/Interface/HorizonUI/CC0-HorizonAerospace.txt"
+cp "$font_root/packaging/notices/THIRD-PARTY-NOTICES.txt" "$font_dir/Interface/HorizonUI/THIRD-PARTY-NOTICES.txt"
+cp "$font_root/Interface/HorizonUI/fonts/horizon-stellar/README.md" "$font_dir/Interface/HorizonUI/README-HorizonStellar.md"
+cp "$font_root/Interface/HorizonUI/fonts/horizon-aerospace/README.md" "$font_dir/Interface/HorizonUI/README-HorizonAerospace.md"
+cp "$font_root/Interface/HorizonUI/fonts/nasal/README.md" "$font_dir/Interface/HorizonUI/README-Nasal.md"
+# Exo 2, Saira, Titillium Web and Roboto have no separate upstream README in
+# the 0.44.4 tree. Their OFL file is the attribution. These short notes name
+# that license so every face in fonts_horizon.swf has a README beside it.
+printf '%s\n' "Exo 2" "Copyright 2013 The Exo 2 Project Authors (https://github.com/googlefonts/Exo-2.0)" "License: SIL Open Font License 1.1. See OFL-Exo2.txt." "This face is not under the GNU GPL." > "$font_dir/Interface/HorizonUI/README-Exo2.md"
+printf '%s\n' "Saira" "Copyright 2020 The Saira Project Authors (https://github.com/Omnibus-Type/Saira)" "License: SIL Open Font License 1.1. See OFL-Saira.txt." "This face is not under the GNU GPL." > "$font_dir/Interface/HorizonUI/README-Saira.md"
+printf '%s\n' "Titillium Web" "Copyright (c) 2009-2011 by Accademia di Belle Arti di Urbino and students of MA course of Visual design." "License: SIL Open Font License 1.1. See OFL-TitilliumWeb.txt." "This face is not under the GNU GPL." > "$font_dir/Interface/HorizonUI/README-TitilliumWeb.md"
+printf '%s\n' "Roboto" "Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)" "License: SIL Open Font License 1.1. See OFL-Roboto.txt." "The 0.44.4 tree has no unmodified Roboto source directory. The notice is the attribution." "This face is not under the GNU GPL." > "$font_dir/Interface/HorizonUI/README-Roboto.md"
 if ! grep -F -q 'map "$Horizon_Font" = "Exo 2 SemiBold"' "$font_dir/Interface/fontconfig_en.txt"; then
 	echo "fontconfig does not map the Horizon font to Exo 2" >&2
 	exit 1
@@ -273,6 +288,14 @@ expected="00 Ship Builder/Interface/HorizonUI/shipbuilder/HorizonShipBuilder.def
 01 Horizon Font/Interface/HorizonUI/OFL-Roboto.txt
 01 Horizon Font/Interface/HorizonUI/OFL-Saira.txt
 01 Horizon Font/Interface/HorizonUI/OFL-TitilliumWeb.txt
+01 Horizon Font/Interface/HorizonUI/README-Exo2.md
+01 Horizon Font/Interface/HorizonUI/README-HorizonAerospace.md
+01 Horizon Font/Interface/HorizonUI/README-HorizonStellar.md
+01 Horizon Font/Interface/HorizonUI/README-Nasal.md
+01 Horizon Font/Interface/HorizonUI/README-Roboto.md
+01 Horizon Font/Interface/HorizonUI/README-Saira.md
+01 Horizon Font/Interface/HorizonUI/README-TitilliumWeb.md
+01 Horizon Font/Interface/HorizonUI/THIRD-PARTY-NOTICES.txt
 01 Horizon Font/Interface/HorizonUI/modules/font.marker
 01 Horizon Font/Interface/fontconfig_en.txt
 01 Horizon Font/Interface/fonts_horizon.swf

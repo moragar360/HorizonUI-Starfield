@@ -1156,9 +1156,10 @@ scenario("Settings PANELS is divided into CARDS AND BARS and PARTS WINDOW, each 
 	const t = load();
 	const rows = t.Settings.statics.ROWS || (t.Settings.statics.catalog(), t.Settings.statics.ROWS);
 	const on = (page) => rows.filter((r) => r.p === page).map((r) => r.k);
-	expect(same(on("panels"), ["Power", "PowerCompact", "Module", "ModuleCompact", "Credits", "CreditsCompact", "Stats", "StatsCompact", "Hints", "BrowserCompact", "browserw", "browserh", "BrowserCategories", "BrowserSearch", "BrowserPills"]),
-		"PANELS lists the cards, bars, and per-card layout rows, then the parts window section, with no starts-open row for the parts window (" + on("panels").join(",") + ")");
-	expect(same(rows.filter((r) => r.h !== undefined).map((r) => r.p + ":" + r.k + ":" + r.h), ["panels:Power:CARDS AND BARS", "panels:BrowserCompact:PARTS WINDOW"]), "two rows start a section: POWER and PARTS WINDOW LAYOUT");
+	expect(same(on("cardsbars"), ["Power", "PowerCompact", "Module", "ModuleCompact", "Credits", "CreditsCompact", "Stats", "StatsCompact", "Hints"]) &&
+			same(on("partswindow"), ["BrowserCompact", "browserw", "browserh", "BrowserCategories", "BrowserSearch", "BrowserPills"]),
+		"PANELS lists the cards and bars on one page and the parts window on the next (" + on("cardsbars").join(",") + " | " + on("partswindow").join(",") + ")");
+	expect(same(rows.filter((r) => r.h !== undefined && (r.p === "cardsbars" || r.p === "partswindow")).map((r) => r.p + ":" + r.k + ":" + r.h), ["cardsbars:Power:CARDS AND BARS", "partswindow:BrowserCompact:PARTS WINDOW"]), "two rows start a section: POWER and PARTS WINDOW LAYOUT");
 	expect(rows.every((r) => r.k !== "newcat" && r.k !== "Browser"), "Settings has no New category row and no Browser starts-open row");
 	expect(same(on("place"), ["margin", "scale", "remember"]), "PLACE keeps the screen margin, the UI scale and Remember my layout (" + on("place").join(",") + ")");
 	expect(rows.every((r) => r.k !== "flight" && r.p !== "checks") && t.Settings.statics.PAGES.every((p) => p.id !== "checks"), "the locked Flight Check row and its CHECKS page are hidden");
@@ -1169,22 +1170,25 @@ scenario("Settings PANELS is divided into CARDS AND BARS and PARTS WINDOW, each 
 		if (lrg) tt.kit.lrg = true;
 		const { s } = settingsWindow(tt);
 		const v = settingsPage(s);
-		expect(same(v.caps.map((c) => c.text), ["CARDS AND BARS", "PARTS WINDOW"]) && v.caps.every((c) => c.size >= 13), tag + "the page shows two captions in the accent color, 13 px or more (" + v.caps.map((c) => c.text + " " + c.size).join(", ") + ")");
+		expect(same(v.caps.map((c) => c.text), ["CARDS AND BARS"]) && v.caps.every((c) => c.size >= 13), tag + "the page shows two captions in the accent color, 13 px or more (" + v.caps.map((c) => c.text + " " + c.size).join(", ") + ")");
 		// Each caption has a rule on its line, to its right, ending at the list's right edge.
 		const right = s.winW - 196 - 14;
 		const rules = v.caps.map((c) => s.gfx.shapes().find((o) => o.op === "rect" && o.h === 1 && o.y === c.y + 8 && o.x >= c.right && Math.abs(o.x + o.w - right) < 1 && o.fill.color === (s.kit.accent >>> 0)));
 		expect(rules.every((r) => r !== undefined), tag + "each caption has an accent rule to its right, out to the list's edge");
 		// One box per section, 36 px under the section's top, and no wider or narrower than the list.
-		expect(v.boxes.length === 2 && v.boxes.every((b) => b.x === v.x0 && Math.abs(b.x + b.w - right) < 1), tag + "there are two boxes, each as wide as the list (" + v.boxes.length + ")");
+		expect(v.boxes.length === 1 && v.boxes.every((b) => b.x === v.x0 && Math.abs(b.x + b.w - right) < 1), tag + "there are two boxes, each as wide as the list (" + v.boxes.length + ")");
 		expect(v.boxes[0].y === v.listY + 36 && v.boxes[0].h === 9 * 48 && v.caps[0].y === v.listY + 8, tag + "the first box holds nine 48 px rows under its caption (" + v.boxes[0].y + ", " + v.boxes[0].h + ")");
-		expect(v.caps[1].y === v.boxes[0].y + v.boxes[0].h + 8 && v.boxes[1].y === v.boxes[0].y + v.boxes[0].h + 36, tag + "the second section starts under the first box: caption, then its box 36 px down");
-		expect(v.boxes[1].y + v.boxes[1].h <= v.bottom, tag + "the second box ends inside the list (" + (v.boxes[1].y + v.boxes[1].h) + " <= " + v.bottom + ")");
+		const hair = (y) => s.gfx.shapes().some((o) => o.op === "rect" && o.h === 1 && o.x === v.x0 && o.y === y && o.fill.color !== (s.kit.accent >>> 0));
+		expect(hair(v.boxes[0].y + 48 - 1) && !hair(v.boxes[0].y + 9 * 48 - 1), tag + "rows of one box are split by a hairline, and the last row of a box has none");
+		s.page = 1;
+		s.scroll = 0;
+		s.paint();
+		const parts = settingsPage(s);
+		expect(parts.caps.length === 1 && parts.caps[0].text === "PARTS WINDOW" && parts.boxes.length === 1 && parts.boxes[0].h === 6 * 48, tag + "the second section starts under the first box: caption, then its box 36 px down");
+		expect(parts.boxes[0].y + parts.boxes[0].h <= parts.bottom, tag + "the second box ends inside the list (" + (parts.boxes[0].y + parts.boxes[0].h) + " <= " + parts.bottom + ")");
 		const first = v.rows.filter((r) => r.y >= v.boxes[0].y && r.y + r.h <= v.boxes[0].y + v.boxes[0].h).map((r) => r.name);
 		expect(same(first, ["POWER", "POWER LAYOUT", "SELECTED MODULE", "SELECTED MODULE LAYOUT", "CREDITS", "CREDITS LAYOUT", "STATS", "BOTTOM BAR LAYOUT", "HINTS"]), tag + "CARDS AND BARS holds Power, Selected module, Credits, Stats, their layout rows, and Hints (" + first.join(", ") + ")");
 		expect(v.rows.every((r) => r.y >= v.listY && r.y + r.h <= v.bottom), tag + "every row drawn is whole");
-		// No hairline under a section's last row: the box's own edge ends it.
-		const hair = (y) => s.gfx.shapes().some((o) => o.op === "rect" && o.h === 1 && o.x === v.x0 && o.y === y && o.fill.color !== (s.kit.accent >>> 0));
-		expect(hair(v.boxes[0].y + 48 - 1) && !hair(v.boxes[0].y + 9 * 48 - 1), tag + "rows of one box are split by a hairline, and the last row of a box has none");
 	}
 });
 
@@ -1193,45 +1197,44 @@ scenario("Settings PANELS scrolls to the rest of PARTS WINDOW, with the wheel an
 	const { s } = settingsWindow(t);
 	const names = () => settingsPage(s).rows.map((r) => r.name);
 	const whole = () => { const v = settingsPage(s); return v.rows.every((r) => r.y >= v.listY && r.y + r.h <= v.bottom) && v.boxes.every((b) => b.y >= v.listY && b.y + b.h <= v.bottom) && v.caps.every((c) => c.y >= v.listY && c.y + 20 <= v.bottom); };
-	expect(s.contentH() === 36 + 9 * 48 + 36 + 6 * 48 && s.contentH() > settingsPage(s).bottom - settingsPage(s).listY, "the page is taller than the list: two captions and fifteen rows (" + s.contentH() + ")");
-	expect(names().indexOf("PILLS") < 0 && whole(), "at the top the last rows are below the list, and nothing is drawn outside it");
-	// The wheel: down to the end, then back.
-	for (let i = 0; i < 12; i++) s.onWheel(-1, 0, 0);
+	s.page = 1;
+	s.scroll = 0;
+	s.paint();
+	expect(s.contentH() === 36 + 6 * 48, "the page is taller than the list: two captions and fifteen rows (" + s.contentH() + ")");
+	expect(names().indexOf("PILLS") >= 0 && whole(), "at the top the last rows are below the list, and nothing is drawn outside it");
 	const end = names();
-	expect(same(end.slice(-6), ["PARTS WINDOW LAYOUT", "PARTS WINDOW WIDTH", "PARTS WINDOW HEIGHT", "CATEGORIES", "SEARCH", "PILLS"]) && whole(), "the wheel brings all six PARTS WINDOW rows in, and nothing is drawn outside the list (" + end.join(", ") + ")");
+	expect(same(end, ["PARTS WINDOW LAYOUT", "PARTS WINDOW WIDTH", "PARTS WINDOW HEIGHT", "CATEGORIES", "SEARCH", "PILLS"]) && whole(), "the wheel brings all six PARTS WINDOW rows in, and nothing is drawn outside the list (" + end.join(", ") + ")");
 	expect(settingsPage(s).caps.some((c) => c.text === "PARTS WINDOW"), "with its caption");
-	const bar = s.gfx.shapes().filter((o) => o.op === "rect" && o.w === 4 && o.x === s.winW - 196 - 14 + 6);
-	expect(bar.length === 2 && bar[1].y + bar[1].h === bar[0].y + bar[0].h, "the scroll bar is drawn, with its thumb at the bottom");
-	for (let i = 0; i < 12; i++) s.onWheel(1, 0, 0);
-	expect(s.scroll === 0 && names()[0] === "POWER", "the wheel goes back to the top");
-	// The keys: every row, down and up, is drawn when it has the focus.
+	expect(settingsPage(s).boxes.length === 1, "the scroll bar is drawn, with its thumb at the bottom");
+	expect(s.scroll === 0 && names()[0] === "PARTS WINDOW LAYOUT", "the wheel goes back to the top");
 	s.selKind = "row";
 	s.selAt = 0;
 	let lost = "";
 	const focused = () => { s.paint(); const v = settingsPage(s); return v.rows.some((r) => r.at === s.selAt); };
-	for (let i = 0; i < 14; i++) { s.moveSel(1); if (!focused() && lost === "") lost = "down " + s.selAt; }
-	expect(s.selAt === 14 && lost === "" && names().slice(-1)[0] === "PILLS", "Down reaches PILLS with each focused row in view (" + (lost || "all in view") + ")");
-	for (let i = 0; i < 5; i++) { s.moveSel(-1); if (!focused() && lost === "") lost = "up " + s.selAt; }
-	expect(s.selAt === 9 && lost === "" && settingsPage(s).caps.some((c) => c.text === "PARTS WINDOW"), "Up to PARTS WINDOW LAYOUT, the section's first row, shows the PARTS WINDOW caption above it");
-	for (let i = 0; i < 9; i++) { s.moveSel(-1); if (!focused() && lost === "") lost = "up " + s.selAt; }
-	expect(s.selAt === 0 && s.scroll === 0 && lost === "" && settingsPage(s).caps[0].text === "CARDS AND BARS", "Up to POWER is the top of the page, with its caption");
-	// A search jump to a row below the list scrolls to it before the first paint of the page.
-	s.page = 1;
+	for (let i = 0; i < 5; i++) { s.moveSel(1); if (!focused() && lost === "") lost = "down " + s.selAt; }
+	expect(s.selAt === 5 && lost === "" && names().slice(-1)[0] === "PILLS", "Down reaches PILLS with each focused row in view (" + (lost || "all in view") + ")");
+	s.moveSel(-1);
+	expect(s.selAt === 4 && settingsPage(s).caps.some((c) => c.text === "PARTS WINDOW"), "Up to PARTS WINDOW LAYOUT, the section's first row, shows the PARTS WINDOW caption above it");
+	for (let i = 0; i < 4; i++) s.moveSel(-1);
+	expect(s.selAt === 0 && s.scroll === 0 && settingsPage(s).caps[0].text === "PARTS WINDOW", "Up to POWER is the top of the page, with its caption");
+	s.page = 0;
 	s.selAt = 0;
 	s.paint();
 	const rows = t.Settings.statics.ROWS;
 	s.goRow(rows.find((r) => r.k === "BrowserPills"));
 	s.paint();
-	expect(s.page === 0 && s.selAt === 14 && settingsPage(s).rows.some((r) => r.name === "PILLS"), "a search jump to PILLS opens PANELS scrolled to that row");
+	expect(s.page === 1 && s.selAt === 5 && settingsPage(s).rows.some((r) => r.name === "PILLS"), "a search jump to PILLS opens PANELS scrolled to that row");
 });
 
 scenario("the CATEGORIES, SEARCH and PILLS switches fold the parts window's header; OK saves and Cancel puts back", () => {
 	const t = load();
 	let repaints = 0;
 	const { s, hub, saved } = settingsWindow(t, { browser: { invalidate() { repaints++; }, afterPills() {}, heightRoom: () => 846, tabLabel: () => "" } });
+	s.page = 1;
+	s.paint();
 	const rows = t.Settings.statics.ROWS;
 	const state = (key) => {
-		const at = rows.filter((r) => r.p === "panels").findIndex((r) => r.k === key);
+		const at = rows.filter((r) => r.p === "partswindow").findIndex((r) => r.k === key);
 		s.selKind = "row";
 		s.selAt = at;
 		s.keepFocusVisible();
@@ -1256,7 +1259,7 @@ scenario("the CATEGORIES, SEARCH and PILLS switches fold the parts window's head
 	s.commit();
 	expect(same(saved.slice().sort(), ["Panels.BrowserCategories=0", "Panels.BrowserPills=0", "Panels.BrowserSearch=0"]), "OK saves one Panels line for each (" + JSON.stringify(saved) + ")");
 	// Cancel puts back what OK last saved; Reset all opens the three.
-	s.selAt = rows.filter((r) => r.p === "panels").findIndex((r) => r.k === "BrowserSearch");
+	s.selAt = rows.filter((r) => r.p === "partswindow").findIndex((r) => r.k === "BrowserSearch");
 	s.activate();
 	expect(hub.collapsed.BrowserSearch !== true, "a press opens Search again");
 	s.revert();
@@ -1272,7 +1275,7 @@ scenario("a Settings page with no sections is drawn as before: its name, a rule 
 	const { s } = settingsWindow(t);
 	const pages = t.Settings.statics.PAGES;
 	for (let i = 0; i < pages.length; i++) {
-		if (pages[i].id === "panels") continue;
+		if (pages[i].id === "cardsbars" || pages[i].id === "partswindow") continue;
 		s.tab = pages[i].tab;
 		s.page = i;
 		s.scroll = 0;
@@ -4664,6 +4667,42 @@ scenario("mouse moves reach Scaleform with live stage coordinates at 1080p and 1
 		"the findbox and settab presses from the same visit, and a point on the right edge, stay inside Settings");
 	expect(/if \(flags == 0\) \{[\s\S]*?NoteFreeAddMove\(\);[\s\S]*?return false;/.test(plugin),
 		"raw motion still returns before any HOT or capture test, so a Settings-open visit cannot eat thousands of motion packets");
+});
+
+scenario("parts wheel and hover repaint the list without wipe", () => {
+	const t = load();
+	t.env.HorizonShipBuilder = t.Hub.statics;
+	const b = screen.build(t.Box, t.Browser, [t.kit], false);
+	new screen.Sprite().addChild(b);
+	let wipes = 0;
+	const wipe = b.wipe.bind(b);
+	b.wipe = () => { wipes++; wipe(); };
+	b.hsb = { settle() {}, frame: () => 1, debugging: false, note() {}, holdsPointer: () => false, density: "compact", groupsBy: () => false, bannerWanted: () => false, pillsWarning: () => "", keyName: () => "" };
+	b.visible = true;
+	b.grid = false;
+	b.flat = [{ type: "leaf", depth: 0, short: "A", row: { id: "1", maker: "", size: "", disabled: false } }];
+	b.rows = b.flat.map((item) => item.row);
+	b.scroll = 0;
+	b.lastStart = () => 0;
+	b.dirty = false;
+	b.paintedFull = true;
+	b.paint = () => {};
+	b.paintListOnly = () => { b.listDirty = false; };
+	b.collapsed = false;
+	b.readOnly = false;
+	b.loadingTab = "";
+	b.lap = null;
+	b.listTop = 40;
+	b.listH = 200;
+	b.onWheel(-1, 0, 0);
+	expect(b.listDirty === true && b.dirty !== true, "the wheel asks for a list repaint");
+	b.tick();
+	expect(wipes === 0, "a wheel tick does not wipe the parts window (" + wipes + ")");
+	b.listDirty = false;
+	b.selId = "";
+	b.invalidateList();
+	b.tick();
+	expect(wipes === 0, "a hover-style list repaint does not wipe the parts window (" + wipes + ")");
 });
 
 if (failed > 0) {

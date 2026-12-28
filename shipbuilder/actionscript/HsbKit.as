@@ -352,11 +352,23 @@ package
 
       // A $ key is translated when the field takes it, as on the game's own fields. Same order
       // as the clone cells: default format, text, set format.
+      // When the text, face, size and color are already what this call would set, the
+      // format is left alone. A wheel or a hover repaints many unchanged labels, and
+      // setTextFormat on each of them is the cost that made the list feel slow.
       internal function put(param1:TextField, param2:*, param3:int = -1):void
       {
+         var want:String = param2 == null ? "" : String(param2);
          var fmt:TextFormat = this.freshFormat(param1,param3);
+         var same:Boolean = false;
+         try
+         {
+            var have:TextFormat = param1.defaultTextFormat;
+            same = param1.text == want && have != null && String(have.font) == String(fmt.font) && Number(have.size) == Number(fmt.size) && uint(have.color) == uint(fmt.color);
+         }
+         catch(err:Error) { same = false; }
+         if(same) { return; }
          param1.defaultTextFormat = fmt;
-         param1.text = param2 == null ? "" : String(param2);
+         param1.text = want;
          this.step(param1,"put");
          param1.setTextFormat(fmt);
          this.step(param1,"set");
@@ -544,14 +556,16 @@ package
       }
 
       // Purpose: true when this Horizon family covers the language.
-      // Japanese and Chinese labels need the game font. Polish does not offer Horizon Stellar.
-      // The other Latin languages offer every family. This is a compare, not a glyph scan.
+      // Japanese and Chinese labels stay on the game font. Polish offers every
+      // Horizon family, Horizon Stellar included, matching font_cover.json.
+      // Game and Game semibold are the game's own faces and cover every language.
+      // This is a compare, not a glyph scan.
       internal function fontCovered(param1:String):Boolean
       {
+         if(param1 == "Game" || param1 == "Semi") { return true; }
          var lang:String = this.fontLang();
          if(lang == "ja" || lang == "zh-cn") { return false; }
-         if(param1 == "HorizonStellar" && lang == "pl") { return false; }
-         return param1 == "Exo2" || param1 == "Saira" || param1 == "HorizonStellar" || param1 == "Titillium";
+         return param1 == "Exo2" || param1 == "Saira" || param1 == "HorizonStellar" || param1 == "Titillium" || param1 == "HorizonAerospace" || param1 == "Roboto";
       }
 
       // Purpose: the family to draw when the saved pick cannot cover this language.
@@ -573,7 +587,11 @@ package
          if(live == "Saira") { return "$Horizon_Font_Saira"; }
          if(live == "HorizonStellar") { return "$Horizon_Font_Stellar"; }
          if(live == "Titillium") { return "$Horizon_Font_Titillium"; }
+         if(live == "HorizonAerospace") { return "$Horizon_Font_Aerospace"; }
+         if(live == "Roboto") { return "$Horizon_Font_Alt"; }
+         if(live == "Semi") { return "$NB_Grotesk_Semibold"; }
          if(live == "Exo2") { return FACE; }
+         if(live == "Game") { return "$MAIN_Font_Bold"; }
          return "$MAIN_Font_Bold";
       }
 
@@ -586,7 +604,6 @@ package
          if(lang == "ja" || lang == "zh-cn") { return "$MAIN_Font_Bold"; }
          if(this.matchHorizon && this.horizonFound && this.knownFace(this.horizonFace))
          {
-            if(this.horizonFace == "$Horizon_Font_Stellar" && lang == "pl") { return this.faceOfFont("Exo2"); }
             if(this.horizonFace == "$MAIN_Font" || this.horizonFace == "$MAIN_Font_Bold" || this.horizonFace == "$NB_Grotesk_Semibold") { return this.horizonFace; }
             return this.horizonFace;
          }
@@ -595,7 +612,7 @@ package
 
       private function knownFace(param1:String):Boolean
       {
-         return param1 == "$Horizon_Font" || param1 == "$Horizon_Font_Saira" || param1 == "$Horizon_Font_Stellar" || param1 == "$Horizon_Font_Titillium" || param1 == "$Horizon_Font_Alt" || param1 == "$MAIN_Font" || param1 == "$MAIN_Font_Bold" || param1 == "$NB_Grotesk_Semibold";
+         return param1 == "$Horizon_Font" || param1 == "$Horizon_Font_Saira" || param1 == "$Horizon_Font_Stellar" || param1 == "$Horizon_Font_Titillium" || param1 == "$Horizon_Font_Aerospace" || param1 == "$Horizon_Font_Alt" || param1 == "$MAIN_Font" || param1 == "$MAIN_Font_Bold" || param1 == "$NB_Grotesk_Semibold";
       }
 
       // Chooses the label face once per open, and again when the font setting changes.

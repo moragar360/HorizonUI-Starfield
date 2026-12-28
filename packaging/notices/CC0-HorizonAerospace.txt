@@ -1,0 +1,42 @@
+Horizon Aerospace
+
+Based on Nasal by Raymond Larabie of Typodermic Fonts.
+
+The original Nasal typeface was released under CC0 1.0 Universal.
+
+Modified by Moragar for the Horizon UI project, including expanded glyph coverage, baseline normalization, and interface compatibility improvements.
+
+Horizon Aerospace is distributed under CC0 1.0 Universal.
+
+This typeface is not affiliated with or endorsed by NASA or Typodermic Fonts.
+
+-----------------------------------------------------------------------
+License: CC0 1.0 Universal (public domain dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Original typeface: Nasal Regular, version 3.001
+Designer: Raymond Larabie
+Publisher: Typodermic Fonts
+Source: https://typodermicfonts.com/assets/downloads/cc0-fonts/nasal.zip
+To the extent possible under law, Raymond Larabie has waived all
+copyright and related or neighboring rights to Nasal. This work is
+published from Japan.
+
+Horizon Aerospace modifications: Moragar dedicates the changes made for
+Horizon Aerospace to the public domain under the same CC0 1.0 Universal
+terms. Credit is voluntary under CC0. Horizon UI credits Raymond Larabie
+and Typodermic Fonts anyway.
+
+What was changed: added Polish letters, sharp s, OE ligatures,
+guillemets, low quotes, the middle dot, ellipsis, degree, multiplication
+and minus signs, each built from Nasal's own outlines; set the vertical
+metrics to line up with Exo 2 (ascender 999, descender -201); renamed the
+family. Existing Nasal glyphs, advances and kerning are unchanged.
+
+Horizon Aerospace is embedded in fonts_horizon.swf as one face named
+"Horizon Aerospace Regular". Using, extracting or sharing this typeface
+on its own follows CC0. It is not covered by the GNU General Public
+License that covers Horizon UI's code.
+
+This typeface is Nasal-based. It is not Nasalization and contains no
+files from any other Starfield font mod.

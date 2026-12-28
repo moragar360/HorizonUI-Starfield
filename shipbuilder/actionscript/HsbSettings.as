@@ -94,16 +94,16 @@ package
 
       // Ten interface languages for the font rows. American English is the source.
       internal static const FONT_WORDS:Object = {
-         "en":{"match":"MATCH HORIZON UI FONT","font":"FONT","matchDesc":"Uses Horizon UI's current font when that menu is installed.","fontDesc":"Ship Builder's own font. Used when Match is off, or when Horizon UI is not installed.","matchMore":"On uses the font Horizon UI is using, when that font is installed. Off uses the Font row below. A font that is missing falls back to the game font.","fontMore":"Game font, Exo 2, Saira, Horizon Stellar, or Titillium Web. A family this language cannot draw is left out. The face is chosen when the builder opens and when this setting changes.","game":"GAME FONT","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"},
-         "de":{"match":"HORIZON-UI-SCHRIFT ÜBERNEHMEN","font":"SCHRIFT","matchDesc":"Nutzt die aktuelle Schrift von Horizon UI, wenn dieses Menü installiert ist.","fontDesc":"Eigene Schrift des Ship Builders. Gilt, wenn die Übernahme aus ist oder Horizon UI fehlt.","matchMore":"Ein nutzt die Schrift von Horizon UI, wenn sie installiert ist. Aus nutzt die Schriftzeile darunter. Eine fehlende Schrift fällt auf die Spielschrift zurück.","fontMore":"Spielschrift, Exo 2, Saira, Horizon Stellar oder Titillium Web. Eine Familie, die diese Sprache nicht zeichnen kann, fehlt. Die Schrift wird beim Öffnen und bei dieser Einstellung gewählt.","game":"SPIELSCHRIFT","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"},
-         "fr":{"match":"REPRENDRE LA POLICE HORIZON UI","font":"POLICE","matchDesc":"Utilise la police actuelle de Horizon UI quand ce menu est installé.","fontDesc":"Police du Ship Builder. Utilisée quand la reprise est coupée, ou sans Horizon UI.","matchMore":"Activé utilise la police de Horizon UI, si elle est installée. Désactivé utilise la ligne Police. Une police absente revient à la police du jeu.","fontMore":"Police du jeu, Exo 2, Saira, Horizon Stellar ou Titillium Web. Une famille que cette langue ne peut pas dessiner est masquée. La police est choisie à l'ouverture et quand ce réglage change.","game":"POLICE DU JEU","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"},
-         "it":{"match":"USA IL CARATTERE DI HORIZON UI","font":"CARATTERE","matchDesc":"Usa il carattere attuale di Horizon UI quando quel menu è installato.","fontDesc":"Carattere del Ship Builder. Vale se la corrispondenza è spenta o Horizon UI non c'è.","matchMore":"Acceso usa il carattere di Horizon UI, se è installato. Spento usa la riga Carattere. Un carattere mancante torna al carattere del gioco.","fontMore":"Carattere del gioco, Exo 2, Saira, Horizon Stellar o Titillium Web. Una famiglia che questa lingua non può disegnare non compare. Il carattere si sceglie all'apertura e quando cambi questa voce.","game":"CARATTERE DEL GIOCO","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"},
-         "es":{"match":"USAR LA FUENTE DE HORIZON UI","font":"FUENTE","matchDesc":"Usa la fuente actual de Horizon UI cuando ese menú está instalado.","fontDesc":"Fuente propia del Ship Builder. Se usa si la coincidencia está apagada o no hay Horizon UI.","matchMore":"Activado usa la fuente de Horizon UI, si está instalada. Apagado usa la fila Fuente. Una fuente que falta vuelve a la fuente del juego.","fontMore":"Fuente del juego, Exo 2, Saira, Horizon Stellar o Titillium Web. Una familia que este idioma no puede dibujar no aparece. La fuente se elige al abrir y al cambiar este ajuste.","game":"FUENTE DEL JUEGO","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"},
-         "es-mx":{"match":"USAR LA FUENTE DE HORIZON UI","font":"FUENTE","matchDesc":"Usa la fuente actual de Horizon UI cuando ese menú está instalado.","fontDesc":"Fuente propia del Ship Builder. Se usa si la coincidencia está apagada o no hay Horizon UI.","matchMore":"Activado usa la fuente de Horizon UI, si está instalada. Apagado usa la fila Fuente. Una fuente que falta vuelve a la fuente del juego.","fontMore":"Fuente del juego, Exo 2, Saira, Horizon Stellar o Titillium Web. Una familia que este idioma no puede dibujar no aparece. La fuente se elige al abrir y al cambiar este ajuste.","game":"FUENTE DEL JUEGO","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"},
-         "ja":{"match":"HORIZON UIのフォントに合わせる","font":"フォント","matchDesc":"Horizon UIが入っているとき、そのフォントを使います。","fontDesc":"シップビルダー独自のフォントです。合わせるがオフ、またはHorizon UIがないときに使います。","matchMore":"オンにすると、入っているHorizon UIのフォントを使います。オフにすると下のフォントを使います。フォントが無いときはゲームのフォントに戻します。","fontMore":"ゲームのフォント、Exo 2、Saira、Horizon Stellar、Titillium Web。この言語で描けない書体は出しません。フォントは起動時と、この設定を変えたときに選びます。","game":"ゲームのフォント","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"},
-         "pl":{"match":"DOPASUJ CZCIONKE HORIZON UI","font":"CZCIONKA","matchDesc":"Uzywa biezacej czcionki Horizon UI, gdy to menu jest zainstalowane.","fontDesc":"Wlasna czcionka Ship Buildera. Dziala, gdy dopasowanie jest wylaczone albo nie ma Horizon UI.","matchMore":"Wlaczone bierze czcionke Horizon UI, jesli jest zainstalowana. Wylaczone bierze wiersz Czcionka. Brak czcionki wraca do czcionki gry.","fontMore":"Czcionka gry, Exo 2, Saira, Horizon Stellar albo Titillium Web. Rodzina, ktorej ten jezyk nie narysuje, jest ukryta. Czcionka jest wybierana przy otwarciu i przy zmianie tego ustawienia.","game":"CZCIONKA GRY","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"},
-         "pt-br":{"match":"USAR A FONTE DO HORIZON UI","font":"FONTE","matchDesc":"Usa a fonte atual do Horizon UI quando esse menu esta instalado.","fontDesc":"Fonte propria do Ship Builder. Vale quando a combinacao esta desligada ou o Horizon UI nao esta instalado.","matchMore":"Ligado usa a fonte do Horizon UI, se ela estiver instalada. Desligado usa a linha Fonte. Uma fonte ausente volta para a fonte do jogo.","fontMore":"Fonte do jogo, Exo 2, Saira, Horizon Stellar ou Titillium Web. Uma familia que este idioma nao desenha fica de fora. A fonte e escolhida ao abrir e quando esta opcao muda.","game":"FONTE DO JOGO","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"},
-         "zh-cn":{"match":"匹配 HORIZON UI 字体","font":"字体","matchDesc":"安装了 Horizon UI 时，使用它当前的字体。","fontDesc":"飞船建造器自己的字体。关闭匹配或未安装 Horizon UI 时使用。","matchMore":"开启时使用已安装的 Horizon UI 字体。关闭时使用下面的字体。字体缺失时改用游戏字体。","fontMore":"游戏字体、Exo 2、Saira、Horizon Stellar 或 Titillium Web。当前语言无法显示的字体不会列出。字体会在打开界面和更改此设置时选定。","game":"游戏字体","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"}
+         "en":{"match":"MATCH HORIZON UI FONT","font":"FONT","matchDesc":"Uses Horizon UI's current font when that menu is installed.","fontDesc":"Ship Builder's own font. Used when Match is off, or when Horizon UI is not installed.","matchMore":"On uses the font Horizon UI is using, when that font is installed. Off uses the Font row below. A font that is missing falls back to the game font.","fontMore":"Game font, Exo 2, Saira, Horizon Stellar, or Titillium Web. A family this language cannot draw is left out. The face is chosen when the builder opens and when this setting changes.","game":"GAME FONT","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB","aerospace":"HORIZON AEROSPACE","roboto":"ROBOTO","semi":"GAME FONT (SEMIBOLD)"},
+         "de":{"match":"HORIZON-UI-SCHRIFT ÜBERNEHMEN","font":"SCHRIFT","matchDesc":"Nutzt die aktuelle Schrift von Horizon UI, wenn dieses Menü installiert ist.","fontDesc":"Eigene Schrift des Ship Builders. Gilt, wenn die Übernahme aus ist oder Horizon UI fehlt.","matchMore":"Ein nutzt die Schrift von Horizon UI, wenn sie installiert ist. Aus nutzt die Schriftzeile darunter. Eine fehlende Schrift fällt auf die Spielschrift zurück.","fontMore":"Spielschrift, Exo 2, Saira, Horizon Stellar oder Titillium Web. Eine Familie, die diese Sprache nicht zeichnen kann, fehlt. Die Schrift wird beim Öffnen und bei dieser Einstellung gewählt.","game":"SPIELSCHRIFT","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB","aerospace":"HORIZON AEROSPACE","roboto":"ROBOTO","semi":"SPIELSCHRIFT (HALBFETT)"},
+         "fr":{"match":"REPRENDRE LA POLICE HORIZON UI","font":"POLICE","matchDesc":"Utilise la police actuelle de Horizon UI quand ce menu est installé.","fontDesc":"Police du Ship Builder. Utilisée quand la reprise est coupée, ou sans Horizon UI.","matchMore":"Activé utilise la police de Horizon UI, si elle est installée. Désactivé utilise la ligne Police. Une police absente revient à la police du jeu.","fontMore":"Police du jeu, Exo 2, Saira, Horizon Stellar ou Titillium Web. Une famille que cette langue ne peut pas dessiner est masquée. La police est choisie à l'ouverture et quand ce réglage change.","game":"POLICE DU JEU","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB","aerospace":"HORIZON AEROSPACE","roboto":"ROBOTO","semi":"POLICE DU JEU (DEMI-GRAS)"},
+         "it":{"match":"USA IL CARATTERE DI HORIZON UI","font":"CARATTERE","matchDesc":"Usa il carattere attuale di Horizon UI quando quel menu è installato.","fontDesc":"Carattere del Ship Builder. Vale se la corrispondenza è spenta o Horizon UI non c'è.","matchMore":"Acceso usa il carattere di Horizon UI, se è installato. Spento usa la riga Carattere. Un carattere mancante torna al carattere del gioco.","fontMore":"Carattere del gioco, Exo 2, Saira, Horizon Stellar o Titillium Web. Una famiglia che questa lingua non può disegnare non compare. Il carattere si sceglie all'apertura e quando cambi questa voce.","game":"CARATTERE DEL GIOCO","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB","aerospace":"HORIZON AEROSPACE","roboto":"ROBOTO","semi":"CARATTERE DEL GIOCO (SEMIBOLD)"},
+         "es":{"match":"USAR LA FUENTE DE HORIZON UI","font":"FUENTE","matchDesc":"Usa la fuente actual de Horizon UI cuando ese menú está instalado.","fontDesc":"Fuente propia del Ship Builder. Se usa si la coincidencia está apagada o no hay Horizon UI.","matchMore":"Activado usa la fuente de Horizon UI, si está instalada. Apagado usa la fila Fuente. Una fuente que falta vuelve a la fuente del juego.","fontMore":"Fuente del juego, Exo 2, Saira, Horizon Stellar o Titillium Web. Una familia que este idioma no puede dibujar no aparece. La fuente se elige al abrir y al cambiar este ajuste.","game":"FUENTE DEL JUEGO","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB","aerospace":"HORIZON AEROSPACE","roboto":"ROBOTO","semi":"FUENTE DEL JUEGO (SEMINEGRITA)"},
+         "es-mx":{"match":"USAR LA FUENTE DE HORIZON UI","font":"FUENTE","matchDesc":"Usa la fuente actual de Horizon UI cuando ese menú está instalado.","fontDesc":"Fuente propia del Ship Builder. Se usa si la coincidencia está apagada o no hay Horizon UI.","matchMore":"Activado usa la fuente de Horizon UI, si está instalada. Apagado usa la fila Fuente. Una fuente que falta vuelve a la fuente del juego.","fontMore":"Fuente del juego, Exo 2, Saira, Horizon Stellar o Titillium Web. Una familia que este idioma no puede dibujar no aparece. La fuente se elige al abrir y al cambiar este ajuste.","game":"FUENTE DEL JUEGO","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB","aerospace":"HORIZON AEROSPACE","roboto":"ROBOTO","semi":"FUENTE DEL JUEGO (SEMINEGRITA)"},
+         "ja":{"match":"HORIZON UIのフォントに合わせる","font":"フォント","matchDesc":"Horizon UIが入っているとき、そのフォントを使います。","fontDesc":"シップビルダー独自のフォントです。合わせるがオフ、またはHorizon UIがないときに使います。","matchMore":"オンにすると、入っているHorizon UIのフォントを使います。オフにすると下のフォントを使います。フォントが無いときはゲームのフォントに戻します。","fontMore":"ゲームのフォント、Exo 2、Saira、Horizon Stellar、Titillium Web。この言語で描けない書体は出しません。フォントは起動時と、この設定を変えたときに選びます。","game":"ゲームのフォント","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB","aerospace":"HORIZON AEROSPACE","roboto":"ROBOTO","semi":"ゲームのフォント（セミボールド）"},
+         "pl":{"match":"DOPASUJ CZCIONKE HORIZON UI","font":"CZCIONKA","matchDesc":"Uzywa biezacej czcionki Horizon UI, gdy to menu jest zainstalowane.","fontDesc":"Wlasna czcionka Ship Buildera. Dziala, gdy dopasowanie jest wylaczone albo nie ma Horizon UI.","matchMore":"Wlaczone bierze czcionke Horizon UI, jesli jest zainstalowana. Wylaczone bierze wiersz Czcionka. Brak czcionki wraca do czcionki gry.","fontMore":"Czcionka gry, Exo 2, Saira, Horizon Stellar albo Titillium Web. Rodzina, ktorej ten jezyk nie narysuje, jest ukryta. Czcionka jest wybierana przy otwarciu i przy zmianie tego ustawienia.","game":"CZCIONKA GRY","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB","aerospace":"HORIZON AEROSPACE","roboto":"ROBOTO","semi":"CZCIONKA GRY (POLGRUBA)"},
+         "pt-br":{"match":"USAR A FONTE DO HORIZON UI","font":"FONTE","matchDesc":"Usa a fonte atual do Horizon UI quando esse menu esta instalado.","fontDesc":"Fonte propria do Ship Builder. Vale quando a combinacao esta desligada ou o Horizon UI nao esta instalado.","matchMore":"Ligado usa a fonte do Horizon UI, se ela estiver instalada. Desligado usa a linha Fonte. Uma fonte ausente volta para a fonte do jogo.","fontMore":"Fonte do jogo, Exo 2, Saira, Horizon Stellar ou Titillium Web. Uma familia que este idioma nao desenha fica de fora. A fonte e escolhida ao abrir e quando esta opcao muda.","game":"FONTE DO JOGO","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB","aerospace":"HORIZON AEROSPACE","roboto":"ROBOTO","semi":"FONTE DO JOGO (SEMIBOLD)"},
+         "zh-cn":{"match":"匹配 HORIZON UI 字体","font":"字体","matchDesc":"安装了 Horizon UI 时，使用它当前的字体。","fontDesc":"飞船建造器自己的字体。关闭匹配或未安装 Horizon UI 时使用。","matchMore":"开启时使用已安装的 Horizon UI 字体。关闭时使用下面的字体。字体缺失时改用游戏字体。","fontMore":"游戏字体、Exo 2、Saira、Horizon Stellar 或 Titillium Web。当前语言无法显示的字体不会列出。字体会在打开界面和更改此设置时选定。","game":"游戏字体","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB","aerospace":"HORIZON AEROSPACE","roboto":"ROBOTO","semi":"游戏字体（半粗）"}
       };
 
       private function fontLabel(param1:String):String
@@ -112,6 +112,9 @@ package
          if(param1 == "Saira") { return this.trFont("saira"); }
          if(param1 == "HorizonStellar") { return this.trFont("stellar"); }
          if(param1 == "Titillium") { return this.trFont("titillium"); }
+         if(param1 == "HorizonAerospace") { return this.trFont("aerospace"); }
+         if(param1 == "Roboto") { return this.trFont("roboto"); }
+         if(param1 == "Semi") { return this.trFont("semi"); }
          return this.trFont("exo");
       }
 
@@ -122,6 +125,40 @@ package
          var text:String = table[param1] != null ? String(table[param1]) : "";
          if(text.length == 0 && FONT_WORDS["en"][param1] != null) { text = String(FONT_WORDS["en"][param1]); }
          return text;
+      }
+
+      // Sidebar labels, subtitles and the two Panels headings, in the ten game languages.
+      // The page id stays the English key. American English is the source.
+      private static const PAGE_WORDS:Object = {
+         "en":{"cards":"FONT AND TYPOGRAPHY","cardsSub":"Card opacity \u00B7 Match Horizon UI font \u00B7 Font","cardsbars":"CARDS AND BARS","cardsbarsSub":"Power \u00B7 Module \u00B7 Credits \u00B7 Stats \u00B7 Hints","partswindow":"PARTS WINDOW","partswindowSub":"Layout \u00B7 Width \u00B7 Height \u00B7 Categories \u00B7 Search \u00B7 Pills","cardsbarsHead":"CARDS AND BARS","partswindowHead":"PARTS WINDOW"},
+         "de":{"cards":"SCHRIFT UND TYPOGRAFIE","cardsSub":"Kartendeckkraft \u00B7 Horizon-UI-Schrift \u00B7 Schrift","cardsbars":"KARTEN UND LEISTEN","cardsbarsSub":"Energie \u00B7 Modul \u00B7 Credits \u00B7 Werte \u00B7 Hinweise","partswindow":"TEILEFENSTER","partswindowSub":"Layout \u00B7 Breite \u00B7 H\u00F6he \u00B7 Kategorien \u00B7 Suche \u00B7 Pillen","cardsbarsHead":"KARTEN UND LEISTEN","partswindowHead":"TEILEFENSTER"},
+         "fr":{"cards":"POLICE ET TYPOGRAPHIE","cardsSub":"Opacit\u00E9 des cartes \u00B7 Police Horizon UI \u00B7 Police","cardsbars":"CARTES ET BARRES","cardsbarsSub":"\u00C9nergie \u00B7 Module \u00B7 Cr\u00E9dits \u00B7 Stats \u00B7 Indices","partswindow":"FEN\u00CATRE DES PI\u00C8CES","partswindowSub":"Disposition \u00B7 Largeur \u00B7 Hauteur \u00B7 Cat\u00E9gories \u00B7 Recherche \u00B7 Pastilles","cardsbarsHead":"CARTES ET BARRES","partswindowHead":"FEN\u00CATRE DES PI\u00C8CES"},
+         "it":{"cards":"CARATTERE E TIPOGRAFIA","cardsSub":"Opacit\u00E0 schede \u00B7 Carattere Horizon UI \u00B7 Carattere","cardsbars":"SCHEDE E BARRE","cardsbarsSub":"Energia \u00B7 Modulo \u00B7 Crediti \u00B7 Statistiche \u00B7 Suggerimenti","partswindow":"FINESTRA PARTI","partswindowSub":"Layout \u00B7 Larghezza \u00B7 Altezza \u00B7 Categorie \u00B7 Cerca \u00B7 Pillole","cardsbarsHead":"SCHEDE E BARRE","partswindowHead":"FINESTRA PARTI"},
+         "es":{"cards":"FUENTE Y TIPOGRAF\u00CDA","cardsSub":"Opacidad de tarjetas \u00B7 Fuente de Horizon UI \u00B7 Fuente","cardsbars":"TARJETAS Y BARRAS","cardsbarsSub":"Energ\u00EDa \u00B7 M\u00F3dulo \u00B7 Cr\u00E9ditos \u00B7 Estad\u00EDsticas \u00B7 Pistas","partswindow":"VENTANA DE PIEZAS","partswindowSub":"Dise\u00F1o \u00B7 Ancho \u00B7 Alto \u00B7 Categor\u00EDas \u00B7 Buscar \u00B7 P\u00EDldoras","cardsbarsHead":"TARJETAS Y BARRAS","partswindowHead":"VENTANA DE PIEZAS"},
+         "es-mx":{"cards":"FUENTE Y TIPOGRAF\u00CDA","cardsSub":"Opacidad de tarjetas \u00B7 Fuente de Horizon UI \u00B7 Fuente","cardsbars":"TARJETAS Y BARRAS","cardsbarsSub":"Energ\u00EDa \u00B7 M\u00F3dulo \u00B7 Cr\u00E9ditos \u00B7 Estad\u00EDsticas \u00B7 Pistas","partswindow":"VENTANA DE PIEZAS","partswindowSub":"Dise\u00F1o \u00B7 Ancho \u00B7 Alto \u00B7 Categor\u00EDas \u00B7 Buscar \u00B7 P\u00EDldoras","cardsbarsHead":"TARJETAS Y BARRAS","partswindowHead":"VENTANA DE PIEZAS"},
+         "ja":{"cards":"\u30D5\u30A9\u30F3\u30C8\u3068\u6587\u5B57","cardsSub":"\u30AB\u30FC\u30C9\u306E\u4E0D\u900F\u660E\u5EA6 \u00B7 Horizon UI\u306E\u30D5\u30A9\u30F3\u30C8 \u00B7 \u30D5\u30A9\u30F3\u30C8","cardsbars":"\u30AB\u30FC\u30C9\u3068\u30D0\u30FC","cardsbarsSub":"\u30D1\u30EF\u30FC \u00B7 \u30E2\u30B8\u30E5\u30FC\u30EB \u00B7 \u30AF\u30EC\u30B8\u30C3\u30C8 \u00B7 \u30B9\u30C6\u30FC\u30BF\u30B9 \u00B7 \u30D2\u30F3\u30C8","partswindow":"\u30D1\u30FC\u30C4\u30A6\u30A3\u30F3\u30C9\u30A6","partswindowSub":"\u30EC\u30A4\u30A2\u30A6\u30C8 \u00B7 \u5E45 \u00B7 \u9AD8\u3055 \u00B7 \u30AB\u30C6\u30B4\u30EA \u00B7 \u691C\u7D22 \u00B7 \u30D4\u30EB","cardsbarsHead":"\u30AB\u30FC\u30C9\u3068\u30D0\u30FC","partswindowHead":"\u30D1\u30FC\u30C4\u30A6\u30A3\u30F3\u30C9\u30A6"},
+         "pl":{"cards":"CZCIONKA I TYPOGRAFIA","cardsSub":"Krycie kart \u00B7 Czcionka Horizon UI \u00B7 Czcionka","cardsbars":"KARTY I PASKI","cardsbarsSub":"Moc \u00B7 Modu\u0142 \u00B7 Kredyty \u00B7 Statystyki \u00B7 Wskaz\u00f3wki","partswindow":"OKNO CZ\u0118\u015aCI","partswindowSub":"Uk\u0142ad \u00B7 Szeroko\u015b\u0107 \u00B7 Wysoko\u015b\u0107 \u00B7 Kategorie \u00B7 Szukaj \u00B7 Pigu\u0142ki","cardsbarsHead":"KARTY I PASKI","partswindowHead":"OKNO CZ\u0118\u015aCI"},
+         "pt-br":{"cards":"FONTE E TIPOGRAFIA","cardsSub":"Opacidade dos cart\u00f5es \u00B7 Fonte do Horizon UI \u00B7 Fonte","cardsbars":"CART\u00d5ES E BARRAS","cardsbarsSub":"Energia \u00B7 M\u00f3dulo \u00B7 Cr\u00e9ditos \u00B7 Status \u00B7 Dicas","partswindow":"JANELA DE PE\u00c7AS","partswindowSub":"Layout \u00B7 Largura \u00B7 Altura \u00B7 Categorias \u00B7 Busca \u00B7 P\u00edlulas","cardsbarsHead":"CART\u00d5ES E BARRAS","partswindowHead":"JANELA DE PE\u00c7AS"},
+         "zh-cn":{"cards":"\u5B57\u4F53\u4E0E\u6392\u7248","cardsSub":"\u5361\u7247\u4E0D\u900F\u660E\u5EA6 \u00B7 \u5339\u914D Horizon UI \u5B57\u4F53 \u00B7 \u5B57\u4F53","cardsbars":"\u5361\u7247\u4E0E\u680F","cardsbarsSub":"\u52A8\u529B \u00B7 \u6A21\u5757 \u00B7 \u70B9\u6570 \u00B7 \u72B6\u6001 \u00B7 \u63D0\u793A","partswindow":"\u90E8\u4EF6\u7A97\u53E3","partswindowSub":"\u5E03\u5C40 \u00B7 \u5BBD\u5EA6 \u00B7 \u9AD8\u5EA6 \u00B7 \u7C7B\u522B \u00B7 \u641C\u7D22 \u00B7 \u4E38\u6807","cardsbarsHead":"\u5361\u7247\u4E0E\u680F","partswindowHead":"\u90E8\u4EF6\u7A97\u53E3"}
+      };
+
+      private function pageWord(param1:Object, param2:String):String
+      {
+         var table:Object = PAGE_WORDS[this.playerLang()];
+         if(table == null) { table = PAGE_WORDS["en"]; }
+         var key:String = String(param1.id) + (param2 == "s" ? "Sub" : "");
+         if(table[key] != null) { return String(table[key]); }
+         if(PAGE_WORDS["en"][key] != null) { return String(PAGE_WORDS["en"][key]); }
+         return param2 == "s" ? String(param1.s) : String(param1.l);
+      }
+
+      private function sectionWord(param1:String):String
+      {
+         var table:Object = PAGE_WORDS[this.playerLang()];
+         if(table == null) { table = PAGE_WORDS["en"]; }
+         if(param1 == "CARDS AND BARS" && table["cardsbarsHead"] != null) { return String(table["cardsbarsHead"]); }
+         if(param1 == "PARTS WINDOW" && table["partswindowHead"] != null) { return String(table["partswindowHead"]); }
+         return param1;
       }
 
 
@@ -168,10 +205,11 @@ package
       {
          if(PAGES != null) { return; }
          PAGES = [
-            {tab:0,g:"BUILDER",id:"panels",l:"PANELS",s:"Cards and bars \u00B7 Parts window",pv:"power"},
+            {tab:0,g:"BUILDER",id:"cardsbars",l:"CARDS AND BARS",s:"Power \u00B7 Module \u00B7 Credits \u00B7 Stats \u00B7 Hints",pv:"power"},
+            {tab:0,g:"BUILDER",id:"partswindow",l:"PARTS WINDOW",s:"Layout \u00B7 Width \u00B7 Height \u00B7 Categories \u00B7 Search \u00B7 Pills",pv:"power"},
             {tab:0,g:"LAYOUT",id:"place",l:"PLACE",s:"Screen margin \u00B7 UI scale \u00B7 Remember my layout",pv:"place"},
             {tab:1,g:"LOOK",id:"accent",l:"ACCENT",s:"Accent \u00B7 Follow Horizon HUD accent \u00B7 Custom hex",pv:"accent"},
-            {tab:1,g:"LOOK",id:"cards",l:"CARDS",s:"Card opacity",pv:"accent"},
+            {tab:1,g:"LOOK",id:"cards",l:"FONT AND TYPOGRAPHY",s:"Card opacity \u00B7 Match Horizon UI font \u00B7 Font",pv:"accent"},
             {tab:2,g:"BROWSER",id:"list",l:"LIST",s:"Density \u00B7 Group by \u00B7 Part menu",pv:"list"},
             {tab:2,g:"BROWSER",id:"columns",l:"COLUMNS",s:"Per-tab sets are edited in the builder.",pv:"list"},
             {tab:3,g:"GENERAL",id:"keys",l:"KEYS",s:"Hide all \u00B7 Find \u00B7 Assign",pv:"keys"},
@@ -182,21 +220,21 @@ package
          ROWS = [
             // A row with h starts a section of its page: a caption, a rule and its own box
             // (paintBody), as a row with h does in the HUD's Settings (hz51_draw.as).
-            {p:"panels",h:"CARDS AND BARS",k:"Power",n:"POWER",d:"The power pips card starts open.",more:"The power pips card starts open when you enter the ship builder.",kind:"panel"},
-            {p:"panels",k:"PowerCompact",n:"POWER LAYOUT",trKey:"powerCompact",d:"Global follows the Compact toggle at the top. Normal or Compact overrides it.",more:"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card.",kind:"drop"},
-            {p:"panels",k:"Module",n:"SELECTED MODULE",d:"The card for the part under the cursor starts open.",more:"The card for the part under the cursor starts open.",kind:"panel"},
-            {p:"panels",k:"ModuleCompact",n:"SELECTED MODULE LAYOUT",trKey:"moduleCompact",d:"Global follows the Compact toggle at the top. Normal or Compact overrides it.",more:"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card.",kind:"drop"},
-            {p:"panels",k:"Credits",n:"CREDITS",d:"The credits card starts open.",more:"The credits card starts open.",kind:"panel"},
-            {p:"panels",k:"CreditsCompact",n:"CREDITS LAYOUT",trKey:"creditsCompact",d:"Global follows the Compact toggle at the top. Normal or Compact overrides it.",more:"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card.",kind:"drop"},
-            {p:"panels",k:"Stats",n:"STATS",d:"The stats bar starts open.",more:"The stats bar starts open.",kind:"panel"},
-            {p:"panels",k:"StatsCompact",n:"BOTTOM BAR LAYOUT",trKey:"statsCompact",d:"Global follows the Compact toggle at the top. Normal or Compact overrides it.",more:"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card.",kind:"drop"},
-            {p:"panels",k:"Hints",n:"HINTS",d:"The hints card starts open.",more:"The hints card starts open.",kind:"panel"},
-            {p:"panels",h:"PARTS WINDOW",k:"BrowserCompact",n:"PARTS WINDOW LAYOUT",trKey:"browserCompact",d:"Global follows the Compact toggle at the top. Normal or Compact overrides it.",more:"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card.",kind:"drop"},
-            {p:"panels",k:"browserw",n:"PARTS WINDOW WIDTH",d:"How wide the parts window is. Default is the built-in width.",more:"How wide the parts window is. Each step adds about one column. Default is the built-in width. It stays on the screen.",kind:"step"},
-            {p:"panels",k:"browserh",n:"PARTS WINDOW HEIGHT",d:"How tall the parts window is. Fill ends it just above the prompt bar.",more:"How tall the parts window is. Default is the built-in height. Each step shows about two more rows. Fill takes all the room down to the prompt bar, and more when the Stats bar is folded. It never covers the prompt bar.",kind:"step"},
-            {p:"panels",k:"BrowserCategories",n:"CATEGORIES",d:"The Categories part of the parts window is open.",more:"The Categories part of the parts window's header is open. Off folds it to a chip in the header. The same as its own fold arrow.",kind:"sub"},
-            {p:"panels",k:"BrowserSearch",n:"SEARCH",d:"The Search part of the parts window is open.",more:"The Search part of the parts window's header is open. Off folds it to a chip in the header. Find opens it again.",kind:"sub"},
-            {p:"panels",k:"BrowserPills",n:"PILLS",d:"The Pills part of the parts window is open.",more:"The Pills part of the parts window's header is open. Off folds it to a chip in the header. Your pills stay as they are.",kind:"sub"},
+            {p:"cardsbars",h:"CARDS AND BARS",k:"Power",n:"POWER",d:"The power pips card starts open.",more:"The power pips card starts open when you enter the ship builder.",kind:"panel"},
+            {p:"cardsbars",k:"PowerCompact",n:"POWER LAYOUT",trKey:"powerCompact",d:"Global follows the Compact toggle at the top. Normal or Compact overrides it.",more:"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card.",kind:"drop"},
+            {p:"cardsbars",k:"Module",n:"SELECTED MODULE",d:"The card for the part under the cursor starts open.",more:"The card for the part under the cursor starts open.",kind:"panel"},
+            {p:"cardsbars",k:"ModuleCompact",n:"SELECTED MODULE LAYOUT",trKey:"moduleCompact",d:"Global follows the Compact toggle at the top. Normal or Compact overrides it.",more:"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card.",kind:"drop"},
+            {p:"cardsbars",k:"Credits",n:"CREDITS",d:"The credits card starts open.",more:"The credits card starts open.",kind:"panel"},
+            {p:"cardsbars",k:"CreditsCompact",n:"CREDITS LAYOUT",trKey:"creditsCompact",d:"Global follows the Compact toggle at the top. Normal or Compact overrides it.",more:"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card.",kind:"drop"},
+            {p:"cardsbars",k:"Stats",n:"STATS",d:"The stats bar starts open.",more:"The stats bar starts open.",kind:"panel"},
+            {p:"cardsbars",k:"StatsCompact",n:"BOTTOM BAR LAYOUT",trKey:"statsCompact",d:"Global follows the Compact toggle at the top. Normal or Compact overrides it.",more:"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card.",kind:"drop"},
+            {p:"cardsbars",k:"Hints",n:"HINTS",d:"The hints card starts open.",more:"The hints card starts open.",kind:"panel"},
+            {p:"partswindow",h:"PARTS WINDOW",k:"BrowserCompact",n:"PARTS WINDOW LAYOUT",trKey:"browserCompact",d:"Global follows the Compact toggle at the top. Normal or Compact overrides it.",more:"Global follows the COMPACT toggle at the top of Settings. Normal always uses the full card. Compact always uses the compact card.",kind:"drop"},
+            {p:"partswindow",k:"browserw",n:"PARTS WINDOW WIDTH",d:"How wide the parts window is. Default is the built-in width.",more:"How wide the parts window is. Each step adds about one column. Default is the built-in width. It stays on the screen.",kind:"step"},
+            {p:"partswindow",k:"browserh",n:"PARTS WINDOW HEIGHT",d:"How tall the parts window is. Fill ends it just above the prompt bar.",more:"How tall the parts window is. Default is the built-in height. Each step shows about two more rows. Fill takes all the room down to the prompt bar, and more when the Stats bar is folded. It never covers the prompt bar.",kind:"step"},
+            {p:"partswindow",k:"BrowserCategories",n:"CATEGORIES",d:"The Categories part of the parts window is open.",more:"The Categories part of the parts window's header is open. Off folds it to a chip in the header. The same as its own fold arrow.",kind:"sub"},
+            {p:"partswindow",k:"BrowserSearch",n:"SEARCH",d:"The Search part of the parts window is open.",more:"The Search part of the parts window's header is open. Off folds it to a chip in the header. Find opens it again.",kind:"sub"},
+            {p:"partswindow",k:"BrowserPills",n:"PILLS",d:"The Pills part of the parts window is open.",more:"The Pills part of the parts window's header is open. Off folds it to a chip in the header. Your pills stay as they are.",kind:"sub"},
             {p:"place",k:"margin",n:"SCREEN MARGIN",d:"Space between the panels and the screen edge.",more:"Space between the panels and the screen edge.",kind:"step"},
             {p:"place",k:"scale",n:"UI SCALE",d:"Size of every builder panel. Default 1.0.",more:"Size of every builder panel. Default 1.0.",kind:"step"},
             {p:"place",k:"remember",n:"REMEMBER MY LAYOUT",d:"Keeps panel positions for the next visit.",more:"Keeps panel positions for the next visit.",kind:"toggle"},
@@ -469,9 +507,9 @@ package
             {
                k.fill(g,4,y,this.px(248) - 8,ih - 4,6,k.accent,0.12);
             }
-            k.label(this,16,y + 3,String(p.l),11,on ? k.accent : HsbKit.LABEL,true,0.8,this.px(248) - 32);
+            k.label(this,16,y + 3,this.pageWord(p,"l"),11,on ? k.accent : HsbKit.LABEL,true,0.8,this.px(248) - 32);
             var sub:TextField = k.text(10,HsbKit.MUTED,false,0.1);
-            k.put(sub,String(p.s));
+            k.put(sub,this.pageWord(p,"s"));
             k.fit(sub,this.px(248) - 32);
             this.add(sub,16,y + 20);
             this.hit(0,y - 2,this.px(248),ih,"side",sideN);
@@ -490,10 +528,10 @@ package
          var w:Number = right - x0;
          var top:Number = this.px(52) + this.px(38);
          var p:Object = PAGES[this.page];
-         var crumb:String = String(TABS[this.tab]) + "  >  " + String(p.g) + "  >  " + String(p.l);
+         var crumb:String = String(TABS[this.tab]) + "  >  " + String(p.g) + "  >  " + this.pageWord(p,"l");
          k.label(this,x0,top + 8,crumb,10,HsbKit.MUTED,false,1.2,w);
          var title:TextField = k.text(16,HsbKit.TEXT,true,1.8);
-         k.put(title,String(p.l));
+         k.put(title,this.pageWord(p,"l"));
          k.fit(title);
          this.add(title,x0,top + 26);
          var listY:Number = this.bodyTop();
@@ -550,8 +588,8 @@ package
       private function sectionAt(param1:int):String
       {
          var row:Object = this.rowAt(param1);
-         if(row != null && row.h != null) { return String(row.h); }
-         return param1 == 0 ? String(PAGES[this.page].l) : "";
+         if(row != null && row.h != null) { return this.sectionWord(String(row.h)); }
+         return param1 == 0 ? this.pageWord(PAGES[this.page],"l") : "";
       }
 
       // Purpose: the height of the rows of the section that starts at a row.
@@ -1411,8 +1449,8 @@ package
          else if(param1 == "font")
          {
             out.push({"label":this.trFont("game"),"value":"Game"});
-            var fams:Array = ["Exo2","Saira","HorizonStellar","Titillium"];
-            var keys:Array = ["exo","saira","stellar","titillium"];
+            var fams:Array = ["Exo2","Saira","HorizonStellar","Titillium","HorizonAerospace","Roboto","Semi"];
+            var keys:Array = ["exo","saira","stellar","titillium","aerospace","roboto","semi"];
             i = 0;
             while(i < fams.length)
             {

@@ -118,9 +118,18 @@ std::atomic<unsigned> g_invokeMiss{ 0 };
 std::atomic<unsigned> g_invokeFault{ 0 };
 std::mutex g_indexMu;
 std::string g_index;
-// Maker names for the form ids the part list already showed. Empty means the module was
-// read and had no manufacturer keyword. Cleared with the index on close.
-std::unordered_map<std::uint32_t, std::string> g_makerCache;
+// Maker answers filled on the job thread after the index build. The movie
+// callback only reads this map. Cleared with the index on close.
+struct MakerAnswer {
+	std::string maker;
+	std::string type;
+	std::string subtype;
+	std::string category;
+	char cls = 0;
+};
+std::mutex g_makerCacheMu;
+std::unordered_map<std::uint32_t, MakerAnswer> g_makerCache;
+std::atomic<bool> g_makerCacheReady{ false };
 // The shipped maker list plus the optional user file. Loaded once on the job
 // thread. The movie thread only looks up. 0 until that read has finished.
 std::mutex g_makerFileMu;
@@ -665,6 +674,7 @@ bool HandleBuilderInput(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 void DriveFromInput();
 void TryInstallCallback();
 void TryIndex();
+void FillMakerCache(void);
 
 LRESULT CALLBACK ProbeWnd(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
@@ -1347,7 +1357,11 @@ void DropIndex()
 	g_index.clear();
 	g_index.shrink_to_fit();
 	g_indexPending.store(false);
-	g_makerCache.clear();
+	{
+		std::lock_guard cache(g_makerCacheMu);
+		g_makerCache.clear();
+	}
+	g_makerCacheReady.store(false);
 	g_kwProbed.store(0);
 	g_kwTried.store(0);
 	g_kwWith.store(0);
@@ -2452,6 +2466,7 @@ void EnsureIndex()
 		const int code = CallBuildIndex(&result);
 		if (code != 1 || !g_menuOpen.load()) {
 			DropIndex();
+			FillMakerCache();
 			MarkIndexFailed();
 			char why[160];
 			if (code < 0) snprintf(why, sizeof(why), "fault");
@@ -2474,14 +2489,17 @@ void EnsureIndex()
 			result.parts, result.classA, result.classB, result.classC, result.classM, result.noClass);
 		Fact("index", klass);
 		LogIndexSample(result);
+		FillMakerCache();
 		AskDrive();
 	} catch (const std::exception& err) {
 		DropIndex();
+		FillMakerCache();
 		MarkIndexFailed();
 		NoteFault("index", err.what());
 		if (g_indexPending.load()) AskDrive();
 	} catch (...) {
 		DropIndex();
+		FillMakerCache();
 		MarkIndexFailed();
 		NoteFault("index", nullptr);
 		if (g_indexPending.load()) AskDrive();
@@ -2597,28 +2615,141 @@ hsb::MakerHit MakerFromTable(std::uint32_t formId, const char* plugin, std::stri
 	return hsb::FindPartMaker(g_makerTable, pluginName, formId, name, formRead);
 }
 
+// Purpose: resolve one form on the job thread and store the maker answer.
+// Inputs: runtime form id and the cleaned name, either of which may be empty.
+// Outputs: one cache row. ReadForm and ReadModuleKeywords run here, never from
+//    the movie callback. Dependencies: MakerFromTable, ReadForm, ReadModuleKeywords,
+//    ClassFromModule, FileClassOf.
+// Author: Moragar. Last modified: 2026-12-28.
+MakerAnswer ResolveOneMaker(std::uint32_t id, std::string_view name, RE::BSFixedString& keywordKey)
+{
+	MakerAnswer out;
+	const FormRead read = id != 0 ? ReadForm(id) : FormRead{};
+	if (id == 0 || read.fault) {
+		const hsb::MakerHit hit = MakerFromTable(id, nullptr, name, false);
+		if (hit.found) {
+			out.maker = hit.label;
+			out.type = hit.type;
+			out.subtype = hit.subtype;
+			out.category = hit.category;
+		}
+	} else {
+		const std::string plugin = OwningPlugin(read.form);
+		const bool keyed = !plugin.empty() && hsb::maker_detail::PlainPlugin(plugin);
+		const hsb::MakerHit hit = MakerFromTable(id, keyed ? plugin.c_str() : nullptr, name, read.form != nullptr);
+		if (hit.found) {
+			out.maker = hit.label;
+			out.type = hit.type;
+			out.subtype = hit.subtype;
+			out.category = hit.category;
+		}
+		if (out.maker.empty() && read.form && !g_kwFaulted.Has(id) && hsb::KeywordReadWorth(g_kwTried.load(), g_kwWith.load())) {
+			ModuleKeywords keywords = ReadModuleKeywords(read.form, &keywordKey);
+			g_kwTried.fetch_add(1);
+			if (keywords.count < 0) {
+				g_kwFaulted.Add(id);
+			} else {
+				if (keywords.count > 0) g_kwWith.fetch_add(1);
+				out.maker = MakerFromKeywords(keywords);
+				if (g_kwProbed.exchange(1) == 0) {
+					char first[48] = {};
+					char second[48] = {};
+					char third[48] = {};
+					CopyProbeId(first, sizeof(first), keywords.count > 0 ? keywords.kw[0] : nullptr);
+					CopyProbeId(second, sizeof(second), keywords.count > 1 ? keywords.kw[1] : nullptr);
+					CopyProbeId(third, sizeof(third), keywords.count > 2 ? keywords.kw[2] : nullptr);
+					char probe[220];
+					snprintf(probe, sizeof(probe), "kwprobe path=%d ptr=%d n=%d a=%s b=%s c=%s",
+						keywords.path, keywords.ptr, keywords.count,
+						first[0] ? first : "-", second[0] ? second : "-", third[0] ? third : "-");
+					Fact("index", probe);
+				}
+			}
+		}
+		if (read.form) {
+			const char letter = ClassFromModule(read.form, &keywordKey);
+			if (letter == 'A' || letter == 'B' || letter == 'C' || letter == 'M') out.cls = letter;
+		}
+	}
+	if (out.cls == 0 && id != 0) {
+		const char letter = FileClassOf(id);
+		if (letter == 'A' || letter == 'B' || letter == 'C' || letter == 'M') out.cls = letter;
+	}
+	return out;
+}
+
+// Purpose: fill the maker cache once per open, on the job thread.
+// Inputs: the finished index string and the maker table. Outputs: g_makerCache
+//    and g_makerCacheReady. The movie callback does not call this.
+// Dependencies: ResolveOneMaker. No file is opened here.
+// Author: Moragar. Last modified: 2026-12-28.
+void FillMakerCache()
+{
+	if (!g_menuOpen.load() || g_makerFileState.load() == 0) return;
+	std::vector<std::uint32_t> ids;
+	{
+		std::lock_guard lock(g_indexMu);
+		std::size_t at = 0;
+		while (at < g_index.size()) {
+			const auto end = g_index.find('\n', at);
+			const std::string_view line(g_index.data() + at, (end == std::string::npos ? g_index.size() : end) - at);
+			if (line.size() > 2 && line[0] == 'P' && line[1] == '\t') {
+				std::uint32_t id = 0;
+				for (std::size_t c = 2; c < line.size() && line[c] >= '0' && line[c] <= '9'; ++c) {
+					id = id * 10u + static_cast<std::uint32_t>(line[c] - '0');
+				}
+				if (id != 0) ids.push_back(id);
+			}
+			if (end == std::string::npos) break;
+			at = end + 1;
+		}
+	}
+	{
+		std::lock_guard lock(g_makerFileMu);
+		for (const auto& item : g_makerTable.byForm) {
+			const auto bar = item.first.find('|');
+			if (bar == std::string::npos || bar + 1 >= item.first.size()) continue;
+			const std::string plugin = item.first.substr(0, bar);
+			std::uint32_t local = 0;
+			bool hex = true;
+			for (std::size_t c = bar + 1; c < item.first.size(); ++c) {
+				const char ch = item.first[c];
+				local <<= 4;
+				if (ch >= '0' && ch <= '9') local |= static_cast<std::uint32_t>(ch - '0');
+				else if (ch >= 'A' && ch <= 'F') local |= static_cast<std::uint32_t>(ch - 'A' + 10);
+				else if (ch >= 'a' && ch <= 'f') local |= static_cast<std::uint32_t>(ch - 'a' + 10);
+				else { hex = false; break; }
+			}
+			if (!hex) continue;
+			const auto runtime = RuntimeFormId(plugin.c_str(), local);
+			if (runtime) ids.push_back(runtime);
+		}
+	}
+	RE::BSFixedString keywordKey(kKeywordComponent);
+	std::unordered_map<std::uint32_t, MakerAnswer> built;
+	built.reserve(ids.size());
+	for (const auto id : ids) {
+		if (!g_menuOpen.load()) return;
+		if (built.find(id) != built.end()) continue;
+		built.emplace(id, ResolveOneMaker(id, {}, keywordKey));
+	}
+	{
+		std::lock_guard cache(g_makerCacheMu);
+		g_makerCache.swap(built);
+	}
+	g_makerCacheReady.store(true);
+	Fact("index", "maker cache ready");
+}
+
 // Purpose: name the modules whose form ids the part list already has.
 // Inputs: one part per line, "key" or "key<tab>name" (hsb::ParseMakerAsks), at most
-//    512 lines and 65536 characters. The key is the form id; for a part the game
-//    gave no usable form id it is the movie's name key, and the name alone is
-//    looked up. The name is the cleaned part name and is matched exactly.
-//    Every list arrival calls this, including a later tab and variant rows.
-// Outputs: one "key<tab>maker<tab>type<tab>subtype<tab>category" line for every
-//    asked part, so the movie stores the answer and does not ask for that part
-//    again in this visit. The maker list is first, then the manufacturer
-//    keyword. The maker is empty when neither names the part; the movie then
-//    uses the tab bracket and the leading brand. Type and subtype are empty when
-//    the keyword path named the maker. Nothing at all is answered before the
-//    maker files are read: the movie asks once more when they are.
-// Dependencies: the map from EnsureMakerFiles, LookupByID and ReadModuleKeywords.
-//    Read only. No file. This does not call DriveMovie. The keyword read stops
-//    for the rest of a visit once it has proven empty (hsb::KeywordReadWorth).
-//    A form whose keyword read faulted is answered like any other, with what
-//    the maker list gave, and is not read again in the visit (g_kwFaulted);
-//    the log counts such a skipped read as cached.
-//    Each call logs its counts. The first module of a visit also logs how many
-//    keywords it has.
-// Author: Moragar. Last modified: 2026-12-08.
+//    512 lines and 65536 characters.
+// Outputs: one answer line per asked part, read from the job-thread cache.
+//    Nothing is answered before that cache is ready, so the movie asks again.
+//    This function does not call ReadForm or ReadModuleKeywords.
+// Dependencies: g_makerCache, MakerFromTable for a name with no cached form.
+//    Read only. No file. This does not call DriveMovie.
+// Author: Moragar. Last modified: 2026-12-28.
 std::string ResolveMakers(const std::string& body)
 {
 	if (!g_menuOpen.load()) return {};
@@ -2627,14 +2758,17 @@ std::string ResolveMakers(const std::string& body)
 	const std::size_t limit = body.size() < kMakerBodyCap ? body.size() : kMakerBodyCap;
 	const std::vector<hsb::MakerAsk> asked = hsb::ParseMakerAsks(std::string_view(body).substr(0, limit), kMakerAskCap);
 	if (asked.empty()) return {};
-	// An answer before the maker files are read would be a miss for every part,
-	// and the movie keeps an answer for the visit. No answer makes it ask again.
 	if (g_makerFileState.load() == 0) {
 		Fact("index", "makers asked before the maker files were read");
 		return {};
 	}
+	// The cache is built on the job thread. An answer before it is ready would
+	// stick for the visit, so the movie is told to ask again.
+	if (!g_makerCacheReady.load()) {
+		Fact("index", "makers asked before the maker cache was ready");
+		return {};
+	}
 
-	RE::BSFixedString keywordKey(kKeywordComponent);
 	std::string reply;
 	reply.reserve(asked.size() * 24);
 	int found = 0;
@@ -2650,12 +2784,24 @@ std::string ResolveMakers(const std::string& body)
 		std::string partType;
 		std::string partSubtype;
 		std::string partCategory;
-		// A part asked for by its name alone (id 0) has no form to read.
-		const FormRead read = id != 0 ? ReadForm(id) : FormRead{};
-		if (id == 0 || read.fault) {
-			if (read.fault) ++fault;
-			// No form id, or the form could not be read. The exact name can still
-			// match the list, a row the player saved under that name included.
+		char letter = 0;
+		bool cached = false;
+		if (id != 0) {
+			std::lock_guard cache(g_makerCacheMu);
+			const auto hit = g_makerCache.find(id);
+			if (hit != g_makerCache.end()) {
+				maker = hit->second.maker;
+				partType = hit->second.type;
+				partSubtype = hit->second.subtype;
+				partCategory = hit->second.category;
+				letter = hit->second.cls;
+				cached = true;
+				++cachedCount;
+				++found;
+			}
+		}
+		if (!cached) {
+			// No form read on this thread. The exact name can still match the list.
 			const hsb::MakerHit hit = MakerFromTable(id, nullptr, part.name, false);
 			if (hit.found) {
 				maker = hit.label;
@@ -2663,62 +2809,8 @@ std::string ResolveMakers(const std::string& body)
 				partSubtype = hit.subtype;
 				partCategory = hit.category;
 			}
-		} else {
-			if (read.form) ++found;
-			const std::string plugin = OwningPlugin(read.form);
-			// A file name that cannot make a form key is no key: the part can only
-			// have been saved under its name, and is looked up that way.
-			const bool keyed = !plugin.empty() && hsb::maker_detail::PlainPlugin(plugin);
-			const hsb::MakerHit hit = MakerFromTable(id, keyed ? plugin.c_str() : nullptr, part.name, read.form != nullptr);
-			if (hit.found) {
-				maker = hit.label;
-				partType = hit.type;
-				partSubtype = hit.subtype;
-				partCategory = hit.category;
-			}
-			// A map miss is not a maker. The keyword read still runs, and the movie
-			// tries the tab bracket and the leading brand before it calls the part Unsorted.
-			if (maker.empty()) {
-				ModuleKeywords keywords{};
-				if (read.form && g_kwFaulted.Has(id)) {
-					// This form's keyword read faulted earlier in the visit. It is
-					// not read again; the part is answered without its keywords.
-					++cachedCount;
-				} else if (read.form && hsb::KeywordReadWorth(g_kwTried.load(), g_kwWith.load())) {
-					keywords = ReadModuleKeywords(read.form, &keywordKey);
-					// A read that faulted counts as tried, so a read that always
-					// faults also stops for the visit.
-					g_kwTried.fetch_add(1);
-					if (keywords.count < 0) {
-						// The part is still answered, with an empty maker, so the
-						// movie stores the answer and does not ask again. The form
-						// is remembered: no later list reads its keywords again.
-						++fault;
-						g_kwFaulted.Add(id);
-					} else {
-						if (keywords.count > 0) {
-							++comp;
-							g_kwWith.fetch_add(1);
-						}
-						maker = MakerFromKeywords(keywords);
-						if (g_kwProbed.exchange(1) == 0) {
-							char first[48] = {};
-							char second[48] = {};
-							char third[48] = {};
-							CopyProbeId(first, sizeof(first), keywords.count > 0 ? keywords.kw[0] : nullptr);
-							CopyProbeId(second, sizeof(second), keywords.count > 1 ? keywords.kw[1] : nullptr);
-							CopyProbeId(third, sizeof(third), keywords.count > 2 ? keywords.kw[2] : nullptr);
-							char probe[220];
-							snprintf(probe, sizeof(probe), "kwprobe path=%d ptr=%d n=%d a=%s b=%s c=%s",
-								keywords.path, keywords.ptr, keywords.count,
-								first[0] ? first : "-", second[0] ? second : "-", third[0] ? third : "-");
-							Fact("index", probe);
-						}
-					}
-				}
-			}
+			if (id != 0) letter = FileClassOf(id);
 		}
-		// A part nothing names is answered too, with an empty maker.
 		if (!maker.empty()) {
 			++named;
 			if (sample[0] == '\0') CopySampleMaker(sample, sizeof(sample), maker);
@@ -2729,7 +2821,6 @@ std::string ResolveMakers(const std::string& body)
 				reply.push_back(ch);
 			}
 		};
-		// The answer repeats the key as it was asked, so the movie finds its row.
 		reply.append(part.key);
 		reply.push_back('\t');
 		appendField(maker);
@@ -2740,12 +2831,7 @@ std::string ResolveMakers(const std::string& body)
 		reply.push_back('\t');
 		appendField(partCategory);
 		reply.push_back('\t');
-		// Sixth field: the class letter when the keyword read found exactly one.
-		// Empty leaves the part unchecked. It is not "no class".
-		if (read.form && !read.fault) {
-			const char letter = ClassFromModule(read.form, &keywordKey);
-			if (letter == 'A' || letter == 'B' || letter == 'C' || letter == 'M') reply.push_back(letter);
-		}
+		if (letter == 'A' || letter == 'B' || letter == 'C' || letter == 'M') reply.push_back(letter);
 		reply.push_back('\n');
 	}
 	char buf[180];

@@ -314,6 +314,9 @@ inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std
 			else if (EqualsFold(value, "Saira")) font = "Saira";
 			else if (EqualsFold(value, "HorizonStellar") || EqualsFold(value, "Horizon Stellar")) font = "HorizonStellar";
 			else if (EqualsFold(value, "Titillium") || EqualsFold(value, "TitilliumWeb") || EqualsFold(value, "Titillium Web")) font = "Titillium";
+			else if (EqualsFold(value, "HorizonAerospace") || EqualsFold(value, "Horizon Aerospace")) font = "HorizonAerospace";
+			else if (EqualsFold(value, "Roboto")) font = "Roboto";
+			else if (EqualsFold(value, "Semi") || EqualsFold(value, "Semibold") || EqualsFold(value, "GameSemibold")) font = "Semi";
 			else return false;
 			out.key = "Font";
 			out.value = font;
@@ -734,6 +737,8 @@ inline std::string HorizonMappedFace(std::string_view user, std::string_view def
 	if (token == "saira") return "$Horizon_Font_Saira";
 	if (token == "horizonstellar" || token == "orbitron") return "$Horizon_Font_Stellar";
 	if (token == "titillium" || token == "titilliumweb") return "$Horizon_Font_Titillium";
+	if (token == "horizonaerospace" || token == "aerospace") return "$Horizon_Font_Aerospace";
+	if (token == "roboto") return "$Horizon_Font_Alt";
 	return "$Horizon_Font";
 }
 

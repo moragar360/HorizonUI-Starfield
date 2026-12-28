@@ -594,12 +594,16 @@ static void CheckSettings()
 	Expect(Accepts("Style", "MatchHorizonFont", "1", "1", 1) && Accepts("Style", "MatchHorizonFont", "0", "0", 0) && !Accepts("Style", "MatchHorizonFont", "2"),
 		"Style/MatchHorizonFont is 1 (default) or 0");
 	Expect(Accepts("Style", "Font", "Exo2", "Exo2", 1) && Accepts("Style", "Font", "Saira", "Saira", 0) && Accepts("Style", "Font", "Game", "Game", 0) &&
-			Accepts("Style", "Font", "HorizonStellar", "HorizonStellar", 0) && Accepts("Style", "Font", "Titillium", "Titillium", 0) && !Accepts("Style", "Font", "Comic"),
-		"Style/Font is Game, Exo2, Saira, HorizonStellar, or Titillium");
+			Accepts("Style", "Font", "HorizonStellar", "HorizonStellar", 0) && Accepts("Style", "Font", "Titillium", "Titillium", 0) &&
+			Accepts("Style", "Font", "HorizonAerospace", "HorizonAerospace", 0) && Accepts("Style", "Font", "Roboto", "Roboto", 0) &&
+			Accepts("Style", "Font", "Semi", "Semi", 0) && !Accepts("Style", "Font", "Comic"),
+		"Style/Font is Game, Exo2, Saira, HorizonStellar, Titillium, HorizonAerospace, Roboto, or Semi");
 	Expect(hsb::HorizonMappedFace("", "") == "$Horizon_Font" && hsb::HorizonMappedFace("[Style]\nFontFace=0\n", "") == "$MAIN_Font" &&
 			hsb::HorizonMappedFace("[Style]\nFontFace=1\nFont=Saira\n", "") == "$Horizon_Font_Saira" &&
 			hsb::HorizonMappedFace("[Style]\nFontFace=2\n", "") == "$Horizon_Font_Alt" &&
-			hsb::HorizonMappedFace("[Style]\nFont=HorizonStellar\n", "[Style]\nFontFace=1\n") == "$Horizon_Font_Stellar",
+			hsb::HorizonMappedFace("[Style]\nFontFace=3\n", "") == "$NB_Grotesk_Semibold" &&
+			hsb::HorizonMappedFace("[Style]\nFont=HorizonStellar\n", "[Style]\nFontFace=1\n") == "$Horizon_Font_Stellar" &&
+			hsb::HorizonMappedFace("[Style]\nFont=HorizonAerospace\n", "[Style]\nFontFace=1\n") == "$Horizon_Font_Aerospace",
 		"Horizon's FontFace and Font map to the same faces the HUD uses");
 	Expect(Accepts("Panels", "PowerCompact", "-1", "-1", 1) && Accepts("Panels", "PowerCompact", "0", "0", 0) && Accepts("Panels", "PowerCompact", "1", "1", 0) && !Accepts("Panels", "PowerCompact", "2") &&
 			Accepts("Panels", "ModuleCompact", "-1", "-1", 1) && Accepts("Panels", "CreditsCompact", "1", "1", 0) && Accepts("Panels", "StatsCompact", "0", "0", 0) && Accepts("Panels", "BrowserCompact", "1", "1", 0),
@@ -1719,8 +1723,10 @@ static void CheckMovie(const fs::path& root)
 		Has(FunctionBody(kit, "format", "internal"), "return this.labelFormat(pick,this.size(param1),param2,param4,param5);") &&
 		Has(FunctionBody(kit, "freshFormat", "internal"), "return this.labelFormat(this.face,size,color,spacing,align);") &&
 		InOrder(FunctionBody(kit, "text", "internal"), {"tf.embedFonts = this.face.length > 0", "var fmt:TextFormat = this.format(param1,param2,param3,param4,param5);", "tf.defaultTextFormat = fmt;", "tf.text = \"\";"}) &&
-		InOrder(FunctionBody(kit, "put", "internal"), {"var fmt:TextFormat = this.freshFormat(param1,param3);", "param1.defaultTextFormat = fmt;", "param1.text = ", "param1.setTextFormat(fmt);"}) &&
-		!Has(FunctionBody(kit, "put", "internal"), "= param1.defaultTextFormat;") &&
+		InOrder(FunctionBody(kit, "put", "internal"), {"var fmt:TextFormat = this.freshFormat(param1,param3);", "if(same) { return; }", "param1.defaultTextFormat = fmt;", "param1.text = want;", "param1.setTextFormat(fmt);"}) &&
+		Has(FunctionBody(kit, "put", "internal"), "param1.text == want") && Has(FunctionBody(kit, "put", "internal"), "String(have.font) == String(fmt.font)") &&
+		!Has(FunctionBody(kit, "put", "internal"), "defaultTextFormat = param1.defaultTextFormat") &&
+		!Has(FunctionBody(kit, "put", "internal"), "setTextFormat(param1.defaultTextFormat") &&
 		CountOf(FunctionBody(kit, "put", "internal"), "setTextFormat(") == 1 && CountOf(FunctionBody(kit, "put", "internal"), "defaultTextFormat = ") == 1 &&
 		Has(FunctionBody(kit, "refreshFaces", "internal"), "var fmt:TextFormat = this.freshFormat(tf,-1);") &&
 		!Has(FunctionBody(kit, "format", "internal"), ".bold =") && !Has(FunctionBody(kit, "format", "internal"), ".italic =") &&
@@ -1735,7 +1741,7 @@ static void CheckMovie(const fs::path& root)
 		InOrder(FunctionBody(kit, "refreshFaces", "internal"), {"var fmt:TextFormat = this.freshFormat(tf,-1);", "tf.embedFonts = ", "tf.defaultTextFormat = fmt;", "tf.setTextFormat(fmt);"}) &&
 		!Has(FunctionBody(kit, "refreshFaces", "internal"), "defaultTextFormat)") && !Has(FunctionBody(kit, "refreshFaces", "internal"), "= tf.defaultTextFormat;") &&
 		CountOf(kit, "setTextFormat(") == CountOf(kit, "setTextFormat(fmt);") + CountOf(kit, "setTextFormat(missFmt);") && CountOf(kit, ".defaultTextFormat)") == 0 &&
-		CountOf(kit, "= tf.defaultTextFormat;") == 0 && CountOf(kit, "= param1.defaultTextFormat;") == 1 &&
+		CountOf(kit, "= tf.defaultTextFormat;") == 0 && CountOf(kit, "= param1.defaultTextFormat;") == 2 &&
 		Has(FunctionBody(kit, "freshFormat", "internal"), "var old:TextFormat = param1.defaultTextFormat;"),
 		"labels use the drawing-cell recipe: one new TextFormat(face,size,color), no bold/italic writes, no getter copy re-applied");
 	// FontStrip=1 diagnostics: the lbl cell (the real kit path), the c3n/c3g A/B cells and the
@@ -1851,7 +1857,7 @@ static void CheckMovie(const fs::path& root)
 	Expect(Has(FunctionBody(browser, "onParts", "internal"), "if(!this.noteRing(this.catIndex,this.nativeName,this.tabCount,lockedHere))") &&
 			Has(FunctionBody(browser, "noteRing"), "e.locked = param4;") &&
 			Has(FunctionBody(browser, "buildGridTiles"), "\"locked\":int(e.locked)") &&
-			Has(FunctionBody(browser, "paintGridTop"), "k.icon(g,\"lock\",lx,k.iconY(lt,14),14,lockInk,1);"),
+			Has(FunctionBody(browser, "paintGridTiles"), "k.icon(g,\"lock\",lx,k.iconY(lt,14),14,lockInk,1);"),
 		"category chips show their locked parts");
 	// v5b item 11: every card has a stacked soft shadow under a translucent body; no glow.
 	Expect(InOrder(FunctionBody(kit, "card", "internal"), {"while(i < SHADOW_STEPS)", "param1.beginFill(0x000000,SHADOW_ALPHA);", "param1.beginFill(FILL,this.opacity * BODY_ALPHA);",
@@ -1879,7 +1885,9 @@ static void CheckMovie(const fs::path& root)
 			Has(FunctionBody(settings, "paint", "internal"), "finally { this.kit.flat = false; }"),
 		"the movie's text sizes match the twin");
 	// The labels ask for Exo 2 by the HUD's mapped name only; the movie loads no font file itself.
-	Expect(!Has(hub, "fonts_horizon") && !Has(kit, "fonts_horizon") && !Has(kit, "Roboto") && Has(kit, "$Horizon_Font_Saira") && Has(kit, "$Horizon_NoSuchFace_x") &&
+	Expect(!Has(hub, "fonts_horizon") && !Has(kit, "fonts_horizon") && Has(kit, "$Horizon_Font_Alt") && Has(kit, "$Horizon_Font_Aerospace") && Has(kit, "$Horizon_Font_Saira") && Has(kit, "$Horizon_NoSuchFace_x") &&
+			Has(kit, "param1 == \"HorizonStellar\" || param1 == \"Titillium\" || param1 == \"HorizonAerospace\" || param1 == \"Roboto\"") &&
+			!Has(kit, "HorizonStellar\" && lang == \"pl\"") &&
 			Has(FunctionBody(kit, "useFace", "internal"), "faceCheck"),
 		"the movie asks for mapped Horizon faces and loads no font file");
 
@@ -2693,6 +2701,7 @@ static void CheckDocs(const fs::path& repo, const fs::path& root)
 		Has(vortex, "00 Ship Builder/SFSE/Plugins/HorizonShipBuilder/makers.json") &&
 		Has(vortex, "makers_user.json must not be packaged") &&
 		Has(vortex, "01 Horizon Font/Interface/fonts_horizon.swf") && Has(vortex, "OFL-Exo2.txt") && Has(vortex, "CC0-HorizonAerospace.txt") &&
+		Has(vortex, "THIRD-PARTY-NOTICES.txt") && Has(vortex, "README-HorizonAerospace.md") && Has(vortex, "README-Roboto.md") &&
 		Has(vortex, "fomod/info.xml") && Has(vortex, "fomod/ModuleConfig.xml") && Has(vortex, "<Author>Moragar</Author>") &&
 		Has(vortex, "game root") && !Has(vortex, "Data/Data"),
 		"the package is a FOMOD of the plugin, the maker list, both movies and the default ini");
@@ -3496,8 +3505,8 @@ static void CheckV7Makers(const fs::path& root)
 		"every row carries its cleaned name, and makers are assigned when the list arrives");
 	const std::string ask = FunctionBody(browser, "askMakers");
 	Expect(InOrder(ask, {"host[\"BGSCodeObj\"]", "code[\"hsbDll\"] as Function", "fn.call(code, \"makers\", ask.join(\"\\n\"))", "if(bits.length >= 2 && String(bits[0]).length > 0)", "if(maker == \"Unsorted\") { maker = \"\"; }",
-				"this.makerByForm[String(bits[0])] = maker;", "if(maker.length > 0) { this.makerGen++; }", "if(param1 == null && answered == 0 && !this.makersRead()) { this.makersLate = true; }"}) &&
-			InOrder(FunctionBody(browser, "lateMakers"), {"if(!this.makersLate || this.lap != null || this.data == null || !this.makersRead()) { return; }", "this.makersLate = false;", "this.askMakers();"}) &&
+				"this.makerByForm[String(bits[0])] = maker;", "if(maker.length > 0) { this.makerGen++; }", "if(param1 == null && answered == 0) { this.makersLate = true; }"}) &&
+			InOrder(FunctionBody(browser, "lateMakers"), {"if(!this.makersLate || this.lap != null || this.data == null) { return; }", "this.makersLate = false;", "this.askMakers();"}) &&
 			Has(ask, "this.typeByForm[String(bits[0])]") &&
 			Has(ask, "this.subByForm[String(bits[0])]") &&
 			Has(ask, "this.catByForm[String(bits[0])]") &&
@@ -3630,21 +3639,21 @@ static void CheckV7Makers(const fs::path& root)
 			Has(plugin, "SetWhy(result, \"arrays\")"),
 		"editor ids fall back to the asserted keyword and ship-part fields, a fault releases the form-array lock, and Probe=1 logs one sample");
 	const std::string makers = CppBody(plugin, "std::string ResolveMakers(");
-	Expect(!makers.empty() && !Has(makers, "DriveMovie") && !Has(makers, "g_makerLogged") && Has(makers, "ReadModuleKeywords") &&
+	const std::string fill = CppBody(plugin, "void FillMakerCache()\n");
+	const std::string one = CppBody(plugin, "MakerAnswer ResolveOneMaker(");
+	Expect(!makers.empty() && !Has(makers, "DriveMovie") && !Has(makers, "g_makerLogged") &&
+			!Has(makers, "ReadForm") && !Has(makers, "ReadModuleKeywords") && !Has(makers, "ClassFromModule") && !Has(makers, "OwningPlugin") &&
+			Has(makers, "g_makerCacheReady") && Has(makers, "g_makerCache.find") &&
+			Has(fill, "ResolveOneMaker") && Has(one, "ReadForm") && Has(one, "ReadModuleKeywords") && Has(one, "ClassFromModule") &&
 			Has(makers, "makers ids=%d found=%d named=%d comp=%d fault=%d cached=%d sample=%s") &&
 			Has(makers, "kMakerBodyCap = 65536") &&
-			InOrder(makers, {"if (g_makerFileState.load() == 0) {", "return {};", "MakerFromTable", "if (maker.empty())", "hsb::KeywordReadWorth(g_kwTried.load(), g_kwWith.load())",
-				"ReadModuleKeywords", "g_kwTried.fetch_add(1);", "if (!maker.empty()) {", "++named;", "reply.append(part.key);"}) &&
+			InOrder(makers, {"if (g_makerFileState.load() == 0) {", "return {};", "if (!g_makerCacheReady.load()) {", "return {};", "MakerFromTable", "reply.append(part.key);"}) &&
 			!Has(makers, "if (maker.empty()) continue;") &&
-			InOrder(CppBody(plugin, "void DropIndex()"), {"g_kwProbed.store(0);", "g_kwTried.store(0);", "g_kwWith.store(0);", "g_kwFaulted.Clear();"}) &&
+			InOrder(CppBody(plugin, "void DropIndex()"), {"g_makerCache.clear();", "g_makerCacheReady.store(false);", "g_kwProbed.store(0);", "g_kwTried.store(0);", "g_kwWith.store(0);", "g_kwFaulted.Clear();"}) &&
 			Has(plugin, "hsb::FaultedForms g_kwFaulted;") &&
-			InOrder(makers, {"if (maker.empty())", "if (read.form && g_kwFaulted.Has(id)) {", "++cachedCount;",
-				"} else if (read.form && hsb::KeywordReadWorth(g_kwTried.load(), g_kwWith.load())) {", "ReadModuleKeywords", "if (keywords.count < 0) {", "++fault;",
-				"g_kwFaulted.Add(id);", "} else {", "maker = MakerFromKeywords(keywords);", "reply.append(part.key);"}) &&
-			// The one skip left is a control character in a field (the request's lines
-			// are read by hsb::ParseMakerAsks): a faulted keyword read still gets its
-			// reply line.
-			Has(makers, "ClassFromModule") && Has(plugin, "FileClassOf") && Has(plugin, "classfile files=%d failed=%d") && CountOf(makers, "continue;") == 1 &&
+			InOrder(one, {"ReadForm", "MakerFromTable", "ReadModuleKeywords", "MakerFromKeywords", "ClassFromModule"}) &&
+			Has(plugin, "FileClassOf") && Has(plugin, "classfile files=%d failed=%d") &&
+			Has(CppBody(plugin, "void EnsureIndex("), "FillMakerCache();") &&
 			!Has(CppBody(plugin, "bool BuildShipIndex("), "ReadModuleKeywords") &&
 			!Has(CppBody(plugin, "bool BuildShipIndex("), "ClassFromModule") &&
 			Has(CppBody(plugin, "bool BuildShipIndex("), "FileClassOf") &&
@@ -3900,10 +3909,12 @@ static void CheckV7Categories(const fs::path& root)
 	Expect(Has(FunctionBody(browser, "catLabel", "internal"), "return \"Category \" + Math.min(at,this.catTotal) + \" of \" + this.catTotal;"),
 		"the label reads Category X of N once the ring was read");
 	const std::string grid = FunctionBody(browser, "paintGridTop");
+	const std::string tiles = FunctionBody(browser, "paintGridTiles");
 	Expect(InOrder(grid, {"k.put(title,\"ALL CATEGORIES\");", "k.button(this,param1 - param2 - allW,y + (headH - k.u(28)) / 2,\"Close\",\"accentOutline\",\"grid\",null,k.u(28));", "var tiles:Array = this.gridTiles();",
-				   "var tileW:Number = (param1 - param2 * 2 - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS;", "k.fill(g,tx,ty,tileW,tileH,8,CAT_TEAL,TEAL_FILL_ALPHA);",
+				   "var tileW:Number = (param1 - param2 * 2 - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS;", "return this.paintGridTiles();"}) &&
+			InOrder(tiles, {"k.fill(g,tx,ty,tileW,tileH,8,CAT_TEAL,TEAL_FILL_ALPHA);",
 				   "var slot:Object = this.gridSlot(n);", "if(!empty) { this.hit(tx,ty,tileW,tileH,\"cat\",String(cat.id)); }"}) &&
-			!Has(grid, "k.text(") && !Has(grid, "this.findBox") && !Has(grid, "\"maker\""),
+			!Has(grid, "k.text(") && !Has(tiles, "k.text(") && !Has(grid, "this.findBox") && !Has(grid, "\"maker\""),
 		"the overlay reuses its tile labels; a tile opens its category by name");
 	Expect(Has(FunctionBody(browser, "buildGridTiles"), "while(i < this.ringList.length)") &&
 			Has(FunctionBody(browser, "buildGridTiles"), "\"id\":\"idx:\" + int(e.index)") &&
@@ -4513,7 +4524,7 @@ static void CheckCategoryCache(const fs::path& root)
 	// overlay keeps its hint and divider.
 	Expect(!Has(FunctionBody(browser, "paintStripTop"), "Pick a category") && !Has(FunctionBody(browser, "paintCats"), "Pick a category") &&
 			!Has(FunctionBody(browser, "paintFind"), "Pick a category") && CountOf(browser, "\"Pick a category") == 1 &&
-			InOrder(FunctionBody(browser, "paintGridTop"), {"Pick a category", " unsorted", "k.hline(g,param2,y,param1 - param2 * 2,HsbKit.EDGE,1);"}) &&
+			InOrder(FunctionBody(browser, "paintGridTiles"), {"Pick a category", " unsorted", "k.hline(g,param2,y,param1 - param2 * 2,HsbKit.EDGE,1);"}) &&
 			!Has(FunctionBody(browser, "paintGridTop"), "this.findBox"),
 		"the header has no category hint line; the All categories overlay keeps its hint, the unsorted line and the divider under them");
 	Expect(!Has(FunctionBody(browser, "paintStripTop"), "scanLine()") &&
@@ -5036,17 +5047,20 @@ static void CheckSettingsNav(const fs::path& root)
 		// height, and the three parts of its header.
 		const std::string hubSrc = ReadFile(root / "actionscript" / "HorizonShipBuilder.as");
 		Expect(Has(settings, "private static const SECTION_H:Number = 36;") &&
-				InOrder(settings, {"{p:\"panels\",h:\"CARDS AND BARS\",k:\"Power\"", "{p:\"panels\",k:\"Module\"", "{p:\"panels\",k:\"Credits\"", "{p:\"panels\",k:\"Stats\"",
-									  "{p:\"panels\",k:\"Hints\"", "{p:\"panels\",h:\"PARTS WINDOW\",k:\"BrowserCompact\"", "{p:\"panels\",k:\"browserw\"", "{p:\"panels\",k:\"browserh\"",
-									  "{p:\"panels\",k:\"BrowserCategories\",n:\"CATEGORIES\"", "{p:\"panels\",k:\"BrowserSearch\",n:\"SEARCH\"", "{p:\"panels\",k:\"BrowserPills\",n:\"PILLS\"",
+				InOrder(settings, {"{p:\"cardsbars\",h:\"CARDS AND BARS\",k:\"Power\"", "{p:\"cardsbars\",k:\"Module\"", "{p:\"cardsbars\",k:\"Credits\"", "{p:\"cardsbars\",k:\"Stats\"",
+									  "{p:\"cardsbars\",k:\"Hints\"", "{p:\"partswindow\",h:\"PARTS WINDOW\",k:\"BrowserCompact\"", "{p:\"partswindow\",k:\"browserw\"", "{p:\"partswindow\",k:\"browserh\"",
+									  "{p:\"partswindow\",k:\"BrowserCategories\",n:\"CATEGORIES\"", "{p:\"partswindow\",k:\"BrowserSearch\",n:\"SEARCH\"", "{p:\"partswindow\",k:\"BrowserPills\",n:\"PILLS\"",
 									  "{p:\"place\",k:\"margin\""}) &&
+				Has(settings, "id:\"cardsbars\"") && Has(settings, "id:\"partswindow\"") && Has(settings, "FONT AND TYPOGRAPHY") &&
+				Has(settings, "\"de\":{\"cards\":\"SCHRIFT UND TYPOGRAFIE\"") && Has(settings, "\"zh-cn\":{\"cards\":") &&
+				!Has(settings, "id:\"panels\"") && !Has(settings, "l:\"CARDS\"") &&
 				!Has(settings, "{p:\"checks\",k:\"flight\"") &&
 				!Has(settings, "{p:\"place\",k:\"browserw\"") && !Has(settings, "{p:\"place\",k:\"browserh\"") &&
 				Has(hubSrc, "internal static const SUBPANELS:Array = [FOLD_CATEGORIES,FOLD_SEARCH,FOLD_PILLS];") &&
 				Has(hubSrc, "internal static const FOLD_CATEGORIES:String = \"BrowserCategories\";") && Has(hubSrc, "internal static const FOLD_SEARCH:String = \"BrowserSearch\";") &&
 				Has(hubSrc, "internal static const FOLD_PILLS:String = \"BrowserPills\";"),
-			"Settings PANELS has two sections, CARDS AND BARS and PARTS WINDOW, and the parts window's width, height and header parts are in the second");
-		Expect(InOrder(FunctionBody(settings, "sectionAt"), {"if(row != null && row.h != null) { return String(row.h); }", "return param1 == 0 ? String(PAGES[this.page].l) : \"\";"}) &&
+			"Settings PANELS has two pages, CARDS AND BARS and PARTS WINDOW, and the parts window's width, height and header parts are on the second");
+		Expect(InOrder(FunctionBody(settings, "sectionAt"), {"if(row != null && row.h != null) { return this.sectionWord(String(row.h)); }", "return param1 == 0 ? this.pageWord(PAGES[this.page],\"l\") : \"\";"}) &&
 				InOrder(FunctionBody(settings, "paintBody"), {"var section:String = this.sectionAt(ri);", "this.paintSection(section,x0,y,w,listY,bottom,this.sectionRowsH(ri));", "y += this.px(SECTION_H);",
 																		  "if(y >= listY && y + rh <= bottom)", "if(ri < n - 1 && this.sectionAt(ri + 1).length == 0) { k.hline(g,x0,y + rh - 1,w,HsbKit.TEXT,0.08); }"}) &&
 				InOrder(FunctionBody(settings, "paintSection"), {"if(param3 >= param5 && param3 + this.px(SECTION_H) <= param6)", "var head:TextField = k.text(10,k.accent,true,1.4);",
@@ -5545,6 +5559,13 @@ static void CheckRound4(const fs::path& root)
 			Has(FunctionBody(browser, "paintList"), "this.beginRows();") &&
 			Has(FunctionBody(browser, "paintList"), "this.endRows();") &&
 			InOrder(FunctionBody(browser, "paint", "internal"), {"this.parkGrid();", "this.parkRows();", "this.wipe();"}) &&
+			Has(FunctionBody(browser, "onWheel", "override internal"), "this.invalidateList();") &&
+			!Has(FunctionBody(browser, "onWheel", "override internal"), "wipe(") &&
+			!Has(FunctionBody(browser, "onWheel", "override internal"), "this.invalidate();") &&
+			Has(FunctionBody(browser, "selectPart"), "this.invalidateList();") &&
+			!Has(FunctionBody(browser, "selectPart"), "this.invalidate();") &&
+			!Has(FunctionBody(browser, "paintListOnly"), "wipe(") &&
+			Has(FunctionBody(browser, "tick", "internal"), "this.paintListOnly();") &&
 			Has(FunctionBody(kit, "reuse", "internal"), "param1.embedFonts = "),
 		"list rows reuse their labels across paints and only take new text and color");
 	Expect(InOrder(FunctionBody(browser, "goIndex"), {"this.showLoading(param2);", "this.sendCategory(param1 - from);"}) &&
@@ -6139,9 +6160,10 @@ static void CheckPartKeys(const fs::path& root)
 	Expect(Has(store, "\" short=\"") && Has(store, "\" nokey=\"") && Has(store, "\" noflag=\"") && Has(store, "\" nomaker=\"") && Has(store, "\" byname=\""),
 		"the log line of a refused batch counts which check turned its lines away, and a stored one counts the parts stored by name");
 	const std::string makers = CppBody(plugin, "std::string ResolveMakers(");
-	Expect(InOrder(makers, { "const FormRead read = id != 0 ? ReadForm(id) : FormRead{};", "if (id == 0 || read.fault) {", "MakerFromTable(id, nullptr, part.name, false);",
-				"const bool keyed = !plugin.empty() && hsb::maker_detail::PlainPlugin(plugin);", "MakerFromTable(id, keyed ? plugin.c_str() : nullptr, part.name, read.form != nullptr);" }),
-		"the maker request looks a part with no form id up by its name, and a part whose file name is no key by its name too");
+	Expect(InOrder(CppBody(plugin, "MakerAnswer ResolveOneMaker("), { "const FormRead read = id != 0 ? ReadForm(id) : FormRead{};", "if (id == 0 || read.fault) {", "MakerFromTable(id, nullptr, name, false);",
+				"const bool keyed = !plugin.empty() && hsb::maker_detail::PlainPlugin(plugin);", "MakerFromTable(id, keyed ? plugin.c_str() : nullptr, name, read.form != nullptr);" }) &&
+			!Has(CppBody(plugin, "std::string ResolveMakers("), "ReadForm") && !Has(CppBody(plugin, "std::string ResolveMakers("), "ReadModuleKeywords"),
+		"the job thread looks a part up by form and name, and the movie makers reply does no form read");
 	Expect(!Has(plugin, "struct UserEdit") && !Has(plugin, "std::string CleanAssignField(") && !Has(plugin, "void ApplyUserEdit("),
 		"the line reader lives in the header the tests run, not in the plugin file");
 

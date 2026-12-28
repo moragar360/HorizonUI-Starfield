@@ -370,6 +370,20 @@ package
       private var previewShown:String = "";
       private var listTop:Number = 0;
       private var listH:Number = 0;
+      // List graphics sit on their own sprite so a wheel or a hover can clear the
+      // rows without wiping the header. paintedFull is true only after a full paint.
+      private var listInk:Sprite;
+      private var paintedFull:Boolean = false;
+      private var listDirty:Boolean = false;
+      private var chromeHits:int = 0;
+      private var chipPool:Array;
+      private var chipUsed:int = 0;
+      private var gridPaintW:Number = 0;
+      private var gridPaintPad:Number = 0;
+      private var gridViewTop:Number = 0;
+      private var gridTileW:Number = 0;
+      private var gridTileH:Number = 0;
+      private var gridHintY:Number = 0;
       private var pitch:Number = 37;
       private var unchecked:int = 0;
       // The player's own categories are asked for once per visit.
@@ -524,6 +538,18 @@ package
       internal function invalidate():void
       {
          this.dirty = true;
+         this.listDirty = false;
+         if(this.hsb != null) { this.hsb.settle(); }
+      }
+
+      // Purpose: ask for a list-only repaint. Wheel and hover use this so the
+      //    header and strip TextFields stay, and wipe() is not called.
+      // Inputs: none. Outputs: listDirty, unless a full paint is already pending.
+      // Dependencies: settle. Not a timer.
+      internal function invalidateList():void
+      {
+         if(this.dirty) { return; }
+         this.listDirty = true;
          if(this.hsb != null) { this.hsb.settle(); }
       }
 
@@ -653,7 +679,9 @@ package
          if(answered > 0) { this.formGen++; }
          // Nothing came back for the open tab: the plugin has not read its maker
          // files yet. The tab is asked once more when it has.
-         if(param1 == null && answered == 0 && !this.makersRead()) { this.makersLate = true; }
+         // An empty reply means the maker files or the job-thread cache are not
+         // ready. The ids stay unanswered, so the next ask can fill them.
+         if(param1 == null && answered == 0) { this.makersLate = true; }
       }
 
       // Purpose: ask the open tab's makers once more when the first ask came before
@@ -667,7 +695,7 @@ package
       // Author: Moragar. Last modified: 2026-12-08.
       private function lateMakers():void
       {
-         if(!this.makersLate || this.lap != null || this.data == null || !this.makersRead()) { return; }
+         if(!this.makersLate || this.lap != null || this.data == null) { return; }
          this.makersLate = false;
          var before:String = this.shownOrder();
          this.askMakers();
@@ -4387,7 +4415,7 @@ package
          {
             this.hsb.note("SELECT fault " + err.errorID);
          }
-         this.invalidate();
+         this.invalidateList();
       }
 
       // Purpose: remember the form the game list is standing on after vanilla
@@ -4892,6 +4920,7 @@ package
             }
          }
          if(this.dirty) { this.paint(); }
+         else if(this.listDirty) { this.paintListOnly(); }
       }
 
       private function ensureVisible(param1:String):void
@@ -6152,7 +6181,14 @@ package
       // Author: Moragar. Last modified: 2026-12-08.
       internal function applyIndex(param1:String):void
       {
-         if(param1 == null || param1.length == 0 || param1 == "F") { return; }
+         // The index arrives after the job thread has filled the maker cache.
+         // Ask again for any row the earlier makers reply left unanswered.
+         if(param1 == "F")
+         {
+            if(this.rows != null && this.rows.length > 0 && this.lap == null) { this.askMakers(); this.assignMakers(); }
+            return;
+         }
+         if(param1 == null || param1.length == 0) { return; }
          if(this.makerByForm == null) { this.makerByForm = {}; }
          if(this.classByForm == null) { this.classByForm = {}; }
          var partCount:int = 0;
@@ -6186,7 +6222,8 @@ package
             }
             i++;
          }
-         if(partCount == 0) { return; }
+         if(this.rows != null && this.rows.length > 0 && this.lap == null) { this.askMakers(); }
+         if(partCount == 0 && (this.rows == null || this.rows.length == 0)) { return; }
          this.makerGen++;
          if(this.rows != null && this.rows.length > 0 && this.lap == null)
          {
@@ -7081,7 +7118,7 @@ package
             this.scroll = HorizonShipBuilder.clampInt(this.scroll - int(param1),0,maxScroll);
          }
          else { this.scroll = HorizonShipBuilder.clampInt(this.scroll - int(param1) * 3,0,this.lastStart()); }
-         this.invalidate();
+         this.invalidateList();
       }
 
       override internal function onAct(param1:String, param2:*):void
@@ -8464,6 +8501,8 @@ package
       internal function paint():void
       {
          this.dirty = false;
+         this.listDirty = false;
+         this.paintedFull = false;
          // Saved column widths are read again on each paint: the settings window and a
          // pack import can change them.
          this.widthMap = null;
@@ -8485,6 +8524,9 @@ package
          k.card(this.graphics,0,0,w,h);
          var pad:Number = cmp ? 12 : 16;
          var y:Number = cmp ? 8 : 14;
+         // List ink goes on before the grid holder and the row holder, so tile
+         // and row labels stay above the row graphics.
+         this.ensureListInk();
          if(this.grid) { y = this.paintGridTop(w,pad,y,h - k.u(30) - 8); }
          else
          {
@@ -8516,6 +8558,7 @@ package
          var footH:Number = k.u(cmp ? 24 : 30);
          this.listTop = y;
          this.listH = h - y - footH - 8;
+         if(!this.grid) { this.chromeHits = this.hits.length; }
          // The ALL CATEGORIES overlay stands in for the list until a tile is picked.
          if(!this.grid && this.readOnly) { this.paintSimpleList(w,LIST_PAD,y); }
          else if(!this.grid && this.loadingTab.length > 0) { this.paintLoading(w,LIST_PAD,y); }
@@ -8532,6 +8575,57 @@ package
          this.add(foot,pad,h - footH);
          this.sized(w,h);
          this.lastPaint = this.hsb.frame();
+         this.paintedFull = this.visible && !this.collapsed && !this.readOnly && this.loadingTab.length == 0;
+      }
+
+      // Purpose: redraw only the parts list or the category tiles.
+      // Inputs: none. Outputs: pooled row fields moved, list graphics redrawn.
+      //    Header and strip TextFields stay. wipe() is not called.
+      //    Falls back to a full paint when the card has not been fully painted,
+      //    or when the list is empty, loading, read-only, or collapsed.
+      // Dependencies: paintList, paintGridTiles, ensureListInk.
+      private function paintListOnly():void
+      {
+         this.listDirty = false;
+         if(!this.paintedFull || !this.visible || this.collapsed || this.readOnly || this.loadingTab.length > 0)
+         {
+            this.paint();
+            return;
+         }
+         if(!this.grid && this.flat.length == 0)
+         {
+            this.paint();
+            return;
+         }
+         this.ensureListInk();
+         this.listInk.graphics.clear();
+         if(this.hits.length > this.chromeHits) { this.hits.length = this.chromeHits; }
+         if(this.grid) { this.paintGridTiles(); }
+         else
+         {
+            this.parkRows();
+            this.paintList(this.clampWidth(builtWidth(this.kit.lrg,this.compactOn())),LIST_PAD,this.listTop);
+         }
+         this.lastPaint = this.hsb.frame();
+      }
+
+      // Purpose: the sprite that holds list and tile graphics, above the header ink.
+      // Inputs: none. Outputs: listInk on the card. Dependencies: wipe recreates ink.
+      private function ensureListInk():void
+      {
+         if(this.listInk == null)
+         {
+            this.listInk = new Sprite();
+            this.listInk.name = "listInk";
+            this.listInk.mouseEnabled = false;
+         }
+         if(this.listInk.parent != this) { this.addChild(this.listInk); }
+      }
+
+      private function get listGfx():Graphics
+      {
+         this.ensureListInk();
+         return this.listInk.graphics;
       }
 
       // Purpose: the parts window's built-in width.
@@ -10025,7 +10119,7 @@ package
          // The lap is stepping through the tabs: no rows are drawn until it ends.
          if(this.lap != null) { return; }
          var k:HsbKit = this.kit;
-         var g:Graphics = this.gfx;
+         var g:Graphics = this.listGfx;
          var cols:Array = this.columns();
          var max:int = this.lastStart();
          if(this.scroll > max) { this.scroll = max; }
@@ -10136,7 +10230,7 @@ package
                gl.x = x0 + 32 + indent;
                gl.y = y + (rowH - gl.height) / 2;
                k.icon(g,item.open ? "chevD" : "chevR",chevAt,k.iconY(gl,14),14,item.open && isGroup ? k.accent : HsbKit.TEXT,1);
-               k.countChip(this,x0 + 32 + indent + gl.width + 4,y + (rowH - k.u(20)) / 2,chipText,isGroup && item.open);
+               this.placeChip(x0 + 32 + indent + gl.width + 4,y + (rowH - k.u(20)) / 2,chipText,isGroup && item.open);
                this.hit(x0,y,wRow,rowH,"group",item.key);
             }
             else
@@ -10230,10 +10324,10 @@ package
          var k:HsbKit = this.kit;
          var trackH:Number = this.listH;
          var x:Number = param1 - 8;
-         k.fill(this.gfx,x,param3,3,trackH,1.5,0x1D2328,1);
+         k.fill(this.listGfx,x,param3,3,trackH,1.5,0x1D2328,1);
          var thumb:Number = Math.max(24,trackH * param4 / this.flat.length);
          var at:Number = (trackH - thumb) * this.scroll / Math.max(1,this.flat.length - param4);
-         k.fill(this.gfx,x,param3 + at,3,thumb,1.5,0x59626A,1);
+         k.fill(this.listGfx,x,param3 + at,3,thumb,1.5,0x59626A,1);
       }
 
       // Mockup 4 (grid) and mockup 13 (read-only) use two-line rows: name, then maker and the
@@ -10943,6 +11037,7 @@ package
             this.rowHold.mouseChildren = false;
          }
          this.rowUsed = {};
+         this.chipUsed = 0;
          this.addChild(this.rowHold);
       }
 
@@ -10961,6 +11056,45 @@ package
                i++;
             }
          }
+         var c:int = this.chipUsed;
+         while(this.chipPool != null && c < this.chipPool.length)
+         {
+            (this.chipPool[c] as TextField).visible = false;
+            c++;
+         }
+      }
+
+      // Purpose: one pooled count chip beside a group name.
+      // Inputs: position, text, and whether the group is open.
+      // Outputs: the chip width. The field is reused; a new TextField is made
+      //    only when the visible rows need one more chip than before.
+      // Dependencies: rowHold, listGfx. Called from paintList, not per frame.
+      private function placeChip(param1:Number, param2:Number, param3:String, param4:Boolean):Number
+      {
+         var k:HsbKit = this.kit;
+         if(this.chipPool == null) { this.chipPool = []; }
+         var tf:TextField;
+         if(this.chipUsed < this.chipPool.length)
+         {
+            tf = this.chipPool[this.chipUsed] as TextField;
+            k.reuse(tf);
+         }
+         else
+         {
+            tf = k.text(12,param4 ? k.accent : HsbKit.LABEL,true);
+            this.chipPool.push(tf);
+            this.rowHold.addChild(tf);
+         }
+         this.chipUsed++;
+         tf.visible = true;
+         k.put(tf,param3,param4 ? k.accent : HsbKit.LABEL);
+         k.fit(tf);
+         var h:Number = k.u(20);
+         var w:Number = Math.max(h,tf.textWidth + k.u(12));
+         k.fill(this.listGfx,param1,param2,w,h,5,param4 ? HsbKit.mix(k.accent,HsbKit.FILL,0.22) : 0x262D33,1);
+         tf.x = param1 + (w - tf.width) / 2;
+         tf.y = param2 + (h - tf.height) / 2;
+         return w;
       }
 
       // Purpose: the next free list label of one role. Inputs: role key, size,
@@ -11164,6 +11298,33 @@ package
          var maxScroll:int = rows > vis ? rows - vis : 0;
          if(this.scroll > maxScroll) { this.scroll = maxScroll; }
          if(this.scroll < 0) { this.scroll = 0; }
+         this.gridPaintW = param1;
+         this.gridPaintPad = param2;
+         this.gridViewTop = viewTop;
+         this.gridTileW = tileW;
+         this.gridTileH = tileH;
+         this.chromeHits = this.hits.length;
+         return this.paintGridTiles();
+      }
+
+      // Purpose: draw the visible category tiles and the hint under them.
+      // Inputs: the metrics saved by paintGridTop. Outputs: the y under the hint.
+      //    Tile graphics go on listInk so a wheel can redraw them without wipe().
+      // Dependencies: gridTilesSorted, gridSlot, listGfx.
+      private function paintGridTiles():Number
+      {
+         var k:HsbKit = this.kit;
+         var g:Graphics = this.listGfx;
+         var param1:Number = this.gridPaintW;
+         var param2:Number = this.gridPaintPad;
+         var tileW:Number = this.gridTileW;
+         var tileH:Number = this.gridTileH;
+         var viewTop:Number = this.gridViewTop;
+         var pitch:Number = tileH + GRID_GAP;
+         var vis:int = this.gridVis;
+         var tiles:Array = this.gridTilesSorted();
+         var pinsShown:int = this.pinnedShown().length;
+         var y:Number = viewTop;
          var i:int = this.scroll * GRID_COLS;
          var n:int = 0;
          while(i < tiles.length && n < vis * GRID_COLS)

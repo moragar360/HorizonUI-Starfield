@@ -116,11 +116,17 @@ xbyak, and xoshiro-cpp. This plugin does not compile or link those
 libraries. xmake and the C++ compiler are general-purpose build tools and
 are not part of the mod.
 
-Fonts (SIL Open Font License 1.1)
----------------------------------
-The optional Font module's fonts_horizon.swf contains five families. Each
-family is under the SIL Open Font License, Version 1.1. The full license
-and the copyright line for each family are installed with Core:
+Fonts
+-----
+The optional Font module's fonts_horizon.swf contains six families. Five
+are under the SIL Open Font License, Version 1.1. Horizon Aerospace is
+under CC0 1.0 Universal. Each notice is installed with Core and, for the
+faces added after Exo 2 and Roboto, again in the Font module.
+
+Fonts under the SIL Open Font License 1.1
+-----------------------------------------
+The full license and the copyright line for each family are installed with
+Core:
 
     Interface/HorizonUI/OFL-Exo2.txt
         Copyright 2013 The Exo 2 Project Authors (https://github.com/googlefonts/Exo-2.0)
@@ -133,6 +139,10 @@ and the copyright line for each family are installed with Core:
         Modified and adapted for Horizon UI's Scaleform interface. Distributed
         under the SIL Open Font License 1.1. Horizon Stellar is not endorsed
         by the original author.
+        0.44.3 adds Polish letters, guillemets, low quotes and the middle dot,
+        built from the font's own glyphs. The family name does not use the
+        Reserved Font Name. Eli Heuer is credited upstream as a contributor
+        to the variable version.
         The original copyright notice is kept verbatim, and the complete
         OFL 1.1 follows it in that file:
         Copyright 2018 The Orbitron Project Authors (https://github.com/theleagueof/orbitron), with Reserved Font Name: "Orbitron"
@@ -145,6 +155,28 @@ OFL-TitilliumWeb.txt next to that module's interface files. F11 shows the
 name Horizon Stellar. The designer named above is the Designer field in
 the bundled Orbitron name table. The copyright holder on the OFL line is
 The Orbitron Project Authors.
+
+Fonts under CC0 1.0 Universal
+-----------------------------
+Horizon Aerospace
+
+Based on Nasal by Raymond Larabie of Typodermic Fonts.
+
+The original Nasal typeface was released under CC0 1.0 Universal.
+
+Modified by Moragar for the Horizon UI project, including expanded glyph coverage, baseline normalization, and interface compatibility improvements.
+
+Horizon Aerospace is distributed under CC0 1.0 Universal.
+
+This typeface is not affiliated with or endorsed by NASA or Typodermic Fonts.
+
+    License: CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+    Original: Nasal Regular 3.001, designer Raymond Larabie, publisher
+    Typodermic Fonts, https://typodermicfonts.com/assets/downloads/cc0-fonts/nasal.zip
+    Notice: Interface/HorizonUI/CC0-HorizonAerospace.txt (Core and the Font module)
+
+Using Horizon Aerospace on its own follows CC0. It is not under the GNU
+General Public License that covers Horizon UI's code (see EXCEPTIONS).
 
 Other files in the download
 ---------------------------
