@@ -8,6 +8,7 @@
 // Author: Moragar. Last modified: 2026-12-20.
 
 #include "hsb_arrange.h"
+#include "hsb_classfile.h"
 #include "hsb_card.h"
 #include "hsb_face.h"
 #include "hsb_files.h"
@@ -588,6 +589,16 @@ static void CheckSettings()
 	Expect(!Accepts("Layout", "UiScale", "1.31") && !Accepts("Layout", "UiScale", "0.79"), "UiScale refuses others");
 	Expect(Accepts("Style", "Compact", "0", "0", 1) && Accepts("Style", "Compact", "1", "1", 0) && !Accepts("Style", "Compact", "2") && !Accepts("Style", "Compact", "yes"),
 		"Style/Compact is 0 (default) or 1");
+	Expect(Accepts("Style", "MatchHorizonFont", "1", "1", 1) && Accepts("Style", "MatchHorizonFont", "0", "0", 0) && !Accepts("Style", "MatchHorizonFont", "2"),
+		"Style/MatchHorizonFont is 1 (default) or 0");
+	Expect(Accepts("Style", "Font", "Exo2", "Exo2", 1) && Accepts("Style", "Font", "Saira", "Saira", 0) && Accepts("Style", "Font", "Game", "Game", 0) &&
+			Accepts("Style", "Font", "HorizonStellar", "HorizonStellar", 0) && Accepts("Style", "Font", "Titillium", "Titillium", 0) && !Accepts("Style", "Font", "Comic"),
+		"Style/Font is Game, Exo2, Saira, HorizonStellar, or Titillium");
+	Expect(hsb::HorizonMappedFace("", "") == "$Horizon_Font" && hsb::HorizonMappedFace("[Style]\nFontFace=0\n", "") == "$MAIN_Font" &&
+			hsb::HorizonMappedFace("[Style]\nFontFace=1\nFont=Saira\n", "") == "$Horizon_Font_Saira" &&
+			hsb::HorizonMappedFace("[Style]\nFontFace=2\n", "") == "$Horizon_Font_Alt" &&
+			hsb::HorizonMappedFace("[Style]\nFont=HorizonStellar\n", "[Style]\nFontFace=1\n") == "$Horizon_Font_Stellar",
+		"Horizon's FontFace and Font map to the same faces the HUD uses");
 	Expect(Accepts("Panels", "PowerCompact", "-1", "-1", 1) && Accepts("Panels", "PowerCompact", "0", "0", 0) && Accepts("Panels", "PowerCompact", "1", "1", 0) && !Accepts("Panels", "PowerCompact", "2") &&
 			Accepts("Panels", "ModuleCompact", "-1", "-1", 1) && Accepts("Panels", "CreditsCompact", "1", "1", 0) && Accepts("Panels", "StatsCompact", "0", "0", 0) && Accepts("Panels", "BrowserCompact", "1", "1", 0),
 		"per-card compact overrides accept -1 (Global default), 0 (Normal), or 1 (Compact)");
@@ -1502,12 +1513,14 @@ static void CheckMovie(const fs::path& root)
 				else if (key == "UiScale") sample = "1.10";
 				else if (key == "Density") sample = "detailed";
 				else if (key == "HideAll" || key == "Find" || key == "Assign") sample = "J";
+				else if (key == "Font") sample = "Saira";
+				else if (key == "MatchHorizonFont") sample = "0";
 				hsb::Setting out;
 				Expect(hsb::CheckSetting(section, key, sample, out), "the plugin accepts the movie's setting " + section + "." + key);
 				found.insert(section + "." + key);
 			}
 		}
-		for (const char* need : {"Style.AccentColor", "Style.AccentHex", "Style.CardOpacity", "Layout.ScreenMargin", "Layout.UiScale", "Layout.Density",
+		for (const char* need : {"Style.AccentColor", "Style.AccentHex", "Style.CardOpacity", "Style.MatchHorizonFont", "Style.Font", "Layout.ScreenMargin", "Layout.UiScale", "Layout.Density",
 								 "Layout.GroupByMaker", "Layout.RememberLayout", "Layout.PartMenu", "Notices.ShowConflictNotice", "Keys.HideAll", "Keys.Find", "Keys.Assign"}) {
 			Expect(found.count(need) > 0, std::string("the movie still writes ") + need);
 		}
@@ -1544,7 +1557,7 @@ static void CheckMovie(const fs::path& root)
 		}
 		// Twenty-one fixed settings (including Style.Compact and the five per-card
 		// *Compact overrides) plus Debug ProbeOverlay (off by default).
-		Expect(pairs == 22, "Settings reset covers every fixed setting");
+		Expect(pairs == 24, "Settings reset covers every fixed setting");
 	}
 	Expect(Has(hub, "private static const FILE_QUEUE_MAX:int = 64;"), "the movie's file queue matches the plugin's cap");
 	Expect(Has(FunctionBody(hub, "applyKey"), "case \"keyhide\": this.keyHide = v; this.noteKeys(); break;") && Has(FunctionBody(hub, "applyKey"), "case \"starfiles\":") &&
@@ -1628,8 +1641,10 @@ static void CheckMovie(const fs::path& root)
 		InOrder(FunctionBody(kit, "faceCheck", "internal"), {"tf.embedFonts = true;", "var fmt:TextFormat = new TextFormat(param1,13,TEXT);", "tf.defaultTextFormat = fmt;", "tf.text = \"Ab12 exo\";", "tf.setTextFormat(fmt);"}) &&
 		Has(FunctionBody(kit, "faceCheck", "internal"), "shown != \"Times New Roman\"") &&
 		Has(FunctionBody(kit, "faceCheck", "internal"), "Math.abs(per - TOFU_PER) >= 0.05") &&
-		Has(FunctionBody(kit, "useFace", "internal"), "if(ok) { this.face = FACE; }") &&
+		Has(FunctionBody(kit, "useFace", "internal"), "if(ok) { this.face = this.wantFace; }") &&
 		Has(FunctionBody(kit, "useFace", "internal"), "$MAIN_Font_Bold") &&
+		Has(FunctionBody(kit, "wantedFace", "internal"), "this.matchHorizon && this.horizonFound") &&
+		Has(kit, "internal function fontLive(") &&
 		Has(FunctionBody(kit, "faceCheck", "internal"), "$Horizon_NoSuchFace_x") &&
 		Has(FunctionBody(kit, "useFace", "internal"), "this.boldFace = \"\";") &&
 		Has(FunctionBody(hub, "onStage"), "try { this.kit.useFace(); }") &&
@@ -1638,7 +1653,7 @@ static void CheckMovie(const fs::path& root)
 		Has(kit, "private static const TOFU_PER:Number = 6;") &&
 		Has(FunctionBody(kit, "retryFace", "internal"), "if(!this.faceFallback) { return false; }") &&
 		Has(FunctionBody(kit, "retryFace", "internal"), "if(want[2] != 1) { return false; }") &&
-		Has(FunctionBody(kit, "retryFace", "internal"), "this.face = FACE;") && Has(FunctionBody(kit, "retryFace", "internal"), "this.faceFallback = false;") &&
+		Has(FunctionBody(kit, "retryFace", "internal"), "this.face = wantName;") && Has(FunctionBody(kit, "retryFace", "internal"), "this.faceFallback = false;") &&
 		!Has(FunctionBody(kit, "retryFace", "internal"), "FACE_FALLBACK") &&
 		Has(FunctionBody(kit, "useFace", "internal"), "var spare:Array = this.faceCheck(FACE_FALLBACK);") &&
 		Has(FunctionBody(kit, "useFace", "internal"), "\" fbOk=\" + spare[2]") &&
@@ -1854,8 +1869,9 @@ static void CheckMovie(const fs::path& root)
 			Has(FunctionBody(settings, "paint", "internal"), "finally { this.kit.flat = false; }"),
 		"the movie's text sizes match the twin");
 	// The labels ask for Exo 2 by the HUD's mapped name only; the movie loads no font file itself.
-	Expect(!Has(hub, "fonts_horizon") && !Has(kit, "fonts_horizon") && !Has(kit, "Roboto") && CountOf(kit, "\"$Horizon_") == 2 && Has(kit, "$Horizon_NoSuchFace_x"),
-		"the movie asks for the HUD's Exo 2 by one mapped name and loads no font file");
+	Expect(!Has(hub, "fonts_horizon") && !Has(kit, "fonts_horizon") && !Has(kit, "Roboto") && Has(kit, "$Horizon_Font_Saira") && Has(kit, "$Horizon_NoSuchFace_x") &&
+			Has(FunctionBody(kit, "useFace", "internal"), "faceCheck"),
+		"the movie asks for mapped Horizon faces and loads no font file");
 
 	// Number twins: the movie code that runs in game.
 	Expect(FunctionBody(hub, "statText", "internal static") == R"AS(internal static function statText(param1:Object):String
@@ -2408,7 +2424,7 @@ static void CheckPlugin(const fs::path& root)
 		const std::string job = plugin.substr(jobA, jobB - jobA);
 		Expect(!Has(job, "Invoke") && !Has(job, "SetWindowLongPtr") && !Has(job, "_wfopen"), "the job tick neither calls Scaleform nor opens files itself");
 		Expect(Has(job, "RunFileJobs()"), "file requests run on the job tick");
-		Expect(Has(job, "EnsureMakerFiles()"), "the maker list is loaded on the job tick");
+		Expect(Has(job, "EnsureMakerFiles()") && Has(job, "EnsureClassFiles()"), "the maker list and the plugin class letters are loaded on the job tick");
 		Expect(Has(job, "FlushMakerUser()"), "a player assignment is saved on the job tick");
 	}
 
@@ -2463,7 +2479,7 @@ static void CheckPlugin(const fs::path& root)
 			Has(plugin, "callback installed") && Has(plugin, "callback wait no-code") &&
 			Has(plugin, "if (g_menuOpen.load() && !g_callbackNoted.load()) TryInstallCallback();") &&
 			Has(plugin, "if (!g_menuOpen.load() || g_indexBuilt.load() || !g_settingsRead.load()) return;") &&
-			InOrder(CppBody(plugin, "void EnsureIndex("), {"if (!g_settingsRead.load()) return;", "if (g_makerFileState.load() == 0) return;", "if (g_indexBuilt.exchange(true)) return;"}) &&
+			InOrder(CppBody(plugin, "void EnsureIndex("), {"if (!g_settingsRead.load()) return;", "if (g_makerFileState.load() == 0) return;", "if (g_classFileState.load() == 0) return;", "if (g_indexBuilt.exchange(true)) return;"}) &&
 			Has(plugin, "index parts=%d classA=%d classB=%d classC=%d classM=%d noClass=%d") &&
 			Has(wnd, "TryIndex();"),
 		"the native function is registered on the code object, a missing one is retried without a frame poll, and the index waits for Probe before the once-per-open flag");
@@ -2592,7 +2608,7 @@ static void CheckPlugin(const fs::path& root)
 		Has(apply, "hsb::SettingOr(ini, \"Debug\", \"FontStrip\""),
 		"FontStrip comes from the player ini, then the installed default, then off");
 	for (const char* key : {"accent=", "hex=", "core=", "coreaccent=", "corehex=", "probe=", "fontstrip=", "margin=", "conflict=", "starfiles=", "keys=", "opacity=", "scale=",
-			 "density=", "bymaker=", "remember=", "partmenu=", "notice=", "keyhide=", "keyfind=", "keyassign=", "padassign=", "panel.", "col.", "ArrangeBarX=", "ArrangeBarY="}) {
+			 "density=", "bymaker=", "remember=", "partmenu=", "notice=", "keyhide=", "keyfind=", "keyassign=", "padassign=", "panel.", "col.", "ArrangeBarX=", "ArrangeBarY=", "matchfont=", "font=", "horizon=", "horizonface="}) {
 		Expect(Has(apply, std::string("\"") + key), std::string("the plugin applies ") + key);
 	}
 	Expect(Has(plugin, "hsb::MergeSettings(") && Has(plugin, "Fact(\"ini\", \"user file merged n=\""), "the user ini is merged through the whitelist");
@@ -2659,6 +2675,7 @@ static void CheckDocs(const fs::path& repo, const fs::path& root)
 		Has(vortex, "00 Ship Builder/Interface/spaceshipeditormenu_lrg.swf") && Has(vortex, "HorizonShipBuilder.default.ini") &&
 		Has(vortex, "00 Ship Builder/SFSE/Plugins/HorizonShipBuilder/makers.json") &&
 		Has(vortex, "makers_user.json must not be packaged") &&
+		Has(vortex, "01 Horizon Font/Interface/fonts_horizon.swf") && Has(vortex, "OFL-Exo2.txt") && Has(vortex, "CC0-HorizonAerospace.txt") &&
 		Has(vortex, "fomod/info.xml") && Has(vortex, "fomod/ModuleConfig.xml") && Has(vortex, "<Author>Moragar</Author>") &&
 		Has(vortex, "game root") && !Has(vortex, "Data/Data"),
 		"the package is a FOMOD of the plugin, the maker list, both movies and the default ini");
@@ -3610,7 +3627,7 @@ static void CheckV7Makers(const fs::path& root)
 			// The one skip left is a control character in a field (the request's lines
 			// are read by hsb::ParseMakerAsks): a faulted keyword read still gets its
 			// reply line.
-			Has(makers, "ClassFromModule") && CountOf(makers, "continue;") == 1 &&
+			Has(makers, "ClassFromModule") && Has(plugin, "FileClassOf") && Has(plugin, "classfile files=%d failed=%d") && CountOf(makers, "continue;") == 1 &&
 			Has(makers, "hsb::ParseMakerAsks(std::string_view(body).substr(0, limit), kMakerAskCap)") &&
 			Has(CppBody(plugin, "hsb::MakerHit MakerFromTable("), "return hsb::FindPartMaker(g_makerTable, pluginName, formId, name, formRead);") &&
 			Has(makers, "partType") && Has(makers, "partSubtype") && Has(makers, "partCategory") &&
@@ -4007,6 +4024,22 @@ static void CheckIndex()
 	Expect(hsb::ClassLetter("ShipModuleClassA") == 'A' && hsb::ClassLetter("ShipModuleClassB") == 'B' && hsb::ClassLetter("ShipModuleClassC") == 'C' && hsb::ClassLetter("ShipModuleClassM") == 'M',
 		"the four ShipModuleClass keywords are the class letters");
 	Expect(hsb::ClassLetter("ShipModuleManufacturerDeimos") == 0 && hsb::ClassLetter("SMA_Reactor") == 0, "a maker keyword and an editor-id prefix are not a class");
+	{
+		// The live master is the proof that a ship part's class is on the GBFM record.
+		// A machine without the game skips this check; the source checks still run.
+		const std::filesystem::path esm = "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Starfield\\Data\\Starfield.esm";
+		if (std::filesystem::exists(esm)) {
+			std::vector<hsb::ClassFileHit> hits;
+			const bool read = hsb::ReadPluginClasses(esm.wstring(), "Starfield.esm", hits);
+			char sample = 0;
+			int classed = 0;
+			for (const auto& hit : hits) {
+				if (hit.letter) ++classed;
+				if (hit.localId == 0x00076F0Du) sample = hit.letter;
+			}
+			Expect(read && sample == 'A' && classed > 500, "Starfield.esm ship modules carry their class keyword on the record");
+		}
+	}
 	part.cls = 'C';
 	const auto classed = hsb::FormatIndex({ cat }, { part });
 	Expect(classed.find("P\t4660\tDeimos\t" + std::to_string(cat.formId) + "\tC\n") != std::string::npos, "a known class is the fifth field of the part row");
@@ -4639,6 +4672,8 @@ static void CheckSettingsNav(const fs::path& root)
 		{1, 0, "FOLLOW HORIZON HUD ACCENT", "Uses the main mod's accent when that menu is loaded."},
 		{1, 0, "CUSTOM HEX", "Six digits. Enter applies it."},
 		{1, 1, "CARD OPACITY", "How solid the builder cards are. Default 1."},
+		{1, 1, "MATCH HORIZON UI FONT", "Uses Horizon UI's current font when that menu is installed."},
+		{1, 1, "FONT", "Ship Builder's own font. Used when Match is off, or when Horizon UI is not installed."},
 		{2, 0, "DENSITY", "Compact or Detailed rows in the parts list."},
 		{2, 0, "GROUP BY", "Type, then maker. Also Maker, Type, Tag, or Off."},
 		{2, 1, "PER-TAB SETS ARE EDITED IN THE BUILDER.", "The open category's columns are listed in the builder."},

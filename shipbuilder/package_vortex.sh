@@ -171,6 +171,51 @@ fi
 cp "$info" "$stage/fomod/info.xml"
 cp "$module" "$stage/fomod/ModuleConfig.xml"
 
+# Same font library and fontconfig Horizon UI 0.44.4.0 installs. Each family
+# keeps its own license file. The zip always carries them; the installer can
+# skip the font step. HSB_FONT_ROOT is the Horizon UI tree that holds the
+# 0.44.4.0 font library. HSB_FONTCONFIG is that release's fontconfig_en.txt.
+# The pack command sets these. A user folder is never written into this script.
+font_root=${HSB_FONT_ROOT:-}
+font_cfg=${HSB_FONTCONFIG:-}
+font_mark=${HSB_FONT_MARKER:-}
+if [ -z "$font_root" ] || [ -z "$font_cfg" ] || [ -z "$font_mark" ]; then
+	echo "set HSB_FONT_ROOT, HSB_FONTCONFIG, and HSB_FONT_MARKER before packing" >&2
+	exit 1
+fi
+font_swf="$font_root/Interface/HorizonUI/fonts/fonts_horizon.swf"
+for f in "$font_swf" "$font_cfg" "$font_mark" \
+	"$font_root/Interface/HorizonUI/fonts/exo2/OFL.txt" \
+	"$font_root/packaging/notices/OFL-Roboto.txt" \
+	"$font_root/Interface/HorizonUI/fonts/saira/OFL.txt" \
+	"$font_root/packaging/notices/OFL-HorizonStellar.txt" \
+	"$font_root/Interface/HorizonUI/fonts/titilliumweb/OFL.txt" \
+	"$font_root/packaging/notices/CC0-HorizonAerospace.txt"; do
+	if [ ! -f "$f" ]; then
+		echo "missing font pack file: $f" >&2
+		exit 1
+	fi
+done
+font_dir="$stage/01 Horizon Font"
+mkdir -p "$font_dir/Interface/HorizonUI/modules"
+cp "$font_swf" "$font_dir/Interface/fonts_horizon.swf"
+cp "$font_cfg" "$font_dir/Interface/fontconfig_en.txt"
+cp "$font_mark" "$font_dir/Interface/HorizonUI/modules/font.marker"
+cp "$font_root/Interface/HorizonUI/fonts/exo2/OFL.txt" "$font_dir/Interface/HorizonUI/OFL-Exo2.txt"
+cp "$font_root/packaging/notices/OFL-Roboto.txt" "$font_dir/Interface/HorizonUI/OFL-Roboto.txt"
+cp "$font_root/Interface/HorizonUI/fonts/saira/OFL.txt" "$font_dir/Interface/HorizonUI/OFL-Saira.txt"
+cp "$font_root/packaging/notices/OFL-HorizonStellar.txt" "$font_dir/Interface/HorizonUI/OFL-HorizonStellar.txt"
+cp "$font_root/Interface/HorizonUI/fonts/titilliumweb/OFL.txt" "$font_dir/Interface/HorizonUI/OFL-TitilliumWeb.txt"
+cp "$font_root/packaging/notices/CC0-HorizonAerospace.txt" "$font_dir/Interface/HorizonUI/CC0-HorizonAerospace.txt"
+if ! grep -F -q 'map "$Horizon_Font" = "Exo 2 SemiBold"' "$font_dir/Interface/fontconfig_en.txt"; then
+	echo "fontconfig does not map the Horizon font to Exo 2" >&2
+	exit 1
+fi
+if ! grep -F -q "SIL OPEN FONT LICENSE" "$font_dir/Interface/HorizonUI/OFL-Exo2.txt"; then
+	echo "OFL-Exo2.txt is not the Exo 2 license" >&2
+	exit 1
+fi
+
 # Installed paths, relative to the Data folder of the game root:
 # 00 Ship Builder/SFSE/Plugins/HorizonShipBuilder.dll
 # 00 Ship Builder/SFSE/Plugins/HorizonShipBuilder/makers.json
@@ -179,6 +224,9 @@ cp "$module" "$stage/fomod/ModuleConfig.xml"
 # 00 Ship Builder/Interface/spaceshipeditormenu.swf
 # 00 Ship Builder/Interface/spaceshipeditormenu_lrg.swf
 # 00 Ship Builder/Interface/HorizonUI/shipbuilder/HorizonShipBuilder.default.ini
+# 01 Horizon Font/Interface/fontconfig_en.txt
+# 01 Horizon Font/Interface/fonts_horizon.swf
+# 01 Horizon Font license files, one per family
 # fomod/info.xml
 # fomod/ModuleConfig.xml
 expected="00 Ship Builder/Interface/HorizonUI/shipbuilder/HorizonShipBuilder.default.ini
@@ -188,6 +236,15 @@ expected="00 Ship Builder/Interface/HorizonUI/shipbuilder/HorizonShipBuilder.def
 00 Ship Builder/SFSE/Plugins/HorizonShipBuilder/EXCEPTIONS
 00 Ship Builder/SFSE/Plugins/HorizonShipBuilder/LICENSE
 00 Ship Builder/SFSE/Plugins/HorizonShipBuilder/makers.json
+01 Horizon Font/Interface/HorizonUI/CC0-HorizonAerospace.txt
+01 Horizon Font/Interface/HorizonUI/OFL-Exo2.txt
+01 Horizon Font/Interface/HorizonUI/OFL-HorizonStellar.txt
+01 Horizon Font/Interface/HorizonUI/OFL-Roboto.txt
+01 Horizon Font/Interface/HorizonUI/OFL-Saira.txt
+01 Horizon Font/Interface/HorizonUI/OFL-TitilliumWeb.txt
+01 Horizon Font/Interface/HorizonUI/modules/font.marker
+01 Horizon Font/Interface/fontconfig_en.txt
+01 Horizon Font/Interface/fonts_horizon.swf
 fomod/ModuleConfig.xml
 fomod/info.xml"
 files=$(find "$stage" -type f | sed "s|^$stage/||" | LC_ALL=C sort)
@@ -224,11 +281,15 @@ if ! grep -F -q '<requiredInstallFiles>' "$stage/fomod/ModuleConfig.xml"; then
 	echo "fomod/ModuleConfig.xml has no required install" >&2
 	exit 1
 fi
+if ! grep -F -q 'source="01 Horizon Font"' "$stage/fomod/ModuleConfig.xml"; then
+	echo "fomod/ModuleConfig.xml does not offer the font folder" >&2
+	exit 1
+fi
 
 mkdir -p "$(dirname "$out")"
 rm -f "$out"
 (
 	cd "$stage"
-	zip -r -X "$out" "00 Ship Builder" fomod
+	zip -r -X "$out" "00 Ship Builder" "01 Horizon Font" fomod
 )
 echo "wrote $out"

@@ -24,6 +24,7 @@
 //    files, and the log. Dependencies: CommonLibSF (SFSE), Win32, and the hsb_*.h headers.
 // Author: Moragar. Last modified: 2026-12-27.
 
+#include "hsb_classfile.h"
 #include "hsb_guard.h"
 #include "hsb_arrange.h"
 #include "hsb_files.h"
@@ -43,6 +44,7 @@
 #include <objbase.h>
 #include <shlobj.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -127,6 +129,11 @@ hsb::MakerTable g_makerBase;
 hsb::MakerTable g_makerUser;
 std::wstring g_makerUserPath;
 std::atomic<int> g_makerFileState{ 0 };
+// Runtime form id to class letter, filled once from the loaded plugin files.
+// 0 until that read finishes. The map is not written after the flag is set.
+std::mutex g_classFileMu;
+std::unordered_map<std::uint32_t, char> g_classByForm;
+std::atomic<int> g_classFileState{ 0 };
 // A player assignment is written once, on the job thread, after a short quiet period.
 std::atomic<bool> g_makerUserDirty{ false };
 std::atomic<std::uint64_t> g_makerUserDue{ 0 };
@@ -1858,8 +1865,23 @@ std::string MakerFromModule(RE::TESForm* form, const RE::BSFixedString* key, Ind
 // Dependencies: ReadModuleKeywords, EditorIdOf, hsb::ClassLetter. Read only.
 //    Called once per module while the index is built, never per frame.
 // Author: Moragar. Last modified: 2026-12-28.
+char FileClassOf(std::uint32_t formId)
+{
+	if (!formId || g_classFileState.load() == 0) return 0;
+	std::lock_guard lock(g_classFileMu);
+	const auto found = g_classByForm.find(formId);
+	if (found == g_classByForm.end()) return 0;
+	return found->second;
+}
+
 char ClassFromModule(RE::TESForm* form, const RE::BSFixedString* key)
 {
+	// The plugin-file read is the class source that works on 1.16.244.
+	// The keyword component lookup stays as the fallback when the file had no row.
+	if (form) {
+		const char cached = FileClassOf(form->GetFormID());
+		if (cached == 'A' || cached == 'B' || cached == 'C' || cached == 'M') return cached;
+	}
 	const auto read = ReadModuleKeywords(form, key);
 	if (read.count <= 0) return 0;
 	// Starfield.esm publishes these four keyword records. Mods reference the same
@@ -2362,6 +2384,9 @@ void EnsureIndex()
 	// The maker list is what names parts when the form arrays are empty. Wait
 	// until that one read has finished, then build the index once.
 	if (g_makerFileState.load() == 0) return;
+	// The class letters come from the plugin files. Wait until that one read
+	// has finished, or the index would publish parts with no class.
+	if (g_classFileState.load() == 0) return;
 	if (g_indexBuilt.exchange(true)) return;
 	if (!g_menuOpen.load()) {
 		g_indexBuilt.store(false);
@@ -3963,6 +3988,12 @@ void BuildApply()
 	blob += std::string("keys=") + (hsb::SettingOr(ini, "Keys", "Arrange", "L") == "0" ? "0" : "1") + "\n";
 	blob += "opacity=" + hsb::SettingOr(ini, "Style", "CardOpacity", "1.00") + "\n";
 	blob += "compact=" + hsb::SettingOr(ini, "Style", "Compact", "0") + "\n";
+	// Match Horizon's face when that menu is installed. The movie checks the
+	// face once on open and again when the player changes the setting.
+	blob += "matchfont=" + hsb::SettingOr(ini, "Style", "MatchHorizonFont", "1") + "\n";
+	blob += "font=" + hsb::SettingOr(ini, "Style", "Font", "Exo2") + "\n";
+	blob += std::string("horizon=") + (coreFound ? "1" : "0") + "\n";
+	blob += "horizonface=" + (coreFound ? hsb::HorizonMappedFace(coreUser, coreDefault) : std::string("-")) + "\n";
 	blob += "scale=" + hsb::SettingOr(ini, "Layout", "UiScale", "1.00") + "\n";
 	blob += "density=" + hsb::SettingOr(ini, "Layout", "Density", "compact") + "\n";
 	blob += "bymaker=" + hsb::SettingOr(ini, "Layout", "GroupByMaker", hsb::SettingOr(shipped, "Layout", "GroupByMaker", "both")) + "\n";
@@ -4166,6 +4197,96 @@ void EnsureMakerFiles()
 	Fact("index", "makers file shipped=" + std::to_string(shipped) + " user=" + std::to_string(user) + " failed=" + std::to_string(failed));
 }
 
+// Purpose: the folder that holds Starfield.esm and the other plugins.
+// Inputs: none. Outputs: the game Data path, or empty when the exe path is missing.
+std::wstring GameDataDir()
+{
+	wchar_t exe[MAX_PATH] = {};
+	const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+	if (n == 0 || n >= MAX_PATH) return {};
+	std::wstring dir(exe, n);
+	const auto slash = dir.find_last_of(L"\\/");
+	if (slash == std::wstring::npos) return {};
+	dir.resize(slash);
+	dir += L"\\Data\\";
+	return dir;
+}
+
+// Purpose: read class keywords from every loaded plugin, once.
+// Inputs: the compiled plugin list. Outputs: g_classByForm and one counts line.
+//    A plugin name with a path separator is skipped. Later plugins replace an
+//    earlier class for the same runtime form. Dependencies: ReadPluginClasses,
+//    RuntimeFormId. Runs on the job tick, never per frame.
+// Author: Moragar. Last modified: 2026-12-28.
+void EnsureClassFiles()
+{
+	if (g_classFileState.load() != 0) return;
+	auto* data = RE::TESDataHandler::GetSingleton();
+	if (!data) return;
+	const auto root = GameDataDir();
+	if (root.empty()) return;
+	struct Loaded
+	{
+		std::uint8_t order;
+		std::string name;
+	};
+	std::vector<Loaded> loaded;
+	RE::BSTArray<RE::TESFile*>* groups[3] = {
+		&data->compiledFileCollection.files,
+		&data->compiledFileCollection.mediumFiles,
+		&data->compiledFileCollection.smallFiles,
+	};
+	for (auto* group : groups) {
+		const auto n = group->size();
+		for (std::uint32_t i = 0; i < n; ++i) {
+			RE::TESFile* file = (*group)[i];
+			if (!file || !hsb::ClassFileNameOk(file->fileName)) continue;
+			loaded.push_back(Loaded{ file->compileIndex, file->fileName });
+		}
+	}
+	// No compiled plugin yet. Leave the flag clear so the next tick tries again.
+	if (loaded.empty()) return;
+	std::stable_sort(loaded.begin(), loaded.end(), [](const Loaded& a, const Loaded& b) {
+		return a.order < b.order;
+	});
+	std::unordered_map<std::uint32_t, char> built;
+	int files = 0;
+	int failed = 0;
+	for (const auto& file : loaded) {
+		std::wstring path = root + WidenAscii(file.name);
+		std::vector<hsb::ClassFileHit> hits;
+		if (!hsb::ReadPluginClasses(path, file.name, hits)) {
+			++failed;
+			continue;
+		}
+		++files;
+		for (const auto& hit : hits) {
+			const auto runtime = RuntimeFormId(hit.owner.c_str(), hit.localId);
+			if (!runtime) continue;
+			if (hit.letter == 'A' || hit.letter == 'B' || hit.letter == 'C' || hit.letter == 'M')
+				built[runtime] = hit.letter;
+			else
+				built.erase(runtime);
+		}
+	}
+	int classA = 0, classB = 0, classC = 0, classM = 0;
+	for (const auto& item : built) {
+		if (item.second == 'A') ++classA;
+		else if (item.second == 'B') ++classB;
+		else if (item.second == 'C') ++classC;
+		else if (item.second == 'M') ++classM;
+	}
+	{
+		std::lock_guard lock(g_classFileMu);
+		g_classByForm.swap(built);
+	}
+	g_classFileState.store(1);
+	char buf[160];
+	snprintf(buf, sizeof(buf), "classfile files=%d failed=%d parts=%d classA=%d classB=%d classC=%d classM=%d",
+		files, failed, classA + classB + classC + classM, classA, classB, classC, classM);
+	Fact("index", buf);
+}
+
 // Purpose: the permanent SFSE task, run on a BSJobs worker every tick. It flushes the log,
 //    rebuilds the settings when a visit starts, merges a pending ini save and runs file jobs.
 //    While the builder is open it keeps the window hook installed: a posted ping that never
@@ -4189,6 +4310,7 @@ void JobTick()
 		FlushLog();
 		EnsureDocs();
 		EnsureMakerFiles();
+		EnsureClassFiles();
 		FlushMakerUser();
 		FlushCats();
 		CheckPartCache();

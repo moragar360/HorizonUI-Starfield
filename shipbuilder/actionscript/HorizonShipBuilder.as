@@ -287,6 +287,13 @@ package
       private var assignDrawn:Boolean = false;
       internal var keyArrange:String = "L";
       internal var showConflict:Boolean = true;
+      // Style/MatchHorizonFont, default on. Style/Font is the face used when that is off
+      // or Horizon UI is not installed. horizonFace is the mapped name the plugin read
+      // once from Horizon UI's ini. The face is chosen on open and on a setting change.
+      internal var matchHorizon:Boolean = true;
+      internal var shipFont:String = "Exo2";
+      internal var horizonFound:Boolean = false;
+      internal var horizonFace:String = "";
       // Layout/HangarRestyle: 1 draws the hangar page, anything else leaves it to the game.
       // Off until the plugin's settings say otherwise.
       internal var hangarRestyle:Boolean = false;
@@ -665,6 +672,7 @@ package
             }
             this.note("SETTINGS applied scale=" + this.uiScale + " density=" + this.density + " maker=" + this.groupMode);
          }
+         this.applyFont();
          this.restyle();
          if(this.pillsLock == "loading" && !this.profileRetried)
          {
@@ -2320,6 +2328,10 @@ package
             case "keys": if(v == "0") { this.keyArrange = "0"; } break;
             case "opacity": this.opacity = clampNum(Number(v),0.4,1,1); break;
             case "compact": this.compact = v == "1"; this.syncCompactCache(); break;
+            case "matchfont": this.matchHorizon = v != "0"; break;
+            case "font": this.shipFont = v; break;
+            case "horizon": this.horizonFound = v == "1"; break;
+            case "horizonface": this.horizonFace = v == "-" ? "" : v; break;
             case "scale": this.uiScale = clampNum(Number(v),0.8,1.3,1); break;
             case "density": this.density = v == "detailed" ? "detailed" : "compact"; break;
             case "bymaker": this.groupMode = groupWord(v); break;
@@ -2395,6 +2407,23 @@ package
          }
          if(i < 0 || i > 12) { i = 9; }
          return uint(ACCENTS[i]);
+      }
+
+      // Purpose: choose the label face from the current font settings.
+      // Inputs: matchHorizon, shipFont, horizonFound, horizonFace.
+      // Outputs: kit.face. Called on open and when Settings changes the font.
+      //    Not called from a frame. A face that does not draw falls back inside useFace.
+      // Author: Moragar. Last modified: 2026-12-28.
+      internal function applyFont():void
+      {
+         if(this.kit == null) { return; }
+         this.kit.matchHorizon = this.matchHorizon;
+         this.kit.shipFont = this.shipFont;
+         this.kit.horizonFound = this.horizonFound;
+         this.kit.horizonFace = this.horizonFace;
+         try { this.kit.useFace(); }
+         catch(err:Error) { this.kit.face = "$MAIN_Font_Bold"; this.kit.faceFallback = true; }
+         this.kit.refreshFaces();
       }
 
       // Re-applies colors, opacity and scale everywhere after a settings change.

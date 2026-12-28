@@ -299,6 +299,27 @@ inline bool CheckSetting(std::string_view sectionIn, std::string_view keyIn, std
 			out.isDefault = out.value == "0";
 			return true;
 		}
+		if (EqualsFold(key, "MatchHorizonFont")) {
+			if (!ParseFlag(value, out.value)) return false;
+			out.key = "MatchHorizonFont";
+			out.isDefault = out.value == "1";
+			return true;
+		}
+		if (EqualsFold(key, "Font")) {
+			// Ship Builder's own face. Game is the built-in Starfield face.
+			// The other tokens are the Horizon font families.
+			std::string font;
+			if (EqualsFold(value, "Game")) font = "Game";
+			else if (EqualsFold(value, "Exo2") || EqualsFold(value, "Exo 2")) font = "Exo2";
+			else if (EqualsFold(value, "Saira")) font = "Saira";
+			else if (EqualsFold(value, "HorizonStellar") || EqualsFold(value, "Horizon Stellar")) font = "HorizonStellar";
+			else if (EqualsFold(value, "Titillium") || EqualsFold(value, "TitilliumWeb") || EqualsFold(value, "Titillium Web")) font = "Titillium";
+			else return false;
+			out.key = "Font";
+			out.value = font;
+			out.isDefault = font == "Exo2";
+			return true;
+		}
 		return false;
 	}
 	if (EqualsFold(section, "Layout")) {
@@ -681,6 +702,40 @@ struct HudAccent {
 	int color = kHudAccentDefault;
 	std::string hex;
 };
+
+// Purpose: the mapped face Horizon UI is using, from its two ini files.
+// Inputs: HorizonUI.user.ini and HorizonUI.default.ini. Either may be empty.
+// Outputs: a fontconfig name the ship movie can ask for. FontFace 0 is the
+//    game face, 2 is Roboto, 3 is the game semibold face, and 1 is the
+//    family in Font=. A missing key uses Horizon's own default (Exo 2).
+//    This does not open a file. The caller reads the two ini files once.
+// Author: Moragar. Last modified: 2026-12-28.
+inline std::string HorizonMappedFace(std::string_view user, std::string_view def)
+{
+	bool found = false;
+	std::string faceText = IniValue(user, "Style", "FontFace", found);
+	if (!found) faceText = IniValue(def, "Style", "FontFace", found);
+	int face = 1;
+	if (found) {
+		bool ok = false;
+		const int n = ParseInt(faceText, ok);
+		if (ok && n >= 0 && n <= 3) face = n;
+	}
+	if (face == 0) return "$MAIN_Font";
+	if (face == 2) return "$Horizon_Font_Alt";
+	if (face == 3) return "$NB_Grotesk_Semibold";
+	std::string font = IniValue(user, "Style", "Font", found);
+	if (!found) font = IniValue(def, "Style", "Font", found);
+	std::string token;
+	for (const char c : font) {
+		if (c == ' ' || c == '\t' || c == '-' || c == '_') continue;
+		token.push_back(static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c));
+	}
+	if (token == "saira") return "$Horizon_Font_Saira";
+	if (token == "horizonstellar" || token == "orbitron") return "$Horizon_Font_Stellar";
+	if (token == "titillium" || token == "titilliumweb") return "$Horizon_Font_Titillium";
+	return "$Horizon_Font";
+}
 
 // Purpose: the HUD's accent as the HUD resolves it. Inputs: the text of HorizonUI.user.ini and
 //    HorizonUI.default.ini (either may be empty). Outputs: AccentColor and a valid AccentHex.

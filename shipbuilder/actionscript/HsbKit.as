@@ -7,6 +7,7 @@ package
    import flash.display.Graphics;
    import flash.display.Sprite;
    import flash.geom.Matrix;
+   import flash.system.Capabilities;
    import flash.text.TextField;
    import flash.text.TextFormat;
    import flash.text.TextLineMetrics;
@@ -79,6 +80,14 @@ package
       // and fbRead= are font readbacks, like the FONT clone and FONT field lines.
       internal var faceFallback:Boolean = false;
       internal var faceNote:String = "";
+      // Set by the hub before useFace. Match uses Horizon's face when that menu
+      // sent one. Otherwise shipFont is the player's own pick. Read once per
+      // open and again when the setting changes. Never read on a frame.
+      internal var matchHorizon:Boolean = true;
+      internal var horizonFound:Boolean = false;
+      internal var horizonFace:String = "";
+      internal var shipFont:String = "Exo2";
+      private var wantFace:String = "";
       private var fields:Array = [];
       // Each label's intended color (text()'s color, or put()'s override), keyed by field with
       // weak keys. freshFormat reads it first, so a label never depends on the getter for color.
@@ -519,21 +528,99 @@ package
          return out;
       }
 
-      // Chooses the label face once per open, after proveFace. $Horizon_Font is used
-      // only when that mapped face really draws and does not match a name that cannot
-      // exist. Otherwise the vanilla editor faces are tried, then the embedded face
-      // proveFace already chose. A face that failed the check is never assigned, so a
-      // missing Horizon font map cannot turn every label into a tofu box.
+      // Purpose: the player's language, mapped the same way Settings maps it.
+      // Inputs: none. Outputs: en, de, fr, it, es, es-mx, ja, pl, pt-br, or zh-cn.
+      internal function fontLang():String
+      {
+         var raw:String = "";
+         try { raw = String(Capabilities.language).toLowerCase(); }
+         catch(err:Error) { raw = ""; }
+         if(raw == "jp") { return "ja"; }
+         if(raw == "pt" || raw == "ptbr" || raw == "pt_br") { return "pt-br"; }
+         if(raw == "zh" || raw == "zhhans" || raw == "zh_cn" || raw == "zh-hans") { return "zh-cn"; }
+         if(raw == "esmx" || raw == "latam" || raw == "es_mx") { return "es-mx"; }
+         if(raw == "de" || raw == "fr" || raw == "it" || raw == "es" || raw == "ja" || raw == "pl" || raw == "en") { return raw; }
+         return "en";
+      }
+
+      // Purpose: true when this Horizon family covers the language.
+      // Japanese and Chinese labels need the game font. Polish does not offer Horizon Stellar.
+      // The other Latin languages offer every family. This is a compare, not a glyph scan.
+      internal function fontCovered(param1:String):Boolean
+      {
+         var lang:String = this.fontLang();
+         if(lang == "ja" || lang == "zh-cn") { return false; }
+         if(param1 == "HorizonStellar" && lang == "pl") { return false; }
+         return param1 == "Exo2" || param1 == "Saira" || param1 == "HorizonStellar" || param1 == "Titillium";
+      }
+
+      // Purpose: the family to draw when the saved pick cannot cover this language.
+      // Order: Exo 2, then Saira, then Titillium Web, then the game font.
+      internal function fontLive(param1:String):String
+      {
+         if(param1 == "Game") { return "Game"; }
+         if(this.fontCovered(param1)) { return param1; }
+         if(this.fontCovered("Exo2")) { return "Exo2"; }
+         if(this.fontCovered("Saira")) { return "Saira"; }
+         if(this.fontCovered("Titillium")) { return "Titillium"; }
+         return "Game";
+      }
+
+      // Purpose: the mapped name for one Ship Builder font token.
+      internal function faceOfFont(param1:String):String
+      {
+         var live:String = this.fontLive(param1);
+         if(live == "Saira") { return "$Horizon_Font_Saira"; }
+         if(live == "HorizonStellar") { return "$Horizon_Font_Stellar"; }
+         if(live == "Titillium") { return "$Horizon_Font_Titillium"; }
+         if(live == "Exo2") { return FACE; }
+         return "$MAIN_Font_Bold";
+      }
+
+      // Purpose: the face this open should ask for, before the runtime check.
+      // Match uses Horizon's face only when Horizon is installed and that name is one
+      // the movie knows. Japanese and Chinese still use the game font.
+      internal function wantedFace():String
+      {
+         var lang:String = this.fontLang();
+         if(lang == "ja" || lang == "zh-cn") { return "$MAIN_Font_Bold"; }
+         if(this.matchHorizon && this.horizonFound && this.knownFace(this.horizonFace))
+         {
+            if(this.horizonFace == "$Horizon_Font_Stellar" && lang == "pl") { return this.faceOfFont("Exo2"); }
+            if(this.horizonFace == "$MAIN_Font" || this.horizonFace == "$MAIN_Font_Bold" || this.horizonFace == "$NB_Grotesk_Semibold") { return this.horizonFace; }
+            return this.horizonFace;
+         }
+         return this.faceOfFont(this.shipFont);
+      }
+
+      private function knownFace(param1:String):Boolean
+      {
+         return param1 == "$Horizon_Font" || param1 == "$Horizon_Font_Saira" || param1 == "$Horizon_Font_Stellar" || param1 == "$Horizon_Font_Titillium" || param1 == "$Horizon_Font_Alt" || param1 == "$MAIN_Font" || param1 == "$MAIN_Font_Bold" || param1 == "$NB_Grotesk_Semibold";
+      }
+
+      // Chooses the label face once per open, and again when the font setting changes.
+      // The wanted face is used only when faceCheck says it really draws. Otherwise
+      // the fallback order is Exo 2, Saira, Titillium Web, then the game font.
+      // A face that failed the check is never assigned, so a missing font map
+      // cannot turn every label into a tofu box.
       internal function useFace():String
       {
          var embedded:String = this.face;
-         var want:Array = this.faceCheck(FACE);
+         this.wantFace = this.wantedFace();
+         var want:Array = this.faceCheck(this.wantFace);
          var spare:Array = this.faceCheck(FACE_FALLBACK);
          var bold:Array = this.faceCheck("$MAIN_Font_Bold");
          var main:Array = this.faceCheck("$MAIN_Font");
+         var exo:Array = this.faceCheck(FACE);
+         var saira:Array = this.faceCheck("$Horizon_Font_Saira");
+         var tit:Array = this.faceCheck("$Horizon_Font_Titillium");
          var listed:Array = embedded.length > 0 ? this.faceCheck(embedded) : ["-", "0", 0];
          var ok:Boolean = want[2] == 1;
-         if(ok) { this.face = FACE; }
+         var latin:Boolean = this.fontLang() != "ja" && this.fontLang() != "zh-cn";
+         if(ok) { this.face = this.wantFace; }
+         else if(latin && this.wantFace != FACE && exo[2] == 1 && this.fontCovered("Exo2")) { this.face = FACE; }
+         else if(latin && saira[2] == 1 && this.fontCovered("Saira")) { this.face = "$Horizon_Font_Saira"; }
+         else if(latin && tit[2] == 1 && this.fontCovered("Titillium")) { this.face = "$Horizon_Font_Titillium"; }
          else if(bold[2] == 1) { this.face = "$MAIN_Font_Bold"; }
          else if(main[2] == 1) { this.face = "$MAIN_Font"; }
          else if(spare[2] == 1) { this.face = FACE_FALLBACK; }
@@ -543,20 +630,21 @@ package
          this.faceStyle = "";
          this.boldStyle = "";
          this.embed = true;
-         this.faceFallback = !ok;
-         this.faceNote = "FONT face want=0 read=" + want[0] + " per=" + want[1] + " ok=" + want[2] + " fbRead=" + spare[0] + " fbPer=" + spare[1] + " fbOk=" + spare[2] + " use=" + (ok ? 0 : 1) + " fallback=" + (ok ? 0 : 1);
+         this.faceFallback = this.face != this.wantFace;
+         this.faceNote = "FONT face want=0 read=" + want[0] + " per=" + want[1] + " ok=" + want[2] + " fbRead=" + spare[0] + " fbPer=" + spare[1] + " fbOk=" + spare[2] + " use=" + (ok ? 0 : 1) + " fallback=" + (this.faceFallback ? 1 : 0);
          return this.face;
       }
 
-      // Tries FACE again while the labels use the fallback (the Exo 2 library may load late).
-      // One way only: fallback to FACE, never back. True when it switched; the caller then
-      // runs refreshFaces. The hub calls it at frames 30 and 120 only.
+      // Tries the wanted face again while the labels use the fallback.
+      // One way only: fallback to the wanted face, never back. True when it switched.
+      // The hub calls it at the two font retries only.
       internal function retryFace():Boolean
       {
          if(!this.faceFallback) { return false; }
-         var want:Array = this.faceCheck(FACE);
+         var wantName:String = this.wantFace.length > 0 ? this.wantFace : this.wantedFace();
+         var want:Array = this.faceCheck(wantName);
          if(want[2] != 1) { return false; }
-         this.face = FACE;
+         this.face = wantName;
          this.faceFallback = false;
          this.faceNote = "FONT face want=0 read=" + want[0] + " per=" + want[1] + " ok=1 use=0 fallback=0 late=1";
          return true;

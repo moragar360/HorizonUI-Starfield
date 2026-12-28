@@ -121,6 +121,8 @@ target("HorizonShipBuilder")
     })
 
     add_files("shipbuilder/src/**.cpp")
+    -- puff.c is Mark Adler's deflate inflater. It is C, so the C++ precompiled header is not applied.
+    add_files("shipbuilder/src/puff.c")
     add_headerfiles("shipbuilder/src/**.h")
     add_includedirs("shipbuilder/src")
     set_pcxxheader("shipbuilder/src/pch.h")
@@ -150,6 +152,7 @@ target("probe_logic_test")
     set_default(false)
     set_kind("binary")
     add_files("shipbuilder/tests/probe_logic_test.cpp")
+    add_files("shipbuilder/src/puff.c")
     add_includedirs("shipbuilder/src")
 
 -- The plugin's own Win32 file code on a real disk (a temp folder). Windows only; off by default.

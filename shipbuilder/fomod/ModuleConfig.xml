@@ -4,4 +4,35 @@
   <requiredInstallFiles>
     <folder source="00 Ship Builder" destination="" />
   </requiredInstallFiles>
+  <installSteps order="Explicit">
+    <installStep name="Font">
+      <optionalFileGroups order="Explicit">
+        <group name="Font" type="SelectExactlyOne">
+          <plugins order="Explicit">
+            <plugin name="Horizon fonts">
+              <description>Installs the same font files Horizon UI uses: Interface\fonts_horizon.swf and Interface\fontconfig_en.txt. The families are Exo 2, Roboto, Saira, Horizon Stellar, and Titillium Web, each under its own license, plus Horizon Aerospace under CC0. The license text for each family is installed beside those files. This replaces another font mod's fontconfig_en.txt. If you skip this, or another mod replaces fontconfig, Ship Builder falls back to the game font.</description>
+              <files>
+                <folder source="01 Horizon Font" destination="" />
+              </files>
+              <conditionFlags>
+                <flag name="Font">Horizon</flag>
+              </conditionFlags>
+              <typeDescriptor>
+                <type name="Recommended"/>
+              </typeDescriptor>
+            </plugin>
+            <plugin name="Keep my current font">
+              <description>Installs no font files and leaves your current fontconfig alone. Ship Builder uses the game font when a Horizon face is not registered.</description>
+              <conditionFlags>
+                <flag name="Font">Game</flag>
+              </conditionFlags>
+              <typeDescriptor>
+                <type name="Optional"/>
+              </typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+      </optionalFileGroups>
+    </installStep>
+  </installSteps>
 </config>

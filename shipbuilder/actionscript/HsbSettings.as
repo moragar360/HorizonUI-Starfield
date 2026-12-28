@@ -92,6 +92,38 @@ package
          return phrase(this.playerLang(),param1);
       }
 
+      // Ten interface languages for the font rows. American English is the source.
+      internal static const FONT_WORDS:Object = {
+         "en":{"match":"MATCH HORIZON UI FONT","font":"FONT","matchDesc":"Uses Horizon UI's current font when that menu is installed.","fontDesc":"Ship Builder's own font. Used when Match is off, or when Horizon UI is not installed.","matchMore":"On uses the font Horizon UI is using, when that font is installed. Off uses the Font row below. A font that is missing falls back to the game font.","fontMore":"Game font, Exo 2, Saira, Horizon Stellar, or Titillium Web. A family this language cannot draw is left out. The face is chosen when the builder opens and when this setting changes.","game":"GAME FONT","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"},
+         "de":{"match":"HORIZON-UI-SCHRIFT ÜBERNEHMEN","font":"SCHRIFT","matchDesc":"Nutzt die aktuelle Schrift von Horizon UI, wenn dieses Menü installiert ist.","fontDesc":"Eigene Schrift des Ship Builders. Gilt, wenn die Übernahme aus ist oder Horizon UI fehlt.","matchMore":"Ein nutzt die Schrift von Horizon UI, wenn sie installiert ist. Aus nutzt die Schriftzeile darunter. Eine fehlende Schrift fällt auf die Spielschrift zurück.","fontMore":"Spielschrift, Exo 2, Saira, Horizon Stellar oder Titillium Web. Eine Familie, die diese Sprache nicht zeichnen kann, fehlt. Die Schrift wird beim Öffnen und bei dieser Einstellung gewählt.","game":"SPIELSCHRIFT","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"},
+         "fr":{"match":"REPRENDRE LA POLICE HORIZON UI","font":"POLICE","matchDesc":"Utilise la police actuelle de Horizon UI quand ce menu est installé.","fontDesc":"Police du Ship Builder. Utilisée quand la reprise est coupée, ou sans Horizon UI.","matchMore":"Activé utilise la police de Horizon UI, si elle est installée. Désactivé utilise la ligne Police. Une police absente revient à la police du jeu.","fontMore":"Police du jeu, Exo  2, Saira, Horizon Stellar ou Titillium Web. Une famille que cette langue ne peut pas dessiner est masquée. La police est choisie à l'ouverture et quand ce réglage change.","game":"POLICE DU JEU","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"},
+         "it":{"match":"USA IL CARATTERE DI HORIZON UI","font":"CARATTERE","matchDesc":"Usa il carattere attuale di Horizon UI quando quel menu è installato.","fontDesc":"Carattere del Ship Builder. Vale se la corrispondenza è spenta o Horizon UI non c'è.","matchMore":"Acceso usa il carattere di Horizon UI, se è installato. Spento usa la riga Carattere. Un carattere mancante torna al carattere del gioco.","fontMore":"Carattere del gioco, Exo 2, Saira, Horizon Stellar o Titillium Web. Una famiglia che questa lingua non può disegnare non compare. Il carattere si sceglie all'apertura e quando cambi questa voce.","game":"CARATTERE DEL GIOCO","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"},
+         "es":{"match":"USAR LA FUENTE DE HORIZON UI","font":"FUENTE","matchDesc":"Usa la fuente actual de Horizon UI cuando ese menú está instalado.","fontDesc":"Fuente propia del Ship Builder. Se usa si la coincidencia está apagada o no hay Horizon UI.","matchMore":"Activado usa la fuente de Horizon UI, si está instalada. Apagado usa la fila Fuente. Una fuente que falta vuelve a la fuente del juego.","fontMore":"Fuente del juego, Exo 2, Saira, Horizon Stellar o Titillium Web. Una familia que este idioma no puede dibujar no aparece. La fuente se elige al abrir y al cambiar este ajuste.","game":"FUENTE DEL JUEGO","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"},
+         "es-mx":{"match":"USAR LA FUENTE DE HORIZON UI","font":"FUENTE","matchDesc":"Usa la fuente actual de Horizon UI cuando ese menú está instalado.","fontDesc":"Fuente propia del Ship Builder. Se usa si la coincidencia está apagada o no hay Horizon UI.","matchMore":"Activado usa la fuente de Horizon UI, si está instalada. Apagado usa la fila Fuente. Una fuente que falta vuelve a la fuente del juego.","fontMore":"Fuente del juego, Exo 2, Saira, Horizon Stellar o Titillium Web. Una familia que este idioma no puede dibujar no aparece. La fuente se elige al abrir y al cambiar este ajuste.","game":"FUENTE DEL JUEGO","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"},
+         "ja":{"match":"HORIZON UIのフォントに合わせる","font":"フォント","matchDesc":"Horizon UIが入っているとき、そのフォントを使います。","fontDesc":"シップビルダー独自のフォントです。合わせるがオフ、またはHorizon UIがないときに使います。","matchMore":"オンにすると、入っているHorizon UIのフォントを使います。オフにすると下のフォントを使います。フォントが無いときはゲームのフォントに戻します。","fontMore":"ゲームのフォント、Exo 2、Saira、Horizon Stellar、Titillium Web。この言語で描けない書体は出しません。フォントは起動時と、この設定を変えたときに選びます。","game":"ゲームのフォント","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"},
+         "pl":{"match":"DOPASUJ CZCIONKE HORIZON UI","font":"CZCIONKA","matchDesc":"Uzywa biezacej czcionki Horizon UI, gdy to menu jest zainstalowane.","fontDesc":"Wlasna czcionka Ship Buildera. Dziala, gdy dopasowanie jest wylaczone albo nie ma Horizon UI.","matchMore":"Wlaczone bierze czcionke Horizon UI, jesli jest zainstalowana. Wylaczone bierze wiersz Czcionka. Brak czcionki wraca do czcionki gry.","fontMore":"Czcionka gry, Exo 2, Saira, Horizon Stellar albo Titillium Web. Rodzina, ktorej ten jezyk nie narysuje, jest ukryta. Czcionka jest wybierana przy otwarciu i przy zmianie tego ustawienia.","game":"CZCIONKA GRY","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"},
+         "pt-br":{"match":"USAR A FONTE DO HORIZON UI","font":"FONTE","matchDesc":"Usa a fonte atual do Horizon UI quando esse menu esta instalado.","fontDesc":"Fonte propria do Ship Builder. Vale quando a combinacao esta desligada ou o Horizon UI nao esta instalado.","matchMore":"Ligado usa a fonte do Horizon UI, se ela estiver instalada. Desligado usa a linha Fonte. Uma fonte ausente volta para a fonte do jogo.","fontMore":"Fonte do jogo, Exo 2, Saira, Horizon Stellar ou Titillium Web. Uma familia que este idioma nao desenha fica de fora. A fonte e escolhida ao abrir e quando esta opcao muda.","game":"FONTE DO JOGO","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"},
+         "zh-cn":{"match":"匹配 HORIZON UI 字体","font":"字体","matchDesc":"安装了 Horizon UI 时，使用它当前的字体。","fontDesc":"飞船建造器自己的字体。关闭匹配或未安装 Horizon UI 时使用。","matchMore":"开启时使用已安装的 Horizon UI 字体。关闭时使用下面的字体。字体缺失时改用游戏字体。","fontMore":"游戏字体、Exo 2、Saira、Horizon Stellar 或 Titillium Web。当前语言无法显示的字体不会列出。字体会在打开界面和更改此设置时选定。","game":"游戏字体","exo":"EXO 2","saira":"SAIRA","stellar":"HORIZON STELLAR","titillium":"TITILLIUM WEB"}
+      };
+
+      private function fontLabel(param1:String):String
+      {
+         if(param1 == "Game") { return this.trFont("game"); }
+         if(param1 == "Saira") { return this.trFont("saira"); }
+         if(param1 == "HorizonStellar") { return this.trFont("stellar"); }
+         if(param1 == "Titillium") { return this.trFont("titillium"); }
+         return this.trFont("exo");
+      }
+
+      private function trFont(param1:String):String
+      {
+         var table:Object = FONT_WORDS[this.playerLang()];
+         if(table == null) { table = FONT_WORDS["en"]; }
+         var text:String = table[param1] != null ? String(table[param1]) : "";
+         if(text.length == 0 && FONT_WORDS["en"][param1] != null) { text = String(FONT_WORDS["en"][param1]); }
+         return text;
+      }
+
 
       private static var PAGES:Array;
       private static var ROWS:Array;
@@ -172,6 +204,8 @@ package
             {p:"accent",k:"follow",n:"FOLLOW HORIZON HUD ACCENT",d:"Uses the main mod's accent when that menu is loaded.",more:"Uses the main mod's accent when that menu is loaded.",kind:"toggle"},
             {p:"accent",k:"hex",n:"CUSTOM HEX",d:"Six digits. Enter applies it.",more:"Six digits. Enter applies it. Shown when Accent is CUSTOM.",kind:"hex"},
             {p:"cards",k:"opacity",n:"CARD OPACITY",d:"How solid the builder cards are. Default 1.",more:"How solid the builder cards are. Default 1.",kind:"slider"},
+            {p:"cards",k:"matchfont",n:"MATCH HORIZON UI FONT",fontKey:"match",d:"Uses Horizon UI's current font when that menu is installed.",more:"On uses the font Horizon UI is using, when that font is installed. Off uses the Font row below. A font that is missing falls back to the game font.",kind:"toggle"},
+            {p:"cards",k:"font",n:"FONT",fontKey:"font",d:"Ship Builder's own font. Used when Match is off, or when Horizon UI is not installed.",more:"Game font, Exo 2, Saira, Horizon Stellar, or Titillium Web. A family this language cannot draw is left out. The face is chosen when the builder opens and when this setting changes.",kind:"drop"},
             {p:"list",k:"density",n:"DENSITY",d:"Compact or Detailed rows in the parts list.",more:"Compact or Detailed rows in the parts list.",kind:"drop"},
             {p:"list",k:"bymaker",n:"GROUP BY",d:"Type, then maker. Also Maker, Type, Tag, or Off.",more:"Each choice groups by the column it names. Tag puts parts with no tag last.",kind:"drop"},
             {p:"list",k:"partmenu",n:"PART MENU",d:"A click on a part opens a menu: Place part, Assign, Reset part.",more:"A click or Accept on a part of the list opens a menu: Place part, Assign, Reset part. Off places the part at once, as the game does.",kind:"toggle"},
@@ -207,7 +241,7 @@ package
             open[String(HorizonShipBuilder.SUBPANELS[i])] = h.collapsed[String(HorizonShipBuilder.SUBPANELS[i])] != true;
             i++;
          }
-         return {"accent":h.accent,"hex":h.accentHex,"follow":h.follow,"opacity":h.opacity,"compact":h.compact == true,"cardCompact":this.copyFields(h.cardCompact),"margin":h.margin,"browserw":h.browserWidth,"browserh":h.browserHeight,"scale":h.uiScale,"density":h.density,"bymaker":h.groupMode,"remember":h.rememberLayout,"partmenu":h.partMenu,"notice":h.showConflict,"probeui":h.probeOverlay,"keyhide":h.keyHide,"keyfind":h.keyFind,"keyassign":h.keyAssign,"open":open,"start":start,"cols":this.copyFields(h.columnSets),"lay":this.copyFields(h.lay),"barDx":h.barDx,"barDy":h.barDy};
+         return {"accent":h.accent,"hex":h.accentHex,"follow":h.follow,"opacity":h.opacity,"compact":h.compact == true,"cardCompact":this.copyFields(h.cardCompact),"margin":h.margin,"browserw":h.browserWidth,"browserh":h.browserHeight,"scale":h.uiScale,"density":h.density,"bymaker":h.groupMode,"remember":h.rememberLayout,"partmenu":h.partMenu,"notice":h.showConflict,"probeui":h.probeOverlay,"matchfont":h.matchHorizon,"font":h.shipFont,"keyhide":h.keyHide,"keyfind":h.keyFind,"keyassign":h.keyAssign,"open":open,"start":start,"cols":this.copyFields(h.columnSets),"lay":this.copyFields(h.lay),"barDx":h.barDx,"barDy":h.barDy};
       }
 
       private function copyFields(param1:Object):Object
@@ -629,6 +663,7 @@ package
       private function rowName(param1:Object):String
       {
          if(param1.trKey != null) { return this.tr(String(param1.trKey)); }
+         if(param1.fontKey != null) { return this.trFont(String(param1.fontKey)); }
          if(String(param1.k) == "about") { return "HORIZON SHIP BUILDER  \u00B7  " + HorizonShipBuilder.VERSION; }
          if(String(param1.k) == "sources")
          {
@@ -640,6 +675,7 @@ package
       private function rowDesc(param1:Object):String
       {
          if(param1.trKey != null) { return this.tr("cardDesc"); }
+         if(param1.fontKey != null) { return this.trFont(String(param1.fontKey) + "Desc"); }
          if(String(param1.k) == "sources") { return "Makers: part cards, then part names. Sizes: part names."; }
          if(String(param1.k) == "about") { return "Version " + HorizonShipBuilder.VERSION; }
          return String(param1.d);
@@ -810,7 +846,7 @@ package
          k.hline(g,x + 14 + hd.width + 8,dy + 16,Math.max(8,this.px(196) - 36 - hd.width),k.accent,0.28);
          var name:String = row != null ? this.rowName(row) : String(PAGES[this.page].l);
          k.label(this,x + 14,dy + 28,name,13,HsbKit.TEXT,true,0.6,this.px(196) - 36);
-         var more:String = row != null ? (row.trKey != null ? this.tr("cardMore") : String(row.more)) : String(PAGES[this.page].s);
+         var more:String = row != null ? (row.trKey != null ? this.tr("cardMore") : (row.fontKey != null ? this.trFont(String(row.fontKey) + "More") : String(row.more))) : String(PAGES[this.page].s);
          if(this.selKind == "ok") { more = "OK writes the changes into your settings."; }
          if(this.selKind == "cancel") { more = "Cancel puts back the settings from when this window opened."; }
          var body:TextField = k.text(13,HsbKit.LABEL,false,0);
@@ -1166,6 +1202,7 @@ package
          if(param1 == "partmenu") { return h.partMenu; }
          if(param1 == "notice") { return h.showConflict; }
          if(param1 == "probeui") { return h.probeOverlay; }
+         if(param1 == "matchfont") { return h.matchHorizon; }
          return false;
       }
 
@@ -1177,6 +1214,7 @@ package
          if(param1 == "browserh") { return h.browserHeight >= HsbBrowser.MAX_H ? "Fill" : (h.browserHeight > 0 ? String(h.browserHeight) : "Default"); }
          if(param1 == "scale") { return h.uiScale.toFixed(2).replace(/0$/,""); }
          if(param1 == "density") { return h.density == "detailed" ? "Detailed" : "Compact"; }
+         if(param1 == "font") { return this.fontLabel(h.shipFont); }
          var cid:String = HorizonShipBuilder.compactCardKey(param1);
          if(cid.length > 0)
          {
@@ -1370,6 +1408,18 @@ package
             out.push({"label":"Type, then maker","value":"both"});
             out.push({"label":"Tag","value":"tag"});
          }
+         else if(param1 == "font")
+         {
+            out.push({"label":this.trFont("game"),"value":"Game"});
+            var fams:Array = ["Exo2","Saira","HorizonStellar","Titillium"];
+            var keys:Array = ["exo","saira","stellar","titillium"];
+            i = 0;
+            while(i < fams.length)
+            {
+               if(this.kit.fontCovered(String(fams[i]))) { out.push({"label":this.trFont(String(keys[i])),"value":String(fams[i])}); }
+               i++;
+            }
+         }
          else if(param1 == "accent")
          {
             // Each accent by name with its swatch, as Horizon HUD Settings lists them; CUSTOM last.
@@ -1392,7 +1442,7 @@ package
       // Dependencies: dropValue, dropIndex. Author: Moragar. Last modified: 2026-12-07.
       private function includeCurrent(param1:String, param2:Array):void
       {
-         if(param1 == "density" || param1 == "bymaker" || param1 == "accent" || HorizonShipBuilder.compactCardKey(param1).length > 0) { return; }
+         if(param1 == "density" || param1 == "bymaker" || param1 == "accent" || param1 == "font" || HorizonShipBuilder.compactCardKey(param1).length > 0) { return; }
          if(this.dropIndex(param1,param2) >= 0) { return; }
          var n:Number = Number(this.dropValue(param1));
          if(isNaN(n)) { return; }
@@ -1419,6 +1469,7 @@ package
          var cid:String = HorizonShipBuilder.compactCardKey(param1);
          if(cid.length > 0) { return h.cardCompact != null && h.cardCompact[cid] != null ? int(h.cardCompact[cid]) : -1; }
          if(param1 == "bymaker") { return h.groupMode; }
+         if(param1 == "font") { return h.shipFont; }
          if(param1 == "accent") { return h.follow && h.coreFound ? -1 : h.accent; }
          return null;
       }
@@ -1482,6 +1533,11 @@ package
          {
             h.groupMode = String(param2);
             if(h.browser != null) { h.browser.afterPills(); }
+         }
+         else if(param1 == "font")
+         {
+            h.shipFont = String(param2);
+            h.applyFont();
          }
          else if(param1 == "accent")
          {
@@ -1569,6 +1625,12 @@ package
             if(h.browser != null) { h.browser.invalidate(); }
          }
          else if(param1 == "probeui") { h.setProbeOverlay(!h.probeOverlay); }
+         else if(param1 == "matchfont")
+         {
+            h.matchHorizon = !h.matchHorizon;
+            h.applyFont();
+            h.restyle();
+         }
          else if(param1 == "compact")
          {
             h.compact = !h.compact;
@@ -1677,6 +1739,8 @@ package
          if((b.partmenu == true) != h.partMenu) { h.setSetting("Layout","PartMenu",h.partMenu ? "1" : "0"); }
          if((b.notice == true) != h.showConflict) { h.setSetting("Notices","ShowConflictNotice",h.showConflict ? "1" : "0"); }
          if((b.probeui == true) != h.probeOverlay) { h.setSetting("Debug","ProbeOverlay",h.probeOverlay ? "1" : "0"); }
+         if((b.matchfont == true) != h.matchHorizon) { h.setSetting("Style","MatchHorizonFont",h.matchHorizon ? "1" : "0"); }
+         if(String(b.font) != h.shipFont) { h.setSetting("Style","Font",h.shipFont); }
          if(String(b.keyhide) != h.keyHide) { h.setSetting("Keys","HideAll",h.keyHide); }
          if(String(b.keyfind) != h.keyFind) { h.setSetting("Keys","Find",h.keyFind); }
          if(String(b.keyassign) != h.keyAssign) { h.setSetting("Keys","Assign",h.keyAssign); }
@@ -1744,6 +1808,9 @@ package
          h.partMenu = b.partmenu == true;
          h.showConflict = b.notice == true;
          h.setProbeOverlay(b.probeui == true);
+         h.matchHorizon = b.matchfont == true;
+         h.shipFont = String(b.font);
+         h.applyFont();
          h.keyHide = String(b.keyhide);
          h.keyFind = String(b.keyfind);
          h.keyAssign = String(b.keyassign);
@@ -1806,6 +1873,8 @@ package
          else if(param2 == "PartMenu") { h.partMenu = param3 != "0"; }
          else if(param2 == "ShowConflictNotice") { h.showConflict = param3 != "0"; }
          else if(param2 == "ProbeOverlay") { h.setProbeOverlay(param3 == "1"); }
+         else if(param2 == "MatchHorizonFont") { h.matchHorizon = param3 != "0"; }
+         else if(param2 == "Font") { h.shipFont = param3; h.applyFont(); }
          else if(param2 == "HideAll") { h.keyHide = param3; }
          else if(param2 == "Find") { h.keyFind = param3; }
          else if(param2 == "Assign") { h.keyAssign = param3; }
@@ -1825,7 +1894,7 @@ package
       // The pairs are the whitelist defaults; applyDefault only changes memory.
       private function resetAll():void
       {
-         var pairs:Array = [["Style","AccentColor","9"],["Style","AccentHex",""],["Style","CardOpacity","1.00"],["Style","Compact","0"],["Panels","PowerCompact","-1"],["Panels","ModuleCompact","-1"],["Panels","CreditsCompact","-1"],["Panels","StatsCompact","-1"],["Panels","BrowserCompact","-1"],["Layout","ScreenMargin","34"],["Layout","BrowserWidth","0"],["Layout","BrowserHeight","0"],["Layout","UiScale","1.00"],["Layout","Density","compact"],["Layout","GroupByMaker","both"],["Layout","RememberLayout","1"],["Layout","PartMenu","1"],["Notices","ShowConflictNotice","1"],["Debug","ProbeOverlay","0"],["Keys","HideAll","H"],["Keys","Find","/"],["Keys","Assign","N"]];
+         var pairs:Array = [["Style","AccentColor","9"],["Style","AccentHex",""],["Style","CardOpacity","1.00"],["Style","Compact","0"],["Style","MatchHorizonFont","1"],["Style","Font","Exo2"],["Panels","PowerCompact","-1"],["Panels","ModuleCompact","-1"],["Panels","CreditsCompact","-1"],["Panels","StatsCompact","-1"],["Panels","BrowserCompact","-1"],["Layout","ScreenMargin","34"],["Layout","BrowserWidth","0"],["Layout","BrowserHeight","0"],["Layout","UiScale","1.00"],["Layout","Density","compact"],["Layout","GroupByMaker","both"],["Layout","RememberLayout","1"],["Layout","PartMenu","1"],["Notices","ShowConflictNotice","1"],["Debug","ProbeOverlay","0"],["Keys","HideAll","H"],["Keys","Find","/"],["Keys","Assign","N"]];
          var h:HorizonShipBuilder = this.hsb;
          var p:int = 0;
          while(p < pairs.length)

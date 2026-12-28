@@ -1012,7 +1012,7 @@ scenario("Settings has a switch for the part menu, on by default and saved under
 	const saved = [];
 	const calls = [];
 	const fields = { accent: 9, accentHex: "", follow: false, coreFound: false, opacity: 1, compact: false, cardCompact: { Power: -1, Module: -1, Credits: -1, Stats: -1, Browser: -1 }, compactResolved: { Power: false, Module: false, Credits: false, Stats: false, Browser: false }, margin: 34, browserWidth: 0, browserHeight: 0, uiScale: 1, density: "compact", groupMode: "both", rememberLayout: true,
-		showConflict: true, probeOverlay: false, keyHide: "H", keyFind: "/", keyAssign: "N", collapsed: {}, startOpen: {}, columnSets: {}, lay: {}, browser: null };
+		showConflict: true, probeOverlay: false, matchHorizon: true, shipFont: "Exo2", keyHide: "H", keyFind: "/", keyAssign: "N", collapsed: {}, startOpen: {}, columnSets: {}, lay: {}, browser: null };
 	// Any hub method the window calls on the way is recorded and does nothing.
 	const hub = new Proxy(Object.assign(fields, { partMenu: t.Hub.create().partMenu, setSetting: (section, key, value) => saved.push(section + "." + key + "=" + value) }), {
 		get(target, name) { if (name in target) return target[name]; return (...args) => { calls.push(String(name)); }; },
@@ -1098,7 +1098,7 @@ function settingsWindow(t, extra) {
 	const saved = [];
 	const marks = [];
 	const fields = { accent: 9, accentHex: "", follow: false, coreFound: false, opacity: 1, compact: false, cardCompact: { Power: -1, Module: -1, Credits: -1, Stats: -1, Browser: -1 }, compactResolved: { Power: false, Module: false, Credits: false, Stats: false, Browser: false }, margin: 34, browserWidth: 0, browserHeight: 0, uiScale: 1, density: "compact", groupMode: "both",
-		rememberLayout: true, partMenu: true, showConflict: true, probeOverlay: false, keyHide: "H", keyFind: "/", keyAssign: "N", collapsed: {}, startOpen: {}, columnSets: {}, lay: {}, browser: null, padOn: false };
+		rememberLayout: true, partMenu: true, showConflict: true, probeOverlay: false, matchHorizon: true, shipFont: "Exo2", keyHide: "H", keyFind: "/", keyAssign: "N", collapsed: {}, startOpen: {}, columnSets: {}, lay: {}, browser: null, padOn: false };
 	// Any hub method the window calls on the way does nothing.
 	const hub = new Proxy(Object.assign(fields, { setSetting: (section, key, value) => saved.push(section + "." + key + "=" + value), mark: (key) => marks.push(String(key)), syncCompactCache: t.Hub.proto.syncCompactCache, isCompact: t.Hub.proto.isCompact,
 		groupCaption: t.Hub.proto.groupCaption, accentColor: () => 0xE8C547, keyClash: () => "", viewRect: () => ({ x: 0, y: 0, width: 1920, height: 1080 }) }, extra || {}),
@@ -2704,7 +2704,7 @@ scenario("Settings PARTS WINDOW HEIGHT offers Default, the steps the view has ro
 	const saved = [];
 	let room = 846;
 	const fields = { accent: 9, accentHex: "", follow: false, coreFound: false, opacity: 1, compact: false, cardCompact: { Power: -1, Module: -1, Credits: -1, Stats: -1, Browser: -1 }, compactResolved: { Power: false, Module: false, Credits: false, Stats: false, Browser: false }, margin: 34, browserWidth: 0, browserHeight: 0, uiScale: 1, density: "compact", groupMode: "both",
-		rememberLayout: true, partMenu: true, showConflict: true, probeOverlay: false, keyHide: "H", keyFind: "/", keyAssign: "N", collapsed: {}, startOpen: {}, columnSets: {}, lay: {} };
+		rememberLayout: true, partMenu: true, showConflict: true, probeOverlay: false, matchHorizon: true, shipFont: "Exo2", keyHide: "H", keyFind: "/", keyAssign: "N", collapsed: {}, startOpen: {}, columnSets: {}, lay: {} };
 	const shub = new Proxy(Object.assign(fields, { browser: { heightRoom: () => room, invalidate() {}, afterPills() {} }, setSetting: (section, key, value) => saved.push(section + "." + key + "=" + value) }),
 		{ get(target, name) { return name in target ? target[name] : () => {}; } });
 	s.hsb = shub;
