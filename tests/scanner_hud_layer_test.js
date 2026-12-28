@@ -39,7 +39,13 @@ expect(!/public function hzsHostMotion\(/.test(HOST) && !/public function hzsHos
 expect(/public function hzsHostDist\(/.test(HOST) && /public function hzsHostDistRev\(/.test(HOST), "the host answers RANGE distance and distance revision");
 expect(/public function hzHudScanDist\(/.test(DRAW) && !/this\.hzsDirty = true/.test(body(DRAW, "hzHudScanDist")), "distance apply updates RANGE without dirtying scanner cards");
 expect(!/function hzHudScanMotion\(/.test(DRAW) && !/hzHudScanMotion/.test(DLL) && !/ScanHostMotionPush/.test(DLL), "the C++ marker motion relay is gone");
-expect(!/hzsDrawPanel|hzs37IniRead|font\.marker|GlobalFunc\.SetText/.test(HOST), "the host draws no panels, reads no INI, and translates no keys");
+expect(!/hzsDrawPanel|hzs37IniRead|font\.marker/.test(HOST), "the host reads no INI and does not carry the HUD drawing panels");
+expect(/function hzsHostDrawHover\(/.test(HOST) && /HUDRolloverData/.test(HOST) && /hzsHostOnRoll/.test(HOST), "the host draws hover aim, the world tag, and the rollover card on MonocleMenu");
+expect(/this\.hzsP\.Tag\.visible = false/.test(body(DRAW, "hzsTick")) && /this\.hzsP\.Info\.visible = false/.test(body(DRAW, "hzsTick")) && /this\.hzsP\.Social\.visible = false/.test(body(DRAW, "hzsTick")), "the HUD tick hides the hover tag, scan-info card, and person strip");
+expect(/n == "Info" \|\| n == "Social"/.test(body(DRAW, "hzsDrawAll")), "the HUD poll does not redraw the hover Info or Social cards");
+expect(/public function hzsHostRangeRev\(/.test(HOST) && /public function hzsHostRanges\(/.test(HOST) && /public function hzHudScanRanges\(/.test(DRAW) && !/this\.hzsDirty = true/.test(body(DRAW, "hzHudScanRanges")), "marker ranges travel on a compact snapshot that does not dirty cards");
+expect(/hzsHostRangeRev/.test(DLL) && /hzHudScanRanges/.test(DLL) && /ScanHostRangePush/.test(DLL), "the DLL copies compact marker ranges and pushes them to the HUD");
+expect(/uiHandle/.test(body(HOST, "hzsHostDrawMarks")) && /hzsHostMkMap/.test(HOST), "marker slots are keyed by uiHandle");
 expect(/addEventListener\(Event\.ENTER_FRAME,this\.hzsHostTick\)/.test(body(HOST, "hzsInit")), "the host keeps the existing scanner-movie frame listener");
 expect(/this\.hzsHostDistSample\(\)/.test(body(HOST, "hzsHostTick")) && !/this\.hzsHostBump\(\)/.test(body(HOST, "hzsHostDistSample")), "the existing host tick samples RANGE distance only");
 expect(/this\.hzsHostFdLive\(\)/.test(body(HOST, "hzsHostTick")) && /this\.hzsHostDrawMarks\(\)/.test(body(HOST, "hzsHostTick")), "the existing host tick reads the live freq payload and draws POI markers on MonocleMenu");
@@ -59,7 +65,7 @@ expect(!/hzsHostMarkSig/.test(HOST) && !/fScreenXPct/.test(body(HOST, "hzsHostTi
 expect(/this\.hzsHostHoldSig\(\)/.test(body(HOST, "hzsHostTick")) && /this\.hzsHostBtnSig\(\)/.test(body(HOST, "hzsHostTick")), "holder transform and button labels bump the host revision only when they change");
 expect(/this\.hzsHostSub\("MonocleMenuData"/.test(body(HOST, "hzsInit")) && /this\.hzsHostSub\("MonocleMenuFreqData"/.test(body(HOST, "hzsInit")) && /this\.hzsHostSub\("MonoclePickRefData"/.test(body(HOST, "hzsInit")) && /this\.hzsHostSub\("MonocleKnownResourcesData"/.test(body(HOST, "hzsInit")), "the host subscribes to the four Monocle providers HUDMenu does not receive");
 expect(!/hzsHostOnCmp|hzsHostOnEnv|hzsHostOnLoc/.test(HOST), "the host does not pack compass or environment providers");
-expect(/hzsHostFdSigOf/.test(HOST) && !/iScanDistance/.test(body(HOST, "hzsHostFdSigOf")) && !/fScreenXPct/.test(body(HOST, "hzsHostFdSigOf")), "freq content signature ignores scan distance and marker screen percents");
+expect(/hzsHostFdSigOf/.test(HOST) && !/iScanDistance/.test(body(HOST, "hzsHostFdSigOf")) && !/fScreenXPct/.test(body(HOST, "hzsHostFdSigOf")) && !/uRangeM/.test(body(HOST, "hzsHostFdSigOf")), "freq content signature ignores scan distance, marker screen percents, and one-meter ranges");
 expect(/this\.hzsHostSub\("MonocleEventsData"/.test(body(HOST, "hzsInit")), "the host still hears the scan-complete event");
 expect(/aLegendaryMods/.test(body(HOST, "hzsOnPickApplied")) && /continue/.test(body(HOST, "hzsOnPickApplied")), "the applied pick copy drops unused legendary-mod rows");
 expect(/this\.hzsHostBump\(\)/.test(body(HOST, "hzsOnPickApplied")), "an applied pick bumps the host revision");

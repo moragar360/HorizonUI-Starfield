@@ -8,13 +8,16 @@
       // the applied pick, the ScanMapMarkerHolder transform, and the four Monocle
       // providers HUDMenu does not receive. Compass, environment, location, and
       // frequent env stay live on the HUD. Heading never enters this pack. Marker
-      // screen percents and scan distance do not bump the content revision. The
-      // existing frame tick reads the live MonocleMenuFreqData payload and moves the
-      // existing POI marker sprites. Marker layers are named so the unnamed-clip hide
-      // cannot set their alpha to 0. A still camera writes no sprite fields. Marker
-      // Distance text probes the face on this movie, matching 0.43.4, and falls back to the
-      // vanilla scanner font when the HUD face is not embedded here. A meter change updates
-      // the existing distance field only. No panels and no settings file read.
+      // screen percents, scan distance, and one-meter marker ranges do not bump the
+      // content revision. The existing frame tick reads the live MonocleMenuFreqData
+      // payload and moves the existing POI marker sprites. Marker slots are keyed by
+      // uiHandle so an edge skip cannot reshuffle later markers. Marker layers are named
+      // so the unnamed-clip hide cannot set their alpha to 0. A still camera writes no
+      // sprite fields. Distance text probes the face on this movie, matching 0.43.4, and
+      // falls back to the vanilla scanner font when the HUD face is not embedded here.
+      // A meter change updates the existing distance field only. Hover aim, the world
+      // tag, the RANGE pill, the scan-info card, and the person strip are drawn on this
+      // movie so they keep updating when HUDMenu AdvanceFrame stalls. No settings file read.
       // Author: Moragar. Last modified: 2026-12-27.
       private static const HZS_VERSION:String = "0.44.4.0";
       private static const HZS_LRG:Boolean = __HZS_LRG__;
@@ -45,11 +48,31 @@
       private var hzsHostHoldOk:Boolean = false;
       private var hzsHostMkI:Sprite = null;
       private var hzsHostMkT:Sprite = null;
-      private var hzsHostMkK:Array = [];
-      private var hzsHostMkD:Array = [];
-      private var hzsHostMkX:Array = [];
-      private var hzsHostMkY:Array = [];
-      private var hzsHostMkV:Array = [];
+      private var hzsHostMkMap:Object = {};
+      private var hzsHostRangeSig:String = "";
+      private var hzsHostRangeRevN:int = 0;
+      private var hzsHostRangeCache:String = null;
+      private var hzsHostRangeCacheRev:int = -1;
+      private var hzsHostShowInfo:Boolean = true;
+      private var hzsHostShowTags:Boolean = true;
+      private var hzsHoverL:Sprite = null;
+      private var hzsHoverTag:Sprite = null;
+      private var hzsHoverRng:Sprite = null;
+      private var hzsHoverInfo:Sprite = null;
+      private var hzsHoverSoc:Sprite = null;
+      private var hzsHoverSig:String = "";
+      private var hzsAim:Boolean = true;
+      private var hzsRollHave:Boolean = false;
+      private var hzsRollFresh:Boolean = false;
+      private var hzsAimStale:Boolean = false;
+      private var hzsPAId:String = "";
+      private var hzsRollX:Number = 0;
+      private var hzsRollY:Number = 0;
+      private static const HZS_AIM_FRAC:Number = 0.08;
+      private static const HZS_AIM_TAN_HH:Number = 0.916331177;
+      private static const HZS_AIM_HEAD:Number = 1.7;
+      private static const HZS_AIM_CHEST:Number = 1.4;
+      private static const HZS_AIM_LIFT_NEAR:Number = 1;
       private var hzsHostMarksOn:Boolean = true;
       private var hzsHostAcc:uint = 0x3FD0E0;
       private var hzsHostFace:String = null;
@@ -78,6 +101,8 @@
          this.hzsHostSub("MonoclePickRefData",this.hzsHostOnPD);
          this.hzsHostSub("MonocleKnownResourcesData",this.hzsHostOnRD);
          this.hzsHostSub("MonocleEventsData",this.hzsHostOnEv);
+         this.hzsHostSub("HUDRolloverData",this.hzsHostOnRoll);
+         this.hzsHostSub("HUDRolloverActivationData",this.hzsHostOnActAim);
          addEventListener(Event.ENTER_FRAME,this.hzsHostTick);
          this.hzsHostBump();
       }
@@ -160,14 +185,19 @@
          var um:String = String(p[2]);
          var uk:String = String(p[3]);
          var units:int = int(p[4]);
-         if(acc == this.hzsHostAcc && face == this.hzsHostFace && um == this.hzsHostUnitM && uk == this.hzsHostUnitKm && units == this.hzsHostUnits) { return; }
+         var showInfo:Boolean = p.length < 6 || String(p[5]) != "0";
+         var showTags:Boolean = p.length < 7 || String(p[6]) != "0";
+         if(acc == this.hzsHostAcc && face == this.hzsHostFace && um == this.hzsHostUnitM && uk == this.hzsHostUnitKm && units == this.hzsHostUnits && showInfo == this.hzsHostShowInfo && showTags == this.hzsHostShowTags) { return; }
          this.hzsHostAcc = acc;
          this.hzsHostFace = face.length > 0 ? face : null;
          this.hzsHostUnitM = um.length > 0 ? um : "m";
          this.hzsHostUnitKm = uk.length > 0 ? uk : "km";
          this.hzsHostUnits = units;
-         this.hzsHostMkK = [];
+         this.hzsHostShowInfo = showInfo;
+         this.hzsHostShowTags = showTags;
+         this.hzsHostMkMap = {};
          this.hzsHostFontOkMap = {};
+         this.hzsHoverSig = "";
       }
       // Purpose: keep the latest Monocle payload and bump only when card content changed.
       // Heading, marker screen percents, and scan distance never bump on their own.
@@ -179,7 +209,7 @@
          {
             this.hzsHostMD = e.data;
             var sig:String = this.hzsHostMdSigOf(e.data);
-            if(sig != this.hzsHostMdSig) { this.hzsHostMdSig = sig; this.hzsHostBump(); }
+            if(sig != this.hzsHostMdSig) { this.hzsHostMdSig = sig; this.hzsHostBump(); this.hzsHoverSig = ""; }
          }
          catch(x:Error) { }
       }
@@ -193,6 +223,7 @@
             // Camera turns change screen percents. Those stay on this movie.
             // Whole-meter scan distance bumps only the RANGE revision.
             this.hzsHostDistSample();
+            this.hzsHostRangeSample();
          }
          catch(x:Error) { }
       }
@@ -249,7 +280,9 @@
          catch(eS:Error) { }
          return s;
       }
-      // Purpose: marker-list signature without screen percents. A look or a one-meter pick-range change does not bump.
+      // Purpose: marker-list signature without screen percents or one-meter ranges.
+      // A look or a walk does not bump the content revision. Signals distances travel
+      // on the compact range snapshot and the HUD 6-frame poll.
       // Inputs: MonocleMenuFreqData. Outputs: a short signature. Author: Moragar. Last modified: 2026-12-27.
       private function hzsHostFdSigOf(d:Object) : String
       {
@@ -258,9 +291,31 @@
          for each(var o:Object in d.aScannableMarkers)
          {
             if(o == null) { s += "n;"; continue; }
-            s += String(o.uiHandle) + "," + String(o.uRangeM) + "," + (o.bIsDiscovered === true ? "1" : "0") + "," + String(o.uCategory) + "," + String(o.uType) + "," + String(o.uLocationMarkerState) + ";";
+            s += String(o.uiHandle) + "," + (o.bIsDiscovered === true ? "1" : "0") + "," + String(o.uCategory) + "," + String(o.uType) + "," + String(o.uLocationMarkerState) + ";";
          }
          return s;
+      }
+      // Purpose: compact marker ranges for the HUD Signals poll. Not a content bump.
+      // Inputs: hzsHostFD. Outputs: "handle:meters;..." and one range revision when a whole meter changed.
+      // Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostRangeSample() : void
+      {
+         var d:Object = this.hzsHostFD;
+         var s:String = "";
+         if(d != null && d.aScannableMarkers is Array)
+         {
+            for each(var o:Object in d.aScannableMarkers)
+            {
+               if(o == null) { continue; }
+               s += String(o.uiHandle) + ":" + String(int(o.uRangeM)) + ";";
+            }
+         }
+         if(s != this.hzsHostRangeSig)
+         {
+            this.hzsHostRangeSig = s;
+            this.hzsHostRangeRevN++;
+            this.hzsHostRangeCache = null;
+         }
       }
       // Purpose: live-pick identity for the world-tag stale check. Inputs: MonoclePickRefData. Outputs: a short signature.
       // Author: Moragar. Last modified: 2026-12-24.
@@ -327,6 +382,15 @@
             else if((c.sName == null || String(c.sName).length == 0) && d.sName != null && String(d.sName).length > 0) { c.sName = String(d.sName); }
             this.hzsHostPA = c;
             this.hzsHostBump();
+            var pid:String = uint(c.uFormID) + "|" + uint(c.uHandle) + "|" + uint(c.uPickRefType);
+            var idNew:Boolean = pid != this.hzsPAId;
+            this.hzsPAId = pid;
+            if(idNew) { this.hzsAimStale = false; }
+            this.hzsHostAimFromPick(c);
+            if(idNew && !this.hzsRollFresh) { this.hzsAimStale = true; this.hzsAim = true; }
+            else if(this.hzsRollHave) { this.hzsHostAimApply(); }
+            if(idNew) { this.hzsRollFresh = false; }
+            this.hzsHoverSig = "";
          }
          catch(e0:*) { }
       }
@@ -342,7 +406,9 @@
          try { this.hzsHideVanilla(); } catch(e0:Error) { }
          try { this.hzsHostFdLive(); } catch(eL:Error) { }
          try { this.hzsHostDistSample(); } catch(eM:Error) { }
+         try { this.hzsHostRangeSample(); } catch(eR:Error) { }
          try { this.hzsHostDrawMarks(); } catch(eD:Error) { }
+         try { this.hzsHostDrawHover(); } catch(eH:Error) { }
          var sig:String = (this.isMenuClosing ? "1" : "0") + "|" + uint(this.CurrentPickRefType) + "|" + (this.bDoingSocialScan ? "1" : "0");
          try { sig += "|" + (this.bPickHasBounty ? "1" : "0") + (this.bPickBountyAccepted ? "1" : "0"); } catch(eB:Error) { }
          try { if(this.bDoingSocialScan && this.socialSpellList != null && this.socialSpellList.selectedEntry != null) { sig += "|" + int(this.socialSpellList.selectedEntry.uSpellIndex); } } catch(eS:Error) { }
@@ -378,11 +444,7 @@
             this.hzsHostMkT.mouseChildren = false;
             addChild(this.hzsHostMkI);
             addChild(this.hzsHostMkT);
-            this.hzsHostMkK = [];
-            this.hzsHostMkD = [];
-            this.hzsHostMkX = [];
-            this.hzsHostMkY = [];
-            this.hzsHostMkV = [];
+            this.hzsHostMkMap = {};
          }
          if(!this.hzsHostMkI.visible) { this.hzsHostMkI.visible = true; }
          if(!this.hzsHostMkT.visible) { this.hzsHostMkT.visible = true; }
@@ -392,7 +454,7 @@
          var hold:DisplayObject = null;
          try { hold = this.ScanMapMarkerHolder_mc as DisplayObject; } catch(eH:Error) { hold = null; }
          if(this.hzsHostPt == null) { this.hzsHostPt = new Point(); }
-         var i:int = 0;
+         var seenH:Object = {};
          var d:Object = this.hzsHostFD;
          if(d != null && d.aScannableMarkers is Array)
          {
@@ -410,50 +472,66 @@
                if(px < 24 || px > this.stage.stageWidth - 24 || py < 24 || py > this.stage.stageHeight - 24) { continue; }
                if(this.hzsHostXMin < 0 || px < this.hzsHostXMin) { this.hzsHostXMin = px; }
                if(px > this.hzsHostXMax) { this.hzsHostXMax = px; }
+               var hid:String = String(o.uiHandle);
+               seenH[hid] = 1;
+               var slot:Object = this.hzsHostMkMap[hid];
+               if(slot == null)
+               {
+                  slot = {si:this.hzsHostMkNew(this.hzsHostMkI),sx:this.hzsHostMkNew(this.hzsHostMkT),key:null,dist:null,x:-99999,y:-99999,on:false};
+                  this.hzsHostMkMap[hid] = slot;
+               }
                var seen:int = o.bIsDiscovered === true ? 1 : 0;
                var dist:String = this.hzsHostDistText(Number(o.uRangeM));
                var kind:String = this.hzsHostMkKind(o);
                var key:String = String(seen) + "|" + kind + "|" + String(this.hzsHostAcc) + "|" + this.hzsHostFaceOf();
-               var si:Sprite = this.hzsHostMkSlot(this.hzsHostMkI,i);
-               var sx:Sprite = this.hzsHostMkSlot(this.hzsHostMkT,i);
-               if(this.hzsHostMkK[i] !== key)
+               var si:Sprite = slot.si as Sprite;
+               var sx:Sprite = slot.sx as Sprite;
+               if(slot.key !== key)
                {
-                  this.hzsHostMkK[i] = key;
+                  slot.key = key;
                   this.hzsHostMkPaint(si,sx,seen,kind,dist);
-                  this.hzsHostMkD[i] = dist;
+                  slot.dist = dist;
                   this.hzsHostRebuildN++;
                }
-               else if(this.hzsHostMkD[i] !== dist)
+               else if(slot.dist !== dist)
                {
                   this.hzsHostMkText(sx,dist);
-                  this.hzsHostMkD[i] = dist;
+                  slot.dist = dist;
                }
-               if(this.hzsHostMkX[i] !== px || this.hzsHostMkY[i] !== py)
+               if(slot.x !== px || slot.y !== py)
                {
                   si.x = sx.x = px;
                   si.y = sx.y = py;
-                  this.hzsHostMkX[i] = px;
-                  this.hzsHostMkY[i] = py;
+                  slot.x = px;
+                  slot.y = py;
                   this.hzsHostMoveN++;
                }
-               if(this.hzsHostMkV[i] !== true)
+               if(slot.on !== true)
                {
                   si.visible = sx.visible = true;
-                  this.hzsHostMkV[i] = true;
+                  slot.on = true;
                }
-               i++;
             }
          }
-         while(i < this.hzsHostMkI.numChildren)
+         for(var hk:String in this.hzsHostMkMap)
          {
-            if(this.hzsHostMkV[i] !== false)
+            if(seenH[hk] == 1) { continue; }
+            var gone:Object = this.hzsHostMkMap[hk];
+            if(gone != null && gone.on === true)
             {
-               this.hzsHostMkI.getChildAt(i).visible = false;
-               this.hzsHostMkT.getChildAt(i).visible = false;
-               this.hzsHostMkV[i] = false;
+               (gone.si as Sprite).visible = false;
+               (gone.sx as Sprite).visible = false;
+               gone.on = false;
             }
-            i++;
          }
+      }
+      private function hzsHostMkNew(layer:Sprite) : Sprite
+      {
+         var s:Sprite = new Sprite();
+         s.mouseEnabled = false;
+         s.mouseChildren = false;
+         layer.addChild(s);
+         return s;
       }
       private function hzsHostMkSlot(layer:Sprite, i:int) : Sprite
       {
@@ -651,7 +729,7 @@
          {
             var c:DisplayObject = getChildAt(i);
             // Unnamed Scaleform children are named instanceN. Named Horizon marker layers stay visible.
-            if(c != null && c !== this.hzsHostMkI && c !== this.hzsHostMkT && c.name != null && c.name.indexOf("instance") == 0 && c.alpha != 0) { c.alpha = 0; }
+            if(c != null && c !== this.hzsHostMkI && c !== this.hzsHostMkT && c !== this.hzsHoverL && c.name != null && c.name.indexOf("instance") == 0 && c.alpha != 0) { c.alpha = 0; }
             i++;
          }
       }
@@ -673,6 +751,21 @@
       public function hzsHostDist() : int
       {
          return this.hzsHostDistN;
+      }
+      // Purpose: revision of the compact marker-range snapshot. Inputs: none. Outputs: the range revision.
+      // Author: Moragar. Last modified: 2026-12-27.
+      public function hzsHostRangeRev() : int
+      {
+         return this.hzsHostRangeRevN;
+      }
+      // Purpose: compact marker ranges for the HUD Signals poll. Inputs: the last sampled ranges.
+      // Outputs: "handle:meters;...". Author: Moragar. Last modified: 2026-12-27.
+      public function hzsHostRanges() : String
+      {
+         if(this.hzsHostRangeCache != null && this.hzsHostRangeCacheRev == this.hzsHostRangeRevN) { return this.hzsHostRangeCache; }
+         this.hzsHostRangeCache = this.hzsHostRangeSig;
+         this.hzsHostRangeCacheRev = this.hzsHostRangeRevN;
+         return this.hzsHostRangeCache;
       }
       // Purpose: one small snapshot for scanner-movie-only state. Rebuilt only when the revision changed.
       // Inputs: pick fields, buttons, applied pick, close flag, marker-holder transform, and compact Monocle card data.
@@ -848,5 +941,316 @@
       {
          if(s == null) { return ""; }
          return s.split("\\").join("\\\\").split("\n").join("\\n").split("\t").join("\\t").split(";").join("\\;").split("=").join("\\=").split(",").join("\\,").split("[").join("\\[").split("]").join("\\]").split("{").join("\\{").split("}").join("\\}");
+      }
+      // Purpose: rollover aim, world tag, RANGE pill, scan-info card, and person strip on the scanner movie.
+      // HUDMenu can stall during a scan, so these hover pieces cannot wait for a HUD pack.
+      // Inputs: live pick, rollover point, and the probed scanner face. Outputs: one hover layer on this movie.
+      // Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostDrawHover() : void
+      {
+         if(this.stage == null) { return; }
+         if(this.isMenuClosing === true)
+         {
+            if(this.hzsHoverL != null) { this.hzsHoverL.visible = false; }
+            return;
+         }
+         if(this.hzsHoverL == null || this.hzsHoverL.parent !== this)
+         {
+            this.hzsHoverL = new Sprite();
+            this.hzsHoverL.name = "hzsHostHover";
+            this.hzsHoverL.mouseEnabled = false;
+            this.hzsHoverL.mouseChildren = false;
+            this.hzsHoverTag = this.hzsHostMkNew(this.hzsHoverL);
+            this.hzsHoverRng = this.hzsHostMkNew(this.hzsHoverL);
+            this.hzsHoverInfo = this.hzsHostMkNew(this.hzsHoverL);
+            this.hzsHoverSoc = this.hzsHostMkNew(this.hzsHoverL);
+            addChild(this.hzsHoverL);
+            this.hzsHoverSig = "";
+         }
+         if(!this.hzsHoverL.visible) { this.hzsHoverL.visible = true; }
+         var sig:String = this.hzsHostHoverSig();
+         if(sig == this.hzsHoverSig) { return; }
+         this.hzsHoverSig = sig;
+         this.hzsHostPaintTag();
+         this.hzsHostPaintRange();
+         this.hzsHostPaintInfo();
+         this.hzsHostPaintSocial();
+      }
+      private function hzsHostHoverSig() : String
+      {
+         var pa:Object = this.hzsHostPA;
+         var pd:Object = this.hzsHostPD;
+         var s:String = (this.hzsAim ? "1" : "0") + "|" + (this.hzsHostShowTags ? "1" : "0") + "|" + (this.hzsHostShowInfo ? "1" : "0") + "|" + String(this.hzsHostAcc) + "|" + this.hzsHostFaceOf() + "|" + String(this.hzsHostDistN);
+         s += "|" + uint(this.CurrentPickRefType) + "|" + (this.bDoingSocialScan ? "1" : "0") + "|" + (this.bPickHasBounty ? "1" : "0");
+         if(pa != null) { s += "|" + String(pa.uFormID) + "," + String(pa.uHandle) + "," + String(pa.uPickRefType) + "," + String(pa.sName) + "," + String(pa.bIsDiscovered); }
+         if(pd != null) { s += "|" + String(pd.uFormID) + "," + String(pd.uHandle) + "," + String(pd.uPickRefType); }
+         return s;
+      }
+      private function hzsHostOnRoll(e:FromClientDataEvent) : void
+      {
+         try
+         {
+            if(e.data == null || e.data.fScreenX == undefined) { return; }
+            var sx:Number = Number(e.data.fScreenX);
+            var sy:Number = Number(e.data.fScreenY);
+            if(isNaN(sx) || isNaN(sy) || (sx == 0 && sy == 0)) { return; }
+            if(this.hzsRollHave && sx == this.hzsRollX && sy == this.hzsRollY) { return; }
+            this.hzsRollX = sx;
+            this.hzsRollY = sy;
+            this.hzsRollHave = true;
+            this.hzsRollFresh = true;
+            this.hzsAimStale = false;
+            this.hzsHostAimApply();
+         }
+         catch(x:Error) { }
+      }
+      private function hzsHostOnActAim(e:FromClientDataEvent) : void
+      {
+         try { this.hzsHostAimApply(); } catch(x:Error) { }
+      }
+      private function hzsHostAimFromPick(d:Object) : void
+      {
+         if(d == null) { return; }
+         var px:Number = NaN;
+         var py:Number = NaN;
+         if(d.fScreenX != undefined) { px = Number(d.fScreenX); py = Number(d.fScreenY); }
+         else if(d.fScreenXPct != undefined) { px = Number(d.fScreenXPct); py = Number(d.fScreenYPct); }
+         else { return; }
+         if(isNaN(px) || isNaN(py) || (px == 0 && py == 0)) { return; }
+         this.hzsRollX = px;
+         this.hzsRollY = py;
+         this.hzsRollHave = true;
+         this.hzsRollFresh = true;
+         this.hzsAimStale = false;
+         this.hzsHostAimApply();
+      }
+      private function hzsHostAimApply() : void
+      {
+         if(!this.hzsRollHave || this.hzsAimStale) { return; }
+         var on:Boolean = this.hzsHostAimNear(this.hzsRollX,this.hzsRollY);
+         if(!on) { on = this.hzsHostAimBody(this.hzsRollX,this.hzsRollY); }
+         if(on == this.hzsAim) { return; }
+         this.hzsAim = on;
+         this.hzsHoverSig = "";
+      }
+      private function hzsHostAimNear(sx:Number, sy:Number) : Boolean
+      {
+         if(isNaN(sx) || isNaN(sy) || (sx == 0 && sy == 0)) { return true; }
+         var frac:Boolean = Math.abs(sx) <= 1.5 && Math.abs(sy) <= 1.5;
+         var sw:Number = this.stage != null ? this.stage.stageWidth : 1920;
+         var sh:Number = this.stage != null ? this.stage.stageHeight : 1080;
+         var cx:Number = frac ? 0.5 : sw * 0.5;
+         var cy:Number = frac ? 0.5 : sh * 0.5;
+         var limX:Number = frac ? HZS_AIM_FRAC : sw * HZS_AIM_FRAC;
+         var limY:Number = frac ? HZS_AIM_FRAC : sh * HZS_AIM_FRAC;
+         return Math.abs(sx - cx) <= limX && Math.abs(sy - cy) <= limY;
+      }
+      private function hzsHostAimBody(sx:Number, sy:Number) : Boolean
+      {
+         if(uint(this.CurrentPickRefType) != uint(this.PICK_TYPE_NPC)) { return false; }
+         var dist:Number = Number(this.hzsHostDistN);
+         if(!(dist >= 0.5)) { return false; }
+         var frac:Boolean = Math.abs(sx) <= 1.5 && Math.abs(sy) <= 1.5;
+         var sw:Number = this.stage != null ? this.stage.stageWidth : 1920;
+         var sh:Number = this.stage != null ? this.stage.stageHeight : 1080;
+         var aspect:Number = sw / sh;
+         if(!(aspect > 0.2)) { aspect = 16.0 / 9.0; }
+         var tanHalfV:Number = HZS_AIM_TAN_HH / aspect;
+         if(!(tanHalfV > 0)) { return false; }
+         var lift:Number = 0.5 * Math.tan(Math.atan(HZS_AIM_HEAD / dist)) / tanHalfV;
+         var cap:Number = 0.5 * Math.tan(Math.atan(HZS_AIM_HEAD / HZS_AIM_LIFT_NEAR)) / tanHalfV;
+         if(lift > cap) { lift = cap; }
+         if(!(lift > 0)) { return false; }
+         if(!frac) { lift *= sh; }
+         var cx:Number = frac ? 0.5 : sw * 0.5;
+         var cy:Number = frac ? 0.5 : sh * 0.5;
+         var limX:Number = frac ? HZS_AIM_FRAC : sw * HZS_AIM_FRAC;
+         var limY:Number = frac ? HZS_AIM_FRAC : sh * HZS_AIM_FRAC;
+         if(Math.abs(sx - cx) > limX) { return false; }
+         if(cy > sy + lift + limY) { return false; }
+         if(cy < (sy - lift) - limY) { return false; }
+         return true;
+      }
+      private function hzsHostPickLive() : Boolean
+      {
+         var l:Object = this.hzsHostPD;
+         var a:Object = this.hzsHostPA;
+         if(l == null || a == null) { return true; }
+         try
+         {
+            if(l.uPickRefType === undefined || l.uPickRefType === null) { return true; }
+            return uint(l.uPickRefType) == uint(a.uPickRefType) && uint(l.uFormID) == uint(a.uFormID) && uint(l.uHandle) == uint(a.uHandle);
+         }
+         catch(e:Error) { }
+         return true;
+      }
+      private function hzsHostTr(s:String) : String
+      {
+         if(s == null) { return ""; }
+         var t:String = String(s);
+         if(t.length == 0 || t.charCodeAt(0) != 36) { return t; }
+         try { var f:TextField = new TextField(); GlobalFunc.SetText(f,t); if(f.text != null && f.text.length > 0 && f.text.charCodeAt(0) != 36) { return f.text; } } catch(e:Error) { }
+         return t;
+      }
+      private function hzsHostLabel(p:Sprite, s:String, x:Number, y:Number, size:Number, col:uint) : TextField
+      {
+         var tf:TextField = new TextField();
+         tf.mouseEnabled = false;
+         tf.selectable = false;
+         tf.embedFonts = true;
+         tf.autoSize = TextFieldAutoSize.LEFT;
+         var fmt:TextFormat = new TextFormat(this.hzsHostFaceOf(),size,col);
+         tf.defaultTextFormat = fmt;
+         tf.text = s;
+         tf.setTextFormat(fmt);
+         tf.x = x;
+         tf.y = y;
+         p.addChild(tf);
+         return tf;
+      }
+      private function hzsHostClearSpr(p:Sprite) : void
+      {
+         if(p == null) { return; }
+         p.graphics.clear();
+         while(p.numChildren > 0) { p.removeChildAt(0); }
+         p.visible = false;
+      }
+      private function hzsHostPaintTag() : void
+      {
+         var p:Sprite = this.hzsHoverTag;
+         this.hzsHostClearSpr(p);
+         if(!this.hzsHostShowTags || this.hzsAim === false || !this.hzsHostPickLive()) { return; }
+         var pa:Object = this.hzsHostPA;
+         if(pa == null || uint(this.CurrentPickRefType) == uint(this.PICK_TYPE_NONE)) { return; }
+         var nm:String = "";
+         if(uint(this.CurrentPickRefType) == uint(this.PICK_TYPE_MAP_MARKER))
+         {
+            if(pa.bIsDiscovered === true && pa.PickRefDetailsA is Array)
+            {
+               for each(var ln:* in pa.PickRefDetailsA)
+               {
+                  var one:String = this.hzsHostTr(ln != null ? String(ln) : "");
+                  if(one.length > 0 && one.charAt(0) != "$") { nm = one; break; }
+               }
+            }
+            if(nm.length == 0) { nm = pa.bIsDiscovered === true ? "SIGNAL" : "UNDISCOVERED"; }
+         }
+         else { nm = pa.sName != null ? this.hzsHostTr(String(pa.sName)) : ""; }
+         if(nm.length == 0) { return; }
+         var k:Number = HZS_LRG ? 1.07 : 1;
+         var tf:TextField = this.hzsHostLabel(p,nm,14,12,15,0xFFFFFF);
+         var w:Number = Math.max(180,tf.width + 28);
+         var sub:String = "";
+         if(uint(this.CurrentPickRefType) == uint(this.PICK_TYPE_MAP_MARKER) && pa.bIsDiscovered !== true) { sub = "UNDISCOVERED"; }
+         else if(pa.sBioscanType != null && String(pa.sBioscanType).length > 0 && uint(this.CurrentPickRefType) != uint(this.PICK_TYPE_NPC)) { sub = this.hzsHostTr("$" + String(pa.sBioscanType)); }
+         if(sub.length > 0) { this.hzsHostLabel(p,sub,14,32,13,0x96A6AE); }
+         var h:Number = sub.length > 0 ? 56 : 40;
+         p.graphics.lineStyle(1,this.hzsHostAcc,0.7,true);
+         p.graphics.beginFill(0x0B1216,0.82);
+         p.graphics.drawRoundRect(0,0,w,h,10,10);
+         p.graphics.endFill();
+         p.graphics.lineStyle();
+         var cx:Number = this.stage.stageWidth * 0.5;
+         var cy:Number = this.stage.stageHeight * 0.5;
+         p.scaleX = p.scaleY = k;
+         p.x = Math.round(Math.max(8,cx - 370 * k));
+         p.y = Math.round(cy + 34 * k);
+         p.visible = true;
+      }
+      private function hzsHostPaintRange() : void
+      {
+         var p:Sprite = this.hzsHoverRng;
+         this.hzsHostClearSpr(p);
+         if(this.hzsHostDistN <= 0 || uint(this.CurrentPickRefType) == uint(this.PICK_TYPE_NONE) || this.hzsAim === false) { return; }
+         var txt:String = "RANGE " + this.hzsHostDistText(Number(this.hzsHostDistN)).toUpperCase();
+         var tf:TextField = this.hzsHostLabel(p,txt,10,4,13,0xC4D2D9);
+         var w:Number = tf.width + 20;
+         p.graphics.beginFill(0x0B1216,0.82);
+         p.graphics.drawRoundRect(0,0,w,24,8,8);
+         p.graphics.endFill();
+         var k:Number = HZS_LRG ? 1.07 : 1;
+         p.scaleX = p.scaleY = k;
+         p.x = Math.round(this.stage.stageWidth * 0.5 - w * k / 2);
+         p.y = Math.round(this.stage.stageHeight * 0.5 + 88 * k);
+         p.visible = true;
+      }
+      private function hzsHostPaintInfo() : void
+      {
+         var p:Sprite = this.hzsHoverInfo;
+         this.hzsHostClearSpr(p);
+         if(!this.hzsHostShowInfo || this.hzsAim === false) { return; }
+         var t:uint = uint(this.CurrentPickRefType);
+         if(t != uint(this.PICK_TYPE_FLORA) && t != uint(this.PICK_TYPE_FAUNA)) { return; }
+         var pa:Object = this.hzsHostPA;
+         if(pa == null || pa.bIsDiscovered !== true) { return; }
+         var y:Number = 12;
+         var who:String = pa.sName != null ? this.hzsHostTr(String(pa.sName)) : "";
+         if(who.length > 0) { this.hzsHostLabel(p,who,16,y,16,0xFFFFFF); y += 24; }
+         this.hzsHostLabel(p,"SCAN INFO",16,y,13,this.hzsHostAcc); y += 22;
+         if(pa.sTemperment != null && String(pa.sTemperment).length > 0) { this.hzsHostLabel(p,this.hzsHostTr(String(pa.sTemperment)),16,y,14,0xFFFFFF); y += 20; }
+         var det:Array = pa.PickRefDetailsA as Array;
+         if(det != null)
+         {
+            var i:int = 0;
+            while(i < det.length && i < 8)
+            {
+               var line:String = this.hzsHostTr(det[i] != null ? String(det[i]) : "");
+               if(line.length > 0 && line.charAt(0) != "$") { this.hzsHostLabel(p,line,16,y,14,0xFFFFFF); y += 18; }
+               i++;
+            }
+         }
+         if(pa.sHarvestableString != null && String(pa.sHarvestableString).length > 0 && String(pa.sHarvestableString).charAt(0) != "$")
+         {
+            this.hzsHostLabel(p,this.hzsHostTr(String(pa.sHarvestableString)),16,y,14,this.hzsHostAcc);
+            y += 20;
+         }
+         var h:Number = y + 10;
+         p.graphics.lineStyle(1,this.hzsHostAcc,0.55,true);
+         p.graphics.beginFill(0x0B1216,0.82);
+         p.graphics.drawRoundRect(0,0,340,h,10,10);
+         p.graphics.endFill();
+         p.graphics.lineStyle();
+         p.x = 40;
+         p.y = Math.round(this.stage.stageHeight - 40 - h - 220);
+         p.visible = true;
+      }
+      private function hzsHostPaintSocial() : void
+      {
+         var p:Sprite = this.hzsHoverSoc;
+         this.hzsHostClearSpr(p);
+         if(this.hzsAim === false) { return; }
+         if(!(this.bDoingSocialScan || uint(this.CurrentPickRefType) == uint(this.PICK_TYPE_NPC))) { return; }
+         var y:Number = 12;
+         var who:String = this.hzsHostPA != null && this.hzsHostPA.sName != null ? this.hzsHostTr(String(this.hzsHostPA.sName)) : "";
+         if(who.length > 0) { this.hzsHostLabel(p,who,16,y,16,0xFFFFFF); y += 24; }
+         try
+         {
+            if(this.hzsHostMD != null && this.hzsHostMD.aSocialSpells is Array)
+            {
+               for each(var o:Object in this.hzsHostMD.aSocialSpells)
+               {
+                  if(o == null || o.bVisible !== true) { continue; }
+                  this.hzsHostLabel(p,String(o.sName) + "  " + String(int(o.uPercentSuccess)) + "%",16,y,14,0xFFFFFF);
+                  y += 18;
+               }
+            }
+         }
+         catch(eS:Error) { }
+         if(this.bPickHasBounty)
+         {
+            var amt:String = this.hzsHostPA != null && this.hzsHostPA.uBountyAmount != undefined ? String(this.hzsHostPA.uBountyAmount) : "";
+            this.hzsHostLabel(p,(this.bPickBountyAccepted ? "BOUNTY ACCEPTED" : "BOUNTY") + (amt.length > 0 ? "  " + amt : ""),16,y,14,this.hzsHostAcc);
+            y += 20;
+         }
+         if(y <= 12) { return; }
+         var h:Number = y + 8;
+         p.graphics.lineStyle(1,this.hzsHostAcc,0.55,true);
+         p.graphics.beginFill(0x0B1216,0.82);
+         p.graphics.drawRoundRect(0,0,320,h,10,10);
+         p.graphics.endFill();
+         p.graphics.lineStyle();
+         p.x = Math.round(this.stage.stageWidth - 40 - 320);
+         p.y = Math.round(this.stage.stageHeight - 40 - h - 180);
+         p.visible = true;
       }
       // =================== end shared settings reader ===================

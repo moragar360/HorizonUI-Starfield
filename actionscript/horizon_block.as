@@ -36269,7 +36269,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          try { if(this.hzUM != null && String(this.hzUM).length > 0) { um = String(this.hzUM); } } catch(eM:Error) { }
          try { if(this.hzUKm != null && String(this.hzUKm).length > 0) { uk = String(this.hzUKm); } } catch(eK:Error) { }
          try { units = int(this.hzsC.ScanUnits); } catch(eU:Error) { units = 0; }
-         return String(this.hzsAccent()) + "\t" + face + "\t" + um + "\t" + uk + "\t" + String(units);
+         var showInfo:String = "1";
+         var showTags:String = "1";
+         try { showInfo = this.hzsOn("ScanShowInfo") ? "1" : "0"; } catch(eI:Error) { showInfo = "1"; }
+         try { showTags = this.hzsOn("ScanShowWorldTags") ? "1" : "0"; } catch(eT:Error) { showTags = "1"; }
+         return String(this.hzsAccent()) + "\t" + face + "\t" + um + "\t" + uk + "\t" + String(units) + "\t" + showInfo + "\t" + showTags;
       }
       // Purpose: apply one scanner-movie bridge pack. Compass and environment stay live on this HUD movie.
       // Monocle card lines are applied only when that line changed. Marker percents stay on
@@ -36397,6 +36401,37 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             return true;
          }
          catch(e:Error) { }
+         return false;
+      }
+      // Purpose: apply compact marker ranges for the Signals poll. Does not dirty cards.
+      // Inputs: "handle:meters;...". Outputs: true when the layer is open.
+      // Author: Moragar. Last modified: 2026-12-27.
+      public function hzHudScanRanges(s:String) : Boolean
+      {
+         try
+         {
+            if(!this.hzsScanOn) { return false; }
+            if(this.hzsFD == null || !(this.hzsFD.aScannableMarkers is Array) || s == null) { return true; }
+            var parts:Array = String(s).split(";");
+            var i:int = 0;
+            while(i < parts.length)
+            {
+               var bit:String = String(parts[i]);
+               var cut:int = bit.indexOf(":");
+               if(cut > 0)
+               {
+                  var hid:String = bit.substr(0,cut);
+                  var meters:int = int(bit.substr(cut + 1));
+                  for each(var o:Object in this.hzsFD.aScannableMarkers)
+                  {
+                     if(o != null && String(o.uiHandle) == hid) { o.uRangeM = meters; }
+                  }
+               }
+               i++;
+            }
+            return true;
+         }
+         catch(eR:Error) { }
          return false;
       }
       // Purpose: apply the whole-meter scan distance for the RANGE pill.
@@ -37041,6 +37076,11 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          // scanner is open, so a HUD marker sprite would stay glued to its last screen point.
          try { if(this.hzsP != null && this.hzsP.Marks != null) { this.hzsP.Marks.visible = false; } } catch(e4:Error) { }
          try { this.hzsDrawRet(); } catch(e5:Error) { }
+         // Hover tag, RANGE pill, scan-info card, and person strip are drawn on MonocleMenu.
+         try { if(this.hzsP != null && this.hzsP.Tag != null) { this.hzsP.Tag.visible = false; } } catch(eTg:Error) { }
+         try { if(this.hzsRetRP != null) { this.hzsRetRP.visible = false; } } catch(eRg:Error) { }
+         try { if(this.hzsP != null && this.hzsP.Info != null) { this.hzsP.Info.visible = false; } } catch(eIn:Error) { }
+         try { if(this.hzsP != null && this.hzsP.Social != null) { this.hzsP.Social.visible = false; } } catch(eSo:Error) { }
          if(now - this.hzsFlashT < 2100) { try { this.hzsDrawPanel("Bioscan"); this.hzsPlace(); } catch(e6:Error) { } }
          // v0.41.0 SHOW RESOURCES pulse (r2, NIT-5): redrawn at 10 Hz, plus once when it has faded out (the clear frame)
          if(now - this.hzs41PT < 1500 && (this.hzsFrame % 6 == 0 || (now - this.hzs41PT >= 900 && this.hzs41PEnd != this.hzs41PT)))
@@ -39510,7 +39550,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             else { rp.visible = false; }
          }
          p.visible = true;
-         // world tag
+         // World tag is drawn on MonocleMenu. Keep the HUD tag hidden so it cannot double.
+         if(tp != null) { tp.visible = false; }
          var tgk:String = base + "|" + ser;
          if(tgk == this.hzsRetTK) { return; }
          this.hzsRetTK = tgk;
@@ -39563,7 +39604,7 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          // bottom edge stays where a one-line tag ends and it never covers the card placed under it. The leader still
          // meets the tag (its point, 26 down from the one-line top, stays inside the card).
          tp.y = Math.round(tpy - Math.max(0,cardH - 52) * tk);
-         tp.visible = true;
+         tp.visible = false;   // drawn on MonocleMenu
       }
 
       // ---------------------------------------------------------------- POI markers in the world view
@@ -39696,7 +39737,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
       {
          for each(var n:String in ["Planet","Bioscan","Signals","Traits","Social","Mode","Hints","Info"])
          {
-            if(!ev && (n == "Bioscan" || n == "Info")) { continue; }   // Info follows the pick event (target change or scan complete), not the 6-frame poll
+            if(n == "Info" || n == "Social") { continue; }   // drawn on MonocleMenu so a HUD stall cannot freeze the hover card
+            if(!ev && n == "Bioscan") { continue; }
             if(n == "Planet")
             {
                if(!ev && this.hzsEnvFDrawn == this.hzsEnvFRev) { continue; }
@@ -40099,6 +40141,8 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzs37N.length > 0 && this.hzs37Step == 0) { this.hzs37Q = this.hzs37N; this.hzs37N = []; this.hzs37Begin(); }
       }
       // =================== end shared settings reader ===================
+
+
 
 
 

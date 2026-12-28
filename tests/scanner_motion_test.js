@@ -34,7 +34,9 @@ expect(/public function hzHudScanDist\(/.test(DRAW) && !/function hzHudScanMotio
 expect(/hzsHostDistRev/.test(DLL) && /hzHudScanDist/.test(DLL) && !/hzHudScanMotion/.test(DLL) && !/ScanHostMotionPush/.test(DLL), "the DLL copies RANGE distance and does not push marker motion");
 expect(!/this\.hzsDirty = true/.test(R.fnText(DRAW, "hzHudScanDist").body), "distance apply does not dirty the scanner");
 expect(!/ENTER_FRAME|setTimeout|setInterval/.test(R.fnText(DRAW, "hzHudScanDist").body), "distance apply adds no frame listener or timer");
-expect(!/iScanDistance/.test(R.fnText(HOST, "hzsHostFdSigOf").body) && !/fScreenXPct/.test(R.fnText(HOST, "hzsHostFdSigOf").body), "the content signature still ignores scan distance and marker screen percents");
+expect(!/iScanDistance/.test(R.fnText(HOST, "hzsHostFdSigOf").body) && !/fScreenXPct/.test(R.fnText(HOST, "hzsHostFdSigOf").body) && !/uRangeM/.test(R.fnText(HOST, "hzsHostFdSigOf").body), "the content signature still ignores scan distance, marker screen percents, and one-meter ranges");
+expect(/public function hzsHostRangeRev\(/.test(HOST) && /public function hzsHostRanges\(/.test(HOST) && /public function hzHudScanRanges\(/.test(DRAW), "the host answers compact marker ranges and the HUD applies them");
+expect(!/this\.hzsDirty = true/.test(R.fnText(DRAW, "hzHudScanRanges").body), "range apply does not dirty the scanner");
 expect(/hzsHostMarksI/.test(HOST) && /c !== this\.hzsHostMkI/.test(R.fnText(HOST, "hzsHideVanilla").body), "marker layers are named and skipped by the unnamed-clip hide");
 
 class Sprite {
@@ -57,9 +59,13 @@ function Point(x, y) { this.x = x || 0; this.y = y || 0; }
 		hzsHostFdSig: "",
 		hzsHostFD: null,
 		hzsHostCache: "old",
+		hzsHostRangeSig: "",
+		hzsHostRangeRevN: 0,
+		hzsHostRangeCache: null,
+		hzsHostRangeCacheRev: -1,
 		hzsHostBump() { this.hzsHostRevN++; this.hzsHostCache = null; },
 	});
-	for (const n of ["hzsHostOnFD", "hzsHostFdSigOf", "hzsHostDistSample", "hzsHostRev", "hzsHostDistRev", "hzsHostDist"]) R.bind(host, HOST, n);
+	for (const n of ["hzsHostOnFD", "hzsHostFdSigOf", "hzsHostDistSample", "hzsHostRangeSample", "hzsHostRev", "hzsHostDistRev", "hzsHostDist", "hzsHostRangeRev", "hzsHostRanges"]) R.bind(host, HOST, n);
 
 	const first = {
 		iScanDistance: 12,
@@ -76,8 +82,17 @@ function Point(x, y) { this.x = x || 0; this.y = y || 0; }
 	host.hzsHostOnFD({ data: turned });
 	expect(host.hzsHostRev() === contentRev, "a camera turn does not bump the content revision");
 	expect(host.hzsHostDist() === 18, "a walk updates RANGE distance without a content bump");
+	const rangeRev0 = host.hzsHostRangeRev();
+	const liveWalk = {
+		iScanDistance: 18,
+		aScannableMarkers: [{ uiHandle: 7, uRangeM: 43, bIsDiscovered: false, uCategory: 1, uType: 2, uLocationMarkerState: 0, fScreenXPct: 0.62, fScreenYPct: 0.31 }],
+	};
+	host.hzsHostOnFD({ data: liveWalk });
+	expect(host.hzsHostRev() === contentRev, "a one-meter marker range change does not bump the content revision");
+	expect(host.hzsHostRangeRev() === rangeRev0 + 1 && host.hzsHostRanges().indexOf("7:43") >= 0, "a one-meter marker range change bumps only the compact range snapshot");
 
 	const live = host.hzsHostFD;
+	live.aScannableMarkers[0].uRangeM = 42;
 	live.iScanDistance = 21;
 	live.aScannableMarkers[0].fScreenXPct = 0.71;
 	live.aScannableMarkers[0].fScreenYPct = 0.22;
@@ -101,7 +116,7 @@ function Point(x, y) { this.x = x || 0; this.y = y || 0; }
 	expect(hud.hzsDirty === false, "distance apply leaves hzsDirty false");
 	expect(Number(hud.hzsFD.iScanDistance) === 21, "distance apply updates RANGE");
 
-	for (const n of ["hzsHostDrawMarks", "hzsHostMkSlot", "hzsHostMkPaint", "hzsHostMkText", "hzsHostMkKind", "hzsHostDistText", "hzsHostFaceOf", "hzsHostFontOk", "hzsHostFontListed", "hzsHostFontDiag", "hzsHideVanilla", "hzsHostSetStyle", "hzsHostDiag"]) bindKeepNew(host, HOST, n);
+	for (const n of ["hzsHostDrawMarks", "hzsHostMkNew", "hzsHostMkSlot", "hzsHostMkPaint", "hzsHostMkText", "hzsHostMkKind", "hzsHostDistText", "hzsHostFaceOf", "hzsHostFontOk", "hzsHostFontListed", "hzsHostFontDiag", "hzsHideVanilla", "hzsHostSetStyle", "hzsHostDiag"]) bindKeepNew(host, HOST, n);
 	host.hzsHostFontOkMap = {};
 	host.flash = { text: { Font: { enumerateFonts: function () { return [{ fontName: "$MAIN_Font" }]; } } } };
 	host.hzsHostGameFont = function () { return "$MAIN_Font"; };
@@ -133,10 +148,7 @@ function Point(x, y) { this.x = x || 0; this.y = y || 0; }
 	host.HZS_HIDE = [];
 	host.hzsHostMkI = null;
 	host.hzsHostMkT = null;
-	host.hzsHostMkK = [];
-	host.hzsHostMkX = [];
-	host.hzsHostMkY = [];
-	host.hzsHostMkV = [];
+	host.hzsHostMkMap = {};
 	host.hzsHostMarksOn = true;
 	host.isMenuClosing = false;
 	host.hzsHostMoveN = 0;
@@ -173,6 +185,18 @@ function Point(x, y) { this.x = x || 0; this.y = y || 0; }
 	host.hzsHostDrawMarks();
 	expect(String(tf.text) === "43 m" && host.hzsHostMkT.getChildAt(0).getChildAt(0) === tf, "a whole-meter change updates the existing distance field");
 	expect(host.hzsHostRebuildN === rebuilds0 && hostSlot.graphics.clears === clears0, "a whole-meter change does not rebuild marker graphics");
+	live.aScannableMarkers = [
+		{ uiHandle: 7, uRangeM: 43, bIsDiscovered: false, uCategory: 1, uType: 2, uLocationMarkerState: 0, fScreenXPct: 0.33, fScreenYPct: 0.44 },
+		{ uiHandle: 8, uRangeM: 20, bIsDiscovered: true, uCategory: 1, uType: 2, uLocationMarkerState: 0, fScreenXPct: 0.55, fScreenYPct: 0.55 },
+	];
+	host.hzsHostDrawMarks();
+	const second = host.hzsHostMkMap["8"].si;
+	const rebuildsEdge = host.hzsHostRebuildN;
+	const clearsSecond = second.graphics.clears;
+	live.aScannableMarkers[0].fScreenXPct = 0.001;
+	live.aScannableMarkers[0].fScreenYPct = 0.001;
+	host.hzsHostDrawMarks();
+	expect(host.hzsHostMkMap["8"].si === second && second.graphics.clears === clearsSecond && host.hzsHostRebuildN === rebuildsEdge, "an edge skip does not reshuffle or rebuild the later marker");
 	host.hzsHostSetStyle("4182240\t$Horizon_Font\tm\tkm\t0");
 	host.hzsHostFontOkMap = { "$Horizon_Font": 0, "$MAIN_Font": 1 };
 	expect(host.hzsHostFaceOf() === "$MAIN_Font", "a HUD face that MonocleMenu cannot embed falls back to the vanilla scanner font");

@@ -399,9 +399,9 @@ if (OLD) {
 	const run = (ev) => { drawn.length = 0; h.hzsDrawAll(ev); return drawn.join(","); };
 	// Info is a real card. An event walk draws it. The 6-frame poll skips it,
 	// the same way it skips Bioscan, because it changes only when the pick changes.
-	const all = "Planet,Bioscan,Signals,Traits,Social,Mode,Hints,Info", polled = "Signals,Traits,Social,Mode,Hints";
-	expect(run(true) === all, "poll: an event walk draws every card");
-	expect(run(false) === polled, "poll: the 6-frame poll without events skips planet, bioscan, and the scanned-info card");
+	const all = "Planet,Bioscan,Signals,Traits,Mode,Hints", polled = "Signals,Traits,Mode,Hints";
+	expect(run(true) === all, "poll: an event walk draws every HUD card and leaves hover Info and Social on MonocleMenu");
+	expect(run(false) === polled, "poll: the 6-frame poll without events skips planet, bioscan, and the hover cards");
 	h.hzsEnvFRev++;
 	expect(run(false) === "Planet," + polled && run(false) === polled, "poll: new frequent env data (local time) redraws the planet card once");
 	expect(run() === all, "poll: hzsDrawAll() without an argument is the full walk (other callers)");
