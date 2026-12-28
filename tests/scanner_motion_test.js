@@ -45,6 +45,7 @@ class Sprite {
 	addChild(c) { this.kids.push(c); c.parent = this; return c; }
 	getChildAt(i) { return this.kids[i]; }
 	removeChildAt(i) { return this.kids.splice(i, 1)[0]; }
+	removeChild(c) { const i = this.kids.indexOf(c); if (i >= 0) this.kids.splice(i, 1); c.parent = null; return c; }
 }
 function TextField() { this.width = 24; this.text = ""; this.textWidth = 30; this.textHeight = 16; this.mouseEnabled = true; this.selectable = true; this.embedFonts = false; this.setTextFormat = function () {}; }
 function TextFormat(font, size, color) { this.font = font; this.size = size; this.color = color; }
@@ -64,8 +65,12 @@ function Point(x, y) { this.x = x || 0; this.y = y || 0; }
 		hzsHostRangeCache: null,
 		hzsHostRangeCacheRev: -1,
 		hzsHostBump() { this.hzsHostRevN++; this.hzsHostCache = null; },
+		CurrentPickRefType: 1,
+		PICK_TYPE_NPC: 4,
+		aimN: 0,
+		hzsHostAimApply() { this.aimN++; },
 	});
-	for (const n of ["hzsHostOnFD", "hzsHostFdSigOf", "hzsHostDistSample", "hzsHostRangeSample", "hzsHostRev", "hzsHostDistRev", "hzsHostDist", "hzsHostRangeRev", "hzsHostRanges"]) R.bind(host, HOST, n);
+	for (const n of ["hzsHostOnFD", "hzsHostFdSigOf", "hzsHostDistSample", "hzsHostRangeSample", "hzsHostMkKey", "hzsHostRev", "hzsHostDistRev", "hzsHostDist", "hzsHostRangeRev", "hzsHostRanges"]) R.bind(host, HOST, n);
 
 	const first = {
 		iScanDistance: 12,
@@ -90,6 +95,19 @@ function Point(x, y) { this.x = x || 0; this.y = y || 0; }
 	host.hzsHostOnFD({ data: liveWalk });
 	expect(host.hzsHostRev() === contentRev, "a one-meter marker range change does not bump the content revision");
 	expect(host.hzsHostRangeRev() === rangeRev0 + 1 && host.hzsHostRanges().indexOf("7:43") >= 0, "a one-meter marker range change bumps only the compact range snapshot");
+	host.hzsHostFD = {
+		iScanDistance: 21,
+		aScannableMarkers: [
+			{ uiHandle: 0, uRangeM: 11, bIsDiscovered: true, uCategory: 1, uType: 2, uLocationMarkerState: 0, fScreenXPct: 0.4, fScreenYPct: 0.5 },
+			{ uiHandle: 7, uRangeM: 22, bIsDiscovered: true, uCategory: 1, uType: 2, uLocationMarkerState: 0, fScreenXPct: 0.5, fScreenYPct: 0.5 },
+			{ uiHandle: 7, uRangeM: 33, bIsDiscovered: true, uCategory: 1, uType: 2, uLocationMarkerState: 0, fScreenXPct: 0.6, fScreenYPct: 0.5 },
+		],
+	};
+	host.hzsHostRangeSample();
+	const keyed = host.hzsHostRanges();
+	expect(keyed.indexOf("fb_0:11") >= 0 && keyed.indexOf("7:22") >= 0 && keyed.indexOf("7#1:33") >= 0, "missing and duplicate uiHandle values get distinct range keys");
+	host.hzsHostFD = liveWalk;
+	host.hzsHostRangeSample();
 
 	const live = host.hzsHostFD;
 	live.aScannableMarkers[0].uRangeM = 42;
@@ -100,6 +118,10 @@ function Point(x, y) { this.x = x || 0; this.y = y || 0; }
 	host.hzsHostDistSample();
 	expect(host.hzsHostRev() === contentBeforeLive, "a live percent change without a new freq event does not bump the content revision");
 	expect(host.hzsHostDist() === 21, "a live distance change updates RANGE without a content bump");
+	host.CurrentPickRefType = 4;
+	live.iScanDistance = 22;
+	host.hzsHostDistSample();
+	expect(host.aimN === 1 && host.hzsHostDist() === 22, "an NPC distance change re-evaluates body aim");
 
 	const hud = R.baseHost({
 		hzsScanOn: true,
@@ -112,11 +134,19 @@ function Point(x, y) { this.x = x || 0; this.y = y || 0; }
 		hzsAimApply() {},
 	});
 	bindKeepNew(hud, DRAW, "hzHudScanDist");
+	bindKeepNew(hud, DRAW, "hzHudScanRanges");
+	bindKeepNew(hud, DRAW, "hzsHudMkKey");
 	expect(hud.hzHudScanDist(21) === true, "the open layer accepts the RANGE distance");
+	hud.hzsFD.aScannableMarkers = [
+		{ uiHandle: 0, uRangeM: 1 },
+		{ uiHandle: 7, uRangeM: 2 },
+		{ uiHandle: 7, uRangeM: 3 },
+	];
+	expect(hud.hzHudScanRanges("fb_0:11;7:22;7#1:33;") === true && hud.hzsFD.aScannableMarkers[0].uRangeM === 11 && hud.hzsFD.aScannableMarkers[1].uRangeM === 22 && hud.hzsFD.aScannableMarkers[2].uRangeM === 33, "HUD range apply uses the same missing and duplicate handle keys");
 	expect(hud.hzsDirty === false, "distance apply leaves hzsDirty false");
 	expect(Number(hud.hzsFD.iScanDistance) === 21, "distance apply updates RANGE");
 
-	for (const n of ["hzsHostDrawMarks", "hzsHostMkNew", "hzsHostMkSlot", "hzsHostMkPaint", "hzsHostMkText", "hzsHostMkKind", "hzsHostDistText", "hzsHostFaceOf", "hzsHostFontOk", "hzsHostFontListed", "hzsHostFontDiag", "hzsHideVanilla", "hzsHostSetStyle", "hzsHostDiag"]) bindKeepNew(host, HOST, n);
+	for (const n of ["hzsHostDrawMarks", "hzsHostMkKey", "hzsHostMkDrop", "hzsHostMkNew", "hzsHostMkSlot", "hzsHostMkPaint", "hzsHostMkText", "hzsHostMkKind", "hzsHostDistText", "hzsHostFaceOf", "hzsHostFontOk", "hzsHostFontListed", "hzsHostFontDiag", "hzsHideVanilla", "hzsHostSetStyle", "hzsHostDiag"]) bindKeepNew(host, HOST, n);
 	host.hzsHostFontOkMap = {};
 	host.flash = { text: { Font: { enumerateFonts: function () { return [{ fontName: "$MAIN_Font" }]; } } } };
 	host.hzsHostGameFont = function () { return "$MAIN_Font"; };
@@ -197,7 +227,12 @@ function Point(x, y) { this.x = x || 0; this.y = y || 0; }
 	live.aScannableMarkers[0].fScreenYPct = 0.001;
 	host.hzsHostDrawMarks();
 	expect(host.hzsHostMkMap["8"].si === second && second.graphics.clears === clearsSecond && host.hzsHostRebuildN === rebuildsEdge, "an edge skip does not reshuffle or rebuild the later marker");
+	const keptSlot = host.hzsHostMkMap["8"].si;
+	const kidsBeforeStyle = host.hzsHostMkI.numChildren;
 	host.hzsHostSetStyle("4182240\t$Horizon_Font\tm\tkm\t0");
+	expect(host.hzsHostMkMap["8"].si === keptSlot && host.hzsHostMkMap["8"].key == null && host.hzsHostMkI.numChildren === kidsBeforeStyle, "a style change reuses marker sprites and does not orphan them");
+	host.hzsHostDrawMarks();
+	expect(host.hzsHostMkMap["8"].si === keptSlot && host.hzsHostMkI.getChildAt(host.hzsHostMkI.numChildren - 1) === keptSlot, "the next draw repaints the reused marker sprite");
 	host.hzsHostFontOkMap = { "$Horizon_Font": 0, "$MAIN_Font": 1 };
 	expect(host.hzsHostFaceOf() === "$MAIN_Font", "a HUD face that MonocleMenu cannot embed falls back to the vanilla scanner font");
 	expect(host.hzsHostFontDiag().indexOf("$MAIN_Font,1,1,$Horizon_Font,0") === 0, "the font diagnostic records the chosen face, enumerateFonts hit, and embedFonts");

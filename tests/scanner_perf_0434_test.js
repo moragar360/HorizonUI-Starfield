@@ -347,8 +347,8 @@ function both(fn, steps, label, skip) {
 		{ name: "no range", set: (h) => { h.hzsFD = { iScanDistance: 0 }; h.__tag = T("Ruins", "", "", "DEAD", "", 0x96A6AE); } },
 		{ name: "font arrived + range", set: (h) => { h.hzsFontLib = 2; h.hzsFace = (w) => "$Horizon_Font_Alt" + w; h.hzsFD = { iScanDistance: 40 }; } },
 	];
-	// world tags wrap (look change vs 3ee48a4); identity is not required for Tag. Reticle and range still match.
-	both("hzsDrawRet", steps, "reticle, range and tag", ["Tag"]);
+	// Hover tag, RANGE pill, and leader are drawn on MonocleMenu. HUD keeps the corner frame.
+	both("hzsDrawRet", steps, "reticle, range and tag", ["Tag", "Ret"]);
 }
 
 // ---------------------------------------------------------------- 7. Social card vs 3ee48a4
@@ -441,7 +441,7 @@ if (OLD) {
 {
 	const fns = [...AS.matchAll(/private function (\w+)\(/g)].map((m) => m[1]);
 	const adders = fns.filter((n) => /\.addChild(At)?\(/.test(fnText(AS, n).body));
-	expect(same(adders.sort(), ["hzsDrawMarks", "hzsDrawRet", "hzsInit", "hzsMkSlot", "hzsT"].sort()), "pool: only hzsT adds children to panels, the compass, the pill and the tag (" + adders.join(", ") + ")");
+	expect(same(adders.sort(), ["hzsDrawMarks", "hzsInit", "hzsMkSlot", "hzsT"].sort()), "pool: only hzsT adds children to panels, the compass, the pill and the tag (" + adders.join(", ") + ")");
 	const removers = fns.filter((n) => /\.removeChild(At)?\(/.test(fnText(AS, n).body));
 	expect(same(removers.sort(), ["hzsClr", "hzsMeasSpr", "hzsT", "hzsTPEnd"].sort()), "pool: only hzsT, hzsTPEnd, hzsClr, and the reused measure sprite remove children (" + removers.join(", ") + ")");
 	const movers = fns.filter((n) => /\.(setChildIndex|swapChildren|swapChildrenAt)\(/.test(fnText(AS, n).body));

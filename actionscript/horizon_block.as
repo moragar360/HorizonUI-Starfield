@@ -36273,7 +36273,30 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          var showTags:String = "1";
          try { showInfo = this.hzsOn("ScanShowInfo") ? "1" : "0"; } catch(eI:Error) { showInfo = "1"; }
          try { showTags = this.hzsOn("ScanShowWorldTags") ? "1" : "0"; } catch(eT:Error) { showTags = "1"; }
-         return String(this.hzsAccent()) + "\t" + face + "\t" + um + "\t" + uk + "\t" + String(units) + "\t" + showInfo + "\t" + showTags;
+         var infoX:String = "-1";
+         var infoY:String = "-1";
+         var socX:String = "-1";
+         var socY:String = "-1";
+         var infoK:Number = 1;
+         var socK:Number = 1;
+         var margin:Number = 40;
+         try { if(this.hzsC.ScanInfoX != null) { infoX = String(this.hzsC.ScanInfoX); } } catch(eIX:Error) { infoX = "-1"; }
+         try { if(this.hzsC.ScanInfoY != null) { infoY = String(this.hzsC.ScanInfoY); } } catch(eIY:Error) { infoY = "-1"; }
+         try { infoK = this.hzsK("Info"); } catch(eIK:Error) { infoK = 1; }
+         try { socX = String(this.hzsC.ScanSocialX); if(socX == "-1") { socX = String(this.hzsC.ScanTraitsX); } } catch(eSX:Error) { socX = "-1"; }
+         try { socY = String(this.hzsC.ScanSocialY); if(socY == "-1") { socY = String(this.hzsC.ScanTraitsY); } } catch(eSY:Error) { socY = "-1"; }
+         try { socK = this.hzsK("Social"); } catch(eSK:Error) { socK = 1; }
+         try { margin = this.hzsMargin(); } catch(eMg:Error) { margin = 40; }
+         return String(this.hzsAccent()) + "\t" + face + "\t" + um + "\t" + uk + "\t" + String(units) + "\t" + showInfo + "\t" + showTags + "\t" + infoX + "\t" + infoY + "\t" + String(infoK) + "\t" + socX + "\t" + socY + "\t" + String(socK) + "\t" + String(margin) + "\t" + this.hzsHostLab("SCAN INFO") + "\t" + this.hzsHostLab("BOUNTY") + "\t" + this.hzsHostLab("BOUNTY ACCEPTED") + "\t" + this.hzsHostLab("SIGNAL") + "\t" + this.hzsHostLab("UNDISCOVERED") + "\t" + this.hzsHostLab("RANGE");
+      }
+      // Purpose: one localized hover label with tabs removed so the style string stays split-safe.
+      // Inputs: an English Horizon label. Outputs: the cased translation. Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostLab(s:String) : String
+      {
+         var t:String = s;
+         try { t = this.hzsCs(s); } catch(eL:Error) { t = s; }
+         if(t == null) { t = s; }
+         return String(t).split("\t").join(" ").split("\n").join(" ").split("\r").join(" ");
       }
       // Purpose: apply one scanner-movie bridge pack. Compass and environment stay live on this HUD movie.
       // Monocle card lines are applied only when that line changed. Marker percents stay on
@@ -36413,26 +36436,43 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
             if(!this.hzsScanOn) { return false; }
             if(this.hzsFD == null || !(this.hzsFD.aScannableMarkers is Array) || s == null) { return true; }
             var parts:Array = String(s).split(";");
+            var got:Object = {};
             var i:int = 0;
             while(i < parts.length)
             {
                var bit:String = String(parts[i]);
                var cut:int = bit.indexOf(":");
-               if(cut > 0)
-               {
-                  var hid:String = bit.substr(0,cut);
-                  var meters:int = int(bit.substr(cut + 1));
-                  for each(var o:Object in this.hzsFD.aScannableMarkers)
-                  {
-                     if(o != null && String(o.uiHandle) == hid) { o.uRangeM = meters; }
-                  }
-               }
+               if(cut > 0) { got[bit.substr(0,cut)] = int(bit.substr(cut + 1)); }
                i++;
+            }
+            var occ:Object = {};
+            var mi:int = 0;
+            while(mi < this.hzsFD.aScannableMarkers.length)
+            {
+               var o:Object = this.hzsFD.aScannableMarkers[mi] as Object;
+               if(o != null)
+               {
+                  var hid:String = this.hzsHudMkKey(o,mi,occ);
+                  if(got[hid] != undefined) { o.uRangeM = int(got[hid]); }
+               }
+               mi++;
             }
             return true;
          }
          catch(eR:Error) { }
          return false;
+      }
+      // Purpose: same marker key as MonocleMenu, so a missing or duplicate uiHandle cannot overwrite another range.
+      // Inputs: one marker, its array index, and the occurrence map. Outputs: the slot key.
+      // Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHudMkKey(o:Object, i:int, occ:Object) : String
+      {
+         var raw:String = "";
+         if(o != null && o.uiHandle != undefined && o.uiHandle != null) { raw = String(o.uiHandle); }
+         if(raw.length == 0 || raw == "0" || raw == "undefined" || raw == "null" || raw == "NaN") { raw = "fb_" + String(i); }
+         var n:int = occ[raw] != null ? int(occ[raw]) : 0;
+         occ[raw] = n + 1;
+         return n == 0 ? raw : raw + "#" + String(n);
       }
       // Purpose: apply the whole-meter scan distance for the RANGE pill.
       // POI markers are drawn on MonocleMenu, so this does not move marker sprites
@@ -39519,39 +39559,14 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
                g.lineStyle(1.6,0xFFFFFF,1,true); g.moveTo(c.x + d[0] * 0.45 * k,c.y + d[1] * 0.45 * k); g.lineTo(c.x + d[0] * k,c.y + d[1] * k); g.lineStyle();
             }
             g.beginFill(0xFFFFFF,1); g.drawCircle(c.x,c.y,1.6); g.endFill();
-            // leader from the tag to the reticle ring (the tag's own spot: tpx / tpy, the same formula as the tag below)
-            if(tag != null)
-            {
-               g.lineStyle(1.4,tc,200 / 255,true);
-               g.moveTo(tpx + tw * tk + 2,tpy + 26 * tk); g.lineTo(c.x - 44 * k,c.y + 18 * k);
-               g.lineStyle();
-            }
+            // The world tag and its leader are drawn on MonocleMenu.
          }
-         var rk:String = base + "|" + rng;
-         if(rk != this.hzsRetRK)
-         {
-            this.hzsRetRK = rk;
-            var rp:Sprite = this.hzsRetRP;
-            if(rp == null) { rp = this.hzsRetRP = new Sprite(); rp.mouseEnabled = false; rp.mouseChildren = false; }
-            if(rp.parent !== p) { p.addChild(rp); }
-            if(rng.length > 0)
-            {
-               this.hzsTPBegin(rp);
-               var rt:TextField = this.hzsT(rp,rng,0,14,13,HZS_LABEL,"sb",0.06,"c");   // measured on itself (was a probe copy)
-               var w:Number = this.hzsTw(rt) + 28;
-               this.hzsCard(rp.graphics,w,28,HZS_R_STRIP,-1);
-               rt.x = Math.round(w / 2 - this.hzsTw(rt) / 2 - 2);   // = hzsT(rp, rng, w / 2, ..., "c")
-               this.hzsTPEnd();
-               rp.scaleX = rp.scaleY = k;
-               rp.x = Math.round(c.x - w * k / 2);
-               rp.y = Math.round(c.y + 88 * k);
-               rp.visible = true;
-            }
-            else { rp.visible = false; }
-         }
+         // RANGE pill is drawn on MonocleMenu. Do not allocate or repaint the hidden HUD pill.
+         if(this.hzsRetRP != null) { this.hzsRetRP.visible = false; }
          p.visible = true;
-         // World tag is drawn on MonocleMenu. Keep the HUD tag hidden so it cannot double.
+         // World tag is drawn on MonocleMenu. Keep the HUD tag hidden and do not repaint it.
          if(tp != null) { tp.visible = false; }
+         return;
          var tgk:String = base + "|" + ser;
          if(tgk == this.hzsRetTK) { return; }
          this.hzsRetTK = tgk;
@@ -40141,6 +40156,10 @@ private var hzSetFocus:int = 0;   // 0 list, 1 sidebar, 2 search, 3 dropdown, 4 
          if(this.hzs37N.length > 0 && this.hzs37Step == 0) { this.hzs37Q = this.hzs37N; this.hzs37N = []; this.hzs37Begin(); }
       }
       // =================== end shared settings reader ===================
+
+
+
+
 
 
 

@@ -1360,6 +1360,20 @@ package
       private var hzsHostRangeCacheRev:int = -1;
       private var hzsHostShowInfo:Boolean = true;
       private var hzsHostShowTags:Boolean = true;
+      private var hzsHostInfoX:String = "-1";
+      private var hzsHostInfoY:String = "-1";
+      private var hzsHostInfoK:Number = 1;
+      private var hzsHostSocX:String = "-1";
+      private var hzsHostSocY:String = "-1";
+      private var hzsHostSocK:Number = 1;
+      private var hzsHostMargin:Number = 40;
+      private var hzsHostLabInfo:String = "SCAN INFO";
+      private var hzsHostLabBounty:String = "BOUNTY";
+      private var hzsHostLabBountyOn:String = "BOUNTY ACCEPTED";
+      private var hzsHostLabSignal:String = "SIGNAL";
+      private var hzsHostLabUndisc:String = "UNDISCOVERED";
+      private var hzsHostLabRange:String = "RANGE";
+      private var hzsHostTrTf:TextField = null;
       private var hzsHoverL:Sprite = null;
       private var hzsHoverTag:Sprite = null;
       private var hzsHoverRng:Sprite = null;
@@ -1440,7 +1454,13 @@ package
       {
          var d:Object = this.hzsHostFD;
          var n:int = d != null && d.iScanDistance != undefined ? int(d.iScanDistance) : -1;
-         if(n != this.hzsHostDistN) { this.hzsHostDistN = n; this.hzsHostDistRevN++; }
+         if(n != this.hzsHostDistN)
+         {
+            this.hzsHostDistN = n;
+            this.hzsHostDistRevN++;
+            // Walking toward or away from a person changes the body aim span.
+            if(uint(this.CurrentPickRefType) == uint(this.PICK_TYPE_NPC)) { this.hzsHostAimApply(); }
+         }
       }
       // Purpose: read the live MonocleMenuFreqData payload. Watch() reuses that same object,
       // and FromClientDataEvent.data returns it. 0.43.4 stored e.data and drew from it every frame.
@@ -1478,7 +1498,8 @@ package
       // The scanner movie does not read settings. It probes the face on this movie
       // before drawing distance text. The DLL copies this once from HUD AdvanceFrame,
       // then only again when the style string changes.
-      // Inputs: "accent\tface\tm\tkm\tunits". Outputs: marker style for the next icon paint.
+      // Inputs: accent, face, units, show flags, card layout, and localized hover labels.
+      // Outputs: marker style for the next icon paint. Existing marker sprites are reused.
       // Author: Moragar. Last modified: 2026-12-27.
       public function hzsHostSetStyle(s:String) : void
       {
@@ -1492,7 +1513,23 @@ package
          var units:int = int(p[4]);
          var showInfo:Boolean = p.length < 6 || String(p[5]) != "0";
          var showTags:Boolean = p.length < 7 || String(p[6]) != "0";
-         if(acc == this.hzsHostAcc && face == this.hzsHostFace && um == this.hzsHostUnitM && uk == this.hzsHostUnitKm && units == this.hzsHostUnits && showInfo == this.hzsHostShowInfo && showTags == this.hzsHostShowTags) { return; }
+         var infoX:String = p.length > 7 ? String(p[7]) : "-1";
+         var infoY:String = p.length > 8 ? String(p[8]) : "-1";
+         var infoK:Number = p.length > 9 ? Number(p[9]) : 1;
+         var socX:String = p.length > 10 ? String(p[10]) : "-1";
+         var socY:String = p.length > 11 ? String(p[11]) : "-1";
+         var socK:Number = p.length > 12 ? Number(p[12]) : 1;
+         var margin:Number = p.length > 13 ? Number(p[13]) : 40;
+         var labInfo:String = p.length > 14 && String(p[14]).length > 0 ? String(p[14]) : "SCAN INFO";
+         var labBounty:String = p.length > 15 && String(p[15]).length > 0 ? String(p[15]) : "BOUNTY";
+         var labBountyOn:String = p.length > 16 && String(p[16]).length > 0 ? String(p[16]) : "BOUNTY ACCEPTED";
+         var labSignal:String = p.length > 17 && String(p[17]).length > 0 ? String(p[17]) : "SIGNAL";
+         var labUndisc:String = p.length > 18 && String(p[18]).length > 0 ? String(p[18]) : "UNDISCOVERED";
+         var labRange:String = p.length > 19 && String(p[19]).length > 0 ? String(p[19]) : "RANGE";
+         if(isNaN(infoK) || infoK <= 0) { infoK = 1; }
+         if(isNaN(socK) || socK <= 0) { socK = 1; }
+         if(isNaN(margin) || margin < 0) { margin = 40; }
+         if(acc == this.hzsHostAcc && face == this.hzsHostFace && um == this.hzsHostUnitM && uk == this.hzsHostUnitKm && units == this.hzsHostUnits && showInfo == this.hzsHostShowInfo && showTags == this.hzsHostShowTags && infoX == this.hzsHostInfoX && infoY == this.hzsHostInfoY && infoK == this.hzsHostInfoK && socX == this.hzsHostSocX && socY == this.hzsHostSocY && socK == this.hzsHostSocK && margin == this.hzsHostMargin && labInfo == this.hzsHostLabInfo && labBounty == this.hzsHostLabBounty && labBountyOn == this.hzsHostLabBountyOn && labSignal == this.hzsHostLabSignal && labUndisc == this.hzsHostLabUndisc && labRange == this.hzsHostLabRange) { return; }
          this.hzsHostAcc = acc;
          this.hzsHostFace = face.length > 0 ? face : null;
          this.hzsHostUnitM = um.length > 0 ? um : "m";
@@ -1500,7 +1537,25 @@ package
          this.hzsHostUnits = units;
          this.hzsHostShowInfo = showInfo;
          this.hzsHostShowTags = showTags;
-         this.hzsHostMkMap = {};
+         this.hzsHostInfoX = infoX;
+         this.hzsHostInfoY = infoY;
+         this.hzsHostInfoK = infoK;
+         this.hzsHostSocX = socX;
+         this.hzsHostSocY = socY;
+         this.hzsHostSocK = socK;
+         this.hzsHostMargin = margin;
+         this.hzsHostLabInfo = labInfo;
+         this.hzsHostLabBounty = labBounty;
+         this.hzsHostLabBountyOn = labBountyOn;
+         this.hzsHostLabSignal = labSignal;
+         this.hzsHostLabUndisc = labUndisc;
+         this.hzsHostLabRange = labRange;
+         // Keep the sprites. A cleared map would orphan them on the display list.
+         for(var hk:String in this.hzsHostMkMap)
+         {
+            var slot:Object = this.hzsHostMkMap[hk];
+            if(slot != null) { slot.key = null; }
+         }
          this.hzsHostFontOkMap = {};
          this.hzsHoverSig = "";
       }
@@ -1609,10 +1664,13 @@ package
          var s:String = "";
          if(d != null && d.aScannableMarkers is Array)
          {
-            for each(var o:Object in d.aScannableMarkers)
+            var occ:Object = {};
+            var i:int = 0;
+            while(i < d.aScannableMarkers.length)
             {
-               if(o == null) { continue; }
-               s += String(o.uiHandle) + ":" + String(int(o.uRangeM)) + ";";
+               var o:Object = d.aScannableMarkers[i] as Object;
+               if(o != null) { s += this.hzsHostMkKey(o,i,occ) + ":" + String(int(o.uRangeM)) + ";"; }
+               i++;
             }
          }
          if(s != this.hzsHostRangeSig)
@@ -1735,6 +1793,7 @@ package
          {
             if(this.hzsHostMkI != null && this.hzsHostMkI.visible) { this.hzsHostMkI.visible = false; }
             if(this.hzsHostMkT != null && this.hzsHostMkT.visible) { this.hzsHostMkT.visible = false; }
+            if(this.isMenuClosing === true) { this.hzsHostMkDrop(true); }
             return;
          }
          if(this.hzsHostMkI == null || this.hzsHostMkI.parent !== this)
@@ -1760,11 +1819,16 @@ package
          try { hold = this.ScanMapMarkerHolder_mc as DisplayObject; } catch(eH:Error) { hold = null; }
          if(this.hzsHostPt == null) { this.hzsHostPt = new Point(); }
          var seenH:Object = {};
+         var occ:Object = {};
          var d:Object = this.hzsHostFD;
          if(d != null && d.aScannableMarkers is Array)
          {
-            for each(var o:Object in d.aScannableMarkers)
+            var mi:int = 0;
+            while(mi < d.aScannableMarkers.length)
             {
+               var o:Object = d.aScannableMarkers[mi] as Object;
+               var slotKey:String = o != null ? this.hzsHostMkKey(o,mi,occ) : "";
+               mi++;
                if(o == null) { continue; }
                var fx:Number = Number(o.fScreenXPct);
                var fy:Number = Number(o.fScreenYPct);
@@ -1777,7 +1841,7 @@ package
                if(px < 24 || px > this.stage.stageWidth - 24 || py < 24 || py > this.stage.stageHeight - 24) { continue; }
                if(this.hzsHostXMin < 0 || px < this.hzsHostXMin) { this.hzsHostXMin = px; }
                if(px > this.hzsHostXMax) { this.hzsHostXMax = px; }
-               var hid:String = String(o.uiHandle);
+               var hid:String = slotKey;
                seenH[hid] = 1;
                var slot:Object = this.hzsHostMkMap[hid];
                if(slot == null)
@@ -1818,8 +1882,10 @@ package
                }
             }
          }
+         var kept:int = 0;
          for(var hk:String in this.hzsHostMkMap)
          {
+            kept++;
             if(seenH[hk] == 1) { continue; }
             var gone:Object = this.hzsHostMkMap[hk];
             if(gone != null && gone.on === true)
@@ -1828,6 +1894,44 @@ package
                (gone.sx as Sprite).visible = false;
                gone.on = false;
             }
+         }
+         if(kept > 64) { this.hzsHostMkDrop(false); }
+      }
+      // Purpose: stable marker key shared with the compact range snapshot.
+      // Missing, zero, or duplicate uiHandle values get a unique key for this frame.
+      // Inputs: one marker, its array index, and the occurrence map for this walk.
+      // Outputs: the slot key. Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostMkKey(o:Object, i:int, occ:Object) : String
+      {
+         var raw:String = "";
+         if(o != null && o.uiHandle != undefined && o.uiHandle != null) { raw = String(o.uiHandle); }
+         if(raw.length == 0 || raw == "0" || raw == "undefined" || raw == "null" || raw == "NaN") { raw = "fb_" + String(i); }
+         var n:int = occ[raw] != null ? int(occ[raw]) : 0;
+         occ[raw] = n + 1;
+         return n == 0 ? raw : raw + "#" + String(n);
+      }
+      // Purpose: drop marker sprites that are no longer on screen.
+      // Inputs: all true drops every slot, used when the scanner closes. Otherwise only unseen slots, and only past the cap.
+      // Outputs: a smaller hzsHostMkMap. Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostMkDrop(all:Boolean) : void
+      {
+         var drop:Array = [];
+         for(var hk:String in this.hzsHostMkMap)
+         {
+            var slot:Object = this.hzsHostMkMap[hk];
+            if(slot == null || all || slot.on !== true) { drop.push(hk); }
+         }
+         var i:int = 0;
+         while(i < drop.length)
+         {
+            var gone:Object = this.hzsHostMkMap[drop[i]];
+            if(gone != null)
+            {
+               try { if(gone.si != null && gone.si.parent != null) { gone.si.parent.removeChild(gone.si); } } catch(eI:Error) { }
+               try { if(gone.sx != null && gone.sx.parent != null) { gone.sx.parent.removeChild(gone.sx); } } catch(eT:Error) { }
+            }
+            delete this.hzsHostMkMap[drop[i]];
+            i++;
          }
       }
       private function hzsHostMkNew(layer:Sprite) : Sprite
@@ -2280,14 +2384,17 @@ package
          this.hzsHostPaintRange();
          this.hzsHostPaintInfo();
          this.hzsHostPaintSocial();
+         this.hzsHostPaintLeader();
       }
       private function hzsHostHoverSig() : String
       {
          var pa:Object = this.hzsHostPA;
          var pd:Object = this.hzsHostPD;
          var s:String = (this.hzsAim ? "1" : "0") + "|" + (this.hzsHostShowTags ? "1" : "0") + "|" + (this.hzsHostShowInfo ? "1" : "0") + "|" + String(this.hzsHostAcc) + "|" + this.hzsHostFaceOf() + "|" + String(this.hzsHostDistN);
-         s += "|" + uint(this.CurrentPickRefType) + "|" + (this.bDoingSocialScan ? "1" : "0") + "|" + (this.bPickHasBounty ? "1" : "0");
-         if(pa != null) { s += "|" + String(pa.uFormID) + "," + String(pa.uHandle) + "," + String(pa.uPickRefType) + "," + String(pa.sName) + "," + String(pa.bIsDiscovered); }
+         s += "|" + uint(this.CurrentPickRefType) + "|" + (this.bDoingSocialScan ? "1" : "0") + "|" + (this.bPickHasBounty ? "1" : "0") + "|" + (this.bPickBountyAccepted ? "1" : "0");
+         s += "|" + this.hzsHostInfoX + "," + this.hzsHostInfoY + "," + String(this.hzsHostInfoK) + "," + this.hzsHostSocX + "," + this.hzsHostSocY + "," + String(this.hzsHostSocK);
+         s += "|" + this.hzsHostLabInfo + "|" + this.hzsHostLabBounty + "|" + this.hzsHostLabBountyOn + "|" + this.hzsHostLabSignal + "|" + this.hzsHostLabUndisc + "|" + this.hzsHostLabRange;
+         if(pa != null) { s += "|" + String(pa.uFormID) + "," + String(pa.uHandle) + "," + String(pa.uPickRefType) + "," + String(pa.sName) + "," + String(pa.bIsDiscovered) + "," + String(pa.uBountyAmount); }
          if(pd != null) { s += "|" + String(pd.uFormID) + "," + String(pd.uHandle) + "," + String(pd.uPickRefType); }
          return s;
       }
@@ -2394,8 +2501,70 @@ package
          if(s == null) { return ""; }
          var t:String = String(s);
          if(t.length == 0 || t.charCodeAt(0) != 36) { return t; }
-         try { var f:TextField = new TextField(); GlobalFunc.SetText(f,t); if(f.text != null && f.text.length > 0 && f.text.charCodeAt(0) != 36) { return f.text; } } catch(e:Error) { }
+         try
+         {
+            if(this.hzsHostTrTf == null) { this.hzsHostTrTf = new TextField(); }
+            GlobalFunc.SetText(this.hzsHostTrTf,t);
+            if(this.hzsHostTrTf.text != null && this.hzsHostTrTf.text.length > 0 && this.hzsHostTrTf.text.charCodeAt(0) != 36) { return this.hzsHostTrTf.text; }
+         }
+         catch(e:Error) { }
          return t;
+      }
+      // Purpose: card fill plus a closed outline. Scaleform can drop the right edge of a stroked drawRoundRect.
+      // Inputs: sprite, size, corner, and ring color. Outputs: one filled card with a line border.
+      // Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostBox(p:Sprite, w:Number, h:Number, r:Number, col:uint, a:Number) : void
+      {
+         var g:* = p.graphics;
+         g.lineStyle();
+         g.beginFill(0x0B1216,0.82);
+         g.drawRoundRect(0,0,w,h,r,r);
+         g.endFill();
+         g.lineStyle(1,col,a,true);
+         g.moveTo(r,0);
+         g.lineTo(w - r,0);
+         g.lineTo(w,r);
+         g.lineTo(w,h - r);
+         g.lineTo(w - r,h);
+         g.lineTo(r,h);
+         g.lineTo(0,h - r);
+         g.lineTo(0,r);
+         g.lineTo(r,0);
+         g.lineStyle();
+      }
+      // Purpose: place a hover card from the synced ScanInfo / ScanSocial anchors.
+      // Inputs: sprite, card size, anchor strings, scale, and the default corner. Outputs: sprite x/y/scale.
+      // Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostPlaceCard(p:Sprite, w:Number, h:Number, px:String, py:String, k:Number, defRight:Boolean) : void
+      {
+         var sw:Number = this.stage.stageWidth;
+         var sh:Number = this.stage.stageHeight;
+         var M:Number = this.hzsHostMargin;
+         var ww:Number = w * k;
+         var hh:Number = h * k;
+         var x:Number = defRight ? sw - M - ww : M;
+         var y:Number = sh - M - hh;
+         if(px != null && px != "-1" && px.length > 1)
+         {
+            var nx:Number = Number(px.substr(1));
+            var ax:String = px.charAt(0);
+            x = ax == "L" ? M + nx : (ax == "R" ? sw - M - nx - ww : sw * 0.5 - ww * 0.5 + nx);
+         }
+         if(py != null && py != "-1" && py.length > 1)
+         {
+            var ny:Number = Number(py.substr(1));
+            var ay:String = py.charAt(0);
+            y = ay == "T" ? M + ny : (ay == "B" ? sh - M - ny - hh : sh * 0.5 - hh * 0.5 + ny);
+         }
+         var x0:Number = M;
+         var x1:Number = sw - M - ww;
+         var y0:Number = M;
+         var y1:Number = sh - M - hh;
+         if(x1 >= x0) { x = Math.max(x0,Math.min(x1,x)); }
+         if(y1 >= y0) { y = Math.max(y0,Math.min(y1,y)); }
+         p.scaleX = p.scaleY = k;
+         p.x = Math.round(x);
+         p.y = Math.round(y);
       }
       private function hzsHostLabel(p:Sprite, s:String, x:Number, y:Number, size:Number, col:uint) : TextField
       {
@@ -2438,7 +2607,7 @@ package
                   if(one.length > 0 && one.charAt(0) != "$") { nm = one; break; }
                }
             }
-            if(nm.length == 0) { nm = pa.bIsDiscovered === true ? "SIGNAL" : "UNDISCOVERED"; }
+            if(nm.length == 0) { nm = pa.bIsDiscovered === true ? this.hzsHostLabSignal : this.hzsHostLabUndisc; }
          }
          else { nm = pa.sName != null ? this.hzsHostTr(String(pa.sName)) : ""; }
          if(nm.length == 0) { return; }
@@ -2446,15 +2615,11 @@ package
          var tf:TextField = this.hzsHostLabel(p,nm,14,12,15,0xFFFFFF);
          var w:Number = Math.max(180,tf.width + 28);
          var sub:String = "";
-         if(uint(this.CurrentPickRefType) == uint(this.PICK_TYPE_MAP_MARKER) && pa.bIsDiscovered !== true) { sub = "UNDISCOVERED"; }
+         if(uint(this.CurrentPickRefType) == uint(this.PICK_TYPE_MAP_MARKER) && pa.bIsDiscovered !== true) { sub = this.hzsHostLabUndisc; }
          else if(pa.sBioscanType != null && String(pa.sBioscanType).length > 0 && uint(this.CurrentPickRefType) != uint(this.PICK_TYPE_NPC)) { sub = this.hzsHostTr("$" + String(pa.sBioscanType)); }
          if(sub.length > 0) { this.hzsHostLabel(p,sub,14,32,13,0x96A6AE); }
          var h:Number = sub.length > 0 ? 56 : 40;
-         p.graphics.lineStyle(1,this.hzsHostAcc,0.7,true);
-         p.graphics.beginFill(0x0B1216,0.82);
-         p.graphics.drawRoundRect(0,0,w,h,10,10);
-         p.graphics.endFill();
-         p.graphics.lineStyle();
+         this.hzsHostBox(p,w,h,10,this.hzsHostAcc,0.7);
          var cx:Number = this.stage.stageWidth * 0.5;
          var cy:Number = this.stage.stageHeight * 0.5;
          p.scaleX = p.scaleY = k;
@@ -2467,12 +2632,10 @@ package
          var p:Sprite = this.hzsHoverRng;
          this.hzsHostClearSpr(p);
          if(this.hzsHostDistN <= 0 || uint(this.CurrentPickRefType) == uint(this.PICK_TYPE_NONE) || this.hzsAim === false) { return; }
-         var txt:String = "RANGE " + this.hzsHostDistText(Number(this.hzsHostDistN)).toUpperCase();
+         var txt:String = this.hzsHostLabRange + " " + this.hzsHostDistText(Number(this.hzsHostDistN)).toUpperCase();
          var tf:TextField = this.hzsHostLabel(p,txt,10,4,13,0xC4D2D9);
          var w:Number = tf.width + 20;
-         p.graphics.beginFill(0x0B1216,0.82);
-         p.graphics.drawRoundRect(0,0,w,24,8,8);
-         p.graphics.endFill();
+         this.hzsHostBox(p,w,24,8,this.hzsHostAcc,0.55);
          var k:Number = HZS_LRG ? 1.07 : 1;
          p.scaleX = p.scaleY = k;
          p.x = Math.round(this.stage.stageWidth * 0.5 - w * k / 2);
@@ -2491,7 +2654,7 @@ package
          var y:Number = 12;
          var who:String = pa.sName != null ? this.hzsHostTr(String(pa.sName)) : "";
          if(who.length > 0) { this.hzsHostLabel(p,who,16,y,16,0xFFFFFF); y += 24; }
-         this.hzsHostLabel(p,"SCAN INFO",16,y,13,this.hzsHostAcc); y += 22;
+         this.hzsHostLabel(p,this.hzsHostLabInfo,16,y,13,this.hzsHostAcc); y += 22;
          if(pa.sTemperment != null && String(pa.sTemperment).length > 0) { this.hzsHostLabel(p,this.hzsHostTr(String(pa.sTemperment)),16,y,14,0xFFFFFF); y += 20; }
          var det:Array = pa.PickRefDetailsA as Array;
          if(det != null)
@@ -2510,13 +2673,8 @@ package
             y += 20;
          }
          var h:Number = y + 10;
-         p.graphics.lineStyle(1,this.hzsHostAcc,0.55,true);
-         p.graphics.beginFill(0x0B1216,0.82);
-         p.graphics.drawRoundRect(0,0,340,h,10,10);
-         p.graphics.endFill();
-         p.graphics.lineStyle();
-         p.x = 40;
-         p.y = Math.round(this.stage.stageHeight - 40 - h - 220);
+         this.hzsHostBox(p,340,h,10,this.hzsHostAcc,0.55);
+         this.hzsHostPlaceCard(p,340,h,this.hzsHostInfoX,this.hzsHostInfoY,this.hzsHostInfoK,false);
          p.visible = true;
       }
       private function hzsHostPaintSocial() : void
@@ -2544,19 +2702,33 @@ package
          if(this.bPickHasBounty)
          {
             var amt:String = this.hzsHostPA != null && this.hzsHostPA.uBountyAmount != undefined ? String(this.hzsHostPA.uBountyAmount) : "";
-            this.hzsHostLabel(p,(this.bPickBountyAccepted ? "BOUNTY ACCEPTED" : "BOUNTY") + (amt.length > 0 ? "  " + amt : ""),16,y,14,this.hzsHostAcc);
+            this.hzsHostLabel(p,(this.bPickBountyAccepted ? this.hzsHostLabBountyOn : this.hzsHostLabBounty) + (amt.length > 0 ? "  " + amt : ""),16,y,14,this.hzsHostAcc);
             y += 20;
          }
          if(y <= 12) { return; }
          var h:Number = y + 8;
-         p.graphics.lineStyle(1,this.hzsHostAcc,0.55,true);
-         p.graphics.beginFill(0x0B1216,0.82);
-         p.graphics.drawRoundRect(0,0,320,h,10,10);
-         p.graphics.endFill();
-         p.graphics.lineStyle();
-         p.x = Math.round(this.stage.stageWidth - 40 - 320);
-         p.y = Math.round(this.stage.stageHeight - 40 - h - 180);
+         this.hzsHostBox(p,320,h,10,this.hzsHostAcc,0.55);
+         this.hzsHostPlaceCard(p,320,h,this.hzsHostSocX,this.hzsHostSocY,this.hzsHostSocK,true);
          p.visible = true;
+      }
+      // Purpose: leader from the MonocleMenu world tag to the reticle. HUDMenu does not draw this line.
+      // Inputs: the visible hover tag. Outputs: one line on the hover layer.
+      // Author: Moragar. Last modified: 2026-12-27.
+      private function hzsHostPaintLeader() : void
+      {
+         if(this.hzsHoverL == null) { return; }
+         this.hzsHoverL.graphics.clear();
+         var tag:Sprite = this.hzsHoverTag;
+         if(tag == null || !tag.visible) { return; }
+         var k:Number = tag.scaleX;
+         var x0:Number = tag.x + tag.width;
+         var y0:Number = tag.y + 26 * k;
+         var cx:Number = this.stage.stageWidth * 0.5;
+         var cy:Number = this.stage.stageHeight * 0.5;
+         this.hzsHoverL.graphics.lineStyle(1.4,this.hzsHostAcc,0.78,true);
+         this.hzsHoverL.graphics.moveTo(x0 + 2,y0);
+         this.hzsHoverL.graphics.lineTo(cx - 44 * k,cy + 18 * k);
+         this.hzsHoverL.graphics.lineStyle();
       }
       // =================== end shared settings reader ===================
    }

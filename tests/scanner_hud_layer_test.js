@@ -45,9 +45,14 @@ expect(/this\.hzsP\.Tag\.visible = false/.test(body(DRAW, "hzsTick")) && /this\.
 expect(/n == "Info" \|\| n == "Social"/.test(body(DRAW, "hzsDrawAll")), "the HUD poll does not redraw the hover Info or Social cards");
 expect(/public function hzsHostRangeRev\(/.test(HOST) && /public function hzsHostRanges\(/.test(HOST) && /public function hzHudScanRanges\(/.test(DRAW) && !/this\.hzsDirty = true/.test(body(DRAW, "hzHudScanRanges")), "marker ranges travel on a compact snapshot that does not dirty cards");
 expect(/hzsHostRangeRev/.test(DLL) && /hzHudScanRanges/.test(DLL) && /ScanHostRangePush/.test(DLL), "the DLL copies compact marker ranges and pushes them to the HUD");
-expect(/uiHandle/.test(body(HOST, "hzsHostDrawMarks")) && /hzsHostMkMap/.test(HOST), "marker slots are keyed by uiHandle");
+expect(/uiHandle/.test(body(HOST, "hzsHostMkKey")) && /hzsHostMkMap/.test(HOST) && /hzsHostMkKey/.test(body(HOST, "hzsHostDrawMarks")) && /hzsHostMkKey/.test(body(HOST, "hzsHostRangeSample")) && /hzsHudMkKey/.test(body(DRAW, "hzHudScanRanges")), "marker slots and range snapshots use the same uiHandle key");
+expect(/slot\.key = null/.test(body(HOST, "hzsHostSetStyle")) && !/hzsHostMkMap = \{\}/.test(body(HOST, "hzsHostSetStyle")), "a style change reuses marker sprites instead of orphaning them");
+expect(/hzsHostAimApply/.test(body(HOST, "hzsHostDistSample")) && /PICK_TYPE_NPC/.test(body(HOST, "hzsHostDistSample")), "an NPC distance change re-evaluates body aim");
+expect(/bPickBountyAccepted/.test(body(HOST, "hzsHostHoverSig")) && /uBountyAmount/.test(body(HOST, "hzsHostHoverSig")), "the hover signature includes bounty accepted and bounty amount");
+expect(/ScanInfoX/.test(body(DRAW, "hzsWorldMarkStyle")) && /ScanSocialX/.test(body(DRAW, "hzsWorldMarkStyle")) && /BOUNTY ACCEPTED/.test(body(DRAW, "hzsWorldMarkStyle")), "style sync carries card layout and localized hover labels");
+expect(!/tpx \+ tw \* tk/.test(body(DRAW, "hzsDrawRet")) || /return;\s*\n\s*var tgk/.test(body(DRAW, "hzsDrawRet")), "HUD reticle draw returns before the hidden tag and does not paint a live leader");
 expect(/addEventListener\(Event\.ENTER_FRAME,this\.hzsHostTick\)/.test(body(HOST, "hzsInit")), "the host keeps the existing scanner-movie frame listener");
-expect(/this\.hzsHostDistSample\(\)/.test(body(HOST, "hzsHostTick")) && !/this\.hzsHostBump\(\)/.test(body(HOST, "hzsHostDistSample")), "the existing host tick samples RANGE distance only");
+expect(/this\.hzsHostDistSample\(\)/.test(body(HOST, "hzsHostTick")) && !/this\.hzsHostBump\(\)/.test(body(HOST, "hzsHostDistSample")), "the existing host tick samples RANGE distance without a content bump");
 expect(/this\.hzsHostFdLive\(\)/.test(body(HOST, "hzsHostTick")) && /this\.hzsHostDrawMarks\(\)/.test(body(HOST, "hzsHostTick")), "the existing host tick reads the live freq payload and draws POI markers on MonocleMenu");
 expect(/GetDataFromClient\("MonocleMenuFreqData"\)/.test(body(HOST, "hzsHostFdLive")), "the host reads the live MonocleMenuFreqData payload");
 expect(/localToGlobal/.test(body(HOST, "hzsHostDrawMarks")) && /fScreenXPct/.test(body(HOST, "hzsHostDrawMarks")), "host marker draw uses the 0.43.4 holder transform and live screen percents");
